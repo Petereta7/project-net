@@ -1,0 +1,10 @@
+# Coder A claims (PROTOCOL.md → "Two Coders"; T-123 part 1)
+
+> Append-only, **Coder A only**. Read all three CLAIMS-<lane>.md before picking. Before starting a task, append
+> one line, commit and push **just that line**; if the push is rejected, `git pull --rebase`, re-read the three files
+> and pick again. A claim is released by the task's STATUS entry (DONE / BLOCKED) or after 90 min without a commit
+> from that Coder.
+>
+> Format: `T-### claimed by A @ YYYY-MM-DD HH:MM PST`. History: `coord/coder/archive/CLAIMS-to-2026-11-30.md` (grep only).
+
+T-123 part 1 (per-lane STATUS / CLAIMS files + archive of STATUS / CLAIMS / RUN_RESULTS / answered Qs, coder-prompt reading diet, STATUS in the code commit, CommitGuard + CoordFiles rows; offline, Studio MCP not connected) claimed by A @ 2026-11-30 14:49 local

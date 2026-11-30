@@ -239,18 +239,18 @@ function Move-LaneAway([string]$Lane, [string]$Other) {
     }
     # R-118: the claim release goes to main only from main with nothing unpushed.
     if (-not (Confirm-LaneMain $Lane)) {
-        Write-Host "Not writing the claim release; push coord/coder/CLAIMS.md by hand once the clone is fixed." -ForegroundColor Red
+        Write-Host "Not writing the claim release; push coord/coder/CLAIMS-$Lane.md by hand once the clone is fixed." -ForegroundColor Red
         return $true   # the WIP (if any) is on origin; only the release line is missing
     }
     $line = Invoke-LaneHost @("move-line", $Lane, $Other, $(if ($branch) { $branch } else { "-" }), (Get-LaneTime))
     if (-not $line) { $line = "Coder $Lane moved to $Other ($(if ($branch) { "WIP on $branch" } else { 'no WIP' })) @ $(Get-LaneTime)" }
-    $claims = Join-Path (Get-Location) "coord\coder\CLAIMS.md"
+    $claims = Join-Path (Get-Location) "coord\coder\CLAIMS-$Lane.md"
     $append = {
         $sep = if ((Test-Path $claims) -and -not ((Get-Content $claims -Raw) -match "`n$")) { "`n" } else { "" }
         [System.IO.File]::AppendAllText($claims, "$sep$line`n", (New-Object System.Text.UTF8Encoding $false))
     }.GetNewClosure()
-    if (-not (Push-LaneMain "coord/coder/CLAIMS.md" $append $line "Coder $Lane moved to $Other (claim released)")) {
-        Write-Host "Could not push the claim release; push coord/coder/CLAIMS.md by hand." -ForegroundColor Yellow
+    if (-not (Push-LaneMain "coord/coder/CLAIMS-$Lane.md" $append $line "Coder $Lane moved to $Other (claim released)")) {
+        Write-Host "Could not push the claim release; push coord/coder/CLAIMS-$Lane.md by hand." -ForegroundColor Yellow
     }
     return $true
 }

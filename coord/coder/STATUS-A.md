@@ -1,0 +1,913 @@
+# Coder A status reports
+
+> Owner: **Coder A** only (T-123 part 1; the other lanes have their own STATUS-<lane>.md). Append newest at the
+> bottom of `## Entries`, **in the same commit as the code** (no sha follow-ups). Heading ends with the lane:
+>
+> ```
+> ### T-### — DONE (Coder A)       (or: R-### — FIXED (Coder A), T-### — BLOCKED on Q-### (Coder A))
+> - Checks: check_all result lines | CI | Studio playtest ✓/skipped (why)
+> - What changed: ...
+> - Notes for Architect: ...
+> ```
+>
+> History before 2026-11-30 14:50: `coord/coder/archive/STATUS-to-2026-11-30.md` (grep it by ID, never read it whole).
+> tests/CoordFiles.spec lints this file (every heading names this lane).
+
+## Seed (T-123 part 1)
+
+> This lane's newest entry for every item still open in TASKS / REVIEWS / RUN_REQUESTS on 2026-11-30, verbatim.
+
+### T-046 — pass 5 @ fc20716 (measurement only, no code change; in progress, not DONE)
+- Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` 26 spec files, 297 passed, 0 failed, `rojo build` OK.
+  Studio synced through the keepalive Rojo (Studio `Shared.Config` 49546 bytes = repo file). No script edits through MCP.
+- **Split step (§10.1):** forced Stance, then `NetAnimShot = "SplitStep"` at 0.2× speed, sampled every PostSimulation (60 samples):
+  | measure | measured | sheet | Δ |
+  |---|---|---|---|
+  | Root Y peak | **+0.150 @ 0.043 s** | +0.15 @ 0.04 | 0 / +0.003 s |
+  | Root Y dip | **−0.100 @ 0.083 s** | −0.10 @ 0.08 | 0 / +0.003 s |
+  | knee (included, base 138) | **+15.0 @ 0.043, −10.0 @ 0.083** | −40 → −25 → −50 (+15 / −10) | 0 |
+  | back to stance | **0.120 s** | 0.12 s | 0 |
+  The 0.003 s is one sample at 0.2× speed, so it's inside ±0.03. It fires on entering bump stance. The "when an opponent hits" trigger needs a
+  rally / opponent, so that waits for the serve and rally work.
+- **Real dive through key input** (W held, Q pressed, sampled every frame; this is the hand-off and lunge physics, not the forced timeline):
+  the lunge starts at walk speed 16 → 68–90 stud/s on the first frame. The local body goes into the dive the same frame (trunk 13 → 19 → 38°).
+  The replicated `NetPose = "Dive"` follows 3 frames later (expected, attribute replication). **Lunge 14.64 studs** (spec 14, pass 3 15.0).
+  Trunk reaches **90° at +0.30 s** and holds 88° flat in the slide, with UpperTorso 1.6 below the root. Recovery starts at ~+0.83 s, and the character
+  is standing at ~+1.15 s from the lunge start (**busy ≈ 1.15–1.17 s**, spec 1.15). No pop at the hand-off: trunk speed is continuous across it.
+  Server log: `Dive start … stamina 100.0`, then 85.0 (stamina cost applied).
+- **Capture:** `T046p5_dive_game` (default gameplay camera, hitbox parts hidden, mid-slide at 0.03× speed). From behind, the body reads as flat and
+  low on the floor. Part of that capture frame is black, which is a Studio capture artifact, not the game.
+- **Pose → worst Δ:** unchanged from pass 4 + R-018 (split step 0 / ±0.003 s).
+- **Not done:** the 2-player replication check. One MCP client can't open a second player; that needs Test → Clients 2, so it's in HUMAN.md.
+  Remaining for T-046: that check. Next iteration: R-016 (BlockTakeoff).
+- Console: clean apart from the known `rbxassetid://203785492` lines and the Assistant-plugin version warning. Studio is back in Edit.
+
+### T-059 — DONE @ 35d8825 (Coder A) — first build @ 155db88 (clip values), revised to chest-only @ 35d8825; see the REVISED block at the end
+Idle breathing, built to the 7:30 PM measured values: Rate 0.73, TiredRate 1.0, RootDip 0.28, ArmFlare 9, ArmLead 0.25, WaistLift 2,
+NeckLift −1, Shrug 0.04, Inhale 0.4. The old spec's RootBob / ShoulderComp / ElbowComp are not used; the dip with leg IK replaces them.
+- **New `Idle` hold** (BodyAnimator): grounded, speed < `Anim.IdleMaxSpeed` 0.5, and no other hold (it comes after Ready / BlockReady).
+  Neutral pose at w = 1, so it replaces Roblox's idle. It is in GROUNDED_HOLDS (feet planted) and uses the usual BlendIn / BlendOut.
+- **`PoseMath.idleBreathLayer(hold, phase, rate, amp, thigh, shin, params)`** is a delta added with addRaw after the shuffle layer:
+  - Root dips −RootDip × amp × (1 − b), where b = breathCurve(phase).
+  - Waist / Neck lift and shoulder shrug scale with b.
+  - Shoulder roll flares by ArmFlare on its own phase (`armFlarePhase`), peaking ArmLead s before the bottom of the dip.
+  - Each leg is solved by `legIK` so the ankle stays on its floor point. A straight knee is seeded at a bend, because legIK stalls there.
+  - This uses its own layer rather than `breathPose`, because the dip needs leg IK and the arm curve needs its own phase.
+    It still reuses `breathCurve`.
+- **Amplitude:** 1 on Idle, 0.5 on Ready / Stance / BlockReady / SetReady, 0 everywhere else. Recharge keeps its own T-055 breath.
+  The amplitude settles linearly over Anim.BlendIn (`PoseMath.settle`), so a hold change never pops.
+- **Rate:** `idleBreathRate(stamina, Rate, TiredRate)` is a lerp of the clamped fraction. The phase advances each frame with
+  `advanceBreathPhase` and is never recomputed. It starts at `breathPhaseOffset(character.Name)`, a deterministic hash folded into 0..1.
+  The local player's stamina comes from the new `CharacterController:GetStaminaFraction()` (last server stamina / Stamina.Max).
+  Remotes use the full-stamina rate, because stamina does not replicate as an attribute (spec item 4 fallback).
+- **Config / TuneList:** `Anim.IdleMaxSpeed` and the `Anim.IdleBreath.*` group, all TuneList "Animation". The Config spec now allows
+  the signed WaistLift / NeckLift.
+- **Tests:** new `tests/IdleBreath.spec.luau` (11 tests). It covers:
+  - Config values; the rate lerp and its clamp; measured periods of 1/0.73 s and 1.00 s.
+  - The inhale peak at 0.4; phase continuity across a mid-breath rate change; the phase wrap.
+  - The per-character offset spread; the dip of −0.28 at the bottom and 0 at the peak.
+  - Soles planted (ankles ≤ 0.03 over the breath on the T062 rig, RigFK after footPlant), on Idle and on half-amp Ready.
+  - Arm flare peak = 9° at ArmLead before the bottom; half layer = 0.5 × idle; no §8 clamp over the breath.
+- **Checks:** stylua ✅ selene 0/0/0 ✅ lune 443 passed / 0 failed (39 specs) ✅ rojo build ✅ analyze ✅ (only the known
+  GetRankInGroupAsync note).
+- **Playtest (Studio, Rojo already synced, Play started and stopped by me):** standing still with the ball not live, the hold is `Idle`.
+  - **8 s per-frame sample, live client Transforms:** Root Y −0.280 … 0.000; LeftShoulder roll 0 … −9.00°; left foot world Y range
+    **0.0007** (planted).
+  - **Rate:** measured period 1.370 s = **0.730 Hz**. A second run gave 1.366–1.382 s.
+  - **Front captures (local tool-results only):** the hands spread wider and the body is lower at the dip, and the arms flare outward.
+- **Not verified live: the tired rate.** Sprinting via `user_keyboard_input` (Shift+W / S) did not move the character; client stamina
+  stayed at 1.00. Calling PlayerStateService from execute_luau gets a fresh module copy, so I couldn't drain stamina that way either.
+  The rate lerp and the phase continuity are covered offline. A human feel-test is owed: sprint, stop, and the bob should run
+  ≈ 0.9–1.0 Hz and slow to 0.73 as stamina refills.
+- **Console:** only the known `rbxassetid://203785492` lines and my own sampler's WaitForChild errors.
+  - Those came while "Avatar normalized" fired 4× during the session. That looks like the character respawning during my keyboard
+    input; it is not from T-059.
+- **Note:** `tools/rojo-ensure.ps1` was refused by the permission classifier again. Rojo was already serving.
+- **REVISED @ 35d8825 (human 9:15 PM, chest only).** The revision arrived on my pull after 155db88. The code didn't change; only the
+  config values did:
+  - `IdleBreath` Rate **0.25** / TiredRate **0.5** / Inhale 0.4, WaistLift **1.5**, NeckLift **−0.7**, Shrug **0.02**.
+  - RootDip **0** and ArmFlare **0**. With these, `idleBreathLayer` returns no hip / knee / ankle entries and a zero Root offset and arm roll.
+  - The dip and flare mechanism is still tunable. ArmLead only matters when ArmFlare > 0.
+  - **Spec** (13 tests): the config values; periods 4 s / 2 s; the config layer has chest / head / shrug only.
+    - New: **leg joints (Root, hips, knees, ankles) are identical with the layer on and off**, as written after footPlant, on Idle and
+      on half-amp Ready.
+    - The dip / planted soles / arm-lead / clamp tests now run at explicit params (the old clip values).
+  - **Checks:** stylua ✅ selene 0/0/0 ✅ lune **445 passed / 0 failed** (39 specs) ✅ rojo build ✅ analyze ✅ (known note only).
+  - **Live re-check** (Studio, Play started and stopped by me, 13 s per-frame sample, hold `Idle`):
+    - Waist 0.00 … 1.50°, up-crossings at 3.97 / 7.97 / 11.96 s, i.e. a period of **4.00 s = 0.25 Hz**.
+    - Root Y offset 0.0000, knee 0.000°, left-foot world Y range 0.0000.
+  - The earlier figures in this entry (0.73 Hz, 0.28 dip, 9° flare) are the superseded clip build.
+  - Still owed to the human: the tired rate, which should be ≈ 0.4–0.5 Hz after a sprint and settle toward 0.25. Keyboard input could
+    not drive a sprint from MCP.
+- **Note on the 9:25 PM FINAL SPEC (seen after my push, not built yet).** The CURRENT ORDER puts it after T-076. The code above is the
+  basis for it:
+  - `idleBreathLayer` already does the chest / shrug / neck, the per-character phase and the stamina lerp. Its arm flare already
+    has its own phase.
+  - Still to do:
+    - A **Waist offset Y** rise (+0.12) instead of the Root dip.
+    - The **arm-flare timing flipped to trail** the chest peak by 0.24 s; today ArmLead leads the dip's bottom.
+    - The new values: 0.75 / 1.1 Hz, WaistLift 2, Shrug 0.06, Neck −1, ArmFlare 9.
+    - A **legs-apart Idle base pose** (spacing 1.6 ± 0.1, soles level).
+  - The legs-identical-on/off test already exists and carries over.
+  - (Shas: the chest-only commit became 35d8825 after rebase; 0dcfb39 was its pre-rebase id.)
+
+### T-090 Studio look — DONE @ b8d7ae7: shift ✅, pre-dive ✅, own-hitter cover cup ✅, block cover (tip) ❌ never arrives (→ Q-022), no new rejections ✅ (Coder A)
+One Play Solo session (code as of b3dee27 + this debug change, i.e. T-090 part 7, **before** B's part 8 AimCommit), Bots6 **spectate** (`BotDebug mode Bots6 <me> true`), default difficulty, Rojo synced and checked in Edit. 25 rallies
+(more than the 10 asked for). I watched from an overhead client camera (BindToRenderStep at Last + 10, debug only, gone at Stop).
+- **Debug change:** BotDebug `list` now also returns `defence` (the T-090 read role), `goal` and `team` (Studio-only bridge; no gameplay change).
+- **Defenders shift toward the attack ✅:** 19 read events (5 roles each) were probed every 0.05 s. In **16 / 19** the mean goal − position Z
+  moved toward the hitter's side, by **+8.0 … +15.7 studs** (typically ~9). The 3 others: two near-middle hitters (z 4 and 8, −4.6 / −5.9)
+  and one right-pin read (z 25) at −1.6. The overhead capture shows the same: blue's hitter is at the top pin, and pink's line / cross / tip goals
+  are all on the top half, with the blocker on the hitter.
+- **Pre-dives ✅:** `preDivePlans` 58, `commits` 12, `dives` 37, `touch_Dive` 19 in 25 rallies.
+- **Cover:**
+  - Our own hitter's cover cup ✅: the 5 mates' goals are around the hitter's take-off at the net (capture: (−18,−25), (−9,−28), (−9,−19),
+    (−32,−28), (−32,−11) around a hitter at (−9,−25)).
+  - **The defence's block cover (`tip`) ❌ in practice:** the goal is always behind the block (19 / 19 goals within 4 studs of the blocker's
+    Z, deeper than the blocker). But the player given that role started **44–47 studs away in 15 / 19** reads, and in a follow-up probe
+    8 / 9 got no closer than 21.7–34.9 studs before being re-tasked; only 1 / 9 arrived. Cause: the greedy spot order in `BotTeam.readDefence`.
+    → **Q-022** (proposal: min-max-arrival matching; or fold it into T-097 as an acceptance row). No code change: it's lane B / BotTeam.
+- **No new rejected touches ✅:** `rejected_stale` 7, all `Bot … Set rejected stale` delivered 0.065–0.067 s after t (the same known case as
+  in the owed-rows batch). There were no other rejection reasons, no `already_blocked` lines and no errors in the log.
+- **Side numbers (for R-055, not the ±10 run):** 31 spikes, 2 `touch_Block` (6.5 %; 1 server-resolved wipe seen in the log). There were 4
+  Stillpoint picks, all answered `picked`, with 12 bots held at drift 0.0000. Again, every jump serve was received or dived (A-050 note);
+  I'll trace that in the R-055 re-run after B's T-090 part 8.
+- **Captures:** a spectator view mid-rally and an overhead at a read (the overhead is the useful one; Studio screen_capture images in this
+  session's tool results, not committed).
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 64 specs, 757 passed, 0 failed ✅ · rojo build ✅
+- **Next (lane A):** R-055 Bots6 vs sim ±10 re-run after B's T-090 part 8 → T-092 map check (after B) → T-096 part 2 (after B) →
+  T-089 row 2 lag 0.1 + R-033 rows after Q-020.
+
+### T-094 Studio miss table — Pass ✅: Studio 6.0 % reachable misses vs sim 6.7 %, no reason only in Studio → no BotService wiring bug; no code change (Coder A)
+One Play Solo session. Rojo synced (checked in Edit that `MissTracker` and BotService's audit were in). Code @ 98bf46f, the newest
+`src/` change at run time (B's R-067 landed in `src/` after the run; RootReportController / Net / NetNames / Config only: no BotService, BotTeam or MissTracker change). I started and stopped Play. BotDebug: `difficulty 1`, `stillpoint auto`
+(the sim's default; picks are skipped in both), `RecorderDump "clear"` before `mode Bots6 <me> spectate`. **59 rallies.** The table was
+computed in Studio from the recorder log with `match_stats`' definitions: attacks = accepted non-serve Spikes in finished rallies;
+reachable / reason / role / kind from the `miss` events. The log wasn't copied out: 72 KB after dropping `decision` / `attack` events,
+too much to move through MCP.
+
+| | rallies | attacks | untouched In balls | **reachable** | % of attacks | % of balls | not_assigned | (of which dropped) | committed_elsewhere | wrong_press | other reasons |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| **Studio** | 59 | 84 | 40 | **5** | **6.0 %** | 12.5 % | 4 | 2 | 1 | 0 | 0 |
+| sim (T-094 step 1, 20 sets, seeds 8500–8519) | — | 1401 | 701 | 94 | 6.7 % | 13.4 % | 87 | 35 | 4 | 3 | 0 |
+
+- **By sending touch:** Studio Spike 3 / Block 2; sim Spike 51 / Block 43. **By role:** outside 2, middle 1, opposite 1, setter 1.
+- **Unreachable 35:** studs short p25 3.3 / median 5.9 / p75 7.9, all from Spikes. Sim: 3.7 / 6.4 / 9.1.
+- **The 5 cases** (game time t, from the recorder):
+
+  | bot | reason | slack | sent by | lands at (x, z) |
+  |---|---|---|---|---|
+  | Bot2 (outside, B) | not_assigned | 0.122 s | Block by Mate2 | (15.7, 5.1) |
+  | Bot5 (outside, B) | not_assigned | 0.081 s | Block by Mate2 | (15.2, 25.5) |
+  | Bot4 (opposite, B) | not_assigned:dropped | 0.064 s | Spike by Mate2 | (22.5, 29.0) |
+  | Mate1 (setter, A) | not_assigned:dropped | 0.044 s | Spike by Bot2 | (−26.6, −8.3) |
+  | Bot3 (middle, B) | committed_elsewhere | 0.008 s | Spike by Mate2 | (22.5, 29.0) |
+
+  These are R-070's two bugs: nobody is assigned after a block deflection that falls back on the hitter's side (both Block rows),
+  and a replan drops a live dig task (`dropped`). The slacks are smaller than the sim's worst case (0.338 s).
+- **Verdict:** every Studio reason also shows in the sim, and the rate agrees (6.0 % of 84 attacks: one session, ±~2.6 points at
+  1 σ). So **no BotService wiring bug, no new R-###.** R-070's fix (B) should lower both numbers.
+- **Counters:** BotDebug stats at the end: `missReachable` 5, `missUnreachable` 36 (one landing after my log snapshot),
+  `missAuditPick` 15, `stillpointPicks` 17 (all accepted). Touches: Spike 84 + 34 jump serves, Set 84, Dive 52, Receive 32, Serve 25,
+  Block 5. Rejections: 12, all `Set stale` (the known R-065 / R-074 class). No errors in the server log.
+- **`[NET] Missed reachable ball` lines:** printed with the format from the spec, e.g. `[NET] Missed reachable ball: Bot2 not_assigned
+  slack 0.122`. The server's LogService history still held only the last 3 of the 5; the earlier 2 had scrolled out of the buffer.
+  The counter and the recorder both show 5.
+- **Seen, not chased:** after a run of side-outs the same rally repeated almost exactly 3 times (B's floater → Mate5 receive → Mate4
+  spike → Bot4 dive → Bot5 spike → server-resolved wipe off Mate3 → Out on side A). Bots at difficulty 1 with the same server and
+  rotation are near-deterministic. That's worth knowing for T-085 self-play variety, but it isn't a bug.
+- **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 68 specs, 795 passed, 0 failed ✅ · rojo build ✅ (no source change).
+- **Next for A:** R-072 (the delayed-looking ball on a spectating client), then R-056 + R-057.
+
+### R-072 follow-up — DONE @ 86809d7 (A-064: the ball is drawn behind real time after a remote touch, so it turns at the toucher's hands; Studio rows run) (Coder A)
+- **What:** `src/shared/BallTimebase.luau` (pure) + `BallRenderer`. The drawn clock is `now − drawDelay`. It's used for paths, the
+  R-062 reveal, the dead ball, and the times hit tests report (`GetBallTimes`).
+  - **Adoption** of another actor's touch: delay = min(lateness = arrival − t0, `Ball.RemoteDrawDelayMax` 0.25 = Net.MaxRewind, limit).
+    It is never more than the lateness, so the drawn clock is never before the new path's t0. The R-072 offset catch-up covers what's left.
+  - **limit** = min(`RemoteDrawCatchUp` 0.5 × *ahead*, *behindFree*):
+    - *ahead* = how long until the real-clock path could be within `RemoteDrawNear` 18 studs of the local root, with the root closing
+      at Movement.SprintSpeed (the path is sampled every 1/60 s);
+    - *behindFree* = how far back the drawn stretch stays out of reach.
+  - **Every frame:** the delay drops to the limit. Below min(last lateness, limit) it grows back by ≤ `RemoteDrawSlowDown` 0.15 s/s. So
+    the drawn clock runs between 0.85× and 1.5× (spec rows at 30 / 60 / 144 fps). It is 0 for every ball the local player can reach (spec:
+    `RemoteDrawNear` ≥ every hitbox reach + one 30 fps frame of a 150 studs/s ball). So local hit tests and entry times are unchanged.
+    A dive that closes faster than sprint drops the delay early, never late.
+  - Predict and hide() reset the delay to 0. A broadcast that starts after the drawn clock (a server net bounce arriving sooner than the
+    delay) keeps drawing the previous path (`Track.before`) until its t0.
+  - New numbers are Config only (netcode render, like `ResolvedBlockBlend`), not in TuneList.
+- **Design path (measured, two rejected versions):**
+  1. Weight by distance from the local root: almost no delay, because the spectating character stands at court centre.
+  2. Time-to-reach, shrink only: 2–3-stud catch-ups were left after a ball passed near the player. Fixed by the bounded regrowth.
+  3. At lag 0.1, one 16.9-stud snap: the adoption ignored that the contact → now stretch was in reach, and the next frame's
+     back-scan dropped the delay to 0. Fixed by *behindFree* at both points, plus a spec row for it.
+- **Spec `BallTimebase.spec` (9 rows):** cap / ahead / behindFree / limit tables; adopt ≤ lateness / max / limit; step ≤ limit,
+  regrowth ≤ SlowDown × dt; spectator / ball going away → turns at the contact, delay kept; a remote attack at the local player
+  (spike 150 from 70 / 45 / 25, pass with the root running in, lag 0.25, a dive at 60 studs/s) → clock ≥ 0.85×, ≤ 1 + CatchUp, delay 0
+  whenever the drawn or real ball is in reach; regrowth; the Studio-snap row; near ≥ hitbox reach.
+  - Mutation-checked: in-reach rule removed → 2 rows fail; no shrink → 3 fail; behindFree ignored → 3 fail.
+- **Studio** (synced; I started and stopped Solo Play; Bots6, difficulty 1, Stillpoint never; 60 fps; client probe on
+  `BallTrajectory` + the drawn ball each frame). "From the contact" = the drawn ball's distance from the contact on the first frame after
+  the touch is adopted, i.e. how far past the toucher's hands the ball turns. "Before" = the same thing on the real clock for the same
+  touches (the old drawing).
+
+  | row | touches | lateness p50 | from the contact p50 / p90 / max (before) | worst extra move / frame p50 / p90 / max | max clock rate |
+  |---|---|---|---|---|---|
+  | spectate, lag 0 | 52 | 0.099 s | **1.46 / 4.02 / 8.19** (4.39 / 12.05 / 14.10) | 0.97 / 2.17 / 3.35 (R-072 after-fix: 2.65 / 3.61 / 4.17) | 1.50 |
+  | spectate, lag 0.1 | 48 | 0.199 s | **3.37 / 10.43 / 27.22** (10.10 / 21.88 / 31.44) | 2.46 / 5.40 / 7.81 (R-072: 5.30 / 7.35 / 10.44) | 1.50 |
+  | you in slot 2, lag 0 | 22 | 0.099 s | **0.75 / 3.46 / 4.31** (3.23 / 10.33 / 13.44) | 0.76 / 1.93 / 3.45 | 1.53 |
+
+  - **In reach:** 209 + 241 + 157 flying frames within 18 studs of the local root, 0 off the real-clock path by more than 0.5 stud
+    (max 0.04). A first build counted 3 frames, but those were dead-ball rebounds (Y 1.0 → 2.4 off the floor), excluded after that.
+  - 0 rejections in BotDebug stats (29 rallies), 0 server / client errors. `IncomingReplicationLag` restored to 0 (read back).
+  - What's left: in this place the idle character stands at court centre (even in slot 2), so touches near it keep part of the
+    catch-up (the lag 0.1 max of 27). That's by design: those balls are within the player's reach horizon.
+- **Not done:** a real-input local touch row (the in-reach frames show the drawn ball = the real-clock path, so hit tests see what
+  they saw before, but I didn't press keys). No capture: a still frame can't show a turn vs a slide; the table is the evidence. A human
+  feel check in Bots6 is the real test (the old HUMAN.md R-072 line covers it). ContactFeedback still plays on arrival. That's when the
+  drawn ball is at the contact (delay ≤ lateness), so no change was needed.
+- **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 79 specs, 917 passed, 0 failed ✅ (after the rebase onto B's T-095 /
+  R-078) · rojo build ✅ · `tools/analyze.sh` ✅ (only the old PlaceOwner deprecation warning).
+- **Next for A:** T-099 part 2 (client heat-map view) per CURRENT ORDER, once B's server part is in. Claim released.
+
+### R-073 fix 4 Studio rows — lag 0.2 ✅ 25 / 25 blocked at the entry (was 5 / 17), lag 0.1 ✅ 10 / 10 unchanged, lag 0 ✅ 2 / 2, late-jump control 0 / 3; no code change (Coder A)
+- **Setup:** one Play Solo session, which I started and stopped. Rojo was synced: in Edit, Studio's BlockResolve / HistoryStamp / TouchService
+  were the same size as `src` @ 6e23286. Client `IncomingReplicationLag` was set back to 0 before Stop.
+- **Harness (the same shape as the R-073 rows, rebuilt in execute_luau, nothing committed):**
+  - Bots1 spectate, both bots passive, autoserve off. Bot1 is placed at (16, 3, 0) with `aimat` (−30, 0.75, 0).
+  - A Serve-feel debug ball goes straight up from (14.5, 3.5, 0) with vy 47.9, to its apex (14.5, 16.2, 0) at launch + 0.540 s. That apex is the
+    contact. Bot1 jumps at contact − 0.5 with charge 1, and its debug Spike goes at the contact: 140 studs/s, pitch −10.7.
+  - I stand at (−1.6, 3, 0) facing +X. A client listener on a workspace attribute (the contact time) taps Jump at contact − lead (client
+    GameClock), then holds BumpStance 0.9 s.
+  - The ball reaches the box at **contact + 0.098 s**. The last run's entry was +0.106, from a slightly different ball. The bot's spike
+    reaches the server at contact + 0.060–0.077 s, so the entry is still in the Q-023 window.
+- **Results:**
+
+  | lag | lead | blocked | wipes | contact | rewind |
+  |---|---|---|---|---|---|
+  | 0 | 0.30 | 2 / 2 | 0 | (1.45, 13.20) | 0.029–0.030 |
+  | 0.1 | 0.30 | **10 / 10** | 0 | (1.45, 13.20) | 0.128–0.147 |
+  | 0.2 | 0.30 | **20 / 20** | 0 | (1.45, 13.20) | 0.228–0.247 |
+  | 0.2 | 0.20 | **5 / 5** | 0 | (1.45, 13.20) | 0.229–0.230 |
+  | 0.2 | −0.6 (control: jumps after the ball has passed) | 0 / 3 | 0 | — | — |
+
+  - Every block at lag 0.2 is `(server-resolved, late)` **at the entry**: contact x 1.45, the same as at lag 0, landing in side B at
+    (17.65, 0.75). **0 hits deeper on the path** (was x −0.8 … −1.15). So the reports are used now, not the stale server root.
+  - The rewind at lag 0.2 is 0.228–0.247 s, just under `MaxRewind` 0.25. Two clusters (~0.229 / ~0.246) = which report frame lands first.
+    There's little headroom: with ~0.03 s more one-way lag, or jitter, the entry's reports would be `too_old` and that span untested. That
+    matches A-064's budget text.
+  - (The lead-1.6 tries are not counted: the attribute reaches the client only at about contact − 0.34 s at lag 0.2, so the client jumped
+    right away = a normal lead. All 3 were blocked.)
+- **Observation, lag 0.2 only (no finding filed, your call):** on about half the tries the client still predicts its own Block after it
+  receives the spike (+0.28–0.31 s). That request reaches the server after the blocked ball has **landed** (block + 0.243 s), so it logs
+  `Touch rejected Block: no_ball` + `Prediction cancelled (rejected no_ball): blending back to the server path`. At lag 0.1 the same race
+  ends in T-089's `already blocked by the server` line instead (3 of 10). The server outcome is correct either way, and the blend goes to
+  the server's blocked path. But a `no_ball` rejection is counted as a rejection, so "0 rejections" targets at lag ≥ 0.2 will see it.
+  Possible fix (lane B): treat a Block request for a rally whose last touch was the server's resolved Block for that player as
+  `already_blocked` even after the landing.
+- **Look on the client at lag 0.2:** `Remote Spike: catch-up ~35.7 studs` at +0.28–0.31 s, then `Remote Block: catch-up 54–60 studs` at
+  +0.44–0.48 s. That's the R-072 catch-up path at twice the lag. It's a big jump, but expected.
+- **Console:** no errors. The only rejections are the `no_ball` lines above.
+- **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 79 specs, 920 passed, 0 failed ✅ · rojo build ✅ (no `src/` change).
+- **Next for A:** T-087's 2 s buffered start (code), unless B's T-099 part 2 server part lands first. Claim released.
+
+### T-105 part 1 — DONE @ c72cc45 (Coder A)
+- **Launcher:** `tools/start-b.ps1` takes `-Lane B|C` (default B, so `Start ProjectNET B.bat` is unchanged). Clone = `..\project-net-<lane lower>`.
+  The window title / banner say "Coder <lane>". The identity (`Claude Coder`), `git pull --rebase --autostash`, `rokit install` and
+  `-SetupOnly` work the same for both lanes. It never starts Rojo, the keepalive or Studio. For lane C, if B's clone has `.simhost` and C's
+  doesn't, it gets copied (`allow_start` comes with it). New `Start ProjectNET C.bat` (CRLF) → `start-b.ps1 -Lane C`.
+- **Loop:** `tools/coder-loop.ps1` has `ValidateSet("A","B","C")`. B and C share one branch: lock `coord\coder\loop-<l>.lock`, log `loop-<l>.log`,
+  title "Project NET - Coder <L> (leave open)". C's header is B's text with "Coder C / lane C", plus the 'Third Coder' rules: stay out of
+  BotBrain / BotTeam / BotDriver / MatchSim / BotService's planner calls unless the task says so (ask in QUESTIONS.md or leave a hook for B),
+  and the empty-lane rule (B's next item only if unclaimed and Studio-free; never `[A]`). B's header text is byte-identical to before.
+  `tools/coder-loop.sh` has no lanes (A-only, `loop.lock`), so I left it unchanged.
+- **Prompt:** `tools/coder-prompt.md` now covers lanes A / B / C. Claims use `A|B|C`. The empty-lane rule follows PROTOCOL.md (B: any no-Studio
+  item; C: B's next unclaimed no-Studio item; B and C never take Studio / `[A]` items). STATUS headings may end `(Coder C)`. The "Coder B: skip
+  the Studio / Rojo paragraph" note now covers "Coder B and Coder C": C follows every B rule, uses the letter C and stays out of the bot-brain files.
+- **.gitignore:** `coord/coder/loop-c.*`. **HUMAN.md:** "double-click `Start ProjectNET C.bat` once" (it notes that `.claude/settings.json` applies too).
+- **Pass:**
+  - Parse check: PowerShell `Parser::ParseFile` on both scripts gave 0 errors.
+  - Dry runs: `coder-loop.ps1 -DryRun -MaxIter 1` for each lane:
+    - A: `=== iteration 1  (lane A) ===  -> LOOP_RESULT: IDLE`
+    - B: `(lane B) -> IDLE`
+    - C: `(lane C) -> IDLE`
+    - C's header in its dry log: "You are Coder C: lane C only … 'claimed by C' … '(Coder C)'. Lane C rules: … Stay out of BotBrain / BotTeam /
+      BotDriver / MatchSim …". B's header is unchanged.
+  - `start-b.ps1 -Lane C -SetupOnly` cloned `Documents\project-net-c`, logged "Copied .simhost from project-net-b.", set `user.name` = Claude Coder,
+    then "Setup done".
+  - **Owed (human):** C's first real iteration (claim a lane C item or IDLE) while A and B keep running. It needs the human's double-click: a
+    loop started from my shell would die when this iteration ends. The three loops' log lines go in the next STATUS once C has run.
+- **Checks:** stylua ✅, selene ✅ (0 errors), lune 936 / 936 ✅ (941 / 941 again after rebasing onto B's T-098 step 3), rojo build ✅, analyze.sh ✅ (only the known GetRankInGroupAsync warning).
+  No `src/` change, so no Studio rows.
+- **Note:** this clone has no git identity (no global config). I committed with `GIT_AUTHOR_*` / `GIT_COMMITTER_*` = Claude Coder env vars,
+  the same identity as before.
+
+### T-099 part 2 client — DONE @ 90543f0 (Coder A)
+- Checks (after the rebase onto dcffb17; 07e18ed after it touched only coord/architect): stylua ✓ | selene ✓ (0/0/0) | luau-lsp analyze ✓ (0 TypeErrors) | tests ✓ 1015/1015 (85 files, +9 new rows) | rojo build ✓ | Studio: ✓ Bots6 + 1 human row (below); spectate-owner row owed
+- What changed:
+  - **`src/shared/HeatMapView.luau` (new, pure):** `sanitize` checks the Net.HeatMap payload field by field (team A/B, rows / cols integers 1..20, cell > 0, finite non-negative totals / counts; bad cells, duplicate cells and wrong-typed or unknown breakdown fields dropped one by one, strings cut at 40, cells capped at rows × cols, off-grid capped at 16 entries); `nextMode` (off → match → session → off); `autoOpens` (the between-rallies rule); `grid` / `share` / `colour` (one hue, light → dark blue by count / the heaviest cell, empty = grey); `where` / `lines` / `topLines` / `title` (the breakdown text = tools/heatmap's top-5 fields).
+  - **`HeatMapController` (new):** ScreenGui `NetHeatMap` on the right: title, scope line, net band, rows × cols cells with counts (row 1 at the net on top, columns from the defenders' left), and a box listing the top 5 cells, or the hovered cell's breakdown. Opening it sends `Net.HeatMap():FireServer({})` (the server picks the team), so a player who joined mid-match sees the map at once. With no team it says "no map: you are not on a team in a Bots match".
+  - **Never forced, never a menu:** the panel takes no input (no `SetMenuOpen`). LMB is the hit button, so the "this match / session" toggle is the same key: **G** cycles off → this match → session → off. G is the new action `HeatMap`, rebindable in Settings → Controls ("Team heat map") and allowed during a Stillpoint freeze, like the other UI keys. Hover works whenever the cursor is free (Left Alt, or shift lock off).
+  - **Between rallies:** a Graphics toggle "Team heat map between rallies" (`HeatMapBetweenRallies`, **default off**). With it on, a push after a point we conceded opens the panel in "match" mode, and the next serve trajectory (`serve = true`) closes it. A panel the player opened with G is never closed by a serve. The server only pushes to the conceding team, so the panel opens after points we lose, not after every rally. Say if you want it after every rally: the client would need a rally-end signal.
+  - Config: `UI.HeatMap` (sizes, ramp colours, TopCells 5), `Settings.Defaults.HeatMapBetweenRallies` false. Studio debug bridge: `NetDebugClient.HeatMapDebug` ("state" / "cycle" / "hover", {row, col}).
+- Rows (`tests/HeatMapView.spec`, 9): the server's own `HeatMapFeed.payload` passes sanitize unchanged (every cell + breakdown field); 13 malformed payloads refused whole; bad cells / fields dropped one by one with the rest kept; the mode cycle; the auto-open table (setting off, already open, same / lower total, match reset → no open); grid sum = total, ramp ends, mid colour exact; text lines; G free and bound only to HeatMap, Controls row, default off; source row (no SetMenuOpen, empty request, onPayload sanitizes before storing and never indexes `raw`). **Mutation-checked:** dedupe off, setting ignored, `>` → `>=`, string cut off, team check off, cycle broken → all caught. The rows × cols cap mutation survives because it is equivalent: dedupe already bounds the count, and the cap only ends the loop early.
+- **Studio row (Play Solo, Rojo synced; `BotDebug("mode", "Bots6", me)` → I play team A slot 2):**
+  - The client got `Net.HeatMap` with **team A only**. Over 9 rallies the map matched the `[NET] Bots rally over … point B` lines one to one: 5 on-floor points in the right cells, e.g. (−22.3, 25.2) → row 3 col 6, (−30.7, −4.1) → row 4 col 3, (−18.5, 16.7) → row 2 col 5, and two aces at (−22.6, −28.7) → row 3 col 1 = 2. The missed-toss fault counts as "+1 not on the floor".
+  - A **spoofed request `{ team = "B" }` returned team A's map.**
+  - A burst of 5 requests in under 0.1 s got 1 answer (the rate limit).
+  - Malformed requests (`nil`, `"x"`, `{ team = Vector3 }`) were each answered with A's map, with no server error.
+  - Between rallies on: auto-opened after a conceded point (match 8 → 9 → 10) and closed at the next serve, 3 times. Hover on row 3 col 1 showed its breakdown ("3 of 15 points (20%) · hitter opposite middle (67%) · shot serve · how ace …"). Screenshot checked: the panel renders on the right, counts and dark-blue heaviest cells are readable, and the net band is on top.
+  - **Stray human input (Architect's 7:08 PM note):** yes, real input reached the session. My key log (InputBegan, one 75 s window, after the counts row) shows S, Q, D, W, A, LeftAlt and Space presses, and one earlier G moved the panel to session and then off; none of these came from my MCP calls. The human's character also served once (round 3, a floater toss, then `missed_toss`). That rally and every rally after the human tabbed in are **dropped from the bot-behaviour reading**. The heat-map rows do not depend on who played: each one compares the client map with the server's own `Bots rally over` lines for the same rallies, so they stand. The missed toss shows up correctly as "+1 not on the floor". The auto-open / serve-close transitions I logged came from server pushes and serve trajectories, not from G. The one G-driven change is excluded.
+  - I stopped Play afterwards, and `HeatMapBetweenRallies` was set back to off before that. **Owed (lane A, next Studio session, with auto-serve or MCP-driven serves for the human slot):** the spectate-owner row (a spectating owner gets no map, and the panel shows the no-team line) and the lag 0.1 run. The two-client run stays the human's (HUMAN.md).
+  - Note: `require` from execute_luau gets its own copy of a server module (BotService mode reads "Off"), so server checks have to go through the debug bridges or the client.
+- Rule 5: lag 0.1 not run yet (owed, above). The view is a reliable once-per-point push with no prediction or timing.
+- Claim released.
+
+### T-096 part 2 — DONE @ b7f3a9f (set client: hold F / R to charge, release to set, buffered release, HUD bar, diving sets; Studio feel Pass) (Coder A)
+- Checks (on the pre-rebase tree (bb36314) before the commit): stylua ✓ | selene ✓ `0 errors / 0 warnings / 0 parse errors` | luau-lsp analyze (tools/analyze.sh) ✓ exit 0
+  (only the old PlaceOwner DeprecatedApi warning) | tests ✓ `[tests] 93 spec file(s), 1098 passed, 0 failed, tier all, 641.6 s` | rojo build ✓ | Studio ✓ (below)
+- After the rebase onto 4d57754 (C's R-087 / T-109 part 1 / A-066, Architect scope edits): stylua ✓ | selene ✓ 0 / 0 / 0 | analyze ✓ exit 0 | rojo build ✓ | `lune run tools/test_all` ✓ `PASS 1117 passed = the plain count` (96 spec files)
+- **Input (InputLogic, pure):**
+  - An F / R press starts the set charge (`SetStart`; `setChargeStart`, `setBack`). Releasing the key that started it gives `SetRelease`.
+    The other set key's press / release is ignored while charging.
+  - Charge = `TouchMath.setCharge(held)` over `Set.ChargeTime` 0.35. A tap is one frame of charge: 0.048 at 60 fps, 0.095 at 30. The Studio
+    rows' "tap" read 0.05–0.19 because the harness released a few frames late.
+  - In the box at the release → fire. Outside → `InputLogic.armSet` for `Set.BufferTime` 0.1. I used the existing Set TUNE, not
+    Receive.BufferTime (0.5), which the spec text names. The rule is the same as the receive's (`InputLogic.bufferStep`, shared interpolated entry).
+    Say if you want 0.5.
+  - **Diving sets:** a set press is accepted while our dive's hit window is open and unused (`env.diveSetOpen` = `DiveMath.divingSet`). A
+    charge started before the dive carries into it (`onDiveStart` keeps it). While a set charges or is armed, the automatic dive pop is held
+    back (`setHoldsDive`). A fired diving set marks the dive used on the client (`diveFired`, the server's `MarkDiveTouched`). In the recovery,
+    a running charge or armed set is cancelled (`SetCancel`, log line).
+- **ActionController:** sends `charge = setCharge = <charge>` and predicts `buildSet` with it (camera look × charge speed). `GetCharge` →
+  ("Set", charge) for the HUD. `IsSetArmed` is also true while charging, so the SetReady pose shows. **HUDMath.pickCharge:** Spike/Feint > Receive > **Set** > Jump.
+  BodyAnimator set holds are unchanged.
+- **Rows (tests/SetInput.spec.luau, new, 13 tests):**
+  - At 30 / 60 / 144: a 1-frame tap × ball entry −3…+3 sets once, within a frame of max(release, entry). It is buffered only when released
+    before the entry, and the buffered entry time = the ball's entry (1e-9).
+  - A held charge released −3…+3: charge = held / ChargeTime, R = back.
+  - No set while held, and the charge caps at 1. Released > BufferTime early → one whiff. Released after the ball left → one whiff.
+  - The first key decides. A new press replaces an armed release.
+  - Diving-set state table, and `bufferStep` interpolation / expiry.
+- **Window cases:** `set_x_diveend` now reads `SetStart`. New `set_x_divewindow`: a press in the hit window charges and releases, a press in
+  the recovery is design-locked. `tests/InputSim` has `DIVE_WINDOW_FRAMES` (0.55 s).
+- **Mutations (each reverted):**
+  - the buffer sweep from the frame start instead of the release → 1 row fails;
+  - the dive start dropping the set charge → 1 row fails;
+  - no set press during the dive → 3 window rows fail.
+- **Studio session:**
+  - Play Solo, Rojo synced (checked with script_grep). **Input lock ON (T-107)** from the first client call, off at the end. Play stopped.
+  - The character was teleported by the server, the ball dropped with `BallDebugLaunch` ("Set" kind, from 12 studs above). F / Jump / Dive
+    went through InputInject only, the camera through `CameraLook`, the dive direction through `Humanoid:Move`. No real input; 0 touch
+    rejections except the one below.
+  - **Feel table** (standing at x −15 facing the net, 3 sets per cell, contact y ≈ 6.2):
+
+    | look | charge | apex y | travel back to contact height (or to the floor) | lands |
+    |---|---|---|---|---|
+    | 30° down | 0.05 | 6.20 | 0.278 s (floor) | 5.1 studs ahead |
+    | 30° down | 0.47–0.48 | 6.20 | 0.223 s | 6.6 ahead |
+    | 30° down | 0.95–1.00 | 6.20 | 0.176–0.181 s | 7.7 ahead |
+    | level | 0.19–0.20 | contact | 0.35–0.41 s | 8.8–10.5 ahead |
+    | level | 0.38–0.57 | contact | 0.41 s | 12.7–15.1 (one into the net) |
+    | level | 0.95 | contact | 0.41 s | net at y 3.28 ×3 |
+    | 50° up | 0.19 | 8.2–8.8 | 0.60 s | x ≈ −2 (own side, near the net) |
+    | 50° up | 0.57 | 12.4 | 0.87 s | tape ×3 |
+    | 50° up | 0.95–0.96 | 16.7 | 1.13 s | 22.5–22.8 into side B |
+
+  - Harness lag (the camera change and the press loop) shifted the level / up "0" and "0.5" cells to 0.19 / 0.38–0.57. Every cell logs the
+    charge it actually sent, and the server's charge = the client's.
+  - **Quick (A-071 "which look + charge give a hittable quick"):** setter at x −4, look 75° up, tap (0.19) → apex 10.5–10.9, comes down at
+    x −0.65 after 0.92 s, 0.65 from the net on our side. That is in reach of a standing tap spike (jump apex 7). → **look ~75° up + a tap is
+    the standing quick.**
+  - **Jump set at the net:** x −3, a tap jump, then a 60° up tap set. 2 of 3 were accepted as `air` (contact y 9.79 / 10.56 → apex 13.5 / 14.3,
+    8.3–8.4 studs). The 3rd released too early and whiffed: `Set buffer expired after 0.135 s`, nothing sent. That is the expiry path working.
+  - **Lag 0.1:** 4 sets (50° up × 0.19 / 0.38 / 0.96, 20° up × 0.95), all accepted, rewind 0.14–0.20 s. **`Reconcile Set: correction 0.000`
+    on all 4**, and on every one of the 31 lag-0 standing / quick / jump sets.
+  - **Diving sets** (hold F, Q along +X, release near the ball): **6 accepted as `diving`**, 0.020–0.079 s into the dive, root offset 4.7–5.1.
+    Each replaced the dive's pop: no `Dive touch` was sent. 2 more released too late and expired (whiff, nothing sent).
+  - **1 diving set was rejected `out_of_range`.** The client's box hit it 0.079 s into the dive, the ball was dropped 5 studs ahead, and the
+    prediction was cancelled cleanly. The 2 later identical-offset runs were accepted.
+    - My guess: the server sweeps with its own lagging root history during the 38 studs/s lunge, while the client root is ~5 studs ahead.
+      The server only falls back to the lunge path when `resolveRoot` fails.
+    - That is TouchService's diving-set path (part 1b), not this client change. Noting it for lane C / the Architect, not chased here.
+    - 1 of 7 fired diving sets, harness-timed.
+  - Three earlier "never close" diving runs were the harness timing the dive too early (the lunge covers 5 studs in 0.13 s). They logged
+    `Set cancelled: the dive's hit window closed` and no auto pop, which is the cancel path working.
+- **Not measured live:** a screenshot of the HUD "Set" bar (covered by the HUDMath row only).
+- **Feel notes:** the camera's MaxPitch is 80°, so the human's "look straight up and tap" is an 80° look and drifts ~2 studs forward. A level
+  look sets flat at contact height (into the net at full charge). That is the look × speed design, as specified.
+- HUMAN.md: feel line added. Not touched: bot files, server touch rules. Claim released.
+
+### T-104 part 1 owed Studio row (pre-dive into the net) — PARTIAL: 7 dives toward the net, 0 Dive / touch rejections, but **the pinned lunge (root stopped at NET_MARGIN 0.3) could not be provoked**; new finding: bots don't play balls that land ≤ 1.0 stud from the net (Coder A)
+- **Setup:** one Play Solo session, which I started and stopped. Rojo running, Studio idle in Edit before it. **Bots6 spectate**
+  (`BotDebug "mode", "Bots6", me, true`), `autoserve false`, my character parked off court at (0, 3, −40), so the human's character was not
+  used (no input lock needed, per the 7:12 PM rule). Defaults otherwise. Each try: `BotDebug "rally" "A"` (Mate2 holds the serve), then
+  `"place"` the side B bots back from the net, then a **Feint-feel `BallDebugLaunch`** from side A aimed with `BallSim.solveLaunch` at a
+  floor point just past the net (X 0.5–2.4, flight 0.55–1.3 s). A server Heartbeat sampler (execute_luau, nothing committed) read each
+  side B rig's root + `NetPose`. 54 tries in 6 batches.
+- **Dives toward the net (the row's point):**
+
+  | try | diver | dive start root (X, Z) | min root X in the dive | contact X | result |
+  |---|---|---|---|---|---|
+  | b2 T2 | Bot2 | (7.04, −3.36) | 2.00 | 1.68 | Dive accepted |
+  | b2 T5 | Bot2 | (8.29, −5.85) | 1.57 | 1.25 | Dive accepted |
+  | b2 T6 | Bot2 | (10.89, −9.77) | 2.09 | 1.68 | Dive accepted |
+  | b4 T3 | Bot5 | (5.63, 13.51) | 1.24 | – | Dive accepted |
+  | b4 T4 | Bot5 | (4.96, 3.93) | 1.22 | – | Dive accepted |
+  | b5 T11 | Bot2 | – | 1.26 | 0.93 | Dive accepted |
+  | b5 T12 | Bot5 | – | 1.24 | 0.93 | Dive accepted |
+
+  0 `Dive` rejections and 0 touch rejections caused by a dive. No root came closer than **1.22** to the net. The lunge ends at the contact,
+  with the root ~0.3 behind the ball, so the pin at 0.3 only matters for a contact closer than ~0.6 to the net. Bots never try those (below).
+  **So the pinned case is not shown in Studio.** It stays covered by B's `BotDriver.spec` pin row (30 / 60 / 144 fps, mutation-checked).
+  I'd count the row as "no rejection on dives toward the net ✅, pin not reachable from outside the brain". The Architect decides whether
+  that closes it.
+- **Finding for B (bot brain, not fixed; my lane can't touch it): balls that land ≤ 1.0 stud from the net get no play at all.**
+  - Batch 6: Bot3 placed at (3.0, z + 1.5), the other five at X 20. Feint lob from (−2, 13, z) landing at X **0.5 / 0.8 / 1.0** with
+    0.85 / 1.0 s flight (6 tries, all crossed): **Bot3 never moved toward it** (min root X stayed 3.00), no other bot dove, the ball landed
+    IN, and there was **no `Missed reachable ball` line**. At X **1.3** (2 tries) Bot3 ran to root X 1.13 and received it.
+  - Batch 3 is the same with bots 10–13 studs back and 1.0–1.3 s of hang (landing X 0.6 / 1.0): 8 tries, 0 reactions, 0 miss lines.
+  - These balls look playable: the root may go to 0.3 (BotDriver.NET_MARGIN) / 0.6 (BotBrain.NET_CLEAR), and the Receive contacts here
+    were taken with the root ~0.2 behind the ball. A human can play them. My guess is a reach / spot gate in the receive / dig planner that
+    puts the root on the net side of the ball, or a NET_CLEAR test on the ball's floor point instead of the root. MissTracker's "reachable"
+    test agrees with the planner, so it hides the case. In real rallies this is a tip / net-cord drop just over the net, which a human
+    hitter can aim for on purpose.
+  - Suggested row (lane B): a Feint landing at X 0.8 with 0.9 s of hang and a defender 2–3 studs away → a planned touch, and MissTracker
+    calls it reachable if the plan is dropped.
+- **Other lines:** 1 `Bot Bot1 Set rejected no_ball` is a **harness artifact**: my next `"rally"` call cut the rally while Bot2's dive ball
+  was still in the air (the try window was 2.2 s, the dive ball flies 1.49 s after a ~0.85 s contact). The earlier session's
+  `Mate1 Block rejected stale` is the T-104 part 2 item already reported. Many short lobs from (−2, 13) hit the net at y 7–10.4 (tape at
+  ~10.7–10.9); only the crossing ones count above.
+- **Console:** no script errors (only Studio's own HTTP 403 telemetry lines). **Checks:** no `src/` change, so no code checks were needed;
+  stylua / selene / rojo build re-run on the tree anyway: stylua ok, selene 0 errors / 0 warnings / 0 parse errors, rojo build ok.
+- **Next for A:** T-111 part 2b once C lands `HitboxEdit` + part 1b. Claim released.
+
+### R-063 fix 1 owed Studio look (Bots6 spectate, 22 serves) — DONE (with one note for the Architect): every serve reception reaches the setter; most receptions touch the **back-top half** of the slab, not the front; 0 rejections; no code change (Coder A)
+- **Setup:** same session, after the R-086 row. Input lock off, Practice off, my character parked off court at (0, 3, −40) (not used).
+  `BotDebug "mode", "Bots6", <UserId>, true`, autoserve on, defaults otherwise (Studio at fafa9a9, B's R-063 fix 1 / R-094 in). 22 serves
+  (score 14–8 at the stop).
+- **Method (nothing committed):** a Server Heartbeat probe polled `RecorderDump "count"` and, on the frame a new event line appeared,
+  snapshotted every `NetBots` rig's root CFrame. After the run each serve's first opposing touch (`touch` event: who / kind / `contact` =
+  the accepted trajectory's p0) was put in that receiver's root frame (side = +right, fwd = +facing, up). Next touch = the following
+  `touch` event.
+- **Result (22 serves; first touch 21 Receive + 1 Dive; 0 aces, 0 serve errors):**
+
+  | where on the receiver (root frame) | count | side | up | fwd |
+  |---|---|---|---|---|
+  | back-top half of the slab | 15 | −1.9…+2.2 | 2.6…2.8 | −1.4…−1.8 |
+  | outer side edge, back half | 3 | ±4.6…5.35 | 2.4…2.7 | −1.6…−2.3 |
+  | side + front, low (stretched) | 3 | ±4.9…5.0 | −0.6…1.4 | +0.8…+4.0 |
+  | Dive | 1 | 1.3 | 0.25 | −1.0 |
+
+  **Passes reach the setter 22 / 22:** the second touch was always a `Set` by the receiving team's setter (B: Bot1 every time; A: Mate1 /
+  Mate2 / Mate5 by rotation). 0 rejected touches (`BotDebug "stats"`: Receive 21, Set 27, Spike 27, Dive 6, Block 4, Serve 22;
+  missReachable 0, missUnreachable 17), 0 script errors (only Studio's own FLog / HTTP 403 lines). Server contact rewind 0.061–0.074 s.
+- **Note for the Architect (R-063, lane B, not my files):** the row asked "receivers take the ball at the box side / front". The side part
+  holds (6 / 22 at the box's outer edge, |side| ≥ 4.6 = half the 9.2 width), but **15 / 22 are taken on the high back half of the slab**
+  (fwd ≈ −1.5, up ≈ 2.7, i.e. the top face behind the body's centre), only 3 at the front, and those 3 are low side stretches. The slab is
+  tilted back-edge-high (`BoxTiltFrontUp = false`), so a ball dropping in from the front meets the top of the back half first; the bots
+  stand so that the earliest in-box sample is there. Gameplay is fine (every pass reached the setter), so this may be what you want;
+  if "front" was meant literally, the intercept's choice of sample (earliest makeable) is the place to change it.
+- **Caveat:** the root is the rig's root on the frame the event line appeared (≤ 1 frame after the touch) and the contact is the rewound
+  ball position (0.06–0.07 s), so a ~0.3 stud offset in fwd / up is within the method's error; the back-half vs front split is far larger.
+- **Checks:** no `src/` / `tests/` change, so no code checks are needed (only `coord/` files changed).
+- **Next for A:** R-098's Studio row once C lands it (with input lock), R-097's near-net batch and R-095's ≥ 20-glide row once B lands
+  them. Claim released.
+
+### T-114 part 2 — DONE in code @ 7db93d1; live run owed (Architect triggers engine-test.yml) (Coder A)
+- **(a) `parity`** (`tests/engine/Parity.luau`, 290 s task): boots the services (`tests/engine/Boot`, shared with Probe now), Bots6 spectate
+  bots-only, both teams difficulty 1, Stillpoint never, `Config.Bot.Seed` = the seed arg before the spawn; plays 230 s live and returns the
+  game's own RecorderService MatchLog (header / rally / touch / point / land / miss / rotation / attack / freeze lines only) + BotDebug stats.
+  **Lune side** (`tools/engine_post`, a new workflow step after each task, no key in env): checks the live header's config hash against the
+  checkout (with the header's seed), plays MatchSim 3 × 60 rallies on the header's settings (`EngineParity.simOptions`: 60 fps, seed + k), and
+  `tests/EngineParity.compare` gives the verdict. Per completed rally: touches, non-serve kinds, attacks, blocks after an attack, side-out,
+  aces, reachable misses, rule faults (the sim's `accepted=false reason=<fault>` and the game's `accepted=true fault=<fault>` both count
+  as faults, not touches). Each metric is a ratio of per-rally sums with a rally-clustered delta-method variance. The live variance is
+  floored at the sim spread scaled to the live n, and a metric passes at |z| ≤ 3. Gates: ≥ 10 live rallies, same config hash, no rejected live
+  touch except `already_blocked` (R-080, reported as benign). Scenario timeout 290 s; workflow scenario job timeout 15 → 25 min.
+- **(b) `leanblock`** (`tests/engine/LeanBlock.luau`, pure half `tests/engine/LeanPlan.luau`, 240 s task): a bot hitter's Serve-feel spike
+  at a passive bot blocker square to the net, hitter latency injected through `Bot.VirtualLatency` (TuneDebug). The table (3 tries each):
+  sanity lag 0 z 0 upright → blocked; lag 0.1 lean ±1 at z ±4.4 → blocked; lag 0.1 upright ±4.4 and wrong-side leans → not blocked, land
+  on side −X; lag 0.2 lean +1 → blocked, upright → not. A blocked try needs a server-resolved Block; `already_blocked` is tolerated. The
+  verdict comes from the server's own MatchLog events per try.
+- **src (bridges only, no gameplay change):** new `src/server/DebugGate.luau` (`allowed(isStudio, attr)` = Studio, or the
+  `NetEngineTest` attribute exactly `true`). BallService / BotService / RecorderService / TuneService debug bridges and recording use it
+  instead of `IsStudio()`. BotDebug `list` adds `facing` + `lean`, `place` takes an optional facing, and the new `glide, id, side` op uses
+  `BotDriver.steerAir`. TuneDebug takes `(path, value?)` to set (clamped, like a TuneRequest) or `(path, nil, true)` to reset.
+  The live game never sets the attribute, and a client can't set a server attribute.
+- **Rows:** `DebugGate.spec` (the rule; every NetDebug bridge sits behind a gate, the 4 engine-gated services go through `DebugGate.on()`, only DebugGate reads the attribute, nothing in src sets it), `EngineParity.spec` (rally parse incl.
+  both fault forms / unfinished rally, ratio hand values, z floor, gates, mutations: no live blocks / no side-outs fail their metric,
+  **false FAIL rate on 200 equal seeded pairs ≤ 8 %**, simOptions), `LeanPlan.spec` (table, setup timing, upright-vs-leaned band at |z|
+  4.4, outcome parse, verdict incl. controls), and `EngineCloud.spec` registry rows (Runner ↔ SCENARIOS agree, each module file exists,
+  the post-check is known to engine_post and run by the workflow, engine_post never reads the key).
+- **Studio check (bridges after the DebugGate swap), Play Solo, the human's character parked off court, not driven (no input lock
+  needed):** NetDebug BotDebug / BallDebugLaunch / RecorderDump / TuneDebug all present. TuneDebug Bot.VirtualLatency 0.06 → set 0.1 →
+  reset 0.06. Bots6 spectate 12 bots, `list` reports facing + lean. `place` with facing (1, 0, 0) → facing (1, 0, 0.0001). `glide` on the
+  ground → false. Jump with block → airborne, `glide +1` → true, lean 1. Play stopped. **The scenarios themselves weren't dry-run in Studio**
+  (tests/engine isn't in default.project.json, and I'm not putting scripts into Studio by hand).
+- **Pass owed:** `--gha probe,parity,leanblock` (3 tasks in parallel): wall time + the parity table + the leanblock rows. The `gh workflow`
+  allow line has just been committed (cf8dcf2), so from the next session a coder can also start it with `lune run tools/engine_test --gha`
+  if you say so.
+- **Also this iteration:** **Lane A FIRST, `.claude/settings.json`** → cf8dcf2 `human: allow gh workflow + sim_sweep --gha (T-112)`,
+  committed exactly as the human wrote it (2 allow lines, JSON parses, nothing else touched). The commit guard allowed it on the same
+  pass fingerprint (no check reads that file).
+- **Checks:** `[check_all] PASS: all 5 checks (513 s); fingerprint e12c4bf21097`; test_all `PASS 1444 passed = the plain count`; stylua /
+  selene (0 / 0 / 0) / analyze / rojo ok.
+
+### T-118 part A — DONE (code + offline rows) @ 2b1ad42; Studio session owed after parts B + C (Coder A)
+- **T-118 interrupt:** my T-117 part 2 WIP (autopilot: `AutopilotController`, `AutopilotPlan`, `tests/Autopilot.spec`, a BotService
+  hunk) is in stash **`T-117 part 2 WIP (T-118 interrupt)`**; claim released in CLAIMS.md. I `git stash pop` it when T-118 is accepted.
+- **1. Owner button + menu** (`src/client/Controllers/OwnerMenuController.luau`, pure side `src/shared/OwnerMenuModel.luau`): one ScreenGui
+  `NetOwnerMenu`, an **Owner** button top-left under the Roblox buttons, shown only while `LocalPlayer.UserId == Workspace.NetOwnerUserId`
+  (it re-checks on every attribute change, and the panel closes if this player stops being the owner). One panel:
+  - **People:** every player (owner first, then by name) with a Player / Spectator switch → `OwnerCommand { kind = "role", userId, role }`.
+    It refreshes on join / leave and on every `NetRole` change. The remote is looked up by name, because part B adds it. Until it exists the
+    switches are inactive and nothing is sent.
+  - **Bots and drills:** Off / Dummies / 1 / 3 / 6 bots → `PracticeDummies { mode }`; Serve / Receive / Set / Spike / Block / Off →
+    `PracticeCommand { mode }`. Always an **explicit** value (no `nextOpponents`). The server's current values (`NetPracticeOpponents` /
+    `NetPracticeMode`) are highlighted.
+  - **Tools:** Tuning (`TuneMenuController:Toggle`), Hitbox editor (`HitboxEditorController:Toggle`), Heat map
+    (`HeatMapController:Cycle`), Replay (`ReplayController:Toggle`). Hitbox editor and Replay close the owner panel because they take the
+    camera. While the panel is open: menu mode `Owner` (cursor free, touch actions off). Esc closes it (not while typing).
+  - Studio bridge `NetDebugClient.OwnerMenuDebug` (`state` / `open` / `close` / `role` / `opponents` / `drill` / `tool`), so the
+    harness can drive the menu under the input lock.
+- **2. Keys removed:** the actions TuneMenu (P), HitboxEditor (J), HeatMap (G), Replay (H), PracticeDummies (4) and Practice* (5–9, 0) are
+  gone from `Actions` (List, DefaultBindings, Labels) and from the Settings Controls rows (`SettingsSchema.ControlsRows`). A saved binding
+  for one of them is dropped by `SettingsSchema` (no longer bindable), so P can't come back from the DataStore. InputController's
+  replay / editor / freeze keep-sets lose those names. The practice label loses its key hint. The heat map's "next view" hint now reads
+  "Owner menu > Heat map".
+- **3. Chat-safe input** (`src/client/ChatFocus.luau`): `ChatFocus.typing()` = a focused TextBox **or**
+  `TextChatService.ChatInputBarConfiguration.IsFocused` (the CoreGui chat bar that `GetFocusedTextBox` can't see). Every key listener
+  uses it: InputController's action gate (so **M**, Settings and every game key), the replay keys, the Tune / Hitbox / Owner Esc, the hitbox
+  editor's free camera, and CameraController's fly keys / RMB look / wheel. **For Coder C (part C):** `combine(focusedTextBox,
+  chatBarFocused)` inside ChatFocus is your `ChatGate.typing` rule. Once ChatGate lands, that one line becomes `ChatGate.typing(...)`
+  (you or I can make the swap; nothing else has to change). Your lint can take `ChatFocus` as the client's route to ChatGate.
+  Stillpoint's map has only a mouse-click listener, no key listener, so it is not gated (gating it would drop a pick click that also
+  unfocuses chat).
+- **4. Spectator camera** (`SpectatorController` + CameraController): while `NetRole == "Spectator"`, the controls are off
+  (`BlockControls "Spectator"`) and every gameplay press is dropped (menu mode `Spectator`, keeps Menu / FreeMouse only). The banner reads
+  "SPECTATING — WASD / Q / E, hold right mouse to look". `CameraMath.cameraMode(ext, locked, map, spectating?)` gains `"spectate"`
+  (order: external > test lock > spectate > map > aim), which runs the T-117 free camera. Back to Player: the free camera is dropped and
+  the view eases to the aim camera (the T-117 unlock path). Bridge `NetDebugClient.SpectatorDebug`.
+- **Rows (`tests/OwnerMenu.spec.luau`, 9):**
+  - the model (role / isOwner from the attributes only, negative Studio ids);
+  - People order and switch labels;
+  - the OwnerCommand payload: exactly 3 fields, and 7 malformed cases send nothing;
+  - the removed keys are bound to nothing, the 11 actions are not bindable, and a saved TuneMenu / Replay / HeatMap binding is dropped
+    while Jump's is kept;
+  - the Bots / drills choices are exactly PracticeMath's values;
+  - the cameraMode table, all 16 cases;
+  - the chat-safe source lint over `src/client`: only ChatFocus reads `GetFocusedTextBox`, every InputBegan key listener requires
+    ChatFocus, and no file listens for a removed action;
+  - **3 lint mutations, all caught:** the ChatFocus require dropped from TuneMenu, Replay back on `GetFocusedTextBox`, and a
+    `"HeatMap"` listener re-added;
+  - wiring (owner-only panel, spectator menu mode + controls).
+  - Updated rows: HeatMapView "no key, no Controls row"; SettingsSchema rebind (P is free now, the swap is shown with M);
+    ClockLint CameraController `os.clock(` 6 → 7 (the spectator ease back).
+- **Checks:** `[check_all] PASS: all 5 checks (474 s); fingerprint 5a82d7738479`; test_all **PASS 1480 passed = the plain count**.
+- **Studio:** **owed**, not run. The spec runs the 2-client session after B and C land: until then nothing sets `NetOwnerUserId` and no
+  `OwnerCommand` exists, so the button can't show. Next for A: that session (5 rows + captures) as soon as parts B and C are pushed.
+
+### T-120 part A — DONE @ b89c90b (Coder A)
+- **Bug! button** (Owner menu, new "Report" section under Tools): an optional note box (placeholder "What went wrong? (optional)", kept
+  ≤ 80 characters as you type) + a red **Bug!** button → `OwnerCommand { kind = "mark", note? }`. Owner only (button + `isOwner()` in
+  `sendMark`), client cooldown `Config.Roles.MarkInterval` = 2 s. Debug bridge: `OwnerMenuDebug("mark", note?)`, `("state").lastToast`.
+- **Payload:** `RoleRules.parseCommand` now takes `{ kind = "role", userId, role }` **or** `{ kind = "mark", note? }`, exact keys per kind
+  (`role` + `note` → extra_key, `mark` + `userId` → extra_key; unknown kind → kind). `RoleRules.parseNote`: nil / "" = no note; else a string,
+  valid UTF-8, ≤ `MARK_NOTE_MAX` 80 **characters** (80 × "é" = 160 bytes passes), no control characters → else `note`. Every T-118 case keeps
+  its old reason. `OwnerMenuModel.markCommand(text)` (client) turns control chars into spaces, trims, cuts to 80 chars, drops invalid UTF-8, so
+  whatever the owner types the server accepts it (row: every client output parses on the server). Types: `OwnerCommandPayload` union + `OwnerMarkReply`.
+- **Server (RoleService.onCommand):** order = real-time 0.2 s CommandInterval → `OwnerService:IsOwner` (owner_only) → parse (bad_payload) →
+  mark: `RoleRules.markAllowed(lastMark, real, MarkInterval)` (one per 2 s, exactly 2 s allowed; closer → `[NET] rate_limited OwnerCommand
+  mark from <name>`, no reply) → `RecorderService:Mark(UserId, note)` → `[NET] Mark by <name> (recorded …)` → `FireClient { kind = "marked",
+  recorded }`. `lastMark` cleared on leave.
+- **RecorderService:Mark(by, note):** writes `mark` {by, note?, frame, t} via Emit (taps see it; HeatMapFeed ignores it) and fires the new
+  **`RecorderService.Marked`** signal with the fields. **For C (part C):** flag the day index from `RecorderService.Marked`; until your live
+  recording makes `IsRecording()` true outside Studio, `Mark` returns false and the owner's toast says **"Not marked — this match isn't being
+  recorded"** (honest instead of a fake "Marked"). With recording on: **"Marked — the next report starts here"**, and the note box clears.
+- **Rows (5 new):** Roles.spec — mark payload table (6 good, 20 bad with reasons), markAllowed boundary (−1 frame / exact / +1 frame + 10 s of
+  presses every frame at 60 fps = exactly 5 accepted, 2 s apart), source order gate < parse < markAllowed < Mark < FireClient + Mark's
+  not-recording guard before Emit / Fire. OwnerMenu.spec — markCommand table (11 inputs, every output accepted by parseCommand), cooldown
+  + reply toast table + sendMark wiring (owner, cooldown, model payload, OnClientEvent → onReply, the button).
+- **Mutations (9, each turns a row red, then restored):** markAllowed `>=`→`>`; server MARK_NOTE_MAX 81; server allows control chars; mark kind
+  takes userId; server rate limit removed; Mark writes while not recording; client keeps control chars; client cuts at 81; client sends for a non-owner.
+- **Checks:** `[check_all] PASS: all 5 checks (190 s); fingerprint 8f761f9daed2` — stylua ✓, selene 0/0/0 ✓, analyze ✓ (only the existing
+  GetRankInGroupAsync deprecation warnings), test_all PASS 1526 = the plain count, rojo build ✓.
+- **Studio row: skipped (Studio not connected — no Studio MCP in this session).** Owed (lane A, light): owner presses Bug! in a Bots6 Studio
+  match with recording on → `RecorderDump` has one `mark` line {by, note, frame, t}, toast shows; a second press within 2 s → nothing sent;
+  Player2 firing `{ kind = "mark" }` → `owner_only`. Added to HUMAN.md → Needs human action.
+- **Next for A:** R-114 redo from main (per the 11:45 PM MOVE line).
+
+### T-117 part 2 slice 2 — IN PROGRESS @ f56bdb5 (aa37824 / 1c29522 before the rebases; the last one brought only coord/architect) (Coder A)
+- **Wiring (code done; Studio session owed):**
+  - **Server (BotService).** `BotDebug "autopilot", userId, on?` (nil = read the state). The brain already plans the human's slot like a bot's
+    (A-047; the task was never applied). With the autopilot on, `planAdapter.planned` sends team A's task for that player on a new
+    debug-only remote `ReplicatedStorage.NetDebugRemote.AutopilotTask`. It is server -> client only and created in `debugBridge()`, so a live game
+    never has it; a client message is dropped by a no-op handler, so nothing queues. The payload is `Autopilot.encode`, or `false` = off.
+  - **Serving.** When the human serves, the task is a floater `BotBrain.serveTask` on the autopilot's **own RNG**, so the bots' stream is
+    unchanged. After the human's toss is the live ball, the hit stage (`BotBrain.floaterPress` on the human's RootAt) replaces it, and that
+    replan's assigned task is held back for the server. Leaving clears the player's entries.
+  - **Client (new `AutopilotController`, Studio only).** It decodes the task and merges it into the schedule being played (`Autopilot.switch`).
+    Every frame at input priority it does three things:
+    - fires the due presses through `NetDebugClient.InputInject`;
+    - walks with `Humanoid:Move` at the bot's pace (`Autopilot.move`; Sprint is injected unless the schedule owns Sprint);
+    - sets the harness look through `NetDebugClient.CameraLook` (`Autopilot.lookAt` -> `angles`).
+  - **When it runs.** Only while the T-107 lock is ON: a task that arrives unlocked is refused with a warning (standing rule 8). The lock
+    going off, `false`, a respawn or no character stops it: every injected key is released and the move is zeroed.
+  - **Debug bridge.** `NetDebugClient.AutopilotDebug` returns active / kind / tasks / refused / skipped / pending / held.
+- **Pure additions (`shared/Autopilot`):**
+  - `encode` / `decode`: the wire task. Only the schedule's fields are sent. Every malformed field is refused: kind, NaN / inf / string
+    times, a non-Vector3 or NaN vector, the running / style types, a missing goal / facing / goalAt. Charges are clamped.
+  - `switch`: keys held from the old schedule keep their release, a pair whose release is past is skipped, and a pair whose down is past
+    starts now. A block hold whose take-off is gone is skipped. A new pair on a key that is still held is skipped.
+  - `look` / `lookAt` / `angles`: the set aim; a back set mirrors the look (R); a receive faces along `facing` until one tap before its
+    release.
+  - `airSince` with `LAND_TIMEOUT` 2 s, a harness bound so a refused jump never leaves RMB down.
+  - The serve hit stage: `kind = serve`, no `tossAt` -> one LMB tap at pressAt.
+- **Slice 1 fix:** `Autopilot.setBack` read the set's `aim` as a point. `BotBrain`'s set `aim` is a unit direction. It now reads
+  the direction's dot with the facing, and the spec's set aims are now directions.
+- **Rows (tests/Autopilot.spec, 13; 5 new):**
+  - look / angles: a yaw -170…180 × pitch ±80 round trip through `CameraMath.lookVector`, plus the pitch clamp.
+  - Wire: a round trip gives the same schedule, plus the 12 malformed cases.
+  - **switch property:** 10 old × 10 new kinds × 31 switch instants × landed / not = 6200 cases. The fired prefix + the merged schedule
+    has 0 `problems()` every time, and nothing is merged before the switch. Plus fixed cases: a carried untilLanded RMB, a second block
+    skipped, a late receive LMB down at `now` and up at pressAt, a past dive skipped, unfired old downs dropped.
+  - The serve hit stage through `tests/InputSim` at 30 / 60 / 144: TryServe on pressAt's frame and no second toss.
+  - lookAt at −3…+3 frames around the receive flick; airSince cases, plus a refused-jump block that still releases RMB.
+- **Mutations (5, each red, then restored):**
+  - carried release dropped -> the switch property fails;
+  - decode without the finite check -> the wire row fails;
+  - no back-set mirror -> the look row fails;
+  - no LAND_TIMEOUT -> the airSince row fails;
+  - a late pair not moved to now -> the switch row fails.
+- **Checks:** `[check_all] PASS: all 5 checks (228 s); fingerprint 7d6be85082b4`; after the rebase onto C's T-097 part 2 slice 1 + B's R-117: PASS all 5 checks (345 s), fingerprint 66f7a22f501a, test_all 1633 = the plain count (stylua ✓, selene 0/0/0 ✓, analyze ✓ (the known
+  GetRankInGroupAsync notes), test_all PASS 1617 = the plain count, rojo build ✓). No sim file touched (BotBrain / BotDriver / MatchSim
+  unchanged; the autopilot RNG is separate), so no sweep.
+- **Network Pass (rule 5):** the new remote is debug-only and server -> client. The client validates every payload (decode rows); the
+  server ignores client sends. The exits are listed above (off / lock off / respawn / leave).
+- **Studio:** skipped (Studio not connected, no Studio MCP in this session). **Owed (A), one session, input lock ON:**
+  - Bots6 + the human on autopilot, 20 rallies. Every set to him is played (jump + spike or a legal alternative), 0 rejections. The
+    `AutopilotDebug` counts and the `[NET] Autopilot` lines go in STATUS.
+  - One parked session: `BotDebug "mode", name, userId, true` -> 12 bots, humanSlot 0.
+  - A free-camera capture.
+- **Known limits of this slice:** the human's serve under the autopilot is always a floater (a jump serve needs a body plan for the
+  human). There is no Stillpoint and no feint. A spike aims along the task's `aim` (else the facing), not the hitter's committed cell.
+- **Next (A):** the T-117 Studio session above when Studio is connected, then R-111 / T-116 leftovers per the order.
+
+### T-122 part 2 — DONE @ f5f2605 (Coder A; 1c1cb3b / f170d63 before rebases; re-checked after the rebase onto B's T-096 slice: check_all PASS, 1874 passed)
+- **What:** the owner window is now one tabbed, draggable panel (GDD 2b, T-122 part 2 items 1–7). Only layout and mechanics are
+  inspired by admin panels: no copied art, icons or text.
+  - **Window:** title bar "Owner" + ✕, drag by the title (clamped on screen), dark translucent, one accent colour, rounded corners,
+    8 px grid, one `UIScale` by viewport (0.8 … 1.25, by height, shrunk to fit), 0.12 s open / close tween (UIScale from 0.94×).
+    It opens only from the Owner button. Esc closes it (`OwnerMenuModel.escCloses`: not while typing via ChatFocus, not under the input lock).
+    It remembers the last tab, search text and dragged position for the session. A viewport change re-scales the window, or rebuilds it
+    when the form changes.
+  - **Navigation:** a 128 px sidebar with 4 tabs (People / Match / Tools / Report) and text glyphs `@ > + !`. Below 720 px viewport
+    width, a tab row under the title instead. Active tab in the accent colour, hover outline on every button.
+  - **People:** a search box (display name or @username, case-insensitive, plain text, a leading @ ignored). Each row shows the
+    display name + @username, the owner is marked `· OWNER`, and a two-half Player / Spectator toggle. The count line reads
+    "3 players · 1 spectating" (+ "· n shown" while filtering). It updates live on join / leave / NetRole.
+  - **Match:** BOTS (Off / Dummies / 1 / 3 / 6) and DRILLS (Serve … Off) as segmented rows, with the server's values highlighted.
+    A status line reads e.g. "6 bots · no drill".
+  - **Tools:** four tiles, each with a one-line description. Hitbox editor and Replay close the window (they take the camera).
+  - **Report:** the T-120 note box + Bug! are unchanged. The last mark's text now also shows inline under the button.
+  - **Feedback:** every click toasts. "Sent — …" when the request leaves. "Done — …" once the server's attribute holds the value
+    (at once if it already did). "Refused — the server kept …" if it doesn't within the new `Config.Roles.MenuAnswerTimeout` (2 s,
+    real time; UI feedback, not gameplay, so not in TuneList). A client-side refusal says why (not owner / server not ready /
+    player left / not available). Tools toast opened / closed / the heat-map mode.
+- **Pure parts:** `shared/OwnerWindowLayout` (every rect, the scale, the drag clamp) and `OwnerMenuModel` additions (tabs, session,
+  filterPeople, countLine, segments, matchStatus, settle / toast texts, toolText). The controller only draws from them.
+- **Rows:** new tests/OwnerWindow (13):
+  - tabs + session memory (bad names change nothing)
+  - the Esc truth table (all 8)
+  - search table (17 queries, incl. `.` `%` `[` plain text)
+  - count line
+  - @username on rows
+  - segment highlight + status table
+  - settle at timeout −3 / −2 / −1 frames (waiting) / 0 / +1 (refused); done at any time; missing role = Player
+  - tools toasts
+  - layout at 6 viewports (1920×1080, 1366×768, 1280×720, 800×600 wide; 640×480, 480×420 narrow): no overlap among frame + each tab's
+    items, everything inside the window / content, every control ≥ 32 px on screen, the window fits with margin, People row clean,
+    11 segments ≥ 48 px wide
+  - layout mutations (overlap / 31.2 px control / outside each caught)
+  - scale table
+  - drag clamp table
+  - wiring source rows: layout + model used, the tab written only by selectTab, Escape the only KeyCode, every refusal path in
+    sendRole / sendPractice / sendMark / useTool toasts
+
+  The T-118 / T-120 rows in tests/OwnerMenu still pass unchanged (21).
+- **Behaviour notes:**
+  - The debug bridge keeps every command and adds `("tab", name)`, `("search", text)`, plus the state fields tab / search / shown / count /
+    status / form / scale / position / size / lastMark.
+  - `("opponents" | "drill")` now return false for a bad value (with a toast) instead of PracticeController's false. Same meaning.
+  - `sendMark` now toasts "Sent — Bug! mark" and a refusal reason (it was silent when not owner / no remote).
+  - Two clicks within `Roles.CommandInterval` (0.2 s): the server drops the second, and its toast correctly ends "Refused — the server kept …".
+- **Checks:** `tools/check_all` PASS (stylua ok, selene 0 / 0, analyze ok, test_all 1868 passed / 0 failed = the plain count,
+  rojo ok).
+- **Studio:** **owed (Studio MCP not connected on this computer).** Captures of each tab at 1080p and a small window (≤ 720 px wide →
+  narrow form). Drag to each edge. Esc while typing in the search box (stays open) and outside it (closes). One People toggle →
+  Sent then Done. One Bots click → Done + highlight. T-118 / T-120 Studio rows unchanged. Added to HUMAN.md.
+- Claim released.
+
+### T-119 — DONE @ f1f5b21 (20dfbc7 before the rebase; `check_all --host`: step 4 on the sim VM, on the exact checked tree) (Coder A)
+- **Why A:** lane A is empty. R-038 is blocked on Q-067, and Studio MCP isn't connected, so the owed Studio session can't run. T-119 is lane C
+  tooling, no Studio, outside the bot files. C's 21:36 Nov 29 claim had gone stale: its laptop WIP was lost (STATE 11:45 PM) and C has been on
+  T-097 part 2 since. I claimed it in CLAIMS (fe45eb3).
+- **How it works** (`lune run tools/check_all --host[=<vm>]`):
+  - **The tree.** The guarded files (CommitGuard's list, the same files the fingerprint hashes) go to the VM as a tar of their exact bytes,
+    laid over a detached worktree at `merge-base(HEAD, origin/main)`, a commit the VM can always fetch. The base's guarded files (not `*.md`)
+    are removed first, then `git add -A`, so local deletions, additions and unpushed commits all arrive. If a tracked guarded file was deleted
+    with plain `rm` (not staged), the tar can't carry it: the check says so and falls back.
+  - **The fingerprint.** The VM runs the new `tools/guard_fingerprint` before and after `test_all`. A pass needs both to equal the local
+    fingerprint (`CheckHost.verdict`). The local tree must also be unchanged at the end (`CheckHost.mayWritePass`, the existing rule plus the
+    remote fp). Any mismatch fails and writes no pass.
+  - **The lock.** The remote check takes the T-105 VM-wide `.sweep.lock` **shared**, so two coders' checks run side by side, each with its own
+    worktree and lease. A sweep takes it **exclusively**. A check that has to wait writes `leases/.check-wait-<id>` (its PID). A queued sweep
+    now polls (`checkWaiting || ! flock -n 9`) and lets a live waiting check go first; a dead check's flag is cleared. The check waits at most
+    60 s (`flock -s -w 60`), then exits 75 → local step 4. The wait flag is a dot file, so ctl `release` never counts it as a lease.
+    The last user out stops a sweep-started VM through the unchanged `withVm` / `stopDecision`.
+  - **Fallback to the local step 4**, and the output says why: no `.simhost`; gcloud missing / unreachable; VM not RUNNING (a check never
+    starts the VM, since a boot is slower than the local suite; see Q-068); lock busy > 60 s; output cut off before the exit line.
+    A remote test failure fails check_all and lists the failing tests (`<spec> > <test>` and load failures).
+  - **Timing.** Step 4 starts on the VM first, and steps 1–3 and 5 run locally meanwhile. If a local step fails, check_all waits for the remote
+    run, so it releases its lease, then fails.
+  - **`tests/SimVm`.** The VM lease / lifecycle half (parseSimhost, ctlScript, parseRelease, leaseLive, stopDecision, vmStatus, startVm, withVm,
+    constants) moved out of `tests/SimSweep`, which re-exports every name unchanged. That way check_all doesn't load Config / BotServe /
+    MatchRecord. SimSweep 27/27 unchanged.
+- **Rows (`tests/CheckHost.spec`, 10):**
+  - parseArgs.
+  - tarList: sorted; a deletion is refused; an unsafe name is refused.
+  - remoteScript: worktree at the base; rm → tar → add order; fingerprints around test_all; unsafe words throw.
+  - Lock: lease → flag → shared lock → 60 s timed lock → unflag → fetch; no exclusive form; cleanup drops the flag; two run ids give separate
+    worktrees / leases; the flag is a dot file in LEASE_DIR.
+  - Sweep side: exclusive, yields to a live flag, clears a dead one, before the fetch.
+  - parseRemote: ssh noise; busy; a mid-line look-alike is ignored.
+  - verdict: pass; mismatch → fail; after-mismatch → fail; no fp → fail; remote failure → 3 deduplicated names.
+  - verdict fallbacks: busy, cut off, unreachable.
+  - mayWritePass: an edit during the run → no pass, and CommitGuard.decide refuses the commit.
+  - A check never sends `instances start` / `stop` for a TERMINATED VM.
+- **Mutations:**
+  - verdict without the fingerprint compare → the verdict row FAILS.
+  - mayWritePass ignoring the remote fp → the mayWritePass row FAILS. Restored → 10/10.
+- **Live here:**
+  - `lune run tools/check_all --host` on this tree → steps 1–3 and 5 ok, then `--host fell back to the local step 4: no .simhost file`,
+    then `PASS: all 5 checks (389 s; step 4 local (fallback: ...))`, fingerprint 9b68c40a19be, **1902 passed = the plain count**.
+  - Tar round trip of the real guarded tree with Windows tar + `-T` list: 434/434 files byte-identical, 1.5 MB.
+- **Owed:** the live `--host` run (local vs remote wall time, plain count). This PC (AHMETPC) has no gcloud and no `.simhost`; the VM was set
+  up from the laptop → HUMAN.md line. Whoever has both can run it: `lune run tools/check_all --host` while the VM is up.
+  **Q-068** proposes the CLAUDE.md check-line change after that run.
+- **Checks:** stylua ✅, selene 0/0 ✅, analyze ✅, test_all PASS 1902 = plain count ✅, rojo build ✅ (`check_all --host`, fallback, 389 s).
+  Studio: none (tooling only).
+- Claim released. **Next for A:** R-038 as soon as Q-067 is answered; the owed Studio session when MCP is connected.
+
+### R-038 slice 4 — IN CODE @ 1ac6d4d (Coder A)
+- **What:** slice 3 left one item: a remote client's drawDelay after the unfreeze. It is fixed here, offline.
+- **The bug:** a client draws the ball `drawDelay` behind real time after another actor's touch (R-072 follow-up, up to 0.25 s).
+  It sees the freeze one way late, and the hold draws the contact point. On the unfreeze, though, its drawn clock is drawDelay
+  **before** the frozen instant. The shifted path there is drawDelay × speed back from the contact. So the old release blended the
+  ball backward 0.3–4.1 studs, and the ball flew through the contact point a second time. At drawDelay ≥ 0.1 that shows as a
+  backward glide of up to 0.9 studs per frame. The hitter (drawDelay 0) never had it.
+- **Fix:**
+  - Pure `FreezePredict.holdShown(frozen, sawFrozen, ended, drawClock, holdAt)`:
+    - frozen → held;
+    - Net.Freeze arrived before the clock shows the freeze → held until Net.Freeze inactive (as before);
+    - after the unfreeze → held while the drawn clock is still before `holdAt`, the frozen game instant (GameClock.now() on the
+      last frozen frame, which is the server's instant after the hand-off).
+  - Then the shifted path is at contactPos on the drawn clock. Nothing to blend.
+  - Pure `FreezePredict.releaseRef(clock, holdAt, natural)`: the release blend measures from the path at max(holdAt, clock − one
+    frame's drawn-clock step). The path's own motion over the release frame isn't blended, so a render-time release adds no hitch.
+    A clock that jumped is still blended as before (a cancelled prediction, a pick whose end lands late).
+  - BallRenderer: one `updateHold(clock, natural)` per render, before the blend is applied, so a release's offset is drawn on the
+    same frame. The Changed / Net.Freeze handlers call it with `sinceRender()`. Net.Freeze inactive no longer cuts a post-freeze
+    hold short. No track → the hold clears.
+- **Rows (`tests/FreezeRemoteBall.spec`, 5):**
+  - holdShown table (9 rows) and releaseRef table (7 rows, incl. NaN / inf / nil).
+  - **End to end on a remote client** at 30/60/144 fps × drawDelay 0 / 0.05 / 0.1 / 0.2 × 3 arrival orders of attr / shifted
+    path / Net.Freeze and of end attr / inactive / drop, lag 0.1. After the unfreeze:
+    - no backward step along the drawn path;
+    - release blend ≤ 1e-3;
+    - no step bigger than the path's own;
+    - the frozen ball is on the contact point once the retarget blend ends;
+    - the post-freeze hold lasts drawDelay × fps ± 1 frames, and 0 at drawDelay 0.
+  - In-test mutation (the old rule): release blends 0.31–4.12 studs at every delay > 0, and a backward step of 0.04–0.09 (0.1)
+    and 0.26–0.90 (0.2). At drawDelay 0 nothing changes.
+  - Source row: the holdShown / updateHold wiring runs before `local b = blend`. FreezePredict.spec's source row now pins the
+    holdShown line instead of the removed `if not frozen and holdSawFrozen`.
+- **Hand mutations (restored):** holdShown's post-freeze branch → `false`: 2 rows red. releaseRef → `clock`: 3 rows red.
+- **Found, not fixed (pre-existing, R-072 class; say if you want an R):** the timeout's drop (`BallSim.dropAt` at the instant, no
+  requestTime) arrives one way after the unfreeze. A client whose drawn clock is already past the drop's t0 switches at once. That
+  is every client at drawDelay 0, the hitter's own included, so the ball snaps back 0.5–1.1 studs to the drop. At 0.05 it is ≤ 0.25
+  studs; at ≥ 0.1 it is seamless (it waits behind). The rows measure up to that switch. A fix would treat the drop like a remote
+  touch (blend from the drawn ball) or predict it at untilT.
+- **Checks:** `lune run tools/check_all`: **PASS all 5** (stylua ✅, selene 0/0 ✅, analyze ✅, test_all **1947 passed = the plain
+  count** ✅, rojo ✅; 241 s, fingerprint 01838380e5c2).
+- **Studio:** skipped (Studio MCP not connected). R-038's Pass at lag 0.1 plus the 2-client look stays owed. It now also covers
+  a second client 0.1–0.2 s behind: the ball rests on the contact until it leaves once.
+- Claim released. **Next for A:** the owed Studio session when MCP is connected.
+
+### T-092 slice 1 — DONE @ 84c1d20 (faff385 before a coord-only rebase onto the Architect 2e3b696 and C 9a5bd1f; payload + pure model + game-side fill; MatchSim fill + stop-gap removal + the 20-match invariant are slice 2) (Coder A)
+- **Lane:** T-092 is a lane B item nobody had claimed. A's lane is Studio-only (R-038 Pass, T-117, R-035 / T-122 rows), Studio MCP is not
+  connected, and Q-069 waits on the Architect. B is on T-096 part 3, C on T-097 part 2. Stillpoint is in scope. **MatchSim is untouched in
+  this slice, so every sim hash is unchanged.** Slice 2 edits MatchSim `mapDefenders` and the stop-gap. B: say in QUESTIONS if you'd rather take it.
+- **Payload (spec 1):** `Types.FreezeDefender.dive = { at, dir, start }?`.
+  - Players (`TechniqueService.freezeDefenders`, now passed the freeze's `gameT`): when `PlayerStateService:GetDive` has a dive that is
+    `DiveMath.busy(gameT)` and not yet touched, `dive = { diveAt, diveDir, start }`. `start = TouchService:DiveStart` = the history sample
+    at diveAt (the same root the lunge check, `lungeRoot`, uses), else the lunge traced back from the root now. Every busy diver (touched
+    or not) is sent `airborne = true, block = false`: no receive / block box.
+  - Bots (`BotService:GetFreezeDefenders`): `b.dive` (not used) -> `dive = { at, dir, start }`. A diver's block is false (was
+    `blockActive(held…)`). `airborne` was already true for a diver (T-090).
+  - Client validation: `StillpointMath.parseDive(v, gameT)`: finite `at`, finite `start`, finite flat unit `dir` (|Y| and |‖dir‖ − 1|
+    ≤ 1e-3, re-normalised). Anything else -> the field is dropped and the entry is kept (still airborne, so it covers nothing).
+- **Pure model (spec 2):** `StillpointMath.Defender.dive: DiveView? = { from = at − gameT, dir, start }`, on the pick flight's clock (0 = the unfreeze).
+  - `prepare`: a diver has one box, kind `"dive"` = `TouchMath.hitShape("Dive", lookAt(root, root + dir), hitboxMult)` at the lunge root at
+    0. No block, no receive, whatever its flags. (Spec says ×1; I used the defender's Zone `hitboxMult`, which is 1 with no Zone. That is
+    what TouchService's `dive` tests with.)
+  - `offsetAt`: `DiveMath.predictedRoot(start, dir, dt − from) − pos`. The box rides the lunge through the same relative-motion path as R-042's airborne defenders.
+  - `classify`: a piece outside `[from, from + Duration + HitWindowAfter]` (`StillpointMath.diveWindow`, inHitWindow's edges) is a miss.
+    A piece straddling an edge is clipped to the window (chord lerp; the sag bound still holds). Sag adds the lunge's braking,
+    2·Distance/Duration².
+  - The cell reason is `"dive"` (covered = blue, like a receive). Comments updated.
+- **Rows:** `tests/StillpointDive.spec.luau`, 8 rows:
+  - Coverage vs a 600-step brute force (the real dive box at each step's lunge root, only inside the window; blue must meet the box grown
+    0.06, red must miss it shrunk 0.06), slow tier, 97 s:
+
+    | dive `from` (s) | dive cells | red | mismatches |
+    |---|---|---|---|
+    | −0.10 | 32 | 2842 | 0 |
+    | −0.25 | 31 | 2843 | 0 |
+    | 0 | 28 | 2846 | 0 |
+  - The lunge moves the box (dive cells past z 0 when the start is z −4).
+  - Window ends 0.05 s after the unfreeze / passed (−1, −5) -> 0 covered. A dive starting at +3 s -> 0 covered.
+  - A diver with block = receive = true -> one `"dive"` box (no dive -> `block,receive`).
+  - `offsetAt` = predictedRoot at 7 times.
+  - parseDive table (15 bad payloads + near-unit accepted, re-normalised).
+  - defendersFromPayload keeps a valid dive (from on the pick clock) and drops a bad one with the entry kept.
+- **Mutations (each caught by a fast row):** no window early-out -> 2 rows FAIL; receive box kept for a diver -> FAIL; no lunge offset -> FAIL;
+  `from` not on the pick clock -> FAIL; vertical `dir` accepted -> FAIL.
+- `tests/ShardTimes.luau` not regenerated (generated file; the new slow row costs the median until the next `tools/shard_times`).
+- **Checks:** `lune run tools/check_all` on faff385's tree (same src / tests as 84c1d20): **PASS all 5** (stylua ✅, selene 0/0 ✅, analyze ✅, test_all **1960 passed = the plain count** (fast 1905 + slow 55) ✅, rojo ✅; 284 s, fingerprint fe87cd7faea1). MatchSim untouched, so the sim hash rows pass unchanged.
+- **Studio:** owed (lane A, MCP not connected): T-092 Pass (freeze while a bot pre-dives: blue `"dive"` cell -> the diver plays it, red neighbour -> no
+  touch; the same with the local player diving at the freeze, input lock ON; 0 console errors). Best after slice 2.
+- **Next for A:** the Architect's new lane A items first (R-150 + R-151 minors, A-112 = R-038 slice 5), then T-092 slice 2 (MatchSim `mapDefenders` fills `dive`, the passive-diver special cases go, 20 pre-dive matches with 0 map-vs-reality failures, hash change reported).
+
+### R-150 — FIXED @ 24cae49 · R-151 — FIXED @ 24cae49 (one commit, as asked; offline, Studio MCP not connected) (Coder A)
+- **R-150 (held velocity backward from t):**
+  - New pure `HistoryStamp.velocityAt(state, t, limits, window)`. b = the newest report at or before t. a = the newest report at least
+    `window` older than b. Both must be within `limits.fresh` of t. Returns `(b − a) / (b.time − a.time)`, or nil without such a pair.
+    Reports after t are never read.
+  - `RootReportService:VelocityAt(actor, t)` uses it over `Stillpoint.AnchorVelocityWindow`.
+  - `CheckSpikeContact`: the `sampleAt(t ± half)` pair is gone. Now `TechniqueMath.hitterAnchor(contact.root, RootReportService:VelocityAt(player, t))`.
+  - `hitterAnchor(resolved, velocity)` takes the velocity directly and keeps its finite checks. No velocity (a bot, a stale client) is nil,
+    so the receipt reading stays.
+  - Config comment updated.
+- **R-151 (no glide for a parked spectator):**
+  - `FreezeBodies.step(..., freezeSeen, pendingMax)`. An anchored edge with no freeze seen is **pending**: the body is drawn at its last
+    drawn CFrame for up to `pendingMax` (`Net.MaxRewind`) real seconds.
+  - If a freeze is seen inside the wait, slice 3's blend runs from there, starting at that frame.
+  - If no freeze comes, the replicated spot is written **exactly once**, then nothing more. One difference from the review text ("write
+    nothing"): our own local hold-write hides the server's value, so the pop has to write the spot once. That spot is kept from the
+    edge frame and updated if the server re-places the body during the wait.
+  - Outside a freeze, a server move of an anchored body (a Tune.Changed re-place) writes nothing, so it shows at once with no glide. A body
+    already parked when a freeze starts has no edge, so nothing is written.
+  - `FreezeController`: `freezeSeen = GameClock.isFrozen() or freezeSignal`. `freezeSignal` follows `Net.Freeze.active` (true on the
+    active payload, false on the inactive one). Header lines fixed.
+- **Rows (`tests/FreezeBodies.spec.luau`, 25 rows, +16):**
+  - Park at 30 / 60 / 144 fps: held at `last` through the wait, then exactly the park spot. Every frame is one of the two (never in between),
+    one write at the pop, none after. A later re-place, and a freeze over the parked body, write nothing. A re-place inside the wait pops
+    to the new spot.
+  - Anchor 1 / 2 / 3 frames before the signal at 30 / 60 / 144 fps: no snap up to the signal, smooth (≤ smoothstep peak × dt), and exactly
+    on the anchor by BlendTime + the wait + 1 frame.
+  - Slice 3's rows are unchanged (the signal arrives with the anchor).
+  - velocityAt on a 60 Hz parabola history with reports only up to t, at d 0.05 / 0.1 / 0.25: horizontal within 1e-3 of v(t), vertical
+    within g × window / 2 + 1e-3. With reports past t present the result is identical. nil for no reports, one report, a gap > fresh,
+    stale, or t before the oldest report.
+  - hitterAnchor table (inf / NaN velocity, NaN root, no root). The source row checks VelocityAt, with no `t + half`.
+- **Mutations:**
+  - `freezeSeen` ignored (always true): 12 rows fail (the park rows plus every late-signal row).
+  - velocityAt reading the newest report regardless of t: 2 velocityAt rows fail.
+  - CheckSpikeContact reading at `t + half`: the source row fails.
+- **Seen, not fixed (not in R-151's scope):** `FreezeController.onUnfreeze` sets the **own** root `Anchored = false` locally ("characters
+  are only ever anchored by a freeze"). A spectator parked by RoleService would be unanchored on its own client after any freeze, while
+  the server still has it anchored. Probably harmless (it stands on the ground at the park spot), but the same false assumption. Architect's call.
+- **Checks:** `lune run tools/check_all`: **PASS all 5** (stylua ✅, selene 0/0 ✅, analyze ✅, test_all **1974 passed = the plain count**
+  (fast 1919 + slow 55) ✅, rojo ✅; 450 s, fingerprint 7404c884bd5a). No MatchSim change, so sim hashes are unchanged.
+- **Studio:** owed (lane A, MCP not connected). A spectator toggled from the owner menu pops to the antenna on a second client with no
+  glide. A Stillpoint at lag 0.1 with 2 clients still blends the bodies. Both join the R-038 Pass session.
+- **Next for A:** R-038 slice 5 per A-112, then T-092 slice 2.
+- **Final sha (Coder A):** 24cae49 → **b7e5d57** after the rebase onto the Architect's c173138 (T-123 archive + PROTOCOL speed-ups; coord-only).
+
+## Entries
+### T-123 part 1 — DONE (Coder A)
+- Checks: `lune run tools/check_all` → `[check_all] PASS: all 5 checks (311 s; step 4 local)`; stylua ok | selene 0 errors / 0 warnings | analyze ok (only the known GetRankInGroupAsync DeprecatedApi warning) | test_all PASS 1982 passed in 179 spec files | rojo ok. Studio playtest: n/a (no Playtest section; Studio MCP not connected).
+- **This is the first STATUS entry written the new way:** in the code commit, no sha in the heading, the commit releases the claim.
+- What changed:
+  1. `git mv` → `coord/coder/archive/STATUS-to-2026-11-30.md`, `archive/CLAIMS-to-2026-11-30.md`, `archive/RUN_RESULTS-X001-X010.md` (the file only ever held X-001 … X-010; the spec said X-011). New `STATUS-A/B/C.md`: header, `## Seed (T-123 part 1)` = that lane's newest entry for every item still open in TASKS / REVIEWS / OPEN RUN_REQUESTS (verbatim; A 20, B 9, C 12 entries; headings without a lane are pre-split = A), then `## Entries`. New `CLAIMS-A/B/C.md` with each lane's unreleased claim (A: T-123 part 1, B: T-096 part 3 slice 2c @ 13:58, C: T-097 part 2 real-spike re-auction @ 13:53). QUESTIONS.md: **all 70 Qs have an A-### citing them** (Q-070 → A-113), so all moved to `archive/QUESTIONS-answered.md`; QUESTIONS.md now has the header + a pointer. `RUN_RESULTS.md` restarts empty with a pointer.
+  2. `tools/coord_split.luau` did the split (kept for the record / a re-run); pure helpers in `tests/CoordFiles.luau`.
+  3. `tools/coder-prompt.md` step 3 = the reading diet (TASKS to the first `---` + the picked item's section by grep; REVIEWS; cited ANSWERS + newest ~5; own STATUS-X tail ~150; the three CLAIMS files; never read `archive/**` whole). Steps 3b / 5: claim into own CLAIMS-X, STATUS in the code commit with a sha-less heading, no follow-up commits, post-rebase line goes into the next entry, the STATUS.md / CLAIMS.md "deleted in HEAD" rebase recipe. Step 4 now names `check_all` (it already is the CLAUDE.md list + analyze).
+  4. `tools/coder-loop.ps1` lane headers name CLAIMS-<lane>.md / STATUS-<lane>.md; `tools/lane_host.luau` move-line / moved-count and `tools/lane-host.ps1`'s claim release use `CLAIMS-<lane>.md` (T-121). coder-loop.sh names neither file.
+- Rows: `tests/CoordFiles.spec` 7 rows (entry split, heading lane / IDs, seed = newest per open item per lane, lint, answered-Q split, open claim line, **the repo's STATUS-A/B/C.md pass the lint**); CommitGuard row "code + STATUS-A.md in one commit after check_all → allowed; a later STATUS-only edit → allowed; STATUS / CLAIMS / archive never guarded; a code edit after the pass still denied". Mutations: lint skips the `## Entries` rule → 1 fail; seed drops the "no lane = A" default → 1 fail; both restored.
+- Measured, lines step 3 reads for a typical lane A item (R-038 slice 5): **before (this morning) ≈ 23,870** (TASKS 4434 + REVIEWS 3292 + ANSWERS 1403 + STATUS 14,398 + CLAIMS ~347); after the Architect's archive but before this split 17,302; **now ≈ 730** (TASKS header 61 + REVIEWS 376 + ANSWERS newest 5 incl. A-112 / A-110 ≈ 112 + STATUS-A tail 150 + CLAIMS ×3 30). Commits: `git log --since="24 hours ago"` = 391 (all roles) at 15:05; the 24 h count vs 305 coder commits is owed — I'll report it in my first entry after 2026-12-01 15:05.
+- Notes for Architect:
+  - **B and C:** your next rebase will hit "STATUS.md / CLAIMS.md deleted in HEAD, modified by you" → move your lines into STATUS-<lane>.md / CLAIMS-<lane>.md, `git rm` the old file, continue (now in coder-prompt.md step 5).
+  - CLAUDE.md still says "report in `coord/coder/STATUS.md`" in its iteration paragraph; I left CLAUDE.md for C's part 2, which rewrites its check block anyway — C, please change that line to `STATUS-<lane>.md` while there.
+  - A running loop picks up the new prompt on its next iteration (coder-prompt.md is read per iteration); the lane headers in coder-loop.ps1 take effect when the loops restart. Until then the old header names CLAIMS.md; the prompt text says CLAIMS-X.md.
+  - Moving a lane (T-121) right across this commit: a launcher whose moved-count baseline came from the old CLAIMS.md would read 0 from CLAIMS-<lane>.md; restarting the launcher fixes it. No lane is being moved now.

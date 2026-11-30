@@ -1,0 +1,415 @@
+# Coder B status reports
+
+> Owner: **Coder B** only (T-123 part 1; the other lanes have their own STATUS-<lane>.md). Append newest at the
+> bottom of `## Entries`, **in the same commit as the code** (no sha follow-ups). Heading ends with the lane:
+>
+> ```
+> ### T-### — DONE (Coder B)       (or: R-### — FIXED (Coder B), T-### — BLOCKED on Q-### (Coder B))
+> - Checks: check_all result lines | CI | Studio playtest ✓/skipped (why)
+> - What changed: ...
+> - Notes for Architect: ...
+> ```
+>
+> History before 2026-11-30 14:50: `coord/coder/archive/STATUS-to-2026-11-30.md` (grep it by ID, never read it whole).
+> tests/CoordFiles.spec lints this file (every heading names this lane).
+
+## Seed (T-123 part 1)
+
+> This lane's newest entry for every item still open in TASKS / REVIEWS / RUN_REQUESTS on 2026-11-30, verbatim.
+
+### T-094 `match_record stillpoint=0` switch — DONE @ 3e29e29 (Coder B)
+For Studio parity: A's R-055 note says the Studio Bots6 run didn't use Stillpoint, but the sim did.
+- **`tools/match_record … stillpoint=<p>`** sets `MatchSim.Options.stillpointChance`, clamped to 0..1. It is already in the
+  MatchLog header, so `match_replay` reproduces it.
+- **MatchSim:** with `stillpointChance = 0`, every attack task gets `stillpoint = false` and **no rng draw** is made
+  (before, `0` still drew a number when the bot was off cooldown). No existing test or tool passed the option, so the
+  default runs are unchanged.
+- **Test:** `MatchSim.spec` "T-094: stillpointChance 0". Seed 83001, 6v6, practice, 25 rallies: the control run uses
+  Stillpoint (> 0) and the `0` run has 0 Stillpoints and 0 picks.
+- **Tool check:** `match_record .cache/sp0 1 8500 20 … stillpoint=0` → 0 `"stillpoint":true` decisions (the default
+  run has 4). `match_replay` on that log → OK, 0 mismatches.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `tools/analyze.sh` exit 0, 0 TypeErrors ✅ · `lune run tests/run` 68 specs,
+  795 passed, 0 failed ✅ · rojo build ✅.
+- **Next for B (T-094 leftovers, then R-070):** R-065 (backup `stale`), R-067 (unreliable RootReport), R-066 step 1.
+  Claim released. (Rebased onto fb1203c: the incoming commits change only coord/ files, so the tested code is unchanged.)
+
+### T-099 part 1 — DONE @ c4fa9ab (heat-map tool + `attack.defenders` + pre-dive fates; pure / sim, no Studio rows) (Coder B)
+- **`tools/heatmap.luau <log dir | logs…> [cell=10] [out=<dir>]`** reads MatchLogs (sim or Studio RecorderService) and writes
+  `<out>/heatmap-A|B.json` + `.svg` (default out `<dir>/heatmap`). It prints each team's ASCII grid, the top 5 cells with their breakdown,
+  the read-but-uncovered share, and the points off the grid.
+  - **Frame** (`src/shared/HeatMap.luau`): depth = studs from the net into the team's half; lateral = studs right of centre as its defenders
+    face the net (A: +Z, B: −Z). Rows run from the net; columns go from the defenders' left to their right. With a 61-stud half, the last
+    band takes in a remainder under half a cell (10 → 6 × 6, last band 11 wide) instead of leaving a 1-stud sliver.
+  - **Per point:** `how` (spike / tip / block kill / ace / free / touched on the grid; error / blockout / fault off it), the hitter's role +
+    pin (thirds of the width, in its own frame), the shot (Feint → tip; Spike → line within 15° of straight, else cross), flight, speed,
+    blockers up (`attack.jumpers`), the conceder's last `read` cell before the hit → distance + same cell, the T-094 miss (reachable /
+    reason / studs), and the nearest defender at contact → landing.
+  - **SVG:** single-hue ramp #EFF6FC → #08306B, counts in cells, the net marked, left / right labelled.
+  - **Split:** `HeatMap` (pure: frame, bands, add, decay, grid, top, breakdown, bounds) is the module part 2's server and part 3's prior
+    will share. Log parsing and the renderers live in `tests/HeatMapLog.luau`, next to MatchRecord.
+- **`attack` event + `defenders`** (`AttackProbe.defenders`): the defending team's roots at contact, by id, airborne bodies on their arc.
+  BotService adds the humans' report-based roots (`humanViews`) when the bots attack team A.
+- **Pre-dive share (A's 8:55 note):**
+  - BotService.commitCheck now emits the `read` event and a per-task `decision`, like MatchSim.
+  - Both replans log `decision predive_kept / predive_retimed / predive_replaced` (params `diveAt`, `to`, `newDiveAt`) for each pending
+    commit-time pre-dive at the spike's (or a feint's) replan.
+  - This comes from one pure `BotBrain.preDiveFate(old, new, kept)`. "kept" means `keepTask`, or the same dive; "retimed" means R-070's
+    sticky retime (same goal, new diveAt). Counters `preDive_<fate>`.
+- **Rows** (`tests/HeatMap.spec.luau`, 11): frame mirroring; bands / clamped edges / outside refused; a synthetic log → the exact 6 × 6 grid
+  for both teams (B mirrored into the same cell); the breakdown fields (hitter "outside right", cross, flight 0.25, read 2.5 studs / same
+  cell, nearest √58.25, miss reason); line vs cross and pin; `how` for ace / block / touched / blockout / error / fault (only in-half on
+  the grid); decay; ASCII / SVG / JSON agree; `AttackProbe.defenders`; `preDiveFate`'s table; a recorded 12-rally match end to end (every
+  attack has the 6 defenders, points = parsed, grid + off-grid = points).
+  - Mutation-checked: dropping B's mirror fails 4 rows, and making a same-time dive "retimed" fails the fate row.
+- **Baseline on the R-075 read** (`match_record` 20 × set, seeds 8500–8519, 60 fps, difficulty 1, 6v6, `stillpoint=0`; the analysis's
+  arguments, code @ d536594, the same src as c4fa9ab before the rebases). There are 929 points: 871 land in (all on the grid) and 58 are block-outs (28 A, 30 B). 0 aces, 0 errors.
+  Kills are 58.5 % of 1496 attacks (match_stats agrees: rallies 929, In 871, Out 58).
+
+  ```
+  team A conceded (net at the top, defenders' left -> right)       team B conceded
+           -30.5 -20.5 -10.5  -0.5   9.5  19.5                              -30.5 -20.5 -10.5  -0.5   9.5  19.5
+      0 |      .     .     3     .     .     5                          0 |      .     1     3     .     .     1
+     10 |     78    32    17    15    36   135                         10 |     67    16    23     8    41   108
+     20 |      4     2    13    19     8    10                         20 |      4     5    10    11    17    30
+     30 |      .     1    15    11     .     1                         30 |      .     3    19     5     .     .
+     40 |      .     .     .     1     .     .                         40 |      .     .     .     2     .     .
+     50 |     11     .     2     1     6     6                         50 |      6     .     1    12    16    30
+  ```
+  - **Top cells (both teams look alike):**
+    - **Short line at the pins** is still #1 and #2: depth 10–20 at the defenders' right sideline (A 135, B 108), by the opposing
+      **outside from its left pin**, 71–83 % line, 0.20 s flight, 1 blocker up. The read was 47 studs away, and 2–6 % of these landed
+      in the read cell. 2–3 % were reachable.
+    - The mirror is the opposite from its right pin: A 78, B 67, 76–88 % line.
+    - The short cross from the same outside follows (A 36, B 41).
+  - **The analysis's "B's middle → A's deep back-left 97, read cell = landing" pattern is gone on the R-075 read.** A's deep-left is 11 now.
+    B's deep right (50–61, 30) is by A's **middle**: deep cross, 0 blockers, 0.63 s flight, nearest defender 30 studs, read 50 studs away.
+  - **Read-but-uncovered: A 20 / 397 kills (5 %), B 17 / 419 (4 %).** The read and the kill cell mostly don't coincide now. The
+    bigger gap is the read itself: 40–50 studs off on the pin kills, which points at T-100 (read the hitter's body) / T-090 part 9c
+    (block takes the line).
+  - **Commit-time pre-dives at the spike replan** (2 379 pending): **kept 268 (11 %), retimed 99 (4 %), replaced 2 012 (85 %)**. Of the
+    replaced ones, 1 990 go to `base`, 14 to `dive` and 8 to `receive`. So the pre-dives on lanes the spike didn't take are sent back to
+    base at the spike (R-069 item 4's "everyone leaves" shape). match_stats' "pre-dives 1181 (dug 488)" counts executed ones.
+  - The SVGs are in `.cache/hm20/heatmap/` (not committed; `docs/` is the Architect's, so regenerate with the command above).
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `tools/analyze.sh` (luau-lsp) ✅ (only the known PlaceOwner deprecation) · `lune run tests/run`
+  75 specs, 863 passed, 0 failed ✅ (after the rebase onto R-076: 867 passed, 0 failed ✅) · rojo build ✅ · `match_replay` of a new log: 0 mismatches ✅.
+- **Owed (lane A, optional):** one Studio recorder run through `tools/heatmap`, to confirm `defenders` / `read` / `predive_*` appear in
+  RecorderService logs. These are new BotService emits with no offline harness.
+- **Next for B:** R-073 (continuous server block resolve + stamped block flags). T-099 part 2's server half comes after, in the lane-B
+  order. Claim released.
+
+### R-073 fix 4 — FIXED @ 6c822cc (A-064: RootReportFresh = MaxRewind; no resolve of an uncovered entry on the stale server root) (Coder B)
+- **(a) one number:** `Net.RootReportFresh` is gone from Config; `HistoryStamp.limits().fresh = Net.MaxRewind` (0.25, was 0.2).
+  `coverageOf` no longer checks freshness itself: a report stream counts up to the rewind cap, so a 0.217 s old report (lag 0.2) is used.
+- **(b) pure `BlockResolve.coverage(server, stream, now, maxRewind) -> (final, tested)`:** final = max(stream or server, now − MaxRewind)
+  (unchanged); tested = the stream's reach (newest accepted report, held back by an unconfirmed stamped block, `SafeUntil`) when the
+  human has a stream, else final. `BlockResolve.advance` takes `(final, tested?)` from the coverage callback: it walks to `final` but searches
+  entries only to `tested`. The part in between is passed over untested, so it stays client-requested. Bots and humans with no stream
+  (no reports yet, or the R-064 fallback, which clears the reports so `NewestTime` is nil) get tested = final, so the server sample is
+  used as before. Callbacks that return a single number (tests, bots) behave exactly as before.
+- **Rows (tests/ContinuousResolve.spec):**
+  - coverage table, 5 rows: fresh, 0.217 s old, stuck, no stream, no stream and stale.
+  - lag 0.2 rows (spike entry +0.106):
+    - (a) reports 0.217 s behind → blocked at the entry, from the reports, once they reach it (now ≥ entry + 0.217).
+    - (b) stream stuck at +0.05 with the stale server root in the path → **not resolved**, and the window still ends (done).
+      The mutation row runs the same data through the pre-fix single number and finds the false block.
+    - (c) reports 0.12 s old (lag 0.1) → blocked at the entry, as before.
+    - (d) fallback (no stream) → the server sample's entry, decided within 2 frames.
+  - HistoryStamp: fresh = MaxRewind, no duplicate Config key, 0.217 is fresh. The hold / stale rows are now relative to `fresh`.
+- **Note on Q-027's "hard limit":** in this code the `contact + MaxRewind` cap is on the **path** time (entry ≤ contact + 0.25), not on wall
+  time. Reports are accepted while ≤ MaxRewind old (`too_old`). So at lag 0.2 an entry at +0.106 is resolved from the reports at about
+  contact + 0.323. The real limit: reports older than 0.25 s are dropped, and their span is then never tested. That matches the
+  ARCHITECTURE "Lag budget" text, but lag 0.2 may now block deep spikes in Studio more often than Coder A's 5 / 17.
+- **Checks:** stylua ✅, selene ✅ 0 warnings, `tools/analyze.sh` ✅, rojo build ✅, `lune run tests/run` ✅ 919 / 919 (after rebasing onto
+  Coder A's R-072 follow-up; 910 / 910 before).
+- **Owed (lane A, Studio):** the lag 0.2 spot row re-run (A-056 forced-aim deep spike: expect blocks on the report root, 0 wipes deeper on
+  the path), and lag 0.1 10 / 10 unchanged, in the next batched session.
+- **Next for B:** T-098 one shared BotDriver + R-066 fix. Claim released.
+
+### T-090 part 9d — DONE (measured; ships OFF, Q-035) @ c732966 (seal the line, A-070; was a94fa91 before a rebase) (Coder B)
+- **First, a diagnosis** (20 × set, seeds 8500–8519, phase 0, main @ c794a01, hash 4286fcb5). I logged each spike's net-crossing Z
+  against the nearest blocker's box at contact. Of 801 pin attacks:
+  - 555 crossed inside the box (cross side): 33 % kills;
+  - 109 crossed inside its Z span: 69 % kills. 52 of those kills went **under** a high box (between the net top and the box
+    bottom), and about 20 went over it;
+  - **137 went past the outside hand: 99 % kills.**
+  - The read is accurate. Real contact Z minus read contact Z has a median of −0.5 studs (p10 −2.1, p90 +0.15). The part 7
+    blocker stands exactly on its spot, which is the contact's Z.
+  - So the line kills are **not** straight-ahead line shots past a misplaced box. 56 come from late fallback blocks (out of reach).
+    80 are shots **angled out to the pin corner** from a contact inside the pin, and they cross 2–6 studs past the box edge.
+- **What's in code** (pure, shared by MatchSim and BotService):
+  - `BotBrain.lineLane(traj, pa, now, untilT)` → (pin side, outermost crossing). It takes the spikes to the pin's in-court
+    sideline from every read contact, tc − spread … tc + spread + `Bot.SealLate`, at each `BlockReadDepths` depth. It returns nil
+    when the contact is at a middle position (|Z| < `Bot.SealPinZ` 10).
+  - `BotBrain.sealSpot(spot, …)` moves the spot only toward the pin, until the lane sits `Bot.SealMargin` inside the box's outer
+    edge. It stays on the court, and nothing changes when `Bot.SealLine` is 0.
+  - `assignBlock` (the part 7 path) blocks at the sealed spots. A sealed spot that no bot can reach in time falls back to the read
+    spot it replaced, checked per spot. A mutation check showed why: without the fallback, the pin block was lost at dz 12.
+  - `BotTeam.readDefence` with `Bot.SealLine` 1: if the block covers a pin contact's own Z, the "line" spot moves to the short
+    cross (`Read.ShortCrossDepth` 14, past the block's inside edge). `Bot.SealLine` 2 = the seal with no defence shift.
+  - The sim's `blockplan` event now also logs `readContact` / `readTc` / `readSpot` / `spot`. The diagnosis above used them.
+  - Config / TuneList: `Bot.SealLine` **0**, `SealMargin` 1, `SealLate` 0.1, `SealPinZ` 10, `Read.ShortCrossDepth` 14.
+- **Measured, 4 phases** (20 × set, seeds 8500–8519, 6v6, difficulty 1, 60 fps; 0 invariant fails and 0 rejected touches in every
+  arm). Side-out % / kill % / block touch % / dig %:
+
+  | phase | off (default, = main) | seal + defence shift (`SealLine 1`) | seal only (`SealLine 2`) |
+  |---|---|---|---|
+  | 0 | 58.6 / 65.7 / 7.8 / 31.9 (4286fcb5) | 73.1 / 72.4 / 5.8 / 26.1 | 73.5 / 74.4 / 6.8 / 23.9 |
+  | 1/240 | 58.3 / 65.4 / 9.0 / 31.6 (eb4a9c22) | 66.4 / 67.5 / 5.9 / 29.8 | 71.6 / 70.2 / 8.1 / 27.0 |
+  | 1/120 | 59.3 / 66.0 / 6.8 / 31.8 (a5334820) | 73.6 / 72.9 / 6.0 / 25.2 | 75.3 / 73.6 / 6.0 / 24.3 |
+  | 1/60 | 59.8 / 66.4 / 6.0 / 31.1 (3d133428) | 71.7 / 71.2 / 6.9 / 26.6 | see note |
+  | **mean** | **59.0 / 65.9** | **71.2 / 71.0** | ≈ 73.5 / 72.7 (3 phases) |
+
+  - **Note:** the 1/60 seal-only arm didn't finish inside the batch. I left it out rather than re-run it, because the other three
+    phases all lose by 4–7 kill points.
+  - These columns were run with the first fallback (whole list). On the final code (per-spot fallback), `SealLine 1` at phase 0
+    gives 69.7 / 70.9 / 6.2 / 27.2 (3590e4ee). That's the same picture.
+  - **Heat map at phase 0, final code:**
+    - pin-line cells (depth 10–20 at the pins, A + B): **349 → 278 (−20 %)**;
+    - deep kills (row 50): **85 → 146 (+72 %)**;
+    - tip cover at its spot at contact: 9 / 961 → 0 / 861.
+    - Target was pin-line −50 % with deep kills +25 % at most: **not met.**
+  - **Phase-0 probes:**
+
+    | variant | kill % |
+    |---|---|
+    | straight-ahead lane, margin 1 | 70.9 |
+    | margin 0 | 76.3 |
+    | margin 2 | 74.8 |
+    | margin 3 | 76.3 |
+    | margin 2, seal only | 70.1 |
+    | pin-corner lane, margin −1, seal only (barely moves the box) | 66.0 |
+    | **defence shift alone** (box never moves) | **75.8** |
+
+    - Every arm that moves the box loses, and so does the short-cross shift on its own. The line defender at depth 32 is worth
+      ~10 kill points where it stands.
+  - **Why it loses:** the box covers a fixed width. Moving it outward only moves the open lanes. The hitter takes the cross and the
+    seam (cross kills 181 → 261), and goes over or under the box (in-span kills 75 → 121). At 0.28 s of flight, no defender can
+    reach a lane it isn't already standing in. This is the same distance limit parts 9 / 9b found. Details and the next lever are
+    in **Q-035**.
+- **Default unchanged:** with `SealLine 0` the report hash is **4286fcb5**, re-run on the final code (before the rebase).
+- **Tests** (`tests/PartialBlock.spec`, +3 rows):
+  - `lineLane` / `sealSpot`: pin side; `SealLate` only grows the lane; a middle contact gives nil; off = unchanged; margins −1…2;
+    never inward; a spot already outside stays; the court clamp.
+  - assign on the pin set, the blocker moved dz 0–40: sealing never loses a part 7 block. A moved block is the sealed pin spot (its
+    box holds the lane) or the sealed inner spot. Both the sealed and the fallback cases occur.
+  - `readDefence`: the short cross when sealed (both pins); line depth when off, when the line is open, or for a middle contact.
+  - **Mutation checks (3), each caught:** no per-spot fallback; inward moves allowed; no defence shift.
+- **Checks** after the rebase onto 4d57754: stylua ✅ · selene 0/0/0 ✅ · `tools/analyze.sh` 0 TypeErrors ✅ · rojo build ✅ ·
+  `lune run tests/run` 95 specs, **1103 passed, 0 failed** (509 s) ✅. Before the rebase: 89 specs, 1058 / 0.
+- **Studio:** none owed. The feature is off, and the only change on the default path is the sim-only audit fields.
+- **Claim released.** Next for B: R-063 + R-069 (CURRENT ORDER), unless Q-035 says otherwise.
+
+### T-104 part 2 — DONE @ 3d85cf2 (block glide + lean ON by default; R-089 FIXED by the assert route; A-072.3 / .4 answered) (Coder B)
+- **Built earlier in part 2a** (a49838f + 84d7b56): the block glide + lean (GDD 3.7) as a situational choice (`BotDriver.glideSide` /
+  `steerAir` / in-air re-reads `airReaim`), Z-only drift with part 0's measured air control, the lean through `TouchMath.blockBox`, and the
+  glide in the Stillpoint freeze payload (`glideView`, `parseSteer`).
+- **This commit:** `Bot.BlockGlide` **0 → 1** (default) by the sweep below. New TUNE `Bot.RunFullSpike` (0 default; the A-072.3 probe).
+  `tools/sideout_split` splits side-out into first-ball / transition with per-attack kill %. New `tools/glide_timing` (R-089 evidence).
+- **Sweep (local, 10 workers, seeds 8500–8559, set, 60 fps, afd7d5c + this diff; code commit was 1f87283 before the rebase onto C's T-112):**
+
+  | arm | hash | side-out | kill | stuff | block touch | dig | Stillpoint → point | reachable misses | inv. fails |
+  |---|---|---|---|---|---|---|---|---|---|
+  | glide off (= old default) | a78451de | 57.1 % | 64.4 % | 2.9 % | 7.1 % | 32.8 % | 1079 → 89.9 % | 222 (5.5 % of attacks) | 0 |
+  | **glide on (new default)** | **bb7a0293** | 56.9 % | 62.8 % | 8.1 % | 14.1 % | 29.1 % | 1056 → 92.0 % | 409 (10.8 %) | 0 |
+
+  The off arm reproduces the old default hash and the on arm reproduces 84d7b56's glide arm hash, so nothing merged since then changed the sim.
+  0 rejected touches in both arms. Glides: 700 in-air changes (−1 369, square 100, +1 231). Running share of attacks 97.6 %, contact Y
+  17.34 running / 16.73 standing, 0.23 stamina empties per match.
+- **Watch item:** reachable missed balls go up from 222 to 409, almost all `not_assigned` (304). My guess is that the extra soft blocks
+  (168 → 227) and deflections land where no defender is assigned. I haven't checked this yet → **Q-039**.
+- **Not measured (A-075 b):** the 137 past-the-outside-hand crossings and the pin-line cells with the glide on. The 9d diagnostic run
+  wasn't repeated. It is owed and is listed in Q-039.
+- **A-072.4 (where side-out went, 61.8 → 57.1):** it is **first-ball**, not errors or stamina. Running off (`RunAttack 0`, e9455906):
+  first-ball 55.9 % + transition 5.9 %, first-ball clean kill 53.0 %. Running on (a78451de): 52.7 % + 4.3 %, first-ball clean kill 49.9 %.
+  Attacking-team errors are 0 in every arm. Stamina empties are 0.28 per match, too few to explain it.
+- **A-072.3 (why it happens):** a running hitter meets the set on the rising branch about 0.23 s after take-off, at about 0.58 charge.
+  Kill % is 54.2 running vs 77.6 standing. The probe `Bot.RunFullSpike 1` (contact ≥ `Spike.ChargeTime` after take-off; RunAttack row)
+  drops running attacks to 6.1 % (12 matches, ef8262b7), with side-out 61.2 % ≈ the old play. So the planner's running-vs-standing
+  choice (`planAttackChoice`, by contact height only, `Bot.RunTie`) is picking the weaker attack. The probe ships **off**, and the fix is
+  proposed in Q-039. Stillpoint use (597 → 1079) rises with the same cause: the lower-charge running spikes have less margin. That is a
+  real reason, not a read bug.
+- **R-089 FIXED @ 3d85cf2 (by the review's allowed alternative):** `steerAir`'s lean acts at the press (`from` = the press time), so
+  at any freeze every entry already in the arc has `from ≤ t − t0`. The freeze-time lean `glideView` sends is the lean the arc keeps for
+  the rest of the flight unless there is a new press. New row "R-089: the freeze-time lean is the arc's lean …". Mutation-checked: the lean
+  at the move (`from` + AirInputDelay) fails it plus 2 existing rows; I reverted it. The sweep shows **0 of 700** in-air side changes after
+  the opposing hitter's contact. 24 changes in 11 of 1056 freezes come *between the unfreeze and the contact*. Those are new re-reads made
+  after the freeze, the same as a human pressing A / D after it, so no payload can carry them. I didn't add a side schedule to the payload,
+  because there is never a pending side to carry.
+- **Checks:** stylua ✓ | selene ✓ 0 warnings | rojo build ✓ | `tools/analyze.sh` ✓ | `lune run tools/test_all` ✓ **PASS 1160 passed =
+  the plain count** before the rebase; after the rebase onto C's T-112: stylua / selene / rojo ✓, `tools/test_all` ✓ PASS 1165 = the plain count (sweeps finished before the tests, rule 6b).
+- **Studio (owed, lane A):** Bots6 spectate, 20 attacks. Blockers glide along the net and lean toward the hitter's line (the remote lean
+  is drawn by T-109 part 3 via `setBlockLean`). Also check: no net faults, 0 new rejections, and part 1's running-hitter row.
+- **Claim released.**
+
+### R-063 + R-069 step 1 — DONE @ e288e75 (was 705c10d before a rebase onto coordination-only commits; same tree under src / tests) (one movement model `BotBrain.motion`; late stance entry; default hash b91d744b → d741bdb0; reaction question → Q-045) (Coder B)
+- **Model (R-069 fix 1, pure, in BotBrain):** `BotBrain.motion.cruise / stanceSpeed / travel / reaches / speed / stanceAt`. The planner's
+  `reach` (attack plans), `reachW` and `arrival` (team plan) now call `motion.reaches` / `motion.travel`. The body's
+  `BotDriver.moveToward` takes its cap from `motion.speed`, which is bit-identical to the old rule (a row checks this). The body's stance is
+  `motion.stanceAt`.
+- **Stance (R-063 fix 2): option (b), "start the stance late".** A receive task's stance starts at its stanceFrom (contact − 0.45) only
+  once the rest of the trip fits at stance speed (9.6) by goalAt, and always from goalAt on. So a bot still sprinting in drops into the
+  stance at the last moment it can still make its spot. The planner's feasibility (`delay + d / cruise ≤ goalAt − now`) is then exact for
+  the body. goalAt stays t − 0.1, so I didn't use R-069's `t − max(0.1, stance lead)`, which would refuse more balls. The old rule capped
+  a sprinting bot for the last 0.35 s: up to ~5 studs late on a plan the planner called feasible.
+- **Not in this step:**
+  - The reaction. The body never waits it, but the planner charges it (0.12 s + difficulty). It is kept as it is (R-063 fix 4), and the
+    model takes it as `delay`. Which side moves is **Q-045** (proposed: the body waits too, behind `Bot.BodyReaction`, measured with R-063
+    fix 1).
+  - Stamina running out mid-trip isn't modelled (cruise speed is set by the stamina at the start, as before). Stamina drains 100 in 8 s,
+    so a trip of ≤ 1.5 s empties it only from < 20, and `arrival` keeps its EmptySprintPenalty.
+- **Rows (`tests/BotMotion.spec`, new, 5 tests):**
+  - **On time:** every receive plan the model calls feasible is met by the stepped `BotDriver` body within one frame of goalAt, and the
+    body is in the stance at goalAt. Table: 8 distances × 6 times × stamina 100 / 0.5 × 30 / 60 / 144 fps.
+  - **Tight:** every plan infeasible by more than two frames of travel is not met by goalAt.
+  - **The R-063 row:** 12 studs in 0.6 s is late under the old stance rule (swapped in inside the test) and on time under the new one.
+  - The `stanceAt` cases.
+  - `motion.speed` = the old moveToward rule (table).
+  - **Mutation:** the body back on `BotBrain.inStance` fails the on-time table. Reverted.
+  - The stance tolerance is 1e-3 studs because Vector3 is float32: a walk that is exactly on time at 144 fps ends ~1e-4 short.
+- **Sweep (local, 10 workers, seeds 8500–8559, set, 60 fps, 209 s, on 818eb84 + this diff = the e288e75 tree), vs b91d744b (A-077
+  item 1's default report):**
+
+  | arm | hash | side-out | kill | stuff | dig | dug when reachable at contact | reachable misses (not_assigned / wrong_press / elsewhere) | pass quality |
+  |---|---|---|---|---|---|---|---|---|
+  | before | b91d744b | 60.2 % | 67.0 % | 2.6 % | 30.4 % | 98 / 199 (49.2 %) | 125 (95 / 21 / 9) | 0.658 |
+  | **after** | **d741bdb0** | 61.1 % | 66.9 % | 2.9 % | 30.2 % | 126 / 208 (60.6 %) | 121 (103 / 9 / 9) | 0.661 |
+
+  0 invariant fails, 0 rejected touches. Side-out, kill and dig are within the ±1–2-point noise. `wrong_press` (mostly the late,
+  wrong-kind presses of a bot arriving in a capped stance) falls 21 → 9, and the dug share of reachable-at-contact balls rises 49 → 61 %.
+  `not_assigned` (the Block-sent stuffs, 79 → 90) is untouched, as expected: that is R-063 fix 1 (box-aware intercept) and R-069 fix 2
+  (reflex), the next steps.
+- **Checks:** `lune run tools/check_all` ✓ all 5 (196 s; test_all **1230 passed = the plain count**).
+- **Studio:** none (pure planner + body). Owed (lane A, low priority, any open session): Bots6 spectate, receivers sprint in and drop
+  into the bump stance late, not 0.45 s early; 0 new rejections.
+- **Next for B:** R-063 fix 1 (box-aware intercept `BotBrain.receiveIntercept`), then the dive options, the reflex, commitDefence
+  matching, keeping cover through the dig, and `prevOwner`. Claim released.
+
+### R-063 fix 1 — DONE @ 6ff86ff (was afef10f before the rebases onto A's T-111 part 1 / 2b, C's T-102 part 3 step 2b and C's T-111 part 1b; the sweep ran on the afef10f tree) (box-aware receive intercept; `backupMeets` stops at the landing; default hash d741bdb0 → 82a4e09a; first-ball kill drop → Q-048) (Coder B)
+- **Intercept (pure, BotBrain):**
+  - `BotBrain.receiveRoot(p, from, facing, margin)` gives the root nearest the bot whose receive box (`TouchMath.receiveBox`, facing
+    as `receiveTask` does) holds the ball centre with `Bot.ReceiveBoxMargin` (0.4, TUNE) to spare inside each half-extent + the ball
+    radius.
+  - The box follows the yaw only and is tilted about its sideways axis. So moving the root along its right moves only the box-local
+    X, and along its facing only the local Y / Z: two exact slab intervals, then the nearest point.
+  - `BotBrain.receiveIntercept(traj, from, now, untilT, side, target, costOf)` samples the ball's descent every 1/60 s from
+    now + REACTION (the old point's bound) to `untilT` or the floor contact. It keeps ball and root ≥ 1 stud off the net and inside
+    the court + 8, and returns the **earliest** sample whose `costOf(root)` (= `arrival`: reaction + travel + empty-sprint penalty)
+    is ≤ t − 0.1 − now.
+  - `assign`: the touch-1 bids (cost and deadline per bot) and the free ball use it, and `receiveTask` takes the intercept root as
+    its goal. The pass direction / facing still come from the ball point. Stance: fix 2's late entry from step 1, unchanged.
+- **`Bot.ReceiveIntercept` (TUNE switch, default 1):** 0 = the old exact point (the root on the descent through standing height
+  + 0.2). It is **bit-identical**: 60 × set at 0 = **d741bdb0**, both before and after the backupMeets fix below.
+- **Bug found by the rows, fixed: `backupMeets` took the floor at the ball radius (0.75 is the floor contact) and tested the
+  landing frame's whole chord.** So a backup could plan a press on a ball that had already landed: one `no_ball` Receive in the
+  ownersMiss run (seed 8502, frame 326; the new timing exposed it). It now stops at `BallSim.floorContactY()` and clips the last piece
+  at the landing. The R-074 set-backup row in TeamDefence only passed through this bug: by the backup's decide time its pass is at
+  y 0.54, already landed. That row now says "no press into a landed ball", which matches Q-025 and the MatchLog comment.
+- **Rows (`tests/BotIntercept.spec`, new, 7):**
+  - receiveRoot holds the ball with the margin (7 × 7 × 6 × 3 table, TouchMath's own box test), and needs no move when the ball is
+    already in the box.
+  - A ball 4 studs to the side is planned with ≤ 0.5 stud of move (the old point needs 4).
+  - Front-edge reach: a steep ball 14 studs ahead is planned when the old point is infeasible; 6 studs farther, none.
+  - The intercept is the earliest makeable sample.
+  - **End to end:** every planned intercept (paths × starts × stamina 100 / 0.5 × 30 / 60 / 144 fps) is touched by the stepped
+    `BotDriver` body in the stance, inside the press window, with a tolerance-0 body sweep.
+  - backupMeets: balls whose landing-frame chord reaches the box only past the landing are not met; a drop through the box is.
+  - Switch / tunables shipped.
+  - **Mutations (run, reverted):** receiveRoot → the ball's flat point fails 3 rows (side ball, front edge, the root table); the old
+    backupMeets loop fails the landing row.
+- **Other tests:**
+  - These are built on seeds or hand-made worlds the old receive defined. They now run with `Bot.ReceiveIntercept 0`, with a comment:
+    the take-off snapshots in BlockReaim / BlockGlide / BotDriver ("seed 8500's first take-off under a set"), StickyIntercept (its
+    worlds are "the exact intercept is out of reach"; sticky still runs when no box makes the ball), and MatchLog's R-070 regression
+    (same `tune` pattern as its other pins).
+  - BotTeam's noise row compares the press to the task's own goalAt + 0.05.
+  - Crn isolation seed 33 → 34 (5 → ≥ 6 same-server rallies).
+  - SimSweep's merge row compares float totals (rallyTime) to rounding (24.31666666666722 vs …217).
+- **Sweep (local, 10 workers, seeds 8500–8559, set, 60 fps, on the afef10f tree; 0 invariant fails, 0 rejected touches in both):**
+
+  | arm | hash | side-out (first-ball + transition) | first-ball clean kill | kill | dig | dug when reachable at contact | reachable misses (not_assigned / wrong_press / elsewhere) | pass quality |
+  |---|---|---|---|---|---|---|---|---|
+  | `ReceiveIntercept 0` | d741bdb0 | 61.1 % (57.2 + 3.8) | 54.5 % | 66.9 % | 30.2 % | 126 / 208 (60.6 %) | 121 (103 / 9 / 9) | 0.661 |
+  | **1 (default)** | **82a4e09a** | 49.2 % (44.1 + 5.1) | 39.3 % | 60.2 % | 36.3 % | 202 / 277 (72.9 %) | 129 (98 / 19 / 12) | **0.882** |
+
+  - The passes are now in system: R-063's 8:55 AM addendum, 67 % of sets 13–24 studs off. Digs are up 6 points.
+  - But the receiving team's first-ball attack kills much less (block touch next 5.8 → 8.2 %), so side-out falls 12 points. That's
+    **Q-048** (proposed: keep it on; diagnose the offence drop next, before T-104 part 2c).
+  - `wrong_press` 9 → 19 (12 wrong kind, 7 early); `not_assigned` (the Block-sent balls) 103 → 98. Those are R-069 fix 2 (the reflex)
+    and fix 3 (dive options), still to come.
+- **Checks:** `lune run tools/check_all` ✓ all 5 (271 s; test_all **1237 passed = the plain count**); again ✓ after each rebase onto A / C code (207 s, 215 s on 3b59b27; 6ff86ff only adds claim lines on top).
+- **Studio:** none (pure planner). Owed (lane A, low priority, any open session): Bots6 spectate 20 serves, receivers take serves at
+  the side / front of the box (not centred on the ball), passes reach the setter target, 0 new rejections.
+- **Not in this commit: R-094** (near-net balls; posted at 2:20 AM, after my claim). `receiveIntercept` still gates the **ball** and the
+  root at ≥ 1 stud from the net, as the old point did. R-094's rule (ball `p.X * side > radius`, root clamped to `>= NET_CLEAR`, refused if
+  the clamp takes the ball out of the box; MissTracker uses the same rule; rows) goes into this function as my next unit, with its own
+  sweep. A-083's order: fix 1 + R-094 → R-093 → `Bot.BodyReaction` → fix 3. Q-048's first-ball diagnosis fits after R-094, unless the
+  Architect puts it first.
+- **Next for B:** R-094 (in `receiveIntercept` + MissTracker). Claim released.
+
+### T-118 part B — DONE @ 6ee2e7e (5427c74 / 5657254 before the rebases onto A's R-111 and C's R-112) (the Spectator role on the server; R-109 WIP stashed as "R-109 WIP (T-118 interrupt)", claim released) (Coder B)
+- **Contract as fixed:** `Net.OwnerCommand` (NetNames, reliable) + `Types.OwnerCommandPayload`; Player attribute `NetRole` ("Player" on join,
+  server-set only, a Player attribute so it survives respawns). New `src/server/Services/RoleService.luau` + pure `src/shared/RoleRules.luau`.
+- **Item 1, OwnerCommand:** the handler rate-limits (`Config.Roles.CommandInterval` 0.2 s), checks the owner **first**
+  (`[NET] owner_only OwnerCommand from <name>`), then `RoleRules.parseCommand` (exactly kind / userId / role; extra keys, metatable, NaN / inf /
+  fractional id, bad role → `[NET] bad_payload OwnerCommand from <name> (<why>)`), then sets the role. **Owner hook for C:** `isOwner` in
+  RoleService calls `OwnerService:IsOwner` when `Services/OwnerService` exists, else the interim rule (Studio: earliest player; live:
+  PlaceOwner.isCreator). C can swap it for a direct call.
+- **Item 2, hand-off:** BotService `startRally` → `handoffRoles` (RoleRules.handoff): Spectators leave team A (a Mate fills the slot through
+  the R-056 reconcile), Players not on it yet join. A Bots start takes every Player (`RoleRules.startRoster`). With every human spectating the
+  match is N bots v N bots and stays on; Bots ends only when the last player leaves the server. The key-4 `joinHuman` path is gone;
+  BotDebug `join` / `mode … spectate` now set the role. Readings in **Q-060** (all Players join wherever they stand; a slot holder plays the
+  rally out; back-to-Player unparks at once and joins at the next rally start).
+- **Item 3, parking + refusals:** spectating = parked: the root anchored at the R-082 off-court spot, the k-th spectator
+  `Config.Roles.ParkSpacing` (3) along X (0, +3, −3, +6 …), facing the court (FaceRequest, RootReport reset). Respawn re-parks at the same
+  spot; unpark un-anchors and hands network ownership back. `RoleService:Refuse(player, remote)` is called by TouchService
+  (`reject … "spectator"`), PlayerStateService (an ActionState asking for an action goes idle), ServeService (toss), TechniqueService
+  (request → result `spectator`, pick → `spectator`), log `[NET] spectator <remote> from <name>` (≤ 1 / s per remote). The ball machine aims
+  via `RoleRules.machineTarget` (the chooser while it plays, else the earliest Player, nobody = retry after Practice.Interval); a serve-holder
+  who starts spectating gives the ball back. Bots' attack aim / block-box reads skip parked spectators.
+- **Item 4, rows (`tests/Roles.spec.luau`, 22, + `tests/RoleWorld.luau`, the same rules in the services' order):** parse table, settle
+  table, handoff / startRoster, machine target, parking spots; **exit table:** mid-rally, between rallies / Bots off, during a freeze /
+  replay, respawn, spectator leaves, owner leaves, Bots off + on, all spectating (6 v 6 bots, 5 more rallies, fresh start too), back to
+  Player + new arrival, 1v1 with two humans; 200 × 40 random event sequences with every invariant after every step; **30 / 60 / 144 fps:**
+  the hand-off lands on frame ⌈serveAt·fps⌉, the same lineup at every fps, a role set after the rally started waits for the next one, a role
+  set in the rally-start frame counts; source rows (every handler calls `RoleService:Refuse` with its remote name, owner gate before parse,
+  joinHuman gone, startRally hands off, machine picks by role).
+- **Mutations (each caught):** settle parks a slot holder at once (5 fails), handoff keeps Spectators (8), machine aims at a spectating
+  chooser (1), ServeService gate dropped (1), owner gate dropped (1), parking spots collide (1).
+- **Phase standard / hash:** no bot logic changed. `sim_sweep --matches 60 --seed0 8500 --length set`: this tree **32f2b2e4** = HEAD fd96cec
+  without the change **32f2b2e4** (clean worktree, same command). ed3b5f37 is no longer main's hash: A-091 item 1 (654ed38) and R-108 (19a93a6)
+  landed since, so the baseline was re-run on HEAD.
+- **Checks:** stylua / selene clean; `lune run tests/run` 1493 passed 0 failed; rojo build OK; `[check_all] PASS: all 5 checks;
+  fingerprint 0835c27a35ae`. luau-lsp analyze: only the old PlaceOwner deprecation warning.
+- **Owed (lane A, Studio):** T-118 part A item 5 covers it: a bot takes the owner's slot at the next rally after Spectator, parked by the
+  antenna, Player2 10 rallies with 0 `spectator` rejects, switch back joins at the next rally; also a non-owner `OwnerCommand` logs
+  `owner_only`. Not run here (Studio not used by B).
+- **Next for B:** resume R-109 from the stash after T-118 is accepted (per the interrupt rule), or a T-118 follow-up if the review asks.
+
+### T-096 part 3 slice 2a — DONE @ 6baf6b5 (70bc588 / d366d17 before the rebases onto C's T-122 part 1 + A's R-035, then A's coord-only aa0194c; check_all re-run after it: PASS all 5 (221 s, fingerprint 0efe97035a3f, 1892 passed = the plain count)) (a bot's jump charge is released when its take-off is gone; fixes slice 1's flag-1 invariant) (Coder B)
+- **Scope:** the latent driver bug from slice 1's STATUS (seed 8538 phase 3, `Bot.SetByTempo 1`: "bot 1 charging a jump for 0.528 s").
+  Jump sets / no-locked-roles / tempo misreads come in slice 2b. Multi-blockers still wait for C's intent board. Q-066 is still open.
+- **Cause:** MatchSim's Stillpoint pick sets the defenders `passive` and clears their `task`, but leaves `chargeFrom` set. Nothing ever
+  cleared it, because only `takeOff` clears it. `BotDriver.replan` has the same hole: it gives a busy (charging) body a non-base task with
+  no `jumpAt`. The game's paths (`yieldToHuman`, debug `place`) already clear it by hand.
+- **Fix:** pure `BotDriver.chargeStale(chargeFrom, task, chargeTime)`, checked at the start of `stepGround`. The charge is stale when:
+  - there is no task (passive / cleared);
+  - the task has no `jumpAt`;
+  - the task's charge starts after the charge already held (a retimed / replaced take-off re-arms at its own start, so the charge used
+    is its own).
+  A stale charge is released without a jump, like a player letting go.
+- **Rows (`tests/BotDriver.spec`, +2):**
+  - The chargeStale table (10 rows).
+  - The driver row: a passive body with its task cleared is released on its next frame and never takes off. A non-jump task releases the
+    charge, and the body moves in the same frame. A retimed take-off re-arms at its new start and takes off once with charge 0.500.
+  - **Mutation:** with the `stepGround` call removed, the driver row is red.
+- **Repro:** `match_record … 1 8538 set 60 1 6 0 phase=0.0125 params={"Bot.SetByTempo":1}`. Before: 1 `invariant_fail`. After: 0.
+- **Phase standard** (`sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --workers 14`, local):
+  - **Flag 0: 325026de / f047a336 / 654b1e99 / 1d4da65f**, bit-identical to the baseline.
+  - **Flag 1** (`--against` flag 0): 09c15517 / f4d0f9c4 / 5f1984a0 / **f65e225c**. The first three are identical to slice 1. Phase 3 changed
+    (was a6ca2c0c) only because seed 8538 now plays on past the old failure. **0 invariant failures.** Side-out +10.1 [8.7, 11.5],
+    kill −5.1, dig −1.5 (same as slice 1). The flag stays 0 until Q-066 is answered.
+- **Checks:** `lune run tools/check_all` → PASS all 5 (225 s, fingerprint 403ba7c14fe8, **1863 passed** = the plain count). rojo build ✓.
+- **Studio:** none (no behaviour change at the defaults).
+- Claim released.
+
+## Entries

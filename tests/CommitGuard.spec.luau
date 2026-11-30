@@ -397,6 +397,60 @@ return function(test)
 		end
 	)
 
+	test(
+		"T-123: code + coord/coder/STATUS-A.md in one commit after check_all -> allowed; then a STATUS-only edit -> allowed",
+		function()
+			-- git lists only the guarded roots, so the STATUS file is never part of the fingerprint
+			local disk: { [string]: string } = {
+				["src/a.luau"] = "A",
+				["tests/a.spec.luau"] = "S",
+				["coord/coder/STATUS-A.md"] = "### T-123 part 1 — DONE (Coder A)\n",
+			}
+			local deps: CommitGuard.Deps = {
+				exec = function(_program, args)
+					if args[1] == "ls-files" then
+						return true, "src/a.luau\0tests/a.spec.luau\0"
+					end
+					return true, ""
+				end,
+				readFile = function(p)
+					return disk[p]
+				end,
+				hash = h,
+			}
+			local pass = CommitGuard.currentFingerprint(deps) -- what check_all records
+			local code =
+				{ "src/a.luau", "tests/a.spec.luau", "coord/coder/STATUS-A.md", "coord/coder/CLAIMS-A.md" }
+			expect.equal(
+				decide("git commit -m 'T-123: x'", code, CommitGuard.currentFingerprint(deps), pass).allow,
+				true
+			)
+			disk["coord/coder/STATUS-A.md"] ..= "- post-rebase check_all green\n"
+			expect.equal(
+				CommitGuard.currentFingerprint(deps),
+				pass,
+				"a STATUS edit leaves the fingerprint alone"
+			)
+			local d = decide("git commit -m s", { "coord/coder/STATUS-A.md" }, nil, nil)
+			expect.equal(d.allow, true, "STATUS-only: no pass needed at all")
+			for _, p in
+				{
+					"coord/coder/STATUS-B.md",
+					"coord/coder/CLAIMS-C.md",
+					"coord/coder/archive/STATUS-to-2026-11-30.md",
+				}
+			do
+				expect.equal(CommitGuard.isGuarded(p), false, p)
+			end
+			-- a code edit after the pass still needs a re-check, STATUS in the same commit or not
+			disk["src/a.luau"] = "A2"
+			expect.equal(
+				decide("git commit -m x", code, CommitGuard.currentFingerprint(deps), pass).allow,
+				false
+			)
+		end
+	)
+
 	test("parsePass reads the first line only", function()
 		expect.equal(CommitGuard.parsePass("abc123\n# all checks passed ...\n"), "abc123")
 		expect.equal(CommitGuard.parsePass(nil), nil)

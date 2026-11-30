@@ -1,0 +1,10 @@
+# Coder C claims (PROTOCOL.md → "Two Coders"; T-123 part 1)
+
+> Append-only, **Coder C only**. Read all three CLAIMS-<lane>.md before picking. Before starting a task, append
+> one line, commit and push **just that line**; if the push is rejected, `git pull --rebase`, re-read the three files
+> and pick again. A claim is released by the task's STATUS entry (DONE / BLOCKED) or after 90 min without a commit
+> from that Coder.
+>
+> Format: `T-### claimed by C @ YYYY-MM-DD HH:MM PST`. History: `coord/coder/archive/CLAIMS-to-2026-11-30.md` (grep only).
+
+T-097 part 2 real-spike re-auction (a fresh read against the defenders now on the real spike's trajectory, same rule, the third plan point; behind Bot.IntentBoard 1, default 0 bit-identical; rows + mutation; retasks max <= 3) claimed by C @ 2026-11-30 13:53 local

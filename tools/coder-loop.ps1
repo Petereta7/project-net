@@ -37,7 +37,7 @@ if ($Lane -eq "B" -or $Lane -eq "C") {
     if (-not $Log) { $Log = "coord\coder\loop-$l.log" }
     $LaneHeader = "You are Coder ${Lane}: lane $Lane only (see coord/PROTOCOL.md 'Two Coders'); never call any mcp__Roblox_Studio tool; " +
         "never run rojo serve / tools\rojo-ensure.ps1 / the keepalive; leave Studio checks as owed (lane A). " +
-        "Claim your task in coord/coder/CLAIMS.md as 'claimed by $Lane'; STATUS entries end the heading with '(Coder $Lane)'."
+        "Claim your task in coord/coder/CLAIMS-$Lane.md as 'claimed by $Lane'; report in coord/coder/STATUS-$Lane.md (in the code commit), headings end with '(Coder $Lane)'."
     if ($Lane -eq "C") {
         $LaneHeader += " Lane C rules: coord/PROTOCOL.md 'Third Coder'. Stay out of BotBrain / BotTeam / BotDriver / MatchSim " +
             "(and BotService's planner calls, tests/MatchSim) unless the task says so; if a lane C task needs a change there, ask in " +
@@ -49,7 +49,7 @@ if ($Lane -eq "B" -or $Lane -eq "C") {
     $Title = "Project NET - Coder loop (leave open)"
     if (-not $Log) { $Log = "coord\coder\loop.log" }
     $LaneHeader = "You are Coder A: lane A, plus every owed Studio check and X-### request (see coord/PROTOCOL.md 'Two Coders'). " +
-        "Claim your task in coord/coder/CLAIMS.md as 'claimed by A'; STATUS entries end the heading with '(Coder A)'."
+        "Claim your task in coord/coder/CLAIMS-A.md as 'claimed by A'; report in coord/coder/STATUS-A.md (in the code commit), headings end with '(Coder A)'."
 }
 
 function Write-Log([string]$line) { Write-Host $line; Add-Content $Log $line }

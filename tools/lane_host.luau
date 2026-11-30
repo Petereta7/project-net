@@ -13,9 +13,9 @@
 --                                                             unpushed and origin/main:<path> holds $NET_LANE_LINE)
 --   lune run tools/lane_host secret-paths                    one staged path per line that looks like a secret (R-119)
 --   lune run tools/lane_host branch <lane> <computer> <stamp>  a free wip/<lane>-<computer>[...] name
---   lune run tools/lane_host move-line <lane> <other> <branch|-> <time>   the CLAIMS.md line for the leaving loop
+--   lune run tools/lane_host move-line <lane> <other> <branch|-> <time>   the CLAIMS-<lane>.md line for the leaving loop
 --   lune run tools/lane_host moved-count <lane> <computer>   how many "Coder <lane> moved to <computer>" lines
---                                                             origin/main's CLAIMS.md holds
+--                                                             origin/main's CLAIMS-<lane>.md holds (T-123)
 --   lune run tools/lane_host pick-apply <lane> <computer>    APPLY <ref> <sha> | NONE <reason>
 --   lune run tools/lane_host mark-applied <lane> <sha>       remembers <sha> in .cache/wip-applied-<lane> (gitignored)
 local fs = require("@lune/fs")
@@ -135,14 +135,18 @@ elseif cmd == "branch" then
 	print(LaneHost.wipBranchName(args[2], args[3], existing, args[4]))
 elseif cmd == "move-line" then
 	need(5)
-	local claims = readFile("coord/coder/CLAIMS.md") or ""
+	local claims = readFile(`coord/coder/CLAIMS-{string.upper(args[2])}.md`) or ""
 	local branch = if args[4] == "-" then nil else args[4]
 	print(LaneHost.moveLine(args[2], LaneHost.openClaim(claims, args[2]), args[3], branch, args[5]))
 elseif cmd == "moved-count" then
 	need(3)
 	print(
 		tostring(
-			LaneHost.movedCount(git({ "show", "origin/main:coord/coder/CLAIMS.md" }) or "", args[2], args[3])
+			LaneHost.movedCount(
+				git({ "show", `origin/main:coord/coder/CLAIMS-{string.upper(args[2])}.md` }) or "",
+				args[2],
+				args[3]
+			)
 		)
 	)
 elseif cmd == "pick-apply" then

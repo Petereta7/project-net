@@ -3,35 +3,47 @@ coord/PROTOCOL.md ("Coder iteration"), following CLAUDE.md.
 
 Steps, in short:
 1. If coord/STOP exists: reply `LOOP_RESULT: STOP` and do nothing else.
-2. git pull --rebase. Then run any request in coord/architect/RUN_REQUESTS.md that has no result yet in
-   coord/coder/RUN_RESULTS.md, write the output there, commit and push (see PROTOCOL.md step 2b).
+2. git pull --rebase. Then run any request in coord/architect/RUN_REQUESTS.md that is `OPEN` and has no result yet in
+   coord/coder/RUN_RESULTS.md (grep the archive too: `coord/coder/archive/RUN_RESULTS-*.md`), write the output there,
+   commit and push (see PROTOCOL.md step 2b).
 2c. If `git status` shows uncommitted changes, a previous iteration was cut off (turn limit). Continue and finish THAT work
-   first (check what it was from the diff and STATUS.md), then commit it.
-3. Read coord/architect/REVIEWS.md, coord/architect/ANSWERS.md, coord/architect/TASKS.md, coord/coder/STATUS.md and
-   coord/coder/CLAIMS.md. Pick the highest-priority unit of work per PROTOCOL.md **in your lane** (the lane header at the
-   top of this prompt; the lanes are the `Lane A` / `Lane B` / `Lane C` lists in the TASKS.md CURRENT ORDER). If your lane is
+   first (check what it was from the diff and your STATUS-<lane>.md), then commit it.
+3. Read only this (T-123 reading diet; your lane letter X is in the lane header at the top of this prompt):
+   - coord/architect/TASKS.md **down to the first `---` line** (rules + CURRENT ORDER lines), then **only the `### T-###`
+     section of the item you pick** (find it with `grep -n "^### T-###"`, read that range; never the whole file);
+   - coord/architect/REVIEWS.md (open items only, short);
+   - coord/architect/ANSWERS.md: the entries your item cites (grep by A-### / Q-### / T-###) plus the newest ~5;
+   - the last ~150 lines of your own coord/coder/STATUS-X.md;
+   - all three coord/coder/CLAIMS-A.md, CLAIMS-B.md, CLAIMS-C.md.
+   **Never read `coord/**/archive/**` whole: grep it for an ID.** Pick the highest-priority unit of work per PROTOCOL.md
+   **in your lane** (the `Lane A` / `Lane B` / `Lane C` lists in the TASKS.md CURRENT ORDER). If your lane is
    empty, follow PROTOCOL.md's empty-lane rule: Coder B may take another lane's next item only if it needs no Studio; Coder C
    may take lane B's next item only if B hasn't claimed it and it needs no Studio. Coders B and C never take a Studio / `[A]` item.
-   Skip anything claimed by another Coder in CLAIMS.md (unless that claim is released: a STATUS entry DONE / BLOCKED for
-   it, or 90 min without a commit from that Coder).
-3b. Claim it: append `T-### claimed by A|B|C @ YYYY-MM-DD HH:MM PST` to coord/coder/CLAIMS.md, commit just that line
-   (`T-###: claim (Coder A|B|C)`) and `git pull --rebase && git push`. If the push is rejected or the rebase shows that
-   another Coder claimed it first, re-read CLAIMS.md and pick again. Claims are for tasks and reviews alike.
-   All Coders push to `main`; if your rebase conflicts (Config.luau, TuneList.luau, STATUS.md…), keep both sides'
-   additions, re-run the full checks, then push. Never force-push.
-4. Implement it. Run all checks from CLAUDE.md **plus `bash tools/analyze.sh`** (luau-lsp type check; CI runs it, so it must
-   exit 0 — only the known GetRankInGroupAsync DeprecatedApi warning is allowed; R-022). List every check in the STATUS
-   "Checks" line. If the task has a Playtest section and Roblox Studio MCP tools are
-   available, run the playtest; otherwise mark it skipped with the reason.
-5. Commit (`T-###: ...` or `R-###: ...`), append your report to coord/coder/STATUS.md (heading carries your lane:
-   `### T-### — DONE @ sha (Coder A)` / `(Coder B)` / `(Coder C)`; Coders B and C list skipped Studio playtests as `owed (lane A)`),
-   commit that too,
-   then `git pull --rebase && git push`.
+   Skip anything claimed by another Coder in its CLAIMS-<lane>.md (unless that claim is released: a STATUS entry DONE / BLOCKED
+   for it in that lane's STATUS-<lane>.md, or 90 min without a commit from that Coder).
+3b. Claim it: append `T-### claimed by X @ YYYY-MM-DD HH:MM PST` to **your own** coord/coder/CLAIMS-X.md, commit just that
+   line (`T-###: claim (Coder X)`) and `git pull --rebase && git push`. If the push is rejected or the rebase shows that
+   another Coder claimed it first (re-read the three CLAIMS files), pick again. Claims are for tasks and reviews alike.
+   All Coders push to `main`; if your rebase conflicts (Config.luau, TuneList.luau…), keep both sides' additions, re-run
+   the full checks, then push. Never force-push. Each Coder writes only its own STATUS-X.md / CLAIMS-X.md.
+4. Implement it. Run `lune run tools/check_all` (stylua, selene, luau-lsp analyze, the tests, rojo build; only the known
+   GetRankInGroupAsync DeprecatedApi warning is allowed, R-022) and quote its result lines in the STATUS "Checks" line.
+   If the task has a Playtest section and Roblox Studio MCP tools are available, run the playtest; otherwise mark it
+   skipped with the reason.
+5. **One commit for the work and its report:** append your entry to the `## Entries` section of coord/coder/STATUS-X.md
+   (heading **without a sha**, ending with your lane: `### T-### — DONE (Coder X)`, `### R-### — FIXED (Coder X)`,
+   `### T-### — BLOCKED on Q-### (Coder X)`; Coders B and C list skipped Studio playtests as `owed (lane A)`), and commit it
+   **together with the code** (`T-###: ...` or `R-###: ...`); that entry also releases your claim. The Architect reads the
+   sha from `git log`. Then `git pull --rebase && git push`. **No follow-up commits** ("STATUS sha", "final sha", "checks
+   after the rebase"): if the rebase brought in code, re-run check_all, push when green, and put one line ("post-rebase
+   check_all green, <n> tests") at the top of your **next** STATUS entry.
+   Rebase hits "STATUS.md / CLAIMS.md deleted in HEAD, modified by you" (the T-123 split): move your new lines into your
+   STATUS-X.md / CLAIMS-X.md, `git rm coord/coder/STATUS.md` (or CLAIMS.md), continue the rebase, and say so in STATUS.
 6. End your reply with exactly one line: `LOOP_RESULT: WORKED` (did work), `LOOP_RESULT: IDLE` (nothing available),
    or `LOOP_RESULT: STOP`.
 
 If any tool call was denied by permissions during this iteration, list each one under a `Denied tools:` line in
-your STATUS.md report so the Architect can allow it.
+your STATUS-X.md report so the Architect can allow it.
 
 Big tasks: commit working, tested slices as you go (e.g. pure module + tests first), so a cut-off iteration loses little.
 
