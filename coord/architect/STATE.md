@@ -1,15 +1,33 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** cb30810 (scheduled run 1:10 AM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** e3d8658 (scheduled run 2:20 AM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-122
-- **Next review ID:** R-125
-- **Next answer ID:** A-100
+- **Next review ID:** R-127
+- **Next answer ID:** A-101
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 2:20 AM PST Nov 30 scheduled run: reviewed cb30810..e3d8658. The live check-ins had already accepted R-115, R-116, R-122, R-123 + R-124 and T-120
+  part C slice 3 in code (light look only), and R-117 at 2:13. Full A–L review here:
+  - **B's R-117** (ef6b2e2): the run-up fix is right (`jumpAt` is cleared at take-off, BotDriver:506). But **R-125 major**: StuckDetect is blind to
+    a pinned bot with a small jitter, measured in Lune with the real module (±0.03–0.15 stud at 10 Hz → no event; the path sum depends on the
+    sample rate). That is the human's live symptom, and T-120's 10 Hz track feeds this detector. Fix = goal-stable + no-progress rule,
+    `goalAt` exemption. B does it after R-110.
+  - **A's T-117 part 2** slices 1 + 2 (9433fda, f56bdb5): clean except **R-126 minor** (the autopilot isn't stopped when the slot goes away). The
+    untilLanded hole I was about to raise was already closed by slice 2 (`LAND_TIMEOUT`).
+  - **C's T-097 part 2** slice 1 (93b2afc): clean. **A-100** answers Q-062: C makes the BotDriver tick, B stays out of planTeam / commitTeam, and
+    the snapshot freezes once per attack (slice 1 recomputes it from moved defenders).
+  - Specs re-run here: StuckDetect 9, Autopilot 8 (slice 1), IntentDefence 6, BotDriver 37, all pass.
+  - **create.roblox.com was blocked again** (WebFetch permission prompt unanswered), so the Open Cloud v2 list / get entry paths, `filter=id.startsWith`,
+    maxPageSize 256 and the `x-api-key` header are still unverified from docs. The first real live_fetch run (owed) settles them; flag it if it 4xxs.
+  - Spot-check **BallRenderer**: unchanged since its last clean check (last edit 86809d7, Nov 28). Re-checked its exits against the states new
+    since then (Spectator / park T-118, R-115 DropAll, R-122 no-drop fault). Prediction exits are role-independent and the drawn ball doesn't
+    read the local character. No R. **Next spot-check: ActionController.**
+  - HUMAN.md for the owner: B's clone is stuck under OneDrive (the 2:13 check-in already told him), gh CLI on the PC, Studio MCP for A on the PC,
+    and the live-recording API key + ROBLOX_LIVE_UNIVERSE_ID + re-publish. 12 OPEN tasks, so none added.
 - 2:13 AM: **R-117 accepted in code** (ef6b2e2; stuck cause fixed, twitch not reproduced; live check via T-120). T-097 part 2 slice 1 in (IntentBoard default 0). B now R-110. **B's clone is broken by OneDrive** (checkout fails 'cannot create directory coord') — human told to pause OneDrive + `git fetch` + `git reset --keep origin/main` in project-net-b; permanent fix = move clones out of OneDrive (T-122 candidate).
 - 1:55 AM: **R-123 + R-124 accepted** → T-120 part C done in code; human told the live recording is ready (needs his API-key steps + ROBLOX_LIVE_UNIVERSE_ID + re-publish). R-122 accepted. A on T-117 part 2 (slice 1 autopilot pure in). C on T-097 part 2 (1:44). B on R-117.
 - 1:38 AM: R-115 accepted in code (63b3cd2); A on R-122. B (R-117) and C (R-123) still working.

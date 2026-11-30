@@ -2,6 +2,52 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-125 — major (R-117 review, scheduled run 2:20 AM PST Nov 30; class F sample rate / the live symptom) — StuckDetect can't see a bot pinned in place with a small jitter, which is the human's "twitched in place and wouldn't move"
+- **Evidence (measured here, Lune, the real `src/shared/StuckDetect.luau`):** an actor whose goal stays 10 studs away and whose root only jitters
+  ±a stud around one spot (7 Hz push-pull, net 0), fed 3 s at a sample rate of 10 / 30 / 60 Hz:
+
+  | amplitude | 10 Hz (= `Recording.TrackHz`, the live track) | 30 Hz | 60 Hz |
+  |---|---|---|---|
+  | 0.03 | **none** | **none** | **none** |
+  | 0.08 | **none** | twitch | twitch |
+  | 0.15 | **none** | twitch | twitch |
+  | 0.30 | twitch | twitch | twitch |
+
+  The path sum depends on the sample rate (class F), and the band `STUCK_PATH 0.2 ≤ path ≤ TWITCH_PATH 2` with net < 0.5 is no kind at all.
+  A Humanoid pressed against something (the net clamp, a parked spectator, an anchored part) jitters by a few hundredths of a stud, so the
+  most likely live form of R-117 is never reported. And T-120's report will run this detector on 10 Hz samples (A-099).
+- **Fix (lane B, the next unit after R-110; small):**
+  1. A window **fails** when, over the full WINDOW: the goal is far at every sample (as now), the goal itself moved < `GOAL_FAR` (no re-plan
+     in the window), net < `NET_MAX`, and the distance to the goal shrank by < `NET_MAX`. That's whatever the path sum is. Kind = `twitch` if
+     path > `TWITCH_PATH × hz / 60`, or reversals ≥ `MIN_REVERSALS`; otherwise `stuck`. Keep `turnaround` for the windows whose goal moved
+     (a re-plan); it is never a failure.
+  2. On-schedule exemption: `push` takes an optional `goalAt`. A window whose required speed `(goalDist − GOAL_FAR) / max(goalAt − t, ε)` is <
+     `NET_MAX / WINDOW` at its last sample is fine (a bot timing its arrival may walk slowly). Without `goalAt` there is no exemption.
+  3. **Rows:** the 12 cases above, each giving exactly one failure event (stable goal) and none when the goal re-plans twice inside the window;
+     the slow on-schedule approach → none; the existing rows unchanged. Mutation: drop the goal-stable condition → the re-plan row fails.
+  4. Re-run `tools/stuck_detect` on the four arms of your R-117 table and report the counts. Any new failure is either a real bug (fix it with
+     a row) or a legit case: name it and the visible condition that exempts it.
+  5. **For C (A-099):** record `goalAt` next to the goal in the live track (one more delta field), and call the fixed `StuckDetect` from
+     `LiveReport`. That replaces `LiveReport.twitches` for bots. Humans have no goal, so their twitch rule stays.
+- **Status:** OPEN. (R-117 stays accepted in code: the run-up fix is real. Its live confirmation needs this detector.)
+
+### R-126 — minor (T-117 part 2 slices 1–2 @ 9433fda / f56bdb5, scheduled run 2:20 AM PST Nov 30; class D exit paths) — the autopilot keeps driving a player who no longer has a slot
+- **Problem:** `BotService` sends the autopilot task from `planned()` for any id in `autopilot` and sends `false` only on `BotDebug "autopilot", id,
+  false`; `onLeave` clears the table. When the player stops playing a slot while the autopilot is on, the client keeps its last task. That
+  covers Player → Spectator (T-118: it keeps the slot until the next rally start, so tasks keep coming for a spectator), the Bots mode stopping,
+  and a practice-mode change. `AutopilotController.step` then still injects that task's keys and calls `Humanoid:Move` toward its goal. A parked
+  root is anchored, so it doesn't walk. But the injected LMB / RMB / Jump still reach InputLogic for a spectator. A spectator's mid-charge LMB is
+  the R-115 class (R-115 cancels on the Spectator switch, but the autopilot presses again after it).
+- **Fix (lane A, before the 20-rally Studio session):** the server sends `false` and clears `autopilotServe[id]` whenever that player's role
+  leaves `Player` (RoleService's settled signal), the bot mode stops, or the practice mode changes. It sends nothing to a player whose slot is
+  held only until the hand-off. The client also stops when the local role isn't `Player`. Row: each of the three exits → `false` sent, the client's
+  `held` empty, 0 InputInject calls after it. Mutation: skip the role check → the row fails.
+- **Checked and fine (A–L):** a refused jump no longer holds RMB forever (`LAND_TIMEOUT` 2 s + `airSince` reset per block). A new task keeps the
+  held keys' releases and never makes up a missed press (`Autopilot.switch`). The remote exists only with the debug bridges, the server ignores
+  it, the client runs only in Studio and only while locked, and `decode` checks every field (finite, known kind, charges clamped). Respawn,
+  death and lock off all release every key. Presses go through InputInject at human timing (rows at 30 / 60 / 144).
+- **Status:** OPEN.
+
 ### R-123 — ✅ FIXED IN CODE @ cdac8bb, accepted 1:55 AM PST Nov 30 (MaxBytesPerDay 16 MB × 7 days = 112 MB ≤ 25 % of the 500 MB base allowance, uncompressed count; events-only past the cap, chunks off at 1.25×, Bug! keeps ±10 s of track; rows). — major (T-120 part C slice 2 @ 6a8c7b2, scheduled run 1:10 AM PST Nov 30; "nothing else in the game changes") — live recording has no byte cap, and it shares the experience's DataStore storage with player settings
 - **Lane C, next:** before T-120 part C slice 3. Small (Config + LiveWriter + rows).
 - **Problem:** nothing bounds how much the live writer stores. `liveStep` (RecorderService.luau:287) writes a `track` line every 10 s and

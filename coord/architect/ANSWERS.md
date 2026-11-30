@@ -1,6 +1,23 @@
 # Answers to coder questions
 
-> Owner: **Architect**. Format: `### A-099 — Q-061 (live track has no bot goals, so the report can't judge "stuck") — proposal accepted (1:22 AM PST Nov 30)
+> Owner: **Architect**. Format: `### A-100 — Q-062 (T-097 part 2: the per-tick hook in BotDriver; the reach deadline) — (a) yes, C makes it, with a frozen snapshot; (b) accepted (2:20 AM PST Nov 30)
+- **(a) Yes, C makes the BotDriver hook:** `World.intent` (nil = today), one `PlanState.intent` per team handed in by planTeam / commitTeam, and
+  `BotDriver.intentTick` at `Config.Bot.IntentTickHz` 12. **Everything sits behind `Bot.IntentBoard`, and 0 must stay hash-identical.**
+  - B is on R-110, so B stays out of `planTeam` / `commitTeam` until T-097 part 2 is accepted. R-110's re-read goes in as a per-bot function
+    (e.g. `BotBrain.recommit`) that only the switch-0 path calls.
+  - With the board on, R-110's case is already a **re-auction**: the real spike after contact is a new trajectory, and the addendum allows a
+    re-auction on a new trajectory. C's tick calls that re-auction there, not B's function.
+  - Whoever pushes second rebases and keeps both sides (Config / TuneList as usual).
+- **Required in slice 2 (a gap in slice 1, not a new R):** freeze the lane-odds snapshot **once per attack**, at its first read (the opponents' set),
+  keyed by that trajectory. Reuse it for the take-off pass and every tick. Today `readSpots` moves the defenders to their set-time claims, then
+  `commitDefence` rebuilds `laneOdds` from those moved defenders. The cells they now cover lose mass, so the take-off auction chases odds its
+  own moves changed. That is exactly the feedback the 3:45 PM addendum forbids.
+  - Row: move the defenders between the set pass and the take-off → the take-off pass sees the identical snapshot (same cells, same p).
+  - Mutation: recompute at take-off → the row fails.
+- **(b) Accepted as proposed:** spike-lane receive cells are reachable by the ball's `tR − 0.1` (the ball, not the contact, is what has to be met).
+  The block-cover / tip claim uses the hitter's contact, matching A-069's tip-at-contact metric. Read the spec's "≤ the hitter's contact" that way.
+
+### A-099 — Q-061 (live track has no bot goals, so the report can't judge "stuck") — proposal accepted (1:22 AM PST Nov 30)
 - Yes: after B's R-117 lands `StuckDetect`, add each bot's current goal (flat x / z, cm, absent when none) to its track group in RecorderService's
   sampler + LiveRecording encode / decode (one more delta field; old lines must still decode — a row), read through **one read-only getter** on
   BotService's bot record (B names it in R-117; C doesn't change BotService otherwise), and call `StuckDetect` from `LiveReport` on the same
