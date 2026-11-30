@@ -134,7 +134,7 @@
   table at clientTime = freeze instant −3…+3 frames (60 fps; Epsilon) → frozen only at the instant; one mutation (drop insideFreeze → red).
   **Lane C** (server touch rules), with minors; Stillpoint is in scope.
 
-### R-117 — major (human, live game 'test spike', ~10:00 PM PST Nov 29; class E live-only) — a bot twitched in place and wouldn't move
+### R-117 — ✅ FIXED IN CODE @ ef6b2e2, accepted 2:13 AM PST Nov 30 (StuckDetect shared detector + tools/stuck_detect + RoleSwitch sims; found a landed hitter pinned at the net by its spent run-up (2 stuck / 60 sets) → `Bot.RunUpEndsAtTakeoff` 1; twitch not reproduced in any arm (turnaround class added for legit re-plans, ≥ 4 reversals/s needed for twitch). Live confirmation owed through T-120's report (A-099 adds goals to the track). — major (human, live game 'test spike', ~10:00 PM PST Nov 29; class E live-only) — a bot twitched in place and wouldn't move
 - **Evidence:** the human, playing with a friend on the published game: "one of the bots glitched out and just twitched in place and wouldnt
   move". No recording exists for that match (live recording is T-120). New since the last live play: T-118 (role hand-off at rally start,
   parked spectators, bots' aim / block reads skip parked spectators, R-056 joinHuman removed) and T-116 perfect bots (0 reaction / latency /

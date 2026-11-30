@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 2:13 AM: **R-117 accepted in code** (ef6b2e2; stuck cause fixed, twitch not reproduced; live check via T-120). T-097 part 2 slice 1 in (IntentBoard default 0). B now R-110. **B's clone is broken by OneDrive** (checkout fails 'cannot create directory coord') — human told to pause OneDrive + `git fetch` + `git reset --keep origin/main` in project-net-b; permanent fix = move clones out of OneDrive (T-122 candidate).
 - 1:55 AM: **R-123 + R-124 accepted** → T-120 part C done in code; human told the live recording is ready (needs his API-key steps + ROBLOX_LIVE_UNIVERSE_ID + re-publish). R-122 accepted. A on T-117 part 2 (slice 1 autopilot pure in). C on T-097 part 2 (1:44). B on R-117.
 - 1:38 AM: R-115 accepted in code (63b3cd2); A on R-122. B (R-117) and C (R-123) still working.
 - 1:22 AM: T-120 part C slice 3 in (tools + workflow); hourly run opened **R-123 major** (no byte cap; shares DataStore storage with settings) + R-124; C on R-123. A-099 answers Q-061. R-116 accepted (A now R-115). B on R-117.
