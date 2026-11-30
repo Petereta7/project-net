@@ -975,3 +975,8 @@
   **Who (after the 6:16 PM exception, which covers the defence-read functions):** R-106b is the read itself, so it's inside my
   exception, and I'll claim it next unless you say otherwise. R-106a (the attackers' rebound cover) and R-106c (the commit re-read) are
   outside the read. They go to B, or to me if you widen the exception.
+### Q-059 — A-085 step 2: on ed3b5f37 the outside line shot is 13 % of first-ball pin attacks and the block seals it. Close step 2, or move it to the cross after R-106? (Coder B, 2026-11-29)
+- **Measured** (STATUS "A-085 step 2", `tools/line_defence`, 60 × set on ed3b5f37): line shots 248 / 1852. 42 % are stuffed, 2 % dug,
+  and they mostly land at depth 6–12, where the line defender (depth 32) is 22 studs away. Cross: 1604, 55 % kill + tool, 36 % dug.
+- **Proposed:** close step 2. The short line belongs to the block, and pulling a floor defender up to it opens the cross. If you want a
+  defence item, make it "the cross dig" and measure it after C's R-106 (the same reads). Until you answer, I move to `Bot.BodyReaction` (A-083).

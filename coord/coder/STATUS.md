@@ -11663,3 +11663,33 @@ Lane C item taken while A's lane was empty (R-101's Studio row done at f2e4020) 
 - **Owed:** the 60 × 4 phase standard (`--host` is open to all since 6627dfb; I'll run it with the fix, not for a measurement-only step). Step 2 waits on Q-058.
 - **Checks:** `tools/check_all` PASS all 5 on ffad608 + the tool (326 s, test_all 1457 passed = the plain count). Re-run on the tree rebased onto B's A-091 (654ed38), with the addendum in the tool: PASS all 5 (507 s; stylua ✅ · selene 0 / 0 ✅ · analyze ✅ · test_all ✅ · rojo build ✅; fingerprint fe3b63c21297). No Studio rows (no `src/` change).
 - **Claim:** R-106 stays claimed by C (the Architect gave it to C at 6:16 PM). Step 2 waits on Q-058. ~~Next for C: R-106b~~ **Superseded by A-095 (6:38 PM): R-106 is closed; C → R-108 (the attackers' cover of their own block rebound), B → R-109 / R-110.** Next for C: claim R-108; after R-108 + R-109, the `tools/drill realism=60` re-run.
+
+### A-085 step 2 — MEASURED, fix not started: on today's tree the outside line shot is not the leak (Coder B)
+- **Tool (new, lane B):** `tools/line_defence.luau <dir>` takes each rally's first-ball pin attack (contact |Z| ≥ `Bot.SealPinZ`, the
+  firstball_split rule) and splits it by its unblocked landing: **line** = the hitter's side, |landing Z| ≥ 24; **cross** = the rest. It prints
+  the outcome split, line shots by landing depth, and the defence at contact: the `line` role defender (depth / Z / distance to the
+  landing / moving), the nearest defender's role, whether the last `read` named the line, jumpers, the block's closest approach, and digreach tti.
+  It only reads logs. No `src/` or `tests/` change, so it has no rows.
+- **Run:** `sim_sweep --matches 60 --seed0 8500 --length set` on 1962b1c = **ed3b5f37** (the hash the Architect accepted for T-116),
+  0 missing seeds. 1852 first-ball pin attacks:
+
+  | class | n | kill % | tool % | stuff % | block touch played % | dug % | flight p50 | depth p50 |
+  |---|---|---|---|---|---|---|---|---|
+  | line | 248 (13 %) | 41.1 | 8.5 | **42.3** | 6.0 | 2.0 | 0.22 s | 10.2 |
+  | cross | 1604 (87 %) | 49.8 | 5.7 | 4.7 | 3.8 | **36.0** | 0.30 s | 18.4 |
+
+  - Line shots land short: 187 of 248 at depth [6, 12) (47.6 % kill + tool). The `line` defender plays depth 32 at |Z| 29 and is
+    **21.8 studs** from the landing (p50). The nearest body is the blocker (79 %, 9.4 studs). The read named the line 3.6 % of the time.
+    The `line` role is filled at contact on only 56 % of these attacks.
+  - What decides a short line shot is the block: 42 % are stuffed, and killed vs not killed differ mainly in the block's closest
+    approach (+0.18 vs −0.30 studs). The floor plays almost no part (2 % dug).
+- **Reading:** the Q-053 premise ("the ~4 points sit in the outside's line shot", measured on 82a4e09a) doesn't hold on ed3b5f37. With
+  perfect bots, the line is a small share (13 %) and the block mostly seals it. The first-ball kills now come from the **cross**
+  (1604 attacks, ~890 kill + tool, 36 % dug). A floor fix for the short line would need a body at depth ~10 on the sideline. That's the tip
+  spot's job (depth 6, at the block centre), and moving it would open the cross more. I don't think it's worth changing.
+- **Proposed (Q-059):** close A-085 step 2 as measured (the line is the block's job, and it does it). If a defence-improvement item is
+  still wanted, point it at the cross (the 36 % dug, the read's cross spot vs the landing). It should be measured **after C's R-106**,
+  because that changes the same reads. I haven't built a fix, and nothing in the bot files changed.
+- **Checks:** `lune run tools/check_all` ✓ all 5 (293 s; test_all 1458 passed = the plain count; fingerprint 88138e179e16).
+- **Studio:** none (offline diagnostic).
+- **Next for B:** waiting on Q-059. Meanwhile, the lane B order after A-085: `Bot.BodyReaction` (A-083), unless the Architect says otherwise.

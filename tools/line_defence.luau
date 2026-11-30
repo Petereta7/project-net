@@ -1,0 +1,341 @@
+--!strict
+-- A-085 step 2: why the defence doesn't dig the pin hitter's first-ball line shot. Reads MatchLog files (a directory
+-- reads every *.jsonl under it, one level of worker folders too) and takes each rally's FIRST-BALL attack
+-- (tools/firstball_split's rule: the receiving team's first non-serve Spike / Feint before the serving team played the
+-- ball again; a Block doesn't count) whose contact is a pin contact (|Z| >= Bot.SealPinZ). Each one is classed by its
+-- unblocked floor landing (the `attack` event's `landing`):
+--   * line   on the hitter's side, |landing Z| >= LINE_Z (the sideline lane);
+--   * cross  anything else.
+-- For every class it prints the outcome split (kill / tool / stuff / block touch played / dug / error), the landing
+-- depth (|X|, 6-stud bins) with its kill %, the flight time, and at the hitter's contact:
+--   * the defenders' read roles (`defMotion.role`) and the flat distance from the "line" defender and from the nearest
+--     defender to the landing spot, that defender's depth / Z, and whether it was still moving / airborne;
+--   * the team's last `read` before the attack: did the top lane name the line (same side, |Z| >= LINE_Z)?
+--   * the block (AttackProbe): jumpers, the nearest blocker's closest approach to the ball (box treated as active) and
+--     whether its box was active at contact.
+-- Usage: lune run tools/line_defence <dir-or-log> [more...]
+local roblox = require("@lune/roblox") :: any
+local fs = require("@lune/fs")
+local process = require("@lune/process")
+local globals = getfenv()
+for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange" } do
+	globals[name] = roblox[name]
+end
+local Config = require("../src/shared/Config")
+local MatchLog = require("../src/shared/MatchLog")
+
+local LINE_Z = 24 -- studs: the sideline lane (Court.halfWidth 30.5 - ~6.5), firstball_split's [24, 30) line cell
+
+local paths: { string } = {}
+local function add(path: string)
+	if fs.isDir(path) then
+		local names = fs.readDir(path)
+		table.sort(names)
+		for _, name in names do
+			local full = path .. "/" .. name
+			if fs.isDir(full) then
+				add(full)
+			elseif string.sub(name, -6) == ".jsonl" then
+				table.insert(paths, full)
+			end
+		end
+	elseif fs.isFile(path) then
+		table.insert(paths, path)
+	else
+		print(`not found: {path}`)
+		process.exit(2)
+	end
+end
+if #process.args == 0 then
+	print("usage: lune run tools/line_defence <dir-or-log> [more...]")
+	process.exit(2)
+end
+for _, a in process.args do
+	add(a)
+end
+
+local function vec(v: any): Vector3
+	return if type(v) == "table" then Vector3.new(v[1], v[2], v[3]) else v
+end
+local function flat(v: any): Vector3
+	local p = vec(v)
+	return Vector3.new(p.X, 0, p.Z)
+end
+
+type Row = {
+	class: string,
+	outcome: string,
+	depth: number,
+	landZ: number,
+	flight: number?,
+	lineDist: number?, -- the "line" role defender's flat distance to the landing
+	lineDepth: number?,
+	lineZ: number?,
+	lineMoving: boolean?,
+	nearDist: number?,
+	nearRole: string?,
+	readLine: boolean?, -- the last read's top lane was the line
+	jumpers: number,
+	closest: number?,
+	active: boolean?,
+	tti: number?, -- digreach: the best defender's time margin (actual)
+}
+local rows: { Row } = {}
+
+for _, path in paths do
+	local serving: string? = nil
+	local seq: { any } = {}
+	for line in string.gmatch(fs.readFile(path), "[^\n]+") do
+		local e = MatchLog.decode(line) :: any
+		local ev = e.ev
+		if ev == "rally" then
+			serving = e.serving
+			seq = {}
+		elseif (ev == "touch" and e.accepted) or ev == "attack" or ev == "read" or ev == "digreach" then
+			table.insert(seq, e)
+		elseif ev == "point" and serving then
+			local touches: { any } = {}
+			for _, x in seq do
+				if x.ev == "touch" then
+					table.insert(touches, x)
+				end
+			end
+			local fb: number? = nil
+			for i = 2, #touches do
+				local t = touches[i]
+				if t.team == serving and t.kind ~= "Block" then
+					break
+				end
+				if t.team ~= serving and (t.kind == "Spike" or t.kind == "Feint") and not t.serve then
+					fb = i
+					break
+				end
+			end
+			local atk = if fb then touches[fb] else nil
+			local cz = if atk then vec(atk.contact).Z else 0
+			if fb and atk and math.abs(cz) >= Config.Bot.SealPinZ then
+				local team = atk.team
+				local won = e.team == team
+				local nx = touches[fb + 1]
+				local outcome: string
+				if not nx then
+					outcome = if won then "kill" else "error"
+				elseif nx.kind == "Block" then
+					local more = false
+					for j = fb + 2, #touches do
+						if touches[j].kind ~= "Block" then
+							more = true
+						end
+					end
+					outcome = if more then "blockPlayed" elseif won then "tool" else "stuff"
+				else
+					outcome = "dug"
+				end
+				local probe, reach, read = nil, nil, nil
+				for _, x in seq do
+					if x == atk then
+						break
+					end
+					if x.ev == "read" and x.team ~= team then
+						read = x
+					end
+				end
+				local after = false
+				for _, x in seq do
+					if x == atk then
+						after = true
+					elseif
+						x.ev == "attack"
+						and x.hitter == atk.who
+						and (x.frame == atk.frame or after)
+						and not probe
+					then
+						probe = x
+					elseif x.ev == "digreach" and x.who == atk.who and x.frame == atk.frame then
+						reach = x
+					end
+				end
+				if probe and probe.landing then
+					local land = flat(probe.landing)
+					local class = if math.sign(land.Z) == math.sign(cz)
+							and math.abs(land.Z) >= LINE_Z
+						then "line"
+						else "cross"
+					local r: Row = {
+						class = class,
+						outcome = outcome,
+						depth = math.abs(land.X),
+						landZ = land.Z,
+						flight = if reach then reach.flight else nil,
+						jumpers = probe.jumpers or 0,
+						closest = probe.closest,
+						active = probe.active,
+						tti = if reach then reach.tti else nil,
+					}
+					if read and read.cell then
+						local c = vec(read.cell)
+						r.readLine = math.sign(c.Z) == math.sign(cz) and math.abs(c.Z) >= LINE_Z
+					end
+					local pos: { [number]: Vector3 } = {}
+					for _, d in probe.defenders or {} do
+						pos[d.id] = flat(d.pos)
+					end
+					local best = math.huge
+					for _, d in probe.defMotion or {} do
+						local p = pos[d.id]
+						if p then
+							local dist = (p - land).Magnitude
+							if d.role == "line" then
+								r.lineDist, r.lineDepth, r.lineZ = dist, math.abs(p.X), p.Z
+								r.lineMoving = d.air or d.speed > 1
+							end
+							if dist < best then
+								best = dist
+								r.nearDist, r.nearRole = dist, d.role or d.task or "none"
+							end
+						end
+					end
+					table.insert(rows, r)
+				end
+			end
+			serving = nil
+		end
+	end
+end
+
+local function pct(a: number, b: number): string
+	return if b > 0 then string.format("%.1f", 100 * a / b) else "-"
+end
+local function median(xs: { number }): string
+	if #xs == 0 then
+		return "-"
+	end
+	table.sort(xs)
+	return string.format("%.2f", xs[math.floor((#xs + 1) / 2)])
+end
+local function isKill(r: Row): boolean
+	return r.outcome == "kill" or r.outcome == "tool"
+end
+
+print(
+	`files {#paths}, first-ball pin attacks {#rows} (contact |Z| >= {Config.Bot.SealPinZ}; line = |landing Z| >= {LINE_Z} on the hitter's side)`
+)
+print("")
+local OUT = { "kill", "tool", "stuff", "blockPlayed", "dug", "error" }
+print(`| class | n | {table.concat(OUT, " % | ")} % | flight p50 | depth p50 |`)
+print("|---|---|---|---|---|---|---|---|---|---|")
+for _, class in { "line", "cross" } do
+	local g, fl, dp = {}, {}, {}
+	local c: { [string]: number } = {}
+	for _, r in rows do
+		if r.class == class then
+			table.insert(g, r)
+			c[r.outcome] = (c[r.outcome] or 0) + 1
+			if r.flight then
+				table.insert(fl, r.flight)
+			end
+			table.insert(dp, r.depth)
+		end
+	end
+	local cells = {}
+	for _, o in OUT do
+		table.insert(cells, pct(c[o] or 0, #g))
+	end
+	print(`| {class} | {#g} | {table.concat(cells, " | ")} | {median(fl)} | {median(dp)} |`)
+end
+print("")
+print(
+	"Line shots by landing depth (|X|, 6-stud bins): n @ (kill + tool) %, line defender's distance p50, flight p50"
+)
+local bins: { [number]: { Row } } = {}
+local keys = {}
+for _, r in rows do
+	if r.class == "line" then
+		local k = math.floor(r.depth / 6) * 6
+		if not bins[k] then
+			bins[k] = {}
+			table.insert(keys, k)
+		end
+		table.insert(bins[k], r)
+	end
+end
+table.sort(keys)
+print("| depth | n | kill % | line defender dist p50 | nearest dist p50 | flight p50 |")
+print("|---|---|---|---|---|---|")
+for _, k in keys do
+	local g = bins[k]
+	local kills, ld, nd, fl = 0, {}, {}, {}
+	for _, r in g do
+		kills += if isKill(r) then 1 else 0
+		if r.lineDist then
+			table.insert(ld, r.lineDist)
+		end
+		if r.nearDist then
+			table.insert(nd, r.nearDist)
+		end
+		if r.flight then
+			table.insert(fl, r.flight)
+		end
+	end
+	print(`| [{k},{k + 6}) | {#g} | {pct(kills, #g)} | {median(ld)} | {median(nd)} | {median(fl)} |`)
+end
+print("")
+print("Line shots, killed vs not: the defence at the hitter's contact")
+print(
+	"| group | n | has a line defender % | its depth p50 | its |Z| p50 | its dist p50 | moving % | nearest role (top 3) | read named the line % | jumpers p50 | block closest p50 | box active % | tti p50 |"
+)
+print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+for _, grp in { "killed", "not killed", "all" } do
+	local g: { Row } = {}
+	for _, r in rows do
+		if r.class == "line" and (grp == "all" or (grp == "killed") == isKill(r)) then
+			table.insert(g, r)
+		end
+	end
+	local has, dep, lz, ld, mov, rl, rln, jp, cl, act, actn, tt = 0, {}, {}, {}, 0, 0, 0, {}, {}, 0, 0, {}
+	local roles: { [string]: number } = {}
+	for _, r in g do
+		if r.lineDist then
+			has += 1
+			table.insert(dep, r.lineDepth :: number)
+			table.insert(lz, math.abs(r.lineZ :: number))
+			table.insert(ld, r.lineDist)
+			mov += if r.lineMoving then 1 else 0
+		end
+		if r.nearRole then
+			roles[r.nearRole] = (roles[r.nearRole] or 0) + 1
+		end
+		if r.readLine ~= nil then
+			rln += 1
+			rl += if r.readLine then 1 else 0
+		end
+		table.insert(jp, r.jumpers)
+		if r.closest then
+			table.insert(cl, r.closest)
+		end
+		if r.active ~= nil then
+			actn += 1
+			act += if r.active then 1 else 0
+		end
+		if r.tti then
+			table.insert(tt, r.tti)
+		end
+	end
+	local rk = {}
+	for k in roles do
+		table.insert(rk, k)
+	end
+	table.sort(rk, function(a, b)
+		return roles[a] > roles[b] or (roles[a] == roles[b] and a < b)
+	end)
+	local top = {}
+	for i = 1, math.min(3, #rk) do
+		table.insert(top, `{rk[i]} {pct(roles[rk[i]], #g)}`)
+	end
+	print(
+		`| {grp} | {#g} | {pct(has, #g)} | {median(dep)} | {median(lz)} | {median(ld)} | {pct(mov, has)} | {table.concat(
+			top,
+			", "
+		)} | {pct(rl, rln)} | {median(jp)} | {median(cl)} | {pct(act, actn)} | {median(tt)} |`
+	)
+end
