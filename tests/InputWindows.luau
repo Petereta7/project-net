@@ -831,6 +831,65 @@ Windows.cases = {
 	},
 } :: { Case }
 
+-- R-038 slice 2 (A-110 tests): T-067's Stillpoint freeze-edge rows again with the hitter's prediction on (the freeze
+-- starts on the press frame, Sim `predictFreeze`). Charge start and LMB release judge the same way. The landing row
+-- changes: a press in the last airborne frame (o = -1) used to freeze one frame late, on the floor; predicted, the
+-- hitter is held in the air and lands exactly the freeze later, like every earlier press.
+local function predicted(id: string, judge: ((o: number, r: Sim.Result) -> Verdict)?): Case
+	local base: Case? = nil
+	for _, c in Windows.cases do
+		if c.id == id then
+			base = c
+		end
+	end
+	local b = base :: Case
+	return {
+		id = `{id}_predicted`,
+		input = `{b.input}, predicted (R-038)`,
+		transition = b.transition,
+		applies = b.applies,
+		scenario = function(o)
+			local s = b.scenario(o)
+			s.predictFreeze = true
+			return s
+		end,
+		judge = judge or b.judge,
+	}
+end
+
+local predictedRows: { Case } = {
+	predicted("tech_x_spike_charge"),
+	predicted("tech_x_lmb_release"),
+	predicted("tech_x_landing", function(o, r)
+		local v = onceAt(Sim.frames(r, "TechniqueRequest"), T + o, "technique request")
+		if v.status ~= "ok" then
+			return v
+		end
+		if o >= 0 then
+			return none(Sim.frames(r, "Freeze"), "freeze on the floor")
+				or design("on the floor: rejected not_airborne")
+		end
+		v = onceAt(Sim.frames(r, "Freeze"), T + o, "freeze")
+		if v.status ~= "ok" then
+			return v
+		end
+		if not r.frozenAt[T + o] then
+			return fail("not frozen on the press frame")
+		end
+		if not r.airborneAt[T + o] then
+			return fail("held on the floor")
+		end
+		local land = T + Sim.FREEZE_FRAMES
+		if not r.airborneAt[land - 1] or r.airborneAt[land] then
+			return fail("landing not shifted by the freeze")
+		end
+		return ok()
+	end),
+}
+for _, c in predictedRows do
+	table.insert(Windows.cases, c)
+end
+
 export type Cell = { offset: number, status: string, note: string? }
 export type Row = { case: Case, cells: { Cell } }
 

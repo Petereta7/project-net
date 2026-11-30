@@ -7,17 +7,21 @@
 -- it on Workspace attributes (one string so a client never sees half an update; FreezeClock.encode / decode):
 --   NetFreezeClock = "total frozen time of finished freezes,real start of the running freeze or 0,its real untilT or 0"
 --   NetFrozen      = true while a freeze runs (readability / other scripts)
--- Client: mirrors the attribute. now() = server time minus the finished total, held at the freeze's start while one
--- runs (capped at its untilT, like the server). localNow() is the same idea on os.clock for client-only timers (charge,
--- jump float, animation): it stops while frozen and, on unfreeze, skips exactly the server's frozen duration.
+-- Client: a FreezeMirror of the attribute. now() = server time minus the finished total, held at the freeze's start
+-- while one runs (capped at its untilT, like the server). localNow() is the same idea on os.clock for client-only
+-- timers (charge, jump float, animation): it stands still while the clock is held and resumes with no step.
+-- R-038 (A-110 §3): the Stillpoint hitter predicts its own freeze at the press (predictFreeze): game time stands at the
+-- press's game time until pressReal + FreezeTime; the server's freeze absorbs it when its attribute lands (game time
+-- moves to the server's instant then; localNow doesn't move); cancelPrediction drops it (rejected / timeout / reset).
 --
 -- GameClock.Changed fires (frozen: boolean) on both sides when a freeze starts / ends (client: when the attribute
--- arrives).
+-- arrives, or a prediction starts / is cancelled; not when the server's freeze takes over a prediction).
 
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local FreezeClock = require("./FreezeClock")
+local FreezeMirror = require("./FreezeMirror")
 local Signal = require("./Signal")
 
 local ATTRIBUTE = "NetFreezeClock"
@@ -29,6 +33,11 @@ GameClock.Changed = Signal.new() :: Signal.Signal<boolean>
 
 local isServer = RunService:IsServer()
 
+-- The client-local clock source (one os.clock read for localNow and the mirror).
+local function osNow(): number
+	return os.clock()
+end
+
 local function realNow(): number
 	return Workspace:GetServerTimeNow()
 end
@@ -36,12 +45,8 @@ end
 -- Server state.
 local clock = FreezeClock.new()
 
--- Client mirror.
-local mirrorTotal = 0
-local mirrorStart = 0
-local mirrorUntil = 0
-local localFrozenTotal = 0
-local localFreezeAt: number? = nil
+-- Client mirror (R-038: FreezeMirror).
+local mirror = FreezeMirror.new()
 
 local function publish()
 	local f = FreezeClock.active(clock)
@@ -56,10 +61,6 @@ local function publish()
 	Workspace:SetAttribute(FROZEN_ATTRIBUTE, f ~= nil)
 end
 
-local function clientFrozen(t: number): boolean
-	return mirrorStart > 0 and t >= mirrorStart and t < mirrorUntil
-end
-
 -- Real server time (unaffected by freezes): for countdowns to a freeze's untilT.
 function GameClock.realNow(): number
 	return realNow()
@@ -71,23 +72,16 @@ function GameClock.now(): number
 	if isServer then
 		return FreezeClock.shift(clock, t)
 	end
-	if mirrorStart > 0 and t >= mirrorStart then
-		return t - mirrorTotal - (math.min(t, mirrorUntil) - mirrorStart)
-	end
-	return t - mirrorTotal
+	return FreezeMirror.now(mirror, t)
 end
 
 -- Client-local game clock (os.clock based): stands still while frozen. Server: same as os.clock minus frozen time.
 function GameClock.localNow(): number
-	local t = os.clock()
+	local t = osNow()
 	if isServer then
 		return t - FreezeClock.frozenBetween(clock, -math.huge, realNow())
 	end
-	local at = localFreezeAt
-	if at then
-		return t - localFrozenTotal - math.min(t - at, mirrorUntil - mirrorStart)
-	end
-	return t - localFrozenTotal
+	return FreezeMirror.localNow(mirror, t)
 end
 
 function GameClock.isFrozen(): boolean
@@ -95,16 +89,16 @@ function GameClock.isFrozen(): boolean
 	if isServer then
 		return FreezeClock.isFrozen(clock, t)
 	end
-	return clientFrozen(t)
+	return FreezeMirror.isFrozen(mirror, t)
 end
 
--- Real untilT of the running freeze (nil when not frozen).
+-- Real untilT of the running freeze (nil when not frozen). Client: the server's, else a live prediction's.
 function GameClock.frozenUntil(): number?
 	if isServer then
 		local f = FreezeClock.active(clock)
 		return if f then f.untilT else nil
 	end
-	return if mirrorStart > 0 then mirrorUntil else nil
+	return FreezeMirror.untilReal(mirror)
 end
 
 -- T-067: was game time g taken inside a freeze (a frozen clock's reading)? Server only.
@@ -135,24 +129,41 @@ function GameClock.unfreeze(): number?
 	return duration
 end
 
+-- R-038 client: the local Stillpoint hitter's predicted freeze from its press (game time pressGame, ends at real
+-- untilReal). true = started (Changed(true) fired); false = refused (a freeze is shown or one is predicted already).
+function GameClock.predictFreeze(pressGame: number, untilReal: number): boolean
+	assert(not isServer, "GameClock.predictFreeze is client-only")
+	local ok = FreezeMirror.predict(mirror, pressGame, untilReal, realNow(), osNow())
+	if ok then
+		GameClock.Changed:Fire(true)
+	end
+	return ok
+end
+
+-- R-038 client: drop the predicted freeze. true = the clock runs again (Changed(false) fired); false = nothing was
+-- predicted, or the server's freeze had already taken it over.
+function GameClock.cancelPrediction(): boolean
+	assert(not isServer, "GameClock.cancelPrediction is client-only")
+	local ok = FreezeMirror.cancel(mirror, osNow())
+	if ok then
+		GameClock.Changed:Fire(false)
+	end
+	return ok
+end
+
+-- R-038 client: is a predicted freeze live (not yet taken over by the server's)?
+function GameClock.isPredicted(): boolean
+	return not isServer and mirror.predicted ~= nil
+end
+
 local function onAttribute()
 	local newTotal, start, untilT = FreezeClock.decode(Workspace:GetAttribute(ATTRIBUTE))
 	if not newTotal or not start or not untilT then
 		return
 	end
-	local wasFrozen = mirrorStart > 0
-	local frozenDelta = newTotal - mirrorTotal
-	mirrorTotal, mirrorStart, mirrorUntil = newTotal, start, untilT
-	local frozen = mirrorStart > 0
-	if frozen and not wasFrozen then
-		localFreezeAt = os.clock()
-	elseif not frozen and wasFrozen then
-		-- Skip exactly the server's frozen duration, so client timers resume where they stopped.
-		localFreezeAt = nil
-		localFrozenTotal += math.max(0, frozenDelta)
-	end
-	if frozen ~= wasFrozen then
-		GameClock.Changed:Fire(frozen)
+	local changed, held = FreezeMirror.apply(mirror, newTotal, start, untilT, realNow(), osNow())
+	if changed then
+		GameClock.Changed:Fire(held)
 	end
 end
 

@@ -10,6 +10,15 @@
 --               jump), the tracks resume at their old speeds.
 -- Net.Freeze only adds the console line `[NET] Stillpoint freeze by <name> at (x, y, z)` (a bot's rig name; R-052: the
 -- unfreeze line is the server's only). Input is dropped by InputController and ActionController while frozen.
+--
+-- R-038 slice 2 (A-110 §3): the Stillpoint hitter predicts its own freeze. ActionController calls Predict at the press when
+-- the local checks pass (FreezePredict.canPredict): GameClock.predictFreeze holds the local clock at the press and
+-- fires Changed(true), so the gray, the anchor and the paused tracks above start at the press, not a round trip later.
+-- FreezePredict decides the exits: accepted / our Net.Freeze -> keep (the server's attribute takes the clock over);
+-- another player's freeze won (their Net.Freeze, or our answer "frozen") -> stay gray for theirs; any other rejection,
+-- no answer within Ball.PredictionTimeout, the prediction's until passing, or a reset of our character ->
+-- GameClock.cancelPrediction (Changed(false): ungray, unanchor, velocities back). Every activation answer also sets
+-- the client's cooldown mirror (readyAt = now + cooldownLeft) for the next press's check.
 
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
@@ -18,8 +27,11 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
+local Config = require(ReplicatedStorage.Shared.Config)
+local FreezePredict = require(ReplicatedStorage.Shared.FreezePredict)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Types = require(ReplicatedStorage.Shared.Types)
+local Tune = require(ReplicatedStorage.Shared.Tune)
 
 local EFFECT_NAME = "NetFreezeGray"
 local SATURATION = -1
@@ -147,6 +159,35 @@ local function onFreezeEvent(payload: Types.FreezePayload)
 	)
 end
 
+-- R-038: the hitter's prediction (FreezePredict) and the cooldown mirror (game time the next press may predict).
+local predict = FreezePredict.new()
+local readyAt = 0
+
+local function act(action: FreezePredict.Action, why: string)
+	if action == "cancel" and GameClock.cancelPrediction() then
+		print(`[NET] Stillpoint prediction cancelled ({why})`)
+	end
+end
+
+-- R-038: the local Stillpoint press (clientTime = the drawn ball's time, `facts` from ActionController, `alive` etc.
+-- without the cooldown, which is ours). Predicts the freeze when the checks pass; the request is sent either way.
+-- The predicted freeze ends FreezeTime after the press in real time (the server's untilReal = realNow - d + FreezeTime).
+function FreezeController:Predict(clientTime: number, facts: FreezePredict.Facts): boolean
+	facts.cooldownReady = GameClock.now() >= readyAt
+	facts.frozen = facts.frozen or GameClock.frozenUntil() ~= nil
+	if predict.phase ~= "idle" or not FreezePredict.canPredict(facts) then
+		return false
+	end
+	local real = GameClock.realNow()
+	local pressReal = real - math.max(0, GameClock.now() - clientTime)
+	local untilReal = pressReal + Tune.get("Techniques.Stillpoint.FreezeTime")
+	if not GameClock.predictFreeze(clientTime, untilReal) then
+		return false
+	end
+	FreezePredict.start(predict, clientTime, real)
+	return true
+end
+
 -- T-067: is the world frozen right now (as this client sees it)?
 function FreezeController:IsFrozen(): boolean
 	return GameClock.isFrozen()
@@ -155,6 +196,28 @@ end
 function FreezeController:Init() end
 
 function FreezeController:Start()
+	Net.TechniqueResult().OnClientEvent:Connect(function(payload: Types.TechniqueResultPayload)
+		if
+			type(payload) ~= "table"
+			or payload.kind ~= nil -- R-041: pick answers are StillpointController's
+			or type(payload.result) ~= "string"
+		then
+			return
+		end
+		if type(payload.cooldownLeft) == "number" then
+			readyAt = GameClock.now() + payload.cooldownLeft
+		end
+		local clientTime = if type(payload.clientTime) == "number" then payload.clientTime else nil
+		act(FreezePredict.onResult(predict, payload.result, clientTime), `rejected {payload.result}`)
+	end)
+	Net.Freeze().OnClientEvent:Connect(function(payload: Types.FreezePayload)
+		if type(payload) == "table" and payload.active == true then
+			act(FreezePredict.onFreeze(predict, payload.hitterId == player.UserId), "freeze")
+		end
+	end)
+	player.CharacterRemoving:Connect(function()
+		act(FreezePredict.onReset(predict), "reset")
+	end)
 	GameClock.Changed:Connect(function(frozen: boolean)
 		if frozen then
 			onFreeze()
@@ -164,6 +227,17 @@ function FreezeController:Start()
 	end)
 	Net.Freeze().OnClientEvent:Connect(onFreezeEvent)
 	RunService.Heartbeat:Connect(function()
+		local untilReal = GameClock.frozenUntil()
+		act(
+			FreezePredict.tick(
+				predict,
+				GameClock.isPredicted(),
+				GameClock.realNow(),
+				Config.Ball.PredictionTimeout,
+				untilReal ~= nil and GameClock.realNow() >= untilReal
+			),
+			"timeout"
+		)
 		local root = ownRoot()
 		if root and not root.Anchored then
 			lastFree.root = root

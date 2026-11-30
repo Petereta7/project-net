@@ -101,6 +101,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local Zone = require(ReplicatedStorage.Shared.Zone)
 local BallRenderer = require(script.Parent.BallRenderer)
 local CameraController = require(script.Parent.CameraController)
+local FreezeController = require(script.Parent.FreezeController)
 local InputController = require(script.Parent.InputController)
 
 local ActionController = {}
@@ -1319,17 +1320,29 @@ function ActionController:Init()
 end
 
 -- T-067: Technique slot 1 (Stillpoint) pressed. The server judges it like a spike contact at the drawn ball's time
--- (TechniqueService); we only send. Presses during a freeze never get here (InputController drops them).
+-- (TechniqueService). Presses during a freeze never get here (InputController drops them). R-038 (A-110 §3): when the
+-- local checks pass (airborne, the drawn ball inside the spike sphere x Zone now, cooldown mirror, not frozen) the
+-- freeze is predicted at once (FreezeController:Predict); the request is sent either way.
 local function requestTechnique(slot: number)
 	local _, root = getHumanoid()
 	if not root then
 		return
 	end
+	local clientTime = entryServerTime(1)
 	local payload: Types.TechniqueRequestPayload = {
 		slot = slot,
-		clientTime = entryServerTime(1),
+		clientTime = clientTime,
 		root = root.CFrame,
 	}
+	if slot == 1 and Config.Techniques.StillpointEnabled then
+		FreezeController:Predict(clientTime, {
+			alive = true,
+			airborne = airborne(),
+			frozen = GameClock.isFrozen(),
+			ballInside = spikeFraction(root, true) ~= nil,
+			cooldownReady = true, -- FreezeController's mirror decides
+		})
+	end
 	techniqueRemote:FireServer(payload)
 end
 

@@ -10,7 +10,8 @@
 --   cooldown      the player's Stillpoint cooldown (game time) isn't over
 --   <spike>       TouchService:CheckSpikeContact (the Spike rules at the rewound time: toss rule, no_ball / stale,
 --                 root_mismatch, not_airborne, out_of_range, plus own_touch = the live ball is this player's touch)
--- Every request gets Net.TechniqueResult { technique = "Stillpoint", result, cooldownLeft } and a server line
+-- Every request gets Net.TechniqueResult { technique = "Stillpoint", result, cooldownLeft, clientTime } (R-038: the request's
+-- clientTime echoed, so the hitter's predicted freeze matches the answer to its press) and a server line
 -- `[NET] Stillpoint <accepted|rejected reason> (cooldown left x.x s)`.
 --
 -- Accepted -> freeze (GameClock.freeze): R-038 (A-110 §1) the press was judged at game time t (CheckSpikeContact's
@@ -116,12 +117,13 @@ local resultRemote: RemoteEvent
 local DUMMY_FOLDER = "NetDummies"
 local freezeRemote: RemoteEvent
 
-local function respond(player: Actor, result: string, cooldownLeft: number): string
+local function respond(player: Actor, result: string, cooldownLeft: number, clientTime: number?): string
 	print(TechniqueMath.readout(result, cooldownLeft) .. ` ({Actors.name(player)})`)
 	local payload: Types.TechniqueResultPayload = {
 		technique = "Stillpoint",
 		result = result,
 		cooldownLeft = cooldownLeft,
+		clientTime = clientTime, -- R-038: the hitter's prediction matches the answer to its press
 	}
 	Actors.fireClient(player, resultRemote, payload)
 	return result
@@ -482,8 +484,16 @@ local function onRequest(player: Actor, payload: unknown): string
 	if type(slot) ~= "number" or slot ~= slot then
 		return "ignored"
 	end
+	-- R-038: echoed in the answer (a number only; the request is untrusted and goes back to its own sender)
+	local rawTime = (payload :: { [any]: unknown }).clientTime
+	local echo: number? = if type(rawTime) == "number" and rawTime == rawTime then rawTime else nil
 	if RoleService:Refuse(Actors.asPlayer(player), "TechniqueRequest") then
-		return respond(player, "spectator", TechniqueMath.cooldownLeft(readyAt[player], GameClock.now())) -- T-118
+		return respond(
+			player,
+			"spectator",
+			TechniqueMath.cooldownLeft(readyAt[player], GameClock.now()),
+			echo
+		) -- T-118
 	end
 	local left = TechniqueMath.cooldownLeft(readyAt[player], GameClock.now())
 	local facts: TechniqueMath.StillpointFacts = {
@@ -501,13 +511,13 @@ local function onRequest(player: Actor, payload: unknown): string
 	end
 	local result = TechniqueMath.stillpointReason(facts)
 	if result then
-		return respond(player, result, left)
+		return respond(player, result, left, echo)
 	end
 	local freezeReason = startFreeze(player, pressT or GameClock.now())
 	if freezeReason then
-		return respond(player, freezeReason, left)
+		return respond(player, freezeReason, left, echo)
 	end
-	return respond(player, "accepted", TechniqueMath.cooldownLeft(readyAt[player], GameClock.now()))
+	return respond(player, "accepted", TechniqueMath.cooldownLeft(readyAt[player], GameClock.now()), echo)
 end
 
 -- T-068: Net.StillpointPick handler. Returns the result for the debug bridge.

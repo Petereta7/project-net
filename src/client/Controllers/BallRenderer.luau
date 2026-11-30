@@ -74,6 +74,7 @@ local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Court = require(ReplicatedStorage.Shared.Court)
 local DeadBall = require(ReplicatedStorage.Shared.DeadBall)
 local FeedbackMath = require(ReplicatedStorage.Shared.FeedbackMath)
+local FreezePredict = require(ReplicatedStorage.Shared.FreezePredict)
 local HeldBalls = require(ReplicatedStorage.Shared.HeldBalls)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Reconcile = require(ReplicatedStorage.Shared.Reconcile)
@@ -510,6 +511,79 @@ local function applyHidden()
 	end
 end
 
+-- R-038 (A-110 §2): while a Stillpoint freeze is shown, the ball is drawn held at the freeze's contact point instead of
+-- positionAt(path, GameClock.now()). The hold starts where the ball is drawn when the freeze shows (the hitter's own
+-- prediction: at the press; others: at the attribute or Net.Freeze, whichever arrives first) and blends to the
+-- server's contactPos over Ball.ReconcileTime (FreezePredict.retarget) when Net.Freeze brings it. So the hand-off (the
+-- clock moving from the press to the server's instant) and the shifted path arriving in any order draw nothing new.
+-- Drawn while GameClock.isFrozen(), or before the clock shows the freeze when Net.Freeze came first; cleared on the
+-- unfreeze (Changed(false) or Net.Freeze inactive). After it the shifted path is at contactPos at the instant.
+local freezeHold: FreezePredict.Hold? = nil
+local holdSawFrozen = false
+local heldLastFrame: Vector3? = nil -- where the hold drew the ball on the last frame (nil = it didn't)
+
+local function startHold(): FreezePredict.Hold?
+	if not freezeHold and drawn and ball.Parent ~= nil then
+		freezeHold = FreezePredict.hold(ball.Position)
+		holdSawFrozen = false
+	end
+	return freezeHold
+end
+
+-- On the unfreeze while the hold still drew the ball (a cancelled prediction: the clock jumps from the press to now; a
+-- pick), the drawn ball carries the offset to its path and lets it decay over Ball.ReconcileTime (R-072 blend) instead
+-- of snapping. An accepted freeze's shifted path is at the held point: offset ~0, nothing to blend.
+local function onFreezeChanged(frozen: boolean)
+	if frozen then
+		startHold()
+		return
+	end
+	freezeHold = nil
+	local from, track = heldLastFrame, drawn
+	heldLastFrame = nil
+	if from and track and ball.Parent ~= nil then
+		local offset = Reconcile.offsetFrom(from, (drawAt(track, drawClock(GameClock.now()))))
+		if offset.Magnitude > FreezePredict.HoldEpsilon then
+			blend = { offset = offset, start = GameClock.localNow() }
+			print(
+				string.format(
+					"[NET] Freeze released: ball blends %.2f studs back to its path",
+					offset.Magnitude
+				)
+			)
+		end
+	end
+end
+
+local function onFreezeEvent(payload: Types.FreezePayload)
+	if type(payload) ~= "table" then
+		return
+	end
+	if payload.active ~= true then
+		freezeHold = nil
+		return
+	end
+	local target = payload.contactPos
+	local h = startHold()
+	if h and typeof(target) == "Vector3" then
+		freezeHold = FreezePredict.retarget(h, target, GameClock.realNow(), Config.Ball.ReconcileTime)
+	end
+end
+
+-- The held ball's position this frame, or nil when not holding.
+local function heldPos(): Vector3?
+	local h = freezeHold
+	if not h then
+		return nil
+	end
+	local frozen = GameClock.isFrozen()
+	holdSawFrozen = holdSawFrozen or frozen
+	if not frozen and holdSawFrozen then
+		return nil -- the freeze is over in time (untilT); its end hasn't arrived yet: draw the path again
+	end
+	return FreezePredict.holdSample(h, GameClock.realNow(), Config.Ball.ReconcileTime)
+end
+
 local function render()
 	renderHeldBalls()
 	applyHidden()
@@ -615,6 +689,11 @@ local function render()
 	drawTime = now
 	inFlight = flying
 	pos += extra
+	local held = heldPos()
+	heldLastFrame = held
+	if held then
+		pos = held
+	end
 	ball.CFrame = CFrame.new(pos) * rotation
 
 	if inFlight and ClientSettings.get("LandingMarker") then
@@ -788,6 +867,8 @@ end
 function BallRenderer:Start()
 	Net.BallTrajectory().OnClientEvent:Connect(onTrajectory)
 	Net.TouchRejected().OnClientEvent:Connect(onRejected)
+	GameClock.Changed:Connect(onFreezeChanged) -- R-038
+	Net.Freeze().OnClientEvent:Connect(onFreezeEvent)
 	RunService:BindToRenderStep("NetBallRender", BallRenderer.RenderPriority, render)
 end
 

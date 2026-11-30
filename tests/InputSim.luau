@@ -80,13 +80,17 @@ export type Gate = (
 -- ("HitterReset"), then the held-back releases are delivered.
 -- Technique1 press (not frozen) -> "TechniqueRequest"; if the server would accept (`techniqueAccept`, default: airborne
 -- and our spike not sent yet, else own_touch / not_airborne) we are the hitter of a freeze from the next frame for
--- Sim.FREEZE_FRAMES ("Freeze").
+-- Sim.FREEZE_FRAMES ("Freeze"); with `predictFreeze` (R-038) from the press frame itself.
 export type Scenario = {
 	frames: number,
 	airborneUntil: number?, -- starts in the air, lands on this world frame
 	holdingServe: Range?,
 	ownToss: Range?,
 	freeze: Range?, -- another player's freeze over these real frames (we are not the hitter)
+	-- R-038 slice 2: our accepted Technique1 is predicted (FreezeController:Predict): the freeze starts on the press
+	-- frame itself, right after the press is handled (GameClock.predictFreeze fires Changed(true) inside the handler),
+	-- so the rest of that frame is frozen too. Default: the server's freeze from the next frame.
+	predictFreeze: boolean?,
 	techniqueAccept: ((airborne: boolean, spiked: boolean) -> boolean)?,
 	-- R-127: world frames where our drawn toss is at the punching hand (ActionController's serveFireFraction). The
 	-- armed floater hit (TryServe) is mirrored from ActionController.tryServe / stepServe: the drawn toss counts as in
@@ -305,7 +309,8 @@ function Sim.run(scn: Scenario): Result
 				if isDown then
 					note(f, "AC", { "TechniqueRequest" })
 					if accept(airborneAt(wf), spiked) and not inRange(freezeR, f + 1) then
-						freezeR = { from = f + 1, to = f + 1 + Sim.FREEZE_FRAMES }
+						local from = if scn.predictFreeze then f else f + 1
+						freezeR = { from = from, to = from + Sim.FREEZE_FRAMES }
 						hitter = true
 						note(f, "S", { "Freeze" })
 					end
@@ -418,6 +423,7 @@ function Sim.run(scn: Scenario): Result
 				else
 					down[inp.action] = inp.down
 					deliver(inp.action, inp.down)
+					frozen = inRange(freezeR, f) -- R-038: a predicted freeze holds from the press on
 				end
 			end
 		end

@@ -6,10 +6,11 @@
 -- PoseMath.animTick(frozen, now, lastNow, frameDt) holds the frame while frozen or while localNow hasn't moved, and
 -- otherwise returns dt = now - lastNow.
 --
--- Model = GameClock's client mirror (isFrozen per use from the attribute; localNow on os.clock, stopped at the
--- attribute's arrival, capped at untilT - start, skipping the frozen duration on unfreeze), stepped frame by frame in
--- real server time, with os.clock = server time + a constant offset. A source row pins the mirror's formulas to
--- GameClock so the model can't drift.
+-- Model = GameClock's client mirror as it was at R-138 (isFrozen per use from the attribute; localNow on os.clock,
+-- stopped at the attribute's arrival, capped at untilT - start, skipping the frozen duration on unfreeze), stepped
+-- frame by frame in real server time, with os.clock = server time + a constant offset. R-038 slice 2 moved the mirror
+-- into FreezeMirror, whose localNow stalls exactly while isFrozen (no stall past untilT; FreezePredict.spec). The model
+-- stays here as a clock that does stall, so animTick keeps its guard against one; the source row pins the delegation.
 -- Rows: helper table; timeout freeze 1.0 s, attribute 0.08 s late, at 30 / 60 / 144 fps -> the helper holds exactly
 -- the frames in [untilT, untilT + 0.08], no frame animates on a stalled clock, the animated dts add up to localNow's
 -- travel; a pick (early unfreeze) -> no stall holds. Mutation (no stall check: frameDt when not frozen, the old code)
@@ -203,15 +204,13 @@ return function(test)
 	)
 
 	test(
-		"source: GameClock's mirror matches the model; BodyAnimator and BotLocomotion step through animTick",
+		"source: GameClock's client mirror is FreezeMirror; BodyAnimator and BotLocomotion step through animTick",
 		function()
 			local gc = fs.readFile("src/shared/GameClock.luau")
 			for _, line in
 				{
-					"return t - localFrozenTotal - math.min(t - at, mirrorUntil - mirrorStart)",
-					"return mirrorStart > 0 and t >= mirrorStart and t < mirrorUntil",
-					"localFreezeAt = os.clock" .. "()", -- split: the Timing lint reads os.clock calls
-					"localFrozenTotal += math.max(0, frozenDelta)",
+					"return FreezeMirror.localNow(mirror, t)",
+					"return FreezeMirror.isFrozen(mirror, t)",
 				}
 			do
 				expect.truthy(string.find(gc, line, 1, true) ~= nil, `GameClock: {line}`)

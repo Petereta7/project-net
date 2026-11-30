@@ -197,6 +197,8 @@ export type TechniqueResultPayload = {
 	kind: string?,
 	result: string,
 	cooldownLeft: number,
+	clientTime: number?, -- R-038: the activation request's clientTime echoed (a number in the request), so the hitter's
+	-- predicted freeze knows the answer is for its press
 }
 
 -- R-042: a held root at the freeze: its position and the velocity it gets back at the unfreeze.
