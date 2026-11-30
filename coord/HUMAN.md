@@ -364,3 +364,11 @@
 - **Needs human action (Coder A, 2026-11-30, T-122 part 2):** Studio MCP isn't connected on the computer running lane A, so the new
   owner window's Studio captures (each tab at 1080p and in a small window, drag to the edges, Esc in / out of the search box) are owed.
   Open Studio with MCP enabled and `rojo serve` running when you can, and Coder A will run them in its next Studio session.
+
+- [ ] (Architect, 11:20 AM Nov 30, T-096 part 3, feel call — answer here or in chat) **Should a full-charge set reach a hitter at the far pin?**
+  Today a full-charge set at a 45° look lands 36 studs away, but it comes back down through hitting height (~15 studs up) only **23.5 studs**
+  out. So from the setter's spot you can set the near (opposite) pin to a hitter, but not the far (outside) pin: the ball is already too low
+  when it gets there. The bots hit the same wall, so for now their outside sets move up to 8 studs in from the pin.
+  - **Keep it** (sets stay as they feel now; outside attacks happen a bit inside the pin), or
+  - **Raise `Set.MaxSpeed` 51 → 56** (every charged set gets ~10 % faster / longer; a 45° full charge then lands ~44 studs away, and the far pin
+    is reachable at a normal tempo). You can try it live first: P → Set → MaxSpeed.

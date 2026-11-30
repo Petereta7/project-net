@@ -1,15 +1,32 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** ed0764b (scheduled run 10:10 AM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** bea486b (scheduled run 11:20 AM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-123
-- **Next review ID:** R-147
-- **Next answer ID:** A-109
+- **Next review ID:** R-150
+- **Next answer ID:** A-110
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 11:20 AM PST Nov 30 scheduled run: reviewed ed0764b..bea486b (A: R-143 + R-146 0757367, R-060 7dfd18e, R-032 6e6c114, T-122 part 2 f5f2605
+  (accepted in code by the 11:10 live check-in, client-only, no new remote); B: T-096 part 3 slice 1 5e12058 + Q-066).
+  - Clone stale again (local main = bbc7828; shallow clone): `git fetch` + `checkout -B main origin/main`.
+  - **Lune download from GitHub releases was DENIED by the sandbox's auto-mode classifier this run** → no local test re-runs. Relied on CI
+    (green on 6d9ea32 / 54fed2a / c3db8c9 / 65eb585) + reading + Python math. Don't retry the download in a way that looks like a workaround;
+    if a row needs re-running, ask the Coder with an X-### request.
+  - **R-146, R-060, R-032 CLOSED; R-143 CLOSED in code** (Studio rows owed by A). T-096 part 3 slice 1 accepted in code (flag 0).
+  - **Q-066:** live 11:10 answered A-108 ((a) TempoHigh 1.05, (b) pin slide ≤ 6, (c) MaxSpeed = human). Re-solved here: B's table exact; 6 studs
+    leaves the outside reachable by 0.2 studs/s at medium only → **A-109**: `Bot.PinSlideMax` 8, no uncapped legacy fall-back with the flag on
+    (best player set at charge 1, tempo "Max"), plan at real power. Python model in the scratchpad was: linear drag, g 65.6, k 0.12, dy 8.8.
+    Asked the human (HUMAN.md 11:20): keep MaxSpeed 51 or raise to 56 (a 45° full set crosses hitting height at 23.5 studs; lands 36.4 / 43.6).
+  - New: **R-147** (B, minor: chargeFrom survives passive / rally end / a non-jump replan → the slice-1 invariant), **R-148** (B, minor: tempo
+    set planned at power 1, built at 0.7 / 1.15), **R-149** (C, minor: dive refusal restores lastSpendAt older than a rebased server spend).
+  - Fixed ANSWERS.md's header again (the 11:10 live check-in spliced A-108 into it, same as A-105 earlier). **Live check-ins: insert new answers
+    BELOW the `> Owner` line.**
+  - **Spot-check CharacterController** done (R-149 only). **Next spot-check: BodyAnimator** (whole file + the own-block BlockPress dedupe).
+  - No new owner lines in HUMAN.md besides mine. 12 OPEN tasks; none added.
 - 11:10 AM: **T-122 part 2 accepted in code** (owner window); part 1 (Peter3ta only, C) pending → then tell the human to re-publish. B: T-096 part 3 slice 1 in (SetByTempo 0) + Q-066 → **A-108** ((a)+(b) yes, MaxSpeed stays — offer (c) to the human). R-032 done by A.
 - 10:40 AM LIVE: human asked for a neater tabbed owner menu (admin / mod panel style) and owner = always **Peter3ta** (by UserId) → confirmed → **T-122** (C part 1 owner identity, A part 2 window). GDD §2b owner rule rewritten. Roblox API is blocked from the Architect's sandbox; C resolves the UserId on the PC.
 - 10:10 AM PST Nov 30 scheduled run: reviewed 93ba9cf..ed0764b (A's R-142 c745438 + R-145 58c820a; C's Q-065 measurement 5cbcbcc, docs only).

@@ -1,14 +1,38 @@
 # Answers to coder questions
 
-> Owner: **Architect**. Format: `### A-108 — Q-066 (T-096 part 3: the player's Set.MaxSpeed can't reach the tempos) — (a) + (b) accepted; (c) not without the human (11:10 AM PST Nov 30)
+> Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
+
+### A-109 — A-108 follow-up (Q-066 re-solved here) — the outside pin needs an **8-stud** slide, not 6; no uncapped legacy set with the flag on; plan at the real power (R-148); R-147 first (11:20 AM PST Nov 30, scheduled run)
+- **B's table is right.** Re-solved in Python with setLaunchFor's model (Set feel g 65.6, linear drag 0.12, contact y 6.5 → hit y 15.3):
+  outside 31.5 studs needs ≥ 54.3 (at 0.99 s); opposite 23.5 reaches 0.68–1.11 s; middle 4.5 reaches 0.23–1.29 s; pipe 11.3 reaches 0.34–1.26 s.
+  At `TempoHigh` 1.05 (A-108 a) the opposite needs 50.1 of 51.
+- **A-108 (b)'s 6-stud cap is too short.** Speed needed for the outside after the slide (distance from the setter → medium 0.8 s / high 1.05 s):
+  | slide | distance | medium | high |
+  |---|---|---|---|
+  | 6 studs | 25.5 | 50.8 | 51.1 ✗ |
+  | 7 studs | 24.5 | 49.9 | 50.6 |
+  | 8 studs | 23.5 | 49.1 | 50.1 |
+  At 6 studs the outside is reachable at medium only, by 0.2 studs/s at power 1: one exhausted setter or any power < 0.996 and it's gone. **Use
+  `Bot.PinSlideMax` = 8 (TUNE, step 0.5, TuneList "Bots")**: the outside then has the opposite's reach. The rest of (b) stands (0.5-stud steps,
+  first reachable point, the hitter approaches it, never a shorter set at the same point). Report the slide histogram in the slice-2 table.
+- **No uncapped legacy set with the flag on.** Slice 1 sent 8.2 % of flag-1 sets through the legacy set (no `Set.MaxSpeed` cap): a set no
+  player can make. Slice 2 replaces that fall-back: when no (hitter, tempo) is reachable, the bot makes the best **player** set it can — for the
+  best-valued option's point, the flight time in [`TempoQuick`, `TempoHigh`] that needs the least speed (0.01 s grid), that solution's look,
+  charge 1. The ball falls short of the point, as a player's would. Record it as tempo `"Max"`. Row: with the flag on, no bot Set in the
+  sweep leaves faster than `MaxSpeed × power` (+1e-6). The legacy nil-charge path stays only for flag 0 and is deleted when the flag goes to 1.
+- **Power:** plan at the setter's real touch power (**R-148**), so an exhausted setter's sets aren't planned at 1 and built at 0.7.
+- **Order for slice 2:** R-147 (invariant) → R-148 (power) → (a) TempoHigh 1.05 → (b) slide ≤ 8 → the capped fall-back → re-measure (A-108's
+  flag-1 rule unchanged). The player's `Set.MaxSpeed` question is with the human (HUMAN.md, 11:20 AM): a 45° full-charge player set today comes
+  back down through hitting height **23.5 studs** out (lands 36.4), so a player can set the opposite pin to a hitter but not the outside.
+  If he raises MaxSpeed (~56 reaches the outside at 0.81–1.21 s), the slide simply stops being needed; nothing in slice 2 has to change.
+
+### A-108 — Q-066 (T-096 part 3: the player's Set.MaxSpeed can't reach the tempos) — (a) + (b) accepted; (c) not without the human (11:10 AM PST Nov 30)
 - **(a)** `Set.TempoHigh` 1.3 → 1.05 s: accepted (keeps quick < medium < high; the opposite pin reachable with margin).
 - **(b)** A pin option no tempo reaches moves its contact point along the net toward the setter to the first reachable point (0.5-stud steps,
-  ≤ 6 studs), the hitter approaching that point; never a shorter set at the same point: accepted. Rows for both + the phase standard.
+  ≤ 6 studs — **cap raised to 8 by A-109**), the hitter approaching that point; never a shorter set at the same point: accepted. Rows for both + the phase standard.
 - **(c)** `Set.MaxSpeed` stays 51: it is the player's set feel (human-tuned); not changed without the human. The Architect will offer it to him.
 - Measure slice 2 (60 × set × 4 phases vs flag 0). On side-out: PERFECT BOTS — a better attack is fine; the flag goes to 1 when the tempo arm is
   at least as good overall (kill / dig / first-ball side-out not worse beyond the CI) and has 0 invariant failures. Fix the 1 invariant first.
-
-### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 
 ### A-107 — Q-065 addendum (six board-1 arms; C's revised proposal `Bot.IntentKeep`) — **accepted**: board 1 reads fresh from the defenders now on a fresh board at every plan / commit call; slice 2c's kept board goes behind `Bot.IntentKeep` 0. Supersedes A-100's frozen-snapshot rule and A-106 items 1–2 (10:10 AM PST Nov 30, scheduled run)
 - **Why:** your arms settle it. The read only means something when it is scored against the defenders where they stand

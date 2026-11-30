@@ -2,7 +2,66 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
-### R-146 — minor (rotating spot-check: BallRenderer, scheduled run 9:20 AM PST Nov 30; class H feedback / class K two paths for one event) — a predicted touch that hits the net plays the net thump twice, one round trip apart
+### R-149 — minor (rotating spot-check: CharacterController, scheduled run 11:20 AM PST Nov 30; class B mirrored state, R-060 × R-134) — a refused dive restores a `lastSpendAt` older than a server spend the payload already reported
+- **Where:** `CharacterController.onActionRejected` (:428–442) sets `lastSpendAt = DiveMath.spendAfterRefusal(lastSpendAt, diveClaimedAt,
+  diveSpendBefore)`. Since R-060 (7dfd18e) `onPlayerState` (:688) re-bases `lastSpendAt = max(local, payload.lastSpendAt)`.
+- **What happens:** a touch spend on the server at `s` (a receive, say), then you dive at `diveAt > s` before that payload reaches you
+  (`diveSpendBefore` = your older local value `b < s`). The payload arrives: `max(diveAt, s) = diveAt`, so `s` is absorbed. The server then
+  refuses the dive: `lastSpendAt <= diveAt` → back to `b`, and the server's real spend `s` is lost. Regen is predicted from `b + RegenDelay`
+  (too early by up to `s − b`), the bar ticks up and snaps back: the R-060 symptom again, on the refusal path.
+- **Fix:** keep `serverLastSpendAt` (the last finite `payload.lastSpendAt`, via `Stamina.rebaseLastSpend(serverLastSpendAt, payload.lastSpendAt)`;
+  same initial value as `lastSpendAt`). In `onActionRejected`:
+  `lastSpendAt = math.max(DiveMath.spendAfterRefusal(lastSpendAt, diveClaimedAt, diveSpendBefore), serverLastSpendAt)`.
+  Nothing else changes (a later local jump spend > diveAt already stays).
+- **Rows (tests/DiveStamina):** before 1.0, server spend 1.2 (payload at 1.35), dive claimed at 1.3, refusal at 1.4 → `lastSpendAt` 1.2
+  (mutation: without the max → 1.0, red). No server spend in between → `before` as today. A server spend after the dive (1.5) → stays 1.5.
+- **Status:** OPEN — minor, **lane C** (the player's own mechanics; pure + client, no Studio). Small; any coder whose lane is empty may take it.
+- **Spot-check notes (CharacterController, whole file, no other hit):** A/E: gameplay times through GameClock (`now` for spends / payload
+  times, `localNow` for charge / dive clocks), no `os.clock`. D: `onCharacter` clears charge / pending / dive / queue / float; `DropAll`
+  (spectator + practice mode change) ends lunge + dive; a refusal ends the dive the same way; a forced Jump release (R-133) drops the
+  charge with no take-off. C: dive refusal → `ActionController:CancelDive`. K: flushFlags before every TouchRequest (R-140) re-checked
+  with the new R-060 payload field — `samePayload` ignores `at`, compares `lastSpendAt` only off a continuous drain. **Next spot-check:
+  BodyAnimator** (whole file; include the own-block BlockPress dedupe at :1274–1281, still unverified).
+
+### R-148 — minor (review of T-096 part 3 slice 1 @ 5e12058, behind `Bot.SetByTempo`; class C prediction = server) — the bot plans its tempo set at power 1, but the server builds it at the setter's real touch power
+- **Where:** `BotBrain.chooseSet` → `BotBrain.tempoLaunch(contact, target, tempo)` (no `power`) → `TouchMath.setLaunchFor(..., power = 1)`.
+  The server builds the Set at `PlayerStateService:SpendForTouch(SetCost)` × Zone power (TouchService :680), i.e. 0.7 when the setter
+  is exhausted (`Stamina.ExhaustedPowerMultiplier`) and × 1.15 in the Zone (`Zone.PowerMultiplier`).
+- **What happens:** an exhausted setter's tempo set leaves at 0.7 × the planned speed: it falls short and early of the hitter's point
+  (the hitter is timed for a ball that never comes). A Zone setter's leaves 15 % fast: high and long. Slice 1's sim row only checks
+  full-power sets, so the phase standard never sees it.
+- **Fix:** `tempoLaunch(contact, target, tempo, power)` with `power = TouchMath.predictTouchPower(setter.stamina, Config.Stamina.SetCost,
+  zoneActive)` (the same guess a client makes; `zoneActive` from the BotView if it has one, else false). setLaunchFor already divides by
+  power, so an exhausted setter gets fewer reachable tempos (→ the next option, never a short set) and a Zone setter a lower charge.
+- **Rows (tests/SetByTempo):** stamina below SetCost → the plan's charge solves at 0.7 (round trip through `buildSet` at power 0.7 passes
+  the target at the tempo's time < 0.05); a target reachable at 1 but not at 0.7 → nil. MatchSim flag 1: every tempo set passes its
+  `setTarget` within 0.05 **at its real power** (drop slice 1's full-power filter). Mutation (power omitted) → red.
+- **Status:** OPEN — minor, **lane B, in T-096 part 3 slice 2** (before the flag goes to 1).
+
+### R-147 — minor (B's report with T-096 part 3 slice 1, seed 8538 phase 3; class D exit paths) — a bot's jump charge survives the loss of its task, so the body "charges" for ever
+- **Where:**
+  1. `tests/MatchSim.luau:1907–1913` (the Stillpoint pick makes the hitter's opponents passive): sets `passive`, `press = nil`, `task = nil`,
+     `vel = 0`, but not `chargeFrom`.
+  2. `BotService.luau` `op == "passive"` (:2678–2682) and the rally end (:1180–1184) clear `task` (and press / stance) but not `chargeFrom`.
+     BotService's pose then reports `"JumpCharge"` (:1533) for that rig until the next serve reset (:862).
+  3. `BotDriver.replan` (:912–921): a busy body (`chargeFrom ~= nil`) is protected only from a **base** task; any other new task replaces
+     the jump task. If the new task has no `jumpAt`, nothing ever takes off and `chargeFrom` stays set.
+- **What happens:** B's invariant "bot 1 charging a jump for 0.528 s": a blocker charging (jumpAt 308.4668, charge 0.022) when the hitter's
+  Stillpoint pick ran → passive, task nil, `chargeFrom` armed. Flag 0 hides it only by timing.
+- **Fix:**
+  1. Wherever a body goes passive or a rally ends (the MatchSim pick, BotService's passive op, the rally end): also `chargeFrom = nil`
+     (a passive bot stands; GDD 3.3 has no cancel for a player, but a passive bot isn't playing).
+  2. `BotDriver.replan`: a body that is charging keeps its task unless the new task also has a `jumpAt` (the charge carries to that take-off,
+     clamped as today by `held / chargeTime`): change the guard to
+     `not (busy and (task.kind == "base" or (b.chargeFrom ~= nil and task.jumpAt == nil)))`. A charge, once started, ends in a take-off,
+     as a player's Space does.
+  3. A MatchSim invariant row for the exit: after any assignment / passive change, `chargeFrom ~= nil` implies `task and task.jumpAt`.
+- **Rows:** the repro (`match_record … 1 8538 set 60`, phase 3, `Bot.SetByTempo 1`) → 0 invariant failures; a BotDriver table row: charging
+  body + new dig task → keeps its block task; + new block task with a jumpAt → takes it; passive → `chargeFrom` nil. Flag 0 phase hashes:
+  report whether they move (they may; then the before / after numbers).
+- **Status:** OPEN — minor, **lane B, first in T-096 part 3 slice 2** (A-108 says fix the invariant first).
+
+### R-146 — ✅ CLOSED 11:20 AM PST Nov 30 (scheduled run; A, 0757367: `FeedbackMath.sameEvent` / `playOnce` with `Feedback.SameEventTime` 0.05 / `SameEventDistance` 1 (Config, not TuneList); both `NetHit`s in `advance` gated behind `playOnce(netThump, …)` only when audible (short-circuit, so a silent advance doesn't touch the memo); a new DeadBall silences only its first contact when its landing repeats. Read: the prediction's dead ball plays (empty memo), the answer's is silent; a tape hit 0.2 s after a net hit plays. CI green on 6d9ea32. **Studio row owed (A, optional):** spike into the net at IncomingReplicationLag 0.1 → one knock). Was: minor (rotating spot-check: BallRenderer, scheduled run 9:20 AM PST Nov 30; class H feedback / class K two paths for one event) — a predicted touch that hits the net plays the net thump twice, one round trip apart
 - **Where:** `BallRenderer.advance` (:211–237) plays `ContactFeedback:NetHit` (and the tape thump) the first time the **drawn** track
   is advanced past its `plan.netTime` / `plan.tapeTime` (`audible` = true only from `render` :510). The local prediction
   (`Predict` :655) is the drawn track until the answer arrives, so it thumps when the predicted ball reaches the net. The server's answer
@@ -29,7 +88,7 @@
   A model row: predicted path into the net at clientTime 10.000, answer with t0 10.004 → the two `netTime`s and hit points (via
   `BallSim.plan` / `BallSim.netBounce`) are within the tolerances → one thump. A tape hit 0.2 s after a net hit → two thumps.
   Source row: `advance` calls the helper before `NetHit`. Mutation (no dedupe) → the model row red.
-- **Status:** OPEN — lane A minor (BallRenderer is A's), after R-143 (same file, do them together). Optional Studio row with R-143's
+- **Status:** CLOSED (see title). Was: OPEN — lane A minor (BallRenderer is A's), after R-143 (same file, do them together). Optional Studio row with R-143's
   session: practice ball, spike into the net from 3 studs at IncomingReplicationLag 0.1 → one knock (say what you hear in the log:
   print the thump times).
 - **Spot-check notes (BallRenderer, no other hit):** A: hit tests report `drawTime` (drawn clock); `GetDrawnStartTime` uses the receipt
@@ -72,7 +131,7 @@
   cell. Mutation (keep the old task) → red. A member on a non-intent task with no pick → unchanged. Board 0 hashes unchanged.
 - **Status:** OPEN — **lane C, in A-107's IntentKeep slice.** It applies to **both** board-1 arms: with IntentKeep 0 the take-off commit is a fresh auction, and a member it doesn't pick still keeps its set-time intent task. An unpicked member gets its board-0 task back in both arms. Report the stale-task count per attack before the fix.
 
-### R-143 — minor (rotating spot-check: ServeService, scheduled run 8:20 AM PST Nov 30; class H other actors' visible state) — a bot holding the serve ball shows an empty palm: BallRenderer draws held balls for Players only
+### R-143 — ✅ CLOSED IN CODE 11:20 AM PST Nov 30 (scheduled run; A, 0757367: pure `HeldBalls.holders(characters, rootOf, isHolding)`; `holdCandidates()` = Players' characters + every Model child of `Workspace.NetBots`; pooling and the not-seen sweep unchanged, so a removed rig drops its ball. Source row + in-test mutation (Players only → red). CI green on 6d9ea32. **Studio row owed (A):** Bots mode, a bot in ServeDelay → ball on its left palm, gone when the toss starts). Was: minor (rotating spot-check: ServeService, scheduled run 8:20 AM PST Nov 30; class H other actors' visible state) — a bot holding the serve ball shows an empty palm: BallRenderer draws held balls for Players only
 - **Where:** `BotService.luau:864` → `ServeService:GiveBall(b.bot)` → `setAttribute` (ServeService.luau:68–73) sets `NetServeHold = true`
   on the bot's rig (`Actor.character` = `bot.Character`, a model in `Workspace.NetBots`). The bot stands with the ball for
   `Bot.ServeDelay` (1.5 s) before its serve task starts.
@@ -88,7 +147,7 @@
   helper (characters + attribute reader → holders), test it with a player holder, a bot holder, a bot without the attribute.
 - **Studio row (lane A):** Bots mode, a bot serve: a capture during `ServeDelay` shows the ball on the bot's left palm; the palm ball goes
   when the toss starts (no frame with two balls longer than one frame; say what you see).
-- **Status:** OPEN — lane A minor (any coder may write the code; the Studio row is A's).
+- **Status:** CLOSED in code (see title); the Studio row stays owed (A). Was: OPEN — lane A minor (any coder may write the code; the Studio row is A's).
 - **Spot-check notes (ServeService, no other hit):** A: the toss's `t0 = now()` at receipt is R-035's (open). D: a toss waiting on the
   ground re-check exits on leave (holding cleared), reset (refused after TossLandBuffer) and ClearAll (holding false). I: kind, root
   (finite), clientTime (finite; the resolver clamps), holding, replay, role, 2 / s. L: two tosses in one frame → the first takes the ball,
@@ -1971,8 +2030,8 @@
 - **Pass (with T-089's Studio rows):** human blocker vs bot spike, server-resolved → BlockPress plays on the blocker's own client within
   one frame of the payload. A client-requested block still plays once.
 
-### R-060 — minor (scheduled-run follow-up on R-040 @ 09227fc; class B mirrored state) — the client's stamina prediction starts regen too early after a server-side spend, and uses untuned regen rates
-- **Status:** OPEN — **Coder B, after T-089** (small; same files as R-040). No Studio row needed beyond R-040's owed Pass (watch the HUD bar right after a receive / spike).
+### R-060 — ✅ CLOSED 11:20 AM PST Nov 30 (scheduled run; A, 7dfd18e: payload `lastSpendAt`; `samePayload` sends a changed lastSpendAt only when not draining continuously (`Stamina.lastSpendSends`, so a touch at 0 stamina still sends one payload and a sprint adds none); client `rebaseLastSpend` = max, non-finite ignored; `predictStamina` passes `Stamina.tunedConfig()` and takes RegenDelay from it. The mutation number matches the review (6.1 × 0.15 = 0.915). CI green on 54fed2a. Follow-up with R-134's refusal path → **R-149**). Was: minor (scheduled-run follow-up on R-040 @ 09227fc; class B mirrored state) — the client's stamina prediction starts regen too early after a server-side spend, and uses untuned regen rates
+- **Status:** CLOSED (see title). Was: OPEN — **Coder B, after T-089** (small; same files as R-040). No Studio row needed beyond R-040's owed Pass (watch the HUD bar right after a receive / spike).
 - **Problem 1 (`CharacterController.onPlayerState` / `predictStamina`):** a payload re-bases `predictedStamina` and `predictedAt`, but not
   `lastSpendAt`. Every ball-touch spend happens on the server only (`TouchService` → `PlayerStateService:SpendForTouch`, Receive 3 / Set 4 /
   Spike 10 / Block 6; also the jump's real take-off spend), so the client's `lastSpendAt` stays at its own last sprint / dive / jump. After a
@@ -2491,8 +2550,8 @@
 - **Pass (Studio):** hold Space from the air, release on touchdown +1 / +2 / +3 frames (InputInject): `NetAnimTakeoffAt` ≤ 1 frame after the
   release, `NetAnimLastShot` never `Landing` between them. Before/after timeline in STATUS (standing rule 2).
 
-### R-032 — minor (input dropped; a T-072 matrix "d" cell I don't accept) — Set pressed in the last frames of a dive is lost
-- **Status:** OPEN (lane B; can share an iteration with the A-042 serve-toss fix — same file)
+### R-032 — ✅ CLOSED 11:20 AM PST Nov 30 (scheduled run; A, 6e6c114, adapted to T-096 part 2's hold-to-charge set: a set pressed with `DiveMath.remaining` in (0, `Dive.PressCarry` 0.1] is stored (`carrySet`, last press wins, the carried key's release marks `released`) and starts the charge on the DiveResume frame (+ SetRelease in the same frame for a tap). Audit of the edges: a press after the dive end but before this frame's resume clears the carry and sets normally (no double SetStart); a release in that gap marks the tap; the other key's release falls through (no charge running → nothing). Cleared on reset / onDiveStart / cancelCharges. `diving` and `diveRemaining` both read `DiveMath.busy` edges. InputWindows −3…+3 at 30 / 60 / 144 + 5 hand mutations. CI green on c3db8c9). Was: minor (input dropped; a T-072 matrix "d" cell I don't accept) — Set pressed in the last frames of a dive is lost
+- **Status:** CLOSED (see title). Was: OPEN (lane B; can share an iteration with the A-042 serve-toss fix — same file)
 - **Problem 1 (InputLogic.onInput line 165):** every press while `env.diving` returns `{}`. Jump, Dive, held RMB and held LMB already carry
   over the dive end (T-072 d / e), but F / R are press-only: a Set pressed 1–3 frames before the recovery ends is silently lost, while the same
   press 1 frame later arms the set buffer. Matrix row "SetForward press × dive end" −3…−1 = d; that's a dropped input, not a design.
