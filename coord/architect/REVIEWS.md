@@ -30,7 +30,7 @@
 - **Who:** lane C (server persistence, no bot files). Low priority: after C's current item.
 - **Status:** OPEN.
 
-### R-111 — minor (engine run 46344588420, 7:08 PM PST Nov 29; test infra) — six tasks at once hit Roblox's 5-creates-per-minute limit; parity.1 gave up after 8 tries in 36 s
+### R-111 — FIXED IN CODE @ 672bf5c, accepted 9:10 PM PST Nov 29 (429 = max(Retry-After, backoff) + jitter, give up at 240 s waited; creates staggered 13 s apart after a 60 s lead; 15 rows incl. the ≤ 5-per-60 s window for 1–10 tasks; 2 real-code mutations caught). CLOSES when the re-triggered `probe,parity,leanblock` run (dispatched 9:10 PM) reports all 6 tasks. — minor (engine run 46344588420, 7:08 PM PST Nov 29; test infra) — six tasks at once hit Roblox's 5-creates-per-minute limit; parity.1 gave up after 8 tries in 36 s
 - **Evidence:** `probe,parity,leanblock` = 6 tasks (probe, parity.1–4, leanblock) created in the same second. parity.1 got **HTTP 429** on
   all 8 tries (03:03:18 → 03:03:54) and exited, so the merged parity verdict was "3 / 4 parts ok, no verdict from part 1". Luau Execution
   allows **5 new tasks per minute per key owner**.

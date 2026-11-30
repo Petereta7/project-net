@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 9:10 PM: **R-111 accepted in code** @ 672bf5c; re-triggered engine-test `probe,parity,leanblock` seed 1 — confirm all 6 tasks report, then close R-111. T-118 B + C still open.
 - 9:03 PM: **T-118 part A ACCEPTED IN CODE** @ 2b1ad42 (17 min after the claim). A then claimed R-111 while waiting for B + C (fine); A runs the T-118 Studio session as soon as B + C push.
 - 9:02 PM: human asked why T-118 is slow and about his cloud server. Told him: ~40–60 min per part is normal (onboarding + tests first + mutations + check_all 4.5–12 min on a shared laptop). Speed-ups: T-118 slices + no sweep; queued **T-119 `check_all --host`** (Lune suite on the sim VM) for C after T-118 part C.
 - 8:49 PM: all three on **T-118** (B 8:37, A 8:38, C 8:44 after the human relaunched C). Stashes: A "T-117 part 2 WIP", B "R-109 WIP", C "R-112 WIP" (= SettingsService, now **R-113**; R-112 stays the heat-map panel). Duplicate ID fixed.
