@@ -1065,7 +1065,16 @@ local function serverSet(sim: Sim, b: Bot, t: number, gPrev: number): string
 	end
 	local task = b.task :: Task
 	local power = spend(b, Config.Stamina.SetCost, t)
-	local traj = TouchMath.buildSet(ball.traj, t, root.LookVector, task.aim or root.LookVector, false, power)
+	-- T-096 part 3: a set by tempo carries the player's set charge (as BotService's request does); nil = legacy
+	local traj = TouchMath.buildSet(
+		ball.traj,
+		t,
+		root.LookVector,
+		task.aim or root.LookVector,
+		false,
+		power,
+		task.setCharge
+	)
 	if sim.events then
 		-- A-085: the setter's teammates at the set contact (recording only): where each is, its task's goal and when.
 		local mates = {}
@@ -1083,7 +1092,15 @@ local function serverSet(sim: Sim, b: Bot, t: number, gPrev: number): string
 				})
 			end
 		end
-		emit(sim, "setcontact", { setter = b.id, team = b.team, mates = mates })
+		emit(sim, "setcontact", {
+			setter = b.id,
+			team = b.team,
+			mates = mates,
+			-- T-096 part 3: a set by tempo's plan (nil on a legacy set)
+			tempo = task.tempo,
+			setCharge = task.setCharge,
+			setTarget = task.setTarget,
+		})
 	end
 	return commit(sim, b, traj, "Set", "Set")
 end
@@ -2188,6 +2205,7 @@ local function planAdapterOf(sim: Sim): BotDriver.PlanAdapter
 					options = sa.options,
 					option = sa.option,
 					hitter = sa.hitter,
+					tempo = sa.tempo, -- T-096 part 3
 				})
 			end
 			local audit = w.blockAudit

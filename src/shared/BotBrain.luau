@@ -242,6 +242,9 @@ export type Task = {
 	pressAt: number?,
 	aim: Vector3?,
 	charge: number?,
+	setCharge: number?, -- T-096 part 3 set by tempo: the player's set charge (0..1) sent with the Set (nil = legacy set)
+	tempo: string?, -- T-096 part 3 set by tempo: "Quick" | "Medium" | "High" (recording)
+	setTarget: Vector3?, -- T-096 part 3 set by tempo: the hitter's contact point the set passes at the tempo (recording)
 	stanceFrom: number?,
 	jumpAt: number?,
 	jumpCharge: number?,
@@ -1147,7 +1150,77 @@ function BotBrain.setAim(p: Vector3, target: Vector3, side: number): (Vector3, V
 	return dir, BotBrain.pitched(dir, pitch)
 end
 
-local function setTask(w: World, b: BotView, t: number, p: Vector3, target: Vector3): Task
+-- T-096 part 3: a set by tempo for the set task (BotBrain.tempoLaunch's look + charge, the flight time it takes).
+export type TempoPlan = { tempo: string, look: Vector3, charge: number, flight: number, target: Vector3 }
+
+-- T-096 part 3 (tempo = timing, human 8:20 PM): the look + charge a set from `contact` needs to pass the hitter's
+-- contact point `target` exactly Set.Tempo<tempo> s later, through the player's own set (TouchMath.setLaunchFor at
+-- `power`, default 1); nil when that tempo can't reach it (never "set it short").
+function BotBrain.tempoLaunch(contact: Vector3, target: Vector3, tempo: string, power: number?): TempoPlan?
+	local flight = Tune.get("Set.Tempo" .. tempo)
+	local look, charge = TouchMath.setLaunchFor(contact, target, flight, power)
+	if not look or not charge then
+		return nil
+	end
+	return { tempo = tempo, look = look, charge = charge, flight = flight, target = target }
+end
+
+-- T-096 part 3: where a set planned at `tS` really leaves from. The setter stands at its goal under `p` facing `facing`;
+-- the Set fires when the falling ball first enters its set box (Zone multiplier 1), or at the press (tS - 0.03) if
+-- the ball is already inside then. Measured without this: every tempo set left ~1.37 studs above the plan's `p` and
+-- passed that far over the hitter's point. Returns the contact time and point (`tS`, `p` when the box is never met).
+function BotBrain.setContact(
+	traj: Trajectory.Trajectory,
+	from: number,
+	tS: number,
+	p: Vector3,
+	facing: Vector3
+): (number, Vector3)
+	local f = TouchMath.flatUnit(facing) or Vector3.xAxis
+	local rootPos = Vector3.new(p.X, BotBrain.STANDING_Y, p.Z)
+	local root = CFrame.lookAt(rootPos, rootPos + f)
+	local press = tS - 0.03
+	local step = 1 / 240
+	local t0 = math.max(from, tS - 1)
+	local prev = Trajectory.positionAt(traj, t0)
+	local t = t0
+	while t < tS do
+		local t1 = math.min(t + step, tS)
+		local cur = Trajectory.positionAt(traj, t1)
+		local frac = TouchMath.setSweepFraction(prev, cur, root, 1, 0)
+		if frac then
+			local te = math.max(t + (t1 - t) * frac, press)
+			return te, Trajectory.positionAt(traj, te)
+		end
+		prev, t = cur, t1
+	end
+	return tS, p
+end
+
+-- T-096 part 3: the set-by-tempo aim with the bot's aim error: the solved look's pitch +-3 deg and yaw +-2 deg (the
+-- legacy set's error sizes), both 0 at difficulty 1.
+local function tempoAim(w: World, look: Vector3): Vector3
+	local flatDir = TouchMath.flatUnit(look) or Vector3.xAxis
+	local pitch = math.deg(math.asin(math.clamp(look.Unit.Y, -1, 1))) + aimNoise(w, 3)
+	return TouchMath.rotateYaw(BotBrain.pitched(flatDir, pitch), aimNoise(w, 2))
+end
+
+local function setTask(w: World, b: BotView, t: number, p: Vector3, target: Vector3, plan: TempoPlan?): Task
+	if plan then
+		local facing = TouchMath.flatUnit(plan.look) or BotBrain.netFacing(b.side)
+		return {
+			kind = "set",
+			goal = Vector3.new(p.X, BotBrain.STANDING_Y, p.Z),
+			goalAt = t - 0.1,
+			facing = facing,
+			pressKind = "Set",
+			pressAt = t - 0.03 + noise(w),
+			aim = tempoAim(w, plan.look),
+			setCharge = plan.charge,
+			tempo = plan.tempo,
+			setTarget = plan.target,
+		}
+	end
 	local dir = BotBrain.setDirection(p, target, b.side)
 	local pitch =
 		pitchFor(flatDist(target, p), Tune.get("Set.ShortDistance"), Tune.get("Set.LongDistance"), 1)
@@ -3041,17 +3114,24 @@ end
 
 -- Seconds from now until a set from `p` at `t` toward `point` comes down to hitting height (estimated on the real
 -- set path at full power).
+-- The height a hitter meets a set at (a half-charged standing jump's hand, 0.3 s up): setArrival's hitting height and
+-- the set-by-tempo target's (T-096 part 3).
+function BotBrain.setHitY(): number
+	return BotBrain.STANDING_Y + Tune.get("Spike.HandUp") + BotBrain.rise(BotBrain.launchVy(0.5, false), 0.3)
+end
+
 local function setArrival(w: World, t: number, p: Vector3, point: Vector3, side: number): number
 	local dir, aim = BotBrain.setAim(p, point, side)
 	local setTraj = TouchMath.buildSet(w.traj, t, dir, aim, false, 1)
-	local hitY = BotBrain.STANDING_Y
-		+ Tune.get("Spike.HandUp")
-		+ BotBrain.rise(BotBrain.launchVy(0.5, false), 0.3)
+	local hitY = BotBrain.setHitY()
 	local tHit = Trajectory.timeAtHeight(setTraj, hitY) or (t + 1)
 	return tHit - w.now
 end
 
 -- The hitter and net point for the set: the best set option by expected value (BotTeam.chooseSet), nil if none.
+-- T-096 part 3 (Bot.SetByTempo 1): every (hitter, tempo of BotTeam.tempoOrder) the setter's set can reach at that
+-- tempo is its own option, timed and blocker-counted on that tempo's flight; the third result is the chosen tempo's
+-- look + charge (nil = the legacy set).
 local function chooseSet(
 	w: World,
 	team: string,
@@ -3060,11 +3140,14 @@ local function chooseSet(
 	t: number,
 	p: Vector3,
 	outOfSystem: boolean
-): (Vector3?, number?)
+): (Vector3?, number?, TempoPlan?)
 	local side = BotBrain.sideSign(team)
 	local passError = if outOfSystem then math.huge else flatDist(p, BotTeam.setterTarget(side))
 	local options: { BotTeam.SetOption } = {}
 	local points: { [number]: Vector3 } = {}
+	local plans: { [number]: TempoPlan? } = {} -- T-096 part 3: by index in `options`
+	local byTempo = Tune.get("Bot.SetByTempo") >= 0.5
+	local hitY = BotBrain.setHitY()
 	local r = reactionOf(w)
 	-- A-085: the choice's audit (recording only; nothing here feeds back into the plan)
 	local audit = w.setAudit
@@ -3083,29 +3166,51 @@ local function chooseSet(
 			else nil
 		if opt then
 			local point = BotTeam.attackPoint(side, opt, p.Z)
-			local left = setArrival(w, t, p, point, side)
 			local approach = point + Vector3.new(side * 4, 0, 0)
 			local arr = arrival(w, h, approach)
-			local ready = arr + Config.Bot.HitterReady <= left
-			local blockers = 0
-			local blockSpot = Vector3.new(-side * 1.5, BotBrain.STANDING_Y, point.Z)
-			for _, o in w.bots do
-				if o.team ~= team and not o.airborne and BotTeam.isFront(positionOf(o)) then
-					if r + flatDist(o.pos, blockSpot) / speedOf(o) <= left - 0.4 then
-						blockers += 1
+			-- one candidate per tempo (T-096 part 3), or the one legacy set
+			local candidates: { { left: number, plan: TempoPlan? } } = {}
+			if byTempo then
+				local target = Vector3.new(point.X, hitY, point.Z)
+				local tc, contact = BotBrain.setContact(w.traj, w.now, t, p, flat(target) - flat(p))
+				for _, tempo in BotTeam.tempoOrder(opt, passError) do
+					local plan = BotBrain.tempoLaunch(contact, target, tempo)
+					if plan then
+						table.insert(candidates, { left = tc + plan.flight - w.now, plan = plan })
 					end
 				end
+			else
+				table.insert(candidates, { left = setArrival(w, t, p, point, side) })
 			end
-			table.insert(options, { option = opt, hitter = h.id, ready = ready, blockers = blockers })
-			points[h.id] = point
-			if audit then
-				table.insert(audit.options, {
-					option = opt,
-					hitter = h.id,
-					slack = left - arr - Config.Bot.HitterReady, -- >= 0 = ready
-					blockers = blockers,
-					dist = flatDist(h.pos, approach),
-				})
+			for _, c in candidates do
+				local left = c.left
+				local ready = arr + Config.Bot.HitterReady <= left
+				local blockers = 0
+				local blockSpot = Vector3.new(-side * 1.5, BotBrain.STANDING_Y, point.Z)
+				for _, o in w.bots do
+					if o.team ~= team and not o.airborne and BotTeam.isFront(positionOf(o)) then
+						if r + flatDist(o.pos, blockSpot) / speedOf(o) <= left - 0.4 then
+							blockers += 1
+						end
+					end
+				end
+				local tempo = if c.plan then c.plan.tempo else nil
+				table.insert(
+					options,
+					{ option = opt, hitter = h.id, ready = ready, blockers = blockers, tempo = tempo }
+				)
+				plans[#options] = c.plan
+				points[h.id] = point
+				if audit then
+					table.insert(audit.options, {
+						option = opt,
+						hitter = h.id,
+						slack = left - arr - Config.Bot.HitterReady, -- >= 0 = ready
+						blockers = blockers,
+						dist = flatDist(h.pos, approach),
+						tempo = tempo,
+					})
+				end
 			end
 		end
 	end
@@ -3113,11 +3218,18 @@ local function chooseSet(
 	if audit then
 		audit.option = if best then best.option else nil
 		audit.hitter = if best then best.hitter else nil
+		audit.tempo = if best then best.tempo else nil
 	end
 	if not best then
-		return nil, nil
+		return nil, nil, nil
 	end
-	return points[best.hitter], best.hitter
+	local plan: TempoPlan? = nil
+	for i, o in options do
+		if o == best then
+			plan = plans[i]
+		end
+	end
+	return points[best.hitter], best.hitter, plan
 end
 
 -- Whether a task holds the bump stance at game time `g`: a receive press (receive / free ball / T-090 backup) from its
@@ -3606,15 +3718,15 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 			end
 			if who then
 				local setter = who :: BotView
-				local spot, hitter
+				local spot, hitter, tempoPlan
 				if six then
-					spot, hitter = chooseSet(w, team, mine, setter, tS, pS, outOfSystem)
+					spot, hitter, tempoPlan = chooseSet(w, team, mine, setter, tS, pS, outOfSystem)
 				end
 				if not spot then
 					spot, hitter = attackSpot(if n > 1 then setter.id else nil)
 				end
 				local point = spot :: Vector3
-				local own = setTask(w, setter, tS, pS, point)
+				local own = setTask(w, setter, tS, pS, point, tempoPlan)
 				tasks[setter.id] = own
 				local slack = tS - 0.1 - w.now - arrival(w, setter, pS)
 				local off = if outOfSystem then math.huge else flatDist(pS, BotTeam.setterTarget(side))
@@ -3644,7 +3756,11 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 						tasks[hitter] = {
 							kind = "base",
 							goal = approach,
-							goalAt = tS + 0.3,
+							-- T-096 part 3: at the approach spot Bot.HitterReady before a tempo set arrives (a quick
+							-- leaves no 0.3 s after the set)
+							goalAt = if tempoPlan
+								then math.min(tS + 0.3, tS + tempoPlan.flight - Config.Bot.HitterReady)
+								else tS + 0.3,
 							facing = BotBrain.netFacing(side),
 						}
 					end

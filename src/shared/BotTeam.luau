@@ -205,7 +205,24 @@ export type SetOption = {
 	hitter: number,
 	ready: boolean, -- at its approach spot with >= Bot.HitterReady before the set arrives
 	blockers: number, -- opponents who can close on its net point in time
+	tempo: string?, -- T-096 part 3 (Bot.SetByTempo): "Quick" | "Medium" | "High" (Set.Tempo*); nil = the legacy set
 }
+
+-- T-096 part 3 (GDD 3.5, tempo per play): the tempos a set option may use, first choice first; each later one is the
+-- next slower fall-back when the faster one can't reach the hitter's contact point (TouchMath.setLaunchFor). The
+-- middle runs a quick (a medium if the quick can't reach); the pins run a medium or a high, only a high after a pass
+-- farther than Bot.PassQualityRadius from the setter target (the hitters need the time); the pipe runs a medium
+-- (a high as the fall-back). Every (option, tempo) is scored on its own: setValue's blocker count is taken over the
+-- time that tempo gives the block.
+function BotTeam.tempoOrder(option: string, passError: number): { string }
+	local bad = passError > Config.Bot.PassQualityRadius
+	if option == "middle" then
+		return { "Quick", "Medium" }
+	elseif option == "outside" or option == "opposite" then
+		return if bad then { "High" } else { "Medium", "High" }
+	end
+	return { "Medium", "High" }
+end
 
 -- Value of a set option (nil = not allowed). A pass landing farther than Bot.PassQualityRadius from the setter
 -- target forbids the middle quick and favours the high outside set.

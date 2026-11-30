@@ -2014,6 +2014,8 @@ local function requestFor(b: Body, kind: string, te: number, traj: Traj): Types.
 		charge = charge,
 		clientTime = te,
 		setBack = false,
+		-- T-096 part 3: a set by tempo is the player's charged set (look x charge); nil = the legacy set
+		setCharge = if kind == "Set" and task then task.setCharge else nil,
 		root = root,
 		lean = if kind == "Block" then lean else nil,
 		leanAt = leanAt,

@@ -493,6 +493,11 @@ local Config = {
 		PinInset = 3, -- T-083 TUNE, studs: pin hitters' net point at Z = +-(Court.halfWidth - this)
 		-- T-083 set choice: base value of each option; each blocker that can close on the hitter in time costs BlockerCost.
 		SetValue = { outside = 1.0, opposite = 1.0, middle = 1.2, pipe = 0.8 }, -- T-083 TUNE
+		-- T-096 part 3 (human 8:20 PM: "sets are based on tempo"): 1 = a 6v6 bot set picks (hitter, tempo) together and
+		-- puts the ball through the hitter's contact point at the tempo's flight time (Set.Tempo*) with the player's own
+		-- look x charge set (TouchMath.setLaunchFor -> buildSet with setCharge); a tempo that can't reach falls back to the
+		-- next slower one or another hitter (BotTeam.tempoOrder). 0 = the legacy fixed-travel set (off until measured).
+		SetByTempo = 0, -- T-096 part 3 TUNE
 		BlockerCost = 0.6, -- T-083 TUNE
 		OutOfSystemBonus = 0.5, -- T-083 TUNE, high outside set value bonus after a bad pass
 		StillpointMargin = 0.25, -- T-083 TUNE, s: use Stillpoint (if ready) when the best open cell's margin is below this
