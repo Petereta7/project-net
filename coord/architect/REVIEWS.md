@@ -40,7 +40,7 @@
   the second fails `holding`; during a ground wait the second is dropped by `groundWaiting`. E/J: GameClock only, no float32 times.
   K: GiveBall's `Clear` (remote) vs `NetServeHold` (attribute) can show one frame with two balls or none; cosmetic, not a finding.
 
-### R-140 — major (rotating spot-check: TouchService, scheduled run 7:20 AM PST Nov 30; class K replication order / input-timing audit) — a Block pressed on the frame the ball enters the box is refused `not_blocking`, because the Block request leaves before the "blocking" flag
+### R-140 — ✅ FIXED IN CODE @ 62ba895, accepted 8:41 AM PST Nov 30 (Block / stance flag reaches the server before the TouchRequest: InputLogic.stanceNow + flagsStale). — major (rotating spot-check: TouchService, scheduled run 7:20 AM PST Nov 30; class K replication order / input-timing audit) — a Block pressed on the frame the ball enters the box is refused `not_blocking`, because the Block request leaves before the "blocking" flag
 - **Where:**
   - Server: `TouchService.luau:1115–1117` reads `PlayerStateService:IsBlocking(player)` when the request **arrives**. That flag
     (`PlayerStateService.luau:281–282`) is set only by an `ActionState` payload.
