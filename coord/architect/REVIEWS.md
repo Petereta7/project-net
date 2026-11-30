@@ -2,7 +2,7 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
-### R-118 — major (T-121 @ 435782e, scheduled run 12:10 AM PST Nov 30; class D exit paths / K races) — the launcher can push a WIP commit straight to `main`, and a conflicted pull leaves the clone mid-rebase while the script reports "pushed"
+### R-118 — ✅ FIXED IN CODE @ 82b63fe, accepted 12:48 AM PST Nov 30 (decide from origin; Confirm-LaneMain preflight; write to main only from a clean main, one-line pushes verified on origin, launcher stops red on any doubt; 11 LaneHost rows + sandbox). Real PC↔laptop check still owed. — major (T-121 @ 435782e, scheduled run 12:10 AM PST Nov 30; class D exit paths / K races) — the launcher can push a WIP commit straight to `main`, and a conflicted pull leaves the clone mid-rebase while the script reports "pushed"
 - **Lane C, next:** right after the T-120 part C slice you're in (the human uses T-121 when he leaves today). Fold R-119 into the same commit.
 - **Problem 1 (WIP to main), `tools/lane-host.ps1` Set-LaneHost → Push-LaneMain:** Move-LaneAway's failure path ("Could not push $branch … Not
   resetting main") leaves the clone **checked out on `wip/<lane>-<me>`** with the unchecked WIP commit. The next launcher start on that computer:
@@ -37,7 +37,7 @@
      exit code → (b) fails.
 - **Pass:** rows + both sandbox runs in STATUS; check_all PASS.
 
-### R-119 — minor (T-121 @ 435782e, scheduled run 12:10 AM PST Nov 30; class I untrusted input / CLAUDE.md "never commit secrets") — the move's `git add -A` would push any untracked secret file to a public branch
+### R-119 — ✅ FIXED IN CODE @ 82b63fe, accepted 12:48 AM PST Nov 30 (.gitignore secret patterns + secretPaths unstaging, 10-name row). — minor (T-121 @ 435782e, scheduled run 12:10 AM PST Nov 30; class I untrusted input / CLAUDE.md "never commit secrets") — the move's `git add -A` would push any untracked secret file to a public branch
 - **Problem:** Move-LaneAway commits **everything untracked and not ignored** to `wip/<lane>-<me>` and pushes it. The repo is public
   (.gitignore says so) and `.gitignore` has no `.env` / key patterns, while `.claude/settings.json` already denies `Read(./.env)` and
   `Read(./**/*.ROBLOSECURITY*)`, i.e. such files are expected to exist in a clone. T-120 part C's `live_fetch` reads `ROBLOX_API_KEY` from the
@@ -47,7 +47,7 @@
   -q -- <path>` each hit, printing "not moved (looks like a secret): <path>". Row: the pattern table (10 names: 5 hits incl. `config/.ENV.local`,
   5 misses incl. `src/shared/KeyRules.luau`).
 
-### R-120 — minor (T-120 part A @ b89c90b, scheduled run 12:10 AM PST Nov 30; class C feedback / G latency) — a Bug! press at the cooldown edge is dropped by the server with no reply; the owner sees nothing
+### R-120 — ✅ FIXED IN CODE @ fe8a852, accepted 12:48 AM PST Nov 30 (server spacing 1.75 s, every refused owner mark answered 'too soon', client toast). Studio row with T-120's owed row. — minor (T-120 part A @ b89c90b, scheduled run 12:10 AM PST Nov 30; class C feedback / G latency) — a Bug! press at the cooldown edge is dropped by the server with no reply; the owner sees nothing
 - **Problem:** the client cooldown (`OwnerMenuModel.markReady`) and the server's (`RoleRules.markAllowed`) are both exactly
   `Roles.MarkInterval` = 2 s, each on its own real clock. A press 2.00 s after the last one on the client can arrive 1.95 s after the last one on
   the server (any jitter) → `[NET] rate_limited OwnerCommand mark … ` and **no reply**, so no toast; the client already set `lastMark`. The
