@@ -12210,7 +12210,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   note on a refusal.
 - **Mutations (4, each turns a row red, then restored):** server spacing back to the full MarkInterval; CommandInterval drop not answered;
   rate_limited mapped to the old not-recorded text; cooldown press without the toast.
-- **Checks:** `[check_all] PASS: all 5 checks (190 s); fingerprint 0d3c8c878032`: stylua ✓, selene 0/0/0 ✓, test_all PASS 1553 = the plain
+- **Checks:** `[check_all] PASS: all 5 checks (190 s); fingerprint 0d3c8c878032`; after the rebase onto R-118 + R-119: PASS all 5 checks (180 s), fingerprint cda0b40bb223: stylua ✓, selene 0/0/0 ✓, test_all PASS 1553 = the plain
   count, rojo build ✓.
 - **Studio:** skipped (Studio not connected, no Studio MCP in this session). The toast is visible in the deferred T-118 session if wanted.
 - **Next for A:** T-118 part A's deferred 2-client Studio session once Studio MCP is connected; otherwise R-116 (BodyAnimator dead-state
