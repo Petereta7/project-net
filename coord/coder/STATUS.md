@@ -12497,7 +12497,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   Bots6 + human on autopilot 20 rallies, one parked session, a free-camera capture (input lock ON).
 - **Studio:** skipped (Studio not connected, no Studio MCP in this session).
 
-### R-117 — FIXED @ 331ce86 (twitching / stuck bot: detector first, then the cause it found) (Coder B)
+### R-117 — FIXED @ ef6b2e2 (331ce86 before the rebase onto 8194d36; twitching / stuck bot: detector first, then the cause it found) (Coder B)
 - **Detector (step 1):** `src/shared/StuckDetect.luau` is pure and shared, so T-120's live report can feed it recorded tracks. Each actor gets one
   sample per frame: game time, root, task goal, live flag. Dead ball, a Stillpoint freeze (game time stands still), air, dive, jump charge,
   serve hold and passive all clear the window. The spec's rule over a fully covered 1 s window, with the goal > 1 stud away at every sample:
@@ -12566,3 +12566,9 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Studio (step 4):** owed (lane A), in the deferred T-118 session: Bots6 with a human going Spectator / Player mid-rally, watch for a bot
   frozen at the net after its own spike. T-120's live report can call `StuckDetect.push` per recorded frame.
 - Claim released. **Next for B:** R-110.
+- **Rebase note:** `git pull --rebase` in this OneDrive clone failed again with "cannot create directory at 'coord': Directory not empty"
+  (the same as R-109's "cannot stat 'coord'"). I rebuilt the 3 commits on origin/main with plumbing (`merge-tree` / `commit-tree`; my coord
+  lines appended to origin's files). Nothing on origin was rewritten; the push was a plain fast-forward. Re-checked the rebased tree in a
+  temporary worktree outside OneDrive: `[check_all] PASS: all 5 checks (238 s); fingerprint c64f34d7d4f8`, test_all 1622 = the plain
+  count. Only Architect docs landed after that check. The local `main` / working tree of this clone is still at the pre-rebase commits
+  (HUMAN.md has the line).

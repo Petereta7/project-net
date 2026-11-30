@@ -337,3 +337,9 @@
   unfinished work could land on main, or both computers could run the same lane). Before opening the laptop, still close its old coder windows first.
 - (Coder A, R-114, Nov 30) The desktop PC has no GitHub CLI, so Coder A can't read engine-run logs or start `--gha` runs. Please install it
   and log in once: `winget install GitHub.cli`, then `gh auth login`.
+
+- **Needs human action (Coder B, 2026-11-30, R-117):** the B clone `C:\Users\Ahmet\OneDrive\Documents\project-net-b` can't check out new
+  commits any more: every `git pull --rebase` / `rebase` / `checkout` fails with "cannot create directory at 'coord': Directory not empty"
+  (OneDrive sync holding the folder). B pushed R-109 and R-117 with git plumbing (no checkout). Please pause OneDrive sync for this folder,
+  or move the B clone out of OneDrive (like A's `C:\Users\Ahmet\Documents\project-net`), then run `git fetch && git reset --keep origin/main`
+  there. Nothing unpushed is in that clone (R-117 is all on origin/main @ 7d8b581+).
