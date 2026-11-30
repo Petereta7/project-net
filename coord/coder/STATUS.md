@@ -12488,7 +12488,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   serve TossJump + take-off + SpikeRelease on their frames.
 - **Mutations (each red, then restored):** block release without untilLanded → 4 rows red; holdFor without the tap floor → schedule row +
   input-path rows red; due() firing one frame early → due row + 60 / 144 rows red (plus the in-spec early-due mutation row).
-- **Checks:** `[check_all] PASS: all 5 checks (223 s); fingerprint 117ab127c4ed` (stylua ✓, selene 0/0/0 ✓, analyze ✓ (known
+- **Checks:** `[check_all] PASS: all 5 checks (223 s); fingerprint 117ab127c4ed`; after the rebase onto C's R-123 + R-124: PASS all 5 checks (251 s), fingerprint 8b3864fcd5b0 (stylua ✓, selene 0/0/0 ✓, analyze ✓ (known
   GetRankInGroupAsync note), test_all PASS 1606 = the plain count, rojo build ✓).
 - **Known gap, by design for this slice:** a jump-charge "0" becomes a 1-frame tap (charge 0.033), as a person's shortest press.
 - **Next slice (A):** the wiring: BotService plans the human's slot like a bot's (`BotDebug "autopilot", userId, bool`) and sends the task to
