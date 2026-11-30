@@ -12573,7 +12573,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   count. Only Architect docs landed after that check. The local `main` / working tree of this clone is still at the pre-rebase commits
   (HUMAN.md has the line).
 
-### T-097 part 2 slice 1 — DONE @ 444891b (5c3c030 before the rebases onto A's T-117 part 2 slice 1, the Architect's 8194d36 and B's R-117; defence from the TeamIntent board, behind `Bot.IntentBoard`, default 0; claim stays open for slices 2–3) (Coder C)
+### T-097 part 2 slice 1 — DONE @ 93b2afc (5c3c030 before the rebases onto A's T-117 part 2 slice 1, the Architect's 8194d36 and B's R-117 + its STATUS note, docs only; defence from the TeamIntent board, behind `Bot.IntentBoard`, default 0; claim stays open for slices 2–3) (Coder C)
 - **`Bot.IntentBoard`** (Config.Bot 0 + TuneList Bots 0..1 step 1). 0 = T-090's code path exactly. `diveTask`'s geometry moved into an
   rng-free `diveStart`, and the noise is still drawn only on success, so the **default sim hash doesn't change** (check_all's sim rows pass).
 - **`BotBrain.intentDefence(w, team, members, odds, contactAt, minP)`**: one `TeamIntent.pass` on a fresh board over the frozen lane read.
