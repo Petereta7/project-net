@@ -912,3 +912,58 @@ too much to move through MCP.
   - A running loop picks up the new prompt on its next iteration (coder-prompt.md is read per iteration); the lane headers in coder-loop.ps1 take effect when the loops restart. Until then the old header names CLAIMS.md; the prompt text says CLAIMS-X.md.
   - Moving a lane (T-121) right across this commit: a launcher whose moved-count baseline came from the old CLAIMS.md would read 0 from CLAIMS-<lane>.md; restarting the launcher fixes it. No lane is being moved now.
 - **Follow-up after the push's rebase (same item):** the rebase onto B's 6dc3c8f / cc3e685 / 355a12b put B's slice 2c STATUS entry and its new `T-096 part 3 MaxSpeed 56` claim into the renamed archive files (git followed the rename). Re-seeded lane B from the archive (STATUS-B's seed now ends with B's slice 2c entry; CLAIMS-B.md holds the MaxSpeed 56 claim, the released slice 2c claim dropped). Post-rebase check_all green (PASS: all 5 checks, 491 s; B's code came in). **B / C: if your rebase goes through cleanly, check that your new lines didn't land in `archive/`; if they did, move them into your own files.**
+
+### R-038 slice 5 — DONE (Coder A)
+- A-112 option 1 (Q-069), offline. Studio MCP not connected.
+- **Server:**
+  - `BallService:SetTrajectory(..., freezeDrop)` (7th optional arg) → `setState` → state → payload `freezeDrop` (Types: `freezeDrop: boolean?`).
+  - Only TechniqueService's timeout / "left" drop (`BallSim.dropAt(state.traj, state.gameT)`) passes `true`. Fault drops, net bounces,
+    Retime and the resolved block construct their state without it, so their payloads carry nil.
+- **Client (BallRenderer + pure `FreezePredict`):**
+  1. **The hold waits for the end path.** `FreezePredict.awaitsEnd(frozen, sawFrozen, endSeen, sinceUnfreeze, PredictionTimeout)` is
+     OR-ed with slice 4's `holdShown`. `holdEndSeen` is set in `onTrajectory` when a hold exists and `FreezePredict.isEndPath(t0, holdAt)`
+     (t0 ≥ holdAt − 1e-3: a pick or the drop; the shifted live path starts before holdAt). `holdUnfrozeAt` = realNow on the first
+     unfrozen frame. With no end path, the hold releases at PredictionTimeout through the existing release blend.
+     `BallRenderer:Predict` also counts as an end path: the local player's own touch after the freeze is drawn at once, not held.
+  2. **The drop is drawn from its start.** `FreezePredict.catchesUp(payload.freezeDrop, drawClock, t0)` (flag must be exactly `true`, and
+     the drawn clock at or past t0) sends the drop into the existing R-072 remote-touch branch: lateness = now − t0, `BallTimebase.adopt`
+     (cap RemoteDrawDelayMax), offset blended, `[NET] Remote … (freeze drop): catch-up …` log. A drop that starts after the drawn clock
+     still waits behind the drawn path as before.
+  - The hold state moved above `onTrajectory` (no other change in it). The header comment notes the freeze-drop exception to
+    "drops switch at once".
+- **Rows (`tests/FreezeRemoteBall.spec`, 11 tests, +6; frame-by-frame model of the client, lag 0.1):**
+  - 30 / 60 / 144 fps × drawDelay 0 / 0.05 / 0.1 / 0.2 × 4 arrival orders (new: the drop one 30 fps frame before the end attribute) ×
+    timeout and "left": no backward step; no step over the path's own; the first drawn drop point within 1e-3 of contactPos (the
+    hitter's drawDelay 0 included); no at-once switch; **0 studs drawn away from contactPos between the unfreeze and the drop**; the
+    post-freeze hold lasts max(drawDelay − the "left" clock jump, drop arrival − unfreeze) frames (±1).
+  - The release offset is ≤ 1e-3, except for "left" with the drop before the end attribute. In that case the client's clock jumps
+    forward by the end attribute's lateness (it couldn't know the early end), and the release blends it (releaseRef, like slice 4's
+    late pick end). Its first frame moves no more than the path's own step.
+  - **A pick:** it ends the wait and switches in under the hold. The release is blended from contactPos: no backward step, and the first
+    frame is within one frame of path motion.
+  - **No end path:** held for PredictionTimeout × fps frames. Then the live path is blended in (offset 9.5–18.5 studs, first frame ≤ the
+    path's own step, no snap).
+  - **Malformed flag:** `freezeDrop = "x"` gives the same numbers as no flag (a plain drop). There is a pure table for awaitsEnd, isEndPath,
+    isFreezeDrop (`"x"`, 1, false, {}, `"true"`, nil → false) and catchesUp.
+  - **Source rows:** TechniqueService passes `true` on its one freeze drop; BallService's payload and setState lines; the BallRenderer
+    call sites.
+  - Slice 4's mutation row now runs the slice 4 client explicitly (no wait, no catch-up).
+- **Mutations:**
+  - In-test, drawDelay 0 × 3 fps × 4 orders. Neither part: **the slice 4 snap returns, measured 0.53–1.08 studs** (Q-069 said 0.5–1.1).
+    No wait: the ball runs 0.40–0.82 studs past contactPos before the drop. No catch-up: the drop is drawn from 0.09–0.30 studs below
+    contactPos.
+  - In code: `awaitsEnd` → false makes 4 tests fail; `catchesUp` → false makes 3 fail. Both restored.
+- **Notes for Architect:**
+  - **A pick has no requestTime.** `TouchService:StillpointSpike` → `SetTrajectory(newTraj, "Spike", userId)`, so A-112's "a pick still
+    goes through its own requestTime path" isn't how it works today. With this slice, a pick switches in at once *under the hold*, and
+    the release blends from contactPos (`releaseRef`), so there's no snap. Before this slice, at drawDelay 0 the live path ran forward
+    one way and then the pick switched in at once. Giving the pick the same catch-up (drawn from contactPos at the drawn clock) would be
+    the next step. That's a one-line flag on the pick, if you want it.
+  - **The hitter's own client in real play:** the drop starts at the hitter's hands, inside RemoteDrawNear, so `limitFor` makes the
+    adopted delay 0 (BallTimebase keeps every touchable ball on the real clock). The drop is then blended from contactPos over
+    ReconcileTime, not drawn from its start. That keeps the "touchable = real clock" rule and is still never a snap. A-112 §2 said
+    clamp(lateness, 0, cap) with no limit. I kept the limit, because without it the next frame's `step` would cut the delay to 0 anyway
+    (a forward jump).
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (282 s; step 4 local)`; stylua ok, selene 0 errors / 0 warnings, analyze ok (only the known GetRankInGroupAsync warning), test_all **1992 passed = the plain count**, rojo ok. MatchSim is unchanged, so sim hashes are unchanged.
+- **Studio:** owed (lane A, MCP not connected). This joins the R-038 Pass session: a timeout at lag 0.1 with 2 clients, showing the
+  `[NET] Remote … (freeze drop)` log line and no drawn jump.

@@ -169,6 +169,46 @@ function FreezePredict.holdShown(
 	return not ended
 end
 
+-- R-038 slice 5 (A-112 §1): the hold also waits for the freeze's end path. After the unfreeze (`sawFrozen`, not
+-- `frozen`), while no end path of this freeze has arrived (`endSeen`: a pick, or the timeout / "left" drop), the ball
+-- stays held, at most `timeout` (Ball.PredictionTimeout) real seconds after the unfreeze (`sinceUnfreeze`); then it is
+-- released to the live path as before (the release blend). Otherwise a client drawing at drawDelay 0 draws the live
+-- path forward from the contact for one way, then the drop switches in back at the contact point. Combined with
+-- holdShown by `or`: slice 4's drawn-clock rule is the other way to keep the hold.
+function FreezePredict.awaitsEnd(
+	frozen: boolean,
+	sawFrozen: boolean,
+	endSeen: boolean,
+	sinceUnfreeze: number,
+	timeout: number
+): boolean
+	if frozen or not sawFrozen or endSeen then
+		return false
+	end
+	return sinceUnfreeze < timeout -- NaN -> false: released
+end
+
+FreezePredict.EndEpsilon = 1e-3 -- s: an end path starts at the frozen instant (server gameT = the client's holdAt)
+
+-- A-112 §1: is an authoritative path starting at `t0` this freeze's end path? Its first one starting at the frozen
+-- instant `holdAt` or later (the pick and the drop both start there; the shifted live path starts before it). No
+-- instant (the clock never showed the freeze) -> false.
+function FreezePredict.isEndPath(t0: number, holdAt: number?): boolean
+	return holdAt ~= nil and t0 >= holdAt - FreezePredict.EndEpsilon
+end
+
+-- A-112 §2: the payload's `freezeDrop` field, untrusted shape: only `true` marks the freeze's own drop.
+function FreezePredict.isFreezeDrop(v: any): boolean
+	return v == true
+end
+
+-- A-112 §2: is a path given the R-072 catch-up (drawn from its start, drawDelay = its lateness, capped), instead of
+-- the switch at once? Only the freeze's own drop, and only when the drawn clock is already at or past its t0 (a drop
+-- starting after the drawn clock waits behind the drawn path, as any path does).
+function FreezePredict.catchesUp(freezeDrop: any, drawClock: number, t0: number): boolean
+	return FreezePredict.isFreezeDrop(freezeDrop) and drawClock >= t0
+end
+
 -- R-038: the drawn-clock time the hold's release measures its offset against. The path's own motion since the held
 -- instant `holdAt` over one frame (`natural` = the drawn clock's largest step this frame) is not a jump: the offset is
 -- taken at max(holdAt, clock - natural), so an accepted freeze releases with no blend and a clock that jumped (a

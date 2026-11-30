@@ -349,10 +349,15 @@ local function endFreeze(reason: string, target: Vector3?)
 		-- GDD 3.12b timeout: the spike is lost, the ball just drops from where it is (no hit, no touch counted).
 		local kind, toucher = BallService:GetLiveTouch()
 		if kind then
+			-- R-038 slice 5 (A-112): marked as the freeze's own drop, so clients draw it from contactPos
 			BallService:SetTrajectory(
 				BallSim.dropAt(state.traj, state.gameT),
 				kind :: Types.TouchKind,
-				toucher
+				toucher,
+				nil,
+				nil,
+				nil,
+				true
 			)
 		end
 	end

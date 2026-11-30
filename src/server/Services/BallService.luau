@@ -61,6 +61,7 @@ type BallState = {
 	spikeLostBy: number?, -- T-067: UserId whose Stillpoint timed out on this drop (TouchService rejects their spike)
 	serverResolved: boolean?, -- T-089: a Block the server resolved on the hitter's rewound path (echoed in the payload)
 	spike: Types.ResolvedSpikePayload?, -- R-062: with serverResolved, the spike it stopped (echoed in the payload)
+	freezeDrop: boolean?, -- R-038 slice 5 (A-112): a Stillpoint freeze's own timeout / "left" drop (echoed in the payload)
 }
 
 local BallService = {}
@@ -97,6 +98,7 @@ local function toPayload(state: BallState): Types.BallTrajectoryPayload
 		serve = state.serve,
 		serverResolved = state.serverResolved,
 		spike = state.spike,
+		freezeDrop = state.freezeDrop,
 	}
 end
 
@@ -134,7 +136,8 @@ local setState: (
 	requestTime: number?,
 	serve: boolean?,
 	serverResolved: boolean?,
-	spike: Types.ResolvedSpikePayload?
+	spike: Types.ResolvedSpikePayload?,
+	freezeDrop: boolean?
 ) -> ()
 
 local function fault(state: BallState, pos: Vector3, reason: LandedReason, time: number)
@@ -167,7 +170,8 @@ function setState(
 	requestTime: number?,
 	serve: boolean?,
 	serverResolved: boolean?,
-	spike: Types.ResolvedSpikePayload?
+	spike: Types.ResolvedSpikePayload?,
+	freezeDrop: boolean?
 )
 	current = {
 		traj = traj,
@@ -181,6 +185,7 @@ function setState(
 		serve = serve,
 		serverResolved = serverResolved,
 		spike = spike,
+		freezeDrop = freezeDrop,
 	}
 	broadcast()
 end
@@ -191,16 +196,30 @@ end
 -- nil for practice/debug launches: issued at traj.t0. `serve` (T-048): true for a serve's trajectory.
 -- `issuedAt` (R-035): overrides "issued now" for a path its toucher already drew from earlier (a predicted serve toss
 -- starts at the press: issued at its t0, so the tosser's own serve hit is never `stale` against it).
+-- `freezeDrop` (R-038 slice 5, A-112): true only on a Stillpoint freeze's own timeout / "left" drop
+-- (TechniqueService); clients draw it from its start (the R-072 catch-up) instead of switching to it at once.
 function BallService:SetTrajectory(
 	traj: Trajectory,
 	kind: Types.TouchKind,
 	toucher: number?,
 	requestTime: number?,
 	serve: boolean?,
-	issuedAt: number?
+	issuedAt: number?,
+	freezeDrop: boolean?
 )
 	local issued = issuedAt or if requestTime then GameClock.now() else traj.t0
-	setState(traj, kind, toucher, traj.t0, issued, requestTime, serve)
+	setState(
+		traj,
+		kind,
+		toucher,
+		traj.t0,
+		issued,
+		requestTime,
+		serve,
+		nil,
+		nil,
+		if freezeDrop then true else nil
+	)
 	BallService.Changed:Fire(kind, toucher, serve == true)
 end
 

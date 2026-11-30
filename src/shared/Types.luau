@@ -51,6 +51,9 @@ export type BallTrajectoryPayload = {
 	-- R-062: on that server-resolved Block only, the accepted spike it stopped (never broadcast on its own), so clients
 	-- play the hitter's swing and draw contact -> entry. Untrusted shape on the client: BlockReveal.spikeFromPayload.
 	spike: ResolvedSpikePayload?,
+	-- R-038 slice 5 (A-112): true on a Stillpoint freeze's own timeout / "left" drop (BallSim.dropAt at the frozen instant);
+	-- nil otherwise. Clients treat anything but `true` as false (FreezePredict.isFreezeDrop).
+	freezeDrop: boolean?,
 }
 
 -- R-062: the spike / feint a server-resolved block stopped (fields as in BallTrajectoryPayload).

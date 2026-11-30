@@ -22,7 +22,9 @@
 -- the drawn ball keeps where it was and moves with the new path from there, the offset decaying over
 -- Config.Ball.ReconcileTime (Reconcile.offsetAt), on the drawn clock (see the R-072 follow-up below). It used to
 -- switch at once: the path arrives ~VirtualLatency + replication after the contact, a 7-28 stud jump in Studio.
--- Bounces / tape / drops / launches / tosses (no requestTime) still switch at once. nil payload -> hide immediately.
+-- Bounces / tape / drops / launches / tosses (no requestTime) still switch at once; except a Stillpoint freeze's own
+-- timeout / "left" drop (payload.freezeDrop, R-038 slice 5): it gets the same catch-up, so it starts at contactPos.
+-- nil payload -> hide immediately.
 --
 -- T-020 dead ball: once the drawn track has landed (and no blend is running), the ball bounces and rolls locally
 -- (DeadBall, cosmetic, no network traffic) starting from the trajectory's velocity at landTime. Any change of the
@@ -259,6 +261,27 @@ local landingThump: FeedbackMath.EventMemo = { last = nil }
 -- R-146: the current dead ball's first floor contact repeats a landing that already played (stay silent on it).
 local deadLandingRepeat = false
 
+-- R-038 (A-110 §2): while a Stillpoint freeze is shown, the ball is drawn held at the freeze's contact point instead of
+-- positionAt(path, GameClock.now()). The hold starts where the ball is drawn when the freeze shows (the hitter's own
+-- prediction: at the press; others: at the attribute or Net.Freeze, whichever arrives first) and blends to the
+-- server's contactPos over Ball.ReconcileTime (FreezePredict.retarget) when Net.Freeze brings it. So the hand-off (the
+-- clock moving from the press to the server's instant) and the shifted path arriving in any order draw nothing new.
+-- Drawn while GameClock.isFrozen(), or before the clock shows the freeze when Net.Freeze came first (until Net.Freeze
+-- inactive). After the unfreeze it stays until the drawn clock (now - drawDelay) reaches `holdAt`, the frozen game
+-- instant: a client drawing the ball behind real time (a remote touch's drawDelay) would otherwise draw the shifted
+-- path drawDelay before the contact and fly the ball through it twice (FreezePredict.holdShown). Then the shifted path
+-- is at contactPos at the drawn clock: nothing to blend.
+local freezeHold: FreezePredict.Hold? = nil
+local holdSawFrozen = false
+local holdEnded = false -- Net.Freeze inactive arrived for this hold
+local holdAt: number? = nil -- the frozen game instant (GameClock.now() on the last frozen frame)
+local holdShown = false -- the hold draws the ball this frame (updateHold)
+local heldLastFrame: Vector3? = nil -- where the hold drew the ball on the last frame (nil = it didn't)
+-- R-038 slice 5 (A-112 §1): after the unfreeze the hold also waits for the freeze's end path (a pick, or the timeout /
+-- "left" drop: the first authoritative path starting at holdAt or later), at most Ball.PredictionTimeout real seconds.
+local holdEndSeen = false
+local holdUnfrozeAt: number? = nil -- GameClock.realNow() on the first unfrozen frame after the hold saw the freeze
+
 -- Predict net bounces / tape deflections / antenna drops locally (same deterministic BallSim as the server) so the
 -- ball never visibly passes through the net while the server's broadcast is in transit; the broadcast replaces it
 -- with an identical trajectory. Returns where the track's ball is at `now` and whether it is still in flight.
@@ -390,6 +413,9 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 		else nil
 	local drawnPos = if spike and inFlight and drawn and ball.Parent ~= nil then ball.Position else nil
 	authoritative = track
+	if freezeHold and FreezePredict.isEndPath(payload.t0, holdAt) then
+		holdEndSeen = true -- R-038 slice 5: the freeze's end path arrived; the hold may release
+	end
 	ball.Parent = Workspace
 	local p = pending
 	if not p then
@@ -398,10 +424,13 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 			return
 		end
 		local wasDrawn = drawn
+		-- R-038 slice 5 (A-112 §2): the freeze's own timeout / "left" drop is drawn from its start like a remote touch
+		-- (its t0 is the frozen instant, so its first drawn point is contactPos, where the hold is).
+		local freezeDrop = FreezePredict.catchesUp(payload.freezeDrop, drawClock(GameClock.now()), payload.t0)
 		-- R-072: another actor's touch: no snap, catch up from where the ball is drawn. Also when the drawn path has
 		-- landed since the contact (a low dig arrives after the old path reached the floor: Studio, every snap left).
 		if
-			payload.requestTime ~= nil
+			(payload.requestTime ~= nil or freezeDrop)
 			and wasDrawn
 			and ball.Parent ~= nil
 			and (inFlight or wasDrawn.plan.landTime > payload.t0)
@@ -420,8 +449,9 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 			local offset = Reconcile.offsetFrom(ball.Position, (drawAt(track, drawClock(now))))
 			print(
 				string.format(
-					"[NET] Remote %s: catch-up %.2f studs, %.3f s after the contact, drawn %.3f s behind",
+					"[NET] Remote %s%s: catch-up %.2f studs, %.3f s after the contact, drawn %.3f s behind",
 					payload.kind,
+					if freezeDrop then " (freeze drop)" else "",
 					offset.Magnitude,
 					lateness,
 					drawDelay
@@ -511,27 +541,11 @@ local function applyHidden()
 	end
 end
 
--- R-038 (A-110 §2): while a Stillpoint freeze is shown, the ball is drawn held at the freeze's contact point instead of
--- positionAt(path, GameClock.now()). The hold starts where the ball is drawn when the freeze shows (the hitter's own
--- prediction: at the press; others: at the attribute or Net.Freeze, whichever arrives first) and blends to the
--- server's contactPos over Ball.ReconcileTime (FreezePredict.retarget) when Net.Freeze brings it. So the hand-off (the
--- clock moving from the press to the server's instant) and the shifted path arriving in any order draw nothing new.
--- Drawn while GameClock.isFrozen(), or before the clock shows the freeze when Net.Freeze came first (until Net.Freeze
--- inactive). After the unfreeze it stays until the drawn clock (now - drawDelay) reaches `holdAt`, the frozen game
--- instant: a client drawing the ball behind real time (a remote touch's drawDelay) would otherwise draw the shifted
--- path drawDelay before the contact and fly the ball through it twice (FreezePredict.holdShown). Then the shifted path
--- is at contactPos at the drawn clock: nothing to blend.
-local freezeHold: FreezePredict.Hold? = nil
-local holdSawFrozen = false
-local holdEnded = false -- Net.Freeze inactive arrived for this hold
-local holdAt: number? = nil -- the frozen game instant (GameClock.now() on the last frozen frame)
-local holdShown = false -- the hold draws the ball this frame (updateHold)
-local heldLastFrame: Vector3? = nil -- where the hold drew the ball on the last frame (nil = it didn't)
-
 local function startHold(): FreezePredict.Hold?
 	if not freezeHold and drawn and ball.Parent ~= nil then
 		freezeHold = FreezePredict.hold(ball.Position)
 		holdSawFrozen, holdEnded, holdAt = false, false, nil
+		holdEndSeen, holdUnfrozeAt = false, nil
 	end
 	return freezeHold
 end
@@ -577,7 +591,15 @@ local function updateHold(clock: number, natural: number)
 	if frozen then
 		holdAt = GameClock.now()
 	end
+	local since = 0
+	if holdSawFrozen and not frozen then
+		local real = GameClock.realNow()
+		local at = holdUnfrozeAt or real
+		holdUnfrozeAt = at
+		since = real - at
+	end
 	holdShown = FreezePredict.holdShown(frozen, holdSawFrozen, holdEnded, clock, holdAt)
+		or FreezePredict.awaitsEnd(frozen, holdSawFrozen, holdEndSeen, since, Config.Ball.PredictionTimeout)
 	if not holdShown and (holdSawFrozen or holdEnded) then
 		releaseHold(clock, natural)
 	end
@@ -843,6 +865,9 @@ function BallRenderer:Predict(traj: Trajectory, clientTime: number, kind: Types.
 	end
 	blend = nil
 	drawDelay = 0 -- R-072 follow-up: our own touch is drawn on the real clock, from where we hit it
+	if freezeHold and FreezePredict.isEndPath(traj.t0, holdAt) then
+		holdEndSeen = true -- R-038 slice 5: our own touch after the freeze is drawn at once, not held
+	end
 	drawn = newTrack(traj, kind, Players.LocalPlayer.UserId)
 	pending = { clientTime = clientTime, kind = kind, sentAt = os.clock() }
 	ContactFeedback:Predicted(kind, traj.p0, clientTime) -- T-043: thump + puff at the predicted contact, now
