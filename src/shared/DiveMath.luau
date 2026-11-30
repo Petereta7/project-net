@@ -125,4 +125,28 @@ function DiveMath.endState(savedHipHeight: number, facesCamera: boolean): DiveEn
 	return { HipHeight = savedHipHeight, AutoRotate = not facesCamera, lungeEnabled = false, diving = false }
 end
 
+export type DiveSetState = { fired: boolean, setClientTime: number? }
+export type SetAnswer = { accepted: boolean, kind: string?, clientTime: unknown }
+
+-- R-128: the server's answer to the local diving set. The client marks the dive used (`fired`) as soon as it sends a
+-- diving set and keeps that set's clientTime (`setClientTime`); the server marks the dive touched only on an accepted
+-- set (TouchService MarkDiveTouched). So:
+--   * a TouchRejected for kind "Set" with that clientTime -> fired false, setClientTime nil: the dive's automatic pop
+--     (and a second set) is allowed again inside the hit window (stepDive / divingSet still check the window);
+--   * an accepting answer (our BallTrajectory with requestTime = that clientTime) -> stays fired, setClientTime nil;
+--   * anything else (another clientTime, no diving set pending, another kind) -> no change.
+function DiveMath.afterSetAnswer(state: DiveSetState, answer: SetAnswer): DiveSetState
+	local pending = state.setClientTime
+	if pending == nil or answer.clientTime ~= pending then
+		return { fired = state.fired, setClientTime = pending }
+	end
+	if answer.accepted then
+		return { fired = state.fired, setClientTime = nil }
+	end
+	if answer.kind ~= "Set" then
+		return { fired = state.fired, setClientTime = pending }
+	end
+	return { fired = false, setClientTime = nil }
+end
+
 return DiveMath

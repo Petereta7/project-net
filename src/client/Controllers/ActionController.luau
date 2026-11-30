@@ -172,6 +172,8 @@ local lastGameNow: number? = nil
 local diveAt: number? = nil
 local diveDir = Vector3.xAxis
 local diveFired = false
+-- R-128: clientTime of the diving set that set diveFired, until the server answers it (nil = none pending).
+local diveSetClientTime: number? = nil
 local lastStepClock = GameClock.localNow()
 
 local function getHumanoid(): (Humanoid?, BasePart?)
@@ -455,6 +457,7 @@ local function fireSet(root: BasePart, back: boolean, charge: number, clientTime
 	disarmOnOwnTouch(payload.kind, payload.clientTime) -- R-098 / R-100
 	if not diveFired and DiveMath.divingSet(clientTime, diveAt, false) then
 		diveFired = true -- T-096 part 2: a diving set replaces this dive's automatic pop (server MarkDiveTouched)
+		diveSetClientTime = clientTime -- R-128: a rejection of this set gives the pop back
 		print(string.format("[NET] Diving set %.3f s into the dive", clientTime - (diveAt :: number)))
 	end
 	noteWeakTouch(Config.Stamina.SetCost)
@@ -1066,6 +1069,7 @@ function ActionController:StartDive(at: number, dir: Vector3)
 	diveAt = at
 	diveDir = dir
 	diveFired = false
+	diveSetClientTime = nil
 	armedReceive = nil
 	armedSpike = nil
 	armedServe = nil
@@ -1078,6 +1082,7 @@ end
 function ActionController:CancelDive()
 	diveAt = nil
 	diveFired = true
+	diveSetClientTime = nil
 end
 
 -- T-052: CharacterController released our charged jump at os.clock `at` (the take-off frame). LMB held since the ground
@@ -1134,16 +1139,34 @@ function ActionController:GetLastWeakTouch(): number?
 	return lastWeakTouchAt
 end
 
+-- R-128: apply the server's answer to a pending diving set (DiveMath.afterSetAnswer).
+local function answerDiveSet(answer: DiveMath.SetAnswer)
+	local after = DiveMath.afterSetAnswer({ fired = diveFired, setClientTime = diveSetClientTime }, answer)
+	if after.fired ~= diveFired then
+		print("[NET] Diving set rejected: the dive's pop is back")
+	end
+	diveFired = after.fired
+	diveSetClientTime = after.setClientTime
+end
+
 local function onRejected(payload: Types.TouchRejectedPayload)
 	print(`[NET] Touch rejected {payload.kind}: {payload.reason}`)
 	if type(payload) == "table" and type(payload.clientTime) == "number" then
 		restoreDisarmed(payload.clientTime, tostring(payload.kind)) -- R-100
+		answerDiveSet({ accepted = false, kind = tostring(payload.kind), clientTime = payload.clientTime })
 	end
 end
 
 -- R-100: the server's answer to the disarming touch (our UserId, requestTime = its clientTime) means it was accepted:
 -- the cleared buffers stay cleared.
 local function onTrajectory(payload: Types.BallTrajectoryPayload)
+	if
+		type(payload) == "table"
+		and payload.toucher == player.UserId
+		and type(payload.requestTime) == "number"
+	then
+		answerDiveSet({ accepted = true, kind = tostring(payload.kind), clientTime = payload.requestTime })
+	end
 	local d = disarmed
 	if
 		d
@@ -1242,6 +1265,7 @@ function ActionController:DropAll()
 	blockLatched = false
 	blockLean = { side = 0 }
 	diveAt = nil
+	diveSetClientTime = nil
 end
 
 return ActionController
