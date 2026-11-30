@@ -14396,3 +14396,47 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Studio:** owed (lane A, MCP not connected): T-092 Pass (freeze while a bot pre-dives: blue `"dive"` cell -> the diver plays it, red neighbour -> no
   touch; the same with the local player diving at the freeze, input lock ON; 0 console errors). Best after slice 2.
 - **Next for A:** the Architect's new lane A items first (R-150 + R-151 minors, A-112 = R-038 slice 5), then T-092 slice 2 (MatchSim `mapDefenders` fills `dive`, the passive-diver special cases go, 20 pre-dive matches with 0 map-vs-reality failures, hash change reported).
+### R-150 — FIXED @ 24cae49 · R-151 — FIXED @ 24cae49 (one commit, as asked; offline, Studio MCP not connected) (Coder A)
+- **R-150 (held velocity backward from t):**
+  - New pure `HistoryStamp.velocityAt(state, t, limits, window)`. b = the newest report at or before t. a = the newest report at least
+    `window` older than b. Both must be within `limits.fresh` of t. Returns `(b − a) / (b.time − a.time)`, or nil without such a pair.
+    Reports after t are never read.
+  - `RootReportService:VelocityAt(actor, t)` uses it over `Stillpoint.AnchorVelocityWindow`.
+  - `CheckSpikeContact`: the `sampleAt(t ± half)` pair is gone. Now `TechniqueMath.hitterAnchor(contact.root, RootReportService:VelocityAt(player, t))`.
+  - `hitterAnchor(resolved, velocity)` takes the velocity directly and keeps its finite checks. No velocity (a bot, a stale client) is nil,
+    so the receipt reading stays.
+  - Config comment updated.
+- **R-151 (no glide for a parked spectator):**
+  - `FreezeBodies.step(..., freezeSeen, pendingMax)`. An anchored edge with no freeze seen is **pending**: the body is drawn at its last
+    drawn CFrame for up to `pendingMax` (`Net.MaxRewind`) real seconds.
+  - If a freeze is seen inside the wait, slice 3's blend runs from there, starting at that frame.
+  - If no freeze comes, the replicated spot is written **exactly once**, then nothing more. One difference from the review text ("write
+    nothing"): our own local hold-write hides the server's value, so the pop has to write the spot once. That spot is kept from the
+    edge frame and updated if the server re-places the body during the wait.
+  - Outside a freeze, a server move of an anchored body (a Tune.Changed re-place) writes nothing, so it shows at once with no glide. A body
+    already parked when a freeze starts has no edge, so nothing is written.
+  - `FreezeController`: `freezeSeen = GameClock.isFrozen() or freezeSignal`. `freezeSignal` follows `Net.Freeze.active` (true on the
+    active payload, false on the inactive one). Header lines fixed.
+- **Rows (`tests/FreezeBodies.spec.luau`, 25 rows, +16):**
+  - Park at 30 / 60 / 144 fps: held at `last` through the wait, then exactly the park spot. Every frame is one of the two (never in between),
+    one write at the pop, none after. A later re-place, and a freeze over the parked body, write nothing. A re-place inside the wait pops
+    to the new spot.
+  - Anchor 1 / 2 / 3 frames before the signal at 30 / 60 / 144 fps: no snap up to the signal, smooth (≤ smoothstep peak × dt), and exactly
+    on the anchor by BlendTime + the wait + 1 frame.
+  - Slice 3's rows are unchanged (the signal arrives with the anchor).
+  - velocityAt on a 60 Hz parabola history with reports only up to t, at d 0.05 / 0.1 / 0.25: horizontal within 1e-3 of v(t), vertical
+    within g × window / 2 + 1e-3. With reports past t present the result is identical. nil for no reports, one report, a gap > fresh,
+    stale, or t before the oldest report.
+  - hitterAnchor table (inf / NaN velocity, NaN root, no root). The source row checks VelocityAt, with no `t + half`.
+- **Mutations:**
+  - `freezeSeen` ignored (always true): 12 rows fail (the park rows plus every late-signal row).
+  - velocityAt reading the newest report regardless of t: 2 velocityAt rows fail.
+  - CheckSpikeContact reading at `t + half`: the source row fails.
+- **Seen, not fixed (not in R-151's scope):** `FreezeController.onUnfreeze` sets the **own** root `Anchored = false` locally ("characters
+  are only ever anchored by a freeze"). A spectator parked by RoleService would be unanchored on its own client after any freeze, while
+  the server still has it anchored. Probably harmless (it stands on the ground at the park spot), but the same false assumption. Architect's call.
+- **Checks:** `lune run tools/check_all`: **PASS all 5** (stylua ✅, selene 0/0 ✅, analyze ✅, test_all **1974 passed = the plain count**
+  (fast 1919 + slow 55) ✅, rojo ✅; 450 s, fingerprint 7404c884bd5a). No MatchSim change, so sim hashes are unchanged.
+- **Studio:** owed (lane A, MCP not connected). A spectator toggled from the owner menu pops to the antenna on a second client with no
+  glide. A Stillpoint at lag 0.1 with 2 clients still blends the bodies. Both join the R-038 Pass session.
+- **Next for A:** R-038 slice 5 per A-112, then T-092 slice 2.
