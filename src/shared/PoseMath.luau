@@ -1706,4 +1706,23 @@ function PoseMath.animTick(frozen: boolean, now: number, lastNow: number?, frame
 	return now - lastNow
 end
 
+-- R-139: the prediction exit of the local serve toss one-shot (ServeToss / JumpServeToss). The toss pose starts when
+-- the toss is sent; ServeService can refuse it silently, and then NetServeHold stays true and the ball stays on the
+-- palm. `elapsed` = seconds since the one-shot started (tuned clock), `releaseAt` = the release key on that clock
+-- (PoseMath.shotOffset), `grace` = Anim.ServeTossRefuseGrace (one round trip), `stillHolding` = NetServeHold now,
+-- `refused` = a refusal message for this toss arrived (none is sent yet: R-035). true = end the one-shot now and blend
+-- back to the ServeHold hold from what is on screen.
+function PoseMath.tossRefusedExit(
+	elapsed: number,
+	releaseAt: number,
+	grace: number,
+	stillHolding: boolean,
+	refused: boolean?
+): boolean
+	if refused == true then
+		return true
+	end
+	return stillHolding and elapsed > releaseAt + grace
+end
+
 return PoseMath

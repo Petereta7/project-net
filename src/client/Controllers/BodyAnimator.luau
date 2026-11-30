@@ -1030,6 +1030,30 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 			st.character:SetAttribute("NetAnimHoldAt", st.source:now())
 		end
 	end
+	local tossShot = st.oneShot
+	if isLocal and tossShot and (tossShot.name == "ServeToss" or tossShot.name == "JumpServeToss") then
+		-- R-139: a refused toss (the ball still on the palm one round trip past the release) ends the toss pose and
+		-- blends back to ServeHold from what is on screen (no pop).
+		local release = (ANIM.ServeTossRelease :: any)[tossShot.name] :: number?
+		local releaseAt = PoseMath.shotOffset(
+			release,
+			tossShot.def.Duration,
+			Tune.get(`Anim.OneShots.{tossShot.name}.Duration`)
+		)
+		if
+			PoseMath.tossRefusedExit(
+				(now - tossShot.start) * (tossShot.speed or 1),
+				releaseAt,
+				Tune.get("Anim.ServeTossRefuseGrace"),
+				st.source:getAttribute(SERVE_HOLD_ATTRIBUTE) == true
+			)
+		then
+			st.oneShot = nil
+			st.holdFrom = st.output
+			st.holdSwitch = now
+			st.holdBlend = Tune.get("Anim.BlendIn")
+		end
+	end
 	if name == "Block" then
 		st.edge.blockedInAir = true
 	end

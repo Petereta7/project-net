@@ -249,6 +249,7 @@ add("Animation", "Anim.SpikeFitMinScale", 0.05, 0.1, 1, "Spike fit: min time sca
 add("Animation", "Anim.SpikeArmSpeed", 0.1, 1, 2.5, "Spike arm speed") -- T-077
 add("Animation", "Anim.LandMinAir", 0.01)
 add("Animation", "Anim.HeelPlantTime", 0.01)
+add("Animation", "Anim.ServeTossRefuseGrace", 0.05, 0.1, 1, "Refused toss: grace (s)") -- R-139
 add("Animation", "Anim.LookRate", 0.5)
 add("Animation", "Anim.Shuffle.SettleTime", 0.01, nil, nil, "Shuffle settle (s)") -- T-053
 add("Animation", "Anim.Shuffle.CycleLength", 0.2, nil, nil, "Shuffle cycle (studs)")

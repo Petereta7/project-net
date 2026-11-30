@@ -1825,6 +1825,9 @@ local Config = {
 		-- T-070: the key (s, before Duration tuning) at which each serve toss one-shot releases the ball. A remote player's
 		-- toss one-shot starts this far in, since their toss broadcast arrives when the ball has already left the hand.
 		ServeTossRelease = { ServeToss = 0.1, JumpServeToss = 0.08 },
+		-- R-139 TUNE, s: a local serve toss one-shot still held (NetServeHold true) this long past its release key was refused
+		-- by the server: it ends and blends back to ServeHold. One round trip at 150 ms each way.
+		ServeTossRefuseGrace = 0.3,
 		-- T-070: where the held serve ball is drawn (cosmetic), in the root's space (studs; Back < 0 = in front). On the left palm of the
 		-- ServeHold pose (tools/serve_fit: the ball rests on the hand).
 		ServeCarry = { Right = -0.79, Up = 0.67, Back = -1.06 },
