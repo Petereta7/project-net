@@ -38,7 +38,8 @@
 -- While locked, every real UserInputService event is dropped (shared/InputGate: presses and releases, gameProcessed
 -- or not, keys / mouse / gamepad / touch, also the settings key capture), the actions real input held are released at
 -- the lock, a window focus loss no longer releases injected holds, PlayerModule's controls are disabled (BlockControls
--- owner "InputLock"), and a banner "TEST RUNNING — your input is paused" covers the screen and swallows clicks. Other
+-- owner "InputLock"), and a banner (T-117: "TEST RUNNING — free camera: WASD / Q / E + mouse") covers the screen and
+-- swallows clicks; the keys / mouse then fly only CameraController's free camera. Other
 -- controllers that read UserInputService themselves (camera turns / zoom, Stillpoint click, replay keys, menus) check
 -- InputController:IsInputLocked(). InputInject still works. Unlock restores everything; the lock is module state, so
 -- a new Play always starts unlocked.
@@ -85,7 +86,10 @@ local capture: ((Actions.Binding?) -> ())? = nil
 local inputLocked = false
 local controlsBlockedBy: { [string]: true } = {}
 local lockBanner: ScreenGui? = nil
-local LOCK_TEXT = "TEST RUNNING — your input is paused"
+-- T-117: the lock's viewport is a free camera for the watching human (CameraController).
+local LOCK_TEXT = "TEST RUNNING — free camera: WASD / Q / E + mouse"
+local LOCK_HINT =
+	"hold right mouse to look · Shift = fast · wheel = speed · your input never reaches the game"
 
 local InputController = {}
 
@@ -285,7 +289,7 @@ local function setBanner(on: boolean)
 		label.Name = "Banner"
 		label.AnchorPoint = Vector2.new(0.5, 0)
 		label.Position = UDim2.new(0.5, 0, 0, 48)
-		label.Size = UDim2.fromOffset(520, 44)
+		label.Size = UDim2.fromOffset(640, 44)
 		label.BackgroundColor3 = Color3.fromRGB(150, 30, 30)
 		label.BackgroundTransparency = 0.15
 		label.BorderSizePixel = 0
@@ -294,6 +298,19 @@ local function setBanner(on: boolean)
 		label.TextSize = 22
 		label.Text = LOCK_TEXT
 		label.Parent = screen
+		local hint = Instance.new("TextLabel")
+		hint.Name = "Hint"
+		hint.AnchorPoint = Vector2.new(0.5, 0)
+		hint.Position = UDim2.new(0.5, 0, 0, 94)
+		hint.Size = UDim2.fromOffset(620, 22)
+		hint.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+		hint.BackgroundTransparency = 0.35
+		hint.BorderSizePixel = 0
+		hint.TextColor3 = Color3.new(1, 1, 1)
+		hint.Font = Enum.Font.Gotham
+		hint.TextSize = 14
+		hint.Text = LOCK_HINT
+		hint.Parent = screen
 		screen.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 		return screen
 	end)

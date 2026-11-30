@@ -91,6 +91,30 @@ function ReplayCam.step(cam: Cam, move: Vector3, dt: number, mul: number)
 	cam.pos = ReplayCam.clamp(cam.pos + dir * (cam.baseSpeed * mul * dt))
 end
 
+-- T-117: the held fly keys -> `move` for step (X = D − A, Y = E − Q, Z = W − S).
+function ReplayCam.keyMove(w: boolean, a: boolean, s: boolean, d: boolean, q: boolean, e: boolean): Vector3
+	local function axis(pos: boolean, neg: boolean): number
+		return (if pos then 1 else 0) - (if neg then 1 else 0)
+	end
+	return Vector3.new(axis(d, a), axis(e, q), axis(w, s))
+end
+
+-- T-117: a free camera that starts where `cf` is (clamped to the bounds) and looks the same way, so the test lock's
+-- free camera takes over the view without a jump.
+function ReplayCam.fromCFrame(cf: CFrame): Cam
+	local look = cf.LookVector
+	local yaw, pitch = anglesOf(look)
+	if yaw ~= yaw or pitch ~= pitch then
+		yaw, pitch = 0, 0
+	end
+	return {
+		pos = ReplayCam.clamp(cf.Position),
+		yaw = yaw % 360,
+		pitch = math.clamp(pitch, -89, 89),
+		baseSpeed = R.FreeCamSpeed,
+	}
+end
+
 function ReplayCam.cframe(cam: Cam): CFrame
 	return CFrame.lookAt(cam.pos, cam.pos + ReplayCam.lookVector(cam.yaw, cam.pitch))
 end

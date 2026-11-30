@@ -104,4 +104,54 @@ function CameraMath.zoom(
 	return math.clamp(scaled, lo, hi)
 end
 
+-- T-117: who owns the viewport this frame. "external" = the replay / hitbox editor's free camera (CameraController:
+-- SetExternal; it wins even under the test input lock, and its own controller gates real input); "testFree" = the test
+-- input lock's free camera for the watching human; "map" = the Stillpoint map view; "aim" = the normal aim camera.
+export type CameraMode = "external" | "testFree" | "map" | "aim"
+
+function CameraMath.cameraMode(hasExternal: boolean, locked: boolean, mapShown: boolean): CameraMode
+	if hasExternal then
+		return "external"
+	elseif locked then
+		return "testFree"
+	elseif mapShown then
+		return "map"
+	end
+	return "aim"
+end
+
+-- T-117: the look the game reads for the character (facing, set / spike / serve aim). `aimLook` = the aim camera's
+-- angles (lookVector(yaw, pitch)): the mouse turns them while unlocked; while the test input lock is on only the harness
+-- sets them (NetDebugClient.CameraLook, FaceRequest / SetFlatLook), so they are the harness look vector. `viewportLook`
+-- = the viewport camera's look (Roblox's default camera when Config.Camera.LockMouse is false; the free camera while
+-- locked). Locked, the viewport never feeds gameplay.
+function CameraMath.gameplayLook(
+	locked: boolean,
+	lockMouse: boolean,
+	aimLook: Vector3,
+	viewportLook: Vector3?
+): Vector3
+	if locked or lockMouse or viewportLook == nil then
+		return aimLook
+	end
+	return viewportLook
+end
+
+-- T-117 / T-039: the direction touches aim along. Locked: the harness look. Unlocked: the look with shift lock on (or
+-- Roblox's camera in charge), else the ray through the cursor (`cursorRay`, nil = no camera yet -> the look).
+function CameraMath.gameplayAim(
+	locked: boolean,
+	lockMouse: boolean,
+	shiftLock: boolean,
+	aimLook: Vector3,
+	viewportLook: Vector3?,
+	cursorRay: Vector3?
+): Vector3
+	local look = CameraMath.gameplayLook(locked, lockMouse, aimLook, viewportLook)
+	if locked or shiftLock or not lockMouse or cursorRay == nil then
+		return look
+	end
+	return cursorRay
+end
+
 return CameraMath

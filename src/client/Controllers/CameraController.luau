@@ -34,6 +34,14 @@
 -- T-107 test input lock (InputController:IsInputLocked): the mouse never turns the camera (shift lock or RMB drag),
 -- the wheel doesn't zoom and GetAim ignores the cursor (camera look). The mouse lock / crosshair state itself is
 -- unchanged, so facing (CharacterController) behaves exactly as in an unlocked run. CameraLook / FaceRequest still work.
+--
+-- T-117 free camera while locked: with the lock on (and no replay / hitbox-editor camera), the viewport is a ReplayCam
+-- free camera for the watching human (CameraMath.cameraMode "testFree"): it starts where the view was, WASD / Q / E fly
+-- it, holding RMB + mouse turns it, Shift = fast, the wheel = speed. The character's look (facing, every aim) is the
+-- aim camera's yaw / pitch, which only the harness sets while locked (= the harness look vector; at the lock it starts
+-- at the character's facing): CameraMath.gameplayLook / gameplayAim never read the viewport while locked. Unlock (any
+-- exit: the harness, an error path that unlocks, a new Play) drops the free camera, eases back to the aim camera and the
+-- normal cursor rule, and the aim source goes back to the camera / cursor.
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -46,6 +54,7 @@ local CameraMath = require(ReplicatedStorage.Shared.CameraMath)
 local Config = require(ReplicatedStorage.Shared.Config)
 local InputGate = require(ReplicatedStorage.Shared.InputGate)
 local InputController = require(script.Parent.InputController)
+local ReplayCam = require(ReplicatedStorage.Shared.ReplayCam)
 local ClientSettings = require(script.Parent.Parent.ClientSettings)
 local Toast = require(script.Parent.Parent.Toast)
 
@@ -66,6 +75,8 @@ local mapView: MapView? = nil
 local mapReturn: MapView? = nil -- tweening back from the map to the normal camera
 -- T-087: the replay's free camera owns the camera (and the cursor) while set; nil = normal.
 local external: ((camera: Camera, dt: number) -> ())? = nil
+-- T-117: the test input lock's free camera (created at the lock, dropped at the unlock).
+local testCam: ReplayCam.Cam? = nil
 local crosshair: Frame
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Exclude
@@ -142,6 +153,43 @@ local function refreshRayFilter()
 	rayParams.FilterDescendantsInstances = exclude
 end
 
+-- T-117: the locked free camera: only the camera moves (InputGate already keeps every real event from the actions,
+-- and PlayerModule's controls are off). Chat focus stops the flying keys like any other key use.
+local function testFreeStep(camera: Camera, dt: number)
+	local c = testCam
+	if not c then
+		c = ReplayCam.fromCFrame(camera.CFrame)
+		testCam = c
+	end
+	local cam = c :: ReplayCam.Cam
+	local keys = UserInputService:GetFocusedTextBox() == nil and not GuiService.MenuIsOpen
+	local looking = keys and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
+	UserInputService.MouseBehavior = if looking
+		then Enum.MouseBehavior.LockCurrentPosition
+		else Enum.MouseBehavior.Default
+	UserInputService.MouseIconEnabled = not looking
+	if looking then
+		local delta = UserInputService:GetMouseDelta()
+		ReplayCam.look(cam, delta.X, delta.Y)
+	end
+	if keys then
+		local function down(k: Enum.KeyCode): boolean
+			return UserInputService:IsKeyDown(k)
+		end
+		local move = ReplayCam.keyMove(
+			down(Enum.KeyCode.W),
+			down(Enum.KeyCode.A),
+			down(Enum.KeyCode.S),
+			down(Enum.KeyCode.D),
+			down(Enum.KeyCode.Q),
+			down(Enum.KeyCode.E)
+		)
+		ReplayCam.step(cam, move, dt, ReplayCam.multiplier(down(Enum.KeyCode.LeftShift), false))
+	end
+	camera.CFrame = ReplayCam.cframe(cam)
+	camera.Focus = CFrame.new(cam.pos + camera.CFrame.LookVector * 10)
+end
+
 local function step(dt: number)
 	local camera = Workspace.CurrentCamera
 	if not camera then
@@ -151,11 +199,18 @@ local function step(dt: number)
 		camera.CameraType = Enum.CameraType.Scriptable
 	end
 
+	local mode = CameraMath.cameraMode(external ~= nil, InputController:IsInputLocked(), mapView ~= nil)
 	local ext = external
-	if ext then
+	if mode == "external" and ext then
 		lockActive = false
 		crosshair.Visible = false
 		ext(camera, dt)
+		return
+	end
+	if mode == "testFree" then
+		lockActive = false
+		crosshair.Visible = false
+		testFreeStep(camera, dt)
 		return
 	end
 
@@ -299,27 +354,38 @@ function CameraController:GetYaw(): number
 	return yaw
 end
 
--- Current unit look direction of the camera.
+-- The character's look (facing reads it): the aim camera's look; Roblox's camera's look when LockMouse is off. T-117:
+-- while locked, the harness look (the viewport is the free camera and never feeds gameplay).
 function CameraController:GetLook(): Vector3
-	if not CAM.LockMouse then
-		local camera = Workspace.CurrentCamera
-		return if camera then camera.CFrame.LookVector else CameraMath.lookVector(yaw, pitch)
-	end
-	return CameraMath.lookVector(yaw, pitch)
+	local camera = Workspace.CurrentCamera
+	return CameraMath.gameplayLook(
+		InputController:IsInputLocked(),
+		CAM.LockMouse,
+		CameraMath.lookVector(yaw, pitch),
+		if camera then camera.CFrame.LookVector else nil
+	)
 end
 
 -- T-039: unit direction touches aim along. Shift lock on: the camera look (crosshair at the centre). Shift lock off:
 -- the ray through the mouse cursor (see the header on coordinates).
+-- T-117: while locked, the harness look (CameraMath.gameplayAim).
 function CameraController:GetAim(): Vector3
 	local camera = Workspace.CurrentCamera
-	if not camera then
-		return CameraMath.lookVector(yaw, pitch)
+	local locked = InputController:IsInputLocked()
+	local shiftLock = shiftLockOn()
+	local cursorRay: Vector3? = nil
+	if camera and not locked and not shiftLock and CAM.LockMouse then
+		local mouse = UserInputService:GetMouseLocation()
+		cursorRay = camera:ViewportPointToRay(mouse.X, mouse.Y).Direction.Unit
 	end
-	if shiftLockOn() or not CAM.LockMouse or not followsRealInput() then
-		return self:GetLook()
-	end
-	local mouse = UserInputService:GetMouseLocation()
-	return camera:ViewportPointToRay(mouse.X, mouse.Y).Direction.Unit
+	return CameraMath.gameplayAim(
+		locked,
+		CAM.LockMouse,
+		shiftLock,
+		CameraMath.lookVector(yaw, pitch),
+		if camera then camera.CFrame.LookVector else nil,
+		cursorRay
+	)
 end
 
 -- Is the mouse lock (and so the crosshair) active this frame?
@@ -346,6 +412,18 @@ function CameraController:Start()
 	buildCrosshair()
 
 	UserInputService.InputChanged:Connect(function(input: InputObject, gameProcessed: boolean)
+		-- T-117: under the lock the wheel sets the free camera's speed (the lock banner's click sink may mark it
+		-- gameProcessed; it only ever touches the camera).
+		local free = testCam
+		if
+			free
+			and InputController:IsInputLocked()
+			and input.UserInputType == Enum.UserInputType.MouseWheel
+			and UserInputService:GetFocusedTextBox() == nil
+		then
+			ReplayCam.wheel(free, input.Position.Z)
+			return
+		end
 		if
 			gameProcessed
 			or input.UserInputType ~= Enum.UserInputType.MouseWheel
@@ -365,6 +443,24 @@ function CameraController:Start()
 		local on = not shiftLockOn()
 		ClientSettings.set("ShiftLock", on)
 		Toast.show(if on then "Shift lock on" else "Shift lock off")
+	end)
+
+	-- T-117: the lock hands the viewport to the free camera (from the current view) and starts the harness look at the
+	-- character's facing; the unlock drops it and eases back to the aim camera.
+	InputController.LockChanged:Connect(function(locked: boolean)
+		local camera = Workspace.CurrentCamera
+		if locked then
+			testCam = if camera then ReplayCam.fromCFrame(camera.CFrame) else nil
+			local root = rootOf(player.Character)
+			if root then
+				yaw = CameraMath.yawFromLook(root.CFrame.LookVector)
+			end
+		else
+			testCam = nil
+			if camera and external == nil then
+				mapReturn = { from = camera.CFrame, to = camera.CFrame, start = os.clock(), tween = 0.25 }
+			end
+		end
 	end)
 
 	player.CharacterAdded:Connect(onCharacter)
