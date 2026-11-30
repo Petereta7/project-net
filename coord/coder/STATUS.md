@@ -12190,3 +12190,28 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **For the human:** the running windows use the old script until restarted. After a restart, a launcher that can't safely write the move now **stops with
   a red line instead of starting the loop**: read the line, fix (usually: get online, or let it push the stranded wip branch), double-click again.
 - **Next for C** (CURRENT ORDER 12:10 AM): back to T-120 part C (slice 2), then T-097 part 2, then T-119; R-121 with C's minors.
+
+### R-120 — FIXED @ fe8a852 (Coder A)
+- **Server (RoleService.onCommand):** mark spacing = `Config.Roles.MarkInterval - Config.Net.MaxRewind` (2 − 0.25 = 1.75 s), so a client
+  press a full 2 s after its last one still lands with up to 0.25 s of jitter between the two real clocks. Every refused mark is answered
+  through a new `refuseMark(player)`: `{ kind = "marked", recorded = false, reason = "rate_limited" }`, both for the spacing refusal and
+  for the `CommandInterval` drop (only when the sender is the owner and the payload's kind is `mark`; non-owners still get nothing).
+  `Types.OwnerMarkReply` gains `reason: "rate_limited"?`.
+- **Client:** `OwnerMenuModel.markReplyText` → `(text?, keepNote)`; `reason = "rate_limited"` with `recorded = false` → "Not marked — too
+  soon after the last mark" (`MARK_TOO_SOON`), keep the note; any other reason, or a reason with `recorded = true`, is a bad reply (nil).
+  `sendMark`: a press inside the 2 s client cooldown toasts `MARK_TOO_SOON` and sends nothing. On a server refusal the client also clears
+  its own cooldown (`lastMark = nil`): nothing was marked, so the next press goes to the server and the server decides.
+- **RecorderService header:** the `mark` event's t is the server receipt time (≈ press + one-way latency), fine for the ±10 s report window.
+- **Rows:** Roles.spec: markAllowed at the server spacing −1 frame (refused) / exact / +1 frame (allowed); a full-interval client press at
+  jitter 0 / 0.05 / 0.1 / 0.2 / 0.25 accepted; the old exact-interval rule loses the 50 ms case (documents the bug). Source row: refuseMark
+  answers rate_limited; the CommandInterval drop is owner-gated and answers; the spacing refusal answers; the T-120 source-order row still
+  holds (gate < parse < spacing < markAllowed < Mark < reply). OwnerMenu.spec: reply table (recorded true / false / rate_limited → text +
+  keepNote) + 3 new bad replies; sendMark source: cooldown check < MARK_TOO_SOON toast < FireServer; onReply clears `lastMark` and keeps the
+  note on a refusal.
+- **Mutations (4, each turns a row red, then restored):** server spacing back to the full MarkInterval; CommandInterval drop not answered;
+  rate_limited mapped to the old not-recorded text; cooldown press without the toast.
+- **Checks:** `[check_all] PASS: all 5 checks (190 s); fingerprint 0d3c8c878032`: stylua ✓, selene 0/0/0 ✓, test_all PASS 1553 = the plain
+  count, rojo build ✓.
+- **Studio:** skipped (Studio not connected, no Studio MCP in this session). The toast is visible in the deferred T-118 session if wanted.
+- **Next for A:** T-118 part A's deferred 2-client Studio session once Studio MCP is connected; otherwise R-116 (BodyAnimator dead-state
+  leak, no Studio needed for the row) if the Architect agrees it's lane A.
