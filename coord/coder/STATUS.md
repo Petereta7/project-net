@@ -14117,3 +14117,48 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   count** ✅, rojo ✅; 253 s, fingerprint ea23d9a05f73).
 - **Studio:** skipped (Studio MCP not connected). R-038's Pass is owed after slice 3.
 - Claim released. **Next for A:** R-038 slice 3, then the owed Studio session when MCP is connected.
+### R-038 slice 3 — IN CODE @ e6fadb7 (Coder A)
+- **What:** A-110 §1 (last bullet) and R-038 fix 3. The server now holds the human hitter where his own client anchored him at the
+  press. Other clients blend every held character into its frozen place instead of snapping.
+- **Server:**
+  - `TechniqueMath.hitterAnchor(resolved, before, after, span)` (pure). The anchor is the root the spike check resolved at t: the trusted
+    claimed root, or the history sample. The velocity is the history root motion over `Stillpoint.AnchorVelocityWindow` (1/30 s) around t,
+    divided by the span the two samples really cover, because `sampleAt` returns the newest sample for a time past it. Non-finite input →
+    nil, and the hold falls back to the old behaviour.
+  - `TouchService:CheckSpikeContact` returns `(ok, reason, t, anchor, velocity)`. `startFreeze` takes them. `anchorHitter` sets the held
+    root's CFrame to the anchor and stores that velocity for the unfreeze. `side` comes from the anchor.
+  - `Net.Freeze` gets `hitterRoot` (Types.FreezePayload). The replay encoder writes it as null (CFrame isn't in MatchLog), which is harmless.
+  - Bot hitters are unchanged. They aren't anchored, and their body stops with game time in BotService (lane B).
+- **Client, `FreezeBodies` (new, pure):** `FreezeController` calls `step` once per Heartbeat for each other player's root. The own root is
+  excluded because the prediction holds it.
+  - While the root is free, its drawn CFrame is remembered.
+  - On the first anchored frame, the root blends from the last drawn CFrame to the server's anchor over `Stillpoint.BodyBlendTime` (0.1 s,
+    smoothstep). Position and rotation both blend. Under 1e-3 there is no blend.
+  - If what the root reads differs from the client's last write, the server moved the anchor. The blend retargets from where the root
+    is drawn now.
+  - Unanchored (the unfreeze) → the blend clears and nothing is written.
+  - The writes are local only. The server owns an anchored root and doesn't overwrite it until it changes the value.
+- **Rows (`tests/FreezeBodies.spec`, 11):**
+  - hitterAnchor table: zero span, a missing / inf sample, a NaN root, no root.
+  - Jumping hitter at d 0.05 / 0.1 / 0.25: the anchor is ≤ 0.05 studs from his press root, while his root at receipt is farther. The
+    velocity is the parabola's at the press.
+  - FreezeBodies at 30 / 60 / 144 fps:
+    - The first held frame is the last free frame (no snap).
+    - Every step is ≤ the smoothstep peak rate.
+    - The root lands exactly on the anchor within BodyBlendTime + 1 frame.
+    - A server move mid-blend retargets with no snap and ends on the moved anchor.
+  - Epsilon / unanchor / joined-anchored / forget row, and a rotation-only row.
+  - Source row: CheckSpikeContact → onRequest → startFreeze → anchorHitter → hitterRoot, and the FreezeController wiring.
+- **Mutations (all restored):**
+  - Blend from `read` instead of the last drawn CFrame → 4 rows red.
+  - Retarget from `read` → the 3 mid-blend rows red.
+  - The `h.root.CFrame = anchor` line removed → the source row red.
+  - hitterAnchor returns nil → both anchor rows red.
+- **Not done (left for the Studio session):**
+  - A remote client's ball drawDelay after the unfreeze: the ball can resume off the shifted path, as noted in slice 2. Next to look at
+    with the Pass, where it can be measured.
+  - R-038's Pass at `IncomingReplicationLag` 0.1, plus A-110's 2-client look (class H).
+- **Checks:** `lune run tools/check_all`: **PASS all 5** (stylua ✅, selene 0/0 ✅, analyze ✅, test_all **1942 passed = the plain count** ✅,
+  rojo ✅; 418 s, fingerprint 7fb75a3c5544).
+- **Studio:** skipped (Studio MCP not connected). R-038's Pass is now owed with the whole fix in code.
+- Claim released. **Next for A:** the owed R-038 Studio Pass when MCP is connected. Until then, the next lane A item.
