@@ -59,6 +59,21 @@ the ball; abilities ("Techniques", our name for SPIKED's "weapons") on cooldowns
 
 Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from day one so remapping is trivial.
 
+### 2b. Owner menu, players and spectators (T-118, human 8:30 PM PST Nov 29, confirmed 8:35)
+- **Owner** = the game's owner (the user in `game.CreatorId`; a group game: rank 255). In Studio: the first player in the server
+  (Play Solo = you; with several test clients, Player1), unless a NetDebug bridge picks another. The server decides; a client never does.
+- **Only the owner** sees a small **Owner** button (no key opens it). It opens one menu with:
+  1. **People:** everyone in the server, each switchable between **Player** and **Spectator**. New arrivals start as Player.
+  2. **Bots and drills:** Off / Dummies / 1 / 3 / 6 bots, and the ball-machine drills (Serve, Receive, Set, Spike, Block, Off).
+  3. **Tools:** Tuning, Hitbox editor, Heat map, Replay.
+- **The old keys are gone for everyone:** P (tuning), J (hitbox editor), G (heat map), H (replay), 4 (opponents), 5–9 and 0 (drills). The server
+  refuses those requests from anyone but the owner (`owner_only`).
+- **Everyone keeps** the game keys and the **Settings menu (M)**.
+- **Typing in chat never triggers a game key**, M included (the chat bar and any TextBox).
+- **Spectator:** off the team and off the court (the character stands still beside the court and can't touch the ball or act: server reason
+  `spectator`). A bot takes the slot at the next rally start. The spectator flies a free camera (WASD / Q / E, hold right mouse to look). If every
+  human spectates, the bots keep playing 6v6. Switching back to Player joins the team at the next rally start.
+
 ## 3. Mechanics — detailed spec
 
 > **Defence vs a full-power spike (human, 10:45 PM PST Nov 28):** "reacting to a full powered spike is impossible unless you predict". Digs come from **reading the hitter and committing early** (a pre-dive, an early move); the spike speed is right as it is. Bots must defend the same way, from visible cues only.

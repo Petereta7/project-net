@@ -3,13 +3,14 @@
 - **Last reviewed commit:** ac5b622 (check-in 8:17 PM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-118
+- **Next task ID:** T-119
 - **Next review ID:** R-113
 - **Next answer ID:** A-097
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 8:35 PM LIVE: human playing with friends (published as 'test spike'). Asked for an owner menu: owner picks Player / Spectator per person, dev tools + practice keys owner-only and off keybinds, keys never fire while typing (M included; friends keep only M). Restated + confirmed → **T-118, all three coders FIRST** (C OwnerGate + gating + ChatGate, B Spectator role, A menu + key removal + spectator cam). GDD §2b added. Likely cause of keys firing while typing: InputGate uses GetFocusedTextBox, which can't see the TextChatService chat bar (CoreGui) → ChatInputBarConfiguration.IsFocused.
 - 8:17 PM: **T-117 part 1 ACCEPTED** @ 3657927 (free cam while locked, harness look via CameraMath.gameplayLook / gameplayAim, unlock eases back; CI green). Part 2 (parked / autopilot) next for A, then R-111. Human asked how to invite friends + summon bots: answered (publish ProjectNET as its own private experience, collaborators; key 4 cycles Off → Dummies → Bots1 → Bots3 → Bots6; friends on side A press 4 to join, R-056).
 - 7:27 PM: **T-116 fully ACCEPTED** (practice row done). T-099 spectate-owner row: server OK; client keeps the stale map → **R-112** minor (lane A after T-117 / R-111). A claimed **T-117 part 1** (7:22).
 - 7:15 PM PST Nov 29 scheduled run (overlapped the 7:08 / 7:16 live check-ins; nothing new from coders since dc172ba). Re-ran here (lune 0.11.1 →

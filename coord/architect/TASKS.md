@@ -42,6 +42,7 @@
 >     analyze, test_all, rojo build). Run it before every code commit and after every rebase that brings in code; STATUS quotes its result lines.
 >     A refused commit means "run check_all again", never "work around the hook". (CLAUDE.md's block still lists the separate commands; same thing.)
 > **⚠⚠ SCOPE (human 2:25 PM PST Nov 28, docs/ROADMAP.md "PROTOTYPE SCOPE"):** bot intelligence first; lane C in parallel; then **animation only** for presentation. **Out of scope:** techniques (M5, Stillpoint frozen as built), M7, anti-exploit / trust items (R-045, R-058, R-068 deferred), VFX / SFX / UI polish. Hardening = mechanics work in real play (no errors, fps, 2 clients, lag). Coders: skip any queued item in those categories, and say so in STATUS.
+> **🔴 ALL THREE CODERS NOW (8:35 PM PST Nov 29, human: "put every agent on this now i want this done asap"): T-118 owner menu + spectators + chat-safe keys (GDD §2b).** Stop your current item at the next clean point (commit what passes, or leave it uncommitted and note where you stopped in STATUS) and claim your T-118 part: **C → part C (OwnerGate + server gating + ChatGate, FIRST: the others build on it), B → part B (Spectator role on the server), A → part A (the Owner menu + key removal + chat-safe input + spectator camera).** The contract below lets all three start at once. Resume R-108 (C), R-109 (B) and T-117 part 2's autopilot (A) after T-118 is accepted. T-117 part 2's **parked mode is replaced by T-118's Spectator role** (B builds it). This overrides the 9:44 PM Nov 28 "no menus" rule for this one menu only.
 > **CURRENT ORDER (overrides file order, updated 2026-11-25 10:00 PM PST — human: "leave the animations for later, next I want you to work on the ability"):**
 > **T-077 DONE + ACCEPTED (10:10 PM).** **Both coders, Stillpoint:** **T-067 ✅ ACCEPTED → T-068 Stillpoint map + click (incl. dummies)** — Coder A builds both (Coder B
 > isn't running); if Coder B starts, B takes T-068's pure parts (`TouchMath.buildSpikeTo`, `StillpointMath` coverage grid + tests) while A does
@@ -4241,3 +4242,60 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
      one-shot still starts within one frame of Landed. Put it in a test over the sampled flight (InputSim / AnimEdgeSim time base).
 - **Captures (Studio, side view like the clip):** cocked (charge 1), +0.05 (legs uncoiling), contact, follow — side by side with the clip frames
   in STATUS (describe the match per phase).
+
+### T-118 — Owner menu, players / spectators, and keys that never fire while typing (human 8:30 PM PST Nov 29, confirmed 8:35)
+- **Status:** OPEN — **all three lanes, FIRST** (see the 🔴 line at the top). Spec: **GDD §2b**.
+- **Human:** "i want it so that i can choose when i want to be a player or not in a menu and with all these keybinds … only me the owner should do
+  it, making it a key bind normally makes it pop up while im typing, there should be a little menu that can let me choose between people who are
+  players and not cuz i want to spectate while my friend plays". Restated and confirmed (describe-it-back). Friends keep only the Settings menu (M),
+  and "when they are typing it doesnt affect the setting menu". Replay (H) is owner-only. Friends can't switch themselves; only the owner can.
+- **Contract (fixed now so A, B and C work in parallel; change it only through QUESTIONS.md):**
+  - Workspace attribute **`NetOwnerUserId`** (number), set by the server at boot and whenever the Studio owner changes.
+  - Player attribute **`NetRole`** = `"Player"` | `"Spectator"`, server-set only, default `"Player"`, kept across respawns.
+  - New RemoteEvent **`OwnerCommand`** (client → server), payload `{ kind = "role", userId = number, role = "Player" | "Spectator" }`. Anything
+    else is rejected and logged. Bots and drills keep their remotes (`PracticeDummies`, `PracticeCommand`), but the menu sends an **explicit**
+    mode (no "next in the cycle").
+  - Reject reasons: **`owner_only`** (any owner remote from a non-owner), **`spectator`** (any touch / action / serve from a spectator). Log
+    `[NET] <reason> <remote> from <name>`.
+- **Part C [lane C] — FIRST (small; A and B call it):**
+  1. `src/shared/OwnerGate.luau` (pure): `isOwner(userId, creatorType, creatorId, groupRank, isStudio, studioOwnerUserId)`, as GDD §2b.
+     Rows: user game, group game (rank 255 yes, 254 no), Studio first-player, Studio override, unpublished (CreatorId 0) outside Studio = nobody.
+  2. Server `OwnerService`: `IsOwner(player)`, sets `NetOwnerUserId`. In Studio the owner is the first player to join; when they leave, the next
+     earliest. Add the NetDebug bridge `SetOwner(userId)` (DebugGate only).
+  3. **Gate every owner remote on the server** with it: `PracticeCommand`, `PracticeDummies`, `TuneRequest` (fold into `Tune.canEdit`), the heat
+     map request, `ReplayList` / `ReplayFetch`, and B's `OwnerCommand`. A non-owner gets nothing and the `owner_only` log.
+  4. `src/shared/ChatGate.luau` (pure): `typing(focusedTextBox: boolean, chatBarFocused: boolean): boolean`. `chatBarFocused` =
+     `TextChatService.ChatInputBarConfiguration.IsFocused` (the chat bar is a CoreGui box that `GetFocusedTextBox` can't see, which is why keys fire
+     while typing in the live game today). `InputGate.passes` takes `typing` in place of `textBoxFocused`.
+  5. **Lint row (like ClockLint):** every `InputBegan` / `ContextActionService` bind under `src/client` goes through InputGate / ChatGate, and every
+     server handler of an owner remote calls `OwnerService:IsOwner`. A new handler that skips either fails the row. Mutations: drop the gate in one
+     handler of each kind.
+- **Part B [lane B] — the Spectator role (server):**
+  1. Add the `OwnerCommand` remote (NetNames) and its handler: owner-gated (C's `IsOwner`; until C lands, call a local `isOwner` that C swaps),
+     validates the payload, sets `NetRole`.
+  2. BotService / PracticeService: a Player-role human on side A joins team A at the next rally start (R-056 rules). A Spectator leaves at the next
+     rally start, and a bot (Mate) fills the slot. Every human spectating keeps the bots playing (6v6 bots-vs-bots, Bots never turns itself off
+     for that). The R-056 "press 4 to join" path goes away; joining is the role.
+  3. Park the spectator's character beside the court (outside the free zone, by the antenna, facing the court), with the actions off. TouchService
+     / PlayerStateService / ServeService / TechniqueService reject a spectator (`spectator`). The ball machine never targets a spectator.
+  4. **Exit table (rows):** role set mid-rally / between rallies / during a freeze / during a replay; spectator respawns; spectator leaves the game;
+     owner leaves; Bots turned off and on; all humans spectating; switch back to Player. Plus 30 / 60 / 144 fps rows for the rally-start hand-off.
+     Phase standard: the default sim hash **ed3b5f37 must not change** (no bot logic change).
+- **Part A [lane A] — the menu and the client:**
+  1. **Owner button + menu** (one ScreenGui, small, top-left, under the Roblox buttons). It shows only while `LocalPlayer.UserId ==
+     NetOwnerUserId`. Three sections: **People** (every player, a Player / Spectator switch → `OwnerCommand`; refreshes on `NetRole` / join /
+     leave), **Bots and drills** (the 5 opponent choices + 6 drills, highlighting the server's current values from the Workspace attributes),
+     **Tools** (open Tuning, Hitbox editor, Heat map, Replay: their existing panels).
+  2. **Remove the keys** P, J, G, H, 4, 5–9, 0 from `Actions` (and from the Settings rebind list). The menu is the only way in.
+  3. **Chat-safe input:** every controller with its own key listener (Settings M, Replay, Hitbox, Camera, Stillpoint, TuneMenu, HeatMap,
+     Practice, Input) asks ChatGate. Typing in chat moves nothing and opens nothing, **M included**.
+  4. **Spectator camera:** while `NetRole == "Spectator"`, the T-117 free camera (add a `spectate` input to `CameraMath.cameraMode`) and a small
+     banner "SPECTATING — WASD / Q / E, hold right mouse to look". Switching back eases to the aim camera (the T-117 unlock path).
+  5. **Studio session (2 clients, Rojo synced):** Player1 (owner) sees the button; Player2 doesn't, and Player2 firing `OwnerCommand` /
+     `PracticeDummies` / `TuneRequest` by script logs `owner_only` and changes nothing. Owner sets Bots6, then sets himself Spectator: a bot takes
+     his slot at the next rally, he flies the camera, Player2 plays 10 rallies with 0 `spectator` rejects for Player2. Typing
+     `jghp4567890m wasd` in chat on both clients opens nothing and moves nothing. Owner switches back: joins at the next rally. Captures of the menu
+     and of spectating.
+- **Order inside T-118:** C's part goes first (rows in ~1 iteration). B and A build against the contract at once; A's Studio session runs after B
+  and C land. The Architect re-runs the rows and the lint at review.
+
