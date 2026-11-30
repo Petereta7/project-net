@@ -62,8 +62,19 @@ local function heldSourceOk(src: string): (boolean, string)
 		return false, "no NetBots rigs"
 	end
 	local render = between(src, "local function renderHeldBalls", "\nend\n")
-	if not string.find(render, "HeldBalls.holders(holdCandidates(), holdRoot, isHolding)", 1, true) then
+	-- R-035: the holder test is isHolding minus our own held ball while our predicted toss overrides it
+	if not string.find(render, "HeldBalls.holders(holdCandidates(), holdRoot, drawsHeld)", 1, true) then
 		return false, "renderHeldBalls skips HeldBalls.holders"
+	end
+	if
+		not string.find(
+			render,
+			"return isHolding(character) and not (ownTossOverride and character == own)",
+			1,
+			true
+		)
+	then
+		return false, "drawsHeld is not isHolding minus the own-toss override"
 	end
 	if string.find(render, "Players:GetPlayers()", 1, true) then
 		return false, "renderHeldBalls loops Players itself"

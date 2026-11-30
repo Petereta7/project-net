@@ -89,6 +89,8 @@ local EMPTY: PoseMath.JointPose = table.freeze({})
 local LEG_JOINTS = { "LeftHip", "LeftKnee", "LeftAnkle", "RightHip", "RightKnee", "RightAnkle" }
 local WRITE_EPSILON = 1e-3 -- CFrame.FuzzyEq tolerance: "the joint still holds what we wrote last frame"
 local SERVE_HOLD_ATTRIBUTE: AnimSource.AttrName = "NetServeHold" -- T-070: set by ServeService while the character holds the serve ball
+-- R-035: the server refused our serve toss (ActionController.TossRefused); the local toss pose ends on the next step.
+local ownTossRefused = false
 
 type Pose = PoseMath.Pose
 -- add: applied on top of the result (Transform x add), e.g. sprint lean. rootPre (T-109 part 2): the Root joint's
@@ -1045,9 +1047,11 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 				(now - tossShot.start) * (tossShot.speed or 1),
 				releaseAt,
 				Tune.get("Anim.ServeTossRefuseGrace"),
-				st.source:getAttribute(SERVE_HOLD_ATTRIBUTE) == true
+				st.source:getAttribute(SERVE_HOLD_ATTRIBUTE) == true,
+				ownTossRefused -- R-035: the server's refusal ends it at once; the grace stays the fallback
 			)
 		then
+			ownTossRefused = false
 			st.oneShot = nil
 			st.holdFrom = st.output
 			st.holdSwitch = now
@@ -1723,7 +1727,14 @@ function BodyAnimator:Init() end
 
 -- AnimSource:live-begin (live hooks: the local player's PoseEvent / Jumping, the live broadcast)
 function BodyAnimator:Start()
+	-- R-035: the server refused our serve toss: the toss pose ends on the next step (PoseMath.tossRefusedExit).
+	ActionController.TossRefused:Connect(function()
+		ownTossRefused = true
+	end)
 	ActionController.PoseEvent:Connect(function(name: string)
+		if name == "ServeToss" or name == "JumpServeToss" then
+			ownTossRefused = false -- a new toss: an older refusal is not about it
+		end
 		local character = player.Character
 		local st = character and getState(character)
 		if st then

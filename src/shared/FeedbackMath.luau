@@ -10,8 +10,8 @@
 --
 -- Touch broadcasts: a BallTrajectory is a player touch when it carries a toucher and the echoed requestTime (the server
 -- sets requestTime only for accepted TouchRequests; net bounces, tape deflections, antenna drops, practice / debug
--- launches have none). The hitter's own touch plays at prediction time, so its echo (same toucher + requestTime) is
--- skipped; everyone else's touch plays when the broadcast arrives.
+-- launches have none; R-035: a player's serve toss carries one but is never a touch). The hitter's own touch plays at
+-- prediction time, so its echo (same toucher + requestTime) is skipped; everyone else's touch plays when the broadcast arrives.
 
 local Config = require("./Config")
 
@@ -65,13 +65,16 @@ end
 -- Is this BallTrajectory payload a player touch that should play now? Removes a matched request time (each echo
 -- is suppressed once).
 function FeedbackMath.shouldPlayTouch(
-	payload: { toucher: number?, requestTime: number? },
+	payload: { toucher: number?, requestTime: number?, kind: string? },
 	localUserId: number,
 	played: Played
 ): boolean
 	local requestTime = payload.requestTime
 	if payload.toucher == nil or requestTime == nil then
 		return false -- bounce / tape / drop / launch, not a touch
+	end
+	if payload.kind == "Toss" or payload.kind == "JumpToss" then
+		return false -- R-035: a player's serve toss echoes its press time too, but it is not a contact
 	end
 	if payload.toucher ~= localUserId then
 		return true

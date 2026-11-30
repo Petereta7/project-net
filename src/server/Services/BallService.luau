@@ -188,15 +188,18 @@ end
 -- `requestTime` (R-004/R-005): set for player touches = the request's raw clientTime. It is echoed to clients so
 -- the hitter recognises the answer, and marks the trajectory as issued now (touches before now are stale).
 -- nil for practice/debug launches: issued at traj.t0. `serve` (T-048): true for a serve's trajectory.
+-- `issuedAt` (R-035): overrides "issued now" for a path its toucher already drew from earlier (a predicted serve toss
+-- starts at the press: issued at its t0, so the tosser's own serve hit is never `stale` against it).
 function BallService:SetTrajectory(
 	traj: Trajectory,
 	kind: Types.TouchKind,
 	toucher: number?,
 	requestTime: number?,
-	serve: boolean?
+	serve: boolean?,
+	issuedAt: number?
 )
-	local issuedAt = if requestTime then GameClock.now() else traj.t0
-	setState(traj, kind, toucher, traj.t0, issuedAt, requestTime, serve)
+	local issued = issuedAt or if requestTime then GameClock.now() else traj.t0
+	setState(traj, kind, toucher, traj.t0, issued, requestTime, serve)
 	BallService.Changed:Fire(kind, toucher, serve == true)
 end
 

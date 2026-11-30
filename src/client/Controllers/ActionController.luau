@@ -82,6 +82,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 
 local BlockReveal = require(ReplicatedStorage.Shared.BlockReveal)
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -117,6 +118,8 @@ export type TouchReport = {
 ActionController.TouchReport = Signal.new() :: Signal.Signal<TouchReport>
 -- T-044: a local one-shot animation to play now (BodyAnimator).
 ActionController.PoseEvent = Signal.new() :: Signal.Signal<string>
+-- R-035: the server refused our serve toss (TouchRejected kind Toss / JumpToss); BodyAnimator ends the toss pose.
+ActionController.TossRefused = Signal.new() :: Signal.Signal<()>
 
 local function reportRequest(kind: string, charge: number, power: number, timing: number?, clientTime: number)
 	ActionController.TouchReport:Fire({
@@ -890,13 +893,40 @@ local function releaseSet()
 	InputLogic.armSet(st, t, charge, back, Tune.get("Set.BufferTime"))
 end
 
+-- R-035: the standing root Y our toss is built at, the server's way (ServeService groundedRoot): a ray down hip + half +
+-- Serve.TossGroundSlack from our root, characters and bot rigs excluded, collidable parts only.
+local function tossStandY(humanoid: Humanoid, root: BasePart): number
+	local hip, half = humanoid.HipHeight, root.Size.Y / 2
+	local exclude: { Instance } = {}
+	for _, p in Players:GetPlayers() do
+		if p.Character then
+			table.insert(exclude, p.Character)
+		end
+	end
+	local bots = Workspace:FindFirstChild("NetBots")
+	if bots then
+		table.insert(exclude, bots)
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = exclude
+	params.RespectCanCollide = true
+	local origin = root.Position
+	local hit = Workspace:Raycast(
+		origin,
+		Vector3.new(0, -(hip + half + Tune.get("Serve.TossGroundSlack")), 0),
+		params
+	)
+	return TouchMath.tossStandY(origin.Y, if hit then hit.Position.Y else nil, hip, half)
+end
+
 -- T-072: carry out what InputLogic decided (sends, fires / arms, poses, logs).
 local function applyEffects(fx: { string })
 	for _, e in fx do
 		if e == "TossJump" or e == "TossFloater" then
 			-- R-043: our root + press time, so the server builds the toss where we stand and face.
-			local _, tossRootPart = getHumanoid()
-			if tossRootPart then
+			local tossHumanoid, tossRootPart = getHumanoid()
+			if tossHumanoid and tossRootPart then
 				local jump = e == "TossJump"
 				local payload: Types.ServeTossPayload = {
 					kind = if jump then "Jump" else "Floater",
@@ -905,6 +935,17 @@ local function applyEffects(fx: { string })
 				}
 				tossRemote:FireServer(payload) -- T-048 / T-049
 				print(`[NET] Serve toss sent ({payload.kind})`)
+				-- R-035: draw the toss now, the server's builder from our root at the press (it starts there too).
+				BallRenderer:PredictToss(
+					TouchMath.buildToss(
+						payload.root,
+						tossStandY(tossHumanoid, tossRootPart),
+						payload.kind,
+						payload.clientTime
+					),
+					payload.clientTime,
+					if jump then "JumpToss" else "Toss"
+				)
 				ActionController.PoseEvent:Fire(if jump then "JumpServeToss" else "ServeToss") -- T-070
 			end
 		elseif e == "TryServe" then
@@ -1241,6 +1282,9 @@ end
 
 local function onRejected(payload: Types.TouchRejectedPayload)
 	print(`[NET] Touch rejected {payload.kind}: {payload.reason}`)
+	if type(payload) == "table" and (payload.kind == "Toss" or payload.kind == "JumpToss") then
+		ActionController.TossRefused:Fire() -- R-035 / R-139: the toss pose ends at once (BodyAnimator)
+	end
 	if type(payload) == "table" and type(payload.clientTime) == "number" then
 		restoreDisarmed(payload.clientTime, tostring(payload.kind)) -- R-100
 		answerDiveSet({ accepted = false, kind = tostring(payload.kind), clientTime = payload.clientTime })

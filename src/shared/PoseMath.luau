@@ -1710,8 +1710,8 @@ end
 -- the toss is sent; ServeService can refuse it silently, and then NetServeHold stays true and the ball stays on the
 -- palm. `elapsed` = seconds since the one-shot started (tuned clock), `releaseAt` = the release key on that clock
 -- (PoseMath.shotOffset), `grace` = Anim.ServeTossRefuseGrace (one round trip), `stillHolding` = NetServeHold now,
--- `refused` = a refusal message for this toss arrived (none is sent yet: R-035). true = end the one-shot now and blend
--- back to the ServeHold hold from what is on screen.
+-- `refused` = a refusal message for this toss arrived (R-035: TouchRejected kind Toss / JumpToss). true = end the
+-- one-shot now and blend back to the ServeHold hold from what is on screen.
 function PoseMath.tossRefusedExit(
 	elapsed: number,
 	releaseAt: number,

@@ -29,6 +29,13 @@
 -- drawn track (next touch, practice launch, prediction) cancels it at once. The dead ball is never "in flight", so
 -- it is not touchable and the landing marker stays hidden.
 
+-- R-035 the local serve toss is predicted too: ActionController builds it with TouchMath.buildToss (the server's builder,
+-- started at the press) and calls PredictToss, which draws it at once with no server path under it and hides our own
+-- held ball (HeldBalls.ownTossOverride, until NetServeHold goes false). The server's toss echoes requestTime = our
+-- clientTime -> "[NET] Reconcile Toss: correction X studs". A refusal (TouchRejected kind Toss / JumpToss, reason
+-- toss_*) or the timeout cancels it: with no server path the prediction is hidden (Reconcile.tossCancelTarget) and the
+-- held ball comes back, log "[NET] Prediction cancelled (rejected toss_not_grounded): hiding the predicted toss".
+
 -- T-048 held serve ball (R-143: Players' characters and the bots' rigs in Workspace.NetBots): every character with the attribute NetServeHold = true gets a cosmetic ball drawn at its
 -- TouchMath.serveCarryPoint (T-070: on the ServeHold pose's left palm), one pooled part per holder, removed when the
 -- attribute goes false. The real ball is cleared by the server while someone holds. GetToucher tells ActionController
@@ -211,9 +218,17 @@ local function isHolding(character: Model): boolean
 	return character:GetAttribute(HOLD_ATTRIBUTE) == true
 end
 
+-- R-035: our toss is predicted, so our held ball is not drawn (HeldBalls.ownTossOverride) until the hold clears.
+local ownTossOverride = false
+
 local function renderHeldBalls()
 	local seen: { [Model]: boolean } = {}
-	for _, h in HeldBalls.holders(holdCandidates(), holdRoot, isHolding) do
+	local own = Players.LocalPlayer.Character
+	ownTossOverride = HeldBalls.ownTossOverride(ownTossOverride, own ~= nil and isHolding(own))
+	local function drawsHeld(character: Model): boolean
+		return isHolding(character) and not (ownTossOverride and character == own)
+	end
+	for _, h in HeldBalls.holders(holdCandidates(), holdRoot, drawsHeld) do
 		local character = h.character
 		seen[character] = true
 		local part = heldBalls[character]
@@ -328,6 +343,7 @@ end
 
 local function hide()
 	authoritative, drawn, pending, blend = nil, nil, nil, nil
+	ownTossOverride = false -- R-035: a cleared ball ends our toss prediction's override too
 	dead, deadFor = nil, nil
 	reveal, revealFor = nil, nil
 	drawDelay = 0
@@ -459,8 +475,15 @@ local function cancelPrediction(reason: string)
 		return
 	end
 	pending = nil
-	print(`[NET] Prediction cancelled ({reason}): blending back to the server path`)
+	ownTossOverride = false -- R-035: a cancelled toss gives the held ball back
 	local auth = authoritative
+	if Reconcile.tossCancelTarget(auth ~= nil) == "hide" then
+		-- R-035: no server path under the prediction (a predicted toss): no ghost ball stays drawn
+		print(`[NET] Prediction cancelled ({reason}): hiding the predicted toss`)
+		hide()
+		return
+	end
+	print(`[NET] Prediction cancelled ({reason}): blending back to the server path`)
 	if auth then
 		blendTo(auth)
 	end
@@ -711,6 +734,23 @@ function BallRenderer:Predict(traj: Trajectory, clientTime: number, kind: Types.
 			os.clock()
 		)
 	)
+end
+
+-- R-035: draw our predicted serve toss `traj` (TouchMath.buildToss from our root at the press `clientTime`; kind "Toss"
+-- or "JumpToss") at once. Unlike Predict there is no server path under it (the server cleared the ball while we held
+-- it); our held ball is hidden until NetServeHold goes false or the prediction is cancelled. No contact feedback: a
+-- toss is not a touch.
+function BallRenderer:PredictToss(traj: Trajectory, clientTime: number, kind: Types.TouchKind)
+	blend = nil
+	reveal, revealFor = nil, nil
+	dead, deadFor = nil, nil
+	drawDelay = 0
+	drawn = newTrack(traj, kind, Players.LocalPlayer.UserId)
+	local sentAt = os.clock()
+	pending = { clientTime = clientTime, kind = kind, sentAt = sentAt }
+	ownTossOverride = true
+	ball.Parent = Workspace
+	print(string.format("[NET] Predicted %s at clientTime %.3f (frame clock %.4f)", kind, clientTime, sentAt))
 end
 
 -- R-072 follow-up: how far behind real time the ball is drawn this frame (s; 0 near the local player).

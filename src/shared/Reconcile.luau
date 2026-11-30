@@ -9,6 +9,13 @@
 local Reconcile = {}
 
 -- Classic smoothstep 3x^2 - 2x^3 on x clamped to 0..1.
+-- R-035: where a cancelled prediction (rejected / timed out) goes. With a server path (`authoritative`) the drawn
+-- ball blends back to it; without one (a predicted serve toss: the server cleared the ball while it was held) the
+-- prediction is hidden, so no ghost toss stays drawn, and the held ball shows again.
+function Reconcile.tossCancelTarget(authoritative: boolean): "hide" | "server"
+	return if authoritative then "server" else "hide"
+end
+
 function Reconcile.smoothstep(x: number): number
 	local u = math.clamp(x, 0, 1)
 	return u * u * (3 - 2 * u)

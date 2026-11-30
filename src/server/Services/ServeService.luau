@@ -21,6 +21,13 @@
 -- TouchMath.floaterTossVelocity (Toss feel, T-080 drifts into the hand). Log "[NET] Serve toss Floater by <name>
 -- p0=(...) v0=(...) grounded=state|ray".
 -- Only the server may then hit it (TouchService, kind "Serve").
+-- R-035: a Player's toss is predicted by its client (BallRenderer:PredictToss, same builder TouchMath.buildToss), so it
+-- starts at the press: t0 = TouchMath.tossStart(clientTime) (clamped to now - Net.MaxRewind .. now), the broadcast echoes
+-- requestTime = clientTime (the tosser's "our answer" blend path), and it is issued at t0 (the tosser drew it from
+-- there; nobody else may touch a toss). Every refusal of a Player's toss with a finite clientTime answers
+-- Net.TouchRejected { kind = "Toss" | "JumpToss", clientTime, reason = toss_waiting | toss_kind | toss_not_holding |
+-- toss_replay | toss_spectator | toss_rate | toss_not_grounded } (the client hides the prediction, the held ball comes
+-- back and the toss pose ends). Bots keep t0 = receipt and no requestTime (their serve timing is unchanged).
 -- T-049 jump serve: { kind = "Jump" } (RMB), same checks; trajectory kind "JumpToss" (Toss feel), v0 =
 -- TouchMath.jumpToss(p0, root facing): apex at Serve.JumpTossApexY, Serve.JumpTossForward ahead. Only the server may
 -- then hit it, with a Spike / Feint in the air (TouchService; foot fault from the last grounded root X).
@@ -36,19 +43,21 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local Config = require(ReplicatedStorage.Shared.Config)
+
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Net = require(ReplicatedStorage.Shared.Net)
 local ReplayStore = require(ReplicatedStorage.Shared.ReplayStore)
 local ServeHold = require(ReplicatedStorage.Shared.ServeHold)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
-local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local BallService = require(script.Parent.BallService)
 local PlayerStateService = require(script.Parent.PlayerStateService)
 local RoleService = require(script.Parent.RoleService)
 local RootReportService = require(script.Parent.RootReportService)
 local Actors = require(script.Parent.Parent.Actor)
+local Types = require(ReplicatedStorage.Shared.Types)
 
 type Actor = Actors.Actor
 
@@ -106,7 +115,7 @@ local function groundedRoot(player: Actor): (BasePart?, number, string?)
 	if not ok then
 		return nil, 0, nil
 	end
-	local standY = if hit then hit.Position.Y + hip + half else origin.Y
+	local standY = TouchMath.tossStandY(origin.Y, if hit then hit.Position.Y else nil, hip, half)
 	return root, standY, how
 end
 
@@ -183,27 +192,48 @@ local function onToss(player: Actor, payload: unknown, waitStart: number?)
 	if type(payload) ~= "table" then
 		return
 	end
+	local p = payload :: { [any]: unknown }
+	local clientTime: number? = if type(p.clientTime) == "number" and finite(p.clientTime :: number)
+		then p.clientTime :: number
+		else nil
+	local asPlayer = Actors.asPlayer(player)
+	-- R-035: the tosser's client predicted this toss; tell it why it is refused (Players only, a finite clientTime).
+	local function refuse(reason: string)
+		if asPlayer and clientTime then
+			local answer: Types.TouchRejectedPayload = {
+				kind = if p.kind == "Jump" then "JumpToss" else "Toss",
+				clientTime = clientTime,
+				reason = reason,
+			}
+			Net.TouchRejected():FireClient(asPlayer, answer)
+		end
+	end
 	if waitStart == nil and groundWaiting[player] then
+		refuse("toss_waiting")
 		return -- a toss is already waiting for the ground check
 	end
-	local kind = (payload :: { [any]: unknown }).kind
+	local kind = p.kind
 	if kind ~= "Floater" and kind ~= "Jump" then
+		refuse("toss_kind")
 		return
 	end
 	if not state.holding[player] then
+		refuse("toss_not_holding")
 		return
 	end
-	local asPlayer = Actors.asPlayer(player)
 	if asPlayer and asPlayer:GetAttribute(ReplayStore.ATTRIBUTE) == true then
 		print(`[NET] Serve toss refused: {Actors.name(player)} in a replay`) -- T-086
+		refuse("toss_replay")
 		return
 	end
 	if RoleService:Refuse(asPlayer, "ServeToss") then
+		refuse("toss_spectator")
 		return -- T-118: a spectator serves nothing
 	end
 	local t = now()
 	local last = state.lastToss[player]
 	if last and t - last < TOSS_MIN_INTERVAL then
+		refuse("toss_rate")
 		return
 	end
 	local root, standY, how = groundedRoot(player)
@@ -218,13 +248,13 @@ local function onToss(player: Actor, payload: unknown, waitStart: number?)
 			return
 		end
 		print(`[NET] Serve toss refused: {Actors.name(player)} not grounded`)
+		refuse("toss_not_grounded")
 		return
 	end
 	if waitStart then
 		how = string.format("%s after %.0f ms", how or "?", (t - waitStart) * 1000)
 	end
 	-- R-043: the client's root (untrusted: type, finite, then the resolver's distance / facing check).
-	local p = payload :: { [any]: unknown }
 	local claimed: CFrame? = nil
 	if typeof(p.root) == "CFrame" then
 		local c = p.root :: CFrame
@@ -233,9 +263,6 @@ local function onToss(player: Actor, payload: unknown, waitStart: number?)
 			claimed = c
 		end
 	end
-	local clientTime: number? = if type(p.clientTime) == "number" and finite(p.clientTime :: number)
-		then p.clientTime :: number
-		else nil
 	local based = root.CFrame
 	local resolver = resolveTossRoot
 	if resolver then
@@ -249,17 +276,15 @@ local function onToss(player: Actor, payload: unknown, waitStart: number?)
 	end
 	state.lastToss[player] = t
 	ServeService:TakeBall(player)
-	local origin = TouchMath.serveTossOrigin(based, standY)
-	local p0 = TouchMath.serveHoldPoint(origin)
 	local jump = kind == "Jump"
-	local v0 = if jump
-		then TouchMath.jumpToss(p0, origin.LookVector)
-		else TouchMath.floaterTossVelocity(origin)
-	local g, k = BallSim.feelFor("Toss")
+	-- R-035: a Player's toss starts at its (clamped) press time, the path its client already draws; a bot's at receipt.
+	local t0 = if asPlayer then TouchMath.tossStart(clientTime, t, Config.Net.MaxRewind) else t
+	local traj = TouchMath.buildToss(based, standY, kind :: string, t0)
+	local p0, v0 = traj.p0, traj.v0
 	state.live = { player = player, faulted = false }
 	print(
 		string.format(
-			"[NET] Serve toss %s by %s p0=(%.2f, %.2f, %.2f) v0=(%.3f, %.3f, %.3f) grounded=%s",
+			"[NET] Serve toss %s by %s p0=(%.2f, %.2f, %.2f) v0=(%.3f, %.3f, %.3f) grounded=%s t0=now-%.3f",
 			kind,
 			Actors.name(player),
 			p0.X,
@@ -268,13 +293,19 @@ local function onToss(player: Actor, payload: unknown, waitStart: number?)
 			v0.X,
 			v0.Y,
 			v0.Z,
-			how or "?"
+			how or "?",
+			t - t0
 		)
 	)
+	-- R-035: echo the press time to the tosser (its prediction's answer); issued at t0 (the tosser saw it from there).
+	local requestTime = if asPlayer then clientTime else nil
 	BallService:SetTrajectory(
-		Trajectory.new(p0, v0, t, nil, g, k),
+		traj,
 		if jump then "JumpToss" else "Toss",
-		Actors.userId(player)
+		Actors.userId(player),
+		requestTime,
+		nil,
+		if requestTime then t0 else nil
 	)
 end
 

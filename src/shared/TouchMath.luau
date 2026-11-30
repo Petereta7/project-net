@@ -1774,6 +1774,36 @@ function TouchMath.serveTossOrigin(root: CFrame, standY: number?): CFrame
 	return root + Vector3.new(0, standY - root.Position.Y, 0)
 end
 
+-- R-035: the standing root Y a toss is built at: the floor hit's Y + hip + half when the downward ray (length hip +
+-- half + Serve.TossGroundSlack) hit something, else the root's own Y. ServeService (from the reported root) and the
+-- tossing client (its own root) both use it, so the predicted toss starts where the server's does.
+function TouchMath.tossStandY(rootY: number, floorHitY: number?, hip: number, half: number): number
+	return if floorHitY then floorHitY + hip + half else rootY
+end
+
+-- R-035: when a player's toss starts on the server's clock: the press time `clientTime` (untrusted; nil or not
+-- finite -> `now`) clamped to [now - maxRewind, now], like a touch's rewound time. The tosser drew its predicted
+-- toss from the press, so the server's path is the same path (no correction for one trip of the ball's flight).
+function TouchMath.tossStart(clientTime: number?, now: number, maxRewind: number): number
+	if clientTime == nil or clientTime ~= clientTime or math.abs(clientTime) == math.huge then
+		return now
+	end
+	return math.clamp(clientTime, now - maxRewind, now)
+end
+
+-- R-035: the serve toss path, one builder for the server (ServeService) and the tosser's prediction (ActionController):
+-- from `based` (the trusted root) lifted to `standY` (serveTossOrigin), starting at serveHoldPoint at `t0`; v0 =
+-- jumpToss along the origin's facing for "Jump", floaterTossVelocity otherwise; the Toss ball feel.
+function TouchMath.buildToss(based: CFrame, standY: number?, kind: string, t0: number): Trajectory.Trajectory
+	local origin = TouchMath.serveTossOrigin(based, standY)
+	local p0 = TouchMath.serveHoldPoint(origin)
+	local v0 = if kind == "Jump"
+		then TouchMath.jumpToss(p0, origin.LookVector)
+		else TouchMath.floaterTossVelocity(origin)
+	local g, k = BallSim.feelFor("Toss")
+	return Trajectory.new(p0, v0, t0, nil, g, k)
+end
+
 -- T-048: the serve's horizontal direction: the flat `aim` (character facing `look` if the aim is vertical), yaw
 -- clamped to +-Serve.MaxYawDegrees around straight across (-side x X). An aim pointing back (or exactly sideways)
 -- goes straight across.
