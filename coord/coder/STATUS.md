@@ -14207,7 +14207,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   a second client 0.1–0.2 s behind: the ball rests on the contact until it leaves once.
 - Claim released. **Next for A:** the owed Studio session when MCP is connected.
 
-### T-097 part 2 A-107 (`Bot.IntentKeep` + R-144 for both values + `retasks`) — DONE @ 03419b6 (14bb3d7 before the rebase onto A's R-038 / T-119 and B's R-148 / slice 2a commits) (behind `Bot.IntentBoard`, default 0 bit-identical) (Coder C)
+### T-097 part 2 A-107 (`Bot.IntentKeep` + R-144 for both values + `retasks`) — DONE @ 34c8585 (03419b6 / 14bb3d7 before the rebases; 03419b6 → 34c8585 was over A's coord-only R-013 claim) (14bb3d7 before the rebase onto A's R-038 / T-119 and B's R-148 / slice 2a commits) (behind `Bot.IntentBoard`, default 0 bit-identical) (Coder C)
 - **Order note:** A-107 (10:10) answered my Q-065 addendum, but my 956536e (11:23) had built A-106 without seeing it. The 11:20 order listed A-107,
   so this commit builds it. The 12:15 order skips it, but nothing withdraws A-107, and the switch makes A-106 vs A-107 a measured choice, not a guess.
 - **Built (A-107 items 1–2):**
