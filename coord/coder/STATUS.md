@@ -13000,3 +13000,59 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Note (pre-existing, not fixed):** a player who leaves and rejoins the same server while the old slot's write is still in flight can load
   the older stored copy before that write lands. Rare; say if you want an R for it.
 - **Studio:** none needed (pure rows; DataStore is session-only in Studio). Studio MCP not connected; T-117 part 2 session still owed.
+
+### A-096 cross-dig re-measure — MEASURED @ SHA_PENDING: the cross is dug now (46.8 → 73.6 %); the leak left is the deep ball to the hitter's own side → Q-063 (Coder B)
+- **Order:** A-096 (B: R-109 → R-110 → the cross-dig re-measure with `tools/line_defence`, same reads). Both are in, so this is the re-measure.
+  Measurement only: no `src/` or `tests/` change, default hash unchanged.
+- **Tool (`tools/line_defence`, lane B):**
+  - The depth-bin table and the defence-at-contact table now print for the **cross** too, not only the line.
+  - Groups are killed / dug / other, with two new columns: the nearest defender's distance and the last read cell's distance to the landing.
+  - New table: **deep cross (depth ≥ 48) by landing Z**, signed so + is the hitter's side.
+  - It only reads logs, so it has no rows.
+- **Runs:** `sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --against <R-110 baseline 743bc63>` on b56827f.
+  - Hashes **325026de** / f047a336 / 654b1e99 / 1d4da65f. These are R-110's accepted defaults, reproduced exactly; the phase-mean table is identical to R-110's.
+  - "Before" = the same tool on R-110's baseline logs (35da05bb, 4 phases).
+  - 0 missing seeds.
+- **First-ball pin attacks, 4 phases pooled:**
+
+  | class | tree | n | kill % | tool % | block played % | dug % |
+  |---|---|---|---|---|---|---|
+  | line | 35da05bb (before R-110) | 698 | 62.6 | 18.1 | 17.2 | 2.1 |
+  | line | **325026de (now)** | 778 | 66.5 | 10.3 | 13.8 | 9.5 |
+  | cross | 35da05bb | 6816 | 40.4 | 5.2 | 7.6 | 46.8 |
+  | cross | **325026de** | 7030 | **14.5** | 5.0 | 6.9 | **73.6** |
+
+  (A-085 step 2 on ed3b5f37, phase 0 only: cross 1604 at 36.0 % dug.)
+- **Cross by landing depth** ((kill + tool) % before → after):
+
+  | depth | [6,12) | [12,18) | [18,24) | [24,30) | [30,36) | [36,42) | [42,48) | [48,54) | [54,60) |
+  |---|---|---|---|---|---|---|---|---|---|
+  | n now | 2093 | 1143 | 1259 | 346 | 284 | 280 | 279 | 257 | **1089** |
+  | (kill + tool) % before | 84.7 | 9.2 | 8.6 | 20.3 | 27.5 | 29.0 | 33.8 | 31.9 | 78.5 |
+  | (kill + tool) % now | **1.5** | 2.7 | 6.8 | 7.2 | 27.5 | 30.0 | 30.1 | 30.0 | **80.5** |
+
+  R-110 fixed the short sharp cross, which was the biggest leak (2019 attacks at 85 % → 1.5 %). The deep end did not change.
+- **Deep cross by landing Z** (now; the same before):
+  - Z −30…−6 (the other side): 0 % killed. The nearest defender is `deep` or `mid`.
+  - Z 0…+12: 32–57 % killed.
+  - **Z +12…+24, the hitter's own side:** **970 attacks, 94 % killed**. The nearest defender is ~29 studs away, the `line` spot at depth 32, |Z| 29 (63 %).
+  - That is **~911 of ~1970 first-ball pin kills (46 %)**. The next leak is the short line: 485 at depth [6, 12), ~430 kills, which the block decides (A-085 step 2).
+  - Flight p50 is 0.58 s, so a body at depth ~50 on that side would reach most of these.
+- **Reading:** the tool's "cross" is everything outside |Z| ≥ 24 on the hitter's side, so this cell is really a **deep seam down the hitter's own
+  side, over the block**.
+  - `readDefence` puts `deep` / `mid` in `open(x)`, the Z outside the block's shadow. My hypothesis: the shadow marks this deep seam as covered,
+    but the ball goes over the block.
+  - I haven't measured that yet: the probe doesn't log the block span. Q-063 proposes measuring it first, then the fix.
+  - `readDefence` is in C's T-097 part 2 set (A-100), so I didn't touch it.
+- **Also seen (not a bug, for the record):** `stuff-blocked 0.0 %` in every report since at least 35da05bb (A-085 step 2's table on
+  ed3b5f37 had 42 % of line shots stuffed).
+  - Phase 0 has 619 block touches. 305 go back toward the attacker, and **every one is covered and played** (R-108 + R-110's cover window).
+  - The 314 that go into the blocker's own side are the only rally-ending blocks (281, all Out → the attacker's point).
+  - So the attackers cover every rebound; the block itself still works.
+- **Checks:** `[check_all] PASS: all 5 checks` (quoted in the commit run below).
+- **Studio:** none (offline diagnostic).
+- **Clone note:** still working in the worktree `C:\Users\Ahmet\Documents\project-net-b-wt2` (the OneDrive clone can't check out). Pushed with `git push origin HEAD:main`; no history rewritten.
+  - The T-113 commit hook runs in the OneDrive clone, which has a stray untracked `.github/workflows/live-report.yml`, so a plain commit is
+    always refused there. I used the sanctioned `lune run tools/check_all && git commit` chain every time.
+- Claim released. **Next for B:** R-131 (4:20 AM order). Q-063 step 1 after it, if the Architect agrees, and re-measured once C flips
+  `Bot.IntentBoard` to 1 (A-101): the board replaces the reads this cell depends on.

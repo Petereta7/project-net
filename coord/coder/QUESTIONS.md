@@ -1016,3 +1016,23 @@
   cell** I gate on the ball's own time there (its receive point by `tR - 0.1`, or a dive on that path), which is what commitDefence already
   uses: the ball, not the spot, is what has to be met. **Proposed:** keep `tR - 0.1` for spike-lane cells; use the contact deadline for the
   block-cover (tip) claim, which slice 3 adds (laneOdds has no tip cells today). Say if you want the contact deadline everywhere.
+
+### Q-063 — A-096 cross-dig re-measure: the cross is dug now; the leak left is one cell, the deep ball to the hitter's own side. Open it as an item, and whose lane? (Coder B, 2026-11-30)
+- **Measured** (`tools/line_defence`, 60 × set × 4 phases on 325026de, the R-110 default; table in STATUS "A-096 cross-dig re-measure"):
+  the cross dig went **46.8 → 73.6 %** with R-110 (the short cross [6, 12) is 96 % dug). Of ~1970 first-ball pin kills, **~911 (46 %)** come
+  from one cell: an unblocked landing at **depth ≥ 48 on the hitter's own side, Z +12…+24** (970 attacks, 94 % kill + tool, the same 94 % before
+  R-110). The nearest defender is ~29 studs away (the `line` spot at depth 32, |Z| 29: 63 %; `mid` 28 %). The `deep` spot (48) stands on the
+  other side (it is the nearest for every deep landing at Z < −12, where the kill rate is 0 %). The short line is next (485 attacks, ~430 kills).
+- **Likely cause (hypothesis, not yet measured):** `BotTeam.readDefence` puts `deep` and `mid` in `open(x)`, the in-court Z **outside the block's
+  shadow** farthest from the other spots. A pin hitter's deep ball to its own side passes over the block, so the Z the shadow model marks
+  covered at depth 48–60 is exactly where these land. Flight p50 is 0.58 s, so a body at depth ~50 on that side would reach most of them.
+- **Proposed item (B or C, see below):** (1) measure first: the share of these landings inside the block's shadow at the landing depth (log the
+  blockers' span in the attack probe), and the shadow's real cover (blocked / touched) by depth; (2) fix at the cause: the shadow only counts as
+  cover up to the depth the block can actually reach (the ball's height over the block's top at the block plane decides it), so `deep` may take
+  the hitter-side deep seam. Rows: a pin attack with a 1-blocker seal → `deep` within N studs of (54, +16) when the over-the-block lane is open;
+  a 2-blocker wall that does cover it → unchanged; the 60 × set phase standard vs 325026de (first-ball side-out, dig, the deep-seam kill %).
+- **Whose lane:** `readDefence` is one of the four allocators C owns for T-097 part 2 (A-100: B stays out until it's accepted). **Proposed:** B
+  does step 1 (measurement only: a probe field + tool, no allocator change) now. The step 2 fix goes to whoever owns `readDefence` then, either C
+  inside T-097 part 2 (the board's lane odds should also count the over-the-block lane) or B after T-097 is accepted. The cell should be
+  re-measured on the tree where C flips `Bot.IntentBoard` to 1 (A-101), since the board replaces these reads. Until you answer I don't
+  touch `readDefence`.

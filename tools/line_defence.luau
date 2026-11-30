@@ -13,6 +13,8 @@
 --   * the team's last `read` before the attack: did the top lane name the line (same side, |Z| >= LINE_Z)?
 --   * the block (AttackProbe): jumpers, the nearest blocker's closest approach to the ball (box treated as active) and
 --     whether its box was active at contact.
+-- A-096: the depth bins and the defence table print for the cross too, split killed / dug / other, with the nearest
+-- defender's and the read cell's distance to the landing.
 -- Usage: lune run tools/line_defence <dir-or-log> [more...]
 local roblox = require("@lune/roblox") :: any
 local fs = require("@lune/fs")
@@ -67,6 +69,7 @@ type Row = {
 	outcome: string,
 	depth: number,
 	landZ: number,
+	sideZ: number, -- landing Z signed so + is the hitter's side
 	flight: number?,
 	lineDist: number?, -- the "line" role defender's flat distance to the landing
 	lineDepth: number?,
@@ -75,6 +78,7 @@ type Row = {
 	nearDist: number?,
 	nearRole: string?,
 	readLine: boolean?, -- the last read's top lane was the line
+	readDist: number?, -- flat distance from the last read's top cell to the landing
 	jumpers: number,
 	closest: number?,
 	active: boolean?,
@@ -166,6 +170,7 @@ for _, path in paths do
 						outcome = outcome,
 						depth = math.abs(land.X),
 						landZ = land.Z,
+						sideZ = land.Z * math.sign(cz),
 						flight = if reach then reach.flight else nil,
 						jumpers = probe.jumpers or 0,
 						closest = probe.closest,
@@ -175,6 +180,7 @@ for _, path in paths do
 					if read and read.cell then
 						local c = vec(read.cell)
 						r.readLine = math.sign(c.Z) == math.sign(cz) and math.abs(c.Z) >= LINE_Z
+						r.readDist = (flat(c) - land).Magnitude
 					end
 					local pos: { [number]: Vector3 } = {}
 					for _, d in probe.defenders or {} do
@@ -244,98 +250,183 @@ for _, class in { "line", "cross" } do
 	print(`| {class} | {#g} | {table.concat(cells, " | ")} | {median(fl)} | {median(dp)} |`)
 end
 print("")
-print(
-	"Line shots by landing depth (|X|, 6-stud bins): n @ (kill + tool) %, line defender's distance p50, flight p50"
-)
-local bins: { [number]: { Row } } = {}
-local keys = {}
-for _, r in rows do
-	if r.class == "line" then
-		local k = math.floor(r.depth / 6) * 6
-		if not bins[k] then
-			bins[k] = {}
-			table.insert(keys, k)
+for _, class in { "line", "cross" } do
+	print(
+		`{class} shots by landing depth (|X|, 6-stud bins): n, (kill + tool) %, dug %, the line defender's / nearest defender's / the read cell's distance to the landing p50, flight p50`
+	)
+	local bins: { [number]: { Row } } = {}
+	local keys = {}
+	for _, r in rows do
+		if r.class == class then
+			local k = math.floor(r.depth / 6) * 6
+			if not bins[k] then
+				bins[k] = {}
+				table.insert(keys, k)
+			end
+			table.insert(bins[k], r)
 		end
-		table.insert(bins[k], r)
+	end
+	table.sort(keys)
+	print(
+		"| depth | n | kill % | dug % | line defender dist p50 | nearest dist p50 | read cell dist p50 | flight p50 |"
+	)
+	print("|---|---|---|---|---|---|---|---|")
+	for _, k in keys do
+		local g = bins[k]
+		local kills, dug, ld, nd, rd, fl = 0, 0, {}, {}, {}, {}
+		for _, r in g do
+			kills += if isKill(r) then 1 else 0
+			dug += if r.outcome == "dug" then 1 else 0
+			if r.lineDist then
+				table.insert(ld, r.lineDist)
+			end
+			if r.nearDist then
+				table.insert(nd, r.nearDist)
+			end
+			if r.readDist then
+				table.insert(rd, r.readDist)
+			end
+			if r.flight then
+				table.insert(fl, r.flight)
+			end
+		end
+		print(
+			`| [{k},{k + 6}) | {#g} | {pct(kills, #g)} | {pct(dug, #g)} | {median(ld)} | {median(nd)} | {median(
+				rd
+			)} | {median(fl)} |`
+		)
+	end
+	print("")
+end
+for _, class in { "line", "cross" } do
+	print(`{class} shots, killed vs dug vs the rest: the defence at the hitter's contact`)
+	print(
+		"| group | n | has a line defender % | its depth p50 | its |Z| p50 | its dist p50 | moving % | nearest role (top 3) | nearest dist p50 | read named the line % | read cell dist p50 | jumpers p50 | block closest p50 | box active % | tti p50 |"
+	)
+	print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+	for _, grp in { "killed", "dug", "other", "all" } do
+		local g: { Row } = {}
+		for _, r in rows do
+			if r.class == class then
+				local kg = if isKill(r) then "killed" elseif r.outcome == "dug" then "dug" else "other"
+				if grp == "all" or grp == kg then
+					table.insert(g, r)
+				end
+			end
+		end
+		local has, dep, lz, ld, mov, rl, rln, jp, cl, act, actn, tt, nd, rd =
+			0, {}, {}, {}, 0, 0, 0, {}, {}, 0, 0, {}, {}, {}
+		local roles: { [string]: number } = {}
+		for _, r in g do
+			if r.lineDist then
+				has += 1
+				table.insert(dep, r.lineDepth :: number)
+				table.insert(lz, math.abs(r.lineZ :: number))
+				table.insert(ld, r.lineDist)
+				mov += if r.lineMoving then 1 else 0
+			end
+			if r.nearRole then
+				roles[r.nearRole] = (roles[r.nearRole] or 0) + 1
+			end
+			if r.nearDist then
+				table.insert(nd, r.nearDist)
+			end
+			if r.readLine ~= nil then
+				rln += 1
+				rl += if r.readLine then 1 else 0
+			end
+			if r.readDist then
+				table.insert(rd, r.readDist)
+			end
+			table.insert(jp, r.jumpers)
+			if r.closest then
+				table.insert(cl, r.closest)
+			end
+			if r.active ~= nil then
+				actn += 1
+				act += if r.active then 1 else 0
+			end
+			if r.tti then
+				table.insert(tt, r.tti)
+			end
+		end
+		local rk = {}
+		for k in roles do
+			table.insert(rk, k)
+		end
+		table.sort(rk, function(a, b)
+			return roles[a] > roles[b] or (roles[a] == roles[b] and a < b)
+		end)
+		local top = {}
+		for i = 1, math.min(3, #rk) do
+			table.insert(top, `{rk[i]} {pct(roles[rk[i]], #g)}`)
+		end
+		print(
+			`| {grp} | {#g} | {pct(has, #g)} | {median(dep)} | {median(lz)} | {median(ld)} | {pct(mov, has)} | {table.concat(
+				top,
+				", "
+			)} | {median(nd)} | {pct(rl, rln)} | {median(rd)} | {median(jp)} | {median(cl)} | {pct(
+				act,
+				actn
+			)} | {median(tt)} |`
+		)
+	end
+	print("")
+end
+local DEEP = 48
+print(
+	`deep cross (depth >= {DEEP}) by landing Z (6-stud bins, + = the hitter's side): n, (kill + tool) %, the nearest defender's distance p50 + role, the line defender's distance p50, flight p50`
+)
+local zb: { [number]: { Row } } = {}
+local zk = {}
+for _, r in rows do
+	if r.class == "cross" and r.depth >= DEEP then
+		local k = math.floor(r.sideZ / 6) * 6
+		if not zb[k] then
+			zb[k] = {}
+			table.insert(zk, k)
+		end
+		table.insert(zb[k], r)
 	end
 end
-table.sort(keys)
-print("| depth | n | kill % | line defender dist p50 | nearest dist p50 | flight p50 |")
-print("|---|---|---|---|---|---|")
-for _, k in keys do
-	local g = bins[k]
-	local kills, ld, nd, fl = 0, {}, {}, {}
+table.sort(zk)
+print(
+	"| landing Z | n | kill % | nearest dist p50 | nearest role (top 2) | line defender dist p50 | flight p50 |"
+)
+print("|---|---|---|---|---|---|---|")
+for _, k in zk do
+	local g = zb[k]
+	local kills, nd, ld, fl = 0, {}, {}, {}
+	local roles: { [string]: number } = {}
 	for _, r in g do
 		kills += if isKill(r) then 1 else 0
-		if r.lineDist then
-			table.insert(ld, r.lineDist)
-		end
 		if r.nearDist then
 			table.insert(nd, r.nearDist)
+		end
+		if r.nearRole then
+			roles[r.nearRole] = (roles[r.nearRole] or 0) + 1
+		end
+		if r.lineDist then
+			table.insert(ld, r.lineDist)
 		end
 		if r.flight then
 			table.insert(fl, r.flight)
 		end
 	end
-	print(`| [{k},{k + 6}) | {#g} | {pct(kills, #g)} | {median(ld)} | {median(nd)} | {median(fl)} |`)
-end
-print("")
-print("Line shots, killed vs not: the defence at the hitter's contact")
-print(
-	"| group | n | has a line defender % | its depth p50 | its |Z| p50 | its dist p50 | moving % | nearest role (top 3) | read named the line % | jumpers p50 | block closest p50 | box active % | tti p50 |"
-)
-print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
-for _, grp in { "killed", "not killed", "all" } do
-	local g: { Row } = {}
-	for _, r in rows do
-		if r.class == "line" and (grp == "all" or (grp == "killed") == isKill(r)) then
-			table.insert(g, r)
-		end
-	end
-	local has, dep, lz, ld, mov, rl, rln, jp, cl, act, actn, tt = 0, {}, {}, {}, 0, 0, 0, {}, {}, 0, 0, {}
-	local roles: { [string]: number } = {}
-	for _, r in g do
-		if r.lineDist then
-			has += 1
-			table.insert(dep, r.lineDepth :: number)
-			table.insert(lz, math.abs(r.lineZ :: number))
-			table.insert(ld, r.lineDist)
-			mov += if r.lineMoving then 1 else 0
-		end
-		if r.nearRole then
-			roles[r.nearRole] = (roles[r.nearRole] or 0) + 1
-		end
-		if r.readLine ~= nil then
-			rln += 1
-			rl += if r.readLine then 1 else 0
-		end
-		table.insert(jp, r.jumpers)
-		if r.closest then
-			table.insert(cl, r.closest)
-		end
-		if r.active ~= nil then
-			actn += 1
-			act += if r.active then 1 else 0
-		end
-		if r.tti then
-			table.insert(tt, r.tti)
-		end
-	end
 	local rk = {}
-	for k in roles do
-		table.insert(rk, k)
+	for name in roles do
+		table.insert(rk, name)
 	end
 	table.sort(rk, function(a, b)
 		return roles[a] > roles[b] or (roles[a] == roles[b] and a < b)
 	end)
 	local top = {}
-	for i = 1, math.min(3, #rk) do
+	for i = 1, math.min(2, #rk) do
 		table.insert(top, `{rk[i]} {pct(roles[rk[i]], #g)}`)
 	end
 	print(
-		`| {grp} | {#g} | {pct(has, #g)} | {median(dep)} | {median(lz)} | {median(ld)} | {pct(mov, has)} | {table.concat(
-			top,
-			", "
-		)} | {pct(rl, rln)} | {median(jp)} | {median(cl)} | {pct(act, actn)} | {median(tt)} |`
+		`| [{k},{k + 6}) | {#g} | {pct(kills, #g)} | {median(nd)} | {table.concat(top, ", ")} | {median(ld)} | {median(
+			fl
+		)} |`
 	)
 end
