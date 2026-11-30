@@ -13214,3 +13214,21 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   rojo ok.
 - **Studio row: owed (Studio MCP not connected).** The plan: a temporary InputBegan logger, `user_mouse_input` on the world (shift-lock + free mouse),
   the gear, the Owner button and the chat bar, then Esc menu + Space / Resume. If the chat-bar click shows gameProcessed = false, it will be reported.
+
+### R-136 — FIXED @ 238d81e (Coder A)
+- **Took it:** next in A's 6:15 AM order after R-135. No Studio needed.
+- **Writer (`src/shared/SettingsWriter.luau`):** `find(userId)` returns a **left** slot that is still tracked, meaning its write is in flight,
+  scheduled or being retried. Settled slots and present slots are never returned. `rejoin(slot)` clears `left` and `failures`.
+  A write still in flight finishes normally. Because the slot isn't left any more, a change made meanwhile is scheduled after the interval.
+- **Service (`SettingsService.onPlayerAdded`):** it calls `find` first. If it gets a slot, it calls `rejoin`, makes an entry with
+  `loaded = true`, and fires `SettingsState` with `slot.data`. It skips GetAsync. With no slot, the join works as before.
+- **Rows (`tests/SettingsWriter.spec`, 12/12):**
+  - **Rejoin during the leave write:** `find` returns the slot, and the session starts from B. C made during B's write doesn't start a
+    second write. It is written after B, and the store ends with B + C. `tracked() = 1`.
+  - **Rejoin during a left retry (2 failures):** the count goes back to 0. The present player then fails LeftWriteRetries + 2 times,
+    and the change is still pending, not dropped. The next write stores A + C.
+  - **Rejoin after the slot settled:** `find` = nil. A present slot is never found, and neither is an idle left slot.
+  - **Mutations (run and restored):** `find` always nil → rows 1 and 2 go red. `rejoin` keeping `failures` → row 2 goes red.
+- **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (349 s)`. test_all reported `PASS  1765 passed = the plain count`, and rojo
+  built OK.
+- **Next for A:** R-138, then R-139, then T-117 part 2's Studio session when Studio is up. Studio MCP is not connected in this run.
