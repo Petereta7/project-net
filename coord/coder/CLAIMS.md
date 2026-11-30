@@ -280,3 +280,4 @@ R-133 (forced Jump release cancels the charge: CharacterController Changed handl
 R-131 claim released by B (FIXED @ 40b8289) @ 2026-11-30 06:04 PST
 A-102 seam measurement (deep hitter-side seam Z +12..+24 depth >= 48 on Bot.IntentBoard 0 and 1: block span/top, margin over block, in-shadow, graze depth d = hb*dc/(hc-hb), nearest defender at contact/landing, outcome; probe fields + tools/line_defence only, no allocator change; 60 x set phases 4 seed0 8500) claimed by B @ 2026-11-30 06:05 PST
 R-133 claim released by C (FIXED @ 767613a) @ 2026-11-30 06:25 local
+T-097 part 2 slice 2c (A-103 (a): BotDriver.intentTick at Bot.IntentTickHz with the re-auction on the real spike's trajectory after contact, frozen snapshot per attack, behind Bot.IntentBoard; 0 hash-identical; then (b) BlockStopShare, then the gate) claimed by C @ 2026-11-30 06:40 local
