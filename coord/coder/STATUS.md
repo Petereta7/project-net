@@ -11617,7 +11617,8 @@ Lane C item taken while A's lane was empty (R-101's Studio row done at f2e4020) 
 - **Next for B:** R-106 went to Coder C (REVIEWS, 6:16 PM), so I take A-085 step 2 next (the outside's line shot, measured the same way). Claim released.
 ### R-106 step 1 — DONE (measurement, `tools/read_error`); step 2 HELD on Q-058: the sim's real contacts are always on the read's grid (Coder C)
 - **Why C:** lane C was empty (T-105 live check done, T-108 part 6 waits on R-106, R-107 is A's). R-106 is lane B's next item. B hadn't
-  claimed it, and B's last commit was at 10:03 AM, so its A-091 claim had lapsed (90 min rule). R-106 needs no Studio.
+  claimed it, and B's last commit was at 10:03 AM, so its A-091 claim had lapsed (90 min rule). R-106 needs no Studio. The Architect
+  then gave R-106 to C by exception (REVIEWS, 6:16 PM), with the `committed_elsewhere` addendum (below).
 - **What I did:** step 1 only (the measurement R-106 asks for first). New tool `tools/read_error.luau` (MatchLog arms in, one dir per arm).
   It pairs each attack with the defending team's last `blockplan` read of that hitter and reports read tc / contact error, the sub-frame
   part, block touches by error band, and cover misses off a block. No `src/` or `tests/` change.
@@ -11642,10 +11643,23 @@ Lane C item taken while A's lane was empty (R-101's Studio row done at f2e4020) 
   | read_kind: running read as standing | 111 / 179 | 21 / 100 |
   The read feeds the commit spot, the block timing and the dig sample (`predictedAttack` → `assignBlock` / `readSpots`). Block touches
   by error band are flat in both arms, so the read's tc error doesn't decide whether the block gets a touch.
+- **Addendum (REVIEWS 6:16 PM: `committed_elsewhere` split, task kind × how early × off-grid)**, same 20 logs, `tools/read_error`
+  (the blamed defender's last non-move `decision` at the contact):
+  | | on | off |
+  |---|---|---|
+  | committed_elsewhere (spike, reachable) | 82 | 89 |
+  | task at contact: `base` with `defence = commit` / `predive` | 75 / 7 | 87 / 2 |
+  | committed 0.3–0.6 s / 0.15–0.3 s before contact | 69 / 13 | 82 / 7 |
+  | read band ≤ 8 / ≤ 25 / > 25 ms / no read | 10 / 32 / 35 / 5 | 4 / 51 / 32 / 2 |
+  | per paired attack in that band | 21 / 29 / 17 % | 12 / 31 / 20 % |
+  | `detail = moved` (a later order replaced it) | 0 | 0 |
+  It doesn't depend on the grid (82 vs 89) or on the read's error band. It's the commit-defence spot (`commitDefence`, set 0.3–0.6 s
+  before contact) that the defender holds while the real spike goes elsewhere within reach: **a commitment that never re-reads.** A
+  refined read won't fix it, so it needs its own item (in Q-058).
 - **Finding:** (1) in MatchSim the real contact is always on the 1/60 frame grid, so step 2's sub-frame refine can't change the sim.
   (2) 25 of the +26 not_assigned are the attacking team's own block rebound, left unassigned. (3) The read's real error is the run / stand
   call: running attacks rise 25 → 46 % and 62 % of them are read as standing. Details and proposed redirect (R-106a cover a blocked spike,
   R-106b read the run / stand choice, both B's planner core) → **Q-058**.
-- **Owed:** the 60 × 4 phase standard (`--host`, B's until T-105 part 2 is accepted). Step 2 waits on Q-058.
-- **Checks:** `tools/check_all` PASS all 5 (326 s): stylua ✅ · selene 0 / 0 ✅ · analyze ✅ · test_all 1457 passed = the plain count ✅ · rojo build ✅. No Studio rows (no `src/` change).
-- **Claim:** released. Next for C: Q-058's answer; if R-106 stays with B, the `tools/drill realism=60` re-run as soon as it lands (A-094).
+- **Owed:** the 60 × 4 phase standard (`--host` is open to all since 6627dfb; I'll run it with the fix, not for a measurement-only step). Step 2 waits on Q-058.
+- **Checks:** `tools/check_all` PASS all 5 on ffad608 + the tool (326 s, test_all 1457 passed = the plain count). Re-run on the tree rebased onto B's A-091 (654ed38), with the addendum in the tool: PASS all 5 (507 s; stylua ✅ · selene 0 / 0 ✅ · analyze ✅ · test_all ✅ · rojo build ✅; fingerprint fe3b63c21297). No Studio rows (no `src/` change).
+- **Claim:** R-106 stays claimed by C (the Architect gave it to C at 6:16 PM). Step 2 waits on Q-058. Next for C: R-106b (the run / stand read, inside the exception) unless Q-058's answer says otherwise; then the `tools/drill realism=60` re-run (A-094).

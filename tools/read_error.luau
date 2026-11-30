@@ -8,6 +8,9 @@
 --   * the sub-frame part: the real contact's distance from the 1/60 frame grid (0 in MatchSim: touches resolve on
 --     frames), the planned tc's (attack `plannedTc`, the hitter's plan) and real contact - planned tc;
 --   * the outcomes the read feeds: block touch share, and the attack's outcome per |tc error| band;
+--   * R-106 addendum: reachable `committed_elsewhere` misses of a spike, split by the blamed defender's task at the
+--     contact (its last non-move `decision`: action / defence role), how long before the contact it was committed, the
+--     paired read's |tc error| band, and `detail` ("moved" = a later order replaced the covering task);
 --   * cover misses: reachable `not_assigned` misses of a ball off the block on the ATTACKING team's side (the block
 --     rebound), per blocked attack, with the rebound's flight time (block touch -> miss) and the audit slack.
 -- Usage: lune run tools/read_error <arm dir> [more arm dirs...]
@@ -80,15 +83,22 @@ for _, dir in process.args do
 		c[k] = (c[k] or 0) + 1
 	end
 	local rebound, slack = {}, {}
+	local ceKind, ceLead, ceBand, ceCell = {}, {}, {}, {}
 	for _, path in paths do
 		local reads: { [string]: { Read } } = {}
 		local lastAttack: any = nil
 		local lastBlockT: number? = nil
 		local pending: any = nil -- the paired attack waiting for its outcome (block touch or not)
+		local lastDec: { [number]: { label: string, t: number } } = {} -- bot -> its last non-move decision
+		local atAttack: { [number]: { label: string, lead: number } } = {} -- bot -> that decision at the last attack
+		local attackBand = "noread"
 		for line in string.gmatch(fs.readFile(path), "[^\n]+") do
 			local e = MatchLog.decode(line) :: any
 			local ev = e.ev
-			if ev == "touch" and e.accepted then
+			if ev == "decision" and e.bot and e.action ~= "move" then
+				local d = e.params and e.params.defence
+				lastDec[e.bot] = { label = if d then `{e.action}/{d}` else e.action, t = e.t }
+			elseif ev == "touch" and e.accepted then
 				if pending then
 					inc(if e.kind == "Block" then `block_{pending}` else `noblock_{pending}`)
 					pending = nil
@@ -117,6 +127,11 @@ for _, dir in process.args do
 				inc("attacks")
 				lastAttack = e
 				lastBlockT = nil
+				attackBand = "noread"
+				atAttack = {}
+				for id, d in lastDec do
+					atAttack[id] = { label = d.label, lead = e.t - d.t }
+				end
 				local sub = e.t % FRAME
 				table.insert(subFrame, math.min(sub, FRAME - sub))
 				if e.plannedTc then
@@ -150,6 +165,30 @@ for _, dir in process.args do
 						elseif err <= 1.5 * FRAME + 1e-6 then "tc<=25ms"
 						else "tc>25ms"
 					inc(`band_{pending}`)
+					attackBand = pending
+				end
+			elseif
+				ev == "miss"
+				and e.kind == "Spike"
+				and e.reachable
+				and e.reason == "committed_elsewhere"
+			then
+				inc("ce")
+				local tk = e.bot and atAttack[e.bot]
+				local label = if tk then tk.label else "none"
+				local lead = if tk then tk.lead else -1
+				local bin = if lead < 0
+					then "?"
+					elseif lead < 0.15 then "<0.15s"
+					elseif lead < 0.3 then "0.15-0.3s"
+					elseif lead < 0.6 then "0.3-0.6s"
+					else ">=0.6s"
+				ceKind[label] = (ceKind[label] or 0) + 1
+				ceLead[bin] = (ceLead[bin] or 0) + 1
+				ceBand[attackBand] = (ceBand[attackBand] or 0) + 1
+				ceCell[`{label} {bin}`] = (ceCell[`{label} {bin}`] or 0) + 1
+				if e.detail then
+					inc(`ce_{e.detail}`)
 				end
 			elseif
 				ev == "miss"
@@ -195,4 +234,23 @@ for _, dir in process.args do
 	)
 	print(row("  rebound flight (block -> miss)", rebound, 1000, "ms"))
 	print(row("  audit slack", slack, 1000, "ms"))
+	local function list(t: { [string]: number }): string
+		local ks = {}
+		for k in t do
+			table.insert(ks, k)
+		end
+		table.sort(ks, function(a, b)
+			return t[a] > t[b] or (t[a] == t[b] and a < b)
+		end)
+		local out = {}
+		for _, k in ks do
+			table.insert(out, `{k} {t[k]}`)
+		end
+		return table.concat(out, ", ")
+	end
+	print(`  committed_elsewhere (spike, reachable) {c.ce or 0}  (detail moved {c.ce_moved or 0})`)
+	print(`    task at contact: {list(ceKind)}`)
+	print(`    committed before contact: {list(ceLead)}`)
+	print(`    read |tc error| band: {list(ceBand)}`)
+	print(`    task x lead (top): {list(ceCell)}`)
 end

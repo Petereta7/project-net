@@ -959,12 +959,19 @@
      BotBrain.luau:2726–2732) after the hitter's team ran its attack tasks, and `descendingAt` on a ~70 studs/s stuffed rebound.
   3. The real read error is the **run / stand choice**. The offset makes running plans win `runBeatsStand` more often (charge 1: 40 % vs
      27 %), and the reader's running branch then calls 62 % of them "stand". Their tc error is p50 83 ms (5 frames), not sub-frame.
-- **Proposed answer:** rewrite R-106 as two lane B items, in B's planner core (BotBrain / BotTeam), so I stop here:
+- **Proposed answer:** rewrite R-106 as three items, in the planner (BotBrain / BotTeam), so I stop before step 2:
   - **R-106a: cover a blocked spike.** Why the attacking team assigns nobody to its own reachable block rebound (32 % vs 15 % of blocked
     attacks); fix it. Rows: a MatchSim scenario where a stuffed block lands 3–6 studs inside the attackers' court ~0.25 s later, and a
     covering bot plays it. Mutation. Then the phase standard: not_assigned back to ≤ the grid-off arm.
   - **R-106b: read the run / stand choice the random grid makes.** The reader's running branch vs `planAttackChoice` at off-grid plan
     offsets. Rows: a pure row over 16 plan offsets, read kind = the hitter's kind. A mutation. The kind-mismatch row from `tools/read_error`.
+  - **R-106c: a commitment that never re-reads** (the addendum). `committed_elsewhere` is 82 (on) vs 89 (off) per 10 matches: grid-
+    independent. 75 / 82 are `base` tasks with `defence = commit`, set 0.3–0.6 s before contact; the read's error band doesn't
+    predict them; 0 are `moved`. The committed defender holds its spot after the real spike is visible and within its reach. Fix: a
+    re-read at the spike's contact (the real trajectory is visible then), within the reaction budget. Rows: a scenario with a committed
+    defender and a reachable spike 3 studs off its spot → it plays it, plus a mutation. Measure on the phase standard.
   - **Step 2 (sub-frame refine):** drop it for now. Revisit only if a live (Studio / engine) run shows read errors under one frame.
   - The 60 × 4 phase standard stays owed (`--host` is B's until T-105 part 2 is accepted).
-  If you'd rather I do R-106a or R-106b myself (they're BotBrain / BotTeam, so outside lane C), say so and I'll claim it next.
+  **Who (after the 6:16 PM exception, which covers the defence-read functions):** R-106b is the read itself, so it's inside my
+  exception, and I'll claim it next unless you say otherwise. R-106a (the attackers' rebound cover) and R-106c (the commit re-read) are
+  outside the read. They go to B, or to me if you widen the exception.
