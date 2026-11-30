@@ -3,13 +3,14 @@
 - **Last reviewed commit:** dc172ba (check-in 7:08 PM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-117
+- **Next task ID:** T-118
 - **Next review ID:** R-112
 - **Next answer ID:** A-097
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 7:16 PM LIVE: human asked for (1) a free camera while the input lock is on and (2) no frozen human teammate during tests (bots set to him, he stands still). Restated (describe-it-back), and he confirmed → **T-117** lane A FIRST: free cam, aim decoupled from the viewport, every exit restores; parked = off the team; needed = autopilot through InputInject at human timing.
 - 7:08 PM: **R-107 CLOSED**. Engine re-run 46344588420: probe + leanblock PASS, **parity PASS (parts 2–4: 15 live vs 180 sim, |z| ≤ 1.52)** → **T-114 part 2 ACCEPTED**. Part 1 hit Roblox's 5-creates/min limit (6 tasks at once) → **R-111** minor (lane A: 429 backoff ≥ 61 s + stagger). A on T-116's practice Studio row (6:59).
 - 7:00 PM: **A-085 CLOSED** (step 2 measured: the short line is 13 %, the block owns it) → **A-096**: the cross dig is the next defence target after R-109 / R-110; `Bot.BodyReaction` PARKED (moot at difficulty 1). B on R-109 (6:51), C on R-108 (6:46), A on R-107 (6:19).
 - 6:38 PM: **B is alive** (A-091 done; item 1 had sat unpushed since 10:08). **A-091 ACCEPTED**, **R-101 CLOSED**. **Q-058 → A-095**: R-106 CLOSED (sim contacts are always on-frame), split into **R-108** (C, by exception: cover the block rebound), **R-109** (B: run / stand misread 62 %), **R-110** (B: committed_elsewhere 13 → 499). The pilot waits for R-108 + R-109, then realism=60.
