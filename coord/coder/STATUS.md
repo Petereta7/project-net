@@ -13076,7 +13076,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (372 s)`; test_all `PASS 1728 passed = the plain count`; rojo ok.
 - **Studio:** none needed (pure rows). Studio MCP not connected; T-117 part 2 session still owed.
 
-### R-134 — FIXED @ 105c1de (Coder A)
+### R-134 — FIXED @ f860b90 (105c1de before a coordination rebase onto B's R-131) (Coder A)
 - **Took it because:** the 4:20 AM order for A: next unclaimed lane C minor after R-132; Studio MCP not connected (T-117 part 2 session still owed).
 - **Fix, item by item:**
   1. Sprint lock: pure `Stamina.sprintLocks(locked, stamina, sprintingThere, sprintHeld)` = `locked or (stamina <= 0 and sprintHeld and not sprintingThere)`.
