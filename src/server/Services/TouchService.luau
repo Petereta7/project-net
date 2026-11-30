@@ -236,6 +236,17 @@ local function now(): number
 	return GameClock.now()
 end
 
+-- R-121: the shared pre-checks (TouchMath.preReason): replay menu open, frozen now or a request time read inside a
+-- freeze. nil = go on.
+local function preReason(player: Actor, clientTime: number): string?
+	local asPlayer = Actors.asPlayer(player)
+	return TouchMath.preReason({
+		inReplay = asPlayer ~= nil and asPlayer:GetAttribute(ReplayStore.ATTRIBUTE) == true,
+		frozen = GameClock.isFrozen(),
+		insideFreeze = GameClock.insideFreeze(clientTime),
+	})
+end
+
 local function finite(x: number): boolean
 	return x == x and math.abs(x) ~= math.huge
 end
@@ -1303,19 +1314,16 @@ local function onTouchRequest(player: Actor, payload: unknown): string
 	if not request then
 		return "ignored"
 	end
-	-- T-086: a player with the replay menu open plays no ball.
-	local asPlayer = Actors.asPlayer(player)
-	if asPlayer and asPlayer:GetAttribute(ReplayStore.ATTRIBUTE) == true then
-		return reject(player, request, "in_replay")
-	end
 	-- T-118: a spectator (parked beside the court) touches nothing.
-	if RoleService:Refuse(asPlayer, "TouchRequest") then
+	if RoleService:Refuse(Actors.asPlayer(player), "TouchRequest") then
 		return reject(player, request, "spectator")
 	end
-	-- T-067: nothing is touched while the world is frozen, nor at a time taken inside a freeze (a frozen clock's
-	-- reading). Requests from before a freeze that arrive after it are judged at their own game time as usual.
-	if GameClock.isFrozen() or GameClock.insideFreeze(request.clientTime) then
-		return reject(player, request, "frozen")
+	-- R-121 (shared with CheckSpikeContact): T-086 a player with the replay menu open plays no ball; T-067 nothing is
+	-- touched while the world is frozen, nor at a time taken inside a freeze (a frozen clock's reading). Requests from
+	-- before a freeze that arrive after it are judged at their own game time as usual.
+	local pre = preReason(player, request.clientTime)
+	if pre then
+		return reject(player, request, pre)
 	end
 	local t = TouchMath.rewindTime(request.clientTime, now())
 	local liveKind, liveToucher = BallService:GetLiveTouch()
@@ -1380,8 +1388,12 @@ function TouchService:CheckSpikeContact(player: Actor, payload: unknown): (boole
 	if not request then
 		return false, "malformed"
 	end
-	if GameClock.isFrozen() then
-		return false, "frozen"
+	-- R-121: the same pre-checks as a TouchRequest. A press read inside a freeze (or on a client whose mirror hasn't
+	-- unfrozen yet) would otherwise be judged against the pick's new spike from the freeze instant; a player with the
+	-- replay menu open can't touch the ball, so he can't activate on it either.
+	local pre = preReason(player, request.clientTime)
+	if pre then
+		return false, pre
 	end
 	local t = TouchMath.rewindTime(request.clientTime, now())
 	local liveKind, liveToucher = BallService:GetLiveTouch()

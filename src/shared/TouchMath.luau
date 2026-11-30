@@ -1821,6 +1821,27 @@ function TouchMath.buildServe(
 	return Trajectory.new(contact, BallSim.solveLaunch(contact, target, flight, g, k), t, nil, g, k)
 end
 
+-- R-121: the refusals every touch-like request gets before any ball check, in this order: the replay menu is open
+-- (T-086), then the world is frozen now or the request's game time was read inside a freeze (T-067). TouchService's
+-- TouchRequest handler and the Stillpoint activation check (CheckSpikeContact) both ask here, so the two can't drift
+-- apart again. nil = go on to the ball checks. (The T-118 spectator refusal stays at each handler's top, where
+-- RoleService logs it under the handler's own remote; TechniqueService refuses a spectator before CheckSpikeContact.)
+export type PreFacts = {
+	inReplay: boolean,
+	frozen: boolean, -- GameClock.isFrozen()
+	insideFreeze: boolean, -- GameClock.insideFreeze(request.clientTime)
+}
+
+function TouchMath.preReason(f: PreFacts): string?
+	if f.inReplay then
+		return "in_replay"
+	end
+	if f.frozen or f.insideFreeze then
+		return "frozen"
+	end
+	return nil
+end
+
 -- T-048: may `userId` send a `requestKind` touch on the live ball (`liveKind`, `liveToucher`; nil = no live ball)?
 -- nil = yes. A Toss can only be hit by its toucher, and only with a Serve ("toss": anyone else / any other kind).
 -- T-049: a JumpToss only by its toucher, and only with a Spike or Feint ("toss" otherwise). A Serve needs a live

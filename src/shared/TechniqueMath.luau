@@ -15,6 +15,8 @@ export type StillpointFacts = {
 
 -- First failing check, nil = accept. Order: disabled, wrong_slot, frozen, cooldown, then the spike contact
 -- (not_airborne / out_of_range / no_ball / own_touch / ...), so a spam of presses during a freeze reads "frozen".
+-- R-121: the spike contact also starts with TouchMath.preReason, so `contactReason` can be "in_replay" (replay menu
+-- open) or "frozen" (the press's time was read inside a freeze, though the freeze has ended by the time it arrives).
 function TechniqueMath.stillpointReason(f: StillpointFacts): string?
 	if not f.enabled then
 		return "disabled"
