@@ -343,5 +343,5 @@ return function(test)
 			return 200
 		end, 0.1)
 		expect.truthy(r.ok, `per match: {r.text}`)
-	end)
+	end, { nocache = true }) -- a wall-clock budget row (T-123 part 2 amendment): never cached
 end

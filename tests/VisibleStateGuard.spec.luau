@@ -178,5 +178,5 @@ return function(test)
 		end, 2000)
 		print(string.format("  [VisibleStateGuard] %.1f ms / call (%s)", r.bestMs, r.text))
 		expect.truthy(r.ok, `per call: {r.text}`)
-	end)
+	end, { nocache = true }) -- a wall-clock budget row (T-123 part 2 amendment): never cached
 end

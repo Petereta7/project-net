@@ -11,19 +11,31 @@
 -- T-123 part 2: with a selection file (tools/check_all's affected mode) every process gets `--select <file>`, so the
 -- count is the selected tests' count and the same coverage rule holds over them. A tier / shard may then hold none of
 -- the selected tests, so "ran 0 tests" is allowed per process (judge's `selected`), but not for the run as a whole.
+--
+-- T-123 part 2 amendment: with a cache plan (`--cache <plan>`, tools/check_all's default) every process skips the tests
+-- the shared result cache vouches for ("cached") and the never-recorded ones the change doesn't reach ("unaffected").
+-- The coverage rule then reads passed + cached + unaffected = the plain count: every registered test is accounted for
+-- exactly once. The count process loads the whole suite (no plan, no selection).
 
 local TestAll = {}
 
 export type Proc = { name: string, args: { string } }
-export type Summary = { files: number, passed: number, failed: number, notRun: number }
+export type Summary = {
+	files: number,
+	passed: number,
+	failed: number,
+	notRun: number,
+	cached: number,
+	unaffected: number,
+}
 export type Count = { files: number, registered: number, failedToLoad: number }
 export type Result = { name: string, code: number, summary: Summary?, secs: number }
 
 TestAll.SLOW_SHARDS = 3
 
 -- The test processes (the count process is separate: see countArgs).
--- `select`: a `tests/run --select` file (nil = the whole suite).
-function TestAll.plan(shards: number?, select: string?): { Proc }
+-- `select`: a `tests/run --select` file (nil = the whole suite). `cachePlan`: a `tests/run --cache` plan.
+function TestAll.plan(shards: number?, select: string?, cachePlan: string?): { Proc }
 	local n = shards or TestAll.SLOW_SHARDS
 	local procs: { Proc } = { { name = "fast", args = { "run", "tests/run", "--fast" } } }
 	for k = 1, n do
@@ -36,6 +48,12 @@ function TestAll.plan(shards: number?, select: string?): { Proc }
 		for _, p in procs do
 			table.insert(p.args, "--select")
 			table.insert(p.args, select)
+		end
+	end
+	if cachePlan then
+		for _, p in procs do
+			table.insert(p.args, "--cache")
+			table.insert(p.args, cachePlan)
 		end
 	end
 	return procs
@@ -58,11 +76,15 @@ function TestAll.parseSummary(out: string): Summary?
 	end
 	local rest = string.match(out, "%[tests%] %d+ spec file%(s%), %d+ passed, %d+ failed([^\n]*)") or ""
 	local notRun = string.match(rest, "^, (%d+) not run")
+	local cached = string.match(rest, ", (%d+) cached")
+	local unaffected = string.match(rest, ", (%d+) unaffected")
 	return {
 		files = tonumber(files) :: number,
 		passed = tonumber(passed) :: number,
 		failed = tonumber(failed) :: number,
 		notRun = tonumber(notRun or "0") :: number,
+		cached = tonumber(cached or "0") :: number,
+		unaffected = tonumber(unaffected or "0") :: number,
 	}
 end
 
@@ -82,7 +104,8 @@ end
 
 -- The verdict. `count` is the parsed count process (nil = it crashed), `countCode` its exit code.
 -- Returns ok and the reasons it isn't (empty when ok).
--- `selected`: the run used a selection file (a process may then run 0 tests; the run as a whole may not).
+-- `selected`: the run used a selection file or a cache plan (a process may then run 0 tests; the run as a whole may
+-- not).
 function TestAll.judge(
 	results: { Result },
 	count: Count?,
@@ -95,29 +118,32 @@ function TestAll.judge(
 	elseif countCode ~= 0 or count.failedToLoad > 0 then
 		table.insert(why, `count: {count.failedToLoad} spec file(s) failed to load (exit {countCode})`)
 	end
-	local sumPassed = 0
+	local sumPassed = 0 -- passed, or vouched for by the cache plan (cached / unaffected)
+	local sumRan = 0
 	for _, r in results do
 		local s = r.summary
 		if s == nil then
 			table.insert(why, `{r.name}: no "[tests]" summary line (exit {r.code}): crashed?`)
 			continue
 		end
-		sumPassed += s.passed
+		sumPassed += s.passed + s.cached + s.unaffected
+		sumRan += s.passed + s.failed
 		if r.code ~= 0 or s.failed > 0 then
 			table.insert(why, `{r.name}: {s.failed} failed (exit {r.code})`)
 		end
 		if s.passed + s.failed == 0 and not selected then
 			table.insert(why, `{r.name}: ran 0 tests`)
 		end
-		if count ~= nil and s.passed + s.failed + s.notRun ~= count.registered then
-			table.insert(
-				why,
-				`{r.name}: sees {s.passed + s.failed + s.notRun} tests, the plain count is {count.registered}`
-			)
+		local sees = s.passed + s.failed + s.notRun + s.cached + s.unaffected
+		if count ~= nil and sees ~= count.registered then
+			table.insert(why, `{r.name}: sees {sees} tests, the plain count is {count.registered}`)
 		end
 	end
 	if selected and count ~= nil and count.registered == 0 then
 		table.insert(why, "selection: 0 tests selected")
+	end
+	if selected and #results > 0 and sumRan == 0 then
+		table.insert(why, "the run as a whole ran 0 tests (the smoke set always runs)")
 	end
 	if count ~= nil and sumPassed ~= count.registered then
 		table.insert(

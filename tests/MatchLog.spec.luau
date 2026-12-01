@@ -144,7 +144,7 @@ return function(test)
 		-- copy, not load. The 0-mismatch assertions above stay strict.
 		-- R-105: the same 30 ms / event, now min-of-runs vs the calibration-scaled limit (a load flake failed at 30.70).
 		expect.truthy(timing.ok, `ms / event: {timing.text}`)
-	end, { slow = true })
+	end, { slow = true, nocache = true }) -- a wall-clock budget row (T-123 part 2 amendment): never cached
 
 	test("50-rally recordings replay with 0 mismatches at 30 / 60 / 144 fps", function()
 		for _, fps in { 30, 60, 144 } do

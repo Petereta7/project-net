@@ -5,9 +5,12 @@
 -- plain `lune run tests/run` count (the --count process). Same tests as a plain run, in parallel; it satisfies
 -- CLAUDE.md's pre-commit `lune run tests/run` (A-066). `--fast` alone is for the edit loop, never the pre-commit check.
 --
--- Usage: lune run tools/test_all [--select <file>]
---   --select  T-123 part 2: only the tests a `tests/run --select` file lists (tools/check_all's affected mode); the
+-- Usage: lune run tools/test_all [--select <file> | --cache <plan>]
+--   --select  T-123 part 2: only the tests a `tests/run --select` file lists (check_all --host's affected mode); the
 --             same parallel processes and the same coverage rule, over the selected tests.
+--   --cache   T-123 part 2 amendment (check_all's default): every process gets `--cache <plan>` (tests/TestCache: tests
+--             whose inputs already passed are "cached", never-recorded tests the change doesn't reach "unaffected");
+--             the coverage rule counts passed + cached + unaffected against the plain count of the whole suite.
 -- Each process's full output goes to .cache/test_all/<name>.log; a failing process's failure list is printed here.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
@@ -16,10 +19,15 @@ local DateTime = require("@lune/datetime")
 local TestAll = require("../tests/TestAll")
 
 local select: string? = nil
+local cachePlan: string? = nil
 if #process.args == 2 and process.args[1] == "--select" and process.args[2] ~= "" then
 	select = process.args[2]
+elseif #process.args == 2 and process.args[1] == "--cache" and process.args[2] ~= "" then
+	cachePlan = process.args[2]
 elseif #process.args > 0 then
-	print("usage: lune run tools/test_all [--select <file>]   (no arguments: the whole suite)")
+	print(
+		"usage: lune run tools/test_all [--select <file> | --cache <plan>]   (no arguments: the whole suite)"
+	)
 	process.exit(2)
 end
 
@@ -60,10 +68,11 @@ local function spawnProc(
 	end)
 end
 
-local procs = TestAll.plan(nil, select)
+local procs = TestAll.plan(nil, select, cachePlan)
 print(
 	`test_all: {#procs} test processes + 1 count process, logs in {LOG_DIR}/{if select
 		then ` (selection {select})`
+		elseif cachePlan then ` (result cache, plan {cachePlan})`
 		else ""}`
 )
 for i, p in procs do
@@ -86,10 +95,11 @@ for _, r in results do
 	local s = r.summary
 	local line = if s
 		then string.format(
-			"%d passed, %d failed, %d not run (%d spec files)",
+			"%d passed, %d failed, %d not run%s (%d spec files)",
 			s.passed,
 			s.failed,
 			s.notRun,
+			if cachePlan then string.format(", %d cached, %d unaffected", s.cached, s.unaffected) else "",
 			s.files
 		)
 		else "no summary line"
@@ -106,13 +116,22 @@ if slow then
 	print(string.format("test_all: slowest process %s %.1f s, wall %.1f s", slow.name, slow.secs, wall))
 end
 
-local ok, why = TestAll.judge(results, count, countCode, select ~= nil)
+local ok, why = TestAll.judge(results, count, countCode, select ~= nil or cachePlan ~= nil)
 if ok then
-	local passed = 0
+	local passed, cached, unaffected = 0, 0, 0
 	for _, r in results do
-		passed += (r.summary :: TestAll.Summary).passed
+		local s = r.summary :: TestAll.Summary
+		passed += s.passed
+		cached += s.cached
+		unaffected += s.unaffected
 	end
-	print(`test_all: PASS  {passed} passed = the {if select then "selected" else "plain"} count`)
+	if cachePlan then
+		print(
+			`test_all: PASS  {passed} passed + {cached} cached + {unaffected} unaffected = the plain count ({passed + cached + unaffected})`
+		)
+	else
+		print(`test_all: PASS  {passed} passed = the {if select then "selected" else "plain"} count`)
+	end
 	process.exit(0)
 end
 print("test_all: FAIL")

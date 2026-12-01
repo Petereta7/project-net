@@ -73,8 +73,9 @@ function ImpactIO.graph(): TestImpact.Graph?
 	return TestImpact.graph(sources, paths, mounts)
 end
 
--- The selection for the working tree, or a full selection with the reason git / the graph failed.
-function ImpactIO.select(): TestImpact.Selection
+-- The selection for the working tree, or a full selection with the reason git / the graph failed; and the graph
+-- (nil when git ls-files failed).
+function ImpactIO.selectWithGraph(): (TestImpact.Selection, TestImpact.Graph?)
 	local function fallback(reason: string): TestImpact.Selection
 		return {
 			full = true,
@@ -88,15 +89,19 @@ function ImpactIO.select(): TestImpact.Selection
 	end
 	local g = ImpactIO.graph()
 	if g == nil then
-		return fallback("git ls-files failed")
+		return fallback("git ls-files failed"), nil
 	end
 	local changed, baseOrWhy = ImpactIO.changed()
 	if changed == nil then
 		local s = TestImpact.select(g, {})
 		s.full, s.reason, s.lines = true, baseOrWhy, {}
-		return s
+		return s, g
 	end
-	return TestImpact.select(g, changed)
+	return TestImpact.select(g, changed), g
+end
+
+function ImpactIO.select(): TestImpact.Selection
+	return (ImpactIO.selectWithGraph())
 end
 
 return ImpactIO

@@ -1,8 +1,10 @@
 --!strict
 -- T-113: every pre-commit check from CLAUDE.md, in order, then the commit guard's pass file.
 --   1. stylua --check src tests   2. selene src   3. tools/analyze.sh (luau-lsp, as CI)
---   4. lune run tools/test_all: the specs the change can reach + the smoke set (T-123 part 2, tests/TestImpact), or
---      the whole suite in parallel (= a plain tests/run) with --full / when TestImpact says so   5. rojo build
+--   4. lune run tools/test_all --cache <plan> (T-123 part 2 + amendment): the whole suite in parallel, minus the tests
+--      the shared content-hash result cache vouches for (tests/TestCache: same inputs, passed before, in any clone) and
+--      the never-recorded tests the change can't reach (tests/TestImpact); the smoke set always runs. --full = the
+--      whole suite, no cache. --host keeps part 2's selection (the VM has no cache).   5. rojo build
 -- Steps 1-3 and 5 always read every file. CI runs the whole suite on every push; a red main is the blocker of the
 -- coder whose commit turned it red.
 -- It stops at the first failing check. On a full pass it writes .cache/checks/pass = the guarded tree's fingerprint
@@ -12,9 +14,10 @@
 -- quote them; full logs go to .cache/checks/<step>.log.
 --
 -- Usage (repo root): lune run tools/check_all [--full] [--host[=<vm>]]
---   --full  T-123 part 2: step 4 runs the whole suite (before a release, after a big rebase, or when asked). Without
---           it step 4 runs the affected specs and prints `[check_all] affected: <k> of <n> specs (<reason>)`; the
---           pass file records the mode and the specs. The commit guard accepts either pass for the same fingerprint.
+--   --full  T-123 part 2: step 4 runs the whole suite with no cache (before a release, after a big rebase, or when
+--           asked). Without it step 4 prints `[check_all] affected: <k> of <n> specs (<reason>)` (the specs whose
+--           never-recorded tests run) and uses the cache; the pass file records the mode. The commit guard accepts
+--           either pass for the same fingerprint.
 --   --host  T-119: step 4 (test_all) runs on the sim VM in .simhost (tests/CheckHost) while steps 1-3 and 5 run here;
 --           the pass needs the VM's fingerprint = this one. No .simhost / VM not running / lock busy > 60 s / cut off
 --           -> step 4 runs here instead (said in the output). It never starts a stopped VM.
@@ -28,6 +31,7 @@ local SimVm = require("../tests/SimVm")
 local deps = require("./GuardDeps")
 local ImpactIO = require("./ImpactIO")
 local TestImpact = require("../tests/TestImpact")
+local TestCache = require("../tests/TestCache")
 
 local opts, argErr = CheckHost.parseArgs(process.args)
 if opts == nil then
@@ -84,15 +88,28 @@ local STEPS: { Step } = {
 
 -- T-123 part 2: step 4's selection (nil lines = the whole suite)
 local SELECT_FILE = `{LOG_DIR}/select.txt`
+local PLAN_FILE = `{LOG_DIR}/plan.txt`
+local cached = false
 local selection: TestImpact.Selection? = nil
 local selectLines: { string }? = nil
 if opts.full then
 	print("[check_all] full: --full (the whole suite)")
 else
-	local sel = ImpactIO.select()
+	local sel, graph = ImpactIO.selectWithGraph()
 	selection = sel
 	print(TestImpact.summary(sel))
-	if not sel.full then
+	if graph and not opts.host then
+		fs.writeFile(PLAN_FILE, TestCache.encodePlan(TestImpact.cachePlan(graph, sel)))
+		cached = true
+		for _, step in STEPS do
+			if step.name == "test_all" then
+				step.args = { "run", "tools/test_all", "--cache", PLAN_FILE }
+			end
+		end
+		print(
+			`[check_all] result cache: {TestCache.dir(process.env, process.os) or "(no dir: off)"} (tests/TestCache)`
+		)
+	elseif not sel.full then
 		selectLines = sel.lines
 		fs.writeFile(SELECT_FILE, table.concat(sel.lines, "\n") .. "\n")
 		for _, step in STEPS do
@@ -102,8 +119,9 @@ else
 		end
 	end
 end
-local modeNote = if selectLines and selection
-	then `affected {#selection.specs} of {selection.total} specs`
+local modeNote = if cached and selection
+	then `cache + affected {if selection.full then "full" else `{#selection.specs} of {selection.total} specs`}`
+	elseif selectLines and selection then `affected {#selection.specs} of {selection.total} specs`
 	else "full suite"
 
 local files = CommitGuard.guardedFiles(deps)

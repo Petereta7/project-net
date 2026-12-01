@@ -12,6 +12,13 @@
 --                                         one entry per line, `X.spec.luau` = every test in it, `X.spec.luau > name` =
 --                                         that one test. Unlisted tests aren't counted at all (not "not run"); an entry
 --                                         that names no spec file / no test fails the run. Works with every flag.
+--     lune run tests/run --cache <plan>   T-123 part 2 amendment (tools/check_all's default): skip a test whose inputs
+--                                         passed before (tests/TestCache: the shared content-hash result cache) and a
+--                                         never-recorded test TestImpact didn't select; record every pass. The plan
+--                                         (TestCache.decodePlan) carries each spec's static closure and selection.
+--                                         `cached` / `unaffected` tests count in the summary line; CI and --full never
+--                                         pass a plan. A test registered with `{ nocache = true }` (wall-clock budget
+--                                         rows) always runs.
 --
 -- Discovers every `tests/*.spec.luau`, runs it, prints PASS/FAIL per test and exits 1 on any failure.
 --
@@ -39,6 +46,8 @@ local process = require("@lune/process")
 local roblox = require("@lune/roblox") :: any
 local ShardPlan = require("./ShardPlan")
 local ShardTimes = require("./ShardTimes") :: { [string]: number }
+local TestCache = require("./TestCache")
+local serde = require("@lune/serde")
 
 local globals = getfenv()
 for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange" } do
@@ -46,7 +55,7 @@ for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange"
 end
 
 type TestFn = () -> ()
-type TestOpts = { slow: boolean? }
+type TestOpts = { slow: boolean?, nocache: boolean? }
 type Spec = ((name: string, fn: TestFn, opts: TestOpts?) -> ()) -> ()
 
 -- Flags go anywhere in the args; the first non-flag arg is the file-name substring filter.
@@ -56,6 +65,7 @@ local countOnly = false
 local only: string? = nil
 local shardK, shardN = 1, 1
 local selectPath: string? = nil
+local planPath: string? = nil
 local args = process.args
 local ai = 1
 while ai <= #args do
@@ -82,8 +92,14 @@ while ai <= #args do
 		selectPath = args[ai]
 		ai += 1
 		assert(selectPath ~= nil and selectPath ~= "", "--select wants a file")
+	elseif arg == "--cache" then
+		planPath = args[ai]
+		ai += 1
+		assert(planPath ~= nil and planPath ~= "", "--cache wants a plan file")
 	elseif string.sub(arg, 1, 2) == "--" then
-		error(`unknown flag {arg} (known: --fast, --slow, --shard k/n, --times, --count, --select <file>)`)
+		error(
+			`unknown flag {arg} (known: --fast, --slow, --shard k/n, --times, --count, --select <file>, --cache <plan>)`
+		)
 	elseif only == nil then
 		only = arg
 	end
@@ -112,6 +128,76 @@ if selectPath then
 	selection = sel
 end
 
+-- --cache (T-123 part 2 amendment): the plan, the shared store, and the recording @lune/fs / @lune/process that every
+-- module required from here on gets (Lune's own tables are read-only, so the global `require` is wrapped; relative
+-- paths are re-based onto this file, so each module still loads once per process).
+type CacheState = {
+	plan: TestCache.Plan,
+	store: TestCache.Store,
+	hasher: TestCache.Hasher,
+	hash: TestCache.Hash,
+	current: TestCache.Record?,
+}
+local cache: CacheState? = nil
+if planPath and not countOnly then
+	local function sha(data: string): string
+		return serde.hash("sha256", data)
+	end
+	local dir = TestCache.dir(process.env, process.os)
+	if dir == nil then
+		print("[tests] --cache: no cache dir (set PNET_TESTCACHE); running without the cache")
+	else
+		local hasher = TestCache.hasher(fs, sha)
+		local state: CacheState = {
+			plan = TestCache.decodePlan(fs.readFile(planPath)),
+			store = TestCache.store(fs, dir, sha),
+			hasher = hasher,
+			hash = sha,
+			current = nil,
+		}
+		cache = state
+		local function sink(): TestCache.Record?
+			return state.current
+		end
+		local cwd = process.cwd
+		local recFs = TestCache.recordingFs(fs, cwd, sink, function(rec, kind, path, content)
+			if not hasher.seen(kind, path, content) then
+				TestCache.markNocache(rec, `{path} changed during the run`)
+			end
+		end)
+		local recProcess = TestCache.recordingProcess(process, sink)
+		local realRequire = require
+		local hereDir = (string.match(TestCache.normalize(debug.info(1, "s")), "^(.*)/[^/]*$")) :: string
+		local function relFromHere(target: string): string
+			local tp, bp = string.split(target, "/"), string.split(hereDir, "/")
+			local i = 1
+			while i <= #tp and i <= #bp and string.lower(tp[i]) == string.lower(bp[i]) do
+				i += 1
+			end
+			local rel: { string } = {}
+			for _ = i, #bp do
+				table.insert(rel, "..")
+			end
+			for j = i, #tp do
+				table.insert(rel, tp[j])
+			end
+			local r = table.concat(rel, "/")
+			return if string.sub(r, 1, 2) == ".." then r else "./" .. r
+		end
+		globals.require = function(path: string): any
+			if path == "@lune/fs" then
+				return recFs
+			elseif path == "@lune/process" then
+				return recProcess
+			elseif string.sub(path, 1, 1) == "@" then
+				return realRequire(path)
+			end
+			local callerDir = string.match(TestCache.normalize(debug.info(2, "s")), "^(.*)/[^/]*$") or "."
+			return realRequire(relFromHere(TestCache.normalize(`{callerDir}/{path}`)))
+		end
+	end
+end
+
 local specFiles = {}
 for _, entry in fs.readDir(TESTS_DIR) do
 	if
@@ -125,6 +211,7 @@ end
 table.sort(specFiles)
 
 local passed, failed, skipped = 0, 0, 0
+local cachedCount, unaffectedCount = 0, 0
 local registered = 0 -- every test the spec files register, in every tier (--count prints it)
 local failures: { string } = {}
 -- os.clock is Luau's monotonic high-resolution timer (wall time, not CPU time), so these times move with machine load.
@@ -138,8 +225,15 @@ local function fail(line: string, shown: string)
 	print(shown)
 end
 
-type Test = { name: string, fn: TestFn, slow: boolean, key: string }
-type Loaded = { file: string, tests: { Test }, loadErr: string?, loadSecs: number, slowAll: boolean }
+type Test = { name: string, fn: TestFn, slow: boolean, nocache: boolean, key: string }
+type Loaded = {
+	file: string,
+	tests: { Test },
+	loadErr: string?,
+	loadSecs: number,
+	slowAll: boolean,
+	loadRec: TestCache.Record,
+}
 
 -- Pass 1: load every spec (registering is cheap), so the shard split sees the whole tier.
 local loaded: { Loaded } = {}
@@ -148,6 +242,10 @@ for _, file in specFiles do
 	local loadStart = os.clock()
 	local tests: { Test } = {}
 	local seen: { [string]: number } = {}
+	local loadRec = TestCache.newRecord()
+	if cache then
+		cache.current = loadRec
+	end
 	local loadOk, loadErr = pcall(function()
 		local spec = (require :: any)("./" .. moduleName) :: Spec
 		assert(type(spec) == "function", "spec must return function(test)")
@@ -160,9 +258,18 @@ for _, file in specFiles do
 			if seen[key] > 1 then
 				key ..= ` #{seen[key]}`
 			end
-			table.insert(tests, { name = name, fn = fn, slow = opts ~= nil and opts.slow == true, key = key })
+			table.insert(tests, {
+				name = name,
+				fn = fn,
+				slow = opts ~= nil and opts.slow == true,
+				nocache = opts ~= nil and opts.nocache == true,
+				key = key,
+			})
 		end)
 	end)
+	if cache then
+		cache.current = nil
+	end
 	-- the tier rule looks at every test in the file, selected or not
 	local slowAll = #tests > 0
 	for _, t in tests do
@@ -191,6 +298,7 @@ for _, file in specFiles do
 		loadErr = if loadOk then nil else tostring(loadErr),
 		loadSecs = os.clock() - loadStart,
 		slowAll = slowAll,
+		loadRec = loadRec,
 	})
 end
 
@@ -270,13 +378,71 @@ for _, l in loaded do
 			skipped += 1
 			continue
 		end
+		-- --cache: skip a test whose recorded inputs are unchanged, or one never recorded that the change doesn't reach
+		local rec: TestCache.Record? = nil
+		local c = cache
+		if c then
+			local ps = c.plan.specs[file]
+			local smoke = c.plan.smoke[file]
+			local isSmoke = smoke == true or (type(smoke) == "table" and smoke[t.name] == true)
+			local entry = c.store.entry(t.key)
+			local hit = false
+			if entry and not t.nocache and not isSmoke then
+				local k = TestCache.key(t.key, entry, c.hasher.hashOf, c.hash)
+				hit = k ~= nil and c.store.hit(k)
+			end
+			local decision = TestCache.decide({
+				smoke = isSmoke,
+				nocache = t.nocache or ps == nil or ps.nocache ~= nil,
+				selected = ps == nil or ps.selected,
+				hasEntry = entry ~= nil,
+				hit = hit,
+			})
+			if decision == "cached" then
+				cachedCount += 1
+				print(`  CACHED  {t.name}`)
+				continue
+			elseif decision == "unaffected" then
+				unaffectedCount += 1
+				continue
+			end
+			rec = TestCache.newRecord()
+			if t.nocache then
+				TestCache.markNocache(rec :: TestCache.Record, "marked nocache")
+			elseif ps == nil then
+				TestCache.markNocache(rec :: TestCache.Record, "not in the plan")
+			elseif ps.nocache then
+				TestCache.markNocache(rec :: TestCache.Record, ps.nocache)
+			end
+			c.current = rec
+		end
 		ran += 1
 		local t0 = os.clock()
 		local ok, err = pcall(t.fn)
 		local secs = os.clock() - t0
+		local notCached = "" -- --cache: why a pass wasn't recorded
+		if c then
+			c.current = nil
+			local r = rec :: TestCache.Record
+			local ps = c.plan.specs[file]
+			local why = r.nocache or (if l.loadRec.nocache then `load: {l.loadRec.nocache}` else nil)
+			if ok and why == nil and ps then
+				local deps = TestCache.deps(ps.files, ps.trees, l.loadRec, r)
+				local k = TestCache.key(t.key, deps, c.hasher.hashOf, c.hash)
+				if k == nil then
+					why = "a dep can't be hashed"
+				elseif not c.store.save(t.key, deps, k, secs) then
+					why = "the cache dir can't be written"
+				end
+			end
+			if why then
+				notCached = ` (not cached: {why})`
+			end
+		end
 		table.insert(testTimes, { name = `{file} > {t.name}`, secs = secs, slow = t.slow })
 		local tag = (if t.slow then " [slow]" else "")
 			.. (if showTimes then string.format(" (%.2f s)", secs) else "")
+			.. notCached
 		if ok then
 			passed += 1
 			print(`  PASS  {t.name}{tag}`)
@@ -333,7 +499,8 @@ if showTimes then
 	end
 end
 
-local skippedNote = if skipped > 0 then `, {skipped} not run` else ""
+local skippedNote = (if skipped > 0 then `, {skipped} not run` else "")
+	.. (if cache then `, {cachedCount} cached, {unaffectedCount} unaffected` else "")
 print(
 	string.format(
 		"\n[tests] %d spec file(s), %d passed, %d failed%s, %s, %.1f s",

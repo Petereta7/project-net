@@ -25,6 +25,7 @@
 -- coord/**, docs/** and *.md changes run nothing on their own (no check reads them) but select a spec that reads them
 -- (tests/CoordFiles). CI still runs the whole suite on every push.
 local CommitGuard = require("./CommitGuard")
+local TestCache = require("./TestCache")
 
 local TestImpact = {}
 
@@ -47,6 +48,7 @@ TestImpact.FULL_FILES = {
 	"tests/ShardTimes.luau",
 	"tests/TestAll.luau",
 	"tests/TestImpact.luau",
+	"tests/TestCache.luau",
 	"tests/CommitGuard.luau",
 	"tests/CheckHost.luau",
 	"tools/test_all.luau",
@@ -783,6 +785,44 @@ function TestImpact.select(g: Graph, changedIn: { string }): Selection
 		lines = lines,
 		changed = changed,
 	}
+end
+
+-- T-123 part 2 amendment: the `tests/run --cache` plan for a selection (tests/TestCache): every spec's static closure
+-- (files, folders read whole, an unlisted dynamic require = nocache), whether the selection picked it (a full
+-- selection picks every spec), and the smoke set.
+function TestImpact.cachePlan(g: Graph, s: Selection): TestCache.Plan
+	local picked: { [string]: boolean } = {}
+	for _, name in s.specs do
+		picked[name] = true
+	end
+	local plan: TestCache.Plan = { specs = {}, smoke = {} }
+	for _, spec in g.specs do
+		local c = TestImpact.closure(g, spec)
+		local files: { string } = {}
+		for f in c.files do
+			table.insert(files, f)
+		end
+		table.sort(files)
+		local trees = table.clone(c.dirs)
+		table.sort(trees)
+		plan.specs[baseName(spec)] = {
+			selected = s.full or picked[baseName(spec)] == true,
+			files = files,
+			trees = trees,
+			nocache = if #c.dynamic > 0 then `dynamic require ({c.dynamic[1]})` else nil,
+		}
+	end
+	for _, entry in TestImpact.SMOKE do
+		local file, name = string.match(entry, "^(.-) > (.+)$")
+		if file == nil then
+			plan.smoke[entry] = true
+		elseif plan.smoke[file :: string] ~= true then
+			local names = (plan.smoke[file :: string] or {}) :: { [string]: boolean }
+			names[name :: string] = true
+			plan.smoke[file :: string] = names
+		end
+	end
+	return plan
 end
 
 -- `[check_all] affected: <k> of <n> specs (<reason>)` / `[check_all] full: ...`

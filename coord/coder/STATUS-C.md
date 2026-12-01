@@ -561,3 +561,64 @@
   plain count** (350 s), rojo ok; **PASS all 5 checks (357 s; full suite)**, fingerprint cb52875efbe9.
 - **Studio:** none (tooling only).
 - **Next (C):** T-123 part 3 (early-stop sweeps), then back to T-097 part 2 (A-104 seam `dg`, then the gate).
+
+### T-123 part 2 amendment (content-hash result cache) — DONE (Coder C)
+- The 3:45 PM amendment to part 2 (part 2 itself landed in c07277b just before it). The T-097 part 2 claim stays with C; next is part 3.
+  Out of scope per the 2:45 PM order: none skipped.
+- **Built:**
+  - `tests/TestCache.luau` (pure + injected fs) + `tests/TestCache.spec.luau` (15 rows). A test's deps, recorded when it passes:
+    GLOBAL_DEPS (tests/run, TestCache, TestImpact, default.project.json, rokit.toml) + its spec's **static closure** from TestImpact
+    (requires + path literals; a literal folder = its whole tree) + every `fs.readFile / readDir / isFile / isDir / metadata` the spec
+    made while loading and the test made while running, minus paths the test wrote (or below a folder it wrote). Key = sha256 of
+    (version, test id, each dep's kind + path + content hash). Store: `<dir>/deps/<sha(id)>.txt` (the dep list) + `<dir>/ok/<key>`
+    (passed, its time); temp + rename; a failing test is never written.
+  - **Why the static closure and not a `require` hook for module deps:** Lune loads a module once per process, so a hook only sees
+    Config the first time any spec requires it; the second spec's dep list would miss it. The closure is a superset, which is what
+    the Ekstazi argument needs. fs / process **are** recorded dynamically: Lune's `@lune/fs` / `@lune/process` tables are read-only,
+    so `tests/run --cache` wraps the global `require` (relative paths re-based onto tests/run, so every module is still one instance
+    per process: checked on the whole suite) and hands every module recording stand-ins.
+  - **Never cached:** a test that runs a process (exec / spawn / create: git, lune), reads outside the repo (unless it wrote it),
+    sees a file change under it mid-run, a spec whose closure has an unlisted dynamic require, and rows registered
+    `{ nocache = true }`: the three `Timing.budgetOk` wall-clock rows (MatchLog, ReadMatch, VisibleStateGuard), with a lint row
+    that every budgetOk spec carries the mark. The smoke set always runs.
+  - **Which tests run** (`TestCache.decide`): entry + same key → `CACHED`; entry + changed key → run (selected or not: this is the
+    "after a rebase only specs whose inputs changed re-run" rule); no entry → run if TestImpact selected the spec (a full selection
+    selects all), else `unaffected` (trusting main's CI, as part 2). The require-graph selector is now only that fallback.
+  - Shared dir outside the clones: `$PNET_TESTCACHE`, else `%LOCALAPPDATA%\ProjectNET\testcache` (XDG / ~/.cache elsewhere).
+  - `tests/run --cache <plan>` (plan = `TestImpact.cachePlan`: per spec its closure, selected / not, nocache reason; + the smoke set).
+    Summary line gains `, <c> cached, <u> unaffected`; a pass that wasn't recorded says why (`PASS  x (not cached: runs a process
+    (exec git))`). `tools/test_all --cache <plan>`; `TestAll.judge` counts passed + cached + unaffected against the plain (whole
+    suite) count, and the run as a whole must still run ≥ 1 test. `tools/check_all` writes `.cache/checks/plan.txt` and uses it by
+    default; `--full` = whole suite, no cache; `--host` keeps part 2's `--select` (the VM has no cache). TestCache.luau joined
+    FULL_FILES. **CI is unchanged** (no plan → no cache; the full suite every push).
+- **Rows:** normalize / repoPath (Windows drive case, sibling folder outside); deps (globals, static, reads, writes excluded, sorted,
+  de-duplicated); dep-list round trip + id clash / version → no entry; key (bytes, id, list; deleted = absent; unknown kind → nil);
+  hasher (dir = names, tree = nested bytes, stat; `seen` catches a mid-run change); decide (all 2^5 inputs); dir; plan round trip;
+  recordingFs (reads, own writes, outside-repo reads → nocache, temp file it wrote → fine); recordingProcess (exec → nocache); store
+  (save / entry / hit / no temp left / clash); `TestImpact.cachePlan` (closure, selected, full selects all, smoke); budgetOk lint;
+  TestAll parse + judge with cached / unaffected (lost cached test → coverage + "sees 99"; 0 run → fail).
+  **End to end (real runner in Lune processes over a fixture tree):** run 1 records 4 passes; run 2 = 3 CACHED + the nocache row
+  runs; only `fixtures/data.txt` changed → only its reader re-runs; C's sign flipped two requires below Top → Top re-runs and FAILs,
+  the rest stay cached; a failure is never cached (runs again); C reverted → Top hits its earlier pass.
+  **Mutations on the module:** dropping the static closure from `deps` → the end-to-end row fails at "the mutated module fails the
+  run: expected 1, got 0"; `decide` ignoring the key → the decide + end-to-end rows fail; not excluding a test's own writes → the
+  deps + recordingFs rows fail.
+- **Measured** (this PC, `check_all` wall, real shared cache dir):
+
+  | tree | test_all | check_all |
+  |---|---|---|
+  | this change, empty cache (populating; TestImpact: full because the runner changed) | 2022 passed, 0 cached (260 s) | 266 s |
+  | the same tree again | 36 passed + 1986 cached (12 s) | **16 s** |
+  | + a one-line change to `tools/sim_sweep.luau` | 106 passed + 1916 cached (12 s) | **17 s** |
+  The 36 that always run: the smoke set (29), TestImpact's 3 process rows, the 2 budget rows, TestCache's end-to-end row, 1 git row.
+  A Config change still re-runs ~164 specs **once**; the next clone (or the rebase after it) that has the same Config bytes hits.
+- **Checks:** `lune run tools/check_all` (it picked full itself: `tests/TestAll.luau decides what runs`): stylua ok, selene 0 / 0,
+  analyze ok (only the known GetRankInGroupAsync warning), test_all **PASS 2022 passed + 0 cached + 0 unaffected = the plain count**
+  (260 s), rojo ok; **PASS all 5 checks (266 s)**. Final run on the committed tree (after this entry): **PASS all 5 checks (17 s;
+  64 passed + 1958 cached)**, fingerprint e38d63211ca8 (CoordFiles' rows re-ran: they read coord/coder, which this entry changed).
+- **Note for Coder A (T-124 JIT loader):** tests/run's `--cache` mode wraps the global `require` through `getfenv` (the block after
+  `--select` parsing). When the loader replaces getfenv, it must keep the hook: in `--cache` mode resolve `@lune/fs` /
+  `@lune/process` to `TestCache.recordingFs(...)` / `recordingProcess(...)` and set the record around each spec load and test
+  (`cache.current`). TestCache.spec's end-to-end row fails if that is lost (the fixture-only change would not re-run its reader).
+- **Studio:** none (tooling only).
+- **Next (C):** T-123 part 3 (CRN, smoke hash checks, input-hash baselines, --metrics-only, then the stopping rule), then T-097 part 2.

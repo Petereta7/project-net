@@ -5,8 +5,21 @@
 local TestAll = require("./TestAll")
 local expect = require("./expect")
 
-local function sum(passed: number, failed: number, notRun: number): TestAll.Summary
-	return { files = 93, passed = passed, failed = failed, notRun = notRun }
+local function sum(
+	passed: number,
+	failed: number,
+	notRun: number,
+	cached: number?,
+	unaffected: number?
+): TestAll.Summary
+	return {
+		files = 93,
+		passed = passed,
+		failed = failed,
+		notRun = notRun,
+		cached = cached or 0,
+		unaffected = unaffected or 0,
+	}
 end
 
 -- A clean run over a 100-test suite: 70 fast, 30 slow split 10 / 10 / 10.
@@ -173,6 +186,69 @@ return function(test)
 				TestAll.judge(empty, { files = 0, registered = 0, failedToLoad = 0 }, 0, true)
 			expect.equal(okEmpty, false)
 			expect.truthy(hasReason(whyEmpty, "0 tests selected"))
+		end
+	)
+
+	test(
+		"T-123 amendment: parseSummary reads cached / unaffected; plan passes --cache to every test process",
+		function()
+			local s = TestAll.parseSummary(
+				"[tests] 93 spec file(s), 12 passed, 0 failed, 30 not run, 50 cached, 8 unaffected, tier fast, 3.0 s\n"
+			)
+			assert(s)
+			expect.equal(s.passed, 12)
+			expect.equal(s.notRun, 30)
+			expect.equal(s.cached, 50)
+			expect.equal(s.unaffected, 8)
+			local plain =
+				TestAll.parseSummary("[tests] 93 spec file(s), 12 passed, 0 failed, tier all, 3.0 s\n")
+			assert(plain)
+			expect.equal(plain.cached, 0)
+			expect.equal(plain.unaffected, 0)
+			local p = TestAll.plan(nil, nil, ".cache/checks/plan.txt")
+			expect.equal(#p, 4)
+			expect.equal(table.concat(p[1].args, " "), "run tests/run --fast --cache .cache/checks/plan.txt")
+			expect.equal(
+				table.concat(p[4].args, " "),
+				"run tests/run --slow --shard 3/3 --cache .cache/checks/plan.txt"
+			)
+			expect.equal(
+				table.concat(TestAll.countArgs(), " "),
+				"run tests/run --count",
+				"the count is the whole suite"
+			)
+		end
+	)
+
+	test(
+		"T-123 amendment judge: passed + cached + unaffected = the plain count; nothing run at all fails",
+		function()
+			-- 100 tests: fast 20 passed + 40 cached + 10 unaffected; the slow shards 10 each, two of them partly cached
+			local runs: { TestAll.Result } = {
+				{ name = "fast", code = 0, summary = sum(20, 0, 30, 40, 10), secs = 5 },
+				{ name = "slow 1/3", code = 0, summary = sum(10, 0, 90), secs = 60 },
+				{ name = "slow 2/3", code = 0, summary = sum(0, 0, 90, 10, 0), secs = 1 },
+				{ name = "slow 3/3", code = 0, summary = sum(4, 0, 90, 3, 3), secs = 20 },
+			}
+			local ok, why = TestAll.judge(runs, COUNT, 0, true)
+			expect.truthy(ok, table.concat(why, "; "))
+			-- a cached test counted twice / lost
+			local lost = table.clone(runs)
+			lost[3] = { name = "slow 2/3", code = 0, summary = sum(0, 0, 90, 9, 0), secs = 1 }
+			ok, why = TestAll.judge(lost, COUNT, 0, true)
+			expect.equal(ok, false)
+			expect.truthy(hasReason(why, "coverage: the processes passed 99 tests"))
+			expect.truthy(hasReason(why, "slow 2/3: sees 99 tests"))
+			-- everything cached and unaffected: the smoke set always runs, so 0 run means something is wrong
+			local none: { TestAll.Result } = {
+				{ name = "fast", code = 0, summary = sum(0, 0, 30, 60, 10), secs = 1 },
+				{ name = "slow 1/3", code = 0, summary = sum(0, 0, 90, 10, 0), secs = 1 },
+				{ name = "slow 2/3", code = 0, summary = sum(0, 0, 90, 10, 0), secs = 1 },
+				{ name = "slow 3/3", code = 0, summary = sum(0, 0, 90, 10, 0), secs = 1 },
+			}
+			ok, why = TestAll.judge(none, COUNT, 0, true)
+			expect.equal(ok, false)
+			expect.truthy(hasReason(why, "ran 0 tests"))
 		end
 	)
 end
