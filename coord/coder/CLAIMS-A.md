@@ -12,3 +12,4 @@ R-038 slice 5 (A-112: freezeDrop flag on the timeout / left drop, client hold wa
 R-152 + T-092 slice 2 (DiveMath.diveRootY + the lowered player dive start + nits; MatchSim mapDefenders fills dive, the stop-gap special cases go, 20 pre-dive matches 0 map-vs-reality failures, hash reported; offline, Studio MCP not connected) claimed by A @ 2026-11-30 15:34 local
 T-124 JIT loader (shared luau.load loader with codegen, no getfenv/setfenv in tests/tools, lint row, loader rows, hash unchanged, timings before/after; no Studio) claimed by A @ 2026-11-30 16:06 local
 T-125 loop metrics (coder-loop json output, LOOP_RESULT from .result, logs/iterations-<lane>.jsonl, tools/iter_report.luau; no Studio) claimed by A @ 2026-11-30 17:23 local
+R-154 (InputController defers the unfreeze flush so the unanchor runs first; model row + mutation; no Studio) claimed by A @ 2026-12-01 01:46 local
