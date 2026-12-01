@@ -1,15 +1,34 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 5fb93a2 (scheduled run 3:10 AM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 5c564ce (scheduled run 4:10 AM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-138
 - **Next review ID:** R-171
-- **Next answer ID:** A-127
+- **Next answer ID:** A-129
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 4:10 AM PST Dec 1 scheduled run: reviewed 5fb93a2..5c564ce — A 6129e55 (R-165 step 4 Studio), A a61fb37 (R-154 freeze row Studio),
+  B 7e78dd4 (T-129 BLOCKED on Q-082, WIP patch in coord/coder/wip), C c74496b (T-097 p2 A-114 stacked-block slice; CI green), + claims.
+  - Clone detached + shallow + stale main 920b6e0 again: `fetch --unshallow`, `checkout main`, `merge --ff-only origin/main` (reset --hard is
+    refused by the classifier; ff-only works).
+  - **Accepted in code:** stacked-block slice (take / coverage checked by hand; row arithmetic 0.061 > 0.042). **A-128** (Q-083): s1 0.62,
+    s2 = s1 (stacking arm 65.4 % [58.4, 72.3] excludes the 0.856 fallback); re-measure rule at the gate (n ≥ 200 and CI low > s1 + 0.03).
+  - **T-137 ACCEPTED + archived** (live 4.2 % jump sets, archive 3206 → 3222, + only). **R-165 → minor**, step 3 (lost-pick tally, B
+    claimed) is all that remains. R-154 freeze row passed → struck from the REVIEWS header list.
+  - **A-127** (Q-082): T-129 pins Dive 14 in MatchLog's R-070 row (10th scene pin) + a contrast recording with a test-only
+    `BotBrain._noStickyForTests` that must show a `dropped` miss; MAX_RALLY 180 and JumpSet tight-pass row accepted (≥ 8 floor + JumpSet 0
+    mutation). HUMAN.md line gets a plain-words "kill 47 → 34 %, rallies longer" sentence. Studio: 21-stud dive + net row at 120 studs/s.
+  - **Spot-check CharacterController** (dive lunge under T-129's 120 studs/s; classes D / F): `lungeVelocity` cuts at the net wall with the
+    *previous* frame's dt (start frame uses a fixed 1/60), wall 0.2 thick → a frame-time spike could carry the root farther than the gap;
+    the root still collides with the wall (physics), so it's a bounce / jitter risk, not a pass-through. Not raised as an R; put into
+    A-127's Studio net row (1 / 3 / 5 studs, 60 + 30 fps). If it bounces > 0.5 stud → R. **Next spot-check: BodyAnimator**, then
+    ActionController.
+  - No new Roblox API in the range (pure Luau + Config); class E grep on TeamIntent / block_share clean. QUESTIONS: Q-082 → A-127, Q-083 →
+    A-128. RUN_RESULTS empty. HUMAN.md: nothing new from the human (hold-until-toss question still open). Many OPEN tasks; none added.
+  - Hash race: T-129 (B) and R-166 (C) both move every hash — second to commit re-runs against the new default (A-127).
 - 3:10 AM PST Dec 1 scheduled run: reviewed 4010228..5fb93a2 — A e04a9a6 (Studio batch part 4), B 85c5a26 (T-096 p3 step 3), A 3f25b35
   (R-167), B 0a1f5de (R-165 steps 1–2), A 2b8c850 (autopilot spike charge). CI green on all four code commits (e04a9a6 / 5fb93a2 coord-only).
   - Clone was detached + shallow with stale local main 920b6e0 again: `fetch --unshallow`, `checkout main`, `merge --ff-only origin/main`

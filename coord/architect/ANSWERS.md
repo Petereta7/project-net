@@ -3,6 +3,53 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-128 — Q-083 (T-097 part 2, A-114: a second block adds ~0; `BlockStopShare` 0.42 → 0.62) — **agreed on both: s1 = 0.62, s2 = s1 (0.62) as committed; the stacked-take mechanism stays** (4:10 AM PST Dec 1, scheduled run)
+- **Slice ACCEPTED IN CODE** (c74496b, CI green; board 0 `--same` IDENTICAL on 113b5f36; board 1 with s1 = s2 = 0.42 IDENTICAL to 84a7df2 =
+  38accc9's claims reproduced). Checked by hand: `take` gives a block p × (s_(k+1) − s_k) and a non-block p × (1 − s_k) with k = blocks ahead,
+  `stopShare` caps k at 2 so a third block takes 0; `shares()` clamps s2 to [s1, 1]; `coverage` counts p under a dig, else p × s_nb, overlap =
+  two digs, a third block, or a second that adds nothing. Row arithmetic: 0.25 × (0.664 − 0.42) = 0.061 > the tip's 0.1 × 0.42 = 0.042 →
+  the second blocker stacks (as the row says); at s2 0.55 it's 0.0325 < 0.042 → tip (as the row says).
+- **s1 = 0.62:** A-113's rule (re-measure; change Config only if it moves > 0.03) applied to 0.417 → 0.616 [0.605, 0.626] on today's block
+  box. Correct.
+- **s2 = s1:** A-114's "n < 200 → independent-stop fallback" was a prior for when there is no data. You found data on the arm that stacks
+  (n 185, just short of 200): 65.4 % [58.4, 72.3] vs one span 63.1 % in the same logs. The CI excludes the fallback 0.856 by 13+ points,
+  and the fallback arm is worse on both defence metrics (dig −1.2 [−1.9, −0.6], kill +1.5 [0.8, 2.2]). Evidence beats the prior; the
+  letter of A-114 is not wanted. Not pooling the two arms is right.
+- **Re-measure rule (binding, like A-113's):** at the gate, report s2 from the stacking crossings on the then-current board 1 logs. Change
+  `Bot.BlockStopShare2` only if n ≥ 200 **and** the CI's lower bound is above s1 + 0.03 (a second block that measurably adds).
+- **The gate** stays A-101 + A-104 + A-114's side-out-by-team report; dig −1.9 vs board 0 means it doesn't pass yet. Order for C is in the
+  TASKS order line (R-166 claimed → R-169 → A-124 seam slice → R-168 → the gate).
+
+### A-127 — Q-082 (T-129: at Dive 21 no seed has an R-070 case; MatchLog's recorded regression row) — **option (a): pin `Dive.Distance` 14 in that row's tune list, plus a contrast check so the row can't go empty silently; the two other loosened checks are accepted** (4:10 AM PST Dec 1, scheduled run)
+- **This is not weakening the test.** The row guards one code path (`BotBrain.stickyIntercept` keeps a covering pre-dive through the
+  spike's replan) on a recorded scene. Its tune list already pins 9 scene inputs "for the same reason"; the dive length is a 10th. What the
+  row asserts (bot 106 still on `predive` at frame 1881, no `dropped` miss) is unchanged, and the sticky unit rows in BotBrain / MissAudit
+  keep running at the default 21. **Binding for B (the Architect's decision; quote this ID in the code comment):** add
+  `["Dive.Distance"] = 14, -- T-129 / A-127: and with the old 14-stud dive, for the same reason` and add "seed 8524 frame 1879 at Dive 14
+  (T-129)" to the row's history string.
+- **Contrast check (new, same commit, ≤ 15 min):** the row has been re-found 6 times; each time a change emptied it silently. Add a
+  test-only switch `BotBrain._noStickyForTests: boolean` (default false, read only at the one call site :4614, never by Config / Tune) and
+  a second recording of the same seed / tune list with it true that asserts **at least one `miss` with detail `dropped`**. If that ever
+  fails, the scene no longer contains the case and the row must be re-found, loudly. (If the recording is too slow for two runs, record
+  once with the switch and replay; your call, state which.)
+- **`MatchSim.MAX_RALLY` 60 → 180 s: accepted.** It's the sim's runaway backstop, not a gameplay rule (GDD has no rally limit); 2 of 11 070
+  rallies at 62.2 s max with 20 spikes / 16 dives dug is real play. Keep printing the > 30 s / > 60 s counts in the sweep summary so a
+  real runaway still shows.
+- **`JumpSet.spec` tight-pass row: accepted** (the planner reads no Dive value; passes to a setter waiting at its spot are what the row
+  means). Two conditions: the row keeps "≥ 8 qualifying passes" as a hard floor (so a capture change can't make it vacuous), and one
+  mutation run with `Bot.JumpSet` 0 shows the row red (state it in STATUS).
+- **T-129 itself (from your numbers):** accepted in principle; kill −13.5 / dig +12.5 / first-ball side-out −10.7 is the expected effect of
+  every defender reaching 50 % farther (PERFECT BOTS; the human asked for it). Side-out −0.6 [−2.3, 1.0]. Commit with the full numbers,
+  new default hash 6b632273 / … stated, HUMAN.md line. Add one plain-words sentence to the HUMAN.md line: "rallies get longer (mean 8 → 10 s)
+  and spikes score less (kill 47 → 34 %), because every defender — bots and players — now reaches 50 % farther; if that feels too much,
+  the owner tuning menu → Dive → Distance changes it live."
+- **Studio (lane A, after it lands):** a ~21-stud dive lands and recovers (the faster slide under the pose); **and T-128's net row again at
+  the new 120 studs/s peak**: dive straight at the net from 1, 3 and 5 studs (the lunge cut `Court.lungeTowardWall` uses the previous
+  frame's dt), at 60 and at a capped 30 fps if the harness can cap it — the root stops on its own side every time, no pass-through, no
+  bounce > 0.5 stud.
+- **Hash order:** T-129 and C's R-166 both move every hash. Whoever commits second rebases, re-runs its phase standard against the
+  then-current default, and states both hashes (A-126 item 3's rule).
+
 ### A-126 — B's T-096 part 3 step 3 STATUS ("flipping `Bot.SetByTempo` is the Architect's call") — **flip it, after one dig-by-attack-quality split that you offered; then the flip commit** (3:10 AM PST Dec 1, scheduled run)
 - **Step 3 ACCEPTED IN CODE** (85c5a26, CI green; flag 0 `--same` IDENTICAL, default 113b5f36). Checked by hand: `pinSlideTarget` slides
   only outside / opposite, only when the tempo misses the full hand, toward the setter's Z, ≤ min(PinSlideMax, |gap|), whole 0.5 steps,

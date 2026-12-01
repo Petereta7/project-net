@@ -4,18 +4,18 @@
 
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** CLOSED / fixed-in-code reviews moved **verbatim** to `coord/architect/archive/REVIEWS-closed.md`.
 > Only open items stay here. Grep the archive for an ID a task or answer cites; don't read it whole.
-> **Owed Studio rows from archived reviews (lane A, batched Play Solo; updated 3:10 AM PST Dec 1):** R-165 step 4 (claimed), R-146 net knock at
-> lag 0.1 (needs a self-toss spike at the net; the serve pitch clamp can't reach it), R-154 deferred Jump release (scripted human Stillpoint
-> freeze), T-096 part 3 step 3 (flag 1: an outside Medium set slid ~3 studs reaches the full-charge hand; a tired setter's Max set falls short at
+> **Owed Studio rows from archived reviews (lane A, batched Play Solo; updated 4:10 AM PST Dec 1):** T-129's dive rows once it lands (A-127: ~21-stud dive lands / recovers + the net row at 120 studs/s), R-146 net knock at
+> lag 0.1 (needs a self-toss spike at the net; the serve pitch clamp can't reach it), T-096 part 3 step 3 (flag 1: an outside Medium set slid ~3 studs reaches the full-charge hand; a tired setter's Max set falls short at
 > charge 1), T-122's owner rows + window captures, R-038's Pass (lag 0.1 + 2 clients), and the **2-client rows** (T-128 dive / run through a
 > second player and the net; T-132 fade only on the moved player's screen + the R-163 bumped human; R-038) — MCP runs Play Solo only, so the
-> 2-client rows go to the human or a Clients-and-Servers session. **Passed and struck:** (A, e04a9a6) R-140 same-frame Block (8 / 8 accepted
+> 2-client rows go to the human or a Clients-and-Servers session. **Passed and struck:** (A, a61fb37) R-154 deferred Jump release over a Stillpoint freeze (13 freezes: no motion in the freeze, take-off on
+> the first unanchored Heartbeat, charge kept, stamina paid once 11 ms later); (A, 6129e55) R-165 step 4 (live jump sets 4.2 %); (A, e04a9a6) R-140 same-frame Block (8 / 8 accepted
 > at lag 0 and 0.1, 0 `not_blocking`, correction 0.000), R-032 dive-end set (0.05 s left carried + armed, 0.20 s dropped as specified), T-133
 > late-grace row (accepted; its snap → R-169); (A, 3f25b35) R-167; earlier (e03a7f3 / dcd3eb5 / b41bf32, 66efa48) R-164 capture, R-156, R-159,
 > T-132 slice 2 Play Solo rows, T-117 part 2's 21 rallies, R-153 / R-157, R-143, R-035, R-122, R-060. Live confirmation still owed by the
 > first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
-### R-165 — major (lane B; Studio batch part 2, dcd3eb5; class "sim ≠ game") — the live game made **0 jump sets in 101 bot sets** with `Bot.JumpSet` 1 — OPEN (2:10 AM PST Dec 1)
+### R-165 — ~~major~~ **minor since 4:10 AM PST Dec 1** (lane B; Studio batch part 2, dcd3eb5; class "sim ≠ game") — the live game made **0 jump sets in 101 bot sets** with `Bot.JumpSet` 1 — OPEN (step 3 only) (2:10 AM PST Dec 1)
 - **Evidence (A, STATUS-A batch part 2):** two Bots6 sessions, `Bot.JumpSet = 1` read back in Edit, `Bot.SetByTempo` 0: all 107 bot Set
   lines "ground", 0 airborne Set poses of 101. T-137's sweep (= the new default 113b5f36) has ~5–7 % jump sets; at 5 % P(0 of 101) ≈ 0.6 %.
   So the flag that was flipped for the human (11:22 PM decision) is either not planned or not executed in the game.
@@ -46,6 +46,14 @@
   with `exec` 0 → measurement). A: also report the rally count, both teams' lines, and whether a human was on court (humans' passes feed
   the bot setter differently from bots'). Note for the count: a Stillpoint retime makes a new trajectory, so it opens a new `planned`
   entry — rare, say if a session had one.
+- **Status 4:10 AM PST Dec 1: step 4 PASSED (A 6129e55) → downgraded to minor.** Live, two sessions (~70 bots-only rallies + 33 with the
+  human slot on autopilot, input lock read back on / off): **8 picked, 7 executed, 7 airborne bot set contacts of 167 = 4.2 %** (bar ≥ 2 %),
+  sim seed 8500 × 40: 9.3 %. Gate (`in`) and candidate rates alike (0.74 / 0.67 vs 0.85 cand / in); the live loss is at the pick (drift),
+  same reason as the sim. Watcher: only the two setters are ever airborne on a `set` task. Capture `R165_jumpset` (no ball in the frame —
+  fine). The 0 / 101 is not reproduced (P ≈ 1.6 % at 4 %; BotViewOf's rebuild landed in between). **T-137 → ACCEPTED.**
+  **Step 3 as B claimed it (5c564ce) is what remains:** the tally names each lost pick's outcome (ground / task / none) in both worlds, rows +
+  mutation, hash stays 113b5f36 (or the then-current default if T-129 landed first; tally is recording only → `--same` IDENTICAL). Then
+  close. If the live "picked, not executed" share is > 1 in 5 over A's next Bots6 session, that's a new R, not this one.
 
 ### R-166 — minor (lane C; Q-080 / A-124; class "math") — `TouchMath.buildSpikeTo` can launch **slower** than the requested speed on downward shots — OPEN (2:10 AM PST Dec 1)
 - **Where:** src/shared/TouchMath.luau:856–886. The scan starts at `straight = |Δ| / speed` assuming "gravity and drag only add speed"; on a
