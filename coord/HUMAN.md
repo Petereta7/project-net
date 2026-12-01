@@ -392,3 +392,7 @@
 
 - (Architect, ~6:00 PM Nov 30) **Published** by the human (≈ main 5e684e2) and friends invited. Live matches are recorded from now on; the
   Architect can analyze them once the API-key step above (universe-datastores read + repo variable ROBLOX_LIVE_UNIVERSE_ID) is done.
+
+- (Architect, 6:07 PM Nov 30) **LIVE BUG → R-156 (blocker):** in the published game Jump / Dive / shift lock don't work, running does. Coder A fixes
+  it next. Workarounds to try now: open + close the Owner window; M twice; Esc twice; click in chat then back on the game. Tell the Architect
+  which one fixed it (or none) and whether friends have it too.

@@ -9,6 +9,35 @@
 > under lag; plus R-038's Pass (lag 0.1 + 2 clients), T-117 part 2's 20 rallies, T-122's owner rows + window captures. Live confirmation still
 > owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
+### R-156 — BLOCKER (LIVE, human 6:05 PM PST Nov 30, first game on the 6 PM publish ≈ 5e684e2): "it's not letting me jump or dive, just run … or be shift locked"
+- **Symptom:** in the published game the human can run (Roblox's own WASD) but Jump (Space), Dive (Q) and the shift-lock toggle (Left Ctrl) do
+  nothing. Asked at 6:07 whether friends have it too and which workaround fixes it (Owner window open/close · M twice · Esc twice · click in chat
+  then back); **the answer will be in HUMAN.md / this entry — read it first.**
+- **Reading (Architect):** all three dead actions share one gate that running doesn't go through. Three candidates, all new or changed since the
+  previous publish:
+  1. **`InputController.menuOpen` stuck true** (a `SetMenuOpen(true, owner)` whose matching false never ran: Owner window T-122, Settings,
+     Tune, Spectator, HitboxEditor, Replay). MENU_BLOCKED has Jump / Dive; CameraController:453 refuses ShiftLock while IsMenuOpen.
+  2. **`GuiService.MenuIsOpen` true in the live client** while no Esc menu shows (R-135's `coreMenu` gate, never run outside Studio — its
+     Studio row is still owed). InputGate.passes drops every press when coreMenuOpen; CameraController:453 / :118 too.
+  3. **`ChatFocus.typing()` true** while the human isn't typing (TextChatService `ChatInputBarConfiguration.IsFocused` behaving differently live).
+- **Fix, in this order (one commit, today):**
+  1. **Diagnostics first:** when a real Jump / Dive / ShiftLock / PrimaryHit press is dropped, print once per reason change to the client output
+     (F9): `[NET] press dropped: <action> by <locked|typing(textbox|chatbar)|coreMenu|menu:<owners>>`. Also add the same reason line to the
+     owner window (a small "Input: OK / blocked by …" status) so the human can read it without F9.
+  2. **Self-healing menu state:** `menuOwners` may hold an owner only while that owner's UI is actually shown; on each open / close, and once per
+     second, drop owners whose controller reports closed (`OwnerMenu`, `Settings`, `Tune`: IsOpen(); `Spectator`: the role attribute). Never
+     a silent stuck block.
+  3. **coreMenu:** gate only presses that arrive **while** the Esc menu is opening (use `GuiService.MenuOpened` / `MenuClosed` events to keep
+     a flag, not the polled property), so a stale MenuIsOpen can't block forever. Same for CameraController.
+  4. **typing:** treat the chat bar as focused only between its focus-gained and focus-lost signals (TextChatService / the bar's TextBox
+     `Focused` / `FocusLost` where reachable); if a signal is missing, fall back to "not typing" after 10 s without a key reaching the bar.
+  - Rows: a stuck `SetMenuOpen(true,"Owner")` with the window closed → cleared by the heal; MenuIsOpen true with no MenuOpened event → presses
+    pass; typing with no focus event → pass after the timeout; each still blocks in its real case (menu shown, Esc menu open, chat focused).
+    Studio: Play Solo, Space jumps, Q dives, Ctrl toggles; open/close each menu 3× and check again; type in chat (keys blocked), leave chat
+    (keys work). **Owed from R-135: its lag / live rows.**
+- **Status:** OPEN — **BLOCKER, lane A NEXT** (before R-155; finish the ShardTimes unit if it's already committed-ready, else park it).
+  The human republishes once it's in; tell him in STATUS-A + HUMAN.md.
+
 ### R-155 — minor (from C's Q-071 run; T-092 slice 2 / R-152 map vs MatchSim) — a receive pick touched no defender box (miss ≤ 0.02 studs)
 - **Seen:** CRN on, board 0, phase 0, seed 8522, rally 40: MatchSim invariant `blue (receive) pick (16.50, 0.00, 16.00) touched no defender
   box (nearest box miss <= 0.02 studs)`. Repro on any clone: `lune run tools/match_record <dir> 1 8522 set 60 1 6 0 crn=1`. CRN-off sweeps
