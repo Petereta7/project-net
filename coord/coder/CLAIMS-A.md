@@ -28,3 +28,4 @@ R-161 (hitbox editor held character placed in its own render step at Camera + 2 
 T-131 slice 2b Studio rows (C's list: setscore 24-23 swap after the point pause, human faces the net no snap back, set 2 server, 2-0 swap back, joiner, lag 0.1; 2 clients if possible) claimed by A @ 2026-11-30 22:53 local
 T-135 slice 3 (A-118 corner-spike client row: drawn ball vs server path per frame at lag 0 and 0.1 on the hitter's client (+ spectator if 2 clients possible), camera angle to the path; > 0.5 stud deviation -> Q with frame table) claimed by A @ 2026-11-30 23:05 local
 T-132 owner role-lock UI (Owner window People tab: role picker per player (OH/MB/OPP/S/L/none) -> rolelock via RoleRequest/RoleService, shows NetRoleLock; pure view-model rows; Studio row if MCP up) claimed by A @ 2026-11-30 23:59 local
+R-164 claimed by A @ 2026-11-30 11:40 PM PST
