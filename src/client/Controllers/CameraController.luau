@@ -31,6 +31,8 @@
 -- Debug bridge (Studio only): ReplicatedStorage.NetDebugClient.CameraLook BindableEvent (yaw, pitch) in degrees sets
 -- the angles, because MCP can't produce GetMouseDelta reliably. NetDebugClient.AimProbe BindableFunction returns GetAim().
 --
+-- T-136: CameraController:HoldTurn(owner, true) stops the mouse turning the camera while the C call wheel is open.
+--
 -- T-107 test input lock (InputController:IsInputLocked): the mouse never turns the camera (shift lock or RMB drag),
 -- the wheel doesn't zoom and GetAim ignores the cursor (camera look). The mouse lock / crosshair state itself is
 -- unchanged, so facing (CharacterController) behaves exactly as in an unlocked run. CameraLook / FaceRequest still work.
@@ -74,6 +76,8 @@ local yaw = 0
 local pitch = 0
 local distance = ClientSettings.get("StartZoom")
 local lockActive = false
+-- T-136: owners holding the camera still (the C call wheel: the mouse drives the wheel, not the view)
+local turnHeldBy: { [string]: boolean } = {}
 -- Studio only (T-046 captures): camera position in the character's root space, looking at the root; nil = normal camera.
 local overrideOffset: Vector3? = nil
 -- T-068: Stillpoint map view: the camera tweens from `from` to `to` over `tween` s (os.clock), cursor free; nil = normal.
@@ -141,6 +145,9 @@ local function wantsDragTurn(): boolean
 end
 
 local function turnByMouse()
+	if next(turnHeldBy) ~= nil then
+		return -- T-136: a call wheel is open
+	end
 	local delta = UserInputService:GetMouseDelta()
 	local yawRate, pitchRate = CameraMath.settingsRates(
 		CAM.YawDegreesPerPixel,
@@ -359,6 +366,16 @@ function CameraController:SetFlatLook(look: Vector3)
 end
 
 -- Current yaw in degrees (0 = looking along -Z).
+-- T-136: while any owner holds it, the mouse doesn't turn the camera (shift lock or RMB drag); the lock / cursor rule
+-- is unchanged.
+function CameraController:HoldTurn(owner: string, held: boolean)
+	if held then
+		turnHeldBy[owner] = true
+	else
+		turnHeldBy[owner] = nil
+	end
+end
+
 function CameraController:GetYaw(): number
 	if not CAM.LockMouse then
 		local camera = Workspace.CurrentCamera

@@ -21,6 +21,7 @@ export type Action =
 	| "FreeMouse" -- T-028: hold to unlock the camera's mouse lock (Studio clicks, menus)
 	| "ShiftLock" -- T-039: press toggles ClientSettings ShiftLock (mouse-locked aim camera <-> free cursor)
 	| "PracticeBall" -- T-134: B puts a practice ball in the hand when no rally is live (SelfToss); again removes it
+	| "CallSet" -- T-136: hold C -> the call wheel; release on a third calls Quick / Medium / High (SetCallRules)
 
 -- T-118 (GDD 2b): the owner tools have no key any more (they fired while typing in chat). Tuning (was P), the hitbox
 -- editor (J), the heat map (G), replays (H), the practice opponents (4) and the drills (5-9, 0) open only from the
@@ -48,6 +49,7 @@ Actions.Labels = table.freeze({
 	FreeMouse = "Free mouse",
 	ShiftLock = "Shift lock",
 	PracticeBall = "Practice ball",
+	CallSet = "Call set",
 } :: { [Action]: string })
 
 Actions.List = table.freeze({
@@ -67,6 +69,7 @@ Actions.List = table.freeze({
 	"FreeMouse",
 	"ShiftLock",
 	"PracticeBall",
+	"CallSet",
 } :: { Action })
 
 -- Move uses four directional keys; every other action is a single button (possibly several bindings).
@@ -93,6 +96,7 @@ Actions.DefaultBindings = table.freeze({
 	FreeMouse = { Enum.KeyCode.LeftAlt },
 	ShiftLock = { Enum.KeyCode.LeftControl },
 	PracticeBall = { Enum.KeyCode.B }, -- T-134
+	CallSet = { Enum.KeyCode.C }, -- T-136
 } :: { [Action]: { Binding } })
 
 return Actions

@@ -1468,3 +1468,49 @@ too much to move through MCP.
   action poses) and there is no drag-the-aim-point-on-the-court control (the yaw / pitch bars cover it).
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (279 s; step 4 local; cache + affected full)`; test_all 2057 passed + 101 cached = the plain count (2158), rojo ok, fingerprint 967d75218aa6. Rebased onto c37c08f first (C's R-160 fix is in, so CoordFiles is green on main again).
 - **Next for A:** T-135 slice 3 (the corner-spike client row per A-118), then T-136 part 1 (C call wheel).
+
+### T-136 part 1 — DONE (Coder A)
+C call wheel, the server's call state and the teammate marker. It plugs into B's part 2 hook (`BotService:SetCall` / `CallSet`, 173efae).
+I took this before T-135 slice 3 because the 10:10 PM order line gives A "T-135 slice 2 → T-136 part 1". Slice 3 is next.
+- **Pure `shared/SetCallRules`:** `wheelPick` (thirds of 120°, top-left Quick [90°, 210°), bottom High [210°, 330°), top-right Medium;
+  straight up belongs to Quick; dead zone `SetCall.WheelDeadZone` 22 px; a release past the rim counts as the third it points at),
+  `wheelMove` (virtual cursor from mouse deltas, so it works with the mouse locked at the centre; clamped to 140 px), `window` (in
+  order: no_team → no_rally → back_row (6 v 6 only) → our_serve / set_made → not_our_ball). A call is allowed while our team has the ball
+  before the second touch, or while the other team's ball is on our side. Calling before the pass is normal. Also `parse`,
+  `rateLimited` (0.25 s), the call state (`place`: the latest call wins, one per team; `afterTouch` clears at the set touch = our touches
+  reach 2, or when the ball goes over after we had it; `clearAll` on a dead ball / mode change; `clearCaller`), `label`, `REASON_TEXT`.
+- **Server `SetCallService`** (new): `Net.SetCall` (reliable). Order: rate → parse (malformed is warned + refused) → `BotService:CallContext`
+  (new getter: team / side / court row from the human's brain view + the rally; the ball's side comes from BallService) → window →
+  place → `BotService:SetCall`. Every S → C message goes only to players whose `TeamOfPlayer` is that team; refusals go to the caller
+  alone. Clears: after each touch (deferred until BotService has applied it), Landed, ModeChanged, PlayerRemoving, a caller with no team.
+  A `CallSet` fall-back note is sent to the team again. The only BotService change is two getters (`CallContext`, `Possession`) next to
+  `SetCall`, away from C's slice 2b side code.
+- **Client `SetCallController`** (new): `CallSet` action (C, label "Call set", Controls row, bindable). Holding it opens the wheel at the
+  mouse (not while a menu is open). Releasing on a third sends `{ tempo }`. A forced release (menu / lock / freeze) sends nothing.
+  `CameraController:HoldTurn` (new) stops the mouse turning the camera while the wheel is open. Under the T-107 lock, real mouse motion
+  never reaches the wheel. The marker is a floor disc plus a billboard "Name: Quick" (or "Name: Called Quick → Medium") at
+  `SetCall.target(side, the caller's root, tempo)`, re-placed every frame, so it tracks the caller sideways until the call clears at the
+  set touch. A refusal shows a toast. Studio-only bridge `NetDebugClient.SetCallDebug` (open / move / release / state).
+- **Rows (`tests/SetCallRules.spec.luau`, 9):** the wheel every 5° at 3 radii plus the boundaries / dead zone / past the rim (**mutation**:
+  top thirds swapped is caught); the cursor clamp; the window table with the reason order (**mutation**: no set_made is caught); the set
+  touch at −3..+3 frames at 30 / 60 / 144 fps (allowed and cleared on the touch frame before it, set_made from it); malformed payloads
+  (9 shapes) + rate; the service order (rate < window, parse < place, context from the server, no payload team, no FireAllClients,
+  team filter, clears reach the bots, all 4 hooks); the call state (latest wins, over / dead / left; an incoming call survives the other
+  team's touches; **mutation**: no `had` rule is caught); the marker target at 21 laterals × 3 depths × 2 sides × 3 tempos (X = the tempo
+  depth, never deep; Z clamped); the binding (C bound to nothing else; the remote is reliable).
+- **Studio (Play Solo, Bots6 with my test character in slot 2 = front row; input lock ON the whole session, off at the end):** a C
+  press through InputInject opens the wheel and moving to the top-left lights Quick. The release then gets `refused no_rally` (no rally
+  yet). Rally 1 (B serves; the character at its off-court spawn Z −34.5): `no_rally` during the toss, `not_our_ball` while the serve was on
+  their side, **accepted** at 3.80 s once the ball crossed, then `active … note "Called Quick → no set"` (the spot clamps to Z −27.5, which
+  the setter can't reach; part 2's fall-back), the marker at (−4, −27.5) labelled with the note, `cleared set` at 5.27 s. Rally 2 (the
+  character placed at the net, (−8, 4), then moved to Z 10): Medium accepted, marker at (−7.0, 10.0), Mate1's set went to X −7.05
+  (Medium depth) with apex 19.65. On a no-drag parabola it passes the 18.79 hit height at Z ≈ 9.9, about 0.1 stud from the caller, then
+  `cleared set`. The wheel capture shows the three thirds with High lit. Console: no errors. **Not covered:** a real mouse drag (MCP can't
+  fake one; a HUMAN.md line asks the human to try it), the bot delivering Quick / High while I move, the marker tracking a move after the
+  call was accepted (both moves happened before acceptance), and a second client (the team-private send is checked in code: the 2-client
+  replication row is owed with T-128's in the next 2-client session).
+- **Lag / states:** the remote is reliable and request-only; the server decides from its own state, so lag only shifts when a call
+  lands. A call refused at a boundary shows its reason. Every state the call enters has an exit: set touch / over / dead ball / mode change /
+  leave.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (263 s; cache + affected full)`, test_all 2082 passed + 101 cached = the plain count (2183), rojo ok. After the lock guard edit it ran again: `PASS: all 5 checks (70 s)`, 176 passed + 2007 cached = 2183, fingerprint d0d48bbe41eb.
+- **Next for A:** T-135 slice 3 (the corner-spike client row), then the Studio batch (incl. T-128 + T-136's 2-client rows).

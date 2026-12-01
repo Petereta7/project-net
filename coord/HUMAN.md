@@ -428,3 +428,8 @@
   It also goes 1 s after it lands, on respawn, or the moment a rally starts. It's your own ball, so others and bots can't touch it and it
   never scores. **Right now only you see it** (Q-073 asks whether others should). B is rebindable in Settings → Controls ("Practice ball").
   Heights / charge time / linger are in the tuning menu under "Practice balls".
+- **T-136 part 1 (Coder A, Nov 30) — call your set:** in a bots match, while your team has the ball (or theirs is coming to your side),
+  **hold C**: a wheel appears. Drag toward **top-left = Quick**, **top-right = Medium**, **bottom = High** and **let go of C**. Letting go
+  in the middle calls nothing. Your team sees a marker at the net in front of you ("YourName: Quick") that follows you sideways until the
+  set. The bot setter sets it there ("Called Quick → Medium" if the pass made it impossible). Back-row players can't call in 6 v 6. C is
+  rebindable in Settings → Controls ("Call set"). Please try the real mouse drag once: MCP can't fake one.

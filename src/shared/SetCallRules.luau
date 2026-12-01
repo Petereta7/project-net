@@ -1,0 +1,218 @@
+--!strict
+-- T-136 part 1 (human 9:5x PM PST Nov 30, confirmed): the C call wheel's rules, pure (no Roblox services) so the Lune
+-- specs cover every decision. The set target maths is SetCall (part 2); this module is the player / server side:
+--
+--   * wheelPick(dx, dy): the released wheel offset (screen pixels from the wheel centre, +y down) -> the called tempo.
+--     Thirds of 120 degrees: top-left = Quick, top-right = Medium, bottom-middle = High (the boundaries sit at 90
+--     (straight up), 210 and 330 degrees, maths angle with +y up). Inside the dead zone = no call. A release past the
+--     wheel's rim still counts as the third it points at ("drag toward a third").
+--   * wheelMove(offset, delta): the virtual cursor (mouse deltas, so it works with the mouse locked at the centre),
+--     clamped to Config.SetCall.WheelMaxDrag so coming back to the centre is quick.
+--   * window(ctx): may this player call now? (ok) or (false, reason). In order: "no_team" (not in a bots match),
+--     "no_rally" (no live rally ball), "back_row" (6 v 6 only: a back-row player is not a hitter), "set_made" (our
+--     team has already made its second touch), "our_serve" (our own serve in flight), "not_our_ball" (the other team
+--     has the ball and it is on their side). Allowed: our possession before the set (the pass made), or the other
+--     team's ball on our side (incoming: calling before the pass is normal).
+--   * parse(payload): the remote's payload { tempo = "Quick" | "Medium" | "High" } -> tempo, nil when malformed.
+--   * The call state, one call per team (the latest wins): place / afterTouch / clearAll / clearCaller. A call
+--     clears at the set touch (our touches reach 2), when the ball goes over after we had it (possession moves away
+--     from us after we touched it: a first-touch over-pass, an attack), at a dead ball (clearAll) and when the
+--     caller leaves the match (clearCaller).
+
+local Config = require("./Config")
+
+local SetCallRules = {}
+
+local C = Config.SetCall
+
+-- The refusal reasons the server sends back (and the toast text the caller sees).
+SetCallRules.REASON_TEXT = table.freeze({
+	no_team = "Call: not in a match",
+	no_rally = "Call: no rally live",
+	back_row = "Call: back row can't call a set",
+	set_made = "Call: the set is already made",
+	our_serve = "Call: our serve is in the air",
+	not_our_ball = "Call: the ball is on their side",
+	malformed = "Call: bad request",
+	rate = "Call: too fast",
+} :: { [string]: string })
+
+-- Wheel ------------------------------------------------------------------------------------------------------------
+
+-- The tempo for a wheel offset (dx right, dy DOWN, screen pixels); nil inside the dead zone.
+function SetCallRules.wheelPick(dx: number, dy: number, deadZone: number?): string?
+	local dz = deadZone or C.WheelDeadZone
+	if dx * dx + dy * dy < dz * dz then
+		return nil
+	end
+	local deg = math.deg(math.atan2(-dy, dx)) % 360 -- 0 = right, 90 = up
+	if deg >= 90 and deg < 210 then
+		return "Quick" -- top-left third
+	elseif deg >= 210 and deg < 330 then
+		return "High" -- bottom-middle third
+	end
+	return "Medium" -- top-right third (330 .. 90 through 0)
+end
+
+-- The virtual cursor after one mouse delta, clamped to `maxDrag` pixels from the centre.
+function SetCallRules.wheelMove(
+	x: number,
+	y: number,
+	dx: number,
+	dy: number,
+	maxDrag: number?
+): (number, number)
+	local m = maxDrag or C.WheelMaxDrag
+	local nx, ny = x + dx, y + dy
+	local r = math.sqrt(nx * nx + ny * ny)
+	if r > m and r > 0 then
+		return nx * m / r, ny * m / r
+	end
+	return nx, ny
+end
+
+-- Call window ------------------------------------------------------------------------------------------------------
+
+-- What the server knows about a caller when the request arrives (BotService:CallContext + the ball's side).
+export type Context = {
+	team: string,
+	side: number, -- the caller's court side (X sign: -1 / 1)
+	front: boolean, -- a front-row hitter (always true below 6 v 6)
+	live: boolean, -- a rally ball is in play (served, not dead)
+	possession: string?, -- Rules.RallyState.possession
+	touches: number, -- Rules.RallyState.touches
+	servingTeam: string,
+	serveLive: boolean,
+	ballSide: number?, -- the X sign of the ball now (nil = no ball)
+}
+
+function SetCallRules.window(ctx: Context?): (boolean, string?)
+	if ctx == nil then
+		return false, "no_team"
+	end
+	if not ctx.live then
+		return false, "no_rally"
+	end
+	if not ctx.front then
+		return false, "back_row"
+	end
+	if ctx.possession == ctx.team then
+		if ctx.serveLive and ctx.servingTeam == ctx.team then
+			return false, "our_serve"
+		end
+		if ctx.touches >= 2 then
+			return false, "set_made"
+		end
+		return true, nil
+	end
+	if ctx.ballSide ~= ctx.side then
+		return false, "not_our_ball"
+	end
+	return true, nil
+end
+
+-- Payload ----------------------------------------------------------------------------------------------------------
+
+-- The tempo in a client's request, or nil (anything but a plain table with a valid tempo string).
+function SetCallRules.parse(payload: unknown): string?
+	if type(payload) ~= "table" then
+		return nil
+	end
+	local tempo = (payload :: { [any]: any }).tempo
+	if tempo == "Quick" or tempo == "Medium" or tempo == "High" then
+		return tempo
+	end
+	return nil
+end
+
+-- True when a request at `now` comes sooner than `interval` after the last accepted-or-refused one (`last`).
+function SetCallRules.rateLimited(last: number?, now: number, interval: number?): boolean
+	return last ~= nil and now - last < (interval or C.MinInterval)
+end
+
+-- Call state -------------------------------------------------------------------------------------------------------
+
+export type TeamCall = {
+	caller: number,
+	tempo: string,
+	at: number,
+	had: boolean, -- our team has had the ball since the call (a later loss of possession clears it)
+}
+export type State = { [string]: TeamCall }
+export type Cleared = { team: string, caller: number, reason: string }
+
+function SetCallRules.newState(): State
+	return {}
+end
+
+-- Place `team`'s call (the latest call wins; one per team). `possession` = the rally's possession now.
+function SetCallRules.place(
+	state: State,
+	team: string,
+	caller: number,
+	tempo: string,
+	at: number,
+	possession: string?
+)
+	state[team] = { caller = caller, tempo = tempo, at = at, had = possession == team }
+end
+
+-- After a touch was applied to the rally (`possession` / `touches` = Rules.RallyState after it): the calls it ends.
+function SetCallRules.afterTouch(state: State, possession: string?, touches: number): { Cleared }
+	local out: { Cleared } = {}
+	for team, call in state do
+		if possession == team then
+			if touches >= 2 then
+				table.insert(out, { team = team, caller = call.caller, reason = "set" })
+			else
+				call.had = true
+			end
+		elseif call.had then
+			table.insert(out, { team = team, caller = call.caller, reason = "over" })
+		end
+	end
+	for _, c in out do
+		state[c.team] = nil
+	end
+	table.sort(out, function(a: Cleared, b: Cleared): boolean
+		return a.team < b.team
+	end)
+	return out
+end
+
+-- Clear every call (`reason`: "dead" for a dead ball / side-out, "mode" when the match stops).
+function SetCallRules.clearAll(state: State, reason: string): { Cleared }
+	local out: { Cleared } = {}
+	for team, call in state do
+		table.insert(out, { team = team, caller = call.caller, reason = reason })
+	end
+	table.clear(state)
+	table.sort(out, function(a: Cleared, b: Cleared): boolean
+		return a.team < b.team
+	end)
+	return out
+end
+
+-- Clear the call `caller` made (left the game / the match, lost the team).
+function SetCallRules.clearCaller(state: State, caller: number, reason: string): { Cleared }
+	local out: { Cleared } = {}
+	for team, call in state do
+		if call.caller == caller then
+			table.insert(out, { team = team, caller = caller, reason = reason })
+		end
+	end
+	for _, c in out do
+		state[c.team] = nil
+	end
+	return out
+end
+
+-- The marker label a teammate sees ("Name: Quick", with the bot setter's fall-back note when there is one).
+function SetCallRules.label(name: string, tempo: string, note: string?): string
+	if note then
+		return `{name}: {note}`
+	end
+	return `{name}: {tempo}`
+end
+
+return SetCallRules

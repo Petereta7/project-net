@@ -135,6 +135,11 @@ function Net.OwnerCommand(): RemoteEvent
 	return getRemote("OwnerCommand")
 end
 
+-- T-136: the set call (client -> server request; server -> the caller's team: the active call / a refusal).
+function Net.SetCall(): RemoteEvent
+	return getRemote("SetCall")
+end
+
 function Net.FaceRequest(): RemoteEvent
 	return getRemote("FaceRequest")
 end

@@ -1,0 +1,169 @@
+--!strict
+-- SetCallService (T-136 part 1): the server's set-call state. Rules in shared/SetCallRules (pure, tested).
+--
+--   C -> S  Net.SetCall { tempo }: untrusted. In order: SetCallRules.parse ("malformed", logged), the per-player rate
+--           limit (Config.SetCall.MinInterval, "rate"), then SetCallRules.window on the server's own state
+--           (BotService:CallContext: team, court side, row, rally; the ball's side from BallService). A refusal goes
+--           back to the caller alone as { refused = reason } (the client shows SetCallRules.REASON_TEXT).
+--   An accepted call replaces the team's call (one per team, the latest wins) and goes to the bots through
+--           BotService:SetCall(team, { caller, tempo }) (part 2: a bot setter sets it), and to the caller's team only
+--           as { active = { caller, name, tempo, side } } (teammates draw the marker at SetCall.target, tracking the
+--           caller sideways until the call clears).
+--   Clears: after every touch (deferred, so BotService's rally has applied it) SetCallRules.afterTouch (the set touch,
+--           or the ball gone over after we had it); a dead ball (BallService.Landed) and a practice mode change clear
+--           every call; a caller who leaves the game or loses his team clears his. Each clear tells the bots
+--           (SetCall(team, nil)) and the team ({ cleared = reason }).
+--   BotService.CallSet: the bot setter's result; a fall-back note ("Called Quick → Medium") is re-sent to the team as
+--           the active call with `note`.
+-- Team-private: every S -> C message goes only to players whose BotService:TeamOfPlayer is that team.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local BallService = require(script.Parent.BallService)
+local BotService = require(script.Parent.BotService)
+local GameClock = require(ReplicatedStorage.Shared.GameClock)
+local Net = require(ReplicatedStorage.Shared.Net)
+local PracticeService = require(script.Parent.PracticeService)
+local SetCallRules = require(ReplicatedStorage.Shared.SetCallRules)
+local Types = require(ReplicatedStorage.Shared.Types)
+
+type Payload = Types.SetCallPayload
+
+local SetCallService = {}
+
+local state: SetCallRules.State = SetCallRules.newState()
+local sides: { [string]: number } = {} -- the court side each team's call was made on (the marker's SetCall.target)
+local notes: { [string]: string } = {} -- the bot setter's fall-back note for the team's current call
+local lastRequest: { [Player]: number } = {}
+
+local function toTeam(team: string, payload: Payload)
+	local remote = Net.SetCall()
+	for _, p in Players:GetPlayers() do
+		if BotService:TeamOfPlayer(p) == team then
+			remote:FireClient(p, payload)
+		end
+	end
+end
+
+local function nameOf(userId: number): string
+	local p = Players:GetPlayerByUserId(userId)
+	return if p then p.Name else tostring(userId)
+end
+
+local function sendActive(team: string)
+	local call = state[team]
+	if not call then
+		return
+	end
+	toTeam(team, {
+		active = {
+			caller = call.caller,
+			name = nameOf(call.caller),
+			tempo = call.tempo,
+			side = sides[team] or -1,
+			note = notes[team],
+		},
+	})
+end
+
+local function applyCleared(list: { SetCallRules.Cleared })
+	for _, c in list do
+		sides[c.team] = nil
+		notes[c.team] = nil
+		BotService:SetCall(c.team, nil)
+		toTeam(c.team, { cleared = c.reason })
+	end
+end
+
+local function refuse(player: Player, reason: string)
+	Net.SetCall():FireClient(player, { refused = reason } :: Payload)
+end
+
+local function onRequest(player: Player, payload: unknown)
+	local tempo = SetCallRules.parse(payload)
+	local real = GameClock.realNow()
+	if SetCallRules.rateLimited(lastRequest[player], real) then
+		refuse(player, "rate")
+		return
+	end
+	lastRequest[player] = real
+	if not tempo then
+		warn(`[NET] SetCall: malformed request from {player.Name} dropped`)
+		refuse(player, "malformed")
+		return
+	end
+	local ctx = BotService:CallContext(player)
+	if ctx then
+		local ball = BallService:GetPosition()
+		ctx.ballSide = if ball then (if ball.X < 0 then -1 else 1) else nil
+	end
+	local ok, reason = SetCallRules.window(ctx)
+	if not ok or not ctx then
+		refuse(player, reason or "no_team")
+		return
+	end
+	SetCallRules.place(state, ctx.team, player.UserId, tempo, GameClock.now(), ctx.possession)
+	sides[ctx.team] = ctx.side
+	notes[ctx.team] = nil
+	BotService:SetCall(ctx.team, { caller = player.UserId, tempo = tempo })
+	print(`[NET] SetCall: {player.Name} calls {tempo} (team {ctx.team})`)
+	sendActive(ctx.team)
+end
+
+local function onTouch()
+	-- deferred: BotService's own Changed handler applies the touch to the rally first
+	task.defer(function()
+		local possession, touches = BotService:Possession()
+		applyCleared(SetCallRules.afterTouch(state, possession, touches))
+		for team, call in table.clone(state) do
+			local p = Players:GetPlayerByUserId(call.caller)
+			if not p or BotService:TeamOfPlayer(p) ~= team then
+				applyCleared(SetCallRules.clearCaller(state, call.caller, "left"))
+			end
+		end
+	end)
+end
+
+local function onCallSet(team: string, info: any)
+	local call = state[team]
+	if not call or type(info) ~= "table" or info.caller ~= call.caller then
+		return
+	end
+	local note = info.note
+	if notes[team] ~= note then
+		notes[team] = note
+		sendActive(team)
+	end
+end
+
+-- Studio / test view of the state (SetCall Studio rows).
+function SetCallService:Snapshot(): { [string]: { caller: number, tempo: string, note: string? } }
+	local out = {}
+	for team, call in state do
+		out[team] = { caller = call.caller, tempo = call.tempo, note = notes[team] }
+	end
+	return out
+end
+
+function SetCallService:Init() end
+
+function SetCallService:Start()
+	Net.SetCall().OnServerEvent:Connect(onRequest)
+	BallService.Changed:Connect(function(_kind: Types.TouchKind, _toucher: number?, _serve: boolean)
+		onTouch()
+	end)
+	BallService.Landed.Event:Connect(function()
+		applyCleared(SetCallRules.clearAll(state, "dead"))
+	end)
+	PracticeService.ModeChanged:Connect(function(_m: string)
+		applyCleared(SetCallRules.clearAll(state, "mode"))
+	end)
+	BotService.CallSet:Connect(onCallSet)
+	Players.PlayerRemoving:Connect(function(player: Player)
+		lastRequest[player] = nil
+		applyCleared(SetCallRules.clearCaller(state, player.UserId, "left"))
+	end)
+end
+
+return SetCallService

@@ -432,6 +432,15 @@ local Config = {
 		PressCooldown = 0.2, -- T-134, s: a B press this soon after the last one is ignored (rate limit; key repeat / mashing)
 	},
 
+	-- T-136 part 1: the C call wheel (SetCallRules) and the teammate marker. Screen sizes in pixels.
+	SetCall = {
+		WheelRadius = 90, -- T-136, px: the wheel's outer radius on screen
+		WheelDeadZone = 22, -- T-136, px: a release closer than this to the centre = no call
+		WheelMaxDrag = 140, -- T-136, px: the virtual cursor stops this far out (quick to come back to the centre)
+		MinInterval = 0.25, -- T-136, s: the server refuses a call this soon after the caller's last request ("rate")
+		MarkerHeight = 9, -- T-136, studs: the teammate marker floats this high above the floor at the called spot
+	},
+
 	-- T-135: the owner's Ball Physics editor (a tool, not gameplay): where the demo player stands and touches the ball in
 	-- each mode (side A, hitting toward +X), and the simple sliders' multiplier range. The ball physics itself stays in
 	-- BallFeel / Spike / Set / Receive; the editor only changes those through Tune.

@@ -277,6 +277,22 @@ export type OwnerMarkReply = {
 	reason: "rate_limited"?, -- R-120: set (with recorded = false) when the server refused the mark as too soon
 }
 
+-- Client -> server (T-136): call the set. Untrusted: SetCallRules.parse accepts only a table whose `tempo` is "Quick" |
+-- "Medium" | "High" (else refused "malformed"); one request per Config.SetCall.MinInterval per player ("rate"); the
+-- team, row and rally window come from the server's own state (SetCallRules.window), never from the payload.
+export type SetCallRequestPayload = {
+	tempo: string,
+}
+
+-- Server -> the caller's team only (T-136): the team's active call (nil = cleared, with why), or to the caller alone a
+-- refusal (`refused` = a SetCallRules.REASON_TEXT key). `side` = the team's court side (X sign) for SetCall.target;
+-- `note` = the bot setter's fall-back ("Called Quick → Medium").
+export type SetCallPayload = {
+	active: { caller: number, name: string, tempo: string, side: number, note: string? }?,
+	cleared: string?,
+	refused: string?,
+}
+
 -- Client -> server (T-013): choose the practice ball machine mode. Untrusted: the server checks `mode` is one of
 -- PracticeMath.Modes ("Off" | "Receive" | "Set" | "Spike" | "Block" | "Serve").
 export type PracticeCommandPayload = {

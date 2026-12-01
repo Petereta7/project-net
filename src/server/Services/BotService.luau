@@ -127,6 +127,7 @@ local PracticeMath = require(ReplicatedStorage.Shared.PracticeMath)
 local RoleRules = require(ReplicatedStorage.Shared.RoleRules)
 local Rules = require(ReplicatedStorage.Shared.Rules)
 local SetCall = require(ReplicatedStorage.Shared.SetCall)
+local SetCallRules = require(ReplicatedStorage.Shared.SetCallRules)
 local SideSwap = require(ReplicatedStorage.Shared.SideSwap)
 local Signal = require(ReplicatedStorage.Shared.Signal)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
@@ -2578,6 +2579,36 @@ function BotService:SetCall(team: string, call: SetCall.Call?)
 	end
 	(calls :: { [string]: SetCall.Call? })[team] = call
 	callDirty[team] = true
+end
+
+-- T-136 part 1: what SetCallService's call window reads about `player` (SetCallRules.Context without the ball's side):
+-- its team / court side / row from the human's brain view (humanViewOf: the same team, side and court position the
+-- planner uses) and the rally state. nil when Bots is off / Dummies or the player plays no slot.
+function BotService:CallContext(player: Player): SetCallRules.Context?
+	if mode == "Off" or mode == "Dummies" then
+		return nil
+	end
+	local e = humanEntry(player)
+	local v = if e then humanViewOf(e) else nil
+	if not v then
+		return nil
+	end
+	return {
+		team = v.team,
+		side = v.side,
+		front = teamSize < 6 or BotTeam.isFront(v.position or 0),
+		live = rally.possession ~= nil,
+		possession = rally.possession :: string?,
+		touches = rally.touches,
+		servingTeam = rally.servingTeam :: string,
+		serveLive = rally.serveLive,
+		ballSide = nil,
+	}
+end
+
+-- T-136 part 1: the rally's possession and its team-touch count now (SetCallRules.afterTouch, after each touch).
+function BotService:Possession(): (string?, number)
+	return rally.possession, rally.touches
 end
 
 function BotService:TeamOfPlayer(player: Player): Types.TeamId?

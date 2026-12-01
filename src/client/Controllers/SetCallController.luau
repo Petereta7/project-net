@@ -1,0 +1,343 @@
+--!strict
+-- SetCallController (T-136 part 1): the C call wheel and the teammate call marker. Rules in shared/SetCallRules.
+--
+--   * Hold CallSet (C, bindable; InputController already drops presses while typing in chat, so it is chat-safe) ->
+--     a wheel in thirds opens at the mouse: top-left Quick, top-right Medium, bottom-middle High. The mouse's deltas
+--     move a virtual cursor (it works with the mouse locked at the centre); the third under it is lit. Release C ->
+--     SetCallRules.wheelPick: a third sends Net.SetCall { tempo }; the dead zone sends nothing. A forced release (a menu
+--     opened, the test input lock, a freeze) closes the wheel without a call. While the wheel is open the camera
+--     doesn't turn (CameraController:HoldTurn).
+--   * The server answers the caller's team only: { active } -> a marker at SetCall.target(side, the caller's root,
+--     tempo) on the net line, re-placed every frame so it tracks the caller sideways, with the label "Name: Quick" (or
+--     the bot setter's "Called Quick → Medium"); { cleared } hides it; { refused } (to the caller) -> a toast
+--     (SetCallRules.REASON_TEXT).
+--
+-- Debug bridge (Studio only): ReplicatedStorage.NetDebugClient.SetCallDebug BindableFunction (command, a, b):
+--   "open" opens the wheel, "move" (dx, dy) moves the virtual cursor, "release" releases (returns the tempo sent or
+--   nil), "state" returns { open, x, y, lit, marker = { text, pos }? }. It drives the same functions as real input.
+--   Under the T-107 test input lock real mouse motion never moves the wheel (C itself comes through InputInject).
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local CameraController = require(script.Parent.CameraController)
+local Config = require(ReplicatedStorage.Shared.Config)
+local Court = require(ReplicatedStorage.Shared.Court)
+local InputController = require(script.Parent.InputController)
+local Net = require(ReplicatedStorage.Shared.Net)
+local SetCall = require(ReplicatedStorage.Shared.SetCall)
+local SetCallRules = require(ReplicatedStorage.Shared.SetCallRules)
+local Toast = require(script.Parent.Parent.Toast)
+local Types = require(ReplicatedStorage.Shared.Types)
+
+local C = Config.SetCall
+local HOLD_OWNER = "CallWheel"
+local THIRDS = { "Quick", "Medium", "High" }
+-- each third's label direction (screen, +y down): top-left 150 deg, top-right 30 deg, bottom 270 deg
+local LABEL_DIR: { [string]: Vector2 } = {
+	Quick = Vector2.new(math.cos(math.rad(150)), -math.sin(math.rad(150))),
+	Medium = Vector2.new(math.cos(math.rad(30)), -math.sin(math.rad(30))),
+	High = Vector2.new(0, 1),
+}
+local IDLE = Color3.fromRGB(30, 34, 44)
+local LIT = Color3.fromRGB(70, 150, 255)
+
+local player = Players.LocalPlayer
+
+local SetCallController = {}
+
+local gui: ScreenGui? = nil
+local wheel: Frame? = nil
+local cursorDot: Frame? = nil
+local labels: { [string]: TextLabel } = {}
+local isOpen = false
+local cx, cy = 0, 0 -- the virtual cursor, pixels from the wheel centre (+y down)
+local lit: string? = nil
+
+type Active = { caller: number, name: string, tempo: string, side: number, note: string? }
+local active: Active? = nil
+local markerPart: Part? = nil
+local markerLabel: TextLabel? = nil
+
+-- Wheel ------------------------------------------------------------------------------------------------------------
+
+local function buildWheel()
+	local g = Instance.new("ScreenGui")
+	g.Name = "NetCallWheel"
+	g.ResetOnSpawn = false
+	g.IgnoreGuiInset = true
+	g.DisplayOrder = 15
+	g.Enabled = false
+	local r = C.WheelRadius
+	local w = Instance.new("Frame")
+	w.Name = "Wheel"
+	w.AnchorPoint = Vector2.new(0.5, 0.5)
+	w.Size = UDim2.fromOffset(r * 2, r * 2)
+	w.BackgroundColor3 = IDLE
+	w.BackgroundTransparency = 0.45
+	w.BorderSizePixel = 0
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0.5, 0)
+	corner.Parent = w
+	for _, tempo in THIRDS do
+		local dir = LABEL_DIR[tempo]
+		local l = Instance.new("TextLabel")
+		l.Name = tempo
+		l.AnchorPoint = Vector2.new(0.5, 0.5)
+		l.Position = UDim2.new(0.5, dir.X * r * 0.6, 0.5, dir.Y * r * 0.6)
+		l.Size = UDim2.fromOffset(72, 26)
+		l.BackgroundColor3 = IDLE
+		l.BackgroundTransparency = 0.2
+		l.TextColor3 = Color3.new(1, 1, 1)
+		l.Font = Enum.Font.GothamBold
+		l.TextSize = 16
+		l.Text = tempo
+		local lc = Instance.new("UICorner")
+		lc.CornerRadius = UDim.new(0, 6)
+		lc.Parent = l
+		l.Parent = w
+		labels[tempo] = l
+	end
+	-- the dead zone ring and the virtual cursor
+	local dz = Instance.new("Frame")
+	dz.Name = "DeadZone"
+	dz.AnchorPoint = Vector2.new(0.5, 0.5)
+	dz.Position = UDim2.fromScale(0.5, 0.5)
+	dz.Size = UDim2.fromOffset(C.WheelDeadZone * 2, C.WheelDeadZone * 2)
+	dz.BackgroundTransparency = 1
+	local dzc = Instance.new("UICorner")
+	dzc.CornerRadius = UDim.new(0.5, 0)
+	dzc.Parent = dz
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.new(1, 1, 1)
+	stroke.Transparency = 0.5
+	stroke.Parent = dz
+	dz.Parent = w
+	local dot = Instance.new("Frame")
+	dot.Name = "Cursor"
+	dot.AnchorPoint = Vector2.new(0.5, 0.5)
+	dot.Size = UDim2.fromOffset(10, 10)
+	dot.BackgroundColor3 = Color3.new(1, 1, 1)
+	dot.BorderSizePixel = 0
+	local dc = Instance.new("UICorner")
+	dc.CornerRadius = UDim.new(0.5, 0)
+	dc.Parent = dot
+	dot.Parent = w
+	w.Parent = g
+	g.Parent = player:WaitForChild("PlayerGui")
+	gui, wheel, cursorDot = g, w, dot
+end
+
+local function drawWheel()
+	local dot = cursorDot
+	if dot then
+		dot.Position = UDim2.new(0.5, cx, 0.5, cy)
+	end
+	lit = SetCallRules.wheelPick(cx, cy)
+	for tempo, l in labels do
+		l.BackgroundColor3 = if tempo == lit then LIT else IDLE
+	end
+end
+
+local function openWheel()
+	if isOpen or not gui or not wheel then
+		return
+	end
+	isOpen = true
+	cx, cy = 0, 0
+	local m = UserInputService:GetMouseLocation()
+	wheel.Position = UDim2.fromOffset(m.X, m.Y)
+	gui.Enabled = true
+	CameraController:HoldTurn(HOLD_OWNER, true)
+	drawWheel()
+end
+
+-- Close the wheel; `send` = a real release (call the lit third), false = a forced close (no call). Returns the tempo sent.
+local function closeWheel(send: boolean): string?
+	if not isOpen then
+		return nil
+	end
+	isOpen = false
+	if gui then
+		gui.Enabled = false
+	end
+	CameraController:HoldTurn(HOLD_OWNER, false)
+	local tempo = if send then SetCallRules.wheelPick(cx, cy) else nil
+	if tempo then
+		Net.SetCall():FireServer({ tempo = tempo } :: Types.SetCallRequestPayload)
+	end
+	return tempo
+end
+
+local function moveCursor(dx: number, dy: number)
+	if not isOpen then
+		return
+	end
+	cx, cy = SetCallRules.wheelMove(cx, cy, dx, dy)
+	drawWheel()
+end
+
+-- Marker -----------------------------------------------------------------------------------------------------------
+
+local function buildMarker()
+	local part = Instance.new("Part")
+	part.Name = "NetCallMarker"
+	part.Shape = Enum.PartType.Cylinder
+	part.Size = Vector3.new(0.2, 3, 3)
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.Material = Enum.Material.Neon
+	part.Color = LIT
+	part.Transparency = 1
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "Label"
+	bb.Size = UDim2.fromOffset(200, 28)
+	bb.StudsOffsetWorldSpace = Vector3.new(0, C.MarkerHeight, 0)
+	bb.AlwaysOnTop = true
+	bb.Enabled = false
+	local text = Instance.new("TextLabel")
+	text.Size = UDim2.fromScale(1, 1)
+	text.BackgroundColor3 = IDLE
+	text.BackgroundTransparency = 0.25
+	text.TextColor3 = Color3.new(1, 1, 1)
+	text.Font = Enum.Font.GothamBold
+	text.TextSize = 16
+	local tc = Instance.new("UICorner")
+	tc.CornerRadius = UDim.new(0, 6)
+	tc.Parent = text
+	text.Parent = bb
+	bb.Parent = part
+	part.Parent = Workspace
+	markerPart, markerLabel = part, text
+end
+
+local function callerRoot(userId: number): BasePart?
+	local p = Players:GetPlayerByUserId(userId)
+	local c = p and p.Character
+	local root = c and c:FindFirstChild("HumanoidRootPart")
+	return if root and root:IsA("BasePart") then root else nil
+end
+
+local function drawMarker()
+	local part, text = markerPart, markerLabel
+	if not part or not text then
+		return
+	end
+	local a = active
+	local root = if a then callerRoot(a.caller) else nil
+	local bb = part:FindFirstChildOfClass("BillboardGui")
+	if not a or not root then
+		part.Transparency = 1
+		if bb then
+			bb.Enabled = false
+		end
+		return
+	end
+	local t = SetCall.target(a.side, root.Position, a.tempo)
+	-- the disc lies flat on the floor (a cylinder's axis is its X: roll it up)
+	part.CFrame = CFrame.new(t.X, Court.FLOOR_Y + 0.15, t.Z) * CFrame.Angles(0, 0, math.rad(90))
+	part.Transparency = 0.35
+	text.Text = SetCallRules.label(a.name, a.tempo, a.note)
+	if bb then
+		bb.Enabled = true
+	end
+end
+
+local function onPayload(payload: unknown)
+	if type(payload) ~= "table" then
+		return
+	end
+	local p = payload :: Types.SetCallPayload
+	if type(p.refused) == "string" then
+		Toast.show(SetCallRules.REASON_TEXT[p.refused] or "Call refused")
+		return
+	end
+	local a = p.active
+	if
+		type(a) == "table"
+		and SetCall.valid(a.tempo)
+		and type(a.caller) == "number"
+		and type(a.side) == "number"
+	then
+		active = a
+	elseif p.cleared ~= nil then
+		active = nil
+	end
+	drawMarker()
+end
+
+-- Debug bridge -----------------------------------------------------------------------------------------------------
+
+local function bridge()
+	if not RunService:IsStudio() then
+		return
+	end
+	local folder = ReplicatedStorage:FindFirstChild("NetDebugClient") or Instance.new("Folder")
+	folder.Name = "NetDebugClient"
+	folder.Parent = ReplicatedStorage
+	local fn = Instance.new("BindableFunction")
+	fn.Name = "SetCallDebug"
+	fn.OnInvoke = function(command: unknown, a: unknown, b: unknown): any
+		if command == "open" then
+			openWheel()
+			return isOpen
+		elseif command == "move" and type(a) == "number" and type(b) == "number" then
+			moveCursor(a, b)
+			return lit
+		elseif command == "release" then
+			return closeWheel(true)
+		elseif command == "state" then
+			local part = markerPart
+			local marker = nil
+			if active and part and part.Transparency < 1 then
+				marker = { text = markerLabel and markerLabel.Text, pos = part.Position }
+			end
+			return { open = isOpen, x = cx, y = cy, lit = lit, marker = marker }
+		end
+		return nil
+	end
+	fn.Parent = folder
+end
+
+function SetCallController:Init() end
+
+function SetCallController:Start()
+	buildWheel()
+	buildMarker()
+	InputController.Changed:Connect(function(action: string, down: boolean, tag: InputController.ReleaseTag?)
+		if action ~= "CallSet" then
+			return
+		end
+		if down then
+			if not InputController:IsMenuOpen() then
+				openWheel()
+			end
+		else
+			closeWheel(tag ~= "forced")
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input: InputObject)
+		-- T-107: under the test input lock the real mouse never reaches the wheel (the bridge's "move" does)
+		if
+			isOpen
+			and input.UserInputType == Enum.UserInputType.MouseMovement
+			and not InputController:IsInputLocked()
+		then
+			moveCursor(input.Delta.X, input.Delta.Y)
+		end
+	end)
+	Net.SetCall().OnClientEvent:Connect(onPayload)
+	RunService.RenderStepped:Connect(function()
+		if active then
+			drawMarker()
+		end
+	end)
+	bridge()
+end
+
+return SetCallController
