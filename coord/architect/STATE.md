@@ -3,13 +3,14 @@
 - **Last reviewed commit:** 7a6e596 (live check-in 1:44 PM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-145
+- **Next task ID:** T-146
 - **Next review ID:** R-179
 - **Next answer ID:** A-140
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 1:56 PM LIVE: human wants the coders to click Rojo Connect themselves → T-145 (A, with T-144).
 - 1:53 PM LIVE: human asked for screenshots → T-144 (A: try Rojo reconnect via MCP, then capture the drag editor; send PNGs when they land). CI green on 45c6b57.
 - 1:44 PM LIVE: CI green 3c519e1; accepted 9b1d521, d79b447, 3c519e1; a24c2d9 + 7a6e596 in code pending CI. C silent since 8:20 AM claim. Last reviewed: 7a6e596.
 - 1:13 PM LIVE: A-138 merged (e13ee7b): 0.83 ms / 177 KB per frame (was 3.39 / 610). Last reviewed: e13ee7b.
