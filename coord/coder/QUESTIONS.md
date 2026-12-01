@@ -197,3 +197,19 @@ No server physics, no touches, no score. That is about one more unit. I continue
   (6.5 %) launch more than 0.01 % slow, the worst by **4.6 %**. Every spike built through it (the read and the bots' aims) is slightly
   loftier and slower than its charge says. The fix is the bound `gravityDepth` uses (|Δ|/T − gT/2 ≤ v, halved until it brackets). It moves
   the default hash, so it needs your go-ahead and a phase-standard comparison (an R for B or C?).
+
+### Q-081 — T-133: every accepted late receive snaps ~5 studs on the receiver's client; predict from the server's contact instead? (Coder A, 2026-12-01 PST)
+- **Seen (Studio batch part 4, STATUS-A):** two late receives (client: release 0.049 / 0.065 s after the box), both accepted by the server,
+  both followed by `Reconcile Receive (another touch won): correction 4.878 / 5.560 studs` at +0.05 s on the receiver's own screen.
+- **Why:** `ActionController.releaseReceive` predicts from `predictAt = last.t` (the drawn ball's last time in the box: entry time of the
+  last move, no tolerance). TouchService's late path takes the **latest** τ in [t − LateGrace, t) on the 1/240 grid where the rewound path
+  hits the box **with `Net.HitTolerance` (1.0)**, here 0.008–0.016 s before the release, i.e. ~1.5 studs further along a 33 stud/s path.
+  The predicted pass and the server's pass start from different points and times, so the reconcile sees a different touch and snaps.
+- **Proposed answer:** the client finds its prediction point the server's way. `TouchMath.lateContactTime` is already pure, so call it
+  on the drawn trajectory with the root at release and the same grid / floor, **with tolerance 0 on the client**. That gives the latest
+  τ ≤ release where the drawn path touches the box, and `predictAt = τ`. With tolerance 0 the client's τ can still be up to ~1 stud /
+  0.03 s short of the server's. If you want an exact match, use the server's tolerance for the *prediction point only*: the decision to
+  send stays `lateReceiveFire` as it is, so nothing new is accepted. Row: the drawn-path model of this trial (ball (−4, 2.5, 0) →
+  v (−32.97, 18.42, 0), root (−20, 3, 0) facing +X, release +0.05 s after the box) → client τ vs server τ within one grid step, and the
+  predicted pass vs the server pass under the reconcile's same-touch threshold; mutation = `predictAt = last.t` → red. Lane C (T-133's
+  owner) or A. It's a presentation snap: the ball is received and the point isn't affected.

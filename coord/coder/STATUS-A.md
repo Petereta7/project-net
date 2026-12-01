@@ -1838,3 +1838,58 @@ R-122 / R-060 rows, back to 0 at the end (read back 0). Play stopped; Studio bac
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (15 s; step 4 local; cache + affected 4 of 205 specs)`, test_all PASS 55 passed + 2175 cached + 6 unaffected = 2236, rojo ok. STATUS only, no code change.
 - **Next for A:** the autopilot spike-charge gap (part 2 note), then the rest of the owed rows (R-140 / R-146 via a self-toss spike at the net,
   R-032, R-154, T-133).
+
+### Studio batch part 4: R-140 / R-032 / T-133 Studio rows PASSED; T-133 late receive snaps ~5 studs (Q-081) (Coder A)
+One Play Solo on 4010228's code (Rojo synced: Studio had C's 325ff0d `BotTeam.gravityDepth`). Input lock ON the whole session (read back
+true), OFF at the end (read back false). The character was moved only by InputInject and by root placement from the client harness.
+`IncomingReplicationLag` 0.1 for the second R-140 set, back to 0 (read back 0). Play stopped; Studio back in Edit. Balls came from
+`BallDebugLaunch` ("Set" feel) aimed with `BallSim.solveLaunch`. The human faced +X via `CameraLook(-90, 0)` (shift lock faces the camera).
+- **Harness fact (worth knowing for every input-timing row):** `InputInject` is a BindableEvent, so with deferred signals its handler
+  runs **after the whole RenderStep phase**: a press fired at RenderPriority.First is handled after prio 2000 (measured), so after
+  `NetActionBuffers` (202). An injected press therefore can't reach that frame's `stepBlock`, and a naive "press on the entry frame" probe
+  always fires the request one frame late, with a Heartbeat (= an ActionState send) in between, which is **not** the R-140 window. The fix
+  used here: fire the inject inside **Heartbeat** (after CharacterController's `update`). The handler then lands at the end of that
+  Heartbeat, so the next frame's `stepBuffers` is the first code to see the press, and no ActionState send comes in between. That is
+  exactly a real press arriving in the input phase of frame N+1.
+- **R-140 (Block pressed on the frame the ball enters the box):** human at (−2, 3, 0) facing the net, tap jump, a ball from (14, 14, z)
+  through the block box. On the Heartbeat where the drawn ball's sweep first touched the active box, BumpStance was pressed. Per trial:
+  press handler applied in frame N (stage Heartbeat), `Predicted Block` in frame N+1 (`stepBuffers`, frame placed from its printed frame
+  clock), entry fraction 0.00–0.65.
+  | lag | trials | server | correction | reply |
+  |---|---|---|---|---|
+  | 0 | 4 (+1 harness miss: the ball passed before the jump was high enough, no press) | 4 × `Block by Peter3ta … rewind 0.046–0.050 s`, **0 `not_blocking`** | 0.000 | 0.045–0.066 s |
+  | 0.1 | 4 | 4 × `Block by Peter3ta … rewind 0.149–0.166 s`, **0 `not_blocking`** | 0.000 | 0.248–0.266 s |
+  Earlier calibration runs (press at First or at prio 201, request one frame later) were also accepted 13 / 13, but they don't test the
+  window, so they aren't counted.
+- **R-032 (Set pressed in the last frames of a dive):** Dive from (−20, 3, 0) toward +X (dive end at (−5.35, 2.44, 0), 1.15 s after
+  `Dive start`), SetForward tapped (2 frames) at a measured time before the end:
+  | Set pressed with | result |
+  |---|---|
+  | 0.05 s left, real ball dropped into the set box at the end | `Dive over` +1.165 → `Set buffered: ball entered 0.023 s after release` +1.198 → `Set forward by Peter3ta … ground rewind 0.042 s` → `Reconcile Set: correction 0.000` |
+  | 0.05 s left, no ball | `Dive over` → `Set buffer expired after 0.311 s (whiff)` (a 0.3 s frame hitch in that trial inflated the number) = the carried set started and armed |
+  | 0.09 s left, no ball | `Dive over` +1.166 → `Set buffer expired after 0.100 s (whiff)` = carried, armed on the DiveResume frame |
+  | 0.20 s left (control) | no set line at all: the press is dropped (T-024 lock), as specified |
+- **T-133 (receive late grace, players):** human at (−20, 3, 0) in stance (BumpStance held) with LMB charging; a ball from (−4, 2.5, 0)
+  flying through the receive box at waist height and landing at x −24.3 (0.64 s). Released LMB a measured time after the drawn ball's last
+  frame in the box (by my frame clock; the client measures from the last move's entry time, so its own number is ~0.03 s larger):
+  | release after the box (client's own log) | client | server |
+  |---|---|---|
+  | 0.049 s | `Receive late grace: release 0.049 s after the box` → Predicted Receive | `Receive by Peter3ta charge 1.00 … rewind 0.016 s contact (−23.12, 1.61)` accepted |
+  | 0.065 s | `Receive late grace: release 0.065 s` → Predicted Receive | `Receive late grace: Peter3ta contact 0.008 s before the release` → `Receive by Peter3ta … contact (−23.32, 1.48)` accepted |
+  | ~0.133 s (my 0.100) | no late fire (beyond 0.08) → `Receive buffer expired after 0.517 s (whiff)` | nothing sent |
+  | ~0.18 s (my 0.15) | `Receive buffer expired (whiff)` | nothing sent |
+  Two harness trials don't count: a vertical drop through the box hits the floor ~0.03 s after leaving it (rally over → `no_ball`), and one
+  launch went out before the probe had armed.
+  **Finding → Q-081:** both accepted late receives reconciled with **`Reconcile Receive (another touch won): correction 4.878 / 5.560
+  studs`**, a visible ~5-stud snap on every successful late receive. The client starts its prediction at `last.t` (the last drawn time in
+  the box, release − 0.05…0.065 s), while the server's contact is the **latest** τ in [t − LateGrace, t) that hits the box *with*
+  `Net.HitTolerance` 1.0 (release − 0.008 … − 0.016 s, ~1.5 studs further along the path). The two passes start from different points, so
+  the client calls it another touch. Not fixed here (T-133 is C's code, and the fix is a design choice); see the proposal in Q-081.
+- **Not run (still owed):** R-154 (a Jump release held over a Stillpoint freeze: needs a human Stillpoint freeze scripted through
+  `TechniqueDebugRequest`; next batch), R-146 (net knock at lag 0.1 via a self-toss spike), R-038's Pass, T-122 owner rows, and the 2-client
+  rows (T-128, T-132, R-038; MCP runs Play Solo only).
+- **Console:** no errors. Only the known `rbxassetid://203785492` / DataStore lines, one `RootReport … fell back to the server root` after
+  the harness moved the human, and 3 `InputInject(action, isDown)` warnings from my first probe, which used a wrong action name ("Block";
+  the action is `BumpStance`).
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (37 s; step 4 local; cache + affected 4 of 206 specs)`, test_all PASS 53 passed + 2180 cached + 6 unaffected = 2239, rojo ok. STATUS / QUESTIONS only, no code change.
+- **Next for A:** R-167 (minor, mine: the lock's dead `GetControls` path), then the R-154 freeze row.
