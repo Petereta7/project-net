@@ -1580,3 +1580,59 @@ end (read back false). Score changes used `BotDebug setscore`; after each rally 
 - **Checks:** no code change (coord files only). `lune run tools/check_all` → `[check_all] PASS: all 5 checks (38 s; step 4 local; cache + affected 5 of 201 specs)`, 134 passed + 2062 cached + 3 unaffected = the plain count (2199), rojo ok, fingerprint 803550423c0b.
 - **Next for A:** T-135 slice 3 (corner-spike client row, A-118), then the Studio batch (T-128 / T-136 2-client rows remain owed to
   the human's 2-client test).
+
+### T-135 slice 3 — DONE (Coder A)
+The A-118 corner-spike client row: the drawn ball against the server's path, frame by frame, at lag 0 and 0.1. No code change.
+- **Session:** one Play Solo, Rojo synced, input lock **ON** the whole session and off at the end (read back false). `IncomingReplicationLag`
+  was 0.1 for the lag rows and set back to 0 (read back). Play stopped. The hitter's character moved only by client root placement,
+  `CameraLook` (aim) and InputInject (Jump hold 0.5 s, PrimaryHit from take-off + 0.06 s to the set's apex). The set was a
+  `BallDebugLaunch` "Set" from the setter spot (−16.3, 4, 0), apex (−3.91, 19.57, 0) at +0.680 s: the Spike drill's own set peaks at 22.28,
+  which is a running-jump height. My standing jump peaked at 12.89 on time (+0.026 s) and whiffed it twice. The spike is a real
+  ActionController touch: predicted, sent, accepted.
+- **Probe:** a client render step at `Last` priority logs the server time and the drawn `Workspace.Ball` each frame. The ball-path remote's
+  payloads are logged with their arrival time. Server path = `Trajectory.positionAt(payload, t)`. "Off-path" = distance to the
+  nearest point of the server path. "Sideways" = distance off the spike's vertical plane (the bend A-118 asks about). The spectator rows
+  split the frames into: still on the set before the contact, on the set **past** the contact, and on the spike.
+- **Hitter's client (my own spike, aim pitch −10, charge 1, 140 studs/s, lands at +0.429 s):**
+
+  | spike | lag | server's answer | drawn vs server, same clock (max) | off-path (max) | sideways (max) | reconcile | lands |
+  |---|---|---|---|---|---|---|---|
+  | straight (yaw −90) | 0 | +0.064 s | 0.066 | 0.032 | 0.000 | 0.000 | (47.18, 0) |
+  | corner (yaw −114.34, 24.34°) | 0 | +0.065 s | 0.068 | 0.031 | 0.000 | 0.000 | (42.60, 21.27) |
+  | corner | 0.1 | +0.265 s | 0.058 | 0.033 | 0.000 | 0.000 | (42.58, 21.27) |
+  | straight | 0.1 | +0.265 s | 0.061 | 0.031 | 0.000 | 0.000 | (47.48, 0) |
+
+  26 flying frames each. Horizontal direction 24.34° exactly for the corner. The prediction is the server path (correction 0.000 even
+  with the answer 0.265 s late). **Camera:** the hitter's aim camera to the path is 0.1° … 20.1° on both the straight and the corner spike,
+  because the aim camera turns with the yaw. The hitter never sees the corner ball cross the view at 24°. Under the lock the viewport is
+  the T-117 free camera, so I computed the angle from the aim camera (`CameraMath.lookVector(yaw, pitch)`), which is what an unlocked
+  player sees.
+- **Other clients (Mate1's spike, `BotDebug passive/place/jump/touch/aimat`; the same R-072 remote-touch path as another player's):**
+
+  | viewer | lag | spike arrives | drawn behind at the turn | on the set past the contact | after the turn: off-path / sideways (max) |
+  |---|---|---|---|---|---|
+  | far (spectator, off court) corner | 0.1 | +0.133 s | 0.133 s | 0 frames | 0.032 / 0.008 |
+  | far, straight | 0.1 | +0.116 s | 0.116 s | 0 frames | ≤ 0.06 / 0.000 |
+  | far, corner | 0 | +0.032 s | 0.032 s | 0 frames | 0.127 / 0.114 |
+  | **near the net (4, 3, 6), corner** | **0.1** | +0.116 s | **0.000 s (in reach)** | **5 frames, 1.62 studs, 0.66 sideways** | **0.662 / 0.660** |
+  | near, straight | 0.1 | +0.116 s | 0.000 s | 6 frames, 1.98 studs, 0.00 sideways | 0.439 / 0.000 |
+  | near, corner | 0 | +0.032 s | 0.000 s | 0 frames | 0.134 / 0.061 |
+
+  - A first far-corner run at lag 0.1 started with the drawn delay at 0, right after my own spike reset it. It overshot like the near
+    viewer: 1.76 studs, 0.73 sideways.
+- **Result vs A-118:** the flight is the same in a rotated plane on every client (no physics bug, as A-118 said). **One case is over
+  the 0.5-stud line:** a viewer in reach of the ball, or one whose last touch was their own, at lag 0.1. Until the spike's path arrives,
+  the drawn ball keeps flying along the set past the contact. Then it turns and catches up at about 2× speed until +0.20 s. On a
+  corner spike that overshoot is sideways to the spike's plane (a kink). On a straight one it is in the plane (a hitch). This is the
+  R-072 / A-064 in-reach rule working as designed, and it is likely what the tester saw. **→ Q-078** has the frame table and two
+  options; I recommend keeping it plus a human feel check unless you want the cosmetic smoothing as a small R.
+- **Not run:** a second real client. Studio MCP's `start_stop_play` only runs Play Solo. The bot's spike goes through the same
+  remote-touch drawing (R-072 covers bots and other players). The 2-client look stays with the human's 2-player test
+  (HUMAN.md already asks for it before the republish).
+- **Console:** no errors. Only the known `rbxassetid://203785492` lines, one `RootReport … fell back to the server root` from my
+  placement before the first spike, and three `Spike whiff` lines (the two standing-jump tries at the drill's 22.28 set, one try whose
+  harness started late). Logs: `Remote Spike: catch-up 1.79 / 0.29 / 0.02 studs … drawn 0.116–0.133 s behind` (far viewer) and
+  `catch-up 14.42 / 14.16 studs … drawn 0.000 s behind` (near viewer, lag 0.1).
+- **Checks:** no code change (coord files only). `lune run tools/check_all` → `[check_all] PASS: all 5 checks (20 s; step 4 local; cache + affected 4 of 202 specs)`, 132 passed + 2070 cached + 6 unaffected = the plain count (2208), rojo ok, fingerprint 13f0b6adac7b.
+- **Next for A:** the Studio batch (T-128 / T-136 2-client rows remain owed to the human's 2-client test), or Q-078's R if the Architect
+  takes option 2.

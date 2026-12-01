@@ -112,3 +112,45 @@ No server physics, no touches, no score. That is about one more unit. I continue
      and adds a new state with exits). If the human wants a hold, it is a later slice: a server-side `canMove` gate released at the toss.
   4. **Libero:** may serve (FIVB allows one rotation); no special rule. A locked libero replaces the back-row middle bot (slot swap at the
      rally start, the bot middle respawns in the other middle slot: the existing reconcileRoster path).
+
+### Q-078 — T-135 slice 3 (A-118): a corner spike drawn on a client near the hitter leaves the spike's plane by 0.66 studs at lag 0.1 (Coder A, 2026-11-30 PST)
+- **A-118's line:** "drawn ball > 0.5 studs from the server path at any frame → a Q with the frame table". One case crosses it; all others
+  stay ≤ 0.134 (STATUS-A, T-135 slice 3).
+- **The case:** another actor's spike (here Mate1, the same R-072 path as another player's) seen by a client whose root is within
+  `Ball.RemoteDrawNear` (18) of the ball, so the drawn clock is the real clock at the contact (`drawn 0.000 s behind` in the log; it is the
+  same after the local player's own last touch, which resets the delay). Until the spike's path arrives (lateness 0.116 s at lag 0.1), the
+  drawn ball keeps flying on the **set** past the contact: 1.62 studs here (set speed ≈ 19 studs/s × 0.10 s). Then it turns and catches up
+  at ≈ 2× speed for ≈ 0.08 s (`Remote Spike: catch-up 14.42 studs … drawn 0.000 s behind`), on the path by +0.20 s. On a straight spike the
+  overshoot lies in the spike's vertical plane (1.98 studs, 0.00 sideways: a hitch); on a 24.6° corner spike its sideways part is
+  1.62 × sin 24.6° = **0.66 studs: a kink**. That fits the tester's "moves unnaturally when hit to far corners" (seen from the net / defence).
+- **Frame table** (near viewer at (4, 3, 6), lag 0.1, corner spike from (−3.86, 19.57, 0) at 140 studs/s toward (42.6, 21.27); t from the
+  contact; "lateral" = distance off the spike's vertical plane; "spike" = distance to the nearest point of the server's spike path):
+
+  | t (s) | phase | drawn X / Y / Z | spike (studs) | lateral |
+  |---|---|---|---|---|
+  | +0.001 | on the set, before the contact | −4.28 / 19.56 / 0.00 | 0.421 | +0.18 |
+  | +0.017 | on the set, at the contact | −4.00 / 19.57 / 0.00 | 0.139 | +0.06 |
+  | +0.033 | on the set past the contact | −3.57 / 19.56 / 0.00 | 0.127 | −0.12 |
+  | +0.051 | ″ | −3.27 / 19.52 / 0.00 | 0.253 | −0.25 |
+  | +0.068 | ″ | −2.96 / 19.47 / 0.00 | 0.378 | −0.37 |
+  | +0.085 | ″ | −2.53 / 19.36 / 0.00 | 0.555 | −0.55 |
+  | +0.100 | ″ (the spike's path not here yet) | −2.27 / 19.28 / 0.00 | 0.661 | −0.66 |
+  | +0.118 | path adopted, turn | −2.10 / 19.22 / 0.08 | 0.662 | −0.66 |
+  | +0.134 | catch-up (2.7 studs / frame) | 0.63 / 18.40 / 1.39 | 0.660 | −0.61 |
+  | +0.151 | ″ (4.8 studs / frame) | 4.93 / 17.13 / 3.49 | 0.653 | −0.49 |
+  | +0.167 | ″ | 9.63 / 15.73 / 5.81 | 0.577 | −0.33 |
+  | +0.184 | ″ | 14.55 / 14.23 / 8.24 | 0.380 | −0.17 |
+  | +0.200 | on the path | 18.36 / 13.04 / 10.12 | 0.135 | −0.05 |
+
+  The same viewer at lag 0: lateness 0.032 s, max 0.134 off the path, 0.061 sideways. A viewer out of reach (drawn 0.116–0.133 s behind):
+  no overshoot, ≤ 0.032. The hitter's own client: 0.000 correction, ≤ 0.068 at both lags.
+- **Why it is there:** R-072 / A-064's in-reach rule (every touchable ball is on the real clock, so hit tests see the real ball). Nothing can
+  draw the turn before the spike's path arrives without guessing it.
+- **Proposed answer:** no physics change (A-118 stands: the flight is right). Options, in my order:
+  1. **Keep as is** and put it in the human's feel check: at real ping it is ≈ set speed × one-way lateness sideways (0.66 at 0.1 s), only for
+     players near the hitter, and it is the price of the in-reach rule. Lowest risk.
+  2. **A cosmetic smoothing of the turn** (lane A, BallRenderer / Reconcile, Config only, no sim change): split the R-072 catch-up offset
+     into its part along the new path and its sideways part, and decay the sideways part over one or two frames instead of
+     `Ball.ReconcileTime`, so the overshoot shows as extra speed along the spike, not as a sideways kink. Needs care: the in-reach hit tests
+     read the drawn clock, so it must not move the drawn clock, only the drawn position offset. Rows: this frame table → sideways ≤ 0.1 at
+     lag 0.1, the BallTimebase / Reconcile rows unchanged, a mutation. I'd take it as a small R if you want it; I haven't built it.
