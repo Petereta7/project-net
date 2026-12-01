@@ -20,6 +20,12 @@
   2. **`GuiService.MenuIsOpen` true in the live client** while no Esc menu shows (R-135's `coreMenu` gate, never run outside Studio — its
      Studio row is still owed). InputGate.passes drops every press when coreMenuOpen; CameraController:453 / :118 too.
   3. **`ChatFocus.typing()` true** while the human isn't typing (TextChatService `ChatInputBarConfiguration.IsFocused` behaving differently live).
+- **UPDATE 6:12 PM (human): "no its my friends too"** → every player, so not a stuck owner menu. **Prime suspect: R-135's `coreMenu =
+  GuiService.MenuIsOpen`** (InputController:543, CameraController:118 / :453), new since the last publish that worked (Nov 29 ~10 PM, which
+  already had T-118's ChatFocus and jumping worked then), and its Studio row was never run. In the live client the polled property can read
+  true with no Esc menu shown (the new Roblox top bar / menu). **Hotfix first (small, its own commit, push, tell the human to republish):**
+  drop the polled `MenuIsOpen` from the press gate and the shift-lock check; keep a flag set by `GuiService.MenuOpened` / `MenuClosed` events
+  instead (and keep R-135's real fix, `pointer and gameProcessed`). Then the diagnostics + heal below in a second commit.
 - **Fix, in this order (one commit, today):**
   1. **Diagnostics first:** when a real Jump / Dive / ShiftLock / PrimaryHit press is dropped, print once per reason change to the client output
      (F9): `[NET] press dropped: <action> by <locked|typing(textbox|chatbar)|coreMenu|menu:<owners>>`. Also add the same reason line to the
