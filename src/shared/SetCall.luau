@@ -1,0 +1,79 @@
+--!strict
+-- T-136 (human 9:5x PM PST Nov 30, confirmed): a player calls his set (Quick / Medium / High) and the set goes to his
+-- spot along the net. Pure maths shared by the server's call state (part 1, lane A) and the bot setter (part 2):
+--   * SetCall.target: the net-line point in front of the caller: his lateral (world Z) clamped to the pins' line
+--     (Court.halfWidth - Bot.PinInset, where the pin sets already sit), at the tempo's normal attack depth off the net
+--     (Quick = the middle quick's Formations.MiddleNetDistance, Medium / High = the pins' Formations.PinNetDistance).
+--     Never deep: the caller's own depth is ignored ("dont set really far back if the player is there").
+--   * SetCall.order: the called tempo, then the nearest feasible fall-backs, slower first (the T-096 fall-back
+--     direction: a slower set has more time to reach the spot). Quick -> Medium -> High, Medium -> High -> Quick,
+--     High -> Medium -> Quick.
+--   * SetCall.note: what the caller sees when the setter had to fall back ("Called Quick → Medium"); nil when the set
+--     is the called tempo.
+
+local BotTeam = require("./BotTeam")
+local Config = require("./Config")
+local Court = require("./Court")
+
+local SetCall = {}
+
+SetCall.TEMPOS = { "Quick", "Medium", "High" }
+
+-- The team's active call (one per team, the server's; part 1). `caller` = the caller's UserId, `tempo` = the called
+-- tempo (one of SetCall.TEMPOS).
+export type Call = { caller: number, tempo: string }
+
+-- What the bot setter made of a call (the set task's `call`, BotBrain): the called and the used tempo, the note, and
+-- the planned set contact / touch power the tracking re-aims from (BotBrain.trackCall).
+export type Info = {
+	caller: number,
+	called: string,
+	tempo: string,
+	note: string?,
+	contact: Vector3,
+	at: number,
+	power: number,
+}
+
+function SetCall.valid(tempo: any): boolean
+	return tempo == "Quick" or tempo == "Medium" or tempo == "High"
+end
+
+-- The called tempo's distance off the net (studs).
+function SetCall.depth(tempo: string): number
+	local f = Config.Bot.Formations
+	return if tempo == "Quick" then f.MiddleNetDistance else f.PinNetDistance
+end
+
+-- The furthest lateral (|world Z|) a called set goes to: the pins' line.
+function SetCall.maxLateral(): number
+	return Court.halfWidth() - Config.Bot.PinInset
+end
+
+-- The called set's point (the hitter's contact spot's XZ; Y = the standing root height like BotTeam.attackPoint, the
+-- set planner picks the height) for a caller standing at `callerPos` on the court of X sign `side`.
+function SetCall.target(side: number, callerPos: Vector3, tempo: string): Vector3
+	local m = SetCall.maxLateral()
+	return Vector3.new(side * SetCall.depth(tempo), BotTeam.STANDING_Y, math.clamp(callerPos.Z, -m, m))
+end
+
+local ORDER: { [string]: { string } } = {
+	Quick = { "Quick", "Medium", "High" },
+	Medium = { "Medium", "High", "Quick" },
+	High = { "High", "Medium", "Quick" },
+}
+
+function SetCall.order(tempo: string): { string }
+	return ORDER[tempo] or { tempo }
+end
+
+-- nil = the called tempo was set; "Called X → Y" = it fell back to Y; "Called X → no set" = no tempo reached the spot
+-- (the setter made its own choice).
+function SetCall.note(called: string, used: string?): string?
+	if used == called then
+		return nil
+	end
+	return `Called {called} → {used or "no set"}`
+end
+
+return SetCall

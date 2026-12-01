@@ -800,3 +800,46 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Studio:** owed (lane A, flag 1 only, not in the published build): a called Medium hitter starts its full-charge jump before
   the set touch and meets the ball near 18.8.
 - **Next:** step 3 only if the Architect asks (outside pin capped at 16.44), then check that bots use T-132's spots when it lands.
+
+### T-136 part 2 — DONE (Coder B)
+- **What:** the bot setter honours a player's set call (Quick / Medium / High) and sets it to the caller's spot along the net, through
+  the T-096 tempo machinery, **whatever `Bot.SetByTempo` says** (the flag stays 0 for bot-to-bot play).
+  - `src/shared/SetCall.luau` (new, pure): `target(side, callerPos, tempo)` = the net-line point at the caller's lateral, clamped to the
+    pins' line, at the tempo's depth (Quick 4, Medium / High 7 off the net; Q-076), never deep (the caller's depth is ignored);
+    `order` (called tempo, then nearest feasible, slower first); `note` ("Called Quick → Medium", nil when set as called, "→ no set");
+    `valid`; types `Call` (the server's) and `Info` (what the setter made of it).
+  - `BotBrain.callSet` (World `call`): on touch 2 with a bot setter, the caller on the planning team → the target, the setter's planned
+    contact (`setContact`) and touch power (`setPower`), `tempoTarget` (full-spike hand, capped by the set's reach) over the order; the
+    caller is the play's hitter (the existing called-attack / cover path runs for him; a human's task is never applied). No tempo
+    reaches → chooseSet as before with the note. Draws no rng. The set task carries `call` (Info).
+  - `BotBrain.trackCall` (rule 2, tracking): re-aims a called set at the caller's lateral now from the same planned contact / tempo /
+    power (look, set charge, target change; spot, facing, press stay). Out of reach → keeps the last aim. The touch's new ball is the lock.
+  - `BotDriver.replanTeam`: a call made after the pass re-plans only the caller's team on the planned ball (no `begin`; a new ball is
+    `replan`'s, the call already in its world).
+  - `BotService`: `BotService:SetCall(team, call?)` (the hook part 1's call state calls; a change marks the team for `replanTeam`),
+    the team's world gets `call = calls[team]` (team-private), `trackCalls()` each step after `replan()` (caller's view = `humanViewOf`),
+    `BotService.CallSet` (Signal: team, info) fired when a setter takes a called set, calls cleared on despawn. No remote / UI here.
+- **Rows** (`tests/SetCall.spec.luau`, 7):
+  - target: 2 sides × 3 tempos × 9 laterals (incl. ±60 and the pin line ± 0.01) × 4 depths (1 .. 40 off the net): depth = the tempo's,
+    lateral clamped, always on the caller's side; `valid` rejects 5 malformed tempos.
+  - order / note table.
+  - assign on captured 6v6 worlds (seed 8402, difficulty 1), **flag 0 and flag 1**: every set world × 3 tempos × 7 laterals × 2 caller
+    depths (6, 22). Flag 0: 168 calls, 146 as called, 22 fall-backs, 0 no set; flag 1: 210 / 188 / 22 / 0. The set the task presses
+    (server `TouchMath.buildSet` from the planned contact and power) passes the called spot at the tempo's time: **worst miss 0.0001
+    studs** (≤ 0.5 required). Target XZ = `SetCall.target`; every tempo before the used one is out of reach (the fall-back is the
+    first feasible); note only on a fall-back; only the caller attacks.
+  - team-private / human setter / no call: field-by-field equal to the plan without the call (no call = the captured plan replayed;
+    the other team's caller id; a human setter; the setter's own call; a malformed tempo).
+  - trackCall: 16 re-aims (caller moves ±2 .. 9 studs sideways), the tracked set passes the new spot within 0.5; goal / facing / press
+    unchanged; a depth-only move doesn't re-aim; a plain set isn't touched.
+  - replanTeam: plans only the caller's team on the planned ball (the setter takes the called set), never begins a ball, false on a new
+    ball / a team with no body.
+  - **Mutations (each fails its rows):** no lateral clamp (1), no fall-back (2), no tracking (1), caller looked up across both teams (1),
+    the caller's own depth used (2).
+- **Measure:** no call in MatchSim, so flag 0 / every sim is unchanged by construction; checked: `sim_sweep --matches 8 --seed0 8500
+  --phases 4 --same .cache/sweeps/s2/off0` → **IDENTICAL**, 32 sets bit-identical (only the Config hash note).
+- **Checks:** `lune run tools/check_all` → PASS all 5 (217 s; affected 82 of 196 specs; 855 passed + 1302 cached = 2157; fingerprint
+  4370b4af7648). rojo build ✓.
+- **Studio:** owed (lane A, with part 1): hold C, each third, a bot setter delivers Quick / Medium / High to the caller while he moves
+  along the net; the "Called X → Y" note on a bad pass.
+- **Next:** T-137 (bot jump sets, shares this setter path), then check bots use T-132's spots when it lands.

@@ -82,3 +82,17 @@ No server physics, no touches, no score. That is about one more unit. I continue
 - **Also:** T-131 slice 2 (live) needs humans off the fixed side A (BotService `HUMAN_TEAM` / the human view's `side = -1`,
   PracticeService's side-A serve spot, ReplayService's "humans play on side A"). That is BotService code outside the planner calls;
   I plan to do it in slice 2 unless B or the Architect objects.
+
+### Q-076 — T-136 part 2: the called spot's depth, and the hook part 1 calls (Coder B, 2026-11-30 22:55 PST)
+- **Depth ("the normal attack depth for that tempo"):** built as Quick = the middle quick's `Formations.MiddleNetDistance` (4 studs off
+  the net), Medium / High = the pins' `Formations.PinNetDistance` (7). Lateral clamped to the pins' line, `|Z| <= Court.halfWidth -
+  Bot.PinInset` (where pin sets already sit; a set nearer the sideline drifted over the antenna, T-083). The fall-backs keep the
+  called spot (only the tempo changes). **Proposed answer:** keep; one function (`SetCall.depth`) if the human wants a per-tempo depth.
+- **Fall-back order** ("nearest feasible tempo"; Medium has two neighbours): slower first, as T-096's fall-backs. Quick → Medium →
+  High, Medium → High → Quick, High → Medium → Quick. No tempo reaches → the setter makes its own choice and the note is
+  `Called X → no set`. **Proposed answer:** keep.
+- **For A (part 1):** the server's call state hands the bots the call with `BotService:SetCall(team, { caller = userId, tempo })`
+  (`nil` clears it: set touch, dead ball, side-out are part 1's rules). The bot setter's result comes back on `BotService.CallSet`
+  (`team, info`; `info.note` = "Called Quick → Medium" or nil) for the caller's team's display. `SetCall.target(side, pos, tempo)` is the
+  marker's spot for a human setter, so the marker and the bot's set agree. Validation of the remote (type / rate / team / window) is
+  part 1's; `SetCall.valid` checks the tempo string.

@@ -126,6 +126,8 @@ local MatchFlow = require(ReplicatedStorage.Shared.MatchFlow)
 local PracticeMath = require(ReplicatedStorage.Shared.PracticeMath)
 local RoleRules = require(ReplicatedStorage.Shared.RoleRules)
 local Rules = require(ReplicatedStorage.Shared.Rules)
+local SetCall = require(ReplicatedStorage.Shared.SetCall)
+local Signal = require(ReplicatedStorage.Shared.Signal)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Tune = require(ReplicatedStorage.Shared.Tune)
@@ -211,6 +213,10 @@ type Body = {
 
 local BotService = {}
 
+-- T-136 part 2: a bot setter took a set task on a team's call (team, what it made of it: the used tempo and the
+-- "Called X → Y" note). Part 1 shows the note to the caller's team only.
+BotService.CallSet = Signal.new() :: Signal.Signal<string, SetCall.Info>
+
 local mode: PracticeMath.Opponents = "Off"
 -- R-056: the humans on team A, in join order (slot 0 = joined, takes a slot at the next rally start), and the player
 -- who chose the mode (spectate: plays no slot; the mode ends when it leaves with no human left).
@@ -230,6 +236,10 @@ local commitState: BotDriver.CommitState = BotDriver.newCommitState(intentBoards
 local intentState: BotDriver.IntentState = BotDriver.newIntentState(intentBoards)
 -- T-090 part 9: the blockers' re-read of the visible attack on the live set (BotDriver.blockReaim)
 local reaimState: BotDriver.ReaimState = BotDriver.newReaimState()
+-- T-136 part 2: each team's active set call (BotService:SetCall, the server's call state of part 1) and the teams whose
+-- call changed since their last plan (re-planned on the same ball, BotDriver.replanTeam)
+local calls: { [string]: SetCall.Call } = {}
+local callDirty: { [string]: boolean } = {}
 local rally: Rules.RallyState = Rules.newRally(OPP_TEAM)
 local score: Rules.Score = Rules.newScore() -- this set's points by court side (MatchFlow.sideScore; replay / log)
 -- T-131 slice 2a: the match (best of 3, 25 / 25 / 15, win by 2) the bots modes play; MatchFlow scores every rally.
@@ -517,6 +527,7 @@ local function world(traj: Traj, kind: string, toucher: number?, team: string?):
 		oneVsOne = teamSize == 1,
 		rng = rng,
 		difficulty = levelOf(team or OPP_TEAM),
+		call = if team then calls[team] else nil, -- T-136 part 2: only the caller's team plans with its call
 	}
 end
 
@@ -531,6 +542,8 @@ local function despawn()
 	end
 	folder = nil
 	planState.key = nil
+	table.clear(calls)
+	table.clear(callDirty)
 	lastT = nil
 	nextServeAt = nil
 	pendingFault = nil
@@ -1394,11 +1407,40 @@ local planAdapter: BotDriver.PlanAdapter = {
 	assigned = function(id: number, task: BotBrain.Task)
 		-- R-055: the same per-task `decision` event MatchSim records (planned jumpAt / charge per task).
 		RecorderService:Emit("decision", { bot = id, action = task.kind, params = task })
+		local info = task.call
+		local b = byId(id)
+		if info and b then
+			BotService.CallSet:Fire(b.team :: string, info)
+		end
 	end,
 }
 
 local function replan()
 	BotDriver.replan(planAdapter, planState, now())
+	-- T-136 part 2: a call made after this ball was planned: the caller's team plans again on it (the call in its world)
+	for team in callDirty do
+		BotDriver.replanTeam(planAdapter, planState, now(), team)
+	end
+	table.clear(callDirty)
+end
+
+-- T-136 part 2 rule 2: a called set tracks the caller sideways until the setter's touch (each frame; the touch's new
+-- ball replans, which locks it). The caller's position is the brain's view of him (humanViewOf).
+local function trackCalls()
+	for _, b in bodies do
+		local task = b.task
+		local info = if task and task.kind == "set" then task.call else nil
+		if task and info then
+			for _, e in humans do
+				if e.player.UserId == info.caller then
+					local v = humanViewOf(e)
+					if v then
+						BotBrain.trackCall(task, v.pos, b.side)
+					end
+				end
+			end
+		end
+	end
 end
 
 local BALL_TASKS = { receive = true, free = true, dive = true, set = true, backup = true, predive = true }
@@ -2261,6 +2303,7 @@ local function step()
 	frameDt = if g > gPrev then g - gPrev else frameDt
 	aimFrameDt = BotDriver.frameDt(gPrev, g, aimFrameDt)
 	replan()
+	trackCalls()
 	intentTick()
 	commitCheck()
 	blockReaim()
@@ -2407,6 +2450,21 @@ end
 
 -- T-099 part 2: the team `player` plays for in the bots match, from the server's own table (R-056: every human who
 -- joined is team A); nil when Bots is off / Dummies, or the player plays no slot (spectating, never joined).
+-- T-136 part 2: the server's call state (part 1, lane A) hands the bots `team`'s active call here: `call` = the caller's
+-- UserId + tempo (SetCall.valid), nil = the call cleared (set touch, dead ball, side-out: part 1's rules). The bot
+-- setter on that team uses it for its next set (BotBrain.callSet); a change re-plans that team on the live ball.
+function BotService:SetCall(team: string, call: SetCall.Call?)
+	if call and not SetCall.valid(call.tempo) then
+		return
+	end
+	local old = calls[team]
+	if old == call or (old and call and old.caller == call.caller and old.tempo == call.tempo) then
+		return
+	end
+	(calls :: { [string]: SetCall.Call? })[team] = call
+	callDirty[team] = true
+end
+
 function BotService:TeamOfPlayer(player: Player): Types.TeamId?
 	if mode == "Off" or mode == "Dummies" or not humanEntry(player) then
 		return nil

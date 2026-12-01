@@ -25,6 +25,7 @@ local Trajectory = require("./Trajectory")
 local Tune = require("./Tune")
 local BotTeam = require("./BotTeam")
 local BotServe = require("./BotServe")
+local SetCall = require("./SetCall")
 local StillpointMath = require("./StillpointMath")
 local TeamIntent = require("./TeamIntent")
 local Zone = require("./Zone")
@@ -276,6 +277,9 @@ export type Task = {
 	-- contactAt is within Bot.CallKeep of callBall (BotBrain.callHolds).
 	callBall: Vector3?,
 	callTakeoff: Vector3?,
+	-- T-136 part 2: a set task made on a player's call (BotBrain.callSet): the called / used tempo, the "Called X → Y"
+	-- note, the planned contact the tracking re-aims from (BotBrain.trackCall). nil = no call.
+	call: SetCall.Info?,
 }
 
 -- A-054: a hitter's committed aim: the target cell (nil = no open cell -> spikeAim's `aim`), the yaw error drawn with
@@ -336,6 +340,9 @@ export type World = {
 	-- nil = a fresh board per call, the slice 2b behaviour). Read only with Bot.IntentBoard 1; with Bot.IntentKeep 0
 	-- (A-107) it holds only R-144's base tasks and every call reads on a fresh board.
 	intent: { [string]: IntentMemo }?,
+	-- T-136 part 2: the planning team's active set call (the server's call state, part 1; only the caller's team gets
+	-- it). nil = no call: every plan is the one without it.
+	call: SetCall.Call?,
 }
 
 -- T-097 part 2 slice 2c (A-100, A-106): one team's board for the attack it is reading. The set read is frozen ONCE per
@@ -1333,6 +1340,97 @@ local function attackTask(
 		targetSide = -b.side,
 		gridOffset = gridOffset,
 	}
+end
+
+-- T-136 part 2: a player's set call (w.call) for the bot setter `setter` planning the set at `t` from `p`. The target is
+-- SetCall.target at the caller's lateral (the called tempo's depth; the same spot for every fall-back), the set the
+-- T-096 tempo machinery's (BotBrain.tempoTarget: the full spike's hand, capped by the set's reach) at the setter's
+-- planned contact and touch power, whatever Bot.SetByTempo says (the flag is for bot-to-bot play). The called tempo
+-- first, then SetCall.order's fall-backs. Returns (target, caller id, plan, info); (nil, nil, nil, info) when no tempo
+-- reaches the spot (the setter makes its own choice; info.note says so), all nil when the caller isn't on the team
+-- or is the setter itself. Draws no rng.
+function BotBrain.callSet(
+	w: World,
+	mine: { BotView },
+	setter: BotView,
+	t: number,
+	p: Vector3
+): (Vector3?, number?, TempoPlan?, SetCall.Info?)
+	local c = w.call
+	if c == nil or c.caller == setter.id or not SetCall.valid(c.tempo) then
+		return nil, nil, nil, nil
+	end
+	local caller: BotView? = nil
+	for _, b in mine do
+		if b.id == c.caller then
+			caller = b
+		end
+	end
+	if caller == nil then
+		return nil, nil, nil, nil -- team-private: a call is only ever planned by the caller's own team
+	end
+	local target = SetCall.target(setter.side, caller.pos, c.tempo)
+	local tc, contact = BotBrain.setContact(w.traj, w.now, t, p, flat(target) - flat(p))
+	local power = BotBrain.setPower(setter, tc)
+	for _, tempo in SetCall.order(c.tempo) do
+		local plan = BotBrain.tempoTarget(contact, target, tempo, power)
+		if plan then
+			plan.at, plan.power = tc, power
+			local info: SetCall.Info = {
+				caller = c.caller,
+				called = c.tempo,
+				tempo = tempo,
+				note = SetCall.note(c.tempo, tempo),
+				contact = contact,
+				at = tc,
+				power = power,
+			}
+			return target, c.caller, plan, info
+		end
+	end
+	return nil,
+		nil,
+		nil,
+		{
+			caller = c.caller,
+			called = c.tempo,
+			tempo = c.tempo,
+			note = SetCall.note(c.tempo, nil),
+			contact = contact,
+			at = tc,
+			power = power,
+		}
+end
+
+-- T-136 part 2 rule 2: the called target tracks the caller sideways until the setter's touch. Re-aims a called set
+-- task (task.call with a planned tempo set) at SetCall.target for the caller's lateral now (`callerPos`), from the same
+-- planned contact, tempo and power: the look, set charge and target change, nothing else (the setter's spot, facing
+-- and press time stay; the aim has no noise: the caller's team plays at difficulty 1). A spot the tempo can't reach
+-- keeps the last aim (the lock on the last feasible spot). Returns whether the aim changed. The touch consumes the
+-- task (a new ball replans), which is the lock.
+function BotBrain.trackCall(task: Task, callerPos: Vector3, side: number): boolean
+	local info = task.call
+	if
+		info == nil
+		or task.kind ~= "set"
+		or task.setCharge == nil
+		or info.note == SetCall.note(info.called, nil)
+	then
+		return false
+	end
+	local target = SetCall.target(side, callerPos, info.called)
+	local old = task.setTarget
+	if old and math.abs(old.X - target.X) < 1e-6 and math.abs(old.Z - target.Z) < 1e-6 then
+		return false
+	end
+	local plan = BotBrain.tempoTarget(info.contact, target, info.tempo, info.power)
+	if plan == nil then
+		return false
+	end
+	task.aim = plan.look
+	task.setCharge = plan.charge
+	task.setTarget = plan.target
+	return true
 end
 
 -- T-096 part 3 setter-call rule (human 1:25 PM: "the setter communicates with their team what sets they're going to
@@ -4011,7 +4109,11 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 			if who then
 				local setter = who :: BotView
 				local spot, hitter, tempoPlan
-				if six then
+				local callInfo: SetCall.Info? = nil
+				if w.call and not setter.human then
+					spot, hitter, tempoPlan, callInfo = BotBrain.callSet(w, mine, setter, tS, pS)
+				end
+				if spot == nil and six then
 					spot, hitter, tempoPlan = chooseSet(w, team, mine, setter, tS, pS, outOfSystem)
 				end
 				if not spot then
@@ -4019,6 +4121,7 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 				end
 				local point = spot :: Vector3
 				local own = setTask(w, setter, tS, pS, point, tempoPlan)
+				own.call = callInfo
 				tasks[setter.id] = own
 				local slack = tS - 0.1 - w.now - arrival(w, setter, pS)
 				local off = if outOfSystem then math.huge else flatDist(pS, BotTeam.setterTarget(side))

@@ -1001,6 +1001,35 @@ function BotDriver.replan(a: PlanAdapter, st: PlanState, g: number): boolean
 	return true
 end
 
+-- T-136 part 2: `team` plans again on the ball its tasks were planned for (a set call made after the pass: the caller's
+-- team re-plans with the call in its world). The same planTeam as replan (same apply rules), no `begin`, the other
+-- teams untouched. Nothing happens when the live ball isn't the planned one (replan plans the new ball, call
+-- included) or the team has no body. Returns whether it planned.
+function BotDriver.replanTeam(a: PlanAdapter, st: PlanState, g: number, team: string): boolean
+	local key, kind, toucher = a.ball()
+	if key == nil or st.key ~= key then
+		return false
+	end
+	local bodies: { [string]: { [number]: Body } } = {}
+	local teams = a.teams()
+	for _, t in teams do
+		bodies[t] = a.team(t)
+	end
+	local mine = bodies[team]
+	if mine == nil or next(mine) == nil then
+		return false
+	end
+	local scope = a.scope
+	if scope then
+		scope(team, function()
+			planTeam(a, g, team, mine, bodies, teams, kind, toucher, st.intent)
+		end)
+	else
+		planTeam(a, g, team, mine, bodies, teams, kind, toucher, st.intent)
+	end
+	return true
+end
+
 -- The team's intent tick (T-097 part 2 slice 2c, A-100). One per driver (the hooks close over its state).
 export type IntentAdapter = {
 	-- the live ball: a key that changes on every new trajectory, its touch kind; nil = no tick now (no ball, a pick,
