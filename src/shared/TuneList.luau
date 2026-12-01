@@ -71,6 +71,7 @@ add("Receive", "Receive.DistanceAtZeroCharge", 0.05, 0, 1) -- T-033
 add("Receive", "Receive.ChargeTime", 0.02)
 add("Receive", "Receive.MaxAngularErrorDegrees", 1)
 add("Receive", "Receive.BufferTime", 0.01)
+add("Receive", "Receive.LateGrace", 0.01, 0, 0.25) -- T-133 (players only)
 
 add("Set", "Set.TravelTime", 0.05)
 add("Set", "Set.LongDistance", 1)
@@ -105,6 +106,7 @@ add("Dive", "Dive.Recovery", 0.05) -- T-038
 add("Dive", "Dive.LandBuffer", 0.01) -- T-038
 add("Dive", "Dive.PressCarry", 0.01) -- R-032
 add("Dive", "Dive.HitWindowAfter", 0.01) -- T-038
+add("Dive", "Dive.PlayerExtraWindow", 0.01, 0, 0.3) -- T-133 (players only)
 
 -- T-111 (human 10:10 PM Nov 28): every hitbox's size and centre offset, for the hitbox editor (part 2) and
 -- tools/tune_apply. Sizes are full extents before the Zone multiplier (> 0); offsets are studs from the root part along

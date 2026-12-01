@@ -1048,3 +1048,44 @@
 - **Studio:** owed (lane A): `RoleDebug("lock", <human>, "S")` → next rally the human plays slot 1 (log line), a Mate in its old slot;
   "L" → the human swaps middle slots every third side-out; a friend's rolelock → `owner_only`; leave + rejoin → `NetRoleLock` back.
 - **Next:** slice 2 (the teleport, Q-077 proposals), then T-133.
+
+### T-133 (player assists: receive late grace + longer dive window, players only) — DONE (Coder C)
+- **Order:** T-132 slice 2 waits on Q-077 (the teleport / fade / hold choices), so T-133 went first ("or earlier if C is idle").
+- **Config / TuneList:** `Receive.LateGrace = 0.08`, `Dive.PlayerExtraWindow = 0.1` (both listed, min 0, max 0.25 / 0.3, step 0.01:
+  the owner can change them live, T-126); `Net.LateGraceStep = 1/240` (the server's scan step, < 2 × HitSweepTime so the sweeps overlap;
+  Net.* stays unlisted). BotLimits.spec's player-key guard lists the three.
+- **Receive late grace (server, TouchService.receive):** a miss at t is retried back through [t − grace, t) on the 1/240 grid
+  (`TouchMath.lateContactTime`, newest hit first), each step the server sweep at τ (± HitSweepTime, + HitTolerance) seen from the body as
+  it was at t (`bodySweepBack`: history roots at τ ± h, rootRef = history root at t) against the box of the root resolved at t. A hit →
+  the receive is built from the ball **at τ** (`buildReceive(traj, contactT, …)`), log `[NET] Receive late grace: <name> contact x s before
+  the release`. Grace = `TouchMath.receiveLateGrace(Actors.isBot(player))`: Tune value for a player, **0 for a bot** (no scan at all). The
+  scan floor is `max(traj.t0, now − MaxRewind)`: never before the path existed or older than the rewind; t itself keeps every clamp
+  (`rewindTime`, stale, no_ball, grounded, stance, root checks) — the grace is the server's number, nothing new comes from the client.
+  The 0.5 s early buffer is unchanged.
+- **Client (ActionController):** `trackInside` keeps `lastReceiveInside` = the server time the drawn ball was last known in the box —
+  the frame time when it is inside at the frame, else the move's **entry** time (never later than the real exit, so the client never sends
+  a late receive the server refuses) — with the drawn path it was on. `releaseReceive`: immediate fire (R-130) → else
+  `TouchMath.lateReceiveFire(last.t, releaseT, grace)` on the same path → sends the release time, predicts from `last.t` → else arm.
+- **Dive window:** `DiveMath.inHitWindow(t, diveAt, extra?)` (+ `math.max(extra, 0)`), `DiveMath.playerExtraWindow(isBot)`. Server dive
+  uses `playerExtraWindow(Actors.isBot(player))`; the client's stepDive (both checks), `IsDiveBoxActive` and HitboxVisualizer (owners are
+  Players) use the player value. 0.35 + 0.2 + 0.1 = 0.65 s < the 1.15 s dive + recovery. **Unchanged on purpose:** the diving-set rule,
+  Stillpoint, BotService and the sim call `inHitWindow` without `extra` (the box only, as the task says; bots PERFECT).
+- **Rows (`tests/PlayerAssist.spec.luau`, 9):** Config / TuneList / grid; grace per toucher (player Tune value live, bot 0, never
+  negative); `lateReceiveFire` edges; `lateContactTime` (newest hit, t not re-tested, floor tested and never below, zero grace = no scan,
+  the far edge); **frame table** −3…+3 frames around the box exit × 30 / 60 / 144 fps × 3 frame phases × receive (40 studs/s) and
+  spike-speed (100) balls × grace 0.08 / 0: inside → immediate; no grace → nothing sent; every client fire is accepted by the server with
+  the contact inside the grace and touching the box; a release ≤ grace − 1 frame after the exit always receives, one > grace never does;
+  **bot** 0.07 s after the exit → out_of_range where the player receives (+ past grace + pad the player misses too); dive window −3…+3
+  frames at both ends for bot / player + before-the-dive / negative-extra clamps; source wiring (isBot keys on the server, the client's
+  call, 3 player-window dive calls, visualizer, no assist in BotService / BotBrain / MatchSim). **Mutations:** (1) the client's last-inside
+  at the frame time instead of the entry → a 20 / 30 fps spike-speed ball sends refused late receives (caught; the real rule never is);
+  (2) a bot given the player's grace → the bot row receives (caught); hand: BotLimits guard caught the unlisted `Net.LateGraceStep`.
+- **Live misses saved:** no T-120 live recordings exist yet (`tools/live_fetch` needs the human's API key; no `.cache/live` in any clone),
+  so the count is owed with the first live report.
+- **Sim:** no bot / MatchSim code reads the new values (default `inHitWindow` unchanged) → bot events unchanged; only the header's
+  configHash moves (new Config keys).
+- **Checks:** `lune run tools/check_all`: stylua / selene / analyze ok, test_all **PASS 191 + 2017 cached = 2208**, rojo ok; **PASS all 5**.
+- **Studio:** owed (lane A): a receive released just after the ball passes (≤ 0.08 s) passes with `[NET] Receive late grace` on server
+  and client, no snap back; one released ~0.15 s late whiffs; a dive touched 0.25–0.3 s after the lunge ends pops; lag 0.1 once (the late
+  receive's correction); a bot receive is never logged with late grace.
+- **Next:** T-132 slice 2 once Q-077 is answered.

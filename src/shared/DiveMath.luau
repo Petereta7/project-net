@@ -30,12 +30,24 @@ function DiveMath.lungeSpeed(t: number): number
 end
 
 -- Is the dive box active at time `t` for a dive that started at `diveAt` (same clock)? [diveAt, diveAt + Duration +
--- HitWindowAfter]. nil `diveAt` (no dive) -> false.
-function DiveMath.inHitWindow(t: number, diveAt: number?): boolean
+-- HitWindowAfter + `extra`]. nil `diveAt` (no dive) -> false. T-133: `extra` = playerExtraWindow(isBot) for a dive's
+-- own box (nil = 0: bots, the sim, the diving-set rule and Stillpoint keep the plain window).
+function DiveMath.inHitWindow(t: number, diveAt: number?, extra: number?): boolean
 	if not diveAt then
 		return false
 	end
-	return t >= diveAt and t <= diveAt + Tune.get("Dive.Duration") + Tune.get("Dive.HitWindowAfter")
+	return t >= diveAt
+		and t
+			<= diveAt + Tune.get("Dive.Duration") + Tune.get("Dive.HitWindowAfter") + math.max(extra or 0, 0)
+end
+
+-- T-133 (players only; PERFECT BOTS): how much longer a dive box stays live at the end of the dive for this toucher:
+-- Dive.PlayerExtraWindow (Tune, live) for a real player, 0 for a bot.
+function DiveMath.playerExtraWindow(isBot: boolean): number
+	if isBot then
+		return 0
+	end
+	return math.max(Tune.get("Dive.PlayerExtraWindow"), 0)
 end
 
 -- T-096 part 1b (GDD 3.5 "total freedom"): is a Set at `t` a diving set? Inside the hit window of a dive that started

@@ -29,7 +29,9 @@
 --   out_of_range   T-021/R-006: the ball path over [t - Net.HitSweepTime, t + Net.HitSweepTime] (TouchMath.
 --                  serverSweepSegment; not before the trajectory's t0) misses
 --                  the receive box of the rewound root CFrame (TouchMath.receiveSweepHit: box x Zone hitbox mult, half-
---                  extents + ball radius + Config.Net.HitTolerance)
+--                  extents + ball radius + Config.Net.HitTolerance). T-133: for a player (never a bot) a miss at t
+--                  is retried back through [t - Receive.LateGrace, t) (TouchMath.lateContactTime, the body at t); a
+--                  touch there receives with the contact at that time (log "[NET] Receive late grace ...").
 -- On success: power = SpendForTouch(ReceiveCost) x Zone power (A-009), AddTouch, yaw = rewound facing, pitch from
 -- aim, error drawn in +-TouchMath.receiveMaxErrorDegrees(charge), distance x receiveChargeFactor(charge) (T-033, the
 -- client's charge clamped 0..1), new trajectory from the *rewound contact* (R-003:
@@ -112,7 +114,8 @@
 -- Dive (T-024, GDD 3.8), sent automatically by the client when the ball enters its active dive box: the same no_ball /
 -- stale / no_character checks, then
 --   not_diving    t is outside the hit window of the player's last accepted dive (DiveMath.inHitWindow: [diveAt,
---                 diveAt + Dive.Duration + Dive.HitWindowAfter]; PlayerStateService:GetDive, the dive start was paid
+--                 diveAt + Dive.Duration + Dive.HitWindowAfter (+ Dive.PlayerExtraWindow for a player, T-133; bots 0)];
+--                 PlayerStateService:GetDive, the dive start was paid
 --                 and validated there)
 --   dive_used     this dive already received the ball
 --   root_mismatch as for the others (A-020), except that (A-025) a claimed root that fails the history check is still
@@ -560,6 +563,24 @@ local function bodySweep(player: Actor, traj: Trajectory.Trajectory, t: number):
 	return TouchMath.serverBodySweep(traj, t, rootsOverSweep(player, traj, t))
 end
 
+-- T-133: the server sweep at an earlier time `tau` (a late receive), seen from the body as it was at the request's `t`:
+-- each end shifted by the history root's motion from that end to t (TouchMath.bodySegment with rootRef = the history
+-- root at t), so the hit test on the box of the root resolved at t tests where the ball was relative to the body at tau.
+local function bodySweepBack(
+	player: Actor,
+	traj: Trajectory.Trajectory,
+	tau: number,
+	t: number
+): (Vector3, Vector3)
+	local from, to = TouchMath.serverSweepSegment(traj, tau)
+	local tFrom, tTo = TouchMath.serverSweepTimes(traj, tau)
+	local a, b, at = sampleAt(player, tFrom), sampleAt(player, tTo), sampleAt(player, t)
+	if not a or not b or not at then
+		return from, to
+	end
+	return TouchMath.bodySegment(from, to, a.cframe.Position, b.cframe.Position, at.cframe.Position)
+end
+
 -- A-020: one log line per accepted touch with a reported root.
 local function logRootOffset(player: Actor, kind: string, offset: number?)
 	if offset then
@@ -586,10 +607,33 @@ local function receive(player: Actor, request: Request, t: number): string
 	local hitboxMult = if zone then zone.hitbox else 1
 	local look = rootCFrame.LookVector
 	local ballBefore, ballAfter = bodySweep(player, traj, t)
+	local contactT = t
 	if
 		not TouchMath.receiveSweepHit(ballBefore, ballAfter, rootCFrame, hitboxMult, Config.Net.HitTolerance)
 	then
-		return reject(player, request, "out_of_range")
+		-- T-133: a player's release up to Receive.LateGrace after the ball left the box still receives (bots: 0, no
+		-- scan). Contact = the latest grid time in [t - grace, t) whose sweep touches the box; never before the path's
+		-- t0 or now - MaxRewind (the clamps on t stay: the grace is the server's number, not the client's).
+		local late = TouchMath.lateContactTime(
+			t,
+			math.max(traj.t0, now() - Config.Net.MaxRewind),
+			TouchMath.receiveLateGrace(Actors.isBot(player)),
+			function(tau: number): boolean
+				local a, b = bodySweepBack(player, traj, tau, t)
+				return TouchMath.receiveSweepHit(a, b, rootCFrame, hitboxMult, Config.Net.HitTolerance)
+			end
+		)
+		if not late then
+			return reject(player, request, "out_of_range")
+		end
+		contactT = late
+		print(
+			string.format(
+				"[NET] Receive late grace: %s contact %.3f s before the release",
+				Actors.name(player),
+				t - late
+			)
+		)
 	end
 
 	local power = PlayerStateService:SpendForTouch(player, Config.Stamina.ReceiveCost, t)
@@ -600,9 +644,9 @@ local function receive(player: Actor, request: Request, t: number): string
 	local pitch = TouchMath.pitchDegrees(request.aim)
 	-- R-003: contact = the ball at the rewound time t (t < landTime, so never below the floor). The new path starts
 	-- there at t0 = t; clients evaluate it at the current time, as if the hit happened at t. T-017: the same shared
-	-- builder predicts this on the hitting client (with error 0).
+	-- builder predicts this on the hitting client (with error 0). T-133: a late receive starts at contactT instead.
 	local tNow = now()
-	local newTraj = TouchMath.buildReceive(traj, t, look, request.aim, request.charge, errorDeg, power)
+	local newTraj = TouchMath.buildReceive(traj, contactT, look, request.aim, request.charge, errorDeg, power)
 	local contact = newTraj.p0
 	local _, landPos = Trajectory.landing(newTraj, BallSim.floorContactY())
 	print(
@@ -1188,8 +1232,10 @@ local function dive(player: Actor, request: Request, t: number): string
 		return reject(player, request, reason or "no_ball")
 	end
 	local diveAt, used, diveDir = PlayerStateService:GetDive(player)
-	if not diveAt or not DiveMath.inHitWindow(t, diveAt) then
-		return reject(player, request, "not_diving")
+	if
+		not diveAt or not DiveMath.inHitWindow(t, diveAt, DiveMath.playerExtraWindow(Actors.isBot(player)))
+	then
+		return reject(player, request, "not_diving") -- T-133: a player's box stays live Dive.PlayerExtraWindow longer
 	end
 	if used then
 		return reject(player, request, "dive_used")

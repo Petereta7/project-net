@@ -189,6 +189,7 @@ local Config = {
 		Radius = 4.6, -- T-111 part 1b TUNE, studs before the Zone multiplier: the Sphere's radius (used only when Shape = 1; default = half the box's largest side)
 		BufferTime = 0.5, -- GDD 3.4 / T-033 human: hitbox stays live 0.5 s after release (was 0.2); LMB released before
 		-- the ball is in the box arms the receive this long
+		LateGrace = 0.08, -- T-133 human (players only, bots get none): a receive release up to this long after the ball left the box still receives (server: the rewound path in [t - this, t] touches the box)
 	},
 
 	Set = {
@@ -287,6 +288,7 @@ local Config = {
 		Shape = 0, -- T-111 part 1b TUNE (discrete): hit shape, 0 = Box (the BoxSize box), 1 = Sphere (Radius around the box centre; TouchMath.hitShape)
 		Radius = 2.5, -- T-111 part 1b TUNE, studs before the Zone multiplier: the Sphere's radius (used only when Shape = 1; default = half the box's largest side)
 		HitWindowAfter = 0.2, -- T-024 TUNE, s: the dive box stays active this long into the recovery
+		PlayerExtraWindow = 0.1, -- T-133 human (players only, bots get none), s: a player's dive box stays live this long after HitWindowAfter
 		PopTargetX = 20.3, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 15); T-040 human: court 1.5x (was 10); T-024 TUNE, studs from the net on the diver's own side (mid-court) the pop lands
 		PopApexY = 22, -- T-024 TUNE (GDD 3.8 note), absolute apex height of the dive pop
 	},
@@ -732,6 +734,7 @@ local Config = {
 		HitTolerance = 1.0, -- ARCHITECTURE 3 / T-015, extra studs the server allows on touch range checks (latency)
 		HistorySeconds = 1, -- ARCHITECTURE 3 / T-015, seconds of character root CFrames the server keeps
 		HitSweepTime = 1 / 60, -- T-021/R-006, s: the server sweeps the ball path over [t - this, t + this] for touch hit tests
+		LateGraceStep = 1 / 240, -- T-133, s: the server's scan step back through [t - Receive.LateGrace, t] for a late receive (< 2 x HitSweepTime: the sweeps overlap)
 		RootTrustDistance = 14, -- T-057: 14 for the SPIKED jump (was 12; A-035 8 -> 12). T-019 TUNE, studs: a spiker's reported root may be this far from every server history sample
 		AirborneHeightMargin = 0.5, -- T-019 TUNE, studs: a reported root this far above standing height counts as airborne
 		LandingGrace = 0.15, -- R-003 TUNE, seconds the server waits after a planned landing before the rally ends (<= MaxRewind)

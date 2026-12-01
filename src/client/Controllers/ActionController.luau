@@ -137,6 +137,11 @@ end
 -- T-029: os.clock of the last frame the drawn ball's sweep touched each hitbox ("Receive", "Set", "Spike", "Serve").
 local lastInside: { [string]: number } = {}
 
+-- T-133: the server time the drawn ball was last known inside the receive box (the entry time on a move that left it,
+-- so it never runs later than the real exit) and the drawn path it was on. A release within Receive.LateGrace of it
+-- sends a late receive (TouchMath.lateReceiveFire).
+local lastReceiveInside: { t: number, traj: Trajectory.Trajectory? }? = nil
+
 local function reportWhiff(kind: string, box: string, releasedAt: number)
 	ActionController.TouchReport:Fire({
 		outcome = "whiff",
@@ -456,7 +461,15 @@ local function predictTouch(traj: Trajectory.Trajectory, clientTime: number, kin
 end
 
 -- Send the receive request (the ball is known to be in the box), predict it, play the pass.
-local function fireReceive(root: BasePart, charge: number, clientTime: number, timing: number?)
+-- T-133: `predictAt` (a late receive) = the drawn time the ball was last in the box, where the prediction starts (the
+-- server finds its own contact in [clientTime - LateGrace, clientTime)); nil = clientTime.
+local function fireReceive(
+	root: BasePart,
+	charge: number,
+	clientTime: number,
+	timing: number?,
+	predictAt: number?
+)
 	if ownTouchDrop("Receive", clientTime) then
 		return
 	end
@@ -473,17 +486,11 @@ local function fireReceive(root: BasePart, charge: number, clientTime: number, t
 	local power = TouchMath.predictTouchPower(stamina, Config.Stamina.ReceiveCost, zoneActive())
 	reportRequest(payload.kind, charge, power, timing, clientTime)
 	local old = BallRenderer:GetTrajectory()
-	if old and payload.clientTime > old.t0 then
-		local predicted = TouchMath.buildReceive(
-			old,
-			payload.clientTime,
-			root.CFrame.LookVector,
-			payload.aim,
-			charge,
-			0,
-			power
-		)
-		predictTouch(predicted, payload.clientTime, payload.kind)
+	local at = predictAt or payload.clientTime
+	if old and at > old.t0 then
+		local predicted =
+			TouchMath.buildReceive(old, at, root.CFrame.LookVector, payload.aim, charge, 0, power)
+		predictTouch(predicted, at, payload.kind)
 	end
 	ActionController.PoseEvent:Fire("Receive")
 end
@@ -819,7 +826,7 @@ end
 
 -- T-024: every frame while the dive's hit window is open, fire once when the drawn ball enters the dive box.
 local function stepDive()
-	if diveFired or not DiveMath.inHitWindow(GameClock.now(), diveAt) then
+	if diveFired or not DiveMath.inHitWindow(GameClock.now(), diveAt, DiveMath.playerExtraWindow(false)) then
 		return
 	end
 	if InputLogic.setHoldsDive(st) then
@@ -836,7 +843,7 @@ local function stepDive()
 		return
 	end
 	local clientTime = entryServerTime(fraction)
-	if not DiveMath.inHitWindow(clientTime, diveAt) then
+	if not DiveMath.inHitWindow(clientTime, diveAt, DiveMath.playerExtraWindow(false)) then
 		return
 	end
 	diveFired = true
@@ -879,6 +886,18 @@ local function releaseReceive()
 	local fireAt = immediateServerTime(receiveBoxFraction(root, true) ~= nil, receiveBoxFraction(root)) -- R-130
 	if fireAt then
 		fireReceive(root, charge, fireAt)
+		return
+	end
+	-- T-133: the ball already left the box; a release within Receive.LateGrace of its last drawn time in the box still
+	-- receives (players only: the client is always a player).
+	local last = lastReceiveInside
+	local releaseT = GameClock.now()
+	local lateAt = if last and last.traj == BallRenderer:GetTrajectory()
+		then TouchMath.lateReceiveFire(last.t, releaseT, TouchMath.receiveLateGrace(false))
+		else nil
+	if last and lateAt then
+		print(string.format("[NET] Receive late grace: release %.3f s after the box", releaseT - last.t))
+		fireReceive(root, charge, lateAt, nil, last.t)
 		return
 	end
 	-- T-021: not in the box yet -> arm. A ball that has already passed never enters again, so that is still a whiff
@@ -1071,8 +1090,16 @@ local function trackInside(t: number)
 	if not root or not BallRenderer:GetBallPosition() then
 		return
 	end
-	if receiveBoxFraction(root) then
+	local receiveFraction = receiveBoxFraction(root)
+	if receiveFraction then
 		lastInside.Receive = t
+		local _, toTime = BallRenderer:GetBallTimes()
+		lastReceiveInside = {
+			t = if receiveBoxFraction(root, true) and toTime
+				then toTime
+				else entryServerTime(receiveFraction),
+			traj = BallRenderer:GetTrajectory(),
+		}
 	end
 	if setBoxFraction(root) then
 		lastInside.Set = t
@@ -1258,9 +1285,9 @@ function ActionController:IsDiving(): boolean
 	return diving()
 end
 
--- T-024: is the local dive box active (lunge + Dive.HitWindowAfter)?
+-- T-024: is the local dive box active (lunge + Dive.HitWindowAfter + T-133's Dive.PlayerExtraWindow)?
 function ActionController:IsDiveBoxActive(): boolean
-	return DiveMath.inHitWindow(GameClock.now(), diveAt)
+	return DiveMath.inHitWindow(GameClock.now(), diveAt, DiveMath.playerExtraWindow(false))
 end
 
 -- T-044: is a set press armed right now (BodyAnimator holds the "under the ball" pose while it is)?

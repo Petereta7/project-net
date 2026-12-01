@@ -1511,6 +1511,61 @@ function TouchMath.immediateFire(insideNow: boolean, fraction: number?, fromT: n
 	return math.max(entry, toT)
 end
 
+-- T-133 receive late grace (players only; PERFECT BOTS) -------------------------------------------------------------
+-- A player's receive release that comes up to Receive.LateGrace after the ball left the receive box still receives.
+
+-- T-133: the late grace for this toucher: Receive.LateGrace (Tune, live) for a real player, 0 for a bot.
+function TouchMath.receiveLateGrace(isBot: boolean): number
+	if isBot then
+		return 0
+	end
+	return math.max(Tune.get("Receive.LateGrace"), 0)
+end
+
+-- T-133 (client): the release-time request a late receive sends, or nil. `lastInsideT` = the server time of the last
+-- drawn frame whose sweep touched the receive box (nil = none), `releaseT` = the server time of the release. Fires only
+-- for a ball that already left (the immediate / armed paths own a ball that is inside or still coming) and only within
+-- `grace` of that frame. The request carries `releaseT`: the server finds the contact itself (lateContactTime).
+function TouchMath.lateReceiveFire(lastInsideT: number?, releaseT: number, grace: number): number?
+	if lastInsideT == nil or grace <= 0 or lastInsideT > releaseT then
+		return nil
+	end
+	if releaseT - lastInsideT > grace + 1e-9 then
+		return nil
+	end
+	return releaseT
+end
+
+-- T-133 (server): the latest time tau in [max(t - grace, floor), t) on a Net.LateGraceStep grid (plus the floor itself)
+-- where `hits(tau)` (the server sweep at tau against the box) is true, or nil. `t` itself is the normal test the caller
+-- already ran; `floor` = the trajectory's t0 and now - MaxRewind (never older than the path or the history).
+function TouchMath.lateContactTime(
+	t: number,
+	floor: number,
+	grace: number,
+	hits: (number) -> boolean
+): number?
+	if grace <= 0 then
+		return nil
+	end
+	local lo = math.max(t - grace, floor)
+	if lo >= t then
+		return nil
+	end
+	local step = Config.Net.LateGraceStep
+	local tau = t - step
+	while tau > lo do
+		if hits(tau) then
+			return tau
+		end
+		tau -= step
+	end
+	if hits(lo) then
+		return lo
+	end
+	return nil
+end
+
 -- T-048 serve (GDD 3.10) --------------------------------------------------------------------------------------------
 -- The held ball is cosmetic until the toss, which starts at serveHoldPoint. The floater toss goes straight up
 -- Serve.FloaterTossHeight with the Toss ball feel; the floater is hit inside a sphere on the punching hand (serveHand, T-080) and

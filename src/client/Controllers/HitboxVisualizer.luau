@@ -249,7 +249,8 @@ local function possible(kind: HitboxKind, owner: Player, humanoid: Humanoid, roo
 			return ActionController:IsDiveBoxActive()
 		end
 		local diveAt = owner:GetAttribute("NetDiveAt")
-		return type(diveAt) == "number" and DiveMath.inHitWindow(GameClock.now(), diveAt)
+		return type(diveAt) == "number"
+			and DiveMath.inHitWindow(GameClock.now(), diveAt, DiveMath.playerExtraWindow(false)) -- T-133: owners are Players
 	elseif kind == "Serve" then
 		return BallRenderer:GetTrajectoryKind() == "Toss"
 			and BallRenderer:GetToucher() == owner.UserId
