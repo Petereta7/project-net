@@ -922,3 +922,45 @@
 - **Checks:** `lune run tools/check_all`: stylua / selene / analyze ok, test_all **PASS 1641 + 488 cached = 2129** (all 193 specs), rojo
   ok; **PASS all 5 (218 s)**.
 - **Studio:** none in slice 1 (no game code reads the new Rules yet). Slice 2's owner set-score row is owed (lane A).
+
+### T-131 slice 2a (live match flow: scoring, set / match pauses, scoreboard, owner set-score debug) — DONE (Coder C)
+- **Split:** 2a = the server match flow + the scoreboard (this commit). **Slice 2b (next, C)** = the physical side swap of humans and
+  bots after a set: humans leave the fixed side A (BotService `HUMAN_TEAM`, the human view's `side = -1`, PracticeService's side-A serve
+  spot, ReplayService's "humans play on side A"), then `LIVE_SWAP = true`. Until then the teams keep their set-1 sides for the whole
+  match (team = court side), so every rally rule, bot side sign and log stays as before. Built to **A-119** (Q-075, arrived in the
+  rebase): set 2 = the other team; (1) a set's last point plays its point pause **then** the SetBreak; (4) a fresh toss for every new
+  match, and no point reaches a finished match (`MatchFlow.canScore` gate + row). (2), (3), (5) are slice 2b (the swap).
+- **BotService functions changed (for B's rebases, A-119):** new `publishMatch`, new `newMatch`; `onLanded` (scoring call site, next
+  server + pause, banner, log `match` field), `step` (new match / banner clear before `startRally`), `setMode` (match reset + scoreboard
+  on / off), the `BotDebug` OnInvoke (new op `setscore`); new locals `LIVE_SWAP`, `match`, `matchOn`, `banner`, `matchToss`, `tossRng`
+  next to `score`. No planner call, BotBrain / BotTeam / BotDriver untouched.
+- **New pure `src/shared/MatchFlow.luau`:** `point(m, winnerSide, liveSwap)` → `{ team, point (Rules.MatchPoint), pause =
+  point | set | match, swap, nextServing (court side), banner }`: mid-set the rally winner serves after `Practice.Interval`; a set won →
+  `Practice.Interval + Rules.SetBreak`, banner "Set n — Team k", the next set's first server (`Rules.firstServer`, mapped to its side);
+  the match won → `Rules.MatchEndDuration`, banner "Team k wins the match 2-1", the next match's set-1 server = the toss the caller
+  passes (BotService: a coin flip per match end; the first match of a bots mode keeps the old "opponents serve first"). With `liveSwap` false it undoes
+  `Rules.matchPoint`'s `swapped` flip. Also `sideScore`, `attributes` (Workspace `NetMatchSet / PointsA / PointsB / SetsA / SetsB /
+  Swapped / Banner`, by team: A = "Team 1" = the humans' team), `scoreLine` (the HUD text; malformed values → 0 / hidden), and
+  `setScore(m, a, b, setsA, setsB)` for the owner debug (refuses a score that is already a won set, sets ≥ SetsToWin, non-integers,
+  outside 0–99; a refusal leaves the match unchanged).
+- **BotService:** every point goes through `MatchFlow.point` (replaces `Rules.addPoint`; the per-side `score` used by replay / log is
+  now this set's points, 0-0 after a set), the next rally's server + pause come from the outcome, `publishMatch()` writes the
+  attributes (Set 0 while no bots mode runs; cleared on bots off), the banner clears when the next serve starts, a new match starts when
+  the match-end pause is over (or if a debug ball lands during it, instead of scoring a finished match). The log's `point` event gains
+  `match = { set, team, winner, teamSets }` like MatchSim's. **Owner debug (Studio, server bridge):** `BotDebug("setscore", 24, 23)`
+  / `BotDebug("setscore", 14, 13, { A = 1, B = 1 })` (deciding set to 15); a bad score errors with the reason.
+- **HUD:** a scoreboard line at the top centre (`Set 2   Team 1  3  (1)  —  (0)  2  Team 2`) and the banner under it; layout in
+  `Config.HUD.ScoreTop / ScoreWidth / ScoreHeight / BannerHeight`. **TuneList:** `Rules.MatchEndDuration` (Match group, 2–30 s).
+- **Rows (`tests/MatchFlow.spec.luau`, 9):** mid-set point; set 1 24-24 → 25-24 plays on → 26-24 (set pause 5, banner, A serves set 2,
+  no swap; pause 2 + 5); liveSwap on: swap + next server named by its new side + a side-B rally scored for team A; 2-1 match (set 3 to 15 from
+  14-14, 15-14 plays on, 16-14 ends; served first by the team that received first in set 1; match pause 10; after the end `canScore` false and
+  an ungated point asserts); 2-0 match with both tosses → the next match's first server = the toss (read only at the match end); attributes + score line incl. none / malformed; owner setscore 24-23 → set ends, sets 1-1 → set 3 to 15, 8
+  refusals unchanged; both pauses in TuneList; **mutation:** no swap undo → side A's set-2 rally scored for team B (caught).
+- **Sim:** MatchSim untouched. `match_record 2 seeds 8500–8501 length set` before (b01abe9 via stash) vs after: **every event line
+  identical** (6349 / 5983 lines); only the header's `configHash` moves (98808bd0 → 365e21dc, the new HUD Config keys + TuneList entry).
+- **Checks:** `lune run tools/check_all` (full: Config reaches 180 of 196 specs) after the rebase onto c37c08f (B's 4950dea A-116 step 2,
+  the Architect's A-119) and the A-119 changes: stylua / selene 0 / 0 / analyze ok, test_all **PASS 857 + 1302 cached = 2159**, rojo ok;
+  **PASS all 5 (289 s)**.
+- **Studio:** owed (lane A): 6v6 bots mode → scoreboard shows Set 1 0-0; `BotDebug("setscore", 24, 23)` → next point → banner "Set 1 —
+  Team …", 5 s pause, set 2 at 0-0 with sets 1-0; `setscore 14 13 {A=1,B=1}` → set 3 to 15 (14-14 plays on); match end → banner,
+  10 s, new match at 0-0; bots off → scoreboard hidden. 2 clients: both see the same line.

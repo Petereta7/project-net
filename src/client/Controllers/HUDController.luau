@@ -21,14 +21,18 @@
 -- * At full charge the charge fill turns HUD.ChargeFullColour and a white UIStroke outlines the bar.
 -- * The Zone label shows the seconds left while active; "T — ZONE READY" shows above the Zone bar when it can be
 --   activated (HUDMath.zoneReady).
+-- T-131 slice 2a: the scoreboard line (top centre, MatchFlow.scoreLine of the server's Workspace match attributes;
+--   hidden while no bots match runs) and the set / match banner under it (MatchFlow.ATTR.Banner).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local HUDMath = require(ReplicatedStorage.Shared.HUDMath)
+local MatchFlow = require(ReplicatedStorage.Shared.MatchFlow)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -66,6 +70,8 @@ local chargeStroke: UIStroke
 local zoneStatus: TextLabel
 local chargeBar: Bar
 local zoneBar: Bar
+local scoreText: TextLabel
+local bannerText: TextLabel
 
 -- Last written values (so unchanged properties are not rewritten every frame).
 local written: { [Instance]: { [string]: any } } = {}
@@ -200,7 +206,33 @@ local function build()
 	zoneStatus.Visible = false
 	zoneStatus.Parent = zoneBar.back
 
+	local function topLabel(name: string, y: number, height: number): TextLabel
+		local t = Instance.new("TextLabel")
+		t.Name = name
+		t.AnchorPoint = Vector2.new(0.5, 0)
+		t.Position = UDim2.new(0.5, 0, 0, y)
+		t.Size = UDim2.fromOffset(HUD.ScoreWidth, height)
+		t.BackgroundColor3 = rgb(HUD.BackColour)
+		t.BackgroundTransparency = HUD.BackTransparency
+		t.BorderSizePixel = 0
+		t.TextColor3 = Color3.new(1, 1, 1)
+		t.TextStrokeTransparency = 0.5
+		t.Font = Enum.Font.GothamBold
+		t.TextSize = height - 4
+		t.Text = ""
+		t.Visible = false
+		t.Parent = gui
+		return t
+	end
+	scoreText = topLabel("Score", HUD.ScoreTop, HUD.ScoreHeight)
+	bannerText = topLabel("Banner", HUD.ScoreTop + HUD.ScoreHeight + 4, HUD.BannerHeight)
+	bannerText.BackgroundTransparency = 1
+
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+end
+
+local function readAttribute(key: string): any
+	return Workspace:GetAttribute(key)
 end
 
 local function onPlayerState(payload: Types.PlayerStatePayload)
@@ -268,6 +300,15 @@ local function update(dt: number)
 	set(zoneBar.fill, "BackgroundColor3", rgb(if zoneActive then HUD.ZoneActiveColour else HUD.ZoneColour))
 	set(zoneBar.label, "Text", HUDMath.zoneLabel(zonePoints, zoneActive, zoneElapsed))
 	set(zoneStatus, "Visible", HUDMath.zoneReady(zonePoints, zoneActive))
+
+	-- Scoreboard (T-131 slice 2a)
+	local line = MatchFlow.scoreLine(readAttribute)
+	set(scoreText, "Visible", line ~= nil)
+	set(scoreText, "Text", line or "")
+	local bannerValue = Workspace:GetAttribute(MatchFlow.ATTR.Banner)
+	local showBanner = line ~= nil and type(bannerValue) == "string" and bannerValue ~= ""
+	set(bannerText, "Visible", showBanner)
+	set(bannerText, "Text", if showBanner then bannerValue else "")
 end
 
 function HUDController:Init() end

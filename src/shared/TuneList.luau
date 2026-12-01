@@ -240,6 +240,7 @@ add("Practice balls", "Practice.SetFlightTime", 0.05)
 add("Zone", "Zone.Duration", 1)
 
 add("Match", "Rules.SetBreak", 0.5, 1, 15, "Set break (s)") -- T-131: the pause after a set before the next serve
+add("Match", "Rules.MatchEndDuration", 1, 2, 30, "Match end pause (s)") -- T-131 slice 2a: the pause after the match before the next one
 
 add("HUD", "HUD.GhostTime", 0.05)
 add("HUD", "HUD.ChargeLinger", 0.01)

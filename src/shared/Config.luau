@@ -735,6 +735,10 @@ local Config = {
 		OverlayTextSize = 11, -- T-027, px "RECHARGING" text inside the stamina bar
 		ZoneStatusWidth = 160, -- T-027, px "T — ZONE READY" label above the Zone bar
 		ZoneStatusHeight = 16, -- T-027, px
+		ScoreTop = 8, -- T-131 slice 2a, px: the scoreboard line (top centre) below the top bar
+		ScoreWidth = 420, -- T-131 slice 2a, px
+		ScoreHeight = 22, -- T-131 slice 2a, px (text size = height - 4)
+		BannerHeight = 34, -- T-131 slice 2a, px: the "Set 1 — Team 1" banner under the scoreboard
 		ZoneReadyColour = { R = 255, G = 230, B = 120 }, -- T-027, "ZONE READY" text
 	},
 

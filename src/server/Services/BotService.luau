@@ -122,6 +122,7 @@ local JumpMath = require(ReplicatedStorage.Shared.JumpMath)
 local MissTracker = require(ReplicatedStorage.Shared.MissTracker)
 local Net = require(ReplicatedStorage.Shared.Net)
 local StillpointMath = require(ReplicatedStorage.Shared.StillpointMath)
+local MatchFlow = require(ReplicatedStorage.Shared.MatchFlow)
 local PracticeMath = require(ReplicatedStorage.Shared.PracticeMath)
 local RoleRules = require(ReplicatedStorage.Shared.RoleRules)
 local Rules = require(ReplicatedStorage.Shared.Rules)
@@ -230,7 +231,15 @@ local intentState: BotDriver.IntentState = BotDriver.newIntentState(intentBoards
 -- T-090 part 9: the blockers' re-read of the visible attack on the live set (BotDriver.blockReaim)
 local reaimState: BotDriver.ReaimState = BotDriver.newReaimState()
 local rally: Rules.RallyState = Rules.newRally(OPP_TEAM)
-local score: Rules.Score = Rules.newScore()
+local score: Rules.Score = Rules.newScore() -- this set's points by court side (MatchFlow.sideScore; replay / log)
+-- T-131 slice 2a: the match (best of 3, 25 / 25 / 15, win by 2) the bots modes play; MatchFlow scores every rally.
+-- LIVE_SWAP false: the teams keep their set-1 sides (humans on side A) until slice 2b moves humans and bots.
+local LIVE_SWAP = false
+local match: Rules.Match = MatchFlow.new(OPP_TEAM)
+local matchOn = false -- a bots mode with bots is running (the scoreboard shows)
+local banner = "" -- "Set 1 — Team 1" / "Team 2 wins the match 2-1" until the next serve starts
+local matchToss: Types.TeamId = OPP_TEAM -- the next match's set-1 server (A-119 (4): a fresh toss at every match end)
+local tossRng = Random.new()
 -- T-102 part 2: per match, the serve -> pass memory (pass quality per receiver, recent serve zones; BotServe.onTouch)
 local serveMem: BotServe.Memory = BotServe.newMemory()
 local serveTrack: BotServe.Track = BotServe.newTrack()
@@ -250,7 +259,7 @@ local lastRequest: { [Player]: number } = {}
 local stats: { [string]: number } = {}
 local techniqueHooks: TechniqueHooks? = nil
 local recRally = 0 -- R-055: rally number in the MatchLog (RecorderService)
-local recSets: { [string]: number } = { A = 0, B = 0 } -- sets won, for the log only (the score is not reset)
+local recSets: { [string]: number } = { A = 0, B = 0 } -- sets won (T-131 slice 2a: = match.sets while LIVE_SWAP is false), for the log
 -- T-094 spec 2: the missed-ball audit of the live ball (MissTracker, as MatchSim; only while recording). `version` =
 -- the live trajectory table (a net bounce replaces it: skipped; R-104: a tape moves the audit onto the new path). pickNext: TechniqueService's next touch is a
 -- Stillpoint pick (MarkStillpointPick; the defenders are held, never audited).
@@ -435,6 +444,21 @@ local function humanViews(): { BotBrain.BotView }
 		end
 	end
 	return out
+end
+
+-- T-131 slice 2a: the scoreboard attributes (MatchFlow.ATTR) the HUD reads; Set 0 while no bots mode runs.
+local function publishMatch()
+	for key, value in MatchFlow.attributes(if matchOn then match else nil, banner) do
+		Workspace:SetAttribute(key, value)
+	end
+end
+
+-- T-131 slice 2a: a new match (bots mode start, or after the last one's MatchEndDuration).
+local function newMatch()
+	match = MatchFlow.new(matchToss)
+	score = MatchFlow.sideScore(match)
+	recSets = { A = 0, B = 0 }
+	banner = ""
 end
 
 -- R-056: the Workspace attribute the practice label reads (humans on team A).
@@ -1150,7 +1174,19 @@ local function onLanded(pos: Vector3, isIn: boolean, side: string, reason: strin
 	else
 		winner = Rules.pointWinner(rally, side :: any, isIn, reason :: any)
 	end
-	local setWinner = Rules.addPoint(score, winner :: any)
+	-- T-131 slice 2a: the point goes through the match format (team = side while LIVE_SWAP is false). A ball that
+	-- lands during the match-end pause (a debug launch) opens the next match early instead of scoring a finished one.
+	if not MatchFlow.canScore(match) then
+		newMatch()
+	end
+	-- a fresh toss for the next match, read only when this point ends the match
+	local toss: Types.TeamId = if tossRng:NextInteger(1, 2) == 1 then "A" else "B"
+	local outcome = MatchFlow.point(match, winner :: any, LIVE_SWAP, nil, toss)
+	if outcome.pause == "match" then
+		matchToss = toss
+	end
+	score = MatchFlow.sideScore(match)
+	local setWinner = outcome.point.setWinner
 	bump("rallies")
 	if isIn then
 		finishAudit(pos, side)
@@ -1166,6 +1202,15 @@ local function onLanded(pos: Vector3, isIn: boolean, side: string, reason: strin
 		score = { A = score.A, B = score.B },
 		set = setWinner,
 		sets = { A = recSets.A, B = recSets.B },
+		match = {
+			set = outcome.point.set,
+			team = outcome.team,
+			winner = outcome.point.matchWinner,
+			teamSets = {
+				A = match.sets.A,
+				B = match.sets.B,
+			},
+		},
 	})
 	ReplayService:Point({ scoreAfter = { A = score.A, B = score.B }, winner = winner, ending = why })
 	if winner ~= rally.servingTeam and teamSize > 0 then
@@ -1183,8 +1228,20 @@ local function onLanded(pos: Vector3, isIn: boolean, side: string, reason: strin
 			score.B
 		)
 	)
-	rally = Rules.newRally(winner :: any) -- the next rally (a debug launch before the serve is touch 1 for anyone)
-	nextServeAt = now() + Tune.get("Practice.Interval")
+	if outcome.banner then
+		banner = outcome.banner :: string
+		print(string.format("[NET] Match: %s (sets %d-%d)", banner, match.sets.A, match.sets.B))
+	end
+	publishMatch()
+	-- the next rally (a debug launch before the serve is touch 1 for anyone): the rally winner, or the next set's /
+	-- match's first server after Rules.SetBreak / Rules.MatchEndDuration
+	rally = Rules.newRally(outcome.nextServing)
+	nextServeAt = now()
+		+ MatchFlow.delay(outcome, {
+			point = Tune.get("Practice.Interval"),
+			set = Tune.get("Rules.SetBreak"),
+			match = Tune.get("Rules.MatchEndDuration"),
+		})
 	for _, b in bodies do
 		b.press = nil
 		b.stance = false
@@ -2192,6 +2249,13 @@ local function step()
 	-- T-086: while every player has the replay menu open the next serve waits (the rally in play runs on).
 	if serveAt and g >= serveAt and autoServe and not ReplayService:HoldServe() then
 		nextServeAt = nil
+		if match.winner then
+			newMatch() -- T-131 slice 2a: the match-end pause is over
+		end
+		if banner ~= "" then
+			banner = ""
+		end
+		publishMatch()
 		startRally(rally.servingTeam)
 	end
 	frameDt = if g > gPrev then g - gPrev else frameDt
@@ -2246,10 +2310,12 @@ local function setMode(player: Player?, newMode: PracticeMath.Opponents, spectat
 			end
 		end
 		spawnBots(n)
-		score = Rules.newScore()
-		rally = Rules.newRally(OPP_TEAM)
+		matchToss = OPP_TEAM -- a bots mode starts as before: the opponents serve first
+		newMatch()
+		matchOn = true
+		rally = Rules.newRally(MatchFlow.firstServingSide(match))
 		serveMem, serveTrack = BotServe.newMemory(), BotServe.newTrack()
-		recRally, recSets = 0, { A = 0, B = 0 }
+		recRally = 0
 		local teams: { [string]: { any } } = { A = {}, B = {} }
 		for _, b in bodies do
 			table.insert(teams[b.team], { id = b.bot.UserId, slot = b.slot, role = b.role })
@@ -2274,7 +2340,9 @@ local function setMode(player: Player?, newMode: PracticeMath.Opponents, spectat
 			print("[NET] Bots off")
 		end
 		RecorderService:Stop()
+		matchOn = false
 	end
+	publishMatch()
 	-- R-052: the server owns the opponents value; every path (key 4, BotDebug, machine start, leaving) lands here.
 	Workspace:SetAttribute(PracticeMath.OPPONENTS_ATTRIBUTE, newMode)
 	publishHumans()
@@ -2538,6 +2606,27 @@ local function debugBridge()
 				})
 			end
 			return out
+		elseif op == "setscore" then
+			-- T-131 slice 2a (owner debug, Studio): points a-b (teams) with sets won c = { A, B } (nil = 0-0), e.g.
+			-- ("setscore", 24, 23) to see a set end, ("setscore", 14, 13, { A = 1, B = 1 }) for the deciding set to 15.
+			local sets = if type(c) == "table" then c else { A = 0, B = 0 }
+			local ok, why = MatchFlow.setScore(match, a, b, sets.A, sets.B, LIVE_SWAP)
+			assert(ok, `BotDebug setscore: {why}`)
+			score = MatchFlow.sideScore(match)
+			recSets = { A = match.sets.A, B = match.sets.B }
+			banner = ""
+			publishMatch()
+			print(
+				string.format(
+					"[NET] Match: set %d, %d-%d, sets %d-%d (BotDebug)",
+					match.set,
+					a,
+					b,
+					sets.A,
+					sets.B
+				)
+			)
+			return true
 		elseif op == "rally" then
 			assert(a == "A" or a == "B", `BotDebug rally: team {a}`)
 			nextServeAt = nil
