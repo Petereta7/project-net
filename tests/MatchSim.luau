@@ -2183,11 +2183,12 @@ local function aimAdapterOf(sim: Sim, b: Bot): BotDriver.AimAdapter
 			local ctraj = commit.traj
 			if sim.events and ctraj then
 				-- A-085: the cells attackAim drew from (its AimTop most open, by margin), recording only
-				local list = BotBrain.targets(
+				local list = BotBrain.topTargets(
 					Trajectory.positionAt(ctraj, params.tc),
 					params.speedPower,
 					b.side,
-					BotBrain.defenders(view(sim), other(b.team), BotBrain.reaction(level(sim)))
+					BotBrain.defenders(view(sim), other(b.team), BotBrain.reaction(level(sim))),
+					Config.Bot.AimTop
 				)
 				local top = {}
 				for i = 1, math.min(#list, Config.Bot.AimTop) do

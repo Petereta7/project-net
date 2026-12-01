@@ -1884,21 +1884,51 @@ function BotBrain.targets(
 			})
 		end
 	end
-	table.sort(out, function(a, b)
-		if a.margin ~= b.margin then
-			return a.margin > b.margin
-		end
-		if a.cell.X ~= b.cell.X then
-			return a.cell.X < b.cell.X
-		end
-		return a.cell.Z < b.cell.Z
-	end)
+	table.sort(out, BotBrain.targetBefore)
 	return out
+end
+
+-- BotBrain.targets' order: margin high first, then cell X, then cell Z (a total order on distinct cells).
+function BotBrain.targetBefore(a: Target, b: Target): boolean
+	if a.margin ~= b.margin then
+		return a.margin > b.margin
+	end
+	if a.cell.X ~= b.cell.X then
+		return a.cell.X < b.cell.X
+	end
+	return a.cell.Z < b.cell.Z
+end
+
+-- R-176: true when the path to `cell` can't have a margin of `need` or more, judged without building it.
+-- pathMargin's last sample is the landing (within float error of the cell), where a defender's need is at most its
+-- standing need at the cell plus LAND_SLACK studs of travel, and the ball time there is the flight, at least the flat
+-- distance over the launch speed `speed` (drag only slows it; FLIGHT_SHARE covers the solve's tolerance). If that
+-- bound is below `need` for some defender, the path's margin is too.
+local LAND_SLACK, FLIGHT_SHARE = 0.5, 0.9
+local function landingBelow(
+	contact: Vector3,
+	cell: Vector3,
+	speed: number,
+	standReach: number,
+	defenders: { BotTeam.Defender },
+	need: number
+): boolean
+	local fx, fz = cell.X - contact.X, cell.Z - contact.Z
+	local flightAtLeast = FLIGHT_SHARE * math.sqrt(fx * fx + fz * fz) / speed
+	for _, d in defenders do
+		local dx, dz = d.pos.X - cell.X, d.pos.Z - cell.Z
+		local dist = math.sqrt(dx * dx + dz * dz) + LAND_SLACK
+		if d.delay + math.max(dist - standReach, 0) / d.speed - flightAtLeast < need then
+			return true
+		end
+	end
+	return false
 end
 
 -- R-176: whether BotBrain.targets(contact, speedPower, side, defenders, t0) would list a cell whose margin is at least
 -- `need` (its first, best margin >= need), without building or sorting the list: the cells stop at the first that
--- is, and each path's scan stops once it is below `need`. The Stillpoint choice asks only this.
+-- is, and each path's scan stops once it is below `need`. The Stillpoint choice asks only this. A cell whose path
+-- can't reach `need` (landingBelow) is skipped before its path is built.
 function BotBrain.anyOpenCell(
 	contact: Vector3,
 	speedPower: number,
@@ -1907,27 +1937,10 @@ function BotBrain.anyOpenCell(
 	need: number,
 	t0: number?
 ): boolean
-	-- A cell whose path can't reach `need` is skipped before its path is built. pathMargin's last sample is the landing
-	-- (within float error of the cell), where a defender's need is at most its standing need at the cell plus
-	-- LAND_SLACK studs of travel, and the ball time there is the flight, at least the flat distance over the launch
-	-- speed (drag only slows it; FLIGHT_SHARE covers the solve's tolerance). If that bound is below `need` for some
-	-- defender, the path's margin is too: skipping it can't change the answer.
-	local LAND_SLACK, FLIGHT_SHARE = 0.5, 0.9
 	local speed = Tune.get("Spike.MaxSpeed") * speedPower -- buildSpikeTo's launch speed
 	local standReach = BotTeam.reach()
 	for _, cell in BotTeam.targetCells(side) do
-		local fx, fz = cell.X - contact.X, cell.Z - contact.Z
-		local flightAtLeast = FLIGHT_SHARE * math.sqrt(fx * fx + fz * fz) / speed
-		local hopeless = false
-		for _, d in defenders do
-			local dx, dz = d.pos.X - cell.X, d.pos.Z - cell.Z
-			local dist = math.sqrt(dx * dx + dz * dz) + LAND_SLACK
-			if d.delay + math.max(dist - standReach, 0) / d.speed - flightAtLeast < need then
-				hopeless = true
-				break
-			end
-		end
-		if not hopeless then
+		if not landingBelow(contact, cell, speed, standReach, defenders, need) then
 			local traj, _, flight = TouchMath.buildSpikeTo(contact, cell, speedPower, side, t0)
 			if traj and flight and BotTeam.pathMargin(traj, flight, defenders, nil, need) >= need then
 				return true
@@ -1935,6 +1948,55 @@ function BotBrain.anyOpenCell(
 		end
 	end
 	return false
+end
+
+-- T-139 suspect 3: exactly the first `k` entries of BotBrain.targets(contact, speedPower, side, defenders, t0) (the
+-- same cells, paths, flights and margins, in the same order), without building and scoring every cell. Once k cells
+-- are kept, `floor` = the k-th best margin kept so far (it only rises, and the final k-th margin is at least it):
+-- a cell whose margin is below `floor` can't be in the first k (the order is margin first), so it is skipped
+-- before its path is built when landingBelow says so, and otherwise its pathMargin scan stops once below `floor`
+-- (a scan that doesn't stop returns the exact margin). Cells at exactly `floor` are kept, so ties by cell X / Z
+-- resolve as in targets. attackAim draws from the first Config.Bot.AimTop.
+function BotBrain.topTargets(
+	contact: Vector3,
+	speedPower: number,
+	side: number,
+	defenders: { BotTeam.Defender },
+	k: number,
+	t0: number?
+): { Target }
+	local out: { Target } = {}
+	if k < 1 then
+		return out
+	end
+	local speed = Tune.get("Spike.MaxSpeed") * speedPower -- buildSpikeTo's launch speed
+	local standReach = BotTeam.reach()
+	local best: { number } = table.create(k + 1) -- the k largest margins kept so far, high first
+	for _, cell in BotTeam.targetCells(side) do
+		local floor: number? = if #best >= k then best[k] else nil
+		if not (floor and landingBelow(contact, cell, speed, standReach, defenders, floor)) then
+			local traj, _, flight = TouchMath.buildSpikeTo(contact, cell, speedPower, side, t0)
+			if traj and flight then
+				local margin = BotTeam.pathMargin(traj, flight, defenders, nil, floor)
+				if not floor or margin >= floor then
+					table.insert(out, { cell = cell, traj = traj, flight = flight, margin = margin })
+					local at = #best + 1
+					while at > 1 and best[at - 1] < margin do
+						at -= 1
+					end
+					table.insert(best, at, margin)
+					if #best > k then
+						best[k + 1] = nil
+					end
+				end
+			end
+		end
+	end
+	table.sort(out, BotBrain.targetBefore)
+	for i = #out, k + 1, -1 do
+		out[i] = nil
+	end
+	return out
 end
 
 -- T-083 attack / jump-serve aim: the best open cell (skipping the first few whose path `covered` says a box would
@@ -1950,15 +2012,11 @@ function BotBrain.attackAim(
 	defenders: { BotTeam.Defender },
 	covered: ((Trajectory.Trajectory, number, Vector3) -> boolean)? -- (path, flight, target cell)
 ): (Vector3, Vector3?, number?, number)
-	local list = BotBrain.targets(contact, speedPower, side, defenders)
 	-- T-090 spec 5: draw among the AimTop most open cells with p ~ exp(margin / Bot.AimTemperature), so a defence running
 	-- the same lane analysis can't read it perfectly (temperature -> 0 = the old argmax). Covered cells are rejected as
 	-- they are drawn (the draw repeats over the rest): the same odds as drawing among the uncovered ones, and the
-	-- (expensive) path check runs only on drawn cells.
-	local pool: { Target } = {}
-	for i = 1, math.min(#list, Config.Bot.AimTop) do
-		table.insert(pool, list[i])
-	end
+	-- (expensive) path check runs only on drawn cells. T-139 suspect 3: topTargets = targets' first AimTop, cheaper.
+	local pool: { Target } = BotBrain.topTargets(contact, speedPower, side, defenders, Config.Bot.AimTop)
 	local temp = Tune.get("Bot.AimTemperature")
 	while #pool > 0 do
 		local margins = {}

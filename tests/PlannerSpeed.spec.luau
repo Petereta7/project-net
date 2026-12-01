@@ -383,4 +383,110 @@ return function(test)
 		assert(ok, tostring(err))
 		expect.truthy(calls > 0, `the Stillpoint choice ran ({calls} calls, {open} open)`)
 	end)
+
+	-- T-139 suspect 3: topTargets(k) is the first k of targets, entry for entry (the same path solve, so every field).
+	local function sameTraj(a: Trajectory.Trajectory, b: Trajectory.Trajectory, what: string)
+		expect.equal(a.p0, b.p0, `{what} p0`)
+		expect.equal(a.v0, b.v0, `{what} v0`)
+		expect.equal(a.t0, b.t0, `{what} t0`)
+		expect.equal(a.gravity, b.gravity, `{what} gravity`)
+		expect.equal(a.drag, b.drag, `{what} drag`)
+		expect.equal(a.curves == nil, b.curves == nil, `{what} curves`)
+	end
+	local function samePrefix(top: { BotBrain.Target }, list: { BotBrain.Target }, k: number, what: string)
+		expect.equal(#top, math.min(k, #list), `{what}: length`)
+		for i, t in top do
+			local r = list[i]
+			expect.equal(t.cell, r.cell, `{what}: cell {i}`)
+			expect.equal(t.margin, r.margin, `{what}: margin {i}`)
+			expect.equal(t.flight, r.flight, `{what}: flight {i}`)
+			sameTraj(t.traj, r.traj, `{what}: path {i}`)
+		end
+	end
+	-- Counts TouchMath.buildSpikeTo calls during fn (BotBrain calls it through the module table).
+	local function countBuilds(fn: () -> ()): number
+		local build = TouchMath.buildSpikeTo
+		local n = 0
+		TouchMath.buildSpikeTo = function(...)
+			n += 1
+			return build(...)
+		end
+		local ok, err = pcall(fn)
+		TouchMath.buildSpikeTo = build
+		assert(ok, tostring(err))
+		return n
+	end
+
+	test(
+		"topTargets(k) = the first k of targets (cell, path, flight, margin, order) and builds fewer paths",
+		function()
+			local cases, fullBuilds, topBuilds = 0, 0, 0
+			for _, defs in defenderSets() do
+				for _, contact in CONTACTS do
+					for _, power in { 0.6, 1 } do
+						local list
+						fullBuilds += countBuilds(function()
+							list = BotBrain.targets(contact, power, -1, defs, 1)
+						end)
+						for _, k in { 0, 1, 2, Config.Bot.AimTop, #list, #list + 5 } do
+							local top
+							local builds = countBuilds(function()
+								top = BotBrain.topTargets(contact, power, -1, defs, k, 1)
+							end)
+							samePrefix(top, list, k, `k {k} power {power}`)
+							if k == Config.Bot.AimTop then
+								topBuilds += builds
+							end
+							cases += 1
+						end
+					end
+				end
+			end
+			expect.truthy(cases >= 300, `cases {cases}`)
+			-- the speed-up is real: the landing bound skips most hopeless cells before their path is built
+			expect.truthy(topBuilds < fullBuilds * 0.8, `paths built: top {topBuilds} vs all {fullBuilds}`)
+		end
+	)
+
+	test("topTargets keeps margin ties at the k-th place in targets' cell X / Z order", function()
+		-- no defenders: every margin is math.huge, so the order is cell X then Z alone; a mirrored scene (contact and
+		-- defenders on Z = 0) gives equal margins to mirrored cells. Both sides: on side 1 the cells come in falling X, so
+		-- a later cell at the k-th margin sorts before an earlier one and must be kept.
+		local ties = 0
+		for _, side in { -1, 1 } do
+			local mirrored: { BotTeam.Defender } = {
+				{ pos = Vector3.new(-side * 30, STAND, 0), speed = 20, delay = BotLimits.reaction() },
+				{ pos = Vector3.new(-side * 12, STAND, 0), speed = 20, delay = BotLimits.reaction() },
+			}
+			for _, defs in { {} :: { BotTeam.Defender }, mirrored } do
+				for _, power in { 0.6, 1 } do
+					local contact = Vector3.new(side * 3, 17, 0)
+					local list = BotBrain.targets(contact, power, side, defs, 1)
+					for k = 1, math.min(#list, 40) do
+						local top = BotBrain.topTargets(contact, power, side, defs, k, 1)
+						samePrefix(top, list, k, `tie scene side {side} k {k}`)
+						if list[k + 1] and list[k + 1].margin == list[k].margin then
+							ties += 1
+						end
+					end
+				end
+			end
+		end
+		expect.truthy(ties >= 40, `k-th place ties seen: {ties}`)
+	end)
+
+	test("every topTargets call of a 6v6 match (attackAim, recording on) = the first k of targets", function()
+		local top = BotBrain.topTargets
+		local calls = 0
+		BotBrain.topTargets = function(contact, power, side, defs, k, t0)
+			local got = top(contact, power, side, defs, k, t0)
+			samePrefix(got, BotBrain.targets(contact, power, side, defs, t0), k, `match call {calls + 1}`)
+			calls += 1
+			return got
+		end
+		local ok, err = pcall(MatchSim.run, { fps = 60, teamSize = 6, seed = 3, practice = true }, 4)
+		BotBrain.topTargets = top
+		assert(ok, tostring(err))
+		expect.truthy(calls > 0, `attack aims ran ({calls} calls)`)
+	end)
 end

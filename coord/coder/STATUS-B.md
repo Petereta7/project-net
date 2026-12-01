@@ -1827,3 +1827,58 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Studio:** owed (lane A, parked batch). In the T-139 Bots6 run, bots look and move the same (rally-start placement, side swap, turn on
   the spot), and the server-step p99 is compared with and without bots at rest. I can't measure offline whether the engine actually skipped
   replicating a same-value CFrame, so the gain is unmeasured until then.
+
+### T-139 suspect 3 — DONE: the aim commit no longer scores and sorts every target cell; −25 % ms / −28 % KB native, behaviour-neutral (Coder B)
+- **Why now:** lane B's queue still waits on C's T-140 / T-141 default (R-077 items 2 / 4, the R-176 re-bench). Suspect 3 in A's static read
+  (the aim-commit burst, once per attack) is in B's files. R-176's fix (1) also named "stop re-allocating in `targets`", which step 1 did only for
+  the Stillpoint choice (`anyOpenCell`).
+- **Cause:** `BotBrain.attackAim` called `BotBrain.targets`, which builds the spike path for each of the 225 cells, scans each path's full
+  `pathMargin` and sorts the list. Then it kept only the first `Config.Bot.AimTop` (12).
+- **Code (BotBrain; MatchSim's A-085 recording):**
+  - New `BotBrain.topTargets(contact, speedPower, side, defenders, k, t0)` returns exactly `targets(...)`'s first k entries (same
+    cells, paths, flights and margins, in the same order). Once k cells are kept, `floor` is the k-th best margin so far. It only rises,
+    and the final k-th margin is at least it. A cell below `floor` can't make the first k, because the order is margin first. So:
+    - it is skipped before its path is built when `anyOpenCell`'s landing bound (now a shared local `landingBelow`, the same arithmetic)
+      says so
+    - otherwise its `pathMargin` scan uses `stopBelow = floor`; a scan that doesn't stop returns the exact margin
+    - cells at exactly `floor` are kept, so ties fall to targets' cell X / Z order
+  - The comparator is now `BotBrain.targetBefore`, shared by `targets` and `topTargets`.
+  - `attackAim`'s pool is `topTargets(..., AimTop)`. The draw, the covered check and the fallback are unchanged.
+  - MatchSim's A-085 "cells attackAim drew from" record uses `topTargets` too. `targets` stays for the A-087 forced-class search (it needs
+    the whole list) and the specs.
+- **Bench** (`tools/server_bench <seed> 20`, 6v6, native; base = a clean worktree at 9504251, interleaved, 2 runs per seed; other lanes
+  were loading the PC):
+
+  | `BotBrain.attackAim` | seed 1 | seed 2 | seed 3 |
+  |---|---|---|---|
+  | mean ms, base → new | 5.5 / 5.9 → 4.4 / 4.6 | 6.2 / 6.3 → 4.4 / 4.4 | 5.9 / 5.9 → 4.5 / 4.5 |
+  | max ms, base → new | 6.7 / 6.5 → 5.3 / 5.6 | 9.1 / 9.8 → 5.4 / 4.7 | 7.1 / 6.5 → 5.6 / 5.5 |
+  | KB p50 | 258 → 186 | 263 → 189 | 259 → 188 |
+
+  - **Interpreted** (`LUNE_NO_CODEGEN=1`, 1 run per seed): mean 9.1 → 8.4 (s1) and 11.9 → 11.4 (s2), so **−5 %, within the noise**. The max
+    moved both ways with the load. KB is −28 % there as well.
+  - **Where the rest goes** (a `.tmp` probe, seed 1, 11 calls): 211 of 225 paths are still built (1.5 ms per call) and ~100 `pathMargin`
+    scans run (2.1 ms). The landing bound rarely beats the 12th margin. So the gain comes from the early-stopped scans and from dropping the
+    full list and its sort, not from skipped builds. A tighter skip would need a new proof, so I stopped here.
+  - The worst server frame is still the Set replan (R-176), not this.
+- **Rows** (`tests/PlannerSpeed.spec`, +3, each against `targets` itself):
+  1. `topTargets(k)` = `targets[1..k]` (cell, margin, flight, every path field). The cases are 8 defender sets × 4 contacts × 2 powers ×
+     k ∈ {0, 1, 2, AimTop, #list, #list + 5}. At k = AimTop it builds < 80 % of the paths `targets` builds.
+  2. Ties at the k-th place, for k = 1…40 on **both sides**: no defenders (every margin `math.huge`) and a Z-mirrored scene. On side 1 the
+     cells come in falling X, so a later tied cell sorts first. At least 40 k-th-place ties are seen.
+  3. Every `topTargets` call in a 6v6 match (attackAim + the recording) = the first k of `targets` on the same arguments.
+- **Mutations (5, all caught):**
+  - `margin > floor` (ties dropped): row 2. My first tie row was side −1 only and missed it. The cells there come in sort order, so I added
+    side 1.
+  - `floor` = the best margin instead of the k-th: rows 1–3.
+  - No truncation to k: rows 1–3.
+  - Landing bound at `floor + 0.3`: rows 1–2.
+  - `floor` never set (no speed-up): row 1's build count.
+- **`--same`:** `sim_sweep --matches 8 --seed0 8500 --phases 4 --same .cache/sweeps/s3base-clean-9504251` gives **IDENTICAL**, 32 sets. The base
+  was swept from a clean worktree at 9504251. My first base ran in this tree while I edited, so I discarded it. The sweep logs carry the
+  A-085 record, so the recording path is covered too. Hash unchanged.
+- **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (211 s; 895 run + 1542 cached = 2437; affected 91 of 230; fingerprint
+  782721831f21). The compile gate passes with BotBrain's 3 new top-level locals.
+- **Studio:** owed (lane A, parked batch), optional. The T-139 server probe should show the attack frame's step a little lower. Nothing visible
+  changes.
+- **Next for B:** the T-140 / T-141 re-baseline when C lands them, then R-077 items 2 / 4 and the R-176 re-bench.
