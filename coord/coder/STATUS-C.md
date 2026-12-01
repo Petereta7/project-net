@@ -1453,3 +1453,46 @@
 - **Checks:** `lune run tools/check_all` → stylua / selene / compile_gate / analyze ok; test_all **PASS 2298** (2174 + 124 cached, full);
   rojo ok; **PASS all 6 (265 s)**. After the rebase onto d051eab: test_all **PASS 2319** (2202 + 117 cached), **PASS all 6 (332 s)** (full). No Studio (bot logic + sim only).
 - **Next (C):** the T-097 gate (A-101) on board 1 without the keep, unless Q-086 says otherwise. **Rebase:** onto d051eab (R-168 in code, B's A-126 tools, A's Studio rows); check_all re-run on the rebased tree (below).
+
+### T-097 part 2 gate (A-101 + A-104 + A-114 + A-128) — DONE, gate NOT met; `Bot.IntentBoard` stays 0 (Coder C)
+- **Run:** `sim_sweep --matches 60 --seed0 8500 --length set --phases 4` on a568f95 (= c0a32d8 code, `Bot.ReadShadowKeep` 0), local 10
+  workers, full logs, run to 60 (no early stop: the gate's tables need every set). Board 0 = default; board 1 = `--params {"Bot.IntentBoard": 1}`
+  `--against` board 0. **0 invariant failures, 0 rejected touches** in all 8 phase runs.
+
+  | arm | hashes p0 / p1 / p2 / p3 | SO % | 1st-ball SO % | dig % | kill % | pass q | reachable misses (4 phases) | 1st-ball cross [12, 18) kill + tool |
+  |---|---|---|---|---|---|---|---|---|
+  | board 0 | **bf8c1c09** / 0c40e0d3 / 495524fe / 4c84575f | 58.9 | 37.3 | 49.3 | 33.8 | 0.827 | 484 (1.5 % of attacks) | 16.1 % (n 1505) |
+  | board 1 | 8e4f7789 / 69529512 / ab5eed74 / be9aaa12 | +2.6 [1.4, 3.9] | +5.1 [3.7, 6.5] | **−4.7 [−5.4, −4.0]** | +1.5 [1.0, 2.1] | +0.000 [−0.001, 0.002] | **558** (1.8 %) | 6.6 % (n 1074) |
+
+  (paired, 95 % CI clustered by seed, 60 seeds.) Board 0 phase 0 = the published default bf8c1c09.
+- **Gate (A-101 / A-104):** dig CI above 0 — **fails** (−4.7). Reachable misses not up — **fails** (484 → 558). 0 invariants / 0 rejects —
+  passes. Pass quality within 0.01 — passes. Short cross [12, 18) ≤ board 0 + 10 — **passes** (6.6 % vs 16.1 %). → no flip.
+- **Side-out by serving team and how it ended (A-114; `tools/sideout_split`'s new table, share of that team's serves):**
+
+  | serving team | arm | SO % | receivers' kill first-ball / transition | servers' other touch Out | servers' own-side In |
+  |---|---|---|---|---|---|
+  | A | board 0 → 1 | 58.1 → 60.8 | 31.6 → 35.2 / 18.9 → 17.2 | 7.3 → 8.0 | 0.2 → 0.4 |
+  | B | board 0 → 1 | 59.8 → 62.4 | 32.2 → 35.2 / 20.2 → 18.2 | 7.2 → 8.6 | 0.1 → 0.3 |
+
+  Both teams move the same way (no side effect). The rise is **first-ball**: the receivers' first-ball wins go up ~3.3 points and
+  transition wins go down ~1.9. Serve errors are 0 in both arms. First-ball attacks: a serving-team block touch next 28.0 → **39.7 %**, clean kill
+  23.0 → 21.7 %. Board 1 blocks more first balls but doesn't win more of them. A block touch doesn't count as "played", so a soft block
+  that comes back to the attackers and is put away on the re-attack is still a first-ball side-out. That is the likeliest path. I did not
+  split it further.
+- **Where the dig goes (tools/line_defence, first-ball pin attacks, cross by landing depth, dug %, board 0 → 1):** [6, 12) 82 → 86,
+  [12, 18) 64 → 67, [18, 24) 87 → 61, [24, 30) 70 → 61, [30, 36) 68 → 49, [36, 42) 61 → 44, [42, 48) 57 → 36, [48, 54) 55 → 36 (kill +
+  tool 13.8 → 21.6). The cross landing depth p50 is 23.7 → 29.3. **Board 1 covers the short court and gives up the deep cross.**
+  intent_table (phase 0): coverage 0.169 → 0.150, overlap 0.004 → 0.017, commits with 0 blockers 5.4 → **15.6 %**, 1 blocker 90.2 → 80.2 %, 2 blockers
+  4.4 → 4.2 %. Retasks mean 1.39 → 1.51 (max 6 both).
+- **Block shares (tools/block_share; A-113 / A-128 re-measure rule):** board 1 s1 = **74.0 % [73.1, 75.0]** (n 8471; Config 0.62 → moves
+  > 0.03). Board 0 s1 64.8 % [63.7, 65.8]. s2: n **19** (84.2 % [65, 100]) < 200 → `Bot.BlockStopShare2` unchanged (A-128). **Not applied
+  here.** Changing s1 changes board 1's claims, and the gate failed anyway. It is part of Q-088's proposal. 2+ vs 1 blocker kill gap on
+  board 1: +0.0 (board 0 +5.6).
+- **Code:** `tools/sideout_split` gets the per-serving-team table, with every side-out classed by its last accepted touch (receivers' ball In =
+  kill first-ball / transition; servers' serve Out; servers' other touch Out; servers' own touch In). Recording only; no game / sim
+  code changed, so no hashes move.
+- **Checks:** `lune run tools/check_all` → **PASS all 6** (72 s; 2319 tests = 171 run + 2148 cached; affected 12 of 217 specs). No Studio (offline sim measurement).
+- **A-132 (8:12 AM, pushed while these sweeps ran): the gate waits for T-140 / T-141.** This run is on the old physics (bf8c1c09). It is a
+  **pre-T-140 reference only**, not the gate of record, and the gate claim (a568f95) is released by this entry. Q-088's proposals (the deep-cross
+  cause table, s1 0.74) are for the re-run on the new default.
+- **Next (C):** T-140 + T-141 (A-132), then the gate again on the new default hash.

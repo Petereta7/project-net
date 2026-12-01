@@ -5,6 +5,10 @@
 --   * transition side-out: won after the serving team dug / played it at least once.
 -- Also: the attacking team's errors (a rally lost by the team of its last Spike / Feint, the ball landing Out or a
 -- fault), the stamina-empty share, and the glide events (T-104 part 2's `glide`; 0 with Bot.BlockGlide off).
+-- T-097 part 2 gate (A-114): the same rallies by serving team (A / B), and every side-out by how it ended, from the last
+-- accepted touch: the receivers' ball landing In on the servers' side (a kill, first-ball or transition), the servers'
+-- serve Out, the servers' other touch Out (an attack / free ball / dig error), or the servers' own touch landing In on
+-- their own side (a shanked dig / pass).
 -- Usage: lune run tools/sideout_split <dir-or-log> [more...]
 local fs = require("@lune/fs")
 local process = require("@lune/process")
@@ -57,6 +61,20 @@ local c = {
 	glides = 0,
 	glideSides = { [-1] = 0, [0] = 0, [1] = 0 },
 }
+-- A-114: per serving team, the side-outs by how they ended
+local END_KEYS = { "killFirst", "killTransition", "serveOut", "serversOut", "serversOwnIn", "other" }
+local byTeam: { [string]: { [string]: number } } = {}
+local function teamRow(team: string): { [string]: number }
+	local row = byTeam[team]
+	if not row then
+		row = { rallies = 0, sideOuts = 0 }
+		for _, k in END_KEYS do
+			row[k] = 0
+		end
+		byTeam[team] = row
+	end
+	return row
+end
 
 for _, path in paths do
 	local events = MatchRecord.decodeAll(MatchLog.split(fs.readFile(path)))
@@ -134,6 +152,8 @@ for _, path in paths do
 					end
 				end
 			end
+			local row = teamRow(serving)
+			row.rallies += 1
 			if e.team ~= serving then
 				c.sideOuts += 1
 				if played then
@@ -141,6 +161,17 @@ for _, path in paths do
 				else
 					c.firstBall += 1
 				end
+				row.sideOuts += 1
+				local lastTouch = touches[#touches]
+				local key = "other"
+				if lastTouch and lastTouch.team ~= serving and e.reason == "In" then
+					key = if played then "killTransition" else "killFirst"
+				elseif lastTouch and lastTouch.team == serving and e.reason ~= "In" then
+					key = if #touches == 1 then "serveOut" else "serversOut"
+				elseif lastTouch and lastTouch.team == serving then
+					key = "serversOwnIn"
+				end
+				row[key] += 1
 			end
 			local last: any = nil
 			for _, t in touches do
@@ -181,3 +212,30 @@ print(
 	)}`
 )
 print(`glides {c.glides}  (side -1 {c.glideSides[-1]}, square {c.glideSides[0]}, +1 {c.glideSides[1]})`)
+
+local teams: { string } = {}
+for team in byTeam do
+	table.insert(teams, team)
+end
+table.sort(teams)
+print("by serving team (A-114): side-out % of that team's serves, then each end's share of its rallies")
+print(
+	"  team  rallies  side-out  receivers' kill first-ball / transition  servers' serve Out / other Out / own-side In  other"
+)
+for _, team in teams do
+	local r = byTeam[team]
+	print(
+		string.format(
+			"  %-4s  %7d  %8s  %18s / %-10s  %16s / %-9s / %-11s  %s",
+			team,
+			r.rallies,
+			pct(r.sideOuts, r.rallies),
+			pct(r.killFirst, r.rallies),
+			pct(r.killTransition, r.rallies),
+			pct(r.serveOut, r.rallies),
+			pct(r.serversOut, r.rallies),
+			pct(r.serversOwnIn, r.rallies),
+			pct(r.other, r.rallies)
+		)
+	)
+end

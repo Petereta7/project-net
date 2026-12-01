@@ -363,3 +363,20 @@ No server physics, no touches, no score. That is about one more unit. I continue
   Medium set vs a legacy one), and fix the read side if the defence reads the Medium set late; (b) the Architect rules that tempo (time
   for the defence) is attack quality like speed — then a flip on *this* run would need a new declared rule on yet another seed range; I
   don't propose that. (a) is what I'd do.
+
+### Q-088 — T-097 part 2 gate: board 1 fails on dig (−4.7 [−5.4, −4.0]) and reachable misses (484 → 558); the short cross passes (6.6 % vs 16.1 %). What next? (Coder C, 2026-12-01 PST)
+- Full numbers are in STATUS-C ("T-097 part 2 gate"). Board 1 covers the short court better and **gives up the deep first-ball cross**: dug %
+  at depth 30–54 drops 55–68 → 36–49, and the landing depth p50 goes 23.7 → 29.3. Board 1 also plans 0 blockers 3× as often (15.6 % vs 5.4 % of
+  commits). Its block touches more first balls (39.7 % vs 28.0 %) but doesn't win more of them. The side-out rise is first-ball and shows
+  on both teams.
+- **The measured s1 on board 1 is 74.0 % [73.1, 75.0]** (Config 0.62). A-113's rule says change it (> 0.03). I didn't apply it in the gate
+  commit, because it changes board 1's claims and needs its own run.
+- **Proposed, in order:**
+  1. A deep-cross cause table on these logs (same shape as A-124 (a)): for each board 1 deep-cross landing, the read cell and its mass at
+     take-off, the nearest claim, and the reason nobody covered it. Is it low mass, the reach gate or rank? And does a 0-blocker plan hand the
+     back court to a short claim?
+  2. Set `Bot.BlockStopShare` 0.62 → 0.74 (board 0 unchanged) and re-run board 1 vs board 0 with `--early-stop default`.
+  3. Then the fix the table points to, and the gate again.
+  `Bot.IntentBoard` stays 0 throughout. If you'd rather apply 2 first (rule-bound and cheap), say so.
+- **Timing:** A-132 arrived while the sweeps ran. This run is a pre-T-140 / T-141 reference. I'll do T-140 + T-141 first, then re-run the gate on
+  the new default, and do steps 1–3 only if the gate still fails there the same way.
