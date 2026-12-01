@@ -304,6 +304,7 @@ local heldLastFrame: Vector3? = nil -- where the hold drew the ball on the last 
 -- "left" drop: the first authoritative path starting at holdAt or later), at most Ball.PredictionTimeout real seconds.
 local holdEndSeen = false
 local holdUnfrozeAt: number? = nil -- GameClock.realNow() on the first unfrozen frame after the hold saw the freeze
+local holdCancels = 0 -- R-038 Pass: GameClock.cancelCount() when the hold started (a cancel since = no end path coming)
 
 -- Predict net bounces / tape deflections / antenna drops locally (same deterministic BallSim as the server) so the
 -- ball never visibly passes through the net while the server's broadcast is in transit; the broadcast replaces it
@@ -606,6 +607,7 @@ local function startHold(): FreezePredict.Hold?
 		freezeHold = FreezePredict.hold(ball.Position)
 		holdSawFrozen, holdEnded, holdAt = false, false, nil
 		holdEndSeen, holdUnfrozeAt = false, nil
+		holdCancels = GameClock.cancelCount()
 	end
 	return freezeHold
 end
@@ -651,6 +653,7 @@ local function updateHold(clock: number, natural: number)
 	if frozen then
 		holdAt = GameClock.now()
 	end
+	holdEndSeen = holdEndSeen or FreezePredict.cancelledSince(holdCancels, GameClock.cancelCount())
 	local since = 0
 	if holdSawFrozen and not frozen then
 		local real = GameClock.realNow()

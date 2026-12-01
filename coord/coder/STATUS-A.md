@@ -2202,3 +2202,71 @@ walk rows).
 - **Verdict:** R-169's owed Studio row passes; R-169 can close.
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (45 s; step 4 local; cache + affected 4 of 211 specs)`, test_all PASS 119 passed + 2146 cached + 6 unaffected = 2271, rojo ok. Report only, no code changed.
 - **Next for A:** T-129's Studio rows (A-127: 21-stud dive + net row at 120 studs/s) once B lands T-129; T-122's owner rows / captures.
+
+### R-038 Pass (Studio, lag 0.1) — hitter rows PASSED after one fix: a refused press no longer leaves the ball standing for 1 s (Coder A)
+- **Setup:** Play Solo on 4de2567 + this fix (Rojo synced; Edit read back `FreezePredict.isFreezeDrop`, then `cancelledSince` /
+  `GameClock.cancelCount` / `holdCancels` for the re-run). Input lock ON the whole session, OFF at the end (read back false).
+  Practice dummies on (`DummyDebug`) so the human's cooldown is `PracticeCooldown` 3 s; off at the end. A real match ball:
+  `BallDebugLaunch` "Set" (−23.4, 4, 0) → (−11, 19, 0) in 1.0 s, fired by a temporary RemoteEvent so it lines up with the jump.
+  The human is at (−11, 3, 0) facing +X, `CameraLook(-90, -40)`. Jump is held 0.5 s through `InputInject`, and `Technique1` is pressed
+  on the Heartbeat when the drawn ball is ≤ 3 studs from root + 2.5. Picks fire `Remotes.StillpointPick` with a blue cell from
+  `StillpointCellAt` (the lock blocks real clicks). `IncomingReplicationLag` 0.1, back to 0 (read back). Both temporary remotes destroyed.
+  Per-Heartbeat client log: drawn `Ball`, root, `Anchored`, `NetFreezeGray`; `Net.Freeze` payloads (`hitterRoot`, `contactPos`, `shift`).
+- **Accepted presses (Pass bar: drawn ball ≤ 0.05 stud from the press frame to the freeze's end; root ≤ 0.05 from the server anchor):**
+
+  | lag | trials | gray from the press | ball move in the freeze | root vs `hitterRoot` | shift | end |
+  |---|---|---|---|---|---|---|
+  | 0 | 1 timeout | +0.018 s | 0.0000 | 0.0000 (118 frames) | 0.033 | drop blends 0.02 |
+  | 0.1 | 3 + 2 (re-run) timeouts | +0.016–0.017 s | 0.0000 | 0.0000 (124–127 frames) | 0.132–0.150 | freeze drop catch-up 0.46–0.75, release blend 0.26–0.51 |
+  | 0.1 | 5 + 2 (re-run) picks | +0.016–0.018 s | 0.0000 | 0.0000 (42–58 frames) | 0.132–0.149 | see the pick note |
+
+  The server's `contactPos` = the drawn ball on the press frame (0.000) on every one of these. `Stillpoint bots held` / bot drift lines:
+  none (no bots in the session).
+- **Pick (A-112 note 1: "add the catch-up flag only if the pick is drawn forward-then-back"):** projected on contact → target, the
+  drawn pick moves **forward on every frame** (0 backward frames in 14 after the release, pick1 / pick3). The server's pick path
+  reaches this client one way late, so the release blends **15.6–18.1 studs** over `ReconcileTime`. For ~5 frames the ball steps
+  4–6 studs/frame, against 2.3 for 140 studs/s, then it is on the path. That is fast-forward, not back, so the flag is **not added**.
+- **Refused press (Pass: gray ≤ RTT then back, no stuck anchor):** the server refuses it as `spectator`. The harness sets the role
+  through a remote fired just before the press, so the press is predicted (the client sees a live ball inside its sphere). The role
+  is set back to Player after each trial.
+  - **Before the fix (1 trial):** gray +0.016 → +0.216 s and the anchor released on the same frame, but **the drawn ball stood at
+    the press point for ≥ 1.2 s**. It stayed there to the end of the log, after the server's ball had landed at +0.53 s, and then
+    `Freeze released: ball blends 21.44 studs back to its path`.
+    **Cause (my slice 5, b08f1f5):** a cancelled prediction fires `GameClock.Changed(false)`. The hold had `holdSawFrozen` true, so
+    `FreezePredict.awaitsEnd` waited for a freeze end path. No end path ever comes when the server never froze, so the hold ran to
+    the `PredictionTimeout` cap (1 s).
+  - **Fix:** `GameClock.cancelPrediction` counts successful cancels (`cancels += 1` right before `Changed(false)`, read by
+    `GameClock.cancelCount()`). BallRenderer's hold stores the count at `startHold` (`holdCancels`). `updateHold` sets
+    `holdEndSeen` when pure **`FreezePredict.cancelledSince(holdCancels, GameClock.cancelCount())`** is true, before `awaitsEnd`.
+    The release then runs on the drawn clock as before slice 5 (`releaseRef`'s "cancelled prediction" case). Only this client's
+    own cancels count; an accepted freeze and the remote-client holds behave as before.
+  - **After the fix (3 trials):** the answer arrives at +0.234–0.268 s. Gray ends with it (+0.216–0.249). The ball is held for
+    **1 frame** (the cancel frame) and moves at +0.249–0.282 s. The release blend is **5.52 / 6.26 / 6.51 studs**: the ball's travel
+    since the press, decayed over `ReconcileTime`, with steps 0.08 → ~2.1 → ~1.1. The root ends unanchored (parked by the spectator
+    role, then restored).
+- **Rows (tests/FreezeRemoteBall.spec.luau, +3):** (1) `cancelledSince` table (none / one / earlier only / two / nil / non-number /
+  NaN). (2) Frame model of `updateHold` for the hitter's refused press at 30 / 60 / 144 fps × RTT 0.1 / 0.2 / 0.25: released on the
+  first unfrozen frame. **Mutation:** with the cancel check off the hold stands ≥ PredictionTimeout × fps − 1 frames (the Studio
+  bug). Control: an accepted freeze with no cancel still waits for its end path. (3) Source rows: the count comes before
+  `Changed(false)` in `cancelPrediction`, and BallRenderer stores and reads it, with the check before `awaitsEnd`.
+- **Hitch edge (1 of 10 lag-0.1 accepted presses before the fix, a finding for the Architect, not fixed):** pick1 hit a **191 ms
+  client frame hitch** right after the press (that freeze's map took 164 ms, worst frame 102.8 ms). The request arrived more than
+  `Net.MaxRewind` late, so the server clamped it (`press 0.250 s before`) and its contact was **1.844 studs** further along than the
+  drawn ball. The hold stood at the drawn press point and then **jumped 1.844 studs in one frame** to `contactPos` at +0.591 s:
+  `retarget` moves the hold when the confirmed `Net.Freeze` arrives. This happens only when the press is older than MaxRewind on
+  arrival (hitch + RTT > 0.25 s); with no hitch, client = server to 0.000. If wanted: blend the retarget over `BodyBlendTime` when
+  the confirmed `contactPos` differs from the held point by > HoldEpsilon (lane A, small). A second hitch (0.58 s, pick4) gave a
+  41-stud release catch-up. Studio frame stalls, not code.
+- **Not run (still owed):** A-112's dig row (a defender 3–5 studs from `contactPos` digging the pick at lag 0.1). In Play Solo the
+  only human is the hitter. A point 3–5 studs from `contactPos` on the pick path is ~15–19 studs up, on or over the net, so a bot
+  hitter's pick against a grounded human defender can't reach it. It needs the 2-client session (the human's) or a bot-hitter
+  setup with the human scripted into the air on the path. The 2-client look (class H) stays with the human.
+- **Console:** 0 server errors in both Play sessions (hook count). Client lines: the known `rbxassetid://203785492` /
+  DataStore lines, one `RootReport … fell back to the server root` after the placement teleport, and one harness error of mine (it
+  called `CameraLook` with `:Invoke`, but it is a BindableEvent).
+- **Hash:** no sim decision changed. `cancelPrediction` is client-only (asserted), and the counter is read only by BallRenderer.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (77 s; step 4 local; cache + affected 30 of 211 specs)`,
+  test_all PASS 287 passed + 1987 cached = 2274, rojo ok.
+- **Verdict:** the Play Solo half of R-038's Pass passes at lag 0.1 with this fix. Left: the dig row and the 2-client look (the
+  human's / a Clients-and-Servers session), and the Architect's call on the hitch-edge retarget blend.
+- **Next for A:** T-129's Studio rows when B lands it, then T-122's owner rows / captures.

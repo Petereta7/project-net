@@ -709,4 +709,112 @@ return function(test)
 			expect.truthy(b ~= nil and b > u, "updateHold runs before the blend is applied")
 		end
 	)
+	-- R-038 Pass (Studio, lag 0.1): a refused press. The hitter predicted the freeze (gray, hold at the press point), the
+	-- server answered "spectator" one round trip later, FreezeController cancelled (Changed(false)). No end path comes for
+	-- a freeze the server never started, so the hold must let go on the first unfrozen frame, not wait PredictionTimeout.
+	test("FreezePredict.cancelledSince table (R-038 Pass)", function()
+		expect.equal(FreezePredict.cancelledSince(0, 0), false, "no cancel since the hold started")
+		expect.equal(FreezePredict.cancelledSince(0, 1), true, "one cancel since")
+		expect.equal(FreezePredict.cancelledSince(3, 3), false, "earlier cancels only")
+		expect.equal(FreezePredict.cancelledSince(3, 5), true, "two since")
+		expect.equal(FreezePredict.cancelledSince(nil, 1), false, "nil at the hold -> false")
+		expect.equal(FreezePredict.cancelledSince(0, "1"), false, "non-number -> false")
+		expect.equal(FreezePredict.cancelledSince(0, 0 / 0), false, "NaN -> false")
+	end)
+
+	-- Frame model of BallRenderer.updateHold for the hitter's own refused press (drawDelay 0): hold at game time 10 (the
+	-- press), predicted frozen for `rtt` real seconds, then the cancel; the game clock runs on from the press.
+	-- Returns the frames the hold still drew the ball after the cancel.
+	local function cancelledHoldFrames(
+		fps: number,
+		rtt: number,
+		useCancel: boolean,
+		cancelled: boolean
+	): number
+		local dt = 1 / fps
+		local press = 10
+		local holdAt = press
+		local cancelsAtHold, cancelsNow = 4, 4
+		local endSeen = false
+		local frames = 0
+		local unfrozeAt: number? = nil
+		local real = 0
+		while real < 2 do
+			real += dt
+			local frozen = real < rtt
+			if not frozen and cancelled then
+				cancelsNow = cancelsAtHold + 1
+			end
+			if useCancel then
+				endSeen = endSeen or FreezePredict.cancelledSince(cancelsAtHold, cancelsNow)
+			end
+			local since = 0
+			if not frozen then
+				unfrozeAt = unfrozeAt or real
+				since = real - (unfrozeAt :: number)
+			end
+			local clock = if frozen then holdAt else press + real -- the cancel resumes game time at the real press age
+			local shown = FreezePredict.holdShown(frozen, true, false, clock, holdAt)
+				or FreezePredict.awaitsEnd(frozen, true, endSeen, since, Config.Ball.PredictionTimeout)
+			if not frozen then
+				if not shown then
+					break
+				end
+				frames += 1
+			end
+		end
+		return frames
+	end
+
+	test(
+		"a cancelled prediction releases the hold on the first unfrozen frame at 30 / 60 / 144 fps (R-038 Pass)",
+		function()
+			for _, fps in { 30, 60, 144 } do
+				for _, rtt in { 0.1, 0.2, 0.25 } do
+					expect.equal(
+						cancelledHoldFrames(fps, rtt, true, true),
+						0,
+						`{fps} fps rtt {rtt}: released at once`
+					)
+					-- mutation: the hold ignores the cancel (slice 5 as built) -> it stands for ~PredictionTimeout
+					local held = cancelledHoldFrames(fps, rtt, false, true)
+					expect.truthy(
+						held >= math.floor(Config.Ball.PredictionTimeout * fps) - 1,
+						`{fps} fps rtt {rtt}: without the cancel check the hold stands {held} frames`
+					)
+					-- control: an accepted freeze (no cancel) still waits for its end path
+					local waits = cancelledHoldFrames(fps, rtt, true, false)
+					expect.truthy(
+						waits >= math.floor(Config.Ball.PredictionTimeout * fps) - 1,
+						`{fps} fps: accepted still waits`
+					)
+				end
+			end
+		end
+	)
+
+	test(
+		"source: GameClock counts cancels before Changed(false); BallRenderer's hold reads it (R-038 Pass)",
+		function()
+			local gc = fs.readFile("src/shared/GameClock.luau")
+			local c = string.find(gc, "cancels += 1", 1, true)
+			local f = c and string.find(gc, "GameClock.Changed:Fire(false)", c, true)
+			local fn = string.find(gc, "function GameClock.cancelPrediction()", 1, true)
+			expect.truthy(fn ~= nil and c ~= nil and c > (fn :: number), "cancelPrediction counts the cancel")
+			expect.truthy(f ~= nil and f - (c :: number) < 80, "... right before Changed(false)")
+			local br = fs.readFile("src/client/Controllers/BallRenderer.luau")
+			for _, line in
+				{
+					"holdCancels = GameClock.cancelCount()",
+					"holdEndSeen = holdEndSeen or FreezePredict.cancelledSince(holdCancels, GameClock.cancelCount())",
+				}
+			do
+				expect.truthy(string.find(br, line, 1, true) ~= nil, `BallRenderer: {line}`)
+			end
+			local u = string.find(br, "local function updateHold(", 1, true) :: number
+			local e = string.find(br, "holdEndSeen = holdEndSeen or FreezePredict.cancelledSince", u, true)
+			local a = string.find(br, "or FreezePredict.awaitsEnd(", u, true)
+			expect.truthy(e ~= nil and a ~= nil and e < a, "updateHold checks the cancel before awaitsEnd")
+		end
+	)
 end

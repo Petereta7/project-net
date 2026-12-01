@@ -47,6 +47,7 @@ local clock = FreezeClock.new()
 
 -- Client mirror (R-038: FreezeMirror).
 local mirror = FreezeMirror.new()
+local cancels = 0 -- R-038 Pass: successful cancelPrediction calls (GameClock.cancelCount)
 
 local function publish()
 	local f = FreezeClock.active(clock)
@@ -146,9 +147,16 @@ function GameClock.cancelPrediction(): boolean
 	assert(not isServer, "GameClock.cancelPrediction is client-only")
 	local ok = FreezeMirror.cancel(mirror, osNow())
 	if ok then
+		cancels += 1 -- before Changed(false): the hold reads it in its handler
 		GameClock.Changed:Fire(false)
 	end
 	return ok
+end
+
+-- R-038 Pass (client): how many predictions were cancelled so far. A hold that saw one cancelled since it started knows
+-- no end path is coming (the server never froze), so it doesn't wait for one (FreezePredict.cancelledSince).
+function GameClock.cancelCount(): number
+	return cancels
 end
 
 -- R-038 client: is a predicted freeze live (not yet taken over by the server's)?

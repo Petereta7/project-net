@@ -188,6 +188,15 @@ function FreezePredict.awaitsEnd(
 	return sinceUnfreeze < timeout -- NaN -> false: released
 end
 
+-- R-038 Pass (Studio, lag 0.1): a refused press's predicted freeze is cancelled (Changed(false) after the gray), and no
+-- end path ever comes for it: the server never froze. Without this the hold took the cancel for an unfreeze and
+-- awaitsEnd kept the drawn ball standing at the press point for the whole PredictionTimeout (1 s), then blended it
+-- ~21 studs to the landed ball. `atHold` / `now` = GameClock.cancelCount() when the hold started / now: any cancel
+-- since the hold started -> treat the end as seen (released on the drawn clock like before slice 5). Non-numbers -> false.
+function FreezePredict.cancelledSince(atHold: unknown, now: unknown): boolean
+	return type(atHold) == "number" and type(now) == "number" and now > atHold
+end
+
 FreezePredict.EndEpsilon = 1e-3 -- s: an end path starts at the frozen instant (server gameT = the client's holdAt)
 
 -- A-112 §1: is an authoritative path starting at `t0` this freeze's end path? Its first one starting at the frozen
