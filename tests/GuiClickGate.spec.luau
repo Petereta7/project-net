@@ -250,14 +250,11 @@ return function(test)
 				string.find(src, "local coreMenu = GuiService.MenuIsOpen", 1, true) ~= nil,
 				"Esc menu read"
 			)
-			local gate = string.find(
-				src,
-				'InputGate.passes(inputLocked, "real", true, gameProcessed, typing, pointer, coreMenu)',
-				1,
-				true
-			)
+			-- R-159: the full gate is InputGate.dropReason with the pointer + Esc-menu fields (passes = reason == nil)
+			local gate = string.find(src, "local reason = InputGate.dropReason({", 1, true)
+			local fields = gate and string.find(src, "pointer = pointer,%s+coreMenuOpen = coreMenu,", gate)
 			expect.truthy(
-				capture ~= nil and gate ~= nil and gate > capture,
+				capture ~= nil and gate ~= nil and gate > capture and fields ~= nil,
 				"the full gate runs after the key capture"
 			)
 			for _, t in { "MouseButton1", "MouseButton2", "MouseButton3", "Touch" } do

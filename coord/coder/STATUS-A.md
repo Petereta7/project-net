@@ -1253,3 +1253,29 @@ too much to move through MCP.
   the other client's `Tune.get` + drawn box match at once, a bot uses it on its next plan; the non-owner's TuneRequest logs `owner_only`.
   HUMAN.md: republish + how to use it.
 - **Next for A:** the batched Studio session when MCP is connected (now incl. T-126's 2-client row).
+
+### R-159 — FIXED (lenient Tune.get live, Signal keeps non-string errors, "press dropped" line per gate change) (Coder A)
+- **1. Tune.get unlisted path:** `Tune.setStrict(on, sink?)`; strict is the default (Lune tests / tools) and both init scripts call
+  `Tune.setStrict(RunService:IsStudio())` before requiring any Service / Controller. Lenient (live): a path that resolves to a Config
+  number (`TuneList.defaultOf`, the same lookup TuneList's `add` uses) returns it and warns once per path
+  `[NET] Tune.get: <path> is not in TuneList (using Config)`; strict errors as before; a typo / non-number path errors in every mode.
+- **2. Signal:** the xpcall handler is `if type(e) == "string" then debug.traceback(e, 2) else e`, so a table / Instance error is re-raised
+  unchanged and a string still carries its traceback.
+- **3. Drop reason:** pure `InputGate.dropReason(state)` (locked → typing → coreMenu → gui → `menu:<owners sorted>` → frozen; nil = passes)
+  and `InputGate.actionDropReason` (menus + freeze, which also apply to injected presses); `passes` is now `dropReason(...) == nil`, so the two
+  can't drift. `InputGate.newDropLog()` returns the line only when an action's reason changes (a passing press resets it); InputController
+  prints it for real (not forced / injected / menu-bound) presses of Jump / Dive / ShiftLock / PrimaryHit / SetForward / SetBackward /
+  BumpStance, adds `(coreMenu=<GuiService.MenuIsOpen>)` to a coreMenu line, and forgets `frozen` at each unfreeze (once per freeze). setHeld's
+  menu / freeze decision goes through the helper (same order as before: menus, then freeze).
+- **Rows:** `Tune.spec` lenient unlisted-in-Config → Config value + exactly 1 warning over 3 calls, typo / table path errors lenient,
+  strict errors (strict restored even on failure). `Signal.spec` `error({code = 1})` → Fire re-raises the same table (rawequal), the later
+  handler ran; a string error keeps message + traceback. New `PressDrop.spec`: each gate alone (real / injected / release), all 15 pairs →
+  the first in order, `passes == (dropReason == nil)` over all 128 first-stage combos, the once-per-change script (6 lines incl. re-open,
+  reason change, two freezes) + **mutation** (print every press → red), and the controller wiring lint. `GuiClickGate` / `OwnerLint` /
+  `UnfreezeOrder` source rows follow the new gate text (OwnerLint's mutation still cuts both InputBegan gates and is flagged).
+- **Hash:** no sim change (Tune strict default unchanged in Lune; MatchSim doesn't reach InputGate / Signal's error path). Default 02c4fe16 stands.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (57 s; step 4 local; cache + affected full)`; test_all PASS
+  59 passed + 2032 cached = the plain count (2091), rojo ok. Fingerprint cc460825f84f.
+- **Studio:** MCP **is now reachable** (Studio in Edit, place 88471203703459). R-159's Play row (Owner window open → Space → one
+  `press dropped: Jump by menu:Owner`, close → Space jumps) joins the batched owed session, which is A's next iteration.
+- **Next for A:** the batched Studio session (REVIEWS header list + T-126 2-client + R-156 / R-159 Play rows), input lock on (T-107).

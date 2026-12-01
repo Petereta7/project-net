@@ -14,6 +14,7 @@
 -- first error (with its traceback) is re-raised from Fire after the last handler, later ones are warned. Before this,
 -- ActionController's InputController.Changed handler threw on every press (an unlisted Tune path) and Fire never
 -- reached CharacterController / CameraController: Jump, Dive and shift lock were dead for every player.
+-- R-159: a non-string error value (a table / Instance) is re-raised as the same value (no traceback appended).
 
 export type Connection = {
 	Connected: boolean,
@@ -33,6 +34,13 @@ type Handler = {
 }
 
 local Signal = {}
+
+-- R-159: the xpcall handler. A string error gets its traceback; any other value (a table / Instance re-raised by a
+-- handler) is passed through unchanged. debug.traceback reads its message as a string, so handing it a table made the
+-- handler itself fail ("error in error handling") and lost the original value.
+local function traceback(e: any): any
+	return if type(e) == "string" then debug.traceback(e, 2) else e
+end
 
 function Signal.new<T...>(): Signal<T...>
 	local handlers: { Handler } = {}
@@ -73,7 +81,7 @@ function Signal.new<T...>(): Signal<T...>
 		local firstError: any = nil
 		for _, handler in table.clone(handlers) do
 			if handler.connection.Connected then
-				local ok, err = xpcall(handler.fn :: (...any) -> any, debug.traceback, ...)
+				local ok, err = xpcall(handler.fn :: (...any) -> any, traceback, ...)
 				if not ok then
 					if firstError == nil then
 						firstError = err

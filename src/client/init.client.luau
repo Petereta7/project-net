@@ -1,6 +1,14 @@
 --!strict
 -- Client bootstrap: require every Controller, Init all, then Start all (ARCHITECTURE 2).
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Tune = require(ReplicatedStorage.Shared.Tune)
+
+-- R-159: an unlisted Tune path errors in Studio (found while building); in the live game it warns once and uses Config.
+Tune.setStrict(RunService:IsStudio())
+
 type Module = {
 	Init: (self: any) -> (),
 	Start: (self: any) -> (),

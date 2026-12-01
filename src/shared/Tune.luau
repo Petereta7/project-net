@@ -3,7 +3,13 @@
 -- `game` access (unit-tested in Lune). Config stays the single source of defaults (GDD 0); an override lasts until the
 -- server stops.
 --
---   Tune.get(path)            override or Config default. Errors on a path not in TuneList (catches typos).
+--   Tune.get(path)            override or Config default. A path not in TuneList (R-159): strict (the default: Lune
+--                             tests / tools, and Studio, where both init scripts call setStrict(RunService:IsStudio()))
+--                             errors as before; lenient (a live server / client) returns the Config number at that path
+--                             and warns once per path, so one unlisted read can't kill a frame handler for every player
+--                             (R-156). A path that is not a Config number either (a typo) errors in every mode.
+--   Tune.setStrict(on, sink?) (R-159) strict mode on / off; `sink` replaces `warn` for the lenient warning (tests).
+--                             Clears the warned-once set.
 --   Tune.set(path, value)     rejects unlisted paths and non-number / non-finite values; clamps to the entry range,
 --                             then to its TuneList pair (low <= high: pushed past the partner -> the partner's value).
 --                             Returns (true, stored value) or (false, nil).
@@ -53,6 +59,13 @@ for _, pair in TuneList.Pairs do
 end
 
 local overrides: { [string]: number } = {}
+-- R-159: strict = an unlisted path errors (Lune, Studio); lenient = Config value + one warning per path (live game).
+local strict = true
+local function defaultWarn(line: string)
+	warn(line)
+end
+local warnSink: (string) -> () = defaultWarn
+local warnedUnlisted: { [string]: true } = {}
 -- T-108: the merged withOverrides layer (nil outside any call). Checked before `overrides` in get.
 local scoped: { [string]: number }? = nil
 
@@ -91,9 +104,23 @@ function Tune.get(path: string): number
 	end
 	local d = defaults[path]
 	if d == nil then
-		error(`Tune.get: {path} is not in TuneList`, 2)
+		local fallback = if strict or type(path) ~= "string" then nil else TuneList.defaultOf(path)
+		if fallback == nil then
+			error(`Tune.get: {path} is not in TuneList`, 2)
+		end
+		if not warnedUnlisted[path] then
+			warnedUnlisted[path] = true
+			warnSink(`[NET] Tune.get: {path} is not in TuneList (using Config)`)
+		end
+		return fallback
 	end
 	return d
+end
+
+function Tune.setStrict(on: boolean, sink: ((string) -> ())?)
+	strict = on
+	warnSink = sink or defaultWarn
+	table.clear(warnedUnlisted)
 end
 
 function Tune.isListed(path: unknown): boolean

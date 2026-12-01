@@ -36,6 +36,10 @@
 -- (InputLogic.onEvent). A release held back by a freeze keeps its kind: a real key-up during the freeze is delivered
 -- as a real release at the unfreeze (T-067), a forced one as forced.
 --
+-- R-159: a real press of Jump / Dive / ShiftLock / PrimaryHit / SetForward / SetBackward / BumpStance dropped by a gate
+-- prints `[NET] press dropped: <action> by <reason>` (InputGate.dropReason: locked / typing / coreMenu / gui /
+-- menu:<owners> / frozen) once per (action, reason) change; frozen drops once per freeze. Injected presses never print.
+--
 -- Debug bridge (Studio only, A-012): ReplicatedStorage.NetDebugClient.InputInject is a client-local BindableEvent
 -- (action: string, isDown: boolean) that presses / releases an action as if from a real input, so MCP playtests
 -- don't depend on OS window focus. Usage from execute_luau (Client):
@@ -130,6 +134,28 @@ local SIDE_KEYS: { [Enum.KeyCode]: "A" | "D" } = {
 	[Enum.KeyCode.Right] = "D",
 }
 local INJECT_SIDES: { [string]: "A" | "D" } = { SideA = "A", SideD = "D" }
+-- R-159: a real press of one of these, dropped by a gate, prints `[NET] press dropped: <action> by <reason>` once per
+-- (action, reason) change (InputGate.newDropLog; frozen drops once per freeze).
+local LOGGED_DROPS: { [string]: boolean } = {
+	Jump = true,
+	Dive = true,
+	ShiftLock = true,
+	PrimaryHit = true,
+	SetForward = true,
+	SetBackward = true,
+	BumpStance = true,
+}
+local dropLog = InputGate.newDropLog()
+
+local function noteDrop(action: string, reason: string?, coreMenuOpen: boolean?)
+	if not LOGGED_DROPS[action] then
+		return
+	end
+	local line = dropLog.note(action, reason, coreMenuOpen)
+	if line then
+		print(line)
+	end
+end
 local sideHeld: { [string]: { [Actions.Binding]: true } } = { A = {}, D = {} }
 
 local function bind(action: Action, binding: Actions.Binding)
@@ -179,19 +205,30 @@ end
 local function setHeld(action: Action, binding: Actions.Binding, down: boolean, forced: boolean?)
 	-- R-154: an input between the unfreeze and its deferred flush comes after the held-back releases, never before.
 	flushIfThawed()
-	if down and menuOpen and table.find(MENU_BLOCKED, action) then
-		return
-	end
+	local frozen = not FREEZE_ALLOWED[action] and GameClock.isFrozen()
 	if down then
-		for _, owner in EXCLUSIVE_OWNERS do
-			if menuOwners[owner] and not KEEP_OF[owner][action] then
-				return
+		-- the open menus that drop this press: every owner for MENU_BLOCKED, else the exclusive owners without it
+		local blockers: { string } = {}
+		if menuOpen and table.find(MENU_BLOCKED, action) then
+			for owner in menuOwners do
+				table.insert(blockers, owner)
+			end
+		else
+			for _, owner in EXCLUSIVE_OWNERS do
+				if menuOwners[owner] and not KEEP_OF[owner][action] then
+					table.insert(blockers, owner)
+				end
 			end
 		end
-	end
-	local frozen = not FREEZE_ALLOWED[action] and GameClock.isFrozen()
-	if down and frozen then
-		return -- T-067: a press during a Stillpoint freeze is dropped by design
+		-- T-067: a press during a Stillpoint freeze is dropped by design (after the menus)
+		local reason = InputGate.actionDropReason(true, blockers, frozen)
+		local real = not forced and (binding :: any) ~= DEBUG_BINDING and (binding :: any) ~= MENU_BINDING
+		if real then
+			noteDrop(action, reason) -- R-159
+		end
+		if reason then
+			return
+		end
 	end
 	local set = held[action]
 	local wasDown = next(set) ~= nil
@@ -515,10 +552,24 @@ local POINTER: { [Enum.UserInputType]: boolean } = {
 	[Enum.UserInputType.Touch] = true,
 }
 
+-- R-159: log a real press dropped before it reached setHeld, for every action its input is bound to.
+local function noteDropped(input: InputObject, reason: string?, coreMenuOpen: boolean?)
+	if reason == nil then
+		return
+	end
+	local _, actions = inputOf(input)
+	if actions then
+		for _, action: Action in actions :: { Action } do
+			noteDrop(action, reason, coreMenuOpen)
+		end
+	end
+end
+
 function InputController:Start()
 	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 		local typing = ChatFocus.typing() -- T-118: a TextBox or the TextChatService chat bar
 		if not InputGate.passes(inputLocked, "real", true, gameProcessed, typing) then
+			noteDropped(input, if inputLocked then "locked" else "typing") -- R-159
 			return -- T-107: locked (or typing)
 		end
 		local callback = capture
@@ -541,7 +592,17 @@ function InputController:Start()
 		-- press a GUI took (the gear, the Owner button, the chat bar) or any press under the Roblox Esc menu.
 		local pointer = POINTER[input.UserInputType] == true
 		local coreMenu = GuiService.MenuIsOpen
-		if not InputGate.passes(inputLocked, "real", true, gameProcessed, typing, pointer, coreMenu) then
+		local reason = InputGate.dropReason({
+			locked = inputLocked,
+			source = "real",
+			isPress = true,
+			gameProcessed = gameProcessed,
+			typing = typing,
+			pointer = pointer,
+			coreMenuOpen = coreMenu,
+		})
+		if reason then
+			noteDropped(input, reason, coreMenu) -- R-159
 			return -- R-135: a GUI took the click, or the Esc menu is open
 		end
 		local side = if input.UserInputType == Enum.UserInputType.Keyboard
@@ -591,6 +652,7 @@ function InputController:Start()
 	end
 	GameClock.Changed:Connect(function(frozen: boolean)
 		if not frozen then
+			dropLog.forget("frozen") -- R-159: the next freeze prints its drops again
 			task.defer(flushIfThawed) -- R-154: after FreezeController's unanchor (and any other sync handler)
 		end
 	end)

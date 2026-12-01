@@ -267,7 +267,7 @@ return function(test)
 			)
 			local setHeld = between(ic, "local function setHeld(", "\nend\n")
 			local first = string.find(setHeld, "flushIfThawed()", 1, true)
-			local menu = string.find(setHeld, "if down and menuOpen", 1, true)
+			local menu = string.find(setHeld, "if menuOpen and table.find(MENU_BLOCKED, action)", 1, true) -- R-159
 			expect.truthy(
 				first ~= nil and menu ~= nil and first < menu,
 				"setHeld flushes pending releases first"

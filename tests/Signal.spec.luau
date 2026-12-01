@@ -121,4 +121,38 @@ return function(test)
 			expect.equal(ran, 1, "the last handler ran")
 		end
 	)
+	test(
+		"R-159: a handler that errors with a table re-raises the same table; later handlers still run",
+		function()
+			local s = Signal.new() :: Signal.Signal<>
+			local value = { code = 1 }
+			local ran = 0
+			s:Connect(function()
+				error(value)
+			end)
+			s:Connect(function()
+				ran += 1
+			end)
+			local ok, err = pcall(function()
+				s:Fire()
+			end)
+			expect.equal(ok, false, "Fire raised")
+			expect.truthy(rawequal(err, value), `same table re-raised (got {tostring(err)})`)
+			expect.equal(ran, 1, "the later handler ran")
+			-- a string error still carries its traceback
+			local s2 = Signal.new() :: Signal.Signal<>
+			s2:Connect(function()
+				error("r159-string")
+			end)
+			local ok2, err2 = pcall(function()
+				s2:Fire()
+			end)
+			expect.equal(ok2, false)
+			expect.truthy(string.find(tostring(err2), "r159-string", 1, true) ~= nil, "message kept")
+			expect.truthy(
+				string.find(tostring(err2), string.char(10), 1, true) ~= nil,
+				`traceback appended: {err2}`
+			)
+		end
+	)
 end

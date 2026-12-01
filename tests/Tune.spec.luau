@@ -258,4 +258,67 @@ return function(test)
 			conn:Disconnect()
 		end
 	)
+	-- R-159: a Config number that is not in TuneList (the first in sorted path order, found by walking Config).
+	local function unlistedConfigPath(): (string, number)
+		local found: { string } = {}
+		local function walk(node: any, prefix: string, depth: number)
+			if depth > 4 then
+				return
+			end
+			for k, v in node do
+				if type(k) ~= "string" then
+					continue
+				end
+				local path = if prefix == "" then k else prefix .. "." .. k
+				if type(v) == "number" and not Tune.isListed(path) and TuneList.defaultOf(path) == v then
+					table.insert(found, path)
+				elseif type(v) == "table" then
+					walk(v, path, depth + 1)
+				end
+			end
+		end
+		walk(Config, "", 1)
+		table.sort(found)
+		assert(found[1], "no unlisted Config number")
+		return found[1], TuneList.defaultOf(found[1]) :: number
+	end
+
+	test(
+		"R-159: Tune.get on an unlisted path: lenient = Config value + one warning; strict = error",
+		function()
+			local path, value = unlistedConfigPath()
+			local warnings: { string } = {}
+			local ok, err = pcall(function()
+				Tune.setStrict(false, function(line: string)
+					table.insert(warnings, line)
+				end)
+				for _ = 1, 3 do
+					expect.equal(Tune.get(path), value, `lenient {path} = Config`)
+				end
+				expect.equal(#warnings, 1, "exactly one warning over 3 calls")
+				expect.equal(warnings[1], `[NET] Tune.get: {path} is not in TuneList (using Config)`)
+				-- a typo (not a Config number) errors even when lenient
+				expect.throws(function()
+					Tune.get("Spike.NoSuchValueR159")
+				end, "lenient typo errors")
+				expect.throws(function()
+					Tune.get("Spike")
+				end, "lenient table path errors")
+				expect.equal(#warnings, 1, "no warning for a typo")
+				-- listed paths are unaffected
+				local listed = TuneList.Entries[1].path
+				expect.equal(Tune.get(listed), Tune.default(listed), "listed path unchanged")
+			end)
+			Tune.setStrict(true)
+			if not ok then
+				error(err, 0)
+			end
+			expect.throws(function()
+				Tune.get(path)
+			end, "strict unlisted errors")
+			expect.throws(function()
+				Tune.get("Spike.NoSuchValueR159")
+			end, "strict typo errors")
+		end
+	)
 end

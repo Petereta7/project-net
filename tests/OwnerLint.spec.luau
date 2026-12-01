@@ -147,7 +147,8 @@ local function serverHandlers(src: string): { Hit }
 	return hits
 end
 
-local GATE_CALLS = { "InputGate%.passes%(", "ChatFocus%.typing%(" }
+-- R-159: InputGate.dropReason is the same gate with a reason (passes = dropReason == nil)
+local GATE_CALLS = { "InputGate%.passes%(", "InputGate%.dropReason%(", "ChatFocus%.typing%(" }
 
 local function hasGate(text: string): boolean
 	for _, p in GATE_CALLS do
@@ -336,14 +337,18 @@ return function(test)
 			end
 		end
 		expect.equal(began, 1, "InputController has one InputBegan")
-		-- R-135: InputBegan has two press gates (lock / typing before the key capture, pointer / Esc menu after it): drop both
+		-- R-135: InputBegan has two press gates (lock / typing before the key capture, pointer / Esc menu after it): drop both.
+		-- R-159: the second one is InputGate.dropReason (it names the gate for the "press dropped" line).
 		local cut, cuts = string.gsub(
 			src,
 			'if not InputGate%.passes%(inputLocked, "", true, gameProcessed, typing[^)]*%) then',
 			"if false then",
-			2
+			1
 		)
-		expect.equal(cuts, 2, "both InputBegan gates cut")
+		expect.equal(cuts, 1, "the lock / typing gate cut")
+		local cuts2
+		cut, cuts2 = string.gsub(cut, "local reason = InputGate%.dropReason%(", "local reason = nil and (", 1)
+		expect.equal(cuts2, 1, "the pointer / Esc-menu gate cut")
 		cut = string.gsub(cut, "local typing = ChatFocus%.typing%(%)", "local typing = false", 1)
 		expect.truthy(cut ~= src, "mutation applied")
 		local flagged = false
