@@ -2065,6 +2065,109 @@ return function(test)
 		end
 	end)
 
+	-- R-157: a rally that ends mid-dive clears the task (BotService's rally-over) or makes the body passive (BotDebug);
+	-- the dive plays out and the body stands up on the very frame it ends, then stays standing through atRest frames.
+	test(
+		"R-157: a dive whose task is cleared / made passive mid-lunge stands up the frame it ends, any fps",
+		function()
+			local diveAt = 0.3017
+			local dir = Vector3.new(0, 0, 1)
+			local goal = Vector3.new(16, STAND, 0)
+			local ends = diveAt + Tune.get("Dive.Duration") + Tune.get("Dive.Recovery")
+			for _, how in { "nil task", "passive" } do
+				for _, grid in GRIDS do
+					local name = `{how}, {grid.fps} fps + {grid.phase}`
+					local task: Task = {
+						kind = "predive",
+						goal = goal,
+						goalAt = 0.25,
+						facing = Vector3.new(-1, 0, 0),
+						diveAt = diveAt,
+						diveDir = dir,
+					}
+					local b, _, g =
+						stepped(task, Vector3.new(20, STAND, 0), grid.fps, grid.phase, diveAt + 0.1)
+					expect.truthy(b.dive ~= nil, `{name}: diving`)
+					expect.near(b.pos.Y, 2.2, 1e-4, `{name}: lowered mid-lunge`)
+					if how == "nil task" then
+						b.task = nil -- the rally is over
+					else
+						b.passive = true
+					end
+					local a = gameAdapter(b, 100, {})
+					local dt = 1 / grid.fps
+					local endedAt: number? = nil
+					while g < ends + 2 do
+						local gNext = g + dt
+						local wasDiving = b.dive ~= nil
+						BotDriver.stepBody(b, a, g, gNext)
+						g = gNext
+						if wasDiving and b.dive == nil then
+							endedAt = g
+							expect.equal(b.pos.Y, STAND, `{name}: standing on the frame the dive ends ({g})`)
+						elseif b.dive == nil then
+							expect.truthy(BotDriver.atRest(b), `{name}: at rest after the dive ({g})`)
+							expect.equal(b.pos.Y, STAND, `{name}: still standing at {g}`)
+						end
+					end
+					expect.truthy(
+						endedAt ~= nil and (endedAt :: number) >= ends,
+						`{name}: the dive ended after its recovery`
+					)
+				end
+			end
+		end
+	)
+
+	test(
+		"R-157: one stepBody of a resting / just-dived / just-landed body = the full ground step (stands at STAND)",
+		function()
+			local base: Task = {
+				kind = "base",
+				goal = Vector3.new(18, STAND, 4),
+				goalAt = 0,
+				facing = Vector3.new(-1, 0, 0),
+			}
+			local cases = {
+				{ name = "standing, no task", y = STAND, task = nil :: Task?, passive = false, rest = true },
+				{ name = "standing on its base goal", y = STAND, task = base, passive = false, rest = true },
+				{
+					name = "just-ended dive, no task",
+					y = 2.2,
+					task = nil :: Task?,
+					passive = false,
+					rest = false,
+				},
+				{ name = "just-ended dive, passive", y = 2.2, task = base, passive = true, rest = false },
+				{
+					name = "just-ended dive on its base goal",
+					y = 2.2,
+					task = base,
+					passive = false,
+					rest = false,
+				},
+				{
+					name = "landed air, no task",
+					y = STAND,
+					task = nil :: Task?,
+					passive = false,
+					rest = true,
+				},
+			}
+			for _, c in cases do
+				local b = newBody(Vector3.new(18, c.y, 4))
+				b.task = c.task
+				b.passive = c.passive
+				expect.equal(BotDriver.atRest(b), c.rest, `{c.name}: atRest`)
+				BotDriver.stepBody(b, gameAdapter(b, 100, {}), 1, 1 + DT)
+				-- the full ground step with nothing to move toward: the same XZ, the standing root, no velocity
+				expect.near((b.pos - Vector3.new(18, STAND, 4)).Magnitude, 0, 1e-9, `{c.name}: pos`)
+				expect.near(b.vel.Magnitude, 0, 1e-9, `{c.name}: vel`)
+				expect.truthy(BotDriver.atRest(b), `{c.name}: at rest afterwards`)
+			end
+		end
+	)
+
 	test(
 		"press: from = pressAt and the buffer runs from it, any fps / phase; a late press starts at the frame start",
 		function()

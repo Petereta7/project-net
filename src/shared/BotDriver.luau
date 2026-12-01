@@ -591,8 +591,12 @@ local function stepGround(b: Body, a: Adapter, gPrev: number, g: number)
 end
 
 -- Standing on its goal with nothing scheduled: the full ground step would only face the task, stop and regen.
+-- R-157: a root off the standing height (any path that leaves one) takes the full step, which stands it up.
 function BotDriver.atRest(b: Body): boolean
 	if b.air or b.dive or b.press or b.chargeFrom or b.debugVel or b.debugJump then
+		return false
+	end
+	if math.abs(b.pos.Y - STAND) > 1e-6 then
 		return false
 	end
 	local task = b.task
@@ -633,7 +637,10 @@ function BotDriver.stepBody(b: Body, a: Adapter, gPrev: number, g: number)
 		local p = DiveMath.predictedRoot(dive.start, dive.dir, g - dive.at)
 		b.pos = lungeRoot(b, p)
 		if not DiveMath.busy(g, dive.at) then
+			-- R-157: the body stands up the instant the dive ends (a player's HipHeight is restored then), not on the next
+			-- full ground step: a rally-over / passive body takes the atRest path and would stay at the lowered root
 			b.dive = nil
+			b.pos = Vector3.new(b.pos.X, STAND, b.pos.Z)
 		end
 		b.vel = Vector3.zero
 		a.stamina(dt, g, false)

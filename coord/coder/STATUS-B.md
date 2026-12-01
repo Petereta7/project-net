@@ -587,3 +587,25 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   3160318ddeaf). rojo build ✓.
 - **Studio:** none (no runtime change).
 - **Next:** the Medium hit trace above (lane B), unless the Architect orders the pin slide first.
+
+### R-157 — FIXED (bot dive ends standing; atRest refuses a non-standing root; hash 02c4fe16 unchanged) (Coder B)
+- **Fix (`src/shared/BotDriver.luau`):**
+  - `stepBody`'s dive branch: when `DiveMath.busy` turns false, `b.dive = nil` **and** `b.pos` gets Y = STAND on the same frame (a
+    player's HipHeight is restored at that instant). Before: the stand-up waited for the next full ground step, which a rally-over
+    (`task = nil`) or passive body never takes → it stayed at the lowered 2.2 root through the dead-ball pause.
+  - `atRest` returns false when `|pos.Y - STAND| > 1e-6`, so any future path that leaves a non-standing root gets the full step
+    (which stands it up). The rally-over loop is untouched (a dive in progress still plays out).
+- **Rows (`tests/BotDriver.spec`, 2 new):**
+  1. A dive whose task is cleared mid-lunge (rally over), and the same with `passive = true`, at every GRIDS fps / phase (30, 60, 144):
+     Y == 3 on the frame the dive ends, then `atRest` and Y == 3 on every frame for 2 s.
+  2. Equivalence table (standing no task / on its base goal / just-ended dive with no task, passive, on its base goal / landed air):
+     `atRest` as expected (false for the 2.2 roots), and one `stepBody` gives the full ground step's result (same XZ, Y 3, zero vel),
+     at rest afterwards.
+  - Mutations: without the stand-up line, row 1 fails; without the atRest guard, row 2 fails.
+- **Sweep:** `sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --against .cache/sweeps/r153/on2` (local, 11 m 48 s):
+  **02c4fe16 / 3eb18d74 / fb8efc35 / df33486e**, identical to the default. 0 invariant failures, 0 rejected touches, no missing
+  seeds, no failed workers. MatchSim resets positions between rallies, so the hash doesn't move.
+- **Checks:** `lune run tools/check_all` → PASS all 5 (235 s; affected 54 of 186 specs; 593 passed + 1470 cached = 2063;
+  fingerprint 4151180a1731). rojo build ✓.
+- **Studio:** owed (lane A, with R-153's look): a bot that dives on the last ball stands at floor height through the dead-ball pause.
+- **Next:** the Medium-tempo hit trace from the kill table (lane B), unless the Architect orders otherwise.
