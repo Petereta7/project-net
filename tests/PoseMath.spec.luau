@@ -892,4 +892,156 @@ return function(test)
 			end
 		end
 	)
+
+	-- T-139 step 2 (b) / (c): clampPose / clampJoint / add / lerpPoseMemo against verbatim copies of the pre-step-2 code
+	-- (tests/PoseRefT139), compared with `==` on every value, plus the new sharing rules.
+	local function samePose(a: any, b: any, where: string)
+		for name in b do
+			expect.truthy(a[name] ~= nil, `{where}: {name} missing`)
+		end
+		for name, ja in a do
+			local jb = b[name]
+			expect.truthy(jb ~= nil, `{where}: {name} extra`)
+			for _, axis in { "pitch", "yaw", "roll", "offset" } do
+				expect.equal(ja[axis], jb[axis], `{where}: {name}.{axis}`)
+			end
+		end
+	end
+	local function posesGrid(): { { name: string, pose: any } }
+		local out = {}
+		for name, def in Config.Anim.Poses do
+			local pose = PoseMath.expand(def)
+			table.insert(out, { name = name, pose = pose })
+			table.insert(out, { name = name .. " x2.5", pose = PoseMath.scale(pose, 2.5) }) -- past the §8 limits
+			table.insert(out, { name = name .. " x-1.3", pose = PoseMath.scale(pose, -1.3) })
+		end
+		table.sort(out, function(a, b)
+			return a.name < b.name
+		end)
+		table.insert(out, {
+			name = "synthetic",
+			pose = {
+				Root = { pitch = -88, offset = Vector3.new(0, -0.4, 0.2) },
+				LeftKnee = { pitch = 10, yaw = 3 }, -- hinge: yaw clamps to 0
+				RightKnee = { pitch = -60, yaw = 0 },
+				LeftShoulder = { yaw = 120, roll = 0 },
+				RightHip = { pitch = -45 },
+				LeftHip = { pitch = -45 },
+				Neck = {},
+			},
+		})
+		return out
+	end
+
+	test(
+		"T-139 clampPose: same values as the pre-step-2 copy; unchanged joints shared, the pose new, empty list frozen",
+		function()
+			local Ref = require("./PoseRefT139")
+			local cases, shared, rebuilt, lists = 0, 0, 0, 0
+			for _, entry in posesGrid() do
+				for _, cocking in { false, true } do
+					for _, kick in { "", "LeftHip", "RightHip" } do
+						local kickHip = if kick == "" then nil else kick
+						local where = `{entry.name} cocking {cocking} kick {kick}`
+						local out, list = PoseMath.clampPose(entry.pose, cocking, kickHip)
+						local ref, refList = Ref.clampPose(entry.pose, cocking, kickHip)
+						samePose(out, ref, where)
+						expect.equal(table.concat(list, ","), table.concat(refList, ","), where .. " list")
+						expect.truthy(out ~= entry.pose, where .. ": a new pose table")
+						if #refList == 0 then
+							expect.truthy(
+								table.isfrozen(list),
+								where .. ": the empty list is the shared frozen one"
+							)
+						else
+							lists += 1
+						end
+						local hit: { [string]: boolean } = {}
+						for _, name in refList do
+							hit[name] = true
+						end
+						for name, jp in entry.pose do
+							if hit[name] then
+								expect.truthy(out[name] ~= jp, `{where}: clamped {name} is a new table`)
+								rebuilt += 1
+							else
+								expect.equal(out[name], jp, `{where}: unclamped {name} is shared`)
+								shared += 1
+							end
+						end
+						cases += 1
+					end
+				end
+			end
+			expect.truthy(cases > 100, `cases {cases}`)
+			expect.truthy(
+				lists > 0 and rebuilt > 0 and shared > 0,
+				`clamped lists {lists}, rebuilt {rebuilt}, shared {shared}`
+			)
+			-- clampJoint itself: an in-range joint comes back as itself, a clamped one as a new table
+			local inRange = { pitch = -30 }
+			expect.equal(PoseMath.clampJoint("LeftKnee", inRange), inRange)
+			local bent = { pitch = 10 }
+			local c, hit = PoseMath.clampJoint("LeftKnee", bent)
+			expect.truthy(c ~= bent and hit and c.pitch == 0, "clamped knee")
+			-- the cached exception ranges follow the constants
+			local cocked = { yaw = 130 }
+			expect.equal(PoseMath.clampJoint("RightShoulder", cocked, true), cocked)
+			local saved = PoseMath.COCKING_SHOULDER_YAW_MAX
+			PoseMath.COCKING_SHOULDER_YAW_MAX = 120
+			local ok, err = pcall(function()
+				expect.equal(PoseMath.clampJoint("RightShoulder", cocked, true).yaw, 120)
+			end)
+			PoseMath.COCKING_SHOULDER_YAW_MAX = saved
+			assert(ok, err)
+			expect.equal(PoseMath.clampJoint("RightShoulder", cocked, true), cocked)
+		end
+	)
+
+	test("T-139 add: one pass gives exactly addRaw(base, scale(delta, k)) (pre-step-2 copy)", function()
+		local Ref = require("./PoseRefT139")
+		local grid = posesGrid()
+		local extra = {
+			Root = { offset = Vector3.new(0.3, -0.2, 0.1), pitch = 4 },
+			Waist = {}, -- a joint with no values still comes out as a joint
+			LeftWrist = { roll = -0 },
+		}
+		local ks: { number? } = { 0, 1, -1, 0.37, 1.5, -0.001 }
+		local n = 0
+		for i, a in grid do
+			local b = grid[(i * 7) % #grid + 1]
+			for _, pair in { { a.pose, b.pose }, { a.pose, extra }, { extra, b.pose } } do
+				for ki = 0, #ks do
+					local k = ks[ki] -- ki 0 = nil (k defaults to 1)
+					local where = `{a.name} + {b.name} k {k}`
+					samePose(PoseMath.add(pair[1], pair[2], k), Ref.add(pair[1], pair[2], k), where)
+					n += 1
+				end
+			end
+		end
+		expect.truthy(n > 300, `cases {n}`)
+	end)
+
+	test("T-139 lerpPoseMemo: hit only on the same two tables and t; the value is lerpPose's", function()
+		local Ref = require("./PoseRefT139")
+		local a = PoseMath.expand(Config.Anim.Poses.Ready)
+		local b = PoseMath.expand(Config.Anim.Poses.Stance)
+		local memo = PoseMath.newLerpMemo()
+		local first = PoseMath.lerpPoseMemo(memo, a, b, 1)
+		samePose(first, Ref.lerpPose(a, b, 1), "k 1")
+		expect.equal(PoseMath.lerpPoseMemo(memo, a, b, 1), first, "same inputs: the cached table")
+		local other = PoseMath.lerpPoseMemo(memo, a, b, 0.5)
+		expect.truthy(other ~= first, "t changed: rebuilt")
+		samePose(other, Ref.lerpPose(a, b, 0.5), "k 0.5")
+		local copyA = table.clone(a)
+		local fromCopy = PoseMath.lerpPoseMemo(memo, copyA, b, 0.5)
+		expect.truthy(fromCopy ~= other, "a different `a` table: rebuilt")
+		samePose(fromCopy, other, "equal values from the copy")
+		local swapped = PoseMath.lerpPoseMemo(memo, copyA, a, 0.5)
+		expect.truthy(swapped ~= fromCopy, "a different `b`: rebuilt")
+		samePose(swapped, Ref.lerpPose(copyA, a, 0.5), "k 0.5 to a")
+		local nanMemo = PoseMath.newLerpMemo()
+		local n1 = PoseMath.lerpPoseMemo(nanMemo, a, b, 0 / 0)
+		expect.truthy(PoseMath.lerpPoseMemo(nanMemo, a, b, 0 / 0) ~= n1, "NaN never hits")
+	end)
 end

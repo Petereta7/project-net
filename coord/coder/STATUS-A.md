@@ -2888,3 +2888,58 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   compile_gate PASS; rojo ok. The result is bit-identical, so the sim hash does not change.
 - **Studio:** none needed (pure maths, identical output). The Studio before / after for suspect 1 is still owed after (c).
 - **Next for A:** T-139 step 2 (b) + (c) (clampPose list on demand, then pooled pose buffers after the st.hold / st.output / st.holdFrom / shot.from ownership audit), then T-143.
+
+### T-139 suspect 1 step 2 (b) + (c) — DONE (Coder A)
+- **No pooling.** The ownership audit showed that poses and joints are never mutated after they are built. The only in-place writes are
+  footPlant's / dipPose's own clones and the heel plant, which clones first; `maskUpperBody` already shares joints. So this step **shares
+  values that don't change** instead of reusing mutable buffers, which keeps every aliasing hazard out:
+  - **(b) `PoseMath.clampJoint` / `clampPose`:** a joint the clamp leaves alone comes back as itself; only a clamped joint is a new table.
+    The clamped list is built only when something was clamped; otherwise it is a shared frozen empty list. The cocking / kick-hip
+    exception ranges are cached per (limit range, constant), so changing the constant in a test still takes effect. `clampPose` always
+    returns a **new outer table**, so BodyAnimator now sets the Neck on it directly and drops the `table.clone(pose)` after the clamp.
+  - **(c) `PoseMath.add`:** one pass, with no scaled copy of the delta. Each value uses scale's exact `0 + (d - 0) * k` /
+    `Vector3.zero:Lerp` and then addRaw's sum.
+  - **(c) hold-blend memo:** `PoseMath.lerpPoseMemo` / `newLerpMemo`. BodyAnimator's `lerpLayer` reuses the last blend while
+    (holdFrom pose, target pose, k) are the same tables / value. Once a Ready / SetReady / Block / ServeHold blend finishes, k = 1 every frame,
+    so the full lerp is no longer rebuilt.
+  - The new `CharState.holdMemo` is on the AnimCheckpoint **shared** list: after a replay seek the restored state misses it once.
+  - `lerpJoint`, footPlant, shuffle and footSpacing use a frozen `EMPTY_JOINT`, `SIDES` and the side → joint name tables, instead of
+    `{}` / `{ "Left", "Right" }` / `side .. "Hip"` on every call.
+  - tests/PoseBench mirrors the memo and the dropped clone.
+- **Bit-identical:** the 12 × 600 digests are unchanged: 30 fps `276878557.36438525`, 60 `277683662.16319418`, 144 `278691629.16843843`.
+  The wrapped digests are identical too.
+- **pose_bench, 12 × 600 (414daa7 → now):**
+
+  | fps | frame ms mean / p99 | heap KB / frame | GC frames |
+  |---|---|---|---|
+  | 30 | 3.07 / 5.41 → **3.04 / 5.63** | 473 → **404** | 173 → 150 |
+  | 60 | 3.05 / 5.31 → **3.04 / 5.82** | 485 → **405** | 164 → 151 |
+  | 144 | 3.14 / 6.62 → **3.04 / 5.20** | 476 → **407** | 171 → 157 |
+
+  At 60 fps: lerpJoint 325 → 164 calls (62 → 29 KB), lerpPose 74 → 26 KB, clampPose 44 → 14 KB, add 33 → 13 KB and scale 23 → 2 KB per frame.
+  **The CPU time didn't move** (p99 differences are run-to-run jitter on a loaded PC).
+- **Not met: the < 50 KB / < 1.5 ms target.** About 290 of the ~405 KB left is CFrame-driven: legIK 153, toCFrame 83, legVector 24,
+  footSpacing 15, plus most of footPlant's 31.
+  - **Correction to my step 2 (a) entry:** CFrame is GC userdata on Roblox too (only Vector3 is native), so this share is a real client
+    cost, not a Lune artefact.
+  - Going further means number-based rotations, which can't be bit-identical (CFrame is f32). **Q-089** asks for a tolerance rule; it
+    proposes one.
+- **Rows:**
+  - `tests/PoseMath.spec.luau`:
+    - "T-139 clampPose": `==` on every value vs `tests/PoseRefT139` (verbatim pre-step copies) over every Config pose ×1 / ×2.5 / ×−1.3
+      + a synthetic pose × cocking × kick hip. Also checks clamped list equality, the new outer table, unclamped joints shared / clamped
+      ones new, the frozen empty list, and that the cached exception range follows a changed `COCKING_SHOULDER_YAW_MAX`.
+    - "T-139 add": `==` vs addRaw(scale) over > 300 pairs with k nil / 0 / 1 / −1 / 0.37 / 1.5 / −0.001, offsets, an empty joint and −0.
+    - "T-139 lerpPoseMemo": hits only on the same tables and t; NaN never hits.
+  - `tests/PoseBench.spec.luau`: "T-139 step 2" checks the digests pinned from 414daa7 at 30 / 60 / 144, 4 chars × 150 frames.
+- **Mutations (real, in src, reverted):**
+  - The memo ignoring t fails the memo row, the digest row (30 fps: 11274894.42 vs 10887516.91) and the 1e-6 lerpJoint row.
+  - `if not (a or b)` (roll clamp dropped from the "unchanged" test) fails the clampPose row.
+  - add without the nil rule fails the add row.
+  - clampPose returning the input pose when nothing was clamped fails the clampPose row. In BodyAnimator, that would let the Neck write
+    land on the memoised hold. The bench doesn't catch it because every bench path builds a new table before the clamp.
+- **Checks:** `lune run tools/check_all` → `PASS: all 6 checks (83 s; step 4 local; cache + affected 52 of 222 specs)`; test_all
+  `484 passed + 1882 cached = 2366`; compile gate ok; rojo ok. The result is bit-identical, so the sim hash does not change.
+- **Studio:** none needed, since the output is identical. The Studio before / after for suspect 1 (PerfProbe frame times with 12 rigs) is
+  still owed, after Q-089.
+- **Next for A:** T-143 (drag the ball path) while Q-089 waits; then step 2 (d) if the Architect allows the tolerance.

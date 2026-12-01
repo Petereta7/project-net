@@ -111,4 +111,15 @@ return function(test)
 			expect.equal(where2, "frame 60 char 2 LeftKnee")
 		end
 	)
+
+	-- T-139 step 2 (b) / (c): the pose path after the clamp sharing, the one-pass add, the hold-blend memo and the dropped
+	-- Neck clone writes exactly what it wrote before (digests pinned from 414daa7, the step 2 (a) commit, 4 chars x 150
+	-- frames). A change anywhere in the chain moves a digest.
+	test("T-139 step 2: digests at 30 / 60 / 144 fps equal the pre-(b)/(c) pins", function()
+		local pins = { [30] = 10887516.912081191, [60] = 11000728.584861182, [144] = 11023169.130994992 }
+		for _, fps in { 30, 60, 144 } do
+			local r = PoseBench.run({ chars = 4, frames = 150, fps = fps })
+			expect.equal(string.format("%.17g", r.digest), string.format("%.17g", pins[fps]), `{fps} fps`)
+		end
+	end)
 end

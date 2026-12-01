@@ -138,6 +138,7 @@ type CharState = {
 	holdName: string,
 	hold: Layer,
 	holdFrom: Layer,
+	holdMemo: PoseMath.LerpMemo, -- T-139 step 2 (c): the finished hold blend is reused, not rebuilt each frame
 	holdSwitch: number,
 	holdBlend: number,
 	output: Layer,
@@ -227,10 +228,10 @@ local isStudio = RunService:IsStudio()
 -- Studio-only attribute: the editor also runs for the owner in a live server (Tune.canEdit, T-126).
 local editorPose: string? = nil
 
-local function lerpLayer(a: Layer, b: Layer, k: number): Layer
+local function lerpLayer(a: Layer, b: Layer, k: number, memo: PoseMath.LerpMemo): Layer
 	local pa = if a.w <= 0 then b.pose else a.pose
 	local pb = if b.w <= 0 then a.pose else b.pose
-	return { pose = PoseMath.lerpPose(pa, pb, k), w = a.w + (b.w - a.w) * k }
+	return { pose = PoseMath.lerpPoseMemo(memo, pa, pb, k), w = a.w + (b.w - a.w) * k }
 end
 
 local function findJoints(character: Model): { [string]: any }
@@ -359,6 +360,7 @@ local function newState(
 		holdName = "None",
 		hold = NONE,
 		holdFrom = NONE,
+		holdMemo = PoseMath.newLerpMemo(),
 		holdSwitch = 0,
 		holdBlend = 1,
 		output = NONE,
@@ -1089,7 +1091,7 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 	end
 	local holdBase = if string.sub(name, 1, 6) == "Force:" then string.sub(name, 7) else name
 	local k = PoseMath.ease("QuadOut", (now - st.holdSwitch) / math.max(st.holdBlend, 1e-3))
-	local hold = lerpLayer(st.holdFrom, target, k)
+	local hold = lerpLayer(st.holdFrom, target, k, st.holdMemo)
 	hold = shuffleLegs(st, hold, holdBase, airborne, velocity, speed, dt)
 	hold = idleBreath(st, hold, holdBase, airborne, isLocal, dt)
 	st.hold = hold
@@ -1216,7 +1218,7 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 	local alpha = 1 - math.exp(-Tune.get("Anim.LookRate") * dt)
 	st.lookPitch += (wantPitch - st.lookPitch) * alpha
 	st.lookYaw += (wantYaw - st.lookYaw) * alpha
-	pose = table.clone(pose)
+	-- clampPose's result is a new table only this frame holds (T-139 step 2 (b)), so the Neck is set on it directly.
 	pose.Neck = { pitch = st.lookPitch, yaw = st.lookYaw, roll = neck.roll }
 
 	-- §10.8 sprint lean on top of whatever runs (0 at walk speed and below, so it only shows when sprinting).
@@ -1467,9 +1469,10 @@ type ReplayRig = {
 	root: BasePart,
 }
 -- T-087 step 3 (A-063): the CharState fields a replay checkpoint copies (AnimCheckpoint). Every CharState field is in
--- one of the two lists (tests/AnimCheckpoint.spec.luau lints it against the type).
+-- one of the two lists (tests/AnimCheckpoint.spec.luau lints it against the type). holdMemo (T-139) is a cache keyed by
+-- pose identity: a restored state simply misses it once, so it is shared, not copied.
 -- AnimCheckpoint:fields-begin
--- shared (instance refs / the source, never copied): character humanoid root source joints readyConn
+-- shared (instance refs / the source, never copied): character humanoid root source joints readyConn holdMemo
 local CHECKPOINT_FIELDS = {
 	"written",
 	"animBase",

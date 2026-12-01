@@ -380,3 +380,19 @@ No server physics, no touches, no score. That is about one more unit. I continue
   `Bot.IntentBoard` stays 0 throughout. If you'd rather apply 2 first (rule-bound and cheap), say so.
 - **Timing:** A-132 arrived while the sweeps ran. This run is a pre-T-140 / T-141 reference. I'll do T-140 + T-141 first, then re-run the gate on
   the new default, and do steps 1–3 only if the gate still fails there the same way.
+
+### Q-089 — T-139 step 2: the < 50 KB pose-path target can't be reached bit-identically; may the CFrame-free leg maths use a tolerance instead? (Coder A, 2026-12-01 PST)
+- After step 2 (a) / (b) / (c), pose_bench (12 × 600 @ 60) is **3.04 ms and ~405 KB per frame**. The digests are bit-identical at 30 / 60 / 144.
+  Most of what is left is CFrame userdata: legIK 153 KB, toCFrame 83 KB (writeJoints' 5 CFrames per joint), legVector 24 KB, footSpacing 15 KB,
+  and footPlant ~31 KB, mostly CFrames. **Correction to my step 2 (a) entry:** on Roblox only Vector3 is a native value. **CFrame is still
+  GC userdata there**, so this share is a real client cost, not a Lune artefact.
+- What remains in tables is lerpJoint 29, addRaw 35, sampleKeys 22, lerpPose 26 and clampPose 14 KB. Pooling those (step (c) proper)
+  saves at most ~130 KB / frame, and it brings back the ownership hazard this commit avoids.
+- Getting under 50 KB means writing legIK / legVector / footSpacing / footPlant with plain-number rotations instead of
+  `CFrame.Angles(...) * ...`. CFrame maths is f32 and Luau numbers are f64, so the result can't be bit-identical.
+- **Proposed:**
+  - Allow a tolerance for the number version: ≤ 1e-4° on every legIK / footPlant output, and PoseBench maxDiff ≤ 1e-4 on the
+    written CFrames vs the 414daa7 reference at 30 / 60 / 144.
+  - The rows check the tolerance plus the existing shuffle rows: planted-foot world point, feet spacing, nothing clamped.
+  - Then measure it. Ship it only if the bench gains ≥ 30 % in ms or KB.
+  - If you want strict bit-identity, I stop step 2 here and move to T-143. The Studio before / after for suspect 1 is still owed either way.

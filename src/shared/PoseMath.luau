@@ -113,6 +113,13 @@ PoseMath.COCKING_SHOULDER_YAW_MAX = 140
 -- start (PoseMath.diveKickHip), so the scorpion kick can reach the §10.7c clip. Every other hip keeps -30.
 PoseMath.DIVE_KICK_HIP_EXT_MAX = -55
 
+-- T-139 step 2: per-frame helpers read these instead of building `{}` / `{ "Left", "Right" }` / `side .. "Hip"` per call.
+local EMPTY_JOINT: JointPose = table.freeze({}) :: any
+local SIDES = table.freeze({ "Left", "Right" })
+local SIDE_HIP = table.freeze({ Left = "LeftHip", Right = "RightHip" })
+local SIDE_KNEE = table.freeze({ Left = "LeftKnee", Right = "RightKnee" })
+local SIDE_ANKLE = table.freeze({ Left = "LeftAnkle", Right = "RightAnkle" })
+
 -- Is `name` an R15 joint (Motor6D) name this module animates?
 function PoseMath.isJoint(name: string): boolean
 	return isJoint[name] == true
@@ -154,9 +161,32 @@ local function clampAxis(value: number?, range: Range?): (number?, boolean)
 	return c, c ~= value
 end
 
+-- T-139 step 2 (b): the §8 exception ranges, built once per (limit range, exception value) instead of once per call.
+local cockingRanges: { [Range]: Range } = {}
+local kickRanges: { [Range]: Range } = {}
+local function cockingYaw(yawRange: Range): Range
+	local cached = cockingRanges[yawRange]
+	if cached == nil or cached.max ~= PoseMath.COCKING_SHOULDER_YAW_MAX then
+		cached = r(yawRange.min, PoseMath.COCKING_SHOULDER_YAW_MAX)
+		cockingRanges[yawRange] = cached
+	end
+	return cached
+end
+local function kickPitch(pitchRange: Range): Range
+	local min = math.min(pitchRange.min, PoseMath.DIVE_KICK_HIP_EXT_MAX)
+	local cached = kickRanges[pitchRange]
+	if cached == nil or cached.min ~= min then
+		cached = r(min, pitchRange.max)
+		kickRanges[pitchRange] = cached
+	end
+	return cached
+end
+
 -- Clamp one joint to its §8 range. Returns the clamped joint and whether anything was clamped. `cocking` allows the
 -- spike/serve external-rotation exception on the shoulders. `kickHip` (A-068) names the one hip ("LeftHip" /
 -- "RightHip") allowed the dive's kick extension (PoseMath.diveKickHip); nil = none.
+-- T-139 step 2 (b): a joint the clamp leaves as it is comes back as `jp` itself (poses and joints are never mutated
+-- after they are built, so sharing it is safe); a changed one is a new table.
 function PoseMath.clampJoint(
 	name: string,
 	jp: JointPose,
@@ -169,28 +199,41 @@ function PoseMath.clampJoint(
 	end
 	local yawRange = limit.yaw
 	if cocking and yawRange and (name == "LeftShoulder" or name == "RightShoulder") then
-		yawRange = r(yawRange.min, PoseMath.COCKING_SHOULDER_YAW_MAX)
+		yawRange = cockingYaw(yawRange)
 	end
 	local pitchRange = limit.pitch
 	if kickHip ~= nil and name == kickHip and pitchRange then
-		pitchRange = r(math.min(pitchRange.min, PoseMath.DIVE_KICK_HIP_EXT_MAX), pitchRange.max)
+		pitchRange = kickPitch(pitchRange)
 	end
 	local pitch, a = clampAxis(jp.pitch, pitchRange)
 	local yaw, b = clampAxis(jp.yaw, yawRange)
 	local roll, c = clampAxis(jp.roll, limit.roll)
-	return { pitch = pitch, yaw = yaw, roll = roll, offset = jp.offset }, a or b or c
+	if not (a or b or c) then
+		return jp, false
+	end
+	return { pitch = pitch, yaw = yaw, roll = roll, offset = jp.offset }, true
 end
 
+local NO_CLAMPS: { string } = table.freeze({})
+
 -- Clamp every joint of a pose. Returns the new pose and the list of clamped joint names (for T-046's report).
+-- T-139 step 2 (b): the returned pose is always a new table (a caller may set joints on it); joints the clamp leaves
+-- alone are shared with `pose`. The list is a shared frozen empty list when nothing was clamped.
 function PoseMath.clampPose(pose: Pose, cocking: boolean?, kickHip: string?): (Pose, { string })
 	local out: Pose = {}
-	local clamped = {}
+	local clamped: { string }? = nil
 	for name, jp in pose do
 		local c, hit = PoseMath.clampJoint(name, jp, cocking, kickHip)
 		out[name] = c
 		if hit then
-			table.insert(clamped, name)
+			if clamped == nil then
+				clamped = {}
+			end
+			table.insert(clamped :: { string }, name)
 		end
+	end
+	if clamped == nil then
+		return out, NO_CLAMPS
 	end
 	table.sort(clamped)
 	return out, clamped
@@ -213,8 +256,8 @@ local function lerpOffset(a: Vector3?, b: Vector3?, t: number): Vector3?
 end
 
 function PoseMath.lerpJoint(a: JointPose?, b: JointPose?, t: number): JointPose
-	local x: JointPose = a or {}
-	local y: JointPose = b or {}
+	local x: JointPose = a or EMPTY_JOINT
+	local y: JointPose = b or EMPTY_JOINT
 	return {
 		pitch = lerpNumber(x.pitch, y.pitch, t),
 		yaw = lerpNumber(x.yaw, y.yaw, t),
@@ -242,6 +285,23 @@ function PoseMath.lerpPose(a: Pose, b: Pose, t: number, slerp: { [string]: boole
 	return out
 end
 
+-- T-139 step 2 (c): a one-entry cache for a lerpPose the caller repeats every frame (BodyAnimator's hold blend: once the
+-- blend has finished, the same two poses at k = 1 frame after frame). Poses are never mutated once built, so the same
+-- `a`, `b` (by identity) and `t` give the same result; the cached table is handed out again (shared, read-only).
+export type LerpMemo = { a: Pose?, b: Pose?, t: number, out: Pose? }
+function PoseMath.newLerpMemo(): LerpMemo
+	return { a = nil, b = nil, t = 0, out = nil }
+end
+function PoseMath.lerpPoseMemo(memo: LerpMemo, a: Pose, b: Pose, t: number): Pose
+	local cached = memo.out
+	if cached ~= nil and memo.a == a and memo.b == b and memo.t == t then
+		return cached
+	end
+	local out = PoseMath.lerpPose(a, b, t)
+	memo.a, memo.b, memo.t, memo.out = a, b, t, out
+	return out
+end
+
 -- Layer `pose` over `base` with `weight` 0..1: joints `pose` names move toward it, every other joint keeps `base`.
 function PoseMath.blend(base: Pose, pose: Pose, weight: number): Pose
 	local out: Pose = table.clone(base)
@@ -252,8 +312,27 @@ function PoseMath.blend(base: Pose, pose: Pose, weight: number): Pose
 end
 
 -- Additive layer: base + delta x k, joint by joint (missing = 0).
+-- T-139 step 2 (c): one pass, no scaled copy of `delta`. Each value is computed exactly as addRaw(base, scale(delta, k))
+-- computes it (scale's `0 + (d - 0) * k`, Vector3.zero:Lerp for offsets, then addRaw's sum), so the result is bit-identical.
 function PoseMath.add(base: Pose, delta: Pose, k: number?): Pose
-	return PoseMath.addRaw(base, PoseMath.scale(delta, k or 1))
+	local t = k or 1
+	local ZERO_OFFSET: Vector3 = Vector3.zero -- (lerpOffset's `a or Vector3.zero`)
+	local out: Pose = table.clone(base)
+	for name, jd in delta do
+		local b: JointPose = base[name] or EMPTY_JOINT
+		local dp, dy, dr, doff = jd.pitch, jd.yaw, jd.roll, jd.offset
+		local sp = if dp == nil then nil else 0 + (dp - 0) * t
+		local sy = if dy == nil then nil else 0 + (dy - 0) * t
+		local sr = if dr == nil then nil else 0 + (dr - 0) * t
+		local so = if doff == nil then nil else ZERO_OFFSET:Lerp(doff, t)
+		out[name] = {
+			pitch = if b.pitch or sp then (b.pitch or 0) + (sp or 0) else nil,
+			yaw = if b.yaw or sy then (b.yaw or 0) + (sy or 0) else nil,
+			roll = if b.roll or sr then (b.roll or 0) + (sr or 0) else nil,
+			offset = if b.offset or so then (b.offset or Vector3.zero) + (so or Vector3.zero) else nil,
+		}
+	end
+	return out
 end
 
 -- base + delta (no weight), joint by joint.
@@ -594,15 +673,17 @@ end
 -- Returns a copy with both ankles set (any sheet ankle yaw is dropped: a planted foot doesn't twist).
 function PoseMath.footPlant(pose: Pose, keepPitch: boolean?): Pose
 	local out: Pose = table.clone(pose)
-	local root = PoseMath.toCFrame("Root", pose.Root or {}).Rotation
-	for _, side in { "Left", "Right" } do
+	local root = PoseMath.toCFrame("Root", pose.Root or EMPTY_JOINT).Rotation
+	for _, side in SIDES do
+		local hipName, kneeName = SIDE_HIP[side], SIDE_KNEE[side]
 		local chain = root
-			* PoseMath.toCFrame(side .. "Hip", pose[side .. "Hip"] or {})
-			* PoseMath.toCFrame(side .. "Knee", pose[side .. "Knee"] or {})
+			* PoseMath.toCFrame(hipName, pose[hipName] or EMPTY_JOINT)
+			* PoseMath.toCFrame(kneeName, pose[kneeName] or EMPTY_JOINT)
 		local u = chain.Rotation:VectorToObjectSpace(Vector3.new(0, 1, 0))
 		local rollSign = if side == "Left" then -1 else 1
-		local ankleName = side .. "Ankle"
-		local ankle: JointPose = table.clone(pose[ankleName] or {})
+		local ankleName = SIDE_ANKLE[side]
+		local sheetAnkle = pose[ankleName]
+		local ankle: JointPose = if sheetAnkle then table.clone(sheetAnkle) else {}
 		local roll
 		if keepPitch then
 			local p = math.rad(ankle.pitch or 0)
@@ -1281,13 +1362,14 @@ function PoseMath.shuffle(
 	if weight <= 0 then
 		return {}
 	end
-	local rootRot = PoseMath.toCFrame("Root", hold.Root or {}).Rotation
+	local rootRot = PoseMath.toCFrame("Root", hold.Root or EMPTY_JOINT).Rotation
 	local bob = -p.RootBob * (0.5 - 0.5 * math.cos(4 * math.pi * phase)) * weight
 	local stanceShare = PoseMath.shuffleStance(right, p)
 	local delta: Pose = { Root = { offset = Vector3.new(0, bob, 0) } }
-	for _, side in { "Left", "Right" } do
-		local hip: JointPose = hold[side .. "Hip"] or {}
-		local knee: JointPose = hold[side .. "Knee"] or {}
+	for _, side in SIDES do
+		local hipName, kneeName = SIDE_HIP[side], SIDE_KNEE[side]
+		local hip: JointPose = hold[hipName] or EMPTY_JOINT
+		local knee: JointPose = hold[kneeName] or EMPTY_JOINT
 		local foot = (feet :: any)[side] :: ShuffleFoot
 		local base = PoseMath.legVector(side, rootRot, hip, knee, thigh, shin)
 		-- ground frame (X fwd, Y right) -> root frame (X right, -Z forward); the Root dropping by bob lifts the foot by -bob
@@ -1299,8 +1381,8 @@ function PoseMath.shuffle(
 			local q = (u - stanceShare) / math.max(1 - stanceShare, 1e-3)
 			lift = -p.KneeLift * math.sin(math.pi * math.clamp(q, 0, 1)) * weight
 		end
-		delta[side .. "Hip"] = { pitch = pitch - (hip.pitch or 0), roll = roll - (hip.roll or 0) }
-		delta[side .. "Knee"] = { pitch = kneePitch - (knee.pitch or 0) + lift }
+		delta[hipName] = { pitch = pitch - (hip.pitch or 0), roll = roll - (hip.roll or 0) }
+		delta[kneeName] = { pitch = kneePitch - (knee.pitch or 0) + lift }
 	end
 	return delta
 end
@@ -1308,16 +1390,21 @@ end
 -- T-053 test aid: the distance between the feet across the body (right foot X - left foot X, root space) for a pose,
 -- with the hips `hipHalfWidth` either side of the root and straight segments `thigh` / `shin` long.
 function PoseMath.footSpacing(pose: Pose, hipHalfWidth: number, thigh: number, shin: number): number
-	local root = PoseMath.toCFrame("Root", pose.Root or {}).Rotation
-	local x = {}
-	for i, side in { "Left", "Right" } do
-		local hip = PoseMath.toCFrame(side .. "Hip", pose[side .. "Hip"] or {}).Rotation
-		local knee = PoseMath.toCFrame(side .. "Knee", pose[side .. "Knee"] or {}).Rotation
+	local root = PoseMath.toCFrame("Root", pose.Root or EMPTY_JOINT).Rotation
+	local leftX, rightX = 0, 0
+	for i, side in SIDES do
+		local hipName, kneeName = SIDE_HIP[side], SIDE_KNEE[side]
+		local hip = PoseMath.toCFrame(hipName, pose[hipName] or EMPTY_JOINT).Rotation
+		local knee = PoseMath.toCFrame(kneeName, pose[kneeName] or EMPTY_JOINT).Rotation
 		local hipPos = Vector3.new(if i == 1 then -hipHalfWidth else hipHalfWidth, 0, 0)
 		local foot = hipPos + hip * (Vector3.new(0, -thigh, 0) + knee * Vector3.new(0, -shin, 0))
-		x[i] = (root * foot).X
+		if i == 1 then
+			leftX = (root * foot).X
+		else
+			rightX = (root * foot).X
+		end
 	end
-	return x[2] - x[1]
+	return rightX - leftX
 end
 
 -- T-056: the jump dip at `depth` (Anim.DipMinScale..1): every value x depth except the hip roll / yaw, which stay at the

@@ -87,6 +87,7 @@ export type Char = {
 	segStart: number,
 	holdName: string,
 	holdFrom: Layer,
+	holdMemo: PoseMath.LerpMemo,
 	holdSwitch: number,
 	hold: Layer,
 	output: Layer,
@@ -120,6 +121,7 @@ function PoseBench.newChar(index: number, count: number): Char
 		segStart = -(index - 1) / count * cycleLength(), -- spread the cast across the cycle
 		holdName = "None",
 		holdFrom = NONE,
+		holdMemo = PoseMath.newLerpMemo(),
 		holdSwitch = 0,
 		hold = NONE,
 		output = NONE,
@@ -163,10 +165,10 @@ local function segmentAt(ch: Char, now: number): (Segment, boolean)
 	return seg, false
 end
 
-local function lerpLayer(a: Layer, b: Layer, k: number): Layer
+local function lerpLayer(a: Layer, b: Layer, k: number, memo: PoseMath.LerpMemo): Layer
 	local pa = if a.w <= 0 then b.pose else a.pose
 	local pb = if b.w <= 0 then a.pose else b.pose
-	return { pose = PoseMath.lerpPose(pa, pb, k), w = a.w + (b.w - a.w) * k }
+	return { pose = PoseMath.lerpPoseMemo(memo, pa, pb, k), w = a.w + (b.w - a.w) * k }
 end
 
 local function keyLayer(key: string, shot: Shot, hold: Layer): Layer
@@ -384,7 +386,7 @@ function PoseBench.stepPure(
 		ch.holdName = name
 	end
 	local k = PoseMath.ease("QuadOut", (now - ch.holdSwitch) / math.max(Tune.get("Anim.BlendIn"), 1e-3))
-	local hold = lerpLayer(ch.holdFrom, target, k)
+	local hold = lerpLayer(ch.holdFrom, target, k, ch.holdMemo)
 	hold = shuffleLegs(ch, hold, name, seg, dt)
 	hold = idleBreath(ch, hold, name, seg, dt)
 	ch.hold = hold
@@ -459,7 +461,6 @@ function PoseBench.stepPure(
 	local alpha = 1 - math.exp(-Tune.get("Anim.LookRate") * dt)
 	ch.lookPitch += (wantPitch - ch.lookPitch) * alpha
 	ch.lookYaw += (wantYaw - ch.lookYaw) * alpha
-	pose = table.clone(pose)
 	pose.Neck = { pitch = ch.lookPitch, yaw = ch.lookYaw, roll = neck.roll }
 
 	local sprintW = if airborne
