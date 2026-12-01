@@ -26,6 +26,13 @@
   true with no Esc menu shown (the new Roblox top bar / menu). **Hotfix first (small, its own commit, push, tell the human to republish):**
   drop the polled `MenuIsOpen` from the press gate and the shift-lock check; keep a flag set by `GuiService.MenuOpened` / `MenuClosed` events
   instead (and keep R-135's real fix, `pointer and gameProcessed`). Then the diagnostics + heal below in a second commit.
+- **UPDATE 6:16 PM (human): it is broken in Studio Play Solo too.** So the polled-MenuIsOpen theory (live-only) is **not** the cause, or not
+  the only one. Treat it as a wiring regression in the client input path since the Nov 29 ~10 PM publish (InputController / CharacterController
+  / CameraController / InputGate / ClientSettings bindings / ChatFocus; commits 3657927 … 6eb6aef). Every Lune row passes, so look for what
+  the pure rows can't see: a client controller erroring at Start or on each press (check Studio Output), default / saved bindings
+  missing Jump / Dive / ShiftLock, a gate input always true in the real client (typing, coreMenu, menuOpen, inputLocked, frozen), or an owner
+  of SetMenuOpen / BlockControls that starts "on". The human was asked for the Studio Output + the Settings → Controls keycaps; his answer
+  goes into HUMAN.md / here. **Don't ship the MenuIsOpen hotfix alone unless it is shown to be the cause.**
 - **Fix, in this order (one commit, today):**
   1. **Diagnostics first:** when a real Jump / Dive / ShiftLock / PrimaryHit press is dropped, print once per reason change to the client output
      (F9): `[NET] press dropped: <action> by <locked|typing(textbox|chatbar)|coreMenu|menu:<owners>>`. Also add the same reason line to the
