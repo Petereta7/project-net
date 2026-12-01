@@ -84,9 +84,10 @@ local function place(player: Player)
 	local pos = floor + Vector3.new(0, humanoid.HipHeight + root.Size.Y / 2, 0)
 	local look = Court.lookToCentre(floor)
 	root.Anchored = true
+	local from = root.Position
 	character:PivotTo(CFrame.lookAt(pos, pos + look))
 	root.AssemblyLinearVelocity = Vector3.zero
-	RootReportService:Reset(player) -- R-064: the reports from before the move would hold the old spot
+	RootReportService:Placed(player, root.CFrame, GameClock.now(), from) -- R-064 / R-175: old-spot reports until the move lands are not failures
 	local face: Types.FaceRequestPayload = { look = look } -- R-043: the client owns its root's facing
 	Net.FaceRequest():FireClient(player, face)
 end

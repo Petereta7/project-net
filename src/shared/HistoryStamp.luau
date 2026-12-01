@@ -35,6 +35,13 @@
 -- A report that fails the trust or plausibility check is dropped and counted; after RootReportMaxFails such failures
 -- in a row the player falls back to the server root (reports cleared) until the next trusted report re-anchors it.
 --
+-- R-175 (server placements: auto positions at every rally start, the side swap, a serve spot, parking): `place` resets
+-- the history with the placed root as an accepted report at the placement time. Until the client's move has landed
+-- (its first accepted report after the placement, at most Net.PlacementGrace after it), the client keeps reporting
+-- where it was: a report stamped before the placement, or one within RootTrustDistance of an old spot (the newest
+-- accepted report / the server root before the move) and not of the placed root, is dropped as "pre_placement" (not a
+-- failure: no fallback). After that, an old-spot report is judged like any other (a forged one is untrusted).
+--
 -- Lookups: rootAt(t) interpolates between the two accepted reports around t; past the newest report it holds that
 -- report for up to RootReportFresh (= Net.MaxRewind, A-064) seconds. nil (the caller uses the server's own sample) when there is no report,
 -- t is before the oldest one, the reports around t are more than RootReportFresh apart, or the newest is older.
@@ -57,6 +64,7 @@ export type Limits = {
 	maxFails: number,
 	fresh: number,
 	historySeconds: number,
+	placementGrace: number, -- R-175, s: the longest a placement forgives old-spot reports
 }
 
 export type State = {
@@ -66,9 +74,20 @@ export type State = {
 	fails: number, -- trust / plausibility failures in a row
 	dropped: number, -- every dropped report (any reason), for logs
 	fallbacks: number, -- times this player fell back to the server root
+	placement: Placement?, -- R-175: the open placement grace (nil = none / closed)
 }
 
-export type Reason = "rate" | "future" | "too_old" | "out_of_order" | "untrusted" | "implausible"
+-- R-175: a server placement whose grace is still open.
+export type Placement = { at: number, root: Vector3, oldSpots: { Vector3 } }
+
+export type Reason =
+	"rate"
+	| "future"
+	| "too_old"
+	| "out_of_order"
+	| "pre_placement"
+	| "untrusted"
+	| "implausible"
 
 local function finite(x: number): boolean
 	return x == x and math.abs(x) ~= math.huge
@@ -106,6 +125,7 @@ function HistoryStamp.limits(g: number): Limits
 		maxFails = n.RootReportMaxFails,
 		fresh = n.MaxRewind, -- R-073 fix 4 (A-064): RootReportFresh = MaxRewind, one number
 		historySeconds = n.HistorySeconds,
+		placementGrace = n.PlacementGrace,
 	}
 end
 
@@ -128,10 +148,51 @@ function HistoryStamp.nextSend(nextDue: number?, clock: number, rate: number): (
 	return true, math.max(nextDue + period, clock + period / 2)
 end
 
--- Forget every report (respawn, teleport, fallback). The rate window and the counters stay.
+-- Forget every report (respawn, teleport, fallback) and any open placement grace. The rate window and the counters stay.
 function HistoryStamp.reset(state: State)
 	table.clear(state.reports)
 	state.fails = 0
+	state.placement = nil
+end
+
+-- R-175: the server placed the root at `cframe` at server time `now`. The history restarts with that root as an accepted
+-- report at `now`, and the placement grace opens: `oldSpots` = where the client may still report from (the newest
+-- accepted report before the move, the server root before it; see the header).
+function HistoryStamp.place(state: State, cframe: CFrame, now: number, oldSpots: { Vector3 })
+	local newest = state.reports[#state.reports]
+	local spots = table.clone(oldSpots)
+	if newest then
+		table.insert(spots, newest.cframe.Position)
+	end
+	HistoryStamp.reset(state)
+	table.insert(state.reports, { time = now, cframe = cframe })
+	state.placement = { at = now, root = cframe.Position, oldSpots = spots }
+end
+
+-- R-175: is a report at `pos` (stamped `clientTime`, arriving at `now`) a client that hasn't seen `placement` yet?
+-- Pure; the grace window and closing it are `offer`'s.
+function HistoryStamp.prePlacement(
+	placement: Placement,
+	clientTime: number,
+	pos: Vector3,
+	now: number,
+	limits: Limits
+): boolean
+	if clientTime < placement.at then
+		return true
+	end
+	if now > placement.at + limits.placementGrace then
+		return false
+	end
+	if (pos - placement.root).Magnitude <= limits.trustDistance then
+		return false
+	end
+	for _, spot in placement.oldSpots do
+		if (pos - spot).Magnitude <= limits.trustDistance then
+			return true
+		end
+	end
+	return false
 end
 
 export type Flags = { airborne: boolean?, blockHeld: boolean?, lean: number? }
@@ -246,6 +307,15 @@ function HistoryStamp.offer(
 	if clientTime < now - limits.maxRewind then
 		return drop(state, "too_old", false, limits)
 	end
+	local placement = state.placement
+	if placement then
+		if HistoryStamp.prePlacement(placement, clientTime, root.Position, now, limits) then
+			return drop(state, "pre_placement", false, limits)
+		end
+		if now > placement.at + limits.placementGrace then
+			state.placement = nil
+		end
+	end
 	local t = math.min(clientTime, now)
 	local reports = state.reports
 	local last = reports[#reports]
@@ -262,6 +332,7 @@ function HistoryStamp.offer(
 		return drop(state, "implausible", true, limits)
 	end
 	state.fails = 0
+	state.placement = nil -- R-175: the client's move has landed
 	table.insert(reports, {
 		time = t,
 		cframe = root,

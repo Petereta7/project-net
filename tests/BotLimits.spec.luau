@@ -47,6 +47,7 @@ local PLAYER_KEYS: { [string]: number } = {
 	["Net.OwnRetouchGuard"] = 0.15,
 	["Net.RootReportFutureSlack"] = 0.05,
 	["Net.RootReportMaxFails"] = 6,
+	["Net.PlacementGrace"] = 0.6, -- R-175
 	["Net.RootReportRate"] = 60,
 	["Net.RootReportRateMargin"] = 1.25,
 	["Net.RootReportSlack"] = 0.5,

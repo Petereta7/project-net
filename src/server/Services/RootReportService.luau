@@ -19,7 +19,8 @@
 -- min(clientTime, now)); the start = the player's own accepted report at diveAt, else the server's own sample there
 -- (injected with SetServerRootAt; HistoryStamp.diveStart). The dive comes from TouchService too (SetDiveOf =
 -- PlayerStateService:GetDive; not required here: PlayerStateService -> RoleService -> RootReportService is a cycle).
--- Exits: a respawn (CharacterAdded) and a server teleport (Reset, PracticeService.giveServe) clear the reports; leaving
+-- Exits: a respawn (CharacterAdded, Reset) clears the reports; a server placement (Placed, R-175: PracticeService's
+-- place, RoleService's park) restarts them at the placed root and drops the old-spot reports uncounted; leaving
 -- drops the state. Reports are dropped while the game clock is frozen (TouchService records nothing then either).
 -- A player that falls back to the server root (Config.Net.RootReportMaxFails bad reports in a row) is logged once.
 --
@@ -140,7 +141,18 @@ function RootReportService:SafeUntil(
 	return HistoryStamp.safeUntil(state, from, to, confirmed, tolerance, now)
 end
 
--- Forget `player`'s reports (the server moved the character).
+-- R-175: the server placed `player`'s root at `cframe` at game time `now` (PracticeService's place: auto positions,
+-- the side swap, the serve spot; RoleService's park). `from` = the server root before the move. The history restarts
+-- at the placed root, and the client's reports from the old spot until its move lands are dropped as "pre_placement",
+-- not failures (HistoryStamp.place / prePlacement), so a placement costs no fallback.
+function RootReportService:Placed(player: Player, cframe: CFrame, now: number, from: Vector3?)
+	local state = states[player]
+	if state then
+		HistoryStamp.place(state, cframe, now, if from then { from } else {})
+	end
+end
+
+-- Forget `player`'s reports (a respawn: the new character starts clean).
 function RootReportService:Reset(player: Player)
 	local state = states[player]
 	if state then

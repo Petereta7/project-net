@@ -1348,3 +1348,35 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   fingerprint ca1975f37729). stylua / selene / compile_gate / analyze / rojo ok. Default hash unchanged (bf8c1c09); this changes tests and tools only.
 - **Studio:** none needed (offline tool).
 - **Next for B:** **R-175** (minor, placement fallbacks), then the T-140 / T-141 bot re-baseline once C lands them, or the Q-087 answer.
+
+### R-175 — FIXED: a server placement restarts the root-report history at the placed root and drops the old-spot reports uncounted (`pre_placement`), so it costs no fallback (Coder B)
+- **Pure (`HistoryStamp`):** `place(state, cframe, now, oldSpots)` resets the history and seeds the placed root as an accepted
+  report at `now`. It also opens a placement grace, `{ at, root, oldSpots }`. The old spots are the caller's pre-move server root
+  plus the newest accepted report. `prePlacement(placement, clientTime, pos, now, limits)` returns true in two cases. Case 1: the
+  report is stamped before the placement. Case 2: it arrives within the grace (`now ≤ at + Net.PlacementGrace`, new **0.6 s**) and
+  is within RootTrustDistance of an old spot but not of the placed root. `offer` drops such a report as **`pre_placement`**, which
+  doesn't count as a failure, so it never causes a fallback. The grace closes on the first accepted report (the client's move has
+  landed) or when the window ends. `reset` (respawn, fallback) clears it. Once the grace is closed, an old-spot report goes
+  through the normal trust check.
+- **Wiring:** `RootReportService:Placed(player, cframe, now, from?)` replaces `Reset` in both server teleports:
+  `PracticeService.place` (auto positions at each rally start, the side swap, the serve spot) and `RoleService`'s park. Both capture
+  `from = root.Position` before `PivotTo`. `Reset` is left only for CharacterAdded. `dropReasons` in the stats bridge now shows
+  `pre_placement`.
+- **Rows (`HistoryStamp.spec`, 29 / 29, 6 new):** Config row (PlacementGrace ≥ A's measured 0.4 s and ≤ HistorySeconds). Placement
+  stream at 30 / 60 / 144 fps × stale 0.1 / 0.25 / 0.4 / 0.5 s × delay 0 / 0.1: the in-flight reports and the old-spot reports are
+  all `pre_placement`, with 0 untrusted / implausible / accepted, 0 fails and **0 fallbacks**. `rootAt` reads the placed root
+  meanwhile, every new-spot report is accepted, and the grace is closed. Forged rows: after the client reports the new spot at
+  P + 0.2 (one RTT at lag 0.1), an old-spot report is **untrusted** and counted. With no new report, an old-spot report after the
+  grace is untrusted. A third spot inside the grace is untrusted. The old spots include the newest report when the caller passes none.
+  `prePlacement` table: the edges at the grace end and at the trust distance ±0.01, plus an old spot inside the placed root's trust
+  distance. Mutation row: the old reset-only teleport with the server copy at the new spot at once gives ≥ 14 untrusted and ≥ 2
+  fallbacks, the same as A's Studio row. Wiring row: `from` is captured before `PivotTo`, `Placed` is called after it, and `Reset` is
+  called only in CharacterAdded.
+  **Source mutations (4 of 4 fail a row, restored):** `pre_placement` counted, grace not closed on accept, no grace end, no
+  stamped-before rule. `BotLimits.spec`'s every-Net-number-listed row gets `Net.PlacementGrace` 0.6 (player side, not a bot limit).
+- **Hash:** unchanged. The sim doesn't read HistoryStamp / RootReportService (bots never report).
+- **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (101 s; 198 passed + 2135 cached = 2333; fingerprint 6ddc98f5f178). After the rebase onto A's 71e387a (PerfProbe), I re-ran it → **PASS all 6 checks** (56 s; 82 passed + 2261 cached = 2343; fingerprint 5e28f5559879).
+  The first run (the whole suite, since Config changed) failed only BotLimits' listed-Net row, which is fixed above.
+- **Studio (owed, lane A):** a rally start with auto positions and a side swap, at lag 0 and lag 0.1. Read the `stats` deltas over
+  [placement, +1 s]. Expect **0 untrusted / 0 fallbacks**, with the stale reports under `dropReasons.pre_placement`.
+- **Next for B:** the T-140 / T-141 bot re-baseline once C lands them, or the Q-087 answer.

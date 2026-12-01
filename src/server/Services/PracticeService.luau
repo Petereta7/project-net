@@ -84,8 +84,8 @@ local function moveMachine(z: number)
 end
 
 -- T-131 slice 2b: put `player`'s character at `pos` (root X / Z; the root height comes from its humanoid) looking
--- along `look` (level), still, with the root reports reset (R-064: the reports from before the move would hold the old
--- spot) and the client asked to face `look` too (R-043: the client owns its root and keeps its own facing, so the two
+-- along `look` (level), still, with the root reports restarted at the placed root (R-064 / R-175: the client reports the
+-- old spot until the move lands) and the client asked to face `look` too (R-043: the client owns its root and keeps its own facing, so the two
 -- agree). Returns the root position, or nil when the player has no character.
 local function place(player: Player, root: BasePart, pos: Vector3, look: Vector3): Vector3?
 	local character = player.Character
@@ -95,9 +95,10 @@ local function place(player: Player, root: BasePart, pos: Vector3, look: Vector3
 	end
 	local y = Court.FLOOR_Y + humanoid.HipHeight + root.Size.Y / 2
 	local at = Vector3.new(pos.X, y, pos.Z)
+	local from = root.Position
 	character:PivotTo(CFrame.lookAt(at, at + look))
 	root.AssemblyLinearVelocity = Vector3.zero
-	RootReportService:Reset(player)
+	RootReportService:Placed(player, root.CFrame, now(), from) -- R-175: old-spot reports until the move lands are not failures
 	local face: Types.FaceRequestPayload = { look = look }
 	Net.FaceRequest():FireClient(player, face)
 	return at

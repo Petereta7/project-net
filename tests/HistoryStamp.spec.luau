@@ -786,4 +786,229 @@ return function(test)
 			)
 		end
 	)
+
+	-- R-175: a server placement. The player stood at OLD; at P the server moves the root to NEW (50 studs away). The
+	-- client keeps reporting OLD for `stale` seconds (its move hasn't landed), then reports NEW. The server's history is
+	-- OLD before P and NEW after (worst case for the stale reports once t - MaxRewind passes P).
+	local OLD, NEW = Vector3.new(-20, STAND, 0), Vector3.new(30, STAND, 0)
+	local P = 2
+	local function serverSince(from: number): { Vector3 }
+		return if from < P then { OLD, NEW } else { NEW }
+	end
+	-- Offer a stream at `fps` from `t0` to `t1` at `pos` (clientTime t, arriving at t + delay); counts by outcome.
+	local function stream(
+		s: HistoryStamp.State,
+		pos: Vector3,
+		t0: number,
+		t1: number,
+		fps: number,
+		delay: number
+	): { [string]: number }
+		local out: { [string]: number } = {}
+		for _, t in steps(t0, t1, 1 / fps) do
+			local reason =
+				HistoryStamp.offer(s, t, CFrame.new(pos), t + delay, serverSince(t - L.maxRewind), L)
+			local key = reason or "accepted"
+			out[key] = (out[key] or 0) + 1
+		end
+		return out
+	end
+	local function standing(fps: number): HistoryStamp.State
+		local s = HistoryStamp.new()
+		for _, t in steps(P - 0.5, P - 0.2, 1 / fps) do
+			expect.equal(HistoryStamp.offer(s, t, CFrame.new(OLD), t, { OLD }, L), nil, "standing at OLD")
+		end
+		return s
+	end
+
+	test(
+		"R-175: Config.Net.PlacementGrace covers A's 0.4 s of stale reports, under HistorySeconds",
+		function()
+			expect.truthy(Config.Net.PlacementGrace >= 0.4, "covers 24 stale reports at 60 Hz")
+			expect.truthy(Config.Net.PlacementGrace <= Config.Net.HistorySeconds, "under the history")
+			expect.equal(L.placementGrace, Config.Net.PlacementGrace, "limits carry it")
+		end
+	)
+
+	test(
+		"R-175: after a placement, old-spot reports are pre_placement (uncounted, 0 fallbacks); the new spot is accepted",
+		function()
+			for _, fps in { 30, 60, 144 } do
+				for _, stale in { 0.1, 0.25, 0.4, 0.5 } do -- stale + delay <= PlacementGrace
+					for _, delay in { 0, 0.1 } do
+						local tag = `{fps} fps, stale {stale}, delay {delay}`
+						local s = standing(fps)
+						HistoryStamp.place(s, CFrame.new(NEW), P, { OLD })
+						expect.equal(#s.reports, 1, `{tag}: one seed report`)
+						local seed = HistoryStamp.rootAt(s, P, L)
+						expect.vecNear((seed :: CFrame).Position, NEW, 1e-9, `{tag}: rootAt = placed root`)
+						-- reports stamped before P still in flight at the placement (arrive after it)
+						if delay > 0 then
+							local before = stream(s, OLD, P - delay + 1e-3, P - 1e-3, fps, delay)
+							expect.equal(before.untrusted, nil, `{tag}: in-flight reports not untrusted`)
+							expect.truthy((before.pre_placement or 0) > 0, `{tag}: in-flight = pre_placement`)
+						end
+						local old = stream(s, OLD, P + 1e-3, P + stale, fps, delay)
+						expect.truthy(
+							(old.pre_placement or 0) > 0,
+							`{tag}: stale reports dropped as pre_placement`
+						)
+						expect.equal(old.untrusted, nil, `{tag}: none untrusted`)
+						expect.equal(old.implausible, nil, `{tag}: none implausible`)
+						expect.equal(old.accepted, nil, `{tag}: none accepted`)
+						expect.equal(s.fails, 0, `{tag}: no failures`)
+						expect.equal(s.fallbacks, 0, `{tag}: 0 fallbacks`)
+						local mid = HistoryStamp.rootAt(s, P + math.min(stale, L.fresh), L)
+						expect.vecNear(
+							(mid :: CFrame).Position,
+							NEW,
+							1e-9,
+							`{tag}: the placed root meanwhile`
+						)
+						local t0, t1 = P + stale + 1 / fps, P + stale + 0.3
+						local new = stream(s, NEW, t0, t1, fps, delay)
+						expect.equal(new.accepted, #steps(t0, t1, 1 / fps), `{tag}: NEW accepted`)
+						expect.equal(s.placement, nil, `{tag}: grace closed by the first accepted report`)
+						expect.equal(s.fallbacks, 0, `{tag}: still 0 fallbacks`)
+					end
+				end
+			end
+		end
+	)
+
+	test(
+		"R-175: forged old-spot reports after the move landed (one RTT) or after the grace stay untrusted",
+		function()
+			-- the move landed: the client reported NEW at P + 0.2 (= one RTT at lag 0.1); an OLD report after it is forged
+			local s = standing(60)
+			HistoryStamp.place(s, CFrame.new(NEW), P, { OLD })
+			for _, t in steps(P + FRAME, P + 0.2 - FRAME, FRAME) do -- the server copy at NEW at once (A's row)
+				expect.equal(
+					HistoryStamp.offer(s, t, CFrame.new(OLD), t, { NEW }, L),
+					"pre_placement",
+					"stale OLD"
+				)
+			end
+			expect.equal(s.fallbacks, 0, "0 fallbacks")
+			expect.equal(
+				HistoryStamp.offer(s, P + 0.2, CFrame.new(NEW), P + 0.2, { NEW }, L),
+				nil,
+				"NEW at P + RTT"
+			)
+			local t = P + 0.2 + FRAME
+			expect.equal(
+				HistoryStamp.offer(s, t, CFrame.new(OLD), t, { NEW }, L),
+				"untrusted",
+				"forged OLD after the move"
+			)
+			expect.equal(s.fails, 1, "counted")
+			-- no NEW report ever: OLD is forgiven only until PlacementGrace
+			local g = standing(60)
+			HistoryStamp.place(g, CFrame.new(NEW), P, { OLD })
+			local late = P + L.placementGrace + FRAME
+			expect.equal(
+				HistoryStamp.offer(g, late, CFrame.new(OLD), late, { NEW }, L),
+				"untrusted",
+				"OLD after the grace"
+			)
+			expect.equal(g.fails, 1, "counted")
+			expect.equal(g.placement, nil, "grace closed")
+			-- within the grace, a spot that is neither OLD nor NEW is untrusted as before
+			local f = standing(60)
+			HistoryStamp.place(f, CFrame.new(NEW), P, { OLD })
+			expect.equal(
+				HistoryStamp.offer(f, P + 0.05, at(-20, STAND, 30), P + 0.05, { NEW }, L),
+				"untrusted",
+				"a third spot"
+			)
+			expect.equal(f.fails, 1, "counted")
+			-- the old spots include the newest accepted report even when the caller passes none
+			local n = standing(60)
+			HistoryStamp.place(n, CFrame.new(NEW), P, {})
+			expect.equal(
+				HistoryStamp.offer(n, P + 0.05, CFrame.new(OLD), P + 0.05, { NEW }, L),
+				"pre_placement",
+				"newest report = an old spot"
+			)
+			-- a respawn (reset) ends the grace
+			HistoryStamp.reset(n)
+			expect.equal(n.placement, nil, "reset clears the grace")
+		end
+	)
+
+	test("R-175 pure table: prePlacement", function()
+		local pl: HistoryStamp.Placement = { at = P, root = NEW, oldSpots = { OLD } }
+		local d = L.trustDistance
+		local grace = L.placementGrace
+		local rows: { { any } } = {
+			{ "stamped before P, at NEW", P - 0.01, NEW, P, true },
+			{ "stamped before P, after the grace", P - 0.01, OLD, P + grace + 1, true },
+			{ "OLD at P", P, OLD, P, true },
+			{ "OLD at the grace's end", P + 0.1, OLD, P + grace, true },
+			{ "OLD past the grace", P + 0.1, OLD, P + grace + 1e-3, false },
+			{ "OLD + trust distance", P + 0.1, OLD + Vector3.new(0, 0, d), P + 0.1, true },
+			{ "OLD + trust distance + 0.01", P + 0.1, OLD + Vector3.new(0, 0, d + 0.01), P + 0.1, false },
+			{ "NEW", P + 0.1, NEW, P + 0.1, false },
+		}
+		for _, r in rows do
+			expect.equal(HistoryStamp.prePlacement(pl, r[2], r[3], r[4], L), r[5], r[1])
+		end
+		-- an old spot inside the placed root's trust distance is judged as usual (it may be a real report)
+		local near: HistoryStamp.Placement =
+			{ at = P, root = OLD + Vector3.new(d / 2, 0, 0), oldSpots = { OLD } }
+		expect.equal(
+			HistoryStamp.prePlacement(near, P + 0.1, OLD, P + 0.1, L),
+			false,
+			"OLD near the placed root"
+		)
+	end)
+
+	test(
+		"R-175 mutation: the old reset-only teleport makes the stale reports untrusted and falls back (red)",
+		function()
+			local s = standing(60)
+			HistoryStamp.reset(s) -- before R-175: PracticeService's place called Reset
+			-- A's Studio row: the server copy is at NEW at once (14-24 untrusted, 2 fallbacks per placement)
+			local old: { [string]: number } = {}
+			for _, t in steps(P + 1e-3, P + 0.4, FRAME) do
+				local key = HistoryStamp.offer(s, t, CFrame.new(OLD), t + 0.1, { NEW }, L) or "accepted"
+				old[key] = (old[key] or 0) + 1
+			end
+			expect.truthy((old.untrusted or 0) >= 14, `untrusted {old.untrusted}`)
+			expect.truthy(s.fallbacks >= 2, `fallbacks {s.fallbacks}`)
+			expect.equal(old.pre_placement, nil, "no grace without place")
+		end
+	)
+
+	test(
+		"R-175 wiring: every server placement calls Placed with the root before the move; Reset only on respawn",
+		function()
+			local function code(path: string): string
+				local src = fs.readFile(path)
+				src = string.gsub(src, "%-%-%[(=*)%[.-%]%1%]", "")
+				return (string.gsub(src, "%-%-[^\n]*", ""))
+			end
+			for _, path in
+				{ "src/server/Services/PracticeService.luau", "src/server/Services/RoleService.luau" }
+			do
+				local c = code(path)
+				expect.truthy(
+					string.find(
+						c,
+						"local from = root.Position%s*character:PivotTo%([^\n]*%)%s*root.AssemblyLinearVelocity = Vector3.zero%s*RootReportService:Placed%(player, root.CFrame, [%w.]*%(%), from%)"
+					) ~= nil,
+					`{path}: from before PivotTo, Placed after it`
+				)
+				expect.equal(string.find(c, "RootReportService:Reset", 1, true), nil, `{path}: no Reset`)
+			end
+			local rr = code("src/server/Services/RootReportService.luau")
+			expect.truthy(
+				string.find(rr, "HistoryStamp.place%(state, cframe, now, if from then { from } else {}%)")
+					~= nil,
+				"Placed = HistoryStamp.place"
+			)
+			local _, resets = string.gsub(rr, "RootReportService:Reset%(player%)", "")
+			expect.equal(resets, 1, "Reset only in CharacterAdded")
+		end
+	)
 end
