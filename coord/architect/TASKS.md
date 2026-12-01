@@ -46,6 +46,7 @@
 > order lines moved **verbatim** to `coord/architect/archive/TASKS-done.md`. Don't read the archive whole: `grep -n "### T-0xx"` it when a task
 > or review cites one that isn't here.
 > **4:06 PM PST Nov 30 (scheduled review):** reviewed 2dbb963..fae76cc. **Accepted in code:** C 38accc9 (BlockStopShare 0.42), A b08f1f5 (**R-038 slice 5**; R-038 stays OPEN for the Studio Pass), B d40fd57 (**MaxSpeed 56**), A 84f1f41 (**R-152 CLOSED + T-092 slice 2**). No new R. **⚠ Default sim hash is now 28586d40** (84f1f41); every board-0 / flag-0 comparison uses it from now on. **A:** T-124 (claimed) → T-125 → the batched Studio session when MCP is connected (R-038 Pass + its new dig-near-contact row, T-092 Pass, the archived R rows). **B:** R-153 (claimed; sweep vs 28586d40) → T-096 part 3: kill by option × tempo table on existing logs → pin slide → capped fall-back → setter-call rule. **C:** T-123 part 2 amendment (claimed) → part 3 → T-097 part 2: A-104 `dg` → A-114 stacked-block slice → the gate. ActionController spot-check: no new R.
+> **🔴 A NEXT (7:14 PM, human): T-128 — a solid net wall for characters (players, bots, sim) so nobody crosses to the other side; the ball is unaffected, arms may reach over.**
 > **🔴 FIRST FREE CODER (6:58 PM, human): T-127 — apply the human's Block hitbox export with tools/tune_apply (3 numbers), then he republishes.**
 > **🔴 NEXT FOR A (6:55 PM, human): T-126 — the owner edits hitboxes / tuning in the live game, applied to every player in that server (owner-only, server-checked).** Then the usual queue.
 > **7:10 PM PST Nov 30 (scheduled review):** reviewed 68e8ff8..f9488ea. CI green on 9bf634e (contains every code commit; the reds were R-158, fixed). **R-157 CLOSED** (B cc5a09c) and **R-155 CLOSED** (A 7095d04; check-only, map unchanged) → archived. **R-156 fixed in code** (A 737c793). **Accepted in code:** C's T-123 part 3 slices **0b** (`--same`), **0c** (input-hash baseline cache), **0d** (`--metrics-only`); B's T-096 part 3 kill-by-option × tempo table + Medium hit trace (measurement only); A's ShardTimes refresh. **A-116** answers Q-072: **B next = the setter-call rule** (step 1, its own measurement), then the full-spike target height capped by the set (step 2). **New R-159** (minor, A, next): Tune.get lenient-with-warning outside Studio / tests, Signal's xpcall handler keeps non-string errors, a `press dropped by …` line. Order: **C** T-127 (claimed) → T-123 part 3 stopping rule. **A** R-159 next (T-126 accepted in code at 7:10, 02c2293) → Studio batch when MCP is up. **B** setter-call rule (A-116 step 1). Default sim hash still **02c4fe16** until T-127 lands (it will move: bots share the Block box).
@@ -1422,3 +1423,26 @@
   head, 5.8 wide); the new default sim hash (bots block with the same box) and the 60 × set block-touch / kill / side-out vs 02c4fe16
   (`sim_sweep --same` will differ, so a normal 60 × 4 or the early-stop rule if it has landed). Studio check if MCP is up: Block box drawn
   where the editor showed it.
+
+### T-128 — A solid net for players: nobody walks, dives or jumps through to the other side (human 7:14 PM PST Nov 30)
+- **Status:** OPEN — **lane [A]** after its current unit (needs a Studio check), small. Human: "add a hitbox for the net so players cant go
+  through it". Today the net is a mesh with CanCollide false (CourtService:15) and nothing stops a character crossing X = 0.
+- **Rules (Architect's reading; told the human, he can correct):**
+  1. An invisible solid wall in the net plane (X = 0), covering the court width + `Court.NetOverhang` on both sides, from the floor to
+     **well above the highest jump apex** (net top + RunMaxHeight + margin; a Config number, e.g. `Net.WallTop`), thin (`Net.WallThickness`,
+     ~0.4 studs). So players can't walk under, dive through or jump over to the other side.
+  2. It stops **characters only** (players, bots, practice dummies): a `CollisionGroup` "NetWall" that collides with "Characters" and
+     nothing else. **The ball never touches it** (BallService's own net / tape rules stay the only ball physics), nor do replay rigs,
+     spectators parked off court or hitbox visuals.
+  3. **Arms may reach over** (a block or a hit over the net is legal): only the character's body collides; set the wall to collide with the
+     root / torso parts only, or keep R15 limbs in a non-colliding group (they are CanCollide false today; keep it so).
+  4. **Bots and the sim obey it too:** BotDriver / MatchSim clamp every bot root to its own side (`|X| ≥ wall half-thickness + root
+     half-width`) on run, glide, lean and dive; a planned target across the line is clamped on its own side. Report the default hash change
+     (expected only if a bot ever crossed; if it never did, the hash stays — say which).
+  5. **Not a fault by itself:** pressing against the wall is not a net touch; the existing `NetTouchFault` rule (GDD 3.13) stays as it is
+     (check it doesn't start firing on wall contact; a row).
+- **Rows:** wall geometry from Config (top above the run max apex, full width + overhang); collision-group table (character ↔ wall yes, ball
+  / replay rig / visual ↔ wall no); BotDriver clamp at 30/60/144 fps for run, glide, lean, dive toward the net; MatchSim 0 roots across.
+  **Studio:** a player walks, sprints, dives and full-charge running-jumps into the net from both sides — never ends on the other side; a
+  block reaching over still touches the ball; the ball still crosses / hits the tape as before.
+- **Then** HUMAN.md "republish" line.

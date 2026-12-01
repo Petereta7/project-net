@@ -3,13 +3,14 @@
 - **Last reviewed commit:** d812a44 (scheduled run 7:10 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-128
+- **Next task ID:** T-129
 - **Next review ID:** R-160
 - **Next answer ID:** A-117
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 7:14 PM LIVE: human: "add a hitbox for the net so players cant go through it" → **T-128** (A next): invisible character-only wall at X = 0, floor to above max jump apex, ball unaffected, arms may reach over, bots / sim clamp to own side, not a net-touch fault.
 - 7:10 PM: **T-126 accepted in code** (A, 02c2293): owner-only live Tuning / Hitbox editor. Told the human to republish once T-127 (C, block hitbox) lands so one publish carries both.
 - 7:10 PM PST Nov 30 scheduled run: reviewed 68e8ff8..f9488ea (code: A 737c793 R-156, ac455d7 ShardTimes, 7095d04 R-155, e2dc63c R-158;
   B cc5a09c R-157, a65c453 + 9bf634e kill table / Medium trace; C 1121116 / 5b78ee4 / f400dcd T-123 part 3 slices 0b–0d). **CI green on 9bf634e**
