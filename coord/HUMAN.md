@@ -437,3 +437,7 @@
   yours: Test → Clients and Servers, 2 players, Bots6. In the owner menu set the score to 24-23 and play the point. About 4 s after the
   set ends, both of you (and all bots) should jump to the other half, facing the net, and stay there. Each player should see the other
   one move once, with no slide back. Everything else in the swap passed in Play Solo (see STATUS-A).
+- [ ] (T-132 / Architect, 11:15 PM PST Nov 30) **Auto positions — one question.** Your T-132 rule said "a player can move freely once the
+  serve is tossed". Do you want everyone except the server **held on their spot until the toss** (can't walk / jump / dive; camera and
+  menus still work), or **free to move right after the teleport**? The coders will build "free to move" first (simpler); a hold is one
+  more small slice if you want it. Reply here or in chat: "hold" or "free".

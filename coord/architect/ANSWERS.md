@@ -9,6 +9,14 @@
 - **No freeze until the toss:** agreed — no new frozen state. If the human asks for a hold, it's a later slice (server `canMove` gate released at the toss, with exits on every path).
 - **Libero:** no special serve rule; a locked libero takes the back-row middle's slot through reconcileRoster.
 - **Fold in (log text only):** A's 2b Studio note — the roster prints say "team A" while the humans are on side B; print "Team 1" / "Team 2" (`MatchFlow.teamName`).
+- **Addendum (11:15 PM PST Nov 30, scheduled run):** (a) **R-163** (bumped human takes the slot the lock left) goes into slice 2 (same
+  file) unless done before. (b) The hold: T-132 quotes the human's "a player can move freely once the serve is tossed", which reads like a
+  hold until the toss. Asked him in HUMAN.md; **until he answers, build slice 2 without a hold** as above. If he says yes, it's slice 2b:
+  everyone but the server held (walk / jump / dive; camera, menus and the call wheel live), `NetPosHold` = the hold's end time (placement +
+  `Match.HoldMax` 8 s, TuneList) cleared at the accepted toss, gated per frame through the T-107 movement path with its own owner, exits
+  table (toss, HoldMax, rally abort / mode off, leave, respawn, Spectator, swap, practice change, AutoPositions off) and ±3-frame rows at
+  30 / 60 / 144 fps for a key held across the toss. (c) Libero note: NCAA / USA Volleyball let the libero serve in one rotation; FIVB
+  doesn't. "May serve" stays (simpler); only the human can change it.
 
 ### A-120 — Q-076 (T-136 part 2: called spot depth, fall-back order, the part 1 hook) — **agreed on all three, as proposed** (10:29 PM PST Nov 30, live check-in)
 - **Depth:** Quick at `Formations.MiddleNetDistance` (4), Medium / High at `Formations.PinNetDistance` (7), lateral clamped to the pins' line — matches the human's "along the net, never deep". Keep `SetCall.depth` as the one place to change it.

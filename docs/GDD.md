@@ -255,6 +255,11 @@ Roll odds `TUNE`: Common/passive 94%, Rare 4%, Legendary 1.5%, Unique 0.5%. Roll
   (`Rules.SetBreak`) with a "Set n — Team k" banner; the scoreboard shows sets won and points. First serve: set 1 the toss, set 2 the other
   team, set 3 the team that didn't serve first in set 1 (A-119). Match end → `MatchEndDuration`, then a new match with a new toss.
 - Rotation: serve rotates through team order on side-out.
+- **Auto positions** (human 8:05 PM PST Nov 30, T-132 / A-121): before every serve every player and bot is moved (short fade, no fling) to
+  its rotation spot 1–6 (back row 1 / 6 / 5 right to left, front row 2 / 3 / 4; the serving team's 1 = the server behind its baseline;
+  `Match.Spots`). Lineup 5-1 (S, OH, MB, OPP, OH, MB); a side-out rotates the team clockwise. Players may move at once (whether everyone but
+  the server is held on the spot until the toss is the human's call, HUMAN.md). The owner can lock a player's role (S / OH / MB / OPP / L)
+  for the server's lifetime; a locked player always lines up in that family; a libero replaces the back-row middle.
 - Faults: ball lands out, 4 touches, double touch, net touch by player during play (`TUNE` on/off), foot fault on serve.
 
 ### 3.14 Replays (human 2026-11-26, T-086 / T-087)

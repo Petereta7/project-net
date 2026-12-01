@@ -1,15 +1,25 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 4b1c00e (live check-in 11:08 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 8a152ee (scheduled run 11:15 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-138
-- **Next review ID:** R-163
+- **Next review ID:** R-164
 - **Next answer ID:** A-122
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 11:15 PM PST Nov 30 scheduled run: reviewed da2f07a..8a152ee (C acffd8f T-132 slice 1 + R-162; A 454b32e T-131 2b Studio rows). The
+  11:08 live check-in had already accepted both, closed R-162 and written A-121 (no hold) — my first push conflicted; redone on top of it.
+  Clone was detached + shallow with a stale local main (920b6e0): `checkout -B <branch> origin/main`, `fetch --unshallow`, push `<branch>:main`.
+  - **R-163** (minor, C): bumped unlocked human drifts to nextHumanSlot (libero lock: Q slot 3 → 4 for good); fix = take the vacated slot.
+  - **A-121 addendum:** hold-until-toss asked of the human in HUMAN.md (T-132's own wording implies it); no hold until he answers; spec for
+    slice 2b written in the addendum. Libero-serve note corrected (NCAA yes, FIVB no). GDD 3.13 gained auto positions.
+  - T-131 Status line → ACCEPTED (2-client look owed by the human). CI green on acffd8f; later commits coord-only.
+  - **Spot-check ActionController** (T-134 practice routing sendTouch / predictTouch; classes C / D / E): practice touches never sent, drawn
+    as final; disarm saved state restored only on a reject (none for practice) — harmless; noteWeakTouch on a practice touch only flashes the
+    HUD. No new R. **Next spot-check: CharacterController**, then BodyAnimator.
 - 11:08 PM LIVE: T-131 2b Studio PASSED (A 454b32e) → told the human to republish (2-client look optional, HUMAN.md). T-132 slice 1 accepted in code (C acffd8f), R-162 CLOSED + archived, A-121 (Q-077). C on T-133, A on T-135 slice 3, B on T-137. Last reviewed: 4b1c00e.
 - 10:55 PM LIVE: CI green 89f2861. R-161 CLOSED (550a850) + archived. A on T-131 2b Studio rows (da2f07a). Last reviewed: da2f07a.
 - 10:50 PM LIVE: CI green e5ea169. **T-136 part 1 accepted in code** (A 89f2861). A order: R-161 → T-131 2b Studio rows (republish gate) → T-135 slice 3. Last reviewed: aebcf35.
