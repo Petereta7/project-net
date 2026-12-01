@@ -1,0 +1,3 @@
+Block.BoxUp = 0.2 -- was 3.2
+Block.Height = 6.8 -- was 3
+Block.Width = 5.8 -- was 4.6

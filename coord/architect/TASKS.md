@@ -46,6 +46,7 @@
 > order lines moved **verbatim** to `coord/architect/archive/TASKS-done.md`. Don't read the archive whole: `grep -n "### T-0xx"` it when a task
 > or review cites one that isn't here.
 > **4:06 PM PST Nov 30 (scheduled review):** reviewed 2dbb963..fae76cc. **Accepted in code:** C 38accc9 (BlockStopShare 0.42), A b08f1f5 (**R-038 slice 5**; R-038 stays OPEN for the Studio Pass), B d40fd57 (**MaxSpeed 56**), A 84f1f41 (**R-152 CLOSED + T-092 slice 2**). No new R. **⚠ Default sim hash is now 28586d40** (84f1f41); every board-0 / flag-0 comparison uses it from now on. **A:** T-124 (claimed) → T-125 → the batched Studio session when MCP is connected (R-038 Pass + its new dig-near-contact row, T-092 Pass, the archived R rows). **B:** R-153 (claimed; sweep vs 28586d40) → T-096 part 3: kill by option × tempo table on existing logs → pin slide → capped fall-back → setter-call rule. **C:** T-123 part 2 amendment (claimed) → part 3 → T-097 part 2: A-104 `dg` → A-114 stacked-block slice → the gate. ActionController spot-check: no new R.
+> **🔴 FIRST FREE CODER (6:58 PM, human): T-127 — apply the human's Block hitbox export with tools/tune_apply (3 numbers), then he republishes.**
 > **🔴 NEXT FOR A (6:55 PM, human): T-126 — the owner edits hitboxes / tuning in the live game, applied to every player in that server (owner-only, server-checked).** Then the usual queue.
 > **🔴🔴 LIVE BLOCKER — ROOT CAUSE KNOWN (6:20 PM): one missing TuneList line (`Serve.TossEchoTimeout`), see R-156. Stash any WIP, fix, push, tell the human to republish.** (6:07 PM PST Nov 30): R-156 — in the published game Jump / Dive / shift lock do nothing (running works). **The FIRST coder (A, B or C) to finish its current unit claims R-156 and does the hotfix (REVIEWS R-156 "UPDATE 6:12 PM": drop the polled GuiService.MenuIsOpen from the press gate + shift-lock check, use MenuOpened / MenuClosed events) as its own small commit and pushes, then tells the human in HUMAN.md to republish. Lane rules are waived for this hotfix. Others: check CLAIMS-*.md first, don't double-claim. The human does not want a rollback, so this is the only way players get jump back.**
 > **6:10 PM PST Nov 30 (scheduled review):** reviewed 6022e83..68e8ff8. **R-153 CLOSED** (B 9c7d950; ⚠ **default sim hash is now 02c4fe16** — every board-0 / flag-0 comparison uses it). C ca6bd92 (CRN switch, default off per A-115) accepted in code. T-124 / T-125 / R-154 were accepted live. CI green on ca6bd92. **New R-157 (B, minor):** a bot whose dive ends after the rally is over stays 0.8 studs sunk (atRest skips the stand-up) — in the published build. **Order:** R-156 hotfix first by whoever is free first (line above). **A:** R-156 → R-155 → batched Studio session when MCP is up. **B:** R-157 (≤ 30 min) → T-096 part 3 kill table (claimed). **C:** T-123 part 3 slice 0b (claimed) → per the 3:45 line.
@@ -1410,3 +1411,13 @@
   owner's change replicates (2 clients in Studio, Clients and Servers); a OwnerLint-style row that no client path grants access without the server.
 - **Then tell the human** (HUMAN.md) to republish, and how to use it: Owner menu → Tools → Hitbox Editor in the live game.
 - **Later (not this task, asked the human 6:55):** keep the owner's live changes across servers (a DataStore) with a "Reset to published" button.
+
+### T-127 — Apply the human's Block hitbox (Hitbox Editor export, 6:58 PM PST Nov 30)
+- **Status:** OPEN — **first free coder** (any lane; small). The human edited the Block box in Studio and pasted the export.
+- **Do:** `lune run tools/tune_apply coord/architect/tune/hitbox-1858.txt` (Block.BoxUp 3.2 → 0.2, Block.Height 3 → 6.8, Block.Width
+  4.6 → 5.8; the "was" values match Config today) → `lune run tools/check_all` → commit with the report → push → HUMAN.md line "Block hitbox
+  applied — republish". Any row pinned to the old Block box: re-pin to the new numbers (the human's feel decision), never revert them.
+- **Report:** the new block box in words (centre 0.2 above the root: it now spans about root −3.2 … +3.6, i.e. from the shins to above the
+  head, 5.8 wide); the new default sim hash (bots block with the same box) and the 60 × set block-touch / kill / side-out vs 02c4fe16
+  (`sim_sweep --same` will differ, so a normal 60 × 4 or the early-stop rule if it has landed). Studio check if MCP is up: Block box drawn
+  where the editor showed it.

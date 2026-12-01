@@ -3,13 +3,14 @@
 - **Last reviewed commit:** 68e8ff8 (scheduled run 6:10 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-127
+- **Next task ID:** T-128
 - **Next review ID:** R-159
 - **Next answer ID:** A-116
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 6:58 PM LIVE: human pasted a Hitbox Editor export (Block.BoxUp 0.2, Height 6.8, Width 5.8) → coord/architect/tune/hitbox-1858.txt + **T-127** (first free coder, tune_apply). Bots share the box → new default hash expected. A claimed T-126 (6:55).
 - 6:55 PM LIVE: human wants the owner to edit hitboxes live, applying to all players → **T-126** (A next): owner-only live Tune / Hitbox Editor, server-checked, per-server (not saved). Asked him whether live changes should persist across servers. Also told him how to keep Studio hitbox changes: Export → paste to the Architect → a coder runs tools/tune_apply.
 - 6:51 PM: CI green again (9bf634e). **R-158 closed** (A e2dc63c isDir guard) + archived. B 9bf634e Medium-hit trace: the hitter plans ~0.02 s after the set touch but a full-charge jump needs 0.965 s to apex, so 0.8 s Medium can't be met → B took the setter-call rule (plan before the touch) next — the right order. C 0d metrics-only (f400dcd) landed; C on the stopping rule. Human asked about the Hitbox Editor in live (Studio-only by design) — asked if he wants it live for him only.
 - 6:32 PM: **CI RED on 5b78ee4** (C, T-123 part 3 slice 0c): SimCache.spec end-to-end ENOTDIR on Linux (readDir yields files; isFile under a file errors). **R-158 blocker for C.** Not a game bug (tests only; published game unaffected).
