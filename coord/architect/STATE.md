@@ -22,8 +22,7 @@
   - ca6bd92: no src change; CRN travels as explicit crn=0|1 in extra, header field only when on (old hashes kept). Nit not raised:
     SimSweep.luau:14 comment says "for every sweep unless --crn 0" but DEFAULT_CRN = false (tell C if it touches the file again).
   - **R-156 fact-check** (GuiService docs, 2026-11-24): MenuIsOpen = "any menu of CoreGui is open"; MenuOpened / MenuClosed = Esc menu
-    only → supports the event-flag hotfix; added to R-156: print both values in the diagnostics line. No coder has claimed R-156 yet at
-    6:10 (A's last claim ShardTimes 17:51). The human still owes: which workaround fixed it, and a republish once the hotfix lands.
+    only → the property is broader than R-135 meant (not the cause: the live check-in's 6:16 update says Play Solo is broken too; A claimed R-156 at d7f2520 and debugs it in Studio); added to R-156: print both values in the diagnostics line. The human still owes: which workaround fixed it, and a republish once the hotfix lands.
   - **Spot-check BodyAnimator (dive path, with R-153):** diveLift lifts a remote rig's dive pose by standing hip × 0.4 assuming the
     Humanoid sits lower; for anchored bots that was 0.8 too high before R-153 and is right now. The lift stops when the dive state ends,
     which is what exposes R-157. No other new R. **Next spot-check: TouchService**, then ServeService. (Next run: also look at the R-156

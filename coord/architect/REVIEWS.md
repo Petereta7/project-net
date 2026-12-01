@@ -66,7 +66,7 @@
 - **Docs fact-check (scheduled run 6:10 PM, create.roblox.com GuiService reference, updated 2026-11-24):** `MenuIsOpen` = "Returns `true`
   if **any menu of CoreGui** is open" — no list of which menus count. `MenuOpened` / `MenuClosed` = "Fires when the user opens / closes the
   Roblox CoreGui **escape menu**". So the polled property is documented as broader than the Esc menu R-135 meant to gate; the events are
-  exactly the Esc menu. This supports the hotfix (flag from the events, not the property). No public report of a stuck-true value was found
+  exactly the Esc menu. (Written before I saw the 6:16 Studio repro: with Play Solo broken too, this does **not** make MenuIsOpen the cause; it only says the polled property is broader than R-135 meant, so keep the event flag as part of the full fix.) No public report of a stuck-true value was found
   (the one DevForum bug is the reverse: a visible report menu with MenuIsOpen false), so **still print the value in the diagnostics line**
   (`coreMenu=<MenuIsOpen> escFlag=<event flag>`) so the next live session proves which gate it was. Initialise the event flag to false at
   Start (a client that joins with the menu open just gets one press through, harmless) and clear it on CharacterAdded too (class D).
