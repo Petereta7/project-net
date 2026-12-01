@@ -54,6 +54,7 @@
 > **4:06 PM PST Nov 30 (scheduled review):** reviewed 2dbb963..fae76cc. **Accepted in code:** C 38accc9 (BlockStopShare 0.42), A b08f1f5 (**R-038 slice 5**; R-038 stays OPEN for the Studio Pass), B d40fd57 (**MaxSpeed 56**), A 84f1f41 (**R-152 CLOSED + T-092 slice 2**). No new R. **⚠ Default sim hash is now 28586d40** (84f1f41); every board-0 / flag-0 comparison uses it from now on. **A:** T-124 (claimed) → T-125 → the batched Studio session when MCP is connected (R-038 Pass + its new dig-near-contact row, T-092 Pass, the archived R rows). **B:** R-153 (claimed; sweep vs 28586d40) → T-096 part 3: kill by option × tempo table on existing logs → pin slide → capped fall-back → setter-call rule. **C:** T-123 part 2 amendment (claimed) → part 3 → T-097 part 2: A-104 `dg` → A-114 stacked-block slice → the gate. ActionController spot-check: no new R.
 > **11:15 PM PST Nov 30 (scheduled review):** reviewed da2f07a..8a152ee (agrees with the 11:08 live check-in). CI green on acffd8f. New **R-163** (minor, C, fold into T-132 slice 2): a libero / S / OPP lock that bumps an unlocked human sends it to R-056's next slot for good (hand trace: Q slot 3 → 4); take the slot the lock left. **A-121 addendum:** the hold-until-toss question went to the human (HUMAN.md); no hold until he answers. GDD 3.13 gained auto positions. ActionController spot-check (T-134 practice routing): no new R. Order unchanged: **C** T-133 → T-132 slice 2; **A** T-135 slice 3 → T-132 role-lock UI → Studio batch; **B** T-137 → T-096 part 3 step 3.
 > **1:10 AM PST Dec 1 (scheduled review):** reviewed d2e5ed3..72ac085. **T-132 slice 2 accepted in code** (C 92241be, CI green) and **R-163 CLOSED** + archived. No new R. CharacterController spot-check (now that every human is teleported each rally start): no new R. **R-164 CLOSED** (A 72ac085, landed mid-run, CI green: sideways catch-up part gone in 2 drawn frames, drawn clock untouched; nit about the TuneList max in the archive entry; Studio capture → owed batch). **A:** the Studio batch (now incl. T-132 slice 2's rows + R-164's capture; Studio was in Play at A's commit, maybe the human's session — don't stop his session). **B:** Bot.JumpSet → 1 + new default hash → T-096 part 3 step 3. **C:** T-123 part 3 stopping rule.
+> **7:47 AM PST Dec 1 (live, human):** 🔴 **T-140 ball 30 % slower** (same arcs, 1.43× the time; one `Ball.TimeScale` knob, owner-editable live). **C next** (before T-139 part 2), B re-baselines bots right after, A's Studio look batched with T-139. **T-135 ACCEPTED** (ball-physics editor complete).
 > **7:44 AM PST Dec 1 (live, human):** 🔴 **T-139 frame stutters in the live game** — **A:** after the R-172 Studio row (republish gate), part 1 (PerfProbe + Studio runs, client + server). **C:** part 2 (per-minute perf lines in the live recording) next, ahead of more sim work. Measure first, fix at the cause.
 > **7:40 AM PST Dec 1 (live):** **R-172 step 2 fixed in code** (B 221728b; CI running) — trust check passes within RootTrustDistance of the accepted dive's deterministic lunge point (anchored on the player's own accepted report at diveAt, else the server sample; window Duration + MaxRewind), plausibility unchanged after it; forged-path rows hold. **R-174 CLOSED** (A cc12529) + archived; T-138's Bots6 load row done (12 bots, 21 rallies, same commit). **A next = the R-172 Studio stats row** (sprint dives at lag 0 / 0.1: 0 untrusted / 0 implausible / 0 fallbacks, `dropReasons` read back) — it gates the human's republish of T-129.
 > **7:27 AM PST Dec 1 (live, human):** auto positions = **"free"** (A-121): no hold-until-toss slice; T-132 slice 2 as built stands.
@@ -1563,6 +1564,24 @@
   validation (type / rate limit / team / malformed); target = net-line point at the caller's lateral, clamped; tracking until the touch then
   lock; part 2: bot setter sets the called tempo to the called spot within 0.5 studs, fallback rule, team-private. Studio (A): hold C, the
   wheel, each third, a bot setter delivers Quick / Medium / High to you while you move along the net.
+
+### T-140 — The ball travels 30 % slower: same paths, more time (human 7:47 AM PST Dec 1)
+- **Status:** OPEN (lane **C** next — before T-139 part 2 and sim work; **B** re-baselines the bots right after)
+- **Human:** "make the ball travel 30 percent slower". **Architect's reading (told to the human, he can correct it):** every ball flight takes
+  1 / 0.7 ≈ 1.43× as long, but lands in the **same place on the same arc** — a slower game, not shorter shots. (Only lowering speeds would make
+  every spike / set / pass fall short.)
+- **How (one knob, physics layer):** `Config.Ball.TimeScale = 0.7` (TuneList, owner-editable live; 1 = today). With linear drag, scaling time by
+  s keeps the path exactly when launch velocity × s, gravity × s², drag × s. Apply it **once**, where a ball's flight is built / stepped
+  (Trajectory / BallSim / TouchMath builders, the serve toss, net bounces, float window), not per caller. Every **time** in Config that is "how long
+  the ball takes" (Set tempo times Quick / Medium / High, float window, serve toss timings, anything solved against flight time) scales by 1 / s
+  through one helper, so set shapes and tempo heights stay the same; speed caps (Spike / Set / Serve Max / Min speed) scale by s. **Not scaled:**
+  characters (jump, run, dive, charge times, reaction) — that is the point: players and bots get more time.
+- **Rows:** for every touch kind and the toss: path at s 0.7 = path at s 1 point-for-point at t / s (≤ 0.01 studs), landing identical, flight
+  time ×1/0.7 (+ mutation: speed-only scaling caught as a short landing); tempo heights unchanged; TuneList / owner live edit of TimeScale
+  round-trips; BallPhysicsEdit readout shows the new times. MatchSim: new default hash stated; flag-0 `--same` is expected to differ (say so).
+- **Bots (B, right after):** they plan through the same physics, so they adapt; re-run the phase standard on the new default (side-out / kill /
+  dig vs the old) and report — no handicap, PERFECT BOTS. Fix any planner time literal the rows expose.
+- **Studio (A, batch with T-139):** a rally at s 0.7: serve, pass, set, spike look 30 % slower, same landings; the ball-physics editor readout.
 
 ### T-139 — Frame stutters in the live game: measure where they come from, then fix at the cause (human 7:42 AM PST Dec 1)
 - **Status:** OPEN (lane A part 1 = client + Studio, right after the R-172 Studio row; lane C part 2 = server + live, next after A-124 (b) — ahead of other sim work)
