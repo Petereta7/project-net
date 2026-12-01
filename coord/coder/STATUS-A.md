@@ -2501,3 +2501,50 @@ back to 0 (read back on both sides), Studio back in Edit. Console: 0 errors (the
 - **Checks:** `lune run tools/check_all` → `PASS: all 6 checks (117 s; step 4 local; cache + affected 55 of 215 specs)`, test_all 547
   passed + 1761 cached = 2308. No sim code touched (no hash change).
 - **Next for A:** R-038's A-112 dig row if still owed. Otherwise the next owed Studio rows.
+
+### R-038 A-112 dig row + R-168 Studio rows — PASSED (Coder A)
+One Play Solo on 3e22fac's code (Rojo synced: Edit `TouchMath` has `serveFootFault`, Edit `Config` 135666 bytes = the repo file). The input lock was ON
+for the whole session (read back true) and OFF at the end (read back false). The character was moved only by InputInject and by root placement on the client.
+`IncomingReplicationLag` was 0.1 for the lag rows and back to 0 at the end (read back 0). The temporary harness (a RemoteEvent `DigGoRemote` and the client
+folder `DigHarness`) was destroyed before Stop. Play stopped; Studio is back in Edit. No code changed.
+- **R-038 / A-112 dig row: a defender touch 3–5 studs from `contactPos`, just after the pick.** In Play Solo the only human is the hitter, so the
+  defender is a bot. Bots1 mode, `autoserve` false, Bot1 `passive`, placed at (1.5, 3, 0) facing −X. `BotDebug jump` (charge 1, block) was timed
+  so the bot is near its apex when the freeze starts. The bot is held through the freeze (`Stillpoint bots held: 1 (max drift 0.0000)`).
+  The human stood at (−3.5, 3, 0) facing +X. `BallDebugLaunch` "Set" went (−16, 4, 0) → (−3.5, 19, 0) in 1.0 s. Jump was held 0.5 s, and `Technique1`
+  was pressed when the drawn ball was ≤ 3 studs from root + 2.5. 0.35 s into the freeze the client fired `Net.StillpointPick` at (24, 0, 0) (a blue
+  cell). The server resolved the defender's touch on the pick path (BlockResolve, "late"). That is a block / wipe, not a ground dig: the pick
+  path 3–5 studs from contactPos is 17.8–18.1 studs up, out of reach of a ground dig. This is the closest Play Solo setup to the row.
+
+  | lag | server touch | entry vs contact | dist. from contactPos | client: pick → touch path | drawn ball after the unfreeze |
+  |---|---|---|---|---|---|
+  | 0 | Block (−0.45, 18.08) | +0.035 s | 4.85 | arrives 0.031 s after the pick path | advanced 2.28 studs, reverses 1.84 short of the block point, then on the block path (steps ≤ 1.97/frame); `Remote Block: catch-up 2.43` |
+  | 0 | Block (0.05, 17.78) (bot at x 2, calibration) | +0.039 s | 5.43 | same frame order | same shape; `catch-up 2.48` |
+  | 0.1 | **Wipe** (−0.45, 17.90), v_out (96.3, 34.7) | +0.031 s | 4.03 | 0.015 s after the pick path | forward only to the wipe path (catch-up 14.46, steps ≤ 4.92/frame vs ~1.7 for the path's own), landed OUT side B as the server's |
+  | 0.1 | Block (−0.45, 17.80) | +0.030 s | 3.88 | 0.016 s after | advanced 0.55 stud, then onto the block path (catch-up 9.14, steps ≤ 3.79/frame) |
+  | 0.1 | Block (−0.45, 17.89) | +0.031 s | 3.86 | 0.030 s after | advanced 2.97 studs, then onto the block path (catch-up 9.46, steps ≤ 4.07/frame) |
+
+  On every trial the drawn ball stays on `contactPos` for the whole freeze (step 0.000, root anchored at the `Net.Freeze` `hitterRoot` to 0.00). It
+  never goes back toward the hitter before the touch path arrives: the only "back" step is the turn onto the block path, which is a real reversal,
+  and the largest was 0.12 stud. Each touch path is drawn from where the ball is, with the R-072 catch-up. No snap, no hold stuck after the touch, and the
+  landing matches the server's (`Ball landed IN side A at (−21.5, …)` / `OUT side B at (78.9, …)`).
+  **Note, not a fail:** at lag 0.1 the pick itself still releases with `Freeze released: ball blends 16.15–18.27 studs back to its path` (known from
+  d3aa917: the pick path reaches the hitter one way late). The touch path then arrives 0.015–0.03 s later, so the ball turns before it has drawn the
+  3–5 studs up to the blocker's hands. The drawn ball turns 0.85–3.6 studs short of the block point, so the hitter sees it bounce off air near the
+  hands. A cosmetic consequence of the release catch-up; no R proposed (it is the same R-072 trade).
+  Server: 0 errors. The rejected / timeout / pick exits were covered in d3aa917; this row adds only the touch-after-pick case.
+  **R-038 now owes only the 2-client look (the human's).**
+- **R-168 (foot-fault serve prediction) at lag 0.1, Serve practice:**
+
+  | row | client lines | drawn ball |
+  |---|---|---|
+  | floater, root x −50 (inside) | `Foot fault predicted (root x -50.00, last grounded x -50.00)`, `Predicted foot fault drop`, server `Serve fault: foot_fault`, **`Reconcile Toss: correction 0.000 studs`** (no "(another touch won)"), `Touch rejected Serve: foot_fault` | never past x −48.70; it drops straight and lands where the server says (−48.70, 0.75, 1.71). No 31-stud snap (b41bf32's 31.114 is gone) |
+  | jump serve, took off at x −37.98 (inside) | `Foot fault predicted (root x -37.98, last grounded x -37.98)`, `Reconcile Toss: correction 0.000`, `Touch rejected Spike: foot_fault` | max x −36.36 (the toss's own drift), no serve path drawn |
+  | floater from x −64 (behind the line, legal) | `Serve buffered`, `Predicted Serve`, **`Reconcile Serve: correction 0.000 studs`** | served normally to (52.90, 0.75, 1.67); max step 2.4 / frame |
+
+  The toast itself wasn't captured; the `Foot fault predicted` line comes from the same branch. One jump-serve try missed the toss (I jumped in place
+  while the jump toss drifts +13.8 studs/s), so the server logged `missed_toss`, as it should; it was retried with the root moved under the toss. **R-168's Studio row passes.**
+- **Console:** 0 errors. Only the known `rbxassetid://203785492` / DataStore lines, and one `RootReport … fell back to the server root` after
+  the first placement.
+- **Next for A:** no lane-A item is left in the 6:10 order. Next are owed Studio rows as they land (R-172's trust decision, Q-085 follow-ups), else IDLE.
+- **Checks:** `lune run tools/check_all` → `PASS: all 6 checks (35 s; step 4 local; cache + affected 4 of 216 specs)`, test_all 169 passed +
+  2138 cached + 6 unaffected = 2313. Report only, no code changed.
