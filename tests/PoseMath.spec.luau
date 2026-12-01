@@ -740,10 +740,13 @@ return function(test)
 	-- T-139 step 2 (a): the table-free legIK returns exactly (==, not near) what the old table version did, over both
 	-- sides, tilted / turned roots, held hip yaw (and none), bent / straight knees, in-range, out-of-reach and
 	-- limit-hitting targets. Mutation: the reference with a 1.1e-6 damping differs somewhere on the same grid.
+	-- A-134: PoseMath.legIK is now the plain-number version (the A-134 rows below); step (a)'s CFrame legIK lives on
+	-- verbatim in tests/PoseRefLegs, and this row keeps proving it against the table version.
 	test(
 		"T-139 legIK: bit-identical to the pre-step-2 table version (and the grid catches a 1.1e-6 damping)",
 		function()
 			local LegIKRef = require("./LegIKRef")
+			local PoseRefLegs = require("./PoseRefLegs")
 			local holds = {
 				PoseMath.expand(Config.Anim.Poses.Stance),
 				PoseMath.expand(Config.Anim.Poses.Ready),
@@ -772,12 +775,12 @@ return function(test)
 				for ri, rot in rots do
 					for _, side in { "Left", "Right" } do
 						local hip, knee = hold[side .. "Hip"], hold[side .. "Knee"]
-						local base = PoseMath.legVector(side, rot, hip, knee, THIGH, SHIN)
+						local base = PoseRefLegs.legVector(side, rot, hip, knee, THIGH, SHIN)
 						local targets = table.clone(deltas)
 						table.insert(targets, base * 2) -- out of reach: ends straight / at a limit
 						for di, d in targets do
 							local target = if di == #targets then d else base + d
-							local a1, a2, a3 = PoseMath.legIK(side, rot, hip, knee, THIGH, SHIN, target)
+							local a1, a2, a3 = PoseRefLegs.legIK(side, rot, hip, knee, THIGH, SHIN, target)
 							local r1, r2, r3 = LegIKRef.legIK(side, rot, hip, knee, THIGH, SHIN, target)
 							local where = `hold {hi} rot {ri} {side} target {di}`
 							expect.equal(a1, r1, where .. " hip pitch")
@@ -795,6 +798,175 @@ return function(test)
 			end
 			expect.equal(n, 3 * 3 * 2 * 7, "cases")
 			expect.truthy(mutated > 0, `a 1.1e-6 damping changes some case (changed {mutated} of {n})`)
+		end
+	)
+
+	-- A-134: the plain-number leg maths (legIK / legVector / footSpacing / footPlant) against the CFrame chain they replace
+	-- (tests/PoseRefLegs, the 2f6bef7 code), in the same process, on a seeded grid (an LCG, so the cases are the same on
+	-- every OS): random hip / knee angles with knee roll and hip yaw, tilted / turned roots, in-reach, limit-hitting and
+	-- out-of-reach targets. legVector / footSpacing <= 1e-5 stud. legIK, where the CFrame solve converges (stops on its
+	-- 1e-5-stud miss): the new one lands within 2e-5 stud too and within 0.005 deg (that stop leaves ~3e-4 deg of slack per
+	-- joint, more near a straight leg, so 1e-4 deg is below the solver's own precision: Linux lune shows 0.0025). Where it
+	-- doesn't (8 Gauss-Newton steps end on a limit or short of an unreachable target) the end
+	-- point is not stable even for the CFrame code: a 1e-7-stud nudge on the target moves it by up to degrees (Q-092). So
+	-- there the row asks for the same quality instead: the mean miss is no worse (+ 1e-3 stud) and the largest change in
+	-- miss is within 2x what the nudge alone does to the CFrame solve.
+	local function lcg(seed: number): (number, number) -> number
+		local state = seed
+		return function(lo: number, hi: number): number
+			state = (state * 1103515245 + 12345) % 2147483648
+			return lo + (hi - lo) * state / 2147483648
+		end
+	end
+
+	test(
+		"A-134 legIK / legVector vs the CFrame copy: 0.005 deg on converged solves, same quality elsewhere",
+		function()
+			local PoseRefLegs = require("./PoseRefLegs")
+			local rnd = lcg(134)
+			local nudge = lcg(99)
+			local worstConv, worstConvAt, worstLeg, worstConvMiss = 0, "", 0, 0
+			local n, converged, outOfReach, atLimit = 0, 0, 0, 0
+			local sumNew, sumRef, worstDMiss, worstNudgeDMiss = 0, 0, 0, 0
+			local function miss(side, rot, yaw, p1, p2, p3, target): number
+				local at = PoseRefLegs.legVector(
+					side,
+					rot,
+					{ pitch = p1, roll = p2, yaw = yaw },
+					{ pitch = p3 },
+					THIGH,
+					SHIN
+				)
+				return (target - at).Magnitude
+			end
+			for i = 1, 600 do
+				local side = if i % 2 == 0 then "Left" else "Right"
+				local rot =
+					CFrame.Angles(math.rad(rnd(-40, 40)), math.rad(rnd(-40, 40)), math.rad(rnd(-20, 20)))
+				local hip = {
+					pitch = rnd(-30, 100),
+					roll = rnd(-20, 40),
+					yaw = if i % 3 == 0 then nil else rnd(-30, 30),
+				}
+				local knee = { pitch = rnd(-120, 0), roll = if i % 4 == 0 then rnd(-5, 5) else nil }
+				local base = PoseMath.legVector(side, rot, hip, knee, THIGH, SHIN)
+				local ref = PoseRefLegs.legVector(side, rot, hip, knee, THIGH, SHIN)
+				worstLeg = math.max(worstLeg, (base - ref).Magnitude)
+				local target
+				if i % 10 == 0 then
+					target = ref * 3 -- out of reach
+					outOfReach += 1
+				else
+					target = ref + Vector3.new(rnd(-0.8, 0.8), rnd(-0.6, 0.9), rnd(-0.8, 0.8))
+				end
+				local a1, a2, a3 = PoseMath.legIK(side, rot, hip, knee, THIGH, SHIN, target)
+				local r1, r2, r3 = PoseRefLegs.legIK(side, rot, hip, knee, THIGH, SHIN, target)
+				local nudged = target
+					+ Vector3.new(nudge(-1e-7, 1e-7), nudge(-1e-7, 1e-7), nudge(-1e-7, 1e-7))
+				local n1, n2, n3 = PoseRefLegs.legIK(side, rot, hip, knee, THIGH, SHIN, nudged)
+				local missNew = miss(side, rot, hip.yaw, a1, a2, a3, target)
+				local missRef = miss(side, rot, hip.yaw, r1, r2, r3, target)
+				local missNudge = miss(side, rot, hip.yaw, n1, n2, n3, target)
+				if missRef < 1e-5 then
+					worstConvMiss = math.max(worstConvMiss, missNew)
+					converged += 1
+					local d = math.max(math.abs(a1 - r1), math.abs(a2 - r2), math.abs(a3 - r3))
+					if d > worstConv then
+						worstConv, worstConvAt = d, `case {i} {side}`
+					end
+				end
+				sumNew += missNew
+				sumRef += missRef
+				worstDMiss = math.max(worstDMiss, math.abs(missNew - missRef))
+				worstNudgeDMiss = math.max(worstNudgeDMiss, math.abs(missNudge - missRef))
+				local hl, kl = PoseMath.Limits[side .. "Hip"] :: any, PoseMath.Limits[side .. "Knee"] :: any
+				if
+					r1 == hl.pitch.min
+					or r1 == hl.pitch.max
+					or r2 == hl.roll.min
+					or r2 == hl.roll.max
+					or r3 == kl.pitch.min
+					or r3 == kl.pitch.max
+				then
+					atLimit += 1
+				end
+				n += 1
+			end
+			expect.equal(n, 600, "cases")
+			expect.truthy(
+				converged >= 150 and outOfReach >= 50 and atLimit >= 20,
+				`case mix ({converged} converged, {outOfReach} out of reach, {atLimit} at a limit)`
+			)
+			expect.truthy(worstLeg <= 1e-5, `legVector worst {worstLeg} stud`)
+			expect.truthy(worstConv <= 0.005, `legIK converged worst {worstConv} deg at {worstConvAt}`)
+			expect.truthy(worstConvMiss <= 2e-5, `legIK converged worst miss {worstConvMiss} stud`)
+			expect.truthy(sumNew <= sumRef + 600 * 1e-3, `mean miss new {sumNew / n} vs CFrame {sumRef / n}`)
+			expect.truthy(
+				worstDMiss <= 2 * worstNudgeDMiss,
+				`largest miss change {worstDMiss} vs the nudge's {worstNudgeDMiss}`
+			)
+		end
+	)
+
+	test(
+		"A-134 footPlant / footSpacing vs the CFrame copy: 1e-4 deg on every sheet pose, 1e-5 stud spacing",
+		function()
+			local PoseRefLegs = require("./PoseRefLegs")
+			local poses: { Pose } = {}
+			for _, def in Config.Anim.Poses :: any do
+				table.insert(poses, PoseMath.expand(def))
+			end
+			local sheetCount = #poses
+			local rnd = lcg(2134)
+			for _ = 1, 300 do
+				table.insert(poses, {
+					Root = { pitch = rnd(-40, 20), roll = rnd(-15, 15), yaw = rnd(-30, 30) },
+					LeftHip = { pitch = rnd(-30, 100), roll = rnd(-20, 40), yaw = rnd(-30, 30) },
+					LeftKnee = { pitch = rnd(-120, 0), roll = rnd(-5, 5) },
+					RightHip = { pitch = rnd(-30, 100), roll = rnd(-20, 40), yaw = rnd(-30, 30) },
+					RightKnee = { pitch = rnd(-120, 0) },
+					LeftAnkle = { pitch = rnd(-30, 30), yaw = 5 },
+				})
+			end
+			-- the grid's extreme legs + keepPitch ankles put CFrame's f32 rounding through atan2 with a small denominator
+			-- (worst seen 1.05e-4 deg); the sheet poses (and the bench's real chain, PoseBench.spec) hold 1e-4
+			local worstSheet, worstGrid, worstAt, worstSpacing = 0, 0, "", 0
+			for i, pose in poses do
+				for _, keep in { false, true } do
+					local a = PoseMath.footPlant(pose, keep)
+					local r = PoseRefLegs.footPlant(pose, keep)
+					for _, ankle in { "LeftAnkle", "RightAnkle" } do
+						local ja, jr = a[ankle], r[ankle]
+						expect.equal(ja.yaw, nil, "ankle yaw dropped")
+						expect.equal(ja.roll == nil, jr.roll == nil, `pose {i} {ankle} roll present`)
+						local d = math.max(
+							math.abs((ja.pitch or 0) - (jr.pitch or 0)),
+							math.abs((ja.roll or 0) - (jr.roll or 0))
+						)
+						if i <= sheetCount then
+							if d > worstSheet then
+								worstSheet, worstAt = d, `sheet pose {i} {ankle} keepPitch {keep}`
+							end
+						else
+							worstGrid = math.max(worstGrid, d)
+						end
+					end
+					for name, jp in pose do
+						if name ~= "LeftAnkle" and name ~= "RightAnkle" then
+							expect.equal(a[name], jp, `pose {i} {name} shared`)
+						end
+					end
+				end
+				for _, hw in { 0.5, 0.35 } do
+					local s = PoseMath.footSpacing(pose, hw, THIGH, SHIN)
+					worstSpacing =
+						math.max(worstSpacing, math.abs(s - PoseRefLegs.footSpacing(pose, hw, THIGH, SHIN)))
+				end
+			end
+			expect.truthy(sheetCount >= 20, `sheet poses ({sheetCount})`)
+			expect.truthy(worstSheet <= 1e-4, `footPlant sheet worst {worstSheet} deg at {worstAt}`)
+			expect.truthy(worstGrid <= 2e-4, `footPlant grid worst {worstGrid} deg`)
+			expect.truthy(worstSpacing <= 1e-5, `footSpacing worst {worstSpacing} stud`)
 		end
 	)
 

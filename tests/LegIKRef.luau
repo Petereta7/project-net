@@ -3,6 +3,7 @@
 -- bit-identical reference for the table-free rewrite. `damping` (default 1e-6, the shipped value) exists only so the
 -- mutation row can prove the comparison is sensitive.
 local PoseMath = require("../src/shared/PoseMath")
+local PoseRefLegs = require("./PoseRefLegs") -- A-134: the CFrame legVector this copy was written against
 
 type Range = { min: number, max: number }
 
@@ -48,7 +49,7 @@ function LegIKRef.legIK(
 	local maxs =
 		{ (hipLimit.pitch :: Range).max, (hipLimit.roll :: Range).max, (kneeLimit.pitch :: Range).max }
 	local yaw = hip.yaw
-	local base = PoseMath.legVector(side, rootRot, hip, knee, thigh, shin)
+	local base = PoseRefLegs.legVector(side, rootRot, hip, knee, thigh, shin)
 	local miss = rootRot:VectorToObjectSpace(target - base)
 	local outward = if side == "Left" then -1 else 1
 	local gp, gr = PoseMath.lockHip(-miss.Z, miss.X * outward, math.max(base.Magnitude, 0.1))
@@ -58,7 +59,7 @@ function LegIKRef.legIK(
 		math.clamp(knee.pitch or 0, mins[3], maxs[3]),
 	}
 	local function at(v: { number }): Vector3
-		return PoseMath.legVector(
+		return PoseRefLegs.legVector(
 			side,
 			rootRot,
 			{ pitch = v[1], roll = v[2], yaw = yaw },

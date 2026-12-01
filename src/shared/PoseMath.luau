@@ -662,6 +662,116 @@ function PoseMath.sampleSpline(keys: { Key }, t: number, lags: { [string]: numbe
 	return out
 end
 
+-- Per-side sign of roll / yaw: the sheet's roll + = outward and yaw + = external rotation are mirrored. In the R15
+-- joint frame (identity orientation: X right, Y up, -Z forward) +Z rotation moves a hanging limb to +X (the right),
+-- and external rotation of the right limb is a -Y rotation.
+local function sideSigns(name: string): (number, number)
+	if string.sub(name, 1, 4) == "Left" then
+		return -1, 1
+	elseif string.sub(name, 1, 5) == "Right" then
+		return 1, -1
+	end
+	return 1, 1 -- Root / Waist / Neck: yaw + = left (+Y), roll used as-is
+end
+
+-- A-134: toCFrame's rotation Rx(p) * Rz(roll) * Ry(y) (radians, side signs already applied) as nine plain numbers, row
+-- major. The leg maths below runs on these instead of CFrames: on Roblox a CFrame is GC userdata, and legIK / footPlant /
+-- footSpacing built ~250 KB of them per client frame at 12 characters (T-139 pose_bench). f64 numbers instead of
+-- CFrame's f32, so the results match the CFrame chain closely, not bit for bit: legVector / footSpacing <= 1e-5 stud,
+-- footPlant <= 1e-4 deg, a converged legIK <= 0.005 deg (tests/PoseRefLegs; an unconverged legIK, Q-092).
+local function rotationOf(
+	p: number,
+	roll: number,
+	y: number
+): (number, number, number, number, number, number, number, number, number)
+	local cp, sp = math.cos(p), math.sin(p)
+	local cr, sr = math.cos(roll), math.sin(roll)
+	local cy, sy = math.cos(y), math.sin(y)
+	-- Rz(r) * Ry(y): rows (cr cy, -sr, cr sy), (sr cy, cr, sr sy), (-sy, 0, cy); then Rx(p) mixes the last two rows
+	local b10, b11, b12 = sr * cy, cr, sr * sy
+	return cr * cy,
+		-sr,
+		cr * sy,
+		cp * b10 + sp * sy,
+		cp * b11,
+		cp * b12 - sp * cy,
+		sp * b10 - cp * sy,
+		sp * b11,
+		sp * b12 + cp * cy
+end
+
+-- A-134: a joint's rotation (toCFrame's, without the offset) as nine numbers.
+local function jointRotation(
+	name: string,
+	jp: JointPose
+): (number, number, number, number, number, number, number, number, number)
+	local rollSign, yawSign = sideSigns(name)
+	return rotationOf(
+		math.rad(jp.pitch or 0),
+		math.rad((jp.roll or 0) * rollSign),
+		math.rad((jp.yaw or 0) * yawSign)
+	)
+end
+
+-- A-134: the ankle relative to the hip in the Root's own frame, H * ((0, -thigh, 0) + K * (0, -shin, 0)), for hip
+-- angles (hp, hr, hy) and knee angles (kp, kr) in radians with the side signs applied. K * (0, -shin, 0) is -shin x K's
+-- middle column (-sin kr, cos kp cos kr, sin kp cos kr); the knee's yaw turns about that axis, so it drops out.
+local function legLocal(
+	hp: number,
+	hr: number,
+	hy: number,
+	kp: number,
+	kr: number,
+	thigh: number,
+	shin: number
+): (number, number, number)
+	local ckr = math.cos(kr)
+	local sx = shin * math.sin(kr)
+	local sy = -thigh - shin * math.cos(kp) * ckr
+	local sz = -shin * math.sin(kp) * ckr
+	local h00, h01, h02, h10, h11, h12, h20, h21, h22 = rotationOf(hp, hr, hy)
+	return h00 * sx + h01 * sy + h02 * sz, h10 * sx + h11 * sy + h12 * sz, h20 * sx + h21 * sy + h22 * sz
+end
+
+-- A-134: legLocal for a side's hip / knee JointPoses (degrees, sheet signs).
+local function legOf(
+	side: string,
+	hip: JointPose,
+	knee: JointPose,
+	thigh: number,
+	shin: number
+): (number, number, number)
+	local hipRoll, hipYaw = sideSigns(SIDE_HIP[side])
+	local kneeRoll = sideSigns(SIDE_KNEE[side])
+	return legLocal(
+		math.rad(hip.pitch or 0),
+		math.rad((hip.roll or 0) * hipRoll),
+		math.rad((hip.yaw or 0) * hipYaw),
+		math.rad(knee.pitch or 0),
+		math.rad((knee.roll or 0) * kneeRoll),
+		thigh,
+		shin
+	)
+end
+
+-- A-134: M^T v for a nine-number rotation M (into M's own frame, as CFrame:VectorToObjectSpace).
+local function intoFrame(
+	m00: number,
+	m01: number,
+	m02: number,
+	m10: number,
+	m11: number,
+	m12: number,
+	m20: number,
+	m21: number,
+	m22: number,
+	x: number,
+	y: number,
+	z: number
+): (number, number, number)
+	return m00 * x + m10 * y + m20 * z, m01 * x + m11 * y + m21 * z, m02 * x + m12 * y + m22 * z
+end
+
 -- §11 rule 1: the ankle that keeps a grounded foot level. T-046 pass 2: solved exactly from the leg chain, so hip roll /
 -- yaw no longer tip the foot onto its inner edge (measured 4-8 deg in Ready / BlockReady / SetReady with the old
 -- pitch-only -(Root + hip + knee)). u = world up in the shin's frame (Root x Hip x Knee rotations; the R15 joint frames
@@ -672,14 +782,17 @@ end
 -- p is the planted pitch).
 -- Returns a copy with both ankles set (any sheet ankle yaw is dropped: a planted foot doesn't twist).
 function PoseMath.footPlant(pose: Pose, keepPitch: boolean?): Pose
+	-- A-134: u = K^T H^T R^T (0, 1, 0) in plain numbers (R^T up = the Root rotation's middle row); no CFrames.
 	local out: Pose = table.clone(pose)
-	local root = PoseMath.toCFrame("Root", pose.Root or EMPTY_JOINT).Rotation
+	local _, _, _, r10, r11, r12 = jointRotation("Root", pose.Root or EMPTY_JOINT)
 	for _, side in SIDES do
 		local hipName, kneeName = SIDE_HIP[side], SIDE_KNEE[side]
-		local chain = root
-			* PoseMath.toCFrame(hipName, pose[hipName] or EMPTY_JOINT)
-			* PoseMath.toCFrame(kneeName, pose[kneeName] or EMPTY_JOINT)
-		local u = chain.Rotation:VectorToObjectSpace(Vector3.new(0, 1, 0))
+		local h00, h01, h02, h10, h11, h12, h20, h21, h22 =
+			jointRotation(hipName, pose[hipName] or EMPTY_JOINT)
+		local vx, vy, vz = intoFrame(h00, h01, h02, h10, h11, h12, h20, h21, h22, r10, r11, r12)
+		local k00, k01, k02, k10, k11, k12, k20, k21, k22 =
+			jointRotation(kneeName, pose[kneeName] or EMPTY_JOINT)
+		local ux, uy, uz = intoFrame(k00, k01, k02, k10, k11, k12, k20, k21, k22, vx, vy, vz)
 		local rollSign = if side == "Left" then -1 else 1
 		local ankleName = SIDE_ANKLE[side]
 		local sheetAnkle = pose[ankleName]
@@ -687,10 +800,10 @@ function PoseMath.footPlant(pose: Pose, keepPitch: boolean?): Pose
 		local roll
 		if keepPitch then
 			local p = math.rad(ankle.pitch or 0)
-			roll = math.deg(math.atan2(-u.X, u.Y * math.cos(p) + u.Z * math.sin(p)))
+			roll = math.deg(math.atan2(-ux, uy * math.cos(p) + uz * math.sin(p)))
 		else
-			ankle.pitch = math.deg(math.atan2(u.Z, u.Y))
-			roll = math.deg(math.asin(math.clamp(-u.X, -1, 1)))
+			ankle.pitch = math.deg(math.atan2(uz, uy))
+			roll = math.deg(math.asin(math.clamp(-ux, -1, 1)))
 		end
 		roll *= rollSign
 		ankle.roll = if math.abs(roll) < 1e-6 then nil else roll
@@ -723,18 +836,6 @@ function PoseMath.lookAt(
 	local limit = PoseMath.Limits.Neck
 	return math.clamp(pitch, (limit.pitch :: Range).min, (limit.pitch :: Range).max),
 		math.clamp(yaw, (limit.yaw :: Range).min, (limit.yaw :: Range).max)
-end
-
--- Per-side sign of roll / yaw: the sheet's roll + = outward and yaw + = external rotation are mirrored. In the R15
--- joint frame (identity orientation: X right, Y up, -Z forward) +Z rotation moves a hanging limb to +X (the right),
--- and external rotation of the right limb is a -Y rotation.
-local function sideSigns(name: string): (number, number)
-	if string.sub(name, 1, 4) == "Left" then
-		return -1, 1
-	elseif string.sub(name, 1, 5) == "Right" then
-		return 1, -1
-	end
-	return 1, 1 -- Root / Waist / Neck: yaw + = left (+Y), roll used as-is
 end
 
 -- Joint value (sheet convention) -> Motor6D.Transform. Rotation order: yaw first, then roll, then pitch (all in the
@@ -1141,9 +1242,10 @@ function PoseMath.legVector(
 	thigh: number,
 	shin: number
 ): Vector3
-	local h = PoseMath.toCFrame(side .. "Hip", hip).Rotation
-	local k = PoseMath.toCFrame(side .. "Knee", knee).Rotation
-	return rootRot * (h * (Vector3.new(0, -thigh, 0) + k * Vector3.new(0, -shin, 0)))
+	-- A-134: plain-number leg, one Vector3 out (the root rotation read once, no CFrame products)
+	local x, y, z = legOf(side, hip, knee, thigh, shin)
+	local _, _, _, r00, r01, r02, r10, r11, r12, r20, r21, r22 = rootRot:GetComponents()
+	return Vector3.new(r00 * x + r01 * y + r02 * z, r10 * x + r11 * y + r12 * z, r20 * x + r21 * y + r22 * z)
 end
 
 -- 3x3 determinant of the rows (a, b, c), (d, e, f), (g, h, i). T-139 step 2 (a): plain numbers, no matrix tables
@@ -1166,31 +1268,6 @@ end
 local HIP_NAME = { Left = "LeftHip", Right = "RightHip" }
 local KNEE_NAME = { Left = "LeftKnee", Right = "RightKnee" }
 
--- legVector for a hip (pitch, roll, yaw) and knee pitch given as numbers (T-139 step 2 (a): no JointPose tables).
--- Same CFrame chain as toCFrame (yaw-roll-pitch with the side signs; the knee's roll / yaw are 0), so it is
--- bit-identical to legVector on { pitch, roll, yaw } / { pitch }.
-local function legAt(
-	hipRoll: number,
-	hipYaw: number,
-	kneeRoll: number,
-	kneeYaw: number,
-	rootRot: CFrame,
-	pitch: number,
-	roll: number,
-	yaw: number,
-	kneePitch: number,
-	thigh: number,
-	shin: number
-): Vector3
-	local h = CFrame.Angles(math.rad(pitch), 0, 0)
-		* CFrame.Angles(0, 0, math.rad(roll * hipRoll))
-		* CFrame.Angles(0, math.rad(yaw * hipYaw), 0)
-	local k = CFrame.Angles(math.rad(kneePitch), 0, 0)
-		* CFrame.Angles(0, 0, math.rad(0 * kneeRoll))
-		* CFrame.Angles(0, math.rad(0 * kneeYaw), 0)
-	return rootRot * (h * (Vector3.new(0, -thigh, 0) + k * Vector3.new(0, -shin, 0)))
-end
-
 -- R-020: two-link leg IK. Hip pitch / roll and knee pitch (degrees; the hold's hip yaw is kept) that put the ankle at
 -- `target` (relative to the hip, root frame, as legVector). Damped Gauss-Newton from the hold's angles plus the
 -- lockHip guess; every step stays inside the §8 hip / knee ranges, so an out-of-reach target ends on the nearest
@@ -1204,8 +1281,10 @@ function PoseMath.legIK(
 	shin: number,
 	target: Vector3
 ): (number, number, number)
-	-- T-139 step 2 (a): no tables per call or per step (the angles, limits, Jacobian and Cramer minors are locals);
-	-- every value is computed in the old order, so the result is bit-identical (tests/PoseMath.spec legIK row).
+	-- T-139 step 2 (a): no tables per call or per step. A-134: no CFrames or Vector3s either: the solve runs in the
+	-- Root's own frame (the target turned into it once; a rotation keeps lengths and dot products, so J^T J and J^T r
+	-- are the same), on legLocal's plain numbers. A converged solve is within 0.005 deg of the CFrame version; an
+	-- unconverged one (8 steps end on a limit / short of the target) is the same quality but not the same point (Q-092).
 	local hipName, kneeName = HIP_NAME[side], KNEE_NAME[side]
 	local hipLimit, kneeLimit = PoseMath.Limits[hipName], PoseMath.Limits[kneeName]
 	local min1, min2, min3 =
@@ -1213,41 +1292,48 @@ function PoseMath.legIK(
 	local max1, max2, max3 =
 		(hipLimit.pitch :: Range).max, (hipLimit.roll :: Range).max, (kneeLimit.pitch :: Range).max
 	local hipRoll, hipYaw = sideSigns(hipName)
-	local kneeRoll, kneeYaw = sideSigns(kneeName)
-	local yaw = hip.yaw or 0
-	local base = PoseMath.legVector(side, rootRot, hip, knee, thigh, shin)
-	local miss = rootRot:VectorToObjectSpace(target - base)
+	local yaw = math.rad((hip.yaw or 0) * hipYaw)
+	local _, _, _, r00, r01, r02, r10, r11, r12, r20, r21, r22 = rootRot:GetComponents()
+	local tx, ty, tz = intoFrame(r00, r01, r02, r10, r11, r12, r20, r21, r22, target.X, target.Y, target.Z)
+	local bx, by, bz = legOf(side, hip, knee, thigh, shin)
+	local mx, mz = tx - bx, tz - bz
 	local outward = if side == "Left" then -1 else 1
-	local gp, gr = PoseMath.lockHip(-miss.Z, miss.X * outward, math.max(base.Magnitude, 0.1))
+	local gp, gr = PoseMath.lockHip(-mz, mx * outward, math.max(math.sqrt(bx * bx + by * by + bz * bz), 0.1))
 	local x1 = math.clamp((hip.pitch or 0) + gp, min1, max1)
 	local x2 = math.clamp((hip.roll or 0) + gr, min2, max2)
 	local x3 = math.clamp(knee.pitch or 0, min3, max3)
 	local h = 0.25 -- degrees, finite-difference step
 	for _ = 1, 8 do
-		local p = legAt(hipRoll, hipYaw, kneeRoll, kneeYaw, rootRot, x1, x2, yaw, x3, thigh, shin)
-		local res = target - p
-		if res.Magnitude < 1e-5 then
+		local a1, a2, a3 = math.rad(x1), math.rad(x2 * hipRoll), math.rad(x3)
+		local px, py, pz = legLocal(a1, a2, yaw, a3, 0, thigh, shin)
+		local rx, ry, rz = tx - px, ty - py, tz - pz
+		if math.sqrt(rx * rx + ry * ry + rz * rz) < 1e-5 then
 			break
 		end
-		local c1 = (legAt(hipRoll, hipYaw, kneeRoll, kneeYaw, rootRot, x1 + h, x2, yaw, x3, thigh, shin) - p)
-			/ h
-		local c2 = (legAt(hipRoll, hipYaw, kneeRoll, kneeYaw, rootRot, x1, x2 + h, yaw, x3, thigh, shin) - p)
-			/ h
-		local c3 = (legAt(hipRoll, hipYaw, kneeRoll, kneeYaw, rootRot, x1, x2, yaw, x3 + h, thigh, shin) - p)
-			/ h
-		-- J^T J (+ 1e-6 on the diagonal; the old version added 0 off it) and J^T r
-		local a11, a12, a13 = c1:Dot(c1) + 1e-6, c1:Dot(c2) + 0, c1:Dot(c3) + 0
-		local a21, a22, a23 = c2:Dot(c1) + 0, c2:Dot(c2) + 1e-6, c2:Dot(c3) + 0
-		local a31, a32, a33 = c3:Dot(c1) + 0, c3:Dot(c2) + 0, c3:Dot(c3) + 1e-6
-		local b1, b2, b3 = c1:Dot(res), c2:Dot(res), c3:Dot(res)
+		local qx, qy, qz = legLocal(math.rad(x1 + h), a2, yaw, a3, 0, thigh, shin)
+		local c1x, c1y, c1z = (qx - px) / h, (qy - py) / h, (qz - pz) / h
+		qx, qy, qz = legLocal(a1, math.rad((x2 + h) * hipRoll), yaw, a3, 0, thigh, shin)
+		local c2x, c2y, c2z = (qx - px) / h, (qy - py) / h, (qz - pz) / h
+		qx, qy, qz = legLocal(a1, a2, yaw, math.rad(x3 + h), 0, thigh, shin)
+		local c3x, c3y, c3z = (qx - px) / h, (qy - py) / h, (qz - pz) / h
+		-- J^T J (+ 1e-6 on the diagonal; symmetric) and J^T r
+		local a11 = c1x * c1x + c1y * c1y + c1z * c1z + 1e-6
+		local a22 = c2x * c2x + c2y * c2y + c2z * c2z + 1e-6
+		local a33 = c3x * c3x + c3y * c3y + c3z * c3z + 1e-6
+		local a12 = c1x * c2x + c1y * c2y + c1z * c2z
+		local a13 = c1x * c3x + c1y * c3y + c1z * c3z
+		local a23 = c2x * c3x + c2y * c3y + c2z * c3z
+		local b1 = c1x * rx + c1y * ry + c1z * rz
+		local b2 = c2x * rx + c2y * ry + c2z * rz
+		local b3 = c3x * rx + c3y * ry + c3z * rz
 		-- 3x3 solve by Cramer; stop when singular
-		local d = det3(a11, a12, a13, a21, a22, a23, a31, a32, a33)
+		local d = det3(a11, a12, a13, a12, a22, a23, a13, a23, a33)
 		if math.abs(d) < 1e-12 then
 			break
 		end
-		local dx1 = det3(b1, a12, a13, b2, a22, a23, b3, a32, a33) / d
-		local dx2 = det3(a11, b1, a13, a21, b2, a23, a31, b3, a33) / d
-		local dx3 = det3(a11, a12, b1, a21, a22, b2, a31, a32, b3) / d
+		local dx1 = det3(b1, a12, a13, b2, a22, a23, b3, a23, a33) / d
+		local dx2 = det3(a11, b1, a13, a12, b2, a23, a13, b3, a33) / d
+		local dx3 = det3(a11, a12, b1, a12, a22, b2, a13, a23, b3) / d
 		x1 = math.clamp(x1 + math.clamp(dx1, -30, 30), min1, max1)
 		x2 = math.clamp(x2 + math.clamp(dx2, -30, 30), min2, max2)
 		x3 = math.clamp(x3 + math.clamp(dx3, -30, 30), min3, max3)
@@ -1390,18 +1476,17 @@ end
 -- T-053 test aid: the distance between the feet across the body (right foot X - left foot X, root space) for a pose,
 -- with the hips `hipHalfWidth` either side of the root and straight segments `thigh` / `shin` long.
 function PoseMath.footSpacing(pose: Pose, hipHalfWidth: number, thigh: number, shin: number): number
-	local root = PoseMath.toCFrame("Root", pose.Root or EMPTY_JOINT).Rotation
+	-- A-134: plain numbers (the Root rotation's top row gives the root-space X), no CFrames
+	local r00, r01, r02 = jointRotation("Root", pose.Root or EMPTY_JOINT)
 	local leftX, rightX = 0, 0
 	for i, side in SIDES do
 		local hipName, kneeName = SIDE_HIP[side], SIDE_KNEE[side]
-		local hip = PoseMath.toCFrame(hipName, pose[hipName] or EMPTY_JOINT).Rotation
-		local knee = PoseMath.toCFrame(kneeName, pose[kneeName] or EMPTY_JOINT).Rotation
-		local hipPos = Vector3.new(if i == 1 then -hipHalfWidth else hipHalfWidth, 0, 0)
-		local foot = hipPos + hip * (Vector3.new(0, -thigh, 0) + knee * Vector3.new(0, -shin, 0))
+		local x, y, z = legOf(side, pose[hipName] or EMPTY_JOINT, pose[kneeName] or EMPTY_JOINT, thigh, shin)
+		local footX = (if i == 1 then -hipHalfWidth else hipHalfWidth) + x
 		if i == 1 then
-			leftX = (root * foot).X
+			leftX = r00 * footX + r01 * y + r02 * z
 		else
-			rightX = (root * foot).X
+			rightX = r00 * footX + r01 * y + r02 * z
 		end
 	end
 	return rightX - leftX
