@@ -2943,3 +2943,45 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Studio:** none needed, since the output is identical. The Studio before / after for suspect 1 (PerfProbe frame times with 12 rigs) is
   still owed, after Q-089.
 - **Next for A:** T-143 (drag the ball path) while Q-089 waits; then step 2 (d) if the Architect allows the tolerance.
+
+### T-143 slice 1 — DONE (Coder A)
+- **The pure core of the drag handles is in `shared/BallPhysicsEdit`. No UI yet (slice 2), no Studio needed.**
+  - `solveLanding(mode, shot, target)`: the landing handle. Sideways movement sets the demo yaw only, clamped to YawRange. Movement along
+    the aim sets the Speed multiplier (Receive: Distance), solved so the demo lands at the dropped spot.
+  - `solvePeakAndLanding(mode, shot, along, apexY)`: the peak handle, with the landing kept.
+  - `aimFromDrag(mode, point, …)`: the ball handle → demo yaw / pitch, clamped to the bars' ranges. It never changes Tune.
+  - Helpers: `alongDistance`, `peakOf`.
+  - Each solve returns `{shot, values, changes, reached, flight}`. `changes` = the existing `BallPhysicsEdit.changes` calls in pair-safe
+    order, ready for the merged TuneRequest path.
+  - The solver evaluates the real flight with the rounded values Tune would store (`Tune.withOverrides` over the live values). It scans
+    `SolveSamples` 32 values, takes the sign change nearest the current value, then bisects (`SolveIterations` 48).
+  - `reached = false` ("max" in the panel) when there's no sign change, or when the final miss is > `SolveTolerance` 0.01. The second case
+    is the net catching a slower pass: the bisection lands on the net's jump, not on the target. The nearest reachable value is used.
+  - New Config entries: `BallPhysicsEditor.SolveSamples / SolveIterations / SolveTolerance / PeakPitchMin / PeakPitchMax` (tool settings,
+    not gameplay).
+- **Spec deviation → Q-090:** Speed + Drop cannot move a Spike / Set peak while the landing stays. At a fixed pitch the drawn shape depends
+  only on speed² / gravity: Set Speed × Drop pairs that land ~45 out all peak at 22.7–23.7.
+  - Receive peak = Arc + Distance, as specced. Distance moves only the landing, Arc only the apex.
+  - Spike / Set peak = the demo pitch (5–85°), with Speed re-solved for the landing. Proposed answer in Q-090. Only that branch changes
+    if the Architect picks another mapping.
+- **Cost:** in Lune, a landing solve takes ~3 ms and a Receive peak ~6 ms. A Spike / Set peak takes 150–180 ms (nested solve), which is
+  fine on release; while dragging, slice 2 will run it only at the 0.2 s flush or run the landing solve alone.
+- **Rows** (`tests/BallPhysicsDrag.spec.luau`, 6):
+  - Landing: 3 modes × 5 targets (along + sideways), with the values applied through the real `Tune.set`, land within 0.1 stud. Also
+    checked: yaw at the target, pitch kept, only landing-slider paths changed, drawn flight = stored flight.
+  - Peak: 3 modes × 5 (landing, apex) targets: apex and landing within 0.1. Receive changes Arc + Distance; Spike / Set change Speed
+    only, with the pitch in range.
+  - Out of reach: a landing 2000 studs out → reached false, snapped to the slider max, the max shot's landing. Past the yaw range →
+    false, clamped. A Receive just past the net → false.
+  - Sideways drag: the same distance along the aim at yaw 0 / 15 / −30 / 45 stores the same values.
+  - Ball handle: aimFromDrag round-trips aim(yaw, pitch) over a 5 × 5 grid, clamps, and keeps the fallback on a degenerate drag.
+    `Tune.snapshot` is unchanged by every solve.
+  - Mutation row: with the live Drop × 1.5 (or Curve + 0.5), the real solver still lands within 0.1. A flightOf that ignores the live
+    Drop / Curve misses by > 0.5.
+- **Mutations (real, in src, reverted):**
+  - `flightWith` without the value layer fails the landing, peak, out-of-reach and mutation rows (66 studs off).
+  - Dropping the final tolerance check fails the "past the net" row.
+- **Checks:** `lune run tools/check_all` → `PASS: all 6 checks (316 s; step 4 local; cache + affected full)`, test_all `2240 passed + 132
+  cached = 2372` (full: Config changed). No gameplay value changed, so the sim hash is unchanged.
+- **Studio:** none for this slice (pure). It is owed with slice 2 (handles, Advanced panel move, Ctrl+Z, captures).
+- **Next for A:** T-143 slice 2 (client handles), unless Q-089 / Q-090 answers reorder it.

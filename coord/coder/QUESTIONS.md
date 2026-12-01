@@ -396,3 +396,18 @@ No server physics, no touches, no score. That is about one more unit. I continue
   - The rows check the tolerance plus the existing shuffle rows: planted-foot world point, feet spacing, nothing clamped.
   - Then measure it. Ship it only if the bench gains ≥ 30 % in ms or KB.
   - If you want strict bit-identity, I stop step 2 here and move to T-143. The Studio before / after for suspect 1 is still owed either way.
+
+### Q-090 — T-143 peak handle: Speed + Drop can't move a Spike / Set peak while the landing stays; may the peak drag move the demo pitch (+ Speed) instead? (Coder A, 2026-12-01 PST)
+- The spec says the peak handle solves Speed + Drop together (2 unknowns, 2 targets). For a launch at a fixed pitch with no drag, the path's
+  **shape** depends only on speed² / gravity, so apex = R·tan(pitch) / 4 + the contact height for a landing R. Drop then changes only the
+  **timing**, not the drawn line. Drag bends it a little. The Jacobian is near-singular.
+- Numbers (BallPhysicsEdit flight, default Curve, demo pitch): Set at pitch 55. Speed × Drop pairs that land ~45 studs out all peak at 22.7–23.7:
+  (1.0, 1.0) → 44.2 / 22.7, (1.3, 1.6) → 47.4 / 23.7, (0.8, 0.6) → 45.3 / 23.4. The default Spike (pitch −12) has no peak above the contact.
+  **Receive is fine**: Distance moves only the landing (34.6 at every Arc), Arc moves only the apex (12.6 / 19.0 / 28.6 at every Distance).
+- **Built in slice 1 (this proposal):**
+  - Receive peak = Arc + Distance, as specced.
+  - Spike / Set peak = the demo **pitch** (PeakPitchMin 5 … PeakPitchMax 85) for the apex, with Speed re-solved for the landing.
+  - Drop stays a value under Advanced, and the readout's flight time shows its effect.
+  - Optional for slice 2: a "time" handle (drag the demo ball along the path at the loop's time) mapped to Drop with the shape kept
+    (Speed and Drop scaled together, speed² / g fixed). Say if you want it.
+- If you want a different mapping (e.g. Spike / Set peak = Curve + Speed), say so; only `solvePeakAndLanding`'s non-Receive branch changes.

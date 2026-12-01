@@ -497,6 +497,12 @@ local Config = {
 		CameraSpeed = 24, -- studs/s free-camera base speed (wheel / Shift change it)
 		Flush = 0.2, -- s between a slider drag's TuneRequest batches (TuneService allows 20 / s)
 		ResetBatch = 15, -- requests per second when Reset mode puts many paths back
+		-- T-143 (drag the path; tool settings, not gameplay):
+		SolveSamples = 32, -- multipliers scanned across a slider's range before a drag's bisection
+		SolveIterations = 48, -- bisection halvings of a drag's solve (range / 2^48: far below 0.1 stud)
+		SolveTolerance = 0.01, -- studs: a solve further than this from its target is "out of reach" (a jump, e.g. the net)
+		PeakPitchMin = 5, -- degrees: a Spike / Set peak drag tries launch pitches from this ...
+		PeakPitchMax = 85, -- degrees: ... to this (a peak needs an upward launch)
 	},
 
 	Practice = {

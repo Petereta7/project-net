@@ -20,6 +20,16 @@
 --   BallService (net hit -> netBounce, tape -> tapeDeflect, antenna -> dropAt) until the landing, and the drawn line.
 -- * exportText(lines): the editor's Export: only the lines of Tune.exportLines that belong to one of the three modes
 --   (tools/tune_apply parses it).
+-- * T-143 (human 11:10 AM PST Dec 1: "drag the ball as well and adjust the physics that way"): the handles' solvers.
+--   alongDistance / peakOf: what a handle shows (the landing's distance along the aim from the contact, the first
+--   path's highest point). solveLanding: the landing handle; sideways = the demo yaw only, along the aim = the mode's
+--   Speed multiplier (Receive: Distance) so the shot lands at the dropped spot. solvePeakAndLanding: the peak handle;
+--   Receive = Arc (apex) + Distance (landing), two independent physics values. Spike / Set: for one launch pitch the
+--   drawn path's shape depends only on speed^2 / gravity (drag bends it a little), so Speed + Drop cannot move the peak
+--   while the landing stays (Q-090): the peak handle moves the demo pitch and the Speed is re-solved for the landing.
+--   aimFromDrag: the ball handle -> demo yaw / pitch (no Tune change). Every solve evaluates the real flight with the
+--   rounded values Tune would store (Tune.withOverrides over the live values), clamps to the slider's range, and says
+--   `reached = false` (the panel shows "max") when the target is out of reach: the nearest reachable value is used.
 
 local BallSim = require("./BallSim")
 local Config = require("./Config")
@@ -399,6 +409,255 @@ function BallPhysicsEdit.exportText(lines: { string }): { string }
 		end
 	end
 	return out
+end
+
+-- T-143 ---------------------------------------------------------------------------------------------------------
+
+export type Shot = { yaw: number, pitch: number, charge: number }
+-- A test hook: the flight of the demo shot under the current Tune layer (default: flight(demoShot(...))).
+export type FlightOf = (mode: Mode, shot: Shot) -> Flight
+export type SolveOpts = { get: ((string) -> number)?, flightOf: FlightOf? }
+export type Solve = {
+	shot: Shot, -- the demo aim after the drag (yaw / pitch / charge)
+	values: { [string]: number }, -- slider key -> multiplier the drag set
+	changes: { Change }, -- the Tune.set calls (BallPhysicsEdit.changes, in order) that store those values
+	reached: boolean, -- false: the target was out of reach, the nearest reachable value is used ("max")
+	flight: Flight, -- the flight with the stored values
+}
+
+local function defaultFlightOf(mode: Mode, shot: Shot): Flight
+	return BallPhysicsEdit.flight(BallPhysicsEdit.demoShot(mode, shot.yaw, shot.pitch, shot.charge))
+end
+
+-- The landing's horizontal distance from the contact along the aim's flat direction (yaw only).
+function BallPhysicsEdit.alongDistance(mode: Mode, yawDeg: number, landPos: Vector3): number
+	local c = BallPhysicsEdit.contact(mode)
+	local a = BallPhysicsEdit.aim(yawDeg, 0)
+	return (landPos.X - c.X) * a.X + (landPos.Z - c.Z) * a.Z
+end
+
+-- The first path's highest point (the contact itself when the shot leaves level or down).
+function BallPhysicsEdit.peakOf(f: Flight): Vector3
+	local seg = f.segments[1]
+	local t = math.clamp(Trajectory.apexTime(seg.traj), seg.startTime, seg.endTime)
+	return Trajectory.positionAt(seg.traj, t)
+end
+
+-- The Tune layer that puts each slider of `values` where it says, rounded as Tune would store it.
+local function layerOf(
+	mode: Mode,
+	values: { [string]: number },
+	get: ((string) -> number)?
+): { [string]: number }
+	local map: { [string]: number } = {}
+	for _, s in BallPhysicsEdit.sliders(mode) do
+		local v = values[s.key]
+		if v then
+			for _, c in BallPhysicsEdit.changes(mode, s.key, v, get) do
+				map[c.path] = c.value
+			end
+		end
+	end
+	return map
+end
+
+local function flightWith(mode: Mode, shot: Shot, values: { [string]: number }, opts: SolveOpts?): Flight
+	local o: SolveOpts = opts or {}
+	local flightOf = o.flightOf or defaultFlightOf
+	return Tune.withOverrides(layerOf(mode, values, o.get), flightOf, mode, shot)
+end
+
+-- Root of measure(x) = target over [lo, hi]: `samples` evenly spaced values, the sign change nearest `near` (the
+-- current value: a non-monotone measure, e.g. a slow spike caught by the net, keeps the branch the owner is on), then
+-- bisection; reached only if the result is within SolveTolerance of the target. No sign change -> the sample with the smallest |measure - target|, reached = false.
+local function solve1(
+	lo: number,
+	hi: number,
+	near: number,
+	target: number,
+	measure: (number) -> number
+): (number, boolean)
+	local cfg = Config.BallPhysicsEditor
+	local n = math.max(2, cfg.SolveSamples)
+	local xs: { number } = {}
+	local fs: { number } = {}
+	for i = 0, n - 1 do
+		local x = lo + (hi - lo) * i / (n - 1)
+		table.insert(xs, x)
+		table.insert(fs, measure(x) - target)
+	end
+	local best: number? = nil
+	local bestGap = math.huge
+	for i = 2, n do
+		local fa, fb = fs[i - 1], fs[i]
+		if fa == 0 or (fa < 0) ~= (fb < 0) then
+			local gap = math.abs((xs[i - 1] + xs[i]) / 2 - near)
+			if gap < bestGap then
+				bestGap = gap
+				best = i
+			end
+		end
+	end
+	if fs[n] == 0 then
+		return xs[n], true
+	end
+	if best == nil then
+		local bi, bf = 1, math.huge
+		for i = 1, n do
+			if math.abs(fs[i]) < bf then
+				bi, bf = i, math.abs(fs[i])
+			end
+		end
+		return xs[bi], false
+	end
+	local a, b = xs[best - 1], xs[best]
+	local fa = fs[best - 1]
+	if fa == 0 then
+		return a, true
+	end
+	for _ = 1, cfg.SolveIterations do
+		local m = (a + b) / 2
+		local fm = measure(m) - target
+		if fm == 0 then
+			return m, true
+		end
+		if (fm < 0) == (fa < 0) then
+			a, fa = m, fm
+		else
+			b = m
+		end
+	end
+	-- A sign change across a jump (the net catching a slower shot) bisects onto the jump, not onto the target.
+	local x = (a + b) / 2
+	return x, math.abs(measure(x) - target) <= cfg.SolveTolerance
+end
+
+local function landingKey(mode: Mode): string
+	return if mode == "Receive" then "Distance" else "Speed"
+end
+
+local function finish(
+	mode: Mode,
+	shot: Shot,
+	values: { [string]: number },
+	reached: boolean,
+	opts: SolveOpts?
+): Solve
+	local o: SolveOpts = opts or {}
+	local changes: { Change } = {}
+	for _, s in BallPhysicsEdit.sliders(mode) do
+		local v = values[s.key]
+		if v then
+			for _, c in BallPhysicsEdit.changes(mode, s.key, v, o.get) do
+				table.insert(changes, c)
+			end
+		end
+	end
+	return {
+		shot = shot,
+		values = values,
+		changes = changes,
+		reached = reached,
+		flight = flightWith(mode, shot, values, opts),
+	}
+end
+
+-- (yaw toward `target`'s floor point, clamped to YawRange; false when the clamp cut it)
+local function yawToward(mode: Mode, target: Vector3, fallback: number): (number, boolean)
+	local c = BallPhysicsEdit.contact(mode)
+	local dx, dz = target.X - c.X, target.Z - c.Z
+	if dx * dx + dz * dz < 1e-12 then
+		return fallback, true
+	end
+	local r = Config.BallPhysicsEditor.YawRange
+	local raw = math.deg(math.atan2(-dz, dx))
+	local yaw = math.clamp(raw, -r, r)
+	return yaw, yaw == raw
+end
+
+-- Speed (Receive: Distance) multiplier, already at `shot`, that lands the demo `along` studs from the contact.
+local function solveAlong(
+	mode: Mode,
+	shot: Shot,
+	along: number,
+	extra: { [string]: number },
+	opts: SolveOpts?
+)
+	local s = BallPhysicsEdit.slider(mode, landingKey(mode)) :: Slider
+	local current = BallPhysicsEdit.read(mode, if opts then opts.get else nil)[s.key]
+	local function values(x: number): { [string]: number }
+		local v = table.clone(extra)
+		v[s.key] = x
+		return v
+	end
+	local x, ok = solve1(s.min, s.max, current, along, function(m: number): number
+		return BallPhysicsEdit.alongDistance(mode, shot.yaw, flightWith(mode, shot, values(m), opts).landPos)
+	end)
+	return values(x), ok
+end
+
+-- The landing handle dropped at `target` (a floor point): yaw turns toward it (demo only, clamped to YawRange), the
+-- Speed (Receive: Distance) multiplier is solved so the demo lands at its distance along that aim.
+function BallPhysicsEdit.solveLanding(mode: Mode, shot: Shot, target: Vector3, opts: SolveOpts?): Solve
+	local yaw, inYaw = yawToward(mode, target, shot.yaw)
+	local aimed: Shot = { yaw = yaw, pitch = shot.pitch, charge = shot.charge }
+	local along = BallPhysicsEdit.alongDistance(mode, aimed.yaw, target)
+	local values, ok = solveAlong(mode, aimed, along, {}, opts)
+	return finish(mode, aimed, values, ok and inYaw, opts)
+end
+
+-- The peak handle dragged to height `apexY` while the landing stays `along` studs out along the current yaw.
+-- Receive: Arc for the apex, then Distance for the landing (Arc never moves the receive's landing: it is solved to a
+-- distance). Spike / Set (Q-090): the demo pitch in [PeakPitchMin, PeakPitchMax] for the apex, with the Speed
+-- re-solved for the landing at every pitch tried.
+function BallPhysicsEdit.solvePeakAndLanding(
+	mode: Mode,
+	shot: Shot,
+	along: number,
+	apexY: number,
+	opts: SolveOpts?
+): Solve
+	if mode == "Receive" then
+		local arc = BallPhysicsEdit.slider(mode, "Arc") :: Slider
+		local current = BallPhysicsEdit.read(mode, if opts then opts.get else nil).Arc
+		local a, okA = solve1(arc.min, arc.max, current, apexY, function(x: number): number
+			return BallPhysicsEdit.peakOf(flightWith(mode, shot, { Arc = x }, opts)).Y
+		end)
+		local values, okD = solveAlong(mode, shot, along, { Arc = a }, opts)
+		return finish(mode, shot, values, okA and okD, opts)
+	end
+	local cfg = Config.BallPhysicsEditor
+	local function at(p: number): (Shot, { [string]: number }, boolean)
+		local s: Shot = { yaw = shot.yaw, pitch = p, charge = shot.charge }
+		local values, ok = solveAlong(mode, s, along, {}, opts)
+		return s, values, ok
+	end
+	local p, okP = solve1(cfg.PeakPitchMin, cfg.PeakPitchMax, shot.pitch, apexY, function(x: number): number
+		local s, values = at(x)
+		return BallPhysicsEdit.peakOf(flightWith(mode, s, values, opts)).Y
+	end)
+	local s, values, okL = at(p)
+	return finish(mode, s, values, okP and okL, opts)
+end
+
+-- The ball handle dragged to `point` (on a sphere around the contact): the demo launch direction through it, clamped
+-- to the aim bars' ranges (YawRange, PitchDown, PitchUp). No Tune change. Returns (yaw, pitch) in degrees.
+function BallPhysicsEdit.aimFromDrag(
+	mode: Mode,
+	point: Vector3,
+	fallbackYaw: number,
+	fallbackPitch: number
+): (number, number)
+	local d = point - BallPhysicsEdit.contact(mode)
+	local m = d.Magnitude
+	if not (m > 1e-6) or m ~= m or m == math.huge then
+		return fallbackYaw, fallbackPitch
+	end
+	local cfg = Config.BallPhysicsEditor
+	local flat = math.sqrt(d.X * d.X + d.Z * d.Z)
+	local yaw = if flat > 1e-9 then math.deg(math.atan2(-d.Z, d.X)) else fallbackYaw
+	local pitch = math.deg(math.atan2(d.Y, flat))
+	return math.clamp(yaw, -cfg.YawRange, cfg.YawRange), math.clamp(pitch, -cfg.PitchDown, cfg.PitchUp)
 end
 
 -- The paths Reset mode puts back to their defaults: every path `mode`'s sliders and Advanced list touch.
