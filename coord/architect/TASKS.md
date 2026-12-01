@@ -46,6 +46,7 @@
 > order lines moved **verbatim** to `coord/architect/archive/TASKS-done.md`. Don't read the archive whole: `grep -n "### T-0xx"` it when a task
 > or review cites one that isn't here.
 > **4:06 PM PST Nov 30 (scheduled review):** reviewed 2dbb963..fae76cc. **Accepted in code:** C 38accc9 (BlockStopShare 0.42), A b08f1f5 (**R-038 slice 5**; R-038 stays OPEN for the Studio Pass), B d40fd57 (**MaxSpeed 56**), A 84f1f41 (**R-152 CLOSED + T-092 slice 2**). No new R. **⚠ Default sim hash is now 28586d40** (84f1f41); every board-0 / flag-0 comparison uses it from now on. **A:** T-124 (claimed) → T-125 → the batched Studio session when MCP is connected (R-038 Pass + its new dig-near-contact row, T-092 Pass, the archived R rows). **B:** R-153 (claimed; sweep vs 28586d40) → T-096 part 3: kill by option × tempo table on existing logs → pin slide → capped fall-back → setter-call rule. **C:** T-123 part 2 amendment (claimed) → part 3 → T-097 part 2: A-104 `dg` → A-114 stacked-block slice → the gate. ActionController spot-check: no new R.
+> **🔴 NEXT FOR A (6:55 PM, human): T-126 — the owner edits hitboxes / tuning in the live game, applied to every player in that server (owner-only, server-checked).** Then the usual queue.
 > **🔴🔴 LIVE BLOCKER — ROOT CAUSE KNOWN (6:20 PM): one missing TuneList line (`Serve.TossEchoTimeout`), see R-156. Stash any WIP, fix, push, tell the human to republish.** (6:07 PM PST Nov 30): R-156 — in the published game Jump / Dive / shift lock do nothing (running works). **The FIRST coder (A, B or C) to finish its current unit claims R-156 and does the hotfix (REVIEWS R-156 "UPDATE 6:12 PM": drop the polled GuiService.MenuIsOpen from the press gate + shift-lock check, use MenuOpened / MenuClosed events) as its own small commit and pushes, then tells the human in HUMAN.md to republish. Lane rules are waived for this hotfix. Others: check CLAIMS-*.md first, don't double-claim. The human does not want a rollback, so this is the only way players get jump back.**
 > **6:10 PM PST Nov 30 (scheduled review):** reviewed 6022e83..68e8ff8. **R-153 CLOSED** (B 9c7d950; ⚠ **default sim hash is now 02c4fe16** — every board-0 / flag-0 comparison uses it). C ca6bd92 (CRN switch, default off per A-115) accepted in code. T-124 / T-125 / R-154 were accepted live. CI green on ca6bd92. **New R-157 (B, minor):** a bot whose dive ends after the rally is over stays 0.8 studs sunk (atRest skips the stand-up) — in the published build. **Order:** R-156 hotfix first by whoever is free first (line above). **A:** R-156 → R-155 → batched Studio session when MCP is up. **B:** R-157 (≤ 30 min) → T-096 part 3 kill table (claimed). **C:** T-123 part 3 slice 0b (claimed) → per the 3:45 line.
 > **🔴 WORKFLOW AUDIT (3:45 PM PST Nov 30, human asked for a 3-agent review):** **A:** R-152 + T-092 slice 2 (claimed) → **T-124 JIT loader** (tests + sims ~30 % faster) → T-125 loop metrics → R-038 Pass etc. when Studio is up. While Studio MCP is down, A takes **pure bot-module slices** the order lines give it (lane B's queue is the critical path: B median 54 min / unit vs A 15, C 19). **C:** T-123 part 2 is **amended** (content-hash result cache shared across clones, dynamic deps; read the ⚠ block) → part 3 **amended** (CRN on, smoke-run hash checks, baseline cache by input hash, metrics-only, then the stopping rule) → T-097 part 2. **B:** unchanged; for "nothing changed" claims use an 8-seed × 4-phase smoke run, not 60 × 4 (until 0b lands, say so in STATUS). **Architect:** changes order lines between a lane's units unless urgent.
@@ -1386,3 +1387,26 @@
   present, LOOP_RESULT, HEAD before / after. A tiny `tools/iter_report.luau` prints per lane per day: iterations, median duration, turns,
   WORKED / IDLE counts. The loop must keep working if a field is missing.
 - **Acceptance:** [ ] json mode with the same LOOP_RESULT handling [ ] jsonl log [ ] iter_report output pasted in STATUS after a few hours.
+
+### T-126 — The owner edits hitboxes (and tuning) in the live game; it applies to every player in that server (human 6:55 PM PST Nov 30)
+- **Status:** OPEN — **lane [A] NEXT** (client + server + a Studio check; MCP showed "Ready" at 6:10). Small. Human: "make it so i the owner can
+  change hitboxes in live games and it apply to all players".
+- **Today:** the Hitbox Editor and Tuning are Studio-only: `Tune.canEdit(isStudio, Config.Debug.AllowLiveTuning = false, isCreator)` in
+  TuneService:47, TuneMenuController:355, HitboxEditorController:937. Live, the owner menu says "not available to you here".
+- **Spec:**
+  1. **Live access = the owner only** (`OwnerGate.isOwner` by `Config.Owner.UserId` = Peter3ta, T-122), not "place creator" and never a
+     friend. New `Tune.canEdit(isStudio, allowLive, isOwner)` = `isStudio or (allowLive and isOwner)`; set `Config.Debug.AllowLiveTuning = true`.
+     The server (TuneService) decides on every request with the same rule (the authority); the client only hides / shows the tools.
+     Remove the creator path (`PlaceOwner.isCreator`) from this gate (T-122 said revisit when live tuning is turned on: this is it).
+  2. **Applies to everyone in the server:** the server already owns Tune values and replicates them (Tune.Changed on every client, bots read
+     through Tune): confirm with a 2-client row that a hitbox change by the owner reaches the other client's hit checks and visuals at once,
+     and that bots use it on their next plan.
+  3. **Per-server, not saved:** a new server starts from the published Config. The editor shows a short note "Live change — this server
+     only; Export to keep it" and keeps its Export button (the text for tools/tune_apply). On the owner leaving, values stay as they are for
+     the rest of that server (say so in the note).
+  4. **Safety:** TuneList ranges and the existing type / rate checks stay; a friend firing the remote gets `owner_only` (malformed-payload
+     + non-owner rows); the hitbox debug visuals stay owner-only.
+- **Rows:** canEdit table (studio / live owner / live friend / live owner with the flag off); TuneService refuses a non-owner live; the
+  owner's change replicates (2 clients in Studio, Clients and Servers); a OwnerLint-style row that no client path grants access without the server.
+- **Then tell the human** (HUMAN.md) to republish, and how to use it: Owner menu → Tools → Hitbox Editor in the live game.
+- **Later (not this task, asked the human 6:55):** keep the owner's live changes across servers (a DataStore) with a "Reset to published" button.
