@@ -46,7 +46,6 @@ local CLASSIC_SIZES = {
 	RightFoot = V(1, 0.315, 1),
 	LeftFoot = V(1, 0.315, 1),
 }
-RigFK.HIP_HEIGHT = 2.1
 
 -- T-066 pass 2: the rig every player spawns with since T-062 (Avatar scales normalized; HipHeight 2.0, the classic
 -- rig's heights x ~0.952, depth unchanged, bigger head). Attachments dumped from a Play session, 2026-11-25. The dive
@@ -93,12 +92,54 @@ local RIGS: { [string]: RigDef } = {
 	Classic = { joints = CLASSIC_JOINTS, sizes = CLASSIC_SIZES, hipHeight = 2.1, rootHalf = 1.05 },
 	T062 = { joints = T062_JOINTS, sizes = T062_SIZES, hipHeight = 2, rootHalf = 1 },
 }
--- Classic is the default (the serve / spike / recharge fits were made on it).
-RigFK.HIP_HEIGHT = RIGS.Classic.hipHeight
+
+-- T-075: T062 is the default (every player spawns on it since T-062). Classic stays for BlockLeanClient's two-rig row
+-- (the lean must hold on whatever rig BodyAnimator reads) and as the record of the pre-T-062 fits.
+RigFK.DEFAULT = "T062" :: RigName
+RigFK.HIP_HEIGHT = RIGS.T062.hipHeight
+
+local function def(rigName: RigName?): RigDef
+	return RIGS[rigName or RigFK.DEFAULT]
+end
+
+-- The HumanoidRootPart's CFrame fk stands the rig on (upright at the origin facing -Z, feet on Y 0).
+function RigFK.rootCFrame(rigName: RigName?): CFrame
+	local d = def(rigName)
+	return CFrame.new(0, d.hipHeight + d.rootHalf, 0)
+end
+
+-- A part's size on `rigName` (default T062).
+function RigFK.size(part: string, rigName: RigName?): Vector3
+	return def(rigName).sizes[part]
+end
+
+-- A joint's attachments a0 (parent), a1 (child) on `rigName` (default T062).
+function RigFK.joint(name: string, rigName: RigName?): (Vector3, Vector3)
+	for _, j in def(rigName).joints do
+		if j[1] == name then
+			return j[4], j[5]
+		end
+	end
+	error(`RigFK.joint: no joint {name}`)
+end
+
+-- The leg as BodyAnimator reads it from the rig (the PoseMath.footSpacing / legVector / shuffle arguments): the hip
+-- joint's half width, thigh = hip -> knee attachments, shin = knee -> ankle attachments (right leg; the left one differs
+-- by <= 2e-4).
+function RigFK.leg(rigName: RigName?): { hipHalf: number, thigh: number, shin: number }
+	local hip0, hip1 = RigFK.joint("RightHip", rigName)
+	local knee0, knee1 = RigFK.joint("RightKnee", rigName)
+	local ankle0 = RigFK.joint("RightAnkle", rigName)
+	return {
+		hipHalf = math.abs(hip0.X),
+		thigh = math.abs(hip1.Y) + math.abs(knee0.Y),
+		shin = math.abs(knee1.Y) + math.abs(ankle0.Y),
+	}
+end
 
 -- The rig (part CFrames + sizes) and the world joint positions for `pose`, clamped to §8 as BodyAnimator writes it
 -- (`cocking` = the spike's shoulder exception, `kickHip` = A-068's dive kick-hip exception, PoseMath.diveKickHip). The
--- HumanoidRootPart stands upright at the origin facing -Z, feet on Y 0. `rigName` picks the rig (default Classic).
+-- HumanoidRootPart stands upright at the origin facing -Z, feet on Y 0. `rigName` picks the rig (default T062).
 -- `rootPre` (T-109 part 2) pre-multiplies the Root joint's Transform, as BodyAnimator's layer.rootPre does.
 function RigFK.fk(
 	pose: PoseMath.Pose,
@@ -107,11 +148,11 @@ function RigFK.fk(
 	kickHip: string?,
 	rootPre: CFrame?
 ): (PoseMetrics.Rig, { [string]: Vector3 })
-	local def = RIGS[rigName or "Classic"]
+	local rd = def(rigName)
 	pose = PoseMath.clampPose(pose, cocking, kickHip)
-	local cfs: { [string]: CFrame } = { HumanoidRootPart = CFrame.new(0, def.hipHeight + def.rootHalf, 0) }
+	local cfs: { [string]: CFrame } = { HumanoidRootPart = RigFK.rootCFrame(rigName) }
 	local joints: { [string]: Vector3 } = {}
-	for _, j in def.joints do
+	for _, j in rd.joints do
 		local name, p0, p1, a0, a1 = j[1], j[2], j[3], j[4], j[5]
 		local parent = cfs[p0]
 		local t = PoseMath.toCFrame(name, pose[name] or {})
@@ -123,14 +164,14 @@ function RigFK.fk(
 	end
 	local rig: PoseMetrics.Rig = {}
 	for name, cf in cfs do
-		rig[name] = { cf = cf, size = def.sizes[name] }
+		rig[name] = { cf = cf, size = rd.sizes[name] }
 	end
 	return rig, joints
 end
 
--- T-109 part 2: the Root joint's C0 (the HumanoidRootPart's rig attachment) on `rigName` (default Classic).
+-- T-109 part 2: the Root joint's C0 (the HumanoidRootPart's rig attachment) on `rigName` (default T062).
 function RigFK.rootC0(rigName: RigName?): CFrame
-	return CFrame.new(RIGS[rigName or "Classic"].joints[1][4])
+	return CFrame.new(def(rigName).joints[1][4])
 end
 
 return RigFK

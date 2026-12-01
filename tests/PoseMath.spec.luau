@@ -3,6 +3,7 @@
 
 local Config = require("../src/shared/Config") :: any
 local PoseMath = require("../src/shared/PoseMath")
+local RigFK = require("./RigFK")
 local expect = require("./expect")
 
 local function dirOf(cf: CFrame, v: Vector3): Vector3
@@ -666,7 +667,8 @@ return function(test)
 	end)
 
 	local SHUFFLE = Config.Anim.Shuffle
-	local THIGH, SHIN = 0.863, 0.9725 -- R15 hip -> knee / knee -> ankle attachments
+	local LEG = RigFK.leg() -- T-075: the T062 leg (hip -> knee / knee -> ankle attachments)
+	local THIGH, SHIN = LEG.thigh, LEG.shin
 
 	-- R-020: run the shuffle at 60 fps and `speed` studs/s in ground direction (fwd, right) for `frames` frames, facing -Z.
 	-- Returns per frame { body, phase, feet, pose }.

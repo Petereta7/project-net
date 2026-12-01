@@ -16,9 +16,9 @@ for name, def in Config.Anim.Poses do
 	POSES[name] = PoseMath.expand(def)
 end
 local SHOTS = Config.Anim.OneShots
-local ROOT = CFrame.new(0, RigFK.HIP_HEIGHT + 1.05, 0) -- RigFK's root: upright at the origin, facing -Z
+local ROOT = RigFK.rootCFrame() -- RigFK's root: upright at the origin, facing -Z
 local RADIUS = Config.Ball.Diameter / 2
-local SOLE = 0.315 / 2 -- RigFK foot half height
+local SOLE = RigFK.size("LeftFoot").Y / 2 -- RigFK foot half height
 local SERVE_POSES = {
 	"ServeHold",
 	"ServeTossRelease",

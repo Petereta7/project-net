@@ -1072,7 +1072,7 @@ local Config = {
 			Shrug = 0.08, -- T-055, studs both shoulders rise at the inhale peak
 			RootBob = 0.03, -- T-055, studs the body rises at the inhale peak
 			ShoulderComp = 1, -- T-055 (tools/recharge_fit), degrees of shoulder pitch at the inhale peak (keeps the palms planted)
-			ElbowComp = -13.5, -- T-055 (fit: the elbow straightens as the trunk lifts), degrees of elbow pitch at the inhale peak (keeps the palms planted)
+			ElbowComp = -14, -- T-055 / T-075 (-13.5 -> -14 on T062; fit: the elbow straightens as the trunk lifts), degrees of elbow pitch at the inhale peak (keeps the palms planted)
 		},
 		OwnBlockDedupe = 0.15, -- R-061 TUNE, s: a server-resolved block plays our BlockPress unless one started this recently
 		OwnSpikeDedupe = 1, -- R-062 TUNE, s: a server-resolved block's payload plays our own Spike / Feint swing unless one started this recently (it played from our request)
@@ -1269,7 +1269,7 @@ local Config = {
 				Elbows = { pitch = 10 },
 				-- T-056: roll / yaw kept at every dip depth (PoseMath.dipPose). With the thighs level the roll turns the knees and toes out
 				-- 1:1 (Ready's 24 = toe-out 24), so roll 12 (toe-out 12) and yaw -10 tilts the shins out: feet 1.7 apart, knees 1.36
-				Hips = { pitch = 100, roll = 12, yaw = -10 },
+				Hips = { pitch = 100, roll = 13, yaw = -10 }, -- T-075: roll 12 -> 13 on the T062 leg (approach dip feet 1.48 -> 1.5+)
 				Knees = { pitch = -90 },
 				Ankles = { pitch = 15 },
 			},
@@ -1323,7 +1323,7 @@ local Config = {
 				Neck = { pitch = 10 },
 				Shoulders = { pitch = 45 },
 				Elbows = { pitch = 30 },
-				Hips = { pitch = 55, roll = 12.5 }, -- T-056: roll 12 -> 12.5, feet 1.61 apart (was 1.59)
+				Hips = { pitch = 55, roll = 13 }, -- T-056: roll 12 -> 12.5 (feet 1.61, was 1.59); T-075: 13 on the T062 leg (1.586 -> 1.6+)
 				Knees = { pitch = -55 },
 				Ankles = { pitch = 20 },
 			},
@@ -1352,10 +1352,12 @@ local Config = {
 				-- T-076: both heels kicked up behind, small stagger (spec L 15 / -100 left the left heel 0.56 behind the hip, gate
 				-- 0.6: the pelvis turn + roll swing it sideways; L 5 / -95 = 0.61, tools/spike_fit). T-058 split was L 30 / -55,
 				-- R -20 / -105. Roll 35 / yaw -10 (T-058) keep the feet apart with the pelvis turned (tools/spike_fit).
-				LeftHip = { pitch = 5, roll = 35, yaw = -10 },
-				RightHip = { pitch = 5, roll = 35, yaw = -10 },
-				LeftKnee = { pitch = -95 },
-				RightKnee = { pitch = -110 },
+				-- T-075 (T062 rig, 5 % shorter legs): Hips 5 -> 0, Knees -95 / -110 -> -90 / -107 bring the heels back to
+				-- 0.610 / 0.649 behind the hips (were 0.582 / 0.600 on T062; a knee past 90 folds the heel forward).
+				LeftHip = { pitch = 0, roll = 35, yaw = -10 },
+				RightHip = { pitch = 0, roll = 35, yaw = -10 },
+				LeftKnee = { pitch = -90 },
+				RightKnee = { pitch = -107 },
 				Ankles = { pitch = -30 },
 			},
 			SpikeAction = { -- §10.5 action (contact ~0.10)
@@ -1468,7 +1470,7 @@ local Config = {
 				Neck = { pitch = 10 },
 				Shoulders = { pitch = 75 }, -- T-046: 60 measured 30 world (target 60, tucked in front)
 				Elbows = { pitch = 80 }, -- T-046: 100 measured included 80 (target 100)
-				Hips = { pitch = 55, roll = 12.5 }, -- T-056: as Landing
+				Hips = { pitch = 55, roll = 13 }, -- T-056: as Landing
 				Knees = { pitch = -55 },
 				Ankles = { pitch = 20 },
 			},
@@ -1644,12 +1646,12 @@ local Config = {
 			},
 			Recharge = { -- §6 / §10.8 hands on the knees, head hanging. T-055 refit with tools/recharge_fit (R15 FK + PoseMetrics):
 				-- every rechargeFails check passes at 12 points of a breath; palms on the front of the thighs 0.11-0.25 above the knee, centred across them
-				Root = { pitch = -20, offset = Vector3.new(0, -0.17, 0) }, -- T-055: -20 (was -15); Y -0.17 = feet on the floor
+				Root = { pitch = -20, offset = Vector3.new(0, -0.135, 0) }, -- T-055: -20 (was -15); T-075: Y -0.17 -> -0.135 = feet on the T062 floor
 				Waist = { pitch = -30 }, -- T-055: trunk 50 with the -20 Root (§6 45-55)
 				Neck = { pitch = -10 }, -- T-055: face 60 below horizontal (§6 50-70; was +25 = head up)
-				Shoulders = { pitch = 26, roll = -31 }, -- T-055: arms in onto the thighs (was 85 = hands in front of the knees)
-				Elbows = { pitch = 24 }, -- T-055: 156 included (1 inside the limit), nearly straight (§6 155-175; was 30); straightens on the inhale
-				Hips = { pitch = 50, roll = 15 }, -- T-055: roll 15 spreads the knees under the hands (the arms hang 0.5 outside the shoulders)
+				Shoulders = { pitch = 28, roll = -34 }, -- T-055: arms onto the thighs (was 85); T-075 T062 refit 26 / -31 -> 28 / -34
+				Elbows = { pitch = 21 }, -- T-055 / T-075 (24 -> 21 on T062): 159 included, nearly straight (§6 155-175; was 30); straightens on the inhale
+				Hips = { pitch = 50, roll = 10 }, -- T-075: roll 15 -> 10 on T062. T-055: roll spreads the knees under the hands (the arms hang 0.5 outside the shoulders)
 				Knees = { pitch = -25 }, -- T-055: knee 155 included (§6 145-160; was -30)
 				Ankles = { pitch = 10 },
 			},

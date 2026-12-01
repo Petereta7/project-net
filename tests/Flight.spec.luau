@@ -15,7 +15,8 @@ local POSES = FlightSim.POSES
 local FLIGHT: PoseMath.FlightPoses =
 	{ rise = POSES.FlightRise, hang = POSES.Airborne, fall = POSES.FlightFall }
 local FULL = Config.Anim.Flight.FullVy
-local THIGH, SHIN, HIP_HALF = 0.863, 0.9725, 0.5
+local LEG = RigFK.leg() -- T-075: the T062 leg BodyAnimator reads from the rig (hip joints +-0.5)
+local THIGH, SHIN, HIP_HALF = LEG.thigh, LEG.shin, LEG.hipHalf
 
 local function pitch(pose: PoseMath.Pose, joint: string): number
 	local jp = pose[joint]

@@ -1,73 +1,25 @@
 --!strict
--- T-056 offline check (lune run tools/spacing_fit): foot spacing across the body (PoseMath.footSpacing, default R15 leg)
--- of every pose used in the air, plus the hip roll that would hit a given spacing with the pose's other values kept.
+-- T-056 offline check (lune run tools/spacing_fit): foot spacing across the body (PoseMath.footSpacing, the T062 leg
+-- from tests/RigFK) of every pose used in the air, plus the hip roll that would hit a given spacing with the pose's
+-- other values kept.
 -- Not part of the game build.
 
-local roblox = require("@lune/roblox") :: any
 local Loader = require("../tests/Loader")
 if Loader.boot() then
 	return
 end
-local Vector3 = roblox.Vector3
-local CFrame = roblox.CFrame
 
 local Config = require("../src/shared/Config")
 local PoseMath = require("../src/shared/PoseMath")
 local PoseMetrics = require("../src/shared/PoseMetrics")
+local RigFK = require("../tests/RigFK")
 
-local THIGH, SHIN, HIP_HALF = 0.863, 0.9725, 0.5
-
--- R15 forward kinematics as tools/recharge_fit (attachments from a Play session)
-local V = Vector3.new
--- joint = { parent part, child part, a0 (parent attachment), a1 (child attachment) }
-local JOINTS = {
-	{ "Root", "HumanoidRootPart", "LowerTorso", V(0, -1.05, 0), V(0, -0.21, 0) },
-	{ "Waist", "LowerTorso", "UpperTorso", V(0, 0.21, 0), V(0, -0.84, 0) },
-	{ "Neck", "UpperTorso", "Head", V(0, 0.84, 0), V(0, -0.5567, 0) },
-	{ "RightShoulder", "UpperTorso", "RightUpperArm", V(1, 0.5912, 0), V(-0.5, 0.414, 0) },
-	{ "LeftShoulder", "UpperTorso", "LeftUpperArm", V(-1, 0.5912, 0), V(0.5, 0.414, 0) },
-	{ "RightElbow", "RightUpperArm", "RightLowerArm", V(0, -0.3509, 0), V(0, 0.2715, 0) },
-	{ "LeftElbow", "LeftUpperArm", "LeftLowerArm", V(0, -0.3508, 0), V(0, 0.2716, 0) },
-	{ "RightWrist", "RightLowerArm", "RightHand", V(0, -0.526, 0), V(0, 0.1313, 0) },
-	{ "LeftWrist", "LeftLowerArm", "LeftHand", V(0, -0.526, 0), V(0, 0.1313, 0) },
-	{ "RightHip", "LowerTorso", "RightUpperLeg", V(0.5, -0.21, 0), V(0, 0.4418, 0) },
-	{ "LeftHip", "LowerTorso", "LeftUpperLeg", V(-0.5, -0.21, 0), V(0, 0.4418, 0) },
-	{ "RightKnee", "RightUpperLeg", "RightLowerLeg", V(0, -0.421, 0), V(0, 0.3981, 0) },
-	{ "LeftKnee", "LeftUpperLeg", "LeftLowerLeg", V(0, -0.4212, 0), V(0, 0.398, 0) },
-	{ "RightAnkle", "RightLowerLeg", "RightFoot", V(0, -0.5745, 0), V(0, 0.107, 0) },
-	{ "LeftAnkle", "LeftLowerLeg", "LeftFoot", V(0, -0.5745, 0), V(0, 0.107, 0) },
-}
-local SIZES = {
-	HumanoidRootPart = V(2, 2.1, 1),
-	LowerTorso = V(2, 0.4201, 1),
-	UpperTorso = V(2, 1.68, 1),
-	Head = V(1.1364, 1.1428, 1.138),
-	RightUpperArm = V(1, 1.2271, 1),
-	LeftUpperArm = V(1, 1.2271, 1),
-	RightLowerArm = V(1, 1.1045, 1),
-	LeftLowerArm = V(1, 1.1045, 1),
-	RightHand = V(1, 0.3151, 1),
-	LeftHand = V(1, 0.3151, 1),
-	RightUpperLeg = V(1, 1.2774, 1),
-	LeftUpperLeg = V(1, 1.2774, 1),
-	RightLowerLeg = V(1, 1.2528, 1),
-	LeftLowerLeg = V(1, 1.2528, 1),
-	RightFoot = V(1, 0.315, 1),
-	LeftFoot = V(1, 0.315, 1),
-}
+-- T-075: the T062 rig every player spawns with (tests/RigFK; was a private copy of the pre-T-062 classic rig).
+local LEG = RigFK.leg()
+local THIGH, SHIN, HIP_HALF = LEG.thigh, LEG.shin, LEG.hipHalf
 
 local function measure(pose: PoseMath.Pose, plant: boolean): PoseMetrics.Metrics
-	pose = PoseMath.clampPose(if plant then PoseMath.footPlant(pose) else pose)
-	local cfs: { [string]: CFrame } = { HumanoidRootPart = CFrame.new(0, 3.15, 0) }
-	for _, j in JOINTS do
-		local name, p0, p1, a0, a1 = j[1], j[2], j[3], j[4], j[5]
-		cfs[p1] = cfs[p0] * CFrame.new(a0) * PoseMath.toCFrame(name, pose[name] or {}) * CFrame.new(-a1)
-	end
-	local rig: PoseMetrics.Rig = {}
-	for name, cf in cfs do
-		rig[name] = { cf = cf, size = SIZES[name] }
-	end
-	return PoseMetrics.measure(rig)
+	return PoseMetrics.measure((RigFK.fk(if plant then PoseMath.footPlant(pose) else pose)))
 end
 
 -- knee centres across the body (root space), as footSpacing for the thigh only

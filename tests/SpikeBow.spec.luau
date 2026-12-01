@@ -1,21 +1,25 @@
 --!strict
 -- R-018: §3 "bow" checks (PoseMetrics.bow), shortest-arc joint blends (PoseMath.fromCFrame / slerpJoint) and the
 -- refitted SpikeCocked arm through the cocking blend and the whip, on a forward-kinematics R15 arm built from the
--- standard rig attachments (measured in Studio: UpperTorso shoulder (+-1, 0.591, 0), UpperArm shoulder (-+0.5, 0.414, 0)
--- / elbow (0, -0.351, 0), LowerArm elbow (0, 0.272, 0) / wrist (0, -0.526, 0), Hand wrist (0, 0.131, 0), Neck 0.84 / -0.557).
+-- T062 rig attachments every player spawns with (tests/RigFK, T-075; was the pre-T-062 classic arm).
 
 local PoseMetrics = require("../src/shared/PoseMetrics")
 local PoseMath = require("../src/shared/PoseMath")
 local Config = require("../src/shared/Config")
+local RigFK = require("./RigFK")
 local expect = require("./expect")
 
 local SIZES = {
-	UpperTorso = Vector3.new(2, 1.68, 1),
-	Head = Vector3.new(1.14, 1.14, 1.14),
-	RightUpperArm = Vector3.new(1, 1.227, 1),
-	RightLowerArm = Vector3.new(1, 1.104, 1),
-	RightHand = Vector3.new(1, 0.315, 1),
+	UpperTorso = RigFK.size("UpperTorso"),
+	Head = RigFK.size("Head"),
+	RightUpperArm = RigFK.size("RightUpperArm"),
+	RightLowerArm = RigFK.size("RightLowerArm"),
+	RightHand = RigFK.size("RightHand"),
 }
+local SHOULDER0, SHOULDER1 = RigFK.joint("RightShoulder")
+local ELBOW0, ELBOW1 = RigFK.joint("RightElbow")
+local WRIST0, WRIST1 = RigFK.joint("RightWrist")
+local NECK0, NECK1 = RigFK.joint("Neck")
 
 -- The right arm + head of `pose` (R15 joint names, sheet convention) with the UpperTorso at the origin facing -Z.
 local function rightArm(pose: PoseMath.Pose): (PoseMetrics.Rig, { [string]: Vector3 })
@@ -23,12 +27,12 @@ local function rightArm(pose: PoseMath.Pose): (PoseMetrics.Rig, { [string]: Vect
 		return PoseMath.toCFrame(name, pose[name] or {})
 	end
 	local torso = CFrame.new()
-	local shoulderJoint = torso * CFrame.new(1, 0.591, 0)
-	local upperArm = shoulderJoint * rot("RightShoulder") * CFrame.new(0.5, -0.414, 0)
-	local elbowJoint = upperArm * CFrame.new(0, -0.351, 0)
-	local lowerArm = elbowJoint * rot("RightElbow") * CFrame.new(0, -0.272, 0)
-	local hand = lowerArm * CFrame.new(0, -0.526, 0) * rot("RightWrist") * CFrame.new(0, -0.131, 0)
-	local head = torso * CFrame.new(0, 0.84, 0) * rot("Neck") * CFrame.new(0, 0.557, 0)
+	local shoulderJoint = torso * CFrame.new(SHOULDER0)
+	local upperArm = shoulderJoint * rot("RightShoulder") * CFrame.new(-SHOULDER1)
+	local elbowJoint = upperArm * CFrame.new(ELBOW0)
+	local lowerArm = elbowJoint * rot("RightElbow") * CFrame.new(-ELBOW1)
+	local hand = lowerArm * CFrame.new(WRIST0) * rot("RightWrist") * CFrame.new(-WRIST1)
+	local head = torso * CFrame.new(NECK0) * rot("Neck") * CFrame.new(-NECK1)
 	local rig: PoseMetrics.Rig = {
 		UpperTorso = { cf = torso, size = SIZES.UpperTorso },
 		Head = { cf = head, size = SIZES.Head },

@@ -20,6 +20,7 @@ for name, def in Config.Anim.Poses do
 end
 local SPIKE = Config.Anim.OneShots.Spike
 local FWD = Vector3.new(0, 0, -1)
+local LEG = RigFK.leg()
 
 local function fmt(x: number?): string
 	return if x then string.format("%7.3f", x) else "    nil"
@@ -30,7 +31,7 @@ local function report(label: string, pose: PoseMath.Pose, phase: string)
 	local t = PoseMetrics.spikeTwist(rig, joints, FWD) :: PoseMetrics.SpikeTwist
 	local m = PoseMetrics.measure(rig)
 	local fails = PoseMetrics.spikeFails(t, phase, m.stanceWidth)
-	local spacing = PoseMath.footSpacing(pose, 0.5, 0.863, 0.9725)
+	local spacing = PoseMath.footSpacing(pose, LEG.hipHalf, LEG.thigh, LEG.shin)
 	print(
 		`{label}: pelvis {fmt(t.pelvisYaw)} shoulders {fmt(t.shoulderYaw)} sep {fmt(t.separation)} kneeLead {fmt(
 			t.kneeLead
@@ -96,7 +97,7 @@ for _, fps in { 60, 600 } do
 		prevShoulder = cf
 		arc += math.deg(angle)
 		table.insert(series.shoulder, arc)
-		worst = math.min(worst, PoseMath.footSpacing(pose, 0.5, 0.863, 0.9725))
+		worst = math.min(worst, PoseMath.footSpacing(pose, LEG.hipHalf, LEG.thigh, LEG.shin))
 	end
 	local order, peakAt = PoseMetrics.peakOrder({ "pelvis", "trunk", "shoulder" }, series, 1 / fps)
 	print(

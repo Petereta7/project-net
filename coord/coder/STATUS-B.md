@@ -1682,3 +1682,42 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Studio:** none needed (offline tool).
 - **Next (B):** R-077 items 2 (charge-1 read candidate) + 4 (window-averaged lane odds) on the T-140 / T-141 default once C lands it;
   until then, the next B item in the order.
+
+### T-075 — DONE: every offline fit / spec on the normalized T062 rig; the poses that fell out of a gate are refitted in Config (≤ 5° / 0.05 stud); the shuffle's diagonals are a Q-093 (Coder B)
+- **RigFK:** `"T062"` is the default (`RigFK.DEFAULT`, `HIP_HEIGHT` 2). New accessors `rootCFrame`, `size`, `joint`, `leg` (thigh / shin read
+  from the attachments, as BodyAnimator reads them). Classic stays for BlockLeanClient's two-rig row only.
+- **Moved to T062:** `ServeAnim`, `SpikeTwist`, `SpikeBow` (hand-built arm → T062 attachments), `LegSpread`, `Flight`, `PoseMath` (shuffle /
+  legIK rows' leg), `tools/serve_fit`, `spike_fit`, `spacing_fit`, `recharge_fit` (their private classic FK copies are gone; they use RigFK),
+  `shuffle_fit`. Already on T062: DiveAnim / DiveSample, RigBalance / Balance, SpikeFit, SpikeScrunch, HitboxBody, IdleBreath, dive tools.
+  `tools/pose_harness` measures the live character in Studio, so it already reads T062. Nothing changed there.
+- **New `RigFK.spec` (3 rows):** default = T062 (HipHeight 2.0, root Y 3.0, same parts as an explicit T062), soles on 0, leg thigh 0.8219 /
+  shin 0.9262 (T-062's Studio read) + chain row; classic stand-ins. **Head top at rest = 5.187, not 5.089**, so the row pins 5.187 ± 0.01 and
+  CharacterHeight within 0.1. Why: Q-093.
+- **Metrics that moved (Classic → T062, before any refit):**
+  - serve_fit: soles within ±0.023 throughout (gate 0.05). ServeHold ball horiz 0.005 → 0.048, gap 0.005 → 0.003. Toss release gap 0.095 →
+    0.129 (floater) / 0.085 → 0.119 (jump), gate 0.5. leftAhead 0.716 → 0.682. ServeTossUp bow elbow above shoulder 0.674 → 0.656. All
+    ServeAnim rows pass, so no refit.
+  - spike_fit cocked c = 1: **heelBehindHip L 0.614 → 0.582, R 0.650 → 0.600 (gate ≥ 0.6, both fail)**. kneeLead 0.991 → 0.968, spacing
+    1.766 → 1.723, bow handUp 0.360 → 0.290 (passes). Action / follow spacing 1.747 → 1.710 / 1.665 → 1.632. Swing peak order unchanged.
+  - spacing_fit (feet): Ready 2.248 → 2.189, Takeoff 1.573 → 1.546, Airborne 1.617 → 1.588, SpikeCocked 1.766 → 1.723, SetReady 1.607 →
+    1.578. **Landing / BlockLanding 1.615 → 1.586 (gate ≥ 1.6, fail).** **Approach dip at depth 1 1.476 (gate ≥ 1.5, fail).**
+    **ApproachTakeoff frame 1 1.392 (gate ≥ 1.4, fail).** Every feet / knee spacing is ~2–3 % smaller (the leg is 5 % shorter).
+  - recharge (Config's pose through rechargeFails): **Classic passes → T062 fails L / R above 0.088 (gate ≥ 0.1) and gap −0.064 (gate ≥
+    −0.05)**, feet −0.007.
+  - shuffle_fit: **worst slide 0.066 → 0.442** (diagonals, Q-093). Spacing min − 0.05 everywhere (still ≥ 0.8 w).
+- **Config refits (all ≤ 5° / 0.05 stud; comments in Config say T-075):**
+  - SpikeCocked: Hips pitch 5 → 0 (both), LeftKnee −95 → −90, RightKnee −110 → −107. heelBehindHip **0.610 / 0.649**, heelAboveKnee 0.470 /
+    0.682, spacing 1.791 (target 1.7 ± 0.1), kneeLead 0.968, no fails. (A knee past 90° folds the heel forward, so less bend puts it further
+    back. −105 gave R 0.679, but spacing went to 1.803, over the band.)
+  - Dip Hips roll 12 → 13: Dip feet 1.656 → 1.683. Approach dip and ApproachTakeoff are back over 1.5 / 1.4.
+  - Landing / BlockLanding Hips roll 12.5 → 13: feet 1.586 → **1.609**.
+  - Recharge (tools/recharge_fit's T062 best): Hips roll 15 → 10, Shoulders 26 / −31 → 28 / −34, Elbows 24 → 21, Root Y −0.17 → −0.135,
+    Breath.ElbowComp −13.5 → −14 (TuneList range −20…20, unchanged). Config's pose: **0 fails**, above 0.104 / gap −0.042, feet 0.000,
+    elbow 159, knee 155, trunk 50. Every breath point passes in the tool (above 0.104–0.250, gap −0.041…−0.042, feet ≤ 0.028).
+- **Standing rule 2 (animation regression):** no input / timing / state change. Only hold-pose values moved. Every pose / one-shot / transition
+  spec is green in the full suite (SpikeTwist 11, LegSpread 5, SpikeScrunch 6, SpikeFit 5, Flight 7, ServeAnim 11, SpikeBow 8, Balance 12,
+  IdleBreath 13, DiveAnim 14, PoseMath 40, AnimEdges, FrameWrites …). Sim hash unchanged (poses aren't in MatchSim; every hash pin passes).
+- **Checks:** `lune run tools/check_all` → **PASS all 6** (245 s, full: 2265 run + 139 cached = 2404; fingerprint 9ebf7619dded).
+- **Studio (owed, lane A, parked batch):** a look at the refitted holds on the live rig with `tools/pose_harness` (SpikeCocked heels, Recharge
+  hands on the thighs through a breath, Landing / Dip feet). Plus Q-093's Head-top read with the animator stopped.
+- **Next (B):** Q-093's shuffle reach fix if the Architect agrees; R-077 items 2 / 4 once C lands T-140 / T-141.

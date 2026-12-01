@@ -1,12 +1,14 @@
 --!strict
--- T-055 offline fit for Config.Anim.Poses.Recharge (lune run tools/recharge_fit). Forward kinematics of the default R15
--- rig (attachment positions dumped from a Play session: every attachment is identity-oriented, so
--- child = parent * CFrame.new(a0) * Transform * CFrame.new(-a1)), the same PoseMath.toCFrame / footPlant / clampPose the
--- game uses, then PoseMetrics.measure + handOnThigh + rechargeFails. Grid-searches the arms for the base pose and the
--- breath compensation, and prints the checks at 12 points of one breath. Not part of the game build (~1 min).
+-- T-055 offline fit for Config.Anim.Poses.Recharge (lune run tools/recharge_fit). Forward kinematics of the T062 R15
+-- rig every player spawns with (tests/RigFK, T-075; was a private copy of the pre-T-062 classic rig), the same
+-- PoseMath.toCFrame / footPlant / clampPose the game uses, then PoseMetrics.measure + handOnThigh + rechargeFails.
+-- Grid-searches the arms for the base pose and the breath compensation, and prints the checks at 12 points of one
+-- breath. Not part of the game build (~1 min).
 -- T-055 result: Root -20, Waist -30, Neck -10, Hips 50 / roll 15, Knees -25, Shoulders 25 / roll -30, Elbows 25, comp 1 / -13.5.
 -- Config nudges the arms to Shoulders 26 / roll -31, Elbows 24 (elbow 1 inside the 155 limit; palms 0.03 into the thigh, not
 -- 0.046 - measured live: every frame of two breaths passes, palms 0.11-0.27 above the knee).
+-- T-075 (T062 rig): Hips roll 10, Shoulders 28 / roll -34, Elbows 21, comp 1 / -14, Root Y -0.135; the T-055 pose failed above /
+-- gap on T062 (0.088 / -0.064), this passes at every breath point (0.104 / -0.042 at the base).
 
 local roblox = require("@lune/roblox") :: any
 local Loader = require("../tests/Loader")
@@ -14,65 +16,16 @@ if Loader.boot() then
 	return
 end
 local Vector3 = roblox.Vector3
-local CFrame = roblox.CFrame
 
 local PoseMath = require("../src/shared/PoseMath")
 local PoseMetrics = require("../src/shared/PoseMetrics")
+local RigFK = require("../tests/RigFK")
 
 local V = Vector3.new
--- joint = { parent part, child part, a0 (parent attachment), a1 (child attachment) }
-local JOINTS = {
-	{ "Root", "HumanoidRootPart", "LowerTorso", V(0, -1.05, 0), V(0, -0.21, 0) },
-	{ "Waist", "LowerTorso", "UpperTorso", V(0, 0.21, 0), V(0, -0.84, 0) },
-	{ "Neck", "UpperTorso", "Head", V(0, 0.84, 0), V(0, -0.5567, 0) },
-	{ "RightShoulder", "UpperTorso", "RightUpperArm", V(1, 0.5912, 0), V(-0.5, 0.414, 0) },
-	{ "LeftShoulder", "UpperTorso", "LeftUpperArm", V(-1, 0.5912, 0), V(0.5, 0.414, 0) },
-	{ "RightElbow", "RightUpperArm", "RightLowerArm", V(0, -0.3509, 0), V(0, 0.2715, 0) },
-	{ "LeftElbow", "LeftUpperArm", "LeftLowerArm", V(0, -0.3508, 0), V(0, 0.2716, 0) },
-	{ "RightWrist", "RightLowerArm", "RightHand", V(0, -0.526, 0), V(0, 0.1313, 0) },
-	{ "LeftWrist", "LeftLowerArm", "LeftHand", V(0, -0.526, 0), V(0, 0.1313, 0) },
-	{ "RightHip", "LowerTorso", "RightUpperLeg", V(0.5, -0.21, 0), V(0, 0.4418, 0) },
-	{ "LeftHip", "LowerTorso", "LeftUpperLeg", V(-0.5, -0.21, 0), V(0, 0.4418, 0) },
-	{ "RightKnee", "RightUpperLeg", "RightLowerLeg", V(0, -0.421, 0), V(0, 0.3981, 0) },
-	{ "LeftKnee", "LeftUpperLeg", "LeftLowerLeg", V(0, -0.4212, 0), V(0, 0.398, 0) },
-	{ "RightAnkle", "RightLowerLeg", "RightFoot", V(0, -0.5745, 0), V(0, 0.107, 0) },
-	{ "LeftAnkle", "LeftLowerLeg", "LeftFoot", V(0, -0.5745, 0), V(0, 0.107, 0) },
-}
-local SIZES = {
-	HumanoidRootPart = V(2, 2.1, 1),
-	LowerTorso = V(2, 0.4201, 1),
-	UpperTorso = V(2, 1.68, 1),
-	Head = V(1.1364, 1.1428, 1.138),
-	RightUpperArm = V(1, 1.2271, 1),
-	LeftUpperArm = V(1, 1.2271, 1),
-	RightLowerArm = V(1, 1.1045, 1),
-	LeftLowerArm = V(1, 1.1045, 1),
-	RightHand = V(1, 0.3151, 1),
-	LeftHand = V(1, 0.3151, 1),
-	RightUpperLeg = V(1, 1.2774, 1),
-	LeftUpperLeg = V(1, 1.2774, 1),
-	RightLowerLeg = V(1, 1.2528, 1),
-	LeftLowerLeg = V(1, 1.2528, 1),
-	RightFoot = V(1, 0.315, 1),
-	LeftFoot = V(1, 0.315, 1),
-}
-local HIP_HEIGHT = 2.1
 
+-- T-075: the T062 rig every player spawns with (tests/RigFK; was a private copy of the pre-T-062 classic rig).
 local function fk(pose: PoseMath.Pose): (PoseMetrics.Rig, { [string]: Vector3 })
-	pose = PoseMath.clampPose(PoseMath.footPlant(pose))
-	local cfs: { [string]: CFrame } = { HumanoidRootPart = CFrame.new(0, HIP_HEIGHT + 1.05, 0) }
-	local joints: { [string]: Vector3 } = {}
-	for _, j in JOINTS do
-		local name, p0, p1, a0, a1 = j[1], j[2], j[3], j[4], j[5]
-		local parent = cfs[p0]
-		local t = PoseMath.toCFrame(name, pose[name] or {})
-		cfs[p1] = parent * CFrame.new(a0) * t * CFrame.new(-a1)
-		joints[name] = parent * a0
-	end
-	local rig: PoseMetrics.Rig = {}
-	for name, cf in cfs do
-		rig[name] = { cf = cf, size = SIZES[name] }
-	end
+	local rig, joints = RigFK.fk(PoseMath.footPlant(pose))
 	return rig, { RightKnee = joints.RightKnee, LeftKnee = joints.LeftKnee }
 end
 

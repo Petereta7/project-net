@@ -4,9 +4,11 @@
 
 local Config = require("../src/shared/Config") :: any
 local PoseMath = require("../src/shared/PoseMath")
+local RigFK = require("./RigFK")
 local expect = require("./expect")
 
-local THIGH, SHIN, HIP_HALF = 0.863, 0.9725, 0.5 -- R15 hip -> knee / knee -> ankle attachments, hip joints +-0.5
+local LEG = RigFK.leg() -- T-075: the T062 leg BodyAnimator reads from the rig (hip joints +-0.5)
+local THIGH, SHIN, HIP_HALF = LEG.thigh, LEG.shin, LEG.hipHalf
 local MIN_SPACING = 1.4 -- spec 2: never below this on any frame
 local TOLERANCE = 0.1
 

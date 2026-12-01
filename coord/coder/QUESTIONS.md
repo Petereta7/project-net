@@ -459,3 +459,24 @@ No server physics, no touches, no score. That is about one more unit. I continue
   **If no:** the only bit-close option is footPlant alone (~21 KB / 0.25 ms). legVector / footSpacing feed legIK's targets, so they bring
   the same noise back. That is below 30 %, so A-134 stops.
 - Meanwhile A goes on to T-143 slice 2.
+
+### Q-093 — T-075: on the T062 leg the shuffle's planted foot slides 0.43–0.44 stud on the diagonals (R-020 gate 0.15), and the rig's rest-pose head top is 5.187, not 5.089. Fix the shuffle at the reach limit? Pin 5.187? (Coder B, 2026-12-01 PST)
+- **Shuffle (tools/shuffle_fit, 9.6 studs/s, 60 fps, now on the T062 leg thigh 0.8219 / shin 0.9264 instead of 0.863 / 0.9725):**
+  worst slide **0.066 → 0.442**. Over the gate: Ready diag 0.045 → **0.442**, Stance diag 0.065 → **0.428**, Stance backdiag 0.061 →
+  **0.430**; Ready backdiag 0.018 → 0.142 (inside). Forward / back / sideways and BlockReady / SetReady stay ≤ 0.145. The game reads the
+  same T062 leg from the rig, so this is what players get. R-020's Studio pass (0.040–0.094) ran at 15:23 Nov 25, before T-062 (18:15).
+- **Cause (frame trace, Ready diag):** one frame (86, left foot, late in its stance) jumps 0.442: the knee is at 0.0 (leg straight) and the
+  hip at −20.7. The planted point has gone out of the shorter leg's reach, so legIK stops short and the foot snaps toward the body.
+- **Not a small refit:** StanceFraction / SideStanceFraction nudges move it around but don't fix it (0.28 / 0.15: Stance backdiag 0.445;
+  0.27 / 0.13: Stance diag 0.107 but Stance backdiag 0.486, Ready backdiag 0.175). So no Config change in T-075.
+- **Proposed fix (lane B, small, pure):** in `PoseMath.shuffleFeetStep`, end a foot's stance early (lift it into the swing) on the frame
+  the planted point would need more than the leg's reach (hip → planted distance > (thigh + shin) × 0.98 at the current knee), instead of
+  letting legIK straighten and snap. Rows: shuffle_fit worst slide ≤ 0.15 in all 6 directions × 4 holds on T062 (and Classic), the R-020
+  0.01 sweep rows unchanged on the cardinal directions, cadence unchanged ± one frame. Studio row: a diagonal stance shuffle capture (A).
+- **Head height:** T-075's row asks for "T062 standing height 5.089 ± 0.01". RigFK's T062 rest pose (all joints 0) has its Head part top at
+  **5.187** (soles at 0, root 3.0, HipHeight 2.0 all match T-062's Studio read). 5.089 was read in Studio while BodyAnimator posed the
+  character (the archive says "client read 5.095 while Running"). The dumped head size (1.2029) and neck attachment (0.586) match the
+  classic rig scaled by HeadScale 1 / 0.95, so I believe the dump. **Proposed:** pin the rest pose at 5.187 ± 0.01 (done in
+  `RigFK.spec`, with a row that `Config.Court.CharacterHeight` is within 0.1 of it). Lane A can confirm with one Command Bar read in the
+  next session: Head top with the animator stopped. Net height etc. stay on 5.089 (the posed height the human sees).
+- Meanwhile B goes on with the next B item.

@@ -15,8 +15,10 @@ local Vector3 = roblox.Vector3
 
 local Config = require("../src/shared/Config")
 local PoseMath = require("../src/shared/PoseMath")
+local RigFK = require("../tests/RigFK")
 
-local THIGH, SHIN, HIP_HALF = 0.863, 0.9725, 0.5
+local LEG = RigFK.leg() -- T-075: the T062 leg BodyAnimator reads from the rig (hip joints +-0.5)
+local THIGH, SHIN, HIP_HALF = LEG.thigh, LEG.shin, LEG.hipHalf
 local S = Config.Anim.Shuffle
 local params: PoseMath.ShuffleParams = {
 	CycleLength = S.CycleLength,

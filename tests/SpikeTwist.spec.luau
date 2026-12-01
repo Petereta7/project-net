@@ -16,6 +16,7 @@ end
 local SHOTS = Config.Anim.OneShots
 local SPIKE = SHOTS.Spike
 local FWD = Vector3.new(0, 0, -1) -- the ball is ahead of the hitter
+local LEG = RigFK.leg()
 
 local function twist(pose: PoseMath.Pose): (PoseMetrics.SpikeTwist, PoseMetrics.Metrics)
 	local rig, joints = RigFK.fk(pose, true)
@@ -87,9 +88,9 @@ return function(test)
 		local lead = twist({ LeftHip = { pitch = 30 } })
 		expect.near(
 			lead.kneeLead,
-			0.8628 * math.sin(math.rad(30)),
+			0.8219 * math.sin(math.rad(30)),
 			1e-3,
-			"kneeLead (hip -> knee 0.4418 + 0.421)"
+			"kneeLead (T062 left hip -> knee 0.4208 + 0.4011)"
 		)
 		-- right knee bent back -> its heel rises behind
 		local heel = twist({ RightKnee = { pitch = -90 } })
@@ -334,7 +335,7 @@ return function(test)
 				for f = 0, 36 do
 					local pose = play(from, f / 60)
 					expect.truthy(
-						PoseMath.footSpacing(pose, 0.5, 0.863, 0.9725) >= 1.4,
+						PoseMath.footSpacing(pose, LEG.hipHalf, LEG.thigh, LEG.shin) >= 1.4,
 						`c {c} frame {f} feet`
 					)
 					local _, clamped = PoseMath.clampPose(pose, true)

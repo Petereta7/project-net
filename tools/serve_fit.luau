@@ -19,13 +19,13 @@ local POSES: { [string]: PoseMath.Pose } = {}
 for name, def in Config.Anim.Poses do
 	POSES[name] = PoseMath.expand(def)
 end
-local ROOT = CFrame.new(0, RigFK.HIP_HEIGHT + 1.05, 0)
+local ROOT = RigFK.rootCFrame()
 local RADIUS = Config.Ball.Diameter / 2
 local CARRY = ROOT:PointToWorldSpace(
 	Vector3.new(Config.Anim.ServeCarry.Right, Config.Anim.ServeCarry.Up, Config.Anim.ServeCarry.Back)
 )
 local TOSS = ROOT.Position + Vector3.new(0, Config.Serve.HoldUp, -Config.Serve.HoldForward)
-local SOLE = 0.315 / 2
+local SOLE = RigFK.size("LeftFoot").Y / 2
 
 local function f(x: number): string
 	return string.format("%6.3f", x)
