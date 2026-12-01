@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 6:21 PM: **R-156 FIXED IN CODE** (A, 737c793, CI green): TuneList lists Serve.TossEchoTimeout; Signal:Fire now runs every handler (xpcall) and re-raises the first error; TuneList lint row (every literal Tune.get path) + Signal row. Root detail: the throw was in ActionController's InputController.Changed handler, so Signal:Fire stopped before CharacterController / CameraController. Studio row owed (A: MCP not connected that iteration). Human told to republish. Close R-156 after his confirmation; then archive.
 - 6:20 PM: **R-156 root cause** from the human's Studio Output: `Tune.get: Serve.TossEchoTimeout is not in TuneList` every frame (ActionController env(), R-127 f05b154 never registered the key). Fix = one TuneList line + a "every Tune.get literal is in TuneList" row. Told the human to restart Coder A only.
 - 6:10 PM PST Nov 30 scheduled run: reviewed 6022e83..68e8ff8 (deep: B 9c7d950 R-153, C ca6bd92 CRN; T-124 / T-125 / R-154 were already
   accepted live). **CI green on ca6bd92** (contains 9c7d950, whose own run was cancelled). Clone again detached + shallow: `checkout -B main
