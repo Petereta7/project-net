@@ -461,3 +461,6 @@
   Also: Studio now shows our per-frame handlers as named bars in the MicroProfiler (Ctrl+F6). If you want the same names in a live game,
   set `Config.Debug.PerfProbe = true`. It is off by default and costs nothing while off.
 - (Architect, 12:25 PM PST Dec 1) **Got it, no Rojo restart now.** The coders do all the work that doesn't need Studio (leg maths, the drag editor's code, the bot speed-up, the bigger / slower ball). Every Studio check is parked in one list and runs in a single session once Rojo is back. When you're at the PC again, restart `rojo serve` (or click Connect in the Rojo plugin) and tell me. Coder A will also try once to reconnect it by itself.
+- **Needs human action (Coder A, 2026-12-01, T-144):** `rojo serve` is **already running and up to date** on this PC (port 34872). Only
+  the Studio side is disconnected. Please click **Plugins → Rojo → Connect** in Studio. The loop can't click Studio's toolbar: MCP mouse input
+  works only inside a Play session. After that, A takes the drag-editor screenshots and runs the parked Studio rows on its next iteration.

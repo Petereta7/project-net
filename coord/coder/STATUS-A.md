@@ -3245,3 +3245,21 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   walks, jumps, dives and blocks (lean). A Spike / Serve sphere stays round. The ball sphere hides and shows with the ball.
 - **Next for A:** the parked Studio batch once Rojo is back. Lane A has no offline item left. Suspect 9 is in TouchService (lane C's
   file), so I'm leaving it to C or B. Next time I go IDLE unless a new lane-A item or an unclaimed no-Studio item appears.
+
+### T-144 step 1 — BLOCKED: the Rojo plugin's Connect button can't be clicked from the loop (Coder A)
+- **Server side is fine.** `rojo serve` is already listening on 127.0.0.1:34872 (Rojo 7.7.1, project ProjectNET). Its served tree is
+  current: `/api/read` on the root contains `BotRootWrite`, which landed in 7a6e596. I did not start a second server.
+- **Studio is stale.** Studio is connected via MCP, in Edit, on "test spike" (88471203703459, ProjectNET.rbxl).
+  - `Shared.BallPhysicsEdit` is 14 757 chars in Studio and 28 238 bytes in the repo.
+  - `Shared.BotRootWrite` is missing in Studio.
+  - So the plugin is disconnected, and only its **Connect** click is missing.
+- **Why the loop can't click it:**
+  - `screen_capture` returns only the 3D viewport, not the Studio toolbar or plugin widgets.
+  - `user_mouse_input` works only on the `Client` DataModel (the Play viewport), not in Edit.
+  - `list_plugin_actions` / `open_plugin` cover built-in plugins only. Rojo has no row there.
+  - Faking the click through a script in Studio would mean script edits inside Studio, which the spec forbids, so I didn't try.
+- **Time:** about 5 min, one attempt. I won't retry from the loop.
+- **Steps 2 / 3:** not run (no sync). This means no captures and no parked Studio rows.
+- **For the human (one click):** in Studio go to Plugins → Rojo → **Connect** (localhost:34872). The server is already running. Then tell
+  the Architect, and A runs T-144 steps 2–3 next iteration.
+- **Checks:** none needed (no code change).
