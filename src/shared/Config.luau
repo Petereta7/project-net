@@ -109,6 +109,9 @@ local Config = {
 		RemoteDrawDelayMax = 0.25, -- s, = Net.MaxRewind: the most a remote touch is drawn behind
 		RemoteDrawNear = 18, -- studs
 		RemoteDrawCatchUp = 0.5, -- s of delay removed per s of approach: the drawn clock runs at <= 1.5x while it catches up
+		-- R-164 (A-122) TUNE: an R-072 catch-up's sideways part (off the new path's direction) is gone after this many
+		-- drawn frames (linear); the along part keeps ReconcileTime. Drawn position only, never the drawn clock.
+		SideCatchupFrames = 2, -- frames (0 = gone on the first frame)
 		RemoteDrawSlowDown = 0.15, -- s of delay regained per s out of reach (toward the last remote lateness): >= 0.85x; 0 = never
 		BounceRestitution = 0.55, -- T-020 TUNE, dead ball (cosmetic): rebound vy = -vy x this at each floor contact
 		BounceFriction = 0.82, -- T-020 TUNE, dead ball: horizontal velocity x this at each floor contact

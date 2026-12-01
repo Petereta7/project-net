@@ -1670,3 +1670,22 @@ The A-118 corner-spike client row: the drawn ball against the server's path, fra
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (95 s; step 4 local; cache + affected 25 of 203 specs)`,
   252 passed + 1966 cached = the plain count (2218), rojo ok. No sim / hash change (client UI + pure model only).
 - **Next for A:** the batched Studio session (REVIEWS header list + T-132 slice 2's rows once C lands it), or Q-078's R.
+
+### R-164 — FIXED (Coder A)
+- **What (A-122 option 2):** a remote touch's R-072 catch-up offset is now split where the drawn ball joins the new path:
+  `Reconcile.splitOffset(offset, velocityAt(new path, drawn clock))` gives the part in the path's vertical plane (decays over
+  `Ball.ReconcileTime` with R-072's smoothstep, unchanged) and the horizontal sideways rest (linear to 0 over `Ball.SideCatchupFrames`
+  drawn frames, `Reconcile.sideAt` / `splitOffsetAt`). BallRenderer's `Blend` carries `side` + a frame counter; the `from` blend (own
+  prediction) and the plain-offset path are untouched. **Drawn position only**: `drawDelay`, `drawClock` and every in-reach hit test
+  are exactly as before. `Config.Ball.SideCatchupFrames = 2` (TUNE), TuneList group "Ball (client draw)" (step 1, 0..6).
+- **Rows (new `tests/CornerCatchup.spec.luau`, Q-078's model: contact -3.86 / 19.57, set ~19 studs/s, 24.6° corner at 140 studs/s):**
+  - lag 0.1 (lateness 0.116), near viewer: lateral at the adoption 0.888 / 0.840 / 0.899 → frame 1 0.444 / 0.420 / 0.450 → **from frame 2
+    0.000** at 30 / 60 / 144 fps (≤ 0.1 asked). Before R-164 the 60 fps table read 0.828, 0.722, 0.542, 0.334, 0.146 sideways over 5 frames.
+  - drawn clock identical with and without the split (every frame); straight spike: drawn positions identical to R-072 (1e-9), all fps;
+    lag 0 (lateness 0.032): ≤ 0.3 before, ≤ 0.1 after; splitOffset sums back, sideways horizontal and normal to the heading, vertical path
+    → no split; sideAt linear / 0 frames = gone at once.
+  - **Mutation:** no split (one R-072 offset) → still > 0.1 sideways at frame 2 at every fps, caught. BallTimebase / Reconcile rows unchanged and green.
+- **Studio:** owed (lane A). Studio was in **Play** at commit time (maybe the human's session), so I didn't stop it; the near-viewer
+  before / after capture goes into the next batched Studio session.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (204 s; step 4 local; cache + affected full)`, 2128 passed +
+  101 cached = the plain count (2229), rojo ok. No sim / hash change (client draw only).

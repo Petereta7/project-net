@@ -91,6 +91,7 @@ local Reconcile = require(ReplicatedStorage.Shared.Reconcile)
 local SelfToss = require(ReplicatedStorage.Shared.SelfToss)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
+local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
 local ClientSettings = require(script.Parent.Parent.ClientSettings)
 local ContactFeedback = require(script.Parent.ContactFeedback)
@@ -133,6 +134,10 @@ type Pending = {
 type Blend = {
 	from: Track?, -- blend from this track's position (own prediction <-> server path)
 	offset: Vector3?, -- R-072: or carry this offset (drawn - new path at the start), decaying to zero
+	-- R-164: a remote touch's offset is split: `offset` = the part in the new path's vertical plane (ReconcileTime), `side` =
+	-- the sideways rest off that plane, gone after Ball.SideCatchupFrames drawn frames (`frame` counts them). Position only.
+	side: Vector3?,
+	frame: number?,
 	start: number, -- GameClock.localNow()
 }
 
@@ -509,7 +514,10 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 					drawDelay
 				)
 			)
-			blend = { offset = offset, start = GameClock.localNow() }
+			-- R-164 (A-122): split in-plane / sideways of the new path where the drawn ball joins it (drawn clock unchanged)
+			local along, side =
+				Reconcile.splitOffset(offset, Trajectory.velocityAt(track.traj, drawClock(now)))
+			blend = { offset = along, side = side, frame = 0, start = GameClock.localNow() }
 			drawn = track
 			return
 		end
@@ -788,9 +796,20 @@ local function render()
 		if elapsed >= Config.Ball.ReconcileTime then
 			blend = nil
 		else
-			local from, offset = b.from, b.offset
+			local from, offset, side = b.from, b.offset, b.side
 			if from then
 				pos = Reconcile.blend(drawAt(from, now), pos, elapsed, Config.Ball.ReconcileTime)
+			elseif offset and side then
+				local frame = (b.frame or 0) + 1
+				b.frame = frame
+				pos += Reconcile.splitOffsetAt(
+					offset,
+					side,
+					elapsed,
+					Config.Ball.ReconcileTime,
+					frame,
+					Tune.get("Ball.SideCatchupFrames")
+				)
 			elseif offset then
 				pos += Reconcile.offsetAt(offset, elapsed, Config.Ball.ReconcileTime)
 			end

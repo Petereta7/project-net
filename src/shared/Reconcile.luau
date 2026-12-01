@@ -47,4 +47,42 @@ function Reconcile.offsetAt(offset: Vector3, elapsed: number, duration: number):
 	return offset * (1 - Reconcile.weight(elapsed, duration))
 end
 
+-- R-164 (A-122): an R-072 offset split into its part in the new path's vertical plane (`dir` = its velocity where
+-- the drawn ball joins it) and the sideways rest (horizontal, normal to that plane). A corner spike adopted late on an
+-- in-reach client starts with the overshoot on the set: in the spike's plane it reads as extra speed / a hitch (as
+-- today), sideways it reads as a kink, so the two decay at different rates. A straight spike's overshoot is all in
+-- its plane (sideways 0: unchanged). No horizontal motion in `dir` keeps everything in the plane (no split).
+function Reconcile.splitOffset(offset: Vector3, dir: Vector3): (Vector3, Vector3)
+	local h = Vector3.new(-dir.Z, 0, dir.X)
+	local m = h.Magnitude
+	if m < 1e-6 or m ~= m then
+		return offset, Vector3.zero
+	end
+	local n = h / m
+	local side = n * offset:Dot(n)
+	return offset - side, side
+end
+
+-- The sideways part still drawn on the `frame`-th drawn frame after the adoption (1 = the first one): linear to 0
+-- over `frames` frames (Ball.SideCatchupFrames). frames <= 0 -> gone on the first frame.
+function Reconcile.sideAt(side: Vector3, frame: number, frames: number): Vector3
+	if frames <= 0 then
+		return Vector3.zero
+	end
+	return side * math.max(0, 1 - frame / frames)
+end
+
+-- R-164: the whole drawn offset of a split catch-up: the along part over `duration` (R-072's smoothstep, unchanged),
+-- the sideways part over `frames` drawn frames. The drawn clock is not touched: only the position offset.
+function Reconcile.splitOffsetAt(
+	along: Vector3,
+	side: Vector3,
+	elapsed: number,
+	duration: number,
+	frame: number,
+	frames: number
+): Vector3
+	return Reconcile.offsetAt(along, elapsed, duration) + Reconcile.sideAt(side, frame, frames)
+end
+
 return Reconcile

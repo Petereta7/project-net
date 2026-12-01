@@ -245,6 +245,9 @@ add("Match", "Rules.SetBreak", 0.5, 1, 15, "Set break (s)") -- T-131: the pause 
 add("Match", "Rules.MatchEndDuration", 1, 2, 30, "Match end pause (s)") -- T-131 slice 2a: the pause after the match before the next one
 add("Match", "Match.FadeTime", 0.05, 0, 1, "Auto-position fade (s)") -- T-132 slice 2 (A-121): 0 = no fade
 
+-- R-164 (A-122): client draw only (another actor's corner spike adopted late: the sideways kink's length in frames).
+add("Ball (client draw)", "Ball.SideCatchupFrames", 1, 0, 6, "Remote catch-up: sideways frames")
+
 add("HUD", "HUD.GhostTime", 0.05)
 add("HUD", "HUD.ChargeLinger", 0.01)
 add("HUD", "HUD.WeakFlashTime", 0.05)
@@ -431,6 +434,7 @@ TuneList.Groups = table.freeze({
 	"Match", -- T-131
 	"Zone",
 	"HUD",
+	"Ball (client draw)", -- R-164
 	"Spawn (UX)", -- R-082
 	"Animation",
 	"Techniques",
