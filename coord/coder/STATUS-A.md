@@ -2109,3 +2109,36 @@ walk rows).
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (54 s; step 4 local; cache + affected 2 of 210 specs)`, test_all PASS
   118 passed + 2141 cached + 7 unaffected = 2266, rojo ok (after rebasing onto f535f8b / 690fdfb). Report only, no code changed.
 - **Next for A:** R-146 net knock (lag 0.1, input lock), then T-129's dive rows when B lands it.
+
+### R-146 Studio row — net knock at lag 0.1 PASSED: one knock per net hit (Coder A)
+- **Setup:** one Play Solo on f535f8b's code (Rojo synced; `TouchMath.flatterFlightTime` read back in Studio). Input lock **ON** for the whole
+  session (read back true) and **OFF** at the end (read back false). `IncomingReplicationLag` was 0.1 for the lag rows and set back to 0
+  (read back 0). Play stopped. Harness only, nothing in `src/` changed.
+- **Why not a self-toss:** the T-134 practice ball exists only on the owner's client and never reaches the server, so it has no server answer.
+  That means it can't show R-146's case (the prediction's knock, then the answer drawn one round trip later). So I used a real match ball:
+  a server `BallDebugLaunch` "Set" from (−23.4, 4, 0) through (−11, 19.6, 0) at +0.68 s. A temporary runtime RemoteEvent fired it so the
+  launch lined up with the jump; I destroyed the RemoteEvent at the end.
+- **Hitter:** root placed at (−11, 3, 0) facing +X, `CameraLook(-90, -40)`. InputInject from Heartbeat: Jump held 0.5 s (take-off +0.53 s,
+  peak +0.45 s later at root y 15.87), PrimaryHit down at take-off + 0.06 s, released when the drawn ball was within 2.5 studs of the hand.
+  Every spike was a real ActionController touch: predicted, sent, and accepted.
+- **Probe:** a client `Played` hook on the six pooled `NetThump` sounds (`ContactFeedback`), logging PlaybackSpeed (net = `NetPitch` 0.75,
+  Spike touch 0.85, bounce 1.00) and position, plus the `BallTrajectory` remote's arrivals.
+
+  | lag | spike (server) | net hit server / client knock | knocks (speed 0.75) | answer arrives after the touch | reconcile |
+  |---|---|---|---|---|---|
+  | 0 | charge 0.71, rewind 0.031 s | (0, 6.56, 0) / (0, 6.56, 0) at +0.150 s | **1** | +0.048 s (before the net hit) | 0.000 |
+  | 0.1 | charge 0.54, rewind 0.147 s | (0, 6.67, 0) / (0, 6.67, 0) at +0.168 s | **1** | +0.248 s (**after** the knock) | 0.000 |
+  | 0.1 | charge 0.54, rewind 0.131 s | (0, 6.66, 0) / (0, 6.66, 0) at +0.167 s | **1** | +0.232 s (**after**) | 0.000 |
+  | 0.1 | charge 0.88, rewind 0.117 s | (0, 9.97, 0) / (0, 9.97, 0) at +0.119 s | **1** | +0.250 s (**after**) | 0.000 |
+
+  At lag 0.1 the prediction plays the knock and the answer arrives 0.06–0.13 s later. The answer and the server's net-bounce path are drawn
+  after that, and **no second knock** plays (`FeedbackMath.playOnce`). Lag 0 is the control: the answer arrives before the net hit, still one
+  knock. The landings didn't repeat either: one floor thump per dead ball at the predicted landing (lag-0.1 trial 1: (−1.59, 0.75), server
+  (−1.52, 0.75)).
+- **Side note, not chased:** in lag-0.1 trials 2 and 3 the dead ball's first bounce sound was at (−2.71, 3.42) / (−3.61, 2.47), not on the
+  floor. It looks like the dead ball touching the hitter's landing body near the net. Each played once.
+- **Console:** 0 errors. Server: one `Ball hit the net` per spike. Only the known `rbxassetid://203785492` warning and one
+  `RootReport … fell back to the server root` line from the placement teleport.
+- **Verdict:** R-146's owed Studio row passes; it can be struck from the owed list.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (28 s; step 4 local; cache + affected 4 of 210 specs)`, test_all PASS 54 passed + 2206 cached + 6 unaffected = 2266, rojo ok. Report only, no code changed.
+- **Next for A:** T-129's dive rows when B lands it (A-127: ~21-stud dive + the net row at 120 studs/s), then T-122's owner rows / captures.
