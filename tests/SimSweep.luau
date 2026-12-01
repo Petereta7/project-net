@@ -44,6 +44,7 @@ export type Options = {
 	against: string?, -- --against <dir>: another --phases sweep's --out (same seeds / phases): paired diff + 95 % CI
 	same: string?, -- T-123 part 3 (0b): --same <dir>: every seed x phase log must equal that --phases sweep's (smoke check)
 	crn: boolean, -- T-123 part 3 (0a): --crn 0|1 (default SimSweep.DEFAULT_CRN); always passed on as an explicit crn=0|1 in `extra`
+	noCache: boolean, -- T-123 part 3 (0c): --no-cache: a --phases sweep neither reuses nor registers a cached baseline (tests/SimCache)
 }
 
 export type Slice = { worker: number, seed0: number, count: number }
@@ -99,6 +100,7 @@ function SimSweep.parseArgs(args: { string }): (Options?, string?)
 		mergeOnly = false,
 		shards = SimSweep.DEFAULT_SHARDS,
 		crn = SimSweep.DEFAULT_CRN,
+		noCache = false,
 	}
 	local crnFlag: boolean? = nil
 	local matchesGiven = false
@@ -176,6 +178,8 @@ function SimSweep.parseArgs(args: { string }): (Options?, string?)
 			o.host = if value ~= nil and value ~= "" then value else ""
 		elseif flag == "--resume" then
 			o.resume = true
+		elseif flag == "--no-cache" then
+			o.noCache = true
 		elseif flag == "--no-stop" then
 			o.noStop = true
 		elseif flag == "--all-cores" then

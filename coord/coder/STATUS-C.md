@@ -697,3 +697,49 @@
 
   So a "nothing changed" claim costs ~100 s at 8 workers (32 sets) instead of a 60 × 4 sweep (240 sets), and a real change usually shows in
   the first phase (~25 s). **For B / A:** quote the `SAME CHECK:` line + CI's default-hash rows for flag-0 / refactor claims.
+
+### T-123 part 3 slice 0c (baseline cache by input hash) — DONE (Coder C)
+- Part 3 amendment step (0c). The claim stays with C for (0d) / the stopping rule. Q-071 (CRN default) still open; CRN is in the key
+  (it is in the argv), so either default works.
+- **Built:** pure `tests/SimCache.luau` + the `[sim cache]` step in `tools/sim_sweep --phases` (every --phases sweep except `--same`).
+  - **Key** = sha256 over: every phase's `match_record` argv with the folder / seed range as placeholders (seed range, phase count and
+    `phase=` / crn / length / fps / difficulty / team / latency / `--arg` options in it), `params=` / `teamparams=` files **by content**
+    (same JSON under another name = same input; an edit under the same name = another), plus every file of `tools/match_record`'s static
+    closure from `tests/TestImpact` (33 files today: src/shared Config / TuneList / BotBrain / ..., tests/MatchSim, MatchRecord, BotParams,
+    Loader) + `rokit.toml`. **Not** in it: the sha, the worker count, `--out`, and sim_sweep / SimSweep / PhaseSweep (they can't change
+    a log). A closure with an unlisted dynamic require gives no key (never cached).
+  - **Store** shared by the three clones (like TestCache): `$PNET_SIMCACHE`, else `%LOCALAPPDATA%\ProjectNET\simcache\<key>.txt` = the
+    absolute folder of the finished sweep + its sha. Logs stay where they are (a 60 × 4 sweep is ~400 MB; no copies).
+  - **Lookup:** entry + complete folder (every seed × phase log + every phase report) → **one seed × phase re-run now** (picked from the
+    key) must be bit-identical to the cached log (`PhaseSweep.sameLog`). Then nothing else runs: `<out>` gets `cached.txt` (the logs'
+    folder) + the phase summary (`--against` runs on the cached logs); `--against <out>` / `--same <out>` follow the pointer. A failed
+    check prints `FAILED its check … The key missed an input`, drops the entry and runs in full. A gone / incomplete folder → dropped,
+    run. `--resume` runs and an `<out>` that already has phases never take a hit; `--resume` runs aren't registered. **`--no-cache`**:
+    neither reuse nor register. Registration after a sweep with exit 0 writes `<out>/inputs.txt` (key + manifest) and the entry
+    (temp + rename). Usage in sim_sweep's header.
+- **Rows (`tests/SimCache.spec`, 9):** inputLines (workers / out / resume / --no-cache don't count; seed0, matches, phases, fps, crn,
+  length, difficulty, --arg each do); params / teamparams by content + unreadable = no key; inputFiles on a fixture (closure + rokit.toml,
+  dynamic require → none, no match_record → none); **the real closure** (Config / MatchSim / MatchRecord / BotBrain / TuneList / rokit in;
+  sim_sweep / SimSweep / PhaseSweep / SimCache out); key (a byte in each input file changes it, a file outside the closure doesn't, a
+  missing file = no key, tree hashing of a read folder); pickVerify (deterministic, in range, varies); dir (override / next to the test
+  cache, PNET_TESTCACHE doesn't move it); entry + pointer round trips, torn / foreign entry = none, absolute paths; **end to end** with
+  real `lune run tools/sim_sweep` (2 seeds × 2 phases × 2 rallies, private store): miss + register → hit at another worker count, no
+  phases run, same phase hashes → `--same <hit folder>` IDENTICAL, cache untouched → a corrupted cached log → `FAILED its check … line N
+  differs`, full run, re-registered → `--no-cache` runs. ~15 s (spawns processes, so never result-cached).
+  **Mutation checks:** file hashes dropped from the key (`f {f}`) → the key row FAILS; params hashed by name → the params row FAILS;
+  restored → 9 / 9.
+- **Live (this tree, real shared store):**
+
+  | run | result | wall |
+  |---|---|---|
+  | `--phases 4 --matches 8 --seed0 8500 --workers 8` | `MISS`, ran, registered `6fe2fd27c5dc`; hashes 2eefb389 / 3c3a8432 / b7263021 / 059dfd88 (= 0b's HEAD baseline) | 136 s |
+  | same command after editing a file outside the closure (`tools/heatmap.luau`, reverted after) | `HIT … check: seed 8507 phase 0 re-run bit-identical (18.7 s)`, same 4 hashes, nothing else run | 32 s |
+  | (small, private store) a cached log edited at the checked seed × phase | `FAILED its check: … line 5 differs (… frame 27; baseline … frame 927)`, entry dropped, full run, re-registered | — |
+
+  A 60 × 4 baseline after an unrelated commit: ~one set + ~15 s of hashing / summary instead of the full sweep. **For B / A:** run the
+  baseline command as usual; a `[sim cache] … HIT` line means it was reused (and checked), quote it in STATUS. `--no-cache` forces a run.
+- **Checks:** `lune run tools/check_all`: `[check_all] affected: 18 of 186 specs (17 reached by 4 changed file(s))`, stylua ok,
+  selene 0 / 0, analyze ok (the known GetRankInGroupAsync warning), test_all **PASS 230 passed + 1834 cached = the plain count (2064)**,
+  rojo ok; **PASS all 5 (84 s)**.
+- **Studio:** none (tooling only).
+- **Next (C):** (0d) `--metrics-only` → the stopping rule; then T-097 part 2.

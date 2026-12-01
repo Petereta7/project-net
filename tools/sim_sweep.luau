@@ -7,7 +7,7 @@
 --        [--difficulty <0..1>] [--team 6] [--latency <s>] [--params <tune.json>] [--arg name=value ...]
 --        [--out <dir>] [--resume] [--host[=<vm>]] [--no-stop]
 --        [--shard k/N] [--merge-only] [--gha[=<label>] [--shards 20] [--lane a|b|c]]
---        [--phases N [--against <dir> | --same <dir>]] [--crn 0|1]
+--        [--phases N [--against <dir> | --same <dir>] [--no-cache]] [--crn 0|1]
 --   --workers   local default min(10, cores - 1), never more than cores - 1; on the VM every vCPU.
 --   --arg       a match_record key=value option (phase=, aimcommit=, stillpoint=, teamparams=<file>), repeatable.
 --   --out       default .cache/sweeps/<sha>/s<seed0>-n<matches>-f<fps>-w<workers>; must be empty unless --resume.
@@ -39,6 +39,15 @@
 --               (tests/PhaseSweep.sameLog). Checked after each phase; the first phase with a difference stops the run and
 --               the report names the first differing set (phase, seed, line). Exit 0 identical, 1 differs, 2 if <dir>
 --               lacks a log the run needs (checked before anything runs). Writes <out>/same.txt.
+--   baseline cache  T-123 part 3 (0c), every --phases sweep but --same: the sweep's inputs (tools/match_record's
+--               require closure + rokit.toml + every phase's match_record argv, params files by content; not the sha,
+--               not the worker count) give a key (tests/SimCache). A finished sweep registers its folder under the key
+--               in the shared store ($PNET_SIMCACHE, else %LOCALAPPDATA%\ProjectNET\simcache; all three clones). A
+--               later sweep with the same key (e.g. the default-hash baseline after an unrelated commit) re-runs one
+--               seed x phase, and if it is bit-identical to the cached log, runs nothing else: <out> gets cached.txt
+--               (the logs' folder) + the phase summary (--against / --same accept that <out>). A failed check drops
+--               the entry and runs in full. Lines start with `[sim cache]`. --no-cache: neither reuse nor register.
+--               A --resume run is not registered; an <out> that already has phases is not replaced by a hit.
 -- Writes <out>/w<k>/match-<seed>-<fps>.jsonl, <out>/w<k>.log (worker output) and <out>/report.txt.
 -- Exits 1 if a seed is missing or a worker failed (the report names them), 2 on bad arguments.
 local fs = require("@lune/fs")
@@ -53,6 +62,10 @@ local MatchLog = require("../src/shared/MatchLog")
 local MatchRecord = require("../tests/MatchRecord")
 local SimSweep = require("../tests/SimSweep")
 local PhaseSweep = require("../tests/PhaseSweep")
+local SimCache = require("../tests/SimCache")
+local TestCache = require("../tests/TestCache")
+local ImpactIO = require("./ImpactIO")
+local serde = require("@lune/serde")
 
 local IS_WINDOWS = process.os == "windows"
 
@@ -592,9 +605,173 @@ local function phaseUnits(dir: string, o: SimSweep.Options, n: number): ({ Phase
 	return units, nil
 end
 
+local function sha256(data: string): string
+	return serde.hash("sha256", data)
+end
+
+-- T-123 part 3 (0c): a --against / --same folder that is a cache hit's own folder holds a pointer to the logs.
+local function resolveLogs(dir: string): string
+	local pointer = `{dir}/{SimCache.POINTER}`
+	if not fs.isDir(`{dir}/{PhaseSweep.phaseDir(0)}`) and fs.isFile(pointer) then
+		local logs = SimCache.pointerDir(fs.readFile(pointer))
+		if logs then
+			return logs
+		end
+	end
+	return dir
+end
+
+-- Every seed of every phase has a log, and every phase its report.
+local function completeSweep(dir: string, o: SimSweep.Options, n: number): boolean
+	for k = 0, n - 1 do
+		local sub = `{dir}/{PhaseSweep.phaseDir(k)}`
+		if not fs.isFile(`{sub}/report.txt`) then
+			return false
+		end
+		local found = listLogs(sub, o.fps)
+		for _, seed in seedsOf(o) do
+			if not found[seed] then
+				return false
+			end
+		end
+	end
+	return true
+end
+
+type CacheRun = { key: string, manifest: { string }, store: string, hit: SimCache.Entry? }
+
+-- T-123 part 3 (0c): the input key of this sweep and, if a finished sweep with the same inputs is registered and one
+-- re-run seed x phase matches it bit for bit, that sweep. nil = no cache for this run (the reason is printed).
+local function cacheLookup(o: SimSweep.Options, n: number, out: string): CacheRun?
+	if o.noCache then
+		print("[sim cache] off (--no-cache)")
+		return nil
+	end
+	if o.same then
+		return nil -- the smoke check exists to run the code
+	end
+	local store = SimCache.dir(process.env, process.os)
+	if store == nil then
+		print("[sim cache] off: no cache folder (set PNET_SIMCACHE)")
+		return nil
+	end
+	local g = ImpactIO.graph()
+	if g == nil then
+		print("[sim cache] off: git ls-files failed")
+		return nil
+	end
+	local files, dirs, fwhy = SimCache.inputFiles(g)
+	if files == nil or dirs == nil then
+		print(`[sim cache] off: {fwhy}`)
+		return nil
+	end
+	local hasher = TestCache.hasher(fs, sha256)
+	local lines, lwhy = SimCache.inputLines(o, n, function(path: string): string?
+		return if fs.isFile(path) then hasher.hashOf("file", path) else nil
+	end)
+	if lines == nil then
+		print(`[sim cache] off: {lwhy}`)
+		return nil
+	end
+	local key, manifest, kwhy = SimCache.key(lines, files, dirs, hasher.hashOf, sha256)
+	if key == nil or manifest == nil then
+		print(`[sim cache] off: {kwhy}`)
+		return nil
+	end
+	local run: CacheRun = { key = key, manifest = manifest, store = store, hit = nil }
+	local short = string.sub(key, 1, 12)
+	local entryPath = `{store}/{key}.txt`
+	local entry = if fs.isFile(entryPath) then SimCache.decodeEntry(key, fs.readFile(entryPath)) else nil
+	if entry == nil then
+		print(`[sim cache] inputs {short} ({#files} files): MISS, running (registered when it finishes)`)
+		return run
+	end
+	if o.resume or fs.isDir(`{out}/{PhaseSweep.phaseDir(0)}`) then
+		print(
+			`[sim cache] inputs {short}: a hit exists ({entry.dir}) but {out} already has phases; running as asked`
+		)
+		return run
+	end
+	if not completeSweep(entry.dir, o, n) then
+		print(`[sim cache] inputs {short}: entry {entry.dir} is gone or incomplete: dropping it, running`)
+		pcall(fs.removeFile, entryPath)
+		return run
+	end
+	-- The check: one seed x phase re-run now must equal the cached log.
+	local seed, phase = SimCache.pickVerify(key, seedsOf(o), n)
+	local vdir = `{out}/verify`
+	if fs.isDir(vdir) then
+		fs.removeDir(vdir)
+	end
+	fs.writeDir(vdir)
+	local t0 = nowMs()
+	local argv = SimSweep.recordArgs(PhaseSweep.phaseOptions(o, phase, n, out), vdir, seed, 1, nil)
+	local res = process.exec("lune", argv)
+	local name = `match-{seed}-{o.fps}.jsonl`
+	local cachedLog = listLogs(`{entry.dir}/{PhaseSweep.phaseDir(phase)}`, o.fps)[seed]
+	local r: PhaseSweep.SameResult = if res.ok
+			and fs.isFile(`{vdir}/{name}`)
+			and cachedLog
+		then PhaseSweep.sameLog(
+			MatchLog.split(fs.readFile(`{vdir}/{name}`)),
+			MatchLog.split(fs.readFile(cachedLog))
+		)
+		else { same = false, why = `the re-run failed (exit {res.code})` }
+	local secs = (nowMs() - t0) / 1000
+	if not r.same then
+		print(
+			`[sim cache] inputs {short}: HIT {entry.dir} (sha {entry.sha}) FAILED its check: seed {seed} phase {phase}: {r.why}.`
+				.. " The key missed an input: entry dropped, running in full. Tell Coder C (tests/SimCache)."
+		)
+		pcall(fs.removeFile, entryPath)
+		return run
+	end
+	print(
+		string.format(
+			"[sim cache] inputs %s: HIT %s (built at sha %s); check: seed %d phase %d re-run bit-identical (%.1f s)",
+			short,
+			entry.dir,
+			entry.sha,
+			seed,
+			phase,
+			secs
+		)
+	)
+	run.hit = entry
+	return run
+end
+
+local function cacheRegister(c: CacheRun, out: string, o: SimSweep.Options, n: number, sha: string)
+	local entry: SimCache.Entry = {
+		dir = SimCache.absolute(process.cwd, out),
+		sha = sha,
+		seeds = SimSweep.rangeText(seedsOf(o)),
+		phases = n,
+	}
+	fs.writeFile(`{out}/inputs.txt`, `key {c.key}\n{table.concat(c.manifest, "\n")}\n`)
+	local ok = pcall(function()
+		fs.writeDir(c.store)
+		local path = `{c.store}/{c.key}.txt`
+		local tmp = `{path}.{math.random(1, 2 ^ 30)}.tmp`
+		fs.writeFile(tmp, SimCache.encodeEntry(c.key, entry))
+		fs.move(tmp, path, true)
+	end)
+	print(
+		if ok
+			then `[sim cache] registered inputs {string.sub(c.key, 1, 12)} -> {entry.dir}`
+			else `[sim cache] could not write {c.store} (not registered)`
+	)
+end
+
 local function runPhases(o: SimSweep.Options, sha: string): number
 	local n = o.phases :: number
 	local out = o.out or `.cache/sweeps/{sha}/s{o.seed0}-n{o.matches}-f{o.fps}-ph{n}{SimSweep.crnTag(o)}`
+	if o.against then
+		o.against = resolveLogs(o.against :: string)
+	end
+	if o.same then
+		o.same = resolveLogs(o.same :: string)
+	end
 	if o.against then
 		for k = 0, n - 1 do
 			local sub = `{o.against}/{PhaseSweep.phaseDir(k)}`
@@ -629,7 +806,19 @@ local function runPhases(o: SimSweep.Options, sha: string): number
 	local sameChecked = 0
 	local sameNotes: { string } = {}
 	local phasesRun = 0
-	for k = 0, n - 1 do
+	local cache = cacheLookup(o, n, out)
+	local hit = if cache then cache.hit else nil
+	local logs = out -- where the phase folders are (a hit: the cached sweep's)
+	if hit then
+		logs = hit.dir
+		fs.writeDir(out)
+		fs.writeFile(`{out}/{SimCache.POINTER}`, SimCache.encodePointer((cache :: CacheRun).key, hit))
+		for k = 0, n - 1 do
+			local rp = `{logs}/{PhaseSweep.phaseDir(k)}/report.txt`
+			table.insert(hashes, string.match(fs.readFile(rp), "report hash (%w+)") or "?")
+		end
+	end
+	for k = 0, if hit then -1 else n - 1 do
 		local sub = PhaseSweep.phaseOptions(o, k, n, out)
 		print(`sim_sweep: phase {k} of {n} ({PhaseSweep.phaseArg(k, n, o.fps) or "no phase= (identity)"})`)
 		local code = runLocal(sub, sha, o.allCores)
@@ -680,7 +869,7 @@ local function runPhases(o: SimSweep.Options, sha: string): number
 			return math.max(worst, 1)
 		end
 	end
-	local units, why = phaseUnits(out, o, n)
+	local units, why = phaseUnits(logs, o, n)
 	if not units then
 		print(`sim_sweep: no phase summary: {why}`)
 		return math.max(worst, 1)
@@ -700,6 +889,15 @@ local function runPhases(o: SimSweep.Options, sha: string): number
 	print(`(phase summary written to {out}/report.txt)`)
 	if o.same then
 		print(fs.readFile(`{out}/same.txt`))
+	end
+	if hit then
+		print(`(cache hit: the logs are in {logs}; --against / --same accept {out} too)`)
+	elseif cache and worst == 0 then
+		if o.resume then
+			print("[sim cache] not registered: a --resume run may mix logs from older code")
+		else
+			cacheRegister(cache, out, o, n, sha)
+		end
 	end
 	return worst
 end
