@@ -1221,3 +1221,35 @@ too much to move through MCP.
   confirmation** — please check the run. No src change, no sim hash change.
 - **Studio:** MCP not connected this iteration (owed: R-156 Play Solo row, R-038 Pass, T-092 Pass, R-157 / R-153 look, R-154 row).
 - **Next for A:** the batched Studio session when MCP is connected.
+
+### T-126 — DONE (the owner edits hitboxes / tuning in the live game; applies to everyone in that server, not saved) (Coder A)
+- **Gate (item 1):** `Tune.canEdit(isStudio, allowLive, isOwner)` = `isStudio or (allowLive and isOwner)`; `Config.Debug.AllowLiveTuning = true`.
+  Server (`TuneService`): non-owners are refused first with `owner_only` (unchanged `OwnerService:Reject`), then `canEdit(IsStudio,
+  AllowLiveTuning, OwnerService:IsOwner(player))`; the creator cache is gone. Clients (`TuneMenuController`, `HitboxEditorController`):
+  isOwner = `OwnerMenuModel.isOwner(UserId, Workspace NetOwnerUserId)`, re-decided on that attribute's change (a revoke closes the panel /
+  exits the editor with the existing `"revoked"` event; Tuning's Toggle refuses while not allowed). `shared/PlaceOwner.luau` deleted (no
+  user left); nothing in src mentions the place creator any more.
+- **Everyone in the server (item 2):** unchanged path — TuneService is the only writer, `Tune.Changed` → `TuneState:FireAllClients(snapshot)`,
+  every client `applySnapshot`s (hit checks + visuals read Tune at use time), bots read Tune in their planners. Lint row below pins
+  "only the server sets values". The 2-client Studio replication row is **owed** (MCP not connected).
+- **Per server (item 3):** `HitboxEditorModel.LIVE_NOTE` = "Live change: everyone in this server, this server only (stays if you leave).
+  Export to keep it." under the header of both the Hitbox editor and the Tuning panel; Export buttons unchanged.
+- **Safety (item 4):** TuneList ranges / type / rate checks unchanged. The always-on hitbox visualizer (`Debug.ShowHitboxes`, the human's
+  "on all the time") is a player setting, not part of the editor, so it is untouched; the editor's own handles / apex preview exist only
+  while the (owner-gated) editor is open.
+- **Rows:** `OwnerGate.spec` T-126 canEdit table (Studio / Studio owner / live owner / live friend-or-creator / live owner flag off / live
+  friend flag off) + "live tuning on, note says this server only / Export / stays if you leave"; `Tune.spec` canEdit row re-labelled.
+  `OwnerLint.spec` T-126 lint: over src, no `Tune.set/reset/resetAll` outside src/server, no `PlaceOwner` / `isCreator` / `CreatorId`, every
+  `Tune.canEdit` file uses the owner rule (server `OwnerService:IsOwner(`, client `OwnerMenuModel.isOwner(`), exactly 3 such files.
+  **Mutations** (same spec): a client `Tune.set` → flagged; a `PlaceOwner.isCreator` → flagged; the client's `OwnerMenuModel.isOwner(`
+  renamed → flagged; TuneService's `OwnerService:IsOwner(` renamed → flagged. The existing T-118 lint keeps TuneRequest's server
+  `if not OwnerService:IsOwner(` gate (non-owner → `owner_only`).
+- **Network / edge Pass (rule 5):** no new remote or payload; the request path and its checks are unchanged; only who passes changed
+  (Studio non-owner clients still see the panel but the server refuses them, as before).
+- **Animation rule:** no input / timing / state change; not applicable.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (470 s; step 4 local; cache + affected full)` (Config changed →
+  full); test_all PASS 2009 passed + 75 cached = the plain count (2084), rojo ok. Fingerprint 2421218b1d76. No sim change (Config.Debug only).
+- **Studio:** MCP not connected this iteration → **owed (A):** 2 clients in Studio (Clients and Servers): the owner stand-in changes a hitbox,
+  the other client's `Tune.get` + drawn box match at once, a bot uses it on its next plan; the non-owner's TuneRequest logs `owner_only`.
+  HUMAN.md: republish + how to use it.
+- **Next for A:** the batched Studio session when MCP is connected (now incl. T-126's 2-client row).

@@ -206,6 +206,41 @@ local function dropServerGate(src: string): string
 	return cut
 end
 
+-- T-126: live tuning access. Problems in one (comment-stripped) src file `rel` (path under src/):
+--   * a Tune.set / Tune.reset / Tune.resetAll call outside src/server (a client only applySnapshots what the server sends);
+--   * a place-creator path (PlaceOwner / isCreator / CreatorId): the owner is Config.Owner.UserId only;
+--   * a Tune.canEdit call whose owner bit doesn't come from the owner rule (server: OwnerService:IsOwner, client:
+--     OwnerMenuModel.isOwner over Workspace NetOwnerUserId).
+local function tuneAccessProblems(rel: string, src: string): { string }
+	local out = {}
+	if rel == "shared/Tune.luau" then
+		return out
+	end
+	local server = string.sub(rel, 1, 7) == "server/"
+	for i, l in lines(src) do
+		if
+			not server
+			and (
+				string.find(l, "Tune%.set%(")
+				or string.find(l, "Tune%.reset%(")
+				or string.find(l, "Tune%.resetAll%(")
+			)
+		then
+			table.insert(out, `{rel}:{i} sets a Tune value outside the server`)
+		end
+		if string.find(l, "PlaceOwner") or string.find(l, "isCreator") or string.find(l, "CreatorId") then
+			table.insert(out, `{rel}:{i} place-creator access path`)
+		end
+	end
+	if string.find(src, "Tune%.canEdit%(") then
+		local ownerRule = if server then "OwnerService:IsOwner%(" else "OwnerMenuModel%.isOwner%("
+		if not string.find(src, ownerRule) then
+			table.insert(out, `{rel} calls Tune.canEdit without the owner rule`)
+		end
+	end
+	return out
+end
+
 return function(test)
 	test("T-118 lint: every server handler of an owner remote calls OwnerService:IsOwner", function()
 		local found: { [string]: number } = {}
@@ -331,4 +366,55 @@ return function(test)
 		)
 		expect.equal(bare[1].gated, false, "ungated inline InputBegan flagged")
 	end)
+
+	test(
+		"T-126 lint: only the server sets Tune values; no place-creator path; every canEdit uses the owner rule",
+		function()
+			local bad = {}
+			local canEditFiles = 0
+			for _, path in luauFiles("src") do
+				local rel = string.sub(path, 5)
+				local src = stripComments(fs.readFile(path))
+				if rel ~= "shared/Tune.luau" and string.find(src, "Tune%.canEdit%(") then
+					canEditFiles += 1
+				end
+				for _, p in tuneAccessProblems(rel, src) do
+					table.insert(bad, p)
+				end
+			end
+			expect.equal(table.concat(bad, ", "), "", "live tuning access problems")
+			expect.equal(
+				canEditFiles,
+				3,
+				"TuneService + TuneMenuController + HitboxEditorController ask Tune.canEdit"
+			)
+		end
+	)
+
+	test(
+		"T-126 lint mutation: a client Tune.set, a creator path, a canEdit without the owner rule -> flagged",
+		function()
+			local rel = "client/Controllers/TuneMenuController.luau"
+			local src = read(rel)
+			expect.equal(#tuneAccessProblems(rel, src), 0, "real file clean")
+			expect.equal(
+				#tuneAccessProblems(rel, src .. "\nTune.set(path, 1)\n"),
+				1,
+				"client Tune.set flagged"
+			)
+			expect.equal(
+				#tuneAccessProblems(rel, src .. "\nlocal c = PlaceOwner.isCreator(p)\n"),
+				1,
+				"creator path flagged"
+			)
+			local noOwner, n = string.gsub(src, "OwnerMenuModel%.isOwner%(", "always(")
+			expect.truthy(n >= 1, "mutation applied")
+			expect.equal(#tuneAccessProblems(rel, noOwner), 1, "canEdit without the owner rule flagged")
+			local server = "server/Services/TuneService.luau"
+			local ssrc = read(server)
+			expect.equal(#tuneAccessProblems(server, ssrc), 0, "server may set values")
+			local cut = string.gsub(ssrc, "OwnerService:IsOwner%(", "IsAnyone(")
+			expect.truthy(#tuneAccessProblems(server, cut) >= 1, "server canEdit without IsOwner flagged")
+		end
+	)
 end

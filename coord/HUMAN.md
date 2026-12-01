@@ -78,6 +78,12 @@
      PC waits 3 min and starts anyway; close the laptop's window before it wakes, or it leaves on its next check).
   The other computer's name: run `echo %COMPUTERNAME%` in a Command Prompt there. Rojo / Studio are never touched by the move.
 
+- (Coder A, T-126, Nov 30 night) **You (Peter3ta) can now edit hitboxes and tuning in the live game — republish to get it.** In a live
+  server: Owner menu → Tools → **Hitbox Editor** (or **Tuning**). A change applies at once to everyone in that server (and the bots), only in that
+  server: a new server starts from the published values, and your changes stay if you leave. To keep a change, press **Export** and paste the
+  text here with "apply tuning". Nobody else gets the tools (a friend firing the remote is refused, `owner_only`). Before publishing, a quick
+  Studio check: Play Solo → Owner menu → Tools → Hitbox Editor opens; drag a box; it still works as before.
+
 ## Feel-test notes (human → Architect)
 <!-- After playing SPIKED and our build side by side, write things like:
      "Spike feels too slow — SPIKED spikes cross the court in about 0.4s"

@@ -5,6 +5,7 @@ local fs = require("@lune/fs")
 local ChatGate = require("../src/shared/ChatGate")
 local Config = require("../src/shared/Config")
 local DebugGate = require("../src/server/DebugGate")
+local HitboxEditorModel = require("../src/shared/HitboxEditorModel")
 local InputGate = require("../src/shared/InputGate")
 local OwnerGate = require("../src/shared/OwnerGate")
 local Tune = require("../src/shared/Tune")
@@ -127,15 +128,31 @@ return function(test)
 		end
 	)
 
-	test("T-118 Tune.canEdit: the server's owner bit folds in; clients' 3-argument call unchanged", function()
-		-- 3 arguments (clients): as before
-		expect.equal(Tune.canEdit(true, false, false), true)
-		expect.equal(Tune.canEdit(false, true, true), true)
-		-- the server passes isOwner: a non-owner never edits, Studio or not
-		expect.equal(Tune.canEdit(true, false, false, false), false, "Studio, not the owner")
-		expect.equal(Tune.canEdit(true, false, false, true), true, "Studio owner")
-		expect.equal(Tune.canEdit(false, true, true, false), false, "live creator but not the owner")
-		expect.equal(Tune.canEdit(false, true, true, true), true, "live owner, AllowLiveTuning on")
-		expect.equal(Tune.canEdit(false, false, true, true), false, "live owner, AllowLiveTuning off")
+	test(
+		"T-126 Tune.canEdit(isStudio, allowLive, isOwner): Studio, or the owner live with the flag on",
+		function()
+			expect.equal(
+				Tune.canEdit(true, false, false),
+				true,
+				"Studio (the server's IsOwner reject still comes first)"
+			)
+			expect.equal(Tune.canEdit(true, true, true), true, "Studio owner")
+			expect.equal(Tune.canEdit(false, true, true), true, "live owner, AllowLiveTuning on")
+			expect.equal(
+				Tune.canEdit(false, true, false),
+				false,
+				"live friend / place creator who isn't the owner"
+			)
+			expect.equal(Tune.canEdit(false, false, true), false, "live owner, AllowLiveTuning off")
+			expect.equal(Tune.canEdit(false, false, false), false, "live friend, flag off")
+		end
+	)
+
+	test("T-126 live tuning is on, and the editors say a change is this server only", function()
+		expect.equal(Config.Debug.AllowLiveTuning, true)
+		local note = HitboxEditorModel.LIVE_NOTE
+		expect.truthy(string.find(note, "this server only", 1, true) ~= nil, note)
+		expect.truthy(string.find(note, "Export", 1, true) ~= nil, note)
+		expect.truthy(string.find(note, "stays if you leave", 1, true) ~= nil, note)
 	end)
 end

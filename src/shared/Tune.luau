@@ -23,11 +23,10 @@
 --                             The layer is module-wide, so fn must not yield (MatchSim calls it around each team's
 --                             planner / driver calls in one frame). It doesn't touch the live overrides or fire Changed;
 --                             snapshot / export never see it.
---   Tune.canEdit(isStudio, allowFlag, isCreator, isOwner?) = isStudio or (allowFlag and isCreator), and, when isOwner is
---                             given (the server's TuneRequest check, T-118), also isOwner (OwnerService:IsOwner, T-122:
---                             Config.Owner.UserId, or the DebugGate-only SetOwner stand-in). isCreator comes from
---                             shared/PlaceOwner (R-011: user- or group-owned place); pure so it can be tested. Clients
---                             still pass three arguments (their panel's visibility; the server is the gate).
+--   Tune.canEdit(isStudio, allowLive, isOwner) = isStudio or (allowLive and isOwner) (T-126). isOwner = the owner
+--                             account (OwnerGate / OwnerService:IsOwner, T-122: Config.Owner.UserId, or the DebugGate-only
+--                             SetOwner stand-in); never the place creator or a friend. Pure so it can be tested. The server
+--                             (TuneService) decides every request with this rule; clients only show / hide their tools.
 --
 -- Who may change values (server TuneService) and replication (server -> all, clients only applySnapshot) live outside.
 -- Readers call Tune.get at use time; never cache a listed value at require time.
@@ -255,11 +254,8 @@ function Tune.withOverrides<A..., R...>(map: { [string]: number }, fn: (A...) ->
 	return (table.unpack :: any)(results, 2, results.n)
 end
 
-function Tune.canEdit(isStudio: boolean, allowFlag: boolean, isCreator: boolean, isOwner: boolean?): boolean
-	if isOwner == false then
-		return false
-	end
-	return isStudio or (allowFlag and isCreator)
+function Tune.canEdit(isStudio: boolean, allowLive: boolean, isOwner: boolean): boolean
+	return isStudio or (allowLive and isOwner)
 end
 
 return Tune

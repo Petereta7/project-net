@@ -3,9 +3,11 @@
 --
 -- * Always: Net.TuneState snapshots from the server are applied with Tune.applySnapshot (the client never sets a value
 --   locally), so prediction (TouchMath / BallSim / DiveMath) and the hitbox visuals use the server's numbers.
--- * The panel exists only if Tune.canEdit(RunService:IsStudio(), Config.Debug.AllowLiveTuning, isCreator) with
---   isCreator = PlaceOwner.isCreator (R-011; may yield for group places, so Start decides in a task.spawn and only asks
---   when AllowLiveTuning is on outside Studio). The server checks the same rule on every request (the authority). T-118: the owner menu's Tools > Tuning toggles it
+-- * The panel is built once Tune.canEdit(RunService:IsStudio(), Config.Debug.AllowLiveTuning, isOwner) holds, with
+--   isOwner = OwnerMenuModel.isOwner(UserId, Workspace NetOwnerUserId) (T-126: the owner only, never the place creator;
+--   re-checked when that attribute changes; Toggle refuses while it fails). The server checks the same rule on every
+--   request (the authority). Live changes apply to everyone in this server only (HitboxEditorModel.LIVE_NOTE in the
+--   header). T-118: the owner menu's Tools > Tuning toggles it
 --   (TuneMenuController:Toggle; no key since T-118); Esc closes it.
 --   While open: InputController:SetMenuOpen(true) (mouse lock released through the FreeMouse path; touch / jump / dive
 --   input ignored; movement still works).
@@ -23,10 +25,12 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
-local PlaceOwner = require(ReplicatedStorage.Shared.PlaceOwner)
+local HitboxEditorModel = require(ReplicatedStorage.Shared.HitboxEditorModel)
+local OwnerMenuModel = require(ReplicatedStorage.Shared.OwnerMenuModel)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local TuneList = require(ReplicatedStorage.Shared.TuneList)
 local ChatFocus = require(script.Parent.Parent.ChatFocus)
@@ -51,6 +55,7 @@ type Row = { entry: TuneList.Entry, frame: Frame, box: TextBox, default: TextLab
 local rows: { Row } = {}
 local exportBox: TextBox? = nil
 local open = false
+local NOTE_HEIGHT = 28 -- T-126: the "live change, this server only" line under the header
 
 local function fmt(v: number): string
 	return string.format("%.4g", v)
@@ -207,10 +212,21 @@ local function build()
 		BackgroundColor3 = HEADER_BACK,
 		BorderSizePixel = 0,
 	}, root)
+	make("TextLabel", {
+		Text = " " .. HitboxEditorModel.LIVE_NOTE,
+		Position = UDim2.fromOffset(0, 26),
+		Size = UDim2.new(1, 0, 0, NOTE_HEIGHT),
+		Font = Enum.Font.Code,
+		TextSize = 11,
+		TextColor3 = TEXT,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextWrapped = true,
+		BackgroundTransparency = 1,
+	}, root)
 
 	local scroll = make("ScrollingFrame", {
-		Position = UDim2.fromOffset(0, 26),
-		Size = UDim2.new(1, 0, 1, -(26 + 30)),
+		Position = UDim2.fromOffset(0, 26 + NOTE_HEIGHT),
+		Size = UDim2.new(1, 0, 1, -(26 + NOTE_HEIGHT + 30)),
 		CanvasSize = UDim2.new(),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		ScrollBarThickness = 6,
@@ -277,6 +293,7 @@ local function build()
 end
 
 local gui: ScreenGui? = nil
+local allowed = false -- T-126: Tune.canEdit for this client now (the server re-checks every request)
 
 local function setOpen(value: boolean)
 	if value == open or not gui then
@@ -296,7 +313,7 @@ end
 
 -- T-118: the owner menu's Tools > Tuning. Returns false when this player can't tune (no panel was built).
 function TuneMenuController:Toggle(): boolean
-	if not gui then
+	if not gui or not allowed then
 		return false
 	end
 	setOpen(not open)
@@ -348,14 +365,20 @@ function TuneMenuController:Start()
 	end)
 	Tune.Changed:Connect(refresh)
 
-	task.spawn(function()
-		local isStudio = RunService:IsStudio()
-		local allow = Config.Debug.AllowLiveTuning
-		local isCreator = not isStudio and allow and PlaceOwner.isCreator(Players.LocalPlayer)
-		if Tune.canEdit(isStudio, allow, isCreator) then
+	local function decideAccess()
+		local isOwner = OwnerMenuModel.isOwner(
+			Players.LocalPlayer.UserId,
+			Workspace:GetAttribute(OwnerMenuModel.OWNER_ATTRIBUTE)
+		)
+		allowed = Tune.canEdit(RunService:IsStudio(), Config.Debug.AllowLiveTuning, isOwner)
+		if allowed and not gui then
 			buildPanel()
+		elseif not allowed and open then
+			setOpen(false)
 		end
-	end)
+	end
+	Workspace:GetAttributeChangedSignal(OwnerMenuModel.OWNER_ATTRIBUTE):Connect(decideAccess)
+	decideAccess()
 end
 
 return TuneMenuController

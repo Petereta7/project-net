@@ -135,6 +135,11 @@ function HitboxEditorModel.entry(path: string): TuneList.Entry?
 	return nil
 end
 
+-- T-126: shown under the Hitbox editor's and the Tuning panel's header. A change goes to every player in this server at
+-- once and is not saved: a new server starts from the published Config; it stays if the owner leaves.
+HitboxEditorModel.LIVE_NOTE =
+	"Live change: everyone in this server, this server only (stays if you leave). Export to keep it."
+
 export type Event = "toggle" | "escape" | "died" | "replay" | "revoked"
 export type Context = {
 	canEdit: boolean,

@@ -222,7 +222,7 @@ local player = Players.LocalPlayer
 local states: { [Model]: CharState } = {}
 local isStudio = RunService:IsStudio()
 -- T-111 part 2b: the hitbox editor's pose for the local character (BodyAnimator:SetEditorPose), nil = none. Not a
--- Studio-only attribute: the editor also runs for the creator in a live server (Tune.canEdit).
+-- Studio-only attribute: the editor also runs for the owner in a live server (Tune.canEdit, T-126).
 local editorPose: string? = nil
 
 local function lerpLayer(a: Layer, b: Layer, k: number): Layer

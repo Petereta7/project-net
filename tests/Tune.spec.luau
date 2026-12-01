@@ -176,7 +176,7 @@ return function(test)
 		Tune.resetAll()
 	end)
 
-	test("canEdit", function()
+	test("canEdit (T-126: third argument = the owner bit)", function()
 		expect.equal(Tune.canEdit(true, false, false), true)
 		expect.equal(Tune.canEdit(false, false, true), false)
 		expect.equal(Tune.canEdit(false, true, true), true)

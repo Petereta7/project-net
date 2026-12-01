@@ -20,7 +20,7 @@ local Config = {
 		ShowTouchReadout = true, -- T-029, practice/debug touch readout (shown only while Practice.Enabled too)
 		ReadoutLines = 5, -- T-029, lines kept in the readout (newest on top)
 		ReadoutLateWindow = 0.5, -- T-029, s: a whiff within this long after the ball left the hitbox reads "late <ms>"
-		AllowLiveTuning = false, -- T-031, live tuning menu (P) outside Studio: true also allows the place creator in a live server
+		AllowLiveTuning = true, -- T-031 / T-126: true = the owner (Config.Owner.UserId) may use Tuning and the Hitbox editor in a live server (this server only)
 		RecordMatches = true, -- T-084 spec 3 / R-055, Studio only: RecorderService keeps a MatchLog of every Bots-mode match (NetDebug.RecorderDump)
 	},
 

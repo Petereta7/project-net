@@ -1,8 +1,11 @@
 --!strict
 -- HitboxEditorController (T-111 part 2a): the dev-only hitbox editor (human 10:10 PM Nov 28). Pure side: shared/HitboxEditorModel.
 --
--- * Access: exactly the live tune menu's rule, Tune.canEdit(IsStudio, Config.Debug.AllowLiveTuning, isCreator), decided
---   once at Start; the server checks the same rule on every Net.TuneRequest (TuneService), so the editor is only a view.
+-- * Access: exactly the live tune menu's rule, Tune.canEdit(IsStudio, Config.Debug.AllowLiveTuning, isOwner) with isOwner =
+--   OwnerMenuModel.isOwner(UserId, Workspace NetOwnerUserId) (T-126: the owner only, never the place creator or a friend),
+--   re-decided whenever that attribute changes (a revoke while open exits); the server checks the same rule on every
+--   Net.TuneRequest (TuneService), so the editor is only a view. A live change applies to everyone in this server only
+--   (the panel says so: HitboxEditorModel.LIVE_NOTE); Export gives the text for tools/tune_apply.
 -- * Enter / exit: the owner menu's Tools > Hitbox editor (HitboxEditorController:Toggle; T-118: the J key is gone).
 --   Exit with the same button / Esc, the character dying / being removed, or a replay opening.
 --   HitboxEditorModel.decide is the table. Enter: the root is anchored where it stands (velocity zeroed; re-anchored
@@ -59,7 +62,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local HitboxEdit = require(ReplicatedStorage.Shared.HitboxEdit)
 local HitboxEditorModel = require(ReplicatedStorage.Shared.HitboxEditorModel)
 local Net = require(ReplicatedStorage.Shared.Net)
-local PlaceOwner = require(ReplicatedStorage.Shared.PlaceOwner)
+local OwnerMenuModel = require(ReplicatedStorage.Shared.OwnerMenuModel)
 local ReplayCam = require(ReplicatedStorage.Shared.ReplayCam)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Tune = require(ReplicatedStorage.Shared.Tune)
@@ -522,6 +525,17 @@ local function build(): ScreenGui
 		LayoutOrder = 1,
 	}, root)
 	make("TextLabel", {
+		Text = " " .. HitboxEditorModel.LIVE_NOTE,
+		Size = UDim2.new(1, 0, 0, 28),
+		Font = FONT,
+		TextSize = 11,
+		TextColor3 = RESIZE_COLOR,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextWrapped = true,
+		BackgroundTransparency = 1,
+		LayoutOrder = 2,
+	}, root)
+	make("TextLabel", {
 		Text = " RMB look · WASD fly · E/Q up/down · Shift fast · wheel speed",
 		Size = UDim2.new(1, 0, 0, 16),
 		Font = FONT,
@@ -930,15 +944,20 @@ function HitboxEditorController:Start()
 		end
 	end)
 
-	task.spawn(function()
-		local isStudio = RunService:IsStudio()
-		local allow = Config.Debug.AllowLiveTuning
-		local isCreator = not isStudio and allow and PlaceOwner.isCreator(player)
-		allowed = Tune.canEdit(isStudio, allow, isCreator)
-		if allowed then
+	local bridged = false
+	local function decideAccess()
+		local isOwner =
+			OwnerMenuModel.isOwner(player.UserId, Workspace:GetAttribute(OwnerMenuModel.OWNER_ATTRIBUTE))
+		allowed = Tune.canEdit(RunService:IsStudio(), Config.Debug.AllowLiveTuning, isOwner)
+		if allowed and not bridged then
+			bridged = true
 			bridge()
+		elseif not allowed and open then
+			handle("revoked")
 		end
-	end)
+	end
+	Workspace:GetAttributeChangedSignal(OwnerMenuModel.OWNER_ATTRIBUTE):Connect(decideAccess)
+	decideAccess()
 end
 
 return HitboxEditorController
