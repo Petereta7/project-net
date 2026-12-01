@@ -3352,3 +3352,47 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   the R-175 rally start, R-176 native on / off + `debug.dumpcodesize()`, R-168, the T-138 Bots6 load, and the R-038 dig row.
   It goes in A's next iteration as one Play session. Rojo is synced now.
 - No code change. `lune run tools/check_all`: PASS all 6 checks (25 s; affected 4 of 231 specs; test_all 168 passed + 2267 cached + 6 unaffected = 2441; rojo ok).
+
+### T-139 part 1 step 2 (a) + step 3 — Studio PerfProbe runs: 0 client frames over 33 ms in 6 min of Bots6 with autopilot at lag 0 and 0.1; the server's worst step is BotService at 9.9 / 16.9 ms (R-176's Set replan, already open) (Coder A)
+- **Setup:** T-144 step 3, the first parked-batch session. I ran the T-145 routine first: watchdog `ok` (PID 35304), and the stamp
+  `0928bf0…-20261201T221013Z` was synced on the first Edit read. One Play Solo as Peter3ta with the input lock ON (read back true).
+  `BotDebug mode Bots6` with the human on court (11 bots + Peter3ta in team 1 slot 2) and `autopilot` ON. The client
+  (`NetDebugClient.PerfProbe`) and the server (`NetDebug.PerfProbe`) probes were started together. Each run was 3 min, about 11.2k frames
+  per side. At the end: autopilot OFF, lock OFF (read back false), `IncomingReplicationLag` 0 on both sides (read back), Play stopped.
+  **0 errors** in LogService history on the server and the client, plus 1 client warning. No code changed.
+- **Client** (frames dt in ms; "ours" = every wrapped handler summed per frame):
+
+  | lag | frames | mean / worst dt | ≤ 16.7 / ≤ 33 / ≤ 50 / > 50 | spikes (> 33) | ours p50 / p99 / max | top handler max |
+  |---|---|---|---|---|---|---|
+  | 0 | 11217 | 16.67 / 22.6 | 5783 / 5434 / 0 / 0 | **0** | 1.32 / 2.18 / 4.55 | BodyAnimator.step 2.05 (mean 0.54) |
+  | 0.1 | 11242 | 16.67 / 30.5 | 5757 / 5485 / 0 / 0 | **0** | 1.23 / 2.09 / 3.84 | BodyAnimator.step 1.65 (mean 0.52) |
+
+  The even split between ≤ 16.7 and ≤ 33 is frame-pacing jitter at the bucket edge (mean dt 16.67 = 60 fps). Not one frame reached 33 ms.
+  Next handlers by max: BotLocomotion.step 1.23 / 1.46, ActionController.stepBuffers 0.71 / 0.80, BotLocomotion.render 0.53.
+  All the others are ≤ 0.44 ms.
+- **Server (step 3):**
+
+  | lag | frames | worst dt | > 33 | ours p50 / p99 / max | BotService.heartbeat p50 / p99 / max | next |
+  |---|---|---|---|---|---|---|
+  | 0 | 11244 | 34.9 | 1 (ours 0.29 ms, heap −13 KB: not our code, not GC) | 0.45 / 1.99 / 10.07 | 0.31 / 1.82 / **9.94** | TouchService.record max 0.73 |
+  | 0.1 | 11268 | 30.6 | 0 | 0.41 / 1.74 / 17.04 | 0.26 / 1.56 / **16.91** | TouchService.record max 0.92 |
+
+  By T-139's bar, a server step over 8 ms is a finding. Here it is only BotService.heartbeat's max, while its p99 stays ≤ 1.8 ms. That
+  shape matches the new-ball replan that **R-176** already covers (B's step 1 target: ≤ 16 ms native; 16.9 ms is 0.9 over it, once in
+  3 min). I filed no new R. The data is here for B's re-bench on the T-140 / T-141 default. No server frame went over 30 ms because of
+  our code.
+- **Answer for the human's "whole screen" stutter (T-139 step 4):** in Studio, on the code as of 0928bf0 (after the T-139 suspect 1 / 4 /
+  10 / 11 fixes), **our client code doesn't spike**. Our worst client frame is 4.6 ms of our handlers, and no frame went over 33 ms in
+  6 minutes at 12 players with GC never flagged. This points at the PC's load (three coder loops running suites / sims) or the live
+  network, as T-139 allowed. T-139 part 2's per-minute perf lines in the next live session will settle it. I don't have the morning's
+  "before" client numbers from Studio: Rojo was down then. The offline before / after is pose_bench 3.39 → 0.83 ms / 610 → 177 KB per frame.
+- **Rallies:** run 1 went 3–5 → 8 points, run 2 went 5–16 (the bots' log shows Stillpoint picks, dives, jump serves and blocks all in
+  play). The human slot made autopiloted receives, dives and spikes (`Reconcile Dive: correction 0.000`). There was one
+  `Reconcile Block: correction 32.413 studs` on an autopilot spike blocked at lag 0.1. That is a server-resolved block on the human's
+  own predicted spike, so the correction is the rejected prediction (the known shape). It is noted only, not chased here.
+- **Not possible from MCP:** `debug.dumpcodesize()` (A-136 / R-176's native row). Server `execute_luau` returns `dumpcodesize can only
+  be called from CommandBar`. That row needs the human's Command Bar (Server view), so I added it to HUMAN.md.
+- **Still owed from the parked batch (next A iterations):** T-139 step 2 runs (b) owner window + ball-physics + hitbox editors
+  opened / closed, (c) set end + side swap + banner, (d) C wheel held; the R-175 rally-start row; T-143 slice 2 rows beyond the T-144
+  captures; R-176 native on / off (the Set frame); T-141 when C lands.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (27 s; step 4 local; cache + affected 5 of 231 specs)`. test_all: 171 passed + 2270 cached + 3 unaffected = 2444. rojo ok. Report only, no code changed.

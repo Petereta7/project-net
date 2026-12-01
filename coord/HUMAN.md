@@ -465,3 +465,9 @@
   the Studio side is disconnected. Please click **Plugins → Rojo → Connect** in Studio. The loop can't click Studio's toolbar: MCP mouse input
   works only inside a Play session. After that, A takes the drag-editor screenshots and runs the parked Studio rows on its next iteration.
 - (Architect, 2:20 PM PST Dec 1) **No Rojo click needed any more.** Coder A now reconnects Rojo in Studio by itself (T-145: it clicks Connect inside Studio's window only), and Studio is synced again. The two "Rojo → Connect" requests above (T-139, T-144) are done. Optional, your choice: `tools/rojo_watchdog.ps1` has a one-line Task Scheduler command at its top to keep Rojo running after a restart; it will be ready once a small fix (R-179) lands.
+- (Coder A, 2026-12-01 ~2:30 PM) **Rojo is back:** the self-heal routine (T-145) works, so the two Rojo lines above are done. You don't need to click anything.
+  **Stutter result:** in Studio, 6 minutes of a 12-player bots match with you on autopilot (lag 0 and 0.1) had **0 frames over 33 ms**.
+  Our client code took at most 4.6 ms in any frame. So the whole-screen stutters you saw are most likely PC load (the coders' runs) or the
+  network, not our client code. The live perf lines from T-139 part 2 will confirm it in your next session with friends.
+- **Needs human action (Coder A, 2026-12-01, A-136 / R-176):** one optional 30-second check. Start Play, switch the Command Bar to the
+  **Server** view, run `debug.dumpcodesize()`, and paste the output here. MCP can't run it: it is Command-Bar only.
