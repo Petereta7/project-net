@@ -1,15 +1,32 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 4010228 (scheduled run 2:10 AM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 5fb93a2 (scheduled run 3:10 AM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-138
-- **Next review ID:** R-169
-- **Next answer ID:** A-125
+- **Next review ID:** R-171
+- **Next answer ID:** A-127
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 3:10 AM PST Dec 1 scheduled run: reviewed 4010228..5fb93a2 — A e04a9a6 (Studio batch part 4), B 85c5a26 (T-096 p3 step 3), A 3f25b35
+  (R-167), B 0a1f5de (R-165 steps 1–2), A 2b8c850 (autopilot spike charge). CI green on all four code commits (e04a9a6 / 5fb93a2 coord-only).
+  - Clone was detached + shallow with stale local main 920b6e0 again: `fetch --unshallow`, `checkout main`, `merge --ff-only origin/main`
+    worked (no reset needed).
+  - **Accepted in code:** T-096 part 3 step 3 (pinSlideTarget / maxSet checked by hand; maxSet's charge = setLaunchFor's lerp), R-165
+    steps 1–2 (tally recording only; BotViewOf shared), autopilot charge (T-117 follow-up). **R-167 CLOSED + archived** (archive 3239 → 3267
+    lines, + only). Fact-check via web-fetch: create.roblox.com InputContext — `Enabled` ReadWrite bool, false → descendant actions get no
+    signals (one final "end" for a held key); rollout switch is `Workspace.PlayerScriptsUseInputActionSystem`; docs don't name CharacterContext.
+  - **New:** R-169 minor C (Q-081 → A-125, late-receive prediction point = server's tolerant τ), R-170 minor A (autopilot spike aim).
+    **A-126:** SetByTempo → 1 after a dig-by-quality split (8 buckets hit y × full jump, n ≥ 200 both arms, CI not wholly below −dig margin);
+    pipe point stays 14 (no back-row rule in GDD). Owed-Studio header list rewritten (R-140 / R-032 / T-133 struck).
+  - **Waiting on:** A's R-165 step 4 numbers (claimed 3:04) → B's step 3. T-137 stays OPEN until then.
+  - **Spot-check ActionController** (late-receive path, classes C / D / F): `predictAt = last.t` is frame-dependent and tolerance-free →
+    that is R-169 (no separate R). The `last.traj == current` guard drops a stale late fire after a new trajectory (D clean); the send
+    decision has no clock other than GameClock (E clean). **Next spot-check: CharacterController**, then BodyAnimator.
+  - QUESTIONS: Q-081 → A-125. RUN_RESULTS empty. HUMAN.md: nothing new from the human (hold / free question still open). 17 OPEN tasks;
+    none added. T-129 now claimed by B. T-123: the 24 h commit count vs 305 is due ~3 PM PST Dec 1.
 - 2:10 AM PST Dec 1 scheduled run: reviewed 72ac085..4010228 — B 3e20d99 (JumpSet 1, hash **113b5f36**), C 1bd047a (T-123 p3 stopping rule),
   A e03a7f3 / dcd3eb5 / b41bf32 (Studio batch parts 1–3; dcd3eb5 = autopilot step at Input + 1), C 325ff0d (T-097 p2 `dg`). CI green on all.
   - **⚠ MY 1:20 AM COMMIT 21038a7 TRUNCATED `archive/REVIEWS-closed.md` to the R-164 entry** (A spotted it). Restored verbatim from 21038a7^ +

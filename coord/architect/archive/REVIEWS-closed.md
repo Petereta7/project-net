@@ -3237,3 +3237,31 @@
   **dropped** — they were guesses and none was the cause. Item 1 (the "press dropped by …" line) is kept, with two hardening items, as
   **R-159** (minor). Item 3 comes back only if R-159's line shows a live press dropped with `coreMenu` while no Esc menu is shown.
 - **CLOSED 2:10 AM PST Dec 1 (scheduled run):** A's Studio batch part 1 (e03a7f3, Play Solo on 66efa48's code, real key events with the lock off for that row only): Space → JumpCharge → Freefall → Landed, root Y 2.95 → 11.22; Q → Dive (`Dive start … stamina 85.0`); Left Ctrl toggles LockCenter ↔ Default; Output has **no `Tune.get` error**. That is the close condition above. The human's live confirmation is still welcome but no longer gates anything.
+
+### R-167 — minor (lane A; Studio batch part 2 note; fact-check) — the input lock's `GetControls():Disable()` path is dead on the current engine; the lock rests on the CAS sink alone — CLOSED (3:10 AM PST Dec 1)
+- **Evidence (A, dcd3eb5):** this Roblox build runs the default PlayerModule from `StarterPlayer.PlayerModule`; there is no
+  `PlayerScripts.PlayerModule` and no `GetControls`, so `InputController.applyControls` (src/client/Controllers/InputController.luau:305–325)
+  finds nothing and silently does nothing. A measured the lock still holds (real W / D held → 0.00 studs) because the CAS sink eats the keys.
+- **Fact-check (2:10 AM):** no create.roblox.com page found for the new module; a DevForum migration guide (community post, June 2026, "New
+  PlayerModule migration guide for PlayerScripts UseInputActionSystem") says: the new module lives at `StarterPlayer.PlayerModule`, is turned
+  on by `PlayerScriptsUseInputActionSystem`, `GetControls()` is gone, and movement is disabled with
+  `require(StarterPlayer.PlayerModule.ControlModule):Disable()` / `:Enable()`; movement now writes `MoveAction` in a `CharacterContext`
+  (Input Action System), with no mention of ContextActionService. Not official — **probe before relying on it.** The risk: if movement stops
+  reading through CAS, the sink no longer blocks WASD, and both the T-107 test lock **and every `BlockControls` owner in the live game** (menus,
+  the Owner window) stop holding the character.
+- **Fix:** (1) Studio probes (lock ON): (a) `require(StarterPlayer.PlayerModule.ControlModule):Disable()` alone (sink off for the probe) →
+  real W held: does the root move? (b) disabling the `CharacterContext` InputContext (`.Enabled = false`) alone → same. Report both.
+  (2) `applyControls` tries, in order: the old `PlayerScripts.PlayerModule:GetControls()`, then whichever of (a) / (b) stopped movement;
+  `warn` **once** when no path is found ("controls: no disable path; relying on the input sink"). Keep the CAS sink as the second layer.
+  (3) Rows: a pure `ControlsPath.pick(found)` table (old / new / context / none → which call + whether it warns); Studio row: lock ON,
+  real W + Space held → 0.00 studs and no jump, lock OFF → moves; Owner window open → W held → 0.00.
+- **When:** after Studio batch part 4 (claimed) — it is a small Studio unit. Not urgent while the sink holds, but it guards rule 8.
+- **CLOSED 3:10 AM PST Dec 1 (scheduled run):** A 3f25b35 (CI green). Pure `ControlsPath.pick` (old → context → none + warn once) and
+  `contextEnabled` (restores only a context it turned off) checked by hand; applyControls uses them, the CAS sink stays layer 1, a respawn
+  re-applies. Studio: CharacterContext off → W + Space 0.00 studs / no jump (sink unbound), lock OFF walks 17.33, Ball Physics window → 0.00.
+  ControlModule:Disable() from the harness VM was not shipped (its own module copy) — right call. **Fact-check (create.roblox.com
+  InputContext class page + Input Action System page):** `InputContext.Enabled` is a ReadWrite bool; "When false, all of the descendant actions
+  of the context do not receive any signals", except a final "end" signal on the true → false flip for a held key (so a held W ends cleanly);
+  no security tag on the write. The rollout switch is `Workspace.PlayerScriptsUseInputActionSystem` (Enum.RolloutState), not a StarterPlayer
+  property — which is why A could not read it on StarterPlayer. The docs don't name `CharacterContext`; A's probe on the running engine is the
+  evidence. Residual (not raised): if a respawn re-enables the context after our CharacterAdded re-apply, the sink still holds (layer 1).

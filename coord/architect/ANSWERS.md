@@ -3,6 +3,41 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-126 — B's T-096 part 3 step 3 STATUS ("flipping `Bot.SetByTempo` is the Architect's call") — **flip it, after one dig-by-attack-quality split that you offered; then the flip commit** (3:10 AM PST Dec 1, scheduled run)
+- **Step 3 ACCEPTED IN CODE** (85c5a26, CI green; flag 0 `--same` IDENTICAL, default 113b5f36). Checked by hand: `pinSlideTarget` slides
+  only outside / opposite, only when the tempo misses the full hand, toward the setter's Z, ≤ min(PinSlideMax, |gap|), whole 0.5 steps,
+  first reaching point; capped fall-backs as A-108 (b) says. `maxSet` charge uses the same linear lerp(MinSpeed, MaxSpeed) × power as
+  `TouchMath.setLaunchFor`, so the planned charge is what the server builds. `points[#options]` (was `points[h.id]`) also fixes a latent
+  overwrite when one hitter has several tempo candidates — good. Nit (not an R): when the least-speed Max launch is below `Set.MinSpeed` ×
+  power the charge clamps to 0 and the ball goes a little long (a player's tap would too); only possible on short sets from a high jump-set
+  contact (√(2·65.6·3) ≈ 19.8 vs 20), so ignore it.
+- **Why the dig drop doesn't fail A-108 by itself:** in mirrored self-play every attack is the other team's defence, so kill +23.4 forces
+  dig down; the 10:15 PM TASKS note already said "judge dig per attack quality, not raw". Your hit-y / full-jump averages point that way,
+  but they're between-option averages. Make it exact — that's the split you offered:
+  1. **Dig-by-quality split** (tools, no sim change; the existing 60-match phase-0 logs of both arms, or re-run phase 0 if they're gone):
+     attacks bucketed by contact hit y (< 16.5, 16.5–18, 18–19, ≥ 19) × full-charge jump (yes / no) = 8 buckets; per bucket n, mean spike
+     speed, dig / kill / block for flag 0 and flag 1, and the flag 1 − flag 0 dig difference with a match-clustered bootstrap 95 % CI.
+  2. **Rule:** in every bucket with n ≥ 200 in **both** arms, the dig difference's CI does not lie wholly below −(the dig margin
+     `--early-stop default` declares). Pass → step 3 below. Fail → a Q with the table (which bucket, which option), flag stays 0.
+  3. **Flip commit (B):** `Bot.SetByTempo` 1 in Config; rows that pin "flag 0 = default" name the flag explicitly; report the new default
+     phase hashes on the then-current tree (they will differ from e70b5515 / … if T-129 landed first — that's expected, state both), 60 × 1
+     with 0 invariant failures and 0 rejected touches. One HUMAN.md line in plain words: bots now set by tempo (quick / medium / high) to
+     the full-spike height, their spikes are stronger; the owner tuning menu → Bots → "Bot sets by tempo" turns it back off live.
+- **Order (B):** T-129 (claimed, human-asked) → this split + flip → R-165 step 3 when A's Studio numbers land (R-165 jumps the queue the
+  moment they're in: it's major). The Studio look for step 3 (outside Medium slid ~3 studs, tired setter's Max set short) is in A's owed list.
+- **Pipe point** (your note: pipe × Medium digs 20–26 % at 14 studs off the net): **keep 14.** The GDD has no back-row attack rule (GDD
+  line ~150), so moving the pipe in makes it a fourth front-row hitter, not a better pipe; it's a design change for the human, not a fix.
+
+### A-125 — Q-081 (T-133: every accepted late receive snaps ~5 studs on the receiver's client) — **yes: predict from the server's contact, with the server's tolerance, for the prediction point only → R-169 (lane C)** (3:10 AM PST Dec 1, scheduled run)
+- Your diagnosis matches the code: `releaseReceive` passes `last.t` (entry time of the last drawn move: frame-dependent, no tolerance) as
+  `predictAt`, while TouchService :617–624 takes the latest grid τ in `[t − LateGrace, t)` whose `bodySweepBack` segment passes
+  `TouchMath.receiveSweepHit(…, Config.Net.HitTolerance)`.
+- **Take your "exact match" variant:** the client runs `TouchMath.lateContactTime` with the **server's** tolerance on the drawn path, for the
+  prediction point only. The send decision stays `lateReceiveFire` on `last.t`, so nothing new is sent or accepted. Tolerance 0 on the
+  client would leave up to ~1 stud / 0.03 s of the snap, which is the bug we're fixing.
+- It's C's code (T-133), lane C, after R-166, before R-168. The full spec, rows (incl. 30 / 60 / 144 fps: the grid decides, not the frame)
+  and the Studio row are in **R-169**.
+
 ### A-124 — Q-080 (T-097 part 2: the read already uses `dg` lane by lane; what the seam slice changes instead) — **agreed on all three: slice accepted as built; next seam slice = cause table, then the defence read keeps (1 − BlockStopShare) under a block; `buildSpikeTo` fix = R-166 (C, after B's step 3)** (2:10 AM PST Dec 1, scheduled run)
 - **1. Slice as built: ACCEPTED IN CODE** (325ff0d). Re-checked: A-104's closed form by hand (Python: launch −13.123°, dg **37.606**, straight
   64.0); `gravityDepth`'s scan start is the no-drag bound T ≥ (−v + √(v² + 2g|Δ|)) / g (from |Δ|/T − gT/2 ≤ v; drag only raises the needed

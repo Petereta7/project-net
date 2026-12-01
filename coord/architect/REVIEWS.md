@@ -4,13 +4,16 @@
 
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** CLOSED / fixed-in-code reviews moved **verbatim** to `coord/architect/archive/REVIEWS-closed.md`.
 > Only open items stay here. Grep the archive for an ID a task or answer cites; don't read it whole.
-> **Owed Studio rows from archived reviews (lane A, batched Play Solo; updated 2:10 AM PST Dec 1):** R-146 net knock at lag 0.1 (needs a self-toss
-> spike at the net; the serve pitch clamp can't reach it), R-140 same-frame Block / receive, R-032 optional dive-end set, R-154 deferred Jump
-> release, T-133 late-grace row, T-122's owner rows + window captures, R-038's Pass (lag 0.1 + 2 clients), and the **2-client rows** (T-128 dive /
-> run through a second player and the net; T-132 fade only on the moved player's screen + the R-163 bumped human; R-038) — MCP runs Play Solo
-> only, so the 2-client rows go to the human or a Clients-and-Servers session. **Passed and struck (A, e03a7f3 / dcd3eb5 / b41bf32, 66efa48):**
-> R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2's 21 rallies, R-153 / R-157, R-143, R-035 (lag-0.1 toss + refused
-> toss), R-122, R-060. Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
+> **Owed Studio rows from archived reviews (lane A, batched Play Solo; updated 3:10 AM PST Dec 1):** R-165 step 4 (claimed), R-146 net knock at
+> lag 0.1 (needs a self-toss spike at the net; the serve pitch clamp can't reach it), R-154 deferred Jump release (scripted human Stillpoint
+> freeze), T-096 part 3 step 3 (flag 1: an outside Medium set slid ~3 studs reaches the full-charge hand; a tired setter's Max set falls short at
+> charge 1), T-122's owner rows + window captures, R-038's Pass (lag 0.1 + 2 clients), and the **2-client rows** (T-128 dive / run through a
+> second player and the net; T-132 fade only on the moved player's screen + the R-163 bumped human; R-038) — MCP runs Play Solo only, so the
+> 2-client rows go to the human or a Clients-and-Servers session. **Passed and struck:** (A, e04a9a6) R-140 same-frame Block (8 / 8 accepted
+> at lag 0 and 0.1, 0 `not_blocking`, correction 0.000), R-032 dive-end set (0.05 s left carried + armed, 0.20 s dropped as specified), T-133
+> late-grace row (accepted; its snap → R-169); (A, 3f25b35) R-167; earlier (e03a7f3 / dcd3eb5 / b41bf32, 66efa48) R-164 capture, R-156, R-159,
+> T-132 slice 2 Play Solo rows, T-117 part 2's 21 rallies, R-153 / R-157, R-143, R-035, R-122, R-060. Live confirmation still owed by the
+> first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
 ### R-165 — major (lane B; Studio batch part 2, dcd3eb5; class "sim ≠ game") — the live game made **0 jump sets in 101 bot sets** with `Bot.JumpSet` 1 — OPEN (2:10 AM PST Dec 1)
 - **Evidence (A, STATUS-A batch part 2):** two Bots6 sessions, `Bot.JumpSet = 1` read back in Edit, `Bot.SetByTempo` 0: all 107 bot Set
@@ -33,6 +36,16 @@
   4. **Studio (lane A, next batch):** Bots6, 20+ rallies: the four numbers from the log + airborne Set poses ≈ the sim's share (≥ 2 % of
      sets, or explain); one capture of a bot jump set.
 - **Until fixed:** T-137 stays OPEN (in code, not in the game).
+- **Status 3:10 AM PST Dec 1:** **steps 1–2 accepted in code** (B 0a1f5de, CI green; default hash 113b5f36 unchanged, `--same` IDENTICAL).
+  Checked: JumpSetTally is recording only (no rng, no task change; DecisionParity drops it from the world capture), one entry per ball
+  keyed by the trajectory table, `executed` needs air **and** a jumpSet task; `jumpSetCandidates` / `jumpSetPick` with `why` are the same
+  `and` chains split into `elseif`s (same pick); BotViewOf is now the one view builder for both worlds (`NetZoneUntil` 0 → nil); the live
+  contact count sits in BotService.onChanged on a bot Set. Sim seed 8500 / 40 rallies: most passes have a candidate, most are lost on
+  **drift** (a jump contact 5–7 studs upstream vs the 2-stud slack) — that is the sim's own ~5 %, fine. **Step 4 (A, claimed 5fb93a2)
+  decides step 3** with B's four-way split (`in` 0 → gate; `cand` 0 → world / pass shape; `picked` > 0 and `exec` 0 → executor; `air` > 0
+  with `exec` 0 → measurement). A: also report the rally count, both teams' lines, and whether a human was on court (humans' passes feed
+  the bot setter differently from bots'). Note for the count: a Stillpoint retime makes a new trajectory, so it opens a new `planned`
+  entry — rare, say if a session had one.
 
 ### R-166 — minor (lane C; Q-080 / A-124; class "math") — `TouchMath.buildSpikeTo` can launch **slower** than the requested speed on downward shots — OPEN (2:10 AM PST Dec 1)
 - **Where:** src/shared/TouchMath.luau:856–886. The scan starts at `straight = |Δ| / speed` assuming "gravity and drag only add speed"; on a
@@ -50,25 +63,6 @@
   report the new default hash. Expect kill to move slightly up (faster, flatter spikes); a drop is a finding.
 - **When:** after B's T-096 part 3 step 3 lands (don't move the base under B's comparison), after your stacked-block slice. ≤ 45 min + sweep.
 
-### R-167 — minor (lane A; Studio batch part 2 note; fact-check) — the input lock's `GetControls():Disable()` path is dead on the current engine; the lock rests on the CAS sink alone — OPEN (2:10 AM PST Dec 1)
-- **Evidence (A, dcd3eb5):** this Roblox build runs the default PlayerModule from `StarterPlayer.PlayerModule`; there is no
-  `PlayerScripts.PlayerModule` and no `GetControls`, so `InputController.applyControls` (src/client/Controllers/InputController.luau:305–325)
-  finds nothing and silently does nothing. A measured the lock still holds (real W / D held → 0.00 studs) because the CAS sink eats the keys.
-- **Fact-check (2:10 AM):** no create.roblox.com page found for the new module; a DevForum migration guide (community post, June 2026, "New
-  PlayerModule migration guide for PlayerScripts UseInputActionSystem") says: the new module lives at `StarterPlayer.PlayerModule`, is turned
-  on by `PlayerScriptsUseInputActionSystem`, `GetControls()` is gone, and movement is disabled with
-  `require(StarterPlayer.PlayerModule.ControlModule):Disable()` / `:Enable()`; movement now writes `MoveAction` in a `CharacterContext`
-  (Input Action System), with no mention of ContextActionService. Not official — **probe before relying on it.** The risk: if movement stops
-  reading through CAS, the sink no longer blocks WASD, and both the T-107 test lock **and every `BlockControls` owner in the live game** (menus,
-  the Owner window) stop holding the character.
-- **Fix:** (1) Studio probes (lock ON): (a) `require(StarterPlayer.PlayerModule.ControlModule):Disable()` alone (sink off for the probe) →
-  real W held: does the root move? (b) disabling the `CharacterContext` InputContext (`.Enabled = false`) alone → same. Report both.
-  (2) `applyControls` tries, in order: the old `PlayerScripts.PlayerModule:GetControls()`, then whichever of (a) / (b) stopped movement;
-  `warn` **once** when no path is found ("controls: no disable path; relying on the input sink"). Keep the CAS sink as the second layer.
-  (3) Rows: a pure `ControlsPath.pick(found)` table (old / new / context / none → which call + whether it warns); Studio row: lock ON,
-  real W + Space held → 0.00 studs and no jump, lock OFF → moves; Owner window open → W held → 0.00.
-- **When:** after Studio batch part 4 (claimed) — it is a small Studio unit. Not urgent while the sink holds, but it guards rule 8.
-
 ### R-168 — minor (lane C; Studio batch part 3, R-122 row; class C prediction) — a foot-fault serve is predicted as a full serve, then snaps back 31 studs — OPEN (2:10 AM PST Dec 1)
 - **Evidence (A, b41bf32):** at lag 0.1, a floater hit from inside the court (x −50): the server faults it (`Serve fault: foot_fault`, toss
   drops where it is), but the hitter's client draws a full serve for the round trip, then `Reconcile Toss (another touch won): correction
@@ -81,6 +75,42 @@
   ActionController row: inside → no serve prediction, drop drawn; behind → unchanged. Studio (A): the R-122 row again at lag 0.1 → correction
   ≤ 0.5 stud.
 - **When:** after R-166. Low priority (only on an illegal serve).
+
+### R-169 — minor (lane C; Q-081 / A-125; class C prediction, class F frame rate) — every accepted **late receive** (T-133) snaps ~5 studs on the receiver's own screen — OPEN (3:10 AM PST Dec 1)
+- **Evidence (A, Studio batch part 4, STATUS-A):** two late receives (release 0.049 / 0.065 s after the box), both accepted by the server,
+  both followed by `Reconcile Receive (another touch won): correction 4.878 / 5.560 studs` at +0.05 s.
+- **Cause:** `ActionController.releaseReceive` (src/client/Controllers/ActionController.luau ~896–901) predicts from `predictAt = last.t`
+  (the entry time of the last drawn move in the box: frame-dependent and with no tolerance), while TouchService's late path takes the
+  **latest** τ in `[t − LateGrace, t)` on the `Net.LateGraceStep` grid where the sweep hits the box **with `Net.HitTolerance`**
+  (`TouchMath.lateContactTime`). Two different contact points → the reconcile sees another touch.
+- **Fix (A-125):** keep the send decision exactly as it is (`TouchMath.lateReceiveFire` on `last.t`, so nothing new is accepted). Only the
+  **prediction point** changes: `predictAt = TouchMath.lateContactTime(releaseT, floor, TouchMath.receiveLateGrace(false), hits)` on the
+  **drawn** trajectory, with `floor = max(drawn.t0, releaseT − Net.MaxRewind)` and `hits(τ)` = the **server's** receive-box test at τ
+  (same box function, same `Net.HitTolerance`, the root as the client has it at release). The server's `hits` is
+  `TouchMath.receiveSweepHit(a, b, rootCFrame, hitboxMult, Config.Net.HitTolerance)` with `a, b = bodySweepBack(player, traj, tau, t)`
+  (TouchService :617–624): move the segment part of `bodySweepBack` into a pure `TouchMath` function (moved code; TouchService's rows and
+  the default hash must not move) so client and server call the same code, and use the client's Zone hitbox mult. If `lateContactTime` returns nil on the client
+  (drawn path and server path disagree), fall back to `last.t` and print one line (`Receive late grace: no tolerant contact, predicting at
+  the box exit`).
+- **Rows:** (1) A's trial model (ball (−4, 2.5, 0) → v (−32.97, 18.42, 0), root (−20, 3, 0) facing +X, release 0.05 / 0.065 s after the box):
+  client τ = server τ (same path, same root) exactly, and the predicted pass vs the server pass under the reconcile's same-touch threshold;
+  (2) **class F:** the same trial drawn at 30 / 60 / 144 fps → the same τ (the grid, not the frame, decides); (3) mutation `predictAt =
+  last.t` → row 1 red; (4) the send decision table unchanged (T-133's rows green, no new accept). **Studio (lane A, next batch):** A's
+  T-133 trial again at lag 0 and 0.1 → correction ≤ 0.5 stud on every accepted late receive.
+- **When:** C, after R-166, **before** R-168 (this one hits every successful late receive; R-168 only illegal serves).
+
+### R-170 — minor (lane A; harness only, rule 7; from A's autopilot spike-charge STATUS note) — the autopiloted human slot spikes with **no aim** (pitch 0, 5 of 6 blocked) — OPEN (3:10 AM PST Dec 1)
+- **Why it matters:** the autopilot exists so a Studio session can compare the human slot with a bot (T-117 part 2, R-165-style sim-vs-game
+  checks). With pitch 0 every human spike goes flat into the block, so any attack-side number from an autopilot session is not a bot's.
+- **Cause (A):** a bot's spike aim is committed late on its body (`BotDriver.commitAim` / `aimCommit`, server side); the human slot has no
+  BotDriver body, so its wire task never gets `aim`, and `Autopilot.look` falls back to the facing.
+- **Fix:** run the same `commitAim` decision for the autopiloted slot on the server at the moment a bot body would commit (same inputs:
+  the slot's planned task, the read, the slot's position), and resend the slot's task with `aim` (the existing task wire, reliable, only to
+  that client). The client's `Autopilot.look` then points the camera along `aim` from the commit frame. Do not change any bot decision.
+- **Rows:** pure: given a committed aim, `Autopilot.look` returns its yaw / pitch from the commit time on (30 / 60 / 144 fps, ±3 frames
+  around the commit); a task without `aim` keeps today's facing (mutation: ignore `aim` → red). Studio (A): Bots6 + autopilot, ≥ 10 human
+  spikes: pitch spread like the bots' (report both), blocked share within ±15 points of the bots'; lock ON / OFF read back.
+- **When:** A, after R-165 step 4 and the R-154 freeze row. ≤ 45 min + one Studio session.
 
 ### R-077 — minor (R-075 @ 5eb4d71, Coder B) — the visible-state read is late on hurried (tap-jump) hitters, and the readers don't use the window yet
 - **Status:** OPEN — **Coder B, with T-100** (read quality is T-100's job; no churn before the T-099 part 1 baseline). Item 3 goes with
