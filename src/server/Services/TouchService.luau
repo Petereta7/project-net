@@ -1585,6 +1585,14 @@ function TouchService:Init()
 	RootReportService:SetServerHistory(function(player: Player, fromTime: number): { Vector3 }
 		return recentPositions(player, fromTime) -- R-064: reports are checked against the server's own roots
 	end)
+	RootReportService:SetServerRootAt(function(player: Player, t: number): Vector3?
+		local sample = serverSampleAt(player, t) -- R-172 step 2: a dive's start without an accepted report there
+		return if sample then sample.cframe.Position else nil
+	end)
+	RootReportService:SetDiveOf(function(player: Player): (number?, Vector3?)
+		local diveAt, _, diveDir = PlayerStateService:GetDive(player)
+		return diveAt, diveDir
+	end)
 	Net.TouchRequest().OnServerEvent:Connect(function(player: Actor, payload: unknown)
 		onTouchRequest(player, payload)
 	end)

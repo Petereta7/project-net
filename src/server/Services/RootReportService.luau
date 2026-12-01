@@ -14,14 +14,20 @@
 -- (their roots are server truth).
 --
 -- The trust check needs the server's own history (TouchService records it), injected with SetServerHistory.
+-- R-172 step 2 (A-025's dive allowance): during a dive the server accepted (PlayerStateService:GetDive), a report is
+-- also trusted within RootTrustDistance of the lunge path from the dive's start (DiveMath.lungeTrustPoint at
+-- min(clientTime, now)); the start = the player's own accepted report at diveAt, else the server's own sample there
+-- (injected with SetServerRootAt; HistoryStamp.diveStart). The dive comes from TouchService too (SetDiveOf =
+-- PlayerStateService:GetDive; not required here: PlayerStateService -> RoleService -> RootReportService is a cycle).
 -- Exits: a respawn (CharacterAdded) and a server teleport (Reset, PracticeService.giveServe) clear the reports; leaving
 -- drops the state. Reports are dropped while the game clock is frozen (TouchService records nothing then either).
 -- A player that falls back to the server root (Config.Net.RootReportMaxFails bad reports in a row) is logged once.
 --
 -- Debug bridge (Studio only, R-064 Studio Pass): ServerStorage.NetDebug.RootReportDebug (BindableFunction (op, player?, t?)):
 --   "rootAt", player, t   the stamped root at game time t (CFrame?) — what sampleAt reads for that player
---   "stats", player       { received, accepted, dropped, fails, fallbacks, reports, newest } (received counts every
---                         RootReport that reached the server, so reports / s = Δreceived / Δt)
+--   "stats", player       { received, accepted, dropped, dropReasons, fails, fallbacks, reports, newest } (received counts
+--                         every RootReport that reached the server, so reports / s = Δreceived / Δt; R-172 step 2:
+--                         dropReasons = { [reason]: count } incl. "rate" / "malformed")
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -30,6 +36,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local HistoryStamp = require(ReplicatedStorage.Shared.HistoryStamp)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -38,12 +45,17 @@ local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local RootReportService = {}
 
 type ServerHistory = (player: Player, fromTime: number) -> { Vector3 }
+type ServerRootAt = (player: Player, t: number) -> Vector3?
+type DiveOf = (player: Player) -> (number?, Vector3?)
 
 local states: { [Player]: HistoryStamp.State } = {}
 local loggedFallback: { [Player]: boolean } = {}
 local received: { [Player]: number } = {} -- debug bridge: every report that reached onReport
 local accepted: { [Player]: number } = {}
+local dropReasons: { [Player]: { [string]: number } } = {} -- R-172 step 2: debug bridge, drops by reason
 local serverHistory: ServerHistory? = nil
+local serverRootAt: ServerRootAt? = nil
+local diveOf: DiveOf? = nil
 
 local function limits(): HistoryStamp.Limits
 	return HistoryStamp.limits(Workspace.Gravity)
@@ -52,6 +64,17 @@ end
 -- TouchService: the server's own root positions of `player` since `fromTime`.
 function RootReportService:SetServerHistory(fn: ServerHistory)
 	serverHistory = fn
+end
+
+-- R-172 step 2, TouchService: the server's own root position of `player` at game time t (its history sample), nil
+-- without history. The dive start when the player has no accepted report at diveAt.
+function RootReportService:SetServerRootAt(fn: ServerRootAt)
+	serverRootAt = fn
+end
+
+-- R-172 step 2, TouchService: the player's server-accepted dive (diveAt, validated diveDir) = PlayerStateService:GetDive.
+function RootReportService:SetDiveOf(fn: DiveOf)
+	diveOf = fn
 end
 
 -- The reported root of `actor` at game time t, or nil (no fresh report, a bot, or a fallback).
@@ -158,6 +181,41 @@ local function clearStaleLeans()
 	end
 end
 
+local function countDrop(player: Player, reason: string)
+	local reasons = dropReasons[player]
+	if not reasons then
+		reasons = {}
+		dropReasons[player] = reasons
+	end
+	reasons[reason] = (reasons[reason] or 0) + 1
+end
+
+-- R-172 step 2: the lunge trust point for a report of `player` at `t` (= min(clientTime, now)), nil outside an accepted
+-- dive's window (DiveMath.lungeTrustPoint).
+local function lungePointOf(
+	player: Player,
+	state: HistoryStamp.State,
+	t: number,
+	l: HistoryStamp.Limits
+): Vector3?
+	local dive = diveOf
+	if not dive then
+		return nil
+	end
+	local diveAt, diveDir = dive(player)
+	-- outside the window (or no dive): skip the start lookup (the zero start only asks lungeTrustPoint's window test)
+	if
+		diveAt == nil
+		or diveDir == nil
+		or DiveMath.lungeTrustPoint(t, diveAt, diveDir, Vector3.zero) == nil
+	then
+		return nil
+	end
+	local fallback = serverRootAt
+	local start = HistoryStamp.diveStart(state, diveAt, l, if fallback then fallback(player, diveAt) else nil)
+	return DiveMath.lungeTrustPoint(t, diveAt, diveDir, start)
+end
+
 local function onReport(player: Player, payload: unknown)
 	received[player] = (received[player] or 0) + 1
 	local state = states[player]
@@ -170,18 +228,32 @@ local function onReport(player: Player, payload: unknown)
 	if not HistoryStamp.allowRate(state, now, l) then
 		state.dropped += 1
 		showLean(player, false, nil)
+		countDrop(player, "rate")
 		return
 	end
 	local clientTime, root, flags = HistoryStamp.parse(payload)
 	if not clientTime or not root then
 		state.dropped += 1
 		showLean(player, false, nil)
+		countDrop(player, "malformed")
 		return
 	end
-	local positions = history(player, math.min(clientTime, now) - l.maxRewind)
-	local reason, fellBack = HistoryStamp.offer(state, clientTime, root, now, positions, l, flags)
+	local t = math.min(clientTime, now)
+	local positions = history(player, t - l.maxRewind)
+	local reason, fellBack = HistoryStamp.offer(
+		state,
+		clientTime,
+		root,
+		now,
+		positions,
+		l,
+		flags,
+		lungePointOf(player, state, t, l)
+	)
 	if reason == nil then
 		accepted[player] = (accepted[player] or 0) + 1
+	else
+		countDrop(player, reason)
 	end
 	if reason == nil or TouchMath.leanDropClears(reason) then
 		showLean(player, reason == nil, flags)
@@ -220,7 +292,7 @@ function RootReportService:Start()
 	Players.PlayerRemoving:Connect(function(player: Player)
 		states[player] = nil
 		loggedFallback[player] = nil
-		received[player], accepted[player] = nil, nil
+		received[player], accepted[player], dropReasons[player] = nil, nil, nil
 	end)
 	for _, player in Players:GetPlayers() do
 		if not states[player] then
@@ -244,6 +316,7 @@ function RootReportService:Start()
 					received = received[player] or 0,
 					accepted = accepted[player] or 0,
 					dropped = if state then state.dropped else 0,
+					dropReasons = table.clone(dropReasons[player] or {}),
 					fails = if state then state.fails else 0,
 					fallbacks = if state then state.fallbacks else 0,
 					reports = if state then #state.reports else 0,

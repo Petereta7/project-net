@@ -102,6 +102,27 @@ function DiveMath.predictedRoot(start: Vector3, dir: Vector3, elapsed: number): 
 	return start + dir * DiveMath.lungeOffset(elapsed)
 end
 
+-- R-172 step 2 (A-025 for root reports): the point on the deterministic lunge path of a server-accepted dive that a
+-- root report stamped `clientTime` is trusted against: predictedRoot(start, diveDir, clientTime - diveAt) while
+-- 0 <= clientTime - diveAt <= Dive.Duration + Net.MaxRewind (lungeOffset holds the lunge's end point after Duration,
+-- while the server's trailing copy catches up), else nil (no dive, no direction / start, before the dive or past the
+-- window: the normal trust rule alone). `diveAt` / `diveDir` = PlayerStateService:GetDive, `start` = the root at diveAt.
+function DiveMath.lungeTrustPoint(
+	clientTime: number,
+	diveAt: number?,
+	diveDir: Vector3?,
+	start: Vector3?
+): Vector3?
+	if diveAt == nil or diveDir == nil or start == nil then
+		return nil
+	end
+	local elapsed = clientTime - diveAt
+	if elapsed < 0 or elapsed > Tune.get("Dive.Duration") + Config.Net.MaxRewind then
+		return nil
+	end
+	return DiveMath.predictedRoot(start, diveDir, elapsed)
+end
+
 -- R-152: the root height of a player's dive. The client lowers HipHeight to standingHip x Anim.DiveHipHeightScale for
 -- the whole dive (CharacterController), so the root sits standingHip x (1 - scale) below its standing height `standY`
 -- (3, 2 -> 2.2). The dive box rides this root; the root sampled at diveAt is still the standing one.

@@ -27,7 +27,9 @@
 --   * clientTime is not in the future (> now + RootReportFutureSlack: dropped; within the slack: clamped to now),
 --     not older than now - MaxRewind, and strictly later than the last accepted report;
 --   * its position is within RootTrustDistance of the server's own history since clientTime - MaxRewind (the check
---     TouchService's resolveRoot makes for touch claims);
+--     TouchService's resolveRoot makes for touch claims), or (R-172 step 2, A-025's dive allowance) of the point on the
+--     lunge path of the player's server-accepted dive at clientTime (DiveMath.lungeTrustPoint, passed in by
+--     RootReportService): the server's copy of a client-owned root trails a 120 studs/s lunge by 14-22 studs;
 --   * it is physically plausible from the previous accepted report: horizontal move <= maxHorizontalSpeed x dt +
 --     slack, vertical move <= maxVerticalSpeed x dt + slack (HistoryStamp.limits; R-172: the dive lunge's peak).
 -- A report that fails the trust or plausibility check is dropped and counted; after RootReportMaxFails such failures
@@ -224,7 +226,9 @@ local function drop(state: State, reason: Reason, counts: boolean, limits: Limit
 end
 
 -- Offer a parsed report (rate already checked) arriving at server time `now`. `serverPositions` = the server's own
--- history root positions since clientTime - MaxRewind (TouchService). Returns (nil, false) when accepted, else
+-- history root positions since clientTime - MaxRewind (TouchService). `lungePoint` (R-172 step 2) = the accepted
+-- dive's lunge path point at the report's time (DiveMath.lungeTrustPoint), nil outside a dive: the trust test also
+-- passes within RootTrustDistance of it. Plausibility still runs after it. Returns (nil, false) when accepted, else
 -- (reason, fellBack) where fellBack is true on the failure that made this player fall back to the server root.
 function HistoryStamp.offer(
 	state: State,
@@ -233,7 +237,8 @@ function HistoryStamp.offer(
 	now: number,
 	serverPositions: { Vector3 },
 	limits: Limits,
-	flags: Flags?
+	flags: Flags?,
+	lungePoint: Vector3?
 ): (Reason?, boolean)
 	if clientTime > now + limits.futureSlack then
 		return drop(state, "future", false, limits)
@@ -247,7 +252,10 @@ function HistoryStamp.offer(
 	if last and t <= last.time then
 		return drop(state, "out_of_order", false, limits)
 	end
-	if nearestDistance(root.Position, serverPositions) > limits.trustDistance then
+	if
+		nearestDistance(root.Position, serverPositions) > limits.trustDistance
+		and not (lungePoint and (root.Position - lungePoint).Magnitude <= limits.trustDistance)
+	then
 		return drop(state, "untrusted", true, limits)
 	end
 	if last and not HistoryStamp.plausible(last, t, root, limits) then
@@ -266,6 +274,14 @@ function HistoryStamp.offer(
 		table.remove(reports, 1)
 	end
 	return nil, false
+end
+
+-- R-172 step 2: where a dive that started at `diveAt` started, for its lunge trust point: the player's own accepted
+-- report at diveAt (rootAt: tighter than the server's copy, which trails a sprint by ~7-10 studs), else `serverRoot`
+-- (the server's own sample at diveAt, as A-025's TouchService lungeRoot uses), else nil.
+function HistoryStamp.diveStart(state: State, diveAt: number, limits: Limits, serverRoot: Vector3?): Vector3?
+	local reported = HistoryStamp.rootAt(state, diveAt, limits)
+	return if reported then reported.Position else serverRoot
 end
 
 -- The reported root at time t (see the header), or nil for the server's own sample.

@@ -5,6 +5,8 @@
 -- the rate window, the hitter-commit read (latest) and the Q-020 jump: the server's copy trails by 0.23 s, the
 -- stamped history peaks at the client's apex.
 
+local fs = require("@lune/fs")
+
 local Config = require("../src/shared/Config")
 local DiveMath = require("../src/shared/DiveMath")
 local HistoryStamp = require("../src/shared/HistoryStamp")
@@ -502,6 +504,285 @@ return function(test)
 				v - G * (g - FRAME - 1 / 60),
 				1.5,
 				"rising speed (midpoint difference)"
+			)
+		end
+	)
+
+	-- R-172 step 2 (A-025's dive allowance for root reports): DiveMath.lungeTrustPoint, HistoryStamp.offer's lungePoint,
+	-- HistoryStamp.diveStart, replayed on A's Studio scenario (19e79a9): sprint 27 studs/s for 0.7 s, then a 21-stud
+	-- lunge with ~2 studs of the run's carry (A measured -33.5 -> -10.6), the root lowered to the dive height, then the
+	-- recovery at rest. The server's copy is the same path delayed by `delay` (0.10 / 0.25 / 0.35 s: the trail A saw
+	-- at lag 0 / 0.1), recorded at 60 Hz; reports at min(fps, 60) Hz arrive `arrival` s after their clientTime.
+	test("R-172 step 2: lungeTrustPoint table (window, nil inputs)", function()
+		local start = Vector3.new(-30, STAND, 8)
+		local dir = Vector3.xAxis
+		local d, T, R = Config.Dive.Distance, Config.Dive.Duration, Config.Net.MaxRewind
+		local function x(elapsed: number): number?
+			local p = DiveMath.lungeTrustPoint(elapsed, 0, dir, start)
+			return if p then p.X else nil
+		end
+		expect.equal(x(-0.01), nil, "before the dive: none")
+		expect.near(x(0) :: number, -30, 1e-9, "at the start: the start")
+		expect.near(
+			x(0.175) :: number,
+			-30 + d * 0.75,
+			1e-9,
+			"half the lunge: 3/4 of the distance (ease-out)"
+		)
+		expect.near(x(T) :: number, -30 + d, 1e-9, "the lunge's end")
+		expect.near(
+			x(T + R) :: number,
+			-30 + d,
+			1e-9,
+			"Duration + MaxRewind: still the end point (last in window)"
+		)
+		expect.equal(x(T + R + 0.01), nil, "past the window: none")
+		local p = DiveMath.lungeTrustPoint(0.1, 0, dir, start) :: Vector3
+		expect.near(p.Y, STAND, 1e-9, "the start's height")
+		expect.near(p.Z, 8, 1e-9, "along the dive direction only")
+		expect.equal(DiveMath.lungeTrustPoint(0.1, nil, dir, start), nil, "no dive")
+		expect.equal(DiveMath.lungeTrustPoint(0.1, 0, nil, start), nil, "no direction")
+		expect.equal(DiveMath.lungeTrustPoint(0.1, 0, dir, nil), nil, "no start")
+		local live = Tune.withOverrides({ ["Dive.Duration"] = 0.5 }, function()
+			return DiveMath.lungeTrustPoint(0.5 + R, 0, dir, start)
+		end)
+		expect.truthy(live ~= nil, "the window follows a live Dive.Duration")
+	end)
+
+	local RUN, RUN_FOR, CARRY = 27, 0.7, 2
+	local DIVE_Y = DiveMath.diveRootY(STAND, 2)
+	-- A's path with the dive pressed at diveAt: rest until 1, sprint +X, then the lunge (+ carry) at the dive height.
+	local function diverAt(t: number, diveAt: number): Vector3
+		if t <= 1 then
+			return Vector3.new(-50, STAND, 8)
+		end
+		if t <= diveAt then
+			return Vector3.new(-50 + RUN * (t - 1), STAND, 8)
+		end
+		local e = t - diveAt
+		local off = DiveMath.lungeOffset(e)
+		local y = if e < Config.Dive.Duration + Config.Dive.Recovery then DIVE_Y else STAND
+		return Vector3.new(-50 + RUN * (diveAt - 1) + off + CARRY * off / Config.Dive.Distance, y, 8)
+	end
+
+	-- Replays A's dive through offer with the service's glue (RootReportService lungePointOf): the dive is known from
+	-- its arrival, the start = HistoryStamp.diveStart(accepted report at diveAt, else the server's sample). Returns
+	-- (counts by reason, fallbacks, offered).
+	local function replayTrailing(
+		fps: number,
+		phase: number,
+		delay: number,
+		arrival: number,
+		allowance: boolean
+	): ({ [string]: number }, number, number)
+		local s = HistoryStamp.new()
+		local diveAt = 1 + RUN_FOR + phase / fps
+		local dir = Vector3.xAxis
+		local function serverCopy(tau: number): Vector3
+			return diverAt(tau - delay, diveAt)
+		end
+		local rate = math.min(fps, Config.Net.RootReportRate)
+		local nextDue: number? = nil
+		local reasons: { [string]: number } = {}
+		local offered = 0
+		local frame = 0
+		while true do
+			local t = 1 + frame / fps
+			frame += 1
+			if t > diveAt + 1.2 then
+				break
+			end
+			local send
+			send, nextDue = HistoryStamp.nextSend(nextDue, t, rate)
+			if send then
+				local now = t + arrival
+				local reportT = math.min(t, now)
+				local positions = {}
+				local k = math.ceil((reportT - L.maxRewind) * 60)
+				while k / 60 <= now + 1e-9 do
+					table.insert(positions, serverCopy(k / 60))
+					k += 1
+				end
+				local lungePoint: Vector3? = nil
+				if allowance and now >= diveAt + arrival then
+					local start = HistoryStamp.diveStart(s, diveAt, L, serverCopy(diveAt))
+					lungePoint = DiveMath.lungeTrustPoint(reportT, diveAt, dir, start)
+				end
+				local reason = HistoryStamp.offer(
+					s,
+					t,
+					CFrame.new(diverAt(t, diveAt)),
+					now,
+					positions,
+					L,
+					nil,
+					lungePoint
+				)
+				if reason then
+					reasons[reason] = (reasons[reason] or 0) + 1
+				end
+				offered += 1
+			end
+		end
+		return reasons, s.fallbacks, offered
+	end
+
+	local TRAILS = { { 0.10, 1 / 60 }, { 0.25, 1 / 60 }, { 0.35, 0.1 } }
+
+	test(
+		"R-172 step 2: A's sprint dive with a trailing server copy: 0 untrusted / implausible / fallbacks",
+		function()
+			for _, fps in { 30, 60, 144 } do
+				for _, phase in { 0, 0.5 } do
+					for _, trail in TRAILS do
+						local delay, arrival = trail[1], trail[2]
+						local label =
+							`{fps} fps phase {phase} delay {delay} arrival {math.floor(arrival * 1000)} ms`
+						local reasons, fallbacks, offered = replayTrailing(fps, phase, delay, arrival, true)
+						expect.truthy(offered >= 40, `{label}: {offered} offered`)
+						expect.equal(reasons.untrusted, nil, `{label}: untrusted`)
+						expect.equal(reasons.implausible, nil, `{label}: implausible`)
+						expect.equal(next(reasons), nil, `{label}: no drop of any reason`)
+						expect.equal(fallbacks, 0, `{label}: no fallback`)
+					end
+				end
+			end
+		end
+	)
+
+	test(
+		"R-172 step 2 mutation: no lunge point -> the trailing copy drops the dive and falls back (red)",
+		function()
+			for _, trail in TRAILS do
+				if trail[1] >= 0.25 then
+					local reasons, fallbacks = replayTrailing(60, 0, trail[1], trail[2], false)
+					expect.truthy(
+						(reasons.untrusted or 0) >= Config.Net.RootReportMaxFails,
+						`delay {trail[1]}: untrusted {reasons.untrusted or 0} >= RootReportMaxFails`
+					)
+					expect.truthy(fallbacks >= 1, `delay {trail[1]}: {fallbacks} fallback(s)`)
+				end
+			end
+		end
+	)
+
+	test("R-172 step 2: forged reports stay untrusted (sideways of the path, after the window)", function()
+		local dir = Vector3.xAxis
+		local start = Vector3.new(-30, STAND, 8)
+		local diveAt = 5
+		local function fresh(): HistoryStamp.State
+			local s = HistoryStamp.new()
+			-- one accepted report at the dive's start (plausibility's anchor)
+			expect.equal(
+				HistoryStamp.offer(s, diveAt, CFrame.new(start), diveAt, { start }, L),
+				nil,
+				"anchor"
+			)
+			return s
+		end
+		-- the server's copy still at the start (trailing): only the lunge point can trust a report 14+ studs on
+		local server = { start }
+		local e = 0.2
+		local onPath = DiveMath.predictedRoot(start, dir, e)
+		expect.truthy(
+			(onPath - start).Magnitude > L.trustDistance,
+			"the path point is past the trail's reach"
+		)
+		local lp = DiveMath.lungeTrustPoint(diveAt + e, diveAt, dir, start)
+		local s1 = fresh()
+		expect.equal(
+			HistoryStamp.offer(s1, diveAt + e, CFrame.new(onPath), diveAt + e, server, L, nil, lp),
+			nil,
+			"on the path: trusted (and plausible: ~17.5 studs in 0.2 s < 150 x 0.2 + slack)"
+		)
+		local s2 = fresh()
+		local sideways = onPath + Vector3.new(0, 0, 15)
+		expect.equal(
+			HistoryStamp.offer(s2, diveAt + e, CFrame.new(sideways), diveAt + e, server, L, nil, lp),
+			"untrusted",
+			"15 studs perpendicular to the path at elapsed 0.2"
+		)
+		-- 0.7 s after diveAt: past Duration + MaxRewind -> no lunge point -> the normal rule (the trailing copy)
+		local late = diveAt + 0.7
+		expect.equal(DiveMath.lungeTrustPoint(late, diveAt, dir, start), nil, "no allowance at 0.7 s")
+		local s3 = fresh()
+		local endPoint = DiveMath.predictedRoot(start, dir, 0.7)
+		expect.equal(
+			HistoryStamp.offer(s3, late, CFrame.new(endPoint), late, server, L, nil, nil),
+			"untrusted",
+			"on the path at 0.7 s, server copy 21 studs back: judged by the normal rule"
+		)
+		expect.equal(
+			HistoryStamp.offer(s3, late + 0.01, CFrame.new(endPoint), late + 0.01, { endPoint }, L, nil, nil),
+			nil,
+			"the normal rule passes once the server copy has caught up"
+		)
+	end)
+
+	test("R-172 step 2: diveStart = the accepted report at diveAt, else the server's sample", function()
+		local server = Vector3.new(-40, STAND, 8)
+		local empty = HistoryStamp.new()
+		expect.equal(HistoryStamp.diveStart(empty, 2, L, server), server, "no report: the server's sample")
+		expect.equal(HistoryStamp.diveStart(empty, 2, L, nil), nil, "no report, no history: none")
+		local s = filled({ 1.9, 1.95, 2.0 })
+		local p = HistoryStamp.diveStart(s, 1.95, L, server) :: Vector3
+		expect.near(p.X, 19.5, 1e-9, "the accepted report at diveAt (root x = 10 t)")
+		local q = HistoryStamp.diveStart(s, 1.925, L, server) :: Vector3
+		expect.near(q.X, 19.25, 1e-9, "interpolated between reports")
+		expect.equal(
+			HistoryStamp.diveStart(s, 1.5, L, server),
+			server,
+			"before the oldest report: the server's sample"
+		)
+		local stale = HistoryStamp.diveStart(s, 2.0 + L.fresh + 0.01, L, server)
+		expect.equal(stale, server, "the newest report too old for diveAt: the server's sample")
+	end)
+
+	test(
+		"R-172 step 2 wiring: RootReportService passes the lunge point; TouchService injects the dive + server root",
+		function()
+			local function code(path: string): string
+				local src = fs.readFile(path)
+				src = string.gsub(src, "%-%-%[(=*)%[.-%]%1%]", "")
+				return (string.gsub(src, "%-%-[^\n]*", ""))
+			end
+			local rr = code("src/server/Services/RootReportService.luau")
+			expect.truthy(
+				string.find(
+					rr,
+					"HistoryStamp.offer%(%s*state,%s*clientTime,%s*root,%s*now,%s*positions,%s*l,%s*flags,%s*lungePointOf%(player, state, t, l%)"
+				) ~= nil,
+				"offer gets lungePointOf(player, state, t = min(clientTime, now), l)"
+			)
+			expect.truthy(
+				string.find(rr, "local t = math.min%(clientTime, now%)") ~= nil,
+				"t = min(clientTime, now)"
+			)
+			expect.truthy(string.find(rr, "HistoryStamp.diveStart%(") ~= nil, "start = diveStart")
+			expect.truthy(
+				string.find(rr, "DiveMath.lungeTrustPoint%(t, diveAt, diveDir, start%)") ~= nil,
+				"the point"
+			)
+			expect.equal(
+				string.find(rr, "require%(script.Parent.PlayerStateService%)"),
+				nil,
+				"no require cycle"
+			)
+			for _, reason in { '"rate"', '"malformed"' } do
+				expect.truthy(
+					string.find(rr, "countDrop%(player, " .. reason .. "%)", 1) ~= nil,
+					`dropReasons counts {reason}`
+				)
+			end
+			expect.truthy(string.find(rr, "dropReasons = table.clone") ~= nil, "stats carries dropReasons")
+			local ts = code("src/server/Services/TouchService.luau")
+			expect.truthy(
+				string.find(ts, "RootReportService:SetDiveOf%(") ~= nil,
+				"TouchService injects GetDive"
+			)
+			expect.truthy(
+				string.find(ts, "RootReportService:SetServerRootAt%(") ~= nil,
+				"TouchService injects the sample"
 			)
 		end
 	)

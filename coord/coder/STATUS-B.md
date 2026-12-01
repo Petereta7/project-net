@@ -1272,3 +1272,47 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   a "Foot fault" toast, then `Reconcile Toss: correction ≤ 0.5` (expected ~0) **without** "(another touch won)", and no 31-stud snap. Also a
   jump serve taken off inside the court (same lines) and a legal serve from behind the line (unchanged: `Reconcile Serve`). Input lock on.
 - **Next for B:** the Q-085 answer, or the Architect's R-172 decision, else the next `[B]` item.
+
+### R-172 step 2 — FIXED: root reports on an accepted dive's lunge path are trusted (A-025-style allowance) (Coder B)
+- **Fix (as the 7:10 AM decision specifies):**
+  - Pure `DiveMath.lungeTrustPoint(clientTime, diveAt, diveDir, start)` = `predictedRoot(start, diveDir, clientTime − diveAt)` while
+    0 ≤ elapsed ≤ Tune `Dive.Duration` + `Net.MaxRewind` (0.6 s), else nil (any nil input → nil).
+  - `HistoryStamp.offer(…, flags, lungePoint)`: the trust test passes within `RootTrustDistance` of the server history **or** of
+    `lungePoint`. Plausibility (the 150 bound) is unchanged and runs after it. New pure `HistoryStamp.diveStart(state, diveAt, limits,
+    serverRoot)` = the accepted report at diveAt (`rootAt`), else the server's sample.
+  - `RootReportService.onReport`: `t = min(clientTime, now)`. The lunge point comes from the dive (diveAt, diveDir) and diveStart, and is
+    passed to `offer`. **Deviation from the spec's wording:** RootReportService does not `require` PlayerStateService, because
+    PlayerStateService → RoleService → RootReportService would be a require cycle. TouchService injects both lookups instead, the same way it
+    injects SetServerHistory: `SetDiveOf` (= `PlayerStateService:GetDive`) and `SetServerRootAt` (= `serverSampleAt(player, t)`, the
+    sample A-025's `lungeRoot` uses). No new remote and no new Config value.
+  - **Stats (A's proposal):** a per-player `dropReasons` table counts every drop by reason, including `rate` / `malformed`. The `stats`
+    bridge returns a copy of it.
+- **Rows (HistoryStamp.spec, 6 new; 23 / 23 pass):**
+  - (1) **helper table:** elapsed −0.01 → nil, 0 → the start, 0.175 → ¾ of 21, Duration and Duration + MaxRewind → the end point,
+    +0.01 past → nil. nil diveAt / dir / start → nil. The window follows a live `Dive.Duration`.
+  - (2) **A's scenario:** sprint 27 studs/s for 0.7 s, then the 21-stud lunge plus 2 studs of carry, the root at the dive height, then
+    recovery. Rendered at 30 / 60 / 144 fps × 2 start phases. The server copy is the same path delayed by 0.10 / 0.25 / 0.35 s, recorded at
+    60 Hz. Reports go out at min(fps, 60) Hz and arrive 1/60 or 0.1 s later. The start comes from `diveStart` (the service's glue), and the
+    dive is known only from its arrival. Result: **0 untrusted, 0 implausible, 0 drops of any reason, 0 fallbacks** in all 18 cases.
+    Probe numbers: the server copy trails the report by up to 20.5–21.4 studs; where that trail is over 14, the report is ≤ 2.14 studs from
+    the lunge point (the carry).
+  - **Mutation (no lunge point, same replay):** at delay 0.25 / 0.35 the counts per dive are 13 / 15 untrusted + 2 fallbacks at 60 Hz,
+    7 + 1 at 30 Hz and 14 / 16 + 2 at 144 Hz (red, as asserted). That matches A's Studio baseline (9–22 untrusted, 1–3 fallbacks per dive).
+  - (3) **forged:** a report 15 studs perpendicular to the path at elapsed 0.2 → `untrusted`. The same path point at 0.2 → trusted.
+    On the path at 0.7 s → no allowance; it is judged by the normal rule (untrusted while the copy is 21 back, accepted once it has caught up).
+  - (4) **start fallback:** with no report, before the oldest report, or with the newest report too old for diveAt → the server's sample.
+    A report at diveAt → that report, interpolated between reports.
+  - **Wiring row** (source, comments stripped): `offer` gets `lungePointOf(player, state, t, l)` with `t = min(clientTime, now)`,
+    diveStart and lungeTrustPoint are used, there is no PlayerStateService require, `countDrop` covers rate / malformed, `stats` carries
+    dropReasons, and TouchService calls SetDiveOf + SetServerRootAt. **Source mutation:** the service passing `nil` makes this row red
+    (restored).
+- **`--same` on bf8c1c09:** `sim_sweep --matches 8 --seed0 8500 --phases 4 --same .cache/sweeps/t138base0` → **IDENTICAL**, 32 sets
+  bit-identical (bots send no reports). The Config-hash note (eb4c022c vs fc9208e1) comes from Config lines other commits added since T-138;
+  play didn't change.
+- **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (130 s, affected 107 of 216). After the rebase onto C's A-124 (b) /
+  T-097 gate commits, I re-ran it → **PASS all 6 checks** (430 s, affected 108 of 217). One earlier run failed: BlockLeanRemote's R-088
+  wiring row expects `state.dropped += 1` right before `showLean(player, false, nil)`, so `countDrop` now comes after showLean.
+- **Studio (owed, lane A):** A's 19e79a9 setup, 5 sprint dives at lag 0 and 5 at lag 0.1, placement teleports excluded. Use the `stats`
+  bridge's new `dropReasons`. Expect **0 untrusted / 0 implausible / 0 fallbacks** per dive window. Then R-172 closes, and T-129 can be
+  accepted and republished.
+- **Next for B:** A-130 (re-run the dig split on seeds 8600–8659 with a speed band and unblocked attacks; flip only if it passes).
