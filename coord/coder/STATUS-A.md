@@ -1721,3 +1721,38 @@ The near-viewer corner-spike row owed by 72ac085, on the R-164 code (Rojo synced
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (284 s; step 4 local; cache + affected 4 of 204 specs)`, 501 passed + 1722 cached + 6 unaffected = the plain count (2229), rojo ok. STATUS only, no code change.
 - **Next for A:** the batched Studio session from the REVIEWS header list, plus T-132 slice 2's owed rows (auto positions) and the bot
   jump-set row.
+
+### Studio batch part 1 — R-156 / R-159 Play rows + T-132 slice 2 auto-position rows — PASSED (Coder A)
+One Play Solo session on 66efa48's code (Rojo synced; `Ball.SideCatchupFrames` 2, `Match.FadeTime` 0.25 and `AutoPositionController`
+read back in Edit). B's 3e20d99 (bot jump-set default) landed after the session; none of these rows reads it.
+- **R-156 row (real key events, the T-107 exception: lock OFF for this row only, my session, no other input):** Practice, off-court
+  spawn. `user_keyboard_input` Space → `JumpCharge` pose, Humanoid Jumping → Freefall → Landed, root Y 2.95 → **11.22**. Q → `Dive`
+  pose + `Dive start by Peter3ta stamina 85.0` / `Dive over`. Left Ctrl → MouseBehavior LockCenter → **Default**; Left Ctrl again →
+  **LockCenter**. Output: **no `Tune.get` error** (no error lines at all; only the known `rbxassetid://203785492` / DataStore lines).
+  → R-156's Studio close condition (Space jumps, Q dives, Ctrl toggles shift lock, no Tune.get error) is met.
+- **R-159 row (same lock-off stretch):** `OwnerMenuDebug("open")` → Space, Space (1.5 s apart) → **no jump** (root Y stayed 2.95) and
+  **exactly one** `[NET] press dropped: Jump by menu:Owner` for the two presses (once per reason change). `close` → Space → jumps
+  (Y 11.07). Shift lock went Default while the window was open and back to LockCenter on close.
+- **T-132 slice 2 rows (input lock ON from here to the end, read back true; character moved only by the server and by client root
+  placement):**
+  | row | result |
+  |---|---|
+  | Bots6 first rally start | `Peter3ta plays Team 1 slot 2` → `auto position 2 (Team 1 slot 2) at (-15.2, 18.3)` / `auto positions (10 bots placed, A serves)`; human root on the spot, look (1, 0) = the net |
+  | fade | client cover: alpha 0.07 on the first frame (root already on the spot) → 0.52 at 0.113 s → 0.98 at 0.229 s → **cleared at 0.246 s** (FadeTime 0.25); no input held |
+  | side-out → rotation | B won 4 rallies (B serverIdx 1 → 2, team 1 not moved: already on spots, no fade, correct), then team 1 won (A serverIdx 1 → 2). Next team-1 serve: `auto positions (11 bots placed, A serves)`, human (slot 2) = **position 1, `Practice serve: Peter3ta holds the ball at (-65.10, 3.00, 0.00)`**, its own fade (0.230 s). Mates: slot 3 → pos 2 (-13.4, 18.6), slot 4 → pos 3 (-13.4, 0), slot 5 → pos 4 (-13.4, -18.6), slot 1 → pos 6 (-44.6, 0): one place clockwise (read 0.1 s after the start, bots already walking to the start formation) |
+  | `rolelock` L (owner window debug, own userId) | `Role lock: Peter3ta -> L` → `plays Team 1 slot 6 (was 2) (role lock L)`, `Mate6 leaves slot 6 to a human`, `Mate2 fills free slot 2` → `auto position 5 (Team 1 slot 6) at (-42.7, -18.3)` = the back-row middle-family slot; the log says **Team 1** |
+  | lock cleared (`none`) | NetRoleLock nil, slot stays 6 (no move, no fade): stable |
+  | `Match.FadeTime` 0 (owner TuneRequest, so the client gets it; the server-only TuneDebug isn't enough) | root placed at (-30, 5) → rally start moves it to (-42.7, -18.3) → **0 fade frames**, cover never visible. Reset to 0.25 (read back) |
+  | set swap (`setscore 24 23` → point team 1, `IncomingReplicationLag` 0.1) | `Set 1 — Team 1 (sets 1-0)` → `Peter3ta moves to side B (42.7, 18.3)` = the 180° mirror of (-42.7, -18.3), look (-1, 0); next rally start: already on the spot → no move / no fade (correct) |
+  | lag 0.1 moved player | root placed at (30, -5) on side B → rally start: server root on (42.70, 18.30) at **+0.002 s**; client: **one** jump (30, -5) → (42.7, 18.3) at **+0.148 s** (0.1 lag + a frame), fade starts that frame and clears at 0.233 s; **no snap back** (no other root jump > 3 studs in the 6 s traced, server samples unchanged) |
+  - Lag set back to 0 (read back 0); input lock OFF (read back false); Play stopped. Console: no errors. One
+    `RootReport: Peter3ta fell back to the server root after 6 bad reports` right after the first auto-position move (the expected
+    fallback while the client's old reports reach the server after a teleport; once, no visible effect).
+  - **Not run (and why):** the 2-client "fade only on the moved player's screen" and the R-163 *bumped human* row both need a second
+    human; MCP runs Play Solo only. Both stay owed (the R-163 bump logic is covered by `AutoPositions.spec`'s P / Q / R rows).
+    `Match.AutoPositions` false is a frozen Config flag (not Tune), so it can't be flipped in a running session without a code edit; the
+    old rally start with it off is covered by the offline rows. I didn't use this session's set-2 server as evidence (I started those
+    rallies myself with `BotDebug rally`).
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (257 s; step 4 local; cache + affected 4 of 204 specs)`, rojo ok (after the rebase onto B's 3e20d99). STATUS only, no code change.
+- **Next for A:** Studio batch part 2 from the REVIEWS header list (R-143 / R-146 / R-140 / R-060 / R-032 / R-035 / R-122 / R-153 /
+  R-157 / R-154, the bot jump-set row, R-038 Pass, T-117 part 2's 20 rallies, T-122 owner rows, T-133's late-grace row).
