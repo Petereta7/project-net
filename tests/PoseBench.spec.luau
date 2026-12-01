@@ -9,7 +9,6 @@ local PoseBench = require("./PoseBench")
 local PoseMath = require("../src/shared/PoseMath")
 local ServerBench = require("./ServerBench")
 local expect = require("./expect")
-local process = require("@lune/process")
 
 local OPTS = { chars = 4, frames = 150, fps = 60, keepWritten = true }
 
@@ -113,30 +112,51 @@ return function(test)
 		end
 	)
 
-	-- T-139 step 2 (b) / (c): the pose path after the clamp sharing, the one-pass add, the hold-blend memo and the dropped
-	-- Neck clone writes exactly what it wrote before (digests pinned from 414daa7, the step 2 (a) commit, 4 chars x 150
-	-- frames). A change anywhere in the chain moves a digest.
-	-- R-177: the digests are bit-exact per platform, not across platforms. Lune's math / CFrame code rounds differently on
-	-- Windows and on Linux (CI), at about the 9th significant digit. So each OS keeps its own pins, each measured on the
-	-- 414daa7 tree with lune 0.11.1, and 414daa7 and 5f03d10 match each other on both. A platform with no pin fails and
-	-- says so; it does not pass.
-	test("T-139 step 2: digests at 30 / 60 / 144 fps equal the pre-(b)/(c) pins", function()
-		local PINS: { [string]: { [number]: number } } = {
-			windows = { [30] = 10887516.912081191, [60] = 11000728.584861182, [144] = 11023169.130994992 },
-			linux = { [30] = 10887516.9224307, [60] = 11000728.5852408, [144] = 11023169.131230118 },
-		}
-		local pins = PINS[process.os]
-		expect.truthy(
-			pins ~= nil,
-			`no PoseBench pins for os {process.os}: measure them on the 414daa7 tree (R-177)`
-		)
-		for _, fps in { 30, 60, 144 } do
-			local r = PoseBench.run({ chars = 4, frames = 150, fps = fps })
-			expect.equal(
-				string.format("%.17g", r.digest),
-				string.format("%.17g", pins[fps]),
-				`{process.os} {fps} fps`
+	-- T-139 step 2 (b) / (c), R-177: the pose path after the clamp sharing, the one-pass add, the hold-blend memo and the
+	-- dropped Neck clone writes exactly what the pre-(b)/(c) chain writes (tests/PoseRefT139's clampPose / add /
+	-- lerpJoint, plain lerpPose, the Neck clone), compared in the same process: maxDiff 0 on every written CFrame at 30 /
+	-- 60 / 144 fps. No pinned numbers: Lune's Windows and Linux builds round the digest differently (~1e-9, R-177), so a
+	-- pin only holds on the OS it was measured on.
+	test(
+		"T-139 step 2: the new chain writes the reference chain's CFrames (maxDiff 0) at 30 / 60 / 144 fps",
+		function()
+			for _, fps in { 30, 60, 144 } do
+				local o = { chars = 4, frames = 150, fps = fps, keepWritten = true }
+				local new = PoseBench.run(o)
+				local ref = PoseBench.run({
+					chars = 4,
+					frames = 150,
+					fps = fps,
+					keepWritten = true,
+					reference = true,
+				})
+				local d, where = PoseBench.maxDiff(new.written :: any, ref.written :: any)
+				expect.equal(d, 0, `{fps} fps: first difference at {where}`)
+				expect.equal(
+					string.format("%.17g", new.digest),
+					string.format("%.17g", ref.digest),
+					`{fps} fps digest`
+				)
+			end
+			-- the reference really runs the old functions, and puts PoseMath back afterwards
+			local clampPose, add, lerpJoint = PoseMath.clampPose, PoseMath.add, PoseMath.lerpJoint
+			local seen = false
+			PoseBench.run({
+				chars = 1,
+				frames = 1,
+				fps = 60,
+				reference = true,
+				frameHook = function()
+					seen = PoseMath.clampPose ~= clampPose
+						and PoseMath.add ~= add
+						and PoseMath.lerpJoint ~= lerpJoint
+				end,
+			})
+			expect.truthy(seen, "reference run swaps clampPose / add / lerpJoint")
+			expect.truthy(
+				PoseMath.clampPose == clampPose and PoseMath.add == add and PoseMath.lerpJoint == lerpJoint,
+				"PoseMath restored"
 			)
 		end
-	end)
+	)
 end

@@ -3012,3 +3012,22 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   float pin against CI before pushing.
 - **Studio:** none (test-only).
 - **Next for A:** T-143 slice 2.
+
+### R-177 addendum — FIXED (Coder A): the old-vs-new comparison now runs in the same process; the pins are gone
+- I pushed 19c9924 (pins per OS) before the 11:50 addendum reached my clone. This entry replaces that approach with the one the
+  addendum asks for.
+- **`tests/PoseBench.luau`:** new `run({ reference = true })` option. It runs the pre-(b)/(c) chain: `tests/PoseRefT139`'s clampPose /
+  add / lerpJoint stand in for PoseMath's (`Ref.lerpJoint` is now exported), the hold blend uses plain `lerpPose` (no memo), and the
+  Neck clone is back. pcall restores PoseMath, even when the run errors.
+- **`tests/PoseBench.spec.luau`, rewritten row "T-139 step 2":** at 30 / 60 / 144 fps (4 chars × 150 frames), the new chain's written
+  CFrames give maxDiff == 0 against the reference chain, and the two digests are equal. The row also checks that the reference run
+  really swaps the three functions, and that PoseMath is restored afterwards. No pinned numbers remain, so the row holds on any OS.
+- **Passes on Windows and Linux** (lune 0.11.1; the Linux build runs in WSL). So (b) / (c) are bit-identical on Linux too, and CI's
+  30 fps value was only the pin being tied to Windows.
+- **Mutations (real, in src, reverted; each caught on both OSes):**
+  - The memo ignoring `t` → `30 fps: first difference at frame 25 char 4 LeftShoulder`, 1.64.
+  - A 1e-12 relative hair in `PoseMath.add`'s pitch scale → `frame 78 char 2 Root`, 5.4e-15. This is the kind of float-order change
+    the review suspected, and the row catches it.
+- **Checks:** `lune run tools/check_all --full` → `PASS: all 6 checks (253 s; full suite)`, test_all `2381 passed = the plain count`.
+- **Studio:** none (test-only).
+- **Next for A:** A-134 (CFrame-free legs, 1e-4 tolerance vs the same-process reference), then T-143 slice 2.

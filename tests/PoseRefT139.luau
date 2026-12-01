@@ -129,5 +129,6 @@ function Ref.add(base: Pose, delta: Pose, k: number?): Pose
 end
 
 Ref.lerpPose = lerpPose
+Ref.lerpJoint = lerpJoint -- R-177: the pre-(c) lerpJoint (a fresh `{}` per missing side, no frozen EMPTY_JOINT)
 
 return Ref

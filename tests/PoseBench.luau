@@ -30,6 +30,7 @@
 --   * Tune.get is called the way BodyAnimator calls it, including the interpolated `Anim.OneShots.{name}.Duration` key.
 local Config = require("../src/shared/Config") :: any
 local PoseMath = require("../src/shared/PoseMath")
+local PoseRefT139 = require("./PoseRefT139")
 local Tune = require("../src/shared/Tune")
 
 type Pose = PoseMath.Pose
@@ -54,6 +55,8 @@ local FLIGHT: PoseMath.FlightPoses =
 local SPIKE_SLERP: { [string]: boolean }? = (ANIM.OneShots :: any).Spike.Slerp
 local EMPTY: PoseMath.JointPose = table.freeze({}) :: any
 local NONE: Layer = { pose = {}, w = 0 }
+-- R-177: true while `run({ reference = true })` runs the pre-T-139 (b) / (c) chain (no hold memo, the Neck clone back).
+local referenceChain = false
 local HIP_HALF_WIDTH = 0.5
 local THIGH, SHIN = 1.2, 1.3
 local GROUNDED = { Ready = true, Stance = true, SetReady = true, JumpCharge = true }
@@ -168,7 +171,10 @@ end
 local function lerpLayer(a: Layer, b: Layer, k: number, memo: PoseMath.LerpMemo): Layer
 	local pa = if a.w <= 0 then b.pose else a.pose
 	local pb = if b.w <= 0 then a.pose else b.pose
-	return { pose = PoseMath.lerpPoseMemo(memo, pa, pb, k), w = a.w + (b.w - a.w) * k }
+	local pose = if referenceChain
+		then PoseMath.lerpPose(pa, pb, k)
+		else PoseMath.lerpPoseMemo(memo, pa, pb, k)
+	return { pose = pose, w = a.w + (b.w - a.w) * k }
 end
 
 local function keyLayer(key: string, shot: Shot, hold: Layer): Layer
@@ -461,6 +467,9 @@ function PoseBench.stepPure(
 	local alpha = 1 - math.exp(-Tune.get("Anim.LookRate") * dt)
 	ch.lookPitch += (wantPitch - ch.lookPitch) * alpha
 	ch.lookYaw += (wantYaw - ch.lookYaw) * alpha
+	if referenceChain then
+		pose = table.clone(pose) -- the pre-(b) Neck clone (the old clampPose could hand back its input)
+	end
 	pose.Neck = { pitch = ch.lookPitch, yaw = ch.lookYaw, roll = neck.roll }
 
 	local sprintW = if airborne
@@ -497,6 +506,9 @@ export type RunOptions = {
 	fps: number,
 	frameHook: ((frame: number) -> ())?, -- called after each frame (the bench closes its frame tally here)
 	keepWritten: boolean?, -- keep every character's written CFrames per frame (the step 2 row compares them)
+	-- R-177: run the pre-T-139 (b) / (c) chain: tests/PoseRefT139's clampPose / add / lerpJoint in PoseMath's place,
+	-- plain lerpPose for the hold blend, and the Neck clone. The same-process reference for the bit-identical row.
+	reference: boolean?,
 }
 export type RunResult = {
 	digest: number,
@@ -507,7 +519,27 @@ export type RunResult = {
 	shots: { [string]: number }, -- character-frames with that one-shot (or additive) still running after the step
 }
 
+local REFERENCE_SWAPS = { "clampPose", "add", "lerpJoint" }
+
 function PoseBench.run(o: RunOptions): RunResult
+	if o.reference and not referenceChain then
+		local pm = PoseMath :: any
+		local saved: { [string]: any } = {}
+		for _, name in REFERENCE_SWAPS do
+			saved[name] = pm[name]
+			pm[name] = (PoseRefT139 :: any)[name]
+		end
+		referenceChain = true
+		local ok, result = pcall(PoseBench.run, o)
+		referenceChain = false
+		for name, fn in saved do
+			pm[name] = fn
+		end
+		if not ok then
+			error(result, 0)
+		end
+		return result
+	end
 	local cast: { Char } = {}
 	for i = 1, o.chars do
 		cast[i] = PoseBench.newChar(i, o.chars)
