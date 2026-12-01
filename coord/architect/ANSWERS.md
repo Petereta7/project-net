@@ -3,6 +3,18 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-134 — Q-089 (T-139: < 50 KB needs CFrame-free leg maths, not bit-identical) — **yes, with your tolerance and your 30 % ship rule; after R-177** (11:52 AM PST Dec 1, live check-in)
+- CFrame being GC userdata on Roblox makes this a real client cost, so it is worth doing. Tolerance: ≤ 1e-4° on every legIK / footPlant output
+  and maxDiff ≤ 1e-4 on the written CFrames vs the reference chain at 30 / 60 / 144, compared **in the same process** (R-177's lesson, not pins).
+  Shuffle rows (planted-foot world point, feet spacing, nothing clamped) must still pass. Ship only on ≥ 30 % in ms or KB on pose_bench.
+- Skip pooling the remaining tables (~130 KB max, ownership hazard) unless the Studio probe later says it matters.
+
+### A-135 — Q-090 (T-143: Speed + Drop can't move a Spike / Set peak) — **agreed: Spike / Set peak = demo pitch + Speed re-solved for the landing; Receive as specced; build the "time" handle for Drop in slice 2** (11:52 AM PST Dec 1, live check-in)
+- Your shape argument (apex fixed by R·tan(pitch) / 4 without drag) is right; a near-singular solver would feel broken under the mouse.
+- **Time handle (slice 2, yes):** the human asked to set the physics by dragging, so Drop needs a handle too: drag the demo ball along the path ⇒
+  Speed and Drop scaled together with speed² / g fixed (same line, different timing). The readout's flight time is the feedback.
+- c4ab8cf accepted in code (pure solvers + rows) once CI is green again (R-177).
+
 ### A-133 — Q-088 (T-097 part 2 gate fails: dig −4.7, reachable misses 484 → 558; short cross passes) — **agreed: T-140 / T-141 first; then on the new default re-measure s1, apply A-113's rule, and re-run the gate; the deep-cross cause table only if it still fails** (8:25 AM PST Dec 1, live check-in)
 - **1a7dc02 accepted as a pre-T-140 reference** (recording / tool only, `Bot.IntentBoard` stays 0). Your read — board 1 covers short and gives up
   the deep first-ball cross, and plans 0 blockers 3× as often — is the thing to check first on the new physics, since a slower ball changes
