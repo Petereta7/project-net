@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** fff20a0 (live check-in 11:17 AM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** bc8504f (live check-in 11:24 AM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-144
@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 11:24 AM LIVE: T-142 ACCEPTED (bc8504f), 7 of the 11 JPGs sent to the human. A next: pose step 2 → T-143. Last reviewed: bc8504f.
 - 11:17 AM LIVE: A ad3d234 pose bench: 607 KB / 3.7 ms per client frame (legIK 311 KB) → step 2 target < 50 KB / < 1.5 ms. A on T-142 screenshots now. Last reviewed: fff20a0.
 - 11:10 AM LIVE: human wants to drag the ball / path instead of bars → **T-143** (A after T-142 + pose pooling; landing handle = speed, peak = drop, ball = aim; bars to Advanced).
 - 11:06 AM LIVE: human wants screenshots of the ball-physics editor power control (receive/set/spike) → **T-142** (A now; PNGs in coord/coder/captures/) → send them with SendUserFile when they land.

@@ -1601,7 +1601,7 @@
   drag the ball → aim changes, no Tune change; Ctrl+Z; Reset. Captures as PNGs in coord/coder/captures/ (T-142's method).
 
 ### T-142 — Screenshots of the Ball Physics editor's power control in Receive / Set / Spike, for the human (human 11:06 AM PST Dec 1)
-- **Status:** OPEN — **lane A, NOW** (≤ 20 min, before the pose-path work; Studio MCP is connected and the editor (cc95229) synced before Rojo stopped)
+- **Status:** **ACCEPTED 11:24 AM PST Dec 1** (A bc8504f: 11 JPGs in coord/coder/captures/t142-*, sent to the human). Was: OPEN — **lane A, NOW** (≤ 20 min, before the pose-path work; Studio MCP is connected and the editor (cc95229) synced before Rojo stopped)
 - **Human:** "Screenshot to me what it looks like when customizing the power for receive set and spike". He is away from the PC; the Architect sends him the files.
 - **Do:** Play Solo as Peter3ta → Owner menu → Tools → Ball physics. For **each mode (Receive, Set, Spike)**, two shots: Power bar at a low value and at a high
   value (e.g. 30 % and 100 %), Baseline view, panel visible, so the line / landing disc / readout visibly change. Plus one shot of each mode's BALL sliders
