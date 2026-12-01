@@ -13,6 +13,10 @@
 --   why         per reason, how many candidate charges / picks were turned down (plans on closed balls + the open one):
 --               candidates: "time" (no falling crossing of the jumping box), "net", "stamina", "move", "reach";
 --               picks: "passOff" (whole pass), "value", "later", "lower", "drift", "higher" (a higher jump passed)
+--   lost        R-165 step 3: per outcome, the picked jump sets that did not end in an airborne set (closed balls only):
+--               "ground" (the team's set contact came with the jump set task but on the ground), "task" (the set
+--               contact came without a jump set task: the jump was replanned away), "none" (no set contact by the
+--               team on that ball: another touch, the rally ended). The first set contact after a pick decides it.
 --
 --   JumpSetTally.new()                                  an empty tally
 --   JumpSetTally.plan(t, team, key, inSystem, cands, picked, why)
@@ -21,12 +25,13 @@
 --   JumpSetTally.contact(t, team, jumpSet, airborne)    a bot set contact
 --   JumpSetTally.counts(t, team)                        the numbers above (the open ball included)
 --   JumpSetTally.line(t, teams)                         "A planned 12 in 10 cand 3 picked 1 exec 1 air 1/11 | B ..."
+--                                                       (+ " (no: ...)" and " (lost: ...)" when not empty)
 
 local JumpSetTally = {}
 
 export type Why = { [string]: number }
 
-type Entry = { key: any, inSystem: boolean, candidates: boolean, picked: boolean, why: Why }
+type Entry = { key: any, inSystem: boolean, candidates: boolean, picked: boolean, why: Why, outcome: string? }
 
 type TeamTally = {
 	open: Entry?,
@@ -38,6 +43,7 @@ type TeamTally = {
 	contacts: number,
 	air: number,
 	why: Why,
+	lost: Why,
 }
 
 export type Tally = { teams: { [string]: TeamTally } }
@@ -51,6 +57,7 @@ export type Counts = {
 	contacts: number,
 	air: number,
 	why: Why,
+	lost: Why,
 }
 
 function JumpSetTally.new(): Tally
@@ -70,6 +77,7 @@ local function teamOf(t: Tally, team: string): TeamTally
 			contacts = 0,
 			air = 0,
 			why = {},
+			lost = {},
 		}
 		t.teams[team] = tt
 	end
@@ -93,6 +101,10 @@ local function close(tt: TeamTally)
 	tt.candidates += if e.candidates then 1 else 0
 	tt.picked += if e.picked then 1 else 0
 	addWhy(tt.why, e.why)
+	if e.picked and e.outcome ~= "exec" then
+		local o = e.outcome or "none"
+		tt.lost[o] = (tt.lost[o] or 0) + 1
+	end
 end
 
 function JumpSetTally.plan(
@@ -109,7 +121,10 @@ function JumpSetTally.plan(
 	if e and e.key ~= key then
 		close(tt)
 	end
+	-- a replan of the same ball after its set contact keeps the contact's outcome
+	local outcome = if e and e.key == key then e.outcome else nil
 	tt.open = {
+		outcome = outcome,
 		key = key,
 		inSystem = inSystem,
 		candidates = candidates > 0,
@@ -123,6 +138,10 @@ function JumpSetTally.contact(t: Tally, team: string, jumpSet: boolean, airborne
 	tt.contacts += 1
 	tt.air += if airborne then 1 else 0
 	tt.executed += if jumpSet and airborne then 1 else 0
+	local e = tt.open
+	if e and e.picked and e.outcome == nil then
+		e.outcome = if not jumpSet then "task" elseif airborne then "exec" else "ground"
+	end
 end
 
 function JumpSetTally.counts(t: Tally, team: string): Counts
@@ -136,6 +155,7 @@ function JumpSetTally.counts(t: Tally, team: string): Counts
 		contacts = tt.contacts,
 		air = tt.air,
 		why = table.clone(tt.why),
+		lost = table.clone(tt.lost),
 	}
 	local e = tt.open
 	if e then
@@ -148,23 +168,28 @@ function JumpSetTally.counts(t: Tally, team: string): Counts
 	return c
 end
 
+local function listOf(w: Why): { string }
+	local keys: { string } = {}
+	for k in w do
+		table.insert(keys, k)
+	end
+	table.sort(keys)
+	local out: { string } = {}
+	for _, k in keys do
+		table.insert(out, `{k} {w[k]}`)
+	end
+	return out
+end
+
 function JumpSetTally.line(t: Tally, teams: { string }): string
 	local parts: { string } = {}
 	for _, team in teams do
 		local c = JumpSetTally.counts(t, team)
-		local keys: { string } = {}
-		for k in c.why do
-			table.insert(keys, k)
-		end
-		table.sort(keys)
-		local why: { string } = {}
-		for _, k in keys do
-			table.insert(why, `{k} {c.why[k]}`)
-		end
+		local why, lost = listOf(c.why), listOf(c.lost)
 		table.insert(
 			parts,
 			string.format(
-				"%s planned %d in %d cand %d picked %d exec %d air %d/%d%s",
+				"%s planned %d in %d cand %d picked %d exec %d air %d/%d%s%s",
 				team,
 				c.planned,
 				c.inSystem,
@@ -173,7 +198,8 @@ function JumpSetTally.line(t: Tally, teams: { string }): string
 				c.executed,
 				c.air,
 				c.contacts,
-				if #why > 0 then " (no: " .. table.concat(why, ", ") .. ")" else ""
+				if #why > 0 then " (no: " .. table.concat(why, ", ") .. ")" else "",
+				if #lost > 0 then " (lost: " .. table.concat(lost, ", ") .. ")" else ""
 			)
 		)
 	end

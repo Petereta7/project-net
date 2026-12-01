@@ -10,6 +10,8 @@
 --     field by field, and the setters' jump set candidates on both worlds are the same.
 --   * MatchSim: the tally's numbers agree with the match (contacts = bot Set touches, executed = airborne jump-set
 --     contacts in the log, picked >= executed > 0 with JumpSet 1; nothing looked for with JumpSet 0).
+--   * R-165 step 3: every closed pick ends as exec / ground / task / none (the first set contact after the pick decides);
+--     in the sim, picked = executed + lost (+ the open ball's pending pick).
 
 local BotBrain = require("../src/shared/BotBrain")
 local BotTeam = require("../src/shared/BotTeam")
@@ -69,7 +71,7 @@ return function(test)
 		expect.equal(JumpSetTally.counts(t, "A").planned, 3, "counts is a read")
 		expect.equal(
 			JumpSetTally.line(t, { "A", "B" }),
-			"A planned 3 in 2 cand 1 picked 1 exec 1 air 1/3 (no: drift 2, reach 3)"
+			"A planned 3 in 2 cand 1 picked 1 exec 1 air 1/3 (no: drift 2, reach 3) (lost: none 1)"
 				.. " | B planned 1 in 1 cand 1 picked 0 exec 0 air 1/1 (no: value 1)",
 			"the line"
 		)
@@ -79,6 +81,50 @@ return function(test)
 			"an empty team"
 		)
 	end)
+
+	test(
+		"R-165 step 3: each closed pick's outcome (exec / ground / task / none), the first contact decides",
+		function()
+			local t = JumpSetTally.new()
+			local k = { {}, {}, {}, {}, {}, {}, {} }
+			JumpSetTally.plan(t, "A", k[1], true, 1, true, nil)
+			JumpSetTally.contact(t, "A", true, true) -- exec: not lost
+			JumpSetTally.contact(t, "A", true, false) -- a 2nd contact on the same entry decides nothing
+			JumpSetTally.plan(t, "A", k[2], true, 1, true, nil)
+			JumpSetTally.contact(t, "A", true, false) -- the jump set task, on the ground
+			JumpSetTally.plan(t, "A", k[3], true, 1, true, nil)
+			JumpSetTally.contact(t, "A", false, true) -- airborne, but the task lost the jump: "task"
+			JumpSetTally.plan(t, "A", k[4], true, 1, true, nil)
+			JumpSetTally.plan(t, "A", k[4], true, 1, true, nil) -- replanned, still picked
+			JumpSetTally.plan(t, "A", k[5], true, 1, false, nil) -- k4 closed with no set contact: "none"
+			JumpSetTally.contact(t, "A", false, false) -- k5 not picked: no outcome
+			JumpSetTally.plan(t, "A", k[6], true, 1, true, nil)
+			JumpSetTally.contact(t, "A", true, true)
+			JumpSetTally.plan(t, "A", k[6], true, 1, true, nil) -- a replan after the contact keeps "exec"
+			JumpSetTally.plan(t, "A", k[7], true, 1, true, nil) -- open and pending: not lost yet
+			local c = JumpSetTally.counts(t, "A")
+			same(c.lost, { ground = 1, task = 1, none = 1 }, "lost outcomes")
+			expect.equal(c.picked, 6, "picked (open included)")
+			expect.equal(c.executed, 2, "executed")
+			expect.equal(c.picked, c.executed + 3 + 1, "picked = exec + lost + the pending open pick")
+			JumpSetTally.plan(t, "A", k[1], true, 0, false, nil) -- closes k7 with no contact
+			same(
+				JumpSetTally.counts(t, "A").lost,
+				{ ground = 1, task = 1, none = 2 },
+				"the pending pick closed: none"
+			)
+			local u = JumpSetTally.new()
+			JumpSetTally.plan(u, "B", k[1], true, 1, true, nil)
+			JumpSetTally.contact(u, "A", true, false) -- the other team's contact decides nothing for B
+			JumpSetTally.plan(u, "B", k[2], true, 0, false, nil)
+			same(JumpSetTally.counts(u, "B").lost, { none = 1 }, "per team")
+			expect.equal(
+				JumpSetTally.line(u, { "B" }),
+				"B planned 2 in 2 cand 1 picked 1 exec 0 air 0/0 (lost: none 1)",
+				"the line names the lost picks"
+			)
+		end
+	)
 
 	test("jumpSetPick why: each jump counted under its first failing rule, same pick", function()
 		local dummy = {} :: any
@@ -243,6 +289,15 @@ return function(test)
 				for k in total do
 					total[k] += (c :: any)[k]
 				end
+				-- R-165 step 3: every closed pick is executed or lost; the open ball's pick may still be pending
+				local lost = 0
+				for _, n in c.lost do
+					lost += n
+				end
+				local open = (sim.jumpSetTally :: any).teams[team]
+					and (sim.jumpSetTally :: any).teams[team].open
+				local pending = if open and open.picked and open.outcome == nil then 1 else 0
+				expect.equal(c.picked, c.executed + lost + pending, `{team}: picked = exec + lost + pending`)
 			end
 			print(
 				string.format(

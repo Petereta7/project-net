@@ -1083,3 +1083,32 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Studio:** owed (lane A, after the patch lands): a dive covers ~21 studs, lands, recovers; look at the faster slide under the pose.
 - **Next:** apply the patch + Q-082's row choice → full checks → commit `T-129` with this entry's numbers. Until then, T-129 stays claimed
   by B. If Q-082 isn't answered by my next iteration, I'll take the next B item.
+
+### R-165 step 3 — the jump-set gap is closed on A's numbers; the tally now says why a pick isn't executed (Coder B)
+- **What A's step 4 decides (STATUS-A, 6129e55):** the live game makes jump sets: 8 picked, 7 executed, 7 airborne of 167 bot sets
+  (4.2 %), above R-165's ≥ 2 % bar. `in` and `cand / in` look like the sim's (0.74 / 0.67 live vs 0.85 on seed 8500). The drop is at
+  the pick, mostly on **drift**, same as the sim. `air` = `exec` everywhere, so **(c) measurement is ruled out**. Candidates are found,
+  so **(a) world is ruled out** (the step 2 row still holds: 68 plan worlds, all equal). The earlier 0 / 101 was not reproduced after
+  0a1f5de rebuilt the live view through BotViewOf. Nothing to fix in the planner.
+- **What's left is (b)-shaped: one live pick not executed (A picked 3 / exec 2).** The sim never loses one: `tools/match_one` seeds
+  8500–8504 × 40 = **23 picked, 23 executed**. The old tally could not say why, so this step makes it say:
+  - `JumpSetTally` adds **`lost`** per team. Each picked entry gets its outcome from the team's **first** set contact after the pick:
+    `exec` (jump set task, airborne), `ground` (jump set task on the ground), `task` (contact without a jump set task: the jump was
+    replanned away). A picked ball that closes with no set contact by the team counts as `none` (another touch, the rally ended). A replan
+    of the same ball after its contact keeps the outcome. An open pick is pending, not lost. The line ends with
+    ` (lost: ground 1, none 2, task 1)` when there are any. Both worlds print it: BotService's rally line and `tools/match_one`.
+  - Order check: the live contact (`BallService.Changed` → onChanged) is recorded before the next Heartbeat's `replan()` sees the new
+    trajectory. MatchSim records it before it installs the set's trajectory. So the entry the contact lands on is the set ball's in both.
+  - Recording only (no rng, no task change). **Default hash 113b5f36 unchanged** (60 × set from 8500, phase 0, `--metrics-only`,
+    0 invariant failures).
+- **Rows (tests/JumpSetTally.spec):** a new row covers each outcome: first contact decides, replan after contact keeps it, pending open
+  pick, per team, the line. The old line row now ends `(lost: none 1)` (its k2 pick closed with no contact). The MatchSim row (seed 8500 × 30,
+  JumpSet 1 and 0) checks **picked = exec + lost + pending** per team. **Mutations (3/3 caught):** `task` folded into exec / ground; a
+  replan drops the outcome; the last contact decides instead of the first.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (354 s; step 4 local; cache + affected 81 of 208 specs)`,
+  test_all PASS 875 passed + 1383 cached = 2258, rojo ok.
+- **Studio (owed, lane A, next batch with Bots6):** 20+ rallies. Quote the rally line's `(lost: ...)` for each team. Any `task` or `ground`
+  is a live executor drop. Send it back to B with the rally number. `none` is the ball leaving the setter, not a bug. If `lost` stays empty
+  or `none` only, R-165 can close.
+- **T-129** is still BLOCKED on Q-082 (WIP in coord/coder/wip/T-129-B.patch). **Next for B:** A-126 split + `Bot.SetByTempo` flip, unless
+  Q-082 is answered first.
