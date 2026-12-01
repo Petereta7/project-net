@@ -110,7 +110,7 @@ type Row = {
 	nearLandDist: number?, -- the nearest defender's flat distance to the landing at the landing time
 	nearLandRole: string?, -- its read role at contact
 	-- A-124 (a), seamaudit logs only
-	cause: string?, -- covered / shadow / low p / reach gate / lower rank
+	cause: string?, -- covered / shadow (dropped, mass 0) / low p / reach gate / lower rank
 	cellDist: number?, -- the landing's distance to its read cell
 	mass: number?, -- that cell's odds mass in the take-off read (0 = not in it)
 	claimDist: number?, -- the nearest claimed spot's flat distance to the landing (nil = no claim)
@@ -155,7 +155,9 @@ local function causeOf(r: Row, read: any, land: Vector3, goals: { [number]: Vect
 	r.cellDist, r.mass, r.claimDist, r.gateN, r.setHad = best, L[3], claimDist, gateN, setHad
 	r.cause = if covered
 		then "covered"
-		elseif L[4] == 1 then "shadow"
+		elseif
+			L[4] == 1 and L[3] <= 0
+		then "shadow" -- dropped from the read (A-124 b keeps it with mass on board 1)
 		elseif L[3] < Config.Bot.CommitMinP then "low p"
 		elseif gateN == 0 then "reach gate"
 		else "lower rank"

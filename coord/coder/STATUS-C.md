@@ -1413,3 +1413,43 @@
   - **Studio (lane A), as in the review:** one Receive thump per accepted late receive, no "(another touch won)" on the reconcile line,
     correction ≤ 0.05 stud on the 0.034–0.050 s rows, and a forced reject → `Prediction cancelled (rejected …)` within RTT + 1 frame.
 - **Next (C):** R-168 (foot-fault serve prediction), then A-124 (b).
+
+### T-097 part 2 A-124 (b) — DONE, switched off (Coder C)
+- **Code:** `BotTeam.laneOdds(visible, blockers, defenders?, temperature?, noise?, shadowKeep?)`. With `shadowKeep` in (0, 1] a cell our
+  block covers stays in the read (`shadowed = true`) at `shadowKeep` × its no-block softmax weight, and the read is renormalised to 1.
+  nil / 0 is the old read, unchanged. `BotBrain.readShadowKeep()` = 1 − `Bot.BlockStopShare` on board 1 with the new
+  **`Bot.ReadShadowKeep` 1** (Config + TuneList, **default 0**). It is passed at the plan-point read and both take-off reads (IntentKeep 1 / 0).
+  `tools/line_defence`: "shadow" cause = a shadowed cell with mass 0. A kept shadow cell falls through to low p / reach gate / rank.
+- **Why off:** measured, it costs board 1 more than it gains at the seam (Q-086).
+  - **On vs off, board 1** (20 × 4 seamaudit sets, paired): kill **+5.1** [3.6, 6.7], dig **−2.5** [−4.2, −0.8], first-ball SO +4.1
+    [1.6, 6.6], SO +1.8 [−0.8, 4.3].
+  - **A-102 seam:** landings 115 → 89, kill + tool 34.8 → 33.7 %, dug 4.3 → 6.7 %, nearest claim p50 21.4 → 17.1 studs. Shadow causes
+    96 → 0. All 89 left are low p.
+  - **On vs board 0 bf8c1c09** (`sim_sweep --phases 4 --params board1 --against t129/d21r --early-stop default`): stopped at look 3 (30
+    sets): SO **+6.2** [2.1, 10.2], kill **+6.6** [3.1, 10.1], dig **−7.3** [−11.6, −3.0], all DIFFERS. Hashes 36185949 / 69a0ea77 /
+    debf4003 / 5785739c (30 seeds).
+  - **Cause:** the kept mass goes to the deep corner behind the block (the cell farthest from every defender). A defender claims it and
+    leaves the short lanes.
+- **Hashes unchanged with the default:** board 0 `--same` vs B's t138base0 (bf8c1c09) **IDENTICAL** 32 sets. Board 1 seamaudit `--same`
+  vs the before tree's 20 × 4 run (aad0dbea / 189020cb / 46ad6d97 / d5e7edb6) **IDENTICAL** 32 sets.
+- **Rows (`tests/ShadowKeep.spec`, new, 3):**
+  1. The option is the read: nil = 0 = before (cells + p bit for bit, no flag), and 1 = the no-block read. For k, each shadowed cell keeps
+     k × its no-block ratio to an open cell, the open ratios are unchanged, the sum is 1, and shadowed = pathBlocked = dropped before.
+     Checked at Z ±18 / 0 with 1–2 blockers.
+  2. A-102 seal, hand scene at contact Z 16 / 18 / 22, 1 blocker: a claimed receive point within dive reach (23.1) of (54, +16), on a
+     shadowed cell, with claimed shadow mass > 0. Keep 0: past dive reach (34.6). The nearest claim is 12.3 studs away, so A-102's
+     literal 6 studs is **not** met (Q-086).
+  3. Wiring: readShadowKeep nil on board 0 / ReadShadowKeep 0, 1 − share on board 1 (0.62 / 0.3 / 1). commitDefence's take-off read
+     keeps shadowed cells on board 1 (IntentKeep 0 and 1) and none on board 0. Config default 0.
+- **`tests/SeamAudit.spec`:** a third arm (board 1 + ReadShadowKeep 1), where shadowed cells carry mass. Board 0 / 1 keep "shadow mass 0".
+  The coverage recount now brackets the cells whose rounded (0.01) receive point is within 0.02 stud of the reach edge. A 4.605-stud
+  cell at reach 4.6 was counted on one side by the spec and on the other by the code.
+- **Mutations (run, restored):** laneOdds ignores keep → rows 1–3 red. No renormalise → row 1 red. readShadowKeep always nil → row 3 red.
+  The commit site without the keep → row 3 red.
+- **Pre-existing, not from this change:** the seam (a) mutation "dive dropped from the audit's gate" no longer turns SeamAudit row 3 red.
+  This is already true at 1aba09e with the old spec, and stays true at 6 / 10 / 16 rallies. Probably T-129's 21-stud dive changed which
+  cells only a dive reaches inside reach() of a spot. The row still checks the recount. Its teeth for that mutation need a pure scene;
+  I left it as is.
+- **Checks:** `lune run tools/check_all` → stylua / selene / compile_gate / analyze ok; test_all **PASS 2298** (2174 + 124 cached, full);
+  rojo ok; **PASS all 6 (265 s)**. After the rebase onto d051eab: test_all **PASS 2319** (2202 + 117 cached), **PASS all 6 (332 s)** (full). No Studio (bot logic + sim only).
+- **Next (C):** the T-097 gate (A-101) on board 1 without the keep, unless Q-086 says otherwise. **Rebase:** onto d051eab (R-168 in code, B's A-126 tools, A's Studio rows); check_all re-run on the rebased tree (below).

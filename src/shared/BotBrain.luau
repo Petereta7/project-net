@@ -3392,6 +3392,17 @@ local function keepsBoard(): boolean
 	return Tune.get("Bot.IntentKeep") >= 0.5
 end
 
+-- A-124 (b): with Bot.ReadShadowKeep 1 the defence read on board 1 keeps a cell our block covers at
+-- (1 - Bot.BlockStopShare) of its mass (BotTeam.laneOdds' shadowKeep; A-103 b: the block stops that share, the rest
+-- comes through for a digger). Board 0, or ReadShadowKeep 0 (the default, Q-086), reads as before (nil).
+-- BlockStopShare 1 = keep 0 = the shadow dropped.
+function BotBrain.readShadowKeep(): number?
+	if Tune.get("Bot.IntentBoard") < 0.5 or Tune.get("Bot.ReadShadowKeep") < 0.5 then
+		return nil
+	end
+	return 1 - math.clamp(Tune.get("Bot.BlockStopShare"), 0, 1)
+end
+
 -- A-107 + R-144 with Bot.IntentKeep 0: `team`'s memo on w's set that holds the planner's base tasks only (no read, no
 -- board, so memoOf finds nothing for a tick). A new set clears the base. nil with no World.intent.
 local function baseMemo(w: World, team: string, contactAt: number): IntentMemo?
@@ -3460,7 +3471,7 @@ local function readSpots(
 		end
 		local keep = keepsBoard()
 		local function build(d: { BotTeam.Defender }): { BotTeam.LaneOdd }
-			return BotTeam.laneOdds(visible, visible.blockers, d)
+			return BotTeam.laneOdds(visible, visible.blockers, d, nil, nil, BotBrain.readShadowKeep())
 		end
 		local odds: { BotTeam.LaneOdd }
 		local memo: IntentMemo?
@@ -4992,11 +5003,11 @@ function BotBrain.commitDefence(
 		-- slice 2c (A-106): one read from the defenders where they stand at the take-off, a new read id on the kept
 		-- board, locked below (the set read's frozen odds are for the ticks only).
 		odds, memo = takeoffRead(w, team, hitter.id, tc, defs, function(now)
-			return BotTeam.laneOdds(visible, visible.blockers, now, nil, readNoise)
+			return BotTeam.laneOdds(visible, visible.blockers, now, nil, readNoise, BotBrain.readShadowKeep())
 		end)
 	elseif board then
 		-- A-107 (Bot.IntentKeep 0): the defenders now, a fresh board; the memo keeps only R-144's base tasks
-		odds = BotTeam.laneOdds(visible, visible.blockers, defs, nil, readNoise)
+		odds = BotTeam.laneOdds(visible, visible.blockers, defs, nil, readNoise, BotBrain.readShadowKeep())
 		memo = baseMemo(w, team, tc)
 	else
 		odds = BotTeam.laneOdds(visible, visible.blockers, defs, nil, readNoise)

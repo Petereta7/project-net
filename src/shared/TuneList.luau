@@ -380,6 +380,7 @@ add("Bots", "Bot.IntentSwitchGain", 0.01, 0, 0.3, "Bot intent switch: least extr
 add("Bots", "Bot.IntentBoard", 1, 0, 1, "Bot defence from the intent board (1 = on)") -- T-097 part 2
 add("Bots", "Bot.IntentKeep", 1, 0, 1, "Bot intent board kept across plan points (1 = on)") -- A-107
 add("Bots", "Bot.BlockStopShare", 0.01, 0, 1, "Bot intent board: block claim's share of a lane") -- A-103 (b)
+add("Bots", "Bot.ReadShadowKeep", 1, 0, 1, "Bot intent board: defence read keeps the block shadow (1 = on)") -- A-124 (b)
 add("Bots", "Bot.BlockStopShare2", 0.01, 0, 1, "Bot intent board: two blocks' share of a lane") -- A-114
 add("Bots", "Bot.SetByTempo", 1, 0, 1, "Bot sets by tempo (1 = on)") -- T-096 part 3
 add("Bots", "Bot.CallKeep", 0.1, 0, 4, "Bot called attack kept on the real set within (studs)") -- T-096 part 3

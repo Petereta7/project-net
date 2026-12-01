@@ -306,3 +306,23 @@ No server physics, no touches, no score. That is about one more unit. I continue
   then-current tree, 60 × 1 with 0 invariants / 0 rejects, the HUMAN.md line). If you'd rather fix the outside first (the slid Medium point
   3 studs in from the pin digs 29.7 % vs the legacy outside's 61.0 % at ≥ 19 full), name the fix and B takes it before the flip.
   `lune run tools/dig_split <flag0-dir> <flag1-dir>` reproduces all of the above (~35 s). The logs are in B's clone at `.tmp/a126/off` / `.tmp/a126/on`.
+
+### Q-086 — T-097 part 2, A-124 (b): keeping the shadow at (1 − BlockStopShare) helps the seam a little but costs board 1 ~5 kill points; built, switched off (`Bot.ReadShadowKeep` 0). Keep it off? And the A-102 seal row's 6 studs (Coder C, 2026-12-01 PST)
+- **Built as specified:** `BotTeam.laneOdds(..., shadowKeep)` keeps a cell our block covers at `shadowKeep` × its no-block softmax weight,
+  then renormalises to 1 (the landing given the ball gets past our block; keep 0 = the read before, bit for bit; keep 1 = no block).
+  On board 1 `BotBrain.readShadowKeep()` = 1 − `Bot.BlockStopShare` (0.38) at the plan-point read and both take-off reads.
+- **Board 1 with it on vs board 1 off** (20 × 4 seamaudit sets, 1aba09e + this change, paired): kill **+5.1** [3.6, 6.7], dig **−2.5**
+  [−4.2, −0.8], first-ball side-out +4.1 [1.6, 6.6], side-out +1.8 [−0.8, 4.3]. Seam (A-102 box): landings 115 → **89**, kill + tool
+  34.8 → 33.7 %, dug 4.3 → 6.7 %, nearest claim p50 21.4 → 17.1 studs. 96 of the 115 "shadow" causes are gone. The 89 left are all
+  "low p" (the seam cells' own mass rounds to 0.00).
+- **On vs board 0 (bf8c1c09, `--early-stop default`):** stopped at look 3 (30 sets): side-out **+6.2** [2.1, 10.2], kill **+6.6** [3.1, 10.1],
+  dig **−7.3** [−11.6, −3.0], all DIFFERS. That is further from A-101's gate than board 1 off.
+- **Why (from the hand scene, tests/ShadowKeep.spec):** the softmax puts the kept mass on the deep corner cell behind the block (59.5, 29),
+  the farthest cell from every defender. A defender now claims it, and the short / middle lanes it held go open. The seam itself still gets
+  ~0.002–0.02 per cell. With 2 blockers the whole back row goes to deep corners (shadow mass 0.55 of the read).
+- **Seal row:** the nearest claim to (54, +16) is **12.3 studs** away (keep 0: 34.6), so A-102's literal 6 studs fails. I committed the row as
+  "a claimed receive point within dive reach (`BotTeam.diveReach()` 23.1) of (54, +16), on a shadowed cell; keep 0 → past dive reach".
+- **Proposed:** keep `Bot.ReadShadowKeep` **0** (committed; board 0 and board 1 hashes unchanged, `--same` IDENTICAL on both). Go to the
+  gate without it. A variant I have not measured: keep the shadow's mass only on the cells a member already passes the reach gate
+  for at the take-off, so the kept mass can't pull a defender off its lane. Say if you want that slice.
+- **And:** is "within dive reach" acceptable for the seal row, or should it be 6 studs (then it fails with this read)?
