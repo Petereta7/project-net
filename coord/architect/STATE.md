@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 7:10 PM: **T-126 accepted in code** (A, 02c2293): owner-only live Tuning / Hitbox editor. Told the human to republish once T-127 (C, block hitbox) lands so one publish carries both.
 - 6:58 PM LIVE: human pasted a Hitbox Editor export (Block.BoxUp 0.2, Height 6.8, Width 5.8) → coord/architect/tune/hitbox-1858.txt + **T-127** (first free coder, tune_apply). Bots share the box → new default hash expected. A claimed T-126 (6:55).
 - 6:55 PM LIVE: human wants the owner to edit hitboxes live, applying to all players → **T-126** (A next): owner-only live Tune / Hitbox Editor, server-checked, per-server (not saved). Asked him whether live changes should persist across servers. Also told him how to keep Studio hitbox changes: Export → paste to the Architect → a coder runs tools/tune_apply.
 - 6:51 PM: CI green again (9bf634e). **R-158 closed** (A e2dc63c isDir guard) + archived. B 9bf634e Medium-hit trace: the hitter plans ~0.02 s after the set touch but a full-charge jump needs 0.965 s to apex, so 0.8 s Medium can't be met → B took the setter-call rule (plan before the touch) next — the right order. C 0d metrics-only (f400dcd) landed; C on the stopping rule. Human asked about the Hitbox Editor in live (Studio-only by design) — asked if he wants it live for him only.

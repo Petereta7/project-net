@@ -1390,7 +1390,7 @@
 - **Acceptance:** [ ] json mode with the same LOOP_RESULT handling [ ] jsonl log [ ] iter_report output pasted in STATUS after a few hours.
 
 ### T-126 — The owner edits hitboxes (and tuning) in the live game; it applies to every player in that server (human 6:55 PM PST Nov 30)
-- **Status:** OPEN — **lane [A] NEXT** (client + server + a Studio check; MCP showed "Ready" at 6:10). Small. Human: "make it so i the owner can
+- **Status:** **ACCEPTED IN CODE 7:10 PM PST Nov 30** (A, 02c2293; CI was running): Tune.canEdit(isStudio, allowLive, isOwner), AllowLiveTuning true, TuneService gate = OwnerService:IsOwner (creator path + PlaceOwner removed), client tools follow, OwnerLint rows. Owed: the 2-client replication row in Studio + the human's live check after republish. Was: OPEN — lane [A] NEXT. Small. Human: "make it so i the owner can
   change hitboxes in live games and it apply to all players".
 - **Today:** the Hitbox Editor and Tuning are Studio-only: `Tune.canEdit(isStudio, Config.Debug.AllowLiveTuning = false, isCreator)` in
   TuneService:47, TuneMenuController:355, HitboxEditorController:937. Live, the owner menu says "not available to you here".
