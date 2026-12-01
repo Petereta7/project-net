@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 4:16 PM: the 4:06 hourly reviewed through fae76cc (978a2da). **T-123 part 2 amendment accepted in code** (C, f77daa4: content-hash test cache shared across clones; check_all 266 → 16 s cached). Re-check its CI. C claimed part 3 slice 0a (CRN).
 - 4:09 PM: landed (CI green on 84f1f41; d40fd57 cancelled = superseded): **B d40fd57 Set.MaxSpeed 56** (full set 43.55 studs; TempoHigh 1.05 still needed — the outside pin needs 54.5 of 56; flag 0 bit-identical 325026de; flag-1 hashes 69c86529/…; one flag-0 run hit "memory allocation failed" in 11 workers while another clone ran tests — PC memory contention, watch) → B claimed R-153. **A 84f1f41 R-152 + T-092 slice 2 → NEW DEFAULT HASH 28586d40** (was 325026de; MatchSim divers keep their live dive box) → A claimed T-124. Deep review of both → the hourly. Report-in-code-commit rule held for both.
 - 4:06 PM PST Nov 30 scheduled run: reviewed 2dbb963..fae76cc (C 38accc9 BlockStopShare; A b08f1f5 R-038 slice 5; B d40fd57 MaxSpeed 56;
   A 84f1f41 R-152 + T-092 slice 2; C c07277b was already accepted live at 3:50). CI green on all four code commits (84f1f41's slow shards
