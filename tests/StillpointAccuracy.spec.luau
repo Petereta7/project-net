@@ -158,6 +158,40 @@ local function oneSided(
 end
 
 return function(test)
+	-- R-155: the map's finest pieces decide by the plain chord. Their sag bound (the map's own, accel x dt^2 / 8 with the
+	-- drag speed bound) stays under half the edge tolerance for every spike the map draws (full power, the far corners,
+	-- the highest contacts), so the band MatchSim's pick check allows covers the map's chord error with room to spare.
+	test("R-155: the map's finest chord sag < half of StillpointMath.EDGE_TOLERANCE", function()
+		local edge = StillpointMath.EDGE_TOLERANCE
+		expect.equal(edge, 0.001)
+		local pieces = Config.Techniques.Stillpoint.PathSegments
+		for _, n in StillpointMath.REFINE_LEVELS do
+			pieces *= n
+		end
+		local worst = 0
+		local targets = { Vector3.new(29.5, 0, 29.5), Vector3.new(29.5, 0, -29.5), Vector3.new(1.5, 0, 0.5) }
+		for _, c in { Vector3.new(-1.5, 15, 0), Vector3.new(-6, 12, 15), Vector3.new(-1, 18, -20) } do
+			for _, target in targets do
+				for _, power in { 0.5, 1 } do
+					local traj, _, flight = TouchMath.buildSpikeTo(c, target, power, SIDE_A, 0)
+					if traj and flight then
+						local g, k = math.abs(traj.gravity), traj.drag
+						local accel = g
+							+ (
+								if k >= Trajectory.DRAG_EPSILON
+									then k * (traj.v0.Magnitude + g * flight)
+									else 0
+							)
+						local dt = flight / pieces
+						worst = math.max(worst, accel * dt * dt / 8)
+					end
+				end
+			end
+		end
+		expect.truthy(worst > 0, "spikes built")
+		expect.truthy(worst < edge / 2, `finest sag bound {worst} < {edge / 2}`)
+	end)
+
 	test("R-050: MapBlockSafety is listed (0.05 stud) and grows only block boxes", function()
 		expect.equal(Config.Techniques.Stillpoint.MapBlockSafety, 0.05)
 		expect.equal(Tune.get(SAFETY), 0.05)

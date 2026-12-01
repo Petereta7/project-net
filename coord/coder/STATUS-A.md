@@ -1176,3 +1176,31 @@ too much to move through MCP.
 - **Studio:** MCP not connected this iteration. **Human: republish** (see HUMAN.md). Owed (lane A): Play Solo, Space jumps, Q dives, Ctrl
   toggles shift lock, and Output has no `Tune.get` error.
 - **Next for A:** R-155 (pick-vs-box epsilon); the owed Studio session when MCP is connected.
+
+### R-155 — FIXED (the map's finest chord vs the flown arc at a box surface: one shared edge tolerance) (Coder A)
+- **Repro:** `match_record … 8522 set 60 1 6 0 crn=1` passes on today's tree (R-153's dive root changed the draws), so I reproduced it
+  on 9a78ca5 (the tree before R-153) with 0a's match_record: same invariant, rally 40. Instrumented: the map credited bot 103's
+  **receive** box (a grounded, passive receiver standing still for the whole flight); the map's box and pickContacts' box are the same
+  CFrame and size to the last digit, the defender didn't move, the ball path is the same trajectory. A 20000-chord scan of the real arc
+  against that box: it touches at +2e-5 stud of inflation and misses at 0. So the map's finest piece (R-042: the plain chord, sag bound
+  ≈ 2e-4) touched where the arc missed by < 2e-5; pickContacts' 0.25-stud chords missed, and its coarsest NEAR step printed "<= 0.02".
+  Not a geometry mismatch, not the diver path: chord vs arc at the surface.
+- **Fix:** `StillpointMath.EDGE_TOLERANCE = 0.001` stud (5× the finest sag bound; the server's Net.HitTolerance is 1), the one band in
+  which the map and the flown path count as agreeing. MatchSim's pick check uses it on both sides: `Checks.pick` treats a blue pick that
+  missed by ≤ edge as a graze (a block box: safety + edge, as before plus the edge), a red pick counts as touched only past the band
+  (`pickContacts` tests a red pick at −edge), and a red pick that grazed inside the band and was then touched by the real ball is the same
+  edge from the other side; NEAR_STEPS starts at the edge so `nearest` measures it. **The map itself is unchanged** (no gameplay change).
+- **Rows:** `BotDriver.spec` "R-155: at each receive box face …": a receiver's root moved along each of its receive box's six face
+  normals to the exact place the map's verdict flips (bisection to 1e-10), and on both sides of every edge the map's colour + the flown
+  path (pickContacts over the flight, 60 fps) pass `Checks.pick`. **Mutations:** the same row with `EDGE_TOLERANCE = 0` fails 5 of 6
+  faces with the seed 8522 message (`blue (receive) pick … touched no defender box`) (a second row keeps that red); the pre-fix
+  MatchSim.luau restored → the main row is red on the same 5 faces. `MatchSim.spec` Checks.pick table: receive graze inside / past the
+  band, block safety + edge, red inside the band touched / landed, red past the band touched → violation. `StillpointAccuracy.spec`:
+  the map's finest-chord sag bound over full / half-power spikes to the far corners < edge / 2. With the fix, the seed 8522 crn=1
+  repro on 9a78ca5 runs to the end, 0 invariants.
+- **Hash:** `sim_sweep --matches 8 --seed0 8500 --same <HEAD cb189c2 baseline>` → `IDENTICAL: 8 seeds x 4 phases = 32 sets
+  bit-identical`. Only the check changed, so default **02c4fe16** stands (60 × set not re-run).
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (269 s; step 4 local; cache + affected 73 of 186 specs)`;
+  test_all PASS 875 passed + 1189 cached = the plain count (2064), rojo ok. Fingerprint 027764e0db9e.
+- **Studio:** MCP not connected this iteration (owed: R-156 Play Solo row, R-038 Pass, T-092 Pass, R-157 / R-153 look, R-154 row).
+- **Next for A:** the batched Studio session when MCP is connected; pure bot-module slices per the order line while it's down.

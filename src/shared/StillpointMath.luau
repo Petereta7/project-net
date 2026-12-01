@@ -75,6 +75,12 @@ export type DiveView = {
 StillpointMath.REFINE_LEVELS = { 6, 5 }
 -- R-042: slack added to a piece's sag bound (studs).
 local SAG_SLACK = 0.05
+-- R-155: how far apart the map's verdict and the real path may be at a box's surface (studs). The finest pieces above
+-- decide by the plain chord, which can sit up to its sag (≈ 2e-4) nearer a box than the arc (seed 8522 crn=1: a blue
+-- receive cell whose arc missed the box by < 2e-5). A check of the map against the flown path (MatchSim's pick
+-- check) counts a miss or a touch within this band as agreement. 5x the finest sag bound; a TouchMath box is never
+-- this close to a different verdict in play (the server's Net.HitTolerance is 1 stud).
+StillpointMath.EDGE_TOLERANCE = 0.001
 
 export type Cell = {
 	pos: Vector3, -- cell centre on the floor (Y = 0)

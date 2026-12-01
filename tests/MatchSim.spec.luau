@@ -10,6 +10,7 @@ local Court = require("../src/shared/Court")
 local MatchRecord = require("./MatchRecord")
 local MatchSim = require("./MatchSim")
 local Rules = require("../src/shared/Rules")
+local StillpointMath = require("../src/shared/StillpointMath")
 local Trajectory = require("../src/shared/Trajectory")
 local Tune = require("../src/shared/Tune")
 local VisibleStateGuard = require("./VisibleStateGuard")
@@ -385,6 +386,26 @@ return function(test)
 		expect.equal(Checks.pick(graze, nil, "touch", 0.05), nil, "a graze ended by a defender's touch")
 		expect.truthy(Checks.pick(graze, nil, "touch", 0), "no safety: still a violation")
 		expect.truthy(Checks.pick(pick(true, nil), nil, "touch", 0.05), "no nearest: still a violation")
+		-- R-155 (seed 8522 crn=1): the map's chord vs the flown path at a box surface; any blue pick may miss by the edge
+		-- tolerance (a block box by the safety on top), a red one may graze inside it
+		local edge = StillpointMath.EDGE_TOLERANCE
+		local rcv = pick(true, nil)
+		rcv.reason, rcv.nearest = "receive", edge
+		expect.equal(Checks.pick(rcv, on, "In", 0), nil, "a receive graze inside the edge band")
+		expect.equal(Checks.pick(rcv, nil, "touch", 0), nil, "... that the real ball then touched")
+		rcv.nearest = 0.02
+		expect.truthy(Checks.pick(rcv, on, "In", 0), "a receive miss past the band: still a violation")
+		graze.nearest = 0.05 + edge
+		expect.equal(Checks.pick(graze, on, "In", 0.05), nil, "a block graze: safety + edge")
+		local red = pick(false, nil)
+		red.nearest = edge
+		expect.equal(Checks.pick(red, nil, "touch", 0), nil, "a red pick touched inside the edge band")
+		expect.equal(Checks.pick(red, on, "In", 0), nil, "... or landed")
+		red.nearest = 0.02
+		expect.truthy(
+			Checks.pick(red, nil, "touch", 0),
+			"a red pick ended by a touch it never came near: a violation"
+		)
 	end)
 
 	test("BotBrain: attack plan puts the spike hand at the ball at the contact time", function()

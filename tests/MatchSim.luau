@@ -391,11 +391,13 @@ end
 -- `safety` = the map's block-box growth (R-050): a blue (block) pick whose path missed the real block box by no more than
 -- that is the map's deliberate lean toward blue (a graze reads blue, never a false red), not a violation.
 function Checks.pick(p: Pick, landPos: Vector3?, endedBy: string, safety: number?): string?
+	-- R-155: any blue pick may miss its box by the map's edge tolerance (its finest chord vs the arc), a block box by
+	-- the safety on top of that.
+	local edge = StillpointMath.EDGE_TOLERANCE
 	local graze = p.blue
 		and p.touched == nil
-		and p.reason == "block"
 		and p.nearest ~= nil
-		and p.nearest <= (safety or 0)
+		and p.nearest <= (if p.reason == "block" then safety or 0 else 0) + edge
 	if p.blue and p.touched == nil and not graze then
 		return `blue ({p.reason}) pick {fmtV(p.cell)} touched no defender box (nearest box miss <= {p.nearest or "> 1"} studs)`
 	end
@@ -405,7 +407,10 @@ function Checks.pick(p: Pick, landPos: Vector3?, endedBy: string, safety: number
 			else "red"})`
 	end
 	if p.touched == nil then
-		if graze and endedBy == "touch" then
+		-- R-155: a red pick inside the edge band (it touched a box only at the band's edge) that the real ball then
+		-- touched is the same edge case from the other side.
+		local redEdge = not p.blue and p.nearest ~= nil and p.nearest <= edge
+		if (graze or redEdge) and endedBy == "touch" then
 			-- A-088 item 2 (found at seed 8546, 60 fps, 6v6): the pick flight missed the block box by <= the safety, and the
 			-- real ball (the frame-stepped relative block sweep) then touched a defender: the outcome blue predicts.
 			return nil
@@ -2753,12 +2758,16 @@ end
 MatchSim.detect = detect -- tests/BotDriver.spec: the R-066 step 3 press-entry row
 
 -- Pick flight: do the defenders' boxes (the map's model, at the bots' real roots) touch the ball's move [a, b]?
-local NEAR_STEPS = { 0.02, 0.05, 0.1, 0.25, 0.5, 1 }
+-- R-155: the first step is the map's edge tolerance, so a graze inside it is measured as one (Checks.pick).
+local NEAR_STEPS = { StillpointMath.EDGE_TOLERANCE, 0.02, 0.05, 0.1, 0.25, 0.5, 1 }
 
 local function pickContacts(sim: Sim, p: Pick, ball: Ball, a: number, bt: number, gPrev: number)
 	if p.touched or ball.version ~= p.version then
 		return
 	end
+	-- R-155: a red pick counts as touched only past the map's edge tolerance (a touch inside the band is the map's
+	-- chord vs the arc at a box surface; `nearest` then reads the band's width).
+	local tol = if p.blue then 0 else -StillpointMath.EDGE_TOLERANCE
 	-- Chords of at most 0.25 stud of ball travel (a spike flies ~2.3 studs per 60 fps frame).
 	local speed = Trajectory.velocityAt(ball.traj, a).Magnitude
 	local pieces = math.clamp(math.ceil(speed * (bt - a) / 0.25), 1, 64)
@@ -2773,11 +2782,11 @@ local function pickContacts(sim: Sim, p: Pick, ball: Ball, a: number, bt: number
 			local root = rootCF(rb, bot.facing)
 			local air = bot.air
 			local lean = if air then BotDriver.airLean(air, tb - air.t0) else 0 -- T-104 part 2
-			if d.block and TouchMath.blockSweepFraction(from, pb, root, d.mult, 0, lean) then
+			if d.block and TouchMath.blockSweepFraction(from, pb, root, d.mult, tol, lean) then
 				p.touched = "block"
 				return
 			end
-			if d.receive and TouchMath.receiveSweepFraction(from, pb, root, d.mult, 0) then
+			if d.receive and TouchMath.receiveSweepFraction(from, pb, root, d.mult, tol) then
 				p.touched = "receive"
 				return
 			end
@@ -2787,7 +2796,7 @@ local function pickContacts(sim: Sim, p: Pick, ball: Ball, a: number, bt: number
 					and DiveMath.inHitWindow(tb, d.dive.at)
 				then d.dive
 				else nil
-			if dive and TouchMath.diveSweepFraction(from, pb, root, d.mult, 0) then
+			if dive and TouchMath.diveSweepFraction(from, pb, root, d.mult, tol) then
 				p.touched = "dive"
 				return
 			end
@@ -2796,9 +2805,9 @@ local function pickContacts(sim: Sim, p: Pick, ball: Ball, a: number, bt: number
 				if e >= (p.nearest or math.huge) then
 					break
 				end
-				local hit = (d.block and TouchMath.blockSweepFraction(from, pb, root, d.mult, e, lean))
-					or (d.receive and TouchMath.receiveSweepFraction(from, pb, root, d.mult, e))
-					or (dive and TouchMath.diveSweepFraction(from, pb, root, d.mult, e))
+				local hit = (d.block and TouchMath.blockSweepFraction(from, pb, root, d.mult, tol + e, lean))
+					or (d.receive and TouchMath.receiveSweepFraction(from, pb, root, d.mult, tol + e))
+					or (dive and TouchMath.diveSweepFraction(from, pb, root, d.mult, tol + e))
 				if hit then
 					p.nearest = e
 					break

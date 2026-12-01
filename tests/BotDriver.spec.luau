@@ -2307,6 +2307,123 @@ return function(test)
 		end
 	)
 
+	-- R-155 (C's Q-071 run, seed 8522 crn=1, pre-R-153 tree): a blue (receive) cell whose flown path missed the receive
+	-- box by < 2e-5 stud. The map's finest pieces decide by the plain chord; the pick check flies 0.25-stud chords; the
+	-- two agree only up to StillpointMath.EDGE_TOLERANCE at a box surface. Here a receiver's root is moved along each of
+	-- its receive box's six face normals to the exact place where the map's verdict flips (bisection to 1e-10 stud),
+	-- and on both sides of that edge the map's colour and the flown path pass Checks.pick.
+	local function edgeRun(edge: number): { string }
+		local saved = StillpointMath.EDGE_TOLERANCE
+		StillpointMath.EDGE_TOLERANCE = edge
+		local fails = {}
+		local ok, err = pcall(function()
+			local sim = MatchSim.new({ fps = 60, teamSize = 1, seed = 1 })
+			local hitter, b = sim.bots[1], sim.bots[2]
+			local g0 = 2
+			local contact = Vector3.new(3 * hitter.side, 17, 0)
+			local target = Vector3.new(14.5 * b.side, 0, 4.5)
+			local traj, _, flight = TouchMath.buildSpikeTo(contact, target, 1, hitter.side, g0)
+			assert(traj and flight, "a spike to the cell")
+			local landPos = Trajectory.positionAt(traj, g0 + flight)
+			local ball = { traj = traj, plan = {}, kind = "Spike", issuedAt = g0, version = 1, serve = false }
+			-- the receiver stands where the path passes 3.5 studs up, facing the net
+			local tMid = g0
+			while Trajectory.positionAt(traj, tMid).Y > 3.5 do
+				tMid += 1e-3
+			end
+			local q = Trajectory.positionAt(traj, tMid)
+			local base = Vector3.new(q.X, STAND, q.Z)
+			local facing = BotBrain.netFacing(b.side)
+			b.facing, b.air, b.dive, b.press, b.blockHeld, b.passive = facing, nil, nil, nil, false, true
+			sim.game = g0
+			local function verdict(pos: Vector3): (string?, any)
+				b.pos, b.prevPos = pos, pos
+				local defs, recs = MatchSim.mapDefenders(sim, hitter, g0)
+				local kind = StillpointMath.pathCoveredByPrepared(
+					traj,
+					StillpointMath.prepare(defs),
+					Config.Techniques.Stillpoint.PathSegments,
+					flight
+				)
+				return kind, recs
+			end
+			local shape = TouchMath.hitShape("Receive", CFrame.lookAt(base, base + facing), 1)
+			local cf = shape.cframe
+			local axes = {
+				{ "+right", cf.RightVector },
+				{ "-right", -cf.RightVector },
+				{ "+up", cf.UpVector },
+				{ "-up", -cf.UpVector },
+				{ "+look", cf.LookVector },
+				{ "-look", -cf.LookVector },
+			}
+			assert(verdict(base) == "receive", "the path runs through the box at the base root")
+			for _, ax in axes do
+				local name, n = ax[1] :: string, ax[2] :: Vector3
+				local lo, hi = 0, 4
+				while verdict(base + n * hi) ~= nil do
+					lo, hi = hi, hi * 2
+					assert(hi <= 64, `{name}: clear within 64 studs`)
+				end
+				while hi - lo > 1e-10 do
+					local mid = (lo + hi) / 2
+					if verdict(base + n * mid) then
+						lo = mid
+					else
+						hi = mid
+					end
+				end
+				for _, s in { lo, hi } do
+					local kind, recs = verdict(base + n * s)
+					local pick: any = {
+						hitter = hitter.id,
+						cell = target,
+						blue = kind ~= nil,
+						reason = kind,
+						version = 1,
+						defenders = recs,
+						touched = nil,
+						nearest = nil,
+						landed = false,
+						done = false,
+					}
+					local t = g0
+					while t < g0 + flight - 1e-12 do
+						local bt = math.min(t + DT, g0 + flight)
+						MatchSim.pickContacts(sim, pick, ball :: any, t, bt, t)
+						t = bt
+					end
+					local why = MatchSim.Checks.pick(
+						pick,
+						if pick.touched then nil else landPos,
+						if pick.touched then "touch" else "In",
+						0
+					)
+					if why then
+						table.insert(fails, `{name} {if s == lo then "blue" else "red"} side: {why}`)
+					end
+				end
+			end
+		end)
+		StillpointMath.EDGE_TOLERANCE = saved
+		if not ok then
+			error(err, 0)
+		end
+		return fails
+	end
+
+	test(
+		"R-155: at each receive box face the map's verdict and the flown path agree within the edge tolerance",
+		function()
+			local fails = edgeRun(StillpointMath.EDGE_TOLERANCE)
+			expect.equal(#fails, 0, table.concat(fails, "; "))
+		end
+	)
+
+	test("R-155 mutation: with no edge tolerance a face edge disagrees (the seed 8522 case)", function()
+		expect.truthy(#edgeRun(0) > 0, "the map's chord and the flown path disagree somewhere at the edge")
+	end)
+
 	-- R-117 (found by tools/stuck_detect, 60 x set: seeds 8513 / 8515): a hitter whose next ball was planned while it
 	-- was in the air keeps its spent running attack task (a busy body keeps its task for a base). On landing the old
 	-- run-up (running, runFrom passed) sprinted it on into the net, where it stood pinned until the next ball.
