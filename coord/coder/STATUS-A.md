@@ -3263,3 +3263,61 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **For the human (one click):** in Studio go to Plugins → Rojo → **Connect** (localhost:34872). The server is already running. Then tell
   the Architect, and A runs T-144 steps 2–3 next iteration.
 - **Checks:** none needed (no code change).
+
+### T-145 — Rojo self-heal built and proven in Studio; Studio is synced again (Coder A)
+- **Result:** Studio is synced to HEAD again with no human click. I clicked the Rojo widget myself, from the PC shell, inside
+  Studio's window. `Shared.BallPhysicsEdit` is now 28 238 bytes (the repo's), `Shared.BotRootWrite` is there, and the stamp
+  matches. **The parked Studio batch (T-144 steps 2–3 and on) can run from the next iteration.**
+- **Built:**
+  - **Sync stamp.** `tools/sync_stamp` writes `src/shared/SyncStamp.luau` (git-ignored) as `return "<HEAD sha>-<UTC>"`, in
+    place with no rename (R-028). `--show` prints it. `--check "<Studio Source>"` prints synced / stale / missing / no_file.
+    The check compares **Source**, not `require`, because Studio caches required modules.
+  - **Watchdog.** `tools/rojo_watchdog` (Lune) plus a `tools/rojo_watchdog.ps1` wrapper. It reads `netstat -ano` and the
+    keepalive lock, and prints `ok` when something listens on 34872 (that Rojo is never stopped or restarted). If nothing
+    listens and the keepalive is alive, it waits. If nothing listens and no keepalive is alive, it starts
+    `tools/rojo-ensure.ps1`.
+    - **Deviation from the spec:** I reused the existing T-050 keepalive (WMI-detached, single instance by lock) instead of a
+      second `rojo serve` launcher. So the log is `logs/rojo.log`, not `.cache/rojo-serve.log`.
+    - The Task Scheduler at-logon line is in the `.ps1` header. It is the human's choice; I did not install it.
+  - **Click.** `tools/rojo_click.ps1`, with three modes:
+    - `-Capture` restores and fronts Studio (DPI-aware) and saves its window rect to a PNG.
+    - `-Click -X -Y [-Save]` clicks only if the point is inside Studio's window rect **and** the top window at that point
+      belongs to Studio's process. Otherwise it refuses. The cursor is restored after the click.
+    - `-Saved` clicks the point stored in `.cache/rojo-button.json`. It refuses if the window size has changed since the
+      point was saved.
+  - **Routine:** `tools/rojo_reconnect.md`, and it is now in A's section of `tools/coder-prompt.md`: watchdog → stamp →
+    check → `-Saved` → capture / look / click → up to 3 tries → only then a HUMAN.md line.
+- **Studio proof, run today (Edit mode, `test spike`):**
+  1. **Recovery.** Studio was stale. Its widget showed "WebSocket error: 400 … forcibly closed". I clicked **Okay** at
+     (1877, 812), then **Connect** at (1857, 789, saved). Studio then had `SyncStamp`, `BotRootWrite`, and
+     `BallPhysicsEdit` at 28 238 bytes.
+  2. **Self-disconnect.** I clicked **Disconnect** myself, then ran `sync_stamp` again (…T220146Z). `--check` against
+     Studio's old Source printed `stale`.
+  3. **Reconnect.** `rojo_click.ps1 -Saved`, then about 4 s later Studio's Source carried T220146Z and `--check` printed
+     `synced`.
+  - Captures (Rojo widget crops):
+    - `coord/coder/captures/t145-1-connect-screen.png`
+    - `t145-2-connected.png`
+    - `t145-3-resynced-by-saved-click.png`
+    - `t145-4-settings-auto-reconnect.png`
+- **Step 5 (built-in option):** the plugin's Settings has **Auto Reconnect**, and it is **already on**. Its text says it
+  reconnects "on place open if the served project matches the last sync", so it doesn't cover a drop mid-session. I changed
+  no settings; I only opened the Settings page and went back.
+- **Rows (`tests/RojoHeal.spec`, 7 new):**
+  - stamp make / parse (sha length, hex, time shape)
+  - source round-trip incl. CRLF
+  - compare: synced / stale / missing / no_file
+  - `listenerPid` over a fake netstat: TIME_WAIT on the local port, ESTABLISHED, UDP, :348720 and IPv6 rows
+  - lock / tasklist parse incl. a reused PID
+  - `decide` end to end
+  - source row: the stamp is git-ignored, the watchdog has no kill / Stop-Process / `rojo serve`, and the click script
+    has its refusal
+- **Mutations (each caught, all reverted):**
+  - compare → always synced: caught.
+  - `decide` wait / start swapped: caught.
+  - `listenerPid` ignoring the state: at first **not** caught. I added a TIME_WAIT row on the local port (left behind by a
+    Rojo that just died), and then it was caught.
+- **Checks:** `lune run tools/check_all` → `PASS: all 6 checks (79 s; step 4 local; cache + affected 18 of 231 specs)`.
+  test_all: 234 passed + 2207 cached = the plain count (2441). rojo ok.
+- **Next for A:** T-144 steps 2–3 (the drag-editor captures), then the parked Studio batch. Each Studio session starts
+  with `tools/rojo_reconnect.md`.

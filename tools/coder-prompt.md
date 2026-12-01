@@ -66,8 +66,10 @@ Rojo file churn (R-028): Rojo 7.7.1 panics when a watched file is **replaced by 
 at the start of the iteration and before the push, never mid-edit. The keepalive restarts a panicked Rojo within
 ~2–4 s (look for `ROJO PANIC` in `logs\rojo.log`), but Studio's plugin then stays disconnected until someone clicks
 Connect (its Auto Reconnect only fires when a place opens).
-Outage check: when Studio MCP is reachable, compare Studio's `ReplicatedStorage.Shared.Config.Source` length with the
-CR-stripped byte size of `src/shared/Config.luau`. If they differ, add ONE HUMAN.md line asking for Rojo → Connect —
+Rojo self-heal (T-145): before every Studio session, run `tools/rojo_reconnect.md` — `lune run tools/rojo_watchdog`,
+`lune run tools/sync_stamp`, compare Studio's `Shared.SyncStamp.Source` (`lune run tools/sync_stamp --check`), and when
+stale click Connect yourself with `tools\rojo_click.ps1` (`-Saved` first, else `-Capture`, look, `-Click -X -Y -Save`;
+only inside Studio's window; up to 3 tries). Only when all 3 fail, add ONE HUMAN.md line asking for Rojo → Connect —
 but only if there isn't already an unticked Rojo-connect line from an earlier iteration (one line per outage).
 Never edit scripts in Studio through MCP (not even Shared.Config for a measurement): if Rojo isn't synced, mark the
 Studio measurement `pending (Rojo not connected)` and do repo-only work.
