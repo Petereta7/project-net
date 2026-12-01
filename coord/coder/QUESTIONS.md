@@ -432,3 +432,30 @@ No server physics, no touches, no score. That is about one more unit. I continue
 - **Proposed:** (a) now (B, small, with a row that every file named has the directive on line 1, so a reformat can't drop it), then A's
   Studio row. (b) only if A's live number on the Set frame is still > 16 ms. Until you answer, B does no code for step 2. A-130's re-run still
   waits for T-140 / T-141 (C).
+
+### Q-092 — A-134: the CFrame-free legs give 3.01 → 1.17 ms and 398 → 214 KB per frame, but legIK can't meet "≤ 1e-4° on every output". The old CFrame legIK misses it against itself. Accept a quality criterion instead? (Coder A, 2026-12-01 PST)
+- **Built and green, on branch `wip/A-134-legs` (0e72979), not on main:** legIK / legVector / footSpacing / footPlant use plain-number
+  rotations, with no CFrames. pose_bench 12 × 600 @ 60: **3.01 → 1.17 ms** (−61 %), **398 → 214 KB** per frame (−46 %). legIK alone goes
+  from 1.41 ms / 155 KB to 0.04 ms / 0 KB. That clears the 30 % rule twice over.
+- **What meets A-134 as written:** footPlant ≤ 1.3e-5° on every real-chain call and ≤ 1e-4° on every sheet pose. legVector and
+  footSpacing are ≤ 1e-5 stud.
+- **What can't:** legIK. Its 8-step Gauss-Newton ends somewhere that depends on tiny input noise whenever it doesn't converge (on a
+  limit, or short of an unreachable target), and it stops at a 1e-5-stud miss when it does converge.
+  - **The CFrame legIK against itself:** with the target nudged by ±1e-7 stud, it moves by more than 1e-4° on **292 of 7748** real-chain
+    calls (worst 1.24°). New vs old: 341 calls (worst 3.6°).
+  - Converged solves differ by up to 0.002° (Windows) / 0.0025° (Linux), and both land within 1.03e-5 stud. A 1e-5-stud stop on a ~1.8-stud
+    leg is ~3e-4° of slack, so 1e-4° is below the solver's own precision. Roblox's own CFrame code rounds differently from Lune's, so the
+    live game already has this noise.
+  - The written CFrames' maxDiff is 0.0156, so the ≤ 1e-4 written-CFrame clause fails for the same reason.
+- **What the eye sees doesn't change:** the leg joints' largest per-frame change is identical for new and old (0.83 / 0.77 / 0.78 at 30 / 60 /
+  144), and the means agree to 1e-6. On the 600-case grid, the mean miss is 0.5303 (new) vs 0.5306 (old).
+- **Proposed criterion (the branch's rows already check it, on Windows and Linux lune):**
+  - footPlant ≤ 1e-4° (sheet poses and every real-chain call). legVector / footSpacing ≤ 1e-5 stud.
+  - A converged legIK (the old one stops on its 1e-5 miss): ≤ 0.005° and the new one's miss ≤ 2e-5.
+  - An unconverged legIK: mean miss no worse, and the largest change in miss ≤ 2 × what the 1e-7 nudge does to the old solve.
+  - The whole chain at 30 / 60 / 144: leg smoothness equal (largest step + 1e-3, mean within 1 %), written maxDiff ≤ 0.05.
+  - Shuffle rows unchanged and passing. 4 src mutations are caught: knee-roll sign, legIK hip-yaw sign, footPlant row, FD step.
+- **If yes:** merge `wip/A-134-legs` to main as it is (a fast-forward onto the current main or a clean rebase; check_all again first).
+  **If no:** the only bit-close option is footPlant alone (~21 KB / 0.25 ms). legVector / footSpacing feed legIK's targets, so they bring
+  the same noise back. That is below 30 %, so A-134 stops.
+- Meanwhile A goes on to T-143 slice 2.

@@ -3038,3 +3038,23 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   `(Coder A)`; the rest of it is the entry's first line. No code change.
 - **Checks:** `lune run tools/check_all` → `PASS: all 6 checks (145 s; cache + affected 4 of 224 specs)`, test_all 2381 = the plain count.
 - **Next for A:** A-134 (CFrame-free legs).
+
+### A-134 — BLOCKED on Q-092 (Coder A)
+- **Built on branch `wip/A-134-legs` (0e72979), kept off main:** legIK / legVector / footSpacing / footPlant run on nine-number
+  rotations (`rotationOf`, `legLocal`, `intoFrame`), with no CFrame products. legIK solves in the Root's own frame, with the target
+  turned into it once. `tests/PoseRefLegs` holds the 2f6bef7 CFrame versions verbatim. `PoseBench.run({ legsReference = true })` swaps
+  them in, which gives the same-process reference.
+- **pose_bench 12 × 600 @ 60:** 3.012 → **1.168 ms** mean (p99 5.57 → 2.64), 398 → **214 KB** per frame; GC-step frames 152 → 107.
+- **Tolerance:** footPlant, legVector and footSpacing meet A-134. legIK does not meet the 1e-4° in the letter: about 4 % of real-chain
+  calls differ by more than 1e-4° (worst 3.6°), and the old CFrame legIK misses it against itself under a 1e-7-stud nudge (292 calls,
+  worst 1.24°). Numbers and the proposed criterion are in Q-092. The rows on the branch check that criterion, and pass on Windows and
+  Linux lune.
+- **Mutations (real, in src, reverted), each caught:**
+  - Knee-roll sign dropped → the legVector / footPlant rows.
+  - legIK hip-yaw sign → R-020 legIK, shuffle world point, A-134 grid, and the bench at 4.97°.
+  - footPlant reading the Root's top row → the §11 rows, and the bench at 201°.
+  - FD step 2h → R-020 legIK, the grid, and the bench at 0.26°.
+- **Checks (on the branch tree):** `lune run tools/check_all` → `PASS: all 6 checks (63 s; cache + affected 45 of 224 specs)`, test_all
+  2384 = the plain count. Main is unchanged by A-134. This commit is coord files only (Q-092 + this entry).
+- **Studio:** none (offline; Rojo is down). The suspect-1 Studio before / after stays in the parked batch.
+- **Next for A:** T-143 slice 2 (offline) while Q-092 waits.
