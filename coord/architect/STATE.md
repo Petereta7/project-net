@@ -3,13 +3,14 @@
 - **Last reviewed commit:** 221728b (live check-in 7:40 AM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-139
+- **Next task ID:** T-140
 - **Next review ID:** R-175
 - **Next answer ID:** A-131
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 7:44 AM LIVE: human reports frame stutters in the live game → **T-139** (A part 1 PerfProbe + Studio client/server after R-172 row; C part 2 per-minute perf lines in live recordings). Asked him: whole-screen freeze vs ball/players jumping, and whether coders ran on the same PC.
 - 7:40 AM LIVE: R-172 step 2 in code (B 221728b, CI running) → A's Studio stats row is the republish gate. R-174 CLOSED (cc12529). Human away from PC (republish when back). Last reviewed: 221728b.
 - 7:24 AM PST Dec 1 LIVE (human back 7:16 AM; 5-min chain restarted — it had lapsed after 11:34 PM, hourly runs covered the night): **R-168 CLOSED** + archived (A c10a36f Studio). R-038: dig row passed, only the 2-client look (human) left. B on R-172 step 2 (republish gate), A on R-174. Last reviewed: d051eab.
 - 7:10 AM PST Dec 1 scheduled run: reviewed 5439a24..d83ed87 — B 6d6047b (T-138), C 3b28de7 (R-171), B 48789e4 (R-172 step 1), B a15a5a7
