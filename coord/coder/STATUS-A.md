@@ -1127,3 +1127,22 @@ too much to move through MCP.
   released while frozen → take-off at the unfreeze, no anchored-root jump.
 - **Next for A:** the owed Studio session when MCP is connected; iter_report paste after a few hours of the new loops; pure bot-module
   slices per the order line while Studio is down.
+
+### ShardTimes refresh — DONE (slow-tier shards balanced again after T-124; STATE 5:21 PM suggestion) (Coder A)
+- **What:** `lune run tools/shard_times` regenerated `tests/ShardTimes.luau` (no code change). The old table (2026-11-29 05:44) had 40 slow
+  tests and pre-JIT times; 16 of today's 56 slow tests were missing and got the default cost (13.5 s), so the greedy split was lopsided.
+- **Measured (the new per-test times, split by each table):** old table → 128.3 / **227.3** / 110.5 s per slow shard; new table →
+  155.5 / 155.2 / 155.3 s. The slowest shard drops 227 → 155 s (−32 %); the slow tier is 466 s in all (was 890 s on the pre-JIT table).
+- **Checks:** `lune run tools/check_all --full` → `[check_all] PASS: all 5 checks (187 s; step 4 local; full suite)`; test_all PASS
+  2045 passed = the plain count (fast 69.7 s; slow 1/3 171.4 s, 2/3 180.7 s, 3/3 180.2 s wall with all four tiers running at once;
+  the T-125 full run took 323 s). Fingerprint 4ffb6c829733. That was the pre-rebase tree. No sim hash change.
+- **Re-run after the rebase:** B's 9c7d950 (R-153) renamed the slow R-070 MatchLog row to seed 8523, which left its key stale, so I
+  regenerated the table on the rebased tree: 56 tests, 652.5 s, loads 217.6 / 217.6 / 217.3 s. That run overlapped other clones' tests
+  (per-test ratio vs the first run: min 0.62, median 1.34, max 2.09), so the absolute seconds are noisy. The split stays balanced either way:
+  by the first run's times it gives 170.2 / 146.7 / 160.6 s; by its own times 217.6 / 217.6 / 217.3 s. The stale table under the same
+  times gives 207.5 / **227.3** / 217.7 s. **The committed table is this second run**, so every current slow-test name is in it. Post-rebase
+  `lune run tools/check_all` → `[check_all] PASS: all 5 checks (53 s; step 4 local; cache + affected full)`; test_all PASS 155 passed +
+  1897 cached = the plain count (2052). Fingerprint 304eaf5b92ae. CI's slow shards use this table on the next push.
+- **Studio:** not connected this iteration.
+- **Next for A:** the owed Studio session when MCP is connected; iter_report paste after a few hours of the new loops; pure bot-module
+  slices per the order line while Studio is down.
