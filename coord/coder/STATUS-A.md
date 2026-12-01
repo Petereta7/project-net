@@ -1103,3 +1103,27 @@ too much to move through MCP.
 - **Studio:** none needed (Studio MCP not connected this iteration).
 - **Next for A:** paste iter_report after a few hours of the new loops; the owed Studio session when MCP is connected; pure bot-module slices per the
   order line while it isn't.
+
+### R-154 — FIXED (the unfreeze flush is deferred: a held-back Jump release lands after FreezeController's unanchor in any controller order) (Coder A)
+- **Fix 1 (the preferred one):** InputController's `GameClock.Changed(false)` handler now does `task.defer(flushIfThawed)` instead of a
+  synchronous `flushDeferred()`, so every synchronous `Changed(false)` handler (FreezeController's unanchor + velocity restore included) has
+  run before CharacterController sees the release. The release still lands in the same frame (deferred threads run at the end of the
+  current resumption, before Heartbeat's `update`), so no input-timing window moves. Same for the predicted-freeze cancel path
+  (`GameClock.cancelPrediction` → `Changed(false)`).
+- **Two edges the defer opens, closed:** (a) `flushIfThawed` only flushes when `GameClock.isFrozen()` is false, so a freeze that starts again
+  before the deferred run (cancelled prediction → real freeze in one frame) keeps the releases for its own unfreeze; (b) `setHeld` calls
+  `flushIfThawed()` first, so an input that arrives between the unfreeze and the deferred run comes **after** the held-back releases
+  (no press-before-its-release). `flushDeferred` / `flushIfThawed` moved above `setHeld` (unchanged body for `flushDeferred`).
+- **Rows (`tests/UnfreezeOrder.spec.luau`, 5):** a model of the two handlers on the real `Signal` + a defer queue: defer wiring × both
+  connection orders → 1 take-off, 0 lost, root unanchored, velocity kept; **mutation** (sync flush connected Input-first) → the charge is
+  sent and the take-off lost (and the old sync wiring was right only Freeze-first); re-freeze before the deferred run → nothing delivered
+  while frozen, exactly one take-off at the next unfreeze; gap input → `Spike+ Spike- Spike+` (release before the new press); source
+  wiring (the defer in IC's handler, no sync flush there, `isFrozen` guard, `setHeld` flushes first; FC's handler calls `onUnfreeze()` with
+  no `task.` and it unanchors; `cancelPrediction` fires `Changed(false)`). **Real-source mutation:** `task.defer(flushIfThawed)` →
+  `flushDeferred()` turns the wiring row red.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (107 s; step 4 local; cache + affected 23 of 184 specs)`;
+  test_all PASS 222 passed + 1823 cached = the plain count (2045), rojo ok. Fingerprint ecdf9276276f. No sim hash change (client only).
+- **Studio:** not connected this iteration. Owed (lane A, with the batched session): one Stillpoint freeze with Jump held through it and
+  released while frozen → take-off at the unfreeze, no anchored-root jump.
+- **Next for A:** the owed Studio session when MCP is connected; iter_report paste after a few hours of the new loops; pure bot-module
+  slices per the order line while Studio is down.

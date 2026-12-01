@@ -149,8 +149,36 @@ local function inputOf(input: InputObject): (Actions.Binding?, { Action }?)
 	return input.UserInputType, byInputType[input.UserInputType]
 end
 
+-- T-067: at the unfreeze, deliver the releases that happened during the freeze (presses were dropped, so the action
+-- is still up).
+local function flushDeferred()
+	local actions = deferredRelease
+	local forced = deferredForced
+	deferredRelease = {}
+	deferredForced = {}
+	for _, action: Action in actions :: { Action } do
+		local set = held[action]
+		if set and next(set) == nil then
+			InputController.Changed:Fire(action, false, if forced[action] then "forced" else nil) -- R-115
+		end
+	end
+end
+
+-- R-154: the unfreeze flush runs deferred, after every synchronous GameClock.Changed(false) handler, so FreezeController
+-- has unanchored the root and restored its velocity before a held-back Jump release reaches CharacterController
+-- (ChangeState(Jumping) on an anchored root loses the take-off and spends the charge). This no longer depends on the
+-- controllers' start order (init.client.luau sorts by name). A freeze that starts again before the deferred run keeps the
+-- releases for its own unfreeze.
+local function flushIfThawed()
+	if deferredRelease[1] ~= nil and not GameClock.isFrozen() then
+		flushDeferred()
+	end
+end
+
 -- R-115: `forced` = a release InputController makes itself (not a real key-up); Changed carries "forced".
 local function setHeld(action: Action, binding: Actions.Binding, down: boolean, forced: boolean?)
+	-- R-154: an input between the unfreeze and its deferred flush comes after the held-back releases, never before.
+	flushIfThawed()
 	if down and menuOpen and table.find(MENU_BLOCKED, action) then
 		return
 	end
@@ -186,21 +214,6 @@ local function setHeld(action: Action, binding: Actions.Binding, down: boolean, 
 			end
 		else
 			InputController.Changed:Fire(action, isDown, if forced and not isDown then "forced" else nil)
-		end
-	end
-end
-
--- T-067: at the unfreeze, deliver the releases that happened during the freeze (presses were dropped, so the action
--- is still up).
-local function flushDeferred()
-	local actions = deferredRelease
-	local forced = deferredForced
-	deferredRelease = {}
-	deferredForced = {}
-	for _, action: Action in actions :: { Action } do
-		local set = held[action]
-		if set and next(set) == nil then
-			InputController.Changed:Fire(action, false, if forced[action] then "forced" else nil) -- R-115
 		end
 	end
 end
@@ -578,7 +591,7 @@ function InputController:Start()
 	end
 	GameClock.Changed:Connect(function(frozen: boolean)
 		if not frozen then
-			flushDeferred()
+			task.defer(flushIfThawed) -- R-154: after FreezeController's unanchor (and any other sync handler)
 		end
 	end)
 
