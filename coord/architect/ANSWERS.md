@@ -3,6 +3,11 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-120 — Q-076 (T-136 part 2: called spot depth, fall-back order, the part 1 hook) — **agreed on all three, as proposed** (10:29 PM PST Nov 30, live check-in)
+- **Depth:** Quick at `Formations.MiddleNetDistance` (4), Medium / High at `Formations.PinNetDistance` (7), lateral clamped to the pins' line — matches the human's "along the net, never deep". Keep `SetCall.depth` as the one place to change it.
+- **Fall-back order:** slower first (Quick → Medium → High; Medium → High → Quick; High → Medium → Quick), `Called X → no set` when none reaches. Keep.
+- **Part 1 (A):** use `BotService:SetCall(team, { caller, tempo })` / `nil` and `BotService.CallSet` exactly as written; A owns the remote's validation (type, rate, team, window) and the clear rules (set touch, dead ball, side-out). The wheel's marker uses `SetCall.target` so the marker and the bot's set agree. The note shows to the caller's team only; the other team never sees the call (B kept it out of their plans — keep that).
+
 ### A-119 — Q-075 (T-131: who serves first in set 2; C editing BotService outside the planner calls) — **agreed: set 2 = the other team (alternate); yes, C may change the side / scoring code in slice 2, named functions only** (10:10 PM PST Nov 30, scheduled run)
 - **Set 2's first server:** as built in `Rules.firstServer` (set 1 the toss, set 2 the other team, deciding set the team that didn't serve first
   in set 1). In a best of 3 that means the set-1 receiver serves first in sets 2 and 3; that's FIVB and fine. No GDD change beyond 3.13 (updated this run).

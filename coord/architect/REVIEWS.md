@@ -9,6 +9,10 @@
 > under lag, R-153 / R-157 bot dive root (stands at floor height after a rally-ending dive), R-154 deferred Jump release, R-159 press-dropped line (Owner window open → Space → one `press dropped: Jump by menu:Owner`; close → Space jumps); T-128 2-client row (dive / run through a second player and into the net from both sides), plus R-038's Pass (lag 0.1 + 2 clients), T-117 part 2's 20 rallies, T-122's owner rows + window captures. Live confirmation still
 > owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
+### R-161 — minor (lane A): the hitbox editor's held character turns to the free camera with shift lock on (found by A in cc95229) — OPEN (10:29 PM PST Nov 30)
+- **What:** CharacterController's `faceCamera` (RenderPriority Camera + 1) runs after the hitbox editor's editorStep (inside the camera step), so with shift lock on the anchored character faces the free camera instead of its preview pose. The owner uses this editor live.
+- **Fix:** the same as T-135 slice 2's stand-in: place the held character in its own render step at Camera + 2 while the editor is open. Row: shift lock on, 3 views × 3 yaws, the character faces the set pose direction (position error ≤ 1e-3). Do it in the same commit as T-136 part 1 or right after; ≤ 20 min.
+
 ### R-156 — BLOCKER (LIVE, human 6:05 PM PST Nov 30, first game on the 6 PM publish ≈ 5e684e2): "it's not letting me jump or dive, just run … or be shift locked"
 - **Symptom:** in the published game the human can run (Roblox's own WASD) but Jump (Space), Dive (Q) and the shift-lock toggle (Left Ctrl) do
   nothing. Asked at 6:07 whether friends have it too and which workaround fixes it (Owner window open/close · M twice · Esc twice · click in chat
