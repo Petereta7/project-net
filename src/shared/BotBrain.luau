@@ -1194,6 +1194,36 @@ function BotBrain.tempoLaunch(contact: Vector3, target: Vector3, tempo: string, 
 	return { tempo = tempo, look = look, charge = charge, flight = flight, target = target }
 end
 
+-- A-116 step 2 (Bot.SetByTempo 1): the tempo set to the hitter's point `point` (its XZ) aimed at the full spike's hand
+-- (BotBrain.fullHitY), capped by the set's reach: when no set at `power` passes that high over the point at the
+-- tempo's time, the highest it can pass (bisected down to BotBrain.setHitY, the half-charge hand) less
+-- Ball.Diameter / 2. Never below setHitY: nil when even that is out of reach (the same options as at setHitY).
+BotBrain.TEMPO_BISECT = 24
+function BotBrain.tempoTarget(contact: Vector3, point: Vector3, tempo: string, power: number?): TempoPlan?
+	local function at(y: number): TempoPlan?
+		return BotBrain.tempoLaunch(contact, Vector3.new(point.X, y, point.Z), tempo, power)
+	end
+	local full = BotBrain.fullHitY()
+	local plan = at(full)
+	if plan then
+		return plan
+	end
+	local lo, hi = BotBrain.setHitY(), full
+	if lo >= hi or at(lo) == nil then
+		return nil
+	end
+	-- the reachable heights over one point at one flight time are an interval (the launch is linear in the target)
+	for _ = 1, BotBrain.TEMPO_BISECT do
+		local mid = (lo + hi) / 2
+		if at(mid) then
+			lo = mid
+		else
+			hi = mid
+		end
+	end
+	return at(math.max(lo - Config.Ball.Diameter / 2, BotBrain.setHitY()))
+end
+
 -- R-148: the touch power the server will build `setter`'s Set at, contact at game time `tc`: the client's guess
 -- (TouchMath.predictTouchPower, SpendForTouch x Zone power) from the bot's visible stamina and replicated Zone end.
 -- An exhausted setter plans at Stamina.ExhaustedPowerMultiplier (fewer reachable tempos, never a short set), a
@@ -3301,18 +3331,38 @@ end
 
 -- Seconds from now until a set from `p` at `t` toward `point` comes down to hitting height (estimated on the real
 -- set path at full power).
--- The height a hitter meets a set at (a half-charged standing jump's hand, 0.3 s up): setArrival's hitting height and
--- the set-by-tempo target's (T-096 part 3).
+-- The height a hitter meets a set at (a half-charged standing jump's hand, 0.3 s up): setArrival's hitting height (the
+-- legacy set) and the floor of the set-by-tempo target (A-116 step 2, BotBrain.tempoTarget).
 function BotBrain.setHitY(): number
 	return BotBrain.STANDING_Y + Tune.get("Spike.HandUp") + BotBrain.rise(BotBrain.launchVy(0.5, false), 0.3)
+end
+
+-- A-116 step 2: the full spike's hand: a full-charge standing jump's hand when a full spike charge (Spike.ChargeTime)
+-- has been held since take-off (18.8 studs at today's Config). The set-by-tempo target (Bot.SetByTempo 1), capped by
+-- the set's reach (BotBrain.tempoTarget).
+function BotBrain.fullHitY(): number
+	return BotBrain.STANDING_Y
+		+ Tune.get("Spike.HandUp")
+		+ BotBrain.rise(BotBrain.launchVy(1, false), Tune.get("Spike.ChargeTime"))
+end
+
+-- A-116 step 2: the time a set path `setTraj` is met at height `hitY`, capped by the set: when its apex is below
+-- `hitY` (Trajectory.timeAtHeight nil), the hitter meets it at its own peak (the apex height - Ball.Diameter / 2, on
+-- the way down), never a made-up time.
+function BotBrain.setMeetTime(setTraj: Trajectory.Trajectory, hitY: number): number
+	local tHit = Trajectory.timeAtHeight(setTraj, hitY)
+	if tHit then
+		return tHit
+	end
+	local ta = Trajectory.apexTime(setTraj)
+	local capped = Trajectory.positionAt(setTraj, ta).Y - Config.Ball.Diameter / 2
+	return Trajectory.timeAtHeight(setTraj, capped) or ta
 end
 
 local function setArrival(w: World, t: number, p: Vector3, point: Vector3, side: number): number
 	local dir, aim = BotBrain.setAim(p, point, side)
 	local setTraj = TouchMath.buildSet(w.traj, t, dir, aim, false, 1)
-	local hitY = BotBrain.setHitY()
-	local tHit = Trajectory.timeAtHeight(setTraj, hitY) or (t + 1)
-	return tHit - w.now
+	return BotBrain.setMeetTime(setTraj, BotBrain.setHitY()) - w.now
 end
 
 -- The hitter and net point for the set: the best set option by expected value (BotTeam.chooseSet), nil if none.
@@ -3334,7 +3384,6 @@ local function chooseSet(
 	local points: { [number]: Vector3 } = {}
 	local plans: { [number]: TempoPlan? } = {} -- T-096 part 3: by index in `options`
 	local byTempo = Tune.get("Bot.SetByTempo") >= 0.5
-	local hitY = BotBrain.setHitY()
 	local r = reactionOf(w)
 	-- A-085: the choice's audit (recording only; nothing here feeds back into the plan)
 	local audit = w.setAudit
@@ -3358,11 +3407,10 @@ local function chooseSet(
 			-- one candidate per tempo (T-096 part 3), or the one legacy set
 			local candidates: { { left: number, plan: TempoPlan? } } = {}
 			if byTempo then
-				local target = Vector3.new(point.X, hitY, point.Z)
-				local tc, contact = BotBrain.setContact(w.traj, w.now, t, p, flat(target) - flat(p))
+				local tc, contact = BotBrain.setContact(w.traj, w.now, t, p, flat(point) - flat(p))
 				local power = BotBrain.setPower(setter, tc) -- R-148: planned at the power the server builds it at
 				for _, tempo in BotTeam.tempoOrder(opt, passError) do
-					local plan = BotBrain.tempoLaunch(contact, target, tempo, power)
+					local plan = BotBrain.tempoTarget(contact, point, tempo, power) -- A-116 step 2
 					if plan then
 						plan.at, plan.power = tc, power
 						table.insert(candidates, { left = tc + plan.flight - w.now, plan = plan })

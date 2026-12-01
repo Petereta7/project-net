@@ -214,6 +214,201 @@ return function(test)
 	)
 
 	test(
+		"A-116 step 2: fullHitY is the full spike's hand from Config (18.79 today), above setHitY",
+		function()
+			local full = BotBrain.fullHitY()
+			-- A-116's hand-solved number (g 196.2, FloatTime 0.49, cut 0.5, Spike.ChargeTime 0.4)
+			expect.near(full, 18.79, 0.01, "full-spike hand")
+			expect.truthy(full > BotBrain.setHitY() + 3, "well above the half-charge hand")
+			expect.near(
+				full,
+				BotBrain.STANDING_Y
+					+ Config.Spike.HandUp
+					+ BotBrain.rise(BotBrain.launchVy(1, false), Config.Spike.ChargeTime),
+				1e-12,
+				"computed from Config through BotBrain"
+			)
+			-- teeth: it follows the spike charge time (a shorter hold meets the ball earlier on the rise: lower)
+			Tune.withOverrides({ ["Spike.ChargeTime"] = 0.2 }, function()
+				expect.truthy(BotBrain.fullHitY() < full - 0.5, "follows Spike.ChargeTime")
+			end)
+		end
+	)
+
+	test(
+		"A-116 step 2 tempoTarget: the full-spike hand where the set reaches it, else the set's reach - Ball.Diameter / 2; never below setHitY, never an option today's height lacks",
+		function()
+			local lowY, fullY = BotBrain.setHitY(), BotBrain.fullHitY()
+			local r = Config.Ball.Diameter / 2
+			local rows, full, cappedRows = 0, 0, 0
+			for _, cz in { -4, 0 } do
+				local contact = Vector3.new(6, 6.5, cz)
+				for _, dz in { 2, 4.5, 8, 12, 18, 24, 28, 31, 34, 40 } do
+					for _, dx in { 0, 4 } do
+						local point = Vector3.new(contact.X + dx, 0, contact.Z + dz)
+						for _, tempo in { "Quick", "Medium", "High" } do
+							for _, power in { 1, Config.Stamina.ExhaustedPowerMultiplier } do
+								local function reach(h: number): boolean
+									return BotBrain.tempoLaunch(
+										contact,
+										Vector3.new(point.X, h, point.Z),
+										tempo,
+										power
+									) ~= nil
+								end
+								local plan = BotBrain.tempoTarget(contact, point, tempo, power)
+								local what = `cz {cz} dz {dz} dx {dx} {tempo} p {power}`
+								-- the option set is exactly today's: reachable at setHitY <=> a target
+								expect.equal(
+									plan ~= nil,
+									reach(lowY),
+									`{what}: an option exactly when today's height has one`
+								)
+								if plan then
+									rows += 1
+									local y = plan.target.Y
+									expect.truthy(
+										plan.target.X == point.X and plan.target.Z == point.Z,
+										`{what}: the hitter's point`
+									)
+									expect.truthy(
+										y >= lowY - 1e-3 and y <= fullY + 1e-3,
+										`{what}: height {y}`
+									)
+									-- the solved set passes it at the tempo at that power
+									local traj = setWith(contact, plan, power)
+									local at = Trajectory.positionAt(traj, T0 + 0.5 + plan.flight)
+									expect.truthy((at - plan.target).Magnitude < POS_EPS, `{what}: on target`)
+									if math.abs(y - fullY) < 1e-3 then -- float32 Vector3
+										full += 1
+									else
+										-- capped only when the full hand is out of reach; then reach - radius, tight to the bisection
+										expect.truthy(
+											not reach(fullY),
+											`{what}: capped only when the full hand is out of reach`
+										)
+										if y > lowY + 1e-3 then
+											cappedRows += 1
+											expect.truthy(
+												reach(y + r - 1e-3),
+												`{what}: the reach is above y + radius`
+											)
+											expect.truthy(not reach(y + r + 1e-3), `{what}: and not more`)
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+			expect.truthy(full >= 20, `targets at the full-spike hand ({full})`)
+			expect.truthy(cappedRows >= 3, `targets capped by the set's reach ({cappedRows})`)
+			print(`    {rows} reachable: full-spike hand {full}, capped {cappedRows}`)
+		end
+	)
+
+	test(
+		"A-116 step 2 tempo reach table at MaxSpeed 56: from the setter target, the full-spike hand at every option x tempo the set reaches; the outside pin at High capped",
+		function()
+			local fullY = BotBrain.fullHitY()
+			for _, side in { 1, -1 } do
+				local s = BotTeam.setterTarget(side)
+				local contact = Vector3.new(s.X, 6.5, s.Z)
+				for _, opt in { "middle", "opposite", "pipe", "outside" } do
+					local point = BotTeam.attackPoint(side, opt, s.Z)
+					for _, tempo in { "Quick", "Medium", "High" } do
+						local plan = BotBrain.tempoTarget(contact, point, tempo)
+						local line = if plan
+							then string.format(
+								"hand %.2f, %.2f of MaxSpeed %.0f",
+								plan.target.Y,
+								TouchMath.setSpeed(plan.charge),
+								Config.Set.MaxSpeed
+							)
+							else "out of reach"
+						if side == 1 then
+							print(
+								string.format(
+									"    [fit] %-8s %-6s %.2f s: %s",
+									opt,
+									tempo,
+									Tune.get("Set.Tempo" .. tempo),
+									line
+								)
+							)
+						end
+						if opt == "outside" or (opt == "opposite" and tempo == "Quick") then
+							if tempo == "High" then
+								expect.truthy(plan ~= nil, `side {side} outside High reachable`)
+								local y = (plan :: BotBrain.TempoPlan).target.Y
+								expect.truthy(
+									y < fullY - 1 and y > BotBrain.setHitY(),
+									`side {side} outside High capped ({y})`
+								)
+							else
+								expect.equal(plan, nil, `side {side} {opt} {tempo}`)
+							end
+						else
+							expect.truthy(plan ~= nil, `side {side} {opt} {tempo} reachable`)
+							expect.near(
+								(plan :: BotBrain.TempoPlan).target.Y,
+								fullY,
+								1e-3,
+								`side {side} {opt} {tempo} at the full hand`
+							)
+						end
+					end
+				end
+			end
+		end
+	)
+
+	test(
+		"A-116 step 2 setMeetTime: a set whose apex is below the hitting height is met at its own peak (apex - radius), not a made-up t + 1",
+		function()
+			local g, k = BallSim.feelFor("Set")
+			local fullY = BotBrain.fullHitY()
+			local lowY = BotBrain.setHitY()
+			local r = Config.Ball.Diameter / 2
+			local rows = 0
+			for _, vy in { 14, 18, 22, 26, 30, 40 } do
+				-- a low quick from 6.5: its apex stays under the full-spike hand
+				local traj = Trajectory.new(Vector3.new(0, 6.5, 0), Vector3.new(0, vy, 20), T0, nil, g, k)
+				local ta = Trajectory.apexTime(traj)
+				local apexY = Trajectory.positionAt(traj, ta).Y
+				if apexY < fullY then
+					rows += 1
+					local t = BotBrain.setMeetTime(traj, fullY)
+					expect.truthy(
+						t >= ta and t < ta + 0.3,
+						`vy {vy}: met just after its apex ({t - ta} s), not t + 1`
+					)
+					expect.near(
+						Trajectory.positionAt(traj, t).Y,
+						apexY - r,
+						1e-3,
+						`vy {vy}: at apex - radius`
+					)
+				end
+				-- a set that reaches the height: the plain descending time
+				if apexY >= lowY then
+					expect.equal(
+						BotBrain.setMeetTime(traj, lowY),
+						Trajectory.timeAtHeight(traj, lowY),
+						`vy {vy}: reaches setHitY`
+					)
+				end
+			end
+			expect.truthy(rows >= 3, `low sets ({rows})`)
+			-- a set with no rise at all (aimed down) still gets a real time
+			local down = Trajectory.new(Vector3.new(0, 10, 0), Vector3.new(0, -5, 20), T0, nil, g, k)
+			local t = BotBrain.setMeetTime(down, fullY)
+			expect.truthy(t >= T0 and t < T0 + 0.5, `aimed down: {t - T0} s`)
+		end
+	)
+
+	test(
 		"R-148 setPower: the setter's real touch power (exhausted, Zone, a Zone that ends before the contact)",
 		function()
 			local cost = Config.Stamina.SetCost
@@ -360,6 +555,8 @@ return function(test)
 			local g, k = BallSim.feelFor("Set")
 			local pending: any = nil
 			local tempoSets, checked, weak, strong = 0, 0, 0, 0
+			local atFull, capped = 0, 0 -- A-116 step 2: target heights
+			local lowY, fullY = BotBrain.setHitY(), BotBrain.fullHitY()
 			local byTempo: { [string]: number } = {}
 			for _, e in events(rec.lines) do
 				if e.ev == "setcontact" then
@@ -394,13 +591,25 @@ return function(test)
 							miss < POS_EPS,
 							`{c.tempo} set at power {ratio} misses its target by {miss}`
 						)
+						-- A-116 step 2: aimed at the full spike's hand, or capped by the set's reach (never below setHitY)
+						local ty = vec(c.setTarget).Y
+						expect.truthy(
+							ty >= lowY - 1e-3 and ty <= fullY + 1e-3,
+							`{c.tempo} target height {ty} outside [{lowY}, {fullY}]`
+						)
+						if math.abs(ty - fullY) < 1e-3 then
+							atFull += 1
+						else
+							capped += 1
+						end
 					end
 				end
 			end
 			expect.truthy(tempoSets > 0, "tempo sets happen")
 			expect.equal(checked, tempoSets, "every tempo set checked at its real power")
+			expect.truthy(atFull > 0, "tempo sets aimed at the full spike's hand")
 			print(
-				`    tempo sets {tempoSets} (quick {byTempo.Quick or 0}, medium {byTempo.Medium or 0}, high {byTempo.High or 0}), {weak} exhausted, {strong} in the Zone`
+				`    tempo sets {tempoSets} (quick {byTempo.Quick or 0}, medium {byTempo.Medium or 0}, high {byTempo.High or 0}), {weak} exhausted, {strong} in the Zone; target at the full-spike hand {atFull}, capped {capped}`
 			)
 		end,
 		{ slow = true }

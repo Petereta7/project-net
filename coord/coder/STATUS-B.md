@@ -732,3 +732,71 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Checks:** `lune run tools/check_all` → PASS all 5 (71 s; affected 16 of 190 specs; 185 passed + 1913 cached = 2098; fingerprint
   225bb777c8ab). rojo build ✓.
 - **Next:** A-116 step 2 (full-spike target height capped by the set).
+
+### T-096 part 3 — A-116 step 2: tempo target = the full spike's hand, capped by the set's reach (Coder B)
+- **What (behind `Bot.SetByTempo`, flag 0 bit-identical):**
+  - `BotBrain.fullHitY()` = standing root + `Spike.HandUp` + the rise of a full-charge standing jump after `Spike.ChargeTime`
+    = **18.79** (A-116's number, computed from Config through BotBrain, no literal).
+  - `BotBrain.tempoTarget(contact, point, tempo, power)` (chooseSet's tempo branch now calls it): the set aimed at the full-spike
+    hand over the hitter's point; if no set at that power passes that high at the tempo's time, the highest it can (bisected,
+    24 steps; the reachable heights over one point at one flight are an interval) **less `Ball.Diameter / 2`**, never below
+    `setHitY` (15.32). An option exists exactly when it did at `setHitY` (no option lost or added; a row checks it).
+  - `BotBrain.setMeetTime(setTraj, hitY)`: setArrival's time on the legacy set. A set whose apex is under the hitting height is met
+    at its own peak (apex − radius, on the way down), not the fake `t + 1`. Flag 0 `--same` stayed IDENTICAL, so the fall-back
+    never fired in the default game; the fix is for correctness only.
+- **Tempo reach table at MaxSpeed 56** (from the setter target, contact y 6.5, power 1; both sides the same):
+  | option | Quick 0.45 s | Medium 0.80 s | High 1.05 s |
+  |---|---|---|---|
+  | middle | 18.79 (44.2) | 18.79 (43.2) | 18.79 (47.8) |
+  | opposite | out of reach | 18.79 (52.7) | 18.79 (53.3) |
+  | pipe | 18.79 (50.1) | 18.79 (45.3) | 18.79 (49.0) |
+  | outside | out of reach | out of reach | **16.44 capped** (55.4) |
+  Hand height (set speed of 56 in brackets). Only the outside pin is capped. At High it reaches 17.19 there; minus the radius
+  that gives 16.44. Step 3 (pin slide / capped fall-back) is the Architect's call on the kill table below: outside × High kill is
+  64.4 % with 14.6 % full charge.
+- **Rows** (`SetByTempo.spec`, 4 new + 1 extended; `SetterCall.spec` updated):
+  - fullHitY = 18.79 ± 0.01, equals the Config formula, follows `Spike.ChargeTime` (override 0.2 → lower).
+  - tempoTarget over 2 contacts × 10 distances × 2 lateral × 3 tempos × power 1 / 0.7 (100 reachable: 68 at the full hand, 18
+    capped above setHitY): option ⇔ today's option, height in [setHitY, fullHitY], round trip on target, capped only when the full
+    hand is out of reach, and the cap is tight (reach at y + r − 1e-3, none at y + r + 1e-3).
+  - Reach table row (above, both sides): outside Quick / Medium out of reach, outside High capped, every other option × tempo at
+    the full hand.
+  - setMeetTime: low sets (apex < 18.79) are met within 0.3 s after the apex at apex − radius; a set that reaches the height gets
+    the plain `timeAtHeight`; an aimed-down set gets a real time.
+  - MatchSim flag 1 (seed 8402): every tempo set's target height is in [setHitY, fullHitY]; 11 at the full hand, 4 capped.
+  - SetterCall's calledPlan row now uses chooseSet's own target. **Quick and Medium approaches start before the set contact**
+    (Medium −0.265 s, full jump charge 1.0). A full-hand target gets a full jump at every tempo. High still starts +0.16 s after
+    the touch: at 1.05 s the full charge fits after it. This closes the deviation from step 1.
+  - **Mutations (each fails its rows):** no cap (option dropped: 2 rows), no radius margin (1), the `t + 1` fall-back back (1),
+    fullHitY at the half-charge hand (3).
+- **Measure** (before = 938aa26's tree, which holds T-127's Block box, in a worktree; after = this tree):
+  - Flag 0: `sim_sweep --matches 8 --phases 4 --same .cache/sweeps/s2/off0` → **IDENTICAL**, 32 sets bit-identical.
+  - Flag 1 vs flag 1 before, 60 × 4 `--metrics-only --against` (before hashes b85e3c56 / bac46928 / da95f873 / 28842cb4, after
+    0ce7f226 / 85828850 / 85d165a5 / 203a630e): side-out 66.4 → **79.3 (+12.9 [11.4, 14.4])**, first-ball side-out 58.1 → **75.1
+    (+17.0 [15.3, 18.7])**, dig 33.7 → 23.2 (−10.5 [−11.6, −9.4]), kill 60.2 → **70.6 (+10.5 [9.4, 11.6])**, pass quality 0.839 →
+    0.837. 0 invariant failures, 0 rejected touches, no missing seeds.
+  - Kill by option × tempo (flag 1, phase 0, 60 matches with logs, before → after):
+    | flag 1 | attacks | kill | dig | block | power | hit y | jump c | full | tau |
+    |---|---|---|---|---|---|---|---|---|---|
+    | middle × Quick | 308 → 268 | 81.8 → 86.9 | 18.2 → 12.7 | 0.0 → 1.1 | 135.7 → 138.5 | 14.54 → 18.26 | 0.11 → 0.69 | 0 → 39.3 % | 0.358 → 0.447 |
+    | middle × Medium | 67 → 89 | 76.1 → 78.7 | 9.0 → 19.1 | 22.4 → 11.2 | 137.6 → 138.2 | 15.74 → 18.87 | 0.46 → 0.64 | 0 → 28.7 % | 0.389 → 0.410 |
+    | opposite × Medium | 862 → 902 | 60.3 → **83.8** | 36.3 → 16.2 | 10.3 → 0.7 | 139.5 → 138.0 | 16.27 → 19.21 | 0.44 → 0.97 | 0 → **95.6 %** | 0.411 → 0.427 |
+    | pipe × Medium | 701 → 414 | 75.3 → 63.8 | 17.7 → 25.6 | 11.4 → 13.5 | 137.2 → 136.0 | 16.25 → 19.25 | 0.44 → 0.88 | 0 → 77.2 % | 0.398 → 0.421 |
+    | outside × Medium | 769 → 851 | 55.1 → 65.9 | 32.8 → 28.4 | 24.6 → 24.1 | 134.5 → 136.6 | 16.17 → 16.50 | 0.43 → 0.49 | 0 → 1.6 % | 0.377 → 0.408 |
+    | opposite × High | 472 → 290 | 60.2 → 75.2 | 29.4 → 16.6 | 11.2 → 16.6 | 137.2 → 139.5 | 16.68 → 19.42 | 0.52 → 0.88 | 10.1 → 77.7 % | 0.404 → 0.469 |
+    | outside × High | 1204 → 1182 | 44.6 → 64.4 | 52.3 → 27.7 | 4.2 → 15.7 | 138.0 → 138.6 | 17.03 → 17.92 | 0.50 → 0.55 | 3.0 → 14.6 % | 0.435 → 0.436 |
+    | pipe × High | 48 → 0 | 79.2 → – | | | | | | | |
+    | total | 4579 → 4151 | 59.8 → **71.2** | 34.0 → 23.2 | 11.2 → 13.0 | 137.1 → 137.5 | 16.40 → 18.15 | 0.45 → 0.70 | 3.6 → **43.6 %** | 0.403 → 0.426 |
+  - Reading: where the set reaches the full-spike hand, the hitter now jumps at full charge and meets the ball about 3 studs higher.
+    At Medium, full-charge share went 0 → 77–96 %, which is what A-116 asked for. Outside × Medium stays at 1.6 % full: from the
+    real set contacts (not the setter target), the outside pin at 0.8 s is mostly capped near setHitY. The pipe moved from High to
+    Medium (48 → 0 High), and its kill fell 75.3 → 63.8 while dig rose. The pipe point is now hit higher and deeper; worth a look
+    in step 3 / A-108's rule, no change here.
+  - `Bot.SetByTempo` stays 0 until A-108's rule is run on this tree (Architect).
+- **Checks:** `lune run tools/check_all` → PASS all 5 (229 s; affected 76 of 195 specs; 776 passed + 1374 cached = 2150; fingerprint
+  7b5ec2d4985b). rojo build ✓. Run after rebasing onto d6d364c (C's T-131 slice 1: length-set hash 04d098c6 unchanged, so the sweeps
+  above, run on 938aa26's tree, still hold). The first run, on b1387bb, failed only C's STATUS-C heading lint from 161ffe6, which C
+  fixed in d6d364c.
+- **Studio:** owed (lane A, flag 1 only, not in the published build): a called Medium hitter starts its full-charge jump before
+  the set touch and meets the ball near 18.8.
+- **Next:** step 3 only if the Architect asks (outside pin capped at 16.44), then check that bots use T-132's spots when it lands.

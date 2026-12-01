@@ -56,8 +56,7 @@ local function call(option: string, tempo: string): (Trajectory.Trajectory, Vect
 	local start = contact + Vector3.new(SIDE * 20, 6, 6)
 	local pass = Trajectory.new(start, BallSim.solveLaunch(start, contact, 0.9, g, k), T0, nil, g, k)
 	local point = BotTeam.attackPoint(SIDE, option, contact.Z)
-	local target = Vector3.new(point.X, BotBrain.setHitY(), point.Z)
-	local plan = BotBrain.tempoLaunch(contact, target, tempo, 1)
+	local plan = BotBrain.tempoTarget(contact, point, tempo, 1) -- A-116 step 2: chooseSet's own target
 	if plan then
 		plan.at, plan.power = T0 + 0.9, 1
 	end
@@ -205,7 +204,7 @@ return function(test)
 	)
 
 	test(
-		"calledPlan: planned before the touch; a Quick approach starts before the set contact; contact at the tempo's time, no earlier than the real-set replan's",
+		"calledPlan: planned before the touch; a Quick / Medium approach starts before the set contact, a full-spike target gets a full jump; contact at the tempo's time, no earlier than the real-set replan's",
 		function()
 			local lead = BotBrain.aimCommitLead(1)
 			local rows = 0
@@ -221,14 +220,20 @@ return function(test)
 						expect.truthy(a ~= nil, `{option} {tempo}: the hitter has a called attack`)
 						local p = a :: BotBrain.AttackPlan
 						rows += 1
-						-- Quick: the approach (run-up, else charge) starts before the set contact. Medium (0.8 s) and High
-						-- (1.05 s) leave room for today's half-charge jump to the tempo height (setHitY) started just after
-						-- the touch (+0.03 / +0.20 s): planned before the touch, timed to the tempo, no need to move early.
-						-- The full-spike target (A-116 step 2) is what needs the early start (STATUS-B).
-						if tempo == "Quick" then
+						-- Quick and Medium: the approach (run-up, else charge) starts before the set contact. A-116 step 2:
+						-- the target is the full spike's hand (BotBrain.fullHitY), so a Medium hitter (0.8 s) charges a
+						-- full jump and has to start before the touch; a High (1.05 s) has room for the full charge after
+						-- it. Wherever the set reaches the full-spike hand, the jump is fully charged.
+						if tempo == "Quick" or tempo == "Medium" then
 							expect.truthy(
 								approachStart(p) < at,
 								`{option} {tempo}: approach starts {approachStart(p) - at} s after the set contact`
+							)
+						end
+						if math.abs(plan.target.Y - BotBrain.fullHitY()) < 1e-9 and tempo ~= "Quick" then
+							expect.truthy(
+								p.charge >= 1 - 1e-9,
+								`{option} {tempo}: jump charge {p.charge} at the full-spike target`
 							)
 						end
 						expect.truthy(
