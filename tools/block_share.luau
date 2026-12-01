@@ -10,6 +10,8 @@
 --               (informational: A-104 counts the over-the-top balls in the share, not on top of it);
 --   * wall      the same test against the ACTIVE wall at the crossing (probe.wallNet: the boxes really up then);
 --   * stopped   the next accepted touch is the defending team's Block.
+--   * spans     how many claimed spans hold the crossing (A-114: s_k = P(stopped | inside k spans), k = 1 / 2 / 3+, with a
+--               95 % bootstrap CI that resamples whole logs (sets), 2000 draws, fixed seed).
 -- BlockStopShare = stopped / inside (claimed). Also prints, per arm, A-103's confound check: kill % (kill + tool) of
 -- the spikes with 1 vs 2+ blockers up at contact (probe.jumpers), split by the spike's speed third (v0 magnitude; the
 -- cut points from all arms pooled).
@@ -76,6 +78,8 @@ end
 type Row = {
 	claimed: number,
 	inside: boolean,
+	spans: number,
+	file: number,
 	under: boolean,
 	wallIn: boolean,
 	stopped: boolean,
@@ -84,7 +88,7 @@ type Row = {
 	outcome: string, -- kill / tool / stuff / blockPlayed / dug / error
 }
 
-local function finish(seq: { any }, point: any, rows: { Row })
+local function finish(seq: { any }, point: any, rows: { Row }, file: number)
 	local touches: { any } = {}
 	for _, x in seq do
 		if x.ev == "touch" then
@@ -129,7 +133,7 @@ local function finish(seq: { any }, point: any, rows: { Row })
 			roots[d.id] = vec(d.pos)
 		end
 		local nz, ny = probe.netZ :: number, probe.netY :: number
-		local claimed, inside, top = 0, false, -math.huge
+		local claimed, inside, spans, top = 0, false, 0, -math.huge
 		for _, m in probe.defMotion or {} do
 			local root = roots[m.id]
 			if m.task == "block" and root then
@@ -138,6 +142,7 @@ local function finish(seq: { any }, point: any, rows: { Row })
 				top = math.max(top, t)
 				if nz >= z0 and nz <= z1 then
 					inside = true
+					spans += 1
 				end
 			end
 		end
@@ -145,6 +150,8 @@ local function finish(seq: { any }, point: any, rows: { Row })
 		table.insert(rows, {
 			claimed = claimed,
 			inside = inside,
+			spans = spans,
+			file = file,
 			under = inside and ny <= top + R,
 			wallIn = w ~= nil and nz >= w.zmin - R and nz <= w.zmax + R,
 			stopped = nx ~= nil and nx.kind == "Block" and nx.team ~= atk.team,
@@ -160,13 +167,13 @@ for _, arg in process.args do
 	local files: { string } = {}
 	collect(arg, files)
 	local rows: { Row } = {}
-	for _, path in files do
+	for fileIndex, path in files do
 		local seq: { any } = {}
 		local point: any = nil
 		local live = false
 		local function flush()
 			if live then
-				finish(seq, point, rows)
+				finish(seq, point, rows, fileIndex)
 			end
 			seq, point, live = {}, nil, false
 		end
@@ -250,6 +257,75 @@ for _, arm in arms do
 			under
 		)} % | {over} / {pct(stopO, over)} % | {wall} / {pct(stopW, wall)} % | {stopOut} |`
 	)
+end
+
+-- A-114: the stop share by how many claimed spans hold the crossing, with a bootstrap CI over whole logs.
+local function bootCI(arm: { rows: { Row }, files: number }, want: (Row) -> boolean): (number, number)
+	local perFile: { { n: number, s: number } } = {}
+	for f = 1, arm.files do
+		perFile[f] = { n = 0, s = 0 }
+	end
+	for _, r in arm.rows do
+		if want(r) then
+			local c = perFile[r.file]
+			c.n += 1
+			c.s += if r.stopped then 1 else 0
+		end
+	end
+	math.randomseed(114)
+	local draws: { number } = {}
+	for _ = 1, 2000 do
+		local n, s = 0, 0
+		for _ = 1, arm.files do
+			local c = perFile[math.random(1, arm.files)]
+			n += c.n
+			s += c.s
+		end
+		if n > 0 then
+			table.insert(draws, s / n)
+		end
+	end
+	table.sort(draws)
+	if #draws == 0 then
+		return 0 / 0, 0 / 0
+	end
+	return draws[math.max(1, math.floor(0.025 * #draws + 0.5))],
+		draws[math.max(1, math.floor(0.975 * #draws + 0.5))]
+end
+print("")
+print(
+	"A-114: stop share s_k by the number of claimed spans holding the crossing (95 % CI: bootstrap over logs)"
+)
+print("| arm | spans | n | stopped | share | 95 % CI |")
+print("|---|---|---|---|---|---|")
+for _, arm in arms do
+	for _, k in { 1, 2, 3, -1, -2 } do
+		local function want(r: Row): boolean
+			if k == -1 then
+				return r.spans >= 1
+			elseif k == -2 then
+				return r.spans >= 2
+			elseif k == 3 then
+				return r.spans >= 3
+			end
+			return r.spans == k
+		end
+		local n, st = 0, 0
+		for _, r in arm.rows do
+			if want(r) then
+				n += 1
+				st += if r.stopped then 1 else 0
+			end
+		end
+		local lo, hi = bootCI(arm, want)
+		local label = if k == -1 then ">= 1" elseif k == -2 then ">= 2" elseif k == 3 then "3+" else tostring(k)
+		print(
+			`| {arm.name} | {label} | {n} | {st} | {pct(st, n)} % | {string.format("%.1f", 100 * lo)} – {string.format(
+				"%.1f",
+				100 * hi
+			)} % |`
+		)
+	end
 end
 
 print("")

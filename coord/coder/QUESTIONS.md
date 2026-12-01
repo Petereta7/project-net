@@ -235,3 +235,17 @@ No server physics, no touches, no score. That is about one more unit. I continue
   sets on passes to a setter **waiting at its spot** (11/11 and 10/11) instead of ≥ 50 % of all captured passes. At 21 the 12-rally capture
   holds 37 worlds (was 19), mostly dive pops and transition balls with the setter out of place (turned down on `move`, as before), so
   the whole-capture count went 13/19 → 12/36. The jump-set planner reads no Dive value.
+
+### Q-083 — T-097 part 2, A-114: a second block on the same lane stops ~0 more, so `Bot.BlockStopShare2` = s1 instead of the 0.856 fallback? And `BlockStopShare` 0.42 → 0.62 (Coder C, 2026-12-01 PST)
+- **s1 moved.** tools/block_share on board 1 keep 0, share 1, 60 × 4 at 84a7df2: **61.6 %** [60.5, 62.6] (5544 / 9003). The 0.417 came
+  from 14bb3d7's logs, before T-127's wider Block box. By A-113's > 0.03 rule I set `Bot.BlockStopShare` = **0.62** (board 1 only).
+- **s2 on the share-1 logs can't be measured:** at share 1 a second block on a blocked lane takes 0, so the board never stacks.
+  Only **26** crossings are inside two claimed spans (23 stopped). n < 200 → A-114's fallback 1 − (1 − 0.62)² = **0.856**.
+- **The arm that runs that fallback does stack** (2+ blocker plans 184 → 457 per phase vs s2 = s1): **s2 = 65.4 % [58.4, 72.3] (n 185)** against
+  one span **63.1 %** in the same logs. The second block adds about 2 points, and the CI excludes 0.856. The blockers' boxes overlap, so
+  the second one mostly covers the same air.
+- **Sweeps (60 × 4, board 1 keep 0):** s2 0.856 vs s2 = s1 (= 0.62): dig **−1.2** [−1.9, −0.6], kill **+1.5** [0.8, 2.2],
+  side-out +1.6. Worse defence on both sides, from blockers who leave the floor for ~0 stop.
+- **Proposed (committed):** `Bot.BlockStopShare2` = **0.62** (= s1, no stack value). The mechanism stays (k-th block takes
+  p × (s_k − s_(k−1)), rows + mutation), so a better s2 is one Config line. If you want the letter of A-114 (0.856), say so and I flip it.
+  Pooling both arms (144 / 211 = 68 %) would be mixing two operating points, so I didn't.

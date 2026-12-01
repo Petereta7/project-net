@@ -3,6 +3,8 @@
 -- CallDelay on plan changes only (never 2x for a conflict), hysteresis, locking at the hitter's commit, re-auction on a
 -- new trajectory, humans as fixed claims, the cross-team guard, and 1000 random boards that settle. A-103 (b): a block
 -- claim takes Bot.BlockStopShare of a cell, the rest stays open for one digger behind it (share 1 = slice 2b's claims).
+-- A-114: stacked blocks: the k-th block on a cell takes p x (s_k - s_(k-1)) (s_2 = Bot.BlockStopShare2, a third takes
+-- nothing), a dig under k blocks p x (1 - s_k); BlockStopShare2 = BlockStopShare = 38accc9's claims exactly.
 
 local Tune = require("../src/shared/Tune")
 local TeamIntent = require("../src/shared/TeamIntent")
@@ -159,7 +161,8 @@ return function(test)
 	test(
 		"A-103 (b): no second block on a lane, a dig ahead leaves no block share, a digger behind a block never yields",
 		function()
-			Tune.withOverrides({ ["Bot.BlockStopShare"] = 0.42 }, function()
+			-- BlockStopShare2 = BlockStopShare: a second block adds nothing (38accc9; A-114's stacked takes are below).
+			Tune.withOverrides({ ["Bot.BlockStopShare"] = 0.42, ["Bot.BlockStopShare2"] = 0.42 }, function()
 				-- Two blockers on one lane: the second takes nothing there and falls to its other option.
 				local b = board(scene())
 				local ms = {
@@ -190,6 +193,179 @@ return function(test)
 				expect.equal(cellOf(c3[3]), "line")
 				expect.equal(#b3.yields, 0)
 			end)
+		end
+	)
+
+	test(
+		"A-114: stacked blocks: the 2nd block takes p x (s2 - s1), a 3rd nothing, a dig under two takes p x (1 - s2)",
+		function()
+			local s1, s2 = 0.42, 0.664
+			Tune.withOverrides({ ["Bot.BlockStopShare"] = s1, ["Bot.BlockStopShare2"] = s2 }, function()
+				local function blocker(id: number, arrival: number): TeamIntent.Member
+					return bot(id, arrival, {
+						{ key = "block:a", kind = "block", area = { LINE } },
+						{ key = "block:c", kind = "block", area = { TIP } },
+					})
+				end
+				local b = board(scene())
+				local ms = {
+					blocker(1, 0.2),
+					blocker(2, 0.3),
+					blocker(6, 0.35),
+					bot(3, 0.5, { { key = "cover:1", kind = "cover", area = { LINE } } }),
+				}
+				local c = TeamIntent.pass(b, "A", ms, 0, always)
+				expect.equal(cellOf(c[1]), "line")
+				expect.near(c[1].gain, 0.25 * s1, 1e-9, "the first block takes p x s1")
+				-- 0.25 x 0.244 = 0.061 > the tip's 0.1 x 0.42 = 0.042: the second blocker stacks on the line.
+				expect.equal(cellOf(c[2]), "line", "a second block on the line")
+				expect.near(c[2].gain, 0.25 * (s2 - s1), 1e-9, "the second block takes p x (s2 - s1)")
+				expect.equal(cellOf(c[6]), "tip", "a third block on the line takes nothing")
+				expect.near(c[6].gain, 0.1 * s1, 1e-9)
+				expect.equal(cellOf(c[3]), "line", "a digger behind the double block")
+				expect.near(c[3].gain, 0.25 * (1 - s2), 1e-9, "the dig under two blocks takes p x (1 - s2)")
+				local cov, over = TeamIntent.coverage(b, 0)
+				expect.near(
+					cov,
+					0.25 + 0.1 * s1,
+					1e-9,
+					"line: 2 blocks + a dig = the whole lane; tip: one block"
+				)
+				expect.equal(over, 0, "two blocks that both add are no overlap")
+				-- Without the digger: the line counts s2 of its mass.
+				local b2 = board(scene())
+				TeamIntent.pass(b2, "A", { blocker(1, 0.2), blocker(2, 0.3) }, 0, always)
+				local cov2, over2 = TeamIntent.coverage(b2, 0)
+				expect.near(cov2, 0.25 * s2, 1e-9)
+				expect.equal(over2, 0)
+				-- s2 too small for the stack (0.25 x (s2 - s1) < the tip's 0.042): the second goes to the tip instead.
+				local c3 = Tune.withOverrides({ ["Bot.BlockStopShare2"] = 0.55 }, function()
+					return TeamIntent.pass(
+						board(scene()),
+						"A",
+						{ blocker(1, 0.2), blocker(2, 0.3) },
+						0,
+						always
+					)
+				end)
+				expect.equal(cellOf(c3[2]), "tip")
+				-- A clamped s2 below s1 reads as s1 (a second block never undoes the first).
+				local c4 = Tune.withOverrides({ ["Bot.BlockStopShare2"] = 0.1 }, function()
+					return TeamIntent.pass(
+						board(scene()),
+						"A",
+						{ blocker(1, 0.2), blocker(2, 0.3) },
+						0,
+						always
+					)
+				end)
+				expect.equal(cellOf(c4[2]), "tip")
+				expect.near(c4[1].gain, 0.25 * s1, 1e-9)
+			end)
+		end
+	)
+
+	test("A-114: the take table by k; three blocks on a lane are overlap", function()
+		local s1, s2 = 0.42, 0.664
+		local shares = { 0, s1, s2 }
+		local p = 0.3
+		-- { blocks ahead, dug ahead, kind, take }
+		local rows: { { any } } = {
+			{ 0, false, "block", p * s1 },
+			{ 1, false, "block", p * (s2 - s1) },
+			{ 2, false, "block", 0 },
+			{ 3, false, "block", 0 },
+			{ 0, false, "cover", p },
+			{ 1, false, "cover", p * (1 - s1) },
+			{ 2, false, "cover", p * (1 - s2) },
+			{ 3, false, "cover", p * (1 - s2) },
+			{ 0, true, "block", 0 },
+			{ 2, true, "cover", 0 },
+		}
+		for _, r in rows do
+			local got = TeamIntent.takeOf(r[1], r[2], p, r[3], shares)
+			expect.near(got, r[4], 1e-12, `take: {r[1]} blocks, dug {r[2]}, {r[3]}`)
+		end
+		Tune.withOverrides({ ["Bot.BlockStopShare"] = s1, ["Bot.BlockStopShare2"] = s2 }, function()
+			local b = board(scene())
+			local function only(id: number, arrival: number): TeamIntent.Member
+				local o: TeamIntent.Option = { key = "block:a", kind = "block", area = { LINE } }
+				local m = bot(id, arrival, { o })
+				-- A human's claim is posted as is (bots fill around it), so three humans put three blocks on the line.
+				m.human = true
+				m.claim = o
+				return m
+			end
+			TeamIntent.pass(b, "A", { only(1, 0.1), only(2, 0.2), only(6, 0.3) }, 0, always)
+			local cov, over = TeamIntent.coverage(b, 0)
+			expect.near(cov, 0.25 * s2, 1e-9, "three blocks stop s2, not more")
+			expect.near(over, 1, 1e-9, "the third block adds nothing: overlap")
+		end)
+	end)
+
+	test(
+		"A-114 mutation: BlockStopShare2 = BlockStopShare reproduces 38accc9's takes and claims exactly",
+		function()
+			-- 38accc9's take: a dig ahead -> 0; a block: p x s1 on a cell no block holds, else 0; a dig: p x (1 - s1) under
+			-- any block, else p.
+			local function old(blocks: number, dug: boolean, p: number, kind: string, s1: number): number
+				if dug then
+					return 0
+				end
+				if kind == "block" then
+					return if blocks > 0 then 0 else p * s1
+				end
+				return if blocks > 0 then p * (1 - s1) else p
+			end
+			local rnd = lcg(114)
+			for _ = 1, 2000 do
+				local s1 = rnd()
+				local p = rnd()
+				local blocks = math.floor(rnd() * 4)
+				local dug = rnd() < 0.3
+				local kind: TeamIntent.Kind = if rnd() < 0.5 then "block" else "cover"
+				local got = TeamIntent.takeOf(blocks, dug, p, kind, { 0, s1, s1 })
+				expect.near(got, old(blocks, dug, p, kind, s1), 1e-12)
+			end
+			-- Whole boards: random members (block + cover options on random lanes); s2 below s1 clamps to s1, so it gives
+			-- the same claims as s2 = s1; and with s2 > s1 at least one board differs (the rows see the stack).
+			local differs = 0
+			for seed = 1, 200 do
+				local function members(): { TeamIntent.Member }
+					local r2 = lcg(seed * 7 + 1)
+					local ms: { TeamIntent.Member } = {}
+					for id = 1, 6 do
+						local opts: { TeamIntent.Option } = {}
+						for k = 1, 3 do
+							local kind: TeamIntent.Kind = if r2() < 0.5 then "block" else "cover"
+							local area = { 1 + math.floor(r2() * 6), 1 + math.floor(r2() * 6) }
+							table.insert(opts, { key = `{kind}:{k}`, kind = kind, area = area })
+						end
+						table.insert(ms, bot(id, r2(), opts))
+					end
+					return ms
+				end
+				local s1 = 0.2 + 0.6 * lcg(seed)()
+				local function claimsAt(s2: number): string
+					return Tune.withOverrides(
+						{ ["Bot.BlockStopShare"] = s1, ["Bot.BlockStopShare2"] = s2 },
+						function()
+							local c = TeamIntent.pass(board(scene()), "A", members(), 0, always, seed)
+							local out = {}
+							for id = 1, 6 do
+								table.insert(out, `{id}:{if c[id] then c[id].key else "-"}:{cellOf(c[id])}`)
+							end
+							return table.concat(out, " ")
+						end
+					)
+				end
+				local base = claimsAt(s1)
+				expect.equal(claimsAt(0), base, `seed {seed}`)
+				if claimsAt(1) ~= base then
+					differs += 1
+				end
+			end
+			expect.truthy(differs > 0, "s2 = 1 never changed a random board")
 		end
 	)
 

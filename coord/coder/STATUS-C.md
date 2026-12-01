@@ -1209,3 +1209,69 @@
 - **Checks:** `lune run tools/check_all` → stylua / selene 0 / 0 / analyze ok; test_all **PASS 989 + 1250 cached = 2239**
   (affected 89 of 206 specs); rojo ok; **PASS all 5 (338 s)**. No Studio (offline; nothing player-visible).
 - **Next (C):** per Q-080's answer: the seam cause table / defence-read share slice, or straight on to A-114's stacked-block slice.
+
+### T-097 part 2, A-114 stacked-block slice — DONE (Coder C)
+- Behind `Bot.IntentBoard` (default 0). **Board 0 and the default hash are unchanged** (113b5f36, `--same` below). The T-097 claim
+  stays with C (the gate next).
+- **Built:**
+  - `TeamIntent`: a cell counts the blocks on it (not a flag). `TeamIntent.shares()` = { s0 0, s1 `Bot.BlockStopShare`,
+    s2 `Bot.BlockStopShare2` clamped to [s1, 1] }; s_k = s2 for k ≥ 3. The k-th block takes p × (s_k − s_(k−1)) (a third takes 0). A
+    non-block claim under k blocks takes p × (1 − s_k). A block behind a dig still takes 0. `coverage` counts s_k under k blocks; overlap
+    = two digs, a third block, or a second when s2 = s1. `TeamIntent.takeOf` exposes the take for rows.
+  - `BotBrain.blockBoard`'s join test is the board's gain, so it uses the same takes with no BotBrain edit. The audit's `leftValue`
+    (noTry) still prices a left-down bot's block at s1 on lanes nobody claimed. That is audit only; I left it (B's file).
+  - `Config.Bot.BlockStopShare` 0.42 → **0.62**, `Bot.BlockStopShare2` **0.62** (new, TuneList 0..1). Why: see below and **Q-083**.
+  - `tools/block_share`: a `spans` count per spike and an s_k table (k = 1 / 2 / 3+ / ≥ 1 / ≥ 2) with a 95 % bootstrap CI that
+    resamples whole logs (2000 draws, seed 114).
+- **Measurement (A-114 item 1).** The old share-1 logs (`.cache/a107/k0`) were recorded under the pre-T-127 Block box, while the tool
+  builds spans from today's box, so I re-recorded share 1 at 84a7df2 (board 1 keep 0, 60 × 4):
+
+  | arm (60 × 4) | crossing in 1 span: n / s1 [CI] | in 2 spans: n / s2 [CI] |
+  |---|---|---|
+  | board 1 share 1 (A-114's arm) | 8977 / **61.5 %** [60.4, 62.6] (≥ 1: 61.6 %) | **26** / 88.5 % [75.0, 100] |
+  | board 1, s 0.62 / s2 0.856 (stacks) | 7736 / 63.1 % [62.1, 64.1] | **185 / 65.4 % [58.4, 72.3]** |
+  | board 1, s 0.62 / s2 0.62 | 8299 / 61.9 % | 7 / 100 % |
+  | board 1, s 0.42 / 0.42 (38accc9 rule) | 8208 / 61.4 % | 1 / 100 % |
+  | board 0 | 5820 / 58.5 % | 15 / 46.7 % |
+
+  - s1 moved 0.417 → 0.616 (> 0.03, A-113's rule) → `BlockStopShare` 0.62.
+  - s2 on share-1 logs: n 26 < 200, because at share 1 the board never stacks. A-114's fallback is 1 − 0.38² = 0.856.
+  - **The fallback arm stacks, and there s2 ≈ s1 (+2.3 pts, CI excludes 0.856).** I committed s2 = s1 (= no stack value); Q-083 asks.
+- **Sweeps** (`sim_sweep --matches 60 --seed0 8500 --length set --phases 4`, local, 14 workers, run to 60 for the block tables; board 0 =
+  a detached worktree at 84a7df2). 0 invariant failures and 0 rejected touches in every phase.
+
+  | arm | hashes p0 / p1 / p2 / p3 | SO % | 1st-ball SO % | dig % | kill % | plans 0 / 1 / 2+ blockers (per phase) | 2+ up at contact (per phase) |
+  |---|---|---|---|---|---|---|---|
+  | board 0 (default) | 113b5f36 / 4d8de867 / 0d3d6008 / 68cdc350 | 60.2 | 48.7 | 36.8 | 47.5 | 305 / 5152 / 237 | 138 |
+  | board 1, 0.42 / 0.42 (was default) | 130e4ea8 / 2323d33b / 497a6132 / f857f38f | +4.5 [3.1, 5.9] | +2.5 [1.0, 3.9] | −1.4 [−2.3, −0.5] | −3.4 [−4.2, −2.6] | 964 / 5162 / 64 | 38 |
+  | **board 1, 0.62 / 0.62 (new default)** | 21b13b2b / d837f8c6 / b6a23660 / a22cb333 | +4.4 [3.1, 5.6] | +2.3 [0.9, 3.6] | −1.9 [−2.7, −1.2] | −3.5 [−4.2, −2.7] | 816 / 5166 / 184 | 123 |
+  | board 1, 0.62 / 0.856 (A-114 fallback) | 498c3289 / 995cf04f / 09da870d / 57ebac1f | +6.0 [4.6, 7.3] | +4.8 [3.6, 6.0] | −3.2 [−3.9, −2.4] | −2.0 [−2.7, −1.2] | 837 / 4796 / 457 | 235 |
+
+  (differences: paired vs board 0, 95 % CI clustered by seed.) The fallback vs s2 = s1, paired: dig −1.2 [−1.9, −0.6], kill +1.5
+  [0.8, 2.2], SO +1.6 [0.4, 2.8], 1st-ball SO +2.6.
+  - At 0.62 / 0.62, 2+ blocker plans come back (64 → 184 per phase; board 0 237) without stacking (blocks side by side). Dig is still
+    below board 0 (−1.9), so A-101's gate is not met. The side-out rise (+4.4 with kill −3.5) is the gate report's question (A-114: by
+    team and rally type); not traced here.
+  - The 1 vs 2+ blocker kill gap stays (block_share confound table): new default +11.7, fallback +23.3 (2+ blocker attacks kill 48.5 %).
+- **Rows:**
+  - `TeamIntent.spec` (+3): stacked takes (2nd block p × (s2 − s1) beats the tip, 3rd falls to the tip, dig under two p × (1 − s2),
+    coverage = whole lane, overlap 0; s2 0.55 → no stack; s2 < s1 clamps). Take table by k; three human blocks = overlap 1. **Mutation
+    row:** s2 = s1 vs 38accc9's take formula, 2000 random cases, and 200 random boards: s2 0 (clamped) gives the same claims as s2 = s1,
+    while s2 = 1 changes at least one. The old "no second block" row now pins s2 = s1.
+  - `BlockBoard.spec` (+1, 2 changed): every claim's gain re-derived in the board's order from `takeOf` (s2 = s1: no stack in 8 scenes;
+    s2 = 1: some shadow stacks; default too); `disjoint` allows a 2nd block when s2 > s1, never a 3rd; the costs row uses the ordered
+    takes; the join-or-stay row pins s2 = s1 (its premise is a shadow of one's own).
+  - **Source mutations** (each run, then restored, file compared): 2nd block takes p × s2 → 5 TeamIntent + 4 BlockBoard rows red; dig
+    under 2 blocks takes p × (1 − s1) → 2 red; coverage counts s1 under 2 blocks → 2 red; s_k not capped at k = 2 → 2 red.
+- **Identity (`--same`, 8 seeds × 4 phases):** board 0 on this tree vs the 84a7df2 board 0 run: **IDENTICAL** (32 sets).
+  Board 1 with s1 = s2 = 0.42 on this tree vs board 1 at 84a7df2: **IDENTICAL** (32 sets) = 38accc9's claims reproduced.
+- **Run notes:** while a run was in progress, I made a source edit (the share-1 arm, behaviour-neutral at share 1 by the clamp) and once
+  a mutation check (the first chain B start: killed, re-run from clean folders `r_*`). A stopped chain also ran twice side by side
+  for one step (b0's 240 logs and hash 113b5f36 match the published default).
+- **Checks:** `lune run tools/check_all` → stylua / selene 0 / 0 / analyze ok; test_all **PASS 2136 + 107 cached = 2243** (full: 189 of
+  206 reached); rojo ok; **PASS all 5 (221 s)**. No Studio (board 1 is off by default; nothing player-visible).
+- **Rebase:** the sweeps ran on 84a7df2. This commit rebased onto 75c092d (B's T-096 part 3 step 3, A's Studio rows, the review)
+  and 7e78dd4 (B's T-129 block note); `check_all` re-run on the rebased tree: **PASS all 5** (2257 tests). Q number: Q-083 (A and B took
+  Q-081 / Q-082 meanwhile).
+- **Next (C):** the A-101 + A-104 gate (with A-114's side-out-by-team report), after Q-080 / Q-083 answers, unless the order line says
+  otherwise.

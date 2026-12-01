@@ -12,9 +12,11 @@
 --   * reach: a "front-row" bot that can't reach the net in time gets no block option;
 --   * mirror: the other pin gives the same blockers, kinds and shares with the spots mirrored (nothing hard-wired);
 --   * a human front-row player: never given a block, and no bot claims a lane the human covers;
---   * costs and gates: a block claim's gain = its lanes x Bot.BlockStopShare - Bot.MinBlockValue (the jump's cost), a
---     dig's = its lanes (a lane under a block: its rest); every
+--   * costs and gates: a block claim's gain = its take of its lanes (A-114: s_k - s_(k-1) for the k-th block on a lane)
+--     - Bot.MinBlockValue (the jump's cost), a dig's = its lanes (under k blocks: p x (1 - s_k)); every
 --     lane a bot digs passes BotBrain.canDig, and a bot out of reach of every lane claims none;
+--   * A-114: the join test runs on the stacked takes (each claim's gain re-derived in the board's order); s2 = s1 stacks
+--     no block, s2 = 1 stacks one somewhere; no lane under a third block;
 --   * deterministic: the same scene twice = the same claims.
 
 local BallSim = require("../src/shared/BallSim")
@@ -194,16 +196,64 @@ end
 local function disjoint(s: Scene, what: string): ({ [number]: number }, { [number]: number })
 	local owner: { [number]: number } = {}
 	local blockOwner: { [number]: number } = {}
+	-- A-114: a second block may stack on a lane when it adds (s2 > s1); a third never.
+	local shares = TeamIntent.shares()
+	local maxBlocks = if TeamIntent.stopShare(shares, 2) > TeamIntent.stopShare(shares, 1) + 1e-9
+		then 2
+		else 1
+	local nBlocks: { [number]: number } = {}
 	for id, c in TeamIntent.claims(s.board) do
-		local into = if c.kind == "block" then blockOwner else owner
 		for _, i in c.area do
-			expect.truthy(into[i] == nil, `{what}: lane {i} claimed by {into[i]} and {id} ({c.kind})`)
-			into[i] = id
+			if c.kind == "block" then
+				nBlocks[i] = (nBlocks[i] or 0) + 1
+				expect.truthy(
+					nBlocks[i] <= maxBlocks,
+					`{what}: lane {i} under {nBlocks[i]} blocks (last {id})`
+				)
+				blockOwner[i] = blockOwner[i] or id
+			else
+				expect.truthy(owner[i] == nil, `{what}: lane {i} claimed by {owner[i]} and {id} ({c.kind})`)
+				owner[i] = id
+			end
 		end
 	end
 	local _, overlap = TeamIntent.coverage(s.board, s.w.now)
 	expect.equal(overlap, 0, `{what}: overlap`)
 	return owner, blockOwner
+end
+
+-- A-114: each claim's gain (block: minus Bot.MinBlockValue, the jump's cost), re-derived in the board's order from the claims ahead of it (TeamIntent.takeOf); returns how many lanes a second block stacked on.
+local function checkGains(s: Scene, shares: TeamIntent.Shares, what: string): number
+	local minV = Tune.get("Bot.MinBlockValue")
+	local claims = TeamIntent.claims(s.board)
+	local blocksOn: { [number]: number } = {}
+	local dug: { [number]: boolean } = {}
+	local stacked = 0
+	for _, id in s.board.order :: { number } do
+		local c = claims[id]
+		if c and not c.human and (c.kind == "block" or c.kind == "cover") then
+			local mass = 0
+			for _, i in c.area do
+				mass += TeamIntent.takeOf(blocksOn[i] or 0, dug[i] == true, s.lanes[i].p, c.kind, shares)
+			end
+			local cost = if c.kind == "block" then minV else 0
+			expect.near(c.gain, mass - cost, 1e-9, `{what}: claim {id} ({c.kind}) gain`)
+		end
+		if c then
+			for _, i in c.area do
+				if c.kind == "block" then
+					blocksOn[i] = (blocksOn[i] or 0) + 1
+					if blocksOn[i] == 2 then
+						stacked += 1
+					end
+					expect.truthy(blocksOn[i] <= 2, `{what}: lane {i} under a third block`)
+				else
+					dug[i] = true
+				end
+			end
+		end
+	end
+	return stacked
 end
 
 return function(test)
@@ -263,37 +313,40 @@ return function(test)
 	)
 
 	test("join or stay back by the shadow's marginal share, not by role", function()
-		local s = scene(world(1, { 5, 10, 15 }))
-		local mainId = s.picks[1].b.id
-		expect.truthy(s.stayBack >= 1, "a front-row bot with a block option stayed back")
-		local claims = TeamIntent.claims(s.board)
-		local back: { number } = {}
-		for _, id in { 11, 12, 13 } do
-			local c = claims[id]
-			if id ~= mainId and c and c.kind == "cover" and s.left[id] ~= nil then
-				table.insert(back, id)
+		-- A-114: no stacked block here (s2 = s1), so "join" means a shadow of its own; the stacked join is its own row.
+		Tune.withOverrides({ ["Bot.BlockStopShare2"] = Config.Bot.BlockStopShare }, function()
+			local s = scene(world(1, { 5, 10, 15 }))
+			local mainId = s.picks[1].b.id
+			expect.truthy(s.stayBack >= 1, "a front-row bot with a block option stayed back")
+			local claims = TeamIntent.claims(s.board)
+			local back: { number } = {}
+			for _, id in { 11, 12, 13 } do
+				local c = claims[id]
+				if id ~= mainId and c and c.kind == "cover" and s.left[id] ~= nil then
+					table.insert(back, id)
+				end
 			end
-		end
-		expect.truthy(#back >= 1, "the bot that stayed back digs")
-		-- The first blocker taken away (busy): its lanes are open again, so a bot that stayed back goes up.
-		local w2 = world(1, { 5, 10, 15 })
-		for _, b in w2.bots do
-			if b.id == mainId then
-				b.busy = true
+			expect.truthy(#back >= 1, "the bot that stayed back digs")
+			-- The first blocker taken away (busy): its lanes are open again, so a bot that stayed back goes up.
+			local w2 = world(1, { 5, 10, 15 })
+			for _, b in w2.bots do
+				if b.id == mainId then
+					b.busy = true
+				end
 			end
-		end
-		local s2 = scene(w2)
-		expect.truthy(#s2.picks >= 1, "someone blocks")
-		local ids: { [number]: boolean } = {}
-		for _, pk in s2.picks do
-			ids[pk.b.id] = true
-		end
-		expect.equal(ids[mainId], nil)
-		local any = false
-		for _, id in back do
-			any = any or ids[id] == true
-		end
-		expect.truthy(any, "a bot that stayed back now goes up")
+			local s2 = scene(w2)
+			expect.truthy(#s2.picks >= 1, "someone blocks")
+			local ids: { [number]: boolean } = {}
+			for _, pk in s2.picks do
+				ids[pk.b.id] = true
+			end
+			expect.equal(ids[mainId], nil)
+			local any = false
+			for _, id in back do
+				any = any or ids[id] == true
+			end
+			expect.truthy(any, "a bot that stayed back now goes up")
+		end)
 	end)
 
 	test("the rules cap: a cap of 1 -> one block, the bot past the cap re-bids a dig", function()
@@ -372,8 +425,6 @@ return function(test)
 	test(
 		"costs and gates: a block claim pays MinBlockValue; every dug lane passes the dig reach gate",
 		function()
-			local minV = Tune.get("Bot.MinBlockValue")
-			local share = Tune.get("Bot.BlockStopShare")
 			local blocksSeen, digsSeen, gated = 0, 0, 0
 			for k, fz in { { 5, 10, 15 }, { -10, 0, 10 }, { 0, 8, 12 }, { 5, 10, 15 } } do
 				local wk = world(1, fz)
@@ -393,30 +444,14 @@ return function(test)
 				for _, b in s.w.bots do
 					byId[b.id] = b
 				end
-				local _, blockOwner = disjoint(s, `costs {k}`)
+				disjoint(s, `costs {k}`)
+				-- A-114: every claim's gain from the stacked takes in the board's order (a block: minus MinBlockValue).
+				checkGains(s, TeamIntent.shares(), `costs {k}`)
 				for id, c in TeamIntent.claims(s.board) do
-					local mass, digMass = 0, 0
-					for _, i in c.area do
-						local p = s.lanes[i].p
-						mass += p
-						digMass += if blockOwner[i] then p * (1 - share) else p
-					end
 					if c.kind == "block" then
 						blocksSeen += 1
-						expect.near(
-							c.gain,
-							mass * share - minV,
-							1e-9,
-							`block claim {id}: gain = its lanes x the stop share - the jump's cost`
-						)
 					elseif c.kind == "cover" and not c.human then
 						digsSeen += 1
-						expect.near(
-							c.gain,
-							digMass,
-							1e-9,
-							`dig claim {id}: its lanes, the rest under a block`
-						)
 						for _, i in c.area do
 							expect.truthy(
 								BotBrain.canDig(s.w, byId[id], s.paths[i]),
@@ -526,6 +561,38 @@ return function(test)
 					expect.equal(n1, 0, `flip {flip} fz {fz[1]}: share 1, nobody digs behind a block`)
 				end
 			end
+		end
+	)
+
+	test(
+		"A-114: the join test runs on the stacked takes: a 2nd block on a shadow pays p x (s2 - s1); s2 = s1 = no stack",
+		function()
+			local s1 = Config.Bot.BlockStopShare
+			local stackedAny, scenes = 0, 0
+			for _, flip in { 1, -1 } do
+				for _, fz in { { -10, 0, 10 }, { 0, 8, 12 }, { 5, 10, 15 }, { 0, 10, 14 } } do
+					-- s2 = s1: 38accc9's board, no lane under two blocks.
+					local same = Tune.withOverrides({ ["Bot.BlockStopShare2"] = s1 }, function()
+						local s = scene(world(flip, fz))
+						return checkGains(s, TeamIntent.shares(), `s2 = s1, flip {flip} fz {fz[1]}`)
+					end)
+					expect.equal(same, 0, `s2 = s1, flip {flip} fz {fz[1]}: no stacked block`)
+					-- s2 = 1 (a second block stops the rest): the same gains rule, and some shadow gets two blocks.
+					local n = Tune.withOverrides({ ["Bot.BlockStopShare2"] = 1 }, function()
+						local s = scene(world(flip, fz))
+						return checkGains(s, TeamIntent.shares(), `s2 = 1, flip {flip} fz {fz[1]}`)
+					end)
+					stackedAny += n
+					scenes += 1
+					-- The default s2 too (whatever it is): the gains still follow the takes.
+					checkGains(
+						scene(world(flip, fz)),
+						TeamIntent.shares(),
+						`default s2, flip {flip} fz {fz[1]}`
+					)
+				end
+			end
+			expect.truthy(stackedAny > 0, `s2 = 1 stacked no block in {scenes} scenes`)
 		end
 	)
 
