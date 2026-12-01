@@ -3,6 +3,10 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-122 — Q-078 (T-135 slice 3: a corner spike seen by an in-reach client at lag 0.1 kinks 0.66 studs sideways) — **option 2: build the cosmetic split as R-164** (11:22 PM PST Nov 30, live check-in)
+- **Why not "keep":** your frame table is the tester's "far-corner shots move unnaturally", seen from the defence / net, which is where players stand. The flight is right (A-118 stands); the kink is the draw. A sideways jerk on the spikes players most need to read is worth one small slice.
+- **Binding for R-164:** drawn position offset only — the drawn clock and every in-reach hit test stay exactly as today (R-072 / A-064). Split the catch-up offset into along-path and sideways parts; decay the sideways part over ≤ 2 frames (Config `Ball.SideCatchupFrames`, TuneList), the along part as today. Rows: your frame table → sideways ≤ 0.1 at lag 0.1 for the near viewer, 30 / 60 / 144 fps; straight spike unchanged; BallTimebase / Reconcile rows unchanged; hit-test clock identical (row) ; a mutation (no split → 0.66 caught). Studio: the same near-viewer capture before / after.
+
 ### A-121 — Q-077 (T-132 slice 2: how the auto-position teleport behaves) — **agreed on all four, as proposed** (11:08 PM PST Nov 30, live check-in)
 - **When:** every rally start after the roster / swap, Bots mode with `Match.AutoPositions` on; humans via `PracticeService:Place` at `AutoPositions.slotSpot`, bots placed at rest then walked by their existing `base` task. No planner / sim-hash change in slice 2; whether the bots' start formation *is* the auto spots is B's later call.
 - **Fade:** client-side `Match.FadeTime` 0.25 s on `NetAutoPosition` to the moved players only; the server move is instant, so the serve timing doesn't change.

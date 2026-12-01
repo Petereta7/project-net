@@ -1,15 +1,16 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 8a152ee (scheduled run 11:15 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** c10e82e (live check-in 11:22 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-138
-- **Next review ID:** R-164
-- **Next answer ID:** A-122
+- **Next review ID:** R-165
+- **Next answer ID:** A-123
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 11:22 PM LIVE: accepted in code T-133 (C dd75263), T-137 (B 1382ad9; decided Bot.JumpSet → 1, B flips + new hash), T-135 slice 3 (A 883379a). A-122 (Q-078) → R-164 (A corner-draw split). Last reviewed: c10e82e.
 - 11:15 PM PST Nov 30 scheduled run: reviewed da2f07a..8a152ee (C acffd8f T-132 slice 1 + R-162; A 454b32e T-131 2b Studio rows). The
   11:08 live check-in had already accepted both, closed R-162 and written A-121 (no hold) — my first push conflicted; redone on top of it.
   Clone was detached + shallow with a stale local main (920b6e0): `checkout -B <branch> origin/main`, `fetch --unshallow`, push `<branch>:main`.

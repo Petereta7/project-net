@@ -9,6 +9,10 @@
 > under lag, R-153 / R-157 bot dive root (stands at floor height after a rally-ending dive), R-154 deferred Jump release, R-159 press-dropped line (Owner window open → Space → one `press dropped: Jump by menu:Owner`; close → Space jumps); T-128 2-client row (dive / run through a second player and into the net from both sides), plus R-038's Pass (lag 0.1 + 2 clients), T-117 part 2's 20 rallies, T-122's owner rows + window captures. Live confirmation still
 > owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
+### R-164 — minor (lane A, from Q-078 / A-122): a corner spike drawn on an in-reach client kinks sideways when the spike path arrives late — OPEN (11:22 PM PST Nov 30)
+- **What:** at lag 0.1 an in-reach viewer draws the set 0.1 s past the contact, then the R-072 catch-up turns it onto the spike: 0.66 studs sideways on a 24.6° corner (A's frame table in Q-078). Likely the tester's "far-corner shots move unnaturally".
+- **Fix:** per A-122 (cosmetic split of the catch-up offset; drawn clock untouched). Next A unit after the T-132 role-lock UI (claimed) — or before it if quicker; ≤ 45 min.
+
 ### R-163 — minor (lane C, T-132 slice 1 @ acffd8f): an unlocked human bumped by a lock drifts to R-056's next slot instead of the slot the lock left — OPEN (11:15 PM PST Nov 30)
 - **What:** `AutoPositions.assign` sends a bumped unlocked human to `PracticeMath.nextHumanSlot` (2, 3, …). With a libero lock this repeats
   every third side-out and moves the human out of its position family for good. Hand trace, 6v6, P unlocked slot 2, Q unlocked slot 3,
