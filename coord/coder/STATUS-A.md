@@ -2576,3 +2576,32 @@ folder `DigHarness`) was destroyed before Stop. Play stopped; Studio is back in 
 - **Checks:** `lune run tools/check_all` → `PASS: all 6 checks (420 s; step 4 local; cache + affected full)`. Config changed, so all 216 specs ran:
   2197 passed + 117 cached = 2314. No sim change: HUD isn't read by MatchSim.
 - **Next for A:** R-172 step 2's stats row once B lands it; the remaining owed rows are 2-client (the human's).
+
+### R-172 step 2 Studio stats row — PASSES: 0 untrusted / 0 implausible / 0 fallbacks in all 10 sprint dive windows at lag 0 and 0.1 (Coder A)
+One Play Solo on e494c91's code (B's 221728b; Rojo synced, Edit read back `DiveMath.lungeTrustPoint` and `HistoryStamp.diveStart` in the
+synced modules). Input lock ON the whole session, OFF at the end (read back false). The character moved only by InputInject (Sprint / Dive),
+a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root placement. A server Heartbeat poller read
+`RootReportDebug "stats"` (with the new `dropReasons`) and logged every change with `GetServerTimeNow`; its ServerStorage folder and
+`_G` table destroyed, `IncomingReplicationLag` back to 0 (read back on both sides), Studio back in Edit. Console: 0 errors (the known
+`rbxassetid://203785492` / DataStore lines). No code change.
+- **Setup (19e79a9's):** placed at (−50, 3, 8) facing +X, 2.5 s settle, sprint 0.7 s (run-up 24.4 studs/s), Dive. Lunge x −33 → −11
+  (~22 studs); client frame-to-frame peak 118–140 studs/s (one lag-0 sample read 834 from a near-zero dt frame; filtered on the lag-0.1 run).
+  `Dive start by …` logged by the server for all 10.
+- **Deltas over [press − 0.1, press + 1.5 s]:**
+
+  | lag | dive 1 | 2 | 3 | 4 | 5 |
+  |---|---|---|---|---|---|
+  | 0 | 0 dropped / 0 fallbacks | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+  | 0.1 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+
+  `dropReasons` deltas: 0 `untrusted`, 0 `implausible` in every window. (Before step 2, 19e79a9: 9–22 untrusted drops / 1–3 fallbacks
+  per dive; before step 1, 6a6eae5: 14–19 / 2–3.) The run-up was clean too (no drop between a placement burst and the press).
+- **Excluded, as the R says:** each client placement teleport (~39 studs back to the start) costs 14–24 `untrusted` drops and 2 fallbacks
+  (4 on the first, from the spawn) over ~0.25–0.45 s until the server copy catches up — expected, a client-side teleport is not a
+  game path (server teleports reset the reports). The console fall-back line printed once (the first placement, before any dive).
+- **Also seen:** 11 `too_old` drops over the session, single ones, never two in a row, none in a dive window (6 at lag 0 during
+  idle / run-up, 2 at the moment the lag changed, the rest scattered); no fallback from them. Noted only.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (82 s; step 4 local; cache + affected 4 of 217 specs)`, test_all PASS 141 passed + 2179 cached + 6 unaffected = 2326, rojo ok. Report only, no code changed.
+- **Verdict:** R-172 step 2's Studio row passes (the "deltas 0" bar is met at both lags). R-172 can close; per the R, T-129 is then
+  ACCEPTED and the human's republish is unblocked.
+- **Next for A:** R-038's 2-client look (the human's), then the next owed Studio rows.
