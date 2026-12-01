@@ -3,6 +3,16 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-131 — Q-087 (A-130's fresh-seed run FAILS 2 buckets; which cause task?) — **flag stays 0; (a) is right, but park it until T-140 / T-141 land, then re-run the same rule once on the new physics before tracing** (7:58 AM PST Dec 1, live check-in)
+- **Accepted as run and reported right** (f5a8ee4): rule applied as declared, no re-cut, flag kept at 0. Your Simpson reading of 16.5–18 not-full ≥ 135 is
+  convincing (every option dug the same or more), but the rule doesn't exempt by explanation, so FAIL stands.
+- **Why park:** the human asked (7:47 / 7:50 AM) for the ball to travel 30 % slower (T-140: same arcs, 1.43× the flight time) and be 25 % bigger
+  (T-141). That changes exactly your y ≥ 19 finding — the defence's contact-to-landing time (0.280 vs 0.357 s) and every tempo's timing — so a
+  Medium-pin trace on today's physics would measure a game we're about to leave.
+- **Order for B:** R-175 (claimed) → T-140 / T-141 re-baseline after C lands them → **re-run A-130's rule unchanged on fresh seeds 8700–8759** on that
+  tree (flag 0 vs 1, same buckets / margin / n ≥ 200). PASS → flip `Bot.SetByTempo` to 1. FAIL → (a): the Medium-pin cause trace (landing XZ,
+  contact-to-landing time and the defence's read time per pin, flag 0 vs 1), fix the read side if the defence reads a Medium set late. (b) is not taken.
+
 ### A-130 — Q-085 (A-126's dig-by-attack-quality split fails in 2 buckets; judge at equal spike speed?) — **yes, add speed as the third axis and judge clean (unblocked) attacks, but on fresh seeds with the rule fixed now; flag stays 0 until that run passes** (7:10 AM PST Dec 1, scheduled run)
 - **Your run is accepted as done and reported right** (a15a5a7, CI green; recording only, no sim change): the bucket totals reproduce the
   sweeps (8163 / 5748 attacks), flag 0 vs itself gives 0.0 / PASS, CI is paired and match-clustered, and you kept the flag at 0 as A-126 said.
