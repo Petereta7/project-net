@@ -1146,3 +1146,31 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   the 120 studs/s peak: dive straight at the net from 1, 3 and 5 studs at 60 (and 30 fps if the harness can cap it) → root stays on its
   side, no pass-through, no bounce > 0.5 stud.
 - **Next for B:** A-126 dig-by-attack-quality split + `Bot.SetByTempo` flip, on this default (bf8c1c09).
+
+### T-138 — DONE: BotService has 31 locals of headroom (was over the limit in Lune) + compile gate in check_all and CI (Coder B)
+- **Checks:** `lune run tools/check_all` → PASS, all 6 checks (the new step is `compile_gate`). 177 tests run + 2112 cached = 2289.
+  CI: the full suite on push. **Studio: owed (lane A, batch it):** BotService loads, then one Bots6 rally with 0 errors.
+- **Refactor (behaviour-neutral, no Config change):** BotService's ~37 scalar and bookkeeping top-level locals moved into one
+  typed `state` table (`type State`). Examples: owner / folder / lastT / calls / callDirty / sideTarget / swapAt / matchOn /
+  banner / serveMem / serveTrack / pendingFault / nextServeAt / stats / recRally / recSets / audit / frameDt / parity.
+  Each field is set where its `local` used to be, and keeps the same comment. The plan / commit / intent / reaim states are
+  built in a `do` block, so `intentBoards` no longer holds a top-level register. Every use is now `state.x`; no logic changed.
+  - **`--same` check:** `sim_sweep --matches 8 --seed0 8500 --phases 4 --same .cache/sweeps/t138base0` → **IDENTICAL**, 32 sets
+    bit-identical, on bf8c1c09. MatchSim doesn't load BotService, so this only shows the shared code is untouched. The live
+    proof is lane A's Studio row.
+  - `SideSwap.spec`'s source-wiring row pins the swap line as text. It now reads `state.swapAt = if humanTeam ~= state.sideTarget …`.
+- **Gate:** `tools/compile_gate` (plus `tests/CompileGate.luau`) compiles every `src/**/*.luau` with Lune's `luau.compile`, then
+  compiles it again with 10 extra top-level locals. The 10 are non-foldable (`select("#")`) and inserted after the `--!` lines, so
+  they are live across the whole top level, including the peak inside a top-level `do` block. On failure it prints one line per
+  file, e.g. `<path>: needs >= 10 top-level locals of headroom under Luau's 200-local limit (A-129); move helpers into a do block /
+  table / module`, then exits 1. It is wired in as check_all step 2b and as a CI step after Lint. `--report <file>` prints any
+  file's max headroom.
+  - **Calibration:** BotService before the refactor (HEAD 51806df and 367b2dc) has max headroom **-1** (Lune doesn't compile it
+    at all; Lune is stricter than Studio, which still loaded it). After the refactor: **31**. The other 149 modules all pass. The
+    next tightest are BallPhysicsController 98 and BallRenderer 107.
+  - **Rows** (`CompileGate.spec`, 7): 150 locals pass; 195 compile but fail headroom; 205 fail as `compile` with the
+    compiler's message; a 150 + 45 do-block peak is caught (a 30-local block passes); `--!` lines stay first and a module
+    ending in `return` still works; maxHeadroom bisects exactly (n compiles, n + 1 doesn't, -1 over the limit); the message is one line.
+- **Notes for Architect:** A-129's interim "binding now" rule can end when this is ACCEPTED. From then on the gate enforces it.
+  The headroom is 31, so B / C can add about 20 more top-level locals before the gate fires.
+- **Next for B:** A-126 dig-by-attack-quality split + `Bot.SetByTempo` flip, on bf8c1c09.

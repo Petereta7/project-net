@@ -47,6 +47,8 @@ jobs:
         run: stylua --check src tests
       - name: Lint
         run: selene src
+      - name: Compile gate (T-138, A-129 - Luau's 200-local limit, 10 locals of headroom)
+        run: lune run tools/compile_gate
       - name: Unit tests (fast tier)
         shell: bash
         run: |

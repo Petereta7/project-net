@@ -384,7 +384,7 @@ return function(test)
 			expect.truthy(
 				string.find(
 					bot,
-					'swapAt = if humanTeam ~= sideTarget then now() + Tune.get("Practice.Interval")',
+					'state.swapAt = if humanTeam ~= state.sideTarget then now() + Tune.get("Practice.Interval")',
 					1,
 					true
 				) ~= nil,

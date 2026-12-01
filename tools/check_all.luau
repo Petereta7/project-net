@@ -1,6 +1,7 @@
 --!strict
 -- T-113: every pre-commit check from CLAUDE.md, in order, then the commit guard's pass file.
---   1. stylua --check src tests   2. selene src   3. tools/analyze.sh (luau-lsp, as CI)
+--   1. stylua --check src tests   2. selene src   2b. tools/compile_gate (T-138: every src module compiles with Lune
+--      and has 10 top-level locals of headroom under Luau's 200-local limit, A-129)   3. tools/analyze.sh (luau-lsp, as CI)
 --   4. lune run tools/test_all --cache <plan> (T-123 part 2 + amendment): the whole suite in parallel, minus the tests
 --      the shared content-hash result cache vouches for (tests/TestCache: same inputs, passed before, in any clone) and
 --      the never-recorded tests the change can't reach (tests/TestImpact); the smoke set always runs. --full = the
@@ -76,6 +77,7 @@ type Step = { name: string, program: string, args: { string }, lines: number }
 local STEPS: { Step } = {
 	{ name = "stylua", program = "stylua", args = { "--check", "src", "tests" }, lines = 3 },
 	{ name = "selene", program = "selene", args = { "src" }, lines = 3 },
+	{ name = "compile_gate", program = "lune", args = { "run", "tools/compile_gate" }, lines = 3 },
 	{ name = "analyze", program = bashPath(), args = { "tools/analyze.sh" }, lines = 2 },
 	{ name = "test_all", program = "lune", args = { "run", "tools/test_all" }, lines = 0 },
 	{
@@ -384,7 +386,7 @@ fs.writeFile(
 		else ""}`
 )
 print(
-	`[check_all] PASS: all 5 checks ({string.format("%.0f", nowSecs() - t0)} s; step 4 {stepFour}; {modeNote}); fingerprint {string.sub(
+	`[check_all] PASS: all {#STEPS} checks ({string.format("%.0f", nowSecs() - t0)} s; step 4 {stepFour}; {modeNote}); fingerprint {string.sub(
 		after,
 		1,
 		12

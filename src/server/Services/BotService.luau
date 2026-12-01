@@ -223,6 +223,50 @@ type Body = {
 
 local BotService = {}
 
+-- T-138 (A-129): the module's scalar / bookkeeping state in one table, not one top-level local each: Luau gives a
+-- function (this module's top level is one) at most 200 local registers, and every top-level local holds one for the
+-- rest of the file. Each field is set where its `local` used to be, with the same comment. Fields that start nil are
+-- set to nil there (no key until assigned).
+type State = {
+	owner: Player?,
+	folder: Folder?,
+	lastT: number?,
+	planState: BotDriver.PlanState,
+	jumpSetTally: JumpSetTally.Tally,
+	commitState: BotDriver.CommitState,
+	intentState: BotDriver.IntentState,
+	reaimState: BotDriver.ReaimState,
+	calls: { [string]: SetCall.Call },
+	callDirty: { [string]: boolean },
+	sideTarget: Types.TeamId,
+	swapAt: number?,
+	matchOn: boolean,
+	banner: string,
+	matchToss: Types.TeamId,
+	tossRng: Random,
+	serveMem: BotServe.Memory,
+	serveTrack: BotServe.Track,
+	pendingFault: { team: string, fault: string }?,
+	nextServeAt: number?,
+	autoServe: boolean,
+	difficultyOverride: number?,
+	seedOverride: number?,
+	lastRequest: { [Player]: number },
+	stats: { [string]: number },
+	techniqueHooks: TechniqueHooks?,
+	recRally: number,
+	recSets: { [string]: number },
+	audit: MissTracker.Audit?,
+	auditLand: number,
+	auditSeenLate: number,
+	pickNext: boolean,
+	frameDt: number,
+	aimFrameDt: number,
+	stillpointMode: string,
+	parity: DecisionParity.Recorder,
+}
+local state: State = {} :: any
+
 -- T-136 part 2: a bot setter took a set task on a team's call (team, what it made of it: the used tempo and the
 -- "Called X → Y" note). Part 1 shows the note to the caller's team only.
 BotService.CallSet = Signal.new() :: Signal.Signal<string, SetCall.Info>
@@ -232,27 +276,29 @@ local mode: PracticeMath.Opponents = "Off"
 -- who chose the mode (spectate: plays no slot; the mode ends when it leaves with no human left).
 type HumanEntry = { player: Player, slot: number }
 local humans: { HumanEntry } = {}
-local owner: Player? = nil
-local folder: Folder? = nil
+state.owner = nil
+state.folder = nil
 local bodies: { Body } = {}
 local rng: BotBrain.Rng = BotBrain.rng(Config.Bot.Seed)
-local lastT: number? = nil
+state.lastT = nil
 -- T-097 part 2 slice 2c (A-100): the teams' intent boards, shared by the plan, the commit and the intent tick
-local intentBoards = BotBrain.newIntent()
-local planState: BotDriver.PlanState = BotDriver.newPlanState(intentBoards) -- the trajectory the tasks were planned for (T-098)
--- R-165: the bot setters' jump set tally (JumpSetTally, as MatchSim's), printed at the end of every rally line; since the
--- bots spawned (despawn clears it).
-local jumpSetTally = JumpSetTally.new()
--- T-090: the defence's take-off commit on the live set (once per trajectory, BotBrain.commitDelay after the take-off)
-local commitState: BotDriver.CommitState = BotDriver.newCommitState(intentBoards)
--- T-097 part 2 slice 2c: the team's intent tick on the live set (Bot.IntentBoard 1 only)
-local intentState: BotDriver.IntentState = BotDriver.newIntentState(intentBoards)
--- T-090 part 9: the blockers' re-read of the visible attack on the live set (BotDriver.blockReaim)
-local reaimState: BotDriver.ReaimState = BotDriver.newReaimState()
+do -- T-138: intentBoards is only read here, so it takes no top-level register
+	local intentBoards = BotBrain.newIntent()
+	state.planState = BotDriver.newPlanState(intentBoards) -- the trajectory the tasks were planned for (T-098)
+	-- R-165: the bot setters' jump set tally (JumpSetTally, as MatchSim's), printed at the end of every rally line; since the
+	-- bots spawned (despawn clears it).
+	state.jumpSetTally = JumpSetTally.new()
+	-- T-090: the defence's take-off commit on the live set (once per trajectory, BotBrain.commitDelay after the take-off)
+	state.commitState = BotDriver.newCommitState(intentBoards)
+	-- T-097 part 2 slice 2c: the team's intent tick on the live set (Bot.IntentBoard 1 only)
+	state.intentState = BotDriver.newIntentState(intentBoards)
+	-- T-090 part 9: the blockers' re-read of the visible attack on the live set (BotDriver.blockReaim)
+	state.reaimState = BotDriver.newReaimState()
+end
 -- T-136 part 2: each team's active set call (BotService:SetCall, the server's call state of part 1) and the teams whose
 -- call changed since their last plan (re-planned on the same ball, BotDriver.replanTeam)
-local calls: { [string]: SetCall.Call } = {}
-local callDirty: { [string]: boolean } = {}
+state.calls = {}
+state.callDirty = {}
 local rally: Rules.RallyState = Rules.newRally("B")
 local score: Rules.Score = Rules.newScore() -- this set's points by court side (MatchFlow.sideScore; replay / log)
 -- T-131 slice 2a: the match (best of 3, 25 / 25 / 15, win by 2) the bots modes play; MatchFlow scores every rally.
@@ -266,47 +312,47 @@ end
 -- T-131 slice 2b: the side the humans must stand on once the pause is over (SideSwap.target), and when the swap runs
 -- (the start of the SetBreak / match-end pause: after the set's point pause, A-119 (1) + (2)). applySides() runs it
 -- early before anything that needs the sides right (a rally start, a point scored, the owner's setscore).
-local sideTarget: Types.TeamId = "A"
-local swapAt: number? = nil
-local matchOn = false -- a bots mode with bots is running (the scoreboard shows)
-local banner = "" -- "Set 1 — Team 1" / "Team 2 wins the match 2-1" until the next serve starts
-local matchToss: Types.TeamId = "B" -- the next match's set-1 server (A-119 (4): a fresh toss at every match end)
-local tossRng = Random.new()
+state.sideTarget = "A"
+state.swapAt = nil
+state.matchOn = false -- a bots mode with bots is running (the scoreboard shows)
+state.banner = "" -- "Set 1 — Team 1" / "Team 2 wins the match 2-1" until the next serve starts
+state.matchToss = "B" -- the next match's set-1 server (A-119 (4): a fresh toss at every match end)
+state.tossRng = Random.new()
 -- T-102 part 2: per match, the serve -> pass memory (pass quality per receiver, recent serve zones; BotServe.onTouch)
-local serveMem: BotServe.Memory = BotServe.newMemory()
-local serveTrack: BotServe.Track = BotServe.newTrack()
-local pendingFault: { team: string, fault: string }? = nil
-local nextServeAt: number? = nil
-local autoServe = true -- BotDebug "autoserve" (Studio Pass): false = no next serve starts by itself
+state.serveMem = BotServe.newMemory()
+state.serveTrack = BotServe.newTrack()
+state.pendingFault = nil
+state.nextServeAt = nil
+state.autoServe = true -- BotDebug "autoserve" (Studio Pass): false = no next serve starts by itself
 -- T-083 in-game: players per side (= the bots mode's N) and, per team, the lineup slot in court position 1 (serving;
 -- rotates on a side-out like MatchSim / Rules).
 local teamSize = 0
 local serverIdx: { [string]: number } = { A = 1, B = 1 }
-local difficultyOverride: number? = nil -- BotDebug "difficulty" (Studio Pass: opponents at max)
-local seedOverride: number? = nil -- BotDebug "seed" (R-107 engine parity parts); nil = Config.Bot.Seed
+state.difficultyOverride = nil -- BotDebug "difficulty" (Studio Pass: opponents at max)
+state.seedOverride = nil -- BotDebug "seed" (R-107 engine parity parts); nil = Config.Bot.Seed
 local function botSeed(): number
-	return seedOverride or Config.Bot.Seed
+	return state.seedOverride or Config.Bot.Seed
 end
-local lastRequest: { [Player]: number } = {}
-local stats: { [string]: number } = {}
-local techniqueHooks: TechniqueHooks? = nil
-local recRally = 0 -- R-055: rally number in the MatchLog (RecorderService)
-local recSets: { [string]: number } = { A = 0, B = 0 } -- sets won (T-131 slice 2a: = match.sets while LIVE_SWAP is false), for the log
+state.lastRequest = {}
+state.stats = {}
+state.techniqueHooks = nil
+state.recRally = 0 -- R-055: rally number in the MatchLog (RecorderService)
+state.recSets = { A = 0, B = 0 } -- sets won (T-131 slice 2a: = match.sets while LIVE_SWAP is false), for the log
 -- T-094 spec 2: the missed-ball audit of the live ball (MissTracker, as MatchSim; only while recording). `version` =
 -- the live trajectory table (a net bounce replaces it: skipped; R-104: a tape moves the audit onto the new path). pickNext: TechniqueService's next touch is a
 -- Stillpoint pick (MarkStillpointPick; the defenders are held, never audited).
-local audit: MissTracker.Audit? = nil
-local auditLand = 0 -- the audited path's planned landing time
-local auditSeenLate = 0 -- s from the contact until the server accepted the touch (bots plan from then)
-local pickNext = false
-local frameDt = 1 / 60 -- the last step's game-time span (missAudit's one frame)
-local aimFrameDt = 1 / 60 -- A-056: the aim commit's contact window, the real step clamped (BotDriver.frameDt)
-local stillpointMode = "auto" -- debug: "auto" (BotBrain's rule) | "always" (every attack when ready) | "never"
+state.audit = nil
+state.auditLand = 0 -- the audited path's planned landing time
+state.auditSeenLate = 0 -- s from the contact until the server accepted the touch (bots plan from then)
+state.pickNext = false
+state.frameDt = 1 / 60 -- the last step's game-time span (missAudit's one frame)
+state.aimFrameDt = 1 / 60 -- A-056: the aim commit's contact window, the real step clamped (BotDriver.frameDt)
+state.stillpointMode = "auto" -- debug: "auto" (BotBrain's rule) | "always" (every attack when ready) | "never"
 -- T-098 spec 5 (BotDebug "parity", Studio only): planner decisions as DecisionParity records (capped).
-local parity = DecisionParity.newRecorder(2000)
+state.parity = DecisionParity.newRecorder(2000)
 
 local function bump(key: string, n: number?)
-	stats[key] = (stats[key] or 0) + (n or 1)
+	state.stats[key] = (state.stats[key] or 0) + (n or 1)
 end
 
 local function now(): number
@@ -341,8 +387,8 @@ end
 
 -- T-082: may bot `id` try Stillpoint (TechniqueService's cooldown for it is over)?
 local function stillpointReady(b: Body?): boolean
-	local hooks = techniqueHooks
-	if not b or not hooks or not Config.Techniques.StillpointEnabled or stillpointMode == "never" then
+	local hooks = state.techniqueHooks
+	if not b or not hooks or not Config.Techniques.StillpointEnabled or state.stillpointMode == "never" then
 		return false
 	end
 	return hooks.cooldownLeft(b.bot) <= 0
@@ -480,18 +526,18 @@ end
 
 -- T-131 slice 2a: the scoreboard attributes (MatchFlow.ATTR) the HUD reads; Set 0 while no bots mode runs.
 local function publishMatch()
-	for key, value in MatchFlow.attributes(if matchOn then match else nil, banner) do
+	for key, value in MatchFlow.attributes(if state.matchOn then match else nil, state.banner) do
 		Workspace:SetAttribute(key, value)
 	end
 end
 
 -- T-131 slice 2a: a new match (bots mode start, or after the last one's MatchEndDuration).
 local function newMatch()
-	match = MatchFlow.new(matchToss)
+	match = MatchFlow.new(state.matchToss)
 	score = MatchFlow.sideScore(match)
-	recSets = { A = 0, B = 0 }
-	banner = ""
-	sideTarget = "A" -- T-131 slice 2b: a match starts unswapped (the callers run applySides)
+	state.recSets = { A = 0, B = 0 }
+	state.banner = ""
+	state.sideTarget = "A" -- T-131 slice 2b: a match starts unswapped (the callers run applySides)
 end
 
 -- R-056: the Workspace attribute the practice label reads (humans on team A).
@@ -539,7 +585,7 @@ local function levelOf(team: string): number
 	if team == humanTeam then
 		return 1
 	end
-	return math.clamp(difficultyOverride or BotLimits.get("PracticeDifficulty"), 0, 1)
+	return math.clamp(state.difficultyOverride or BotLimits.get("PracticeDifficulty"), 0, 1)
 end
 
 local function world(traj: Traj, kind: string, toucher: number?, team: string?): BotBrain.World
@@ -555,8 +601,8 @@ local function world(traj: Traj, kind: string, toucher: number?, team: string?):
 		oneVsOne = teamSize == 1,
 		rng = rng,
 		difficulty = levelOf(team or oppTeam()),
-		call = if team then calls[team] else nil, -- T-136 part 2: only the caller's team plans with its call
-		jumpSetTally = jumpSetTally, -- R-165 (recording only)
+		call = if team then state.calls[team] else nil, -- T-136 part 2: only the caller's team plans with its call
+		jumpSetTally = state.jumpSetTally, -- R-165 (recording only)
 	}
 end
 
@@ -566,20 +612,20 @@ local function despawn()
 		ServeService:TakeBall(b.bot)
 	end
 	table.clear(bodies)
-	if folder then
-		folder:Destroy()
+	if state.folder then
+		state.folder:Destroy()
 	end
-	folder = nil
-	planState.key = nil
-	jumpSetTally = JumpSetTally.new()
-	table.clear(calls)
-	table.clear(callDirty)
-	lastT = nil
-	nextServeAt = nil
-	pendingFault = nil
+	state.folder = nil
+	state.planState.key = nil
+	state.jumpSetTally = JumpSetTally.new()
+	table.clear(state.calls)
+	table.clear(state.callDirty)
+	state.lastT = nil
+	state.nextServeAt = nil
+	state.pendingFault = nil
 	teamSize = 0
 	-- T-131 slice 2b: no match, no swap: the humans' side is A again (practice)
-	humanTeam, sideTarget, swapAt = "A", "A", nil
+	humanTeam, state.sideTarget, state.swapAt = "A", "A", nil
 	ReplayService:SetHumanTeam(humanTeam)
 end
 
@@ -652,7 +698,7 @@ end
 -- PracticeMath.nextHumanSlot, a mate standing in a human's slot leaves, every free slot 1..N gets a mate. Returns
 -- whether the roster changed.
 local function reconcileRoster(): boolean
-	local f = folder
+	local f = state.folder
 	if not f or teamSize == 0 then
 		return false
 	end
@@ -744,7 +790,7 @@ local function spawnBots(n: number)
 	local f = Instance.new("Folder")
 	f.Name = FOLDER_NAME
 	f.Parent = Workspace
-	folder = f
+	state.folder = f
 	rng = BotBrain.rng(botSeed())
 	teamSize = n
 	serverIdx = { A = 1, B = 1 }
@@ -943,19 +989,19 @@ local function swapSides()
 		b.root.CFrame = rootCF(b.pos, b.facing)
 	end
 	serverIdx = SideSwap.exchange(serverIdx)
-	recSets = SideSwap.exchange(recSets)
-	BotServe.flush(serveMem, serveTrack)
-	serveMem = SideSwap.memory(serveMem)
-	planState.key = nil
+	state.recSets = SideSwap.exchange(state.recSets)
+	BotServe.flush(state.serveMem, state.serveTrack)
+	state.serveMem = SideSwap.memory(state.serveMem)
+	state.planState.key = nil
 	-- T-136 part 2's calls are keyed by side label: a call never outlives its rally, so none crosses a swap
-	table.clear(calls)
-	table.clear(callDirty)
+	table.clear(state.calls)
+	table.clear(state.callDirty)
 	ReplayService:SetHumanTeam(humanTeam)
 	placeHumans(true)
 	RecorderService:Emit("swap", {
 		set = match.set,
 		serving = rally.servingTeam,
-		sets = { A = recSets.A, B = recSets.B },
+		sets = { A = state.recSets.A, B = state.recSets.B },
 		teamSets = { A = match.sets.A, B = match.sets.B },
 		humans = humanTeam,
 	})
@@ -964,8 +1010,8 @@ end
 
 -- T-131 slice 2b: run the pending side swap now (at its time, or early before anything that needs the sides right).
 local function applySides()
-	swapAt = nil
-	if teamSize > 0 and humanTeam ~= sideTarget then
+	state.swapAt = nil
+	if teamSize > 0 and humanTeam ~= state.sideTarget then
 		swapSides()
 	end
 end
@@ -1044,8 +1090,8 @@ end
 -- every other bot walks to its start spot (BotBrain.startSpots: serve-receive W / serving formation in 6v6).
 local function startRally(serving: string)
 	rally = Rules.newRally(serving :: any)
-	pendingFault = nil
-	planState.key = nil
+	state.pendingFault = nil
+	state.planState.key = nil
 	if #bodies == 0 and teamSize == 0 then
 		return
 	end
@@ -1093,11 +1139,11 @@ local function startRally(serving: string)
 		if Config.Match.AutoPositions and from and after and AutoPositions.moves(from, after.Position) then
 			fadeFor(h, slot) -- T-132 slice 2: the server's move to the serve spot fades too
 		end
-		recRally += 1
+		state.recRally += 1
 		local roundId = ReplayService:BeginRound({ mode = mode, scoreBefore = { A = score.A, B = score.B } })
 		RecorderService:Emit(
 			"rally",
-			{ n = recRally, serving = serving, server = h.UserId, roundId = roundId }
+			{ n = state.recRally, serving = serving, server = h.UserId, roundId = roundId }
 		)
 		print(string.format("[NET] Bots: %s serves (slot %d)", h.Name, slot))
 		autopilotServeTask(h, g, views) -- T-117: no-op unless the autopilot is on for h
@@ -1140,14 +1186,19 @@ local function startRally(serving: string)
 		else nil
 	-- T-102 part 2: with Bot.ServeIntent on, the receivers' ids / hitter flags / pass memory go in as the intent view
 	local intent = if receivers and Tune.get("Bot.ServeIntent") ~= 0
-		then BotServe.view(serveMem, b.team, other, BotServe.receiversFrom(serveViews, other, receivers))
+		then BotServe.view(
+			state.serveMem,
+			b.team,
+			other,
+			BotServe.receiversFrom(serveViews, other, receivers)
+		)
 		else nil
 	b.task = BotBrain.serveTask(rng, b.side, g + Tune.get("Bot.ServeDelay"), spot, receivers, level, intent)
-	recRally += 1
+	state.recRally += 1
 	local roundId = ReplayService:BeginRound({ mode = mode, scoreBefore = { A = score.A, B = score.B } })
 	RecorderService:Emit(
 		"rally",
-		{ n = recRally, serving = serving, server = b.bot.UserId, spot = spot, roundId = roundId }
+		{ n = state.recRally, serving = serving, server = b.bot.UserId, spot = spot, roundId = roundId }
 	)
 	RecorderService:Emit("decision", { bot = b.bot.UserId, action = "serve", params = b.task })
 	print(
@@ -1219,7 +1270,7 @@ end
 -- T-094 ------------------------------------------------------------------------------------------------------------
 
 local function liveAudit(): MissTracker.Audit?
-	local a = audit
+	local a = state.audit
 	if a and BallService:GetLiveTrajectory() == a.version then
 		return a
 	end
@@ -1229,7 +1280,7 @@ end
 -- At an accepted touch by `toucher` (team `team`): the opponents' bots, from where they stand now, with the delay
 -- counted from now (auditSeenLate: the server accepts a touch a latency after its contact; bots see it from then).
 local function startAudit(team: string, toucher: number, kind: string)
-	audit = nil
+	state.audit = nil
 	local traj, landTime = BallService:GetLiveTrajectory()
 	if not RecorderService:IsRecording() or not traj or not landTime then
 		return
@@ -1249,9 +1300,9 @@ local function startAudit(team: string, toucher: number, kind: string)
 			current[b.bot.UserId] = b.task
 		end
 	end
-	audit = MissTracker.start(traj, other, toucher, kind, defenders, current, now())
-	auditLand = landTime
-	auditSeenLate = now() - traj.t0
+	state.audit = MissTracker.start(traj, other, toucher, kind, defenders, current, now())
+	state.auditLand = landTime
+	state.auditSeenLate = now() - traj.t0
 end
 
 -- Every task the defending bots hold this frame (after the planners, before the bots act: MatchSim's trackAudit).
@@ -1277,7 +1328,7 @@ end
 -- R-104: the audited path grazed the tape. The audit follows the post-tape path: the defenders from where they stand at
 -- the tape, their reaction counted from the tape time (seen as it happens: seenLate 0), its own landing.
 local function onTaped(old: Traj, new: Traj)
-	local a = audit
+	local a = state.audit
 	if not a or a.version ~= old then
 		return
 	end
@@ -1297,20 +1348,21 @@ local function onTaped(old: Traj, new: Traj)
 			end
 		)
 	)
-	auditLand = landTime
-	auditSeenLate = 0
+	state.auditLand = landTime
+	state.auditSeenLate = 0
 	bump("missAuditTape")
 end
 
 -- An In landing on `side`: the `miss` event, and the [NET] line for a reachable one.
 local function finishAudit(pos: Vector3, side: string)
-	local a = audit
-	audit = nil
+	local a = state.audit
+	state.audit = nil
 	local traj = BallService:GetTrajectory()
 	if not a or not traj or side ~= a.team or not RecorderService:IsRecording() then
 		return
 	end
-	local f, skip = MissTracker.finish(a, traj, traj, auditLand, pos, auditSeenLate, frameDt)
+	local f, skip =
+		MissTracker.finish(a, traj, traj, state.auditLand, pos, state.auditSeenLate, state.frameDt)
 	if not f then
 		bump(skip :: string)
 		return
@@ -1335,13 +1387,13 @@ local function onChanged(kind: Types.TouchKind, toucher: number?, serve: boolean
 	end
 	local ruleKind: Types.TouchKind = if serve then "Serve" else kind
 	local ok, fault = Rules.applyTouch(rally, toucher :: number, team :: any, ruleKind, teamSize == 1)
-	startAudit(team, toucher :: number, if pickNext then "Stillpoint" else ruleKind)
-	pickNext = false
+	startAudit(team, toucher :: number, if state.pickNext then "Stillpoint" else ruleKind)
+	state.pickNext = false
 	local live = BallService:GetLiveTrajectory()
 	if live then -- T-102 part 2 (humans' touches too: the serving bots read every receiver's passes)
 		BotServe.onTouch(
-			serveMem,
-			serveTrack,
+			state.serveMem,
+			state.serveTrack,
 			team,
 			toucher :: number,
 			serve,
@@ -1368,8 +1420,8 @@ local function onChanged(kind: Types.TouchKind, toucher: number?, serve: boolean
 			emitAttack(hitter, traj)
 		end
 	end
-	if not ok and fault and not pendingFault then
-		pendingFault = { team = team, fault = fault }
+	if not ok and fault and not state.pendingFault then
+		state.pendingFault = { team = team, fault = fault }
 		print(
 			string.format(
 				"[NET] Bots rule fault %s by team %s (the ball plays on; the point is decided)",
@@ -1384,7 +1436,7 @@ local function onChanged(kind: Types.TouchKind, toucher: number?, serve: boolean
 		if setter then -- R-165: the set contact, in the air or not (MatchSim's serverSet counts the same)
 			local task = setter.task
 			JumpSetTally.contact(
-				jumpSetTally,
+				state.jumpSetTally,
 				setter.team :: string,
 				task ~= nil and task.jumpSet == true,
 				setter.air ~= nil
@@ -1402,7 +1454,7 @@ local function onLanded(pos: Vector3, isIn: boolean, side: string, reason: strin
 	applySides()
 	local winner: string
 	local why = reason
-	local f = pendingFault
+	local f = state.pendingFault
 	if f then
 		winner = Rules.faultWinner(f.team :: any)
 		why = f.fault
@@ -1416,10 +1468,10 @@ local function onLanded(pos: Vector3, isIn: boolean, side: string, reason: strin
 	end
 	applySides() -- (a new match puts the humans back on side A)
 	-- a fresh toss for the next match, read only when this point ends the match
-	local toss: Types.TeamId = if tossRng:NextInteger(1, 2) == 1 then "A" else "B"
+	local toss: Types.TeamId = if state.tossRng:NextInteger(1, 2) == 1 then "A" else "B"
 	local outcome = MatchFlow.point(match, winner :: any, LIVE_SWAP, nil, toss)
 	if outcome.pause == "match" then
-		matchToss = toss
+		state.matchToss = toss
 	end
 	score = MatchFlow.sideScore(match)
 	local setWinner = outcome.point.setWinner
@@ -1429,7 +1481,7 @@ local function onLanded(pos: Vector3, isIn: boolean, side: string, reason: strin
 	end
 	RecorderService:Emit("land", { pos = pos, result = reason, side = side })
 	if setWinner then
-		recSets[setWinner] += 1
+		state.recSets[setWinner] += 1
 	end
 	RecorderService:Emit("point", {
 		team = winner,
@@ -1437,7 +1489,7 @@ local function onLanded(pos: Vector3, isIn: boolean, side: string, reason: strin
 		serving = rally.servingTeam,
 		score = { A = score.A, B = score.B },
 		set = setWinner,
-		sets = { A = recSets.A, B = recSets.B },
+		sets = { A = state.recSets.A, B = state.recSets.B },
 		match = {
 			set = outcome.point.set,
 			team = outcome.team,
@@ -1461,11 +1513,11 @@ local function onLanded(pos: Vector3, isIn: boolean, side: string, reason: strin
 		winner,
 		score.A,
 		score.B,
-		JumpSetTally.line(jumpSetTally, { "A", "B" }) -- R-165: the same numbers as MatchSim's (tools/match_one)
+		JumpSetTally.line(state.jumpSetTally, { "A", "B" }) -- R-165: the same numbers as MatchSim's (tools/match_one)
 	))
 	if outcome.banner then
-		banner = outcome.banner :: string
-		print(string.format("[NET] Match: %s (sets %d-%d)", banner, match.sets.A, match.sets.B))
+		state.banner = outcome.banner :: string
+		print(string.format("[NET] Match: %s (sets %d-%d)", state.banner, match.sets.A, match.sets.B))
 	end
 	publishMatch()
 	-- the next rally (a debug launch before the serve is touch 1 for anyone): the rally winner, or the next set's /
@@ -1473,9 +1525,9 @@ local function onLanded(pos: Vector3, isIn: boolean, side: string, reason: strin
 	rally = Rules.newRally(outcome.nextServing)
 	-- T-131 slice 2b: after a set (and after the match: back to side A) the teams change sides at the start of the
 	-- SetBreak / match-end pause, after the point pause (A-119 (1) + (2))
-	sideTarget = SideSwap.target(match, outcome.pause)
-	swapAt = if humanTeam ~= sideTarget then now() + Tune.get("Practice.Interval") else nil
-	nextServeAt = now()
+	state.sideTarget = SideSwap.target(match, outcome.pause)
+	state.swapAt = if humanTeam ~= state.sideTarget then now() + Tune.get("Practice.Interval") else nil
+	state.nextServeAt = now()
 		+ MatchFlow.delay(outcome, {
 			point = Tune.get("Practice.Interval"),
 			set = Tune.get("Rules.SetBreak"),
@@ -1586,7 +1638,7 @@ local planAdapter: BotDriver.PlanAdapter = {
 		-- T-083: each team plans with its own difficulty (A-047: teammates 1, opponents Bot.PracticeDifficulty).
 		local kind, toucher = BallService:GetLiveTouch()
 		local w = world(BallService:GetLiveTrajectory() :: Traj, kind :: string, toucher, team)
-		if parity.on then
+		if state.parity.on then
 			-- BotDriver.replan's `prev`: every body's task now (nothing changes them before this team's assign)
 			local prev: { [number]: BotBrain.Task } = {}
 			for _, b in bodies do
@@ -1594,18 +1646,18 @@ local planAdapter: BotDriver.PlanAdapter = {
 					prev[b.bot.UserId] = b.task
 				end
 			end
-			DecisionParity.begin(parity, "assign", team, w, Tune.snapshot(), { prev = prev })
+			DecisionParity.begin(state.parity, "assign", team, w, Tune.snapshot(), { prev = prev })
 		end
 		return w
 	end,
 	level = levelOf,
 	ready = function(id: number): boolean
 		local ok = stillpointReady(byId(id))
-		DecisionParity.ready(parity, id, ok)
+		DecisionParity.ready(state.parity, id, ok)
 		return ok
 	end,
 	planned = function(team: string, _w: BotBrain.World, tasks: { [number]: BotBrain.Task })
-		DecisionParity.planned(parity, team, tasks, rng.state)
+		DecisionParity.planned(state.parity, team, tasks, rng.state)
 		if team == humanTeam and next(autopilot) ~= nil then
 			for id, task in tasks do -- T-117: the human's slot's task (a bot's own id has no autopilot entry)
 				if autopilot[id] and id ~= autopilotHold then
@@ -1615,7 +1667,7 @@ local planAdapter: BotDriver.PlanAdapter = {
 		end
 	end,
 	stillpoint = function(id: number, task: BotBrain.Task)
-		if stillpointMode == "always" then
+		if state.stillpointMode == "always" then
 			task.stillpoint = stillpointReady(byId(id))
 		end
 	end,
@@ -1642,12 +1694,12 @@ local planAdapter: BotDriver.PlanAdapter = {
 }
 
 local function replan()
-	BotDriver.replan(planAdapter, planState, now())
+	BotDriver.replan(planAdapter, state.planState, now())
 	-- T-136 part 2: a call made after this ball was planned: the caller's team plans again on it (the call in its world)
-	for team in callDirty do
-		BotDriver.replanTeam(planAdapter, planState, now(), team)
+	for team in state.callDirty do
+		BotDriver.replanTeam(planAdapter, state.planState, now(), team)
 	end
-	table.clear(callDirty)
+	table.clear(state.callDirty)
 end
 
 -- T-136 part 2 rule 2: a called set tracks the caller sideways until the setter's touch (each frame; the touch's new
@@ -1709,7 +1761,7 @@ local checkAdapter: BotDriver.CheckAdapter = {
 	world = function(team: string): BotBrain.World
 		local kind, toucher = BallService:GetLiveTouch()
 		local w = world(BallService:GetLiveTrajectory() :: Traj, kind :: string, toucher, team)
-		if parity.on then
+		if state.parity.on then
 			-- BotDriver.commitCheck's `blocking`, built from the same tasks before commitDefence
 			local blocking: { [number]: BotTeam.BlockView } = {}
 			for _, b in bodies do
@@ -1723,14 +1775,14 @@ local checkAdapter: BotDriver.CheckAdapter = {
 					)
 				end
 			end
-			DecisionParity.begin(parity, "commit", team, w, Tune.snapshot(), { blocking = blocking })
+			DecisionParity.begin(state.parity, "commit", team, w, Tune.snapshot(), { blocking = blocking })
 		end
 		return w
 	end,
 	-- T-099: the same `read` + per-task `decision` events the sim records (the heat map's read cell; the commit-time
 	-- pre-dive share, A's R-070 Studio note).
 	read = function(team: string, hitter: BotBrain.BotView, odds: { BotTeam.LaneOdd }?)
-		DecisionParity.read(parity, team, hitter, odds, rng.state) -- the applied tasks follow (assigned)
+		DecisionParity.read(state.parity, team, hitter, odds, rng.state) -- the applied tasks follow (assigned)
 		local top = if odds and odds[1] then odds[1] else nil
 		RecorderService:Emit("read", {
 			team = team,
@@ -1741,14 +1793,14 @@ local checkAdapter: BotDriver.CheckAdapter = {
 		})
 	end,
 	assigned = function(id: number, task: BotBrain.Task)
-		DecisionParity.assigned(parity, id, task)
+		DecisionParity.assigned(state.parity, id, task)
 		bump(if task.kind == "predive" then "preDivePlans" else "commits")
 		RecorderService:Emit("decision", { bot = id, action = task.kind, params = task })
 	end,
 }
 
 local function commitCheck()
-	BotDriver.commitCheck(checkAdapter, commitState, now())
+	BotDriver.commitCheck(checkAdapter, state.commitState, now())
 end
 
 -- T-097 part 2 slice 2c: the game's side of BotDriver.intentTick (the commit adapter's hooks; board 0 does nothing).
@@ -1770,7 +1822,7 @@ local intentAdapter: BotDriver.IntentAdapter = {
 }
 
 local function intentTick()
-	BotDriver.intentTick(intentAdapter, intentState, now())
+	BotDriver.intentTick(intentAdapter, state.intentState, now())
 end
 
 -- T-104 part 2: the glide's lean side at `g` on the body's arc (0 / nil with no glide), for TouchService's history.
@@ -1808,7 +1860,7 @@ local reaimAdapter: BotDriver.ReaimAdapter = {
 }
 
 local function blockReaim()
-	BotDriver.blockReaim(reaimAdapter, reaimState, now())
+	BotDriver.blockReaim(reaimAdapter, state.reaimState, now())
 end
 
 local function isTouch(m: Msg): boolean
@@ -2220,7 +2272,7 @@ local function aimAdapterOf(b: Body): BotDriver.AimAdapter
 			return levelOf(b.team)
 		end,
 		frameDt = function(): number
-			return aimFrameDt
+			return state.aimFrameDt
 		end,
 		power = function(_tc: number): number
 			return PlayerStateService:GetPowerMultiplier(b.bot)
@@ -2274,7 +2326,7 @@ do
 				return levelOf(humanTeam)
 			end,
 			frameDt = function(): number
-				return aimFrameDt
+				return state.aimFrameDt
 			end,
 			power = function(_tc: number): number
 				return PlayerStateService:GetPowerMultiplier(player)
@@ -2356,8 +2408,12 @@ local function spikeAimFor(b: Body, contact: Vector3, speedPower: number, look: 
 		local lvl = levelOf(b.team)
 		local views = view()
 		local defenders = BotBrain.defenders(views, receiving, BotBrain.reaction(lvl))
-		local intent =
-			BotServe.view(serveMem, b.team, receiving, BotServe.receiversFrom(views, receiving, defenders))
+		local intent = BotServe.view(
+			state.serveMem,
+			b.team,
+			receiving,
+			BotServe.receiversFrom(views, receiving, defenders)
+		)
 		bump("aim_serve_intent")
 		return (
 			BotServe.jumpAim(function(): number
@@ -2520,7 +2576,7 @@ local function deliverOne(b: Body, msg: Msg, g: number): boolean
 	elseif msg.kind == "air" then
 		PlayerStateService:OnBotAirborne(b.bot, msg.airborne)
 	elseif msg.kind == "technique" then
-		local hooks = techniqueHooks
+		local hooks = state.techniqueHooks
 		local result = if hooks then hooks.request(b.bot, msg.payload) else "no_hooks"
 		bump("stillpoint_" .. result)
 		print(
@@ -2580,7 +2636,7 @@ local function deliverReal()
 	for _, b in bodies do
 		for _, msg in BotLatency.drain(b.realOut, real) do
 			if msg.kind == "pick" then
-				local hooks = techniqueHooks
+				local hooks = state.techniqueHooks
 				local result = if hooks then hooks.pick(b.bot, { target = msg.target }) else "no_hooks"
 				bump("pick_" .. result)
 				print(`[NET] Bot {b.bot.Name} Stillpoint pick answered {result}`)
@@ -2595,26 +2651,26 @@ local function step()
 		return -- T-067: game time stands still; anchored roots hold the bots
 	end
 	local g = now()
-	local gPrev = lastT or g
-	lastT = g
-	if swapAt and g >= swapAt then
+	local gPrev = state.lastT or g
+	state.lastT = g
+	if state.swapAt and g >= state.swapAt then
 		applySides() -- T-131 slice 2b: the SetBreak starts: the teams change sides
 	end
-	local serveAt = nextServeAt
+	local serveAt = state.nextServeAt
 	-- T-086: while every player has the replay menu open the next serve waits (the rally in play runs on).
-	if serveAt and g >= serveAt and autoServe and not ReplayService:HoldServe() then
-		nextServeAt = nil
+	if serveAt and g >= serveAt and state.autoServe and not ReplayService:HoldServe() then
+		state.nextServeAt = nil
 		if match.winner then
 			newMatch() -- T-131 slice 2a: the match-end pause is over
 		end
-		if banner ~= "" then
-			banner = ""
+		if state.banner ~= "" then
+			state.banner = ""
 		end
 		publishMatch()
 		startRally(rally.servingTeam)
 	end
-	frameDt = if g > gPrev then g - gPrev else frameDt
-	aimFrameDt = BotDriver.frameDt(gPrev, g, aimFrameDt)
+	state.frameDt = if g > gPrev then g - gPrev else state.frameDt
+	state.aimFrameDt = BotDriver.frameDt(gPrev, g, state.aimFrameDt)
 	replan()
 	trackCalls()
 	intentTick()
@@ -2638,7 +2694,7 @@ local function setMode(player: Player?, newMode: PracticeMath.Opponents, spectat
 	end
 	autopilotOffAll("bots mode " .. newMode) -- R-126
 	mode = newMode
-	owner = player
+	state.owner = player
 	table.clear(humans)
 	ReplayService:Cut() -- T-086: a mode change ends the round being recorded and closes every replay menu
 	ReplayService:ClearAll()
@@ -2666,12 +2722,12 @@ local function setMode(player: Player?, newMode: PracticeMath.Opponents, spectat
 			end
 		end
 		spawnBots(n)
-		matchToss = oppTeam() -- a bots mode starts as before: the opponents serve first
+		state.matchToss = oppTeam() -- a bots mode starts as before: the opponents serve first
 		newMatch()
-		matchOn = true
+		state.matchOn = true
 		rally = Rules.newRally(MatchFlow.firstServingSide(match))
-		serveMem, serveTrack = BotServe.newMemory(), BotServe.newTrack()
-		recRally = 0
+		state.serveMem, state.serveTrack = BotServe.newMemory(), BotServe.newTrack()
+		state.recRally = 0
 		local teams: { [string]: { any } } = { A = {}, B = {} }
 		for _, b in bodies do
 			table.insert(teams[b.team], { id = b.bot.UserId, slot = b.slot, role = b.role })
@@ -2684,19 +2740,19 @@ local function setMode(player: Player?, newMode: PracticeMath.Opponents, spectat
 			teamSize = n,
 			length = "session",
 			practice = true,
-			difficulty = difficultyOverride or BotLimits.get("PracticeDifficulty"),
+			difficulty = state.difficultyOverride or BotLimits.get("PracticeDifficulty"),
 			mapBlockSafety = Tune.get("Techniques.Stillpoint.MapBlockSafety"),
 			teams = teams,
 			mode = newMode,
 		})
-		nextServeAt = now() + Tune.get("Practice.StartDelay")
+		state.nextServeAt = now() + Tune.get("Practice.StartDelay")
 	else
 		if #bodies > 0 then
 			despawn()
 			print("[NET] Bots off")
 		end
 		RecorderService:Stop()
-		matchOn = false
+		state.matchOn = false
 	end
 	publishMatch()
 	-- R-052: the server owns the opponents value; every path (key 4, BotDebug, machine start, leaving) lands here.
@@ -2712,11 +2768,11 @@ local function onRequest(player: Player, payload: unknown)
 		return
 	end
 	local real = GameClock.realNow()
-	local last = lastRequest[player]
+	local last = state.lastRequest[player]
 	if last and real - last < REQUEST_INTERVAL then
 		return
 	end
-	lastRequest[player] = real
+	state.lastRequest[player] = real
 	if type(payload) ~= "table" then
 		return
 	end
@@ -2732,7 +2788,7 @@ end
 -- last player leaves.
 local function onLeave(player: Player)
 	Autopilot.off(switches, player.UserId) -- T-117 / R-126
-	local wasOwner = player == owner
+	local wasOwner = player == state.owner
 	local e = humanEntry(player)
 	if e then
 		table.remove(humans, table.find(humans, e) :: number)
@@ -2751,7 +2807,7 @@ local function onLeave(player: Player)
 		return
 	end
 	if wasOwner then
-		owner = if humans[1] then humans[1].player else others[1]
+		state.owner = if humans[1] then humans[1].player else others[1]
 	end
 	publishHumans()
 	print(
@@ -2770,12 +2826,12 @@ function BotService:SetCall(team: string, call: SetCall.Call?)
 	if call and not SetCall.valid(call.tempo) then
 		return
 	end
-	local old = calls[team]
+	local old = state.calls[team]
 	if old == call or (old and call and old.caller == call.caller and old.tempo == call.tempo) then
 		return
 	end
-	(calls :: { [string]: SetCall.Call? })[team] = call
-	callDirty[team] = true
+	(state.calls :: { [string]: SetCall.Call? })[team] = call
+	state.callDirty[team] = true
 end
 
 -- T-136 part 1: what SetCallService's call window reads about `player` (SetCallRules.Context without the ball's side):
@@ -2868,7 +2924,7 @@ end
 
 -- T-082: TechniqueService registers its handlers (request / pick / cooldown) so bots reach them.
 function BotService:SetTechniqueHooks(hooks: TechniqueHooks)
-	techniqueHooks = hooks
+	state.techniqueHooks = hooks
 end
 
 -- T-082: a freeze started by a bot (TechniqueService, after Net.Freeze went out). The hitter bot builds the map the
@@ -2949,7 +3005,7 @@ end
 -- T-094: TechniqueService brackets a Stillpoint pick's spike (true before TouchService:StillpointSpike, false after):
 -- that touch's flight is not audited for misses (the defenders are held by design, as MatchSim's "Stillpoint").
 function BotService:MarkStillpointPick(on: boolean)
-	pickNext = on
+	state.pickNext = on
 end
 
 -- R-048: the bodies' positions by UserId (TechniqueService checks they don't move across a freeze).
@@ -3015,14 +3071,15 @@ local function debugBridge()
 			assert(ok, `BotDebug setscore: {why}`)
 			-- T-131 slice 2b: an even set puts the teams on swapped sides now (meant between rallies); the same team
 			-- keeps the serve
-			sideTarget = SideSwap.target(match, "point")
-			if humanTeam ~= sideTarget then
+			state.sideTarget = SideSwap.target(match, "point")
+			if humanTeam ~= state.sideTarget then
 				applySides()
 				rally = Rules.newRally(Rules.other(rally.servingTeam))
 			end
 			score = MatchFlow.sideScore(match)
-			recSets = { A = match.sets[Rules.teamOn(match, "A")], B = match.sets[Rules.teamOn(match, "B")] }
-			banner = ""
+			state.recSets =
+				{ A = match.sets[Rules.teamOn(match, "A")], B = match.sets[Rules.teamOn(match, "B")] }
+			state.banner = ""
 			publishMatch()
 			print(
 				string.format(
@@ -3037,28 +3094,28 @@ local function debugBridge()
 			return true
 		elseif op == "rally" then
 			assert(a == "A" or a == "B", `BotDebug rally: team {a}`)
-			nextServeAt = nil
+			state.nextServeAt = nil
 			startRally(a)
 			return true
 		elseif op == "stillpoint" then
 			assert(a == "auto" or a == "always" or a == "never", `BotDebug stillpoint: {a}`)
-			stillpointMode = a
-			if b == true and techniqueHooks then
+			state.stillpointMode = a
+			if b == true and state.techniqueHooks then
 				for _, x in bodies do
-					(techniqueHooks :: TechniqueHooks).resetCooldown(x.bot)
+					(state.techniqueHooks :: TechniqueHooks).resetCooldown(x.bot)
 				end
 			end
-			return stillpointMode
+			return state.stillpointMode
 		elseif op == "seed" then
 			assert(
 				a == nil or (type(a) == "number" and a >= 1 and a < 2 ^ 31 and a == math.floor(a)),
 				`BotDebug seed: {a}`
 			)
-			seedOverride = a
+			state.seedOverride = a
 			return botSeed()
 		elseif op == "difficulty" then
 			assert(a == nil or (type(a) == "number" and a >= 0 and a <= 1), `BotDebug difficulty: {a}`)
-			difficultyOverride = a -- the opponents' level (nil = Tune Bot.PracticeDifficulty); teammates stay at 1
+			state.difficultyOverride = a -- the opponents' level (nil = Tune Bot.PracticeDifficulty); teammates stay at 1
 			return levelOf(oppTeam())
 		elseif op == "formation" then
 			local out = {}
@@ -3091,25 +3148,25 @@ local function debugBridge()
 			return #humans
 		elseif op == "autoserve" then
 			assert(type(a) == "boolean", "BotDebug autoserve: boolean")
-			autoServe = a
+			state.autoServe = a
 			if not a then
 				ServeService:ClearAll() -- nobody keeps holding a serve ball while serves are paused
 			end
-			return autoServe
+			return state.autoServe
 		elseif op == "parity" then
 			if a == "start" then
-				parity.on = true
+				state.parity.on = true
 			elseif a == "stop" then
-				parity.on, parity.open = false, nil
+				state.parity.on, state.parity.open = false, nil
 			elseif a == "clear" then
-				table.clear(parity.records)
-				parity.open = nil
+				table.clear(state.parity.records)
+				state.parity.open = nil
 			elseif a == "dump" then
-				return DecisionParity.dump(parity)
+				return DecisionParity.dump(state.parity)
 			else
 				assert(a == "count", `BotDebug parity: {a}`)
 			end
-			return #parity.records
+			return #state.parity.records
 		elseif op == "autopilot" then
 			-- T-117 part 2: the brain's task for this player's slot drives its character through its own client's
 			-- InputInject (AutopilotController). Returns the new state.
@@ -3134,7 +3191,7 @@ local function debugBridge()
 			print(string.format("[NET] Autopilot %s for %s (T-117)", if b then "ON" else "OFF", player.Name))
 			return b
 		elseif op == "stats" then
-			local out = table.clone(stats)
+			local out = table.clone(state.stats)
 			out.scoreA, out.scoreB = score.A, score.B
 			return out
 		end
@@ -3204,13 +3261,13 @@ function BotService:Start()
 	Workspace:SetAttribute(PracticeMath.OPPONENTS_ATTRIBUTE, mode)
 	Net.PracticeDummies().OnServerEvent:Connect(onRequest)
 	Players.PlayerRemoving:Connect(function(player: Player)
-		lastRequest[player] = nil
+		state.lastRequest[player] = nil
 		onLeave(player)
 	end)
 	PracticeService.ModeChanged:Connect(function(m: string)
 		autopilotOffAll("practice mode " .. m) -- R-126
 		if m ~= "Off" and #bodies > 0 then
-			setMode(owner, "Off") -- the ball machine and the bots don't share the court
+			setMode(state.owner, "Off") -- the ball machine and the bots don't share the court
 		end
 	end)
 	RoleService.RoleChanged:Connect(function(player: Player, role: RoleRules.Role)
