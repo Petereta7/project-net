@@ -2782,3 +2782,60 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (304 s; step 4 local; cache + affected full)`, test_all PASS 2346
   passed (the full suite, because the Loader changed); rojo ok. No gameplay value changed and no sim reader changed (wrappers are restored after
   the run, and the stats were identical).
+
+### T-139 suspect 1 step 1 — client pose path bench: the shuffle leg IK (`PoseMath.legIK`) is half the pose heap churn and most of its CPU; DONE (bench only, no gameplay change) (Coder A)
+- **What:** `tests/PoseBench.luau` repeats `BodyAnimator.stepCharacter`'s pure PoseMath chain in the same order, with the same arguments
+  and the real Config.Anim poses / one-shots: hold blend → shuffleLegs → idleBreath → one-shot (+ footPlant of the hold) → additive → flight
+  drift → footPlant → clampPose → look + Neck clone → sprint lean → output → writeJoints maths (identity base). It covers 12 characters
+  spread over a cycle of run / receive / set / dip / spike / land / block / idle. It leaves out the Instance side (attributes,
+  Transform reads / writes). `tools/pose_bench [chars] [frames] [fps]` runs it twice: plain for frame ms / KB, then with every
+  PoseMath function wrapped (`ServerBench.wrap`). The wrapped digest must equal the plain one. The plain digest plus `PoseBench.maxDiff`
+  (per joint, per character, per frame) is the **bit-identical reference for step 2's pooling.**
+- **Numbers (12 chars × 600 frames @ 60 fps, Lune on the coder's PC):**
+
+  | | native | interpreter (`LUNE_NO_CODEGEN=1`) |
+  |---|---|---|
+  | frame ms mean / p50 / p99 / max | 3.69 / 3.44 / 6.82 / 8.24 | 4.44 / 4.16 / 8.20 / 10.05 |
+  | heap growth KB / frame (mean / p99) | 607 / 738 (~35.6 MB/s) | 611 / 742 |
+  | frames with a GC step | 208 / 600 | 206 / 600 |
+
+  Run-to-run noise is real: an earlier native run gave a 5.1 ms mean on the same digest. Compare the rows with each other.
+  Per function (native, inclusive, so nested calls also count in their callers):
+
+  | function | calls / frame | ms / frame | KB / call | KB / frame |
+  |---|---|---|---|---|
+  | **shuffle** | 6.5 | 2.16 | 51.7 | **333** |
+  | ↳ **legIK** (2 per shuffle) | 12.9 | 1.97 | 24.1 | **311** |
+  | ↳ legVector (~15 per legIK) | 196 | 1.62 | 0.9 | 176 |
+  | toCFrame (all callers) | 670 | 1.60 | 0.24 | 162 |
+  | lerpPose / lerpJoint | 19.5 / 325 | 0.25 / 0.18 | 3.6 / 0.19 | 71 / 62 |
+  | addRaw | 24.4 | 0.10 | 2.0 | 48 |
+  | clampPose (+ clampJoint) | 12 | 0.14 | 3.6 | 44 |
+  | footPlant | 11.7 | 0.28 | 2.8 | 33 |
+  | add / scale | 5.2 / 5.9 | 0.08 / 0.06 | 5.7 / 3.2 | 29 / 19 |
+  | sampleKeys | 4.2 | 0.11 | 5.6 | 23 |
+  | footSpacing | 6.5 | 0.16 | 2.4 | 15 |
+  | the rest (idleBreathLayer, flightDrift, flightPose, shuffleFeetStep, dipPose, slerpJoint, activeKeys, ease, lookAt) | | < 0.05 each | | ≤ 8 each |
+
+- **Read:** the pose-table churn the static read flagged (lerp / add / clamp / footPlant / clone) is real, about 250 KB / frame. But
+  the **largest single source is the R-020 shuffle IK**. Each grounded, moving character runs `legIK` twice per frame, and each call
+  is a damped Gauss-Newton of up to 8 steps. One step allocates about 30 small tables (code read): `at()`'s 2 joint tables × 4, `cols`,
+  3 `table.clone(x)`, `jtj` (4), `jtr`, and `solve3`'s 13. Each `legVector` also builds 2 `toCFrame`s and 2 `.Rotation` CFrames. In a
+  real match more of the 12 are shuffling than the bench's 6.5, so its share there is probably larger.
+- **Caveat:** Lune's Vector3 / Vector2 are userdata and allocate; Roblox's Vector3 is a native value and doesn't. So the KB here
+  overstates Roblox's growth. The table counts are the same in both, and CFrames allocate in both.
+- **Proposed step 2, in this order (each bit-identical against this bench's maxDiff = 0 over 12 × 600 at 30 / 60 / 144 fps, plus a
+  PoseMath-level old-vs-new row and a mutation):**
+  (a) **`legIK` / `solve3` without tables:** locals for x / mins / maxs / cols / jtj / jtr, and Cramer inline with the same operation
+      order; `at()` without the two joint tables. Pure PoseMath, no ownership questions, the biggest single item.
+  (b) clampPose's `clamped` list + `table.sort` only when a caller wants it (BodyAnimator discards it).
+  (c) Pooled pose buffers for lerpPose / addRaw / footPlant / clampPose / the Neck clone in BodyAnimator. This needs an ownership audit
+      first: `st.hold`, `st.output`, `st.holdFrom` and `shot.from` are kept across frames, so a reused buffer must never be one of those.
+- **Rows:** `tests/PoseBench.spec.luau` (4): two runs write the same CFrames (maxDiff 0, same digest); the script reaches every
+  segment, every one-shot and every chain stage (legIK included); wrapping is transparent and undo restores every function. Mutation:
+  a 1e-6° lerpJoint change is caught by maxDiff with its frame / char / joint, and a missing joint write is `math.huge`.
+- **Checks:** `lune run tools/check_all` → `PASS: all 6 checks (116 s; ... affected 17 of 222 specs)`; test_all `272 passed + 2089
+  cached = 2361`. No `src/` change, so the hash is unchanged.
+- **Studio:** none needed for this step. The Studio before / after for suspect 1 is still owed once Rojo is back.
+- **Next for A:** **T-142 (the human's ball-physics editor screenshots, "NOW")** arrived (f2ab109) while this bench was finishing.
+  It is first in the next iteration, then step 2 (a).
