@@ -9,9 +9,9 @@
 -- 0.046 - measured live: every frame of two breaths passes, palms 0.11-0.27 above the knee).
 
 local roblox = require("@lune/roblox") :: any
-local globals = getfenv()
-for _, name in { "Vector3", "CFrame" } do
-	globals[name] = roblox[name]
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 local Vector3 = roblox.Vector3
 local CFrame = roblox.CFrame

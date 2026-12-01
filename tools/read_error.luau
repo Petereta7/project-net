@@ -14,12 +14,11 @@
 --   * cover misses: reachable `not_assigned` misses of a ball off the block on the ATTACKING team's side (the block
 --     rebound), per blocked attack, with the rebound's flight time (block touch -> miss) and the audit slack.
 -- Usage: lune run tools/read_error <arm dir> [more arm dirs...]
-local roblox = require("@lune/roblox") :: any
 local fs = require("@lune/fs")
 local process = require("@lune/process")
-local globals = getfenv()
-for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange" } do
-	globals[name] = roblox[name]
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 local MatchLog = require("../src/shared/MatchLog")
 

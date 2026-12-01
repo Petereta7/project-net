@@ -8,13 +8,12 @@
 -- Defaults: every *.jsonl under .cache/live (one level of day directories), md=.cache/live/report.md,
 -- json=.cache/live/report.json. Prints the markdown's first line (the counts).
 
-local roblox = require("@lune/roblox") :: any
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local serde = require("@lune/serde")
-local globals = getfenv()
-for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange" } do
-	globals[name] = roblox[name]
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 local LiveReport = require("../tests/LiveReport")
 

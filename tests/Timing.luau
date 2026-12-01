@@ -21,10 +21,11 @@
 local Timing = {}
 
 -- Median calibration time (ms) on a quiet machine, in the test runner's environment: `lune run tools/timing_calib`,
--- the lowest round, 2026-11-29 on the coders' PC (3 runs x 10 rounds: 10.37 / 10.61 / 10.69). tests/run injects the
--- Roblox globals through getfenv(), which turns off Luau's safe-env fastcalls for every module; the same loop in a plain
--- script takes ~2.6 ms. tools/timing_calib reproduces the runner's environment, so measure with it, not a bare script.
-Timing.CALIB_REF_MS = 10.4
+-- the lowest round. T-124 (2026-11-30, coders' PC, 3 runs x 10 rounds: 1.977 / 1.972 / 1.963): tests/run now loads
+-- every module through tests/Loader with Lune's JIT and safe-env fastcalls on (the old global injection measured
+-- 10.4 ms on 2026-11-29 and 8.1 ms the same hour as these rounds). tools/timing_calib reproduces the runner's
+-- environment, so measure with it, not a bare script.
+Timing.CALIB_REF_MS = 1.97
 Timing.CALIB_RUNS = 5
 Timing.REPEATS = 5
 

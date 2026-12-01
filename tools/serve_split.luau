@@ -3,12 +3,11 @@
 -- time, the nearest receiver, the naive slack, the height over the net and the first receiving touch (tests/ServeSplit).
 -- Each argument is one arm: a MatchLog file or a directory (every *.jsonl under it, worker folders too).
 -- Usage: lune run tools/serve_split <dir-or-log> [more arms...] [--style floater|jump|all]   (default floater)
-local roblox = require("@lune/roblox") :: any
 local fs = require("@lune/fs")
 local process = require("@lune/process")
-local globals = getfenv()
-for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange" } do
-	globals[name] = roblox[name]
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 local MatchLog = require("../src/shared/MatchLog")
 local MatchRecord = require("../tests/MatchRecord")

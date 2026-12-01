@@ -14,12 +14,11 @@
 -- the spikes with 1 vs 2+ blockers up at contact (probe.jumpers), split by the spike's speed third (v0 magnitude; the
 -- cut points from all arms pooled).
 -- Usage: lune run tools/block_share <arm-dir-or-log> [more arms...]
-local roblox = require("@lune/roblox") :: any
 local fs = require("@lune/fs")
 local process = require("@lune/process")
-local globals = getfenv()
-for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange" } do
-	globals[name] = roblox[name]
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 local Config = require("../src/shared/Config")
 local MatchLog = require("../src/shared/MatchLog")

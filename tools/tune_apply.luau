@@ -12,11 +12,10 @@
 
 local fs = require("@lune/fs")
 local process = require("@lune/process")
-local roblox = require("@lune/roblox") :: any
 
-local globals = getfenv()
-for _, name in { "Vector3", "CFrame", "Color3", "Enum", "NumberRange", "Vector2", "UDim2", "UDim" } do
-	globals[name] = roblox[name]
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 
 local TuneApply = require("../tests/TuneApply")

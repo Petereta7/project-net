@@ -4,11 +4,10 @@
 -- §10.7c target. The Studio live-rig table (coord/coder/STATUS.md T-106 part 2) is compared against these rows: the
 -- live numbers should equal them, and both should sit within DiveAngles.TOLERANCE of the target. Not part of the build.
 
-local roblox = require("@lune/roblox") :: any
 local process = require("@lune/process")
-local globals = getfenv()
-for _, name in { "Vector3", "Vector2", "CFrame" } do
-	globals[name] = roblox[name]
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 
 local Config = require("../src/shared/Config") :: any

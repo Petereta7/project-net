@@ -4,13 +4,12 @@
 -- Writes <out>/heatmap-A.json / .svg and heatmap-B.json / .svg (out defaults to <first arg>/heatmap, or
 -- .cache/heatmap for a file) and prints each team's ASCII grid, its top 5 cells with their breakdown, the
 -- read-but-uncovered share and the points off the grid. Frames: see src/shared/HeatMap.luau.
-local roblox = require("@lune/roblox") :: any
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local serde = require("@lune/serde")
-local globals = getfenv()
-for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange" } do
-	globals[name] = roblox[name]
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 local HeatMap = require("../src/shared/HeatMap")
 local HeatMapLog = require("../tests/HeatMapLog")

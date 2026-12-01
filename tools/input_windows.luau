@@ -4,10 +4,9 @@
 -- · n/a. `lune run tools/input_windows notes` also prints each non-✓ cell's note; `... notes 144` (or `... - 30`) runs at
 -- another frame rate (T-079, default 60). Not part of the game build.
 local process = require("@lune/process")
-local roblox = require("@lune/roblox") :: any
-local globals = getfenv()
-for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange" } do
-	globals[name] = roblox[name]
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 
 local Windows = require("../tests/InputWindows")

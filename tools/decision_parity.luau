@@ -3,12 +3,11 @@
 -- "parity" "dump", saved as a .jsonl) through the same planner calls under Lune (tests/DecisionReplay) and diffs
 -- each choice field by field. Exit 1 on any mismatch.
 -- Usage: lune run tools/decision_parity <parity.jsonl> [--all]   (--all: list every record, not only mismatches)
-local roblox = require("@lune/roblox") :: any
 local fs = require("@lune/fs")
 local process = require("@lune/process")
-local globals = getfenv()
-for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange" } do
-	globals[name] = roblox[name]
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 local DecisionParity = require("../src/shared/DecisionParity")
 local DecisionReplay = require("../tests/DecisionReplay")

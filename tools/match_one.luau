@@ -2,11 +2,10 @@
 -- T-083 (local only): one headless bot match, every stat on one line (incl. reasonBy_<reason>_<last touch>).
 -- Usage: lune run tools/match_one [seed=1] [team=6] [rallies=20] [difficulty=Bot.Difficulty]
 -- Practice Stillpoint cooldown (as the CI spec). A violation prints its first 3000 characters.
-local roblox = require("@lune/roblox") :: any
 local process = require("@lune/process")
-local globals = getfenv()
-for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange" } do
-	globals[name] = roblox[name]
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 local MatchSim = require("../tests/MatchSim")
 

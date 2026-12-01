@@ -8,12 +8,11 @@
 --   * and the balls the audit never sees: a Block touch whose ball lands In on the BLOCKER's own side untouched (the
 --     audit after a touch defends the toucher's opponents, so a deflection into our own court is not audited).
 -- Usage: lune run tools/miss_split <dir-or-log> [more...]
-local roblox = require("@lune/roblox") :: any
 local fs = require("@lune/fs")
 local process = require("@lune/process")
-local globals = getfenv()
-for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange" } do
-	globals[name] = roblox[name]
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 local MatchLog = require("../src/shared/MatchLog")
 local MatchRecord = require("../tests/MatchRecord")

@@ -10,12 +10,11 @@
 --     replan left it its task) and whether ANY bot of its team got the ball then (a receive / dive / free / predive
 --     decision after the spike touch = "owner"; none = "no owner").
 -- Usage: lune run tools/ce_split <arm dir> [more arm dirs...]
-local roblox = require("@lune/roblox") :: any
 local fs = require("@lune/fs")
 local process = require("@lune/process")
-local globals = getfenv()
-for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange" } do
-	globals[name] = roblox[name]
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 local MatchLog = require("../src/shared/MatchLog")
 

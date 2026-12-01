@@ -15,11 +15,10 @@
 
 local fs = require("@lune/fs")
 local process = require("@lune/process")
-local roblox = require("@lune/roblox") :: any
 local serde = require("@lune/serde")
-local globals = getfenv()
-for _, name in { "Vector3", "Vector2", "CFrame" } do
-	globals[name] = roblox[name]
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 
 local AngleSpikes = require("../tests/AngleSpikes")

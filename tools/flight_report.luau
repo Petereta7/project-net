@@ -1,10 +1,9 @@
 --!strict
 -- T-076 §9: prints the flight metric (tests/FlightSim) per scenario: the longest still run and the largest speed jump per
 -- joint. Usage: lune run tools/flight_report
-local roblox = require("@lune/roblox") :: any
-local globals = getfenv()
-for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange" } do
-	globals[name] = roblox[name]
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 local FlightSim = require("../tests/FlightSim")
 

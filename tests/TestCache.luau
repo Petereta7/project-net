@@ -35,6 +35,7 @@ TestCache.VERSION = "testcache-1"
 
 TestCache.GLOBAL_DEPS = {
 	"tests/run.luau",
+	"tests/Loader.luau",
 	"tests/TestCache.luau",
 	"tests/TestImpact.luau",
 	"default.project.json",

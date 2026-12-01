@@ -195,8 +195,8 @@ return function(test)
 		"dynamic requires: a spec reaching one always runs; a changed file with one runs everything",
 		function()
 			local g = graphOf(fixture({
-				["tests/Loader.luau"] = 'local name = "X"\nreturn require("./" .. name)\n',
-				["tests/Dyn.spec.luau"] = 'local L = require("./Loader")\nreturn function(test) end\n',
+				["tests/DynLoader.luau"] = 'local name = "X"\nreturn require("./" .. name)\n',
+				["tests/Dyn.spec.luau"] = 'local L = require("./DynLoader")\nreturn function(test) end\n',
 			}))
 			local d = TestImpact.select(g, { "src/shared/D.luau" })
 			expect.equal(picked(d), "D.spec.luau Dyn.spec.luau")
@@ -204,7 +204,7 @@ return function(test)
 				string.find(d.why["Dyn.spec.luau"], "dynamic require", 1, true),
 				d.why["Dyn.spec.luau"]
 			)
-			local full = TestImpact.select(g, { "tests/Loader.luau" })
+			local full = TestImpact.select(g, { "tests/DynLoader.luau" })
 			expect.equal(full.full, true)
 			expect.truthy(string.find(full.reason, "can't resolve", 1, true), full.reason)
 			-- a listed loader (DYNAMIC_OK) is neither

@@ -3,12 +3,11 @@
 -- Usage: lune run tools/match_replay <log.jsonl> [more logs...]   (exit 1 on any mismatch)
 --        lune run tools/match_replay <log.jsonl> --stop <frame>   (T-094: replay up to that frame, check every event
 --        before it, then print that rally's sim log and every bot's root / task there)
-local roblox = require("@lune/roblox") :: any
 local fs = require("@lune/fs")
 local process = require("@lune/process")
-local globals = getfenv()
-for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange" } do
-	globals[name] = roblox[name]
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 local MatchLog = require("../src/shared/MatchLog")
 local MatchRecord = require("../tests/MatchRecord")

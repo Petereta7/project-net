@@ -13,13 +13,12 @@
 --       (tools/bot_tune reads it); a tree that changed during the run writes nothing. K local Lune workers (default
 --       min(10, cores - 1)). 40 matches is the guard's size (deepCorner needs n >= 100).
 --   (internal) lune run tools/drill --realism-worker <job.json> <out.json>
-local roblox = require("@lune/roblox") :: any
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local serde = require("@lune/serde")
-local globals = getfenv()
-for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange" } do
-	globals[name] = roblox[name]
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 local task = require("@lune/task")
 local DateTime = require("@lune/datetime")
@@ -200,17 +199,14 @@ if matches then
 	end
 	for _, name in names do
 		for from = 1, perDrill, 25 do
-			table.insert(
-				jobs,
-				{
-					kind = "drills",
-					name = name,
-					seed = seed,
-					from = from,
-					to = math.min(from + 24, perDrill),
-					fps = fps,
-				}
-			)
+			table.insert(jobs, {
+				kind = "drills",
+				name = name,
+				seed = seed,
+				from = from,
+				to = math.min(from + 24, perDrill),
+				fps = fps,
+			})
 		end
 	end
 	local scratch = ".cache/drills/jobs"

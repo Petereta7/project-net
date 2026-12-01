@@ -44,6 +44,7 @@ TestImpact.FULL_SHARE = 0.6
 -- Changing any of these runs everything: they decide what runs and what counts as a pass.
 TestImpact.FULL_FILES = {
 	"tests/run.luau",
+	"tests/Loader.luau",
 	"tests/ShardPlan.luau",
 	"tests/ShardTimes.luau",
 	"tests/TestAll.luau",
@@ -65,6 +66,7 @@ TestImpact.DYNAMIC_OK = {
 	["tests/engine/Boot.luau"] = "Roblox-only engine test loader; EngineParity reads tests/engine/ as text",
 	["tests/engine/Runner.luau"] = "Roblox-only engine test runner; EngineParity reads tests/engine/ as text",
 	["tests/run.luau"] = "the runner loads every spec by name (a change to it runs everything anyway)",
+	["tests/Loader.luau"] = "T-124: the module loader; `@` paths go to Lune's require (a change to it runs everything anyway)",
 }
 
 -- Roblox services a Rojo path may start from by name (no `local` alias needed).

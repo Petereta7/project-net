@@ -34,25 +34,23 @@
 -- test. Every spec file must keep at least one fast test (a smoke row), so a break in any module still shows in the fast tier:
 -- a file whose tests are all marked slow fails the run, in every tier.
 --
--- Roblox datatypes: Lune's `@lune/roblox` provides real Vector3/CFrame/etc. They are injected into the global
--- environment here, before any spec (and thus any src module) is required, so shared modules can use `Vector3`
--- exactly as in Roblox. `typeof` already reports "Vector3" for them in Lune.
---
--- Requires: src modules use relative string requires (`require("./Config")`), which both Roblox and Lune
--- resolve relative to the requiring file (see Q-001). Specs require src via `require("../src/shared/X")`.
+-- Roblox datatypes and requires (T-124): this script runs itself through tests/Loader, which loads every spec and src
+-- module with Lune's JIT on and hands each one Lune's `@lune/roblox` Vector3 / CFrame / etc. as chunk locals, so shared
+-- modules use `Vector3` exactly as in Roblox (`typeof` already reports "Vector3" for them in Lune). src modules use
+-- relative string requires (`require("./Config")`), resolved from the requiring file as in Roblox and Lune (see Q-001).
+-- Specs require src via `require("../src/shared/X")`.
+
+local Loader = require("./Loader")
+if Loader.boot() then
+	return
+end
 
 local fs = require("@lune/fs")
 local process = require("@lune/process")
-local roblox = require("@lune/roblox") :: any
 local ShardPlan = require("./ShardPlan")
 local ShardTimes = require("./ShardTimes") :: { [string]: number }
 local TestCache = require("./TestCache")
 local serde = require("@lune/serde")
-
-local globals = getfenv()
-for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange" } do
-	globals[name] = roblox[name]
-end
 
 type TestFn = () -> ()
 type TestOpts = { slow: boolean?, nocache: boolean? }
@@ -129,8 +127,8 @@ if selectPath then
 end
 
 -- --cache (T-123 part 2 amendment): the plan, the shared store, and the recording @lune/fs / @lune/process that every
--- module required from here on gets (Lune's own tables are read-only, so the global `require` is wrapped; relative
--- paths are re-based onto this file, so each module still loads once per process).
+-- module required from here on gets (Lune's own tables are read-only, so tests/Loader hands these to every module it
+-- loads after this point instead; each module still loads once per process).
 type CacheState = {
 	plan: TestCache.Plan,
 	store: TestCache.Store,
@@ -166,35 +164,9 @@ if planPath and not countOnly then
 			end
 		end)
 		local recProcess = TestCache.recordingProcess(process, sink)
-		local realRequire = require
-		local hereDir = (string.match(TestCache.normalize(debug.info(1, "s")), "^(.*)/[^/]*$")) :: string
-		local function relFromHere(target: string): string
-			local tp, bp = string.split(target, "/"), string.split(hereDir, "/")
-			local i = 1
-			while i <= #tp and i <= #bp and string.lower(tp[i]) == string.lower(bp[i]) do
-				i += 1
-			end
-			local rel: { string } = {}
-			for _ = i, #bp do
-				table.insert(rel, "..")
-			end
-			for j = i, #tp do
-				table.insert(rel, tp[j])
-			end
-			local r = table.concat(rel, "/")
-			return if string.sub(r, 1, 2) == ".." then r else "./" .. r
-		end
-		globals.require = function(path: string): any
-			if path == "@lune/fs" then
-				return recFs
-			elseif path == "@lune/process" then
-				return recProcess
-			elseif string.sub(path, 1, 1) == "@" then
-				return realRequire(path)
-			end
-			local callerDir = string.match(TestCache.normalize(debug.info(2, "s")), "^(.*)/[^/]*$") or "."
-			return realRequire(relFromHere(TestCache.normalize(`{callerDir}/{path}`)))
-		end
+		-- every module tests/Loader loads from here on gets the recording tables (T-124: the loader's alias hook)
+		Loader.override("@lune/fs", recFs)
+		Loader.override("@lune/process", recProcess)
 	end
 end
 

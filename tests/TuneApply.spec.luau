@@ -10,9 +10,19 @@ local expect = require("./expect")
 
 local CONFIG = "src/shared/Config.luau"
 
--- Run a Config source and return its table (the runner's Roblox globals visible).
+-- Run a Config source and return its table (the Roblox types tests/Loader gives this spec visible; Lune's globals
+-- are injected into the table by luau.load).
 local function loadConfig(src: string): any
-	local env = setmetatable({}, { __index = getfenv() })
+	local env = {
+		Vector3 = Vector3,
+		Vector2 = Vector2,
+		CFrame = CFrame,
+		Color3 = Color3,
+		Enum = Enum,
+		NumberRange = NumberRange,
+		UDim2 = UDim2,
+		UDim = UDim,
+	}
 	return luau.load(src, { debugName = "Config", environment = env :: any })()
 end
 

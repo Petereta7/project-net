@@ -7,11 +7,10 @@
 -- (team defaults to seed % 6 + 1; "practice" = the practice Stillpoint cooldown, as the CI spec uses)
 -- R-050: a 6th argument "safety=<studs>" replays with that map block safety (safety=0 = the map before R-050)
 -- T-083: a fixed team size for every random match: lune run tools/match_report <rallies> <fps> team<N> (e.g. team6)
-local roblox = require("@lune/roblox") :: any
 local process = require("@lune/process")
-local globals = getfenv()
-for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange" } do
-	globals[name] = roblox[name]
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 local MatchSim = require("../tests/MatchSim")
 

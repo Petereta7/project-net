@@ -1011,3 +1011,60 @@ too much to move through MCP.
   a red neighbour → no touch; the local player diving at a freeze with the input lock on; 0 console errors) plus R-152's server row
   (the payload's `start.Y` is the lowered height for a player). Both join the batched Studio session.
 - **Next for A:** T-124 JIT loader (workflow audit order line), then T-125.
+
+### T-124 — DONE (Coder A)
+- **Loader:** new `tests/Loader.luau`. It loads every src / tests module and every tool body with `luau.load(..., { codegenEnabled = true })`.
+  `require` and the Roblox types (Vector3, Vector2, CFrame, Color3, Enum, NumberRange, UDim2, UDim) reach each chunk as **chunk locals**,
+  through one prefix that keeps the line numbers. The prefix goes after the leading `--!` hot comments, on the same line as the next one.
+  **Finding:** handing a chunk its own `environment` table is as bad as getfenv. A fresh table isn't a safe env: a math loop runs
+  4.87 s vs 0.195 s with Lune's own globals + codegen (Lune 0.11.1). So chunks keep Lune's globals.
+  - Kept Lune require's semantics:
+    - relative paths from the requiring file (`.luau` / `.lua` / `init`); `@` aliases go to Lune;
+    - one instance per file;
+    - a cycle is an error naming the chain;
+    - errors read `tests/X.luau:<line>: ...`;
+    - a chunk requiring tests/Loader gets the running loader.
+  - `Loader.override(alias, value)`: the hook tests/run's `--cache` mode now uses to hand specs C's recording `@lune/fs` /
+    `@lune/process`. It replaces f77daa4's `globals.require` wrapper, which needed the getfenv table. Same semantics: modules loaded after
+    the call get the stand-ins, and each still loads once.
+- **Entry points:** `tests/run` and the 42 tools that used getfenv now start with `local Loader = require(...Loader)` +
+  `if Loader.boot() then return end`. The script re-runs its own file through the loader, so the tool body is JIT'd too and keeps its
+  static `require` types. **0 getfenv / setfenv left** in src/ tests/ tools/ (the unused `roblox` requires were dropped).
+  `TuneApply.spec` builds Config's env from the types; `TestImpact` lists tests/Loader in FULL_FILES + DYNAMIC_OK (its fixture's fake
+  loader was renamed DynLoader); `TestCache.GLOBAL_DEPS` + the e2e copy list include it.
+- **Timing:** `Timing.CALIB_REF_MS` 10.4 → **1.97**, from `tools/timing_calib` under the new env (3 × 10 rounds: 1.977 / 1.972 / 1.963; the old env
+  measured 8.1 the same hour). The budget rows' own numbers are unchanged. Their workloads are now also ~4x faster, so they have more room,
+  not less. `Loader.spec` is on Timing.spec's os.clock list: its row is an interleaved ratio, not a budget.
+- **Rows** (`tests/Loader.spec`, 10):
+  - the **no-fenv lint** over src/ tests/ tools/ (comments stripped; its own patterns built from parts) + a lint self-check;
+  - the spec runs booted (`Loader.active()`, Vector3 / CFrame typeof);
+  - **one instance:** `require` = `Loader.require` with / without the extension, a fixture's body runs once;
+  - **file:line:** a load-time error under two hot comments → `.cache/loader-spec/BoomLoad.luau:4: boom at load 1`, a call-time error → `:4:`;
+    a missing module names the path and the requirer;
+  - cycle chain; prefix keeps hot comments and line count; override + nil restore; normalize / resolve;
+  - **JIT row:** the same math loop, loader vs a safe-env interpreter (want > 2x, measured ~5x) and vs an unsafe env table (want > 3x,
+    measured ~25x).
+  - **Mutations** (each fails its row; restored): codegen off in the loader → "JIT off? loader 22.81 ms, safe interpreter 21.82 ms";
+    a `getfenv()` added to tools/match_one → "tools/match_one.luau (getfenv)".
+- **Hashes:** the 60 × set sweep (seed0 8500, local, 10 workers) on this tree gives **28586d40** = the current default (978a2da), 0 missing seeds,
+  0 invariant failures. One recorded 6v6 set (seed 1): the old and new `.jsonl` are **byte-identical** (3 pairs).
+- **Timings (PC; B and C sweeps running the whole time, ~16 lune processes):**
+
+  | Run | Before | After | Change |
+  |---|---|---|---|
+  | 60 × set sweep wall | 313.2 s | 152.2 s | −51 % |
+  | one 6v6 set, back-to-back pairs | 30.6 / 29.0 s | 18.0 / 17.9 s | −39 % |
+  | one 6v6 set, quiet moment, first try | 16.1 s | 10.1 s | −37 % |
+  | fast tier, one process | 150.0 s | 44.7 s | −70 %, but load moved between these runs |
+  | slow tier, one process | 950.7 s | 838.1 s | −12 % |
+
+  The slow-tier row overlapped the heaviest load, so it's noisy. The paired set runs are the clean number: about −35…40 %.
+  `tests/ShardTimes` is not regenerated. Slow shard 2/3 now dominates check_all --full (280 s vs 128 / 148). `lune run tools/shard_times` would
+  rebalance it. I left that for a quiet PC rather than measure under this load.
+- **Checks:** `lune run tools/check_all --full` (after rebasing onto C's f77daa4 + the Architect's 6022e83) →
+  `[check_all] PASS: all 5 checks (291 s; step 4 local; full suite)`; stylua ok, selene 0 / 0, analyze ok (only the known
+  GetRankInGroupAsync warning), test_all PASS 2036 passed = the plain count, rojo ok. Fingerprint 56fd6696714a.
+- **For C (T-123 part 3 / the cache):** a module's `debug.info(.., "s")` is now its repo-relative path (`tests/X.luau`), not the absolute one.
+  New `@` stand-ins go through `Loader.override`.
+- **Studio:** none needed (offline tooling).
+- **Next for A:** T-125 loop metrics, then the owed Studio session when MCP is connected.

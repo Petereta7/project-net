@@ -8,12 +8,11 @@
 --   * cross      past the box edge on the court's middle side.
 -- Each row: attacks, kills (the attacking team won the point and nobody touched the ball after the spike).
 -- Usage: lune run tools/line_cross <dir-or-log> [more...]   (a directory reads every *.jsonl under it, one level deep)
-local roblox = require("@lune/roblox") :: any
 local fs = require("@lune/fs")
 local process = require("@lune/process")
-local globals = getfenv()
-for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange" } do
-	globals[name] = roblox[name]
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 local BallSim = require("../src/shared/BallSim")
 local Config = require("../src/shared/Config")

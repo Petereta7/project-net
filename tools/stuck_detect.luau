@@ -9,13 +9,12 @@
 --                   e.g. "3:1:Spectator@0.5,6:1:Player,4:2:Spectator@0.9" (frac = when in the rally's first 4 s).
 --   --worker <seed0> <count>  (internal) run those matches and print one JSON line per match.
 -- Defaults are the phase standard's: 6v6, 60 fps, difficulty 1, no practice cooldown.
-local roblox = require("@lune/roblox") :: any
 local process = require("@lune/process")
 local serde = require("@lune/serde")
 local task = require("@lune/task")
-local globals = getfenv()
-for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange" } do
-	globals[name] = roblox[name]
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 local MatchSim = require("../tests/MatchSim")
 local RoleSwitch = require("../tests/RoleSwitch")

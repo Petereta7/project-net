@@ -4,10 +4,9 @@
 -- the failed T-058 checks, the §3 bow checks of the cocked arm, foot spacing and the swing's peak-speed order.
 -- Not part of the game build.
 
-local roblox = require("@lune/roblox") :: any
-local globals = getfenv()
-for _, name in { "Vector3", "CFrame" } do
-	globals[name] = roblox[name]
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 
 local Config = require("../src/shared/Config") :: any

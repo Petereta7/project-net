@@ -20,12 +20,11 @@
 -- whether the landing is inside the wall's Z shadow (the contact -> wall edges lines, extended to the landing depth), the
 -- straight-line graze depth d = hb * dc / (hc - hb), and the nearest defender at contact and at landing (`attackland`).
 -- Usage: lune run tools/line_defence <dir-or-log> [more...]
-local roblox = require("@lune/roblox") :: any
 local fs = require("@lune/fs")
 local process = require("@lune/process")
-local globals = getfenv()
-for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange" } do
-	globals[name] = roblox[name]
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 local Config = require("../src/shared/Config")
 local MatchLog = require("../src/shared/MatchLog")

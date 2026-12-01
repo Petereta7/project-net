@@ -4,12 +4,11 @@
 -- that come after the opposing hitter's contact, and after an opposing Stillpoint freeze in the same attack. The
 -- Stillpoint map carries the glide pressed so far (BotDriver.glideView), so only a later press can differ from it.
 -- Usage: lune run tools/glide_timing <sweep dir>
-local roblox = require("@lune/roblox") :: any
 local fs = require("@lune/fs")
 local process = require("@lune/process")
-local globals = getfenv()
-for _, name in { "Vector3", "CFrame" } do
-	globals[name] = roblox[name]
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 local MatchLog = require("../src/shared/MatchLog")
 local MatchRecord = require("../tests/MatchRecord")

@@ -11,13 +11,12 @@
 -- (with the header's seed), MatchSim plays EngineParity.SIM_MATCHES x SIM_RALLIES on the header's settings
 -- (EngineParity.simOptions), and tests/EngineParity compares the two; the verdict becomes ok = live ok and parity ok,
 -- with the table in data.parity. Exit 0 = PASS. Also runs locally on a downloaded verdict (.cache/engine/...).
-local roblox = require("@lune/roblox") :: any
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local serde = require("@lune/serde")
-local globals = getfenv()
-for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange" } do
-	globals[name] = roblox[name]
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 local Config = require("../src/shared/Config")
 local MatchLog = require("../src/shared/MatchLog")

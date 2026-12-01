@@ -1,12 +1,11 @@
 --!strict
 -- T-084: the summary the human reads, per match and in total, from MatchLog files.
 -- Usage: lune run tools/match_stats <log.jsonl> [more logs...]   (a directory reads every *.jsonl in it)
-local roblox = require("@lune/roblox") :: any
 local fs = require("@lune/fs")
 local process = require("@lune/process")
-local globals = getfenv()
-for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange" } do
-	globals[name] = roblox[name]
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 local MatchLog = require("../src/shared/MatchLog")
 local MatchRecord = require("../tests/MatchRecord")

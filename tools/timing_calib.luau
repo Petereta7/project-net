@@ -5,14 +5,12 @@
 -- Play) and commit the lowest round as CALIB_REF_MS. Under load, the rounds show the scale the budget rows would get.
 
 local process = require("@lune/process")
-local roblox = require("@lune/roblox") :: any
 
--- Same environment as tests/run: it injects the Roblox globals through getfenv(), which turns off Luau's safe-env
--- fastcalls for every module loaded after it (the loop runs ~4x slower than in a plain script). The budget rows run
--- under that, so the reference must be measured under it too.
-local globals = getfenv()
-for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange" } do
-	globals[name] = roblox[name]
+-- Same environment as tests/run (T-124: tests/Loader, JIT on, Roblox types as chunk locals). The budget rows run under
+-- it, so the reference must be measured under it too.
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 
 local Timing = require("../tests/Timing")

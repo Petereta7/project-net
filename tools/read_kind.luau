@@ -8,12 +8,11 @@
 --   * attacks with no read, and with a read of another hitter (not paired).
 -- Logs from before R-093 have no `readKind`; those reads are counted as "no kind".
 -- Usage: lune run tools/read_kind <dir-or-log> [more...]
-local roblox = require("@lune/roblox") :: any
 local fs = require("@lune/fs")
 local process = require("@lune/process")
-local globals = getfenv()
-for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange" } do
-	globals[name] = roblox[name]
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 local MatchLog = require("../src/shared/MatchLog")
 
@@ -117,7 +116,9 @@ local function q(list: { number }, p: number): string
 	return string.format("%.3f", list[math.clamp(math.ceil(p * #list), 1, #list)])
 end
 
-print(`logs {#paths}  attacks {c.attacks or 0} (running {c.attacks_run or 0}, standing {c.attacks_stand or 0})`)
+print(
+	`logs {#paths}  attacks {c.attacks or 0} (running {c.attacks_run or 0}, standing {c.attacks_stand or 0})`
+)
 print(
 	`paired {c.paired or 0}  no read {c.noRead or 0}  read of another hitter only {c.otherHitter or 0}  no kind (old log) {c.noKind or 0}`
 )
@@ -125,7 +126,9 @@ print(
 	`kind mismatch (last read) {c.mismatchLast or 0} / {c.paired or 0} = {pct(c.mismatchLast, c.paired)}  `
 		.. `(real running read stand {c.mismatchLast_run or 0} / {c.paired_run or 0}, real standing read run {c.mismatchLast_stand or 0} / {c.paired_stand or 0})`
 )
-print(`kind mismatch (first read) {c.mismatchFirst or 0} / {c.paired or 0} = {pct(c.mismatchFirst, c.paired)}`)
+print(
+	`kind mismatch (first read) {c.mismatchFirst or 0} / {c.paired or 0} = {pct(c.mismatchFirst, c.paired)}`
+)
 for _, k in { "run", "stand" } do
 	print(`|tc error| real {k}: n {#errs[k]}  p50 {q(errs[k], 0.5)} s  p90 {q(errs[k], 0.9)} s`)
 end

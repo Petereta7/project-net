@@ -5,10 +5,9 @@
 -- (TouchMath.serveHoldPoint), the soles after the foot plant, the foot stagger, §8 clamps, the bow and the follow-through
 -- hand. Not part of the game build.
 
-local roblox = require("@lune/roblox") :: any
-local globals = getfenv()
-for _, name in { "Vector3", "CFrame" } do
-	globals[name] = roblox[name]
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 
 local Config = require("../src/shared/Config") :: any

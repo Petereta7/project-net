@@ -10,6 +10,8 @@ local expect = require("./expect")
 -- something has to go through Timing.budgetOk or join this list with its reason.
 local PRINT_ONLY: { [string]: string } = {
 	["ClockLint.spec.luau"] = "the clock lint's own patterns and fixtures",
+	-- not print-only, but no absolute budget either: a ratio of two loops timed interleaved on the same machine
+	["Loader.spec.luau"] = "T-124 JIT row: loader vs interpreter ratio (interleaved, min of 3), load cancels out",
 	["Replay.spec.luau"] = "T-086 sampler + encode cost, printed",
 	["StillpointAccuracy.spec.luau"] = "R-050 scan / reference-map times, printed",
 	["StillpointMap.spec.luau"] = "coverage time, printed",

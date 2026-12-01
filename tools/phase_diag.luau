@@ -6,12 +6,11 @@
 -- Prints per arm: dig / kill / side-out % (and the per-match range), the missed-reachable reasons (T-094), then the
 -- plan-choice histograms (grid k, charge, set -> contact, spike speed) and the execution errors (jump / contact /
 -- dive / pre-dive start vs the plan).
-local roblox = require("@lune/roblox") :: any
 local fs = require("@lune/fs")
 local process = require("@lune/process")
-local globals = getfenv()
-for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange" } do
-	globals[name] = roblox[name]
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 local MatchLog = require("../src/shared/MatchLog")
 local MatchRecord = require("../tests/MatchRecord")

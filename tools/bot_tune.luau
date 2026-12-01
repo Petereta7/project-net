@@ -24,15 +24,14 @@
 -- Workers are local Lune processes (default min(10, cores - 1)); each plays a slice of one param set's instances. The
 -- split can't change a result (BotTune.jobs / merge; BotTune.spec row). `--host` (the shared VM) is not supported
 -- until T-105's live check (PROTOCOL "Third Coder").
-local roblox = require("@lune/roblox") :: any
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local serde = require("@lune/serde")
 local task = require("@lune/task")
 local DateTime = require("@lune/datetime")
-local globals = getfenv()
-for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange" } do
-	globals[name] = roblox[name]
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 local BotParams = require("../tests/BotParams")
 local BotTune = require("../tests/BotTune")

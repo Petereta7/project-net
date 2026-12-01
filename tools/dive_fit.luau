@@ -5,11 +5,10 @@
 -- (R-021 / R-024 / T-106). The key angles: lune run tools/dive_pancake_fit check. `lune run tools/dive_fit frames`
 -- also prints every frame. Not part of the game build.
 
-local roblox = require("@lune/roblox") :: any
 local process = require("@lune/process")
-local globals = getfenv()
-for _, name in { "Vector3", "Vector2", "CFrame" } do
-	globals[name] = roblox[name]
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 
 local DiveSample = require("../tests/DiveSample")

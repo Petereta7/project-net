@@ -5,11 +5,10 @@
 -- Prints the fitted pitches, the angles vs the targets and each part's lowest point. Copy the values into Config by
 -- hand. `lune run tools/dive_pancake_fit check` only measures Config (no fitting). Not part of the game build.
 
-local roblox = require("@lune/roblox") :: any
 local process = require("@lune/process")
-local globals = getfenv()
-for _, name in { "Vector3", "Vector2", "CFrame" } do
-	globals[name] = roblox[name]
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 
 local Config = require("../src/shared/Config") :: any

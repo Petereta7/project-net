@@ -3,10 +3,9 @@
 -- hitbox from TouchMath, root upright at (0, 3, 0) facing -Z. Prints each body part centre in the hitbox's space and
 -- the serve hand vs TouchMath.serveHand. Not part of the game build; tests/HitboxBody.spec.luau guards the same numbers.
 
-local roblox = require("@lune/roblox") :: any
-local globals = getfenv()
-for _, name in { "Vector3", "CFrame", "Color3", "Enum", "NumberRange", "Vector2" } do
-	globals[name] = roblox[name]
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
 end
 
 local Config = require("../src/shared/Config") :: any

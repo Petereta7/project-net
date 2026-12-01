@@ -416,7 +416,7 @@ return function(test)
 				fs.writeDir(`{root}/{d}`)
 			end
 			-- the runner and what it loads, copied as they are
-			for _, f in { "run.luau", "ShardPlan.luau", "ShardTimes.luau", "TestCache.luau" } do
+			for _, f in { "run.luau", "Loader.luau", "ShardPlan.luau", "ShardTimes.luau", "TestCache.luau" } do
 				fs.writeFile(`{root}/tests/{f}`, fs.readFile(`tests/{f}`))
 			end
 			local sources: { [string]: string } = {
