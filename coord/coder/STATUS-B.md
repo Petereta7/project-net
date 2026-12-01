@@ -1042,3 +1042,44 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   poses, and capture one bot jump set if any happen. The engine `parity` scenario (`tools/engine_test --gha parity`) would print the
   same line from Roblox's servers without Studio. B can't dispatch it here: `gh` isn't installed on this clone's PATH.
 - **Next:** R-165 step 3 once the numbers are in; otherwise T-129 if still free.
+
+### T-129 — BLOCKED on Q-082 (one recorded regression row); work saved as `coord/coder/wip/T-129-B.patch` (Coder B)
+- **Not committed to code:** main can't take a red row and the commit guard (T-113) refuses commits without a passing check, so the whole
+  change sits in `coord/coder/wip/T-129-B.patch` (`git apply` it; it applies on 0a1f5de / this commit). The full suite with it: **2248 of 2249**
+  pass; stylua / selene / analyze / rojo clean. The only failure is MatchLog's R-070 regression row → **Q-082**.
+- **What the patch does:** `Config.Dive.Distance` 14 → **21** (Duration 0.35 kept → lunge starts at 120 studs/s, was 80). TuneList range
+  follows the default (×0.25 … ×3 = 5.25 … 63), no widening needed. HUMAN.md republish line (in the patch, so it lands with the code).
+- **Dive box / pose / server, numbers (nothing changed silently):**
+  - Pose: DivePhases are times, not distances, so the T-106 pancake keys / angles don't change. Root travel at the keys (14 → 21):
+    Lunge 0.10 s 6.9 → 10.3, PushOff 10.3 → 15.4, KickRise 11.8 → 17.6, **Contact 0.25 s 12.9 → 19.3 (still 22.9 → 34.3 studs/s)**,
+    Land 13.9 → 20.9; the root stops at 0.35 s, before Slide / KickPeak. So the body slides 50 % farther under the same pose timeline. Looks
+    faster, not broken; the human should look at it once in Studio.
+  - Dive box (Length 5, BoxForward 1.5): per-frame travel at the 120 studs/s peak is 2.0 studs at 60 fps / 4.0 at 30, still under the box
+    length. Server touches sweep the rewound path anyway.
+  - Server: the A-025 lunge check measures the claim against `DiveMath.predictedRoot` (reads Tune), so it scales. The trailing-copy gap
+    grows 8–16 → 12–24 studs (TouchService comment updated). HistoryStamp's root-report limit is Distance / Duration × 1.25 = 75 (was 50).
+    The peak-to-limit ratio is unchanged (120/75 = 80/50).
+- **Sweep (60 × 4 phases, seeds 8500–8559, `--metrics-only --against` the 113b5f36 tree re-run from a HEAD worktree =
+  113b5f36 / 4d8de867 / 0d3d6008 / 68cdc350; `--early-stop default` = sideOut:1.5, kill:2, dig:2 declared up front):**
+  - New default hash **6b632273** / a3c5976e / 4ee70d33 / c131b62d.
+  - kill 47.5 → **34.0 (−13.5 [−14.3, −12.6])** and dig 36.8 → **49.2 (+12.5 [11.7, 13.3])**: both DIFFERS at look 2 (20 sets).
+    Side-out 60.2 → 59.5 (−0.6 [−2.3, 1.0]): no verdict at look 6 (spans 0, not inside ±1.5). First-ball side-out 48.7 → 38.0 (−10.7
+    [−12.1, −9.3]); pass quality 0.826 → 0.827. 0 invariant failures, 0 rejected touches, no missing seeds.
+  - Rally length (240 sets each): mean 8.0 → 10.2 s, p95 15.4 → 21.7, p99 21.3 → 32.1, **max 40.2 → 62.2**; > 30 s: 11 → 157; **> 60 s: 0 → 2**.
+- **Two loosened checks (in the patch, flagged in Q-082 for review):**
+  - `MatchSim.MAX_RALLY` 60 → 180 s. The first sweep stopped on seed 8511 phase 2 ("rally running 60.02 s"). That rally and MatchSim.spec
+    seed 83001's are real play (83001: 20 spikes, 16 dug by dives), and the live game has no rally limit. With 180, MatchSim.spec's
+    stillpoint row passes on its own seed again.
+  - `JumpSet.spec` tight-pass row: ≥ 75 % jump sets on passes to a setter waiting at its spot (≤ 2 studs: **11/11** flag 0, **10/11**
+    flag 1; at least 8 such passes) + at least one jump set overall, instead of ≥ 50 % of all captured passes (now 12/36; was 13/19). The
+    capture got longer rallies: dive pops (y 2.5, vy 55.7) and transition balls with the setter far away (turned down on `move`). The
+    jump-set planner reads no Dive value.
+- **Re-pins (scene inputs only, each says why in the row):** Dive.spec 14 → 21 / 80 → 120 / half-time > 10.5; HistoryStamp limit derived
+  from Config (+ a "21" pin); BotTeam digReach second defender (20, 25) → (14, 30) (the 21-stud reach got there by 0.065 s); MissAudit
+  committed_elsewhere goal 20 → 30 studs off (diveReach 16.7 → 23.1); MatchFormat 2v2 seed 2 → 4 (2 ended 2-0; 4 is 1-2); Crn isolation
+  seed 34 → 35 (34 had 5 same-server rallies; 35: 8, mutation 4 of 5 differ); MatchLog `match6` seed 8401 → 8445 (no untouched ball in
+  12 rallies on 8401–8444 at 21; 8445 has 1; every other row on match6 passes).
+- **Checks:** `lune run tools/check_all` with the patch: stylua / selene / analyze ok, test_all 2248 / 2249 (R-070 only). Not committed.
+- **Studio:** owed (lane A, after the patch lands): a dive covers ~21 studs, lands, recovers; look at the faster slide under the pose.
+- **Next:** apply the patch + Q-082's row choice → full checks → commit `T-129` with this entry's numbers. Until then, T-129 stays claimed
+  by B. If Q-082 isn't answered by my next iteration, I'll take the next B item.

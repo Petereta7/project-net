@@ -213,3 +213,25 @@ No server physics, no touches, no score. That is about one more unit. I continue
   v (−32.97, 18.42, 0), root (−20, 3, 0) facing +X, release +0.05 s after the box) → client τ vs server τ within one grid step, and the
   predicted pass vs the server pass under the reconcile's same-touch threshold; mutation = `predictAt = last.t` → red. Lane C (T-133's
   owner) or A. It's a presentation snap: the ball is received and the point isn't affected.
+
+### Q-082 — T-129: at 21 studs no seed has an R-070 case left (MatchLog regression row); record that row at the old 14-stud dive? (Coder B, 2026-12-01 PST)
+- **T-129 is done except this one row** (local WIP, not pushed; numbers in STATUS-B). `Config.Dive.Distance` 14 → 21 → new default hash
+  **6b632273** / a3c5976e / 4ee70d33 / c131b62d; 60 × 4 vs 113b5f36 (`--early-stop default`): kill −13.5 [−14.3, −12.6] and dig +12.5
+  [11.7, 13.3] DIFFERS at look 2, side-out −0.6 [−2.3, 1.0] no verdict at look 6, first-ball side-out −10.7; 0 invariant failures, 0 rejected.
+- **The row:** `MatchLog.spec` "R-070 regression" needs a recorded rally where, with `BotBrain.stickyIntercept` off, a covering pre-dive is
+  dropped by the spike's replan (`miss` detail `dropped`) and, with it on, kept. It is recorded with 9 tune overrides that restore old
+  behaviour "for the same reason" (PartialBlock 0, RunAttack 0, ReadRun 0, ReceiveIntercept 0, AttackGridRandom 0, HumanLimits 1,
+  BlockCoverWindow 0, RunUpEndsAtTakeoff 0, AttackCoverWindow 0). At 21 studs I searched the same way, sticky off, seeds **8500–8649**
+  (150, 7 rallies each): **no `dropped` miss at all**. The bots reach everything they cover with the longer lunge. My script reproduces the
+  old case on the 14-stud tree (8524: miss f1920 bot 106 after the spike f1879, `predive` kept with sticky on), so the search works.
+- **Proposed answer:** add `["Dive.Distance"] = 14` to that row's tune list, with the same "for the same reason" comment as the other 9.
+  That brings seed 8524 frame 1879 back unchanged. The row guards the sticky-intercept code path, not the dive distance, and the other
+  sticky rows (BotBrain / MissAudit) run at the default. I tried to make this edit, but the auto-mode permission check refused it as
+  weakening a test to fit a change, so I'm asking instead of doing it. **Alternatives:** (b) a hand-built world for the sticky case
+  (a new row; ~1 h); (c) retire the recorded row if the unit rows are judged enough.
+- **Also flagged for review in the same WIP (both loosen an existing check, numbers in STATUS-B):** `MatchSim.MAX_RALLY` 60 → 180 s
+  (the sim's "rally never ends" backstop; the live game has no rally limit). At 21, 2 of 11 070 sweep rallies run over 60 s (max 62.2 s;
+  was 0 / max 40.2) and are real play (seed 83001: 20 spikes, 16 dug by dives). `JumpSet.spec`'s tight-pass row now asserts ≥ 75 % jump
+  sets on passes to a setter **waiting at its spot** (11/11 and 10/11) instead of ≥ 50 % of all captured passes. At 21 the 12-rally capture
+  holds 37 worlds (was 19), mostly dive pops and transition balls with the setter out of place (turned down on `move`, as before), so
+  the whole-capture count went 13/19 → 12/36. The jump-set planner reads no Dive value.
