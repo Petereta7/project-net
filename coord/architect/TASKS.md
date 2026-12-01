@@ -1415,18 +1415,8 @@
 - **Then tell the human** (HUMAN.md) to republish, and how to use it: Owner menu → Tools → Hitbox Editor in the live game.
 - **Later (not this task, asked the human 6:55):** keep the owner's live changes across servers (a DataStore) with a "Reset to published" button.
 
-### T-127 — Apply the human's Block hitbox (Hitbox Editor export, 6:58 PM PST Nov 30)
-- **Status:** OPEN — **first free coder** (any lane; small). The human edited the Block box in Studio and pasted the export.
-- **Do:** `lune run tools/tune_apply coord/architect/tune/hitbox-1858.txt` (Block.BoxUp 3.2 → 0.2, Block.Height 3 → 6.8, Block.Width
-  4.6 → 5.8; the "was" values match Config today) → `lune run tools/check_all` → commit with the report → push → HUMAN.md line "Block hitbox
-  applied — republish". Any row pinned to the old Block box: re-pin to the new numbers (the human's feel decision), never revert them.
-- **Report:** the new block box in words (centre 0.2 above the root: it now spans about root −3.2 … +3.6, i.e. from the shins to above the
-  head, 5.8 wide); the new default sim hash (bots block with the same box) and the 60 × set block-touch / kill / side-out vs 02c4fe16
-  (`sim_sweep --same` will differ, so a normal 60 × 4 or the early-stop rule if it has landed). Studio check if MCP is up: Block box drawn
-  where the editor showed it.
-
 ### T-128 — A solid net for players: nobody walks, dives or jumps through to the other side (human 7:14 PM PST Nov 30)
-- **Status:** OPEN — **lane [A]** after its current unit (needs a Studio check), small. Human: "add a hitbox for the net so players cant go
+- **Status:** **ACCEPTED IN CODE 9:15 PM PST Nov 30** (A, 95b5e18; CI running at review; Studio rows run by A): CollisionService + CollisionGroups (root-only wall, characters never collide with each other, NetWall ↔ Default off), wall from Config, dive lunge cut at the wall, bots clamped to |X| 0.6 (Court.netClear). Was: OPEN — lane [A], small. Human: "add a hitbox for the net so players cant go
   through it". Today the net is a mesh with CanCollide false (CourtService:15) and nothing stops a character crossing X = 0.
 - **Rules (Architect's reading; told the human, he can correct):**
   1. An invisible solid wall in the net plane (X = 0), covering the court width + `Court.NetOverhang` on both sides, from the floor to

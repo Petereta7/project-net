@@ -3193,3 +3193,14 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   `debug.info` / codegen reports JIT on for a required module (whatever Lune exposes; else a timing row with a wide margin).
 - **Measure and report:** fast tier, slow tier and one 6v6 set before / after on the PC.
 - **Acceptance:** [ ] loader + no getfenv + lint [ ] identical hashes [ ] timings before / after.
+
+### T-127 — Apply the human's Block hitbox (Hitbox Editor export, 6:58 PM PST Nov 30)
+- **Status:** **ACCEPTED 9:15 PM PST Nov 30** (C, 313ccab: tune_apply of the human's export, rows re-pinned; DummyBlockerRootY left at 9 (box top now 2.2 over the net), noted). Was: OPEN — first free coder. The human edited the Block box in Studio and pasted the export.
+- **Do:** `lune run tools/tune_apply coord/architect/tune/hitbox-1858.txt` (Block.BoxUp 3.2 → 0.2, Block.Height 3 → 6.8, Block.Width
+  4.6 → 5.8; the "was" values match Config today) → `lune run tools/check_all` → commit with the report → push → HUMAN.md line "Block hitbox
+  applied — republish". Any row pinned to the old Block box: re-pin to the new numbers (the human's feel decision), never revert them.
+- **Report:** the new block box in words (centre 0.2 above the root: it now spans about root −3.2 … +3.6, i.e. from the shins to above the
+  head, 5.8 wide); the new default sim hash (bots block with the same box) and the 60 × set block-touch / kill / side-out vs 02c4fe16
+  (`sim_sweep --same` will differ, so a normal 60 × 4 or the early-stop rule if it has landed). Studio check if MCP is up: Block box drawn
+  where the editor showed it.
+
