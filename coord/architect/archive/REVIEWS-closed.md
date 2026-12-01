@@ -2,6 +2,15 @@
 
 > Moved verbatim from REVIEWS.md at 2:45 PM PST Nov 30 (T-123 speed-up). Read-only history: grep it for an ID.
 
+### R-158 — ✅ FIXED @ e2dc63c (A), CLOSED 6:51 PM PST Nov 30 (CI green again on 9bf634e) — BLOCKER (red CI on main, 5b78ee4 T-123 part 3 slice 0c, Coder C) — `SimCache.spec` "T-123 0c: end to end" fails on Linux CI
+- **CI:** run 46561121672, job `checks`: `FAIL T-123 0c: end to end — miss + register, hit + check + pointer (--against / --same), corrupted log
+  -> dropped` → `Not a directory (os error 20)` at `tests/SimCache.spec.luau:357`. 2013 passed, 1 failed. It passed on the Windows PC.
+- **Cause:** the loop `for _, w in fs.readDir(\`{root}/a/p{phase}\`)` also yields **files** in that folder; `fs.isFile(\`{…}/{w}/match-….jsonl\`)` on
+  a path *under a file* returns false on Windows but **errors** (ENOTDIR) on Linux.
+- **Fix:** `if fs.isDir(\`{root}/a/p{phase}/{w}\`) and fs.isFile(p) then` (or pcall the isFile). Grep tools/ and tests/ for the same
+  `readDir` + `isFile(\`{dir}/{w}/…\`)` pattern (SimSweep / sim cache code too) and guard each. Re-run SimCache.spec; push; confirm CI green.
+- **Status:** OPEN — **BLOCKER for Coder C** (red main: "fix it before anything else", PROTOCOL Speed-ups). Small.
+
 ### R-153 — ✅ FIXED IN CODE @ 9c7d950, CLOSED 6:10 PM PST Nov 30 (scheduled run; CI green on ca6bd92, which contains it; new default hash 02c4fe16; follow-up R-157) — minor (found with R-152; parity, sim vs game) — a bot's dive box rides a standing root, 0.8 studs above a human's
 - **Status:** OPEN — **Coder B, claimed 4:04 PM (324feb6).** R-152 is closed (A, 84f1f41: `DiveMath.diveRootY` exists). **The default hash is now
   28586d40** (A's T-092 slice 2 made a passive pre-diver's box live in picks): sweep against **28586d40**, not 325026de. A's MatchSim
