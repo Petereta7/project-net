@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local AutoPositions = require(ReplicatedStorage.Shared.AutoPositions)
+local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 
@@ -90,7 +91,7 @@ local function onMoved(payload: unknown)
 	frame.BackgroundTransparency = 0
 	frame.Visible = true
 	if not stepConn then
-		stepConn = RunService.RenderStepped:Connect(step)
+		stepConn = RunService.RenderStepped:Connect(PerfProbe.wrap("AutoPositionController.step", step))
 	end
 end
 

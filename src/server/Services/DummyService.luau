@@ -24,6 +24,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
 local Avatar = require(ReplicatedStorage.Shared.Avatar)
+local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Court = require(ReplicatedStorage.Shared.Court)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
@@ -182,7 +183,7 @@ function DummyService:Start()
 	if not Config.Practice.Enabled then
 		return
 	end
-	RunService.Heartbeat:Connect(step)
+	RunService.Heartbeat:Connect(PerfProbe.wrap("DummyService.step", step))
 
 	if RunService:IsStudio() then
 		local debugFolder = ServerStorage:FindFirstChild("NetDebug") or Instance.new("Folder")

@@ -48,6 +48,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local Court = require(ReplicatedStorage.Shared.Court)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
@@ -860,8 +861,8 @@ function CharacterController:Start()
 	if player.Character then
 		task.spawn(onCharacter, player.Character)
 	end
-	RunService.Heartbeat:Connect(update)
-	RunService.PreSimulation:Connect(stepFloat)
+	RunService.Heartbeat:Connect(PerfProbe.wrap("CharacterController.update", update))
+	RunService.PreSimulation:Connect(PerfProbe.wrap("CharacterController.stepFloat", stepFloat))
 	-- R-043: the server asks us to face a direction (practice serve spot); we own the root, so we turn it.
 	Net.FaceRequest().OnClientEvent:Connect(function(payload: unknown)
 		if type(payload) ~= "table" then
@@ -885,7 +886,11 @@ function CharacterController:Start()
 		print(string.format("[NET] Face request: (%.2f, %.2f)", flat.Unit.X, flat.Unit.Z))
 	end)
 	if Config.Camera.FaceCamera then
-		RunService:BindToRenderStep("NetFaceCamera", Enum.RenderPriority.Camera.Value + 1, faceCamera)
+		RunService:BindToRenderStep(
+			"NetFaceCamera",
+			Enum.RenderPriority.Camera.Value + 1,
+			PerfProbe.wrap("CharacterController.faceCamera", faceCamera)
+		)
 	end
 end
 

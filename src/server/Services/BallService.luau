@@ -33,6 +33,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local DebugGate = require(script.Parent.Parent.DebugGate)
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
+local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local Config = require(ReplicatedStorage.Shared.Config)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Court = require(ReplicatedStorage.Shared.Court)
@@ -490,7 +491,7 @@ function BallService:Start()
 			remote:FireClient(player, toPayload(state))
 		end
 	end)
-	RunService.Heartbeat:Connect(step)
+	RunService.Heartbeat:Connect(PerfProbe.wrap("BallService.step", step))
 
 	if DebugGate.on() then -- Studio, or an engine-test task (T-114 part 2)
 		local folder = ServerStorage:FindFirstChild("NetDebug") or Instance.new("Folder")

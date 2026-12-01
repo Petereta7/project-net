@@ -25,6 +25,7 @@ local Workspace = game:GetService("Workspace")
 
 local CameraController = require(script.Parent.CameraController)
 local Config = require(ReplicatedStorage.Shared.Config)
+local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local Court = require(ReplicatedStorage.Shared.Court)
 local InputController = require(script.Parent.InputController)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -332,11 +333,11 @@ function SetCallController:Start()
 		end
 	end)
 	Net.SetCall().OnClientEvent:Connect(onPayload)
-	RunService.RenderStepped:Connect(function()
+	RunService.RenderStepped:Connect(PerfProbe.wrap("SetCallController.render", function()
 		if active then
 			drawMarker()
 		end
-	end)
+	end))
 	bridge()
 end
 

@@ -85,6 +85,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local BlockReveal = require(ReplicatedStorage.Shared.BlockReveal)
+local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local Config = require(ReplicatedStorage.Shared.Config)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Court = require(ReplicatedStorage.Shared.Court)
@@ -1554,7 +1555,11 @@ function ActionController:Start()
 	end)
 
 	-- After BallRenderer has drawn this frame's ball (see BallRenderer.RenderPriority).
-	RunService:BindToRenderStep("NetActionBuffers", BallRenderer.RenderPriority + 1, stepBuffers)
+	RunService:BindToRenderStep(
+		"NetActionBuffers",
+		BallRenderer.RenderPriority + 1,
+		PerfProbe.wrap("ActionController.stepBuffers", stepBuffers)
+	)
 
 	player.CharacterAdded:Connect(function()
 		ActionController:DropAll()

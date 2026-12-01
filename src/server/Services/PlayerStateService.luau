@@ -47,6 +47,7 @@ local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -581,7 +582,7 @@ function PlayerStateService:Start()
 	for _, player in Players:GetPlayers() do
 		add(player)
 	end
-	RunService.Heartbeat:Connect(step)
+	RunService.Heartbeat:Connect(PerfProbe.wrap("PlayerStateService.step", step))
 
 	if RunService:IsStudio() then
 		createDebugBridge()

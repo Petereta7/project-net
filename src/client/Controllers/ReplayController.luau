@@ -48,6 +48,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local AnimSource = require(ReplicatedStorage.Shared.AnimSource)
+local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Court = require(ReplicatedStorage.Shared.Court)
@@ -1039,7 +1040,11 @@ function ReplayController:Start()
 		end
 		wasSet = set
 	end)
-	RunService:BindToRenderStep("NetReplay", Enum.RenderPriority.Camera.Value - 1, onRender)
+	RunService:BindToRenderStep(
+		"NetReplay",
+		Enum.RenderPriority.Camera.Value - 1,
+		PerfProbe.wrap("ReplayController.onRender", onRender)
+	)
 
 	if RunService:IsStudio() then
 		local folder = ReplicatedStorage:FindFirstChild("NetDebugClient") or Instance.new("Folder")

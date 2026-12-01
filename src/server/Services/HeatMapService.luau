@@ -25,6 +25,7 @@ local RunService = game:GetService("RunService")
 
 local BotService = require(script.Parent.BotService)
 local Config = require(ReplicatedStorage.Shared.Config)
+local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local HeatMapFeed = require(ReplicatedStorage.Shared.HeatMapFeed)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -102,7 +103,7 @@ function HeatMapService:Start()
 		end
 	end)
 	Net.HeatMap().OnServerEvent:Connect(onRequest)
-	RunService.Heartbeat:Connect(pollTeams)
+	RunService.Heartbeat:Connect(PerfProbe.wrap("HeatMapService.pollTeams", pollTeams))
 	Players.PlayerRemoving:Connect(function(player: Player)
 		lastRequest[player] = nil
 		lastTeam[player] = nil

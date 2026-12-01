@@ -22,6 +22,7 @@ local Config = {
 		ReadoutLateWindow = 0.5, -- T-029, s: a whiff within this long after the ball left the hitbox reads "late <ms>"
 		AllowLiveTuning = true, -- T-031 / T-126: true = the owner (Config.Owner.UserId) may use Tuning and the Hitbox editor in a live server (this server only)
 		RecordMatches = true, -- T-084 spec 3 / R-055, Studio only: RecorderService keeps a MatchLog of every Bots-mode match (NetDebug.RecorderDump)
+		PerfProbe = false, -- T-139: true = per-frame handlers get MicroProfiler labels (Ctrl+F6) in a live server / client too (Studio always has them)
 	},
 
 	-- T-086 / GDD 3.14: round replays. The server records every Heartbeat of a practice / Bots round (ReplayTrack) and keeps

@@ -13,6 +13,18 @@ type Allow = { file: string, call: string, max: number, reason: string }
 
 local ALLOW: { Allow } = {
 	{
+		file = "client/Controllers/PerfProbeController.luau",
+		call = "os.clock(",
+		max = 2,
+		reason = "T-139 Studio frame probe: a frame's real duration (a stall is real time; a freeze must not hide it)",
+	},
+	{
+		file = "server/Services/PerfProbeService.luau",
+		call = "os.clock(",
+		max = 2,
+		reason = "T-139 Studio frame probe: a server frame's real duration",
+	},
+	{
 		file = "shared/GameClock.luau",
 		call = "GetServerTimeNow",
 		max = 1,

@@ -59,6 +59,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local HitboxEdit = require(ReplicatedStorage.Shared.HitboxEdit)
 local HitboxEditorModel = require(ReplicatedStorage.Shared.HitboxEditorModel)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -693,7 +694,11 @@ local function enter()
 	cam = HitboxEditorModel.cameraStart(root.CFrame, CAM_SPEED)
 	CameraController:SetExternal(cameraStep)
 	RunService:UnbindFromRenderStep(HOLD_STEP)
-	RunService:BindToRenderStep(HOLD_STEP, Enum.RenderPriority.Camera.Value + 2, placeHeld)
+	RunService:BindToRenderStep(
+		HOLD_STEP,
+		Enum.RenderPriority.Camera.Value + 2,
+		PerfProbe.wrap("HitboxEditorController.placeHeld", placeHeld)
+	)
 	HitboxVisualizer:SetEditorFocus(selected)
 	BodyAnimator:SetEditorPose(HitboxEditorModel.poseFor(selected))
 	open = true
@@ -948,11 +953,11 @@ function HitboxEditorController:Start()
 			end)
 		end
 	end
-	RunService.Heartbeat:Connect(function()
+	RunService.Heartbeat:Connect(PerfProbe.wrap("HitboxEditorController.heartbeat", function()
 		if open and ReplayController:GetState() ~= "closed" then
 			handle("replay")
 		end
-	end)
+	end))
 
 	local bridged = false
 	local function decideAccess()

@@ -46,6 +46,7 @@ local Actors = require(script.Parent.Parent.Actor)
 local BallService = require(script.Parent.BallService)
 local DebugGate = require(script.Parent.Parent.DebugGate)
 local Config = require(ReplicatedStorage.Shared.Config)
+local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local LiveRecording = require(ReplicatedStorage.Shared.LiveRecording)
@@ -413,12 +414,12 @@ function RecorderService:Init() end
 
 function RecorderService:Start()
 	startLive()
-	RunService.Heartbeat:Connect(function()
+	RunService.Heartbeat:Connect(PerfProbe.wrap("RecorderService.heartbeat", function()
 		if active or liveOn() then
 			frame += 1
 		end
 		liveStep()
-	end)
+	end))
 	if DebugGate.on() then -- Studio, or an engine-test task (T-114 part 2)
 		local debugFolder = ServerStorage:FindFirstChild("NetDebug") or Instance.new("Folder")
 		debugFolder.Name = "NetDebug"

@@ -376,7 +376,15 @@ return function(test)
 				),
 				"team loss is told"
 			)
-			expect.truthy(string.find(code, "RunService.Heartbeat:Connect(pollTeams)", 1, true), "polled")
+			expect.truthy(
+				string.find(
+					code,
+					'RunService.Heartbeat:Connect(PerfProbe.wrap("HeatMapService.pollTeams", pollTeams))',
+					1,
+					true
+				),
+				"polled"
+			)
 			expect.truthy(string.find(code, "lastTeam[player] = nil", 1, true), "forgotten on leave")
 			expect.equal(string.find(code, "FireAllClients", 1, true), nil)
 		end

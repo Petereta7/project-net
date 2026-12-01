@@ -2605,3 +2605,50 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Verdict:** R-172 step 2's Studio row passes (the "deltas 0" bar is met at both lags). R-172 can close; per the R, T-129 is then
   ACCEPTED and the human's republish is unblocked.
 - **Next for A:** R-038's 2-client look (the human's), then the next owed Studio rows.
+
+### T-139 part 1 step 1 — PerfProbe in code; Studio runs owed (Rojo stopped syncing) (Coder A)
+- **`src/shared/PerfProbe.luau` (pure, tests/PerfProbe.spec):**
+  - `record(t, name, ms)` and `endFrame(t, dtMs, heapKb)` build the tally.
+  - `summary` gives each handler's n / mean / p50 / p99 / max, sorted by max. It also gives the frame dt histogram
+    (≤ 16.7 / ≤ 33 / ≤ 50 / > 50 ms), the mean / worst dt, and the summed time of all our handlers per frame (p50 / p99 / max; this is the
+    "server step" number for step 3).
+  - It lists every spike frame (dt > 33 ms) with:
+    - the top 3 handlers of **that frame** + ms, and our total ms;
+    - the heap drop (`gcinfo`; > 5 MB = GC);
+    - the harness marks set during that frame (`mark`, e.g. "rally start" / "swap").
+  - `format` prints the text for STATUS. Samples are capped at 60k per handler and spikes at 500.
+- **Wrapper:** `PerfProbe.wrap(name, fn)`.
+  - Not available (live, `Config.Debug.PerfProbe` false, the default): it returns `fn` itself, so it adds no cost.
+  - Available (Studio / DebugGate, or the flag): each call runs inside `debug.profilebegin(name)` / `profileend`, so the MicroProfiler shows
+    named bars. Calls are timed with `os.clock` only while a tally is active.
+  - Both bootstraps call `PerfProbe.setAvailable` before any Start.
+- **Wired: all 34 per-frame handlers in 28 files.**
+  - Every RenderStepped / BindToRenderStep / Heartbeat / PreSimulation / PreRender / PreAnimation connection in src/client + src/server is
+    named `<Module>.<fn>`.
+  - The Server is BotService.heartbeat (step + Replay sample), BallService, TouchService, RootReportService, PlayerStateService,
+    TechniqueService, PracticeService, DummyService, HeatMapService and RecorderService.
+  - BotService uses an inline require, so it gains no top-level local (compile gate headroom still 31).
+  - Not wrapped: ServeService's one-shot `Heartbeat:Once`.
+- **Bridges (Studio only):**
+  - Client: `NetDebugClient.PerfProbe`. Its frame boundary is bound at RenderPriority.First.
+  - Server: `NetDebug.PerfProbe` (DebugGate). Its frame boundary is a PreSimulation connection, which runs before every server Heartbeat
+    handler.
+  - Both take ops start / stop / mark / summary / format. Nothing runs per frame until "start".
+- **Rows (tests/PerfProbe.spec, 10):**
+  - bucket edges, percentile, summary, spike frames (own frame only, marks, 33.0 ms is not a spike), GC flag, caps;
+  - wrap: identity when unavailable; labels balanced and timed only while active (fake clock + profiler);
+  - **mutation:** an un-cleared frame leaks into the spike, and the check catches it;
+  - **wiring lint:** every per-frame connect in src goes through `PerfProbe.wrap`, `setAvailable` comes before Start, and the bridges are
+    gated. Its mutation: an unwrapped Heartbeat / BindToRenderStep is caught.
+- **Source-pattern specs re-pinned to the wrapped form:**
+  - BlockLeanRemote (clearStaleLeans), HeatMapFeed (pollTeams).
+  - HitboxEditorModel: the R-161 mutations now match the multi-line bind.
+  - ClockLint: ALLOW entries for the two bridges' `os.clock` (real frame time by design).
+- **Studio: not run.** MCP is connected (Edit), but Rojo stopped syncing after the first new file. Studio has an old `Shared.PerfProbe` and no
+  wiring, read back from Edit twice, 8 s apart. I can't restart it from the loop, so it is in HUMAN.md → Needs human action.
+  - Owed (A): step 2 runs (a–d, 3 min, lag 0 / 0.1), the step 3 server table, and the step 4 fixes.
+  - The bridge calls are ready: `NetDebugClient.PerfProbe:Invoke("start")` … `Invoke("format", 20)`, and the same on
+    `ServerStorage.NetDebug.PerfProbe`.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (161 s; step 4 local; cache + affected full)`, test_all PASS 209 passed + 2127 cached = 2336; rojo ok.
+- No gameplay value changed, and no sim reader changed (MatchSim doesn't load client / server files). `Config.Debug.PerfProbe` is new and
+  false.

@@ -36,6 +36,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local HistoryStamp = require(ReplicatedStorage.Shared.HistoryStamp)
@@ -284,7 +285,7 @@ end
 
 function RootReportService:Init()
 	Net.RootReport().OnServerEvent:Connect(onReport)
-	RunService.Heartbeat:Connect(clearStaleLeans)
+	RunService.Heartbeat:Connect(PerfProbe.wrap("RootReportService.clearStaleLeans", clearStaleLeans))
 end
 
 function RootReportService:Start()

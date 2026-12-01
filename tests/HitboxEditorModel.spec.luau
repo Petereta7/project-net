@@ -270,7 +270,11 @@ return function(test)
 			end
 			-- mutations on the hitbox editor: bound at Camera + 1 (before / tied with faceCamera), no unbind in exit, no bind
 			local src = fs.readFile(tools[1].file)
-			local same = string.gsub(src, "Camera%.Value %+ 2, placeHeld", "Camera.Value + 1, placeHeld")
+			local same = string.gsub(
+				src,
+				'Camera%.Value %+ 2,(%s*PerfProbe%.wrap%("HitboxEditorController%.placeHeld", placeHeld%))',
+				"Camera.Value + 1,%1"
+			)
 			expect.truthy(same ~= src and #holdLint(same, "HOLD_STEP", f) > 0, "Camera + 1 caught")
 			local exitStart = string.find(src, "local function exit(", 1, true) :: number
 			local noUnbind = string.sub(src, 1, exitStart - 1)
@@ -284,7 +288,8 @@ return function(test)
 				noUnbind ~= src and #holdLint(noUnbind, "HOLD_STEP", f) > 0,
 				"no unbind in exit caught"
 			)
-			local noBind = string.gsub(src, "RunService:BindToRenderStep%(HOLD_STEP[^\n]*\n", "")
+			local noBind =
+				string.gsub(src, "RunService:BindToRenderStep%(%s*HOLD_STEP.-placeHeld%)%s*%)\n", "")
 			expect.truthy(noBind ~= src and #holdLint(noBind, "HOLD_STEP", f) > 0, "no bind caught")
 		end
 	)

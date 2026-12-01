@@ -3284,12 +3284,14 @@ function BotService:Start()
 	RecorderService:SetTeamResolver(function(userId: number?): string?
 		return if mode == "Off" or mode == "Dummies" then nil else teamOf(userId)
 	end)
-	RunService.Heartbeat:Connect(function()
-		step()
-		-- T-086: the replay sample runs here, after the bodies moved this frame (one call site, so the order doesn't
-		-- depend on Heartbeat connection order).
-		ReplayService:Sample()
-	end)
+	RunService.Heartbeat:Connect(
+		require(ReplicatedStorage.Shared.PerfProbe).wrap("BotService.heartbeat", function()
+			step()
+			-- T-086: the replay sample runs here, after the bodies moved this frame (one call site, so the order doesn't
+			-- depend on Heartbeat connection order).
+			ReplayService:Sample()
+		end)
+	)
 	-- T-114: also in an engine-test task on the private test place (DebugGate: the task script sets NetEngineTest
 	-- before it starts the services; a client can't set a server Workspace attribute, and the real game never sets it).
 	if DebugGate.on() then

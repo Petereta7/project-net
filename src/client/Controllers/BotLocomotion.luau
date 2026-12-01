@@ -31,6 +31,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local BotInterp = require(ReplicatedStorage.Shared.BotInterp)
+local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local Config = require(ReplicatedStorage.Shared.Config)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local LocomotionMath = require(ReplicatedStorage.Shared.LocomotionMath)
@@ -280,8 +281,8 @@ end
 function BotLocomotion:Init() end
 
 function BotLocomotion:Start()
-	RunService.PreRender:Connect(render)
-	RunService.PreAnimation:Connect(step)
+	RunService.PreRender:Connect(PerfProbe.wrap("BotLocomotion.render", render))
+	RunService.PreAnimation:Connect(PerfProbe.wrap("BotLocomotion.step", step))
 end
 
 return BotLocomotion

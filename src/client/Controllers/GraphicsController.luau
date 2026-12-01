@@ -16,6 +16,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local ClientSettings = require(script.Parent.Parent.ClientSettings)
 
 local GFX = Config.UI.Graphics
@@ -111,7 +112,7 @@ function GraphicsController:Start()
 			applyFps()
 		end
 	end)
-	RunService.RenderStepped:Connect(onFrame)
+	RunService.RenderStepped:Connect(PerfProbe.wrap("GraphicsController.onFrame", onFrame))
 end
 
 return GraphicsController

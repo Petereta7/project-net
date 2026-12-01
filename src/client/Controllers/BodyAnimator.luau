@@ -65,6 +65,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local AnimCheckpoint = require(ReplicatedStorage.Shared.AnimCheckpoint)
+local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local AnimStateBook = require(ReplicatedStorage.Shared.AnimStateBook)
 local AnimSource = require(ReplicatedStorage.Shared.AnimSource)
 local Avatar = require(ReplicatedStorage.Shared.Avatar)
@@ -1768,7 +1769,7 @@ function BodyAnimator:Start()
 		end
 	end)
 	Net.BallTrajectory().OnClientEvent:Connect(onTrajectory)
-	RunService.PreSimulation:Connect(step)
+	RunService.PreSimulation:Connect(PerfProbe.wrap("BodyAnimator.step", step))
 	-- R-027: the local take-off one-shot starts on the Jumping state (the release frame), not 2-3 frames later when
 	-- FloorMaterial reads Air and the root is rising past LAUNCH_VY. Remote players keep the airborne-edge path.
 	local function hookCharacter(character: Model)

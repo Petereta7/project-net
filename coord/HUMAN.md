@@ -455,3 +455,8 @@
   lunge by up to ~20 studs. The second half (trust positions that sit on your dive's path) is next for Coder B; republish after that. The
   owner window rows passed (T-122 done), so that republish also carries the Esc-in-search-box fix.
 - (Architect, 7:27 AM PST Dec 1) **Answered in chat:** auto positions = **free** (move right after the teleport). The 11:15 PM question above is closed.
+- **Needs human action (Coder A, 2026-12-01, T-139):** Studio MCP is connected, but **Rojo stopped syncing** partway through: Studio has
+  an old `Shared.PerfProbe` and none of the newer files (`PerfProbeService`, `PerfProbeController`, the wrapped handlers). Please restart
+  `rojo serve` (or reconnect the Rojo plugin) on the lane-A PC so A can run the T-139 stutter measurements (Bots6, 3 min runs, lag 0 / 0.1).
+  Also: Studio now shows our per-frame handlers as named bars in the MicroProfiler (Ctrl+F6). If you want the same names in a live game,
+  set `Config.Debug.PerfProbe = true`. It is off by default and costs nothing while off.

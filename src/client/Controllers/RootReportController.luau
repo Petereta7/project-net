@@ -19,6 +19,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local HistoryStamp = require(ReplicatedStorage.Shared.HistoryStamp)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -126,7 +127,7 @@ function RootReportController:Start()
 	if player.Character then
 		task.spawn(watch, player.Character)
 	end
-	RunService.Heartbeat:Connect(onHeartbeat)
+	RunService.Heartbeat:Connect(PerfProbe.wrap("RootReportController.onHeartbeat", onHeartbeat))
 end
 
 return RootReportController

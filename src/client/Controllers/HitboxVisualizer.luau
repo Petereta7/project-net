@@ -42,6 +42,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -377,7 +378,11 @@ function HitboxVisualizer:Start()
 	end)
 	Players.PlayerRemoving:Connect(destroyFor)
 	-- After the ball is drawn and the action buffers have run (see BallRenderer.RenderPriority).
-	RunService:BindToRenderStep("NetHitboxVisualizer", BallRenderer.RenderPriority + 2, render)
+	RunService:BindToRenderStep(
+		"NetHitboxVisualizer",
+		BallRenderer.RenderPriority + 2,
+		PerfProbe.wrap("HitboxVisualizer.render", render)
+	)
 end
 
 return HitboxVisualizer

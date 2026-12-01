@@ -28,6 +28,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Court = require(ReplicatedStorage.Shared.Court)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -299,7 +300,7 @@ function PracticeService:Start()
 			Workspace:SetAttribute(PracticeMath.MODE_ATTRIBUTE, mode)
 		end
 	end)
-	RunService.Heartbeat:Connect(step)
+	RunService.Heartbeat:Connect(PerfProbe.wrap("PracticeService.step", step))
 
 	if RunService:IsStudio() then
 		local folder = ServerStorage:FindFirstChild("NetDebug") or Instance.new("Folder")

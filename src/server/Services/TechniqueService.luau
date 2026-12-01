@@ -64,6 +64,7 @@ local Workspace = game:GetService("Workspace")
 
 local Actors = require(script.Parent.Parent.Actor)
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
+local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Court = require(ReplicatedStorage.Shared.Court)
 local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
@@ -692,7 +693,7 @@ function TechniqueService:Start()
 		lastRequest[bot] = nil
 		lastPick[bot] = nil
 	end)
-	RunService.Heartbeat:Connect(step)
+	RunService.Heartbeat:Connect(PerfProbe.wrap("TechniqueService.step", step))
 
 	if RunService:IsStudio() then
 		local folder = ServerStorage:FindFirstChild("NetDebug") or Instance.new("Folder")

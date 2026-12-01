@@ -28,6 +28,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Autopilot = require(ReplicatedStorage.Shared.Autopilot)
+local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local Config = require(ReplicatedStorage.Shared.Config)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local RoleRules = require(ReplicatedStorage.Shared.RoleRules)
@@ -199,7 +200,11 @@ function AutopilotController:Start()
 	-- loader, not PlayerScripts) also steps at Input and calls Humanoid:Move(0) every frame while the lock's sink eats the
 	-- keys; at the same priority it ran after this step and erased the walk (the autopiloted human never left its spot).
 	-- Still before every controller that reads input (Camera + 1 and later).
-	RunService:BindToRenderStep("NetAutopilot", AutopilotController.STEP_PRIORITY, step)
+	RunService:BindToRenderStep(
+		"NetAutopilot",
+		AutopilotController.STEP_PRIORITY,
+		PerfProbe.wrap("AutopilotController.step", step)
+	)
 	player.CharacterAdded:Connect(function()
 		stop("respawn")
 	end)

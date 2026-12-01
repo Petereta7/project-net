@@ -77,6 +77,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
+local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local BallTimebase = require(ReplicatedStorage.Shared.BallTimebase)
 local BlockReveal = require(ReplicatedStorage.Shared.BlockReveal)
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -1119,7 +1120,11 @@ function BallRenderer:Start()
 	Net.TouchRejected().OnClientEvent:Connect(onRejected)
 	GameClock.Changed:Connect(onFreezeChanged) -- R-038
 	Net.Freeze().OnClientEvent:Connect(onFreezeEvent)
-	RunService:BindToRenderStep("NetBallRender", BallRenderer.RenderPriority, render)
+	RunService:BindToRenderStep(
+		"NetBallRender",
+		BallRenderer.RenderPriority,
+		PerfProbe.wrap("BallRenderer.render", render)
+	)
 end
 
 return BallRenderer

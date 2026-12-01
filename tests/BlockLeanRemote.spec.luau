@@ -295,7 +295,14 @@ return function(test)
 				string.find(rr, "HistoryStamp.leanAt(state, now, l) == nil", 1, true) ~= nil,
 				"stale rule"
 			)
-			expect.truthy(string.find(rr, "RunService.Heartbeat:Connect(clearStaleLeans)", 1, true) ~= nil)
+			expect.truthy(
+				string.find(
+					rr,
+					'RunService.Heartbeat:Connect(PerfProbe.wrap("RootReportService.clearStaleLeans", clearStaleLeans))',
+					1,
+					true
+				) ~= nil
+			)
 			expect.truthy(
 				string.find(rr, "CharacterRemoving:Connect", 1, true) ~= nil
 					and string.find(rr, "character:SetAttribute(TouchMath.LEAN_ATTRIBUTE, nil)", 1, true)

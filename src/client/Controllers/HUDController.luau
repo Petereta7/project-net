@@ -30,6 +30,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local HUDMath = require(ReplicatedStorage.Shared.HUDMath)
 local MatchFlow = require(ReplicatedStorage.Shared.MatchFlow)
@@ -316,7 +317,7 @@ function HUDController:Init() end
 function HUDController:Start()
 	build()
 	Net.PlayerState().OnClientEvent:Connect(onPlayerState)
-	RunService.RenderStepped:Connect(update)
+	RunService.RenderStepped:Connect(PerfProbe.wrap("HUDController.update", update))
 end
 
 return HUDController

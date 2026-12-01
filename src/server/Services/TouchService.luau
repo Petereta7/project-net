@@ -174,6 +174,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
+local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local BlockResolve = require(ReplicatedStorage.Shared.BlockResolve)
 local HistoryStamp = require(ReplicatedStorage.Shared.HistoryStamp)
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -1618,7 +1619,7 @@ function TouchService:Start()
 			table.clear(creditsLogged)
 		end
 	end)
-	RunService.Heartbeat:Connect(record)
+	RunService.Heartbeat:Connect(PerfProbe.wrap("TouchService.record", record))
 
 	if RunService:IsStudio() then
 		local folder = ServerStorage:FindFirstChild("NetDebug") or Instance.new("Folder")

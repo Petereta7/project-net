@@ -39,6 +39,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local BallPhysicsEdit = require(ReplicatedStorage.Shared.BallPhysicsEdit)
+local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local BallPhysicsEditorModel = require(ReplicatedStorage.Shared.BallPhysicsEditorModel)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -829,7 +830,11 @@ enter = function()
 	cam = BallPhysicsEditorModel.cameraFor(mode, view, C.CameraSpeed)
 	CameraController:SetExternal(cameraStep)
 	-- after CharacterController's shift-lock faceCamera (Camera + 1), which would turn the stand-in to the camera
-	RunService:BindToRenderStep(STAND_IN_STEP, Enum.RenderPriority.Camera.Value + 2, placeStandIn)
+	RunService:BindToRenderStep(
+		STAND_IN_STEP,
+		Enum.RenderPriority.Camera.Value + 2,
+		PerfProbe.wrap("BallPhysicsController.placeStandIn", placeStandIn)
+	)
 	open = true
 	dirty = true
 	loopStart = os.clock()
@@ -1083,11 +1088,11 @@ function BallPhysicsController:Start()
 	if player.Character then
 		task.spawn(watch, player.Character)
 	end
-	RunService.Heartbeat:Connect(function()
+	RunService.Heartbeat:Connect(PerfProbe.wrap("BallPhysicsController.heartbeat", function()
 		if open and ReplayController:GetState() ~= "closed" then
 			handle("replay")
 		end
-	end)
+	end))
 
 	local bridged = false
 	local function decideAccess()

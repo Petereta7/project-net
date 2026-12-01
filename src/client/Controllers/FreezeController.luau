@@ -31,6 +31,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
+local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local Config = require(ReplicatedStorage.Shared.Config)
 local FreezeBodies = require(ReplicatedStorage.Shared.FreezeBodies)
 local FreezePredict = require(ReplicatedStorage.Shared.FreezePredict)
@@ -277,7 +278,7 @@ function FreezeController:Start()
 		end
 	end)
 	Net.Freeze().OnClientEvent:Connect(onFreezeEvent)
-	RunService.Heartbeat:Connect(function()
+	RunService.Heartbeat:Connect(PerfProbe.wrap("FreezeController.heartbeat", function()
 		local untilReal = GameClock.frozenUntil()
 		act(
 			FreezePredict.tick(
@@ -296,7 +297,7 @@ function FreezeController:Start()
 			lastFree.velocity = root.AssemblyLinearVelocity
 			lastFree.angular = root.AssemblyAngularVelocity
 		end
-	end)
+	end))
 	-- R-039: a new character of ours during a freeze (respawn) is held too, with zero velocity (the server anchors it
 	-- on its side as well).
 	player.CharacterAdded:Connect(function(character: Model)

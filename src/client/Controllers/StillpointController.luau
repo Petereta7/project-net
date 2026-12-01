@@ -33,6 +33,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local Court = require(ReplicatedStorage.Shared.Court)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local JumpMath = require(ReplicatedStorage.Shared.JumpMath)
@@ -424,7 +425,11 @@ function StillpointController:Start()
 			finish()
 		end
 	end)
-	RunService:BindToRenderStep("NetStillpointMap", Enum.RenderPriority.Camera.Value + 2, render)
+	RunService:BindToRenderStep(
+		"NetStillpointMap",
+		Enum.RenderPriority.Camera.Value + 2,
+		PerfProbe.wrap("StillpointController.render", render)
+	)
 
 	if RunService:IsStudio() then
 		local folder = ReplicatedStorage:FindFirstChild("NetDebugClient") or Instance.new("Folder")

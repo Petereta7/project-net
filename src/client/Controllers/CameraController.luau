@@ -58,6 +58,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local CameraMath = require(ReplicatedStorage.Shared.CameraMath)
+local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local Config = require(ReplicatedStorage.Shared.Config)
 local InputGate = require(ReplicatedStorage.Shared.InputGate)
 local OwnerMenuModel = require(ReplicatedStorage.Shared.OwnerMenuModel)
@@ -519,7 +520,11 @@ function CameraController:Start()
 	if player.Character then
 		task.spawn(onCharacter, player.Character)
 	end
-	RunService:BindToRenderStep("NetCamera", Enum.RenderPriority.Camera.Value, step)
+	RunService:BindToRenderStep(
+		"NetCamera",
+		Enum.RenderPriority.Camera.Value,
+		PerfProbe.wrap("CameraController.step", step)
+	)
 
 	if RunService:IsStudio() then
 		local folder = ReplicatedStorage:FindFirstChild("NetDebugClient") or Instance.new("Folder")

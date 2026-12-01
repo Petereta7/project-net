@@ -4,11 +4,16 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Config = require(ReplicatedStorage.Shared.Config)
+local DebugGate = require(script.DebugGate)
 local Net = require(ReplicatedStorage.Shared.Net)
+local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 
 -- R-159: an unlisted Tune path errors in Studio (found while building); in the live game it warns once and uses Config.
 Tune.setStrict(RunService:IsStudio())
+-- T-139: before any Start, so every per-frame handler is wrapped (Studio / engine test, or the live flag); else a no-op.
+PerfProbe.setAvailable(DebugGate.on() or Config.Debug.PerfProbe == true)
 
 type Module = {
 	Init: (self: any) -> (),

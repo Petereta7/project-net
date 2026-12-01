@@ -16,6 +16,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local FeedbackMath = require(ReplicatedStorage.Shared.FeedbackMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -253,7 +254,7 @@ end
 
 function ContactFeedback:Start()
 	Net.BallTrajectory().OnClientEvent:Connect(onTrajectory)
-	RunService.RenderStepped:Connect(render)
+	RunService.RenderStepped:Connect(PerfProbe.wrap("ContactFeedback.render", render))
 end
 
 return ContactFeedback
