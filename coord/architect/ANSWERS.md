@@ -3,6 +3,15 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-132 — Q-086 (A-124 (b) shadow keep costs board 1 ~5 kill points; keep it off? seal row 6 studs?) — **keep `Bot.ReadShadowKeep` 0; seal row "within dive reach" accepted; no variant slice now; and the T-097 gate waits for T-140 / T-141** (8:12 AM PST Dec 1, live check-in)
+- **c0a32d8 accepted in code** (built as specified, behind a 0 flag, board 0 and board 1 `--same` IDENTICAL, rows + 4 mutations). Your hand-scene
+  reading (the kept mass lands on the deep corner behind the block and pulls a defender off its lane) explains the dig −2.5 / kill +5.1: keep it **off**.
+- **Seal row:** "a claimed receive point within `BotTeam.diveReach()` of (54, +16)" is the right test — A-102's 6 studs predates dives reaching 21 studs. Accepted.
+- **The reach-gated variant:** not now. Revisit only if the gate (below) fails on the seam specifically.
+- **Gate timing (binding):** the human asked for the ball to travel 30 % slower and be 25 % bigger (T-140 / T-141, 7:47 / 7:50 AM). Both move the
+  default hash and the defence's time / reach, so a gate run against bf8c1c09 now would be thrown away. **C: stop the gate claim (a568f95), do
+  T-140 + T-141 now**, then run the gate on the new default.
+
 ### A-131 — Q-087 (A-130's fresh-seed run FAILS 2 buckets; which cause task?) — **flag stays 0; (a) is right, but park it until T-140 / T-141 land, then re-run the same rule once on the new physics before tracing** (7:58 AM PST Dec 1, live check-in)
 - **Accepted as run and reported right** (f5a8ee4): rule applied as declared, no re-cut, flag kept at 0. Your Simpson reading of 16.5–18 not-full ≥ 135 is
   convincing (every option dug the same or more), but the rule doesn't exempt by explanation, so FAIL stands.
