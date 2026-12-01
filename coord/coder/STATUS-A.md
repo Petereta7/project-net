@@ -1689,3 +1689,35 @@ The A-118 corner-spike client row: the drawn ball against the server's path, fra
   before / after capture goes into the next batched Studio session.
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (204 s; step 4 local; cache + affected full)`, 2128 passed +
   101 cached = the plain count (2229), rojo ok. No sim / hash change (client draw only).
+
+### R-164 Studio row — PASSED (Coder A)
+The near-viewer corner-spike row owed by 72ac085, on the R-164 code (Rojo synced, `Ball.SideCatchupFrames` 2 read back in Edit).
+- **Stale session first:** Studio was still in Play from an earlier harness session (console: `Input lock ON (T-107)`, the old
+  "team A slot 2" roster text, the character idle at (4, 3, 6) for ~95 min), so it was not the human's. I turned its lock off
+  (read back false) and stopped it, then started a fresh Play Solo.
+- **Session:** one Play Solo, input lock **ON** the whole session, OFF at the end (read back false); `IncomingReplicationLag` 0.1 for
+  the lag rows, set back to 0 (read back 0); Play stopped. Bots6, autoserve off, every bot passive. My character was placed by the client at
+  the T-135 slice 3 near viewer (4, 3, 6), so the ball is in reach (`drawn 0.000 s behind` in every row). The hitter was Mate1 at (−3.9, 3, 0):
+  `BallDebugLaunch` set from (−16.3, 4, 0), `BotDebug jump` (charge 1, peak measured at +0.483 s), and `touch Spike` at the set's apex. The
+  spike is a real touch at contact (−4.65, 17.59, 0), 140 studs/s, aim `aimat` (42.60, 21.27) corner, or (47.18, 0) straight. 4 / 4 accepted,
+  0 rejections.
+- **Probe:** a client render step at `Last + 1` logs `GameClock.now()` and the drawn `Ball` each frame (~60 fps). "Sideways" = the
+  horizontal distance off the spike's vertical plane, which I fitted from the drawn frames +0.25 … +0.44 s after the contact (heading
+  24.23°, the server's landing line).
+
+  | row | lag | spike arrives (server log) | sideways at the adoption frame | next frame | after that |
+  |---|---|---|---|---|---|
+  | corner | 0 | +0.026 s | 0.039 | 0.000 | 0.000 to the landing |
+  | **corner** | **0.1** | +0.126 s | **0.394** | **0.000** | 0.000 to the landing |
+  | straight | 0.1 | +0.143 s | 0.000 | 0.000 | 0.000 |
+
+  - **Before (T-135 slice 3, the same viewer and lag 0.1):** 0.66 sideways at the turn, decaying over ~5 frames. **After:** about half of the
+    lateral offset at the adoption frame (0.394, the 0.84 → 0.42 step from `CornerCatchup.spec`), then 0.000 from the next frame on.
+    The in-plane catch-up is unchanged: at lag 0.1 the drawn ball still holds the set path for ~7 frames past the contact (in reach, R-072's
+    0 draw delay) and then closes along the spike line over `ReconcileTime`. The straight spike is the same as before (0 sideways).
+  - No still capture: a 1-frame kink doesn't show in a screenshot, so the frame table above is the before / after.
+- **Console:** no errors (only the known `rbxassetid://203785492`, DataStore and RootReport lines). The new roster text reads "Team 1
+  slot 2" (C's 92241be).
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (284 s; step 4 local; cache + affected 4 of 204 specs)`, 501 passed + 1722 cached + 6 unaffected = the plain count (2229), rojo ok. STATUS only, no code change.
+- **Next for A:** the batched Studio session from the REVIEWS header list, plus T-132 slice 2's owed rows (auto positions) and the bot
+  jump-set row.
