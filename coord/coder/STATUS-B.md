@@ -1174,3 +1174,27 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Notes for Architect:** A-129's interim "binding now" rule can end when this is ACCEPTED. From then on the gate enforces it.
   The headroom is 31, so B / C can add about 20 more top-level locals before the gate fires.
 - **Next for B:** A-126 dig-by-attack-quality split + `Bot.SetByTempo` flip, on bf8c1c09.
+
+### R-172 — FIXED: the root-report bound uses the dive lunge's peak, read live from Tune (Coder B)
+- **Fix (one function, as specified):** `HistoryStamp.horizontalSpeed()` = `max(Tune.get("Movement.SprintSpeed"), 2 · Tune.get("Dive.Distance") /
+  Tune.get("Dive.Duration"))`. That is the ease-out lunge's peak (= `DiveMath.lungeSpeed(0)`) instead of its average. It requires Tune, not DiveMath.
+  `RootReportService.limits()` is already built on every call, so a live `Dive.Distance` change carries through. Default bound
+  60 × 1.25 = 75 → **120 × 1.25 = 150 studs/s**. No other change.
+- **Rows (HistoryStamp.spec, 3 new + 2 re-pinned):**
+  - (1) the Config row pins `L.maxHorizontalSpeed` = **150** and `horizontalSpeed() == DiveMath.lungeSpeed(0)`. The plausibility row's
+    "dive lunge step" now uses the peak step, 2·D/T·(1/60).
+  - (2) **lunge replay** (`replayDive`): sprint at 24.4 for 0.2 s, then `DiveMath.lungeOffset`, then 0.2 s at rest. It is drawn at 30 / 60 / 144 fps,
+    with reports paced by `HistoryStamp.nextSend` at min(fps, 60) Hz. The dive starts on a frame or half a frame after one. The server history is the
+    same samples, and every report goes through `HistoryStamp.offer`. Result: **0 drops, 0 fallbacks** in all 6 cases, with ≥ 20 reports offered in each.
+  - **Mutation row** (the old D/T bound = 75 in the same replay at 60 Hz): ≥ RootReportMaxFails drops + ≥ 1 fallback (red, as asserted).
+  - (3) **Tune row:** `Dive.Distance` 42 gives a bound of **300**. It is back to 150 after `withOverrides`, and the replay at 42 also gives 0 drops / 0 fallbacks.
+  - **Source mutation:** I put the `2 ·` back to `D / T` in HistoryStamp. 4 rows went red (Config, plausibility, replay, Tune), then I restored the line.
+- **`--same` on bf8c1c09:** `sim_sweep --matches 8 --seed0 8500 --phases 4 --same .cache/sweeps/t138base0` → **IDENTICAL**, 32 sets
+  bit-identical. Bots send no root reports, so no sim decision moves.
+- **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (82 s; affected 28 of 213 specs). test_all PASS: 299 passed + 1993 cached =
+  2292. stylua / selene / analyze / compile_gate / rojo ok.
+- **Studio (owed, lane A; A has claimed the before-fix stats baseline):** the RootReportService `stats` deltas (`fails` / `fallbacks` / `dropped`)
+  over 5 sprint dives at lag 0 and 0.1 should now be 0. If lag 0.1 shows **untrusted** drops (the server copy is more than RootTrustDistance 14 behind a
+  120 studs/s lunge), report the counts. The Architect decides that (a dive allowance, not a bigger trust distance). After this row the human can
+  republish T-129 (HUMAN.md hold).
+- **Next for B:** A-126 dig-by-attack-quality split + `Bot.SetByTempo` flip, on bf8c1c09.

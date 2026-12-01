@@ -6,7 +6,9 @@
 -- stamped history peaks at the client's apex.
 
 local Config = require("../src/shared/Config")
+local DiveMath = require("../src/shared/DiveMath")
 local HistoryStamp = require("../src/shared/HistoryStamp")
+local Tune = require("../src/shared/Tune")
 local expect = require("./expect")
 
 local NAN = 0 / 0
@@ -57,9 +59,15 @@ return function(test)
 		expect.equal(Config.Dive.Distance, 21, "T-129 default")
 		expect.near(
 			L.maxHorizontalSpeed,
-			Config.Dive.Distance / Config.Dive.Duration * 1.25,
+			150,
 			1e-9,
-			"the dive lunge Distance / Duration (T-129: 21 / 0.35 = 60) is the fastest sideways move"
+			"R-172: the dive lunge's peak 2 x 21 / 0.35 = 120 (x 1.25) is the fastest sideways move"
+		)
+		expect.near(
+			HistoryStamp.horizontalSpeed(),
+			DiveMath.lungeSpeed(0),
+			1e-9,
+			"R-172: = DiveMath.lungeSpeed(0), the lunge's first instant"
 		)
 		expect.near(
 			L.maxVerticalSpeed,
@@ -164,9 +172,9 @@ return function(test)
 		expect.equal(step(0, -6, 0), "implausible", "6 studs down")
 		expect.equal(step(Config.Movement.SprintSpeed * FRAME, 0, 0), nil, "a sprint step")
 		expect.equal(
-			step(0, 0, Config.Dive.Distance / Config.Dive.Duration * FRAME),
+			step(0, 0, 2 * Config.Dive.Distance / Config.Dive.Duration * FRAME),
 			nil,
-			"a dive lunge step"
+			"a dive lunge step at its peak (R-172)"
 		)
 		expect.equal(step(0, HistoryStamp.verticalSpeed(G) * FRAME, 0), nil, "the full jump's first frame")
 		-- the bounds scale with the gap: 6 studs over 0.2 s is a sprint
@@ -252,6 +260,96 @@ return function(test)
 			)
 		end
 		expect.equal(r.fallbacks, 0, "never N in a row")
+	end)
+
+	-- R-172: a real dive replayed through offer. Sprint along +X for 0.2 s, then the ease-out lunge
+	-- (DiveMath.lungeOffset) and 0.2 s of rest, drawn at `fps` with reports paced by nextSend at
+	-- min(fps, RootReportRate); the dive starts on a frame (phase 0) or half a frame after one (phase 0.5). The
+	-- server history = the same samples (a matching copy, so only the plausibility bound can drop a report).
+	-- Returns (dropped, fallbacks, reports offered).
+	local function replayDive(
+		fps: number,
+		phase: number,
+		limits: HistoryStamp.Limits
+	): (number, number, number)
+		local s = HistoryStamp.new()
+		local sprint = Config.Movement.SprintSpeed
+		local diveAt = 1 + 0.2 + phase / fps
+		local lungeEnd = diveAt + Config.Dive.Duration
+		local function x(t: number): number
+			if t <= diveAt then
+				return sprint * (t - 1)
+			end
+			return sprint * (diveAt - 1) + DiveMath.lungeOffset(t - diveAt)
+		end
+		local rate = math.min(fps, Config.Net.RootReportRate)
+		local nextDue: number? = nil
+		local server: { { t: number, p: Vector3 } } = {}
+		local offered = 0
+		local frame = 0
+		while true do
+			local t = 1 + frame / fps
+			frame += 1
+			if t > lungeEnd + 0.2 then
+				break
+			end
+			local root = at(x(t))
+			table.insert(server, { t = t, p = root.Position })
+			local send
+			send, nextDue = HistoryStamp.nextSend(nextDue, t, rate)
+			if send then
+				local positions = {}
+				for _, h in server do
+					if h.t >= t - limits.maxRewind then
+						table.insert(positions, h.p)
+					end
+				end
+				HistoryStamp.offer(s, t, root, t, positions, limits)
+				offered += 1
+			end
+		end
+		return s.dropped, s.fallbacks, offered
+	end
+
+	test("R-172: a sprint dive's reports all pass at 30 / 60 / 144 fps, both start phases", function()
+		for _, fps in { 30, 60, 144 } do
+			for _, phase in { 0, 0.5 } do
+				local dropped, fallbacks, offered = replayDive(fps, phase, L)
+				expect.truthy(offered >= 20, `{fps} fps phase {phase}: {offered} reports offered`)
+				expect.equal(dropped, 0, `{fps} fps phase {phase}: no implausible drops`)
+				expect.equal(fallbacks, 0, `{fps} fps phase {phase}: no fallback to the server root`)
+			end
+		end
+	end)
+
+	test("R-172 mutation: the old average-speed bound drops the dive and falls back (red)", function()
+		local old = table.clone(L)
+		old.maxHorizontalSpeed = math.max(
+			Config.Movement.SprintSpeed,
+			Config.Dive.Distance / Config.Dive.Duration
+		) * Config.Net.RootReportSpeedMargin
+		expect.near(old.maxHorizontalSpeed, 75, 1e-9, "the old bound (60 x 1.25)")
+		local dropped, fallbacks = replayDive(60, 0, old)
+		expect.truthy(
+			dropped >= Config.Net.RootReportMaxFails,
+			`60 Hz: {dropped} drops >= RootReportMaxFails`
+		)
+		expect.truthy(fallbacks >= 1, `60 Hz: {fallbacks} fallback(s)`)
+	end)
+
+	test("R-172: the bound follows a live Dive.Distance (Tune), restored after", function()
+		local live = Tune.withOverrides({ ["Dive.Distance"] = 42 }, function()
+			return HistoryStamp.limits(G).maxHorizontalSpeed
+		end)
+		expect.near(live, 300, 1e-9, "2 x 42 / 0.35 x 1.25")
+		expect.near(HistoryStamp.limits(G).maxHorizontalSpeed, 150, 1e-9, "back to 150 after")
+		-- and the replay at the live 42 still passes under the live bound
+		local dropped, fallbacks = Tune.withOverrides({ ["Dive.Distance"] = 42 }, function()
+			local d, f = replayDive(60, 0, HistoryStamp.limits(G))
+			return d, f
+		end)
+		expect.equal(dropped, 0, "Distance 42: no drops")
+		expect.equal(fallbacks, 0, "Distance 42: no fallback")
 	end)
 
 	test("rate: RootReportRate x margin per 1 s window", function()

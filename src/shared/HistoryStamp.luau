@@ -29,7 +29,7 @@
 --   * its position is within RootTrustDistance of the server's own history since clientTime - MaxRewind (the check
 --     TouchService's resolveRoot makes for touch claims);
 --   * it is physically plausible from the previous accepted report: horizontal move <= maxHorizontalSpeed x dt +
---     slack, vertical move <= maxVerticalSpeed x dt + slack (HistoryStamp.limits).
+--     slack, vertical move <= maxVerticalSpeed x dt + slack (HistoryStamp.limits; R-172: the dive lunge's peak).
 -- A report that fails the trust or plausibility check is dropped and counted; after RootReportMaxFails such failures
 -- in a row the player falls back to the server root (reports cleared) until the next trusted report re-anchors it.
 --
@@ -38,6 +38,7 @@
 -- t is before the oldest one, the reports around t are more than RootReportFresh apart, or the newest is older.
 
 local Config = require("./Config")
+local Tune = require("./Tune")
 
 local HistoryStamp = {}
 
@@ -77,9 +78,16 @@ function HistoryStamp.verticalSpeed(g: number): number
 	return math.sqrt(2 * math.max(g, 0) * Config.Jump.RunMaxHeight)
 end
 
--- The fastest a root moves sideways: the sprint or the dive lunge (Dive.Distance over Dive.Duration).
+-- The fastest a root moves sideways: the sprint or the dive lunge's peak. R-172: the lunge is ease-out
+-- (DiveMath.lungeSpeed), so its peak at the start is 2 x Dive.Distance / Dive.Duration, twice its average; the
+-- average let every dive at Distance 21 (and at 14 on a 30 Hz client) fail RootReportMaxFails reports in a row and
+-- fall back to the server root. Read through Tune at call time (limits() is built per call), so the bound follows a
+-- live Dive.Distance change. Tune, not DiveMath, to stay out of DiveMath's TouchMath dependency.
 function HistoryStamp.horizontalSpeed(): number
-	return math.max(Config.Movement.SprintSpeed, Config.Dive.Distance / Config.Dive.Duration)
+	return math.max(
+		Tune.get("Movement.SprintSpeed"),
+		2 * Tune.get("Dive.Distance") / Tune.get("Dive.Duration")
+	)
 end
 
 -- The limits from Config, with the character gravity `g` (Workspace.Gravity).
