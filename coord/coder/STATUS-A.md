@@ -3013,7 +3013,8 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Studio:** none (test-only).
 - **Next for A:** T-143 slice 2.
 
-### R-177 addendum — FIXED (Coder A): the old-vs-new comparison now runs in the same process; the pins are gone
+### R-177 addendum — FIXED (Coder A)
+- The old-vs-new comparison now runs in the same process; the pins are gone.
 - I pushed 19c9924 (pins per OS) before the 11:50 addendum reached my clone. This entry replaces that approach with the one the
   addendum asks for.
 - **`tests/PoseBench.luau`:** new `run({ reference = true })` option. It runs the pre-(b)/(c) chain: `tests/PoseRefT139`'s clampPose /
@@ -3031,3 +3032,9 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Checks:** `lune run tools/check_all --full` → `PASS: all 6 checks (253 s; full suite)`, test_all `2381 passed = the plain count`.
 - **Studio:** none (test-only).
 - **Next for A:** A-134 (CFrame-free legs, 1e-4 tolerance vs the same-process reference), then T-143 slice 2.
+
+### R-178 — FIXED (Coder A)
+- The R-177 addendum heading (2f6bef7) put text after `(Coder A)`, so CoordFiles' STATUS lint failed and CI went red. The heading now ends with
+  `(Coder A)`; the rest of it is the entry's first line. No code change.
+- **Checks:** `lune run tools/check_all` → `PASS: all 6 checks (145 s; cache + affected 4 of 224 specs)`, test_all 2381 = the plain count.
+- **Next for A:** A-134 (CFrame-free legs).
