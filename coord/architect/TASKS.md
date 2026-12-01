@@ -54,6 +54,7 @@
 > **4:06 PM PST Nov 30 (scheduled review):** reviewed 2dbb963..fae76cc. **Accepted in code:** C 38accc9 (BlockStopShare 0.42), A b08f1f5 (**R-038 slice 5**; R-038 stays OPEN for the Studio Pass), B d40fd57 (**MaxSpeed 56**), A 84f1f41 (**R-152 CLOSED + T-092 slice 2**). No new R. **⚠ Default sim hash is now 28586d40** (84f1f41); every board-0 / flag-0 comparison uses it from now on. **A:** T-124 (claimed) → T-125 → the batched Studio session when MCP is connected (R-038 Pass + its new dig-near-contact row, T-092 Pass, the archived R rows). **B:** R-153 (claimed; sweep vs 28586d40) → T-096 part 3: kill by option × tempo table on existing logs → pin slide → capped fall-back → setter-call rule. **C:** T-123 part 2 amendment (claimed) → part 3 → T-097 part 2: A-104 `dg` → A-114 stacked-block slice → the gate. ActionController spot-check: no new R.
 > **11:15 PM PST Nov 30 (scheduled review):** reviewed da2f07a..8a152ee (agrees with the 11:08 live check-in). CI green on acffd8f. New **R-163** (minor, C, fold into T-132 slice 2): a libero / S / OPP lock that bumps an unlocked human sends it to R-056's next slot for good (hand trace: Q slot 3 → 4); take the slot the lock left. **A-121 addendum:** the hold-until-toss question went to the human (HUMAN.md); no hold until he answers. GDD 3.13 gained auto positions. ActionController spot-check (T-134 practice routing): no new R. Order unchanged: **C** T-133 → T-132 slice 2; **A** T-135 slice 3 → T-132 role-lock UI → Studio batch; **B** T-137 → T-096 part 3 step 3.
 > **1:10 AM PST Dec 1 (scheduled review):** reviewed d2e5ed3..72ac085. **T-132 slice 2 accepted in code** (C 92241be, CI green) and **R-163 CLOSED** + archived. No new R. CharacterController spot-check (now that every human is teleported each rally start): no new R. **R-164 CLOSED** (A 72ac085, landed mid-run, CI green: sideways catch-up part gone in 2 drawn frames, drawn clock untouched; nit about the TuneList max in the archive entry; Studio capture → owed batch). **A:** the Studio batch (now incl. T-132 slice 2's rows + R-164's capture; Studio was in Play at A's commit, maybe the human's session — don't stop his session). **B:** Bot.JumpSet → 1 + new default hash → T-096 part 3 step 3. **C:** T-123 part 3 stopping rule.
+> **11:10 AM PST Dec 1 (live, human):** **T-143 — drag the ball's path (landing / peak / ball handles) to set the physics** in the Ball Physics editor; bars move into Advanced. Lane A after T-142 + the pose pooling.
 > **🔴 11:06 AM PST Dec 1 (live, human): A — T-142 NOW (≤ 20 min): PNG screenshots of the Ball Physics editor's Power control in Receive / Set / Spike, committed to coord/coder/captures/.** Then the client pose path.
 > **11:04 AM PST Dec 1 (live; everyone was paused ~8:35–11:00 on usage limits):** **Accepted (info / tools, CI green on 92a985e):** A 033a973 offline hot-path bench, B 92a985e server bench — both find the new-ball replan on a Set = the server's worst frame (57–65 ms) → **R-176** (major, B, after the T-140/T-141 re-baseline: neutral memoize first, ≤ 16 ms target). It hitches the live *server*, not the client screen, so **A's next is still the client pose path** (bench + BodyAnimator pooling, bit-identical) — no more server benching in lane A. **C:** T-140 + T-141 (claimed).
 > **8:31 AM PST Dec 1 (live):** **T-139 suspects 6 / 7 accepted** (B c24863d: delivery skips frames with nothing due, field dedupe; old-vs-new seeded rows + mutations; hash unchanged; CI green). B claimed server suspects 2 / 3 (ca98e5a) — B owns the server side now; **A stays on the client pose path** (8:25 line). B drops 2 / 3 the moment C lands T-140 / T-141 (re-baseline first).
@@ -1574,6 +1575,29 @@
   validation (type / rate limit / team / malformed); target = net-line point at the caller's lateral, clamped; tracking until the touch then
   lock; part 2: bot setter sets the called tempo to the called spot within 0.5 studs, fallback rule, team-private. Studio (A): hold C, the
   wheel, each third, a bot setter delivers Quick / Medium / High to you while you move along the net.
+
+### T-143 — Ball Physics editor: drag the ball's path to set the physics, instead of judging it with bars (human 11:10 AM PST Dec 1)
+- **Status:** OPEN — **lane A**, after T-142 and the BodyAnimator pooling (T-139 suspect 1) unless the human reorders.
+- **Human:** "Rather than all these bars judging the travel path I want to drag the ball as well and adjust the physics that way."
+- **Design (Architect; the human can correct it):** in the editor's 3D view, the drawn path gets **draggable handles**; dragging one back-solves the
+  mode's physics values so the demo shot (same contact, same Power) goes through the handle. Live line while dragging; the values go to the server
+  through the existing merged / throttled `Net.TuneRequest` path on release (and at most every 0.2 s while dragging), owner-only as today.
+  1. **Landing handle** (the IN / OUT disc, dragged on the floor): **sideways** = aim yaw (demo aim only, no physics change); **farther / shorter
+     along the aim** = the mode's Speed multiplier (Receive: Distance) solved so the shot lands at the dropped spot.
+  2. **Peak handle** (the highest point of the path, dragged up / down): the mode's Drop multiplier (Receive: Arc) solved for that apex height while
+     the landing stays where it is (solve Speed + Drop together, 2 unknowns, 2 targets: Newton / bisection on `BallPhysicsEdit.flight`).
+  3. **The ball itself at the contact** (dragged around the hitter): launch direction (yaw / pitch) for the demo — this replaces the aim bars.
+  - Curve (air drag) has no handle: it stays a slider under **Advanced**. The simple panel shows only the readout + mode / view buttons + Export /
+    Reset; the bars move into Advanced (kept for exact values), not deleted.
+  - Values clamp to their TuneList ranges; a drop the physics can't reach (e.g. past max speed) snaps the handle to the nearest reachable point and
+    shows "max" in the readout. Undo = Ctrl+Z for the last drag (client-side stack of the values sent).
+- **Pure core first (BallPhysicsEdit / BallPhysicsEditorModel):** `solveLanding(mode, aim, power, target)` → Speed mult; `solvePeakAndLanding(...)` →
+  Speed + Drop mults; `aimFromDrag(...)`. Rows: round trip (solve → flight lands within 0.1 stud of the target, apex within 0.1) for all 3 modes ×
+  5 targets; out-of-range snap; sideways drag changes no Tune path; mutation (solver ignores drag or gravity scale → caught).
+- **Client:** handles = small spheres with hover highlight, mouse ray onto the floor plane (landing) / a vertical plane through the path (peak) /
+  a sphere around the contact (ball); works in all 3 views; no real mouse under the input lock (debug bridge drives it in Studio).
+- **Studio (A):** each mode: drag landing farther → readout distance and Export show the new Speed; drag peak up → Drop changes, landing stays;
+  drag the ball → aim changes, no Tune change; Ctrl+Z; Reset. Captures as PNGs in coord/coder/captures/ (T-142's method).
 
 ### T-142 — Screenshots of the Ball Physics editor's power control in Receive / Set / Spike, for the human (human 11:06 AM PST Dec 1)
 - **Status:** OPEN — **lane A, NOW** (≤ 20 min, before the pose-path work; Studio MCP is connected and the editor (cc95229) synced before Rojo stopped)
