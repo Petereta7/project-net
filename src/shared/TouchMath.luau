@@ -814,12 +814,77 @@ end
 local SPIKE_TO_SCAN_STEP = 0.02 -- T-068, s: flight-time scan step of buildSpikeTo
 local SPIKE_TO_BISECTIONS = 24 -- T-068 (0.02 s / 2^24 ~ 1e-9 s: far below the 1e-2 landing tolerance)
 
+-- R-166: the flatter flight time from a point to one `(dx, dy, dz)` away at launch speed `speed` (studs/s) with gravity
+-- `g` and drag `k`: the shortest T whose launch |BallSim.solveLaunch| (here in scalar maths: the Stillpoint map calls
+-- this ~50 times per cell) is at most `speed`. The launch speed falls from +inf (T -> 0) to its minimum and rises
+-- again, so that T is where the falling branch first reaches `speed`. Lower bracket: |v0| >= |delta| / T - g T / 2 for
+-- any T (drag only adds), so no T below lo = (-speed + sqrt(speed^2 + 2 g |delta|)) / g fits. Not |delta| / speed: on a
+-- downward shot gravity supplies part of the drop, and a scan from there could start past the fit and return a launch
+-- slower than `speed` (R-166, up to 4.6 %). lo is halved while it is not a strict lower bracket (speed at lo <= speed,
+-- only reachable through rounding). Then a scan in `step` s up to `maxT` and `bisections` halvings. nil = no T <= maxT.
+-- One rule for TouchMath.buildSpikeTo and BotTeam.gravityDepth.
+function TouchMath.flatterFlightTime(
+	dx: number,
+	dy: number,
+	dz: number,
+	speed: number,
+	g: number,
+	k: number,
+	maxT: number,
+	step: number,
+	bisections: number
+): number?
+	if speed <= 0 then
+		return nil
+	end
+	local dragged = k >= Trajectory.DRAG_EPSILON
+	local function speedAt(T: number): number
+		local vx, vy, vz
+		if dragged then
+			local e = (1 - math.exp(-k * T)) / k
+			local vty = -g / k
+			vx, vy, vz = dx / e, vty + (dy - vty * T) / e, dz / e
+		else
+			vx, vy, vz = dx / T, dy / T + g * T / 2, dz / T
+		end
+		return math.sqrt(vx * vx + vy * vy + vz * vz)
+	end
+	local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+	local lo = if g > 1e-9 then (-speed + math.sqrt(speed * speed + 2 * g * dist)) / g else dist / speed
+	while lo > 1e-6 and speedAt(lo) <= speed do
+		lo *= 0.5
+	end
+	local hi: number? = nil
+	local T = lo
+	while T + step <= maxT + 1e-9 do
+		T += step
+		if speedAt(T) <= speed then
+			hi = T
+			break
+		end
+		lo = T
+	end
+	if not hi then
+		return nil
+	end
+	local a, b = lo, hi :: number
+	for _ = 1, bisections do
+		local m = (a + b) / 2
+		if speedAt(m) <= speed then
+			b = m
+		else
+			a = m
+		end
+	end
+	return b
+end
+
 -- T-068 (Stillpoint pick): the full-power spike from `contact` that lands on `target` (its X / Z; Y = the floor
 -- contact height), with the Spike ball feel, at speed Spike.MaxSpeed x `power` (default 1). `side` = the X sign of the
 -- hitter's own court (-1 = side A, +1 = side B). Generalises the T-019 spike (which flies along the aim) to a point:
 -- the launch is BallSim.solveLaunch(contact, target, T) for the shortest flight T whose launch speed is the full spike
--- speed (the low, direct path; speed falls as T grows on that branch: scan in 0.02 s steps from distance / speed up to
--- Techniques.Stillpoint.MaxFlightTime, then bisect). The path starts at `t0` (default 0).
+-- speed (the low, direct path: TouchMath.flatterFlightTime, scan in 0.02 s steps up to Techniques.Stillpoint.MaxFlightTime,
+-- then bisect; R-166). The path starts at `t0` (default 0).
 -- Returns (trajectory, nil, flight time) or (nil, reason): "out" (target not inside the opponent's court), "too_far" (no flight
 -- time reaches it at that speed), "antenna" (crosses the net plane outside the crossing space) or "net" (crosses
 -- below Court.netTopY() + ball radius + Techniques.Stillpoint.NetClearance: the net or the tape).
@@ -836,54 +901,21 @@ function TouchMath.buildSpikeTo(
 	local floorTarget = Vector3.new(target.X, BallSim.floorContactY(), target.Z)
 	local speed = Tune.get("Spike.MaxSpeed") * (power or 1)
 	local g, k = BallSim.feelFor("Spike")
-	-- |BallSim.solveLaunch(contact, floorTarget, T, g, k)| in scalar maths (the map calls this ~50 times per cell).
 	local dx, dy, dz = floorTarget.X - contact.X, floorTarget.Y - contact.Y, floorTarget.Z - contact.Z
 	local dragged = k >= Trajectory.DRAG_EPSILON
-	local function speedAt(T: number): number
-		local vx, vy, vz
-		if dragged then
-			local e = (1 - math.exp(-k * T)) / k
-			local vty = -g / k
-			vx, vy, vz = dx / e, vty + (dy - vty * T) / e, dz / e
-		else
-			vx, vy, vz = dx / T, dy / T + g * T / 2, dz / T
-		end
-		return math.sqrt(vx * vx + vy * vy + vz * vz)
-	end
-	local maxT = Config.Techniques.Stillpoint.MaxFlightTime
-	local lo: number? = nil
-	local hi: number? = nil
-	-- No flight shorter than straight-line distance / speed can work (gravity and drag only add speed), so the scan
-	-- starts there; that speed is >= the full speed, so `lo` is a valid lower bracket.
-	local straight = math.sqrt(dx * dx + dy * dy + dz * dz) / speed
-	local T = math.max(SPIKE_TO_SCAN_STEP, straight)
-	if straight >= SPIKE_TO_SCAN_STEP then
-		lo = straight
-		T = straight + SPIKE_TO_SCAN_STEP
-	end
-	while T <= maxT + 1e-9 do
-		if speedAt(T) <= speed then
-			hi = T
-			break
-		end
-		lo = T
-		T += SPIKE_TO_SCAN_STEP
-	end
-	if not hi then
+	local found = TouchMath.flatterFlightTime(
+		dx,
+		dy,
+		dz,
+		speed,
+		g,
+		k,
+		Config.Techniques.Stillpoint.MaxFlightTime,
+		SPIKE_TO_SCAN_STEP,
+		SPIKE_TO_BISECTIONS
+	)
+	if not found then
 		return nil, "too_far"
-	end
-	local found: number = hi
-	if lo then
-		local a, b = lo, found
-		for _ = 1, SPIKE_TO_BISECTIONS do
-			local m = (a + b) / 2
-			if speedAt(m) <= speed then
-				b = m
-			else
-				a = m
-			end
-		end
-		found = b
 	end
 	local v0 = BallSim.solveLaunch(contact, floorTarget, found, g, k)
 	if contact.X * side >= 0 and math.abs(v0.X) > 1e-9 then

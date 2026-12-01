@@ -985,6 +985,7 @@ end
 -- is shorter than the dg of its own crossing Z.
 local DG_SCAN_STEP = 0.005 -- s: flight-time scan to the net plane (contact 3-5 studs off the net: ~0.03-0.06 s)
 local DG_BISECTIONS = 40
+local DG_MAX_T = 2 -- s: no spike to the net plane takes longer
 function BotTeam.gravityDepth(
 	contact: Vector3,
 	netY: number,
@@ -1005,41 +1006,24 @@ function BotTeam.gravityDepth(
 	end
 	local gg, kk = gs :: number, ks :: number
 	local target = Vector3.new(0, netY, netZ)
-	local function speedAt(T: number): number
-		return BallSim.solveLaunch(contact, target, T, gg, kk).Magnitude
-	end
-	-- The launch speed falls from +inf (T -> 0) to its minimum and rises again: the first T at or under `speed` is the
-	-- flatter solution. Not straight distance / speed as the scan's start: on a downward shot gravity supplies part of
-	-- the drop, so the launch can be slower than the average velocity (the no-drag bound |delta| / T - g T / 2 <= speed
-	-- gives the start; halve it while it is not yet a lower bracket).
-	local dist = (target - contact).Magnitude
-	local lo = (-speed + math.sqrt(speed * speed + 2 * gg * dist)) / gg
-	while speedAt(lo) <= speed and lo > 1e-6 do
-		lo *= 0.5
-	end
-	local hi: number? = nil
-	local T = lo
-	local maxT = 2
-	while T <= maxT do
-		T += DG_SCAN_STEP
-		if speedAt(T) <= speed then
-			hi = T
-			break
-		end
-		lo = T
-	end
-	if not hi then
+	-- R-166: TouchMath.flatterFlightTime (buildSpikeTo's rule: its lower bracket from the no-drag bound
+	-- |delta| / T - g T / 2 <= speed, then the scan and bisection).
+	local delta = target - contact
+	local found = TouchMath.flatterFlightTime(
+		delta.X,
+		delta.Y,
+		delta.Z,
+		speed,
+		gg,
+		kk,
+		DG_MAX_T,
+		DG_SCAN_STEP,
+		DG_BISECTIONS
+	)
+	if not found then
 		return nil
 	end
-	local a, b = lo, hi :: number
-	for _ = 1, DG_BISECTIONS do
-		local m = (a + b) / 2
-		if speedAt(m) <= speed then
-			b = m
-		else
-			a = m
-		end
-	end
+	local b = found :: number
 	local traj = Trajectory.new(contact, BallSim.solveLaunch(contact, target, b, gg, kk), 0, nil, gg, kk)
 	local tL = Trajectory.timeAtHeight(traj, floorY or BallSim.floorContactY())
 	if not tL or tL <= b then

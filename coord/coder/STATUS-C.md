@@ -1275,3 +1275,32 @@
   Q-081 / Q-082 meanwhile).
 - **Next (C):** the A-101 + A-104 gate (with A-114's side-out-by-team report), after Q-080 / Q-083 answers, unless the order line says
   otherwise.
+
+### R-166 — FIXED (Coder C)
+- **Fix:** one pure `TouchMath.flatterFlightTime(dx, dy, dz, speed, g, k, maxT, step, bisections)`: the shortest flight whose launch
+  (scalar `|solveLaunch|`) is <= `speed`. Lower bracket from the no-drag bound `|Δ|/T − gT/2 <= speed` →
+  `lo = (−s + √(s² + 2g|Δ|)) / g` (drag only adds speed, so no T below lo fits), halved while it is not a strict bracket, then the scan
+  and bisection. `buildSpikeTo` (0.02 s / 24 halvings / `Stillpoint.MaxFlightTime`) and `BotTeam.gravityDepth` (0.005 s / 40 / 2 s)
+  both call it; their own copies of the scan are gone. No Config change.
+- **Rows (`tests/SpikeToSpeed.spec`, new, 4):** (1) contact (−2.5, 16, −27.5) → (8.4, 0, −29) at power 0.7, whose straight time fits:
+  launch = 98 within 1e-4 relative (was 95.26), flight shorter than the straight time; (2) the read-lane table (4 Z × 3 depths × 3 heights
+  × 2 powers × the 6-stud cells, all lanes): **0 of > 4,000 lanes > 0.01 % slow or fast** (old code on the downward subset: 279 of 4,328
+  slow, worst 3.7 %); (3) the helper = the no-drag closed form (smaller root of g²/4·u² + (g·dy − s²)·u + |Δ|² = 0, u = T²) to 1e-6 on 5
+  cases; (4) nil when too slow / speed 0, and the answer = a 1e-5 brute-force first fit with the Spike feel. **The A-104 closed-form row
+  still 37.606** (GravityDepth 3 / 3 pass).
+- **Mutation:** the old start (`lo = |Δ| / speed`, no halving) → rows 1–4 and the A-104 closed-form row red. (Only the start swapped,
+  with the halving kept, still passes: the halving recovers the bracket. That's fine, since the halving is part of the rule.)
+- **Re-pins:** none. No Stillpoint map / AimCommit / StillpointAccuracy / BotTeam row pins a cell set or a launch that moved. The
+  GravityDepth equivalence row (pathBlocked vs dg) still passes; both sides now use the same speed.
+- **Sweep (phase standard, `sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --metrics-only --against .cache/a114/b0
+  --early-stop default`, base = 113b5f36's 60 × 4 run):** **STOPPED at look 5 (50 sets), every declared metric SAME within margin**:
+  side-out +0.3 (RCI [−0.8, 1.3]), kill −0.1 at look 3 (RCI [−1.4, 1.2]), dig +0.1 at look 2 (RCI [−1.7, 2.0]). Plain 95 % CI at 50
+  sets: side-out +0.3 [−0.5, 1.0], 1st-ball +0.3 [−0.5, 1.1], dig +0.1 [−0.5, 0.6], kill +0.0 [−0.5, 0.5], pass −0.000. Kill did not
+  move up as the review expected, and it didn't drop either (not a finding). 0 invariant failures, 0 rejected touches. Phase hashes
+  (50 sets) 616c6ea3 / 702f7501 / ef8be525 / 4635b68a.
+- **New default hash: 32ea16e8** (`sim_sweep --matches 60 --seed0 8500 --length set`, 60 seeds; was 113b5f36). **Hash order (4:10 AM
+  line):** R-166 lands first. B's T-129 re-runs its phase standard against 32ea16e8 and states both hashes.
+- **Checks:** `lune run tools/check_all` → stylua / selene 0 / 0 / analyze ok; test_all **PASS 2266** (878 + 1388 cached, after the
+  rebase onto 8438630; the run before the rebase was 2151 + 110 cached = 2261); rojo ok; **PASS all 5 (203 s)**. No Studio: bot aims and the
+  Stillpoint path get the exact speed, and nothing has a separate look.
+- **Next (C):** R-169 → the A-124 seam slice → R-168 → the gate.
