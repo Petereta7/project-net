@@ -1721,3 +1721,38 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Studio (owed, lane A, parked batch):** a look at the refitted holds on the live rig with `tools/pose_harness` (SpikeCocked heels, Recharge
   hands on the thighs through a breath, Landing / Dip feet). Plus Q-093's Head-top read with the animator stopped.
 - **Next (B):** Q-093's shuffle reach fix if the Architect agrees; R-077 items 2 / 4 once C lands T-140 / T-141.
+
+### A-139 — DONE: the shuffle's planted foot no longer slides on the diagonals (T062 worst 0.441 → 0.001); head top 5.187 was already pinned in T-075 (Coder B)
+- **Two causes, not one.** Q-093 traced one frame (late-stance Ready diag). Tracing every hold showed a second one: on **Stance diag** the
+  swing lands on a strike point 1.05 × the leg away from the hip, so legIK can't reach it and the foot snaps 0.43 on the first planted
+  frame. So the fix has two halves, both in `PoseMath.shuffleFeetStep`, behind a new optional last argument
+  `reach = { hold, thigh, shin, weight }` (nil = the old feet, bit for bit):
+  1. **Early lift (A-139 as written):** a planted point that would be more than `SHUFFLE_REACH` 0.98 × (thigh + shin) from its hip (Root
+     bob included) **and is moving away from the hip** lifts into its swing that frame, from its last in-reach point. The swing runs from that u to
+     the same next strike (`ShuffleFoot.lift` / `.u`; `PoseMath.shuffle`'s knee lift uses the same start). The "moving away" part is needed:
+     without it, Stance forward strikes (1.02 × the leg, coming back in) lifted on their 2nd frame and half the steps never planted.
+  2. **Strike pull-in:** a strike past `SHUFFLE_STRIKE_REACH` 1.0 × the leg (a straight leg) is pulled straight toward the hold's foot until
+     reachable (closed-form root). The swing aims at the same pulled-in point, so there's no pop at touch-down. At 0.98 instead of 1.0, sideways
+     strikes were pulled in when they didn't need to be, and Ready-right spacing fell to 0.798 × the width (the 0.8 row failed). So it's 1.0.
+- **BodyAnimator** passes `{ hold.pose, st.thigh, st.shin, st.shuffleW }`; **PoseBench** passes the same.
+- **tools/shuffle_fit** (T062, 9.6 studs/s, 60 fps; args `[stance] [side] [T062|Classic] [noreach]`; new columns: strikes, early lifts and the earliest
+  one as a share of the stance, worst one-frame drawn-ankle move):
+  - worst slide **0.441 → 0.001** (T062), **0.075 → 0.001** (Classic). Before → after per gate case: Ready diag 0.441 → 0.000, Stance diag
+    0.428 → 0.001, Stance backdiag 0.430 → 0.000, Stance back 0.145 → 0.000, Ready backdiag 0.142 → 0.001, Stance forward 0.078 → 0.001.
+  - worst one-frame foot move (the pop) **0.486 → 0.297**: the diagonal snaps are gone, and what's left is the normal swing speed. The cardinal
+    swing maxima are 0.21–0.30, as before.
+  - early lifts come at ≥ 0.67 of the stance (none at a strike). SetReady never goes past the reach: its feet are bit-identical in all 6 directions.
+  - spacing min stays ≥ 0.8 × width everywhere (Ready right 1.81 vs 1.75, Stance diag 1.93 vs 1.83); nothing clamped.
+- **Spec rows (PoseMath.spec, +4):** (1) worst slide ≤ 0.15 **and** one-frame foot move ≤ 0.32, 6 directions × 4 holds × {T062, Classic};
+  (2) **mutations**: no reach → the diagonal slides (> 0.15). Each half off on its own (`SHUFFLE_REACH` = 100 → Ready diag; `SHUFFLE_STRIKE_REACH`
+  = 100 → Stance diag) also slides again; (3) cadence: every strike lands on the same frame ± 1 with and without the reach, and the count is equal,
+  all 24 cases; (4) SetReady bit-identical + every early lift ≥ 0.6 of the stance share. The R-020 rows (cardinal 0.01 planted-axis sweep,
+  ≥ 0.8 width / nothing clamped) now run with the reach on, as the game does, and pass unchanged.
+- **Cost (tools/pose_bench 12 × 600 @ 60, 2 interleaved runs each):** `shuffleFeetStep` 0.034 → 0.053 ms / 5.8 → 6.7 KB per frame (plain numbers,
+  one leg vector per side, no closures; a first closure version was 0.102 ms / 12.6 KB). Whole frame 1.05 / 1.10 → 1.09 / 1.10 ms (noise),
+  213.5 → 216.7 KB.
+- **Head top:** already pinned at 5.187 ± 0.01 in `RigFK.spec` by T-075 (plus CharacterHeight within 0.1); A-139 agrees, so no change.
+- **Checks:** `lune run tools/check_all` → **PASS all 6** (71 s; affected 55 of 229 specs; fingerprint 21ae0f21857f). Sim hash unchanged
+  (client pose only).
+- **Studio (owed, lane A, parked batch):** a diagonal Stance shuffle capture (`NetShufflePlanted` + a planted-foot world trace), plus Q-093's
+  Head-top read with the animator stopped.

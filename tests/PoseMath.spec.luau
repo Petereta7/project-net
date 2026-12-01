@@ -671,24 +671,51 @@ return function(test)
 	local THIGH, SHIN = LEG.thigh, LEG.shin
 
 	-- R-020: run the shuffle at 60 fps and `speed` studs/s in ground direction (fwd, right) for `frames` frames, facing -Z.
-	-- Returns per frame { body, phase, feet, pose }.
-	local function runShuffle(holdName: string, fwd: number, right: number, speed: number, frames: number)
+	-- Returns per frame { body, phase, feet, pose }. A-139: with the reach check as BodyAnimator runs it; `opts.noReach` =
+	-- without it (the pre-A-139 feet), `opts.leg` = another rig's leg (RigFK.leg("Classic")).
+	local function runShuffle(
+		holdName: string,
+		fwd: number,
+		right: number,
+		speed: number,
+		frames: number,
+		opts: { noReach: boolean?, leg: { thigh: number, shin: number }? }?
+	)
+		local o = opts or {}
+		local thigh, shin = if o.leg then o.leg.thigh else THIGH, if o.leg then o.leg.shin else SHIN
 		local hold = PoseMath.expand(Config.Anim.Poses[holdName])
-		local width = PoseMath.footSpacing(hold, 0.5, THIGH, SHIN)
+		local width = PoseMath.footSpacing(hold, 0.5, thigh, shin)
+		local reach = if o.noReach then nil else { hold = hold, thigh = thigh, shin = shin, weight = 1 }
 		local feet, phase, body = nil, 0, Vector3.zero
 		local out = {}
 		for _ = 1, frames do
 			local step = speed / 60
 			phase = PoseMath.shufflePhase(phase, speed, 1 / 60, SHUFFLE.CycleLength)
 			body += Vector3.new(right * step, 0, -fwd * step)
-			feet =
-				PoseMath.shuffleFeetStep(feet, phase, fwd, right, fwd * step, right * step, 0, width, SHUFFLE)
-			local pose =
-				PoseMath.addRaw(hold, PoseMath.shuffle(hold, feet, phase, right, 1, THIGH, SHIN, SHUFFLE))
-			table.insert(
-				out,
-				{ body = body, phase = phase, feet = feet, pose = pose, hold = hold, width = width }
+			feet = PoseMath.shuffleFeetStep(
+				feet,
+				phase,
+				fwd,
+				right,
+				fwd * step,
+				right * step,
+				0,
+				width,
+				SHUFFLE,
+				reach
 			)
+			local pose =
+				PoseMath.addRaw(hold, PoseMath.shuffle(hold, feet, phase, right, 1, thigh, shin, SHUFFLE))
+			table.insert(out, {
+				body = body,
+				phase = phase,
+				feet = feet,
+				pose = pose,
+				hold = hold,
+				width = width,
+				thigh = thigh,
+				shin = shin,
+			})
 		end
 		return out
 	end
@@ -697,8 +724,54 @@ return function(test)
 		local root = f.pose.Root or {}
 		local rot = PoseMath.toCFrame("Root", root).Rotation
 		local hipPos = Vector3.new(if side == "Left" then -0.5 else 0.5, 0, 0)
-		local leg = PoseMath.legVector(side, rot, f.pose[side .. "Hip"], f.pose[side .. "Knee"], THIGH, SHIN)
+		local leg = PoseMath.legVector(
+			side,
+			rot,
+			f.pose[side .. "Hip"],
+			f.pose[side .. "Knee"],
+			f.thigh or THIGH,
+			f.shin or SHIN
+		)
 		return f.body + (root.offset or Vector3.zero) + rot * hipPos + leg
+	end
+
+	local SHUFFLE_HOLDS = { "Stance", "Ready", "BlockReady", "SetReady" }
+	local SHUFFLE_DIRS =
+		{ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 0.7071, 0.7071 }, { -0.7071, -0.7071 } }
+
+	-- A-139: per run (frames 61+, as tools/shuffle_fit): the worst horizontal planted-foot slide over a stance, the worst
+	-- drawn-ankle move in one frame, and each side's strike frames (the first planted frame of every stance).
+	local function shuffleStats(frames: { any }): (number, number, { [string]: { number } })
+		local worst, jump = 0, 0
+		local strikes = { Left = {}, Right = {} }
+		for _, side in { "Left", "Right" } do
+			local planted: Vector3? = nil
+			local last: Vector3? = nil
+			for i = 2, #frames do
+				local f = frames[i]
+				local a = ankleWorld(f, side)
+				if f.feet[side].stance and not frames[i - 1].feet[side].stance then
+					table.insert(strikes[side], i)
+				end
+				if i > 60 then
+					if last then
+						jump = math.max(jump, (a - last).Magnitude)
+					end
+					if f.feet[side].stance then
+						if planted then
+							worst =
+								math.max(worst, Vector3.new(a.X - planted.X, 0, a.Z - planted.Z).Magnitude)
+						else
+							planted = a
+						end
+					else
+						planted = nil
+					end
+				end
+				last = a
+			end
+		end
+		return worst, jump, strikes
 	end
 
 	test("R-020 lockHip: 0.5 ahead / out of a 2-stud leg -> 14.04 deg", function()
@@ -1061,6 +1134,114 @@ return function(test)
 						)
 						local _, clamped = PoseMath.clampPose(f.pose)
 						expect.equal(#clamped, 0, `{holdName} dir {dir[1]},{dir[2]} frame {i} clamped`)
+					end
+				end
+			end
+		end
+	)
+
+	test(
+		"A-139 shuffle reach: worst planted slide <= 0.15 and no foot pop, 6 directions x 4 holds, T062 and Classic",
+		function()
+			for _, rig in { "T062", "Classic" } do
+				local leg = RigFK.leg(rig :: any)
+				for _, holdName in SHUFFLE_HOLDS do
+					for _, dir in SHUFFLE_DIRS do
+						local frames = runShuffle(holdName, dir[1], dir[2], 9.6, 240, { leg = leg })
+						local worst, jump = shuffleStats(frames)
+						local where = `{rig} {holdName} dir {dir[1]},{dir[2]}`
+						expect.truthy(worst <= 0.15, `{where}: slide {worst}`)
+						-- a swinging foot moves <= ~0.3 a frame at 9.6 studs/s; the pre-A-139 diagonal snap was 0.43-0.49
+						expect.truthy(jump <= 0.32, `{where}: one-frame foot move {jump}`)
+					end
+				end
+			end
+		end
+	)
+
+	test(
+		"A-139 shuffle reach: mutations - no reach check, no early lift, no strike pull-in -> a diagonal slides again",
+		function()
+			local function worstDiag(cases: { { any } }): number
+				local worst = 0
+				for _, c in cases do
+					local frames = runShuffle(c[1], c[2], c[2], 9.6, 240, { noReach = c[3] })
+					worst = math.max(worst, (shuffleStats(frames)))
+				end
+				return worst
+			end
+			-- no reach argument at all (the pre-A-139 feet)
+			local none = worstDiag({ { "Stance", 0.7071, true }, { "Ready", 0.7071, true } })
+			expect.truthy(none > 0.15, `no reach: diagonal slide {none}`)
+			-- each half alone: the early lift fixes Ready diag / Stance backdiag, the strike pull-in Stance diag
+			for _, m in { { "SHUFFLE_REACH", "Ready", 0.7071 }, { "SHUFFLE_STRIKE_REACH", "Stance", 0.7071 } } do
+				local saved = (PoseMath :: any)[m[1]];
+				(PoseMath :: any)[m[1]] = 100
+				local ok, worst = pcall(worstDiag, { { m[2], m[3], false } });
+				(PoseMath :: any)[m[1]] = saved
+				expect.truthy(ok, tostring(worst))
+				expect.truthy(worst > 0.15, `{m[1]} off: {m[2]} diagonal slide {worst}`)
+			end
+		end
+	)
+
+	test(
+		"A-139 shuffle reach: cadence unchanged - every strike on the same frame (+- 1) with and without it",
+		function()
+			for _, holdName in SHUFFLE_HOLDS do
+				for _, dir in SHUFFLE_DIRS do
+					local _, _, a = shuffleStats(runShuffle(holdName, dir[1], dir[2], 9.6, 240))
+					local _, _, b =
+						shuffleStats(runShuffle(holdName, dir[1], dir[2], 9.6, 240, { noReach = true }))
+					for _, side in { "Left", "Right" } do
+						local where = `{holdName} dir {dir[1]},{dir[2]} {side}`
+						expect.equal(#a[side], #b[side], `{where}: strike count`)
+						for k, frame in a[side] do
+							expect.truthy(
+								math.abs(frame - b[side][k]) <= 1,
+								`{where}: strike {k} {frame} vs {b[side][k]}`
+							)
+						end
+					end
+				end
+			end
+		end
+	)
+
+	test(
+		"A-139 shuffle reach: a hold that stays in reach is unchanged; an early lift comes late in the stance",
+		function()
+			-- SetReady never goes past the reach: its feet are bit-for-bit the pre-A-139 ones in every direction
+			for _, dir in SHUFFLE_DIRS do
+				local a = runShuffle("SetReady", dir[1], dir[2], 9.6, 120)
+				local b = runShuffle("SetReady", dir[1], dir[2], 9.6, 120, { noReach = true })
+				for i = 1, #a do
+					for _, side in { "Left", "Right" } do
+						expect.equal(
+							a[i].feet[side].stance,
+							b[i].feet[side].stance,
+							`dir {dir[1]},{dir[2]} {i} {side}`
+						)
+						expect.equal(
+							a[i].feet[side].pos,
+							b[i].feet[side].pos,
+							`dir {dir[1]},{dir[2]} {i} {side} pos`
+						)
+					end
+				end
+			end
+			-- an early lift happens late in the stance only (>= 0.6 of it), never at the strike
+			for _, holdName in SHUFFLE_HOLDS do
+				for _, dir in SHUFFLE_DIRS do
+					local share = PoseMath.shuffleStance(dir[2], SHUFFLE)
+					for _, f in runShuffle(holdName, dir[1], dir[2], 9.6, 240) do
+						for _, side in { "Left", "Right" } do
+							local lift = f.feet[side].lift
+							expect.truthy(
+								lift == nil or lift >= 0.6 * share,
+								`{holdName} dir {dir[1]},{dir[2]} {side}: lift at {lift} of share {share}`
+							)
+						end
 					end
 				end
 			end

@@ -902,7 +902,9 @@ local function shuffleLegs(
 		move.X,
 		yawDelta,
 		width,
-		params
+		params,
+		-- A-139: a planted foot lifts early / a strike lands inside the leg's reach (no slide on the diagonals)
+		{ hold = hold.pose, thigh = st.thigh, shin = st.shin, weight = st.shuffleW }
 	)
 	if isStudio then
 		-- R-020 measurement aid (Studio only): which feet are planted this frame (1 = left, 2 = right, 3 = both)

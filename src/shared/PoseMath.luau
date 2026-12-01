@@ -1178,7 +1178,9 @@ export type ShuffleParams = {
 
 -- R-020: one foot of the shuffle in the character's ground frame, relative to where the hold puts it (X = studs forward,
 -- Y = studs to the character's right). `stance` = planted (locked to a world point), `from` = where the swing started.
-export type ShuffleFoot = { stance: boolean, pos: Vector2, from: Vector2 }
+-- A-139: `u` = the foot's cycle position (phase - strike) % 1 this frame; `lift` = the u its swing started at, set only
+-- when the stance ended early at the leg's reach (nil = the normal lift-off at the stance share).
+export type ShuffleFoot = { stance: boolean, pos: Vector2, from: Vector2, u: number?, lift: number? }
 export type ShuffleFeet = { Left: ShuffleFoot, Right: ShuffleFoot }
 
 -- T-053: the shuffle cycle's phase (0..1) after moving `speed` studs/s for `dt` s, one cycle per `cycleLength` studs.
@@ -1377,6 +1379,32 @@ end
 -- world point (moved back by the body's travel, turned against its yaw); a swinging foot eases from its lift-off point
 -- to the next strike point. `feet` nil (layer just switched on) = the analytic positions for this phase. The feet never
 -- come within 0.8 x `width` across (a swinging foot gives way).
+-- A-139: with `reach` (the hold, the leg and the layer weight, as PoseMath.shuffle gets them), a planted foot whose point
+-- would need more than SHUFFLE_REACH x (thigh + shin) from its hip (the Root bob included) and is moving away from the hip
+-- (a strike just past the reach is coming back in, so it stays planted) lifts into its swing early,
+-- from its last in-reach point, instead of legIK straightening the leg and snapping the foot toward the body. The early
+-- swing runs to the same next strike, so the cadence is unchanged. nil = no reach check (the pre-A-139 feet).
+export type ShuffleReach = { hold: Pose, thigh: number, shin: number, weight: number }
+
+PoseMath.SHUFFLE_REACH = 0.98 -- a planted point moving away past this share of the leg lifts early
+PoseMath.SHUFFLE_STRIKE_REACH = 1 -- a strike past this share of the leg (a straight leg) is pulled in
+
+-- A-139: a strike point past the straight leg pulled toward the hold's foot: s x pos, the largest s <= 1 with
+-- |hip -> point| <= sqrt(limSq) (s = 0 if even the hold's foot is out). (bx, by, bz) = the hold's ankle from its hip in
+-- the root frame with this frame's bob, w = the layer weight (PoseMath.shuffle's target = base + (pos.Y, 0, -pos.X) x w).
+local function intoReach(pos: Vector2, bx: number, by: number, bz: number, w: number, limSq: number): Vector2
+	local vx, vz = pos.Y * w, -pos.X * w
+	local tx, tz = bx + vx, bz + vz
+	local a = vx * vx + vz * vz
+	if a <= 1e-12 or tx * tx + by * by + tz * tz <= limSq then
+		return pos
+	end
+	local b = 2 * (bx * vx + bz * vz)
+	local c = bx * bx + by * by + bz * bz - limSq
+	local sc = if c >= 0 then 0 else (-b + math.sqrt(b * b - 4 * a * c)) / (2 * a)
+	return pos * math.clamp(sc, 0, 1)
+end
+
 function PoseMath.shuffleFeetStep(
 	feet: ShuffleFeet?,
 	phase: number,
@@ -1386,33 +1414,85 @@ function PoseMath.shuffleFeetStep(
 	moveRight: number,
 	yawDelta: number,
 	width: number,
-	p: ShuffleParams
+	p: ShuffleParams,
+	reach: ShuffleReach?
 ): ShuffleFeet
 	local share = PoseMath.shuffleStance(right, p)
 	local dir = Vector2.new(forward, right)
 	local cosY, sinY = math.cos(yawDelta), math.sin(yawDelta)
+	local maxSq, strikeSq, bob, w = 0, 0, 0, 0
+	local r00, r01, r02, r10, r11, r12, r20, r21, r22 = 1, 0, 0, 0, 1, 0, 0, 0, 1
+	if reach then
+		r00, r01, r02, r10, r11, r12, r20, r21, r22 = jointRotation("Root", reach.hold.Root or EMPTY_JOINT)
+		local legLen = reach.thigh + reach.shin
+		maxSq = (legLen * PoseMath.SHUFFLE_REACH) ^ 2
+		strikeSq = (legLen * PoseMath.SHUFFLE_STRIKE_REACH) ^ 2
+		w = reach.weight
+		-- the Root bob PoseMath.shuffle applies this frame (the planted foot sits -bob lower relative to the hip)
+		bob = -p.RootBob * (0.5 - 0.5 * math.cos(4 * math.pi * phase)) * w
+	end
 	local out: { [string]: ShuffleFoot } = {}
-	for _, side in { "Left", "Right" } do
+	for _, side in SIDES do
 		local u = (phase - PoseMath.SHUFFLE_STRIKE[side]) % 1
 		local strike = PoseMath.shuffleStrike(side, forward, right, width, p)
 		local prev: ShuffleFoot? = if feet then (feet :: any)[side] else nil
-		if u < share then
+		-- A-139: the hold's ankle from its hip (root frame, as legVector) with this frame's bob: where pos (0, 0) puts it
+		local bx, by, bz = 0, 0, 0
+		if reach then
+			local lx, ly, lz = legOf(
+				side,
+				reach.hold[SIDE_HIP[side]] or EMPTY_JOINT,
+				reach.hold[SIDE_KNEE[side]] or EMPTY_JOINT,
+				reach.thigh,
+				reach.shin
+			)
+			bx = r00 * lx + r01 * ly + r02 * lz
+			by = r10 * lx + r11 * ly + r12 * lz - bob
+			bz = r20 * lx + r21 * ly + r22 * lz
+		end
+		-- A-139: a foot that lifted early keeps swinging until its cycle wraps to the next strike
+		local early = prev ~= nil and not prev.stance and prev.lift ~= nil and prev.u ~= nil and u >= prev.u
+		if u < share and not early then
+			local pos: Vector2, from = strike, strike
 			if prev and prev.stance then
 				-- the body turned left by yawDelta: a world point turns right in the body frame (X fwd, Y right)
 				local q = prev.pos
 				local turned = Vector2.new(q.X * cosY - q.Y * sinY, q.Y * cosY + q.X * sinY)
-				out[side] =
-					{ stance = true, pos = turned - Vector2.new(moveFwd, moveRight), from = prev.from }
+				pos, from = turned - Vector2.new(moveFwd, moveRight), prev.from
+				if reach then
+					local tx, tz = bx + pos.Y * w, bz - pos.X * w
+					local ox, oz = bx + q.Y * w, bz - q.X * w
+					local dSq = tx * tx + by * by + tz * tz
+					-- only a point moving away from the hip: a strike just past the reach comes back in (the leg catches up)
+					if dSq > maxSq and dSq > ox * ox + by * by + oz * oz then
+						-- out of reach: lift now from the last in-reach point; the swing eases from u to the next strike
+						out[side] = { stance = false, pos = q, from = q, u = u, lift = u }
+						continue
+					end
+				end
 			else
-				out[side] = { stance = true, pos = strike - dir * (u * p.CycleLength), from = strike }
+				-- A-139: a strike past the reach plants where the leg can reach (the swing below aims at the same point)
+				pos = strike - dir * (u * p.CycleLength)
+				if reach then
+					pos = intoReach(pos, bx, by, bz, w, strikeSq)
+				end
 			end
+			out[side] = { stance = true, pos = pos, from = from, u = u }
 		else
 			local from = if prev and not prev.stance
 				then prev.from
 				elseif prev then prev.pos
 				else strike - dir * (share * p.CycleLength)
-			local q = (u - share) / math.max(1 - share, 1e-3)
-			out[side] = { stance = false, pos = from:Lerp(strike, smoothstep(q)), from = from }
+			local lift = if early then (prev :: ShuffleFoot).lift :: number else share
+			local q = (u - lift) / math.max(1 - lift, 1e-3)
+			local target = if reach then intoReach(strike, bx, by, bz, w, strikeSq) else strike
+			out[side] = {
+				stance = false,
+				pos = from:Lerp(target, smoothstep(q)),
+				from = from,
+				u = u,
+				lift = if early then lift else nil,
+			}
 		end
 	end
 	local lf, rf = out.Left, out.Right
@@ -1464,7 +1544,8 @@ function PoseMath.shuffle(
 		local lift = 0
 		if not foot.stance then
 			local u = (phase - PoseMath.SHUFFLE_STRIKE[side]) % 1
-			local q = (u - stanceShare) / math.max(1 - stanceShare, 1e-3)
+			local start = foot.lift or stanceShare -- A-139: an early lift's swing starts at its own u
+			local q = (u - start) / math.max(1 - start, 1e-3)
 			lift = -p.KneeLift * math.sin(math.pi * math.clamp(q, 0, 1)) * weight
 		end
 		delta[hipName] = { pitch = pitch - (hip.pitch or 0), roll = roll - (hip.roll or 0) }
