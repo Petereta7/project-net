@@ -2160,3 +2160,45 @@ walk rows).
 - **Console:** 0 server errors over 91 rallies (hook count). The client was reachable, and the console showed no error lines.
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (31 s; step 4 local; cache + affected 4 of 210 specs)`, test_all PASS 54 passed + 2206 cached + 6 unaffected = 2266, rojo ok. Report only, no code changed.
 - **Next for A:** T-129's Studio rows (A-127: 21-stud dive + net row at 120 studs/s) once B lands T-129.
+
+### R-169 Studio row — PASSED: accepted late receives reconcile at ≤ 0.424 stud (was 4.878 / 5.560) at lag 0 and 0.1 (Coder A)
+- **Setup:** one Play Solo on 9adceaa's code (Rojo synced; Edit read back `TouchMath.lateReceivePredictAt` and its call in
+  `ActionController`). Input lock ON the whole session, OFF at the end (read back false). The human was placed by client root placement at
+  (−20, 3, 0) facing +X (`CameraLook(-90, 0)`), BumpStance held, LMB charging (charge 1.00 on every touch), all through `InputInject`.
+  Balls: `BallDebugLaunch` (−4, 2.5, 0) → (−32.97, 18.42, 0), "Set" (A's T-133 trial). The LMB release fired in Heartbeat a set delay after
+  the drawn ball passed x −21.5 (a reference point still in the box; the client's own "release X s after the box" is the number below).
+  `IncomingReplicationLag` 0.1 for the second set, then 0 (read back 0). Harness only, nothing in `src/` changed.
+- **Control (lag 0):** release at x −21.5 (in the box) → immediate receive, `Reconcile Receive: correction 0.000`.
+
+  | lag | client release after the box | server path | server contact | `Reconcile Receive` correction | reply |
+  |---|---|---|---|---|---|
+  | 0 | 0.051 s | tolerant hit at the request time | (−23.07, 1.65) | 0.424 | 0.049 s |
+  | 0 | 0.065 s | late grace, contact 0.004 s before the release | (−23.43, 1.40) | **0.000** | 0.050 s |
+  | 0 | 0.034 s | tolerant hit | (−22.55, 1.99) | 0.420 | 0.049 s |
+  | 0 | 0.050 s | tolerant hit | (−23.11, 1.61) | 0.424 | 0.049 s |
+  | 0 | 0.050 s | tolerant hit | (−23.12, 1.61) | 0.424 | 0.049 s |
+  | 0 | 0.066 s | late grace, 0.008 s before | (−23.32, 1.47) | **0.000** | 0.051 s |
+  | 0 | 0.066 s | late grace, 0.008 s before | (−23.36, 1.44) | **0.000** | 0.049 s |
+  | 0.1 | 0.049 s | tolerant hit, rewind 0.134 s | (−23.09, 1.63) | 0.360 | 0.268 s |
+  | 0.1 | 0.050 s | late grace, 0.004 s before | (−23.37, 1.44) | **0.000** | 0.687 s (one frame hitch) |
+  | 0.1 | 0.049 s | tolerant hit, rewind 0.134 s | (−23.09, 1.63) | 0.361 | 0.266 s |
+  | 0.1 | 0.065 s | late grace, 0.004 s before | (−23.43, 1.40) | **0.000** | 0.234 s |
+  | 0.1 | 0.067 s | late grace, 0.008 s before | (−23.35, 1.45) | **0.000** | 0.250 s |
+
+  **12 of 12 accepted late receives ≤ 0.5 stud** (7 at lag 0, 5 at lag 0.1); before R-169 the same trial gave 4.878 / 5.560.
+  **No "no tolerant contact" line** at either lag. Releases past the grace (my delay ≥ ~0.06 s → client ≥ 0.08 s) were whiffs
+  (`Receive buffer expired … (whiff)`, nothing sent), as T-133 specifies.
+- **Note on the 0.36–0.42 rows (not a defect by the bar, for the Architect):** when the release is ≤ ~0.05 s after the box, the server's
+  ordinary check already hits at the request time (with `Net.HitTolerance`), so it takes the contact *at* the request time, while the client
+  predicts at the latest grid τ of the late scan (`lateReceivePredictAt`). The two points differ by about one 1/240 s grid step plus the
+  scan's floor → 0.36–0.42 stud. When the server needed the late scan (release ≥ 0.065 s) client = server exactly (0.000). If the Architect
+  wants 0 here too, the client would try the ordinary tolerant test at `lateAt` first and use the late scan only if that misses (lane C).
+- **Label:** every one of these reconciles says "(another touch won)", as C predicted (Predict stores tau, the server echoes the request
+  time); I read the correction number, not the label.
+- **Console:** 0 client errors, 0 server errors during the trials (hook count). One server error at the start was mine: a `BotDebug "state"`
+  probe (not an op; "no bot nil"). Otherwise the known `rbxassetid://203785492` / DataStore lines and one `RootReport … fell back to the
+  server root` after the placement. Harness note: at lag 0.1 the drawn ball's first frame is already at x ≈ −8 (catch-up), so a probe that
+  waits for x > −6 never arms (my first lag-0.1 set, 8 launches, no press; re-run with a looser test).
+- **Verdict:** R-169's owed Studio row passes; R-169 can close.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (45 s; step 4 local; cache + affected 4 of 211 specs)`, test_all PASS 119 passed + 2146 cached + 6 unaffected = 2271, rojo ok. Report only, no code changed.
+- **Next for A:** T-129's Studio rows (A-127: 21-stud dive + net row at 120 studs/s) once B lands T-129; T-122's owner rows / captures.
