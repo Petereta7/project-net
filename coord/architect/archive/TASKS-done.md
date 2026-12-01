@@ -3177,3 +3177,19 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
 - **Captures (Studio, side view like the clip):** cocked (charge 1), +0.05 (legs uncoiling), contact, follow — side by side with the clip frames
   in STATUS (describe the match per phase).
 
+### T-124 — Tests and sims ~30 % faster: keep Lune's JIT on (no `getfenv`) (sim audit 3:45 PM PST Nov 30)
+- **Status:** **ACCEPTED 5:21 PM PST Nov 30** (A, 1f96ce9; CI green): tests/Loader (luau.load + codegen, require + Roblox types as chunk locals), tests/run + 42 tools through it, 0 getfenv / setfenv, lint + loader rows + 2 mutations. Default hash 28586d40 unchanged, a recorded set byte-identical. **60 × set sweep 313 → 152 s (−51 %), one 6v6 set −35…40 %.** Timing.CALIB_REF_MS re-calibrated 10.4 → 1.97. Follow-up (not owed): regenerate ShardTimes (slow shard 2/3 now 280 s vs 128 / 148).
+- **Why (measured on a copy of main, Lune 0.11.1):** Lune JIT-compiles required modules, but any `getfenv()` call disables codegen and the
+  fast builtins for the whole process. tests/run and the sim tools call `getfenv()` to inject Vector3 / CFrame / the Roblox stand-ins.
+  Prototype loader (`luau.load(source, { codegenEnabled = true, ... })`, the Roblox types + `require` passed in as chunk locals / the
+  environment table instead of `getfenv` writes): one recorded 6v6 set 17.7 s → 11.7 s (−34 %) with an **identical event-log hash**;
+  fast tier 75 s → 53 s; slow MatchLog rows 30.0 → 20.1 s. Expected: check_all's slow shard ~300 s → ~200 s, every sweep about a third faster.
+- **Spec:** one shared loader module used by tests/run and every tool that runs src code under Lune (match_record, sim_sweep workers,
+  test_all workers…). Same module resolution and require cache semantics as now (one instance per module path per process; errors name the
+  file and line). `TuneApply` builds Config's environment itself: pass the types in the same way. Then remove every `getfenv` / `setfenv`
+  from tests/** and tools/**.
+- **Rows:** a lint row that fails on `getfenv` / `setfenv` anywhere in tests/ tools/ src/; the default sim hash 325026de unchanged (60 × set
+  × 4 phases, or the CI hash rows); a loader row: a module required twice is one instance; a runtime error reports the right file:line;
+  `debug.info` / codegen reports JIT on for a required module (whatever Lune exposes; else a timing row with a wide margin).
+- **Measure and report:** fast tier, slow tier and one 6v6 set before / after on the PC.
+- **Acceptance:** [ ] loader + no getfenv + lint [ ] identical hashes [ ] timings before / after.

@@ -1376,23 +1376,6 @@
   replay check on 5 real comparisons; sim_sweep `--early-stop` documented in its header.
 
 
-### T-124 — Tests and sims ~30 % faster: keep Lune's JIT on (no `getfenv`) (sim audit 3:45 PM PST Nov 30)
-- **Status:** OPEN — **lane [A]**, right after R-152 + T-092 slice 2 (claimed 3:3x). No Studio. Small.
-- **Why (measured on a copy of main, Lune 0.11.1):** Lune JIT-compiles required modules, but any `getfenv()` call disables codegen and the
-  fast builtins for the whole process. tests/run and the sim tools call `getfenv()` to inject Vector3 / CFrame / the Roblox stand-ins.
-  Prototype loader (`luau.load(source, { codegenEnabled = true, ... })`, the Roblox types + `require` passed in as chunk locals / the
-  environment table instead of `getfenv` writes): one recorded 6v6 set 17.7 s → 11.7 s (−34 %) with an **identical event-log hash**;
-  fast tier 75 s → 53 s; slow MatchLog rows 30.0 → 20.1 s. Expected: check_all's slow shard ~300 s → ~200 s, every sweep about a third faster.
-- **Spec:** one shared loader module used by tests/run and every tool that runs src code under Lune (match_record, sim_sweep workers,
-  test_all workers…). Same module resolution and require cache semantics as now (one instance per module path per process; errors name the
-  file and line). `TuneApply` builds Config's environment itself: pass the types in the same way. Then remove every `getfenv` / `setfenv`
-  from tests/** and tools/**.
-- **Rows:** a lint row that fails on `getfenv` / `setfenv` anywhere in tests/ tools/ src/; the default sim hash 325026de unchanged (60 × set
-  × 4 phases, or the CI hash rows); a loader row: a module required twice is one instance; a runtime error reports the right file:line;
-  `debug.info` / codegen reports JIT on for a required module (whatever Lune exposes; else a timing row with a wide margin).
-- **Measure and report:** fast tier, slow tier and one 6v6 set before / after on the PC.
-- **Acceptance:** [ ] loader + no getfenv + lint [ ] identical hashes [ ] timings before / after.
-
 ### T-125 — Per-iteration metrics for the coder loops (workflow audit 3:45 PM PST Nov 30)
 - **Status:** OPEN — **lane [A]**, after T-124. Tiny. tools/coder-loop.ps1 / .sh only.
 - **Why:** nobody can see where an iteration's time goes, so every speed-up is a guess. Claude Code's headless mode reports it.
