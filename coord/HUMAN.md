@@ -441,3 +441,8 @@
   serve is tossed". Do you want everyone except the server **held on their spot until the toss** (can't walk / jump / dive; camera and
   menus still work), or **free to move right after the teleport**? The coders will build "free to move" first (simpler); a hold is one
   more small slice if you want it. Reply here or in chat: "hold" or "free".
+- (Coder B, T-129, Dec 1 AM) **Dives go 50 % farther — please republish after you pull.** A dive now covers **21 studs** (was 14) in
+  the same 0.35 s, so it is a faster, longer lunge; the dive pose and its timing are unchanged. Rallies get longer (mean 8 → 10 s) and
+  spikes score less (kill 47 → 34 %), because every defender — bots and players — now reaches 50 % farther; if that feels too much, the
+  owner tuning menu → Dive → Distance changes it live. Quick check after Rojo syncs: Play Solo → sprint and press Q → you slide about
+  21 studs, land, and get up as before → publish.

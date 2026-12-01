@@ -1,5 +1,5 @@
 --!strict
--- T-024 Dive: lunge profile, timing windows, dive box and pop. Real Config: Distance 14, Duration 0.35, Recovery 0.8,
+-- T-024 Dive: lunge profile, timing windows, dive box and pop. Real Config: Distance 21 (T-129, was 14), Duration 0.35, Recovery 0.8,
 -- HitWindowAfter 0.2, box 3.5 x 2 x 5 at root + facing 1.5 - up 1.5, PopTargetX 15 (T-040), PopApexY 22, Dive feel.
 
 local BallSim = require("../src/shared/BallSim")
@@ -13,18 +13,21 @@ local expect = require("./expect")
 local T0 = 500
 
 return function(test)
-	test("lungeOffset: endpoints 0 and 14, monotonic, clamped", function()
+	test("lungeOffset: endpoints 0 and 21 (T-129), monotonic, clamped", function()
 		expect.near(DiveMath.lungeOffset(0), 0, 1e-9, "offset(0)")
-		expect.near(DiveMath.lungeOffset(Config.Dive.Duration), 14, 1e-9, "offset(Duration)")
+		expect.near(DiveMath.lungeOffset(Config.Dive.Duration), 21, 1e-9, "offset(Duration)")
 		expect.near(DiveMath.lungeOffset(-1), 0, 1e-9, "before start")
-		expect.near(DiveMath.lungeOffset(5), 14, 1e-9, "after end")
+		expect.near(DiveMath.lungeOffset(5), 21, 1e-9, "after end")
 		local prev = -1
 		for i = 0, 100 do
 			local v = DiveMath.lungeOffset(Config.Dive.Duration * i / 100)
 			expect.truthy(v > prev, `monotonic at step {i}`)
 			prev = v
 		end
-		expect.truthy(DiveMath.lungeOffset(0.175) > 7, "ease-out: more than half the distance at half time")
+		expect.truthy(
+			DiveMath.lungeOffset(0.175) > 10.5,
+			"ease-out: more than half the distance at half time"
+		)
 	end)
 
 	test("lungeSpeed is the derivative of lungeOffset, 0 outside the lunge", function()
@@ -33,7 +36,7 @@ return function(test)
 			local numeric = (DiveMath.lungeOffset(t + h) - DiveMath.lungeOffset(t - h)) / (2 * h)
 			expect.near(DiveMath.lungeSpeed(t), numeric, 1e-3, `speed at {t}`)
 		end
-		expect.near(DiveMath.lungeSpeed(0), 80, 1e-9, "initial speed 2 x 14 / 0.35")
+		expect.near(DiveMath.lungeSpeed(0), 120, 1e-9, "initial speed 2 x 21 / 0.35")
 		expect.equal(DiveMath.lungeSpeed(-0.01), 0, "before")
 		expect.equal(DiveMath.lungeSpeed(0.35), 0, "at the end")
 	end)

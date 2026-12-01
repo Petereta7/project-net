@@ -668,6 +668,23 @@ function MatchRecord.report(s: Summary): { string }
 			(c.rallyTime or 0) / math.max(rallies, 1)
 		)
 	)
+	-- T-129 / A-127: MatchSim.MAX_RALLY is a 180 s backstop now, so a runaway rally shows here instead of stopping the run.
+	if s.rallyTimes then
+		local over30, over60, longest = 0, 0, 0
+		for _, t in s.rallyTimes do
+			if t > 30 then
+				over30 += 1
+			end
+			if t > 60 then
+				over60 += 1
+			end
+			longest = math.max(longest, t)
+		end
+		table.insert(
+			out,
+			string.format("long rallies: > 30 s %d  > 60 s %d  max %.1f s", over30, over60, longest)
+		)
+	end
 	local reasons = {}
 	for k, v in c do
 		if string.sub(k, 1, 7) == "points_" then

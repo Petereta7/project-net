@@ -54,11 +54,12 @@ return function(test)
 		expect.truthy(L.fresh > 0.217, "Q-027: a 0.217 s old report (0.2 s one-way lag) is still fresh")
 		expect.truthy(n.RootReportMaxFails >= 2, "a single bad report never drops the stream")
 		expect.equal(L.ratePerWindow, 75, "60 x 1.25")
+		expect.equal(Config.Dive.Distance, 21, "T-129 default")
 		expect.near(
 			L.maxHorizontalSpeed,
-			40 * 1.25,
+			Config.Dive.Distance / Config.Dive.Duration * 1.25,
 			1e-9,
-			"the dive lunge 14 / 0.35 is the fastest sideways move"
+			"the dive lunge Distance / Duration (T-129: 21 / 0.35 = 60) is the fastest sideways move"
 		)
 		expect.near(
 			L.maxVerticalSpeed,

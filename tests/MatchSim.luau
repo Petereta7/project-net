@@ -58,7 +58,10 @@ type Task = BotBrain.Task
 
 local MatchSim = {}
 
-MatchSim.MAX_RALLY = 60 -- s of game time
+-- s of game time: the "a rally that never ends" backstop (the live game has no rally limit). T-129: 60 -> 180: with
+-- the 21-stud dive two perfect bot teams dig minute-long rallies of real touches (MatchSim.spec seed 83001: 20 spikes, 16
+-- dug by dives; sweep seed 8511 phase 2); a broken state still never ends, and the per-body stuck checks are separate.
+MatchSim.MAX_RALLY = 180
 MatchSim.PICK_TOLERANCE = 0.1 -- studs: a pick lands this close to its cell centre
 local STAND = BotBrain.STANDING_Y
 local LOG_LINES = 60

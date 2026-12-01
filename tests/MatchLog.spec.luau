@@ -1,6 +1,7 @@
 --!strict
 -- T-084: MatchLog v1 (JSON Lines) encode / decode, recorded headless matches, deterministic replay, match_stats.
 
+local BotBrain = require("../src/shared/BotBrain")
 local MatchLog = require("../src/shared/MatchLog")
 local MatchRecord = require("./MatchRecord")
 local Timing = require("./Timing")
@@ -47,7 +48,7 @@ local function match6(): MatchRecord.Recording
 			{
 				fps = 60,
 				teamSize = 6,
-				seed = 8401,
+				seed = 8445, -- T-129: was 8401 (with the 21-stud dive seeds 8401-8444 bring no ball down untouched in 12 rallies; 8445: 1)
 				practice = true,
 				difficulty = 1,
 				tune = { ["Bot.HumanLimits"] = 1 },
@@ -57,6 +58,37 @@ local function match6(): MatchRecord.Recording
 		)
 	end
 	return cached :: MatchRecord.Recording
+end
+
+-- R-070 / T-129 (A-127): the recorded scene for the sticky-intercept rows. `noSticky` switches BotBrain.stickyIntercept
+-- off (test-only BotBrain._noStickyForTests) for the contrast row; restored even if the recording errors.
+local function recordR070(noSticky: boolean): MatchRecord.Recording
+	BotBrain._noStickyForTests = noSticky
+	local ok, rec = pcall(function()
+		return MatchRecord.record({
+			fps = 60,
+			teamSize = 6,
+			seed = 8524,
+			difficulty = 1,
+			tune = {
+				["Bot.PartialBlock"] = 0,
+				["Bot.RunAttack"] = 0,
+				["Bot.ReadRun"] = 0,
+				["Bot.ReceiveIntercept"] = 0,
+				["Bot.AttackGridRandom"] = 0,
+				["Bot.HumanLimits"] = 1, -- T-116: and with the old human-like limits, for the same reason
+				["Bot.BlockCoverWindow"] = 0, -- R-108: and without the block-rebound dive window, for the same reason
+				["Bot.RunUpEndsAtTakeoff"] = 0, -- R-117: and with the run-up on after landing, for the same reason
+				["Bot.AttackCoverWindow"] = 0, -- R-110: and without the spike dive window, for the same reason
+				["Dive.Distance"] = 14, -- T-129 / A-127: and with the old 14-stud dive, for the same reason
+			},
+		}, 7, "t")
+	end)
+	BotBrain._noStickyForTests = false
+	if not ok then
+		error(rec, 0)
+	end
+	return rec
 end
 
 return function(test)
@@ -413,7 +445,7 @@ return function(test)
 		{ slow = true }
 	)
 	test(
-		"R-070 regression (seed 8524 frame 1879; was seed 8523 frame 2014 before T-127, seed 8507 frame 2497 before R-153, seed 8506 frame 2429 before R-066 step 3, frame 2929 before R-075, seed 8512 frame 2435 before R-074): bot 106's covering pre-dive survives the spike's replan",
+		"R-070 regression (seed 8524 frame 1879 at Dive 14 (T-129); was seed 8523 frame 2014 before T-127, seed 8507 frame 2497 before R-153, seed 8506 frame 2429 before R-066 step 3, frame 2929 before R-075, seed 8512 frame 2435 before R-074): bot 106's covering pre-dive survives the spike's replan",
 		function()
 			-- Bot 5's spike at frame 1879. Without the sticky intercept the replan after it drops the covering task and the
 			-- ball comes down at frame 1920 (`not_assigned:dropped`); with it, 106's pre-dive is kept and nothing is dropped.
@@ -427,23 +459,9 @@ return function(test)
 			-- T-104 part 1: and with standing attacks / reads (Bot.RunAttack 0, Bot.ReadRun 0), for the same reason.
 			-- R-063 fix 1: and with the old exact-point receive (Bot.ReceiveIntercept 0), for the same reason.
 			-- A-088 item 2: and with the fixed attack grid (Bot.AttackGridRandom 0), for the same reason.
-			local rec = MatchRecord.record({
-				fps = 60,
-				teamSize = 6,
-				seed = 8524,
-				difficulty = 1,
-				tune = {
-					["Bot.PartialBlock"] = 0,
-					["Bot.RunAttack"] = 0,
-					["Bot.ReadRun"] = 0,
-					["Bot.ReceiveIntercept"] = 0,
-					["Bot.AttackGridRandom"] = 0,
-					["Bot.HumanLimits"] = 1, -- T-116: and with the old human-like limits, for the same reason
-					["Bot.BlockCoverWindow"] = 0, -- R-108: and without the block-rebound dive window, for the same reason
-					["Bot.RunUpEndsAtTakeoff"] = 0, -- R-117: and with the run-up on after landing, for the same reason
-					["Bot.AttackCoverWindow"] = 0, -- R-110: and without the spike dive window, for the same reason
-				},
-			}, 7, "t")
+			-- T-129 / A-127: and with the old 14-stud dive, for the same reason (at 21 no seed 8500-8559 has the case); the
+			-- contrast row below records the same scene with the sticky call off and must see the `dropped` miss.
+			local rec = recordR070(false)
 			local r = MatchRecord.replay(rec.lines, 1881)
 			expect.truthy(r.ok and r.stopped and r.sim ~= nil, `stopped: {r.reason}`)
 			local sim = r.sim :: any
@@ -460,6 +478,24 @@ return function(test)
 					expect.truthy(e.detail ~= "dropped", `a dropped intercept at frame {e.frame}`)
 				end
 			end
+		end,
+		{ slow = true }
+	)
+	test(
+		"R-070 contrast (T-129 / A-127): the same scene with the sticky intercept off drops the ball (else the row above is empty)",
+		function()
+			local rec = recordR070(true)
+			local dropped = 0
+			for _, line in rec.lines do
+				local e = MatchLog.decode(line)
+				if e.ev == "miss" and e.detail == "dropped" then
+					dropped += 1
+				end
+			end
+			expect.truthy(
+				dropped >= 1,
+				"no `dropped` miss without the sticky intercept: the R-070 scene is gone, re-find it (seeds 8500-8559)"
+			)
 		end,
 		{ slow = true }
 	)

@@ -1112,3 +1112,37 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   or `none` only, R-165 can close.
 - **T-129** is still BLOCKED on Q-082 (WIP in coord/coder/wip/T-129-B.patch). **Next for B:** A-126 split + `Bot.SetByTempo` flip, unless
   Q-082 is answered first.
+
+### T-129 — DONE: dives go 21 studs (was 14), on top of R-166; new default hash bf8c1c09 (Coder B)
+- **Change:** the WIP patch (`coord/coder/wip/T-129-B.patch`, now removed) applied as reported in the BLOCKED entry above:
+  `Config.Dive.Distance` 14 → **21**, Duration 0.35 kept (lunge peak 80 → 120 studs/s); TuneList range follows the default (5.25 … 63).
+  The dive box / pose / server numbers are in that entry; nothing else in the dive changed.
+- **A-127 (Q-082), all items:**
+  - MatchLog's R-070 row pins `["Dive.Distance"] = 14` ("T-129 / A-127: and with the old 14-stud dive, for the same reason") and its
+    name says "seed 8524 frame 1879 at Dive 14 (T-129)". Its assertions are unchanged; the sticky unit rows run at 21.
+  - **Contrast row (new):** the scene is one shared `recordR070(noSticky)`. The new row records it again with the test-only
+    `BotBrain._noStickyForTests = true` (default false; read only at the `stickyIntercept` call site in the owner auction, never by
+    Config / Tune; restored after the recording even on error) and asserts **≥ 1 `miss` with detail `dropped`**. I record twice, no
+    replay trick: both rows take 5.1 s together. **Mutation:** the call site ignores the switch → the contrast row goes red (the R-070
+    row stays green, as it should).
+  - `MatchSim.MAX_RALLY` 60 → 180 s (accepted). **The long-rally counts are now printed** in every sweep / match_stats summary
+    (`MatchRecord.report`: `long rallies: > 30 s n  > 60 s n  max x s`, from `rallyTimes`, so `--metrics-only` digests get it too).
+    New row in MatchMetrics.spec (two merged summaries → `> 30 s 2  > 60 s 1  max 61.2 s`).
+  - `JumpSet.spec` tight-pass row: the "≥ 8 setter-at-its-spot passes" floor is a hard assert next to the ≥ 75 % share, plus ≥ 1 jump
+    set overall. **Mutation `Bot.JumpSet` 0 in `jumpOn`:** both flag rows go red ("tight passes jump set: 0 of 36" / "0 of 23").
+  - HUMAN.md line carries A-127's plain-words sentence (rallies 8 → 10 s, kill 47 → 34 %, the tuning menu changes it live).
+- **Hash order:** C's R-166 (f535f8b, default **32ea16e8**) landed first, so this re-ran the phase standard against it. Baseline
+  re-run at 690fdfb in a worktree (`sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --metrics-only`, phase 3 by
+  `--resume` after a timeout): 32ea16e8 / 71d4de42 / 507a7e8e / f73015c5. T-129: `... --against <that> --early-stop default`
+  (sideOut:1.5, kill:2, dig:2 declared up front):
+  - **New default hash bf8c1c09** / 0c40e0d3 / 495524fe / 4c84575f (the earlier 6b632273 was on 113b5f36, before R-166).
+  - kill 47.5 → **33.8 (−13.7 [−14.4, −13.0])**, dig 37.0 → **49.3 (+12.4 [11.6, 13.1])**: both DIFFERS at look 2. Side-out
+    60.4 → 58.9 (−1.5 [−3.0, 0.0]): **no verdict** at look 6 (final RCI [−3.4, 0.4] spans 0 and leaves ±1.5). First-ball side-out
+    48.8 → 37.3 (−11.5 [−13.0, −10.1]); pass quality 0.826 → 0.827. Same picture as the pre-R-166 run (side-out −0.6 there).
+  - Long rallies (240 sets): > 30 s 157, **> 60 s 1, max 60.1 s** (pre-R-166 run: 157 / 2 / 62.2). s/rally 10.2 (was 8.0).
+- **Checks:** `lune run tools/check_all` after the rebase onto 690fdfb → **PASS all 5 (585 s)**, test_all PASS 2268 (1510 + 758 cached),
+  stylua / selene / analyze / rojo ok.
+- **Studio (owed, lane A, A-127):** a ~21-stud dive lands and recovers (look at the faster slide under the pose); T-128's net row at
+  the 120 studs/s peak: dive straight at the net from 1, 3 and 5 studs at 60 (and 30 fps if the harness can cap it) → root stays on its
+  side, no pass-through, no bounce > 0.5 stud.
+- **Next for B:** A-126 dig-by-attack-quality split + `Bot.SetByTempo` flip, on this default (bf8c1c09).

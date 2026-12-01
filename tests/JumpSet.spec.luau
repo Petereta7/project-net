@@ -179,6 +179,10 @@ local function reshaped(c: Captured, dx: number, hs: number): BotBrain.World
 	return w
 end
 
+local function flatDist(a: Vector3, b: Vector3): number
+	return Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude
+end
+
 local function jumpOn(fn: () -> (), byTempo: number?)
 	Tune.withOverrides({ ["Bot.JumpSet"] = 1, ["Bot.SetByTempo"] = byTempo or Config.Bot.SetByTempo }, fn)
 end
@@ -398,6 +402,10 @@ return function(test)
 				local caps = capture(flag)
 				expect.truthy(#caps >= 10, `captured set worlds {#caps}`)
 				local jumped, tight, worst, standJumps, tempos = 0, 0, 0, 0, 0
+				-- T-129: the claim is about a setter waiting at its spot. With the 21-stud dive the 12 captured rallies run
+				-- longer, so most captured passes are dive pops and transition balls with the setter out of place
+				-- (jumpSetCandidates turns those down on "move", as before); count the waiting setter's passes on their own.
+				local waitJumped, waiting = 0, 0
 				for i, c in caps do
 					-- flag 0: the plan is the captured one
 					Tune.withOverrides({ ["Bot.SetByTempo"] = flag, ["Bot.JumpSet"] = 0 }, function()
@@ -416,6 +424,14 @@ return function(test)
 						local t = tasks[c.setter]
 						if t and t.kind == "set" then
 							tight += 1
+							local wv = viewOf(wt, c.setter)
+							local atSpot = flatDist(wv.pos, BotTeam.setterTarget(wv.side)) <= 2
+							if atSpot then
+								waiting += 1
+								if t.jumpSet then
+									waitJumped += 1
+								end
+							end
 							if t.jumpSet then
 								jumped += 1
 								local ch = t.jumpCharge :: number
@@ -470,19 +486,22 @@ return function(test)
 				end
 				print(
 					string.format(
-						"  [JumpSet] SetByTempo %d: %d worlds, good pass jump sets %d; tight pass %d jump / %d sets; worst tempo miss %.4f (%d tempo sets)",
+						"  [JumpSet] SetByTempo %d: %d worlds, good pass jump sets %d; tight pass %d jump / %d sets (setter at its spot: %d / %d); worst tempo miss %.4f (%d tempo sets)",
 						flag,
 						#caps,
 						standJumps,
 						jumped,
 						tight,
+						waitJumped,
+						waiting,
 						worst,
 						tempos
 					)
 				)
+				expect.truthy(jumped > 0, `tight passes jump set: {jumped} of {tight}`)
 				expect.truthy(
-					tight > 0 and jumped >= math.ceil(tight * 0.5),
-					`tight passes jump set: {jumped} of {tight}`
+					waiting >= 8 and waitJumped >= math.ceil(waiting * 0.75),
+					`tight passes to a setter at its spot jump set: {waitJumped} of {waiting}`
 				)
 				if flag == 1 then
 					expect.truthy(tempos > 0, "tempo sets from a jump checked")

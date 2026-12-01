@@ -142,6 +142,19 @@ return function(test)
 	end)
 
 	test(
+		"T-129 / A-127: the report counts rallies over 30 s and 60 s across merged matches (MAX_RALLY is a backstop)",
+		function()
+			local a = summary({ 8, 30, 30.5 }, { rallies = 3, matches = 1 })
+			local b = summary({ 61.2, 12 }, { rallies = 2, matches = 1 })
+			local text = table.concat(MatchRecord.report(MatchMetrics.mergeSummaries({ a, b })), "\n")
+			expect.truthy(
+				string.find(text, "long rallies: > 30 s 2  > 60 s 1  max 61.2 s", 1, true) ~= nil,
+				text
+			)
+		end
+	)
+
+	test(
 		"T-123 0d: mergeSummaries — float counts summed in rally order, whole counts added, lists concatenated",
 		function()
 			local a = summary({ 0.1, 0.2 }, { rallies = 2, sideOuts = 1, matches = 1 })

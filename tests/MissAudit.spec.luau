@@ -84,7 +84,8 @@ return function(test)
 	end)
 
 	test("committed_elsewhere: its receive / commit / pre-dive goal is off the ball's low path", function()
-		local far = Vector3.new(spot.X, STAND, spot.Z + 20)
+		-- T-129: 30 studs off (was 20): diveReach is 23.1 with the 21-stud dive, so a goal 20 off now covers the path
+		local far = Vector3.new(spot.X, STAND, spot.Z + 30)
 		for _, extra in { receive, { defence = "commit" }, { diveAt = 1 } } do
 			local m = run({ defender(1, spot.X, spot.Z + 6) }, { [1] = { task("receive", 0.2, far, extra) } })
 			expect.equal(m.reason, "committed_elsewhere")

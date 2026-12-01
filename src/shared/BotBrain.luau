@@ -514,6 +514,9 @@ end
 
 local CHARGES = { 0, 0.5, 1 }
 BotBrain.ATTACK_STEP = 1 / 30 -- planAttack's contact-time grid (s)
+-- T-129 / A-127: test-only switch (MatchLog.spec's R-070 contrast row). Never set by Config / Tune; read only at the
+-- stickyIntercept call site in the owner auction.
+BotBrain._noStickyForTests = false
 
 -- planAttack's air time to a contact `need` studs above the take-off root for a jump of `vy0` (apex `ta`, `apexRise`):
 -- the apex when it is within 1.2 studs of the need, else the rising branch's time (nil = the jump can't get there).
@@ -4610,7 +4613,7 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 		end
 	end
 	local owner = BotTeam.call(bids, touchNo)
-	if not owner then
+	if not owner and not BotBrain._noStickyForTests then
 		BotBrain.stickyIntercept(w, candidates, tR, pR, target, tasks)
 	end
 	if owner then

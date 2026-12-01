@@ -273,7 +273,7 @@ local Config = {
 	},
 
 	Dive = {
-		Distance = 14, -- GDD 3.8, studs
+		Distance = 21, -- T-129 human: 50 % farther (was 14, GDD 3.8), studs; Duration kept, so the lunge is faster
 		Duration = 0.35, -- GDD 3.8, seconds
 		Recovery = 0.8, -- GDD 3.8, seconds on floor
 		VaultWindow = 0.15, -- GDD 3.9, Sprint+Jump window after dive end, seconds

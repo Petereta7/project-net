@@ -121,7 +121,8 @@
 --   root_mismatch as for the others (A-020), except that (A-025) a claimed root that fails the history check is still
 --                 accepted if it is within RootTrustDistance of the predicted lunge position
 --                 DiveMath.predictedRoot(server root at diveAt, stored dive direction, t - diveAt): the lunge starts at
---                 80 studs/s, so the server's trailing copy can be 8-16 studs behind the client's root (Q-003). Logged
+--                 2 x Dive.Distance / Dive.Duration (120 studs/s at T-129's 21), so the server's trailing copy can be
+--                 12-24 studs behind the client's root (Q-003 measured 8-16 at the old 14). Logged
 --                 "[NET] root offset X.XX (Dive lunge path by <name>)".
 --   out_of_range  the ball path over TouchMath.serverSweepSegment(traj, t) misses the dive box (TouchMath.diveSweepHit:
 --                 x Zone hitbox mult, half-extents + ball radius + Config.Net.HitTolerance)

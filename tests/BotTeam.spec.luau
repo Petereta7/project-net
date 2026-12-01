@@ -383,7 +383,8 @@ return function(test)
 			local speed = Config.Movement.SprintSpeed
 			local defs: { BotTeam.Defender } = {
 				{ pos = Vector3.new(50, STAND, -25), speed = speed, delay = BotLimits.reaction() },
-				{ pos = Vector3.new(20, STAND, 25), speed = speed, delay = BotLimits.reaction() },
+				-- T-129: (20, 25) -> (14, 30): the 21-stud dive reaches the landing from (20, 25)
+				{ pos = Vector3.new(14, STAND, 30), speed = speed, delay = BotLimits.reaction() },
 			}
 			local r = BotTeam.digReach(spike, flight, defs)
 			expect.near(r.slack, -BotTeam.pathMargin(spike, flight, defs), 1e-12)

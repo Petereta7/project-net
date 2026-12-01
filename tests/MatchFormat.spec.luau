@@ -170,14 +170,14 @@ return function(test)
 	)
 
 	test(
-		"a 2v2 match (seed 2, 30 fps): 2-1, sets to 25 / 25 / 15 win by 2, two swaps, replay identical",
+		"a 2v2 match (seed 4, 30 fps; T-129: seed 2 ends 2-0 with the 21-stud dive): 2-1, sets to 25 / 25 / 15 win by 2, two swaps, replay identical",
 		function()
-			local rec = MatchRecord.record({ fps = 30, teamSize = 2, seed = 2 }, "match", "t")
+			local rec = MatchRecord.record({ fps = 30, teamSize = 2, seed = 4 }, "match", "t")
 			expect.equal(rec.err, nil, "no invariant")
 			local m = rec.sim.match :: Rules.Match
 			expect.truthy(m.winner ~= nil, "the match ended")
 			expect.equal(m.sets[m.winner :: any], 2, "the winner has 2 sets")
-			expect.equal(m.sets.A + m.sets.B, 3, "seed 2 plays a deciding set")
+			expect.equal(m.sets.A + m.sets.B, 3, "seed 4 plays a deciding set")
 			local ends, swaps = setEnds(rec.lines)
 			expect.equal(#ends, 3)
 			for _, e in ends do
