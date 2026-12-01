@@ -5,6 +5,8 @@
 local MatchRecord = require("./MatchRecord")
 local PhaseSweep = require("./PhaseSweep")
 local SimSweep = require("./SimSweep")
+local Tune = require("../src/shared/Tune")
+local MatchLog = require("../src/shared/MatchLog")
 local expect = require("./expect")
 
 type Unit = PhaseSweep.Unit
@@ -380,4 +382,106 @@ return function(test)
 			expect.truthy(string.find(ok, "  dig (of attacks): -", 1, true) ~= nil, ok)
 		end
 	)
+	test(
+		"T-123 0b: parseArgs --same defaults to 8 seeds x 4 phases; explicit values win; refusals",
+		function()
+			local o = opts({ "--same", "base/dir", "--seed0", "8500" })
+			expect.equal(o.same, "base/dir")
+			expect.equal(o.matches, SimSweep.SMOKE_MATCHES)
+			expect.equal(o.matches, 8)
+			expect.equal(o.phases, SimSweep.SMOKE_PHASES)
+			expect.equal(o.phases, 4)
+			local e = opts({ "--same=b", "--matches", "60", "--phases", "2" })
+			expect.equal(e.matches, 60)
+			expect.equal(e.phases, 2)
+			expect.equal(opts({ "--phases", "4" }).same, nil)
+			expect.equal(opts({ "--phases", "4" }).matches, 100) -- no --same: the plain default stays
+			-- a phase's own sweep never carries --same (the check is the phase loop's, not runLocal's)
+			expect.equal(PhaseSweep.phaseOptions(o, 1, 4, "x").same, nil)
+			local function refused(args: { string }, needle: string)
+				local r, why = SimSweep.parseArgs(args)
+				expect.equal(r, nil, table.concat(args, " "))
+				expect.truthy(string.find(why or "", needle, 1, true) ~= nil, why)
+			end
+			refused({ "--same", "b", "--against", "c" }, "pick one")
+			refused({ "--same", "b", "--host" }, "runs locally")
+			refused({ "--same", "b", "--gha" }, "runs locally")
+			refused({ "--same" }, "needs a value")
+		end
+	)
+
+	test(
+		"T-123 0b: sameLog — another sha is the same; a header option, an edited / missing line, or changed play is not",
+		function()
+			local base = MatchRecord.record({ fps = 60, teamSize = 6, seed = 3 }, 4, "aaaaaaa").lines
+			local again = MatchRecord.record({ fps = 60, teamSize = 6, seed = 3 }, 4, "bbbbbbb").lines
+			expect.truthy(base[1] ~= again[1]) -- the sha differs ...
+			local r = PhaseSweep.sameLog(again, base)
+			expect.equal(r.same, true, r.why) -- ... and is ignored
+			expect.equal(r.note, nil)
+			-- configHash ignored but noted
+			local h = MatchLog.decode(again[1])
+			h.configHash = "00000000"
+			local cfg = table.clone(again)
+			cfg[1] = MatchLog.encode(h)
+			local rc = PhaseSweep.sameLog(cfg, base)
+			expect.equal(rc.same, true, rc.why)
+			expect.truthy(rc.note ~= nil and string.find(rc.note, "00000000", 1, true) ~= nil, rc.note)
+			-- another run setup: a header field that isn't ignored
+			local other =
+				MatchRecord.record({ fps = 60, teamSize = 6, seed = 3, crn = true }, 4, "aaaaaaa").lines
+			local ro = PhaseSweep.sameLog(other, base)
+			expect.equal(ro.same, false)
+			expect.truthy(string.find(ro.why or "", "header crn differs", 1, true) ~= nil, ro.why)
+			-- one event line edited: named by its line number
+			local edited = table.clone(again)
+			edited[5] = edited[5] .. " "
+			local re = PhaseSweep.sameLog(edited, base)
+			expect.equal(re.same, false)
+			expect.truthy(string.find(re.why or "", "line 5 differs", 1, true) ~= nil, re.why)
+			-- a log cut short
+			local short = table.move(again, 1, #again - 1, 1, {})
+			local rs = PhaseSweep.sameLog(short, base)
+			expect.equal(rs.same, false)
+			expect.truthy(string.find(rs.why or "", "this: end of log", 1, true) ~= nil, rs.why)
+			-- no header
+			expect.equal(PhaseSweep.sameLog({ again[2] }, base).same, false)
+			-- Mutation: a change in play with the same header (a "flag 0" that isn't) -> differs at an event line.
+			local snap = Tune.snapshot()
+			local ok = Tune.set("Serve.FloaterTossHeight", Tune.get("Serve.FloaterTossHeight") + 0.5)
+			expect.truthy(ok)
+			local okRec, mutated = pcall(function()
+				return MatchRecord.record({ fps = 60, teamSize = 6, seed = 3 }, 4, "bbbbbbb").lines
+			end)
+			Tune.applySnapshot(snap)
+			assert(okRec, mutated)
+			local rm = PhaseSweep.sameLog(mutated, base)
+			expect.equal(rm.same, false)
+			expect.truthy(string.find(rm.why or "", "^line %d+ differs") ~= nil, rm.why)
+		end
+	)
+
+	test("T-123 0b: sameReport — the identical line, the differing set, the notes", function()
+		local ok = PhaseSweep.sameReport(nil, 32, 8, 4, 4, "base/x", { "Config hash a vs baseline b" })
+		expect.equal(
+			ok[1],
+			"SAME CHECK: IDENTICAL: 8 seeds x 4 phases = 32 sets bit-identical to base/x (events + header; sha / configHash ignored)"
+		)
+		expect.equal(ok[2], "  note: Config hash a vs baseline b")
+		local bad = PhaseSweep.sameReport(
+			{ phase = 1, seed = 8503, why = "line 9 differs" },
+			12,
+			8,
+			4,
+			2,
+			"base/x",
+			{}
+		)
+		expect.equal(bad[1], "SAME CHECK: DIFFERS from base/x at phase 1 seed 8503: line 9 differs")
+		expect.truthy(
+			string.find(bad[2], "12 set(s) compared; stopped after phase 1 of 4", 1, true) ~= nil,
+			bad[2]
+		)
+		expect.equal(#bad, 2)
+	end)
 end

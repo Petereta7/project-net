@@ -7,7 +7,7 @@
 --        [--difficulty <0..1>] [--team 6] [--latency <s>] [--params <tune.json>] [--arg name=value ...]
 --        [--out <dir>] [--resume] [--host[=<vm>]] [--no-stop]
 --        [--shard k/N] [--merge-only] [--gha[=<label>] [--shards 20] [--lane a|b|c]]
---        [--phases N [--against <dir>]] [--crn 0|1]
+--        [--phases N [--against <dir> | --same <dir>]] [--crn 0|1]
 --   --workers   local default min(10, cores - 1), never more than cores - 1; on the VM every vCPU.
 --   --arg       a match_record key=value option (phase=, aimcommit=, stillpoint=, teamparams=<file>), repeatable.
 --   --out       default .cache/sweeps/<sha>/s<seed0>-n<matches>-f<fps>-w<workers>; must be empty unless --resume.
@@ -32,6 +32,13 @@
 --               .cache/sweeps/<sha>/s<seed0>-n<matches>-f<fps>-ph<N>. The balance standard: --phases 4.
 --   --against   another --phases sweep's --out (same seeds, same N): adds the paired difference (this - that) of
 --               every phase mean with its 95 % CI (same seed x phase, clustered by seed; tests/PhaseSweep).
+--   --same      T-123 part 3 (0b), the "flag 0 / refactor, nothing changed" smoke check: a --phases sweep (default
+--               --matches 8 --phases 4; pass the baseline's --seed0 / --crn / options) whose every seed x phase log
+--               must be bit-identical to the same seed x phase log in <dir> (any earlier --phases sweep that holds those
+--               seeds, e.g. the 60-seed default-hash run): header (sha / configHash ignored) + every event line
+--               (tests/PhaseSweep.sameLog). Checked after each phase; the first phase with a difference stops the run and
+--               the report names the first differing set (phase, seed, line). Exit 0 identical, 1 differs, 2 if <dir>
+--               lacks a log the run needs (checked before anything runs). Writes <out>/same.txt.
 -- Writes <out>/w<k>/match-<seed>-<fps>.jsonl, <out>/w<k>.log (worker output) and <out>/report.txt.
 -- Exits 1 if a seed is missing or a worker failed (the report names them), 2 on bad arguments.
 local fs = require("@lune/fs")
@@ -599,16 +606,79 @@ local function runPhases(o: SimSweep.Options, sha: string): number
 			end
 		end
 	end
+	-- T-123 part 3 (0b): every log the --same check needs, found before anything runs.
+	local sameBase: { { [number]: string } } = {}
+	if o.same then
+		for k = 0, n - 1 do
+			local sub = `{o.same}/{PhaseSweep.phaseDir(k)}`
+			local found = listLogs(sub, o.fps)
+			for _, seed in seedsOf(o) do
+				if not found[seed] then
+					print(
+						`sim_sweep: --same {o.same}: {sub} has no log for seed {seed} (fps {o.fps}); pass the baseline's --seed0 / --phases / --fps`
+					)
+					return 2
+				end
+			end
+			sameBase[k + 1] = found
+		end
+	end
 	local worst = 0
 	local hashes: { string } = {}
+	local sameDiff: PhaseSweep.SameDiff? = nil
+	local sameChecked = 0
+	local sameNotes: { string } = {}
+	local phasesRun = 0
 	for k = 0, n - 1 do
 		local sub = PhaseSweep.phaseOptions(o, k, n, out)
 		print(`sim_sweep: phase {k} of {n} ({PhaseSweep.phaseArg(k, n, o.fps) or "no phase= (identity)"})`)
 		local code = runLocal(sub, sha, o.allCores)
 		worst = math.max(worst, code)
+		phasesRun = k + 1
 		local rp = `{sub.out}/report.txt`
 		local h = if fs.isFile(rp) then string.match(fs.readFile(rp), "report hash (%w+)") else nil
 		table.insert(hashes, h or "?")
+		if o.same then
+			local mine = listLogs(sub.out :: string, o.fps)
+			for _, seed in seedsOf(o) do
+				local path = mine[seed]
+				local r: PhaseSweep.SameResult = if path
+					then PhaseSweep.sameLog(
+						MatchLog.split(fs.readFile(path)),
+						MatchLog.split(fs.readFile(sameBase[k + 1][seed]))
+					)
+					else { same = false, why = "no log (the match did not finish)" }
+				sameChecked += 1
+				if r.note and not table.find(sameNotes, r.note) then
+					table.insert(sameNotes, r.note)
+				end
+				if not r.same then
+					sameDiff = { phase = k, seed = seed, why = r.why :: string }
+					break
+				end
+			end
+			if sameDiff then
+				break
+			end
+		end
+	end
+	if o.same then
+		local lines = PhaseSweep.sameReport(
+			sameDiff,
+			sameChecked,
+			#seedsOf(o),
+			n,
+			phasesRun,
+			o.same :: string,
+			sameNotes
+		)
+		local text = table.concat(lines, "\n") .. "\n"
+		fs.writeFile(`{out}/same.txt`, text)
+		if sameDiff then
+			print(text)
+			print(`(written to {out}/same.txt)`)
+			return math.max(worst, 1)
+		end
 	end
 	local units, why = phaseUnits(out, o, n)
 	if not units then
@@ -628,6 +698,9 @@ local function runPhases(o: SimSweep.Options, sha: string): number
 	fs.writeFile(`{out}/report.txt`, text)
 	print(text)
 	print(`(phase summary written to {out}/report.txt)`)
+	if o.same then
+		print(fs.readFile(`{out}/same.txt`))
+	end
 	return worst
 end
 

@@ -666,3 +666,34 @@
   count (2030)**, rojo ok; **PASS all 5 (143 s)**. **Post-rebase** (onto T-124's loader + T-125 + R-154; match_record / sim_sweep merged clean, no getfenv left): `affected: 28 of 184 specs`, test_all **PASS 333 passed + 1716 cached = the plain count (2049)**, **PASS all 5 (76 s)**, fingerprint 8d20daf4bb60.
 - **Studio:** none (tooling only).
 - **Next (C):** (0b) smoke-run hash checks → (0c) baseline cache by input hash → (0d) `--metrics-only` → the stopping rule; then T-097 part 2.
+
+### T-123 part 3 slice 0b (smoke-run hash checks: `sim_sweep --same`) — DONE (Coder C)
+- Part 3 amendment step (0b). The claim stays with C for (0c) / (0d) / the stopping rule. Q-071 (CRN default) still open; nothing here
+  depends on it (`--same` compares whatever `--crn` both runs used; a CRN mismatch is a header difference).
+- **Built:** `tools/sim_sweep --same <baseline>` = a `--phases` sweep (default **8 seeds × 4 phases**; `--matches` / `--phases` override) whose
+  every seed × phase log must be bit-identical to the same seed × phase log in `<baseline>` (any earlier `--phases` folder holding those
+  seeds, e.g. a 60-seed default-hash run: the first 8 seeds are a subset). Pure `PhaseSweep.sameLog`: the header must match except `sha`
+  (another commit by definition) and `configHash` (a new flag-0 Config key; shown as a note), and every event line must match byte for byte;
+  the first difference is named (`line N differs (this: ev E frame F; baseline: …)`, or `end of log`). Checked **after each phase**: the
+  first phase with a difference stops the run (phases after it never start) and `<out>/same.txt` names the set. Exit 0 identical / 1 differs /
+  **2 before anything runs** if the baseline lacks a log the run needs. `--same` + `--against` / `--host` / `--gha` refused. Usage in the header.
+  Fail-fast *inside* a phase (stop at the first set while the other workers still run) is part 3 item 3, with the stopping rule's looks.
+- **Rows (PhaseSweep.spec, +3):** parseArgs (defaults 8 / 4, explicit values win, the phase sub-sweep carries no `--same`, 4 refusals);
+  sameLog on real recordings (another sha → same; configHash → same + note; `crn` in the header → `header crn differs`; an edited line 5 →
+  `line 5 differs`; a log cut short → `this: end of log`; no header → differs; **mutation of play with the same header**:
+  `Serve.FloaterTossHeight` +0.5 via Tune → `line N differs`); sameReport text. **Mutation check on the module:** event comparison
+  skipped (`for i = 2, 1`) → the sameLog row FAILS; restored → 13 / 13.
+- **Checks:** `lune run tools/check_all`: `[check_all] affected: 18 of 185 specs (17 reached by 5 changed file(s))`, stylua ok, selene 0 / 0, analyze ok (the known GetRankInGroupAsync warning), test_all **PASS 221 passed + 1834 cached = the plain count (2055)**, rojo ok; **PASS all 5 (66 s)**.
+- **Studio:** none (tooling only).
+- **Next (C):** (0c) baseline cache by input hash → (0d) `--metrics-only` → the stopping rule; then T-097 part 2.
+- **Live (this tree, `.cache/t123p3b`):**
+
+  | run | result | wall |
+  |---|---|---|
+  | `--same .cache/t123p3/b0-off --seed0 8500` (0a's board-0 baseline, hash 28586d40, before R-153) | **exit 1**: `DIFFERS … at phase 0 seed 8500: line 363 differs (ev decision frame 1296)`; phases 1–3 skipped (R-153 changed play, as its hash change said) | 26 s |
+  | `--phases 4 --matches 8 --seed0 8500` baseline on HEAD (02c4fe16 tree) | hashes 2eefb389 / 3c3a8432 / b7263021 / 059dfd88 | 4 × ~25 s, 8 workers |
+  | `--same <that> --seed0 8500 --workers 3` | **exit 0**: `IDENTICAL: 8 seeds x 4 phases = 32 sets bit-identical` (same 4 hashes at 3 workers) | 4 × ~45 s |
+  | `--same <that> --seed0 8504` (needs 8508..8511) | **exit 2** before running: `p0 has no log for seed 8508` | 0 s |
+
+  So a "nothing changed" claim costs ~100 s at 8 workers (32 sets) instead of a 60 × 4 sweep (240 sets), and a real change usually shows in
+  the first phase (~25 s). **For B / A:** quote the `SAME CHECK:` line + CI's default-hash rows for flag-0 / refactor claims.

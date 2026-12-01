@@ -42,6 +42,7 @@ export type Options = {
 	-- A-088 item 1 (tests/PhaseSweep):
 	phases: number?, -- --phases N: every seed at the N grid phases k / (N fps), reported as the phase mean
 	against: string?, -- --against <dir>: another --phases sweep's --out (same seeds / phases): paired diff + 95 % CI
+	same: string?, -- T-123 part 3 (0b): --same <dir>: every seed x phase log must equal that --phases sweep's (smoke check)
 	crn: boolean, -- T-123 part 3 (0a): --crn 0|1 (default SimSweep.DEFAULT_CRN); always passed on as an explicit crn=0|1 in `extra`
 }
 
@@ -65,7 +66,12 @@ local VALUE_FLAGS = {
 	["--phases"] = true,
 	["--against"] = true,
 	["--crn"] = true,
+	["--same"] = true,
 }
+
+-- T-123 part 3 (0b): a "nothing changed" smoke check is 8 seeds x 4 phases unless --matches / --phases say otherwise.
+SimSweep.SMOKE_MATCHES = 8
+SimSweep.SMOKE_PHASES = 4
 
 SimSweep.MAX_SHARDS = 20 -- GitHub runs up to 20 jobs of one workflow at once on a free account
 SimSweep.DEFAULT_SHARDS = 20
@@ -95,6 +101,7 @@ function SimSweep.parseArgs(args: { string }): (Options?, string?)
 		crn = SimSweep.DEFAULT_CRN,
 	}
 	local crnFlag: boolean? = nil
+	local matchesGiven = false
 	local i = 1
 	while i <= #args do
 		local a = args[i]
@@ -119,6 +126,7 @@ function SimSweep.parseArgs(args: { string }): (Options?, string?)
 				return nil, "--matches must be a whole number >= 1"
 			end
 			o.matches = n
+			matchesGiven = true
 		elseif flag == "--seed0" then
 			local n = tonumber(value or "")
 			if n == nil or n ~= math.floor(n) then
@@ -200,6 +208,8 @@ function SimSweep.parseArgs(args: { string }): (Options?, string?)
 			o.phases = n
 		elseif flag == "--against" then
 			o.against = value
+		elseif flag == "--same" then
+			o.same = value
 		elseif flag == "--crn" then
 			if value ~= "0" and value ~= "1" then
 				return nil, "--crn must be 0 or 1"
@@ -246,6 +256,17 @@ function SimSweep.parseArgs(args: { string }): (Options?, string?)
 	end
 	if o.host ~= nil and (o.shard ~= nil or o.mergeOnly) then
 		return nil, "--shard / --merge-only are local (GitHub job) modes: not with --host"
+	end
+	if o.same ~= nil then
+		if o.against ~= nil then
+			return nil, "--same checks bit-identity, --against compares metrics: pick one"
+		end
+		if o.phases == nil then
+			o.phases = SimSweep.SMOKE_PHASES
+		end
+		if not matchesGiven then
+			o.matches = SimSweep.SMOKE_MATCHES
+		end
 	end
 	if o.phases ~= nil then
 		if o.host ~= nil or o.gha ~= nil or o.shard ~= nil or o.mergeOnly then

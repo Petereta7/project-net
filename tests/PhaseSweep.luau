@@ -8,6 +8,7 @@
 -- N phases are one cluster: they share the serve order and much of the rally), with a Student t on (seeds - 1) df.
 -- tests/PhaseSweep.spec covers it (hand rows, a coverage simulation, a mutation).
 
+local MatchLog = require("../src/shared/MatchLog")
 local MatchRecord = require("./MatchRecord")
 local SimSweep = require("./SimSweep")
 
@@ -62,7 +63,118 @@ function PhaseSweep.phaseOptions(o: SimSweep.Options, k: number, n: number, out:
 	sub.out = `{out}/{PhaseSweep.phaseDir(k)}`
 	sub.phases = nil
 	sub.against = nil
+	sub.same = nil
 	return sub
+end
+
+-- T-123 part 3 (0b): `sim_sweep --same <baseline>`, the "flag 0 / refactor, nothing changed" check. A log is the same as
+-- the baseline's log of the same seed x phase when its header (minus the fields below) and every event line are byte-
+-- identical. Ignored: `sha` (another commit by definition) and `configHash` (a new flag-0 Config key changes it without
+-- changing play; reported as a note). Everything else in the header (seed, fps, phase, crn, tune, options, teams) must
+-- match, so a run with other options can't pass as "the same".
+PhaseSweep.SAME_IGNORED = table.freeze({ sha = true, configHash = true })
+
+export type SameResult = { same: boolean, why: string?, note: string? }
+
+local function headerOf(line: string?): { [string]: any }?
+	if line == nil then
+		return nil
+	end
+	local ok, v = pcall(MatchLog.decode, line)
+	if ok and type(v) == "table" and v.ev == "header" then
+		return v
+	end
+	return nil
+end
+
+local function where(line: string?): string
+	if line == nil then
+		return "end of log"
+	end
+	local ok, v = pcall(MatchLog.decode, line)
+	if not ok or type(v) ~= "table" then
+		return "not JSON"
+	end
+	return `ev {tostring(v.ev)}{if v.frame ~= nil then ` frame {tostring(v.frame)}` else ""}`
+end
+
+-- `this` / `base`: the two logs' lines (MatchLog.split). same = false names the first difference.
+function PhaseSweep.sameLog(this: { string }, base: { string }): SameResult
+	local a, b = headerOf(this[1]), headerOf(base[1])
+	if a == nil or b == nil then
+		return { same = false, why = `no header in {if a == nil then "this log" else "the baseline log"}` }
+	end
+	local keys: { [string]: boolean } = {}
+	for k in a do
+		keys[k] = true
+	end
+	for k in b do
+		keys[k] = true
+	end
+	local sorted: { string } = {}
+	for k in keys do
+		if not PhaseSweep.SAME_IGNORED[k] then
+			table.insert(sorted, k)
+		end
+	end
+	table.sort(sorted)
+	for _, k in sorted do
+		local va, vb = MatchLog.encode(a[k]), MatchLog.encode(b[k])
+		if va ~= vb then
+			return {
+				same = false,
+				why = `header {k} differs (this {va}, baseline {vb}): not the same run setup`,
+			}
+		end
+	end
+	local note = if a.configHash ~= b.configHash
+		then `Config hash {tostring(a.configHash)} vs baseline {tostring(b.configHash)} (Config changed; play didn't)`
+		else nil
+	for i = 2, math.max(#this, #base) do
+		if this[i] ~= base[i] then
+			return {
+				same = false,
+				why = `line {i} differs (this: {where(this[i])}; baseline: {where(base[i])}); {#this} vs {#base} lines`,
+				note = note,
+			}
+		end
+	end
+	return { same = true, note = note }
+end
+
+export type SameDiff = { phase: number, seed: number, why: string }
+
+-- The verdict lines of a --same run. `diff` = the first differing set (phase order, then seed order) or nil;
+-- `checked` = the sets compared; `phasesRun` = the phases that ran (a run stops after the first phase with a difference).
+function PhaseSweep.sameReport(
+	diff: SameDiff?,
+	checked: number,
+	seeds: number,
+	n: number,
+	phasesRun: number,
+	baseLabel: string,
+	notes: { string }
+): { string }
+	local lines: { string } = {}
+	if diff then
+		table.insert(
+			lines,
+			`SAME CHECK: DIFFERS from {baseLabel} at phase {diff.phase} seed {diff.seed}: {diff.why}`
+		)
+		table.insert(
+			lines,
+			`  ({checked} set(s) compared; stopped after phase {phasesRun - 1} of {n}: a "nothing changed" claim fails)`
+		)
+	else
+		table.insert(
+			lines,
+			`SAME CHECK: IDENTICAL: {seeds} seeds x {n} phases = {checked} sets bit-identical to {baseLabel} (events + header; sha / configHash ignored)`
+		)
+	end
+	for _, note in notes do
+		table.insert(lines, `  note: {note}`)
+	end
+	return lines
 end
 
 -- First-ball side-out (tools/sideout_split's rule): the receiving team wins the rally before the serving team played
