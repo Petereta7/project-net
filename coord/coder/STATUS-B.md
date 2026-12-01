@@ -1198,3 +1198,38 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   120 studs/s lunge), report the counts. The Architect decides that (a dive allowance, not a bigger trust distance). After this row the human can
   republish T-129 (HUMAN.md hold).
 - **Next for B:** A-126 dig-by-attack-quality split + `Bot.SetByTempo` flip, on bf8c1c09.
+
+### A-126 item 1 — dig-by-attack-quality split: the rule FAILS (2 buckets, the outside), `Bot.SetByTempo` stays 0 → Q-085 (Coder B)
+- **Tool (no sim change):** `tests/DigSplit.luau` + `tools/dig_split <flag0-dir> <flag1-dir> [--margin]`. It puts every accepted non-serve
+  Spike into 8 buckets: hit y (< 16.5, 16.5–18, 18–19, ≥ 19) × full-charge jump (the hitter's last `attack` decision in the possession window has
+  `jumpCharge` 1; this is KillTable's window, widened to every spike). Per bucket it prints n, mean |v0|, dig / kill / block for both arms and the
+  flag 1 − flag 0 dig with a **paired, match-clustered bootstrap 95 % CI**. That CI uses 2000 draws and a fixed-seed LCG on the high bits; the low
+  bits cycled with period 2, and mutation M4 caught it. Then it applies **A-126 item 2's rule**: every bucket with n ≥ 200 in both arms passes if its CI is not wholly below −(the
+  `--early-stop default` dig margin, 2). For each failing bucket it also prints the same paired comparison by the set's option and by speed band
+  (below cap − 10 / up to the cap / at the cap 140), plus each arm's option × tempo mix. Exit 0 pass / 1 fail / 2 usage.
+- **Rows (`DigSplit.spec`, 6):** bucket cuts (lower edge inclusive) + names; the plan window (a plan at the pass counts, a stale one
+  doesn't and counts as no-plan, a half charge is not full, an overpass window starts at the other team's touch), outcomes, speed, serve
+  excluded; totals = `MatchRecord.summarise`'s attacks / digs / kills / block touches; compare (a 10-pt drop with n 400 fails at a
+  zero-width CI; a 1-pt mixed drop passes with the estimate inside its CI; the result reproduces; n 190 is reported but not judged; an empty bucket is nan / "-");
+  per-attack labels (option x tempo, "unlabelled set", "no set", another setter's plan → "none") + regroup; arms pair by seed, not by order.
+  **Mutations (7 of 7 fail a row):** window = only the touch before the spike, pair by order, judge regardless of n, unpaired resampling,
+  cut exclusive, label ignores the plan's setter, regroup keeps unkeyed attacks.
+- **Run** (this tree; seeds 8500–8559, 60 × set, phase 0, full logs): flag 0 = **bf8c1c09** (the default, reproduced), flag 1 =
+  **ec2b002c**. Both have 0 invariant failures and 0 rejected touches. The bucket totals equal the sweeps' numbers (8163 / 5748 attacks, dig 49.6 / 45.1, kill
+  33.8 / 48.8). Flag 0 against itself: 0.0 in every bucket, PASS.
+  - Judged buckets: < 16.5 not full **+10.0** [+4.7, +15.6] pass; 16.5–18 not full −3.1 [−6.3, +0.0] pass; **18–19 not full −26.1
+    [−33.8, −17.6] FAIL** (n 282 / 455); **≥ 19 full −11.3 [−15.7, −6.8] FAIL** (n 456 / 3215). The other 4 buckets have n < 200 in an arm.
+    The full table is in Q-085.
+  - **Which option:** the outside in both. 18–19 not full: outside 86.3 → 42.7 (−43.7). ≥ 19 full: outside 61.0 → 29.7 (−31.3). The pipe is
+    **+9.6** [+1.7, +17.0], the only option with n ≥ 200 in both arms.
+  - **Speed is bimodal:** a spike is at the 140 cap or below 130 (a tired hitter's power-scaled spike); none fall between. At the cap, 18–19 not full is −7.3
+    [−16.1, +2.6] and ≥ 19 full is **+31.7** [+29.6, +33.5] (flag 1's capped spikes are dug more). The failing buckets are mostly
+    composition: flag 0's are about half slow spikes, which get dug. The one equal-speed cell that fails is ≥ 19 full × slow, −13.2 [−20.1, −6.4],
+    where flag 1 gets 36.5 % block touches vs 8.8 %.
+- **Decision per A-126 item 2:** FAIL → **Q-085** with the table, which bucket and which option; **the flag stays 0**, and Config / TuneList are unchanged.
+  Q-085 proposes re-judging at equal spike speed (at the cap / below), then the item 3 flip; the other path is to fix the slid Medium
+  outside first.
+- **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (134 s; affected 18 of 214 specs; 196 passed + 2105 cached = 2301;
+  fingerprint ea7688435e4f). stylua / selene / compile_gate / analyze / rojo ok. Default hash unchanged (bf8c1c09; tests / tools only).
+- **Studio:** none needed (offline tool). The T-096 step 3 look stays in A's owed list.
+- **Next for B:** the Q-085 answer (the flip, or the outside fix), else the next `[B]` item in the order line.

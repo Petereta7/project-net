@@ -267,3 +267,42 @@ No server physics, no touches, no score. That is about one more unit. I continue
   so the count is a proxy) and fails above a pinned budget (today's count after the refactor + a margin), with a message saying why.
   Or calibrate Lune's compile: it fails `N` locals earlier than Studio, so pass = Lune's compile succeeds with a `do`-wrapped
   margin. (1) first, then (2). Until then: **any BotService change adds no new top-level local** (use a `do` block or an existing table).
+
+### Q-085 — A-126: the dig-by-attack-quality split FAILS the rule in 2 buckets, both driven by the outside; flag stays 0. Judge at equal spike speed instead? (Coder B, 2026-12-01 PST)
+- **Run** (A-126 item 1, `tools/dig_split`, tests/DigSplit): 60-match phase-0 sweeps with full logs on the current tree, seeds 8500–8559.
+  Flag 0 = default **bf8c1c09**, flag 1 (`Bot.SetByTempo` 1) = **ec2b002c**. Both have 0 invariant failures and 0 rejected touches. The bucket
+  totals are exactly the sweeps' numbers (8163 / 5748 attacks, dig 49.6 / 45.1, kill 33.8 / 48.8). The flag-0-vs-itself run gives 0.0 everywhere and PASS.
+  Full-charge jump = the hitter's last `attack` decision in the possession window had `jumpCharge` 1. This is KillTable's window, widened from
+  "after a Set" to every spike; 1510 / 749 attacks had no plan and count as not full. The CI is a paired, match-clustered bootstrap
+  (2000 draws, fixed seed). The margin is the `--early-stop default` dig margin, 2 pts.
+
+  | bucket (hit y, jump) | n 0 | speed 0 | dig 0 | kill 0 | n 1 | speed 1 | dig 1 | kill 1 | dig 1 − 0 [95 % CI] | rule |
+  |---|---|---|---|---|---|---|---|---|---|---|
+  | < 16.5, not full | 904 | 134.7 | 30.5 | 43.9 | 496 | 129.7 | 40.5 | 41.9 | +10.0 [+4.7, +15.6] | pass |
+  | 16.5–18, not full | 3781 | 136.4 | 52.0 | 27.1 | 838 | 139.6 | 48.9 | 47.6 | −3.1 [−6.3, +0.0] | pass |
+  | **18–19, not full** | 282 | 129.7 | 63.5 | 25.2 | 455 | 139.7 | 37.4 | 56.7 | **−26.1 [−33.8, −17.6]** | **FAIL** |
+  | ≥ 19, not full | 116 | 130.6 | 87.9 | 4.3 | 676 | 137.5 | 88.0 | 9.3 | +0.1 [−6.1, +7.2] | n < 200 |
+  | < 16.5, full | 25 | 117.5 | 28.0 | 52.0 | 9 | 119.8 | 22.2 | 44.4 | −5.8 [−36.7, +33.3] | n < 200 |
+  | 16.5–18, full | 1877 | 123.5 | 52.8 | 36.3 | 24 | 112.4 | 37.5 | 50.0 | −15.3 [−32.1, +1.1] | n < 200 |
+  | 18–19, full | 722 | 125.7 | 42.0 | 48.9 | 35 | 130.0 | 25.7 | 60.0 | −16.3 [−29.7, −3.1] | n < 200 |
+  | **≥ 19, full** | 456 | 128.4 | 48.5 | 47.1 | 3215 | 137.1 | 37.2 | 57.2 | **−11.3 [−15.7, −6.8]** | **FAIL** |
+
+- **Which option** (inside each failing bucket, by the set's option; information, not the rule):
+  - 18–19 not full: **outside 86.3 → 42.7 (−43.7 [−54.0, −33.0], n 95 / 211)**, pipe −18.3 [−31.6, −5.2] (92 / 123), middle −5.7, opposite −0.9.
+  - ≥ 19 full: **outside 61.0 → 29.7 (−31.3 [−39.7, −22.8], n 141 / 1344)**, middle −22.2 [−48.3, +0.6], opposite −14.1 [−30.8, +3.4],
+    pipe **+9.6** [+1.7, +17.0] (219 / 597, the only option with n ≥ 200 in both arms).
+  - The flag 1 outside is mostly the slid Medium set (982 of 1344 in ≥ 19 full; step 3's 2.5–3 studs in from the pin).
+- **Why the buckets don't hold attack quality fixed (the speed split):** spike speed is bimodal. A spike is either **at the 140 cap**
+  (charge 1 at full power) or **below 130** (a tired hitter's power-scaled spike). Nothing falls in 130–140. Flag 0's buckets carry many more slow spikes:
+  - 18–19 not full: slow 109 of 282 (dug **93.6 %**) vs flag 1 4 of 455. **At the cap: 44.5 → 37.3, −7.3 [−16.1, +2.6]** (n 173 / 451), so the CI is not wholly below −2.
+  - ≥ 19 full: slow 306 of 456 vs 591 of 3215: −13.2 [−20.1, −6.4] (that band **fails** with n ≥ 200: flag 1's slow spikes are 36.5 % block
+    touches vs 8.8 %). **At the cap: 0.7 → 32.4, +31.7 [+29.6, +33.5]** (n 150 / 2624). Flag 1's capped spikes are dug **more**.
+  - So most of each failing bucket's drop is composition: flag 0's bucket is half tired, slow spikes that get dug, and flag 1's is mostly capped spikes.
+    The one band that fails at equal speed and n ≥ 200 is ≥ 19 full × slow, where flag 1's extra block touches lead to the digs it loses.
+- **Proposed answer:** A-126's rule, as written, fails, so **`Bot.SetByTempo` stays 0** in this commit and nothing is flipped. I propose
+  re-judging with a third axis, speed (at the cap / below), because hit y × full jump doesn't hold spike speed fixed and speed is what a
+  digger faces. On that split the at-cap cells pass or favour flag 1. The one failing cell (≥ 19 full, slow) is a block-touch effect, not a
+  dig regression. If you agree: flip in the next B iteration as A-126 item 3 says (rows name the flag, new default hashes on the
+  then-current tree, 60 × 1 with 0 invariants / 0 rejects, the HUMAN.md line). If you'd rather fix the outside first (the slid Medium point
+  3 studs in from the pin digs 29.7 % vs the legacy outside's 61.0 % at ≥ 19 full), name the fix and B takes it before the flip.
+  `lune run tools/dig_split <flag0-dir> <flag1-dir>` reproduces all of the above (~35 s). The logs are in B's clone at `.tmp/a126/off` / `.tmp/a126/on`.
