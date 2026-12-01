@@ -3104,3 +3104,29 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Studio:** none (Rojo is down). Added to the parked batch: T-143's Studio rows for each mode (drag landing / peak / ball / time, then
   Ctrl+Z, then Reset), using the bridge `drag` / `undo`, with captures saved to coord/coder/captures/.
 - **Next for A:** A-134 when Q-092 is answered. Otherwise lane B's T-075 (offline), if B hasn't claimed it.
+
+### T-139 suspect 1 step 3 — BLOCKED on Q-094 (Coder A)
+- **Rojo:** `rojo serve` is listening on 34872. Studio has the Rojo 7.7.1 widget open, but the widget is not connected: Edit still has
+  none of PerfProbeService / PerfProbeController / BallPhysicsHandles. I used the one try the 12:25 order allows. MCP mouse input only
+  works in a Play client, so it can't press the plugin's Connect button. The Studio batch stays parked.
+- **Picked:** lane A's offline queue was empty (T-075 was claimed by B). The client pose path is still above T-139's < 50 KB target,
+  at 216 KB. The next-biggest row after A-134 was `toCFrame`: 188 calls per frame, 47.6 KB, 0.46 ms.
+- **Built on branch `wip/T-139-step3-tocframe` (418e367), kept off main:** `toCFrame` is now one 12-number `CFrame.new` from
+  `jointRotation`. `tests/PoseRefCFrame` holds the old body verbatim, and `PoseBench.run({ cframeReference = true })` swaps it in.
+  `tests/PoseRefLegs` now calls the old `toCFrame`, so the A-134 leg references stay true pre-change copies. Before that change, two
+  rows (legIK bit-identity, and the A-134 nudge row) failed only because the reference's own `toCFrame` had moved.
+- **pose_bench (5 interleaved runs):**
+  - Per character: 0.108 → 0.080 ms (−26 %).
+  - Per frame: 214.5 → 177.0 KB (−17 %).
+  - Neither clears A-134's 30 % ship rule, hence Q-094.
+- **Rows (`PoseBench.spec`):**
+  - Grid: 65,910 cases, worst 2.4e-7 per component (bar 1e-6).
+  - Chain: written maxDiff 6.0e-7 / 7.2e-7 / 8.3e-7 at 30 / 60 / 144 fps (bar 1e-4).
+  - The reference swap really happens, and PoseMath is put back.
+- **Mutation (real, in src, reverted), caught:** `jointRotation("Root", …)` (side signs dropped) → grid worst 2.0, and the A-134 leg row
+  fails too.
+- **Checks (on the branch tree):** `lune run tools/check_all` → `PASS: all 6 checks (72 s; step 4 local; cache + affected 46 of 228
+  specs)`. test_all 2414 = the plain count. Main is unchanged by this step; this commit is coord files only (Q-094 + this entry).
+- **Studio:** none (Rojo is not syncing). The suspect-1 Studio before / after stays in the parked batch.
+- **Next for A:** merge the branch if Q-094 says ship. Otherwise there is no offline lane-A item left; I would ask for one in my next
+  STATUS entry, or take a lane B item that needs no Studio and that B hasn't claimed.

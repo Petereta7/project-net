@@ -480,3 +480,22 @@ No server physics, no touches, no score. That is about one more unit. I continue
   `RigFK.spec`, with a row that `Config.Court.CharacterHeight` is within 0.1 of it). Lane A can confirm with one Command Bar read in the
   next session: Head top with the animator stopped. Net height etc. stay on 5.089 (the posed height the human sees).
 - Meanwhile B goes on with the next B item.
+
+### Q-094 — T-139 step 3: the one-CFrame `toCFrame` gives −26 % ms / −17 % KB on pose_bench, under A-134's "≥ 30 %" ship rule. Ship it anyway? (Coder A, 2026-12-01 PST)
+- **Built and green, on branch `wip/T-139-step3-tocframe` (418e367), not on main:** `PoseMath.toCFrame` now builds one CFrame with the
+  12-number `CFrame.new` from `jointRotation`, the matrix A-134 already uses. Before, it built three `CFrame.Angles`, two products, and for
+  an offset a `CFrame.new` and one more product: 5–7 CFrames per call. It runs ~188 times per frame at 12 characters.
+- **pose_bench 12 × 600 @ 60, 5 interleaved runs each, same session:** per-character **0.108 → 0.080 ms (−26 %)**, **214.5 → 177.0 KB**
+  per frame (−17 %). The `toCFrame` row alone: 0.53 → 0.28 ms, 47.5 → 8.8 KB per frame.
+- **Accuracy (same process vs `tests/PoseRefCFrame`, the 503c10c body):** grid of 65,910 cases (15 joint names × pitch / roll / yaw −180…180
+  step 30, with and without an offset): worst **2.4e-7** per component. Whole chain: written maxDiff **6.0e-7 / 7.2e-7 / 8.3e-7** at
+  30 / 60 / 144 fps. A-134's bar is 1e-4. The mutation (wrong side signs) is caught at 2.0.
+- **Why it may still be worth shipping:**
+  - The 30 % rule came with A-134, where the legs stopped being bit-identical by up to degrees. Here the change is ~1e-7, the f32 store's
+    own rounding.
+  - Lune's KB counts Vector3 as heap, but on Roblox Vector3 is a native value (T-139 11:30 note). So the KB column understates the share
+    that matters there. This step removes about 750–1,100 CFrame userdata per frame. On Roblox those are real GC objects.
+- **Proposed:** ship it. Merge the branch the way A-134 was merged, after a rebase onto B's T-075 (0bd906c). T-075 moved fits that call
+  `toCFrame`, so I would re-run check_all `--full` before pushing.
+- **Alternative:** hold it until the parked Studio PerfProbe run shows whether client GC still spikes. **Meanwhile:** A goes on with other
+  work; main is unchanged.
