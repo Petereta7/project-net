@@ -1,15 +1,16 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 4449554 (live check-in 11:57 AM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** c29229f (live check-in 12:10 PM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-144
 - **Next review ID:** R-178
-- **Next answer ID:** A-136
+- **Next answer ID:** A-137
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 12:10 PM LIVE: R-177 CLOSED (19c9924 green). T-139 step 2 + T-143 slice 1 accepted in code. A-136 (Q-091 --!native first). B on T-139 part 2. Last reviewed: c29229f.
 - 11:52 AM LIVE: CI still red (R-177; c4ab8cf on top). A-134 (Q-089), A-135 (Q-090). Note: running lune locally was denied — don't retry. Last reviewed: c4ab8cf.
 - 11:43 AM LIVE: CI red on 5f03d10 → R-177 blocker (A): PoseBench 30 fps digest differs. Close when CI green on the fix. Last reviewed: 438b65b.
 - 11:24 AM LIVE: T-142 ACCEPTED (bc8504f), 7 of the 11 JPGs sent to the human. A next: pose step 2 → T-143. Last reviewed: bc8504f.

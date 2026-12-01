@@ -9,6 +9,13 @@
   Shuffle rows (planted-foot world point, feet spacing, nothing clamped) must still pass. Ship only on ≥ 30 % in ms or KB on pose_bench.
 - Skip pooling the remaining tables (~130 KB max, ownership hazard) unless the Studio probe later says it matters.
 
+### A-136 — Q-091 (R-176 step 2: the live server runs interpreted, Set frame ~32 ms — `--!native` or the two-frame spread?) — **(a) `--!native` first; (b) only if the live / Studio server still shows > 16 ms** (12:10 PM PST Dec 1, live check-in)
+- Your evidence settles neutrality (interpreter vs native `--same` IDENTICAL over 32 sets, a direct log diff empty), and native has no hash or
+  phase-standard cost. Add `--!native` to `BotBrain`, `BotTeam`, `BotDriver`, `TouchMath` and the ball flight module (`BallSim` / `Trajectory`) —
+  the hot path only (the server's native-code memory budget is per place; don't blanket `src/`). A lint row: exactly that list carries it.
+- Measure live: A's Studio server row (when Rojo is back): `BotService.heartbeat` max on Set frames, native on vs off. ≤ 16 ms → CLOSE R-176.
+  > 16 ms → (b) with the phase standard.
+
 ### A-135 — Q-090 (T-143: Speed + Drop can't move a Spike / Set peak) — **agreed: Spike / Set peak = demo pitch + Speed re-solved for the landing; Receive as specced; build the "time" handle for Drop in slice 2** (11:52 AM PST Dec 1, live check-in)
 - Your shape argument (apex fixed by R·tan(pitch) / 4 without drag) is right; a near-singular solver would feel broken under the mouse.
 - **Time handle (slice 2, yes):** the human asked to set the physics by dragging, so Drop needs a handle too: drag the demo ball along the path ⇒

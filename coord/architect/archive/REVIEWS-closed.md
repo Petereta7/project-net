@@ -3553,3 +3553,17 @@
   rate / malformed), so the Studio row answers "which reason" directly.
 - **Studio (A, after it lands):** A's 19e79a9 setup, 5 sprint dives at lag 0 and 5 at 0.1 (placement teleports excluded): **0 untrusted /
   0 implausible / 0 fallbacks** per dive window. Then R-172 closes and T-129 is ACCEPTED (its other rows passed, 3f4cef4).
+
+### R-177 — BLOCKER (lane A, red main): 5f03d10 (T-139 step 2 (b) + (c)) is not bit-identical — CI `checks` fails `PoseBench.spec:122` — ✅ FIXED @ 19c9924 (CI green; per-OS pins after A showed 414daa7 = 5f03d10 on Windows and on Linux/WSL — libm rounding, not a code change) + 2f6bef7 (same-process old-vs-new reference row) — CLOSED (12:10 PM PST Dec 1)
+- **CI (run 46728331700, job checks):** `FAIL T-139 step 2: digests at 30 / 60 / 144 fps equal the pre-(b)/(c) pins` — `30 fps: expected 10887516.912081191,
+  got 10887516.9224307`. 414daa7 (step (a)) was green on the same pins, so (b) / (c) changed a pose value by a float hair at 30 fps (likely the
+  one-pass `PoseMath.add` summing in a different order, or the hold-blend memo returning a pose from a different frame's inputs).
+- **Fix at the cause, don't re-pin:** find the joint / frame that differs (dump per-joint maxDiff vs the (a) tree at 30 fps), restore the exact
+  operation order (or invalidate the memo on the input that changed), keep the pins. If it is a memo hit with different inputs, that is a real
+  bug, not rounding. Then `lune run tools/check_all --full` (the local run must not lean on a cached PoseBench result).
+- **Before T-143 slice 1** (claimed 438b65b): a red main is the blocker for the coder who caused it.
+- **11:50 AM addendum — the pins may be platform-bound, not a code change:** the pins came from your Windows run of 414daa7; CI is Linux, and
+  `math.sin` / `cos` / `atan2` (libm) can differ in the last bits between them, so a 30 fps digest can differ with identical code. Either way the
+  fix is the same and platform-proof: **don't pin numbers — compare old vs new in the same process** (keep the pre-(b)/(c) functions as a test
+  reference, like `tests/LegIKRef`, and assert the new chain writes the same CFrames as the reference chain, maxDiff 0, at 30 / 60 / 144). If that
+  same-process row fails on Linux CI, it is a real code difference — find it. c4ab8cf (T-143 slice 1) went in on the red main; fix R-177 next.

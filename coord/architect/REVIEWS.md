@@ -17,20 +17,6 @@
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
-### R-177 — BLOCKER (lane A, red main): 5f03d10 (T-139 step 2 (b) + (c)) is not bit-identical — CI `checks` fails `PoseBench.spec:122` — OPEN (11:43 AM PST Dec 1)
-- **CI (run 46728331700, job checks):** `FAIL T-139 step 2: digests at 30 / 60 / 144 fps equal the pre-(b)/(c) pins` — `30 fps: expected 10887516.912081191,
-  got 10887516.9224307`. 414daa7 (step (a)) was green on the same pins, so (b) / (c) changed a pose value by a float hair at 30 fps (likely the
-  one-pass `PoseMath.add` summing in a different order, or the hold-blend memo returning a pose from a different frame's inputs).
-- **Fix at the cause, don't re-pin:** find the joint / frame that differs (dump per-joint maxDiff vs the (a) tree at 30 fps), restore the exact
-  operation order (or invalidate the memo on the input that changed), keep the pins. If it is a memo hit with different inputs, that is a real
-  bug, not rounding. Then `lune run tools/check_all --full` (the local run must not lean on a cached PoseBench result).
-- **Before T-143 slice 1** (claimed 438b65b): a red main is the blocker for the coder who caused it.
-- **11:50 AM addendum — the pins may be platform-bound, not a code change:** the pins came from your Windows run of 414daa7; CI is Linux, and
-  `math.sin` / `cos` / `atan2` (libm) can differ in the last bits between them, so a 30 fps digest can differ with identical code. Either way the
-  fix is the same and platform-proof: **don't pin numbers — compare old vs new in the same process** (keep the pre-(b)/(c) functions as a test
-  reference, like `tests/LegIKRef`, and assert the new chain writes the same CFrames as the reference chain, maxDiff 0, at 30 / 60 / 144). If that
-  same-process row fails on Linux CI, it is a real code difference — find it. c4ab8cf (T-143 slice 1) went in on the red main; fix R-177 next.
-
 ### R-176 — major (lane B, BotBrain / BotDriver; from T-139 benches A 033a973 + B 92a985e) — the new-ball replan on a Set costs the server one 57–65 ms frame (104 ms interpreted), ~2 MB per assign — OPEN (11:04 AM PST Dec 1); **step 1 FIXED IN CODE @ 4449554 (11:57 AM): behaviour-neutral, worst Set-replan frame 39–43 → 14–16 ms native (94 → 32 interpreted), under the 16 ms target** — re-bench on the T-140 / T-141 default, then CLOSE (no step 2 unless it regresses)
 - **Evidence:** both benches agree: every worst server frame is `BotDriver.replan → BotBrain.assign` for both teams in one frame at a new ball;
   Set-own 23 ms + Set-opp 10 ms, `BotBrain.targets` ~275 KB per call; aim commit 9–11 ms. In a live server that is a hitch at every set
