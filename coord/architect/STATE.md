@@ -1,15 +1,33 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 6022e83 (scheduled run 5:06 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 68e8ff8 (scheduled run 6:10 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-126
-- **Next review ID:** R-157
+- **Next review ID:** R-158
 - **Next answer ID:** A-116
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 6:10 PM PST Nov 30 scheduled run: reviewed 6022e83..68e8ff8 (deep: B 9c7d950 R-153, C ca6bd92 CRN; T-124 / T-125 / R-154 were already
+  accepted live). **CI green on ca6bd92** (contains 9c7d950, whose own run was cancelled). Clone again detached + shallow: `checkout -B main
+  origin/main` + `fetch --deepen=300` (the "forced update" 920b6e0 → 68e8ff8 is the stale local branch, not a force-push).
+  - **R-153 CLOSED + archived.** Fix verified: lungeRoot / dive.start at diveY 2.2; windowDive band; payload carries dive.start; planner
+    run-to goals stay standing (right). **⚠ Default hash 02c4fe16** (dig −0.9, kill +1.0). FirstBallAudit's empty-plan allowance is
+    bounded (≤ 10 %, no option chosen) — fine.
+  - **New R-157 (B, minor, in the live build):** rally-over clears b.task but the dive plays out; at its end b.pos.Y stays 2.2 and atRest
+    (task nil / passive) skips the stand-up → bot sunk 0.8 between rallies. Fix = stand up when the dive clears + atRest false off STAND.
+  - ca6bd92: no src change; CRN travels as explicit crn=0|1 in extra, header field only when on (old hashes kept). Nit not raised:
+    SimSweep.luau:14 comment says "for every sweep unless --crn 0" but DEFAULT_CRN = false (tell C if it touches the file again).
+  - **R-156 fact-check** (GuiService docs, 2026-11-24): MenuIsOpen = "any menu of CoreGui is open"; MenuOpened / MenuClosed = Esc menu
+    only → supports the event-flag hotfix; added to R-156: print both values in the diagnostics line. No coder has claimed R-156 yet at
+    6:10 (A's last claim ShardTimes 17:51). The human still owes: which workaround fixed it, and a republish once the hotfix lands.
+  - **Spot-check BodyAnimator (dive path, with R-153):** diveLift lifts a remote rig's dive pose by standing hip × 0.4 assuming the
+    Humanoid sits lower; for anchored bots that was 0.8 too high before R-153 and is right now. The lift stops when the dive state ends,
+    which is what exposes R-157. No other new R. **Next spot-check: TouchService**, then ServeService. (Next run: also look at the R-156
+    hotfix commit first — InputController / CameraController / InputGate, classes D + K on the event flag.)
+  - QUESTIONS: only Q-071 (answered A-115 live). RUN_RESULTS empty. 12+ OPEN tasks; none added.
 - 6:07 PM LIVE: **R-156 BLOCKER** — published game: jump / dive / shift lock dead, running works. Three suspects (menuOpen stuck, GuiService.MenuIsOpen stale (R-135, never live-tested), ChatFocus.typing stuck). Asked the human which workaround fixes it + whether friends are affected. A next on R-156; he republishes after.
 - 6:03 PM: landed — B 9c7d950 R-153 (bot dive root at DiveMath.diveRootY; **new default hash 02c4fe16**) → B claimed the T-096 kill-by-option×tempo table; C ca6bd92 T-123 part 3 slice 0a CRN switch (default OFF; measured only ~8 % fewer seeds on 60 × 4) → **A-115** agrees; C's seed-8522 invariant → **R-155** (A). A 6eb6aef R-154 closed. Not deep-reviewed: 9c7d950, ca6bd92 → the 7:06 hourly.
 - ~6:00 PM: **HUMAN PUBLISHED** (Studio synced from A's clone ≈ main 5e684e2; includes T-122 owner menu, MaxSpeed 56, R-038 slices, R-117/R-131 twitch fixes, live recording code) and invited his friends. Live recordings now accumulate; fetching them still needs his API-key step + ROBLOX_LIVE_UNIVERSE_ID. Watch HUMAN.md for feel notes / bugs from this session.

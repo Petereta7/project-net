@@ -2,6 +2,26 @@
 
 > Moved verbatim from REVIEWS.md at 2:45 PM PST Nov 30 (T-123 speed-up). Read-only history: grep it for an ID.
 
+### R-153 — ✅ FIXED IN CODE @ 9c7d950, CLOSED 6:10 PM PST Nov 30 (scheduled run; CI green on ca6bd92, which contains it; new default hash 02c4fe16; follow-up R-157) — minor (found with R-152; parity, sim vs game) — a bot's dive box rides a standing root, 0.8 studs above a human's
+- **Status:** OPEN — **Coder B, claimed 4:04 PM (324feb6).** R-152 is closed (A, 84f1f41: `DiveMath.diveRootY` exists). **The default hash is now
+  28586d40** (A's T-092 slice 2 made a passive pre-diver's box live in picks): sweep against **28586d40**, not 325026de. A's MatchSim
+  `mapDefenders` already copies `b.dive.start`, so lowering the bot's `dive.start` keeps the pick map = reality; its `pickContacts` /
+  BotDriver diver rows must stay green with the lowered root. Report the 60 × set sweep vs the current default hash.
+- **Problem.** `BotDriver.lungeRoot` puts a diving bot's root at `STAND` (3) for the whole dive (:447–450). `b.dive.start = b.pos` is a
+  standing root too. A human's real dive root is at `DiveMath.diveRootY(STAND, hip)` = 2.2 (R-152). So a bot's dive box reaches balls
+  with centres up to y 3.25, where a human's reaches only 2.45. That is a mechanic a player doesn't have, not a skill. Removing it is
+  parity, not a handicap: the bot gets exactly the box a diving player gets (PERFECT BOTS rule unaffected; nothing is tuned down).
+- **Fix:** every place that builds a bot's dive root uses the R-152 helper:
+  - `BotDriver.lungeRoot` → Y = `DiveMath.diveRootY(STAND, <the bot rig's hip, 2>)`.
+  - The bot's `dive.start` and the payload `BotService:GetFreezeDefenders` sends (so the map still matches the bot exactly).
+  - The planner's dive reach (`BotBrain` around :1303 and :1385, and any `diveBox` built for planning or pre-dive scoring) plans with the
+    same lowered root. Otherwise the planner promises digs the body can't make.
+  - T-092 slice 2's MatchSim `mapDefenders` (A) reads the same `dive.start`, so the invariant holds for whichever lands first.
+- **Rows:**
+  - A BotDriver row: a bot mid-lunge has root Y 2.2.
+  - A planner row: a ball at centre y 3.0 over the lunge path is **not** planned as a dive dig. A ball at y 2.0 still is.
+  - The 60 × set sweep: report the dig % and kill % deltas and the new hash. The dig count may drop a little; that's the expected result.
+
 ### R-154 — ✅ FIXED IN CODE @ 6eb6aef, CLOSED 5:56 PM PST Nov 30 (live check-in; CI green) — nit (spot-check CharacterController, classes D exit paths / K order; 5:10 PM PST Nov 30) — a jump release held back by a freeze only lands after the root is unanchored because "F" sorts before "I"
 - **Status:** OPEN — any lane, small (≤ 30 min, no Studio). Suggested: A after T-124, or whoever is idle first.
 - **Problem.** At the unfreeze `GameClock.Changed(false)` has two handlers that must run in one order: FreezeController's `onUnfreeze`

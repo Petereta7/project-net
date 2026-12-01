@@ -48,8 +48,37 @@
     pass; typing with no focus event → pass after the timeout; each still blocks in its real case (menu shown, Esc menu open, chat focused).
     Studio: Play Solo, Space jumps, Q dives, Ctrl toggles; open/close each menu 3× and check again; type in chat (keys blocked), leave chat
     (keys work). **Owed from R-135: its lag / live rows.**
+- **Docs fact-check (scheduled run 6:10 PM, create.roblox.com GuiService reference, updated 2026-11-24):** `MenuIsOpen` = "Returns `true`
+  if **any menu of CoreGui** is open" — no list of which menus count. `MenuOpened` / `MenuClosed` = "Fires when the user opens / closes the
+  Roblox CoreGui **escape menu**". So the polled property is documented as broader than the Esc menu R-135 meant to gate; the events are
+  exactly the Esc menu. This supports the hotfix (flag from the events, not the property). No public report of a stuck-true value was found
+  (the one DevForum bug is the reverse: a visible report menu with MenuIsOpen false), so **still print the value in the diagnostics line**
+  (`coreMenu=<MenuIsOpen> escFlag=<event flag>`) so the next live session proves which gate it was. Initialise the event flag to false at
+  Start (a client that joins with the menu open just gets one press through, harmless) and clear it on CharacterAdded too (class D).
 - **Status:** OPEN — **BLOCKER, lane A NEXT** (before R-155; finish the ShardTimes unit if it's already committed-ready, else park it).
   The human republishes once it's in; tell him in STATUS-A + HUMAN.md.
+
+### R-157 — minor (R-153 @ 9c7d950 review, Coder B; classes D exit paths / visual parity) — a bot whose dive ends after the rally is over stays 0.8 studs sunk until the next rally
+- **Problem.** R-153 puts the root at `BotBrain.diveY()` = 2.2 for the whole dive (`BotDriver.lungeRoot`, :448–451). Only a full ground step
+  stands it back up (`groundPiece` :440 `Vector3.new(p.X, STAND, p.Z)`). But `BotDriver.stepBody` skips the ground step when
+  `BotDriver.atRest(b)` (:593–606), and atRest is true whenever `b.task == nil or b.passive`. **BotService's rally-over clears every
+  `b.task` (BotService:1186–1190) but leaves `b.dive` running.** So a bot that dove for the last ball (the common case: it dove and missed,
+  the ball landed) finishes its lunge + recovery in the dive branch (:633–637, `b.dive = nil` with `b.pos.Y` still 2.2), and from the next
+  frame on atRest is true → the anchored root stays at Y 2.2 with a **standing** pose (BodyAnimator's `diveLift` only applies while diving)
+  for the whole `Practice.Interval` until the next rally's tasks move it. Players see the bot's legs 0.8 studs through the floor between
+  rallies. The same holds for `passive` (BotDebug) and a base task whose goal equals the dive's end XZ. atRest's own comment says "the
+  same result as the full step, cheaper" — that is no longer true. **This is in the 6 PM published build** (5e684e2 contains 9c7d950).
+- **Fix (small, lane B):** in the dive branch, when the dive ends, stand the body up at the same instant a player's HipHeight is restored:
+  `if not DiveMath.busy(g, dive.at) then b.dive = nil; b.pos = Vector3.new(b.pos.X, STAND, b.pos.Z) end` (after the lungeRoot line).
+  Also make `atRest` return false when `math.abs(b.pos.Y - STAND) > 1e-6` and the body isn't airborne / diving, so any future path that
+  leaves a non-standing root gets the full step. Don't touch the rally-over loop (a dive in progress keeps playing out, as for a player).
+- **Rows:** (1) BotDriver: a bot dives, its task is set to nil mid-lunge (rally over), step past `Dive.Duration + Dive.Recovery` at 30 / 60 /
+  144 fps → `b.pos.Y == 3` on the first frame after the dive and stays 3 for 2 s of atRest frames; same with `passive = true`. (2) An
+  equivalence row: for a table of body states (standing / just-ended dive / landed air), one `stepBody` through the atRest path gives the
+  same `b.pos` as the full ground step. (3) Mutation: without the stand-up line, row 1 reads 2.2. Sweep: say whether the 60 × set hash
+  moved from **02c4fe16** (it may not: MatchSim resets positions between rallies — if it moved, the usual paired table).
+- **Status:** OPEN — lane B, before the T-096 part 3 kill table (≤ 30 min). Studio look owed (lane A, with R-153's): a bot that dives on the
+  last ball stands at floor height through the dead-ball pause.
 
 ### R-155 — minor (from C's Q-071 run; T-092 slice 2 / R-152 map vs MatchSim) — a receive pick touched no defender box (miss ≤ 0.02 studs)
 - **Seen:** CRN on, board 0, phase 0, seed 8522, rally 40: MatchSim invariant `blue (receive) pick (16.50, 0.00, 16.00) touched no defender
@@ -59,28 +88,8 @@
   possibly in the new diver path (live dive box / lowered root, 84f1f41).
 - **Fix:** find which box the map believed covered the pick and why the contact test misses it by ≤ 0.02; make both use the same
   geometry + one shared epsilon (or have the map shrink by that epsilon so every blue cell is a guaranteed touch). Row: seed 8522 crn=1
-  passes the invariant; a table row with a pick exactly on each box face. Default hash should stay 28586d40 (say so if it moves).
+  passes the invariant; a table row with a pick exactly on each box face. Default hash should stay **02c4fe16** (B's R-153 @ 9c7d950 moved it from 28586d40; say so if it moves).
 - **Status:** OPEN — lane A, after the ShardTimes refresh. No Studio.
-
-### R-153 — minor (found with R-152; parity, sim vs game) — a bot's dive box rides a standing root, 0.8 studs above a human's
-- **Status:** OPEN — **Coder B, claimed 4:04 PM (324feb6).** R-152 is closed (A, 84f1f41: `DiveMath.diveRootY` exists). **The default hash is now
-  28586d40** (A's T-092 slice 2 made a passive pre-diver's box live in picks): sweep against **28586d40**, not 325026de. A's MatchSim
-  `mapDefenders` already copies `b.dive.start`, so lowering the bot's `dive.start` keeps the pick map = reality; its `pickContacts` /
-  BotDriver diver rows must stay green with the lowered root. Report the 60 × set sweep vs the current default hash.
-- **Problem.** `BotDriver.lungeRoot` puts a diving bot's root at `STAND` (3) for the whole dive (:447–450). `b.dive.start = b.pos` is a
-  standing root too. A human's real dive root is at `DiveMath.diveRootY(STAND, hip)` = 2.2 (R-152). So a bot's dive box reaches balls
-  with centres up to y 3.25, where a human's reaches only 2.45. That is a mechanic a player doesn't have, not a skill. Removing it is
-  parity, not a handicap: the bot gets exactly the box a diving player gets (PERFECT BOTS rule unaffected; nothing is tuned down).
-- **Fix:** every place that builds a bot's dive root uses the R-152 helper:
-  - `BotDriver.lungeRoot` → Y = `DiveMath.diveRootY(STAND, <the bot rig's hip, 2>)`.
-  - The bot's `dive.start` and the payload `BotService:GetFreezeDefenders` sends (so the map still matches the bot exactly).
-  - The planner's dive reach (`BotBrain` around :1303 and :1385, and any `diveBox` built for planning or pre-dive scoring) plans with the
-    same lowered root. Otherwise the planner promises digs the body can't make.
-  - T-092 slice 2's MatchSim `mapDefenders` (A) reads the same `dive.start`, so the invariant holds for whichever lands first.
-- **Rows:**
-  - A BotDriver row: a bot mid-lunge has root Y 2.2.
-  - A planner row: a ball at centre y 3.0 over the lunge path is **not** planned as a dive dig. A ball at y 2.0 still is.
-  - The 60 × set sweep: report the dig % and kill % deltas and the new hash. The dig count may drop a little; that's the expected result.
 
 ### R-077 — minor (R-075 @ 5eb4d71, Coder B) — the visible-state read is late on hurried (tap-jump) hitters, and the readers don't use the window yet
 - **Status:** OPEN — **Coder B, with T-100** (read quality is T-100's job; no churn before the T-099 part 1 baseline). Item 3 goes with
