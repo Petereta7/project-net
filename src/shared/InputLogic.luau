@@ -55,6 +55,7 @@
 -- charged.
 
 local Config = require("./Config")
+local SelfToss = require("./SelfToss")
 local TouchMath = require("./TouchMath")
 
 local InputLogic = {}
@@ -78,6 +79,8 @@ export type Env = {
 	diveRemaining: number?,
 	-- R-032: Dive.PressCarry (nil = the Config value)
 	pressCarry: number?,
+	-- T-134: we hold the B practice ball (BallRenderer:IsPracticeHold); nil = false
+	practiceHold: boolean?,
 }
 
 -- T-096 part 2: a released set waiting for the ball to enter the set box (os.clock times).
@@ -118,6 +121,11 @@ export type State = {
 	-- R-032: a set pressed within Dive.PressCarry of the dive end, started on the DiveResume frame; `released` = its key
 	-- went up before that.
 	carrySet: { back: boolean, released: boolean }?,
+	-- T-134: LMB charging a practice-ball toss (pressed on the ground while holding it) and its os.clock start.
+	practiceCharging: boolean,
+	practiceChargeStart: number,
+	-- T-134: the charge the last "PracticeToss" released with (SelfToss.charge of the held time at the release).
+	practiceTossCharge: number,
 }
 
 function InputLogic.new(): State
@@ -141,6 +149,9 @@ function InputLogic.new(): State
 		setChargeStart = 0,
 		setBack = false,
 		armedSet = nil,
+		practiceCharging = false,
+		practiceChargeStart = 0,
+		practiceTossCharge = 0,
 	}
 end
 
@@ -204,6 +215,15 @@ end
 local function sentToss(s: State, kind: "Floater" | "Jump", now: number)
 	s.tossSentAt = now
 	s.floaterSentAt = if kind == "Floater" then now else nil
+end
+
+-- T-134: the running practice-toss charge at os.clock `now` (SelfToss.charge of the held time; 0 when none runs; the
+-- HUD charge bar).
+function InputLogic.practiceChargeAt(s: State, now: number): number
+	if not s.practiceCharging then
+		return 0
+	end
+	return SelfToss.charge(now - s.practiceChargeStart)
 end
 
 -- T-096 part 2: the running set charge at os.clock `now` (TouchMath.setCharge of the held time; 0 when none runs).
@@ -360,6 +380,26 @@ function InputLogic.onInput(s: State, action: string, isDown: boolean, env: Env)
 		return {}
 	end
 	refreshLatch(s, env)
+	-- T-134: the practice ball in the hand. A ground LMB press starts the toss charge, its release tosses
+	-- ("PracticeToss", charge = practiceChargeAt). An air press does nothing (the toss is from the ground, like the
+	-- floater). A release after the ball went away (second B, a rally) tosses nothing and touches nothing.
+	if action == "PrimaryHit" and (env.practiceHold or s.practiceCharging) then
+		s.lmbHeldFromGround = false
+		if isDown then
+			if env.practiceHold and not env.airborne then
+				s.practiceCharging, s.practiceChargeStart = true, env.now
+				return { "PracticeChargeStart" }
+			end
+			return {}
+		end
+		local was = s.practiceCharging
+		s.practiceCharging = false
+		if was and env.practiceHold then
+			s.practiceTossCharge = SelfToss.charge(env.now - s.practiceChargeStart)
+			return { "PracticeToss" }
+		end
+		return {}
+	end
 	local holds = InputLogic.holdsServe(s, env)
 	-- R-033 Fix 1: while holding the serve ball there is no live ball to spike or block, so a toss press in the air
 	-- is remembered and fires on the touchdown frame (`step`), within Serve.TossLandBuffer.
@@ -457,6 +497,7 @@ function InputLogic.cancelCharges(s: State)
 	s.carrySet = nil -- R-032
 	s.lmbHeldFromGround = false
 	s.lmbConsumed = false
+	s.practiceCharging = false -- T-134
 end
 
 -- R-115: one InputController.Changed event. `tag` "forced" on a release -> cancelCharges (the held RMB's block / toss

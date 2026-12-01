@@ -49,6 +49,14 @@
 -- Config.Ball.ResolvedBlockBlend, on a rendered clock that starts behind and ends at real time. The hitter's own
 -- prediction is replaced the same way (the spike's requestTime is its answer). Hit tests keep drawTime (the drawn clock).
 
+-- T-134 B practice ball (SelfToss): it exists only on this client. GivePracticeBall puts it in our hand (drawn as a held
+-- ball like the serve's, BodyAnimator shows the ServeHold pose); TossPractice draws the toss as `drawn` with no server
+-- path under it (practice = true, never pending, drawn on the real clock); PracticeTouch replaces it with our own touch
+-- (ActionController's builders, error 0; nothing is sent). A new match ball path (onTrajectory, non-nil) ends it at once
+-- ("rally") and is drawn as usual; a nil payload only clears the match path under it. Each frame SelfToss.ending ends it on
+-- our serve hold, a respawn, or SelfToss.LandLinger after it landed; then the match path (if any) is drawn again.
+-- Log: "[NET] Practice ball given" / "tossed (charge c, apex h)" / "<kind> (practice)" / "removed (<reason>)".
+
 -- R-072 follow-up (A-064): the drawn ball runs on clock = now - drawDelay (BallTimebase). Another actor's touch sets
 -- drawDelay to its lateness (arrival - contact, capped at Ball.RemoteDrawDelayMax), so the ball turns at the drawn
 -- contact; it is at most Ball.RemoteDrawCatchUp x the time before the path could be within Ball.RemoteDrawNear of the
@@ -80,6 +88,7 @@ local FreezePredict = require(ReplicatedStorage.Shared.FreezePredict)
 local HeldBalls = require(ReplicatedStorage.Shared.HeldBalls)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Reconcile = require(ReplicatedStorage.Shared.Reconcile)
+local SelfToss = require(ReplicatedStorage.Shared.SelfToss)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -224,11 +233,20 @@ end
 -- R-035: our toss is predicted, so our held ball is not drawn (HeldBalls.ownTossOverride) until the hold clears.
 local ownTossOverride = false
 
+-- T-134: the practice ball is in our hand / `drawn` is our practice ball (tossed or touched) / the character it was
+-- given to (another character = a respawn).
+local practiceHold = false
+local practice = false
+local practiceCharacter: Model? = nil
+
 local function renderHeldBalls()
 	local seen: { [Model]: boolean } = {}
 	local own = Players.LocalPlayer.Character
 	ownTossOverride = HeldBalls.ownTossOverride(ownTossOverride, own ~= nil and isHolding(own))
 	local function drawsHeld(character: Model): boolean
+		if practiceHold and character == own then
+			return true -- T-134: our practice ball in the hand
+		end
 		return isHolding(character) and not (ownTossOverride and character == own)
 	end
 	for _, h in HeldBalls.holders(holdCandidates(), holdRoot, drawsHeld) do
@@ -397,10 +415,44 @@ local function startReveal(track: Track, spike: BlockReveal.Spike, drawnPos: Vec
 	)
 end
 
+-- T-134: the practice ball goes; the match path (if any) is drawn again from its current point (no blend).
+local function endPractice(reason: string) -- SelfToss.EndReason or "removed"
+	if not (practice or practiceHold) then
+		return
+	end
+	local wasDrawn = practice
+	practice, practiceHold, practiceCharacter = false, false, nil
+	print(`[NET] Practice ball removed ({reason})`)
+	if not wasDrawn then
+		return
+	end
+	blend, reveal, revealFor, dead, deadFor = nil, nil, nil, nil, nil
+	local auth = authoritative
+	if auth then
+		drawn = auth
+	else
+		hide()
+	end
+end
+
 local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 	if payload == nil then
+		if practice then
+			authoritative = nil -- T-134: the match ball went away under our practice ball; ours stays
+			return
+		end
 		hide()
 		return
+	end
+	if practice or practiceHold then
+		-- T-134: a rally starts (a new match ball path): the practice ball goes the moment it arrives
+		endPractice(SelfToss.ending({
+			serverPath = true,
+			holdingServe = false,
+			respawned = false,
+			landTime = nil,
+			now = GameClock.now(),
+		}) or "rally")
 	end
 	local track = newTrack(
 		Trajectory.new(payload.p0, payload.v0, payload.t0, payload.curves, payload.gravity, payload.drag),
@@ -645,7 +697,27 @@ local function heldPos(): Vector3?
 	return FreezePredict.holdSample(h, GameClock.realNow(), Config.Ball.ReconcileTime)
 end
 
+-- T-134: the per-frame end rules (SelfToss.ending) while a practice ball exists.
+local function checkPractice()
+	if not (practice or practiceHold) then
+		return
+	end
+	local own = Players.LocalPlayer.Character
+	local track = drawn
+	local reason = SelfToss.ending({
+		serverPath = false, -- onTrajectory ends it the moment a match path arrives
+		holdingServe = own ~= nil and isHolding(own),
+		respawned = own ~= practiceCharacter,
+		landTime = if practice and track then track.plan.landTime else nil,
+		now = GameClock.now(),
+	})
+	if reason then
+		endPractice(reason)
+	end
+end
+
 local function render()
+	checkPractice()
 	renderHeldBalls()
 	applyHidden()
 	local p = pending
@@ -671,7 +743,9 @@ local function render()
 	local localNow = GameClock.localNow()
 	local stepDt = if delayStepAt then math.max(0, localNow - delayStepAt) else 0
 	delayStepAt = localNow
-	if drawDelay > 0 or (delayTarget > 0 and not pending) then
+	if practice then
+		drawDelay = 0 -- T-134: our practice ball is always drawn on the real clock
+	elseif drawDelay > 0 or (delayTarget > 0 and not pending) then
 		drawDelay = BallTimebase.step(
 			drawDelay,
 			-- back over the largest delay this step can give (a regrowth can't pull the drawn ball into reach)
@@ -858,9 +932,65 @@ function BallRenderer:GetToucher(): number?
 	return if track then track.toucher else nil
 end
 
+-- T-134: the B practice ball (SelfToss). Put it in our hand.
+function BallRenderer:GivePracticeBall()
+	practiceHold = true
+	practiceCharacter = Players.LocalPlayer.Character
+	print("[NET] Practice ball given")
+end
+
+-- T-134: remove it (a second B press; ActionController.DropAll).
+function BallRenderer:RemovePracticeBall()
+	endPractice("removed")
+end
+
+-- T-134: a practice ball exists (in the hand, in the air or on the floor).
+function BallRenderer:IsPracticeActive(): boolean
+	return practice or practiceHold
+end
+
+-- T-134: the practice ball is in our hand (BodyAnimator's ServeHold pose, InputLogic env.practiceHold).
+function BallRenderer:IsPracticeHold(): boolean
+	return practiceHold
+end
+
+-- T-134: the drawn ball is our practice ball: touches on it are drawn here (PracticeTouch), never sent.
+function BallRenderer:IsPractice(): boolean
+	return practice
+end
+
+-- T-134: the match ball's server path is in flight (SelfToss.ballLive; a drawn practice ball doesn't count).
+function BallRenderer:IsMatchBallLive(): boolean
+	local auth = authoritative
+	return SelfToss.ballLive(if auth then auth.plan.landTime else nil, GameClock.now())
+end
+
+-- T-134: toss the held practice ball along `traj` (SelfToss.build), drawn at once on the real clock.
+function BallRenderer:TossPractice(traj: Trajectory)
+	if not practiceHold then
+		return
+	end
+	practiceHold, practice = false, true
+	blend, pending, reveal, revealFor, dead, deadFor = nil, nil, nil, nil, nil, nil
+	drawDelay = 0
+	drawn = newTrack(traj, "Toss", nil)
+	ball.Parent = Workspace
+end
+
+-- T-134: our touch on the practice ball (the local builder's path, error 0): drawn at once, nothing sent, no answer.
+function BallRenderer:PracticeTouch(traj: Trajectory, kind: Types.TouchKind)
+	if not practice then
+		return
+	end
+	blend, reveal, revealFor, dead, deadFor = nil, nil, nil, nil, nil
+	drawn = newTrack(traj, kind, Players.LocalPlayer.UserId)
+	ContactFeedback:Touch(kind, traj.p0)
+	print(string.format("[NET] %s (practice) at (%.2f, %.2f, %.2f)", kind, traj.p0.X, traj.p0.Y, traj.p0.Z))
+end
+
 -- T-017: draw `traj` (the local player's predicted touch, sent with `clientTime`) at once, until the server answers.
 function BallRenderer:Predict(traj: Trajectory, clientTime: number, kind: Types.TouchKind)
-	if not authoritative then
+	if not authoritative or practice then
 		return
 	end
 	blend = nil

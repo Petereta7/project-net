@@ -125,7 +125,7 @@ return function(test)
 	end)
 
 	test(
-		"R-140 wiring: every requestRemote:FireServer in ActionController has the flush right before it",
+		"R-140 wiring: every requestRemote:FireServer in ActionController has the flush right before it (T-134: one, in sendTouch)",
 		function()
 			local src = fs.readFile("src/client/Controllers/ActionController.luau")
 			local lines = string.split(src, "\n")
@@ -139,7 +139,11 @@ return function(test)
 					)
 				end
 			end
-			expect.truthy(sites >= 6, `expected >= 6 TouchRequest sites, found {sites}`)
+			-- T-134: the six touch sends share sendTouch (which skips the send on the client-only practice ball), so
+			-- the flush sits once, right before its FireServer, and every touch goes through it.
+			expect.equal(sites, 1, "one TouchRequest site (sendTouch)")
+			local _, sends = string.gsub(src, "\n\tsendTouch%(payload%)", "")
+			expect.truthy(sends >= 6, `expected >= 6 sendTouch sites, found {sends}`)
 			expect.truthy(
 				string.find(src, "function ActionController:SetFlagFlush", 1, true) ~= nil,
 				"SetFlagFlush"

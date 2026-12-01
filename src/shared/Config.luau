@@ -419,6 +419,18 @@ local Config = {
 
 	-- Practice ball machine (T-013, ROADMAP Tier 1 practice mode). Side A = -X, the machine stands on side B (+X).
 	-- Positions are distances from the net plane (X = 0) so every value stays non-negative.
+	-- T-134 (human 8:05 PM Nov 30): the B self-toss. Press PracticeBall (B) when no rally is live -> a practice ball in the
+	-- hand (the serve hold pose); hold LMB to charge, release to toss it straight up from the hand, then play it like any
+	-- ball. It is the owner's own (drawn and played only on the owner's client: it never counts, never scores, nobody else
+	-- or a bot can touch it) and goes away LandLinger after it lands, on a second B, a respawn or when a rally starts.
+	SelfToss = {
+		ChargeTime = 0.8, -- T-134 TUNE, s: LMB held this long = a full-height toss
+		MinHeight = 8, -- T-134 TUNE, studs: the toss apex above the hand at charge 0 (a tap)
+		MaxHeight = 22, -- T-134 TUNE, studs: the toss apex above the hand at full charge
+		LandLinger = 1, -- T-134 TUNE, s: the landed practice ball stays on the floor this long, then goes
+		PressCooldown = 0.2, -- T-134, s: a B press this soon after the last one is ignored (rate limit; key repeat / mashing)
+	},
+
 	Practice = {
 		Enabled = true, -- T-013, dev/practice mode (turn off once matches exist)
 		Interval = 4, -- T-013 TUNE, seconds from the previous ball landing to the next launch

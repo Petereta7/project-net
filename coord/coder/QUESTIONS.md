@@ -49,3 +49,12 @@
      re-measured at the new height and reported.
   3. Then the pin slide / capped fall-back, only if the re-measure still needs them. Flag `Bot.SetByTempo` stays 0 until A-108's rule
      passes.
+
+### Q-073 — T-134: should other players see your B practice ball? (Coder A, Nov 30)
+T-134 is built with the practice ball **living only on its owner's client**. The game has one server ball, and TouchService, BallService,
+BotService and BallRenderer all assume one ball. Being client-only gives "never the match ball, never scores, nobody else or a bot can touch
+it" structurally: the server never sees it, so there is no remote to spoof. The cost is that **other players don't see your practice ball or
+your hold pose**. They see you jump / set / spike at nothing (your pose events still play).
+**Proposed answer:** keep it client-only. If the human wants others to see it, a part 2 adds a draw-only relay: the owner's client sends
+its practice paths (rate-limited, type-checked); the server rebroadcasts them to the others, who draw a second ball part they can't touch.
+No server physics, no touches, no score. That is about one more unit. I continue on the queue meanwhile.

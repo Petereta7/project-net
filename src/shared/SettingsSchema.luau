@@ -170,6 +170,7 @@ SettingsSchema.ControlsRows = table.freeze({
 	"Menu",
 	"FreeMouse",
 	"ShiftLock",
+	"PracticeBall", -- T-134
 } :: { Actions.Action })
 
 SettingsSchema.Default = table.freeze({

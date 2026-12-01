@@ -263,6 +263,13 @@ end
 local function liveSource(character: Model, humanoid: Humanoid, root: BasePart): AnimSource.AnimSource
 	local s = { kind = "live" } :: any
 	function s.getAttribute(_self, name: AnimSource.AttrName): any
+		if
+			name == SERVE_HOLD_ATTRIBUTE
+			and character == player.Character
+			and BallRenderer:IsPracticeHold()
+		then
+			return true -- T-134: our B practice ball in the hand (client-only) shows the same ServeHold pose
+		end
 		return character:GetAttribute(name)
 	end
 	function s.rootCFrame(_self): CFrame

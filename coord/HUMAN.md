@@ -422,3 +422,9 @@
   net all stop there (checked in Studio from both sides). Arms / head may still reach over (blocks work as before), the ball ignores the
   wall, and players no longer bump into each other (or into bots). Quick check after Rojo syncs: Play Solo, run and dive into the net → you
   stop at it. Two-player check (dive through a friend) is still owed in a 2-client test.
+- (Coder A, T-134, ~11 PM Nov 30) **B self-toss — please republish after you pull.** Press **B** when no rally is live (practice, between
+  rallies, off court) → a ball in your hand. **Hold left click** to charge, **release** to toss it straight up (tap ≈ 8 studs, full ≈ 22 studs
+  above the hand, full charge at 0.8 s; a "Toss" charge bar shows). Then set / spike / receive / dive it like any ball. B again removes it.
+  It also goes 1 s after it lands, on respawn, or the moment a rally starts. It's your own ball, so others and bots can't touch it and it
+  never scores. **Right now only you see it** (Q-073 asks whether others should). B is rebindable in Settings → Controls ("Practice ball").
+  Heights / charge time / linger are in the tuning menu under "Practice balls".

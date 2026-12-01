@@ -35,6 +35,9 @@ function HUDMath.pickCharge(jump: number?, actionKind: string?, actionCharge: nu
 	if actionKind == "Set" then -- T-096 part 2: F / R held
 		return "Set", actionCharge
 	end
+	if actionKind == "Toss" then -- T-134: LMB held with the practice ball
+		return "Toss", actionCharge
+	end
 	if jump ~= nil then
 		return "Jump", jump
 	end

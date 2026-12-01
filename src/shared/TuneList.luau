@@ -229,6 +229,10 @@ add("Stamina", "Stamina.RechargePerSecond", 1)
 add("Stamina", "Stamina.SprintCostPerSecond", 0.5) -- T-069: default 12.3
 
 add("Practice balls", "Practice.Interval", 0.25)
+add("Practice balls", "SelfToss.ChargeTime", 0.05) -- T-134
+add("Practice balls", "SelfToss.MinHeight", 0.5, 1, 30) -- T-134
+add("Practice balls", "SelfToss.MaxHeight", 1, 2, 40) -- T-134
+add("Practice balls", "SelfToss.LandLinger", 0.1, 0, 3) -- T-134
 add("Practice balls", "Practice.StartDelay", 0.1)
 add("Practice balls", "Practice.ReceiveFlightTime", 0.05)
 add("Practice balls", "Practice.SetFlightTime", 0.05)
@@ -430,6 +434,7 @@ TuneList.Pairs = table.freeze({
 	{ low = "Jump.MinHeight", high = "Jump.MaxHeight" },
 	{ low = "Jump.RunMinHeight", high = "Jump.RunMaxHeight" }, -- T-061
 	{ low = "Serve.ShortDepth", high = "Serve.LongDepth" }, -- T-048
+	{ low = "SelfToss.MinHeight", high = "SelfToss.MaxHeight" }, -- T-134
 } :: { Pair })
 
 TuneList.defaultOf = defaultOf

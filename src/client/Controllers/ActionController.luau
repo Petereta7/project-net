@@ -91,6 +91,7 @@ local Court = require(ReplicatedStorage.Shared.Court)
 local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local InputLogic = require(ReplicatedStorage.Shared.InputLogic)
 local Net = require(ReplicatedStorage.Shared.Net)
+local SelfToss = require(ReplicatedStorage.Shared.SelfToss)
 local Signal = require(ReplicatedStorage.Shared.Signal)
 local TouchReadout = require(ReplicatedStorage.Shared.TouchReadout)
 local TechniqueMath = require(ReplicatedStorage.Shared.TechniqueMath)
@@ -229,6 +230,7 @@ local function env(): InputLogic.Env
 		airborne = airborne(),
 		holdingServe = holdingServe(),
 		ownTossLive = ownTossLive(),
+		practiceHold = BallRenderer:IsPracticeHold(), -- T-134
 		diving = diving(),
 		primaryDown = InputController:IsDown("PrimaryHit"),
 		bumpDown = InputController:IsDown("BumpStance"),
@@ -435,6 +437,24 @@ local function restoreDisarmed(clientTime: number, rejectedKind: string)
 	end
 end
 
+-- T-134: our B practice ball exists only on this client: a touch on it is never sent and is drawn at once as final
+-- (BallRenderer:PracticeTouch); every other touch is sent and predicted as before.
+local function sendTouch(payload: Types.TouchRequestPayload)
+	if BallRenderer:IsPractice() then
+		return
+	end
+	flagFlush() -- R-140: a changed blocking / stance flag reaches the server first
+	requestRemote:FireServer(payload)
+end
+
+local function predictTouch(traj: Trajectory.Trajectory, clientTime: number, kind: Types.TouchKind)
+	if BallRenderer:IsPractice() then
+		BallRenderer:PracticeTouch(traj, kind)
+		return
+	end
+	BallRenderer:Predict(traj, clientTime, kind)
+end
+
 -- Send the receive request (the ball is known to be in the box), predict it, play the pass.
 local function fireReceive(root: BasePart, charge: number, clientTime: number, timing: number?)
 	if ownTouchDrop("Receive", clientTime) then
@@ -447,8 +467,7 @@ local function fireReceive(root: BasePart, charge: number, clientTime: number, t
 		clientTime = clientTime,
 		root = root.CFrame,
 	}
-	flagFlush() -- R-140: a changed blocking / stance flag reaches the server first
-	requestRemote:FireServer(payload)
+	sendTouch(payload)
 	disarmOnOwnTouch(payload.kind, payload.clientTime) -- R-098 / R-100
 	noteWeakTouch(Config.Stamina.ReceiveCost)
 	local power = TouchMath.predictTouchPower(stamina, Config.Stamina.ReceiveCost, zoneActive())
@@ -464,7 +483,7 @@ local function fireReceive(root: BasePart, charge: number, clientTime: number, t
 			0,
 			power
 		)
-		BallRenderer:Predict(predicted, payload.clientTime, payload.kind)
+		predictTouch(predicted, payload.clientTime, payload.kind)
 	end
 	ActionController.PoseEvent:Fire("Receive")
 end
@@ -483,8 +502,7 @@ local function fireSet(root: BasePart, back: boolean, charge: number, clientTime
 		root = root.CFrame,
 		setCharge = charge, -- T-096 part 2: camera look x lerp(Set.MinSpeed, Set.MaxSpeed, charge)
 	}
-	flagFlush() -- R-140: a changed blocking / stance flag reaches the server first
-	requestRemote:FireServer(payload)
+	sendTouch(payload)
 	disarmOnOwnTouch(payload.kind, payload.clientTime) -- R-098 / R-100
 	if not diveFired and DiveMath.divingSet(clientTime, diveAt, false) then
 		diveFired = true -- T-096 part 2: a diving set replaces this dive's automatic pop (server MarkDiveTouched)
@@ -505,7 +523,7 @@ local function fireSet(root: BasePart, back: boolean, charge: number, clientTime
 			power,
 			payload.setCharge
 		)
-		BallRenderer:Predict(predicted, payload.clientTime, payload.kind)
+		predictTouch(predicted, payload.clientTime, payload.kind)
 	end
 	ActionController.PoseEvent:Fire(if back then "BackSet" else "Set")
 end
@@ -519,8 +537,7 @@ local function fireServe(root: BasePart, clientTime: number, timing: number?)
 		clientTime = clientTime,
 		root = root.CFrame,
 	}
-	flagFlush() -- R-140: a changed blocking / stance flag reaches the server first
-	requestRemote:FireServer(payload)
+	sendTouch(payload)
 	ActionController.PoseEvent:Fire("Serve") -- T-070: the floater punch
 	local power = if zoneActive() then Config.Zone.PowerMultiplier else 1
 	reportRequest(payload.kind, 1, power, timing, clientTime)
@@ -529,7 +546,7 @@ local function fireServe(root: BasePart, clientTime: number, timing: number?)
 		local side = if Court.sideOf(old.p0) == "A" then -1 else 1
 		local predicted =
 			TouchMath.buildServe(old, clientTime, root.CFrame.LookVector, payload.aim, side, power)
-		BallRenderer:Predict(predicted, clientTime, payload.kind)
+		predictTouch(predicted, clientTime, payload.kind)
 	end
 end
 
@@ -693,8 +710,7 @@ local function fireSpike(root: BasePart, charge: number, feint: boolean, clientT
 		clientTime = clientTime,
 		root = root.CFrame,
 	}
-	flagFlush() -- R-140: a changed blocking / stance flag reaches the server first
-	requestRemote:FireServer(payload)
+	sendTouch(payload)
 	disarmOnOwnTouch(payload.kind, payload.clientTime) -- R-098 / R-100
 	if not feint then
 		noteWeakTouch(Config.Stamina.SpikeCost) -- a feint's power is fixed (no exhaustion penalty)
@@ -712,7 +728,7 @@ local function fireSpike(root: BasePart, charge: number, feint: boolean, clientT
 				predictedBlockerTops(root.CFrame)
 			)
 			else TouchMath.buildSpike(old, payload.clientTime, payload.aim, charge, spikePower)
-		BallRenderer:Predict(predicted, payload.clientTime, payload.kind)
+		predictTouch(predicted, payload.clientTime, payload.kind)
 	end
 end
 
@@ -729,8 +745,7 @@ local function fireBlock(root: BasePart, clientTime: number)
 		lean = blockLean.side,
 		leanAt = if blockLean.at then math.min(blockLean.at, clientTime) else nil,
 	}
-	flagFlush() -- R-140: a changed blocking / stance flag reaches the server first
-	requestRemote:FireServer(payload)
+	sendTouch(payload)
 	ActionController.PoseEvent:Fire("BlockPress") -- T-045 §10.6 contact press
 	noteWeakTouch(Config.Stamina.BlockCost)
 	local power = TouchMath.predictTouchPower(stamina, Config.Stamina.BlockCost, zoneActive())
@@ -745,7 +760,7 @@ local function fireBlock(root: BasePart, clientTime: number)
 			power,
 			BallRenderer:GetTrajectoryKind()
 		)
-		BallRenderer:Predict(predicted, clientTime, payload.kind)
+		predictTouch(predicted, clientTime, payload.kind)
 	end
 end
 
@@ -792,14 +807,13 @@ local function fireDive(root: BasePart, clientTime: number)
 		clientTime = clientTime,
 		root = root.CFrame,
 	}
-	flagFlush() -- R-140: a changed blocking / stance flag reaches the server first
-	requestRemote:FireServer(payload)
+	sendTouch(payload)
 	disarmOnOwnTouch(payload.kind, payload.clientTime) -- R-098 / R-100
 	reportRequest(payload.kind, 1, 1, nil, clientTime)
 	local old = BallRenderer:GetTrajectory()
 	if old and clientTime > old.t0 then
 		local predicted = TouchMath.buildDive(old, clientTime, TouchMath.blockerSide(root.CFrame))
-		BallRenderer:Predict(predicted, clientTime, payload.kind)
+		predictTouch(predicted, clientTime, payload.kind)
 	end
 end
 
@@ -948,6 +962,22 @@ local function applyEffects(fx: { string })
 					if jump then "JumpToss" else "Toss"
 				)
 				ActionController.PoseEvent:Fire(if jump then "JumpServeToss" else "ServeToss") -- T-070
+			end
+		elseif e == "PracticeToss" then
+			-- T-134: straight up from the held ball's spot on the palm, apex by the charge; drawn here, nothing sent
+			local _, practiceRoot = getHumanoid()
+			if practiceRoot then
+				local charge = st.practiceTossCharge
+				local hand = TouchMath.serveCarryPoint(practiceRoot.CFrame)
+				BallRenderer:TossPractice(SelfToss.build(hand, charge, GameClock.now()))
+				ActionController.PoseEvent:Fire("ServeToss") -- the floater toss motion (T-070)
+				print(
+					string.format(
+						"[NET] Practice ball tossed (charge %.2f, apex %.1f studs above the hand)",
+						charge,
+						SelfToss.height(charge)
+					)
+				)
 			end
 		elseif e == "TryServe" then
 			tryServe() -- T-048
@@ -1257,6 +1287,9 @@ function ActionController:GetCharge(): (string?, number)
 	if st.setCharging then
 		return "Set", InputLogic.setChargeAt(st, GameClock.localNow()) -- T-096 part 2
 	end
+	if st.practiceCharging then
+		return "Toss", InputLogic.practiceChargeAt(st, GameClock.localNow()) -- T-134: the practice ball toss
+	end
 	return nil, 0
 end
 
@@ -1346,6 +1379,34 @@ local function requestTechnique(slot: number)
 	techniqueRemote:FireServer(payload)
 end
 
+-- T-134: one PracticeBall (B) press -> SelfToss.press: give / remove the practice ball, or refuse with a reason.
+local lastPracticePress: number? = nil
+local function pressPracticeBall()
+	local _, root = getHumanoid()
+	local now = GameClock.localNow()
+	local result = SelfToss.press({
+		now = now,
+		lastPressAt = lastPracticePress,
+		active = BallRenderer:IsPracticeActive(),
+		hasRoot = root ~= nil,
+		holdingServe = holdingServe(),
+		ballLive = BallRenderer:IsMatchBallLive(),
+		diving = diving(),
+	})
+	if result == "ignored" then
+		return
+	end
+	lastPracticePress = now
+	if result == "give" then
+		BallRenderer:GivePracticeBall()
+	elseif result == "remove" then
+		st.practiceCharging = false
+		BallRenderer:RemovePracticeBall()
+	else
+		print(`[NET] Practice ball refused: {result}`)
+	end
+end
+
 function ActionController:Start()
 	Net.TouchRejected().OnClientEvent:Connect(onRejected)
 	Net.BallTrajectory().OnClientEvent:Connect(onTrajectory) -- R-100
@@ -1356,6 +1417,12 @@ function ActionController:Start()
 
 	InputController.Changed:Connect(function(action, isDown, tag)
 		resetHitterIfDue() -- R-129: before a release that InputController no longer defers (past untilT)
+		if action == "PracticeBall" then
+			if isDown and tag ~= "forced" then
+				pressPracticeBall() -- T-134
+			end
+			return
+		end
 		if action == "Technique1" then
 			if isDown then
 				requestTechnique(1)
@@ -1415,6 +1482,7 @@ function ActionController:DropAll()
 	blockLean = { side = 0 }
 	diveAt = nil
 	diveSetClientTime = nil
+	BallRenderer:RemovePracticeBall() -- T-134: a new character / the Spectator role ends the practice ball
 end
 
 return ActionController

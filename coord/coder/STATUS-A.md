@@ -1335,3 +1335,46 @@ too much to move through MCP.
   → full); test_all 1997 passed + 101 cached = the plain count (2098), rojo ok. Fingerprint 36c3a331c48f.
 - HUMAN.md: republish line.
 - **Next for A:** T-134 (B self-toss) per the 8:05 PM order, plus the 2-client owed session (T-126 + T-128 item 6) when it can run.
+
+### T-134 — DONE (B self-toss practice ball, client-only; Studio rows run) (Coder A)
+- **Design (Q-073 asks the human to confirm):** the practice ball lives **only on the owner's client**. The game has one server ball
+  (BallService / TouchService / BotService / BallRenderer all assume one), and a client-only ball gives the spec's ownership rules
+  structurally: it never reaches the server, so it can't be the match ball or score, and no other player or bot can touch it (they don't
+  have it). Nothing in `src/server` or the bot modules reads it (a row). **Trade-off:** others don't see it or your hold pose. Q-073 proposes
+  a draw-only relay as part 2 if the human wants that. **Rate limit / malformed payload:** there is no new remote, so no payload exists to
+  malform. The B press has a client rate limit (`SelfToss.PressCooldown` 0.2 s, rows).
+- **Pure rules, new `shared/SelfToss`:** `press` (order: rate limit → a second B removes → refusals `no_character` / `serve_held` /
+  `rally_live` / `diving` → give), `ballLive` (the match path in flight), `charge` (held / `ChargeTime`), `height`
+  (lerp `MinHeight` 8 … `MaxHeight` 22), `build` (straight up from the held ball's palm point, Toss feel, `apexLaunchSpeed`), and `ending`
+  (a rally start wins → our serve hold → respawn → `LandLinger` after landing).
+- **Input:** new action `PracticeBall` (default **B**, label "Practice ball", Controls row, bindable; chat-safe through InputController's
+  typing gate). `InputLogic`: `env.practiceHold`. A ground LMB press starts `practiceCharging` (`PracticeChargeStart`), its release →
+  `PracticeToss` with `practiceTossCharge`. An air press does nothing. A release after the ball went away, a forced release
+  (cancelCharges) or a reset toss nothing. No spike / receive / serve effect while holding. HUD: `GetCharge` → "Toss" (HUDMath.pickCharge).
+- **Client wiring:** BallRenderer owns the practice track (`GivePracticeBall` / `TossPractice` / `PracticeTouch` / `RemovePracticeBall` /
+  `IsPractice*` / `IsMatchBallLive`). It is drawn on the real clock, never pending, the held ball is drawn at the palm, and a **non-nil
+  match path ends it at once** ("rally"; a nil payload only clears the match path under it). ActionController's six touch sends go through
+  `sendTouch` (returns before the send on the practice ball; R-140's flagFlush moved inside it, right before the one FireServer;
+  FlagFlush.spec's wiring row updated to "one site + ≥ 6 sendTouch sites") and `predictTouch` (PracticeTouch vs Predict). Touches on the
+  practice ball use the same builders with error 0. BodyAnimator's live source shows ServeHold for our practice hold. DropAll (new
+  character / Spectator) removes it.
+- **Config / TuneList:** `SelfToss.ChargeTime 0.8`, `MinHeight 8`, `MaxHeight 22`, `LandLinger 1` listed under "Practice balls" (+ the
+  Min ≤ Max pair); `PressCooldown 0.2` unlisted (a rate limit, not feel).
+- **Rows (`tests/SelfToss.spec`, 9):** the gate table, plus a mutation (no rally_live → caught). The match-ball landing at −3…+3 frames
+  ×30/60/144 fps (refused before, given from the landing frame). The rate limit at PressCooldown −3…+3 frames. The charge → height table +
+  the built toss (apex above the hand within 1e-3, no drift, Toss feel). The release at ChargeTime −3…+3 frames ×3 fps (one toss, charge
+  non-decreasing and full from ChargeTime, no touch effect, a second release nothing). Air / gone / forced / reset / no-ball control. The
+  end rules + mutation (rally start ignored → caught) + LandLinger −3…+3 frames. Ownership source rows. Binding + TuneList rows.
+- **Studio (Play Solo, input lock ON then OFF, console clean):** B → held ball at the palm. Tap toss rise **8.24**, full-charge rise
+  **21.92** studs (log apex 8.3 / 22.0). Set on the way down → `Set (practice)` ×2. Running-jump spike → `Spike (practice)` ×2 (one
+  buffered); the 3 whiffs were my injected timing and logged as normal whiffs. Server `BallDebugLaunch` while holding → `removed
+  (rally)`. B in flight → `refused: rally_live`. After the landing → given. B again → removed. A mashed press inside 0.2 s → ignored.
+  `LoadCharacter` while holding → removed, no HeldBall left. Not run: 2 clients (the ball is client-only by design; Q-073).
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (89 s; step 4 local; cache + affected full)`; test_all 178
+  passed + 1936 cached = the plain count (2114), rojo ok. Fingerprint a3a4ea64843c. **After the rebase** onto C's T-130 (161ffe6): every
+  spec passes except `CoordFiles.spec` → `coord/coder/STATUS-C.md: heading doesn't end with (Coder C): ### T-130 — DONE @ (this commit) (Coder
+  C) — …`. That is C's heading in C's file (main is red from 161ffe6, not this commit), so it's **for C** (I don't edit STATUS-C). Pushed with
+  that one known red.
+- HUMAN.md: republish line. No sim hash change (client-only; bots / MatchSim untouched).
+- **Next for A:** T-135 (ball-physics editor) per the 8:05 PM order. The 2-client owed session (T-126 + T-128 item 6) still waits on
+  Clients-and-Servers.
