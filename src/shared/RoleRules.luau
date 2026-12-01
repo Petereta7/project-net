@@ -6,6 +6,8 @@
 -- respawns. Net.OwnerCommand { kind = "role", userId, role } from the owner sets it.
 -- T-120 part A: Net.OwnerCommand { kind = "mark", note? } from the owner marks the moment in the match recording
 -- (the Bug! button); at most one mark per Config.Roles.MarkInterval per sender (markAllowed).
+-- T-132: Net.OwnerCommand { kind = "rolelock", userId, role } from the owner locks a player's position role (role
+-- "S" | "OH" | "MB" | "OPP" | "L", or "none" to unlock); shared/AutoPositions says what a lock does.
 --
 -- The role is what the owner chose. Whether the player is *spectating now* (parked beside the court, every touch /
 -- action / serve / technique refused with `spectator`) also depends on the Bots match:
@@ -26,7 +28,15 @@ export type Role = "Player" | "Spectator"
 
 export type RoleCommand = { kind: "role", userId: number, role: Role }
 export type MarkCommand = { kind: "mark", note: string? }
-export type Command = RoleCommand | MarkCommand
+export type LockRole = "S" | "OH" | "MB" | "OPP" | "L"
+export type LockCommand = { kind: "rolelock", userId: number, role: LockRole? } -- role nil = unlock ("none" on the wire)
+export type Command = RoleCommand | MarkCommand | LockCommand
+
+-- T-132: the lockable roles (= AutoPositions.ROLES, plain strings here so RoleRules stays dependency-free) and the
+-- wire word for "unlock".
+RoleRules.LOCK_ROLES = { "S", "OH", "MB", "OPP", "L" }
+RoleRules.UNLOCK = "none"
+RoleRules.LOCK_ATTRIBUTE = "NetRoleLock" -- Player attribute: the locked role, nil = none (server-set only)
 
 -- The longest Bug! note, in UTF-8 characters (T-120 part A).
 RoleRules.MARK_NOTE_MAX = 80
@@ -43,6 +53,7 @@ end
 local KEYS: { [string]: { [string]: boolean } } = {
 	role = { kind = true, userId = true, role = true },
 	mark = { kind = true, note = true },
+	rolelock = { kind = true, userId = true, role = true },
 }
 local ANY_KEY = { kind = true, userId = true, role = true, note = true }
 
@@ -62,8 +73,9 @@ function RoleRules.parseNote(note: unknown): (boolean, string?)
 end
 
 -- An OwnerCommand payload: the command, or nil and why it was dropped. Exactly { kind = "role", userId, role } (userId
--- a finite integer, role "Player" | "Spectator") or { kind = "mark", note? } (note: parseNote). Anything else (extra
--- keys, other kinds, a metatable) is refused.
+-- a finite integer, role "Player" | "Spectator"), { kind = "mark", note? } (note: parseNote) or T-132's { kind =
+-- "rolelock", userId, role } (role one of LOCK_ROLES or "none"). Anything else (extra keys, other kinds, a metatable)
+-- is refused.
 function RoleRules.parseCommand(payload: unknown): (Command?, string?)
 	if type(payload) ~= "table" then
 		return nil, "not_table"
@@ -97,6 +109,15 @@ function RoleRules.parseCommand(payload: unknown): (Command?, string?)
 	local id = p.userId
 	if type(id) ~= "number" or id ~= id or math.abs(id) == math.huge or id ~= math.floor(id) then
 		return nil, "user_id"
+	end
+	if kind == "rolelock" then
+		if p.role == RoleRules.UNLOCK then
+			return { kind = "rolelock", userId = id, role = nil } :: LockCommand, nil
+		end
+		if type(p.role) ~= "string" or not table.find(RoleRules.LOCK_ROLES, p.role :: string) then
+			return nil, "role"
+		end
+		return { kind = "rolelock", userId = id, role = p.role :: LockRole } :: LockCommand, nil
 	end
 	if not RoleRules.isRole(p.role) then
 		return nil, "role"

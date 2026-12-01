@@ -273,9 +273,24 @@ local function record(scope: Scope, p: Point)
 	end
 end
 
+-- R-162: the side swap (BotService's `swap` event, between rallies): the two sides' maps and off-grid counts change
+-- labels in both scopes, as SideSwap.memory does for the serve memory.
+function HeatMapFeed.exchange(book: Book)
+	for _, scope in { book.match, book.session } do
+		scope.maps = { A = scope.maps.B, B = scope.maps.A }
+		scope.offGrid = { A = scope.offGrid.B, B = scope.offGrid.A }
+	end
+end
+
 -- One event into the book. Returns the teams whose maps changed: both at a `header` (a new match: the match maps
--- start empty), the conceder at a `point`, else none.
+-- start empty) or a `swap` (R-162: the maps change side labels), the conceder at a `point`, else none.
 function HeatMapFeed.feed(book: Book, e: any): { string }
+	if e.ev == "swap" then
+		-- R-162: the teams changed court sides (T-131 2b; the book is keyed by side label): each team's maps move
+		-- with it, so a team's map stays "where the other team scores on us" for the whole match / session
+		HeatMapFeed.exchange(book)
+		return { "A", "B" }
+	end
 	if e.ev == "header" then
 		book.match = newScope(book.cell)
 		book.rally = HeatMapFeed.newRally()

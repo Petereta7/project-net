@@ -174,6 +174,45 @@ return function(test)
 		end
 	)
 
+	test(
+		"R-162: a side swap moves each team's maps with it (match + session) + mutation (no exchange)",
+		function()
+			-- set 1: Team 1 on side A (3 in-grid points on side B, 1 on side A, A's spike out off the grid under A); the swap;
+			-- set 2: Team 2 now on side A scores once on side B (Team 1)
+			local set2 = rally(6, 2, "A", { -3, 10, -15 }, { 25, 0, 14 })
+			local function play(withSwap: boolean): (HeatMapFeed.Book, { string })
+				local book = HeatMapFeed.newBook()
+				feedAll(book, match())
+				local changed = if withSwap
+					then HeatMapFeed.feed(book, { ev = "swap", set = 1, humans = "B" })
+					else {}
+				feedAll(book, set2)
+				return book, changed
+			end
+			local book, changed = play(true)
+			expect.equal(table.concat(changed, ","), "A,B", "both teams' maps are pushed again at the swap")
+			-- Team 1 (side B now): its 1 conceded point of set 1 + the new one; Team 2 (side A now): its 3 of set 1
+			expect.equal(book.match.maps.B.total, 2, "Team 1's match map follows it to side B")
+			expect.equal(book.match.maps.A.total, 3, "Team 2's match map follows it to side A")
+			expect.equal(book.session.maps.B.total, 2, "session too")
+			expect.equal(book.session.maps.A.total, 3, "session too")
+			expect.equal(book.match.offGrid.B.error, 1, "the off-grid count moves with its team")
+			expect.equal(book.match.offGrid.A.error, nil, "nothing of Team 1's left under A")
+			-- a second swap (the swap back after the match) restores the labels
+			HeatMapFeed.feed(book, { ev = "swap", set = 2, humans = "A" })
+			expect.equal(book.match.maps.A.total, 2, "swap back")
+			expect.equal(book.match.maps.B.total, 3, "swap back")
+			-- mutation: no exchange -> Team 1's map (B) mixes Team 2's 3 set-1 points with its own new one (caught)
+			local mutant = play(false)
+			expect.equal(
+				mutant.match.maps.B.total,
+				4,
+				"mutant: the opponents' set-1 history under the humans' label"
+			)
+			expect.truthy(mutant.match.maps.B.total ~= 2, "mutation caught")
+		end
+	)
+
 	test("match vs session: a new header empties the match maps, the session keeps every match", function()
 		local book = HeatMapFeed.newBook()
 		feedAll(book, match())

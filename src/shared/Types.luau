@@ -270,6 +270,12 @@ export type OwnerCommandPayload =
 		kind: "mark",
 		note: string?,
 	}
+	| {
+		-- T-132: the owner locks a player's position role; "none" unlocks (RoleRules.parseCommand)
+		kind: "rolelock",
+		userId: number,
+		role: "S" | "OH" | "MB" | "OPP" | "L" | "none",
+	}
 
 export type OwnerMarkReply = {
 	kind: "marked",

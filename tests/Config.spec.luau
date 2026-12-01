@@ -79,6 +79,8 @@ return function(test)
 				or path == "Anim.IdleBreath.NeckLift"
 				-- T-083: formation spots are signed side-relative coordinates (r < 0 = the team's left)
 				or string.sub(path, 1, 15) == "Bot.Formations."
+				-- T-132: the auto-position spots' r is signed the same way (fractions of the half width)
+				or string.sub(path, 1, 12) == "Match.Spots."
 				-- T-135: the Ball Physics editor's demo contacts are court coordinates and its pitches signed angles
 				or (
 					string.sub(path, 1, 18) == "BallPhysicsEditor."

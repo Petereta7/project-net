@@ -400,6 +400,22 @@ local Config = {
 		MatchEndDuration = 10, -- ARCHITECTURE 4, seconds
 	},
 
+	-- T-132 (human 8:05 PM Nov 30, image "AUTOS"): auto positions. Before every serve each player and bot stands on its
+	-- rotation spot 1-6 (back row 1 / 6 / 5 right to left, front row 2 / 3 / 4; mirrored on the other side by the
+	-- side-relative frame). The serving team's spot 1 is the server behind the baseline. Spots are fractions of the
+	-- court half: x = of Court.halfLength from the net, r = of Court.halfWidth to the team's right when it faces the net.
+	Match = {
+		AutoPositions = true, -- T-132: false = no auto positions (the rally start as before)
+		Spots = { -- T-132 TUNE, by court position (shared/AutoPositions)
+			[1] = { x = 0.7, r = 0.6 },
+			[2] = { x = 0.25, r = 0.6 },
+			[3] = { x = 0.25, r = 0 },
+			[4] = { x = 0.25, r = -0.6 },
+			[5] = { x = 0.7, r = -0.6 },
+			[6] = { x = 0.7, r = 0 },
+		},
+	},
+
 	-- T-122 part 1 (GDD 2b): the owner is always this Roblox account, by its fixed UserId (usernames can change, ids
 	-- can't), in Studio and live. No creator / group-rank / first-player fallback. Identity, not gameplay: not in TuneList.
 	-- UserId resolved 2026-11-30 from users.roblox.com/v1/usernames/users ("Peter3ta" -> 4668090481). Not a secret.

@@ -96,3 +96,19 @@ No server physics, no touches, no score. That is about one more unit. I continue
   (`team, info`; `info.note` = "Called Quick → Medium" or nil) for the caller's team's display. `SetCall.target(side, pos, tempo)` is the
   marker's spot for a human setter, so the marker and the bot's set agree. Validation of the remote (type / rate / team / window) is
   part 1's; `SetCall.valid` checks the tempo string.
+
+### Q-077 — T-132 slice 2: how the auto-position teleport behaves (Coder C, 2026-11-30 23:10 PST)
+- **Context:** slice 1 (pure spot table, rotation, role locks, owner `rolelock` command, roster honouring locks) is in. Slice 2 moves the
+  bodies. T-132 says "teleported … short fade … a player can move freely once the serve is tossed".
+- **Proposed (slice 2, unless told otherwise):**
+  1. **When:** at every rally start (= before every serve, so also at a set start after the swap), after the roster / swap, when
+     `Match.AutoPositions` is on and Bots mode runs. Humans: `PracticeService:Place` at `AutoPositions.slotSpot` (the human server already
+     gets the serve spot from GiveServe). Bots: their body is put on the same spot at rest (no fling), then their existing `base` task walks
+     them to BotBrain.startSpots (the receive W / serving formation) as today. **B** decides later whether the bots' start formation should
+     *be* the auto spots (T-132's "bots read the same spot table"; sim hash may change) — slice 2 changes no planner code and no sim hash.
+  2. **Fade:** a client-side black fade (`Match.FadeTime` 0.25 s in TuneList) on a `NetAutoPosition` event to the moved players only; the
+     server move is instant at the fade's middle-less start (no hold for the fade on the server, so the serve timing is unchanged).
+  3. **Hold until the toss:** players are **not** frozen; they are placed and may walk at once (a frozen character needs the input lock path
+     and adds a new state with exits). If the human wants a hold, it is a later slice: a server-side `canMove` gate released at the toss.
+  4. **Libero:** may serve (FIVB allows one rotation); no special rule. A locked libero replaces the back-row middle bot (slot swap at the
+     rally start, the bot middle respawns in the other middle slot: the existing reconcileRoster path).

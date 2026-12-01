@@ -17,6 +17,9 @@
 --     writes the `mark` event; the owner gets OwnerCommand:FireClient { kind = "marked", recorded } for the toast.
 --     R-120: the server's spacing is MarkInterval - Net.MaxRewind (jitter between the two real clocks), and a refused
 --     mark (that spacing, or the CommandInterval drop) is answered { kind = "marked", recorded = false, reason = "rate_limited" }.
+--   Net.OwnerCommand { kind = "rolelock", userId, role } (T-132): owner only; role "S" | "OH" | "MB" | "OPP" | "L" or
+--     "none". The lock is kept by UserId for the server's lifetime (a rejoin has it again; NetRoleLock attribute);
+--     BotService gives the player a slot of that position family at the next rally start (AutoPositions.assign).
 --   Exits: respawn (CharacterAdded) re-parks a parked player's new character; leaving forgets it.
 --
 -- Owner: OwnerService:IsOwner (T-118 part C, T-122 part 1: Config.Owner.UserId (Peter3ta), or the DebugGate-only SetOwner stand-in).
@@ -24,7 +27,8 @@
 --
 -- Debug bridge (DebugGate): ServerStorage.NetDebug.RoleDebug (BindableFunction (op, a?, b?) -> any):
 --   "set", userId, role     set the role as the owner's menu would (no owner check)
---   "list"                  { { userId, name, role, parked, holdsSlot } } in join order
+--   "list"                  { { userId, name, role, parked, holdsSlot, lock } } in join order
+--   "lock", userId, role    T-132: lock a role ("S" | "OH" | "MB" | "OPP" | "L", "none" = unlock) as the owner would
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -183,6 +187,36 @@ function RoleService:SetRole(player: Player, role: RoleRules.Role, by: string)
 	end
 end
 
+-- T-132: the owner's role locks, by UserId, for the server's lifetime (kept when the player leaves, so a rejoin in
+-- the same server has it again). Mirrored on the player as the NetRoleLock attribute (nil = none) for the owner
+-- window; BotService reads LockOf at every rally start (AutoPositions.assign).
+local locks: { [number]: RoleRules.LockRole } = {}
+
+-- Fired after a lock changes: (userId, role or nil).
+RoleService.LockChanged = Signal.new() :: Signal.Signal<number, RoleRules.LockRole?>
+
+function RoleService:LockOf(userId: number): RoleRules.LockRole?
+	return locks[userId]
+end
+
+function RoleService:SetLock(userId: number, role: RoleRules.LockRole?, by: string)
+	local changed = locks[userId] ~= role
+	if role then
+		locks[userId] = role
+	else
+		locks[userId] = nil
+	end
+	local player = Players:GetPlayerByUserId(userId)
+	if player then
+		player:SetAttribute(RoleRules.LOCK_ATTRIBUTE, role)
+	end
+	if changed then
+		local name = if player then player.Name else tostring(userId)
+		print(`[NET] Role lock: {name} -> {role or "none"} ({by})`)
+		RoleService.LockChanged:Fire(userId, role)
+	end
+end
+
 -- R-120: a refused mark is answered, so the owner's toast says it wasn't saved.
 local function refuseMark(player: Player)
 	local reply: Types.OwnerMarkReply = { kind = "marked", recorded = false, reason = "rate_limited" }
@@ -230,6 +264,10 @@ local function onCommand(player: Player, payload: unknown)
 		print(`[NET] bad_payload OwnerCommand from {player.Name} (no_player {command.userId})`)
 		return
 	end
+	if command.kind == "rolelock" then
+		RoleService:SetLock(target.UserId, command.role, `owner {player.Name}`)
+		return
+	end
 	RoleService:SetRole(target, command.role, `owner {player.Name}`)
 end
 
@@ -240,6 +278,7 @@ local function onJoin(player: Player)
 	if player:GetAttribute(RoleRules.ATTRIBUTE) == nil then
 		player:SetAttribute(RoleRules.ATTRIBUTE, RoleRules.PLAYER) -- new arrivals start as Player
 	end
+	player:SetAttribute(RoleRules.LOCK_ATTRIBUTE, locks[player.UserId]) -- T-132: a rejoin keeps its lock
 	player.CharacterAdded:Connect(function(character: Model)
 		if parked[player] then
 			-- a parked spectator respawns parked: wait for the new root, then stand it at its spot again
@@ -266,6 +305,12 @@ local function debugBridge()
 			assert(RoleRules.isRole(b), `RoleDebug set: role {b}`)
 			RoleService:SetRole(player, b, "RoleDebug")
 			return RoleService:IsSpectating(player)
+		elseif op == "lock" then
+			-- T-132: "lock", userId, role | "none" (as the owner's command; the player may be offline: a rejoin keeps it)
+			assert(type(a) == "number", `RoleDebug lock: userId {a}`)
+			assert(b == RoleRules.UNLOCK or table.find(RoleRules.LOCK_ROLES, b), `RoleDebug lock: role {b}`)
+			RoleService:SetLock(a, if b == RoleRules.UNLOCK then nil else b, "RoleDebug")
+			return RoleService:LockOf(a)
 		elseif op == "list" then
 			local out = {}
 			for _, player in joinOrder do
@@ -275,6 +320,7 @@ local function debugBridge()
 					role = roleOf(player),
 					parked = parked[player] ~= nil,
 					holdsSlot = slotHolder(player),
+					lock = locks[player.UserId],
 				})
 			end
 			return out

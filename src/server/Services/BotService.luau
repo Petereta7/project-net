@@ -105,6 +105,7 @@ local Workspace = game:GetService("Workspace")
 
 local AttackProbe = require(ReplicatedStorage.Shared.AttackProbe)
 local Autopilot = require(ReplicatedStorage.Shared.Autopilot)
+local AutoPositions = require(ReplicatedStorage.Shared.AutoPositions)
 local Avatar = require(ReplicatedStorage.Shared.Avatar)
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
 local BotBrain = require(ReplicatedStorage.Shared.BotBrain)
@@ -639,20 +640,31 @@ local function reconcileRoster(): boolean
 	if not f or teamSize == 0 then
 		return false
 	end
-	local taken: { [number]: boolean } = {}
+	-- T-132: the humans' slots honour the owner's role locks (AutoPositions.assign: a locked player takes a slot of its
+	-- position family, the libero the back-row middle of this rotation; the unlocked keep theirs or take R-056's next)
+	local list: { AutoPositions.Human } = {}
 	for _, e in humans do
-		if e.slot > 0 then
-			taken[e.slot] = true
-		end
+		table.insert(
+			list,
+			{ id = e.player.UserId, slot = e.slot, lock = RoleService:LockOf(e.player.UserId) }
+		)
 	end
+	local slots = AutoPositions.assign(list, teamSize, serverIdx[humanTeam])
+	local taken: { [number]: boolean } = {}
 	local changed = false
 	for _, e in humans do
-		if e.slot == 0 then
-			e.slot = PracticeMath.nextHumanSlot(teamSize, taken)
-			taken[e.slot] = true
+		local slot = slots[e.player.UserId]
+		if slot ~= e.slot then
+			local lock = RoleService:LockOf(e.player.UserId)
+			print(
+				`[NET] Bots: {e.player.Name} plays team A slot {slot}{if e.slot > 0
+					then ` (was {e.slot})`
+					else ""}{if lock then ` (role lock {lock})` else ""}`
+			)
+			e.slot = slot
 			changed = true
-			print(`[NET] Bots: {e.player.Name} plays team A slot {e.slot}`)
 		end
+		taken[e.slot] = true
 	end
 	local mates: { [number]: boolean } = {}
 	for i = #bodies, 1, -1 do

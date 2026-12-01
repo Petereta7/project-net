@@ -1011,3 +1011,40 @@
   the other half (human faces the net, no snap back from root reports), banner, set 2 served by the set-1 receiver from its new side, the
   human's serve spot on side B; `setscore 24 23 {A=1,B=0}` → swap back for set 3; a 2-0 match end → back to side A in the pause; a
   joiner mid set 2 appears on side B at the next rally; 2 clients see the same; lag 0.1 once (the moved root's correction).
+
+### T-132 slice 1 (auto positions server part: spot table, rotation, role locks, owner command, roster) + R-162 — DONE (Coder C)
+- **New pure `src/shared/AutoPositions.luau`:** `spot(side, position, serving)` from **Config `Match.Spots`** (fractions of the court half in
+  BotTeam's side-relative frame: back row 1 / 6 / 5 at x 0.7, front row 2 / 3 / 4 at x 0.25, r ±0.6 / 0; side B = side A turned about the
+  centre), the serving team's 1 = `serveSpot` behind its baseline (BaselineGap) at spot 1's lateral; `position` / `slotAt` (rotation =
+  BotTeam.courtPosition, a side-out is one place clockwise); `slotSpot` (6v6 table; teams under 6 keep their BotBrain.baseSpot; a slot past
+  the team stands with its role slot); `familySlots` (S 1, OH 2/5, MB 3/6, OPP 4, **L = the middle in the back row of this rotation**; small
+  teams by BotTeam.roleFor setter / hitter / def); `assign(humans, n, serverSlot)` — locks first (the one-slot families L / S / OPP before
+  OH / MB, so the libero always gets the back-row middle and a locked MB takes the other), a locked player keeps a family slot it holds,
+  else a free family slot no other human holds, else any free one (bumping); a lock with no free family slot plays unlocked; the unlocked
+  keep their slot or take R-056's `nextHumanSlot`. No lock = exactly PracticeMath.lineup. `Match.AutoPositions = true` (read by slice 2).
+- **Owner command:** `Net.OwnerCommand { kind = "rolelock", userId, role }` (role S / OH / MB / OPP / L or "none"): RoleRules.parseCommand
+  (exact keys, integer id, role list `RoleRules.LOCK_ROLES`), RoleService after the existing rate limit + `OwnerService:IsOwner`
+  (`owner_only` for friends) → `RoleService:SetLock`: kept **by UserId for the server's lifetime** (not cleared on leave: a rejoin gets the
+  `NetRoleLock` attribute back in onJoin), `LockChanged` signal, `LockOf`; RoleDebug `"lock", userId, role` + `lock` in `"list"`.
+  Types.OwnerCommandPayload gains the variant. **For A (owner menu, People tab):** send `{ kind = "rolelock", userId, role }`; read the
+  player's `NetRoleLock` attribute (nil = none) for the current value.
+- **BotService (roster only, no planner code):** `reconcileRoster` takes the humans' slots from `AutoPositions.assign` with
+  `RoleService:LockOf` and `serverIdx[humanTeam]` (every rally start, so a lock / the libero applies at the next rally; a moved human
+  frees its old slot for a Mate and the bot in its new slot leaves — the existing roster path). Log `plays team A slot k (was j) (role lock X)`.
+- **R-162 FIXED:** `HeatMapFeed.exchange(book)` swaps both scopes' maps + off-grid counts; `feed` runs it on the `swap` log event and
+  returns both teams (HeatMapService pushes both maps again). Row: a set-1 feed, the swap, a set-2 point → Team 1's map (now B) = its 1 +
+  1, Team 2's (now A) = its 3, session too, off-grid moves, a second swap restores; **mutation** (no exchange → 4 under B, caught).
+- **Rows (`tests/AutoPositions.spec.luau`, 7):** spot table both sides + rows / order + server spot + small teams; rotation inverses +
+  clockwise side-out + slotSpot; families incl. the libero for all 6 rotations; assign = lineup with no lock (n 1..6, 0..n+1 humans), a
+  4-human MB / S / L / free team over **12 side-outs with the set swap (SideSwap.exchange)**: every lock in family, libero always back row,
+  stable on a second call, + **mutation** (lock ignored → libero in the front row / setter off slot 1, caught); conflicts (two S, a joiner
+  bumps nobody it needn't, a lock bumps an unlocked holder, 8 humans in 6v6); the rolelock payload (5 roles, "none", 13 malformed);
+  source wiring (owner check before SetLock, leave keeps the lock, rejoin attribute, roster via assign). Hand mutations also run:
+  no L/S/OPP-first pass → the 12-rotation row fails; no "held" preference → the conflicts row fails.
+- **Sim:** MatchSim untouched (AutoPositions isn't in the sim; Match.* is read by nobody in it) → bot events unchanged; only the header's
+  configHash moves (new Config keys).
+- **Checks:** `lune run tools/check_all` (full: Config reaches 186 of 201 specs): stylua / selene 0 / 0 / analyze ok, test_all **PASS
+  2097 + 101 cached = 2198** (after the rebase onto c77abeb and the R-162 row), rojo ok; **PASS all 5 (357 s)**.
+- **Studio:** owed (lane A): `RoleDebug("lock", <human>, "S")` → next rally the human plays slot 1 (log line), a Mate in its old slot;
+  "L" → the human swaps middle slots every third side-out; a friend's rolelock → `owner_only`; leave + rejoin → `NetRoleLock` back.
+- **Next:** slice 2 (the teleport, Q-077 proposals), then T-133.
