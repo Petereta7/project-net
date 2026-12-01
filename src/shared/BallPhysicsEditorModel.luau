@@ -17,6 +17,10 @@
 -- * merge(pending, changes): a drag's queued Tune.set requests, one per path, the latest value winning, first-seen order.
 -- * summary(flight, contact): the readout under the sliders (time, distance, speed left, where it lands, in / out).
 -- * resetBatches(paths, isChanged, batch): Reset mode's {reset = path} requests in batches under TuneService's rate limit.
+-- * T-143 slice 2, the handles: handles(mode, flight) (ball / landing / peak / time and where they are), pick (the
+--   handle under a mouse ray), dragTarget (mouse ray -> the solver's target: a floor point, an apex height, a point on
+--   the aim sphere, a flight time), nearestTime (the line's time nearest a ray), rayPlane / raySphere, undoPush /
+--   undoRequests (Ctrl+Z), sections(advanced) (the simple panel vs Advanced), dragNote (the readout's "max").
 
 local BallPhysicsEdit = require("./BallPhysicsEdit")
 local BallSim = require("./BallSim")
@@ -25,6 +29,7 @@ local Court = require("./Court")
 local HitboxEditorModel = require("./HitboxEditorModel")
 local ReplayCam = require("./ReplayCam")
 local Trajectory = require("./Trajectory")
+local TuneList = require("./TuneList")
 
 type Mode = BallPhysicsEdit.Mode
 type Flight = BallPhysicsEdit.Flight
@@ -38,6 +43,13 @@ export type Context = HitboxEditorModel.Context & { otherOpen: boolean }
 local BallPhysicsEditorModel = {}
 
 local C = Config.BallPhysicsEditor
+
+-- pair role of a Tune path ("low" / "high"), for undo's request order
+local pairRole: { [string]: string } = {}
+for _, p in TuneList.Pairs do
+	pairRole[p.low] = "low"
+	pairRole[p.high] = "high"
+end
 
 BallPhysicsEditorModel.VIEWS = table.freeze({ "Baseline", "Behind", "Side" } :: { View })
 
@@ -260,6 +272,294 @@ function BallPhysicsEditorModel.resetBatches(
 		table.insert(out, cur)
 	end
 	return out
+end
+
+-- T-143 slice 2: the handles in the 3D view ---------------------------------------------------------------------
+
+export type HandleName = "landing" | "peak" | "time" | "ball"
+export type Handle = { name: HandleName, pos: Vector3 }
+export type Shot = BallPhysicsEdit.Shot
+
+-- Pick order when two handles overlap under the mouse: the ball first (aim), then landing, peak, time.
+BallPhysicsEditorModel.HANDLES = table.freeze({ "ball", "landing", "peak", "time" } :: { HandleName })
+
+-- Ray (origin + dir x t, t >= 0) onto the plane through `point` with `normal`; nil when parallel or behind.
+function BallPhysicsEditorModel.rayPlane(
+	origin: Vector3,
+	dir: Vector3,
+	point: Vector3,
+	normal: Vector3
+): Vector3?
+	local den = dir:Dot(normal)
+	if math.abs(den) < 1e-6 then
+		return nil
+	end
+	local t = (point - origin):Dot(normal) / den
+	if not (t >= 0) or t == math.huge then
+		return nil
+	end
+	return origin + dir * t
+end
+
+-- The ray's nearest entry into a sphere (t >= 0), nil on a miss. `dir` need not be unit.
+function BallPhysicsEditorModel.raySphere(origin: Vector3, dir: Vector3, center: Vector3, r: number): number?
+	local a = dir:Dot(dir)
+	if not (a > 1e-12) then
+		return nil
+	end
+	local oc = origin - center
+	local b = oc:Dot(dir)
+	local c = oc:Dot(oc) - r * r
+	local disc = b * b - a * c
+	if disc < 0 then
+		return nil
+	end
+	local sq = math.sqrt(disc)
+	local t = (-b - sq) / a
+	if t < 0 then
+		t = (-b + sq) / a
+	end
+	if t < 0 then
+		return nil
+	end
+	return t
+end
+
+-- When the time handle sits: the mode's TimeMark s after the touch, but never past TimeMarkMax of the flight. A fixed
+-- time, not a share of the flight, so after a time drag the handle stays where it was dropped.
+function BallPhysicsEditorModel.timeMark(mode: Mode, flight: Flight): number
+	local t0 = flight.segments[1].startTime
+	return t0 + math.min((C.TimeMark :: any)[mode], C.TimeMarkMax * math.max(flight.landTime - t0, 0))
+end
+
+-- The handles drawn for a flight: ball (the contact), landing (the landing), peak (the first path's highest point;
+-- left out while it is within PeakHideGap of the contact, i.e. a shot leaving level or down), time (TimeMark).
+function BallPhysicsEditorModel.handles(mode: Mode, flight: Flight): { Handle }
+	local contact = BallPhysicsEdit.contact(mode)
+	local out: { Handle } = {
+		{ name = "ball", pos = contact },
+		{ name = "landing", pos = flight.landPos },
+	}
+	local peak = BallPhysicsEdit.peakOf(flight)
+	if (peak - contact).Magnitude > C.PeakHideGap then
+		table.insert(out, { name = "peak", pos = peak })
+	end
+	table.insert(out, {
+		name = "time",
+		pos = BallPhysicsEdit.positionAt(flight, BallPhysicsEditorModel.timeMark(mode, flight)),
+	})
+	return out
+end
+
+-- The handle under a mouse ray: every handle whose centre is within HandlePick of the ray, nearest along the ray;
+-- equal distance -> HANDLES order. nil when none.
+function BallPhysicsEditorModel.pick(handles: { Handle }, origin: Vector3, dir: Vector3): HandleName?
+	local best: HandleName? = nil
+	local bestT = math.huge
+	for _, name in BallPhysicsEditorModel.HANDLES do
+		for _, h in handles do
+			if h.name == name then
+				local t = BallPhysicsEditorModel.raySphere(origin, dir, h.pos, C.HandlePick)
+				if t and t < bestT - 1e-9 then
+					best, bestT = name, t
+				end
+			end
+		end
+	end
+	return best
+end
+
+-- The line's time nearest the ray (closest approach of the ray to each line piece). With `near` (the drag's last
+-- time): walk from the piece at `near` toward the ray to the first local closest approach, if it is within HandlePick
+-- (else the global nearest). A camera in the path's plane (Baseline / Behind at yaw 0) sees an arc edge-on, and one
+-- ray crosses the line twice: the drag stays on its branch. Pass a dense line (TimeLineSamples) so the two crossings
+-- near the fold fall in different pieces.
+function BallPhysicsEditorModel.nearestTime(
+	points: { { t: number, pos: Vector3 } },
+	origin: Vector3,
+	dir: Vector3,
+	near: number?
+): number
+	local u = dir.Unit
+	local ds: { number } = {}
+	local ts: { number } = {}
+	for i = 2, #points do
+		local a, b = points[i - 1], points[i]
+		local ab = b.pos - a.pos
+		local len2 = ab:Dot(ab)
+		-- closest points of the two lines, the piece's share clamped to [0, 1], then the ray's own projection
+		local w = 0
+		if len2 > 1e-12 then
+			local abu = ab / math.sqrt(len2)
+			local d = u:Dot(abu)
+			local r = a.pos - origin
+			local den = 1 - d * d
+			local sPiece = if den > 1e-9 then (d * r:Dot(u) - r:Dot(abu)) / den else -r:Dot(abu)
+			w = math.clamp(sPiece / math.sqrt(len2), 0, 1)
+		end
+		local p = a.pos + ab * w
+		local s = math.max((p - origin):Dot(u), 0)
+		table.insert(ds, (origin + u * s - p).Magnitude)
+		table.insert(ts, a.t + (b.t - a.t) * w)
+	end
+	if #ds == 0 then
+		return points[1].t
+	end
+	local bestI = 1
+	for i = 2, #ds do
+		if ds[i] < ds[bestI] then
+			bestI = i
+		end
+	end
+	if near then
+		-- follow the line from the piece at `near` downhill (toward the ray) to the first local closest approach
+		local i = #ts
+		for k = 1, #ts do
+			if ts[k] >= near then
+				i = k
+				break
+			end
+		end
+		while true do
+			if i > 1 and ds[i - 1] < ds[i] then
+				i -= 1
+			elseif i < #ds and ds[i + 1] < ds[i] then
+				i += 1
+			else
+				break
+			end
+		end
+		if ds[i] <= C.HandlePick then
+			return ts[i]
+		end
+	end
+	return ts[bestI]
+end
+
+export type Target = { point: Vector3?, apexY: number?, landTime: number?, lineT: number? }
+
+-- Where a handle drag points, from the mouse ray (`look` = the camera's look vector):
+--   landing: the ray on the horizontal plane at the landing's height -> a floor point;
+--   peak: the ray on the vertical plane through the peak facing the camera -> its height (apexY);
+--   ball: the ray on the BallHandleRadius sphere around the contact, or (a miss) the ray's closest point pushed onto it;
+--   time: the line's point nearest the ray at time t' -> the flight time that puts the ball there at the mark,
+--     landTime x mark / t' (exact for Speed x k, Drop x k^2 without drag).
+-- `flight` / `line` are the flight and a dense line (path(flight, TimeLineSamples)) when the drag began; `prev` = the drag's last target (the time
+-- handle keeps its branch of the line through it). nil when the ray can't say (parallel plane).
+function BallPhysicsEditorModel.dragTarget(
+	name: HandleName,
+	mode: Mode,
+	flight: Flight,
+	line: { { t: number, pos: Vector3 } },
+	origin: Vector3,
+	dir: Vector3,
+	look: Vector3,
+	prev: Target?
+): Target?
+	if name == "landing" then
+		local p = BallPhysicsEditorModel.rayPlane(origin, dir, flight.landPos, Vector3.yAxis)
+		return if p then { point = Vector3.new(p.X, 0, p.Z) } else nil
+	elseif name == "peak" then
+		local peak = BallPhysicsEdit.peakOf(flight)
+		local n = Vector3.new(look.X, 0, look.Z)
+		if n.Magnitude < 1e-6 then
+			n = Vector3.new(dir.X, 0, dir.Z)
+		end
+		if n.Magnitude < 1e-6 then
+			return nil
+		end
+		local p = BallPhysicsEditorModel.rayPlane(origin, dir, peak, n.Unit)
+		return if p then { apexY = p.Y } else nil
+	elseif name == "ball" then
+		local c = BallPhysicsEdit.contact(mode)
+		local r = C.BallHandleRadius
+		local t = BallPhysicsEditorModel.raySphere(origin, dir, c, r)
+		local p: Vector3
+		if t then
+			p = origin + dir * t
+		else
+			local u = dir.Unit
+			local q = origin + u * math.max((c - origin):Dot(u), 0)
+			local off = q - c
+			if off.Magnitude < 1e-9 then
+				return nil
+			end
+			p = c + off.Unit * r
+		end
+		return { point = p }
+	end
+	local t0 = flight.segments[1].startTime
+	local mark = BallPhysicsEditorModel.timeMark(mode, flight) - t0
+	local span = flight.landTime - t0
+	if not (mark > 0) or not (span > 0) then
+		return nil
+	end
+	local near = if prev and prev.lineT then prev.lineT else t0 + mark
+	local lineT = BallPhysicsEditorModel.nearestTime(line, origin, dir, near)
+	local at = math.clamp(lineT - t0, 0.05 * span, span)
+	return { landTime = span * mark / at, lineT = lineT }
+end
+
+-- Undo (Ctrl+Z): each drag pushes what it changed, as it was before the drag.
+export type UndoEntry = { mode: Mode, shot: Shot, before: { [string]: number } }
+
+-- The stack with `entry` on top, at most `depth` deep (the oldest falls off). `shot` is the demo aim before the drag
+-- (the ball handle changes only that, so its entry has an empty `before`).
+function BallPhysicsEditorModel.undoPush(stack: { UndoEntry }, entry: UndoEntry, depth: number): { UndoEntry }
+	local out = table.clone(stack)
+	table.insert(out, entry)
+	while #out > math.max(1, math.floor(depth)) do
+		table.remove(out, 1)
+	end
+	return out
+end
+
+-- The requests that undo `entry`: a path back at its default -> {reset = path}, else {path, value}. Order: as
+-- BallPhysicsEdit.changes does, so TuneService's pair clamp (Tune.set) never cuts a value: a pair moving up sends its
+-- high side first, moving down its low side first; the rest by path name.
+function BallPhysicsEditorModel.undoRequests(
+	entry: UndoEntry,
+	defaultOf: (string) -> number?,
+	current: (string) -> number
+): { { [string]: any } }
+	local paths: { string } = {}
+	for p in entry.before do
+		table.insert(paths, p)
+	end
+	table.sort(paths)
+	local first: { { [string]: any } } = {}
+	local rest: { { [string]: any } } = {}
+	for _, p in paths do
+		local v = entry.before[p]
+		local r = if defaultOf(p) == v then { reset = p } else { path = p, value = v }
+		local role = pairRole[p]
+		local up = v >= current(p)
+		if (up and role == "high") or (not up and role == "low") then
+			table.insert(first, r)
+		else
+			table.insert(rest, r)
+		end
+	end
+	for _, r in rest do
+		table.insert(first, r)
+	end
+	return first
+end
+
+-- The panel's sections (T-143: the simple panel = mode / view / readout / Reset / Export; the aim bars and BALL
+-- sliders live under Advanced, kept for exact values).
+export type Sections = { aim: boolean, sliders: boolean, rows: boolean, handlesHint: boolean }
+
+function BallPhysicsEditorModel.sections(advanced: boolean): Sections
+	return { aim = advanced, sliders = advanced, rows = advanced, handlesHint = true }
+end
+
+-- The readout's drag line: the handle being dragged and "max" when its target was out of reach.
+function BallPhysicsEditorModel.dragNote(name: HandleName?, reached: boolean): string
+	if not name then
+		return ""
+	end
+	return if reached then `\nDragging {name}` else `\nDragging {name} · max`
 end
 
 table.freeze(BallPhysicsEditorModel)

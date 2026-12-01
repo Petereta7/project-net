@@ -24,13 +24,25 @@
 --   request); the mode's simple sliders (x default; a drag sends BallPhysicsEdit.changes, merged, at most every
 --   Config.BallPhysicsEditor.Flush s); the readout; Advanced shows every path of the mode (BallPhysicsEdit.advanced)
 --   with -/+ and a value box; Reset mode; Export.
+-- * Handles (T-143 slice 2, human 11:10 AM PST Dec 1: "drag the ball as well and adjust the physics that way"): four
+--   spheres in the 3D view (BallPhysicsEditorModel.handles): the ball at the contact (aim: BallPhysicsEdit.aimFromDrag,
+--   no Tune change), the landing (solveLanding: yaw + Speed / Distance), the peak (solvePeakAndLanding), the time mark
+--   (solveTime, A-135: Speed x k + Drop x k^2, Receive: Drop). Hover highlights; a left drag maps the mouse ray to a
+--   target (dragTarget) and solves at most every DragSolveEvery s, the line follows the solve; the values go through
+--   the same merged / throttled TuneRequest path as the sliders, and once more on release. Ctrl+Z undoes the last drag
+--   (values + demo aim; UndoDepth deep). The simple panel = handles hint, mode / view, readout ("max" when a drag is
+--   out of reach), Reset / Export; the aim bars and BALL sliders show with Advanced (sections). Real mouse / keys do
+--   nothing under the input lock; the bridge drives drags by world point.
 --
 -- Debug bridge (Studio only): ReplicatedStorage.NetDebugClient.BallPhysicsDebug BindableFunction (command, a, b, c):
 --   ("toggle") / ("escape") -> open; ("open") -> open; ("mode", m) -> mode; ("aim", yaw, pitch, power?) -> {yaw, pitch,
 --   power}; ("view", v) -> view; ("slider", key, value) -> the changes sent; ("sliders") -> {key = value};
 --   ("advanced", on) -> on; ("reset") -> requests sent; ("export") -> text; ("flight") -> {landTime, landPos, events,
 --   summary}; ("line") -> {points = n, first, last}; ("demo") -> {phase, ball, pose, root, loop}; ("state") -> {open,
---   mode, anchored, external, menuOpen, controlsBlocked}; ("camera") -> the camera CFrame.
+--   mode, anchored, external, menuOpen, controlsBlocked}; ("camera") -> the camera CFrame; ("handles") -> {name = pos};
+--   ("pick", point) -> the handle a camera ray through `point` picks; ("drag", handle, point, release?) -> one drag
+--   step (ray from the camera through `point`, solved now; released unless release == false) -> {reached, values, yaw,
+--   pitch, landPos, landTime, apex, undo}; ("undo") -> {requests, depth, yaw, pitch}.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -80,6 +92,13 @@ local MARKER_IN = Color3.fromRGB(70, 220, 110)
 local MARKER_OUT = Color3.fromRGB(230, 70, 70)
 local STAND_IN_STEP = "NetBallPhysicsStandIn"
 local EXPECT_FOR = 1 -- s a sent value is trusted over Tune while the server's echo is on its way
+local HANDLE_COLOR: { [string]: Color3 } = {
+	ball = Color3.fromRGB(255, 255, 255),
+	landing = Color3.fromRGB(70, 220, 110),
+	peak = Color3.fromRGB(90, 170, 255),
+	time = Color3.fromRGB(255, 140, 60),
+}
+local HANDLE_HOVER = Color3.fromRGB(255, 80, 220)
 
 local player = Players.LocalPlayer
 local allowed = false
@@ -122,6 +141,26 @@ local sliderFrame: Frame? = nil
 local advFrame: ScrollingFrame? = nil
 type Row = { path: string, frame: Frame, box: TextBox, default: TextLabel }
 local rows: { Row } = {}
+-- T-143 slice 2: the handles (one table, so the controller stays far under the 200-local limit)
+type HandleDrag = {
+	name: BallPhysicsEditorModel.HandleName,
+	mode: Mode,
+	flight: BallPhysicsEdit.Flight, -- the flight and line when the drag began (the time handle reads them)
+	line: { { t: number, pos: Vector3 } },
+	shot: BallPhysicsEdit.Shot, -- the demo aim before the drag (undo)
+	before: { [string]: number }, -- every slider path of the mode before the drag (undo keeps the changed ones)
+	target: BallPhysicsEditorModel.Target?,
+	solved: boolean, -- the last target has been solved
+	lastSolve: number,
+}
+local H = {
+	parts = {} :: { [string]: Part },
+	hover = nil :: BallPhysicsEditorModel.HandleName?,
+	drag = nil :: HandleDrag?,
+	undo = {} :: { BallPhysicsEditorModel.UndoEntry },
+	reached = true,
+	sections = {} :: { [string]: { GuiObject } }, -- "aim" / "sliders": the frames Advanced shows / hides
+}
 
 for _, m in BallPhysicsEdit.MODES do
 	pitchOf[m] = (C.DefaultPitch :: any)[m]
@@ -238,6 +277,13 @@ local function ensureWorld()
 	m.Size = Vector3.new(0.1, 3, 3)
 	m.Transparency = 0.3
 	marker = m
+	H.parts = {}
+	for _, name in BallPhysicsEditorModel.HANDLES do
+		local h = worldPart(`Handle_{name}`, Enum.PartType.Ball, HANDLE_COLOR[name])
+		h.Size = Vector3.one * C.HandleSize
+		h.Transparency = 0.35
+		H.parts[name] = h
+	end
 end
 
 local function drawLine()
@@ -266,9 +312,35 @@ local function drawLine()
 	end
 end
 
+-- The values sent but not yet echoed (liveGet's), as a Tune.withOverrides layer, so the line, the solves and the
+-- readout agree with the sliders while the echo is on its way.
+local function liveLayer(): { [string]: number }
+	local out: { [string]: number } = {}
+	local now = os.clock()
+	for path, e in expected do
+		if now - e.at < EXPECT_FOR then
+			out[path] = e.v
+		end
+	end
+	return out
+end
+
+local function withLive<T...>(fn: () -> T...): T...
+	local layer = liveLayer()
+	if next(layer) == nil then
+		return fn()
+	end
+	local ok = pcall(Tune.withOverrides, layer, function() end)
+	if not ok then -- a layer Tune refuses (never expected: values come from BallPhysicsEdit.changes)
+		return fn()
+	end
+	return Tune.withOverrides(layer, fn)
+end
+
 local function recompute()
-	local shot = BallPhysicsEdit.demoShot(mode, yaw, pitchOf[mode], power)
-	local f = BallPhysicsEdit.flight(shot)
+	local f = withLive(function()
+		return BallPhysicsEdit.flight(BallPhysicsEdit.demoShot(mode, yaw, pitchOf[mode], power))
+	end)
 	flight = f
 	incoming = BallPhysicsEditorModel.incoming(mode)
 	linePoints = BallPhysicsEdit.path(f)
@@ -342,9 +414,17 @@ local function refresh()
 	if advFrame then
 		advFrame.Visible = showAdvanced
 	end
+	local sections = BallPhysicsEditorModel.sections(showAdvanced)
+	for key, list in H.sections do
+		for _, g in list do
+			g.Visible = (sections :: any)[key] == true
+		end
+	end
 	local f = flight
 	if readout and f then
+		local d = H.drag
 		readout.Text = BallPhysicsEditorModel.summary(f, BallPhysicsEdit.contact(mode)).text
+			.. BallPhysicsEditorModel.dragNote(if d then d.name else nil, H.reached)
 	end
 	if exportBox and exportBox.Visible then
 		local lines = BallPhysicsEdit.exportText(Tune.exportLines())
@@ -575,6 +655,199 @@ local function showExport(): string
 	return t
 end
 
+-- Handles (T-143 slice 2) --------------------------------------------------------------------------------------------
+
+local function curShot(): BallPhysicsEdit.Shot
+	return { yaw = yaw, pitch = pitchOf[mode], charge = power }
+end
+
+-- Every slider path of the mode as the sliders read it now.
+local function sliderSnapshot(m: Mode): { [string]: number }
+	local out: { [string]: number } = {}
+	for _, sl in BallPhysicsEdit.sliders(m) do
+		for _, path in sl.paths do
+			out[path] = liveGet(path)
+		end
+	end
+	return out
+end
+
+local function applySolve(sol: BallPhysicsEdit.Solve)
+	yaw = sol.shot.yaw
+	pitchOf[mode] = sol.shot.pitch
+	power = sol.shot.charge
+	pending = BallPhysicsEditorModel.merge(pending, sol.changes)
+	local now = os.clock()
+	for _, c in sol.changes do
+		expected[c.path] = { v = c.value, at = now }
+	end
+	H.reached = sol.reached
+	flight = sol.flight
+	linePoints = BallPhysicsEdit.path(sol.flight)
+	dirty = false
+	drawLine()
+end
+
+-- Solve the drag's current target (a no-op once solved). The ball handle moves only the demo aim.
+local function solveDrag(d: HandleDrag)
+	local target = d.target
+	if not target or d.solved then
+		return
+	end
+	d.solved = true
+	d.lastSolve = os.clock()
+	local shot = curShot()
+	local opts: BallPhysicsEdit.SolveOpts = { get = liveGet }
+	if d.name == "ball" then
+		local y, p = BallPhysicsEdit.aimFromDrag(mode, target.point :: Vector3, yaw, pitchOf[mode])
+		yaw, pitchOf[mode] = y, p
+		H.reached = true
+		dirty = true
+		return
+	end
+	local sol = withLive(function(): BallPhysicsEdit.Solve
+		if d.name == "landing" then
+			return BallPhysicsEdit.solveLanding(mode, shot, target.point :: Vector3, opts)
+		elseif d.name == "peak" then
+			local along = BallPhysicsEdit.alongDistance(mode, shot.yaw, d.flight.landPos)
+			return BallPhysicsEdit.solvePeakAndLanding(mode, shot, along, target.apexY :: number, opts)
+		end
+		return BallPhysicsEdit.solveTime(mode, shot, target.landTime :: number, opts)
+	end)
+	applySolve(sol)
+end
+
+local function beginHandleDrag(name: BallPhysicsEditorModel.HandleName): boolean
+	if dirty or not flight then
+		recompute()
+	end
+	local f = flight
+	if not f then
+		return false
+	end
+	H.drag = {
+		name = name,
+		mode = mode,
+		flight = f,
+		line = BallPhysicsEdit.path(f, C.TimeLineSamples),
+		shot = curShot(),
+		before = sliderSnapshot(mode),
+		target = nil,
+		solved = true,
+		lastSolve = -math.huge,
+	}
+	H.reached = true
+	return true
+end
+
+-- The mouse moved during a drag: a new target, solved at most every DragSolveEvery s (`now` forces it).
+local function moveHandleDrag(origin: Vector3, dir: Vector3, look: Vector3, now: boolean?)
+	local d = H.drag
+	if not d then
+		return
+	end
+	local t = BallPhysicsEditorModel.dragTarget(d.name, mode, d.flight, d.line, origin, dir, look, d.target)
+	if not t then
+		return
+	end
+	d.target = t
+	d.solved = false
+	if now or os.clock() - d.lastSolve >= C.DragSolveEvery then
+		solveDrag(d)
+	end
+	refresh()
+end
+
+local function endHandleDrag()
+	local d = H.drag
+	if not d then
+		return
+	end
+	solveDrag(d)
+	H.drag = nil
+	flush(true)
+	local before: { [string]: number } = {}
+	for path, v in d.before do
+		if liveGet(path) ~= v then
+			before[path] = v
+		end
+	end
+	local s = curShot()
+	local moved = s.yaw ~= d.shot.yaw or s.pitch ~= d.shot.pitch or s.charge ~= d.shot.charge
+	if next(before) ~= nil or moved then
+		H.undo = BallPhysicsEditorModel.undoPush(
+			H.undo,
+			{ mode = d.mode, shot = d.shot, before = before },
+			C.UndoDepth
+		)
+	end
+	refresh()
+end
+
+-- Ctrl+Z: put the last drag's values and demo aim back. Returns the requests sent (nil: nothing to undo).
+local function undo(): { { [string]: any } }?
+	if H.drag then
+		endHandleDrag()
+	end
+	local entry = table.remove(H.undo)
+	if not entry then
+		return nil
+	end
+	local reqs = BallPhysicsEditorModel.undoRequests(entry, Tune.default, liveGet)
+	local now = os.clock()
+	for _, r in reqs do
+		local path = r.path or r.reset
+		expected[path] = { v = r.value or (Tune.default(path) :: number), at = now }
+		request(r)
+	end
+	yaw = entry.shot.yaw
+	pitchOf[entry.mode] = entry.shot.pitch
+	power = entry.shot.charge
+	H.reached = true
+	dirty = true
+	refresh()
+	return reqs
+end
+
+local function drawHandles()
+	local f = flight
+	if not f then
+		return
+	end
+	local seen: { [string]: boolean } = {}
+	local d = H.drag
+	for _, h in BallPhysicsEditorModel.handles(mode, f) do
+		local part = H.parts[h.name]
+		if part then
+			seen[h.name] = true
+			part.CFrame = CFrame.new(h.pos)
+			local hot = (d and d.name == h.name) or (not d and H.hover == h.name)
+			part.Color = if hot then HANDLE_HOVER else HANDLE_COLOR[h.name]
+			part.Transparency = if hot then 0 else 0.35
+		end
+	end
+	for name, part in H.parts do
+		if not seen[name] then
+			part.Transparency = 1
+		end
+	end
+end
+
+-- The handle under the real mouse (hover), skipped while the input lock is on, the RMB looks or the mouse is on the panel.
+local function hoverStep(camera: Camera)
+	local f = flight
+	if H.drag or not f or InputController:IsInputLocked() or ChatFocus.typing() then
+		return
+	end
+	if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+		H.hover = nil
+		return
+	end
+	local m = UserInputService:GetMouseLocation()
+	local ray = camera:ViewportPointToRay(m.X, m.Y)
+	H.hover = BallPhysicsEditorModel.pick(BallPhysicsEditorModel.handles(mode, f), ray.Origin, ray.Direction)
+end
+
 local enter: () -> ()
 local handle: (event: any) -> ()
 
@@ -592,6 +865,7 @@ local function placeStandIn()
 end
 
 local function setMode(m: Mode)
+	endHandleDrag()
 	mode = m
 	dirty = true
 	loopStart = os.clock()
@@ -676,39 +950,51 @@ local function build(): ScreenGui
 	ab.Position = UDim2.new(0.5, 2, 0, 1)
 	advButton = ab
 	text(
+		" Drag the handles: white ball = aim · green = landing · blue = peak · orange = timing (drag it from the Side view) · Ctrl+Z undo",
+		UDim2.new(1, 0, 0, 28),
+		root,
+		{ TextColor3 = TEXT, TextSize = 11, TextWrapped = true, LayoutOrder = 6 }
+	)
+	local aimHead = text(
 		" AIM (the demo player's look)",
 		UDim2.new(1, 0, 0, 16),
 		root,
-		{ TextColor3 = TEXT, LayoutOrder = 6 }
+		{ TextColor3 = TEXT, LayoutOrder = 7 }
 	)
 	local aim = make("Frame", {
 		Size = UDim2.fromScale(1, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
-		LayoutOrder = 7,
+		LayoutOrder = 8,
 	}, root) :: Frame
 	make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 1) }, aim)
 	buildBar(aim, 1, "aim", "Yaw", "Left / right")
 	buildBar(aim, 2, "aim", "Pitch", "Up / down")
 	buildBar(aim, 3, "aim", "Power", "Power")
-	text(" BALL (x the normal value)", UDim2.new(1, 0, 0, 16), root, { TextColor3 = TEXT, LayoutOrder = 8 })
+	local ballHead = text(
+		" BALL (x the normal value)",
+		UDim2.new(1, 0, 0, 16),
+		root,
+		{ TextColor3 = TEXT, LayoutOrder = 9 }
+	)
 	local sf = make("Frame", {
 		Size = UDim2.fromScale(1, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
-		LayoutOrder = 9,
+		LayoutOrder = 10,
 	}, root) :: Frame
 	make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 1) }, sf)
 	sliderFrame = sf
-	readout = text("", UDim2.new(1, 0, 0, 32), root, {
+	H.sections = { aim = { aimHead, aim }, sliders = { ballHead, sf } }
+	readout = text("", UDim2.new(1, 0, 0, 46), root, {
 		TextColor3 = TEXT,
 		TextWrapped = true,
 		TextYAlignment = Enum.TextYAlignment.Top,
-		LayoutOrder = 10,
+		LayoutOrder = 11,
 	})
 	local footer = make(
 		"Frame",
-		{ Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, LayoutOrder = 11 },
+		{ Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, LayoutOrder = 12 },
 		root
 	) :: Frame
 	button("Reset mode", UDim2.new(0.5, -2, 1, -2), footer, function()
@@ -732,7 +1018,7 @@ local function build(): ScreenGui
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		Visible = false,
-		LayoutOrder = 12,
+		LayoutOrder = 13,
 	}, root) :: ScrollingFrame
 	make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 1) }, af)
 	advFrame = af
@@ -759,6 +1045,11 @@ end
 -- Per frame -----------------------------------------------------------------------------------------------------------
 
 local function demoStep()
+	local hd = H.drag
+	if hd and not hd.solved and os.clock() - hd.lastSolve >= C.DragSolveEvery then
+		solveDrag(hd) -- the mouse stopped between two solves: catch up on its last target
+		refresh()
+	end
 	if dirty then
 		recompute()
 		refresh()
@@ -783,6 +1074,8 @@ local function cameraStep(camera: Camera, dt: number)
 		return
 	end
 	demoStep()
+	hoverStep(camera)
+	drawHandles()
 	local realInput = not InputController:IsInputLocked() and not ChatFocus.typing()
 	local looking = realInput and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
 	UserInputService.MouseBehavior = if looking
@@ -849,6 +1142,8 @@ enter = function()
 end
 
 local function exit(why: string)
+	endHandleDrag()
+	H.hover = nil
 	open = false
 	dragging = nil
 	flush(true)
@@ -1004,9 +1299,61 @@ local function bridge()
 			}
 		elseif command == "camera" then
 			return Workspace.CurrentCamera.CFrame
+		elseif command == "handles" then
+			if dirty or not flight then
+				recompute()
+			end
+			local out: { [string]: Vector3 } = {}
+			for _, h in BallPhysicsEditorModel.handles(mode, flight :: BallPhysicsEdit.Flight) do
+				out[h.name] = h.pos
+			end
+			return out
+		elseif command == "pick" and typeof(a) == "Vector3" then
+			-- the handle a mouse ray from the camera through world point `a` picks
+			if dirty or not flight then
+				recompute()
+			end
+			local camPos = Workspace.CurrentCamera.CFrame.Position
+			return BallPhysicsEditorModel.pick(
+				BallPhysicsEditorModel.handles(mode, flight :: BallPhysicsEdit.Flight),
+				camPos,
+				(a :: Vector3) - camPos
+			)
+		elseif
+			command == "drag"
+			and (a == "ball" or a == "landing" or a == "peak" or a == "time")
+			and typeof(b) == "Vector3"
+		then
+			-- a whole drag as the mouse does it: the ray from the camera through world point `b`; released unless c == false
+			if not H.drag then
+				beginHandleDrag(a :: BallPhysicsEditorModel.HandleName)
+			end
+			local camera = Workspace.CurrentCamera
+			local camPos = camera.CFrame.Position
+			moveHandleDrag(camPos, (b :: Vector3) - camPos, camera.CFrame.LookVector, true)
+			if c ~= false then
+				endHandleDrag()
+			end
+			if dirty or not flight then
+				recompute()
+			end
+			local f = flight :: BallPhysicsEdit.Flight
+			return {
+				reached = H.reached,
+				values = BallPhysicsEdit.read(mode, liveGet),
+				yaw = yaw,
+				pitch = pitchOf[mode],
+				landPos = f.landPos,
+				landTime = f.landTime,
+				apex = BallPhysicsEdit.peakOf(f),
+				undo = #H.undo,
+			}
+		elseif command == "undo" then
+			local reqs = undo()
+			return { requests = reqs, depth = #H.undo, yaw = yaw, pitch = pitchOf[mode] }
 		end
 		error(
-			'BallPhysicsDebug("toggle" | "escape" | "open" | "mode", m | "aim", yaw, pitch, power | "view", v | "slider", key, value | "sliders" | "advanced", on | "reset" | "export" | "flight" | "line" | "demo" | "state" | "camera")'
+			'BallPhysicsDebug("toggle" | "escape" | "open" | "mode", m | "aim", yaw, pitch, power | "view", v | "slider", key, value | "sliders" | "advanced", on | "reset" | "export" | "flight" | "line" | "demo" | "state" | "camera" | "handles" | "pick", point | "drag", handle, point, release? | "undo")'
 		)
 	end
 	fn.Parent = folder
@@ -1038,12 +1385,53 @@ function BallPhysicsController:Start()
 			refresh()
 		end
 	end)
-	UserInputService.InputBegan:Connect(function(input: InputObject)
+	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 		if input.KeyCode == Enum.KeyCode.Escape and open and not ChatFocus.typing() then
 			handle("escape")
+			return
+		end
+		-- T-143: real mouse / keys only (the input lock keeps the human's input out of a test; the bridge drives it)
+		if not open or not cam or InputController:IsInputLocked() or ChatFocus.typing() then
+			return
+		end
+		if
+			input.KeyCode == Enum.KeyCode.Z
+			and (
+				UserInputService:IsKeyDown(Enum.KeyCode.LeftControl)
+				or UserInputService:IsKeyDown(Enum.KeyCode.RightControl)
+			)
+		then
+			undo()
+		elseif
+			input.UserInputType == Enum.UserInputType.MouseButton1
+			and not gameProcessed
+			and not H.drag
+		then
+			local f = flight
+			local camera = Workspace.CurrentCamera
+			if f then
+				local ray = camera:ScreenPointToRay(input.Position.X, input.Position.Y)
+				local name = BallPhysicsEditorModel.pick(
+					BallPhysicsEditorModel.handles(mode, f),
+					ray.Origin,
+					ray.Direction
+				)
+				if name then
+					beginHandleDrag(name :: BallPhysicsEditorModel.HandleName)
+				end
+			end
 		end
 	end)
 	UserInputService.InputChanged:Connect(function(input: InputObject, gameProcessed: boolean)
+		if H.drag and input.UserInputType == Enum.UserInputType.MouseMovement then
+			if InputController:IsInputLocked() then
+				return
+			end
+			local camera = Workspace.CurrentCamera
+			local ray = camera:ScreenPointToRay(input.Position.X, input.Position.Y)
+			moveHandleDrag(ray.Origin, ray.Direction, camera.CFrame.LookVector)
+			return
+		end
 		local d = dragging
 		if d and input.UserInputType == Enum.UserInputType.MouseMovement then
 			for _, b in bars do
@@ -1064,6 +1452,10 @@ function BallPhysicsController:Start()
 		end
 	end)
 	UserInputService.InputEnded:Connect(function(input: InputObject)
+		if H.drag and input.UserInputType == Enum.UserInputType.MouseButton1 then
+			endHandleDrag()
+			return
+		end
 		if dragging and input.UserInputType == Enum.UserInputType.MouseButton1 then
 			dragging = nil
 			flush(true)

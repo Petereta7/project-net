@@ -510,8 +510,20 @@ local Config = {
 		SolveSamples = 32, -- multipliers scanned across a slider's range before a drag's bisection
 		SolveIterations = 48, -- bisection halvings of a drag's solve (range / 2^48: far below 0.1 stud)
 		SolveTolerance = 0.01, -- studs: a solve further than this from its target is "out of reach" (a jump, e.g. the net)
+		SecantIterations = 10, -- T-143 slice 2: secant steps from the current value before the full scan
+		SecantStep = 0.01, -- ... its first step, as a share of the range
 		PeakPitchMin = 5, -- degrees: a Spike / Set peak drag tries launch pitches from this ...
 		PeakPitchMax = 85, -- degrees: ... to this (a peak needs an upward launch)
+		-- T-143 slice 2 (the handles in the 3D view; tool settings, not gameplay):
+		HandleSize = 1.4, -- studs: a drawn handle's diameter
+		HandlePick = 1.2, -- studs: a mouse ray this close to a handle's centre picks it
+		BallHandleRadius = 5, -- studs: the ball handle drags on a sphere this far around the contact
+		TimeMark = { Spike = 0.2, Set = 0.6, Receive = 0.6 }, -- s after the touch: where the time handle sits on the line (a spike flies ~0.4 s) ...
+		TimeMarkMax = 0.8, -- ... but never later than this fraction of the flight
+		TimeLineSamples = 400, -- points on the line a time-handle drag follows (dense: an arc seen edge-on folds)
+		PeakHideGap = 1.5, -- studs: no peak handle while the peak is this close to the contact (a shot leaving level / down)
+		DragSolveEvery = 0.1, -- s between a handle drag's solves while the mouse moves (and one more on release)
+		UndoDepth = 20, -- Ctrl+Z remembers this many drags
 	},
 
 	Practice = {

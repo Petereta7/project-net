@@ -3058,3 +3058,49 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   2384 = the plain count. Main is unchanged by A-134. This commit is coord files only (Q-092 + this entry).
 - **Studio:** none (offline; Rojo is down). The suspect-1 Studio before / after stays in the parked batch.
 - **Next for A:** T-143 slice 2 (offline) while Q-092 waits.
+
+### T-143 slice 2 — DONE (Coder A)
+- **Handles in the 3D view (`BallPhysicsController`):** four spheres. White = the ball at the contact (aim, `aimFromDrag`, no Tune change).
+  Green = the landing (`solveLanding`). Blue = the peak (`solvePeakAndLanding`; not drawn while the peak is within `PeakHideGap` of the
+  contact, e.g. the default spike, which leaves downward). Orange = the time mark (new `solveTime`, A-135). Hovering highlights a handle.
+  A left drag turns the mouse ray into a target (`dragTarget`) and solves at most every `DragSolveEvery` 0.1 s, plus once on release.
+  The line follows the solve. Values go out through the existing merged / throttled TuneRequest path. **Ctrl+Z** undoes the last drag
+  (its values + the demo aim), up to `UndoDepth` 20 drags. The readout adds "Dragging <handle> · max" when a target is out of reach.
+  Under the input lock, real mouse and keys do nothing. New bridge commands: `handles`, `pick`, `drag` (by world point), `undo`.
+- **Simple panel (spec):** handles hint, mode / view, readout, Reset / Export. The aim bars and BALL sliders now show only with
+  Advanced on (`sections`); none were deleted.
+- **Time handle (A-135, `BallPhysicsEdit.solveTime`):** Spike / Set: Speed × k and Drop × k², k limited so both sliders stay in range.
+  Receive: Drop alone (Arc + Distance fix its line). The handle sits at a fixed time after the touch (`TimeMark` Spike 0.2 / Set 0.6 /
+  Receive 0.6 s, at most 0.8 of the flight), so after a drag it stays where it was dropped. Dragging it to line time t' asks for a
+  flight time of T × mark / t'. Curve is not scaled, so air drag moves the line a little (measured: Set ×0.8 → landing moves 0.95 of 44.7
+  studs, ×1.25 → 1.16; Spike 0.48 / 0.59 of 50.7; apex ≤ 0.2 stud).
+- **Known limit (in the hint text):** Baseline and Behind at yaw 0 put the camera in the path's own vertical plane. From there,
+  "along the path" is depth, and the line folds back on itself on screen, so no mouse position can say where along it the handle is.
+  `nearestTime` follows the drag's branch (local descent on a 400-point line), which fixes the two-crossings case but not the fold
+  itself. The time handle is meant to be dragged from the Side view or with the free camera moved off that plane.
+- **Speed:** a Spike / Set peak solve nests one solve inside another. By scan it took ~219 ms per call in Lune (a hitch every 0.1 s
+  while dragging). `solve1` now tries a secant from the current value first (`SecantIterations` 10) and falls back to slice 1's full scan
+  when that doesn't converge. Peak solve: 219 → **1.9 ms** (Spike), 189 → 1.1 ms (Set). Landing: 2.7 → 0.3 ms. Time: 5.8 → 0.1 ms.
+  Slice 1's BallPhysicsDrag rows are unchanged and pass.
+- **Rows (`tests/BallPhysicsHandles.spec.luau`, 9):**
+  - Ray maths, and `nearestTime` keeping its branch on an edge-on arc.
+  - Where each handle sits.
+  - Pick + every drag target round-tripped in all 3 views × 3 modes.
+  - Mouse → landing end to end, within 0.1 stud (3 × 3).
+  - Time handle at 3 modes × 3 flight times, within 0.01 s.
+  - Time drag end to end: shorter flight, the handle within 1.5 studs of where it was dropped.
+  - Undo: depth, pair order by direction, default → reset.
+  - Panel sections + "max".
+- **Mutations (real, reverted), each caught:**
+  - Drop × k instead of k².
+  - Time target inverted.
+  - Undo order that ignores direction.
+  - Branch descent off.
+  - Peak plane not facing the camera.
+- ClockLint: BallPhysicsController's os.clock allowance went from 7 to 13 (the drag solve throttle and the sent-value stamps; reason
+  added). The compile gate shows BallPhysicsController with 82 locals of headroom.
+- **Checks:** `lune run tools/check_all` → `PASS: all 6 checks (68 s; step 4 local; cache + affected full)`, test_all 174 passed +
+  2226 cached = the plain count (2400).
+- **Studio:** none (Rojo is down). Added to the parked batch: T-143's Studio rows for each mode (drag landing / peak / ball / time, then
+  Ctrl+Z, then Reset), using the bridge `drag` / `undo`, with captures saved to coord/coder/captures/.
+- **Next for A:** A-134 when Q-092 is answered. Otherwise lane B's T-075 (offline), if B hasn't claimed it.

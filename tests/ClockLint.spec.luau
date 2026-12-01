@@ -51,8 +51,8 @@ local ALLOW: { Allow } = {
 	{
 		file = "client/Controllers/BallPhysicsController.luau",
 		call = "os.clock(",
-		max = 7,
-		reason = "T-135 slice 2: the owner tool's demo loop (a drawn loop, not gameplay; it must keep looping through a freeze), the slider drag's TuneRequest flush throttle (TuneService's per-second rate limit) and how long a sent value is trusted before the server's echo: real time by design",
+		max = 13,
+		reason = "T-135 slice 2: the owner tool's demo loop (a drawn loop, not gameplay; it must keep looping through a freeze), the slider drag's TuneRequest flush throttle (TuneService's per-second rate limit) and how long a sent value is trusted before the server's echo: real time by design. T-143 slice 2 (+6): the handle drag's solve throttle (DragSolveEvery) and the sent-value stamps of a drag / undo / the live layer: the same tool clocks",
 	},
 	{
 		file = "client/Controllers/HitboxEditorController.luau",

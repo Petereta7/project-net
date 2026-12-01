@@ -30,6 +30,8 @@
 --   aimFromDrag: the ball handle -> demo yaw / pitch (no Tune change). Every solve evaluates the real flight with the
 --   rounded values Tune would store (Tune.withOverrides over the live values), clamps to the slider's range, and says
 --   `reached = false` (the panel shows "max") when the target is out of reach: the nearest reachable value is used.
+-- * T-143 slice 2 (A-135): solveTime, the time handle: Spike / Set scale Speed x k and Drop x k^2 together (same line,
+--   different timing), Receive moves Drop alone; solved for the flight time.
 
 local BallSim = require("./BallSim")
 local Config = require("./Config")
@@ -467,7 +469,45 @@ local function flightWith(mode: Mode, shot: Shot, values: { [string]: number }, 
 	return Tune.withOverrides(layerOf(mode, values, o.get), flightOf, mode, shot)
 end
 
--- Root of measure(x) = target over [lo, hi]: `samples` evenly spaced values, the sign change nearest `near` (the
+-- T-143 slice 2: a secant from the current value first (a drag moves its target a little at a time, so it converges in
+-- a few flights: a Spike / Set peak solve nests one solve in another and costs ~200 ms by scan, < 10 ms this way);
+-- converged = within SolveTolerance of the target. nil -> the full scan below.
+local function secant(
+	lo: number,
+	hi: number,
+	near: number,
+	target: number,
+	measure: (number) -> number
+): number?
+	local cfg = Config.BallPhysicsEditor
+	local x0 = math.clamp(near, lo, hi)
+	local f0 = measure(x0) - target
+	if math.abs(f0) <= cfg.SolveTolerance then
+		return x0
+	end
+	local step = (hi - lo) * cfg.SecantStep
+	local x1 = if x0 + step <= hi then x0 + step else x0 - step
+	local f1 = measure(x1) - target
+	for _ = 1, cfg.SecantIterations do
+		if math.abs(f1) <= cfg.SolveTolerance then
+			return x1
+		end
+		local den = f1 - f0
+		if den == 0 or den ~= den then
+			return nil
+		end
+		local x2 = math.clamp(x1 - f1 * (x1 - x0) / den, lo, hi)
+		if x2 == x1 then
+			return nil -- pinned at a range end without reaching the target
+		end
+		x0, f0 = x1, f1
+		x1 = x2
+		f1 = measure(x1) - target
+	end
+	return if math.abs(f1) <= cfg.SolveTolerance then x1 else nil
+end
+
+-- Root of measure(x) = target over [lo, hi]: the secant above when it converges; else `samples` evenly spaced values, the sign change nearest `near` (the
 -- current value: a non-monotone measure, e.g. a slow spike caught by the net, keeps the branch the owner is on), then
 -- bisection; reached only if the result is within SolveTolerance of the target. No sign change -> the sample with the smallest |measure - target|, reached = false.
 local function solve1(
@@ -478,6 +518,10 @@ local function solve1(
 	measure: (number) -> number
 ): (number, boolean)
 	local cfg = Config.BallPhysicsEditor
+	local quick = secant(lo, hi, near, target, measure)
+	if quick then
+		return quick, true
+	end
 	local n = math.max(2, cfg.SolveSamples)
 	local xs: { number } = {}
 	local fs: { number } = {}
@@ -638,6 +682,39 @@ function BallPhysicsEdit.solvePeakAndLanding(
 	end)
 	local s, values, okL = at(p)
 	return finish(mode, s, values, okP and okL, opts)
+end
+
+-- T-143 slice 2 (A-135): the time handle. Spike / Set: Speed x k and Drop x k^2 together (speed^2 / gravity fixed: the
+-- same line without drag, flown 1/k as long), k solved so the demo lands `landTime` s after the touch; k's range is
+-- cut so both sliders stay inside theirs. Receive: its Arc + Distance fix the line, so Drop alone sets the timing.
+-- Curve stays (drag bends the line a little as k moves; the landing is whatever the stored values give).
+function BallPhysicsEdit.solveTime(mode: Mode, shot: Shot, landTime: number, opts: SolveOpts?): Solve
+	local get = if opts then opts.get else nil
+	local now = BallPhysicsEdit.read(mode, get)
+	local drop = BallPhysicsEdit.slider(mode, "Drop") :: Slider
+	if mode == "Receive" then
+		local d, ok = solve1(drop.min, drop.max, now.Drop, landTime, function(x: number): number
+			local f = flightWith(mode, shot, { Drop = x }, opts)
+			return f.landTime - f.segments[1].startTime
+		end)
+		return finish(mode, shot, { Drop = d }, ok, opts)
+	end
+	local speed = BallPhysicsEdit.slider(mode, "Speed") :: Slider
+	local s0 = math.clamp(now.Speed, speed.min, speed.max)
+	local d0 = math.clamp(now.Drop, drop.min, drop.max)
+	local lo = math.max(speed.min / s0, math.sqrt(drop.min / d0))
+	local hi = math.min(speed.max / s0, math.sqrt(drop.max / d0))
+	local function values(k: number): { [string]: number }
+		return { Speed = s0 * k, Drop = d0 * k * k }
+	end
+	if not (hi > lo) then
+		return finish(mode, shot, values(1), false, opts)
+	end
+	local k, ok = solve1(lo, hi, 1, landTime, function(x: number): number
+		local f = flightWith(mode, shot, values(x), opts)
+		return f.landTime - f.segments[1].startTime
+	end)
+	return finish(mode, shot, values(k), ok, opts)
 end
 
 -- The ball handle dragged to `point` (on a sphere around the contact): the demo launch direction through it, clamped
