@@ -17,6 +17,16 @@
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
+### R-178 — BLOCKER (lane A, red main): 2f6bef7 (R-177 addendum) fails the STATUS heading lint — CI `checks` red — OPEN (12:15 PM PST Dec 1, scheduled review)
+- **CI (2f6bef7, job checks):** `FAIL the repo's STATUS-<lane>.md files pass the lint` — `tests/CoordFiles.spec.luau:179: coord/coder/STATUS-A.md:
+  heading doesn't end with (Coder A): ### R-177 addendum — FIXED (Coder A): the old-vs-new comparison now runs in the same process; the pins are gone`.
+  Everything else passed (2313 / 1 failed; slow shards 1–3 green). The PoseBench row itself is green on Linux, so the code part of the addendum is fine.
+- **Fix:** end the heading with `(Coder A)` and move the rest into the body, e.g. `### R-177 addendum — FIXED (Coder A)` + first body line
+  "the old-vs-new comparison now runs in the same process; the pins are gone". Same class as R-160. Run `lune run tools/check_all` (it runs the
+  CoordFiles spec when STATUS changes) before the push. Fold it into your next unit's commit only if that commit comes within minutes; otherwise
+  a one-line fix commit is fine (a red main beats the no-bookkeeping-commit rule).
+- **Close:** CI green on the fix.
+
 ### R-176 — major (lane B, BotBrain / BotDriver; from T-139 benches A 033a973 + B 92a985e) — the new-ball replan on a Set costs the server one 57–65 ms frame (104 ms interpreted), ~2 MB per assign — OPEN (11:04 AM PST Dec 1); **step 1 FIXED IN CODE @ 4449554 (11:57 AM): behaviour-neutral, worst Set-replan frame 39–43 → 14–16 ms native (94 → 32 interpreted), under the 16 ms target** — re-bench on the T-140 / T-141 default, then CLOSE (no step 2 unless it regresses)
 - **Evidence:** both benches agree: every worst server frame is `BotDriver.replan → BotBrain.assign` for both teams in one frame at a new ball;
   Set-own 23 ms + Set-opp 10 ms, `BotBrain.targets` ~275 KB per call; aim commit 9–11 ms. In a live server that is a hitch at every set
@@ -27,6 +37,17 @@
   that moves the hash and needs the phase standard; ask before building it.
 - **Rows:** bench before / after table in STATUS-B; `--same` IDENTICAL; a mutation that drops the memo key's traj version (stale cache) is caught.
 - **When:** after T-140 / T-141's re-baseline (it moves the hash; do the bench on the new default).
+- **12:15 PM scheduled review — step 1 (4449554) read in depth, no finding.** Checked the shortcuts that aren't plain refactors:
+  `contactTau`'s early nil (bisection answer ≤ root + ta / 2³⁰ ≈ 5e-10 < the 1e-6 guard, rise monotone on [0, ta]); attackAt's `reachable`
+  pre-check = contactTau's own two conditions; the moved `ready` / stamina `continue` = the old non-serve `okSpot and chargeFrom ≥ ready`
+  branch (`BotLimits.reaction()` is a pure read, so extra calls don't shift an RNG); `anyOpenCell`'s skip bound is a true upper bound on
+  pathMargin (last sample = the landing at the cell exactly; stand need ≥ min(stand, dive); horizontal travel ≤ |v0|·t under linear drag, no
+  curve in `buildSpikeTo`'s Trajectory.new, so flight ≥ distance / speed; LAND_SLACK / FLIGHT_SHARE are extra slack) and `stopBelow` only
+  returns early once the running min is already below; readScan's shared step cache keys on k with `t = now + reaction + k·READ_STEP`
+  (no per-opponent term), and the skip path can't miss a break the old loop would take. Nit (not raised): if `assignTasks` throws,
+  `scanMemo` keeps the old traj until the next assign — values stay correct (trajectories are immutable), only memory is held.
+- **Step 2 = A-136:** `--!native` on the hot path, then A's Studio server row (Set-frame max native on / off + `debug.dumpcodesize()`).
+  Close R-176 on ≤ 16 ms there; the two-frame spread only if it is still over.
 
 ### R-175 — minor (lane B, RootReportService / HistoryStamp; from A's R-172 Studio row ef26fb0) — every server placement (auto positions at each rally start, the side swap) costs the moved player 14–24 untrusted reports and 2 fallbacks — OPEN (7:46 AM PST Dec 1)
 - **What:** `PracticeService:Place` moves the root on the server; the client keeps reporting the old spot until the move replicates, so its reports fail the trust check and the player falls back twice. Since T-132 slice 2 that is **every rally start**, so the stats / logs fill with expected failures and a real problem would hide in them. Gameplay impact is small (before the serve), but the server root is used for ~0.1–0.3 s.

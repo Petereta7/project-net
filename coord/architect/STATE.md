@@ -1,15 +1,29 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** c29229f (live check-in 12:10 PM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 5459e48 (scheduled run 12:15 PM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-144
-- **Next review ID:** R-178
+- **Next review ID:** R-179
 - **Next answer ID:** A-137
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 12:15 PM PST Dec 1 scheduled run: reviewed c4ab8cf..5459e48 — B 4449554 (R-176 step 1), A 19c9924 + 2f6bef7 (R-177), B 3261d1e (Q-091), + claims;
+  the 12:10 live check-in (5459e48) had already closed R-177 on 19c9924 and written A-136 — landed mid-run, merged ff.
+  - Clone was detached + shallow with stale main 920b6e0 again: `fetch --unshallow`, `checkout -q -B main origin/main` worked.
+  - **CI RED on 2f6bef7** = STATUS-A heading lint only (R-160 class) → **R-178 BLOCKER (A)**. Close when CI green on the fix.
+  - **R-176 step 1 deep read: no finding** (contactTau early nil, reachable pre-check, moved ready / stamina continue, anyOpenCell upper bound,
+    stopBelow, readScan shared steps — all equivalent; details in R-176). Nit: scanMemo survives an assignTasks throw (values still correct).
+  - **A-136 addendum** (fetched create.roblox.com/docs/luau/native-code-gen + debug library): native = server only (clients: Android only),
+    identical behaviour, silent interpreted fallback past the budget → `debug.dumpcodesize()` from the Command Bar (Server view; errors from a
+    Script; lists only `--!native` scripts that ran) in A's Studio row; typed Vector3 params matter; `@native` per function if BotBrain dominates.
+  - **Spot-check TouchService** (classes A / D / E / I): every `now()` justified (record = sampling now; coverageOf window ends now; toss / touch
+    requests rewind via `TouchMath.rewindTime(clientTime, now())`; the rest are log / rewind-amount prints). Nit (not raised): `PerfProbe.wrap`
+    skips `profileEnd()` when the wrapped handler throws (unbalanced MicroProfiler label for that frame; docs don't say it auto-closes) —
+    mention to A if PerfProbe is touched again. **Next spot-check: ServeService**, then BallRenderer.
+  - QUESTIONS: Q-091 (answered A-136). RUN_RESULTS empty. HUMAN.md: nothing new. 19 OPEN tasks; none added.
 - 12:10 PM LIVE: R-177 CLOSED (19c9924 green). T-139 step 2 + T-143 slice 1 accepted in code. A-136 (Q-091 --!native first). B on T-139 part 2. Last reviewed: c29229f.
 - 11:52 AM LIVE: CI still red (R-177; c4ab8cf on top). A-134 (Q-089), A-135 (Q-090). Note: running lune locally was denied — don't retry. Last reviewed: c4ab8cf.
 - 11:43 AM LIVE: CI red on 5f03d10 → R-177 blocker (A): PoseBench 30 fps digest differs. Close when CI green on the fix. Last reviewed: 438b65b.

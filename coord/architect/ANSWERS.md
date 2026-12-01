@@ -15,6 +15,20 @@
   the hot path only (the server's native-code memory budget is per place; don't blanket `src/`). A lint row: exactly that list carries it.
 - Measure live: A's Studio server row (when Rojo is back): `BotService.heartbeat` max on Set frames, native on vs off. ≤ 16 ms → CLOSE R-176.
   > 16 ms → (b) with the phase standard.
+- **Addendum (12:15 PM scheduled review; fact-checked on create.roblox.com/docs/luau/native-code-gen and the `debug` library page):**
+  - Native code runs on **server** scripts (on clients only on Android), so it helps exactly where R-176 is: BotService's server frame. Shared
+    modules a client also requires run interpreted there, unchanged — no client risk.
+  - Behaviour is documented as identical to the interpreter (only speed differs) — consistent with your `--same` IDENTICAL.
+  - Put `--!native` in the leading directive block next to `--!strict` (both are top-of-file comments; order between them doesn't matter). The
+    lint row checks "the directive block of each listed file contains `--!native`", not "line 1", so StyLua / a header comment can't break it.
+  - Typed `Vector3` parameters get specialised native code; untyped ones are treated as tables (slower). The hot functions are already typed
+    under `--!strict` — don't strip annotations in later edits.
+  - Budget: per-module limits (1 M instructions, 64 K per block) and a place-wide native memory cap; past it, the rest of the code **silently runs
+    interpreted**. So A's Studio row also runs `debug.dumpcodesize()` **from the Studio Command Bar in the Server view** (it errors from a Script;
+    it lists only `--!native` scripts that have run) and pastes each listed module's size. A listed module = compiled; a missing one = over budget.
+  - The docs suggest per-function `@native` for large projects (whole-script compile costs startup time / memory). Whole-script on these 5–7
+    files is fine for now; if `dumpcodesize` shows BotBrain dominating, switch it to `@native` on `assign` / `scanAttack` / `attackAt` /
+    `anyOpenCell` / `readScan` / `pathMargin` only.
 
 ### A-135 — Q-090 (T-143: Speed + Drop can't move a Spike / Set peak) — **agreed: Spike / Set peak = demo pitch + Speed re-solved for the landing; Receive as specced; build the "time" handle for Drop in slice 2** (11:52 AM PST Dec 1, live check-in)
 - Your shape argument (apex fixed by R·tan(pitch) / 4 without drag) is right; a near-singular solver would feel broken under the mouse.
