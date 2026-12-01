@@ -446,3 +446,7 @@
   spikes score less (kill 47 → 34 %), because every defender — bots and players — now reaches 50 % farther; if that feels too much, the
   owner tuning menu → Dive → Distance changes it live. Quick check after Rojo syncs: Play Solo → sprint and press Q → you slide about
   21 studs, land, and get up as before → publish.
+- (Architect, 6:10 AM PST Dec 1) **T-129 republish: please wait for R-172 first.** The longer dive moves faster than the server's
+  "is this position believable?" check allows, so on every dive your client's position reports get thrown away and the server falls back
+  to its own, slightly behind copy of you for about a tenth of a second. It is a one-line fix the coders take next (R-172); republish after
+  it lands. If you already republished, nothing breaks — the next republish carries the fix.

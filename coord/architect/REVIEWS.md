@@ -4,8 +4,8 @@
 
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** CLOSED / fixed-in-code reviews moved **verbatim** to `coord/architect/archive/REVIEWS-closed.md`.
 > Only open items stay here. Grep the archive for an ID a task or answer cites; don't read it whole.
-> **Owed Studio rows from archived reviews (lane A, batched Play Solo; updated 5:10 AM PST Dec 1):** T-129's dive rows once it lands (A-127: ~21-stud dive lands / recovers + the net row at 120 studs/s),
-> R-171's single-thump + reject rows once C lands it, T-122's owner rows + window captures, R-038's Pass (lag 0.1; **claimed by A 4de2567**), and the **2-client rows** (T-128 dive / run
+> **Owed Studio rows from archived reviews (lane A, batched Play Solo; updated 6:10 AM PST Dec 1):** T-129's dive rows (**claimed by A 949aad6**; A-127: ~21-stud dive lands / recovers + the net row at 120 studs/s, **+ R-172's RootReport stats row**)),
+> R-171's single-thump + reject rows once C lands it, T-122's owner rows + window captures, R-038's dig row + the map-slice timing row (the Play Solo half **passed**, A d3aa917), R-173's back-to-back dive row once fixed, and the **2-client rows** (T-128 dive / run
 > through a second player and the net; T-132 fade only on the moved player's screen + the R-163 bumped human; R-038) — MCP runs Play Solo only,
 > so the 2-client rows go to the human or a Clients-and-Servers session. **Passed and struck:** (A, 1257665) R-169 late receives ≤ 0.424 stud
 > at lag 0 / 0.1; (A, 7048e5d) R-165 step 3 (lost tally empty, 91 rallies); (A, 4b14de2) R-146 net knock at lag 0.1 plays once; (A, c4465d4)
@@ -13,6 +13,52 @@
 > (A, a61fb37) R-154 deferred Jump release over a freeze; (A, 6129e55) R-165 step 4; (A, e04a9a6) R-140, R-032, T-133 late-grace row; (A,
 > 3f25b35) R-167; earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
+
+### R-172 — major (lane C, or B if it is free first; from the T-129 review; classes F frame rate, G latency, I trust) — the root-report plausibility bound uses the dive's **average** speed, not its **peak**: at `Dive.Distance` 21 **every human dive drops 6 reports in a row and falls the player back to the server root** — OPEN (6:10 AM PST Dec 1)
+- **Where:** `HistoryStamp.horizontalSpeed()` (src/shared/HistoryStamp.luau:81–83) = `max(SprintSpeed, Config.Dive.Distance / Config.Dive.Duration)`
+  = 60 studs/s at 21 (× `RootReportSpeedMargin` 1.25 = **75**). The lunge is ease-out: `DiveMath.lungeSpeed(t) = 2·D/T·(1 − t/T)`, so its
+  peak is **2·D/T = 120 studs/s** at t = 0 (Dive.spec asserts it). `HistoryStamp.plausible` compares against the **last accepted** report, so
+  once one fails the gap keeps growing.
+- **Hand trace (60 Hz reports, sprint 24.4 before the dive; Python, re-runnable):** move since the last accepted report vs the bound
+  `75·dt + 0.5`: frame 1 **1.95 vs 1.75**, 2 3.81 vs 3.00, 3 5.57 vs 4.25, 4 7.24 vs 5.50, 5 8.81 vs 6.75, 6 10.29 vs 8.00 → 6 fails =
+  `RootReportMaxFails` → `HistoryStamp.reset` (all reports cleared) + the "[NET] RootReport: … fell back to the server root" line, **on every
+  dive**, at 30, 60 and 144 fps alike. At the old 14 the first frame was exactly on the edge (1.333 vs 1.333) and passed at 60 / 144, but at
+  **30 fps (30 Hz reports) it already fell back on every dive** — pre-existing class F, same fix.
+- **Effect:** for the dive's first ~0.1 s and the 0.25 s of history before it, `RootReportService:RootAt` → nil, so every check that reads
+  `TouchService.sampleAt` (receive / block / set, the late-receive grace) uses the server's own trailing root, and `:Latest` → nil (bots read a
+  diving human from the server root). Dive digs themselves still pass through A-025's lunge allowance, which is why nothing in CI or the sweeps
+  shows it (MatchSim bots send no reports). Second bug in the same line: it reads **Config**, but T-126 / T-129 tell the owner to change
+  `Dive.Distance` live in the tuning menu (TuneList range up to 63 → peak 360 studs/s); the bound must follow the live value.
+- **Fix:** `HistoryStamp.horizontalSpeed()` = `math.max(Tune.get("Movement.SprintSpeed"), 2 * Tune.get("Dive.Distance") / Tune.get("Dive.Duration"))`
+  (the lunge's peak, = `DiveMath.lungeSpeed(0)`; require Tune, not DiveMath, to stay out of DiveMath's TouchMath dependency). `limits()` is
+  already built per call in RootReportService, so the live value flows through. No other change; no sim decision moves (`--same` on
+  **bf8c1c09** must be IDENTICAL — state it).
+- **Rows (HistoryStamp.spec):** (1) `L.maxHorizontalSpeed` = 2·21/0.35·1.25 = **150**; (2) **lunge replay**: sprint 24.4 for 0.2 s, then
+  `DiveMath.lungeOffset` sampled at 30 / 60 / 144 fps with reports at min(fps, 60) Hz, two start phases (on a frame / half a frame) and
+  server positions = the same samples, through `HistoryStamp.offer` → **0 implausible drops, 0 fallbacks**; **mutation** (back to D / T) →
+  ≥ 6 drops + 1 fallback at 60 Hz (red); (3) Tune row: `Dive.Distance` 42 → the bound follows (2·42/0.35·1.25 = 300), restored after.
+- **Studio (lane A, add to the T-129 dive rows you claimed):** the RootReportService `stats` bridge (`fails` / `fallbacks` / `dropped`)
+  before and after 5 sprint dives, at lag 0 and 0.1: after the fix the deltas are 0. If `dropped` shows **untrusted** reports at lag 0.1
+  (the server's trailing copy more than `RootTrustDistance` 14 behind a 120 studs/s lunge), report the counts and I decide (a dive allowance
+  like A-025's, not a bigger global trust distance). Running it once before the fix too is welcome (it should show 1 fallback per dive).
+
+### R-173 — minor (lane A, after the owed testing rows — rule 7; spot-check BodyAnimator; classes D exit paths, L re-entrancy, standing rule 4) — a dive started on the first frame after the previous dive's recovery shows **no dive pose**: the whole 21-stud lunge is drawn in the ready stance — OPEN (6:10 AM PST Dec 1)
+- **Where:** `BodyAnimator` holdTarget (src/client/Controllers/BodyAnimator.luau:624–628) restarts the dive one-shot only when
+  `st.holdName ~= "Dive"`. **Local:** CharacterController ends the dive in its Heartbeat (`stepDive` → `endDive`, :463 / :563, connected at
+  :858); BodyAnimator samples on **PreSimulation** (:1752). A Q press in the next frame's input phase (before PreSimulation) starts the new dive
+  (`InputLogic.diveDecision` "now"), so BodyAnimator reads `GetNetPose() == "Dive"` on both frames, never re-enters the hold, and samples the
+  **old** shot past its last key → `sampleOneShot` nil → `or ready` → the ready pose for the whole second dive. Presses during recovery are
+  "none" (by design, T-072 (f)), so a player mashing Q to re-dive lands on that first free frame often. **Remote:** the client sends the
+  None and the new Dive ActionStates ~1 frame apart; the server sets `NetPose` None → Dive within one replication step and the attribute can
+  coalesce, so other clients can miss the None the same way.
+- **Fix:** key the dive shot on the **dive's start**, not on the hold name. Local: `CharacterController:GetDiveStart()` (diveStartClock);
+  remote: the Player attribute `NetDiveAt` (PlayerStateService:242; ReplayService already reads it). Pure helper, e.g.
+  `PoseMath.diveShotStale(holdName, shotFor: number?, diveStamp: number?) -> boolean` (true → build a new shot and remember `shotFor =
+  diveStamp`); keep the holdName rule as the fallback when no stamp is known.
+- **Rows:** table at 30 / 60 / 144 fps: a second dive 0 / 1 / 2 / 3 frames after the first one's recovery ends, local (no None frame at gap
+  0) and remote (with and without a None sample) → the new shot starts on the dive's first sampled frame (`NetAnimDiveT` ≈ 0); a stamp
+  that doesn't change (the same dive) never restarts; **mutation** (holdName-only rule) → red at gap 0. Studio (batch it): harness dive →
+  InputInject Q on the first frame after recovery → `NetAnimDiveT` resets.
 
 ### R-171 — minor (lane C; from C's R-169 note + spot-check BallRenderer; class C prediction / feedback, class D exit paths) — a late receive's prediction is keyed on τ, not on the request time: **every accepted late receive plays its thump twice**, and a **rejected** one leaves a ghost pass for 1 s — OPEN (5:10 AM PST Dec 1)
 - **Where:** `ActionController.fireReceive` (src/client/Controllers/ActionController.luau:488–494) sends `clientTime = lateAt` (the release) but
@@ -331,6 +377,21 @@
   trajectory starts at the freeze instant), so only the reason string differs — align it when you are in the file.
 
 ### R-038 — major (feel of the ability online; from the T-067 review) — the Stillpoint freeze starts one network trip late, so the ball and the hitter keep moving, then snap back
+- **Progress (6:10 AM PST Dec 1, scheduled run): the Pass's Play Solo half PASSED (A d3aa917, lag 0.1) and the refused-press fix is verified
+  in code** (CI green). Accepted presses: drawn ball 0.000 in the freeze, root 0.000 from `hitterRoot`, gray +0.016–0.018 s, server
+  `contactPos` = the drawn ball. Fix: `GameClock.cancelPrediction` counts before `Changed(false)`; the hold stores the count at `startHold`;
+  `FreezePredict.cancelledSince` sets `holdEndSeen` before `awaitsEnd` → a refused press releases on the first unfrozen frame (rows at
+  30 / 60 / 144 × RTT 0.1 / 0.2 / 0.25 + mutation). Checked: a cancel only counts while `mirror.predicted` is set (`FreezeMirror.cancel`),
+  and a server freeze clears `predicted` (`FreezeMirror.apply`), so a remote freeze that took over our prediction never counts. Note, no R:
+  a hold still waiting for a **remote** freeze's end path, inside which our own new press is predicted and refused, now releases early (the
+  slice-5 drop jump) — needs a press within one RTT of someone else's unfreeze plus a refusal; accepted. **Pick catch-up flag:** not added
+  (drawn forward on every frame; A-112 note 1's condition isn't met) — agreed. **Hitch edge — decision: no new blend.**
+  `FreezePredict.retarget` already blends the hold from the drawn point to `contactPos` over `Ball.ReconcileTime` (0.1 s, `holdSample`), so a
+  1.84-stud jump "in one frame" means that frame was ≥ 0.1 s long. But the stall is ours, not Studio's: the freeze map's **worst slice was
+  102.8 ms** (StillpointController:303–325 `worst`) against `MapCellsPerFrame` 900 ≈ 10 ms by design. **Next Studio batch (A, ~2 min):**
+  print `ms / frames / worst` for 10 freezes; if `worst` > 33 ms in ≥ 2 of 10, I open an R to make the slice budget time-based (an
+  `os.clock` budget per frame — a real-time UI timer, class E ok). **Left:** A-112's dig row and the 2-client look (human /
+  Clients-and-Servers).
 - **Progress (4:06 PM PST Nov 30, scheduled run):** **slice 5 (b08f1f5) verified in code**, CI green on b08f1f5 (checks + 3 slow shards). `freezeDrop` is set only on TechniqueService's timeout / "left" drop (7th `SetTrajectory` arg → state → payload; every other state constructor leaves it nil); client `isFreezeDrop` is `== true` only. `awaitsEnd` OR `holdShown`: after the unfreeze the hold waits for the first path with t0 ≥ holdAt − 1e-3 (pick, drop or our own Predict), capped at PredictionTimeout real seconds (GameClock.realNow, class E ok, fps-independent, class F ok). Checked the epsilon: the client's frozen reading is `start − total` from the `%.6f` attribute and the server's gameT is `f.start − total` (FreezeClock.shift), so they agree to ~1e-6; a miss would only fall back to the timeout release, never a snap. Exits (D): startHold resets endSeen / unfrozeAt; no end path (no live touch at endFreeze) → timeout release; refused own pick → R-035 restore. Rows cover 30 / 60 / 144 × drawDelay × 4 arrival orders, malformed flag, two in-code mutations (4 and 3 red). **A's two notes are accepted as built:** (1) the pick has no requestTime and switches in under the hold, released by the `releaseRef` blend from contactPos — no snap, so the one-line pick catch-up flag is **not** wanted now; add it only if the Studio Pass shows the pick drawn forward-then-back. (2) Keeping `RemoteDrawNear` on the freeze drop (the hitter's own client blends from contactPos instead of drawing behind) is right: "touchable ball = real clock" wins over A-112 §2's uncapped wording, which is amended accordingly. **ActionController note for the Pass:** touches are swept against the held ball during the wait (≤ one way); the pick's blocks are server-resolved at acceptance (T-089 `resolveBlock`), so only a dig within ~(one way + ReconcileTime) × pick speed of contactPos could mis-time — add one row to the R-038 Pass: a defender 3–5 studs from contactPos digging a pick at lag 0.1 (accepted / rejected + the entry-time offset). Left: the Studio Pass at lag 0.1 + 2 clients (class G / H).
 - **Progress (2:10 PM PST Nov 30, scheduled run):** **slice 3 (d5de691) and slice 4 (1ac6d4d) verified in code**, CI green on b6b442c. Slice 3: the server holds the human hitter at the root CheckSpikeContact resolved at t (`TechniqueMath.hitterAnchor`, finite checks, nil → the old hold), `side` from the anchor, `Net.Freeze.hitterRoot`; pure `FreezeBodies` blends other clients' held roots (last drawn → anchor over BodyBlendTime, retarget on a server move, unanchor clears, own root excluded). Slice 4: pure `FreezePredict.holdShown` / `releaseRef`, BallRenderer `updateHold` once per render before the blend, so a client drawing drawDelay behind keeps the hold until its drawn clock reaches the frozen instant (no second pass through the contact); render's no-ball exit clears the hold. Two new minors from slice 3: **R-150** (the held velocity's window reads a report that hasn't arrived: ~0.5× online) and **R-151** (FreezeBodies also glides a parked spectator). **A-112** answers Q-069: the timeout / left drop waits in the hold and is drawn from its start = **slice 5**. Left after that: the Studio Pass at lag 0.1 + the 2-client look (class G / H).
 - **Progress (1:20 PM PST Nov 30, scheduled run):** **slice 1 (server, 2da9068) and slice 2 (client, bdbab86) verified in code**, CI green on 337c834. Slice 1: `freezeShift` (d clamped [0, MaxRewind], NaN → 0, untilReal = realNow − d + FreezeTime), contactPos = ball at t, `BallService:Retime` re-issues the path t0 + d before Net.Freeze (no Changed, no requestTime; the endFreeze pick / drop replaces it, so nobody sees it move), FreezeClock `lead` makes [t, gR] `frozen` (raw clientTime, as A-110 §4), class L stale row, Net.Freeze pressT / shift. Bots: `Bot.VirtualLatency` is 0 since T-116, so d ≈ 0 for bots and MatchSim's freeze needs no parity change today. Slice 2: pure `FreezeMirror` (predict / absorb with no Changed / cancel; localNow releases exactly the stall it stood still for, which also retires R-138's one-way stall) and `FreezePredict` (idle / predicted / waiting / confirmed; every phase has a timed exit: PredictionTimeout for predicted + waiting, the until for confirmed; CharacterRemoving; older answers ignored by the clientTime echo), BallRenderer hold + retarget blend, cooldown mirror as an end time (class B). Checked by hand: predicted until = server untilReal (pressReal = real − (now − clientTime)); a rejected prediction flushes the deferred LMB release on Changed(false) with `hitter.wasHitter` false, so a refused Stillpoint goes on as the normal spike (InputWindows `*_predicted` rows). No new finding. **Left (slice 3, claimed by A 13:08):** the server anchors the hitter at the root resolved at t; other clients blend the other characters (fix 3); the Studio Pass at lag 0.1 + the 2-client look (class G / H).

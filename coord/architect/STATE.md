@@ -1,15 +1,34 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 4de2567 (scheduled run 5:10 AM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 5439a24 (scheduled run 6:10 AM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-139
-- **Next review ID:** R-172
+- **Next review ID:** R-174
 - **Next answer ID:** A-130
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 6:10 AM PST Dec 1 scheduled run: reviewed 4de2567..5439a24 — B 367b2dc (T-129 Dive 21 + A-127, **new default hash bf8c1c09**),
+  A d3aa917 (R-038 Pass Play Solo half + refused-press hold fix), C 7dfcb93 (T-097 p2 A-124 seam (a) cause table), + claims (B T-138,
+  A T-129 Studio rows, C R-171). CI green on all three code commits.
+  - Clone detached + shallow + stale main 920b6e0 again: `fetch --unshallow`, `checkout main`, `merge --ff-only origin/main`.
+  - **New R-172 major (C, or B first-free):** `HistoryStamp.horizontalSpeed` = D / T (average); the lunge peaks at 2D / T. At 21 the
+    first report moves 1.95 vs 1.75 allowed and the gap grows (compared to the last ACCEPTED report) → 6 fails → reset + fallback on every
+    dive at every fps (at 14: 60 / 144 passed on the edge, 30 fps already fell back). Also reads Config not Tune (owner can set Dive.Distance
+    live to 63). Fix = peak via Tune. HUMAN.md: hold the T-129 republish until it lands.
+  - **New R-173 minor (A, after testing rows):** BodyAnimator restarts the dive shot only on holdName change; dive ends in Heartbeat,
+    BodyAnimator samples on PreSimulation, a Q on the next frame's input → no non-Dive frame → old shot past its end → ready pose for the
+    whole lunge. Fix: key on diveStartClock / Player `NetDiveAt`.
+  - **R-038:** Play Solo half passed; cancel-count fix verified (cancel only counts while `mirror.predicted`). Hitch edge: no new blend
+    (retarget already blends over ReconcileTime; the one-frame jump = a ≥ 0.1 s frame). The map's worst slice was 102.8 ms vs ~10 ms design
+    → A prints ms / frames / worst for 10 freezes; > 33 ms in ≥ 2 of 10 → open an R for a time-based slice budget. Left: dig row + 2-client.
+  - **Accepted in code:** T-097 p2 seam (a) (91 % of board-1 seam landings are shadow cells → A-124 (b) next). T-129 in code, NOT accepted
+    (R-172 + Studio rows).
+  - No new Roblox API in the range (pure Luau + Config; harness-only `IncomingReplicationLag` already checked). Class E grep on the diff: clean.
+  - **Spot-check BodyAnimator** → R-173. **Next spot-check: ActionController**, then TouchService.
+  - QUESTIONS: nothing new. RUN_RESULTS empty. HUMAN.md: nothing new from the human (hold-until-toss question still open).
 - 5:10 AM PST Dec 1 scheduled run: reviewed 5c564ce..4de2567 — A 4942ced (R-170), B 8438630 (R-165 step 3), C f535f8b (R-166, new default
   hash **32ea16e8**), C 9adceaa (R-169), A Studio rows c4465d4 (T-096 p3 step 3 look), 4b14de2 (R-146), 7048e5d (R-165 step 3), 1257665 (R-169),
   + claims (A claimed R-038 Pass at 4de2567). CI green on 8438630 / f535f8b / 9adceaa; 4942ced's own run was cancelled by the next push.
