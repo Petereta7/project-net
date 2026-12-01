@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 12:17 PM LIVE: CI red on 2f6bef7 (STATUS-A heading lint) → R-178 blocker (A). Close on green.
 - 12:25 PM LIVE (reply in the 12:15 run's session): human can't restart Rojo now → "work on everything else". Order line ⛔ 12:25: all lanes non-Studio, Studio rows parked in one batch (list in TASKS), A may try once (≤ 10 min) to reconnect Rojo itself. HUMAN.md ack. No new commits since 8ab1b64; CI still red on 2f6bef7 (R-178). Last reviewed: 8ab1b64.
 - 12:15 PM PST Dec 1 scheduled run: reviewed c4ab8cf..5459e48 — B 4449554 (R-176 step 1), A 19c9924 + 2f6bef7 (R-177), B 3261d1e (Q-091), + claims;
   the 12:10 live check-in (5459e48) had already closed R-177 on 19c9924 and written A-136 — landed mid-run, merged ff.

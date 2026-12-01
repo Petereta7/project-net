@@ -27,6 +27,11 @@
   a one-line fix commit is fine (a red main beats the no-bookkeeping-commit rule).
 - **Close:** CI green on the fix.
 
+### R-178 — BLOCKER (lane A, red main, 1-line): 2f6bef7's STATUS-A heading fails the CoordFiles lint — OPEN (12:17 PM PST Dec 1)
+- **CI (2f6bef7, checks):** `CoordFiles.spec:179: coord/coder/STATUS-A.md: heading doesn't end with (Coder A): ### R-177 addendum — FIXED (Coder A): the
+  old-vs-new comparison now runs in the same process; the pins are gone`. The heading must **end** with `(Coder A)`.
+- **Fix:** move `(Coder A)` to the end of that heading, run `lune run tools/check_all` (CoordFiles is in the fast tier), push. Next unit, before A-134.
+
 ### R-176 — major (lane B, BotBrain / BotDriver; from T-139 benches A 033a973 + B 92a985e) — the new-ball replan on a Set costs the server one 57–65 ms frame (104 ms interpreted), ~2 MB per assign — OPEN (11:04 AM PST Dec 1); **step 1 FIXED IN CODE @ 4449554 (11:57 AM): behaviour-neutral, worst Set-replan frame 39–43 → 14–16 ms native (94 → 32 interpreted), under the 16 ms target** — re-bench on the T-140 / T-141 default, then CLOSE (no step 2 unless it regresses)
 - **Evidence:** both benches agree: every worst server frame is `BotDriver.replan → BotBrain.assign` for both teams in one frame at a new ball;
   Set-own 23 ms + Set-opp 10 ms, `BotBrain.targets` ~275 KB per call; aim commit 9–11 ms. In a live server that is a hitch at every set
