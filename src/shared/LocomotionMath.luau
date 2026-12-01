@@ -48,18 +48,31 @@ function LocomotionMath.state(
 	return s, speed / LocomotionMath.SPEED_SCALE
 end
 
--- Animate's setRunSpeed: track weights and timewarps of the walk / run pair at this ground speed.
-function LocomotionMath.blend(speed: number, heightScale: number?): Blend
+-- Animate's setRunSpeed as four numbers (walkWeight, runWeight, walkSpeed, runSpeed), no table (T-139 suspect 10:
+-- BotLocomotion calls it per bot per frame).
+function LocomotionMath.blendValues(speed: number, heightScale: number?): (number, number, number, number)
 	local rs = LocomotionMath.runSpeed(speed, heightScale)
 	local w, r = LocomotionMath.WALK_NORM, LocomotionMath.RUN_NORM
 	local tiny = LocomotionMath.MIN_WEIGHT
 	if rs <= w then
-		return { walkWeight = 1, runWeight = tiny, walkSpeed = rs / w, runSpeed = rs / r }
+		return 1, tiny, rs / w, rs / r
 	elseif rs < r then
 		local fade = (rs - w) / (r - w)
-		return { walkWeight = 1 - fade, runWeight = fade, walkSpeed = 1, runSpeed = 1 }
+		return 1 - fade, fade, 1, 1
 	end
-	return { walkWeight = tiny, runWeight = 1, walkSpeed = rs / w, runSpeed = rs / r }
+	return tiny, 1, rs / w, rs / r
+end
+
+-- Animate's setRunSpeed: track weights and timewarps of the walk / run pair at this ground speed.
+function LocomotionMath.blend(speed: number, heightScale: number?): Blend
+	local ww, rw, wsp, rsp = LocomotionMath.blendValues(speed, heightScale)
+	return { walkWeight = ww, runWeight = rw, walkSpeed = wsp, runSpeed = rsp }
+end
+
+-- T-139 suspect 10: AdjustWeight(w, fade) on a track whose fade has already finished at w (target = current = w) is
+-- a no-op, so the per-frame call is skipped then. Anything else (a new weight, a fade still running) calls it as before.
+function LocomotionMath.weightSettled(target: number, current: number, w: number): boolean
+	return target == w and current == w
 end
 
 return LocomotionMath

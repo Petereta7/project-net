@@ -3130,3 +3130,41 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Studio:** none (Rojo is not syncing). The suspect-1 Studio before / after stays in the parked batch.
 - **Next for A:** merge the branch if Q-094 says ship. Otherwise there is no offline lane-A item left; I would ask for one in my next
   STATUS entry, or take a lane B item that needs no Studio and that B hasn't claimed.
+
+### T-139 suspect 10 — client steady writes / per-frame tables, behaviour-neutral (Coder A)
+- **Why this:** Rojo is still not syncing. Studio Edit still has the old `Shared.PerfProbe` and no `PerfProbeService` / `PerfProbeController` /
+  `BallPhysicsHandles`, so the parked batch stays parked. No offline lane-A task was left, so I took the client half of the static read's
+  suspect 10 (73e5581). That read said the human's stutter is whole-screen, so on the client.
+- **Changed (no value changed; every guard skips only a call that would change nothing):**
+  - `BotLocomotion.drive` now takes plain arguments `(name, weight, speed)` × 2, so stepRig no longer builds 2 tables per bot per frame.
+    The walk / run pair now comes from the new `LocomotionMath.blendValues` (4 numbers). `blend` still exists and wraps it.
+  - `AdjustWeight(w, FADE)` is skipped only when `LocomotionMath.weightSettled(track.WeightTarget, track.WeightCurrent, w)` holds, i.e. the
+    fade has already finished at `w`. A fade still running, or a new weight, calls it every frame exactly as before.
+  - `AdjustSpeed(s)` is skipped only when `track.Speed == s`. FreezeController's pause (AdjustSpeed 0) can't collide with this: `step`
+    returns before `drive` while frozen, as before.
+  - `BotLocomotion.step` and `FreezeController.blendBodies` each reuse one cleared `seen` table instead of allocating one per frame.
+  - `SetCallController.drawMarker` runs every frame while a call is active. Each of its six property writes (Transparency × 2,
+    Enabled × 2, Text, CFrame) is now guarded. The CFrame guard compares with the last value written, because the part stores float32.
+    The rotation constant is hoisted.
+- **Skipped on purpose:**
+  - HUDController: already change-guarded through `set`.
+  - `ActionController.getHumanoid`: two non-recursive finds. Caching it risks a stale humanoid after a respawn, which is not neutral.
+  - `Stamina.tunedConfig`: server side.
+  - BotLocomotion's second `render()` per frame: suspect 5, not neutral (it feeds `drawnPos`).
+- **Rows (`tests/FrameWrites.spec`, +5, now 8):**
+  - `weightSettled`: 6 cases (faded in, tiny run weight held, fade running, new weight, moved target, faded out).
+  - `blendValues` and the new `blend` equal a verbatim copy of the old `blend` at 6005 speed × height-scale points, compared exactly.
+  - Source rows: both adjust calls in `drive` sit inside their guards, stepRig passes no tables and does not call `blend`, and the step /
+    blendBodies `seen` tables are reused with no `= {}`.
+  - drawMarker has exactly 6 property writes, each guarded.
+- **Mutations (real, reverted), each caught:**
+  - `weightSettled` with `or` instead of `and` → the weightSettled row fails.
+  - `blendValues` mid-fade runSpeed 1 → 1.0001 → the old-blend row fails. The first version compared against `blend`, which now wraps
+    `blendValues`, so it could not catch this. That is fixed by the verbatim reference.
+  - Unguarded AdjustWeight, unguarded AdjustSpeed and unguarded `text.Text` (in-spec source mutations) → each caught.
+- **Checks:** `lune run tools/check_all` → `PASS: all 6 checks (71 s; step 4 local; cache + affected 32 of 229 specs)`.
+  test_all 322 passed + 2104 cached = the plain count (2426). rojo ok.
+- **Studio:** none (Rojo not syncing). Added to the parked batch: a Bots6 look (bot walk / run / idle blends look the same; tracks still
+  fade in and out) and a set-call marker that follows the caller. The T-139 Studio before / after covers the frame cost.
+- **Next for A:** the parked Studio batch once the human says Rojo is back. Until then lane A has no offline item left. I will take a
+  no-Studio lane-B item only if it is unclaimed, otherwise IDLE.

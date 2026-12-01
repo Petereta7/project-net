@@ -150,17 +150,30 @@ local function setup(character: Model): Rig?
 	return rig
 end
 
--- Play exactly the named tracks (fading the others out); `weights` / `speeds` per playing track.
-local function drive(rig: Rig, weights: { [string]: number }, speeds: { [string]: number })
+-- Play exactly the named tracks (fading the others out): `nameA` at weight / speed `wA` / `sA`, and `nameB` (if any)
+-- at `wB` / `sB`. T-139 suspect 10: plain arguments instead of two tables per bot per frame, and the per-frame
+-- AdjustWeight / AdjustSpeed calls are skipped only when they would change nothing (the fade has finished at that
+-- weight; the track already plays at that speed). FreezeController's pause (AdjustSpeed 0) is never seen here:
+-- step returns before drive while the world is frozen.
+local function drive(rig: Rig, nameA: string, wA: number, sA: number, nameB: string?, wB: number, sB: number)
 	for name, track in rig.tracks do
-		local w = weights[name]
+		local w, s
+		if name == nameA then
+			w, s = wA, sA
+		elseif name == nameB then
+			w, s = wB, sB
+		end
 		if w then
 			if not rig.playing[name] then
-				track:Play(FADE, w, speeds[name] or 1)
+				track:Play(FADE, w, s)
 				rig.playing[name] = true
 			else
-				track:AdjustWeight(w, FADE)
-				track:AdjustSpeed(speeds[name] or 1)
+				if not LocomotionMath.weightSettled(track.WeightTarget, track.WeightCurrent, w) then
+					track:AdjustWeight(w, FADE)
+				end
+				if track.Speed ~= s then
+					track:AdjustSpeed(s)
+				end
 			end
 		elseif rig.playing[name] then
 			track:Stop(FADE)
@@ -194,14 +207,14 @@ local function stepRig(rig: Rig, dt: number)
 	local hs = heightScale(rig.humanoid)
 	local state = LocomotionMath.state(speed, airborne, v.Y, hs)
 	if state == "Idle" then
-		drive(rig, { idle = 1 }, {})
+		drive(rig, "idle", 1, 1, nil, 0, 1)
 	elseif state == "Walk" or state == "Run" then
-		local b = LocomotionMath.blend(speed, hs)
-		drive(rig, { walk = b.walkWeight, run = b.runWeight }, { walk = b.walkSpeed, run = b.runSpeed })
+		local ww, rw, wsp, rsp = LocomotionMath.blendValues(speed, hs)
+		drive(rig, "walk", ww, wsp, "run", rw, rsp)
 	elseif state == "Jump" then
-		drive(rig, { jump = 1 }, {})
+		drive(rig, "jump", 1, 1, nil, 0, 1)
 	else
-		drive(rig, { fall = 1 }, {})
+		drive(rig, "fall", 1, 1, nil, 0, 1)
 	end
 end
 
@@ -239,6 +252,7 @@ local function render()
 end
 
 local lastStepNow: number? = nil -- R-138: localNow of the last stepped frame
+local stepSeen: { [Model]: boolean } = {} -- T-139 suspect 10: the rigs stepped this frame, cleared and reused
 
 local function step(frameDt: number)
 	render() -- T-091: again here (idempotent within a frame) for frames without a PreRender (a client not drawing)
@@ -252,7 +266,8 @@ local function step(frameDt: number)
 	end
 	lastStepNow = now
 	local bots = Workspace:FindFirstChild("NetBots")
-	local seen: { [Model]: boolean } = {}
+	local seen = stepSeen
+	table.clear(seen)
 	if bots then
 		for _, character in bots:GetChildren() do
 			if character:IsA("Model") then

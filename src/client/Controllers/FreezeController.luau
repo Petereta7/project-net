@@ -169,13 +169,15 @@ end
 local bodies = FreezeBodies.new()
 -- R-151: an active Net.Freeze arrived and its inactive one hasn't (the attribute can land a frame after it, or before)
 local freezeSignal = false
+local bodiesSeen: { [BasePart]: boolean } = {} -- T-139 suspect 10: the roots blended this frame, cleared and reused
 
 local function blendBodies()
 	local at = GameClock.realNow()
 	local blendTime = Config.Techniques.Stillpoint.BodyBlendTime
 	local freezeSeen = GameClock.isFrozen() or freezeSignal
 	local pendingMax = Config.Net.MaxRewind
-	local seen: { [BasePart]: boolean } = {}
+	local seen = bodiesSeen
+	table.clear(seen)
 	for _, p in Players:GetPlayers() do
 		local character = p.Character
 		local root = if p ~= player and character then character:FindFirstChild("HumanoidRootPart") else nil

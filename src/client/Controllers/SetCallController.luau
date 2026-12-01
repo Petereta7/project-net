@@ -62,6 +62,8 @@ type Active = { caller: number, name: string, tempo: string, side: number, note:
 local active: Active? = nil
 local markerPart: Part? = nil
 local markerLabel: TextLabel? = nil
+local MARKER_ROLL = CFrame.Angles(0, 0, math.rad(90))
+local markerCf: CFrame? = nil -- T-139 suspect 10: the marker CFrame last written
 
 -- Wheel ------------------------------------------------------------------------------------------------------------
 
@@ -215,6 +217,7 @@ local function buildMarker()
 	bb.Parent = part
 	part.Parent = Workspace
 	markerPart, markerLabel = part, text
+	markerCf = nil
 end
 
 local function callerRoot(userId: number): BasePart?
@@ -232,19 +235,31 @@ local function drawMarker()
 	local a = active
 	local root = if a then callerRoot(a.caller) else nil
 	local bb = part:FindFirstChildOfClass("BillboardGui")
+	-- T-139 suspect 10: this runs every frame while a call is active; write a property only when it changes
 	if not a or not root then
-		part.Transparency = 1
-		if bb then
+		if part.Transparency ~= 1 then
+			part.Transparency = 1
+		end
+		if bb and bb.Enabled then
 			bb.Enabled = false
 		end
 		return
 	end
 	local t = SetCall.target(a.side, root.Position, a.tempo)
 	-- the disc lies flat on the floor (a cylinder's axis is its X: roll it up)
-	part.CFrame = CFrame.new(t.X, Court.FLOOR_Y + 0.15, t.Z) * CFrame.Angles(0, 0, math.rad(90))
-	part.Transparency = 0.35
-	text.Text = SetCallRules.label(a.name, a.tempo, a.note)
-	if bb then
+	local cf = CFrame.new(t.X, Court.FLOOR_Y + 0.15, t.Z) * MARKER_ROLL
+	if cf ~= markerCf then -- the last value written (the part stores float32, so it would never compare equal)
+		part.CFrame = cf
+		markerCf = cf
+	end
+	if math.abs(part.Transparency - 0.35) > 1e-4 then
+		part.Transparency = 0.35
+	end
+	local label = SetCallRules.label(a.name, a.tempo, a.note)
+	if text.Text ~= label then
+		text.Text = label
+	end
+	if bb and not bb.Enabled then
 		bb.Enabled = true
 	end
 end
