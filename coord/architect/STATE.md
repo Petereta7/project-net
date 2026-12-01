@@ -1,15 +1,28 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** fae76cc (scheduled run 4:06 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 6022e83 (scheduled run 5:06 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-126
-- **Next review ID:** R-154
+- **Next review ID:** R-155
 - **Next answer ID:** A-115
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 5:06 PM PST Nov 30 scheduled run: reviewed fae76cc..6022e83 (C f77daa4 T-123 part 2 amendment, already accepted in code at 4:16; C 7cb4a58
+  claim). **CI green on f77daa4** (checks + slow 1–3; the coord-only commits have no runs). No local Lune; reading + CI.
+  - Clone was detached + shallow at 6022e83: `git fetch` showed "forced update" for origin/main (920b6e0 → 6022e83) — NOT a force-push:
+    920b6e0 (R-013 claim) is an ancestor once deepened (`fetch --deepen=300`, `merge-base --is-ancestor` ok). `checkout -B main origin/main`.
+  - f77daa4 soundness read: dep list per id is "last written", key = hash over that list's current bytes → a different clone's list only
+    misses (the spec + its closure are in every list). fs reads recorded per spec load / test; process / outside-repo / budget rows never
+    cached; save is temp + `fs.move` overwrite under pcall. Residual (not raised, noted in T-123): a module-level memo of a computed-path read.
+  - **Spot-check CharacterController** (freeze interaction): presses are dropped while frozen, releases deferred to the unfreeze
+    (InputController), update() / faceCamera() skip while frozen, charge / dive timers on localNow pause. **New R-154 nit:** the deferred Jump
+    release lands after FreezeController's unanchor only because controllers start sorted by name ("F" < "I") → `task.defer(flushDeferred)`
+    or a pinned wiring row. **Next spot-check: BodyAnimator**, then TouchService.
+  - No new QUESTIONS / RUN_RESULTS / HUMAN.md owner lines since 4:06. Owner still owes: MaxSpeed 56 feel test, re-publish, Studio + MCP +
+    `rojo serve` session for A, optional gcloud. 12+ OPEN tasks; none added. C on T-123 part 3 slice 0a; A on T-124; B on R-153.
 - 4:16 PM: the 4:06 hourly reviewed through fae76cc (978a2da). **T-123 part 2 amendment accepted in code** (C, f77daa4: content-hash test cache shared across clones; check_all 266 → 16 s cached). Re-check its CI. C claimed part 3 slice 0a (CRN).
 - 4:09 PM: landed (CI green on 84f1f41; d40fd57 cancelled = superseded): **B d40fd57 Set.MaxSpeed 56** (full set 43.55 studs; TempoHigh 1.05 still needed — the outside pin needs 54.5 of 56; flag 0 bit-identical 325026de; flag-1 hashes 69c86529/…; one flag-0 run hit "memory allocation failed" in 11 workers while another clone ran tests — PC memory contention, watch) → B claimed R-153. **A 84f1f41 R-152 + T-092 slice 2 → NEW DEFAULT HASH 28586d40** (was 325026de; MatchSim divers keep their live dive box) → A claimed T-124. Deep review of both → the hourly. Report-in-code-commit rule held for both.
 - 4:06 PM PST Nov 30 scheduled run: reviewed 2dbb963..fae76cc (C 38accc9 BlockStopShare; A b08f1f5 R-038 slice 5; B d40fd57 MaxSpeed 56;
