@@ -15,3 +15,4 @@ T-125 loop metrics (coder-loop json output, LOOP_RESULT from .result, logs/itera
 R-154 (InputController defers the unfreeze flush so the unanchor runs first; model row + mutation; no Studio) claimed by A @ 2026-12-01 01:46 local
 ShardTimes refresh (STATE 5:21 PM suggestion: regenerate tests/ShardTimes after T-124's JIT loader so --full / CI slow shards balance again; tools/shard_times, before/after shard loads; no Studio) claimed by A @ 2026-11-30 17:51 local
 R-156 (live blocker: press-drop diagnostics, self-healing menu owners, coreMenu via MenuOpened/MenuClosed events, typing timeout; find the Studio Play Solo regression; rows) claimed by A @ 2026-11-30 18:09 local
+R-155 (Stillpoint map pick vs pickContacts box test: one shared geometry + epsilon so a blue cell always touches; seed 8522 crn=1 row + per-face table row; hash 02c4fe16 unchanged; no Studio) claimed by A @ 2026-11-30 18:17 local
