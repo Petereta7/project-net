@@ -215,7 +215,7 @@ return function(test)
 		expect.equal(#OwnerMenuModel.DRILLS, 6)
 		expect.equal(OwnerMenuModel.isChoice(OwnerMenuModel.TOOLS, "Replay"), true)
 		expect.equal(OwnerMenuModel.isChoice(OwnerMenuModel.TOOLS, "Nope"), false)
-		expect.equal(#OwnerMenuModel.TOOLS, 4)
+		expect.equal(#OwnerMenuModel.TOOLS, 5)
 	end)
 
 	test("T-118 cameraMode: external > test lock > spectate > map > aim (all 16)", function()

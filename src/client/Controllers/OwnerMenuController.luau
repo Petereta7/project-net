@@ -14,7 +14,7 @@
 --      ("3 players · 1 spectating"). Live on join / leave / NetRole.
 --   2. Match: Bots (Off / Dummies / 1 / 3 / 6: Net.PracticeDummies) and Drills (Net.PracticeCommand) as segmented rows,
 --      the server's values (Workspace NetPracticeOpponents / NetPracticeMode) highlighted; a status line.
---   3. Tools: Tuning, Hitbox editor, Heat map, Replay tiles; the camera tools close the window.
+--   3. Tools: Tuning, Hitbox editor, Ball physics (T-135), Heat map, Replay tiles; the camera tools close the window.
 --   4. Report (T-120 part A, unchanged): an optional note box (<= 80 characters) and the "Bug!" button -> OwnerCommand
 --      { kind = "mark", note? }. At most one press per Roles.MarkInterval (the server refuses a closer one too). The
 --      server's { kind = "marked", recorded } reply toasts "Marked — the next report starts here" (or that the match
@@ -52,6 +52,7 @@ local PracticeMath = require(ReplicatedStorage.Shared.PracticeMath)
 local ChatFocus = require(script.Parent.Parent.ChatFocus)
 local Toast = require(script.Parent.Parent.Toast)
 local HeatMapController = require(script.Parent.HeatMapController)
+local BallPhysicsController = require(script.Parent.BallPhysicsController)
 local HitboxEditorController = require(script.Parent.HitboxEditorController)
 local InputController = require(script.Parent.InputController)
 local PracticeController = require(script.Parent.PracticeController)
@@ -418,8 +419,17 @@ local function useTool(name: unknown): boolean
 		ok = TuneMenuController:Toggle()
 		after = TuneMenuController:IsOpen()
 	elseif name == "HitboxEditor" then
+		if BallPhysicsController:IsOpen() then
+			BallPhysicsController:Toggle() -- one camera tool at a time
+		end
 		ok = HitboxEditorController:Toggle()
 		after = HitboxEditorController:IsOpen()
+	elseif name == "BallPhysics" then
+		if HitboxEditorController:IsOpen() then
+			HitboxEditorController:Toggle() -- one camera tool at a time
+		end
+		ok = BallPhysicsController:Toggle()
+		after = BallPhysicsController:IsOpen()
 	elseif name == "HeatMap" then
 		after = HeatMapController:Cycle()
 		ok = true

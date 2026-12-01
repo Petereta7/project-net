@@ -444,6 +444,27 @@ local Config = {
 		SliderMin = 0.25, -- T-135: a simple slider never goes below this x the Config default
 		SliderMax = 3, -- T-135: ... nor above this x the Config default (TuneList ranges cut it further)
 		PathSamples = 40, -- T-135: points on the drawn predicted path
+		-- T-135 slice 2 (the window; tool settings, not gameplay):
+		RootOffset = { -- studs: the stand-in's root = contact - facing x Back - up x Down (the posed hands near the ball)
+			Spike = { Back = 0.8, Down = 4.2 },
+			Set = { Back = 0.6, Down = 4.4 },
+			Receive = { Back = 1.4, Down = 0.2 },
+		},
+		HoldTime = 0.7, -- s the demo ball waits at the contact before each loop's touch
+		LingerTime = 0.8, -- s the demo ball rests at its landing before the loop restarts
+		IncomingFrom = { X = 40, Y = 10, Z = 0 }, -- studs: the Receive demo's served ball starts here (side B) ...
+		IncomingTime = 1.1, -- s ... and reaches the receive contact this long later
+		YawRange = 60, -- degrees: the aim's yaw slider goes -this..+this
+		PitchDown = 75, -- degrees: the aim's pitch slider goes from -this ...
+		PitchUp = 80, -- degrees: ... to +this
+		BaselineBack = 4, -- studs behind side A's baseline for the "Baseline" view
+		CameraHeight = 12, -- studs: the "Baseline" view's eye height
+		BehindBack = 16, -- studs behind the contact for the "Behind" view
+		BehindRise = 5, -- studs above the contact for the "Behind" view
+		SideOut = 16, -- studs outside the -Z sideline for the "Side" view
+		CameraSpeed = 24, -- studs/s free-camera base speed (wheel / Shift change it)
+		Flush = 0.2, -- s between a slider drag's TuneRequest batches (TuneService allows 20 / s)
+		ResetBatch = 15, -- requests per second when Reset mode puts many paths back
 	},
 
 	Practice = {

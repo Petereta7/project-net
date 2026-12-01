@@ -390,8 +390,8 @@ return function(test)
 			expect.equal(table.concat(bad, ", "), "", "live tuning access problems")
 			expect.equal(
 				canEditFiles,
-				3,
-				"TuneService + TuneMenuController + HitboxEditorController ask Tune.canEdit"
+				4,
+				"TuneService + TuneMenuController + HitboxEditorController + BallPhysicsController (T-135) ask Tune.canEdit"
 			)
 		end
 	)

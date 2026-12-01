@@ -68,6 +68,7 @@ OwnerMenuModel.DRILLS = table.freeze({
 OwnerMenuModel.TOOLS = table.freeze({
 	{ value = "Tuning", label = "Tuning" },
 	{ value = "HitboxEditor", label = "Hitbox editor" },
+	{ value = "BallPhysics", label = "Ball physics" }, -- T-135
 	{ value = "HeatMap", label = "Heat map" },
 	{ value = "Replay", label = "Replay" },
 } :: { Choice })
@@ -216,12 +217,14 @@ OwnerMenuModel.TITLE = "Owner"
 OwnerMenuModel.TOOL_INFO = table.freeze({
 	Tuning = "Live gameplay numbers",
 	HitboxEditor = "Edit hitboxes in place (takes the camera)",
+	BallPhysics = "Watch a spike / set / receive and shape its flight (takes the camera)",
 	HeatMap = "Where balls landed: off / match / session",
 	Replay = "Watch a recorded round (takes the camera)",
 } :: { [string]: string })
 
 -- The tools that take the camera and the mouse: the window closes when one opens.
-OwnerMenuModel.CAMERA_TOOLS = table.freeze({ HitboxEditor = true, Replay = true } :: { [string]: boolean })
+OwnerMenuModel.CAMERA_TOOLS =
+	table.freeze({ HitboxEditor = true, BallPhysics = true, Replay = true } :: { [string]: boolean })
 
 export type Point = { x: number, y: number }
 

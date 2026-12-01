@@ -31,6 +31,12 @@ local ALLOW: { Allow } = {
 		reason = "latency timers: the prediction's sentAt / timeout and the [NET] log frame clock (real time by design; R-035: PredictToss's sentAt)",
 	},
 	{
+		file = "client/Controllers/BallPhysicsController.luau",
+		call = "os.clock(",
+		max = 7,
+		reason = "T-135 slice 2: the owner tool's demo loop (a drawn loop, not gameplay; it must keep looping through a freeze), the slider drag's TuneRequest flush throttle (TuneService's per-second rate limit) and how long a sent value is trusted before the server's echo: real time by design",
+	},
+	{
 		file = "client/Controllers/HitboxEditorController.luau",
 		call = "os.clock(",
 		max = 3,

@@ -45,6 +45,7 @@ OwnerWindowLayout.NARROW_BELOW = 720 -- px viewport width
 OwnerWindowLayout.MARGIN = 8 -- px kept free around the window on screen
 OwnerWindowLayout.SIDEBAR_WIDTH = 128
 OwnerWindowLayout.ROW_HEIGHT = 48 -- one People row
+OwnerWindowLayout.TOOL_TILES = 5 -- the Tools tab's tiles (OwnerMenuModel.TOOLS; T-135 added Ball physics)
 OwnerWindowLayout.TOGGLE_WIDTH = 96 -- one half of a People row's Player / Spectator toggle
 OwnerWindowLayout.SCROLLBAR = 6
 
@@ -117,7 +118,7 @@ local function contentItems(tab: string, c: Rect): { Item }
 	elseif tab == "Tools" then
 		local tileH = 96
 		local cells = OwnerWindowLayout.row(c.x, c.y, c.w, tileH, 2, G)
-		for i = 1, 4 do
+		for i = 1, OwnerWindowLayout.TOOL_TILES do
 			local col = cells[((i - 1) % 2) + 1]
 			local rowIndex = math.floor((i - 1) / 2)
 			add(`Tool{i}`, "control", rect(col.x, c.y + rowIndex * (tileH + G), col.w, tileH))

@@ -1413,3 +1413,58 @@ too much to move through MCP.
   unchanged (coord/** is outside the guard's fingerprint; my guarded code passed everything). Not committed; R-160 stays C's. Config.spec's
   non-negative row now exempts the editor's signed contacts / pitches.
 - **Next for A:** T-135 slice 2 (the window + free cam + demo rig + Studio captures + the corner-spike client row).
+
+### T-135 slice 2 — DONE (the Ball Physics window: Owner > Tools > Ball physics, free cam, posed stand-in, demo loop, live line, sliders, Advanced, Export / Reset) (Coder A)
+- **Owner menu:** new Tools tile **Ball physics** (camera tool: the window closes; it closes the hitbox editor first and the hitbox tile
+  closes it first, so only one camera tool is open at a time). `OwnerWindowLayout.TOOL_TILES` 5 (was a literal 4).
+- **New `client/Controllers/BallPhysicsController`** (access = the hitbox editor's: `Tune.canEdit(IsStudio, AllowLiveTuning, isOwner)`,
+  re-decided on NetOwnerUserId; the only remote is `Net.TuneRequest`, so the server's T-126 check is the authority; Esc / Close / tile /
+  died / replay / revoked exit). Enter anchors the root, blocks controls, menu mode "BallPhysics", hands the camera to a free camera
+  (ReplayCam: RMB look, WASD / E / Q, Shift, wheel). **Views** Baseline (behind side A's baseline looking at the contact, the human's words)
+  / Behind / Side. **Stand-in** = the owner's own character, anchored at `rootFor(mode, yaw)` (posed hands at the contact, facing the aim)
+  and held in the phase pose (SpikeCharge → SpikeAction, SetReady → SetExtend, Stance → ReceiveContact). **Demo** = a local ball looping
+  hold → fly → rest along `BallPhysicsEdit.flight(demoShot(...))`; the Receive demo's served ball flies in from side B during the hold.
+  **Line** = `BallPhysicsEdit.path` (40 points + the net / tape bend) + a landing disc (green IN / red OUT), redrawn on any aim or Tune
+  change. **Panel:** Spike / Set / Receive, View, Advanced; AIM bars Left-right (±60°), Up-down (−75..80°), Power (0..100 %); BALL bars
+  (the slice 1 sliders, x the normal value; a drag sends `BallPhysicsEdit.changes` merged, at most every 0.2 s, final on release); a
+  readout (time · distance · launch speed · % speed left, side / from the net / IN-OUT / net events); Reset mode (changed paths only, ≤ 15
+  requests per second); Export (toggle; prints + shows the editor lines for tools/tune_apply); Advanced = every path of the mode with
+  −/+ and a value box. Debug bridge `NetDebugClient.BallPhysicsDebug` (Studio only).
+- **New `shared/BallPhysicsEditorModel`** (pure): decide (hitbox table + "not over another camera tool"), cameraFor, rootFor, incoming,
+  demoAt / loopLength, poseFor, fraction / valueAt / sliderText, merge, summary, resetBatches. Config `BallPhysicsEditor` gains the tool
+  settings (RootOffset, Hold / Linger / Incoming times, aim ranges, view distances, CameraSpeed, Flush, ResetBatch). No gameplay value
+  changes; no sim hash change (nothing in MatchSim / bots reads these).
+- **Rows (`tests/BallPhysicsEditorModel.spec`, 8):** open / close over every event × open × 6-flag context = the hitbox table except
+  "never enter over another camera tool" (+ **mutation**: the hitbox table alone is caught); camera views per mode (Baseline behind the
+  baseline looking at the contact within 0.999 cos, Behind, Side, all inside ReplayCam bounds, nextView cycle); stand-in offset + facing
+  for 3 modes × 5 yaws; demo loop phases at −3..+3 frames around the touch and the landing × 30 / 60 / 144 fps, fly = the flight, rest = the
+  landing, wrap, NaN → hold, the ball continuous at the touch for every mode (+ **mutation**: a served ball solved 0.2 s late is caught);
+  poses exist; bar maths round trip + clamps; merge order and every pair slider dragged min → max in merged batches through the real Tune
+  never clamped; readout (straight spike IN side B, pitch +30 OUT, −75 net on side A, time = landTime); Reset batches (only changed, ≤ batch,
+  every path once, ResetBatch ≤ 20); wiring (tile, camera tool, TOOL_TILES = #TOOLS, only Net.TuneRequest, canEdit + isOwner, Studio-only
+  bridge, the owner menu routes the tile). ClockLint ALLOW entry (7 × os.clock: demo loop / flush throttle / echo trust); OwnerLint canEdit
+  files 3 → 4.
+- **Studio (Play Solo, input lock ON except one row):** open → state open / anchored / external camera / menu mode / gui on. **Spike**
+  Baseline + Side captures: line 40 points / 39 segments from (−4, 19, 0) to (43.35, 0.75, 0), marker on the landing, readout "0.39 s ·
+  47.3 studs · 140 studs/s · 78 % speed left · side B 43.3 from the net, IN" (= slice 1's numbers). **Slider round trip through the server:**
+  Speed ×1.5 + Drop ×0.6 → 3 requests, flight re-read after the echo "0.36 s · 66.1 studs · 210 studs/s … OUT", Export = `Spike.MaxSpeed =
+  210`, `Spike.MinSpeed = 90`, `BallFeel.Spike.GravityScale = 0.87`; Reset mode → 3 resets, back to 140 / 47.3 IN. **Set** Side capture
+  (1.50 s, 44.2 studs, pose SetExtend at root (−8.6, 3.1, 0)); **Receive** Behind + Side captures (served ball in, pass 1.34 s, 34.6 studs,
+  lands side A 10.4 from the net). **Corner** yaw −24.34: lands 39.1 from the net vs 43.3 straight, same 0.39 s / 47.3 studs / 78 % (the
+  slice 1 numbers). Exit (Esc) → root back at its spawn (0, 2.95, −34.5), unanchored, mouse Default, menu closed, 3D parts gone.
+  - **Bug found + fixed in this slice:** with shift lock on, CharacterController's `faceCamera` (RenderPriority Camera + 1) turned the
+    anchored stand-in toward the free camera every frame (it faced +Z in the Side view). The stand-in is now placed in its own render step
+    at Camera + 2 while open: 9 / 9 view × yaw checks face the aim with 0.0000 position error. **The hitbox editor has the same pattern**
+    (its editorStep runs inside the camera step, before faceCamera), so with shift lock its held character turns to the free camera; not
+    fixed here (outside this slice) — a one-line follow-up if the Architect wants it.
+  - **Tile routing (input lock OFF for this one row, real-input path; ON again right after):** under the lock the owner-menu tiles are
+    refused (T-107 rule, as for the hitbox editor), so this row needed it off. Hitbox tile while Ball physics open → bp closed / hitbox
+    open; Ball physics tile → hitbox closed / bp open; tile again → both closed, root restored. Console: no errors (the known
+    `rbxassetid://203785492` lines; one `RootReport … fell back to the server root` line while the stand-in is moved, expected — others in
+    the server see the owner's character at the stand-in spot while the tool is open, as with the hitbox editor's apex preview).
+- **Not in this slice → T-135 slice 3 (A-118):** the corner-spike **client** row (drawn ball vs server path per frame at lag 0 and 0.1,
+  on the hitter's client and a spectating client, plus the camera's angle to the path). It needs a real spike in a match flow and two
+  clients; next A unit. Also not done: the spike demo doesn't play a running approach (the stand-in is held at the apex in the cocked /
+  action poses) and there is no drag-the-aim-point-on-the-court control (the yaw / pitch bars cover it).
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (279 s; step 4 local; cache + affected full)`; test_all 2057 passed + 101 cached = the plain count (2158), rojo ok, fingerprint 967d75218aa6. Rebased onto c37c08f first (C's R-160 fix is in, so CoordFiles is green on main again).
+- **Next for A:** T-135 slice 3 (the corner-spike client row per A-118), then T-136 part 1 (C call wheel).
