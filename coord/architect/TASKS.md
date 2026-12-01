@@ -1508,7 +1508,7 @@
   saved.
 
 ### T-134 — B self-toss: a practice ball in your hand, hold left click to charge, release to toss it straight up (human 8:05 PM PST Nov 30, confirmed; video)
-- **Status:** OPEN — **lane [A]** (client input + PracticeService ball + pose), after T-128.
+- **Status:** **ACCEPTED IN CODE 9:48 PM PST Nov 30** (A, 11c883c; Studio rows run; CI running at review): client-only practice ball (never reaches the server, so it can't score / be touched by others; trade-off: others don't see it — Q-073 proposes a replicated version), gate table + mutation. Was: OPEN — lane [A], after T-128.
 - **Rules (human-chosen: anytime no rally is live):** pressing **B** (bindable in Settings, chat-safe) puts a ball in your hand (the serve
   hold pose) when no rally is live (practice, between rallies, off court). **Hold LMB** to charge, **release** to toss it straight up;
   higher charge = higher toss (toss height range in Config, e.g. 8–22 studs above the hand, like the video). Then you play it like any ball
