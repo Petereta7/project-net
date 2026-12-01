@@ -31,6 +31,12 @@ local ALLOW: { Allow } = {
 		reason = "latency timers: the prediction's sentAt / timeout and the [NET] log frame clock (real time by design; R-035: PredictToss's sentAt)",
 	},
 	{
+		file = "client/ChatFocus.luau",
+		call = "os.clock(",
+		max = 2,
+		reason = "T-122 owner rows: when a TextBox / the chat bar lost focus, so the Esc / Enter that released it still counts as typed (a key-routing gap of ~1 ms, real time by design; a freeze must not stretch it)",
+	},
+	{
 		file = "client/Controllers/BallPhysicsController.luau",
 		call = "os.clock(",
 		max = 7,

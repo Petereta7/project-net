@@ -921,6 +921,7 @@ local Config = {
 	-- T-041 settings menu look (our own style). Sizes in px at 1080p (UIScale = clamp(viewport height / 1080, min, max)),
 	-- colours 0..255 RGB, times in s.
 	UI = {
+		TypingReleaseGrace = 0.05, -- T-122 owner rows: s after a TextBox / the chat bar loses focus that a key still counts as typed (Esc / Enter release the focus before InputBegan fires; UX, not gameplay)
 		Settings = {
 			Width = 680, -- T-041
 			Height = 460, -- T-041

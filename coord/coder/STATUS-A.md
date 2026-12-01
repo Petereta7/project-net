@@ -2431,3 +2431,45 @@ back to 0 (read back on both sides), Studio back in Edit. Console: 0 errors (the
 - **Verdict:** R-171's Studio rows pass (R-171 can close). R-172: the code fix is verified (0 implausible drops at the 150 bound), but the
   Studio row's "deltas 0" bar is **not** met, because untrusted drops remain on every sprint dive. Decision owed (Architect), per R-172's own branch.
 - **Next for A:** T-122 owner rows, then R-173. R-038 still owes A-112's dig row + the 2-client look.
+
+### T-122 owner rows (Studio, Play Solo as Peter3ta) — PASSED after 3 small fixes found by the rows: Esc in the search box closed the window, toasts drew under the window, the close glyph was an empty box (Coder A)
+- **Setup:** Play Solo (the Studio user is Peter3ta, UserId 4668090481 = `Config.Owner.UserId`), viewport 1556 × 682 (UIScale 0.8,
+  "wide" form). Every click below is real mouse input via MCP (`user_mouse_input` on the instance path); keys via `user_keyboard_input`.
+- **Rows:**
+
+  | row | result |
+  |---|---|
+  | Owner identity | `[NET] Owner = 0` at boot → `Owner = 4668090481` on join; Owner button visible top-left |
+  | Owner button → window | opens on People: "Peter3ta (you) · @Peter3ta · OWNER", Player / Spectator toggle, role-lock row Auto/S/OH/MB/OPP/L, count "1 player · 0 spectating" |
+  | Match tab | Bots Off/Dummies/1/3/6 + Drills Serve…Off, server values highlighted; click Dummies → dummies spawn, status "dummies · no drill", HUD "Practice: Off + dummies", toast "Done — dummies"; 1 bot → "1 bot · no drill" + "Done — 1 bot" |
+  | Tools tab | 5 tiles (Tuning, Hitbox editor, Ball physics, Heat map, Replay), each with a one-line description, no overlap |
+  | Report tab | note box + red Bug! + "No mark yet this session"; Bug! with no recording → inline + toast "Not marked — this match isn't being recorded" |
+  | Esc (not typing) | closes the window (Roblox's own menu also opens: Esc is engine-reserved, not ours to sink) |
+  | Reopen | the Owner button reopens on the **last tab** (Report), same position |
+  | Drag | title-bar drag to (1550, 680) → clamped at (1108, 277), size 448 × 345: right edge = viewport width 1556, bottom inside the GUI area |
+  | Search | typing "zz" → 0 shown, count "1 player · 0 spectating · 0 shown"; "pe" → 1 |
+  | Esc while typing in Search | **before the fix: closed the window**; after: the box loses focus, the window stays open, search "pe" kept, Roblox menu does not open |
+  | × close | closes |
+  | Stand-in owner | server `SetOwner(-1)` → `NetOwnerUserId -1`, `[NET] Owner = -1`; Peter3ta's button hides, the client refuses locally ("Refused — you're not the owner"), a direct `FireServer` → `[NET] owner_only OwnerCommand from Peter3ta`, opponents unchanged; `SetOwner(nil)` → 4668090481, button back, "Done — no bots" |
+
+- **Defects the rows found, fixed in this commit:**
+  1. **Esc that leaves a TextBox counted as a game key.** Studio probe (an `InputBegan` + `TextBoxFocusReleased` logger): the engine
+     releases the focus **1 ms before** `InputBegan(Escape)` fires, and that InputBegan has no focused box and `gameProcessed = true`
+     (a plain Esc also has `gameProcessed = true`, so that flag can't tell them apart). `ChatFocus.typing()` was therefore false, and
+     `OwnerMenuModel.escCloses` closed the window. The same gap applies to every listener on `ChatFocus.typing()` (Settings / Tune / replay keys)
+     and to Enter. Fix: `ChatGate.typing(textBox, chatBar, releasedAgo?)`. A key within `Config.UI.TypingReleaseGrace` (0.05 s, UX, not
+     gameplay) after a TextBox or the chat bar lost focus counts as typed. `ChatFocus` records the release (`TextBoxFocusReleased` + the chat bar's
+     `IsFocused` → false; os.clock, ClockLint allow entry with the reason). Row in `tests/OwnerGate.spec` (0 / 0.001 / grace / grace + 1 ms / 5 s / nil /
+     negative, the escCloses outcome, **mutation**: the focus-only rule closes the window on the 0.001 s Esc, and the wiring lint). Re-checked live:
+     the Esc in Search keeps the window open; a plain Esc closes it.
+  2. **Toasts drew under the owner window** (`NetToast` DisplayOrder 20 < `NetOwnerMenu` 60): the Bug! toast was hidden under the panel.
+     Now 70 (still under InputController's 1000 sink). Live capture after the fix: "Done — 1 bot" drawn over the window.
+  3. **Close glyph "✕" rendered as an empty box** (GothamSSm has no U+2715). Now "×" (U+00D7), the same glyph the Settings menu uses. Live: renders.
+- **Not done / owed:** the 1080p and small-window captures. MCP can't resize the Studio viewport (fixed 1556 × 682 here); the offline layout rows
+  (OwnerWindow.spec, 3 viewports) cover sizes. The 2-client rows (another account not owner, `SetOwner(-1)` → Player1 owns) stay the human's.
+- **Observation for the Architect (not fixed, not mine):** with bots on, the T-131 scoreboard ("Set 1 Team 1 0 – 0 Team 2", top centre)
+  draws **on top of** the PracticeHUD line ("Practice: Off vs 1 bot") at the same spot. Both texts are unreadable (capture T122_Toast_After).
+  Suggest moving one of them (e.g. the practice line under the scoreboard) — a minor R if you agree.
+- **Checks:** `lune run tools/check_all` → `PASS: all 6 checks (119 s; cache + affected full)`, test_all 174 passed + 2122 cached = 2296. No sim
+  code touched (no hash change). Studio re-run after the fix as above.
+- **Next for A:** R-173 (dive pose on the first frame after recovery), then R-038's A-112 dig row if still owed.

@@ -8,6 +8,7 @@ local DebugGate = require("../src/server/DebugGate")
 local HitboxEditorModel = require("../src/shared/HitboxEditorModel")
 local InputGate = require("../src/shared/InputGate")
 local OwnerGate = require("../src/shared/OwnerGate")
+local OwnerMenuModel = require("../src/shared/OwnerMenuModel")
 local Tune = require("../src/shared/Tune")
 local expect = require("./expect")
 
@@ -111,6 +112,58 @@ return function(test)
 		expect.equal(ChatGate.typing(false, true), true, "chat bar (GetFocusedTextBox can't see it)")
 		expect.equal(ChatGate.typing(true, true), true)
 	end)
+
+	test(
+		"T-122 owner rows: the Esc / Enter that ends typing still counts as typed (focus is released before InputBegan)",
+		function()
+			local grace = Config.UI.TypingReleaseGrace
+			expect.equal(grace > 0 and grace <= 0.1, true, "a frame or so, never a noticeable dead time")
+			-- the Studio trace: TextBoxFocusReleased, then 0.001 s later InputBegan(Escape) with no focused box
+			expect.equal(ChatGate.typing(false, false, 0.001), true, "Esc that left the search box")
+			expect.equal(ChatGate.typing(false, false, 0), true, "same instant")
+			expect.equal(ChatGate.typing(false, false, grace), true, "edge")
+			expect.equal(ChatGate.typing(false, false, grace + 1e-3), false, "after the grace: a real key")
+			expect.equal(ChatGate.typing(false, false, 5), false, "plain Esc long after typing")
+			expect.equal(ChatGate.typing(false, false, nil), false, "never typed")
+			expect.equal(ChatGate.typing(false, false, -0.01), false, "clock oddity: not typing")
+			expect.equal(ChatGate.typing(true, false, nil), true, "still focused")
+			-- the owner window's Esc rule fed the same way (OwnerMenuController: escCloses(open, locked, ChatFocus.typing()))
+			local function escCloses(
+				rule: (boolean, boolean, number?) -> boolean,
+				releasedAgo: number?
+			): boolean
+				return OwnerMenuModel.escCloses(true, false, rule(false, false, releasedAgo))
+			end
+			expect.equal(
+				escCloses(ChatGate.typing, 0.001),
+				false,
+				"Esc in the search box keeps the window open"
+			)
+			expect.equal(escCloses(ChatGate.typing, 5), true, "a plain Esc closes it")
+			-- mutation: the pre-fix rule (focus only) closes the window on the Esc that left the search box
+			local function focusOnly(textBox: boolean, chatBar: boolean, _releasedAgo: number?): boolean
+				return textBox or chatBar
+			end
+			expect.equal(escCloses(focusOnly, 0.001), true, "mutation caught: focus-only rule closes it")
+			-- wiring: ChatFocus records the release of a TextBox and of the chat bar and passes it on
+			local src = fs.readFile("src/client/ChatFocus.luau")
+			expect.equal(
+				src:find("TextBoxFocusReleased:Connect(markReleased)", 1, true) ~= nil,
+				true,
+				"TextBox release"
+			)
+			expect.equal(
+				src:find('GetPropertyChangedSignal("IsFocused")', 1, true) ~= nil,
+				true,
+				"chat bar release"
+			)
+			expect.equal(
+				src:find("ChatFocus.chatBarFocused(), ChatFocus.releasedAgo())", 1, true) ~= nil,
+				true,
+				"typing() passes releasedAgo"
+			)
+		end
+	)
 
 	test(
 		"T-118 InputGate: a real press while typing is dropped, its release passes, injected always passes",

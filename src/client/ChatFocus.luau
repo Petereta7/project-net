@@ -18,6 +18,43 @@ local ChatGate = require(game:GetService("ReplicatedStorage").Shared.ChatGate)
 
 local ChatFocus = {}
 
+-- T-122 owner rows: when a TextBox or the chat bar last lost focus (os.clock; UI, not gameplay time). Esc / Enter
+-- release the focus before InputBegan fires for that key, so ChatGate counts a key this soon after as typed.
+local releasedAt: number? = nil
+
+local function markReleased()
+	releasedAt = os.clock()
+end
+
+UserInputService.TextBoxFocusReleased:Connect(markReleased)
+
+local function watchChatBar(config: Instance)
+	pcall(function()
+		(config :: any):GetPropertyChangedSignal("IsFocused"):Connect(function()
+			if (config :: any).IsFocused ~= true then
+				markReleased()
+			end
+		end)
+	end)
+end
+
+do
+	local config = TextChatService:FindFirstChildOfClass("ChatInputBarConfiguration")
+	if config then
+		watchChatBar(config)
+	else
+		local conn: RBXScriptConnection? = nil
+		conn = TextChatService.ChildAdded:Connect(function(child: Instance)
+			if child:IsA("ChatInputBarConfiguration") then
+				watchChatBar(child)
+				if conn then
+					conn:Disconnect()
+				end
+			end
+		end)
+	end
+end
+
 -- The chat bar's focus (false when TextChatService has no input bar, or the property is missing in this engine).
 function ChatFocus.chatBarFocused(): boolean
 	local ok, focused = pcall(function(): any
@@ -32,8 +69,16 @@ function ChatFocus.textBoxFocused(): boolean
 end
 
 -- True while a TextBox or the chat bar has focus: no key press may reach the game.
+-- Seconds since the last focus release (nil = never).
+function ChatFocus.releasedAgo(): number?
+	local at = releasedAt
+	return if at then os.clock() - at else nil
+end
+
+-- True while a TextBox or the chat bar has focus, or it lost focus within Config.UI.TypingReleaseGrace (the Esc /
+-- Enter that ended the typing): no key press may reach the game.
 function ChatFocus.typing(): boolean
-	return ChatGate.typing(ChatFocus.textBoxFocused(), ChatFocus.chatBarFocused())
+	return ChatGate.typing(ChatFocus.textBoxFocused(), ChatFocus.chatBarFocused(), ChatFocus.releasedAgo())
 end
 
 return ChatFocus

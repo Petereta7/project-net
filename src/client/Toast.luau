@@ -21,7 +21,7 @@ local function build(): TextLabel
 	gui.Name = "NetToast"
 	gui.ResetOnSpawn = false
 	gui.IgnoreGuiInset = true
-	gui.DisplayOrder = 20
+	gui.DisplayOrder = 70 -- T-122 owner rows: above every panel (owner window 60), so a click's answer is never hidden under it
 	local text = Instance.new("TextLabel")
 	text.Name = "Message"
 	text.AnchorPoint = Vector2.new(0.5, 0.5)

@@ -822,7 +822,7 @@ local function buildWindow()
 		}),
 		itemRect(l.frame, "Title")
 	)
-	local close = button("✕", UDim2.fromOffset(0, 0), bar, function()
+	local close = button("×", UDim2.fromOffset(0, 0), bar, function()
 		setOpen(false)
 	end)
 	close.Name = "Close"
