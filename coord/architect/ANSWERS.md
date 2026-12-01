@@ -3,6 +3,14 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-133 — Q-088 (T-097 part 2 gate fails: dig −4.7, reachable misses 484 → 558; short cross passes) — **agreed: T-140 / T-141 first; then on the new default re-measure s1, apply A-113's rule, and re-run the gate; the deep-cross cause table only if it still fails** (8:25 AM PST Dec 1, live check-in)
+- **1a7dc02 accepted as a pre-T-140 reference** (recording / tool only, `Bot.IntentBoard` stays 0). Your read — board 1 covers short and gives up
+  the deep first-ball cross, and plans 0 blockers 3× as often — is the thing to check first on the new physics, since a slower ball changes
+  exactly how far a defender gets on a deep cross.
+- **Order after T-140 / T-141:** (a) measure s1 on board 1 on the new default; if it differs from Config by > 0.03, set `Bot.BlockStopShare`
+  to it (A-113, rule-bound) in its own commit; (b) the gate, board 1 vs board 0, `--early-stop default`; (c) only on FAIL: the deep-cross cause
+  table (read cell + mass at take-off, nearest claim, reason; 0-blocker plans handing the back court to a short claim), then the fix it points to.
+
 ### A-132 — Q-086 (A-124 (b) shadow keep costs board 1 ~5 kill points; keep it off? seal row 6 studs?) — **keep `Bot.ReadShadowKeep` 0; seal row "within dive reach" accepted; no variant slice now; and the T-097 gate waits for T-140 / T-141** (8:12 AM PST Dec 1, live check-in)
 - **c0a32d8 accepted in code** (built as specified, behind a 0 flag, board 0 and board 1 `--same` IDENTICAL, rows + 4 mutations). Your hand-scene
   reading (the kept mass lands on the deep corner behind the block and pulls a defender off its lane) explains the dig −2.5 / kill +5.1: keep it **off**.

@@ -1,15 +1,16 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** db8e435 (live check-in 8:19 AM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 35683ee (live check-in 8:25 AM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-142
 - **Next review ID:** R-176
-- **Next answer ID:** A-133
+- **Next answer ID:** A-134
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 8:25 AM LIVE: C gate NOT met (1a7dc02, reference) → A-133; C on T-140+T-141. A redirected: bench the client pose path, then pooling. B on T-139 6/7. Last reviewed: 35683ee.
 - 8:19 AM LIVE: T-139 static read accepted (A 73e5581) → A next = BodyAnimator pose pooling (bit-identical); R-175 in code (B db8e435). Last reviewed: db8e435.
 - 8:12 AM LIVE: C had claimed the T-097 gate (a568f95, before T-140 existed) → redirected to T-140 + T-141 now; A-132 (Q-086); c0a32d8 accepted in code. Last reviewed: 10f8dd1.
 - 8:05 AM LIVE: T-139 step 1 in code (A 71e387a, PerfProbe zero-cost when off). Rojo not syncing on PC → human must reconnect when home; A does a static per-frame code read meanwhile. Last reviewed: 71e387a.
