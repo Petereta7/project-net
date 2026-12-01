@@ -103,4 +103,33 @@ function HUDMath.chargeFull(fraction: number): boolean
 	return fraction >= 1 - 1e-6
 end
 
+-- R-174: the top-centre lines (score, set banner, practice, spectator hint) in screen pixels (top-left x, y, width, height) for a viewport of viewW px wide. The
+-- HUD and practice ScreenGuis carry no UIScale, so `scale` is 1 there; it is a parameter so a row can check a scaled screen.
+export type Rect = { x: number, y: number, w: number, h: number }
+export type TopRects = { Score: Rect, Banner: Rect, Practice: Rect, Spectator: Rect }
+
+local function centred(viewW: number, scale: number, y: number, w: number, h: number): Rect
+	return { x = viewW / 2 - w * scale / 2, y = y * scale, w = w * scale, h = h * scale }
+end
+
+function HUDMath.bannerTop(): number
+	local hud = Config.HUD
+	return hud.ScoreTop + hud.ScoreHeight + hud.BannerGap
+end
+
+function HUDMath.topRects(viewW: number, scale: number): TopRects
+	local hud = Config.HUD
+	return {
+		Score = centred(viewW, scale, hud.ScoreTop, hud.ScoreWidth, hud.ScoreHeight),
+		Banner = centred(viewW, scale, HUDMath.bannerTop(), hud.ScoreWidth, hud.BannerHeight),
+		Practice = centred(viewW, scale, hud.PracticeTop, hud.PracticeWidth, hud.PracticeHeight),
+		Spectator = centred(viewW, scale, hud.SpectatorTop, hud.SpectatorWidth, hud.SpectatorHeight),
+	}
+end
+
+-- True when the two rects share any area (touching edges is not an overlap).
+function HUDMath.overlaps(a: Rect, b: Rect): boolean
+	return a.x < b.x + b.w and b.x < a.x + a.w and a.y < b.y + b.h and b.y < a.y + a.h
+end
+
 return HUDMath

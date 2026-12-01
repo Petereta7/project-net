@@ -18,6 +18,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Config = require(ReplicatedStorage.Shared.Config)
 local OwnerMenuModel = require(ReplicatedStorage.Shared.OwnerMenuModel)
 local ActionController = require(script.Parent.ActionController)
 local CharacterController = require(script.Parent.CharacterController)
@@ -50,8 +51,8 @@ local function setBanner(on: boolean)
 	local label = Instance.new("TextLabel")
 	label.Name = "Banner"
 	label.AnchorPoint = Vector2.new(0.5, 0)
-	label.Position = UDim2.new(0.5, 0, 0, 36)
-	label.Size = UDim2.fromOffset(460, 28)
+	label.Position = UDim2.new(0.5, 0, 0, Config.HUD.SpectatorTop) -- R-174: below the score / set banner / practice lines
+	label.Size = UDim2.fromOffset(Config.HUD.SpectatorWidth, Config.HUD.SpectatorHeight)
 	label.BackgroundColor3 = Color3.fromRGB(25, 60, 110)
 	label.BackgroundTransparency = 0.2
 	label.BorderSizePixel = 0

@@ -90,4 +90,56 @@ return function(test)
 		expect.equal(HUDMath.chargeFull(1), true)
 		expect.equal(HUDMath.chargeFull(0.99), false)
 	end)
+
+	test(
+		"R-174: scoreboard, banner, practice line and spectator hint never overlap (1080p / 720p / Studio 1556 x 682)",
+		function()
+			local hud = Config.HUD
+			expect.equal(
+				hud.PracticeTop,
+				hud.ScoreTop + hud.ScoreHeight + hud.BannerGap + hud.BannerHeight + 4,
+				"R-174: the practice line sits 4 px below the banner"
+			)
+			expect.equal(
+				hud.SpectatorTop,
+				hud.PracticeTop + hud.PracticeHeight + 4,
+				"R-174: the spectator hint sits below it"
+			)
+			local names = { "Score", "Banner", "Practice", "Spectator" }
+			for _, v in { { 1920, 1080 }, { 1280, 720 }, { 1556, 682 } } do
+				local w, h = v[1], v[2]
+				for _, scale in { 1, 0.75, 1.5 } do
+					local r = HUDMath.topRects(w, scale)
+					local tag = `{w}x{h} scale {scale}`
+					for i = 1, #names do
+						for j = i + 1, #names do
+							local a: HUDMath.Rect, b: HUDMath.Rect =
+								(r :: any)[names[i]], (r :: any)[names[j]]
+							expect.equal(HUDMath.overlaps(a, b), false, `{tag} {names[i]}/{names[j]}`)
+						end
+					end
+					for _, name in names do
+						local rect: HUDMath.Rect = (r :: any)[name]
+						expect.truthy(rect.x >= 0 and rect.x + rect.w <= w, `{tag} {name} fits the width`)
+						expect.truthy(rect.y >= 0 and rect.y + rect.h <= h, `{tag} {name} fits the height`)
+					end
+				end
+			end
+			-- 1080p, no UIScale (the HUD / practice ScreenGuis carry none): the exact rects.
+			local r = HUDMath.topRects(1920, 1)
+			expect.equal(r.Score.y, 8)
+			expect.equal(r.Banner.y, 34)
+			expect.equal(r.Practice.y, 72)
+			expect.equal(r.Practice.x, 680)
+			expect.equal(r.Spectator.y, 100)
+			-- Studio capture R174_Top_Banner: the old spectator hint (y 36, 460 x 28) sat on the set banner.
+			expect.equal(HUDMath.overlaps(r.Banner, { x = 730, y = 36, w = 460, h = 28 }), true)
+			-- The overlap test itself: the old practice line (y 8, 560 x 24) sat on the scoreboard; touching edges don't overlap.
+			expect.equal(HUDMath.overlaps(r.Score, { x = 680, y = 8, w = 560, h = 24 }), true)
+			expect.equal(
+				HUDMath.overlaps({ x = 0, y = 0, w = 10, h = 10 }, { x = 0, y = 10, w = 10, h = 10 }),
+				false
+			)
+		end
+	)
 end

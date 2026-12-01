@@ -2548,3 +2548,31 @@ folder `DigHarness`) was destroyed before Stop. Play stopped; Studio is back in 
 - **Next for A:** no lane-A item is left in the 6:10 order. Next are owed Studio rows as they land (R-172's trust decision, Q-085 follow-ups), else IDLE.
 - **Checks:** `lune run tools/check_all` → `PASS: all 6 checks (35 s; step 4 local; cache + affected 4 of 216 specs)`, test_all 169 passed +
   2138 cached + 6 unaffected = 2313. Report only, no code changed.
+
+### R-174 FIXED + T-138 Bots6 load row (Coder A)
+- **Fix (R-174):** `Config.HUD.PracticeTop` 72 = ScoreTop 8 + ScoreHeight 22 + `BannerGap` 4 + BannerHeight 34 + 4, plus
+  `PracticeWidth` 560 / `PracticeHeight` 24 (the old local constants, same values). PracticeController reads them and its local position
+  constant is gone. HUDController's banner top now comes from `HUDMath.bannerTop()` (ScoreTop + ScoreHeight + BannerGap, same 34 px as the
+  old literal `+ 4`). The score and banner don't move.
+- **One more overlap the Studio capture found, also fixed:** the spectator hint (`SpectatorController`, y 36, 460 × 28) sat on the set
+  banner (y 34–68), so "SPECTATING — …" covered "Set 1 — Team 1" (capture `R174_Top_Banner`, before). Moved it to
+  `Config.HUD.SpectatorTop` 100 = PracticeTop + PracticeHeight + 4 (`SpectatorWidth` 460 / `SpectatorHeight` 28, same size). This goes past
+  "nothing else moves", but it is the same bug class in the same rectangle. If the Architect wants it split out, say so.
+- **Pure layout (HUDMath):** `topRects(viewW, scale)` gives the Score / Banner / Practice / Spectator rects in px, and `overlaps(a, b)`
+  treats touching edges as no overlap. The HUD, practice and spectator ScreenGuis have no UIScale, so they draw at scale 1. The row also
+  checks 0.75 and 1.5.
+- **Row (`tests/HUDMath.spec`, "R-174: …never overlap"):** at 1920×1080, 1280×720 and 1556×682 (the Studio viewport), each at scale 0.75 / 1 / 1.5,
+  no two of the four rects overlap and every rect fits on screen. It also asserts both Config formulas, the exact 1080p rects (y 8 / 34 / 72 /
+  100), and that the overlap test flags the old practice line (y 8) on the score and the old spectator hint (y 36) on the banner. **Mutation:**
+  PracticeTop back to 8 makes the row fail (9 passed, 1 failed).
+- **Studio (Play Solo, Rojo synced, Edit source read back; the human was parked as a spectator with `BotDebug mode Bots6, userId, true`, so
+  the character wasn't driven and no input lock was needed):**
+  - **T-138 Bots6 load row:** BotService loads and the mode returns 12 bots. 21 rallies ran in ~5 min (score 0-0 → 24-13 via `setscore`,
+    then a natural set end `Match: Set 1 — Team 1 (sets 1-0)` and `the teams change sides`). A server `LogService` hook counted
+    **0 errors, 0 warnings**. The jump-set tally lines were present (`A … picked 5 exec 5 | B … picked 1 exec 1`). **T-138's Bots6 row passes.**
+  - **R-174 capture (`R174_Top_After`):** bots on, banner showing (`NetMatchBanner` set for the capture, then cleared). Client AbsolutePositions,
+    y ranges: Score 8–30, Banner 34–68, Practice 72–96, Spectator 100–128 (x 548–1008). These match the pure rects. All four lines are
+    readable in the capture.
+- **Checks:** `lune run tools/check_all` → `PASS: all 6 checks (420 s; step 4 local; cache + affected full)`. Config changed, so all 216 specs ran:
+  2197 passed + 117 cached = 2314. No sim change: HUD isn't read by MatchSim.
+- **Next for A:** R-172 step 2's stats row once B lands it; the remaining owed rows are 2-client (the human's).

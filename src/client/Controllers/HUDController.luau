@@ -225,7 +225,7 @@ local function build()
 		return t
 	end
 	scoreText = topLabel("Score", HUD.ScoreTop, HUD.ScoreHeight)
-	bannerText = topLabel("Banner", HUD.ScoreTop + HUD.ScoreHeight + 4, HUD.BannerHeight)
+	bannerText = topLabel("Banner", HUDMath.bannerTop(), HUD.BannerHeight)
 	bannerText.BackgroundTransparency = 1
 
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")

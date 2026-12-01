@@ -811,6 +811,13 @@ local Config = {
 		ScoreWidth = 420, -- T-131 slice 2a, px
 		ScoreHeight = 22, -- T-131 slice 2a, px (text size = height - 4)
 		BannerHeight = 34, -- T-131 slice 2a, px: the "Set 1 — Team 1" banner under the scoreboard
+		BannerGap = 4, -- R-174, px between the scoreboard line and the banner
+		PracticeTop = 72, -- R-174, px: the practice line, below the banner (ScoreTop + ScoreHeight + BannerGap + BannerHeight + 4)
+		PracticeWidth = 560, -- T-027, px
+		PracticeHeight = 24, -- T-027, px
+		SpectatorTop = 100, -- R-174, px: the spectator hint, below the practice line (PracticeTop + PracticeHeight + 4)
+		SpectatorWidth = 460, -- T-110, px
+		SpectatorHeight = 28, -- T-110, px
 		ZoneReadyColour = { R = 255, G = 230, B = 120 }, -- T-027, "ZONE READY" text
 	},
 

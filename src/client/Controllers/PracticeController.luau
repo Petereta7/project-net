@@ -17,10 +17,10 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local PracticeMath = require(ReplicatedStorage.Shared.PracticeMath)
 local Types = require(ReplicatedStorage.Shared.Types)
 
--- Label layout (T-027: top-centre, under the Roblox top bar).
+-- Label layout (T-027: top-centre; R-174: below the scoreboard and the set banner, Config.HUD.Practice*).
 local LABEL_ANCHOR = Vector2.new(0.5, 0)
-local LABEL_POSITION = UDim2.new(0.5, 0, 0, 8)
-local LABEL_SIZE = UDim2.fromOffset(560, 24)
+local LABEL_POSITION = UDim2.new(0.5, 0, 0, Config.HUD.PracticeTop)
+local LABEL_SIZE = UDim2.fromOffset(Config.HUD.PracticeWidth, Config.HUD.PracticeHeight)
 local LABEL_TEXT_SIZE = 16
 local LABEL_TEXT_COLOR = Color3.fromRGB(255, 255, 255)
 local LABEL_STROKE_TRANSPARENCY = 0.4
