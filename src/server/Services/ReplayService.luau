@@ -98,12 +98,16 @@ local function keyOf(a: Actor): string
 	return if Actors.isBot(a) then `bot{math.abs(id)}` else `p{id}`
 end
 
+-- T-131 slice 2b: the court side the humans play on (BotService -> SetHumanTeam: side A in practice and in set 1, side
+-- B after a Bots match's set swap).
+local humanTeam = "A"
+
 local function teamOf(a: Actor): string
 	local bot = Actors.asBot(a)
 	if bot then
 		return bot.team
 	end
-	return "A" -- humans play on side A in practice / Bots modes
+	return humanTeam
 end
 
 -- Where an actor's Net* gameplay attributes live (Actor.setAttribute): the Player, or the bot's rig.
@@ -563,6 +567,11 @@ local function onState(player: Player, payload: unknown): string
 	end
 	setInReplay(player, open)
 	return "ok"
+end
+
+-- T-131 slice 2b: BotService names the court side the humans play on ("A" | "B") at every side swap / mode change.
+function ReplayService:SetHumanTeam(team: string)
+	humanTeam = if team == "B" then "B" else "A"
 end
 
 function ReplayService:Init() end

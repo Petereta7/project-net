@@ -964,3 +964,50 @@
 - **Studio:** owed (lane A): 6v6 bots mode → scoreboard shows Set 1 0-0; `BotDebug("setscore", 24, 23)` → next point → banner "Set 1 —
   Team …", 5 s pause, set 2 at 0-0 with sets 1-0; `setscore 14 13 {A=1,B=1}` → set 3 to 15 (14-14 plays on); match end → banner,
   10 s, new match at 0-0; bots off → scoreboard hidden. 2 clients: both see the same line.
+
+### T-131 slice 2b (physical side swap after a set: humans + bots change court sides during the SetBreak) — DONE (Coder C)
+- **Model (as MatchSim):** every team label in BotService is now a **court side** ("A" = -X). The fixed `HUMAN_TEAM` / `OPP_TEAM`
+  constants are gone: `humanTeam` (the humans' side, "A" in set 1 / practice) + `oppTeam()`. A swap moves each team's state to the
+  other label; the Rules match team "A" (= "Team 1") stays the humans'. `LIVE_SWAP = true`.
+- **New pure `src/shared/SideSwap.luau`:** `sign`, `exchange` (serverIdx / per-side sets), `memory` (BotServe memory books move with their
+  team), `target(m, pause)` (the humans' side once the pause is over: after a set `Rules.sideOf(m, "A")`, after the match "A", mid-set
+  unchanged), `swapBody` (team + side flip, base spot of the new side, at rest), `humanSpot(pos, sign, atSwap)` (a human on the other half
+  turned 180° about the centre, kept off the wall; at a rally start only inside the play area; the X-0 off-court spawn never moves).
+- **BotService (for B's rebases — A-119: side / scoring code only, no planner logic changed):** new `placeHumans`, `swapSides`,
+  `applySides`, locals `humanTeam`, `oppTeam()`, `sideTarget`, `swapAt`. Changed: `humanViewOf` (side / facing / courtPosition from
+  `humanTeam`), `newMatch` (target A), `despawn` (back to side A), `spawnOne` (side from the label), `autopilotServeTask` (serve sign),
+  `startRally` (`applySides` + `placeHumans(false)` before the roster; the human serve spot on its side), `onLanded` (`applySides` first;
+  after the point `sideTarget` + `swapAt = now + Practice.Interval`, i.e. the swap at the start of the SetBreak / match-end pause, A-119
+  (1) + (2)), `step` (runs the swap at `swapAt`), BotDebug `setscore` (an even set swaps now, the same team keeps the serve; recSets by
+  side). **Planner call sites touched only by the constant rename:** `{ HUMAN_TEAM, OPP_TEAM }` → `{ humanTeam, oppTeam() }` in startRally
+  and the `teams` hook (same order: opponents planned first, as before), and `if b.team == HUMAN_TEAM then OPP_TEAM else HUMAN_TEAM` →
+  `Rules.other(b.team)` in startRally / startAudit / the aim hooks: identical values in set 1.
+- **swapSides:** every bot: queued messages dropped, serve ball taken, `SideSwap.swapBody`, `bot.team` + `NetBotTeam`, an airborne one
+  landed (as at a rally start), lean cleared, root placed; `serverIdx` / `recSets` exchanged, the serve track flushed then the memory moved,
+  `planState.key = nil`, `ReplayService:SetHumanTeam`, every slotted (non-spectating) human moved to the mirrored spot on the new side
+  (`PracticeService:Place`: root height from the humanoid, still, root reports reset, FaceRequest), a `swap` log event (set, serving, sets,
+  teamSets, humans). A 2-0 match ends swapped → the swap back runs in the match-end pause (target A). A joiner (A-119 (3)) joins the team;
+  `placeHumans(false)` at the rally start puts a joiner / respawn standing on the other half on its team's side.
+- **PracticeService:** `place()` helper; `GiveServe(player, sign?)` (serve spot + facing on either side; default -1 = practice as before);
+  `PracticeService:Place`. **ReplayService:** `SetHumanTeam`; the humans' replay team label follows it (was the literal "A").
+- **Rows (`tests/SideSwap.spec.luau`, 7):** sign / exchange / memory; target after point / set 1 / set 2 / match (2-1 and 2-0); body swap
+  for 1/2/3/6 v N every slot (and twice = home); **A-119 (5)** a swapped bot (from A and from B) walking at the net is pinned at the wall on
+  its **new** side at 30 / 60 / 144 fps + **mutation** (side sign not flipped → dragged to the old side, caught); humanSpot (swap, serve
+  spot, near-net clamp, already right side, spawn, rally-start play-area rule, both directions); the live label model: a 2-1 match (Team 1
+  credited on side A then B, swaps after sets 1 and 2 only after the point pause, rotation index follows) and a 2-0 match (swap back in the
+  match-end pause, next match unswapped) + **mutation** (no physical swap → the humans' set-2 rally scored for Team 2, caught); source
+  wiring (no fixed human side, LIVE_SWAP on, swap at the SetBreak's start, the serve spot / replay label follow the side, 5 applySides call sites).
+- **Sim:** MatchSim not touched by this slice (BotService / PracticeService / ReplayService aren't in the sim); no Config change → hashes
+  unchanged (default 04d098c6, length match 3a2e391c).
+- **Note for Coder B (tests/MatchSim, your file):** MatchSim.swapSides does not move the serve memory (`sim.serveMem` is keyed by side
+  label, so after a swap each team reads the other's pass book). Read only with `Bot.ServeIntent 1` (default 0: no hash change). Hook ready:
+  `BotServe.flush(sim.serveMem, sim.serveTrack); sim.serveMem = SideSwap.memory(sim.serveMem)` in swapSides, as BotService does.
+- **Rebase onto 180eef0** (B's 173efae T-136 part 2 added `calls` / `callDirty` keyed by team label to BotService): conflicts in the
+  requires, the `rally` init and `world`'s difficulty line resolved keeping both sides; `swapSides` also clears `calls` / `callDirty` (keyed
+  by side label; a call never outlives its rally, so none crosses a swap).
+- **Checks (after the rebase):** `lune run tools/check_all`: stylua / selene 0 / 0 / analyze ok, test_all **PASS 694 + 1487 cached = 2181** (affected 32 of
+  199 specs), rojo ok; **PASS all 5 (237 s)**.
+- **Studio:** owed (lane A): 6v6 bots, `BotDebug("setscore", 24, 23)` → next point → 2 s point pause, then every bot and the human move to
+  the other half (human faces the net, no snap back from root reports), banner, set 2 served by the set-1 receiver from its new side, the
+  human's serve spot on side B; `setscore 24 23 {A=1,B=0}` → swap back for set 3; a 2-0 match end → back to side A in the pause; a
+  joiner mid set 2 appears on side B at the next rally; 2 clients see the same; lag 0.1 once (the moved root's correction).

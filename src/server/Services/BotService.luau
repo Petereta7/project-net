@@ -127,6 +127,7 @@ local PracticeMath = require(ReplicatedStorage.Shared.PracticeMath)
 local RoleRules = require(ReplicatedStorage.Shared.RoleRules)
 local Rules = require(ReplicatedStorage.Shared.Rules)
 local SetCall = require(ReplicatedStorage.Shared.SetCall)
+local SideSwap = require(ReplicatedStorage.Shared.SideSwap)
 local Signal = require(ReplicatedStorage.Shared.Signal)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
@@ -153,8 +154,13 @@ type Traj = Trajectory.Trajectory
 local FOLDER_NAME = "NetBots"
 local BOT_COLOR = Color3.fromRGB(205, 120, 90)
 local REQUEST_INTERVAL = 0.3 -- s per player between key-4 requests (rate limit)
-local OPP_TEAM: Types.TeamId = "B" -- the opponents, side +X
-local HUMAN_TEAM: Types.TeamId = "A" -- the human (+ its bot teammates, A-047), side -X
+-- T-131 slice 2b: the COURT SIDE the humans' team plays on. Every team label in this file is a court side ("A" = -X),
+-- as in MatchSim; a set swap (swapSides) moves each team's state to the other label. Side A in set 1 and in practice.
+local humanTeam: Types.TeamId = "A"
+-- the opponents' court side
+local function oppTeam(): Types.TeamId
+	return Rules.other(humanTeam)
+end
 local MATE_COLOR = Color3.fromRGB(95, 140, 215)
 local STAND = BotBrain.STANDING_Y
 local FRAME = 1 / 60 -- the brain's timing-noise frame
@@ -240,15 +246,20 @@ local reaimState: BotDriver.ReaimState = BotDriver.newReaimState()
 -- call changed since their last plan (re-planned on the same ball, BotDriver.replanTeam)
 local calls: { [string]: SetCall.Call } = {}
 local callDirty: { [string]: boolean } = {}
-local rally: Rules.RallyState = Rules.newRally(OPP_TEAM)
+local rally: Rules.RallyState = Rules.newRally("B")
 local score: Rules.Score = Rules.newScore() -- this set's points by court side (MatchFlow.sideScore; replay / log)
 -- T-131 slice 2a: the match (best of 3, 25 / 25 / 15, win by 2) the bots modes play; MatchFlow scores every rally.
--- LIVE_SWAP false: the teams keep their set-1 sides (humans on side A) until slice 2b moves humans and bots.
-local LIVE_SWAP = false
-local match: Rules.Match = MatchFlow.new(OPP_TEAM)
+-- T-131 slice 2b: LIVE_SWAP on: after every set the teams change court sides (swapSides, during the SetBreak).
+local LIVE_SWAP = true
+local match: Rules.Match = MatchFlow.new("B")
+-- T-131 slice 2b: the side the humans must stand on once the pause is over (SideSwap.target), and when the swap runs
+-- (the start of the SetBreak / match-end pause: after the set's point pause, A-119 (1) + (2)). applySides() runs it
+-- early before anything that needs the sides right (a rally start, a point scored, the owner's setscore).
+local sideTarget: Types.TeamId = "A"
+local swapAt: number? = nil
 local matchOn = false -- a bots mode with bots is running (the scoreboard shows)
 local banner = "" -- "Set 1 — Team 1" / "Team 2 wins the match 2-1" until the next serve starts
-local matchToss: Types.TeamId = OPP_TEAM -- the next match's set-1 server (A-119 (4): a fresh toss at every match end)
+local matchToss: Types.TeamId = "B" -- the next match's set-1 server (A-119 (4): a fresh toss at every match end)
 local tossRng = Random.new()
 -- T-102 part 2: per match, the serve -> pass memory (pass quality per receiver, recent serve zones; BotServe.onTouch)
 local serveMem: BotServe.Memory = BotServe.newMemory()
@@ -430,17 +441,17 @@ local function humanViewOf(e: HumanEntry): BotBrain.BotView?
 	local n = math.max(teamSize, 1)
 	return {
 		id = h.UserId,
-		team = HUMAN_TEAM :: string,
-		side = -1,
+		team = humanTeam :: string,
+		side = SideSwap.sign(humanTeam),
 		pos = Vector3.new(p.X, if airborne then p.Y else STAND, p.Z),
 		facing = TouchMath.flatUnit((RootReportService:RootAt(h, g) or root.CFrame).LookVector)
-			or BotBrain.netFacing(-1),
+			or BotBrain.netFacing(SideSwap.sign(humanTeam)),
 		airborne = airborne,
 		busy = airborne or diving,
 		stamina = PlayerStateService:GetStamina(h) or 0,
 		role = BotTeam.roleFor(roleSlot(e.slot), n),
 		slot = e.slot,
-		position = BotTeam.courtPosition(e.slot, serverIdx.A, n),
+		position = BotTeam.courtPosition(e.slot, serverIdx[humanTeam], n),
 		human = true, -- R-074: a backup is always worth it behind a human; a human is never a backup
 	}
 end
@@ -469,6 +480,7 @@ local function newMatch()
 	score = MatchFlow.sideScore(match)
 	recSets = { A = 0, B = 0 }
 	banner = ""
+	sideTarget = "A" -- T-131 slice 2b: a match starts unswapped (the callers run applySides)
 end
 
 -- R-056: the Workspace attribute the practice label reads (humans on team A).
@@ -508,7 +520,7 @@ end
 
 -- A-047: teammates always play at max; the opponents at Bot.PracticeDifficulty (BotDebug "difficulty" overrides).
 local function levelOf(team: string): number
-	if team == HUMAN_TEAM then
+	if team == humanTeam then
 		return 1
 	end
 	return math.clamp(difficultyOverride or BotLimits.get("PracticeDifficulty"), 0, 1)
@@ -526,7 +538,7 @@ local function world(traj: Traj, kind: string, toucher: number?, team: string?):
 		bots = view(),
 		oneVsOne = teamSize == 1,
 		rng = rng,
-		difficulty = levelOf(team or OPP_TEAM),
+		difficulty = levelOf(team or oppTeam()),
 		call = if team then calls[team] else nil, -- T-136 part 2: only the caller's team plans with its call
 	}
 end
@@ -548,14 +560,17 @@ local function despawn()
 	nextServeAt = nil
 	pendingFault = nil
 	teamSize = 0
+	-- T-131 slice 2b: no match, no swap: the humans' side is A again (practice)
+	humanTeam, sideTarget, swapAt = "A", "A", nil
+	ReplayService:SetHumanTeam(humanTeam)
 end
 
 -- One bot body of `team` in lineup `slot` (6v6: BotTeam's 5-1 roles; fewer: T-081's setter / hitter / def).
 local function spawnOne(f: Folder, team: Types.TeamId, slot: number, n: number)
-	local side = if team == HUMAN_TEAM then -1 else 1
-	local id = if team == HUMAN_TEAM then -(10 + slot) else -slot
-	local name = if team == HUMAN_TEAM then `Mate{slot}` else `Bot{slot}`
-	local rig, root = makeRig(name, id, f, if team == HUMAN_TEAM then MATE_COLOR else BOT_COLOR)
+	local side = SideSwap.sign(team)
+	local id = if team == humanTeam then -(10 + slot) else -slot
+	local name = if team == humanTeam then `Mate{slot}` else `Bot{slot}`
+	local rig, root = makeRig(name, id, f, if team == humanTeam then MATE_COLOR else BOT_COLOR)
 	if not rig or not root then
 		return
 	end
@@ -641,7 +656,7 @@ local function reconcileRoster(): boolean
 	local mates: { [number]: boolean } = {}
 	for i = #bodies, 1, -1 do
 		local b = bodies[i]
-		if b.team == HUMAN_TEAM then
+		if b.team == humanTeam then
 			if taken[b.slot] then
 				print(`[NET] Bots: {b.bot.Name} leaves slot {b.slot} to a human`)
 				removeBody(i)
@@ -653,7 +668,7 @@ local function reconcileRoster(): boolean
 	end
 	for slot = 1, teamSize do
 		if not taken[slot] and not mates[slot] then
-			spawnOne(f, HUMAN_TEAM, slot, teamSize)
+			spawnOne(f, humanTeam, slot, teamSize)
 			changed = true
 			print(`[NET] Bots: Mate{slot} fills free slot {slot}`)
 		end
@@ -703,7 +718,7 @@ local function spawnBots(n: number)
 	teamSize = n
 	serverIdx = { A = 1, B = 1 }
 	for slot = 1, n do
-		spawnOne(f, OPP_TEAM, slot, n)
+		spawnOne(f, oppTeam(), slot, n)
 	end
 	for _, e in humans do
 		e.slot = 0
@@ -748,7 +763,7 @@ local function teamOf(userId: number?): Types.TeamId?
 		return nil
 	end
 	local b = byId(userId)
-	return if b then b.team elseif userId < 0 then OPP_TEAM else HUMAN_TEAM
+	return if b then b.team elseif userId < 0 then oppTeam() else humanTeam
 end
 
 -- The views of one team.
@@ -824,11 +839,98 @@ local function autopilotServeTask(player: Player, g: number, views: { BotBrain.B
 		return
 	end
 	local spot = Vector3.new(root.Position.X, STAND, root.Position.Z)
-	local receivers = if teamSize == 6 then BotBrain.defenders(views, OPP_TEAM, BotBrain.reaction(1)) else nil
-	local task = BotBrain.serveTask(autopilotRng, -1, g + Tune.get("Bot.ServeDelay"), spot, receivers, 1, nil)
+	local receivers = if teamSize == 6
+		then BotBrain.defenders(views, oppTeam(), BotBrain.reaction(1))
+		else nil
+	local task = BotBrain.serveTask(
+		autopilotRng,
+		SideSwap.sign(humanTeam),
+		g + Tune.get("Bot.ServeDelay"),
+		spot,
+		receivers,
+		1,
+		nil
+	)
 	task.style = "floater" -- the hit stage below plans the floater hit (a jump serve needs a body plan, not here)
 	autopilotServe[player.UserId] = task
 	sendAutopilot(player.UserId, task)
+end
+
+-- T-131 slice 2b: every human in a slot onto the humans' court side, facing the net (SideSwap.humanSpot). `atSwap`:
+-- the set swap moves every one standing on the other side; otherwise (a rally start) only one inside the play area on
+-- the wrong side (a mid-match joiner or a respawn, A-119 (3): a joiner joins a team, so it is put on that team's side).
+local function placeHumans(atSwap: boolean)
+	local sign = SideSwap.sign(humanTeam)
+	for _, e in humans do
+		local root = if e.slot > 0 and not RoleService:IsSpectating(e.player) then rootOf(e.player) else nil
+		local spot = if root then SideSwap.humanSpot(root.Position, sign, atSwap) else nil
+		if spot and PracticeService:Place(e.player, spot, BotBrain.netFacing(sign)) then
+			print(
+				string.format(
+					"[NET] Bots: %s moves to side %s (%.1f, %.1f)%s",
+					e.player.Name,
+					humanTeam,
+					spot.X,
+					spot.Z,
+					if atSwap then "" else " (was on the other side)"
+				)
+			)
+		end
+	end
+end
+
+-- T-131 slice 2b: the teams change court sides (MatchSim.swapSides, live): every label in this file is a court side,
+-- so each team's state moves to the other label. Every bot flips team + side sign and stands on its base spot of the
+-- new side at rest (SideSwap.swapBody; its queued messages are dropped, an airborne one is landed as at a rally start);
+-- the humans are turned onto the other half (placeHumans); the rotation index, the per-side set count and the serve
+-- memory go with their team. Only between rallies (the SetBreak / match-end pause, or applySides at a rally start).
+local function swapSides()
+	humanTeam = Rules.other(humanTeam)
+	local g = now()
+	for _, b in bodies do
+		local wasAir = b.air ~= nil or b.bot.airborne
+		BotLatency.clear(b.out)
+		BotLatency.clear(b.realOut)
+		ServeService:TakeBall(b.bot)
+		SideSwap.swapBody(b, teamSize)
+		b.lastAir, b.sent, b.blockLatched = nil, {}, false
+		b.bot.team = b.team
+		b.rig:SetAttribute("NetBotTeam", b.team)
+		if wasAir then
+			b.bot.airborne = false
+			b.bot.blockHeld = false
+			b.rig:SetAttribute("NetBotAir", false)
+			send(b, { kind = "air", airborne = false }, g)
+		end
+		setBlockLean(b, nil)
+		b.root.CFrame = rootCF(b.pos, b.facing)
+	end
+	serverIdx = SideSwap.exchange(serverIdx)
+	recSets = SideSwap.exchange(recSets)
+	BotServe.flush(serveMem, serveTrack)
+	serveMem = SideSwap.memory(serveMem)
+	planState.key = nil
+	-- T-136 part 2's calls are keyed by side label: a call never outlives its rally, so none crosses a swap
+	table.clear(calls)
+	table.clear(callDirty)
+	ReplayService:SetHumanTeam(humanTeam)
+	placeHumans(true)
+	RecorderService:Emit("swap", {
+		set = match.set,
+		serving = rally.servingTeam,
+		sets = { A = recSets.A, B = recSets.B },
+		teamSets = { A = match.sets.A, B = match.sets.B },
+		humans = humanTeam,
+	})
+	print(string.format("[NET] Match: the teams change sides (humans on side %s)", humanTeam))
+end
+
+-- T-131 slice 2b: run the pending side swap now (at its time, or early before anything that needs the sides right).
+local function applySides()
+	swapAt = nil
+	if teamSize > 0 and humanTeam ~= sideTarget then
+		swapSides()
+	end
 end
 
 -- T-083: the rally starts. The serving team's slot in position 1 serves (the human when it is the human's slot);
@@ -840,16 +942,18 @@ local function startRally(serving: string)
 	if #bodies == 0 and teamSize == 0 then
 		return
 	end
+	applySides() -- T-131 slice 2b: a swap still pending (a debug rally inside the SetBreak) runs first
 	local handedOff = handoffRoles()
 	if reconcileRoster() or handedOff then
 		publishHumans()
 	end
+	placeHumans(false) -- T-131 slice 2b: a joiner / respawn on the other half is put on the humans' side
 	RoleService:SettleAll() -- T-118: a Spectator that just left its slot is parked now
 	ServeService:ClearAll() -- R-059: one serve ball; whoever still holds one (e.g. BotDebug "rally") drops it
 	local g = now()
 	local views = view()
 	local start: { [number]: Vector3 } = {}
-	for _, team in { HUMAN_TEAM, OPP_TEAM } do
+	for _, team in { humanTeam, oppTeam() } do
 		for id, p in BotBrain.startSpots(teamViews(views, team), teamSize, team == serving) do
 			start[id] = p
 		end
@@ -871,10 +975,10 @@ local function startRally(serving: string)
 			}
 			else nil
 	end
-	local serverHuman = if serving == HUMAN_TEAM then humanInSlot(slot) else nil
+	local serverHuman = if serving == humanTeam then humanInSlot(slot) else nil
 	if serverHuman then
 		local h = serverHuman.player
-		PracticeService:GiveServe(h)
+		PracticeService:GiveServe(h, SideSwap.sign(humanTeam))
 		recRally += 1
 		local roundId = ReplayService:BeginRound({ mode = mode, scoreBefore = { A = score.A, B = score.B } })
 		RecorderService:Emit(
@@ -908,7 +1012,7 @@ local function startRally(serving: string)
 	b.pos, b.prevPos, b.air, b.dive, b.chargeFrom, b.press, b.stance = spot, spot, nil, nil, nil, nil, false
 	b.facing = BotBrain.netFacing(b.side)
 	ServeService:GiveBall(b.bot)
-	local other = if b.team == HUMAN_TEAM then OPP_TEAM else HUMAN_TEAM
+	local other = Rules.other(b.team :: any)
 	local level = levelOf(b.team)
 	-- (the seam serve in 6v6 only, like MatchSim: with fewer receivers it aced > 50 %)
 	-- R-055: aim at where the receiving bots will stand when the serve goes (their start spots, reached by
@@ -994,7 +1098,7 @@ local function emitAttack(hitter: Body, traj: Traj)
 	)
 	-- T-099: the defending team's roots at contact (bots at their body's spot; humans from their root reports).
 	local defenders = AttackProbe.defenders(blockers, tc)
-	if hitter.team ~= HUMAN_TEAM then
+	if hitter.team ~= humanTeam then
 		for _, v in humanViews() do
 			table.insert(defenders, { id = v.id, pos = v.pos })
 		end
@@ -1025,7 +1129,7 @@ local function startAudit(team: string, toucher: number, kind: string)
 	if not RecorderService:IsRecording() or not traj or not landTime then
 		return
 	end
-	local other = if team == HUMAN_TEAM then OPP_TEAM else HUMAN_TEAM
+	local other = Rules.other(team :: any)
 	local defenders = MissTracker.defenders(
 		view(),
 		other,
@@ -1178,6 +1282,9 @@ local function onLanded(pos: Vector3, isIn: boolean, side: string, reason: strin
 	if mode == "Off" or mode == "Dummies" then
 		return
 	end
+	-- T-131 slice 2b: a swap still pending (a debug ball inside the set's point pause) runs first, so the side -> team
+	-- map MatchFlow scores with (Rules.matchPoint already flipped it) is the court the bodies stand on
+	applySides()
 	local winner: string
 	local why = reason
 	local f = pendingFault
@@ -1192,6 +1299,7 @@ local function onLanded(pos: Vector3, isIn: boolean, side: string, reason: strin
 	if not MatchFlow.canScore(match) then
 		newMatch()
 	end
+	applySides() -- (a new match puts the humans back on side A)
 	-- a fresh toss for the next match, read only when this point ends the match
 	local toss: Types.TeamId = if tossRng:NextInteger(1, 2) == 1 then "A" else "B"
 	local outcome = MatchFlow.point(match, winner :: any, LIVE_SWAP, nil, toss)
@@ -1249,6 +1357,10 @@ local function onLanded(pos: Vector3, isIn: boolean, side: string, reason: strin
 	-- the next rally (a debug launch before the serve is touch 1 for anyone): the rally winner, or the next set's /
 	-- match's first server after Rules.SetBreak / Rules.MatchEndDuration
 	rally = Rules.newRally(outcome.nextServing)
+	-- T-131 slice 2b: after a set (and after the match: back to side A) the teams change sides at the start of the
+	-- SetBreak / match-end pause, after the point pause (A-119 (1) + (2))
+	sideTarget = SideSwap.target(match, outcome.pause)
+	swapAt = if humanTeam ~= sideTarget then now() + Tune.get("Practice.Interval") else nil
 	nextServeAt = now()
 		+ MatchFlow.delay(outcome, {
 			point = Tune.get("Practice.Interval"),
@@ -1304,7 +1416,7 @@ local function autopilotAfterToss(id: number, traj: Traj, kind: string)
 	autopilotHold = id
 	local g = now()
 	local rootAt = RootReportService:RootAt(player, g) or root.CFrame
-	local w = world(traj, kind, id, HUMAN_TEAM)
+	local w = world(traj, kind, id, humanTeam)
 	sendAutopilot(id, {
 		kind = "serve",
 		goal = serve.goal,
@@ -1353,7 +1465,7 @@ local planAdapter: BotDriver.PlanAdapter = {
 		end
 	end,
 	teams = function(): { string }
-		return { OPP_TEAM, HUMAN_TEAM }
+		return { oppTeam(), humanTeam }
 	end,
 	team = teamBodies,
 	world = function(team: string): BotBrain.World
@@ -1380,7 +1492,7 @@ local planAdapter: BotDriver.PlanAdapter = {
 	end,
 	planned = function(team: string, _w: BotBrain.World, tasks: { [number]: BotBrain.Task })
 		DecisionParity.planned(parity, team, tasks, rng.state)
-		if team == HUMAN_TEAM and next(autopilot) ~= nil then
+		if team == humanTeam and next(autopilot) ~= nil then
 			for id, task in tasks do -- T-117: the human's slot's task (a bot's own id has no autopilot entry)
 				if autopilot[id] and id ~= autopilotHold then
 					sendAutopilot(id, task)
@@ -1602,7 +1714,7 @@ local function yieldToHuman()
 		local p = humanReadout(h, root, now())
 		for _, b in bodies do
 			local task = b.task
-			if b.team == HUMAN_TEAM and task and BALL_TASKS[task.kind] and not b.air and not b.dive then
+			if b.team == humanTeam and task and BALL_TASKS[task.kind] and not b.air and not b.dive then
 				local dx, dz = task.goal.X - p.X, task.goal.Z - p.Z
 				if dx * dx + dz * dz <= Config.Bot.HumanClaimRadius ^ 2 then
 					b.task = { kind = "base", goal = b.pos, goalAt = now(), facing = b.facing }
@@ -2003,7 +2115,7 @@ local function aimAdapterOf(b: Body): BotDriver.AimAdapter
 			return commitDefenders(b.team, g, t, b.side)
 		end,
 		opponents = function(level: number): { BotTeam.Defender }
-			local other = if b.team == HUMAN_TEAM then OPP_TEAM else HUMAN_TEAM
+			local other = Rules.other(b.team :: any)
 			return BotBrain.defenders(view(), other, BotBrain.reaction(level))
 		end,
 		blockCheck = function(): boolean
@@ -2042,7 +2154,7 @@ local function spikeAimFor(b: Body, contact: Vector3, speedPower: number, look: 
 		return (BotBrain.spikeAim(rng, contact, speedPower, b.side, look))
 	end
 	if serve and BotServe.uses("jump") then -- T-102 part 2: BotServe.jumpAim, as MatchSim's jumpServeAim (part 3: its bit)
-		local receiving = if b.team == HUMAN_TEAM then OPP_TEAM else HUMAN_TEAM
+		local receiving = Rules.other(b.team :: any)
 		local lvl = levelOf(b.team)
 		local views = view()
 		local defenders = BotBrain.defenders(views, receiving, BotBrain.reaction(lvl))
@@ -2064,7 +2176,7 @@ local function spikeAimFor(b: Body, contact: Vector3, speedPower: number, look: 
 	if not serve then
 		bump("aim_uncommitted")
 	end
-	local other = if b.team == HUMAN_TEAM then OPP_TEAM else HUMAN_TEAM
+	local other = Rules.other(b.team :: any)
 	local level = levelOf(b.team)
 	local prepared = StillpointMath.prepare(opponentBoxes(b.team, te, b.side))
 	local function covered(path: Traj, flight: number): boolean
@@ -2287,6 +2399,9 @@ local function step()
 	local g = now()
 	local gPrev = lastT or g
 	lastT = g
+	if swapAt and g >= swapAt then
+		applySides() -- T-131 slice 2b: the SetBreak starts: the teams change sides
+	end
 	local serveAt = nextServeAt
 	-- T-086: while every player has the replay menu open the next serve waits (the rally in play runs on).
 	if serveAt and g >= serveAt and autoServe and not ReplayService:HoldServe() then
@@ -2353,7 +2468,7 @@ local function setMode(player: Player?, newMode: PracticeMath.Opponents, spectat
 			end
 		end
 		spawnBots(n)
-		matchToss = OPP_TEAM -- a bots mode starts as before: the opponents serve first
+		matchToss = oppTeam() -- a bots mode starts as before: the opponents serve first
 		newMatch()
 		matchOn = true
 		rally = Rules.newRally(MatchFlow.firstServingSide(match))
@@ -2364,7 +2479,7 @@ local function setMode(player: Player?, newMode: PracticeMath.Opponents, spectat
 			table.insert(teams[b.team], { id = b.bot.UserId, slot = b.slot, role = b.role })
 		end
 		for _, e in humans do
-			table.insert(teams[HUMAN_TEAM], { id = e.player.UserId, slot = e.slot, human = true })
+			table.insert(teams[humanTeam], { id = e.player.UserId, slot = e.slot, human = true })
 		end
 		RecorderService:Begin({
 			seed = botSeed(),
@@ -2469,7 +2584,7 @@ function BotService:TeamOfPlayer(player: Player): Types.TeamId?
 	if mode == "Off" or mode == "Dummies" or not humanEntry(player) then
 		return nil
 	end
-	return HUMAN_TEAM
+	return humanTeam
 end
 
 -- Are practice bots out? (TechniqueService: practice cooldown for Stillpoint.)
@@ -2670,8 +2785,15 @@ local function debugBridge()
 			local sets = if type(c) == "table" then c else { A = 0, B = 0 }
 			local ok, why = MatchFlow.setScore(match, a, b, sets.A, sets.B, LIVE_SWAP)
 			assert(ok, `BotDebug setscore: {why}`)
+			-- T-131 slice 2b: an even set puts the teams on swapped sides now (meant between rallies); the same team
+			-- keeps the serve
+			sideTarget = SideSwap.target(match, "point")
+			if humanTeam ~= sideTarget then
+				applySides()
+				rally = Rules.newRally(Rules.other(rally.servingTeam))
+			end
 			score = MatchFlow.sideScore(match)
-			recSets = { A = match.sets.A, B = match.sets.B }
+			recSets = { A = match.sets[Rules.teamOn(match, "A")], B = match.sets[Rules.teamOn(match, "B")] }
 			banner = ""
 			publishMatch()
 			print(
@@ -2709,7 +2831,7 @@ local function debugBridge()
 		elseif op == "difficulty" then
 			assert(a == nil or (type(a) == "number" and a >= 0 and a <= 1), `BotDebug difficulty: {a}`)
 			difficultyOverride = a -- the opponents' level (nil = Tune Bot.PracticeDifficulty); teammates stay at 1
-			return levelOf(OPP_TEAM)
+			return levelOf(oppTeam())
 		elseif op == "formation" then
 			local out = {}
 			for _, x in bodies do

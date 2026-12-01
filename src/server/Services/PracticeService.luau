@@ -82,26 +82,44 @@ local function moveMachine(z: number)
 	end
 end
 
--- T-048: move `player` to the side A serve spot, facing +X (R-043: Net.FaceRequest so the client faces +X too), and hand
--- them the ball.
-local function giveServe(player: Player, root: BasePart)
+-- T-131 slice 2b: put `player`'s character at `pos` (root X / Z; the root height comes from its humanoid) looking
+-- along `look` (level), still, with the root reports reset (R-064: the reports from before the move would hold the old
+-- spot) and the client asked to face `look` too (R-043: the client owns its root and keeps its own facing, so the two
+-- agree). Returns the root position, or nil when the player has no character.
+local function place(player: Player, root: BasePart, pos: Vector3, look: Vector3): Vector3?
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if not character or not humanoid then
+		return nil
+	end
+	local y = Court.FLOOR_Y + humanoid.HipHeight + root.Size.Y / 2
+	local at = Vector3.new(pos.X, y, pos.Z)
+	character:PivotTo(CFrame.lookAt(at, at + look))
+	root.AssemblyLinearVelocity = Vector3.zero
+	RootReportService:Reset(player)
+	local face: Types.FaceRequestPayload = { look = look }
+	Net.FaceRequest():FireClient(player, face)
+	return at
+end
+
+-- T-048: move `player` to the serve spot of court side `sign` (-1 = side A, the practice side; T-131 slice 2b: +1 =
+-- side B, where the humans play after a set swap), facing the net, and hand them the ball.
+local function giveServe(player: Player, root: BasePart, sign: number?)
+	local s = sign or -1
+	local x = s * (Court.halfLength() + Config.Serve.BaselineGap)
+	local at = place(player, root, Vector3.new(x, 0, 0), Vector3.new(-s, 0, 0))
+	if not at then
 		return
 	end
-	local x = -(Court.halfLength() + Config.Serve.BaselineGap)
-	local y = Court.FLOOR_Y + humanoid.HipHeight + root.Size.Y / 2
-	local pos = Vector3.new(x, y, 0)
-	character:PivotTo(CFrame.lookAt(pos, pos + Vector3.xAxis))
-	root.AssemblyLinearVelocity = Vector3.zero
-	RootReportService:Reset(player) -- R-064: the reports from before the move would hold the old spot
-	-- R-043: the client owns its root and keeps its own facing; ask it to face the net too, so the two agree.
-	local face: Types.FaceRequestPayload = { look = Vector3.xAxis }
-	Net.FaceRequest():FireClient(player, face)
 	ServeService:GiveBall(player)
 	print(
-		string.format("[NET] Practice serve: %s holds the ball at (%.2f, %.2f, %.2f)", player.Name, x, y, 0)
+		string.format(
+			"[NET] Practice serve: %s holds the ball at (%.2f, %.2f, %.2f)",
+			player.Name,
+			at.X,
+			at.Y,
+			at.Z
+		)
 	)
 end
 
@@ -223,14 +241,25 @@ function PracticeService:SetMode(player: Player, newMode: Mode): boolean
 	return setMode(player, newMode)
 end
 
--- T-082: hand `player` the serve ball at the side A serve spot (bots mode: the human's side won the rally).
-function PracticeService:GiveServe(player: Player): boolean
+-- T-082: hand `player` the serve ball at the serve spot of court side `sign` (bots mode: the human's side won the
+-- rally; T-131 slice 2b: the humans' side, default -1 = side A).
+function PracticeService:GiveServe(player: Player, sign: number?): boolean
 	local root = rootOf(player)
 	if not root then
 		return false
 	end
-	giveServe(player, root)
+	giveServe(player, root, sign)
 	return true
+end
+
+-- T-131 slice 2b: move `player` to `pos` (X / Z; root height from its humanoid) looking along `look`, still, root
+-- reports reset, its client asked to face `look` (BotService: the humans' side swap after a set). false = no character.
+function PracticeService:Place(player: Player, pos: Vector3, look: Vector3): boolean
+	local root = rootOf(player)
+	if not root then
+		return false
+	end
+	return place(player, root, pos, look) ~= nil
 end
 
 function PracticeService:GetMode(): Mode
