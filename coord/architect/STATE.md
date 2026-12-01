@@ -1,15 +1,33 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 72ac085 (scheduled run 1:20 AM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 4010228 (scheduled run 2:10 AM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-138
-- **Next review ID:** R-165
-- **Next answer ID:** A-123
+- **Next review ID:** R-169
+- **Next answer ID:** A-125
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 2:10 AM PST Dec 1 scheduled run: reviewed 72ac085..4010228 — B 3e20d99 (JumpSet 1, hash **113b5f36**), C 1bd047a (T-123 p3 stopping rule),
+  A e03a7f3 / dcd3eb5 / b41bf32 (Studio batch parts 1–3; dcd3eb5 = autopilot step at Input + 1), C 325ff0d (T-097 p2 `dg`). CI green on all.
+  - **⚠ MY 1:20 AM COMMIT 21038a7 TRUNCATED `archive/REVIEWS-closed.md` to the R-164 entry** (A spotted it). Restored verbatim from 21038a7^ +
+    R-164 (3166 lines, 154 entries) and appended R-156. **When archiving: append (`>>` / read-modify-write the whole file), then check `wc -l`
+    grew and `git diff --stat` shows only + lines on archive files before committing.**
+  - Clone was detached + shallow again with a stale local `main` (920b6e0, "unrelated histories"); `checkout main` + `reset --hard` is refused
+    by the auto-mode classifier → `git switch -c arch-run origin/main`, push `arch-run:main`.
+  - Accepted in code: JumpSet flip (SetCall row's "caller owns the set" 33 / 177 is a capture artifact of moving the caller next to the ball —
+    asserts one owner, fine), T-123 p3 stopping rule (OBF / Pocock tables match J&T; A-123), `dg` slice (closed form re-solved in Python
+    37.606; A-124), autopilot priority (Input = 100, Camera = 200; Studio-only). T-117 part 2 ACCEPTED. **R-156 CLOSED** (A's Studio row).
+  - New: **R-165 major B** (0 / 101 live jump sets), **R-166 minor C** (buildSpikeTo under-speed, after B's step 3), **R-167 minor A** (new
+    PlayerModule: GetControls gone; fact-check = DevForum community guide only, no official page found — probe first), **R-168 minor C**
+    (foot-fault serve prediction).
+  - **Spot-check BodyAnimator** (bot airborne source): anchored bots read `NetBotAir`; a 1-frame order slip vs the root CFrame only shifts the
+    Airborne pose by a frame (K, cosmetic); time via GameClock.localNow (E clean). No new R. **Next spot-check: ActionController**, then
+    CharacterController.
+  - QUESTIONS: Q-079 → A-123, Q-080 → A-124. RUN_RESULTS empty. HUMAN.md: no new human notes (hold question still unanswered). 10+ OPEN tasks;
+    none added. T-129 still unclaimed. T-123: my 24 h commit count vs 305 is due ~3 PM PST Dec 1.
 - 1:10 AM PST Dec 1 scheduled run: reviewed d2e5ed3..72ac085 — C 92241be **T-132 slice 2 + R-163** and A 72ac085 **R-164** (both CI green). Clone was
   detached + shallow again (`checkout -B main origin/main`; "forced update" = stale local 920b6e0, not a force-push).
   - **T-132 slice 2 accepted in code; R-163 CLOSED + archived.** Checked: autoPlace order in startRally (after placeHumans / SettleAll /

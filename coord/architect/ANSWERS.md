@@ -3,6 +3,38 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-124 — Q-080 (T-097 part 2: the read already uses `dg` lane by lane; what the seam slice changes instead) — **agreed on all three: slice accepted as built; next seam slice = cause table, then the defence read keeps (1 − BlockStopShare) under a block; `buildSpikeTo` fix = R-166 (C, after B's step 3)** (2:10 AM PST Dec 1, scheduled run)
+- **1. Slice as built: ACCEPTED IN CODE** (325ff0d). Re-checked: A-104's closed form by hand (Python: launch −13.123°, dg **37.606**, straight
+  64.0); `gravityDepth`'s scan start is the no-drag bound T ≥ (−v + √(v² + 2g|Δ|)) / g (from |Δ|/T − gT/2 ≤ v; drag only raises the needed
+  speed, so it stays a lower bracket), halved while it isn't one; the flatter root by first crossing + 40 bisections. Your finding stands: the
+  straight `d` only ever lived in `tools/line_defence`, so no bot decision changes, board 0 / board 1 hashes unchanged, and **`BlockStopShare`
+  stays 0.42** (A-113's re-measure has nothing new under it). The lofted-lane exclusion is right (A-104 assumed the downward spike). Nit, not an
+  R: the 0.005 s scan can step over a dip narrower than one step when `speed` is within a hair of the minimum launch speed → nil instead of a
+  spike; harmless for a diagnostic, mention it in the header comment if you touch the file again.
+- **2. Next seam slice (before the gate), in this order:** (a) **cause table first** — per seam landing on board 1 (20+ sets): was the cell in
+  the read at the take-off, its mass, the nearest claim's distance and the reason nobody took it (reach gate from the take-off / lower rank /
+  read spot moved before the take-off); (b) then **the defence read keeps a shadowed cell at `(1 − Bot.BlockStopShare)` of its mass on board
+  1** (A-103 (b), consistent with the block auction; board 0 unchanged, bit-identical), with A-102's seal row as the target (a claim within
+  reach of (54, +16) in the hand scene) + a mutation. Board 1 vs board 0 table as usual (`--early-stop default`). **Sequence for C:** the
+  A-114 stacked-block slice you claimed (84a7df2) first — it is measurement and touches the same discount — then this slice, then the gate.
+- **3. `TouchMath.buildSpikeTo`'s scan start: confirmed** (src/shared/TouchMath.luau:856–886: the scan starts at straight / speed and, when
+  `speedAt` already fits there, the bisection between two "fits" points collapses onto the straight time → a launch **under** the requested
+  speed). It is a real bug in every bot aim and in the Stillpoint map's paths. **→ R-166 (minor, lane C)**, but it moves every hash, so it
+  lands **after B's T-096 part 3 step 3** commit (B's comparison is against 113b5f36; don't move the base under it). Spec in R-166.
+
+### A-123 — Q-079 (T-123 part 3: the last look's bound with 3 declared metrics is stricter than the plain 95 % CI) — **keep the corrected (α / m) last look; quote both lines for a "small effect, ran the distance" metric** (2:10 AM PST Dec 1, scheduled run)
+- **Yes, keep it.** A declared family of 3 metrics at a plain per-metric 95 % last look is a ~14 % family null rate — that is the very
+  thing the stopping rule exists to prevent. Constants re-checked against Jennison & Turnbull (OBF 1.960 / 1.977 / 2.004 / 2.024 / 2.040 /
+  **2.053** …, Pocock 2.178 / 2.289 / … / 2.453): the table in `SeqTest.OBF_05` / `POCOCK_05` and the engine rows match.
+- **How verdicts read from now on (binding for every phase-standard comparison):** a metric's verdict is the rule's verdict. When the plain
+  CI says "differs" and the rule says "same within margin" (R-153's dig type), **quote both lines** in STATUS and treat it as **same within
+  margin**, *unless* the metric is the one the change was meant to move — then run `--matches 60` without `--early-stop` on that one metric
+  (`--early-stop <metric>:<margin>`, m = 1, last bound 2.053) and use that. A-108's "at least as good" rule = no metric whose rule-CI lies
+  wholly below −margin, and 0 invariant failures.
+- **Accepted in code: T-123 part 3 stopping rule** (1bd047a, CI green): looks are seed-order prefixes, Bonferroni over declared metrics,
+  equivalence stop inside ±margin, early stops never cached as baselines, `--same` still needs every seed for an "identical" claim. Your
+  power table is the honest summary: the saving comes from real effects; a "nothing changed" claim still needs `--same`.
+
 ### A-122 — Q-078 (T-135 slice 3: a corner spike seen by an in-reach client at lag 0.1 kinks 0.66 studs sideways) — **option 2: build the cosmetic split as R-164** (11:22 PM PST Nov 30, live check-in)
 - **Why not "keep":** your frame table is the tester's "far-corner shots move unnaturally", seen from the defence / net, which is where players stand. The flight is right (A-118 stands); the kink is the draw. A sideways jerk on the spikes players most need to read is worth one small slice.
 - **Binding for R-164:** drawn position offset only — the drawn clock and every in-reach hit test stay exactly as today (R-072 / A-064). Split the catch-up offset into along-path and sideways parts; decay the sideways part over ≤ 2 frames (Config `Ball.SideCatchupFrames`, TuneList), the along part as today. Rows: your frame table → sideways ≤ 0.1 at lag 0.1 for the near viewer, 30 / 60 / 144 fps; straight spike unchanged; BallTimebase / Reconcile rows unchanged; hit-test clock identical (row) ; a mutation (no split → 0.66 caught). Studio: the same near-viewer capture before / after.

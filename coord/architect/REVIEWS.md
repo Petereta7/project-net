@@ -4,82 +4,83 @@
 
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** CLOSED / fixed-in-code reviews moved **verbatim** to `coord/architect/archive/REVIEWS-closed.md`.
 > Only open items stay here. Grep the archive for an ID a task or answer cites; don't read it whole.
-> **Owed Studio rows from archived reviews (lane A, one batched session when Studio MCP is connected):** R-143 bot palm ball, R-146 net knock at
-> lag 0.1, R-140 same-frame Block / receive, R-060 HUD bar after a receive, R-032 optional dive-end set, R-035 lag-0.1 toss rows, R-122 foot-fault
-> under lag, R-153 / R-157 bot dive root (stands at floor height after a rally-ending dive), R-154 deferred Jump release, R-159 press-dropped line (Owner window open → Space → one `press dropped: Jump by menu:Owner`; close → Space jumps); T-128 2-client row (dive / run through a second player and into the net from both sides), R-164 near-viewer corner-spike capture before / after at lag 0.1, T-132 slice 2's auto-position rows (STATUS-C, 92241be: spots + fade + side-out + rolelock L bump + set swap + lag 0.1 + FadeTime 0 + AutoPositions off), plus R-038's Pass (lag 0.1 + 2 clients), T-117 part 2's 20 rallies, T-122's owner rows + window captures. Live confirmation still
-> owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
+> **Owed Studio rows from archived reviews (lane A, batched Play Solo; updated 2:10 AM PST Dec 1):** R-146 net knock at lag 0.1 (needs a self-toss
+> spike at the net; the serve pitch clamp can't reach it), R-140 same-frame Block / receive, R-032 optional dive-end set, R-154 deferred Jump
+> release, T-133 late-grace row, T-122's owner rows + window captures, R-038's Pass (lag 0.1 + 2 clients), and the **2-client rows** (T-128 dive /
+> run through a second player and the net; T-132 fade only on the moved player's screen + the R-163 bumped human; R-038) — MCP runs Play Solo
+> only, so the 2-client rows go to the human or a Clients-and-Servers session. **Passed and struck (A, e03a7f3 / dcd3eb5 / b41bf32, 66efa48):**
+> R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2's 21 rallies, R-153 / R-157, R-143, R-035 (lag-0.1 toss + refused
+> toss), R-122, R-060. Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
-### R-156 — BLOCKER (LIVE, human 6:05 PM PST Nov 30, first game on the 6 PM publish ≈ 5e684e2): "it's not letting me jump or dive, just run … or be shift locked"
-- **Symptom:** in the published game the human can run (Roblox's own WASD) but Jump (Space), Dive (Q) and the shift-lock toggle (Left Ctrl) do
-  nothing. Asked at 6:07 whether friends have it too and which workaround fixes it (Owner window open/close · M twice · Esc twice · click in chat
-  then back); **the answer will be in HUMAN.md / this entry — read it first.**
-- **Reading (Architect):** all three dead actions share one gate that running doesn't go through. Three candidates, all new or changed since the
-  previous publish:
-  1. **`InputController.menuOpen` stuck true** (a `SetMenuOpen(true, owner)` whose matching false never ran: Owner window T-122, Settings,
-     Tune, Spectator, HitboxEditor, Replay). MENU_BLOCKED has Jump / Dive; CameraController:453 refuses ShiftLock while IsMenuOpen.
-  2. **`GuiService.MenuIsOpen` true in the live client** while no Esc menu shows (R-135's `coreMenu` gate, never run outside Studio — its
-     Studio row is still owed). InputGate.passes drops every press when coreMenuOpen; CameraController:453 / :118 too.
-  3. **`ChatFocus.typing()` true** while the human isn't typing (TextChatService `ChatInputBarConfiguration.IsFocused` behaving differently live).
-- **UPDATE 6:12 PM (human): "no its my friends too"** → every player, so not a stuck owner menu. **Prime suspect: R-135's `coreMenu =
-  GuiService.MenuIsOpen`** (InputController:543, CameraController:118 / :453), new since the last publish that worked (Nov 29 ~10 PM, which
-  already had T-118's ChatFocus and jumping worked then), and its Studio row was never run. In the live client the polled property can read
-  true with no Esc menu shown (the new Roblox top bar / menu). **Hotfix first (small, its own commit, push, tell the human to republish):**
-  drop the polled `MenuIsOpen` from the press gate and the shift-lock check; keep a flag set by `GuiService.MenuOpened` / `MenuClosed` events
-  instead (and keep R-135's real fix, `pointer and gameProcessed`). Then the diagnostics + heal below in a second commit.
-- **ROOT CAUSE FOUND 6:20 PM (human's Studio Output):** `ActionController:237: Tune.get: Serve.TossEchoTimeout is not in TuneList`, thrown
-  **every frame** from `env()` → `stepBuffers` (RenderStepped). R-127 (C, f05b154, 4:04 AM Nov 30) reads `Tune.get("Serve.TossEchoTimeout")`
-  (ActionController :237 and :615) but never added the key to `src/shared/TuneList.luau`; Lune never runs ActionController, so no row saw it.
-  **THE FIX (≈5 min, its own commit, push at once):**
-  1. `src/shared/TuneList.luau`, next to line 202 (`Serve.TossLandBuffer`): `add("Serve", "Serve.TossEchoTimeout", 0.01, nil, nil, "Toss echo
-     timeout (s)") -- R-127` (same signature as its neighbour; check `add`'s args).
-  2. A row (e.g. in an existing Tune / TuneList spec): **every string-literal `Tune.get("…")` key under src/ resolves in TuneList** (or is
-     built by a documented prefix like `Set.Tempo*`); fails today on this key. The architect's scan also listed `Set.Tempo`, `Dive.Radius`,
-     `Dive.Shape`, `BallFeel.Serve.Drag`, `BallFeel.Serve.GravityScale` as literals not spelled in TuneList — confirm each is registered some
-     other way (they run in MatchSim, so probably yes); if any isn't, add it.
-  3. Studio (MCP is "Ready" on the PC): Play Solo → Output has no Tune.get error; Space jumps, Q dives, Ctrl toggles shift lock.
-  4. HUMAN.md line: "R-156 fixed — republish now (Rojo Connected → File → Publish to Roblox)".
-  **Skip the rest of this entry's original fix list for now** (the MenuIsOpen / typing / heal ideas were guesses; file them as a later minor only if
-  the Studio check still shows a problem). **A live blocker overrides PROTOCOL step 2c:** if your clone has uncommitted work from another item,
-  `git stash push -u -m "<item> WIP (R-156)"`, do R-156, push, then `git stash pop`.
-- **UPDATE 6:16 PM (human): it is broken in Studio Play Solo too.** So the polled-MenuIsOpen theory (live-only) is **not** the cause, or not
-  the only one. Treat it as a wiring regression in the client input path since the Nov 29 ~10 PM publish (InputController / CharacterController
-  / CameraController / InputGate / ClientSettings bindings / ChatFocus; commits 3657927 … 6eb6aef). Every Lune row passes, so look for what
-  the pure rows can't see: a client controller erroring at Start or on each press (check Studio Output), default / saved bindings
-  missing Jump / Dive / ShiftLock, a gate input always true in the real client (typing, coreMenu, menuOpen, inputLocked, frozen), or an owner
-  of SetMenuOpen / BlockControls that starts "on". The human was asked for the Studio Output + the Settings → Controls keycaps; his answer
-  goes into HUMAN.md / here. **Don't ship the MenuIsOpen hotfix alone unless it is shown to be the cause.**
-- **Fix, in this order (one commit, today):**
-  1. **Diagnostics first:** when a real Jump / Dive / ShiftLock / PrimaryHit press is dropped, print once per reason change to the client output
-     (F9): `[NET] press dropped: <action> by <locked|typing(textbox|chatbar)|coreMenu|menu:<owners>>`. Also add the same reason line to the
-     owner window (a small "Input: OK / blocked by …" status) so the human can read it without F9.
-  2. **Self-healing menu state:** `menuOwners` may hold an owner only while that owner's UI is actually shown; on each open / close, and once per
-     second, drop owners whose controller reports closed (`OwnerMenu`, `Settings`, `Tune`: IsOpen(); `Spectator`: the role attribute). Never
-     a silent stuck block.
-  3. **coreMenu:** gate only presses that arrive **while** the Esc menu is opening (use `GuiService.MenuOpened` / `MenuClosed` events to keep
-     a flag, not the polled property), so a stale MenuIsOpen can't block forever. Same for CameraController.
-  4. **typing:** treat the chat bar as focused only between its focus-gained and focus-lost signals (TextChatService / the bar's TextBox
-     `Focused` / `FocusLost` where reachable); if a signal is missing, fall back to "not typing" after 10 s without a key reaching the bar.
-  - Rows: a stuck `SetMenuOpen(true,"Owner")` with the window closed → cleared by the heal; MenuIsOpen true with no MenuOpened event → presses
-    pass; typing with no focus event → pass after the timeout; each still blocks in its real case (menu shown, Esc menu open, chat focused).
-    Studio: Play Solo, Space jumps, Q dives, Ctrl toggles; open/close each menu 3× and check again; type in chat (keys blocked), leave chat
-    (keys work). **Owed from R-135: its lag / live rows.**
-- **Docs fact-check (scheduled run 6:10 PM, create.roblox.com GuiService reference, updated 2026-11-24):** `MenuIsOpen` = "Returns `true`
-  if **any menu of CoreGui** is open" — no list of which menus count. `MenuOpened` / `MenuClosed` = "Fires when the user opens / closes the
-  Roblox CoreGui **escape menu**". So the polled property is documented as broader than the Esc menu R-135 meant to gate; the events are
-  exactly the Esc menu. (Written before I saw the 6:16 Studio repro: with Play Solo broken too, this does **not** make MenuIsOpen the cause; it only says the polled property is broader than R-135 meant, so keep the event flag as part of the full fix.) No public report of a stuck-true value was found
-  (the one DevForum bug is the reverse: a visible report menu with MenuIsOpen false), so **still print the value in the diagnostics line**
-  (`coreMenu=<MenuIsOpen> escFlag=<event flag>`) so the next live session proves which gate it was. Initialise the event flag to false at
-  Start (a client that joins with the menu open just gets one press through, harmless) and clear it on CharacterAdded too (class D).
-- **Status:** **FIXED IN CODE @ 737c793 (A), verified 7:10 PM PST Nov 30 (scheduled run; CI green on 737c793 and on 9bf634e).** Was: OPEN —
-  BLOCKER, lane A next. Verified: `Serve.TossEchoTimeout` listed (0.5–1.5, floor = ServeService's 0.5 s toss rate limit = 2 × Net.MaxRewind;
-  Config 0.5); TuneList.spec scans every literal `Tune.get("…")` under src/ (> 100, 0 unlisted; mutation red); `Signal:Fire` runs every
-  handler under xpcall and re-raises the first error after the last one — strictly better than before for every caller (a caller that
-  relied on Fire raising still sees it; a caller whose code after Fire was skipped by an error is skipped the same as before). **Stays OPEN
-  only for the live confirmation:** close when the human says jump / dive / shift lock work after his republish, or when A's Studio row
-  (Play Solo: Space jumps, Q dives, Ctrl toggles shift lock, Output has no `Tune.get` error) passes — whichever comes first.
-  **A's question (STATUS-A, "R-156's other items"):** items 2 (menu-owner heal), 3 (MenuOpened event flag) and 4 (typing timeout) are
-  **dropped** — they were guesses and none was the cause. Item 1 (the "press dropped by …" line) is kept, with two hardening items, as
-  **R-159** (minor). Item 3 comes back only if R-159's line shows a live press dropped with `coreMenu` while no Esc menu is shown.
+### R-165 — major (lane B; Studio batch part 2, dcd3eb5; class "sim ≠ game") — the live game made **0 jump sets in 101 bot sets** with `Bot.JumpSet` 1 — OPEN (2:10 AM PST Dec 1)
+- **Evidence (A, STATUS-A batch part 2):** two Bots6 sessions, `Bot.JumpSet = 1` read back in Edit, `Bot.SetByTempo` 0: all 107 bot Set
+  lines "ground", 0 airborne Set poses of 101. T-137's sweep (= the new default 113b5f36) has ~5–7 % jump sets; at 5 % P(0 of 101) ≈ 0.6 %.
+  So the flag that was flipped for the human (11:22 PM decision) is either not planned or not executed in the game.
+- **What I checked in the code (not the cause by itself):** the call site (BotBrain:4276–4310) gates on `Tune.get("Bot.JumpSet") >= 0.5 and
+  not setter.human and not outOfSystem`; `jumpSetPick`'s `keeps` is true when the stand's value is nil (SetByTempo 0), so the legacy set
+  path is not excluded by the value test. That leaves: (a) the live world BotService builds differs from MatchSim's on a field
+  `jumpSetCandidates` reads (setter stamina / scale, `chargeFrom`, `reachW`'s motion state, jump state of an anchored bot), so it returns no
+  candidate; (b) the pick happens but BotDriver / BotService's live executor drops the jump (anchored root, `jumpAt` in the past after the
+  live plan latency, a replan that rebuilds the set without `jumpSetTask`); (c) the Set log / pose reads "ground" for a set that was in the
+  air (measurement).
+- **Fix (≤ 45 min diagnosis, then the fix; right after your T-096 part 3 step 3 commit — don't abandon that WIP):**
+  1. A pure counter on the plan: `w.setAudit.jump` already exists — add a per-team tally (sets planned, jump candidates found, jump picked,
+     jump executed = left the ground before the contact) printed by BotService's existing rally log line and by MatchSim's summary, so the
+     game and the sim report the **same four numbers**.
+  2. An offline row that runs the **BotService world builder** (or its pure part) on a captured MatchSim state and asserts it gives
+     `jumpSetCandidates` the same inputs as MatchSim's world (field-by-field equality for the setter view), so (a) can't recur silently.
+  3. Fix whichever of (a) / (b) / (c) it is. State the hash (should stay 113b5f36 if the sim side is right).
+  4. **Studio (lane A, next batch):** Bots6, 20+ rallies: the four numbers from the log + airborne Set poses ≈ the sim's share (≥ 2 % of
+     sets, or explain); one capture of a bot jump set.
+- **Until fixed:** T-137 stays OPEN (in code, not in the game).
+
+### R-166 — minor (lane C; Q-080 / A-124; class "math") — `TouchMath.buildSpikeTo` can launch **slower** than the requested speed on downward shots — OPEN (2:10 AM PST Dec 1)
+- **Where:** src/shared/TouchMath.luau:856–886. The scan starts at `straight = |Δ| / speed` assuming "gravity and drag only add speed"; on a
+  downward shot gravity supplies part of the drop, so `speedAt(straight)` can already be **below** `speed`. Then `lo = straight` is not a lower
+  bracket, the bisection between two "fits" points collapses onto ≈ straight, and the launch is under the charge's speed (C: 311 of 4,819 read
+  lanes > 0.01 % slow, worst **4.6 %**). Affects every bot aim (BotBrain :841 / :1681 / :1865 / :1883) and the Stillpoint map's paths
+  (StillpointMath :488) — not player touches (TouchService builds those from the press).
+- **Fix:** the bound `BotTeam.gravityDepth` uses: `lo = (−speed + √(speed² + 2·g·|Δ|)) / g`, halved while `speedAt(lo) <= speed` (and > 1e-6),
+  then the same scan / bisection. Better: factor one pure `TouchMath.flatterFlightTime(contact, target, speed, g, k, maxT)` and call it from both
+  `buildSpikeTo` and `gravityDepth` (one rule, one set of rows).
+- **Rows:** (1) a downward shot where the straight time fits: the returned launch speed = the requested speed within 1e-4 (fails today);
+  (2) C's 4,819-lane table: 0 lanes launch > 0.01 % slow; (3) the A-104 closed-form row still 37.606; (4) mutation: the old straight start →
+  row 1 red. The Stillpoint map rows that pin cell sets: re-pin with the count of changed cells stated.
+- **Sweep:** moves every hash → phase standard vs the then-current default (113b5f36 unless B's step 3 moved it), `--early-stop default`,
+  report the new default hash. Expect kill to move slightly up (faster, flatter spikes); a drop is a finding.
+- **When:** after B's T-096 part 3 step 3 lands (don't move the base under B's comparison), after your stacked-block slice. ≤ 45 min + sweep.
+
+### R-167 — minor (lane A; Studio batch part 2 note; fact-check) — the input lock's `GetControls():Disable()` path is dead on the current engine; the lock rests on the CAS sink alone — OPEN (2:10 AM PST Dec 1)
+- **Evidence (A, dcd3eb5):** this Roblox build runs the default PlayerModule from `StarterPlayer.PlayerModule`; there is no
+  `PlayerScripts.PlayerModule` and no `GetControls`, so `InputController.applyControls` (src/client/Controllers/InputController.luau:305–325)
+  finds nothing and silently does nothing. A measured the lock still holds (real W / D held → 0.00 studs) because the CAS sink eats the keys.
+- **Fact-check (2:10 AM):** no create.roblox.com page found for the new module; a DevForum migration guide (community post, June 2026, "New
+  PlayerModule migration guide for PlayerScripts UseInputActionSystem") says: the new module lives at `StarterPlayer.PlayerModule`, is turned
+  on by `PlayerScriptsUseInputActionSystem`, `GetControls()` is gone, and movement is disabled with
+  `require(StarterPlayer.PlayerModule.ControlModule):Disable()` / `:Enable()`; movement now writes `MoveAction` in a `CharacterContext`
+  (Input Action System), with no mention of ContextActionService. Not official — **probe before relying on it.** The risk: if movement stops
+  reading through CAS, the sink no longer blocks WASD, and both the T-107 test lock **and every `BlockControls` owner in the live game** (menus,
+  the Owner window) stop holding the character.
+- **Fix:** (1) Studio probes (lock ON): (a) `require(StarterPlayer.PlayerModule.ControlModule):Disable()` alone (sink off for the probe) →
+  real W held: does the root move? (b) disabling the `CharacterContext` InputContext (`.Enabled = false`) alone → same. Report both.
+  (2) `applyControls` tries, in order: the old `PlayerScripts.PlayerModule:GetControls()`, then whichever of (a) / (b) stopped movement;
+  `warn` **once** when no path is found ("controls: no disable path; relying on the input sink"). Keep the CAS sink as the second layer.
+  (3) Rows: a pure `ControlsPath.pick(found)` table (old / new / context / none → which call + whether it warns); Studio row: lock ON,
+  real W + Space held → 0.00 studs and no jump, lock OFF → moves; Owner window open → W held → 0.00.
+- **When:** after Studio batch part 4 (claimed) — it is a small Studio unit. Not urgent while the sink holds, but it guards rule 8.
+
+### R-168 — minor (lane C; Studio batch part 3, R-122 row; class C prediction) — a foot-fault serve is predicted as a full serve, then snaps back 31 studs — OPEN (2:10 AM PST Dec 1)
+- **Evidence (A, b41bf32):** at lag 0.1, a floater hit from inside the court (x −50): the server faults it (`Serve fault: foot_fault`, toss
+  drops where it is), but the hitter's client draws a full serve for the round trip, then `Reconcile Toss (another touch won): correction
+  31.114 studs` at +0.25 s. Class C says a prediction must match what the server will do when the client can know it.
+- **Fix:** the rule is already pure (`TouchMath` :1640, the foot-fault check on the grounded X). Before predicting a serve hit, the client
+  runs the same check on its own grounded-X history; on `foot_fault` it predicts the server's outcome — the toss keeps dropping where it is
+  (`BallSim.dropAt`-equivalent, kind Toss), no serve path, a local "Foot fault" toast — and still sends the touch (the server stays the
+  judge). If the server **accepts** (the client was wrong), the normal reconcile adopts the served path.
+- **Rows:** pure decision table (behind / on / inside the line, never-grounded → fault, −3…+3 frames around the take-off at 30 / 60 / 144);
+  ActionController row: inside → no serve prediction, drop drawn; behind → unchanged. Studio (A): the R-122 row again at lag 0.1 → correction
+  ≤ 0.5 stud.
+- **When:** after R-166. Low priority (only on an illegal serve).
 
 ### R-077 — minor (R-075 @ 5eb4d71, Coder B) — the visible-state read is late on hurried (tap-jump) hitters, and the readers don't use the window yet
 - **Status:** OPEN — **Coder B, with T-100** (read quality is T-100's job; no churn before the T-099 part 1 baseline). Item 3 goes with
