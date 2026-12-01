@@ -19,6 +19,9 @@
 -- hitter's contact and when the ball crosses the net plane (AttackProbe.wall), the ball's margin over the wall top there,
 -- whether the landing is inside the wall's Z shadow (the contact -> wall edges lines, extended to the landing depth), the
 -- straight-line graze depth d = hb * dc / (hc - hb), and the nearest defender at contact and at landing (`attackland`).
+-- A-104: next to d, the gravity depth dg (BotTeam.gravityDepth: the touch's own speed and ball feel, aimed through the
+-- wall top + the ball radius at the real path's net-crossing Z; nil when no such ball exists): a shadow landing shorter
+-- than dg went through the block's height, one at >= dg could have cleared it.
 -- Usage: lune run tools/line_defence <dir-or-log> [more...]
 local fs = require("@lune/fs")
 local process = require("@lune/process")
@@ -26,6 +29,8 @@ local Loader = require("../tests/Loader")
 if Loader.boot() then
 	return
 end
+local BallSim = require("../src/shared/BallSim")
+local BotTeam = require("../src/shared/BotTeam")
 local Config = require("../src/shared/Config")
 local MatchLog = require("../src/shared/MatchLog")
 
@@ -91,6 +96,7 @@ type Row = {
 	margin: number?, -- ball centre over the wall top at the net plane, minus the ball radius (+ = clears)
 	shadow: boolean?, -- the landing is inside the wall's Z shadow at the landing depth
 	graze: number?, -- d = hb * dc / (hc - hb) (math.huge when the contact is at / below the top)
+	dg: number?, -- A-104: the gravity depth at the wall top (nil: no ball at this speed clears it on the flat solution)
 	cWallN: number?, -- the wall at contact
 	cSpan: number?,
 	cTop: number?,
@@ -227,6 +233,17 @@ local function finish(serving: string, seq: { any }, e: any)
 				r.shadow = land.Z >= math.min(za, zb) and land.Z <= math.max(za, zb)
 				local hc, hb, dc = c.Y, w.top, math.abs(c.X)
 				r.graze = if hc > hb then hb * dc / (hc - hb) else math.huge
+				if atk.v0 and probe.netZ then
+					local fg, fk = BallSim.feelFor(atk.kind)
+					r.dg = BotTeam.gravityDepth(
+						c,
+						hb + Config.Ball.Diameter / 2,
+						probe.netZ,
+						vec(atk.v0).Magnitude,
+						fg,
+						fk
+					)
+				end
 			end
 			if landEv then
 				local bestL = math.huge
@@ -530,12 +547,13 @@ for _, r in seam do
 end
 print(`seam attacks {#seam}, with the A-102 probe fields {probed}`)
 print(
-	"| group | n | (kill + tool) % | dug % | margin p10 | p50 | p90 | clears % | in shadow % | depth > d % | d p50 | depth p50 | nearest @contact p50 | nearest @landing p50 | nearest role @landing (top 2) |"
+	"| group | n | (kill + tool) % | dug % | margin p10 | p50 | p90 | clears % | in shadow % | depth > d % | d p50 | depth > dg % | dg p50 | depth p50 | nearest @contact p50 | nearest @landing p50 | nearest role @landing (top 2) |"
 )
-print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
 local function seamRow(name: string, g: { Row })
 	local kills, dug, clears, mn, shadow, sn, beyond, bn = 0, 0, 0, 0, 0, 0, 0, 0
-	local m, gd, dp, nc, nl = {}, {}, {}, {}, {}
+	local beyondG, gn = 0, 0
+	local m, gd, gg, dp, nc, nl = {}, {}, {}, {}, {}, {}
 	local roles: { [string]: number } = {}
 	for _, r in g do
 		kills += if isKill(r) then 1 else 0
@@ -553,6 +571,11 @@ local function seamRow(name: string, g: { Row })
 			bn += 1
 			beyond += if r.depth > r.graze then 1 else 0
 			table.insert(gd, r.graze)
+		end
+		if r.dg then
+			gn += 1
+			beyondG += if r.depth >= r.dg then 1 else 0
+			table.insert(gg, r.dg)
 		end
 		table.insert(dp, r.depth)
 		if r.nearDist then
@@ -580,10 +603,10 @@ local function seamRow(name: string, g: { Row })
 		`| {name} | {#g} | {pct(kills, #g)} | {pct(dug, #g)} | {pctl(m, 0.1)} | {pctl(m, 0.5)} | {pctl(m, 0.9)} | {pct(
 			clears,
 			mn
-		)} | {pct(shadow, sn)} | {pct(beyond, bn)} | {pctl(gd, 0.5)} | {pctl(dp, 0.5)} | {pctl(nc, 0.5)} | {pctl(
-			nl,
+		)} | {pct(shadow, sn)} | {pct(beyond, bn)} | {pctl(gd, 0.5)} | {pct(beyondG, gn)} | {pctl(gg, 0.5)} | {pctl(
+			dp,
 			0.5
-		)} | {table.concat(top, ", ")} |`
+		)} | {pctl(nc, 0.5)} | {pctl(nl, 0.5)} | {table.concat(top, ", ")} |`
 	)
 end
 local function filter(pred: (Row) -> boolean): { Row }

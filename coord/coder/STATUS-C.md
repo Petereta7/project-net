@@ -1174,3 +1174,38 @@
   1987 cached = 2229**; rojo ok; **PASS all 5 (129 s)**.
 - **Use from now on:** phase-standard comparisons → `--early-stop default` (or the task's margins), quoting the declared spec.
 - **Next (C):** T-097 part 2 (A-104 `dg` → A-114 stacked-block slice → the gate) unless the order line says otherwise.
+
+### T-097 part 2, A-104 seam `dg` slice — DONE (Coder C)
+- **Built:** `BotTeam.gravityDepth(contact, netY, netZ, speed, g?, k?, floorY?)` (pure): the spike at `speed` aimed so the ball centre
+  crosses X = 0 at (netY, netZ) on the flatter solution, flown with the Spike feel (or g / k given) to the floor; returns the landing depth.
+  The flight-time scan starts at the no-drag bound |Δ|/T − gT/2 ≤ v (halved until it brackets), **not** straight distance / speed (see the
+  `buildSpikeTo` note below). `tools/line_defence`'s A-102 seam table gets `depth > dg %` and `dg p50` next to d (each touch's own speed and
+  ball feel, through the wall top + the ball radius at the real path's net-crossing Z).
+- **Finding (Q-080):** the game never used the straight-line d. It existed only in the tool. `laneOdds` / `pathBlocked` and the block
+  auction (`blockLaneValue`) already decide each lane on its own gravity + drag spike path against the box top + r. Lane by lane, that
+  **is** the dg rule (row below). So this slice changes no bot decision, and `BlockStopShare` stays 0.42 (nothing under it moved).
+- **Rows (`tests/GravityDepth.spec`, 3, new):** (1) A-104's closed form: g 80, no drag, contact (−4, 17), crossing 16, speed 100 →
+  launch −13.12°, dg **37.606** (the closed form is solved independently in the spec, tolerance 0.01), straight 64.0; the real Spike feel
+  gives 31.31 < 37.61. (2) Monotone + dg ≤ d over 3 depths × 4 heights × 3 speeds × 2 feels × crossings 12 → hc (> 500 cases); none for a
+  contact on the net plane or a speed that can't reach. (3) Equivalence: for every downward read lane (pins / middle × contact depth /
+  height × wall top 14 / 15.4 / 16.5 × power 0.7 / 1 × wall offset ±3), `pathBlocked` == "cell shorter than the dg of its crossing Z". In a
+  wider probe, 4 of 125,408 lanes differ, all float ties within 0.026 stud of dg. The row allows 0.05 stud and at most 0.1 % of lanes.
+  Lofted lanes are left out on purpose: near the speed's maximum range depth falls as the crossing rises (Q-080).
+- **Mutations (each run, then restored, file compared):** dg replaced by the straight d → all 3 rows red; `pathBlocked` without the
+  ball radius → the equivalence row red; the scan started at straight distance / speed with no halving → the closed-form row red (37.54);
+  a scan that skips the falling branch → closed form + equivalence red.
+- **A-102 seal row:** not added as a passing row, because it fails today for a reason dg doesn't touch. Hand scene: 1 blocker at the
+  pin, top 14.5–16.5, contact at fullHitY, the IntentDefence spec's back defenders, board 1. The nearest claim is 14.7 studs from
+  (54, +16), while the read holds 0.85 of its mass in X ≥ 48, Z ≥ 12. → Q-080 proposes the next slice: the cause table first, then
+  (1 − BlockStopShare) kept on a shadowed cell in the defence read.
+- **Sweeps (20 sets, seed0 8500, length set, local, 14 workers):** hashes **unchanged** against the same sweep on d91762b without the change
+  (a detached worktree at HEAD): board 0 **70c0f3e6** = 70c0f3e6, board 1 **dc18bd45** = dc18bd45; 0 invariant failures, 0 rejected
+  touches. The new seam column on board 0 (56 seam attacks): **depth ≥ dg % equals clears % in every row** (all 79.2 / 79.2, in shadow
+  68.8 / 68.8, outside 100 / 100). So on real balls dg separates exactly the ones that cleared the wall, which the straight d did not
+  (d p50 824 / inf: contacts at about the wall top). Board 1: 22 seam attacks, 22.7 % kill + tool (small n, the 20-set sample only).
+- **Note (Q-080, pre-existing, not changed):** `TouchMath.buildSpikeTo` starts its scan at straight distance / speed. On downward shots
+  gravity provides part of the drop, so 311 of 4,819 read lanes (6.5 %) launch under the requested speed, the worst by **4.6 %** (a slightly
+  loftier, slower spike). The fix is gravityDepth's bound. It moves every hash, so it needs a call.
+- **Checks:** `lune run tools/check_all` → stylua / selene 0 / 0 / analyze ok; test_all **PASS 989 + 1250 cached = 2239**
+  (affected 89 of 206 specs); rojo ok; **PASS all 5 (338 s)**. No Studio (offline; nothing player-visible).
+- **Next (C):** per Q-080's answer: the seam cause table / defence-read share slice, or straight on to A-114's stacked-block slice.

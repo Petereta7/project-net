@@ -11,6 +11,7 @@
 -- Side-relative spots: x = studs from the net, r = studs to the team's right when it faces the net. World:
 -- X = side * x, Z = -side * r (side A faces +X, its right is +Z).
 
+local BallSim = require("./BallSim")
 local Config = require("./Config")
 local Court = require("./Court")
 local TouchMath = require("./TouchMath")
@@ -970,6 +971,81 @@ function BotTeam.pathBlocked(traj: Trajectory.Trajectory, blockers: { BlockView 
 		end
 	end
 	return false
+end
+
+-- A-104: the gravity depth `dg` of a block wall. The spike from `contact` at `speed` (studs/s) aimed so the ball
+-- centre crosses the net plane X = 0 at (`netY`, `netZ`) on the flatter of the two solutions (the shortest flight whose
+-- launch speed is at most `speed`: TouchMath.buildSpikeTo's rule), flown with gravity `g` and drag `k` (nil = the
+-- Spike feel, BallSim.feelFor) to the height `floorY` (nil = BallSim.floorContactY()). Returns its landing depth |X|
+-- behind the net, nil when no such spike exists (`speed` too low, or the contact on / past the net plane).
+-- With netY = the wall top + Ball.Diameter / 2 every ball that clears the wall crosses higher and so lands at depth >=
+-- dg: a shadow landing shorter than dg has to go through the block. The straight line d = hb * dc / (hc - hb) is only
+-- an upper bound (dg <= d). BotTeam.pathBlocked already decides each read lane on its own spike path, which is this rule
+-- lane by lane (the BotTeam spec's equivalence row): a lane through the wall's Z span is blocked exactly when its cell
+-- is shorter than the dg of its own crossing Z.
+local DG_SCAN_STEP = 0.005 -- s: flight-time scan to the net plane (contact 3-5 studs off the net: ~0.03-0.06 s)
+local DG_BISECTIONS = 40
+function BotTeam.gravityDepth(
+	contact: Vector3,
+	netY: number,
+	netZ: number,
+	speed: number,
+	g: number?,
+	k: number?,
+	floorY: number?
+): number?
+	if math.abs(contact.X) < 1e-6 or speed <= 0 then
+		return nil
+	end
+	local gs, ks = g, k
+	if gs == nil or ks == nil then
+		local fg, fk = BallSim.feelFor("Spike")
+		gs = gs or fg
+		ks = ks or fk
+	end
+	local gg, kk = gs :: number, ks :: number
+	local target = Vector3.new(0, netY, netZ)
+	local function speedAt(T: number): number
+		return BallSim.solveLaunch(contact, target, T, gg, kk).Magnitude
+	end
+	-- The launch speed falls from +inf (T -> 0) to its minimum and rises again: the first T at or under `speed` is the
+	-- flatter solution. Not straight distance / speed as the scan's start: on a downward shot gravity supplies part of
+	-- the drop, so the launch can be slower than the average velocity (the no-drag bound |delta| / T - g T / 2 <= speed
+	-- gives the start; halve it while it is not yet a lower bracket).
+	local dist = (target - contact).Magnitude
+	local lo = (-speed + math.sqrt(speed * speed + 2 * gg * dist)) / gg
+	while speedAt(lo) <= speed and lo > 1e-6 do
+		lo *= 0.5
+	end
+	local hi: number? = nil
+	local T = lo
+	local maxT = 2
+	while T <= maxT do
+		T += DG_SCAN_STEP
+		if speedAt(T) <= speed then
+			hi = T
+			break
+		end
+		lo = T
+	end
+	if not hi then
+		return nil
+	end
+	local a, b = lo, hi :: number
+	for _ = 1, DG_BISECTIONS do
+		local m = (a + b) / 2
+		if speedAt(m) <= speed then
+			b = m
+		else
+			a = m
+		end
+	end
+	local traj = Trajectory.new(contact, BallSim.solveLaunch(contact, target, b, gg, kk), 0, nil, gg, kk)
+	local tL = Trajectory.timeAtHeight(traj, floorY or BallSim.floorContactY())
+	if not tL or tL <= b then
+		return nil
+	end
+	return math.abs(Trajectory.positionAt(traj, tL).X)
 end
 
 -- Softmax weights of `scores` at `temperature` (<= 1e-6: the argmax, ties shared). Scores are clamped to +-2 s.

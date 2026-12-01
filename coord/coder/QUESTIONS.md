@@ -164,3 +164,36 @@ No server physics, no touches, no score. That is about one more unit. I continue
 - **Proposed answer:** keep the corrected bound (it is what a 5 % family needs); the report prints today's plain CI beside every final-look
   line, so a small effect inside the margin is still visible. For the "small effect near 0, ran the distance" type, quote both. If you'd
   rather the last look use the plain CI per metric (a ~14 % family null rate for 3 metrics), say so: a one-line change in SeqTest.finalZ.
+
+### Q-080 — T-097 part 2, A-104: the read already uses `dg` lane by lane, so the seam leak is not the graze depth; what should the seam slice change instead? (Coder C, 2026-12-01 PST)
+- **What I found:** the straight-line `d = hb·dc/(hc−hb)` only ever existed in `tools/line_defence` (B's A-102 column). The game's read
+  never used it. `BotTeam.laneOdds` drops a cell by `BotTeam.pathBlocked`: the cell's own spike (`TouchMath.buildSpikeTo`: the read's
+  speed, the Spike gravity scale + drag, the flatter solution) against the box top + the ball radius where it crosses the net. The board's
+  block claims (`BotBrain.blockLaneValue`) use the same per-lane crossing. Along each lane, that is A-104's rule exactly. The new
+  `tests/GravityDepth.spec` row checks it on ~8,000 downward read lanes through a wall: `pathBlocked` == "the cell is shorter than the `dg`
+  of its own crossing Z", with only float ties within 0.05 stud of `dg`. So swapping `d` for `dg` changes no bot decision.
+- **A-102's seal row fails today, for another reason.** The hand scene: 1 blocker at the pin (Z 27.5), its top 14.5 / 15.4 / 16.5 at
+  the crossing, contact (−4, 18.79 = fullHitY, 27.5), speed 1, and the IntentDefence spec's 4 back defenders on board 1. The nearest
+  claimed receive point to (54, +16) is **14.7 studs** away (claims at (46.8, 28.9) and (56.8, −26.6)). The read itself has the seam
+  open: the cells at X ≥ 48, Z ≥ 12 hold **0.85** of the read's mass. So the gap is in who can claim it in time (the reach gate from
+  X ≈ 24 at the take-off), not in the shadow.
+- **A second gap, same area:** on board 1 the **defence** read (`laneOdds` in `readSpots` / `commitDefence`) still drops a cell under the
+  block entirely (mass 0). Only the block auction (`blockBoard` / TeamIntent) counts a block as `BlockStopShare` (0.42) of a lane, so
+  A-103 (b)'s "the rest stays open for a digger behind the block" is not in the defence read.
+- **Edge case (for the record):** "clears the wall ⇒ lands at ≥ dg" fails for lofted lanes near the speed's maximum range (e.g. power
+  0.7, contact 16 under a 17.5 top: launch pitch ~+22°, where depth falls again as the crossing rises). Real seam spikes are downward,
+  so the row covers downward lanes only.
+- **Proposed answer:**
+  1. Take this slice as built: `BotTeam.gravityDepth` (pure) + A-104's rows (closed form 37.61, real feel < 37.61, monotone, `dg ≤ d`)
+     + the equivalence row + 4 mutations, and a `dg` column in `tools/line_defence`'s seam table. No behaviour change, board 0 / board 1
+     hashes unchanged. `BlockStopShare` stays 0.42: no code under it moved, so A-113's re-measure has nothing new to measure.
+  2. The next seam slice, before the gate, has the seal row as its target: (a) on board 1 the defence read keeps a cell under the block at
+     `(1 − BlockStopShare)` of its mass (A-103 b, consistent with the block auction); (b) a cause table first: per seam landing on board 1,
+     was the cell in the read at the take-off, its mass, and why nobody claimed it (reach gate / lower rank / the read's spot before the
+     take-off). Then the fix, with the seal row.
+- **Separate, pre-existing (not lane C's to change without a call):** `TouchMath.buildSpikeTo` starts its flight-time scan at
+  straight distance / speed ("gravity and drag only add speed"). That is false for downward shots, where gravity supplies part of the
+  drop. When the straight time already fits, it returns that time: a launch **under** the requested speed. 311 of 4,819 read lanes
+  (6.5 %) launch more than 0.01 % slow, the worst by **4.6 %**. Every spike built through it (the read and the bots' aims) is slightly
+  loftier and slower than its charge says. The fix is the bound `gravityDepth` uses (|Δ|/T − gT/2 ≤ v, halved until it brackets). It moves
+  the default hash, so it needs your go-ahead and a phase-standard comparison (an R for B or C?).
