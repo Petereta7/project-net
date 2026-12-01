@@ -58,3 +58,19 @@ your hold pose**. They see you jump / set / spike at nothing (your pose events s
 **Proposed answer:** keep it client-only. If the human wants others to see it, a part 2 adds a draw-only relay: the owner's client sends
 its practice paths (rate-limited, type-checked); the server rebroadcasts them to the others, who draw a second ball part they can't touch.
 No server physics, no touches, no score. That is about one more unit. I continue on the queue meanwhile.
+
+### Q-074 — T-135: "Float / Drag" and "Curve" are one knob in our ball model; and the far-corner note isn't the flight (Coder A, Nov 30)
+1. **One knob.** Every touch kind's flight is gravity x GravityScale plus **one linear air drag** (Trajectory, T-016). That single drag
+   number both slows the ball ("float") and bends the path down late ("curve"); there is no second number. So the editor's simple panel
+   has **Speed / Drop / Curve (air drag)** for Spike and Set, and **Distance / Arc / Drop / Curve** for Receive (spike and charged set
+   fly along the look, so they have no Arc / Distance; the receive is solved to a height + distance, so it has no Speed).
+   **Proposed answer:** keep one "Curve (air drag)" slider. If the human wants a separate late "dip" (a topspin-like extra downward pull
+   late in the flight), that is a new physics term (e.g. a vertical-only drag or a time-growing gravity) and a GDD change; say so and I
+   add it as its own task with the sim hash report.
+2. **Far corners (tester: "it moves unnaturally").** `tools/corner_spike` + a spec row: a spike to the far corner flies the **same**
+   flight as a straight spike at the same pitch (same time, same distance, same 73-82 % of its horizontal speed left at the landing, the
+   same 30-33° descent) and **never leaves its vertical plane** (0 sideways). Aimed to land 2 studs inside the far line: deep middle
+   T 0.533 s / 63.0 studs, deep corner T 0.596 s / 69.1 studs, 71 % vs 68 % speed left. So the flight maths has no corner bug.
+   **Proposed answer:** the odd look is on the client (prediction vs the server path, the R-072 catch-up, or the camera seeing a fast
+   ball cross at an angle). I run a Studio row in slice 2 (corner spike at lag 0 and 0.1: the drawn ball vs the server path per frame)
+   and report; a fix comes as its own R/T if it shows a jump.

@@ -79,6 +79,14 @@ return function(test)
 				or path == "Anim.IdleBreath.NeckLift"
 				-- T-083: formation spots are signed side-relative coordinates (r < 0 = the team's left)
 				or string.sub(path, 1, 15) == "Bot.Formations."
+				-- T-135: the Ball Physics editor's demo contacts are court coordinates and its pitches signed angles
+				or (
+					string.sub(path, 1, 18) == "BallPhysicsEditor."
+					and (
+						string.find(path, "Contact.", 1, true) ~= nil
+						or string.find(path, "DefaultPitch.", 1, true) ~= nil
+					)
+				)
 			if type(value) == "number" and not isPoseData(path) and not signedAngle then
 				expect.truthy(value >= 0, `{path} = {value} is negative`)
 			end

@@ -431,6 +431,20 @@ local Config = {
 		PressCooldown = 0.2, -- T-134, s: a B press this soon after the last one is ignored (rate limit; key repeat / mashing)
 	},
 
+	-- T-135: the owner's Ball Physics editor (a tool, not gameplay): where the demo player stands and touches the ball in
+	-- each mode (side A, hitting toward +X), and the simple sliders' multiplier range. The ball physics itself stays in
+	-- BallFeel / Spike / Set / Receive; the editor only changes those through Tune.
+	BallPhysicsEditor = {
+		SpikeContact = { X = -4, Y = 19, Z = 0 }, -- T-135, studs: a full running-jump spike hand near the net (Q-072: 19.0)
+		SetContact = { X = -8, Y = 7.5, Z = 0 }, -- T-135, studs: a standing set at the setter's hands
+		ReceiveContact = { X = -45, Y = 3, Z = 0 }, -- T-135, studs: a back-row forearm receive
+		DefaultPitch = { Spike = -12, Set = 55, Receive = 45 }, -- T-135, degrees: the demo look's pitch per mode
+		DefaultCharge = 1, -- T-135: the demo's charge (0..1)
+		SliderMin = 0.25, -- T-135: a simple slider never goes below this x the Config default
+		SliderMax = 3, -- T-135: ... nor above this x the Config default (TuneList ranges cut it further)
+		PathSamples = 40, -- T-135: points on the drawn predicted path
+	},
+
 	Practice = {
 		Enabled = true, -- T-013, dev/practice mode (turn off once matches exist)
 		Interval = 4, -- T-013 TUNE, seconds from the previous ball landing to the next launch

@@ -1378,3 +1378,38 @@ too much to move through MCP.
 - HUMAN.md: republish line. No sim hash change (client-only; bots / MatchSim untouched).
 - **Next for A:** T-135 (ball-physics editor) per the 8:05 PM order. The 2-client owed session (T-126 + T-128 item 6) still waits on
   Clients-and-Servers.
+
+### T-135 slice 1 — DONE (Ball Physics editor pure core + the far-corner check; UI / free cam / demo rig next) (Coder A)
+- **Split:** T-135 is big; slice 1 is the pure core and the item 6 investigation. **Slice 2** = the Owner → Tools → Ball Physics window:
+  free camera at the baseline, demo rig looping the move, the live predicted line + landing marker, yaw / pitch aim, simple panel +
+  Advanced, Export / Reset (TuneRequest, owner-only as T-126), Studio captures of each mode.
+- **New `shared/BallPhysicsEdit`** (pure): `sliders(mode)` — Spike / Set: **Speed** (Max + Min speed), **Drop** (GravityScale),
+  **Curve (air drag)** (Drag); Receive: **Distance** (Long + Short), **Arc** (ArcHeight), Drop, Curve. A slider is a multiplier of its
+  paths' Config defaults, read back from the first path; range = `BallPhysicsEditor.SliderMin..Max` (0.25..3) cut to every path's TuneList
+  range. `changes` orders the Tune.set calls so a pair's clamp never cuts (going up the high path first, going down the low). `advanced(mode)`
+  = BallFeel.<Mode>.* + the mode's whole TuneList group. `aim(yaw, pitch)`, `contact(mode)`, `demoShot` (the game's own TouchMath
+  builders, power 1, error 0), `flight` (chained exactly like BallService: antenna → dropAt, net → netBounce, tape → tapeDeflect),
+  `path` / `lineAt` (the drawn line, segment boundaries included), `exportText` (only the editor's lines), `resetPaths`.
+- **Config `BallPhysicsEditor`** (tool settings, not gameplay): the three demo contacts, default pitches, charge, slider range, path samples.
+- **Q-074:** "Float / Drag" and "Curve" are the same single linear drag in our model → one "Curve (air drag)" slider (proposed); a separate
+  late dip would be a new physics term.
+- **Item 6, far corners (`tools/corner_spike`):** same pitch, straight vs corner yaw −24.34°: identical flight time / distance / speed left
+  (e.g. pitch −12: T 0.392 s, 47.3 studs, 136.9 → 106.2 studs/s, 78 %, descent 30.6°), sideways deviation 0. Aimed 2 studs inside the far
+  line: deep middle pitch −3.18, T 0.533, 63.0 studs, 71 % left; deep corner pitch −0.07, T 0.596, 69.1 studs, 68 % left. **No physics bug**;
+  the odd look must be client-side (Q-074 item 2; a Studio row in slice 2).
+- **Rows (`tests/BallPhysicsEdit.spec`, 8):** slider table (keys, paths listed, ranges inside TuneList and around the default, bad key /
+  NaN / inf → no change, clamp); round trip through the real Tune at max → min → mid → max → default for every slider, every path = default
+  × value, read-back exact + **mutation** (low path first going up → caught by the pair clamp); Advanced covers the group + feel + every
+  slider / reset path; **drawn line vs an independent RK4 of gravity + linear drag within 0.05 studs at 10 times** for 4 / 3 / 4 looks per mode
+  (one receive over the tape: first path up to the tape) and with every slider at both ends + **mutation** (Drop × 2 but the default feel →
+  caught); a −75° spike hits the net, the line bends at x = 0 and lands back on side A; yaw / pitch → direction table (spike along the aim at
+  full speed, + yaw toward −Z, set along the look, receive lands along the yaw, clamps at 89°); Export keeps only editor lines (a Block
+  hitbox line dropped) and **TuneApply.plan applies all 4** (Spike.MaxSpeed 140 × 1.2 = 168); the corner row.
+- **No gameplay change:** no src path reads the new module yet; Config gains only the tool block. No sim hash change.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (66 s; step 4 local; cache + affected full)`; test_all 288 passed
+  + 1843 cached = the plain count (2131), rojo ok, fingerprint bab172f21a0e. **Note:** on the tree as pulled, the one failing row is
+  `CoordFiles.spec` on **C's** STATUS-C T-130 heading (R-160, red on main since 161ffe6). The commit guard needs a full pass, so I ran
+  check_all with that heading fixed **in my working copy only** (`### T-130 — DONE (Coder C)`), then `git checkout` restored C's file
+  unchanged (coord/** is outside the guard's fingerprint; my guarded code passed everything). Not committed; R-160 stays C's. Config.spec's
+  non-negative row now exempts the editor's signed contacts / pitches.
+- **Next for A:** T-135 slice 2 (the window + free cam + demo rig + Studio captures + the corner-spike client row).

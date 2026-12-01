@@ -1,0 +1,425 @@
+--!strict
+-- T-135 (human 8:05 PM PST Nov 30): the pure half of the owner's Ball Physics editor. No Instance / `game` access.
+--
+-- * sliders(mode): the plain-language sliders of a mode (Spike / Set / Receive). Each one is a multiplier of the Config
+--   defaults of the Tune paths it moves (`paths`); its value is read back from the first path (`primary`). Setting a
+--   slider to x sets every one of its paths to default x x, so a slider that moves two paths (Speed = Min + Max) keeps
+--   their ratio. Its range is [Config.BallPhysicsEditor.SliderMin, SliderMax] cut to every path's TuneList range.
+--   The model has one linear air drag per touch kind (Trajectory, T-016): that one number both slows the ball ("float")
+--   and bends the path down late ("curve"), so the spec's "Float / Drag" and "Curve" are one slider here ("Curve");
+--   see Q-074. A mode only gets the sliders its touch has numbers for: the spike flies along the aim (no Arc /
+--   Distance), the player's charged set leaves along the look at a speed (no Arc / Distance either), the receive is
+--   solved to a height and a distance (no Speed).
+-- * read(mode, get?) / changes(mode, key, value, get?): slider values from the live Tune values, and the Tune.set calls
+--   (in an order that never trips a TuneList pair's clamp) that put a slider at a value.
+-- * advanced(mode): every TuneList entry behind the mode (its group + BallFeel.<Mode>.*), with real names and ranges.
+-- * aim(yaw, pitch) / contact(mode) / demoShot(mode, yaw, pitch, charge?): the demo player's touch, built by the same
+--   TouchMath builders the server and the predicting client use (power 1, no random error), from the mode's contact
+--   point (side A, hitting toward +X). Positive yaw turns toward -Z (TouchMath.rotateYaw), positive pitch looks up.
+-- * flight(traj) / positionAt(flight, t) / path(flight, n): the ball's whole flight after the touch, chained exactly like
+--   BallService (net hit -> netBounce, tape -> tapeDeflect, antenna -> dropAt) until the landing, and the drawn line.
+-- * exportText(lines): the editor's Export: only the lines of Tune.exportLines that belong to one of the three modes
+--   (tools/tune_apply parses it).
+
+local BallSim = require("./BallSim")
+local Config = require("./Config")
+local TouchMath = require("./TouchMath")
+local Trajectory = require("./Trajectory")
+local Tune = require("./Tune")
+local TuneList = require("./TuneList")
+
+type Trajectory = Trajectory.Trajectory
+
+export type Mode = "Spike" | "Set" | "Receive"
+
+export type Slider = {
+	key: string,
+	label: string,
+	hint: string,
+	paths: { string },
+	primary: string,
+	min: number,
+	max: number,
+}
+
+export type Change = { path: string, value: number }
+
+export type Segment = { traj: Trajectory, startTime: number, endTime: number }
+
+export type Flight = {
+	segments: { Segment },
+	landTime: number,
+	landPos: Vector3,
+	events: { string }, -- "net" / "tape" / "antenna", in order
+}
+
+local BallPhysicsEdit = {}
+
+local MODES: { Mode } = { "Spike", "Set", "Receive" }
+BallPhysicsEdit.MODES = table.freeze(table.clone(MODES)) :: { Mode }
+
+local MAX_SEGMENTS = 8 -- a flight never chains more than this many paths (a net bounce, a tape, a drop ...)
+
+type SliderSpec = { key: string, label: string, hint: string, paths: { string } }
+
+local SPECS: { [Mode]: { SliderSpec } } = {
+	Spike = {
+		{
+			key = "Speed",
+			label = "Speed",
+			hint = "How hard the spike leaves the hand",
+			paths = { "Spike.MaxSpeed", "Spike.MinSpeed" },
+		},
+		{
+			key = "Drop",
+			label = "Drop",
+			hint = "How fast it falls",
+			paths = { "BallFeel.Spike.GravityScale" },
+		},
+		{
+			key = "Curve",
+			label = "Curve (air drag)",
+			hint = "Slows it down and bends it down late",
+			paths = { "BallFeel.Spike.Drag" },
+		},
+	},
+	Set = {
+		{
+			key = "Speed",
+			label = "Speed",
+			hint = "How fast the set leaves the hands",
+			paths = { "Set.MaxSpeed", "Set.MinSpeed" },
+		},
+		{ key = "Drop", label = "Drop", hint = "How fast it falls", paths = { "BallFeel.Set.GravityScale" } },
+		{
+			key = "Curve",
+			label = "Curve (air drag)",
+			hint = "Slows it down and bends it down late",
+			paths = { "BallFeel.Set.Drag" },
+		},
+	},
+	Receive = {
+		{
+			key = "Distance",
+			label = "Distance",
+			hint = "How far the pass goes",
+			paths = { "Receive.LongDistance", "Receive.ShortDistance" },
+		},
+		{ key = "Arc", label = "Arc", hint = "How high the pass goes", paths = { "Receive.ArcHeight" } },
+		{
+			key = "Drop",
+			label = "Drop",
+			hint = "How fast it falls",
+			paths = { "BallFeel.Receive.GravityScale" },
+		},
+		{
+			key = "Curve",
+			label = "Curve (air drag)",
+			hint = "Slows it down and bends it down late",
+			paths = { "BallFeel.Receive.Drag" },
+		},
+	},
+}
+
+local entryOf: { [string]: TuneList.Entry } = {}
+for _, e in TuneList.Entries do
+	entryOf[e.path] = e
+end
+
+-- pair role of a path: "low" / "high" / nil
+local pairRole: { [string]: string } = {}
+for _, p in TuneList.Pairs do
+	pairRole[p.low] = "low"
+	pairRole[p.high] = "high"
+end
+
+local function default(path: string): number
+	local d = TuneList.defaultOf(path)
+	assert(d ~= nil and d > 0, `BallPhysicsEdit: {path} needs a positive Config default`)
+	return d
+end
+
+local function isMode(mode: unknown): boolean
+	return mode == "Spike" or mode == "Set" or mode == "Receive"
+end
+
+local sliderCache: { [string]: { Slider } } = {}
+
+function BallPhysicsEdit.sliders(mode: Mode): { Slider }
+	assert(isMode(mode), `BallPhysicsEdit: unknown mode {tostring(mode)}`)
+	local cached = sliderCache[mode]
+	if cached then
+		return cached
+	end
+	local cfg = Config.BallPhysicsEditor
+	local out: { Slider } = {}
+	for _, spec in SPECS[mode] do
+		local lo, hi = cfg.SliderMin, cfg.SliderMax
+		for _, path in spec.paths do
+			local e = entryOf[path]
+			assert(e, `BallPhysicsEdit: {path} is not in TuneList`)
+			local d = default(path)
+			lo = math.max(lo, e.min / d)
+			hi = math.min(hi, e.max / d)
+		end
+		assert(lo <= 1 and hi >= 1, `BallPhysicsEdit: {spec.key} range [{lo}, {hi}] misses the default`)
+		table.insert(
+			out,
+			table.freeze({
+				key = spec.key,
+				label = spec.label,
+				hint = spec.hint,
+				paths = table.freeze(table.clone(spec.paths)),
+				primary = spec.paths[1],
+				min = lo,
+				max = hi,
+			})
+		)
+	end
+	local frozen = table.freeze(out)
+	sliderCache[mode] = frozen
+	return frozen
+end
+
+function BallPhysicsEdit.slider(mode: Mode, key: string): Slider?
+	for _, s in BallPhysicsEdit.sliders(mode) do
+		if s.key == key then
+			return s
+		end
+	end
+	return nil
+end
+
+local function defaultGet(path: string): number
+	return Tune.get(path)
+end
+
+-- Slider value = the primary path's live value / its Config default (not clamped: an Advanced edit can leave it
+-- outside the slider's range; the panel clamps only what it draws).
+function BallPhysicsEdit.read(mode: Mode, get: ((string) -> number)?): { [string]: number }
+	local g = get or defaultGet
+	local out: { [string]: number } = {}
+	for _, s in BallPhysicsEdit.sliders(mode) do
+		out[s.key] = g(s.primary) / default(s.primary)
+	end
+	return out
+end
+
+-- The Tune.set calls that put slider `key` of `mode` at `value` (clamped to the slider's range): every path to
+-- default x value, rounded to 4 decimals (the Export prints %.4g). Going up, a pair's high path comes first; going down,
+-- its low path, so Tune.set's pair clamp never cuts a value. Unknown key or a non-finite value -> {}.
+function BallPhysicsEdit.changes(
+	mode: Mode,
+	key: string,
+	value: number,
+	get: ((string) -> number)?
+): { Change }
+	local s = BallPhysicsEdit.slider(mode, key)
+	if not s or type(value) ~= "number" or value ~= value or math.abs(value) == math.huge then
+		return {}
+	end
+	local g = get or defaultGet
+	local v = math.clamp(value, s.min, s.max)
+	local up = v >= g(s.primary) / default(s.primary)
+	local first: { Change } = {}
+	local rest: { Change } = {}
+	for _, path in s.paths do
+		local c = { path = path, value = tonumber(string.format("%.4f", default(path) * v)) :: number }
+		local role = pairRole[path]
+		if (up and role == "high") or (not up and role == "low") then
+			table.insert(first, c)
+		else
+			table.insert(rest, c)
+		end
+	end
+	for _, c in rest do
+		table.insert(first, c)
+	end
+	return first
+end
+
+-- Every TuneList entry behind `mode`, in TuneList order: BallFeel.<Mode>.* first, then the mode's own group
+-- (Spike / Set / Receive), so Advanced is exactly as customisable as the tuning menu for that touch.
+function BallPhysicsEdit.advanced(mode: Mode): { TuneList.Entry }
+	assert(isMode(mode), `BallPhysicsEdit: unknown mode {tostring(mode)}`)
+	local feel: { TuneList.Entry } = {}
+	local own: { TuneList.Entry } = {}
+	local prefix = `BallFeel.{mode}.`
+	for _, e in TuneList.Entries do
+		if string.sub(e.path, 1, #prefix) == prefix then
+			table.insert(feel, e)
+		elseif e.group == mode then
+			table.insert(own, e)
+		end
+	end
+	for _, e in own do
+		table.insert(feel, e)
+	end
+	return feel
+end
+
+-- The paths the editor may change (every slider path + every Advanced path), as a set.
+function BallPhysicsEdit.paths(): { [string]: boolean }
+	local out: { [string]: boolean } = {}
+	for _, mode in MODES do
+		for _, e in BallPhysicsEdit.advanced(mode :: Mode) do
+			out[e.path] = true
+		end
+		for _, s in BallPhysicsEdit.sliders(mode :: Mode) do
+			for _, p in s.paths do
+				out[p] = true
+			end
+		end
+	end
+	return out
+end
+
+-- The demo look: forward = +X (side A hits toward side B), pitched by `pitchDeg` (+ up, clamped to +-89) and turned by
+-- `yawDeg` (TouchMath.rotateYaw: + toward -Z, clamped to +-89). Unit length.
+function BallPhysicsEdit.aim(yawDeg: number, pitchDeg: number): Vector3
+	local p = math.rad(math.clamp(pitchDeg, -89, 89))
+	local yaw = math.clamp(yawDeg, -89, 89)
+	return TouchMath.rotateYaw(Vector3.new(math.cos(p), math.sin(p), 0), yaw)
+end
+
+function BallPhysicsEdit.contact(mode: Mode): Vector3
+	assert(isMode(mode), `BallPhysicsEdit: unknown mode {tostring(mode)}`)
+	local c = (Config.BallPhysicsEditor :: any)[`{mode}Contact`]
+	return Vector3.new(c.X, c.Y, c.Z)
+end
+
+-- The demo touch at t0 = 0 from the mode's contact, built by the game's own builder (power 1, error 0).
+function BallPhysicsEdit.demoShot(mode: Mode, yawDeg: number, pitchDeg: number, charge: number?): Trajectory
+	local contact = BallPhysicsEdit.contact(mode)
+	local still = Trajectory.new(contact, Vector3.zero, 0)
+	local aim = BallPhysicsEdit.aim(yawDeg, pitchDeg)
+	local c = math.clamp(charge or Config.BallPhysicsEditor.DefaultCharge, 0, 1)
+	local look = TouchMath.flatUnit(aim) or Vector3.xAxis
+	if mode == "Spike" then
+		return TouchMath.buildSpike(still, 0, aim, c, 1)
+	elseif mode == "Set" then
+		return TouchMath.buildSet(still, 0, look, aim, false, 1, c)
+	end
+	return TouchMath.buildReceive(still, 0, look, aim, c, 0, 1)
+end
+
+-- The whole flight from `traj` (its t0) to the landing, chained like BallService.
+function BallPhysicsEdit.flight(traj: Trajectory): Flight
+	local segments: { Segment } = {}
+	local events: { string } = {}
+	local cur = traj
+	for _ = 1, MAX_SEGMENTS do
+		local plan = BallSim.plan(cur)
+		local nextTraj: Trajectory? = nil
+		local cut: number? = nil
+		if plan.faultTime then
+			cut = plan.faultTime
+			nextTraj = BallSim.dropAt(cur, plan.faultTime)
+			table.insert(events, "antenna")
+		elseif plan.netTime then
+			cut = plan.netTime
+			nextTraj = BallSim.netBounce(cur, plan.netTime)
+			table.insert(events, "net")
+		elseif plan.tapeTime then
+			cut = plan.tapeTime
+			nextTraj = BallSim.tapeDeflect(cur, plan.tapeTime)
+			table.insert(events, "tape")
+		end
+		if cut and nextTraj then
+			table.insert(segments, { traj = cur, startTime = cur.t0, endTime = cut })
+			cur = nextTraj
+		else
+			table.insert(segments, { traj = cur, startTime = cur.t0, endTime = plan.landTime })
+			return { segments = segments, landTime = plan.landTime, landPos = plan.landPos, events = events }
+		end
+	end
+	-- Too many chained paths (never in play): end at the last one's landing.
+	local plan = BallSim.plan(cur)
+	table.insert(segments, { traj = cur, startTime = cur.t0, endTime = plan.landTime })
+	return { segments = segments, landTime = plan.landTime, landPos = plan.landPos, events = events }
+end
+
+-- Ball centre at time t of a flight (clamped to [start, landTime]).
+function BallPhysicsEdit.positionAt(f: Flight, t: number): Vector3
+	local first = f.segments[1]
+	local tt = math.clamp(t, first.startTime, f.landTime)
+	for _, seg in f.segments do
+		if tt <= seg.endTime then
+			return Trajectory.positionAt(seg.traj, tt)
+		end
+	end
+	local last = f.segments[#f.segments]
+	return Trajectory.positionAt(last.traj, tt)
+end
+
+-- The drawn line: `n` (>= 2, default Config.BallPhysicsEditor.PathSamples) points evenly in time from the touch to the
+-- landing, plus every segment boundary (the net / tape / antenna point) so the line bends exactly there. Sorted by time.
+function BallPhysicsEdit.path(f: Flight, n: number?): { { t: number, pos: Vector3 } }
+	local count = math.max(2, math.floor(n or Config.BallPhysicsEditor.PathSamples))
+	local t0 = f.segments[1].startTime
+	local times: { number } = {}
+	for i = 0, count - 1 do
+		table.insert(times, t0 + (f.landTime - t0) * i / (count - 1))
+	end
+	for i = 1, #f.segments - 1 do
+		table.insert(times, f.segments[i].endTime)
+	end
+	table.sort(times)
+	local out: { { t: number, pos: Vector3 } } = {}
+	for _, t in times do
+		table.insert(out, { t = t, pos = BallPhysicsEdit.positionAt(f, t) })
+	end
+	return out
+end
+
+-- The point on the drawn line at time t (linear between its points): what the owner sees.
+function BallPhysicsEdit.lineAt(points: { { t: number, pos: Vector3 } }, t: number): Vector3
+	if t <= points[1].t then
+		return points[1].pos
+	end
+	for i = 2, #points do
+		local a, b = points[i - 1], points[i]
+		if t <= b.t then
+			local span = b.t - a.t
+			local u = if span > 0 then (t - a.t) / span else 1
+			return a.pos:Lerp(b.pos, u)
+		end
+	end
+	return points[#points].pos
+end
+
+-- The editor's Export: the Tune.exportLines lines ("<path> = <v> -- was <d>") whose path the editor can change, order kept.
+function BallPhysicsEdit.exportText(lines: { string }): { string }
+	local mine = BallPhysicsEdit.paths()
+	local out: { string } = {}
+	for _, line in lines do
+		local path = string.match(line, "^([%w_%.]+)%s*=")
+		if path and mine[path] then
+			table.insert(out, line)
+		end
+	end
+	return out
+end
+
+-- The paths Reset mode puts back to their defaults: every path `mode`'s sliders and Advanced list touch.
+function BallPhysicsEdit.resetPaths(mode: Mode): { string }
+	local seen: { [string]: boolean } = {}
+	local out: { string } = {}
+	local function add(p: string)
+		if not seen[p] then
+			seen[p] = true
+			table.insert(out, p)
+		end
+	end
+	for _, s in BallPhysicsEdit.sliders(mode) do
+		for _, p in s.paths do
+			add(p)
+		end
+	end
+	for _, e in BallPhysicsEdit.advanced(mode) do
+		add(e.path)
+	end
+	return out
+end
+
+return BallPhysicsEdit
