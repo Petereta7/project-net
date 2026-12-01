@@ -12,6 +12,9 @@
 --   1. People: a search box (display name or @username), one row per player (display name + @username, the owner
 --      marked) with a Player / Spectator toggle -> OwnerCommand { kind = "role", userId, role }; a count line
 --      ("3 players · 1 spectating"). Live on join / leave / NetRole.
+--      T-132: each row's second line "Role lock" with Auto / S / OH / MB / OPP / L segments -> OwnerCommand { kind =
+--      "rolelock", userId, role } ("none" for Auto); the server's NetRoleLock is highlighted, live on its change. The
+--      lock holds for the server's lifetime (rejoins too); AutoPositions uses it at the next rally start.
 --   2. Match: Bots (Off / Dummies / 1 / 3 / 6: Net.PracticeDummies) and Drills (Net.PracticeCommand) as segmented rows,
 --      the server's values (Workspace NetPracticeOpponents / NetPracticeMode) highlighted; a status line.
 --   3. Tools: Tuning, Hitbox editor, Ball physics (T-135), Heat map, Replay tiles; the camera tools close the window.
@@ -28,11 +31,12 @@
 --   the test input lock) or the close / Owner button closes it; it also closes when this player stops being the owner.
 --
 -- Debug bridge (Studio only): ReplicatedStorage.NetDebugClient.OwnerMenuDebug BindableFunction (command, a, b):
---   ("state") -> { visible, open, people = { { userId, name, role, isOwner } }, opponents, drill, remote, lastToast,
+--   ("state") -> { visible, open, people = { { userId, name, role, isOwner, lock } }, opponents, drill, remote, lastToast,
 --                  tab, search, shown, count, status, form, scale, position = { x, y }, size = { x, y }, lastMark }
 --   ("open") / ("close") -> open
 --   ("tab", name) -> selected (bad name: false) ; ("search", text) -> rows shown
 --   ("role", userId, role) -> sent (the People toggle's handler)
+--   ("rolelock", userId, lock) -> sent (T-132: a role-lock segment's handler; lock "none" | "S" | "OH" | "MB" | "OPP" | "L")
 --   ("opponents", mode) / ("drill", mode) / ("tool", name) -> sent / done (the buttons' handlers)
 --   ("mark", note?) -> sent (the Bug! button's handler; false while the cooldown runs)
 -- The harness drives the menu only through this bridge while the test input lock is on (the lock banner swallows clicks).
@@ -97,7 +101,7 @@ local markLabel: TextLabel? = nil
 local opponentButtons: { [string]: TextButton } = {}
 local drillButtons: { [string]: TextButton } = {}
 local open = false
-local roleConnections: { [Player]: RBXScriptConnection } = {}
+local roleConnections: { [Player]: { RBXScriptConnection } } = {}
 local noteBox: TextBox? = nil
 local lastMark: number? = nil -- real time of the last Bug! press that was sent
 local lastToast: string? = nil
@@ -264,6 +268,35 @@ local function sendRole(userId: unknown, role: unknown): boolean
 end
 
 -- A Match segment: the explicit value to PracticeController, then the toast follows the server's attribute.
+-- T-132: a role-lock segment: OwnerCommand { kind = "rolelock", userId, role }, then the toast follows NetRoleLock.
+local function sendLock(userId: unknown, lock: unknown): boolean
+	if not isOwner() then
+		showToast(OwnerMenuModel.refusedText("not_owner"))
+		return false
+	end
+	local payload = OwnerMenuModel.lockCommand(userId, lock)
+	if not payload then
+		showToast(OwnerMenuModel.refusedText("bad_choice"))
+		return false
+	end
+	local target = Players:GetPlayerByUserId(payload.userId)
+	if not target then
+		showToast(OwnerMenuModel.refusedText("no_player"))
+		return false
+	end
+	local remote = commandRemote()
+	if not remote then
+		showToast(OwnerMenuModel.refusedText("no_remote"))
+		return false
+	end
+	remote:FireServer(payload)
+	local pending = OwnerMenuModel.pending("rolelock", payload.role, GameClock.realNow(), target.DisplayName)
+	track(`rolelock:{payload.userId}`, pending, function(): unknown
+		return target:GetAttribute(OwnerMenuModel.LOCK_ATTRIBUTE)
+	end)
+	return true
+end
+
 local function sendPractice(kind: "opponents" | "drill", value: unknown): boolean
 	if not isOwner() then
 		showToast(OwnerMenuModel.refusedText("not_owner"))
@@ -452,6 +485,7 @@ local function peopleRows(): { OwnerMenuModel.PersonRow }
 			name = p.DisplayName,
 			username = p.Name,
 			role = p:GetAttribute(OwnerMenuModel.ROLE_ATTRIBUTE),
+			lock = p:GetAttribute(OwnerMenuModel.LOCK_ATTRIBUTE),
 		})
 	end
 	return OwnerMenuModel.people(list, Workspace:GetAttribute(OwnerMenuModel.OWNER_ATTRIBUTE))
@@ -519,6 +553,26 @@ local function renderPeople()
 				else COLOR_ACCENT
 			half.Active = hasRemote
 			half.AutoButtonColor = hasRemote
+		end
+		-- T-132: the role-lock line
+		place(
+			label("Role lock", line, {
+				Name = "LockLabel",
+				TextSize = 12,
+				TextColor3 = COLOR_DIM,
+			}),
+			itemRect(items, "LockLabel")
+		)
+		for k, choice in OwnerMenuModel.LOCKS do
+			local seg = button(choice.label, UDim2.fromOffset(0, 0), line, function()
+				sendLock(row.userId, choice.value)
+			end)
+			seg.Name = `Lock{choice.value}`
+			place(seg, itemRect(items, `Lock{k}`))
+			seg.TextSize = 12
+			seg.BackgroundColor3 = if row.lock == choice.value then COLOR_ACCENT else COLOR_BUTTON
+			seg.Active = hasRemote
+			seg.AutoButtonColor = hasRemote
 		end
 	end
 end
@@ -895,10 +949,16 @@ local function watchRole(p: Player)
 	if roleConnections[p] then
 		return
 	end
-	roleConnections[p] = p:GetAttributeChangedSignal(OwnerMenuModel.ROLE_ATTRIBUTE):Connect(function()
-		renderPeople()
-		check(`role:{p.UserId}`, nil)
-	end)
+	roleConnections[p] = {
+		p:GetAttributeChangedSignal(OwnerMenuModel.ROLE_ATTRIBUTE):Connect(function()
+			renderPeople()
+			check(`role:{p.UserId}`, nil)
+		end),
+		p:GetAttributeChangedSignal(OwnerMenuModel.LOCK_ATTRIBUTE):Connect(function() -- T-132
+			renderPeople()
+			check(`rolelock:{p.UserId}`, nil)
+		end),
+	}
 end
 
 local function bridge()
@@ -926,6 +986,8 @@ local function bridge()
 			return #OwnerMenuModel.filterPeople(peopleRows(), session.search)
 		elseif command == "role" then
 			return sendRole(a, b)
+		elseif command == "rolelock" then
+			return sendLock(a, b)
 		elseif command == "opponents" then
 			return sendPractice("opponents", a)
 		elseif command == "drill" then
@@ -938,10 +1000,13 @@ local function bridge()
 			local all = peopleRows()
 			local people = {}
 			for _, row in all do
-				table.insert(
-					people,
-					{ userId = row.userId, name = row.name, role = row.role, isOwner = row.isOwner }
-				)
+				table.insert(people, {
+					userId = row.userId,
+					name = row.name,
+					role = row.role,
+					isOwner = row.isOwner,
+					lock = row.lock,
+				})
 			end
 			local shown = OwnerMenuModel.filterPeople(all, session.search)
 			local ob = ownerButton
@@ -971,7 +1036,7 @@ local function bridge()
 			}
 		end
 		error(
-			'OwnerMenuDebug("state" | "open" | "close" | "tab", name | "search", text | "role", userId, role | "opponents", m | "drill", m | "tool", name | "mark", note?)'
+			'OwnerMenuDebug("state" | "open" | "close" | "tab", name | "search", text | "role", userId, role | "rolelock", userId, lock | "opponents", m | "drill", m | "tool", name | "mark", note?)'
 		)
 	end
 	fn.Parent = folder
@@ -996,9 +1061,11 @@ function OwnerMenuController:Start()
 		renderPeople()
 	end)
 	Players.PlayerRemoving:Connect(function(p: Player)
-		local c = roleConnections[p]
-		if c then
-			c:Disconnect()
+		local list = roleConnections[p]
+		if list then
+			for _, c in list do
+				c:Disconnect()
+			end
 			roleConnections[p] = nil
 		end
 		task.defer(renderPeople)

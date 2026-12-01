@@ -44,7 +44,9 @@ OwnerWindowLayout.REFERENCE_HEIGHT = 900 -- scale 1 at a 900 px tall viewport
 OwnerWindowLayout.NARROW_BELOW = 720 -- px viewport width
 OwnerWindowLayout.MARGIN = 8 -- px kept free around the window on screen
 OwnerWindowLayout.SIDEBAR_WIDTH = 128
-OwnerWindowLayout.ROW_HEIGHT = 48 -- one People row
+OwnerWindowLayout.ROW_HEIGHT = 96 -- one People row: name + Player / Spectator (48), then the T-132 role-lock line (48)
+OwnerWindowLayout.LOCK_SEGMENTS = 6 -- T-132: Auto / S / OH / MB / OPP / L (OwnerMenuModel.LOCKS)
+OwnerWindowLayout.LOCK_LABEL_WIDTH = 72 -- the "Role lock" label in front of the segments
 OwnerWindowLayout.TOOL_TILES = 5 -- the Tools tab's tiles (OwnerMenuModel.TOOLS; T-135 added Ball physics)
 OwnerWindowLayout.TOGGLE_WIDTH = 96 -- one half of a People row's Player / Spectator toggle
 OwnerWindowLayout.SCROLLBAR = 6
@@ -181,19 +183,31 @@ function OwnerWindowLayout.compute(viewportW: number, viewportH: number): Layout
 	}
 end
 
--- One People row's items, relative to the row (width = the list's width): name, @username, the two toggle halves.
+-- One People row's items, relative to the row (width = the list's width): name, @username, the two toggle halves, and
+-- (T-132) a second line: the "Role lock" label and the 6 lock segments Lock1 .. Lock6 (OwnerMenuModel.LOCKS order).
 function OwnerWindowLayout.personRow(listW: number): { Item }
 	local CH = OwnerWindowLayout.CONTROL_HEIGHT
 	local tw = OwnerWindowLayout.TOGGLE_WIDTH
 	local right = listW - OwnerWindowLayout.SCROLLBAR - 6
 	local textW = right - 2 * tw - OwnerWindowLayout.GRID - 8
-	local top = (OwnerWindowLayout.ROW_HEIGHT - CH) / 2
-	return {
+	local top = (48 - CH) / 2 -- the first line's controls, centred in its 48 px
+	local items: { Item } = {
 		{ name = "Name", kind = "label", rect = rect(8, 4, textW, 22) },
 		{ name = "Username", kind = "label", rect = rect(8, 26, textW, 18) },
 		{ name = "Player", kind = "control", rect = rect(right - 2 * tw, top, tw, CH) },
 		{ name = "Spectator", kind = "control", rect = rect(right - tw, top, tw, CH) },
 	}
+	local lockTop = 48 + top
+	local lw = OwnerWindowLayout.LOCK_LABEL_WIDTH
+	table.insert(items, {
+		name = "LockLabel",
+		kind = "label",
+		rect = rect(8, lockTop + (CH - 18) / 2, lw - 8, 18),
+	})
+	for i, r in OwnerWindowLayout.row(8 + lw, lockTop, right - 8 - lw, CH, OwnerWindowLayout.LOCK_SEGMENTS, 4) do
+		table.insert(items, { name = `Lock{i}`, kind = "control", rect = r })
+	end
+	return items
 end
 
 -- The window's on-screen top-left: the dragged position (or centred when nil), kept so the whole window stays on the

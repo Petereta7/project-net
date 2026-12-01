@@ -318,6 +318,15 @@ return function(test)
 					h = OwnerWindowLayout.ROW_HEIGHT,
 				}, l.scale)
 				expect.equal(#rowBad, 0, `{tag} People row: {table.concat(rowBad, "; ")}`)
+				-- T-132: the role-lock line has its 6 segments, each wide enough for "OPP" / "Auto"
+				local locks = 0
+				for _, item in row do
+					if string.match(item.name, "^Lock%d$") then
+						locks += 1
+						expect.truthy(item.rect.w >= 36, `{tag} {item.name} {item.rect.w} px wide`)
+					end
+				end
+				expect.equal(locks, OwnerWindowLayout.LOCK_SEGMENTS, `{tag} lock segments`)
 				-- the segmented rows: 5 bots and 6 drills in one line each, every segment >= 48 px wide
 				local segs = 0
 				for _, item in l.tabs.Match do
@@ -415,7 +424,7 @@ return function(test)
 			expect.equal(key, "Escape", "no key opens the window")
 		end
 		-- every click handler answers with a toast
-		for _, fnName in { "sendRole", "sendPractice", "sendMark", "useTool" } do
+		for _, fnName in { "sendRole", "sendLock", "sendPractice", "sendMark", "useTool" } do
 			local from = string.find(src, `local function {fnName}(`, 1, true)
 			expect.truthy(from, `{fnName} exists`)
 			local body = string.sub(src, from :: number)

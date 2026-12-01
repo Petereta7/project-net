@@ -1636,3 +1636,37 @@ The A-118 corner-spike client row: the drawn ball against the server's path, fra
 - **Checks:** no code change (coord files only). `lune run tools/check_all` → `[check_all] PASS: all 5 checks (20 s; step 4 local; cache + affected 4 of 202 specs)`, 132 passed + 2070 cached + 6 unaffected = the plain count (2208), rojo ok, fingerprint 13f0b6adac7b.
 - **Next for A:** the Studio batch (T-128 / T-136 2-client rows remain owed to the human's 2-client test), or Q-078's R if the Architect
   takes option 2.
+
+### T-132 role-lock UI — DONE (Coder A)
+- **What:** Owner window → People: each row has a second line, "Role lock", with six buttons: **Auto / S / OH / MB / OPP / L**. A click sends
+  `OwnerCommand { kind = "rolelock", userId, role }` (Auto sends `"none"`). The button for the server's `NetRoleLock` is highlighted and
+  updates when that attribute changes. The toasts use the same flow as the Player / Spectator buttons: "Sent — Ana: locked outside" →
+  "Done — …", "Done — Ana: no role lock", or after `Roles.MenuAnswerTimeout` "Refused — the server kept …". No server change (C's
+  RoleService / RoleRules contract as built).
+  - `OwnerMenuModel`: `LOCKS` (values = `RoleRules.UNLOCK` + `LOCK_ROLES`), `LOCK_ATTRIBUTE`, `lockOf`, `lockCommand`, `PersonRow.lock`,
+    ActionKind `rolelock` in choiceText / settle (a nil attribute reads "none").
+  - `OwnerWindowLayout`: `ROW_HEIGHT` 48 → 96; `personRow` adds `LockLabel` + `Lock1..6` (the first line's rects are unchanged).
+  - Controller: `sendLock`, the lock line in `renderPeople`, `watchRole` also follows `NetRoleLock` (connections per player are a list now),
+    bridge `("rolelock", userId, lock)`, and `state.people[i].lock`.
+- **Rows:** OwnerMenu.spec +3: (1) the buttons equal the server's lock words in order; every `lockCommand` payload has 3 fields and
+  `RoleRules.parseCommand` accepts it with the same role (nil for none); 8 malformed inputs → nil; **mutation**: the label "Auto" on the
+  wire is refused by the server (`role`). (2) `lockOf` defaults, rows carry the lock, settle done / waiting / refused texts. (3) Wiring.
+  OwnerWindow.spec: 6 lock buttons per row, each ≥ 36 px wide, at all 6 viewports, under the existing no-overlap / ≥ 32 px / inside rules;
+  `sendLock` is in the "every refusal toasts" list. **Mutation run by hand:** `ROW_HEIGHT` back to 48 → the layout row FAILS (the lock line
+  falls outside the row).
+- **Studio (Play Solo, Rojo synced, input lock ON for the whole session and read back OFF at the end):**
+  - Through the bridge (= the button handler) on my own row: OH / L / S / none → the attribute matched in 0.17 s each, the row was
+    highlighted, the toasts read "Done — Peter3ta: locked outside / libero / setter / no role lock". The server logged `[NET] Role lock:
+    Peter3ta -> OH (owner Peter3ta)` and the same for each later change.
+  - Two clicks in the same frame (MB then OPP): the server kept MB, OPP was dropped by `CommandInterval`, and the toast at the timeout
+    read "Refused — the server kept Peter3ta: locked middle".
+  - Client refusals: "Auto" sent as a value → "Refused — not a valid choice"; userId 123 → "Refused — that player left". Nothing sent.
+  - `IncomingReplicationLag 0.1`: OPP / none showed "Sent — …" at once and "Done — …" after 0.32 / 0.33 s with no wrong highlight in
+    between (set back to 0, read back 0).
+  - Drawn buttons at scale 0.8: 39–41 × 32 px on screen. Capture: People tab, OH highlighted, toast "Done — Peter3ta: locked outside".
+  - Console: no errors (only the known `rbxassetid://203785492` and DataStore lines). Lock cleared (`nil`) and window closed before Stop.
+  - States: the lock lives on the Player (it survives a respawn), and the server keeps it by UserId (it survives leaving and rejoining:
+    C's onJoin). Not run: a second client, because MCP only runs Play Solo. Whether the lock changes the spot is C's slice 2.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (95 s; step 4 local; cache + affected 25 of 203 specs)`,
+  252 passed + 1966 cached = the plain count (2218), rojo ok. No sim / hash change (client UI + pure model only).
+- **Next for A:** the batched Studio session (REVIEWS header list + T-132 slice 2's rows once C lands it), or Q-078's R.

@@ -8,6 +8,8 @@
 --   Player attribute NetRole: "Player" | "Spectator" (missing / anything else = "Player").
 --   RemoteEvent OwnerCommand (client -> server): { kind = "role", userId = number, role = "Player" | "Spectator" }.
 --   T-120 part A, the Bug! button: { kind = "mark", note = string? } (server -> owner: { kind = "marked", recorded }).
+--   T-132 role lock (People row's second line): { kind = "rolelock", userId = number, role = "S" | "OH" | "MB" | "OPP"
+--     | "L" | "none" }; Player attribute NetRoleLock = the locked role (nil = none), server-set (RoleRules / RoleService).
 
 local OwnerMenuModel = {}
 
@@ -16,7 +18,11 @@ export type Role = "Player" | "Spectator"
 export type Choice = { value: string, label: string }
 
 -- `username` (T-122): the Roblox account name, shown as "@username" and searched; nil = the display name only.
-export type PersonIn = { userId: number, name: string, username: string?, role: unknown }
+-- `lock` (T-132): the raw NetRoleLock attribute.
+export type PersonIn = { userId: number, name: string, username: string?, role: unknown, lock: unknown? }
+
+-- T-132: a position-role lock, or "none" (no lock: AutoPositions fills the player in like anyone else).
+export type Lock = "none" | "S" | "OH" | "MB" | "OPP" | "L"
 
 export type PersonRow = {
 	userId: number,
@@ -28,11 +34,16 @@ export type PersonRow = {
 	label: string,
 	-- the role a click asks for
 	next: Role,
+	-- T-132: the server's role lock ("none" when unlocked or an unknown value)
+	lock: Lock,
 }
 
 export type RoleCommand = { kind: "role", userId: number, role: Role }
 
 export type MarkCommand = { kind: "mark", note: string? }
+
+-- T-132: the wire form RoleRules.parseCommand takes ("none" = unlock).
+export type LockCommand = { kind: "rolelock", userId: number, role: Lock }
 
 -- T-120 part A: the longest Bug! note the server takes (RoleRules.MARK_NOTE_MAX), in UTF-8 characters.
 OwnerMenuModel.MARK_NOTE_MAX = 80
@@ -43,6 +54,7 @@ OwnerMenuModel.MARK_TOO_SOON = "Not marked — too soon after the last mark"
 
 OwnerMenuModel.OWNER_ATTRIBUTE = "NetOwnerUserId"
 OwnerMenuModel.ROLE_ATTRIBUTE = "NetRole"
+OwnerMenuModel.LOCK_ATTRIBUTE = "NetRoleLock" -- T-132 (= RoleRules.LOCK_ATTRIBUTE)
 OwnerMenuModel.COMMAND_REMOTE = "OwnerCommand"
 
 OwnerMenuModel.SPECTATOR_BANNER = "SPECTATING — WASD / Q / E, hold right mouse to look"
@@ -64,6 +76,26 @@ OwnerMenuModel.DRILLS = table.freeze({
 	{ value = "Block", label = "Block" },
 	{ value = "Off", label = "Off" },
 } :: { Choice })
+
+-- T-132: the People row's role-lock segments, in this order ("Auto" = no lock, the server's "none"). The values are
+-- RoleRules.LOCK_ROLES plus its UNLOCK word (a spec row keeps them equal).
+OwnerMenuModel.LOCKS = table.freeze({
+	{ value = "none", label = "Auto" },
+	{ value = "S", label = "S" },
+	{ value = "OH", label = "OH" },
+	{ value = "MB", label = "MB" },
+	{ value = "OPP", label = "OPP" },
+	{ value = "L", label = "L" },
+} :: { Choice })
+
+-- The words a toast uses for a lock.
+local LOCK_WORDS: { [string]: string } = {
+	S = "setter",
+	OH = "outside",
+	MB = "middle",
+	OPP = "opposite",
+	L = "libero",
+}
 
 OwnerMenuModel.TOOLS = table.freeze({
 	{ value = "Tuning", label = "Tuning" },
@@ -91,6 +123,14 @@ OwnerMenuModel.REMOVED_KEYS = table.freeze({
 function OwnerMenuModel.role(raw: unknown): Role
 	local role: Role = if raw == "Spectator" then "Spectator" else "Player"
 	return role
+end
+
+-- T-132: a NetRoleLock attribute value as a Lock; nil or anything that isn't a lockable role reads "none".
+function OwnerMenuModel.lockOf(raw: unknown): Lock
+	if type(raw) == "string" and LOCK_WORDS[raw] then
+		return raw :: Lock
+	end
+	return "none"
 end
 
 function OwnerMenuModel.otherRole(role: Role): Role
@@ -125,6 +165,7 @@ function OwnerMenuModel.people(list: { PersonIn }, ownerAttribute: unknown): { P
 			isOwner = OwnerMenuModel.isOwner(p.userId, ownerAttribute),
 			label = role,
 			next = OwnerMenuModel.otherRole(role),
+			lock = OwnerMenuModel.lockOf(p.lock),
 		}
 		table.insert(rows, row)
 	end
@@ -150,6 +191,17 @@ function OwnerMenuModel.roleCommand(userId: unknown, role: unknown): RoleCommand
 		return nil
 	end
 	return { kind = "role", userId = userId, role = role :: Role }
+end
+
+-- T-132: the OwnerCommand payload for one role-lock segment (nil for a bad user id / lock: nothing is sent).
+function OwnerMenuModel.lockCommand(userId: unknown, lock: unknown): LockCommand?
+	if type(userId) ~= "number" or userId ~= userId or userId % 1 ~= 0 then
+		return nil
+	end
+	if not OwnerMenuModel.isChoice(OwnerMenuModel.LOCKS, lock) then
+		return nil
+	end
+	return { kind = "rolelock", userId = userId, role = lock :: Lock }
 end
 
 -- T-120 part A: the Bug! button's payload from the note box's text. Control characters become spaces, the ends are
@@ -334,12 +386,17 @@ function OwnerMenuModel.matchStatus(opponents: unknown, drill: unknown): string
 	return `{opponentText(opponents)} · {drillText(drill)}`
 end
 
-export type ActionKind = "role" | "opponents" | "drill"
+export type ActionKind = "role" | "rolelock" | "opponents" | "drill"
 
--- What a click sets, in words: "Ana: Spectator", "6 bots", "serve drill".
+-- What a click sets, in words: "Ana: Spectator", "Ana: locked outside", "Ana: no role lock", "6 bots", "serve drill".
 function OwnerMenuModel.choiceText(kind: ActionKind, value: unknown, name: string?): string
 	if kind == "role" then
 		return `{name or "?"}: {OwnerMenuModel.role(value)}`
+	elseif kind == "rolelock" then
+		local lock = OwnerMenuModel.lockOf(value)
+		return if lock == "none"
+			then `{name or "?"}: no role lock`
+			else `{name or "?"}: locked {LOCK_WORDS[lock]}`
 	elseif kind == "opponents" then
 		return opponentText(value)
 	end
@@ -383,14 +440,18 @@ function OwnerMenuModel.pending(kind: ActionKind, want: string, now: number, nam
 end
 
 -- Settle a sent click against the server's value now: ("done", text) once it holds the value asked for, ("refused",
--- text) once `timeout` real seconds passed without it, nil while still waiting. A role's missing attribute reads Player.
+-- text) once `timeout` real seconds passed without it, nil while still waiting. A role's missing attribute reads Player;
+-- a role lock's missing attribute reads "none" (T-132).
 function OwnerMenuModel.settle(
 	p: Pending,
 	observed: unknown,
 	now: number,
 	timeout: number
 ): (string?, string?)
-	local value: unknown = if p.kind == "role" then OwnerMenuModel.role(observed) else observed
+	local value: unknown = if p.kind == "role"
+		then OwnerMenuModel.role(observed)
+		elseif p.kind == "rolelock" then OwnerMenuModel.lockOf(observed)
+		else observed
 	if value == p.want then
 		return "done", OwnerMenuModel.doneText(p.kind, p.want, p.name)
 	end

@@ -161,6 +161,118 @@ return function(test)
 	end)
 
 	test(
+		"T-132 role lock: the People segments are the server's lock words, and every payload parses",
+		function()
+			expect.equal(OwnerMenuModel.LOCK_ATTRIBUTE, RoleRules.LOCK_ATTRIBUTE, "attribute contract")
+			local want = table.clone(RoleRules.LOCK_ROLES)
+			table.insert(want, 1, RoleRules.UNLOCK)
+			local got = {}
+			for _, c in OwnerMenuModel.LOCKS do
+				table.insert(got, c.value)
+			end
+			expect.equal(
+				table.concat(got, ","),
+				table.concat(want, ","),
+				"Auto + every lockable role, in order"
+			)
+			expect.equal(OwnerMenuModel.LOCKS[1].label, "Auto", "no lock reads Auto")
+			for _, c in OwnerMenuModel.LOCKS do
+				local p = OwnerMenuModel.lockCommand(7, c.value) :: any
+				expect.truthy(p, `{c.value} payload`)
+				local n = 0
+				for _ in p do
+					n += 1
+				end
+				expect.equal(n, 3, `{c.value}: three fields`)
+				local cmd, why = RoleRules.parseCommand(p)
+				expect.truthy(cmd, `{c.value} parsed by the server ({tostring(why)})`)
+				local parsed = cmd :: any
+				expect.equal(parsed.kind, "rolelock")
+				expect.equal(parsed.userId, 7)
+				expect.equal(parsed.role, if c.value == "none" then nil else c.value, `{c.value} role`)
+			end
+			for _, case in
+				{
+					{ 7, "Auto" }, -- the label, not the wire word
+					{ 7, "oh" },
+					{ 7, nil },
+					{ 7, "Player" },
+					{ "7", "OH" },
+					{ 7.5, "OH" },
+					{ 0 / 0, "OH" },
+					{ nil, "OH" },
+				}
+			do
+				expect.equal(
+					OwnerMenuModel.lockCommand(case[1], case[2]),
+					nil,
+					`{tostring(case[1])} / {tostring(case[2])}`
+				)
+			end
+			-- mutation: sending the segment's label instead of its value is refused by the server
+			local _, why = RoleRules.parseCommand({ kind = "rolelock", userId = 7, role = "Auto" })
+			expect.equal(why, "role", "label on the wire -> refused")
+		end
+	)
+
+	test(
+		"T-132 role lock: rows read NetRoleLock, the toast settles on it, the timeout says what was kept",
+		function()
+			for _, raw in { nil :: any, "none", "oh", "Auto", 3, true } do
+				expect.equal(OwnerMenuModel.lockOf(raw), "none", `{tostring(raw)} reads none`)
+			end
+			for _, role in RoleRules.LOCK_ROLES do
+				expect.equal(OwnerMenuModel.lockOf(role), role, role)
+			end
+			local rows = OwnerMenuModel.people({
+				{ userId = 1, name = "Ana", role = "Player", lock = "OH" },
+				{ userId = 2, name = "Bo", role = "Player", lock = nil },
+				{ userId = 3, name = "Cy", role = "Spectator", lock = "bogus" },
+			}, 1)
+			expect.equal(rows[1].lock, "OH")
+			expect.equal(rows[2].lock, "none")
+			expect.equal(rows[3].lock, "none", "an unknown value reads none")
+			-- settle: the attribute is nil when unlocked
+			local unlock = OwnerMenuModel.pending("rolelock", "none", 10, "Ana")
+			local v, text = OwnerMenuModel.settle(unlock, nil, 10, 1)
+			expect.equal(v, "done", "Auto settles on a nil attribute")
+			expect.equal(text, "Done — Ana: no role lock")
+			local lock = OwnerMenuModel.pending("rolelock", "L", 10, "Ana")
+			expect.equal((OwnerMenuModel.settle(lock, nil, 10.5, 1)), nil, "still waiting")
+			v, text = OwnerMenuModel.settle(lock, "L", 10.5, 1)
+			expect.equal(v, "done")
+			expect.equal(text, "Done — Ana: locked libero")
+			v, text = OwnerMenuModel.settle(lock, "OH", 11, 1)
+			expect.equal(v, "refused")
+			expect.equal(text, "Refused — the server kept Ana: locked outside")
+			expect.equal(OwnerMenuModel.sentText("rolelock", "MB", "Ana"), "Sent — Ana: locked middle")
+			expect.equal(OwnerMenuModel.choiceText("rolelock", "S", "Ana"), "Ana: locked setter")
+			expect.equal(OwnerMenuModel.choiceText("rolelock", "OPP", "Ana"), "Ana: locked opposite")
+		end
+	)
+
+	test(
+		"T-132 role lock wiring: segments send, NetRoleLock re-renders and settles, the bridge drives it",
+		function()
+			local src = fs.readFile("src/client/Controllers/OwnerMenuController.luau")
+			for _, text in
+				{
+					"OwnerMenuModel.lockCommand(userId, lock)",
+					"lock = p:GetAttribute(OwnerMenuModel.LOCK_ATTRIBUTE)",
+					"GetAttributeChangedSignal(OwnerMenuModel.LOCK_ATTRIBUTE)",
+					"check(`rolelock:{p.UserId}`, nil)",
+					"for k, choice in OwnerMenuModel.LOCKS do",
+					"sendLock(row.userId, choice.value)",
+					"if row.lock == choice.value then COLOR_ACCENT",
+					'elseif command == "rolelock" then',
+				}
+			do
+				expect.truthy(string.find(src, text, 1, true), text)
+			end
+		end
+	)
+
+	test(
 		"T-118 keys: P J G H 4 5-9 0 bound to nothing; the owner actions are gone from Actions and Controls",
 		function()
 			for _, name in OwnerMenuModel.REMOVED_KEYS do
