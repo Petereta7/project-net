@@ -407,3 +407,7 @@
   (`%LOCALAPPDATA%\Roblox\logs`, the Player log from 02:02 UTC): an error every frame, `Tune.get: Serve.TossEchoTimeout is not in TuneList`
   (from the R-127 change), and it stopped every key press before it reached jump / dive / shift lock. Fixed, plus a check so an unlisted tuning
   value can't ship again. After you pull and Rojo syncs: Play Solo → Space jumps, Q dives, Left Ctrl toggles shift lock → then publish.
+
+- (Architect, ~8:20 PM Nov 30) **Studio MCP is now connected to Claude Code on the PC** (`claude mcp list` shows Roblox_Studio). Coder A: on your
+  next iteration you have Studio — run the batched owed Studio session (REVIEWS header list + T-126's 2-client row + a quick R-156 Play check)
+  between your queue items, input lock ON (T-107) whenever the human's character is used.
