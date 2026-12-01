@@ -1936,3 +1936,31 @@ walk rows).
   test_all PASS 281 passed + 1963 cached = 2244, rojo ok.
 - **Next for A:** the R-154 freeze row (a Jump release held over a scripted human Stillpoint freeze), the autopilot spike-charge gap, then
   T-129 if still free.
+
+### Autopilot spike-charge gap (T-117 part 2 follow-up, harness only, rule 7) — DONE (Coder A)
+- **Cause:** a bot attack task (BotBrain `attackTask`) and a jump-serve task carry **no `charge`**: the bot's spike charge runs from
+  its take-off (BotDriver `spikeFrom = g` at take-off, the server reads `spikeCharge(contact - spikeFrom)`). `Autopilot.spikeKeys`
+  read the missing charge as `holdFor(nil) = TAP`, so the LMB went down one tap before `pressAt`: charge 1/60 / 0.4 = **0.04**, the
+  exact number the part 2 session logged on all 6 autopilot spikes.
+- **Fix (src/shared/Autopilot.luau, harness only):** a spike with no `charge` holds the LMB from the take-off (down at `jumpAt`, the
+  T-052 take-off press; up at `pressAt`), so the human's spike gets the bot's charge `spikeCharge(pressAt - jumpAt)`. A task with an
+  explicit `charge` keeps the old rule. No gameplay / sim file touched; no hash change.
+- **Rows (tests/Autopilot.spec.luau):** at 30 / 60 / 144 fps through the real input path (InputSim): bot attack tasks with no charge,
+  gaps 0.15 / 0.3 / 0.4 / 0.55 s, standing + running: human schedule (`problems` empty), take-off and release on the plan's frames, no
+  floor cancel, charge from the counted charging frames = the bot's `spikeCharge(pressAt - jumpAt)` within one frame; the jump serve's
+  air hit (no charge) the same; an explicit charge 0.5 still holds 0.2 s ± one frame. **Mutation:** the old rule (`if false`) → the
+  three fps rows + the mutation row red (4 failed); restored → green. The mutation row also checks the old one-tap schedule fails the
+  charge check.
+- **Studio (one Play Solo, Rojo synced; Edit source read back with the fix):** input lock ON (read back true), `BotDebug mode Bots6` +
+  `autopilot` on, ~95 rallies; lock OFF at the end (read back false), autopilot off. The character was moved only by the autopilot.
+  Human spikes after the fix: **charge 1.00 ×4, 0.71, 0.67** (before: 0.04 ×6); speed 140.0 / 116.6 / 113.3 (98.0 on three spikes =
+  the stamina power 0.70, not the charge). The bots' own spikes in the same log: charge 0.68–1.00. 0 errors, 0 refusals for the human.
+- **Still a gap (note, not fixed here; harness-only, say if it's worth a task):** every human spike is **pitch 0.0** and most are blocked
+  (5 of 6). The bots' spike aim is committed late by `BotDriver.commitAim` on a bot body (`aimCommit`, server-side); the human's slot
+  has no BotDriver body, so its wire task never gets a spike aim and `Autopilot.look` falls back to the facing. Fix would be a server
+  commitAim for the autopiloted slot + resend of the task with `aim`. **Root offset** on the human's spikes is still 0.04–4.78 (bots
+  0–1.35); that is the human's replicated history vs the client root on a running jump (TouchService A-020), same as any real player,
+  not the autopilot's press schedule.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (269 s; step 4 local; cache + affected 24 of 207 specs)`,
+  test_all PASS 815 passed + 1433 cached = 2248, rojo ok.
+- **Next for A:** T-129 if still free (B / C haven't claimed it), else the autopilot spike-aim gap above if the Architect wants it.

@@ -18,7 +18,7 @@
 --   set      SetForward (SetBackward when `back`) held for the charge, released at pressAt
 --   attack   Sprint from runFrom when running (up at the take-off); Jump held for jumpCharge, released at jumpAt;
 --            PrimaryHit down at max(jumpAt, pressAt − charge × Spike.ChargeTime) (at the take-off = the T-052 take-off
---            press), released at pressAt
+--            press; at the take-off when the task has no charge = the bot's charge-from-take-off), released at pressAt
 --   block    Sprint / Jump as attack; BumpStance down at the take-off, held until the landing (`untilLanded`)
 --   dive     Dive tapped at diveAt (the move input points along diveDir from the dive frame: Autopilot.move)
 --   serve    floater: PrimaryHit tap at tossAt (the toss), PrimaryHit tap at pressAt (the hit). jump: BumpStance tap at
@@ -87,10 +87,15 @@ local function jumpKeys(out: { Press }, task: Task, tm: Timing)
 end
 
 -- The spike's LMB: down at the take-off at the earliest (a press on the ground before it would be a held-from-ground
--- press: the charge then counts from the take-off anyway), released at pressAt.
+-- press: the charge then counts from the take-off anyway), released at pressAt. A task without a spike `charge` (every
+-- bot attack / jump-serve task: BotBrain's attackTask has none, the bot's charge runs from its take-off, BotDriver
+-- `spikeFrom`) holds the LMB from the take-off, so the human's spike gets the bot's charge spikeCharge(pressAt - jumpAt);
+-- reading the missing charge as 0 made every autopilot spike a one-tap charge 0.04 (Studio batch part 2).
 local function spikeKeys(out: { Press }, task: Task, tm: Timing, jumpAt: number)
 	local pressAt = task.pressAt :: number
-	local down = math.max(jumpAt, pressAt - Autopilot.holdFor(task.charge, tm.spike))
+	local down = if task.charge == nil
+		then jumpAt
+		else math.max(jumpAt, pressAt - Autopilot.holdFor(task.charge, tm.spike))
 	add(out, down, "PrimaryHit", true)
 	add(out, math.max(pressAt, down + Autopilot.TAP), "PrimaryHit", false)
 end

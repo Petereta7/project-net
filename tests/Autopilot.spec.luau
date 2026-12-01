@@ -8,6 +8,7 @@
 local Autopilot = require("../src/shared/Autopilot")
 local BotBrain = require("../src/shared/BotBrain")
 local Config = require("../src/shared/Config")
+local TouchMath = require("../src/shared/TouchMath")
 local Sim = require("./InputSim")
 local expect = require("./expect")
 
@@ -345,6 +346,116 @@ return function(test)
 			expect.truthy(
 				Sim.frames(r, "ReceiveRelease")[1] ~= frameOf(T0 + 0.6),
 				"the early mutation must move the release"
+			)
+		end
+	)
+
+	-- Autopilot spike-charge gap (T-117 part 2 follow-up): a bot attack / jump-serve task has no `charge` (BotBrain's
+	-- attackTask; the bot's spike charge runs from its take-off, BotDriver spikeFrom), so the human's spike must charge
+	-- from the take-off too: spikeCharge(pressAt - jumpAt), within one frame. Returns the problem, or nil.
+	local function chargeFromTakeoffProblem(r: Sim.Result, k: BotBrain.Task): string?
+		local rel = Sim.frames(r, "SpikeRelease")[1]
+		if rel == nil then
+			return "no spike release"
+		end
+		local charging = 0
+		for f = 0, rel - 1 do
+			if r.spikeChargingAt[f] then
+				charging += 1
+			end
+		end
+		local got = TouchMath.spikeCharge(charging * Sim.DT)
+		local want = TouchMath.spikeCharge((k.pressAt :: number) - (k.jumpAt :: number))
+		local slack = Sim.DT / Config.Spike.ChargeTime + 1e-6
+		if math.abs(got - want) > slack then
+			return `charge {got} vs the bot's {want}`
+		end
+		return nil
+	end
+
+	for _, fps in RATES do
+		test(
+			`autopilot spike-charge gap @{fps} fps: a bot attack task (no charge) spikes with the bot's charge`,
+			function()
+				Sim.setFps(fps)
+				for _, gap in { 0.15, 0.3, 0.4, 0.55 } do
+					for _, running in { false, true } do
+						local tag = `{fps} fps gap {gap} running {running}`
+						local ak = task({
+							kind = "attack",
+							jumpAt = T0 + 0.6,
+							jumpCharge = 1,
+							pressAt = T0 + 0.6 + gap,
+							running = running,
+							runFrom = if running then T0 else nil,
+						})
+						local ps = Autopilot.presses(ak, tm())
+						expect.equal(#Autopilot.problems(ps), 0, `human schedule {tag}`)
+						local ar = run(ps)
+						expect.equal(ar.jumps[1], frameOf(T0 + 0.6), `take-off {tag}`)
+						expect.equal(
+							Sim.frames(ar, "SpikeRelease")[1],
+							frameOf(T0 + 0.6 + gap),
+							`release {tag}`
+						)
+						expect.equal(count(ar, "SpikeCancel"), 0, `no floor cancel {tag}`)
+						local bad = chargeFromTakeoffProblem(ar, ak)
+						expect.equal(bad, nil, `{tag}: {bad}`)
+					end
+				end
+				-- the jump serve's air hit (no charge either): charged from its take-off
+				local tossF = frameOf(T0 + 0.2)
+				local jk = task({
+					kind = "serve",
+					style = "jump",
+					tossAt = T0 + 0.2,
+					jumpAt = T0 + 0.9,
+					jumpCharge = 1,
+					pressAt = T0 + 1.3,
+				})
+				local jr = run(Autopilot.presses(jk, tm()), { holdingServe = { from = 0, to = tossF + 1 } })
+				local bad = chargeFromTakeoffProblem(jr, jk)
+				expect.equal(bad, nil, `jump serve {fps} fps: {bad}`)
+				-- an explicit charge is still honoured (0.5 of a 0.4 s gap's 1.0)
+				local half = task({
+					kind = "attack",
+					jumpAt = T0 + 0.6,
+					jumpCharge = 1,
+					pressAt = T0 + 1.0,
+					charge = 0.5,
+				})
+				local hr = run(Autopilot.presses(half, tm()))
+				local charging = 0
+				for f = 0, (Sim.frames(hr, "SpikeRelease")[1] :: number) - 1 do
+					if hr.spikeChargingAt[f] then
+						charging += 1
+					end
+				end
+				expect.truthy(
+					math.abs(charging * Sim.DT - 0.5 * Config.Spike.ChargeTime) <= Sim.DT + 1e-6,
+					`explicit charge 0.5 held {charging * Sim.DT} s at {fps} fps`
+				)
+			end
+		)
+	end
+	Sim.setFps(60)
+
+	test(
+		"autopilot spike-charge gap mutation: the old rule (a missing charge read as 0 = a one-tap press) is caught",
+		function()
+			Sim.setFps(60)
+			local ak = task({ kind = "attack", jumpAt = T0 + 0.6, jumpCharge = 1, pressAt = T0 + 1.0 })
+			local old = table.clone(ak :: any) :: BotBrain.Task
+			old.charge = 0 -- what holdFor(nil) did: a tap before pressAt
+			local r = run(Autopilot.presses(old, tm()))
+			expect.truthy(
+				chargeFromTakeoffProblem(r, ak) ~= nil,
+				"the one-tap spike must fail the charge check"
+			)
+			expect.equal(
+				chargeFromTakeoffProblem(run(Autopilot.presses(ak, tm())), ak),
+				nil,
+				"the fix passes"
 			)
 		end
 	)
