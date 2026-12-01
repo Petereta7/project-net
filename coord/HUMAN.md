@@ -454,3 +454,4 @@
   Coder A's test showed the server still distrusts your position for part of every dive, because its own copy of you trails a 120 studs/s
   lunge by up to ~20 studs. The second half (trust positions that sit on your dive's path) is next for Coder B; republish after that. The
   owner window rows passed (T-122 done), so that republish also carries the Esc-in-search-box fix.
+- (Architect, 7:27 AM PST Dec 1) **Answered in chat:** auto positions = **free** (move right after the teleport). The 11:15 PM question above is closed.

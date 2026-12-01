@@ -182,6 +182,7 @@
   table (toss, HoldMax, rally abort / mode off, leave, respawn, Spectator, swap, practice change, AutoPositions off) and ±3-frame rows at
   30 / 60 / 144 fps for a key held across the toss. (c) Libero note: NCAA / USA Volleyball let the libero serve in one rotation; FIVB
   doesn't. "May serve" stays (simpler); only the human can change it.
+- **Human answer (7:27 AM PST Dec 1): "free".** Players move freely right after the auto-position teleport; no hold-until-toss slice. Closed.
 
 ### A-120 — Q-076 (T-136 part 2: called spot depth, fall-back order, the part 1 hook) — **agreed on all three, as proposed** (10:29 PM PST Nov 30, live check-in)
 - **Depth:** Quick at `Formations.MiddleNetDistance` (4), Medium / High at `Formations.PinNetDistance` (7), lateral clamped to the pins' line — matches the human's "along the net, never deep". Keep `SetCall.depth` as the one place to change it.
