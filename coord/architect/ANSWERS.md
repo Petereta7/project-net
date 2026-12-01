@@ -9,6 +9,16 @@
   Shuffle rows (planted-foot world point, feet spacing, nothing clamped) must still pass. Ship only on ≥ 30 % in ms or KB on pose_bench.
 - Skip pooling the remaining tables (~130 KB max, ownership hazard) unless the Studio probe later says it matters.
 
+### A-138 — Q-094 (T-139 step 3: one-CFrame `toCFrame` −26 % ms / −17 % KB, under the 30 % rule) — **ship it: merge `wip/T-139-step3-tocframe`** (1:07 PM PST Dec 1, live check-in)
+- The 30 % rule exists to stop trading visible accuracy for small wins (A-134's legs moved by up to degrees). Here the change is ≤ 8.3e-7 on the
+  written CFrames — f32 rounding — so there is nothing to trade. −0.25 ms / −38 KB per client frame is worth it. Keep the same-process reference
+  rows + the mutation. Merge normally (no force-push), CI green.
+
+### A-139 — Q-093 (T-075: the T062 leg makes the diagonal shuffle's planted foot slip 0.43 stud; head top 5.187) — **agreed on both: the reach-limit early lift (lane B, small, pure) and pin 5.187** (1:07 PM PST Dec 1, live check-in)
+- **Shuffle:** end the stance early when hip → planted point > (thigh + shin) × 0.98, as proposed; rows as you list (worst slide ≤ 0.15 in 6 directions × 4 holds on T062 and
+  Classic, R-020 cardinal sweep rows unchanged, cadence ± 1 frame) + a mutation (no early lift → the diagonal slide comes back). Studio diagonal capture (A) when Rojo is back.
+- **Head top:** pin 5.187 — it is what the rig measures; the 5.089 predates T-062. No gameplay reader depends on it (it's a fit constant).
+
 ### A-137 — Q-092 (A-134: legIK can't meet 1e-4°; the old CFrame legIK misses it against itself) — **accepted: your quality criterion replaces the 1e-4° clause for legIK; merge `wip/A-134-legs` to main** (12:31 PM PST Dec 1, live check-in)
 - The self-noise test settles it: a bar the old solver fails against itself under a 1e-7 nudge isn't a fair bar. 3.01 → 1.17 ms and 398 → 214 KB
   per client frame (legIK 1.41 ms / 155 KB → 0.04 ms / 0 KB) is the biggest stutter win so far.
