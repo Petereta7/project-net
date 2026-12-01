@@ -720,6 +720,66 @@ return function(test)
 	)
 
 	test(
+		"T-139 suspect 8: a flush scans no line again (storedBytes once per line, at add); bytes = stored sizes, capped day too",
+		function()
+			local realStored = LiveRecording.storedBytes
+			local calls = 0
+			local inFlush = false
+			LiveRecording.storedBytes = function(text: string): number
+				if inFlush then
+					calls += 1
+				end
+				return realStored(text)
+			end
+			local ok, err = pcall(function()
+				for _, start in { 0, Config.Recording.MaxBytesPerDay - 60000 } do
+					local f, deps = fake()
+					if start > 0 then
+						prefill(f, "20261130", start) -- the cap turns on mid-match: choose's two sums + held lines
+					end
+					local w = LiveWriter.new(limits(), deps, JOB)
+					LiveWriter.begin(w, header())
+					drain(w)
+					local adds = 0
+					for i, ln in synthTrack(0, 180) do
+						LiveWriter.track(w, ln.text, ln.t0, ln.t1)
+						LiveWriter.line(w, event(i))
+						adds += 2
+						if i == 9 then
+							LiveWriter.mark(w, ln.t1) -- held track goes back through choose
+						end
+						if i % 6 == 0 then
+							inFlush = true
+							LiveWriter.flush(w, false)
+							inFlush = false
+							drain(w)
+						end
+					end
+					inFlush = true
+					LiveWriter.stop(w)
+					inFlush = false
+					drain(w)
+					expect.equal(calls, 0, `start {start}: no storedBytes call inside flush`)
+					local storedSum = 0
+					for _, v in f.data do
+						if type(v) == "string" then
+							storedSum += realStored(v)
+						end
+					end
+					local e = indexEntry(f, "20261130", 1) :: LiveRecording.IndexEntry
+					expect.equal(e.bytes, storedSum, `start {start}: index bytes = the stored chunk sizes`)
+					expect.equal(e.capped, start > 0, `start {start}: capped as expected`)
+					expect.truthy(adds > 0, "lines added")
+				end
+			end)
+			LiveRecording.storedBytes = realStored
+			if not ok then
+				error(err, 0)
+			end
+		end
+	)
+
+	test(
 		"R-123 (b): an index at MaxBytesPerDay - 1 KB → the next flush keeps events, no track, logs once, capped",
 		function()
 			local f, deps = fake()

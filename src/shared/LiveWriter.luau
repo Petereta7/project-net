@@ -57,8 +57,9 @@ export type Deps = {
 }
 
 -- A buffered MatchLog line. t0 / t1 (game s of its first / last sample) are set on `track` lines only; `keep` = a
--- line written even after the match stopped (the Bug! mark event).
-type Line = { text: string, t0: number?, t1: number?, keep: boolean? }
+-- line written even after the match stopped (the Bug! mark event). `bytes` = LiveRecording.storedBytes(text), counted once
+-- when the line is added (T-139 suspect 8: the 60 s flush no longer re-scans a minute of lines up to three times).
+type Line = { text: string, bytes: number, t0: number?, t1: number?, keep: boolean? }
 
 type Match = {
 	n: number,
@@ -197,15 +198,16 @@ local function inWindow(m: Match, ln: Line): boolean
 	return false
 end
 
--- R-123: a flush's lines -> the texts to write after the day cap; true when capped / stopped just turned on.
-local function choose(w: Writer, m: Match, lines: { Line }): ({ string }, boolean)
+-- R-123: a flush's lines -> the texts to write after the day cap (+ their stored bytes); true when capped / stopped just
+-- turned on.
+local function choose(w: Writer, m: Match, lines: { Line }): ({ string }, { number }, boolean)
 	local L = w.limits
 	local changed = false
 	local base = dayEstimate(w, m)
 	if not m.capped then
 		local all = 0
 		for _, ln in lines do
-			all += LiveRecording.storedBytes(ln.text)
+			all += ln.bytes
 		end
 		if base + all >= L.MaxBytesPerDay then
 			m.capped, changed = true, true
@@ -216,7 +218,7 @@ local function choose(w: Writer, m: Match, lines: { Line }): ({ string }, boolea
 		local events = 0
 		for _, ln in lines do
 			if ln.t0 == nil then
-				events += LiveRecording.storedBytes(ln.text)
+				events += ln.bytes
 			end
 		end
 		if base + events >= L.EventsStopFactor * L.MaxBytesPerDay then
@@ -227,6 +229,7 @@ local function choose(w: Writer, m: Match, lines: { Line }): ({ string }, boolea
 		end
 	end
 	local out: { string } = {}
+	local sizes: { number } = {}
 	for _, ln in lines do
 		if ln.t0 ~= nil then
 			if m.capped and not inWindow(m, ln) then
@@ -239,6 +242,7 @@ local function choose(w: Writer, m: Match, lines: { Line }): ({ string }, boolea
 			continue
 		end
 		table.insert(out, ln.text)
+		table.insert(sizes, ln.bytes)
 	end
 	-- held: only the track lines that reach into the last MarkTrackSeconds
 	local latest = -math.huge
@@ -252,7 +256,7 @@ local function choose(w: Writer, m: Match, lines: { Line }): ({ string }, boolea
 		end
 	end
 	m.held = keep
-	return out, changed
+	return out, sizes, changed
 end
 
 -- Pack the match's buffered lines into chunk writes + one index write. `ended` = the match is over.
@@ -264,17 +268,18 @@ function LiveWriter.flush(w: Writer, ended: boolean)
 	local lines = m.lines
 	m.lines = {}
 	local L = w.limits
-	local texts, changed = choose(w, m, lines)
-	local chunks, tooBig = LiveRecording.pack(
+	local texts, sizes, changed = choose(w, m, lines)
+	local chunks, tooBig, stored = LiveRecording.pack(
 		texts,
-		{ chunkBytes = L.ChunkBytes, valueLimitBytes = L.ValueLimitBytes, valueMargin = L.ValueMargin }
+		{ chunkBytes = L.ChunkBytes, valueLimitBytes = L.ValueLimitBytes, valueMargin = L.ValueMargin },
+		sizes
 	)
 	if tooBig > 0 then
 		w.stats.dropped += tooBig
 		m.dropped += tooBig
 		w.deps.log(`[NET] recording dropped {tooBig} line(s) too big for a chunk (match {m.n})`)
 	end
-	for _, text in chunks do
+	for i, text in chunks do
 		local key = LiveRecording.chunkKey(m.day, w.job, m.n, m.chunks + 1)
 		if not key then
 			w.stats.dropped += 1
@@ -283,7 +288,7 @@ function LiveWriter.flush(w: Writer, ended: boolean)
 			continue
 		end
 		m.chunks += 1
-		m.bytes += LiveRecording.storedBytes(text)
+		m.bytes += stored[i]
 		local old = LiveRecording.push(w.queue, "chunk", key, text)
 		w.owners[w.queue.items[#w.queue.items]] = m
 		if old then
@@ -314,7 +319,7 @@ function LiveWriter.begin(w: Writer, header: string)
 		chunks = 0,
 		players = 0,
 		marks = 0,
-		lines = { { text = header } },
+		lines = { { text = header, bytes = LiveRecording.storedBytes(header) } },
 		bytes = 0,
 		indexed = 0,
 		dropped = 0,
@@ -333,7 +338,7 @@ end
 function LiveWriter.line(w: Writer, text: string, keep: boolean?)
 	local m = w.match
 	if m then
-		table.insert(m.lines, { text = text, keep = keep })
+		table.insert(m.lines, { text = text, bytes = LiveRecording.storedBytes(text), keep = keep })
 	end
 end
 
@@ -341,7 +346,7 @@ end
 function LiveWriter.track(w: Writer, text: string, t0: number, t1: number)
 	local m = w.match
 	if m then
-		table.insert(m.lines, { text = text, t0 = t0, t1 = t1 })
+		table.insert(m.lines, { text = text, bytes = LiveRecording.storedBytes(text), t0 = t0, t1 = t1 })
 	end
 end
 

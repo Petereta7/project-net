@@ -1769,3 +1769,30 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (224 s; 876 run + 1545 cached = 2421; fingerprint a6a02eb1e297).
 - **Still open in R-077:** item 2 (tap-jump read) and item 4 (window-averaged readers) wait for the T-140 / T-141 default per the 12:52 line;
   item 3 sits with T-104 part 1. No Studio.
+
+### T-139 suspect 8 — DONE: the live recording's 60 s flush no longer re-scans a minute of lines (Coder B)
+- **Why now:** lane B's queue still waits on C's T-140 / T-141 default; suspect 8 (A's static read, STATUS-A, item 8) was given to T-139 part 2
+  at 8:19, and part 2 (B dda0554) didn't include it. Server-side, behaviour-neutral, outside the bot / physics files.
+- **Cause:** every `LiveWriter.flush` ran `LiveRecording.storedBytes` (2 `gsub`s over the text) on each buffered line up to three times
+  (`choose`'s cap sum, its events sum, `pack`'s per-piece size) and then once more over every finished chunk (up to 1 MB) for the index bytes,
+  all in one server frame.
+- **Code:** `LiveWriter.line` / `track` / `begin` store `bytes = storedBytes(text)` on the Line once, when it is added; `choose` sums
+  `ln.bytes` and returns the kept texts' sizes next to them; `LiveRecording.pack(lines, limits, stored?)` takes those sizes (still computes
+  them when not given) and returns each chunk's stored size as a third value. That size is exact, not an estimate: `storedBytes` is additive
+  over concatenation, a line + "\n" stores `storedBytes(line) + 2`, so a chunk stores 2 + Σ `storedBytes(line)`. `m.bytes` adds it instead of
+  scanning the chunk. Chunks, drops, cap / stop decisions and index bytes are the same as before, byte for byte.
+- **Cost (throwaway bench, 100 track lines of ~1 KB + 100 events = R-123's 0.98 MB / 10 min rate, best of 15):** one flush **11.5 ms →
+  0.21 ms**; the one-time sizing (~19 µs per line) now happens as lines arrive over the minute (3.75 ms per 200 lines in total, vs ~4×
+  that before, all in the flush frame).
+- **Rows:** `LiveRecording.spec` "T-139 suspect 8": the pre-change `pack` copied verbatim as the reference, 40 seeded rounds of lines drawn
+  from quotes / `\` / `/` / `\n` `\r` `\t` / control bytes / DEL / UTF-8 with varied limits and oversize lines → chunks byte-identical and
+  same drop count, with and without caller sizes; every returned size = `storedBytes(chunk)` (> 150 chunks); cap edge (a chunk filling the
+  stored limit exactly, and 1 under it). `LiveWriter.spec` "T-139 suspect 8": a 3-minute match with a mark, uncapped and with the cap turning
+  on mid-match: **0 `storedBytes` calls inside any flush**, index bytes = Σ `storedBytes` of what the fake DataStore holds, capped as
+  expected. The R-123 / R-124 rows pass unchanged.
+- **Mutations (all caught):** chunk size without the 2 quote bytes (2 rows fail); `choose` re-scanning (suspect 8 row); sizes not filtered
+  with the texts on a capped flush (suspect 8 row); chunk bytes = raw length (2 rows); caller size off by 1 (3 rows).
+- **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (85 s; 265 run + 2158 cached = 2423; affected 28 of 229 specs; fingerprint
+  c1fb4d0776b4). No sim code touched (MatchSim doesn't load the live writer), so the sim hash is unchanged.
+- **Studio:** none needed for the pure path; the T-139 part 1 Studio runs (parked batch, lane A) would show it as the absence of a 60 s
+  spike. No gameplay change.

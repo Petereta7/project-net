@@ -266,6 +266,114 @@ return function(test)
 		expect.equal(LiveRecording.storedBytes('a"\n'), 3 + 2 + 2, "two escapes")
 	end)
 
+	test(
+		"T-139 suspect 8: pack with caller sizes = the old pack, chunk sizes = storedBytes(chunk)",
+		function()
+			-- the pre-T-139 pack, verbatim (storedBytes of every piece, no sizes in or out): the reference
+			local function oldPack(lines: { string }, lim: LiveRecording.PackLimits): ({ string }, number)
+				local maxStored = lim.valueLimitBytes / lim.valueMargin
+				local chunks: { string } = {}
+				local parts: { string } = {}
+				local bytes, stored = 0, 2
+				local dropped = 0
+				local function close()
+					if #parts > 0 then
+						table.insert(chunks, table.concat(parts))
+						parts, bytes, stored = {}, 0, 2
+					end
+				end
+				for _, line in lines do
+					local piece = line .. "\n"
+					local b = #piece
+					local s = LiveRecording.storedBytes(piece) - 2
+					if b > lim.chunkBytes or s + 2 > maxStored then
+						dropped += 1
+						continue
+					end
+					if bytes + b > lim.chunkBytes or stored + s > maxStored then
+						close()
+					end
+					table.insert(parts, piece)
+					bytes += b
+					stored += s
+				end
+				close()
+				return chunks, dropped
+			end
+			local alphabet = {
+				"a",
+				"b",
+				" ",
+				'"',
+				"\\",
+				"/",
+				"\n",
+				"\r",
+				"\t",
+				"\1",
+				"\8",
+				"\12",
+				"\31",
+				"\127",
+				"é",
+				"⚽",
+				"{",
+				":",
+			}
+			local rnd = lcg(139)
+			local cases = 0
+			for round = 1, 40 do
+				local lines: { string } = {}
+				for _ = 1, 20 + round * 3 do
+					local parts = {}
+					for _ = 1, math.floor(rnd() * 120) do
+						table.insert(parts, alphabet[1 + math.floor(rnd() * #alphabet)])
+					end
+					table.insert(lines, table.concat(parts))
+				end
+				if round % 5 == 0 then
+					table.insert(lines, round, string.rep('"', 400)) -- stored alone over the small cap: dropped
+				end
+				local lim = {
+					chunkBytes = 200 + round * 25,
+					valueLimitBytes = 500 + round * 40,
+					valueMargin = 1 + (round % 3),
+				}
+				local sizes = {}
+				for i, ln in lines do
+					sizes[i] = LiveRecording.storedBytes(ln)
+				end
+				local refC, refD = oldPack(lines, lim)
+				for arm = 1, 2 do
+					local given: { number }? = if arm == 1 then sizes else nil
+					local c, d, st = LiveRecording.pack(lines, lim, given)
+					expect.equal(d, refD, `round {round} dropped`)
+					expect.equal(#c, #refC, `round {round} chunk count`)
+					expect.equal(#st, #c, `round {round} one size per chunk`)
+					for i = 1, #refC do
+						expect.equal(c[i], refC[i], `round {round} chunk {i} byte-identical`)
+						expect.equal(st[i], LiveRecording.storedBytes(c[i]), `round {round} chunk {i} size`)
+						cases += 1
+					end
+				end
+			end
+			expect.truthy(cases > 150, `{cases} chunks compared`)
+			-- cap edges: a chunk that closes exactly at the stored limit, and one byte over
+			local edge = { chunkBytes = 10000, valueLimitBytes = 2 + 2 * 12, valueMargin = 1 } -- room for two 12-stored pieces
+			local ten = string.rep("x", 10) -- storedBytes 12
+			local c, d, st = LiveRecording.pack({ ten, ten, ten }, edge)
+			expect.equal(d, 0, "edge: none dropped")
+			expect.equal(#c, 2, "edge: two pieces fill a chunk exactly, the third opens the next")
+			expect.equal(st[1], 2 + 24, "edge: the full chunk's size = the limit")
+			expect.equal(st[1], LiveRecording.storedBytes(c[1]), "edge: = storedBytes")
+			local over = { chunkBytes = 10000, valueLimitBytes = 2 + 2 * 12 - 1, valueMargin = 1 }
+			local c2 = LiveRecording.pack({ ten, ten }, over)
+			local r2 = oldPack({ ten, ten }, over)
+			expect.equal(#c2, #r2, "edge - 1: same split as the old pack")
+			expect.equal(#c2, 2, "edge - 1: one per chunk")
+		end
+	)
+
 	test("T-120 pack: chunks <= 1 MB, stored <= 4 MB / 2, order kept, an oversized line dropped", function()
 		-- small limits so the row is fast; the defaults are checked against these rules below
 		local small = { chunkBytes = 1000, valueLimitBytes = 2400, valueMargin = 2 }

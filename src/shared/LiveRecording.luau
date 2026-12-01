@@ -357,36 +357,46 @@ end
 export type PackLimits = { chunkBytes: number, valueLimitBytes: number, valueMargin: number }
 
 -- MatchLog lines → chunk texts (MatchLog.join form: each line + "\n", in order), each at most chunkBytes and stored
--- under valueLimitBytes / valueMargin. Returns the chunks and how many lines were dropped (a line alone too big).
-function LiveRecording.pack(lines: { string }, limits: PackLimits): ({ string }, number)
+-- under valueLimitBytes / valueMargin. Returns the chunks, how many lines were dropped (a line alone too big), and each
+-- chunk's storedBytes. T-139 suspect 8: `stored[i]` = storedBytes(lines[i]) when the caller already has it (LiveWriter
+-- counts each line once when it is added); storedBytes is additive over concatenation, so a line + "\n" stores
+-- storedBytes(line) + 2 and a chunk stores 2 + the sum of its pieces' (storedBytes(piece) - 2) - no scan of the chunk.
+function LiveRecording.pack(
+	lines: { string },
+	limits: PackLimits,
+	stored: { number }?
+): ({ string }, number, { number })
 	local maxStored = limits.valueLimitBytes / limits.valueMargin
 	local chunks: { string } = {}
+	local sizes: { number } = {}
 	local parts: { string } = {}
-	local bytes, stored = 0, 2
+	local bytes, total = 0, 2
 	local dropped = 0
 	local function close()
 		if #parts > 0 then
 			table.insert(chunks, table.concat(parts))
-			parts, bytes, stored = {}, 0, 2
+			table.insert(sizes, total)
+			parts, bytes, total = {}, 0, 2
 		end
 	end
-	for _, line in lines do
+	for i, line in lines do
 		local piece = line .. "\n"
 		local b = #piece
-		local s = LiveRecording.storedBytes(piece) - 2
+		-- the piece's stored bytes without the quotes: storedBytes(line .. "\n") - 2 = storedBytes(line)
+		local s = if stored then stored[i] else LiveRecording.storedBytes(line)
 		if b > limits.chunkBytes or s + 2 > maxStored then
 			dropped += 1
 			continue
 		end
-		if bytes + b > limits.chunkBytes or stored + s > maxStored then
+		if bytes + b > limits.chunkBytes or total + s > maxStored then
 			close()
 		end
 		table.insert(parts, piece)
 		bytes += b
-		stored += s
+		total += s
 	end
 	close()
-	return chunks, dropped
+	return chunks, dropped, sizes
 end
 
 -- The day index -----------------------------------------------------------------------------------------------------
