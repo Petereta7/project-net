@@ -5,7 +5,8 @@
 -- BotService sends the task on the debug remote ReplicatedStorage.NetDebugRemote.AutopilotTask (BotDebug "autopilot",
 -- userId, true; the remote exists only with the server's debug bridges). Each task becomes a key schedule
 -- (Autopilot.presses) merged into the one being played (Autopilot.switch: held keys keep their release, a missed press
--- is not made up late). Every frame (input priority, before the controllers read their inputs):
+-- is not made up late). Every frame (just after Roblox's control module at Input priority, before the controllers read
+-- their inputs):
 --   * the due presses (Autopilot.due: never before their instant) fire NetDebugClient.InputInject, so InputLogic,
 --     ActionController / CharacterController and the server's touch checks see exactly what a person's keys produce;
 --   * the character walks with Humanoid:Move toward the task's goal at the bot's own pace (Autopilot.move; Sprint is
@@ -181,6 +182,9 @@ local function step(dt: number)
 	end
 end
 
+-- After Roblox's control module (Enum.RenderPriority.Input), before Camera (the controllers that read input).
+AutopilotController.STEP_PRIORITY = Enum.RenderPriority.Input.Value + 1
+
 function AutopilotController:IsActive(): boolean
 	return current ~= nil
 end
@@ -191,7 +195,11 @@ function AutopilotController:Start()
 	if not RunService:IsStudio() then
 		return
 	end
-	RunService:BindToRenderStep("NetAutopilot", Enum.RenderPriority.Input.Value, step)
+	-- Studio batch part 2: one step after Input. Roblox's control module (now hidden: StarterPlayer.PlayerModule's
+	-- loader, not PlayerScripts) also steps at Input and calls Humanoid:Move(0) every frame while the lock's sink eats the
+	-- keys; at the same priority it ran after this step and erased the walk (the autopiloted human never left its spot).
+	-- Still before every controller that reads input (Camera + 1 and later).
+	RunService:BindToRenderStep("NetAutopilot", AutopilotController.STEP_PRIORITY, step)
 	player.CharacterAdded:Connect(function()
 		stop("respawn")
 	end)

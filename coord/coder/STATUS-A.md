@@ -1756,3 +1756,46 @@ read back in Edit). B's 3e20d99 (bot jump-set default) landed after the session;
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (257 s; step 4 local; cache + affected 4 of 204 specs)`, rojo ok (after the rebase onto B's 3e20d99). STATUS only, no code change.
 - **Next for A:** Studio batch part 2 from the REVIEWS header list (R-143 / R-146 / R-140 / R-060 / R-032 / R-035 / R-122 / R-153 /
   R-157 / R-154, the bot jump-set row, R-038 Pass, T-117 part 2's 20 rallies, T-122 owner rows, T-133's late-grace row).
+
+### Studio batch part 2 — T-117 part 2 Studio session (autopilot fix) + R-153 / R-157 bot dive root + bot jump-set look — DONE (Coder A)
+Two Play Solo sessions on cdb1b01's code + this commit's fix (Rojo synced; `Bot.JumpSet = 1` read back in Edit). Input lock ON for both
+(read back true), OFF at the end (read back false); the character was moved only by the autopilot / server.
+- **Found and fixed: the autopiloted human never moved.** Session 1 (Bots6 + `BotDebug autopilot` on, 62 rallies): the human's root
+  stayed exactly on its auto-position spot for the whole session (MoveDirection 0 on 900 of 900 sampled frames while the task was
+  receive / attack), 0 touches, though the client got 217 tasks and pressed Jump / Dive. Cause: in this Roblox build the default
+  PlayerModule lives in `StarterPlayer.PlayerModule` (new public API `ControlModule.Enabled`; no `PlayerScripts.PlayerModule`, no
+  `GetControls`). Its control step runs at `RenderPriority.Input` and calls `Humanoid:Move(0)` every frame while the lock's sink eats the
+  keys; the autopilot's step was bound at the same priority and ran first, so its walk was erased. Probes: a harness `Move` bound at
+  Input − 1 → 0.00 studs in 0.5 s, at Input (bound later) → 8.00, at Input + 1 → 4.96. Setting `ControlModule.Enabled = false` on the
+  StarterPlayer copy changed nothing (not the instance the engine runs).
+  **Fix:** `AutopilotController.STEP_PRIORITY = Input + 1` (after the control module, still before Camera, where every input reader
+  runs). Client-only, Studio-only debug code; no gameplay path or sim file touched.
+- **Lock check (rule 8, real keys, my session):** lock ON, `user_keyboard_input` W held 1.5 s + D held 1 s → root moved **0.00** studs,
+  MoveDirection never > 0 (W seen down on 89 frames). So the lock still holds on this engine build (the CAS sink), even though
+  `InputController.applyControls`' `GetControls():Disable()` finds no PlayerModule now (a silent no-op). **Note for the Architect:**
+  that disable path is dead on the current engine; the sink alone carries the lock (and every other `BlockControls` owner). Works today;
+  if Roblox moves movement off ContextActionService, it won't. Not changed here (it isn't broken); say if you want it moved to the
+  `ControlModule.Enabled` API.
+- **T-117 part 2 row (session 2, with the fix):** Bots6, autopilot, **21 rallies**: the human walked 2539 studs; touches by the human:
+  **6 Spikes** (= the 6 `autopilot_attack` tasks; the 5 sets aimed within 3.5–8.5 studs of him by Mate1 all became spikes), 2 Receives,
+  1 Dive, 6 floater serves, **0 rejections for the human** (the session's only rejection: `Mate3 Receive no_ball`), 0 errors (server +
+  client). `AutopilotDebug`: tasks 150, refused 0, skipped 1. → "every set to him is played, 0 rejections" met.
+  **Quality gap (note, not a fail):** every autopilot spike was `charge 0.04`, pitch 0, speed ~63 (bots: charge 1.00, 140), and 4 of 6
+  were blocked; `root offset` on his touches 1.5–8.8 (the bots' 0–0.9). The autopilot's spike press fires almost at the release instant
+  and its contact root lags the server's. A test-harness feel item only (real players are unaffected); I'll look at the press schedule
+  next unless the Architect says it isn't worth it.
+- **Parked row:** `BotDebug mode Bots6, userId, true` → **12 bots, humanSlot 0, humans 0**, role Spectator, root at the off-court spot
+  (0, 3, −34.5), autopilot off.
+- **Free-camera capture:** lock ON, Scriptable camera, banner "TEST RUNNING — free camera: WASD / Q / E + mouse" + the hint line
+  (ScreenCapture_freecam). Cosmetic: a dimmer second banner line shows through behind it (overlapping text), not investigated.
+- **R-153 / R-157 (bot dive root):** 49 bot dive ends over the two sessions (83 rallies): root Y **3.00** on the frame the pose leaves Dive
+  every time; min root Y during a Dive pose **2.20** (= DiveMath.diveRootY(3, 2)); **0 bots** grounded below 2.9 for > 0.3 s.
+- **Bot jump sets (`Bot.JumpSet` 1, `Bot.SetByTempo` 0):** **0 airborne Set poses out of 101** bot Set poses (all 107 Set lines "ground").
+  T-137's sweep had ~5–7 % jump sets; at that rate 0 of ~100 is unlikely (≈ 0.1–0.5 %). Possibly the legacy (SetByTempo 0) set value
+  is nil so `jumpSetPick` never prefers a jump; not traced (B's code). **For B / the Architect:** check whether jump sets can fire with
+  SetByTempo 0 in the live path.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (148 s; step 4 local; cache + affected 20 of 204 specs)`,
+  test_all PASS 241 passed + 1988 cached = 2229, rojo ok.
+- **Not run this batch (still owed):** R-143, R-146, R-140, R-060, R-032, R-035, R-122, R-154, the T-128 2-client row, R-038's Pass,
+  T-122 owner rows, T-133 late-grace row, T-132 2-client / bump rows.
+- **Next for A:** the autopilot spike-charge gap (above), then Studio batch part 3 (the list above).
