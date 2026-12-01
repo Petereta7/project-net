@@ -477,7 +477,8 @@ export type AttackPlan = {
 }
 
 -- T-104: the court bound a hitter's root keeps from the net plane (studs; the take-off, the contact and the landing).
-BotBrain.NET_CLEAR = 0.6
+-- T-128: the net wall's body clear (Config.Court.NetWall.BodyClear, 0.6), the same bound the driver pins every bot root to.
+BotBrain.NET_CLEAR = Court.netClear()
 
 -- T-104: the stamina a running attack with `charge` needs at the plan: the run-up's sprint, the jump and the spike.
 function BotBrain.runupStamina(charge: number): number

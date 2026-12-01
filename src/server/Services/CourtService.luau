@@ -12,13 +12,20 @@
 -- default one is a 12x1x12 slab under the net that players otherwise stand on, 1 stud above the court. R-082: every
 -- SpawnLocation is moved off court beside the -Z antenna (Config.Court.SpawnOffCourt), facing the court centre.
 --   Lines       baseline/sideline/centre-line parts, painted inside the court edge
---   Net         net mesh (CanCollide false: players and the ball never physically hit it; BallService handles the net)
+--   Net         net mesh (CanCollide false: the ball never physically hits it, BallService handles the net; players are
+--               stopped by NetWall below)
 --   NetBand     band along the top of the net
 --   AntennaPos / AntennaNeg   antennas at Z = +/- Width/2
+--   NetWall     T-128: invisible, anchored, CanCollide, CanTouch false, collision group "NetWall" (collides with
+--               the characters' roots only, CollisionGroups "CharacterRoots"): no player walks, dives or jumps through to
+--               the other side; the posed body (arms over a block), the ball, replay rigs and raycasts pass through it.
+--               Box from Court.netWall(). Pressing against it is not a fault.
 
+local PhysicsService = game:GetService("PhysicsService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
+local CollisionGroups = require(ReplicatedStorage.Shared.CollisionGroups)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Court = require(ReplicatedStorage.Shared.Court)
 local Tune = require(ReplicatedStorage.Shared.Tune)
@@ -144,6 +151,17 @@ local function buildNet(folder: Folder)
 	end
 end
 
+-- T-128: the character-only net wall (see the header).
+local function buildNetWall(folder: Folder)
+	CollisionGroups.ensure(PhysicsService :: any)
+	local centre, size = Court.netWall()
+	local wall = makePart(folder, "NetWall", size, centre, NET_COLOR)
+	wall.Transparency = 1
+	wall.CanCollide = true
+	wall.CanTouch = false
+	wall.CollisionGroup = CollisionGroups.NET_WALL
+end
+
 -- R-010: neutralise place SpawnLocations (see header). R-082: and move them off court beside the -Z antenna, facing
 -- the court centre (Court.offCourtSpawn), so a player who is not part of a test never stands in the middle of play.
 -- Each spawn shrinks to SPAWN_SIZE: Roblox may place a character anywhere on its top, and a 12-stud slab centred
@@ -205,6 +223,7 @@ function CourtService:Init()
 	buildFloors(folder)
 	buildLines(folder)
 	buildNet(folder)
+	buildNetWall(folder)
 	folder.Parent = Workspace
 end
 

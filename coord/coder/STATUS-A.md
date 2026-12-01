@@ -1279,3 +1279,59 @@ too much to move through MCP.
 - **Studio:** MCP **is now reachable** (Studio in Edit, place 88471203703459). R-159's Play row (Owner window open → Space → one
   `press dropped: Jump by menu:Owner`, close → Space jumps) joins the batched owed session, which is A's next iteration.
 - **Next for A:** the batched Studio session (REVIEWS header list + T-126 2-client + R-156 / R-159 Play rows), input lock on (T-107).
+
+### T-128 — DONE (character-only net wall + no character-character collision; Studio rows run) (Coder A)
+- **Wall:** `CourtService` builds `Court.NetWall`: invisible, anchored, CanCollide, CanTouch false, group `NetWall`. Box from pure
+  `Court.netWall()` (Config `Court.NetWall`): X = 0, thickness **0.2**, Z = Width + 2 × NetOverhang (63), floor to net top + RunMaxHeight +
+  TopMargin 4 = **29.2** (highest head ≈ 19.9). The spec said "~0.4"; I used 0.2 because the root's own depth keeps the body off the net, and
+  then a root facing the net stops at |X| 0.6 = the bots' bound (below).
+- **Collision groups** (new pure `shared/CollisionGroups` + server `CollisionService`): `Characters` (every body part but the root),
+  `CharacterRoots` (HumanoidRootPart), `NetWall`. **Only CharacterRoots ↔ NetWall collide.** No character collides with another character
+  in any pair (item 6). Both character groups collide with Default (the floor). NetWall ↔ Default is off, so the ball, replay rigs, visuals
+  and every raycast (default params) pass through. Players are tagged on CharacterAdded plus DescendantAdded (accessories, ApplyDescription
+  parts). Bots and dummies are tagged in `makeRig` (they were already CanCollide false).
+  **Why only the root (spec item 3's option):** in Studio, with the whole body in the wall's group, the dive pose swung the head / torso deep
+  into the thin wall, and physics pushed the body out **on the far side** (dive from X −6 ended at +9.7; one fell through the floor to
+  Y −64). The root isn't animated, so that can't happen to it, and the arms / head may still reach over a block.
+- **Dive lunge cut at the wall:** the player's lunge is a LinearVelocity with no force limit. `CharacterController` now sends its plane
+  velocity through `Court.lungeTowardWall` (pure): the toward-the-net part is cut so the root's nearest corner (`Court.nearestRootX`) covers
+  at most its gap to the wall face (−0.05 skin) per frame. The frame length is Heartbeat's dt, clamped to [1/240, 1/20]. Along the net and
+  away from it, the velocity is unchanged.
+- **Bots / sim:** `BotDriver.NET_MARGIN` 0.3 → `Court.netClear()` = **0.6**, and `BotBrain.NET_CLEAR` reads the same value (it was already 0.6).
+  `BotDriver.airRoot` clamps X to the take-off side, so an arc's carry can't cross either (ground and lunge pins already existed).
+  MatchSim's net-plane invariant follows NET_MARGIN.
+- **Hash:** `sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --metrics-only --against <HEAD 1c371c0 baseline>`:
+  **02c4fe16 / 3eb18d74 / fb8efc35 / df33486e both arms**, every metric diff 0.0 with CI [0, 0], 0 invariant failures in all 4 phases.
+  No bot root ever sat in 0.3–0.6 or carried across, so the default hash stays **02c4fe16**.
+- **Rows (`tests/NetWall.spec`, 7):** wall geometry from Config (bottom on the floor, top ≥ highest head + 4, width + overhang, thin, the
+  off-court spawn clear of its ends). One bound: NET_MARGIN = NET_CLEAR = BodyClear, plus `clampOwnSide` both sides. Group table (root ↔ wall
+  yes, body ↔ wall no, every character pair no, floor yes, wall ↔ Default no, `groupOf`) + a mutation (Characters ↔ Characters on → seen).
+  `ensure` registers 3 groups once (idempotent) and sets every pair. Lunge cut: far unchanged, near cut to gap/dt, touching 0, away
+  unchanged, nearest corner facing / side-on / −X, and a 40 studs/s lunge from X 6 that ends every frame at or before the stop and finishes
+  there. Source wiring: the wall part's properties, CollisionService tagging, Bot/DummyService `tagModel(rig)`, both lunge call sites.
+  **Not a fault (item 5):** only Court / Config / CollisionGroups / CourtService name `NetWall`, and none has a `Touched`. GDD 3.13's
+  `NetTouchFault` is still config-only, nothing implements it, so wall contact can't fire it. Bots at 30 / 60 / 144 fps (5 grids): run to a
+  goal across the net (pinned at 0.6), running-jump carry held toward the net, `airRoot` on a crossing arc, block glide from the wall, dive
+  at the net: every frame X·side ≥ 0.6. **Mutation:** removing the airRoot clamp → the bots row and the geometry run fail (checked).
+- **Studio (Play Solo, input lock ON per T-107, then OFF; console clean):** with the final code the character has Characters = 16 parts and
+  CharacterRoots = 1. Runtime pairs: Roots–Wall true, Chars–Wall false, Chars–Chars / Chars–Roots / Roots–Roots false, Default–Wall false.
+  Both sides, min root |X| · side:
+
+  | Move | Min root |X| · side |
+  |---|---|
+  | Walk 16 | 1.09 / 1.09 (side-on: the camera turns the body) |
+  | Sprint 40 | 0.88 / 1.02 |
+  | Running jump | 0.96 / 0.97 |
+  | Forced 16-stud jump into the wall (apex root Y 14.9) | 1.02 / 0.98 |
+  | Dive at the net from 6 / 3 / 1.5 | 0.65 / 0.63 / 0.65 and 0.65 / 0.65 / 0.56 |
+  | Diagonal dive | slides along the net, 1.19 / 0.93 |
+
+  The player is **never on the other side**. A dive stops at ~0.65, the bots' 0.6. Not run: two real players diving through each other, which
+  needs Clients and Servers (MCP Play is Solo). Bots and dummies were already non-colliding, and the runtime group table says
+  Characters ↔ Characters false → **owed (A)** in the 2-client session with T-126's row. The block-over-the-net and ball-at-the-tape
+  checks: the wall's group never meets Default and touches / blocks are math (BallService / TouchMath), so this is source + table rows, not a
+  Studio row.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (232 s; step 4 local; cache + affected full)` (Config changed
+  → full); test_all 1997 passed + 101 cached = the plain count (2098), rojo ok. Fingerprint 36c3a331c48f.
+- HUMAN.md: republish line.
+- **Next for A:** T-134 (B self-toss) per the 8:05 PM order, plus the 2-client owed session (T-126 + T-128 item 6) when it can run.

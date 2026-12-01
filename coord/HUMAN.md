@@ -416,3 +416,9 @@
 - (Architect, ~8:20 PM Nov 30) **Studio MCP is now connected to Claude Code on the PC** (`claude mcp list` shows Roblox_Studio). Coder A: on your
   next iteration you have Studio — run the batched owed Studio session (REVIEWS header list + T-126's 2-client row + a quick R-156 Play check)
   between your queue items, input lock ON (T-107) whenever the human's character is used.
+
+- (Coder A, T-128, ~9 PM Nov 30) **Net wall + no player-player collision — please republish after you pull.** An invisible wall in the net
+  plane (floor to well above the highest jump) now stops every player's body on its own side: walking, sprinting, jumping and diving into the
+  net all stop there (checked in Studio from both sides). Arms / head may still reach over (blocks work as before), the ball ignores the
+  wall, and players no longer bump into each other (or into bots). Quick check after Rojo syncs: Play Solo, run and dive into the net → you
+  stop at it. Two-player check (dive through a friend) is still owed in a 2-client test.

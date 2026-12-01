@@ -1874,6 +1874,18 @@ local Config = {
 		NetOverhang = 1, -- T-005, studs the net extends past each sideline
 		AntennaHeight = 2.5, -- T-005, studs an antenna rises above the net top
 		AntennaThickness = 0.2, -- T-005, studs
+		-- T-128 human: "add a hitbox for the net so players cant go through it". An invisible character-only wall in the
+		-- net plane (X = 0), court width + NetOverhang each side, from the floor to net top + Jump.RunMaxHeight + TopMargin.
+		-- Only a character's root (collision group "CharacterRoots", CollisionGroups) hits it; the posed body, the ball,
+		-- replay rigs and visuals never do.
+		NetWall = {
+			Thickness = 0.2, -- T-128, studs along X (thin: the root's own depth keeps the body off the net)
+			TopMargin = 4, -- T-128, studs above net top + Jump.RunMaxHeight (well above the highest jump apex)
+			-- T-128: the closest a body's root gets to the net plane: wall half-thickness + the R15 body's half-depth facing
+			-- the net (root / torso 1 stud deep). Bots (BotDriver, the planner, MatchSim) are clamped to it, a player's body
+			-- is stopped there by physics.
+			BodyClear = 0.6,
+		},
 		-- R-082 human: spawn / respawn off court beside the antenna, not mid-court (UX, not gameplay). The root stands at
 		-- (X, floor, -(halfWidth + SideGap)), level, facing the court centre.
 		SpawnOffCourt = {

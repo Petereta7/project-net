@@ -132,6 +132,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local Actors = require(script.Parent.Parent.Actor)
 local DebugGate = require(script.Parent.Parent.DebugGate)
 local BallService = require(script.Parent.BallService)
+local CollisionService = require(script.Parent.CollisionService)
 local DummyService = require(script.Parent.DummyService)
 local OwnerService = require(script.Parent.OwnerService)
 local PlayerStateService = require(script.Parent.PlayerStateService)
@@ -338,6 +339,7 @@ local function makeRig(name: string, id: number, parent: Folder, color: Color3):
 		end
 	end
 	hrp.Anchored = true
+	CollisionService.tagModel(rig) -- T-128: "Characters" (no character-character collision; the net wall)
 	rig:SetAttribute("NetBotId", id)
 	rig:SetAttribute("NetBotAir", false)
 	rig.Parent = parent

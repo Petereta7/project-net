@@ -48,6 +48,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Court = require(ReplicatedStorage.Shared.Court)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local InputLogic = require(ReplicatedStorage.Shared.InputLogic)
@@ -104,6 +105,7 @@ local jumpBeenAirborne = false
 local diveQueuedUntil = 0 -- GameClock.localNow: Q pressed in the air dives on touchdown until then
 local diveStartClock: number? = nil -- GameClock.localNow of the running dive's start
 local diveDir = Vector3.xAxis
+local diveSide = 0 -- T-128: the court side (+1 / -1) the dive started on; its lunge stops at the net wall
 local diveSavedHipHeight = 0
 local diveLungeEnded = false
 local diveVelocity: LinearVelocity? = nil
@@ -301,6 +303,18 @@ local function stepFloat(dt: number)
 	vf.Enabled = true
 end
 
+-- T-128: the dive lunge's plane velocity, cut at the net wall (Court.lungeTowardWall): the root (the one part the wall
+-- stops, CollisionGroups) covers at most its gap to the wall this frame, so the unlimited-force lunge never drives it
+-- into the wall.
+local function lungeVelocity(root: BasePart, speed: number, dt: number): Vector2
+	local vx, vz = diveDir.X * speed, diveDir.Z * speed
+	if diveSide ~= 0 and vx * diveSide < 0 then
+		local nearest = Court.nearestRootX(root.CFrame, root.Size, diveSide)
+		vx, vz = Court.lungeTowardWall(vx, vz, diveSide, Court.wallGap(nearest, diveSide), dt)
+	end
+	return Vector2.new(vx, vz)
+end
+
 -- T-024: the LinearVelocity that drives the lunge (created once per character, disabled when not lunging).
 local function lungeConstraint(root: BasePart): LinearVelocity
 	local existing = diveVelocity
@@ -386,7 +400,8 @@ local function tryDive(h: Humanoid)
 	local pos = root.Position
 	root.CFrame = CFrame.lookAt(pos, pos + diveDir)
 	local lv = lungeConstraint(root)
-	lv.PlaneVelocity = Vector2.new(diveDir.X, diveDir.Z) * DiveMath.lungeSpeed(0)
+	diveSide = if pos.X > 0 then 1 elseif pos.X < 0 then -1 else 0
+	lv.PlaneVelocity = lungeVelocity(root, DiveMath.lungeSpeed(0), 1 / 60)
 	lv.Enabled = true
 	local diveAt = GameClock.now()
 	diveClaimedAt = diveAt
@@ -445,7 +460,7 @@ local function onActionRejected(payload: unknown)
 end
 
 -- T-024: every Heartbeat while diving. Returns true while the dive (lunge or recovery) runs.
-local function stepDive(h: Humanoid): boolean
+local function stepDive(h: Humanoid, dt: number): boolean
 	local start = diveStartClock
 	if not start then
 		return false
@@ -458,8 +473,9 @@ local function stepDive(h: Humanoid): boolean
 	end
 	if elapsed < duration then
 		local lv = diveVelocity
-		if lv then
-			lv.PlaneVelocity = Vector2.new(diveDir.X, diveDir.Z) * DiveMath.lungeSpeed(elapsed)
+		local root = h.RootPart
+		if lv and root then
+			lv.PlaneVelocity = lungeVelocity(root, DiveMath.lungeSpeed(elapsed), dt)
 		end
 	elseif not diveLungeEnded then
 		endLunge(h)
@@ -535,7 +551,7 @@ local function flushFlags()
 	end
 end
 
-local function update()
+local function update(frameDt: number?)
 	local h = humanoid
 	if not h or h.Health <= 0 or GameClock.isFrozen() then
 		return -- T-067: nothing moves during a Stillpoint freeze (FreezeController anchors the root)
@@ -543,7 +559,8 @@ local function update()
 	local stamina = predictStamina() -- R-040: every frame, so a sprint's drain is counted per frame
 	-- R-134: our own prediction reaching 0 with Shift held locks the sprint like a payload does
 	sprintLocked = Stamina.sprintLocks(sprintLocked, stamina, false, InputController:IsDown("Sprint"))
-	if stepDive(h) then
+	-- T-128: the last frame's length stands in for the next one's (the lunge's wall cut), kept in [1/240, 1/20]
+	if stepDive(h, math.clamp(frameDt or 1 / 60, 1 / 240, 1 / 20)) then
 		charging = false
 		if
 			sentSprinting

@@ -30,6 +30,7 @@ local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local BallService = require(script.Parent.BallService)
+local CollisionService = require(script.Parent.CollisionService)
 
 local FOLDER_NAME = "NetDummies"
 local BLOCK_ATTRIBUTE = "NetDummyBlock"
@@ -71,6 +72,7 @@ local function makeRig(name: string, root: CFrame, block: boolean, parent: Folde
 		end
 	end
 	hrp.Anchored = true
+	CollisionService.tagModel(rig) -- T-128: "Characters" (no character-character collision; the net wall)
 	rig:SetAttribute(BLOCK_ATTRIBUTE, block)
 	-- A standing receiver: root at floor + hip height + half the root (the root CFrame passed in has Y = 0).
 	local y = if block then root.Y else Court.FLOOR_Y + humanoid.HipHeight + hrp.Size.Y / 2

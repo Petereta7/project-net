@@ -73,6 +73,83 @@ function Court.netTopY(): number
 	return Config.Court.NetHeight
 end
 
+-- T-128: the character-only net wall's box: centre and size (X = thickness, Y = floor to top, Z = width + overhang).
+function Court.netWall(): (Vector3, Vector3)
+	local c = Config.Court
+	local w = c.NetWall
+	local top = Court.netWallTopY()
+	local size = Vector3.new(w.Thickness, top - Court.FLOOR_Y, c.Width + 2 * c.NetOverhang)
+	return Vector3.new(0, Court.FLOOR_Y + size.Y / 2, 0), size
+end
+
+-- T-128: the wall's top: net top + the running jump's full apex rise + TopMargin.
+function Court.netWallTopY(): number
+	return Court.netTopY() + Config.Jump.RunMaxHeight + Config.Court.NetWall.TopMargin
+end
+
+-- T-128: the closest a body's root comes to the net plane (|X|); bots are clamped to it.
+function Court.netClear(): number
+	return Config.Court.NetWall.BodyClear
+end
+
+-- T-128: `x` kept on side `side` (+1 / -1) at least Court.netClear() from the net plane.
+function Court.clampOwnSide(x: number, side: number): number
+	local clear = Court.netClear()
+	if x * side < clear then
+		return side * clear
+	end
+	return x
+end
+
+-- T-128 (found in Studio): a player's dive lunge is a LinearVelocity with no force limit; driven into the thin wall it
+-- punched through (or out through the floor). So the lunge itself stops at the wall: `gap` = how far the body's
+-- nearest collidable point is from the wall face on side `side` (+1 / -1; 0 = no side, unchanged), `dt` = the frame.
+-- The toward-the-net part of the plane velocity (vx, vz) is cut so the body covers at most `gap` this frame (0 once
+-- touching); along the net and away from it are unchanged.
+function Court.lungeTowardWall(
+	vx: number,
+	vz: number,
+	side: number,
+	gap: number,
+	dt: number
+): (number, number)
+	if side == 0 or dt <= 0 then
+		return vx, vz
+	end
+	local toward = -vx * side -- > 0 = toward the net plane
+	local allowed = math.max(0, gap) / dt
+	if toward > allowed then
+		return -side * allowed, vz
+	end
+	return vx, vz
+end
+
+-- T-128: the gap between a body's nearest point `nearestX` (world X of the collidable point closest to the net on side
+-- `side`) and the wall's face, less a small skin so the lunge stops just short of contact.
+Court.WALL_SKIN = 0.05
+function Court.wallGap(nearestX: number, side: number): number
+	return nearestX * side - Config.Court.NetWall.Thickness / 2 - Court.WALL_SKIN
+end
+
+-- T-128: the world X of a box's (the root's) corner nearest the net plane on side `side` (+1 / -1).
+function Court.nearestRootX(cf: CFrame, size: Vector3, side: number): number
+	local half = size / 2
+	local best = math.huge
+	local bestX = cf.Position.X
+	for _, a in { -1, 1 } do
+		for _, b in { -1, 1 } do
+			for _, c in { -1, 1 } do
+				local x = cf:PointToWorldSpace(Vector3.new(a * half.X, b * half.Y, c * half.Z)).X
+				if x * side < best then
+					best = x * side
+					bestX = x
+				end
+			end
+		end
+	end
+	return bestX
+end
+
 -- True if `pos` is outside the playable area (court plus Config.Court.OutMargin on every side).
 -- BallService uses this to end a rally when the ball flies far out (T-006).
 function Court.isOutOfBounds(pos: Vector3): boolean

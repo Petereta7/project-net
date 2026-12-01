@@ -60,7 +60,9 @@ local Tune = require("./Tune")
 local BotDriver = {}
 
 local STAND = BotBrain.STANDING_Y
-BotDriver.NET_MARGIN = 0.3 -- studs: a bot's root never comes closer than this to the net plane (never crosses)
+-- studs: a bot's root never comes closer than this to the net plane (never crosses). T-128: the net wall's body clear
+-- (Config.Court.NetWall.BodyClear), where a player's body is stopped by the wall (was 0.3).
+BotDriver.NET_MARGIN = Court.netClear()
 
 type Task = BotBrain.Task
 
@@ -254,7 +256,12 @@ function BotDriver.airRoot(
 	local t = math.clamp(tau, 0, air.landAt)
 	local off = BotDriver.airCarry(air, t)
 	local y = if tau >= air.landAt then STAND else STAND + BotBrain.rise(air.vy0, t)
-	return Vector3.new(air.start.X + off.X, y, air.start.Z + off.Z)
+	local x = air.start.X + off.X
+	if air.start.X ~= 0 then
+		-- T-128: the net wall stops the body on its own side (the take-off's side) in the air too
+		x = Court.clampOwnSide(x, if air.start.X > 0 then 1 else -1)
+	end
+	return Vector3.new(x, y, air.start.Z + off.Z)
 end
 
 export type Dive = { at: number, dir: Vector3, start: Vector3, used: boolean }
@@ -432,7 +439,7 @@ local function groundPiece(b: Body, a: Adapter, task: Task?, dv: boolean, t0: nu
 	end
 	local p = b.pos + v * dt
 	if p.X * b.side < BotDriver.NET_MARGIN then
-		p = Vector3.new(b.side * BotDriver.NET_MARGIN, p.Y, p.Z) -- bots never cross to the other court
+		p = Vector3.new(b.side * BotDriver.NET_MARGIN, p.Y, p.Z) -- bots never cross to the other court (T-128 net wall)
 		-- pinned at the net: report the speed it actually moved, not the one it asked for (a running take-off and
 		-- every view read `vel`)
 		v = Vector3.new((p.X - b.pos.X) / dt, 0, v.Z)
