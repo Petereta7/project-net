@@ -525,6 +525,9 @@ end
 
 local CHARGES = { 0, 0.5, 1 }
 BotBrain.ATTACK_STEP = 1 / 30 -- planAttack's contact-time grid (s)
+-- R-077 cleanup: the court bounds planAttack and readContact share (one copy each used to be a literal).
+BotBrain.ATTACK_SIDE_SLACK = 4 -- studs past the sideline a hitter's contact root may be
+BotBrain.SCAN_TAIL = 0.02 -- s before `untilT` where the attack / read contact scans stop
 -- T-129 / A-127: test-only switch (MatchLog.spec's R-070 contrast row). Never set by Config / Tune; read only at the
 -- stickyIntercept call site in the owner auction.
 BotBrain._noStickyForTests = false
@@ -616,8 +619,8 @@ local function attackAt(
 		return nil
 	end
 	local root = flat(ball) - facing * s.HandForward
-	local rootOk = serve or (root.X * b.side >= 0.6 and math.abs(root.X) <= Court.halfLength())
-	if rootOk and math.abs(root.Z) <= Court.halfWidth() + 4 then
+	local rootOk = serve or (root.X * b.side >= BotBrain.NET_CLEAR and math.abs(root.X) <= Court.halfLength())
+	if rootOk and math.abs(root.Z) <= Court.halfWidth() + BotBrain.ATTACK_SIDE_SLACK then
 		for _, jump in ctx.jumps do
 			local charge = jump.charge
 			local tau = contactTau(jump.vy0, jump.ta, jump.apexRise, need, ctx.w, ctx.c, minTau)
@@ -742,7 +745,7 @@ local function scanAttack(
 	local tc = now + BotLimits.reaction() + 0.2 + (phase or 0)
 	local minTau = attackMinTau(running, serve, fullSpike)
 	local ctx = attackCtx(running)
-	while tc < untilT - 0.02 do
+	while tc < untilT - BotBrain.SCAN_TAIL do
 		local plan = attackAt(b, scanBall(traj, tc), tc, now, facing, running, serve, margin, minTau, ctx)
 		if plan then
 			return plan
@@ -2356,7 +2359,7 @@ local function readScan(
 	local k = 1
 	while true do
 		local t = now + BotLimits.reaction() + k * BotBrain.READ_STEP
-		if t >= untilT - 0.02 then
+		if t >= untilT - BotBrain.SCAN_TAIL then
 			break
 		end
 		local seen: Vector3? = steps.balls[k]
@@ -2382,7 +2385,7 @@ local function readScan(
 		end
 		local inCourt = root.X * o.side >= BotBrain.NET_CLEAR
 			and math.abs(root.X) <= Court.halfLength()
-			and math.abs(root.Z) <= Court.halfWidth() + 4
+			and math.abs(root.Z) <= Court.halfWidth() + BotBrain.ATTACK_SIDE_SLACK
 		if inCourt and runY then
 			local takeoff = root - offR
 			local jumpAt = t - tauR

@@ -1756,3 +1756,16 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   (client pose only).
 - **Studio (owed, lane A, parked batch):** a diagonal Stance shuffle capture (`NetShufflePlanted` + a planted-foot world trace), plus Q-093's
   Head-top read with the animator stopped.
+
+### R-077 cleanup — FIXED: planAttack / readContact court-bound literals → shared named BotBrain constants; behaviour-neutral (Coder B)
+- **Why now:** lane B's queue (R-077 items 2 / 4, R-176 re-bench, A-130 re-run) waits on C's T-140 / T-141 default; this is R-077's
+  "cleanup some time" note, which doesn't depend on it.
+- **Code (`src/shared/BotBrain.luau` only):** `attackAt`'s net bound `root.X * side >= 0.6` → `BotBrain.NET_CLEAR` (= `Court.netClear()` =
+  `Config.Court.NetWall.BodyClear` 0.6, the bound readContact and planAttack's take-off / landing already used); the sideline slack `+ 4` in
+  attackAt and readContact → `BotBrain.ATTACK_SIDE_SLACK = 4`; the scan stop `untilT - 0.02` in scanAttack and readContact →
+  `BotBrain.SCAN_TAIL = 0.02`. The two copies now read one name each, so a later change moves both. Same numbers, no Config change.
+- **Sim hash:** `sim_sweep --matches 8 --seed0 8500 --phases 4 --same .cache/sweeps/r176base` → **SAME CHECK: IDENTICAL** (32 sets; Config hash
+  note only from T-075's pose refits, play unchanged).
+- **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (224 s; 876 run + 1545 cached = 2421; fingerprint a6a02eb1e297).
+- **Still open in R-077:** item 2 (tap-jump read) and item 4 (window-averaged readers) wait for the T-140 / T-141 default per the 12:52 line;
+  item 3 sits with T-104 part 1. No Studio.
