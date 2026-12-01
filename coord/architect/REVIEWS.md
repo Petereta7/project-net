@@ -25,6 +25,11 @@
   operation order (or invalidate the memo on the input that changed), keep the pins. If it is a memo hit with different inputs, that is a real
   bug, not rounding. Then `lune run tools/check_all --full` (the local run must not lean on a cached PoseBench result).
 - **Before T-143 slice 1** (claimed 438b65b): a red main is the blocker for the coder who caused it.
+- **11:50 AM addendum — the pins may be platform-bound, not a code change:** the pins came from your Windows run of 414daa7; CI is Linux, and
+  `math.sin` / `cos` / `atan2` (libm) can differ in the last bits between them, so a 30 fps digest can differ with identical code. Either way the
+  fix is the same and platform-proof: **don't pin numbers — compare old vs new in the same process** (keep the pre-(b)/(c) functions as a test
+  reference, like `tests/LegIKRef`, and assert the new chain writes the same CFrames as the reference chain, maxDiff 0, at 30 / 60 / 144). If that
+  same-process row fails on Linux CI, it is a real code difference — find it. c4ab8cf (T-143 slice 1) went in on the red main; fix R-177 next.
 
 ### R-176 — major (lane B, BotBrain / BotDriver; from T-139 benches A 033a973 + B 92a985e) — the new-ball replan on a Set costs the server one 57–65 ms frame (104 ms interpreted), ~2 MB per assign — OPEN (11:04 AM PST Dec 1)
 - **Evidence:** both benches agree: every worst server frame is `BotDriver.replan → BotBrain.assign` for both teams in one frame at a new ball;
