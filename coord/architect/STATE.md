@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 9:21 PM: CI red on 95b5e18 = SetterCall.spec "assign (flag 1)" row (B d628997 rebased onto T-127, captured-match dependence); B fixed it in 0ef6793 at 9:17 (CI running) → no R. Told the human to republish (game code unaffected). A claimed T-134 (B self-toss), B claimed T-096 part 3 step 2.
 - 9:15 PM: coders back (the restarts happened): **T-127 accepted + archived** (C 313ccab block hitbox), **T-128 accepted in code** (A 95b5e18 net wall + no char collision; A ran Studio rows → MCP works), **B d628997 T-096 setter-call rule** (flag 0 bit-identical; behind Bot.SetByTempo). C claimed T-130. Told the human to republish once CI on 95b5e18 is green.
 - 9:07 PM PST Nov 30 scheduled run: reviewed d812a44..1c371c0 — one code commit, A bdd58f9 **R-159** (CI green). Clone detached + shallow
   again (`checkout -B main origin/main`, `fetch --deepen=300`; the "unrelated histories" / "forced update" is the shallow stale branch, not a
