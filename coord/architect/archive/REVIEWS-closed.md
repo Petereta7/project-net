@@ -2,6 +2,50 @@
 
 > Moved verbatim from REVIEWS.md at 2:45 PM PST Nov 30 (T-123 speed-up). Read-only history: grep it for an ID.
 
+### R-157 — ✅ FIXED IN CODE @ cc5a09c (B), CLOSED 7:10 PM PST Nov 30 (scheduled run; CI green on 9bf634e, which contains it; hash 02c4fe16 unchanged) — minor (R-153 @ 9c7d950 review, Coder B; classes D exit paths / visual parity) — a bot whose dive ends after the rally is over stays 0.8 studs sunk until the next rally
+- **Problem.** R-153 puts the root at `BotBrain.diveY()` = 2.2 for the whole dive (`BotDriver.lungeRoot`, :448–451). Only a full ground step
+  stands it back up (`groundPiece` :440 `Vector3.new(p.X, STAND, p.Z)`). But `BotDriver.stepBody` skips the ground step when
+  `BotDriver.atRest(b)` (:593–606), and atRest is true whenever `b.task == nil or b.passive`. **BotService's rally-over clears every
+  `b.task` (BotService:1186–1190) but leaves `b.dive` running.** So a bot that dove for the last ball (the common case: it dove and missed,
+  the ball landed) finishes its lunge + recovery in the dive branch (:633–637, `b.dive = nil` with `b.pos.Y` still 2.2), and from the next
+  frame on atRest is true → the anchored root stays at Y 2.2 with a **standing** pose (BodyAnimator's `diveLift` only applies while diving)
+  for the whole `Practice.Interval` until the next rally's tasks move it. Players see the bot's legs 0.8 studs through the floor between
+  rallies. The same holds for `passive` (BotDebug) and a base task whose goal equals the dive's end XZ. atRest's own comment says "the
+  same result as the full step, cheaper" — that is no longer true. **This is in the 6 PM published build** (5e684e2 contains 9c7d950).
+- **Fix (small, lane B):** in the dive branch, when the dive ends, stand the body up at the same instant a player's HipHeight is restored:
+  `if not DiveMath.busy(g, dive.at) then b.dive = nil; b.pos = Vector3.new(b.pos.X, STAND, b.pos.Z) end` (after the lungeRoot line).
+  Also make `atRest` return false when `math.abs(b.pos.Y - STAND) > 1e-6` and the body isn't airborne / diving, so any future path that
+  leaves a non-standing root gets the full step. Don't touch the rally-over loop (a dive in progress keeps playing out, as for a player).
+- **Rows:** (1) BotDriver: a bot dives, its task is set to nil mid-lunge (rally over), step past `Dive.Duration + Dive.Recovery` at 30 / 60 /
+  144 fps → `b.pos.Y == 3` on the first frame after the dive and stays 3 for 2 s of atRest frames; same with `passive = true`. (2) An
+  equivalence row: for a table of body states (standing / just-ended dive / landed air), one `stepBody` through the atRest path gives the
+  same `b.pos` as the full ground step. (3) Mutation: without the stand-up line, row 1 reads 2.2. Sweep: say whether the 60 × set hash
+  moved from **02c4fe16** (it may not: MatchSim resets positions between rallies — if it moved, the usual paired table).
+- **Status:** OPEN — lane B, before the T-096 part 3 kill table (≤ 30 min). Studio look owed (lane A, with R-153's): a bot that dives on the
+  last ball stands at floor height through the dead-ball pause.
+- **Verified 7:10 PM (scheduled run):** cc5a09c does both halves exactly as specified — `b.pos` snaps to STAND on the frame `DiveMath.busy` turns
+  false (BotDriver :640–643), and `atRest` refuses a root off STAND by > 1e-6 (:599–601) after the air / dive / press guards, so no other path can
+  park a lowered root. Rows at 30 / 60 / 144 fps (task cleared and passive mid-lunge), the atRest equivalence table, 2 mutations; 60 × set × 4
+  hash 02c4fe16 unchanged (MatchSim resets roots between rallies, as predicted). **CLOSED.** Studio look still owed (lane A batch).
+
+### R-155 — ✅ FIXED IN CODE @ 7095d04 (A), CLOSED 7:10 PM PST Nov 30 (scheduled run; CI green on 9bf634e; map unchanged, check-only; 8 × 4 `--same` IDENTICAL, 02c4fe16 stands) — minor (from C's Q-071 run; T-092 slice 2 / R-152 map vs MatchSim) — a receive pick touched no defender box (miss ≤ 0.02 studs)
+- **Seen:** CRN on, board 0, phase 0, seed 8522, rally 40: MatchSim invariant `blue (receive) pick (16.50, 0.00, 16.00) touched no defender
+  box (nearest box miss <= 0.02 studs)`. Repro on any clone: `lune run tools/match_record <dir> 1 8522 set 60 1 6 0 crn=1`. CRN-off sweeps
+  have 0 failures, so the default hash is unaffected; CRN only changes which draws reach the edge.
+- **Likely cause:** the Stillpoint map's pick cell and `pickContacts`' box test disagree at the box surface (a float tolerance edge),
+  possibly in the new diver path (live dive box / lowered root, 84f1f41).
+- **Fix:** find which box the map believed covered the pick and why the contact test misses it by ≤ 0.02; make both use the same
+  geometry + one shared epsilon (or have the map shrink by that epsilon so every blue cell is a guaranteed touch). Row: seed 8522 crn=1
+  passes the invariant; a table row with a pick exactly on each box face. Default hash should stay **02c4fe16** (B's R-153 @ 9c7d950 moved it from 28586d40; say so if it moves).
+- **Status:** OPEN — lane A, after the ShardTimes refresh. No Studio.
+- **Verified 7:10 PM (scheduled run):** 7095d04 found the real cause (not geometry, not the diver path): the map's finest piece is a plain chord
+  whose sag bound is ≈ 2e-4, so it can call a touch where the arc misses by < 2e-5. Fix = one shared `StillpointMath.EDGE_TOLERANCE` 0.001
+  (5× that sag) used only by MatchSim's pick check: a blue miss ≤ edge (block: safety + edge) is a graze, a red pick counts as touched only past
+  the band (`pickContacts` passes −edge as the sweep tolerance → radius `Ball.Diameter / 2 − 0.001`, valid), NEAR_STEPS starts at the edge.
+  The map and the game are unchanged (no src reader besides the constant). Rows: per-face bisection on all six receive faces, Checks.pick
+  table, sag bound < edge / 2; mutations (edge 0, pre-fix MatchSim) red on 5 of 6 faces. Seed 8522 crn=1 on 9a78ca5 runs clean. **CLOSED.**
+  Nit (not raised): the constant lives in src/shared but only tests read it — fine as documentation of the map's precision.
+
 ### R-158 — ✅ FIXED @ e2dc63c (A), CLOSED 6:51 PM PST Nov 30 (CI green again on 9bf634e) — BLOCKER (red CI on main, 5b78ee4 T-123 part 3 slice 0c, Coder C) — `SimCache.spec` "T-123 0c: end to end" fails on Linux CI
 - **CI:** run 46561121672, job `checks`: `FAIL T-123 0c: end to end — miss + register, hit + check + pointer (--against / --same), corrupted log
   -> dropped` → `Not a directory (os error 20)` at `tests/SimCache.spec.luau:357`. 2013 passed, 1 failed. It passed on the Windows PC.

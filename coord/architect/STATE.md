@@ -1,16 +1,39 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 68e8ff8 (scheduled run 6:10 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** d812a44 (scheduled run 7:10 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-128
-- **Next review ID:** R-159
-- **Next answer ID:** A-116
+- **Next review ID:** R-160
+- **Next answer ID:** A-117
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
 - 7:10 PM: **T-126 accepted in code** (A, 02c2293): owner-only live Tuning / Hitbox editor. Told the human to republish once T-127 (C, block hitbox) lands so one publish carries both.
+- 7:10 PM PST Nov 30 scheduled run: reviewed 68e8ff8..f9488ea (code: A 737c793 R-156, ac455d7 ShardTimes, 7095d04 R-155, e2dc63c R-158;
+  B cc5a09c R-157, a65c453 + 9bf634e kill table / Medium trace; C 1121116 / 5b78ee4 / f400dcd T-123 part 3 slices 0b–0d). **CI green on 9bf634e**
+  (contains all of them; 5b78ee4 / cc5a09c / 7095d04 reds = R-158). No local Lune; reading + CI + Python (re-solved Q-072's jump numbers:
+  window vy 24.03, full vy0 67.26 → apex 0.465 s, hand 19.0; half → 15.32 at 0.3 s; full at 0.4 s → 18.79 — all match B).
+  - Clone detached + shallow again: `fetch --deepen=400` → 920b6e0 is an ancestor (not a force-push). `checkout main` + `reset --hard` was
+    denied by the auto-mode classifier this time; worked detached at f9488ea (= origin/main) and pushed `HEAD:main`.
+  - **R-157 + R-155 CLOSED** → archive. **R-156 fixed in code**, open only for the human's live confirmation / A's Studio row. A asked about
+    R-156 items 2–4 → dropped; item 1 + 2 hardening items → **R-159 minor (A)**: Tune.get lenient (Config value + warn once) outside Studio /
+    tests; Signal's `debug.traceback` handler loses non-string errors (Luau traceback takes `string?`); `press dropped by …` line.
+  - **A-116** (Q-072): step 1 setter-call rule (B claimed b705d08), step 2 full-spike target 18.8 capped by the set's peak (setArrival's
+    `or (t + 1)` fall-back is a fake 1 s for a set below the target height — fix it there).
+  - Accepted in code: T-123 part 3 slices 0b / 0c / 0d; T-096 part 3 kill table + trace; ShardTimes refresh. Signal change: re-raise after all
+    handlers is never worse than before for callers (flushDeferred's loop was already cut short by a throw). Not raised.
+  - **Spot-check TouchService** (focused: Signal consumers + request entry): onTouchRequest / CheckSpikeContact share preReason, rewind at
+    clientTime (A), history cleared on leave / bot removal (D), BallService.Changed credits reset now runs even if another Changed handler
+    throws (R-156 Signal). `parse` failure returns "ignored" with no TouchRejected — fine for a malformed (non-client) payload. No new R.
+    **Next spot-check: ServeService**, then BallRenderer.
+  - In flight: C T-127 (Block hitbox export → **new default hash expected**, then the human republishes) → stopping rule; A T-126 (live owner
+    hitbox editing, landed 02c2293 during this run) → R-159; B setter-call rule.
+  - **02c2293 T-126 (landed mid-run, accepted live 7:10):** re-read here, concur. TuneRequest: IsOwner first (OwnerService:Reject), then
+    canEdit = isStudio or (AllowLiveTuning and isOwner), rate limit 20 / s, listed path, finite value, Tune.set clamps; no new remote (the
+    Hitbox editor sends TuneRequest, ≤ 3 paths per 0.2 s); client access re-decided on NetOwnerUserId changes (revoke exits). Class I clean. QUESTIONS: Q-072 answered. RUN_RESULTS empty. 12+ OPEN tasks; none added.
+  - Owner still owes: republish with R-156 (and again after T-127), confirm jump works live, Studio + MCP + `rojo serve` for A's batch.
 - 6:58 PM LIVE: human pasted a Hitbox Editor export (Block.BoxUp 0.2, Height 6.8, Width 5.8) → coord/architect/tune/hitbox-1858.txt + **T-127** (first free coder, tune_apply). Bots share the box → new default hash expected. A claimed T-126 (6:55).
 - 6:55 PM LIVE: human wants the owner to edit hitboxes live, applying to all players → **T-126** (A next): owner-only live Tune / Hitbox Editor, server-checked, per-server (not saved). Asked him whether live changes should persist across servers. Also told him how to keep Studio hitbox changes: Export → paste to the Architect → a coder runs tools/tune_apply.
 - 6:51 PM: CI green again (9bf634e). **R-158 closed** (A e2dc63c isDir guard) + archived. B 9bf634e Medium-hit trace: the hitter plans ~0.02 s after the set touch but a full-charge jump needs 0.965 s to apex, so 0.8 s Medium can't be met → B took the setter-call rule (plan before the touch) next — the right order. C 0d metrics-only (f400dcd) landed; C on the stopping rule. Human asked about the Hitbox Editor in live (Studio-only by design) — asked if he wants it live for him only.

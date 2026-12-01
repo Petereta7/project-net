@@ -6,8 +6,37 @@
 > Only open items stay here. Grep the archive for an ID a task or answer cites; don't read it whole.
 > **Owed Studio rows from archived reviews (lane A, one batched session when Studio MCP is connected):** R-143 bot palm ball, R-146 net knock at
 > lag 0.1, R-140 same-frame Block / receive, R-060 HUD bar after a receive, R-032 optional dive-end set, R-035 lag-0.1 toss rows, R-122 foot-fault
-> under lag; plus R-038's Pass (lag 0.1 + 2 clients), T-117 part 2's 20 rallies, T-122's owner rows + window captures. Live confirmation still
+> under lag, R-153 / R-157 bot dive root (stands at floor height after a rally-ending dive), R-154 deferred Jump release; plus R-038's Pass (lag 0.1 + 2 clients), T-117 part 2's 20 rallies, T-122's owner rows + window captures. Live confirmation still
 > owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
+
+### R-159 — minor (R-156 @ 737c793 review, Coder A; classes C feedback / D exit paths) — one unlisted tuning path still takes the whole client down, and a dropped press leaves no trace
+- **Problem 1 (the R-156 class, defence in depth).** `Tune.get` (src/shared/Tune.luau, the `defaults[path] == nil` branch) still `error`s on a path missing from TuneList.
+  The new TuneList.spec lint catches every **literal** path, but not a computed one (`Tune.get("Set.Tempo" .. name)` style, or a future
+  `Tune.get(path)` helper), and the cost of a miss is what the human just saw: an error every frame in a RenderStepped / Changed handler, in
+  the published game, for every player.
+- **Problem 2 (Signal handler).** `Signal:Fire` uses `debug.traceback` as the xpcall handler (Signal.luau :76). Luau's
+  `debug.traceback(message: string?, level: number?)` reads its message with `luaL_optstring`, so a handler that errors with a **non-string**
+  value (a table / Instance; `HitboxEditorController.luau:747 error(err)` re-raises whatever it caught) makes the error handler itself fail:
+  the original value is replaced by an "error in error handling" message. Small, but it is the path every live error now takes.
+- **Problem 3 (R-156 item 1, kept).** When a real press is dropped by a gate (`locked`, `typing`, `coreMenu`, `menu:<owners>`, `frozen`),
+  nothing says so. R-156 took a live session, a Studio session and the human's Roblox log folder to find; a one-line reason would have
+  narrowed it in the first message.
+- **Fix:**
+  1. `Tune.get` on an unlisted path: if the path resolves to a number in Config (same lookup TuneList's `add` uses for its default), return
+     that value and `warn` **once per path** (`[NET] Tune.get: <path> is not in TuneList (using Config)`), **unless strict**. Strict = Lune
+     (tests/run sets `Tune.setStrict(true)` before any spec) and Studio (`RunService:IsStudio()`), where it keeps erroring exactly as today.
+     A path that is not in Config either (a typo) errors in every mode.
+  2. Signal: replace the handler with `function(e) return if type(e) == "string" then debug.traceback(e, 2) else e end` so a non-string
+     error value is re-raised unchanged (and a string still carries its traceback).
+  3. InputController: a pure `InputGate.dropReason(state) → string?` (reuse what `passes` already computes) and, when a **real** (not
+     forced / not injected) press of Jump / Dive / ShiftLock / PrimaryHit / Set / Block is dropped, `print` `[NET] press dropped: <action> by
+     <reason>` once per (action, reason) change, plus `coreMenu=<GuiService.MenuIsOpen>` in the line when the reason is coreMenu (the docs
+     fact-check under R-156 says the polled property is broader than the Esc menu). Frozen drops are by design: print them only once per freeze.
+- **Rows:** Tune: lenient unlisted-in-Config → Config value + exactly 1 warn over 3 calls; strict → error; typo path → error in both. Signal:
+  a handler `error({code = 1})` → Fire re-raises the same table (rawequal), later handlers still ran. InputGate.dropReason table: each gate
+  alone, two at once (first in the documented order), none → nil; the print fires once per change (mutation: print every press → row red).
+- **Status:** OPEN — lane A next, offline (≈ 30 min; T-126 is in at 02c2293). No sim hash change expected (say so). Studio row with the
+  R-156 one: Play Solo, open the Owner window and press Space → one `press dropped: Jump by menu:Owner` line, close it → Space jumps.
 
 ### R-156 — BLOCKER (LIVE, human 6:05 PM PST Nov 30, first game on the 6 PM publish ≈ 5e684e2): "it's not letting me jump or dive, just run … or be shift locked"
 - **Symptom:** in the published game the human can run (Roblox's own WASD) but Jump (Space), Dive (Q) and the shift-lock toggle (Left Ctrl) do
@@ -70,41 +99,16 @@
   (the one DevForum bug is the reverse: a visible report menu with MenuIsOpen false), so **still print the value in the diagnostics line**
   (`coreMenu=<MenuIsOpen> escFlag=<event flag>`) so the next live session proves which gate it was. Initialise the event flag to false at
   Start (a client that joins with the menu open just gets one press through, harmless) and clear it on CharacterAdded too (class D).
-- **Status:** OPEN — **BLOCKER, lane A NEXT** (before R-155; finish the ShardTimes unit if it's already committed-ready, else park it).
-  The human republishes once it's in; tell him in STATUS-A + HUMAN.md.
-
-### R-157 — minor (R-153 @ 9c7d950 review, Coder B; classes D exit paths / visual parity) — a bot whose dive ends after the rally is over stays 0.8 studs sunk until the next rally
-- **Problem.** R-153 puts the root at `BotBrain.diveY()` = 2.2 for the whole dive (`BotDriver.lungeRoot`, :448–451). Only a full ground step
-  stands it back up (`groundPiece` :440 `Vector3.new(p.X, STAND, p.Z)`). But `BotDriver.stepBody` skips the ground step when
-  `BotDriver.atRest(b)` (:593–606), and atRest is true whenever `b.task == nil or b.passive`. **BotService's rally-over clears every
-  `b.task` (BotService:1186–1190) but leaves `b.dive` running.** So a bot that dove for the last ball (the common case: it dove and missed,
-  the ball landed) finishes its lunge + recovery in the dive branch (:633–637, `b.dive = nil` with `b.pos.Y` still 2.2), and from the next
-  frame on atRest is true → the anchored root stays at Y 2.2 with a **standing** pose (BodyAnimator's `diveLift` only applies while diving)
-  for the whole `Practice.Interval` until the next rally's tasks move it. Players see the bot's legs 0.8 studs through the floor between
-  rallies. The same holds for `passive` (BotDebug) and a base task whose goal equals the dive's end XZ. atRest's own comment says "the
-  same result as the full step, cheaper" — that is no longer true. **This is in the 6 PM published build** (5e684e2 contains 9c7d950).
-- **Fix (small, lane B):** in the dive branch, when the dive ends, stand the body up at the same instant a player's HipHeight is restored:
-  `if not DiveMath.busy(g, dive.at) then b.dive = nil; b.pos = Vector3.new(b.pos.X, STAND, b.pos.Z) end` (after the lungeRoot line).
-  Also make `atRest` return false when `math.abs(b.pos.Y - STAND) > 1e-6` and the body isn't airborne / diving, so any future path that
-  leaves a non-standing root gets the full step. Don't touch the rally-over loop (a dive in progress keeps playing out, as for a player).
-- **Rows:** (1) BotDriver: a bot dives, its task is set to nil mid-lunge (rally over), step past `Dive.Duration + Dive.Recovery` at 30 / 60 /
-  144 fps → `b.pos.Y == 3` on the first frame after the dive and stays 3 for 2 s of atRest frames; same with `passive = true`. (2) An
-  equivalence row: for a table of body states (standing / just-ended dive / landed air), one `stepBody` through the atRest path gives the
-  same `b.pos` as the full ground step. (3) Mutation: without the stand-up line, row 1 reads 2.2. Sweep: say whether the 60 × set hash
-  moved from **02c4fe16** (it may not: MatchSim resets positions between rallies — if it moved, the usual paired table).
-- **Status:** OPEN — lane B, before the T-096 part 3 kill table (≤ 30 min). Studio look owed (lane A, with R-153's): a bot that dives on the
-  last ball stands at floor height through the dead-ball pause.
-
-### R-155 — minor (from C's Q-071 run; T-092 slice 2 / R-152 map vs MatchSim) — a receive pick touched no defender box (miss ≤ 0.02 studs)
-- **Seen:** CRN on, board 0, phase 0, seed 8522, rally 40: MatchSim invariant `blue (receive) pick (16.50, 0.00, 16.00) touched no defender
-  box (nearest box miss <= 0.02 studs)`. Repro on any clone: `lune run tools/match_record <dir> 1 8522 set 60 1 6 0 crn=1`. CRN-off sweeps
-  have 0 failures, so the default hash is unaffected; CRN only changes which draws reach the edge.
-- **Likely cause:** the Stillpoint map's pick cell and `pickContacts`' box test disagree at the box surface (a float tolerance edge),
-  possibly in the new diver path (live dive box / lowered root, 84f1f41).
-- **Fix:** find which box the map believed covered the pick and why the contact test misses it by ≤ 0.02; make both use the same
-  geometry + one shared epsilon (or have the map shrink by that epsilon so every blue cell is a guaranteed touch). Row: seed 8522 crn=1
-  passes the invariant; a table row with a pick exactly on each box face. Default hash should stay **02c4fe16** (B's R-153 @ 9c7d950 moved it from 28586d40; say so if it moves).
-- **Status:** OPEN — lane A, after the ShardTimes refresh. No Studio.
+- **Status:** **FIXED IN CODE @ 737c793 (A), verified 7:10 PM PST Nov 30 (scheduled run; CI green on 737c793 and on 9bf634e).** Was: OPEN —
+  BLOCKER, lane A next. Verified: `Serve.TossEchoTimeout` listed (0.5–1.5, floor = ServeService's 0.5 s toss rate limit = 2 × Net.MaxRewind;
+  Config 0.5); TuneList.spec scans every literal `Tune.get("…")` under src/ (> 100, 0 unlisted; mutation red); `Signal:Fire` runs every
+  handler under xpcall and re-raises the first error after the last one — strictly better than before for every caller (a caller that
+  relied on Fire raising still sees it; a caller whose code after Fire was skipped by an error is skipped the same as before). **Stays OPEN
+  only for the live confirmation:** close when the human says jump / dive / shift lock work after his republish, or when A's Studio row
+  (Play Solo: Space jumps, Q dives, Ctrl toggles shift lock, Output has no `Tune.get` error) passes — whichever comes first.
+  **A's question (STATUS-A, "R-156's other items"):** items 2 (menu-owner heal), 3 (MenuOpened event flag) and 4 (typing timeout) are
+  **dropped** — they were guesses and none was the cause. Item 1 (the "press dropped by …" line) is kept, with two hardening items, as
+  **R-159** (minor). Item 3 comes back only if R-159's line shows a live press dropped with `coreMenu` while no Esc menu is shown.
 
 ### R-077 — minor (R-075 @ 5eb4d71, Coder B) — the visible-state read is late on hurried (tap-jump) hitters, and the readers don't use the window yet
 - **Status:** OPEN — **Coder B, with T-100** (read quality is T-100's job; no churn before the T-099 part 1 baseline). Item 3 goes with

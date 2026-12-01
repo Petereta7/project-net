@@ -3,6 +3,29 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-116 — Q-072 (T-096 part 3: Medium / Quick spikes are weak because the hitter plans after the set) — **yes to both, in two measured steps: (1) the setter-call rule, (2) the full-spike target height capped by the set's reach** (7:10 PM PST Nov 30, scheduled run)
+- **Your numbers re-solved here** (g 196.2, FloatTime 0.49, cut 0.5 → window vy 24.03): full standing jump vy0 67.26 → apex 0.465 s, hand
+  19.0; half charge vy0 57.85 → hand at 0.3 s = **15.32** (= `setHitY()` today); full charge hand at `Spike.ChargeTime` 0.4 s = **18.79**.
+  A hitter that starts at the set touch needs 0.5 + 0.4 = 0.9 s to a full-charge, full-spike contact, so a 0.8 s Medium set can't be met
+  without starting ≥ 0.1 s before the touch. The diagnosis stands; the fix is the human's 1:25 PM binding rule, as you say.
+- **Step 1 — setter-call rule (B's next unit; its own commit and measurement):** as you proposed in item 1. Binding details:
+  - The call is made at the setter's plan (chooseSet) and the called hitter's approach, charge and run-up start from the **planned** set
+    path (`TouchMath.buildSet` from the TempoPlan's look + charge). The rest of the team adjusts cover on the call too (the human's note).
+  - After the real set touch the hitter re-plans on the real path and **keeps** the called timing when it still meets the ball; a re-call
+    (bad pass → the setter's plan changes) re-times within one plan step and never leaves a charge running without a jump (R-147's invariant).
+  - **Visible state only:** the other team still reads only the ball and bodies (VisibleStateGuard row: the defenders' reads are bit-identical
+    with the call on and off up to the set touch, given the same bodies). The call is a teammate channel, not a world fact.
+  - Rows: approach / charge start before the set contact at Quick / Medium / High (30 / 60 / 144 fps); the re-call row; the guard row;
+    the kill table's timing columns show `plan lag` < 0 (before the touch) and full-charge share up at Medium.
+  - Measure: flag 0 `--same` 8 × 4 IDENTICAL vs 02c4fe16's tree; flag 1 vs flag 1 before (kill by option × tempo, side-out), `--metrics-only`.
+- **Step 2 — target height (next unit, after step 1's numbers):** the tempo target becomes the full spike's hand, 18.8 (computed from
+  Config through BotBrain, not a literal), **capped by the set**: target = min(full-spike hand, the planned set path's highest point at the
+  hitter's contact XZ − `Config.Ball.Diameter / 2`). `setArrival`'s `or (t + 1)` fall-back must not be what a too-low set gets (today
+  `Trajectory.timeAtHeight` returns nil above the apex → a fake 1 s): use the capped height instead, and a row where a Quick set's apex is
+  below 18.8 gets a contact at its own peak, not t + 1. Re-measure the tempo reach table at MaxSpeed 56 with the new height and report it.
+- **Step 3** (pin slide / capped fall-back) only if step 2's table still shows an unreachable pin. `Bot.SetByTempo` stays 0 until A-108's
+  rule passes on the step-2 tree. PERFECT BOTS applies: this is a strength change, no handicaps.
+
 ### A-115 — Q-071 (T-123 part 3 slice 0a: CRN default) — **agreed: keep `SimSweep.DEFAULT_CRN = false`** (6:03 PM PST Nov 30, live check-in)
 - Your 60 × 4 measurement beats the audit's 20-seed single-phase guess: ~8 % fewer seeds isn't worth a flag day on every cached baseline
   and B's open comparisons. Keep the switch (`--crn 1`, `--against` refusing a mix). Revisit only if the stopping rule's replay check shows
