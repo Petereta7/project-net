@@ -1065,27 +1065,49 @@ function PoseMath.legVector(
 	return rootRot * (h * (Vector3.new(0, -thigh, 0) + k * Vector3.new(0, -shin, 0)))
 end
 
-local function det3(m: { { number } }): number
-	return m[1][1] * (m[2][2] * m[3][3] - m[2][3] * m[3][2])
-		- m[1][2] * (m[2][1] * m[3][3] - m[2][3] * m[3][1])
-		+ m[1][3] * (m[2][1] * m[3][2] - m[2][2] * m[3][1])
+-- 3x3 determinant of the rows (a, b, c), (d, e, f), (g, h, i). T-139 step 2 (a): plain numbers, no matrix tables
+-- (legIK ran ~30 tables per Gauss-Newton step); the operation order is the old table version's, so results are
+-- bit-identical.
+local function det3(
+	a: number,
+	b: number,
+	c: number,
+	d: number,
+	e: number,
+	f: number,
+	g: number,
+	h: number,
+	i: number
+): number
+	return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
 end
 
--- 3x3 linear solve (Cramer); nil when singular.
-local function solve3(a: { { number } }, b: { number }): { number }?
-	local d = det3(a)
-	if math.abs(d) < 1e-12 then
-		return nil
-	end
-	local x = {}
-	for col = 1, 3 do
-		local m = { table.clone(a[1]), table.clone(a[2]), table.clone(a[3]) }
-		for row = 1, 3 do
-			m[row][col] = b[row]
-		end
-		x[col] = det3(m) / d
-	end
-	return x
+local HIP_NAME = { Left = "LeftHip", Right = "RightHip" }
+local KNEE_NAME = { Left = "LeftKnee", Right = "RightKnee" }
+
+-- legVector for a hip (pitch, roll, yaw) and knee pitch given as numbers (T-139 step 2 (a): no JointPose tables).
+-- Same CFrame chain as toCFrame (yaw-roll-pitch with the side signs; the knee's roll / yaw are 0), so it is
+-- bit-identical to legVector on { pitch, roll, yaw } / { pitch }.
+local function legAt(
+	hipRoll: number,
+	hipYaw: number,
+	kneeRoll: number,
+	kneeYaw: number,
+	rootRot: CFrame,
+	pitch: number,
+	roll: number,
+	yaw: number,
+	kneePitch: number,
+	thigh: number,
+	shin: number
+): Vector3
+	local h = CFrame.Angles(math.rad(pitch), 0, 0)
+		* CFrame.Angles(0, 0, math.rad(roll * hipRoll))
+		* CFrame.Angles(0, math.rad(yaw * hipYaw), 0)
+	local k = CFrame.Angles(math.rad(kneePitch), 0, 0)
+		* CFrame.Angles(0, 0, math.rad(0 * kneeRoll))
+		* CFrame.Angles(0, math.rad(0 * kneeYaw), 0)
+	return rootRot * (h * (Vector3.new(0, -thigh, 0) + k * Vector3.new(0, -shin, 0)))
 end
 
 -- R-020: two-link leg IK. Hip pitch / roll and knee pitch (degrees; the hold's hip yaw is kept) that put the ankle at
@@ -1101,61 +1123,55 @@ function PoseMath.legIK(
 	shin: number,
 	target: Vector3
 ): (number, number, number)
-	local hipLimit, kneeLimit = PoseMath.Limits[side .. "Hip"], PoseMath.Limits[side .. "Knee"]
-	local mins =
-		{ (hipLimit.pitch :: Range).min, (hipLimit.roll :: Range).min, (kneeLimit.pitch :: Range).min }
-	local maxs =
-		{ (hipLimit.pitch :: Range).max, (hipLimit.roll :: Range).max, (kneeLimit.pitch :: Range).max }
-	local yaw = hip.yaw
+	-- T-139 step 2 (a): no tables per call or per step (the angles, limits, Jacobian and Cramer minors are locals);
+	-- every value is computed in the old order, so the result is bit-identical (tests/PoseMath.spec legIK row).
+	local hipName, kneeName = HIP_NAME[side], KNEE_NAME[side]
+	local hipLimit, kneeLimit = PoseMath.Limits[hipName], PoseMath.Limits[kneeName]
+	local min1, min2, min3 =
+		(hipLimit.pitch :: Range).min, (hipLimit.roll :: Range).min, (kneeLimit.pitch :: Range).min
+	local max1, max2, max3 =
+		(hipLimit.pitch :: Range).max, (hipLimit.roll :: Range).max, (kneeLimit.pitch :: Range).max
+	local hipRoll, hipYaw = sideSigns(hipName)
+	local kneeRoll, kneeYaw = sideSigns(kneeName)
+	local yaw = hip.yaw or 0
 	local base = PoseMath.legVector(side, rootRot, hip, knee, thigh, shin)
 	local miss = rootRot:VectorToObjectSpace(target - base)
 	local outward = if side == "Left" then -1 else 1
 	local gp, gr = PoseMath.lockHip(-miss.Z, miss.X * outward, math.max(base.Magnitude, 0.1))
-	local x = {
-		math.clamp((hip.pitch or 0) + gp, mins[1], maxs[1]),
-		math.clamp((hip.roll or 0) + gr, mins[2], maxs[2]),
-		math.clamp(knee.pitch or 0, mins[3], maxs[3]),
-	}
-	local function at(v: { number }): Vector3
-		return PoseMath.legVector(
-			side,
-			rootRot,
-			{ pitch = v[1], roll = v[2], yaw = yaw },
-			{ pitch = v[3] },
-			thigh,
-			shin
-		)
-	end
+	local x1 = math.clamp((hip.pitch or 0) + gp, min1, max1)
+	local x2 = math.clamp((hip.roll or 0) + gr, min2, max2)
+	local x3 = math.clamp(knee.pitch or 0, min3, max3)
 	local h = 0.25 -- degrees, finite-difference step
 	for _ = 1, 8 do
-		local p = at(x)
+		local p = legAt(hipRoll, hipYaw, kneeRoll, kneeYaw, rootRot, x1, x2, yaw, x3, thigh, shin)
 		local res = target - p
 		if res.Magnitude < 1e-5 then
 			break
 		end
-		local cols = {}
-		for i = 1, 3 do
-			local v = table.clone(x)
-			v[i] += h
-			cols[i] = (at(v) - p) / h
-		end
-		local jtj = { { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } }
-		local jtr = { 0, 0, 0 }
-		for i = 1, 3 do
-			for j = 1, 3 do
-				jtj[i][j] = cols[i]:Dot(cols[j]) + (if i == j then 1e-6 else 0)
-			end
-			jtr[i] = cols[i]:Dot(res)
-		end
-		local dx = solve3(jtj, jtr)
-		if not dx then
+		local c1 = (legAt(hipRoll, hipYaw, kneeRoll, kneeYaw, rootRot, x1 + h, x2, yaw, x3, thigh, shin) - p)
+			/ h
+		local c2 = (legAt(hipRoll, hipYaw, kneeRoll, kneeYaw, rootRot, x1, x2 + h, yaw, x3, thigh, shin) - p)
+			/ h
+		local c3 = (legAt(hipRoll, hipYaw, kneeRoll, kneeYaw, rootRot, x1, x2, yaw, x3 + h, thigh, shin) - p)
+			/ h
+		-- J^T J (+ 1e-6 on the diagonal; the old version added 0 off it) and J^T r
+		local a11, a12, a13 = c1:Dot(c1) + 1e-6, c1:Dot(c2) + 0, c1:Dot(c3) + 0
+		local a21, a22, a23 = c2:Dot(c1) + 0, c2:Dot(c2) + 1e-6, c2:Dot(c3) + 0
+		local a31, a32, a33 = c3:Dot(c1) + 0, c3:Dot(c2) + 0, c3:Dot(c3) + 1e-6
+		local b1, b2, b3 = c1:Dot(res), c2:Dot(res), c3:Dot(res)
+		-- 3x3 solve by Cramer; stop when singular
+		local d = det3(a11, a12, a13, a21, a22, a23, a31, a32, a33)
+		if math.abs(d) < 1e-12 then
 			break
 		end
-		for i = 1, 3 do
-			x[i] = math.clamp(x[i] + math.clamp(dx[i], -30, 30), mins[i], maxs[i])
-		end
+		local dx1 = det3(b1, a12, a13, b2, a22, a23, b3, a32, a33) / d
+		local dx2 = det3(a11, b1, a13, a21, b2, a23, a31, b3, a33) / d
+		local dx3 = det3(a11, a12, b1, a21, a22, b2, a31, a32, b3) / d
+		x1 = math.clamp(x1 + math.clamp(dx1, -30, 30), min1, max1)
+		x2 = math.clamp(x2 + math.clamp(dx2, -30, 30), min2, max2)
+		x3 = math.clamp(x3 + math.clamp(dx3, -30, 30), min3, max3)
 	end
-	return x[1], x[2], x[3]
+	return x1, x2, x3
 end
 
 -- R-020: a leg's stance share of the cycle for a move direction (StanceFraction at |right| 0, SideStanceFraction at 1).

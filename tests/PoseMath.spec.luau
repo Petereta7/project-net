@@ -737,6 +737,67 @@ return function(test)
 		end
 	end)
 
+	-- T-139 step 2 (a): the table-free legIK returns exactly (==, not near) what the old table version did, over both
+	-- sides, tilted / turned roots, held hip yaw (and none), bent / straight knees, in-range, out-of-reach and
+	-- limit-hitting targets. Mutation: the reference with a 1.1e-6 damping differs somewhere on the same grid.
+	test(
+		"T-139 legIK: bit-identical to the pre-step-2 table version (and the grid catches a 1.1e-6 damping)",
+		function()
+			local LegIKRef = require("./LegIKRef")
+			local holds = {
+				PoseMath.expand(Config.Anim.Poses.Stance),
+				PoseMath.expand(Config.Anim.Poses.Ready),
+				{
+					LeftHip = { pitch = 0, roll = 0 },
+					LeftKnee = { pitch = 0 },
+					RightHip = { pitch = 0, roll = 0 },
+					RightKnee = { pitch = 0 },
+				},
+			}
+			local rots = {
+				CFrame.identity,
+				CFrame.Angles(math.rad(12), 0, 0),
+				CFrame.Angles(math.rad(-8), math.rad(25), math.rad(5)),
+			}
+			local deltas = {
+				Vector3.zero,
+				Vector3.new(0, 0, -0.2),
+				Vector3.new(0.15, 0.05, 0.3),
+				Vector3.new(-0.4, 0.3, -0.6),
+				Vector3.new(0, 0.9, 0),
+				Vector3.new(1.5, -0.5, 1.5),
+			}
+			local n, mutated = 0, 0
+			for hi, hold in holds do
+				for ri, rot in rots do
+					for _, side in { "Left", "Right" } do
+						local hip, knee = hold[side .. "Hip"], hold[side .. "Knee"]
+						local base = PoseMath.legVector(side, rot, hip, knee, THIGH, SHIN)
+						local targets = table.clone(deltas)
+						table.insert(targets, base * 2) -- out of reach: ends straight / at a limit
+						for di, d in targets do
+							local target = if di == #targets then d else base + d
+							local a1, a2, a3 = PoseMath.legIK(side, rot, hip, knee, THIGH, SHIN, target)
+							local r1, r2, r3 = LegIKRef.legIK(side, rot, hip, knee, THIGH, SHIN, target)
+							local where = `hold {hi} rot {ri} {side} target {di}`
+							expect.equal(a1, r1, where .. " hip pitch")
+							expect.equal(a2, r2, where .. " hip roll")
+							expect.equal(a3, r3, where .. " knee pitch")
+							n += 1
+							local m1, m2, m3 =
+								LegIKRef.legIK(side, rot, hip, knee, THIGH, SHIN, target, 1.1e-6)
+							if m1 ~= a1 or m2 ~= a2 or m3 ~= a3 then
+								mutated += 1
+							end
+						end
+					end
+				end
+			end
+			expect.equal(n, 3 * 3 * 2 * 7, "cases")
+			expect.truthy(mutated > 0, `a 1.1e-6 damping changes some case (changed {mutated} of {n})`)
+		end
+	)
+
 	test("R-020 shuffle: a planted foot keeps its world point over a stance phase at 9.6 studs/s", function()
 		for _, dir in { { 1, 0, "Z" }, { 0, 1, "X" }, { -1, 0, "Z" }, { 0, -1, "X" } } do
 			local frames = runShuffle("Ready", dir[1], dir[2], 9.6, 240)

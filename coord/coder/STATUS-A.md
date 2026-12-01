@@ -2862,3 +2862,29 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - Studio's copy was the cc95229 editor: Rojo is running but not syncing the later behaviour-neutral PerfProbe wraps (71e387a) into this Studio. The screenshots are unaffected.
 - No code change; `lune run tools/check_all`: PASS all 6 checks (32 s; affected 4 of 222 specs; test_all 2361 = 58 passed + 2297 cached + 6 unaffected; rojo ok).
 - **Next for A:** T-139 suspect 1 step 2 (BodyAnimator / PoseMath pooling against the PoseBench digest), then T-143.
+
+### T-139 suspect 1 step 2 (a) — DONE (Coder A)
+- **`PoseMath.legIK` no longer builds tables** (`src/shared/PoseMath.luau`). Before, each Gauss-Newton step made about 30 tables: `x` / `mins` / `maxs` / `cols` /
+  `jtj` / `jtr`, the `at()` closure with its two JointPose tables per call, and `solve3`'s cloned matrices. Now all of these are locals.
+  `det3` takes 9 numbers, Cramer is written out inline, and a local `legAt` runs toCFrame's own CFrame chain from numbers. The side signs and
+  joint names are looked up once per call, with no `side .. "Hip"` string concatenation in the loop. Every value is computed in the old order, including the `+ 0` off the diagonal.
+  `legVector` is still used for `base`, as before. BodyAnimator is not touched. Steps (b) (clampPose `clamped` list) and (c) (pooled pose buffers, ownership audit) come next.
+- **Bit-identical:** PoseBench digests before = after at all three frame rates, 12 chars × 600 frames:
+  30 fps `276878557.36438525`, 60 fps `277683662.16319418`, 144 fps `278691629.16843843`. The wrapped digest is also identical in every run.
+- **pose_bench, before → after** (12 × 600, native; KB is Lune heap, where Vector3 / CFrame are userdata):
+  | fps | frame ms mean / p99 | heap KB / frame | GC frames | legIK ms / KB per frame | shuffle KB / frame | legVector calls / frame |
+  |---|---|---|---|---|---|---|
+  | 30 | 3.442 / 5.895 → **3.072 / 5.405** | 607 → **473** | 208 → 173 | 1.92 / 315 → **1.38 / 155** | 336 → 176 | 198 → 26 |
+  | 60 | 3.388 / 5.468 → **3.051 / 5.305** | 610 → **485** | 202 → 164 | 1.86 / 309 → **1.38 / 154** | 330 → 175 | 196 → 26 |
+  | 144 | 3.473 / 6.162 → **3.136 / 6.615** | 605 → **476** | 206 → 171 | 1.87 / 317 → **1.36 / 154** | 337 → 175 | 196 → 26 |
+  legIK's remaining ~154 KB / frame is Lune's CFrame / Vector3 userdata: 6 `CFrame.Angles` + 4 vectors per `legAt`, 4 `legAt` per step. On Roblox these
+  are native values, so legIK should now create **0 GC tables per call** there. The step 2 target (< 50 KB, < 1.5 ms per frame for the whole path) needs (b) + (c); it is not met yet.
+  The 144 fps p99 / max moved up (6.16 → 6.62, 7.66 → 10.09) while the mean went down: one-run jitter on a loaded PC. The 30 / 60 runs both went down.
+- **Rows:** `tests/PoseMath.spec.luau` "T-139 legIK: bit-identical to the pre-step-2 table version". It compares with `==` against `tests/LegIKRef.luau`, a verbatim copy of the old function,
+  over 126 cases: Stance / Ready / straight-leg holds × 3 root tilts and turns × both sides × 7 targets (in range, at a limit, out of reach). On the same grid, the reference with a
+  1.1e-6 damping must differ somewhere. **Mutation (real, in src):** `c2:Dot(c2) + 1.1e-6` in PoseMath fails the row at `hold 1 rot 1 Left target 2 hip pitch:
+  expected 54.70731730284903, got 54.707310548007456`. Reverted.
+- **Checks:** `lune run tools/check_all` → `PASS: all 6 checks (82 s; step 4 local; cache + affected 45 of 222 specs)`; test_all `416 passed + 1946 cached = 2362`;
+  compile_gate PASS; rojo ok. The result is bit-identical, so the sim hash does not change.
+- **Studio:** none needed (pure maths, identical output). The Studio before / after for suspect 1 is still owed after (c).
+- **Next for A:** T-139 step 2 (b) + (c) (clampPose list on demand, then pooled pose buffers after the st.hold / st.output / st.holdFrom / shot.from ownership audit), then T-143.
