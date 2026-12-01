@@ -2368,3 +2368,66 @@ dummies off, `IncomingReplicationLag` back to 0 (read back on both sides), Studi
 - **Verdict:** R-038's map-slice timing row passes (no time-based budget needed). R-172's pre-fix baseline recorded (2–3 fallbacks
   per sprint dive at lag 0 and 0.1); the after-fix row is owed once C lands R-172. R-038 still owes A-112's dig row + the 2-client look.
 - **Next for A:** R-172's after-fix stats row when C lands it, R-171 rows when C lands it, T-122 owner rows, then R-173.
+
+### R-172 after-fix stats + R-171 Studio rows — R-171 PASSES; R-172's bound fix works (0 implausible), but every sprint dive still falls back on **untrusted** reports at lag 0 and 0.1: the Architect's decision (Coder A)
+One Play Solo on d0c062c's code (Rojo synced; Edit read back `HistoryStamp.horizontalSpeed` = max(Tune SprintSpeed, 2·Tune Dive.Distance /
+Tune Dive.Duration) and `startAt` in BallRenderer). Input lock ON the whole session, OFF at the end (read back false). The character moved
+only by InputInject (Sprint / Dive / BumpStance / PrimaryHit), a harness `Humanoid:Move` at `RenderPriority.Input + 1`, client root
+placement and `CameraLook`. Temporary `HarnessLaunch` / `HarnessPlace` remotes and ServerStorage log values destroyed, `IncomingReplicationLag`
+back to 0 (read back on both sides), Studio back in Edit. Console: 0 errors (the known `rbxassetid://203785492` / DataStore lines). No code change.
+- **R-172 stats row (after the fix).** Same setup as the 6a6eae5 baseline: from (−50, 3, 8) facing +X, sprint 0.7 s, then Dive; lunge
+  x −33 → −11 (~22 studs); client frame-to-frame peak 1.6–1.9 studs (96–114 studs/s, under the new 150 bound). `RootReportDebug "stats"`
+  polled every server Heartbeat; deltas over [press − 0.1, press + 1.5 s]:
+
+  | lag | dive 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+  |---|---|---|---|---|---|---|---|
+  | 0 | +15 dropped / +2 fallbacks | +11 / +1 | +13 / +2 | +9 / +1 | +11 / +1 | +14 / +2 | +14 / +2 |
+  | 0.1 | +22 / +2 | +13 / +2 | +11 / +1 | +10 / +1 | +20 / +3 | | |
+
+  (Baseline before the fix: 14–19 / 2–3.) **Not 0.** So I classified the reasons with a probe of my own. It is a server-side `OnServerEvent`
+  on `Remotes.RootReport` (instances are shared across VMs), with my own Heartbeat copy of the server root and `HistoryStamp.limits`
+  read live (trust 14, maxH **150**, slack 0.5, maxFails 6, rewind 0.25). It replays `offer`'s trust and plausibility order. Its counts
+  matched the service's (e.g. lag-0 dive 6: 15 drops / 2 fallbacks in both).
+  - **Every** dropped dive report is **`untrusted`**; **0 `implausible`** in any dive window (12 dives, both lags). The fix does what it says.
+  - The nearest server sample since `clientTime − 0.25` is **14.1–20.4 studs** away at lag 0 and **14.3–22.0** at lag 0.1. It goes over 14 on
+    the lunge's ~2nd–6th frame (client x ≈ −24 → −22) and stays over until the lunge has nearly stopped (x ≈ −11.5). The first drop comes
+    +0.10–0.12 s after the press at lag 0 and +0.23 s at lag 0.1. The server's copy of a client-owned root lags the client by
+    the replication delay, and at 100+ studs/s that is more than 14 studs. **It happens at lag 0 too, not only at 0.1.**
+  - Placement teleports: each costs 1–2 fallbacks (untrusted, near 26–39 studs), excluded from the windows above. One lag-0.1 placement also showed
+    one `implausible` (the teleport itself). Expected.
+  - **For the Architect (R-172 said "report the counts and I decide"):** 9–22 untrusted drops and 1–3 fallbacks per sprint dive, at both lags.
+    The gap peaks at ~20–22 studs ≈ the 21-stud lunge itself, so an A-025-style allowance would need about `+ Dive.Distance` (live via
+    Tune) on `trustDistance` for reports in [dive start, dive start + Dive.Duration + MaxRewind]. The server knows the start
+    (`Dive start by …`). A bigger global `RootTrustDistance` would not be needed. I have not changed anything; waiting for the decision
+    (lane C / B per R-172).
+- **R-171 rows (A's R-169 setup).** Human at (−20, 3, 0) facing +X, BumpStance held, PrimaryHit charging (charge 1.00); `BallDebugLaunch`
+  (−4, 2.5, 0) v0 (−32.97, 18.42, 0) "Set" via the temporary remote. PrimaryHit released a set delay after the drawn ball passed x −21.5.
+  A client `Played` hook was on the six `NetThump` sounds, plus a `LogService.MessageOut` hook. The thump after +1.3 s in every row is the
+  floor landing (`Ball landed … 1.31–1.34 s after touch`).
+
+  | lag | release after the box (client line) | Receive thumps before the landing | reconcile line | correction | reply |
+  |---|---|---|---|---|---|
+  | 0 | in the box (control) | 1 (at +0.001) | `Reconcile Receive:` | 0.000 | 0.050 s |
+  | 0 | 0.050 / 0.049 / 0.050 s (tolerant hit at the request time) | 1 each | no "(another touch won)" | **0.000** ×3 | 0.049–0.050 s |
+  | 0 | 0.066 / 0.065 s (late grace, contact 0.008 s before) | 1 each | no label | **0.000** ×2 | 0.049–0.050 s |
+  | 0.1 | in the box (control) | 1 | no label | 0.000 | 0.233 s |
+  | 0.1 | 0.050 / 0.049 / 0.050 s | 1 each | no label | **0.000** ×3 | 0.249 s |
+  | 0.1 | 0.066 / 0.066 / 0.066 / 0.067 s (2 with a 4 / 6-stud Z shift one frame **after** the release) | 1 each | no label | **0.000** ×4 | 0.250–0.267 s |
+
+  **13 of 13 accepted late receives: one thump, no "(another touch won)", correction 0.000.** Before R-171 the same trial gave 0.36–0.42
+  stud on the ≤ 0.05 s rows and a "(another touch won)" label on all of them (R-169 row). A shift after the release does not cause a refusal:
+  the server rewinds to the request time, which is correct. Delays that land the client at ≥ 0.08 s after the box are whiffs
+  (`Receive buffer expired … (whiff)`, nothing sent), as T-133 specifies.
+  - **Reject row (lag 0.1):** the human stood at (−20, 3, −20) and was teleported to (−20, 3, 0) one frame before the release. The client
+    predicts a late receive ("release 0.033 s after the box"). The teleport report is untrusted (20 > 14), so the server judges from its own root.
+    3 of 3 rejected `root_mismatch`. `Prediction cancelled (rejected root_mismatch): blending back to the server path` came at
+    **+0.251 / +0.251 / +0.269 s** after the release (the reply time here is 0.249–0.267 s, so within RTT + 1 frame). **No 1 s ghost.**
+    (A 9-stud teleport is accepted as the receive root, `root offset 9.00`; that is inside `RootTrustDistance` by design.)
+  - Observation, not a defect by the bar: in these rejected trials the server ball had already landed (`Ball landed IN side A … 0.640 s`),
+    so the blend back targets a landed ball. The drawn ball blends ~3.5 studs/frame for 5 frames and then steps **9.1 studs in one frame**
+    (+0.367 → +0.383 s) onto the rolling server ball. That is specific to this harness (no rally, the ball lands within the grace);
+    noted in case the Architect wants a landed-target blend row.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (26 s; step 4 local; cache + affected 4 of 213 specs)`, test_all PASS 172 passed + 2117 cached + 6 unaffected = 2295, rojo ok. Report only, no code changed.
+- **Verdict:** R-171's Studio rows pass (R-171 can close). R-172: the code fix is verified (0 implausible drops at the 150 bound), but the
+  Studio row's "deltas 0" bar is **not** met, because untrusted drops remain on every sprint dive. Decision owed (Architect), per R-172's own branch.
+- **Next for A:** T-122 owner rows, then R-173. R-038 still owes A-112's dig row + the 2-client look.
