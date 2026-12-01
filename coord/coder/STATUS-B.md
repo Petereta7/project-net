@@ -1638,3 +1638,47 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   vs off (off = temporarily remove the six lines locally, not committed), plus `debug.dumpcodesize()` from the Command Bar (Server view) to show
   the six modules compiled native. ≤ 16 ms → R-176 closes; > 16 ms → (b) two-frame spread with the phase standard.
 - **Next (B):** R-175 → R-077 (12:25 order).
+
+### R-077 item 1 — FIXED: the read-error table (signed read − real tc, by real take-off × real charge, inside ± spread, contact distance); measurement only, no `src/` change (Coder B)
+- **Code (tools / tests only, so the sim hash can't move):** `tests/ReadError.luau` (pure): the pairing R-106's `tools/read_error` used
+  (the defending team's last `blockplan` read of the set for that hitter; dropped on an accepted touch that is not Block / Spike) moved here
+  as `ReadError.feed`, plus the hitter's **real charge** = the charge of its own last `jump` decision (airborne attacks only; otherwise
+  "ground"), buckets 0 / 0.5 / 1 (cuts 0.25 / 0.75), and `ReadError.summary`: per real kind × bucket + all, the **signed** error's p50 / mean
+  / p90, |err| p90, the **share inside ± spread** (edge inclusive; spread = `BotBrain.readSpread` at the logs' header difficulty) and the
+  read-to-real contact distance p50 / p90. `tools/read_error` now feeds every event through it and prints the table after its R-106 lines.
+- **Refactor check:** the old tool (HEAD) vs the new one on `.cache/sweeps/r176base` (the current default's logs; every commit since is
+  `--same` IDENTICAL): the 21 R-106 lines are **byte-identical**.
+- **Spec (`tests/ReadError.spec`, 7 rows):** bucket edges; the pairing scene (last read wins, own team's read and the other hitter's read
+  ignored, Block / Spike keep the reads, a Set drops them, the hitter's own jump charge, grounded = "ground", signed err, distance); a read
+  with no hitter; nearest-rank quantile; the summary rows (order, signed stats, inside share at the exact edge, distances, empty cells n 0,
+  the printed line). **Mutations:** reads kept across a Set / the first read instead of the last / any bot's last jump as the charge /
+  unsigned error each fail the pairing checks; a strict `<` spread edge fails the summary check.
+- **The table (8 seeds 8500–8507 × 4 phases, 6v6, 60 fps, set length; current default):**
+  - **Difficulty 1** (spread ± 33 ms; 2131 of 3131 attacks paired):
+
+    | real take-off × charge | n | err p50 | mean | p90 (ms) | inside ± spread | dist p50 / p90 (studs) |
+    |---|---|---|---|---|---|---|
+    | all | 2131 | +17 | +26 | +50 | 81 % | 1.02 / 1.97 |
+    | stand 0 | 20 | 0 | −35 | +33 | 90 % | 0.58 / 2.03 |
+    | stand 0.5 | 1158 | +17 | +12 | +33 | 100 % | 0.80 / 1.25 |
+    | stand 1 | 541 | +33 | +39 | +50 | **61 %** | 1.53 / 1.96 |
+    | stand ground | 36 | +17 | +24 | +50 | 81 % | 0.99 / 1.64 |
+    | run 0.5 | 178 | −17 | −11 | 0 | 99 % | 0.26 / 0.75 |
+    | **run 1** | **192** | **+117** | **+115** | **+200** | **6 %** | **3.90 / 6.31** |
+    | run ground | 6 | +83 | +92 | +133 | 0 % | 3.05 / 4.90 |
+  - **Difficulty 0** (spread ± 133 ms; new sweep `.cache/sweeps/r077d0`): only **115 of 1935** attacks pair, because the sim logs a read
+    only when the block has an attack plan (`bp`), and at d 0 it mostly doesn't. Biased sample: all +133 / 52 % inside; run 1 (n 87) +167 /
+    37 % inside, 5.3-stud contact error; stand 0.5 (n 17) 0 / 100 %.
+- **What it says (vs the 9:05 probe in R-077):** the hurried tap-jump gap item 2 targets has mostly gone. Charge-0 hitters are 20 of 2131
+  (1 %), and their median is 0. **The late read is now the full-charge running hitter** (median +117 ms, 6 % inside, ~4 studs off), and
+  stand-charge-1 is +33 (61 % inside): the read assumes `Bot.ReadCharge` 0.5, so a full-charge jump's contact comes earlier than the read
+  places it, and the run's apex comes even earlier (the read is late, + sign). So item 2's lever is a **charge-1 candidate** (the earliest
+  feasible over {ReadCharge, 1} from visible state), not charge 0. I'll do it that way, with the same invariance row, unless the Architect
+  says otherwise. "Ground" = AttackProbe says not airborne, or no jump decision was seen for that hitter (42 at d 1).
+- **Not in this commit:** items 2 / 4 change the read (new hash). They wait for C's T-140 / T-141 default so there's one re-baseline, then go
+  against it. Logging the read on every attack (so d 0 pairs fully) is a log change (`--same` → DIFFERS), so it goes in with item 2.
+- **Sim hash:** unchanged by construction (no `src/` / MatchSim change).
+- **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (81 s; 197 run + 2204 cached = 2401; fingerprint 334285d89db7).
+- **Studio:** none needed (offline tool).
+- **Next (B):** R-077 items 2 (charge-1 read candidate) + 4 (window-averaged lane odds) on the T-140 / T-141 default once C lands it;
+  until then, the next B item in the order.

@@ -13,6 +13,10 @@
 --     paired read's |tc error| band, and `detail` ("moved" = a later order replaced the covering task);
 --   * cover misses: reachable `not_assigned` misses of a ball off the block on the ATTACKING team's side (the block
 --     rebound), per blocked attack, with the rebound's flight time (block touch -> miss) and the audit slack.
+--   * R-077 item 1 (tests/ReadError, which also does the pairing above): the SIGNED read tc - real tc (median / mean /
+--     p90), |error| p90, the share inside +- the read's spread (BotBrain.readSpread at the logs' header difficulty) and
+--     the read-to-real contact distance, per real take-off (run / stand) x the hitter's real charge (0 / 0.5 / 1 /
+--     grounded). T-100's read-quality metric.
 -- Usage: lune run tools/read_error <arm dir> [more arm dirs...]
 local fs = require("@lune/fs")
 local process = require("@lune/process")
@@ -21,6 +25,8 @@ if Loader.boot() then
 	return
 end
 local MatchLog = require("../src/shared/MatchLog")
+local BotBrain = require("../src/shared/BotBrain")
+local ReadError = require("../tests/ReadError")
 
 if #process.args == 0 then
 	print("usage: lune run tools/read_error <arm dir> [more arm dirs...]")
@@ -66,12 +72,6 @@ local function row(label: string, list: { number }, scale: number, unit: string)
 	)
 end
 
-local function v3(a: any): Vector3?
-	return if type(a) == "table" and #a == 3 then Vector3.new(a[1], a[2], a[3]) else nil
-end
-
-type Read = { tc: number, contact: Vector3?, kind: string?, hitter: number? }
-
 for _, dir in process.args do
 	local paths = {}
 	logs(dir, paths)
@@ -82,9 +82,11 @@ for _, dir in process.args do
 		c[k] = (c[k] or 0) + 1
 	end
 	local rebound, slack = {}, {}
+	local recs: { ReadError.Record } = {}
+	local difficulties: { [number]: boolean } = {}
 	local ceKind, ceLead, ceBand, ceCell = {}, {}, {}, {}
 	for _, path in paths do
-		local reads: { [string]: { Read } } = {}
+		local pairer = ReadError.pairer()
 		local lastAttack: any = nil
 		local lastBlockT: number? = nil
 		local pending: any = nil -- the paired attack waiting for its outcome (block touch or not)
@@ -94,7 +96,10 @@ for _, dir in process.args do
 		for line in string.gmatch(fs.readFile(path), "[^\n]+") do
 			local e = MatchLog.decode(line) :: any
 			local ev = e.ev
-			if ev == "decision" and e.bot and e.action ~= "move" then
+			local last, rec = ReadError.feed(pairer, e)
+			if ev == "header" then
+				difficulties[e.difficulty or 1] = true
+			elseif ev == "decision" and e.bot and e.action ~= "move" then
 				local d = e.params and e.params.defence
 				lastDec[e.bot] = { label = if d then `{e.action}/{d}` else e.action, t = e.t }
 			elseif ev == "touch" and e.accepted then
@@ -107,21 +112,12 @@ for _, dir in process.args do
 					if lastAttack then
 						inc("blocked")
 					end
-				elseif e.kind ~= "Spike" then
-					reads = {}
 				end
 			elseif ev == "point" or ev == "rally" then
 				if pending then
 					inc(`noblock_{pending}`)
 					pending = nil
 				end
-			elseif ev == "blockplan" and e.readTc and e.team then
-				local list = reads[e.team] or {}
-				reads[e.team] = list
-				table.insert(
-					list,
-					{ tc = e.readTc, contact = v3(e.readContact), kind = e.readKind, hitter = e.readHitter }
-				)
 			elseif ev == "attack" then
 				inc("attacks")
 				lastAttack = e
@@ -138,26 +134,16 @@ for _, dir in process.args do
 					table.insert(plannedSub, math.min(ps, FRAME - ps))
 					table.insert(realVsPlan, e.t - e.plannedTc)
 				end
-				local last: Read? = nil
-				for team, list in reads do
-					if team ~= e.team then
-						for _, r in list do
-							if r.hitter == nil or r.hitter == e.hitter then
-								last = r
-							end
-						end
-					end
-				end
-				if last then
+				if last and rec then
 					inc("paired")
-					local real = if e.running then "run" else "stand"
-					local err = math.abs(last.tc - e.t)
+					table.insert(recs, rec)
+					local real = rec.real
+					local err = math.abs(rec.err)
 					table.insert(tcAll, err)
 					table.insert(if real == "run" then tcRun else tcStand, err)
 					table.insert(if last.kind == real then tcMatch else tcMiss, err)
-					local rc = v3(e.contact)
-					if last.contact and rc then
-						table.insert(contactErr, (last.contact - rc).Magnitude)
+					if rec.dist then
+						table.insert(contactErr, rec.dist)
 					end
 					pending = if err <= 0.5 * FRAME + 1e-6
 						then "tc<=8ms"
@@ -252,4 +238,24 @@ for _, dir in process.args do
 	print(`    committed before contact: {list(ceLead)}`)
 	print(`    read |tc error| band: {list(ceBand)}`)
 	print(`    task x lead (top): {list(ceCell)}`)
+	-- R-077 item 1: one spread per arm (the logs' difficulty); mixed difficulties get no inside share.
+	local ds = {}
+	for d in difficulties do
+		table.insert(ds, d)
+	end
+	local spread = if #ds == 1 then BotBrain.readSpread(ds[1]) else -1
+	print(
+		if #ds == 1
+			then `  R-077 read error (read tc - real tc; difficulty {ds[1]}, spread +-{string.format(
+				"%.1f",
+				spread * 1000
+			)} ms):`
+			else `  R-077 read error (mixed difficulties: no inside share):`
+	)
+	for _, r in ReadError.summary(recs, spread) do
+		if #ds ~= 1 then
+			r.inside = nil
+		end
+		print(ReadError.format(r))
+	end
 end
