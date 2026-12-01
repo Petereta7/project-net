@@ -13,6 +13,9 @@
 --   * ReplayView.scoreTimeline decodes a track's score events once; scoreFrom answers like scoreAt with no decode.
 --   * ReplayController.setLiveHidden(true) walks cached per-root lists (rebuilt only on DescendantAdded / Removing)
 --     instead of GetDescendants per frame, and writes only values that differ; the score label is rewritten on change.
+-- T-139 suspect 4 (hitbox drawing, on in live play while Config.Debug.ShowHitboxes is true):
+--   * HitboxVisualizer.render writes a hitbox part's Size / CFrame and the ball sphere's CFrame / Visible only when the value
+--     differs from the one last written (a shape change re-arms the Size write).
 
 local fs = require("@lune/fs")
 local CameraMath = require("../src/shared/CameraMath")
@@ -123,6 +126,47 @@ local function markerUnguarded(src: string): { string }
 	return bad
 end
 
+-- render's engine writes, each with the guard that must precede it (T-139 suspect 4).
+local HITBOX_WRITES = {
+	{ "ballSphere.CFrame = cf", "if cf ~= ballSphereCf then" },
+	{ "ballSphere.Visible = true", "if not ballSphere.Visible then" },
+	{ "ballSphere.Visible = false", "elseif ballSphere.Visible then" },
+	{ "v.part.Shape = partType", "if v.part.Shape ~= partType then" },
+	{ "v.part.Size = size", "if size ~= v.size then" },
+	{ "v.part.CFrame = cframe", "if cframe ~= v.cframe then" },
+}
+
+local function hitboxUnguarded(src: string): { string }
+	local flat = strip(body(src, "render"))
+	local bad = {}
+	for _, row in HITBOX_WRITES do
+		if not string.find(flat, row[1], 1, true) or unguardedCalls(flat, row[1], row[2]) > 0 then
+			table.insert(bad, row[1])
+		end
+	end
+	-- the memo is updated with every guarded write, and a shape change re-arms the Size write
+	for _, memo in { "ballSphereCf = cf", "v.size = size", "v.cframe = cframe", "v.size = nil" } do
+		if not string.find(flat, memo, 1, true) then
+			table.insert(bad, "missing " .. memo)
+		end
+	end
+	-- no other Size / CFrame / Visible write in render
+	local writes = 0
+	for _ in string.gmatch(flat, "%.CFrame = ") do
+		writes += 1
+	end
+	for _ in string.gmatch(flat, "%.Size = ") do
+		writes += 1
+	end
+	for _ in string.gmatch(flat, "%.Visible = ") do
+		writes += 1
+	end
+	if writes ~= 5 then
+		table.insert(bad, `{writes} CFrame / Size / Visible writes`)
+	end
+	return bad
+end
+
 -- A track with only what scoreAt reads: the score before and events in stored order (k not sorted on purpose, plus
 -- events scoreAt must skip: other kinds, no k, bad / partial data).
 local function scoreTrack(): any
@@ -201,6 +245,28 @@ return function(test)
 		expect.truthy(mutated ~= src, "mutation applied")
 		expect.equal(#unguardedParentNil(mutated), 1, "mutation caught")
 	end)
+	test("HitboxVisualizer: render writes Size / CFrame / ball sphere only on change", function()
+		-- the memo compares exact values: an equal CFrame / Vector3 built again compares equal, any change does not
+		expect.equal(
+			CFrame.new(1, 2, 3) * CFrame.Angles(0, 0.3, 0) == CFrame.new(1, 2, 3) * CFrame.Angles(0, 0.3, 0),
+			true
+		)
+		expect.equal(CFrame.new(1, 2, 3) == CFrame.new(1, 2, 3.000001), false)
+		expect.equal(Vector3.one * 2.5 == Vector3.new(2.5, 2.5, 2.5), true)
+		expect.equal(Vector3.one * 2.5 ~= Vector3.new(2.5, 2.5, 2.6), true)
+		local src = fs.readFile("src/client/Controllers/HitboxVisualizer.luau")
+		local bad = hitboxUnguarded(src)
+		expect.equal(#bad, 0, `unguarded: {table.concat(bad, ", ")}`)
+		-- Mutation: the old unconditional part CFrame write is caught.
+		local mutated = string.gsub(src, "if cframe ~= v%.cframe then", "do", 1)
+		expect.truthy(mutated ~= src, "mutation applied")
+		expect.equal(#hitboxUnguarded(mutated), 1, "mutation caught")
+		-- Mutation: a shape change that does not re-arm the Size write is caught.
+		local noRearm = string.gsub(src, "v%.size = nil", "", 1)
+		expect.truthy(noRearm ~= src, "mutation applied")
+		expect.equal(#hitboxUnguarded(noRearm), 1, "mutation caught")
+	end)
+
 	test("weightSettled: skip AdjustWeight only when the fade has finished at that weight", function()
 		expect.equal(LocomotionMath.weightSettled(1, 1, 1), true, "faded in, same weight")
 		expect.equal(LocomotionMath.weightSettled(0.0001, 0.0001, 0.0001), true, "tiny run weight held")

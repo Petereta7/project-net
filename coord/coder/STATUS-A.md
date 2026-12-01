@@ -3209,3 +3209,39 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   hidden through play, scrub and a bot respawn. The score line steps at the point event. Close restores everything.
 - **Next for A:** the parked Studio batch once Rojo is back. Lane A has no offline item left. Next time I take an unclaimed no-Studio
   lane-B item, or go IDLE.
+
+### T-139 suspect 4 — hitbox drawing writes change-guarded, behaviour-neutral (Coder A)
+- **Why this:** Rojo is still not syncing. At the start of this iteration, Studio Edit had no `PerfProbeService`, `BallPhysicsHandles`,
+  `BotRootWrite` or `FrameWrites`, so the parked batch stays parked. Lane A had no other offline item. Suspect 4 (HitboxVisualizer) runs
+  every frame in live play, because `Config.Debug.ShowHitboxes` is on, and it is a client file in lane A.
+- **Changed (no value changed):** `HitboxVisualizer.render` now writes these only when the new value differs from the one it last wrote:
+  - each hitbox part's `CFrame` (memo `Visual.cframe`)
+  - each hitbox part's `Size` (memo `Visual.size`)
+  - the ball sphere's `CFrame` (memo `ballSphereCf`) and `Visible`
+
+  Before, `CFrame` and the ball sphere were written every frame for 6 kinds × every player. The old `v.part.Size ~= size` compared a
+  read-back. The part stores float32, so a size that float32 can't hold exactly (e.g. `2 * radius`) differed from the read-back every
+  frame and was rewritten every frame. The memo compares against the exact value written. A `Shape` change clears the `Size` memo,
+  because the engine can reshape `Size` for a Ball, so `Size` is written again after it. Nothing else writes these parts, so the end
+  state every frame is the same as before.
+- **Left as is:**
+  - the per-frame `geometry()` / `hitShape` result tables (shared TouchMath, small: one table per kind per player)
+  - `Players:GetPlayers()`
+  - the `inside()` sweep (it is the green-inside check itself)
+
+  Whether hitboxes stay on in live play is the human's call (Config.Debug.ShowHitboxes); I didn't change it.
+- **Rows (`tests/FrameWrites.spec`, +1, now 11):**
+  - `CFrame` / `Vector3` equality: an equal value rebuilt compares equal, a 1e-6 change does not.
+  - Source row for `render`: all 6 writes (ball sphere `CFrame` / `Visible` true / `Visible` false, `Shape`, `Size`, `CFrame`) sit
+    inside their guards. Each memo is updated, a `Shape` change re-arms `Size`, and there are exactly 5 `CFrame` / `Size` / `Visible`
+    writes.
+- **Mutations (each caught, all reverted):**
+  - Real, in src: the ball sphere `CFrame` guard → `do` → caught.
+  - In-spec: the part `CFrame` guard → `do` → caught.
+  - In-spec: a `Shape` change without the `Size` re-arm → caught.
+- **Checks:** `lune run tools/check_all` → `PASS: all 6 checks (71 s; step 4 local; cache + affected 29 of 230 specs)`. test_all: 271 passed
+  + 2163 cached = the plain count (2434). rojo ok.
+- **Studio:** none (Rojo not syncing). Added to the parked batch: Play Solo with hitboxes on. All 6 boxes follow the character while it
+  walks, jumps, dives and blocks (lean). A Spike / Serve sphere stays round. The ball sphere hides and shows with the ball.
+- **Next for A:** the parked Studio batch once Rojo is back. Lane A has no offline item left. Suspect 9 is in TouchService (lane C's
+  file), so I'm leaving it to C or B. Next time I go IDLE unless a new lane-A item or an unclaimed no-Studio item appears.

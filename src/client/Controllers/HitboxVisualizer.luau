@@ -32,6 +32,7 @@
 --     "inside" is the same swept ball-centre test ActionController's serve press uses.
 --   * Ball collision sphere: a SphereHandleAdornment of radius Ball.Diameter / 2 (AlwaysOnTop) at the drawn ball.
 -- Parts are created once per player and reused (no per-frame Instance creation); destroyed when the player leaves.
+-- T-139 suspect 4: Size / CFrame / ball sphere writes happen only when the value differs from the one last written.
 -- T-111 part 2a editor focus: HitboxVisualizer:SetEditorFocus(kind | nil). While a kind is focused (the hitbox editor is
 -- open) the boxes are drawn even with the HitboxVisuals setting off, only the local player's focused kind is shown (lit),
 -- every other box and every other player's boxes are hidden. nil = the normal drawing above.
@@ -87,6 +88,10 @@ type Visual = {
 	part: Part,
 	color: Color3?,
 	transparency: number?,
+	-- T-139 suspect 4: the CFrame / Size last written to the part (the part stores float32, so a read-back can differ
+	-- from the value written and would force a write every frame).
+	cframe: CFrame?,
+	size: Vector3?,
 }
 
 local HitboxVisualizer = {}
@@ -97,6 +102,7 @@ local ballSphere: SphereHandleAdornment
 local visuals: { [Player]: { [HitboxKind]: Visual } } = {}
 local localZoneUntil: number? = nil -- R-037: judged per frame against GameClock.now()
 local editorFocus: HitboxKind? = nil -- T-111 part 2a
+local ballSphereCf: CFrame? = nil -- T-139 suspect 4: the ball sphere CFrame last written
 
 local function makePart(name: string, shape: Enum.PartType): Part
 	local part = Instance.new("Part")
@@ -286,9 +292,15 @@ local function render()
 	end
 	local ballPos = BallRenderer:GetBallPosition()
 	if ballPos then
-		ballSphere.CFrame = CFrame.new(ballPos)
-		ballSphere.Visible = true
-	else
+		local cf = CFrame.new(ballPos)
+		if cf ~= ballSphereCf then
+			ballSphere.CFrame = cf
+			ballSphereCf = cf
+		end
+		if not ballSphere.Visible then
+			ballSphere.Visible = true
+		end
+	elseif ballSphere.Visible then
 		ballSphere.Visible = false
 	end
 
@@ -325,11 +337,16 @@ local function render()
 			local partType = if ball then Enum.PartType.Ball else Enum.PartType.Block
 			if v.part.Shape ~= partType then
 				v.part.Shape = partType
+				v.size = nil -- a shape change can reshape Size on the engine side: write it again
 			end
-			if v.part.Size ~= size then
+			if size ~= v.size then
 				v.part.Size = size
+				v.size = size
 			end
-			v.part.CFrame = cframe
+			if cframe ~= v.cframe then
+				v.part.CFrame = cframe
+				v.cframe = cframe
+			end
 			if ballPos and inside(def.kind, ballPos, root, hitboxMult, owner == player, lean) then
 				style(v, INSIDE_COLOR, INSIDE_TRANSPARENCY)
 			elseif
