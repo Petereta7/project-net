@@ -20,6 +20,13 @@ export type Row = {
 	contactY: number, -- sum of the spikes' contact heights
 	slack: number, -- sum of the chosen plan option's slack (s; the hitter's time to spare at the plan)
 	slackN: number, -- attacks with a chosen option's slack
+	-- the medium-tempo trace (STATUS-B): the hitter's last "attack" decision before its spike, timed from the Set touch
+	timedN: number, -- attacks with a Set touch and an attack decision
+	planLag: number, -- sum of (attack decision - Set touch), s
+	lead: number, -- sum of (Spike - Set touch), s
+	jumpCharge: number, -- sum of the planned jump charge (0 / 0.5 / 1)
+	fullJump: number, -- attacks planned at jump charge 1
+	tau: number, -- sum of the planned air time to the contact (contactAt - jumpAt), s
 }
 
 export type Table = {
@@ -41,6 +48,12 @@ local function newRow(): Row
 		contactY = 0,
 		slack = 0,
 		slackN = 0,
+		timedN = 0,
+		planLag = 0,
+		lead = 0,
+		jumpCharge = 0,
+		fullJump = 0,
+		tau = 0,
 	}
 end
 
@@ -48,7 +61,26 @@ function KillTable.new(): Table
 	return { rows = {}, total = newRow(), sets = 0 }
 end
 
-local function add(r: Row, tch: any, out: MatchRecord.AttackOutcome, onCall: boolean, slack: number?)
+-- The timing of one attack: the hitter's attack decision `plan` (its params) seen at `planT`, the Set touch at `setT`.
+export type Timing = { planLag: number, lead: number, jumpCharge: number, tau: number }
+
+function KillTable.timing(setT: number, planT: number, params: any, spikeT: number): Timing
+	return {
+		planLag = planT - setT,
+		lead = spikeT - setT,
+		jumpCharge = tonumber(params.jumpCharge) or 0,
+		tau = (tonumber(params.contactAt) or 0) - (tonumber(params.jumpAt) or 0),
+	}
+end
+
+local function add(
+	r: Row,
+	tch: any,
+	out: MatchRecord.AttackOutcome,
+	onCall: boolean,
+	slack: number?,
+	timing: Timing?
+)
 	r.attacks += 1
 	r.kills += if out.kill then 1 else 0
 	r.digs += if out.dug then 1 else 0
@@ -61,6 +93,14 @@ local function add(r: Row, tch: any, out: MatchRecord.AttackOutcome, onCall: boo
 	if slack then
 		r.slack += slack
 		r.slackN += 1
+	end
+	if timing then
+		r.timedN += 1
+		r.planLag += timing.planLag
+		r.lead += timing.lead
+		r.jumpCharge += timing.jumpCharge
+		r.fullJump += if timing.jumpCharge >= 1 - 1e-9 then 1 else 0
+		r.tau += timing.tau
 	end
 end
 
@@ -79,11 +119,14 @@ function KillTable.addEvents(t: Table, events: { any })
 	local lastPlan: { [string]: any } = {} -- by team
 	local labels: { [string]: { key: string, hitter: number?, slack: number? } } = {} -- by "frame:setter" of the Set
 
+	local attackPlan: { [number]: { t: number, params: any } } = {} -- the last attack decision, by bot
 	local touches: { any }? = nil
 	for _, e in events do
 		local ev = e.ev
 		if ev == "rally" then
 			touches = {}
+		elseif ev == "decision" and e.action == "attack" and e.bot then
+			attackPlan[e.bot] = { t = tonumber(e.t) or 0, params = e.params or {} }
 		elseif ev == "setplan" then
 			lastPlan[e.team] = e
 		elseif ev == "setcontact" then
@@ -102,12 +145,18 @@ function KillTable.addEvents(t: Table, events: { any })
 			for i, tch in touches do
 				if tch.kind == "Spike" and not tch.serve then
 					local prev = touches[i - 1]
-					local key, onCall, slack = "no set", false, nil
+					local key, onCall, slack, timing = "no set", false, nil, nil
 					if prev and prev.kind == "Set" and prev.team == tch.team then
 						local label = labels[`{prev.frame}:{prev.who}`]
 						key = if label then label.key else "unlabelled set"
 						onCall = label ~= nil and label.hitter == tch.who
 						slack = if label then label.slack else nil
+						-- only a decision made after the Set touch (an older one belongs to an earlier attack)
+						local a = attackPlan[tch.who]
+						local setT, spikeT = tonumber(prev.t), tonumber(tch.t)
+						if a and setT and spikeT and a.t >= setT and a.t <= spikeT then
+							timing = KillTable.timing(setT, a.t, a.params, spikeT)
+						end
 					end
 					local out = MatchRecord.attackOutcome(touches, i, e.team)
 					local row = t.rows[key]
@@ -115,8 +164,8 @@ function KillTable.addEvents(t: Table, events: { any })
 						row = newRow()
 						t.rows[key] = row
 					end
-					add(row, tch, out, onCall, slack)
-					add(t.total, tch, out, onCall, slack)
+					add(row, tch, out, onCall, slack, timing)
+					add(t.total, tch, out, onCall, slack, timing)
 				end
 			end
 			touches = nil
@@ -128,6 +177,10 @@ local function pct(a: number, b: number): string
 	return if b > 0 then string.format("%5.1f", 100 * a / b) else "    -"
 end
 
+local function mean(sum: number, n: number, places: number): string
+	return if n > 0 then string.format(`%6.{places}f`, sum / n) else "     -"
+end
+
 -- Text lines: one row per label (sorted), then the total; % columns are of that row's attacks.
 function KillTable.report(t: Table): { string }
 	local keys = {}
@@ -137,7 +190,7 @@ function KillTable.report(t: Table): { string }
 	table.sort(keys)
 	local lines = {
 		string.format(
-			"%-24s %7s %6s %6s %6s %6s %6s %6s %7s %6s %6s %6s",
+			"%-24s %7s %6s %6s %6s %6s %6s %6s %7s %6s %6s %6s %6s %6s %6s %6s %6s",
 			"option x tempo",
 			"attacks",
 			"share",
@@ -149,14 +202,19 @@ function KillTable.report(t: Table): { string }
 			"on call",
 			"power",
 			"hit y",
-			"slack"
+			"slack",
+			"plan",
+			"lead",
+			"jump c",
+			"full",
+			"tau"
 		),
 	}
 	local function line(name: string, r: Row)
 		table.insert(
 			lines,
 			string.format(
-				"%-24s %7d %6s %6s %6s %6s %6s %6s %7s %6.1f %6.2f %6s",
+				"%-24s %7d %6s %6s %6s %6s %6s %6s %7s %6.1f %6.2f %6s %6s %6s %6s %6s %6s",
 				name,
 				r.attacks,
 				pct(r.attacks, t.total.attacks),
@@ -168,7 +226,12 @@ function KillTable.report(t: Table): { string }
 				pct(r.onCall, r.attacks),
 				r.power / math.max(r.attacks, 1),
 				r.contactY / math.max(r.attacks, 1),
-				if r.slackN > 0 then string.format("%6.2f", r.slack / r.slackN) else "     -"
+				if r.slackN > 0 then string.format("%6.2f", r.slack / r.slackN) else "     -",
+				mean(r.planLag, r.timedN, 3),
+				mean(r.lead, r.timedN, 3),
+				mean(r.jumpCharge, r.timedN, 2),
+				pct(r.fullJump, r.timedN),
+				mean(r.tau, r.timedN, 3)
 			)
 		)
 	end

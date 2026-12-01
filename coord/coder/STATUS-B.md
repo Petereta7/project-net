@@ -609,3 +609,51 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   fingerprint 4151180a1731). rojo build ✓.
 - **Studio:** owed (lane A, with R-153's look): a bot that dives on the last ball stands at floor height through the dead-ball pause.
 - **Next:** the Medium-tempo hit trace from the kill table (lane B), unless the Architect orders otherwise.
+
+### T-096 part 3 — Medium-tempo hit trace: the hitter plans only after the set touch, so a 0.8 s set leaves no room for a full jump (kill table timing columns; Q-072) (Coder B)
+- **Tool (`tests/KillTable.luau`, `tools/kill_table`):** new columns per option × tempo:
+  - `plan`: the hitter's last `attack` decision minus the Set touch;
+  - `lead`: the spike minus the Set touch;
+  - `jump c`: the planned jump charge, and `full`: the % of jumps at charge 1;
+  - `tau`: the planned take-off-to-contact time.
+  - Only a decision by the spiker, made between the Set touch and the spike, counts.
+  - No log format change. No bot change, so every hash is unchanged.
+- **Data:** the existing MaxSpeed 56 logs (`.cache/sweeps/t096p3/ms56on` / `ms56off`, 240 each). No new sweep.
+  | flag 1 | attacks | kill | hit y | power | plan | lead | jump c | full | tau |
+  |---|---|---|---|---|---|---|---|---|---|
+  | outside × Medium | 3231 | 46.3 | 14.55 | 120.5 | 0.017 | 0.844 | 0.50 | 0 % | 0.270 |
+  | opposite × Medium | 4162 | 44.4 | 14.63 | 123.6 | 0.017 | 0.841 | 0.50 | 0 % | 0.292 |
+  | pipe × Medium | 5280 | 40.5 | 14.57 | 123.4 | 0.024 | 0.844 | 0.50 | 0.5 % | 0.283 |
+  | middle × Quick | 1031 | 66.9 | 14.34 | 125.7 | 0.017 | 0.722 | 0.43 | 4.5 % | 0.257 |
+  | outside × High | 5934 | 52.1 | 17.10 | 132.9 | 0.021 | 0.967 | 0.66 | 34 % | 0.363 |
+  | opposite × High | 1630 | 64.5 | 17.31 | 131.9 | 0.024 | 0.955 | 0.71 | 44 % | 0.353 |
+  | fall-back (legacy) | 1215 | 70.4 | 16.95 | 131.6 | 0.029 | 0.990 | 0.71 | 44 % | 0.340 |
+  | flag 0, total | 20060 | 54.5 | 17.36 | 132.9 | 0.023 | 0.973 | 0.71 | 44 % | 0.362 |
+- **Cause:**
+  - Every hitter plans its attack on touch 3's replan, ~0.02 s **after** the Set touch, on the real set. The called hitter only walks to
+    its approach spot before the set (a `base` task).
+  - BotBrain's jump numbers: a standing full-charge jump needs Jump.ChargeTime 0.5 + apex 0.465 = **0.965 s** from the start of its charge
+    to its apex (reach 19.0). Half charge needs 0.667 s (reach 16.0). A running full charge needs 0.991 s (reach 20.8).
+  - A Medium set reaches its point 0.8 s after the touch. So the scan's earliest workable contact is a **half-charge** jump that meets the
+    ball 0.84 s after the set, just after it falls through the target height (14.6 vs 15.32). With tau 0.27–0.29 the spike holds only
+    ~0.7 of its charge (power ~122).
+  - Quick has the same cause. The middle quick still kills (66.9) because it beats the block.
+  - High (1.05 s) and legacy sets leave room for the chain, so they hit at ~17.1 with ~132 power.
+  - The target height itself (`setHitY` 15.32, a half-charge jump's hand 0.3 s up) is a part-charged contact even when the hitter is on time.
+- **Not the cause:** approach distance or slack (Medium slack +0.4–0.8 s), and the plan's lag (0.017 s).
+- **Fix = the human's 1:25 PM binding rule** (the call is made before the set and the hitter is timed to the tempo), which is last in the
+  order line. **Q-072** proposes:
+  1. Do the setter-call rule next: the called hitter plans on the planned set path, so its charge and run start before the touch.
+  2. Raise the tempo target to a full spike (standing ≈ 18.8).
+  3. Then the pin slide / fall-back only if the re-measure still needs them.
+  - The flag stays 0.
+- **Rows (`tests/KillTable.spec`, 1 new):**
+  - Timing: a stale decision made before the Set is replaced by the replan after it, and another bot's later decision isn't the hitter's.
+  - A rally with only a pre-set decision gets no timing.
+  - A full jump counts in `full`, and the means and the report header are checked.
+  - **Mutations (each fails the row):** the after-the-Set guard dropped; decisions not keyed by the spiker; `full` never counted.
+- **Checks:** `lune run tools/check_all` → PASS all 5 (80 s; affected 16 of 187 specs; 176 passed + 1897 cached = 2073; fingerprint
+  c6af9c9106e7). rojo build ✓.
+- **Studio:** none (tool only).
+- **Next:** per Q-072. Until it is answered, the setter-call rule (it is in the T-096 binding note anyway), unless the Architect orders the
+  pin slide first.

@@ -257,4 +257,69 @@ return function(test)
 			expect.equal(t.rows["unlabelled set"].attacks, 1)
 		end
 	)
+
+	test(
+		"timing: the hitter's own attack decision after the Set touch (plan lag, lead, jump charge, full share, tau)",
+		function()
+			local function timed(
+				tSet: number,
+				decisions: { { any } },
+				tSpike: number,
+				option: string,
+				tempo: string
+			): { any }
+				local ev = rally({ option = option, tempo = tempo, hitter = 102, winner = "B" })
+				local out: { any } = {}
+				for _, e in ev do
+					if e.ev == "touch" and e.kind == "Set" then
+						e.t = tSet
+						for _, d in decisions do -- { t, bot, jumpCharge, jumpAt, contactAt }, before the Set in the log
+							table.insert(out, {
+								ev = "decision",
+								action = "attack",
+								bot = d[2],
+								t = d[1],
+								params = { jumpCharge = d[3], jumpAt = d[4], contactAt = d[5] },
+							})
+						end
+					elseif e.ev == "touch" and e.kind == "Spike" then
+						e.t = tSpike
+					end
+					table.insert(out, e)
+				end
+				return out
+			end
+			local log = concat({
+				-- 102's stale plan (before the Set) is replaced by its replan 0.02 s after it; 103's later plan is not 102's
+				timed(
+					1.0,
+					{ { 0.5, 102, 1, 0.9, 1.4 }, { 1.02, 102, 0.5, 1.5, 1.8 }, { 1.03, 103, 1, 1.6, 2.1 } },
+					1.84,
+					"outside",
+					"Medium"
+				),
+				-- only a plan made before the Set: no timing
+				timed(5.0, { { 4.6, 102, 0.5, 5.2, 5.5 } }, 5.9, "outside", "Medium"),
+				-- a full jump
+				timed(9.0, { { 9.025, 102, 1, 9.4, 9.8 } }, 9.95, "outside", "High"),
+			})
+			local t = KillTable.new()
+			KillTable.addEvents(t, log)
+			local m = t.rows["outside x Medium"]
+			expect.equal(m.attacks, 2)
+			expect.equal(m.timedN, 1)
+			expect.near(m.planLag, 0.02, 1e-9)
+			expect.near(m.lead, 0.84, 1e-9)
+			expect.near(m.jumpCharge, 0.5, 1e-9)
+			expect.equal(m.fullJump, 0)
+			expect.near(m.tau, 0.3, 1e-9)
+			local h = t.rows["outside x High"]
+			expect.equal(h.timedN, 1)
+			expect.equal(h.fullJump, 1)
+			expect.near(h.tau, 0.4, 1e-9)
+			expect.equal(t.total.timedN, 2)
+			local lines = KillTable.report(t)
+			expect.truthy(string.find(lines[1], "jump c", 1, true) ~= nil)
+		end
+	)
 end

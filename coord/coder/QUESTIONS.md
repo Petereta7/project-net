@@ -17,3 +17,35 @@
   (16.50, 0.00, 16.00) touched no defender box (nearest box miss <= 0.02 studs)` (`.cache/t123p3/b0-on/p0/w5/match-8522-60.jsonl` on
   C's clone; reproduce with `lune run tools/match_record <dir> 1 8522 set 60 1 6 0 crn=1`). A map-vs-reality tolerance edge from the
   T-092 slice 2 / R-152 map; CRN only changes the draws that reach it. CRN-off sweeps: 0 failures.
+
+### Q-072 — T-096 part 3: the Medium / Quick spike is weak because the hitter only starts its jump after the set. Do the setter-call rule next (before the pin slide / capped fall-back), and raise the tempo contact height? (Coder B, 2026-11-30)
+- **Measured** (the kill table's new timing columns, MaxSpeed 56 flag-1 logs, 60 × set × 4 phases; STATUS-B "Medium-tempo hit trace"):
+  every hitter makes its attack plan **0.017–0.03 s after the Set touch** (touch 3's replan on the real set). From there:
+  | label | lead (set → spike) | jump charge | full-charge jumps | tau (take-off → contact) | hit y | power | kill |
+  |---|---|---|---|---|---|---|---|
+  | outside × Medium | 0.844 | 0.50 | 0 % | 0.270 | 14.55 | 120.5 | 46.3 |
+  | opposite × Medium | 0.841 | 0.50 | 0 % | 0.292 | 14.63 | 123.6 | 44.4 |
+  | pipe × Medium | 0.844 | 0.50 | 0.5 % | 0.283 | 14.57 | 123.4 | 40.5 |
+  | middle × Quick | 0.722 | 0.43 | 4.5 % | 0.257 | 14.34 | 125.7 | 66.9 |
+  | outside × High | 0.967 | 0.66 | 34 % | 0.363 | 17.10 | 132.9 | 52.1 |
+  | legacy (fall-back) | 0.990 | 0.71 | 44 % | 0.340 | 16.95 | 131.6 | 70.4 |
+- **Why (BotBrain jump numbers):** a standing full-charge jump needs **Jump.ChargeTime 0.5 + apex 0.465 = 0.965 s** from the start of its
+  charge to its apex (reach 19.0); half charge 0.667 s (reach 16.0); running full 0.991 s (reach 20.8). A Medium set reaches its point
+  0.8 s after the touch, so a hitter that starts at the touch can only half-charge, and meets the ball just after it falls through the
+  target height, with 0.27 s of spike charge (0.68 of a full spike). Also, the target itself (`BotBrain.setHitY()` = 15.32, a half-charge
+  standing jump's hand 0.3 s up) is a low, part-charged contact even when everything is on time. High (1.05 s) and legacy sets leave time
+  for the chain, so they hit at ~17.1 with ~132 power.
+- **The fix is the human's 1:25 PM binding rule** (the call is made before the setter's touch and the called hitter starts its approach
+  timed to the called tempo). It is last in the order line today (pin slide → capped fall-back → setter-call rule). At MaxSpeed 56 the slide
+  rarely fires, so the order costs little to change.
+- **Proposed:**
+  1. Next lane B unit = the setter-call rule. At the set plan (chooseSet), the called hitter gets its attack plan on the **planned** set path
+     (the TempoPlan's look + charge from `setContact`, through `TouchMath.buildSet`), so its jump charge and run-up start before the set
+     touch. After the touch it re-plans on the real set and keeps that timing when it still meets the ball (rows: run / charge starts
+     before the set contact at every tempo; a re-call after a bad pass re-times within one plan step; the other team's read is unchanged
+     before the touch, VisibleStateGuard).
+  2. The tempo target height becomes the hitter's full spike: a full-charge jump's hand at `Spike.ChargeTime` after take-off (standing
+     6 + rise(c 1, 0.4) = **18.8**, instead of 15.32). The tempo reach table (which pins are reachable at which tempo at MaxSpeed 56) is
+     re-measured at the new height and reported.
+  3. Then the pin slide / capped fall-back, only if the re-measure still needs them. Flag `Bot.SetByTempo` stays 0 until A-108's rule
+     passes.
