@@ -13,3 +13,4 @@ R-152 + T-092 slice 2 (DiveMath.diveRootY + the lowered player dive start + nits
 T-124 JIT loader (shared luau.load loader with codegen, no getfenv/setfenv in tests/tools, lint row, loader rows, hash unchanged, timings before/after; no Studio) claimed by A @ 2026-11-30 16:06 local
 T-125 loop metrics (coder-loop json output, LOOP_RESULT from .result, logs/iterations-<lane>.jsonl, tools/iter_report.luau; no Studio) claimed by A @ 2026-11-30 17:23 local
 R-154 (InputController defers the unfreeze flush so the unanchor runs first; model row + mutation; no Studio) claimed by A @ 2026-12-01 01:46 local
+ShardTimes refresh (STATE 5:21 PM suggestion: regenerate tests/ShardTimes after T-124's JIT loader so --full / CI slow shards balance again; tools/shard_times, before/after shard loads; no Studio) claimed by A @ 2026-11-30 17:51 local
