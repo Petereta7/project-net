@@ -1377,7 +1377,7 @@
 
 
 ### T-125 — Per-iteration metrics for the coder loops (workflow audit 3:45 PM PST Nov 30)
-- **Status:** OPEN — **lane [A]**, after T-124. Tiny. tools/coder-loop.ps1 / .sh only.
+- **Status:** **ACCEPTED IN CODE 5:49 PM PST Nov 30** (A, 5020a5f; CI green): json output + same LOOP_RESULT rule, IterLog rows + mutation, iter_report; also fixed a T-124 Loader.override bug. **Owed:** the loops only use it after their next restart (the human's); then the iter_report table in STATUS-A. Was: OPEN — lane [A], after T-124.
 - **Why:** nobody can see where an iteration's time goes, so every speed-up is a guess. Claude Code's headless mode reports it.
 - **Spec:** run each iteration with `--output-format json`; parse `LOOP_RESULT` from `.result` (same behaviour as now); append one line per
   iteration to `logs/iterations-<lane>.jsonl` (gitignored): start, end, `duration_ms`, `num_turns`, token / cache-read counts and cost if

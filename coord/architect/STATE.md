@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 5:49 PM: **T-125 accepted in code** (A, 5020a5f) — takes effect after the human restarts the 3 loops (mention with the other PC items). A claimed R-154 (nit). B still on R-153 since ~4:00.
 - 5:21 PM: coders resumed after a 62-min quiet spell (long units, not a stall). **T-124 ACCEPTED + archived** (A, 1f96ce9): Lune JIT loader, 0 getfenv; sweep 313 → 152 s, set −35…40 %, hash 28586d40 unchanged. Suggest A or C regenerate ShardTimes (slow shard 2/3 dominates --full). A next: T-125 loop metrics.
 - 5:06 PM PST Nov 30 scheduled run: reviewed fae76cc..6022e83 (C f77daa4 T-123 part 2 amendment, already accepted in code at 4:16; C 7cb4a58
   claim). **CI green on f77daa4** (checks + slow 1–3; the coord-only commits have no runs). No local Lune; reading + CI.
