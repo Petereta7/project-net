@@ -840,3 +840,46 @@
 - **Studio:** owed (lane A): Play Solo → Hitbox Editor → the Block box is drawn where the human's export put it (root −3.2 … +3.6, 5.8 wide).
 - **HUMAN.md:** "Block hitbox applied — republish".
 - **Next (C):** the stopping rule (`--early-stop`, claimed 18:47) → T-097 part 2.
+
+### T-130 — DONE @ (this commit) (Coder C) — Stillpoint does not bypass blocks: no bypass found, no fix needed
+- **Server path read (TouchService / TechniqueService):** a pick runs `StillpointSpike` right after `GameClock.unfreeze`; it builds
+  `TouchMath.buildSpikeTo(contact, target, power, side, gameT)` and calls the **same `resolveBlock`** as a normal spike
+  (`BlockResolve.newPending` from the freeze instant, then `advance` every Heartbeat on the blockers' history, the continuous R-073 watch).
+  `record()` takes no samples while frozen and every root is held, so in game time the freeze is invisible: a blocker resumes its arc where
+  it stopped. One designed difference: the pick leaves at the freeze's game time gR (R-038's shift d ≤ MaxRewind after the press), so the
+  blockers are judged d later than a normal spike pressed at the same moment would be (same rule, same blockers, later instant).
+- **New `tests/StillpointBlock.spec.luau`** (real Config, T-127 box, bots' jump physics `JumpMath.rootAt` / `BotBrain.gravityParams`,
+  server-shaped 60 Hz history with no samples in the freeze, F off the frame grid; freezes of 1.3 s (whole frames) and 1.3071 s):
+  | row | pick vs normal spike (same path, same game time) | map |
+  |---|---|---|
+  | (a) blocker in the air before the freeze | both blocked, same blocker, entry Δ < 1e-6 s (aligned) / < 1 frame, same Block v_out | block |
+  | (b) rising during the freeze (box 1 stud under the path at the freeze) | both blocked | block (R-042 motion) |
+  | (c) descending, a 1.3 s real-time freeze would land it | both blocked | block |
+  | (d) straight chord contact → landing under the box, real arched path into it | blocked | block |
+  Mutations: roots not held (arc in real time through the freeze) → (b) and (c) pass through; resolve started after the frozen interval
+  (freeze counted as game time) → (a) and (b) pass through. Both are what the real code avoids.
+- **Bots (MatchSim, slow rows):** MatchSim's own `Checks.pick` checks the map against the geometry (`p.touched`), but not that a Block
+  then happened. The new row runs 2 seeds × 30 rallies (6v6, Stillpoint on every ready attack) and fails if a pick whose real path touched
+  an active block box ends in a landing, a net ball or any touch other than the defenders' Block. Result: 0 bypasses. A 4-seed probe
+  (temporary copy, not committed) gave 45 / 45 boxed picks blocked. Mutation row: the defenders' Block read as another touch → every
+  boxed pick reported.
+- **60 × set share (bots), `tools/pick_block_share`** (new; counter `tests/PickBlock.luau` with rows) on `sim_sweep --matches 60 --seed0
+  8500 --length set` (with logs, hash **04d098c6** = default, unchanged; 0 invariant failures, 0 rejected touches):
+  | attack | n | blocked | share | 95 % CI |
+  |---|---|---|---|---|
+  | normal spike | 4016 | 892 | 22.2 % | [21.0, 23.5] |
+  | Stillpoint pick (all) | 1680 | 350 | 20.8 % | [19.0, 22.8] |
+  | pick, map blue | 510 | 350 | 68.6 % | [64.5, 72.5] |
+  | pick, map red | 1170 | 0 | 0.0 % | [0.0, 0.3] |
+  Picks are blocked about as often as normal spikes. No red (open) pick was blocked, and the existing red-touched invariant had 0 failures:
+  the map never shows an open cell behind a box.
+- **For B (sim vs live, not a bypass):** in MatchSim the defenders go **passive** after a pick (no new jump / block / receive press; an
+  airborne blocker keeps its arc and its held block). On the live server, bots aren't passive after the unfreeze and may still jump. So the
+  sim may under-count blocks on picks against bots that hadn't taken off. MatchSim is lane B's, so I left it unchanged.
+- **The tester's "bots cut through blocks":** a bot's spike goes through the same `spike()` → `resolveBlock` as a player's (TouchService
+  line ~1072); nothing Stillpoint-specific. If it happens live, a T-120 recording of the rally would show it.
+- **Checks:** `lune run tools/check_all` after the rebase onto 65d00cb (A's T-128, B's SetterCall fix 0ef6793): affected 17 of 192 specs,
+  stylua / selene 0 / 0 / analyze ok, test_all PASS (246 + 1868 cached = 2114 = the plain count), rojo ok; **PASS all 5 (153 s)**. (Before the
+  rebase, SetterCall's crossing-set row failed on main without my files, the red CI B fixed in 0ef6793.)
+- **Studio:** owed (lane A), optional: a Studio-only check (bot Stillpoint spike at a held human blocker) isn't needed for the verdict.
+- **Next (C):** T-131 best-of-3 sets.
