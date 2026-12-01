@@ -2143,6 +2143,57 @@ return function(test)
 		expect.near(t2 :: number, g0, 1e-9, "a press from an earlier frame: the entry is the frame start")
 	end)
 
+	-- T-092 slice 2: a bot mid-dive when a Stillpoint pick flies is passive, but its dive box is on the map
+	-- (mapDefenders `dive`), touches the ball (detect) and counts for the map-vs-reality check (pickContacts).
+	test(
+		"T-092 slice 2: a passive diver's dive box is on the map, plays the pick and counts as a dive touch",
+		function()
+			local sim = MatchSim.new({ fps = 60, teamSize = 1, seed = 1 })
+			local hitter, b = sim.bots[1], sim.bots[2]
+			expect.truthy(hitter.team ~= b.team, "two teams")
+			local g0 = 2
+			local dir = Vector3.zAxis
+			local start = Vector3.new(12 * b.side, STAND, -3)
+			local pos = DiveMath.predictedRoot(start, dir, 0.05)
+			b.pos, b.prevPos, b.facing = pos, pos, dir
+			b.air, b.press, b.blockHeld, b.passive = nil, nil, false, true
+			b.dive = { at = g0 - 0.05, dir = dir, start = start, used = false }
+			sim.game = g0 + DT
+			local defs, recs = MatchSim.mapDefenders(sim, hitter, g0)
+			expect.equal(#defs, 1, "one opponent")
+			local view = defs[1].dive
+			expect.truthy(view ~= nil, "the map carries the dive")
+			expect.near((view :: any).from, -0.05, 1e-9, "on the pick clock")
+			expect.equal(recs[1].dive, b.dive, "the record keeps the bot's dive")
+			expect.equal(recs[1].receive, false, "a diver has no receive box")
+			expect.equal(
+				StillpointMath.prepare(defs)[1].boxes[1].kind,
+				"dive",
+				"the map's box is the dive box"
+			)
+			-- a ball crawling through the dive box centre over the frame
+			local centre = TouchMath.hitShape("Dive", CFrame.lookAt(pos, pos + dir), 1).cframe.Position
+			local traj =
+				Trajectory.new(centre - Vector3.new(0.01, 0, 0), Vector3.new(0.6, 0, 0), g0, nil, 0.0001, 0)
+			local ball = { traj = traj, plan = {}, kind = "Spike", issuedAt = g0, version = 1, serve = false }
+			local p0, p1 = Trajectory.positionAt(traj, g0), Trajectory.positionAt(traj, g0 + DT)
+			local kind = MatchSim.detect(sim, b, ball :: any, g0, g0 + DT, g0, p0, p1)
+			expect.equal(kind, "Dive", "the passive diver touches the pick")
+			local pick: any = { touched = nil, version = 1, defenders = recs }
+			MatchSim.pickContacts(sim, pick, ball :: any, g0, g0 + DT, g0)
+			expect.equal(pick.touched, "dive", "the pick check sees the dive box")
+			-- a dive that already touched: no box anywhere
+			b.dive = { at = g0 - 0.05, dir = dir, start = start, used = true }
+			local defs2, recs2 = MatchSim.mapDefenders(sim, hitter, g0)
+			expect.equal(defs2[1].dive, nil, "a used dive isn't drawn")
+			expect.equal(#StillpointMath.prepare(defs2), 0, "no box")
+			expect.equal(MatchSim.detect(sim, b, ball :: any, g0, g0 + DT, g0, p0, p1), nil, "no touch")
+			local pick2: any = { touched = nil, version = 1, defenders = recs2 }
+			MatchSim.pickContacts(sim, pick2, ball :: any, g0, g0 + DT, g0)
+			expect.equal(pick2.touched, nil, "no dive touch")
+		end
+	)
+
 	-- R-117 (found by tools/stuck_detect, 60 x set: seeds 8513 / 8515): a hitter whose next ball was planned while it
 	-- was in the air keeps its spent running attack task (a busy body keeps its task for a base). On landing the old
 	-- run-up (running, runFrom passed) sprinted it on into the net, where it stood pinned until the next ball.

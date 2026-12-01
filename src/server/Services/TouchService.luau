@@ -1471,21 +1471,15 @@ function TouchService:StillpointSpike(
 	return newTraj, nil
 end
 
--- R-073: how many blocks the continuous resolve found after the acceptance (since the server started).
--- T-092: the root position a player's dive started from (diveAt, the same history sample lungeRoot checks against),
--- else the lunge traced back from the root at `at` along `dir` (DiveMath.predictedRoot inverted); nil without either.
-function TouchService:DiveStart(player: Actor, diveAt: number, dir: Vector3, at: number): Vector3?
+-- T-092: the root position a player's dive started from (diveAt, the same history sample lungeRoot checks against); nil
+-- with no history. (R-152: no trace-back fallback: serverSampleAt returns the oldest sample for a diveAt older than the
+-- buffer, and the hit window (0.55 s) is shorter than Net.HistorySeconds, so such a diver has no box anyway.)
+function TouchService:DiveStart(player: Actor, diveAt: number): Vector3?
 	local start = sampleAt(player, diveAt)
-	if start then
-		return start.cframe.Position
-	end
-	local current = sampleAt(player, at)
-	if not current then
-		return nil
-	end
-	return current.cframe.Position - dir * DiveMath.lungeOffset(at - diveAt)
+	return if start then start.cframe.Position else nil
 end
 
+-- R-073: how many blocks the continuous resolve found after the acceptance (since the server started).
 function TouchService:LateBlockCount(): number
 	return lateBlocks
 end

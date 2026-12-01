@@ -967,3 +967,47 @@ too much to move through MCP.
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (282 s; step 4 local)`; stylua ok, selene 0 errors / 0 warnings, analyze ok (only the known GetRankInGroupAsync warning), test_all **1992 passed = the plain count**, rojo ok. MatchSim is unchanged, so sim hashes are unchanged.
 - **Studio:** owed (lane A, MCP not connected). This joins the R-038 Pass session: a timeout at lag 0.1 with 2 clients, showing the
   `[NET] Remote … (freeze drop)` log line and no drawn jump.
+
+### R-152 + T-092 slice 2 — DONE (Coder A)
+- Offline, Studio MCP not connected. One commit, one hash change (as the 3:10 PM order line asked).
+- **R-152 (a player diver's map box at the lowered root):**
+  1. `DiveMath.diveRootY(standY, standingHip) = standY − standingHip × (1 − Config.Anim.DiveHipHeightScale)` (3, 2 → 2.2).
+  2. `TechniqueService`: `standingY` also returns the server's standing `HipHeight` (the client's dive change doesn't replicate);
+     `playerDive(player, gameT, standY, hip)` sends `start = (s.X, DiveMath.diveRootY(standY, hip), s.Z)`, `s` = the sample at diveAt.
+  3. `StillpointMath` untouched; the bot entries stay standing until R-153 (B).
+  - Nits: the R-073 comment is back above `LateBlockCount`. `DiveStart`'s unreachable trace-back is **deleted** (not made reachable):
+    `TouchService:DiveStart(player, diveAt)` = the sample at diveAt or nil; the comment says why (the oldest sample is returned for an
+    old diveAt, and the 0.55 s window < Net.HistorySeconds).
+  - Known residue accepted per the review: the first ~0.09 s of a dive (the root still falling) sits between the two heights.
+- **T-092 slice 2 (MatchSim):**
+  - `mapDefenders` fills `dive = { at, dir, start }` for a bot whose dive hasn't touched (as `BotService:GetFreezeDefenders`); the pick
+    record keeps the bot's dive (`Pick.defenders[].dive`).
+  - **Stop-gap gone:** `detect` no longer skips a passive diver (`not b.passive` removed from the dive rule): a bot mid-pre-dive when a pick
+    flies keeps its live dive box, as a player does. `pickContacts` (the map-vs-reality check) tests the dive box at the real root while
+    `DiveMath.inHitWindow(tb, dive.at)` holds and the dive is unused → `touched = "dive"`; the near-miss probe includes it. A diver still has
+    no receive / block box. The `commitDefenders` comment no longer points at the old "no box" rule (it reads block boxes only; unchanged).
+  - New stats counters (not in the logs, so not in the hash): `pickLiveDivers`, `pickTouchedDive`.
+- **20 pre-dive matches** (seeds 1–20, 60 fps, 6v6, set, difficulty 1, `stillpointChance 1`; `tools/match_record` + a scratch counter run):
+  **0 invariant failures**, 0 errors. 518 picks (145 blue / 373 red), **110 live divers on the map at a pick**, 300 pre-dives, 141 picks
+  touched, of them **1 blue `"dive"` pick played by the diver** (`pickTouchedDive` 1). No red pick touched a dive box.
+- **60 × set sweep (seed0 8500, local, 10 workers):** base 8e4e472 (= b08f1f5's src / tests) **325026de** → this tree **28586d40**. Both:
+  0 missing seeds, 0 invariant failures, 0 rejected touches. Side-out 59.0 → 58.7 %, kill 55.1 → 54.6 %, dig 38.7 → 39.3 %, pre-dives
+  872 (dug 58) → 893 (dug 65), Stillpoint 1481 → 1484 uses (point 96.6 % both). Small: the divers now play a few picks they used to let
+  through.
+- **Rows:**
+  - `tests/StillpointDive.spec` (+3, and the slow brute-force row now also runs a lowered start): `diveRootY(3, 2) = 2.2`, `(3, 0) = 3`;
+    a flat path at ball-centre y 2.8 over the box's far half → `"dive"` at start Y 3, **nil (red) at 2.2**, a y 2.2 path still `"dive"`;
+    brute force at start Y 2.2, from −0.1: 21 dive cells, 2853 red, **0 mismatches**; source rows (playerDive's lowered start,
+    the call passing standY / hip, standingY's hip, DiveStart's signature, the R-073 comment's place).
+  - `tests/BotDriver.spec` (+1, `MatchSim.mapDefenders` / `pickContacts` exported for it): a passive diver mid-lunge → the map carries
+    the dive on the pick clock (from −0.05), no receive box, one `"dive"` box; a ball through the box → `detect` = `"Dive"`,
+    `pickContacts` → `touched = "dive"`; the same dive used → no map box, no touch.
+  - Mutations (each fails that row): the `not b.passive` exclusion back → FAIL (expected Dive, got nil); no `dive` in the payload → FAIL;
+    no dive test in `pickContacts` → FAIL. All restored.
+- **Checks:** `lune run tools/check_all` (after the rebase onto C's T-123 part 2 c07277b + the Architect's 84608da) →
+  `[check_all] PASS: all 5 checks (292 s; step 4 local; affected 83 of 180 specs)`; stylua ok, selene 0 / 0, analyze ok (only the known
+  GetRankInGroupAsync warning), test_all PASS 999 passed = the selected count (83 specs), rojo ok. Fingerprint 4d0d6e0216f9. CI runs the full suite.
+- **Studio:** owed (lane A, MCP not connected): the T-092 Pass (freeze while a bot pre-dives: a blue `"dive"` cell → the diver plays it,
+  a red neighbour → no touch; the local player diving at a freeze with the input lock on; 0 console errors) plus R-152's server row
+  (the payload's `start.Y` is the lowered height for a player). Both join the batched Studio session.
+- **Next for A:** T-124 JIT loader (workflow audit order line), then T-125.

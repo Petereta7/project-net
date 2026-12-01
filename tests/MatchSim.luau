@@ -129,7 +129,7 @@ export type Pick = {
 	blue: boolean,
 	reason: string?,
 	version: number,
-	defenders: { { bot: Bot, block: boolean, receive: boolean, mult: number } },
+	defenders: { { bot: Bot, block: boolean, receive: boolean, dive: BotDriver.Dive?, mult: number } },
 	touched: string?,
 	nearest: number?, -- smallest extra inflation (studs, of NEAR_STEPS) at which an untouched path would touch a box
 	safeBlue: boolean?, -- R-050: would the map at the default MapBlockSafety have drawn this cell blue (diagnostics)
@@ -848,6 +848,9 @@ local function finishPick(sim: Sim, landPos: Vector3?, endedBy: string)
 	end
 	if p.touched then
 		bump(sim, "pickTouched")
+	end
+	if p.touched == "dive" then
+		bump(sim, "pickTouchedDive") -- T-092 slice 2: a pre-dive's box played the pick
 	end
 end
 
@@ -1738,8 +1741,9 @@ function mapDefenders(
 	local recs = {}
 	for _, b in sim.bots do
 		if b.team ~= hitter.team then
-			-- T-090: a diving bot (pre-dive) has no receive box; the map sees it as airborne with no velocity (BotService
-			-- GetFreezeDefenders does the same).
+			-- T-090 / T-092 slice 2: a diving bot (pre-dive) has no receive box and no block box (airborne, no velocity);
+			-- while its dive hasn't touched, `dive` gives the map its dive box (as BotService:GetFreezeDefenders).
+			local dive = if b.dive and not b.dive.used then b.dive else nil
 			local airborne = b.air ~= nil or b.dive ~= nil
 			local pos = if gPrev then exactRoot(sim, b, t, gPrev) else b.pos
 			local block = TouchMath.blockActive(b.blockHeld, airborne, pos)
@@ -1763,11 +1767,15 @@ function mapDefenders(
 				standY = STAND,
 				lean = if lean ~= 0 then lean else nil,
 				steer = steer,
+				dive = if dive then { at = dive.at, dir = dive.dir, start = dive.start } else nil,
 			}
-			table.insert(
-				recs,
-				{ bot = b, block = block, receive = not airborne, mult = zoneMult(b, t).hitbox }
-			)
+			table.insert(recs, {
+				bot = b,
+				block = block,
+				receive = not airborne,
+				dive = dive,
+				mult = zoneMult(b, t).hitbox,
+			})
 		end
 	end
 	local defs = StillpointMath.defendersFromPayload(payload, hitter.side, t, BotBrain.gravityParams())
@@ -1776,6 +1784,8 @@ function mapDefenders(
 	end
 	return defs, recs
 end
+
+MatchSim.mapDefenders = mapDefenders -- tests/BotDriver.spec: the T-092 slice 2 diver rows
 
 local function beginFreeze(sim: Sim, b: Bot)
 	local ball = sim.ball :: Ball
@@ -1916,6 +1926,11 @@ local function endFreeze(sim: Sim)
 						b.vel = Vector3.zero
 					end
 				end
+				for _, r in recs do
+					if r.dive then
+						bump(sim, "pickLiveDivers") -- T-092 slice 2: a diver with its dive box on the map at the pick
+					end
+				end
 				log(sim, `pick {fmtV(snapped)} {if blue then "blue " .. tostring(reason) else "red"}`)
 			end
 			return
@@ -1993,7 +2008,7 @@ local function commitDefenders(sim: Sim, hitter: Bot, now: number, tc: number): 
 				pos = BotDriver.airRoot(air, air.landAt)
 			end
 		elseif b.dive then
-			airborne = true -- (as mapDefenders: a diver has no box)
+			airborne = true -- (a diver has no receive / block box; the aim reads block boxes only)
 		end
 		local seen = {
 			pos = pos,
@@ -2712,10 +2727,10 @@ local function detect(
 			frac, kind = hit, "Block"
 		end
 	end
-	-- T-090: a bot already lunging (a pre-dive) when a Stillpoint pick flies is passive like the rest, and its dive box
-	-- stays out of the pick flight: the map has no lunge model and shows a diver with no box (mapDefenders).
+	-- T-092 slice 2: a bot already lunging (a pre-dive) when a Stillpoint pick flies is passive like the rest (no new
+	-- action), but its dive box is live, as a player's: the map draws it (mapDefenders `dive`), so it touches the pick.
 	local dive = b.dive
-	if frac == nil and dive and not dive.used and not b.passive and DiveMath.inHitWindow(bt, dive.at) then
+	if frac == nil and dive and not dive.used and DiveMath.inHitWindow(bt, dive.at) then
 		frac = TouchMath.diveSweepFraction(from, to, root, mult, 0)
 		kind = "Dive"
 	end
@@ -2766,6 +2781,16 @@ local function pickContacts(sim: Sim, p: Pick, ball: Ball, a: number, bt: number
 				p.touched = "receive"
 				return
 			end
+			-- T-092 slice 2: a diver's box (unused at the freeze, inside its hit window at tb; detect's dive rule)
+			local dive = if d.dive
+					and not d.dive.used
+					and DiveMath.inHitWindow(tb, d.dive.at)
+				then d.dive
+				else nil
+			if dive and TouchMath.diveSweepFraction(from, pb, root, d.mult, 0) then
+				p.touched = "dive"
+				return
+			end
 			-- How close a miss came (the smallest extra inflation that would touch), for the violation message.
 			for _, e in NEAR_STEPS do
 				if e >= (p.nearest or math.huge) then
@@ -2773,6 +2798,7 @@ local function pickContacts(sim: Sim, p: Pick, ball: Ball, a: number, bt: number
 				end
 				local hit = (d.block and TouchMath.blockSweepFraction(from, pb, root, d.mult, e, lean))
 					or (d.receive and TouchMath.receiveSweepFraction(from, pb, root, d.mult, e))
+					or (dive and TouchMath.diveSweepFraction(from, pb, root, d.mult, e))
 				if hit then
 					p.nearest = e
 					break
@@ -2781,6 +2807,8 @@ local function pickContacts(sim: Sim, p: Pick, ball: Ball, a: number, bt: number
 		end
 	end
 end
+
+MatchSim.pickContacts = pickContacts -- tests/BotDriver.spec: the T-092 slice 2 diver rows
 
 local function sign(x: number): number
 	if x > 1e-6 then

@@ -4,7 +4,10 @@
 -- the ball's time on the pick flight's clock (0 = the unfreeze). Rows: the coverage table against a fine brute-force
 -- sweep, the window edges, a diver keeps no receive / block box, and the payload validation table (parseDive /
 -- defendersFromPayload).
+-- R-152: a player diver's `start` is the lowered dive root (DiveMath.diveRootY); rows for the helper, a path the standing
+-- root's box would cover but the lowered one misses, the brute force at the lowered start, and the server's fill.
 
+local fs = require("@lune/fs")
 local BallSim = require("../src/shared/BallSim")
 local Config = require("../src/shared/Config")
 local DiveMath = require("../src/shared/DiveMath")
@@ -76,8 +79,11 @@ return function(test)
 	test(
 		"T-092: a diver mid-lunge covers exactly the cells its moving dive box meets in its hit window",
 		function()
-			local start = Vector3.new(12, STAND_Y, -4)
-			for _, from in { -0.1, -0.25, 0 } do
+			-- R-152: the lowered player dive root (2.2) too, at one lunge phase
+			local lowY = DiveMath.diveRootY(STAND_Y, 2)
+			for _, case in { { STAND_Y, -0.1 }, { STAND_Y, -0.25 }, { STAND_Y, 0 }, { lowY, -0.1 } } do
+				local start = Vector3.new(12, case[1], -4)
+				local from = case[2]
 				local d = diver(start, from)
 				local cells = coverageOf({ d })
 				local blue, red, mismatch = 0, 0, 0
@@ -99,7 +105,9 @@ return function(test)
 						end
 					end
 				end
-				print(`  from {from}: {blue} dive cells, {red} red, {mismatch} mismatches vs brute force`)
+				print(
+					`  start y {start.Y} from {from}: {blue} dive cells, {red} red, {mismatch} mismatches vs brute force`
+				)
 				expect.truthy(blue > 0, `from {from}: some dive cells`)
 				expect.truthy(red > 0, `from {from}: some red cells`)
 				expect.equal(mismatch, 0, `from {from}: map = brute force`)
@@ -237,5 +245,91 @@ return function(test)
 		expect.equal(b.dive, nil, "bad dive dropped")
 		expect.equal(b.receive, false, "still airborne: no receive")
 		expect.equal(#StillpointMath.prepare({ b }), 0, "bad-dive entry covers nothing")
+	end)
+	test(
+		"R-152: DiveMath.diveRootY lowers the root by standingHip x (1 - Anim.DiveHipHeightScale)",
+		function()
+			expect.truthy(math.abs(DiveMath.diveRootY(3, 2) - 2.2) < 1e-9, "(3, 2) -> 2.2")
+			expect.equal(DiveMath.diveRootY(3, 0), 3, "(3, 0) -> 3")
+			expect.truthy(
+				math.abs(DiveMath.diveRootY(5, 4) - (5 - 4 * (1 - Config.Anim.DiveHipHeightScale))) < 1e-9,
+				"(5, 4)"
+			)
+		end
+	)
+
+	test(
+		"R-152: a flat path at ball-centre y 2.8 over the box's far half: blue at the standing start, red lowered",
+		function()
+			-- A near-flat fast ball crossing the dive box along X at z = start + 3 (the box spans z start - 1 ... start + 4
+			-- along the dive), 0.04 s after the unfreeze (the dive starts at the unfreeze).
+			local function reasonAt(startY: number): string?
+				local start = Vector3.new(12, startY, -4)
+				local traj = Trajectory.new(Vector3.new(8, 2.8, -1), Vector3.new(100, 0, 0), 0, nil, 1e-6)
+				return StillpointMath.pathCoveredByPrepared(
+					traj,
+					StillpointMath.prepare({ diver(start, 0) }),
+					64,
+					0.1
+				)
+			end
+			expect.equal(reasonAt(STAND_Y), "dive", "standing start Y 3: the box reaches y 3.25")
+			expect.equal(
+				reasonAt(DiveMath.diveRootY(STAND_Y, 2)),
+				nil,
+				"lowered start Y 2.2: the box reaches y 2.45"
+			)
+			-- a path at y 2.2 is inside both
+			local low = Trajectory.new(Vector3.new(8, 2.2, -1), Vector3.new(100, 0, 0), 0, nil, 1e-6)
+			local start = Vector3.new(12, DiveMath.diveRootY(STAND_Y, 2), -4)
+			expect.equal(
+				StillpointMath.pathCoveredByPrepared(
+					low,
+					StillpointMath.prepare({ diver(start, 0) }),
+					64,
+					0.1
+				),
+				"dive",
+				"y 2.2 path, lowered box"
+			)
+		end
+	)
+
+	test("R-152: the server sends a player diver's start at the lowered dive root (source rows)", function()
+		local ts = fs.readFile("src/server/Services/TechniqueService.luau")
+		local fill = string.match(ts, "local function playerDive%(.-\nend\n")
+		expect.truthy(fill ~= nil, "playerDive found")
+		local body = fill :: string
+		expect.truthy(
+			string.find(body, "Vector3.new(s.X, DiveMath.diveRootY(standY, hip), s.Z)", 1, true) ~= nil,
+			"start.Y = DiveMath.diveRootY(standY, hip)"
+		)
+		expect.truthy(
+			string.find(ts, "playerDive(h.player, gameT, standY, hip)", 1, true) ~= nil,
+			"freezeDefenders passes the standing root height and hip"
+		)
+		expect.truthy(
+			string.find(ts, "return Court.FLOOR_Y + hip + root.Size.Y / 2, hip", 1, true) ~= nil,
+			"standingY returns the server's standing HipHeight"
+		)
+		local touch = fs.readFile("src/server/Services/TouchService.luau")
+		expect.truthy(
+			string.find(
+				touch,
+				"function TouchService:DiveStart(player: Actor, diveAt: number): Vector3?",
+				1,
+				true
+			) ~= nil,
+			"DiveStart: the sample at diveAt only (no unreachable trace-back)"
+		)
+		expect.truthy(
+			string.find(
+				touch,
+				"-- R-073: how many blocks the continuous resolve found after the acceptance (since the server started).\nfunction TouchService:LateBlockCount",
+				1,
+				true
+			) ~= nil,
+			"the R-073 comment sits above LateBlockCount again"
+		)
 	end)
 end

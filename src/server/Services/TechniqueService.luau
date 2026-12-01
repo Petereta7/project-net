@@ -182,10 +182,12 @@ local function anchorHitter(held: { HeldRoot }, hitter: Actor, anchor: CFrame, v
 	return nil
 end
 
-local function standingY(model: Model, root: BasePart): number
+-- The standing root height and the standing HipHeight (the server's Humanoid keeps the standing HipHeight: the
+-- client's dive change doesn't replicate).
+local function standingY(model: Model, root: BasePart): (number, number)
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	local hip = if humanoid then humanoid.HipHeight else 2
-	return Court.FLOOR_Y + hip + root.Size.Y / 2
+	return Court.FLOOR_Y + hip + root.Size.Y / 2, hip
 end
 
 local function zoneUntilOf(model: Model?): number
@@ -201,9 +203,14 @@ end
 -- T-092: a player whose dive is under way at the freeze (`gameT`, DiveMath.busy) and hasn't touched yet carries `dive`
 -- (the server's diveAt / diveDir, the root at diveAt: TouchService:DiveStart, the root the lunge check uses); any diver
 -- has no receive box and no block box (airborne = true, block = false).
+-- R-152: `start` is at the lowered dive root height (DiveMath.diveRootY of the standing `standY` / `hip`): the sample at
+-- diveAt is still the standing root (the client lowers HipHeight on that frame), but the real dive box rides the lowered
+-- one. (Known residue: the root takes ~0.09 s to fall the 0.8 studs.)
 local function playerDive(
 	player: Player,
-	gameT: number
+	gameT: number,
+	standY: number,
+	hip: number
 ): (boolean, { at: number, dir: Vector3, start: Vector3 }?)
 	local diveAt, used, dir = PlayerStateService:GetDive(player)
 	if not diveAt or not DiveMath.busy(gameT, diveAt) then
@@ -212,8 +219,11 @@ local function playerDive(
 	if used or not dir then
 		return true, nil
 	end
-	local start = TouchService:DiveStart(player, diveAt, dir, gameT)
-	return true, if start then { at = diveAt, dir = dir, start = start } else nil
+	local s = TouchService:DiveStart(player, diveAt)
+	if not s then
+		return true, nil
+	end
+	return true, { at = diveAt, dir = dir, start = Vector3.new(s.X, DiveMath.diveRootY(standY, hip), s.Z) }
 end
 
 local function freezeDefenders(
@@ -228,9 +238,9 @@ local function freezeDefenders(
 			continue
 		end
 		local pos = h.root.Position
-		local standY = standingY(character, h.root)
+		local standY, hip = standingY(character, h.root)
 		local airborne = StillpointMath.rootAirborne(pos.Y, standY, Config.Net.AirborneHeightMargin)
-		local diving, dive = playerDive(h.player, gameT)
+		local diving, dive = playerDive(h.player, gameT, standY, hip)
 		out[tostring(h.player.UserId)] = {
 			pos = pos,
 			vel = if h.wasAnchored then Vector3.zero else h.velocity,
@@ -255,7 +265,7 @@ local function freezeDefenders(
 			local root = if model:IsA("Model") then model:FindFirstChild("HumanoidRootPart") else nil
 			if root and root:IsA("BasePart") then
 				local m = model :: Model
-				local standY = standingY(m, root)
+				local standY = (standingY(m, root))
 				out["dummy:" .. m.Name] = {
 					pos = root.Position,
 					vel = Vector3.zero,

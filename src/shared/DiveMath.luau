@@ -90,6 +90,13 @@ function DiveMath.predictedRoot(start: Vector3, dir: Vector3, elapsed: number): 
 	return start + dir * DiveMath.lungeOffset(elapsed)
 end
 
+-- R-152: the root height of a player's dive. The client lowers HipHeight to standingHip x Anim.DiveHipHeightScale for
+-- the whole dive (CharacterController), so the root sits standingHip x (1 - scale) below its standing height `standY`
+-- (3, 2 -> 2.2). The dive box rides this root; the root sampled at diveAt is still the standing one.
+function DiveMath.diveRootY(standY: number, standingHip: number): number
+	return standY - standingHip * (1 - Config.Anim.DiveHipHeightScale)
+end
+
 -- A-025: distance from a claimed root to the predicted lunge position (see predictedRoot).
 function DiveMath.lungeRootOffset(claimed: Vector3, start: Vector3, dir: Vector3, elapsed: number): number
 	return (claimed - DiveMath.predictedRoot(start, dir, elapsed)).Magnitude
