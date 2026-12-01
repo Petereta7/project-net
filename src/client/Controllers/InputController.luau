@@ -68,9 +68,11 @@ local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterPlayer = game:GetService("StarterPlayer")
 local UserInputService = game:GetService("UserInputService")
 
 local Actions = require(ReplicatedStorage.Shared.Actions)
+local ControlsPath = require(ReplicatedStorage.Shared.ControlsPath)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local InputGate = require(ReplicatedStorage.Shared.InputGate)
 local SettingsSchema = require(ReplicatedStorage.Shared.SettingsSchema)
@@ -277,7 +279,9 @@ end
 --   1. a ContextActionService binding above every default priority that sinks the movement / jump keys and the
 --      PlayerActions, so the control module never sees them. This is the layer that works in Studio: there the
 --      PlayerModule isn't a child of PlayerScripts (found in the T-107 Studio row: W walked 24.8 studs with only (2)).
---   2. PlayerModule:GetControls():Disable() when the module exists (pcall: missing / not loaded = no-op).
+--   2. R-167: ControlsPath.pick: the classic PlayerScripts.PlayerModule:GetControls():Disable() when it exists, else the
+--      new PlayerModule's StarterPlayer.PlayerModule.InputContexts.CharacterContext.Enabled = false (Input Action
+--      System; probed in Studio: W + Space -> 0.00 studs), else none (warn once: the sink alone holds the character).
 -- Injected harness movement (Humanoid:Move / MoveTo from the server or execute_luau) isn't input, so it still works.
 local SINK_ACTION = "NetControlsBlocked"
 local SINK_PRIORITY = Enum.ContextActionPriority.High.Value + 100
@@ -302,6 +306,8 @@ local SINK_INPUTS: { any } = {
 local function sink(): Enum.ContextActionResult
 	return Enum.ContextActionResult.Sink
 end
+local contextOwnedOff = false -- R-167: CharacterContext was turned off by applyControls
+local controlsPathWarned = false
 local function applyControls()
 	local enabled = next(controlsBlockedBy) == nil
 	pcall(function()
@@ -317,19 +323,36 @@ local function applyControls()
 			)
 		end
 	end)
-	pcall(function()
-		local player = Players.LocalPlayer
-		local scripts = player and player:FindFirstChildOfClass("PlayerScripts")
-		local module = scripts and scripts:FindFirstChild("PlayerModule")
-		if module and module:IsA("ModuleScript") then
-			local controls = (require(module) :: any):GetControls()
+	local player = Players.LocalPlayer
+	local scripts = player and player:FindFirstChildOfClass("PlayerScripts")
+	local oldModule = scripts and scripts:FindFirstChild("PlayerModule")
+	local newModule = StarterPlayer:FindFirstChild("PlayerModule")
+	local contexts = newModule and newModule:FindFirstChild("InputContexts")
+	local context = contexts and contexts:FindFirstChild("CharacterContext")
+	local pick = ControlsPath.pick({
+		old = oldModule ~= nil and oldModule:IsA("ModuleScript"),
+		context = context ~= nil and context:IsA("InputContext"),
+	})
+	if pick.path == "old" then
+		pcall(function()
+			local controls = (require(oldModule :: ModuleScript) :: any):GetControls()
 			if enabled then
 				controls:Enable()
 			else
 				controls:Disable()
 			end
+		end)
+	elseif pick.path == "context" then
+		local ctx = context :: InputContext
+		local value, owned = ControlsPath.contextEnabled(not enabled, ctx.Enabled, contextOwnedOff)
+		contextOwnedOff = owned
+		if ctx.Enabled ~= value then
+			ctx.Enabled = value
 		end
-	end)
+	elseif pick.warn and not enabled and not controlsPathWarned then
+		controlsPathWarned = true
+		warn(ControlsPath.WARNING)
+	end
 end
 
 local function setBanner(on: boolean)

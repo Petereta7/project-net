@@ -1893,3 +1893,46 @@ true), OFF at the end (read back false). The character was moved only by InputIn
   the action is `BumpStance`).
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (37 s; step 4 local; cache + affected 4 of 206 specs)`, test_all PASS 53 passed + 2180 cached + 6 unaffected = 2239, rojo ok. STATUS / QUESTIONS only, no code change.
 - **Next for A:** R-167 (minor, mine: the lock's dead `GetControls` path), then the R-154 freeze row.
+
+### R-167 — FIXED: the input lock / BlockControls second layer uses the new PlayerModule's CharacterContext; warn once when no path (Coder A)
+One Play Solo on 85c5a26 + this change (Rojo synced; `ControlsPath` and the new `applyControls` read back in Edit). Input lock ON for the
+probes and the rows, OFF at the end (read back false). Real keys came from `user_keyboard_input`. The character was placed at (−30, 3, 0)
+by client root placement before each trial (its spawn at (0, −34.5) is against a wall: 2.5 studs then stuck, so that spot is useless for
+walk rows).
+- **What this engine has:** `StarterPlayer.PlayerModule` (ControlModule, CameraModule, PlayerScriptsLoader, `InputContexts` folder with
+  `CharacterContext` / `CameraContext` / `VehicleContext` / `TransformerContext`). `CharacterContext` holds `MoveAction`, `JumpAction`,
+  `ClickToMove*`, `RotationAction`, `AbilityAction1..11`. No `PlayerScripts.PlayerModule`. `StarterPlayer.PlayerScriptsUseInputActionSystem`
+  isn't a readable property here (Edit: "not a valid member"), so the DevForum guide's switch can't be read back.
+- **Probes (lock ON, the CAS sink unbound for each probe, W held 1.5 s; MoveDirection sampled every Heartbeat):**
+  | probe | root moved | MoveDirection > 0 |
+  |---|---|---|
+  | control: sink off, nothing else | **24.60** studs | 91 frames |
+  | (a) `require(StarterPlayer.PlayerModule.ControlModule):Disable()` from the harness VM | **24.53** | 91 |
+  | (b) `CharacterContext.Enabled = false` (+ Space held) | **0.00**, Y stayed 3.00 (no jump) | 0 |
+  | (b) back to `Enabled = true` | 24.60 | 89 |
+  (a) didn't stop movement, but the harness `require` built its own controller copy (its fields were freshly initialised), so it says
+  nothing about the game's own instance. I didn't ship a path I couldn't probe. (b) works on the instance the engine runs.
+- **Fix:** pure `src/shared/ControlsPath.luau`: `pick({ old, context })` → `old` (classic `PlayerScripts.PlayerModule:GetControls()`, kept
+  first so an engine that still has it behaves as T-107 did) → `context` (`CharacterContext.Enabled`) → `none` + `warn` (`[NET] controls:
+  no disable path; relying on the input sink (R-167)`, printed once per client, only while something blocks). `contextEnabled(blocked,
+  current, ownedOff)` turns the context off and remembers it did; on release it turns back on only a context it turned off (one another
+  script switched off stays off). A respawn re-runs `applyControls` (existing CharacterAdded hook), so a context the module re-enabled
+  is turned off again. The CAS sink stays the first layer, unchanged.
+- **Studio rows (new code):**
+  | row | result |
+  |---|---|
+  | lock ON (sink + context), real W + Space 1.5 s | **0.00** studs, MoveDirection 0 / 465 frames, max Y 3.00 |
+  | lock ON, sink unbound by hand (context alone) | **0.00**, 0 / 466, max Y 3.00 |
+  | lock OFF | context read back `Enabled = true`; W walks **17.33** studs |
+  | Ball Physics owner window open (lock OFF) | context false; W **0.00**, MoveDirection 0 / 116 (root also anchored by the window, so MoveDirection is the real check); close → context true |
+  No `controls: no disable path` warning (the context was found). Console: no errors; only the known asset / DataStore lines, one
+  RootReport fallback after the harness moved the root, `press dropped: Jump by locked` (the lock, as designed).
+- **Rows:** `tests/ControlsPath.spec.luau`: the pick table (old / both / context / none → path + warn), the context ownership table
+  (7 cases + a lock/unlock cycle), and a source row (applyControls uses `ControlsPath.pick` / `contextEnabled`, names `CharacterContext`,
+  warns with `ControlsPath.WARNING`, still binds the CAS sink). **Mutation:** `pick` skipping `context` → the pick row red ("expected
+  context, got none"); restored → green.
+- No gameplay / sim file touched; no hash change.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (123 s; step 4 local; cache + affected 30 of 207 specs)`,
+  test_all PASS 281 passed + 1963 cached = 2244, rojo ok.
+- **Next for A:** the R-154 freeze row (a Jump release held over a scripted human Stillpoint freeze), the autopilot spike-charge gap, then
+  T-129 if still free.
