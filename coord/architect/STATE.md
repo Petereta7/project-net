@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** b01abe9 (scheduled run 10:10 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 2263bb0 (live check-in 10:15 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-138
@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 10:15 PM LIVE: **T-096 part 3 step 2 accepted in code** (B 4950dea). Step 3 (outside pin slide + pipe look + A-108 flag rule, B runs it) after T-136 part 2 + T-137. B claimed T-136 part 2 (2263bb0). Last reviewed: 2263bb0.
 - 10:10 PM PST Nov 30 scheduled run: reviewed 1c371c0..b01abe9 (deep: A 415d0dd T-135 slice 1, C d6d364c T-131 slice 1; 313ccab / 95b5e18 /
   d628997 / 0ef6793 / 161ffe6 / 11c883c were accepted by live check-ins). Clone was detached + shallow again (`checkout -B main origin/main`,
   `fetch --deepen=300`; the "forced update" 920b6e0 is the stale local ref, not a force-push).
