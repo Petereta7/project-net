@@ -353,8 +353,10 @@ return function(test)
 				local seed, phase = string.match(t2, "check: seed (%d+) phase (%d)")
 				local found: string? = nil
 				for _, w in fs.readDir(`{root}/a/p{phase}`) do
-					local p = `{root}/a/p{phase}/{w}/match-{seed}-60.jsonl`
-					if fs.isFile(p) then
+					-- R-158: the phase folder also holds files (report.txt …); a path under a file is ENOTDIR on Linux
+					local wd = `{root}/a/p{phase}/{w}`
+					local p = `{wd}/match-{seed}-60.jsonl`
+					if fs.isDir(wd) and fs.isFile(p) then
 						found = p
 					end
 				end

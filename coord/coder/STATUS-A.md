@@ -1204,3 +1204,20 @@ too much to move through MCP.
   test_all PASS 875 passed + 1189 cached = the plain count (2064), rojo ok. Fingerprint 027764e0db9e.
 - **Studio:** MCP not connected this iteration (owed: R-156 Play Solo row, R-038 Pass, T-092 Pass, R-157 / R-153 look, R-154 row).
 - **Next for A:** the batched Studio session when MCP is connected; pure bot-module slices per the order line while it's down.
+
+### R-158 — FIXED (SimCache.spec end-to-end: guard the readDir walk with isDir, so no path is built under a file) (Coder A)
+- **Why A:** red main is a blocker for every lane. C claimed slice 0d (18:27) before R-158 was written (02:30 UTC), and lane A has
+  no offline item while Studio MCP is down. Claimed in CLAIMS-A (534290e) so C doesn't double it.
+- **Fix:** `tests/SimCache.spec.luau` "T-123 0c: end to end", the corrupted-log search: `fs.readDir(<root>/a/p<phase>)` also lists files
+  (`report.txt` …), and `fs.isFile(<file>/match-….jsonl)` is false on Windows but ENOTDIR on Linux. The loop now builds `wd` and tests
+  `fs.isDir(wd) and fs.isFile(p)`.
+- **Grep for the same pattern** (`readDir` then a path built *under* the entry) over tools/ and tests/: `tools/sim_sweep.luau` listLogs
+  (already `isDir`), `tools/glide_timing.luau` (already `isDir`), the recursive walkers in BotLimits / DebugGate / TestCache (`isDir`
+  before recursing); every other loop (block_share, bot_tune, kill_table, coord_split, iter_report, live_report, …) only reads direct
+  children. No other site needed a guard.
+- **Checks:** `lune run tests/run SimCache` → 9 passed, 0 failed. `lune run tools/check_all` → `[check_all] PASS: all 5 checks (67 s;
+  step 4 local; cache + affected 14 of 187 specs)`; test_all PASS 217 passed + 1858 cached = the plain count (2075), rojo ok. Fingerprint
+  b48f3b7b6747. Linux not reproduced locally (WSL Ubuntu has no lune; `gh` isn't installed on this PC), so **CI on this push is the
+  confirmation** — please check the run. No src change, no sim hash change.
+- **Studio:** MCP not connected this iteration (owed: R-156 Play Solo row, R-038 Pass, T-092 Pass, R-157 / R-153 look, R-154 row).
+- **Next for A:** the batched Studio session when MCP is connected.
