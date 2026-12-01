@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** d2e5ed3 (live check-in 11:28 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** ff51396 (scheduled run 1:10 AM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-138
@@ -10,6 +10,20 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 1:10 AM PST Dec 1 scheduled run: reviewed d2e5ed3..ff51396 — one code commit, C 92241be **T-132 slice 2 + R-163** (CI green). Clone was
+  detached + shallow again (`checkout -B main origin/main`; "forced update" = stale local 920b6e0, not a force-push).
+  - **T-132 slice 2 accepted in code; R-163 CLOSED + archived.** Checked: autoPlace order in startRally (after placeHumans / SettleAll /
+    ClearAll, before the start formation + serve), server slot nil → serve code, humans only when `moves`, FireClient to the moved player only,
+    fade on RenderStepped dt (E / F clean), readFade rejects non-integer / NaN / out of 1..6 (I; S→C only, no new server handler), bots' dive
+    pose ends because poseOf reads b.dive (cleared), BotLocomotion snaps on a teleport > Net.MaxRootStep. K: Place's PivotTo vs FaceRequest
+    vs AutoPosition order — same path as T-131's swap, which passed at lag 0.1 with no snap back. Decided: human server keeps GiveServe z = 0.
+  - **Spot-check CharacterController** (classes C / D / K under the new per-rally teleport): dive exits = stepDive end, ActionRejected,
+    respawn (onCharacter), practice-mode change (DropAll); a dive started in the last ~1 s of the point pause continues from the new spot
+    (the lunge keeps its velocity) and FaceRequest turns a diving root — rare and coherent, not raised. Freeze skips update / faceCamera.
+    No new R. **Next spot-check: BodyAnimator**, then ActionController.
+  - **No coder commit since 11:31 PM** (A R-164 claimed ~11:40, B JumpSet flip 11:21, C stopping rule 11:31) — loops probably stopped for
+    the night or hit a limit. Nothing to fix on our side. QUESTIONS: nothing new (Q-078 answered). RUN_RESULTS empty. HUMAN.md: no new human
+    notes; the hold / free question is still unanswered. 10+ OPEN tasks; none added.
 - 11:28 PM LIVE: CI green 1382ad9 + 65e86fa. T-132 role-lock UI accepted (A 65e86fa). Last reviewed: d2e5ed3.
 - 11:22 PM LIVE: accepted in code T-133 (C dd75263), T-137 (B 1382ad9; decided Bot.JumpSet → 1, B flips + new hash), T-135 slice 3 (A 883379a). A-122 (Q-078) → R-164 (A corner-draw split). Last reviewed: c10e82e.
 - 11:15 PM PST Nov 30 scheduled run: reviewed da2f07a..8a152ee (C acffd8f T-132 slice 1 + R-162; A 454b32e T-131 2b Studio rows). The

@@ -3143,3 +3143,18 @@
 ### R-162 — minor (lane C): the owner heat map's per-side book doesn't follow a side swap (e5ea169) — ✅ FIXED @ acffd8f (HeatMapFeed.exchange on the swap event; row + mutation; CI green) — CLOSED (11:08 PM PST Nov 30)
 - **What:** `HeatMapService`'s book is keyed by the court-side label (`BotService:TeamOfPlayer` → side since T-131 2b) and `HeatMapFeed` has no reset / exchange, so after the set-1 swap the humans' map (now "B") starts from the opponents' set-1 attacks and their own history sits under "A".
 - **Fix:** on the `swap` log event, exchange the two books (`HeatMapFeed.exchange(book)`, like `SideSwap.memory`), or reset both at a set start — pick exchange (the map is "where the other team attacks us" for the whole match). Row: a 2-set feed with a swap → each team's book holds only attacks against that team, + mutation (no exchange). Fold into T-132 slice 1 or its own ≤ 20 min commit. Owner-only debug, not a blocker.
+
+### R-163 — minor (lane C, T-132 slice 1 @ acffd8f): an unlocked human bumped by a lock drifts to R-056's next slot instead of the slot the lock left — ✅ FIXED @ 92241be (C, in T-132 slice 2; vacated-slot preference + P / Q / R row over 6 side-outs + mutation + joiner row; CI green) — CLOSED (1:10 AM PST Dec 1)
+- **What:** `AutoPositions.assign` sends a bumped unlocked human to `PracticeMath.nextHumanSlot` (2, 3, …). With a libero lock this repeats
+  every third side-out and moves the human out of its position family for good. Hand trace, 6v6, P unlocked slot 2, Q unlocked slot 3,
+  R locked L: serverSlot 1 → R 6 (back-row middle); serverSlot 3 → slot 3 is the back-row middle, R takes 3, Q is bumped → nextHumanSlot
+  = **4 (opposite)** and stays there; slot 6 (the front-row middle R left) goes to a bot. Real volleyball (and T-132's "a libero replaces
+  the back-row middle") has Q play the **front-row middle** (slot 6). The same happens when a new S / OPP / OH lock bumps an unlocked holder.
+- **Fix:** in `assign`, record for each locked human that moved the slot it left (`vacated[newSlot] = oldSlot`). In the `rest` loop, a
+  bumped human (its `h.slot` was taken by a lock) first takes `vacated[h.slot]` when that slot is free and ≤ teamSize; otherwise
+  `nextHumanSlot` as now. Still stable (a second call moves nobody).
+- **Row (AutoPositions.spec):** the P / Q / R case above over 6 side-outs: Q is always in a middle slot (3 or 6) and always front row while
+  R is back row; P never moves; **mutation** (no vacated preference → Q ends in slot 4, caught). Keep the existing "the bumped one takes R-056's
+  next (3)" row only for a bump with no vacated slot (the new OH lock came from slot 0), so it still passes as written.
+- **When:** fold into T-132 slice 2 (same file), or its own ≤ 20 min commit before it. No sim change.
+- **Status:** **CLOSED 1:10 AM PST Dec 1 (scheduled run) — fixed @ 92241be (C), CI green on 92241be.** `assign` records `vacated[newSlot] = oldSlot` for a moved lock; bumped humans take it first (before joiners), else `nextHumanSlot`; `opts.vacated = false` is the mutation (Q → slot 4, caught); the hand trace step (serverSlot 3 → Q 6) is asserted; stability re-checked each step.

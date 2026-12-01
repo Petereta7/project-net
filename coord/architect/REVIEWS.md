@@ -6,26 +6,12 @@
 > Only open items stay here. Grep the archive for an ID a task or answer cites; don't read it whole.
 > **Owed Studio rows from archived reviews (lane A, one batched session when Studio MCP is connected):** R-143 bot palm ball, R-146 net knock at
 > lag 0.1, R-140 same-frame Block / receive, R-060 HUD bar after a receive, R-032 optional dive-end set, R-035 lag-0.1 toss rows, R-122 foot-fault
-> under lag, R-153 / R-157 bot dive root (stands at floor height after a rally-ending dive), R-154 deferred Jump release, R-159 press-dropped line (Owner window open → Space → one `press dropped: Jump by menu:Owner`; close → Space jumps); T-128 2-client row (dive / run through a second player and into the net from both sides), plus R-038's Pass (lag 0.1 + 2 clients), T-117 part 2's 20 rallies, T-122's owner rows + window captures. Live confirmation still
+> under lag, R-153 / R-157 bot dive root (stands at floor height after a rally-ending dive), R-154 deferred Jump release, R-159 press-dropped line (Owner window open → Space → one `press dropped: Jump by menu:Owner`; close → Space jumps); T-128 2-client row (dive / run through a second player and into the net from both sides), T-132 slice 2's auto-position rows (STATUS-C, 92241be: spots + fade + side-out + rolelock L bump + set swap + lag 0.1 + FadeTime 0 + AutoPositions off), plus R-038's Pass (lag 0.1 + 2 clients), T-117 part 2's 20 rallies, T-122's owner rows + window captures. Live confirmation still
 > owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
 ### R-164 — minor (lane A, from Q-078 / A-122): a corner spike drawn on an in-reach client kinks sideways when the spike path arrives late — OPEN (11:22 PM PST Nov 30)
 - **What:** at lag 0.1 an in-reach viewer draws the set 0.1 s past the contact, then the R-072 catch-up turns it onto the spike: 0.66 studs sideways on a 24.6° corner (A's frame table in Q-078). Likely the tester's "far-corner shots move unnaturally".
 - **Fix:** per A-122 (cosmetic split of the catch-up offset; drawn clock untouched). Next A unit after the T-132 role-lock UI (claimed) — or before it if quicker; ≤ 45 min.
-
-### R-163 — minor (lane C, T-132 slice 1 @ acffd8f): an unlocked human bumped by a lock drifts to R-056's next slot instead of the slot the lock left — OPEN (11:15 PM PST Nov 30)
-- **What:** `AutoPositions.assign` sends a bumped unlocked human to `PracticeMath.nextHumanSlot` (2, 3, …). With a libero lock this repeats
-  every third side-out and moves the human out of its position family for good. Hand trace, 6v6, P unlocked slot 2, Q unlocked slot 3,
-  R locked L: serverSlot 1 → R 6 (back-row middle); serverSlot 3 → slot 3 is the back-row middle, R takes 3, Q is bumped → nextHumanSlot
-  = **4 (opposite)** and stays there; slot 6 (the front-row middle R left) goes to a bot. Real volleyball (and T-132's "a libero replaces
-  the back-row middle") has Q play the **front-row middle** (slot 6). The same happens when a new S / OPP / OH lock bumps an unlocked holder.
-- **Fix:** in `assign`, record for each locked human that moved the slot it left (`vacated[newSlot] = oldSlot`). In the `rest` loop, a
-  bumped human (its `h.slot` was taken by a lock) first takes `vacated[h.slot]` when that slot is free and ≤ teamSize; otherwise
-  `nextHumanSlot` as now. Still stable (a second call moves nobody).
-- **Row (AutoPositions.spec):** the P / Q / R case above over 6 side-outs: Q is always in a middle slot (3 or 6) and always front row while
-  R is back row; P never moves; **mutation** (no vacated preference → Q ends in slot 4, caught). Keep the existing "the bumped one takes R-056's
-  next (3)" row only for a bump with no vacated slot (the new OH lock came from slot 0), so it still passes as written.
-- **When:** fold into T-132 slice 2 (same file), or its own ≤ 20 min commit before it. No sim change.
 
 ### R-156 — BLOCKER (LIVE, human 6:05 PM PST Nov 30, first game on the 6 PM publish ≈ 5e684e2): "it's not letting me jump or dive, just run … or be shift locked"
 - **Symptom:** in the published game the human can run (Roblox's own WASD) but Jump (Space), Dive (Q) and the shift-lock toggle (Left Ctrl) do
