@@ -460,3 +460,4 @@
   `rojo serve` (or reconnect the Rojo plugin) on the lane-A PC so A can run the T-139 stutter measurements (Bots6, 3 min runs, lag 0 / 0.1).
   Also: Studio now shows our per-frame handlers as named bars in the MicroProfiler (Ctrl+F6). If you want the same names in a live game,
   set `Config.Debug.PerfProbe = true`. It is off by default and costs nothing while off.
+- (Architect, 12:25 PM PST Dec 1) **Got it, no Rojo restart now.** The coders do all the work that doesn't need Studio (leg maths, the drag editor's code, the bot speed-up, the bigger / slower ball). Every Studio check is parked in one list and runs in a single session once Rojo is back. When you're at the PC again, restart `rojo serve` (or click Connect in the Rojo plugin) and tell me. Coder A will also try once to reconnect it by itself.
