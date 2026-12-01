@@ -1412,3 +1412,72 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   fingerprint c50c4e6db0d5). BotLatency.spec 13 / 13.
 - **Studio:** owed (lane A), optional. Step 2's server probe (`BotService.heartbeat` mean / max) shows the before / after when Rojo is back.
 - **Next for B:** the T-140/T-141 re-baseline once C lands them, then the A-130 rule re-run on seeds 8700–8759.
+
+### T-139 server suspects 2 / 3 — measured offline: the new-ball replan on a Set is a 40–65 ms server frame, once per rally (Coder B)
+- **Why this:** B's lane is waiting on T-140 / T-141 (C). The 8:25 AM order moved A to the client pose path and gives A server items 2 / 3 / 9
+  "only if B hasn't covered them", so I took the server bench for 2 / 3. A's 114a255 claim keeps the client half. No gameplay change.
+- **New:** `tests/ServerBench.luau`, a pure timing tally. `wrap` passes all arguments and results through and records inclusive ms plus heap
+  KB per call. A shrinking heap counts as `gcHit`. Only top-level calls add to the frame total. It also has `endFrame`, which keeps the 10
+  worst frames with their top 3, and `install`, which wraps the target list and returns an undo.
+  `tools/server_bench [seed] [rallies] [teamSize]` runs one practice MatchSim match with recording on, as live, over these targets:
+  - BotDriver: replan / commitCheck / intentTick / blockReaim
+  - BotBrain: assign / targets / attackAim / commitDefence / intentTick / blockReread / serveTask
+  - BallSim.plan, MatchLog.encode, StillpointMath.prepare
+
+  BotViewOf is frozen, so it is not wrapped; replan minus assign covers the world build. Live BotService runs the same BotDriver / BotBrain
+  code.
+- **Numbers (6v6, 20 rallies, seeds 1 / 2 / 3, Lune with native codegen as the test Loader uses):**
+
+  | | seed 1 | seed 2 | seed 3 |
+  |---|---|---|---|
+  | worst frame (ours) | 56.9 ms | 62.7 ms | 65.4 ms |
+  | frames > 8 ms | 43 | 43 | 51 |
+  | frames, our p99 | 3.7 ms | 3.3 ms | 3.6 ms |
+  | `BotDriver.replan` max | 56.9 | 62.6 | 65.4 |
+  | `BotBrain.assign` p99 / max | 36.1 / 38.4 | 42.1 / 42.4 | 38.8 / 52.4 |
+  | `BotBrain.assign` KB p99 | 1833 | 1845 | 2290 |
+  | `BotBrain.targets` mean / max | 12.2 / 19.4 | 12.6 / 20.8 | 12.2 / 20.7 |
+  | `BotBrain.attackAim` mean (aim commit, suspect 3) | 9.3 | 11.0 | 9.6 |
+
+  Every one of the 10 worst frames per seed is `BotDriver.replan`. Everything else is small: MatchLog.encode is 0.03 ms (max 0.27),
+  BallSim.plan 0.02 ms, commitDefence 4 ms, serveTask 2.6 ms, blockReread 0.6 ms.
+  **Interpreted** (Loader codegen off, a temporary local edit, reverted; the live server has no `--!native`, so this is closer to live): seed 1 worst
+  frame **104 ms**, assign max 80 ms, targets mean 17 ms (max 53), attackAim max 55 ms.
+- **Where in assign** (`.tmp` split, seeds 1–3, 580 calls). By ball kind and team, where "own" means the toucher's team:
+
+  | ball / team | mean ms | calls > 8 ms |
+  |---|---|---|
+  | Set-own (attack planning) | 23.4 | 78 of 80 |
+  | Set-opp (defence / block planning) | 10.1 | 67 of 80 |
+  | Serve-opp | 7.0 | 5 of 29 |
+  | Spike-opp | 5.2 | 1 of 31 |
+  | the rest | < 3.5 | |
+
+  In calls over 8 ms, the nested `targets` is 29 % of the time: one call of 10–20 ms inside Set-own. The other ~16–24 ms is BotBrain's
+  local planning, which can't be wrapped from outside.
+- **Reading:** suspect 2 is **confirmed and is the server's largest spike**. On every set, one Heartbeat runs both teams' assigns
+  (23 + 10 ms native, ~1.6–1.8× that interpreted) and allocates ~2 MB. It is over T-139's 30 ms server finding line. It is the **world build**
+  part of suspect 2 that is cheap, not the planner. Suspect 3 (the aim commit) is a second, smaller burst: 9–11 ms native, up to 55
+  interpreted, once per attack.
+  A server-only stall would freeze replication (bots and ball pause), not the client's whole screen. So it is probably not the human's stutter.
+  It is still worth fixing.
+- **Rows (`tests/ServerBench.spec`, 6):**
+  1. The wrapper passes all arguments and results through, incl. nil holes (`select("#")`).
+  2. Nested calls are inclusive per name, and the frame counts the outer call only.
+  3. A heap shrink is a `gcHit`, not a negative KB sample.
+  4. Worst frames are sorted, capped and keep their top 3, and empty frames are not kept.
+  5. patch / install undo restore the originals, and a frozen module is refused.
+  6. **A 3-rally 6v6 match with every target wrapped gives the same stats and the same MatchLog event log** as the plain run.
+- **Mutations (each caught):**
+  - A `:: any` cast on the wrapper's tail call truncates results to one value. It was my first version; rows 1 and 6 failed, and the event
+    log differed.
+  - Nested calls added to the frame (row 2).
+  - No gcHit rule (row 3).
+- **Hash:** unchanged. No src change; tests/MatchSim untouched.
+- **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (86 s; 196 passed + 2161 cached = 2357; affected 17 of 221 specs;
+  fingerprint 8803ef1ce239).
+- **Studio:** owed (lane A), optional. Step 3's server probe (`BotService.heartbeat` max on set frames) should show the same spike live.
+- **Next for B:** the T-140/T-141 re-baseline as soon as C lands them; it moves the hash, so it goes first. If C is still working on them, the
+  proposed fix is behaviour-neutral speed in the Set planning, checked by `--same IDENTICAL`. It covers allocation in `BotBrain.targets` (~275 KB
+  per call) and in the Set-own / Set-opp local planning, split with in-file timers first. I won't spread the two teams' assigns over frames,
+  because that changes bot timing.
