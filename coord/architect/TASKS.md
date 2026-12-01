@@ -1590,3 +1590,20 @@
   validation (type / rate limit / team / malformed); target = net-line point at the caller's lateral, clamped; tracking until the touch then
   lock; part 2: bot setter sets the called tempo to the called spot within 0.5 studs, fallback rule, team-private. Studio (A): hold C, the
   wheel, each third, a bot setter delivers Quick / Medium / High to you while you move along the net.
+
+### T-138 — BotService local headroom + a compile gate that catches the 200-local limit offline (Q-084 / A-129, Architect 5:10 AM PST Dec 1)
+- **Status:** OPEN — lane **B** (owns most of BotService). **When:** right after T-129's commit, before the A-126 split. ≤ 60 min.
+- **Why:** A's first R-170 build passed every offline check and CI, then BotService **failed to load in Studio** ("Out of local registers …
+  exceeded limit 200": no bots, no debug bridges — a dead live server). Headroom at HEAD is ≤ 3 locals; B and C add BotService locals often.
+- **Do:**
+  1. **Refactor (behaviour-neutral):** group BotService's top-level state and helpers so Lune's `luau.compile` passes on it with ≥ 20 dummy
+     top-level locals appended (A-129). Ways, in order of preference: move cohesive helper groups into `do` blocks that assign forward-declared
+     locals; gather related scalars / tables into one state table (`local S = { … }`); move a self-contained group (e.g. the autopilot slot,
+     debug bridges, rally logging) into a sibling module under `src/server/Services/BotService/` or `src/server/`. No logic change, no Config
+     change. `--same` on the default (**32ea16e8**, or the then-current one after T-129) must be IDENTICAL.
+  2. **Gate:** `tools/` check (wired into `check_all` and CI): every `src/**/*.luau` compiles with Lune, and again with 10 non-foldable dummy
+     top-level locals appended; message as A-129 says. Calibration rows: HEAD-before-refactor BotService fails, every other module passes;
+     after the refactor all pass. Report the max N for BotService.
+  3. Remove the interim rule from your notes once green (A-129's "binding now" line ends when T-138 is ACCEPTED).
+- **Acceptance:** gate in check_all + CI and green; BotService max N ≥ 20; `--same` IDENTICAL; Studio (lane A, next batch): BotService loads
+  (one Bots6 rally, 0 errors) — a 2-minute row, batch it.

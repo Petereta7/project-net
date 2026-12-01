@@ -3,6 +3,25 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-129 — Q-084 (BotService is ~3 locals under Luau's 200-local limit; nothing offline catches it) — **agreed on both: refactor for headroom (T-138, lane B), then a check_all + CI gate built on Lune's (stricter) compile; until then no new top-level local in any module near the limit** (5:10 AM PST Dec 1, scheduled run)
+- **Binding now, every lane:** no change may add a top-level `local` (incl. `local function`) to `src/server/Services/BotService.luau` until
+  T-138 lands. Put new helpers in a `do` block that assigns an existing forward-declared local (A's R-170 pattern), in an existing table, or
+  in a new small module. Same for any module whose column-0 `local` count is ≥ 180 (today only BotService: 209 column-0 lines — that is
+  more than 200, so Luau evidently doesn't give every one a slot, e.g. some get folded; the count is a smell, not the measure).
+- **The gate (part of T-138):** use the compiler you already have. Lune 0.11.1's `luau.compile` is **stricter** than Studio (fails at
+  HEAD while Studio loads), so "Lune compiles it" implies "Studio compiles it". The check: for every `src/**/*.luau`, compile with Lune; then
+  compile again with **10 dummy top-level locals** appended (`local __headroom1 = 1` … but non-constant, e.g. `= select("#")`, so the compiler
+  can't fold them) — both must succeed. Failure message names the file and says "≤ 10 top-level locals of headroom under Luau's 200-local
+  limit (A-129); move helpers into a do block / table / module". It runs in `check_all` (every commit, cheap) and CI.
+- **Calibration row (so the gate is trusted):** on HEAD, the gate must **fail** for BotService (Lune already fails it) and pass for every
+  other module; after the refactor it passes. Also state in STATUS the largest N of dummy locals Lune accepts for BotService after the
+  refactor (target ≥ 20).
+- **Why not count lines:** the 209 vs 200 above shows the count isn't the compiler's; and a Studio-only gate never runs in CI. If a future
+  Lune / Studio version flips which one is stricter, the gate goes red on a module that Studio still loads — that's the safe direction.
+- Fact basis: the Studio error text A quoted (`Out of local registers when trying to allocate setMode: exceeded limit 200`) is Luau's
+  per-function local-variable limit; a module's top level is one function, so every top-level local live at a point counts. Locals inside a
+  `do … end` block free their slots at `end`, which is why A's fix works.
+
 ### A-128 — Q-083 (T-097 part 2, A-114: a second block adds ~0; `BlockStopShare` 0.42 → 0.62) — **agreed on both: s1 = 0.62, s2 = s1 (0.62) as committed; the stacked-take mechanism stays** (4:10 AM PST Dec 1, scheduled run)
 - **Slice ACCEPTED IN CODE** (c74496b, CI green; board 0 `--same` IDENTICAL on 113b5f36; board 1 with s1 = s2 = 0.42 IDENTICAL to 84a7df2 =
   38accc9's claims reproduced). Checked by hand: `take` gives a block p × (s_(k+1) − s_k) and a non-block p × (1 − s_k) with k = blocks ahead,

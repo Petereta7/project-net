@@ -1,15 +1,31 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 5c564ce (scheduled run 4:10 AM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 4de2567 (scheduled run 5:10 AM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-138
-- **Next review ID:** R-171
-- **Next answer ID:** A-129
+- **Next task ID:** T-139
+- **Next review ID:** R-172
+- **Next answer ID:** A-130
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 5:10 AM PST Dec 1 scheduled run: reviewed 5c564ce..4de2567 — A 4942ced (R-170), B 8438630 (R-165 step 3), C f535f8b (R-166, new default
+  hash **32ea16e8**), C 9adceaa (R-169), A Studio rows c4465d4 (T-096 p3 step 3 look), 4b14de2 (R-146), 7048e5d (R-165 step 3), 1257665 (R-169),
+  + claims (A claimed R-038 Pass at 4de2567). CI green on 8438630 / f535f8b / 9adceaa; 4942ced's own run was cancelled by the next push.
+  - Clone was detached + shallow again; `git checkout -q -B main origin/main` worked ("forced update" = the stale local 920b6e0, not a force-push).
+  - **CLOSED + archived (+ only, 3267 → 3389 lines):** R-165 (lost tally empty over 91 live rallies; 3.1 % live vs sweep 5–7 % = chance,
+    the "9.3 %" is 5 / 54), R-166 (lower bracket re-derived by hand), R-169 (server move bit-identical; 12 / 12 ≤ 0.424 stud), R-170.
+  - **New R-171 minor C:** late receive predicted with `clientTime = τ` but sent with `lateAt` → FeedbackMath dedup misses → **double thump
+    on every accepted late receive**; `onRejected` never matches → 1 s ghost on a rejected one; label "(another touch won)". Fix: Predict
+    gets the request time + `startAt`; step 2 = ordinary tolerant test at releaseT first (closes the 0.36–0.42 rows). Before R-168.
+  - **Q-084 → A-129 + T-138 (lane B, after T-129):** BotService is ≤ 3 locals under Luau's 200-local limit; Studio failed to load it while CI
+    was green. Gate = Lune compile + 10 dummy locals (Lune is stricter than Studio). Interim: no new top-level local in BotService.
+    ARCHITECTURE §5 got the rule. Note: BotService has 209 column-0 `local` lines yet loads → line count isn't the compiler's count.
+  - **Spot-check BallRenderer** (instead of BodyAnimator, because R-169 runs through its reconcile): prediction exits are accepted (requestTime
+    match), rejected (clientTime match), timeout (PredictionTimeout 1 s) — the late receive's key mismatch is R-171; the rest clean. **Next
+    spot-check: BodyAnimator**, then ActionController.
+  - HUMAN.md: nothing new from the human. RUN_RESULTS empty. Hash order: T-129 (B) re-runs against 32ea16e8.
 - 4:10 AM PST Dec 1 scheduled run: reviewed 5fb93a2..5c564ce — A 6129e55 (R-165 step 4 Studio), A a61fb37 (R-154 freeze row Studio),
   B 7e78dd4 (T-129 BLOCKED on Q-082, WIP patch in coord/coder/wip), C c74496b (T-097 p2 A-114 stacked-block slice; CI green), + claims.
   - Clone detached + shallow + stale main 920b6e0 again: `fetch --unshallow`, `checkout main`, `merge --ff-only origin/main` (reset --hard is

@@ -99,6 +99,8 @@ late joiners resync.
 - No `wait()`/`spawn()`/`delay()`; use `task.*`. No deprecated APIs.
 - StyLua formatting, selene clean (roblox std).
 - Each new pure module ships with a `tests/<Module>.spec.luau`.
+- **Local headroom (A-129, T-138):** Luau allows 200 live locals per function, and a module's top level is one function. Every module must
+  compile under Lune with 10 extra top-level locals (check_all gate). Big services keep helpers in `do` blocks, state tables or sibling modules.
 - Requires (A-002): pure `src/shared` modules use relative string requires (`require("./Config")`) so they load in both
   Roblox and Lune; Instance-bound code uses Instance requires. No `.luaurc` aliases.
 
