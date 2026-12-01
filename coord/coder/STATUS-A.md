@@ -3321,3 +3321,34 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   test_all: 234 passed + 2207 cached = the plain count (2441). rojo ok.
 - **Next for A:** T-144 steps 2–3 (the drag-editor captures), then the parked Studio batch. Each Studio session starts
   with `tools/rojo_reconnect.md`.
+
+### T-144 step 2 — DONE (Coder A)
+- **Rojo:** ran the T-145 routine first. Watchdog `ok` (PID 35304 on 34872). Studio's `SyncStamp` Source matched the new stamp
+  (140723a…-20261201T220553Z) on the first check. No click was needed.
+- **Captures:** `coord/coder/captures/t144-*.jpg`, 7 files at 1556×682. These are MCP `screen_capture` JPEGs, as in T-142.
+  - Session setup: Play Solo as Peter3ta, input lock ON, editor driven through `BallPhysicsDebug` (`drag` with
+    `release = false` for the mid-drag shots). The lock banner was hidden only while capturing.
+  - Each drag was released and then undone with Ctrl+Z (`undo`). The console shows a `Tune reset` for every changed key,
+    and the sliders read back ×1.00.
+  - At the end: editor closed (escape), root unanchored, lock OFF, Play stopped. No errors in the console.
+
+  | file | shows | readout |
+  |---|---|---|
+  | 1-spike-side-default | Spike, Side view, default pitch −12°. Handles: ball / landing / time. **No peak**, because a downward spike's highest point is the contact, so `PeakHideGap` hides it (by design) | 0.39 s · 47.3 studs · 140 studs/s · lands 43.3 IN |
+  | 2-spike-pitch-up-before-drag | Spike pitched up so all 4 handles show (peak = cyan, just past the contact). The landing is off-screen, OUT | 0.69 s · 77.3 studs · lands 73.3 OUT |
+  | 3-spike-middrag-landing | Landing handle dragged in to 36 (not released): the line follows and the panel says "Dragging landing". Speed ×1.00 → ×0.53 | 0.67 s · 40.0 studs · 74 studs/s · lands 36.0 IN |
+  | 4-receive-side-handles | Receive, Side view, 4 handles (peak and time sit close together at the apex) | 1.34 s · 34.6 studs · lands 10.4 IN |
+  | 5-receive-middrag-peak | Peak dragged from 19 → 14 studs high. The landing stays at 10.4. Arc ×1.00 → ×0.69 | 1.13 s · 34.6 studs · 55 studs/s |
+  | 6-receive-advanced-open | Advanced on: AIM bars (yaw 0°, pitch 45°, Power 100 %) plus the BALL bars Distance / Arc / Drop / Curve, all ×1.00 | |
+  | 7-spike-middrag-time | Spike time handle dragged earlier (A-135). The landing holds at ~43.9. Speed ×1.27, Drop ×1.60 | 0.39 → 0.30 s · 177 studs/s |
+
+- **Seen, for the Architect (no code change here):**
+  1. Every drag's release re-sends the same values, so you get "(was X)" no-op Tune lines. The spec allows this ("once more on
+     release"); it is only log noise.
+  2. The time handle in row 7 scales Spike Min/MaxSpeed (140 → 177.1 studs/s), so a time drag can go past the old Max. This is
+     expected from the Speed multiplier, but the "max" snap applies only to the TuneList range of the multiplier.
+  3. Opening the editor still logs a RootReport fallback (6 bad reports). This is the same note as T-142.
+- **Not done this iteration (step 3):** the parked Studio batch. That is the T-139 before / after with PerfProbe, T-143 rows,
+  the R-175 rally start, R-176 native on / off + `debug.dumpcodesize()`, R-168, the T-138 Bots6 load, and the R-038 dig row.
+  It goes in A's next iteration as one Play session. Rojo is synced now.
+- No code change. `lune run tools/check_all`: PASS all 6 checks (25 s; affected 4 of 231 specs; test_all 168 passed + 2267 cached + 6 unaffected = 2441; rojo ok).
