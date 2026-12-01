@@ -104,6 +104,7 @@ local BallRenderer = require(script.Parent.BallRenderer)
 local CameraController = require(script.Parent.CameraController)
 local FreezeController = require(script.Parent.FreezeController)
 local InputController = require(script.Parent.InputController)
+local Toast = require(script.Parent.Parent.Toast)
 
 local ActionController = {}
 
@@ -190,6 +191,9 @@ local diveDir = Vector3.xAxis
 local diveFired = false
 -- R-128: clientTime of the diving set that set diveFired, until the server answers it (nil = none pending).
 local diveSetClientTime: number? = nil
+-- R-168: our root X on the last grounded frame (TouchMath.carryGroundedX every frame, like the server's history
+-- groundedX); the jump serve's foot fault is judged on it. nil = not seen grounded since this character spawned.
+local lastGroundedX: number? = nil
 local lastStepClock = GameClock.localNow()
 
 local function getHumanoid(): (Humanoid?, BasePart?)
@@ -542,6 +546,40 @@ local function fireSet(root: BasePart, back: boolean, charge: number, clientTime
 	ActionController.PoseEvent:Fire(if back then "BackSet" else "Set")
 end
 
+-- R-168 (class C): a serve hit the server will foot-fault (TouchMath.servePrediction on the drawn toss: the floater's
+-- root X now, the jump serve's last grounded X) is predicted as the server's fault: the toss drops where it is
+-- (BallRenderer:PredictFaultDrop, nothing at / past its landing), a local "Foot fault" toast, no serve / spike path.
+-- Returns true when it handled the prediction. Only on our own toss (the server refuses anyone else's), never on the
+-- practice ball (local, never judged).
+local function predictServeFault(root: BasePart, old: Trajectory.Trajectory, clientTime: number): boolean
+	if BallRenderer:IsPractice() or BallRenderer:GetToucher() ~= player.UserId then
+		return false
+	end
+	local plan = TouchMath.servePrediction(
+		old,
+		BallRenderer:GetLandTime(),
+		clientTime,
+		BallRenderer:GetTrajectoryKind(),
+		root.Position.X,
+		lastGroundedX
+	)
+	if plan.kind == "hit" then
+		return false
+	end
+	print(
+		string.format(
+			"[NET] Foot fault predicted (root x %.2f, last grounded x %s)",
+			root.Position.X,
+			if lastGroundedX then string.format("%.2f", lastGroundedX) else "none"
+		)
+	)
+	Toast.show("Foot fault")
+	if plan.drop then
+		BallRenderer:PredictFaultDrop(plan.drop, clientTime)
+	end
+	return true
+end
+
 -- T-048: send the serve hit (the toss is known to be in the sphere) and predict it.
 local function fireServe(root: BasePart, clientTime: number, timing: number?)
 	local payload: Types.TouchRequestPayload = {
@@ -556,7 +594,7 @@ local function fireServe(root: BasePart, clientTime: number, timing: number?)
 	local power = if zoneActive() then Config.Zone.PowerMultiplier else 1
 	reportRequest(payload.kind, 1, power, timing, clientTime)
 	local old = BallRenderer:GetTrajectory()
-	if old and clientTime > old.t0 then
+	if old and clientTime > old.t0 and not predictServeFault(root, old, clientTime) then
 		local side = if Court.sideOf(old.p0) == "A" then -1 else 1
 		local predicted =
 			TouchMath.buildServe(old, clientTime, root.CFrame.LookVector, payload.aim, side, power)
@@ -726,13 +764,17 @@ local function fireSpike(root: BasePart, charge: number, feint: boolean, clientT
 	}
 	sendTouch(payload)
 	disarmOnOwnTouch(payload.kind, payload.clientTime) -- R-098 / R-100
-	if not feint then
+	local old = BallRenderer:GetTrajectory()
+	-- R-168: a jump serve from inside the court: the server faults it before spending stamina.
+	local fault = old ~= nil
+		and payload.clientTime > old.t0
+		and predictServeFault(root, old, payload.clientTime)
+	if not feint and not fault then
 		noteWeakTouch(Config.Stamina.SpikeCost) -- a feint's power is fixed (no exhaustion penalty)
 	end
 	local spikePower = TouchMath.predictTouchPower(stamina, Config.Stamina.SpikeCost, zoneActive())
 	reportRequest(payload.kind, charge, if feint then 1 else spikePower, timing, clientTime)
-	local old = BallRenderer:GetTrajectory()
-	if old and payload.clientTime > old.t0 then
+	if old and payload.clientTime > old.t0 and not fault then
 		local predicted = if feint
 			then TouchMath.buildFeint(
 				old,
@@ -1167,6 +1209,10 @@ local function stepBuffers()
 	end
 	-- T-072: landing bookkeeping (R-029), landing cancel, dive-end resume, held-LMB receive charge.
 	applyEffects(InputLogic.step(st, env()))
+	local _, stepRoot = getHumanoid()
+	if stepRoot then
+		lastGroundedX = TouchMath.carryGroundedX(lastGroundedX, stepRoot.Position.X, airborne()) -- R-168
+	end
 	-- T-109 part 2: the lean side this frame (A / D held while the block is held in the air), before the block sweep.
 	blockLean = TouchMath.blockLeanTrack(
 		blockLean,
@@ -1527,6 +1573,7 @@ function ActionController:DropAll()
 	blockLean = { side = 0 }
 	diveAt = nil
 	diveSetClientTime = nil
+	lastGroundedX = nil -- R-168: a new character has not been seen grounded yet
 	BallRenderer:RemovePracticeBall() -- T-134: a new character / the Spectator role ends the practice ball
 end
 

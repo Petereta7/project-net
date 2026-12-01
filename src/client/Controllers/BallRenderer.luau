@@ -1036,6 +1036,35 @@ function BallRenderer:Predict(traj: Trajectory, clientTime: number, kind: Types.
 	)
 end
 
+-- R-168: our serve hit (`clientTime`, the request time) is a foot fault: draw the server's fault drop `traj` (the toss
+-- dropping from rest where it is, TouchMath.servePrediction) at once, kind "Toss" with no toucher like the server's
+-- broadcast (so it is not "our toss" for another floater press), and no contact feedback (the server touches nothing).
+-- The server's drop echoes requestTime = clientTime ("[NET] Reconcile Toss: correction ..."); an accepted serve (the
+-- client was wrong) is our answer too and blends to the served path; a refusal blends back to the toss.
+function BallRenderer:PredictFaultDrop(traj: Trajectory, clientTime: number)
+	if not authoritative or practice then
+		return
+	end
+	blend = nil
+	drawDelay = 0
+	drawn = newTrack(traj, "Toss", nil)
+	local sentAt = os.clock()
+	pending = { clientTime = clientTime, startAt = clientTime, kind = "Toss", sentAt = sentAt }
+	print(
+		string.format(
+			"[NET] Predicted foot fault drop at clientTime %.3f (frame clock %.4f)",
+			clientTime,
+			sentAt
+		)
+	)
+end
+
+-- R-168: the landing time of the drawn path (nil when hidden): the fault drop is skipped at / past it.
+function BallRenderer:GetLandTime(): number?
+	local track = drawn
+	return if track then track.plan.landTime else nil
+end
+
 -- R-035: draw our predicted serve toss `traj` (TouchMath.buildToss from our root at the press `clientTime`; kind "Toss"
 -- or "JumpToss") at once. Unlike Predict there is no server path under it (the server cleared the ball while we held
 -- it); our held ball is hidden until NetServeHold goes false or the prediction is cancelled. No contact feedback: a

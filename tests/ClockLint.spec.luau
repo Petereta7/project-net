@@ -27,8 +27,8 @@ local ALLOW: { Allow } = {
 	{
 		file = "client/Controllers/BallRenderer.luau",
 		call = "os.clock(",
-		max = 5,
-		reason = "latency timers: the prediction's sentAt / timeout and the [NET] log frame clock (real time by design; R-035: PredictToss's sentAt)",
+		max = 6,
+		reason = "latency timers: the prediction's sentAt / timeout and the [NET] log frame clock (real time by design; R-035: PredictToss's sentAt; R-168: PredictFaultDrop's sentAt)",
 	},
 	{
 		file = "client/ChatFocus.luau",

@@ -1747,6 +1747,46 @@ function TouchMath.jumpServeFootFault(lastGroundedX: number?, side: Court.Side):
 	return nil
 end
 
+-- R-168: the client's copy of the server's serve foot-fault verdict, run before it predicts a serve hit. `tossKind`
+-- = the drawn path's kind: "Toss" = the floater hit (TouchService serve: the root X at the hit behind the baseline;
+-- the client fires it only on the ground), "JumpToss" = a spike / feint on the jump toss (jumpServeFootFault on the
+-- last grounded root X, carried by carryGroundedX). Any other kind is not a serve: nil. `side` = the toss's side
+-- (Court.sideOf its p0, as the server). Returns nil or "foot_fault".
+function TouchMath.serveFootFault(
+	tossKind: string?,
+	rootX: number,
+	lastGroundedX: number?,
+	side: Court.Side
+): string?
+	if tossKind == "Toss" then
+		return if Court.behindBaseline(rootX, side) then nil else "foot_fault"
+	elseif tossKind == "JumpToss" then
+		return TouchMath.jumpServeFootFault(lastGroundedX, side)
+	end
+	return nil
+end
+
+-- R-168: what the client predicts for a serve hit sent at `clientTime` on the drawn toss `old` (landing at
+-- `landTime`). "hit" = no foot fault: predict the serve / spike as before. "fault" = the server will fault it
+-- (ServeService:Fault): the toss drops from rest where it is at the judged time (`drop`, BallSim.faultDrop at
+-- clientTime, the same call the server makes), or `drop` = nil at / past the toss's landing (the server leaves the
+-- toss alone). The touch is still sent either way: the server judges.
+export type ServePrediction = { kind: "hit" } | { kind: "fault", drop: Trajectory.Trajectory? }
+function TouchMath.servePrediction(
+	old: Trajectory.Trajectory,
+	landTime: number?,
+	clientTime: number,
+	tossKind: string?,
+	rootX: number,
+	lastGroundedX: number?
+): ServePrediction
+	local side: Court.Side = Court.sideOf(old.p0)
+	if TouchMath.serveFootFault(tossKind, rootX, lastGroundedX, side) == nil then
+		return { kind = "hit" }
+	end
+	return { kind = "fault", drop = BallSim.faultDrop(old, landTime, clientTime) }
+end
+
 -- T-048: the floater hit sphere (centre, radius) of a root at `root`: root + up x Serve.HandUp + horizontal facing x
 -- Serve.HandForward + horizontal right x Serve.HandRight (T-080: on the ServePunch right hand, tests/HitboxBody),
 -- radius Serve.HitRadius x `hitboxMult` (Zone).

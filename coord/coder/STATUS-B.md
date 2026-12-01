@@ -1233,3 +1233,42 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   fingerprint ea7688435e4f). stylua / selene / compile_gate / analyze / rojo ok. Default hash unchanged (bf8c1c09; tests / tools only).
 - **Studio:** none needed (offline tool). The T-096 step 3 look stays in A's owed list.
 - **Next for B:** the Q-085 answer (the flip, or the outside fix), else the next `[B]` item in the order line.
+
+### R-168 — FIXED (Coder B)
+- **Why B took it:** B's lane is waiting. A-126 is on Q-085, and R-172 needs the Architect's dive-trust decision after A's 19e79a9 rows.
+  R-168 was lane C's next unclaimed item, C was on A-124 (b), and the fix needs no Studio and no bot files. Claimed in 4f78506.
+- **Client (class C):** before it predicts a serve hit, the client now runs the server's rule. The pure
+  `TouchMath.serveFootFault(tossKind, rootX, lastGroundedX, side)` checks the floater's root X now with `Court.behindBaseline`, the same
+  check TouchService `serve` makes. For a spike or feint on a JumpToss it uses the last grounded X with `jumpServeFootFault`. Any other
+  kind returns nil. `TouchMath.servePrediction` turns that into "hit" or "fault" plus the drop (`BallSim.faultDrop(old, landTime,
+  clientTime)`, the server's call). The drop is nil at or past the toss's landing (R-122).
+  ActionController `predictServeFault` runs only on our own toss and never on the practice ball. `fireServe` and `fireSpike` call it before
+  `buildServe` / `buildSpike`. On a fault the client draws the drop (`BallRenderer:PredictFaultDrop`: kind Toss, **no toucher** so a second
+  LMB press can't treat it as "our toss", no contact thump), shows a local **"Foot fault"** toast, logs `[NET] Foot fault predicted
+  (root x, last grounded x)`, and still sends the touch. A faulted jump serve also skips the stamina note, because the server faults it before spending.
+  The client's grounded X is carried every frame in `stepBuffers` (`carryGroundedX` on `airborne()`) and resets in `DropAll` (new character).
+- **Server (beyond the review's text, so please check it):** `ServeService:Fault(player, reason, x, at?, requestTime?)` now drops the toss at
+  the hit's **judged time** `min(t, now)` and echoes `requestTime = request.clientTime`. Both TouchService foot-fault sites pass them.
+  **Why:** with the old drop at the server's receipt, the client's drop from clientTime is off by v × one-way at the reply. The toss
+  falls fast at the hand, so the measured error is **0.641 / 0.895 / 1.391 studs at one-way 1/30 / 0.05 / 0.1 s**, over the 0.5-stud
+  target. The reply also came as "(another touch won)". Dropped at t and echoed, the server's drop is our own answer, and the error is **0**.
+  R-122 still holds (`faultDrop` unchanged). The landing test now uses the judged time: a fault judged before landing but received after
+  it drops from above the floor. A server accept (the client was wrong) is still our answer and blends to the served path. Any other reject
+  cancels back to the toss.
+- **Rows (`tests/ServeFaultPredict.spec`, 5):** (1) decision table: behind / on / inside the line on both sides, the review's x −50,
+  never grounded, jump serve root vs grounded X, non-serve kinds, each matched against the server's rule. (2) Jump take-off at −3 … +3 frames
+  around the baseline crossing at 30 / 60 / 144: the last grounded X is the frame before take-off, the client and server carries agree, and it is a fault iff
+  that frame is inside. (3) `servePrediction`: inside → drop from rest at clientTime with Toss gravity (= `dropAt`); behind → hit; at
+  landing → fault, no drop; jump inside / behind; not a serve → hit. (4) Reconcile: judged drop 0 stud; old receipt drop > 0.5 at 1/30,
+  0.05 and 0.1 s. (5) Source rows: fireServe / fireSpike guard the build, the helper uses the plan, drop, toast and practice skip,
+  stepBuffers carries the X, PredictFaultDrop has kind Toss / no toucher / no feedback, the server drops at `min(at, now())` and echoes,
+  and both TouchService sites pass `t, request.clientTime`.
+  **Real mutations (4 of 4 fail a row, then restored):** floater rule off → rows 1, 3, 4; drop one frame late → rows 3, 4; server drop at
+  receipt → row 5; fireServe unguarded → row 5. `ClockLint` BallRenderer `os.clock(` allowance 5 → 6, with the reason (PredictFaultDrop's sentAt).
+- **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (97 s; full: 215 of 215 specs, 294 passed + 2012 cached = 2306;
+  fingerprint 1b966e7dad98). stylua / selene / compile_gate / analyze / rojo ok. **Hash unchanged** (bf8c1c09): MatchSim has its own foot
+  fault (`faultRally`), and the shared change only adds new TouchMath functions.
+- **Studio (owed, lane A):** the R-122 row again at `IncomingReplicationLag` 0.1 (floater hit from x −50). Expect `[NET] Foot fault predicted`,
+  a "Foot fault" toast, then `Reconcile Toss: correction ≤ 0.5` (expected ~0) **without** "(another touch won)", and no 31-stud snap. Also a
+  jump serve taken off inside the court (same lines) and a legal serve from behind the line (unchanged: `Reconcile Serve`). Input lock on.
+- **Next for B:** the Q-085 answer, or the Architect's R-172 decision, else the next `[B]` item.

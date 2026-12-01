@@ -33,7 +33,7 @@
 -- then hit it, with a Spike / Feint in the air (TouchService; foot fault from the last grounded root X).
 --
 -- Faults: TouchService calls Fault(player, "foot_fault", x) on a serve hit from inside the court: log
--- "[NET] Serve fault: foot_fault (x = ...)" and the toss drops straight down where it is (BallSim.dropAt, kind Toss,
+-- "[NET] Serve fault: foot_fault (x = ...)" and the toss drops straight down where it is (BallSim.dropAt at the hit's judged time, R-168: echoing its requestTime; kind Toss,
 -- no toucher, so nobody can touch it); a fault received at / past the toss's landTime skips the drop (R-122, BallSim.faultDrop). A toss that lands untouched (no accepted serve hit) logs
 -- "[NET] Serve fault: missed_toss". Either way the ball lands and BallService.Landed fires (PracticeService resets
 -- after Practice.Interval).
@@ -168,18 +168,23 @@ function ServeService:OnServeHit(player: Actor)
 end
 
 -- TouchService: `player`'s serve hit was a fault (`reason`, root x for the log). The toss drops where it is.
-function ServeService:Fault(player: Actor, reason: string, x: number)
+-- R-168: `at` = the hit's judged (rewound) time and `requestTime` = its raw clientTime: the drop starts from rest at
+-- `at` (where the hitter's client predicted it, TouchMath.servePrediction) and echoes requestTime, so the hitter's
+-- prediction reconciles as its own answer. Without `at` the drop starts now (and nothing is echoed).
+function ServeService:Fault(player: Actor, reason: string, x: number, at: number?, requestTime: number?)
 	print(string.format("[NET] Serve fault: %s (x = %.2f, %s)", reason, x, Actors.name(player)))
 	local l = state.live
 	if l and l.player == player then
 		l.faulted = true
 	end
-	-- R-122: a fault received at / past the toss's landing (judged at the rewound time) leaves the toss alone; its own
-	-- landing finishes it (l.faulted already suppresses missed_toss).
+	-- R-122: a fault at / past the toss's landing leaves the toss alone (R-168: judged at `at`, the rewound time, as the
+	-- client predicts it; a drop from `at` < landTime starts above the floor); its own landing finishes it
+	-- (l.faulted already suppresses missed_toss).
 	local traj, landTime = BallService:GetLiveTrajectory()
-	local drop = if traj then BallSim.faultDrop(traj, landTime, now()) else nil
+	local dropAt = if at then math.min(at, now()) else now()
+	local drop = if traj then BallSim.faultDrop(traj, landTime, dropAt) else nil
 	if drop then
-		BallService:SetTrajectory(drop, "Toss")
+		BallService:SetTrajectory(drop, "Toss", nil, if at then requestTime else nil)
 	end
 end
 

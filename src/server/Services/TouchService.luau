@@ -1074,7 +1074,13 @@ local function spike(player: Actor, request: Request, t: number): string
 	if isServe then
 		local side: Court.Side = Court.sideOf(traj.p0)
 		if TouchMath.jumpServeFootFault(sample.groundedX, side) then
-			ServeService:Fault(player, "foot_fault", sample.groundedX or rootCFrame.Position.X)
+			ServeService:Fault(
+				player,
+				"foot_fault",
+				sample.groundedX or rootCFrame.Position.X,
+				t,
+				request.clientTime
+			)
 			return reject(player, request, "foot_fault")
 		end
 	end
@@ -1324,7 +1330,13 @@ local function serve(player: Actor, request: Request, t: number): string
 	local x = rootCFrame.Position.X
 	local sampleX = sample.cframe.Position.X
 	if not Court.behindBaseline(x, side) or not Court.behindBaseline(sampleX, side) then
-		ServeService:Fault(player, "foot_fault", if Court.behindBaseline(x, side) then sampleX else x)
+		ServeService:Fault(
+			player,
+			"foot_fault",
+			if Court.behindBaseline(x, side) then sampleX else x,
+			t,
+			request.clientTime
+		)
 		return reject(player, request, "foot_fault")
 	end
 
