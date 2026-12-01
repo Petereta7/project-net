@@ -41,6 +41,7 @@ local JumpMath = require("../src/shared/JumpMath")
 local MatchLog = require("../src/shared/MatchLog")
 local MissTracker = require("../src/shared/MissTracker")
 local Rules = require("../src/shared/Rules")
+local SideSwap = require("../src/shared/SideSwap")
 local Stamina = require("../src/shared/Stamina")
 local StillpointMath = require("../src/shared/StillpointMath")
 local TechniqueMath = require("../src/shared/TechniqueMath")
@@ -971,6 +972,9 @@ function MatchSim.swapSides(sim: Sim)
 		sim.opts = opts
 	end
 	sim.sets.A, sim.sets.B = sim.sets.B, sim.sets.A
+	-- C's T-131 slice 2b note: the serve memory is keyed by side label, so its books move with the teams (as BotService does)
+	BotServe.flush(sim.serveMem, sim.serveTrack)
+	sim.serveMem = SideSwap.memory(sim.serveMem)
 	sim.servingTeam = Rules.sideOf(m, Rules.firstServer(m))
 	emit(sim, "swap", {
 		set = m.set,

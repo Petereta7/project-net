@@ -204,7 +204,7 @@ return function(test)
 				Tune.withOverrides({ ["Bot.SetByTempo"] = flag }, function()
 					local worlds = capture(flag)
 					expect.truthy(#worlds >= 3, `set worlds captured ({#worlds})`)
-					local rows, asCalled, fellBack, none, worst = 0, 0, 0, 0, 0
+					local rows, asCalled, fellBack, none, worst, owns = 0, 0, 0, 0, 0, 0
 					for _, c in worlds do
 						local caller = callerFor(c)
 						if caller == nil then
@@ -219,6 +219,22 @@ return function(test)
 									local w = called(c, caller.id, pos, tempo)
 									local tasks = BotBrain.assign(w, c.team, never)
 									local task = tasks[c.setter]
+									local mine = tasks[caller.id]
+									if mine and mine.kind == "set" then
+										-- the human caller moved next to the ball owns touch 2 itself (it is the role setter, or
+										-- the cheapest out-of-system bidder): the bots never take a human's ball, nobody sets for it
+										owns += 1
+										expect.truthy(
+											task == nil or task.kind ~= "set",
+											"one set owner: the caller, not the bot"
+										)
+										expect.truthy(
+											viewOf(c.w, c.setter).role ~= "setter"
+												or viewOf(w, caller.id).role == "setter",
+											"the caller owns the set only out of system or as the role setter"
+										)
+										continue
+									end
 									expect.truthy(task ~= nil and task.kind == "set", "the setter still sets")
 									local info = task.call
 									expect.truthy(info ~= nil, "the set task carries the call")
@@ -286,15 +302,17 @@ return function(test)
 					end
 					print(
 						string.format(
-							"    flag %d: %d calls, %d as called, %d fall-backs, %d no set, worst miss %.4f studs",
+							"    flag %d: %d calls, %d as called, %d fall-backs, %d no set, worst miss %.4f studs; caller owns the set %d",
 							flag,
 							rows,
 							asCalled,
 							fellBack,
 							none,
-							worst
+							worst,
+							owns
 						)
 					)
+					expect.truthy(owns < rows, `the caller owns only a few ({owns} vs {rows} rows)`)
 					expect.truthy(asCalled >= rows / 2, `most calls are set as called ({asCalled} / {rows})`)
 					expect.truthy(fellBack >= 1, `some calls fall back ({fellBack})`)
 				end)

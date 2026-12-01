@@ -123,7 +123,7 @@ local function candidatesFor(
 	return BotBrain.jumpSetCandidates(w, s, traj, traj.t0 + 10, side)
 end
 
--- Worlds captured from one 6v6 match (seed 8402, difficulty 1) at Bot.SetByTempo `flag`: every assign call whose
+-- Worlds captured from one 6v6 match (seed 8402, difficulty 1) at Bot.SetByTempo `flag` and Bot.JumpSet 0: every assign call whose
 -- tasks hold a bot's set (touch 2), the world deep-copied before the plan.
 type Captured = { team: string, w: BotBrain.World, tasks: { [number]: Task }, setter: number }
 local cache: { [number]: { Captured } } = {}
@@ -145,7 +145,8 @@ local function capture(flag: number): { Captured }
 		return tasks
 	end :: any
 	local ok, err = pcall(function()
-		Tune.withOverrides({ ["Bot.SetByTempo"] = flag }, function()
+		-- JumpSet pinned to 0: the captured plans are the standing-set baseline (default 1 since 11:22 PM Nov 30)
+		Tune.withOverrides({ ["Bot.SetByTempo"] = flag, ["Bot.JumpSet"] = 0 }, function()
 			MatchRecord.record({ fps = 60, teamSize = 6, seed = 8402, difficulty = 1 }, 12, "t")
 		end)
 	end)
@@ -399,7 +400,7 @@ return function(test)
 				local jumped, tight, worst, standJumps, tempos = 0, 0, 0, 0, 0
 				for i, c in caps do
 					-- flag 0: the plan is the captured one
-					Tune.withOverrides({ ["Bot.SetByTempo"] = flag }, function()
+					Tune.withOverrides({ ["Bot.SetByTempo"] = flag, ["Bot.JumpSet"] = 0 }, function()
 						sameTasks(BotBrain.assign(deepCopy(c.w), c.team, never), c.tasks, `{i} JumpSet 0`)
 					end)
 					local setter = viewOf(c.w, c.setter)

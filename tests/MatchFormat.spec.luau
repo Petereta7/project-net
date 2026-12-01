@@ -5,6 +5,7 @@
 -- `length set` / rally-count run keeps its hash).
 
 local BotBrain = require("../src/shared/BotBrain")
+local BotServe = require("../src/shared/BotServe")
 local BotParams = require("./BotParams")
 local Config = require("../src/shared/Config")
 local MatchLog = require("../src/shared/MatchLog")
@@ -97,7 +98,23 @@ return function(test)
 			m.sets.A, m.set, m.swapped = 1, 2, true -- as Rules.matchPoint leaves it after team A won set 1
 			local real0, game0 = sim.real, sim.game
 			local tpA, tpB = (sim.opts.teamParams :: any).A, (sim.opts.teamParams :: any).B
+			-- C's T-131 2b note: the serve memory (keyed by side label) goes with the teams, an open serve flushed first
+			BotServe.notePass(sim.serveMem, "A", 7, 1)
+			BotServe.notePass(sim.serveMem, "B", 8, 0.5)
+			sim.serveTrack.serving, sim.serveTrack.receiver, sim.serveTrack.receivingTeam = "B", 9, "A"
+			local bookA, bookB = sim.serveMem.passes.A, sim.serveMem.passes.B
 			MatchSim.swapSides(sim)
+			expect.equal(sim.serveMem.passes.B, bookA, "team A's pass book moves to side B")
+			expect.equal(sim.serveMem.passes.A, bookB, "team B's pass book moves to side A")
+			expect.truthy(
+				sim.serveMem.passes.B[7] ~= nil and sim.serveMem.passes.A[8] ~= nil,
+				"the books keep their receivers"
+			)
+			expect.truthy(
+				sim.serveMem.passes.B[9] ~= nil,
+				"the open serve's receiver was booked (flush) before the swap"
+			)
+			expect.equal(sim.serveTrack.receiver, nil, "the track is cleared")
 			for _, b in sim.bots do
 				expect.equal(b.team, Rules.other(before[b.id] :: any), `bot {b.id} team`)
 				expect.equal(b.side, BotBrain.sideSign(b.team), `bot {b.id} side sign`)

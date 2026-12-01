@@ -893,3 +893,23 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   13bc04832b22). rojo build ✓.
 - **Studio:** owed (lane A): a bot jump set (flag 1, tight pass) looks like a player's jump set (jump, Set in the air at the apex).
 - **Next:** check bots use T-132's spots when it lands; T-096 part 3 step 3 (A-108 (b) pin slide) per the 10:15 PM order line.
+
+### Bot.JumpSet default 1 + MatchSim serve-memory fold — DONE (Coder B)
+- **Checks:** `lune run tools/check_all` → PASS all 5 (193 s; full 204 of 204 specs; 2128 passed + 101 cached = 2229; fingerprint
+  fa9abd8daf91), on the tree rebased onto 88ca999 (C's T-132 slice 2 / A's R-164). rojo build ✓. CI: on push.
+- **What changed:**
+  - `Config.Bot.JumpSet` 0 → **1** (Architect 11:22 PM Nov 30 decision; comment says why).
+  - `MatchSim.swapSides` folds C's T-131 2b note: `BotServe.flush(serveMem, serveTrack)` then `SideSwap.memory(serveMem)`, as
+    BotService does, so the side-keyed pass books move with the teams (only read with `Bot.ServeIntent 1`; default 0, so no hash
+    effect). MatchFormat.spec swap row: books swap sides, keep their receivers, an open serve is booked before the swap, track cleared.
+  - JumpSet.spec: the captured worlds and the "JumpSet 0 = the captured plan" check pin `Bot.JumpSet 0` (the standing baseline).
+  - SetCall.spec: at the new default the captured worlds (one match, seed 8402) differ; in 33 of 177 flag-0 calls the human caller,
+    moved next to the ball, is itself the set owner (role setter or cheapest out-of-system bidder). The row now counts those and
+    asserts one set owner (the caller, not the bot) and that it owns it only as the role setter or out of system; every other call
+    is checked as before (flag 0: 154 as called / 23 fall-backs, flag 1: 186 / 24, worst miss 0.0001).
+- **New default hash: 113b5f36** / 4d8de867 / 0d3d6008 / 68cdc350 (60 seeds from 8500 × set × 4 phases, `--metrics-only`,
+  `.cache/sweeps/s2/jsdef`, registered in the sim cache). Phase means side-out 60.2, first-ball 48.7, dig 36.8, kill 47.5, pass
+  quality 0.826 = T-137's flag-1 arm exactly, so nothing else merged since moved the sim. Open comparisons re-base on 113b5f36 (old
+  default 04d098c6).
+- **Studio:** owed (lane A): bot jump set row, already listed under T-137.
+- **Notes for Architect:** none.

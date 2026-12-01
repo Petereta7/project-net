@@ -600,8 +600,9 @@ local Config = {
 		-- it when it scores better than the standing set (BotBrain.jumpSetPick): a higher, earlier contact that keeps
 		-- the set choice's value (or the called tempo), drifts no more than JumpSetDriftSlack further off the setter
 		-- target, leaves JumpSetReserve stamina, and needs no more than JumpSetMaxMove of travel on a pass within
-		-- JumpSetMaxPassOff of the setter target. 0 = standing sets only (off until measured).
-		JumpSet = 0, -- T-137 TUNE (0 / 1)
+		-- JumpSetMaxPassOff of the setter target. 0 = standing sets only. On by default since the Architect's 11:22 PM
+		-- Nov 30 decision (60 x 4: at least as good as 0 on every rate, 0 invariant failures; the human asked for it).
+		JumpSet = 1, -- T-137 TUNE (0 / 1)
 		JumpSetMaxPassOff = 6, -- T-137 TUNE, studs: the standing contact this far from the setter target or more = no jump set
 		JumpSetMaxMove = 8, -- T-137 TUNE, studs: the setter's flat travel to the jump spot
 		JumpSetReserve = 30, -- T-137 TUNE, stamina left after the jump (+ charge) and the set
