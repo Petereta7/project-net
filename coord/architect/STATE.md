@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 6:20 PM: **R-156 root cause** from the human's Studio Output: `Tune.get: Serve.TossEchoTimeout is not in TuneList` every frame (ActionController env(), R-127 f05b154 never registered the key). Fix = one TuneList line + a "every Tune.get literal is in TuneList" row. Told the human to restart Coder A only.
 - 6:10 PM PST Nov 30 scheduled run: reviewed 6022e83..68e8ff8 (deep: B 9c7d950 R-153, C ca6bd92 CRN; T-124 / T-125 / R-154 were already
   accepted live). **CI green on ca6bd92** (contains 9c7d950, whose own run was cancelled). Clone again detached + shallow: `checkout -B main
   origin/main` + `fetch --deepen=300` (the "forced update" 920b6e0 → 68e8ff8 is the stale local branch, not a force-push).

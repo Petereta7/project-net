@@ -26,6 +26,21 @@
   true with no Esc menu shown (the new Roblox top bar / menu). **Hotfix first (small, its own commit, push, tell the human to republish):**
   drop the polled `MenuIsOpen` from the press gate and the shift-lock check; keep a flag set by `GuiService.MenuOpened` / `MenuClosed` events
   instead (and keep R-135's real fix, `pointer and gameProcessed`). Then the diagnostics + heal below in a second commit.
+- **ROOT CAUSE FOUND 6:20 PM (human's Studio Output):** `ActionController:237: Tune.get: Serve.TossEchoTimeout is not in TuneList`, thrown
+  **every frame** from `env()` → `stepBuffers` (RenderStepped). R-127 (C, f05b154, 4:04 AM Nov 30) reads `Tune.get("Serve.TossEchoTimeout")`
+  (ActionController :237 and :615) but never added the key to `src/shared/TuneList.luau`; Lune never runs ActionController, so no row saw it.
+  **THE FIX (≈5 min, its own commit, push at once):**
+  1. `src/shared/TuneList.luau`, next to line 202 (`Serve.TossLandBuffer`): `add("Serve", "Serve.TossEchoTimeout", 0.01, nil, nil, "Toss echo
+     timeout (s)") -- R-127` (same signature as its neighbour; check `add`'s args).
+  2. A row (e.g. in an existing Tune / TuneList spec): **every string-literal `Tune.get("…")` key under src/ resolves in TuneList** (or is
+     built by a documented prefix like `Set.Tempo*`); fails today on this key. The architect's scan also listed `Set.Tempo`, `Dive.Radius`,
+     `Dive.Shape`, `BallFeel.Serve.Drag`, `BallFeel.Serve.GravityScale` as literals not spelled in TuneList — confirm each is registered some
+     other way (they run in MatchSim, so probably yes); if any isn't, add it.
+  3. Studio (MCP is "Ready" on the PC): Play Solo → Output has no Tune.get error; Space jumps, Q dives, Ctrl toggles shift lock.
+  4. HUMAN.md line: "R-156 fixed — republish now (Rojo Connected → File → Publish to Roblox)".
+  **Skip the rest of this entry's original fix list for now** (the MenuIsOpen / typing / heal ideas were guesses; file them as a later minor only if
+  the Studio check still shows a problem). **A live blocker overrides PROTOCOL step 2c:** if your clone has uncommitted work from another item,
+  `git stash push -u -m "<item> WIP (R-156)"`, do R-156, push, then `git stash pop`.
 - **UPDATE 6:16 PM (human): it is broken in Studio Play Solo too.** So the polled-MenuIsOpen theory (live-only) is **not** the cause, or not
   the only one. Treat it as a wiring regression in the client input path since the Nov 29 ~10 PM publish (InputController / CharacterController
   / CameraController / InputGate / ClientSettings bindings / ChatFocus; commits 3657927 … 6eb6aef). Every Lune row passes, so look for what
