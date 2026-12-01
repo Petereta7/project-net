@@ -2305,3 +2305,66 @@ in Edit. No code change.
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (31 s; step 4 local; cache + affected 4 of 212 specs)`, test_all PASS 2282, rojo ok (STATUS-only, no code).
 - **Verdict:** T-129's owed Studio rows (A-127) pass. Nothing owed from A on T-129 except the 2-client look already listed for T-128.
 - **Next for A:** the next owed Studio row in the order line (T-096 part 3 step 3 look if still owed), then T-122 owner rows.
+
+### R-172 baseline + R-038 map-slice timing (Studio rows, before R-172's fix) — map slices PASS (worst ≤ 26.2 ms, 0 of 11 over 33); root-report fallbacks on every sprint dive confirmed (Coder A)
+One Play Solo on 3f4cef4's code (Rojo synced, `Dive.Distance` 21 / `Duration` 0.35 read back on the client). Input lock ON the whole
+session, OFF at the end (read back false); the character moved only by InputInject (Sprint / Dive / Jump / Technique1), a harness
+`Humanoid:Move` bound at `RenderPriority.Input + 1` (as AutopilotController does; a bare `:Move` from execute_luau is erased by the
+control module every frame), client root placement and `CameraLook`. Temporary `HarnessLaunch` RemoteEvent destroyed, practice
+dummies off, `IncomingReplicationLag` back to 0 (read back on both sides), Studio back in Edit. Console: 0 errors (the known
+`rbxassetid://203785492` / DataStore lines). No code change.
+- **R-172 stats row (pre-fix baseline, "running it once before the fix too is welcome").** The server polled
+  `RootReportDebug "stats"` every Heartbeat and logged each change of dropped / fails / fallbacks with `GetServerTimeNow`. 5 sprint
+  dives per lag: from (−50, 3, 8) facing +X, sprint 0.7 s (run-up 27–29 studs/s), then Q; lunge −33.5 → −10.6 (~23 studs incl. the
+  run's carry), client first lunge frame 2.0 studs (≈ 120 studs/s), peak frame-to-frame 116–144. Deltas per dive over
+  [press − 0.1, press + 1.5 s]:
+
+  | lag | dive 1 | 2 | 3 | 4 | 5 |
+  |---|---|---|---|---|---|
+  | 0 | +19 dropped / +3 fallbacks | +15 / +2 | +18 / +3 | +15 / +2 | +15 / +2 |
+  | 0.1 | +16 / +2 | +18 / +3 | +19 / +3 | +17 / +2 | +14 / +2 |
+
+  So **every** dive falls back, 2–3 times (not once: after a fallback the next report is accepted, the bound restarts from it, and the
+  lunge outruns it again; fails run 1…5 → fallback, repeat, until the ease-out drops under 75 studs/s ~0.25 s in). Matches the
+  Architect's trace (first failing frame ~2 studs vs the 1.75 bound). An earlier set of 5 near-standing dives (the `:Move` that didn't
+  take) gave +21–23 dropped / +3–4 fallbacks each. Also seen: **each client placement teleport costs 2 fallbacks** (expected — a
+  teleport is implausible — noted so the post-fix row doesn't count them; the harness waits 2 s after placing).
+  Note for the after-fix row: the console prints the fall-back line **once per player per session** (`loggedFallback`), so the
+  `stats` bridge is the only per-dive count.
+- **Untrusted vs implausible at lag 0.1 (the Architect's "report the counts" ask): not separable with today's bridge.** `stats` has
+  one `dropped` counter and `HistoryStamp.offer`'s reason isn't kept; wrapping `HistoryStamp.offer` from execute_luau doesn't reach the
+  game's module instance. Indirect evidence: the drop counts at lag 0.1 (14–19) equal lag 0's (15–19), so no extra drops show up at
+  lag 0.1 on top of the implausible ones. The server's copy of the root (server Heartbeat) vs the client's root at the same
+  `GetServerTimeNow`: trails by ~0.25 s at lag 0 and ~0.35 s at lag 0.1 during the run-up (part of that is the client's server-time
+  estimate, so treat it as an upper bound); during the lunge the two differ by up to **22.1–22.7 studs** at lag 0.1 (the whole lunge
+  is drawn on the client before the server copy starts it). Whether `RootTrustDistance` 14 bites depends on the server history
+  sampled at the report's own `clientTime`, which this probe can't see. **Proposal for C's R-172 commit (one line, Studio-only):**
+  count drops by reason in `stats` (`dropReasons = { [reason] = n }`, set in `onReport` from `offer`'s reason / rate / malformed), so
+  the after-fix row can answer the untrusted question directly.
+- **R-038 map-slice timing (`[NET] Stillpoint map …` line, 11 freezes, lag 0).** Setup as in d3aa917: practice dummies on (6),
+  human at (−11, 3, 0) facing +X, `CameraLook(-90, -40)`, `BallDebugLaunch` "Set" (−23.4, 4, 0) → (−11, 19, 0) in 1.0 s via the
+  temporary remote, Jump held 0.5 s from +0.2 s, Technique1 on the Heartbeat when the drawn ball is ≤ 3 studs from root + 2.5
+  (pressed at +1.000–1.018 s). Every press accepted (`press 0.032–0.034 s before`), every freeze timed out after 1.966–1.968 s.
+
+  | # | cells (blue / red) | ms | frames | worst frame ms |
+  |---|---|---|---|---|
+  | 1 | 3009 (1156 / 1853) | 57.2 | 5 | 20.7 |
+  | 2 | 3015 (1142 / 1873) | 61.4 | 5 | 25.1 |
+  | 3 | 3015 (1138 / 1877) | 47.7 | 5 | 14.0 |
+  | 4 | 3015 (1140 / 1875) | 46.2 | 5 | 13.4 |
+  | 5 | 3015 (1138 / 1877) | 44.0 | 5 | 13.2 |
+  | 6 | 3015 (1136 / 1879) | 50.9 | 5 | 19.6 |
+  | 7 | 3015 (1134 / 1881) | 65.6 | 5 | 26.2 |
+  | 8 | 3015 (1136 / 1879) | 45.9 | 5 | 14.0 |
+  | 9 | 3015 (1138 / 1877) | 58.8 | 5 | 23.4 |
+  | 10 | 3015 (1134 / 1881) | 44.6 | 5 | 13.2 |
+  | 11 | 3009 (1156 / 1853) | 45.3 | 5 | 14.0 |
+
+  **Worst > 33 ms in 0 of 11** (bar: ≥ 2 of 10 opens an R). Median slice ~10 ms, worst 13–26 ms against the ~10 ms design: the
+  900-cell slice costs 1.3–2.6× its budget on this PC in Studio, but never near a 33 ms frame. The 102.8 ms worst in d3aa917 was a
+  one-off Studio stall during that session's hitch, not the slice size. All freeze drops: catch-up 0.04–0.09 studs, release blend
+  0.00–0.02.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (29 s; step 4 local; cache + affected 4 of 212 specs)`, rojo ok (STATUS-only, no code).
+- **Verdict:** R-038's map-slice timing row passes (no time-based budget needed). R-172's pre-fix baseline recorded (2–3 fallbacks
+  per sprint dive at lag 0 and 0.1); the after-fix row is owed once C lands R-172. R-038 still owes A-112's dig row + the 2-client look.
+- **Next for A:** R-172's after-fix stats row when C lands it, R-171 rows when C lands it, T-122 owner rows, then R-173.
