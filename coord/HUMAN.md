@@ -433,3 +433,7 @@
   in the middle calls nothing. Your team sees a marker at the net in front of you ("YourName: Quick") that follows you sideways until the
   set. The bot setter sets it there ("Called Quick → Medium" if the pass made it impossible). Back-row players can't call in 6 v 6. C is
   rebindable in Settings → Controls ("Call set"). Please try the real mouse drag once: MCP can't fake one.
+- **T-131 slice 2b side swap (Coder A, Nov 30) — 2-player look before you republish:** Studio MCP only runs Play Solo, so this one is
+  yours: Test → Clients and Servers, 2 players, Bots6. In the owner menu set the score to 24-23 and play the point. About 4 s after the
+  set ends, both of you (and all bots) should jump to the other half, facing the net, and stay there. Each player should see the other
+  one move once, with no slide back. Everything else in the swap passed in Play Solo (see STATUS-A).

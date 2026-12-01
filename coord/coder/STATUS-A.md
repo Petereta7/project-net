@@ -1535,3 +1535,48 @@ The hitbox editor's held character no longer turns with shift lock on.
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (126 s; step 4 local; cache + affected 24 of 200 specs)`,
   231 passed + 1960 cached = the plain count (2191), rojo ok, fingerprint 9d0049ece49b.
 - **Next for A:** T-135 slice 3 (corner-spike client row, A-118), then the Studio batch (T-131 2b rows + T-128 / T-136 2-client rows).
+
+### T-131 slice 2b Studio rows — DONE (Coder A)
+C's owed list from STATUS-C, run in **one** Play Solo session (Bots6, my character in team-1 slot 2). **Input lock ON** the whole
+session; the character was moved only through InputInject (PrimaryHit), `BotDebug autopilot`, and client root placement; lock OFF at the
+end (read back false). Score changes used `BotDebug setscore`; after each rally the harness re-set it until a set ended.
+- **Set end → swap after the point pause (natural set 1):** `setscore 24 23` → `point A` → `Match: Set 1 — Team 1 (sets 1-0)` at
+  177.45; `the teams change sides (humans on side B)` at **181.47 = +4.02 s** (Practice.Interval = 4, the A-119 (1) point pause; C's
+  "2 s" in STATUS-C is the old value). The Mates go to team label B (mean X +21.7), Bots to A (−30.7). Human moved from the side-A serve
+  spot (−65.1, 0) to (65.1, 0), the 180° turn about the centre.
+- **Set 2 server:** the set-1 receiver (Team 1; Bot1 / Team 2 served first in set 1) gets the ball: `Practice serve: Peter3ta holds the
+  ball at (65.10, 3.00, 0.00)` = the **human serve spot on side B**, `Face request (−1, 0)`, served from there toward −X (the serve lands
+  on side A). Set 3 (below) was served by Team 2 (Bot1, now on side B), so the first server alternates.
+- **Facing / no snap back:** *with autopilot off* (2-0 match end below), the client root went (65.1, 0) look (−1, 0) → (−65.1, 0)
+  look **(+1, 0) = toward the net** in **one frame** and did not change for 9.4 s (to the next serve). With **autopilot on** (set 1 swap),
+  the server saw the root face +X (away from the net) for ~5 s after the swap, until the serve hold. The client got `Face request (−1, 0)`,
+  but AutopilotController keeps setting its own look while it is on. This is the test harness, not something a player can hit: with
+  autopilot off the same swap faced the net at once. **Note for C / B (not an R):** the autopilot look is stale across a swap.
+- **2-0 match end → back to side A in the match-end pause:** `setscore 24 23 {A=1,B=0}` → `Team 1 wins the match 2-0` at 279.21; swap
+  back to side A at **283.23 (+4.02 s)**; the human moved (65.1, 0) → (−65.1, 0); the next match's first serve at **289.23 = +10.02 s**
+  (MatchEndDuration 10).
+- **Even set via setscore (swap now):** `setscore 3 3 {A=1,B=0}` at set 1 / humans on A → swap at once, human (−65.1, 0) → (65.1, 0)
+  look (−1, 0); serverIdx swapped ({A=4,B=5}).
+- **Joiner mid set 2:** `RoleDebug set Spectator` → parked at the off-court spawn (0, −34.5); `BotDebug join` → next rally start: `joins
+  team A` / `plays team A slot 2` / `Mate2 leaves slot 2 to a human` (slotted with the humans' team, now on side B). The spawn (X 0)
+  correctly did not move. I then stood the character in court on the **wrong half** (−20, 5). At the next rally start (365.68):
+  `Peter3ta moves to side B (20.0, -5.0) (was on the other side)`. The client root moved in one frame, looking (−1, 0), and stayed there
+  through the rally. **Note for C (log text only, not gameplay):** the
+  roster prints still say "team A" (`joins team A`, `plays team A slot N`, `leaves team A slot`) while the humans are on side B. They mean
+  Rules team 1. Suggest "Team 1" in the text.
+- **Set 3 swap at `IncomingReplicationLag 0.1`:** `setscore 23 24 {A=1,B=0}` → `Set 2 — Team 2 (sets 1-1)` at 574.611 → swap at
+  **578.628 (+4.02 s)**, humans to side A, the human (20, −5) → (−20, 5). On the server, the root went to (−20, 5) look (1, 0) on the
+  next Heartbeat. It **never changed again in the 12 s traced (no snap back)**. The client applied it at 578.731, **0.10 s later (the
+  lag)**, in one step with no in-between frame. `Face request (1, 0)` arrived at 578.729. **No `RootReport` fallback after any swap:**
+  the only one in the session was at 60.27, from my manual placement before the first swap. Lag restored to 0 (read back).
+- **Session totals:** 40 rallies, **0 BotDebug rejections**, server 0 errors / 0 warnings, client only the known
+  `rbxassetid://203785492` line. Banners are printed for every set or match end (`Set 1 — Team 1`, `Set 2 — Team 2`, `Team 1 wins the
+  match 2-0`); I took no screen capture.
+- **Not run: 2 clients.** Studio MCP's `start_stop_play` only runs Play Solo. A HUMAN.md line asks the human for the 2-player look
+  before the republish. The swap's replication is the same `PracticeService:Place` + FaceRequest path for every slotted human (one loop,
+  `placeHumans`).
+- **Verdict:** every row passes, so nothing blocks the human's republish on my side. The only open items are the 2-client look above
+  and two notes, neither an R: the stale autopilot look and the "team A" log text.
+- **Checks:** no code change (coord files only). `lune run tools/check_all` → `[check_all] PASS: all 5 checks (38 s; step 4 local; cache + affected 5 of 201 specs)`, 134 passed + 2062 cached + 3 unaffected = the plain count (2199), rojo ok, fingerprint 803550423c0b.
+- **Next for A:** T-135 slice 3 (corner-spike client row, A-118), then the Studio batch (T-128 / T-136 2-client rows remain owed to
+  the human's 2-client test).
