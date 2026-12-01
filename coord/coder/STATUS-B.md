@@ -1796,3 +1796,34 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   c1fb4d0776b4). No sim code touched (MatchSim doesn't load the live writer), so the sim hash is unchanged.
 - **Studio:** none needed for the pure path; the T-139 part 1 Studio runs (parked batch, lane A) would show it as the absence of a 60 s
   spike. No gameplay change.
+
+### T-139 suspect 5 (server half) — DONE: a bot at rest no longer rewrites its root CFrame every frame (Coder B)
+- **Why now:** lane B's queue still waits on C's T-140 / T-141 default (R-077 items 2 / 4, R-176 re-bench). Suspect 5 in A's static read
+  (STATUS-A, item 5) has a server half in B's file (`BotService`). The client half (BotLocomotion's second `render()`) is A's and not neutral,
+  so I left it alone. Suspects 9 (TouchService.record) and `Stamina.tunedConfig` are server-side too, but they sit in lane C's files and C is
+  mid T-140 / T-141, so I skipped them.
+- **Cause:** the bot adapter's `finish` (every frame, every bot) wrote `b.root.CFrame = rootCF(b.pos, b.facing)` even when neither had changed
+  since the last write. For 12 anchored rigs at rest, that wrote the same CFrame again every frame.
+- **Code:** new pure `src/shared/BotRootWrite` (memo `{pos, facing}`; `take(m, pos, facing, always)` is true on the first write, on `always`,
+  or when either value differs exactly, and records the pair). BotService has a single `writeRoot(b, always)`, and it is the only root CFrame
+  assignment left in the file. `finish` calls `writeRoot(b, false)`. Creation, the side swap, the rally-start placement and BotDebug `place`
+  call `writeRoot(..., true)`, so they write exactly as before. Each body gets `rootMemo = BotRootWrite.new()`.
+- **Why it is neutral:** `rootCF` is a pure function of `(pos, facing)`. Nothing else moves a bot root: it is anchored and written only by
+  BotService. TechniqueService's `anchorHitter` loops over `Players:GetPlayers()` (humans only), and the other server moves are character
+  `PivotTo` calls in Practice / Role / Dummy. So after a skipped write the root still holds the identical CFrame. A NaN pair never equals
+  itself, so it is written as before. Readers that sample `root.CFrame` (TouchService.record, the decisions) see the same value. The compile
+  gate passes; BotService headroom is 29 (was 31: one require, one local function).
+- **Rows (`tests/BotRootWrite.spec`, 3):** `take` cases (first / rest / equal values / 1e-6 move / turn-only / always / NaN). A scripted
+  sequence over 3 bodies (rest, walk, turn on the spot, Y-only jump, rest, placement to the same spot and to another spot, mirrored swap,
+  debug place, rest × 2): after every frame each root equals the always-write reference's CFrame, there are 0 writes in all 12 body-rest
+  frames, and there are fewer writes in total. Source rows: one `CFrame = ` in BotService, inside the `BotRootWrite.take` guard; `finish`
+  is the only `writeRoot(b, false)`; there are 4 always sites; every body gets a memo; TechniqueService's only root write is in the
+  `Players:GetPlayers()` hold.
+- **Mutations (6, all caught):** facing dropped from the compare (2 rows fail); pos dropped (2 rows); the memo never recorded (2 rows);
+  `always` ignored (take row); `finish` back to an unguarded write (source row); swap site `always` false (source row).
+- **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (72 s; 362 run + 2069 cached = 2431; affected 37 of 230 specs; fingerprint
+  e0e52d2dafa8). MatchSim doesn't load BotService (it appears only in comments), so the sim hash is unchanged and `--same` has nothing to
+  compare.
+- **Studio:** owed (lane A, parked batch). In the T-139 Bots6 run, bots look and move the same (rally-start placement, side swap, turn on
+  the spot), and the server-step p99 is compared with and without bots at rest. I can't measure offline whether the engine actually skipped
+  replicating a same-value CFrame, so the gain is unmeasured until then.

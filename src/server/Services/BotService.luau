@@ -112,6 +112,7 @@ local BotBrain = require(ReplicatedStorage.Shared.BotBrain)
 local BotDriver = require(ReplicatedStorage.Shared.BotDriver)
 local BotLatency = require(ReplicatedStorage.Shared.BotLatency)
 local BotLimits = require(ReplicatedStorage.Shared.BotLimits)
+local BotRootWrite = require(ReplicatedStorage.Shared.BotRootWrite)
 local BotServe = require(ReplicatedStorage.Shared.BotServe)
 local BotTeam = require(ReplicatedStorage.Shared.BotTeam)
 local DecisionParity = require(ReplicatedStorage.Shared.DecisionParity)
@@ -219,6 +220,7 @@ type Body = {
 	debugVel: { v: Vector3, untilT: number }?,
 	debugJump: { at: number, charge: number, block: boolean, running: boolean }?,
 	debugAimAt: Vector3?, -- BotDebug "aimat": every spike aims at this floor point (Studio Pass, forced aim)
+	rootMemo: BotRootWrite.Memo, -- T-139 suspect 5: the pos / facing of this root's last CFrame write (writeRoot)
 }
 
 local BotService = {}
@@ -364,6 +366,15 @@ local function rootCF(pos: Vector3, facing: Vector3): CFrame
 		pos,
 		pos + (TouchMath.flatUnit(facing) or BotBrain.netFacing(if pos.X < 0 then -1 else 1))
 	)
+end
+
+-- T-139 suspect 5 (server half): the only place BotService writes a bot's root CFrame. `always` writes (creation,
+-- placement, swap, debug place); `finish` (every frame) passes false and skips the write when `pos` and `facing` are
+-- the same as at this root's last write, i.e. the same CFrame again (a bot at rest). BotRootWrite has the rows.
+local function writeRoot(b: Body, always: boolean)
+	if BotRootWrite.take(b.rootMemo, b.pos, b.facing, always) then
+		b.root.CFrame = rootCF(b.pos, b.facing)
+	end
 end
 
 -- T-109 part 3: the bot's block lean side (-1 / 0 / 1; nil = upright) for TouchService's history (bot.blockLean) and
@@ -677,8 +688,9 @@ local function spawnOne(f: Folder, team: Types.TeamId, slot: number, n: number)
 		debugVel = nil,
 		debugJump = nil,
 		debugAimAt = nil,
+		rootMemo = BotRootWrite.new(),
 	}
-	root.CFrame = rootCF(b.pos, b.facing)
+	writeRoot(b, true)
 	table.insert(bodies, b)
 	Actors.addBot(bot)
 end
@@ -986,7 +998,7 @@ local function swapSides()
 			send(b, { kind = "air", airborne = false }, g)
 		end
 		setBlockLean(b, nil)
-		b.root.CFrame = rootCF(b.pos, b.facing)
+		writeRoot(b, true)
 	end
 	serverIdx = SideSwap.exchange(serverIdx)
 	state.recSets = SideSwap.exchange(state.recSets)
@@ -1053,7 +1065,7 @@ local function autoPlace(serving: string)
 			b.pos, b.prevPos, b.vel = p, p, Vector3.zero
 			b.air, b.dive, b.chargeFrom, b.spikeFrom, b.press, b.stance = nil, nil, nil, nil, nil, false
 			b.facing = BotBrain.netFacing(b.side)
-			b.root.CFrame = rootCF(b.pos, b.facing)
+			writeRoot(b, true)
 			placed += 1
 		end
 	end
@@ -2042,7 +2054,7 @@ local function adapterOf(b: Body): BotDriver.Adapter
 			bump("pressExpired_" .. kind)
 		end,
 		finish = function(g: number)
-			b.root.CFrame = rootCF(b.pos, b.facing)
+			writeRoot(b, false) -- T-139 suspect 5: no write while the bot is at rest
 			sendAction(b, g, nil)
 		end,
 	}
@@ -3220,7 +3232,7 @@ local function debugBridge()
 			end
 			body.pos = Vector3.new((b :: Vector3).X, STAND, (b :: Vector3).Z)
 			body.task, body.air, body.dive, body.press, body.chargeFrom = nil, nil, nil, nil, nil
-			body.root.CFrame = rootCF(body.pos, body.facing)
+			writeRoot(body, true)
 			return true
 		elseif op == "velocity" then
 			body.debugVel =
