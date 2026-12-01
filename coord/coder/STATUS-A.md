@@ -2142,3 +2142,21 @@ walk rows).
 - **Verdict:** R-146's owed Studio row passes; it can be struck from the owed list.
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (28 s; step 4 local; cache + affected 4 of 210 specs)`, test_all PASS 54 passed + 2206 cached + 6 unaffected = 2266, rojo ok. Report only, no code changed.
 - **Next for A:** T-129's dive rows when B lands it (A-127: ~21-stud dive + the net row at 120 studs/s), then T-122's owner rows / captures.
+
+### R-165 step 3 Studio row — the live `(lost: ...)` tally stays empty: every picked jump set was executed in the air (Coder A)
+- **Setup:** one Play Solo, Rojo synced (Edit read back: `JumpSetTally` has B's 8438630 `lost:` field). Server read back `Bot.JumpSet` 1,
+  `Bot.SetByTempo` 0. `BotDebug mode Bots6, userId, true` (human parked, 12 bots). A server `LogService` hook collected every
+  `Bots rally over` line and every error. Harness only, nothing in `src/` changed.
+- **91 rallies (set 1 to 25-26, set 2 to 0-2, then match 2 set 1 at 1-0), final line:** `A planned 83 in 64 cand 46 picked 1 exec 1 air
+  1/79 (no: drift 44, move 118, passOff 1, reach 20, value 7) | B planned 80 in 69 cand 44 picked 2 exec 2 air 2/77 (no: drift 44, move
+  115, passOff 2, reach 29, value 13)`.
+- **`(lost: ...)`: printed on 0 of 91 rally lines**, for both teams. Picks came at rally 69 (B), 74 (A) and 83 (B). Each one moved picked, exec
+  and air together, so there were no `task` / `ground` / `none` drops. By B's rule, R-165 can close.
+- **Rate (for the Architect, not an executor drop):** this session 3 picked of 163 planned (1.8 %), 3 airborne of 156 bot sets (**1.9 %**,
+  just under step 4's ≥ 2 % bar). There were 0 picks in the first 45 rallies (83 sets). Step 4 + this session: **10 airborne of 323 bot sets
+  (3.1 %)**, 10 picked, 10 executed. The sim on HEAD (`lune run tools/match_one 8500 6 40`, after R-166's 32ea16e8) is unchanged from step 4:
+  `A ... picked 3 exec 3 air 3/26 | B ... picked 2 exec 2 air 2/28` (9.3 %). The gap is at the pick (drift / move / reach dominate in both
+  worlds), not after it. I can't tell whether this session's lower rate is chance (seeds / serve order) or a pick-rate difference.
+- **Console:** 0 server errors over 91 rallies (hook count). The client was reachable, and the console showed no error lines.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (31 s; step 4 local; cache + affected 4 of 210 specs)`, test_all PASS 54 passed + 2206 cached + 6 unaffected = 2266, rojo ok. Report only, no code changed.
+- **Next for A:** T-129's Studio rows (A-127: 21-stud dive + net row at 120 studs/s) once B lands T-129.
