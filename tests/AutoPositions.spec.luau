@@ -373,4 +373,243 @@ return function(test)
 			expect.equal(roster:find("nextHumanSlot", 1, true), nil, "no second slot rule beside assign")
 		end
 	)
+
+	test(
+		"R-163: a human bumped by a lock takes the slot the lock left (libero swapping middles) + mutation",
+		function()
+			-- P unlocked slot 2, Q unlocked slot 3, R locked L (joins with slot 0); 6 side-outs from serverSlot 1
+			local function run(opts: { vacated: boolean? }?): (boolean, boolean, { number })
+				local hs: { AutoPositions.Human } = {
+					{ id = 1, slot = 2, lock = nil }, -- P
+					{ id = 2, slot = 3, lock = nil }, -- Q
+					{ id = 3, slot = 0, lock = "L" }, -- R
+				}
+				local ok, pStill = true, true
+				local qSlots: { number } = {}
+				local s = 1
+				for step = 0, 6 do
+					local got = AutoPositions.assign(hs, 6, s, opts)
+					for _, h in hs do
+						h.slot = got[h.id]
+					end
+					table.insert(qSlots, got[2])
+					local qMiddle = BotTeam.roleFor(got[2], 6) == "middle"
+					local qFront = BotTeam.isFront(AutoPositions.position(got[2], s, 6))
+					local rBack = not BotTeam.isFront(AutoPositions.position(got[3], s, 6))
+					if not (qMiddle and qFront and rBack) then
+						ok = false
+					end
+					if got[1] ~= 2 then
+						pStill = false
+					end
+					-- stable: a second call at the same rotation moves nobody
+					local again = AutoPositions.assign(hs, 6, s, opts)
+					for _, h in hs do
+						expect.equal(again[h.id], h.slot, `step {step}: stable {h.id}`)
+					end
+					s = s % 6 + 1
+				end
+				return ok, pStill, qSlots
+			end
+			local ok, pStill, qSlots = run(nil)
+			expect.truthy(
+				ok,
+				`Q always a front-row middle while R is the back-row one (Q slots {table.concat(qSlots, ",")})`
+			)
+			expect.truthy(pStill, "P never moves")
+			-- the hand trace's step: serverSlot 3 -> R takes 3, Q gets 6 (the slot R left), not 4
+			expect.equal(qSlots[3], 6, "serverSlot 3: Q takes the front-row middle R left")
+			-- mutation: no vacated preference -> Q drifts to R-056's next slot (4, the opposite) and stays out of family
+			local mOk, _, mSlots = run({ vacated = false })
+			expect.truthy(not mOk, "mutation (no vacated preference) caught")
+			expect.truthy(
+				table.find(mSlots, 4) ~= nil,
+				`mutant Q ends in slot 4 ({table.concat(mSlots, ",")})`
+			)
+			-- a joiner (slot 0) is never handed the slot a lock left for the bumped one
+			local got = AutoPositions.assign({
+				{ id = 1, slot = 2, lock = nil },
+				{ id = 2, slot = 4, lock = nil },
+				{ id = 3, slot = 5, lock = nil },
+				{ id = 4, slot = 0, lock = nil }, -- joiner: nextHumanSlot would give 3
+				{ id = 5, slot = 3, lock = "S" }, -- the S lock in slot 3 moves to 1, leaving 3
+				{ id = 6, slot = 1, lock = nil }, -- bumped from 1 -> takes 3
+			}, 6, 1)
+			expect.equal(got[5], 1, "the S lock takes slot 1")
+			expect.equal(got[6], 3, "the bumped holder takes the slot the lock left")
+			expect.equal(got[4], 6, "the joiner takes the next free one")
+		end
+	)
+
+	test(
+		"T-132 slice 2: rally-start spots — the server left to the serve code, everyone else on its spot",
+		function()
+			for n = 1, 6 do
+				for s = 1, n do
+					for _, side in { -1, 1 } do
+						for _, serving in { true, false } do
+							local servers = 0
+							for slot = 1, n + 2 do
+								local spot = AutoPositions.rallySpot(side, slot, s, n, serving)
+								local isServer = AutoPositions.isServer(slot, s, n, serving)
+								expect.equal(spot == nil, isServer, `{n}v{n} s{s} side {side} slot {slot}`)
+								if isServer then
+									servers += 1
+									expect.equal(slot, s, "the server is the slot in position 1")
+								elseif spot then
+									expect.truthy(spot.X * side > 0, `slot {slot} on its own half`)
+									expect.truthy(Court.isIn(spot), `slot {slot} on the court`)
+									local base =
+										AutoPositions.slotSpot(side, slot, s, n, serving and slot <= n)
+									if slot <= n then
+										near3(spot, base, `slot {slot} = slotSpot`)
+									else
+										-- R-056 extra human: its role slot's spot line, further back, never on top of it
+										expect.truthy(
+											(
+												math.abs(spot.X) >= math.abs(base.X)
+												or math.abs(spot.X) >= HL - 1 - EPS
+											) and spot.Z == base.Z,
+											"extra: same line, deeper"
+										)
+										local other =
+											AutoPositions.rallySpot(side, (slot - 1) % n + 1, s, n, serving)
+										if other then
+											expect.truthy(
+												AutoPositions.moves(other, spot),
+												"extra: not on its role slot"
+											)
+										end
+									end
+								end
+							end
+							expect.equal(
+								servers,
+								if serving then 1 else 0,
+								"one server for the serving team only"
+							)
+						end
+					end
+				end
+			end
+			-- positionOf follows the rotation; extra slots play their role slot's position
+			expect.equal(AutoPositions.positionOf(1, 1, 6), 1, "slot 1 serves at s1")
+			expect.equal(AutoPositions.positionOf(7, 1, 6), 1, "slot 7 = slot 1's position")
+			expect.equal(AutoPositions.positionOf(2, 2, 6), 1, "after a side-out slot 2 is in position 1")
+			expect.truthy(not AutoPositions.isServer(7, 1, 6, true), "slot 7 never serves")
+			-- moves: horizontal distance over MOVE_EPS only
+			local a = Vector3.new(1, 3, 1)
+			expect.truthy(
+				not AutoPositions.moves(a, a + Vector3.new(0.3, 5, 0.3)),
+				"0.42 studs + height: no move"
+			)
+			expect.truthy(AutoPositions.moves(a, a + Vector3.new(0.4, 0, 0.4)), "0.57 studs: move")
+		end
+	)
+
+	test("T-132 slice 2: the fade payload, its malformed refusals and the fade curve", function()
+		for p = 1, 6 do
+			expect.equal(AutoPositions.readFade(AutoPositions.fadePayload(p)), p, `round trip {p}`)
+		end
+		local bad: { any } = {
+			false,
+			true,
+			3,
+			"3",
+			{},
+			{ position = 0 },
+			{ position = 7 },
+			{ position = 2.5 },
+			{ position = 0 / 0 },
+			{ position = math.huge },
+			{ position = -math.huge },
+			{ position = "2" },
+			{ position = { 2 } },
+		}
+		expect.equal(AutoPositions.readFade(nil), nil, "malformed nil")
+		for i, v in bad do
+			expect.equal(AutoPositions.readFade(v), nil, `malformed {i}`)
+		end
+		local F = Config.Match.FadeTime
+		expect.equal(F, 0.25, "Match.FadeTime 0.25 (A-121)")
+		expect.equal(AutoPositions.fadeTransparency(0, F), 0, "black at the move")
+		expect.truthy(math.abs(AutoPositions.fadeTransparency(F / 2, F) - 0.5) < 1e-9, "half way")
+		expect.equal(AutoPositions.fadeTransparency(F, F), 1, "clear at FadeTime")
+		expect.equal(AutoPositions.fadeTransparency(F * 4, F), 1, "stays clear")
+		expect.equal(AutoPositions.fadeTransparency(-1, F), 0, "clamped below")
+		expect.equal(AutoPositions.fadeTransparency(0, 0), 1, "FadeTime 0 = no fade")
+		expect.equal(AutoPositions.fadeTransparency(0 / 0, F), 1, "NaN = clear")
+		-- monotone and ends clear at 30 / 60 / 144 fps frames
+		for _, fps in { 30, 60, 144 } do
+			local prev = -1
+			for k = 0, math.ceil(F * fps) + 1 do
+				local v = AutoPositions.fadeTransparency(k / fps, F)
+				expect.truthy(v >= prev, `{fps} fps monotone`)
+				prev = v
+			end
+			expect.equal(prev, 1, `{fps} fps ends clear`)
+		end
+		-- TuneList: the owner can change the fade live; NetNames has the (reliable) remote
+		local TuneList = require("../src/shared/TuneList")
+		local found = false
+		for _, e in TuneList.Entries do
+			if e.path == "Match.FadeTime" then
+				found = true
+				expect.truthy(e.min == 0 and e.max >= F, "range covers 0 .. default")
+			end
+		end
+		expect.truthy(found, "Match.FadeTime in TuneList")
+		local NetNames = require("../src/shared/NetNames")
+		expect.truthy(table.find(NetNames.Names, "AutoPosition") ~= nil, "AutoPosition remote")
+		expect.truthy(not NetNames.isUnreliable("AutoPosition"), "reliable")
+	end)
+
+	test(
+		"T-132 slice 2: source wiring — the rally start places everyone, the client fades, no sim change",
+		function()
+			local bots = stripComments(fs.readFile("src/server/Services/BotService.luau"))
+			local rally = bots:match("local function startRally%(.-\nend\n") or ""
+			expect.truthy(#rally > 0, "found startRally")
+			local roster = rally:find("reconcileRoster()", 1, true)
+			local place = rally:find("autoPlace(serving)", 1, true)
+			local g = rally:find("local g = now()", 1, true)
+			expect.truthy(
+				roster ~= nil and place ~= nil and g ~= nil and roster < place and place < g,
+				"autoPlace after the roster, before the serve"
+			)
+			expect.truthy(rally:find("fadeFor(h, slot)", 1, true) ~= nil, "the human server's move fades too")
+			local auto = bots:match("local function autoPlace%(.-\nend\n") or ""
+			expect.truthy(
+				auto:find("Config.Match.AutoPositions", 1, true) ~= nil,
+				"gated on Match.AutoPositions"
+			)
+			expect.truthy(auto:find("AutoPositions.rallySpot", 1, true) ~= nil, "spots from the pure table")
+			expect.truthy(auto:find("PracticeService:Place", 1, true) ~= nil, "humans placed by the server")
+			expect.truthy(auto:find("IsSpectating", 1, true) ~= nil, "spectators stay parked")
+			expect.truthy(auto:find("landBot(b, g)", 1, true) ~= nil, "an airborne bot lands first")
+			local fade = bots:match("local function fadeFor%(.-\nend\n") or ""
+			expect.truthy(
+				fade:find("Net.AutoPosition():FireClient(player", 1, true) ~= nil,
+				"to the moved player only"
+			)
+			expect.equal(bots:find("AutoPosition():FireAllClients", 1, true), nil, "never to everyone")
+			-- A-121 fold-in: the roster prints name the team, not the court side label
+			expect.equal(bots:find("team A slot", 1, true), nil, "no 'team A slot' log text")
+			expect.equal(bots:find("joins team A", 1, true), nil, "no 'joins team A' log text")
+			local client = stripComments(fs.readFile("src/client/Controllers/AutoPositionController.luau"))
+			expect.truthy(
+				client:find("AutoPositions.readFade", 1, true) ~= nil,
+				"the client checks the payload"
+			)
+			expect.truthy(
+				client:find('Tune.get("Match.FadeTime")', 1, true) ~= nil,
+				"fade time live from Tune"
+			)
+			expect.equal(client:find("InputController", 1, true), nil, "no input hold (A-121)")
+			-- slice 2 changes no planner / sim code
+			for _, path in { "tests/MatchSim.luau", "src/shared/BotBrain.luau", "src/shared/BotDriver.luau" } do
+				expect.equal(fs.readFile(path):find("rallySpot", 1, true), nil, `{path} untouched`)
+			end
+		end
+	)
 end

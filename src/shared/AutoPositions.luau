@@ -124,13 +124,23 @@ local SINGLE: { [Role]: boolean } = { L = true, S = true, OPP = true }
 -- yet) and lock. Locked players first: the one-slot families (L, S, OPP) before OH / MB, so the libero always gets the
 -- back-row middle (the locked MB moves to the other middle), each pass in join order. A locked player keeps its slot
 -- when it is in its family and free, else the first free family slot no other human holds now (else any free one: its
--- holder is bumped); a lock with no free family slot (two setters locked) is treated as unlocked. Then the unlocked: keep the current slot when it is free, else PracticeMath.nextHumanSlot (2, 3, ..., n,
--- 1, then past n). Stable: called every rally start, it moves nobody whose slot is still right.
-function AutoPositions.assign(humans: { Human }, teamSize: number, serverSlot: number): { [number]: number }
+-- holder is bumped); a lock with no free family slot (two setters locked) is treated as unlocked. Then the unlocked: keep the current slot when it is free, else (R-163) the slot the lock that took it
+-- left, when that is free and on the team (a libero swapping middles hands the bumped middle the other middle: it stays
+-- in its family and in the front row), else PracticeMath.nextHumanSlot (2, 3, ..., n, 1, then past n). Stable: called
+-- every rally start, it moves nobody whose slot is still right. `opts.vacated = false` drops the R-163 preference (the
+-- mutation row only).
+function AutoPositions.assign(
+	humans: { Human },
+	teamSize: number,
+	serverSlot: number,
+	opts: { vacated: boolean? }?
+): { [number]: number }
 	local out: { [number]: number } = {}
 	local taken: { [number]: boolean } = {}
 	local open: { Human } = {}
 	local held: { [number]: boolean } = {}
+	local vacated: { [number]: number } = {} -- R-163: a locked human's new slot -> the slot it left
+	local useVacated = not (opts and opts.vacated == false)
 	for _, h in humans do
 		if h.slot > 0 then
 			held[h.slot] = true
@@ -157,6 +167,9 @@ function AutoPositions.assign(humans: { Human }, teamSize: number, serverSlot: n
 					for _, slot in family do
 						if not placed and not taken[slot] and (pass == 2 or not held[slot]) then
 							out[h.id], taken[slot], placed = slot, true, true
+							if h.slot > 0 then
+								vacated[slot] = h.slot
+							end
 						end
 					end
 				end
@@ -174,11 +187,105 @@ function AutoPositions.assign(humans: { Human }, teamSize: number, serverSlot: n
 			table.insert(rest, h)
 		end
 	end
+	-- the bumped first (a joiner's nextHumanSlot must not take the slot a lock left for them), then the rest
+	local later: { Human } = {}
 	for _, h in rest do
+		local left = if useVacated and h.slot > 0 then vacated[h.slot] else nil
+		if left and left <= teamSize and not taken[left] then
+			out[h.id], taken[left] = left, true
+		else
+			table.insert(later, h)
+		end
+	end
+	for _, h in later do
 		local slot = PracticeMath.nextHumanSlot(teamSize, taken)
 		out[h.id], taken[slot] = slot, true
 	end
 	return out
+end
+
+-- T-132 slice 2 (A-121): the rally-start placement ----------------------------------------------------------------
+-- At every rally start (Bots mode, Config.Match.AutoPositions) BotService puts every body in a slot on its spot at once
+-- (humans via PracticeService:Place + a client fade, bots at rest; the bots' base task then walks them to their start
+-- formation as before). No hold: everyone may move at once (A-121, until the human asks for one).
+
+-- Studs: a body closer than this to its spot (horizontally) is left where it is (no fade for a non-move).
+AutoPositions.MOVE_EPS = 0.5
+-- Studs: a human past the team size (R-056: more humans than slots) shares its role slot's spot, this much further
+-- back per extra round, so two never stand inside each other.
+AutoPositions.EXTRA_GAP = 3
+
+-- The court position (1..teamSize) lineup slot `slot` plays now (a slot past the team size plays its role slot's).
+function AutoPositions.positionOf(slot: number, serverSlot: number, teamSize: number): number
+	local n = math.max(teamSize, 1)
+	return AutoPositions.position((slot - 1) % n + 1, serverSlot, n)
+end
+
+-- Whether lineup slot `slot` is the server this rally (its team serves and it is in position 1). Only the slot itself
+-- serves, never a human past the team size that shares its spot.
+function AutoPositions.isServer(slot: number, serverSlot: number, teamSize: number, serving: boolean): boolean
+	return serving
+		and slot <= math.max(teamSize, 1)
+		and AutoPositions.positionOf(slot, serverSlot, teamSize) == 1
+end
+
+-- Where lineup slot `slot` of the team on side `side` is put at the rally start, or nil for the server (the serve code
+-- places it: GiveServe for a human, the bot's baseline spot for a bot).
+function AutoPositions.rallySpot(
+	side: number,
+	slot: number,
+	serverSlot: number,
+	teamSize: number,
+	serving: boolean
+): Vector3?
+	if AutoPositions.isServer(slot, serverSlot, teamSize, serving) then
+		return nil
+	end
+	local n = math.max(teamSize, 1)
+	local extra = (slot - 1) // n
+	-- (an extra human whose role slot serves stands on position 1's court spot, not behind the baseline)
+	local p = AutoPositions.slotSpot(side, slot, serverSlot, n, serving and extra == 0)
+	if extra > 0 then
+		-- toward the own baseline (side -1 = A at -X), kept on the court half
+		local x = p.X + side * extra * AutoPositions.EXTRA_GAP
+		local limit = Court.halfLength() - 1
+		p = Vector3.new(math.clamp(x, -limit, limit), p.Y, p.Z)
+	end
+	return p
+end
+
+-- Whether a body at `from` must be moved to `to` (horizontal distance over MOVE_EPS).
+function AutoPositions.moves(from: Vector3, to: Vector3): boolean
+	local d = Vector3.new(to.X - from.X, 0, to.Z - from.Z)
+	return d.Magnitude > AutoPositions.MOVE_EPS
+end
+
+-- The NetAutoPosition remote's payload (server -> the moved player): the court position it was put at.
+export type FadePayload = { position: number }
+
+function AutoPositions.fadePayload(position: number): FadePayload
+	return { position = position }
+end
+
+-- The client's check of a NetAutoPosition payload: the position (1..6), or nil for anything malformed.
+function AutoPositions.readFade(payload: unknown): number?
+	if type(payload) ~= "table" then
+		return nil
+	end
+	local p = (payload :: any).position
+	if type(p) ~= "number" or p ~= p or p % 1 ~= 0 or p < 1 or p > 6 then
+		return nil
+	end
+	return p
+end
+
+-- The fade screen's transparency `elapsed` seconds after the move: black (0) at the move, clear (1) at `fadeTime`
+-- (Match.FadeTime). A fade time of 0 (or less) = no fade.
+function AutoPositions.fadeTransparency(elapsed: number, fadeTime: number): number
+	if fadeTime <= 0 or elapsed ~= elapsed then
+		return 1
+	end
+	return math.clamp(elapsed / fadeTime, 0, 1)
 end
 
 -- A NetRoleLock attribute value as a lock (anything that isn't a role = none).

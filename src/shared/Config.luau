@@ -408,6 +408,7 @@ local Config = {
 	-- court half: x = of Court.halfLength from the net, r = of Court.halfWidth to the team's right when it faces the net.
 	Match = {
 		AutoPositions = true, -- T-132: false = no auto positions (the rally start as before)
+		FadeTime = 0.25, -- T-132 slice 2 TUNE, s: the moved player's screen fades in from black this long after the auto-position move (client only; the server move is instant)
 		Spots = { -- T-132 TUNE, by court position (shared/AutoPositions)
 			[1] = { x = 0.7, r = 0.6 },
 			[2] = { x = 0.25, r = 0.6 },

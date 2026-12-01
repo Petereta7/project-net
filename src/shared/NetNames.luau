@@ -43,6 +43,7 @@ NetNames.Names = table.freeze({
 	"HeatMap", -- C->S anything (request; the server decides the team) / S->C HeatMapFeed.Payload, own team only (T-099)
 	"OwnerCommand", -- Types.OwnerCommandPayload, client -> server, owner only (T-118: { kind = "role", userId, role })
 	"SetCall", -- C->S Types.SetCallRequestPayload / S->C Types.SetCallPayload, the caller's team only (T-136)
+	"AutoPosition", -- AutoPositions.FadePayload, server -> the moved player: it was put on its rally-start spot (T-132 slice 2)
 })
 
 -- The remotes created as UnreliableRemoteEvent. Everything else is a RemoteEvent.

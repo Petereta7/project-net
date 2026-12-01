@@ -254,6 +254,10 @@ local score: Rules.Score = Rules.newScore() -- this set's points by court side (
 -- T-131 slice 2b: LIVE_SWAP on: after every set the teams change court sides (swapSides, during the SetBreak).
 local LIVE_SWAP = true
 local match: Rules.Match = MatchFlow.new("B")
+-- A-121: the humans' team name for the log ("Team 1" / "Team 2", MatchFlow.teamName), not their court side's label
+local function humansName(): string
+	return MatchFlow.teamName(Rules.teamOn(match, humanTeam))
+end
 -- T-131 slice 2b: the side the humans must stand on once the pause is over (SideSwap.target), and when the swap runs
 -- (the start of the SetBreak / match-end pause: after the set's point pause, A-119 (1) + (2)). applySides() runs it
 -- early before anything that needs the sides right (a rally start, a point scored, the owner's setscore).
@@ -657,7 +661,7 @@ local function reconcileRoster(): boolean
 		if slot ~= e.slot then
 			local lock = RoleService:LockOf(e.player.UserId)
 			print(
-				`[NET] Bots: {e.player.Name} plays team A slot {slot}{if e.slot > 0
+				`[NET] Bots: {e.player.Name} plays {humansName()} slot {slot}{if e.slot > 0
 					then ` (was {e.slot})`
 					else ""}{if lock then ` (role lock {lock})` else ""}`
 			)
@@ -704,7 +708,9 @@ local function handoffRoles(): boolean
 		for i, e in humans do
 			if e.player.UserId == id then
 				table.remove(humans, i)
-				print(`[NET] Bots: {e.player.Name} leaves team A slot {e.slot} (spectating); a mate takes it`)
+				print(
+					`[NET] Bots: {e.player.Name} leaves {humansName()} slot {e.slot} (spectating); a mate takes it`
+				)
 				break
 			end
 		end
@@ -713,7 +719,7 @@ local function handoffRoles(): boolean
 		local player = Players:GetPlayerByUserId(id)
 		if player then
 			table.insert(humans, { player = player, slot = 0 })
-			print(`[NET] Bots: {player.Name} joins team A`)
+			print(`[NET] Bots: {player.Name} joins {humansName()}`)
 		end
 	end
 	return #leave > 0 or #join > 0
@@ -946,6 +952,76 @@ local function applySides()
 	end
 end
 
+-- A bot that is in the air at a rally start (BotDebug "rally", an auto-position move) lands first, or ServeService
+-- refuses its toss as airborne (seen in the T-083 Pass) and the clients keep drawing it in the air.
+local function landBot(b: Body, g: number)
+	if b.air or b.bot.airborne then
+		b.bot.airborne = false
+		b.bot.blockHeld = false
+		setBlockLean(b, nil)
+		b.blockHeld = false
+		b.rig:SetAttribute("NetBotAir", false)
+		send(b, { kind = "air", airborne = false }, g)
+	end
+end
+
+-- T-132 slice 2 (A-121): the moved player's client fades in from black (Match.FadeTime; the move itself is instant).
+local function fadeFor(player: Player, slot: number)
+	local position = AutoPositions.positionOf(slot, serverIdx[humanTeam], teamSize)
+	Net.AutoPosition():FireClient(player, AutoPositions.fadePayload(position))
+end
+
+-- T-132 slice 2 (A-121): before every serve (so also a set start after the swap) every body in a slot is put on its
+-- rotation spot (AutoPositions.rallySpot; the server is placed by the serve code below). Humans: PracticeService:Place
+-- (still, facing the net, root reports reset) + the fade; bots: at rest on the spot, then their base task walks them
+-- to the start formation (BotBrain.startSpots) as before: no planner / sim change. No hold: everyone moves at once.
+local function autoPlace(serving: string)
+	if not Config.Match.AutoPositions or teamSize == 0 then
+		return
+	end
+	local g = now()
+	local placed = 0
+	for _, b in bodies do
+		local spot = AutoPositions.rallySpot(b.side, b.slot, serverIdx[b.team], teamSize, b.team == serving)
+		if spot then
+			landBot(b, g)
+			local p = Vector3.new(spot.X, STAND, spot.Z)
+			b.pos, b.prevPos, b.vel = p, p, Vector3.zero
+			b.air, b.dive, b.chargeFrom, b.spikeFrom, b.press, b.stance = nil, nil, nil, nil, nil, false
+			b.facing = BotBrain.netFacing(b.side)
+			b.root.CFrame = rootCF(b.pos, b.facing)
+			placed += 1
+		end
+	end
+	local sign = SideSwap.sign(humanTeam)
+	for _, e in humans do
+		local root = if e.slot > 0 and not RoleService:IsSpectating(e.player) then rootOf(e.player) else nil
+		local spot = if root
+			then AutoPositions.rallySpot(sign, e.slot, serverIdx[humanTeam], teamSize, humanTeam == serving)
+			else nil
+		if
+			root
+			and spot
+			and AutoPositions.moves(root.Position, spot)
+			and PracticeService:Place(e.player, spot, BotBrain.netFacing(sign))
+		then
+			fadeFor(e.player, e.slot)
+			print(
+				string.format(
+					"[NET] Bots: %s auto position %d (%s slot %d) at (%.1f, %.1f)",
+					e.player.Name,
+					AutoPositions.positionOf(e.slot, serverIdx[humanTeam], teamSize),
+					humansName(),
+					e.slot,
+					spot.X,
+					spot.Z
+				)
+			)
+		end
+	end
+	print(string.format("[NET] Bots: auto positions (%d bots placed, %s serves)", placed, serving))
+end
+
 -- T-083: the rally starts. The serving team's slot in position 1 serves (the human when it is the human's slot);
 -- every other bot walks to its start spot (BotBrain.startSpots: serve-receive W / serving formation in 6v6).
 local function startRally(serving: string)
@@ -963,6 +1039,7 @@ local function startRally(serving: string)
 	placeHumans(false) -- T-131 slice 2b: a joiner / respawn on the other half is put on the humans' side
 	RoleService:SettleAll() -- T-118: a Spectator that just left its slot is parked now
 	ServeService:ClearAll() -- R-059: one serve ball; whoever still holds one (e.g. BotDebug "rally") drops it
+	autoPlace(serving) -- T-132 slice 2: everyone on its rotation spot before the serve
 	local g = now()
 	local views = view()
 	local start: { [number]: Vector3 } = {}
@@ -991,7 +1068,13 @@ local function startRally(serving: string)
 	local serverHuman = if serving == humanTeam then humanInSlot(slot) else nil
 	if serverHuman then
 		local h = serverHuman.player
+		local before = rootOf(h)
+		local from = if before then before.Position else nil
 		PracticeService:GiveServe(h, SideSwap.sign(humanTeam))
+		local after = rootOf(h)
+		if Config.Match.AutoPositions and from and after and AutoPositions.moves(from, after.Position) then
+			fadeFor(h, slot) -- T-132 slice 2: the server's move to the serve spot fades too
+		end
 		recRally += 1
 		local roundId = ReplayService:BeginRound({ mode = mode, scoreBefore = { A = score.A, B = score.B } })
 		RecorderService:Emit(
@@ -1012,16 +1095,7 @@ local function startRally(serving: string)
 		STAND,
 		BotBrain.range(rng, -20, 20)
 	)
-	if b.air or b.bot.airborne then
-		-- (a rally started while this bot was in the air, e.g. BotDebug "rally": land it first, or ServeService
-		-- refuses its toss as airborne — seen in the T-083 Pass)
-		b.bot.airborne = false
-		b.bot.blockHeld = false
-		setBlockLean(b, nil)
-		b.blockHeld = false
-		b.rig:SetAttribute("NetBotAir", false)
-		send(b, { kind = "air", airborne = false }, g)
-	end
+	landBot(b, g) -- (a rally started while this bot was in the air, e.g. BotDebug "rally")
 	b.pos, b.prevPos, b.air, b.dive, b.chargeFrom, b.press, b.stance = spot, spot, nil, nil, nil, nil, false
 	b.facing = BotBrain.netFacing(b.side)
 	ServeService:GiveBall(b.bot)

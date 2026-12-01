@@ -1089,3 +1089,49 @@
   and client, no snap back; one released ~0.15 s late whiffs; a dive touched 0.25–0.3 s after the lunge ends pops; lag 0.1 once (the late
   receive's correction); a bot receive is never logged with late grace.
 - **Next:** T-132 slice 2 once Q-077 is answered.
+
+### T-132 slice 2 + R-163 FIXED (auto positions at every rally start, client fade; bumped human takes the slot the lock left) — DONE (Coder C)
+- **Per A-121** (Q-077, all four as proposed; the human hasn't answered the hold question in HUMAN.md, so **no hold**: everyone may move
+  at once after the move).
+- **Pure (`AutoPositions`):** `rallySpot(side, slot, serverSlot, teamSize, serving)` = `slotSpot`, **nil for the server** (position 1 of
+  the serving team: the serve code places it, GiveServe for a human, the bot's baseline spot for a bot, unchanged); a human past the team
+  size (R-056) stands on its role slot's line `EXTRA_GAP` 3 studs deeper (clamped on the half; never on position 1's serve spot);
+  `positionOf`, `isServer` (only the slot itself serves), `moves` (horizontal > `MOVE_EPS` 0.5: no fade for a non-move),
+  `fadePayload` / `readFade` (position 1..6 integer, anything else nil), `fadeTransparency(elapsed, FadeTime)` (0 black → 1 clear; 0 = no fade).
+- **Server (`BotService.autoPlace`, in `startRally` after the roster / hand-off / placeHumans / SettleAll / ClearAll, before the start
+  formation and the serve), gated on `Config.Match.AutoPositions`:** every bot not serving → at rest on its spot (`landBot` first if
+  airborne: the old inline landing block, now shared with the serving bot's path, same behaviour), facing the net; its existing `base`
+  task then walks it to `BotBrain.startSpots` as before (no planner change). Every human in a slot and not spectating →
+  `PracticeService:Place` (still, facing the net, root reports reset) when it `moves`, + `Net.AutoPosition():FireClient(that player)`.
+  The human server's GiveServe move fades too. Logs: `[NET] Bots: <name> auto position p (Team k slot s) at (x, z)` and one
+  `[NET] Bots: auto positions (n bots placed, <side> serves)` per rally.
+- **Client (`AutoPositionController`, new):** on `AutoPosition` → `readFade` → a full-screen black frame (IgnoreGuiInset, ResetOnSpawn
+  false) cleared over `Tune.get("Match.FadeTime")` by RenderStepped dt (screen time, no raw clock: ClockLint clean; clears even in a
+  freeze). No input touched. Exits: ends on its own; a new move restarts it; FadeTime 0 = none; malformed payload ignored.
+- **Config / TuneList / remote:** `Match.FadeTime = 0.25` listed (Match group, 0..1, step 0.05; the "Match.* unlisted" note says the
+  exception). Remote `AutoPosition` (reliable, server → the moved player only; nothing client → server, so no new server validation).
+- **R-163 FIXED:** `assign` records `vacated[newSlot] = oldSlot` for a locked human that moved; a bumped unlocked human takes that slot
+  first when free and on the team (bumped ones before joiners, so a joiner's `nextHumanSlot` never steals it), else `nextHumanSlot` as
+  before. Still stable. The old "bumped one takes R-056's next (3)" row (lock from slot 0, nothing vacated) passes unchanged.
+- **A-121 fold-in:** roster prints say `Team 1` / `Team 2` (`MatchFlow.teamName(Rules.teamOn(match, humanTeam))`), not "team A".
+- **Rows (`AutoPositions.spec`, +4 → 11):** **R-163** P / Q / R over 6 side-outs: Q always a front-row middle while R (L) is the back-row
+  one, P never moves, serverSlot 3 → Q 6, stable; **mutation** (`opts.vacated = false`) → Q in slot 4, caught; a joiner never takes the
+  vacated slot. **Rally spots** for 1..6 v 1..6 × every server slot × both sides × serving / not × slots 1..n+2: exactly one nil (the
+  server, = serverSlot) for the serving team and none for the other, every spot on its own half and on court, = slotSpot, extras
+  deeper and not on their role slot; positionOf / isServer / moves edges. **Fade:** payload round trip 1..6, 14 malformed refused, curve
+  edges (0 / half / FadeTime / past / negative / 0 FadeTime / NaN), monotone + ends clear at 30 / 60 / 144 fps frames; TuneList +
+  NetNames (reliable). **Wiring:** autoPlace after reconcileRoster and before the serve, gated, from rallySpot, spectators skipped,
+  landBot, FireClient to the moved player only (never FireAllClients), the server's fade, no "team A" text, the client checks the
+  payload + reads Tune + no InputController, no `rallySpot` in MatchSim / BotBrain / BotDriver.
+- **Sim:** MatchSim / BotBrain / BotDriver untouched (the sim places bots on their start spots itself) → bot events unchanged; only the
+  header's configHash moves (the new Config key). Live: the bots now start each rally from their rotation spot instead of where the last
+  rally left them; whether the start formation *is* the auto spots stays B's call (T-132).
+- **Not done / noted:** the human server still gets GiveServe's z = 0 serve spot, not spot 1's r (bots keep R-055's random baseline z);
+  moving it would change practice's GiveServe too, so left as is — say if you want it.
+- **Checks:** `lune run tools/check_all`: stylua / selene 0 / 0 / analyze ok, test_all **PASS 186 + 2026 cached = 2212**, rojo ok;
+  **PASS all 5 (78 s)**. (A first run caught ClockLint: the fade used `os.clock`; now RenderStepped dt.)
+- **Studio:** owed (lane A): Bots6 rally start → every human / bot on its spot (log lines), the human's screen fades ~0.25 s, can walk at
+  once; a side-out → everyone one place clockwise; `rolelock` L → the bumped middle goes to the other middle (R-163) and the log says
+  `Team 1`; set swap → spots on the new side; lag 0.1 once (the moved player's correction / snap); 2 clients: each fade only on the moved
+  player's screen; Tune `Match.FadeTime` 0 → no fade; `Match.AutoPositions` false → the old rally start.
+- **Next:** T-123 part 3 stopping rule (moved after T-133 per the 8:05 PM line), unless the order line says otherwise.

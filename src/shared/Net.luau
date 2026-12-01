@@ -140,6 +140,10 @@ function Net.SetCall(): RemoteEvent
 	return getRemote("SetCall")
 end
 
+function Net.AutoPosition(): RemoteEvent
+	return getRemote("AutoPosition")
+end
+
 function Net.FaceRequest(): RemoteEvent
 	return getRemote("FaceRequest")
 end
