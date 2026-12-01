@@ -7,7 +7,8 @@
 --        [--difficulty <0..1>] [--team 6] [--latency <s>] [--params <tune.json>] [--arg name=value ...]
 --        [--out <dir>] [--resume] [--host[=<vm>]] [--no-stop]
 --        [--shard k/N] [--merge-only] [--gha[=<label>] [--shards 20] [--lane a|b|c]]
---        [--phases N [--against <dir> | --same <dir>] [--no-cache]] [--crn 0|1] [--metrics-only]
+--        [--phases N [--against <dir> [--early-stop <metric>:<margin>[,...]|default] | --same <dir>] [--no-cache]]
+--        [--look-size 10] [--crn 0|1] [--metrics-only]
 --   --workers   local default min(10, cores - 1), never more than cores - 1; on the VM every vCPU.
 --   --arg       a match_record key=value option (phase=, aimcommit=, stillpoint=, teamparams=<file>), repeatable.
 --   --out       default .cache/sweeps/<sha>/s<seed0>-n<matches>-f<fps>-w<workers>; must be empty unless --resume.
@@ -55,6 +56,23 @@
 --               match_record command that re-records any other seed's log (deterministic: the same log a full run writes).
 --               Digest and log folders mix freely (--against, --resume, the cache: a cached digest sweep is checked by
 --               re-running its seed x phase as a digest, header + every number compared).
+--   --early-stop  T-123 part 3, the stopping rule (tests/SeqTest) for a phase-standard comparison: with --phases N
+--               --against <dir>, declare the metrics and their margins UP FRONT (never after a look), e.g.
+--               `--early-stop sideOut:1.5,kill:2,dig:2` (= `default`; names: side-out / first-ball / dig / kill / pass;
+--               margins in points, raw for pass). Default --matches 60. The seeds run in looks of --look-size (10)
+--               sets, every phase of each, in the full run's seed order, so a stopped run is exactly a prefix of the
+--               full one (the --against folder may hold more seeds). After each look, per declared metric, the paired
+--               difference (as --against reports it) is tested: looks 1..K-1 against O'Brien-Fleming boundaries for K
+--               looks at two-sided 0.05 / (number of declared metrics), as t on seeds - 1 df: the repeated CI
+--               excludes 0 -> DIFFERS, lies inside +-margin -> SAME within margin; look K uses the same family's last
+--               bound (2.053 for one metric of 6 looks, 2.47 for three), and prints today's plain 95 % CI beside it.
+--               A metric keeps its first verdict; the run stops when every declared metric has one.
+--               report.txt starts with the verdict block (look, sets, estimate, RCI, every look's lines), then the
+--               usual phase summary over the prefix; each p<k>/report.txt covers the prefix too. A run that stops
+--               early is not registered in the baseline cache; on a cache hit the looks are evaluated on the cached
+--               logs (nothing runs). Quote the declared margins in STATUS.
+--   --same with more than --look-size seeds runs in looks too: the first look with a differing set stops the run
+--               (later looks never start); an identical claim still runs every seed. --look-size: sets per look.
 -- Writes <out>/w<k>/match-<seed>-<fps>.jsonl, <out>/w<k>.log (worker output) and <out>/report.txt.
 -- Exits 1 if a seed is missing or a worker failed (the report names them), 2 on bad arguments.
 local fs = require("@lune/fs")
@@ -73,6 +91,8 @@ local PhaseSweep = require("../tests/PhaseSweep")
 local SimCache = require("../tests/SimCache")
 local TestCache = require("../tests/TestCache")
 local ImpactIO = require("./ImpactIO")
+local SweepFiles = require("./SweepFiles")
+local SeqTest = require("../tests/SeqTest")
 local serde = require("@lune/serde")
 
 local IS_WINDOWS = process.os == "windows"
@@ -113,57 +133,10 @@ local function testsRunning(): boolean
 	return string.find(r.stdout, "tests[/\\]run") ~= nil
 end
 
-local function listLogs(out: string, fps: number): { [number]: string }
-	local found: { [number]: string } = {}
-	if not fs.isDir(out) then
-		return found
-	end
-	for _, sub in fs.readDir(out) do
-		local dir = out .. "/" .. sub
-		if fs.isDir(dir) then
-			for _, name in fs.readDir(dir) do
-				local seed = SimSweep.seedOf(name, fps)
-				if seed then
-					found[seed] = dir .. "/" .. name
-				end
-			end
-		end
-	end
-	return found
-end
-
--- T-123 part 3 (0d): every finished match in `out`: its log, else its --metrics-only digest file.
-local function listRuns(out: string, fps: number): { [number]: string }
-	local found: { [number]: string } = {}
-	if not fs.isDir(out) then
-		return found
-	end
-	for _, sub in fs.readDir(out) do
-		local dir = out .. "/" .. sub
-		if fs.isDir(dir) then
-			for _, name in fs.readDir(dir) do
-				local seed, isLog = SimSweep.runOf(name, fps)
-				if seed and (isLog or found[seed] == nil) then
-					found[seed] = dir .. "/" .. name
-				end
-			end
-		end
-	end
-	return found
-end
-
-local function isLogPath(path: string): boolean
-	return string.sub(path, -6) == ".jsonl"
-end
-
--- One match's digest from its log or its digest file; (nil, why) if the file is not one.
-local function digestOf(path: string): (MatchMetrics.Digest?, string?)
-	if isLogPath(path) then
-		return MatchMetrics.digest(MatchRecord.decodeAll(MatchLog.split(fs.readFile(path)))), nil
-	end
-	local d, why = MatchMetrics.parse(fs.readFile(path))
-	return d, if d then nil else `{path}: {why}`
-end
+local listLogs = SweepFiles.listLogs
+local listRuns = SweepFiles.listRuns
+local isLogPath = SweepFiles.isLogPath
+local digestOf = SweepFiles.digestOf
 
 local function seedsOf(o: SimSweep.Options): { number }
 	return SimSweep.seedList(o)
@@ -260,6 +233,24 @@ local function runLocal(o: SimSweep.Options, sha: string, allCores: boolean): nu
 		task.wait(0.2)
 	end
 	local wall = (nowMs() - t0) / 1000
+	if o.skipReport then
+		-- T-123 part 3: a look of an --early-stop / --same run: the matches only (no log decoding); the report of the
+		-- prefix the run stops at is written once at the end by a merge-only pass.
+		local done: { [number]: boolean } = {}
+		for seed in listRuns(out, o.fps) do
+			done[seed] = true
+		end
+		local missingNow = missingOf(seeds, done)
+		if #missingNow > 0 then
+			print(`sim_sweep: missing seeds: {SimSweep.rangeText(missingNow)}`)
+		end
+		table.sort(failures)
+		for _, f in failures do
+			print(`sim_sweep: failed {f}`)
+		end
+		print(string.format("sim_sweep: %d matches in %.1f s (%d workers)", #runs, wall, #perWorker))
+		return if #missingNow > 0 or #failures > 0 then 1 else 0
+	end
 
 	local logs: { { seed: number, events: { any } } } = {}
 	local found = listRuns(out, o.fps)
@@ -660,29 +651,7 @@ end
 
 -- A-088 item 1: the units (one per seed x phase) of a --phases sweep folder; (units, nil) or (nil, reason).
 local function phaseUnits(dir: string, o: SimSweep.Options, n: number): ({ PhaseSweep.Unit }?, string?)
-	local units: { PhaseSweep.Unit } = {}
-	for k = 0, n - 1 do
-		local sub = `{dir}/{PhaseSweep.phaseDir(k)}`
-		local found = listRuns(sub, o.fps)
-		for _, seed in seedsOf(o) do
-			local path = found[seed]
-			if not path then
-				return nil, `{sub} has no log or digest for seed {seed}`
-			end
-			-- T-123 part 3 (0d): a log or a --metrics-only digest, the same numbers either way.
-			local d, why = digestOf(path)
-			if not d then
-				return nil, why
-			end
-			table.insert(units, {
-				seed = seed,
-				phase = k,
-				m = PhaseSweep.metricsOf(d),
-				crn = d.crn,
-			})
-		end
-	end
-	return units, nil
+	return SweepFiles.phaseUnits(dir, seedsOf(o), o.fps, n)
 end
 
 local function sha256(data: string): string
@@ -892,7 +861,6 @@ local function runPhases(o: SimSweep.Options, sha: string): number
 		end
 	end
 	local worst = 0
-	local hashes: { string } = {}
 	local sameDiff: PhaseSweep.SameDiff? = nil
 	local sameChecked = 0
 	local sameNotes: { string } = {}
@@ -904,43 +872,127 @@ local function runPhases(o: SimSweep.Options, sha: string): number
 		logs = hit.dir
 		fs.writeDir(out)
 		fs.writeFile(`{out}/{SimCache.POINTER}`, SimCache.encodePointer((cache :: CacheRun).key, hit))
-		for k = 0, n - 1 do
-			local rp = `{logs}/{PhaseSweep.phaseDir(k)}/report.txt`
-			table.insert(hashes, string.match(fs.readFile(rp), "report hash (%w+)") or "?")
-		end
 	end
-	for k = 0, if hit then -1 else n - 1 do
-		local sub = PhaseSweep.phaseOptions(o, k, n, out)
-		print(`sim_sweep: phase {k} of {n} ({PhaseSweep.phaseArg(k, n, o.fps) or "no phase= (identity)"})`)
-		local code = runLocal(sub, sha, o.allCores)
-		worst = math.max(worst, code)
-		phasesRun = k + 1
-		local rp = `{sub.out}/report.txt`
-		local h = if fs.isFile(rp) then string.match(fs.readFile(rp), "report hash (%w+)") else nil
-		table.insert(hashes, h or "?")
-		if o.same then
-			local mine = listLogs(sub.out :: string, o.fps)
-			for _, seed in seedsOf(o) do
-				local path = mine[seed]
-				local r: PhaseSweep.SameResult = if path
-					then PhaseSweep.sameLog(
-						MatchLog.split(fs.readFile(path)),
-						MatchLog.split(fs.readFile(sameBase[k + 1][seed]))
-					)
-					else { same = false, why = "no log (the match did not finish)" }
-				sameChecked += 1
-				if r.note and not table.find(sameNotes, r.note) then
-					table.insert(sameNotes, r.note)
+	-- T-123 part 3: --early-stop and --same run in looks of o.lookSize sets (every phase of each), in seed order, so a
+	-- stopped run is exactly the prefix of the full one. Anything else is one look of every seed (the old run).
+	local allSeeds = seedsOf(o)
+	local lookSize = if o.earlyStop or o.same then o.lookSize else #allSeeds
+	local K = math.max(1, math.ceil(#allSeeds / lookSize))
+	local specs = if o.earlyStop then (SeqTest.parseSpec(o.earlyStop :: string)) else nil
+	local seq: SeqTest.LookState? = if specs then SeqTest.newState(specs, K) else nil
+	local history: { string } = {}
+	local lastSets = #allSeeds -- the prefix the run ends with
+	local lastLook = K
+	for j = 1, K do
+		local block, prefix = SeqTest.lookSeeds(allSeeds, lookSize, j)
+		lastSets, lastLook = #prefix, j
+		for k = 0, if hit then -1 else n - 1 do
+			local sub = PhaseSweep.phaseOptions(o, k, n, out)
+			sub.matches = #prefix
+			if K > 1 then
+				sub.resume = o.resume or j > 1
+				sub.skipReport = true
+			end
+			print(
+				`sim_sweep: {if K > 1 then `look {j} of {K} (seeds {SimSweep.rangeText(block)}), ` else ""}phase {k} of {n} ({PhaseSweep.phaseArg(
+					k,
+					n,
+					o.fps
+				) or "no phase= (identity)"})`
+			)
+			local code = runLocal(sub, sha, o.allCores)
+			worst = math.max(worst, code)
+			phasesRun = k + 1
+			if o.same then
+				local mine = listLogs(sub.out :: string, o.fps)
+				for _, seed in block do
+					local path = mine[seed]
+					local r: PhaseSweep.SameResult = if path
+						then PhaseSweep.sameLog(
+							MatchLog.split(fs.readFile(path)),
+							MatchLog.split(fs.readFile(sameBase[k + 1][seed]))
+						)
+						else { same = false, why = "no log (the match did not finish)" }
+					sameChecked += 1
+					if r.note and not table.find(sameNotes, r.note) then
+						table.insert(sameNotes, r.note)
+					end
+					if not r.same then
+						sameDiff = { phase = k, seed = seed, why = r.why :: string }
+						break
+					end
 				end
-				if not r.same then
-					sameDiff = { phase = k, seed = seed, why = r.why :: string }
+				if sameDiff then
 					break
 				end
 			end
-			if sameDiff then
+		end
+		if sameDiff then
+			if K > 1 then
+				table.insert(
+					sameNotes,
+					`run in looks of {lookSize} sets: stopped in look {j} of {K} (seeds {SimSweep.rangeText(
+						block
+					)}); later looks did not run`
+				)
+			end
+			break
+		end
+		if seq then
+			local po = table.clone(o)
+			po.matches = #prefix
+			local mine, mwhy = phaseUnits(logs, po, n)
+			local theirs, twhy = phaseUnits(o.against :: string, po, n)
+			if mine == nil or theirs == nil then
+				print(`sim_sweep: --early-stop: look {j}: {mwhy or `--against {twhy}`}`)
+				return math.max(worst, 1)
+			end
+			local mismatch = PhaseSweep.crnMismatch(mine, theirs)
+			if mismatch then
+				print(`sim_sweep: --early-stop: {mismatch}`)
+				return math.max(worst, 1)
+			end
+			local stopped = SeqTest.evaluate(
+				seq,
+				j,
+				#prefix,
+				mine,
+				theirs,
+				function(
+					a: { any },
+					b: { any },
+					key: string
+				): ({ d: number, se: number, seeds: number }?, string?)
+					local diff, why = PhaseSweep.pairedDiff(a, b, key, n)
+					return if diff then { d = diff.d, se = diff.se, seeds = diff.seeds } else nil, why
+				end
+			)
+			local lines = SeqTest.lookLines(seq)
+			print(table.concat(lines, "\n"))
+			table.move(lines, 1, #lines, #history + 1, history)
+			if stopped then
 				break
 			end
 		end
+	end
+	local stoppedEarly = lastLook < K
+	-- The run's options over the prefix it ends with (all seeds unless it stopped early).
+	local ro = table.clone(o)
+	ro.matches = lastSets
+	if K > 1 and not hit and not sameDiff then
+		-- One report per phase over the prefix (the looks wrote none): the plain sweep's report of those seeds.
+		for k = 0, n - 1 do
+			local sub = PhaseSweep.phaseOptions(ro, k, n, out)
+			sub.mergeOnly = true
+			sub.skipReport = nil
+			worst = math.max(worst, runLocal(sub, sha, o.allCores))
+		end
+	end
+	local hashes: { string } = {}
+	for k = 0, n - 1 do
+		local rp = `{logs}/{PhaseSweep.phaseDir(k)}/report.txt`
+		local h = if fs.isFile(rp) then string.match(fs.readFile(rp), "report hash (%w+)") else nil
+		table.insert(hashes, h or "?")
 	end
 	if o.same then
 		local lines = PhaseSweep.sameReport(
@@ -960,21 +1012,34 @@ local function runPhases(o: SimSweep.Options, sha: string): number
 			return math.max(worst, 1)
 		end
 	end
-	local units, why = phaseUnits(logs, o, n)
+	local units, why = phaseUnits(logs, ro, n)
 	if not units then
 		print(`sim_sweep: no phase summary: {why}`)
 		return math.max(worst, 1)
 	end
 	local base: { PhaseSweep.Unit }? = nil
 	if o.against then
-		local b, bwhy = phaseUnits(o.against, o, n)
+		local b, bwhy = phaseUnits(o.against, ro, n)
 		if not b then
 			print(`sim_sweep: no paired difference: --against {bwhy}`)
 			worst = math.max(worst, 1)
 		end
 		base = b
 	end
-	local text = table.concat(PhaseSweep.report(units, n, o.fps, hashes, base, o.against), "\n") .. "\n"
+	local body = PhaseSweep.report(units, n, o.fps, hashes, base, o.against)
+	if seq then
+		local head = SeqTest.report(seq, lookSize, n, history)
+		if hit and stoppedEarly then
+			table.insert(
+				head,
+				"  (cache hit: the phase hashes below are the full cached sweep's; the table is the prefix)"
+			)
+		end
+		table.insert(head, "")
+		table.move(body, 1, #body, #head + 1, head)
+		body = head
+	end
+	local text = table.concat(body, "\n") .. "\n"
 	fs.writeFile(`{out}/report.txt`, text)
 	print(text)
 	print(`(phase summary written to {out}/report.txt)`)
@@ -986,6 +1051,8 @@ local function runPhases(o: SimSweep.Options, sha: string): number
 	elseif cache and worst == 0 then
 		if o.resume then
 			print("[sim cache] not registered: a --resume run may mix logs from older code")
+		elseif stoppedEarly then
+			print("[sim cache] not registered: the run stopped early (not every seed ran)")
 		else
 			cacheRegister(cache, out, o, n, sha)
 		end

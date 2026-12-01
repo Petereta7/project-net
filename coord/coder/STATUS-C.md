@@ -1135,3 +1135,42 @@
   `Team 1`; set swap → spots on the new side; lag 0.1 once (the moved player's correction / snap); 2 clients: each fade only on the moved
   player's screen; Tune `Match.FadeTime` 0 → no fade; `Match.AutoPositions` false → the old rally start.
 - **Next:** T-123 part 3 stopping rule (moved after T-133 per the 8:05 PM line), unless the order line says otherwise.
+
+### T-123 part 3 stopping rule (`sim_sweep --early-stop`, tests/SeqTest, replay check) — DONE (Coder C)
+- **`tests/SeqTest` (pure, no Config):** looks of `--look-size` 10 sets (every phase of each), in the full run's seed order (a stopped
+  run is exactly the prefix). Per declared metric: the paired difference as `--against` reports it (PhaseSweep.pairedDiff, clustered by
+  seed). Looks 1..K−1: O'Brien-Fleming bounds for K looks at two-sided 0.05 / m (m = declared metrics, Bonferroni), as Student t on
+  seeds − 1 df at the same tail probability. The repeated CI excludes 0 → **DIFFERS**; it lies inside ±margin → **SAME within margin**
+  (the equivalence / futility stop). Look K: the same family's last bound (`finalZ` = C(K, 0.05 / m): 2.053 for 1 metric of 6 looks,
+  2.47 for 3), with today's plain 95 % CI printed beside it. A metric keeps its first verdict; the run stops when all have one. Constants
+  are computed by recursive integration (Armitage–McPherson–Rowe), not typed in, and checked against the published tables.
+- **`tools/sim_sweep --early-stop <metric>:<margin>[,...]|default`** (default = `sideOut:1.5,kill:2,dig:2`; needs `--phases N
+  --against <dir>`; default `--matches 60` = 6 looks; documented in the header): runs look by look with `--resume`, prints each look's
+  lines, then merges once over the prefix. report.txt = verdict block + the usual phase summary over the prefix. An early stop is not
+  registered in the baseline cache; a cache hit evaluates the looks on the cached logs. `--same` with > look-size seeds runs in looks too
+  (item 3: the first look with a differing set stops the run). The folder readers moved to `tools/SweepFiles` (same code), so
+  `tools/seq_replay` reads sweeps the same way.
+- **Found and fixed while testing:** the WIP solved the last look for α per metric. With 3 metrics that gave a **13.8 %** family null
+  "differs" rate. It now solves for α / m: **4.8 %**. Kept as the mutation in the spec (comment at the finalZ row). Q-079 asks whether
+  you accept the stricter last look.
+- **Rows (`SeqTest.spec`, 6; `PhaseSweep.spec` +1):** the engine vs Jennison & Turnbull O'Brien-Fleming **and** Pocock constants,
+  K = 1..10, to 3 decimals; Φ / t quantiles. parseSpec: default, aliases, 7 refusals. decide by hand: differs, same, go on, last look,
+  SE 0. Prefix row: looks partition the seeds; a stopped replay saw exactly the first 10·k seeds. **10,000 null runs** at the real
+  per-seed SD (3.8 pts, T-137's sweep): 1 metric differs **4.81 %**, 3 metrics (default) any-differs **4.79 %** (cap 5.5 %).
+  **Power, +3 pts side-out:** 1 metric differs 100 %, stopped before look 6 in **100 %**, mean 28.8 sets; with the default 3 metrics
+  (kill / dig null), side-out differs 99.9 %, but the run stops early only 39.5 % (mean 55.8 sets), because kill / dig must also reach
+  "same". Null runs: 1 metric stops early 39 % (mean 55.4 sets); 3 metrics 4 % (mean 59.6). **So the saving comes from real effects;
+  a "nothing changed" claim still needs `--same`.** parseArgs `--early-stop` / `--look-size` + 7 refusals.
+- **Replay check (`tools/seq_replay`, 9 real 60 × 4 comparisons, declared default):** T-137 jump set, A-107 keep 0, T-127 block box,
+  R-153, A-116 step 2 (s2), the setter call, T-096 p3 tempo, A-101's 2c gate, T-123 0a board 1 vs 0. **360 of 540 sets (67 %).**
+  5 stopped at look 2 (20 sets), 2 at look 5. **Every early verdict matches the full run's.** 1 mismatch of 27 metric verdicts:
+  R-153 dig at look 6 (ran the full 60): −1.0 pts, plain CI [−1.7, −0.2] = differs (inside ±2); the rule's CI [−2.0, +0.0] = same.
+  Cause: the 3-metric last bound, not early stopping. Per T-123, for that type ("small effect inside the margin, ran the distance") quote
+  both lines (the report prints both); Q-079.
+- **End to end:** `sim_sweep --phases 4 --matches 20 --seed0 8500 --metrics-only` (base, 3 m 18 s), then the same code with
+  `--against base --early-stop default`: **STOPPED at look 1 of 2 (10 of 20 sets), all SAME within margin, 1 m 45 s**, exit 0. (Bit-identical
+  arms have SE 0, so they stop at look 1. An identical claim still goes through `--same`, which needs every seed.)
+- **Checks:** `lune run tools/check_all`: stylua / selene 0 / 0 / analyze ok; `[check_all] affected: 20 of 204 specs`; test_all **PASS 242 +
+  1987 cached = 2229**; rojo ok; **PASS all 5 (129 s)**.
+- **Use from now on:** phase-standard comparisons → `--early-stop default` (or the task's margins), quoting the declared spec.
+- **Next (C):** T-097 part 2 (A-104 `dg` → A-114 stacked-block slice → the gate) unless the order line says otherwise.

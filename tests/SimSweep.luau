@@ -7,6 +7,7 @@ local MatchLog = require("../src/shared/MatchLog")
 local MatchMetrics = require("./MatchMetrics")
 local MatchRecord = require("./MatchRecord")
 local SimVm = require("./SimVm")
+local SeqTest = require("./SeqTest")
 local TuneList = require("../src/shared/TuneList")
 
 local SimSweep = {}
@@ -46,6 +47,10 @@ export type Options = {
 	crn: boolean, -- T-123 part 3 (0a): --crn 0|1 (default SimSweep.DEFAULT_CRN); always passed on as an explicit crn=0|1 in `extra`
 	noCache: boolean, -- T-123 part 3 (0c): --no-cache: a --phases sweep neither reuses nor registers a cached baseline (tests/SimCache)
 	metricsOnly: boolean, -- T-123 part 3 (0d): --metrics-only: match_record metrics=1 (digest files, no logs; tests/MatchMetrics)
+	-- T-123 part 3 (the stopping rule, tests/SeqTest):
+	earlyStop: string?, -- --early-stop <metric>:<margin>[,...] | default: the declared metrics (checked by SeqTest.parseSpec)
+	lookSize: number, -- --look-size N: sets per look of --early-stop / --same (default SeqTest.LOOK_SIZE = 10)
+	skipReport: boolean?, -- internal (sim_sweep's looks): run the matches, write no report (a merge-only pass does it)
 }
 
 export type Slice = { worker: number, seed0: number, count: number }
@@ -69,11 +74,15 @@ local VALUE_FLAGS = {
 	["--against"] = true,
 	["--crn"] = true,
 	["--same"] = true,
+	["--early-stop"] = true,
+	["--look-size"] = true,
 }
 
 -- T-123 part 3 (0b): a "nothing changed" smoke check is 8 seeds x 4 phases unless --matches / --phases say otherwise.
 SimSweep.SMOKE_MATCHES = 8
 SimSweep.SMOKE_PHASES = 4
+-- T-123 part 3: an --early-stop comparison runs at most the 60 x set standard (6 looks of 10) unless --matches says otherwise.
+SimSweep.EARLY_STOP_MATCHES = 60
 
 SimSweep.MAX_SHARDS = 20 -- GitHub runs up to 20 jobs of one workflow at once on a free account
 SimSweep.DEFAULT_SHARDS = 20
@@ -103,6 +112,7 @@ function SimSweep.parseArgs(args: { string }): (Options?, string?)
 		crn = SimSweep.DEFAULT_CRN,
 		noCache = false,
 		metricsOnly = false,
+		lookSize = SeqTest.LOOK_SIZE,
 	}
 	local crnFlag: boolean? = nil
 	local matchesGiven = false
@@ -218,6 +228,14 @@ function SimSweep.parseArgs(args: { string }): (Options?, string?)
 			o.against = value
 		elseif flag == "--same" then
 			o.same = value
+		elseif flag == "--early-stop" then
+			o.earlyStop = value
+		elseif flag == "--look-size" then
+			local n = positiveInt(value)
+			if n == nil then
+				return nil, "--look-size must be a whole number >= 1"
+			end
+			o.lookSize = n
 		elseif flag == "--crn" then
 			if value ~= "0" and value ~= "1" then
 				return nil, "--crn must be 0 or 1"
@@ -288,6 +306,22 @@ function SimSweep.parseArgs(args: { string }): (Options?, string?)
 	end
 	if o.against ~= nil and o.phases == nil then
 		return nil, "--against compares two --phases sweeps: add --phases"
+	end
+	if o.earlyStop ~= nil then
+		if o.against == nil or o.phases == nil then
+			return nil, "--early-stop is a phase-standard comparison: add --phases N --against <dir>"
+		end
+		local _, why = SeqTest.parseSpec(o.earlyStop :: string)
+		if why then
+			return nil, why
+		end
+		if not matchesGiven then
+			o.matches = SimSweep.EARLY_STOP_MATCHES
+		end
+		local _, kwhy = SeqTest.looksOf(o.matches, o.lookSize)
+		if kwhy then
+			return nil, kwhy
+		end
 	end
 	if o.metricsOnly then
 		if o.same ~= nil then

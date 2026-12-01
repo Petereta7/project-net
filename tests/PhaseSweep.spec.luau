@@ -156,6 +156,52 @@ return function(test)
 	end)
 
 	test(
+		"T-123 p3: parseArgs --early-stop / --look-size (60 x set by default, declared metrics checked)",
+		function()
+			local o = opts({ "--phases", "4", "--against", "a/b", "--early-stop", "default" })
+			expect.equal(o.earlyStop, "default")
+			expect.equal(o.matches, SimSweep.EARLY_STOP_MATCHES) -- the 60 x set standard = 6 looks of 10
+			expect.equal(o.lookSize, 10)
+			local g = opts({
+				"--phases",
+				"4",
+				"--against",
+				"a/b",
+				"--early-stop",
+				"so:1",
+				"--matches",
+				"40",
+				"--look-size",
+				"20",
+			})
+			expect.equal(g.matches, 40)
+			expect.equal(g.lookSize, 20)
+			expect.equal(opts({}).earlyStop, nil)
+			local function refused(args: { string }, needle: string)
+				local r, why = SimSweep.parseArgs(args)
+				expect.equal(r, nil, table.concat(args, " "))
+				expect.truthy(string.find(why or "", needle, 1, true) ~= nil, why)
+			end
+			refused({ "--phases", "4", "--early-stop", "default" }, "--against")
+			refused({ "--against", "x", "--early-stop", "default" }, "add --phases")
+			refused({ "--phases", "4", "--against", "x", "--early-stop", "blocks:2" }, "unknown metric")
+			refused({ "--phases", "4", "--against", "x", "--early-stop", "so:0" }, "> 0")
+			refused(
+				{ "--phases", "4", "--against", "x", "--early-stop", "so:1", "--matches", "55" },
+				"multiple of 10"
+			)
+			refused(
+				{ "--phases", "4", "--against", "x", "--early-stop", "so:1", "--matches", "10" },
+				"2..10 looks"
+			)
+			refused(
+				{ "--phases", "4", "--against", "x", "--early-stop", "so:1", "--look-size", "0" },
+				"--look-size"
+			)
+		end
+	)
+
+	test(
 		"A-088: matchMetrics — first-ball side-out by sideout_split's rule (a Block isn't playing it)",
 		function()
 			local function t(team: string, kind: string): any

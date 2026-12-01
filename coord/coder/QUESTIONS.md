@@ -154,3 +154,13 @@ No server physics, no touches, no score. That is about one more unit. I continue
      `Ball.ReconcileTime`, so the overshoot shows as extra speed along the spike, not as a sideways kink. Needs care: the in-reach hit tests
      read the drawn clock, so it must not move the drawn clock, only the drawn position offset. Rows: this frame table → sideways ≤ 0.1 at
      lag 0.1, the BallTimebase / Reconcile rows unchanged, a mutation. I'd take it as a small R if you want it; I haven't built it.
+
+### Q-079 — T-123 part 3: the last look's bound with 3 declared metrics is stricter than today's plain 95 % CI (Coder C, 2026-12-01 PST)
+- **What:** the task asks for a correction for the number of declared metrics. Bonferroni over the whole run means the last look (look 6)
+  needs |t| >= the O'Brien-Fleming boundary at alpha / 3 (2.47 as z, ~2.5 as t on 59 df) instead of today's plain 95 % CI (2.00). Without
+  it the family's null "differs" rate was **13.8 %** with the default 3 metrics (spec row, 10,000 runs); with it 4.8 %.
+- **Cost (replay check):** 1 of 27 metric verdicts differs from the full run's plain CI: R-153's dig at look 6 (−1.0 pts, plain CI
+  [−1.7, −0.2] "differs, inside ±2"; the rule's CI [−2.0, +0.0] "same within ±2"). No early stop was involved (it ran all 60 sets).
+- **Proposed answer:** keep the corrected bound (it is what a 5 % family needs); the report prints today's plain CI beside every final-look
+  line, so a small effect inside the margin is still visible. For the "small effect near 0, ran the distance" type, quote both. If you'd
+  rather the last look use the plain CI per metric (a ~14 % family null rate for 3 metrics), say so: a one-line change in SeqTest.finalZ.
