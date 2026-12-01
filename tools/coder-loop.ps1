@@ -82,7 +82,7 @@ function Invoke-Claude([string]$prompt) {
         param($dir, $p, $pf)
         Set-Location $dir
         Set-Content $pf $PID
-        & claude -p $p --permission-mode auto --max-turns 250 2>&1 | Out-String
+        & claude -p $p --permission-mode auto --max-turns 250 --output-format json 2>&1 | Out-String   # T-125: JSON (metrics)
     } -ArgumentList (Get-Location).Path, $prompt, $pidFile
     while ($job.State -eq "Running" -or $job.State -eq "NotStarted") {
         if (Test-Path "coord\STOP") { break }
@@ -102,6 +102,20 @@ function Invoke-Claude([string]$prompt) {
     Remove-Job $job -Force -ErrorAction SilentlyContinue
     Remove-Item $pidFile -ErrorAction SilentlyContinue
     return $out
+}
+
+# T-125: logs the iteration to logs/iterations-<lane>.jsonl and returns the text to log and scan for LOOP_RESULT
+# (claude's `.result`, via tools/iter_log). If the tool fails or prints nothing, the raw output is used, as before.
+function Get-IterResult([string]$raw, [long]$start, [string]$headBefore) {
+    $end = [DateTimeOffset]::Now.ToUnixTimeSeconds()
+    $headAfter = (git rev-parse --short HEAD 2>$null | Out-String).Trim()
+    $tmp = Join-Path $env:TEMP "project-net-iter-$Lane-$PID.txt"
+    try {
+        Set-Content -Path $tmp -Value $raw -Encoding UTF8 -NoNewline
+        $text = (& lune run tools/iter_log record $Lane $tmp $start $end "$headBefore" "$headAfter" 2>$null | Out-String).Trim()
+    } catch { $text = "" }
+    Remove-Item $tmp -ErrorAction SilentlyContinue
+    if ($text) { return $text } else { return $raw }
 }
 
 # Unix time of the newest Architect commit on origin/main (0 if none / fetch failed).
@@ -158,15 +172,17 @@ for ($i = 1; $i -le $MaxIter; $i++) {
         $out = "dry run (lane $Lane)`n$LaneHeader`nLOOP_RESULT: IDLE"
     } else {
         $Prompt = "$LaneHeader`n`n" + (Get-Content $PromptFile -Raw)
-        $out = Invoke-Claude $Prompt
-        if ($null -eq $out) { Exit-Moved }
+        $headBefore = (git rev-parse --short HEAD 2>$null | Out-String).Trim()
+        $raw = Invoke-Claude $Prompt
+        if ($null -eq $raw) { Exit-Moved }
+        $out = Get-IterResult $raw $iterStart $headBefore
     }
     Add-Content $Log $out
     $m = [regex]::Matches($out, "LOOP_RESULT: [A-Z]+")
     $result = if ($m.Count -gt 0) { $m[$m.Count - 1].Value } else { "" }
     if ($result) { Write-Host "-> $result" } else { Write-Host "-> no LOOP_RESULT (error or usage limit?)" }
 
-    if (-not $result -and $out -match "max turns") {
+    if (-not $result -and $out -match "max[ _]turns") {
         Write-Host "-> hit the turn limit; continuing the same task next iteration"
         $errorStreak = 0
         Wait-Loop "turn limit" $WorkSleep $false 0

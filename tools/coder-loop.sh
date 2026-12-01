@@ -12,6 +12,7 @@ ERROR_MAX=${ERROR_MAX:-900}
 POLL_EVERY=${POLL_EVERY:-20}      # during an idle wait: git fetch this often
 MAX_ITER=${MAX_ITER:-500}
 LOG=coord/coder/loop.log
+LANE=${LANE:-A}                    # T-125: names logs/iterations-<lane>.jsonl
 LOCK=coord/coder/loop.lock  # gitignored; holds the PID of the running loop
 
 # One Coder loop only: two loops would work on the same task and fight over commits.
@@ -47,12 +48,17 @@ for ((i = 1; i <= MAX_ITER; i++)); do
   log "=== iteration $i  $(date) ==="
   iter_start=$(date +%s)
 
-  out=$(claude -p "$(cat tools/coder-prompt.md)" --permission-mode auto --max-turns 250 2>&1)
+  head_before=$(git rev-parse --short HEAD 2>/dev/null)
+  raw=$(claude -p "$(cat tools/coder-prompt.md)" --permission-mode auto --max-turns 250 --output-format json 2>&1)
+  # T-125: one line of logs/iterations-$LANE.jsonl; scan claude's .result (raw output if the tool fails).
+  tmp=$(mktemp); printf '%s' "$raw" > "$tmp"
+  out=$(lune run tools/iter_log record "$LANE" "$tmp" "$iter_start" "$(date +%s)" "$head_before"     "$(git rev-parse --short HEAD 2>/dev/null)" 2>/dev/null)
+  rm -f "$tmp"; [ -n "$out" ] || out=$raw
   printf '%s\n' "$out" >> "$LOG"
   result=$(printf '%s\n' "$out" | grep -o 'LOOP_RESULT: [A-Z]*' | tail -1)
   echo "-> ${result:-no LOOP_RESULT (error or usage limit?)}"
 
-  if [ -z "$result" ] && printf '%s' "$out" | grep -qi "max turns"; then
+  if [ -z "$result" ] && printf '%s' "$out" | grep -qiE "max[ _]turns"; then
     echo "-> hit the turn limit; continuing the same task next iteration"; error_streak=0; wait_loop "turn limit" "$WORK_SLEEP"; continue
   fi
   case "$result" in

@@ -193,10 +193,14 @@ end
 
 -- From now on, a module this loader loads that requires `alias` (an `@` path, e.g. "@lune/fs") gets `value` instead
 -- (nil = Lune's own again). Modules already loaded keep what they got. tests/run's --cache mode hands every spec
--- its recording @lune/fs / @lune/process this way (T-123 part 2 amendment).
-function Loader.override(alias: string, value: any?)
+-- its recording @lune/fs / @lune/process this way (T-123 part 2 amendment). Returns the override it replaced, so a
+-- caller can put it back (T-125: a spec that cleared it with nil took tests/run's recording tables away from every
+-- spec after it).
+function Loader.override(alias: string, value: any?): any?
 	assert(string.sub(alias, 1, 1) == "@", "Loader.override takes an @ alias")
+	local prev = overrides[alias]
 	overrides[alias] = value
+	return prev
 end
 
 -- True inside a booted run (the loader is executing the entry script).

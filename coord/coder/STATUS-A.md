@@ -1068,3 +1068,38 @@ too much to move through MCP.
   New `@` stand-ins go through `Loader.override`.
 - **Studio:** none needed (offline tooling).
 - **Next for A:** T-125 loop metrics, then the owed Studio session when MCP is connected.
+
+### T-125 — DONE (loop metrics: claude `--output-format json`, LOOP_RESULT from `.result`, logs/iterations-<lane>.jsonl, tools/iter_report) + a Loader.override fix (Coder A)
+- **Loops:** `tools/coder-loop.ps1` and `.sh` run claude with `--output-format json`. After each run, `lune run tools/iter_log record <lane>
+  <output file> <start> <end> <head before> <head after>` appends one line to `logs/iterations-<lane>.jsonl` (gitignored via `logs/`) and prints
+  claude's `.result`; the loop logs and scans that for `LOOP_RESULT` with the **same last-match rule** as before. If the tool fails or prints
+  nothing, the loop uses the raw output (a JSON `.result` still holds `LOOP_RESULT: X` verbatim, so the old regex still finds it). The turn-limit
+  check now matches `max[ _]turns`: with JSON, claude reports `"subtype":"error_max_turns"` and iter_log adds a `(claude: error_max_turns)` line.
+  The `.sh` loop takes `LANE=` (default A).
+- **Record fields** (each left out when claude doesn't give it): lane, start / end (unix s), duration_ms (claude's, else wall), wall_ms,
+  duration_api_ms, num_turns, input / output / cache_read / cache_creation tokens, cost_usd, subtype, is_error, json, loop_result
+  (`WORKED` / `IDLE` / `STOP` / `NONE`), head_before / head_after.
+- **Pure module `tests/IterLog.luau`** + **`tests/IterLog.spec.luau`** (4 rows): parse (plain JSON, stderr lines before it, a `--verbose`
+  array, a UTF-8 BOM from PowerShell 5's Set-Content, truncated / non-claude JSON = nil); resultText / loopResult (last match wins, raw fallback,
+  error subtype line); record with every field / none / wrong types, one-line jsonl round-trip; summarize per lane per PST day (`--utc-offset`
+  shifts it; 23:00 PST stays on its PST day), medians (even count = mean of the middle two), WORKED / IDLE / other, cost, broken jsonl lines
+  skipped. **Mutation:** dropping the error-subtype line fails the resultText row. (The BOM strip is belt and braces: the first-`{`-to-last-`}`
+  fallback already parses a BOM'd file, so removing the strip doesn't fail a row.)
+- **Live checks:** a real `claude -p ... --max-turns 1 --output-format json` (stderr's "Ignoring 32 permissions.allow entries" line merged in)
+  → iter_log printed `LOOP_RESULT: IDLE`, record `num_turns 1, duration_ms 4382, cache_read 13541, cost 0.0996, subtype success`. The ps1's
+  `Get-IterResult` run on its own under Windows PowerShell: JSON → `.result`, plain text → raw fallback, both logged. `-DryRun -MaxIter 1` still
+  ends `-> LOOP_RESULT: IDLE`. PowerShell parser: 0 errors.
+- **iter_report:** `lune run tools/iter_report [--utc-offset h] [files]` prints a Markdown table (day | lane | iterations | median min | median
+  turns | WORKED | IDLE | other | cost $). **The pasted output after a few hours (acceptance item 3) is owed**: the loops pick up the new script at
+  their next start; I'll paste it in a later entry.
+- **Loader.override fix (my T-124 bug, found by this commit's check_all):** `Loader.spec`'s override row ended with `Loader.override("@lune/fs",
+  nil)`. Under `tests/run --cache` (check_all's default) that took tests/run's **recording** `@lune/fs` away from every spec loaded after
+  Loader.spec in the fast process, so their file reads weren't recorded as cache deps, and the row itself failed (`nil didn't restore Lune's
+  module`: its own `fs` was the recording one). `Loader.override` now returns the override it replaced; the row puts the previous one back and
+  checks nil = Lune's on a third fixture. **`TestCache.VERSION` testcache-1 → testcache-2** (two literals in TestCache.spec follow), so every entry
+  written by a cached run since 1f96ce9 is dropped (some may lack recorded reads). CI runs without the cache, so main was never wrong.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (323 s; step 4 local; cache + affected full)`; test_all PASS 2040 passed
+  = the plain count (the VERSION bump made it a full run), rojo ok. Fingerprint 58ce9dcdadf3.
+- **Studio:** none needed (Studio MCP not connected this iteration).
+- **Next for A:** paste iter_report after a few hours of the new loops; the owed Studio session when MCP is connected; pure bot-module slices per the
+  order line while it isn't.

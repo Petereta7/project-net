@@ -155,17 +155,32 @@ return function(test)
 	end)
 
 	test(
-		"override: a module loaded after it gets the stand-in for an @ alias; nil restores Lune's",
+		"override: a module loaded after it gets the stand-in for an @ alias; it returns the one it replaced; nil = Lune's",
 		function()
 			local stand = { tag = "stand-in" }
 			write("UsesFs", "return require('@lune/fs')\n")
 			write("UsesFs2", "return require('@lune/fs')\n")
-			Loader.override("@lune/fs", stand)
+			write("UsesFs3", "return require('@lune/fs')\n")
+			-- T-125: under `tests/run --cache` an override is already set (the recording fs); put it back, never nil
+			local prev = Loader.override("@lune/fs", stand)
 			local ok, got = pcall(Loader.require, `{FIX}/UsesFs`)
-			Loader.override("@lune/fs", nil)
+			local okNil, gotNil = pcall(function()
+				Loader.override("@lune/fs", nil)
+				return Loader.require(`{FIX}/UsesFs3`)
+			end)
+			local back = Loader.override("@lune/fs", prev)
 			expect.equal(ok, true, tostring(got))
 			expect.truthy(got == stand, "the override wasn't used")
-			expect.truthy(Loader.require(`{FIX}/UsesFs2`) == fs, "nil didn't restore Lune's module")
+			expect.equal(okNil, true, tostring(gotNil))
+			expect.truthy(
+				gotNil ~= stand and type(gotNil.readFile) == "function",
+				"nil didn't give Lune's module"
+			)
+			expect.equal(back, nil, "override returns the one it replaced (nil after the nil above)")
+			expect.truthy(
+				Loader.require(`{FIX}/UsesFs2`) == fs,
+				"putting the previous override back gives what this spec itself got"
+			)
 			expect.truthy(
 				Loader.require(`{FIX}/UsesFs`) == stand,
 				"a loaded module keeps what it got (one instance)"

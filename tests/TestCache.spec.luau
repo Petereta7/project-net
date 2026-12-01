@@ -138,11 +138,11 @@ return function(test)
 		expect.equal(depText(back), depText(deps))
 		expect.equal(TestCache.decodeDeps("X.spec.luau > other", text), nil)
 		expect.equal(
-			TestCache.decodeDeps("X.spec.luau > t", (string.gsub(text, "testcache%-1", "testcache-0"))),
+			TestCache.decodeDeps("X.spec.luau > t", (string.gsub(text, "testcache%-2", "testcache-0"))),
 			nil
 		)
 		expect.equal(
-			TestCache.decodeDeps("X.spec.luau > t", "# testcache-1 X.spec.luau > t\nno tab here\n"),
+			TestCache.decodeDeps("X.spec.luau > t", "# testcache-2 X.spec.luau > t\nno tab here\n"),
 			nil
 		)
 	end)
@@ -346,7 +346,7 @@ return function(test)
 		-- another id hashed to the same name (forced): decodeDeps refuses it
 		for p, c in files do
 			if string.find(p, "/deps/") then
-				files[p] = (string.gsub(c, "^# testcache%-1 T", "# testcache-1 Other"))
+				files[p] = (string.gsub(c, "^# testcache%-2 T", "# testcache-2 Other"))
 			end
 		end
 		expect.equal(st.entry("T"), nil)

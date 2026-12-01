@@ -31,7 +31,9 @@
 
 local TestCache = {}
 
-TestCache.VERSION = "testcache-1"
+-- testcache-2 (T-125): entries written by --cache runs between T-124 and the Loader.override restore fix may miss
+-- recorded fs reads (Loader.spec cleared tests/run's recording @lune/fs for the specs after it); drop them all.
+TestCache.VERSION = "testcache-2"
 
 TestCache.GLOBAL_DEPS = {
 	"tests/run.luau",
