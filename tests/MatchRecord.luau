@@ -249,6 +249,9 @@ export type Summary = {
 	-- T-094: the `miss` events (BotTeam.missAudit per ball that came down untouched on a side, In only), with the
 	-- log's seed so each row replays (tools/match_replay <log> --stop <frame>).
 	misses: { any }?,
+	-- T-123 part 3 (0d): each rally's time in order (counts.rallyTime is their running sum), so tests/MatchMetrics can
+	-- merge per-match summaries into the same float sum.
+	rallyTimes: { number }?,
 }
 
 local function inc(c: { [string]: number }, key: string, n: number?)
@@ -318,6 +321,7 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 	local probes = {}
 	local misses = {}
 	local runY, standY = {}, {} -- T-104: attack contact heights (Y) by take-off
+	local rallyTimes = {}
 	for _, events in logs do
 		inc(c, "matches")
 		local rally: any = nil
@@ -481,6 +485,7 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 				inc(c, "rallies")
 				inc(c, "rallyTouches", #touches)
 				inc(c, "rallyTime", e.t - rally.start)
+				table.insert(rallyTimes, e.t - rally.start)
 				inc(c, `points_{e.reason}`)
 				if winner ~= rally.serving then
 					inc(c, "sideOuts")
@@ -583,6 +588,7 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 		misses = misses,
 		runY = runY,
 		standY = standY,
+		rallyTimes = rallyTimes,
 	}
 end
 

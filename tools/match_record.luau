@@ -16,6 +16,10 @@
 -- T-123 part 3 (0a): "crn=1" turns on MatchSim's common random numbers (T-108 part 2: one rng stream per purpose and
 -- team, reseeded per rally), so two arms on the same seed draw the same serves / choices wherever their play agrees.
 -- "crn=0" (or no crn=) = the one shared rng: the header then has no crn field, so its logs hash as before 0a.
+-- T-123 part 3 (0d): "metrics=1" writes <out dir>/match-<seed>-<fps>.metrics.json (tests/MatchMetrics: the header line +
+-- the match's report numbers) instead of the log: what sim_sweep --metrics-only reports from, without the ~1.6 MB log.
+-- A match that hits an invariant writes its log too (the one log such a report needs). Re-record any other seed's
+-- log without metrics=1 (same seed + options = the same log).
 -- Writes <out dir>/match-<seed>-<fps>.jsonl per match; a match that hits an invariant still writes its log (last
 -- event `invariant_fail`) and the tool exits 1 at the end.
 local fs = require("@lune/fs")
@@ -26,6 +30,7 @@ if Loader.boot() then
 end
 local MatchLog = require("../src/shared/MatchLog")
 local MatchRecord = require("../tests/MatchRecord")
+local MatchMetrics = require("../tests/MatchMetrics")
 local Tune = require("../src/shared/Tune")
 local BotParams = require("../tests/BotParams")
 
@@ -47,7 +52,16 @@ local latency: number? = nil
 local tune: { [string]: number }? = nil
 local teamParams: { [string]: { [string]: number } }? = nil
 local crn = false
+local metricsOnly = false
 for _, a in args do
+	local mv = string.match(a, "^metrics=(.*)$")
+	if mv then
+		if mv ~= "0" and mv ~= "1" then
+			print(`metrics={mv}: must be 0 or 1`)
+			process.exit(2)
+		end
+		metricsOnly = mv == "1"
+	end
 	local cv = string.match(a, "^crn=(.*)$")
 	if cv then
 		if cv ~= "0" and cv ~= "1" then
@@ -134,7 +148,18 @@ for i = 1, matches do
 		crn = crn,
 	}, length, sha)
 	local path = `{dir}/match-{seed}-{fps}.jsonl`
-	fs.writeFile(path, MatchLog.join(rec.lines))
+	if metricsOnly then
+		local d = MatchMetrics.digest(MatchRecord.decodeAll(rec.lines))
+		local mpath = `{dir}/{MatchMetrics.fileName(seed, fps)}`
+		fs.writeFile(mpath, MatchMetrics.encode(rec.lines[1], d))
+		if rec.err then
+			fs.writeFile(path, MatchLog.join(rec.lines))
+		else
+			path = mpath
+		end
+	else
+		fs.writeFile(path, MatchLog.join(rec.lines))
+	end
 	print(
 		string.format(
 			"%s  %d events  %d rallies  sets A %d B %d  (%.1f s)%s",

@@ -3,8 +3,8 @@
 -- the match_record argv per worker, the merge order / missing seeds, the remote (cloud VM) command lines and the
 -- merged report. tools/sim_sweep does the process / file / gcloud work around these; tests/SimSweep.spec covers them.
 
-local BotServe = require("../src/shared/BotServe")
 local MatchLog = require("../src/shared/MatchLog")
+local MatchMetrics = require("./MatchMetrics")
 local MatchRecord = require("./MatchRecord")
 local SimVm = require("./SimVm")
 local TuneList = require("../src/shared/TuneList")
@@ -45,6 +45,7 @@ export type Options = {
 	same: string?, -- T-123 part 3 (0b): --same <dir>: every seed x phase log must equal that --phases sweep's (smoke check)
 	crn: boolean, -- T-123 part 3 (0a): --crn 0|1 (default SimSweep.DEFAULT_CRN); always passed on as an explicit crn=0|1 in `extra`
 	noCache: boolean, -- T-123 part 3 (0c): --no-cache: a --phases sweep neither reuses nor registers a cached baseline (tests/SimCache)
+	metricsOnly: boolean, -- T-123 part 3 (0d): --metrics-only: match_record metrics=1 (digest files, no logs; tests/MatchMetrics)
 }
 
 export type Slice = { worker: number, seed0: number, count: number }
@@ -101,6 +102,7 @@ function SimSweep.parseArgs(args: { string }): (Options?, string?)
 		shards = SimSweep.DEFAULT_SHARDS,
 		crn = SimSweep.DEFAULT_CRN,
 		noCache = false,
+		metricsOnly = false,
 	}
 	local crnFlag: boolean? = nil
 	local matchesGiven = false
@@ -180,6 +182,8 @@ function SimSweep.parseArgs(args: { string }): (Options?, string?)
 			o.resume = true
 		elseif flag == "--no-cache" then
 			o.noCache = true
+		elseif flag == "--metrics-only" then
+			o.metricsOnly = true
 		elseif flag == "--no-stop" then
 			o.noStop = true
 		elseif flag == "--all-cores" then
@@ -284,6 +288,24 @@ function SimSweep.parseArgs(args: { string }): (Options?, string?)
 	end
 	if o.against ~= nil and o.phases == nil then
 		return nil, "--against compares two --phases sweeps: add --phases"
+	end
+	if o.metricsOnly then
+		if o.same ~= nil then
+			return nil, "--same compares every event of the logs: not with --metrics-only (it keeps no logs)"
+		end
+		if o.host ~= nil or o.gha ~= nil or o.shard ~= nil or o.mergeOnly then
+			return nil, "--metrics-only runs locally: no --host / --gha / --shard / --merge-only"
+		end
+		for _, e in o.extra do
+			if string.match(e, "^metrics=") then
+				return nil, "--metrics-only passes metrics=1 itself: drop --arg metrics="
+			end
+		end
+	end
+	for _, e in o.extra do
+		if string.match(e, "^metrics=") then
+			return nil, "use --metrics-only, not --arg metrics="
+		end
 	end
 	if o.mergeOnly and (o.out == nil or o.shard ~= nil) then
 		return nil, "--merge-only needs --out (the folder with every shard's logs) and no --shard"
@@ -461,6 +483,9 @@ function SimSweep.recordArgs(
 	for _, e in o.extra do
 		table.insert(a, e)
 	end
+	if o.metricsOnly then
+		table.insert(a, "metrics=1")
+	end
 	return a
 end
 
@@ -468,6 +493,15 @@ end
 function SimSweep.seedOf(name: string, fps: number): number?
 	local s = string.match(name, "^match%-(%-?%d+)%-" .. fps .. "%.jsonl$")
 	return if s then tonumber(s) else nil
+end
+
+-- T-123 part 3 (0d): the seed of a match log or a --metrics-only digest file name, and whether it is a log.
+function SimSweep.runOf(name: string, fps: number): (number?, boolean)
+	local s = SimSweep.seedOf(name, fps)
+	if s then
+		return s, true
+	end
+	return MatchMetrics.seedOf(name, fps), false
 end
 
 -- Which of the expected seeds have no log (sorted).
@@ -494,18 +528,8 @@ function SimSweep.rangeText(seeds: { number }): string
 	return table.concat(parts, ", ")
 end
 
--- The merged report from every match's events, in seed order (so the report doesn't depend on the worker count).
--- `logs` = { { seed = n, events = decoded events } }. Returns the stats lines (what the hash covers).
-function SimSweep.statsLines(logs: { { seed: number, events: { any } } }): { string }
-	local sorted = table.clone(logs)
-	table.sort(sorted, function(a, b)
-		return a.seed < b.seed
-	end)
-	local all: { { any } } = {}
-	for _, l in sorted do
-		table.insert(all, l.events)
-	end
-	local total = MatchRecord.summarise(all)
+-- The stats lines (what the hash covers) of a Summary of every match.
+function SimSweep.statsLinesOf(total: MatchRecord.Summary): { string }
 	local lines: { string } = {}
 	for _, line in MatchRecord.report(total) do
 		table.insert(lines, line)
@@ -521,49 +545,39 @@ function SimSweep.statsLines(logs: { { seed: number, events: { any } } }): { str
 	return lines
 end
 
--- One match's serve -> pass replay through BotServe's tracker (serveLines' per-match part; A-088 uses it per match):
--- the pass-quality sum and count per team, and the serves by style.
-export type PassTotals =
-	{ sum: { [string]: number }, n: { [string]: number }, floaters: number, jumps: number }
-function SimSweep.passTotals(events: { any }): PassTotals
-	local out: PassTotals = { sum = {}, n = {}, floaters = 0, jumps = 0 }
-	local mem, tr = BotServe.newMemory(), BotServe.newTrack()
-	for _, e in events do
-		if e.ev == "touch" and e.accepted and e.contact and e.team and e.who then
-			local c = e.contact
-			BotServe.onTouch(mem, tr, e.team, e.who, e.serve == true, Vector3.new(c[1], c[2], c[3]))
-			if e.serve then
-				if e.kind == "Serve" then
-					out.floaters += 1
-				else
-					out.jumps += 1
-				end
-			end
-		end
-	end
-	BotServe.flush(mem, tr)
-	for team, book in mem.passes do
-		for _, entry in book do
-			out.sum[team] = (out.sum[team] or 0) + entry.sum
-			out.n[team] = (out.n[team] or 0) + entry.n
-		end
-	end
-	return out
-end
-
--- T-102 part 2: the serve / pass lines (printed after the report, NOT in the hash, so older hashes stay comparable).
--- Replays every match's accepted touches through BotServe's serve -> pass tracker (the same one the bots learn from):
--- pass quality = 1 - the set contact's flat distance from the setter target / Bot.ServePassScale, 0 when the pass
--- doesn't reach a second touch.
-function SimSweep.serveLines(logs: { { seed: number, events: { any } } }): { string }
+-- The merged report from every match's events, in seed order (so the report doesn't depend on the worker count).
+-- `logs` = { { seed = n, events = decoded events } }. Returns the stats lines (what the hash covers).
+function SimSweep.statsLines(logs: { { seed: number, events: { any } } }): { string }
 	local sorted = table.clone(logs)
 	table.sort(sorted, function(a, b)
 		return a.seed < b.seed
 	end)
+	local all: { { any } } = {}
+	for _, l in sorted do
+		table.insert(all, l.events)
+	end
+	return SimSweep.statsLinesOf(MatchRecord.summarise(all))
+end
+
+-- T-123 part 3 (0d): the same lines from per-match digests (--metrics-only files, or digests of logs), merged in seed
+-- order: identical to statsLines over those matches' logs (tests/MatchMetrics.spec).
+function SimSweep.statsLinesFromDigests(digests: { MatchMetrics.Digest }): { string }
+	local parts: { MatchRecord.Summary } = {}
+	for _, d in MatchMetrics.bySeed(digests) do
+		table.insert(parts, d.summary)
+	end
+	return SimSweep.statsLinesOf(MatchMetrics.mergeSummaries(parts))
+end
+
+-- One match's serve -> pass totals (moved to tests/MatchMetrics in T-123 part 3 (0d)).
+export type PassTotals = MatchMetrics.PassTotals
+SimSweep.passTotals = MatchMetrics.passTotals
+
+-- The serve / pass lines from per-match totals in seed order.
+function SimSweep.serveLinesOf(totals: { PassTotals }): { string }
 	local sum, n = { A = 0, B = 0 }, { A = 0, B = 0 }
 	local floaters, jumps = 0, 0
-	for _, l in sorted do
-		local p = SimSweep.passTotals(l.events)
+	for _, p in totals do
 		floaters += p.floaters
 		jumps += p.jumps
 		for team, v in p.sum do
@@ -587,6 +601,31 @@ function SimSweep.serveLines(logs: { { seed: number, events: { any } } }): { str
 			mean("B")
 		),
 	}
+end
+
+-- T-102 part 2: the serve / pass lines (printed after the report, NOT in the hash, so older hashes stay comparable).
+-- Replays every match's accepted touches through BotServe's serve -> pass tracker (the same one the bots learn from):
+-- pass quality = 1 - the set contact's flat distance from the setter target / Bot.ServePassScale, 0 when the pass
+-- doesn't reach a second touch.
+function SimSweep.serveLines(logs: { { seed: number, events: { any } } }): { string }
+	local sorted = table.clone(logs)
+	table.sort(sorted, function(a, b)
+		return a.seed < b.seed
+	end)
+	local totals: { PassTotals } = {}
+	for _, l in sorted do
+		table.insert(totals, MatchMetrics.passTotals(l.events))
+	end
+	return SimSweep.serveLinesOf(totals)
+end
+
+-- T-123 part 3 (0d): the serve / pass lines from digests.
+function SimSweep.serveLinesFromDigests(digests: { MatchMetrics.Digest }): { string }
+	local totals: { PassTotals } = {}
+	for _, d in MatchMetrics.bySeed(digests) do
+		table.insert(totals, d.pass)
+	end
+	return SimSweep.serveLinesOf(totals)
 end
 
 -- The determinism fingerprint of a merged report: same seeds + same commit → the same hash at any worker count, on

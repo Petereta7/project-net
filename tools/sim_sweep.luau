@@ -7,7 +7,7 @@
 --        [--difficulty <0..1>] [--team 6] [--latency <s>] [--params <tune.json>] [--arg name=value ...]
 --        [--out <dir>] [--resume] [--host[=<vm>]] [--no-stop]
 --        [--shard k/N] [--merge-only] [--gha[=<label>] [--shards 20] [--lane a|b|c]]
---        [--phases N [--against <dir> | --same <dir>] [--no-cache]] [--crn 0|1]
+--        [--phases N [--against <dir> | --same <dir>] [--no-cache]] [--crn 0|1] [--metrics-only]
 --   --workers   local default min(10, cores - 1), never more than cores - 1; on the VM every vCPU.
 --   --arg       a match_record key=value option (phase=, aimcommit=, stillpoint=, teamparams=<file>), repeatable.
 --   --out       default .cache/sweeps/<sha>/s<seed0>-n<matches>-f<fps>-w<workers>; must be empty unless --resume.
@@ -48,6 +48,13 @@
 --               (the logs' folder) + the phase summary (--against / --same accept that <out>). A failed check drops
 --               the entry and runs in full. Lines start with `[sim cache]`. --no-cache: neither reuse nor register.
 --               A --resume run is not registered; an <out> that already has phases is not replaced by a hit.
+--   --metrics-only  T-123 part 3 (0d), local runs (plain or --phases, with --against / the cache; not --same): every
+--               match writes match-<seed>-<fps>.metrics.json (tests/MatchMetrics: its header + its report numbers)
+--               instead of the ~1.6 MB event log; the report, the report hash and the phase summary are the log run's
+--               (merged in seed order). A match that hits an invariant still writes its log. The report's head names the
+--               match_record command that re-records any other seed's log (deterministic: the same log a full run writes).
+--               Digest and log folders mix freely (--against, --resume, the cache: a cached digest sweep is checked by
+--               re-running its seed x phase as a digest, header + every number compared).
 -- Writes <out>/w<k>/match-<seed>-<fps>.jsonl, <out>/w<k>.log (worker output) and <out>/report.txt.
 -- Exits 1 if a seed is missing or a worker failed (the report names them), 2 on bad arguments.
 local fs = require("@lune/fs")
@@ -60,6 +67,7 @@ if Loader.boot() then
 end
 local MatchLog = require("../src/shared/MatchLog")
 local MatchRecord = require("../tests/MatchRecord")
+local MatchMetrics = require("../tests/MatchMetrics")
 local SimSweep = require("../tests/SimSweep")
 local PhaseSweep = require("../tests/PhaseSweep")
 local SimCache = require("../tests/SimCache")
@@ -124,6 +132,39 @@ local function listLogs(out: string, fps: number): { [number]: string }
 	return found
 end
 
+-- T-123 part 3 (0d): every finished match in `out`: its log, else its --metrics-only digest file.
+local function listRuns(out: string, fps: number): { [number]: string }
+	local found: { [number]: string } = {}
+	if not fs.isDir(out) then
+		return found
+	end
+	for _, sub in fs.readDir(out) do
+		local dir = out .. "/" .. sub
+		if fs.isDir(dir) then
+			for _, name in fs.readDir(dir) do
+				local seed, isLog = SimSweep.runOf(name, fps)
+				if seed and (isLog or found[seed] == nil) then
+					found[seed] = dir .. "/" .. name
+				end
+			end
+		end
+	end
+	return found
+end
+
+local function isLogPath(path: string): boolean
+	return string.sub(path, -6) == ".jsonl"
+end
+
+-- One match's digest from its log or its digest file; (nil, why) if the file is not one.
+local function digestOf(path: string): (MatchMetrics.Digest?, string?)
+	if isLogPath(path) then
+		return MatchMetrics.digest(MatchRecord.decodeAll(MatchLog.split(fs.readFile(path)))), nil
+	end
+	local d, why = MatchMetrics.parse(fs.readFile(path))
+	return d, if d then nil else `{path}: {why}`
+end
+
 local function seedsOf(o: SimSweep.Options): { number }
 	return SimSweep.seedList(o)
 end
@@ -161,9 +202,11 @@ local function runLocal(o: SimSweep.Options, sha: string, allCores: boolean): nu
 	local n = SimSweep.workerCount(o.workers, cores(), math.max(1, #seeds), allCores)
 	local shardTag = if o.shard then `-k{o.shard.k}of{o.shard.n}` else ""
 	local out = o.out
-		or `.cache/sweeps/{sha}/s{o.seed0}-n{o.matches}-f{o.fps}-w{n}{shardTag}{SimSweep.crnTag(o)}`
+		or `.cache/sweeps/{sha}/s{o.seed0}-n{o.matches}-f{o.fps}-w{n}{shardTag}{SimSweep.crnTag(o)}{if o.metricsOnly
+			then "-m"
+			else ""}`
 	local have: { [number]: boolean } = {}
-	for seed in listLogs(out, o.fps) do
+	for seed in listRuns(out, o.fps) do
 		have[seed] = true
 	end
 	if next(have) ~= nil and not o.resume and not o.mergeOnly then
@@ -219,12 +262,19 @@ local function runLocal(o: SimSweep.Options, sha: string, allCores: boolean): nu
 	local wall = (nowMs() - t0) / 1000
 
 	local logs: { { seed: number, events: { any } } } = {}
-	local found = listLogs(out, o.fps)
+	local found = listRuns(out, o.fps)
+	local allLogs = true
+	for _, seed in seedsOf(o) do
+		if found[seed] and not isLogPath(found[seed]) then
+			allLogs = false
+		end
+	end
+	local digests: { MatchMetrics.Digest } = {}
 	local haveNow: { [number]: boolean } = {}
 	local invariant: { number } = {}
 	for _, seed in seedsOf(o) do
 		local path = found[seed]
-		if path then
+		if path and allLogs then
 			haveNow[seed] = true
 			local events = MatchRecord.decodeAll(MatchLog.split(fs.readFile(path)))
 			table.insert(logs, { seed = seed, events = events })
@@ -232,11 +282,25 @@ local function runLocal(o: SimSweep.Options, sha: string, allCores: boolean): nu
 			if last and last.ev == "invariant_fail" then
 				table.insert(invariant, seed)
 			end
+		elseif path then
+			-- T-123 part 3 (0d): digests (and any logs among them, as digests): the same lines, merged in seed order.
+			local d, why = digestOf(path)
+			if d then
+				haveNow[seed] = true
+				d.seed = seed
+				table.insert(digests, d)
+				if d.invariant then
+					table.insert(invariant, seed)
+				end
+			else
+				table.insert(failures, `unreadable digest: {why}`)
+			end
 		end
 	end
 	local missing = missingOf(seeds, haveNow)
 	local before = #seeds - #missingOf(seeds, have)
-	local stats = SimSweep.statsLines(logs)
+	local stats = if allLogs then SimSweep.statsLines(logs) else SimSweep.statsLinesFromDigests(digests)
+	local serve = if allLogs then SimSweep.serveLines(logs) else SimSweep.serveLinesFromDigests(digests)
 	local hash = SimSweep.reportHash(stats)
 	table.sort(failures)
 	local head = {
@@ -250,19 +314,32 @@ local function runLocal(o: SimSweep.Options, sha: string, allCores: boolean): nu
 			"workers %d  wall %.1f s  (%d matches run now, %d from before)",
 			#perWorker,
 			wall,
-			#logs - before,
+			(if allLogs then #logs else #digests) - before,
 			before
 		),
 		`missing seeds: {SimSweep.rangeText(missing)}`,
 		`invariant fails: {SimSweep.rangeText(invariant)}`,
 		`failed workers: {if #failures == 0 then "none" else table.concat(failures, "; ")}`,
 		`report hash {hash} (same seeds + same commit = same hash at any worker count / host)`,
-		"",
 	}
+	if not allLogs then
+		-- T-123 part 3 (0d): how to get the log of a seed this report names (e.g. a miss-table row to replay).
+		local plain = table.clone(o)
+		plain.metricsOnly = false
+		local example = SimSweep.recordArgs(plain, "<dir>", seeds[1] or o.seed0, 1, nil)
+		table.insert(
+			head,
+			`metrics only (no event logs; invariant fails keep theirs): re-record seed S's log with  lune {table.concat(
+				example,
+				" "
+			)}  (seed S in place of {seeds[1] or o.seed0})`
+		)
+	end
+	table.insert(head, "")
 	local text = table.concat(head, "\n")
 		.. table.concat(stats, "\n")
 		.. "\n\n"
-		.. table.concat(SimSweep.serveLines(logs), "\n")
+		.. table.concat(serve, "\n")
 		.. "\n"
 	fs.writeFile(`{out}/report.txt`, text)
 	print(text)
@@ -586,19 +663,22 @@ local function phaseUnits(dir: string, o: SimSweep.Options, n: number): ({ Phase
 	local units: { PhaseSweep.Unit } = {}
 	for k = 0, n - 1 do
 		local sub = `{dir}/{PhaseSweep.phaseDir(k)}`
-		local found = listLogs(sub, o.fps)
+		local found = listRuns(sub, o.fps)
 		for _, seed in seedsOf(o) do
 			local path = found[seed]
 			if not path then
-				return nil, `{sub} has no log for seed {seed}`
+				return nil, `{sub} has no log or digest for seed {seed}`
 			end
-			local events = MatchRecord.decodeAll(MatchLog.split(fs.readFile(path)))
-			local head = events[1]
+			-- T-123 part 3 (0d): a log or a --metrics-only digest, the same numbers either way.
+			local d, why = digestOf(path)
+			if not d then
+				return nil, why
+			end
 			table.insert(units, {
 				seed = seed,
 				phase = k,
-				m = PhaseSweep.matchMetrics(events),
-				crn = type(head) == "table" and head.ev == "header" and head.crn == true,
+				m = PhaseSweep.metricsOf(d),
+				crn = d.crn,
 			})
 		end
 	end
@@ -628,7 +708,7 @@ local function completeSweep(dir: string, o: SimSweep.Options, n: number): boole
 		if not fs.isFile(`{sub}/report.txt`) then
 			return false
 		end
-		local found = listLogs(sub, o.fps)
+		local found = listRuns(sub, o.fps)
 		for _, seed in seedsOf(o) do
 			if not found[seed] then
 				return false
@@ -697,7 +777,8 @@ local function cacheLookup(o: SimSweep.Options, n: number, out: string): CacheRu
 		pcall(fs.removeFile, entryPath)
 		return run
 	end
-	-- The check: one seed x phase re-run now must equal the cached log.
+	-- The check: one seed x phase re-run now must equal the cached log (or, for a --metrics-only sweep, its digest:
+	-- header + every report number; T-123 part 3 (0d)).
 	local seed, phase = SimCache.pickVerify(key, seedsOf(o), n)
 	local vdir = `{out}/verify`
 	if fs.isDir(vdir) then
@@ -705,16 +786,18 @@ local function cacheLookup(o: SimSweep.Options, n: number, out: string): CacheRu
 	end
 	fs.writeDir(vdir)
 	local t0 = nowMs()
-	local argv = SimSweep.recordArgs(PhaseSweep.phaseOptions(o, phase, n, out), vdir, seed, 1, nil)
+	local cached = listRuns(`{entry.dir}/{PhaseSweep.phaseDir(phase)}`, o.fps)[seed]
+	local vo = PhaseSweep.phaseOptions(o, phase, n, out)
+	vo.metricsOnly = cached ~= nil and not isLogPath(cached)
+	local argv = SimSweep.recordArgs(vo, vdir, seed, 1, nil)
 	local res = process.exec("lune", argv)
-	local name = `match-{seed}-{o.fps}.jsonl`
-	local cachedLog = listLogs(`{entry.dir}/{PhaseSweep.phaseDir(phase)}`, o.fps)[seed]
+	local name = if vo.metricsOnly then MatchMetrics.fileName(seed, o.fps) else `match-{seed}-{o.fps}.jsonl`
 	local r: PhaseSweep.SameResult = if res.ok
 			and fs.isFile(`{vdir}/{name}`)
-			and cachedLog
+			and cached
 		then PhaseSweep.sameLog(
 			MatchLog.split(fs.readFile(`{vdir}/{name}`)),
-			MatchLog.split(fs.readFile(cachedLog))
+			MatchLog.split(fs.readFile(cached))
 		)
 		else { same = false, why = `the re-run failed (exit {res.code})` }
 	local secs = (nowMs() - t0) / 1000
@@ -765,7 +848,10 @@ end
 
 local function runPhases(o: SimSweep.Options, sha: string): number
 	local n = o.phases :: number
-	local out = o.out or `.cache/sweeps/{sha}/s{o.seed0}-n{o.matches}-f{o.fps}-ph{n}{SimSweep.crnTag(o)}`
+	local out = o.out
+		or `.cache/sweeps/{sha}/s{o.seed0}-n{o.matches}-f{o.fps}-ph{n}{SimSweep.crnTag(o)}{if o.metricsOnly
+			then "-m"
+			else ""}`
 	if o.against then
 		o.against = resolveLogs(o.against :: string)
 	end
@@ -793,6 +879,11 @@ local function runPhases(o: SimSweep.Options, sha: string): number
 				if not found[seed] then
 					print(
 						`sim_sweep: --same {o.same}: {sub} has no log for seed {seed} (fps {o.fps}); pass the baseline's --seed0 / --phases / --fps`
+							.. (
+								if listRuns(sub, o.fps)[seed]
+									then " (it has a --metrics-only digest: --same needs a baseline with logs)"
+									else ""
+							)
 					)
 					return 2
 				end

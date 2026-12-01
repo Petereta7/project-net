@@ -743,3 +743,49 @@
   rojo ok; **PASS all 5 (84 s)**.
 - **Studio:** none (tooling only).
 - **Next (C):** (0d) `--metrics-only` → the stopping rule; then T-097 part 2.
+
+### T-123 part 3 slice 0d (`--metrics-only`) — DONE (Coder C)
+- Part 3 amendment step (0d). The claim stays with C for the stopping rule. Q-071 (CRN default) still open.
+- **Built:** pure `tests/MatchMetrics.luau` + `match_record metrics=1` + `sim_sweep --metrics-only` (plain and `--phases`, with
+  `--against` and the cache; local only; refused with `--same` / `--host` / `--gha` / `--shard` / `--merge-only` / `--arg metrics=`).
+  - Each match writes `match-<seed>-<fps>.metrics.json` instead of its log: line 1 = the log's header line verbatim, line 2 = the
+    **digest**: `MatchRecord.summarise` of that match alone + the serve / pass totals + first-ball side-out + invariant / crn flags.
+    A match that hits an invariant writes its log too.
+  - The report **merges the digests in seed order** into the same Summary `summarise()` gives over all the logs: whole counts added,
+    lists concatenated, and the one float count (`rallyTime`) re-summed from a new `Summary.rallyTimes` list in rally order (a float sum
+    depends on its order; a fractional count not in `FLOAT_COUNTS` is an error, so a future float count can't drift silently). So the
+    report lines, the **report hash**, the serve lines and the phase metrics are the log run's.
+  - Moved, same code: `SimSweep.passTotals` and PhaseSweep's first-ball rule into MatchMetrics (`SimSweep.passTotals` re-exported);
+    `PhaseSweep.matchMetrics(events)` = `metricsOf(digest(events))`, one path for logs and digests. A pure-log run still reports
+    through the old `summarise(all)` path (old hashes untouched).
+  - sim_sweep finds logs or digests per seed (a log wins); `--against`, `--resume` and the cache read either. The cache key ignores
+    `--metrics-only` (same play, same input). A cached digest sweep is checked by re-running its seed × phase as a digest and comparing with
+    `PhaseSweep.sameLog` (header minus sha / configHash, then line 2). The report head prints the `match_record` command that
+    re-records any seed's log (same seed + options = the same log), e.g. for a miss-table row. Default `--out` gets `-m`.
+    `--same` against a digest-only baseline says so. Usage in sim_sweep's header.
+- **Rows (`tests/MatchMetrics.spec`, 5):** 3 real matches: the merged Summary encodes byte-identical to `summarise(all)` (digests passed
+  out of seed order), stats lines + hash, serve lines, `metricsOf` = `matchMetrics`; the file round trip (header verbatim, parse → encode
+  = same text, smaller than the log, stats from parsed files = the logs', parse refuses 1 line / no header / another version, another
+  match's numbers → `sameLog` "line 2 differs"); the float rule (running sum in rally order, no rally = no rallyTime, unlisted fraction
+  and float-without-list are errors); names / options / the key ignores the flag; **end to end** with real `lune run tools/sim_sweep`
+  (2 seeds × 2 phases, private stores): metrics-only = the log run's phase hashes and table, no `.jsonl`, 4 digests; `--metrics-only
+  --against <log sweep>` gives diff +0.0 / CI [0.0, 0.0] on every metric; a second metrics-only sweep HITs the registered digest
+  sweep, checked as a digest; a corrupted digest at the checked seed × phase → `FAILED its check … line 2 differs`; `--same` refused.
+  ~55 s (spawns processes, never result-cached).
+  **Mutation checks:** float counts summed per match instead of in rally order → row 1 FAILS; the seed sort in `bySeed` dropped →
+  row 1 FAILS; restored → 5 / 5.
+- **Live (this tree, 8 seeds × 4 phases, full sets, 8 workers, `--no-cache` both):**
+
+  | run | phase hashes | total wall | sum of the 4 phase walls | disk |
+  |---|---|---|---|---|
+  | logs | 2eefb389 / 3c3a8432 / b7263021 / 059dfd88 | 113 s | 94.9 s | 55 MB |
+  | `--metrics-only` | 2eefb389 / 3c3a8432 / b7263021 / 059dfd88 | **93 s (−18 %)** | 88.4 s (−7 %) | **3.7 MB (−93 %)** |
+
+  Same hashes as 0b's HEAD baseline. The phase summary (`report.txt` past the head) and every `p<k>/report.txt` past the hash line
+  are identical. Most of the gain is the report step (no 1.6 MB logs to read and decode again); a 60 × 4 sweep saves ~400 MB of disk.
+  **For B / A:** add `--metrics-only` to phase-standard comparisons that don't need logs; quote its phase hashes as usual.
+- **Checks:** `lune run tools/check_all`: `[check_all] affected: 30 of 188 specs (29 reached by 8 changed file(s))`, stylua ok,
+  selene 0 / 0, analyze ok (the known GetRankInGroupAsync warning), test_all **PASS 354 passed + 1721 cached = the plain count (2075)**,
+  rojo ok; **PASS all 5 (125 s)**.
+- **Studio:** none (tooling only).
+- **Next (C):** the stopping rule (`--early-stop`, SeqTest, replay check) → T-097 part 2.

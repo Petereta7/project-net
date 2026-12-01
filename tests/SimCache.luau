@@ -47,6 +47,7 @@ function SimCache.inputLines(
 	}
 	for k = 0, n - 1 do
 		local sub = PhaseSweep.phaseOptions(o, k, n, "<OUT>")
+		sub.metricsOnly = false -- T-123 part 3 (0d): logs or digests of the same play are the same input
 		local argv = SimSweep.recordArgs(sub, "<DIR>", 0, 0, nil)
 		for i, a in argv do
 			local key, path = string.match(a, "^(%a+)=(.+)$")

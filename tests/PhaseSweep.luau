@@ -9,7 +9,7 @@
 -- tests/PhaseSweep.spec covers it (hand rows, a coverage simulation, a mutation).
 
 local MatchLog = require("../src/shared/MatchLog")
-local MatchRecord = require("./MatchRecord")
+local MatchMetrics = require("./MatchMetrics")
 local SimSweep = require("./SimSweep")
 
 local PhaseSweep = {}
@@ -177,43 +177,12 @@ function PhaseSweep.sameReport(
 	return lines
 end
 
--- First-ball side-out (tools/sideout_split's rule): the receiving team wins the rally before the serving team played
--- the ball again (a serving-team Block doesn't count as playing it). Returns (first-ball side-outs, rallies).
-local function firstBall(events: { any }): (number, number)
-	local wins, rallies = 0, 0
-	local serving: string? = nil
-	local touches: { any } = {}
-	for _, e in events do
-		if e.ev == "rally" then
-			serving = e.serving
-			touches = {}
-		elseif e.ev == "touch" and e.accepted then
-			table.insert(touches, e)
-		elseif e.ev == "point" and serving then
-			rallies += 1
-			local played = false
-			for i = 2, #touches do
-				local t = touches[i]
-				if t.team == serving and t.kind ~= "Block" then
-					played = true
-					break
-				end
-			end
-			if e.team ~= serving and not played then
-				wins += 1
-			end
-			serving = nil
-		end
-	end
-	return wins, rallies
-end
-
--- One match's metrics from its decoded events (side-out / dig / kill = MatchRecord.summarise's counts, so they are the
--- numbers of the plain report; pass = SimSweep.passTotals over both teams).
-function PhaseSweep.matchMetrics(events: { any }): Metrics
-	local c = MatchRecord.summarise({ events }).counts
-	local fbW, fbN = firstBall(events)
-	local p = SimSweep.passTotals(events)
+-- One match's metrics from its digest (tests/MatchMetrics; side-out / dig / kill = MatchRecord.summarise's counts, so
+-- they are the numbers of the plain report; pass = the serve / pass totals over both teams). The same numbers whether
+-- the digest came from a log (matchMetrics) or from a --metrics-only file.
+function PhaseSweep.metricsOf(d: MatchMetrics.Digest): Metrics
+	local c = d.summary.counts
+	local p = d.pass
 	local ps, pn = 0, 0
 	for team, v in p.sum do
 		ps += v
@@ -226,6 +195,8 @@ function PhaseSweep.matchMetrics(events: { any }): Metrics
 	local attacks: number = tonumber(c.attacks) or 0
 	local digs: number = tonumber(c.digs) or 0
 	local kills: number = tonumber(c.kills) or 0
+	local fbW: number = tonumber(d.firstBall.w) or 0
+	local fbN: number = tonumber(d.firstBall.n) or 0
 	local m: Metrics = {}
 	m.sideOut = { w = sideOuts, n = rallies }
 	m.firstBall = { w = fbW, n = fbN }
@@ -233,6 +204,11 @@ function PhaseSweep.matchMetrics(events: { any }): Metrics
 	m.kill = { w = kills, n = attacks }
 	m.pass = { w = ps, n = pn }
 	return m
+end
+
+-- One match's metrics from its decoded events.
+function PhaseSweep.matchMetrics(events: { any }): Metrics
+	return PhaseSweep.metricsOf(MatchMetrics.digest(events))
 end
 
 -- Pooled ratio per phase: { [phase] = { w, n } } for one metric.
