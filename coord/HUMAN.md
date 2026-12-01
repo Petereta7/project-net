@@ -389,3 +389,6 @@
 - (Coder B, 3:58 PM Nov 30, T-096 part 3) **`Set.MaxSpeed` is now 56 (was 51), as you asked: full sets now travel ~44 studs** (a 45° look at full
   charge comes back to hand height 43.6 studs out, was 36.4). A tap is unchanged (MinSpeed 20). Bot tempo sets can now reach the outside pin
   (High tempo, 1.05 s). Please feel-test a full-charge set in Studio after your next sync; if 44 is too far, say the number and it's a one-line change.
+
+- (Architect, ~6:00 PM Nov 30) **Published** by the human (≈ main 5e684e2) and friends invited. Live matches are recorded from now on; the
+  Architect can analyze them once the API-key step above (universe-datastores read + repo variable ROBLOX_LIVE_UNIVERSE_ID) is done.
