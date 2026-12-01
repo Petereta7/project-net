@@ -3135,3 +3135,7 @@
   `(Coder C)` (T-123 part 1), and "no sha" (no "@ (this commit)").
 - **Fix:** `### T-130 — DONE (Coder C)` and move the summary into the first bullet. Push; CI green. Small, first thing.
 - **Status:** **CLOSED 10:10 PM PST Nov 30 (scheduled run) — fixed @ d6d364c (C, in the T-131 slice 1 commit), CI green on d6d364c.** Heading now `### T-130 (…) — DONE (Coder C)`. Reds in between (11c883c, 415d0dd) were this lint only (checked the 415d0dd job log: the single FAIL is the STATUS-C row).
+
+### R-161 — minor (lane A): the hitbox editor's held character turns to the free camera with shift lock on (found by A in cc95229) — ✅ FIXED @ 550a850 (Studio: shift lock on, 3 boxes × 3 aims, 0.0000° turn) — CLOSED (10:55 PM PST Nov 30)
+- **What:** CharacterController's `faceCamera` (RenderPriority Camera + 1) runs after the hitbox editor's editorStep (inside the camera step), so with shift lock on the anchored character faces the free camera instead of its preview pose. The owner uses this editor live.
+- **Fix:** the same as T-135 slice 2's stand-in: place the held character in its own render step at Camera + 2 while the editor is open. Row: shift lock on, 3 views × 3 yaws, the character faces the set pose direction (position error ≤ 1e-3). Do it in the same commit as T-136 part 1 or right after; ≤ 20 min.

@@ -13,10 +13,6 @@
 - **What:** `HeatMapService`'s book is keyed by the court-side label (`BotService:TeamOfPlayer` → side since T-131 2b) and `HeatMapFeed` has no reset / exchange, so after the set-1 swap the humans' map (now "B") starts from the opponents' set-1 attacks and their own history sits under "A".
 - **Fix:** on the `swap` log event, exchange the two books (`HeatMapFeed.exchange(book)`, like `SideSwap.memory`), or reset both at a set start — pick exchange (the map is "where the other team attacks us" for the whole match). Row: a 2-set feed with a swap → each team's book holds only attacks against that team, + mutation (no exchange). Fold into T-132 slice 1 or its own ≤ 20 min commit. Owner-only debug, not a blocker.
 
-### R-161 — minor (lane A): the hitbox editor's held character turns to the free camera with shift lock on (found by A in cc95229) — OPEN (10:29 PM PST Nov 30)
-- **What:** CharacterController's `faceCamera` (RenderPriority Camera + 1) runs after the hitbox editor's editorStep (inside the camera step), so with shift lock on the anchored character faces the free camera instead of its preview pose. The owner uses this editor live.
-- **Fix:** the same as T-135 slice 2's stand-in: place the held character in its own render step at Camera + 2 while the editor is open. Row: shift lock on, 3 views × 3 yaws, the character faces the set pose direction (position error ≤ 1e-3). Do it in the same commit as T-136 part 1 or right after; ≤ 20 min.
-
 ### R-156 — BLOCKER (LIVE, human 6:05 PM PST Nov 30, first game on the 6 PM publish ≈ 5e684e2): "it's not letting me jump or dive, just run … or be shift locked"
 - **Symptom:** in the published game the human can run (Roblox's own WASD) but Jump (Space), Dive (Q) and the shift-lock toggle (Left Ctrl) do
   nothing. Asked at 6:07 whether friends have it too and which workaround fixes it (Owner window open/close · M twice · Esc twice · click in chat
