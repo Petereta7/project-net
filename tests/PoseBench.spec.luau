@@ -291,4 +291,83 @@ return function(test)
 			)
 		end
 	)
+
+	-- T-139 suspect 1 step 3: PoseMath.toCFrame builds one CFrame from the nine rotation numbers instead of three
+	-- CFrame.Angles and their products. Not bit-identical (f64 maths, one f32 store, vs f32 products), so it is checked
+	-- against the old body (tests/PoseRefCFrame) in the same process: every component within 1e-6 over a grid of every
+	-- joint name x pitch / roll / yaw in -180..180 with and without an offset, and through the whole chain at 30 / 60 /
+	-- 144 fps every written CFrame within 1e-4 (A-134's bar).
+	test(
+		"T-139 step 3: the one-CFrame toCFrame matches the CFrame.Angles toCFrame (grid 1e-6, chain 1e-4)",
+		function()
+			local PoseRefCFrame = require("./PoseRefCFrame")
+			local names = { "Root", "Waist", "Neck" }
+			for _, side in { "Left", "Right" } do
+				for _, j in { "Shoulder", "Elbow", "Wrist", "Hip", "Knee", "Ankle" } do
+					table.insert(names, side .. j)
+				end
+			end
+			local worst, where, n = 0, "", 0
+			for _, name in names do
+				for p = -180, 180, 30 do
+					for r = -180, 180, 30 do
+						for y = -180, 180, 30 do
+							for _, off in { false, true } do
+								local jp: PoseMath.JointPose = {
+									pitch = p + 0.37,
+									roll = r - 0.71,
+									yaw = y + 0.113,
+									offset = if off then Vector3.new(0.31, -0.42, 0.27) else nil,
+								}
+								local a = { PoseMath.toCFrame(name, jp):GetComponents() }
+								local b = { PoseRefCFrame.toCFrame(name, jp):GetComponents() }
+								n += 1
+								for k = 1, 12 do
+									local d = math.abs(a[k] - b[k])
+									if d > worst then
+										worst, where =
+											d, `{name} p {p} r {r} y {y} offset {off} component {k}`
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+			expect.truthy(n > 20000, `grid size {n}`)
+			expect.truthy(worst <= 1e-6, `grid worst {worst} at {where}`)
+			-- missing fields count as 0, like the old body
+			local a = { PoseMath.toCFrame("RightHip", {}):GetComponents() }
+			local b = { PoseRefCFrame.toCFrame("RightHip", {}):GetComponents() }
+			for k = 1, 12 do
+				expect.truthy(math.abs(a[k] - b[k]) <= 1e-9, `empty joint component {k}`)
+			end
+			for _, fps in { 30, 60, 144 } do
+				local new = PoseBench.run({ chars = 4, frames = 150, fps = fps, keepWritten = true })
+				local ref = PoseBench.run({
+					chars = 4,
+					frames = 150,
+					fps = fps,
+					keepWritten = true,
+					cframeReference = true,
+				})
+				local d, at = PoseBench.maxDiff(new.written :: any, ref.written :: any)
+				expect.truthy(d <= 1e-4, `{fps} fps: written maxDiff {d} at {at}`)
+			end
+			-- the reference really swaps toCFrame, and puts PoseMath back afterwards
+			local saved = PoseMath.toCFrame
+			local seen = false
+			PoseBench.run({
+				chars = 1,
+				frames = 1,
+				fps = 60,
+				cframeReference = true,
+				frameHook = function()
+					seen = PoseMath.toCFrame == PoseRefCFrame.toCFrame
+				end,
+			})
+			expect.truthy(seen, "cframeReference swaps toCFrame")
+			expect.truthy(PoseMath.toCFrame == saved, "PoseMath restored")
+		end
+	)
 end

@@ -32,6 +32,7 @@ local Config = require("../src/shared/Config") :: any
 local PoseMath = require("../src/shared/PoseMath")
 local PoseRefT139 = require("./PoseRefT139")
 local PoseRefLegs = require("./PoseRefLegs")
+local PoseRefCFrame = require("./PoseRefCFrame")
 local Tune = require("../src/shared/Tune")
 
 type Pose = PoseMath.Pose
@@ -513,6 +514,9 @@ export type RunOptions = {
 	-- A-134: run the CFrame leg maths (tests/PoseRefLegs' footPlant / legVector / legIK / footSpacing in PoseMath's place),
 	-- the same-process reference for the plain-number legs' tolerance row. Combines with `reference`.
 	legsReference: boolean?,
+	-- T-139 step 3: run the old CFrame.Angles toCFrame (tests/PoseRefCFrame) in PoseMath's place, the same-process
+	-- reference for the one-CFrame toCFrame's tolerance row. Combines with the other two.
+	cframeReference: boolean?,
 }
 export type RunResult = {
 	digest: number,
@@ -527,6 +531,19 @@ local REFERENCE_SWAPS = { "clampPose", "add", "lerpJoint" }
 local LEGS_SWAPS = { "footPlant", "legVector", "legIK", "footSpacing" }
 
 function PoseBench.run(o: RunOptions): RunResult
+	if o.cframeReference then
+		local pm = PoseMath :: any
+		local saved = pm.toCFrame
+		pm.toCFrame = PoseRefCFrame.toCFrame
+		local inner = table.clone(o)
+		inner.cframeReference = nil
+		local ok, result = pcall(PoseBench.run, inner)
+		pm.toCFrame = saved
+		if not ok then
+			error(result, 0)
+		end
+		return result
+	end
 	if o.legsReference then
 		local pm = PoseMath :: any
 		local saved: { [string]: any } = {}
