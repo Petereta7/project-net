@@ -719,3 +719,16 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Studio:** owed (lane A, flag 1 only, so not in the published build): a called hitter starts its run-up as the pass reaches the setter.
 - **Next:** A-116 step 2 (full-spike target height capped by the set; setArrival's `t + 1` fall-back). Then check that bots use T-132's
   spots when it lands.
+
+### T-096 part 3 — setter-call rule: SetterCall row made independent of the captured match after T-127's rebase (Coder B)
+- **What:** d628997's rebase brought in C's T-127 (313ccab, the new Block box, default hash 04d098c6). The post-rebase `check_all` on
+  d628997 failed one row of mine. The captured flag-1 match (seed 8402) no longer has a kept call on a set that would cross the net
+  untouched, so `crossing >= 1` failed. **CI on d628997 is expected red on this row.** Fix: every kept call is also re-planned with the
+  real set's landing moved to the other side. It must still be kept (5 / 5 now), so the row no longer depends on the match having one.
+  Mutation (no keep in the defending branch) fails it. No code change.
+- **Note:** d628997's measurements (flag-0 `--same` vs 02c4fe16's tree, the flag-1 before/after and the kill table) were taken on the
+  pre-T-127 tree. The setter-call code is unchanged, and flag 0 stays bit-identical by construction (every new path is behind the flag).
+  The step-2 measurement will be against 04d098c6.
+- **Checks:** `lune run tools/check_all` → PASS all 5 (71 s; affected 16 of 190 specs; 185 passed + 1913 cached = 2098; fingerprint
+  225bb777c8ab). rojo build ✓.
+- **Next:** A-116 step 2 (full-spike target height capped by the set).

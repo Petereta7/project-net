@@ -428,8 +428,20 @@ return function(test)
 							end
 							if mine and BotBrain.callHolds(old, c.w.traj, c.w.now) then
 								kept += 1
-								if c.w.plan.landPos.X * BotBrain.sideSign(c.team) < 0 then
-									crossing += 1 -- the real set would cross the net untouched: still kept
+								-- the same world with the real set landing on the other side (a set that would cross the net
+								-- untouched: the plan reads it as the other side's ball): still kept
+								do
+									local w = deepCopy(c.w)
+									local land = w.plan.landPos
+									local s = BotBrain.sideSign(c.team)
+									w.plan.landPos =
+										Vector3.new(-s * math.max(math.abs(land.X), 1), land.Y, land.Z)
+									expect.equal(
+										BotBrain.assign(w, c.team, never)[id],
+										nil,
+										"kept on a set that would cross the net"
+									)
+									crossing += 1
 								end
 								expect.equal(c.tasks[id], nil, "kept: the plan gives the hitter no new task")
 								local _, other = calledIn(c.tasks)
