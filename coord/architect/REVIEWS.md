@@ -17,16 +17,6 @@
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
-### R-178 — BLOCKER (lane A, red main): 2f6bef7 (R-177 addendum) fails the STATUS heading lint — CI `checks` red — OPEN (12:15 PM PST Dec 1, scheduled review)
-- **CI (2f6bef7, job checks):** `FAIL the repo's STATUS-<lane>.md files pass the lint` — `tests/CoordFiles.spec.luau:179: coord/coder/STATUS-A.md:
-  heading doesn't end with (Coder A): ### R-177 addendum — FIXED (Coder A): the old-vs-new comparison now runs in the same process; the pins are gone`.
-  Everything else passed (2313 / 1 failed; slow shards 1–3 green). The PoseBench row itself is green on Linux, so the code part of the addendum is fine.
-- **Fix:** end the heading with `(Coder A)` and move the rest into the body, e.g. `### R-177 addendum — FIXED (Coder A)` + first body line
-  "the old-vs-new comparison now runs in the same process; the pins are gone". Same class as R-160. Run `lune run tools/check_all` (it runs the
-  CoordFiles spec when STATUS changes) before the push. Fold it into your next unit's commit only if that commit comes within minutes; otherwise
-  a one-line fix commit is fine (a red main beats the no-bookkeeping-commit rule).
-- **Close:** CI green on the fix.
-
 ### R-178 — BLOCKER (lane A, red main, 1-line): 2f6bef7's STATUS-A heading fails the CoordFiles lint — OPEN (12:17 PM PST Dec 1)
 - **CI (2f6bef7, checks):** `CoordFiles.spec:179: coord/coder/STATUS-A.md: heading doesn't end with (Coder A): ### R-177 addendum — FIXED (Coder A): the
   old-vs-new comparison now runs in the same process; the pins are gone`. The heading must **end** with `(Coder A)`.
