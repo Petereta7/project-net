@@ -20,6 +20,9 @@
 -- the match's report numbers) instead of the log: what sim_sweep --metrics-only reports from, without the ~1.6 MB log.
 -- A match that hits an invariant writes its log too (the one log such a report needs). Re-record any other seed's
 -- log without metrics=1 (same seed + options = the same log).
+-- A-124 (a): "seamaudit=1" puts the whole take-off read on every defence commit's `read` event (each read-grid cell's
+-- mass, shadow flag, receive point and reach mask, each member's spot and claim; BotBrain.auditReadCells) for
+-- tools/line_defence's seam cause table. Recording only: every other line is the seamaudit=0 log's. Into the header.
 -- Writes <out dir>/match-<seed>-<fps>.jsonl per match; a match that hits an invariant still writes its log (last
 -- event `invariant_fail`) and the tool exits 1 at the end.
 local fs = require("@lune/fs")
@@ -53,6 +56,7 @@ local latency: number? = nil
 local tune: { [string]: number }? = nil
 local teamParams: { [string]: { [string]: number } }? = nil
 local crn = false
+local seamAudit = false
 local metricsOnly = false
 for _, a in args do
 	local mv = string.match(a, "^metrics=(.*)$")
@@ -62,6 +66,14 @@ for _, a in args do
 			process.exit(2)
 		end
 		metricsOnly = mv == "1"
+	end
+	local sv = string.match(a, "^seamaudit=(.*)$")
+	if sv then
+		if sv ~= "0" and sv ~= "1" then
+			print(`seamaudit={sv}: must be 0 or 1`)
+			process.exit(2)
+		end
+		seamAudit = sv == "1"
 	end
 	local cv = string.match(a, "^crn=(.*)$")
 	if cv then
@@ -147,6 +159,7 @@ for i = 1, matches do
 		tune = tune,
 		teamParams = teamParams,
 		crn = crn,
+		seamAudit = seamAudit,
 	}, length, sha)
 	local path = `{dir}/match-{seed}-{fps}.jsonl`
 	if metricsOnly then

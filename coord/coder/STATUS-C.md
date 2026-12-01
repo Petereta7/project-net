@@ -1343,3 +1343,44 @@
   label (the correction is computed the same way either way); fixing it means passing the request time into Predict separately. Say if you
   want it (≤ 15 min, lane C) — otherwise A should read the correction number, not the label.
 - **Next (C):** the A-124 seam slice → R-168 → the gate.
+
+### T-097 part 2, A-124 seam slice step (a): cause table — DONE (Coder C)
+- **Built (recording only, opt-in):** `BotBrain.auditReadCells` writes the whole take-off read into commitDefence's audit when it is
+  asked (`intentAudit.wantCells`). For each read-grid cell of the visible spike: X / Z, its odds mass, shadowed (pathBlocked dropped
+  it), the receive point, and a reach-gate mask over the members (reachW by tR − 0.1 or diveStart; a human: within reach). For each
+  member: its spot and claimed cell. MatchSim `seamAudit` / `tools/match_record seamaudit=1` (in the header; `sim_sweep --arg
+  seamaudit=1`) puts it on the `read` event. No rng, nothing feeds back. Without the option the log is byte-identical. With it, every
+  other line is identical too (rows below), and the board 0 seamaudit sweep's phase-0 hash is **32ea16e8** = the default at 0fc1e83 (the tree the sweeps ran on; T-129 has since moved the default to bf8c1c09).
+- **`tools/line_defence`:** the A-124 (a) cause table for every A-102 seam landing (first-ball pin attack, depth ≥ 48, Z +12..+24 on
+  the hitter's side) whose take-off read has the audit. It takes the read cell nearest the landing and records its mass, the nearest
+  claim's distance, the number of members passing the gate, and whether a member's goal before the take-off had it in reach. The cause
+  is one of: **covered** (a spot within reach of its receive point and the gate passes) / **shadow** / **low p** (< CommitMinP) /
+  **reach gate** / **lower rank**.
+- **Cause table** (`sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --arg seamaudit=1`, at 0fc1e83 + this change, 0
+  invariant failures, 0 rejected touches in both arms):
+
+  | arm | seam n | kill+tool % | covered | shadow (kill+tool %) | low p (kill+tool %) | reach gate | lower rank | gate members p50 | nearest claim p50 |
+  |---|---|---|---|---|---|---|---|---|---|
+  | **board 1** (IntentBoard 1, keep 0) | 216 | 38.9 | 5 | **196 (42.9)** | 15 (0.0) | **0** | 0 | 2 | 38.9 |
+  | board 0 (default) | 857 | 67.0 | 1 | 183 (55.2) | 662 (71.5) | 0 | 11 | 2 | 38.1 |
+
+  - **Board 1:** 196 of 216 seam landings (91 %) are cells the block's shadow dropped from the read entirely (mass 0). Nobody is drawn
+    there, even though 2 members (p50) pass the reach gate. The ball goes past the block without a touch (margin p50 −1.67: under the top,
+    through the box's span) and kills 42.9 %, with 0 % dug. No landing failed the reach gate. None was outranked. "A goal before the
+    take-off had it" is 0.5 % (1 of 216), so a read spot that moved before the take-off is not the cause. This is exactly what A-124 (b)
+    targets: keep the shadowed cell at (1 − BlockStopShare) of its mass.
+  - **Board 0** for contrast: most seam balls clear the wall (78 %) and land on low-mass cells (662 "low p", 71.5 % kill). The 183
+    shadow ones kill 55.2 %.
+  - Phase means, board 1 (seamaudit, recording only): SO 64.5, 1st-ball 51.4, dig 34.8, kill 44.4. Board 0: SO 60.4, dig 37.0, kill 47.5.
+    The phase hashes are board 0 32ea16e8 / 71d4de42 / 507a7e8e / f73015c5 and board 1 495ad2a2 / 61259bee / ….
+- **Rows (`tests/SeamAudit.spec`, new, 6 = 3 × board 1 / board 0):** (1) recording only: seamAudit on = off line for line once
+  `cells` / `members` / the header flag are out, ≥ 4 audited reads, none without the option; (2) the cells are the read: a shadowed cell
+  has mass 0, the masses sum to 1 (2e-3), the heaviest cell = the read's top cell, claim indexes and masks in range; (3) the cells
+  re-derive the read's own `coverage` (defenceCoverage's rule) to 1e-3 on every audited read.
+- **Mutations** (in a scratch worktree, each run, then restored): the dive dropped from the audit's gate → (3) red on board 1;
+  receive point = the cell → (3) red on both boards; shadow flag inverted → (2) red on both boards.
+- **Rebase:** onto d3aa917 (B's T-129, A's R-038 Pass); check_all re-run on the rebased tree (below). The sweeps above ran on 0fc1e83.
+- **Checks:** `lune run tools/check_all` → stylua / selene / analyze ok; test_all **PASS 2277** (865 + 1412 cached, affected 85 of
+  212 specs); rojo ok; **PASS all 5 (201 s)**; after the rebase: **PASS 2282** (857 + 1425 cached), **PASS all 5 (368 s)**. No Studio (sim tool + recording only).
+- **Next (C):** A-124 (b): on board 1 the defence read keeps a shadowed cell at (1 − BlockStopShare) of its mass (laneOdds option,
+  board 0 bit-identical), the A-102 seal row + mutation, and board 1 vs board 0 `--early-stop default`. Then R-168, then the gate.

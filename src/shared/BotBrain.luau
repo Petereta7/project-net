@@ -5094,8 +5094,88 @@ function BotBrain.commitDefence(
 		audit.overlap = overlap
 		audit.blockers = #blockers
 		audit.defenders = #members
+		if audit.wantCells then
+			BotBrain.auditReadCells(w, audit, visible, members, odds, chosen, spots)
+		end
 	end
 	return tasks, odds
+end
+
+-- A-124 (a), recording only (MatchSim seamAudit / tools/match_record seamaudit=1; no rng, nothing feeds back): the
+-- take-off read in full, for tools/line_defence's seam cause table. `audit.cells` = every read-grid cell of the visible
+-- spike that has a path (laneOdds' own buildSpikeTo call), each { X, Z, p (its odds mass; 0 = not in the read),
+-- shadowed (1 = BotTeam.pathBlocked dropped it), receive X, receive Z, reach mask }. The receive point is where its path
+-- comes down through standing height + 0.2 (intentDefence's); bit k - 1 of the mask = members[k] passes the reach gate
+-- there (a bot: reachW by the ball's time - 0.1 or diveStart; a human: within BotTeam.reach() of where it stands).
+-- `audit.members` = each member { id, X, Z (where it stands), spot X, spot Z (`spots`), claimed cell (index into
+-- audit.cells; 0 = none), 1 = human }.
+function BotBrain.auditReadCells(
+	w: World,
+	audit: { [string]: any },
+	visible: BotTeam.VisibleAttack,
+	members: { BotView },
+	odds: { BotTeam.LaneOdd },
+	chosen: { [number]: BotTeam.LaneOdd },
+	spots: { [number]: Vector3 }
+)
+	local function r2(x: number): number
+		return math.floor(x * 100 + 0.5) / 100
+	end
+	local function key(c: Vector3): string
+		return `{c.X},{c.Z}`
+	end
+	local yR = BotBrain.STANDING_Y + 0.2
+	local radius = BotTeam.reach()
+	local mass: { [string]: number } = {}
+	for _, o in odds do
+		mass[key(o.cell)] = o.p
+	end
+	local cells: { { number } } = {}
+	local index: { [string]: number } = {}
+	for _, cell in BotTeam.targetCells(visible.side, Config.Bot.ReadCell) do
+		local traj, _, flight =
+			TouchMath.buildSpikeTo(visible.contact, cell, visible.speedPower, visible.side, visible.contactAt)
+		if traj and flight then
+			local tR = Trajectory.timeAtHeight(traj, yR) or (traj.t0 + flight)
+			local pR = Trajectory.positionAt(traj, tR)
+			local ground = Vector3.new(pR.X, BotBrain.STANDING_Y, pR.Z)
+			local mask = 0
+			for k, b in members do
+				local ok = if b.human
+					then flatDist(b.pos, pR) <= radius
+					else reachW(w, b, ground, tR - 0.1) or diveStart(w, b, traj, traj.t0 + flight) ~= nil
+				if ok then
+					mask += 2 ^ (k - 1)
+				end
+			end
+			table.insert(cells, {
+				r2(cell.X),
+				r2(cell.Z),
+				math.floor((mass[key(cell)] or 0) * 1e5 + 0.5) / 1e5,
+				if BotTeam.pathBlocked(traj, visible.blockers) then 1 else 0,
+				r2(pR.X),
+				r2(pR.Z),
+				mask,
+			})
+			index[key(cell)] = #cells
+		end
+	end
+	local list: { { number } } = {}
+	for _, b in members do
+		local spot = spots[b.id] or b.pos
+		local o = chosen[b.id]
+		table.insert(list, {
+			b.id,
+			r2(b.pos.X),
+			r2(b.pos.Z),
+			r2(spot.X),
+			r2(spot.Z),
+			if o then index[key(o.cell)] or 0 else 0,
+			if b.human then 1 else 0,
+		})
+	end
+	audit.cells = cells
+	audit.members = list
 end
 
 -- T-097 part 2: the defence's coverage of a lane read (the acceptance metric, one rule for every arm). A member covers

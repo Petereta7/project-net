@@ -79,6 +79,7 @@ function MatchRecord.record(
 		latency = o.latency,
 		tune = tuneUsed,
 		crn = if o.crn then true else nil, -- T-123 part 3 (0a): only when on, so a CRN-off log hashes as before
+		seamAudit = if o.seamAudit then true else nil, -- A-124 (a): only when on (the read events carry more)
 		teamParams = o.teamParams, -- A-085: per-team BotParams (tools/match_record teamparams=<file>; nil = none)
 		teams = teams,
 		rig = "T062",
@@ -144,6 +145,7 @@ function MatchRecord.optionsOf(header: any): MatchSim.Options
 		tune = header.tune,
 		teamParams = header.teamParams,
 		crn = if header.crn == true then true else nil,
+		seamAudit = if header.seamAudit == true then true else nil,
 	}
 end
 

@@ -22,6 +22,13 @@
 -- A-104: next to d, the gravity depth dg (BotTeam.gravityDepth: the touch's own speed and ball feel, aimed through the
 -- wall top + the ball radius at the real path's net-crossing Z; nil when no such ball exists): a shadow landing shorter
 -- than dg went through the block's height, one at >= dg could have cleared it.
+-- A-124 (a): the seam cause table, on logs recorded with match_record seamaudit=1 (the take-off `read` carries every
+-- read-grid cell with its mass, shadow flag, receive point and reach mask, and every member's spot and claim;
+-- BotBrain.auditReadCells). Per seam landing: the read cell nearest the landing, its mass, the nearest claim's distance
+-- and why nobody took it: covered (a member's spot within reach of its receive point and its gate passes) / shadow (the
+-- block's path test dropped it from the read) / low p (< Bot.CommitMinP: not an option) / reach gate (no member passes)
+-- / lower rank (a member passes the gate but claimed another cell); plus whether a member's goal before the take-off
+-- (its last decision after the set) had it within reach (the read spot moved before the take-off).
 -- Usage: lune run tools/line_defence <dir-or-log> [more...]
 local fs = require("@lune/fs")
 local process = require("@lune/process")
@@ -102,8 +109,57 @@ type Row = {
 	cTop: number?,
 	nearLandDist: number?, -- the nearest defender's flat distance to the landing at the landing time
 	nearLandRole: string?, -- its read role at contact
+	-- A-124 (a), seamaudit logs only
+	cause: string?, -- covered / shadow / low p / reach gate / lower rank
+	cellDist: number?, -- the landing's distance to its read cell
+	mass: number?, -- that cell's odds mass in the take-off read (0 = not in it)
+	claimDist: number?, -- the nearest claimed spot's flat distance to the landing (nil = no claim)
+	gateN: number?, -- members whose reach gate passes on that cell
+	setHad: boolean?, -- a member's goal before the take-off was within reach of the cell's receive point
 }
 local rows: { Row } = {}
+
+-- A-124 (a): the cause of one landing from the take-off read (seamaudit logs). cells[i] = { X, Z, p, shadowed, receive
+-- X, receive Z, reach mask }; members[k] = { id, X, Z, spot X, spot Z, claimed cell, human }.
+local REACH = Config.Receive.BoxSize.Width / 2 -- BotTeam.reach() at the Config default
+local function causeOf(r: Row, read: any, land: Vector3, goals: { [number]: Vector3 })
+	local best, L = math.huge, nil
+	for _, c in read.cells do
+		local d = (Vector3.new(c[1], 0, c[2]) - land).Magnitude
+		if d < best then
+			best, L = d, c
+		end
+	end
+	if not L then
+		return
+	end
+	local rp = Vector3.new(L[5], 0, L[6])
+	local mask = L[7]
+	local covered, gateN, claimDist, setHad = false, 0, nil :: number?, false
+	for k, m in read.members do
+		local gate = math.floor(mask / 2 ^ (k - 1)) % 2 == 1
+		gateN += if gate then 1 else 0
+		local spot = Vector3.new(m[4], 0, m[5])
+		if (spot - rp).Magnitude <= REACH and (gate or m[7] == 1) then
+			covered = true
+		end
+		if m[6] > 0 then
+			local d = (spot - land).Magnitude
+			claimDist = if claimDist then math.min(claimDist, d) else d
+		end
+		local g = goals[m[1]]
+		if g and (g - rp).Magnitude <= REACH then
+			setHad = true
+		end
+	end
+	r.cellDist, r.mass, r.claimDist, r.gateN, r.setHad = best, L[3], claimDist, gateN, setHad
+	r.cause = if covered
+		then "covered"
+		elseif L[4] == 1 then "shadow"
+		elseif L[3] < Config.Bot.CommitMinP then "low p"
+		elseif gateN == 0 then "reach gate"
+		else "lower rank"
+end
 
 -- A rally ends at the next `rally` line (or the end of the file), not at its `point`: the A-102 `attackland` snapshot
 -- of a kill is written after the point.
@@ -146,12 +202,30 @@ local function finish(serving: string, seq: { any }, e: any)
 			outcome = "dug"
 		end
 		local probe, reach, read = nil, nil, nil
-		for _, x in seq do
+		local readAt = 0
+		for i, x in seq do
 			if x == atk then
 				break
 			end
 			if x.ev == "read" and x.team ~= team then
-				read = x
+				read, readAt = x, i
+			end
+		end
+		-- A-124 (a): each bot's last decision goal after the attacking team's last touch before the take-off read
+		local goals: { [number]: Vector3 } = {}
+		if read and read.members then
+			local from = 1
+			for i = 1, readAt - 1 do
+				local x = seq[i]
+				if x.ev == "touch" and x.team == team then
+					from = i
+				end
+			end
+			for i = from, readAt - 1 do
+				local x = seq[i]
+				if x.ev == "decision" and type(x.params) == "table" and x.params.goal then
+					goals[x.bot] = flat(x.params.goal)
+				end
 			end
 		end
 		local after = false
@@ -245,6 +319,9 @@ local function finish(serving: string, seq: { any }, e: any)
 					)
 				end
 			end
+			if read and read.cells and read.members then
+				causeOf(r, read, land, goals)
+			end
 			if landEv then
 				local bestL = math.huge
 				for _, d in landEv.defenders or {} do
@@ -290,6 +367,7 @@ for _, path in paths do
 			or ev == "read"
 			or ev == "digreach"
 			or ev == "attackland"
+			or (ev == "decision" and e.params and e.params.goal) -- A-124 (a)
 		then
 			table.insert(seq, e)
 		elseif ev == "point" and serving and not point then
@@ -675,3 +753,47 @@ print(
 		0.1
 	)} / {pctl(ct, 0.5)} / {pctl(ct, 0.9)}`
 )
+
+-- A-124 (a): the seam cause table (seamaudit logs).
+local caused = filter(function(r)
+	return r.cause ~= nil
+end)
+print("")
+print(
+	`A-124 (a) seam cause table: seam landings with the take-off read audit {#caused} of {#seam}; reach radius {REACH} studs`
+)
+print(
+	"| cause | n | (kill + tool) % | dug % | in A-102 shadow % | cell mass p50 | cell dist p50 | nearest claim p50 | gate members p50 | goal before take-off had it % |"
+)
+print("|---|---|---|---|---|---|---|---|---|---|")
+for _, cause in { "covered", "shadow", "low p", "reach gate", "lower rank", "all" } do
+	local g: { Row } = {}
+	for _, r in caused do
+		if cause == "all" or r.cause == cause then
+			table.insert(g, r)
+		end
+	end
+	local kills, dug, sh, sn, had = 0, 0, 0, 0, 0
+	local ms, cd, cl, gn = {}, {}, {}, {}
+	for _, r in g do
+		kills += if isKill(r) then 1 else 0
+		dug += if r.outcome == "dug" then 1 else 0
+		if r.shadow ~= nil then
+			sn += 1
+			sh += if r.shadow then 1 else 0
+		end
+		table.insert(ms, r.mass :: number)
+		table.insert(cd, r.cellDist :: number)
+		if r.claimDist then
+			table.insert(cl, r.claimDist)
+		end
+		table.insert(gn, r.gateN :: number)
+		had += if r.setHad then 1 else 0
+	end
+	print(
+		`| {cause} | {#g} | {pct(kills, #g)} | {pct(dug, #g)} | {pct(sh, sn)} | {pctl(ms, 0.5)} | {pctl(
+			cd,
+			0.5
+		)} | {pctl(cl, 0.5)} | {pctl(gn, 0.5)} | {pct(had, #g)} |`
+	)
+end

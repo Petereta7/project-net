@@ -162,6 +162,7 @@ export type Options = {
 	-- reseeded at each rally from (seed, rally number), so a candidate and the champion meet the same serves, errors and
 	-- picks. nil / false = the one shared sim.rng, as before (every existing seed plays exactly as it did).
 	crn: boolean?,
+	seamAudit: boolean?, -- A-124 (a): the `read` event carries the whole take-off read (BotBrain.auditReadCells; recording only)
 	-- T-108 part 3a (A-073): per-team bot params (team -> BotParams set, validated at MatchSim.new). Each team's
 	-- planning (BotDriver's scope), body steps, aim commits, touch requests, serve choice and Stillpoint start / pick
 	-- run inside Tune.withOverrides(teamParams[team], ...). nil / a missing team = no layer (the code path as before).
@@ -2426,7 +2427,10 @@ local function checkAdapterOf(sim: Sim): BotDriver.CheckAdapter
 		end,
 		world = function(team: string): BotBrain.World
 			local ball = sim.ball :: Ball
-			intentAudit = if sim.events then {} else nil
+			-- A-124 (a): seamAudit also asks commitDefence for the whole take-off read (BotBrain.auditReadCells)
+			intentAudit = if sim.events
+				then (if sim.opts.seamAudit then { wantCells = true } else {})
+				else nil
 			return {
 				now = sim.game,
 				dt = sim.dt,
@@ -2458,6 +2462,9 @@ local function checkAdapterOf(sim: Sim): BotDriver.CheckAdapter
 				overlap = if mine and ia then ia.overlap else nil,
 				blockers = if mine and ia then ia.blockers else nil,
 				board = if mine and ia then ia.board else nil,
+				-- A-124 (a): only with opts.seamAudit (absent otherwise, so the log is unchanged)
+				cells = if mine and ia then ia.cells else nil,
+				members = if mine and ia then ia.members else nil,
 			})
 		end,
 		assigned = function(id: number, task: Task)
