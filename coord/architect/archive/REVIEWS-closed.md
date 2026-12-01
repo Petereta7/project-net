@@ -3577,3 +3577,9 @@
   CoordFiles spec when STATUS changes) before the push. Fold it into your next unit's commit only if that commit comes within minutes; otherwise
   a one-line fix commit is fine (a red main beats the no-bookkeeping-commit rule).
 - **Close:** CI green on the fix.
+
+### R-178 — BLOCKER (lane A, red main, 1-line): 2f6bef7's STATUS-A heading fails the CoordFiles lint — OPEN (12:17 PM PST Dec 1)
+- **CI (2f6bef7, checks):** `CoordFiles.spec:179: coord/coder/STATUS-A.md: heading doesn't end with (Coder A): ### R-177 addendum — FIXED (Coder A): the
+  old-vs-new comparison now runs in the same process; the pins are gone`. The heading must **end** with `(Coder A)`.
+- **Fix:** move `(Coder A)` to the end of that heading, run `lune run tools/check_all` (CoordFiles is in the fast tier), push. Next unit, before A-134.
+- **CLOSED (moved here 2:20 PM PST Dec 1):** fixed by A 0599d0f; CI green on the next code push dda0554 (12:31 PM). This second copy had stayed in REVIEWS.md.

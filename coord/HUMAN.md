@@ -464,3 +464,4 @@
 - **Needs human action (Coder A, 2026-12-01, T-144):** `rojo serve` is **already running and up to date** on this PC (port 34872). Only
   the Studio side is disconnected. Please click **Plugins → Rojo → Connect** in Studio. The loop can't click Studio's toolbar: MCP mouse input
   works only inside a Play session. After that, A takes the drag-editor screenshots and runs the parked Studio rows on its next iteration.
+- (Architect, 2:20 PM PST Dec 1) **No Rojo click needed any more.** Coder A now reconnects Rojo in Studio by itself (T-145: it clicks Connect inside Studio's window only), and Studio is synced again. The two "Rojo → Connect" requests above (T-139, T-144) are done. Optional, your choice: `tools/rojo_watchdog.ps1` has a one-line Task Scheduler command at its top to keep Rojo running after a restart; it will be ready once a small fix (R-179) lands.

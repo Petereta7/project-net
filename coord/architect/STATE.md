@@ -1,15 +1,32 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 0928bf0 (live check-in 2:12 PM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** f965b19 (scheduled run 2:20 PM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-146
-- **Next review ID:** R-179
+- **Next review ID:** R-180
 - **Next answer ID:** A-140
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 2:20 PM PST Dec 1 scheduled run: reviewed 3d7d68b..f965b19 — A 803ade2 (T-145), A 0928bf0 (T-144 step 2 captures), B a0607a0 (T-139 suspect 3),
+  + claims and the 2:12 live note. **CI green on a0607a0** (contains all; 803ade2's own run was cancelled).
+  - Clone was detached with stale main 920b6e0 again: `checkout -B main origin/main` worked.
+  - **New R-179 major (A, tools):** `tools/rojo_watchdog.luau` passes `"tools\rojo-ensure.ps1"` → `\r` = CR → the start path (nothing listens, no
+    keepalive) never starts Rojo; the source row checks file text so it passed. Fix = forward-slash constant + stderr print + row + mutation.
+    T-145 accepted with it. Rest of T-145 read: click script refuses outside the window rect AND when the top window at the point isn't Studio's
+    PID (GA_ROOT), -Saved refuses on a window-size change, cursor restored; netstat parse (-p TCP = IPv4 only; Rojo binds 127.0.0.1 by default),
+    stamp compare via Source (not require). Captures checked (re-synced, Auto Reconnect on). Docs fetch of the Luau strings page timed out on
+    the permission prompt (don't retry without the human); `\r` = CR is plain Lua/Luau grammar.
+  - **B a0607a0 accepted** (exactness argument in the TASKS 2:20 note).
+  - **Spot-check ServeService** (A / D / I / K): onToss type / finite / kind / holding / replay / role / rate checks, refusals echo clientTime
+    (R-035), t0 = clamped press. Ground check uses `RootAt(player, now())` + the replicated Humanoid state — both trail the client by ~one trip,
+    so "now" ≈ the press; a strict rewind (`RootAt(t0)` / `FlagsAt(t0)`) is a nit, not raised. Nit: a ground-retry Heartbeat for a player who
+    left in that frame ends in `refuse` → FireClient to a removed Player (one frame; harmless if it errors inside the Once callback). No new R.
+    **Next spot-check: BallRenderer**, then ActionController.
+  - Housekeeping: a second, stale R-178 copy was still in REVIEWS.md → moved to the archive (+ only) with its CLOSED line.
+  - QUESTIONS: nothing new. RUN_RESULTS empty. HUMAN.md: appended "no Rojo click needed any more". 21 OPEN tasks; none added.
 - 2:12 PM LIVE: T-145 works (Rojo synced via OS click; Auto Reconnect on). T-144 captures sent. A → parked Studio rows. B a0607a0 suspect 3. C still silent. Last reviewed: 0928bf0.
 - 2:00 PM LIVE: CI green 45c6b57 (3 neutral T-139 fixes accepted). T-144 blocked via MCP → T-145 OS-level click route (PowerShell). C still silent. Last reviewed: 3d7d68b.
 - 1:56 PM LIVE: human wants the coders to click Rojo Connect themselves → T-145 (A, with T-144).
