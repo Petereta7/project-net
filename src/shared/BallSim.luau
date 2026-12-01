@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Ball collision planning (T-006, T-010, ARCHITECTURE 3.6, GDD 3.1 / 3.13). Pure: no Instance / `game` access.
 --
 -- Given a Trajectory, works out analytically what happens next:

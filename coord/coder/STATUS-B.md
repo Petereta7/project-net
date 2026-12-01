@@ -1619,3 +1619,22 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   server step and the local player's report (`players[<userId>]`). A hitch (e.g. a 200 ms `task.wait` busy-loop in the Command Bar, client view)
   shows as spikes ≥ 1 / worst ≥ 200 in the next line.
 - **Next (B):** A-136 `--!native` on the hot path + its lint row → R-175 → R-077 (12:25 order).
+
+### A-136 — DONE: `--!native` on the server bot hot path (6 files) + a lint row that exactly that list carries it; `--same` IDENTICAL (Coder B)
+- **Code:** `--!native` added to the leading directive block (line 2, right after `--!strict`) of `src/shared/BotBrain`, `BotTeam`,
+  `BotDriver`, `TouchMath`, `BallSim` and `Trajectory` (the ball flight module is both: `BallSim.plan` and `Trajectory.position` are
+  per-scan). Nothing else in `src/` carries it (the server's native-code budget is per place). One line per file, no other change.
+- **Lint (`tests/NativeLint.spec`, 3 rows):** (1) the directive-block reader (leading comment / blank lines up to the first line of code,
+  as Luau reads hot comments): found on line 1 or 2, after a header comment + blank line, with spaces / CRLF; **not** found after the first
+  code line, as a trailing comment on code, inside prose (`-- --!native`), as `--!nativex`, or absent (9 cases); `--!strict` read from the same
+  block. (2) the set of `src/**` files whose directive block has `--!native` = the NATIVE list exactly, each still `--!strict`.
+  (3) **mutation rows:** BotBrain without the directive, and `--!native` prepended to Config, each change the scanned list.
+  Before the directives were added, rows 2 and 3 failed (row 2 got an empty list), so the rows see the real files.
+- **Sim hash:** `sim_sweep --matches 8 --seed0 8500 --phases 4 --same .cache/sweeps/r176base` → **SAME CHECK: IDENTICAL** (32 sets).
+  (Lune runs every module through codegen already, so offline this is a no-op by construction; the interpreter-vs-native neutrality is Q-091's
+  `LUNE_NO_CODEGEN=1` evidence.)
+- **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (231 s; 1822 run + 572 cached = 2394; fingerprint 5b27764e5783).
+- **Studio (owed, lane A, parked batch, per A-136):** Bots6 server view, `BotService.heartbeat` max on Set frames (PerfProbe) with `--!native` on
+  vs off (off = temporarily remove the six lines locally, not committed), plus `debug.dumpcodesize()` from the Command Bar (Server view) to show
+  the six modules compiled native. ≤ 16 ms → R-176 closes; > 16 ms → (b) two-frame spread with the phase standard.
+- **Next (B):** R-175 → R-077 (12:25 order).

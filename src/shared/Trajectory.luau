@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Analytic ball trajectories (T-004, ARCHITECTURE 3, GDD 3.1). Pure: no Instance / `game` access.
 --
 -- position(t) = p0 + v0*dt + (0, -g*dt^2/2, 0) + Σ amp * (sin(2π f dt + phase) - sin(phase)),   dt = t - t0

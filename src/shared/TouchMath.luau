@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- TouchMath (T-015): pure touch geometry + launch velocities. No Instance / `game` access (unit-tested in Lune).
 --
 -- Receive (GDD 3.4): the ball leaves the contact point along the player's facing (yaw), rotated by an angular error,

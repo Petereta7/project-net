@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- T-081 / T-082 bot brain (pure, shared): drives tests/MatchSim's headless bots and the server's BotService bots.
 --
 -- The brain only reads what a player could see: the live trajectory (and its BallSim.plan), the rally state, every

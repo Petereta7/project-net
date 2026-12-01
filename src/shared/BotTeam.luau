@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- T-083 team model for the bots (pure, shared): lineup roles, court positions / rotation, formation spots, ball
 -- calling, set choice and the attack / serve target grid. BotBrain.assign uses it; it never reads another team's
 -- hidden intent (only positions, the live trajectory and the rally state a player could see).

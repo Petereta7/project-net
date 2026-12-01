@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- BotDriver (T-098): the bot body, shared by the headless sim (tests/MatchSim) and the game (BotService), so the
 -- sim's numbers come from the same code the game runs. Pure: everything a driver does differently (stamina
 -- bookkeeping, sending, recording, the serve toss) goes through an `Adapter` of hooks, built once per body by
