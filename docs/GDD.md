@@ -248,7 +248,12 @@ Roll odds `TUNE`: Common/passive 94%, Rare 4%, Legendary 1.5%, Unique 0.5%. Roll
 ### 3.13 Rules
 - Max 3 touches per side (block excluded). Same player can't touch twice in a row (except after a block,
   and except 1v1 mode).
-- Rally scoring. Set to `TUNE 25` (win by 2); match = best of `TUNE 1` set (casual) / 3 (ranked).
+- Rally scoring. **Match = best of 3 sets** (human 8:05 PM PST Nov 30, T-131; replaces the casual 1 / ranked 3 split): sets 1–2 to
+  `TUNE 25`, the deciding set 3 to `TUNE 15`, **every set win by 2**, first team to 2 sets wins (`Rules.PointsToWinSet`, `DecidingSetPoints`,
+  `WinBy`, `SetsToWin`).
+- **After every set the teams swap court sides** (every player, bot and the serve order go with their team), then a `TUNE 5` s break
+  (`Rules.SetBreak`) with a "Set n — Team k" banner; the scoreboard shows sets won and points. First serve: set 1 the toss, set 2 the other
+  team, set 3 the team that didn't serve first in set 1 (A-119). Match end → `MatchEndDuration`, then a new match with a new toss.
 - Rotation: serve rotates through team order on side-out.
 - Faults: ball lands out, 4 touches, double touch, net touch by player during play (`TUNE` on/off), foot fault on serve.
 

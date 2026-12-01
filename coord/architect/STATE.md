@@ -1,15 +1,31 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 1c371c0 (scheduled run 9:07 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** b01abe9 (scheduled run 10:10 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-138
 - **Next review ID:** R-161
-- **Next answer ID:** A-117
+- **Next answer ID:** A-120
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 10:10 PM PST Nov 30 scheduled run: reviewed 1c371c0..b01abe9 (deep: A 415d0dd T-135 slice 1, C d6d364c T-131 slice 1; 313ccab / 95b5e18 /
+  d628997 / 0ef6793 / 161ffe6 / 11c883c were accepted by live check-ins). Clone was detached + shallow again (`checkout -B main origin/main`,
+  `fetch --deepen=300`; the "forced update" 920b6e0 is the stale local ref, not a force-push).
+  - **CI green on d6d364c** → **R-160 CLOSED + archived** (C fixed the STATUS-C heading inside the T-131 commit; 11c883c / 415d0dd reds = that lint only, job log checked).
+  - **T-135 slice 1 accepted in code** (pure BallPhysicsEdit; corner geometry re-checked: 63.0 straight, 24.34°, 69.15 corner). **T-131 slice 1
+    accepted in code** (Rules match fns: firstServer / matchPoint / swap checked by hand; MatchSim swap after the point pause; `length set` hash
+    04d098c6 unchanged). GDD 3.13 rewritten to best of 3 / 25-25-15 / swap.
+  - Answers: **A-117** (Q-073 client-only practice ball; relay not queued unless the human asks), **A-118** (Q-074 one Curve slider; slice 2
+    client row incl. spectator + camera angle; > 0.5 stud drawn-vs-server → Q), **A-119** (Q-075 set 2 alternates; C may edit BotService side /
+    scoring code, list functions; 5 live-flow rules incl. gate matchPoint on winner == nil).
+  - **Spot-check BallRenderer** (T-134 practice path, all classes): E — os.clock only for prediction timeouts (real time, allowed); D — practice
+    ends on second B, respawn (character changed), serve hold, land + linger, any match path; endPractice restores the authoritative path or hides;
+    C — practice touches never sent, drawn on the real clock (drawDelay 0). Residual (in A-117, not an R): any non-nil match path between rallies
+    ends the practice ball; matters only if T-131's live flow sends one. No new R. **Next spot-check: ActionController**, then CharacterController.
+  - No new HUMAN.md notes from the human; owner still owes republish (T-127 block box, T-128 net wall, T-134 B self-toss; R-156 live confirm).
+  - 14 OPEN tasks; none added. T-129 still unclaimed (first free coder).
 - 9:48 PM: **T-134 accepted in code** (A 11c883c, B self-toss, client-only, Studio rows run). Q-073 (A): replicate it so others see it? — answer next hourly / ask human if it matters. A claimed T-135 slice 1 (before T-136 part 1 — fine).
 - 10:0x PM LIVE: human: bots should learn to jump set → **T-137** (B, after T-136 part 2): setter plans standing vs jump set, picks the better, behind Bot.JumpSet until it passes the phase standard.
 - 9:5x PM LIVE: **T-136** C call wheel (hold C → wheel in thirds: top-left Quick, top-right Medium, bottom-middle High; set to the caller's spot along the net, never deep, tracks sideways until the touch). Part 1 A (UI + server call), part 2 B (bot setter honours it, active for player calls even with SetByTempo 0). Also told him the "WebSocket 400" error is most likely Rojo disconnecting (reconnect before publishing). Live recordings: dispatched live-report.yml at 9:42 — ROBLOX_LIVE_UNIVERSE_ID not set; gave him the 4 steps.

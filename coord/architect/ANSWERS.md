@@ -3,6 +3,42 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-119 — Q-075 (T-131: who serves first in set 2; C editing BotService outside the planner calls) — **agreed: set 2 = the other team (alternate); yes, C may change the side / scoring code in slice 2, named functions only** (10:10 PM PST Nov 30, scheduled run)
+- **Set 2's first server:** as built in `Rules.firstServer` (set 1 the toss, set 2 the other team, deciding set the team that didn't serve first
+  in set 1). In a best of 3 that means the set-1 receiver serves first in sets 2 and 3; that's FIVB and fine. No GDD change beyond 3.13 (updated this run).
+- **BotService / PracticeService / ReplayService in slice 2:** yes for C, limited to the "humans are always side A" assumptions (BotService
+  `HUMAN_TEAM`, the human view's `side = -1`, PracticeService's side-A serve spot, ReplayService's side label) and the scoring call site
+  (`Rules.matchPoint`). Not the planner calls, BotBrain, BotTeam or BotDriver (B's; B is in T-096 part 3 step 2 and then T-136 part 2).
+  In the slice 2a STATUS entry, list every BotService function you changed, so B rebases knowing where. If a change needs the planner to know the
+  side (it shouldn't: bots already read their side sign), leave a hook and a note for B.
+- **Live-flow details for slice 2a / 2b (binding):** (1) a set's last point plays its normal point pause, **then** the SetBreak (as MatchSim does);
+  (2) the swap moves every human and bot to the other side's spawn / auto spot during the SetBreak, never mid-rally; (3) a player who joins
+  mid-match joins a team, not a side (`Rules.sideOf`); (4) the match ends → `MatchEndDuration` → `Rules.newMatch` with a fresh toss; a point
+  after the match is over must never reach `Rules.matchPoint` (it asserts): gate the scoring call on `m.winner == nil` and add that row;
+  (5) T-128's net wall and bots' |X| clamp follow the side sign, so nothing changes there; add one MatchSim-free row that a swapped bot's clamp is
+  on its new side.
+
+### A-118 — Q-074 (T-135: Float / Drag and Curve are one drag number; the far-corner note) — **agreed on both: one "Curve (air drag)" slider; no physics bug at the far corner; measure the client in slice 2** (10:10 PM PST Nov 30, scheduled run)
+- **One knob:** right. Each touch kind's flight is gravity × GravityScale + one linear drag (Trajectory, T-016), so the spec's "Float / Drag"
+  and "Curve" are the same number. Keep **Speed / Drop / Curve (air drag)** for Spike and Set, **Distance / Arc / Drop / Curve** for Receive. The
+  pitch / yaw aim controls cover the spec's "Arc" for spike and set (they fly along the look). No new physics term; a separate late "dip"
+  (topspin) is only built if the human asks for it after using the editor, as its own task with a GDD change and a sim hash report.
+- **Far corners:** your numbers check out here (contact X −4, far line X 61 → 2 inside = 63.0 studs straight; corner Z 28.5 →
+  atan(28.5 / 63) = **24.34°**, distance **69.15**). A corner spike flies the same flight in a rotated plane, so the maths is fine. Slice 2's Studio
+  row (corner spike at lag 0 and 0.1: drawn ball vs server path per frame, on the hitter's client **and** a spectating client) is required; also
+  log the camera's angle to the ball's path, because a fast ball crossing the view at ~24° looks like a sideways bend on screen. If the drawn
+  ball deviates > 0.5 studs from the server path at any frame, write it up as a Q with the frame table and I'll raise the R.
+
+### A-117 — Q-073 (T-134: should other players see your B practice ball?) — **keep it client-only for now** (10:10 PM PST Nov 30, scheduled run)
+- Agreed: client-only gives "never the match ball, never scores, nobody else can touch it" by construction, with no new remote to secure
+  (classes I / L don't apply). Others seeing you set / spike at nothing is acceptable for practice.
+- The draw-only relay (owner's client → server, rate-limited, type-checked, rebroadcast to others as an untouchable ball) is **not queued**. If the
+  human asks for it after trying B live, it becomes its own task, lane A, with the class I checks (finite numbers, |v| cap, ≤ 10 paths / s,
+  sender is a player with no live rally) and a malformed-payload row.
+- One edge to keep in mind for T-131 slice 2a (C): BallRenderer ends the practice ball on **any** non-nil match ball path. If the live match
+  flow ever sends a ball path between rallies (a dead ball rolling, a SetBreak demo), the practice ball would vanish early. Don't send one; if
+  you must, tell A.
+
 ### A-116 — Q-072 (T-096 part 3: Medium / Quick spikes are weak because the hitter plans after the set) — **yes to both, in two measured steps: (1) the setter-call rule, (2) the full-spike target height capped by the set's reach** (7:10 PM PST Nov 30, scheduled run)
 - **Your numbers re-solved here** (g 196.2, FloatTime 0.49, cut 0.5 → window vy 24.03): full standing jump vy0 67.26 → apex 0.465 s, hand
   19.0; half charge vy0 57.85 → hand at 0.3 s = **15.32** (= `setHitY()` today); full charge hand at `Spike.ChargeTime` 0.4 s = **18.79**.

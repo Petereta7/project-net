@@ -6,15 +6,8 @@
 > Only open items stay here. Grep the archive for an ID a task or answer cites; don't read it whole.
 > **Owed Studio rows from archived reviews (lane A, one batched session when Studio MCP is connected):** R-143 bot palm ball, R-146 net knock at
 > lag 0.1, R-140 same-frame Block / receive, R-060 HUD bar after a receive, R-032 optional dive-end set, R-035 lag-0.1 toss rows, R-122 foot-fault
-> under lag, R-153 / R-157 bot dive root (stands at floor height after a rally-ending dive), R-154 deferred Jump release, R-159 press-dropped line (Owner window open → Space → one `press dropped: Jump by menu:Owner`; close → Space jumps); plus R-038's Pass (lag 0.1 + 2 clients), T-117 part 2's 20 rallies, T-122's owner rows + window captures. Live confirmation still
+> under lag, R-153 / R-157 bot dive root (stands at floor height after a rally-ending dive), R-154 deferred Jump release, R-159 press-dropped line (Owner window open → Space → one `press dropped: Jump by menu:Owner`; close → Space jumps); T-128 2-client row (dive / run through a second player and into the net from both sides), plus R-038's Pass (lag 0.1 + 2 clients), T-117 part 2's 20 rallies, T-122's owner rows + window captures. Live confirmation still
 > owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
-
-### R-160 — BLOCKER (red CI on main, 161ffe6 T-130, Coder C) — STATUS-C heading fails the CoordFiles lint
-- **CI:** job `checks`: `FAIL the repo's STATUS-<lane>.md files pass the lint (when present)`. The new heading is
-  `### T-130 — DONE @ (this commit) (Coder C) — Stillpoint does not bypass blocks: …`: the lint wants every heading to **end** with the lane
-  `(Coder C)` (T-123 part 1), and "no sha" (no "@ (this commit)").
-- **Fix:** `### T-130 — DONE (Coder C)` and move the summary into the first bullet. Push; CI green. Small, first thing.
-- **Status:** OPEN — blocker for C.
 
 ### R-156 — BLOCKER (LIVE, human 6:05 PM PST Nov 30, first game on the 6 PM publish ≈ 5e684e2): "it's not letting me jump or dive, just run … or be shift locked"
 - **Symptom:** in the published game the human can run (Roblox's own WASD) but Jump (Space), Dive (Q) and the shift-lock toggle (Left Ctrl) do
