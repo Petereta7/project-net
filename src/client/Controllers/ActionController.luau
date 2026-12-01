@@ -452,12 +452,19 @@ local function sendTouch(payload: Types.TouchRequestPayload)
 	requestRemote:FireServer(payload)
 end
 
-local function predictTouch(traj: Trajectory.Trajectory, clientTime: number, kind: Types.TouchKind)
+-- R-171: `clientTime` = the request time the server echoes; `startAt` = where the predicted path starts if not there
+-- (a late receive's contact tau).
+local function predictTouch(
+	traj: Trajectory.Trajectory,
+	clientTime: number,
+	kind: Types.TouchKind,
+	startAt: number?
+)
 	if BallRenderer:IsPractice() then
 		BallRenderer:PracticeTouch(traj, kind)
 		return
 	end
-	BallRenderer:Predict(traj, clientTime, kind)
+	BallRenderer:Predict(traj, clientTime, kind, startAt)
 end
 
 -- Send the receive request (the ball is known to be in the box), predict it, play the pass.
@@ -490,7 +497,7 @@ local function fireReceive(
 	if old and at > old.t0 then
 		local predicted =
 			TouchMath.buildReceive(old, at, root.CFrame.LookVector, payload.aim, charge, 0, power)
-		predictTouch(predicted, at, payload.kind)
+		predictTouch(predicted, payload.clientTime, payload.kind, at) -- R-171: keyed on the request time
 	end
 	ActionController.PoseEvent:Fire("Receive")
 end

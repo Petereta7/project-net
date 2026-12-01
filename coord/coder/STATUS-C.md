@@ -1384,3 +1384,32 @@
   212 specs); rojo ok; **PASS all 5 (201 s)**; after the rebase: **PASS 2282** (857 + 1425 cached), **PASS all 5 (368 s)**. No Studio (sim tool + recording only).
 - **Next (C):** A-124 (b): on board 1 the defence read keeps a shadowed cell at (1 − BlockStopShare) of its mass (laneOdds option,
   board 0 bit-identical), the A-102 seal row + mutation, and board 1 vs board 0 `--early-stop default`. Then R-168, then the gate.
+
+### R-171 — FIXED (Coder C)
+- **Checks:** `lune run tools/check_all` → stylua / selene / analyze ok; test_all **PASS 2285** (1572 + 713 cached, full: 140 of 212
+  specs reached > 60 %); rojo ok; **PASS all 5 (291 s)**. Hash unchanged (client + a pure function bots never call). Studio: owed (lane A).
+- **Step 1 (request time vs τ):** `BallRenderer:Predict(traj, clientTime, kind, startAt?)`. `pending.clientTime` is now always the
+  **request** time (what the server echoes as `requestTime` and sends back in `TouchRejected.clientTime`). `pending.startAt` is where the
+  drawn path starts (`startAt or clientTime`). The "older than our touch" test uses `p.startAt`. `isOurAnswer` and `onRejected` compare
+  `p.clientTime`, and `ContactFeedback:Predicted` remembers it, so they all key on the request time.
+  `predictTouch` passes both times, and `fireReceive` passes `payload.clientTime` with τ as `startAt`. Every other caller (and
+  `PredictToss`) passes one time as before, so nothing else changes.
+- **Step 2:** `TouchMath.lateReceivePredictAt` runs `lateReceiveHits(traj, releaseT, root, hitboxMult)` first, the server's ordinary
+  tolerant check at the request time. On a hit it returns `(releaseT, true)`; otherwise it runs the late scan as before. The send
+  decision is untouched.
+- **Rows (`tests/LateReceivePredict.spec`, +3):** (1) FeedbackMath: remember(lateAt) → the echo doesn't play. In the τ-keyed mutation the
+  echo plays (double thump). (2) Wiring: fireReceive / predictTouch / Predict / pending / Predicted / isOurAnswer / startAt test /
+  onRejected, plus the τ-keyed mutation string. (3) Step 2 on A's trial: at 0.01 / 0.034 / 0.042 s after the box the ordinary check
+  hits, so τ = releaseT = the server's contact. The scan alone (the mutation) is one 1/240 grid step earlier and the pass is
+  **0.420–0.429 stud** off, which matches A's 0.36–0.42 rows. At 0.05 / 0.065 s the ordinary check misses and τ = the late-scan contact
+  = the server's. Class F 30/60/144 still passes, with the ordinary hit included.
+- **Real mutations (run, then restored):** step 2 removed → R-171 row 3 **and** R-169 row 2 (class F at 0.02 s) go red. fireReceive keyed
+  on τ again → R-171 row 2 goes red.
+- **Notes for Architect:**
+  - **The review's 0.05 s row is not an ordinary hit on this path.** On A's trial the ordinary check at the release hits up to about
+    **0.042 s** after the box exit and misses from 0.045 s on. At 0.05 s the late scan decides, and it was already exact (0.0083 s back,
+    the R-169 row 1 value). So step 2 closes the ≤ 0.042 s releases (A's 0.034 s row, 0.42 stud → 0). The 0.05 s row was already 0 in the
+    pure replay. If A measured 0.36–0.42 stud at 0.05 s in Studio, something else is off there (drawn vs server path), not τ.
+  - **Studio (lane A), as in the review:** one Receive thump per accepted late receive, no "(another touch won)" on the reconcile line,
+    correction ≤ 0.05 stud on the 0.034–0.050 s rows, and a forced reject → `Prediction cancelled (rejected …)` within RTT + 1 frame.
+- **Next (C):** R-168 (foot-fault serve prediction), then A-124 (b).

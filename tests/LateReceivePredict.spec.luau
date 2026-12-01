@@ -7,10 +7,13 @@
 -- stud), while the old point (last.t) is off by studs; (2) class F: drawn at 30 / 60 / 144 fps (3 frame phases) the same
 -- tau (the grid decides, not the frame); (3) the moved server code (TouchService.bodySweepBack -> lateReceiveHits) is
 -- bit-identical for a moving body and with no history; (4) the send decision is unchanged + the wiring.
+-- R-171: (row 1) the dedupe is keyed on the request time (one thump); (row 2) Predict gets the request time + tau as
+-- startAt, reject / answer match the request time; (row 3) step 2: the ordinary tolerant test at the release first.
 
 local fs = require("@lune/fs")
 
 local Config = require("../src/shared/Config")
+local FeedbackMath = require("../src/shared/FeedbackMath")
 local TouchMath = require("../src/shared/TouchMath")
 local Trajectory = require("../src/shared/Trajectory")
 local Tune = require("../src/shared/Tune")
@@ -83,9 +86,13 @@ local function lastInsideAt(
 	return last
 end
 
--- The server's late scan for a request at t with a standing body (history roots = the root everywhere).
-local function serverTau(traj: Trajectory.Trajectory, t: number): number?
+local function standing(_tau: number): (Vector3?, Vector3?, Vector3?)
 	local p = ROOT.Position
+	return p, p, p
+end
+
+-- The server's late scan alone for a request at t with a standing body (history roots = the root everywhere).
+local function serverScanTau(traj: Trajectory.Trajectory, t: number): number?
 	return TouchMath.lateReceiveContact(
 		traj,
 		t,
@@ -93,10 +100,17 @@ local function serverTau(traj: Trajectory.Trajectory, t: number): number?
 		TouchMath.receiveLateGrace(false),
 		ROOT,
 		1,
-		function(_tau: number): (Vector3?, Vector3?, Vector3?)
-			return p, p, p
-		end
+		standing
 	)
+end
+
+-- R-171: TouchService.receive's contact for that request: its ordinary check at t first (the body sweep at t against
+-- the box + Net.HitTolerance; a standing body = lateReceiveHits at t), then the late scan.
+local function serverTau(traj: Trajectory.Trajectory, t: number): number?
+	if TouchMath.lateReceiveHits(traj, t, ROOT, 1, standing) then
+		return t
+	end
+	return serverScanTau(traj, t)
 end
 
 -- Largest distance between two passes over their first 0.6 s (drawn on the same clock).
@@ -288,6 +302,133 @@ return function(test)
 				"server uses the shared scan"
 			)
 			expect.equal(string.find(touch, "bodySweepBack", 1, true), nil, "the old local segment is gone")
+		end
+	)
+	test(
+		"R-171 row 3 (step 2): the ordinary tolerant test at the release first; late scan only when it misses",
+		function()
+			Tune.resetAll()
+			local traj = trial()
+			local exit = exactExit(traj)
+			local function row(after: number): (number, boolean, number, number?)
+				local releaseT = exit + after
+				local last = lastInsideAt(traj, 60, 0, releaseT) :: number
+				local tau, found = TouchMath.lateReceivePredictAt(traj, last, releaseT, ROOT, 1)
+				return releaseT, found, tau, serverTau(traj, releaseT)
+			end
+			-- the ordinary check hits up to ~0.042 s after the box on this path (not at 0.05: there the scan decides)
+			for _, after in { 0.01, 0.034, 0.042 } do
+				local releaseT, found, tau, server = row(after)
+				expect.truthy(
+					TouchMath.lateReceiveHits(traj, releaseT, ROOT, 1),
+					`{after}: the server's ordinary check hits at the request time`
+				)
+				expect.truthy(found, `{after}: found`)
+				expect.equal(
+					tau,
+					releaseT,
+					`{after}: predicted at the release (the server's ordinary contact)`
+				)
+				expect.equal(server, releaseT, `{after}: server contact = the release`)
+				-- mutation: skip the ordinary test (the late scan alone, R-169's point) -> one grid step earlier
+				local scan = serverScanTau(traj, releaseT)
+				expect.truthy(
+					scan ~= nil and scan < releaseT,
+					`{after}: the late scan alone finds an earlier tau`
+				)
+				local gap = passGap(pass(traj, scan :: number), pass(traj, releaseT))
+				expect.truthy(gap > 0.4, `{after}: mutation (scan only) is off by {gap} studs`)
+			end
+			for _, after in { 0.05, 0.065 } do
+				local releaseT, found, tau, server = row(after)
+				expect.equal(
+					TouchMath.lateReceiveHits(traj, releaseT, ROOT, 1),
+					false,
+					`{after}: the ordinary check misses`
+				)
+				expect.truthy(found, `{after}: found by the late scan`)
+				expect.truthy(tau < releaseT, `{after}: tau before the release`)
+				expect.equal(tau, server, `{after}: tau = the server's late-scan contact`)
+				expect.equal(tau, serverScanTau(traj, releaseT), `{after}: = the scan`)
+			end
+		end
+	)
+
+	test("R-171 row 1: the request time keys the dedupe - one thump per accepted late receive", function()
+		local played = FeedbackMath.newPlayed()
+		local ME = 7
+		local tau, lateAt = 100.95, 101.0
+		FeedbackMath.remember(played, lateAt)
+		expect.equal(
+			FeedbackMath.shouldPlayTouch({ toucher = ME, requestTime = lateAt, kind = "Receive" }, ME, played),
+			false,
+			"the server's echo of our late receive does not play again"
+		)
+		-- mutation: remembered at tau (the pre-R-171 key) -> the echo plays a second thump
+		local mutated = FeedbackMath.newPlayed()
+		FeedbackMath.remember(mutated, tau)
+		expect.equal(
+			FeedbackMath.shouldPlayTouch(
+				{ toucher = ME, requestTime = lateAt, kind = "Receive" },
+				ME,
+				mutated
+			),
+			true,
+			"mutation: tau-keyed memory -> double thump"
+		)
+	end)
+
+	test(
+		"R-171 row 2: wiring - Predict keyed on the request time, drawn from tau; reject / answer match it",
+		function()
+			local function strip(src: string): string
+				return (string.gsub(src, "%-%-[^\n]*", ""))
+			end
+			local action = strip(fs.readFile("src/client/Controllers/ActionController.luau"))
+			expect.truthy(
+				string.find(action, "predictTouch(predicted, payload.clientTime, payload.kind, at)", 1, true)
+					~= nil,
+				"fireReceive predicts with the request time + tau as startAt"
+			)
+			expect.equal(
+				string.find(action, "predictTouch(predicted, at, payload.kind)", 1, true),
+				nil,
+				"mutation: keyed on tau"
+			)
+			expect.truthy(
+				string.find(action, "BallRenderer:Predict(traj, clientTime, kind, startAt)", 1, true) ~= nil,
+				"predictTouch passes both"
+			)
+			local renderer = strip(fs.readFile("src/client/Controllers/BallRenderer.luau"))
+			expect.truthy(
+				string.find(
+					renderer,
+					"pending = { clientTime = clientTime, startAt = startAt or clientTime, kind = kind",
+					1,
+					true
+				) ~= nil,
+				"pending keeps both times"
+			)
+			expect.truthy(
+				string.find(renderer, "ContactFeedback:Predicted(kind, traj.p0, clientTime)", 1, true) ~= nil,
+				"feedback remembers the request time"
+			)
+			expect.truthy(
+				string.find(renderer, "local isOurAnswer = payload.requestTime == p.clientTime", 1, true)
+					~= nil,
+				"answer matched on the request time"
+			)
+			expect.truthy(
+				string.find(renderer, "payload.t0 < p.startAt - SAME_TIME_EPSILON", 1, true) ~= nil,
+				"older-than-our-touch test on the drawn start"
+			)
+			expect.truthy(
+				string.find(renderer, "if p and p.clientTime == payload.clientTime then", 1, true) ~= nil,
+				"rejection matched on the request time"
+			)
+			-- the server echoes and rejects with the request's clientTime
+			local touch = strip(fs.readFile("src/server/Services/TouchService.luau"))
+			expect.truthy(string.find(touch, "requestTime", 1, true) ~= nil, "server echoes requestTime")
 		end
 	)
 end

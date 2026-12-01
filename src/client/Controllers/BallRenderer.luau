@@ -126,7 +126,8 @@ type Track = {
 }
 
 type Pending = {
-	clientTime: number,
+	clientTime: number, -- the request time the server echoes (requestTime / TouchRejected.clientTime)
+	startAt: number, -- R-171: where the drawn prediction starts (a late receive: the contact tau, before the request)
 	kind: Types.TouchKind,
 	sentAt: number, -- os.clock() when predicted
 }
@@ -535,7 +536,7 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 	-- with clock skew it can be slightly before our clientTime). R-062: or our spike that the server blocked.
 	local isOurAnswer = payload.requestTime == p.clientTime
 		or (spike ~= nil and spike.requestTime == p.clientTime)
-	if not isOurAnswer and payload.t0 < p.clientTime - SAME_TIME_EPSILON then
+	if not isOurAnswer and payload.t0 < p.startAt - SAME_TIME_EPSILON then
 		return -- older than our touch (e.g. a net bounce broadcast in transit): keep drawing the prediction
 	end
 	-- The server's answer (or another touch that won): blend from the prediction to it.
@@ -1011,7 +1012,9 @@ function BallRenderer:PracticeTouch(traj: Trajectory, kind: Types.TouchKind)
 end
 
 -- T-017: draw `traj` (the local player's predicted touch, sent with `clientTime`) at once, until the server answers.
-function BallRenderer:Predict(traj: Trajectory, clientTime: number, kind: Types.TouchKind)
+-- R-171: `clientTime` is always the REQUEST time (what the server echoes as requestTime / in TouchRejected); `startAt`
+-- = where the drawn path starts when that differs (a late receive's contact tau, before the release); nil = clientTime.
+function BallRenderer:Predict(traj: Trajectory, clientTime: number, kind: Types.TouchKind, startAt: number?)
 	if not authoritative or practice then
 		return
 	end
@@ -1021,7 +1024,7 @@ function BallRenderer:Predict(traj: Trajectory, clientTime: number, kind: Types.
 		holdEndSeen = true -- R-038 slice 5: our own touch after the freeze is drawn at once, not held
 	end
 	drawn = newTrack(traj, kind, Players.LocalPlayer.UserId)
-	pending = { clientTime = clientTime, kind = kind, sentAt = os.clock() }
+	pending = { clientTime = clientTime, startAt = startAt or clientTime, kind = kind, sentAt = os.clock() }
 	ContactFeedback:Predicted(kind, traj.p0, clientTime) -- T-043: thump + puff at the predicted contact, now
 	print(
 		string.format(
@@ -1044,7 +1047,7 @@ function BallRenderer:PredictToss(traj: Trajectory, clientTime: number, kind: Ty
 	drawDelay = 0
 	drawn = newTrack(traj, kind, Players.LocalPlayer.UserId)
 	local sentAt = os.clock()
-	pending = { clientTime = clientTime, kind = kind, sentAt = sentAt }
+	pending = { clientTime = clientTime, startAt = clientTime, kind = kind, sentAt = sentAt }
 	ownTossOverride = true
 	ball.Parent = Workspace
 	print(string.format("[NET] Predicted %s at clientTime %.3f (frame clock %.4f)", kind, clientTime, sentAt))

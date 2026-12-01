@@ -1642,6 +1642,8 @@ end
 -- path `traj` at `releaseT`, floor max(traj.t0, releaseT - Net.MaxRewind), the player's grace, the root at the release.
 -- Returns (time, found): found = false when the drawn path gives no tolerant contact (drawn and server paths disagree),
 -- then the time is `lastInsideT` (the box exit, the old prediction point).
+-- R-171 step 2: the server first runs its ordinary check at the request time (TouchService.receive: the sweep at t
+-- against the box + Net.HitTolerance = lateReceiveHits at t); a hit there is the contact (releaseT), no late scan.
 function TouchMath.lateReceivePredictAt(
 	traj: Trajectory.Trajectory,
 	lastInsideT: number,
@@ -1649,6 +1651,9 @@ function TouchMath.lateReceivePredictAt(
 	root: CFrame,
 	hitboxMult: number
 ): (number, boolean)
+	if TouchMath.lateReceiveHits(traj, releaseT, root, hitboxMult) then
+		return releaseT, true
+	end
 	local tau = TouchMath.lateReceiveContact(
 		traj,
 		releaseT,
