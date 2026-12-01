@@ -1600,6 +1600,8 @@
 ### T-139 — Frame stutters in the live game: measure where they come from, then fix at the cause (human 7:42 AM PST Dec 1)
 - **Status:** OPEN (lane A part 1 = client + Studio, right after the R-172 Studio row; lane C part 2 = server + live, next after A-124 (b) — ahead of other sim work)
 - **Human:** "sometimes I felt some frame stutters in game idk if it's because of the coders running or something else". Live game (published build), with friends.
+  **7:52 AM: "It was the whole screen"** → a client frame stall (his PC or our client code), not the server or the network. Part 1's client
+  side (step 1–2, 4) comes first; the server step (3) is a quick check only. Part 2 still goes in (client spike counts in live recordings).
   He may have played on the PC while the three coders were running (Lune suites / sims load every core) — that is a hypothesis to rule in or out, not the answer.
 - **Rules:** measure first; no gameplay value changes; every probe is Studio-only or behind a Config flag that costs ~0 when off; PERFECT BOTS unchanged.
 - **Part 1 (A, Studio MCP):**
