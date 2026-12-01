@@ -2070,3 +2070,42 @@ walk rows).
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (70 s; step 4 local; cache + affected 35 of 209 specs)`,
   test_all PASS 353 passed + 1904 cached = 2257, rojo ok.
 - **Next for A:** the next owed Studio rows (T-096 part 3 step 3 look, R-146 net knock); T-129's Studio rows when B lands it.
+
+### T-096 part 3 step 3 — Studio look: slid outside sets reach the full-charge hand; a tired setter's Max set falls short at charge 1 (Coder A)
+- **Setup:** one Play Solo on 4942ced's code (Rojo synced; Edit source read back: `BotBrain.pinSlideTarget`, `Autopilot.withAim`). The human
+  was parked as a spectator (`BotDebug mode Bots6, userId, true`; the character was never driven, so no input lock was needed). `TuneDebug
+  Bot.SetByTempo 1` (read back 1), `stillpoint never`, so every attack is a plain spike that prints its charge. A server LogService collector
+  kept the `[NET] Set` / `Spike` / rally lines. At the end: collector and drain disconnected, `Bot.SetByTempo` reset (read back **0**), Play
+  stopped. Harness only, nothing in `src/` changed. R-166 (f535f8b) landed during the session; it changes spike launches, not sets.
+- **Method:** live set lines don't carry the tempo or the slide. So each logged set **contact** went back through the pure
+  `BotBrain.pinSlideTarget` (Medium and High, power from the log), and I kept the tempo whose planned charge equals the logged charge. That
+  gives the planned slid point. Then I compared it with the hitter's real `Spike` contact. Pins from `BotTeam.attackPoint`: outside
+  (∓7, ±27.5), setter target (∓6, ±4), `fullHitY` 18.79, `setHitY` 15.32.
+- **Row 1 (25 rallies, full stamina): an outside set slid in from the pin reaches the full-charge hand.**
+  | in-system outside sets (setter \|X\| < 11) | n | planned slide (studs) | planned charge = logged | hit y | hit vs planned point |
+  |---|---|---|---|---|---|
+  | Medium | 9 | 3.0–6.5 (median 4.5) | 9 / 9 (±0.01) | 18.98–20.57 | 0.6–3.1 studs further toward the setter |
+  | High | 6 | 1.5–6.5 | 6 / 6 | 19.40–20.57 | 1.8–3.4 further toward the setter |
+  **15 of 15 contacts at or above the full hand (18.79)**; spike charge 1.00 on 10 of 15, 0.80–0.82 on 5. The hitter meets the ball before it
+  reaches the planned point (higher by 0.2–1.8), never past it.
+  - Out of system (setter at X ≈ 20, 4 outside sets): unslid at 18.79 (hits 16.53 / 20.69), or slid 7.0 / 7.5 and capped at setHitY 15.32
+    (hits 16.95 / 17.49), as A-108 (b) specifies.
+  - Opposite sets (in system) never slide: 0.0 on every one, the same as the sim's opposite × Medium. Hits 19.36–20.60, except **one
+    outlier:** Bot1 set charge 0.91 (Medium, planned (7, 18.79, −27.5)) → Bot4 hit at (6.93, **14.13, −34.25**), 6.75 studs past the pin and
+    4.66 below the plan, spike charge 0.90. One of 15 opposite sets. Not chased; I flag it in case B's tally sees it again.
+- **Row 2 (20 rallies, both setters held at stamina 0 by `PlayerStateDebug set` every Heartbeat): a tired setter's Max set.** The setters'
+  sets log **power 0.70** (exhausted); 19 tired sets:
+  - In system, no tempo option is reachable and ready at 0.70 → **Max to the middle at charge 0.90–0.93** (replayed `BotBrain.maxSet`
+    matches the logged charge ±0.01, flight 0.56 s). The middle hits it at **y 15.27–15.31 = setHitY** (Max aims there): a Max set below
+    charge 1 reaches its target.
+  - **Charge 1.00 Max sets: 3, every one from X ≈ 20–22** (out of system, maxSet's needed speed > MaxSpeed × 0.7). The next contact is low:
+    Mate5 at y **11.65** (spike charge 0.48), Bot3 at **12.37**, or no attack at all. **The ball falls short at charge 1, as specified.**
+  - The other tired sets match a middle Quick plan (capped); the live log can't separate them from a Max to the middle at the same charge.
+  - Tired rally lines add `stamina` to the jump-set "no" reasons (A 24 → 33, B 18 → 30), as expected.
+- **Whole session:** 45 rallies, 85 sets with the flag on, **0 legacy sets** (B's 143 → 0 holds live), 84 spikes, 0 rejections except 1
+  `out_of_range`, **0 errors, 0 warnings** (server LogService history).
+- **Verdict:** T-096 part 3 step 3's owed Studio look passes on both rows. This is with the flag on; it is not in the published build until A-126's flip.
+- **Not done this session:** R-146's net knock at lag 0.1 (it needs the human's character for a self-toss spike at the net). Next.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (54 s; step 4 local; cache + affected 2 of 210 specs)`, test_all PASS
+  118 passed + 2141 cached + 7 unaffected = 2266, rojo ok (after rebasing onto f535f8b / 690fdfb). Report only, no code changed.
+- **Next for A:** R-146 net knock (lag 0.1, input lock), then T-129's dive rows when B lands it.
