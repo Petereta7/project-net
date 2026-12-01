@@ -9,26 +9,6 @@
 > under lag; plus R-038's Pass (lag 0.1 + 2 clients), T-117 part 2's 20 rallies, T-122's owner rows + window captures. Live confirmation still
 > owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
-### R-154 — nit (spot-check CharacterController, classes D exit paths / K order; 5:10 PM PST Nov 30) — a jump release held back by a freeze only lands after the root is unanchored because "F" sorts before "I"
-- **Status:** OPEN — any lane, small (≤ 30 min, no Studio). Suggested: A after T-124, or whoever is idle first.
-- **Problem.** At the unfreeze `GameClock.Changed(false)` has two handlers that must run in one order: FreezeController's `onUnfreeze`
-  (FreezeController.luau:272 → :130 unanchors the root and restores its velocity) and InputController's `flushDeferred`
-  (InputController.luau:579–581), which delivers the Jump release held back during the freeze → CharacterController `releaseJump`
-  (:197) → `send(jumpCharge)` + `h:ChangeState(Jumping)`. Today the order is right only because `init.client.luau` starts controllers
-  sorted by name (`FreezeController` < `InputController`) and `Signal` fires in connection order. Renaming either controller (or any
-  future controller that connects a `GameClock.Changed(false)` handler which fires input) would put `ChangeState(Jumping)` on a still-anchored
-  root: the server is told `jumpCharge` (stamina spent), the Humanoid's take-off velocity is lost, the charge is gone. The same holds for the
-  predicted-freeze cancel path (`GameClock.cancelPrediction` → `Changed(false)`). Nothing pins the order (JumpForcedRelease.spec models the
-  release, not the anchor).
-- **Fix (either):**
-  1. Make it explicit: InputController's unfreeze handler defers the flush (`task.defer(flushDeferred)`), so every synchronous
-     `Changed(false)` handler (the unanchor included) has run first. A release still lands inside the same frame (before Heartbeat's
-     `update`), so no input-timing window changes; or
-  2. Keep the order and pin it: a wiring row that reads `src/client/Controllers` names, sorts them as `init.client.luau` does, and asserts
-     FreezeController starts before InputController, with a one-line comment at both `GameClock.Changed:Connect` sites naming the dependency.
-  Prefer 1 (it survives a rename). Row either way: a model of the two handlers — unanchor-then-release → jump; release-then-unanchor → red
-  (mutation: swap the order / drop the defer).
-
 ### R-153 — minor (found with R-152; parity, sim vs game) — a bot's dive box rides a standing root, 0.8 studs above a human's
 - **Status:** OPEN — **Coder B, claimed 4:04 PM (324feb6).** R-152 is closed (A, 84f1f41: `DiveMath.diveRootY` exists). **The default hash is now
   28586d40** (A's T-092 slice 2 made a passive pre-diver's box live in picks): sweep against **28586d40**, not 325026de. A's MatchSim
