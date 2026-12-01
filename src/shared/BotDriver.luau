@@ -553,8 +553,8 @@ local function stepGround(b: Body, a: Adapter, gPrev: number, g: number)
 		-- R-131 fix 2 (b): a standing attack is braked at its take-off. planAttack's standing plan meets the ball and
 		-- lands at the take-off point (no carry), and its body is driven there "due at goalAt" = chargeFrom; with a
 		-- charge of 0 that is the take-off itself, so it could arrive at full speed and turn into a running jump by
-		-- speed. A charged one is already stopped from chargeFrom (standingCharge).
-		if task.kind == "attack" and not task.running then
+		-- speed. A charged one is already stopped from chargeFrom (standingCharge). T-137: a jump set is a standing jump too.
+		if (task.kind == "attack" or task.kind == "set") and not task.running then
 			b.vel = Vector3.zero
 		end
 		local air = BotDriver.takeOff(

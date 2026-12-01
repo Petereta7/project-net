@@ -591,6 +591,17 @@ local Config = {
 		CallKeep = 1, -- T-096 part 3 TUNE, studs
 		-- the called hitter's earliest contact: this many s before the called point's time (set contact + tempo flight)
 		CallEarly = 0.1, -- T-096 part 3 TUNE, s
+		-- T-137 (human 10:0x PM Nov 30: "the bots should learn how to jump set"): 1 = a bot setter also plans a jump set
+		-- (a standing jump timed so the Set contact is at its apex, the player's own jump / charge / stamina rules) and takes
+		-- it when it scores better than the standing set (BotBrain.jumpSetPick): a higher, earlier contact that keeps
+		-- the set choice's value (or the called tempo), drifts no more than JumpSetDriftSlack further off the setter
+		-- target, leaves JumpSetReserve stamina, and needs no more than JumpSetMaxMove of travel on a pass within
+		-- JumpSetMaxPassOff of the setter target. 0 = standing sets only (off until measured).
+		JumpSet = 0, -- T-137 TUNE (0 / 1)
+		JumpSetMaxPassOff = 6, -- T-137 TUNE, studs: the standing contact this far from the setter target or more = no jump set
+		JumpSetMaxMove = 8, -- T-137 TUNE, studs: the setter's flat travel to the jump spot
+		JumpSetReserve = 30, -- T-137 TUNE, stamina left after the jump (+ charge) and the set
+		JumpSetDriftSlack = 2, -- T-137 TUNE, studs: a jump contact may be this much further off the setter target
 		BlockerCost = 0.6, -- T-083 TUNE
 		OutOfSystemBonus = 0.5, -- T-083 TUNE, high outside set value bonus after a bad pass
 		StillpointMargin = 0.25, -- T-083 TUNE, s: use Stillpoint (if ready) when the best open cell's margin is below this

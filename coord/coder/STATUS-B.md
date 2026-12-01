@@ -843,3 +843,53 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Studio:** owed (lane A, with part 1): hold C, each third, a bot setter delivers Quick / Medium / High to the caller while he moves
   along the net; the "Called X → Y" note on a bad pass.
 - **Next:** T-137 (bot jump sets, shares this setter path), then check bots use T-132's spots when it lands.
+
+### T-137 — DONE (Coder B)
+- **What:** the bot setter plans a **jump set** next to its standing set and takes it when it scores better; behind `Bot.JumpSet`
+  (TuneList, Config default **0**: it did not win the phase standard, below).
+  - `BotBrain.jumpSetCandidates` (pure): for each charge 0 / 0.5 / 1 (the player's standing `launchVy`, no special powers) the falling
+    pass's time at the jumping set box's centre (`descendingAt`: our side, after the reaction), spot under the ball (net wall body
+    clear), take-off `jumpAt = t - 0.03 - apexTime` so the **apex is the set press** (the ball is in the box then → the Set fires at
+    the apex), charge start `jumpAt - charge × Jump.ChargeTime`; kept only if the setter gets there by then (`reachW`, its reaction
+    in), moves ≤ `Bot.JumpSetMaxMove` (8) and keeps `Bot.JumpSetReserve` (30) stamina after jump + charge + set. A pass too low has none.
+  - `BotBrain.jumpSetPick` (pure, rule 1): stand unless the pass is within `Bot.JumpSetMaxPassOff` (6) of the setter target; a jump
+    wins when it contacts earlier **and** higher, keeps the set choice's value (`BotTeam.setValue` of chooseSet's pick; a call ranks
+    100 + its tempo's rank, so a slower fall-back never beats the called tempo) and drifts ≤ `Bot.JumpSetDriftSlack` (2) further off
+    the setter target; highest passing jump first.
+  - `assign` touch 2: one `plannedSet(t, p, jump?)` (call, else chooseSet) for the stand and every jump (setContact rides the jump's
+    root: `BotBrain.setContact(..., jump)`); the audit records only the set taken (`setplan.jump` = the charge). Never for a human
+    setter or out of system. `BotBrain.jumpSetTask`: goal = the spot before the charge, `jumpAt` / `jumpCharge`, standing,
+    `jumpSet = true`; the backup / hitter timing use the jump's contact. Draws no extra rng.
+  - `BotDriver`: a jump set's take-off is braked like a standing attack's (no carry); the same path for MatchSim and BotService.
+    MatchSim `setcontact` gains `jumpSet` (nil when standing).
+  - Measured first (seed 8500): on a pass **on target** the jump contact is 5–7 studs upstream of the setter target (standing ~1),
+    so the drift rule keeps standing sets; jump sets come from tight / high passes, where the jump contact is the closer one. That is
+    the spec's "tight high pass → jump".
+- **Rows** (`tests/JumpSet.spec.luau`, 7): pick table (16 rows: tight high → jump; no candidate; highest passing; pass off at / just
+  inside the max; drift over / at the slack; lower value; no set from the jump; nothing standing either; slower / kept called tempo;
+  later; lower); candidates on built passes both sides (3 charges, ball at the box centre, falling, apex = press, spot under the ball,
+  cost; low pass / far / tired by 0.01 / tap only at the reserve / going over the net = our side only / gone over / no time);
+  assign on captured 6v6 worlds (seed 8402, 12 rallies) at SetByTempo 0 and 1: **JumpSet 0 = the captured plan field by field**;
+  JumpSet 1 with the pass 3.5 studs tighter: 13 / 19 and 11 / 18 jump set (good passes: 1 and 3), every jump task consistent
+  (charge, standing, press at the apex, spot, on it before the charge), tempo sets from the jump pass the hitter's point
+  **worst 0.0000 studs** (11 checked; ≤ 0.5), and tired / far / human / low pass stand; driver: contact at the apex **± one frame at
+  30 / 60 / 144 fps** (both sides, all 3 charges), root at the apex height, ball in the set box at the apex, take-off at the plan with
+  the planned charge; a setter still sprinting at take-off jumps standing (no carry); MatchSim seed 8500 30 rallies flag 1: 4 jump
+  sets of 64, highest contact jump 15.40 vs stand 6.04, no invariant failure.
+  - **Mutations (each fails its rows):** no drift rule, no stamina reserve, apex at t (not the press), setContact ignoring the jump,
+    a human setter jumping, no move cap, no pass-off rule, no driver brake for sets.
+- **Measure:**
+  - flag 0: `sim_sweep --matches 8 --seed0 8500 --phases 4 --same .cache/sweeps/s2/off0` → **IDENTICAL**, 32 sets (Config hash only);
+    the 60 × 4 default arm's phase 0 = **04d098c6** (the default hash). After that only stylua, one type annotation and the
+    `setplan.jump` field (nil when standing) changed.
+  - flag 1 vs default, 60 seeds × set × 4 phases, paired (`--against`): side-out 59.7 → 60.2 (+0.4, CI −0.5..1.4), first-ball
+    side-out 48.0 → 48.7 (+0.7, CI −0.3..1.8), dig 37.3 → 36.8 (−0.5, CI −1.3..0.2), kill 46.9 → 47.5 (+0.6, CI −0.2..1.4), pass
+    quality 0.839 → 0.826 (−0.013 *; that metric is the **set contact's** distance from the setter target, so it reads the upstream
+    jump contact, not worse passes); **0 invariant failures**, 0 rejected touches. Jump-set share ~5–7 % of sets (seed 8500: 7 / 100
+    in a set, 4 / 64 in 30 rallies), contacts 12.6–15.4 studs vs ~6.0 standing.
+  - **No win (no CI excludes 0 on side-out / kill), so `Bot.JumpSet` stays 0** per spec 2. Bots pass on target, so jump sets are
+    rare in bot play; the value is on tight passes (a player's). Flipping it is the Architect's / human's call.
+- **Checks:** `lune run tools/check_all` → PASS all 5 (233 s; full 199 of 199 specs; 2080 passed + 101 cached = 2181; fingerprint
+  13bc04832b22). rojo build ✓.
+- **Studio:** owed (lane A): a bot jump set (flag 1, tight pass) looks like a player's jump set (jump, Set in the air at the apex).
+- **Next:** check bots use T-132's spots when it lands; T-096 part 3 step 3 (A-108 (b) pin slide) per the 10:15 PM order line.

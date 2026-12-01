@@ -280,6 +280,8 @@ export type Task = {
 	-- T-136 part 2: a set task made on a player's call (BotBrain.callSet): the called / used tempo, the "Called X → Y"
 	-- note, the planned contact the tracking re-aims from (BotBrain.trackCall). nil = no call.
 	call: SetCall.Info?,
+	-- T-137: a jump set (BotBrain.jumpSetTask): the Set task also takes off (jumpAt / jumpCharge, standing). nil = standing.
+	jumpSet: boolean?,
 }
 
 -- A-054: a hitter's committed aim: the target cell (nil = no open cell -> spikeAim's `aim`), the yaw error drawn with
@@ -1247,12 +1249,15 @@ end
 -- the Set fires when the falling ball first enters its set box (Zone multiplier 1), or at the press (tS - 0.03) if
 -- the ball is already inside then. Measured without this: every tempo set left ~1.37 studs above the plan's `p` and
 -- passed that far over the hitter's point. Returns the contact time and point (`tS`, `p` when the box is never met).
+-- T-137: `jump` = a jump set's take-off (`at`, launch `vy0`): the root rides the jump (BotBrain.rise) from then on.
+export type SetJump = { at: number, vy0: number }
 function BotBrain.setContact(
 	traj: Trajectory.Trajectory,
 	from: number,
 	tS: number,
 	p: Vector3,
-	facing: Vector3
+	facing: Vector3,
+	jump: SetJump?
 ): (number, Vector3)
 	local f = TouchMath.flatUnit(facing) or Vector3.xAxis
 	local rootPos = Vector3.new(p.X, BotBrain.STANDING_Y, p.Z)
@@ -1265,6 +1270,11 @@ function BotBrain.setContact(
 	while t < tS do
 		local t1 = math.min(t + step, tS)
 		local cur = Trajectory.positionAt(traj, t1)
+		if jump then
+			local up = if t1 > jump.at then BotBrain.rise(jump.vy0, t1 - jump.at) else 0
+			local rp = Vector3.new(p.X, BotBrain.STANDING_Y + up, p.Z)
+			root = CFrame.lookAt(rp, rp + f)
+		end
 		local frac = TouchMath.setSweepFraction(prev, cur, root, 1, 0)
 		if frac then
 			local te = math.max(t + (t1 - t) * frac, press)
@@ -1354,7 +1364,8 @@ function BotBrain.callSet(
 	mine: { BotView },
 	setter: BotView,
 	t: number,
-	p: Vector3
+	p: Vector3,
+	jump: SetJump?
 ): (Vector3?, number?, TempoPlan?, SetCall.Info?)
 	local c = w.call
 	if c == nil or c.caller == setter.id or not SetCall.valid(c.tempo) then
@@ -1370,7 +1381,7 @@ function BotBrain.callSet(
 		return nil, nil, nil, nil -- team-private: a call is only ever planned by the caller's own team
 	end
 	local target = SetCall.target(setter.side, caller.pos, c.tempo)
-	local tc, contact = BotBrain.setContact(w.traj, w.now, t, p, flat(target) - flat(p))
+	local tc, contact = BotBrain.setContact(w.traj, w.now, t, p, flat(target) - flat(p), jump)
 	local power = BotBrain.setPower(setter, tc)
 	for _, tempo in SetCall.order(c.tempo) do
 		local plan = BotBrain.tempoTarget(contact, target, tempo, power)
@@ -3474,8 +3485,9 @@ local function chooseSet(
 	setter: BotView,
 	t: number,
 	p: Vector3,
-	outOfSystem: boolean
-): (Vector3?, number?, TempoPlan?)
+	outOfSystem: boolean,
+	jump: SetJump?
+): (Vector3?, number?, TempoPlan?, number?)
 	local side = BotBrain.sideSign(team)
 	local passError = if outOfSystem then math.huge else flatDist(p, BotTeam.setterTarget(side))
 	local options: { BotTeam.SetOption } = {}
@@ -3505,7 +3517,7 @@ local function chooseSet(
 			-- one candidate per tempo (T-096 part 3), or the one legacy set
 			local candidates: { { left: number, plan: TempoPlan? } } = {}
 			if byTempo then
-				local tc, contact = BotBrain.setContact(w.traj, w.now, t, p, flat(point) - flat(p))
+				local tc, contact = BotBrain.setContact(w.traj, w.now, t, p, flat(point) - flat(p), jump)
 				local power = BotBrain.setPower(setter, tc) -- R-148: planned at the power the server builds it at
 				for _, tempo in BotTeam.tempoOrder(opt, passError) do
 					local plan = BotBrain.tempoTarget(contact, point, tempo, power) -- A-116 step 2
@@ -3556,7 +3568,7 @@ local function chooseSet(
 		audit.tempo = if best then best.tempo else nil
 	end
 	if not best then
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	end
 	local plan: TempoPlan? = nil
 	for i, o in options do
@@ -3564,7 +3576,136 @@ local function chooseSet(
 			plan = plans[i]
 		end
 	end
-	return points[best.hitter], best.hitter, plan
+	return points[best.hitter], best.hitter, plan, BotTeam.setValue(best, passError) -- T-137: the choice's value
+end
+
+-- T-137: bot jump sets. -------------------------------------------------------------------------------------------
+
+-- A jump set the setter can make on the pass: a standing jump of `charge` (the player's own launch, BotBrain.launchVy)
+-- from `spot` (under the ball, where the falling ball is at the jumping set box's centre at `t`: `p`) taking off at
+-- `jumpAt`, so the root is at the jump's apex at the set's press (t - 0.03, setTask): the ball is in the box then and
+-- the Set fires at the apex. `chargeFrom` = when the standing charge starts (jumpAt - charge x Jump.ChargeTime;
+-- the body must be on the spot then), `cost` = the stamina the jump + charge + set take.
+export type JumpSetCandidate = {
+	charge: number,
+	vy0: number,
+	jumpAt: number,
+	chargeFrom: number,
+	t: number,
+	p: Vector3,
+	spot: Vector3,
+	move: number,
+	cost: number,
+}
+
+BotBrain.JUMP_SET_CHARGES = { 0, 0.5, 1 }
+
+-- The stamina a jump set of `charge` costs: the jump, its charge and the set (GDD 3.2 / 3.3).
+function BotBrain.jumpSetCost(charge: number): number
+	local st = Config.Stamina
+	return st.JumpCost + st.JumpChargeCost * math.clamp(charge, 0, 1) + st.SetCost
+end
+
+-- Every jump set (BotBrain.JUMP_SET_CHARGES) `setter` can make on `traj` before `untilT`: the ball falls through the
+-- jumping box's centre over its own court after the reaction, the spot keeps the net wall's body clear, the setter
+-- gets there (BotBrain.motion, with its reaction) by chargeFrom, its move is within Bot.JumpSetMaxMove and the jump +
+-- set leave Bot.JumpSetReserve stamina. Highest contact first. A pass too low for a jump has none.
+function BotBrain.jumpSetCandidates(
+	w: World,
+	setter: BotView,
+	traj: Trajectory.Trajectory,
+	untilT: number,
+	side: number
+): { JumpSetCandidate }
+	local out: { JumpSetCandidate } = {}
+	local boxUp = Tune.get("Set.BoxUp")
+	local chargeTime = Tune.get("Jump.ChargeTime")
+	for i = #BotBrain.JUMP_SET_CHARGES, 1, -1 do
+		local charge = BotBrain.JUMP_SET_CHARGES[i]
+		local cost = BotBrain.jumpSetCost(charge)
+		if setter.stamina - cost < Tune.get("Bot.JumpSetReserve") then
+			continue
+		end
+		local vy0 = BotBrain.launchVy(charge, false)
+		local ta = BotBrain.apexTime(vy0)
+		local y = BotBrain.STANDING_Y + BotBrain.rise(vy0, ta) + boxUp
+		local t, p = descendingAt(traj, y, w.now, untilT, side)
+		if t == nil or p == nil then
+			continue
+		end
+		local spot = Vector3.new(p.X, BotBrain.STANDING_Y, p.Z)
+		if spot.X * side < BotBrain.NET_CLEAR then
+			continue
+		end
+		local move = flatDist(setter.pos, spot)
+		local jumpAt = t - 0.03 - ta
+		local chargeFrom = jumpAt - charge * chargeTime
+		if move > Tune.get("Bot.JumpSetMaxMove") or not reachW(w, setter, spot, chargeFrom - 0.05) then
+			continue
+		end
+		table.insert(out, {
+			charge = charge,
+			vy0 = vy0,
+			jumpAt = jumpAt,
+			chargeFrom = chargeFrom,
+			t = t,
+			p = p,
+			spot = spot,
+			move = move,
+			cost = cost,
+		})
+	end
+	return out
+end
+
+-- One set the setter could make, as jumpSetPick scores it: contact time `t` and height `y`, `drift` = the contact's
+-- flat distance off the setter target, `value` = the set choice's value there (BotTeam.setValue of the chosen option;
+-- a called set: the called tempo's rank, nil = nothing reachable), `passOff` = the standing contact off the setter
+-- target (math.huge out of system), `jump` = a jump candidate (nil = the standing set).
+export type SetPick = {
+	t: number,
+	y: number,
+	drift: number,
+	value: number?,
+	passOff: number,
+	jump: JumpSetCandidate?,
+}
+
+-- T-137 rule 1: the better of the standing set `stand` and the jump sets `jumps` (highest contact first): a jump set is
+-- taken only on a pass within Bot.JumpSetMaxPassOff of the setter target, when it contacts earlier and higher than
+-- the standing set, keeps the choice's value (a reachable called tempo at least as good; nothing lost when the stand
+-- has none), and drifts at most Bot.JumpSetDriftSlack further off the setter target. The stamina / move / low-pass
+-- limits are jumpSetCandidates'. Among those that pass, the highest contact. Returns the pick (`stand` when none).
+function BotBrain.jumpSetPick(stand: SetPick, jumps: { SetPick }): SetPick
+	if stand.passOff >= Tune.get("Bot.JumpSetMaxPassOff") then
+		return stand
+	end
+	local best = stand
+	for _, j in jumps do
+		local keeps = stand.value == nil or (j.value ~= nil and j.value >= (stand.value :: number) - 1e-9)
+		if
+			j.jump ~= nil
+			and keeps
+			and j.t < stand.t
+			and j.y > stand.y
+			and j.drift <= stand.drift + Tune.get("Bot.JumpSetDriftSlack")
+			and j.y > best.y
+		then
+			best = j
+		end
+	end
+	return best
+end
+
+-- A Set task becomes a jump set: on `spot` before the charge starts, a standing jump of the candidate's charge at its
+-- take-off (BotDriver brakes it there, as a standing attack), the press stays the set's.
+function BotBrain.jumpSetTask(task: Task, c: JumpSetCandidate)
+	task.goal = c.spot
+	task.goalAt = math.min(task.goalAt, c.chargeFrom - 0.05)
+	task.jumpAt = c.jumpAt
+	task.jumpCharge = c.charge
+	task.running = false
+	task.jumpSet = true
 end
 
 -- Whether a task holds the bump stance at game time `g`: a receive press (receive / free ball / T-090 backup) from its
@@ -4108,21 +4249,83 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 			end
 			if who then
 				local setter = who :: BotView
-				local spot, hitter, tempoPlan
-				local callInfo: SetCall.Info? = nil
-				if w.call and not setter.human then
-					spot, hitter, tempoPlan, callInfo = BotBrain.callSet(w, mine, setter, tS, pS)
+				-- the set from contact (t, p) (a jump set's take-off `jump`): the call, else the team's choice, and its
+				-- value for BotBrain.jumpSetPick (a reachable call ranks above every choice: 100 + its tempo's rank)
+				local function plannedSet(
+					t: number,
+					p: Vector3,
+					jump: SetJump?
+				): (Vector3?, number?, TempoPlan?, SetCall.Info?, number?)
+					local spot, hitter, tempoPlan
+					local value: number? = nil
+					local callInfo: SetCall.Info? = nil
+					if w.call and not setter.human then
+						spot, hitter, tempoPlan, callInfo = BotBrain.callSet(w, mine, setter, t, p, jump)
+						if spot and callInfo then
+							local order = SetCall.order(callInfo.called)
+							value = 100 + #order - (table.find(order, callInfo.tempo) or #order)
+						end
+					end
+					if spot == nil and six then
+						spot, hitter, tempoPlan, value =
+							chooseSet(w, team, mine, setter, t, p, outOfSystem, jump)
+					end
+					return spot, hitter, tempoPlan, callInfo, value
 				end
-				if spot == nil and six then
-					spot, hitter, tempoPlan = chooseSet(w, team, mine, setter, tS, pS, outOfSystem)
+				local spot, hitter, tempoPlan, callInfo, setValue = plannedSet(tS, pS, nil)
+				-- T-137: a jump set when it scores better (Bot.JumpSet; never out of system or for a human)
+				local jumpSet: JumpSetCandidate? = nil
+				if Tune.get("Bot.JumpSet") >= 0.5 and not setter.human and not outOfSystem then
+					local jumps = BotBrain.jumpSetCandidates(w, setter, traj, untilT, side)
+					if #jumps > 0 then
+						local target = BotTeam.setterTarget(side)
+						local stand: SetPick = {
+							t = tS,
+							y = pS.Y,
+							drift = flatDist(pS, target),
+							value = setValue,
+							passOff = flatDist(pS, target),
+						}
+						local audit = w.setAudit
+						w.setAudit = nil -- the audit records the set taken (re-planned below for a jump)
+						local picks: { SetPick } = {}
+						for _, c in jumps do
+							local _, _, _, _, v = plannedSet(c.t, c.p, { at = c.jumpAt, vy0 = c.vy0 })
+							table.insert(picks, {
+								t = c.t,
+								y = c.p.Y,
+								drift = flatDist(c.p, target),
+								value = v,
+								passOff = stand.passOff,
+								jump = c,
+							})
+						end
+						w.setAudit = audit
+						local best = BotBrain.jumpSetPick(stand, picks)
+						if best.jump then
+							local c = best.jump :: JumpSetCandidate
+							jumpSet = c
+							spot, hitter, tempoPlan, callInfo, setValue =
+								plannedSet(c.t, c.p, { at = c.jumpAt, vy0 = c.vy0 })
+							if audit then
+								audit.jump = c.charge
+							end
+						end
+					end
 				end
 				if not spot then
 					spot, hitter = attackSpot(if n > 1 then setter.id else nil)
 				end
 				local point = spot :: Vector3
-				local own = setTask(w, setter, tS, pS, point, tempoPlan)
+				local own = if jumpSet
+					then setTask(w, setter, jumpSet.t, jumpSet.p, point, tempoPlan)
+					else setTask(w, setter, tS, pS, point, tempoPlan)
+				if jumpSet then
+					BotBrain.jumpSetTask(own, jumpSet)
+				end
 				own.call = callInfo
 				tasks[setter.id] = own
+				local tSet = if jumpSet then jumpSet.t else tS -- T-137: the set's own contact
 				local slack = tS - 0.1 - w.now - arrival(w, setter, pS)
 				local off = if outOfSystem then math.huge else flatDist(pS, BotTeam.setterTarget(side))
 				if six and BotBrain.backupWorth(slack, off, setter.human == true) then
@@ -4135,7 +4338,7 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 						)
 					end
 					-- R-074 item 2: never the hitter, nor anyone with an approach this play.
-					backup(w, candidates, bbids, {}, setter.id, tS, own, point, tasks, true, function(x)
+					backup(w, candidates, bbids, {}, setter.id, tSet, own, point, tasks, true, function(x)
 						return x.id == hitter or BotTeam.attackOption(x.role, positionOf(x)) ~= nil
 					end)
 				end
@@ -4176,8 +4379,8 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 							-- T-096 part 3: at the approach spot Bot.HitterReady before a tempo set arrives (a quick
 							-- leaves no 0.3 s after the set)
 							goalAt = if tempoPlan
-								then math.min(tS + 0.3, tS + tempoPlan.flight - Config.Bot.HitterReady)
-								else tS + 0.3,
+								then math.min(tSet + 0.3, tSet + tempoPlan.flight - Config.Bot.HitterReady)
+								else tSet + 0.3,
 							facing = BotBrain.netFacing(side),
 						}
 					end

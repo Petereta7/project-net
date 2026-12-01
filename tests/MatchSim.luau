@@ -1182,6 +1182,7 @@ local function serverSet(sim: Sim, b: Bot, t: number, gPrev: number): string
 			tempo = task.tempo,
 			setCharge = task.setCharge,
 			setTarget = task.setTarget,
+			jumpSet = task.jumpSet, -- T-137: a jump set (nil = standing)
 		})
 	end
 	return commit(sim, b, traj, "Set", "Set")
@@ -2301,6 +2302,7 @@ local function planAdapterOf(sim: Sim): BotDriver.PlanAdapter
 					option = sa.option,
 					hitter = sa.hitter,
 					tempo = sa.tempo, -- T-096 part 3
+					jump = sa.jump, -- T-137: the jump set's charge (nil = standing)
 				})
 			end
 			local audit = w.blockAudit
