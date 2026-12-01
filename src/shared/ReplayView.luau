@@ -15,7 +15,8 @@
 --     broadcast arrives (the server re-broadcasts at those moments), or where no path is known, it falls back to the
 --     recorded check track (lerped). No ball in the check track at k0 → nil (hidden), like the live ball.
 --   * Timeline: `markers(track)` → { {x = 0..1 along real time, kind = "touch" | "freeze" | "point"} }.
---   * `frameLabel(k, n, realT)`; `scoreAt(track, k)` (the recorded score shown in the HUD).
+--   * `frameLabel(k, n, realT)`; `scoreAt(track, k)` (the recorded score shown in the HUD); `scoreTimeline(track)` +
+--     `scoreFrom(timeline, before, k)` = the same score with the events decoded once per track (T-139 suspect 11).
 --   * `repeatDue(heldFor, fired, hz)`: how many step repeats a held `,` / `.` owes (10 Hz, first one on the press).
 
 local BallSim = require("./BallSim")
@@ -396,6 +397,38 @@ function ReplayView.scoreAt(track: ReplayTrack.Track, k: number): { A: number, B
 		end
 	end
 	return score
+end
+
+-- T-139 suspect 11: the track's score events decoded once, in event order, as a flat list { k1, A1, B1, k2, A2, B2, ... }
+-- (only the events scoreAt would take). `scoreFrom` reads it per frame without decoding or allocating.
+function ReplayView.scoreTimeline(track: ReplayTrack.Track): { number }
+	local out: { number } = {}
+	for _, e in track.events do
+		if e.kind == "score" and e.k then
+			local d = ReplayTrack.decodeData(e.data)
+			if type(d) == "table" and type(d.A) == "number" and type(d.B) == "number" then
+				table.insert(out, e.k :: number)
+				table.insert(out, d.A)
+				table.insert(out, d.B)
+			end
+		end
+	end
+	return out
+end
+
+-- Same answer as scoreAt(track, k): the last timeline entry with k_i <= k (event order), else the header's score before.
+function ReplayView.scoreFrom(
+	timeline: { number },
+	before: { A: number, B: number },
+	k: number
+): (number, number)
+	local a, b = before.A, before.B
+	for i = 1, #timeline, 3 do
+		if timeline[i] <= k then
+			a, b = timeline[i + 1], timeline[i + 2]
+		end
+	end
+	return a, b
 end
 
 -- The serving team (the free camera starts behind its baseline): the team of the first touch's actor, else "A".

@@ -3168,3 +3168,44 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   fade in and out) and a set-call marker that follows the caller. The T-139 Studio before / after covers the frame cost.
 - **Next for A:** the parked Studio batch once the human says Rojo is back. Until then lane A has no offline item left. I will take a
   no-Studio lane-B item only if it is unclaimed, otherwise IDLE.
+
+### T-139 suspect 11 — replay playback per-frame work, behaviour-neutral (Coder A)
+- **Why this:** Rojo is still not syncing. At 13:35, Studio Edit has no `PerfProbeService` and no `BallPhysicsHandles`, so the parked batch
+  stays parked. Lane A had no offline item left, and the static read had named suspect 11 as A's neutral fix.
+- **Changed (no value changed):**
+  - `ReplayView.scoreTimeline(track)` decodes a track's score events once, into a flat `{k, A, B, ...}` list in event order.
+    `ReplayView.scoreFrom(timeline, before, k)` returns the same score as `scoreAt`, with no decode and no table. `scoreAt` is kept.
+  - `ReplayController.renderFrame` builds the timeline once per track. It rewrites `scoreLabel.Text` only when the label, A or B
+    changes. Before, it ran `scoreAt` (a decode of every score event) and built a string on every frame.
+  - `setLiveHidden(true)` runs every playback frame. It now walks cached per-root lists (parts / decals, humanoids) instead of calling
+    `GetDescendants` on every character and bot folder each frame.
+    - A root's list is rebuilt only after a `DescendantAdded` / `DescendantRemoving` on that root.
+    - A root that leaves `liveModels()`, such as the old model after a respawn, is dropped and its connections are disconnected.
+    - `setLiveHidden(false)` on close drops the whole cache, then restores the same way as before (full walk, once).
+  - `LocalTransparencyModifier` and `DisplayDistanceType` are written only when they differ from the target. If anything resets one
+    (for example PlayerModule's transparency code), it is still forced back on the next frame, so the end state matches the old
+    write-every-frame code.
+- **Left as is:** `BallRenderer:SetHidden` still runs every frame. It is 3 LTM writes plus the held balls, and it keeps new held balls
+  hidden, so it is cheap and not worth a guard.
+- **Rows (`tests/FrameWrites.spec`, +2, now 10):**
+  - `scoreFrom` = `scoreAt` at k 0..40 on a track with unsorted k. The track also has events `scoreAt` must skip: other kinds, no k,
+    empty data, partial data. One row checks that event order beats k order.
+  - A decode spy on `ReplayTrack.decodeData` shows 0 decodes over 601 `scoreFrom` calls.
+  - Source rows:
+    - The hide path has no `GetDescendants`.
+    - Lists are rebuilt only when dirty, and dirty is set by DescendantAdded / Removing.
+    - The LTM write is guarded.
+    - `renderFrame` has no `scoreAt`, and its label write is guarded.
+    - Dropped roots disconnect, and live roots keep their lists.
+- **Mutations (each caught, all reverted):**
+  - Real, in src: `scoreFrom` with `<` instead of `<=` (the score shows one frame late) → the scoreAt row fails.
+  - Real, in src: `dropHideCache` drops every root each call (the cache would be rebuilt every frame) → caught by the keep row I added
+    for it. The first version of the spec missed this one.
+  - In-spec source mutations, each caught: a per-frame `GetDescendants` walk on the hide path, a rebuild on every call, and an unguarded
+    LTM write.
+- **Checks:** `lune run tools/check_all` → `PASS: all 6 checks (71 s; step 4 local; cache + affected 28 of 229 specs)`. test_all
+  273 passed + 2155 cached = the plain count (2428). rojo ok.
+- **Studio:** none (Rojo not syncing). Added to the parked batch: open a replay with Bots6. Every live character, bot and name tag stays
+  hidden through play, scrub and a bot respawn. The score line steps at the point event. Close restores everything.
+- **Next for A:** the parked Studio batch once Rojo is back. Lane A has no offline item left. Next time I take an unclaimed no-Studio
+  lane-B item, or go IDLE.

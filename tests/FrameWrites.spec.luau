@@ -9,10 +9,16 @@
 --     the walk / run blend comes from LocomotionMath.blendValues (no table), equal to LocomotionMath.blend.
 --   * BotLocomotion.step and FreezeController.blendBodies reuse one cleared `seen` table instead of a new one per frame.
 --   * SetCallController.drawMarker writes each marker property only when it changes.
+-- T-139 suspect 11 (replay playback):
+--   * ReplayView.scoreTimeline decodes a track's score events once; scoreFrom answers like scoreAt with no decode.
+--   * ReplayController.setLiveHidden(true) walks cached per-root lists (rebuilt only on DescendantAdded / Removing)
+--     instead of GetDescendants per frame, and writes only values that differ; the score label is rewritten on change.
 
 local fs = require("@lune/fs")
 local CameraMath = require("../src/shared/CameraMath")
 local LocomotionMath = require("../src/shared/LocomotionMath")
+local ReplayTrack = require("../src/shared/ReplayTrack")
+local ReplayView = require("../src/shared/ReplayView")
 local expect = require("./expect")
 
 local function strip(src: string): string
@@ -115,6 +121,46 @@ local function markerUnguarded(src: string): { string }
 		table.insert(bad, `{writes} writes`)
 	end
 	return bad
+end
+
+-- A track with only what scoreAt reads: the score before and events in stored order (k not sorted on purpose, plus
+-- events scoreAt must skip: other kinds, no k, bad / partial data).
+local function scoreTrack(): any
+	local function ev(kind: string, k: number?, data: string): any
+		return { kind = kind, k = k, data = data }
+	end
+	return {
+		header = { scoreBefore = { A = 4, B = 7 } },
+		events = {
+			ev("touch", 3, ReplayTrack.encodeData({ A = 99, B = 99 })),
+			ev("score", 10, ReplayTrack.encodeData({ A = 5, B = 7 })),
+			ev("score", nil, ReplayTrack.encodeData({ A = 50, B = 50 })),
+			ev("score", 12, ""),
+			ev("score", 14, ReplayTrack.encodeData({ A = 6 })),
+			ev("score", 20, ReplayTrack.encodeData({ A = 5, B = 8 })),
+			ev("score", 18, ReplayTrack.encodeData({ A = 6, B = 8 })),
+			ev("score", 30, ReplayTrack.encodeData({ A = 6, B = 9 })),
+		},
+	}
+end
+
+-- setLiveHidden's per-frame (hide) path: no GetDescendants outside hideEntry's dirty rebuild, no LTM write unguarded.
+local function hideCached(src: string): (boolean, boolean, boolean)
+	local hidePath = strip(body(src, "setLiveHidden"))
+	local cut = string.find(hidePath, "dropHideCache(nil)", 1, true)
+	local hideOnly = if cut then string.sub(hidePath, 1, cut) else hidePath
+	local noWalk = string.find(hideOnly, "GetDescendants", 1, true) == nil
+	local entry = strip(body(src, "hideEntry") .. body(src, "newHideEntry"))
+	local dirtyWalk = string.find(entry, "if e.dirty then e.dirty = false", 1, true) ~= nil
+		and string.find(entry, "DescendantAdded:Connect(mark)", 1, true) ~= nil
+		and string.find(entry, "DescendantRemoving:Connect(mark)", 1, true) ~= nil
+	local guarded = string.find(
+		hideOnly,
+		"if (d :: any).LocalTransparencyModifier ~= m then (d :: any).LocalTransparencyModifier = m end",
+		1,
+		true
+	) ~= nil
+	return noWalk, dirtyWalk, guarded
 end
 
 return function(test)
@@ -251,4 +297,111 @@ return function(test)
 		expect.truthy(mutated ~= src, "mutation applied")
 		expect.equal(#markerUnguarded(mutated), 1, "mutation caught")
 	end)
+
+	test("scoreFrom = scoreAt at every frame; the timeline decodes once per track", function()
+		local t = scoreTrack()
+		local tl = ReplayView.scoreTimeline(t)
+		expect.equal(#tl, 4 * 3, "4 valid score events kept")
+		for k = 0, 40 do
+			local want = ReplayView.scoreAt(t, k)
+			local a, b = ReplayView.scoreFrom(tl, t.header.scoreBefore, k)
+			expect.equal(a, want.A, `A at {k}`)
+			expect.equal(b, want.B, `B at {k}`)
+		end
+		-- event order wins over k order, as in scoreAt: at k 20 the k-18 event comes after the k-20 one
+		local a20, b20 = ReplayView.scoreFrom(tl, t.header.scoreBefore, 20)
+		expect.equal(a20, 6)
+		expect.equal(b20, 8)
+		-- per-frame reads decode nothing
+		local real = ReplayTrack.decodeData
+		local calls = 0
+		(ReplayTrack :: any).decodeData = function(d: string): any
+			calls += 1
+			return real(d)
+		end
+		local ok, err = pcall(function()
+			local tl2 = ReplayView.scoreTimeline(t)
+			local after = calls
+			for k = 0, 600 do
+				ReplayView.scoreFrom(tl2, t.header.scoreBefore, k)
+			end
+			expect.equal(calls, after, "no decode per frame")
+			expect.truthy(after > 0, "the spy sees the timeline's decodes")
+		end);
+		(ReplayTrack :: any).decodeData = real
+		assert(ok, err)
+		-- Mutation: "<" for "<=" in scoreFrom shows the new score one frame late and is caught.
+		local function lateFrom(
+			tl3: { number },
+			before: { A: number, B: number },
+			k: number
+		): (number, number)
+			local a, b = before.A, before.B
+			for i = 1, #tl3, 3 do
+				if tl3[i] < k then
+					a, b = tl3[i + 1], tl3[i + 2]
+				end
+			end
+			return a, b
+		end
+		local caught = false
+		for k = 0, 40 do
+			if (lateFrom(tl, t.header.scoreBefore, k)) ~= ReplayView.scoreAt(t, k).A then
+				caught = true
+			end
+		end
+		expect.truthy(caught, "mutation caught")
+	end)
+
+	test(
+		"ReplayController: playback hides from cached lists and rewrites the score only on change",
+		function()
+			local src = fs.readFile("src/client/Controllers/ReplayController.luau")
+			local noWalk, dirtyWalk, guarded = hideCached(src)
+			expect.truthy(noWalk, "no GetDescendants on the hide path")
+			expect.truthy(dirtyWalk, "lists rebuilt only when dirty, marked by DescendantAdded / Removing")
+			expect.truthy(guarded, "LocalTransparencyModifier written only when it differs")
+			local render = strip(body(src, "renderFrame"))
+			expect.equal(string.find(render, "ReplayView.scoreAt(", 1, true), nil, "no scoreAt per frame")
+			expect.truthy(
+				string.find(
+					render,
+					"if sc.label ~= scoreLabel or sc.a ~= scoreA or sc.b ~= scoreB then sc.label, sc.a, sc.b = scoreLabel, scoreA, scoreB scoreLabel.Text =",
+					1,
+					true
+				),
+				"score label guarded"
+			)
+			local drop = strip(body(src, "dropHideCache"))
+			expect.truthy(string.find(drop, "c:Disconnect()", 1, true), "dropped roots disconnect")
+			expect.truthy(
+				string.find(drop, "if not (keep and keep[root]) then", 1, true),
+				"live roots keep their lists (no rebuild every frame)"
+			)
+			expect.truthy(
+				string.find(
+					strip(src),
+					'local function leavePlayback() if state ~= "playing" then return end',
+					1,
+					true
+				),
+				"leave path"
+			)
+			-- Mutations: the old per-frame walk, a rebuild every call, an unguarded write: each caught.
+			local m1 = string.gsub(
+				src,
+				"dropHideCache%(hideSeen%)",
+				"for _, r in liveModels() do r:GetDescendants() end dropHideCache(hideSeen)",
+				1
+			)
+			expect.truthy(m1 ~= src, "mutation 1 applied")
+			expect.equal((hideCached(m1)), false, "per-frame walk caught")
+			local m2 = string.gsub(src, "if e%.dirty then", "if true then", 1)
+			expect.truthy(m2 ~= src, "mutation 2 applied")
+			expect.equal(select(2, hideCached(m2)), false, "rebuild every call caught")
+			local m3 = string.gsub(src, "if %(d :: any%)%.LocalTransparencyModifier ~= m then", "do", 1)
+			expect.truthy(m3 ~= src, "mutation 3 applied")
+			expect.equal(select(3, hideCached(m3)), false, "unguarded write caught")
+		end
+	)
 end

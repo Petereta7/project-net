@@ -130,6 +130,9 @@ local playhead: Frame
 local markerHolder: Frame
 local progressBar: Frame
 local progressFill: Frame
+-- T-139 suspect 11: the score line's per-track timeline and what the label shows now.
+local scoreShown: { track: ReplayTrack.Track?, timeline: { number }, label: TextLabel?, a: number?, b: number? } =
+	{ timeline = {} }
 
 -- Requests ----------------------------------------------------------------------------------------------------------
 
@@ -162,9 +165,85 @@ local function liveModels(): { Instance }
 	return out
 end
 
+-- T-139 suspect 11: per live root, the parts / decals and humanoids setLiveHidden(true) writes, rebuilt only after the
+-- root's descendants change (DescendantAdded / DescendantRemoving), so playback runs no GetDescendants per frame.
+type HideEntry = {
+	parts: { Instance },
+	humanoids: { Humanoid },
+	dirty: boolean,
+	conns: { RBXScriptConnection },
+}
+local hideCache: { [Instance]: HideEntry } = {}
+local hideSeen: { [Instance]: boolean } = {}
+
+local function newHideEntry(root: Instance): HideEntry
+	local entry: HideEntry = { parts = {}, humanoids = {}, dirty = true, conns = {} }
+	local function mark()
+		entry.dirty = true
+	end
+	table.insert(entry.conns, root.DescendantAdded:Connect(mark))
+	table.insert(entry.conns, root.DescendantRemoving:Connect(mark))
+	hideCache[root] = entry
+	return entry
+end
+
+local function hideEntry(root: Instance): HideEntry
+	local e = hideCache[root] or newHideEntry(root)
+	if e.dirty then
+		e.dirty = false
+		table.clear(e.parts)
+		table.clear(e.humanoids)
+		for _, d in root:GetDescendants() do
+			if d:IsA("BasePart") or d:IsA("Decal") then
+				table.insert(e.parts, d)
+			elseif d:IsA("Humanoid") then
+				table.insert(e.humanoids, d)
+			end
+		end
+	end
+	return e
+end
+
+local function dropHideCache(keep: { [Instance]: boolean }?)
+	for root, e in hideCache do
+		if not (keep and keep[root]) then
+			for _, c in e.conns do
+				c:Disconnect()
+			end
+			hideCache[root] = nil
+		end
+	end
+end
+
 -- hide = true: every live body part / decal invisible locally and name tags off; false: restored.
 local function setLiveHidden(hide: boolean)
 	local m = if hide then 1 else 0
+	if hide then
+		-- cached lists; a write only where the value differs (same end state as writing every part every frame)
+		table.clear(hideSeen)
+		for _, root in liveModels() do
+			hideSeen[root] = true
+			local e = hideEntry(root)
+			for _, d in e.parts do
+				if (d :: any).LocalTransparencyModifier ~= m then
+					(d :: any).LocalTransparencyModifier = m
+				end
+			end
+			for _, h in e.humanoids do
+				if savedDisplay[h] == nil then
+					savedDisplay[h] = h.DisplayDistanceType
+				end
+				if h.DisplayDistanceType ~= Enum.HumanoidDisplayDistanceType.None then
+					h.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+				end
+			end
+		end
+		dropHideCache(hideSeen) -- roots gone since last frame (a respawned character's old model)
+		BallRenderer:SetHidden(hide)
+		ContactFeedback:SetMuted(hide)
+		return
+	end
+	dropHideCache(nil)
 	for _, root in liveModels() do
 		for _, d in root:GetDescendants() do
 			if d:IsA("BasePart") or d:IsA("Decal") then
@@ -357,8 +436,16 @@ local function renderFrame()
 	local speed = string.format("%gx", c.speed)
 	local mode = if ReplayClock.buffering(c) then "buffering" elseif c.playing then "playing" else "paused"
 	hudLabel.Text = `{ReplayView.frameLabel(t, k0, realT)}   {mode} {speed}`
-	local score = ReplayView.scoreAt(t, k0)
-	scoreLabel.Text = `Replay #{t.header.roundId}   A {score.A} - {score.B} B`
+	-- T-139 suspect 11: score events decoded once per track; the label is rewritten only when its text would change
+	local sc = scoreShown
+	if sc.track ~= t then
+		sc.track, sc.timeline, sc.label = t, ReplayView.scoreTimeline(t), nil
+	end
+	local scoreA, scoreB = ReplayView.scoreFrom(sc.timeline, t.header.scoreBefore, k0)
+	if sc.label ~= scoreLabel or sc.a ~= scoreA or sc.b ~= scoreB then
+		sc.label, sc.a, sc.b = scoreLabel, scoreA, scoreB
+		scoreLabel.Text = `Replay #{t.header.roundId}   A {scoreA} - {scoreB} B`
+	end
 	local x = ReplayView.fractionAtReal(t, realT)
 	barFill.Size = UDim2.fromScale(x, 1)
 	barLoaded.Size = UDim2.fromScale(ReplayView.loadedFraction(t), 1)
