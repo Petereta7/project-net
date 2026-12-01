@@ -2729,3 +2729,56 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   handler of ours points to 8 (DataStore writes).
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (99 s; step 4 local; cache + affected 32 of 219 specs)`,
   test_all PASS 318 passed + 2022 cached = 2340; rojo ok. No gameplay value changed and no sim reader changed.
+
+### T-139 offline hot-path bench — server bot planning bursts measured: 36–98 ms frames at a new ball, all in `BotDriver.replan` (Coder A)
+- **Why offline:** Rojo is still not syncing. Studio (Edit) has the old 317-line `Shared.PerfProbe`, only 3 scripts using `PerfProbe.wrap`, and no
+  `HistoryStamp.prePlacement` (B's db8e435). `rojo serve` is listening on 34872 (restarted 8:02 AM), but the Studio plugin is not connected, and
+  MCP can't click a local plugin. Step 2 / 3 Studio runs are still owed (HUMAN.md line already there). So this is step 3's server question,
+  answered offline on the same shared code that BotService runs.
+- **New `tools/perf_bench`** (`lune run tools/perf_bench [seed] [rallies] [team] [--record] [--top=N]`): runs one MatchSim match twice on one seed.
+  - Plain run: only `MatchSim.frame` is timed, so these are the true frame ms.
+  - Wrapped run: every exported function of BotBrain / BotDriver / BotTeam / BotServe / BallSim / BlockResolve / StillpointMath / TouchMath / Rules
+    / MatchLog / AttackProbe is wrapped. Each row gives calls, self ms (callees and the measured wrapper overhead taken off), inclusive mean / p99 /
+    max, and heap growth per call. BotViewOf is skipped (its module table is frozen).
+  - Then the plain run's 10 worst frames, each with its top self-time functions and its outermost entry point.
+  - It **stops with exit 1 unless the wrapped stats equal the plain stats**. They were identical on every run below.
+- **`tests/Loader`:** `LUNE_NO_CODEGEN=1` loads chunks in the interpreter. This is closer to Roblox, since src has no `--!native`. If the variable is
+  unset, nothing changes.
+- **Numbers.** All runs: seed 8500, 20 rallies, 6v6, practice, 9126 frames (152 s of game). The PC may have had other lanes' load during the runs.
+
+  | run | frame p50 | p99 | max | frames > 16.7 ms | frames > 33 ms |
+  |---|---|---|---|---|---|
+  | JIT, plain | 0.071 ms | 8.0 ms | 45 ms | 27 | 11 |
+  | interpreter, plain | 0.096 ms | 8.2 ms | 98 ms | 29 | 26 |
+  | seed 8601 JIT, plain (7854 frames) | 0.073 ms | 7.8 ms | 44 ms | — | — |
+
+  - **Every one of the 10 worst plain frames, on both seeds and in both modes, is `BotDriver.replan`.** Its inclusive time is 52–107 ms wrapped
+    in those frames. Next were `stepBody` at 0.1–0.3 ms and `commitAim` at 0.03 ms. Replan runs `BotBrain.assign` for both teams on every new
+    ball, which is static-read suspect 2.
+  - **Inside it (interpreter):**
+    - `BotBrain.assign`: 196 calls, mean 24 ms, p99 176 ms, max 197 ms. The p99 / max are inflated by the wrapper count (0.64 µs × callee
+      calls).
+    - `planAttackChoice`: mean 24 ms, max 42 ms.
+    - `attackKind`: mean 13 ms, max 24 ms.
+    - The leaves:
+      - `BotTeam.pathMargin`: 6929 calls, about 35 per replan, 0.08 ms each, the biggest self time in the burst frames.
+      - `BotBrain.cut` / `window` / `rise`: about 2 M / 0.9 M / 0.7 M tiny calls, about 10 k per replan.
+    - Heap growth: about 640 KB per `assign` and about 590 KB per `planAttackChoice`.
+  - **Aim commit (suspect 3):** `BotBrain.targets`: 38 calls, mean 18 ms, max 34 ms (interpreter); 10.6 / 17.8 ms on JIT.
+  - **Between bursts the per-frame bot / touch work is small:** p50 under 0.1 ms. The top steady self times are TouchMath `receiveBox`,
+    `segmentHitsBox` and `hitShape` (about 21–26 calls per frame, about 0.01 ms each).
+- **What this means for T-139:**
+  - On the server, about 1 replan in 4 costs more than 2 frames (> 33 ms in the interpreter), and the worst cost about 6 frames. That is one
+    server hitch every ~6 s of play, on the new-ball frame. By step 3's rule (a spike > 30 ms) this is a finding.
+  - In the **live game** it hitches the server: bot bodies and replicated state jump, while the client keeps drawing. It does not freeze the
+    client's whole screen, so it does not explain the human's "whole screen" note on its own.
+  - In **Studio Play Solo**, the server and client share one process, so the same burst *does* freeze the whole screen there.
+  - The client-side suspects (BodyAnimator GC, suspect 1) still need the Studio probe.
+- **Proposed fix (lane B, BotBrain / BotDriver; Architect to file the R):** spread `replan` over frames instead of both teams' full `assign` in
+  one frame. For example: the team whose side the ball is coming to plans first and the other team on the next frame; or `planAttackChoice` runs
+  after the first-touch tasks are out. Or memoize `pathMargin` / `cut` / `window` per (traj, bot) inside one `assign`. Judge it with the
+  `perf_bench` worst-frame table before and after. `--same` must stay IDENTICAL for the pure-caching option, and the frame-split option moves the
+  hash. I did not change BotBrain: it is B's file, and the choice between those options is a design call.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (304 s; step 4 local; cache + affected full)`, test_all PASS 2346
+  passed (the full suite, because the Loader changed); rojo ok. No gameplay value changed and no sim reader changed (wrappers are restored after
+  the run, and the stats were identical).

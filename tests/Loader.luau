@@ -32,9 +32,14 @@
 
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
+local process = require("@lune/process")
 local roblox = require("@lune/roblox") :: any
 
 local Loader = {}
+
+-- T-139: `LUNE_NO_CODEGEN=1` loads every chunk in the interpreter (no native code), the way Roblox runs our modules
+-- (no `--!native` in src). Only tools/perf_bench's interpreter rows use it; the default (unset) is native code, as before.
+local CODEGEN = process.env.LUNE_NO_CODEGEN ~= "1"
 
 local INJECTED =
 	{ "require", "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange", "UDim2", "UDim" }
@@ -158,7 +163,7 @@ function load(key: string): any
 		end
 	end
 	local source = fs.readFile(onDisk(key))
-	local chunk = luau.load(Loader.prefixed(source), { debugName = "@" .. key, codegenEnabled = true })
+	local chunk = luau.load(Loader.prefixed(source), { debugName = "@" .. key, codegenEnabled = CODEGEN })
 	table.insert(loading, key)
 	local ok, result = pcall(
 		chunk,
