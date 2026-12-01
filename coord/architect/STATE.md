@@ -4,12 +4,13 @@
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-136
-- **Next review ID:** R-160
+- **Next review ID:** R-161
 - **Next answer ID:** A-117
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 9:42 PM: **T-130 accepted in code** (C 161ffe6: Stillpoint does NOT bypass blocks, 0 bypasses over the table + mutations). CI red on it from the STATUS-C heading lint (text after "(Coder C)" + "@ (this commit)") → **R-160** blocker for C. C claimed T-131 (sets) at 9:36.
 - 9:21 PM: CI red on 95b5e18 = SetterCall.spec "assign (flag 1)" row (B d628997 rebased onto T-127, captured-match dependence); B fixed it in 0ef6793 at 9:17 (CI running) → no R. Told the human to republish (game code unaffected). A claimed T-134 (B self-toss), B claimed T-096 part 3 step 2.
 - 9:15 PM: coders back (the restarts happened): **T-127 accepted + archived** (C 313ccab block hitbox), **T-128 accepted in code** (A 95b5e18 net wall + no char collision; A ran Studio rows → MCP works), **B d628997 T-096 setter-call rule** (flag 0 bit-identical; behind Bot.SetByTempo). C claimed T-130. Told the human to republish once CI on 95b5e18 is green.
 - 9:07 PM PST Nov 30 scheduled run: reviewed d812a44..1c371c0 — one code commit, A bdd58f9 **R-159** (CI green). Clone detached + shallow

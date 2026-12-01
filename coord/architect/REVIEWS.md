@@ -9,6 +9,13 @@
 > under lag, R-153 / R-157 bot dive root (stands at floor height after a rally-ending dive), R-154 deferred Jump release, R-159 press-dropped line (Owner window open → Space → one `press dropped: Jump by menu:Owner`; close → Space jumps); plus R-038's Pass (lag 0.1 + 2 clients), T-117 part 2's 20 rallies, T-122's owner rows + window captures. Live confirmation still
 > owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
+### R-160 — BLOCKER (red CI on main, 161ffe6 T-130, Coder C) — STATUS-C heading fails the CoordFiles lint
+- **CI:** job `checks`: `FAIL the repo's STATUS-<lane>.md files pass the lint (when present)`. The new heading is
+  `### T-130 — DONE @ (this commit) (Coder C) — Stillpoint does not bypass blocks: …`: the lint wants every heading to **end** with the lane
+  `(Coder C)` (T-123 part 1), and "no sha" (no "@ (this commit)").
+- **Fix:** `### T-130 — DONE (Coder C)` and move the summary into the first bullet. Push; CI green. Small, first thing.
+- **Status:** OPEN — blocker for C.
+
 ### R-156 — BLOCKER (LIVE, human 6:05 PM PST Nov 30, first game on the 6 PM publish ≈ 5e684e2): "it's not letting me jump or dive, just run … or be shift locked"
 - **Symptom:** in the published game the human can run (Roblox's own WASD) but Jump (Space), Dive (Q) and the shift-lock toggle (Left Ctrl) do
   nothing. Asked at 6:07 whether friends have it too and which workaround fixes it (Owner window open/close · M twice · Esc twice · click in chat

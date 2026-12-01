@@ -1453,7 +1453,7 @@
   default (`--early-stop` if landed). HUMAN.md "republish" line. Studio row when MCP is up: a dive covers ~21 studs, lands, recovers.
 
 ### T-130 — The Stillpoint ability must not bypass blocks (human 7:5x PM PST Nov 30)
-- **Status:** OPEN — **lane [C]** (server touch rules, BlockResolve), right after T-127. Human: "check to make sure that using the ability
+- **Status:** **ACCEPTED IN CODE 9:42 PM PST Nov 30** (C, 161ffe6): rows (a)–(d) + map = block + mutations; **0 bypasses**, no fix needed; new tools/pick_block_share for the 60 × set share; a sim-vs-live note for B (defenders go passive after a pick in MatchSim). CI red only from the STATUS heading lint → R-160. Was: OPEN — lane [C], after T-127. Human: "check to make sure that using the ability
   doesnt bypass blocks". (His tester also said the bots "cut through blocks" — include bots' spikes in the check.)
 - **Check, with rows:** a Stillpoint spike (freeze → pick → hit, `CheckSpikeContact` + the post-freeze spike) whose path crosses a raised
   blocker's box at the net is **blocked exactly like a normal spike** at the same contact point and power (BlockResolve on the rewound
