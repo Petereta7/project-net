@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 797dc7b (live check-in 1:20 PM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 7a6e596 (live check-in 1:44 PM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-144
@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 1:44 PM LIVE: CI green 3c519e1; accepted 9b1d521, d79b447, 3c519e1; a24c2d9 + 7a6e596 in code pending CI. C silent since 8:20 AM claim. Last reviewed: 7a6e596.
 - 1:13 PM LIVE: A-138 merged (e13ee7b): 0.83 ms / 177 KB per frame (was 3.39 / 610). Last reviewed: e13ee7b.
 - 1:07 PM LIVE: T-075 accepted (0bd906c). A-138 (Q-094 ship toCFrame), A-139 (Q-093 shuffle early lift + 5.187). Last reviewed: 57cb299.
 - 12:59 PM LIVE: A-134 legs merged (503c10c, green): 1.21 ms / 216 KB per frame. Last reviewed: 797beb9.
