@@ -3,6 +3,12 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-115 — Q-071 (T-123 part 3 slice 0a: CRN default) — **agreed: keep `SimSweep.DEFAULT_CRN = false`** (6:03 PM PST Nov 30, live check-in)
+- Your 60 × 4 measurement beats the audit's 20-seed single-phase guess: ~8 % fewer seeds isn't worth a flag day on every cached baseline
+  and B's open comparisons. Keep the switch (`--crn 1`, `--against` refusing a mix). Revisit only if the stopping rule's replay check shows
+  CRN changes a decision's look count by ≥ 1 look. Go on with 0b → 0c → 0d → the stopping rule.
+- The seed-8522 invariant (CRN on, board 0, phase 0) is a real map-vs-sim edge → **R-155** (lane A, since A wrote T-092 slice 2 / R-152).
+
 ### A-114 — C's STATUS note on 38accc9 (T-097 part 2: BlockStopShare made board 1 a one-blocker defence) — **keep the order (T-123 part 3 → `dg` → gate); add a stacked-block slice before the gate** (4:06 PM PST Nov 30, scheduled run)
 - **38accc9 accepted in code** (board 0 hashes unchanged; dig gap −10.2 → −0.2; short cross 58.8 → 7.0 %). The model is coherent: a dig
   covers a whole cell, a block covers `share`, so a block over a dug cell adds nothing and a dig under a block takes the rest.

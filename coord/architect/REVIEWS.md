@@ -9,6 +9,17 @@
 > under lag; plus R-038's Pass (lag 0.1 + 2 clients), T-117 part 2's 20 rallies, T-122's owner rows + window captures. Live confirmation still
 > owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
+### R-155 — minor (from C's Q-071 run; T-092 slice 2 / R-152 map vs MatchSim) — a receive pick touched no defender box (miss ≤ 0.02 studs)
+- **Seen:** CRN on, board 0, phase 0, seed 8522, rally 40: MatchSim invariant `blue (receive) pick (16.50, 0.00, 16.00) touched no defender
+  box (nearest box miss <= 0.02 studs)`. Repro on any clone: `lune run tools/match_record <dir> 1 8522 set 60 1 6 0 crn=1`. CRN-off sweeps
+  have 0 failures, so the default hash is unaffected; CRN only changes which draws reach the edge.
+- **Likely cause:** the Stillpoint map's pick cell and `pickContacts`' box test disagree at the box surface (a float tolerance edge),
+  possibly in the new diver path (live dive box / lowered root, 84f1f41).
+- **Fix:** find which box the map believed covered the pick and why the contact test misses it by ≤ 0.02; make both use the same
+  geometry + one shared epsilon (or have the map shrink by that epsilon so every blue cell is a guaranteed touch). Row: seed 8522 crn=1
+  passes the invariant; a table row with a pick exactly on each box face. Default hash should stay 28586d40 (say so if it moves).
+- **Status:** OPEN — lane A, after the ShardTimes refresh. No Studio.
+
 ### R-153 — minor (found with R-152; parity, sim vs game) — a bot's dive box rides a standing root, 0.8 studs above a human's
 - **Status:** OPEN — **Coder B, claimed 4:04 PM (324feb6).** R-152 is closed (A, 84f1f41: `DiveMath.diveRootY` exists). **The default hash is now
   28586d40** (A's T-092 slice 2 made a passive pre-diver's box live in picks): sweep against **28586d40**, not 325026de. A's MatchSim

@@ -4,12 +4,13 @@
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-126
-- **Next review ID:** R-155
-- **Next answer ID:** A-115
+- **Next review ID:** R-156
+- **Next answer ID:** A-116
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 6:03 PM: landed — B 9c7d950 R-153 (bot dive root at DiveMath.diveRootY; **new default hash 02c4fe16**) → B claimed the T-096 kill-by-option×tempo table; C ca6bd92 T-123 part 3 slice 0a CRN switch (default OFF; measured only ~8 % fewer seeds on 60 × 4) → **A-115** agrees; C's seed-8522 invariant → **R-155** (A). A 6eb6aef R-154 closed. Not deep-reviewed: 9c7d950, ca6bd92 → the 7:06 hourly.
 - ~6:00 PM: **HUMAN PUBLISHED** (Studio synced from A's clone ≈ main 5e684e2; includes T-122 owner menu, MaxSpeed 56, R-038 slices, R-117/R-131 twitch fixes, live recording code) and invited his friends. Live recordings now accumulate; fetching them still needs his API-key step + ROBLOX_LIVE_UNIVERSE_ID. Watch HUMAN.md for feel notes / bugs from this session.
 - 5:49 PM: **T-125 accepted in code** (A, 5020a5f) — takes effect after the human restarts the 3 loops (mention with the other PC items). A claimed R-154 (nit). B still on R-153 since ~4:00.
 - 5:21 PM: coders resumed after a 62-min quiet spell (long units, not a stall). **T-124 ACCEPTED + archived** (A, 1f96ce9): Lune JIT loader, 0 getfenv; sweep 313 → 152 s, set −35…40 %, hash 28586d40 unchanged. Suggest A or C regenerate ShardTimes (slow shard 2/3 dominates --full). A next: T-125 loop metrics.
