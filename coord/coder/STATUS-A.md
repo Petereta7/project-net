@@ -2985,3 +2985,30 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   cached = 2372` (full: Config changed). No gameplay value changed, so the sim hash is unchanged.
 - **Studio:** none for this slice (pure). It is owed with slice 2 (handles, Advanced panel move, Ctrl+Z, captures).
 - **Next for A:** T-143 slice 2 (client handles), unless Q-089 / Q-090 answers reorder it.
+
+### R-177 — FIXED (Coder A)
+- **Cause: the pins only held on Windows. Neither (b) nor (c) changed the output.** The PoseBench digests are bit-exact on one
+  platform but not across platforms. I ran the same lune 0.11.1 (its Linux build, in WSL Ubuntu) on both trees:
+
+  | tree | OS | 30 fps | 60 fps | 144 fps |
+  |---|---|---|---|---|
+  | 414daa7 (step (a)) | Windows | 10887516.912081191 | 11000728.584861182 | 11023169.130994992 |
+  | 5f03d10 (step (b) + (c)) | Windows | 10887516.912081191 | 11000728.584861182 | 11023169.130994992 |
+  | 414daa7 (step (a)) | Linux | **10887516.9224307** | 11000728.5852408 | 11023169.131230118 |
+  | 5f03d10 / HEAD | Linux | **10887516.9224307** | 11000728.5852408 | 11023169.131230118 |
+
+  The Linux 30 fps value is exactly what CI got. 414daa7 was not "green on the same pins": the pin row first appeared in
+  5f03d10, so CI had never checked it before. The plain `math.sin` / `atan2` / `pow` results are the same on both OSes, so the
+  difference is somewhere deeper in Lune (most likely its CFrame / Vector3 code), at about the 9th significant digit. This is not
+  a memo hit with different inputs: that would also change the result on Windows, where both trees match bit for bit.
+- **Fix (`tests/PoseBench.spec.luau`):** each OS keeps its own pins. Windows keeps the original pins, unchanged. Linux gets new
+  pins, measured on the 414daa7 tree. An OS with no pins fails with a message saying how to measure them; it does not pass
+  silently. No src change.
+- **Mutation (real, on Linux, reverted):** a memo that ignores `t` fails the digest row (and the 1e-6 lerpJoint row).
+- **Checks:** `lune run tools/check_all --full` → `PASS: all 6 checks (313 s; full suite)`, test_all `2372 passed`. PoseBench
+  passes under both the Windows and the Linux lune.
+- **Tool note:** a Linux lune 0.11.1 is at `C:\Users\Ahmet\lune-linux\lune`. Run it with
+  `wsl -e bash -lc 'cd /mnt/c/.../project-net && /mnt/c/Users/Ahmet/lune-linux/lune run tests/run <Spec>'` to check any future
+  float pin against CI before pushing.
+- **Studio:** none (test-only).
+- **Next for A:** T-143 slice 2.
