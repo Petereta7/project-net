@@ -2839,3 +2839,26 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Studio:** none needed for this step. The Studio before / after for suspect 1 is still owed once Rojo is back.
 - **Next for A:** **T-142 (the human's ball-physics editor screenshots, "NOW")** arrived (f2ab109) while this bench was finishing.
   It is first in the next iteration, then step 2 (a).
+
+### T-142 — DONE (Coder A)
+- **Ball Physics editor screenshots for the human**, in `coord/coder/captures/t142-*.jpg` (11 files, 1556×682, 219–259 KB each). Play Solo as Peter3ta,
+  editor opened and driven through the `BallPhysicsDebug` bridge with the **input lock on** (its full-screen banner hidden only while capturing; lock OFF and
+  editor closed (escape) at the end, root unanchored, Play stopped). Every slider stayed ×1.00; only the local Power bar moved, so no Tune change was sent.
+- **Not PNG:** the shell `CopyFromScreen` capture was refused by this session's permission check, so per the task's fallback these are MCP
+  `screen_capture` images (JPEG, as the MCP gives them; no re-encode). The Studio window here is small (682 px tall), so the panel's Advanced rows run off the bottom.
+- **Baseline view hides Power** (the path runs straight away from the camera: only the readout changes), so each mode also has **Side** shots at 30 % / 100 %:
+  | file | shows | readout |
+  |---|---|---|
+  | spike-30-baseline / spike-100-baseline | Spike, Baseline, Power 30 % / 100 % | 0.46 s · 32.8 studs · 84 studs/s → 0.39 s · 47.3 studs · 140 studs/s (lands 28.8 → 43.3 from the net) |
+  | spike-30-side / spike-100-side | the same two, Side view: the line flattens and the landing disc moves back | same |
+  | spike-advanced | Spike Advanced on: Speed / Drop / Curve bars + Gravity 1.45, Drag 0.65, Min 60, Max 140 rows | |
+  | set-30-side / set-100-side | Set (pitch 55°), Power 30 % / 100 %: a short drop just over the net vs a high arc deep | 0.97 s · 16.2 studs → 1.50 s · 44.2 studs (8.2 → 36.2 from the net) |
+  | set-100-baseline-advanced | Set Baseline + Advanced: Gravity 0.82, Drag 0.12, TravelTime 1.1, LongDistance 36.6 | |
+  | receive-30-side / receive-100-side | Receive (pitch 45°): Distance / Arc / Drop / Curve bars; Power moves the landing 20.1 → 34.6 studs, **same 1.34 s flight** | lands 24.9 → 10.4 from the net |
+  | receive-advanced | Receive Advanced: Gravity 0.95, Drag 0.22 rows | |
+- **Seen in the console (for the Architect):** opening the editor (which anchors and moves the owner's character as the stand-in) logged
+  `RootReport: Peter3ta fell back to the server root after 6 bad reports in a row` — the editor's local placement is not a server placement, so
+  R-175's `Placed` reset doesn't cover it. Harmless while the editor is open (the character is frozen), but it counts toward the R-172 stats. Not fixed here (no code change in this task).
+- Studio's copy was the cc95229 editor: Rojo is running but not syncing the later behaviour-neutral PerfProbe wraps (71e387a) into this Studio. The screenshots are unaffected.
+- No code change; `lune run tools/check_all`: PASS all 6 checks (32 s; affected 4 of 222 specs; test_all 2361 = 58 passed + 2297 cached + 6 unaffected; rojo ok).
+- **Next for A:** T-139 suspect 1 step 2 (BodyAnimator / PoseMath pooling against the PoseBench digest), then T-143.
