@@ -2003,3 +2003,28 @@ walk rows).
 - **Console:** 0 errors (server + client) over both sessions.
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (35 s; step 4 local; cache + affected 4 of 208 specs)`, test_all PASS 53 passed + 2194 cached + 6 unaffected = 2253, rojo ok. Report only, no code changed.
 - **Next for A:** T-129's Studio rows when B lands it; else the autopilot spike-aim gap if the Architect wants it.
+
+### R-154 freeze row — Studio: a Jump release held over a Stillpoint freeze lands after the unfreeze as a real jump (Coder A)
+- **Setup:** one Play Solo, Rojo synced (Edit source read back: InputController has R-154's `flushIfThawed` / `task.defer`). Input lock ON
+  (read back true), OFF at the end (read back false). `BotDebug mode Bots6` with the human in team-1 slot 2 (no autopilot; the harness
+  serves for the human with two PrimaryHit taps), `stillpoint always` with the cooldowns reset every 5 s, so every bot attack freezes.
+  The freezes are the bots' (a human hitter is in the air, so they can't be charging a jump; the client path is the same:
+  `GameClock.Changed(false)` → FreezeController unanchor + the deferred flush). Harness only, nothing in `src/` changed.
+- **Row (client, per Heartbeat):** grounded human holds Jump through InputInject → the freeze starts (`NetFreezeGray` present, root anchored)
+  → the harness releases Jump 0.3 s into the freeze → reads state at release → waits for the unfreeze → logs, from the unfreeze, the first
+  unanchored frame, the first Jumping / vy > 5 frame, `Anchored` on that frame, vy, and the rise over 1.8 s.
+- **Control (no freeze):** a 0.7 s full-charge hold → rise **12.87** (MaxHeight 13 apex).
+- **Results, 13 freezes (bot picks, 0.50–1.25 s each):** every one
+  - the release inside the freeze: root still anchored, state Running, **dy 0.00** (no jump during the freeze, nothing lost);
+  - at the unfreeze: root unanchored on the **first** Heartbeat, take-off on the **same** frame with **`Anchored` false**, vy 46–65;
+  - rise = the pre-freeze charge: held ≥ 0.5 s → **12.87 ×8** (= the control); held 0.04 / 0.07 / 0.09 / 0.37 ×2 s → 7.36 / 7.73 / 7.99 /
+    11.32 / 11.33 vs `7 + 6 × held/0.5` = 7.48 / 7.84 / 8.08 / 11.44 (one frame low each; the charge does not grow during the freeze).
+- **Server (one freeze, matched on the shared os.clock):** stamina **100 → 88** (= JumpCost 8 + JumpChargeCost 4 × charge 1) **11 ms after**
+  the client's unfreeze: the server got the full `jumpCharge` once.
+- **Missed:** 2 freezes started while the human was in the air / on the post-jump cooldown (not holding); not rows.
+- **Verdict:** R-154's owed Studio row passes: unanchor → release → jump, charge kept, paid once. No snap, no lost take-off.
+- **Side note:** the human slot stood still holding Jump, so team A lost most rallies (10-23) and logged `Missed reachable ball: Mate3
+  not_assigned` lines around the empty slot; expected for a parked human, not chased.
+- **Console:** 0 errors (server + client); client only the known `rbxassetid://203785492` warning.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (23 s; step 4 local; cache + affected 4 of 208 specs)`, test_all PASS 53 passed + 2194 cached + 6 unaffected = 2253, rojo ok. Report only, no code changed.
+- **Next for A:** R-170 (autopiloted human spike aim), then the next owed Studio rows (T-096 part 3 step 3 look, R-146 net knock).
