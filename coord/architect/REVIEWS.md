@@ -9,6 +9,15 @@
 > under lag; plus R-038's Pass (lag 0.1 + 2 clients), T-117 part 2's 20 rallies, T-122's owner rows + window captures. Live confirmation still
 > owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
+### R-158 — BLOCKER (red CI on main, 5b78ee4 T-123 part 3 slice 0c, Coder C) — `SimCache.spec` "T-123 0c: end to end" fails on Linux CI
+- **CI:** run 46561121672, job `checks`: `FAIL T-123 0c: end to end — miss + register, hit + check + pointer (--against / --same), corrupted log
+  -> dropped` → `Not a directory (os error 20)` at `tests/SimCache.spec.luau:357`. 2013 passed, 1 failed. It passed on the Windows PC.
+- **Cause:** the loop `for _, w in fs.readDir(\`{root}/a/p{phase}\`)` also yields **files** in that folder; `fs.isFile(\`{…}/{w}/match-….jsonl\`)` on
+  a path *under a file* returns false on Windows but **errors** (ENOTDIR) on Linux.
+- **Fix:** `if fs.isDir(\`{root}/a/p{phase}/{w}\`) and fs.isFile(p) then` (or pcall the isFile). Grep tools/ and tests/ for the same
+  `readDir` + `isFile(\`{dir}/{w}/…\`)` pattern (SimSweep / sim cache code too) and guard each. Re-run SimCache.spec; push; confirm CI green.
+- **Status:** OPEN — **BLOCKER for Coder C** (red main: "fix it before anything else", PROTOCOL Speed-ups). Small.
+
 ### R-156 — BLOCKER (LIVE, human 6:05 PM PST Nov 30, first game on the 6 PM publish ≈ 5e684e2): "it's not letting me jump or dive, just run … or be shift locked"
 - **Symptom:** in the published game the human can run (Roblox's own WASD) but Jump (Space), Dive (Q) and the shift-lock toggle (Left Ctrl) do
   nothing. Asked at 6:07 whether friends have it too and which workaround fixes it (Owner window open/close · M twice · Esc twice · click in chat

@@ -4,12 +4,13 @@
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-126
-- **Next review ID:** R-158
+- **Next review ID:** R-159
 - **Next answer ID:** A-116
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 6:32 PM: **CI RED on 5b78ee4** (C, T-123 part 3 slice 0c): SimCache.spec end-to-end ENOTDIR on Linux (readDir yields files; isFile under a file errors). **R-158 blocker for C.** Not a game bug (tests only; published game unaffected).
 - 6:21 PM: **R-156 FIXED IN CODE** (A, 737c793, CI green): TuneList lists Serve.TossEchoTimeout; Signal:Fire now runs every handler (xpcall) and re-raises the first error; TuneList lint row (every literal Tune.get path) + Signal row. Root detail: the throw was in ActionController's InputController.Changed handler, so Signal:Fire stopped before CharacterController / CameraController. Studio row owed (A: MCP not connected that iteration). Human told to republish. Close R-156 after his confirmation; then archive.
 - 6:20 PM: **R-156 root cause** from the human's Studio Output: `Tune.get: Serve.TossEchoTimeout is not in TuneList` every frame (ActionController env(), R-127 f05b154 never registered the key). Fix = one TuneList line + a "every Tune.get literal is in TuneList" row. Told the human to restart Coder A only.
 - 6:10 PM PST Nov 30 scheduled run: reviewed 6022e83..68e8ff8 (deep: B 9c7d950 R-153, C ca6bd92 CRN; T-124 / T-125 / R-154 were already
