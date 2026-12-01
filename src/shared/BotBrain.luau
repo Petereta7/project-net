@@ -123,16 +123,26 @@ function BotBrain.apexTime(vy0: number): number
 	return (vy0 - w) / g + w / (g * (1 - c))
 end
 
--- Rising-branch time whose rise is `need` (bisection; rise is monotonic up to the apex). nil if above the apex.
-local function risingTime(vy0: number, need: number): number?
-	local ta = BotBrain.apexTime(vy0)
-	if need > BotBrain.rise(vy0, ta) then
+-- R-176: the rising-branch time whose rise is `need` (bisection; rise is monotonic up to the apex; nil if above the
+-- apex), for a jump whose apex time `ta` and apex rise `apexRise` (= BotBrain.rise(vy0, ta)) the
+-- caller has, with the float window `w` and cut `c` read once (BotBrain.rise reads them from Tune on every call). The
+-- same steps on the same numbers, so the same answer.
+local function risingTimeWith(
+	vy0: number,
+	ta: number,
+	apexRise: number,
+	need: number,
+	w: number,
+	c: number
+): number?
+	if need > apexRise then
 		return nil
 	end
+	local g = BotBrain.G
 	local lo, hi = 0, ta
 	for _ = 1, 30 do
 		local m = (lo + hi) / 2
-		if BotBrain.rise(vy0, m) < need then
+		if JumpMath.riseAfter(vy0, m, g, w, c) < need then
 			lo = m
 		else
 			hi = m
@@ -520,11 +530,48 @@ BotBrain._noStickyForTests = false
 
 -- planAttack's air time to a contact `need` studs above the take-off root for a jump of `vy0` (apex `ta`, `apexRise`):
 -- the apex when it is within 1.2 studs of the need, else the rising branch's time (nil = the jump can't get there).
-local function contactTau(vy0: number, ta: number, apexRise: number, need: number): number?
+-- R-176: attackAt uses the air time only when it is >= `minTau`, so a contact the jump reaches before minTau returns nil
+-- (attackAt rejects nil and a short tau alike). The bisection's answer stays within ta / 2^30 above the root (rise
+-- increases on [0, ta]), so when the rise at minTau - 1e-6 already reaches `need` (or that time is past the apex) its
+-- answer is below minTau: one rise instead of the 30 bisection steps.
+local function contactTau(
+	vy0: number,
+	ta: number,
+	apexRise: number,
+	need: number,
+	w: number,
+	c: number,
+	minTau: number
+): number?
 	if math.abs(apexRise - need) <= 1.2 then
 		return ta
 	end
-	return risingTime(vy0, need)
+	local early = minTau - 1e-6
+	if early >= ta or (early > 0 and JumpMath.riseAfter(vy0, early, BotBrain.G, w, c) >= need) then
+		return nil
+	end
+	return risingTimeWith(vy0, ta, apexRise, need, w, c)
+end
+
+-- R-176: the numbers attackAt reads per charge that don't depend on the contact (launch speed, apex time and rise, the
+-- float window / cut, the Tune reads), read once per scan instead of once per grid step and charge. Built from the
+-- same calls, so attackAt's answers are unchanged.
+type AttackJump = { charge: number, vy0: number, ta: number, apexRise: number }
+type AttackCtx = { jumps: { AttackJump }, w: number, c: number, sprint: number, chargeTime: number }
+local function attackCtx(running: boolean): AttackCtx
+	local jumps: { AttackJump } = {}
+	for i, charge in CHARGES do
+		local vy0 = BotBrain.launchVy(charge, running)
+		local ta = BotBrain.apexTime(vy0)
+		jumps[i] = { charge = charge, vy0 = vy0, ta = ta, apexRise = BotBrain.rise(vy0, ta) }
+	end
+	return {
+		jumps = jumps,
+		w = BotBrain.window(),
+		c = BotBrain.cut(),
+		sprint = Tune.get("Movement.SprintSpeed"),
+		chargeTime = Tune.get("Jump.ChargeTime"),
+	}
 end
 
 -- T-104 part 2 (A-072.3 / .4): with Bot.RunFullSpike a running attack meets the ball only once its spike has the full
@@ -550,28 +597,54 @@ local function attackAt(
 	running: boolean,
 	serve: boolean,
 	margin: number?,
-	minTau: number
+	minTau: number,
+	ctx: AttackCtx
 ): AttackPlan?
 	local s = Config.Spike
+	local need = ball.Y - s.HandUp - BotBrain.STANDING_Y
+	-- R-176: a ball above every charge's reach (contactTau is nil for each: not within 1.2 of the apex and above it)
+	-- has no plan; return before the root vectors are built (contactTau's own comparisons, so the same steps pass)
+	local reachable = false
+	for _, jump in ctx.jumps do
+		if math.abs(jump.apexRise - need) <= 1.2 or need <= jump.apexRise then
+			reachable = true
+			break
+		end
+	end
+	if not reachable then
+		return nil
+	end
 	local root = flat(ball) - facing * s.HandForward
 	local rootOk = serve or (root.X * b.side >= 0.6 and math.abs(root.X) <= Court.halfLength())
 	if rootOk and math.abs(root.Z) <= Court.halfWidth() + 4 then
-		local need = ball.Y - s.HandUp - BotBrain.STANDING_Y
-		for _, charge in CHARGES do
-			local vy0 = BotBrain.launchVy(charge, running)
-			local ta = BotBrain.apexTime(vy0)
-			local apexRise = BotBrain.rise(vy0, ta)
-			local tau = contactTau(vy0, ta, apexRise, need)
+		for _, jump in ctx.jumps do
+			local charge = jump.charge
+			local tau = contactTau(jump.vy0, jump.ta, jump.apexRise, need, ctx.w, ctx.c, minTau)
 			if tau and tau >= minTau then
-				local hvel = if running then facing * Tune.get("Movement.SprintSpeed") else Vector3.zero
 				-- T-104: a running attack (not the jump serve) lets go of the input at take-off: the measured carry
 				local release = running and not serve
-				local takeoff = root - hvel * tau
-				local landing = takeoff
+				-- R-176: an attack (not a serve) is taken only when its charge starts after the reaction and a
+				-- running one has the run-up stamina; both are plain numbers, so they are checked before the take-off
+				-- vectors are built (the same plan is returned, fewer Vector3 operations on the steps that fail).
+				local ready = now + BotLimits.reaction()
+				if
+					not serve
+					and (
+						(tc - tau) - charge * ctx.chargeTime < ready
+						or (release and b.stamina < BotBrain.runupStamina(charge))
+					)
+				then
+					continue
+				end
+				local takeoff, landing
 				if release then
 					local off, total = BotBrain.runCarry(facing, tau)
 					takeoff = root - off
 					landing = takeoff + facing * total
+				else
+					local hvel = if running then facing * ctx.sprint else Vector3.zero
+					takeoff = root - hvel * tau
+					landing = takeoff
 				end
 				local jumpAt = tc - tau
 				local okSpot = if serve
@@ -582,12 +655,12 @@ local function attackAt(
 						-- T-104: never into the net plane before or after contact (the carry is monotone)
 						and landing.X * b.side >= BotBrain.NET_CLEAR
 						and (not release or b.stamina >= BotBrain.runupStamina(charge))
-				local chargeFrom = jumpAt - charge * Tune.get("Jump.ChargeTime")
+				local chargeFrom = jumpAt - charge * ctx.chargeTime
 				if okSpot and serve and running then
 					-- Jump serve: sprint straight from where the server stands to the take-off point.
 					local ahead = flat(takeoff) - flat(b.pos)
 					local d = ahead:Dot(facing)
-					local runFrom = jumpAt - d / Tune.get("Movement.SprintSpeed")
+					local runFrom = jumpAt - d / ctx.sprint
 					local lateral = (ahead - facing * d).Magnitude
 					if
 						d >= 1
@@ -606,10 +679,8 @@ local function attackAt(
 							goalAt = runFrom,
 						}
 					end
-				elseif okSpot and chargeFrom >= now + BotLimits.reaction() then
-					local goal = if running
-						then takeoff - facing * Tune.get("Movement.SprintSpeed") * BotBrain.RUNUP
-						else takeoff
+				elseif okSpot and chargeFrom >= ready then
+					local goal = if running then takeoff - facing * ctx.sprint * BotBrain.RUNUP else takeoff
 					local goalAt = if running then jumpAt - BotBrain.RUNUP else chargeFrom
 					if serve and running then
 						goalAt = math.min(goalAt, chargeFrom)
@@ -634,6 +705,24 @@ local function attackAt(
 	return nil
 end
 
+-- R-176: the ball positions the attack scans sample, shared within one BotBrain.assign. Keyed by the trajectory
+-- itself (a scan on another path, e.g. a called set's, is not shared) and the exact grid time; a trajectory is never
+-- changed after Trajectory.new, so a stored position is the one positionAt would give.
+local scanMemo: { traj: Trajectory.Trajectory, pos: { [number]: Vector3 } }? = nil
+local function scanBall(traj: Trajectory.Trajectory, tc: number): Vector3
+	local m = scanMemo
+	if m and m.traj == traj then
+		local seen: Vector3? = m.pos[tc]
+		if seen then
+			return seen
+		end
+		local p = Trajectory.positionAt(traj, tc)
+		m.pos[tc] = p
+		return p
+	end
+	return Trajectory.positionAt(traj, tc)
+end
+
 -- planAttack's scan (local, so BotBrain.attackKind's canonical grid is this code, not whatever BotBrain.planAttack is:
 -- the R-075 guard shifts the hitter's planner through that entry, and the visible kind must not move with it).
 local function scanAttack(
@@ -651,9 +740,9 @@ local function scanAttack(
 	local step = BotBrain.ATTACK_STEP
 	local tc = now + BotLimits.reaction() + 0.2 + (phase or 0)
 	local minTau = attackMinTau(running, serve, fullSpike)
+	local ctx = attackCtx(running)
 	while tc < untilT - 0.02 do
-		local plan =
-			attackAt(b, Trajectory.positionAt(traj, tc), tc, now, facing, running, serve, margin, minTau)
+		local plan = attackAt(b, scanBall(traj, tc), tc, now, facing, running, serve, margin, minTau, ctx)
 		if plan then
 			return plan
 		end
@@ -722,7 +811,18 @@ function BotBrain.planQuality(
 	facing: Vector3,
 	running: boolean
 ): number?
-	local plan = attackAt(b, ball, tc, now, facing, running, false, nil, attackMinTau(running, false, nil))
+	local plan = attackAt(
+		b,
+		ball,
+		tc,
+		now,
+		facing,
+		running,
+		false,
+		nil,
+		attackMinTau(running, false, nil),
+		attackCtx(running)
+	)
 	return if plan then BotBrain.attackQuality(plan) else nil
 end
 
@@ -1792,6 +1892,47 @@ function BotBrain.targets(
 	return out
 end
 
+-- R-176: whether BotBrain.targets(contact, speedPower, side, defenders, t0) would list a cell whose margin is at least
+-- `need` (its first, best margin >= need), without building or sorting the list: the cells stop at the first that
+-- is, and each path's scan stops once it is below `need`. The Stillpoint choice asks only this.
+function BotBrain.anyOpenCell(
+	contact: Vector3,
+	speedPower: number,
+	side: number,
+	defenders: { BotTeam.Defender },
+	need: number,
+	t0: number?
+): boolean
+	-- A cell whose path can't reach `need` is skipped before its path is built. pathMargin's last sample is the landing
+	-- (within float error of the cell), where a defender's need is at most its standing need at the cell plus
+	-- LAND_SLACK studs of travel, and the ball time there is the flight, at least the flat distance over the launch
+	-- speed (drag only slows it; FLIGHT_SHARE covers the solve's tolerance). If that bound is below `need` for some
+	-- defender, the path's margin is too: skipping it can't change the answer.
+	local LAND_SLACK, FLIGHT_SHARE = 0.5, 0.9
+	local speed = Tune.get("Spike.MaxSpeed") * speedPower -- buildSpikeTo's launch speed
+	local standReach = BotTeam.reach()
+	for _, cell in BotTeam.targetCells(side) do
+		local fx, fz = cell.X - contact.X, cell.Z - contact.Z
+		local flightAtLeast = FLIGHT_SHARE * math.sqrt(fx * fx + fz * fz) / speed
+		local hopeless = false
+		for _, d in defenders do
+			local dx, dz = d.pos.X - cell.X, d.pos.Z - cell.Z
+			local dist = math.sqrt(dx * dx + dz * dz) + LAND_SLACK
+			if d.delay + math.max(dist - standReach, 0) / d.speed - flightAtLeast < need then
+				hopeless = true
+				break
+			end
+		end
+		if not hopeless then
+			local traj, _, flight = TouchMath.buildSpikeTo(contact, cell, speedPower, side, t0)
+			if traj and flight and BotTeam.pathMargin(traj, flight, defenders, nil, need) >= need then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 -- T-083 attack / jump-serve aim: the best open cell (skipping the first few whose path `covered` says a box would
 -- touch, e.g. a jumping block), plus the difficulty's yaw error. Falls back to spikeAim when no cell is reachable.
 -- Returns (aim, target cell, margin, yaw error).
@@ -2178,6 +2319,9 @@ local function kindVisible(): boolean
 		and Tune.get("Bot.RunAttack") >= 0.5
 end
 
+-- R-176: a read scan's ball position and hitter root per step k (they depend on the step's time and the facing only).
+type ReadSteps = { balls: { [number]: Vector3 }, roots: { [number]: Vector3 } }
+
 -- The read's scan: the first running and the first standing contact. `both` = scan on until both are found (R-109);
 -- otherwise stop as R-093 does (the first contact without the gate; the first standing one with it).
 local function readScan(
@@ -2186,9 +2330,11 @@ local function readScan(
 	now: number,
 	untilT: number,
 	facing: Vector3,
-	both: boolean
+	both: boolean,
+	shared: ReadSteps? -- R-176: the step positions shared by the scans of one predictedAttack (same traj / now / facing)
 ): ReadScan
 	local s = Config.Spike
+	local steps: ReadSteps = shared or { balls = {}, roots = {} }
 	local charge = Config.Bot.ReadCharge
 	local chargeLead = charge * Tune.get("Jump.ChargeTime")
 	local vy0 = BotBrain.launchVy(charge, false)
@@ -2212,12 +2358,31 @@ local function readScan(
 		if t >= untilT - 0.02 then
 			break
 		end
-		local ball = Trajectory.positionAt(traj, t)
-		local root = flat(ball) - facing * s.HandForward
+		local seen: Vector3? = steps.balls[k]
+		local ball: Vector3 = if seen then seen else Trajectory.positionAt(traj, t)
+		if not seen then
+			steps.balls[k] = ball
+		end
+		-- R-176: both reads below need the ball under their hand band; a step where neither can use it builds no root
+		-- (the same reads, fewer Vector3 operations while the set is still high)
+		local runY = runRead and r.tRun == nil and ball.Y <= handR + Config.Bot.ReadBand
+		local standY = r.tStand == nil and ball.Y <= hand + Config.Bot.ReadBand
+		if not runY and not standY then
+			if both and r.tRun ~= nil and r.tStand ~= nil then
+				break
+			end
+			k += 1
+			continue
+		end
+		local seenRoot: Vector3? = steps.roots[k]
+		local root: Vector3 = if seenRoot then seenRoot else flat(ball) - facing * s.HandForward
+		if not seenRoot then
+			steps.roots[k] = root
+		end
 		local inCourt = root.X * o.side >= BotBrain.NET_CLEAR
 			and math.abs(root.X) <= Court.halfLength()
 			and math.abs(root.Z) <= Court.halfWidth() + 4
-		if inCourt and runRead and r.tRun == nil and ball.Y <= handR + Config.Bot.ReadBand then
+		if inCourt and runY then
 			local takeoff = root - offR
 			local jumpAt = t - tauR
 			if
@@ -2233,9 +2398,8 @@ local function readScan(
 			end
 		end
 		if
-			r.tStand == nil
+			standY
 			and inCourt
-			and ball.Y <= hand + Config.Bot.ReadBand
 			and t - lead >= now + BotLimits.reaction()
 			and reach(o, root, now, t - lead)
 		then
@@ -2323,9 +2487,10 @@ local function predictedAttack(w: World, team: string, untilT: number): Predicte
 	-- R-109: every opponent's scan first, then the picks (attackKind) in order of the earliest read each can give,
 	-- stopping once none can beat the best: the same read as picking every one (a tie keeps the first in w.bots).
 	local cands: { { o: BotView, r: ReadScan, bound: number, i: number } } = {}
+	local steps: ReadSteps = { balls = {}, roots = {} } -- R-176: one traj, now and facing for every scan below
 	for i, o in w.bots do
 		if o.team ~= team and o.id ~= w.toucher and not o.airborne and not o.busy then
-			local r = readScan(w.traj, o, w.now, untilT, facing, visible)
+			local r = readScan(w.traj, o, w.now, untilT, facing, visible, steps)
 			local bound = if visible then readBound(r) else -math.huge
 			if bound then
 				table.insert(cands, { o = o, r = r, bound = bound, i = i })
@@ -2597,6 +2762,26 @@ function BotBrain.blockTopAt(charge: number, tau: number): number?
 		+ BotBrain.rise(vy, tau)
 end
 
+-- R-176: BotBrain.blockTopAt for one `charge` over many taus (blockLaneValue's lanes): the launch speed, air time,
+-- float window / cut and box offset are read once. The same calls on the same numbers, so the same tops.
+type BlockTops = { vy: number, air: number, base: number, w: number, c: number }
+local function blockTops(charge: number): BlockTops
+	local vy = BotBrain.launchVy(charge, false)
+	return {
+		vy = vy,
+		air = BotBrain.airTime(vy),
+		base = BotBrain.STANDING_Y + Tune.get("Block.BoxUp") + Tune.get("Block.Height") / 2,
+		w = BotBrain.window(),
+		c = BotBrain.cut(),
+	}
+end
+local function blockTopWith(k: BlockTops, tau: number): number?
+	if tau < 0 or tau > k.air then
+		return nil
+	end
+	return k.base + JumpMath.riseAfter(k.vy, tau, BotBrain.G, k.w, k.c)
+end
+
 -- The share of `lanes` (indices `idx`, nil = all) a block box at net Z `z`, from a take-off at `jumpAt` with `charge`,
 -- takes away: lanes crossing inside its Z span (Block.Width + the ball) with the whole ball below the box top's wipe
 -- band (Spike.WipeBandHeight) at their crossing time count +share (a real block); lanes that only reach the band or
@@ -2614,19 +2799,21 @@ function BotBrain.blockLaneValue(
 	local half = BotBrain.blockHalfSpan()
 	local r = Config.Ball.Diameter / 2
 	local sum = 0
+	local tops = blockTops(charge) -- R-176: read once per call
+	local wipeShare = Tune.get("Bot.BlockWipeShare")
 	local function one(i: number)
 		local l = lanes[i]
 		if (covered and covered[i]) or math.abs(l.z - z) > half then
 			return
 		end
-		local top = BotBrain.blockTopAt(charge, l.t - jumpAt)
+		local top = blockTopWith(tops, l.t - jumpAt)
 		if not top or l.y > top + r then
 			return
 		end
 		if l.y + r <= top - Config.Spike.WipeBandHeight then
 			sum += l.p
 		else
-			sum += l.p * Tune.get("Bot.BlockWipeShare")
+			sum += l.p * wipeShare
 		end
 		if mark and covered then
 			covered[i] = true
@@ -4189,7 +4376,7 @@ function interceptFor(
 	return { t = tR, ball = pR, root = Vector3.new(pR.X, BotBrain.STANDING_Y, pR.Z), cost = cost }
 end
 
-function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> boolean): { [number]: Task }
+local function assignTasks(w: World, team: string, stillpointReady: (number) -> boolean): { [number]: Task }
 	local tasks: { [number]: Task } = {}
 	local mine: { BotView } = {}
 	for _, b in w.bots do
@@ -4268,14 +4455,14 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 					local tc = old.contactAt :: number
 					local speedPower = TouchMath.spikeSpeed(TouchMath.spikeCharge(tc - (old.jumpAt or w.now)))
 						/ Tune.get("Spike.MaxSpeed")
-					local list = BotBrain.targets(
+					-- R-176: the best open cell's margin is below StillpointMargin = no cell reaches it
+					old.stillpoint = not BotBrain.anyOpenCell(
 						Trajectory.positionAt(traj, tc),
 						speedPower,
 						side,
-						BotBrain.defenders(w.bots, if team == "A" then "B" else "A", reactionOf(w))
+						BotBrain.defenders(w.bots, if team == "A" then "B" else "A", reactionOf(w)),
+						Config.Bot.StillpointMargin
 					)
-					local margin = if list[1] then list[1].margin else -math.huge
-					old.stillpoint = margin < Config.Bot.StillpointMargin
 				end
 				cover(old.callTakeoff :: Vector3, b.id)
 				return true
@@ -4357,14 +4544,14 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 				local contact = Trajectory.positionAt(traj, a.tc)
 				local speedPower = TouchMath.spikeSpeed(TouchMath.spikeCharge(a.tc - a.jumpAt))
 					/ Tune.get("Spike.MaxSpeed")
-				local list = BotBrain.targets(
+				-- R-176: the best open cell's margin is below StillpointMargin = no cell reaches it
+				sp = not BotBrain.anyOpenCell(
 					contact,
 					speedPower,
 					side,
-					BotBrain.defenders(w.bots, if team == "A" then "B" else "A", reactionOf(w))
+					BotBrain.defenders(w.bots, if team == "A" then "B" else "A", reactionOf(w)),
+					Config.Bot.StillpointMargin
 				)
-				local margin = if list[1] then list[1].margin else -math.huge
-				sp = margin < Config.Bot.StillpointMargin
 			end
 			tasks[bestBot.id] = attackTask(w, bestBot, a, facing, sp, if random then offset else nil)
 			cover(a.takeoff, bestBot.id)
@@ -4664,6 +4851,15 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 			end
 		end
 	end
+	return tasks
+end
+
+-- R-176: one plan's tasks. Every attack scan inside it shares the ball positions it samples on w.traj (scanBall), so
+-- the five hitter candidates' scans compute each grid point once.
+function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> boolean): { [number]: Task }
+	scanMemo = { traj = w.traj, pos = {} }
+	local tasks = assignTasks(w, team, stillpointReady)
+	scanMemo = nil
 	return tasks
 end
 
@@ -5368,5 +5564,19 @@ function BotBrain.jumpServePlan(w: World, b: BotView, toss: Trajectory.Trajector
 	t.kind = "jumpserve"
 	return t
 end
+
+-- R-176: test-only handles on the Set replan's local fast paths (tests/PlannerSpeed checks them against the code they
+-- replaced). Never read by game code.
+BotBrain._r176ForTests = {
+	contactTau = contactTau,
+	scanBall = scanBall,
+	readScan = readScan,
+	setScanMemo = function(traj: Trajectory.Trajectory?)
+		scanMemo = if traj then { traj = traj, pos = {} } else nil
+	end,
+	attackCtx = attackCtx,
+	blockTops = blockTops,
+	blockTopWith = blockTopWith,
+}
 
 return BotBrain

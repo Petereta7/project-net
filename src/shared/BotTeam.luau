@@ -319,32 +319,49 @@ function BotTeam.diveReach(): number
 		+ Tune.get("Dive.BoxSize.Length") / 2
 end
 
+-- R-176: `stopBelow` (optional) ends the scan as soon as the margin is below it; the value returned is then some margin
+-- below `stopBelow`, not the exact one (BotBrain.anyOpenCell only asks "at least stopBelow?"). Without it, exact. The
+-- defenders' and samples' coordinates are read once (the same arithmetic in the same order, so the same margin).
 function BotTeam.pathMargin(
 	traj: Trajectory.Trajectory,
 	flight: number,
 	defenders: { Defender },
-	samples: number?
+	samples: number?,
+	stopBelow: number?
 ): number
 	local n = samples or 6
-	local tEnd = traj.t0 + flight
+	local t0 = traj.t0
+	local tEnd = t0 + flight
 	local tLow = Trajectory.timeAtHeight(traj, BotTeam.INTERCEPT_Y) or tEnd
-	tLow = math.clamp(tLow, traj.t0, tEnd)
+	tLow = math.clamp(tLow, t0, tEnd)
 	local margin = math.huge
 	local reach, diveReach, diveTime = BotTeam.reach(), BotTeam.diveReach(), BotTeam.diveTime()
 	local diveY = BotTeam.diveY()
+	local nd = #defenders
+	local xs, zs = table.create(nd), table.create(nd)
+	for j = 1, nd do
+		local pos = defenders[j].pos
+		xs[j], zs[j] = pos.X, pos.Z
+	end
 	for i = 0, n do
 		local t = tLow + (tEnd - tLow) * i / n
 		local p = Trajectory.positionAt(traj, t)
+		local px, pz = p.X, p.Z
 		local low = p.Y <= diveY
-		for _, d in defenders do
-			local dx, dz = d.pos.X - p.X, d.pos.Z - p.Z
+		local since = t - t0
+		for j = 1, nd do
+			local d = defenders[j]
+			local dx, dz = xs[j] - px, zs[j] - pz
 			local dist = math.sqrt(dx * dx + dz * dz)
 			local need = d.delay + math.max(dist - reach, 0) / d.speed
 			if low then
 				local dive = d.delay + math.max(dist - diveReach, 0) / d.speed + diveTime
 				need = math.min(need, dive)
 			end
-			margin = math.min(margin, need - (t - traj.t0))
+			margin = math.min(margin, need - since)
+		end
+		if stopBelow and margin < stopBelow then
+			return margin
 		end
 	end
 	return margin

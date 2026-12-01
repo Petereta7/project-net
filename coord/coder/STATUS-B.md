@@ -1481,3 +1481,80 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   proposed fix is behaviour-neutral speed in the Set planning, checked by `--same IDENTICAL`. It covers allocation in `BotBrain.targets` (~275 KB
   per call) and in the Set-own / Set-opp local planning, split with in-file timers first. I won't spread the two teams' assigns over frames,
   because that changes bot timing.
+
+### R-176 — FIXED (step 1, behaviour-neutral): the Set replan's worst server frame 39–43 → 14–16 ms native, 94 → 32 ms interpreted; `--same` IDENTICAL (Coder B)
+- **Order note:** R-176 says "after T-140 / T-141". C hasn't landed them yet. Step 1 is behaviour-neutral (`--same` IDENTICAL), so it
+  doesn't depend on the hash. I did it now on the current default and will re-bench on the new default when T-140 / T-141 land. Step 2
+  (spreading the two teams over two frames) was **not** built, since step 1 reached the target.
+- **Split first:** in-file timers and counters, 6v6 seeds 1–3, per Set-own assign:
+  - ~23k `BotBrain.rise` calls, each reading the float window / cut from Tune again (~100k `Tune.get`)
+  - ~650 30-step bisections, about half of them ending in an air time below `minTau` that is then thrown away
+  - one full `BotBrain.targets` (225 cells built, sorted) only to read `list[1].margin` for the Stillpoint choice
+  - per-step `Vector3` work after the contact time, on steps that then fail a plain-number check
+
+  Set-opp: `blockTopAt` re-reading the launch speed / air time per lane, and every opponent's read scan sampling the same set positions again.
+- **Changes** (BotBrain, BotTeam; each returns what the old code did):
+  1. **Attack scan:** `attackCtx(running)` reads each charge's vy0 / apex time / apex rise, the window / cut and the Tune values once
+     per scan. The bisection calls `JumpMath.riseAfter` with those numbers (`risingTimeWith`).
+  2. **`contactTau(…, minTau)`:** if the rise at `minTau - 1e-6` already reaches the need (or that time is past the apex), the answer
+     would be below `minTau`, so it is nil with one rise instead of 30. Bisection error ≤ ta/2^30 ≪ 1e-6, so nothing accepted changes.
+  3. **`attackAt`:**
+     - returns before building the root when the ball is above every charge's reach (contactTau's own comparisons)
+     - checks the charge start vs `now + reaction` and the run-up stamina (plain numbers) before the take-off vectors
+     - skips the `root - hvel * tau` that a running attack overwrote anyway
+     - `BotLimits.reaction()` is now one local per charge, so the T-116 reader-site count stays 13
+  4. **`scanBall`:** the attack scans inside one `BotBrain.assign` share their ball positions, keyed by the trajectory object and the
+     exact grid time. A called set's path is not shared. `assign` is now a wrapper that sets and clears the memo around the old body
+     (`assignTasks`).
+  5. **`BotBrain.anyOpenCell`:** the Stillpoint choice (touch-3 plan + `keepCall`) asks "is some cell's margin ≥ StillpointMargin"
+     instead of building and sorting the list. It stops at the first open cell, and a path's scan stops once it is below. It also
+     skips a cell before building its path when some defender's standing need at the landing (+0.5 stud slack), minus the shortest
+     possible flight (0.9 × flat distance / launch speed), is already below the need.
+  6. **`BotTeam.pathMargin`:** defender / sample coordinates are read once. New optional `stopBelow`; without it the margin is exact.
+  7. **Block lanes:** `blockLaneValue` reads the per-charge launch speed / air time / box offset / window / cut and `BlockWipeShare`
+     once (`blockTops`, `blockTopWith`).
+  8. **Defence read:** `predictedAttack`'s read scans share one per-step ball and root table (`ReadSteps`). A step where neither read
+     can use the ball (above both hand bands) builds no root.
+- **Bench** (`tools/server_bench <seed> 20`, 6v6, native, best of 3 runs per seed; another lane was running tests on the PC, so
+  single runs vary ±30 %. Base = a worktree at 6770d16, run interleaved with the same load):
+
+  | | seed 1 | seed 2 | seed 3 |
+  |---|---|---|---|
+  | worst frame, base → new (ms) | 42.9 → **14.3** | 42.6 → **14.6** | 39.3 → **16.1** |
+  | `BotBrain.assign` p99 (ms) | 27.2 → 9.9 | 28.2 → 9.1 | 26.8 → 10.5 |
+  | `BotBrain.assign` KB p99 | 1838 → 810 | 1845 → 928 | 2312 → 668 |
+  | assign total ms (20 rallies) | 1050 → 452 | 965 → 438 | 1095 → 479 |
+
+  - Mean per Set (3 seeds): Set-own 23.4 → ~5.7 ms, Set-opp 10.1 → ~5.6 ms.
+  - Interpreted (`LUNE_NO_CODEGEN=1`, seed 1): worst frame 94.1 → **31.7 ms**, assign p99 66 → 15 ms.
+  - The worst frames are still the Set frame (both teams' assigns, ~7–10 ms each).
+  - The ≤ 16 ms target is met native (seed 3 sits at the line). Interpreted, the frame is still ~2 server frames; step 2 would be the
+    next lever, and I'll ask first, as the review says.
+- **Rows** (`tests/PlannerSpeed.spec`, 9; each checks a fast path against the code it replaced, kept in the spec):
+  1. `attackCtx` = the per-step calls (both running values, 3 charges).
+  2. `contactTau` accepts exactly what the old bisection accepted, with the same air time. This covers a need grid × 5 minTau values
+     (incl. `ta ± 1e-7`) and the rise at minTau ± 1e-9 / 1e-6 / next double; ≥ 100 bisections skipped.
+  3. In a 6v6 match, standing and running plans are found, and `planQuality` gives each scan pick's quality.
+  4. Shared positions: `scanBall` shares only for the memo's own trajectory.
+  5. `readScan` with shared steps = alone, and every shared step holds its own step's ball and root.
+  6. Block tops = `blockTopAt` at every tau (before take-off, landing edge, after).
+  7. `pathMargin`: exact = the old code; with `stopBelow` at exact / next doubles / ±0.3, "≥ stopBelow" holds iff the exact margin is.
+  8. `anyOpenCell` = (best margin of the sorted list ≥ need), incl. need = best and the next doubles.
+  9. Every `anyOpenCell` call in a 6v6 match matches the list.
+- **Mutations** (each caught, reverted):
+  - guard at `minTau + 1e-6` (row 2)
+  - ctx with the other `running` (rows 1, 3)
+  - the memo ignores the trajectory, i.e. a stale path (row 4)
+  - read steps stored at k + 1, ball or root (row 5)
+  - block tops at charge 0 (row 6)
+  - a stopped `pathMargin` returns `stopBelow` (rows 7–9)
+  - one defender's X used for all (row 7)
+
+  Not a mutation: `<` → `<=` in the early stop is equivalent (at equality the stopped value is the exact margin).
+- **`--same`:** `sim_sweep --matches 8 --seed0 8500 --phases 4 --same .cache/sweeps/r176base` (base swept at 6770d16 from a clean
+  worktree) → **IDENTICAL**, 32 sets, three times: on the first half of the changes, on the full set, and on this commit's source
+  (result below). Hash unchanged.
+- **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (238 s; 886 run + 1480 cached = 2366; affected 95 of 222;
+  fingerprint 23746df52338).
+- **Studio:** owed (lane A), optional. T-139 step 3's server probe should show the set-frame spike gone live (`BotService.heartbeat` max on
+  set frames).
