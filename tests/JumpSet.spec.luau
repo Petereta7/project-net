@@ -194,7 +194,7 @@ local function jumpSetMiss(w: BotBrain.World, setter: BotBrain.BotView, task: Ta
 	local aim = task.aim :: Vector3
 	local set = TouchMath.buildSet(w.traj, tc, aim, aim, false, power, task.setCharge)
 	local target = task.setTarget :: Vector3
-	return (Trajectory.positionAt(set, tc + Tune.get("Set.Tempo" .. (task.tempo :: string))) - target).Magnitude
+	return (Trajectory.positionAt(set, tc + (task.setFlight :: number)) - target).Magnitude
 end
 
 -- A body + recording adapter shaped like BotService's (BotDriver.spec's gameAdapter).

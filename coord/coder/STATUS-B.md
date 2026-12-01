@@ -913,3 +913,80 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   default 04d098c6).
 - **Studio:** owed (lane A): bot jump set row, already listed under T-137.
 - **Notes for Architect:** none.
+
+### T-096 part 3 step 3 — pin slide (A-108 (b) / A-109) + capped "Max" fall-back; A-108 flag rule on this tree (Coder B)
+- **What (behind `Bot.SetByTempo`, flag 0 bit-identical):**
+  - `BotBrain.pinSlideTarget(contact, point, tempo, power, option)`: a pin (outside / opposite) whose full-spike hand (A-116
+    step 2) the tempo can't reach over the pin point slides along the net toward the setter in 0.5-stud steps, up to
+    **`Bot.PinSlideMax` 8** (Config + TuneList "Bots", step 0.5, A-109) and never past the setter, to the first point the
+    tempo reaches at the full hand. No such point: the pin's own capped plan; a pin out of reach even at setHitY takes the
+    first slid point that reaches it capped. Middle / pipe never slide. chooseSet scores each (hitter, tempo) at its own
+    (slid) point: approach, arrival and blocker count use that point; the set task and the hitter's run go to it.
+  - `BotBrain.maxSet(contact, point, power)` = A-109's capped fall-back: the flight in [TempoQuick, TempoHigh] on a 0.01 s grid
+    whose launch through setHitY over the point needs the least speed, its look, the charge for that speed at the setter's
+    power (charge 1 when it needs more than MaxSpeed: the ball falls short, as a player's would). Tempo `"Max"`. Used when
+    chooseSet has no reachable and ready option (the best-valued option's point by `BotTeam.setValue`), and for the
+    attackSpot path when no hitter has an option at all. **With the flag on no 6v6 bot set is the uncapped legacy set
+    any more** (143 → 0 per 60 matches). The legacy path stays for flag 0 / non-6v6 only.
+  - Recording: task / `setcontact` carry `setFlight`; `setplan` carries `slide` (and each audited option its `slide`); all nil
+    on flag 0. `tools/tempo_table` prints the slide histogram.
+- **Rows** (`SetByTempo.spec`, 2 new + 3 extended; `JumpSet.spec` helper reads `setFlight`):
+  - pinSlideTarget over 2 sides × 3 setter offsets × 2 contact heights × 4 options × 3 tempos × power 1 / 0.85 (60 slid plans):
+    middle / pipe / a pin already at the full hand = exactly tempoTarget; a slide is whole 0.5 steps, ≤ 8, toward the setter,
+    same net distance; every shorter slide misses the full hand (first point); capped after a slide only when the pin was out
+    of reach; the player's set with the slid look + charge passes the slid point at the tempo. From the setter target the
+    outside slides **4.0 studs at Medium, 2.5 at High** to the full hand; `PinSlideMax 0` = the old capped High / no Medium.
+  - maxSet over 2 sides × 3 offsets × 4 options × power 1 / 0.7: flight in [Quick, High], no grid neighbour needs less speed,
+    speed ≤ MaxSpeed × power, through the point when it can (30), charge 1 and short of it when it can't (18).
+  - MatchSim flag 1 (seed 8402): **0 legacy sets**; a Max set passes its target unless at charge 1. R-148 tired-team row: the
+    tired setters now make Max sets (2, both from chooseSet's named option; every option of that plan not ready; set at the
+    option's net distance), never legacy; Max sets never faster than MaxSpeed × power.
+  - **Mutations (each fails a row, 8 of 8):** no slide, slide away from the setter, take the second reaching point, middle
+    slides too, Max at the most speed, Max always charge 1, no chooseSet Max fall-back, no attackSpot Max.
+- **Measure** (before = 3b48676's tree in a worktree = 3e20d99's code, default 113b5f36; after = this tree):
+  - Flag 0: `sim_sweep --matches 8 --seed0 8500 --phases 4 --same` vs the before tree's 8 × 4 logs → **IDENTICAL**, 32 sets
+    (Config hash only). Flag 0 60-match phase 0 on this tree = **113b5f36** (default hash unchanged).
+  - **Flag 1 after vs flag 1 before**, 60 × 4 `--metrics-only --against` (before 856b6562 / 27ee2110 / c10411c0 / 503ba36d,
+    after e70b5515 / 427dabc6 / de1f032f / 6518e0e3): side-out 79.2 → 79.8 (+0.5 [−0.8, 1.9]), first-ball 74.6 → 74.5 (−0.1
+    [−1.5, 1.2]), dig 23.6 → 24.6 (+1.0 [−0.1, 2.0]), kill 70.6 → 70.9 (+0.3 [−0.8, 1.3]), pass quality 0.826 → 0.824
+    (−0.002 *). No rate moves beyond its CI. 0 invariant failures, 0 rejected touches, no missing seeds (all 4 phases).
+  - **A-108 flag rule, flag 1 (this tree) vs flag 0 default 113b5f36**, 60 × 4 paired: side-out 60.2 → **79.8 (+19.6 [18.1,
+    21.2])**, first-ball side-out 48.7 → **74.5 (+25.8 [24.3, 27.3])**, kill 47.5 → **70.9 (+23.4 [22.5, 24.3])**, dig 36.8 →
+    24.6 (**−12.2 [−13.1, −11.3]**), pass quality 0.826 → 0.824 (−0.002 *, the set contact's distance, as in T-137). 0
+    invariant failures.
+  - **Dig by attack quality** (10:15 PM note): flag 0's attacks average power 132.3, hit y 17.28, full jump 45 %; flag 1's
+    137.0 / 18.97 / 73 %. Flag 0's own strongest row digs least (pipe: hit y 17.88, 82 % full jump → dig 25.7; the pins at
+    17.2 → 39–45). So the dig drop follows the stronger attacks both teams make (the PERFECT BOTS case); no per-quality
+    dig regression seen. A dig-by-hit-y split tool would make this exact; say if you want one.
+  - **Kill by option × tempo, flag 1 phase 0, 60 matches with logs, before → after:**
+    | flag 1 | attacks | kill | dig | block | hit y | full |
+    |---|---|---|---|---|---|---|
+    | outside × Medium | 837 → 1443 | 67.9 → 58.2 | 24.9 → 33.6 | 23.1 → 18.0 | 16.77 → 19.05 | 8.5 → **75.6 %** |
+    | outside × High | 1099 → 525 | 60.9 → **76.2** | 30.9 → 18.7 | 16.9 → 8.2 | 17.97 → 18.87 | 16.5 → **64.0 %** |
+    | opposite × Medium | 885 → 898 | 81.2 → 82.7 | 18.8 → 17.3 | 0.8 → 0.9 | 19.33 → 19.38 | 95.4 → 96.2 % |
+    | opposite × High | 321 → 380 | 67.0 → 70.8 | 21.5 → 23.4 | 18.4 → 11.3 | 18.84 → 19.21 | 69.4 → 75.8 % |
+    | middle × Quick | 287 → 346 | 84.0 → 87.3 | 16.0 → 12.4 | 2.8 → 1.7 | 18.60 → 18.19 | 48.4 → 32.2 % |
+    | middle × Medium | 91 → 111 | 82.4 → 90.1 | 14.3 → 9.0 | 12.1 → 10.8 | 19.13 → 18.89 | 44.4 → 48.6 % |
+    | pipe × Medium | 406 → 350 | 73.9 → 68.3 | 20.0 → 26.3 | 10.6 → 7.4 | 19.32 → 19.28 | 77.0 → 81.1 % |
+    | legacy fall-back | 143 → 0 | 60.1 → – | | | | |
+    | Max (none / outside / pipe / opposite) | 0 → 76 | – → 59.2 | | | 12.8–15.6 | 0 % |
+    | total | 4079 → 4134 | 70.6 → 71.1 | 23.5 → 24.0 | 13.4 → 10.0 | 18.25 → **18.97** | 46.5 → **73.4 %** |
+  - **Slide histogram** (4145 sets): outside × Medium slides on 1393 of 1444 (2.5–3.0 studs: 859; 4.5: 301; up to 7.0);
+    outside × High on 325 of 525 (0.5–8.0, spread); opposite × High on 87 of 380 (mostly 4.0–6.0); opposite × Medium never.
+  - **Reading:** the outside now reaches the full hand (full charge 8.5 → 75.6 % at Medium, 16.5 → 64.0 % at High) and moved
+    from High to Medium (the slid Medium point scores better on blockers). Outside × High kill 60.9 → 76.2; outside × Medium
+    kill 67.9 → 58.2 with fewer blocks but more digs: hit high and hard, but 3 studs in from the pin, toward a defence set for
+    the outside. Net match effect nil (kill +0.3 [−0.8, 1.3]). Max sets (2.1 % of sets) kill 59 % vs legacy 60 %, and they are
+    real player sets now.
+  - **Pipe × Medium look** (75.3 → 63.8 at step 2, older tree): on this tree 73.9 before → 68.3 after (n 406 / 350; this step
+    does not touch the pipe). Its hit y 19.3 and 77–81 % full jump are the best of any option; the pipe point is 14 studs off
+    the net (`BotTeam.attackPoint`), so the 20–26 % dig is the cost of distance, not a weak contact. Not changed; a pipe point
+    nearer the 3 m line would be a design call (Architect / human).
+  - A-108 (at least as good, 0 invariant failures): flag 1 passes on this tree. **`Bot.SetByTempo` stays 0 in this commit;**
+    flipping it is the Architect's call (new default hash would be e70b5515 / 427dabc6 / de1f032f / 6518e0e3).
+- **Checks:** `lune run tools/check_all` → PASS all 5 (395 s; full 204 of 204 specs; 2130 passed + 101 cached = 2231;
+  fingerprint 5dd3b3cf1458). rojo build ✓. The first run failed luau-lsp analyze (an `attackSpot` result narrowed to nil);
+  fixed with a local holding the same value (the sweeps ran before that rename, which changes nothing at runtime).
+- **Studio:** owed (lane A, flag 1 only, not in the published build): an outside Medium set slid ~3 studs in from the pin
+  reaches the hitter's full-charge hand; a tired setter's Max set falls short at full charge.
+- **Next:** check that bots use T-132's spots; otherwise lane B waits on the Architect's flag decision.

@@ -251,8 +251,9 @@ export type Task = {
 	aim: Vector3?,
 	charge: number?,
 	setCharge: number?, -- T-096 part 3 set by tempo: the player's set charge (0..1) sent with the Set (nil = legacy set)
-	tempo: string?, -- T-096 part 3 set by tempo: "Quick" | "Medium" | "High" (recording)
+	tempo: string?, -- T-096 part 3 set by tempo: "Quick" | "Medium" | "High", "Max" = A-109's capped fall-back (recording)
 	setTarget: Vector3?, -- T-096 part 3 set by tempo: the hitter's contact point the set passes at the tempo (recording)
+	setFlight: number?, -- T-096 part 3 step 3: the planned flight time to setTarget (the tempo's, or a "Max" set's)
 	stanceFrom: number?,
 	jumpAt: number?,
 	jumpCharge: number?,
@@ -1233,6 +1234,89 @@ function BotBrain.tempoTarget(contact: Vector3, point: Vector3, tempo: string, p
 	return at(math.max(lo - Config.Ball.Diameter / 2, BotBrain.setHitY()))
 end
 
+-- T-096 part 3 step 3 (A-108 (b) / A-109, Bot.SetByTempo 1): a pin option's tempo set. When the tempo can't put the
+-- ball at the full spike's hand over the pin point `point`, the contact point slides along the net toward the setter
+-- (`contact`'s Z) in BotBrain.PIN_SLIDE_STEP steps, up to Bot.PinSlideMax (and never past the setter), to the first
+-- point the tempo reaches at the full hand; the hitter approaches that point. No such point: the pin's own capped
+-- plan (tempoTarget), or, when the pin is out of reach even at setHitY, the first slid point the tempo reaches capped.
+-- Never a shorter set at the same point. Returns the plan (nil = out of reach) and the slide in studs (0 = none).
+-- Other options (middle / pipe) never slide.
+BotBrain.PIN_SLIDE_STEP = 0.5
+function BotBrain.pinSlideTarget(
+	contact: Vector3,
+	point: Vector3,
+	tempo: string,
+	power: number?,
+	option: string
+): (TempoPlan?, number)
+	local plan = BotBrain.tempoTarget(contact, point, tempo, power)
+	local full = BotBrain.fullHitY()
+	if option ~= "outside" and option ~= "opposite" then
+		return plan, 0
+	end
+	if plan and plan.target.Y >= full - 1e-6 then
+		return plan, 0
+	end
+	local gap = contact.Z - point.Z
+	local maxSlide = math.min(Tune.get("Bot.PinSlideMax"), math.abs(gap))
+	local dir = if gap >= 0 then 1 else -1
+	local firstCapped: TempoPlan?, firstCappedSlide = nil, 0
+	local steps = math.floor(maxSlide / BotBrain.PIN_SLIDE_STEP + 1e-9)
+	for i = 1, steps do
+		local s = i * BotBrain.PIN_SLIDE_STEP
+		local z = point.Z + dir * s
+		local atFull = BotBrain.tempoLaunch(contact, Vector3.new(point.X, full, z), tempo, power)
+		if atFull then
+			return atFull, s
+		end
+		if plan == nil and firstCapped == nil then
+			firstCapped = BotBrain.tempoTarget(contact, Vector3.new(point.X, point.Y, z), tempo, power)
+			if firstCapped then
+				firstCappedSlide = s
+			end
+		end
+	end
+	if plan then
+		return plan, 0
+	end
+	return firstCapped, firstCappedSlide
+end
+
+-- T-096 part 3 step 3 (A-109's capped fall-back, Bot.SetByTempo 1): when no (hitter, tempo) option is reachable and
+-- ready, the best set a player could make toward `point`: the flight time in [Set.TempoQuick, Set.TempoHigh]
+-- (BotBrain.MAX_SET_GRID steps) whose launch through the hitting height over the point (setHitY) needs the least
+-- speed, that launch's look, and the charge for its speed at `power` (charge 1 when it needs more than Set.MaxSpeed:
+-- the ball falls short of the point, as a player's would). Tempo "Max"; never faster than Set.MaxSpeed x power.
+BotBrain.MAX_SET_GRID = 0.01
+function BotBrain.maxSet(contact: Vector3, point: Vector3, power: number?): TempoPlan?
+	local p = power or 1
+	if not (p > 0) then
+		return nil
+	end
+	local g, k = BallSim.feelFor("Set")
+	local target = Vector3.new(point.X, BotBrain.setHitY(), point.Z)
+	local lo, hi = Tune.get("Set.TempoQuick"), Tune.get("Set.TempoHigh")
+	local bestV: Vector3? = nil
+	local bestF = lo
+	local n = math.floor((hi - lo) / BotBrain.MAX_SET_GRID + 1e-9)
+	for i = 0, n do
+		local f = lo + i * BotBrain.MAX_SET_GRID
+		local v0 = BallSim.solveLaunch(contact, target, f, g, k)
+		local m = v0.Magnitude
+		if m == m and m > 1e-9 and (bestV == nil or m < (bestV :: Vector3).Magnitude) then
+			bestV, bestF = v0, f
+		end
+	end
+	if bestV == nil then
+		return nil
+	end
+	local v = bestV :: Vector3
+	local smin, smax = Tune.get("Set.MinSpeed"), Tune.get("Set.MaxSpeed")
+	local speed = v.Magnitude / p
+	local charge = if smax > smin then math.clamp((speed - smin) / (smax - smin), 0, 1) else 1
+	return { tempo = "Max", look = v.Unit, charge = charge, flight = bestF, target = target }
+end
+
 -- R-148: the touch power the server will build `setter`'s Set at, contact at game time `tc`: the client's guess
 -- (TouchMath.predictTouchPower, SpendForTouch x Zone power) from the bot's visible stamina and replicated Zone end.
 -- An exhausted setter plans at Stamina.ExhaustedPowerMultiplier (fewer reachable tempos, never a short set), a
@@ -1307,6 +1391,7 @@ local function setTask(w: World, b: BotView, t: number, p: Vector3, target: Vect
 			setCharge = plan.charge,
 			tempo = plan.tempo,
 			setTarget = plan.target,
+			setFlight = plan.flight,
 		}
 	end
 	local dir = BotBrain.setDirection(p, target, b.side)
@@ -3491,8 +3576,11 @@ local function chooseSet(
 	local side = BotBrain.sideSign(team)
 	local passError = if outOfSystem then math.huge else flatDist(p, BotTeam.setterTarget(side))
 	local options: { BotTeam.SetOption } = {}
-	local points: { [number]: Vector3 } = {}
+	local points: { [number]: Vector3 } = {} -- by index in `options` (T-096 part 3 step 3: a slid pin's own point)
 	local plans: { [number]: TempoPlan? } = {} -- T-096 part 3: by index in `options`
+	-- T-096 part 3 step 3 (A-109): every hitter's option at its own net point, for the capped "Max" fall-back
+	local raw: { { option: string, hitter: number, point: Vector3, contact: Vector3, tc: number, power: number } } =
+		{}
 	local byTempo = Tune.get("Bot.SetByTempo") >= 0.5
 	local r = reactionOf(w)
 	-- A-085: the choice's audit (recording only; nothing here feeds back into the plan)
@@ -3511,26 +3599,37 @@ local function chooseSet(
 			then BotTeam.attackOption(h.role, positionOf(h))
 			else nil
 		if opt then
-			local point = BotTeam.attackPoint(side, opt, p.Z)
-			local approach = point + Vector3.new(side * 4, 0, 0)
-			local arr = arrival(w, h, approach)
-			-- one candidate per tempo (T-096 part 3), or the one legacy set
-			local candidates: { { left: number, plan: TempoPlan? } } = {}
+			local pin = BotTeam.attackPoint(side, opt, p.Z)
+			-- one candidate per tempo (T-096 part 3), or the one legacy set; `point` = its contact point (a pin may
+			-- slide toward the setter, T-096 part 3 step 3), `slide` its studs
+			local candidates: { { left: number, plan: TempoPlan?, point: Vector3, slide: number } } = {}
 			if byTempo then
-				local tc, contact = BotBrain.setContact(w.traj, w.now, t, p, flat(point) - flat(p), jump)
+				local tc, contact = BotBrain.setContact(w.traj, w.now, t, p, flat(pin) - flat(p), jump)
 				local power = BotBrain.setPower(setter, tc) -- R-148: planned at the power the server builds it at
+				table.insert(
+					raw,
+					{ option = opt, hitter = h.id, point = pin, contact = contact, tc = tc, power = power }
+				)
 				for _, tempo in BotTeam.tempoOrder(opt, passError) do
-					local plan = BotBrain.tempoTarget(contact, point, tempo, power) -- A-116 step 2
+					-- A-116 step 2 + step 3: the full-spike hand, a pin slid toward the setter when it can't be reached
+					local plan, slide = BotBrain.pinSlideTarget(contact, pin, tempo, power, opt)
 					if plan then
 						plan.at, plan.power = tc, power
-						table.insert(candidates, { left = tc + plan.flight - w.now, plan = plan })
+						local point = Vector3.new(plan.target.X, pin.Y, plan.target.Z)
+						table.insert(
+							candidates,
+							{ left = tc + plan.flight - w.now, plan = plan, point = point, slide = slide }
+						)
 					end
 				end
 			else
-				table.insert(candidates, { left = setArrival(w, t, p, point, side) })
+				table.insert(candidates, { left = setArrival(w, t, p, pin, side), point = pin, slide = 0 })
 			end
 			for _, c in candidates do
 				local left = c.left
+				local point = c.point
+				local approach = point + Vector3.new(side * 4, 0, 0)
+				local arr = arrival(w, h, approach)
 				local ready = arr + Config.Bot.HitterReady <= left
 				local blockers = 0
 				local blockSpot = Vector3.new(-side * 1.5, BotBrain.STANDING_Y, point.Z)
@@ -3547,7 +3646,7 @@ local function chooseSet(
 					{ option = opt, hitter = h.id, ready = ready, blockers = blockers, tempo = tempo }
 				)
 				plans[#options] = c.plan
-				points[h.id] = point
+				points[#options] = point
 				if audit then
 					table.insert(audit.options, {
 						option = opt,
@@ -3556,6 +3655,7 @@ local function chooseSet(
 						blockers = blockers,
 						dist = flatDist(h.pos, approach),
 						tempo = tempo,
+						slide = if c.slide > 0 then c.slide else nil, -- T-096 part 3 step 3
 					})
 				end
 			end
@@ -3568,15 +3668,45 @@ local function chooseSet(
 		audit.tempo = if best then best.tempo else nil
 	end
 	if not best then
+		-- T-096 part 3 step 3 (A-109): with the flag on, no option reachable and ready = the best-valued option's point
+		-- gets the best player set the setter can make (BotBrain.maxSet, tempo "Max"), never the uncapped legacy set
+		if byTempo then
+			local pick, pickValue = nil, -math.huge
+			for _, o in raw do
+				local v = BotTeam.setValue(
+					{ option = o.option, hitter = o.hitter, ready = true, blockers = 0 },
+					passError
+				)
+				if v and v > pickValue then
+					pick, pickValue = o, v
+				end
+			end
+			if pick then
+				local plan = BotBrain.maxSet(pick.contact, pick.point, pick.power)
+				if plan then
+					plan.at, plan.power = pick.tc, pick.power
+					if audit then
+						audit.option, audit.hitter, audit.tempo = pick.option, pick.hitter, plan.tempo
+					end
+					return pick.point, pick.hitter, plan, nil
+				end
+			end
+		end
 		return nil, nil, nil, nil
 	end
 	local plan: TempoPlan? = nil
+	local point: Vector3? = nil
 	for i, o in options do
 		if o == best then
-			plan = plans[i]
+			plan, point = plans[i], points[i]
 		end
 	end
-	return points[best.hitter], best.hitter, plan, BotTeam.setValue(best, passError) -- T-137: the choice's value
+	if audit and plan then
+		local pin = BotTeam.attackPoint(side, best.option, p.Z)
+		local slide = math.abs((point :: Vector3).Z - pin.Z)
+		audit.slide = if slide > 1e-6 then slide else nil -- T-096 part 3 step 3
+	end
+	return point, best.hitter, plan, BotTeam.setValue(best, passError) -- T-137: the choice's value
 end
 
 -- T-137: bot jump sets. -------------------------------------------------------------------------------------------
@@ -4314,7 +4444,31 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 					end
 				end
 				if not spot then
-					spot, hitter = attackSpot(if n > 1 then setter.id else nil)
+					local fallSpot, fallHitter = attackSpot(if n > 1 then setter.id else nil)
+					spot, hitter = fallSpot, fallHitter
+					-- T-096 part 3 step 3 (A-109): with Bot.SetByTempo on, a 6v6 bot set with no hitter option at all is
+					-- the capped "Max" set toward that spot, never the uncapped legacy set
+					if
+						six
+						and not setter.human
+						and tempoPlan == nil
+						and Tune.get("Bot.SetByTempo") >= 0.5
+					then
+						local sp = fallSpot
+						local tSet = if jumpSet then jumpSet.t else tS
+						local pSet = if jumpSet then jumpSet.p else pS
+						local jmp: SetJump? = if jumpSet
+							then { at = jumpSet.jumpAt, vy0 = jumpSet.vy0 }
+							else nil
+						local tc, contact =
+							BotBrain.setContact(w.traj, w.now, tSet, pSet, flat(sp) - flat(pSet), jmp)
+						local power = BotBrain.setPower(setter, tc)
+						local maxPlan = BotBrain.maxSet(contact, sp, power)
+						if maxPlan then
+							maxPlan.at, maxPlan.power = tc, power
+							tempoPlan = maxPlan
+						end
+					end
 				end
 				local point = spot :: Vector3
 				local own = if jumpSet

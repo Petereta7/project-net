@@ -383,6 +383,7 @@ add("Bots", "Bot.BlockStopShare", 0.01, 0, 1, "Bot intent board: block claim's s
 add("Bots", "Bot.SetByTempo", 1, 0, 1, "Bot sets by tempo (1 = on)") -- T-096 part 3
 add("Bots", "Bot.CallKeep", 0.1, 0, 4, "Bot called attack kept on the real set within (studs)") -- T-096 part 3
 add("Bots", "Bot.CallEarly", 0.05, 0, 1, "Bot called attack's earliest contact before the tempo time (s)") -- T-096 part 3
+add("Bots", "Bot.PinSlideMax", 0.5, 0, 16, "Bot tempo set: pin point slide toward the setter, max (studs)") -- T-096 part 3 step 3 (A-109)
 add("Bots", "Bot.JumpSet", 1, 0, 1, "Bot setter jump sets when better (1 = on)") -- T-137
 add("Bots", "Bot.JumpSetMaxPassOff", 0.5, 0, 30, "Bot jump set: pass off the setter target under (studs)") -- T-137
 add("Bots", "Bot.JumpSetMaxMove", 0.5, 0, 30, "Bot jump set: setter travel to the jump spot under (studs)") -- T-137

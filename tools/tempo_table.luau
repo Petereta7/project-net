@@ -2,7 +2,8 @@
 -- T-096 part 3: the set-tempo mix from MatchLog files (a directory reads every *.jsonl under it, worker folders too).
 -- Per bot Set (`setcontact`): its tempo ("legacy" when the set has none: Bot.SetByTempo 0 or no 6v6 option), and the
 -- option the plan (`setplan`) chose for it. Prints sets by tempo, by option and by option x tempo, and the share of
--- plans with no option (the fall-back attack spot, a legacy set).
+-- plans with no option (the fall-back attack spot, a legacy set). T-096 part 3 step 3: the pin slide histogram (the
+-- chosen option's slide toward the setter, setplan `slide`, by option x tempo of the set that followed).
 -- Usage: lune run tools/tempo_table <dir-or-log> [more...]
 local fs = require("@lune/fs")
 local process = require("@lune/process")
@@ -41,6 +42,7 @@ local byTempo: { [string]: number } = {}
 local byOption: { [string]: number } = {}
 local cross: { [string]: number } = {}
 local plans, noOption = 0, 0
+local slides: { [string]: number } = {} -- "<option> x <tempo> <slide>" -> sets
 for _, path in paths do
 	local lastPlan: { [string]: any } = {} -- by team
 	for _, line in MatchLog.split(fs.readFile(path)) do
@@ -60,6 +62,11 @@ for _, path in paths do
 			byOption[option] = (byOption[option] or 0) + 1
 			local key = `{option} x {tempo}`
 			cross[key] = (cross[key] or 0) + 1
+			if option == "outside" or option == "opposite" then
+				local slide = if plan and plan.setter == e.setter then tonumber(plan.slide) or 0 else 0
+				local sk = string.format("%s %4.1f", key, slide)
+				slides[sk] = (slides[sk] or 0) + 1
+			end
 		end
 	end
 end
@@ -79,3 +86,4 @@ print(`{#paths} logs, {sets} bot sets, {plans} 6v6 set plans ({noOption} with no
 show("by tempo:", byTempo)
 show("by option (the plan's):", byOption)
 show("option x tempo:", cross)
+show("pin slide (studs toward the setter):", slides)

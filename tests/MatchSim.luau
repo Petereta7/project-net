@@ -1186,6 +1186,7 @@ local function serverSet(sim: Sim, b: Bot, t: number, gPrev: number): string
 			tempo = task.tempo,
 			setCharge = task.setCharge,
 			setTarget = task.setTarget,
+			setFlight = task.setFlight, -- T-096 part 3 step 3 (a "Max" set's flight; the tempo's otherwise)
 			jumpSet = task.jumpSet, -- T-137: a jump set (nil = standing)
 		})
 	end
@@ -2307,6 +2308,7 @@ local function planAdapterOf(sim: Sim): BotDriver.PlanAdapter
 					hitter = sa.hitter,
 					tempo = sa.tempo, -- T-096 part 3
 					jump = sa.jump, -- T-137: the jump set's charge (nil = standing)
+					slide = sa.slide, -- T-096 part 3 step 3: the chosen pin point's slide toward the setter (nil = none)
 				})
 			end
 			local audit = w.blockAudit

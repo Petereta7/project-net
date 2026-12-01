@@ -365,6 +365,222 @@ return function(test)
 	)
 
 	test(
+		"T-096 part 3 step 3 pinSlideTarget (A-108 (b) / A-109): a pin the tempo can't reach at the full hand slides toward the setter in 0.5 steps to the first point that does (<= Bot.PinSlideMax); middle / pipe never slide",
+		function()
+			local fullY = BotBrain.fullHitY()
+			local step = BotBrain.PIN_SLIDE_STEP
+			expect.equal(Config.Bot.PinSlideMax, 8)
+			local slides = 0
+			for _, side in { 1, -1 } do
+				local s = BotTeam.setterTarget(side)
+				for _, dz in { 0, -3, 3 } do
+					for _, cy in { 6.5, 12 } do
+						local contact = Vector3.new(s.X, cy, s.Z + dz)
+						for _, opt in { "middle", "opposite", "pipe", "outside" } do
+							local pin = BotTeam.attackPoint(side, opt, contact.Z)
+							local toward = if contact.Z >= pin.Z then 1 else -1
+							for _, tempo in { "Quick", "Medium", "High" } do
+								for _, power in { 1, 0.85 } do
+									local what = `side {side} dz {dz} y {cy} {opt} {tempo} power {power}`
+									local base = BotBrain.tempoTarget(contact, pin, tempo, power)
+									local plan, slide =
+										BotBrain.pinSlideTarget(contact, pin, tempo, power, opt)
+									local baseFull = base ~= nil
+										and (base :: BotBrain.TempoPlan).target.Y >= fullY - 1e-6
+									if opt == "middle" or opt == "pipe" or baseFull then
+										-- no slide: exactly the unslid plan
+										expect.equal(slide, 0, what .. " slide")
+										expect.equal(plan == nil, base == nil, what .. " same option")
+										if plan and base then
+											expect.near((plan.target - base.target).Magnitude, 0, 1e-9, what)
+										end
+										continue
+									end
+									-- every slid point short of the chosen one misses the full hand
+									local limit = if slide > 0
+										then slide - step / 2
+										else Config.Bot.PinSlideMax
+									for i = 1, math.floor(limit / step + 1e-9) do
+										local z = pin.Z + toward * i * step
+										if math.abs(z - pin.Z) <= math.abs(contact.Z - pin.Z) then
+											expect.equal(
+												BotBrain.tempoLaunch(
+													contact,
+													Vector3.new(pin.X, fullY, z),
+													tempo,
+													power
+												),
+												nil,
+												`{what}: slide {i * step} reaches the full hand but was not taken`
+											)
+										end
+									end
+									if slide == 0 then
+										-- no slid point reaches: the pin's own capped plan, or still nothing
+										expect.equal(plan == nil, base == nil, what .. " unslid option")
+										continue
+									end
+									slides += 1
+									local p = plan :: BotBrain.TempoPlan
+									-- along the net toward the setter, whole steps, within the cap and short of the setter
+									expect.truthy(
+										slide > 0 and slide <= Config.Bot.PinSlideMax + 1e-9,
+										`{what} slide {slide}`
+									)
+									expect.near(
+										slide / step,
+										math.floor(slide / step + 0.5),
+										1e-9,
+										what .. " whole steps"
+									)
+									expect.near(p.target.X, pin.X, 1e-6, what .. " same net distance")
+									expect.near(
+										p.target.Z,
+										pin.Z + toward * slide,
+										1e-4,
+										what .. " slid toward the setter"
+									)
+									expect.truthy(
+										math.abs(p.target.Z - contact.Z) < math.abs(pin.Z - contact.Z),
+										what .. " closer to the setter"
+									)
+									if p.target.Y < fullY - 1e-6 then
+										-- capped after a slide only when the pin itself was out of reach
+										expect.equal(
+											base,
+											nil,
+											what .. " capped slide only when the pin is out of reach"
+										)
+										expect.truthy(
+											p.target.Y >= BotBrain.setHitY() - 1e-6,
+											what .. " capped >= setHitY"
+										)
+									end
+									-- the player's set with that look + charge passes the slid point at the tempo
+									local set = setWith(contact, p, power)
+									local miss = (Trajectory.positionAt(set, T0 + 0.5 + p.flight) - p.target).Magnitude
+									expect.truthy(miss < POS_EPS, `{what}: slid set misses by {miss}`)
+								end
+							end
+						end
+					end
+				end
+			end
+			-- from the setter target at power 1 the outside pin slides at Medium and High to the full hand
+			for _, side in { 1, -1 } do
+				local s = BotTeam.setterTarget(side)
+				local contact = Vector3.new(s.X, 6.5, s.Z)
+				local pin = BotTeam.attackPoint(side, "outside", s.Z)
+				for _, tempo in { "Medium", "High" } do
+					local plan, slide = BotBrain.pinSlideTarget(contact, pin, tempo, 1, "outside")
+					expect.truthy(plan ~= nil and slide > 0, `side {side} outside {tempo} slides`)
+					expect.near(
+						(plan :: BotBrain.TempoPlan).target.Y,
+						fullY,
+						1e-6,
+						`side {side} outside {tempo} full hand`
+					)
+					if side == 1 then
+						print(
+							string.format(
+								"    [fit] outside %-6s from the setter target: slide %.1f studs, full hand",
+								tempo,
+								slide
+							)
+						)
+					end
+				end
+				-- PinSlideMax 0 = no slide (the capped High, the out-of-reach Medium)
+				Tune.withOverrides({ ["Bot.PinSlideMax"] = 0 }, function()
+					local high, sh = BotBrain.pinSlideTarget(contact, pin, "High", 1, "outside")
+					local base = BotBrain.tempoTarget(contact, pin, "High", 1)
+					expect.equal(sh, 0)
+					expect.near(
+						(high :: BotBrain.TempoPlan).target.Y,
+						(base :: BotBrain.TempoPlan).target.Y,
+						1e-9
+					)
+					local med = BotBrain.pinSlideTarget(contact, pin, "Medium", 1, "outside")
+					expect.equal(med, nil, "PinSlideMax 0: outside Medium out of reach")
+				end)
+			end
+			print(`    {slides} slid pin plans`)
+			expect.truthy(slides > 0, "slides happen")
+		end
+	)
+
+	test(
+		"T-096 part 3 step 3 maxSet (A-109 capped fall-back): the least-speed flight in [TempoQuick, TempoHigh] on a 0.01 grid; never faster than MaxSpeed x power; through the point when it can, charge 1 and short when it can't",
+		function()
+			local g, k = BallSim.feelFor("Set")
+			local lo, hi = Config.Set.TempoQuick, Config.Set.TempoHigh
+			local short, through = 0, 0
+			local function flatLen(v: Vector3): number
+				return Vector3.new(v.X, 0, v.Z).Magnitude
+			end
+			for _, side in { 1, -1 } do
+				local s = BotTeam.setterTarget(side)
+				for _, dz in { 0, -6, 6 } do
+					local contact = Vector3.new(s.X, 6.5, s.Z + dz)
+					for _, opt in { "middle", "opposite", "pipe", "outside" } do
+						local point = BotTeam.attackPoint(side, opt, contact.Z)
+						for _, power in { 1, 0.7 } do
+							local what = `side {side} dz {dz} {opt} power {power}`
+							local plan = BotBrain.maxSet(contact, point, power) :: BotBrain.TempoPlan
+							expect.truthy(plan ~= nil, what)
+							expect.equal(plan.tempo, "Max")
+							expect.truthy(
+								plan.flight >= lo - 1e-9 and plan.flight <= hi + 1e-9,
+								what .. " flight"
+							)
+							expect.near(
+								plan.target.Y,
+								BotBrain.setHitY(),
+								1e-4,
+								what .. " at the hitting height"
+							)
+							expect.truthy(plan.charge >= 0 and plan.charge <= 1, what .. " charge")
+							-- the least speed on the grid: no neighbour needs less
+							local target = plan.target
+							local need = BallSim.solveLaunch(contact, target, plan.flight, g, k).Magnitude
+							for _, df in { -BotBrain.MAX_SET_GRID, BotBrain.MAX_SET_GRID } do
+								local f = plan.flight + df
+								if f >= lo - 1e-9 and f <= hi + 1e-9 then
+									local m = BallSim.solveLaunch(contact, target, f, g, k).Magnitude
+									expect.truthy(
+										m >= need - 1e-6,
+										`{what}: flight {f} needs less ({m} < {need})`
+									)
+								end
+							end
+							local set = setWith(contact, plan, power)
+							expect.truthy(
+								set.v0.Magnitude <= Config.Set.MaxSpeed * power + 1e-4,
+								`{what}: speed {set.v0.Magnitude}`
+							)
+							local at = Trajectory.positionAt(set, T0 + 0.5 + plan.flight)
+							if need <= Config.Set.MaxSpeed * power then
+								through += 1
+								local miss = (at - target).Magnitude
+								expect.truthy(miss < POS_EPS, `{what}: reachable Max set misses by {miss}`)
+							else
+								short += 1
+								expect.near(plan.charge, 1, 1e-9, what .. " full charge when out of reach")
+								expect.truthy(
+									flatLen(at - contact) < flatLen(target - contact),
+									what .. " short of the point"
+								)
+							end
+						end
+					end
+				end
+			end
+			print(`    Max sets: {through} through the point, {short} short at full charge`)
+			expect.truthy(through > 0 and short > 0, "both kinds")
+		end
+	)
+
+	test(
 		"A-116 step 2 setMeetTime: a set whose apex is below the hitting height is met at its own peak (apex - radius), not a made-up t + 1",
 		function()
 			local g, k = BallSim.feelFor("Set")
@@ -556,6 +772,7 @@ return function(test)
 			local pending: any = nil
 			local tempoSets, checked, weak, strong = 0, 0, 0, 0
 			local atFull, capped = 0, 0 -- A-116 step 2: target heights
+			local legacy = 0 -- T-096 part 3 step 3 (A-109): sets with no tempo plan
 			local lowY, fullY = BotBrain.setHitY(), BotBrain.fullHitY()
 			local byTempo: { [string]: number } = {}
 			for _, e in events(rec.lines) do
@@ -569,7 +786,15 @@ return function(test)
 						tempoSets += 1
 						byTempo[c.tempo] = (byTempo[c.tempo] or 0) + 1
 						expect.truthy(type(c.setCharge) == "number", "a tempo set carries its charge")
-						local flight = Tune.get("Set.Tempo" .. c.tempo)
+						local flight = c.setFlight :: number
+						if c.tempo ~= "Max" then
+							expect.near(
+								flight,
+								Tune.get("Set.Tempo" .. c.tempo),
+								1e-9,
+								"a tempo set's flight"
+							)
+						end
 						local v0 = vec(e.v0)
 						-- sent charged: the speed is setSpeed(charge) x power, power <= 1
 						local ratio = v0.Magnitude / TouchMath.setSpeed(c.setCharge)
@@ -587,10 +812,13 @@ return function(test)
 						end
 						local traj = Trajectory.new(vec(e.contact), v0, 0, nil, g, k)
 						local miss = (Trajectory.positionAt(traj, flight) - vec(c.setTarget)).Magnitude
-						expect.truthy(
-							miss < POS_EPS,
-							`{c.tempo} set at power {ratio} misses its target by {miss}`
-						)
+						-- A-109: a "Max" set at charge 1 falls short, as a player's would; any other set passes its target
+						if c.tempo ~= "Max" or c.setCharge < 1 - 1e-9 then
+							expect.truthy(
+								miss < POS_EPS,
+								`{c.tempo} set at power {ratio} misses its target by {miss}`
+							)
+						end
 						-- A-116 step 2: aimed at the full spike's hand, or capped by the set's reach (never below setHitY)
 						local ty = vec(c.setTarget).Y
 						expect.truthy(
@@ -602,14 +830,18 @@ return function(test)
 						else
 							capped += 1
 						end
+					else
+						legacy += 1
 					end
 				end
 			end
 			expect.truthy(tempoSets > 0, "tempo sets happen")
 			expect.equal(checked, tempoSets, "every tempo set checked at its real power")
 			expect.truthy(atFull > 0, "tempo sets aimed at the full spike's hand")
+			-- T-096 part 3 step 3 (A-109): with the flag on no 6v6 bot set is the uncapped legacy set
+			expect.equal(legacy, 0, "no legacy set with Bot.SetByTempo 1")
 			print(
-				`    tempo sets {tempoSets} (quick {byTempo.Quick or 0}, medium {byTempo.Medium or 0}, high {byTempo.High or 0}), {weak} exhausted, {strong} in the Zone; target at the full-spike hand {atFull}, capped {capped}`
+				`    tempo sets {tempoSets} (quick {byTempo.Quick or 0}, medium {byTempo.Medium or 0}, high {byTempo.High or 0}, max {byTempo.Max or 0}), legacy {legacy}, {weak} exhausted, {strong} in the Zone; target at the full-spike hand {atFull}, capped {capped}`
 			)
 		end,
 		{ slow = true }
@@ -647,9 +879,13 @@ return function(test)
 			expect.equal(rec.err, nil)
 			local g, k = BallSim.feelFor("Set")
 			local pending: any = nil
-			local tempoSets, strong, tiredLegacy = 0, 0, 0
+			local tempoSets, strong, tiredLegacy, tiredMax = 0, 0, 0, 0
+			local optionMax = 0 -- A-109: Max sets chooseSet made for its best-valued option (the setplan names it)
+			local lastPlan: { [string]: any } = {}
 			for _, e in events(rec.lines) do
-				if e.ev == "setcontact" then
+				if e.ev == "setplan" then
+					lastPlan[e.team] = e
+				elseif e.ev == "setcontact" then
 					pending = e
 				elseif e.ev == "touch" and e.kind == "Set" and e.accepted then
 					local c = pending
@@ -662,24 +898,62 @@ return function(test)
 							strong += 1
 						end
 						local traj = Trajectory.new(vec(e.contact), v0, 0, nil, g, k)
-						local flight = Tune.get("Set.Tempo" .. c.tempo)
+						local flight = c.setFlight :: number
 						local miss = (Trajectory.positionAt(traj, flight) - vec(c.setTarget)).Magnitude
-						expect.truthy(
-							miss < POS_EPS,
-							`team {c.team} {c.tempo} set at power {ratio} misses its target by {miss}`
-						)
+						if c.tempo == "Max" then
+							-- A-109: never faster than the player's set at that power
+							expect.truthy(
+								v0.Magnitude <= Config.Set.MaxSpeed * ratio + 1e-6 and c.setCharge <= 1,
+								`team {c.team} Max set speed {v0.Magnitude}`
+							)
+							if c.team == "A" then
+								tiredMax += 1
+							end
+							local plan = lastPlan[c.team]
+							if plan and plan.setter == c.setter and plan.tempo == "Max" and plan.option then
+								-- no option of that plan was ready, and the set goes to the named option's own net distance
+								optionMax += 1
+								for _, o in plan.options or {} do
+									expect.truthy(
+										(tonumber(o.slack) or -1) < 0,
+										`team {c.team} Max set with a ready option {o.option} x {o.tempo}`
+									)
+								end
+								local side = BotBrain.sideSign(c.team)
+								local pin = BotTeam.attackPoint(side, plan.option, vec(e.contact).Z)
+								expect.near(
+									vec(c.setTarget).X,
+									pin.X,
+									1e-3,
+									"Max set at its option's net distance"
+								)
+							end
+						end
+						if c.tempo ~= "Max" or c.setCharge < 1 - 1e-9 then
+							expect.truthy(
+								miss < POS_EPS,
+								`team {c.team} {c.tempo} set at power {ratio} misses its target by {miss}`
+							)
+						end
 					elseif c and c.team == "A" then
 						tiredLegacy += 1
 					end
 				end
 			end
 			expect.truthy(strong >= 1, `Zone tempo sets happen ({strong})`)
+			-- T-096 part 3 step 3 (A-109): a tired setter with no reachable tempo makes the capped "Max" set, not the
+			-- uncapped legacy one
 			expect.truthy(
-				tiredLegacy >= 1,
-				`a tired setter with no reachable tempo falls back ({tiredLegacy})`
+				tiredMax >= 1,
+				`a tired setter with no reachable tempo makes a Max set ({tiredMax})`
+			)
+			expect.equal(tiredLegacy, 0, "no tired team-A legacy set with the flag on")
+			expect.truthy(
+				optionMax >= 1,
+				`chooseSet's Max fall-back for its best-valued option ({optionMax})`
 			)
 			print(
-				`    tempo sets {tempoSets}, {strong} in the Zone, {tiredLegacy} tired team-A sets with no reachable tempo`
+				`    tempo sets {tempoSets}, {strong} in the Zone, {tiredMax} tired team-A Max sets with no reachable tempo ({optionMax} for a named option), {tiredLegacy} legacy`
 			)
 		end,
 		{ slow = true }

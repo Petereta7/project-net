@@ -595,6 +595,11 @@ local Config = {
 		CallKeep = 1, -- T-096 part 3 TUNE, studs
 		-- the called hitter's earliest contact: this many s before the called point's time (set contact + tempo flight)
 		CallEarly = 0.1, -- T-096 part 3 TUNE, s
+		-- T-096 part 3 step 3 (A-108 (b) / A-109, SetByTempo 1): a pin (outside / opposite) whose full-spike hand a tempo
+		-- can't reach over the pin point slides its contact point along the net toward the setter in 0.5-stud steps, up to
+		-- this many studs, to the first point that tempo reaches at the full hand (BotBrain.pinSlideTarget); never a
+		-- shorter set at the same point.
+		PinSlideMax = 8, -- T-096 part 3 TUNE, studs
 		-- T-137 (human 10:0x PM Nov 30: "the bots should learn how to jump set"): 1 = a bot setter also plans a jump set
 		-- (a standing jump timed so the Set contact is at its apex, the player's own jump / charge / stamina rules) and takes
 		-- it when it scores better than the standing set (BotBrain.jumpSetPick): a higher, earlier contact that keeps
