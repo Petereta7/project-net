@@ -1,6 +1,6 @@
 --!strict
 -- T-084: record headless 6v6 bot matches as MatchLog files (JSON Lines).
--- Usage: lune run tools/match_record <out dir> [matches=1] [seed0=1] [length=set|<rallies>] [fps=60] [difficulty=1]
+-- Usage: lune run tools/match_record <out dir> [matches=1] [seed0=1] [length=set|match|<rallies>] [fps=60] [difficulty=1]
 --        [team=6] [practice=0] [phase=<s>] [aimcommit=<s>] [stillpoint=<p>] [latency=<s>] [params=<file>]
 -- T-090 part 7: "phase=<s>" (e.g. phase=0.016667, half a 1/30 s step) shifts the hitters' planAttack tc grid.
 -- A-054: "aimcommit=<s>" overrides Bot.AimCommit (the hitter's aim commit before contact; 0 = aim at the contact).
@@ -40,6 +40,7 @@ local matches = tonumber(args[2]) or 1
 local seed0 = tonumber(args[3]) or 1
 local length: number | string = if args[4] == nil or args[4] == "set"
 	then "set"
+	elseif args[4] == "match" then "match" -- T-131: best of 3 with side swaps
 	else tonumber(args[4]) :: number
 local fps = tonumber(args[5]) or 60
 local difficulty = tonumber(args[6]) or 1
@@ -160,18 +161,25 @@ for i = 1, matches do
 	else
 		fs.writeFile(path, MatchLog.join(rec.lines))
 	end
-	print(
-		string.format(
-			"%s  %d events  %d rallies  sets A %d B %d  (%.1f s)%s",
-			path,
-			#rec.lines,
-			rec.sim.rallyNo,
-			rec.sim.sets.A,
-			rec.sim.sets.B,
-			os.clock() - t0,
-			if rec.err then "  INVARIANT: " .. string.sub(rec.err, 1, 300) else ""
-		)
-	)
+	print(string.format(
+		"%s  %d events  %d rallies  sets A %d B %d%s  (%.1f s)%s",
+		path,
+		#rec.lines,
+		rec.sim.rallyNo,
+		rec.sim.sets.A,
+		rec.sim.sets.B,
+		-- T-131: by side above; the match by team (named by the set-1 side)
+		if rec.sim.match
+			then string.format(
+				"  match: team A %d team B %d, winner %s",
+				rec.sim.match.sets.A,
+				rec.sim.match.sets.B,
+				tostring(rec.sim.match.winner)
+			)
+			else "",
+		os.clock() - t0,
+		if rec.err then "  INVARIANT: " .. string.sub(rec.err, 1, 300) else ""
+	))
 	if rec.err then
 		failed += 1
 	end

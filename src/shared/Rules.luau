@@ -3,7 +3,7 @@
 --
 -- Rally: touch counting per side (block excluded), double touch (except after the player's own block and in 1v1),
 -- who wins a point when the ball lands / goes out / hits the antenna. Score: points to win a set (win by 2) and
--- sets to win a match (best of N).
+-- sets to win a match (best of N). Match (T-131): best of 3, 25 / 25 / 15, side swap after every set.
 --
 -- A serve's first trajectory carries `serve = true`; the caller maps that to `kind = "Serve"` (floater and jump
 -- serve alike). The serve isn't a team touch: possession = servingTeam, touches = 0, but the server is the last
@@ -147,6 +147,113 @@ function Rules.addPoint(score: Score, team: TeamId, cfg: RulesConfig?): TeamId?
 		return team
 	end
 	return nil
+end
+
+-- T-131 (human 8:05 PM PST Nov 30): the match format. Best of 3 sets: sets 1-2 to Rules.PointsToWinSet (25), the
+-- deciding set to Rules.DecidingSetPoints (15), every set win by Rules.WinBy (2), the match = the first team to
+-- Rules.SetsToWin (2) sets. After every set the teams swap court sides.
+--
+-- Teams vs sides: everything in a rally (touch rules, landings, the bots' side sign) works in court sides "A" (-X) /
+-- "B" (+X). The match keeps its score by TEAM, named by the side the team started set 1 on, so team "A" plays on side
+-- "B" while `swapped` is true. Rules.teamOn / Rules.sideOf convert (the same involution both ways).
+export type MatchConfig = {
+	SetsToWin: number,
+	PointsToWinSet: number,
+	DecidingSetPoints: number,
+	WinBy: number,
+}
+
+export type Match = {
+	set: number, -- the set being played (1-based); stays on the last set once the match is over
+	score: Score, -- this set's points, by team (0-0 again after a set ends)
+	sets: Score, -- sets won, by team
+	firstServe: TeamId, -- the team that served first in set 1
+	swapped: boolean, -- the teams are on the other sides than in set 1 (team A on side B)
+	winner: TeamId?, -- the match winner, once the match is over
+}
+
+-- One point's result (Rules.matchPoint). Teams, not sides.
+export type MatchPoint = {
+	team: TeamId, -- who scored
+	setWinner: TeamId?, -- the team that won the set with this point
+	matchWinner: TeamId?, -- the team that won the match with this point
+	swap: boolean, -- the teams change sides now (a set ended and another one follows)
+	set: number, -- the set this point was played in
+}
+
+local function matchCfgOf(cfg: MatchConfig?): MatchConfig
+	return cfg or (Config.Rules :: any)
+end
+
+function Rules.newMatch(firstServe: TeamId): Match
+	return {
+		set = 1,
+		score = Rules.newScore(),
+		sets = Rules.newScore(),
+		firstServe = firstServe,
+		swapped = false,
+	}
+end
+
+-- The deciding set's number (3 in a best of 3).
+function Rules.decidingSet(cfg: MatchConfig?): number
+	return 2 * matchCfgOf(cfg).SetsToWin - 1
+end
+
+-- The points set `set` is played to (before the win-by rule).
+function Rules.setTarget(set: number, cfg: MatchConfig?): number
+	local c = matchCfgOf(cfg)
+	return if set >= Rules.decidingSet(c) then c.DecidingSetPoints else c.PointsToWinSet
+end
+
+-- Has a team with `own` points against `opp` won a set played to `target`?
+function Rules.setWon(own: number, opp: number, target: number, winBy: number): boolean
+	return own >= target and own - opp >= winBy
+end
+
+-- The court side team `team` plays on in the current set.
+function Rules.sideOf(m: Match, team: TeamId): TeamId
+	return if m.swapped then Rules.other(team) else team
+end
+
+-- The team on court side `side` in the current set.
+function Rules.teamOn(m: Match, side: TeamId): TeamId
+	return if m.swapped then Rules.other(side) else side
+end
+
+-- The team that serves first in the current set: set 1 the coin toss (firstServe); the deciding set the team that did
+-- NOT serve first in set 1 (T-131); any other set alternates (set 2 = the other team, FIVB 7.1.2).
+function Rules.firstServer(m: Match, cfg: MatchConfig?): TeamId
+	if m.set >= Rules.decidingSet(cfg) and m.set > 1 then
+		return Rules.other(m.firstServe)
+	end
+	return if m.set % 2 == 1 then m.firstServe else Rules.other(m.firstServe)
+end
+
+-- Scores one point for TEAM `team` (Rules.teamOn of the rally winner's side). A set won resets the points, counts the
+-- set, and either ends the match (winner set; the score stays 0-0, `set` stays) or starts the next set with the
+-- teams swapped. A point after the match is over is an error (the caller starts a new match).
+function Rules.matchPoint(m: Match, team: TeamId, cfg: MatchConfig?): MatchPoint
+	assert(m.winner == nil, "Rules.matchPoint: the match is over")
+	local c = matchCfgOf(cfg)
+	local set = m.set
+	m.score[team] += 1
+	local result: MatchPoint = { team = team, swap = false, set = set }
+	if not Rules.setWon(m.score[team], m.score[Rules.other(team)], Rules.setTarget(set, c), c.WinBy) then
+		return result
+	end
+	result.setWinner = team
+	m.sets[team] += 1
+	m.score = Rules.newScore()
+	if m.sets[team] >= c.SetsToWin then
+		m.winner = team
+		result.matchWinner = team
+		return result
+	end
+	m.set = set + 1
+	m.swapped = not m.swapped
+	result.swap = true
+	return result
 end
 
 -- Sets won per team -> match winner for a best-of-`bestOf` match, else nil.

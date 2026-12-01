@@ -239,6 +239,8 @@ add("Practice balls", "Practice.SetFlightTime", 0.05)
 
 add("Zone", "Zone.Duration", 1)
 
+add("Match", "Rules.SetBreak", 0.5, 1, 15, "Set break (s)") -- T-131: the pause after a set before the next serve
+
 add("HUD", "HUD.GhostTime", 0.05)
 add("HUD", "HUD.ChargeLinger", 0.01)
 add("HUD", "HUD.WeakFlashTime", 0.05)
@@ -417,6 +419,7 @@ TuneList.Groups = table.freeze({
 	"Movement",
 	"Stamina",
 	"Practice balls",
+	"Match", -- T-131
 	"Zone",
 	"HUD",
 	"Spawn (UX)", -- R-082

@@ -179,10 +179,188 @@ return function(test)
 	end)
 
 	test("best of 3: 2 sets wins; best of 1: 1 set wins", function()
-		expect.equal(Rules.matchWinner({ A = 1, B = 1 }, Config.Rules.SetsRanked), nil)
-		expect.equal(Rules.matchWinner({ A = 1, B = 0 }, Config.Rules.SetsRanked), nil)
-		expect.equal(Rules.matchWinner({ A = 1, B = 2 }, Config.Rules.SetsRanked), "B")
-		expect.equal(Rules.matchWinner({ A = 2, B = 0 }, Config.Rules.SetsRanked), "A")
-		expect.equal(Rules.matchWinner({ A = 1, B = 0 }, Config.Rules.SetsCasual), "A")
+		local bestOf = 2 * Config.Rules.SetsToWin - 1
+		expect.equal(bestOf, 3, "T-131: best of 3")
+		expect.equal(Rules.matchWinner({ A = 1, B = 1 }, bestOf), nil)
+		expect.equal(Rules.matchWinner({ A = 1, B = 0 }, bestOf), nil)
+		expect.equal(Rules.matchWinner({ A = 1, B = 2 }, bestOf), "B")
+		expect.equal(Rules.matchWinner({ A = 2, B = 0 }, bestOf), "A")
+		expect.equal(Rules.matchWinner({ A = 1, B = 0 }, 1), "A")
+	end)
+
+	-- T-131: the match format (25 / 25 / 15, win by 2, first to 2 sets, side swap after every set).
+	-- Plays `points` ("A" / "B" per point, teams) into `m`; returns the last point's result.
+	local function play(m: Rules.Match, points: string): Rules.MatchPoint?
+		local last = nil
+		for i = 1, #points do
+			last = Rules.matchPoint(m, string.sub(points, i, i) :: any)
+		end
+		return last
+	end
+
+	test("T-131 Config: 25 / 25 / 15, win by 2, first to 2 sets, 5 s break", function()
+		expect.equal(Config.Rules.PointsToWinSet, 25)
+		expect.equal(Config.Rules.DecidingSetPoints, 15)
+		expect.equal(Config.Rules.WinBy, 2)
+		expect.equal(Config.Rules.SetsToWin, 2)
+		expect.equal(Config.Rules.SetBreak, 5)
+		expect.equal(Rules.decidingSet(), 3)
+		expect.equal(Rules.setTarget(1), 25)
+		expect.equal(Rules.setTarget(2), 25)
+		expect.equal(Rules.setTarget(3), 15)
+	end)
+
+	test("T-131 set end table: target and win by 2", function()
+		-- { own, opp, target, won }
+		local rows = {
+			{ 24, 23, 25, false },
+			{ 25, 23, 25, true },
+			{ 25, 24, 25, false },
+			{ 26, 24, 25, true },
+			{ 30, 29, 25, false },
+			{ 31, 29, 25, true },
+			{ 14, 13, 15, false },
+			{ 15, 13, 15, true },
+			{ 15, 14, 15, false },
+			{ 16, 14, 15, true },
+			{ 15, 0, 25, false },
+			{ 15, 0, 15, true },
+		}
+		for _, r in rows do
+			expect.equal(Rules.setWon(r[1], r[2], r[3], 2), r[4], `{r[1]}-{r[2]} to {r[3]}`)
+		end
+	end)
+
+	test("T-131 set 1: 24-24 -> 25-24 plays on -> 26-24 wins the set, 0-0, set 2, sides swap", function()
+		local m = Rules.newMatch("A")
+		play(m, string.rep("AB", 24))
+		expect.equal(m.score.A, 24)
+		expect.equal(m.score.B, 24)
+		local p = play(m, "A") :: Rules.MatchPoint
+		expect.equal(p.setWinner, nil, "25-24")
+		expect.equal(m.set, 1)
+		p = play(m, "A") :: Rules.MatchPoint
+		expect.equal(p.setWinner, "A", "26-24")
+		expect.equal(p.matchWinner, nil)
+		expect.truthy(p.swap, "a set ended and another follows: swap")
+		expect.equal(p.set, 1, "the point belongs to set 1")
+		expect.equal(m.set, 2)
+		expect.equal(m.score.A, 0)
+		expect.equal(m.score.B, 0)
+		expect.equal(m.sets.A, 1)
+		expect.equal(m.sets.B, 0)
+		expect.truthy(m.swapped)
+		expect.equal(Rules.sideOf(m, "A"), "B", "team A plays on side B in set 2")
+		expect.equal(Rules.teamOn(m, "A"), "B", "side A holds team B in set 2")
+	end)
+
+	test("T-131 a point that doesn't end a set: no swap, no winner", function()
+		local m = Rules.newMatch("B")
+		local p = play(m, "B") :: Rules.MatchPoint
+		expect.equal(p.team, "B")
+		expect.equal(p.setWinner, nil)
+		expect.equal(p.matchWinner, nil)
+		expect.equal(p.swap, false)
+		expect.equal(m.swapped, false)
+		expect.equal(Rules.sideOf(m, "B"), "B")
+	end)
+
+	test("T-131 a 2-0 match: the second set ends the match, no swap after it", function()
+		local m = Rules.newMatch("A")
+		play(m, string.rep("B", 25))
+		expect.equal(m.sets.B, 1)
+		expect.truthy(m.swapped)
+		local p = play(m, string.rep("B", 25)) :: Rules.MatchPoint
+		expect.equal(p.setWinner, "B")
+		expect.equal(p.matchWinner, "B", "2-0")
+		expect.equal(p.swap, false, "no set follows")
+		expect.equal(m.winner, "B")
+		expect.equal(m.sets.A, 0)
+		expect.equal(m.sets.B, 2)
+		expect.equal(m.set, 2, "stays on the last set")
+		expect.truthy(m.swapped, "sides stay as the last set ended")
+		local okErr = pcall(Rules.matchPoint, m, "A")
+		expect.equal(okErr, false, "a point after the match is an error")
+	end)
+
+	test("T-131 a 2-1 match: set 3 to 15, 14-14 -> 15-14 plays on -> 16-14 wins", function()
+		local m = Rules.newMatch("B")
+		play(m, string.rep("A", 25)) -- A 1-0
+		play(m, string.rep("B", 25)) -- 1-1
+		expect.equal(m.set, 3)
+		expect.equal(m.swapped, false, "set 3: back on the set-1 sides (swapped twice)")
+		play(m, string.rep("AB", 14))
+		local p = play(m, "B") :: Rules.MatchPoint
+		expect.equal(p.setWinner, nil, "15-14 in set 3")
+		p = play(m, "B") :: Rules.MatchPoint
+		expect.equal(p.setWinner, "B", "16-14")
+		expect.equal(p.matchWinner, "B", "2-1")
+		expect.equal(p.set, 3)
+		expect.equal(m.sets.A, 1)
+		expect.equal(m.sets.B, 2)
+	end)
+
+	test("T-131 set 3 to 15 straight: 15-0 wins (not 25)", function()
+		local m = Rules.newMatch("A")
+		play(m, string.rep("A", 25))
+		play(m, string.rep("B", 25))
+		local p = play(m, string.rep("A", 15)) :: Rules.MatchPoint
+		expect.equal(p.matchWinner, "A")
+		expect.equal(p.set, 3)
+	end)
+
+	test(
+		"T-131 first server: set 1 the toss, set 2 the other team, set 3 the team that didn't serve first in set 1",
+		function()
+			for _, first in { "A", "B" } do
+				local m = Rules.newMatch(first :: any)
+				local other = Rules.other(first :: any)
+				expect.equal(Rules.firstServer(m), first, "set 1")
+				play(m, string.rep("A", 25))
+				expect.equal(Rules.firstServer(m), other, "set 2")
+				play(m, string.rep("B", 25))
+				expect.equal(Rules.firstServer(m), other, "set 3 (deciding)")
+			end
+		end
+	)
+
+	test("T-131 sides: every set swaps, teamOn and sideOf are inverses", function()
+		local m = Rules.newMatch("A")
+		for set = 1, 3 do
+			expect.equal(m.set, set)
+			expect.equal(m.swapped, set == 2, `set {set}`)
+			for _, t in { "A", "B" } do
+				expect.equal(Rules.teamOn(m, Rules.sideOf(m, t :: any)), t)
+				expect.equal(Rules.sideOf(m, Rules.teamOn(m, t :: any)), t)
+			end
+			if set < 3 then
+				play(m, string.rep(if set == 1 then "A" else "B", 25))
+			end
+		end
+	end)
+
+	test("T-131 injected config: a best of 5 to 21, deciding set to 11", function()
+		local cfg = { SetsToWin = 3, PointsToWinSet = 21, DecidingSetPoints = 11, WinBy = 2 }
+		expect.equal(Rules.decidingSet(cfg), 5)
+		expect.equal(Rules.setTarget(4, cfg), 21)
+		expect.equal(Rules.setTarget(5, cfg), 11)
+		local m = Rules.newMatch("A")
+		local function run(team: string, n: number): Rules.MatchPoint
+			local last = nil
+			for _ = 1, n do
+				last = Rules.matchPoint(m, team :: any, cfg)
+			end
+			return last :: Rules.MatchPoint
+		end
+		run("A", 2 * 21) -- 2-0 A
+		run("B", 2 * 21) -- 2-2
+		expect.equal(m.sets.A, 2)
+		expect.equal(m.sets.B, 2)
+		expect.equal(m.set, 5)
+		expect.equal(m.swapped, false, "four swaps")
+		local last = run("B", 10)
+		expect.equal(last.setWinner, nil, "10-0 in set 5")
+		last = run("B", 1)
+		expect.equal(last.matchWinner, "B", "11-0 in set 5")
 	end)
 end

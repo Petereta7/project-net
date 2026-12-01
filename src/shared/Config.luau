@@ -390,10 +390,11 @@ local Config = {
 
 	Rules = {
 		MaxTouches = 3, -- GDD 3.13, per side, block excluded
-		PointsToWinSet = 25, -- GDD 3.13
-		WinBy = 2, -- GDD 3.13
-		SetsCasual = 1, -- GDD 3.13, best of
-		SetsRanked = 3, -- GDD 3.13, best of
+		PointsToWinSet = 25, -- GDD 3.13; T-131: sets 1-2
+		DecidingSetPoints = 15, -- T-131 (human 8:05 PM Nov 30): the deciding set (set 3) is played to 15
+		WinBy = 2, -- GDD 3.13; T-131: every set, the deciding one too
+		SetsToWin = 2, -- T-131: a match is the first team to 2 sets (best of 3); replaces GDD 3.13's casual / ranked split
+		SetBreak = 5, -- T-131, seconds: the pause after a set (banner "Set n — Team k", the side swap) before the next serve
 		NetTouchFault = true, -- GDD 3.13, player net touch during play is a fault
 		PointScoredDuration = 2, -- ARCHITECTURE 4, seconds
 		MatchEndDuration = 10, -- ARCHITECTURE 4, seconds

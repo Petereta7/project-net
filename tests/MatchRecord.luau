@@ -15,6 +15,7 @@ local Tune = require("../src/shared/Tune")
 local MatchRecord = {}
 
 MatchRecord.SET_CAP = 200 -- rallies: a "set"-length recording stops here even if the set isn't over
+MatchRecord.MATCH_CAP = 500 -- T-131 rallies: a "match"-length recording stops here even if the match isn't over
 
 export type Recording = {
 	lines: { string },
@@ -22,7 +23,8 @@ export type Recording = {
 	sim: MatchSim.Sim,
 }
 
--- `length`: a rally count, or "set" (play until one set is won, at most SET_CAP rallies).
+-- `length`: a rally count, "set" (play until one set is won, at most SET_CAP rallies), or "match" (T-131: the match
+-- format, MatchSim opts.matchFormat: best of 3 with side swaps, until a team wins it, at most MATCH_CAP rallies).
 -- `mutate` (tests): called with the new sim before the first rally.
 function MatchRecord.record(
 	opts: MatchSim.Options,
@@ -33,6 +35,9 @@ function MatchRecord.record(
 ): Recording
 	local o = table.clone(opts)
 	o.record = true
+	if length == "match" then
+		o.matchFormat = true -- T-131 (the header's length says so; a replay sets it the same way)
+	end
 	-- T-095: `tune` (tools/match_record params=<file>) is applied on top of the current overrides for this match only;
 	-- the header keeps the effective (clamped) values so a replay applies the same ones.
 	local tuneBefore = Tune.snapshot()
@@ -86,6 +91,11 @@ function MatchRecord.record(
 	local ok, err = pcall(function()
 		if length == "set" then
 			while sim.sets.A + sim.sets.B == 0 and sim.rallyNo < MatchRecord.SET_CAP do
+				MatchSim.rally(sim)
+			end
+		elseif length == "match" then
+			local m = sim.match :: any
+			while m.winner == nil and sim.rallyNo < MatchRecord.MATCH_CAP do
 				MatchSim.rally(sim)
 			end
 		else

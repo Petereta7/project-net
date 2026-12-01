@@ -841,7 +841,7 @@
 - **HUMAN.md:** "Block hitbox applied — republish".
 - **Next (C):** the stopping rule (`--early-stop`, claimed 18:47) → T-097 part 2.
 
-### T-130 — DONE @ (this commit) (Coder C) — Stillpoint does not bypass blocks: no bypass found, no fix needed
+### T-130 (Stillpoint does not bypass blocks: no bypass found, no fix needed) — DONE (Coder C)
 - **Server path read (TouchService / TechniqueService):** a pick runs `StillpointSpike` right after `GameClock.unfreeze`; it builds
   `TouchMath.buildSpikeTo(contact, target, power, side, gameT)` and calls the **same `resolveBlock`** as a normal spike
   (`BlockResolve.newPending` from the freeze instant, then `advance` every Heartbeat on the blockers' history, the continuous R-073 watch).
@@ -883,3 +883,42 @@
   rebase, SetterCall's crossing-set row failed on main without my files, the red CI B fixed in 0ef6793.)
 - **Studio:** owed (lane A), optional: a Studio-only check (bot Stillpoint spike at a held human blocker) isn't needed for the verdict.
 - **Next (C):** T-131 best-of-3 sets.
+
+### T-131 slice 1 (match format: pure Rules + Config + MatchSim `length match`) — DONE (Coder C)
+- **Split:** slice 1 = the rules and the sim (this commit). **Slice 2 (next, C)** = live: BotService scoring through `Rules.matchPoint`,
+  the side swap of humans + bots (humans leave the fixed side A: BotService `HUMAN_TEAM` / the human view's `side = -1`, PracticeService's
+  side-A serve spot, ReplayService's "humans play on side A"), the `Rules.SetBreak` pause + "Set n — Team k" banner, scoreboard attributes
+  + a HUD line, match end → `MatchEndDuration` → a new match, and the owner "set score 24-23" debug. Asked in **Q-075** (set 2's first
+  server; touching BotService's non-planner code in slice 2).
+- **Config (`Rules`):** `PointsToWinSet 25`, **`DecidingSetPoints 15`**, `WinBy 2`, **`SetsToWin 2`**, **`SetBreak 5`** (s). Removed
+  `SetsCasual` / `SetsRanked` (only Config.spec / Rules.spec read them; the human's best of 3 replaces the casual / ranked split; GDD 3.13
+  is the Architect's to update). `Rules.SetBreak` is in TuneList (new group "Match", 1 … 15 s), read with `Tune.get` by MatchSim.
+- **Pure `Rules`:** `newMatch(firstServe)`, `decidingSet`, `setTarget(set)` (25 / 25 / 15), `setWon(own, opp, target, winBy)`,
+  `matchPoint(m, team)` → `{ team, setWinner, matchWinner, swap, set }` (a set won: points 0-0, sets + 1, then match over **or** set + 1 and
+  `swapped` flips), `firstServer(m)` (set 1 the toss, set 2 the other team — Q-075 —, deciding set the team that didn't serve first in
+  set 1), `sideOf` / `teamOn` (teams are named by their set-1 side; every rally rule keeps working in court sides). Existing
+  `addPoint` / `matchWinner` unchanged.
+- **Rows (Rules.spec, 11 new):** Config values; set-end table (24-23, 25-23, 25-24, 26-24, 30-29, 31-29, 14-13, 15-13, 15-14, 16-14, 15-0
+  to 25 / to 15); set 1 **24-24 → 25-24 plays on → 26-24** wins, 0-0, set 2, swap; a mid-set point (no swap); **2-0** match (no swap after
+  the last set, sides stay, a point after the end errors); **2-1** with set 3 **14-14 → 15-14 → 16-14**; set 3 ends at 15-0 (not 25);
+  first server per set for both tosses; teamOn / sideOf inverses over 3 sets; injected best-of-5 to 21 / 11.
+- **MatchSim (`opts.matchFormat`, nil = before):** the point goes to `Rules.teamOn(winner side)`; `sim.score` / `sim.sets` stay by
+  side; the `point` event gains `match = { set, team, winner, teamSets }` (format on only). After the set's last point **and its point
+  pause** (not inside the frame), `MatchSim.swapSides`: every bot's team + side sign flips (the next rally reset puts it on its new
+  side), `serverIdx` and `teamParams` go with the team, `sim.sets` swaps, the set's first server serves, a `swap` event, then the
+  `SetBreak` pause (stamina ticks as in the point pause). `MatchRecord` length **"match"** (cap 500 rallies; sets `matchFormat`, so a
+  replay does too); `tools/match_record … match`, `sim_sweep --length match`.
+- **New `tests/MatchFormat.spec.luau`:** swapSides unit row (bots, rotation, params, sets, first server, break in real + game time);
+  SetBreak via Tune; [slow] 4 rallies 6v6 seed 8500 format on / off = the same events but `match`; [slow] a 2v2 30 fps match seed 2:
+  2-1, every set reaches 25 / 25 / 15 by 2 and ends at the first winning point, 2 swaps, set 3 served by the other team, every rally's
+  server is on the team holding the serving side and serves from it, **replay identical**; [slow] mutation: a swap that doesn't move the
+  bots → servers on the wrong team (caught).
+- **Hashes:** `sim_sweep --matches 60 --seed0 8500 --length set` → **04d098c6** (= default, unchanged; 0 invariant failures, 0
+  rejected touches). `--length match --matches 10` (6v6, 60 fps): hash 3a2e391c, 1034 rallies, 0 invariant failures; per match (team A–B
+  by set): 23-25 20-25 · 15-25 23-25 · 25-14 20-25 14-16 · 17-25 25-20 15-9 · 23-25 25-23 15-13 · 25-23 25-23 · 13-25 25-22 15-17 ·
+  18-25 19-25 · 25-15 25-20 · 20-25 25-23 11-15 (5 × 2-0, 5 × 2-1; side-out 60.1 %, kill 47.8 %, dig 37.3 %).
+- **Also fixed:** my T-130 STATUS heading broke the CoordFiles lint (didn't end with "(Coder C)"; CI on 161ffe6 was red on it) — this
+  commit's check_all (the Config change reaches every spec) found it; heading reworded.
+- **Checks:** `lune run tools/check_all`: stylua / selene / analyze ok, test_all **PASS 1641 + 488 cached = 2129** (all 193 specs), rojo
+  ok; **PASS all 5 (218 s)**.
+- **Studio:** none in slice 1 (no game code reads the new Rules yet). Slice 2's owner set-score row is owed (lane A).

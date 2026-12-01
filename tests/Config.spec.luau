@@ -142,7 +142,14 @@ return function(test)
 		) -- T-061
 		expect.truthy(Config.Spike.MinSpeed < Config.Spike.MaxSpeed, "Spike min < max")
 		expect.truthy(Config.Serve.ShortDepth <= Config.Serve.LongDepth, "Serve short depth <= long depth")
-		expect.truthy(Config.Rules.SetsCasual <= Config.Rules.SetsRanked, "Casual sets <= Ranked sets")
+		expect.truthy(
+			Config.Rules.DecidingSetPoints <= Config.Rules.PointsToWinSet,
+			"the deciding set is not longer than the others"
+		) -- T-131
+		expect.truthy(
+			Config.Rules.SetsToWin >= 1 and Config.Rules.SetsToWin % 1 == 0,
+			"SetsToWin is a whole number"
+		) -- T-131
 	end)
 
 	test("feint is slower than any spike and lands inside the court half", function()

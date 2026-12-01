@@ -3,7 +3,7 @@
 -- `lune run tools/match_record` with its own seed slice and output folder), waits for all, and merges the logs into one
 -- match_stats report (+ the T-094 miss table). Same seeds + same commit → the same report hash at any worker count.
 --
--- Usage: lune run tools/sim_sweep [--matches 100] [--seed0 1] [--workers N] [--length set|<rallies>] [--fps 60]
+-- Usage: lune run tools/sim_sweep [--matches 100] [--seed0 1] [--workers N] [--length set|match|<rallies>] [--fps 60]
 --        [--difficulty <0..1>] [--team 6] [--latency <s>] [--params <tune.json>] [--arg name=value ...]
 --        [--out <dir>] [--resume] [--host[=<vm>]] [--no-stop]
 --        [--shard k/N] [--merge-only] [--gha[=<label>] [--shards 20] [--lane a|b|c]]

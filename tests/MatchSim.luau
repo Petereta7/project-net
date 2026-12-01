@@ -160,6 +160,10 @@ export type Options = {
 	-- planning (BotDriver's scope), body steps, aim commits, touch requests, serve choice and Stillpoint start / pick
 	-- run inside Tune.withOverrides(teamParams[team], ...). nil / a missing team = no layer (the code path as before).
 	teamParams: { [string]: { [string]: number } }?,
+	-- T-131: play the match format (Rules.matchPoint: best of 3, 25 / 25 / 15, win by 2; after a set the teams swap
+	-- sides, a Rules.SetBreak pause, the set's first server). nil / false = the old count (a set won resets the score
+	-- and counts in sim.sets, no swap, no break): every existing run plays exactly as before.
+	matchFormat: boolean?,
 }
 
 export type Stats = { [string]: number }
@@ -490,6 +494,9 @@ export type Sim = {
 	-- A-102: the last recorded attack's unblocked landing time; the first frame at / past it records the defenders'
 	-- roots (`attackland`, recording only; nil = nothing pending).
 	attackWatch: { at: number, hitter: number, team: string }?,
+	-- T-131 (opts.matchFormat): the match by TEAM (named by its set-1 side; Rules.teamOn / sideOf). sim.score / sim.sets
+	-- stay by SIDE (the current set's mapping), so the logs and Checks read them as before.
+	match: Rules.Match?,
 }
 
 local function bump(sim: Sim, key: string, n: number?)
@@ -664,6 +671,9 @@ function MatchSim.new(opts: Options): Sim
 		events = if opts.record then {} else nil,
 		streams = if opts.crn then {} else nil,
 	}
+	if opts.matchFormat then
+		sim.match = Rules.newMatch(sim.servingTeam :: any) -- set 1: the sides are the teams
+	end
 	for _, team in { "A", "B" } do
 		for slot = 1, opts.teamSize do
 			local b = MatchSim.newBot(sim, team, slot, (if team == "A" then 0 else 100) + slot)
@@ -864,11 +874,27 @@ local function endRally(sim: Sim, winner: string, reason: string, detail: string
 		return
 	end
 	local before = { A = sim.score.A, B = sim.score.B }
-	local setWinner = Rules.addPoint(sim.score, winner :: any)
-	if setWinner then
-		sim.sets[setWinner] += 1
-		sim.score.A, sim.score.B = 0, 0
-		bump(sim, "sets")
+	local setWinner: string? = nil
+	local mp: Rules.MatchPoint? = nil
+	local m = sim.match
+	if m then
+		-- T-131: the point goes to the team on the winning side; sim.score / sim.sets mirror it by side.
+		mp = Rules.matchPoint(m, Rules.teamOn(m, winner :: any))
+		local pt = mp :: Rules.MatchPoint
+		if pt.setWinner then
+			setWinner = winner
+			sim.sets[winner] += 1
+			bump(sim, "sets")
+		end
+		sim.score.A = m.score[Rules.teamOn(m, "A")]
+		sim.score.B = m.score[Rules.teamOn(m, "B")]
+	else
+		setWinner = Rules.addPoint(sim.score, winner :: any)
+		if setWinner then
+			sim.sets[setWinner] += 1
+			sim.score.A, sim.score.B = 0, 0
+			bump(sim, "sets")
+		end
 	end
 	sim.ended = winner
 	check(sim, Checks.score(before, sim.score, winner))
@@ -880,6 +906,15 @@ local function endRally(sim: Sim, winner: string, reason: string, detail: string
 		score = { A = sim.score.A, B = sim.score.B }, -- after the point (0-0 again when it won a set)
 		set = setWinner, -- the team that won the set with this point, if any
 		sets = { A = sim.sets.A, B = sim.sets.B },
+		-- T-131 (match format only): the set it was played in, the scorer's team, the match winner (teams)
+		match = if mp
+			then {
+				set = mp.set,
+				team = mp.team,
+				winner = mp.matchWinner,
+				teamSets = { A = (m :: Rules.Match).sets.A, B = (m :: Rules.Match).sets.B },
+			}
+			else nil,
 	})
 	bump(sim, "reason_" .. reason)
 	-- T-083: which touch the rally ended on (e.g. reasonBy_Antenna_Spike)
@@ -914,6 +949,41 @@ local function endRally(sim: Sim, winner: string, reason: string, detail: string
 	sim.servingTeam = winner
 	if sim.pick then
 		finishPick(sim, nil, reason)
+	end
+end
+
+-- T-131: after a set (match format), the teams change court sides: every bot moves to the other side (team and side
+-- sign flip; the next rally's reset puts it on its new side's spot), each team keeps its rotation (serverIdx) and its
+-- params (teamParams) with it, sim.sets follows the teams, and the set's first server (Rules.firstServer) serves.
+-- Then the Rules.SetBreak pause (stamina / Zone timers run on, as in the point pause). MatchSim.rally calls it after
+-- the point pause of the set's last point (not inside the frame that ended the rally).
+function MatchSim.swapSides(sim: Sim)
+	local m = sim.match :: Rules.Match
+	for _, b in sim.bots do
+		b.team = Rules.other(b.team :: any)
+		b.side = BotBrain.sideSign(b.team)
+	end
+	sim.serverIdx = { A = sim.serverIdx.B, B = sim.serverIdx.A }
+	local tp = sim.opts.teamParams
+	if tp then
+		local opts = table.clone(sim.opts)
+		opts.teamParams = { A = tp.B, B = tp.A }
+		sim.opts = opts
+	end
+	sim.sets.A, sim.sets.B = sim.sets.B, sim.sets.A
+	sim.servingTeam = Rules.sideOf(m, Rules.firstServer(m))
+	emit(sim, "swap", {
+		set = m.set,
+		serving = sim.servingTeam,
+		sets = { A = sim.sets.A, B = sim.sets.B },
+		teamSets = { A = m.sets.A, B = m.sets.B },
+	})
+	log(sim, `set {m.set - 1} over: teams swap sides, {sim.servingTeam} serves set {m.set}`)
+	local pause = Tune.get("Rules.SetBreak")
+	sim.real += pause
+	sim.game = FreezeClock.shift(sim.clock, sim.real)
+	for _, b in sim.bots do
+		Stamina.tick(b.stamina, pause, sim.game, false)
 	end
 end
 
@@ -3260,6 +3330,7 @@ function MatchSim.rally(sim: Sim): string
 		onRallyStart(sim)
 	end
 	local serving = sim.servingTeam
+	local setAtStart = if sim.match then sim.match.set else 0
 	resetRally(sim, sim.rallyNo + 1, serving, nil)
 	local s, spot = serveStart(sim, serving)
 	emit(sim, "rally", { n = sim.rallyNo, serving = serving, server = s.id, spot = spot })
@@ -3275,6 +3346,10 @@ function MatchSim.rally(sim: Sim): string
 	sim.game = FreezeClock.shift(sim.clock, sim.real)
 	for _, b in sim.bots do
 		Stamina.tick(b.stamina, pause, sim.game, false)
+	end
+	local m = sim.match
+	if m and m.winner == nil and m.set ~= setAtStart then
+		MatchSim.swapSides(sim) -- T-131: a set ended and another follows
 	end
 	return sim.ended :: string
 end

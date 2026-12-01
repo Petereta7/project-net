@@ -74,3 +74,11 @@ No server physics, no touches, no score. That is about one more unit. I continue
    **Proposed answer:** the odd look is on the client (prediction vs the server path, the R-072 catch-up, or the camera seeing a fast
    ball cross at an angle). I run a Studio row in slice 2 (corner spike at lag 0 and 0.1: the drawn ball vs the server path per frame)
    and report; a fix comes as its own R/T if it shows a jump.
+
+### Q-075 — T-131: who serves first in set 2? (Coder C, 2026-11-30 22:00 PST)
+- **Context:** T-131 names set 1 (the toss) and set 3 ("the team that didn't serve first in set 1"), not set 2.
+- **Proposed (built in slice 1, `Rules.firstServer`):** set 2 = the other team too (FIVB alternation), so in a best of 3 the team that
+  received first in set 1 serves first in sets 2 and 3. One line to change if the human wants e.g. "the loser of the last set serves".
+- **Also:** T-131 slice 2 (live) needs humans off the fixed side A (BotService `HUMAN_TEAM` / the human view's `side = -1`,
+  PracticeService's side-A serve spot, ReplayService's "humans play on side A"). That is BotService code outside the planner calls;
+  I plan to do it in slice 2 unless B or the Architect objects.

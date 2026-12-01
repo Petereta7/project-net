@@ -21,7 +21,7 @@ export type Options = {
 	workers: number?, -- nil = the default (local: min(10, cores - 1); remote: every vCPU)
 	matches: number,
 	seed0: number,
-	length: string, -- "set" or a rally count
+	length: string, -- "set", "match" (T-131) or a rally count
 	fps: number,
 	difficulty: number?,
 	team: number,
@@ -138,8 +138,8 @@ function SimSweep.parseArgs(args: { string }): (Options?, string?)
 			end
 			o.seed0 = n
 		elseif flag == "--length" then
-			if value ~= "set" and positiveInt(value) == nil then
-				return nil, "--length must be 'set' or a rally count"
+			if value ~= "set" and value ~= "match" and positiveInt(value) == nil then
+				return nil, "--length must be 'set', 'match' or a rally count"
 			end
 			o.length = value :: string
 		elseif flag == "--fps" then
