@@ -1964,3 +1964,42 @@ walk rows).
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (269 s; step 4 local; cache + affected 24 of 207 specs)`,
   test_all PASS 815 passed + 1433 cached = 2248, rojo ok.
 - **Next for A:** T-129 if still free (B / C haven't claimed it), else the autopilot spike-aim gap above if the Architect wants it.
+
+### R-165 step 4 — Studio numbers: the live game makes jump sets (Coder A)
+- **Setup:** one Play Solo, Rojo synced (Edit read back: `ReplicatedStorage.Shared.JumpSetTally` present = B's 0a1f5de); server read
+  back `Bot.JumpSet` 1, `Bot.SetByTempo` 0. No gameplay change; harness only (a server Heartbeat watcher over `BotDebug list`, a
+  one-off snapshot clone). Nothing committed but this report.
+- **Session 1, bots only (human parked, `BotDebug mode Bots6, userId, true`, 12 bots), ~70 rallies (set 1 to 25-26, set 2 to 9-12):**
+  `jump sets A planned 60 in 42 cand 33 picked 3 exec 2 air 2/55 (no: drift 38, move 63, reach 17, value 5) | B planned 59 in 47
+  cand 33 picked 3 exec 3 air 3/57 (no: drift 33, higher 1, move 84, reach 17, value 3)`.
+  At the 20-rally mark it was `picked 0` both teams (A cand 12, B cand 11, all lost to drift / move / reach / value).
+- **Session 2, human in team-1 slot 2 on `autopilot`, input lock ON (read back true, OFF at the end, read back false), 33 rallies
+  (11-22):** `A planned 36 in 27 cand 20 picked 1 exec 1 air 1/33 (no: drift 22, higher 1, move 43, reach 10, value 4) | B planned
+  23 in 16 cand 9 picked 1 exec 1 air 1/22 (...)`. So a human on court doesn't switch jump sets off.
+- **Sim reference:** `lune run tools/match_one 8500 6 40` → `A planned 26 in 22 cand 19 picked 3 exec 3 air 3/26 (no: drift 20,
+  higher 1, move 29, reach 13) | B planned 28 in 26 cand 22 picked 2 exec 2 air 2/28 (no: drift 18, higher 2, move 29, reach 20,
+  value 7)`.
+- **Comparison:**
+  | | planned | in | cand / in | picked / planned | exec / picked | air sets / all bot sets |
+  |---|---|---|---|---|---|---|
+  | sim 8500 × 40 | 54 | 48 | 0.85 | 5 (9.3 %) | 5 / 5 | 5 / 54 (9.3 %) |
+  | live, bots only | 119 | 89 | 0.74 | 6 (5.0 %) | 5 / 6 | 5 / 112 (4.5 %) |
+  | live, human + autopilot | 59 | 43 | 0.67 | 2 (3.4 %) | 2 / 2 | 2 / 55 (3.6 %) |
+  Live: **8 picked, 7 executed, 7 airborne bot set contacts of 167 (4.2 %)** — in T-137's sweep range (~5–7 %), above R-165's ≥ 2 %
+  bar, about half seed 8500's rate. The drop is all at the pick (drift is the main reason both places: a jump contact upstream of an
+  on-target pass); the gate (`in`) and candidates look alike.
+- **One pick not executed** (team A, session 1: picked 3 / exec 2). The tally doesn't say why (a replan of the same ball after the pick,
+  another player's touch, or the set taken from the ground). For B's step 3 if it matters.
+- **Watcher (server, every 3rd Heartbeat over `BotDebug list`):** frames with an airborne bot on a `set` task: session 1 Bot1 43 /
+  Mate1 30, session 2 Mate1 16 / Bot1 10 — only the two setters, as expected.
+- **Capture:** a snapshot clone of the first airborne `set`-task bot (Mate1, root (11.32, 3.48, −3.78) = 0.48 above standing, set box
+  drawn): ScreenCapture `R165_jumpset`. A small hop: the ball-search part of the snapshot found no ball, so the frame has no ball.
+- **The earlier 0 / 101 (batch part 2):** not reproduced; what made it is still unexplained. That count came from the `Set ... ground /
+  air` server lines and client pose samples over two autopilot sessions. At 4 % live, P(0 of 101) ≈ 1.6 %: unlikely, but chance
+  can't be ruled out. Since then 0a1f5de rebuilt the live view through BotViewOf (`busy`, `zoneUntil` 0 → nil). By my reading
+  `Zone.activeAt` already treated 0 as no Zone, so I don't think that was the cause.
+- **Side note (not R-165):** session 2 client: `Remote Receive: catch-up 68.22 studs, 0.763 s after the contact, drawn 0.217 s behind`
+  (Bot6's receive after a Stillpoint spike); one-off, the next touch was normal (8.24). Not chased.
+- **Console:** 0 errors (server + client) over both sessions.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (35 s; step 4 local; cache + affected 4 of 208 specs)`, test_all PASS 53 passed + 2194 cached + 6 unaffected = 2253, rojo ok. Report only, no code changed.
+- **Next for A:** T-129's Studio rows when B lands it; else the autopilot spike-aim gap if the Architect wants it.
