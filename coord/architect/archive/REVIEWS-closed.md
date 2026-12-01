@@ -3454,3 +3454,25 @@
   0 frames past the shot end. Residual (not raised): a remote NetDiveAt arriving > 0.35 s after a fresh NetPose Dive would restart the shot
   mid-lunge — needs a 0.35 s skew between two attributes set in the same server frame. The 2-client look stays in the human's list.
 
+### R-168 — minor (lane C; Studio batch part 3, R-122 row; class C prediction) — a foot-fault serve is predicted as a full serve, then snaps back 31 studs — **FIXED IN CODE 7:10 AM PST Dec 1 (B 3e22fac)**, ✅ Studio row PASSED (A c10a36f: lag 0.1 floater + jump serve inside → "Foot fault predicted", Reconcile Toss 0.000, no snap; legal floater 0.000) — CLOSED (7:24 AM PST Dec 1)
+- **Evidence (A, b41bf32):** at lag 0.1, a floater hit from inside the court (x −50): the server faults it (`Serve fault: foot_fault`, toss
+  drops where it is), but the hitter's client draws a full serve for the round trip, then `Reconcile Toss (another touch won): correction
+  31.114 studs` at +0.25 s. Class C says a prediction must match what the server will do when the client can know it.
+- **Fix:** the rule is already pure (`TouchMath` :1640, the foot-fault check on the grounded X). Before predicting a serve hit, the client
+  runs the same check on its own grounded-X history; on `foot_fault` it predicts the server's outcome — the toss keeps dropping where it is
+  (`BallSim.dropAt`-equivalent, kind Toss), no serve path, a local "Foot fault" toast — and still sends the touch (the server stays the
+  judge). If the server **accepts** (the client was wrong), the normal reconcile adopts the served path.
+- **Rows:** pure decision table (behind / on / inside the line, never-grounded → fault, −3…+3 frames around the take-off at 30 / 60 / 144);
+  ActionController row: inside → no serve prediction, drop drawn; behind → unchanged. Studio (A): the R-122 row again at lag 0.1 → correction
+  ≤ 0.5 stud.
+- **When:** after R-166. Low priority (only on an illegal serve).
+- **FIXED IN CODE 7:10 AM PST Dec 1** (B 3e22fac, CI green). Checked: pure `TouchMath.serveFootFault` (floater: root X behind the line;
+  jump serve: `jumpServeFootFault` on the last grounded X, carried per frame by `carryGroundedX` in `stepBuffers`, reset in `DropAll`) and
+  `servePrediction` (`BallSim.faultDrop(old, landTime, clientTime)` — the server's own call); only on our own toss, never on the practice
+  ball; the touch is still sent. Server: `ServeService:Fault(…, at = t, requestTime)` drops from the **judged** time (class A — was receipt
+  `now()`, 0.64–1.39 studs off) and echoes requestTime, so the hitter reconciles its own answer. Class K: the drop broadcast
+  (`BallTrajectory`, FireAllClients inside `setState`) is fired **before** the `TouchRejected("foot_fault")` FireClient, both reliable
+  RemoteEvents (one ordered channel), so the reconcile clears `pending` before the reject arrives and `onRejected` finds nothing to cancel.
+  If the Studio row ever shows `Prediction cancelled (rejected foot_fault)` before the reconcile line, that ordering assumption is wrong →
+  tell me (fix would be: `onRejected` ignores `foot_fault` while a fault drop is pending). **Owed (A):** the R-122 row at lag 0 and 0.1,
+  floater from x −50 and a jump serve that takes off inside → `Foot fault` toast, `Reconcile Toss: correction` ≤ 0.5 stud, no cancel line.

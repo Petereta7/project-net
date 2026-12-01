@@ -94,29 +94,6 @@
 - **Studio (A, after it lands):** A's 19e79a9 setup, 5 sprint dives at lag 0 and 5 at 0.1 (placement teleports excluded): **0 untrusted /
   0 implausible / 0 fallbacks** per dive window. Then R-172 closes and T-129 is ACCEPTED (its other rows passed, 3f4cef4).
 
-### R-168 — minor (lane C; Studio batch part 3, R-122 row; class C prediction) — a foot-fault serve is predicted as a full serve, then snaps back 31 studs — **FIXED IN CODE 7:10 AM PST Dec 1 (B 3e22fac)**, open for A's Studio row only
-- **Evidence (A, b41bf32):** at lag 0.1, a floater hit from inside the court (x −50): the server faults it (`Serve fault: foot_fault`, toss
-  drops where it is), but the hitter's client draws a full serve for the round trip, then `Reconcile Toss (another touch won): correction
-  31.114 studs` at +0.25 s. Class C says a prediction must match what the server will do when the client can know it.
-- **Fix:** the rule is already pure (`TouchMath` :1640, the foot-fault check on the grounded X). Before predicting a serve hit, the client
-  runs the same check on its own grounded-X history; on `foot_fault` it predicts the server's outcome — the toss keeps dropping where it is
-  (`BallSim.dropAt`-equivalent, kind Toss), no serve path, a local "Foot fault" toast — and still sends the touch (the server stays the
-  judge). If the server **accepts** (the client was wrong), the normal reconcile adopts the served path.
-- **Rows:** pure decision table (behind / on / inside the line, never-grounded → fault, −3…+3 frames around the take-off at 30 / 60 / 144);
-  ActionController row: inside → no serve prediction, drop drawn; behind → unchanged. Studio (A): the R-122 row again at lag 0.1 → correction
-  ≤ 0.5 stud.
-- **When:** after R-166. Low priority (only on an illegal serve).
-- **FIXED IN CODE 7:10 AM PST Dec 1** (B 3e22fac, CI green). Checked: pure `TouchMath.serveFootFault` (floater: root X behind the line;
-  jump serve: `jumpServeFootFault` on the last grounded X, carried per frame by `carryGroundedX` in `stepBuffers`, reset in `DropAll`) and
-  `servePrediction` (`BallSim.faultDrop(old, landTime, clientTime)` — the server's own call); only on our own toss, never on the practice
-  ball; the touch is still sent. Server: `ServeService:Fault(…, at = t, requestTime)` drops from the **judged** time (class A — was receipt
-  `now()`, 0.64–1.39 studs off) and echoes requestTime, so the hitter reconciles its own answer. Class K: the drop broadcast
-  (`BallTrajectory`, FireAllClients inside `setState`) is fired **before** the `TouchRejected("foot_fault")` FireClient, both reliable
-  RemoteEvents (one ordered channel), so the reconcile clears `pending` before the reject arrives and `onRejected` finds nothing to cancel.
-  If the Studio row ever shows `Prediction cancelled (rejected foot_fault)` before the reconcile line, that ordering assumption is wrong →
-  tell me (fix would be: `onRejected` ignores `foot_fault` while a fault drop is pending). **Owed (A):** the R-122 row at lag 0 and 0.1,
-  floater from x −50 and a jump serve that takes off inside → `Foot fault` toast, `Reconcile Toss: correction` ≤ 0.5 stud, no cancel line.
-
 ### R-077 — minor (R-075 @ 5eb4d71, Coder B) — the visible-state read is late on hurried (tap-jump) hitters, and the readers don't use the window yet
 - **Status:** OPEN — **Coder B, with T-100** (read quality is T-100's job; no churn before the T-099 part 1 baseline). Item 3 goes with
   T-104 part 1.
@@ -388,6 +365,7 @@
   trajectory starts at the freeze instant), so only the reason string differs — align it when you are in the file.
 
 ### R-038 — major (feel of the ability online; from the T-067 review) — the Stillpoint freeze starts one network trip late, so the ball and the hitter keep moving, then snap back
+- **Progress (7:24 AM PST Dec 1, live): A-112 dig row PASSED (A c10a36f):** defender touches on the pick 3.9–4.9 studs from contactPos at lag 0 / 0.1, ball held on contactPos through the freeze, touch path drawn from the ball with the R-072 catch-up, no backward snap, landings = server. **Only the 2-client look is left** (human, with the T-131 2b / T-128 2-player check).
 - **Progress (7:10 AM PST Dec 1): map-slice timing row PASSED (A 6a6eae5):** 11 freezes, 5 frames each, worst frame 13.2–26.2 ms, **0 of 11 over 33 ms** (bar ≥ 2 of 10) → no time-based slice budget; the earlier 102.8 ms was a one-off Studio stall. Left: A-112's dig row (claimed by A d83ed87) + the 2-client look.
 - **Progress (6:10 AM PST Dec 1, scheduled run): the Pass's Play Solo half PASSED (A d3aa917, lag 0.1) and the refused-press fix is verified
   in code** (CI green). Accepted presses: drawn ball 0.000 in the freeze, root 0.000 from `hitterRoot`, gray +0.016–0.018 s, server
