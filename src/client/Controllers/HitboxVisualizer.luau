@@ -130,7 +130,9 @@ end
 
 local function hideAll(set: { [HitboxKind]: Visual })
 	for _, v in set do
-		v.part.Parent = nil
+		if v.part.Parent ~= nil then -- T-139 static read: no Parent write per frame per absent player
+			v.part.Parent = nil
+		end
 	end
 end
 
@@ -314,7 +316,9 @@ local function render()
 		for _, def in KINDS do
 			local v = set[def.kind]
 			if focus and def.kind ~= focus then
-				v.part.Parent = nil
+				if v.part.Parent ~= nil then
+					v.part.Parent = nil
+				end
 				continue
 			end
 			local cframe, size, ball = geometry(def.kind, root, hitboxMult, lean)

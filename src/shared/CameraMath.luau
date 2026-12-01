@@ -163,4 +163,18 @@ function CameraMath.gameplayAim(
 	return cursorRay
 end
 
+-- T-139 static read: true when both lists hold the same items in the same order (CameraController writes its
+-- ray filter only when the excluded list changes).
+function CameraMath.sameList(a: { any }, b: { any }): boolean
+	if #a ~= #b then
+		return false
+	end
+	for i, item in a do
+		if b[i] ~= item then
+			return false
+		end
+	end
+	return true
+end
+
 return CameraMath

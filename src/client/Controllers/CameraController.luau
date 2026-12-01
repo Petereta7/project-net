@@ -159,6 +159,9 @@ local function turnByMouse()
 	yaw, pitch = CameraMath.applyDelta(yaw, pitch, delta.X, delta.Y, yawRate, pitchRate, CAM.MaxPitch)
 end
 
+local rayExcluded: { Instance } = {} -- T-139 static read: the list last written to the filter
+
+-- The FilterDescendantsInstances write is an engine call; it happens only when the excluded list changes.
 local function refreshRayFilter()
 	local exclude: { Instance } = {}
 	for _, p in Players:GetPlayers() do
@@ -170,7 +173,10 @@ local function refreshRayFilter()
 	if hitboxes then
 		table.insert(exclude, hitboxes)
 	end
-	rayParams.FilterDescendantsInstances = exclude
+	if not CameraMath.sameList(exclude, rayExcluded) then
+		rayParams.FilterDescendantsInstances = exclude
+		rayExcluded = exclude
+	end
 end
 
 -- T-117: the locked free camera: only the camera moves (InputGate already keeps every real event from the actions,

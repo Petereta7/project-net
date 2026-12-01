@@ -2652,3 +2652,80 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (161 s; step 4 local; cache + affected full)`, test_all PASS 209 passed + 2127 cached = 2336; rojo ok.
 - No gameplay value changed, and no sim reader changed (MatchSim doesn't load client / server files). `Config.Debug.PerfProbe` is new and
   false.
+
+### T-139 static per-frame read — ranked stall suspects + 2 neutral fixes; Studio still owed (Coder A)
+- **Why static:** Rojo is still not syncing. At the start of this iteration, Studio (Edit) still had the old 8862-byte `Shared.PerfProbe`
+  (the file is 9505 bytes) and BotService had no wrap. So this is the 8:05 AM order's code read of every handler wrapped in 71e387a and
+  its per-frame callees. Studio runs (step 2 a–d, step 3) are still owed and need the human to restart Rojo (HUMAN.md line already there).
+- **Common ground:** no steady-state per-frame `Instance.new` / `Clone` / `GetDescendants` / recursive FindFirstChild / LoadAnimation was
+  found anywhere. No remote fires every frame except RootReport (60 Hz, by design). Server attribute writes are change-guarded. So the
+  suspects are **GC from table churn**, **event bursts** and **unchanged engine writes**.
+- **Ranked suspects (most likely first). Owner = lane that should fix, if the Studio probe confirms:**
+  1. **BodyAnimator per-character pose allocation (client, GC hitches), design.** `stepCharacter` (BodyAnimator.luau:959–1274) builds
+     several new Pose tables per character per frame, each about 15 joint tables. The sources:
+     - `lerpLayer` → `PoseMath.lerpPose` :230
+     - `shuffleLegs` / `idleBreath` → `addRaw` :923 / :956
+     - `footPlant` :1162
+     - `clampPose` :1195, whose `table.sort(clamped)` at PoseMath.luau:195 is unused here
+     - clone + Neck :1219
+     - `PoseMath.add` (airborne) :1232
+     - `sampleOneShot` tables + closure :723–783
+     - about 60 CFrames in `writeJoints` :835
+
+     That is ~1–2k allocations per frame at 12 characters. Periodic GC pauses fit "stutters" better than a flat cost. Fix = pooled /
+     in-place blending (A, animation files).
+  2. **Server replan burst on a new ball, design (B).** BotService.luau:1696 → BotDriver.luau:975 planTeam → `BotBrain.assign`, run for 2
+     teams. Each one builds a fresh `world()` (BotService.luau:591: ~12 BotViewOf + `BallSim.plan`). It also emits ~12 Recorder
+     "decision" events per replan, each `MatchLog.encode` (key sort + gsub, MatchLog.luau:85). The same world is rebuilt again by
+     commitCheck / intentTick (12 Hz) / blockReaim / airReaim. Candidate: one `view()` + `BallSim.plan(traj)` per frame.
+  3. **Aim commit burst once per attack, design (B).** `BotDriver.commitAim` :701 → `BotBrain.targets` :1764: `buildSpikeTo` +
+     `pathMargin` (7 samples × defenders) per target cell, plus `commitDefenders` (BotService.luau:2180) / `StillpointMath.prepare` per
+     contact time.
+  4. **HitboxVisualizer every frame in a normal match (client).** `Config.Debug.ShowHitboxes = true` (Config.luau:19, the human's "on all
+     the time") → `render` (HitboxVisualizer.luau:274+). For 6 kinds × every player per frame, it does a `geometry()` shape table plus
+     `Tune.get` string key, an `inside()` sweep, an unconditional Neon `CFrame` write, and a Size read-back. `hideAll` also wrote
+     `Parent = nil` on 6 parts per frame for every absent player (**fixed below**). Turning it off for live is the human's call. Ask
+     only if the probe ranks it high.
+  5. **Bot root CFrame writes, server and client (B / A, probably neutral).**
+     - Server: the adapter's `finish` writes `b.root.CFrame` every frame, even at rest (BotService.luau:2043; BotDriver.luau:631 path), so
+       12 anchored R15 assemblies move and replicate per frame.
+     - Client: `BotLocomotion.step` calls `render()` again (BotLocomotion.luau:244) after PreRender already drew. The comment calls it
+       idempotent, but `localNow` has moved, so it is a second root write per bot per frame. **Not changed:** that second sample also
+       feeds `drawnPos` → observed velocity, so dropping it is not strictly neutral.
+  6. **Server message delivery churn every frame (B, neutral).** `deliver` (BotService.luau:2600) / `deliverReal` (:2634) →
+     `BotLatency.drain` (BotLatency.luau:36) make a new `out` table per bot per queue (~24 per frame). `deliverPass` adds 4 tables, a
+     closure and a `table.sort` with nothing due. Candidate: return early when no queue head is due.
+  7. **`sendAction` dedupe key string per bot per frame (B, neutral).** BotService.luau:1936. Compare the 5 fields instead.
+  8. **Live recording periodic sync work (C / whoever owns T-120): spikes every 10 s / 60 s.** `LiveWriter.flush`
+     (LiveWriter.luau:259) and `LiveRecording.pack` (:361) re-run `storedBytes` (2 gsubs per line, :350) over a minute of lines and
+     `table.concat` up to 1 MB. `emitTrack` runs every 10 s. The writer's `SetAsync` / `UpdateAsync` run outside any `PerfProbe.wrap`,
+     **so the probe can't see them**. The step 2 runs need the spike-frame list for that reason. Candidate: compute `storedBytes` once per
+     line when it is added.
+  9. **TouchService.record (server).** It runs for every actor every frame (TouchService.luau:394). Each run makes a new sample table
+     and calls `table.remove(buffer, 1)`, which shifts ~60 entries. While a spike is watched, `historyBlockers` (:835) builds ~30
+     closures per frame. A ring buffer would be neutral but needs care.
+  10. **Smaller steady items:**
+      - CameraController rebuilt and re-assigned `rayParams.FilterDescendantsInstances` every frame, a costly setter (**fixed below**).
+      - BotLocomotion `drive` :197–204 makes new tables per bot, and `AdjustWeight` / `AdjustSpeed` run on every track every frame.
+      - SetCallController.drawMarker :227–250 writes Text / Enabled / Transparency unchanged while a call is shown.
+      - BallRenderer `applyHidden` :597 + marker / shadow writes; HUD `scoreLine` string.format + 6 GetAttribute per frame.
+      - FreezeController `seen` table per frame :178.
+      - `Stamina.tunedConfig` clone per frame (PlayerStateService.luau:365).
+      - ActionController `getHumanoid()` ×6–8 per frame.
+  11. **Replay playback only:** `setLiveHidden(true)` (ReplayController.luau:166–181) runs `GetDescendants` over every character / bot and
+      rewrites `LocalTransparencyModifier` every frame, and `ReplayView.scoreAt` (ReplayView.luau:387) decodes every score event every
+      frame. This is the biggest per-frame cost while a replay plays, and its fix is neutral (A, next if replays stutter).
+  - **Clean:** BallService / DummyService / PracticeService / TechniqueService step, HeatMapService (0.25 s throttle),
+    RootReportService.clearStaleLeans, GraphicsController, ContactFeedback, AutoPosition / Autopilot, HitboxEditor, BallPhysicsController.
+- **Fixed now (behaviour-neutral, rows):**
+  - `HitboxVisualizer`: `hideAll` and the focus branch write `Parent = nil` only when the part is parented.
+  - `CameraController.refreshRayFilter`: assigns `FilterDescendantsInstances` only when the excluded list changed (new pure
+    `CameraMath.sameList`: same items, same order). A respawn gives a new Model, so the filter is rewritten.
+  - The ray hits the same things as before in both cases.
+  - `tests/FrameWrites.spec` (3): sameList rows (order, add, leave, respawn, empty), plus source rows. Its mutations: an unconditional
+    filter write and an unguarded `hideAll` are each caught.
+- **How Studio should use this:** step 2's per-handler max + spike frames confirm or clear 1 / 4 / 5 (client) and 2 / 3 / 6 / 9
+  (server: the `BotService.heartbeat` max on new-ball / attack frames). GC drops > 5 MB on spike frames point to 1. A spike with no
+  handler of ours points to 8 (DataStore writes).
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (99 s; step 4 local; cache + affected 32 of 219 specs)`,
+  test_all PASS 318 passed + 2022 cached = 2340; rojo ok. No gameplay value changed and no sim reader changed.
