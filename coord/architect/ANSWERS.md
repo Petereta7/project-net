@@ -3,6 +3,23 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-114 — C's STATUS note on 38accc9 (T-097 part 2: BlockStopShare made board 1 a one-blocker defence) — **keep the order (T-123 part 3 → `dg` → gate); add a stacked-block slice before the gate** (4:06 PM PST Nov 30, scheduled run)
+- **38accc9 accepted in code** (board 0 hashes unchanged; dig gap −10.2 → −0.2; short cross 58.8 → 7.0 %). The model is coherent: a dig
+  covers a whole cell, a block covers `share`, so a block over a dug cell adds nothing and a dig under a block takes the rest.
+- **The gap it opened:** a second block on a blocked cell takes **0**, so 2+ blocker plans went 563 (board 0) / 2206 (share 1) → **10**.
+  Two blockers on one lane do stop more than one (T-096 part 3 asks for double blocks), so 0 under-values them.
+- **Stacked-block slice (C, after `dg`, before the gate):**
+  1. With tools/block_share on the existing **share-1 board-1 logs** (2206 multi-blocker plans), measure `s2` = P(block touch | the real
+     spike crosses the net inside **two** claimed block boxes' span), the same way `s1` = 0.417 was measured (re-run the share-1 arm if its logs are gone). Put n and a bootstrap CI in STATUS.
+  2. The k-th block on a cell takes `p × (s_k − s_{k−1})` (`s_0 = 0`, `s_1 = BlockStopShare`, `s_2` = new `Bot.BlockStopShare2`, k ≥ 3 → 0);
+     a dig under k blocks takes `p × (1 − s_k)`. If `s2`'s n < 200, use the independent-stop value `1 − (1 − s1)²` (0.664) and say so.
+  3. `coverage` and `blockBoard`'s join test use the same takes. `BlockStopShare2 = BlockStopShare` (= no extra stop) must reproduce
+     38accc9's claims exactly (mutation row); board 0 hashes unchanged.
+  4. Report the 0 / 1 / 2+ blocker plan counts and dig / kill / side-out vs board 0 (phase standard, against the **current** default hash).
+- **Side-out +7.1 with kill −0.7:** the gate report must say which side's rallies changed (serve-receive vs transition, by team), since
+  the kill rate didn't move. Not before `dg`.
+- **Baseline:** the default hash is now **28586d40** (A's T-092 slice 2, 84f1f41). Board 0 comparisons from now on use it.
+
 ### A-113 — Q-070 (T-097 part 2: the real-spike re-auction) — **met by the spike replan as built; no new code, no third read point** (2:10 PM PST Nov 30, scheduled run)
 - **Agreed.** Checked in BotBrain: `Bot.IntentBoard` is read only in `assignBlock`, `readSpots`, `intentTick` and `commitDefence`, and none of them
   runs for the defending team once the spike is a new ball key; the touch-1 call (`interceptFor` / `diveTask` / ungated `windowDive`,

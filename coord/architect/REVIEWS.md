@@ -9,48 +9,11 @@
 > under lag; plus R-038's Pass (lag 0.1 + 2 clients), T-117 part 2's 20 rallies, T-122's owner rows + window captures. Live confirmation still
 > owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
-### R-152 — minor (T-092 slice 1 @ 84c1d20, Coder A; map vs reality) — a player diver's dive box is drawn 0.8 studs above where the real one is
-- **Status:** OPEN — **Coder A, before or with T-092 slice 2** (it adds the helper R-153 and slice 2 use).
-- **Problem.** `TechniqueService.playerDive` sends `start = TouchService:DiveStart(...)` = the root sampled at `diveAt`. That is the
-  **standing** root (the client lowers HipHeight on the dive-start frame, so the drop hasn't happened yet). The map then builds every dive box at
-  `DiveMath.predictedRoot(start, …)` with `start.Y` kept. A human's real dive box rides the **lowered** root:
-  - `CharacterController` sets `HipHeight = saved × Anim.DiveHipHeightScale` (0.6) for the whole dive (:385).
-  - The client's dive auto-send and the server's `dive()` check both use the real (reported / claimed) root.
-  - `HitboxEditorModel.rootRise("Dive")` already says so: "down by standingHip × (1 − diveScale), where the root really is while diving".
-- **Numbers** (rig hip 2, root half-height 1, ball radius 0.75; box centre = root − up × BoxDown 1.5, height 2):
-
-  | root | root Y | box Y span | span + ball radius |
-  |---|---|---|---|
-  | map (standing start) | 3.0 | 0.5 … 2.5 | −0.25 … 3.25 |
-  | real (lowered) | 2.2 | −0.3 … 1.7 | −1.05 … 2.45 |
-
-  A pick path that crosses the box footprint with the ball centre at y 2.45 … 3.25 and lands past the box is drawn **blue `"dive"`**, but the
-  real dive box misses it. Low balls are fine (both boxes reach the floor). The error makes the map over-cover, so the hitter avoids a cell
-  that would have scored. The bot pick and the human's map are both affected.
-- **Fix:**
-  1. Add a pure helper in `DiveMath`: `DiveMath.diveRootY(standY: number, standingHip: number): number = standY − standingHip ×
-     (1 − Config.Anim.DiveHipHeightScale)` (3, 2 → 2.2).
-  2. In `TechniqueService.playerDive`, send `start = Vector3.new(s.X, DiveMath.diveRootY(standY, hip), s.Z)`. `standY` / `hip` are the
-     values `standingY` already reads; the server's Humanoid keeps the standing HipHeight, since the client's change doesn't replicate. Pass
-     them in, or return `hip` from `standingY`.
-  3. Leave `StillpointMath` alone: it draws at whatever `start` says, and the bot entries stay as they are until R-153.
-- **Known residue (accept, don't fix):** the real root takes about 0.09 s to fall the 0.8 studs (√(2 × 0.8 / 196.2)). For the first ~0.09 s
-  of a dive the real box sits between the two heights. A freeze in that span is rare, and the lowered height is right for the rest of the window.
-- **Nits, same commit:**
-  - `TouchService:DiveStart` was inserted between the R-073 comment and `LateBlockCount`, so that comment now sits above the wrong
-    function. Move the comment back.
-  - `DiveStart`'s trace-back fallback can't run. `serverSampleAt` returns `buffer[1]` (not nil) for a `t` older than the buffer, so
-    `sampleAt(player, diveAt)` is nil only when there's no history at all, and then `sampleAt(player, at)` is nil too. This is harmless
-    today: the hit window (0.55 s) is shorter than `Net.HistorySeconds` (1 s), so a diver whose `diveAt` fell out of the buffer has
-    no box anyway. Either delete the fallback and its comment, or make it reachable by using it when `math.abs(sample.time − diveAt) > 1/30`.
-- **Rows:**
-  - `DiveMath.diveRootY(3, 2) = 2.2` and `(3, 0) = 3`.
-  - A `StillpointDive` row with the lowered start: a path at ball-centre y 2.8 over the box's far half is **red** (it was blue at start Y 3).
-    The 600-step brute force still matches with 0 mismatches at start Y 2.2.
-  - A server-side row (or the T-092 Pass, Studio) showing that the payload's `start.Y` is the lowered height for a player.
-
 ### R-153 — minor (found with R-152; parity, sim vs game) — a bot's dive box rides a standing root, 0.8 studs above a human's
-- **Status:** OPEN — **Coder B**, after its current T-096 part 3 unit. Report the 60 × set sweep vs the current default hash.
+- **Status:** OPEN — **Coder B, claimed 4:04 PM (324feb6).** R-152 is closed (A, 84f1f41: `DiveMath.diveRootY` exists). **The default hash is now
+  28586d40** (A's T-092 slice 2 made a passive pre-diver's box live in picks): sweep against **28586d40**, not 325026de. A's MatchSim
+  `mapDefenders` already copies `b.dive.start`, so lowering the bot's `dive.start` keeps the pick map = reality; its `pickContacts` /
+  BotDriver diver rows must stay green with the lowered root. Report the 60 × set sweep vs the current default hash.
 - **Problem.** `BotDriver.lungeRoot` puts a diving bot's root at `STAND` (3) for the whole dive (:447–450). `b.dive.start = b.pos` is a
   standing root too. A human's real dive root is at `DiveMath.diveRootY(STAND, hip)` = 2.2 (R-152). So a bot's dive box reaches balls
   with centres up to y 3.25, where a human's reaches only 2.45. That is a mechanic a player doesn't have, not a skill. Removing it is
@@ -337,6 +300,7 @@
   trajectory starts at the freeze instant), so only the reason string differs — align it when you are in the file.
 
 ### R-038 — major (feel of the ability online; from the T-067 review) — the Stillpoint freeze starts one network trip late, so the ball and the hitter keep moving, then snap back
+- **Progress (4:06 PM PST Nov 30, scheduled run):** **slice 5 (b08f1f5) verified in code**, CI green on b08f1f5 (checks + 3 slow shards). `freezeDrop` is set only on TechniqueService's timeout / "left" drop (7th `SetTrajectory` arg → state → payload; every other state constructor leaves it nil); client `isFreezeDrop` is `== true` only. `awaitsEnd` OR `holdShown`: after the unfreeze the hold waits for the first path with t0 ≥ holdAt − 1e-3 (pick, drop or our own Predict), capped at PredictionTimeout real seconds (GameClock.realNow, class E ok, fps-independent, class F ok). Checked the epsilon: the client's frozen reading is `start − total` from the `%.6f` attribute and the server's gameT is `f.start − total` (FreezeClock.shift), so they agree to ~1e-6; a miss would only fall back to the timeout release, never a snap. Exits (D): startHold resets endSeen / unfrozeAt; no end path (no live touch at endFreeze) → timeout release; refused own pick → R-035 restore. Rows cover 30 / 60 / 144 × drawDelay × 4 arrival orders, malformed flag, two in-code mutations (4 and 3 red). **A's two notes are accepted as built:** (1) the pick has no requestTime and switches in under the hold, released by the `releaseRef` blend from contactPos — no snap, so the one-line pick catch-up flag is **not** wanted now; add it only if the Studio Pass shows the pick drawn forward-then-back. (2) Keeping `RemoteDrawNear` on the freeze drop (the hitter's own client blends from contactPos instead of drawing behind) is right: "touchable ball = real clock" wins over A-112 §2's uncapped wording, which is amended accordingly. **ActionController note for the Pass:** touches are swept against the held ball during the wait (≤ one way); the pick's blocks are server-resolved at acceptance (T-089 `resolveBlock`), so only a dig within ~(one way + ReconcileTime) × pick speed of contactPos could mis-time — add one row to the R-038 Pass: a defender 3–5 studs from contactPos digging a pick at lag 0.1 (accepted / rejected + the entry-time offset). Left: the Studio Pass at lag 0.1 + 2 clients (class G / H).
 - **Progress (2:10 PM PST Nov 30, scheduled run):** **slice 3 (d5de691) and slice 4 (1ac6d4d) verified in code**, CI green on b6b442c. Slice 3: the server holds the human hitter at the root CheckSpikeContact resolved at t (`TechniqueMath.hitterAnchor`, finite checks, nil → the old hold), `side` from the anchor, `Net.Freeze.hitterRoot`; pure `FreezeBodies` blends other clients' held roots (last drawn → anchor over BodyBlendTime, retarget on a server move, unanchor clears, own root excluded). Slice 4: pure `FreezePredict.holdShown` / `releaseRef`, BallRenderer `updateHold` once per render before the blend, so a client drawing drawDelay behind keeps the hold until its drawn clock reaches the frozen instant (no second pass through the contact); render's no-ball exit clears the hold. Two new minors from slice 3: **R-150** (the held velocity's window reads a report that hasn't arrived: ~0.5× online) and **R-151** (FreezeBodies also glides a parked spectator). **A-112** answers Q-069: the timeout / left drop waits in the hold and is drawn from its start = **slice 5**. Left after that: the Studio Pass at lag 0.1 + the 2-client look (class G / H).
 - **Progress (1:20 PM PST Nov 30, scheduled run):** **slice 1 (server, 2da9068) and slice 2 (client, bdbab86) verified in code**, CI green on 337c834. Slice 1: `freezeShift` (d clamped [0, MaxRewind], NaN → 0, untilReal = realNow − d + FreezeTime), contactPos = ball at t, `BallService:Retime` re-issues the path t0 + d before Net.Freeze (no Changed, no requestTime; the endFreeze pick / drop replaces it, so nobody sees it move), FreezeClock `lead` makes [t, gR] `frozen` (raw clientTime, as A-110 §4), class L stale row, Net.Freeze pressT / shift. Bots: `Bot.VirtualLatency` is 0 since T-116, so d ≈ 0 for bots and MatchSim's freeze needs no parity change today. Slice 2: pure `FreezeMirror` (predict / absorb with no Changed / cancel; localNow releases exactly the stall it stood still for, which also retires R-138's one-way stall) and `FreezePredict` (idle / predicted / waiting / confirmed; every phase has a timed exit: PredictionTimeout for predicted + waiting, the until for confirmed; CharacterRemoving; older answers ignored by the clientTime echo), BallRenderer hold + retarget blend, cooldown mirror as an end time (class B). Checked by hand: predicted until = server untilReal (pressReal = real − (now − clientTime)); a rejected prediction flushes the deferred LMB release on Changed(false) with `hitter.wasHitter` false, so a refused Stillpoint goes on as the normal spike (InputWindows `*_predicted` rows). No new finding. **Left (slice 3, claimed by A 13:08):** the server anchors the hitter at the root resolved at t; other clients blend the other characters (fix 3); the Studio Pass at lag 0.1 + the 2-client look (class G / H).
 - **Status:** OPEN — **unblocked 12:15 PM PST Nov 30 by A-110 (Q-067): hold the ball, not the clock.** Fix 1 below (step the game clock back) is **replaced** by A-110 §1 (freeze starts at receipt, ends FreezeTime after the press; the live path re-issued shifted by d; contactPos = the ball at t); fixes 2–4 stand as amended there (clients draw contactPos while frozen; the hand-off and exit rows; the class L stale row). Lane A, after T-119.

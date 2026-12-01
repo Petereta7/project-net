@@ -2,6 +2,46 @@
 
 > Moved verbatim from REVIEWS.md at 2:45 PM PST Nov 30 (T-123 speed-up). Read-only history: grep it for an ID.
 
+### R-152 — ✅ FIXED IN CODE @ 84f1f41, accepted 4:06 PM PST Nov 30 (scheduled run; CI green on 84f1f41: checks + 3 slow shards) — minor (T-092 slice 1 @ 84c1d20, Coder A; map vs reality) — a player diver's dive box is drawn 0.8 studs above where the real one is
+- **Status:** CLOSED in code (A, 84f1f41 with T-092 slice 2): `DiveMath.diveRootY` (3, 2 → 2.2), `playerDive` sends the lowered start from the server's standing HipHeight, both nits done (comment moved; the unreachable trace-back deleted with the reason). Rows: diveRootY, the y 2.8 path red at 2.2 / blue at 3, brute force 0 mismatches at 2.2, source rows. The server-payload row is owed with the T-092 Studio Pass (lane A). Was: OPEN — Coder A, before or with T-092 slice 2.
+- **Problem.** `TechniqueService.playerDive` sends `start = TouchService:DiveStart(...)` = the root sampled at `diveAt`. That is the
+  **standing** root (the client lowers HipHeight on the dive-start frame, so the drop hasn't happened yet). The map then builds every dive box at
+  `DiveMath.predictedRoot(start, …)` with `start.Y` kept. A human's real dive box rides the **lowered** root:
+  - `CharacterController` sets `HipHeight = saved × Anim.DiveHipHeightScale` (0.6) for the whole dive (:385).
+  - The client's dive auto-send and the server's `dive()` check both use the real (reported / claimed) root.
+  - `HitboxEditorModel.rootRise("Dive")` already says so: "down by standingHip × (1 − diveScale), where the root really is while diving".
+- **Numbers** (rig hip 2, root half-height 1, ball radius 0.75; box centre = root − up × BoxDown 1.5, height 2):
+
+  | root | root Y | box Y span | span + ball radius |
+  |---|---|---|---|
+  | map (standing start) | 3.0 | 0.5 … 2.5 | −0.25 … 3.25 |
+  | real (lowered) | 2.2 | −0.3 … 1.7 | −1.05 … 2.45 |
+
+  A pick path that crosses the box footprint with the ball centre at y 2.45 … 3.25 and lands past the box is drawn **blue `"dive"`**, but the
+  real dive box misses it. Low balls are fine (both boxes reach the floor). The error makes the map over-cover, so the hitter avoids a cell
+  that would have scored. The bot pick and the human's map are both affected.
+- **Fix:**
+  1. Add a pure helper in `DiveMath`: `DiveMath.diveRootY(standY: number, standingHip: number): number = standY − standingHip ×
+     (1 − Config.Anim.DiveHipHeightScale)` (3, 2 → 2.2).
+  2. In `TechniqueService.playerDive`, send `start = Vector3.new(s.X, DiveMath.diveRootY(standY, hip), s.Z)`. `standY` / `hip` are the
+     values `standingY` already reads; the server's Humanoid keeps the standing HipHeight, since the client's change doesn't replicate. Pass
+     them in, or return `hip` from `standingY`.
+  3. Leave `StillpointMath` alone: it draws at whatever `start` says, and the bot entries stay as they are until R-153.
+- **Known residue (accept, don't fix):** the real root takes about 0.09 s to fall the 0.8 studs (√(2 × 0.8 / 196.2)). For the first ~0.09 s
+  of a dive the real box sits between the two heights. A freeze in that span is rare, and the lowered height is right for the rest of the window.
+- **Nits, same commit:**
+  - `TouchService:DiveStart` was inserted between the R-073 comment and `LateBlockCount`, so that comment now sits above the wrong
+    function. Move the comment back.
+  - `DiveStart`'s trace-back fallback can't run. `serverSampleAt` returns `buffer[1]` (not nil) for a `t` older than the buffer, so
+    `sampleAt(player, diveAt)` is nil only when there's no history at all, and then `sampleAt(player, at)` is nil too. This is harmless
+    today: the hit window (0.55 s) is shorter than `Net.HistorySeconds` (1 s), so a diver whose `diveAt` fell out of the buffer has
+    no box anyway. Either delete the fallback and its comment, or make it reachable by using it when `math.abs(sample.time − diveAt) > 1/30`.
+- **Rows:**
+  - `DiveMath.diveRootY(3, 2) = 2.2` and `(3, 0) = 3`.
+  - A `StillpointDive` row with the lowered start: a path at ball-centre y 2.8 over the box's far half is **red** (it was blue at start Y 3).
+    The 600-step brute force still matches with 0 mismatches at start Y 2.2.
+  - A server-side row (or the T-092 Pass, Studio) showing that the payload's `start.Y` is the lowered height for a player.
+
 ### R-151 — ✅ FIXED IN CODE @ b7e5d57, accepted 2:52 PM PST Nov 30 (live check-in; CI green on fd078d8) — minor (R-038 slice 3 review, scheduled run 2:10 PM PST Nov 30; classes D / K) — FreezeBodies blends every anchored player root, not only a freeze's: a spectator parked by RoleService glides across the court on everyone else's screen
 - **Where:** `FreezeController` Heartbeat calls `blendBodies()` every frame, freeze or not (:276); `FreezeBodies` header: "characters are only
   ever anchored by a freeze". Not true: `RoleService.place` (:82–83) sets `root.Anchored = true` and `PivotTo`s the body to the antenna spot

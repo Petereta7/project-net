@@ -1,16 +1,33 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 2dbb963 (scheduled run 3:10 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** fae76cc (scheduled run 4:06 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-126
 - **Next review ID:** R-154
-- **Next answer ID:** A-114
+- **Next answer ID:** A-115
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
 - 4:09 PM: landed (CI green on 84f1f41; d40fd57 cancelled = superseded): **B d40fd57 Set.MaxSpeed 56** (full set 43.55 studs; TempoHigh 1.05 still needed — the outside pin needs 54.5 of 56; flag 0 bit-identical 325026de; flag-1 hashes 69c86529/…; one flag-0 run hit "memory allocation failed" in 11 workers while another clone ran tests — PC memory contention, watch) → B claimed R-153. **A 84f1f41 R-152 + T-092 slice 2 → NEW DEFAULT HASH 28586d40** (was 325026de; MatchSim divers keep their live dive box) → A claimed T-124. Deep review of both → the hourly. Report-in-code-commit rule held for both.
+- 4:06 PM PST Nov 30 scheduled run: reviewed 2dbb963..fae76cc (C 38accc9 BlockStopShare; A b08f1f5 R-038 slice 5; B d40fd57 MaxSpeed 56;
+  A 84f1f41 R-152 + T-092 slice 2; C c07277b was already accepted live at 3:50). CI green on all four code commits (84f1f41's slow shards
+  finished during the run). No local Lune; relied on CI + reading + Python (re-solved MaxSpeed 56: 43.549 studs / 1.1794 s, 51 → 36.412).
+  - Clone was detached at fae76cc = origin/main: `git checkout main` + `merge --ff-only origin/main` worked (`reset --hard` denied again).
+  - **Accepted in code:** 38accc9, b08f1f5 (R-038 stays OPEN: Studio Pass), d40fd57, 84f1f41. **R-152 CLOSED** → archive. No new R.
+  - **⚠ Default sim hash is now 28586d40** (84f1f41: passive pre-divers' boxes are live in picks). B's R-153 and C's board-0 runs must
+    compare against it; told both in the order line / R-153 / A-114.
+  - **A-114** (C's 38accc9 note): share 0.42 made board 1 a one-blocker defence (2+ plans 10 vs 563 / 2206) because a 2nd block on a
+    blocked cell takes 0 → stacked-block slice after `dg`: measure `s2` on the share-1 logs, k-th block takes p(s_k − s_{k−1}),
+    fallback 1 − (1 − s1)² if n < 200; gate report explains side-out +7.1 with kill flat.
+  - R-038 slice 5: A's notes accepted (pick has no requestTime → blended from contactPos, no catch-up flag unless the Pass shows a
+    jump; RemoteDrawNear kept on the drop, A-112 §2 amended). Checked holdAt vs server gameT agree to ~1e-6 (both start − total).
+  - **Spot-check ActionController** (no code change since the 10:10 AM pass except a line-ending re-add in d4c254d): new interaction
+    with slice 5's post-unfreeze wait — touches sweep the held ball; picks' blocks are server-resolved (T-089 resolveBlock) so only a
+    near-contact dig could mis-time → one extra row in the R-038 Pass, no R. **Next spot-check: CharacterController**, then BodyAnimator.
+  - HUMAN.md: B asked the owner to feel-test a full-charge set at MaxSpeed 56 (new owner item). Still owed by him: re-publish, Studio +
+    MCP + `rojo serve` session for A, optional gcloud. QUESTIONS / RUN_RESULTS empty. 12+ OPEN tasks; none added.
 - 3:50 PM: **T-123 part 2 accepted in code** (C, c07277b, before my amendment; it already handles path-literal reads). Pre-commit tests: tools change 350 → 4.5 s, BotBrain 216 s, Config full. C claimed the content-hash cache amendment. CLAUDE.md check block now `lune run tools/check_all` (affected). PROTOCOL already has the red-CI rule (Speed-ups section).
 - 3:43 PM: landed since 2dbb963 (CI green on all): C 38accc9 BlockStopShare 0.42 in TeamIntent (board 0 unchanged); A b08f1f5 R-038 slice 5 (A-112) — **first unit with STATUS in the code commit** (rule working); A 48265cf B-seed fix; C claimed T-123 part 2 (before the 3:45 amendment — it is told to read it); A claimed R-152 + T-092 slice 2. **Not reviewed in depth: 38accc9, b08f1f5 → the 4:06 hourly.**
 - 3:45 PM LIVE: 3-agent workflow audit (repo data, Claude Code docs / multi-agent research, test + sim speed). Measured: B median 54 min/unit (A 15, C 19), B is the critical path and never idle; 34 check_all re-runs after rebases on Nov 30 (2.9 lane-h); 75 % of coder commits were coord-only; 11 of B's 22 sweeps only proved "unchanged"; getfenv disables Lune JIT (−34 % sim time when fixed, same hash); CRN is off in sweeps; Config is in 157/179 spec closures. Wrote **T-124** (A: JIT loader), **T-125** (A: per-iteration metrics), amended T-123 parts 2 (content-hash cache, dynamic deps) + 3 (CRN, smoke hash checks, input-hash baseline cache, metrics-only). Asked the human about: Architect fired on pushes (usage), effort / model per lane, a self-review pass, Studio MCP + C:\NET + gcloud on the PC.
