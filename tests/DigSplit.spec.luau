@@ -1,5 +1,6 @@
 --!strict
--- A-126 item 1 (tests/DigSplit): the 8 attack-quality buckets (hit y x full-charge jump), the attack-plan window, totals
+-- A-126 item 1 / A-130 (tests/DigSplit): the 16 attack-quality buckets (hit y x full-charge jump x speed band), the
+-- judged population (no block touch) vs the block-touched information cells, the attack-plan window, totals
 -- equal to MatchRecord.summarise's, and the paired match-clustered bootstrap with A-126 item 2's rule.
 
 local DigSplit = require("./DigSplit")
@@ -68,9 +69,18 @@ return function(test)
 		expect.equal(DigSplit.bucket(25, false), 4)
 		expect.equal(DigSplit.bucket(10, true), 5)
 		expect.equal(DigSplit.bucket(19, true), 8)
-		expect.equal(DigSplit.name(1), "y < 16.5 not full")
-		expect.equal(DigSplit.name(7), "18-19 full")
-		expect.equal(DigSplit.name(8), "y >= 19 full")
+		expect.equal(DigSplit.name(1), "y < 16.5 not full < 135")
+		expect.equal(DigSplit.name(7), "18-19 full < 135")
+		expect.equal(DigSplit.name(8), "y >= 19 full < 135")
+		-- A-130: the speed band, lower edge inclusive at 135; nil speed = below
+		expect.equal(DigSplit.bucket(19, true, 134.99), 8)
+		expect.equal(DigSplit.bucket(19, true, 135), 16)
+		expect.equal(DigSplit.bucket(10, false, 140), 9)
+		expect.equal(DigSplit.bucket(18.5, false, 135.01), 11)
+		expect.equal(DigSplit.bucket(19, true, nil), 8)
+		expect.equal(DigSplit.name(9), "y < 16.5 not full >= 135")
+		expect.equal(DigSplit.name(16), "y >= 19 full >= 135")
+		expect.equal(DigSplit.BUCKETS, 16)
 	end)
 
 	test(
@@ -115,15 +125,19 @@ return function(test)
 			expect.equal(m.cells[3].n, 1)
 			expect.equal(m.cells[3].kills, 1)
 			expect.equal(m.cells[3].noPlan, 0)
-			expect.equal(m.cells[1].n, 1)
-			expect.equal(m.cells[1].noPlan, 1)
-			expect.equal(m.cells[1].blocks, 1)
+			-- A-130 item 3: the block-touched attack is not judged; it sits in `blocked`
+			expect.equal(m.cells[1].n, 0)
+			local blocked = m.blocked :: { DigSplit.Cell }
+			expect.equal(blocked[1].n, 1)
+			expect.equal(blocked[1].noPlan, 1)
+			expect.equal(blocked[1].blocks, 1)
 			expect.equal(m.cells[6].n, 1) -- 16.5-18 full
 			expect.equal(m.cells[6].kills, 1)
 			local n, speed = 0, 0
-			for _, c in m.cells do
-				n += c.n
-				speed += c.speed
+			for b = 1, DigSplit.BUCKETS do
+				n += m.cells[b].n + blocked[b].n
+				speed += m.cells[b].speed + blocked[b].speed
+				expect.equal(m.cells[b].blocks, 0) -- no judged cell holds a block touch
 			end
 			expect.equal(n, 4) -- the serve is not an attack
 			expect.near(speed, 20, 1e-9)
@@ -151,14 +165,14 @@ return function(test)
 			})
 			local m = DigSplit.addEvents(l)
 			local c = MatchRecord.summarise({ l }).counts
-			local s = DigSplit.sum({ m }, 1)
 			local n, digs, kills, blocks = 0, 0, 0, 0
-			for b = 1, 8 do
-				s = DigSplit.sum({ m }, b)
-				n += s.n
-				digs += s.digs
-				kills += s.kills
-				blocks += s.blocks
+			for b = 1, DigSplit.BUCKETS do
+				for _, s in { DigSplit.sum({ m }, b), DigSplit.sum({ m }, b, nil, true) } do
+					n += s.n
+					digs += s.digs
+					kills += s.kills
+					blocks += s.blocks
+				end
 			end
 			expect.equal(n, c.attacks)
 			expect.equal(digs, c.digs)
@@ -294,5 +308,80 @@ return function(test)
 		expect.truthy(string.find(lines[#lines], "PASS", 1, true) ~= nil)
 		expect.truthy(string.find(lines[2], "not judged", 1, true) ~= nil) -- bucket 1, empty
 		expect.truthy(string.find(lines[3], "pass", 1, true) ~= nil) -- bucket 2, n 200 each
+	end)
+
+	test("A-130: speed band from |v0|, slid sets, block-touched report + overall share", function()
+		local function fast(e: any, speed: number): any
+			e.v0 = { 0, 0, speed }
+			return e
+		end
+		local l = log(9, {
+			-- a slid outside x Medium set, spiked at 140 from 19.5 with a full plan, dug: bucket 16, slid
+			rally(0, {
+				touch("Receive", "B", 103, 1),
+				plan(102, 1.1, 1),
+				{ ev = "setplan", team = "B", setter = 101, option = "outside", slide = 2.5 },
+				touch("Set", "B", 101, 1.8),
+				fast(touch("Spike", "B", 102, 2.5, 19.5), 140),
+				touch("Dive", "A", 3, 2.8),
+				touch("Set", "A", 1, 3.4),
+			}, "A"),
+			-- the same set unslid (slide 0), spiked at exactly 135, then block-touched: blocked[16], not judged
+			rally(10, {
+				touch("Receive", "B", 103, 11),
+				plan(102, 11.1, 1),
+				{ ev = "setplan", team = "B", setter = 101, option = "outside", slide = 0 },
+				touch("Set", "B", 101, 11.8),
+				fast(touch("Spike", "B", 102, 12.5, 19.5), 135),
+				touch("Block", "A", 2, 12.6),
+				touch("Dive", "A", 3, 12.9),
+				touch("Set", "A", 1, 13.4),
+			}, "A"),
+			-- 134.9 from 19.5, full: below the cut, bucket 8, a kill
+			rally(20, {
+				touch("Receive", "B", 103, 21),
+				plan(102, 21.1, 1),
+				touch("Set", "B", 101, 21.8),
+				fast(touch("Spike", "B", 102, 22.5, 19.5), 134.9),
+			}, "B"),
+		})
+		for k = #l, 1, -1 do -- each B Set gets its setcontact right after it, as the recorder does
+			local e = l[k]
+			if e.ev == "touch" and e.kind == "Set" and e.team == "B" then
+				table.insert(
+					l,
+					k + 1,
+					{ ev = "setcontact", team = "B", setter = 101, frame = e.frame, tempo = "Medium" }
+				)
+			end
+		end
+		local m = DigSplit.addEvents(l)
+		local blocked = m.blocked :: { DigSplit.Cell }
+		expect.equal(m.cells[16].n, 1)
+		expect.equal(m.cells[16].digs, 1)
+		expect.equal(blocked[16].n, 1)
+		expect.equal(blocked[16].digs, 1) -- dug after the block touch
+		expect.equal(m.cells[8].n, 1)
+		expect.equal(m.cells[8].kills, 1)
+		expect.equal(#m.attacks, 3)
+		expect.truthy(m.attacks[1].slid and m.attacks[1].option == "outside x Medium")
+		expect.truthy(not m.attacks[2].slid and m.attacks[2].block and m.attacks[2].bucket == 16)
+		expect.truthy(not m.attacks[3].slid and m.attacks[3].bucket == 8)
+		-- block report: bucket 16 flag 0 = this match (1 of 2 blocked, 100 % dug after), flag 1 = an empty match
+		local empty = DigSplit.addEvents(log(9, {}))
+		local lines = DigSplit.blockReport({ m }, { empty })
+		expect.equal(#lines, 1 + DigSplit.BUCKETS + 1)
+		local row16 = lines[1 + 16]
+		expect.truthy(string.find(row16, "y >= 19 full >= 135", 1, true) ~= nil)
+		expect.truthy(string.find(row16, "|      1   50.0     100.0 |", 1, true) ~= nil, row16)
+		expect.truthy(
+			string.find(lines[#lines], "flag 0  33.3 % (1 / 3), flag 1     - % (0 / 0)", 1, true) ~= nil,
+			lines[#lines]
+		)
+		-- the compare judges only the unblocked cells: bucket 16 has n 1 in flag 0
+		local r = DigSplit.compare({ m }, { m }, 2, 20)
+		expect.equal(#r.rows, 16)
+		expect.equal(r.rows[16].off.n, 1)
+		expect.equal(r.rows[16].off.blocks, 0)
 	end)
 end

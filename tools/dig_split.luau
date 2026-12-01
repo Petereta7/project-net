@@ -1,13 +1,13 @@
 --!strict
--- A-126 item 1: dig by attack quality, flag 0 vs flag 1 (tests/DigSplit). Each arm is a sweep folder (or log); the
--- arms are paired by seed. Prints the 8 buckets (hit y x full-charge jump): n, mean spike speed, dig / kill / block for
--- each arm, the flag 1 - flag 0 dig difference with a match-clustered bootstrap 95 % CI, and A-126 item 2's rule.
--- The margin defaults to the dig margin `--early-stop default` declares (tests/SeqTest.DEFAULT_SPEC).
--- Then, for each bucket that fails the rule, the same paired comparison inside it by the set's option (KillTable's
--- label without its tempo, which never matches across the arms: flag 0 sets are "legacy") with each arm's option x tempo
--- mix, and by spike-speed band (|v0| below Spike.MaxSpeed - 10, up to the cap, at the cap: most spikes are clamped at
--- MaxSpeed, so quantiles collapse), so the table says whether the drop follows a set option or the faster spikes.
--- These breakdowns are information, not the rule.
+-- A-126 item 1 / A-130: dig by attack quality, flag 0 vs flag 1 (tests/DigSplit). Each arm is a sweep folder (or log);
+-- the arms are paired by seed. Prints the 16 buckets (hit y x full-charge jump x speed band >= / < 135) over the
+-- attacks with no block touch: n, mean spike speed, dig / kill / block for each arm, the flag 1 - flag 0 dig difference
+-- with a match-clustered bootstrap 95 % CI, and A-130's rule. The margin defaults to the dig margin
+-- `--early-stop default` declares (tests/SeqTest.DEFAULT_SPEC).
+-- Information, not the rule: the block-touched attacks per bucket (n, share, dig after the block touch) + the overall
+-- block-touch share per arm; the outside at y >= 19 full (A-130 item 5) with flag 1's outside x Medium by slid / not;
+-- and, for each bucket that fails, the same paired comparison inside it by the set's option (KillTable's label without
+-- its tempo, which never matches across the arms: flag 0 sets are "legacy") with each arm's option x tempo mix.
 -- Usage: lune run tools/dig_split <flag0-dir> <flag1-dir> [--margin <points>]
 -- Exit 0 = the rule passes, 1 = a judged bucket fails, 2 = usage / no logs.
 local fs = require("@lune/fs")
@@ -20,7 +20,6 @@ local DigSplit = require("../tests/DigSplit")
 local MatchLog = require("../src/shared/MatchLog")
 local MatchRecord = require("../tests/MatchRecord")
 local SeqTest = require("../tests/SeqTest")
-local Config = require("../src/shared/Config")
 
 local function collect(path: string, out: { string })
 	if fs.isDir(path) then
@@ -85,6 +84,10 @@ local r = DigSplit.compare(matches[1], matches[2], margin)
 for _, line in DigSplit.report(r, margin) do
 	print(line)
 end
+print("")
+for _, line in DigSplit.blockReport(matches[1], matches[2]) do
+	print(line)
+end
 
 local function breakdown(title: string, keyOf: (DigSplit.Attack) -> string?, keys: { string })
 	print("")
@@ -95,7 +98,7 @@ local function breakdown(title: string, keyOf: (DigSplit.Attack) -> string?, key
 		margin
 	)
 	local lines = DigSplit.report(sub, margin, keys)
-	for k = 1, #lines - 1 do -- the last line is the rule, which belongs to the 8 buckets only
+	for k = 1, #lines - 1 do -- the last line is the rule, which belongs to the 16 buckets only
 		print(lines[k])
 	end
 end
@@ -104,13 +107,42 @@ local function optionOf(label: string): string
 	return (string.match(label, "^(.-) x ") or label) :: string
 end
 
-local CAP = Config.Spike.MaxSpeed
-local AT_CAP = CAP - 0.05
-local bands = {
-	string.format("speed < %g", CAP - 10),
-	string.format("speed %g-%g", CAP - 10, CAP),
-	string.format("speed at the cap %g", CAP),
-}
+-- A-130 item 5 (information): the outside at y >= 19 full (both speed bands, unblocked), flag 0 vs flag 1, and flag 1's
+-- outside x Medium split by whether the pin point slid (T-096 part 3 step 3).
+local function topFull(a: DigSplit.Attack): boolean
+	return not a.block and (a.bucket == 8 or a.bucket == 16)
+end
+breakdown("y >= 19 full (both speed bands, unblocked): the outside", function(a)
+	return if topFull(a) and optionOf(a.option) == "outside" then "outside" else nil
+end, { "outside" })
+for k = 1, 2 do
+	local tally: { [string]: { n: number, dug: number } } = {}
+	local order = { "outside x Medium slid", "outside x Medium not slid", "outside, other tempo" }
+	for _, key in order do
+		tally[key] = { n = 0, dug = 0 }
+	end
+	for _, m in matches[k] do
+		for _, a in m.attacks do
+			if topFull(a) and optionOf(a.option) == "outside" then
+				local key = if a.option ~= "outside x Medium"
+					then "outside, other tempo"
+					elseif a.slid then "outside x Medium slid"
+					else "outside x Medium not slid"
+				tally[key].n += 1
+				tally[key].dug += if a.dug then 1 else 0
+			end
+		end
+	end
+	local parts: { string } = {}
+	for _, key in order do
+		local c = tally[key]
+		table.insert(
+			parts,
+			`{key} n {c.n} dig {if c.n > 0 then string.format("%.1f", 100 * c.dug / c.n) else "-"}`
+		)
+	end
+	print(`  flag {k - 1}: {table.concat(parts, "; ")}`)
+end
 
 for _, row in r.rows do
 	if row.fails then
@@ -120,7 +152,7 @@ for _, row in r.rows do
 		for k, arm in matches do
 			for _, m in arm do
 				for _, a in m.attacks do
-					if a.bucket == b then
+					if a.bucket == b and not a.block then
 						local o = optionOf(a.option)
 						count[o] = (count[o] or 0) + 1
 						mix[k][a.option] = (mix[k][a.option] or 0) + 1
@@ -135,8 +167,8 @@ for _, row in r.rows do
 		table.sort(options, function(x, y)
 			return if count[x] ~= count[y] then count[x] > count[y] else x < y
 		end)
-		breakdown(`{DigSplit.name(b)}: by the set's option`, function(a)
-			return if a.bucket == b then optionOf(a.option) else nil
+		breakdown(`{DigSplit.name(b)}: by the set's option (unblocked)`, function(a)
+			return if a.bucket == b and not a.block then optionOf(a.option) else nil
 		end, options)
 		for k = 1, 2 do
 			local labels: { string } = {}
@@ -152,12 +184,6 @@ for _, row in r.rows do
 			end
 			print(`  flag {k - 1} option x tempo mix: {table.concat(parts, ", ")}`)
 		end
-		breakdown(`{DigSplit.name(b)}: by spike speed`, function(a)
-			if a.bucket ~= b then
-				return nil
-			end
-			return bands[if a.speed >= AT_CAP then 3 elseif a.speed >= CAP - 10 then 2 else 1]
-		end, bands)
 	end
 end
 process.exit(if r.pass then 0 else 1)

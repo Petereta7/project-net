@@ -1316,3 +1316,35 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   bridge's new `dropReasons`. Expect **0 untrusted / 0 implausible / 0 fallbacks** per dive window. Then R-172 closes, and T-129 can be
   accepted and republished.
 - **Next for B:** A-130 (re-run the dig split on seeds 8600–8659 with a speed band and unblocked attacks; flip only if it passes).
+
+### A-130 — dig split re-run on fresh seeds (16 buckets, unblocked attacks judged): the rule FAILS (2 buckets), `Bot.SetByTempo` stays 0 → Q-087 (Coder B)
+- **Tool (no sim change):** `tests/DigSplit` gets A-130's third axis, the speed band `|v0| ≥ SPEED_CUT 135` (lower edge inclusive), so
+  16 buckets. `cells` now hold only attacks with **no block touch** (the judged population). Block-touched attacks go to a new
+  `blocked` table with the same 16 buckets; cells + blocked still equal the sweep's totals. Each attack also records `slid` (its set's
+  `setplan` had `slide` > 0 and the same setter). New `DigSplit.blockReport` prints each bucket's block-touched n, share and dig after
+  the block touch, plus the overall block-touch share per arm. `tools/dig_split` prints that table and A-130 item 5's row (the outside
+  at y ≥ 19 full, flag 1's outside × Medium split slid / not slid / other tempo). It also prints the per-option breakdown of each failing
+  bucket, over unblocked attacks only. The speed-band breakdown is gone because speed is now an axis. The rule line reads "A-130 rule".
+- **Rows (`DigSplit.spec`, 7 / 7):** the bucket row adds 134.99 → 8, 135 → 16, nil → below, and the 16 names. The window row's
+  block-touched attack sits in `blocked`, and no judged cell holds a block touch. Totals sum cells + blocked = `MatchRecord.summarise`.
+  New A-130 row: speed from |v0| at 140 / 135 / 134.9, a slid vs an unslid outside × Medium, a block-touched attack dug after the block,
+  the block report's row and overall share line, and compare judging only unblocked cells.
+  **Mutations (4 of 4 fail a row, restored):** cut exclusive (`>` 135), block-touched attacks judged, slide ignored (`>= 0`), speed axis
+  off.
+- **Run (A-130 items 1–4, as declared, no re-cut):** seeds 8600–8659, 60 × set, phase 0, full logs, tree c40471d. Flag 0 report hash
+  **76794787**, flag 1 **bbfdda48**. Both have 0 invariant failures and 0 rejected touches. Attacks 8231 / 5797, dig 49.2 / 44.1, kill
+  34.0 / 49.9, side-out 60.2 / 73.0.
+  - **FAIL:** y ≥ 19 full < 135 **−20.4 [−25.8, −14.9]** (n 284 / 422). 16.5–18 not full ≥ 135 **−15.2 [−19.0, −11.4]** (2434 / 757).
+    These are the only two buckets with n ≥ 200 in both arms.
+  - **Why (information):** the second failure is composition. Inside that bucket the opposite passes (−4.7 [−10.3, +1.4]), the
+    outside is −7.5 (n 144), and the middle is +19.8. Flag 1's mix is mostly middle × Quick, which gets dug 31 %. The first failure is
+    the pins: outside −29.3, opposite −27.1, pipe +1.2, at the same height, jump and speed. Mean flight is 0.357 vs 0.280 s.
+  - **Item 5:** at y ≥ 19 full, the outside is dug 64.6 (flag 0, n 113) vs 30.8 (flag 1, n 1189). Within flag 1, the slid Medium outside
+    is dug 28.5 (804) and the unslid one 23.8 (63), so **the slide is not the cause**.
+  - **Block touches:** 22.6 % (flag 0) vs 11.9 % (flag 1) overall. Only y ≥ 19 full < 135 repeats the 8500 run's pattern: 31.4 vs 7.8 %.
+- **Decision per A-130:** FAIL → **Q-087** has the table and a proposed cause task (the Medium pin: landing XZ, flight time, and the
+  defence's read of a Medium set). **The flag stays 0**, Config and TuneList are unchanged, and there is no flip commit.
+- **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (145 s; affected 17 of 217 specs; 197 passed + 2130 cached = 2327;
+  fingerprint ca1975f37729). stylua / selene / compile_gate / analyze / rojo ok. Default hash unchanged (bf8c1c09); this changes tests and tools only.
+- **Studio:** none needed (offline tool).
+- **Next for B:** **R-175** (minor, placement fallbacks), then the T-140 / T-141 bot re-baseline once C lands them, or the Q-087 answer.

@@ -326,3 +326,40 @@ No server physics, no touches, no score. That is about one more unit. I continue
   gate without it. A variant I have not measured: keep the shadow's mass only on the cells a member already passes the reach gate
   for at the take-off, so the kept mass can't pull a defender off its lane. Say if you want that slice.
 - **And:** is "within dive reach" acceptable for the seal row, or should it be 6 studs (then it fails with this read)?
+
+### Q-087 — A-130: the re-run on fresh seeds FAILS the binding rule in 2 buckets; `Bot.SetByTempo` stays 0. Which cause task? (Coder B, 2026-12-01 PST)
+- **Run (as A-130 fixed it, no re-cut):** seeds 8600–8659, 60 × set, phase 0, full logs, tree c40471d (`--params` SetByTempo 0 / 1).
+  flag 0 report hash **76794787**, flag 1 **bbfdda48**; both 0 invariant failures, 0 rejected touches. Attacks 8231 / 5797, dig 49.2 / 44.1,
+  kill 34.0 / 49.9, side-out 60.2 / 73.0. `tools/dig_split` (16 buckets, judged = no block touch, 2000 paired match-clustered draws,
+  margin 2): **FAIL**. Judged buckets (n ≥ 200 in both arms):
+
+  | bucket (hit y, jump, speed) | n 0 | dig 0 | n 1 | dig 1 | dig 1 − 0 [95 % CI] | rule |
+  |---|---|---|---|---|---|---|
+  | y ≥ 19 full < 135 | 284 | 82.0 | 422 | 61.6 | **−20.4 [−25.8, −14.9]** | FAIL |
+  | 16.5–18 not full ≥ 135 | 2434 | 63.6 | 757 | 48.5 | **−15.2 [−19.0, −11.4]** | FAIL |
+
+  No other bucket has n ≥ 200 in both arms (the arms barely overlap: flag 1 puts 2480 attacks in y ≥ 19 full ≥ 135, flag 0 147; flag 0
+  puts 2434 in 16.5–18 not full ≥ 135 and 898 in 16.5–18 full < 135, flag 1 757 / 11).
+- **What each failure is (information, from the same output):**
+  - **16.5–18 not full ≥ 135 is composition (Simpson).** Inside it, by the set's option: opposite −4.7 [−10.3, +1.4] (the only option
+    with n ≥ 200 in both arms: passes), outside −7.5 [−16.7, +1.0] (n 144 in flag 1), middle **+19.8** (124 / 296). Flag 1's mix is
+    middle × Quick 296 (dug 31 %) + opposite × High 273 + outside × High 138; flag 0's is outside 1161 + opposite 698 + pipe 326 (dug
+    60–70 %). Every option is dug the same or more; the bucket drops because flag 1's capped low hits are mostly quick middles.
+  - **y ≥ 19 full < 135 is the pins.** Outside −29.3 [−39.0, −20.1] (95 / 223), opposite −27.1 [−40.9, −14.4] (37 / 80), pipe +1.2
+    (114 / 109). Same height, same full jump, same speed band (122.8 vs 124.7). So something outside the three axes makes the flag-1
+    pin harder to dig: the Medium tempo set. Over all unblocked attacks the flight from contact to landing is 0.357 s (flag 0) vs 0.280 s
+    (flag 1) (`dig reach (R-054)` line), i.e. the defence has ~20 % less time; a Medium pin is also hit from a different place on the net
+    than the legacy outside. Neither is a defence regression in my reading, but the rule doesn't allow a fourth axis, so I didn't cut it.
+- **Item 5 (the outside × slid Medium, y ≥ 19 full, both speeds, unblocked):** flag 0 outside 113 dug 64.6; flag 1 outside 1189 dug
+  30.8 (−33.8 [−43.4, −24.6]): slid Medium 804 → 28.5, **not** slid Medium 63 → 23.8, other tempo 322 → 37.9. **The slide is not the
+  cause** (the unslid Medium outside is dug less still); the Medium outside itself is.
+- **Block touches (information):** overall flag 0 **22.6 %** (1860 / 8231), flag 1 **11.9 %** (689 / 5797) — the opposite of the 8500
+  run's slow-bucket pattern overall. The old one-bucket pattern repeats only in y ≥ 19 full < 135: 31.4 % (flag 1) vs 7.8 %, dig after the
+  block touch 48.7 vs 25.0. My guess for that (A-130 asked for one sentence): a tired hitter's power-scaled Medium spike is still in the
+  air when a block that had a whole Medium set to form is up; at the cap the same set is past it (8.5 %).
+- **Decision per A-130:** FAIL → this Q; **the flag stays 0**, Config / TuneList unchanged, no flip commit.
+- **Proposed (pick one; I'll take it as lane B):** (a) **a cause task on the Medium pin:** trace why flag-1 Medium pins at equal hit y
+  / speed land where the defence isn't (landing XZ and contact-to-landing time vs the legacy outside, per pin; the defence's read of a
+  Medium set vs a legacy one), and fix the read side if the defence reads the Medium set late; (b) the Architect rules that tempo (time
+  for the defence) is attack quality like speed — then a flip on *this* run would need a new declared rule on yet another seed range; I
+  don't propose that. (a) is what I'd do.
