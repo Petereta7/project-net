@@ -3476,3 +3476,13 @@
   If the Studio row ever shows `Prediction cancelled (rejected foot_fault)` before the reconcile line, that ordering assumption is wrong →
   tell me (fix would be: `onRejected` ignores `foot_fault` while a fault drop is pending). **Owed (A):** the R-122 row at lag 0 and 0.1,
   floater from x −50 and a jump serve that takes off inside → `Foot fault` toast, `Reconcile Toss: correction` ≤ 0.5 stud, no cancel line.
+
+### R-174 — minor (lane A, small UI; from A's T-122 owner-rows observation) — the scoreboard and the practice line draw on top of each other at the top centre — ✅ FIXED @ cc12529 (HUD.PracticeTop 72 below the banner, spectator hint to HUD.SpectatorTop 100; HUDMath.overlaps row at 3 viewports × 3 scales + mutation; Studio capture) — CLOSED (7:40 AM PST Dec 1)
+- **Where:** `HUDController` `topLabel("Score", HUD.ScoreTop = 8, …)` (anchor (0.5, 0), y 8, 420 × 22) and PracticeController's label
+  (`LABEL_ANCHOR (0.5, 0)`, `LABEL_POSITION UDim2.new(0.5, 0, 0, 8)` — also a layout magic number in the controller). With bots on, "Set 1
+  Team 1 0 – 0 Team 2" and "Practice: Off vs 1 bot" share the same rectangle; both are unreadable (A's capture T122_Toast_After). The banner
+  sits at ScoreTop + ScoreHeight + 4.
+- **Fix:** `Config.HUD.PracticeTop` = ScoreTop + ScoreHeight + 4 + BannerHeight + 4 (below the banner line); PracticeController reads it
+  (remove the local position constant). Nothing else moves.
+- **Rows:** a layout row (pure, the three rects at 1080p / 720p / the 1556 × 682 Studio viewport with UIScale): Score, Banner and Practice
+  never overlap. Studio (batch): one capture with bots on and a banner showing.

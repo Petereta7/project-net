@@ -17,17 +17,7 @@
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
-### R-174 — minor (lane A, small UI; from A's T-122 owner-rows observation) — the scoreboard and the practice line draw on top of each other at the top centre — OPEN (7:10 AM PST Dec 1)
-- **Where:** `HUDController` `topLabel("Score", HUD.ScoreTop = 8, …)` (anchor (0.5, 0), y 8, 420 × 22) and PracticeController's label
-  (`LABEL_ANCHOR (0.5, 0)`, `LABEL_POSITION UDim2.new(0.5, 0, 0, 8)` — also a layout magic number in the controller). With bots on, "Set 1
-  Team 1 0 – 0 Team 2" and "Practice: Off vs 1 bot" share the same rectangle; both are unreadable (A's capture T122_Toast_After). The banner
-  sits at ScoreTop + ScoreHeight + 4.
-- **Fix:** `Config.HUD.PracticeTop` = ScoreTop + ScoreHeight + 4 + BannerHeight + 4 (below the banner line); PracticeController reads it
-  (remove the local position constant). Nothing else moves.
-- **Rows:** a layout row (pure, the three rects at 1080p / 720p / the 1556 × 682 Studio viewport with UIScale): Score, Banner and Practice
-  never overlap. Studio (batch): one capture with bots on and a banner showing.
-
-### R-172 — major (step 2: lane **B**, next — first free of B / C; from the T-129 review; classes F frame rate, G latency, I trust) — the root-report plausibility bound uses the dive's **average** speed, not its **peak**: at `Dive.Distance` 21 **every human dive drops 6 reports in a row and falls the player back to the server root** — OPEN (6:10 AM PST Dec 1); **step 1 FIXED @ 48789e4, step 2 (dive trust) open (7:10 AM)**
+### R-172 — major (step 2: lane **B**, next — first free of B / C; from the T-129 review; classes F frame rate, G latency, I trust) — the root-report plausibility bound uses the dive's **average** speed, not its **peak**: at `Dive.Distance` 21 **every human dive drops 6 reports in a row and falls the player back to the server root** — OPEN (6:10 AM PST Dec 1); **step 1 FIXED @ 48789e4, step 2 FIXED IN CODE @ 221728b (7:40 AM, live: lunge trust point anchored on the accepted report at diveAt, window Duration + MaxRewind, plausibility still after it; forged / window / start rows)** — open for A's Studio stats row only (0 untrusted / 0 implausible / 0 fallbacks per sprint dive at lag 0 and 0.1) = the T-129 republish gate
 - **Where:** `HistoryStamp.horizontalSpeed()` (src/shared/HistoryStamp.luau:81–83) = `max(SprintSpeed, Config.Dive.Distance / Config.Dive.Duration)`
   = 60 studs/s at 21 (× `RootReportSpeedMargin` 1.25 = **75**). The lunge is ease-out: `DiveMath.lungeSpeed(t) = 2·D/T·(1 − t/T)`, so its
   peak is **2·D/T = 120 studs/s** at t = 0 (Dive.spec asserts it). `HistoryStamp.plausible` compares against the **last accepted** report, so
