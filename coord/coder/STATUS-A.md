@@ -1146,3 +1146,33 @@ too much to move through MCP.
 - **Studio:** not connected this iteration.
 - **Next for A:** the owed Studio session when MCP is connected; iter_report paste after a few hours of the new loops; pure bot-module
   slices per the order line while Studio is down.
+
+### R-156 — FIXED (cause found: an unlisted Tune path threw in ActionController's Changed handler, and Signal:Fire stopped there) (Coder A)
+- **Cause (from the human's own client log, not a guess):** `%LOCALAPPDATA%\Roblox\logs\…20261201T020218Z_Player_D5A9B_last.log` (the live
+  client, 02:02 UTC) shows, right after `[NET] Client ready`, every frame: `ActionController:237: Tune.get: Serve.TossEchoTimeout is not in
+  TuneList` (from `stepBuffers` → `env()`). R-127 (f05b154) read `Tune.get("Serve.TossEchoTimeout")` at :237 and :615 but never added the
+  path to TuneList, and `Tune.get` errors on an unlisted path. ActionController's `InputController.Changed` handler calls `env()` on
+  **every** action, so it threw on every press. `Signal:Fire` ran handlers in a plain loop, so the throw stopped the Fire.
+  ActionController is connected first (controllers start sorted by name), so CharacterController (Jump, Dive) and CameraController
+  (ShiftLock) never saw a press. Running is Roblox's own PlayerModule, so it kept working. It broke for every player and in Studio, as reported. Not the menu
+  state, coreMenu or typing (the R-156 candidates). Lune rows never ran the client controllers, so nothing caught it.
+- **Fix:**
+  1. `TuneList`: `Serve.TossEchoTimeout` listed (Serve group, step 0.05, range 0.5–1.5). The floor is 2 × Net.MaxRewind = ServeService's
+     `TOSS_MIN_INTERVAL`, so a tuned value never undercuts the rate limit.
+  2. `Signal:Fire` isolates handler errors, like Roblox's own signals: every connected handler runs (each through `xpcall` with a traceback).
+     The first error is re-raised from Fire after the last handler, and any later ones are `warn`ed. So one broken handler can no longer
+     silence the others. Callers that relied on Fire raising still see the error.
+- **Rows:** `TuneList.spec` "R-156: every literal Tune.get path in src/ is listed" scans every `src/**/*.luau` for `Tune.get("…")`
+  (>100 found): 0 unlisted. **Mutation:** with the path unlisted again, the scan names `ActionController.luau: Serve.TossEchoTimeout`.
+  With the pre-fix TuneList stashed, the row is red. `Signal.spec` "R-156: a handler that errors doesn't stop later handlers": handlers
+  1 and 3 run around a throwing 2, Fire raises "boom-first", and with two throwing handlers e1 is raised and the third still runs.
+  **Mutation:** the old Signal stashed → the row is red.
+- **R-156's other items (diagnostics line, menu-owner heal, MenuOpened flag, typing timeout):** not done in this commit. None of them was
+  the cause. I'd rather the Architect decide whether they are still wanted (item 1, a "press dropped by …" line, is cheap and would
+  have pointed elsewhere; it wouldn't have shown this throw). The lint row is what stops this class from shipping again.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (177 s; step 4 local; cache + affected full)`; test_all PASS
+  1612 passed + 442 cached = the plain count (2054), rojo ok. Fingerprint be51b46414db. No sim hash change (Signal semantics are the same
+  when no handler errors; TuneList adds an entry).
+- **Studio:** MCP not connected this iteration. **Human: republish** (see HUMAN.md). Owed (lane A): Play Solo, Space jumps, Q dives, Ctrl
+  toggles shift lock, and Output has no `Tune.get` error.
+- **Next for A:** R-155 (pick-vs-box epsilon); the owed Studio session when MCP is connected.

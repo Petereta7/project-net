@@ -78,4 +78,47 @@ return function(test)
 			s:Fire()
 		end)
 	end)
+
+	-- R-156: ActionController's Changed handler threw on every press and Fire stopped there, so CharacterController /
+	-- CameraController (connected later) never saw Jump / Dive / ShiftLock.
+	test(
+		"R-156: a handler that errors doesn't stop later handlers; Fire still raises the first error",
+		function()
+			local s = Signal.new() :: Signal.Signal<string>
+			local log = {}
+			s:Connect(function(a)
+				table.insert(log, `1:{a}`)
+			end)
+			s:Connect(function(_a)
+				error("boom-first")
+			end)
+			s:Connect(function(a)
+				table.insert(log, `3:{a}`)
+			end)
+			local ok, err = pcall(function()
+				s:Fire("Jump")
+			end)
+			expect.equal(table.concat(log, ","), "1:Jump,3:Jump", "every handler ran")
+			expect.equal(ok, false, "Fire raised")
+			expect.truthy(string.find(tostring(err), "boom-first", 1, true) ~= nil, `first error kept: {err}`)
+			-- two failing handlers: the first is raised, the rest still run
+			local s2 = Signal.new() :: Signal.Signal<>
+			local ran = 0
+			s2:Connect(function()
+				error("e1")
+			end)
+			s2:Connect(function()
+				error("e2")
+			end)
+			s2:Connect(function()
+				ran += 1
+			end)
+			local ok2, err2 = pcall(function()
+				s2:Fire()
+			end)
+			expect.equal(ok2, false)
+			expect.truthy(string.find(tostring(err2), "e1", 1, true) ~= nil, "first error raised")
+			expect.equal(ran, 1, "the last handler ran")
+		end
+	)
 end

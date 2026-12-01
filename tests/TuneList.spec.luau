@@ -4,6 +4,7 @@
 local Config = require("../src/shared/Config")
 local TuneList = require("../src/shared/TuneList")
 local expect = require("./expect")
+local fs = require("@lune/fs")
 
 local function configValue(path: string): any
 	local node: any = Config
@@ -98,5 +99,55 @@ return function(test)
 		expect.equal(byPath["Jump.FloatTime"].step, 0.01)
 		expect.equal(byPath["Jump.FloatGravityCut"].label, "Float strength")
 		expect.equal(byPath["Stamina.Max"], nil)
+	end)
+
+	-- R-156: Tune.get errors on an unlisted path. R-127 read Serve.TossEchoTimeout without listing it; the client threw
+	-- on every frame and every press, which killed Jump / Dive / shift lock live. Every literal Tune.get path in src/
+	-- must be listed (template paths like `Anim.OneShots.{name}.Duration` are covered by their own lists' rows).
+	test("R-156: every literal Tune.get path in src/ is listed", function()
+		local listed: { [string]: boolean } = {}
+		for _, e in TuneList.Entries do
+			listed[e.path] = true
+		end
+		local function walk(dir: string, out: { string })
+			for _, entry in fs.readDir(dir) do
+				local path = dir .. "/" .. entry
+				if fs.isDir(path) then
+					walk(path, out)
+				elseif string.sub(entry, -5) == ".luau" then
+					table.insert(out, path)
+				end
+			end
+		end
+		local files: { string } = {}
+		walk("src", files)
+		expect.truthy(#files > 50, "src files found")
+		local sources: { [string]: string } = {}
+		for _, file in files do
+			sources[file] = fs.readFile(file)
+		end
+		local function scan(allowed: { [string]: boolean }): (number, string)
+			local seen, missing = 0, {}
+			for file, src in sources do
+				for path in string.gmatch(src, 'Tune%.get%(%s*"([^"]+)"%s*%)') do
+					seen += 1
+					if not allowed[path] then
+						table.insert(missing, `{file}: {path}`)
+					end
+				end
+			end
+			table.sort(missing)
+			return seen, table.concat(missing, "; ")
+		end
+		local seen, missing = scan(listed)
+		expect.truthy(seen > 100, `literal Tune.get calls found ({seen})`)
+		expect.equal(missing, "", "unlisted Tune.get paths")
+		-- mutation: the R-127 path unlisted again (the shipped bug) -> the scan names it
+		listed["Serve.TossEchoTimeout"] = nil
+		local _, mutated = scan(listed)
+		expect.truthy(
+			string.find(mutated, "ActionController.luau: Serve.TossEchoTimeout", 1, true) ~= nil,
+			mutated
+		)
 	end)
 end

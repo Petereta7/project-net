@@ -9,6 +9,11 @@
 -- Handlers run synchronously, in connection order, on the firing thread. A handler that connects or disconnects
 -- during a Fire doesn't change who receives that Fire (handlers are snapshotted first); a handler disconnected
 -- earlier in the same Fire is skipped.
+--
+-- R-156: a handler that errors doesn't stop the others (as with Roblox's own signals). Every handler still runs; the
+-- first error (with its traceback) is re-raised from Fire after the last handler, later ones are warned. Before this,
+-- ActionController's InputController.Changed handler threw on every press (an unlisted Tune path) and Fire never
+-- reached CharacterController / CameraController: Jump, Dive and shift lock were dead for every player.
 
 export type Connection = {
 	Connected: boolean,
@@ -65,10 +70,21 @@ function Signal.new<T...>(): Signal<T...>
 	end
 
 	function signal:Fire(...: T...)
+		local firstError: any = nil
 		for _, handler in table.clone(handlers) do
 			if handler.connection.Connected then
-				handler.fn(...)
+				local ok, err = xpcall(handler.fn :: (...any) -> any, debug.traceback, ...)
+				if not ok then
+					if firstError == nil then
+						firstError = err
+					else
+						warn(`Signal handler error: {err}`)
+					end
+				end
 			end
+		end
+		if firstError ~= nil then
+			error(firstError, 0)
 		end
 	end
 

@@ -198,6 +198,9 @@ add("Serve", "Serve.HandRight", 0.1) -- T-080
 add("Serve", "Serve.BufferTime", 0.005)
 add("Serve", "Serve.FireAboveCentre", 0.05) -- A-045.1
 add("Serve", "Serve.TossFacingTrust", 5) -- R-043
+-- R-156: R-127 read this through Tune.get without listing it, so Tune.get threw on every frame and every press.
+-- Floor = 2 x Net.MaxRewind and ServeService's TOSS_MIN_INTERVAL (0.5 s), so a tuned value never undercuts the rate limit.
+add("Serve", "Serve.TossEchoTimeout", 0.05, 0.5, 1.5)
 add("Serve", "Serve.TossGroundSlack", 0.05) -- R-033
 add("Serve", "Serve.TossLandBuffer", 0.01, nil, nil, "Toss land buffer (s)") -- R-033 Fix 1
 add("Serve", "Serve.ShortDepth", 0.5)

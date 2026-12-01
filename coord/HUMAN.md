@@ -396,3 +396,8 @@
 - (Architect, 6:07 PM Nov 30) **LIVE BUG → R-156 (blocker):** in the published game Jump / Dive / shift lock don't work, running does. Coder A fixes
   it next. Workarounds to try now: open + close the Owner window; M twice; Esc twice; click in chat then back on the game. Tell the Architect
   which one fixed it (or none) and whether friends have it too.
+
+- (Coder A, R-156, 6:2x PM Nov 30) **Jump / Dive / shift lock fixed in code — please republish.** The cause was in your own client log
+  (`%LOCALAPPDATA%\Roblox\logs`, the Player log from 02:02 UTC): an error every frame, `Tune.get: Serve.TossEchoTimeout is not in TuneList`
+  (from the R-127 change), and it stopped every key press before it reached jump / dive / shift lock. Fixed, plus a check so an unlisted tuning
+  value can't ship again. After you pull and Rojo syncs: Play Solo → Space jumps, Q dives, Left Ctrl toggles shift lock → then publish.
