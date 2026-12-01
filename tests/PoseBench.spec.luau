@@ -159,4 +159,136 @@ return function(test)
 			)
 		end
 	)
+
+	-- A-134 (Q-092): the plain-number legs against the CFrame legs (run({ legsReference = true })), same process, the
+	-- whole chain at 30 / 60 / 144 fps: every footPlant call within 1e-4 deg; every legIK call whose CFrame solve converges
+	-- (stops on its 1e-5-stud miss) lands within 2e-5 stud too and within 0.005 deg (the 1e-5 stop leaves ~3e-4 deg of
+	-- slack per joint, more on a near-straight leg: 1e-4 is below the solver's own precision, Q-092); the leg joints move as smoothly (largest per-frame change no bigger + 1e-3,
+	-- mean within 1 %); every written CFrame within 0.05 (an unconverged legIK end point moves by up to a few degrees,
+	-- as the CFrame solve's own does under a 1e-7-stud nudge, Q-092).
+	test(
+		"A-134: the plain-number legs track the CFrame legs through the whole chain at 30 / 60 / 144 fps",
+		function()
+			local PoseRefLegs = require("./PoseRefLegs")
+			local function legJumps(r: any): (number, number)
+				local worst, sum, count = 0, 0, 0
+				for f = 2, #r.written do
+					for c, joints in r.written[f] do
+						for name, cf in joints do
+							local prev = r.written[f - 1][c][name]
+							if
+								prev
+								and (
+									string.find(name, "Hip")
+									or string.find(name, "Knee")
+									or string.find(name, "Ankle")
+								)
+							then
+								local a, b = { cf:GetComponents() }, { prev:GetComponents() }
+								local d = 0
+								for k = 4, 12 do
+									d = math.max(d, math.abs(a[k] - b[k]))
+								end
+								worst = math.max(worst, d)
+								sum += d
+								count += 1
+							end
+						end
+					end
+				end
+				return worst, sum / count
+			end
+			for _, fps in { 30, 60, 144 } do
+				local worstPlant, worstIK, worstMiss, nIK, nConv = 0, 0, 0, 0, 0
+				local undo = PoseBench.wrapPoseMath(function(name, fn)
+					if name == "legIK" then
+						return function(side, rot, hip, knee, thigh, shin, target)
+							local a1, a2, a3 = fn(side, rot, hip, knee, thigh, shin, target)
+							local r1, r2, r3 = PoseRefLegs.legIK(side, rot, hip, knee, thigh, shin, target)
+							local at = PoseRefLegs.legVector(
+								side,
+								rot,
+								{ pitch = r1, roll = r2, yaw = hip.yaw },
+								{ pitch = r3 },
+								thigh,
+								shin
+							)
+							nIK += 1
+							if (target - at).Magnitude < 1e-5 then
+								nConv += 1
+								worstIK =
+									math.max(worstIK, math.abs(a1 - r1), math.abs(a2 - r2), math.abs(a3 - r3))
+								local got = PoseRefLegs.legVector(
+									side,
+									rot,
+									{ pitch = a1, roll = a2, yaw = hip.yaw },
+									{ pitch = a3 },
+									thigh,
+									shin
+								)
+								worstMiss = math.max(worstMiss, (target - got).Magnitude)
+							end
+							return a1, a2, a3
+						end
+					elseif name == "footPlant" then
+						return function(pose, keep)
+							local a = fn(pose, keep)
+							local r = PoseRefLegs.footPlant(pose, keep)
+							for _, k in { "LeftAnkle", "RightAnkle" } do
+								worstPlant = math.max(
+									worstPlant,
+									math.abs((a[k].pitch or 0) - (r[k].pitch or 0)),
+									math.abs((a[k].roll or 0) - (r[k].roll or 0))
+								)
+							end
+							return a
+						end
+					end
+					return fn
+				end)
+				local new = PoseBench.run({ chars = 4, frames = 150, fps = fps, keepWritten = true })
+				undo()
+				local ref = PoseBench.run({
+					chars = 4,
+					frames = 150,
+					fps = fps,
+					keepWritten = true,
+					legsReference = true,
+				})
+				expect.truthy(nIK > 100 and nConv > 50, `{fps} fps: legIK calls {nIK}, converged {nConv}`)
+				expect.truthy(worstPlant <= 1e-4, `{fps} fps: footPlant worst {worstPlant} deg`)
+				expect.truthy(worstIK <= 0.005, `{fps} fps: converged legIK worst {worstIK} deg`)
+				expect.truthy(worstMiss <= 2e-5, `{fps} fps: converged legIK worst miss {worstMiss} stud`)
+				local nw, nm = legJumps(new)
+				local rw, rm = legJumps(ref)
+				expect.truthy(nw <= rw + 1e-3, `{fps} fps: largest leg step {nw} vs {rw}`)
+				expect.truthy(math.abs(nm - rm) <= 0.01 * rm, `{fps} fps: mean leg step {nm} vs {rm}`)
+				local d, where = PoseBench.maxDiff(new.written :: any, ref.written :: any)
+				expect.truthy(d <= 0.05, `{fps} fps: written maxDiff {d} at {where}`)
+			end
+			-- the reference really swaps the four leg functions, and puts PoseMath back afterwards
+			local saved = { PoseMath.footPlant, PoseMath.legVector, PoseMath.legIK, PoseMath.footSpacing }
+			local seen = false
+			PoseBench.run({
+				chars = 1,
+				frames = 1,
+				fps = 60,
+				legsReference = true,
+				frameHook = function()
+					seen = PoseMath.footPlant == PoseRefLegs.footPlant
+						and PoseMath.legVector == PoseRefLegs.legVector
+						and PoseMath.legIK == PoseRefLegs.legIK
+						and PoseMath.footSpacing == PoseRefLegs.footSpacing
+				end,
+			})
+			expect.truthy(seen, "legsReference swaps footPlant / legVector / legIK / footSpacing")
+			expect.truthy(
+				PoseMath.footPlant == saved[1]
+					and PoseMath.legVector == saved[2]
+					and PoseMath.legIK == saved[3]
+					and PoseMath.footSpacing == saved[4],
+				"PoseMath restored"
+			)
+		end
+	)
 end

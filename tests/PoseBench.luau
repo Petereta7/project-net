@@ -31,6 +31,7 @@
 local Config = require("../src/shared/Config") :: any
 local PoseMath = require("../src/shared/PoseMath")
 local PoseRefT139 = require("./PoseRefT139")
+local PoseRefLegs = require("./PoseRefLegs")
 local Tune = require("../src/shared/Tune")
 
 type Pose = PoseMath.Pose
@@ -509,6 +510,9 @@ export type RunOptions = {
 	-- R-177: run the pre-T-139 (b) / (c) chain: tests/PoseRefT139's clampPose / add / lerpJoint in PoseMath's place,
 	-- plain lerpPose for the hold blend, and the Neck clone. The same-process reference for the bit-identical row.
 	reference: boolean?,
+	-- A-134: run the CFrame leg maths (tests/PoseRefLegs' footPlant / legVector / legIK / footSpacing in PoseMath's place),
+	-- the same-process reference for the plain-number legs' tolerance row. Combines with `reference`.
+	legsReference: boolean?,
 }
 export type RunResult = {
 	digest: number,
@@ -520,8 +524,27 @@ export type RunResult = {
 }
 
 local REFERENCE_SWAPS = { "clampPose", "add", "lerpJoint" }
+local LEGS_SWAPS = { "footPlant", "legVector", "legIK", "footSpacing" }
 
 function PoseBench.run(o: RunOptions): RunResult
+	if o.legsReference then
+		local pm = PoseMath :: any
+		local saved: { [string]: any } = {}
+		for _, name in LEGS_SWAPS do
+			saved[name] = pm[name]
+			pm[name] = (PoseRefLegs :: any)[name]
+		end
+		local inner = table.clone(o)
+		inner.legsReference = nil
+		local ok, result = pcall(PoseBench.run, inner)
+		for name, fn in saved do
+			pm[name] = fn
+		end
+		if not ok then
+			error(result, 0)
+		end
+		return result
+	end
 	if o.reference and not referenceChain then
 		local pm = PoseMath :: any
 		local saved: { [string]: any } = {}
