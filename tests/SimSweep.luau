@@ -11,6 +11,9 @@ local TuneList = require("../src/shared/TuneList")
 
 local SimSweep = {}
 
+-- T-123 part 3 (0a): common random numbers (match_record crn=) for every sweep unless --crn 0. Two arms on the same seed
+-- then share the serve / choice draws, which makes their per-seed results correlate and the paired CI narrower.
+SimSweep.DEFAULT_CRN = false
 SimSweep.DEFAULT_WORKERS = 10 -- human 1:48 PM PST Nov 26: 14 logical processors, chose 10
 SimSweep.REMOTE_DIR = SimVm.REMOTE_DIR
 
@@ -39,6 +42,7 @@ export type Options = {
 	-- A-088 item 1 (tests/PhaseSweep):
 	phases: number?, -- --phases N: every seed at the N grid phases k / (N fps), reported as the phase mean
 	against: string?, -- --against <dir>: another --phases sweep's --out (same seeds / phases): paired diff + 95 % CI
+	crn: boolean, -- T-123 part 3 (0a): --crn 0|1 (default SimSweep.DEFAULT_CRN); always passed on as an explicit crn=0|1 in `extra`
 }
 
 export type Slice = { worker: number, seed0: number, count: number }
@@ -60,6 +64,7 @@ local VALUE_FLAGS = {
 	["--lane"] = true,
 	["--phases"] = true,
 	["--against"] = true,
+	["--crn"] = true,
 }
 
 SimSweep.MAX_SHARDS = 20 -- GitHub runs up to 20 jobs of one workflow at once on a free account
@@ -87,7 +92,9 @@ function SimSweep.parseArgs(args: { string }): (Options?, string?)
 		allCores = false,
 		mergeOnly = false,
 		shards = SimSweep.DEFAULT_SHARDS,
+		crn = SimSweep.DEFAULT_CRN,
 	}
+	local crnFlag: boolean? = nil
 	local i = 1
 	while i <= #args do
 		local a = args[i]
@@ -193,6 +200,11 @@ function SimSweep.parseArgs(args: { string }): (Options?, string?)
 			o.phases = n
 		elseif flag == "--against" then
 			o.against = value
+		elseif flag == "--crn" then
+			if value ~= "0" and value ~= "1" then
+				return nil, "--crn must be 0 or 1"
+			end
+			crnFlag = value == "1"
 		elseif flag == "--lane" then
 			if not string.match(value or "", "^[abc]$") then
 				return nil, "--lane must be a, b or c"
@@ -203,6 +215,31 @@ function SimSweep.parseArgs(args: { string }): (Options?, string?)
 		end
 		i += 1
 	end
+	-- CRN travels as an explicit match_record crn=0|1 in `extra`, so a remote / GitHub / phase sub-sweep (which re-parses
+	-- `extra` as --arg) gets this run's setting, not its own default. --arg crn= and --crn must agree.
+	local crnArg: boolean? = nil
+	for idx = #o.extra, 1, -1 do
+		local v = string.match(o.extra[idx], "^crn=(.*)$")
+		if v then
+			if v ~= "0" and v ~= "1" then
+				return nil, "--arg crn= must be 0 or 1"
+			end
+			if crnArg ~= nil and crnArg ~= (v == "1") then
+				return nil, "two different --arg crn= values"
+			end
+			crnArg = v == "1"
+			table.remove(o.extra, idx)
+		end
+	end
+	if crnArg ~= nil and crnFlag ~= nil and crnArg ~= crnFlag then
+		return nil, "--crn and --arg crn= disagree"
+	end
+	if crnFlag ~= nil then
+		o.crn = crnFlag
+	elseif crnArg ~= nil then
+		o.crn = crnArg
+	end
+	table.insert(o.extra, if o.crn then "crn=1" else "crn=0")
 	if o.gha ~= nil and (o.host ~= nil or o.shard ~= nil or o.mergeOnly or o.resume or o.out ~= nil) then
 		return nil,
 			"--gha runs the whole sweep on GitHub: no --host / --shard / --merge-only / --resume / --out"
@@ -227,6 +264,11 @@ function SimSweep.parseArgs(args: { string }): (Options?, string?)
 		return nil, "--merge-only needs --out (the folder with every shard's logs) and no --shard"
 	end
 	return o, nil
+end
+
+-- T-123 part 3 (0a): the default --out tag's CRN suffix ("" with CRN off, so an old CRN-off folder keeps its name).
+function SimSweep.crnTag(o: Options): string
+	return if o.crn then "-crn" else ""
 end
 
 -- T-112: the seeds of shard k of n: contiguous slices of the seed list (SimSweep.slices), so the n shards cover every

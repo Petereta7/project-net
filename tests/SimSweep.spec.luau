@@ -8,6 +8,9 @@ local SimSweep = require("./SimSweep")
 local Tune = require("../src/shared/Tune")
 local expect = require("./expect")
 
+-- T-123 part 3 (0a): every parsed sweep carries an explicit crn=0|1 (the default unless --crn says otherwise).
+local CRN = if SimSweep.DEFAULT_CRN then "crn=1" else "crn=0"
+
 local function opts(args: { string }): SimSweep.Options
 	local o, err = SimSweep.parseArgs(args)
 	assert(o, err)
@@ -152,7 +155,7 @@ return function(test)
 		expect.equal(o.team, 3)
 		expect.equal(o.latency, 0.06)
 		expect.equal(o.params, "p.json")
-		expect.equal(table.concat(o.extra, " "), "phase=0.016667 stillpoint=0")
+		expect.equal(table.concat(o.extra, " "), "phase=0.016667 stillpoint=0 " .. CRN)
 		expect.equal(o.out, "x/y")
 		expect.equal(o.resume, true)
 		expect.equal(o.host, "")
@@ -270,11 +273,11 @@ return function(test)
 		})
 		expect.equal(
 			table.concat(SimSweep.recordArgs(o, "out/w2", 11, 5, nil), " "),
-			"run tools/match_record out/w2 5 11 30 30 1 6 0 latency=0.06 params=p.json phase=0.01"
+			"run tools/match_record out/w2 5 11 30 30 1 6 0 latency=0.06 params=p.json phase=0.01 " .. CRN
 		)
 		expect.equal(
 			table.concat(SimSweep.recordArgs(opts({ "--difficulty", "0.6" }), "d", 1, 2, nil), " "),
-			"run tools/match_record d 2 1 set 60 0.6 6 0"
+			"run tools/match_record d 2 1 set 60 0.6 6 0 " .. CRN
 		)
 	end)
 
@@ -332,6 +335,81 @@ return function(test)
 		expect.equal(MatchRecord.optionsOf(MatchLog.decode(rec.lines[1])).latency, 0)
 		expect.truthy(MatchRecord.replay(rec.lines).ok)
 	end)
+
+	test(
+		"T-123 0a: crn in the header only when on, replays; a CRN-off log is byte-identical to a pre-0a one",
+		function()
+			local on = MatchRecord.record({ fps = 60, teamSize = 6, seed = 4, crn = true }, 2, "test")
+			assert(on.err == nil, on.err)
+			local head = MatchLog.decode(on.lines[1])
+			expect.equal(head.crn, true)
+			expect.equal(MatchRecord.optionsOf(head).crn, true)
+			expect.truthy(MatchRecord.replay(on.lines).ok)
+			local off = MatchRecord.record({ fps = 60, teamSize = 6, seed = 4, crn = false }, 2, "test")
+			local none = MatchRecord.record({ fps = 60, teamSize = 6, seed = 4 }, 2, "test")
+			expect.equal(MatchLog.decode(off.lines[1]).crn, nil)
+			expect.equal(MatchLog.join(off.lines), MatchLog.join(none.lines))
+			expect.truthy(MatchRecord.replay(off.lines).ok)
+			-- The rng scheme really differs (otherwise the flag would be a no-op): the events after the header differ.
+			expect.truthy(MatchLog.join(on.lines) ~= MatchLog.join(off.lines))
+			-- Mutation: a replay that dropped the header's crn would not reproduce the CRN log.
+			local h2 = table.clone(head)
+			h2.crn = nil
+			local lines2 = table.clone(on.lines)
+			lines2[1] = MatchLog.encode(h2)
+			expect.equal(MatchRecord.replay(lines2).ok, false)
+		end
+	)
+
+	test(
+		"T-123 0a parseArgs: --crn / --arg crn= give one explicit crn= in extra; conflicts refused; tags",
+		function()
+			local function crnOf(args: { string }): (boolean, string)
+				local o = opts(args)
+				local n = 0
+				for _, e in o.extra do
+					if string.match(e, "^crn=") then
+						n += 1
+					end
+				end
+				expect.equal(n, 1)
+				return o.crn, table.concat(o.extra, " ")
+			end
+			expect.equal(crnOf({}), SimSweep.DEFAULT_CRN)
+			local c1, e1 = crnOf({ "--crn", "1", "--arg", "stillpoint=0" })
+			expect.equal(c1, true)
+			expect.equal(e1, "stillpoint=0 crn=1")
+			expect.equal(crnOf({ "--crn=0" }), false)
+			expect.equal(crnOf({ "--arg", "crn=1" }), true)
+			expect.equal(crnOf({ "--arg", "crn=0" }), false)
+			expect.equal(crnOf({ "--crn", "1", "--arg", "crn=1" }), true)
+			-- A re-parse of its own extra (what --host / --gha / the GitHub job do) keeps the setting, whatever the default.
+			local o = opts({ "--crn", "0" })
+			local re = {}
+			for _, e in o.extra do
+				table.insert(re, "--arg")
+				table.insert(re, e)
+			end
+			expect.equal(opts(re).crn, false)
+			for _, bad in
+				{
+					{ "--crn", "2" },
+					{ "--crn", "1", "--arg", "crn=0" },
+					{ "--arg", "crn=x" },
+					{ "--arg", "crn=0", "--arg", "crn=1" },
+				}
+			do
+				local r, why = SimSweep.parseArgs(bad)
+				expect.equal(r, nil)
+				expect.truthy(why ~= nil)
+			end
+			expect.equal(SimSweep.crnTag(opts({ "--crn", "1" })), "-crn")
+			expect.equal(SimSweep.crnTag(opts({ "--crn", "0" })), "")
+			-- The worker argv carries it.
+			local argv = table.concat(SimSweep.recordArgs(opts({ "--crn", "1" }), "d", 1, 2, nil), " ")
+			expect.truthy(string.find(argv, " crn=1", 1, true) ~= nil, argv)
+		end
+	)
 
 	test("parseSimhost: KEY=value lines, comments and blanks ignored", function()
 		local t = SimSweep.parseSimhost(
@@ -875,7 +953,8 @@ return function(test)
 			),
 			"workflow run sim-sweep.yml --ref sweep/c/abc1234-4 -f seed0=7 -f matches=60 -f length=set -f fps=30 "
 				.. "-f team=6 -f difficulty= -f args=latency=0.1 stillpoint=0 "
-				.. '-f overrides={"Spike.MinSpeed":100} -f shards=12 -f label=c-abc1234-4'
+				.. CRN
+				.. ' -f overrides={"Spike.MinSpeed":100} -f shards=12 -f label=c-abc1234-4'
 		)
 		-- Every -f name is a workflow input.
 		local yml = require("@lune/fs").readFile(".github/workflows/sim-sweep.yml")

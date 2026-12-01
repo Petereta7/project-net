@@ -13,6 +13,9 @@
 -- match. Both go into the header, so match_replay reproduces them. tools/sim_sweep runs this tool in parallel workers.
 -- A-085: "teamparams=<file>" gives each team its own bot params: {"A": {"Bot.ReceiveIntercept": 0}, "B": {}} (BotParams
 -- paths only; MatchSim teamParams, T-108 part 3a). Into the header too. Pass it to tools/sim_sweep as --arg teamparams=<file>.
+-- T-123 part 3 (0a): "crn=1" turns on MatchSim's common random numbers (T-108 part 2: one rng stream per purpose and
+-- team, reseeded per rally), so two arms on the same seed draw the same serves / choices wherever their play agrees.
+-- "crn=0" (or no crn=) = the one shared rng: the header then has no crn field, so its logs hash as before 0a.
 -- Writes <out dir>/match-<seed>-<fps>.jsonl per match; a match that hits an invariant still writes its log (last
 -- event `invariant_fail`) and the tool exits 1 at the end.
 local fs = require("@lune/fs")
@@ -43,7 +46,16 @@ local stillpointChance: number? = nil
 local latency: number? = nil
 local tune: { [string]: number }? = nil
 local teamParams: { [string]: { [string]: number } }? = nil
+local crn = false
 for _, a in args do
+	local cv = string.match(a, "^crn=(.*)$")
+	if cv then
+		if cv ~= "0" and cv ~= "1" then
+			print(`crn={cv}: must be 0 or 1`)
+			process.exit(2)
+		end
+		crn = cv == "1"
+	end
 	local v = tonumber(string.match(a, "^phase=([%d.]+)$") or "")
 	if v then
 		gridPhase = v
@@ -119,6 +131,7 @@ for i = 1, matches do
 		latency = latency,
 		tune = tune,
 		teamParams = teamParams,
+		crn = crn,
 	}, length, sha)
 	local path = `{dir}/match-{seed}-{fps}.jsonl`
 	fs.writeFile(path, MatchLog.join(rec.lines))

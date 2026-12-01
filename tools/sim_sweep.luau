@@ -7,7 +7,7 @@
 --        [--difficulty <0..1>] [--team 6] [--latency <s>] [--params <tune.json>] [--arg name=value ...]
 --        [--out <dir>] [--resume] [--host[=<vm>]] [--no-stop]
 --        [--shard k/N] [--merge-only] [--gha[=<label>] [--shards 20] [--lane a|b|c]]
---        [--phases N [--against <dir>]]
+--        [--phases N [--against <dir>]] [--crn 0|1]
 --   --workers   local default min(10, cores - 1), never more than cores - 1; on the VM every vCPU.
 --   --arg       a match_record key=value option (phase=, aimcommit=, stillpoint=, teamparams=<file>), repeatable.
 --   --out       default .cache/sweeps/<sha>/s<seed0>-n<matches>-f<fps>-w<workers>; must be empty unless --resume.
@@ -140,7 +140,8 @@ local function runLocal(o: SimSweep.Options, sha: string, allCores: boolean): nu
 	local seeds = seedsOf(o)
 	local n = SimSweep.workerCount(o.workers, cores(), math.max(1, #seeds), allCores)
 	local shardTag = if o.shard then `-k{o.shard.k}of{o.shard.n}` else ""
-	local out = o.out or `.cache/sweeps/{sha}/s{o.seed0}-n{o.matches}-f{o.fps}-w{n}{shardTag}`
+	local out = o.out
+		or `.cache/sweeps/{sha}/s{o.seed0}-n{o.matches}-f{o.fps}-w{n}{shardTag}{SimSweep.crnTag(o)}`
 	local have: { [number]: boolean } = {}
 	for seed in listLogs(out, o.fps) do
 		have[seed] = true
@@ -324,7 +325,10 @@ local function runRemote(o: SimSweep.Options, sha: string): number
 		allowStart,
 		o.noStop,
 		function(ctx): Done | number
-			local tag = `s{o.seed0}-n{o.matches}-f{o.fps}-w{if o.workers then tostring(o.workers) else "all"}`
+			local tag =
+				`s{o.seed0}-n{o.matches}-f{o.fps}-w{if o.workers then tostring(o.workers) else "all"}{SimSweep.crnTag(
+					o
+				)}`
 			local remoteOut = SimSweep.remoteOutOf(runId)
 			local localOut = o.out or `.cache/sweeps/{sha}/{tag}-remote`
 			local tar = `sweep-{tag}-{runId}.tgz`
@@ -518,7 +522,7 @@ local function runGha(o: SimSweep.Options, sha: string): number
 		end
 		print(`sim_sweep: run {runId}: watching (gh run watch)`)
 		local okw = gh({ "run", "watch", runId, "--exit-status", "--interval", "15" })
-		local tag = `s{o.seed0}-n{o.matches}-f{o.fps}-x{o.shards}`
+		local tag = `s{o.seed0}-n{o.matches}-f{o.fps}-x{o.shards}{SimSweep.crnTag(o)}`
 		local localOut = `.cache/sweeps/{runSha}/{tag}-gha-{label}`
 		fs.writeDir(localOut)
 		local okdl, _, errdl = gh({ "run", "download", runId, "-n", `sweep-{label}`, "-D", localOut })
@@ -569,7 +573,13 @@ local function phaseUnits(dir: string, o: SimSweep.Options, n: number): ({ Phase
 				return nil, `{sub} has no log for seed {seed}`
 			end
 			local events = MatchRecord.decodeAll(MatchLog.split(fs.readFile(path)))
-			table.insert(units, { seed = seed, phase = k, m = PhaseSweep.matchMetrics(events) })
+			local head = events[1]
+			table.insert(units, {
+				seed = seed,
+				phase = k,
+				m = PhaseSweep.matchMetrics(events),
+				crn = type(head) == "table" and head.ev == "header" and head.crn == true,
+			})
 		end
 	end
 	return units, nil
@@ -577,7 +587,7 @@ end
 
 local function runPhases(o: SimSweep.Options, sha: string): number
 	local n = o.phases :: number
-	local out = o.out or `.cache/sweeps/{sha}/s{o.seed0}-n{o.matches}-f{o.fps}-ph{n}`
+	local out = o.out or `.cache/sweeps/{sha}/s{o.seed0}-n{o.matches}-f{o.fps}-ph{n}{SimSweep.crnTag(o)}`
 	if o.against then
 		for k = 0, n - 1 do
 			local sub = `{o.against}/{PhaseSweep.phaseDir(k)}`

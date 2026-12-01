@@ -622,3 +622,47 @@
   (`cache.current`). TestCache.spec's end-to-end row fails if that is lost (the fixture-only change would not re-run its reader).
 - **Studio:** none (tooling only).
 - **Next (C):** T-123 part 3 (CRN, smoke hash checks, input-hash baselines, --metrics-only, then the stopping rule), then T-097 part 2.
+
+### T-123 part 3 slice 0a (CRN in sweeps) — DONE, default left OFF pending Q-071 (Coder C)
+- Part 3 amendment step (0a). The claim stays with C for (0b) / (0c) / (0d) / the stopping rule. Out of scope per the 2:45 PM order: none skipped.
+- **Built:**
+  - `tools/match_record crn=0|1` (anything else: exit 2) → `MatchSim` `crn` (T-108's per-purpose streams). The header gets `crn = true`
+    **only when on**, so a CRN-off log is byte-identical to a pre-0a one (old hashes = `--crn 0`); `MatchRecord.optionsOf` restores it, so
+    `match_replay` reproduces a CRN log.
+  - `tools/sim_sweep --crn 0|1` (default `SimSweep.DEFAULT_CRN`, **false**: see below). parseArgs folds `--crn` / `--arg crn=` into one
+    explicit `crn=0|1` in `extra`, so every worker argv, the `--host` VM's re-parse, the `--gha` jobs and every `--phases` sub-sweep get
+    this run's setting, never their own default; conflicting values are refused. A CRN-on default `--out` ends in `-crn` (no clash with the
+    CRN-off folder of the same sha).
+  - `--against`: `PhaseSweep.crnMismatch` refuses a pair whose logs differ in CRN (from each log's header), the report says
+    `no paired difference vs <dir>: CRN differs (this sweep on, --against off)` and prints no diff. New report block
+    `per-seed arm correlation`: per metric the Pearson r of the two arms' per-seed ratios (pooled over phases) and the SD of the per-seed
+    difference (`PhaseSweep.armCorrelation`).
+- **Rows:** SimSweep.spec: header crn only when on + replays; CRN-off log == no-option log byte for byte; the CRN log differs; **mutation:**
+  the header's crn dropped → replay fails; parseArgs (default, `--crn`, `--arg crn=`, both agreeing, a re-parse of its own `extra` keeps
+  crn 0 whatever the default, 4 refusals), `crnTag`, the worker argv. Old argv pins now end in the explicit `crn=`. PhaseSweep.spec:
+  armCorrelation hand rows (r +1 / −1, SD 0.1 / 0.3, pooled over phases, constant arm → no r, < 2 seeds → nil); crnMismatch (same / on vs
+  off / mixed) and the report's refusal + r lines.
+- **Confirmation (60 seeds 8500–8559 × 4 phases, set, 14 workers, board 0 vs board 1 = `{"Bot.IntentBoard": 1}`, keep 0; on 7cb4a58 + this
+  diff; `.cache/t123p3`):**
+
+  | | side-out diff [95 % CI] | side-out r | SD of per-seed diff (SO / 1st-ball / dig / kill) | hashes p0 / p1 / p2 / p3 |
+  |---|---|---|---|---|
+  | CRN off, board 0 | – | – | – | **28586d40** / fed85348 / c581518a / 726f79cd (= the default hash) |
+  | CRN off, board 1 | +7.1 [5.9, 8.4] | −0.06 | 4.8 / 5.3 / 2.9 / 3.0 pts | 1b750f12 / 78a76cf2 / b7c0244e / 5ca1510c |
+  | CRN on, board 0 | – | – | – | b6959160 / 2732b138 / aaf2c9f5 / 3cb57ba3 |
+  | CRN on, board 1 | +6.5 [5.3, 7.7] | +0.31 | 4.6 / 4.5 / 3.1 / 2.9 pts | 7ce3dd26 / 9f4a72ca / 2ae9dbf1 / 84730c8c |
+
+  r rises as the audit said (first-ball −0.04 → +0.34, pass quality +0.38 → +0.75), but the paired SD barely moves: side-out 4.8 → 4.6
+  (seeds for the same CI ∝ SD²: **~8 % fewer, not ~40 %**). First-ball gains more (5.3 → 4.5, ~28 %); dig / kill none. The audit's numbers
+  were 20 seeds × 1 phase; averaging 4 phases already removes much of the rng noise CRN would share. **Not confirmed as the default**, so
+  `DEFAULT_CRN` stays false: old hashes, every cached baseline still valid, no flag day for B's open sweeps. **Q-071** asks (proposed: keep
+  off; one-line flip if you want the small gain). The refusal works on the real folders (b1-on `--against` b0-off → the CRN-differs line).
+- **Found (not lane C; in Q-071 for A / B):** CRN on, board 0, phase 0, **seed 8522** hit a MatchSim invariant at rally 40: `blue (receive)
+  pick (16.50, 0.00, 16.00) touched no defender box (nearest box miss <= 0.02 studs)`. A map-vs-reality tolerance edge (T-092 slice 2's
+  map); CRN only changes which draws reach it. Repro: `lune run tools/match_record <dir> 1 8522 set 60 1 6 0 crn=1`. CRN off: 0 failures in
+  all 480 sets; CRN on board 1: 0.
+- **Checks:** `lune run tools/check_all` (pre-rebase): `[check_all] affected: 26 of 181 specs (25 reached by 9 changed file(s))`, stylua ok,
+  selene 0 / 0, analyze ok (the known GetRankInGroupAsync warning), test_all **PASS 316 passed + 0 cached + 1714 unaffected = the plain
+  count (2030)**, rojo ok; **PASS all 5 (143 s)**. **Post-rebase** (onto T-124's loader + T-125 + R-154; match_record / sim_sweep merged clean, no getfenv left): `affected: 28 of 184 specs`, test_all **PASS 333 passed + 1716 cached = the plain count (2049)**, **PASS all 5 (76 s)**, fingerprint 8d20daf4bb60.
+- **Studio:** none (tooling only).
+- **Next (C):** (0b) smoke-run hash checks → (0c) baseline cache by input hash → (0d) `--metrics-only` → the stopping rule; then T-097 part 2.

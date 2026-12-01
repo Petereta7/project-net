@@ -29,7 +29,8 @@ PhaseSweep.METRICS = table.freeze({
 export type Ratio = { w: number, n: number }
 export type Metrics = { [string]: Ratio }
 -- One match = one unit: its seed, its phase index (0-based) and its metrics.
-export type Unit = { seed: number, phase: number, m: Metrics }
+-- `crn` (T-123 part 3 0a): the log's header said CRN on (nil / false = off).
+export type Unit = { seed: number, phase: number, m: Metrics, crn: boolean? }
 
 -- The grid offset of phase k (0-based) of n, in seconds: k / (n fps).
 function PhaseSweep.phaseValue(k: number, n: number, fps: number): number
@@ -269,6 +270,88 @@ function PhaseSweep.pairedDiff(this: { Unit }, base: { Unit }, key: string, n: n
 	return { d = d, se = se, lo = d - t * se, hi = d + t * se, seeds = m, df = m - 1 }, nil
 end
 
+-- T-123 part 3 (0a): nil if every unit of both arms has the same CRN setting, else why not. Two arms with different
+-- rng schemes are not a paired comparison of the arm alone.
+function PhaseSweep.crnMismatch(this: { Unit }, base: { Unit }): string?
+	local function setting(units: { Unit }): string
+		local on, off = 0, 0
+		for _, u in units do
+			if u.crn then
+				on += 1
+			else
+				off += 1
+			end
+		end
+		return if on > 0 and off > 0 then "mixed" elseif on > 0 then "on" else "off"
+	end
+	local a, b = setting(this), setting(base)
+	if a == "mixed" or b == "mixed" or a ~= b then
+		return `CRN differs (this sweep {a}, --against {b}): re-run one arm with the other's --crn`
+	end
+	return nil
+end
+
+export type Correlation = {
+	r: number?, -- Pearson r of the two arms' per-seed ratios (nil if either arm's ratios don't vary)
+	sdDiff: number, -- SD (n - 1) of the per-seed difference (this - that)
+	seeds: number,
+}
+
+-- T-123 part 3 (0a): how much two arms move together seed by seed. Per seed, each arm's ratio pooled over its phases
+-- (sum w / sum n); then the Pearson r between the arms and the SD of the per-seed difference. CRN is worth having when
+-- it raises r (the paired SD shrinks by sqrt(1 - r) roughly). Seeds with no denominator in either arm are skipped;
+-- nil if fewer than 2 seeds remain.
+function PhaseSweep.armCorrelation(this: { Unit }, base: { Unit }, key: string): Correlation?
+	local function perSeed(units: { Unit }): { [number]: Ratio }
+		local t: { [number]: Ratio } = {}
+		for _, u in units do
+			local acc = t[u.seed]
+			if not acc then
+				acc = { w = 0, n = 0 }
+				t[u.seed] = acc
+			end
+			acc.w += u.m[key].w
+			acc.n += u.m[key].n
+		end
+		return t
+	end
+	local a, b = perSeed(this), perSeed(base)
+	local xs, ys = {}, {}
+	local seeds: { number } = {}
+	for seed in a do
+		table.insert(seeds, seed)
+	end
+	table.sort(seeds)
+	for _, seed in seeds do
+		local ra, rb = a[seed], b[seed]
+		if rb and ra.n > 0 and rb.n > 0 then
+			table.insert(xs, ra.w / ra.n)
+			table.insert(ys, rb.w / rb.n)
+		end
+	end
+	local m = #xs
+	if m < 2 then
+		return nil
+	end
+	local mx, my, md = 0, 0, 0
+	for i = 1, m do
+		mx += xs[i] / m
+		my += ys[i] / m
+		md += (xs[i] - ys[i]) / m
+	end
+	local sxx, syy, sxy, sdd = 0, 0, 0, 0
+	for i = 1, m do
+		local dx, dy = xs[i] - mx, ys[i] - my
+		sxx += dx * dx
+		syy += dy * dy
+		sxy += dx * dy
+		local dd = (xs[i] - ys[i]) - md
+		sdd += dd * dd
+	end
+	local r = if sxx > 0 and syy > 0 then sxy / math.sqrt(sxx * syy) else nil
+	return { r = r, sdDiff = math.sqrt(sdd / (m - 1)), seeds = m }
+end
+
 local function fmt(v: number?, scale: number): string
 	if v == nil then
 		return "-"
@@ -314,7 +397,11 @@ function PhaseSweep.report(
 		table.insert(cells, fmt(row.spread, metric.scale))
 		table.insert(lines, table.concat(cells, " | "))
 	end
-	if base then
+	local mismatch = if base then PhaseSweep.crnMismatch(units, base) else nil
+	if base and mismatch then
+		table.insert(lines, "")
+		table.insert(lines, `no paired difference vs {baseLabel or "--against"}: {mismatch}`)
+	elseif base then
 		table.insert(lines, "")
 		table.insert(
 			lines,
@@ -345,6 +432,28 @@ function PhaseSweep.report(
 			end
 		end
 		table.insert(lines, "  (* = the CI excludes 0)")
+		table.insert(
+			lines,
+			`per-seed arm correlation (CRN {if units[1] and units[1].crn then "on" else "off"}; r of the two arms' per-seed ratios, SD of the per-seed difference):`
+		)
+		for _, metric in PhaseSweep.METRICS do
+			local c = PhaseSweep.armCorrelation(units, base, metric.key)
+			if c then
+				table.insert(
+					lines,
+					string.format(
+						"  %s: r %s  SD diff %s%s  (%d seeds)",
+						metric.label,
+						if c.r then string.format("%+.2f", c.r) else "-",
+						fmt(c.sdDiff, metric.scale),
+						if metric.scale == 100 then " pts" else "",
+						c.seeds
+					)
+				)
+			else
+				table.insert(lines, `  {metric.label}: -`)
+			end
+		end
 	end
 	return lines
 end

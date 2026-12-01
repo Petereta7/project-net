@@ -128,7 +128,7 @@ return function(test)
 				table.concat(SimSweep.recordArgs(p3, "d", 8500, 15, nil), " "),
 				table.concat(plain, " ") .. " phase=0.012500"
 			)
-			expect.equal(#o.extra, 1) -- the caller's options are untouched
+			expect.equal(#o.extra, 2) -- the caller's options are untouched (aimcommit= + T-123 0a's crn=)
 		end
 	)
 
@@ -293,6 +293,91 @@ return function(test)
 			local star = table.concat(PhaseSweep.report(hi, 2, 60, { "a", "b" }, base, nil), "\n")
 			expect.truthy(string.find(star, "pts  95 % CI [", 1, true) ~= nil, star)
 			expect.truthy(string.find(star, ")  *", 1, true) ~= nil, star)
+		end
+	)
+
+	test(
+		"T-123 0a: armCorrelation — r and the SD of the per-seed difference, pooled over phases (hand rows)",
+		function()
+			-- Per seed (2 phases each, pooled): this 0.2 / 0.4 / 0.6, base 0.3 / 0.4 / 0.5 -> r +1, differences -0.1 / 0 / +0.1.
+			local this = {
+				unit(1, 0, 1, 5),
+				unit(1, 1, 1, 5),
+				unit(2, 0, 2, 5),
+				unit(2, 1, 2, 5),
+				unit(3, 0, 3, 5),
+				unit(3, 1, 3, 5),
+			}
+			local base = {
+				unit(1, 0, 3, 10),
+				unit(1, 1, 0, 0),
+				unit(2, 0, 2, 5),
+				unit(2, 1, 2, 5),
+				unit(3, 0, 5, 10),
+				unit(3, 1, 0, 0),
+			}
+			local c = PhaseSweep.armCorrelation(this, base, "sideOut")
+			assert(c)
+			expect.near(c.r :: number, 1, 1e-12)
+			expect.near(c.sdDiff, 0.1, 1e-12)
+			expect.equal(c.seeds, 3)
+			-- Opposite movement (0.6 / 0.4 / 0.2): r -1; difference +0.3 / 0 / -0.3.
+			local flip = {
+				unit(1, 0, 3, 5),
+				unit(1, 1, 3, 5),
+				unit(2, 0, 2, 5),
+				unit(2, 1, 2, 5),
+				unit(3, 0, 1, 5),
+				unit(3, 1, 1, 5),
+			}
+			local f = PhaseSweep.armCorrelation(flip, base, "sideOut")
+			assert(f)
+			expect.near(f.r :: number, -1, 1e-12)
+			expect.near(f.sdDiff, 0.3, 1e-12)
+			-- A constant arm has no r (but an SD); a seed with no denominator is skipped; < 2 seeds -> nil.
+			local flat = { unit(1, 0, 1, 2), unit(2, 0, 1, 2), unit(3, 0, 1, 2) }
+			local g = PhaseSweep.armCorrelation(flat, base, "sideOut")
+			assert(g)
+			expect.equal(g.r, nil)
+			expect.equal(PhaseSweep.armCorrelation(this, base, "dig"), nil)
+			expect.equal(
+				PhaseSweep.armCorrelation({ unit(1, 0, 1, 2) }, { unit(1, 0, 1, 3) }, "sideOut"),
+				nil
+			)
+			-- Mutation guard: r is not the r of the per-phase units (here those differ from the pooled per-seed values).
+			expect.truthy(c.seeds ~= #this)
+		end
+	)
+
+	test(
+		"T-123 0a: a CRN-on arm against a CRN-off arm is refused in the report; same setting prints r lines",
+		function()
+			local this, base = handArms()
+			expect.equal(PhaseSweep.crnMismatch(this, base), nil)
+			local on = {}
+			for _, u in this do
+				local v = table.clone(u)
+				v.crn = true
+				table.insert(on, v)
+			end
+			local why = PhaseSweep.crnMismatch(on, base)
+			expect.truthy(
+				why ~= nil and string.find(why, "this sweep on, --against off", 1, true) ~= nil,
+				why
+			)
+			local mixed = table.clone(on)
+			mixed[1] = this[1]
+			expect.truthy(PhaseSweep.crnMismatch(mixed, mixed) ~= nil)
+			local refused = table.concat(PhaseSweep.report(on, 2, 60, { "a", "b" }, base, "dir/x"), "\n")
+			expect.truthy(
+				string.find(refused, "no paired difference vs dir/x: CRN differs", 1, true) ~= nil,
+				refused
+			)
+			expect.equal(string.find(refused, "diff +", 1, true), nil)
+			local ok = table.concat(PhaseSweep.report(this, 2, 60, { "a", "b" }, base, "dir/x"), "\n")
+			expect.truthy(string.find(ok, "per-seed arm correlation (CRN off", 1, true) ~= nil, ok)
+			expect.truthy(string.find(ok, "  side-out: r ", 1, true) ~= nil, ok)
+			expect.truthy(string.find(ok, "  dig (of attacks): -", 1, true) ~= nil, ok)
 		end
 	)
 end
