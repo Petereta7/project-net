@@ -22,7 +22,7 @@ export type Row = {
 	slackN: number, -- attacks with a chosen option's slack
 	-- the medium-tempo trace (STATUS-B): the hitter's last "attack" decision before its spike, timed from the Set touch
 	timedN: number, -- attacks with a Set touch and an attack decision
-	planLag: number, -- sum of (attack decision - Set touch), s
+	planLag: number, -- sum of (attack decision - Set touch), s (< 0: planned before the Set, the setter-call rule)
 	lead: number, -- sum of (Spike - Set touch), s
 	jumpCharge: number, -- sum of the planned jump charge (0 / 0.5 / 1)
 	fullJump: number, -- attacks planned at jump charge 1
@@ -151,10 +151,14 @@ function KillTable.addEvents(t: Table, events: { any })
 						key = if label then label.key else "unlabelled set"
 						onCall = label ~= nil and label.hitter == tch.who
 						slack = if label then label.slack else nil
-						-- only a decision made after the Set touch (an older one belongs to an earlier attack)
+						-- only a decision made after the touch before the Set (our pass: the setter-call rule plans the
+						-- called attack there, before the Set), else after the Set touch; an older one belongs to an
+						-- earlier attack
 						local a = attackPlan[tch.who]
 						local setT, spikeT = tonumber(prev.t), tonumber(tch.t)
-						if a and setT and spikeT and a.t >= setT and a.t <= spikeT then
+						local pass = touches[i - 2]
+						local fromT = if pass and pass.team == prev.team then tonumber(pass.t) else setT
+						if a and setT and spikeT and fromT and a.t >= fromT and a.t <= spikeT then
 							timing = KillTable.timing(setT, a.t, a.params, spikeT)
 						end
 					end

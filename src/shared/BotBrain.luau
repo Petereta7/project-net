@@ -270,6 +270,12 @@ export type Task = {
 	aimCommit: AimCommit?, -- A-054 attack: the aim the hitter committed to BotBrain.aimCommitLead before contactAt
 	blockCross: Vector3?, -- T-104 part 2 block: the read's net crossing the box is for (the glide's target; nil = none)
 	crossAt: number?, -- T-104 part 2 block: its time
+	-- T-096 part 3 setter-call rule (Bot.SetByTempo): an attack planned at the call, before the Set touch, on the
+	-- called set's planned path (BotBrain.calledPlan). `callBall` = the planned ball at contactAt; `callTakeoff` =
+	-- the plan's take-off (the cover's point). The replan on the real set keeps the task while the real ball at
+	-- contactAt is within Bot.CallKeep of callBall (BotBrain.callHolds).
+	callBall: Vector3?,
+	callTakeoff: Vector3?,
 }
 
 -- A-054: a hitter's committed aim: the target cell (nil = no open cell -> spikeAim's `aim`), the yaw error drawn with
@@ -1163,7 +1169,17 @@ function BotBrain.setAim(p: Vector3, target: Vector3, side: number): (Vector3, V
 end
 
 -- T-096 part 3: a set by tempo for the set task (BotBrain.tempoLaunch's look + charge, the flight time it takes).
-export type TempoPlan = { tempo: string, look: Vector3, charge: number, flight: number, target: Vector3 }
+-- `at` / `power` (the setter-call rule): the set's planned contact time (BotBrain.setContact) and touch power
+-- (BotBrain.setPower); chooseSet fills them, nil = the contact / power are unknown (no called attack).
+export type TempoPlan = {
+	tempo: string,
+	look: Vector3,
+	charge: number,
+	flight: number,
+	target: Vector3,
+	at: number?,
+	power: number?,
+}
 
 -- T-096 part 3 (tempo = timing, human 8:20 PM): the look + charge a set from `contact` needs to pass the hitter's
 -- contact point `target` exactly Set.Tempo<tempo> s later, through the player's own set (TouchMath.setLaunchFor at
@@ -1286,6 +1302,57 @@ local function attackTask(
 		targetSide = -b.side,
 		gridOffset = gridOffset,
 	}
+end
+
+-- T-096 part 3 setter-call rule (human 1:25 PM: "the setter communicates with their team what sets they're going to
+-- do and the team adjusts"): the called set's planned path from the setter's planned contact, built by the server's
+-- own set (TouchMath.buildSet with the call's look + charge at its planned touch power) on the live ball `traj`. nil
+-- when the plan has no contact time (a legacy set).
+function BotBrain.calledSet(traj: Trajectory.Trajectory, plan: TempoPlan): Trajectory.Trajectory?
+	local at = plan.at
+	if at == nil then
+		return nil
+	end
+	return TouchMath.buildSet(traj, at, plan.look, plan.look, false, plan.power or 1, plan.charge)
+end
+
+-- The setter-call rule: the called hitter's attack plan on the called set's planned path `setTraj` (set contact
+-- `plan.at`), made now, before the Set touch, so its run-up and jump charge can start before the ball is set. The same
+-- run / stand choice as on a real set (chooseAttack on the hitter's grid). The hitter is timed to the tempo (human
+-- 1:25 PM): its contacts start at the called point's time (`plan.at + plan.flight`) less Bot.CallEarly, never before
+-- the replan on the real set would start them (reaction + 0.2 after the set contact) nor before the set contact +
+-- `lead` (the aim commit's lead, BotBrain.aimCommitLead), so the aim is never committed on the pass. Without the tempo
+-- bound the earliest contact met the set 0.2-0.5 s after the touch near the setter, a quick at every option (block
+-- active at contact 97 -> 10 %, STATUS-B). nil = no attack meets the planned set.
+function BotBrain.calledPlan(
+	b: BotView,
+	setTraj: Trajectory.Trajectory,
+	plan: TempoPlan,
+	now: number,
+	facing: Vector3,
+	offset: number?,
+	lead: number?
+): AttackPlan?
+	local at = plan.at :: number
+	local replan = BotLimits.reaction() + 0.2 -- the real-set replan's earliest contact after a plan
+	local first = at + math.max(replan, (lead or 0) + 1 / 60, plan.flight - Tune.get("Bot.CallEarly"))
+	local floor = math.max(0, first - (now + replan))
+	local untilT = at + plan.flight + 0.5
+	return (chooseAttack(BotBrain.planAttack, b, setTraj, now, untilT, facing, floor + (offset or 0)))
+end
+
+-- The setter-call rule: whether a called attack task still meets the real set `traj` at `now`: its contact is still
+-- to come and the real ball at its contact time is within Bot.CallKeep of the planned one.
+function BotBrain.callHolds(task: Task?, traj: Trajectory.Trajectory, now: number): boolean
+	if task == nil or task.kind ~= "attack" or task.callBall == nil or task.contactAt == nil then
+		return false
+	end
+	local tc = task.contactAt :: number
+	if tc <= now then
+		return false
+	end
+	return (Trajectory.positionAt(traj, tc) - (task.callBall :: Vector3)).Magnitude
+		<= Tune.get("Bot.CallKeep")
 end
 
 -- A dive at the ball's low point: the lunge's box (TouchMath.diveBox) meets the ball at ~70 % of the lunge.
@@ -3296,6 +3363,7 @@ local function chooseSet(
 				for _, tempo in BotTeam.tempoOrder(opt, passError) do
 					local plan = BotBrain.tempoLaunch(contact, target, tempo, power)
 					if plan then
+						plan.at, plan.power = tc, power
 						table.insert(candidates, { left = tc + plan.flight - w.now, plan = plan })
 					end
 				end
@@ -3690,7 +3758,73 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 		landSide = if traj.p0.X < 0 then -1 else 1 -- it bounces back off the net
 	end
 
+	-- A-088 item 2: the attack grid's draw, one per plan that plans an attack (touch 3's plan; the setter-call rule's
+	-- called attack at the pass, flag 1 only).
+	local function gridOffset(): number
+		return BotBrain.attackGridOffset(w.rng, w.attackPhase)
+	end
+
+	-- 6v6: the others form a cup around our attacker's net point.
+	local function cover(point: Vector3, except: number)
+		if not six then
+			return
+		end
+		local spots = BotTeam.coverSpots(side, point)
+		local i = 0
+		for _, b in nearestFirst(mine, point) do
+			if b.id ~= except and tasks[b.id].kind == "base" and i < #spots then
+				i += 1
+				tasks[b.id] = baseTaskAt(spots[i], side, w.now)
+			end
+		end
+	end
+
+	-- T-096 part 3 setter-call rule (Bot.SetByTempo): at our set touch's plan, a hitter whose called attack still meets
+	-- the real set keeps it (no new task: its run-up / charge timing stands) and the others cover it. Also when the
+	-- real set would cross the net untouched (the plan reads it as the other side's ball). A call the set missed is
+	-- replanned by the touch-3 plan below. true = kept (the tasks are final).
+	local function keepCall(): boolean
+		local prev = w.prev
+		if
+			prev == nil
+			or Tune.get("Bot.SetByTempo") < 0.5
+			or w.kind ~= "Set"
+			or rally.possession ~= team
+			or rally.touches ~= 2
+		then
+			return false
+		end
+		for _, b in mine do
+			local old = prev[b.id]
+			if old and old.callTakeoff and BotBrain.callHolds(old, traj, w.now) then
+				setPhase("transition")
+				tasks[b.id] = nil
+				-- the Stillpoint choice the touch-3 plan makes for a fresh attack, on the kept one (its jump may be
+				-- behind it already: then the charge counts from now, a lower bound)
+				if not old.stillpoint and stillpointReady(b.id) then
+					local tc = old.contactAt :: number
+					local speedPower = TouchMath.spikeSpeed(TouchMath.spikeCharge(tc - (old.jumpAt or w.now)))
+						/ Tune.get("Spike.MaxSpeed")
+					local list = BotBrain.targets(
+						Trajectory.positionAt(traj, tc),
+						speedPower,
+						side,
+						BotBrain.defenders(w.bots, if team == "A" then "B" else "A", reactionOf(w))
+					)
+					local margin = if list[1] then list[1].margin else -math.huge
+					old.stillpoint = margin < Config.Bot.StillpointMargin
+				end
+				cover(old.callTakeoff :: Vector3, b.id)
+				return true
+			end
+		end
+		return false
+	end
+
 	if landSide ~= side then
+		if keepCall() then
+			return tasks
+		end
 		-- Defending: block the opponents' set near the net (not in 1v1).
 		if w.kind == "Set" and n >= 2 and rally.possession ~= team then
 			local block, pa = assignBlock(w, team, mine, untilT, tasks)
@@ -3736,27 +3870,16 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 		return Vector3.new(side * 4, BotBrain.STANDING_Y, z), if best then best.id else nil
 	end
 
-	-- 6v6: the others form a cup around our attacker's net point.
-	local function cover(point: Vector3, except: number)
-		if not six then
-			return
-		end
-		local spots = BotTeam.coverSpots(side, point)
-		local i = 0
-		for _, b in nearestFirst(mine, point) do
-			if b.id ~= except and tasks[b.id].kind == "base" and i < #spots then
-				i += 1
-				tasks[b.id] = baseTaskAt(spots[i], side, w.now)
-			end
-		end
-	end
-
 	if touchNo == 3 then
 		local facing = BotBrain.netFacing(side)
+		-- T-096 part 3 setter-call rule: a called attack that still meets the real set is kept (keepCall)
+		if keepCall() then
+			return tasks
+		end
 		local bestAttack: AttackPlan? = nil
 		local bestBot: BotView? = nil
 		local random = Tune.get("Bot.AttackGridRandom") >= 0.5
-		local offset = BotBrain.attackGridOffset(w.rng, w.attackPhase) -- A-088 item 2: one draw per plan
+		local offset = gridOffset() -- A-088 item 2: one draw per plan
 		for _, b in candidates do
 			local a = BotBrain.planAttackChoice(b, traj, w.now, untilT, facing, offset)
 			if a and (bestAttack == nil or a.tc < (bestAttack :: AttackPlan).tc) then
@@ -3871,7 +3994,29 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 							hb = x
 						end
 					end
-					if hb and not hb.busy and not hb.airborne then
+					-- T-096 part 3 setter-call rule: with a called tempo the hitter attacks the planned set now (its run-up
+					-- and charge start before the touch) and the others cover that play; the base task below only when no
+					-- attack meets the planned set.
+					local calledTask: Task? = nil
+					if hb and not hb.busy and not hb.airborne and tempoPlan and tempoPlan.at then
+						local setTraj = BotBrain.calledSet(traj, tempoPlan)
+						if setTraj then
+							local facing = BotBrain.netFacing(side)
+							local random = Tune.get("Bot.AttackGridRandom") >= 0.5
+							local offset = gridOffset()
+							local lead = BotBrain.aimCommitLead(difficulty(w))
+							local a = BotBrain.calledPlan(hb, setTraj, tempoPlan, w.now, facing, offset, lead)
+							if a then
+								local at = attackTask(w, hb, a, facing, false, if random then offset else nil)
+								at.callBall = Trajectory.positionAt(setTraj, a.tc)
+								at.callTakeoff = a.takeoff
+								tasks[hitter] = at
+								calledTask = at
+								cover(a.takeoff, hitter)
+							end
+						end
+					end
+					if hb and not hb.busy and not hb.airborne and calledTask == nil then
 						local approach = point + Vector3.new(side * 4, 0, 0)
 						tasks[hitter] = {
 							kind = "base",

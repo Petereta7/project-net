@@ -290,7 +290,7 @@ return function(test)
 				},
 				["src/shared/BotBrain.luau"] = {
 					['BotLimits.get("VirtualLatency")'] = 2, -- reaimDelay + the R-065 owner window
-					["BotLimits.reaction()"] = 12,
+					["BotLimits.reaction()"] = 13, -- + BotBrain.calledPlan (T-096 part 3 setter-call rule)
 				},
 				["src/shared/BotDriver.luau"] = { ['BotLimits.get("GlideNoise")'] = 1 },
 				["src/shared/BotServe.luau"] = { ['BotLimits.get("ServeAimErrorMin")'] = 1 },

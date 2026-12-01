@@ -368,6 +368,8 @@ add("Bots", "Bot.IntentBoard", 1, 0, 1, "Bot defence from the intent board (1 = 
 add("Bots", "Bot.IntentKeep", 1, 0, 1, "Bot intent board kept across plan points (1 = on)") -- A-107
 add("Bots", "Bot.BlockStopShare", 0.01, 0, 1, "Bot intent board: block claim's share of a lane") -- A-103 (b)
 add("Bots", "Bot.SetByTempo", 1, 0, 1, "Bot sets by tempo (1 = on)") -- T-096 part 3
+add("Bots", "Bot.CallKeep", 0.1, 0, 4, "Bot called attack kept on the real set within (studs)") -- T-096 part 3
+add("Bots", "Bot.CallEarly", 0.05, 0, 1, "Bot called attack's earliest contact before the tempo time (s)") -- T-096 part 3
 add("Bots", "Bot.BlockWipeShare", 0.1, 0, 1, "Bot block wipe-band lane share (x)") -- T-090 part 9c
 add("Bots", "Bot.SealLine", 1, 0, 2, "Bot line seal (1 on, 2 block only)") -- T-090 part 9d
 add("Bots", "Bot.SealMargin", 0.25, -3, 3, "Bot line seal margin (studs)") -- T-090 part 9d

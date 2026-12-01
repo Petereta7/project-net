@@ -511,6 +511,11 @@ local Config = {
 		-- look x charge set (TouchMath.setLaunchFor -> buildSet with setCharge); a tempo that can't reach falls back to the
 		-- next slower one or another hitter (BotTeam.tempoOrder). 0 = the legacy fixed-travel set (off until measured).
 		SetByTempo = 0, -- T-096 part 3 TUNE
+		-- T-096 part 3 setter-call rule (SetByTempo 1): a hitter's attack planned on the called set before the touch is kept
+		-- on the real set while the real ball at its contact time is within this many studs of the planned one.
+		CallKeep = 1, -- T-096 part 3 TUNE, studs
+		-- the called hitter's earliest contact: this many s before the called point's time (set contact + tempo flight)
+		CallEarly = 0.1, -- T-096 part 3 TUNE, s
 		BlockerCost = 0.6, -- T-083 TUNE
 		OutOfSystemBonus = 0.5, -- T-083 TUNE, high outside set value bonus after a bad pass
 		StillpointMargin = 0.25, -- T-083 TUNE, s: use Stillpoint (if ready) when the best open cell's margin is below this

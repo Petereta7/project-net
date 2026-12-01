@@ -657,3 +657,65 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Studio:** none (tool only).
 - **Next:** per Q-072. Until it is answered, the setter-call rule (it is in the T-096 binding note anyway), unless the Architect orders the
   pin slide first.
+
+### T-096 part 3 — setter-call rule (A-116 step 1): the called hitter plans on the planned set at the pass, before the Set touch (Coder B)
+- **What (all behind `Bot.SetByTempo`, default 0; flag 0 bit-identical):**
+  - `chooseSet`'s TempoPlan carries the set's planned contact `at` and touch `power`.
+  - At the pass (touch 2's plan), `BotBrain.calledSet` builds the called set's path with the server's own set (`TouchMath.buildSet`, the
+    call's look + charge). `BotBrain.calledPlan` plans the called hitter's attack on it **now**, timed to the tempo: the earliest contact is
+    the called point's time less `Bot.CallEarly` (0.1 s), never before the real-set replan's floor or the aim commit's lead. The others
+    cover the called take-off (the human's "the team adjusts"). No attack on the planned path → the old approach-spot `base` task.
+  - At the Set touch, `keepCall` keeps a called attack (no new task; run-up / charge timing stands) while `BotBrain.callHolds`: its contact
+    is still to come and the real ball at that time is within `Bot.CallKeep` (1 stud) of the planned one. This also covers a set that would
+    cross the net untouched (the plan reads that as the other side's ball; before this fix such a kept call was dropped to a `base` task).
+    A missed call is replanned on the real set by the normal touch-3 plan.
+  - A re-call (a different pass) re-times the hitter in that same plan step (touch 2's plan re-runs on every new ball).
+  - Visible state only: the other team's plan never reads `callBall` / `callTakeoff` (row below).
+  - New TUNEs in Config + TuneList: `Bot.CallKeep` 1 stud, `Bot.CallEarly` 0.1 s.
+  - Kill table: an attack decision counts from our pass to the setter (it can now come before the Set), so `plan` < 0 is the call.
+- **Rows (`tests/SetterCall.spec`, 7; `tests/KillTable.spec` timing row updated):**
+  - calledSet = the server's buildSet and passes the point at the tempo.
+  - calledPlan: planned before the touch at every reachable option × tempo; contact at the tempo's time (≥ flight − CallEarly, ≥ the
+    replan floor / lead, inside the window); Quick's approach starts before the set contact; a Medium call beats the touch-time plan.
+  - callHolds: the CallKeep bound ± 0.05, the contact passed, plain attack / non-attack / nil, the TUNE moves the bound.
+  - assign on worlds captured from a flag-1 match: the call is made at the pass, someone covers it, a 1.5-stud different pass re-times
+    in the same plan. At the Set: a call that holds is kept (5, 1 of them a set crossing the net untouched), the grounded re-run keeps it,
+    a call 2 studs off is replanned (4 attacked from the real set). **Guard:** the other team's plan is the same with our calls stripped
+    from `prev` (5 plans).
+  - MatchSim flag 1 at **30 / 60 / 144 fps**: every on-call tempo spike (16 per fps; 5 quick, 30 medium, 13 high) was planned before
+    its Set touch.
+  - **Mutations (each fails its rows):** keepCall off; the tempo bound dropped; CallKeep → ∞; no call at the pass.
+- **⚠ Deviation from A-116's row "approach / charge start before the set contact at Quick / Medium / High":** it holds at Quick only.
+  With today's tempo height (`setHitY` 15.32 = a half-charge jump's hand), the timed half-charge jump at Medium starts +0.03 s and the
+  High run-up +0.20 s after the touch. There's no need to move earlier. The full-spike target (step 2: 0.9 s to a full-charge contact)
+  is what needs the early start. Step 2's rows should assert it at Medium / High.
+- **Measure:**
+  - Flag 0: `sim_sweep --matches 8 --phases 4 --same .cache/sweeps/r157/fix` → **IDENTICAL**, 32 sets bit-identical (02c4fe16's tree;
+    Config hash only).
+  - Flag 1 vs flag 1 before (b705d08 tree), 60 × 4, `--metrics-only --against`: side-out 72.0 → **78.2 (+6.2 [4.9, 7.5])**,
+    first-ball side-out 56.5 → **73.3 (+16.8)**, dig 38.2 → 24.5 (−13.7), kill 50.4 → **67.5 (+17.1 [16.1, 18.2])**, pass quality
+    unchanged. 0 invariant failures, 0 rejected touches, no missing seeds.
+  - Kill by option × tempo (phase 0, 60 matches with logs; before 85754921 / after 7f8c15b8):
+    | flag 1 | attacks before → after | kill | power | hit y | plan | lead | jump c | full | tau |
+    |---|---|---|---|---|---|---|---|---|---|
+    | outside × Medium | 759 → 712 | 43.2 → 60.1 | 120.2 → 134.7 | 14.55 → 16.15 | 0.017 → −1.201 | 0.844 → 0.725 | 0.50 → 0.43 | 0 → 0 % | 0.268 → 0.375 |
+    | opposite × Medium | 1049 → 1025 | 44.3 → 62.0 | 122.7 → 139.3 | 14.62 → 16.24 | 0.017 → −1.223 | 0.842 → 0.721 | 0.50 → 0.44 | 0 → 0 % | 0.290 → 0.410 |
+    | pipe × Medium | 1236 → 645 | 39.6 → 60.8 | 123.2 → 138.6 | 14.59 → 16.25 | 0.020 → −1.362 | 0.843 → 0.721 | 0.50 → 0.45 | 0.4 → 0 % | 0.283 → 0.409 |
+    | middle × Quick | 258 → 350 | 74.4 → 92.0 | 128.2 → 137.6 | 14.33 → 14.67 | 0.017 → −1.212 | 0.722 → 0.387 | 0.42 → 0.14 | 4.8 → 0 % | 0.258 → 0.364 |
+    | outside × High | 1451 → 972 | 54.7 → 70.2 | 132.7 → 139.0 | 17.11 → 16.97 | 0.020 → −1.213 | 0.966 → 0.979 | 0.65 → 0.49 | 33.8 → 2.2 % | 0.364 → 0.435 |
+    | opposite × High | 402 → 322 | 66.2 → 69.6 | 132.3 → 139.1 | 17.30 → 16.98 | 0.024 → −1.253 | 0.957 → 0.978 | 0.70 → 0.49 | 40.9 → 0.9 % | 0.357 → 0.440 |
+    | total | 5594 → 4275 | 50.5 → 67.7 | 126.4 → 137.9 | 15.60 → 16.34 | 0.019 → −1.210 | 0.886 → 0.782 | 0.57 → 0.44 | 16.3 → 1.7 % | 0.310 → 0.406 |
+  - Reading: the hitter now plans ~1.2 s before the set touch and meets the ball at the tempo height with a longer air time (tau +0.1 s),
+    so the spike holds more charge (power +11). **`plan` < 0 ✓.** **Full-charge share at Medium did not rise (0 → 0 %).** The planner
+    picks a lower jump charge with more spike charge in the air, because the target height is still a half-charge hand. Step 2 (the
+    full-spike target, capped by the set) is what moves it. The middle quick's contact now comes 0.39 s after the set (CallEarly before
+    the 0.45 s point) and its block touches fell 39 → 1.4 %.
+  - Flag 1's kill (67.5) is now **above** flag 0's (~54.6, 8-seed smoke). `Bot.SetByTempo` stays 0 until A-108's rule passes on step 2's tree.
+- **Structural rows:** the second attack-grid draw goes through one `gridOffset()` closure in assign (AttackGrid's one-call-site row
+  unchanged), and calledPlan reads `BotLimits.reaction()` once (BotLimits' reader count 12 → 13). Flag 0 `--same` re-run after the
+  refactor: IDENTICAL again (32 sets).
+- **Checks:** `lune run tools/check_all` → PASS all 5 (288 s; 742 passed + 1349 cached = 2091; fingerprint fea1939920b0). rojo build ✓.
+  The first run failed on those two count rows, which are fixed above.
+- **Studio:** owed (lane A, flag 1 only, so not in the published build): a called hitter starts its run-up as the pass reaches the setter.
+- **Next:** A-116 step 2 (full-spike target height capped by the set; setArrival's `t + 1` fall-back). Then check that bots use T-132's
+  spots when it lands.

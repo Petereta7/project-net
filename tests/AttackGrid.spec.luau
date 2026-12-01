@@ -196,7 +196,11 @@ return function(test)
 		function()
 			local brain = fs.readFile("src/shared/BotBrain.luau")
 			local _, calls = string.gsub(brain, "BotBrain%.attackGridOffset%(", "")
-			expect.equal(calls, 2, "the definition + one call in BotBrain (assign's third-touch plan)")
+			expect.equal(
+				calls,
+				2,
+				"the definition + one call in BotBrain (assign's gridOffset: the third-touch plan, the setter call)"
+			)
 			for _, path in { "tests/MatchSim.luau", "src/server/Services/BotService.luau" } do
 				local src = fs.readFile(path)
 				expect.equal(string.find(src, "attackGridOffset", 1, true), nil, path .. " has no own draw")
