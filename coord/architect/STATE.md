@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 3d7d68b (live check-in 2:00 PM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 0928bf0 (live check-in 2:12 PM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-146
@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 2:12 PM LIVE: T-145 works (Rojo synced via OS click; Auto Reconnect on). T-144 captures sent. A → parked Studio rows. B a0607a0 suspect 3. C still silent. Last reviewed: 0928bf0.
 - 2:00 PM LIVE: CI green 45c6b57 (3 neutral T-139 fixes accepted). T-144 blocked via MCP → T-145 OS-level click route (PowerShell). C still silent. Last reviewed: 3d7d68b.
 - 1:56 PM LIVE: human wants the coders to click Rojo Connect themselves → T-145 (A, with T-144).
 - 1:53 PM LIVE: human asked for screenshots → T-144 (A: try Rojo reconnect via MCP, then capture the drag editor; send PNGs when they land). CI green on 45c6b57.
