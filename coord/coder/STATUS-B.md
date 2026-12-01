@@ -530,3 +530,60 @@ A bot now dives at the same root height as a diving player: 2.2 on the T062 rig 
   - rojo build ✓.
 - **Studio:** owed (lane A), the bot dive look above.
 - **Next:** T-096 part 3 per A-108 (pin slide → capped "Max" fall-back → setter-call rule).
+
+### T-096 part 3 kill by option × tempo — DONE (measurement only; A-108 flag rule; no bot change, hash 02c4fe16 unchanged) (Coder B)
+Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mostly **pipe × Medium**. High beats the legacy set.
+- **Tool:** `tools/kill_table <dir>` + pure `tests/KillTable`. It labels each accepted Spike by the set before it (that setter's
+  `setplan` option × its `setcontact` tempo; "legacy" = no tempo; "no set" = not off our own Set; "unlabelled set" = a Set with no
+  `setcontact`). Columns: kill / dig / block touch / stuff / error, the on-call share (the called hitter spiked), mean spike power,
+  mean contact height and the chosen option's planned slack.
+  - The outcome is the new `MatchRecord.attackOutcome`, which `summarise` now uses too: one definition. On the 60 ms56on phase-1 logs
+    `summarise` gives byte-identical counts before and after the refactor (all 65 keys; HEAD worktree vs this tree).
+  - Totals equal the sweep: flag 1 kill 49.7 / dig 38.8, flag 0 kill 54.5 / dig 39.5.
+- **Data:** the existing MaxSpeed 56 sweep logs (`.cache/sweeps/t096p3/ms56on` / `ms56off`, 240 logs each, 60 × set × 4 phases). No new sweep.
+  - **Flag 1:**
+    | option × tempo | attacks | share | kill | dig | block touch | on call | power | hit y | slack |
+    |---|---|---|---|---|---|---|---|---|---|
+    | middle × Quick | 1031 | 4.5 | 66.9 | 20.9 | 37.8 | 86.2 | 125.7 | 14.34 | 0.54 |
+    | middle × Medium | 334 | 1.4 | **32.0** | 57.2 | 41.3 | 1.8 | 106.0 | 15.34 | 0.20 |
+    | outside × Medium | 3231 | 14.0 | 46.3 | 26.4 | 32.9 | 100 | 120.5 | 14.55 | 0.39 |
+    | outside × High | 5934 | 25.7 | 52.1 | 42.5 | 12.6 | 98.5 | 132.9 | 17.10 | 0.72 |
+    | opposite × Medium | 4162 | 18.0 | 44.4 | 38.9 | 21.7 | 99.9 | 123.6 | 14.63 | 0.82 |
+    | opposite × High | 1630 | 7.1 | **64.5** | 31.6 | 10.7 | 93.3 | 131.9 | 17.31 | 0.59 |
+    | pipe × Medium | 5280 | 22.9 | **40.5** | **53.0** | 9.0 | 75.0 | 123.4 | 14.57 | 0.71 |
+    | pipe × High | 100 | 0.4 | 71.0 | 17.0 | 20.0 | 45.0 | 131.9 | 17.23 | 0.15 |
+    | none × legacy (fall-back) | 1215 | 5.3 | 70.4 | 14.9 | 28.9 | – | 131.6 | 16.95 | – |
+    | no set | 173 | 0.7 | 68.2 | 31.8 | 0 | – | 129.3 | 16.56 | – |
+    | **total** | 23090 | | **49.7** | 38.8 | 18.5 | 85.1 | 126.4 | 15.57 | 0.66 |
+  - **Flag 0 (legacy sets):** outside 46.0 % share, kill 50.2 · opposite 30.7 %, 47.1 · pipe 16.7 %, **69.0** (dig 25.8) · middle 4.9 %,
+    80.8 · fall-back 1.6 %, 84.0 · total **54.5**. Every legacy row hits at y 17.2–18.2 with power 132–134.
+  - Stuffs and attack errors are ~0 in both arms, so the kill gap is all digs + block touches.
+- **Reading:**
+  - **By tempo (flag 1):** Quick 66.9, **Medium 43.0** (56 % of attacks), High 55.0, fall-back 70.4.
+  - **High is at least as good as legacy:** outside +1.9, opposite +17.4.
+  - **Medium is worse than legacy for every option:** outside −3.9, opposite −2.7, **pipe −28.5**. At legacy rates for the same options,
+    Medium would score +1906 kills = **+8.3 points**, turning −4.8 into about +3.5. Pipe × Medium alone is 6.5 of those points.
+  - **The Medium spike is hit low and weak, though the plan had time to spare.** Every Medium row hits at y 14.6 (High 17.1, legacy 17.2,
+    the set target 15.32) at power 120–124 (High 132). Its planned slack is positive (0.4–0.8 s).
+    - So the hitter isn't late at the plan. It meets the ball on a short or mistimed jump: low contact, partial charge.
+    - My hypothesis for the next unit: the Medium approach / charge timing (A-082 "running attacks timed for a full charge") is keyed to the
+      legacy flight and not the 0.8 s tempo. Quick shows the same low contact (14.3), but the middle quick still kills because it beats the block.
+  - **The pipe × Medium on-call share is 75 %:** a quarter of those sets are spiked by someone other than the called back-row hitter.
+  - Middle × Medium is rare (1.4 %) and almost never on call (1.8 %).
+- **Proposal (no code yet; Architect's call, A-108):** before the pin slide / capped fall-back, fix the Medium hit at its cause:
+  1. Trace a pipe × Medium attack's take-off, charge and contact vs the ball (BotDriver / jump plan) and find why the contact is ~2.5 studs low.
+  2. Fix the approach timing so a Medium set is hit at full jump and charge.
+  3. Re-measure with `kill_table`. Expected: Medium row hit y ≈ 17, kill ≥ legacy per option.
+  - Fallback if (2) can't be done cleanly: score Medium options by their measured kill (prefer High / Quick).
+  - The flag stays 0.
+- **Rows:** `tests/KillTable.spec` (4):
+  - attackOutcome: kill / error / stuff / block-off kill / soft block dug / a last-touch Receive is not a dig / a covered attack is not a kill;
+  - the labels: option × tempo, legacy, unlabelled, no set, on call, the chosen slack, with a decoy option listed first;
+  - the other team's set or plan doesn't label ours, and a plan for another setter gives "none";
+  - totals = summarise's attacks / kills / digs / block touches / stuffs / errors on the same log.
+  - **Mutations (each makes a row fail):** slack ignores the tempo; on-call ignores the hitter; the other team's Set labels our spike; a plan
+    labels any setter's set; a last-touch Receive counts as a dig.
+- **Checks:** `lune run tools/check_all` → PASS all 5 (81 s; affected 28 of 186 specs; 337 passed + 1715 cached = 2052; fingerprint
+  3160318ddeaf). rojo build ✓.
+- **Studio:** none (no runtime change).
+- **Next:** the Medium hit trace above (lane B), unless the Architect orders the pin slide first.

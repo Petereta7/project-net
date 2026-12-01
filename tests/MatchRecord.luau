@@ -268,6 +268,48 @@ end
 -- attack's contact.
 MatchRecord.TIP_AT = 1.5
 
+export type AttackOutcome = {
+	kill: boolean, -- the attacking team won the point, nobody on it touched the ball again, and it wasn't dug
+	dug: boolean, -- a defender's Receive / Dive before the attacking team touched it again, and not the last touch
+	blockTouch: boolean, -- the next touch was the other team's Block
+	stuff: boolean, -- ... and it was the last touch, and the blockers' team won
+	error: boolean, -- the attack was the rally's last touch and the attacking team lost
+}
+
+-- T-096 part 3: the outcome of the attack at touches[i] in a rally `winner` won (the kill / dig / block / error rules
+-- summarise counts; one definition so per-attack tables add up to the sweep's numbers).
+function MatchRecord.attackOutcome(touches: { any }, i: number, winner: string): AttackOutcome
+	local tch = touches[i]
+	local nextT = touches[i + 1]
+	local last = #touches
+	local attackerAgain = false
+	for j = i + 1, last do
+		if touches[j].team == tch.team then
+			attackerAgain = true
+		end
+	end
+	local blockTouch = nextT ~= nil and nextT.team ~= tch.team and nextT.kind == "Block"
+	local dug = false
+	for j = i + 1, last do
+		local a = touches[j]
+		if a.team == tch.team then
+			break
+		end
+		if (a.kind == "Receive" or a.kind == "Dive") and j < last then
+			dug = true
+			break
+		end
+	end
+	local kill = not attackerAgain and not dug and winner == tch.team
+	return {
+		kill = kill,
+		dug = dug,
+		blockTouch = blockTouch,
+		stuff = blockTouch and last == i + 1 and winner == nextT.team,
+		error = not kill and last == i and winner ~= tch.team,
+	}
+end
+
 function MatchRecord.summarise(logs: { { any } }): Summary
 	local c: { [string]: number } = {}
 	local rejected = {}
@@ -464,33 +506,14 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 				for i, tch in touches do
 					if tch.kind == "Spike" and not tch.serve then
 						inc(c, "attacks")
-						local after: { any } = {}
-						for j = i + 1, #touches do
-							table.insert(after, touches[j])
-						end
-						local nextT = after[1]
-						local attackerAgain = false
-						for _, a in after do
-							if a.team == tch.team then
-								attackerAgain = true
-							end
-						end
-						if nextT and nextT.team ~= tch.team and nextT.kind == "Block" then
+						local out = MatchRecord.attackOutcome(touches, i, winner)
+						if out.blockTouch then
 							inc(c, "blockTouches")
-							if #after == 1 and winner == nextT.team then
+							if out.stuff then
 								inc(c, "stuffBlocks")
 							end
 						end
-						local dug = false
-						for k, a in after do
-							if a.team == tch.team then
-								break
-							end
-							if (a.kind == "Receive" or a.kind == "Dive") and k < #after then
-								dug = true
-								break
-							end
-						end
+						local dug = out.dug
 						if dug then
 							inc(c, "digs")
 						end
@@ -502,7 +525,7 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 							elseif nb >= 2 then "2"
 							elseif nb == 1 then "1"
 							else "0"
-						local blockTouch = nextT ~= nil and nextT.team ~= tch.team and nextT.kind == "Block"
+						local blockTouch = out.blockTouch
 						if bucket then
 							inc(c, `attacksB{bucket}`)
 						end
@@ -510,14 +533,14 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 						if probe then
 							inc(c, if running then "spikesRunning" else "spikesStanding")
 						end
-						if blockTouch and not (#after == 1 and winner == nextT.team) then
+						if blockTouch and not out.stuff then
 							inc(c, "softBlocks")
 							if dug then
 								inc(c, "softBlockDigs")
 							end
 						end
 						local r = rally.reach[tch]
-						local blocked = nextT ~= nil and nextT.team ~= tch.team and nextT.kind == "Block"
+						local blocked = out.blockTouch
 						if r and not blocked then
 							table.insert(reach, {
 								slack = r.flight - r.tti,
@@ -528,7 +551,7 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 								flight = r.flight,
 							})
 						end
-						if not attackerAgain and not dug and winner == tch.team then
+						if out.kill then
 							inc(c, "kills")
 							if bucket then
 								inc(c, `killsB{bucket}`)
@@ -536,7 +559,7 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 							if probe then
 								inc(c, if running then "killsRunning" else "killsStanding")
 							end
-						elseif #after == 0 and winner ~= tch.team then
+						elseif out.error then
 							inc(c, "attackErrors")
 						end
 					end
