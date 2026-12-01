@@ -46,6 +46,7 @@
 > order lines moved **verbatim** to `coord/architect/archive/TASKS-done.md`. Don't read the archive whole: `grep -n "### T-0xx"` it when a task
 > or review cites one that isn't here.
 > **4:06 PM PST Nov 30 (scheduled review):** reviewed 2dbb963..fae76cc. **Accepted in code:** C 38accc9 (BlockStopShare 0.42), A b08f1f5 (**R-038 slice 5**; R-038 stays OPEN for the Studio Pass), B d40fd57 (**MaxSpeed 56**), A 84f1f41 (**R-152 CLOSED + T-092 slice 2**). No new R. **⚠ Default sim hash is now 28586d40** (84f1f41); every board-0 / flag-0 comparison uses it from now on. **A:** T-124 (claimed) → T-125 → the batched Studio session when MCP is connected (R-038 Pass + its new dig-near-contact row, T-092 Pass, the archived R rows). **B:** R-153 (claimed; sweep vs 28586d40) → T-096 part 3: kill by option × tempo table on existing logs → pin slide → capped fall-back → setter-call rule. **C:** T-123 part 2 amendment (claimed) → part 3 → T-097 part 2: A-104 `dg` → A-114 stacked-block slice → the gate. ActionController spot-check: no new R.
+> **🔴 HUMAN BATCH (8:05 PM PST Nov 30, confirmed via questions):** **A:** T-128 net wall → **T-134** B self-toss → **T-135** ball-physics editor (+ T-132's owner role-lock UI). **C:** T-127 → T-130 Stillpoint vs blocks → **T-131** best-of-3 sets (25/25/15, win by 2, side swap) → **T-132** auto positions 1–6 + role lock (server) → **T-133** player-only assists (receive late grace 0.08 s, dive +0.1 s window). **First free coder:** T-129 dives 50 % farther. **B:** keep T-096 (setter-call rule) and check bots use T-132's spots when it lands. T-123 part 3's stopping rule (C) moves after T-133.
 > **🔴 A NEXT (7:14 PM, human): T-128 — a solid net wall for characters (players, bots, sim) so nobody crosses to the other side; the ball is unaffected, arms may reach over.**
 > **🔴 FIRST FREE CODER (6:58 PM, human): T-127 — apply the human's Block hitbox export with tools/tune_apply (3 numbers), then he republishes.**
 > **🔴 NEXT FOR A (6:55 PM, human): T-126 — the owner edits hitboxes / tuning in the live game, applied to every player in that server (owner-only, server-checked).** Then the usual queue.
@@ -1466,3 +1467,82 @@
   sit behind a blocker's box on the real path (if it does, that's the map lying, fix the map).
 - **Result:** if any row shows a bypass → fix it in the same unit (server is the authority) + mutation; else report "no bypass" with the
   table. Either way, report the share of Stillpoint spikes blocked vs normal spikes over 60 × set (bots).
+
+### T-131 — Matches: best of 3 sets (25 / 25 / 15, win by 2), teams swap sides after every set (human 8:05 PM PST Nov 30, confirmed)
+- **Status:** OPEN — **lane [C]** (server MatchService / Rules + a scoreboard line; A does the HUD bits if C can't test them), after T-130.
+- **Rules (human-chosen):** sets 1–2 to **25**, set 3 (deciding) to **15**, every set **win by 2**, match = first to **2 sets**. After each
+  set: both teams **swap court sides** (every player, bot and the serve order), a short pause (`Rules.SetBreak`, ~5 s, a "Set 1 — Team 1"
+  banner), the scoreboard shows sets won + points. Set 3: first serve by the team that didn't serve first in set 1. Match end → existing
+  `MatchEndDuration`, then a new match.
+- **Config:** `Rules.SetsToWin = 2`, `Rules.PointsToWinSet = 25`, `Rules.DecidingSetPoints = 15`, `Rules.WinBy = 2`, `Rules.SetBreak`; the
+  pure Rules module decides set / match end (table rows incl. 24-24 → 26-24, 14-14 → 16-14 in set 3, 2-0 and 2-1 matches).
+- **MatchSim** plays the same format when asked (`length match`), so bot sweeps can run full matches; side swap must not change bot hashes
+  for `length set` runs (rows).
+- **Studio (A):** a quick owner-command "set score 24-23" debug (owner only) to see a set end, the swap, the banner, set 3 to 15.
+
+### T-132 — Auto positions 1–6 before every serve + the owner locks a player's role (human 8:05 PM PST Nov 30, confirmed; image "AUTOS")
+- **Status:** OPEN — **lane [C]** server part (positions + teleport), **lane [A]** owner-menu part (role lock UI); B checks bots use the same
+  spots. After T-131.
+- **Rules:** before every serve (and at set start) every player and bot on court is **teleported to their rotation spot** 1–6 for their
+  team (the human's image: back row 1 / 6 / 5 right-to-left, front row 2 / 3 / 4, mirrored on the other side; the serving team's spot 1
+  is the server behind the baseline). Players rotate clockwise when their team wins the serve back (real volleyball). **Roles:** outside
+  (OH), middle (MB), opposite (OPP), setter (S), libero (L); the default is the standard 5-1 order around the rotation. **Owner role lock:**
+  in the owner menu (People tab) the owner can set a player's role **permanently** for that server (stays across rallies / sets / rejoin in
+  the same server); a locked role keeps its position family (e.g. a locked OH always lines up at an OH spot of the current rotation, a
+  libero replaces the back-row middle). Unlocked players and bots fill the rest. Teleport is a short fade (no physics fling); a player can
+  move freely once the serve is tossed.
+- **Config:** spot coordinates per position as fractions of the court (from the image), `Match.AutoPositions = true`.
+- **Rows:** spot table for both sides, rotation after a side-out, role lock survives rotation and set swap (T-131), libero swap, owner-only
+  remote (`owner_only` for friends), bots read the same spot table (B, sim hash may change — report it).
+
+### T-133 — Player assists ("coyote time"), players only; bots stay godly (human 8:05 PM PST Nov 30, confirmed)
+- **Status:** OPEN — **lane [C]** (server touch rules + InputLogic), after T-132 (or earlier if C is idle). The human's tester: receives had to
+  be "pitch perfect" while the bots never miss.
+- **Rules (human-chosen: wider receive timing + longer dive window; NOT a taller box):**
+  1. **Receive late grace:** a player's receive release that comes up to `Receive.LateGrace` (start 0.08 s) after the ball left the
+     receive box still receives (server: the rewound ball path in [t − LateGrace, t] intersects the box at the player's rewound root);
+     the existing 0.5 s early buffer stays.
+  2. **Dive window:** for players, the dive box stays live `Dive.PlayerExtraWindow` (start 0.1 s) longer at the end of the dive (on top of
+     `HitWindowAfter`).
+  3. **Players only:** bots never get these (PERFECT BOTS: no change to bots either way); the server applies them by the toucher being a
+     real player. Both numbers in TuneList so the owner can adjust them live (T-126).
+- **Rows:** −3…+3 frames around the box exit with and without grace (30 / 60 / 144 fps), a bot gets no grace, dive extra window, malformed
+  / spoofed timing still refused (clamps stay). Report how many of the last live recording's misses (if T-120 data exists) would have been
+  saved.
+
+### T-134 — B self-toss: a practice ball in your hand, hold left click to charge, release to toss it straight up (human 8:05 PM PST Nov 30, confirmed; video)
+- **Status:** OPEN — **lane [A]** (client input + PracticeService ball + pose), after T-128.
+- **Rules (human-chosen: anytime no rally is live):** pressing **B** (bindable in Settings, chat-safe) puts a ball in your hand (the serve
+  hold pose) when no rally is live (practice, between rallies, off court). **Hold LMB** to charge, **release** to toss it straight up;
+  higher charge = higher toss (toss height range in Config, e.g. 8–22 studs above the hand, like the video). Then you play it like any ball
+  (receive, set, spike, dive). Each player's practice ball is **their own**: it never counts as the match ball, never scores, can't be
+  touched by others or bots, disappears after it lands (or on a second B press), and is removed the moment a rally starts.
+- **Rows:** the B gate (rally live → refused with a reason), charge → height table, release timing (−3…+3 frames), only the owner of the
+  practice ball can touch it, cleanup on rally start / leave / respawn, rate limit + malformed payload. Studio: toss, then set / spike it.
+
+### T-135 — Ball-physics editor: free camera at the baseline, watch a spike / set / receive, adjust how the ball flies (human 8:05 PM PST Nov 30)
+- **Status:** OPEN — **lane [A]** (client tool + Tune), big, after T-134; works in Studio and live for the owner (same gate as T-126).
+- **The human's words:** "a kind of free cam mode like with hitbox editor where im looking at the player spike from the baseline and spiking
+  in the air straight right, and ill be able to adjust the curvature and drop and distance the ball goes the same way i adjust hitboxes and
+  i can also change where the character is looking to adjust the physics for how the ball acts when im spiking up or down … do the same with
+  setting and receiving; simplify the menu so its easy for people to understand but make sure its customizeable to same degree".
+- **Spec:**
+  1. Owner menu → Tools → **Ball Physics**. Opens a **free camera** (hitbox-editor style) placed at the baseline looking down the court,
+     and a **demo player** (stand-in rig) at a chosen spot. A **mode** switch: **Spike / Set / Receive**.
+  2. The demo repeats the move on a loop (Spike: running jump + spike at the apex, straight ahead; Set: forward set; Receive: a served
+     ball received), and draws the ball's **predicted path** (a line + landing marker) that updates live as values change.
+  3. **Aim controls:** the demo character's **look direction** (yaw left/right, pitch up/down sliders, or drag the aim point on the court),
+     so the owner sees how the ball flies when spiking up, down, cross-court or line.
+  4. **Simple panel first:** a few plain-language sliders per mode mapped onto the existing BallFeel / TouchMath numbers:
+     **Speed** (power), **Drop** (gravity scale), **Float / Drag** (air drag), **Curve** (how much the path bends down late = drag vs gravity
+     balance), **Arc** (launch angle bias), **Distance** (target distance where the model has one, e.g. set / receive). Each simple slider
+     changes its underlying Tune paths; an **Advanced** toggle shows every underlying Tune path (the full TuneList group: BallFeel.Spike.*,
+     Spike.*, Set.*, Receive.*, …) with their real names and ranges, so it's exactly as customisable as the tuning menu.
+  5. Changes are live Tune values (TuneService, owner-only, apply to the server like T-126) with **Export** (tools/tune_apply text) and
+     **Reset mode** buttons.
+  6. **Also investigate the tester's note** "it's weird when u hit it far corners, it moves unnaturally": compare a straight spike with a
+     max-cross-court spike at the same power: is the horizontal drag / speed cap / AimError making corner shots slow down or bend oddly?
+     Report the two trajectories (numbers) in STATUS and propose a fix as a Q if it's a physics bug.
+- **Rows:** slider → Tune path mapping table (round-trip, ranges), the predicted path equals the real flight (BallSim) within 0.05 studs at
+  10 sample times for each mode, look pitch / yaw → spike direction, owner-only, Export text parses in tune_apply. Studio captures of each
+  mode.
