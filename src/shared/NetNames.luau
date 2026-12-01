@@ -37,7 +37,8 @@ NetNames.Names = table.freeze({
 	"FaceRequest", -- Types.FaceRequestPayload, server -> one client (R-043)
 	"ReplayList", -- C->S anything (request) / S->C { rounds = { ReplayTrack.Header } } (T-086)
 	"ReplayFetch", -- C->S { roundId } / S->C { roundId, index, count, data: buffer } chunks (T-086)
-	"ReplayState", -- C->S { open: boolean }: the replay menu opened / closed (T-086, NetInReplay)
+	"ReplayState", -- C->S { open: boolean }: the replay menu opened / closed (T-086, NetInReplay); also C->S { perf }: the
+	-- client's once-a-minute perf report (T-139 part 2, PerfMinute; RecorderService takes it, ReplayService ignores it)
 	"ActionRejected", -- Types.ActionRejectedPayload, server -> one client: a refused dive (R-040)
 	"RootReport", -- Types.RootReportPayload, client -> server: the client's own root at its clientTime (R-064), UNRELIABLE (R-067)
 	"HeatMap", -- C->S anything (request; the server decides the team) / S->C HeatMapFeed.Payload, own team only (T-099)

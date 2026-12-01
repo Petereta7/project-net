@@ -23,6 +23,9 @@
 -- A-124 (a): "seamaudit=1" puts the whole take-off read on every defence commit's `read` event (each read-grid cell's
 -- mass, shadow flag, receive point and reach mask, each member's spot and claim; BotBrain.auditReadCells) for
 -- tools/line_defence's seam cause table. Recording only: every other line is the seamaudit=0 log's. Into the header.
+-- T-139 part 2: "perf=1" adds the live recording's `perf` line once per Recording.PerfSeconds of game time (server step =
+-- the sim frame's wall ms, p50 / p99 / max; no clients, so no player reports). Wall times differ run to run, so the
+-- replay compares perf lines by position only; perf=0 (default) = no perf lines, no header field (hashes as before).
 -- Writes <out dir>/match-<seed>-<fps>.jsonl per match; a match that hits an invariant still writes its log (last
 -- event `invariant_fail`) and the tool exits 1 at the end.
 local fs = require("@lune/fs")
@@ -57,6 +60,7 @@ local tune: { [string]: number }? = nil
 local teamParams: { [string]: { [string]: number } }? = nil
 local crn = false
 local seamAudit = false
+local perf = false
 local metricsOnly = false
 for _, a in args do
 	local mv = string.match(a, "^metrics=(.*)$")
@@ -74,6 +78,14 @@ for _, a in args do
 			process.exit(2)
 		end
 		seamAudit = sv == "1"
+	end
+	local pv = string.match(a, "^perf=(.*)$")
+	if pv then
+		if pv ~= "0" and pv ~= "1" then
+			print(`perf={pv}: must be 0 or 1`)
+			process.exit(2)
+		end
+		perf = pv == "1"
 	end
 	local cv = string.match(a, "^crn=(.*)$")
 	if cv then
@@ -160,6 +172,7 @@ for i = 1, matches do
 		teamParams = teamParams,
 		crn = crn,
 		seamAudit = seamAudit,
+		perf = perf,
 	}, length, sha)
 	local path = `{dir}/match-{seed}-{fps}.jsonl`
 	if metricsOnly then

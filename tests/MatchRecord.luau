@@ -10,6 +10,7 @@
 local Config = require("../src/shared/Config")
 local MatchLog = require("../src/shared/MatchLog")
 local MatchSim = require("./MatchSim")
+local PerfMinute = require("../src/shared/PerfMinute")
 local Tune = require("../src/shared/Tune")
 
 local MatchRecord = {}
@@ -54,6 +55,7 @@ function MatchRecord.record(
 		end
 		tuneUsed = applied
 	end
+	local perf = o.perf == true
 	local sim = MatchSim.new(o)
 	local teams: { [string]: { any } } = { A = {}, B = {} }
 	for _, b in sim.bots do
@@ -80,6 +82,7 @@ function MatchRecord.record(
 		tune = tuneUsed,
 		crn = if o.crn then true else nil, -- T-123 part 3 (0a): only when on, so a CRN-off log hashes as before
 		seamAudit = if o.seamAudit then true else nil, -- A-124 (a): only when on (the read events carry more)
+		perf = if perf then true else nil, -- T-139 part 2: only when on (perf lines carry wall times, not replayable)
 		teamParams = o.teamParams, -- A-085: per-team BotParams (tools/match_record teamparams=<file>; nil = none)
 		teams = teams,
 		rig = "T062",
@@ -89,6 +92,24 @@ function MatchRecord.record(
 		mutate(sim)
 	end
 	sim.onEvent = onEvent
+	if perf then
+		-- T-139 part 2: the live recording's `perf` line, once per Recording.PerfSeconds of game time; the server step is
+		-- the sim frame's wall time (no clients here, so `players` is empty). Wall times differ run to run: replay
+		-- compares perf lines by position only (MatchRecord.replay).
+		local tally = PerfMinute.newServer()
+		local from = sim.game
+		sim.onStep = function(s: MatchSim.Sim, stepMs: number)
+			PerfMinute.addStep(tally, stepMs, Config.Recording)
+			if s.game - from >= Config.Recording.PerfSeconds then
+				MatchSim.emit(
+					s,
+					"perf",
+					PerfMinute.perfEvent(PerfMinute.serverStats(tally), {}, s.game - from)
+				)
+				from = s.game
+			end
+		end
+	end
 	local ok, err = pcall(function()
 		if length == "set" then
 			while sim.sets.A + sim.sets.B == 0 and sim.rallyNo < MatchRecord.SET_CAP do
@@ -146,7 +167,27 @@ function MatchRecord.optionsOf(header: any): MatchSim.Options
 		teamParams = header.teamParams,
 		crn = if header.crn == true then true else nil,
 		seamAudit = if header.seamAudit == true then true else nil,
+		perf = if header.perf == true then true else nil,
 	}
+end
+
+-- T-139 part 2: a `perf` line carries wall times (different every run), so replay compares it by position only.
+local PERF_TAG = '"ev":"perf"'
+local function isPerf(line: string?): boolean
+	return line ~= nil and string.find(line, PERF_TAG, 1, true) ~= nil
+end
+
+function MatchRecord.sameLine(expected: string?, got: string): boolean
+	return expected == got or (isPerf(expected) and isPerf(got))
+end
+
+-- The lines with every perf line replaced by the bare tag (for MatchLog.firstMismatch).
+function MatchRecord.perfBlind(lines: { string }): { string }
+	local out = table.create(#lines)
+	for i, l in lines do
+		out[i] = if isPerf(l) then PERF_TAG else l
+	end
+	return out
 end
 
 export type ReplayResult = {
@@ -202,7 +243,7 @@ function MatchRecord.replay(lines: { string }, stopFrame: number?): ReplayResult
 				stoppedAt = index
 				error(STOP_AT, 0)
 			end
-			if lines[index + 1] ~= line then
+			if not MatchRecord.sameLine(lines[index + 1], line) then
 				error(STOP, 0)
 			end
 		end
@@ -210,7 +251,8 @@ function MatchRecord.replay(lines: { string }, stopFrame: number?): ReplayResult
 	if stoppedAt then
 		return { ok = true, events = stoppedAt - 1, stopped = true, sim = again.sim }
 	end
-	local line, expected, got = MatchLog.firstMismatch(lines, again.lines)
+	local line, expected, got =
+		MatchLog.firstMismatch(MatchRecord.perfBlind(lines), MatchRecord.perfBlind(again.lines))
 	if line then
 		return {
 			ok = false,

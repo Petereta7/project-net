@@ -163,6 +163,7 @@ export type Options = {
 	-- picks. nil / false = the one shared sim.rng, as before (every existing seed plays exactly as it did).
 	crn: boolean?,
 	seamAudit: boolean?, -- A-124 (a): the `read` event carries the whole take-off read (BotBrain.auditReadCells; recording only)
+	perf: boolean?, -- T-139 part 2 (tests/MatchRecord only): a `perf` line per Recording.PerfSeconds of game time (sim frame wall ms)
 	-- T-108 part 3a (A-073): per-team bot params (team -> BotParams set, validated at MatchSim.new). Each team's
 	-- planning (BotDriver's scope), body steps, aim commits, touch requests, serve choice and Stillpoint start / pick
 	-- run inside Tune.withOverrides(teamParams[team], ...). nil / a missing team = no layer (the code path as before).
@@ -500,6 +501,8 @@ export type Sim = {
 	onEvent: ((line: string, index: number) -> ())?, -- T-084: called per event (the replay stops at a mismatch)
 	onFrame: ((sim: Sim) -> ())?, -- T-086: called at the end of every frame (ReplayTrack fidelity test)
 	onRallyStart: ((sim: Sim) -> ())?, -- R-117: called by MatchSim.rally before the rally reset (tests/RoleSwitch's hand-off)
+	-- T-139 part 2: called after every MatchSim.rally frame with that frame's wall time (ms, os.clock); nil = not timed
+	onStep: ((sim: Sim, stepMs: number) -> ())?,
 	drill: DrillHooks?, -- T-108 part 3b: the forced attack of the running drill (nil = a normal rally)
 	-- A-102: the last recorded attack's unblocked landing time; the first frame at / past it records the defenders'
 	-- roots (`attackland`, recording only; nil = nothing pending).
@@ -3369,7 +3372,14 @@ function MatchSim.rally(sim: Sim): string
 	emit(sim, "decision", { bot = s.id, action = "serve", params = s.task })
 	log(sim, `rally {sim.rallyNo}: {serving} serves ({s.id}), score {sim.score.A}-{sim.score.B}`)
 	while not sim.ended do
-		MatchSim.frame(sim)
+		local onStep = sim.onStep
+		if onStep then
+			local c0 = os.clock()
+			MatchSim.frame(sim)
+			onStep(sim, (os.clock() - c0) * 1000)
+		else
+			MatchSim.frame(sim)
+		end
 		serveClock(sim, serving, s)
 	end
 	-- Point-scored pause: stamina / Zone timers run on.

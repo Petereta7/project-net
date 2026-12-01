@@ -11,6 +11,11 @@
 --   land     {pos, result, side}                          BallService.Landed
 --   point    {team, reason, serving, score, sets}         BotService.onLanded
 --   rotation {team, server}                               BotService.onLanded (side-out)
+--   perf     {seconds, server = {n, p50, p99, max}, players = {[userId] = {frames, spikes, worst, mem}}}
+--                                                        T-139 part 2: once per Recording.PerfSeconds of real time while
+--                                                        a match records (and a part line at Stop): the server Heartbeat
+--                                                        step (deltaTime ms) and each player's last client report
+--                                                        (PerfMinute; the client sends one per minute on ReplayState)
 --   mark     {by, note?}                                  RoleService (T-120 part A: the owner's Bug! button; t is the
 --                                                          server's receipt time = the press + one-way latency, fine for
 --                                                          the +-10 s report window, R-120)
@@ -52,6 +57,8 @@ local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local LiveRecording = require(ReplicatedStorage.Shared.LiveRecording)
 local LiveWriter = require(ReplicatedStorage.Shared.LiveWriter)
 local MatchLog = require(ReplicatedStorage.Shared.MatchLog)
+local Net = require(ReplicatedStorage.Shared.Net)
+local PerfMinute = require(ReplicatedStorage.Shared.PerfMinute)
 local Signal = require(ReplicatedStorage.Shared.Signal)
 
 local R = Config.Recording
@@ -76,6 +83,11 @@ local track: LiveRecording.Track? = nil
 local nextSampleAt = 0
 local lastFlushAt = 0
 local closing = false
+-- T-139 part 2: the minute's server steps, the players' last client reports and the rate-limit gate
+local perfServer = PerfMinute.newServer()
+local perfReports: { [number]: PerfMinute.Report } = {}
+local perfGate = PerfMinute.newGate()
+local perfFrom = 0 -- real time the current perf line started
 
 local function enabled(): boolean
 	return Config.Debug.RecordMatches == true and DebugGate.on() -- T-114 part 2: engine-test tasks record too
@@ -136,6 +148,22 @@ local function emitTrack()
 	track = LiveRecording.newTrack(R.TrackHz)
 end
 
+-- T-139 part 2: the perf line for the time since perfFrom (nothing if no step was counted), and the next one starts.
+local function emitPerf(real: number)
+	if perfServer.n > 0 then
+		local fields = PerfMinute.perfEvent(PerfMinute.serverStats(perfServer), perfReports, real - perfFrom)
+		RecorderService:Emit("perf", fields)
+	end
+	table.clear(perfReports)
+	perfFrom = real
+end
+
+local function perfRestart(real: number)
+	PerfMinute.serverStats(perfServer) -- drops the old match's steps
+	table.clear(perfReports)
+	perfFrom = real
+end
+
 -- A new match (Bots mode on): one header line, then events until Stop. A running match is closed first.
 function RecorderService:Begin(header: { [string]: any })
 	local h = table.clone(header)
@@ -157,6 +185,7 @@ function RecorderService:Begin(header: { [string]: any })
 	end
 	tap(h)
 	frame = 0
+	perfRestart(GameClock.realNow())
 	if studio then
 		active = true
 		if #lines < MAX_LINES then
@@ -175,6 +204,9 @@ function RecorderService:Begin(header: { [string]: any })
 end
 
 function RecorderService:Stop()
+	if active or liveOn() then
+		emitPerf(GameClock.realNow()) -- the part minute since the last perf line
+	end
 	active = false
 	local w = live
 	if w and LiveWriter.active(w) then
@@ -414,12 +446,33 @@ function RecorderService:Init() end
 
 function RecorderService:Start()
 	startLive()
-	RunService.Heartbeat:Connect(PerfProbe.wrap("RecorderService.heartbeat", function()
+	RunService.Heartbeat:Connect(PerfProbe.wrap("RecorderService.heartbeat", function(dt: number)
 		if active or liveOn() then
 			frame += 1
+			-- T-139 part 2: the server step, and the perf line once per PerfSeconds of real time
+			PerfMinute.addStep(perfServer, dt * 1000, R)
+			local real = GameClock.realNow()
+			if real - perfFrom >= R.PerfSeconds then
+				emitPerf(real)
+			end
 		end
 		liveStep()
 	end))
+	-- T-139 part 2: each client's once-a-minute perf report rides the reliable ReplayState remote (ReplayService
+	-- handles its { open } payload; this listener only takes { perf }). Validated, rate-limited per player; only
+	-- while a match records. The player's last report goes into the next perf line.
+	Net.ReplayState().OnServerEvent:Connect(function(player: Player, payload: unknown)
+		if not (active or liveOn()) then
+			return
+		end
+		local report = PerfMinute.validReport(payload, R)
+		if report and PerfMinute.allow(perfGate, player.UserId, GameClock.realNow(), R) then
+			perfReports[player.UserId] = report
+		end
+	end)
+	Players.PlayerRemoving:Connect(function(player: Player)
+		PerfMinute.forget(perfGate, player.UserId)
+	end)
 	if DebugGate.on() then -- Studio, or an engine-test task (T-114 part 2)
 		local debugFolder = ServerStorage:FindFirstChild("NetDebug") or Instance.new("Folder")
 		debugFolder.Name = "NetDebug"

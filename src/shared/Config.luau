@@ -85,6 +85,15 @@ local Config = {
 		MaxBytesPerDay = 16000000,
 		EventsStopFactor = 1.25, -- R-123, x MaxBytesPerDay: past it even the events stop (index writes go on)
 		MarkTrackSeconds = 10, -- R-123, s of track kept before and written after a Bug! mark, over the cap too
+		-- T-139 part 2: one `perf` line per PerfSeconds of real time in a recorded match (server Heartbeat step p50 / p99 /
+		-- max ms + every player's last client report: frames, spike frames > PerfSpikeMs, worst frame ms, memory MB).
+		PerfSeconds = 60, -- T-139, s of real time per perf line; each client reports once per PerfSeconds too
+		PerfSpikeMs = 50, -- T-139, ms: a client frame longer than this is a spike frame
+		PerfMinGapSeconds = 30, -- T-139, s: the server takes at most one client perf report per player per this
+		PerfMaxSamples = 20000, -- T-139, server step samples per line at most (~5.5 min at 60 Hz; max / n count on past it)
+		PerfMaxFrames = 60000, -- T-139, frames per client report at most (1000 fps for a minute); more = dropped
+		PerfMaxFrameMs = 600000, -- T-139, ms: a client worst frame above this (10 min) = dropped
+		PerfMaxMemoryMb = 65536, -- T-139, MB: a client memory figure above this = dropped
 	},
 
 	Ball = {

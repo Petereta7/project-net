@@ -2,7 +2,9 @@
 -- T-120 part C slice 3: the live match report (tools/live_report), pure. One recorded match (MatchLog v1 lines + the
 -- `track` lines LiveRecording writes) -> what the Architect reads: the Bug! marks first (±MARK_WINDOW s, sample by
 -- sample: every actor's position / facing / state and the bot's last task), then the twitch events found in the
--- track, every rejected touch, the reachable misses (T-094) and the match_stats summary (tests/MatchRecord).
+-- track, every rejected touch, the reachable misses (T-094), the per-minute perf lines (T-139 part 2: server step p50 /
+-- p99 / max and each player's client spikes / worst frame / memory, worst minute first in the totals) and the
+-- match_stats summary (tests/MatchRecord).
 -- Table-tested in tests/LiveReport.spec. No I/O here.
 --
 -- Twitch (R-117's detector rule, on the track): an actor whose flat net displacement over TWITCH.window s is
@@ -25,6 +27,17 @@ LiveReport.MAX_GAP_SAMPLES = 1.5 -- a gap longer than this many sample periods b
 export type Mark = { by: any, t: number, frame: number, note: string? }
 export type Twitch = { id: string, from: number, to: number, net: number, path: number }
 export type Rejected = { kind: string, reason: string, who: any, frame: number, t: number }
+-- T-139 part 2: one `perf` line (src/shared/PerfMinute.perfEvent), decoded.
+export type PerfPlayer = { id: string, frames: number, spikes: number, worst: number, mem: number }
+export type PerfRow = {
+	t: number,
+	seconds: number,
+	n: number,
+	p50: number,
+	p99: number,
+	max: number,
+	players: { PerfPlayer },
+}
 export type Window = {
 	mark: Mark,
 	samples: { LiveRecording.Sample },
@@ -48,6 +61,7 @@ export type Match = {
 	capped: boolean, -- R-123: the day cap turned the track off (meta.entry.capped)
 	stopped: boolean, -- R-123: past EventsStopFactor x the cap, chunks stopped too
 	dropped: number, -- R-124: chunks / lines the server lost (meta.entry.dropped)
+	perf: { PerfRow }, -- T-139 part 2: the perf lines in time order
 }
 
 -- Live-ball spans from the events: each `rally` to the next `point` (a rally without a point runs to the log's end).
@@ -170,6 +184,114 @@ function LiveReport.twitches(samples: { LiveRecording.Sample }, spans: { { numbe
 	return out
 end
 
+local function fmt2(v: number): string
+	return string.format("%.2f", v)
+end
+
+local function num(v: any): number
+	return if type(v) == "number" and v == v then v else 0
+end
+
+-- T-139 part 2: the perf rows of a match's events (players sorted by id; a malformed line is skipped).
+function LiveReport.perfRows(events: { { [string]: any } }): { PerfRow }
+	local rows: { PerfRow } = {}
+	for _, e in events do
+		if e.ev ~= "perf" or type(e.server) ~= "table" then
+			continue
+		end
+		local players: { PerfPlayer } = {}
+		if type(e.players) == "table" then
+			for id, p in e.players do
+				if type(p) == "table" then
+					table.insert(players, {
+						id = tostring(id),
+						frames = num(p.frames),
+						spikes = num(p.spikes),
+						worst = num(p.worst),
+						mem = num(p.mem),
+					})
+				end
+			end
+		end
+		table.sort(players, function(a, b)
+			return a.id < b.id
+		end)
+		table.insert(rows, {
+			t = num(e.t),
+			seconds = num(e.seconds),
+			n = num(e.server.n),
+			p50 = num(e.server.p50),
+			p99 = num(e.server.p99),
+			max = num(e.server.max),
+			players = players,
+		})
+	end
+	table.sort(rows, function(a, b)
+		return a.t < b.t
+	end)
+	return rows
+end
+
+-- The perf section's lines: one line per minute, then per player the totals (spike frames, worst frame, peak memory).
+function LiveReport.perfLines(rows: { PerfRow }): { string }
+	local out = {}
+	local totals: { [string]: PerfPlayer } = {}
+	local ids = {}
+	local worstServer = 0
+	for _, r in rows do
+		local ps = {}
+		for _, p in r.players do
+			table.insert(
+				ps,
+				`{p.id} {p.spikes}/{p.frames} spikes worst {string.format("%.1f", p.worst)} ms {string.format(
+					"%.0f",
+					p.mem
+				)} MB`
+			)
+			local tot = totals[p.id]
+			if not tot then
+				tot = { id = p.id, frames = 0, spikes = 0, worst = 0, mem = 0 }
+				totals[p.id] = tot
+				table.insert(ids, p.id)
+			end
+			tot.frames += p.frames
+			tot.spikes += p.spikes
+			tot.worst = math.max(tot.worst, p.worst)
+			tot.mem = math.max(tot.mem, p.mem)
+		end
+		worstServer = math.max(worstServer, r.max)
+		table.insert(
+			out,
+			`- t {string.format("%.1f", r.t)} ({string.format("%.0f", r.seconds)} s): server step p50 {fmt2(
+				r.p50
+			)} / p99 {fmt2(r.p99)} / max {fmt2(r.max)} ms over {r.n} frames{if #ps > 0
+				then "; " .. table.concat(ps, "; ")
+				else "; no client reports"}`
+		)
+	end
+	if #rows > 0 then
+		table.sort(ids)
+		local parts = {}
+		for _, id in ids do
+			local tot = totals[id]
+			table.insert(
+				parts,
+				`{id} {tot.spikes}/{tot.frames} spikes, worst {string.format("%.1f", tot.worst)} ms, peak {string.format(
+					"%.0f",
+					tot.mem
+				)} MB`
+			)
+		end
+		table.insert(
+			out,
+			`- **match:** server worst step {fmt2(worstServer)} ms{if #parts > 0
+				then "; " .. table.concat(parts, "; ")
+				else ""}`
+		)
+	end
+	return out
+end
+
 -- One match from its log text. `meta` = live_fetch's sidecar ({ missing = { chunk numbers } }) or nil.
 function LiveReport.analyse(name: string, text: string, meta: any): Match
 	local events: { { [string]: any } } = {}
@@ -238,6 +360,7 @@ function LiveReport.analyse(name: string, text: string, meta: any): Match
 		capped = entry.capped == true,
 		stopped = entry.stopped == true,
 		dropped = tonumber(entry.dropped) or 0,
+		perf = LiveReport.perfRows(events),
 	}
 end
 
@@ -402,6 +525,11 @@ function LiveReport.markdown(matches: { Match }, title: string?): string
 			)
 		end
 		table.insert(out, "")
+		table.insert(out, `### Perf (T-139, {#m.perf} lines)`)
+		for _, line in LiveReport.perfLines(m.perf) do
+			table.insert(out, line)
+		end
+		table.insert(out, "")
 		table.insert(out, "### Misses (T-094)")
 		for _, line in MatchRecord.missReport(m.summary) do
 			table.insert(out, "    " .. line)
@@ -447,6 +575,7 @@ function LiveReport.json(matches: { Match }): { [string]: any }
 			twitches = m.twitches,
 			rejected = m.rejected,
 			misses = misses,
+			perf = m.perf,
 			counts = m.summary.counts,
 		})
 	end

@@ -1571,3 +1571,51 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   if the live Set frame stays > 16 ms.
 - **Checks:** no `src/` / `tests/` change; `lune run tools/check_all` → **PASS all 6 checks** (263 s; affected 4 of 224 specs; fingerprint 5cfb6fdd64b5).
 - **Next (B):** Q-091's answer → A-130 re-run once C lands T-140 / T-141.
+
+### T-139 part 2 — DONE: one `perf` line per minute in the live recording (server step + each player's client spikes / worst frame / memory) (Coder B)
+- **Why B:** lane B was waiting (R-176 on C's T-140 / T-141, Q-091 open). C is on T-140 / T-141, so B took part 2 (claim c29229f; the 12:10 / 12:25 order lines confirm it).
+- **Pure core `src/shared/PerfMinute.luau`:**
+  - **Server tally:** each Heartbeat `deltaTime` goes in. The line gives n / p50 / p99 / max ms, rounded to 0.01 ms. Samples are capped at
+    `Recording.PerfMaxSamples`; past the cap, n and max still count.
+  - **Client tally:** frames, spike frames (> `PerfSpikeMs` 50) and the worst frame. `clientStep` makes a report due after `PerfSeconds` 60 of
+    summed frame dt, so the client never reads a clock.
+  - **Server checks:** `validReport` (table; every field a finite number in range; frames / spikes whole numbers; spikes ≤ frames; anything else
+    is dropped; extra fields are not copied). Per-player `allow` lets one report through per `PerfMinGapSeconds` 30 (a refused report doesn't move the window).
+    `forget` runs on leave. `perfEvent` builds the line's fields.
+- **Server (`RecorderService`):** only while a match records. The Heartbeat step goes into the tally, and a `perf` line
+  (`{seconds, server = {n, p50, p99, max}, players = {[userId] = {frames, spikes, worst, mem}}}`) goes out every `PerfSeconds` of real time,
+  plus a part-minute line at Stop. Begin restarts the minute. The live writer and the Studio dump store it like any other event.
+  A second `OnServerEvent` listener on the **existing reliable `ReplayState` remote** takes `{ perf }`: validate → allow → keep the player's last
+  report for the next line. ReplayService's `{ open }` handler ignores a perf payload (`ReplayStore.validState` → nil, row).
+  NetNames documents the second payload. No new remote, no per-frame traffic.
+- **Client (`PerfReportController`, new):** a PreRender handler (through `PerfProbe.wrap`, so the existing lint passes) runs `clientStep`. Once a
+  minute it sends `{ perf = { frames, spikes, worst, mem = Stats:GetTotalMemoryUsageMb() } }`. It is off outside Studio when `Recording.Live` is false.
+- **Config (`Recording`):** PerfSeconds 60, PerfSpikeMs 50, PerfMinGapSeconds 30, PerfMaxSamples 20000, PerfMaxFrames 60000, PerfMaxFrameMs
+  600000, PerfMaxMemoryMb 65536. These are recording settings, not gameplay timings, so they are not in TuneList.
+- **Headless recorder:** `tools/match_record … perf=1` (MatchRecord option `perf`; MatchSim `sim.onStep` = each rally frame's os.clock ms).
+  Wall times differ run to run, so `MatchRecord.replay` compares perf lines by position only (`sameLine` / `perfBlind`). With perf off (the
+  default) there is no header field and no line.
+  Real run: `lune run tools/match_record .tmp/perf8500b 1 8500 set 60 1 6 0 perf=1` → 41 rallies, **8 perf lines**, e.g.
+  `{"ev":"perf","frame":3314,"players":{},"seconds":60.02,"server":{"max":19.15,"n":3314,"p50":0.08,"p99":8.19},"t":60.0166…}`
+  (the sim's worst frame ≈ 19–24 ms native, matching R-176 step 1). `tools/match_replay` on it → **OK, 0 mismatches**.
+- **live_report (`tests/LiveReport`):** each match gets a `### Perf (T-139, n lines)` section. It has one line per minute (server step p50 / p99 /
+  max, each player's `spikes/frames`, worst ms, MB), then a **match** total (worst server step; per player the total spikes / frames, worst
+  frame, peak MB). The JSON carries the rows. Malformed perf lines are skipped.
+- **Rows (`tests/PerfMinute.spec`, 10):** server stats + reset + non-finite; sample cap; client spike threshold (50 is not a spike, 50.01 is),
+  worst, reset; **once a minute at 30 / 60 / 144 fps** (10 reports in 10 min, each gap within one frame of 60 s, every frame counted; a 3 s hitch
+  = 1 spike, no double report); **validation** (round trip + 30 malformed payloads: nil / number / string / `{open}` / missing, string, NaN, inf,
+  negative or boolean per field / fractional / spikes > frames / over each cap); **rate limit** (gap, per player, refusals don't move it, a flood
+  of 600 in 60 s → 2, forget); line encoding; **wiring** (validate + allow before storing, only while recording, forget on leave, step from
+  deltaTime, PerfSeconds timer, client wrapped / no clock / one send in the due branch); **match_record perf=1** (lines ≥ 60 s apart, every
+  other line = the perf=0 log's, header field only when on, replay OK, a changed non-perf line still fails); **live_report** section + totals + JSON.
+- **Mutations** (each caught by ≥ 1 row, reverted): spike `>=`; no rate limit; spikes ≤ frames check removed; the window never set;
+  replay not perf-blind; client `elapsed` not reset; the server listener skips `allow`.
+- **Sim hash:** `sim_sweep --matches 8 --seed0 8500 --phases 4 --same .cache/sweeps/r176base` → **SAME CHECK: IDENTICAL** (32 sets). The
+  Config hash moves e6262f2a vs 5cacf93b (new Recording keys); play doesn't.
+- **Checks:** before the rebase, test_all failed only `CoordFiles.spec` on STATUS-A's R-177 heading (R-178, lane A). After rebasing onto
+  A's fix 0599d0f: `lune run tools/check_all` → **PASS all 6 checks** (179 s; 408 run + 1983 cached = 2391; Config moved, so every spec was
+  affected; fingerprint 250aea1de824).
+- **Studio (owed, lane A, parked batch):** in a recorded Studio match (Debug.RecordMatches), after ≥ 2 min the dump has `perf` lines with the
+  server step and the local player's report (`players[<userId>]`). A hitch (e.g. a 200 ms `task.wait` busy-loop in the Command Bar, client view)
+  shows as spikes ≥ 1 / worst ≥ 200 in the next line.
+- **Next (B):** A-136 `--!native` on the hot path + its lint row → R-175 → R-077 (12:25 order).
