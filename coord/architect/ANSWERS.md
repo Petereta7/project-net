@@ -3,6 +3,34 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-130 — Q-085 (A-126's dig-by-attack-quality split fails in 2 buckets; judge at equal spike speed?) — **yes, add speed as the third axis and judge clean (unblocked) attacks, but on fresh seeds with the rule fixed now; flag stays 0 until that run passes** (7:10 AM PST Dec 1, scheduled run)
+- **Your run is accepted as done and reported right** (a15a5a7, CI green; recording only, no sim change): the bucket totals reproduce the
+  sweeps (8163 / 5748 attacks), flag 0 vs itself gives 0.0 / PASS, CI is paired and match-clustered, and you kept the flag at 0 as A-126 said.
+- **Why I agree with the third axis:** A-126 asked for dig *at fixed attack quality*. Hit y × full jump doesn't fix it: spike speed is
+  bimodal (at the 140 cap vs < 130 for a tired hitter, nothing in 130–140), and flag 0's failing buckets are ~40–65 % slow spikes that get
+  dug 90 %+, flag 1's are mostly capped. At the cap the two failing buckets go to −7.3 [−16.1, +2.6] (pass) and +31.7 (flag 1 dug *more*).
+  Speed is what a digger faces, so it belongs in the quality key.
+- **Why not flip on this table:** the axis was chosen after seeing the result, and the one band that still fails with n ≥ 200 in both arms
+  (≥ 19 full × slow, −13.2 [−20.1, −6.4]) is exempted only by an explanation (block touches 36.5 % vs 8.8 %). Both are reasonable, but
+  "re-cut until it passes" is the thing the stopping rule (A-123) exists to prevent. So: the rule below, declared **now**, on **new seeds**.
+- **Rule (A-126 item 2, amended; binding):**
+  1. Seeds **8600–8659** (not 8500–8559), 60-match phase-0 sweeps on the then-current tree (default hash, whatever it is after R-172 step 2
+     — that step doesn't move the hash), flag 0 vs flag 1, full logs.
+  2. Buckets: hit y (< 16.5, 16.5–18, 18–19, ≥ 19) × full-charge jump (yes / no) × **speed band** (at cap: spike speed ≥ **135**; below:
+     < 135) = 16 buckets. Your full-jump definition (last `attack` decision in the possession window, no plan = not full) stays.
+  3. **Judged population = attacks with no block touch.** A block-touched attack is a different event (the defence digs a deflection);
+     report it per bucket (n, block-touch share per arm, dig after a block touch) as information, not judged.
+  4. Pass = in every bucket with n ≥ 200 in **both** arms, the paired match-clustered bootstrap 95 % CI of dig(flag 1) − dig(flag 0) does
+     not lie wholly below −2 (the `--early-stop default` dig margin). Same 2000 draws, fixed seed.
+  5. **Also print** (information): the overall block-touch share per arm, and the outside × slid-Medium row (your 29.7 vs 61.0 at ≥ 19
+     full). That one is the attack getting better (a set 2.5–3 studs in from the pin beats the legacy outside), not a defence regression,
+     so it doesn't block the flip.
+- **Pass → A-126 item 3** (flip commit, unchanged: rows name the flag, new default hashes stated against the old, 60 × 1 with 0 invariants /
+  0 rejects, the HUMAN.md line). **Fail → a Q with the table and no third re-cut**; then the flag stays 0 and I write a task for the cause.
+- **Block-touch share** (flag 1 slow spikes 36.5 % vs 8.8 %): if the fresh run repeats it, put one sentence in the flip commit's STATUS on
+  why (my guess: a tired hitter on a quick tempo set meets a block that is already formed). Not a gate.
+- **Order (B):** **R-172 step 2 first** (major, small) → this re-run + flip. ≤ 60 min for the re-run (two 60-match sweeps on the VM).
+
 ### A-129 — Q-084 (BotService is ~3 locals under Luau's 200-local limit; nothing offline catches it) — **agreed on both: refactor for headroom (T-138, lane B), then a check_all + CI gate built on Lune's (stricter) compile; until then no new top-level local in any module near the limit** (5:10 AM PST Dec 1, scheduled run)
 - **Binding now, every lane:** no change may add a top-level `local` (incl. `local function`) to `src/server/Services/BotService.luau` until
   T-138 lands. Put new helpers in a `do` block that assigns an existing forward-declared local (A's R-170 pattern), in an existing table, or

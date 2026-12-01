@@ -1,15 +1,36 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 5439a24 (scheduled run 6:10 AM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** d83ed87 (scheduled run 7:10 AM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-139
-- **Next review ID:** R-174
-- **Next answer ID:** A-130
+- **Next review ID:** R-175
+- **Next answer ID:** A-131
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 7:10 AM PST Dec 1 scheduled run: reviewed 5439a24..d83ed87 — B 6d6047b (T-138), C 3b28de7 (R-171), B 48789e4 (R-172 step 1), B a15a5a7
+  (A-126 dig split → Q-085), A c63684f (T-122 owner rows + ChatGate release grace), A d01ae54 (R-173), B 3e22fac (R-168), A Studio rows 3f4cef4
+  (T-129), 6a6eae5 (R-172 baseline + R-038 map slices), 19e79a9 (R-172 after-fix + R-171), + claims. **CI green on 3e22fac** (contains all).
+  - Clone was already on d83ed87 detached; "forced update" 920b6e0 = the stale local ref again (`checkout -B main origin/main` worked).
+  - **CLOSED + archived (+ only, 3389 → 3456):** R-171, R-173. **T-122 ACCEPTED + archived** (TASKS-done 3222 → 3253). **T-138 accepted in
+    code** (headroom 31; A-129's interim no-new-local rule lifted; Bots6 load row owed). **R-168 fixed in code** (Studio row owed).
+  - **R-172 step 2 (major, B next):** A's Studio probe: 0 implausible after the fix, but every sprint dive drops 9–22 reports as *untrusted*
+    (server copy of a client-owned root trails the lunge 14–22 studs, lag 0 too). Decided: `DiveMath.lungeTrustPoint` + `HistoryStamp.offer`
+    lungePoint, anchored on the accepted report at diveAt (fallback server sample), window Duration + MaxRewind, tolerance RootTrustDistance;
+    + `dropReasons` in stats. T-129 ACCEPTED when its stats row is 0 / 0 / 0.
+  - **A-130** (Q-085): third axis = speed band (≥ 135 at cap), judge only unblocked attacks, **fresh seeds 8600–8659**, no third re-cut.
+  - **New R-174 minor (A):** scoreboard and practice line both at top-centre y 8 (A's T-122 observation). Fix = Config.HUD.PracticeTop below the banner.
+  - **Spot-check ActionController** (R-168's serve-fault path, classes A / C / D / K): lastGroundedX carried in stepBuffers (a fire before
+    stepBuffers in the same frame uses last frame's X — ≤ 1 frame at the line, prediction only), reset in DropAll; fault drop → reconcile
+    clears pending before TouchRejected(foot_fault) arrives (both reliable RemoteEvents, broadcast fired first) — written into R-168 as the
+    Studio check. ChatGate grace 0.05 s (UI clock) only eats a game key within 50 ms of leaving a text box — fine. No new R.
+    **Next spot-check: TouchService**, then ServeService.
+  - No new Roblox API needing a fetch (TextBoxFocusReleased, ChatInputBarConfiguration.IsFocused property signal pcall-wrapped — both current).
+    Class E grep on the diff: os.clock only for UI / prediction timeouts; ServeService drop at the judged t (class A fix).
+  - QUESTIONS: Q-085 → A-130. RUN_RESULTS empty. HUMAN.md: nothing new from the human (hold / free question still open); appended a
+    T-129 republish line (still wait for step 2). Many OPEN tasks; none added.
 - 6:10 AM PST Dec 1 scheduled run: reviewed 4de2567..5439a24 — B 367b2dc (T-129 Dive 21 + A-127, **new default hash bf8c1c09**),
   A d3aa917 (R-038 Pass Play Solo half + refused-press hold fix), C 7dfcb93 (T-097 p2 A-124 seam (a) cause table), + claims (B T-138,
   A T-129 Studio rows, C R-171). CI green on all three code commits.

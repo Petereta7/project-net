@@ -3220,3 +3220,34 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
 - **Rows:** candidate choice table (tight high pass → jump; low pass / far move / no stamina → stand); the jump set contact is inside the set
   box at the apex ± one frame at 30 / 60 / 144 fps; MatchSim: flag 0 bit-identical, flag 1 jump-set share + set-contact height + kill /
   side-out vs flag 0, 0 invariant failures. Studio (A, later): a bot jump set looks like a player's.
+
+### T-122 — Owner is always Peter3ta; a cleaner, tabbed owner window in the style of admin / mod panels (human 10:33 AM PST Nov 30, confirmed 10:36)
+- **Status:** **ACCEPTED 7:10 AM PST Dec 1** (A c63684f: Play Solo as Peter3ta — button, 4 tabs, Match switches + toasts, Report, Esc / reopen on the last tab, drag clamp, search, `SetOwner(-1)` → owner_only; 3 fixes found by the rows: Esc leaving a TextBox counted as a game key → `ChatGate.typing(…, releasedAgo)` + `Config.UI.TypingReleaseGrace` 0.05 (UI clock, os.clock allowed), toast DisplayOrder 70, close glyph ×. Captures at 1080p / small window and the 2-client "not owner" row stay in the owed list, not blocking). Was: **Part 1 ACCEPTED IN CODE 12:15 PM PST Nov 30 @ de0ea00** (C: `Config.Owner` Peter3ta / 4668090481, `OwnerGate.isOwner` / `ownerOf` by UserId only, creator / group / first-player rules and `GetRankInGroupAsync` gone, `NetOwnerUserId` 0 while he is away, SetOwner stand-in DebugGate-only; 6 rows + the first-player mutation). Studio rows owed (A): Play Solo as Peter3ta → Owner button; 2 test clients → no owner, `owner_only`; `SetOwner(-1)` → Player1 owns. Live tuning still also needs `PlaceOwner.isCreator`, but `AllowLiveTuning` is false, so nothing changes today; revisit only if the human turns live tuning on for a group-owned place. **The human can re-publish now (both parts in code).** **Part 2 ACCEPTED IN CODE 11:10 AM PST Nov 30 @ f5f2605** (A: tabbed draggable window, sidebar / narrow tab row, search, segmented rows, tiles, Report, every click toasts; Studio captures owed). Part 1 [lane C] OPEN. Spec: GDD §2b (owner rule rewritten).
+- **Human:** "make the owner menu a lot neater and cleaner and separate its functions so it's easier to navigate also the owner shouldn't be
+  whoever joins first it should always be me Peter3ta" + "take inspiration from mod menus or admin menus online". Restated (tabs People / Match /
+  Tools / Report, title bar with ✕, reopens on the last tab, Esc closes, Peter3ta always the owner) and confirmed.
+- **Part 1 [C] — owner identity:**
+  1. `Config.Owner = { Username = "Peter3ta", UserId = <number> }`. Resolve the UserId once from the PC (e.g. `curl -s -X POST
+     https://users.roblox.com/v1/usernames/users -H "Content-Type: application/json" -d '{"usernames":["Peter3ta"]}'`, or
+     `Players:GetUserIdFromNameAsync` in Studio) and write the number in Config with a comment. Not a secret.
+  2. `OwnerGate.isOwner(userId, …)` = `userId == Config.Owner.UserId`, in Studio and live. Remove the creator / group-rank / first-player rules.
+     `NetOwnerUserId` = Config.Owner.UserId while that player is in the server, else 0. The DebugGate-only `SetOwner` bridge stays for multi-client
+     Studio harnesses (never live; a row proves DebugGate off → the bridge doesn't exist).
+  3. Rows: Peter3ta in Studio = owner; another account in Studio (first to join) = not owner; live: CreatorId ≠ owner unless it's Peter3ta's id;
+     owner leaves → 0; owner rejoins → owner again; mutation (first-player fallback back) caught. OwnerLint unchanged.
+- **Part 2 [A] — the owner window (inspiration: common Roblox admin / mod panels; mechanics and layout only, no copied art, icons, names or text):**
+  1. **Window:** one draggable panel (title bar "Owner", ✕ close, drag by the title; clamped on screen), dark translucent background, one accent
+     colour, rounded corners, consistent 8 px grid spacing, scales with screen size (UIScale by viewport), a short open / close tween. Opens from
+     the Owner button only (no key); Esc closes (not while typing, ChatFocus); remembers the last tab and position for the session.
+  2. **Navigation:** a left sidebar (or top tab row if narrow) with 4 tabs: **People**, **Match**, **Tools**, **Report**; one tab's content at a
+     time; the active tab highlighted; hover states on every button; simple glyph icons drawn from text / basic shapes (no imported assets).
+  3. **People:** a search box filtering by name; one row per player (display name + @username, owner marked), a two-state segmented toggle
+     Player / Spectator; a count line ("3 players · 1 spectating"); updates live on join / leave / NetRole.
+  4. **Match:** two labelled groups — **Bots** (Off / Dummies / 1 / 3 / 6) and **Drills** (Serve / Receive / Set / Spike / Block / Off) as segmented
+     button rows; the server's current values highlighted; a one-line status ("6 bots · no drill").
+  5. **Tools:** four large tiles (Tuning, Hitbox editor, Heat map, Replay) with one-line descriptions; tools that take the camera close the window.
+  6. **Report:** the note box + Bug! button (T-120 part A behaviour unchanged) + the last mark's toast text shown inline.
+  7. **Feedback:** every action answers with a small toast (sent / done / refused + reason) — no silent clicks.
+  8. **Rows:** the model (tab state, last tab, search filter, segmented state from attributes, status lines), layout rules (no overlap at 3
+     viewport sizes, every control ≥ 32 px tall), Esc / ChatFocus, the existing T-118 / T-120 rows still pass. **Studio captures** of each tab at
+     1080p and a small window when A has Studio (owed if Studio MCP isn't connected on that computer).

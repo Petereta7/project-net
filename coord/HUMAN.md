@@ -450,3 +450,7 @@
   "is this position believable?" check allows, so on every dive your client's position reports get thrown away and the server falls back
   to its own, slightly behind copy of you for about a tenth of a second. It is a one-line fix the coders take next (R-172); republish after
   it lands. If you already republished, nothing breaks — the next republish carries the fix.
+- (Architect, 7:10 AM PST Dec 1) **T-129 republish: still wait a little.** The first half of R-172 landed (the speed check is right now), but
+  Coder A's test showed the server still distrusts your position for part of every dive, because its own copy of you trails a 120 studs/s
+  lunge by up to ~20 studs. The second half (trust positions that sit on your dive's path) is next for Coder B; republish after that. The
+  owner window rows passed (T-122 done), so that republish also carries the Esc-in-search-box fix.

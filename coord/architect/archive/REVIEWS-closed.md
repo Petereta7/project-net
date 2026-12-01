@@ -3387,3 +3387,70 @@
   bots −15.3, commit pitch = spike pitch 11 / 11, blocked 18 % vs 28 % (inside ±15). Nits (not raised): the resend bumps `autopilot_attack`
   twice per committed attack; the aimed copy stays in `switches.attack` until the next non-attack task (commitAim no-ops on it each step).
   The 200-local finding → Q-084 / **A-129 / T-138**.
+
+### R-171 — minor (lane C; from C's R-169 note + spot-check BallRenderer; class C prediction / feedback, class D exit paths) — a late receive's prediction is keyed on τ, not on the request time: **every accepted late receive plays its thump twice**, and a **rejected** one leaves a ghost pass for 1 s — CLOSED (7:10 AM PST Dec 1)
+- **Where:** `ActionController.fireReceive` (src/client/Controllers/ActionController.luau:488–494) sends `clientTime = lateAt` (the release) but
+  calls `predictTouch(predicted, at, …)` with `at = predictAt` (τ, before the release since T-133; R-169 made τ the server's contact). So
+  `BallRenderer:Predict` (BallRenderer.luau:1011–1022) stores `pending.clientTime = τ` and `ContactFeedback:Predicted` remembers τ. Three
+  consumers compare that against the **request** time:
+  1. `FeedbackMath.shouldPlayTouch` (FeedbackMath.luau:82): the server's echo carries `requestTime = lateAt` → not found in `played.times`
+     → **the server's answer plays the Receive thump + puff a second time**, one round trip after the predicted one (≈ 0.05 s at lag 0,
+     ≈ 0.25 s at lag 0.1 — clearly two hits). τ stays in `played.times` until DedupeMemory pushes it out.
+  2. `BallRenderer` reconcile (:535): `isOurAnswer` false → the log says "(another touch won)" (cosmetic; the blend is the same).
+  3. `onRejected` (:584–588) matches `p.clientTime == payload.clientTime` (= lateAt) → **never matches** → a rejected late receive (server's
+     late scan finds no contact: drawn ≠ server path, body moved, lag) keeps the predicted pass drawn until `Ball.PredictionTimeout` (1 s),
+     then blends back. Class C: "every refusal reaches the client … the rejected exit restores everything" — here it takes 1 s instead of one
+     round trip. Pre-existing since T-133 (predictAt = last.t had the same mismatch); R-169 didn't cause it.
+- **Fix (step 1, required):** give `Predict` the request time separately. `BallRenderer:Predict(traj, clientTime, kind, startAt: number?)`:
+  `pending = { clientTime = clientTime (the REQUEST time), startAt = startAt or clientTime, … }`; the "older than our touch" test at :537 uses
+  `p.startAt` (the drawn path's start); `ContactFeedback:Predicted(kind, traj.p0, clientTime)` remembers the request time. `predictTouch`
+  passes both; `fireReceive` passes `payload.clientTime` and `at`. Every other caller passes one time as today (no behaviour change).
+- **Step 2 (same commit, ≤ 10 min; closes R-169's 0.36–0.42 rows):** in `TouchMath.lateReceivePredictAt`, first test
+  `TouchMath.lateReceiveHits(traj, releaseT, root, hitboxMult)` — it is the server's **ordinary** check at τ = t (TouchService.receive :611:
+  `receiveSweepHit(bodySweep(traj, t), …, HitTolerance)` = `serverBodySweep` at t). On a hit return `(releaseT, true)`; else the late scan as
+  now. The send decision stays untouched.
+- **Rows:** (1) FeedbackMath: `remember(played, lateAt)` then `shouldPlayTouch({ toucher = me, requestTime = lateAt, kind = "Receive" })` →
+  false (and the τ-keyed mutation → true, red); (2) wiring (LateReceivePredict.spec row 4 style): `fireReceive` passes the request time as
+  Predict's `clientTime` and τ as `startAt`; `onRejected` / `isOurAnswer` compare the request time; (3) step 2: A's trial at 0.034 / 0.050 s →
+  predicted τ = releaseT when the ordinary tolerant test hits, = the late-scan τ at 0.065 s (both = the server's contactT in a server-side
+  replay of the same request, error 0); class F 30 / 60 / 144 unchanged; mutation: skip the ordinary test → the 0.05 s row is 0.4 stud off,
+  red. Hash unchanged (client + pure function only bots never call).
+- **Studio (lane A, next batch, A's R-169 setup):** per accepted late receive: **one** Receive thump (`NetThump` Played hook, as in R-146's
+  probe), reconcile line without "(another touch won)", correction ≤ 0.05 stud on the 0.034–0.050 s rows too. Reject row: make the server
+  refuse one late receive (e.g. release at ~0.07 s with `IncomingReplicationLag` 0.1 and the root moved ≥ 1 stud by placement right after the
+  release, or any reproducible refusal) → `Prediction cancelled (rejected out_of_range)` within RTT + 1 frame, no 1 s ghost.
+- **When:** C, after the A-124 seam slice (a) it claimed, **before R-168**. ≤ 30 min.
+- **CLOSED 7:10 AM PST Dec 1** (C 3b28de7; CI green on 3e22fac, which contains it; Studio A 19e79a9). Checked: `Predict(traj, clientTime =
+  the request time, kind, startAt = τ)`; `pending.clientTime` / `ContactFeedback:Predicted` / `isOurAnswer` / `onRejected` all on the request
+  time; the "older than our touch" test reads `p.startAt`; `PredictToss` (and R-168's `PredictFaultDrop`) set `startAt = clientTime`. Step 2:
+  `lateReceivePredictAt` runs `lateReceiveHits(traj, releaseT, …)` first. Studio: **13 / 13 accepted late receives** play one thump, no
+  "(another touch won)", correction 0.000 at lag 0 and 0.1 (was 0.36–0.42 on the ≤ 0.05 s rows); reject row (teleport one frame before the
+  release, lag 0.1) cancels at **+0.251–0.269 s** = RTT + 1 frame, no 1 s ghost. A's observation (blend back onto an already-landed ball
+  steps 9.1 studs in one frame) is harness-specific (no rally; in a match the landing ends the point) — not raised.
+
+### R-173 — minor (lane A, after the owed testing rows — rule 7; spot-check BodyAnimator; classes D exit paths, L re-entrancy, standing rule 4) — a dive started on the first frame after the previous dive's recovery shows **no dive pose**: the whole 21-stud lunge is drawn in the ready stance — CLOSED (7:10 AM PST Dec 1)
+- **Where:** `BodyAnimator` holdTarget (src/client/Controllers/BodyAnimator.luau:624–628) restarts the dive one-shot only when
+  `st.holdName ~= "Dive"`. **Local:** CharacterController ends the dive in its Heartbeat (`stepDive` → `endDive`, :463 / :563, connected at
+  :858); BodyAnimator samples on **PreSimulation** (:1752). A Q press in the next frame's input phase (before PreSimulation) starts the new dive
+  (`InputLogic.diveDecision` "now"), so BodyAnimator reads `GetNetPose() == "Dive"` on both frames, never re-enters the hold, and samples the
+  **old** shot past its last key → `sampleOneShot` nil → `or ready` → the ready pose for the whole second dive. Presses during recovery are
+  "none" (by design, T-072 (f)), so a player mashing Q to re-dive lands on that first free frame often. **Remote:** the client sends the
+  None and the new Dive ActionStates ~1 frame apart; the server sets `NetPose` None → Dive within one replication step and the attribute can
+  coalesce, so other clients can miss the None the same way.
+- **Fix:** key the dive shot on the **dive's start**, not on the hold name. Local: `CharacterController:GetDiveStart()` (diveStartClock);
+  remote: the Player attribute `NetDiveAt` (PlayerStateService:242; ReplayService already reads it). Pure helper, e.g.
+  `PoseMath.diveShotStale(holdName, shotFor: number?, diveStamp: number?) -> boolean` (true → build a new shot and remember `shotFor =
+  diveStamp`); keep the holdName rule as the fallback when no stamp is known.
+- **Rows:** table at 30 / 60 / 144 fps: a second dive 0 / 1 / 2 / 3 frames after the first one's recovery ends, local (no None frame at gap
+  0) and remote (with and without a None sample) → the new shot starts on the dive's first sampled frame (`NetAnimDiveT` ≈ 0); a stamp
+  that doesn't change (the same dive) never restarts; **mutation** (holdName-only rule) → red at gap 0. Studio (batch it): harness dive →
+  InputInject Q on the first frame after recovery → `NetAnimDiveT` resets.
+- **CLOSED 7:10 AM PST Dec 1** (A d01ae54, Studio rows in the same commit; CI green on 3e22fac). Checked: `PoseMath.diveShotStale(holdName,
+  shotAge, shotFor, stamp, minAge = Dive.Duration)` — entering the hold always builds; inside it a changed stamp restarts only once the shot is
+  ≥ Duration old (a new dive can't start inside the lunge), a younger shot adopts the stamp (NetPose and NetDiveAt replicate separately);
+  the stamp is adopted every frame. Local stamp = `diveStartClock` (GameClock.localNow), remote = `NetDiveAt` read from the Player (bots: the
+  rig) — a plain number attribute (class J clean); the two clocks are never compared with each other. Rows at 30 / 60 / 144 × gaps 0–3,
+  local + remote (None sample, stamp lag 0–2) + mutation (gap 0 red). Studio: 3 chained dives, `NetAnimDiveT` 1.148 → 0.000 / 1.134 → 0.000,
+  0 frames past the shot end. Residual (not raised): a remote NetDiveAt arriving > 0.35 s after a fresh NetPose Dive would restart the shot
+  mid-lunge — needs a 0.35 s skew between two attributes set in the same server frame. The 2-client look stays in the human's list.
+
