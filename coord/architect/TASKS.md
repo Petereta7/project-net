@@ -1446,3 +1446,23 @@
   **Studio:** a player walks, sprints, dives and full-charge running-jumps into the net from both sides — never ends on the other side; a
   block reaching over still touches the ball; the ball still crosses / hits the tape as before.
 - **Then** HUMAN.md "republish" line.
+
+### T-129 — Dives go 50 % farther (human + his tester, 7:5x PM PST Nov 30)
+- **Status:** OPEN — **first free coder** (any lane), small. Human: "make dives go a longer distance id say 50 percent farther".
+- **Do:** `Config.Dive.Distance` 14 → **21** (TuneList range: widen the max if 21 is outside it). Keep `Dive.Duration` 0.35 (the dive gets
+  faster, as a longer lunge in the same time); if the dive pose / pancake fit (T-106) or the dive box (`BoxForward`, `HitWindowAfter`) look
+  wrong at 21, say so in STATUS with numbers, don't silently change them. Bots use the same Config: their dive reach grows too (no
+  handicap; PERFECT BOTS) — re-pin rows that pin 14, report the new default hash and the 60 × set dig / side-out change vs the current
+  default (`--early-stop` if landed). HUMAN.md "republish" line. Studio row when MCP is up: a dive covers ~21 studs, lands, recovers.
+
+### T-130 — The Stillpoint ability must not bypass blocks (human 7:5x PM PST Nov 30)
+- **Status:** OPEN — **lane [C]** (server touch rules, BlockResolve), right after T-127. Human: "check to make sure that using the ability
+  doesnt bypass blocks". (His tester also said the bots "cut through blocks" — include bots' spikes in the check.)
+- **Check, with rows:** a Stillpoint spike (freeze → pick → hit, `CheckSpikeContact` + the post-freeze spike) whose path crosses a raised
+  blocker's box at the net is **blocked exactly like a normal spike** at the same contact point and power (BlockResolve on the rewound
+  path, T-089; the freeze window, A-049): table rows for (a) a blocker in the air before the freeze, (b) a blocker rising during the
+  freeze, (c) a blocker landing during it, (d) a pick whose straight path misses the box but whose real (curved / dropping) path crosses
+  it. Same for a bot's spike (MatchSim) and a normal player spike (control). Also check the coverage map: a **blue** (open) cell must not
+  sit behind a blocker's box on the real path (if it does, that's the map lying, fix the map).
+- **Result:** if any row shows a bypass → fix it in the same unit (server is the authority) + mutation; else report "no bypass" with the
+  table. Either way, report the share of Stillpoint spikes blocked vs normal spikes over 60 × set (bots).
