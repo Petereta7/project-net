@@ -4,6 +4,8 @@
 -- them go to this copy. The same-process reference for A-134's tolerance rows (<= 1e-4 deg per output, maxDiff <= 1e-4
 -- on the written CFrames): tests/PoseMath.spec and tests/PoseBench run({ legsReference = true }).
 local PoseMath = require("../src/shared/PoseMath")
+-- T-139 step 3: the CFrame.Angles toCFrame these were written against (PoseMath.toCFrame is one CFrame.new now).
+local toCFrame = require("./PoseRefCFrame").toCFrame
 
 type JointPose = PoseMath.JointPose
 type Pose = PoseMath.Pose
@@ -30,12 +32,12 @@ end
 
 function Ref.footPlant(pose: Pose, keepPitch: boolean?): Pose
 	local out: Pose = table.clone(pose)
-	local root = PoseMath.toCFrame("Root", pose.Root or EMPTY_JOINT).Rotation
+	local root = toCFrame("Root", pose.Root or EMPTY_JOINT).Rotation
 	for _, side in SIDES do
 		local hipName, kneeName = SIDE_HIP[side], SIDE_KNEE[side]
 		local chain = root
-			* PoseMath.toCFrame(hipName, pose[hipName] or EMPTY_JOINT)
-			* PoseMath.toCFrame(kneeName, pose[kneeName] or EMPTY_JOINT)
+			* toCFrame(hipName, pose[hipName] or EMPTY_JOINT)
+			* toCFrame(kneeName, pose[kneeName] or EMPTY_JOINT)
 		local u = chain.Rotation:VectorToObjectSpace(Vector3.new(0, 1, 0))
 		local rollSign = if side == "Left" then -1 else 1
 		local ankleName = SIDE_ANKLE[side]
@@ -65,8 +67,8 @@ function Ref.legVector(
 	thigh: number,
 	shin: number
 ): Vector3
-	local h = PoseMath.toCFrame(side .. "Hip", hip).Rotation
-	local k = PoseMath.toCFrame(side .. "Knee", knee).Rotation
+	local h = toCFrame(side .. "Hip", hip).Rotation
+	local k = toCFrame(side .. "Knee", knee).Rotation
 	return rootRot * (h * (Vector3.new(0, -thigh, 0) + k * Vector3.new(0, -shin, 0)))
 end
 
@@ -167,12 +169,12 @@ function Ref.legIK(
 end
 
 function Ref.footSpacing(pose: Pose, hipHalfWidth: number, thigh: number, shin: number): number
-	local root = PoseMath.toCFrame("Root", pose.Root or EMPTY_JOINT).Rotation
+	local root = toCFrame("Root", pose.Root or EMPTY_JOINT).Rotation
 	local leftX, rightX = 0, 0
 	for i, side in SIDES do
 		local hipName, kneeName = SIDE_HIP[side], SIDE_KNEE[side]
-		local hip = PoseMath.toCFrame(hipName, pose[hipName] or EMPTY_JOINT).Rotation
-		local knee = PoseMath.toCFrame(kneeName, pose[kneeName] or EMPTY_JOINT).Rotation
+		local hip = toCFrame(hipName, pose[hipName] or EMPTY_JOINT).Rotation
+		local knee = toCFrame(kneeName, pose[kneeName] or EMPTY_JOINT).Rotation
 		local hipPos = Vector3.new(if i == 1 then -hipHalfWidth else hipHalfWidth, 0, 0)
 		local foot = hipPos + hip * (Vector3.new(0, -thigh, 0) + knee * Vector3.new(0, -shin, 0))
 		if i == 1 then

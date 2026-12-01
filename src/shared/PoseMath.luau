@@ -840,17 +840,17 @@ end
 
 -- Joint value (sheet convention) -> Motor6D.Transform. Rotation order: yaw first, then roll, then pitch (all in the
 -- parent joint frame), so a limb twists about its own long axis, then abducts, then flexes.
+-- T-139 suspect 1 step 3: one CFrame built from the nine numbers of jointRotation (A-134's Rx(p) * Rz(roll) * Ry(y)),
+-- not three CFrame.Angles and two or three products. On Roblox a CFrame is GC userdata, and this runs ~190 times per
+-- client frame at 12 characters (tests/PoseBench). f64 maths then one f32 store, so it matches the old product chain
+-- (tests/PoseRefCFrame) to ~1e-7 per component, not bit for bit (tests/PoseBench.spec).
 function PoseMath.toCFrame(name: string, jp: JointPose): CFrame
-	local rollSign, yawSign = sideSigns(name)
-	local pitch = math.rad(jp.pitch or 0)
-	local yaw = math.rad((jp.yaw or 0) * yawSign)
-	local roll = math.rad((jp.roll or 0) * rollSign)
-	local rotation = CFrame.Angles(pitch, 0, 0) * CFrame.Angles(0, 0, roll) * CFrame.Angles(0, yaw, 0)
+	local r00, r01, r02, r10, r11, r12, r20, r21, r22 = jointRotation(name, jp)
 	local offset = jp.offset
 	if offset then
-		return CFrame.new(offset) * rotation
+		return CFrame.new(offset.X, offset.Y, offset.Z, r00, r01, r02, r10, r11, r12, r20, r21, r22)
 	end
-	return rotation
+	return CFrame.new(0, 0, 0, r00, r01, r02, r10, r11, r12, r20, r21, r22)
 end
 
 local function wrap180(a: number): number
