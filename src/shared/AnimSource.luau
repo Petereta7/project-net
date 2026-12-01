@@ -19,13 +19,21 @@ local ReplayTrack = require("./ReplayTrack")
 
 local AnimSource = {}
 
-export type AttrName = "NetPose" | "NetPoseCharge" | "NetServeHold" | "NetBlockLean"
+export type AttrName = "NetPose" | "NetPoseCharge" | "NetServeHold" | "NetBlockLean" | "NetDiveAt"
 
 -- The attributes the remote-character path reads (AttrName as a list; the spec test compares the two).
 -- T-109 part 3: NetBlockLean = the block lean side (-1 / 1, nil upright; TouchMath.netBlockLean), drawn as the whole-body
 -- roll; ReplayService records every Net* character attribute, so a replay rolls the same body.
-AnimSource.ATTRIBUTES =
-	table.freeze({ "NetPose", "NetPoseCharge", "NetServeHold", "NetBlockLean" }) :: { string }
+-- R-173: NetDiveAt = the running dive's start (server game time; on the Player for players, the rig for bots — the
+-- LiveSource reads the holder, ReplayService records the holder's Net* attributes too), so a dive that starts on the
+-- first frame after the previous one's recovery restarts the dive shot even when no None pose was seen in between.
+AnimSource.ATTRIBUTES = table.freeze({
+	"NetPose",
+	"NetPoseCharge",
+	"NetServeHold",
+	"NetBlockLean",
+	"NetDiveAt",
+}) :: { string }
 
 -- Every input of the interface (the spec test lists them; a new one needs a ReplaySource answer first).
 AnimSource.INPUTS = table.freeze({

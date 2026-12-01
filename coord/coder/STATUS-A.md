@@ -2473,3 +2473,31 @@ back to 0 (read back on both sides), Studio back in Edit. Console: 0 errors (the
 - **Checks:** `lune run tools/check_all` → `PASS: all 6 checks (119 s; cache + affected full)`, test_all 174 passed + 2122 cached = 2296. No sim
   code touched (no hash change). Studio re-run after the fix as above.
 - **Next for A:** R-173 (dive pose on the first frame after recovery), then R-038's A-112 dig row if still owed.
+
+### R-173 FIXED — the dive shot is keyed on the dive's start; a re-dive on the first free frame restarts the pose (Coder A)
+- **Fix:** `PoseMath.diveShotStale(holdName, shotAge, shotFor, stamp, minAge)`. Entering the Dive hold always builds a shot (the old
+  rule, which is still the fall-back when no stamp is known). Inside the hold, a stamp different from the shot's restarts it once the shot is
+  at least `Dive.Duration` old (a new dive can't start during the lunge). A younger shot just **adopts** the stamp: NetPose (character) and
+  NetDiveAt (Player) replicate separately, so a stamp that arrives late for the same dive does not restart the shot one frame in.
+  BodyAnimator's holdTarget reads the stamp from `CharacterController:GetDiveStart()` (new: `diveStartClock`) when the character is local, or from
+  `st.source:getAttribute("NetDiveAt")` when it is remote. The LiveSource reads `NetDiveAt` on the Player for players and on the rig for bots. `NetDiveAt` is added
+  to `AnimSource.AttrName` / `ATTRIBUTES`. ReplayService already records the holder's Net* attributes, so replays get the stamp too.
+  New CharState field `diveShotFor` (in the AnimCheckpoint list).
+- **Rows (`tests/DiveShotRestart.spec`, new):** a helper table (entry, same stamp, late stamp adopted, a new dive at / just under
+  minAge, no stamp). It replays BodyAnimator's decision frame by frame at **30 / 60 / 144 fps**, with a second dive **0 / 1 / 2 / 3 frames**
+  after recovery. Local (no None frame at gap 0): the new shot starts on the dive's first sampled frame (`NetAnimDiveT` = 0), and no frame of dive 2 draws a finished shot.
+  Remote: with and without a None sample, and with the stamp arriving 0 / 1 / 2 frames after the pose. The shot restarts on the frame the stamp
+  arrives, and only those lag frames show the old shot. A stamp that doesn't change never restarts the shot (0–5 s held).
+  **Mutation:** with the holdName-only rule, gap 0 is red (local and remote without a None sample) and gap 1 is green (the bug is only in the gap-0 case). A wiring lint
+  checks the call and both stamps, and that the old `if st.holdName ~= "Dive" or not shot` line is gone. AnimSource.spec: the attribute list and a replay row
+  (the holder's NetDiveAt reads back), and the isLocal-guard count goes from 5 to 6 (GetDiveStart).
+- **Studio (Play Solo, 60 fps, Rojo synced: Studio PoseMath / BodyAnimator contain `diveShotStale`):** the input lock was ON for the whole session (read back true)
+  and OFF at the end (read back false). `NetAnimTrace` was on, and InputInject Dive was released and pressed on every frame at `RenderPriority.Input − 1`, so the press landed on the first
+  free frame. **3 dives chained with no hold change** (`NetAnimHold` stayed "Dive", so this is the gap-0 case). `NetAnimDiveT` **1.148 → 0.000** and
+  **1.134 → 0.000** on the new dives' first frames. **0 frames** were sampled past the shot's end (max NetAnimDiveT 1.150 = Duration +
+  Recovery). Server: 3 × `Dive start by Peter3ta`. Console: 0 errors (only the known asset / DataStore lines and one RootReport fallback at placement).
+  The third lunge went off the court's +Z side and the character respawned; that came from where the harness placed it, not from this fix. No before-fix Studio run: the
+  mutation row covers the old rule. The remote Studio row (another client watching) needs 2 clients, so it stays the human's. The offline remote rows cover the logic.
+- **Checks:** `lune run tools/check_all` → `PASS: all 6 checks (117 s; step 4 local; cache + affected 55 of 215 specs)`, test_all 547
+  passed + 1761 cached = 2308. No sim code touched (no hash change).
+- **Next for A:** R-038's A-112 dig row if still owed. Otherwise the next owed Studio rows.

@@ -1644,6 +1644,26 @@ PoseMath.NetPoses = table.freeze({
 	"Recharge",
 })
 
+-- R-173: should the dive one-shot be (re)built this frame? `holdName` = last frame's hold, `shotAge` = seconds since the
+-- running dive shot started (nil = none), `shotFor` = the dive stamp that shot was adopted for (nil = unknown), `stamp` =
+-- the dive start seen now (CharacterController's local clock / the NetDiveAt attribute; nil = unknown), `minAge` = the
+-- shortest time a dive's start can follow the previous one (Dive.Duration: a new dive can't start during the lunge).
+-- Entering the Dive hold always builds a shot (the old holdName rule, the fall-back when no stamp is known). Inside the
+-- hold, a stamp that differs from the shot's restarts it, unless the shot is younger than `minAge`: then the stamp only
+-- arrived late for this same dive (NetPose and NetDiveAt replicate separately) and the caller just adopts it.
+function PoseMath.diveShotStale(
+	holdName: string,
+	shotAge: number?,
+	shotFor: number?,
+	stamp: number?,
+	minAge: number
+): boolean
+	if holdName ~= "Dive" or shotAge == nil then
+		return true
+	end
+	return stamp ~= nil and stamp ~= shotFor and shotAge >= minAge
+end
+
 -- Validate an untrusted (pose, charge) from a client: (pose, charge clamped 0..1) or nil.
 function PoseMath.validNetPose(pose: unknown, charge: unknown): (string?, number)
 	if type(pose) ~= "string" or table.find(PoseMath.NetPoses, pose) == nil then

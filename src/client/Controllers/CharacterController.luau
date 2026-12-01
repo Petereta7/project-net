@@ -738,6 +738,11 @@ function CharacterController:GetStandingHipHeight(): number?
 	return if diving() then diveSavedHipHeight else h.HipHeight
 end
 
+-- R-173: the running dive's start (GameClock.localNow), nil when not diving; BodyAnimator keys the dive shot on it.
+function CharacterController:GetDiveStart(): number?
+	return diveStartClock
+end
+
 function CharacterController:GetNetPose(): (string, number)
 	return getNetPose()
 end

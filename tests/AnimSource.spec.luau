@@ -67,7 +67,7 @@ return function(test)
 		expect.equal(table.concat(names, ","), table.concat(AnimSource.ATTRIBUTES, ","))
 		expect.equal(
 			table.concat(AnimSource.ATTRIBUTES, ","),
-			"NetPose,NetPoseCharge,NetServeHold,NetBlockLean"
+			"NetPose,NetPoseCharge,NetServeHold,NetBlockLean,NetDiveAt"
 		)
 	end)
 
@@ -113,8 +113,8 @@ return function(test)
 		end
 		expect.equal(
 			guarded,
-			5,
-			"GetNetPose, GetSpikeChargeStart, GetStandingHipHeight, GetStaminaFraction, GetBlockLean (T-109)"
+			6,
+			"GetNetPose, GetSpikeChargeStart, GetStandingHipHeight, GetStaminaFraction, GetBlockLean (T-109), GetDiveStart (R-173)"
 		)
 		-- the mutation check: the lint does see a read that bypasses the source
 		local mutated = outsideLive(raw .. "\nlocal _x = st.root.CFrame\n")
@@ -130,7 +130,8 @@ return function(test)
 			{ k = 45, kind = "attr", actor = 1, name = "NetPoseCharge", value = 0.75, data = "character" },
 			{ k = 61, kind = "attr", actor = 1, name = "NetPose", value = nil, data = "character" },
 			{ k = 20, kind = "attr", actor = 2, name = "NetServeHold", value = true, data = "holder" },
-			{ k = 25, kind = "attr", actor = 2, name = "NetDiveAt", value = 3, data = "holder" }, -- not an input
+			{ k = 25, kind = "attr", actor = 2, name = "NetDiveAt", value = 3, data = "holder" }, -- R-173: an input
+			{ k = 26, kind = "attr", actor = 2, name = "NetBlocking", value = true, data = "holder" }, -- not an input
 		})
 		local index = AnimSource.index(track)
 		local s = AnimSource.replay(index, 1, 2.1)
@@ -157,7 +158,11 @@ return function(test)
 		expect.equal(bot:getAttribute("NetServeHold"), nil)
 		bot:seek(20)
 		expect.equal(bot:getAttribute("NetServeHold"), true)
-		expect.equal(index.attrs[2].NetDiveAt, nil, "only AnimSource.ATTRIBUTES are indexed")
+		expect.equal(index.attrs[2].NetBlocking, nil, "only AnimSource.ATTRIBUTES are indexed")
+		bot:seek(24)
+		expect.equal(bot:getAttribute("NetDiveAt"), nil)
+		bot:seek(25)
+		expect.equal(bot:getAttribute("NetDiveAt"), 3, "R-173: the holder's dive stamp replays")
 		expect.equal(bot:hipHeight(), 1.9)
 		-- root / airborne / now
 		s:seek(39)

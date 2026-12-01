@@ -150,6 +150,7 @@ type CharState = {
 	holdStart: number,
 	breathCycle: number, -- T-055: index of the Recharge breath last started (sound once per breath)
 	diveShot: OneShot?,
+	diveShotFor: number?, -- R-173: the dive start (stamp) the running dive shot was built for, nil when unknown
 	shufflePhase: number, -- T-053
 	shuffleW: number,
 	shuffleForward: number,
@@ -270,6 +271,11 @@ local function liveSource(character: Model, humanoid: Humanoid, root: BasePart):
 		then
 			return true -- T-134: our B practice ball in the hand (client-only) shows the same ServeHold pose
 		end
+		if name == "NetDiveAt" then
+			-- R-173: a player's dive stamp lives on the Player (Actor.setAttribute), a bot's on its rig
+			local owner = Players:GetPlayerFromCharacter(character)
+			return (owner or character):GetAttribute(name)
+		end
 		return character:GetAttribute(name)
 	end
 	function s.rootCFrame(_self): CFrame
@@ -365,6 +371,7 @@ local function newState(
 		holdStart = 0,
 		breathCycle = -1,
 		diveShot = nil,
+		diveShotFor = nil,
 		shufflePhase = 0,
 		shuffleW = 0,
 		shuffleForward = 1,
@@ -623,9 +630,20 @@ local function holdTarget(
 	end
 	if netPose == "Dive" then
 		local shot = st.diveShot
-		if st.holdName ~= "Dive" or not shot then
+		-- R-173: key the shot on the dive's start, not only on the hold name: a dive pressed on the first frame after the
+		-- previous dive's recovery never leaves the "Dive" hold (no None frame locally; a coalesced None remotely).
+		local stamp = if isLocal
+			then CharacterController:GetDiveStart()
+			else st.source:getAttribute("NetDiveAt")
+		stamp = if type(stamp) == "number" then stamp else nil
+		local age = if shot then now - shot.start else nil
+		if PoseMath.diveShotStale(st.holdName, age, st.diveShotFor, stamp, Tune.get("Dive.Duration")) then
 			shot = newDiveShot(st, now, ballPos)
 			st.diveShot = shot
+			st.diveShotFor = nil
+		end
+		if stamp ~= nil then
+			st.diveShotFor = stamp
 		end
 		local diveShot = shot :: OneShot
 		local ready = diveReady(diveShot.mirror == true)
@@ -1470,6 +1488,7 @@ local CHECKPOINT_FIELDS = {
 	"holdStart",
 	"breathCycle",
 	"diveShot",
+	"diveShotFor",
 	"shufflePhase",
 	"shuffleW",
 	"shuffleForward",
