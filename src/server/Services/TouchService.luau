@@ -563,22 +563,23 @@ local function bodySweep(player: Actor, traj: Trajectory.Trajectory, t: number):
 	return TouchMath.serverBodySweep(traj, t, rootsOverSweep(player, traj, t))
 end
 
--- T-133: the server sweep at an earlier time `tau` (a late receive), seen from the body as it was at the request's `t`:
--- each end shifted by the history root's motion from that end to t (TouchMath.bodySegment with rootRef = the history
--- root at t), so the hit test on the box of the root resolved at t tests where the ball was relative to the body at tau.
-local function bodySweepBack(
+-- T-133: the history roots for the late scan's sweep at an earlier time `tau` (a late receive), seen from the body as
+-- it was at the request's `t`: the roots at serverSweepTimes(traj, tau) and the root at t. R-169: the segment itself is
+-- TouchMath.lateReceiveHits (shared with the client's prediction point): each end shifted by the history root's motion
+-- from that end to t, so the box of the root resolved at t tests where the ball was relative to the body at tau.
+-- nil = no history (the world segment).
+local function rootsBack(
 	player: Actor,
 	traj: Trajectory.Trajectory,
 	tau: number,
 	t: number
-): (Vector3, Vector3)
-	local from, to = TouchMath.serverSweepSegment(traj, tau)
+): (Vector3?, Vector3?, Vector3?)
 	local tFrom, tTo = TouchMath.serverSweepTimes(traj, tau)
 	local a, b, at = sampleAt(player, tFrom), sampleAt(player, tTo), sampleAt(player, t)
 	if not a or not b or not at then
-		return from, to
+		return nil, nil, nil
 	end
-	return TouchMath.bodySegment(from, to, a.cframe.Position, b.cframe.Position, at.cframe.Position)
+	return a.cframe.Position, b.cframe.Position, at.cframe.Position
 end
 
 -- A-020: one log line per accepted touch with a reported root.
@@ -614,13 +615,16 @@ local function receive(player: Actor, request: Request, t: number): string
 		-- T-133: a player's release up to Receive.LateGrace after the ball left the box still receives (bots: 0, no
 		-- scan). Contact = the latest grid time in [t - grace, t) whose sweep touches the box; never before the path's
 		-- t0 or now - MaxRewind (the clamps on t stay: the grace is the server's number, not the client's).
-		local late = TouchMath.lateContactTime(
+		-- R-169 (A-125): the client predicts from the same TouchMath.lateReceiveContact on its drawn path.
+		local late = TouchMath.lateReceiveContact(
+			traj,
 			t,
 			math.max(traj.t0, now() - Config.Net.MaxRewind),
 			TouchMath.receiveLateGrace(Actors.isBot(player)),
-			function(tau: number): boolean
-				local a, b = bodySweepBack(player, traj, tau, t)
-				return TouchMath.receiveSweepHit(a, b, rootCFrame, hitboxMult, Config.Net.HitTolerance)
+			rootCFrame,
+			hitboxMult,
+			function(tau: number): (Vector3?, Vector3?, Vector3?)
+				return rootsBack(player, traj, tau, t)
 			end
 		)
 		if not late then

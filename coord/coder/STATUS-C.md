@@ -1304,3 +1304,42 @@
   rebase onto 8438630; the run before the rebase was 2151 + 110 cached = 2261); rojo ok; **PASS all 5 (203 s)**. No Studio: bot aims and the
   Stillpoint path get the exact speed, and nothing has a separate look.
 - **Next (C):** R-169 → the A-124 seam slice → R-168 → the gate.
+
+### R-169 — FIXED (Coder C)
+- **Checks:** `lune run tools/check_all` → stylua / selene / analyze ok; test_all **PASS 2271** (1591 + 680 cached, full: 139 of 211 specs
+  reached > 60 %); rojo ok; **PASS all 5 (378 s)**. CI: see push. Studio: **owed (lane A)**, row below.
+- **What changed (A-125):**
+  - **`TouchMath` (pure, shared):** `lateReceiveHits(traj, tau, root, hitboxMult, roots?)` = the server sweep at tau (body motion taken
+    out via `serverBodySweep` when `roots(tau)` gives the history roots; nil = world segment) against the receive box + `Net.HitTolerance`;
+    `lateReceiveContact(traj, t, floor, grace, root, hitboxMult, roots?)` = `lateContactTime` on it; `lateReceivePredictAt(traj, lastInsideT,
+    releaseT, root, hitboxMult) -> (tau, found)` = the client form (floor `max(traj.t0, releaseT − Net.MaxRewind)`, player grace, no root
+    history: the root at the release), falling back to `lastInsideT` with `found = false`.
+  - **TouchService:** `bodySweepBack` → `rootsBack` (only the history lookup stays local; the segment is the shared code); the late scan is
+    `TouchMath.lateReceiveContact(...)`. Same floor literal, same grace keyed on `Actors.isBot`.
+  - **ActionController.releaseReceive:** the send decision is untouched (`lateReceiveFire(last.t, …)`, nothing new is sent or accepted);
+    `predictAt` = `lateReceivePredictAt` on the drawn path `last.traj`; no contact (or no drawn path) → `last.t` + one line
+    `[NET] Receive late grace: no tolerant contact, predicting at the box exit`.
+- **Numbers (A's trial model, ball (−4, 2.5, 0) → v (−32.97, 18.42, 0), root (−20, 3, 0) facing +X, aim pitch ~31°, charge 1):**
+  | release after the box | tau (client = server) | new contact | old contact (box exit) | old pass vs server pass 0.05 s on |
+  |---|---|---|---|---|
+  | 0.050 s | release − 0.0083 s | (−22.03, 0.61) | (−20.66, 1.59) | 4.02 studs |
+  | 0.065 s | release − 0.0250 s | (−21.98, 0.65) | (−20.66, 1.59) | 3.86 studs |
+  Same shape as A's Studio numbers (server contact 0.008–0.016 s before the release, ~5-stud snap). The new prediction = the server's pass
+  (gap < 1e-9 with error 0).
+- **Rows (`tests/LateReceivePredict.spec`, 5):** (1) the trial at 0.05 / 0.065 s: late fire sent at releaseT, client tau == server tau
+  exactly, tau later than last.t, predicted pass = server pass, the old point > 0.5 stud off; (2) class F: 30 / 60 / 144 fps × 3 frame phases
+  × 3 release delays → the same tau (the grid decides); (2b) fallback: far root and grace 0 → `lastInsideT`, found false; (3) the moved code
+  is bit-identical to the old `bodySweepBack` (verbatim copy in the row) over 101 taus for a walking body, no history and a teleport
+  (R-051), same contact; (4) wiring: send decision on last.t, prediction from `lateReceivePredictAt`, fallback line, server uses the shared
+  scan, no `bodySweepBack` left. T-133's `PlayerAssist.spec` (9) green unchanged.
+- **Mutations (each run, restored):** `lateReceivePredictAt` returns `lastInsideT` → rows 1 + 2 red; client tolerance 0 (A-125's rejected
+  variant) → rows 1 + 2 red; `fireReceive(…, last.t)` → row 4 red.
+- **Sim hash:** unchanged by construction: no function MatchSim / the bots call changed (the new functions are only called from
+  TouchService and ActionController; `grep lateReceive` in MatchSim / Bot*: none; bots get grace 0 anyway). No sweep run.
+- **Owed (lane A, next Studio batch):** A's T-133 trial again (human at (−20, 3, 0) in stance, release ~0.05 / 0.065 s after the box) at
+  lag 0 and 0.1 → `Reconcile Receive` correction ≤ 0.5 stud on every accepted late receive; no "no tolerant contact" line at lag 0.
+- **Notes for Architect:** the reconcile line will still say **"(another touch won)"** for a late receive: `BallRenderer:Predict` stores
+  the prediction time (tau) as `pending.clientTime`, the server echoes `requestTime` = releaseT, so `isOurAnswer` is false. It's only the
+  label (the correction is computed the same way either way); fixing it means passing the request time into Predict separately. Say if you
+  want it (≤ 15 min, lane C) — otherwise A should read the correction number, not the label.
+- **Next (C):** the A-124 seam slice → R-168 → the gate.

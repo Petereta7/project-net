@@ -897,7 +897,18 @@ local function releaseReceive()
 		else nil
 	if last and lateAt then
 		print(string.format("[NET] Receive late grace: release %.3f s after the box", releaseT - last.t))
-		fireReceive(root, charge, lateAt, nil, last.t)
+		-- R-169 (A-125): the send decision above is unchanged; the prediction starts at the contact the server finds
+		-- (same scan, box, Net.HitTolerance), not at the frame-dependent box exit.
+		local drawnPath = last.traj
+		local predictAt, found = last.t, false
+		if drawnPath then
+			predictAt, found =
+				TouchMath.lateReceivePredictAt(drawnPath, last.t, releaseT, root.CFrame, hitboxMult())
+		end
+		if not found then
+			print("[NET] Receive late grace: no tolerant contact, predicting at the box exit")
+		end
+		fireReceive(root, charge, lateAt, nil, predictAt)
 		return
 	end
 	-- T-021: not in the box yet -> arm. A ball that has already passed never enters again, so that is still a whiff

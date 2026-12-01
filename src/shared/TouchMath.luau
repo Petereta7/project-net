@@ -1598,6 +1598,71 @@ function TouchMath.lateContactTime(
 	return nil
 end
 
+-- R-169 (A-125): the late-receive hit test at `tau`, shared by the server (TouchService.receive) and the client's
+-- prediction point: the server sweep at tau (serverSweepSegment), with the body's motion taken out when `roots` gives
+-- the history roots (rootFrom, rootTo at serverSweepTimes(traj, tau), rootAt at the request's t; serverBodySweep, so
+-- any nil = the world segment), against the receive box of `root` x `hitboxMult` + Net.HitTolerance. `roots` = nil:
+-- no body motion known (the client: the root as it has it at the release).
+export type RootsAt = (number) -> (Vector3?, Vector3?, Vector3?)
+
+function TouchMath.lateReceiveHits(
+	traj: Trajectory.Trajectory,
+	tau: number,
+	root: CFrame,
+	hitboxMult: number,
+	roots: RootsAt?
+): boolean
+	local a, b
+	if roots then
+		a, b = TouchMath.serverBodySweep(traj, tau, roots(tau))
+	else
+		a, b = TouchMath.serverSweepSegment(traj, tau)
+	end
+	return TouchMath.receiveSweepHit(a, b, root, hitboxMult, Config.Net.HitTolerance)
+end
+
+-- R-169 (A-125): the late receive's contact time for a request at `t`: lateContactTime on lateReceiveHits (the same
+-- grid, box, tolerance and floor rule on both sides), or nil.
+function TouchMath.lateReceiveContact(
+	traj: Trajectory.Trajectory,
+	t: number,
+	floor: number,
+	grace: number,
+	root: CFrame,
+	hitboxMult: number,
+	roots: RootsAt?
+): number?
+	return TouchMath.lateContactTime(t, floor, grace, function(tau: number): boolean
+		return TouchMath.lateReceiveHits(traj, tau, root, hitboxMult, roots)
+	end)
+end
+
+-- R-169 (A-125), client: where a late receive's prediction starts. The send decision is unchanged (lateReceiveFire on
+-- `lastInsideT`); only the prediction point moves to the contact the server will find: lateReceiveContact on the drawn
+-- path `traj` at `releaseT`, floor max(traj.t0, releaseT - Net.MaxRewind), the player's grace, the root at the release.
+-- Returns (time, found): found = false when the drawn path gives no tolerant contact (drawn and server paths disagree),
+-- then the time is `lastInsideT` (the box exit, the old prediction point).
+function TouchMath.lateReceivePredictAt(
+	traj: Trajectory.Trajectory,
+	lastInsideT: number,
+	releaseT: number,
+	root: CFrame,
+	hitboxMult: number
+): (number, boolean)
+	local tau = TouchMath.lateReceiveContact(
+		traj,
+		releaseT,
+		math.max(traj.t0, releaseT - Config.Net.MaxRewind),
+		TouchMath.receiveLateGrace(false),
+		root,
+		hitboxMult
+	)
+	if tau then
+		return tau, true
+	end
+	return lastInsideT, false
+end
+
 -- T-048 serve (GDD 3.10) --------------------------------------------------------------------------------------------
 -- The held ball is cosmetic until the toss, which starts at serveHoldPoint. The floater toss goes straight up
 -- Serve.FloaterTossHeight with the Toss ball feel; the floater is hit inside a sphere on the punching hand (serveHand, T-080) and
