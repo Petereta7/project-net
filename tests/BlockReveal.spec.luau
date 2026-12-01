@@ -1,8 +1,9 @@
 --!strict
 -- R-062: BlockReveal, how a client draws a server-resolved block (the spike it stopped is in the Block payload).
 -- Geometry = BlockResolve.spec: net plane X = 0, the hitter on side A (X < 0), a blocker mid-jump on side B at root
--- (1, 8, 0) facing -X. The spike flies +60 studs/s in X at y 11.5 from X = -3.35 and enters the box 0.04 s after
--- contact (entry X = -0.95). The server resolves it at contact + 0.066 (bot rewind); the payload reaches the client
+-- (1, ROOT_Y, 0) facing -X, ROOT_Y derived so the box top is at 12.7 (T-127: 9.1). The spike flies +60 studs/s in X
+-- at y 11.5 (below the wipe band: a normal block, sent back) from X = -3.35 and enters the box 0.04 s after contact
+-- (entry X = -0.95). The server resolves it at contact + 0.066 (bot rewind); the payload reaches the client
 -- ~0.05 s later, so the reveal starts at contact + 0.116.
 
 local BlockReveal = require("../src/shared/BlockReveal")
@@ -20,14 +21,18 @@ local START_X = ENTRY_X - SPEED * LEAD
 local ARRIVE = T0 + 0.116
 local NET_X = 0
 local DURATION = Config.Ball.ResolvedBlockBlend
+local ROOT_Y = 12.7 - Config.Block.BoxUp - Config.Block.Height / 2
 
 local function spike(): Trajectory.Trajectory
 	return Trajectory.new(Vector3.new(START_X, 11.5, 0), Vector3.new(SPEED, 0, 0), T0, nil, 1e-3, 0)
 end
 
 local function block(): Trajectory.Trajectory
-	local p = Vector3.new(1, 8, 0)
-	return TouchMath.buildBlock(spike(), T0 + LEAD, CFrame.lookAt(p, p - Vector3.xAxis), 1, 1, "Spike")
+	local p = Vector3.new(1, ROOT_Y, 0)
+	local traj, wipe =
+		TouchMath.buildBlock(spike(), T0 + LEAD, CFrame.lookAt(p, p - Vector3.xAxis), 1, 1, "Spike")
+	assert(not wipe, "geometry: the spike must meet the hands below the wipe band (a normal block)")
+	return traj
 end
 
 local function payload(): { [string]: any }

@@ -84,6 +84,11 @@
   text here with "apply tuning". Nobody else gets the tools (a friend firing the remote is refused, `owner_only`). Before publishing, a quick
   Studio check: Play Solo → Owner menu → Tools → Hitbox Editor opens; drag a box; it still works as before.
 
+- (Coder C, T-127, Nov 30 night) **Block hitbox applied — republish.** Your Hitbox Editor export (Block BoxUp 0.2, Height 6.8, Width 5.8)
+  is now the default: the block box runs from about the shins to above the head, 5.8 wide, for players and bots. In the bot sims the bigger
+  box touches ~22 % of spikes (was ~13 %) and the kill rate drops 55 → 47 %. After you pull and Rojo syncs: Play Solo → check the box in
+  the Hitbox Editor → publish.
+
 ## Feel-test notes (human → Architect)
 <!-- After playing SPIKED and our build side by side, write things like:
      "Spike feels too slow — SPIKED spikes cross the court in about 0.4s"

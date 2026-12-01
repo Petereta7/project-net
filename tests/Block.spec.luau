@@ -1,6 +1,7 @@
 --!strict
--- T-023 Block (+ wipe): pure geometry and launch velocities from TouchMath. Real Config: Block box 4.6 x 3 x 1.2 at
--- root + up 3.2 + facing 0.6, ReflectSpeedMultiplier 0.6, DownAngle 30, WipeCarry 0.8, WipeLift 0.25, wipe band 1.
+-- T-023 Block (+ wipe): pure geometry and launch velocities from TouchMath. Real Config: Block box Width x Height x
+-- Depth at root + up BoxUp + facing BoxForward (T-127: 5.8 x 6.8 x 1.2, up 0.2, facing 0.6), ReflectSpeedMultiplier 0.6,
+-- DownAngle 30, WipeCarry 0.8, WipeLift 0.25, wipe band 1. Contact heights are derived from the box, not pinned.
 
 local BallSim = require("../src/shared/BallSim")
 local Config = require("../src/shared/Config")
@@ -13,9 +14,12 @@ local T0 = 1000
 local V_IN = Vector3.new(-100, -30, 0)
 -- Blocker on side A (X < 0), 1 stud from the net, root at y 5 (mid-jump), facing +X (toward the net).
 local ROOT_A = CFrame.lookAt(Vector3.new(-1, 5, 0), Vector3.new(0, 5, 0))
--- Box centre y = 5 + 3.2 = 8.2, top = 9.7, wipe band = y >= 8.7.
-local LOW_CONTACT = Vector3.new(-0.4, 7.6, 0)
-local TOP_CONTACT = Vector3.new(-0.4, 9.3, 0)
+-- Box centre y = 5 + BoxUp, top = centre + Height / 2, wipe band = y >= top - WipeBandHeight (T-127: 5.2 / 8.6 / 7.6).
+-- LOW sits 1.1 below the band (inside the box), TOP 0.4 under the top (inside the band); x -0.4 = the box centre.
+local BOX_TOP_Y = 5 + Config.Block.BoxUp + Config.Block.Height / 2
+local BAND_Y = BOX_TOP_Y - Config.Spike.WipeBandHeight
+local LOW_CONTACT = Vector3.new(-0.4, BAND_Y - 1.1, 0)
+local TOP_CONTACT = Vector3.new(-0.4, BOX_TOP_Y - 0.4, 0)
 
 -- A straight (drag-free) incoming path with velocity exactly V_IN at T0 (so velocityAt(T0) = V_IN).
 local function incoming(contact: Vector3): Trajectory.Trajectory
@@ -116,18 +120,22 @@ return function(test)
 	test(
 		"block sweep: a spike through the hands hits (with ball radius), one passing above misses",
 		function()
+			-- T-127: y 9 -> 7 stays under the top (+ radius) where it reaches the front face (x 0.95: y 8.32).
+			expect.truthy(BOX_TOP_Y + 0.75 > 8.4, "the through path's height is still inside the box")
 			local through =
 				TouchMath.blockSweepFraction(Vector3.new(3, 9, 0), Vector3.new(-3, 7, 0), ROOT_A, 1, 0)
 			expect.truthy(through ~= nil, "through the box")
 			local frac = through :: number
 			-- Box front face (toward the net) at x = -0.4 + 0.6 = 0.2 (depth 1.2), + ball radius 0.75 -> enters at x 0.95.
 			expect.near(3 + -6 * frac, 0.95, 1e-4, "enters one radius before the front face")
-			local above =
-				TouchMath.blockSweepFraction(Vector3.new(3, 11.5, 0), Vector3.new(-3, 10.5, 0), ROOT_A, 1, 0)
+			-- Above: from top + 1.8 down to top + 0.8 over x 3 -> -3. Over the inflated box (x -1.75 .. 1.15) it stays
+			-- above top + 1.0 > top + 0.75 (miss); with tolerance 1 (x -2.75 .. 1.95) it dips to top + 1.625 < top + 1.75.
+			local aboveFrom, aboveTo = Vector3.new(3, BOX_TOP_Y + 1.8, 0), Vector3.new(-3, BOX_TOP_Y + 0.8, 0)
+			local above = TouchMath.blockSweepFraction(aboveFrom, aboveTo, ROOT_A, 1, 0)
 			expect.equal(above, nil, "above the hands")
 			expect.truthy(
-				TouchMath.blockSweepHit(Vector3.new(3, 11.5, 0), Vector3.new(-3, 10.5, 0), ROOT_A, 1, 1.0),
-				"server tolerance 1 reaches it (top 9.7 + 0.75 + 1 = 11.45)"
+				TouchMath.blockSweepHit(aboveFrom, aboveTo, ROOT_A, 1, 1.0),
+				`server tolerance 1 reaches it (top {BOX_TOP_Y} + 0.75 + 1)`
 			)
 		end
 	)
@@ -151,7 +159,12 @@ return function(test)
 
 		local contact = Vector3.new(-2, 12, 0)
 		local old = Trajectory.new(contact, Vector3.new(0, 0, 0), T0, nil, 80, 0)
-		local top = TouchMath.blockTopY(CFrame.lookAt(Vector3.new(1, 8, 0), Vector3.new(0, 8, 0)), 1)
+		-- A side B blocker whose hands top out 0.8 above netClear - BlockerClearance (so its clearance beats the net's);
+		-- the root height is derived from the box (T-127: top 12.7 -> root y 9.1).
+		local wantTop = netClear - Config.Feint.BlockerClearance + 0.8
+		local rootY = wantTop - Config.Block.BoxUp - Config.Block.Height / 2
+		local top = TouchMath.blockTopY(CFrame.lookAt(Vector3.new(1, rootY, 0), Vector3.new(0, rootY, 0)), 1)
+		expect.near(top, wantTop, 1e-4, "blocker top")
 		local traj = TouchMath.buildFeint(old, T0, Vector3.xAxis, Vector3.xAxis, { top })
 		local tc = Trajectory.planeCrossTime(traj, "X", 0) :: number
 		expect.truthy(

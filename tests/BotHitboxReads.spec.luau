@@ -56,10 +56,12 @@ return function(test: (string, () -> ()) -> ())
 		local gap0 = math.abs(BotBrain.blockSpots(spot, true)[2].Z - spot.Z)
 		Tune.withOverrides({ ["Block.Width"] = Config.Block.Width + 2 }, function()
 			expect.near(BotBrain.blockHalfSpan() - half0, 1, 1e-9, "half span +W/2")
+			-- blockSpots returns Vector3s (float32 components, Z ~ 12 here: ULP ~1e-6), so 1e-9 only held by luck
+			-- of the old 4.6 width (T-127: 5.8 leaves 4.5e-8); 1e-5 still rejects any wrong share of the +2.
 			expect.near(
 				math.abs(BotBrain.blockSpots(spot, true)[2].Z - spot.Z) - gap0,
 				2,
-				1e-9,
+				1e-5,
 				"double-block gap +W"
 			)
 		end)

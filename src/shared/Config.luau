@@ -252,10 +252,10 @@ local Config = {
 
 	Block = {
 		-- T-023 block hitbox: yaw-only box above the head (hands raised), see TouchMath.blockBox.
-		Width = 4.6, -- T-023 TUNE (GDD 3.7 said 4), studs, sideways (box local X)
-		Height = 3, -- GDD 3.7, studs (box local Y)
+		Width = 5.8, -- T-127 human Hitbox Editor export (was 4.6; GDD 3.7 said 4), studs, sideways (box local X)
+		Height = 6.8, -- T-127 human Hitbox Editor export (was 3, GDD 3.7), studs (box local Y)
 		Depth = 1.2, -- T-023 TUNE, studs, along the facing (box local Z)
-		BoxUp = 3.2, -- T-023 TUNE, studs, box centre = root part + up x this ...
+		BoxUp = 0.2, -- T-127 human Hitbox Editor export (was 3.2; box spans root -3.2 .. +3.6), studs, box centre = root part + up x this ...
 		BoxForward = 0.6, -- T-023 TUNE, studs, ... + horizontal facing x this
 		BoxSide = 0, -- T-111 TUNE, studs, ... + the box's right x this (rolled with a lean, T-109)
 		Shape = 0, -- T-111 part 1b TUNE (discrete): hit shape, 0 = Box (the BoxSize box), 1 = Sphere (Radius around the box centre; TouchMath.hitShape); a lean rolls the Box, a Sphere has no orientation (its centre still follows the rolled offsets)
@@ -366,7 +366,7 @@ local Config = {
 			-- T-068 practice dummies (key 4 while practice is enabled): 1 blocker at the net (anchored in the air, its block
 			-- box over the net top) + 5 receivers standing on side B, all facing the net (-X).
 			DummyBlockerX = 1.5, -- T-068 TUNE, studs: blocker root X (within Block.MaxNetDistance)
-			DummyBlockerRootY = 9, -- T-068 TUNE, studs: blocker root height (box 10.7..13.7 over the 10.4 net top)
+			DummyBlockerRootY = 9, -- T-068 TUNE, studs: blocker root height (T-127 box: 5.8..12.6, top 2.2 over the 10.4 net top; was 10.7..13.7)
 			DummyReceiverPairs = { -- T-068 TUNE, studs: receiver roots at (X, +Z) and (X, -Z) on side B ...
 				{ X = 16, Z = 17 },
 				{ X = 34, Z = 10 },

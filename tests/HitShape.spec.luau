@@ -132,7 +132,10 @@ return function(test)
 					Config.Receive.BoxSize.Length
 				),
 				Set = math.max(Config.Set.BoxSize.Width, Config.Set.BoxSize.Height, Config.Set.BoxSize.Depth),
-				Block = math.max(Config.Block.Width, Config.Block.Height, Config.Block.Depth),
+				-- T-127: the human's export changed only the Block box (Width 5.8, Height 6.8, BoxUp 0.2), not
+				-- Block.Radius, so the Sphere keeps the carry-over of the pre-T-127 box (4.6 x 3 x 1.2: largest 4.6 -> 2.3).
+				-- Re-pin here if the human (or the Architect) moves Block.Radius onto the new box.
+				Block = math.max(4.6, 3, 1.2),
 				Dive = math.max(
 					Config.Dive.BoxSize.Width,
 					Config.Dive.BoxSize.Height,

@@ -66,12 +66,16 @@ return function(test)
 	test(
 		"band: |z| 4.4 is outside the upright box and inside the box leaned toward it (ball radius counted)",
 		function()
-			-- at the box centre's height in front of the blocker; the leaned box rolls toward the blocker's right (+Z for +X)
+			-- on the reach line 2 above the root in front of the blocker (BlockLean.spec's reach row); the leaned box rolls
+			-- toward the blocker's right (+Z for +X). T-127: was the box centre's height, root + 3.2 under the old box;
+			-- the 6.8-tall box is centred at root + 0.2, where a roll about the root widens the box either way (a
+			-- wrong-side lean beat upright there), so the side only matters above the root: at z 4.4 the toward-lean
+			-- covers the line from about 1 to 2.75 above the root, and 2 sits inside it.
 			local root = Vector3.new(LeanPlan.BLOCKER.x, 7, LeanPlan.BLOCKER.z)
 			local centre = TouchMath.blockBox(CFrame.lookAt(root, root + Vector3.xAxis), 1, 0).Position
 			local r = BallSim.radius()
 			for _, z in { LeanPlan.BAND_Z, -LeanPlan.BAND_Z } do
-				local c = Vector3.new(centre.X, centre.Y, z)
+				local c = Vector3.new(centre.X, root.Y + 2, z)
 				local up = BotDriver.boxMargin(root, Vector3.xAxis, 0, c, 1)
 				local toward = BotDriver.boxMargin(root, Vector3.xAxis, math.sign(z), c, 1)
 				local away = BotDriver.boxMargin(root, Vector3.xAxis, -math.sign(z), c, 1)

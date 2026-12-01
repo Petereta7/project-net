@@ -341,7 +341,12 @@ return function(test)
 			local right = BotBrain.netFacing(BotBrain.sideSign("B")):Cross(Vector3.yAxis)
 			local compared = 0
 			for _, flag in { 0, 1 } do
-				for _, dz in { 0, 6, 14 } do
+				-- T-127: dz 10 (was 14). Under the 6.8-tall box (top 3.6 over the root, was 4.7) the block goes up earlier
+				-- (take-off 0.65 s, was 0.71), so at dz >= 11 the search's bot 13 is reach-bound: its root is the farthest
+				-- it can reach by take-off whatever BoxSide is, so the box centre moves instead (a different spot, not this
+				-- row's subject). dz 10 is the farthest still off that edge, and in mode 0 it takes the pair spot (Z 20.1, not
+				-- the pin's 25.9), so both kinds of part-7 spot are still compared.
+				for _, dz in { 0, 6, 10 } do
 					Tune.set("Bot.PartialBlock", flag)
 					local base = blocks(BotBrain.assign(pinWorld(traj, dz, false), "B", none))
 					local shifted = Tune.withOverrides({ ["Block.BoxSide"] = 0.5 }, function()

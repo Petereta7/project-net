@@ -3,8 +3,9 @@
 -- (HistoryStamp.parse / leanAt), a bot's on its body (TouchMath.historyLean); server-resolved blocks (BlockResolve,
 -- Blocker.leanAt) and the feint clearance (TouchMath.blockTopY with the side) read it at the rewound time.
 -- Geometry (real Config, as BlockResolve.spec): a blocker on side B mid-jump at root (1, 8, 0) facing -X; its right
--- (facing x up) is -Z. A spike flies straight +X at 60 studs/s, 3.4 above the root and 4.4 to the blocker's right
--- (z = -4.4): only the box leaned right (D, +1) reaches it (BlockLean.spec's reach row).
+-- (facing x up) is -Z. A spike flies straight +X at 60 studs/s, 2 above the root and 4.4 to the blocker's right
+-- (z = -4.4): only the box leaned right (D, +1) reaches it (BlockLean.spec's reach row; T-127: was 3.4 above under
+-- the old 3-tall box at root + up 3.2, which the 6.8-tall box at root + up 0.2 leaned no longer reaches that high out).
 
 local fs = require("@lune/fs")
 
@@ -25,9 +26,10 @@ local STEP = Config.Net.HitSweepTime
 local ROOT = CFrame.lookAt(Vector3.new(1, 8, 0), Vector3.new(0, 8, 0))
 local SPEED = 60
 local START_X = -3.4 -- the ball reaches the leaned box ~0.04 s after contact
+local UP = 2 -- the ball line above the root (BlockLean.spec's reach row)
 
 local function spike(): Trajectory.Trajectory
-	return Trajectory.new(Vector3.new(START_X, 8 + 3.4, -4.4), Vector3.new(SPEED, 0, 0), T0, nil, 1e-3, 0)
+	return Trajectory.new(Vector3.new(START_X, 8 + UP, -4.4), Vector3.new(SPEED, 0, 0), T0, nil, 1e-3, 0)
 end
 
 -- A human's stamped history: reports every frame over [T0 - 0.3, T0 + LAG] at the fixed root, each offered at its own

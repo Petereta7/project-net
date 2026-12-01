@@ -1,6 +1,7 @@
 --!strict
 -- T-111 part 1 item 2: HitboxEdit's face / move drags, checked against TouchMath's own boxes (the hit test's shape).
 
+local Config = require("../src/shared/Config")
 local HitboxEdit = require("../src/shared/HitboxEdit")
 local HitboxEditorModel = require("../src/shared/HitboxEditorModel")
 local TouchMath = require("../src/shared/TouchMath")
@@ -210,11 +211,19 @@ return function(test)
 				end
 			end
 		end
-		-- Block BoxUp 3.2: the top face can rise until BoxUp hits 10 (d = 13.6), well before the 40 height cap.
+		-- Block BoxUp (T-127: 0.2): the top face rises d while the centre rises d / 2, until BoxUp hits its max 10
+		-- (d = 2 x (10 - BoxUp), T-127: 19.6), before the 40 height cap (Height + d, T-127: 26.4).
+		local upMax = (HitboxEditorModel.entry("Block.BoxUp") :: any).max
+		local heightMax = (HitboxEditorModel.entry("Block.Height") :: any).max
+		local wantD = 2 * (upMax - Config.Block.BoxUp)
+		expect.truthy(
+			Config.Block.Height + wantD < heightMax,
+			"the offset range is the limit, not the size cap"
+		)
 		local up = HitboxEdit.faceDrag(HitboxEdit.read("Block"), "Y", 1, 100)
-		expect.equal(up.delta, 13.6, "limited by the offset range")
-		expect.equal(up.box.values["Block.BoxUp"], 10, "BoxUp at its max")
-		expect.equal(up.box.values["Block.Height"], 16.6, "height 3 + 13.6")
+		expect.near(up.delta, wantD, 1e-9, "limited by the offset range")
+		expect.equal(up.box.values["Block.BoxUp"], upMax, "BoxUp at its max")
+		expect.near(up.box.values["Block.Height"], Config.Block.Height + wantD, 1e-9, "height + d")
 		-- shrinking: Block depth 1.2 -> the smallest size on the 0.1 grid above the 0.05 floor
 		local thin = HitboxEdit.faceDrag(HitboxEdit.read("Block"), "Z", 1, -5)
 		expect.equal(thin.box.values["Block.Depth"], 0.1, "depth floor")

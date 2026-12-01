@@ -677,7 +677,10 @@ return function(test)
 		expect.equal(a.spot, b.spot)
 		expect.equal(BotBrain.blockPlanWindow({}, 1), nil)
 
-		local set, tc = windowSet(Vector3.new(-16, 10, 10), Vector3.new(-2, STAND, -2), 16.5)
+		-- T-127: the set comes down at X -4 and is read at 17.5 high (was X -2, 16.5): under the 6.8-tall block box
+		-- (was 3) the old contact (5.3 studs off the net) gave read crossings spanning only 5.96 studs; from 7.1 off the
+		-- net at 17.5 they span 7.15, so the band is still taller than the box and centring on it is the point.
+		local set, tc = windowSet(Vector3.new(-16, 10, 10), Vector3.new(-4, STAND, -2), 17.5)
 		local window = BotBrain.blockWindow(set, tc, 0.9, -1, 0, 10)
 		local depths = #Config.Bot.BlockReadDepths
 		local contacts = 2 * math.floor(Config.Bot.BlockWindow / Config.Bot.BlockWindowStep + 1e-6) + 1

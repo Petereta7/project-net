@@ -297,7 +297,9 @@ return function(test)
 	end)
 
 	test("the rules cap: a cap of 1 -> one block, the bot past the cap re-bids a dig", function()
-		local fz = { 0, 8, 12 }
+		-- T-127: { 0, 10, 14 } (was { 0, 8, 12 }): with the 5.8-wide block box the pin blocker at Z 12 takes so much of
+		-- the line that the middle at Z 8 adds ~0.085 < MinBlockValue even at share 1; at Z 10 / 14 it adds ~0.12.
+		local fz = { 0, 10, 14 }
 		-- At share 1 both shadows here are worth the jump (at 0.42 only one is), so the cap is what decides.
 		local two = Tune.withOverrides({ ["Bot.BlockStopShare"] = 1 }, scene, world(1, fz), 2)
 		expect.equal(#two.picks, 2, "two go up under the cap of 2")
@@ -353,7 +355,9 @@ return function(test)
 	end)
 
 	test("a human front-row player is never given a block; bots fill around its lanes", function()
-		local s = scene(world(1, { 0, 8, 12 }, 13))
+		-- T-127: { 0, 10, 14 } (was { 0, 8, 12 }): under the 5.8-wide box the middle at Z 8 beside the human at Z 12
+		-- reaches only lanes worth ~0.17 x BlockStopShare < MinBlockValue, so no bot went up; from Z 10 it takes ~0.29.
+		local s = scene(world(1, { 0, 10, 14 }, 13))
 		expect.equal(upIds(s)[13], nil)
 		local claims = TeamIntent.claims(s.board)
 		local h = claims[13]

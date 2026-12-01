@@ -1,7 +1,8 @@
 --!strict
 -- T-109 part 1 (GDD 3.7 "Block glide + lean"): holding A / D while blocking rolls the whole block box Block.LeanAngle
 -- (25) degrees about the root's facing axis, instantly; the deflection is unchanged. Pure TouchMath rows + a source row
--- on TouchService's Block path. Real Config: box 4.6 x 3 x 1.2 at root + up 3.2 + facing 0.6, ball radius 0.75.
+-- on TouchService's Block path. Real Config (T-127): box 5.8 x 6.8 x 1.2 at root + up 0.2 + facing 0.6 (it spans
+-- root -3.2 ... +3.6), ball radius 0.75.
 
 local fs = require("@lune/fs")
 
@@ -83,18 +84,19 @@ return function(test)
 					end
 				end
 			end
-			-- Pinned numbers (lean +1): the right top corner reaches 4.07 studs right at 3.29 above the root.
+			-- Pinned numbers (lean +1, T-127 box): the right top corner (2.9, 3.6 above the root upright) reaches
+			-- 2.9 cos 25 + 3.6 sin 25 = 4.15 studs right at 3.6 cos 25 - 2.9 sin 25 = 2.04 above the root.
 			local top = box:PointToWorldSpace(Vector3.new(lean * size.X / 2, size.Y / 2, 0)) - ROOT.Position
-			expect.near(top:Dot(RIGHT), lean * 4.0702, 1e-3, `lean {lean}: top-side corner reach`)
-			expect.near(top.Y, 3.2877, 1e-3, `lean {lean}: top-side corner height`)
+			expect.near(top:Dot(RIGHT), lean * 4.1497, 1e-3, `lean {lean}: top-side corner reach`)
+			expect.near(top.Y, 2.0371, 1e-3, `lean {lean}: top-side corner height`)
 		end
 		-- Mirror: the two leans are reflections of each other across the facing / up plane.
 		local l, r = TouchMath.blockBox(ROOT, 1, -1), TouchMath.blockBox(ROOT, 1, 1)
 		expect.vecNear(l.Position, r.Position * Vector3.new(1, 1, -1), 1e-6, "mirror centre")
-		-- blockTopY of a leaned box = its highest corner (5 + 5.23).
+		-- blockTopY of a leaned box = its highest corner, the far top one (5 + 3.6 cos 25 + 2.9 sin 25 = 5 + 4.49).
 		expect.near(
 			TouchMath.blockTopY(ROOT, 1, 1),
-			5 + 4.7 * math.cos(a) + 2.3 * math.sin(a),
+			5 + (b.BoxUp + b.Height / 2) * math.cos(a) + b.Width / 2 * math.sin(a),
 			1e-5,
 			"leaned top y"
 		)
@@ -103,20 +105,26 @@ return function(test)
 	test(
 		"reach: the top-side ball only the leaned box touches; the far low edge only the upright box touches",
 		function()
-			-- Ball radius 0.75 inflates the box to 3.05 x 2.25 half-extents (box-shaped, Net tolerance 0 here).
-			expect.equal(crosses(4.4, 3.4, nil), false, "upright misses 4.4 right")
-			expect.truthy(crosses(4.4, 3.4, 1), "lean right reaches 4.4 right at 3.4 up")
-			expect.equal(crosses(4.4, 3.4, -1), false, "lean left doesn't")
-			expect.truthy(crosses(-4.4, 3.4, -1), "lean left reaches 4.4 left (mirror)")
-			expect.equal(crosses(-4.4, 3.4, nil), false, "upright misses 4.4 left")
-			expect.truthy(crosses(-2.8, 1.0, nil), "upright touches the low far edge")
-			expect.equal(crosses(-2.8, 1.0, 1), false, "lean right: the far low edge is gone")
-			expect.equal(crosses(2.8, 1.0, -1), false, "lean left: mirror")
+			-- Ball radius 0.75 inflates the box to 3.65 x 4.15 half-extents (box-shaped, Net tolerance 0 here), centre
+			-- 0.2 above the root. T-127: the reach line is 2 above the root (was 3.4 under the old box at up 3.2): in
+			-- the box leaned right it sits at local (3.14, 3.67), inside by 0.51 / 0.68; leaned left at local x 4.83.
+			-- The far low edge (3 to the other side, 3.5 below the root): upright inside by 0.65 / 0.45, the leaned
+			-- box lifts that corner, 0.49 below its inflated bottom.
+			expect.equal(crosses(4.4, 2.0, nil), false, "upright misses 4.4 right")
+			expect.truthy(crosses(4.4, 2.0, 1), "lean right reaches 4.4 right at 2 up")
+			expect.equal(crosses(4.4, 2.0, -1), false, "lean left doesn't")
+			expect.truthy(crosses(-4.4, 2.0, -1), "lean left reaches 4.4 left (mirror)")
+			expect.equal(crosses(-4.4, 2.0, nil), false, "upright misses 4.4 left")
+			expect.truthy(crosses(-3.0, -3.5, nil), "upright touches the low far edge")
+			expect.truthy(crosses(3.0, -3.5, nil), "upright touches the low far edge (mirror)")
+			expect.equal(crosses(-3.0, -3.5, 1), false, "lean right: the far low edge is gone")
+			expect.equal(crosses(3.0, -3.5, -1), false, "lean left: mirror")
 			-- Zone still scales the leaned box.
 			expect.truthy(
+				-- T-127: 5.2 right at 2 up = leaned local x 3.87: outside 3.65, inside the Zone's 2.9 x 1.15 + 0.75 = 4.09
 				TouchMath.blockSweepFraction(
-					Vector3.new(3, 5 + 3.4, 5.1),
-					Vector3.new(-4, 5 + 3.4, 5.1),
+					Vector3.new(3, 5 + 2.0, 5.2),
+					Vector3.new(-4, 5 + 2.0, 5.2),
 					ROOT,
 					1.15,
 					0,
@@ -124,14 +132,14 @@ return function(test)
 				) ~= nil,
 				"Zone x1.15 leaned reaches further"
 			)
-			expect.equal(crosses(5.1, 3.4, 1), false, "without Zone it doesn't")
+			expect.equal(crosses(5.2, 2.0, 1), false, "without Zone it doesn't")
 		end
 	)
 
 	test("deflection: identical with and without the lean (buildBlock never reads it)", function()
 		local vIn = Vector3.new(-100, -30, 6)
 		for _, contact in
-			{ Vector3.new(-0.4, 8.4, 4.0), Vector3.new(-0.4, 9.3, 0), Vector3.new(-0.4, 7.6, -1) }
+			{ Vector3.new(-0.4, 7.0, 4.4), Vector3.new(-0.4, 8.4, 0), Vector3.new(-0.4, 6.6, -1) }
 		do
 			for _, kind in { "Spike", "Receive" } do
 				local old = Trajectory.new(contact, vIn, T0, nil, 80, 0)
@@ -145,7 +153,7 @@ return function(test)
 				expect.vecNear(upright.p0, contact, 1e-9, "contact")
 			end
 		end
-		expect.truthy(crosses(4.0, 3.4, 1) and not crosses(4.0, 3.4, nil), "first contact: lean-only touch")
+		expect.truthy(crosses(4.4, 2.0, 1) and not crosses(4.4, 2.0, nil), "first contact: lean-only touch")
 		-- Source rows (the mutation guard): buildBlock's body and TouchService's buildBlock call never see the lean.
 		local tm = string.gsub(fs.readFile("src/shared/TouchMath.luau"), string.char(13), "")
 		local body = string.match(tm, "function TouchMath%.buildBlock%((.-)\nend\n")

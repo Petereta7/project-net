@@ -325,19 +325,25 @@ return function(test)
 	test("drift row: a 3-stud drift after take-off; the glide meets it, a locked block misses", function()
 		for _, side in { -1, 1 } do
 			for _, sign in { -1, 1 } do
-				-- 3 studs: the crossing ends inside the gliding box and outside the locked one (the locked box's edge
-				-- is 2.3 studs out, so with the ball's radius it still grazes by 0.05 stud)
+				-- 3 studs: the crossing ends inside the gliding box and outside the locked one (T-127: the locked box's
+				-- edge is Block.Width / 2 = 2.9 studs out, so with the ball's radius it still grazes by 0.65 stud)
 				local mOn, dx, vmax = driftRun(side, 3 * sign, true)
 				local mOff = driftRun(side, 3 * sign, false)
 				expect.truthy(mOn >= 0, `side {side} drift {3 * sign}: inside the gliding box ({mOn})`)
 				expect.truthy(mOff < 0, `side {side} drift {3 * sign}: outside the locked box ({mOff})`)
 				expect.near(dx, 0, 1e-12, "never toward the net")
 				expect.truthy(vmax <= Tune.get("Movement.WalkSpeed") + 1e-5, `air speed {vmax}`)
-				-- 3.5 studs: the glide still touches the ball (its radius counted), the locked block misses it
-				local m2 = driftRun(side, 3.5 * sign, true)
-				local m2Off = driftRun(side, 3.5 * sign, false)
-				expect.truthy(m2 >= -R, `drift {3.5 * sign}: the glide touches ({m2})`)
-				expect.truthy(m2Off < -R, `drift {3.5 * sign}: the locked block misses ({m2Off})`)
+				-- 4.5 studs (T-127, was 3.5 under the 4.6-wide box): past the locked edge + the ball's radius (3.65)
+				-- by 0.85 stud, so the locked block misses it; the glide still touches the ball (its radius counted)
+				local far = 4.5
+				expect.truthy(
+					far > Config.Block.Width / 2 + R,
+					"the far drift is past the locked edge + radius"
+				)
+				local m2 = driftRun(side, far * sign, true)
+				local m2Off = driftRun(side, far * sign, false)
+				expect.truthy(m2 >= -R, `drift {far * sign}: the glide touches ({m2})`)
+				expect.truthy(m2Off < -R, `drift {far * sign}: the locked block misses ({m2Off})`)
 			end
 		end
 		-- no drift: the glide never moves (stays square the whole flight)
@@ -534,13 +540,14 @@ return function(test)
 	test(
 		"A-077 item 2: a recorded Block touch carries the lean held at the contact (= the blocker's last logged glide side)",
 		function()
-			-- A-077 item 1: the T-104 part 1 attack choice (bb7a0293's match), so this seed keeps its leaned blocks
+			-- A-077 item 1: the T-104 part 1 attack choice (bb7a0293's match). T-127: seed 8504 (was 8500, whose 7 blocks
+			-- are all square under the 5.8 x 6.8 box: the wider box covers its drifts without a glide); 10 blocks, 4 leaned
 			local rec
 			local savedTie, savedRetry = Tune.get("Bot.RunSpeedTie"), Tune.get("Bot.RunRetryFull")
 			Tune.set("Bot.RunSpeedTie", 0.6)
 			Tune.set("Bot.RunRetryFull", 0)
 			local ok, err = pcall(function()
-				rec = MatchRecord.record({ seed = 8500, fps = 60, difficulty = 1, teamSize = 6 } :: any, 40)
+				rec = MatchRecord.record({ seed = 8504, fps = 60, difficulty = 1, teamSize = 6 } :: any, 40)
 			end)
 			Tune.set("Bot.RunSpeedTie", savedTie)
 			Tune.set("Bot.RunRetryFull", savedRetry)

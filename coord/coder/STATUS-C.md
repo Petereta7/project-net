@@ -789,3 +789,54 @@
   rojo ok; **PASS all 5 (125 s)**.
 - **Studio:** none (tooling only).
 - **Next (C):** the stopping rule (`--early-stop`, SeqTest, replay check) → T-097 part 2.
+
+### T-127 (apply the human's Block hitbox export) — DONE (Coder C)
+- **Order slip from slice 0d (carried over, as promised):** f400dcd was pushed before `check_all` re-ran on the rebased tree (A's
+  R-155 had come in); it passed straight after on the merged tree (2080 tests). This entry re-ran `check_all` after its own rebase.
+- **Applied** `coord/architect/tune/hitbox-1858.txt` with `tools/tune_apply` (the "was" values matched): **Block.BoxUp 3.2 → 0.2, Height 3 → 6.8,
+  Width 4.6 → 5.8** (Depth 1.2, BoxForward 0.6 unchanged). The block box is now centred 0.2 above the root and spans about **root −3.2 … +3.6**
+  (shins to above the head), **5.8 wide**. Config comments say where the numbers came from; the Stillpoint dummy blocker's comment (root 9)
+  now reads box 5.8 … 12.6, top 2.2 over the 10.4 net (was 10.7 … 13.7). **For the Architect:** DummyBlockerRootY is unchanged (its top
+  dropped 1.1); raise it to 10.1 if the dummy should keep the old top. `Block.Radius` (the Sphere shape) is also unchanged; HitShape.spec
+  pins the Sphere at the old 4.6 carry-over and says so.
+- **Rows re-pinned to the new box (never reverted).** Geometry rows now derive heights from Config instead of pinning numbers:
+  - Block.spec (contacts from the box top / wipe band; above-path; feint blocker root), BlockResolve / BlockReveal (root Y derived so the top
+    stays 12.7; BlockReveal asserts its spike is a normal block, not a wipe), AimCommit (the scan starts at Height / 2 − 0.5).
+  - BlockLean (corner reach 4.15 / 2.04; the reach line is now 2 above the root instead of 3.4; far low edge at 3.5 below), LeanHistory /
+    PartialBlock (same reach line), BlockGlide (locked edge 2.9: the far drift is 4.5 instead of 3.5; seed 8504 instead of 8500 for the leaned-touch row,
+    because 8500's 7 blocks are now all square), HitboxEdit (the offset limit derived: d = 2 × (10 − BoxUp) = 19.6).
+  - Bot-scene test inputs only (no bot code touched): BlockBoard (front row Z { 0, 10, 14 }, was { 0, 8, 12 }: the 5.8 box made the middle's
+    added share < MinBlockValue), LeanPlan (dz 10, was 14: the earlier take-off makes dz ≥ 11 reach-bound), TeamDefence (set read at X −4 /
+    17.5 so the band is still taller than the box), VisibleStateGuard (MinBlockValue override 0.25, was 0.807: at 0.807 neither scene blocked any more),
+    MatchLog R-070 (seed 8524 frame 1879, bot 106; found again over seeds 8500–8559, only 8524 qualifies), BotHitboxReads (tolerance 1e-5:
+    float32 Vector3 Z, the old 1e-9 held only by luck at 4.6). **For B:** these are scene changes in your specs, explained in each row.
+  - **StillpointAccuracy (2 slow rows):** (1) the R-050 false-blue bounds now scale with the box edge, (Width + Height) / (4.6 + 3) = ×1.66,
+    the same rule the spec already used for two boxes (2 %). Same 12 contacts: fixed 0.44 → **1.01 %** (bound 1.66 %), rising 1.45 → **1.69 %**
+    (bound 3.3 %), false red 0 both. (2) The frozen-rising-blocker row: under the 6.8-tall box, the ~4-stud rise before the spike arrives
+    never moves the box clear of a net-clearing path. A probe over contacts (−8 … −1.5, 15 … 18) × roots 9 … 15 never produced both kinds of cell
+    together, so "frozen-only cells are red" can't hold on the real box (0 cells). The row now runs the real box (1247 future-only cells, map =
+    reference, 0 differ) **and** the same check on a short box via `Tune.withOverrides` (Height 3, BoxUp 3.2: 696 future-only / 87
+    frozen-only, map = reference). The per-cell moving-reference check and the full-map compare run on both.
+- **Sim (default hash changes; bots block with the same box):** `sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --metrics-only`,
+  baseline from a worktree at fb250fe = **02c4fe16** / 3eb18d74 / fb8efc35 / df33486e (reproduced). **New default hash: 04d098c6** /
+  360894c8 / 81f4063e / 6783f7f2. 0 invariant failures, 0 rejected touches, both arms. Paired by seed (`--against`, cache hit on this tree, check
+  seed 8548 phase 1 bit-identical):
+
+  | metric (MEAN of 4 phases) | 02c4fe16 | T-127 | diff | 95 % CI |
+  |---|---|---|---|---|
+  | block touch (of attacks) | 13.4 / 13.4 / 14.0 / 13.0 | 21.8 / 23.0 / 21.6 / 21.8 | **≈ +8.6 pts** | (per phase) |
+  | kill | 55.2 | 46.9 | **−8.3** | [−9.1, −7.5] * |
+  | dig | 38.8 | 37.3 | **−1.5** | [−2.2, −0.9] * |
+  | side-out | 59.0 | 59.7 | +0.8 | [−0.6, 2.1] |
+  | first-ball side-out | 49.0 | 48.0 | −1.1 | [−2.5, 0.3] |
+  | pass quality | 0.838 | 0.839 | +0.001 | [−0.001, 0.003] |
+
+  The bigger box touches about 60 % more spikes, and the kill rate falls 8 points, as expected. Stillpoint point rate (phase 0) is 96.1 → 93.4 %.
+  Side-out is level. The early-stop rule hasn't landed, so this is the full 60 × 4.
+- **Checks:** `lune run tools/check_all` before the rebase: `[check_all] full: 188 of 188 specs`, stylua ok, selene 0 / 0, analyze ok,
+  test_all PASS (fast 1926 + 102 cached, slow 13 + 21 + 22 = 2084 = the plain count), rojo ok; **PASS all 5 (637 s)**. After the rebase onto
+  A's R-159 (bdd58f9; no sim change claimed, so 04d098c6 stands): 189 of 189 specs, stylua / selene 0 / 0 / analyze ok, test_all PASS
+  (1541 + 494 cached fast, slow 12 + 1 cached / 21 / 21 + 1 cached = 2091 = the plain count), rojo ok; **PASS all 5 (351 s)**.
+- **Studio:** owed (lane A): Play Solo → Hitbox Editor → the Block box is drawn where the human's export put it (root −3.2 … +3.6, 5.8 wide).
+- **HUMAN.md:** "Block hitbox applied — republish".
+- **Next (C):** the stopping rule (`--early-stop`, claimed 18:47) → T-097 part 2.

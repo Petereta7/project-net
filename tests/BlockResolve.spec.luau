@@ -1,11 +1,11 @@
 --!strict
 -- T-089 / A-049: BlockResolve.resolve, the server-resolved block on the hitter's rewound spike path.
--- Geometry (real Config): a blocker on side B mid-jump at root (1, 8, z) facing -X (toward the net). Block box centre =
--- root + up 3.2 + facing 0.6 = (0.4, 11.2, z), size 4.6 x 3 x 1.2 (top 12.7, above the 10.4 net), so its net-side face
--- is at X = -0.2; with the ball radius 0.75 the ball centre enters at X = -0.95. The spike flies straight at +60
--- studs/s in X at y 11.5 (gravity ~0, above the net, below the 1-stud wipe band), from X = -3.35, so it enters the box
--- exactly 0.04 s after contact.
-
+-- Geometry (real Config): a blocker on side B mid-jump at root (1, ROOT_Y, z) facing -X (toward the net). ROOT_Y is
+-- derived so the box top sits at 12.7 (above the 10.4 net) whatever Block.BoxUp / Height are (T-127: BoxUp 0.2, Height
+-- 6.8 -> ROOT_Y 9.1, box centre (0.4, 9.3, z), size 5.8 x 6.8 x 1.2). Box centre = root + up BoxUp + facing 0.6, so its
+-- net-side face is at X = -0.2; with the ball radius 0.75 the ball centre enters at X = -0.95. The spike flies straight
+-- at +60 studs/s in X at y 11.5 (gravity ~0, above the net, 1.2 under the top: below the 1-stud wipe band), from
+-- X = -3.35, so it enters the box exactly 0.04 s after contact.
 local BlockResolve = require("../src/shared/BlockResolve")
 local BallSim = require("../src/shared/BallSim")
 local Config = require("../src/shared/Config")
@@ -22,13 +22,15 @@ local ENTRY_X = -0.2 - Config.Ball.Diameter / 2
 local LEAD = 0.04 -- s from contact to the box entry
 local START_X = ENTRY_X - SPEED * LEAD
 local T1 = T0 + 0.066 -- the server's now on acceptance (bot rewind)
+local BOX_TOP_Y = 12.7
+local ROOT_Y = BOX_TOP_Y - Config.Block.BoxUp - Config.Block.Height / 2
 
 local function spike(z: number?): Trajectory.Trajectory
 	return Trajectory.new(Vector3.new(START_X, 11.5, z or 0), Vector3.new(SPEED, 0, 0), T0, nil, 1e-3, 0)
 end
 
 local function rootB(z: number?): CFrame
-	local p = Vector3.new(1, 8, z or 0)
+	local p = Vector3.new(1, ROOT_Y, z or 0)
 	return CFrame.lookAt(p, p - Vector3.xAxis)
 end
 
@@ -98,7 +100,7 @@ return function(test)
 
 	test("two blockers -> the earlier one", function()
 		-- Blocker 2 stands 1.5 studs deeper (box face at X = 1.3): the ball reaches it later.
-		local deep = CFrame.lookAt(Vector3.new(2.5, 8, 0), Vector3.new(1.5, 8, 0))
+		local deep = CFrame.lookAt(Vector3.new(2.5, ROOT_Y, 0), Vector3.new(1.5, ROOT_Y, 0))
 		local b2 = blocker({
 			id = 2,
 			rootAt = function(_t: number): CFrame?
@@ -131,8 +133,9 @@ return function(test)
 	end)
 
 	test("Zone x 1.15 widens the hit", function()
-		-- The ball passes 0.2 stud beside the box's side face (half width 2.3 + radius 0.75).
-		local z = 2.3 + Config.Ball.Diameter / 2 + 0.2
+		-- The ball passes 0.2 stud beside the box's side face (half width Block.Width / 2 + radius 0.75); x1.15 widens
+		-- the half width by 0.15 x Width / 2 (T-127: 0.435) > 0.2.
+		local z = Config.Block.Width / 2 + Config.Ball.Diameter / 2 + 0.2
 		local path = spike(z)
 		expect.equal(BlockResolve.resolve(path, T0, T1, { blocker({ mult = 1 }) }, STEP), nil, "x1 misses")
 		expect.truthy(BlockResolve.resolve(path, T0, T1, { blocker({ mult = 1.15 }) }, STEP), "x1.15 hits")

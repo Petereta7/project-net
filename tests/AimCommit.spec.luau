@@ -207,15 +207,19 @@ return function(test)
 			local early, _, fEarly = TouchMath.buildSpikeTo(pe, cell, 1, side, tc - dt)
 			assert(path and flight and early and fEarly, "paths")
 			-- A box over where the early path crosses the net (the earlier contact is higher), raised until only the early path touches it
-			-- (the two paths are a few hundredths of a stud apart: the knife-edge the window guards against).
+			-- (the two paths are a few hundredths of a stud apart: the knife-edge the window guards against). The scan
+			-- starts half a stud below the box's half height (T-127: from Config, the box is 6.8 tall) and covers 2 studs,
+			-- so the box's lower edge (+ the ball's radius) passes between the two paths somewhere in it.
 			local function at(p: Trajectory.Trajectory): Vector3
 				return Trajectory.positionAt(p, Trajectory.planeCrossTime(p, "X", 0) :: number)
 			end
 			local segs = Config.Techniques.Stillpoint.PathSegments
 			local prepared: { StillpointMath.DefenderBoxes } = {}
 			local found = false
+			local lift0 = Config.Block.Height / 2 - 0.5
 			for i = 0, 2000 do
-				prepared = StillpointMath.prepare({ blockOn(at(early) + Vector3.new(0, 1 + i * 0.001, 0)) })
+				prepared =
+					StillpointMath.prepare({ blockOn(at(early) + Vector3.new(0, lift0 + i * 0.001, 0)) })
 				local onPath = StillpointMath.pathCoveredByPrepared(path, prepared, segs, flight)
 				local onEarly = StillpointMath.pathCoveredByPrepared(early, prepared, segs, fEarly)
 				if onPath ~= "block" and onEarly == "block" then

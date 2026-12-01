@@ -73,9 +73,12 @@ return function(test)
 	test(
 		"Q-054: a candidate that only breaks the precondition is vacuous for the tuner, still a failure for the row",
 		humanLimits(function()
-			-- bot_tune smoke gen 1 #1 (seed 1): the defence doesn't block the row's set at difficulty 0 with these params
+			-- bot_tune smoke gen 1 #1 (seed 1): the defence doesn't block the row's set at difficulty 0 with these params.
+			-- T-127 (Block box 5.8 x 6.8, up 0.2): at its MinBlockValue 0.807 neither scene blocks any more (vacuous, both
+			-- notes), so the bar is re-pinned to 0.25 (default 0.1): outside still loses its block (it does from 0.1 up),
+			-- opposite still blocks (it does up to ~0.34), i.e. exactly one scene's precondition is broken again.
 			local set = {
-				["Bot.MinBlockValue"] = 0.80679153801888548,
+				["Bot.MinBlockValue"] = 0.25,
 				["Bot.ReadSpreadTc"] = 0.217533971943425,
 				["Bot.ReadTemperature"] = 0.32271835264212578,
 			}

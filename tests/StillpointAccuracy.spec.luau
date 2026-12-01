@@ -212,9 +212,13 @@ return function(test)
 
 	-- R-050 scan: seeded contacts at the net, 3-stud cells, the map at the default MapBlockSafety vs the 240-chord
 	-- reference. CI runs 12 contacts; NET_FULL_SCAN=1 runs the 100-contact scan (~2 min).
-	--   "fixed": the dummy blocker + two grounded receivers (the R-042 / R-050 scan): no false red, false blue <= 1 %.
+	-- The false-blue bounds are per unit of block-box edge: the margin rounds blue a band along the box's edge, so they
+	-- scale with Width + Height against the R-050 box (4.6 x 3). T-127's 5.8 x 6.8 box: x 1.66 (measured 0.44 -> 1.01 %
+	-- fixed, 1.45 -> 1.69 % rising on the same 12 contacts).
+	--   "fixed": the dummy blocker + two grounded receivers (the R-042 / R-050 scan): no false red, false blue <= 1 % x edge.
 	--   "rising": plus a blocker frozen rising (vy +30, the moving-box case the sims found). Two block boxes double the
-	--     box edge the margin rounds blue, so its bound is 2 %; it must still never draw a false red.
+	--     box edge the margin rounds blue, so its bound is 2 % x edge; it must still never draw a false red.
+	local EDGE = (Config.Block.Width + Config.Block.Height) / (4.6 + 3)
 	local function scan(name: string, defenders: { StillpointMath.Defender }, blueBound: number)
 		local full = process.env.NET_FULL_SCAN == "1"
 		local count = if full then 100 else 12
@@ -264,16 +268,16 @@ return function(test)
 		},
 	}
 
-	test("R-050 scan, fixed blocker + receivers: no false red, false blue <= 1 %", function()
+	test("R-050 scan, fixed blocker + receivers: no false red, false blue <= 1 % x box edge", function()
 		local defenders =
 			{ { root = BLOCKER, block = true, receive = false, hitboxMult = 1 } :: StillpointMath.Defender }
 		for _, d in RECEIVERS do
 			table.insert(defenders, d)
 		end
-		scan("fixed", defenders, 0.01)
+		scan("fixed", defenders, 0.01 * EDGE)
 	end, { slow = true })
 
-	test("R-050 scan, plus a rising blocker: no false red, false blue <= 2 %", function()
+	test("R-050 scan, plus a rising blocker: no false red, false blue <= 2 % x box edge", function()
 		local defenders: { StillpointMath.Defender } = {
 			{ root = BLOCKER, block = true, receive = false, hitboxMult = 1 },
 			{
@@ -287,7 +291,7 @@ return function(test)
 		for _, d in RECEIVERS do
 			table.insert(defenders, d)
 		end
-		scan("rising", defenders, 0.02)
+		scan("rising", defenders, 0.02 * EDGE)
 	end, { slow = true })
 
 	test(
@@ -353,55 +357,74 @@ return function(test)
 		{ slow = true }
 	)
 
+	-- One rising-blocker map: every cell the motion changes is checked against the moving reference, and the whole moving
+	-- map against it. Returns (cells blue only behind the future box, cells blue only behind the frozen box).
+	local function risingBlocker(label: string): (number, number)
+		local pos = Vector3.new(
+			Config.Techniques.Stillpoint.DummyBlockerX,
+			Config.Techniques.Stillpoint.DummyBlockerRootY,
+			0
+		)
+		local frozen: StillpointMath.Defender =
+			{ root = facingMinusX(pos), block = true, receive = false, hitboxMult = 1 }
+		local moving: StillpointMath.Defender = {
+			root = facingMinusX(pos),
+			block = true,
+			receive = false,
+			hitboxMult = 1,
+			motion = { vel = Vector3.new(0, 40, 0), g = G, w = W, c = CUT, floorY = STANDING_Y },
+		}
+		local contact = Vector3.new(-8, 15, 0)
+		local size = Config.Techniques.Stillpoint.CellSize
+		local still = StillpointMath.coverage(contact, SIDE_A, 1, { frozen }, size)
+		local moved = StillpointMath.coverage(contact, SIDE_A, 1, { moving }, size)
+		expect.equal(#still, #moved, `{label}: same drawn cells`)
+		local onlyFuture, onlyFrozen = 0, 0
+		for n, c in moved do
+			local s = still[n]
+			expect.equal(s.pos, c.pos, `{label}: same cell order`)
+			if c.covered ~= s.covered then
+				local traj, _, flight = TouchMath.buildSpikeTo(contact, c.pos, 1, SIDE_A)
+				local ref = reference(traj :: Trajectory.Trajectory, flight :: number, { moving })
+				expect.equal(ref ~= nil, c.covered, `{label}: moving reference at {c.pos}`)
+				if c.covered then
+					onlyFuture += 1
+				else
+					onlyFrozen += 1
+				end
+			end
+		end
+		print(
+			string.format(
+				"    rising blocker (%s): %d cells blue only behind its future box, %d only behind its frozen box",
+				label,
+				onlyFuture,
+				onlyFrozen
+			)
+		)
+		-- The moving map agrees with the moving reference everywhere.
+		local _, differ = compare(contact, { moving })
+		expect.equal(differ, 0, `{label}: moving map vs reference`)
+		return onlyFuture, onlyFrozen
+	end
+
 	test(
 		"a blocker frozen rising (vy +40, at the dummy height) covers where it will be, not where it froze",
 		exactMap(function()
-			local pos = Vector3.new(
-				Config.Techniques.Stillpoint.DummyBlockerX,
-				Config.Techniques.Stillpoint.DummyBlockerRootY,
-				0
+			-- The real box: the rise adds cells (blue only behind where it will be).
+			local future = risingBlocker("real box")
+			expect.truthy(future > 0, "real box: cells behind the future box are blue")
+			-- T-127: the real box is 6.8 tall, and the ~4-stud rise before this spike reaches it never leaves a net-clearing
+			-- path, so no cell can be blue only behind the frozen box (0 here; a probe over contacts (-8 .. -1.5, 15 .. 18)
+			-- and roots 9 .. 15 never gave both kinds at once). The "not where it froze" half runs on a box shorter than its
+			-- rise (the R-050 box, 3 tall at up 3.2), where the frozen region is vacated.
+			local shortFuture, shortFrozen = Tune.withOverrides(
+				{ ["Block.Height"] = 3, ["Block.BoxUp"] = 3.2 },
+				risingBlocker,
+				"short box"
 			)
-			local frozen: StillpointMath.Defender =
-				{ root = facingMinusX(pos), block = true, receive = false, hitboxMult = 1 }
-			local moving: StillpointMath.Defender = {
-				root = facingMinusX(pos),
-				block = true,
-				receive = false,
-				hitboxMult = 1,
-				motion = { vel = Vector3.new(0, 40, 0), g = G, w = W, c = CUT, floorY = STANDING_Y },
-			}
-			local contact = Vector3.new(-8, 15, 0)
-			local size = Config.Techniques.Stillpoint.CellSize
-			local still = StillpointMath.coverage(contact, SIDE_A, 1, { frozen }, size)
-			local moved = StillpointMath.coverage(contact, SIDE_A, 1, { moving }, size)
-			expect.equal(#still, #moved, "same drawn cells")
-			local onlyFuture, onlyFrozen = 0, 0
-			for n, c in moved do
-				local s = still[n]
-				expect.equal(s.pos, c.pos, "same cell order")
-				if c.covered ~= s.covered then
-					local traj, _, flight = TouchMath.buildSpikeTo(contact, c.pos, 1, SIDE_A)
-					local ref = reference(traj :: Trajectory.Trajectory, flight :: number, { moving })
-					expect.equal(ref ~= nil, c.covered, `moving reference at {c.pos}`)
-					if c.covered then
-						onlyFuture += 1
-					else
-						onlyFrozen += 1
-					end
-				end
-			end
-			print(
-				string.format(
-					"    rising blocker: %d cells blue only behind its future box, %d only behind its frozen box",
-					onlyFuture,
-					onlyFrozen
-				)
-			)
-			expect.truthy(onlyFuture > 0, "cells behind the future box are blue")
-			expect.truthy(onlyFrozen > 0, "cells behind the frozen box only are red")
-			-- The moving map agrees with the moving reference everywhere.
-			local _, differ = compare(contact, { moving })
-			expect.equal(differ, 0, "moving map vs reference")
+			expect.truthy(shortFuture > 0, "short box: cells behind the future box are blue")
+			expect.truthy(shortFrozen > 0, "short box: cells behind the frozen box only are red")
 		end),
 		{ slow = true }
 	)

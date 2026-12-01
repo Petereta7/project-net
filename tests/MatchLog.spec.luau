@@ -413,10 +413,12 @@ return function(test)
 		{ slow = true }
 	)
 	test(
-		"R-070 regression (seed 8523 frame 2014; was seed 8507 frame 2497 before R-153, seed 8506 frame 2429 before R-066 step 3, frame 2929 before R-075, seed 8512 frame 2435 before R-074): bot 104's covering pre-dive survives the spike's replan",
+		"R-070 regression (seed 8524 frame 1879; was seed 8523 frame 2014 before T-127, seed 8507 frame 2497 before R-153, seed 8506 frame 2429 before R-066 step 3, frame 2929 before R-075, seed 8512 frame 2435 before R-074): bot 106's covering pre-dive survives the spike's replan",
 		function()
-			-- Bot 4's spike at frame 2014. Without the sticky intercept the replan after it drops the covering task and the
-			-- ball comes down at frame 2034 (`not_assigned:dropped`); with it, 104's pre-dive is kept and nothing is dropped.
+			-- Bot 5's spike at frame 1879. Without the sticky intercept the replan after it drops the covering task and the
+			-- ball comes down at frame 1920 (`not_assigned:dropped`); with it, 106's pre-dive is kept and nothing is dropped.
+			-- (T-127's block hitbox (Block.BoxUp / Height / Width) changed the rallies, so seed 8523's case is gone; found
+			-- again the same way, seeds 8500-8559: only 8524 qualifies.)
 			-- (R-153's lowered bot dive root changed the rallies, so seed 8507's case is gone; found again the same way,
 			-- seeds 8500-8539: 8523, 8524 and 8539 qualify.)
 			-- (R-074, R-075's visible-state read, then R-066 step 3's actions at the planned instant changed the rallies,
@@ -428,7 +430,7 @@ return function(test)
 			local rec = MatchRecord.record({
 				fps = 60,
 				teamSize = 6,
-				seed = 8523,
+				seed = 8524,
 				difficulty = 1,
 				tune = {
 					["Bot.PartialBlock"] = 0,
@@ -442,15 +444,15 @@ return function(test)
 					["Bot.AttackCoverWindow"] = 0, -- R-110: and without the spike dive window, for the same reason
 				},
 			}, 7, "t")
-			local r = MatchRecord.replay(rec.lines, 2016)
+			local r = MatchRecord.replay(rec.lines, 1881)
 			expect.truthy(r.ok and r.stopped and r.sim ~= nil, `stopped: {r.reason}`)
 			local sim = r.sim :: any
 			expect.equal(sim.ball.kind, "Spike")
-			expect.equal(sim.ball.toucher, 4)
-			local task = sim.byId[104].task
+			expect.equal(sim.ball.toucher, 5)
+			local task = sim.byId[106].task
 			expect.truthy(
 				task ~= nil and task.kind == "predive",
-				`bot 104 still plays the ball ({task and task.kind})`
+				`bot 106 still plays the ball ({task and task.kind})`
 			)
 			for _, line in rec.lines do
 				local e = MatchLog.decode(line)
