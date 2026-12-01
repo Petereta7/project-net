@@ -9,3 +9,4 @@
 
 T-096 part 3 MaxSpeed 56 (human Q-066 (c): Set.MaxSpeed 51 -> 56; re-pin every row pinning the old set feel, re-measure TempoHigh 1.3 vs 1.05 and the pin need at 56, flag-0 + flag-1 phase standard vs 325026de, new default hash, HUMAN.md line; no Studio) claimed by B @ 2026-11-30 14:59 local
 R-153 (bot dive root parity: BotDriver.lungeRoot / dive.start / GetFreezeDefenders / planner dive reach on DiveMath.diveRootY(STAND, 2) = 2.2; helper per R-152 spec if A's hasn't landed; rows + 60 x set sweep vs default hash; no Studio) claimed by B @ 2026-11-30 16:04 local
+T-096 part 3 kill by option x tempo table (A-108 flag rule: per-option x tempo kill / dig / error on the existing MaxSpeed 56 flag-0 / flag-1 sweep logs or a regenerated equal-hash run; tools table + row; no bot change, no Studio) claimed by B @ 2026-11-30 17:59 local
