@@ -1380,3 +1380,35 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Studio (owed, lane A):** a rally start with auto positions and a side swap, at lag 0 and lag 0.1. Read the `stats` deltas over
   [placement, +1 s]. Expect **0 untrusted / 0 fallbacks**, with the stale reports under `dropReasons.pre_placement`.
 - **Next for B:** the T-140 / T-141 bot re-baseline once C lands them, or the Q-087 answer.
+
+### T-139 suspects 6 / 7 — server per-frame churn removed, behaviour-neutral (Coder B)
+- **Why now:** B's queue (8:19 AM order) is T-140/T-141 re-baseline → A-130 rule re-run, and C has not landed T-140/T-141 yet (no claim or
+  commit when I started). Suspects 6 / 7 were B's next item that needs no C work and no Studio, so I did them first.
+- **Suspect 6 (`deliver` / `deliverReal`, BotLatency):**
+  - New pure `BotLatency.due(q, now)` checks whether the queue head is due. `deliver` checks every bot first and returns before it
+    builds any table, the three closures or `deliverPass`'s sort when nothing is due (most frames).
+  - In a frame where something is due, a bot with nothing due gets the frozen shared `BotLatency.NONE` instead of a fresh empty drain.
+  - `deliverReal` skips a bot whose real-time queue has nothing due, so no empty table per bot per frame.
+  - `deliverPass` returns at once on all-empty input (no `one` closure, `firsts` / `rest` tables or sort).
+- **Suspect 7 (`sendAction`):** the `"{sprinting}|{stance}|{blocking}|{pose}|{floor(charge*10)}"` string built per bot per frame is gone.
+  `BotLatency.actionChanged(last, ...)` compares the 5 fields against a record kept on the body and updates it in place. It makes the same
+  decision as the old string compare, including the odd cases: the first call always sends, and `-0` ≠ `0` and NaN = NaN, as the old
+  `tostring` keys did. `Body.lastAction` is now a `BotLatency.ActionKey`. No new top-level local in BotService (compile gate headroom unchanged).
+- **Rows (`tests/ServerChurn.spec`, 5):**
+  1. `due` is true exactly when `drain` would return something. Checked at 2 probes per frame over 1200 frames (both outcomes covered),
+     plus the exact-due edge (due at `decidedAt + latency`, not 1e-9 before).
+  2. Gated delivery matches the old delivery: same messages, frames, order and contested drops over 8 seeds × 1800 frames, 4 bots,
+     mixed latencies incl. 0 and lowered ones. Drops are covered.
+  3. An empty `deliverPass` (NONE + {}) calls no callback. NONE is frozen and empty. A NONE next to a real drain is read-only.
+  4. `actionChanged` matches the old key-string decision over 20 seeds × 600 frames (incl. `extra`, -0, NaN, tenths edges), plus edge
+     rows.
+  5. Source wiring: early return before `local drained`, NONE for not-due bots, `deliverReal` skip before drain, no key string in
+     `sendAction`.
+- **Mutations (each caught):** `due` with `<`; plain `==` bin compare; no NaN rule; no `set` flag (caught by the blank-record edge row I
+  added after it first survived); no early return in `deliver`.
+- **Hash:** unchanged (bf8c1c09). Neither tests/MatchSim nor the sim tools read BotLatency or BotService's delivery path, so `--same` was
+  not needed.
+- **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (82 s; 357 passed + 1994 cached = 2351; affected 36 of 220 specs;
+  fingerprint c50c4e6db0d5). BotLatency.spec 13 / 13.
+- **Studio:** owed (lane A), optional. Step 2's server probe (`BotService.heartbeat` mean / max) shows the before / after when Rojo is back.
+- **Next for B:** the T-140/T-141 re-baseline once C lands them, then the A-130 rule re-run on seeds 8700–8759.

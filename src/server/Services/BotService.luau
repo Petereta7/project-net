@@ -214,7 +214,7 @@ type Body = {
 	blockLatched: boolean, -- R-053: the ball is inside the block box since the last block fire
 	out: BotLatency.Queue<Msg>,
 	realOut: BotLatency.Queue<Msg>, -- T-082: delivered by real time (the Stillpoint pick, sent while game time is frozen)
-	lastAction: string, -- the last ActionState sent (change detection)
+	lastAction: BotLatency.ActionKey, -- the last ActionState sent (change detection, T-139: fields, not a string)
 	passive: boolean,
 	debugVel: { v: Vector3, untilT: number }?,
 	debugJump: { at: number, charge: number, block: boolean, running: boolean }?,
@@ -672,7 +672,7 @@ local function spawnOne(f: Folder, team: Types.TeamId, slot: number, n: number)
 		blockLatched = false,
 		out = BotLatency.new(),
 		realOut = BotLatency.new(),
-		lastAction = "",
+		lastAction = BotLatency.newActionKey(),
 		passive = false,
 		debugVel = nil,
 		debugJump = nil,
@@ -1933,11 +1933,13 @@ local function sendAction(b: Body, g: number, extra: { [string]: any }?)
 	local pose, poseCharge = poseOf(b)
 	local sprinting = b.vel.Magnitude > Tune.get("Movement.WalkSpeed") + 1e-3
 	local blocking = b.air ~= nil and (b.air :: Air).block
-	local key = `{sprinting}|{b.stance}|{blocking}|{pose}|{math.floor(poseCharge * 10)}`
-	if key == b.lastAction and not extra then
+	-- T-139 suspect 7: field compare in place of a key string built per bot per frame (BotLatency.actionChanged).
+	if
+		not BotLatency.actionChanged(b.lastAction, sprinting, b.stance, blocking, pose, poseCharge)
+		and not extra
+	then
 		return
 	end
-	b.lastAction = key
 	local payload: { [string]: any } = {
 		sprinting = sprinting,
 		recharging = false,
@@ -2597,10 +2599,22 @@ end
 -- clientTime first, and one still aimed at the ball an earlier one replaced this pass is dropped (`touchContested`),
 -- like tests/MatchSim never judges a frame's candidates after the winner. Before: body order picked the winner and
 -- the loser came back `stale` (one live Receive:stale in engine run 46357628695).
+-- T-139 suspect 6: a frame with no queue head due returns before any table / closure is built (most frames); a bot
+-- with nothing due gets the shared frozen BotLatency.NONE instead of a fresh empty drain. Same deliveries, same order.
 local function deliver(g: number)
+	local anyDue = false
+	for _, b in bodies do
+		if BotLatency.due(b.out, g) then
+			anyDue = true
+			break
+		end
+	end
+	if not anyDue then
+		return
+	end
 	local drained: { { Msg } } = {}
 	for i, b in bodies do
-		drained[i] = BotLatency.drain(b.out, g)
+		drained[i] = if BotLatency.due(b.out, g) then BotLatency.drain(b.out, g) else BotLatency.NONE
 	end
 	local dropped = BotLatency.deliverPass(drained, function(msg: Msg): number?
 		if msg.kind == "touch" or msg.kind == "technique" then
@@ -2634,6 +2648,9 @@ end
 local function deliverReal()
 	local real = GameClock.realNow()
 	for _, b in bodies do
+		if not BotLatency.due(b.realOut, real) then
+			continue -- T-139 suspect 6: no empty table per bot per frame
+		end
 		for _, msg in BotLatency.drain(b.realOut, real) do
 			if msg.kind == "pick" then
 				local hooks = state.techniqueHooks

@@ -32,6 +32,16 @@ function BotLatency.queue<T>(q: Queue<T>, decidedAt: number, latency: number, pa
 	return due
 end
 
+-- T-139 suspect 6: true when the queue head is due at `now` (= `drain(q, now)` would return something). The server
+-- checks this first every frame so a frame with nothing due builds no tables, closures or sort (BotService.deliver).
+function BotLatency.due<T>(q: Queue<T>, now: number): boolean
+	local head = q.items[1]
+	return head ~= nil and head.due <= now
+end
+
+-- A shared, frozen empty drain for a bot with nothing due (read-only: deliverPass never writes its inputs).
+BotLatency.NONE = table.freeze({}) :: { any }
+
 -- Every payload due at or before `now`, in queue order (removed from the queue).
 function BotLatency.drain<T>(q: Queue<T>, now: number): { T }
 	local out: { T } = {}
@@ -92,6 +102,16 @@ function BotLatency.deliverPass<T>(
 	aimedAtReplaced: (T) -> boolean
 ): { { body: number, msg: T } }
 	local dropped: { { body: number, msg: T } } = {}
+	local anyMsg = false
+	for _, msgs in drained do
+		if #msgs > 0 then
+			anyMsg = true
+			break
+		end
+	end
+	if not anyMsg then
+		return dropped -- T-139 suspect 6: nothing to deliver: no closure, no per-pass tables, no sort
+	end
 	local replaced = false
 	local function one(i: number, msg: T)
 		if replaced and touchAt(msg) ~= nil and aimedAtReplaced(msg) then
@@ -130,6 +150,59 @@ function BotLatency.deliverPass<T>(
 		end
 	end
 	return dropped
+end
+
+-- T-139 suspect 7: the server's action-state change detection (BotService.sendAction) without a key string per bot
+-- per frame. Same decision as the old `"{sprinting}|{stance}|{blocking}|{pose}|{floor(poseCharge * 10)}"` compare:
+-- the charge counts in tenths (floor), and the bin compare matches the old string compare even for -0 / NaN.
+export type ActionKey = {
+	set: boolean,
+	sprinting: boolean,
+	stance: boolean,
+	blocking: boolean,
+	pose: string,
+	bin: number,
+}
+
+function BotLatency.newActionKey(): ActionKey
+	return { set = false, sprinting = false, stance = false, blocking = false, pose = "", bin = 0 }
+end
+
+local function sameBin(a: number, b: number): boolean
+	if a ~= a then
+		return b ~= b -- tostring(NaN) == tostring(NaN)
+	end
+	return a == b and (a ~= 0 or 1 / a == 1 / b) -- "-0" ~= "0"
+end
+
+-- True when this state differs from the last one recorded in `last` (or nothing was recorded yet). Records it in
+-- place either way, so the caller's next frame compares against this one.
+function BotLatency.actionChanged(
+	last: ActionKey,
+	sprinting: boolean,
+	stance: boolean,
+	blocking: boolean,
+	pose: string,
+	poseCharge: number
+): boolean
+	local bin = math.floor(poseCharge * 10)
+	if
+		last.set
+		and last.sprinting == sprinting
+		and last.stance == stance
+		and last.blocking == blocking
+		and last.pose == pose
+		and sameBin(last.bin, bin)
+	then
+		return false
+	end
+	last.set = true
+	last.sprinting = sprinting
+	last.stance = stance
+	last.blocking = blocking
+	last.pose = pose
+	last.bin = bin
+	return true
 end
 
 -- Drop everything in flight (bot removed / mode change).
