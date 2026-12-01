@@ -1514,3 +1514,24 @@ I took this before T-135 slice 3 because the 10:10 PM order line gives A "T-135 
   leave.
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (263 s; cache + affected full)`, test_all 2082 passed + 101 cached = the plain count (2183), rojo ok. After the lock guard edit it ran again: `PASS: all 5 checks (70 s)`, 176 passed + 2007 cached = 2183, fingerprint d0d48bbe41eb.
 - **Next for A:** T-135 slice 3 (the corner-spike client row), then the Studio batch (incl. T-128 + T-136's 2-client rows).
+
+### R-161 — FIXED (Coder A)
+The hitbox editor's held character no longer turns with shift lock on.
+- **Fix (`HitboxEditorController`):** the root / handle placement is split out of `editorStep` into `placeHeld`. That function still runs
+  inside the camera step, and now also runs in its own render step `NetHitboxEditorHold` at `Camera + 2`, after CharacterController's
+  `faceCamera` (Camera + 1). This is the same pattern as T-135 slice 2's ball-physics stand-in. `enter` binds the step (unbinding first);
+  `exit` unbinds it. `flush()` stays in `editorStep`.
+- **Row (`HitboxEditorModel.spec`, "R-161"):** a source lint over both held-character tools (hitbox editor `HOLD_STEP`, ball physics
+  `STAND_IN_STEP`). It checks that the bind is at Camera + n with n greater than faceCamera's offset (read from CharacterController = 1),
+  and that `exit` unbinds it. **Mutations** on the hitbox editor are caught: bound at Camera + 1, no unbind in exit, no bind.
+- **Studio (Play Solo, input lock ON the whole session, off at the end):** used the real bridges (`SettingsDebug set ShiftLock true`,
+  `CameraLook`). Note: `execute_luau`'s `require` gets separate module copies, so calling ClientSettings / CameraController directly does
+  nothing to the game. Shift lock on; Receive, Dive, and Block (apex) each opened at aim 0, then the aim moved to 90 / −135 / 30 while open:
+  **9 / 9 turn 0.0000°, position 0.0000 studs**. Opened from root yaws 0 / 100 / −135 (3 boxes each): 9 / 9 held at the pre-open yaw, 0
+  drift. **Live mutation** (`NetHitboxEditorHold` unbound while open): the root turned 90 / 135 / 30° to the aim, so this is the bug the
+  step prevents. After exit: unanchored, root yaw back to the aim. Console: no errors (the known `rbxassetid://203785492` lines; one
+  `RootReport … fell back to the server root` while the anchored root was held, expected, as in slice 2). Under the lock, GetLook is the
+  aim, so the bug shows up when the aim moves; without the lock it shows up when the free camera moves (same faceCamera path).
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (126 s; step 4 local; cache + affected 24 of 200 specs)`,
+  231 passed + 1960 cached = the plain count (2191), rojo ok, fingerprint 9d0049ece49b.
+- **Next for A:** T-135 slice 3 (corner-spike client row, A-118), then the Studio batch (T-131 2b rows + T-128 / T-136 2-client rows).

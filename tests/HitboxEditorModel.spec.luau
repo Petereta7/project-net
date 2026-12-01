@@ -1,12 +1,36 @@
 --!strict
 -- T-111 part 2a: the hitbox editor's pure model (box list, enter / exit table, per-box reset, filtered export, camera).
 
+local fs = require("@lune/fs")
 local Config = require("../src/shared/Config")
 local HitboxEditorModel = require("../src/shared/HitboxEditorModel")
 local ReplayCam = require("../src/shared/ReplayCam")
 local Tune = require("../src/shared/Tune")
 local TuneList = require("../src/shared/TuneList")
 local expect = require("./expect")
+
+-- R-161: a tool that holds the owner's character anchored (hitbox editor, ball-physics stand-in) must place it in a render
+-- step bound after CharacterController's shift-lock faceCamera, and unbind that step in exit. Returns the problems.
+local function renderOffset(src: string, name: string): number?
+	local pat = "BindToRenderStep%(%s*" .. name .. "%s*,%s*Enum%.RenderPriority%.Camera%.Value%s*%+%s*(%d+)"
+	local n = string.match(src, pat)
+	return if n then tonumber(n) else nil
+end
+
+local function holdLint(src: string, stepName: string, faceOffset: number): { string }
+	local bad: { string } = {}
+	local off = renderOffset(src, stepName)
+	if not off then
+		table.insert(bad, "no Camera-relative bind for " .. stepName)
+	elseif off <= faceOffset then
+		table.insert(bad, `{stepName} at Camera + {off} runs before faceCamera (Camera + {faceOffset})`)
+	end
+	local exitBody = string.match(src, "local function exit%(.-\nend\n")
+	if not exitBody or not string.find(exitBody, "UnbindFromRenderStep%(" .. stepName .. "%)") then
+		table.insert(bad, "exit does not unbind " .. stepName)
+	end
+	return bad
+end
 
 local CTX_OK = { canEdit = true, alive = true, inReplay = false, locked = false }
 
@@ -225,4 +249,43 @@ return function(test)
 		expect.equal(HitboxEditorModel.rootRise("Receive", true, h), 0, "no apex for receive")
 		expect.equal(HitboxEditorModel.rootRise("Set", true, h), 0, "no apex for set")
 	end)
+	test(
+		"R-161: held characters are placed after the shift-lock faceCamera and released on exit (+ mutations)",
+		function()
+			local char = fs.readFile("src/client/Controllers/CharacterController.luau")
+			local face = renderOffset(char, '"NetFaceCamera"')
+			expect.equal(face, 1, "faceCamera at Camera + 1")
+			local f = face :: number
+			local tools = {
+				{ file = "src/client/Controllers/HitboxEditorController.luau", step = "HOLD_STEP" },
+				{ file = "src/client/Controllers/BallPhysicsController.luau", step = "STAND_IN_STEP" },
+			}
+			for _, t in tools do
+				local src = fs.readFile(t.file)
+				expect.equal(
+					#holdLint(src, t.step, f),
+					0,
+					t.file .. ": " .. table.concat(holdLint(src, t.step, f), "; ")
+				)
+			end
+			-- mutations on the hitbox editor: bound at Camera + 1 (before / tied with faceCamera), no unbind in exit, no bind
+			local src = fs.readFile(tools[1].file)
+			local same = string.gsub(src, "Camera%.Value %+ 2, placeHeld", "Camera.Value + 1, placeHeld")
+			expect.truthy(same ~= src and #holdLint(same, "HOLD_STEP", f) > 0, "Camera + 1 caught")
+			local exitStart = string.find(src, "local function exit(", 1, true) :: number
+			local noUnbind = string.sub(src, 1, exitStart - 1)
+				.. string.gsub(
+					string.sub(src, exitStart),
+					"RunService:UnbindFromRenderStep%(HOLD_STEP%)\n",
+					"",
+					1
+				)
+			expect.truthy(
+				noUnbind ~= src and #holdLint(noUnbind, "HOLD_STEP", f) > 0,
+				"no unbind in exit caught"
+			)
+			local noBind = string.gsub(src, "RunService:BindToRenderStep%(HOLD_STEP[^\n]*\n", "")
+			expect.truthy(noBind ~= src and #holdLint(noBind, "HOLD_STEP", f) > 0, "no bind caught")
+		end
+	)
 end

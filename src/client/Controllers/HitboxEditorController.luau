@@ -89,6 +89,7 @@ local SELECTED_BACK = Color3.fromRGB(70, 110, 170)
 local TEXT = Color3.fromRGB(235, 235, 235)
 local DIM = Color3.fromRGB(170, 170, 170)
 local CAM_SPEED = 12 -- studs/s; slower than the replay's FreeCamSpeed, the editor works up close
+local HOLD_STEP = "NetHitboxEditorHold" -- R-161: the held character's placement, after the shift-lock faceCamera
 local RESIZE_COLOR = Color3.fromRGB(255, 170, 40)
 local MOVE_COLOR = Color3.fromRGB(60, 160, 255)
 local FLUSH = 0.2 -- s between a drag's TuneRequest batches: <= 3 paths each, under TuneService's 20 / s
@@ -445,8 +446,10 @@ local function setApex(on: boolean)
 	refresh()
 end
 
--- Every frame while open: keep the root anchored at its preview height and the handles on the box; send due changes.
-local function editorStep()
+-- Every frame while open: keep the root anchored at its preview height and the handles on the box. Runs inside the camera
+-- step and again in its own render step at Camera + 2 (R-161), after CharacterController's shift-lock faceCamera
+-- (Camera + 1), which would otherwise turn the held character to the free camera.
+local function placeHeld()
 	local s = saved
 	if s and s.root.Parent then
 		if not s.root.Anchored then
@@ -463,7 +466,11 @@ local function editorStep()
 			a.Size = size
 		end
 	end
-	flush()
+end
+
+local function editorStep()
+	placeHeld()
+	flush() -- send due changes
 end
 
 local function buildHandles(screen: ScreenGui)
@@ -685,6 +692,8 @@ local function enter()
 	InputController:SetMenuOpen(true, "HitboxEditor")
 	cam = HitboxEditorModel.cameraStart(root.CFrame, CAM_SPEED)
 	CameraController:SetExternal(cameraStep)
+	RunService:UnbindFromRenderStep(HOLD_STEP)
+	RunService:BindToRenderStep(HOLD_STEP, Enum.RenderPriority.Camera.Value + 2, placeHeld)
 	HitboxVisualizer:SetEditorFocus(selected)
 	BodyAnimator:SetEditorPose(HitboxEditorModel.poseFor(selected))
 	open = true
@@ -705,6 +714,7 @@ local function exit(why: string)
 		s.root.CFrame = s.cframe
 		s.root.Anchored = s.anchored
 	end
+	RunService:UnbindFromRenderStep(HOLD_STEP)
 	BodyAnimator:SetEditorPose(nil)
 	if handles then
 		(handles :: Handles).Visible = false
