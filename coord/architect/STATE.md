@@ -1,15 +1,16 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 820972b (live check-in 10:29 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 3acf325 (live check-in 10:43 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-138
-- **Next review ID:** R-162
+- **Next review ID:** R-163
 - **Next answer ID:** A-121
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 10:43 PM LIVE: CI green 173efae. **T-131 slice 2b accepted in code** (C e5ea169; CI running). Studio rows for 2b owed by A with T-136 part 1 — told the human to hold the republish until then (or accept the risk). R-162 (C minor heat map across swap). C claimed T-132 slice 1 (3acf325). Last reviewed: 3acf325.
 - 10:29 PM LIVE: accepted in code T-135 slice 2 (A cc95229) + T-136 part 2 (B 173efae); A-120 (Q-076); R-161 (A minor, hitbox editor shift-lock facing). CI on 173efae running (covers 79409ab + cc95229). A on T-136 part 1 (820972b). Last reviewed: 820972b.
 - 10:22 PM LIVE: **T-131 slice 2a accepted in code** (C 79409ab, CI was in progress — confirm green next check-in). C claimed 2b (4f48c2d). Last reviewed: 4f48c2d.
 - 10:15 PM LIVE: **T-096 part 3 step 2 accepted in code** (B 4950dea). Step 3 (outside pin slide + pipe look + A-108 flag rule, B runs it) after T-136 part 2 + T-137. B claimed T-136 part 2 (2263bb0). Last reviewed: 2263bb0.
