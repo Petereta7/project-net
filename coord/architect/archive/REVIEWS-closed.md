@@ -3099,3 +3099,32 @@
   knees ≥ −40, both feet ≥ 1.5 below the hips; Landing one-shot still starts on the Landed frame (standing rule 2). While there: add a
   `legOverlap ≤ 0` row at dial 1.5 (T-071 only swept 1.0 — at 1.5 the hip roll / yaw overshoot to 18 / −33).
 
+
+### R-159 — minor (R-156 @ 737c793 review, Coder A; classes C feedback / D exit paths) — one unlisted tuning path still takes the whole client down, and a dropped press leaves no trace
+- **Problem 1 (the R-156 class, defence in depth).** `Tune.get` (src/shared/Tune.luau, the `defaults[path] == nil` branch) still `error`s on a path missing from TuneList.
+  The new TuneList.spec lint catches every **literal** path, but not a computed one (`Tune.get("Set.Tempo" .. name)` style, or a future
+  `Tune.get(path)` helper), and the cost of a miss is what the human just saw: an error every frame in a RenderStepped / Changed handler, in
+  the published game, for every player.
+- **Problem 2 (Signal handler).** `Signal:Fire` uses `debug.traceback` as the xpcall handler (Signal.luau :76). Luau's
+  `debug.traceback(message: string?, level: number?)` reads its message with `luaL_optstring`, so a handler that errors with a **non-string**
+  value (a table / Instance; `HitboxEditorController.luau:747 error(err)` re-raises whatever it caught) makes the error handler itself fail:
+  the original value is replaced by an "error in error handling" message. Small, but it is the path every live error now takes.
+- **Problem 3 (R-156 item 1, kept).** When a real press is dropped by a gate (`locked`, `typing`, `coreMenu`, `menu:<owners>`, `frozen`),
+  nothing says so. R-156 took a live session, a Studio session and the human's Roblox log folder to find; a one-line reason would have
+  narrowed it in the first message.
+- **Fix:**
+  1. `Tune.get` on an unlisted path: if the path resolves to a number in Config (same lookup TuneList's `add` uses for its default), return
+     that value and `warn` **once per path** (`[NET] Tune.get: <path> is not in TuneList (using Config)`), **unless strict**. Strict = Lune
+     (tests/run sets `Tune.setStrict(true)` before any spec) and Studio (`RunService:IsStudio()`), where it keeps erroring exactly as today.
+     A path that is not in Config either (a typo) errors in every mode.
+  2. Signal: replace the handler with `function(e) return if type(e) == "string" then debug.traceback(e, 2) else e end` so a non-string
+     error value is re-raised unchanged (and a string still carries its traceback).
+  3. InputController: a pure `InputGate.dropReason(state) → string?` (reuse what `passes` already computes) and, when a **real** (not
+     forced / not injected) press of Jump / Dive / ShiftLock / PrimaryHit / Set / Block is dropped, `print` `[NET] press dropped: <action> by
+     <reason>` once per (action, reason) change, plus `coreMenu=<GuiService.MenuIsOpen>` in the line when the reason is coreMenu (the docs
+     fact-check under R-156 says the polled property is broader than the Esc menu). Frozen drops are by design: print them only once per freeze.
+- **Rows:** Tune: lenient unlisted-in-Config → Config value + exactly 1 warn over 3 calls; strict → error; typo path → error in both. Signal:
+  a handler `error({code = 1})` → Fire re-raises the same table (rawequal), later handlers still ran. InputGate.dropReason table: each gate
+  alone, two at once (first in the documented order), none → nil; the print fires once per change (mutation: print every press → row red).
+- **Status:** **CLOSED 9:07 PM PST Nov 30 (scheduled run) — fixed @ bdd58f9 (A), CI green.** Verified: Tune.get lenient only when `setStrict(false)` (both init scripts call `setStrict(RunService:IsStudio())` before any require; Lune default strict), fallback = `TuneList.defaultOf` (the same lookup `add` asserts on), warn once per path, typo / non-number path errors in every mode; Signal handler passes a non-string error through unchanged (`error(firstError, 0)` re-raises the same value; Signal.spec rawequal row); `InputGate.passes` is now `dropReason(...) == nil` (no drift), setHeld gate order unchanged (menus → exclusive owners → frozen; `menuOpen` ≡ `next(menuOwners) ~= nil`, so the MENU_BLOCKED blocker list is never empty when it used to return); drop log once per (action, reason), `frozen` forgotten at each unfreeze; PressDrop.spec mutation (print every press) red. Studio row moved to the header's owed batch. Was: OPEN — lane A next, offline (≈ 30 min; T-126 is in at 02c2293). No sim hash change expected (say so). Studio row with the
+  R-156 one: Play Solo, open the Owner window and press Space → one `press dropped: Jump by menu:Owner` line, close it → Space jumps.

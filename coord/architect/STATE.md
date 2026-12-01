@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** d812a44 (scheduled run 7:10 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 1c371c0 (scheduled run 9:07 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-136
@@ -10,6 +10,21 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 9:07 PM PST Nov 30 scheduled run: reviewed d812a44..1c371c0 — one code commit, A bdd58f9 **R-159** (CI green). Clone detached + shallow
+  again (`checkout -B main origin/main`, `fetch --deepen=300`; the "unrelated histories" / "forced update" is the shallow stale branch, not a
+  force-push). **R-159 CLOSED + archived**: lenient Tune.get only via setStrict(false) from the init scripts (live), fallback = TuneList.defaultOf,
+  warn once; Signal passes non-string errors through; InputGate.passes = dropReason == nil; setHeld order unchanged (menuOpen ≡
+  next(menuOwners)); its Studio row joined the REVIEWS header's owed batch. Fact-check: RunService:IsStudio, debug.traceback(msg, level), warn —
+  all current; nothing new. Classes A / E clean (no server handler or clock change).
+  - **Spot-check ServeService** (onToss, all classes): A — rate limit and ground ray at receipt (anti-spam / R-064's fresh report, justified),
+    toss t0 = clamped clientTime; I — kind, finite clientTime, finite root position + look X/Z (only Position and flatUnit(LookVector) are
+    used downstream, so an unchecked look.Y / other rotation columns can't reach the toss), resolver distance / facing; D — groundWaiting is
+    cleared by its own Heartbeat:Once, holding removed on leave / BotRemoving; L — second toss → toss_waiting / toss_not_holding. Residual not
+    raised: a player leaving inside the ≤ TossLandBuffer ground wait gets one TouchRejected FireClient after leaving (harmless). No new R.
+    **Next spot-check: BallRenderer**, then ActionController.
+  - QUESTIONS: none new. RUN_RESULTS empty. HUMAN.md: nothing new from the human. 12+ OPEN tasks (T-128…T-135 queued live) — none added.
+  - In flight: A T-128 (net wall + no character collision; claimed 8:20) then the batched Studio session; B / C restarted on AHMETPC.
+  - Owner still owes: republish (R-156 + T-126 + T-127 when in) and confirm jump / dive / shift lock live → closes R-156.
 - 8:15 PM: coders resumed — human restarted A + B at 8:08 (host lines fb250fe / 8cc07e8); A pushed bdd58f9 R-159 (lenient Tune.get live, Signal re-raise non-string errors, press-dropped reason line; CI running). A restarted BEFORE the MCP add (~8:20) → asked him to restart A once more.
 - 8:2x PM: **Studio MCP now connected to Claude Code on the PC** (human ran `claude mcp add --scope user Roblox_Studio -- cmd.exe /c %LOCALAPPDATA%\Roblox\mcp.bat`; `claude mcp list` shows it). Coder A needs a restart to see it; then the batched owed Studio session (R-038 Pass, R-035, R-140, R-143, R-146, R-060, R-032, R-122, T-117, T-122, T-126 2-client, R-156 check) can run.
 - 8:10 PM: human answered: sets 25/25/15 win by 2; auto spots + owner role lock; assists = wider receive timing + longer dive window (players only); B toss anytime no rally is live. Wrote **T-131** sets, **T-132** positions + role lock, **T-133** assists, **T-134** B self-toss, **T-135** ball-physics editor (+ tester's "far corners move unnaturally" investigation). Order line 🔴 HUMAN BATCH.

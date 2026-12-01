@@ -6,37 +6,8 @@
 > Only open items stay here. Grep the archive for an ID a task or answer cites; don't read it whole.
 > **Owed Studio rows from archived reviews (lane A, one batched session when Studio MCP is connected):** R-143 bot palm ball, R-146 net knock at
 > lag 0.1, R-140 same-frame Block / receive, R-060 HUD bar after a receive, R-032 optional dive-end set, R-035 lag-0.1 toss rows, R-122 foot-fault
-> under lag, R-153 / R-157 bot dive root (stands at floor height after a rally-ending dive), R-154 deferred Jump release; plus R-038's Pass (lag 0.1 + 2 clients), T-117 part 2's 20 rallies, T-122's owner rows + window captures. Live confirmation still
+> under lag, R-153 / R-157 bot dive root (stands at floor height after a rally-ending dive), R-154 deferred Jump release, R-159 press-dropped line (Owner window open → Space → one `press dropped: Jump by menu:Owner`; close → Space jumps); plus R-038's Pass (lag 0.1 + 2 clients), T-117 part 2's 20 rallies, T-122's owner rows + window captures. Live confirmation still
 > owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
-
-### R-159 — minor (R-156 @ 737c793 review, Coder A; classes C feedback / D exit paths) — one unlisted tuning path still takes the whole client down, and a dropped press leaves no trace
-- **Problem 1 (the R-156 class, defence in depth).** `Tune.get` (src/shared/Tune.luau, the `defaults[path] == nil` branch) still `error`s on a path missing from TuneList.
-  The new TuneList.spec lint catches every **literal** path, but not a computed one (`Tune.get("Set.Tempo" .. name)` style, or a future
-  `Tune.get(path)` helper), and the cost of a miss is what the human just saw: an error every frame in a RenderStepped / Changed handler, in
-  the published game, for every player.
-- **Problem 2 (Signal handler).** `Signal:Fire` uses `debug.traceback` as the xpcall handler (Signal.luau :76). Luau's
-  `debug.traceback(message: string?, level: number?)` reads its message with `luaL_optstring`, so a handler that errors with a **non-string**
-  value (a table / Instance; `HitboxEditorController.luau:747 error(err)` re-raises whatever it caught) makes the error handler itself fail:
-  the original value is replaced by an "error in error handling" message. Small, but it is the path every live error now takes.
-- **Problem 3 (R-156 item 1, kept).** When a real press is dropped by a gate (`locked`, `typing`, `coreMenu`, `menu:<owners>`, `frozen`),
-  nothing says so. R-156 took a live session, a Studio session and the human's Roblox log folder to find; a one-line reason would have
-  narrowed it in the first message.
-- **Fix:**
-  1. `Tune.get` on an unlisted path: if the path resolves to a number in Config (same lookup TuneList's `add` uses for its default), return
-     that value and `warn` **once per path** (`[NET] Tune.get: <path> is not in TuneList (using Config)`), **unless strict**. Strict = Lune
-     (tests/run sets `Tune.setStrict(true)` before any spec) and Studio (`RunService:IsStudio()`), where it keeps erroring exactly as today.
-     A path that is not in Config either (a typo) errors in every mode.
-  2. Signal: replace the handler with `function(e) return if type(e) == "string" then debug.traceback(e, 2) else e end` so a non-string
-     error value is re-raised unchanged (and a string still carries its traceback).
-  3. InputController: a pure `InputGate.dropReason(state) → string?` (reuse what `passes` already computes) and, when a **real** (not
-     forced / not injected) press of Jump / Dive / ShiftLock / PrimaryHit / Set / Block is dropped, `print` `[NET] press dropped: <action> by
-     <reason>` once per (action, reason) change, plus `coreMenu=<GuiService.MenuIsOpen>` in the line when the reason is coreMenu (the docs
-     fact-check under R-156 says the polled property is broader than the Esc menu). Frozen drops are by design: print them only once per freeze.
-- **Rows:** Tune: lenient unlisted-in-Config → Config value + exactly 1 warn over 3 calls; strict → error; typo path → error in both. Signal:
-  a handler `error({code = 1})` → Fire re-raises the same table (rawequal), later handlers still ran. InputGate.dropReason table: each gate
-  alone, two at once (first in the documented order), none → nil; the print fires once per change (mutation: print every press → row red).
-- **Status:** OPEN — lane A next, offline (≈ 30 min; T-126 is in at 02c2293). No sim hash change expected (say so). Studio row with the
-  R-156 one: Play Solo, open the Owner window and press Space → one `press dropped: Jump by menu:Owner` line, close it → Space jumps.
 
 ### R-156 — BLOCKER (LIVE, human 6:05 PM PST Nov 30, first game on the 6 PM publish ≈ 5e684e2): "it's not letting me jump or dive, just run … or be shift locked"
 - **Symptom:** in the published game the human can run (Roblox's own WASD) but Jump (Space), Dive (Q) and the shift-lock toggle (Left Ctrl) do
