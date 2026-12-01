@@ -120,6 +120,8 @@ local Court = require(ReplicatedStorage.Shared.Court)
 local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local JumpMath = require(ReplicatedStorage.Shared.JumpMath)
+local JumpSetTally = require(ReplicatedStorage.Shared.JumpSetTally)
+local BotViewOf = require(ReplicatedStorage.Shared.BotViewOf)
 local MissTracker = require(ReplicatedStorage.Shared.MissTracker)
 local Net = require(ReplicatedStorage.Shared.Net)
 local StillpointMath = require(ReplicatedStorage.Shared.StillpointMath)
@@ -238,6 +240,9 @@ local lastT: number? = nil
 -- T-097 part 2 slice 2c (A-100): the teams' intent boards, shared by the plan, the commit and the intent tick
 local intentBoards = BotBrain.newIntent()
 local planState: BotDriver.PlanState = BotDriver.newPlanState(intentBoards) -- the trajectory the tasks were planned for (T-098)
+-- R-165: the bot setters' jump set tally (JumpSetTally, as MatchSim's), printed at the end of every rally line; since the
+-- bots spawned (despawn clears it).
+local jumpSetTally = JumpSetTally.new()
 -- T-090: the defence's take-off commit on the live set (once per trajectory, BotBrain.commitDelay after the take-off)
 local commitState: BotDriver.CommitState = BotDriver.newCommitState(intentBoards)
 -- T-097 part 2 slice 2c: the team's intent tick on the live set (Bot.IntentBoard 1 only)
@@ -503,20 +508,25 @@ end
 local function view(): { BotBrain.BotView }
 	local out: { BotBrain.BotView } = {}
 	for _, b in bodies do
-		table.insert(out, {
-			id = b.bot.UserId,
-			team = b.team :: string,
-			side = b.side,
-			pos = b.pos,
-			facing = b.facing,
-			airborne = b.air ~= nil,
-			busy = b.dive ~= nil or b.chargeFrom ~= nil or b.air ~= nil,
-			stamina = PlayerStateService:GetStamina(b.bot) or 0,
-			role = b.role,
-			slot = b.slot,
-			position = BotTeam.courtPosition(b.slot, serverIdx[b.team], teamSize),
-			zoneUntil = zoneUntilOf(b.rig), -- R-148: the set is planned at the power it is built at
-		})
+		-- R-165: the one builder MatchSim's view() uses too (BotViewOf; tests/BotViewOf.spec)
+		table.insert(
+			out,
+			BotViewOf.view({
+				id = b.bot.UserId,
+				team = b.team :: string,
+				side = b.side,
+				pos = b.pos,
+				facing = b.facing,
+				air = b.air ~= nil,
+				dive = b.dive ~= nil,
+				charging = b.chargeFrom ~= nil,
+				stamina = PlayerStateService:GetStamina(b.bot) or 0,
+				role = b.role,
+				slot = b.slot,
+				position = BotTeam.courtPosition(b.slot, serverIdx[b.team], teamSize),
+				zoneUntil = zoneUntilOf(b.rig), -- R-148: the set is planned at the power it is built at
+			})
+		)
 	end
 	for _, hv in humanViews() do
 		table.insert(out, hv)
@@ -546,6 +556,7 @@ local function world(traj: Traj, kind: string, toucher: number?, team: string?):
 		rng = rng,
 		difficulty = levelOf(team or oppTeam()),
 		call = if team then calls[team] else nil, -- T-136 part 2: only the caller's team plans with its call
+		jumpSetTally = jumpSetTally, -- R-165 (recording only)
 	}
 end
 
@@ -560,6 +571,7 @@ local function despawn()
 	end
 	folder = nil
 	planState.key = nil
+	jumpSetTally = JumpSetTally.new()
 	table.clear(calls)
 	table.clear(callDirty)
 	lastT = nil
@@ -1362,6 +1374,16 @@ local function onChanged(kind: Types.TouchKind, toucher: number?, serve: boolean
 	end
 	if toucher and toucher < 0 then
 		bump("touch_" .. ruleKind)
+		local setter = if kind == "Set" then byId(toucher) else nil
+		if setter then -- R-165: the set contact, in the air or not (MatchSim's serverSet counts the same)
+			local task = setter.task
+			JumpSetTally.contact(
+				jumpSetTally,
+				setter.team :: string,
+				task ~= nil and task.jumpSet == true,
+				setter.air ~= nil
+			)
+		end
 	end
 end
 
@@ -1425,17 +1447,16 @@ local function onLanded(pos: Vector3, isIn: boolean, side: string, reason: strin
 		serverIdx[winner] = serverIdx[winner] % teamSize + 1 -- side-out: the team rotates (T-083)
 		RecorderService:Emit("rotation", { team = winner, server = serverIdx[winner] })
 	end
-	print(
-		string.format(
-			"[NET] Bots rally over: %s at (%.1f, %.1f) -> point %s (%d-%d)",
-			why,
-			pos.X,
-			pos.Z,
-			winner,
-			score.A,
-			score.B
-		)
-	)
+	print(string.format(
+		"[NET] Bots rally over: %s at (%.1f, %.1f) -> point %s (%d-%d); jump sets %s",
+		why,
+		pos.X,
+		pos.Z,
+		winner,
+		score.A,
+		score.B,
+		JumpSetTally.line(jumpSetTally, { "A", "B" }) -- R-165: the same numbers as MatchSim's (tools/match_one)
+	))
 	if outcome.banner then
 		banner = outcome.banner :: string
 		print(string.format("[NET] Match: %s (sets %d-%d)", banner, match.sets.A, match.sets.B))

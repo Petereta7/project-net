@@ -16,6 +16,7 @@
 
 local BallSim = require("./BallSim")
 local BotLimits = require("./BotLimits")
+local JumpSetTally = require("./JumpSetTally")
 local Config = require("./Config")
 local Court = require("./Court")
 local DiveMath = require("./DiveMath")
@@ -338,6 +339,9 @@ export type World = {
 	prev: { [number]: Task }?, -- R-070: each bot's task before this plan (nil = none: no sticky intercepts)
 	blockAudit: { [string]: any }?, -- T-090 part 9c: if given, assign writes the block search's audit here (sim log)
 	setAudit: { [string]: any }?, -- A-085: if given, the 6v6 set choice writes its options here (sim log; recording only)
+	-- R-165: if given, a bot setter's set plan is counted here (JumpSetTally: planned / in system / jump candidates /
+	-- jump picked, the reasons a jump was turned down); recording only. MatchSim and BotService keep one each.
+	jumpSetTally: JumpSetTally.Tally?,
 	intentAudit: { [string]: any }?, -- T-097 part 2: if given, commitDefence writes the defence's coverage here (sim log)
 	-- T-097 part 2 slice 2c (A-100): each team's intent board kept across plan points (BotBrain.newIntent, the driver's;
 	-- nil = a fresh board per call, the slice 2b behaviour). Read only with Bot.IntentBoard 1; with Bot.IntentKeep 0
@@ -3740,20 +3744,28 @@ end
 -- jumping box's centre over its own court after the reaction, the spot keeps the net wall's body clear, the setter
 -- gets there (BotBrain.motion, with its reaction) by chargeFrom, its move is within Bot.JumpSetMaxMove and the jump +
 -- set leave Bot.JumpSetReserve stamina. Highest contact first. A pass too low for a jump has none.
+-- R-165: `why` (optional, recording only) counts each charge turned down by its first failing rule (JumpSetTally).
 function BotBrain.jumpSetCandidates(
 	w: World,
 	setter: BotView,
 	traj: Trajectory.Trajectory,
 	untilT: number,
-	side: number
+	side: number,
+	why: { [string]: number }?
 ): { JumpSetCandidate }
 	local out: { JumpSetCandidate } = {}
+	local function no(reason: string)
+		if why then
+			why[reason] = (why[reason] or 0) + 1
+		end
+	end
 	local boxUp = Tune.get("Set.BoxUp")
 	local chargeTime = Tune.get("Jump.ChargeTime")
 	for i = #BotBrain.JUMP_SET_CHARGES, 1, -1 do
 		local charge = BotBrain.JUMP_SET_CHARGES[i]
 		local cost = BotBrain.jumpSetCost(charge)
 		if setter.stamina - cost < Tune.get("Bot.JumpSetReserve") then
+			no("stamina")
 			continue
 		end
 		local vy0 = BotBrain.launchVy(charge, false)
@@ -3761,16 +3773,23 @@ function BotBrain.jumpSetCandidates(
 		local y = BotBrain.STANDING_Y + BotBrain.rise(vy0, ta) + boxUp
 		local t, p = descendingAt(traj, y, w.now, untilT, side)
 		if t == nil or p == nil then
+			no("time")
 			continue
 		end
 		local spot = Vector3.new(p.X, BotBrain.STANDING_Y, p.Z)
 		if spot.X * side < BotBrain.NET_CLEAR then
+			no("net")
 			continue
 		end
 		local move = flatDist(setter.pos, spot)
 		local jumpAt = t - 0.03 - ta
 		local chargeFrom = jumpAt - charge * chargeTime
-		if move > Tune.get("Bot.JumpSetMaxMove") or not reachW(w, setter, spot, chargeFrom - 0.05) then
+		if move > Tune.get("Bot.JumpSetMaxMove") then
+			no("move")
+			continue
+		end
+		if not reachW(w, setter, spot, chargeFrom - 0.05) then
+			no("reach")
 			continue
 		end
 		table.insert(out, {
@@ -3806,21 +3825,33 @@ export type SetPick = {
 -- the standing set, keeps the choice's value (a reachable called tempo at least as good; nothing lost when the stand
 -- has none), and drifts at most Bot.JumpSetDriftSlack further off the setter target. The stamina / move / low-pass
 -- limits are jumpSetCandidates'. Among those that pass, the highest contact. Returns the pick (`stand` when none).
-function BotBrain.jumpSetPick(stand: SetPick, jumps: { SetPick }): SetPick
+-- R-165: `why` (optional, recording only) counts each jump turned down by its first failing rule (JumpSetTally).
+function BotBrain.jumpSetPick(stand: SetPick, jumps: { SetPick }, why: { [string]: number }?): SetPick
+	local function no(reason: string)
+		if why then
+			why[reason] = (why[reason] or 0) + 1
+		end
+	end
 	if stand.passOff >= Tune.get("Bot.JumpSetMaxPassOff") then
+		no("passOff")
 		return stand
 	end
 	local best = stand
 	for _, j in jumps do
 		local keeps = stand.value == nil or (j.value ~= nil and j.value >= (stand.value :: number) - 1e-9)
-		if
-			j.jump ~= nil
-			and keeps
-			and j.t < stand.t
-			and j.y > stand.y
-			and j.drift <= stand.drift + Tune.get("Bot.JumpSetDriftSlack")
-			and j.y > best.y
-		then
+		if j.jump == nil then
+			continue
+		elseif not keeps then
+			no("value")
+		elseif j.t >= stand.t then
+			no("later")
+		elseif j.y <= stand.y then
+			no("lower")
+		elseif j.drift > stand.drift + Tune.get("Bot.JumpSetDriftSlack") then
+			no("drift")
+		elseif j.y <= best.y then
+			no("higher")
+		else
 			best = j
 		end
 	end
@@ -4405,8 +4436,12 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 				local spot, hitter, tempoPlan, callInfo, setValue = plannedSet(tS, pS, nil)
 				-- T-137: a jump set when it scores better (Bot.JumpSet; never out of system or for a human)
 				local jumpSet: JumpSetCandidate? = nil
+				local tally = w.jumpSetTally
+				local why: { [string]: number }? = if tally then {} else nil -- R-165 (recording only)
+				local looked, found = false, 0
 				if Tune.get("Bot.JumpSet") >= 0.5 and not setter.human and not outOfSystem then
-					local jumps = BotBrain.jumpSetCandidates(w, setter, traj, untilT, side)
+					local jumps = BotBrain.jumpSetCandidates(w, setter, traj, untilT, side, why)
+					looked, found = true, #jumps
 					if #jumps > 0 then
 						local target = BotTeam.setterTarget(side)
 						local stand: SetPick = {
@@ -4431,7 +4466,7 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 							})
 						end
 						w.setAudit = audit
-						local best = BotBrain.jumpSetPick(stand, picks)
+						local best = BotBrain.jumpSetPick(stand, picks, why)
 						if best.jump then
 							local c = best.jump :: JumpSetCandidate
 							jumpSet = c
@@ -4442,6 +4477,9 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 							end
 						end
 					end
+				end
+				if tally and not setter.human then
+					JumpSetTally.plan(tally, team, traj, looked, found, jumpSet ~= nil, why)
 				end
 				if not spot then
 					local fallSpot, fallHitter = attackSpot(if n > 1 then setter.id else nil)

@@ -990,3 +990,55 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Studio:** owed (lane A, flag 1 only, not in the published build): an outside Medium set slid ~3 studs in from the pin
   reaches the hitter's full-charge hand; a tired setter's Max set falls short at full charge.
 - **Next:** check that bots use T-132's spots; otherwise lane B waits on the Architect's flag decision.
+
+### R-165 — steps 1–2 DONE, cause not found offline; step 3 waits on the Studio numbers (Coder B)
+- **Step 1, the tally (`src/shared/JumpSetTally.luau`, pure, recording only):** per team, one entry per pass (a replan of the
+  same ball overwrites it, a new ball closes it): **planned** (bot setter's set plans), **in** (in system with `Bot.JumpSet` on:
+  the plans that look for a jump), **cand** (≥ 1 jump candidate), **picked**, **exec** (bot set contact in the air on a jump set
+  task), and **air x/y** (airborne set contacts / all bot set contacts, whatever the task: the check for cause (c)). It also
+  counts **why** jumps were turned down: `jumpSetCandidates` / `jumpSetPick` take an optional `why` table and count each charge /
+  jump under its first failing rule (time, net, stamina, move, reach; passOff, value, later, lower, drift, higher). The pick logic
+  is the same `and` chain written as `elseif`s (the same pick, a row checks it with and without `why`).
+  - The game prints it at the end of the existing rally line: `[NET] Bots rally over: ... (A-B); jump sets A planned .. in .. cand
+    .. picked .. exec .. air ../.. (no: ...) | B ...` (since the bots spawned). The plan counts come from `World.jumpSetTally` (BotService
+    `world()`); the contacts from `onChanged` on a bot's Set (its task's `jumpSet`, `b.air`).
+  - MatchSim keeps `sim.jumpSetTally` (not in `stats`, so no report / hash moves); `lune run tools/match_one <seed> 6 <rallies>`
+    prints the same line. DecisionParity drops the field from its world capture (not a planner input).
+  - **Sim numbers (default config, seed 8500, 40 rallies):** `A planned 26 in 22 cand 19 picked 3 exec 3 air 3/26 (no: drift 20,
+    higher 1, move 29, reach 13) | B planned 28 in 26 cand 22 picked 2 exec 2 air 2/28 (no: drift 18, higher 2, move 29, reach 20,
+    value 7)`. So in the sim most passes have a candidate. Most of them are lost on **drift**: a jump contact sits 5–7 studs
+    upstream of an on-target pass, more than the 2-stud slack. Picked = executed every time.
+- **Step 2, one view builder (`src/shared/BotViewOf.luau`):** BotService's `view()` and MatchSim's `view()` both build each
+  bot's `BotView` with `BotViewOf.view` from what each one reads. `busy` = dive / charge / air. `zoneUntil` ≤ 0 → nil, so the game's
+  `NetZoneUntil` 0 counts as "no Zone" (it already did for the planner; now the field is equal too).
+  - Row (`tests/JumpSetTally.spec`, "live vs sim world"): seed 8402, 6 rallies, `Bot.JumpSet` 1. At **every plan point (68)**, the
+    views built the BotService way (stamina value, NetZoneUntil as PlayerStateService writes it, 0 when no Zone, the body's
+    air / dive / charge) equal MatchSim's views **field by field**. The planning team's setter gets the **same jump set candidates
+    field by field** on both worlds (68 setter checks, 9 candidates).
+  - Other rows: tally (dedupe per pass, open pass counted, executed needs air, reasons summed, the exact line); pick `why` table;
+    BotViewOf busy / zone table. MatchSim seed 8500, 30 rallies: contacts = `setcontact` events = `touch_Set`, executed = the
+    logged jump-set contacts, nested counts (in ≥ cand ≥ picked ≥ exec > 0). Flag 0: in / cand / picked / exec all 0, planned > 0.
+  - **Mutations (each fails a row, 4 of 4):** no per-pass dedupe, executed without air, NetZoneUntil 0 kept, busy without charging.
+- **Step 3, the cause: not found offline.** Static read of the live path against the sim:
+  - Same planner (`BotDriver.replan` → `assign`), same body stepper (`BotDriver.stepBody`), same receive error draw (TouchService
+    = MatchSim), same Tune reads (BotLimits off both sides, PracticeDifficulty 1).
+  - Stamina is tracked for bots (PlayerStateService `BotAdded`). Live bots don't drain stamina while sprinting (the adapter's
+    `stamina` is a no-op), so they have **more** stamina than the sim's bots, not less.
+  - The live ball key changes only on touches / bounces / a Stillpoint retime, so there are no extra late replans.
+  - No persisted Tune override (TuneService is per server, starts from Config). A-'s note that "the legacy value is nil so
+    jumpSetPick never prefers a jump" isn't it: `keeps` is true when the stand's value is nil. The sim picks jumps at SetByTempo 0.
+
+  So the next Studio batch's rally lines decide between (a) and (b):
+  - `in` 0 → the gate (flag / human / out of system).
+  - `cand` 0 with `reach` / `time` high → the live world or pass shape.
+  - `picked` > 0 and `exec` 0 → the executor (b).
+  - `air` > 0 with `exec` 0 → the measurement (c).
+- **Hash:** `sim_sweep --matches 8 --seed0 8500 --phases 4 --same .cache/sweeps/s2/s3def8` → **IDENTICAL**, 32 sets (Config hash only).
+  Default hash stays **113b5f36**.
+- **Checks:** `lune run tools/check_all` → PASS all 5 (303 s; affected 88 of 207 specs; 908 passed + 1338 cached = 2246; fingerprint
+  ecb3ef71ad3d). rojo build ✓.
+- **Studio (owed, lane A, R-165 step 4):** Bots6, `Bot.JumpSet` 1, 20+ rallies: copy the last `rally over ... jump sets` line and
+  compare it with `lune run tools/match_one 8500 6 40` (sim: about 5 picked / 54 planned, exec = picked). Also count the airborne Set
+  poses, and capture one bot jump set if any happen. The engine `parity` scenario (`tools/engine_test --gha parity`) would print the
+  same line from Roblox's servers without Studio. B can't dispatch it here: `gh` isn't installed on this clone's PATH.
+- **Next:** R-165 step 3 once the numbers are in; otherwise T-129 if still free.

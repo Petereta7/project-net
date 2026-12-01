@@ -195,6 +195,7 @@ function DecisionParity.begin(
 	end
 	local copy = table.clone(w)
 	copy.rng = nil
+	copy.jumpSetTally = nil -- R-165: a recording-only tally (keyed by trajectories), not a planner input
 	local rec: { [string]: any } = {
 		version = DecisionParity.VERSION,
 		decision = decision,

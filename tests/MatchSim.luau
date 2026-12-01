@@ -38,6 +38,8 @@ local Court = require("../src/shared/Court")
 local DiveMath = require("../src/shared/DiveMath")
 local FreezeClock = require("../src/shared/FreezeClock")
 local JumpMath = require("../src/shared/JumpMath")
+local JumpSetTally = require("../src/shared/JumpSetTally")
+local BotViewOf = require("../src/shared/BotViewOf")
 local MatchLog = require("../src/shared/MatchLog")
 local MissTracker = require("../src/shared/MissTracker")
 local Rules = require("../src/shared/Rules")
@@ -477,6 +479,9 @@ export type Sim = {
 	serveTrack: BotServe.Track,
 	log: { string },
 	stats: Stats,
+	-- R-165: the bot setters' jump set tally (JumpSetTally; the same numbers BotService's rally line prints). Recording
+	-- only: not in `stats`, so no report / hash moves.
+	jumpSetTally: JumpSetTally.Tally,
 	cellCache: { [number]: { Vector3 } },
 	lastSide: number,
 	events: { string }?, -- T-084: encoded MatchLog event lines (nil = not recording)
@@ -667,6 +672,7 @@ function MatchSim.new(opts: Options): Sim
 		serveTrack = BotServe.newTrack(),
 		log = {},
 		stats = {},
+		jumpSetTally = JumpSetTally.new(),
 		cellCache = {},
 		lastSide = 0,
 		events = if opts.record then {} else nil,
@@ -1161,6 +1167,7 @@ local function serverSet(sim: Sim, b: Bot, t: number, gPrev: number): string
 		power,
 		task.setCharge
 	)
+	JumpSetTally.contact(sim.jumpSetTally, b.team, task.jumpSet == true, b.air ~= nil) -- R-165
 	if sim.events then
 		-- A-085: the setter's teammates at the set contact (recording only): where each is, its task's goal and when.
 		local mates = {}
@@ -2043,24 +2050,30 @@ end
 function view(sim: Sim): { BotBrain.BotView }
 	local out = {}
 	for _, b in sim.bots do
-		table.insert(out, {
-			id = b.id,
-			team = b.team,
-			side = b.side,
-			pos = b.pos,
-			facing = b.facing,
-			airborne = b.air ~= nil,
-			busy = b.dive ~= nil or b.chargeFrom ~= nil or b.air ~= nil,
-			stamina = b.stamina.value,
-			role = b.role,
-			slot = b.slot,
-			position = BotTeam.courtPosition(b.slot, sim.serverIdx[b.team], sim.opts.teamSize),
-			human = b.human, -- R-117: nil for every bot
-			zoneUntil = Zone.activeUntilAt(b.zone, sim.game), -- R-148 (as NetZoneUntil)
-		})
+		-- R-165: the one builder BotService's view() uses too (BotViewOf; tests/BotViewOf.spec)
+		table.insert(
+			out,
+			BotViewOf.view({
+				id = b.id,
+				team = b.team,
+				side = b.side,
+				pos = b.pos,
+				facing = b.facing,
+				air = b.air ~= nil,
+				dive = b.dive ~= nil,
+				charging = b.chargeFrom ~= nil,
+				stamina = b.stamina.value,
+				role = b.role,
+				slot = b.slot,
+				position = BotTeam.courtPosition(b.slot, sim.serverIdx[b.team], sim.opts.teamSize),
+				human = b.human, -- R-117: nil for every bot
+				zoneUntil = Zone.activeUntilAt(b.zone, sim.game), -- R-148 (as NetZoneUntil)
+			})
+		)
 	end
 	return out
 end
+MatchSim.view = view -- R-165: tests/BotViewOf.spec (the live builder's inputs vs this one)
 
 -- A-054 (T-090 part 8): the opponents of `hitter` as it reads them at game time `now` (this frame's end state, what
 -- is visible), projected to its planned contact `tc`, in the Stillpoint map's model (defendersFromPayload boxes):
@@ -2287,6 +2300,7 @@ local function planAdapterOf(sim: Sim): BotDriver.PlanAdapter
 				attackPhase = sim.opts.gridPhase,
 				blockAudit = if sim.events then {} else nil, -- T-090 part 9c
 				setAudit = if sim.events then {} else nil, -- A-085
+				jumpSetTally = sim.jumpSetTally, -- R-165
 			}
 		end,
 		level = function(_team: string): number
