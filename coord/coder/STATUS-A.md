@@ -2270,3 +2270,38 @@ walk rows).
 - **Verdict:** the Play Solo half of R-038's Pass passes at lag 0.1 with this fix. Left: the dig row and the 2-client look (the
   human's / a Clients-and-Servers session), and the Architect's call on the hitch-edge retarget blend.
 - **Next for A:** T-129's Studio rows when B lands it, then T-122's owner rows / captures.
+
+### T-129 Studio rows — PASSED: 21-stud dive lands and recovers; net row at the 120 studs/s peak holds at 60 and 30 fps (Coder A)
+One Play Solo on 5439a24's code (Rojo synced: Studio `Shared.Config` 135464 bytes = repo file, `Dive.Distance = 21`). Input lock ON the
+whole session (read back true), OFF at the end (read back false); the character was moved only by InputInject("Dive") and client root
+placement, facing via `CameraLook`. 18 dives, every one `Dive start … stamina 100.0` → server `85.0` → `Dive over`. Console: 0 errors (the
+known `rbxassetid://203785492` / DataStore lines and one `RootReport … fell back to the server root` after the first placement). Studio back
+in Edit. No code change.
+- **Distance / recovery (root from (−28, 3, 0) facing +X, sampled every PostSimulation):** lunge **21.86 / 21.82 / 21.89 studs**, peak plane
+  speed **117.7–119.8 studs/s**, ease-out to 0 at +0.37 s, root stays on the floor (Y 2.20 in the slide), standing (NetPose None, WalkSpeed
+  > 0) at **+1.20 s** = Duration 0.35 + Recovery 0.8 + one frame. Contrast at `Dive.Distance` 14 (server `TuneDebug` override, then reset,
+  read back 21): 14.59 / 14.61 studs, peak 79.7.
+- **Pose under the faster slide (UpperTorso tilt from vertical, same run):** the pose is time-driven, so the timeline is **identical at 14
+  and 21** to the sample: 13° → 45° at +0.08 → **87° at +0.15** → 108° max at +0.28 → 85° at +0.40 → ~80–82° held in the slide, torso
+  1.6 below the root, back up from ~+0.95. Lowest body part −0.11 stud (a hand at +0.23, same as at 14). What changes: by the time the body
+  is flat (+0.15 s) the root has already travelled **14.5 studs at 21** (≈ 9.7 at 14), so two thirds of the lunge happens while the body is
+  still tipping over, i.e. it reads as a lean-and-skate for the first ~14 studs, then a short flat slide (14.5 → 21.9 while flat). Not
+  changed (spec: say so, don't silently change); if the human wants the body flat earlier, the fit knob is the dive pose's tip time (T-106),
+  not the distance. The 108° over-rotation at +0.28 exists at 14 too (not new).
+- **Net row (A-127 / T-128 at the 120 studs/s peak; root placed 1 / 3 / 5 studs from the net, z 4, facing the net, both sides):**
+
+  | fps | side | gap 1 | gap 3 | gap 5 |
+  |---|---|---|---|---|
+  | 60 | −X | 0.650, bounce 0 | 0.650, bounce 0 | 0.650, bounce 0 (peak 119.9) |
+  | 60 | +X | 0.650, bounce 0 | 0.650, bounce 0 | 0.650, bounce 0 (peak 119.8) |
+  | 30 (RenderStepped spin cap, measured 30) | −X | 0.647, bounce 0 | **0.506**, bounce 0.137 → rests 0.643 | 0.646, bounce 0 (peak 123.5) |
+  | 30 | +X | 0.650, bounce 0 | 0.630, bounce 0.021 → 0.650 | 0.649, bounce 0 (peak 123.6) |
+
+  Cells: the minimum own-side root |X| over the dive, then the largest move back from that point. **Never on the other side, no
+  pass-through, every bounce ≤ 0.137 (bar 0.5).** The one 30 fps 0.506 (gap 3, −X, the lunge at ~77 studs/s when it met the wall) is the
+  root's near face 0.006 from X = 0, i.e. ~0.09 into the 0.2-thick wall for one frame before physics pushes it out to 0.643; the
+  `lungeTowardWall` cut uses the frame's dt and the 30 fps spin cap makes that dt uneven. Inside the bar; noting it, not fixing it.
+  Gap 1 peaks at 10–19 studs/s: the cut stops the lunge at once, as designed.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (31 s; step 4 local; cache + affected 4 of 212 specs)`, test_all PASS 2282, rojo ok (STATUS-only, no code).
+- **Verdict:** T-129's owed Studio rows (A-127) pass. Nothing owed from A on T-129 except the 2-client look already listed for T-128.
+- **Next for A:** the next owed Studio row in the order line (T-096 part 3 step 3 look if still owed), then T-122 owner rows.
