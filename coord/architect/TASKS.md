@@ -1569,3 +1569,20 @@
   validation (type / rate limit / team / malformed); target = net-line point at the caller's lateral, clamped; tracking until the touch then
   lock; part 2: bot setter sets the called tempo to the called spot within 0.5 studs, fallback rule, team-private. Studio (A): hold C, the
   wheel, each third, a bot setter delivers Quick / Medium / High to you while you move along the net.
+
+### T-137 — Bots jump set when it gives a better set (human 10:0x PM PST Nov 30)
+- **Status:** OPEN — **lane [B]**, after T-136 part 2 (it shares the setter planner). Human: "the bots should learn how to jump set, it allows for
+  better setting positions". Players can already jump set (GDD 3.5: a Set works in every body state; TouchService allows airborne sets).
+- **Spec:**
+  1. The bot setter plans **two candidates** for each set it makes: a standing set (today) and a **jump set** (take-off timed so the Set
+     contact happens near the apex of a jump, using the same JumpMath / charge / take-off rules a player has; no special powers). It picks
+     the one that scores better on: contact earlier and higher (a tight / high pass is reached at a higher point, closer to the net), the
+     called / chosen tempo is feasible (Quick from a higher contact = less travel time), less drift off the setter target, and stamina left.
+     A jump set is never chosen when the pass is low / off the net, when stamina can't pay the jump, or when the setter must move far.
+  2. Behind `Bot.JumpSet` (0 / 1, TuneList), default 0 until it passes the phase standard (60 × set × 4 phases vs the current default; use
+     `--early-stop` if landed); then flip to 1 in the same unit if it wins (side-out / kill up, no new invariant failures).
+  3. The same BotDriver path the sim and the game share (T-098): the jump and the set press happen at the planned instants; the game bot
+     animates a jump set the way a player's jump set looks.
+- **Rows:** candidate choice table (tight high pass → jump; low pass / far move / no stamina → stand); the jump set contact is inside the set
+  box at the apex ± one frame at 30 / 60 / 144 fps; MatchSim: flag 0 bit-identical, flag 1 jump-set share + set-contact height + kill /
+  side-out vs flag 0, 0 invariant failures. Studio (A, later): a bot jump set looks like a player's.
