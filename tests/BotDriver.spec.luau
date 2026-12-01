@@ -2037,7 +2037,9 @@ return function(test)
 			local b, log, g = stepped(task, Vector3.new(20, STAND, 0), grid.fps, grid.phase, diveAt)
 			local dive = b.dive :: BotDriver.Dive
 			expect.near(dive.at, diveAt, 1e-9, `{name}: dive.at`)
-			expect.near((dive.start - goal).Magnitude, 0, 1e-4, `{name}: from the goal`)
+			-- R-153: the dive starts over the goal at the lowered dive root (a diving player's root, 2.2 on the T062 rig)
+			local low = Vector3.new(goal.X, 2.2, goal.Z)
+			expect.near((dive.start - low).Magnitude, 0, 1e-4, `{name}: from the goal, lowered`)
 			expect.equal(log[1], string.format("%.4f dove true", diveAt), name)
 			expect.near(
 				b.pos.Z,
@@ -2045,6 +2047,7 @@ return function(test)
 				1e-4,
 				`{name}: on the lunge`
 			)
+			expect.near(b.pos.Y, 2.2, 1e-4, `{name}: R-153 lowered root on the start frame`)
 			BotDriver.stepBody(b, gameAdapter(b, 100, {}), g, sample)
 			expect.near(
 				b.pos.Z,
@@ -2052,6 +2055,13 @@ return function(test)
 				1e-4,
 				`{name}: root at {sample}`
 			)
+			expect.near(b.pos.Y, 2.2, 1e-4, `{name}: R-153 mid-lunge root Y`)
+			-- after the dive (lunge + recovery) the body stands again
+			local done = diveAt + Tune.get("Dive.Duration") + Tune.get("Dive.Recovery") + 0.05
+			BotDriver.stepBody(b, gameAdapter(b, 100, {}), sample, done)
+			BotDriver.stepBody(b, gameAdapter(b, 100, {}), done, done + 1 / 60)
+			expect.truthy(b.dive == nil, `{name}: dive over`)
+			expect.near(b.pos.Y, STAND, 1e-9, `{name}: standing again after the recovery`)
 		end
 	end)
 

@@ -481,3 +481,52 @@ For Studio parity: A's R-055 note says the Studio Bots6 run didn't use Stillpoin
 - **Studio:** none from me. The human's feel test of a full-charge set is in HUMAN.md ("full sets now travel ~44 studs").
 - **HUMAN.md:** line added.
 - **Next:** R-153 (bot dive root lowered), then T-096 part 3 per A-108 (pin slide → capped "Max" fall-back → setter-call rule).
+
+### R-153 — FIXED (Coder B)
+A bot now dives at the same root height as a diving player: 2.2 on the T062 rig instead of the standing 3.0.
+- **Code:**
+  - `BotBrain.RIG_HIP = 2`. `BotBrain.diveY()` = `DiveMath.diveRootY(STANDING_Y, RIG_HIP)` = 2.2, using A's R-152 helper. On the rebase I took A's copy of the helper (same body; A's comment). I dropped my duplicate helper row, since StillpointDive already has it.
+  - `BotDriver.lungeRoot` puts the root at `diveY()` for the whole dive (lunge + recovery). The next ground step stands the bot back at 3.
+  - The bot's `dive.start` is at `diveY()`. `BotService:GetFreezeDefenders` and MatchSim `mapDefenders` (A's slice 2) both send `dive.start`, so the map gets the lowered root with no change there.
+  - Planner: `BotBrain.windowDive`'s height band now uses `diveY() - Dive.BoxDown`. The band top drops from 3.0 to 2.2 (box + ball radius − margin).
+    - `diveStart` / `retimeDive` aim at the descent through 1.6. That is still inside the lowered box (top 1.7), so they don't change.
+    - `BotTeam.diveY()` (box height + 0.5 = 2.5, the attacker's estimate of what defenders can dive for) is left alone. It already matches the lowered reach (2.45) to within 0.05. Changing it would move the attack read for no real gain.
+  - Side effect: a remote client lifts a diving bot's pose by its standing HipHeight × 0.4 (`BodyAnimator.diveLift`). With the root at 3, a bot's dive pose was drawn 0.8 studs too high. It now sits where a human's does. **Owed (lane A):** a Studio look at a bot dive (body on the floor, not floating or sunk).
+- **Rows:**
+  - BotDriver: at the dive start and mid-lunge (any fps / phase), `dive.start` is (goal X, 2.2, goal Z) and root Y is 2.2. After the recovery the bot stands at Y 3 again.
+  - `tests/DiveRootParity` (new):
+    - `diveY` is 2.2.
+    - A ball whose centre stays at y 2.32 … 2.9 over the lunge is **not** planned as a window dive. The same path at 1.32 … 1.9 still is.
+    - Mutation: with `diveY` stubbed to the standing 3, the high ball is planned again.
+  - BotDriver mutation: with the standing root in `lungeRoot` / `dive.start`, the BotDriver row fails ("from the goal: got 0.8").
+  - Two recorded-match rows changed because the rallies changed:
+    - **MatchLog R-070:** seed 8507's 7-rally match now ends before frame 2499, so that case is gone. I found it again the same way: sticky call off, seeds 8500–8539. Seeds 8523, 8524 and 8539 qualify. The row now uses **seed 8523**:
+      - bot 4's spike lands at frame 2014;
+      - with the sticky call off, the ball is `not_assigned:dropped` at frame 2034;
+      - with it on, bot 104's pre-dive is kept at frame 2016 and nothing is dropped.
+    - **FirstBallAudit 6v6 recording:** seed 8402 now has 1 of 26 set plans with an empty option list. It is out of system (B, frame 6054): every non-setter was busy or airborne, so no hitter was free. The planner already handles this (no option chosen); this seed just never reached it before.
+      - The row now accepts an empty list only when no option is chosen, and only for at most 10 % of plans.
+      - This is a format check. The planner is unchanged.
+- **Sweep:** `sim_sweep --matches 60 --seed0 8500 --length set --phases 4`, local.
+  - Against the current default at 6022e83. Re-run from a temporary worktree, it gives **28586d40** / fed85348 / c581518a / 726f79cd, matching the Architect's hash.
+  - **New default hash: 02c4fe16** / 3eb18d74 / fb8efc35 / df33486e.
+  - 0 invariant failures, 0 rejected touches, no missing seeds, no failed workers, in both runs.
+  - Paired diff (MEAN, 95 % CI by seed):
+
+    | metric | change | 95 % CI |
+    |---|---|---|
+    | side-out | +0.7 | [−0.6, 1.9] |
+    | first-ball side-out | +1.5 | [0.1, 2.9] |
+    | dig | **−0.9** | [−1.7, −0.1] |
+    | kill | +1.0 | [0.2, 1.7] |
+    | pass quality | ±0 | |
+
+    The dig drop is the expected result: the bots lose the reach a player doesn't have. Pre-dives in phase 0 went 893 → 990 (dug 65 → 62).
+  - An earlier run before the rebase (against 325026de) gave the same picture: dig −0.8, kill +0.9.
+- **Checks:**
+  - `lune run tools/check_all` → PASS all 5, both before and after the rebase onto A's R-152 + T-092 slice 2 and C's cache.
+    - Before: 261 s, 875 of 875.
+    - After: 414 s, 687 passed + 1342 cached = 2029, fingerprint 9aa43a2fd9e5.
+  - rojo build ✓.
+- **Studio:** owed (lane A), the bot dive look above.
+- **Next:** T-096 part 3 per A-108 (pin slide → capped "Max" fall-back → setter-call rule).

@@ -444,9 +444,10 @@ end
 
 -- T-104 (found by the sim's new net-plane invariant): a dive's lunge root is pinned at the net margin like a ground
 -- step, so a pre-dive toward the net never carries the body across it (it had no pin; seed 8510 crossed to X +0.08).
+-- R-153: at the lowered dive root (BotBrain.diveY), where a diving player's root is.
 local function lungeRoot(b: Body, p: Vector3): Vector3
 	local x = if p.X * b.side < BotDriver.NET_MARGIN then b.side * BotDriver.NET_MARGIN else p.X
-	return Vector3.new(x, STAND, p.Z)
+	return Vector3.new(x, BotBrain.diveY(), p.Z)
 end
 
 -- R-066 step 3: the instant inside the frame (gPrev, g] at which a planned action happens: its planned time, or the
@@ -573,7 +574,7 @@ local function stepGround(b: Body, a: Adapter, gPrev: number, g: number)
 		task.diveAt = nil
 		if a.diveAllowed(diveAt) then
 			local dir = task.diveDir or b.facing
-			local start = b.pos
+			local start = Vector3.new(b.pos.X, BotBrain.diveY(), b.pos.Z) -- R-153: the map's lunge rides the lowered root
 			b.dive = { at = diveAt, dir = dir, start = start, used = false }
 			b.facing = dir
 			a.dove(diveAt, task.kind == "predive")

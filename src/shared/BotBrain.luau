@@ -53,6 +53,12 @@ function BotBrain.jumpHeights(): any
 	}
 end
 BotBrain.STANDING_Y = 3 -- T062 rig standing root height (tests/StillpointAccuracy)
+BotBrain.RIG_HIP = 2 -- T062 rig standing Humanoid.HipHeight (STANDING_Y = floor 0 + hip 2 + root half-height 1)
+-- R-153: a diving bot's root height, the same as a diving player's (DiveMath.diveRootY: HipHeight x
+-- Anim.DiveHipHeightScale for the whole dive), so its dive box is the one a player's lunge has (2.2, not 3).
+function BotBrain.diveY(): number
+	return DiveMath.diveRootY(BotBrain.STANDING_Y, BotBrain.RIG_HIP)
+end
 BotBrain.RUNUP = 0.3 -- s of straight sprint before a running take-off
 BotBrain.STANCE_LEAD = 0.45 -- s before the receive contact the bot drops into the bump stance
 BotBrain.BACKUP_STANCE = 0.15 -- T-090: s before its contact the backup helper drops into the stance
@@ -1327,11 +1333,11 @@ end
 -- diveTask aims one dive only: 70 % of the lunge at the descent through 1.6. On a 70 studs/s rebound that dive has to
 -- start before `now`, so nobody covers a ball a short lunge would play. This searches the whole low window instead:
 -- ball samples every WINDOW_STEP until the floor / `untilT`, on our side and net-playable (BotBrain.netPlayable), with
--- the centre inside the dive box's height band (box centre STANDING_Y - Dive.BoxDown +- half its height, ball radius
--- added, WINDOW_MARGIN off). For each sample, the shortest lunge straight at the ball whose box (Dive.BoxForward ahead
--- of the root, half its length - WINDOW_MARGIN deep) holds the ball, from where the bot stands; a ball beyond the full
--- lunge needs a run to the full-lunge start first. The dive must start after now + reaction (reachW). The earliest
--- sample that works wins. nil = no dive makes it.
+-- the centre inside the dive box's height band (box centre BotBrain.diveY() - Dive.BoxDown +- half its height, R-153:
+-- the lowered dive root; ball radius added, WINDOW_MARGIN off). For each sample, the shortest lunge straight at the
+-- ball whose box (Dive.BoxForward ahead of the root, half its length - WINDOW_MARGIN deep) holds the ball, from where
+-- the bot stands; a ball beyond the full lunge needs a run to the full-lunge start first. The dive must start after
+-- now + reaction (reachW). The earliest sample that works wins. nil = no dive makes it.
 -- R-108 / R-110: the touch kinds whose ball the dive window is searched on (when a bot has no receive and no
 -- diveTask dive): a block rebound (Bot.BlockCoverWindow) and an attack, Spike / Feint (Bot.AttackCoverWindow).
 function BotBrain.coverWindow(kind: string?): boolean
@@ -1352,7 +1358,7 @@ function BotBrain.windowDive(w: World, b: BotView, traj: Trajectory.Trajectory, 
 	local halfL = (if sphere then radius else Tune.get("Dive.BoxSize.Length") / 2) - margin
 	local halfH = if sphere then radius else Tune.get("Dive.BoxSize.Height") / 2
 	local ballR = Config.Ball.Diameter / 2
-	local boxY = BotBrain.STANDING_Y - Tune.get("Dive.BoxDown")
+	local boxY = BotBrain.diveY() - Tune.get("Dive.BoxDown") -- R-153: the lowered dive root
 	local top, bottom = boxY + halfH + ballR - margin, boxY - halfH - ballR + margin
 	local fwd, dist0, dur = Tune.get("Dive.BoxForward"), Tune.get("Dive.Distance"), Tune.get("Dive.Duration")
 	local floorY = BallSim.floorContactY()

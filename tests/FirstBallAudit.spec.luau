@@ -48,13 +48,19 @@ return function(test)
 			expect.equal(rec.err, nil)
 			local evs = events(rec.lines)
 			local plans, contacts, sets, attacks, commits = 0, 0, 0, 0, 0
+			local empty = 0
 			local lastContact: any = nil
 			for _, e in evs do
 				if e.ev == "setplan" then
 					plans += 1
 					expect.truthy(e.team == "A" or e.team == "B", "setplan team")
 					expect.truthy(type(e.passError) == "number", "passError")
-					expect.truthy(#e.options > 0, "setplan has options")
+					-- R-153: a plan with no free hitter (every other bot busy / airborne; seed 8402 frame 6054, out of
+					-- system) records an empty list and chooses nothing; most plans have options (checked below)
+					if #e.options == 0 then
+						empty += 1
+						expect.equal(e.option, nil, "no options -> no chosen option")
+					end
 					for _, o in e.options do
 						expect.truthy(OPTIONS[o.option], `option {o.option}`)
 						expect.truthy(type(o.slack) == "number" and type(o.dist) == "number", "slack / dist")
@@ -96,6 +102,7 @@ return function(test)
 				`    setplan {plans}  setcontact {contacts}  sets {sets}  attacks {attacks}  aim commits {commits}`
 			)
 			expect.truthy(plans > 0 and sets > 0 and attacks > 0 and commits > 0, "every audit appears")
+			expect.truthy(empty * 10 <= plans, `most set plans have options ({empty} of {plans} empty)`)
 			expect.equal(contacts, sets, "one setcontact per bot Set")
 		end,
 		{ slow = true }
