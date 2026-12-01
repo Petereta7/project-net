@@ -46,6 +46,7 @@
 > order lines moved **verbatim** to `coord/architect/archive/TASKS-done.md`. Don't read the archive whole: `grep -n "### T-0xx"` it when a task
 > or review cites one that isn't here.
 > **4:06 PM PST Nov 30 (scheduled review):** reviewed 2dbb963..fae76cc. **Accepted in code:** C 38accc9 (BlockStopShare 0.42), A b08f1f5 (**R-038 slice 5**; R-038 stays OPEN for the Studio Pass), B d40fd57 (**MaxSpeed 56**), A 84f1f41 (**R-152 CLOSED + T-092 slice 2**). No new R. **⚠ Default sim hash is now 28586d40** (84f1f41); every board-0 / flag-0 comparison uses it from now on. **A:** T-124 (claimed) → T-125 → the batched Studio session when MCP is connected (R-038 Pass + its new dig-near-contact row, T-092 Pass, the archived R rows). **B:** R-153 (claimed; sweep vs 28586d40) → T-096 part 3: kill by option × tempo table on existing logs → pin slide → capped fall-back → setter-call rule. **C:** T-123 part 2 amendment (claimed) → part 3 → T-097 part 2: A-104 `dg` → A-114 stacked-block slice → the gate. ActionController spot-check: no new R.
+> **🔴 + T-136 (9:5x PM, human): C call wheel — A part 1 after T-134, B part 2 after its current T-096 step.**
 > **🔴 HUMAN BATCH (8:05 PM PST Nov 30, confirmed via questions):** **A:** T-128 net wall **+ no player-to-player collision (item 6, 8:12 PM)** → **T-134** B self-toss → **T-135** ball-physics editor (+ T-132's owner role-lock UI). **C:** T-127 → T-130 Stillpoint vs blocks → **T-131** best-of-3 sets (25/25/15, win by 2, side swap) → **T-132** auto positions 1–6 + role lock (server) → **T-133** player-only assists (receive late grace 0.08 s, dive +0.1 s window). **First free coder:** T-129 dives 50 % farther. **B:** keep T-096 (setter-call rule) and check bots use T-132's spots when it lands. T-123 part 3's stopping rule (C) moves after T-133.
 > **🔴 A NEXT (7:14 PM, human): T-128 — a solid net wall for characters (players, bots, sim) so nobody crosses to the other side; the ball is unaffected, arms may reach over.**
 > **🔴 FIRST FREE CODER (6:58 PM, human): T-127 — apply the human's Block hitbox export with tools/tune_apply (3 numbers), then he republishes.**
@@ -1542,3 +1543,29 @@
 - **Rows:** slider → Tune path mapping table (round-trip, ranges), the predicted path equals the real flight (BallSim) within 0.05 studs at
   10 sample times for each mode, look pitch / yaw → spike direction, owner-only, Export text parses in tune_apply. Studio captures of each
   mode.
+
+### T-136 — C call wheel: the player calls his set (Quick / Medium / High), set to his spot along the net (human 9:5x PM PST Nov 30, confirmed)
+- **Status:** OPEN — **part 1 lane [A]** (client wheel + remote + server call state + teammate display), **part 2 lane [B]** (the bot setter
+  honours the call), after A's T-134 and B's current T-096 step. Human: "hold c which pops up a wheel in thirds, i drag and let go at top left
+  for quick, drag and let go at top right for medium, drag and let go at bottom middle for high"; the set "should always go to the direction
+  the player is in on net … dont set really far back if the player is there … and the x axis should trace as well".
+- **Rules (restated to the human 9:4x PM; tempo method confirmed):**
+  1. **Hold C** (bindable, chat-safe, owner-free: every player) while your team has the ball (our side, before the setter's touch) → a
+     **wheel in thirds** appears at the mouse: **top-left = Quick, top-right = Medium, bottom-middle = High**. Drag toward a third and
+     **release C** to call it; release in the centre dead zone = no call. While the wheel is open the camera doesn't turn (mouse drives the
+     wheel). Calls outside that window are refused with a reason.
+  2. **Where:** the set target is **at the net in front of the caller's position along the net** (his lateral coordinate, clamped to the
+     court), at the normal attack depth for that tempo (the existing tempo targets' distance off the net), **never deep** even if the caller
+     stands far back. The target **tracks the caller sideways** until the setter's touch (re-planned each frame), then locks. (Default reading
+     of "x axis should trace": sideways tracking; if the human meant depth too, he'll say.)
+  3. **Who sets it:** a bot setter on the caller's team uses the call (tempo + target) for its next set — **part 2 (B)**: through the
+     T-096 tempo machinery, active for player calls even while `Bot.SetByTempo` is 0 for bot-to-bot play; the bot still makes a perfect set
+     (PERFECT BOTS) to the called spot / tempo; if the pass makes the called set impossible, it sets the nearest feasible tempo to the same
+     spot and the caller sees "Called Quick → Medium". A **human setter** sees the call as a small marker + label ("Peter3ta: Quick") at the
+     target on the net (part 1).
+  4. Only the caller's team sees the call. One active call per team; the latest call from a front-row hitter wins; the call clears at the
+     set touch, a dead ball or a side-out.
+- **Rows:** wheel sector math (angles → tempo, dead zone, release outside); the call window (states → allowed / refused reason); server
+  validation (type / rate limit / team / malformed); target = net-line point at the caller's lateral, clamped; tracking until the touch then
+  lock; part 2: bot setter sets the called tempo to the called spot within 0.5 studs, fallback rule, team-private. Studio (A): hold C, the
+  wheel, each third, a bot setter delivers Quick / Medium / High to you while you move along the net.
