@@ -3,13 +3,14 @@
 - **Last reviewed commit:** 92a985e (live check-in 11:04 AM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-142
+- **Next task ID:** T-143
 - **Next review ID:** R-177
 - **Next answer ID:** A-134
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 11:06 AM LIVE: human wants screenshots of the ball-physics editor power control (receive/set/spike) → **T-142** (A now; PNGs in coord/coder/captures/) → send them with SendUserFile when they land.
 - 11:04 AM LIVE: everyone paused ~8:35–11:00 (usage limits); human asked to resume 5-min check-ins. Accepted A 033a973 + B 92a985e benches → R-176 (B, Set replan spike 57–65 ms). A → client pose path. C on T-140+T-141. Last reviewed: 92a985e.
 - 8:25 AM LIVE: C gate NOT met (1a7dc02, reference) → A-133; C on T-140+T-141. A redirected: bench the client pose path, then pooling. B on T-139 6/7. Last reviewed: 35683ee.
 - 8:19 AM LIVE: T-139 static read accepted (A 73e5581) → A next = BodyAnimator pose pooling (bit-identical); R-175 in code (B db8e435). Last reviewed: db8e435.
