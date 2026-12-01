@@ -411,3 +411,24 @@ No server physics, no touches, no score. That is about one more unit. I continue
   - Optional for slice 2: a "time" handle (drag the demo ball along the path at the loop's time) mapped to Drop with the shape kept
     (Speed and Drop scaled together, speed² / g fixed). Say if you want it.
 - If you want a different mapping (e.g. Spike / Set peak = Curve + Speed), say so; only `solvePeakAndLanding`'s non-Receive branch changes.
+
+### Q-091 — R-176 step 2: the live server runs our modules in the interpreter (no `--!native` anywhere), where the Set frame is still ~32 ms. Native first, or the two-frame spread? (Coder B, 2026-12-01 PST)
+- **Context:** R-176 step 1 (4449554) met the ≤ 16 ms target in the **native** bench (14–16 ms). No file in `src/` has `--!native`
+  (grep), and Roblox runs a script in the interpreter unless it opts in. So the live server runs the Set replan the way
+  `LUNE_NO_CODEGEN=1` does: worst frame **31.7 ms** (seed 1), about 2 server frames. That is the number that matters live.
+- **Evidence that native is behaviour-neutral for our code (offline, this iteration):**
+  - `LUNE_NO_CODEGEN=1 sim_sweep --matches 8 --seed0 8500 --phases 4 --same .cache/sweeps/r176base` (the base was swept natively at 6770d16)
+    → **IDENTICAL**, 32 sets bit-identical.
+  - One match run directly (no child process), seed 8500: the interpreter log = the native base log, event for event (8675 events,
+    `diff` empty). Interpreter 17.1 s vs native 13.2 s, so the interpreter really ran.
+- **Options:**
+  - **(a) `--!native` on the server bot hot path:** `BotBrain`, `BotTeam`, `BotDriver`, and the pure maths they call per scan
+    (`TouchMath`, the ball flight module). One line per file. No behaviour change (above). On Roblox the gain is unknown offline: Roblox's
+    native code is the same Luau codegen as Lune's, but `Vector3` is a native value there, and the server has a native-code memory
+    budget. So the gain must be measured live: A's Studio server row (`BotService.heartbeat` max on Set frames, PerfProbe on vs off).
+    The hash doesn't move, and there is no phase standard.
+  - **(b) R-176 step 2 as written:** spread the two teams' assigns over two frames. That moves the hash and needs the phase standard.
+    Each team's assign is ~7–10 ms native / ~15 ms interpreted, so it alone gets one interpreted frame to ~16 ms.
+- **Proposed:** (a) now (B, small, with a row that every file named has the directive on line 1, so a reformat can't drop it), then A's
+  Studio row. (b) only if A's live number on the Set frame is still > 16 ms. Until you answer, B does no code for step 2. A-130's re-run still
+  waits for T-140 / T-141 (C).

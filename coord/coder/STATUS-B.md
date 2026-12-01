@@ -1558,3 +1558,16 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   fingerprint 23746df52338).
 - **Studio:** owed (lane A), optional. T-139 step 3's server probe should show the set-frame spike gone live (`BotService.heartbeat` max on
   set frames).
+
+### R-176 step 2 — asked first, as the review says: Q-091 (native vs the two-frame spread), with evidence; no code (Coder B)
+- **Why ask:** step 1's ≤ 16 ms is the **native** number. No `src/` file has `--!native`, so the live server runs our modules in the interpreter,
+  where the Set frame is still **31.7 ms**. The review says to ask before building the two-frame spread (it moves the hash).
+- **Evidence (offline):**
+  - `LUNE_NO_CODEGEN=1 lune run tools/sim_sweep --matches 8 --seed0 8500 --phases 4 --same .cache/sweeps/r176base` → **SAME CHECK: IDENTICAL**,
+    8 seeds × 4 phases = 32 sets bit-identical (2 m 53 s; phase-0 hash 5a71dbb0).
+  - Seed 8500 run directly in the interpreter: its log = the native base log (`diff` of the events empty, 8675 events). The interpreter
+    took 17.1 s vs native 13.2 s, so it really ran without native code.
+- **Proposal (Q-091):** `--!native` on the bot hot path now (hash unchanged), measured live by A's Studio server row. The two-frame spread only
+  if the live Set frame stays > 16 ms.
+- **Checks:** no `src/` / `tests/` change; `lune run tools/check_all` → **PASS all 6 checks** (263 s; affected 4 of 224 specs; fingerprint 5cfb6fdd64b5).
+- **Next (B):** Q-091's answer → A-130 re-run once C lands T-140 / T-141.
