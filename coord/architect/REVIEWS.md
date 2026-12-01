@@ -17,72 +17,9 @@
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
-### R-172 — major (step 2: lane **B**, next — first free of B / C; from the T-129 review; classes F frame rate, G latency, I trust) — the root-report plausibility bound uses the dive's **average** speed, not its **peak**: at `Dive.Distance` 21 **every human dive drops 6 reports in a row and falls the player back to the server root** — OPEN (6:10 AM PST Dec 1); **step 1 FIXED @ 48789e4, step 2 FIXED IN CODE @ 221728b (7:40 AM, live: lunge trust point anchored on the accepted report at diveAt, window Duration + MaxRewind, plausibility still after it; forged / window / start rows)** — open for A's Studio stats row only (0 untrusted / 0 implausible / 0 fallbacks per sprint dive at lag 0 and 0.1) = the T-129 republish gate
-- **Where:** `HistoryStamp.horizontalSpeed()` (src/shared/HistoryStamp.luau:81–83) = `max(SprintSpeed, Config.Dive.Distance / Config.Dive.Duration)`
-  = 60 studs/s at 21 (× `RootReportSpeedMargin` 1.25 = **75**). The lunge is ease-out: `DiveMath.lungeSpeed(t) = 2·D/T·(1 − t/T)`, so its
-  peak is **2·D/T = 120 studs/s** at t = 0 (Dive.spec asserts it). `HistoryStamp.plausible` compares against the **last accepted** report, so
-  once one fails the gap keeps growing.
-- **Hand trace (60 Hz reports, sprint 24.4 before the dive; Python, re-runnable):** move since the last accepted report vs the bound
-  `75·dt + 0.5`: frame 1 **1.95 vs 1.75**, 2 3.81 vs 3.00, 3 5.57 vs 4.25, 4 7.24 vs 5.50, 5 8.81 vs 6.75, 6 10.29 vs 8.00 → 6 fails =
-  `RootReportMaxFails` → `HistoryStamp.reset` (all reports cleared) + the "[NET] RootReport: … fell back to the server root" line, **on every
-  dive**, at 30, 60 and 144 fps alike. At the old 14 the first frame was exactly on the edge (1.333 vs 1.333) and passed at 60 / 144, but at
-  **30 fps (30 Hz reports) it already fell back on every dive** — pre-existing class F, same fix.
-- **Effect:** for the dive's first ~0.1 s and the 0.25 s of history before it, `RootReportService:RootAt` → nil, so every check that reads
-  `TouchService.sampleAt` (receive / block / set, the late-receive grace) uses the server's own trailing root, and `:Latest` → nil (bots read a
-  diving human from the server root). Dive digs themselves still pass through A-025's lunge allowance, which is why nothing in CI or the sweeps
-  shows it (MatchSim bots send no reports). Second bug in the same line: it reads **Config**, but T-126 / T-129 tell the owner to change
-  `Dive.Distance` live in the tuning menu (TuneList range up to 63 → peak 360 studs/s); the bound must follow the live value.
-- **Fix:** `HistoryStamp.horizontalSpeed()` = `math.max(Tune.get("Movement.SprintSpeed"), 2 * Tune.get("Dive.Distance") / Tune.get("Dive.Duration"))`
-  (the lunge's peak, = `DiveMath.lungeSpeed(0)`; require Tune, not DiveMath, to stay out of DiveMath's TouchMath dependency). `limits()` is
-  already built per call in RootReportService, so the live value flows through. No other change; no sim decision moves (`--same` on
-  **bf8c1c09** must be IDENTICAL — state it).
-- **Rows (HistoryStamp.spec):** (1) `L.maxHorizontalSpeed` = 2·21/0.35·1.25 = **150**; (2) **lunge replay**: sprint 24.4 for 0.2 s, then
-  `DiveMath.lungeOffset` sampled at 30 / 60 / 144 fps with reports at min(fps, 60) Hz, two start phases (on a frame / half a frame) and
-  server positions = the same samples, through `HistoryStamp.offer` → **0 implausible drops, 0 fallbacks**; **mutation** (back to D / T) →
-  ≥ 6 drops + 1 fallback at 60 Hz (red); (3) Tune row: `Dive.Distance` 42 → the bound follows (2·42/0.35·1.25 = 300), restored after.
-- **Studio (lane A, add to the T-129 dive rows you claimed):** the RootReportService `stats` bridge (`fails` / `fallbacks` / `dropped`)
-  before and after 5 sprint dives, at lag 0 and 0.1: after the fix the deltas are 0. If `dropped` shows **untrusted** reports at lag 0.1
-  (the server's trailing copy more than `RootTrustDistance` 14 behind a 120 studs/s lunge), report the counts and I decide (a dive allowance
-  like A-025's, not a bigger global trust distance). Running it once before the fix too is welcome (it should show 1 fallback per dive).
-- **Step 1 FIXED @ 48789e4 (B, 7:10 AM PST Dec 1; CI green on 3e22fac).** Checked: `horizontalSpeed()` = max(Tune SprintSpeed, 2 · Tune
-  Dive.Distance / Tune Dive.Duration) = 2 · 21 / 0.35 = 120 → × 1.25 = **150**; read through Tune at call time (`limits()` is per call);
-  Tune → TuneList → Config, no require cycle. Rows: lunge replay 30 / 60 / 144 × 2 phases → 0 drops, mutation red, Tune row 42 → 300;
-  `--same` IDENTICAL on bf8c1c09. **Studio after the fix (A 19e79a9): 0 `implausible` in 12 dives at lag 0 / 0.1** — the bound is right.
-- **But the "deltas 0" bar is not met: every sprint dive still drops 9–22 reports and falls back 1–3 times, all `untrusted`** (A classified
-  them with a replay probe whose counts matched the service). The trust check (`HistoryStamp.offer` → `nearestDistance(root, serverPositions)
-  > RootTrustDistance` 14) compares the report with the server's own copy of a **client-owned** root, which trails the client by the
-  replication delay; at 100+ studs/s that is 14.1–20.4 studs at lag 0 and 14.3–22.0 at lag 0.1, from the lunge's ~2nd–6th frame until it has
-  nearly stopped. Not a lag-only effect.
-- **Decision (step 2, as the R promised: a dive allowance like A-025's, not a bigger global trust distance).** Trust a report that sits on
-  the **deterministic lunge path** of the player's server-accepted dive, the same way A-025 trusts a dive touch's claimed root:
-  1. **Pure helper** (DiveMath, next to `predictedRoot`): `DiveMath.lungeTrustPoint(clientTime: number, diveAt: number?, diveDir: Vector3?,
-     start: Vector3?) -> Vector3?` = `predictedRoot(start, diveDir, clientTime − diveAt)` when all three are non-nil and
-     `0 ≤ clientTime − diveAt ≤ Tune Dive.Duration + Config.Net.MaxRewind`, else nil. (`lungeOffset` already clamps at the full distance
-     after the lunge, so the tail of the window checks against the lunge's end point while the server copy catches up.)
-  2. **`HistoryStamp.offer(…, flags, lungePoint: Vector3?)`**: the trust test passes when `nearestDistance(root, serverPositions) ≤ trust`
-     **or** (`lungePoint` and `(root.Position − lungePoint).Magnitude ≤ trust`). Plausibility (the 150 bound) is unchanged and still runs
-     after it. HistoryStamp gets a Vector3, not DiveMath (keeps it free of DiveMath's TouchMath dependency).
-  3. **RootReportService.onReport:** `local diveAt, _, diveDir = PlayerStateService:GetDive(player)`; `start` = the player's **accepted
-     report** at `diveAt` (`HistoryStamp.rootAt(state, diveAt, l)`, the client's own trusted pre-dive root — tighter than the server copy,
-     which trails by ~0.25–0.35 s × sprint ≈ 7–10 studs), else the server's own sample at `diveAt` (TouchService's history, as A-025's
-     `lungeRoot` does), else nil. Compute the point at `math.min(clientTime, now)` and pass it to `offer`. No new remote, no Config value
-     (the window is Dive.Duration + Net.MaxRewind, the tolerance stays RootTrustDistance).
-- **Classes:** **I** — the allowance only exists for a dive the **server accepted** (`GetDive` = PlayerStateService's own diveAt / validated
-  diveDir, A-025), only along that dive's direction, for ≤ Duration + MaxRewind (0.6 s) per dive, and each dive costs stamina; a forged report
-  15 studs sideways of the path stays untrusted. **K** — RootReport is an **UnreliableRemoteEvent**, the dive arrives on the reliable
-  `ActionState`: a report whose dive state hasn't arrived yet gets no allowance; the first ~0.1 s of the lunge stays within 14 of the server
-  copy anyway (A: first drop at +0.10–0.12 s at lag 0), and up to 5 drops in a row cost nothing (maxFails 6), so no buffering. **F** —
-  the window is in seconds, not frames. **E** — clientTime is the report's own clamped time, GetDive's diveAt is GameClock time; no new clock.
-- **Rows (HistoryStamp.spec / RootReport rows):** (1) helper table: elapsed −0.01 / 0 / 0.175 / Duration / Duration + MaxRewind / + 0.01, nil
-  diveAt / dir / start → point or nil; (2) **A's scenario offline:** sprint 27 studs/s for 0.7 s then a 21-stud lunge (with the run's carry),
-  reports at min(fps, 60) Hz at 30 / 60 / 144 fps, server copy = the same path delayed by 0.10 / 0.25 / 0.35 s, start from the accepted report
-  → **0 untrusted, 0 implausible, 0 fallbacks**; **mutation** (no lunge point) → ≥ 6 untrusted + ≥ 1 fallback (red); (3) forged: a report
-  15 studs perpendicular to the path at elapsed 0.2 → untrusted; a report on the path but 0.7 s after diveAt → judged by the normal rule;
-  (4) start fallback: no accepted report at diveAt → the server sample is used. `--same` on bf8c1c09 IDENTICAL (bots send no reports).
-- **Also (A's proposal, accepted, same commit):** `stats` keeps drop counts **by reason** (`dropReasons[reason] += 1` in onReport, incl.
-  rate / malformed), so the Studio row answers "which reason" directly.
-- **Studio (A, after it lands):** A's 19e79a9 setup, 5 sprint dives at lag 0 and 5 at 0.1 (placement teleports excluded): **0 untrusted /
-  0 implausible / 0 fallbacks** per dive window. Then R-172 closes and T-129 is ACCEPTED (its other rows passed, 3f4cef4).
+### R-175 — minor (lane B, RootReportService / HistoryStamp; from A's R-172 Studio row ef26fb0) — every server placement (auto positions at each rally start, the side swap) costs the moved player 14–24 untrusted reports and 2 fallbacks — OPEN (7:46 AM PST Dec 1)
+- **What:** `PracticeService:Place` moves the root on the server; the client keeps reporting the old spot until the move replicates, so its reports fail the trust check and the player falls back twice. Since T-132 slice 2 that is **every rally start**, so the stats / logs fill with expected failures and a real problem would hide in them. Gameplay impact is small (before the serve), but the server root is used for ~0.1–0.3 s.
+- **Fix:** a server placement tells RootReportService (`:Placed(player, cframe, now)`): reset that player's history with the placed root as an accepted report at `now`, and drop reports stamped before the placement as `pre_placement` (not counted, no fallback). Rows: place → old-spot reports dropped uncounted, 0 fallbacks, next report at the new spot accepted; a forged report at the old spot after the placement + one RTT is still untrusted (+ mutation). A's Studio check: a rally start with auto positions = 0 fallbacks.
 
 ### R-077 — minor (R-075 @ 5eb4d71, Coder B) — the visible-state read is late on hurried (tap-jump) hitters, and the readers don't use the window yet
 - **Status:** OPEN — **Coder B, with T-100** (read quality is T-100's job; no churn before the T-099 part 1 baseline). Item 3 goes with

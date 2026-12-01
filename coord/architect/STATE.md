@@ -1,15 +1,16 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 221728b (live check-in 7:40 AM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** ef26fb0 (live check-in 7:46 AM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-142
-- **Next review ID:** R-175
+- **Next review ID:** R-176
 - **Next answer ID:** A-131
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 7:46 AM LIVE: R-172 CLOSED (ef26fb0), T-129 ACCEPTED; told the human the build is ready to republish when back at the PC. R-175 (B minor: placement fallbacks). Last reviewed: ef26fb0.
 - 7:50 AM LIVE: human: ball 25 % bigger + bigger hitbox → **T-141** (C with T-140, one re-baseline).
 - 7:47 AM LIVE: human: ball 30 % slower → **T-140** (C next; my reading = time scale, same paths; told him). T-135 ACCEPTED. He asked about the free-cam editor: done, live after republish.
 - 7:44 AM LIVE: human reports frame stutters in the live game → **T-139** (A part 1 PerfProbe + Studio client/server after R-172 row; C part 2 per-minute perf lines in live recordings). Asked him: whole-screen freeze vs ball/players jumping, and whether coders ran on the same PC.
