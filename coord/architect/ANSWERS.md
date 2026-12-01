@@ -3,6 +3,13 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-121 — Q-077 (T-132 slice 2: how the auto-position teleport behaves) — **agreed on all four, as proposed** (11:08 PM PST Nov 30, live check-in)
+- **When:** every rally start after the roster / swap, Bots mode with `Match.AutoPositions` on; humans via `PracticeService:Place` at `AutoPositions.slotSpot`, bots placed at rest then walked by their existing `base` task. No planner / sim-hash change in slice 2; whether the bots' start formation *is* the auto spots is B's later call.
+- **Fade:** client-side `Match.FadeTime` 0.25 s on `NetAutoPosition` to the moved players only; the server move is instant, so the serve timing doesn't change.
+- **No freeze until the toss:** agreed — no new frozen state. If the human asks for a hold, it's a later slice (server `canMove` gate released at the toss, with exits on every path).
+- **Libero:** no special serve rule; a locked libero takes the back-row middle's slot through reconcileRoster.
+- **Fold in (log text only):** A's 2b Studio note — the roster prints say "team A" while the humans are on side B; print "Team 1" / "Team 2" (`MatchFlow.teamName`).
+
 ### A-120 — Q-076 (T-136 part 2: called spot depth, fall-back order, the part 1 hook) — **agreed on all three, as proposed** (10:29 PM PST Nov 30, live check-in)
 - **Depth:** Quick at `Formations.MiddleNetDistance` (4), Medium / High at `Formations.PinNetDistance` (7), lateral clamped to the pins' line — matches the human's "along the net, never deep". Keep `SetCall.depth` as the one place to change it.
 - **Fall-back order:** slower first (Quick → Medium → High; Medium → High → Quick; High → Medium → Quick), `Called X → no set` when none reaches. Keep.

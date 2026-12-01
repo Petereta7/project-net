@@ -1,15 +1,16 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** da2f07a (live check-in 10:55 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 4b1c00e (live check-in 11:08 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-138
 - **Next review ID:** R-163
-- **Next answer ID:** A-121
+- **Next answer ID:** A-122
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 11:08 PM LIVE: T-131 2b Studio PASSED (A 454b32e) → told the human to republish (2-client look optional, HUMAN.md). T-132 slice 1 accepted in code (C acffd8f), R-162 CLOSED + archived, A-121 (Q-077). C on T-133, A on T-135 slice 3, B on T-137. Last reviewed: 4b1c00e.
 - 10:55 PM LIVE: CI green 89f2861. R-161 CLOSED (550a850) + archived. A on T-131 2b Studio rows (da2f07a). Last reviewed: da2f07a.
 - 10:50 PM LIVE: CI green e5ea169. **T-136 part 1 accepted in code** (A 89f2861). A order: R-161 → T-131 2b Studio rows (republish gate) → T-135 slice 3. Last reviewed: aebcf35.
 - 10:43 PM LIVE: CI green 173efae. **T-131 slice 2b accepted in code** (C e5ea169; CI running). Studio rows for 2b owed by A with T-136 part 1 — told the human to hold the republish until then (or accept the risk). R-162 (C minor heat map across swap). C claimed T-132 slice 1 (3acf325). Last reviewed: 3acf325.

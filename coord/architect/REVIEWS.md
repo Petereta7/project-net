@@ -9,10 +9,6 @@
 > under lag, R-153 / R-157 bot dive root (stands at floor height after a rally-ending dive), R-154 deferred Jump release, R-159 press-dropped line (Owner window open → Space → one `press dropped: Jump by menu:Owner`; close → Space jumps); T-128 2-client row (dive / run through a second player and into the net from both sides), plus R-038's Pass (lag 0.1 + 2 clients), T-117 part 2's 20 rallies, T-122's owner rows + window captures. Live confirmation still
 > owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
-### R-162 — minor (lane C): the owner heat map's per-side book doesn't follow a side swap (e5ea169) — OPEN (10:43 PM PST Nov 30)
-- **What:** `HeatMapService`'s book is keyed by the court-side label (`BotService:TeamOfPlayer` → side since T-131 2b) and `HeatMapFeed` has no reset / exchange, so after the set-1 swap the humans' map (now "B") starts from the opponents' set-1 attacks and their own history sits under "A".
-- **Fix:** on the `swap` log event, exchange the two books (`HeatMapFeed.exchange(book)`, like `SideSwap.memory`), or reset both at a set start — pick exchange (the map is "where the other team attacks us" for the whole match). Row: a 2-set feed with a swap → each team's book holds only attacks against that team, + mutation (no exchange). Fold into T-132 slice 1 or its own ≤ 20 min commit. Owner-only debug, not a blocker.
-
 ### R-156 — BLOCKER (LIVE, human 6:05 PM PST Nov 30, first game on the 6 PM publish ≈ 5e684e2): "it's not letting me jump or dive, just run … or be shift locked"
 - **Symptom:** in the published game the human can run (Roblox's own WASD) but Jump (Space), Dive (Q) and the shift-lock toggle (Left Ctrl) do
   nothing. Asked at 6:07 whether friends have it too and which workaround fixes it (Owner window open/close · M twice · Esc twice · click in chat
