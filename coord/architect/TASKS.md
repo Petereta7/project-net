@@ -46,7 +46,7 @@
 > order lines moved **verbatim** to `coord/architect/archive/TASKS-done.md`. Don't read the archive whole: `grep -n "### T-0xx"` it when a task
 > or review cites one that isn't here.
 > **4:06 PM PST Nov 30 (scheduled review):** reviewed 2dbb963..fae76cc. **Accepted in code:** C 38accc9 (BlockStopShare 0.42), A b08f1f5 (**R-038 slice 5**; R-038 stays OPEN for the Studio Pass), B d40fd57 (**MaxSpeed 56**), A 84f1f41 (**R-152 CLOSED + T-092 slice 2**). No new R. **⚠ Default sim hash is now 28586d40** (84f1f41); every board-0 / flag-0 comparison uses it from now on. **A:** T-124 (claimed) → T-125 → the batched Studio session when MCP is connected (R-038 Pass + its new dig-near-contact row, T-092 Pass, the archived R rows). **B:** R-153 (claimed; sweep vs 28586d40) → T-096 part 3: kill by option × tempo table on existing logs → pin slide → capped fall-back → setter-call rule. **C:** T-123 part 2 amendment (claimed) → part 3 → T-097 part 2: A-104 `dg` → A-114 stacked-block slice → the gate. ActionController spot-check: no new R.
-> **🔴 HUMAN BATCH (8:05 PM PST Nov 30, confirmed via questions):** **A:** T-128 net wall → **T-134** B self-toss → **T-135** ball-physics editor (+ T-132's owner role-lock UI). **C:** T-127 → T-130 Stillpoint vs blocks → **T-131** best-of-3 sets (25/25/15, win by 2, side swap) → **T-132** auto positions 1–6 + role lock (server) → **T-133** player-only assists (receive late grace 0.08 s, dive +0.1 s window). **First free coder:** T-129 dives 50 % farther. **B:** keep T-096 (setter-call rule) and check bots use T-132's spots when it lands. T-123 part 3's stopping rule (C) moves after T-133.
+> **🔴 HUMAN BATCH (8:05 PM PST Nov 30, confirmed via questions):** **A:** T-128 net wall **+ no player-to-player collision (item 6, 8:12 PM)** → **T-134** B self-toss → **T-135** ball-physics editor (+ T-132's owner role-lock UI). **C:** T-127 → T-130 Stillpoint vs blocks → **T-131** best-of-3 sets (25/25/15, win by 2, side swap) → **T-132** auto positions 1–6 + role lock (server) → **T-133** player-only assists (receive late grace 0.08 s, dive +0.1 s window). **First free coder:** T-129 dives 50 % farther. **B:** keep T-096 (setter-call rule) and check bots use T-132's spots when it lands. T-123 part 3's stopping rule (C) moves after T-133.
 > **🔴 A NEXT (7:14 PM, human): T-128 — a solid net wall for characters (players, bots, sim) so nobody crosses to the other side; the ball is unaffected, arms may reach over.**
 > **🔴 FIRST FREE CODER (6:58 PM, human): T-127 — apply the human's Block hitbox export with tools/tune_apply (3 numbers), then he republishes.**
 > **🔴 NEXT FOR A (6:55 PM, human): T-126 — the owner edits hitboxes / tuning in the live game, applied to every player in that server (owner-only, server-checked).** Then the usual queue.
@@ -1442,6 +1442,12 @@
      (expected only if a bot ever crossed; if it never did, the hash stays — say which).
   5. **Not a fault by itself:** pressing against the wall is not a net touch; the existing `NetTouchFault` rule (GDD 3.13) stays as it is
      (check it doesn't start firing on wall contact; a row).
+  6. **Added 8:12 PM (human): no player-to-player collision.** "turn collision off for players, whenever u dive u crash into another
+     player and it messes stuff up." Characters (players, bots, dummies) never collide with **each other** (the "Characters" group doesn't
+     collide with itself), but still stand on the floor and still hit the net wall. Set on every character part at spawn / respawn /
+     avatar load (and parts added later, e.g. accessories), on the server. Touches, blocks and hitboxes are unaffected (they're our own math,
+     not physics). Row: the collision-group table includes Characters ↔ Characters = false; Studio: two players / a bot dive through each
+     other with no bump.
 - **Rows:** wall geometry from Config (top above the run max apex, full width + overhang); collision-group table (character ↔ wall yes, ball
   / replay rig / visual ↔ wall no); BotDriver clamp at 30/60/144 fps for run, glide, lean, dive toward the net; MatchSim 0 roots across.
   **Studio:** a player walks, sprints, dives and full-charge running-jumps into the net from both sides — never ends on the other side; a
