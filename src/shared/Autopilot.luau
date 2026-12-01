@@ -30,6 +30,7 @@
 
 local BotDriver = require("./BotDriver")
 local BotBrain = require("./BotBrain")
+local Trajectory = require("./Trajectory")
 local Tune = require("./Tune")
 
 local Autopilot = {}
@@ -195,15 +196,61 @@ function Autopilot.look(task: Task): Vector3
 end
 
 -- The harness look at game time `now`: a receive faces along `facing` (its box is in front of the body) and turns to
--- the aim one tap before the release (the release reads the look); every other kind looks along Autopilot.look.
+-- the aim one tap before the release (the release reads the look); an attack with a committed aim (R-170: `aimAt` =
+-- the commit's game time) faces along `facing` before the commit and looks along the aim from it; every other kind
+-- looks along Autopilot.look.
 function Autopilot.lookAt(task: Task, now: number): Vector3
-	if task.kind == "receive" and task.pressAt and now < task.pressAt - Autopilot.TAP - 1e-9 then
+	local faceUntil = if task.kind == "receive" and task.pressAt
+		then task.pressAt - Autopilot.TAP
+		elseif task.kind == "attack" then (task :: any).aimAt
+		else nil
+	if faceUntil and now < faceUntil - 1e-9 then
 		local f = Vector3.new(task.facing.X, 0, task.facing.Z)
 		if f.Magnitude > 1e-6 then
 			return f.Unit
 		end
 	end
 	return Autopilot.look(task)
+end
+
+-- R-170: the autopiloted human slot's spike aim. A bot commits its aim late on its body (BotDriver.commitAim, A-054);
+-- the human slot has no body, so the server runs the same commit for the slot's planned attack `task` (side `side`,
+-- the slot's facing `facing`) with the slot's adapter (its own aim RNG, so no bot draw moves). When it commits (the
+-- same due rule, once per task: task.aimCommit is set), returns the spike direction a bot's press would use at the
+-- predicted contact (BotBrain.committedAim at the commit's contact and speed) and the commit's game time; else nil.
+function Autopilot.commitAim(
+	task: Task,
+	side: number,
+	facing: Vector3,
+	a: BotDriver.AimAdapter,
+	g: number
+): (Vector3?, number?)
+	local params: { [string]: any }? = nil
+	local wrapped = table.clone(a)
+	wrapped.committed = function(commit, p, covered)
+		params = p
+		a.committed(commit, p, covered)
+	end
+	local body = { task = task, side = side, facing = facing, passive = false, spikeFrom = nil }
+	if not BotDriver.commitAim(body :: any, wrapped, g) then
+		return nil, nil
+	end
+	local commit = task.aimCommit :: BotBrain.AimCommit
+	local p = params :: { [string]: any }
+	local traj = commit.traj
+	if not traj then
+		return commit.aim, g
+	end
+	local contact = Trajectory.positionAt(traj, p.tc)
+	return BotBrain.committedAim(commit, contact, p.speedPower, side), g
+end
+
+-- R-170: the wire task carrying a committed aim (a copy: the server's planned task is not changed).
+function Autopilot.withAim(task: Task, aim: Vector3, at: number): Task
+	local out: { [string]: any } = table.clone(task) :: any
+	out.aim = aim
+	out.aimAt = at
+	return out :: any
 end
 
 -- How long a release flagged untilLanded waits for a take-off that never came (a refused or missed jump) before it
@@ -238,8 +285,18 @@ end
 
 -- The task fields the client's schedule reads (the wire form; aimCommit / blockCross / ... stay on the server).
 local WIRE_VECTORS = { "goal", "facing", "aim", "diveDir" }
-local WIRE_NUMBERS =
-	{ "goalAt", "pressAt", "charge", "stanceFrom", "jumpAt", "jumpCharge", "runFrom", "diveAt", "tossAt" }
+local WIRE_NUMBERS = {
+	"goalAt",
+	"pressAt",
+	"charge",
+	"stanceFrom",
+	"jumpAt",
+	"jumpCharge",
+	"runFrom",
+	"diveAt",
+	"tossAt",
+	"aimAt",
+}
 local WIRE_KINDS: { [string]: boolean } = {
 	base = true,
 	receive = true,
@@ -496,10 +553,11 @@ end
 -- until its toss. The autopilot drives only a player who plays a slot: the role "Player" (RoleRules) in a running Bots
 -- match. Every exit turns it off; the caller sends `false` to each client `off` / `offAll` names (the client lets go of
 -- every key and stops moving).
-export type Switches = { on: { [number]: boolean }, serve: { [number]: Task } }
+-- `attack` (R-170) = a player's last sent attack task, until the server commits its aim (BotService commitAims).
+export type Switches = { on: { [number]: boolean }, serve: { [number]: Task }, attack: { [number]: Task } }
 
 function Autopilot.switches(): Switches
-	return { on = {}, serve = {} }
+	return { on = {}, serve = {}, attack = {} }
 end
 
 -- Turn it off for `id`. True when it was on (send that client `false`).
@@ -507,6 +565,7 @@ function Autopilot.off(s: Switches, id: number): boolean
 	local was = s.on[id] == true
 	s.on[id] = nil
 	s.serve[id] = nil
+	s.attack[id] = nil
 	return was
 end
 
@@ -519,6 +578,7 @@ function Autopilot.offAll(s: Switches): { number }
 	table.sort(ids)
 	table.clear(s.on)
 	table.clear(s.serve)
+	table.clear(s.attack)
 	return ids
 end
 

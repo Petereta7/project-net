@@ -2028,3 +2028,45 @@ walk rows).
 - **Console:** 0 errors (server + client); client only the known `rbxassetid://203785492` warning.
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (23 s; step 4 local; cache + affected 4 of 208 specs)`, test_all PASS 53 passed + 2194 cached + 6 unaffected = 2253, rojo ok. Report only, no code changed.
 - **Next for A:** R-170 (autopiloted human spike aim), then the next owed Studio rows (T-096 part 3 step 3 look, R-146 net knock).
+
+### R-170 — FIXED: the autopiloted human slot spikes with the bots' committed aim (Coder A)
+- **Fix (harness only, rule 7; no bot decision changed, no sim file touched, no hash change):**
+  - `Autopilot.commitAim(task, side, facing, adapter, g)`: runs **`BotDriver.commitAim`** (the bots' A-054 commit, the same due rule:
+    once per task, not a Stillpoint attack) on a body-shaped view of the slot's planned attack. On a commit it returns the spike
+    direction a bot's press would use, **`BotBrain.committedAim`** at the commit's predicted contact and speed, plus the commit's game time.
+  - `Autopilot.withAim(task, aim, at)`: a copy of the task with `aim` + `aimAt` (the planned task is unchanged); `aimAt` is on the wire
+    (encode / decode, finite check). `Autopilot.lookAt`: an attack with `aimAt` faces along `facing` before the commit and looks along
+    the aim from it. An attack without aim keeps today's facing.
+  - BotService: `sendAutopilot` remembers the slot's last attack task (`switches.attack`, cleared by `Autopilot.off` / `offAll` and by
+    any non-attack task). `commitAims(g)` (same place in the step, right after the bots' commits) also commits the autopilot slots
+    with an adapter like `aimAdapterOf`: the human team's level / read / opponents, `commitDefenders`, the player's power. It uses the
+    **autopilot's own RNG** (`autopilotRng`), so the bots' stream doesn't move. Then it resends the task with the aim and prints
+    `[NET] Autopilot aim commit <name>: yaw … pitch …, … s before the contact, cell (…) (R-170)`.
+- **BotService register limit (found here; Q-084):** the first build added 4 top-level locals. All offline checks passed, but in Studio
+  BotService **failed to load** (`Out of local registers when trying to allocate setMode: exceeded limit 200`). The R-170 helpers now sit
+  in a `do` block that only assigns the existing `commitAims`: **net 0 new top-level locals**. Lune's `luau.compile` fails at the same
+  local (`step`) as on HEAD, and Studio loads it. Headroom at HEAD is ≤ 3 locals: see Q-084.
+- **Rows (tests/AutopilotAim.spec.luau, 4):** (1) the slot's commit = the bot's decision: a frame early → nothing (no hook, RNG state
+  unchanged); due → committed once (never twice); a bot body on the same inputs and seed commits the same cell and yaw, and its
+  `committedAim` = the slot's aim (1e-9); the aim has a real pitch (+4.6 in this fixture, not 0); a Stillpoint attack → nil.
+  (2) `lookAt` at 30 / 60 / 144 fps, −3 … +3 frames around the commit (on-grid and off-grid instants): facing before, aim from the commit
+  frame, aim on the press frame; the same task without aim = facing on every frame. (3) `withAim` copies; encode / decode carry
+  aim + aimAt; a NaN aimAt is refused. (4) **Mutation:** a `lookAt` that ignores the aim → the look rows fail.
+- **Studio (one Play Solo, Rojo synced; Edit source read back with the fix):** input lock ON (read back true) → `BotDebug mode Bots6`,
+  human in team-1 slot 2, `autopilot` on. After the first few rallies, `stillpoint never` so bot and human spikes are comparable
+  (Stillpoint attacks don't commit). 23 rallies logged by a server LogService collector. At the end: autopilot off (read back false),
+  lock OFF (read back false), Play stopped.
+  | | spikes | pitch min / median / max | mean | sd | pitch exactly 0 | blocked (next touch a Block) |
+  |---|---|---|---|---|---|---|
+  | **human (autopilot)** | 11 | −30.1 / −18.9 / +5.5 | **−15.3** | 11.4 | 0 | 2 (**18 %**) |
+  | bots (both teams) | 54 | −46.4 / −16.4 / +19.4 | **−15.3** | 13.4 | 0 | 15 (**28 %**) |
+  | human before (2b8c850 session) | 6 | 0.0 ×6 | 0 | 0 | 6 | 5 (83 %) |
+  - **Commit = spike:** the human's server Spike pitch equals the commit line's pitch on **11 / 11** spikes. Example (before the
+    collector): commit `yaw -107.0 pitch -0.7, cell (54.2, -6.6)` → `Spike by Peter3ta … pitch -0.7 … lands (54.04, 0.75, -6.81)`,
+    reconcile 0.000. Blocked share 18 % vs 28 %: inside the ±15-point bar.
+  - 13 aim commits for 26 attack tasks sent (re-plans resend the task; a commit happens once per task). 0 refused tasks on the client.
+- **Console:** 0 errors on server and client after the fix (the first run's register error was before it). Client shows only the known
+  `rbxassetid://203785492` warning.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (70 s; step 4 local; cache + affected 35 of 209 specs)`,
+  test_all PASS 353 passed + 1904 cached = 2257, rojo ok.
+- **Next for A:** the next owed Studio rows (T-096 part 3 step 3 look, R-146 net knock); T-129's Studio rows when B lands it.

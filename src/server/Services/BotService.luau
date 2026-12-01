@@ -840,6 +840,12 @@ local function sendAutopilot(id: number, task: BotBrain.Task)
 		return -- R-126: a Spectator holding its slot until the hand-off gets nothing
 	end
 	bump("autopilot_" .. task.kind)
+	-- R-170: the slot's attack waits for its aim commit (commitAims); any other task drops it
+	if task.kind == "attack" then
+		switches.attack[id] = task
+	else
+		switches.attack[id] = nil
+	end
 	remote:FireClient(player, Autopilot.encode(task))
 end
 
@@ -2241,9 +2247,93 @@ local function aimAdapterOf(b: Body): BotDriver.AimAdapter
 	return a
 end
 
-local function commitAims(g: number)
-	for _, b in bodies do
-		BotDriver.commitAim(b, aimAdapterOf(b), g)
+-- R-170: the autopiloted human slot's aim commit, the bots' decision (BotDriver.commitAim through Autopilot.commitAim)
+-- at the moment a bot body would commit: the slot's planned attack, the human team's level and read, the player's
+-- power, the slot's facing; its own aim RNG (autopilotRng), so no bot draw moves. The committed spike direction goes
+-- back to that client as the same task with `aim` (Autopilot.withAim); Autopilot.lookAt points the look along it.
+-- In a do block: this module is a few locals under Luau's 200-register limit (Studio: "Out of local registers"), so
+-- the slot's helpers add no top-level local.
+local commitAims: (g: number) -> ()
+do
+	local autopilotAdapters: { [number]: BotDriver.AimAdapter } = {}
+
+	local function autopilotAdapterOf(player: Player): BotDriver.AimAdapter
+		local id = player.UserId
+		local cached = autopilotAdapters[id]
+		if cached then
+			return cached
+		end
+		local a: BotDriver.AimAdapter = {
+			ball = function(): (Traj?, number)
+				return BallService:GetLiveTrajectory(), 0
+			end,
+			lead = function(): number
+				return BotBrain.aimCommitLead(levelOf(humanTeam))
+			end,
+			level = function(): number
+				return levelOf(humanTeam)
+			end,
+			frameDt = function(): number
+				return aimFrameDt
+			end,
+			power = function(_tc: number): number
+				return PlayerStateService:GetPowerMultiplier(player)
+			end,
+			seen = function(g: number, t: number): { StillpointMath.Defender }
+				return commitDefenders(humanTeam, g, t, SideSwap.sign(humanTeam))
+			end,
+			opponents = function(level: number): { BotTeam.Defender }
+				return BotBrain.defenders(view(), oppTeam(), BotBrain.reaction(level))
+			end,
+			blockCheck = function(): boolean
+				return true
+			end,
+			rng = function(): BotBrain.Rng
+				return autopilotRng
+			end,
+			committed = function(_commit: BotBrain.AimCommit, _params: { [string]: any })
+				bump("autopilot_aim_commits")
+			end,
+		}
+		autopilotAdapters[id] = a
+		return a
+	end
+
+	local function commitAutopilotAims(g: number)
+		for id, task in switches.attack do
+			local player = Players:GetPlayerByUserId(id)
+			if not autopilot[id] or not player then
+				switches.attack[id] = nil
+				autopilotAdapters[id] = nil
+			else
+				local side = SideSwap.sign(humanTeam)
+				local aim, at = Autopilot.commitAim(task, side, task.facing, autopilotAdapterOf(player), g)
+				if aim and at then
+					local yaw, pitch = Autopilot.angles(aim, Config.Camera.MaxPitch)
+					local cell = (task.aimCommit :: BotBrain.AimCommit).cell
+					print(
+						string.format(
+							"[NET] Autopilot aim commit %s: yaw %.1f pitch %.1f, %.2f s before the contact, cell %s (R-170)",
+							player.Name,
+							yaw,
+							pitch,
+							(task.contactAt :: number) - g,
+							if cell then string.format("(%.1f, %.1f)", cell.X, cell.Z) else "none"
+						)
+					)
+					sendAutopilot(id, Autopilot.withAim(task, aim, at))
+				end
+			end
+		end
+	end
+
+	function commitAims(g: number)
+		for _, b in bodies do
+			BotDriver.commitAim(b, aimAdapterOf(b), g)
+		end
+		if next(autopilot) ~= nil then
+			commitAutopilotAims(g)
+		end
 	end
 end
 

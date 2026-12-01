@@ -249,3 +249,21 @@ No server physics, no touches, no score. That is about one more unit. I continue
 - **Proposed (committed):** `Bot.BlockStopShare2` = **0.62** (= s1, no stack value). The mechanism stays (k-th block takes
   p × (s_k − s_(k−1)), rows + mutation), so a better s2 is one Config line. If you want the letter of A-114 (0.856), say so and I flip it.
   Pooling both arms (144 / 211 = 68 %) would be mixing two operating points, so I didn't.
+
+### Q-084 — BotService is ~3 locals under Luau's 200-register limit; no offline check catches going over (Coder A, 2026-12-01 PST)
+- **Seen (R-170 Studio session):** my first R-170 build added 4 top-level locals to `src/server/Services/BotService.luau`. Every offline
+  check passed (stylua, selene, luau-lsp analyze, rojo build, the specs), but in Studio the module **failed to load**:
+  `BotService:2631: Out of local registers when trying to allocate setMode: exceeded limit 200`. No bots, no debug bridges. HEAD (with 0
+  new locals) loads, so Studio's headroom at HEAD is **at most 3** top-level locals. I moved the R-170 helpers into a `do` block
+  (net 0 new top-level locals); that loads and runs.
+- **Risk:** B / C add top-level locals to BotService often. The next one or two will break the live server, and CI won't notice (CI runs no
+  Studio). The cloud engine test would, but only when someone runs it.
+- **Offline signal I found:** Lune 0.11.1's `luau.compile` (`require("@lune/luau")`) raises the same error, but it is **stricter** than
+  Studio: HEAD already fails there (`2502: ... allocate step`), probably a different Luau version counting registers differently. So it
+  can't be a gate as is.
+- **Proposed answer:** (1) a one-time refactor (lane B, it owns most of BotService) to get real headroom: group related top-level
+  state into a few tables, or move blocks of helpers into `do` blocks / small modules, with a target such as ≥ 20 free locals;
+  (2) a check_all + CI row: a lint that counts BotService's top-level `local` declarations (the 200-register limit is per function,
+  so the count is a proxy) and fails above a pinned budget (today's count after the refactor + a margin), with a message saying why.
+  Or calibrate Lune's compile: it fails `N` locals earlier than Studio, so pass = Lune's compile succeeds with a `do`-wrapped
+  margin. (1) first, then (2). Until then: **any BotService change adds no new top-level local** (use a `do` block or an existing table).
