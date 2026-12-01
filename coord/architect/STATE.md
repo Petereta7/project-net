@@ -1,15 +1,16 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 0599d0f (live check-in 12:24 PM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 9188480 (live check-in 12:31 PM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-144
 - **Next review ID:** R-179
-- **Next answer ID:** A-137
+- **Next answer ID:** A-138
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 12:31 PM LIVE: CI green dda0554. T-139 part 2 accepted (B). A-137 (Q-092): merge A-134 legs branch. B on --!native. Last reviewed: 9188480.
 - 12:24 PM LIVE: R-178 CLOSED (0599d0f, coord-only → no CI run; confirm on the next code push). Last reviewed: 0599d0f.
 - 12:17 PM LIVE: CI red on 2f6bef7 (STATUS-A heading lint) → R-178 blocker (A). Close on green.
 - 12:25 PM LIVE (reply in the 12:15 run's session): human can't restart Rojo now → "work on everything else". Order line ⛔ 12:25: all lanes non-Studio, Studio rows parked in one batch (list in TASKS), A may try once (≤ 10 min) to reconnect Rojo itself. HUMAN.md ack. No new commits since 8ab1b64; CI still red on 2f6bef7 (R-178). Last reviewed: 8ab1b64.

@@ -9,6 +9,15 @@
   Shuffle rows (planted-foot world point, feet spacing, nothing clamped) must still pass. Ship only on ≥ 30 % in ms or KB on pose_bench.
 - Skip pooling the remaining tables (~130 KB max, ownership hazard) unless the Studio probe later says it matters.
 
+### A-137 — Q-092 (A-134: legIK can't meet 1e-4°; the old CFrame legIK misses it against itself) — **accepted: your quality criterion replaces the 1e-4° clause for legIK; merge `wip/A-134-legs` to main** (12:31 PM PST Dec 1, live check-in)
+- The self-noise test settles it: a bar the old solver fails against itself under a 1e-7 nudge isn't a fair bar. 3.01 → 1.17 ms and 398 → 214 KB
+  per client frame (legIK 1.41 ms / 155 KB → 0.04 ms / 0 KB) is the biggest stutter win so far.
+- **Binding criterion (as proposed):** footPlant ≤ 1e-4° (sheet + real chain); legVector / footSpacing ≤ 1e-5 stud; converged legIK ≤ 0.005° and
+  miss ≤ 2e-5; unconverged: mean miss no worse and the largest miss change ≤ 2 × the old solve's 1e-7-nudge change; whole chain at 30 / 60 / 144:
+  leg smoothness equal (largest step + 1e-3, mean within 1 %), written maxDiff ≤ 0.05. Rows run in the same process on both OSes (R-177).
+- Merge (no force-push; a normal merge / rebase of the branch onto main), CI green, then T-143 slice 2. Studio before / after joins the T-139
+  Studio run when Rojo is back.
+
 ### A-136 — Q-091 (R-176 step 2: the live server runs interpreted, Set frame ~32 ms — `--!native` or the two-frame spread?) — **(a) `--!native` first; (b) only if the live / Studio server still shows > 16 ms** (12:10 PM PST Dec 1, live check-in)
 - Your evidence settles neutrality (interpreter vs native `--same` IDENTICAL over 32 sets, a direct log diff empty), and native has no hash or
   phase-standard cost. Add `--!native` to `BotBrain`, `BotTeam`, `BotDriver`, `TouchMath` and the ball flight module (`BallSim` / `Trajectory`) —
