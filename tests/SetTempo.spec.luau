@@ -3,7 +3,7 @@
 -- mirrors the horizontal part, keeps the elevation) at lerp(Set.MinSpeed, Set.MaxSpeed, charge) x power. No apex /
 -- pitch tables, no tempo categories, no snapping. Tempo = timing (human 8:20 PM): TouchMath.setLaunchFor solves the
 -- look + charge that reach a spot at a flight time (bots, part 3). Sets in every body state, diving included (8:24 PM).
--- Real Config: Set feel g = 80 x 0.82 = 65.6, drag 0.12; MinSpeed 20, MaxSpeed 51.
+-- Real Config: Set feel g = 80 x 0.82 = 65.6, drag 0.12; MinSpeed 20, MaxSpeed 56 (human 2:05 PM Nov 30; was 51).
 
 local BallSim = require("../src/shared/BallSim")
 local Config = require("../src/shared/Config")
@@ -62,10 +62,10 @@ local LOOKS: { { any } } = {
 return function(test)
 	test("setSpeed: lerp(MinSpeed, MaxSpeed, charge), a tap = MinSpeed, clamped, monotone", function()
 		expect.near(TouchMath.setSpeed(0), 20, 1e-12, "tap")
-		expect.near(TouchMath.setSpeed(0.5), 35.5, 1e-12, "half")
-		expect.near(TouchMath.setSpeed(1), 51, 1e-12, "full")
+		expect.near(TouchMath.setSpeed(0.5), 38, 1e-12, "half")
+		expect.near(TouchMath.setSpeed(1), 56, 1e-12, "full (MaxSpeed 56)")
 		expect.near(TouchMath.setSpeed(-2), 20, 1e-12, "clamped low")
-		expect.near(TouchMath.setSpeed(7), 51, 1e-12, "clamped high")
+		expect.near(TouchMath.setSpeed(7), 56, 1e-12, "clamped high")
 		local last = -math.huge
 		for i = 0, 20 do
 			local s = TouchMath.setSpeed(i / 20)
@@ -96,7 +96,7 @@ return function(test)
 			expect.equal(TouchMath.setFlightTime(down), nil)
 			-- a zero look falls back to the facing (horizontal)
 			local zero = setFrom(CONTACT, Vector3.zero, 1)
-			expect.vecNear(zero.v0, Vector3.xAxis * 51, 1e-5, "zero look -> facing")
+			expect.vecNear(zero.v0, Vector3.xAxis * 56, 1e-5, "zero look -> facing")
 		end
 	)
 
@@ -131,17 +131,23 @@ return function(test)
 	end)
 
 	test(
-		"the long set: full charge at a 45° up-and-out look reaches Set.LongDistance at the contact height",
+		"the long set: full charge at a 45° up-and-out look comes back to the contact height ~43.6 studs out (MaxSpeed 56)",
 		function()
 			local _, dist, flight = measure(setFrom(CONTACT, aimAt(45, 0), 1))
 			print(
 				string.format(
-					"    [fit] full charge 45°: %.2f studs (LongDistance 36.6) in %.3f s",
+					"    [fit] full charge 45°: %.2f studs (43.6 at MaxSpeed 56) in %.3f s",
 					dist,
 					flight
 				)
 			)
-			expect.near(dist, Config.Set.LongDistance, 0.5, "45° full charge ~ LongDistance")
+			-- human 2:05 PM Nov 30 (Q-066 (c)): MaxSpeed 51 -> 56, "full sets now travel ~44 studs" (36.4 at 51)
+			expect.near(dist, 43.6, 0.5, "45° full charge ~ 43.6 studs")
+			-- teeth: the old feel (51) comes back down at 36.4, well short
+			Tune.withOverrides({ ["Set.MaxSpeed"] = 51 }, function()
+				local _, old = measure(setFrom(CONTACT, aimAt(45, 0), 1))
+				expect.near(old, 36.4, 0.5, "MaxSpeed 51: 36.4 studs")
+			end)
 		end
 	)
 

@@ -422,3 +422,62 @@ For Studio parity: A's R-055 note says the Studio Bots6 run didn't use Stillpoin
   1.05 only if the measurement still needs it. That unit also runs the flag-0 + flag-1 phase standard vs 325026de and adds the HUMAN.md line.
 
 ## Entries
+
+### T-096 part 3 MaxSpeed 56 — DONE (human Q-066 (c): `Set.MaxSpeed` 51 → 56; TempoHigh 1.05 kept on the measurement; flag 0 bit-identical) (Coder B)
+- **Change:** `Config.Set.MaxSpeed` 56. TuneList range is unchanged (10..120). The `TempoHigh` comment now gives the 56 reach.
+  `Set.LongDistance` 36.6 stays as it is: only the legacy nil-charge set reads it (flag-0 bots), and the player's set never has.
+- **New set feel (the number to quote):** a 45° full-charge set comes back to the contact height **43.55 studs** out in 1.179 s
+  (it was 36.41 at 51). A tap is unchanged (MinSpeed 20). Half charge is 38 studs/s (was 35.5).
+- **Re-measured from the setter target at power 1** (contact y 6.5 → hit y 15.32). The table gives the speed needed at each tempo
+  (nil = out of reach) and the flight times that can reach the pin at all:
+  | pin | dist | Quick 0.45 | Medium 0.8 | High 1.05 | old High 1.3 | reach at 56 (at 51) |
+  |---|---|---|---|---|---|---|
+  | outside | 31.5 | nil | nil | **54.5** | nil | 0.82–1.21 s (none) |
+  | opposite | 23.5 | nil | 49.1 | 50.1 | 54.7 | 0.56–1.35 s (0.69–1.10) |
+  | pipe | 11.3 | 43.5 | 41.0 | 45.6 | 51.9 | 0.30–1.44 s |
+  | middle | 4.5 | 36.5 | 38.7 | 44.3 | 51.2 | 0.21–1.46 s |
+  - **TempoHigh 1.05 is still needed.** At 1.3 the outside is out of reach even at 56, because its window ends at 1.21 s. At 1.05 it
+    needs 54.5 of 56. Medium (0.8) is just short of the outside's 0.82 s start.
+  - **The pin slide is now rarely needed at power 1:** the outside reaches at High with no slide. The slide still matters for a setter
+    below 54.5 / 56 = 0.973 power (exhausted 0.7) and for setters pulled off target. The sweep's no-option rate below is the slide's
+    remaining work.
+- **Rows:**
+  - SetTempo "the long set": pinned to 43.6 ± 0.5, with a teeth row (MaxSpeed 51 → 36.4).
+  - setSpeed / zero-look rows: 56 / 38.
+  - SetByTempo A-108 (a) row rewritten for 56:
+    - the opposite is reachable at every tempo of its order;
+    - the outside is reachable at High with no slide, on target, at 54.46 of 56 (> 51);
+    - Quick / Medium can't reach the outside;
+    - teeth: 1.3 s can't reach the outside, and at MaxSpeed 51 no tempo reaches it.
+- **Mutation:** with MaxSpeed back at 51, SetTempo fails 3 rows and SetByTempo fails 1 (the A-108 (a) row).
+- **Phase standard** (`sim_sweep --matches 60 --seed0 8500 --length set --phases 4`, against `.cache/sweeps/t096p3/off`, local).
+  The early-stop rule hadn't landed, so this is the full 60 × 4.
+  - **Flag 0 (default): 325026de / f047a336 / 654b1e99 / 1d4da65f.** These are the same as before; every paired diff is 0.0. The
+    flag-0 path never reads `Set.MaxSpeed`, so the default hash does not change.
+    - Caveat: the first flag-0 run hit "memory allocation failed" in 11 workers while another clone's test run was going. Its partial
+      phase 0 (14 of 60 seeds) printed 5a79c33a; ignore that hash.
+    - A control run at MaxSpeed 51 on this commit gave 325026de. The `--resume` with 8 workers completed all 4 phases: no missing seeds,
+      no failed workers.
+  - **Flag 1 (`Bot.SetByTempo` 1): 69c86529 / 8562b141 / 90750f94 / fc242058.** These were 44aa5c77 / 0f8fa4a7 / 8682ed9a / 8fb87296
+    at 51. Invariant failures and rejected touches were 0 in all 4 phases.
+  - vs flag 0:
+    | metric | at 56 | 95 % CI | at 51 |
+    |---|---|---|---|
+    | side-out | 58.5 → 70.3 (+11.9) | [10.5, 13.3] | +10.5 |
+    | first-ball side-out | 47.7 → 55.0 (**+7.3**) | [5.8, 8.8] | +1.1 |
+    | dig | 39.5 → 38.8 (−0.7) | [−1.7, 0.3], no longer significant | −1.7 |
+    | kill | 54.5 → 49.7 (−4.8) | [−5.7, −3.8] | −5.1 |
+    | pass quality | unchanged | | |
+  - **Tempo mix** (`tools/tempo_table`, 240 logs, 23,642 sets):
+    - by tempo: High **32.8 %** (8.0 at 51), Medium 55.5 %, Quick 6.5 %, legacy fall-back **5.2 %** (5.6 at 51);
+    - by option: **outside 39.2 %** (1.8 at 51; High 25.4 + Medium 13.8), opposite 24.8 %, pipe 22.9 %, middle 7.9 % (46.8 at 51).
+  - A-108's flag rule is still not met because kill is −4.8 beyond the CI. `Bot.SetByTempo` stays 0.
+    - The middle share fell from 46.8 to 7.9 % now that the pins are reachable. My read: the (hitter, tempo) score now prefers the pins
+      over the middle quick. The kill drop needs its own look (kill by option × tempo) before the flag decision. I haven't done that in
+      this unit.
+- **Checks:**
+  - Before the rebase: `lune run tools/check_all` → PASS all 5 (315 s, 1975 passed = the plain count, fingerprint 9046ab21dfaa).
+  - After the rebase onto A's R-038 slice 5 + C's T-123 part 2: `check_all` → PASS all 5 (279 s, full suite: 180 of 180 specs, 2006 passed = the plain count, fingerprint 3ab1272092c3). rojo build ✓.
+- **Studio:** none from me. The human's feel test of a full-charge set is in HUMAN.md ("full sets now travel ~44 studs").
+- **HUMAN.md:** line added.
+- **Next:** R-153 (bot dive root lowered), then T-096 part 3 per A-108 (pin slide → capped "Max" fall-back → setter-call rule).

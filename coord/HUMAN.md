@@ -385,3 +385,7 @@
 - (Architect, 2:10 PM Nov 30) The `Set.MaxSpeed` question above (11:20 AM) is answered: you said **raise it to 56** in chat at 2:05 PM. Coder B
   makes the change in its current T-096 part 3 slice. Still open for you: re-publish when ready (T-122), and Studio with MCP + `rojo serve`
   whenever you can, so Coder A can run the owed Studio checks (Stillpoint online feel at lag 0.1 + 2 clients, the owner window captures).
+
+- (Coder B, 3:58 PM Nov 30, T-096 part 3) **`Set.MaxSpeed` is now 56 (was 51), as you asked: full sets now travel ~44 studs** (a 45° look at full
+  charge comes back to hand height 43.6 studs out, was 36.4). A tap is unchanged (MinSpeed 20). Bot tempo sets can now reach the outside pin
+  (High tempo, 1.05 s). Please feel-test a full-charge set in Studio after your next sync; if 44 is too far, say the number and it's a one-line change.

@@ -213,12 +213,12 @@ local Config = {
 		-- the horizontal part) at lerp(MinSpeed, MaxSpeed, charge) x power (TouchMath.buildSet). No apex / pitch tables.
 		ChargeTime = 0.35, -- T-096 TUNE, s: hold F / R this long for a full set charge (0 -> 1)
 		MinSpeed = 20, -- T-096 part 1b TUNE, studs/s at charge 0 (a tap): straight up rises 3.0 studs (the human's "1"; fit with the Set feel g 65.6, drag 0.12)
-		MaxSpeed = 51, -- T-096 part 1b TUNE, studs/s at charge 1: a 45° look lands 36.6 studs (LongDistance) away at the contact height (fit: 51.1)
+		MaxSpeed = 56, -- T-096 part 1b TUNE, studs/s at charge 1 (human 2:05 PM Nov 30, Q-066 (c): 51 -> 56): a 45° look lands 43.6 studs away at the contact height (was 36.4 at 51) and a tempo set reaches the outside pin
 		-- T-096 part 1b (tempo = timing, human 8:20 PM): set release -> planned attack contact. Only the bots
 		-- (TouchMath.setLaunchFor, part 3) and the tests use these; a player's set is never snapped to a tempo.
 		TempoQuick = 0.45, -- T-096 TUNE, s
 		TempoMedium = 0.8, -- T-096 TUNE, s
-		TempoHigh = 1.05, -- T-096 TUNE, s (A-108 (a): 1.3 -> 1.05; at 1.3 even the opposite pin needs > MaxSpeed, at 1.05 it needs 50.1 of 51)
+		TempoHigh = 1.05, -- T-096 TUNE, s (A-108 (a): 1.3 -> 1.05; re-measured at MaxSpeed 56: the outside pin is reachable only in 0.82..1.21 s, 54.5 of 56 at 1.05)
 	},
 
 	Spike = {

@@ -140,7 +140,7 @@ return function(test)
 	)
 
 	test(
-		"A-108 (a) TempoHigh 1.05: from the setter target the opposite pin is reachable at every tempo of its order; the outside is not (A-109's slide)",
+		"A-108 (a) at MaxSpeed 56: from the setter target the opposite pin is reachable at every tempo of its order; the outside at High (1.05) only",
 		function()
 			local hitY = BotBrain.setHitY()
 			expect.truthy(
@@ -150,49 +150,65 @@ return function(test)
 			for _, side in { 1, -1 } do
 				local s = BotTeam.setterTarget(side)
 				local contact = Vector3.new(s.X, 6.5, s.Z)
-				local opp = BotTeam.attackPoint(side, "opposite", s.Z)
-				local oppTarget = Vector3.new(opp.X, hitY, opp.Z)
+				local function target(opt: string): Vector3
+					local p = BotTeam.attackPoint(side, opt, s.Z)
+					return Vector3.new(p.X, hitY, p.Z)
+				end
+				local oppTarget, outTarget = target("opposite"), target("outside")
+				local function onTarget(plan: BotBrain.TempoPlan, at: Vector3, what: string)
+					local pos = Trajectory.positionAt(setWith(contact, plan), T0 + 0.5 + plan.flight)
+					expect.truthy((pos - at).Magnitude < POS_EPS, `side {side} {what}: on target`)
+				end
 				-- every tempo the opposite may use, after a good pass and after a bad one (High only)
 				for _, passError in { 0, math.huge } do
 					for _, tempo in BotTeam.tempoOrder("opposite", passError) do
 						local plan = BotBrain.tempoLaunch(contact, oppTarget, tempo)
 						expect.truthy(plan ~= nil, `side {side} opposite {tempo}: reachable at power 1`)
 						if plan then
-							local at = Trajectory.positionAt(setWith(contact, plan), T0 + 0.5 + plan.flight)
-							expect.truthy(
-								(at - oppTarget).Magnitude < POS_EPS,
-								`side {side} {tempo}: on target`
-							)
+							onTarget(plan, oppTarget, `opposite {tempo}`)
 						end
 					end
 				end
-				local high = BotBrain.tempoLaunch(contact, oppTarget, "High") :: BotBrain.TempoPlan
-				local speed = TouchMath.setSpeed(high.charge)
-				print(
-					string.format(
-						"    [fit] side %d opposite at High %.2f s: %.2f of MaxSpeed %.0f",
-						side,
-						high.flight,
-						speed,
-						Config.Set.MaxSpeed
+				-- the outside pin (31.5 studs): High reaches it with no slide; Quick / Medium don't (it needs >= 0.82 s)
+				local high = BotBrain.tempoLaunch(contact, outTarget, "High")
+				expect.truthy(high ~= nil, `side {side} outside High: reachable at power 1 with no slide`)
+				if high then
+					onTarget(high, outTarget, "outside High")
+					local speed = TouchMath.setSpeed(high.charge)
+					print(
+						string.format(
+							"    [fit] side %d outside at High %.2f s: %.2f of MaxSpeed %.0f",
+							side,
+							high.flight,
+							speed,
+							Config.Set.MaxSpeed
+						)
 					)
-				)
-				-- teeth: the old 1.3 s high couldn't reach the opposite at all (the reason for A-108 (a))
-				expect.equal(
-					TouchMath.setLaunchFor(contact, oppTarget, 1.3),
-					nil,
-					`side {side}: 1.3 s can't reach the opposite`
-				)
-				-- the outside pin is out of every tempo's reach with no slide (A-109: Bot.PinSlideMax 8 is next)
-				local out = BotTeam.attackPoint(side, "outside", s.Z)
-				local outTarget = Vector3.new(out.X, hitY, out.Z)
-				for _, tempo in { "Quick", "Medium", "High" } do
+					expect.truthy(speed > 51, "more than the old MaxSpeed: 56 is what makes it reachable")
+				end
+				for _, tempo in { "Quick", "Medium" } do
 					expect.equal(
 						BotBrain.tempoLaunch(contact, outTarget, tempo),
 						nil,
-						`side {side} outside {tempo}: no slide, no set`
+						`side {side} outside {tempo}`
 					)
 				end
+				-- teeth: the old 1.3 s high still can't reach the outside at 56 (why A-108 (a) stays)
+				expect.equal(
+					TouchMath.setLaunchFor(contact, outTarget, 1.3),
+					nil,
+					`side {side}: 1.3 s can't reach the outside`
+				)
+				-- teeth: at the old MaxSpeed 51 no tempo reaches the outside
+				Tune.withOverrides({ ["Set.MaxSpeed"] = 51 }, function()
+					for _, tempo in { "Quick", "Medium", "High" } do
+						expect.equal(
+							BotBrain.tempoLaunch(contact, outTarget, tempo),
+							nil,
+							`side {side} MaxSpeed 51 outside {tempo}`
+						)
+					end
+				end)
 			end
 		end
 	)
