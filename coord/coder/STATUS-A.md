@@ -1799,3 +1799,42 @@ Two Play Solo sessions on cdb1b01's code + this commit's fix (Rojo synced; `Bot.
 - **Not run this batch (still owed):** R-143, R-146, R-140, R-060, R-032, R-035, R-122, R-154, the T-128 2-client row, R-038's Pass,
   T-122 owner rows, T-133 late-grace row, T-132 2-client / bump rows.
 - **Next for A:** the autopilot spike-charge gap (above), then Studio batch part 3 (the list above).
+
+### Studio batch part 3 — R-143 / R-035 / R-122 / R-060 Studio rows PASSED (Coder A)
+One Play Solo on 81ffa64's code (Rojo synced: Edit had the dcd3eb5 autopilot fix). Input lock ON the whole session (read back true), OFF at
+the end (read back false); the character was moved only by InputInject / server bridges. `IncomingReplicationLag` 0.1 for the R-035 /
+R-122 / R-060 rows, back to 0 at the end (read back 0). Play stopped; Studio back in Edit. Row specs from `git show 88ca999:coord/architect/archive/REVIEWS-closed.md` (see the note at the end).
+- **R-143 (bot palm ball), Bots6, human parked (spectate):** client sampled every frame over 4 bot serves (Mate2 / Bot2 / Bot2 / Bot3,
+  holds 1.98–2.68 s): the HeldBall sits within 1.6 studs of the holder's LeftHand on 423 of 429 hold frames (the 2 first frames of each
+  hold are 1.6–1.98: the ServeHold pose blending in), one HeldBall per holder. Hand-off frames after the hold ends, 3 serves × 4 frames:
+  `-B -B -B -B` every time = the palm ball is gone and the flying ball is drawn on the **same** frame; **0 frames with both, 0 with
+  neither**. Capture `ScreenCapture_R143_palm` (the free test camera overrode my scripted view, so it's not a clean palm close-up; the
+  frame data above is the evidence).
+- **R-035 (toss prediction at lag 0.1), Serve practice:**
+  | row | result |
+  |---|---|
+  | floater toss | ball drawn from frame 1 after the press, rising (4.49 → 7.75 over 12 frames), no HeldBall from that frame while the server's NetServeHold still read true; `Reconcile Toss: correction 0.000 studs, reply after 0.249 s`; server `t0=now-0.133` |
+  | jump toss (RMB) | same: frame 1 drawn, no palm ball; `Reconcile JumpToss: correction 0.000 studs, reply after 0.233 s` |
+  | refused toss | The server's grounded check can't be forced from MCP: the server's Humanoid state reads Running and `ChangeState` doesn't stick on a client-owned character, and PlayerStateService's table lives in the service's VM. Lifting / anchoring the root makes the **client** refuse the press itself, so nothing is sent. So I drove a real server refusal with a timed race instead: the server took the ball (`PracticeDebug Off`) 30 ms before an injected press, timed on the shared `os.clock`. The client still saw NetServeHold true (lag) → `Serve toss sent` → `Predicted Toss` → **+0.266 s `Prediction cancelled (rejected toss_not_holding): hiding the predicted toss`** + `Touch rejected Toss: toss_not_holding`; the drawn ball is gone 0.27 s after the press; no ghost ball, no palm ball (correct here: the server really took it). The `toss_not_grounded` path itself is still only covered offline |
+- **R-122 (foot fault under lag 0.1):** root placed at x −50 (inside the court), floater toss, hit pressed 0.55 s later on the way down
+  (low). Server: `Serve fault: foot_fault (x = -50.00)` → `Ball landed IN side A at (-48.63, 0.75, 2.09), 0.071 s after touch`. Landed Y
+  **0.75** = floor + radius; client drawn ball min Y **0.75** (never below the floor). **Note, not a fail:** the hitter's client
+  predicted the serve and then snapped back: `Reconcile Toss (another touch won): correction 31.114 studs` when the server's refusal arrived
+  (+0.25 s). The client has no foot-fault pre-check, so a serve from inside the court draws for a round trip and then jumps back to the
+  dropping toss. It only happens on an illegal serve. Say if you want a client-side `foot_fault` pre-check (same X rule as TouchService).
+- **R-060 (HUD stamina bar after a spend, lag 0.1):** injected Dive; client bar label / fill vs server `PlayerStateDebug get`, both every
+  0.25 s on the shared clock: client 100 → **85** at +0.76 (server 85.0 at +0.81), regen starts together (client 87 @ 1.26 vs server 87.3
+  @ 1.34), full at 3.51 vs 3.43; within ~1 point the whole way, **no early regen, never more than +1 per frame** (no jump up after the
+  payload).
+- **Not run (still owed):** R-146 (net knock at lag 0.1: a floater aimed at pitch −60 still crossed (landed at x 23.6), because the serve
+  pitch is clamped (X-007), so I couldn't put a predicted serve into the net. It needs a self-toss spike at the net; optional per R-146),
+  R-140, R-032, R-154, T-133 late-grace, R-038 Pass, T-122 owner rows, and the 2-client rows (T-128, T-132, R-038; MCP runs Play Solo only).
+- **Console:** no errors. Only the known `rbxassetid://203785492` / DataStore lines, plus one `RootReport … fell back to the server root`
+  after the bridge moved the human.
+- **⚠ For the Architect: `coord/architect/archive/REVIEWS-closed.md` was cut from 3160 lines to 1 entry in 21038a7** (`architect: review
+  ff51396..72ac085`; diff stat +6 / −3162). It looks like the R-164 entry overwrote the file instead of being appended to it. Every closed
+  review before R-164 is gone from HEAD; the full copy is at `git show 88ca999:coord/architect/archive/REVIEWS-closed.md`. I didn't touch
+  the file because it's yours.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (15 s; step 4 local; cache + affected 4 of 205 specs)`, test_all PASS 55 passed + 2175 cached + 6 unaffected = 2236, rojo ok. STATUS only, no code change.
+- **Next for A:** the autopilot spike-charge gap (part 2 note), then the rest of the owed rows (R-140 / R-146 via a self-toss spike at the net,
+  R-032, R-154, T-133).
