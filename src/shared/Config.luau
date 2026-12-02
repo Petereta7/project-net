@@ -676,6 +676,15 @@ local Config = {
 		BlockReaimEvery = 0, -- T-090 part 9 TUNE, s between re-reads at difficulty 1 (0 = no re-read: the spot from the set's plan)
 		BlockReaimSlow = 3, -- T-090 part 9, x: the interval grows by this x (1 - Difficulty) (difficulty 0 re-reads 4x less often)
 		BlockReaimMin = 0.25, -- T-090 part 9, studs: a re-read that moves the spot less than this leaves it
+		-- T-148 step 2 (human 6:14 PM Dec 1: early middle hits and apes beat the block): the threat read. 1 = (a) when an
+		-- attacker takes off under the live ball (BotBrain.attackTakeoff, seen from its visible take-off) the defending team
+		-- re-plans its block on that hitter's arc (BotBrain.takeoffRead): a grounded blocker is re-timed to peak at the read
+		-- crossing (BotBrain.retimeBlock), and with no block task anywhere the block is assigned on the read
+		-- (BotBrain.takeoffBlock); (b) that take-off read also runs on an opponent's Receive / Dig with a touch left
+		-- (apes), for a hitter facing the net (ThreatFacingCos).
+		ThreatRead = 0, -- T-148 TUNE (0 / 1)
+		ThreatFacingCos = 0.7, -- T-148: an airborne opponent under a pass / dig is a threat only facing within ~45 deg of the net
+		ThreatRetimeMin = 0.05, -- T-148, s: a take-off re-read moves a blocker's jump only when its peak is off the crossing by more
 		-- T-090 part 9c (human 8:05 PM): a block that can't be perfect still goes up. Each front-row bot scores the block
 		-- spots it can reach by take-off (the read's ideal spot + every BlockSpotStep along the net; the plan's charge, an
 		-- uncharged jump at the crossing, or a late uncharged jump still rising) by the share of the hitter's lanes

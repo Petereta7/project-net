@@ -2381,6 +2381,24 @@ local function kindVisible(): boolean
 		and Tune.get("Bot.RunAttack") >= 0.5
 end
 
+-- T-148 step 2: the block's threat read (Bot.ThreatRead).
+function BotBrain.threatOn(): boolean
+	return Tune.get("Bot.ThreatRead") >= 0.5
+end
+
+-- T-148: a live ball of kind `kind` the take-off read covers: a Set, and with Bot.ThreatRead an opponent's pass or dig
+-- (it may still be attacked on the next touch: an ape). The touch count is the caller's (attackTakeoff).
+function BotBrain.threatKind(kind: string?): boolean
+	return kind == "Set" or (BotBrain.threatOn() and (kind == "Receive" or kind == "Dig"))
+end
+
+-- T-148: an airborne opponent faces its attack: its flat facing within Bot.ThreatFacingCos of the net (visible; a
+-- jump setter faces along the net toward its hitter).
+local function facesNet(o: BotView): boolean
+	local f = TouchMath.flatUnit(o.facing)
+	return f ~= nil and f:Dot(BotBrain.netFacing(o.side)) >= Config.Bot.ThreatFacingCos
+end
+
 -- R-176: a read scan's ball position and hitter root per step k (they depend on the step's time and the facing only).
 type ReadSteps = { balls: { [number]: Vector3 }, roots: { [number]: Vector3 } }
 
@@ -3358,11 +3376,12 @@ local function assignBlock(
 	team: string,
 	mine: { BotView },
 	untilT: number,
-	tasks: { [number]: Task }
+	tasks: { [number]: Task },
+	paIn: PredictedAttack? -- T-148: the take-off read (BotBrain.takeoffBlock); nil = read the set (predictedAttack)
 ): ({ BotTeam.BlockView }, PredictedAttack?)
 	local side = BotBrain.sideSign(team)
 	local six = #mine == 6
-	local pa = predictedAttack(w, team, untilT)
+	local pa = paIn or predictedAttack(w, team, untilT)
 	local bp = if pa and #pa.window > 0 then BotBrain.blockPlanWindow(pa.window, side) else nil
 	local views: { BotTeam.BlockView } = {}
 	local audit = w.blockAudit
@@ -3437,8 +3456,9 @@ local function assignBlock(
 		if sealed ~= bp.spot then
 			unsealed = BotBrain.blockSpots(bp.spot, six)
 		end
-	else
-		-- Read-block (no attack plan to read): T-081's tap block under the set's top.
+	elseif not paIn then
+		-- Read-block (no attack plan to read): T-081's tap block under the set's top. (T-148: a take-off read too late
+		-- for the plan's jump goes to the search's late jump below instead.)
 		local traj = w.traj
 		local yA = math.min(Trajectory.positionAt(traj, Trajectory.apexTime(traj)).Y - 0.5, 14.5)
 		local tA = Trajectory.timeAtHeight(traj, yA)
@@ -4961,14 +4981,19 @@ function BotBrain.predictContact(
 end
 
 -- The opponent of `team` taking off to attack the live set (visible: it is in the air under the set's path), or nil.
+-- T-148 (Bot.ThreatRead): also under the opponent's pass or dig with a touch left (an ape), for a hitter facing the net.
 function BotBrain.attackTakeoff(w: World, team: string): BotView?
-	if w.kind ~= "Set" or w.rally.possession == team or w.rally.possession == nil then
+	if w.rally.possession == team or w.rally.possession == nil or not BotBrain.threatKind(w.kind) then
+		return nil
+	end
+	local ape = w.kind ~= "Set"
+	if ape and w.rally.touches >= Config.Rules.MaxTouches then
 		return nil
 	end
 	local untilT = BotBrain.planEnd(w.plan)
 	local best: BotView?, bestT = nil, math.huge
 	for _, o in w.bots do
-		if o.team ~= team and o.airborne and o.id ~= w.toucher then
+		if o.team ~= team and o.airborne and o.id ~= w.toucher and (not ape or facesNet(o)) then
 			local t = BotBrain.predictContact(w.traj, o, w.now, untilT)
 			if t and t < bestT then
 				best, bestT = o, t
@@ -4976,6 +5001,80 @@ function BotBrain.attackTakeoff(w: World, team: string): BotView?
 		end
 	end
 	return best
+end
+
+-- T-148 step 2: the read of an attacker already in the air (`hitter`, first seen in the air at `takeoffAt`) as a
+-- PredictedAttack: the contact where the live ball meets its hand column (predictContact), the speed its jump timing
+-- gives, the window +- Bot.ReadSpreadFloor (blockReread's airborne read, with the plan's spike and kind "air"). nil =
+-- its hand column misses the ball.
+function BotBrain.takeoffRead(w: World, team: string, hitter: BotView, takeoffAt: number): PredictedAttack?
+	local side = BotBrain.sideSign(team)
+	local untilT = BotBrain.planEnd(w.plan)
+	local tc, contact = BotBrain.predictContact(w.traj, hitter, w.now, untilT)
+	if not tc or not contact then
+		return nil
+	end
+	local sp = TouchMath.spikeSpeed(TouchMath.spikeCharge(tc - takeoffAt)) / Tune.get("Spike.MaxSpeed")
+	local spread = Config.Bot.ReadSpreadFloor
+	local hw = Court.halfWidth() - 2
+	local target = Vector3.new(side * 30, 0, math.clamp(contact.Z, -hw, hw))
+	return {
+		hitter = hitter,
+		tc = tc,
+		kind = "air",
+		spread = spread,
+		contact = contact,
+		speedPower = sp,
+		spike = (TouchMath.buildSpikeTo(contact, target, sp, -side, tc)),
+		window = BotBrain.blockWindow(w.traj, tc, sp, -side, w.now, untilT, spread),
+	}
+end
+
+-- T-148 step 2: a grounded blocker's block `task` re-timed on the take-off read's plan `bp` at `now`: the highest
+-- charge up to bp.charge whose jump peaks at the read crossing and can still be charged (from `chargeFrom` when the
+-- blocker is already charging: the held charge carries, BotDriver.chargeStale; else the charge starts no earlier than
+-- now); none = jump now with what is held (a late box, still rising at the crossing). Returns (jumpAt, charge), or nil
+-- when the task's own peak is within Bot.ThreatRetimeMin of the crossing (or it has no jump).
+function BotBrain.retimeBlock(task: Task, bp: BlockPlan, now: number, chargeFrom: number?): (number?, number?)
+	local oldJ = task.jumpAt
+	if oldJ == nil then
+		return nil, nil
+	end
+	local ct = Tune.get("Jump.ChargeTime")
+	local function apex(c: number): number
+		return BotBrain.apexTime(BotBrain.launchVy(c, false))
+	end
+	if math.abs(oldJ + apex(task.jumpCharge or 0) - bp.crossAt) <= Tune.get("Bot.ThreatRetimeMin") then
+		return nil, nil
+	end
+	local n = 20
+	for i = 0, n do
+		local c = bp.charge * (1 - i / n)
+		local j = bp.crossAt - apex(c)
+		local ok = if chargeFrom then j >= now and j - chargeFrom >= c * ct - 1e-9 else j - c * ct >= now
+		if ok then
+			return j, c
+		end
+	end
+	local held = if chargeFrom then math.clamp((now - chargeFrom) / ct, 0, bp.charge) else 0
+	return now, held
+end
+
+-- T-148 step 2: the block on a take-off read `pa` (BotBrain.takeoffRead) for a team with no block task: assignBlock
+-- on that read (part 7's planned jump when it can still be charged, else the search's late jump; never the tap
+-- block). Returns the block tasks by bot id (empty in 1v1 or with no block).
+function BotBrain.takeoffBlock(w: World, team: string, pa: PredictedAttack): { [number]: Task }
+	local mine: { BotView } = {}
+	for _, b in w.bots do
+		if b.team == team then
+			table.insert(mine, b)
+		end
+	end
+	local tasks: { [number]: Task } = {}
+	if #mine >= 2 and #pa.window > 0 then
+		assignBlock(w, team, mine, BotBrain.planEnd(w.plan), tasks, pa)
+	end
+	return tasks
 end
 
 -- A task a new plan must not replace: a pre-dive whose press is due inside the bot's reaction (it can't take it back).

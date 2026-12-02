@@ -785,10 +785,74 @@ export type CheckAdapter = {
 -- The defence commit's memory: which ball it is waiting on, from when, and whether it already committed.
 -- T-097 part 2 slice 2c (A-100): `intent` = the driver's per-team intent boards (BotBrain.newIntent), shared with its
 -- PlanState and IntentState and handed to the world (World.intent); nil = a fresh board per call.
-export type CommitState = { key: any?, at: number, done: boolean, intent: { [string]: BotBrain.IntentMemo }? }
+-- T-148: `seen` = when the take-off was first seen on this ball (the take-off read's jump timing).
+export type CommitState = {
+	key: any?,
+	at: number,
+	done: boolean,
+	intent: { [string]: BotBrain.IntentMemo }?,
+	seen: number?,
+}
 
 function BotDriver.newCommitState(intent: { [string]: BotBrain.IntentMemo }?): CommitState
-	return { key = nil, at = 0, done = false, intent = intent }
+	return { key = nil, at = 0, done = false, intent = intent, seen = nil }
+end
+
+-- T-148 step 2 (Bot.ThreatRead): the block re-planned on the hitter seen in the air (BotBrain.takeoffRead from its
+-- first-seen time `seen`). Each grounded, non-passive body of `mine` holding a block task is re-timed to peak at the
+-- read crossing (BotBrain.retimeBlock; the main blocker's glide target moves to the read crossing); when nobody holds
+-- a block task or is in the air on a block, the block is assigned on the read (BotBrain.takeoffBlock) to bodies that
+-- are not in the air or diving. Returns how many bodies changed.
+function BotDriver.takeoffBlock(
+	w: BotBrain.World,
+	team: string,
+	hitter: BotBrain.BotView,
+	seen: number,
+	mine: { [number]: Body },
+	g: number,
+	assigned: (id: number, task: Task) -> ()
+): number
+	local pa = BotBrain.takeoffRead(w, team, hitter, seen)
+	if not pa or #pa.window == 0 then
+		return 0
+	end
+	local bp = BotBrain.blockPlanWindow(pa.window, BotBrain.sideSign(team))
+	if not bp then
+		return 0
+	end
+	local any, changed = false, 0
+	for id, b in mine do
+		local task = b.task
+		if b.air and b.air.block then
+			any = true
+		elseif task and task.kind == "block" and not b.passive and not b.dive then
+			any = true
+			local jumpAt, charge = BotBrain.retimeBlock(task, bp, g, b.chargeFrom)
+			if jumpAt and charge then
+				task.jumpAt, task.jumpCharge = jumpAt, charge
+				task.goalAt = math.min(task.goalAt, jumpAt - charge * Tune.get("Jump.ChargeTime"))
+				if task.blockCross then
+					task.blockCross, task.crossAt = bp.cross, bp.crossAt
+				end
+				assigned(id, task)
+				changed += 1
+			end
+		end
+	end
+	if any then
+		return changed
+	end
+	for id, task in BotBrain.takeoffBlock(w, team, pa) do
+		local b = mine[id]
+		if b and not b.passive and not (b.air or b.dive) then
+			b.press = nil
+			b.stance = false
+			b.task = task
+			assigned(id, task)
+			changed += 1
+		end
+	end
+	return changed
 end
 
 -- commitCheck's part for the defending `team` (inside its scope).
@@ -811,7 +875,7 @@ local function commitTeam(
 		end
 	else
 		local delay = a.delay(team)
-		st.key, st.at, st.done = key, g + delay, false
+		st.key, st.at, st.done, st.seen = key, g + delay, false, g
 		if delay > 0 then
 			return false
 		end
@@ -835,6 +899,9 @@ local function commitTeam(
 		return false
 	end
 	st.done = true
+	if BotBrain.threatOn() then
+		BotDriver.takeoffBlock(w, team, hitter, st.seen or g, mine, g, a.assigned)
+	end
 	local blocking: { [number]: BotTeam.BlockView } = {}
 	for id, b in mine do
 		local task = b.task
@@ -868,7 +935,7 @@ end
 function BotDriver.commitCheck(a: CheckAdapter, st: CommitState, g: number): boolean
 	local key, kind, toucher = a.ball()
 	local attacking = a.possession()
-	if key == nil or kind ~= "Set" or attacking == nil then
+	if key == nil or not BotBrain.threatKind(kind) or attacking == nil then -- T-148: + apes with Bot.ThreatRead
 		return false
 	end
 	local team = if attacking == "A" then "B" else "A"
@@ -1387,7 +1454,7 @@ end
 function BotDriver.blockReaim(a: ReaimAdapter, st: ReaimState, g: number): number
 	local key, kind = a.ball()
 	local attacking = a.possession()
-	if key == nil or kind ~= "Set" or attacking == nil then
+	if key == nil or not BotBrain.threatKind(kind) or attacking == nil then -- T-148: + apes with Bot.ThreatRead
 		st.key = nil
 		return 0
 	end

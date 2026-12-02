@@ -605,3 +605,14 @@ No server physics, no touches, no score. That is about one more unit. I continue
   Then the block-out rate left (~25 % on the info arm) goes to the human as a feel call with the numbers (WipeCarry / WipeLift, block box
   height, or keep).
 - **Alternative:** ReadCharge 1 as one Config number (simpler; the pre-dive / soft-block side effects above need the phase standard first).
+
+### Q-101 — T-148 step 2: flip `Bot.ThreatRead` to 1 (new default hash)? (Coder B, 2026-12-01 PST)
+- **Context:** T-148 step 2 is in code behind `Bot.ThreatRead` (default 0, flag 0 IDENTICAL). Flag 1 re-plans the block on the attacker's
+  visible take-off, including apes on a pass or dig. Phase standard vs c53122f6 (stopped at look 5, 50 × 4): side-out −7.0 [−8.3, −5.8],
+  first-ball side-out −10.1, **dig +7.3 [6.3, 8.3]**, kill −0.6 (same within ±2). **Block-outs 34.2 → 15.4 % of rallies** (pre-T-140
+  10.3 %). 0 invariants, 0 rejected touches. Every early-attack trace scene gets a block in the air; fakes pull nothing.
+- **Why ask instead of flipping:** it moves every balance number and the default hash. Side-out goes back toward the pre-T-140 level
+  (58.9 → 69.7 → 62.6), which looks like a restore. The T-140 rise was block-outs from a stale block, not better attacks.
+- **Proposed answer:** flip to 1 in B's next unit: the new default hash with the full 60 × 4 run, `--same` on flag 0 against it, and the
+  specs that pin default-hash scenes re-searched if they move. Then T-147 (bot apes) builds on it. The defence already reads an ape's
+  take-off.

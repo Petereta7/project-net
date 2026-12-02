@@ -2082,3 +2082,50 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (71 s; affected 13 of 235 specs; fingerprint f0ca8dea8468). New tool is stylua + selene clean.
 - **Studio:** none (offline trace; T-148 step 4's Studio row stays owed to lane A).
 - **Next for B:** T-148 step 2 (the fix above) → T-147.
+### T-148 step 2 — DONE (fix behind `Bot.ThreatRead`, default 0 until Q-101): the block is re-planned when an attacker takes off, including apes. Flag 0 is IDENTICAL; with flag 1 every early attack in the trace meets a block in the air, block-outs 34.2 → 15.4 % of rallies, dig +7.3, side-out −7.0 (Coder B)
+- **What changed (flag 1; flag 0 = the old code paths):**
+  - **Take-off re-plan** (`BotDriver.takeoffBlock`, run from the defence's take-off commit, which already fires on the first frame an
+    attacker is seen in the air): the hitter's arc is read like `blockReread` reads it (`BotBrain.takeoffRead`: predictContact on the
+    live ball, speed from the first-seen take-off, window ± ReadSpreadFloor) → `blockPlanWindow`. Each grounded blocker holding a
+    block task is **re-timed** (`BotBrain.retimeBlock`): the highest charge ≤ the read's that peaks at the read crossing and can still be
+    charged (from now, or from a charge already held: the driver's `min(task charge, held)` carries it), else jump now with what is held.
+    No change inside `Bot.ThreatRetimeMin` 0.05 s. The main blocker's glide target moves to the read crossing. With **no** block task
+    anywhere, the block is assigned on the read (`BotBrain.takeoffBlock` → `assignBlock(…, paIn)`: part 7's jump when it can still be
+    charged, else the search's late jump; never T-081's tap block).
+  - **Apes:** `attackTakeoff` / `commitCheck` / `blockReaim` also run under an opponent's **Receive / Dig** with a touch left
+    (`BotBrain.threatKind`), for an airborne opponent **facing the net** (`Bot.ThreatFacingCos` 0.7, about ±45°; a jump setter faces along
+    the net toward its hitter). On a Set nothing new is filtered.
+  - **Visible state only (A-145):** the inputs are the hitter's view (pos, facing, airborne), when it was first seen in the air, and the
+    ball. No task, plan, charge or input. The take-off's own timing fixes the read's speed. The pre-take-off read is unchanged:
+    `ReadCharge` 0.5 still sets the **plan's** jump, and the take-off re-time corrects it (A-145's "re-read on take-off").
+  - **Dropped:** counting a *charging* opponent as a hitter in the plan read. In the trace it never produced a read, because a
+    charger's contact comes before the read's assumed charge lead. The take-off re-plan already covers those scenes.
+- **New knobs** (Config.Bot + TuneList): `ThreatRead` 0 (TUNE), `ThreatFacingCos` 0.7, `ThreatRetimeMin` 0.05 s.
+- **Trace** (`lune run tools/block_trace 60 14800 0|1`; the scenes moved to `tests/ThreatScenes`, output unchanged; new `fake4/6/7` = the
+  ape's run-in without the jump). Flag 1 vs 0 (0 = step 1's table):
+  | scene | contact | blocker took off (0 → 1) | at contact (1) |
+  |---|---|---|---|
+  | pinMedium (control) | 1.000 | 0.815 → 0.701 | rising, apex in 0.096 s (was 0.267) |
+  | quick | 1.017 | 0.813 → 0.555 | just past apex (−0.102) |
+  | mid0.3 / 0.5 / 0.7 Medium | 0.343 / 0.571 / 0.800 | never → 0.133 / 0.300 / 0.497 | up, apex in 0.190 / 0.128 / 0.082 |
+  | mid0.5 / 0.7 / 0.9 Quick | 0.321 / 0.450 / 0.579 | never → 0.050 / 0.148 / 0.276 | up, apex in 0.128 / 0.079 / 0.087 |
+  | ape4 / ape6 / ape7 | 0.787 / 0.782 / 0.910 | no blocker → 0.628 / 0.628 / 0.714 (assigned at the take-off 0.450 / 0.450 / 0.583) | up, apex in 0.20 / 0.21 / 0.16 (peak at the crossing) |
+  | fake4 / 6 / 7 | no spike | no block task, no commit (both flags) | – |
+- **Rows** (`tests/ThreatRead.spec`, 7): every early scene has a blocker in the air at the contact at 60 fps, and mid0.5Medium /
+  mid0.5Quick / ape6 also at 30 and 144 fps. **Mutation:** the same scenes with `ThreatRead` 0 (the threat = the set's destination) have
+  none. The pin control keeps its block, peaking nearer the contact. A fake pulls no block or commit. Ape cue: facing the net → read,
+  facing along the net → nil, flag 0 → nil on a pass. retimeBlock: inside the margin → nil; full charge with time; the highest chargeable
+  step (the next step can't be charged in time); a held charge allows more; jump now when no peak can be reached.
+- **Sim:** flag 0 `sim_sweep --matches 8 --seed0 8500 --phases 4 --same .cache/sweeps/t140/new` → **SAME CHECK: IDENTICAL** (32 sets;
+  Config hash af6e7e18 vs cf895790, play unchanged). **Phase standard** flag 1 (`--matches 60 --seed0 8500 --length set --phases 4 --params
+  {"Bot.ThreatRead":1} --against .cache/sweeps/t140/new --early-stop default`) **stopped at look 5 (50 seeds × 4)** on its declared rule
+  (side-out / dig DIFFER at look 2, kill SAME within ±2 at look 5):
+  - side-out 69.7 → **62.6 (−7.0 [−8.3, −5.8])**, first-ball side-out 53.1 → 43.0 (−10.1 [−11.2, −9.0]), **dig 44.4 → 51.7 (+7.3 [6.3,
+    8.3])**, kill 44.7 → 44.1 (−0.6 [−1.6, 0.3]), pass quality 0.843 → 0.844. Invariant failures 0, rejected touches 0 (all phases).
+  - Phase 0 (`tools/block_out`, 60 vs 50 seeds): **block-outs 34.2 → 15.4 % of rallies** (15.4 → 6.6 % of attacks; 52 → 28 % of block
+    touches; pre-T-140 10.3 %). Block touch 29.6 → 23.7 % of attacks. Soft blocks dug 12.2 → 53.8 %. Blocker take-off minus hitter take-off
+    (median) 0.308 → 0.035 s.
+- **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (278 s; 2519 tests; fingerprint add776b0cdef).
+- **Studio:** owed (lane A, T-148 step 4): a 2-client or autopilot row with a low outside set hit early from the middle plus an ape off a
+  tight pass, with `Bot.ThreatRead` 1 (TuneList). The bot block should form in time; captures.
+- **Next for B:** Q-101 (flip `Bot.ThreatRead` to 1 + the new default hash, one commit once answered) → T-147.

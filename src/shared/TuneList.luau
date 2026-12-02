@@ -350,6 +350,8 @@ add("Bots", "Bot.ReadNoise", 0.01, 0, 0.5, "Bot read noise at difficulty 0 (s)")
 add("Bots", "Bot.ReadSpreadTc", 0.01, 0, 0.5, "Bot read tc spread at difficulty 0 (s)") -- R-075
 add("Bots", "Bot.ReadMatch", 1, 0, 1, "Bot read spots by min-max match (1 = on)") -- T-090 part 9b
 add("Bots", "Bot.BlockReaimEvery", 0.01, 0, 0.5, "Bot block re-read interval (s; 0 = off)") -- T-090 part 9
+add("Bots", "Bot.ThreatRead", 1, 0, 1, "Bot block threat read: chargers + take-off re-plan + apes (1 = on)") -- T-148
+add("Bots", "Bot.ThreatRetimeMin", 0.01, 0, 0.3, "Bot block take-off retime threshold (s)") -- T-148
 add("Bots", "Bot.PartialBlock", 1, 0, 2, "Bot partial blocks (1 search, 2 fallback)") -- T-090 part 9c
 add("Bots", "Bot.AirAccel", 8) -- T-104 part 0 (measured Humanoid air control)
 add("Bots", "Bot.AirInputDelay", 1 / 240, 0, 0.1) -- T-104 part 0
