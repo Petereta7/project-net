@@ -33,6 +33,12 @@
 --   (values + demo aim; UndoDepth deep). The simple panel = handles hint, mode / view, readout ("max" when a drag is
 --   out of reach), Reset / Export; the aim bars and BALL sliders show with Advanced (sections). Real mouse / keys do
 --   nothing under the input lock; the bridge drives drags by world point.
+-- * Look height (T-146, human 5:55 PM PST Dec 1): the simple panel always shows a "Look height" bar (the demo look's
+--   pitch, -PitchDown..PitchUp, the same value as the white-ball handle and Advanced's Pitch bar), Down / Straight / Up
+--   (Config LookPresets) and "Reset to default" (the mode's DefaultPitch). setLook only writes the demo aim: never a
+--   Tune path, never a request. "Show other looks" draws the same shot at each Config CompareLooks pitch as a faint
+--   line with its own small landing disc (IN / OUT tint) beside the main one (BallPhysicsEditorModel.compareFlights,
+--   under the same live layer as the main line). The readout's first line is the look (lookText).
 --
 -- Debug bridge (Studio only): ReplicatedStorage.NetDebugClient.BallPhysicsDebug BindableFunction (command, a, b, c):
 --   ("toggle") / ("escape") -> open; ("open") -> open; ("mode", m) -> mode; ("aim", yaw, pitch, power?) -> {yaw, pitch,
@@ -42,7 +48,9 @@
 --   mode, anchored, external, menuOpen, controlsBlocked}; ("camera") -> the camera CFrame; ("handles") -> {name = pos};
 --   ("pick", point) -> the handle a camera ray through `point` picks; ("drag", handle, point, release?) -> one drag
 --   step (ray from the camera through `point`, solved now; released unless release == false) -> {reached, values, yaw,
---   pitch, landPos, landTime, apex, undo}; ("undo") -> {requests, depth, yaw, pitch}.
+--   pitch, landPos, landTime, apex, undo}; ("undo") -> {requests, depth, yaw, pitch}; T-146: ("look", pitch | "Down" |
+--   "Straight" | "Up" | "default") -> {pitch, sent (TuneRequests sent by it), text}; ("compare", on) -> {on, lines =
+--   {pitch, landPos, inCourt, points, segments, disc, discColor}}.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -90,6 +98,10 @@ local LINE_COLOR = Color3.fromRGB(255, 220, 60)
 local LINE_WIDTH = 0.18
 local MARKER_IN = Color3.fromRGB(70, 220, 110)
 local MARKER_OUT = Color3.fromRGB(230, 70, 70)
+local COMPARE_COLOR = Color3.fromRGB(190, 200, 255) -- T-146: the "other looks" lines
+local COMPARE_WIDTH = 0.1
+local COMPARE_LINE_ALPHA = 0.55 -- transparency: faint beside the main line (0.15)
+local COMPARE_DISC = 1.6 -- studs: the other looks' landing discs (the main marker is 3)
 local STAND_IN_STEP = "NetBallPhysicsStandIn"
 local EXPECT_FOR = 1 -- s a sent value is trusted over Tune while the server's echo is on its way
 local HANDLE_COLOR: { [string]: Color3 } = {
@@ -160,6 +172,12 @@ local H = {
 	undo = {} :: { BallPhysicsEditorModel.UndoEntry },
 	reached = true,
 	sections = {} :: { [string]: { GuiObject } }, -- "aim" / "sliders": the frames Advanced shows / hides
+	-- T-146
+	sent = 0, -- TuneRequests sent so far (the bridge's look rows: a look change sends none)
+	compare = false, -- "Show other looks"
+	compareButton = nil :: TextButton?,
+	compareLines = {} :: { BallPhysicsEditorModel.CompareLine },
+	compareParts = {} :: { { segs: { Part }, disc: Part } },
 }
 
 for _, m in BallPhysicsEdit.MODES do
@@ -171,6 +189,7 @@ local function fmt(v: number): string
 end
 
 local function request(payload: { [string]: any })
+	H.sent += 1
 	Net.TuneRequest():FireServer(payload)
 end
 
@@ -269,6 +288,7 @@ local function ensureWorld()
 	f.Parent = Workspace.CurrentCamera -- local only
 	world = f
 	segments = {}
+	H.compareParts = {}
 	local b = worldPart("DemoBall", Enum.PartType.Ball, Color3.fromRGB(250, 250, 250))
 	b.Material = Enum.Material.SmoothPlastic
 	b.Size = Vector3.one * Config.Ball.Diameter
@@ -286,29 +306,73 @@ local function ensureWorld()
 	end
 end
 
-local function drawLine()
-	ensureWorld()
-	for i = 1, #linePoints - 1 do
-		local a, b = linePoints[i].pos, linePoints[i + 1].pos
-		local seg = segments[i]
+-- One drawn polyline: segs[i] spans points i .. i + 1 (made on first use), the rest hidden.
+local function drawPath(
+	segs: { Part },
+	points: { { t: number, pos: Vector3 } },
+	name: string,
+	color: Color3,
+	width: number,
+	alpha: number
+)
+	for i = 1, #points - 1 do
+		local a, b = points[i].pos, points[i + 1].pos
+		local seg = segs[i]
 		if not seg then
-			seg = worldPart(`Line{i}`, Enum.PartType.Block, LINE_COLOR)
-			segments[i] = seg
+			seg = worldPart(`{name}{i}`, Enum.PartType.Block, color)
+			segs[i] = seg
 		end
 		local len = (b - a).Magnitude
-		seg.Size = Vector3.new(LINE_WIDTH, LINE_WIDTH, math.max(len, 0.01))
+		seg.Size = Vector3.new(width, width, math.max(len, 0.01))
 		seg.CFrame = if len > 1e-6 then CFrame.lookAt((a + b) / 2, b) else CFrame.new(a)
-		seg.Transparency = 0.15
+		seg.Transparency = alpha
 	end
-	for i = math.max(#linePoints, 1), #segments do
-		segments[i].Transparency = 1
+	for i = math.max(#points, 1), #segs do
+		segs[i].Transparency = 1
 	end
+end
+
+local function discAt(p: Part, landPos: Vector3, inCourt: boolean)
+	p.Color = if inCourt then MARKER_IN else MARKER_OUT
+	p.CFrame = CFrame.new(landPos.X, 0.06, landPos.Z) * CFrame.Angles(0, 0, math.rad(90))
+end
+
+local function drawLine()
+	ensureWorld()
+	drawPath(segments, linePoints, "Line", LINE_COLOR, LINE_WIDTH, 0.15)
 	local f = flight
 	local m = marker
 	if f and m then
-		local s = BallPhysicsEditorModel.summary(f, BallPhysicsEdit.contact(mode))
-		m.Color = if s.inCourt then MARKER_IN else MARKER_OUT
-		m.CFrame = CFrame.new(f.landPos.X, 0.06, f.landPos.Z) * CFrame.Angles(0, 0, math.rad(90))
+		discAt(m, f.landPos, BallPhysicsEditorModel.summary(f, BallPhysicsEdit.contact(mode)).inCourt)
+	end
+end
+
+-- T-146: the "other looks" (H.compareLines), each a faint line + a small landing disc; hidden when off.
+local function drawCompare()
+	ensureWorld()
+	for i, cl in H.compareLines do
+		local set = H.compareParts[i]
+		if not set then
+			local disc = worldPart(`CompareLanding{i}`, Enum.PartType.Cylinder, MARKER_IN)
+			disc.Size = Vector3.new(0.08, COMPARE_DISC, COMPARE_DISC)
+			set = { segs = {}, disc = disc }
+			H.compareParts[i] = set
+		end
+		drawPath(
+			set.segs,
+			BallPhysicsEdit.path(cl.flight),
+			`Compare{i}_`,
+			COMPARE_COLOR,
+			COMPARE_WIDTH,
+			COMPARE_LINE_ALPHA
+		)
+		set.disc.Transparency = 0.4
+		discAt(set.disc, cl.flight.landPos, cl.inCourt)
+	end
+	for i = #H.compareLines + 1, #H.compareParts do
+		local set = H.compareParts[i]
+		drawPath(set.segs, {}, "", COMPARE_COLOR, COMPARE_WIDTH, 1)
+		set.disc.Transparency = 1
 	end
 end
 
@@ -344,8 +408,17 @@ local function recompute()
 	flight = f
 	incoming = BallPhysicsEditorModel.incoming(mode)
 	linePoints = BallPhysicsEdit.path(f)
+	H.compareLines = if H.compare
+		then withLive(function()
+			return BallPhysicsEditorModel.compareFlights(
+				mode,
+				{ yaw = yaw, pitch = pitchOf[mode], charge = power }
+			)
+		end)
+		else {}
 	dirty = false
 	drawLine()
+	drawCompare()
 end
 
 -- Panel ---------------------------------------------------------------------------------------------------------------
@@ -420,10 +493,17 @@ local function refresh()
 			g.Visible = (sections :: any)[key] == true
 		end
 	end
+	local cb = H.compareButton
+	if cb then
+		cb.Text = if H.compare then "Show other looks: on" else "Show other looks: off"
+		cb.BackgroundColor3 = if H.compare then SELECTED_BACK else HEADER_BACK
+	end
 	local f = flight
 	if readout and f then
 		local d = H.drag
-		readout.Text = BallPhysicsEditorModel.summary(f, BallPhysicsEdit.contact(mode)).text
+		readout.Text = BallPhysicsEditorModel.lookText(yaw, pitchOf[mode])
+			.. "\n"
+			.. BallPhysicsEditorModel.summary(f, BallPhysicsEdit.contact(mode)).text
 			.. BallPhysicsEditorModel.dragNote(if d then d.name else nil, H.reached)
 	end
 	if exportBox and exportBox.Visible then
@@ -458,6 +538,13 @@ local function setSlider(key: string, value: number): { BallPhysicsEdit.Change }
 	return changes
 end
 
+-- T-146: the look height (the demo look's pitch; the Look bar, the presets, Reset to default, Advanced's Pitch bar).
+-- Only the demo aim: never a Tune path, never a request.
+local function setLook(value: number)
+	pitchOf[mode] = BallPhysicsEditorModel.lookPitch(value, pitchOf[mode])
+	dirty = true
+end
+
 local function setAim(key: string, value: number)
 	if value ~= value then
 		return
@@ -465,7 +552,7 @@ local function setAim(key: string, value: number)
 	if key == "Yaw" then
 		yaw = math.clamp(value, -C.YawRange, C.YawRange)
 	elseif key == "Pitch" then
-		pitchOf[mode] = math.clamp(value, -C.PitchDown, C.PitchUp)
+		setLook(value)
 	elseif key == "Power" then
 		power = math.clamp(value, 0, 1)
 	end
@@ -970,17 +1057,56 @@ local function build(): ScreenGui
 		root,
 		{ TextColor3 = TEXT, TextSize = 11, TextWrapped = true, LayoutOrder = 6 }
 	)
+	-- T-146: the look height, always shown (sections.look)
+	local look = make("Frame", {
+		Size = UDim2.fromScale(1, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		LayoutOrder = 7,
+	}, root) :: Frame
+	make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 1) }, look)
+	buildBar(look, 1, "aim", "Pitch", "Look height")
+	local presets = make(
+		"Frame",
+		{ Size = UDim2.new(1, 0, 0, ROW + 2), BackgroundTransparency = 1, LayoutOrder = 2 },
+		look
+	) :: Frame
+	local n = #BallPhysicsEditorModel.LOOK_PRESETS
+	for i, name in BallPhysicsEditorModel.LOOK_PRESETS do
+		button(name, UDim2.new(1 / n, -2, 1, -2), presets, function()
+			setLook(BallPhysicsEditorModel.presetPitch(name) :: number)
+			refresh()
+		end).Position =
+			UDim2.new((i - 1) / n, 1, 0, 1)
+	end
+	local lookTools = make(
+		"Frame",
+		{ Size = UDim2.new(1, 0, 0, ROW + 2), BackgroundTransparency = 1, LayoutOrder = 3 },
+		look
+	) :: Frame
+	button("Reset to default", UDim2.new(0.5, -2, 1, -2), lookTools, function()
+		setLook(BallPhysicsEditorModel.defaultPitch(mode))
+		refresh()
+	end).Position =
+		UDim2.fromOffset(0, 1)
+	local cb = button("Show other looks: off", UDim2.new(0.5, -2, 1, -2), lookTools, function()
+		H.compare = not H.compare
+		dirty = true
+		refresh()
+	end)
+	cb.Position = UDim2.new(0.5, 2, 0, 1)
+	H.compareButton = cb
 	local aimHead = text(
 		" AIM (the demo player's look)",
 		UDim2.new(1, 0, 0, 16),
 		root,
-		{ TextColor3 = TEXT, LayoutOrder = 7 }
+		{ TextColor3 = TEXT, LayoutOrder = 8 }
 	)
 	local aim = make("Frame", {
 		Size = UDim2.fromScale(1, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
-		LayoutOrder = 8,
+		LayoutOrder = 9,
 	}, root) :: Frame
 	make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 1) }, aim)
 	buildBar(aim, 1, "aim", "Yaw", "Left / right")
@@ -990,26 +1116,26 @@ local function build(): ScreenGui
 		" BALL (x the normal value)",
 		UDim2.new(1, 0, 0, 16),
 		root,
-		{ TextColor3 = TEXT, LayoutOrder = 9 }
+		{ TextColor3 = TEXT, LayoutOrder = 10 }
 	)
 	local sf = make("Frame", {
 		Size = UDim2.fromScale(1, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
-		LayoutOrder = 10,
+		LayoutOrder = 11,
 	}, root) :: Frame
 	make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 1) }, sf)
 	sliderFrame = sf
-	H.sections = { aim = { aimHead, aim }, sliders = { ballHead, sf } }
-	readout = text("", UDim2.new(1, 0, 0, 46), root, {
+	H.sections = { aim = { aimHead, aim }, sliders = { ballHead, sf }, look = { look } }
+	readout = text("", UDim2.new(1, 0, 0, 62), root, {
 		TextColor3 = TEXT,
 		TextWrapped = true,
 		TextYAlignment = Enum.TextYAlignment.Top,
-		LayoutOrder = 11,
+		LayoutOrder = 12,
 	})
 	local footer = make(
 		"Frame",
-		{ Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, LayoutOrder = 12 },
+		{ Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, LayoutOrder = 13 },
 		root
 	) :: Frame
 	button("Reset mode", UDim2.new(0.5, -2, 1, -2), footer, function()
@@ -1033,7 +1159,7 @@ local function build(): ScreenGui
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		Visible = false,
-		LayoutOrder = 13,
+		LayoutOrder = 14,
 	}, root) :: ScrollingFrame
 	make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 1) }, af)
 	advFrame = af
@@ -1381,9 +1507,63 @@ local function bridge()
 		elseif command == "undo" then
 			local reqs = undo()
 			return { requests = reqs, depth = #H.undo, yaw = yaw, pitch = pitchOf[mode] }
+		elseif command == "look" and (type(a) == "number" or type(a) == "string") then
+			-- T-146: what the Look bar / a preset / Reset to default does
+			local before = H.sent
+			if type(a) == "number" then
+				setLook(a)
+			elseif a == "default" then
+				setLook(BallPhysicsEditorModel.defaultPitch(mode))
+			else
+				local p = BallPhysicsEditorModel.presetPitch(a :: string)
+				if p == nil then
+					error(`BallPhysicsDebug("look"): unknown preset {a}`)
+				end
+				setLook(p)
+			end
+			recompute()
+			refresh()
+			flush(true)
+			return {
+				pitch = pitchOf[mode],
+				sent = H.sent - before,
+				text = BallPhysicsEditorModel.lookText(yaw, pitchOf[mode]),
+			}
+		elseif command == "compare" and type(a) == "boolean" then
+			H.compare = a
+			recompute()
+			refresh()
+			local lines = {}
+			for i, cl in H.compareLines do
+				local set = H.compareParts[i]
+				local visible = 0
+				for _, s in set.segs do
+					if s.Transparency < 1 then
+						visible += 1
+					end
+				end
+				table.insert(lines, {
+					pitch = cl.pitch,
+					landPos = cl.flight.landPos,
+					inCourt = cl.inCourt,
+					points = #BallPhysicsEdit.path(cl.flight),
+					segments = visible,
+					disc = set.disc.Position,
+					discColor = set.disc.Color,
+				})
+			end
+			local hidden = 0
+			for _, set in H.compareParts do
+				for _, s in set.segs do
+					if s.Transparency >= 1 then
+						hidden += 1
+					end
+				end
+			end
+			return { on = H.compare, lines = lines, hiddenSegments = hidden }
 		end
 		error(
-			'BallPhysicsDebug("toggle" | "escape" | "open" | "mode", m | "aim", yaw, pitch, power | "view", v | "slider", key, value | "sliders" | "advanced", on | "reset" | "export" | "flight" | "line" | "demo" | "state" | "camera" | "handles" | "pick", point | "drag", handle, point, release? | "undo")'
+			'BallPhysicsDebug("toggle" | "escape" | "open" | "mode", m | "aim", yaw, pitch, power | "view", v | "slider", key, value | "sliders" | "advanced", on | "reset" | "export" | "flight" | "line" | "demo" | "state" | "camera" | "handles" | "pick", point | "drag", handle, point, release? | "undo" | "look", pitch | preset | "default" | "compare", on)'
 		)
 	end
 	fn.Parent = folder

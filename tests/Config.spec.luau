@@ -87,6 +87,9 @@ return function(test)
 					and (
 						string.find(path, "Contact.", 1, true) ~= nil
 						or string.find(path, "DefaultPitch.", 1, true) ~= nil
+						-- T-146: the look-height presets / compare looks are signed pitches too
+						or string.find(path, "LookPresets.", 1, true) ~= nil
+						or string.find(path, "CompareLooks.", 1, true) ~= nil
 					)
 				)
 			if type(value) == "number" and not isPoseData(path) and not signedAngle then

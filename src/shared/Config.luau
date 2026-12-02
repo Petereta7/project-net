@@ -526,6 +526,9 @@ local Config = {
 		PeakHideGap = 1.5, -- studs: no peak handle while the peak is this close to the contact (a shot leaving level / down)
 		DragSolveEvery = 0.1, -- s between a handle drag's solves while the mouse moves (and one more on release)
 		UndoDepth = 20, -- Ctrl+Z remembers this many drags
+		-- T-146 (the simple panel's look height; tool settings, not gameplay):
+		LookPresets = { Down = -30, Straight = 0, Up = 30 }, -- degrees: the Down / Straight / Up buttons set the demo look's pitch
+		CompareLooks = { -30, 0, 30 }, -- degrees: "Show other looks" draws the same shot at these pitches beside the main line
 	},
 
 	Practice = {

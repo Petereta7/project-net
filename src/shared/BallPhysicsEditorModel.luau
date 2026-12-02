@@ -21,6 +21,8 @@
 --   handle under a mouse ray), dragTarget (mouse ray -> the solver's target: a floor point, an apex height, a point on
 --   the aim sphere, a flight time), nearestTime (the line's time nearest a ray), rayPlane / raySphere, undoPush /
 --   undoRequests (Ctrl+Z), sections(advanced) (the simple panel vs Advanced), dragNote (the readout's "max").
+-- * T-146, the look height: LOOK_PRESETS / presetPitch / defaultPitch / lookPitch (the demo pitch, clamped to the bar),
+--   lookText (the readout's look line), compareFlights ("Show other looks": the same shot at each CompareLooks pitch).
 
 local BallPhysicsEdit = require("./BallPhysicsEdit")
 local BallSim = require("./BallSim")
@@ -585,10 +587,11 @@ end
 
 -- The panel's sections (T-143: the simple panel = mode / view / readout / Reset / Export; the aim bars and BALL
 -- sliders live under Advanced, kept for exact values).
-export type Sections = { aim: boolean, sliders: boolean, rows: boolean, handlesHint: boolean }
+-- T-146: the look-height row (slider + Down / Straight / Up / Reset + "Show other looks") is always shown.
+export type Sections = { aim: boolean, sliders: boolean, rows: boolean, handlesHint: boolean, look: boolean }
 
 function BallPhysicsEditorModel.sections(advanced: boolean): Sections
-	return { aim = advanced, sliders = advanced, rows = advanced, handlesHint = true }
+	return { aim = advanced, sliders = advanced, rows = advanced, handlesHint = true, look = true }
 end
 
 -- The readout's drag line: the handle being dragged and "max" when its target was out of reach.
@@ -597,6 +600,71 @@ function BallPhysicsEditorModel.dragNote(name: HandleName?, reached: boolean): s
 		return ""
 	end
 	return if reached then `\nDragging {name}` else `\nDragging {name} · max`
+end
+
+-- T-146: the simple panel's look height = the demo look's pitch (the white-ball handle moves the same value). These
+-- only give a pitch; a look change is never a Tune path (the controller's setLook only writes the demo aim).
+export type LookPreset = "Down" | "Straight" | "Up"
+local LOOK_PRESETS: { LookPreset } = { "Down", "Straight", "Up" }
+BallPhysicsEditorModel.LOOK_PRESETS = table.freeze(LOOK_PRESETS)
+
+-- `value` clamped to the pitch slider's range (-PitchDown .. PitchUp); a non-finite value keeps `current`.
+function BallPhysicsEditorModel.lookPitch(value: number, current: number): number
+	if value ~= value or value == math.huge or value == -math.huge then
+		return current
+	end
+	return math.clamp(value, -C.PitchDown, C.PitchUp)
+end
+
+-- A preset button's pitch (Config LookPresets), nil for an unknown name.
+function BallPhysicsEditorModel.presetPitch(name: string): number?
+	local v = (C.LookPresets :: any)[name]
+	if type(v) ~= "number" then
+		return nil
+	end
+	return BallPhysicsEditorModel.lookPitch(v, 0)
+end
+
+-- "Reset to default" for the mode's look.
+function BallPhysicsEditorModel.defaultPitch(mode: Mode): number
+	return (C.DefaultPitch :: any)[mode]
+end
+
+-- The readout's look line: "Look: −12° down, straight ahead" / "Look: +30° up, 20° left" / "Look: 0° level, ...".
+-- Yaw + turns toward -Z (TouchMath.rotateYaw), which is the demo player's left (it faces +X).
+function BallPhysicsEditorModel.lookText(yawDeg: number, pitchDeg: number): string
+	local p = math.round(pitchDeg)
+	local y = math.round(yawDeg)
+	local pitchPart = if p < 0 then `−{-p}° down` elseif p > 0 then `+{p}° up` else "0° level"
+	local yawPart = if y > 0 then `{y}° left` elseif y < 0 then `{-y}° right` else "straight ahead"
+	return `Look: {pitchPart}, {yawPart}`
+end
+
+-- "Show other looks": the same shot (yaw, charge, the live ball physics) at each of `pitches` (default Config
+-- CompareLooks), each = BallPhysicsEdit.flight(demoShot(mode, yaw, pitch_i, charge)) unless `flightOf` is given.
+export type CompareLine = { pitch: number, flight: Flight, inCourt: boolean }
+
+function BallPhysicsEditorModel.compareFlights(
+	mode: Mode,
+	shot: BallPhysicsEdit.Shot,
+	pitches: { number }?,
+	flightOf: BallPhysicsEdit.FlightOf?
+): { CompareLine }
+	local out: { CompareLine } = {}
+	local contact = BallPhysicsEdit.contact(mode)
+	for _, raw in pitches or C.CompareLooks do
+		local pitch = BallPhysicsEditorModel.lookPitch(raw, 0)
+		local s = { yaw = shot.yaw, pitch = pitch, charge = shot.charge }
+		local f = if flightOf
+			then flightOf(mode, s)
+			else BallPhysicsEdit.flight(BallPhysicsEdit.demoShot(mode, s.yaw, s.pitch, s.charge))
+		table.insert(out, {
+			pitch = pitch,
+			flight = f,
+			inCourt = BallPhysicsEditorModel.summary(f, contact).inCourt,
+		})
+	end
+	return out
 end
 
 table.freeze(BallPhysicsEditorModel)

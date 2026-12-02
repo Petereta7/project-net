@@ -3728,3 +3728,39 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (148 s; step 4 local; cache + affected 4 of 233 specs)`. Report only, no src / tests change.
 - **Next for A:** lane A is empty. The only owed Studio items left are the 2-client rows (human) and a T-140 / T-141 screenshot if the
   Architect wants one.
+
+### T-146 — DONE: Ball Physics editor "Look height" (slider + Down / Straight / Up + Reset to default, synced with the white-ball handle, no Tune request) and "Show other looks" compare lines; Studio rows pass, captures t146-* (Coder A)
+- **What:** the simple panel now always shows a **Look height** bar (the demo look's pitch, −75…+80°, the same `pitchOf[mode]` the white-ball
+  handle and Advanced's Pitch bar move), **Down / Straight / Up** (Config `BallPhysicsEditor.LookPresets` −30 / 0 / +30), **Reset to default**
+  (the mode's `DefaultPitch`) and **Show other looks** (the same shot at Config `CompareLooks` −30 / 0 / +30 as faint lines, each with a small
+  landing disc tinted IN / OUT, built under the same live Tune layer as the main line so they follow a physics drag). The readout's first line
+  is the look: `Look: −12° down, straight ahead` (yaw + = the demo player's left, checked against `CFrame.lookAt(+X).RightVector`).
+  `setLook` only writes the demo aim + redraw; never a Tune path. Pure side in `BallPhysicsEditorModel` (`LOOK_PRESETS`, `presetPitch`,
+  `defaultPitch`, `lookPitch` (clamp, non-finite keeps the pitch), `lookText`, `compareFlights`, `sections().look`). The controller's line
+  drawing was folded into one `drawPath` helper (the main line draws as before). Bridge: `("look", pitch | preset | "default")` →
+  `{pitch, sent, text}` and `("compare", on)` → per line `{pitch, landPos, inCourt, points, segments, disc, discColor}`; `request()` counts sends.
+- **Rows (`tests/BallPhysicsLook.spec.luau`, 6):** presets exact = Config, Reset = DefaultPitch per mode, clamp / NaN / ±inf; slider ↔ handle
+  sync (aimFromDrag pitches fit the bar and round-trip; source rows: the Look bar is the Pitch aim bar, bar / handle / setLook / setAim all on
+  `pitchOf[mode]`); **no Tune request** from setLook, setAim or the look row's callbacks (**mutations caught:** setLook + `request(...)`, a
+  preset that calls `setSlider`); compare lines = `flight(demoShot(mode, yaw, pitch_i, charge))` point for point in 3 modes × 3 shots,
+  clamped list (**mutation caught:** lines built at the main pitch); under a live slider change (×1.6, every mode) the lines still equal the
+  direct flights and move; both IN and OUT tints occur; readout look text + left / right.
+- **Studio (one Play session, T-145 routine: watchdog ok, stamp synced first read; input lock ON → OFF read back; Play Solo):**
+
+  | mode | Down −30 | Straight 0 | Up +30 | default | 17.5 / 500 | ball handle drag up | compare on (−30 / 0 / +30) |
+  |---|---|---|---|---|---|---|---|
+  | Spike | 22.1 IN | 65.0 OUT | 105.3 OUT | −12: 43.0 IN | 17.5 / clamped 80 | pitch −0.59 = Look bar −0.59 | 22.13 IN / 64.98 OUT / 105.26 OUT, discs at the landings, red on OUT |
+  | Set | −0.4 (net) | −5.0 (net) | 18.1 IN (tape) | 55: 36.1 IN | 17.5 / 80 | 60.58 = 60.58 | −0.38 / −4.98 / 18.07, all IN |
+  | Receive | −4.3 | 9.5 (tape) | −4.3 | 45: −10.4 | 17.5 / 80 | 51.72 = 51.72 | −4.30 / 9.50 / −4.30 |
+
+  **Every look change sent 0 TuneRequests**; Export stayed `-- no ball physics overrides`. Compare lines land exactly where the main line
+  does at the same pitch; toggling off hides all 120 compare segments. Editor closed, root unanchored, lock OFF, Play stopped. Console: only
+  the known `rbxassetid://203785492` warning and the known RootReport fallback when the editor opens. 0 errors.
+  Note (not T-146's): Receive at −30 and +30 land at the same spot (−4.3) — the Receive builder's own response to pitch; flagging for the
+  Architect in case that symmetry isn't intended.
+- **Captures** (MCP `screen_capture` JPEGs, 1556×682): `coord/coder/captures/t146-1-spike-down.jpg`, `t146-2-spike-straight.jpg`,
+  `t146-3-spike-up.jpg` (Side view, panel shows the Look row + readout look line), `t146-4-spike-compare-side.jpg` (compare on at the default
+  −12°: the yellow main line + faint −30 (green disc) / 0 (red disc, OUT) / +30 (leaves the frame top-left) lines),
+  `t146-5-spike-compare-baseline.jpg` (Baseline view: the lines are edge-on there, so the Side capture is the useful one).
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (232 s; step 4 local; cache + affected full)`, test_all 2369 passed +
+  140 cached = the plain count (2509), compile_gate BallPhysicsController headroom 77, rojo ok.
