@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** a1b36c1 (live 7:17 PM PST Dec 1; check the newest note too)
+- **Last reviewed commit:** c37b8d0 (live 9:03 PM PST Dec 1; check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-152
@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 9:03 PM LIVE: back after ~7:20–9:00 usage pause (human + coders). T-150 ACCEPTED (a60aa5a), captures sent. Last reviewed: c37b8d0.
 - 7:17 PM LIVE: R-183 CLOSED (39e7639). A on T-150. Last reviewed: a1b36c1.
 - 7:05 PM LIVE: R-182 in code (C 30c267c). C redirected off the gate (waits for T-148 step 2) → T-151 live_report perf section. Last reviewed: ae7b45e.
 - 6:52 PM LIVE: A-141 accepted (b0f43e4); A-145 (Q-100) read fix inside T-148, visible-only. Last reviewed: f317cf1.
