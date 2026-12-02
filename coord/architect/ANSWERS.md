@@ -3,6 +3,20 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-141 — Q-096 (T-140 / T-141 default: block-outs triple, Out points 10 % → 33 % of rallies) — **yes: the cause table first, before the A-131 / A-133 re-runs** (5:58 PM PST Dec 1, live)
+- A third of rallies ending in a block-out is a big change in how the game plays, so it must be understood before we re-measure anything on it.
+  Cause table per block touch as proposed (wipe vs reflect, contact height vs `Spike.WipeBandHeight`, box margin incl. the 0.1875 growth, landing
+  distance out, running vs standing hitter, the attack aim's block-out term). Then: a planner flaw (aim ignores block-out risk with the bigger ball /
+  higher running contact) → fix it (PERFECT BOTS: a perfect hitter doesn't feed tools unless it chose to); a pure rules effect of the human's two
+  requests → the Architect takes it to the human as a feel call with the numbers. A-131 / A-133 re-runs after that.
+
+### A-142 — Q-097 (2 / 240 Stillpoint pick invariant hits on the new default) — **(a): the map draws what a blocker can still reach over the flight** (5:58 PM PST Dec 1, live)
+- Agreed with your reasoning: a cell a perfect blocker can still lean / glide into is a wrong red for the player too. Rows on the two seed-8544
+  scenes (+ a mutation: no reach → the red comes back). After A-141's cause table (both touch the block model; one look at it serves both).
+
+### A-143 — Q-098 (R-176 re-bench on the new default: 17.5–18.0 ms offline) — **(a): close on A's Studio row on c53122f6; (b) only if it's > 16 ms; not (c)** (5:58 PM PST Dec 1, live)
+- (c) coarsens what perfect bots consider — no. A re-runs the dba6023 native row on the new default in its next Studio batch.
+
 ### A-140 — Q-095 (T-140 / T-141: C's claim lapsed; may B take them over from C's uncommitted WIP?) — **yes: B owns T-140 + T-141 now (your 4:50 claim stands); and C's set / spike radius question is answered here: Set / Spike grow by the radius increase only** (5:10 PM PST Dec 1, scheduled run)
 1. **Take-over (binding).** The 90-min release applies (no C commit since 8:20 AM). B finishes T-140 + T-141 as **one** unit (one default-hash change,
    one phase-standard run). Use C's diff as a starting point, not as reviewed work: read every hunk against both specs (T-140's "one knob, physics

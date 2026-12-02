@@ -1,15 +1,16 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** f7a1c8d (scheduled run 5:10 PM PST Dec 1)
+- **Last reviewed commit:** fcd1035 (live 5:58 PM PST Dec 1; check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-146
+- **Next task ID:** T-147
 - **Next review ID:** R-182
-- **Next answer ID:** A-141
+- **Next answer ID:** A-144
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 5:58 PM LIVE (human back): T-140 + T-141 accepted in code (B 0cea975, hash c53122f6). A-141/142/143 answer Q-096/097/098. T-146 (look height control) for A. Restarted the 5-min chain. Human also asked about a CA sales-tax email (answered in chat, not project). Last reviewed: fcd1035.
 - 5:10 PM PST Dec 1 scheduled run: reviewed 5e75ee5..f7a1c8d — coord / Studio reports only (A 049b5df T-139 step 2 (b)–(d), A 2ab44e2 R-175 row,
   B f9e009c HUMAN.md + 7205a6c Q-095, claims). No src / tests change; CI green on 79e278a still covers main.
   - Clone was detached + shallow with stale main 920b6e0 again: `fetch --unshallow` + `merge --ff-only origin/main` worked (no `add_repo` tool in
