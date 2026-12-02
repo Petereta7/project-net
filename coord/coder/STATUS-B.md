@@ -2039,3 +2039,46 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (206 s; affected 59 of 234 specs; fingerprint 5421c9782a66).
 - **Studio:** none (offline; recording-only option, no game change).
 - **Next for B:** Q-100's answer → the read / block-timing fix (A-144) → A-130 rule on 8760–8819 → T-148 → T-147.
+
+### T-148 step 1 — DONE (trace): every early attacker in the trace beats a block that never leaves the floor; apes get no block plan, no air read and no take-off commit. Causes found in code: the block's take-off is fixed at the set-time plan, a charging hitter is left out of the read, and nothing reads a touch-2 attack (Coder B)
+- **New, offline only:** `tools/block_trace` (`lune run tools/block_trace [fps] [seed]`). 6v6 MatchSim drills, team A attacks, B defends, Stillpoint off.
+  A **scripted attacker** (a human stand-in): its task is `planAttack`'s first plan at or after F of the live ball's flight, planned one bot
+  reaction earlier than a bot could (a called play). For the middle intercepts it may also start a standing charge up to 0.6 s **before**
+  the set touch (a quick hitter already loading). The other A front-row players and the setter stand. Wrapped reads (no game change):
+  `BotBrain.assign` (the block read at the plan), `blockReread`, `attackTakeoff`, `commitDefence`. Default c53122f6, seed 14800.
+- **Table (60 fps; 30 / 144 fps give the same picture, contacts within 1–2 frames).** Times are seconds after the lead touch.
+  | scene | hitter contact (y) | block read at the plan | blocker's planned jump | blocker took off | at contact | next touch |
+  |---|---|---|---|---|---|---|
+  | pinMedium (control: the pin hits its own set) | 1.000 (19.5) | outside, run, tc 1.183 | 0.815 | 0.815 | still rising, 0.267 s before its apex | B dig (Dive) |
+  | quick (middle on its own Quick set) | 1.017 (19.9) | middle, run, tc 1.250 | 0.813 | 0.813 | still rising, 0.261 s before its apex | B dig (Dive) |
+  | mid0.3 Medium (middle takes the outside set at 0.3) | 0.343 (14.4) | **none** | 1.171 (set-apex fall-back) | **never** | no block | B dig (Dive) |
+  | mid0.5 Medium | 0.571 (17.8) | **none** | 1.171 | **never** | no block | B dig (Dive) |
+  | mid0.7 Medium | 0.800 (19.5) | middle, **stand, tc 1.350** (0.55 s late) | 1.171 | **never** | no block | B dig (Dive) |
+  | mid0.5 / 0.7 / 0.9 Quick | 0.321 / 0.450 / 0.579 | **none** | 1.207 | **never** | no block | B dig (Dive) |
+  | pinQuick (the pin hitter can't reach a Quick to the far pin) | no attack | none | 1.207 | 1.207 | – | – |
+  | ape (middle hits a tight pass on touch 2; F 0.4 / 0.55 / 0.7) | 0.787 / 0.782 / 0.910 (12.4–13.3) | **no block plan (kind Receive)** | – | **no blocker** | no block | B Receive |
+  Air read / take-off commit: the middle scenes are seen in the air 1–2 frames after take-off and the diggers commit then (nearest digger
+  10–23 studs from the unblocked landing, on a pre-dive); **the apes are never seen** (no `attackTakeoff`, no commit: the diggers stay on
+  their base spots, 12.5–13.3 studs from the landing). In the sim every one of these spikes was still dug, so the cost the human feels is
+  the block (and in Studio, latency on top of the dig); the dig side is not broken in the trace.
+- **Why, from the code:**
+  1. **The block's take-off is frozen at the set-time plan.** `Bot.BlockReaimEvery` is 0 (no ground re-read). The in-air glide re-read
+     (`GlideReadEvery` 0.05) only steers a blocker that is already up. Seeing the real hitter in the air (`attackTakeoff`, 1–2 frames
+     after its take-off) re-tasks the **diggers** (`commitDefence`), never the blockers' jump time.
+  2. **A charging hitter is invisible to the read.** `predictedAttack` scans only opponents that are `not airborne and not busy`, and
+     BotViewOf's `busy` includes charging a jump. A middle already loading at the set touch is skipped. With no other reachable hitter
+     the plan falls back to T-081's tap block under the set's top (jump 1.17–1.21 s).
+  3. **The read assumes ReadCharge 0.5** (A-141 / Q-100): on the controls the read is 0.18–0.23 s late and the block is still rising at
+     contact. mid0.7 reads the right hitter but standing at tc 1.350 vs the real 0.800.
+  4. **Apes:** `assignBlock` runs only when `w.kind == "Set"`, and `attackTakeoff` returns nil unless the live ball is a Set. A touch-2
+     attack off a Receive / Dig gets no block plan, no air read and no take-off commit.
+- **Step 2 plan (next unit, as T-148 says):** the threat = every opponent who can reach the live ball at hitting height, from visible
+  state on **any** touch-2 or touch-3 ball, re-read each plan step. Specifically: (a) include charging hitters in the read (their charge
+  start and root are visible); (b) a ground re-read that may move a blocker's **jump time**, not only its Z, when the read hitter or
+  contact changes (or an airborne hitter appears), within the blocker's reaction + VirtualLatency; (c) block plan, air read and take-off
+  commit on a Receive / Dig ball that an opponent can attack (apes); (d) Q-100's read charge fix (the hitter's visible charge). Rows per
+  T-148 step 3: each scene above gets a block up (or a digger in place) at 30 / 60 / 144 fps, pinMedium unchanged, a fake runner doesn't
+  pull the block more than a real hitter, mutation (threat = set destination only → mid scenes fail); phase standard 60 × 4 vs c53122f6.
+- **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (71 s; affected 13 of 235 specs; fingerprint f0ca8dea8468). New tool is stylua + selene clean.
+- **Studio:** none (offline trace; T-148 step 4's Studio row stays owed to lane A).
+- **Next for B:** T-148 step 2 (the fix above) → T-147.
