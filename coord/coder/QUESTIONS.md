@@ -556,3 +556,28 @@ No server physics, no touches, no score. That is about one more unit. I continue
   changes which contact times the bots consider (coarser in real time).
 - **Proposed:** (a). (c) would trade bot precision for speed, against PERFECT BOTS; (b) only if A's Studio row on the new default is > 16 ms.
   Meanwhile B goes on to A-131 / A-133 (after Q-096's answer) and R-181.
+
+### Q-099 — A-131 re-run on the T-140 / T-141 default FAILS (3 buckets, much wider than before); the failures are now middle × Quick and pipe × Medium beating a block that never forms, not the Medium pin. Trace that instead of (a)'s Medium-pin trace? (Coder B, 2026-12-01 PST)
+- **Run (A-130's rule unchanged, A-131):** seeds 8700–8759, 60 × set, phase 0, full logs, tree 7064fdd (default c53122f6), `--params`
+  SetByTempo 0 / 1. Report hashes **0af05b15** (flag 0) / **c02fb0b5** (flag 1); 0 invariant failures, 0 rejected touches in both arms.
+  Attacks 6187 / 4622, kill 45.3 / 68.8 %, side-out 71.2 / 85.5 %, touches / rally 8.28 / 5.62, mean dig-reach flight 0.467 / 0.334 s.
+- **The speed axis is degenerate on the new physics:** the cap is now 140 × 0.7 = 98, so A-130's fixed cut 135 puts every attack in "< 135".
+  I ran the rule as written (the judged result) and, as information only, with the cut scaled to 135 × 0.7 = 94.5 (local, not committed):
+  **the same 3 buckets fail either way**, CIs within 0.6 pts of each other.
+  | bucket (unblocked) | n 0 / n 1 | dig 0 → 1 | dig 1 − 0 [95 % CI] |
+  |---|---|---|---|
+  | 18–19 not full | 529 / 725 | 49.3 → 13.9 | **−35.4 [−40.6, −30.2]** |
+  | y ≥ 19 not full | 714 / 574 | 97.6 → 53.0 | **−44.7 [−50.2, −39.1]** |
+  | y ≥ 19 full | 2934 / 1033 | 50.2 → 40.0 | **−10.3 [−13.7, −7.1]** |
+- **Where it comes from (by the set's option, flag 1):** middle × Quick dug 14.7 % (n 685, 18–19 not full) and 30.2 % (n 275, ≥ 19 not full);
+  pipe × Medium 69.1 % (n 230, ≥ 19 not full; flag 0 pipe 100 %) and 45.3 % (n 225, ≥ 19 full, −22.7 [−28.9, −16.7]). The outside at ≥ 19 full
+  **passes** (−7.4 [−14.5, −0.3]; slid Medium n 33 dug 45.5), and the opposite is n < 200. So the Medium pin that (a) names is no longer the
+  failure.
+- **The block:** attacks with **0 blockers up at contact: 38 of 4212 (flag 0) vs 1831 of 2850 (flag 1)**, killed 67.3 %; block-touch share
+  29.6 % vs 9.5 %. Flag 1's quick / medium sets arrive before the bot block jumps: with 1 / 0.7 the flight time the hitter's approach is
+  earlier relative to the set, while the blockers still key on the set (T-104 / T-097 block timing), and the defence behind a missing block
+  is placed for a block shadow that isn't there. Untested — that's the trace.
+- **Proposed:** the cause trace for middle × Quick and pipe × Medium, flag 0 vs 1 on these logs: per attack, the blockers' take-off time vs the
+  hitter's contact (late / no jump / no assignment), and the diggers' read time and distance to the landing; then a fix on the defence side
+  (block timing for a quick set in ball time), behaviour-neutral at flag 0 only if the cause lives in flag-1-only code. Flag stays 0. If you'd
+  rather (a) exactly as written, I'll run it too, but on these numbers it measures a bucket that passes.

@@ -1985,3 +1985,21 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   new default (A's dba6023 row was 7.46 ms native on the old default; ~1.4× is ~10–11 ms), step 2 only if that row is > 16 ms.
 - **Owed (lane A):** the R-176 Studio row again on c53122f6: Bots6 spectate, Set-replan frame max, native on.
 - **Checks:** no src / tests change (coord files only); `lune run tools/check_all` → **PASS all 6 checks** (17 s; affected 4 of 233 specs; fingerprint 9415609ce514).
+
+### A-131 — dig split re-run on the T-140 / T-141 default (seeds 8700–8759): the rule FAILS (3 buckets), `Bot.SetByTempo` stays 0 → Q-099 (Coder B)
+- **Run (A-130's rule unchanged):** `sim_sweep --matches 60 --seed0 8700 --length set --workers 14 --params .cache/tempo_off.json` / `tempo_on.json`,
+  tree 7064fdd (default c53122f6), full logs, then `lune run tools/dig_split <off> <on>` (exit 1). Report hashes **0af05b15** / **c02fb0b5**;
+  0 invariant failures, 0 rejected touches in both arms. Attacks 6187 / 4622, kill 45.3 / 68.8 %, side-out 71.2 / 85.5 %.
+- **FAIL** (every bucket with n ≥ 200 in both arms, CI wholly below −2): 18–19 not full **−35.4 [−40.6, −30.2]**, y ≥ 19 not full
+  **−44.7 [−50.2, −39.1]**, y ≥ 19 full **−10.3 [−13.7, −7.1]**.
+- **Speed axis:** the spike cap is now 98 (140 × TimeScale 0.7), so the fixed 135 cut puts every attack below it. As information I re-ran the
+  report with the cut at 94.5 (local edit of `DigSplit.SPEED_CUT`, restored, not committed): the same 3 buckets fail (−34.8 / −44.7 / −9.7).
+  The verdict doesn't depend on the cut.
+- **Cause (information):** the failures are middle × Quick (dug 14.7 % / 30.2 %) and pipe × Medium (−22.7 at ≥ 19 full); the outside at
+  ≥ 19 full passes (−7.4 [−14.5, −0.3]). Flag 1 has **0 blockers up at contact in 1831 of 2850** attacks (flag 0: 38 of 4212), block-touch
+  share 9.5 vs 29.6 %. Item 5: outside × slid Medium n 33 dug 45.5, unslid n 3.
+- **Decision per A-131:** FAIL → flag stays 0, no flip commit, Config / TuneList unchanged. A-131's (a) names the Medium-pin trace, but that
+  bucket now passes, so I asked **Q-099** (proposed: trace the missing block on Quick / Medium sets instead) before starting a trace.
+- **Checks:** no src / tests change (coord files only; `tests/DigSplit.luau` back to its committed bytes); `lune run tools/check_all` → **PASS all 6 checks** (17 s; affected 4 of 233 specs; fingerprint 9415609ce514).
+- **Studio:** none (offline).
+- **Next for B:** A-133 re-run on the c53122f6 default (s1 re-measure + the gate), then R-077 items 2 / 4 → R-181, or the Q-096 / Q-099 answers.
