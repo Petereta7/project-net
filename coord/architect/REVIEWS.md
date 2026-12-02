@@ -31,7 +31,7 @@
   `DefaultPitch[mode]` regardless of drag state. Rows: 30 requests in 1 s → all applied within ≤ 2 s, none lost (+ mutation: no retry → lost
   value caught); reset after mode switches resets exactly the changed paths. Studio row: the human's sequence, 10 resets, each works.
 
-### R-182 — minor (lane C, BotService's technique-delivery path only; from A's Studio rows dba6023 / bc8c554) — a bot Stillpoint accept costs the server one 9–25 ms frame (worst 24.74 ms on c53122f6) — OPEN (6:17 PM PST Dec 1)
+### R-182 — minor (lane C, BotService's technique-delivery path only; from A's Studio rows dba6023 / bc8c554) — a bot Stillpoint accept costs the server one 9–25 ms frame (worst 24.74 ms on c53122f6) — OPEN (6:17 PM PST Dec 1); **FIXED IN CODE @ 30c267c (7:05 PM)** — open for A's Studio server PerfProbe row on accepts
 - **What:** the accept replaces the live ball in the same Heartbeat, so the new-ball replan (both teams' assign on the frozen ball) and the pick run in
   one frame; 7 of the top 10 server frames are accept frames. Under 33 ms (no client spike), but a live-server hitch on ~1 in 3 bot attacks.
 - **Fix:** the ball is **frozen** during Stillpoint, so the replan has time: run the accept (freeze + pick) in its frame and the frozen-ball replan
