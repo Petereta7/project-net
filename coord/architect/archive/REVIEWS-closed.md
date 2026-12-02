@@ -3627,3 +3627,17 @@
   `scanMemo` keeps the old traj until the next assign — values stay correct (trajectories are immutable), only memory is held.
 - **Step 2 = A-136:** `--!native` on the hot path, then A's Studio server row (Set-frame max native on / off + `debug.dumpcodesize()`).
   Close R-176 on ≤ 16 ms there; the two-frame spread only if it is still over.
+
+### R-183 — major (lane A + TuneService; human, live use 6:40 PM PST Dec 1) — the Ball Physics editor's reset "stops working after a few times" when switching Spike / Set / Receive — ✅ FIXED @ 39e7639 (every TuneRequest answered: applied / clamped / refused + reason; client TuneSync queue re-sends rate refusals; Reset mode from the echo; look reset stops a bar drag; 11 rows + 3 mutations; Studio ×10 resets at lag 0 / 0.1 all land; CI green) — CLOSED (7:17 PM PST Dec 1)
+- **Human:** "reset to default stops working for some reason after a few times, I was messing with the spike, set and receive". (Could be the
+  T-146 look "Reset to default" or the physics "Reset mode"; reproduce both.)
+- **Suspect (read in code, unproven):** `TuneService.allowRate` drops anything past 20 requests / s per player **silently**; drags flush every
+  0.2 s (merged), and Reset mode sends ≤ 15 / s batches (`C.ResetBatch`) via `task.delay`. Mode switches + drags + resets in the same second can
+  exceed 20, the server drops some, the client's view says "reset" while the server kept the old values, and later resets compute `isChanged`
+  from a client state that no longer matches. The look reset may also be stuck on a stale handle / drag state.
+- **Do:** reproduce in Studio (switch modes + drag + reset 10× fast, both resets; log every request sent vs the server's `[NET] Tune` lines).
+  Fix at the cause: (1) the server answers every TuneRequest (applied / clamped / refused: rate | range | not owner) on the existing echo path,
+  never silently; (2) the client keeps a pending queue that re-sends refused-for-rate requests after the window and shows "syncing…" until the
+  echo matches; (3) Reset mode computes what to reset from the **server's** echoed values; (4) the look reset always sets the pitch from
+  `DefaultPitch[mode]` regardless of drag state. Rows: 30 requests in 1 s → all applied within ≤ 2 s, none lost (+ mutation: no retry → lost
+  value caught); reset after mode switches resets exactly the changed paths. Studio row: the human's sequence, 10 resets, each works.

@@ -17,20 +17,6 @@
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
-### R-183 — major (lane A + TuneService; human, live use 6:40 PM PST Dec 1) — the Ball Physics editor's reset "stops working after a few times" when switching Spike / Set / Receive — OPEN (6:42 PM PST Dec 1)
-- **Human:** "reset to default stops working for some reason after a few times, I was messing with the spike, set and receive". (Could be the
-  T-146 look "Reset to default" or the physics "Reset mode"; reproduce both.)
-- **Suspect (read in code, unproven):** `TuneService.allowRate` drops anything past 20 requests / s per player **silently**; drags flush every
-  0.2 s (merged), and Reset mode sends ≤ 15 / s batches (`C.ResetBatch`) via `task.delay`. Mode switches + drags + resets in the same second can
-  exceed 20, the server drops some, the client's view says "reset" while the server kept the old values, and later resets compute `isChanged`
-  from a client state that no longer matches. The look reset may also be stuck on a stale handle / drag state.
-- **Do:** reproduce in Studio (switch modes + drag + reset 10× fast, both resets; log every request sent vs the server's `[NET] Tune` lines).
-  Fix at the cause: (1) the server answers every TuneRequest (applied / clamped / refused: rate | range | not owner) on the existing echo path,
-  never silently; (2) the client keeps a pending queue that re-sends refused-for-rate requests after the window and shows "syncing…" until the
-  echo matches; (3) Reset mode computes what to reset from the **server's** echoed values; (4) the look reset always sets the pitch from
-  `DefaultPitch[mode]` regardless of drag state. Rows: 30 requests in 1 s → all applied within ≤ 2 s, none lost (+ mutation: no retry → lost
-  value caught); reset after mode switches resets exactly the changed paths. Studio row: the human's sequence, 10 resets, each works.
-
 ### R-182 — minor (lane C, BotService's technique-delivery path only; from A's Studio rows dba6023 / bc8c554) — a bot Stillpoint accept costs the server one 9–25 ms frame (worst 24.74 ms on c53122f6) — OPEN (6:17 PM PST Dec 1); **FIXED IN CODE @ 30c267c (7:05 PM)** — open for A's Studio server PerfProbe row on accepts
 - **What:** the accept replaces the live ball in the same Heartbeat, so the new-ball replan (both teams' assign on the frozen ball) and the pick run in
   one frame; 7 of the top 10 server frames are accept frames. Under 33 ms (no client spike), but a live-server hitch on ~1 in 3 bot attacks.
