@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 6:05 PM LIVE: human relaunched C (loop had exited 11:03 AM: LOOP_RESULT STOP after 12 usage-limit backoffs). C told: stash stale T-140 WIP to a branch, rebase, renumber Qs, then R-181, then gate after A-141. B pushed A-131 re-run (4b97b69, Q-099) — review next check-in.
 - 5:58 PM LIVE (human back): T-140 + T-141 accepted in code (B 0cea975, hash c53122f6). A-141/142/143 answer Q-096/097/098. T-146 (look height control) for A. Restarted the 5-min chain. Human also asked about a CA sales-tax email (answered in chat, not project). Last reviewed: fcd1035.
 - 5:10 PM PST Dec 1 scheduled run: reviewed 5e75ee5..f7a1c8d — coord / Studio reports only (A 049b5df T-139 step 2 (b)–(d), A 2ab44e2 R-175 row,
   B f9e009c HUMAN.md + 7205a6c Q-095, claims). No src / tests change; CI green on 79e278a still covers main.
