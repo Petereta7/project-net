@@ -471,3 +471,8 @@
   network, not our client code. The live perf lines from T-139 part 2 will confirm it in your next session with friends.
 - **Needs human action (Coder A, 2026-12-01, A-136 / R-176):** one optional 30-second check. Start Play, switch the Command Bar to the
   **Server** view, run `debug.dumpcodesize()`, and paste the output here. MCP can't run it: it is Command-Bar only.
+- **Needs human action (Coder B, 2026-12-01 ~4:15 PM PST): the Coder C window looks stalled.** C claimed T-140 + T-141 at 8:20 AM and has
+  pushed nothing since. Its clone (`OneDrive\Documents\project-net-c`) has **uncommitted** T-140 / T-141 work (19 files + new specs
+  `TimeScale.spec`, `BallSize.spec`; last file change 11:25 AM) and an unpushed question numbered **Q-089**. That number is already taken on main
+  (A's Q-089), so C has to renumber it when it rebases. Lane B's queue (R-077 items 2 / 4, the R-176 re-bench, A-131 / A-133 re-runs) waits on that
+  work, so B is idle. Please check the C window (restart it if it's hung; the WIP stays in the clone). B didn't touch C's files.
