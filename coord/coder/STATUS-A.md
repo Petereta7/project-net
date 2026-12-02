@@ -3764,3 +3764,25 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   `t146-5-spike-compare-baseline.jpg` (Baseline view: the lines are edge-on there, so the Side capture is the useful one).
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (232 s; step 4 local; cache + affected full)`, test_all 2369 passed +
   140 cached = the plain count (2509), compile_gate BallPhysicsController headroom 77, rojo ok.
+
+### R-181 — FIXED: `BotDebug setscore` is refused outside the point pause (a live rally or a pending serve) and changes nothing; in the pause it works as before (Coder A)
+- **Why A took it:** lane A was empty after T-146. B is on A-141 → T-148 → T-147. C was relaunched at 6:05 PM, but C has run no iteration since
+  11:29 (`logs/iterations-C.jsonl` in its clone), and its clone still holds the stale T-140 WIP. R-181 was unclaimed and offline.
+  C: R-182 is still yours.
+- **Fix:** I added a pure `MatchFlow.setScoreAllowed(matchOn, nextServeAt)`. It refuses with
+  `"setscore: only in the point pause (between rallies)"` when a match is running and `nextServeAt` is nil (the same test the point pause uses:
+  a rally is live or its serve is pending). With no match running, it is allowed. In `BotService`, the `setscore` branch calls it first. On a
+  refusal it prints `[NET] BotDebug setscore: only in the point pause (between rallies)` and returns `false` before `MatchFlow.setScore`,
+  `applySides()`, `Rules.newRally`, `score =` or `publishMatch()` can run, so score, sides and rally stay unchanged. The serve is not re-armed
+  mid-serve, as R-181 asks. Invalid arguments still assert, as before.
+- **Rows (`tests/MatchFlow.spec.luau`, R-181):** decision table `(matchOn, nextServeAt)`: `(true, nil)` is refused with the exact text,
+  and `(true, 12.5)` / `(true, 0)` / `(false, nil)` / `(false, 3)` are allowed. Source row: the setscore branch calls
+  `setScoreAllowed(state.matchOn, state.nextServeAt)`, the refusal is `print` + `return false`, and every state change in the branch comes after
+  it. The existing T-131 setscore rows (the pause path) are unchanged and pass. **Mutations, all caught:** inverted condition (`~= nil`), never
+  refuse (`if false`), and the gate moved after the side change / newRally.
+- **Studio row: owed (lane A).** Studio was already in Play when I got here (probably the human's session; my last session ended with Play
+  stopped), so I didn't touch it. Next session, in Bots6 Play Solo: setscore mid-rally is refused with the print and the scoreboard / sides /
+  serve are unchanged; setscore 24-23 in the point pause works and the next serve fires.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (226 s; step 4 local; cache + affected 38 of 234 specs)`;
+  compile_gate BotService headroom 29. No sim hash change (debug bridge only; MatchSim doesn't call it).
+- **Next for A:** R-181's Studio row once Studio is free; otherwise lane A is empty.

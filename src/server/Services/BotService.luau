@@ -3095,6 +3095,12 @@ local function debugBridge()
 		elseif op == "setscore" then
 			-- T-131 slice 2a (owner debug, Studio): points a-b (teams) with sets won c = { A, B } (nil = 0-0), e.g.
 			-- ("setscore", 24, 23) to see a set end, ("setscore", 14, 13, { A = 1, B = 1 }) for the deciding set to 15.
+			-- R-181: only in the point pause; a live rally / pending serve is refused and nothing changes.
+			local allowed, refusal = MatchFlow.setScoreAllowed(state.matchOn, state.nextServeAt)
+			if not allowed then
+				print(`[NET] BotDebug {refusal}`)
+				return false
+			end
 			local sets = if type(c) == "table" then c else { A = 0, B = 0 }
 			local ok, why = MatchFlow.setScore(match, a, b, sets.A, sets.B, LIVE_SWAP)
 			assert(ok, `BotDebug setscore: {why}`)

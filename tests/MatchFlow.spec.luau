@@ -8,6 +8,7 @@ local Rules = require("../src/shared/Rules")
 local Tune = require("../src/shared/Tune")
 local TuneList = require("../src/shared/TuneList")
 local expect = require("./expect")
+local fs = require("@lune/fs")
 
 local DELAYS: MatchFlow.Delays = { point = 2, set = 5, match = 10 }
 
@@ -203,6 +204,50 @@ return function(test)
 			expect.equal(m.score.A, before.A, "a refusal leaves the match unchanged")
 		end
 	end)
+
+	test(
+		"R-181: setscore only in the point pause: a live rally / pending serve is refused, the pause allows it",
+		function()
+			-- matchOn, nextServeAt -> allowed
+			local cases: { { any } } = {
+				{ true, nil, false }, -- a rally is live or its serve is pending
+				{ true, 12.5, true }, -- the point / set / match pause: a serve is armed
+				{ true, 0, true },
+				{ false, nil, true }, -- no match running
+				{ false, 3, true },
+			}
+			for _, c in cases do
+				local ok, why = MatchFlow.setScoreAllowed(c[1], c[2])
+				expect.equal(ok, c[3], `matchOn {c[1]} nextServeAt {c[2]}`)
+				if ok then
+					expect.equal(why, nil)
+				else
+					expect.equal(why, "setscore: only in the point pause (between rallies)")
+				end
+			end
+			-- BotService: the gate runs first in the setscore branch, before anything changes (score, sides, rally), and
+			-- the refusal returns false with a print instead of an assert
+			local bot = (string.gsub(fs.readFile("src/server/Services/BotService.luau"), "%-%-[^\n]*", ""))
+			local branch = string.find(bot, 'op == "setscore" then', 1, true)
+			expect.truthy(branch ~= nil, "the setscore branch")
+			local nextBranch = string.find(bot, 'op == "rally" then', branch :: number, true) :: number
+			local body = string.sub(bot, branch :: number, nextBranch)
+			local gate =
+				string.find(body, "MatchFlow.setScoreAllowed(state.matchOn, state.nextServeAt)", 1, true)
+			expect.truthy(gate ~= nil, "the branch asks MatchFlow.setScoreAllowed")
+			local refuse = string.find(
+				body,
+				"if not allowed then%s+print%(`%[NET%] BotDebug {refusal}`%)%s+return false%s+end"
+			)
+			expect.truthy(refuse ~= nil, "a refusal prints and returns false")
+			for _, change in
+				{ "MatchFlow.setScore(", "applySides()", "Rules.newRally(", "publishMatch()", "score =" }
+			do
+				local at = string.find(body, change, 1, true)
+				expect.truthy(at ~= nil and at > (refuse :: number), `{change} only after the gate`)
+			end
+		end
+	)
 
 	test("T-131 2a: the pauses are TuneList values (Match group)", function()
 		local paths = {}

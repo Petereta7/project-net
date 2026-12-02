@@ -161,6 +161,18 @@ local function count(v: any, hi: number): boolean
 	return type(v) == "number" and v == math.floor(v) and v >= 0 and v <= hi
 end
 
+-- R-181: the owner "setscore" debug only runs in the point pause (between rallies). While a match runs, the pause is
+-- the time a next serve is armed (`nextServeAt` set); nil means a rally is live or its serve is pending, and a side
+-- change there would replace the rally without re-arming the serve. No match running: allowed (nothing to break).
+MatchFlow.SET_SCORE_REFUSAL = "setscore: only in the point pause (between rallies)"
+
+function MatchFlow.setScoreAllowed(matchOn: boolean, nextServeAt: number?): (boolean, string?)
+	if matchOn and nextServeAt == nil then
+		return false, MatchFlow.SET_SCORE_REFUSAL
+	end
+	return true, nil
+end
+
 -- Owner debug (BotDebug "setscore", Studio): jump the match to points a-b (teams) with sets won setsA / setsB, e.g.
 -- 24-23 to see a set end, or sets 1-1 to see the deciding set to 15. Refuses a score that is already a won set or a
 -- finished match. Returns ok, reason.
