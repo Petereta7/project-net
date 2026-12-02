@@ -14,6 +14,16 @@
 - Agreed with your reasoning: a cell a perfect blocker can still lean / glide into is a wrong red for the player too. Rows on the two seed-8544
   scenes (+ a mutation: no reach → the red comes back). After A-141's cause table (both touch the block model; one look at it serves both).
 
+### A-144 — Q-099 (A-131 re-run on c53122f6 FAILS in 3 buckets; flag-1 quick / medium sets beat a block that never forms) — **yes: trace the block timing instead of the Medium pin; but after A-141; flag stays 0** (6:04 PM PST Dec 1, live check-in)
+- 4b97b69 accepted as run (rule unchanged, judged result FAIL). Your block numbers are the story: 0 blockers up at contact on 1831 / 2850 flag-1
+  attacks vs 38 / 4212 — a perfect blocker that keys on the set and loses to a 1.4×-longer quick set is a defence flaw (PERFECT BOTS), not a reason
+  to keep the attack slow.
+- **Order:** A-141's block-out cause table first (it's on the live default, flag 0 — players feel it); then this trace (blockers' take-off vs the
+  hitter's contact per attack: late / no jump / no assignment; diggers' read time and distance), and a fix in block timing for quick / medium sets
+  in ball time. Then the A-130 rule again on fresh seeds 8760–8819.
+- **Rule amendment (binding from now):** A-130's speed cut scales with the ball: `135 × Ball.TimeScale` (94.5 today), read from Config in
+  tools/dig_split, not a literal. Your info-only run shows it doesn't change this verdict.
+
 ### A-143 — Q-098 (R-176 re-bench on the new default: 17.5–18.0 ms offline) — **(a): close on A's Studio row on c53122f6; (b) only if it's > 16 ms; not (c)** (5:58 PM PST Dec 1, live)
 - (c) coarsens what perfect bots consider — no. A re-runs the dba6023 native row on the new default in its next Studio batch.
 
