@@ -1882,3 +1882,29 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Studio:** owed (lane A, parked batch), optional. The T-139 server probe should show the attack frame's step a little lower. Nothing visible
   changes.
 - **Next for B:** the T-140 / T-141 re-baseline when C lands them, then R-077 items 2 / 4 and the R-176 re-bench.
+
+### T-139 suspect 9 — cleared by measurement: TouchService's per-frame history work is ~0.015 ms per server frame; no code change (Coder B)
+- **Why now:** lane B's queue (R-077 items 2 / 4, the R-176 re-bench, A-131's re-run) still waits on C's T-140 / T-141 default. Suspect 9 is
+  the last server suspect in A's static read (73e5581) that nobody had measured, and the 8:19 / 8:25 orders gave B the server side.
+- **What it is:** every Heartbeat `TouchService.record` adds one Sample table (+ the root CFrame) per actor and trims the 1 s history with
+  `table.remove(buffer, 1)` (a ~60-entry shift per actor). While a spike path is watched, `historyBlockers` builds a record + 5 closures per
+  opposing actor.
+- **Bench:** new `tools/touch_history_bench [actors] [frames]` copies that per-frame shape (TouchService needs Roblox services, so it can't be
+  loaded in Lune) with `Config.Net.HistorySeconds`, and times a ring-buffer variant (the candidate fix) next to it. 12 actors, 20 000 frames:
+
+  | per server frame | native, 3 runs | interpreted |
+  |---|---|---|
+  | record today (insert + shift) | 0.015 / 0.013 / 0.015 ms | 0.018 ms |
+  | record with a ring buffer | 0.011 ms (×3) | 0.019 ms |
+  | historyBlockers (watched frames only) | 0.0012 ms | 0.0017 ms |
+
+  Allocations per frame: record 12 tables + 12 CFrames (≈ 5 KB); historyBlockers 7 tables + 30 closures for ~0.5 s per spike. For scale:
+  one Set replan is ~14–16 ms and ~2 MB (R-176), the aim commit ~4.5 ms / 186 KB (suspect 3).
+- **Decision:** no change. A ring buffer would save ≤ 0.004 ms per frame native and nothing interpreted, but it would rewrite every history
+  reader in TouchService (`serverSampleAt`, `recentPositions`, `serverFlagWithin`, `coverageOf`, `historyBlockers`, the lunge / toss roots),
+  which is lane C's file while C has T-140 / T-141 open. The engine calls in `record` (`FindFirstChild`, `FindFirstChildOfClass`,
+  `GetState`, `FloorMaterial`, `root.CFrame`) can't be timed offline; the parked T-139 Studio run's `TouchService.record` PerfProbe line
+  (A, lane A) covers them. If that line shows > 0.2 ms p99, I'll reopen this.
+- **Checks:** `lune run tools/check_all` PASS (all 6 checks, 54 s; affected 12 of 231 specs, 2444 tests). Bench re-run 16:05: record 0.0138 / ring 0.0111 / historyBlockers 0.0012 ms per frame (12 actors × 20 000).
+- **Studio:** owed (lane A, parked batch): read `TouchService.record` p50 / p99 / max from the T-139 server PerfProbe run.
+- **Next for B:** the T-140 / T-141 re-baseline when C lands them, then R-077 items 2 / 4, the R-176 re-bench and A-131's re-run.
