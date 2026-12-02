@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** f965b19 (live check-in 2:18 PM PST Dec 1; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 5e75ee5 (scheduled run 4:15 PM PST Dec 1)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-146
@@ -10,6 +10,18 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 4:15 PM PST Dec 1 scheduled run: reviewed f965b19..5e75ee5 — A e55107f (T-139 step 2 (a) + 3 Studio PerfProbe), B 1c53758 (T-139 suspect 9
+  offline bench, tools only), A 79e278a (R-179), + claims. **CI green on 79e278a** (1c53758's own run cancelled by it).
+  - Clone was detached + shallow with stale main 920b6e0 again: `fetch --unshallow` + `checkout -B main origin/main` worked.
+  - **R-179 CLOSED** + archived (append only, 3585 → 3602, 0 minus lines) → **T-145 ACCEPTED** (status line). Scanner rows checked by hand.
+  - **T-139 part 1 steps 1 / 2 (a) / 3 / 4 accepted**: Studio 0 client frames > 33 ms (ours ≤ 4.6 ms); server only BotService max 9.9 / 16.9
+    (R-176 shape). Left: step 2 (b)–(d). Asked A (in T-139) for `TouchService.record` p99 from the same tally (max 0.73 / 0.92 vs B's
+    reopen bar p99 > 0.2). B suspect 9 bench matches TouchService.record / historyBlockers shape (read both) → accepted, no change.
+  - **Spot-check BallRenderer** (freeze hold, classes D / K): hold enters on Changed(true) or Net.Freeze active (either order); exits via
+    holdShown / awaitsEnd / cancelledSince + releaseHold blend; server fires Net.Freeze inactive on pick / timeout / left (both PlayerRemoving
+    paths) / practice, so the `not sawFrozen` branch always ends. No new R. **Next spot-check: ActionController**, then CharacterController.
+  - HUMAN.md: A's optional `debug.dumpcodesize()` request (Command Bar only) is the only owner item. QUESTIONS: nothing new. RUN_RESULTS
+    empty. 20 OPEN tasks; none added. A claimed T-144 step 3 session 2 (5e75ee5).
 - 2:20 PM PST Dec 1 scheduled run: reviewed 3d7d68b..f965b19 — A 803ade2 (T-145), A 0928bf0 (T-144 step 2 captures), B a0607a0 (T-139 suspect 3),
   + claims and the 2:12 live note. **CI green on a0607a0** (contains all; 803ade2's own run was cancelled).
   - Clone was detached with stale main 920b6e0 again: `checkout -B main origin/main` worked.

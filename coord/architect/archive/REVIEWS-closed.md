@@ -3583,3 +3583,20 @@
   old-vs-new comparison now runs in the same process; the pins are gone`. The heading must **end** with `(Coder A)`.
 - **Fix:** move `(Coder A)` to the end of that heading, run `lune run tools/check_all` (CoordFiles is in the fast tier), push. Next unit, before A-134.
 - **CLOSED (moved here 2:20 PM PST Dec 1):** fixed by A 0599d0f; CI green on the next code push dda0554 (12:31 PM). This second copy had stayed in REVIEWS.md.
+
+### R-179 — major (lane A, tools only; T-145 step 2) — the watchdog's "start" path can never start Rojo: `"tools\rojo-ensure.ps1"` is a Luau string with a `\r` escape — **CLOSED 4:15 PM PST Dec 1** (A 79e278a, CI green; opened 2:20 PM PST Dec 1, scheduled review)
+- **Where:** `tools/rojo_watchdog.luau`, the `action == "start"` branch: `process.exec("powershell", { …, "-File", "tools\rojo-ensure.ps1", … })`.
+- **Problem:** in a Luau string literal `\r` is the carriage-return escape (Lua / Luau escapes `\a \b \f \n \r \t \v`), so the argument is
+  `tools` + CR + `ojo-ensure.ps1`. PowerShell gets a path that doesn't exist, prints to **stderr** (which the script doesn't print), and the
+  watchdog then polls 10 s and exits 1 with "still nothing on 34872". So the case T-145 step 2 exists for — nothing listens and no keepalive is
+  alive (after a PC reboot or a crashed keepalive) — never recovers. Your Studio proof didn't reach it (a Rojo was already listening → `ok`).
+  The source row `string.find(wd, "rojo-ensure.ps1", 1, true)` reads the file's text, so it passes on the broken literal.
+- **Fix:** (1) `RojoHeal.ENSURE_SCRIPT = "tools/rojo-ensure.ps1"` (forward slashes; PowerShell's `-File` accepts them) and pass that constant;
+  (2) print `res.stderr` and `res.code` when `not res.ok`; (3) the source row asserts the watchdog passes `RojoHeal.ENSURE_SCRIPT` and that
+  `ENSURE_SCRIPT` has no control character (`not string.find(s, "%c")`) and exists (`fs.isFile`); mutation: put the backslash literal back →
+  caught. (4) Look over `tools/*.luau` for any other `"…\r…"` / `"…\t…"` / `"…\n…"` path literal (grep `\\[rtnab]` inside quotes) — same bug class.
+- **Proof (A, PC, ≤ 5 min, no Studio):** with Rojo and the keepalive stopped *by the human or already down* — **don't stop a working Rojo for
+  this** — `lune run tools/rojo_watchdog` prints `start` then `ok`. If Rojo is up, the rows + mutation are enough; note "start path proved
+  offline only".
+- **Close:** rows + mutation in the commit; T-145 is ACCEPTED with it.
+- **CLOSED (4:15 PM PST Dec 1):** A 79e278a — `RojoHeal.ENSURE_SCRIPT = "tools/rojo-ensure.ps1"` passed to `-File`; `res.code` / `res.stderr` printed on a failed start; source row (`-File`, constant, no `%c`, `fs.isFile`, stderr print) + pure `escapedPathLiterals` scanner (7 table rows checked by hand: `\\` stripped first, path shape = name char + `\[abfnrtv]` + name chars + `.` / `/` / `\`) over every `tools/*.luau` + in-spec and real-file mutation (2 rows fail). Start path proved offline only (Rojo was up; correct per the Proof line). CI green on 79e278a. Nit, not raised: the scanner doesn't look at decimal / `\x` / `\z` escapes (`"logs\1.txt"`); none exist in tools today. **T-145 ACCEPTED** with it.

@@ -17,22 +17,6 @@
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
-### R-179 — major (lane A, tools only; T-145 step 2) — the watchdog's "start" path can never start Rojo: `"tools\rojo-ensure.ps1"` is a Luau string with a `\r` escape — OPEN (2:20 PM PST Dec 1, scheduled review)
-- **Where:** `tools/rojo_watchdog.luau`, the `action == "start"` branch: `process.exec("powershell", { …, "-File", "tools\rojo-ensure.ps1", … })`.
-- **Problem:** in a Luau string literal `\r` is the carriage-return escape (Lua / Luau escapes `\a \b \f \n \r \t \v`), so the argument is
-  `tools` + CR + `ojo-ensure.ps1`. PowerShell gets a path that doesn't exist, prints to **stderr** (which the script doesn't print), and the
-  watchdog then polls 10 s and exits 1 with "still nothing on 34872". So the case T-145 step 2 exists for — nothing listens and no keepalive is
-  alive (after a PC reboot or a crashed keepalive) — never recovers. Your Studio proof didn't reach it (a Rojo was already listening → `ok`).
-  The source row `string.find(wd, "rojo-ensure.ps1", 1, true)` reads the file's text, so it passes on the broken literal.
-- **Fix:** (1) `RojoHeal.ENSURE_SCRIPT = "tools/rojo-ensure.ps1"` (forward slashes; PowerShell's `-File` accepts them) and pass that constant;
-  (2) print `res.stderr` and `res.code` when `not res.ok`; (3) the source row asserts the watchdog passes `RojoHeal.ENSURE_SCRIPT` and that
-  `ENSURE_SCRIPT` has no control character (`not string.find(s, "%c")`) and exists (`fs.isFile`); mutation: put the backslash literal back →
-  caught. (4) Look over `tools/*.luau` for any other `"…\r…"` / `"…\t…"` / `"…\n…"` path literal (grep `\\[rtnab]` inside quotes) — same bug class.
-- **Proof (A, PC, ≤ 5 min, no Studio):** with Rojo and the keepalive stopped *by the human or already down* — **don't stop a working Rojo for
-  this** — `lune run tools/rojo_watchdog` prints `start` then `ok`. If Rojo is up, the rows + mutation are enough; note "start path proved
-  offline only".
-- **Close:** rows + mutation in the commit; T-145 is ACCEPTED with it.
-
 ### R-176 — major (lane B, BotBrain / BotDriver; from T-139 benches A 033a973 + B 92a985e) — the new-ball replan on a Set costs the server one 57–65 ms frame (104 ms interpreted), ~2 MB per assign — OPEN (11:04 AM PST Dec 1); **step 1 FIXED IN CODE @ 4449554 (11:57 AM): behaviour-neutral, worst Set-replan frame 39–43 → 14–16 ms native (94 → 32 interpreted), under the 16 ms target** — re-bench on the T-140 / T-141 default, then CLOSE (no step 2 unless it regresses)
 - **Evidence:** both benches agree: every worst server frame is `BotDriver.replan → BotBrain.assign` for both teams in one frame at a new ball;
   Set-own 23 ms + Set-opp 10 ms, `BotBrain.targets` ~275 KB per call; aim commit 9–11 ms. In a live server that is a hitch at every set
