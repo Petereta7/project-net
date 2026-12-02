@@ -255,4 +255,201 @@ return function(test)
 			expect.equal(#back.matches[1].twitches, 1)
 		end
 	)
+
+	-- T-151: synthetic perf recordings, one per verdict. `minutes` = { { max, spikes per player id } }; each minute is
+	-- 60 s, server p50 16.67 / p99 = min(max, 20), 3600 frames; `rej` = extra rejected touch events.
+	local function perfMatch(
+		name: string,
+		minutes: { { max: number, p: { [string]: number }, mem: number? } },
+		rej: { { who: number, reason: string } }?
+	): LiveReport.Match
+		local lines = { MatchLog.encode({ ev = "header", sha = "live", job = "j", placeVersion = 1 }) }
+		for i, mi in minutes do
+			local players = {}
+			for id, sp in mi.p do
+				players[id] = {
+					frames = 3500,
+					spikes = sp,
+					worst = if sp > 0 then 80 else 20,
+					mem = mi.mem or 1000 + i * 10,
+				}
+			end
+			table.insert(
+				lines,
+				MatchLog.encode({
+					ev = "perf",
+					t = 60 * i,
+					frame = 3600 * i,
+					seconds = 60,
+					server = { n = 3600, p50 = 16.67, p99 = math.min(mi.max, 20), max = mi.max },
+					players = players,
+				})
+			)
+		end
+		for k, r in rej or {} do
+			table.insert(
+				lines,
+				MatchLog.encode({
+					ev = "touch",
+					t = 10 + k,
+					frame = 600 + k,
+					who = r.who,
+					kind = "Receive",
+					accepted = false,
+					reason = r.reason,
+				})
+			)
+		end
+		return LiveReport.analyse(name, MatchLog.join(lines), nil)
+	end
+
+	test(
+		"T-151 live_report verdict: server hitch = server > 33 ms and a client spike in the same minute",
+		function()
+			local m = perfMatch(
+				"hitch",
+				{ { max = 18, p = { ["12"] = 0 } }, { max = 48.5, p = { ["12"] = 4, ["55"] = 0 } } }
+			)
+			expect.equal(m.perfSummary.kind, "server hitch")
+			expect.equal(m.perfSummary.verdict, "server hitch (minute at t 120)")
+			expect.equal(
+				#m.perfSummary.stutter,
+				0,
+				"spikes in the hitch minute are the server's, not a client stutter"
+			)
+			local md = LiveReport.markdown({ m })
+			expect.truthy(string.find(md, "- hitch: **server hitch (minute at t 120)**", 1, true) ~= nil, md)
+			expect.truthy(
+				string.find(md, "worst minute t 120.0: p50 16.67 / p99 20.00 / max 48.50 ms", 1, true) ~= nil,
+				md
+			)
+		end
+	)
+
+	test(
+		"T-151 live_report verdict: client stutter <player> = spikes on one client while the server is clean",
+		function()
+			local m = perfMatch("stutter", {
+				{ max = 20, p = { ["12"] = 0, ["55"] = 6 } },
+				{ max = 21, p = { ["12"] = 0, ["55"] = 2 } },
+				{ max = 40, p = { ["12"] = 0, ["55"] = 0 } }, -- a slow server step nobody felt
+			})
+			expect.equal(m.perfSummary.kind, "client stutter")
+			expect.equal(m.perfSummary.verdict, "client stutter 55")
+			local md = LiveReport.markdown({ m })
+			expect.truthy(
+				string.find(
+					md,
+					"- **55:** 2.7 spikes / min (worst minute 6, 8 over 3 min), worst frame 80.0 ms, memory 1010 -> 1030 MB (+20), peak 1030 MB",
+					1,
+					true
+				) ~= nil,
+				md
+			)
+			expect.truthy(string.find(md, "- **12:** 0.0 spikes / min", 1, true) ~= nil, md)
+			expect.truthy(
+				string.find(
+					md,
+					"server step:** p50 16.67 / p99 ≤ 20.00 / max 40.00 ms over 10800 frames in 3 minute line(s)",
+					1,
+					true
+				) ~= nil,
+				md
+			)
+		end
+	)
+
+	test(
+		"T-151 live_report verdict: network = no spikes, players' touches rejected late / stale; bots don't count",
+		function()
+			local m = perfMatch(
+				"net",
+				{ { max = 18, p = { ["12"] = 0 } }, { max = 19, p = { ["12"] = 0 } } },
+				{
+					{ who = 12, reason = "stale" },
+					{ who = 12, reason = "no_ball" },
+					{ who = -3, reason = "stale" },
+					{ who = 12, reason = "unreachable" },
+				}
+			)
+			expect.equal(m.perfSummary.kind, "network")
+			expect.equal(
+				m.perfSummary.network,
+				2,
+				"the bot's stale and the player's unreachable are not network"
+			)
+			expect.equal(m.perfSummary.verdict, "network (2 player touch(es) rejected late / stale)")
+			-- the same rejections with a client spike: the spike explains it, not the network
+			local s = perfMatch(
+				"net2",
+				{ { max = 18, p = { ["12"] = 1 } } },
+				{ { who = 12, reason = "stale" } }
+			)
+			expect.equal(s.perfSummary.kind, "client stutter")
+		end
+	)
+
+	test(
+		"T-151 live_report verdict: clean, a slow step nobody felt is noted, no perf lines; marks stay first",
+		function()
+			local c = perfMatch(
+				"clean",
+				{ { max = 18, p = { ["12"] = 0 } } },
+				{ { who = -1, reason = "stale" } }
+			)
+			expect.equal(c.perfSummary.verdict, "clean")
+			local slow = perfMatch("slow", { { max = 18, p = { ["12"] = 0 } }, { max = 61.25, p = {} } })
+			expect.equal(slow.perfSummary.kind, "clean")
+			expect.equal(slow.perfSummary.verdict, "clean (server step 61.25 ms at t 120, no client spike)")
+			local none = perfMatch("none", {})
+			expect.equal(none.perfSummary.verdict, "no perf lines")
+			none.marks = { { by = 1, t = 5, frame = 300, note = "x" } }
+			local md = LiveReport.markdown({ none, c })
+			local iMarks = string.find(md, "## Bug! marks", 1, true) :: number
+			local iPerf = string.find(md, "\n## Performance\n", 1, true) :: number
+			local iMatch = string.find(md, "\n## none", 1, true) :: number
+			expect.truthy(
+				iMarks and iPerf and iMatch and iMarks < iPerf and iPerf < iMatch,
+				"marks, then verdicts, then matches"
+			)
+			expect.truthy(string.find(md, "- clean: **clean**", 1, true) ~= nil)
+			local back = serde.decode("json", serde.encode("json", LiveReport.json({ c })))
+			expect.equal(back.matches[1].perfSummary.verdict, "clean")
+		end
+	)
+
+	test(
+		"T-151 mutations: a hitch judged across minutes, or bots counted as players, gives the wrong verdict",
+		function()
+			-- server slow at minute 1 (nobody felt it), client spikes at minute 2 (server clean)
+			local m =
+				perfMatch("split", { { max = 45, p = { ["12"] = 0 } }, { max = 19, p = { ["12"] = 3 } } })
+			expect.equal(m.perfSummary.verdict, "client stutter 12")
+			-- mutant 1: "server > 33 somewhere and a spike somewhere" = a hitch
+			local anySlow, anySpike = false, false
+			for _, r in m.perf do
+				anySlow = anySlow or r.max > LiveReport.PERF.hitchMs
+				for _, p in r.players do
+					anySpike = anySpike or p.spikes > 0
+				end
+			end
+			expect.truthy(
+				anySlow and anySpike,
+				"the mutant calls this a server hitch: the same-minute rule is what tells them apart"
+			)
+			-- mutant 2: bots' timing rejections counted -> a bot-only stale makes a clean match "network"
+			local b = perfMatch(
+				"bots",
+				{ { max = 18, p = { ["12"] = 0 } } },
+				{ { who = -2, reason = "stale" } }
+			)
+			expect.equal(b.perfSummary.kind, "clean")
+			local asPlayer = perfMatch(
+				"bots",
+				{ { max = 18, p = { ["12"] = 0 } } },
+				{ { who = 2, reason = "stale" } }
+			)
+			expect.equal(asPlayer.perfSummary.kind, "network", "the id filter is the only difference")
+		end
+	)
 end

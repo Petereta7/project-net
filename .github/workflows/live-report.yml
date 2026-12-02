@@ -1,7 +1,8 @@
 name: Live report
 # T-120 part C: every 6 h (and by hand), pull the last 24 h of live match recordings (DataStore NetMatchRecordings in
 # the live game's universe, written by RecorderService's live writer) and run tools/live_report on them: Bug! marks
-# first (frame by frame ±10 s), twitch events, rejected touches, reachable misses, match_stats. The report is the
+# first (frame by frame ±10 s), then a stutter verdict per match (T-151 Performance: server hitch / client stutter /
+# network / clean), twitch events, rejected touches, the perf lines, reachable misses, match_stats. The report is the
 # job summary + an artifact; the Architect reads it and turns findings into R-### items.
 # Read-only: tools/live_fetch only lists and gets entries. The key is the secret ROBLOX_API_KEY (it needs the
 # DataStore list + read permission for the live universe, HUMAN.md). The universe (T-149) is, first match wins: the

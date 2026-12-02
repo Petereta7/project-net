@@ -2,9 +2,9 @@
 -- T-120 part C slice 3: the live match report (tools/live_report), pure. One recorded match (MatchLog v1 lines + the
 -- `track` lines LiveRecording writes) -> what the Architect reads: the Bug! marks first (±MARK_WINDOW s, sample by
 -- sample: every actor's position / facing / state and the bot's last task), then the twitch events found in the
--- track, every rejected touch, the reachable misses (T-094), the per-minute perf lines (T-139 part 2: server step p50 /
--- p99 / max and each player's client spikes / worst frame / memory, worst minute first in the totals) and the
--- match_stats summary (tests/MatchRecord).
+-- track, every rejected touch, the reachable misses (T-094), the Performance section (T-151: a stutter verdict per
+-- match right after the marks; per match the server step / worst minute, each player's spikes per minute, worst frame
+-- and memory trend, then T-139 part 2's per-minute perf lines) and the match_stats summary (tests/MatchRecord).
 -- Table-tested in tests/LiveReport.spec. No I/O here.
 --
 -- Twitch (R-117's detector rule, on the track): an actor whose flat net displacement over TWITCH.window s is
@@ -62,6 +62,7 @@ export type Match = {
 	stopped: boolean, -- R-123: past EventsStopFactor x the cap, chunks stopped too
 	dropped: number, -- R-124: chunks / lines the server lost (meta.entry.dropped)
 	perf: { PerfRow }, -- T-139 part 2: the perf lines in time order
+	perfSummary: PerfSummary, -- T-151: the match's Performance summary + verdict
 }
 
 -- Live-ball spans from the events: each `rally` to the next `point` (a rally without a point runs to the log's end).
@@ -292,6 +293,228 @@ function LiveReport.perfLines(rows: { PerfRow }): { string }
 	return out
 end
 
+-- T-151: the Performance summary and the one-line stutter verdict of a match.
+--   server   p50 = the frame-weighted median of the minutes' p50s; p99 = the worst minute's p99 (an upper bound: the
+--            minutes' samples aren't kept); max = the worst step; the worst minute = the one with the largest max.
+--   players  spike frames (> Recording.PerfSpikeMs) per reported minute (mean and the worst minute), the worst frame,
+--            memory first -> last (the trend) and the peak.
+--   verdict  "server hitch" = a minute with server max > PERF.hitchMs and a client spike in that same minute;
+--            "client stutter <players>" = a player's spikes in a minute where the server stayed <= hitchMs;
+--            "network" = no client spike at all but players' touches rejected for timing (PERF.networkReasons: late /
+--            stale requests); "clean" = none of these (a slow server step nobody felt is noted). Several can hold:
+--            joined by "; ". No perf lines -> "no perf lines" (nothing to judge). Bots (id <= 0) are not players.
+LiveReport.PERF = {
+	hitchMs = 33, -- a server step over two 60 Hz frames
+	networkReasons = { stale = true, no_ball = true, too_old = true, future = true } :: { [string]: boolean },
+}
+
+export type PerfPlayerSummary = {
+	id: string,
+	minutes: number,
+	frames: number,
+	spikes: number,
+	perMinute: number,
+	maxMinute: number,
+	worst: number,
+	memFirst: number,
+	memLast: number,
+	memPeak: number,
+}
+export type PerfSummary = {
+	minutes: number,
+	frames: number,
+	p50: number,
+	p99: number,
+	max: number,
+	worst: PerfRow?,
+	hitches: { number }, -- t of each server-hitch minute
+	stutter: { string }, -- players with spikes in a server-clean minute
+	network: number, -- players' touches rejected for timing
+	verdict: string,
+	kind: string, -- the first verdict word: "server hitch" | "client stutter" | "network" | "clean" | "no perf lines"
+	players: { PerfPlayerSummary },
+}
+
+local function isPlayer(who: any): boolean
+	local n = tonumber(who)
+	return n ~= nil and n > 0
+end
+
+function LiveReport.perfSummary(rows: { PerfRow }, rejected: { Rejected }): PerfSummary
+	local P = LiveReport.PERF
+	local network = 0
+	for _, r in rejected do
+		if P.networkReasons[r.reason] and isPlayer(r.who) then
+			network += 1
+		end
+	end
+	local frames, maxStep, p99 = 0, 0, 0
+	local worst: PerfRow? = nil
+	local byP50 = table.clone(rows)
+	local hitches: { number } = {}
+	local stutterSet: { [string]: boolean } = {}
+	local anySpike = false
+	local slowUnfelt: PerfRow? = nil
+	local players: { [string]: PerfPlayerSummary } = {}
+	local ids: { string } = {}
+	for _, r in rows do
+		frames += r.n
+		p99 = math.max(p99, r.p99)
+		if worst == nil or r.max > (worst :: PerfRow).max then
+			worst = r
+		end
+		maxStep = math.max(maxStep, r.max)
+		local spiking: { string } = {}
+		for _, p in r.players do
+			local s = players[p.id]
+			if not s then
+				s = {
+					id = p.id,
+					minutes = 0,
+					frames = 0,
+					spikes = 0,
+					perMinute = 0,
+					maxMinute = 0,
+					worst = 0,
+					memFirst = p.mem,
+					memLast = p.mem,
+					memPeak = p.mem,
+				}
+				players[p.id] = s
+				table.insert(ids, p.id)
+			end
+			s.minutes += 1
+			s.frames += p.frames
+			s.spikes += p.spikes
+			s.maxMinute = math.max(s.maxMinute, p.spikes)
+			s.worst = math.max(s.worst, p.worst)
+			s.memLast = p.mem
+			s.memPeak = math.max(s.memPeak, p.mem)
+			if p.spikes > 0 then
+				table.insert(spiking, p.id)
+			end
+		end
+		anySpike = anySpike or #spiking > 0
+		if r.max > P.hitchMs then
+			if #spiking > 0 then
+				table.insert(hitches, r.t)
+			elseif slowUnfelt == nil or r.max > (slowUnfelt :: PerfRow).max then
+				slowUnfelt = r
+			end
+		else
+			for _, id in spiking do
+				stutterSet[id] = true
+			end
+		end
+	end
+	table.sort(ids)
+	local list: { PerfPlayerSummary } = {}
+	local stutter: { string } = {}
+	for _, id in ids do
+		local s = players[id]
+		s.perMinute = s.spikes / s.minutes
+		table.insert(list, s)
+		if stutterSet[id] then
+			table.insert(stutter, id)
+		end
+	end
+	-- frame-weighted median of the minutes' p50s
+	table.sort(byP50, function(a, b)
+		return a.p50 < b.p50
+	end)
+	local p50, acc = 0, 0
+	for _, r in byP50 do
+		acc += r.n
+		p50 = r.p50
+		if acc * 2 >= frames then
+			break
+		end
+	end
+	local parts: { string } = {}
+	local kind = "clean"
+	if #rows == 0 then
+		kind = "no perf lines"
+		table.insert(parts, "no perf lines")
+	else
+		if #hitches > 0 then
+			local ts = {}
+			for _, t in hitches do
+				table.insert(ts, string.format("%.0f", t))
+			end
+			table.insert(parts, `server hitch (minute at t {table.concat(ts, ", ")})`)
+		end
+		if #stutter > 0 then
+			table.insert(parts, `client stutter {table.concat(stutter, ", ")}`)
+		end
+		if not anySpike and network > 0 then
+			table.insert(parts, `network ({network} player touch(es) rejected late / stale)`)
+		end
+		if #parts == 0 then
+			table.insert(
+				parts,
+				if slowUnfelt
+					then `clean (server step {fmt2((slowUnfelt :: PerfRow).max)} ms at t {string.format(
+						"%.0f",
+						(slowUnfelt :: PerfRow).t
+					)}, no client spike)`
+					else "clean"
+			)
+		end
+		kind = if #hitches > 0
+			then "server hitch"
+			elseif #stutter > 0 then "client stutter"
+			elseif not anySpike and network > 0 then "network"
+			else "clean"
+	end
+	return {
+		minutes = #rows,
+		frames = frames,
+		p50 = p50,
+		p99 = p99,
+		max = maxStep,
+		worst = worst,
+		hitches = hitches,
+		stutter = stutter,
+		network = network,
+		verdict = table.concat(parts, "; "),
+		kind = kind,
+		players = list,
+	}
+end
+
+-- The Performance section's summary lines (before the per-minute lines).
+function LiveReport.perfSummaryLines(s: PerfSummary): { string }
+	local out = { `- **verdict:** {s.verdict}` }
+	if s.minutes == 0 then
+		return out
+	end
+	local w = s.worst :: PerfRow
+	table.insert(
+		out,
+		`- **server step:** p50 {fmt2(s.p50)} / p99 ≤ {fmt2(s.p99)} / max {fmt2(s.max)} ms over {s.frames} frames in {s.minutes} minute line(s); worst minute t {string.format(
+			"%.1f",
+			w.t
+		)}: p50 {fmt2(w.p50)} / p99 {fmt2(w.p99)} / max {fmt2(w.max)} ms`
+	)
+	for _, p in s.players do
+		local d = p.memLast - p.memFirst
+		table.insert(
+			out,
+			`- **{p.id}:** {string.format("%.1f", p.perMinute)} spikes / min (worst minute {p.maxMinute}, {p.spikes} over {p.minutes} min), worst frame {string.format(
+				"%.1f",
+				p.worst
+			)} ms, memory {string.format("%.0f", p.memFirst)} -> {string.format("%.0f", p.memLast)} MB ({if d
+					>= 0
+				then "+"
+				else ""}{string.format("%.0f", d)}), peak {string.format("%.0f", p.memPeak)} MB`
+		)
+	end
+	if s.network > 0 then
+		table.insert(out, `- players' touches rejected for timing (late / stale): {s.network}`)
+	end
+	return out
+end
+
 -- One match from its log text. `meta` = live_fetch's sidecar ({ missing = { chunk numbers } }) or nil.
 function LiveReport.analyse(name: string, text: string, meta: any): Match
 	local events: { { [string]: any } } = {}
@@ -343,6 +566,7 @@ function LiveReport.analyse(name: string, text: string, meta: any): Match
 	end
 	local spans = LiveReport.spans(events)
 	local entry = if type(meta) == "table" and type(meta.entry) == "table" then meta.entry else {}
+	local perf = LiveReport.perfRows(events)
 	return {
 		name = name,
 		header = header,
@@ -360,7 +584,8 @@ function LiveReport.analyse(name: string, text: string, meta: any): Match
 		capped = entry.capped == true,
 		stopped = entry.stopped == true,
 		dropped = tonumber(entry.dropped) or 0,
-		perf = LiveReport.perfRows(events),
+		perf = perf,
+		perfSummary = LiveReport.perfSummary(perf, rejected),
 	}
 end
 
@@ -477,6 +702,15 @@ function LiveReport.markdown(matches: { Match }, title: string?): string
 			end
 		end
 	end
+	-- T-151: one stutter verdict per match, right after the Bug! marks
+	table.insert(out, "")
+	table.insert(out, "## Performance")
+	if #matches == 0 then
+		table.insert(out, "none")
+	end
+	for _, m in matches do
+		table.insert(out, `- {m.name}: **{m.perfSummary.verdict}**`)
+	end
 	for _, m in matches do
 		table.insert(out, "")
 		table.insert(out, `## {m.name}`)
@@ -525,7 +759,13 @@ function LiveReport.markdown(matches: { Match }, title: string?): string
 			)
 		end
 		table.insert(out, "")
-		table.insert(out, `### Perf (T-139, {#m.perf} lines)`)
+		table.insert(out, `### Performance (T-151; {#m.perf} perf lines)`)
+		for _, line in LiveReport.perfSummaryLines(m.perfSummary) do
+			table.insert(out, line)
+		end
+		if #m.perf > 0 then
+			table.insert(out, "per minute:")
+		end
 		for _, line in LiveReport.perfLines(m.perf) do
 			table.insert(out, line)
 		end
@@ -576,6 +816,7 @@ function LiveReport.json(matches: { Match }): { [string]: any }
 			rejected = m.rejected,
 			misses = misses,
 			perf = m.perf,
+			perfSummary = m.perfSummary,
 			counts = m.summary.counts,
 		})
 	end

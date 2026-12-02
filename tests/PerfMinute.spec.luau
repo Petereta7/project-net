@@ -356,7 +356,7 @@ return function(test)
 		expect.equal(m.perf[1].t, 60, "time order")
 		expect.equal(`{m.perf[2].players[1].id} {m.perf[2].players[2].id}`, "12 55", "players by id")
 		local md = LiveReport.markdown({ m })
-		expect.truthy(string.find(md, "### Perf (T-139, 2 lines)", 1, true) ~= nil, md)
+		expect.truthy(string.find(md, "### Performance (T-151; 2 perf lines)", 1, true) ~= nil, md)
 		expect.truthy(
 			string.find(
 				md,
