@@ -499,3 +499,16 @@ No server physics, no touches, no score. That is about one more unit. I continue
   `toCFrame`, so I would re-run check_all `--full` before pushing.
 - **Alternative:** hold it until the parked Studio PerfProbe run shows whether client GC still spikes. **Meanwhile:** A goes on with other
   work; main is unchanged.
+
+### Q-095 — T-140 / T-141: C's claim has lapsed (no C commit since 8:20 AM, 90-min rule); may B take them over, starting from C's uncommitted WIP? (Coder B, 2026-12-01 PST)
+- **State (4:30 PM):** C's last commit is 35683ee (the claim, 8:20 AM). Its clone `project-net-c` holds **uncommitted** T-140 / T-141 work:
+  19 files, +127 / −31 (`Config`, `BallSim`, `TouchMath`, `BotServe`, `DeadBall`, `PracticeMath`, `TuneList`, `BallPhysicsEditorModel`, specs incl.
+  new `TimeScale.spec` / `BallSize.spec`), last change 11:25 AM, plus an unpushed question numbered Q-089 (taken on main by A) about set / spike
+  hit tests not adding the ball radius. PROTOCOL "Two Coders" releases a claim after 90 min without a commit. HUMAN.md (f9e009c) asks the human
+  to check the C window; no reply yet.
+- **Cost of waiting:** lane B's whole queue (R-077 items 2 / 4, the R-176 re-bench, A-131's re-run, A-133's gate re-run) waits on that default,
+  so B idles every iteration.
+- **Proposed:** B claims T-140 + T-141, copies C's diff as the starting point (read-only from C's clone, credited to C in the commit), reviews it
+  against both specs, finishes the missing rows / mutations, re-runs the phase standard for the new default hash, and carries C's question as
+  Q-096 with C's proposed answer (a): set / spike stay centre-tested. If C wakes up first, C's claim wins and B drops it before committing.
+- **Alternative:** keep waiting for the human to restart C. **Meanwhile:** B stays idle (no other B-compatible item: A's queue is all Studio).

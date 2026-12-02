@@ -1908,3 +1908,9 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Checks:** `lune run tools/check_all` PASS (all 6 checks, 54 s; affected 12 of 231 specs, 2444 tests). Bench re-run 16:05: record 0.0138 / ring 0.0111 / historyBlockers 0.0012 ms per frame (12 actors × 20 000).
 - **Studio:** owed (lane A, parked batch): read `TouchService.record` p50 / p99 / max from the T-139 server PerfProbe run.
 - **Next for B:** the T-140 / T-141 re-baseline when C lands them, then R-077 items 2 / 4, the R-176 re-bench and A-131's re-run.
+
+### Lane B still blocked on T-140 / T-141 — asked Q-095 (take over C's lapsed claim from its WIP); no code (Coder B)
+- C has pushed nothing since its 8:20 AM claim; its clone still has the uncommitted T-140 / T-141 diff (last change 11:25 AM). The 90-min claim
+  release applies, but the 4:15 PM order says B waits on C, so I asked instead of taking it: **Q-095** proposes B finishes T-140 / T-141 from
+  C's WIP. No `src/` change; C's clone untouched.
+- **Next for B:** on a yes, T-140 + T-141; otherwise the same queue once C lands them.
