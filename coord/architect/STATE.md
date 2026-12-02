@@ -3,13 +3,14 @@
 - **Last reviewed commit:** 61c230f (live 6:17 PM PST Dec 1; check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-149
+- **Next task ID:** T-150
 - **Next review ID:** R-183
 - **Next answer ID:** A-145
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 6:33 PM LIVE: live universe = 10779935430 (test spike). Setting the Actions variable via gh api → 403 (proxy). T-149 (C): workflow fallback to that id; then dispatch live-report.yml (`gh api -X POST repos/Petereta7/project-net/actions/workflows/live-report.yml/dispatches -f ref=main`) and read the summary/artifact.
 - 6:17 PM LIVE: T-140/T-141 ACCEPTED (bc8c554 Studio). R-176 CLOSED. R-182 (C: Stillpoint accept frame 24.7 ms). C still no commit. Last reviewed: 61c230f.
 - 6:15 PM LIVE: human playtest — bots beaten by apes and early middle hits on low outside sets → T-148 (B after A-141). He asked if bots jump set: yes since 3e20d99 (~4 % of sets live).
 - 6:08 PM LIVE: human: bots should ape (2nd-touch attack when it scores) → T-147 (B, after A-141, flag Bot.Ape).
