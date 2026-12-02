@@ -3419,3 +3419,49 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (70 s; step 4 local; cache + affected 17 of 231 specs)`;
   test_all 209 passed + 2236 cached + 0 unaffected = 2445; rojo ok.
 - **Next (A):** T-144 step 3, the parked Studio rows (T-139 step 2 runs (b)–(d), R-175 rally start, T-143 slice 2 rows, R-176 native on / off).
+
+### T-139 part 1 step 2 (b) + (c) + (d) — Studio PerfProbe runs: editors / set end + swap / C wheel add no client spike; 3 process-wide stalls (198–485 ms) in ~33 min, with our handlers ≤ 1.6 ms client / ≤ 8.6 ms server in those frames (Coder A)
+- **Setup:** T-144 step 3, the second parked-batch session. I ran the T-145 routine first: watchdog `ok` (PID 35304), and the stamp
+  `5e75ee5…-20261202T000834Z` was synced on the first Edit read. One Play Solo as Peter3ta with the input lock ON (read back true).
+  `BotDebug mode Bots6` with the human on court and autopilot ON. Client and server PerfProbe were started together, 3 min per run,
+  at lag 0 and 0.1 on both sides. At the end: autopilot OFF, lock OFF (read back false), lag 0 on both sides (read back), both editors closed,
+  Play stopped. **0 errors and 0 warnings** in LogService history on the server and the client. No code changed.
+- **Harness (Studio-only paste, not in the repo):** (b) every ~13 s: owner window open → People / Match / Tools tabs → close; Ball physics
+  open → Spike / Receive mode → close; Hitbox editor open → select Spike → close. (c) `BotDebug setscore 24 23` in the point pause right
+  after each rally, so the next point can end set 1: real SetBreak + banner + side swap, then the next setscore swaps back between rallies.
+  (d) `SetCallDebug` open → 50 moves on a 30 px circle (2.5 s held) → release, looped. I also added a RenderStepped stall logger (> 100 ms,
+  timestamped against the harness events) from the (b) lag 0.1 run on.
+- **Client** ("ours" = every wrapped handler summed per frame):
+
+  | run | lag | frames | worst dt | ≤ 16.7 / ≤ 33 / ≤ 50 / > 50 | spikes (> 33) | ours p50 / p99 / max | done |
+  |---|---|---|---|---|---|---|---|
+  | (b) editors | 0 | 11146 | 23.5 | 5712 / 5434 / 0 / 0 | **0** | 1.26 / 2.21 / 4.37 | 15 ball-physics + 15 hitbox opens, 0 failed |
+  | (b) editors | 0.1 | 11152 | 23.9 | 5695 / 5457 / 0 / 0 | **0** | 1.06 / 1.88 / 3.64 | 15 + 15 opens, 0 failed |
+  | (c) set end + swap | 0 | 10839 | 29.4 | 5598 / 5241 / 0 / 0 | **0** | 1.25 / 2.24 / 4.89 | 3 set ends (banner), 7 swaps |
+  | (c) set end + swap | 0.1 | 10840 | 23.6 | 5457 / 5383 / 0 / 0 | **0** | 1.28 / 2.38 / 4.90 | 2 set ends, 4 swaps |
+  | (d) C wheel | 0 | 10802 | 22.4 | 5539 / 5263 / 0 / 0 | **0** | 1.25 / 2.01 / 3.95 | 51 holds / releases |
+  | (d) C wheel | 0.1 | 10955 | 198.5 | 5535 / 5419 / 0 / 1 | 1 (ours 1.58) | 1.26 / 2.10 / 4.69 | 52 holds / releases |
+
+  The top handler was BodyAnimator.step every time (max 1.8–2.3 ms, mean ~0.5). No editor, banner or wheel handler made the top 6, except
+  FreezeController.heartbeat once (max 1.07 ms in (d)).
+- **Server:** BotService.heartbeat max 8.0–15.1 ms (p99 ≤ 1.9 ms) in every run. That's R-176's Set-replan shape, as in session 1, so no
+  new R. TouchService.record ≤ 0.96 ms. The only server spikes over 33 ms are single 35–38 ms frames (ours ≤ 0.7 ms) and the shared stalls below.
+- **The stalls (finding, not our handlers):** one stall hit the client **and** the server in the same frame. It happened 3 times in ~33 min of runs
+  (two discarded (b) runs below plus (d) lag 0.1): 438 ms, 485 ms (right after a "tab People", which times at 0.1 ms on its own; 18 repeats gave
+  no stall), and 198 ms (at a wheel release; the 51 others gave none). In those frames our handlers summed to ≤ 1.6 ms on the client and ≤ 8.6 ms
+  on the server. The heap drop was ≤ 615 KB (not GC). Five MCP calls on their own gave no stall, and no lune / luau-lsp process was running at the
+  time. Client and server share one Studio process in Play Solo, so this is a Studio-process hitch outside every wrapped handler. My guess is
+  Studio itself (the Output window takes ~20 `[NET]` lines per rally). It can't happen on a live server, so I filed no R. Part 2's per-minute
+  live perf lines are still what settles the human's live stutter.
+- **Harness notes (no game bug):** (1) Under the input lock, the owner menu's Tools buttons don't open the editors. That's by design (T-107): the
+  button isn't the injected path. Harness rows must use `BallPhysicsDebug` / `HitboxEditorDebug` "toggle". (2) My first (b) runs used blind
+  toggles and drifted out of phase (one refused toggle and every later one inverted), so I discarded them. The kept runs check the editor's state
+  on every open / close (`want-fails` 0). (3) **Debug-only edge, for the Architect:** `BotDebug setscore` sent in set 2 right after
+  "Mate6 serves" (before the toss) swaps the sides back and resets `rally`, but no new `nextServeAt` is set. Nothing served for 120 s until
+  `BotDebug rally A`. The handler's comment says it's "meant between rallies", and calling it in the point pause works (runs (c)). A guard
+  (refuse while a serve is pending, or re-arm `nextServeAt`) would be a small lane B change if the Architect wants it.
+- **T-139 step 2 is complete with this:** (a) in session 1, and (b) / (c) / (d) here. In Studio, none of the owner window, the editors, the set
+  end / swap / banner or the C wheel makes a client frame spike from our code.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (23 s; step 4 local; cache + affected 4 of 231 specs)`; test_all 189 passed + 2250 cached + 6 unaffected = 2445; rojo ok. Report only, no code changed.
+- **Still owed from the parked batch (next A iterations):** the R-175 rally-start row; T-143 slice 2 rows beyond the T-144 captures (drag
+  readouts, Ctrl+Z, Reset); R-176 native on / off (the Set frame; `dumpcodesize` stays with the human, in HUMAN.md); R-168 foot-fault row; R-038 dig row; T-140 / T-141 when C lands.
