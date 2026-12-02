@@ -3,7 +3,7 @@
 --   * landing handle: 3 modes x 5 floor targets (along the aim and sideways): the stored values (applied through the
 --     real Tune.set) make the demo land within 0.1 stud of the target; the yaw points at it; only the landing slider's
 --     paths change.
---   * peak handle: Receive (Arc + Distance) and Spike / Set (pitch + Speed, Q-090) x 5 (landing, apex) targets: apex and
+--   * peak handle: Receive (Arc + Drop holding the flight time + Power, T-150) and Spike / Set (pitch + Power, Q-090) x 5 (landing, apex) targets: apex and
 --     landing within 0.1 stud.
 --   * out of reach: a landing past the fastest shot snaps to the slider's max, reached = false, the landing is the max
 --     shot's; a target past the yaw range is reached = false; a pass just past the net (bisection onto the net's jump)
@@ -60,7 +60,7 @@ local PEAKS: { [string]: { { number } } } = {
 }
 
 local function landingPaths(mode: Mode): { [string]: boolean }
-	local key = if mode == "Receive" then "Distance" else "Speed"
+	local key = "Power" -- T-150: every touch's launch slider
 	local out: { [string]: boolean } = {}
 	for _, p in (BallPhysicsEdit.slider(mode, key) :: BallPhysicsEdit.Slider).paths do
 		out[p] = true
@@ -120,7 +120,7 @@ return function(test)
 	)
 
 	test(
-		"T-143: peak handle: Receive Arc + Distance, Spike / Set pitch + Speed: apex and landing within 0.1 stud",
+		"T-143 / T-150: peak handle: Receive Arc + Drop (time held) + Power, Spike / Set pitch + Power: apex and landing within 0.1 stud",
 		function()
 			Tune.resetAll()
 			for _, mode in BallPhysicsEdit.MODES do
@@ -140,13 +140,22 @@ return function(test)
 					if mode == "Receive" then
 						expect.equal(s.shot.pitch, shotOf(mode).pitch, `{label}: receive pitch kept`)
 						expect.truthy(
-							s.values.Arc ~= nil and s.values.Distance ~= nil,
-							`{label}: Arc + Distance`
+							s.values.Arc ~= nil and s.values.Power ~= nil and s.values.Drop ~= nil,
+							`{label}: Arc + Drop + Power (T-150)`
+						)
+						-- T-150: the arc never changes the flight time (Drop re-solved)
+						local f0 =
+							BallPhysicsEdit.flight(BallPhysicsEdit.demoShot(mode, 0, shotOf(mode).pitch, 1))
+						expect.near(
+							f.landTime - f.segments[1].startTime,
+							f0.landTime - f0.segments[1].startTime,
+							1 / 60,
+							`{label}: flight time held within 1 frame`
 						)
 					else
 						expect.truthy(
-							s.values.Speed ~= nil and s.values.Drop == nil,
-							`{label}: Speed only (Q-090)`
+							s.values.Power ~= nil and s.values.Drop == nil and s.values.BallSpeed == nil,
+							`{label}: Power only (Q-090)`
 						)
 						expect.truthy(
 							s.shot.pitch >= C.PeakPitchMin and s.shot.pitch <= C.PeakPitchMax,
@@ -164,7 +173,7 @@ return function(test)
 			Tune.resetAll()
 			for _, mode in BallPhysicsEdit.MODES do
 				local c = BallPhysicsEdit.contact(mode)
-				local key = if mode == "Receive" then "Distance" else "Speed"
+				local key = "Power" -- T-150: every touch's launch slider
 				local slider = BallPhysicsEdit.slider(mode, key) :: BallPhysicsEdit.Slider
 				local far = BallPhysicsEdit.solveLanding(mode, shotOf(mode), Vector3.new(c.X + 2000, 0, c.Z))
 				expect.equal(far.reached, false, `{mode} far: reached`)

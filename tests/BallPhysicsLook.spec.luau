@@ -212,7 +212,7 @@ return function(test)
 			)
 			expect.truthy(mutated ~= setLook, "mutation applied")
 			expect.equal(sendsTune(mutated), "request(", "mutation caught")
-			local viaSlider = string.gsub(block, "refresh%(%)", 'setSlider("Speed", 1.2)\n\t\t\trefresh()', 1)
+			local viaSlider = string.gsub(block, "refresh%(%)", 'setSlider("Power", 1.2)\n\t\t\trefresh()', 1)
 			expect.truthy(sendsTune(viaSlider) ~= nil, "a preset that moves a slider is caught")
 		end
 	)

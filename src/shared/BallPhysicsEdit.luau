@@ -30,8 +30,11 @@
 --   aimFromDrag: the ball handle -> demo yaw / pitch (no Tune change). Every solve evaluates the real flight with the
 --   rounded values Tune would store (Tune.withOverrides over the live values), clamps to the slider's range, and says
 --   `reached = false` (the panel shows "max") when the target is out of reach: the nearest reachable value is used.
--- * T-143 slice 2 (A-135): solveTime, the time handle: Spike / Set scale Speed x k and Drop x k^2 together (same line,
---   different timing), Receive moves Drop alone; solved for the flight time.
+-- * T-150 (human 6:40 PM PST Dec 1): one global ball speed. Every mode's first slider is BallSpeed (Ball.TimeScale,
+--   global: Reset mode leaves it); each touch's own launch slider is Power (was Spike / Set Speed, Receive Distance).
+--   solveTime, the time handle: the global ball speed (all three touches' flight times x the same factor, landings
+--   unchanged). solveArc / the Receive peak: Arc with Drop re-solved so the flight time stays. Export: the global
+--   speed once, then each touch.
 
 local BallSim = require("./BallSim")
 local Config = require("./Config")
@@ -52,6 +55,7 @@ export type Slider = {
 	primary: string,
 	min: number,
 	max: number,
+	global: boolean, -- T-150: the one global ball speed (every mode shows it; Reset mode leaves it)
 }
 
 export type Change = { path: string, value: number }
@@ -72,14 +76,27 @@ BallPhysicsEdit.MODES = table.freeze(table.clone(MODES)) :: { Mode }
 
 local MAX_SEGMENTS = 8 -- a flight never chains more than this many paths (a net bounce, a tape, a drop ...)
 
-type SliderSpec = { key: string, label: string, hint: string, paths: { string } }
+type SliderSpec = { key: string, label: string, hint: string, paths: { string }, global: boolean? }
+
+-- T-150 (human 6:40 PM PST Dec 1: "the speed of the ball should be the same across receive, spike and set; it's just
+-- that they manipulate the ball with different levels of power"): every mode's first slider is the ONE global ball
+-- speed (Ball.TimeScale, T-140: the same paths, flown faster or slower); a change there moves all three touches. Each
+-- touch's own launch slider is its Power (was Spike / Set "Speed", Receive "Distance"): that touch only.
+local BALL_SPEED: SliderSpec = {
+	key = "BallSpeed",
+	label = "Ball speed",
+	hint = "How fast the ball moves: affects Spike, Set and Receive",
+	paths = { "Ball.TimeScale" },
+	global = true,
+}
 
 local SPECS: { [Mode]: { SliderSpec } } = {
 	Spike = {
+		BALL_SPEED,
 		{
-			key = "Speed",
-			label = "Speed",
-			hint = "How hard the spike leaves the hand",
+			key = "Power",
+			label = "Power",
+			hint = "How hard the spike hits the ball (Spike only)",
 			paths = { "Spike.MaxSpeed", "Spike.MinSpeed" },
 		},
 		{
@@ -96,10 +113,11 @@ local SPECS: { [Mode]: { SliderSpec } } = {
 		},
 	},
 	Set = {
+		BALL_SPEED,
 		{
-			key = "Speed",
-			label = "Speed",
-			hint = "How fast the set leaves the hands",
+			key = "Power",
+			label = "Power",
+			hint = "How hard the set pushes the ball (Set only)",
 			paths = { "Set.MaxSpeed", "Set.MinSpeed" },
 		},
 		{ key = "Drop", label = "Drop", hint = "How fast it falls", paths = { "BallFeel.Set.GravityScale" } },
@@ -111,13 +129,19 @@ local SPECS: { [Mode]: { SliderSpec } } = {
 		},
 	},
 	Receive = {
+		BALL_SPEED,
 		{
-			key = "Distance",
-			label = "Distance",
-			hint = "How far the pass goes",
+			key = "Power",
+			label = "Power",
+			hint = "How far the pass goes (Receive only)",
 			paths = { "Receive.LongDistance", "Receive.ShortDistance" },
 		},
-		{ key = "Arc", label = "Arc", hint = "How high the pass goes", paths = { "Receive.ArcHeight" } },
+		{
+			key = "Arc",
+			label = "Arc",
+			hint = "How high the pass goes (same flight time)",
+			paths = { "Receive.ArcHeight" },
+		},
 		{
 			key = "Drop",
 			label = "Drop",
@@ -185,6 +209,7 @@ function BallPhysicsEdit.sliders(mode: Mode): { Slider }
 				primary = spec.paths[1],
 				min = lo,
 				max = hi,
+				global = spec.global == true,
 			})
 		)
 	end
@@ -400,14 +425,44 @@ function BallPhysicsEdit.lineAt(points: { { t: number, pos: Vector3 } }, t: numb
 	return points[#points].pos
 end
 
--- The editor's Export: the Tune.exportLines lines ("<path> = <v> -- was <d>") whose path the editor can change, order kept.
+-- The editor's Export: the Tune.exportLines lines ("<path> = <v> -- was <d>") whose path the editor can change. T-150:
+-- the global ball speed once, first, then each touch's lines (Spike, Set, Receive; Tune's order inside), each group
+-- under a "-- <name>" comment line (tools/tune_apply skips comments).
+BallPhysicsEdit.GLOBAL_GROUP = "Ball speed (all touches)"
+
 function BallPhysicsEdit.exportText(lines: { string }): { string }
-	local mine = BallPhysicsEdit.paths()
-	local out: { string } = {}
+	local groupOf: { [string]: string } = {}
+	local order: { string } = { BallPhysicsEdit.GLOBAL_GROUP }
+	for _, mode in MODES do
+		local name: string = tostring(mode)
+		table.insert(order, name)
+		for _, s in BallPhysicsEdit.sliders(mode :: Mode) do
+			for _, p in s.paths do
+				groupOf[p] = if s.global then BallPhysicsEdit.GLOBAL_GROUP else name
+			end
+		end
+		for _, e in BallPhysicsEdit.advanced(mode :: Mode) do
+			groupOf[e.path] = groupOf[e.path] or name
+		end
+	end
+	local byGroup: { [string]: { string } } = {}
 	for _, line in lines do
 		local path = string.match(line, "^([%w_%.]+)%s*=")
-		if path and mine[path] then
-			table.insert(out, line)
+		local g = if path then groupOf[path] else nil
+		if g then
+			local list = byGroup[g] or {}
+			byGroup[g] = list
+			table.insert(list, line)
+		end
+	end
+	local out: { string } = {}
+	for _, g in order do
+		local list = byGroup[g]
+		if list then
+			table.insert(out, "-- " .. g)
+			for _, line in list do
+				table.insert(out, line)
+			end
 		end
 	end
 	return out
@@ -418,7 +473,8 @@ end
 export type Shot = { yaw: number, pitch: number, charge: number }
 -- A test hook: the flight of the demo shot under the current Tune layer (default: flight(demoShot(...))).
 export type FlightOf = (mode: Mode, shot: Shot) -> Flight
-export type SolveOpts = { get: ((string) -> number)?, flightOf: FlightOf? }
+-- holdTime (T-150): the flight time a Receive Arc change keeps (solveArc / the Receive peak); default the time now.
+export type SolveOpts = { get: ((string) -> number)?, flightOf: FlightOf?, holdTime: number? }
 export type Solve = {
 	shot: Shot, -- the demo aim after the drag (yaw / pitch / charge)
 	values: { [string]: number }, -- slider key -> multiplier the drag set
@@ -576,8 +632,8 @@ local function solve1(
 	return x, math.abs(measure(x) - target) <= cfg.SolveTolerance
 end
 
-local function landingKey(mode: Mode): string
-	return if mode == "Receive" then "Distance" else "Speed"
+local function landingKey(_mode: Mode): string
+	return "Power" -- T-150: every touch's own launch slider
 end
 
 local function finish(
@@ -619,7 +675,7 @@ local function yawToward(mode: Mode, target: Vector3, fallback: number): (number
 	return yaw, yaw == raw
 end
 
--- Speed (Receive: Distance) multiplier, already at `shot`, that lands the demo `along` studs from the contact.
+-- Power multiplier (T-150; was Speed / Receive Distance), already at `shot`, that lands the demo `along` studs from the contact.
 local function solveAlong(
 	mode: Mode,
 	shot: Shot,
@@ -641,7 +697,7 @@ local function solveAlong(
 end
 
 -- The landing handle dropped at `target` (a floor point): yaw turns toward it (demo only, clamped to YawRange), the
--- Speed (Receive: Distance) multiplier is solved so the demo lands at its distance along that aim.
+-- mode's Power multiplier is solved so the demo lands at its distance along that aim.
 function BallPhysicsEdit.solveLanding(mode: Mode, shot: Shot, target: Vector3, opts: SolveOpts?): Solve
 	local yaw, inYaw = yawToward(mode, target, shot.yaw)
 	local aimed: Shot = { yaw = yaw, pitch = shot.pitch, charge = shot.charge }
@@ -650,9 +706,47 @@ function BallPhysicsEdit.solveLanding(mode: Mode, shot: Shot, target: Vector3, o
 	return finish(mode, aimed, values, ok and inYaw, opts)
 end
 
+local function spanOf(f: Flight): number
+	return f.landTime - f.segments[1].startTime
+end
+
+-- The flight time a Receive arc change holds: opts.holdTime (the time when the drag / slider press began) or the
+-- demo's flight time under the current values.
+local function holdTimeOf(mode: Mode, shot: Shot, opts: SolveOpts?): number
+	local h = if opts then opts.holdTime else nil
+	if h and h > 0 and h ~= math.huge then
+		return h
+	end
+	return spanOf(flightWith(mode, shot, {}, opts))
+end
+
+-- T-150: the Drop multiplier that flies the Receive at Arc `arc` in `hold` s (a higher arc falls faster to arrive on
+-- time). Returns (drop, reached).
+local function dropFor(mode: Mode, shot: Shot, arc: number, hold: number, opts: SolveOpts?): (number, boolean)
+	local drop = BallPhysicsEdit.slider(mode, "Drop") :: Slider
+	local now = BallPhysicsEdit.read(mode, if opts then opts.get else nil).Drop
+	return solve1(drop.min, drop.max, now, hold, function(x: number): number
+		return spanOf(flightWith(mode, shot, { Arc = arc, Drop = x }, opts))
+	end)
+end
+
+-- T-150 (human: "when I adjust the arc for the ball the ball itself slows down"): the Receive's Arc slider. Arc at
+-- `arc` (clamped to its slider; non-finite -> x1) with Drop re-solved so the flight time stays `opts.holdTime`
+-- (default: the time now); the landing never moves (the receive aims at a distance). `reached` = false when Drop's
+-- range can't hold the time (the nearest Drop is used). Spike / Set have no Arc.
+function BallPhysicsEdit.solveArc(mode: Mode, shot: Shot, arc: number, opts: SolveOpts?): Solve
+	assert(mode == "Receive", "BallPhysicsEdit.solveArc: only the Receive has an Arc")
+	local s = BallPhysicsEdit.slider(mode, "Arc") :: Slider
+	local a = if arc == arc and math.abs(arc) ~= math.huge then math.clamp(arc, s.min, s.max) else 1
+	local hold = holdTimeOf(mode, shot, opts)
+	local d, ok = dropFor(mode, shot, a, hold, opts)
+	return finish(mode, shot, { Arc = a, Drop = d }, ok, opts)
+end
+
 -- The peak handle dragged to height `apexY` while the landing stays `along` studs out along the current yaw.
--- Receive: Arc for the apex, then Distance for the landing (Arc never moves the receive's landing: it is solved to a
--- distance). Spike / Set (Q-090): the demo pitch in [PeakPitchMin, PeakPitchMax] for the apex, with the Speed
+-- Receive (T-150): Arc for the apex, Drop for the flight time held (as solveArc), then Power for the landing (neither
+-- Arc nor Drop moves the receive's landing: it is solved to a distance; Power never moves its time: the time comes
+-- from the arc). Spike / Set (Q-090): the demo pitch in [PeakPitchMin, PeakPitchMax] for the apex, with the Power
 -- re-solved for the landing at every pitch tried.
 function BallPhysicsEdit.solvePeakAndLanding(
 	mode: Mode,
@@ -664,11 +758,13 @@ function BallPhysicsEdit.solvePeakAndLanding(
 	if mode == "Receive" then
 		local arc = BallPhysicsEdit.slider(mode, "Arc") :: Slider
 		local current = BallPhysicsEdit.read(mode, if opts then opts.get else nil).Arc
+		local hold = holdTimeOf(mode, shot, opts)
 		local a, okA = solve1(arc.min, arc.max, current, apexY, function(x: number): number
 			return BallPhysicsEdit.peakOf(flightWith(mode, shot, { Arc = x }, opts)).Y
 		end)
-		local values, okD = solveAlong(mode, shot, along, { Arc = a }, opts)
-		return finish(mode, shot, values, okA and okD, opts)
+		local d, okT = dropFor(mode, shot, a, hold, opts)
+		local values, okD = solveAlong(mode, shot, along, { Arc = a, Drop = d }, opts)
+		return finish(mode, shot, values, okA and okT and okD, opts)
 	end
 	local cfg = Config.BallPhysicsEditor
 	local function at(p: number): (Shot, { [string]: number }, boolean)
@@ -684,37 +780,20 @@ function BallPhysicsEdit.solvePeakAndLanding(
 	return finish(mode, s, values, okP and okL, opts)
 end
 
--- T-143 slice 2 (A-135): the time handle. Spike / Set: Speed x k and Drop x k^2 together (speed^2 / gravity fixed: the
--- same line without drag, flown 1/k as long), k solved so the demo lands `landTime` s after the touch; k's range is
--- cut so both sliders stay inside theirs. Receive: its Arc + Distance fix the line, so Drop alone sets the timing.
--- Curve stays (drag bends the line a little as k moves; the landing is whatever the stored values give).
+-- T-150 (was A-135's per-mode Speed x k + Drop x k^2): the time handle drives the ONE global ball speed
+-- (Ball.TimeScale, the BallSpeed slider) in every mode, solved so the demo lands `landTime` s after the touch. T-140:
+-- every path is the same at t / s, so all three touches' flight times change by the same factor, landings unchanged.
+-- The first guess (current x span / landTime) is exact up to Tune's rounding; solve1's secant / scan does the rest.
 function BallPhysicsEdit.solveTime(mode: Mode, shot: Shot, landTime: number, opts: SolveOpts?): Solve
 	local get = if opts then opts.get else nil
-	local now = BallPhysicsEdit.read(mode, get)
-	local drop = BallPhysicsEdit.slider(mode, "Drop") :: Slider
-	if mode == "Receive" then
-		local d, ok = solve1(drop.min, drop.max, now.Drop, landTime, function(x: number): number
-			local f = flightWith(mode, shot, { Drop = x }, opts)
-			return f.landTime - f.segments[1].startTime
-		end)
-		return finish(mode, shot, { Drop = d }, ok, opts)
-	end
-	local speed = BallPhysicsEdit.slider(mode, "Speed") :: Slider
-	local s0 = math.clamp(now.Speed, speed.min, speed.max)
-	local d0 = math.clamp(now.Drop, drop.min, drop.max)
-	local lo = math.max(speed.min / s0, math.sqrt(drop.min / d0))
-	local hi = math.min(speed.max / s0, math.sqrt(drop.max / d0))
-	local function values(k: number): { [string]: number }
-		return { Speed = s0 * k, Drop = d0 * k * k }
-	end
-	if not (hi > lo) then
-		return finish(mode, shot, values(1), false, opts)
-	end
-	local k, ok = solve1(lo, hi, 1, landTime, function(x: number): number
-		local f = flightWith(mode, shot, values(x), opts)
-		return f.landTime - f.segments[1].startTime
+	local speed = BallPhysicsEdit.slider(mode, "BallSpeed") :: Slider
+	local now = BallPhysicsEdit.read(mode, get).BallSpeed
+	local span = spanOf(flightWith(mode, shot, {}, opts))
+	local guess = if landTime > 0 and landTime ~= math.huge and span > 0 then now * span / landTime else now
+	local x, ok = solve1(speed.min, speed.max, guess, landTime, function(v: number): number
+		return spanOf(flightWith(mode, shot, { BallSpeed = v }, opts))
 	end)
-	return finish(mode, shot, values(k), ok, opts)
+	return finish(mode, shot, { BallSpeed = x }, ok, opts)
 end
 
 -- The ball handle dragged to `point` (on a sphere around the contact): the demo launch direction through it, clamped
@@ -737,7 +816,8 @@ function BallPhysicsEdit.aimFromDrag(
 	return math.clamp(yaw, -cfg.YawRange, cfg.YawRange), math.clamp(pitch, -cfg.PitchDown, cfg.PitchUp)
 end
 
--- The paths Reset mode puts back to their defaults: every path `mode`'s sliders and Advanced list touch.
+-- The paths Reset mode puts back to their defaults: every path `mode`'s sliders (but the global ball speed, T-150)
+-- and Advanced list touch.
 function BallPhysicsEdit.resetPaths(mode: Mode): { string }
 	local seen: { [string]: boolean } = {}
 	local out: { string } = {}
@@ -748,8 +828,10 @@ function BallPhysicsEdit.resetPaths(mode: Mode): { string }
 		end
 	end
 	for _, s in BallPhysicsEdit.sliders(mode) do
-		for _, p in s.paths do
-			add(p)
+		if not s.global then -- T-150: the global ball speed is everyone's; "Reset ball speed" puts it back
+			for _, p in s.paths do
+				add(p)
+			end
 		end
 	end
 	for _, e in BallPhysicsEdit.advanced(mode) do

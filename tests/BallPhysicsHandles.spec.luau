@@ -1,6 +1,6 @@
 --!strict
 -- T-143 slice 2: the Ball Physics editor's handles in the 3D view, pure side (shared/BallPhysicsEditorModel handle
--- maths + BallPhysicsEdit.solveTime, A-135).
+-- maths + BallPhysicsEdit.solveTime, T-150).
 --   * ray maths: rayPlane / raySphere hit, parallel, behind; nearestTime finds the line's time under a ray, and keeps
 --     the drag's branch where an edge-on arc crosses the ray twice.
 --   * handles(): ball = contact, landing = landPos, peak = the first path's top (left out for a shot leaving down),
@@ -9,9 +9,8 @@
 --     a floor point / a height / a sphere point / a line point gives that target back.
 --   * mouse to landing, end to end: the camera ray through a floor point -> solveLanding -> the stored values land
 --     within 0.1 stud of the point under the mouse (3 modes x 3 views).
---   * time handle (A-135): 3 modes x 3 flight times within 0.01 s with the stored values; Spike / Set keep speed^2 /
---     gravity (the line up to air drag: landing within 3 % of its distance, apex within 0.5 stud), Receive moves Drop only; out of reach -> reached = false
---     with a slider at its end; the time handle's own drag (ray through the line point at t') asks for
+--   * time handle (T-150, was A-135's per-mode pair): 3 modes x 3 flight times within 0.01 s with the stored values,
+--     only Ball.TimeScale (BallSpeed) changes, landing and apex kept; out of reach -> reached = false at the slowest; the time handle's own drag (ray through the line point at t') asks for
 --     landTime x mark / t' (a stepped drag keeps its branch where the Baseline camera sees the line edge-on).
 --   * undo: depth cap, a pair moving up sends its high side first and down its low side first, a default -> reset.
 --   * panel sections: the simple panel hides the aim bars and the BALL sliders, Advanced shows them.
@@ -307,7 +306,7 @@ return function(test)
 	)
 
 	test(
-		"T-143 s2 (A-135): time handle: flight time within 0.01 s; Spike / Set keep the line; Receive moves Drop only",
+		"T-150: time handle = the global ball speed: flight time within 0.01 s, BallSpeed only, line + landing kept",
 		function()
 			Tune.resetAll()
 			for _, mode in BallPhysicsEdit.MODES do
@@ -321,39 +320,22 @@ return function(test)
 					local f = stored(mode, s)
 					expect.near(flightTime(f), T * ratio, 0.01, `{label} flight time`)
 					expect.equal(s.shot.pitch, shotOf(mode).pitch, `{label} aim kept`)
-					if mode == "Receive" then
-						expect.truthy(
-							s.values.Drop ~= nil and s.values.Distance == nil and s.values.Arc == nil,
-							`{label}: Drop only`
-						)
-						expect.near(f.landPos.X, base.landPos.X, 0.1, `{label}: landing kept`)
-					else
-						local k = s.values.Speed / BallPhysicsEdit.read(mode).Speed
-						expect.near(
-							s.values.Drop,
-							BallPhysicsEdit.read(mode).Drop * k * k,
-							1e-9,
-							`{label}: Drop = k^2`
-						)
-						-- same line up to air drag (Curve is not scaled, A-135): measured Set x0.8 0.95 / x1.25 1.16 of 44.7
-						-- studs, Spike 0.48 / 0.59 of 50.7, apex <= 0.2
-						local dist = (base.landPos - BallPhysicsEdit.contact(mode)).Magnitude
-						local gap = (f.landPos - base.landPos).Magnitude
-						local apexGap = math.abs(BallPhysicsEdit.peakOf(f).Y - peak0.Y)
-						expect.truthy(gap <= 0.03 * dist, `{label}: landing moved {gap} of {dist}`)
-						expect.truthy(apexGap < 0.5, `{label}: apex moved {apexGap}`)
+					local keys = {}
+					for k in s.values do
+						table.insert(keys, k)
 					end
+					expect.equal(table.concat(keys, ","), "BallSpeed", `{label}: the global ball speed only`)
+					for _, c in s.changes do
+						expect.equal(c.path, "Ball.TimeScale", `{label}: no per-touch path`)
+					end
+					-- T-140: the same path at t / s, Curve included -> landing and apex unchanged (float32 Vector3)
+					expect.truthy((f.landPos - base.landPos).Magnitude < 0.01, `{label}: landing kept`)
+					expect.near(BallPhysicsEdit.peakOf(f).Y, peak0.Y, 0.01, `{label}: apex kept`)
 				end
 				local far = BallPhysicsEdit.solveTime(mode, shotOf(mode), T * 20)
 				expect.equal(far.reached, false, `{mode} x20: out of reach`)
-				local atEnd = false
-				for key, v in far.values do
-					local sl = BallPhysicsEdit.slider(mode, key) :: BallPhysicsEdit.Slider
-					if math.abs(v - sl.min) < 1e-6 or math.abs(v - sl.max) < 1e-6 then
-						atEnd = true
-					end
-				end
-				expect.truthy(atEnd, `{mode} x20: a slider at its end`)
+				local sl = BallPhysicsEdit.slider(mode, "BallSpeed") :: BallPhysicsEdit.Slider
+				expect.near(far.values.BallSpeed, sl.min, 1e-6, `{mode} x20: ball speed at its slowest`)
 			end
 		end
 	)

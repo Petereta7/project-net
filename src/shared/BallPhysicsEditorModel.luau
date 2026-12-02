@@ -504,7 +504,7 @@ end
 --   ball: needs `prev` from ballGrab (the press): the ray on the camera-facing plane through the lever tip, moved by
 --     its offset from the press point -> the new tip (aim = tip - contact; a press without a move keeps the aim);
 --   time: the line's point nearest the ray at time t' -> the flight time that puts the ball there at the mark,
---     landTime x mark / t' (exact for Speed x k, Drop x k^2 without drag).
+--     landTime x mark / t' (exact for the global ball speed, T-150: the same path flown at another pace).
 -- `flight` / `line` are the flight and a dense line (path(flight, TimeLineSamples)) when the drag began; `prev` = the drag's last target (the time
 -- handle keeps its branch of the line through it). nil when the ray can't say (parallel plane).
 function BallPhysicsEditorModel.dragTarget(
@@ -614,12 +614,19 @@ function BallPhysicsEditorModel.sections(advanced: boolean): Sections
 	return { aim = advanced, sliders = advanced, rows = advanced, handlesHint = true, look = true }
 end
 
--- The readout's drag line: the handle being dragged and "max" when its target was out of reach.
+-- The readout's drag line: the handle being dragged and "max" when its target was out of reach. T-150: the timing
+-- handle says what it changes (the one global ball speed, every touch).
 function BallPhysicsEditorModel.dragNote(name: HandleName?, reached: boolean): string
 	if not name then
 		return ""
 	end
-	return if reached then `\nDragging {name}` else `\nDragging {name} · max`
+	local what = if name == "time" then "timing = ball speed (affects Spike, Set and Receive)" else name
+	return if reached then `\nDragging {what}` else `\nDragging {what} · max`
+end
+
+-- T-150: the readout's ball-speed line, every mode: "Ball speed x1.00 (all touches)".
+function BallPhysicsEditorModel.speedText(multiplier: number): string
+	return `Ball speed {BallPhysicsEditorModel.sliderText(multiplier)} (all touches)`
 end
 
 -- T-146: the simple panel's look height = the demo look's pitch (the white-ball handle moves the same value). These

@@ -158,12 +158,35 @@ return function(test)
 				end
 				keys[mode] = table.concat(ks, ",")
 			end
-			expect.equal(keys.Spike, "Speed,Drop,Curve")
-			expect.equal(keys.Set, "Speed,Drop,Curve")
-			expect.equal(keys.Receive, "Distance,Arc,Drop,Curve")
+			-- T-150: the one global ball speed first in every mode, then the touch's own Power
+			expect.equal(keys.Spike, "BallSpeed,Power,Drop,Curve")
+			expect.equal(keys.Set, "BallSpeed,Power,Drop,Curve")
+			expect.equal(keys.Receive, "BallSpeed,Power,Arc,Drop,Curve")
+			for _, mode in MODES do
+				for _, sl in BallPhysicsEdit.sliders(mode) do
+					expect.equal(sl.global, sl.key == "BallSpeed", `{mode}.{sl.key} global`)
+				end
+				local g = BallPhysicsEdit.slider(mode, "BallSpeed") :: BallPhysicsEdit.Slider
+				expect.equal(
+					table.concat(g.paths, ","),
+					"Ball.TimeScale",
+					`{mode} ball speed = Ball.TimeScale`
+				)
+				expect.truthy(
+					string.find(g.hint, "Spike, Set and Receive", 1, true) ~= nil,
+					"says it is global"
+				)
+				expect.equal((BallPhysicsEdit.slider(mode, "Power") :: BallPhysicsEdit.Slider).label, "Power")
+				expect.equal(
+					BallPhysicsEdit.slider(mode, "Speed"),
+					nil,
+					`{mode}: no per-touch Speed any more`
+				)
+			end
+			expect.equal(BallPhysicsEdit.slider("Receive", "Distance"), nil, "Receive Distance is Power now")
 			expect.equal(#BallPhysicsEdit.changes("Spike", "Arc", 1), 0, "unknown key -> no change")
-			expect.equal(#BallPhysicsEdit.changes("Spike", "Speed", 0 / 0), 0, "NaN -> no change")
-			expect.equal(#BallPhysicsEdit.changes("Spike", "Speed", math.huge), 0, "inf -> no change")
+			expect.equal(#BallPhysicsEdit.changes("Spike", "Power", 0 / 0), 0, "NaN -> no change")
+			expect.equal(#BallPhysicsEdit.changes("Spike", "Power", math.huge), 0, "inf -> no change")
 			-- clamped to the slider range
 			local s = BallPhysicsEdit.slider("Spike", "Drop") :: BallPhysicsEdit.Slider
 			local ch = BallPhysicsEdit.changes("Spike", "Drop", 100)
@@ -211,13 +234,20 @@ return function(test)
 					`{mode} feel`
 				)
 				for _, s in BallPhysicsEdit.sliders(mode) do
-					for _, p in s.paths do
-						expect.truthy(listed[p], `{mode}.{s.key}: {p} in Advanced`)
+					if not s.global then -- T-150: the global ball speed has its own bar, not a mode's Advanced row
+						for _, p in s.paths do
+							expect.truthy(listed[p], `{mode}.{s.key}: {p} in Advanced`)
+						end
 					end
 				end
 				for _, p in BallPhysicsEdit.resetPaths(mode) do
 					expect.truthy(listed[p], `{mode} reset path {p}`)
+					expect.truthy(p ~= "Ball.TimeScale", `{mode}: Reset mode leaves the global ball speed`)
 				end
+				expect.truthy(
+					BallPhysicsEdit.paths()["Ball.TimeScale"],
+					"the editor may change the ball speed"
+				)
 			end
 		end
 	)
@@ -305,24 +335,48 @@ return function(test)
 		end
 	)
 
-	test("T-135: Export = only the editor's paths, and it parses + applies in tools/tune_apply", function()
-		Tune.resetAll()
-		apply(BallPhysicsEdit.changes("Spike", "Speed", 1.2))
-		apply(BallPhysicsEdit.changes("Receive", "Arc", 0.75))
-		apply(BallPhysicsEdit.changes("Set", "Curve", 2))
-		Tune.set("Block.Height", 7) -- a hitbox path: not the editor's
-		local lines = BallPhysicsEdit.exportText(Tune.exportLines())
-		Tune.resetAll()
-		expect.equal(#lines, 4, table.concat(lines, " | "))
-		for _, line in lines do
-			expect.truthy(string.find(line, "Block.", 1, true) == nil, "no hitbox line")
+	test(
+		"T-135 / T-150: Export = the global speed once, then each touch; parses + applies in tools/tune_apply",
+		function()
+			Tune.resetAll()
+			apply(BallPhysicsEdit.changes("Spike", "Power", 1.2))
+			apply(BallPhysicsEdit.changes("Receive", "Arc", 0.75))
+			apply(BallPhysicsEdit.changes("Set", "Curve", 2))
+			apply(BallPhysicsEdit.changes("Receive", "BallSpeed", 1.2)) -- set from any mode: one value
+			Tune.set("Block.Height", 7) -- a hitbox path: not the editor's
+			local lines = BallPhysicsEdit.exportText(Tune.exportLines())
+			Tune.resetAll()
+			local text = table.concat(lines, " | ")
+			expect.equal(
+				text,
+				"-- Ball speed (all touches) | Ball.TimeScale = 0.84 -- was 0.7"
+					.. " | -- Spike | Spike.MaxSpeed = 168 -- was 140 | Spike.MinSpeed = 72 -- was 60"
+					.. " | -- Set | BallFeel.Set.Drag = 0.24 -- was 0.12"
+					.. " | -- Receive | Receive.ArcHeight = 12 -- was 16",
+				"global first, once; then Spike, Set, Receive"
+			)
+			local count = 0
+			for _, line in lines do
+				expect.truthy(string.find(line, "Block.", 1, true) == nil, "no hitbox line")
+				if string.find(line, "Ball.TimeScale", 1, true) then
+					count += 1
+				end
+			end
+			expect.equal(count, 1, "the global speed listed once")
+			local source = fs.readFile("src/shared/Config.luau")
+			local plan = TuneApply.plan(source, table.concat(lines, "\n"), TuneList.Entries, TuneList.Pairs)
+			expect.truthy(plan.ok, table.concat(plan.errors, "; "))
+			expect.equal(plan.changed, 5, "every value applied")
+			expect.truthy(
+				string.find(plan.source, "MaxSpeed = 168,", 1, true) ~= nil,
+				"Spike.MaxSpeed 140 x 1.2"
+			)
+			expect.truthy(
+				string.find(plan.source, "TimeScale = 0.84,", 1, true) ~= nil,
+				"Ball.TimeScale 0.7 x 1.2"
+			)
 		end
-		local source = fs.readFile("src/shared/Config.luau")
-		local plan = TuneApply.plan(source, table.concat(lines, "\n"), TuneList.Entries, TuneList.Pairs)
-		expect.truthy(plan.ok, table.concat(plan.errors, "; "))
-		expect.equal(plan.changed, 4, "every value applied")
-		expect.truthy(string.find(plan.source, "MaxSpeed = 168,", 1, true) ~= nil, "Spike.MaxSpeed 140 x 1.2")
-	end)
+	)
 
 	test(
 		"T-135 item 6: a far-corner spike flies the same flight as a straight one at the same pitch, in its plane",

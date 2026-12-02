@@ -3850,3 +3850,60 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   test_all: 189 passed + 2332 cached = the plain count (2521). compile_gate BallPhysicsController headroom 72. rojo ok.
   No sim hash change (MatchSim doesn't touch Tune requests).
 - **Next for A:** T-150 (global ball speed, per-touch Power, Arc keeps the flight time). R-181's Studio row is still owed (next session).
+
+### T-150 — DONE: Ball Physics editor: one global ball speed for every touch, per-touch Power, Receive Arc keeps the flight time; Studio rows pass, captures t150-* (Coder A)
+- **One ball speed:** `BallPhysicsEdit` now gives every mode a first slider, `BallSpeed` = `Ball.TimeScale` (T-140), marked `global`.
+  - The panel always shows it (every mode, simple panel too) with the hint "affects Spike, Set and Receive", plus a **Reset ball speed**
+    button. The readout has a new line "Ball speed x1.25 (all touches)".
+  - **Reset mode leaves it alone** (`resetPaths` skips global sliders). "Reset ball speed" resets only `Ball.TimeScale`, after dropping
+    the drag queue's value. It goes through TuneSync, like R-183's resets.
+  - **The orange timing handle drives it:** `solveTime` solves `BallSpeed` only, starting from the exact guess current × span / target.
+    This replaces A-135's per-mode Speed × k + Drop × k². The drag line says "timing = ball speed (affects Spike, Set and Receive)".
+- **Per touch: Power.** Spike / Set "Speed" and Receive "Distance" are now key and label **Power** (same paths). The landing handle
+  solves Power. The Advanced aim bar that was also called "Power" (the demo charge) is now labelled **Charge**.
+- **Arc keeps the timing (Receive):**
+  - New `BallPhysicsEdit.solveArc`: Arc as asked, Drop re-solved to hold the flight time.
+  - The hold time is `opts.holdTime` (the flight time when the bar press began, so a drag doesn't drift), else the time now.
+  - The Receive Arc slider goes through it. The Receive peak handle now solves Arc → Drop (time held) → Power (landing).
+  - Spike / Set peak handles are unchanged (look pitch + Power, A-135).
+- **Export:** "-- Ball speed (all touches)" + `Ball.TimeScale` once, then "-- Spike" / "-- Set" / "-- Receive" groups.
+  tools/tune_apply skips the comment lines; the row applies all 5 values.
+- **Rows:**
+  - New `tests/BallPhysicsSpeed.spec.luau` (4 rows):
+    - BallSpeed set from any mode moves all 3 modes' flight times by one factor (×1/k), landings within 0.05.
+    - The time handle from each mode gives every mode ×1.2.
+    - **Mutation:** the old per-mode timing (Power × k + Drop × k²) is caught in all 3 modes.
+    - A Power change in one mode leaves the other two modes' land time, land point and launch velocity **bit-identical**.
+    - Receive Arc ×0.6 … ×2: time within 1 frame, landing within 0.1 stud, apex = the Arc's.
+    - **Mutation:** Arc alone (the old slider) moves the time by more than a frame and is caught.
+    - A 12-step drag with holdTime doesn't drift.
+    - Panel / controller wiring source rows.
+  - Updated rows:
+    - BallPhysicsEdit: the slider table (keys, global, no Speed / Distance), Advanced / reset paths (Reset mode never resets
+      TimeScale), Export grouping.
+    - BallPhysicsDrag: Power keys; the Receive peak is Arc + Drop + Power with the time held within 1 frame.
+    - BallPhysicsHandles: the time row is now BallSpeed only, landing / apex kept within 0.01, ×20 → slowest + reached false.
+  - **Hand mutation:** `dropFor` returning the current Drop → the Arc row goes red (restored).
+- **Studio** (one Play Solo session, restarted once for a label fix; Rojo stamp `a1b36c1…-20261202T032244Z` synced first try;
+  input lock ON; editor driven through `BallPhysicsDebug`, Side view):
+  - BallSpeed ×1.25 set in Spike: flight times Spike 0.555 → 0.444, Set 2.142 → 1.714, Receive 1.916 → 1.533 (ratios
+    0.8000 / 0.8002 / 0.8001), landings identical. Server `TuneDebug`: `Ball.TimeScale` 0.875.
+  - Spike Power ×1.2: Spike 0.444 → 0.409 s and lands 43.0 → 48.5 from the net; Set / Receive times and landings unchanged.
+  - Receive Arc ×1.4: apex 19 → 25.4, Drop ×1.36 (GravityScale 1.2926), time 1.533 → 1.541 s (< 1 frame), landing unchanged.
+  - Timing handle dragged in **Set**: all three modes ×0.769 (Spike 0.409 → 0.315, Set 1.714 → 1.318, Receive 1.541 → 1.185),
+    reached. Ctrl+Z sent one `Ball.TimeScale` request and every time came back exactly.
+  - Reset mode (Receive, Spike): 2 resets each, BallSpeed stays ×1.25. Reset ball speed: 1 request → ×1.00; a second press sends 0.
+    Export afterwards: "-- no ball physics overrides".
+  - Sync: 12 requests sent, 0 retries, 0 refusals. Console: **0 errors**.
+  - The one pre-existing `RootReport … fell back` line at editor open (noted in R-183) appeared again.
+  - End: editor closed (escape), lock OFF, Play stopped.
+- **Fix found in Studio:** the handle-hint label was 28 px and clipped its 3rd line (now 40 px).
+- **Captures** (MCP JPEGs, 916×564, `coord/coder/captures/`):
+  - `t150-1-spike-default-side.jpg`: Ball speed bar ×1.00 under the hint, Reset ball speed, readout speed line.
+  - `t150-2-set-ballspeed125-side.jpg`: ×1.25, Set 1.71 s.
+  - `t150-3-receive-arc140-advanced.jpg`: Receive at Arc ×1.4, 1.54 s. The small Studio window cuts off the Advanced sliders below
+    the aim bars; their values are in the bridge numbers above.
+- **Bots:** no change (they read the same Tune paths). No sim hash change (MatchSim never touches the editor).
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (86 s; step 4 local; cache + affected 36 of 238 specs)`;
+  test_all 236 passed + 2300 cached = 2536.
+- **Next for A:** R-182's Studio PerfProbe row on bot Stillpoint accepts; R-181's Studio row.

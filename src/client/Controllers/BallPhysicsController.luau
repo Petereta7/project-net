@@ -41,7 +41,13 @@
 -- * Look height (T-146, human 5:55 PM PST Dec 1): the simple panel always shows a "Look height" bar (the demo look's
 --   pitch, -PitchDown..PitchUp, the same value as the white-ball handle and Advanced's Pitch bar), Down / Straight / Up
 --   (Config LookPresets) and "Reset to default" (the mode's DefaultPitch). setLook only writes the demo aim: never a
---   Tune path, never a request. "Show other looks" draws the same shot at each Config CompareLooks pitch as a faint
+--   Tune path, never a request.
+-- * One ball speed (T-150, human 6:40 PM PST Dec 1: "the speed of the ball should be the same across receive, spike and
+--   set"): the simple panel always shows "Ball speed" (Ball.TimeScale, BallPhysicsEdit's global BallSpeed slider:
+--   affects Spike, Set and Receive) + "Reset ball speed"; Reset mode leaves it. The orange timing handle drives it
+--   (solveTime). Each touch's own launch slider is Power (landing handle); the Advanced aim bar "Power" (the demo
+--   charge) is labelled "Charge". Receive's Arc slider keeps the flight time (solveArc: Drop re-solved, held at the
+--   time when the bar press began). "Show other looks" draws the same shot at each Config CompareLooks pitch as a faint
 --   line with its own small landing disc (IN / OUT tint) beside the main one (BallPhysicsEditorModel.compareFlights,
 --   under the same live layer as the main line). The readout's first line is the look (lookText).
 --
@@ -56,7 +62,7 @@
 --   pitch, landPos, landTime, apex, undo}; ("undo") -> {requests, depth, yaw, pitch}; T-146: ("look", pitch | "Down" |
 --   "Straight" | "Up" | "default") -> {pitch, sent (TuneRequests sent by it), text}; ("compare", on) -> {on, lines =
 --   {pitch, landPos, inCourt, points, segments, disc, discColor}}; R-183: ("sync") -> {busy, queued, pending,
---   retries, lastRefusal, sent}.
+--   retries, lastRefusal, sent}; T-150: ("speedreset") -> requests sent (0 / 1).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -139,7 +145,8 @@ local dirty = true
 
 local pending: { BallPhysicsEditorModel.Request } = {}
 local lastFlush = -math.huge
-local dragging: { kind: string, key: string, bar: Frame }? = nil
+-- hold (T-150): the Receive Arc bar's flight time at the press (solveArc keeps it through the drag)
+local dragging: { kind: string, key: string, bar: Frame, hold: number? }? = nil
 
 local world: Folder? = nil
 local ballPart: Part? = nil
@@ -462,7 +469,9 @@ local function recompute()
 		return BallPhysicsEdit.flight(BallPhysicsEdit.demoShot(mode, yaw, pitchOf[mode], power))
 	end)
 	flight = f
-	incoming = BallPhysicsEditorModel.incoming(mode)
+	incoming = withLive(function()
+		return BallPhysicsEditorModel.incoming(mode)
+	end)
 	linePoints = BallPhysicsEdit.path(f)
 	H.compareLines = if H.compare
 		then withLive(function()
@@ -559,6 +568,8 @@ local function refresh()
 		local d = H.drag
 		readout.Text = BallPhysicsEditorModel.lookText(yaw, pitchOf[mode])
 			.. "\n"
+			.. BallPhysicsEditorModel.speedText(BallPhysicsEdit.read(mode, liveGet).BallSpeed)
+			.. "\n"
 			.. BallPhysicsEditorModel.summary(f, BallPhysicsEdit.contact(mode)).text
 			.. BallPhysicsEditorModel.dragNote(if d then d.name else nil, H.reached)
 			.. BallPhysicsEditorModel.syncNote(TuneSync.busy(H.sync) or #pending > 0, H.sync.lastRefusal)
@@ -584,8 +595,20 @@ local function flush(force: boolean?)
 	end
 end
 
-local function setSlider(key: string, value: number): { BallPhysicsEdit.Change }
-	local changes = BallPhysicsEdit.changes(mode, key, value, liveGet)
+-- T-150: the Receive's Arc keeps the flight time (solveArc re-solves Drop; `hold` = the time at the bar press, else now).
+local function setSlider(key: string, value: number, hold: number?): { BallPhysicsEdit.Change }
+	local changes: { BallPhysicsEdit.Change }
+	if mode == "Receive" and key == "Arc" then
+		local shot = { yaw = yaw, pitch = pitchOf[mode], charge = power }
+		local sol = withLive(function(): BallPhysicsEdit.Solve
+			return BallPhysicsEdit.solveArc(mode, shot, value, { get = liveGet, holdTime = hold })
+		end)
+		changes = sol.changes
+		H.reached = sol.reached
+		dirty = true
+	else
+		changes = BallPhysicsEdit.changes(mode, key, value, liveGet)
+	end
 	pending = BallPhysicsEditorModel.merge(pending, changes) -- liveGet reads it at once (the server's echo follows)
 	return changes
 end
@@ -620,7 +643,8 @@ local function barAt(b: Bar, x: number)
 	if b.kind == "aim" then
 		setAim(b.key, v)
 	else
-		setSlider(b.key, v)
+		local d = dragging
+		setSlider(b.key, v, if d then d.hold else nil)
 	end
 	refresh()
 end
@@ -668,7 +692,15 @@ local function buildBar(
 	local b: Bar = { key = key, kind = kind, bar = bar, fill = fill, value = value }
 	bar.InputBegan:Connect(function(input: InputObject)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then
-			dragging = { kind = kind, key = key, bar = bar }
+			local hold: number? = nil
+			if mode == "Receive" and key == "Arc" then
+				if dirty or not flight then
+					recompute()
+				end
+				local f = flight
+				hold = if f then f.landTime - f.segments[1].startTime else nil
+			end
+			dragging = { kind = kind, key = key, bar = bar, hold = hold }
 			barAt(b, input.Position.X)
 		end
 	end)
@@ -751,7 +783,9 @@ local function rebuildMode()
 	local sf = sliderFrame
 	if sf then
 		for i, s in BallPhysicsEdit.sliders(mode) do
-			buildBar(sf, i, "slider", s.key, s.label, s.hint)
+			if not s.global then -- T-150: the global ball speed has its own always-shown bar
+				buildBar(sf, i, "slider", s.key, s.label, s.hint)
+			end
 		end
 	end
 	local af = advFrame
@@ -769,6 +803,21 @@ local function resetMode(): number
 	local paths = BallPhysicsEdit.resetPaths(mode)
 	local reqs = BallPhysicsEditorModel.resetRequests(paths, isChanged, onItsWay)
 	pending = BallPhysicsEditorModel.dropPaths(pending, paths)
+	for _, r in reqs do
+		request(r)
+	end
+	dirty = true
+	refresh()
+	return #reqs
+end
+
+-- T-150 "Reset ball speed": the one global speed back to its default (Reset mode leaves it); the drag queue's value goes
+-- first, as Reset mode's. Returns the requests sent (0 / 1).
+local SPEED_PATH = "Ball.TimeScale"
+
+local function resetSpeed(): number
+	pending = BallPhysicsEditorModel.dropPaths(pending, { SPEED_PATH })
+	local reqs = BallPhysicsEditorModel.resetRequests({ SPEED_PATH }, isChanged, onItsWay)
 	for _, r in reqs do
 		request(r)
 	end
@@ -1103,17 +1152,36 @@ local function build(): ScreenGui
 	ab.Position = UDim2.new(0.5, 2, 0, 1)
 	advButton = ab
 	text(
-		" Drag the handles: white ball = aim · green = landing · blue = peak · orange = timing (drag it from the Side view) · Ctrl+Z undo",
-		UDim2.new(1, 0, 0, 28),
+		" Drag the handles: white ball = aim · green = landing (Power) · blue = peak · orange = timing = ball speed, all touches (drag it from the Side view) · Ctrl+Z undo",
+		UDim2.new(1, 0, 0, 40),
 		root,
 		{ TextColor3 = TEXT, TextSize = 11, TextWrapped = true, LayoutOrder = 6 }
 	)
+	-- T-150: the one global ball speed, always shown, in every mode
+	local speed = make("Frame", {
+		Size = UDim2.fromScale(1, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		LayoutOrder = 7,
+	}, root) :: Frame
+	make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 1) }, speed)
+	local global = BallPhysicsEdit.slider(mode, "BallSpeed") :: BallPhysicsEdit.Slider
+	buildBar(speed, 1, "global", global.key, global.label, global.hint)
+	local speedTools = make(
+		"Frame",
+		{ Size = UDim2.new(1, 0, 0, ROW + 2), BackgroundTransparency = 1, LayoutOrder = 2 },
+		speed
+	) :: Frame
+	button("Reset ball speed", UDim2.new(0.5, -2, 1, -2), speedTools, function()
+		resetSpeed()
+	end).Position =
+		UDim2.fromOffset(0, 1)
 	-- T-146: the look height, always shown (sections.look)
 	local look = make("Frame", {
 		Size = UDim2.fromScale(1, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
-		LayoutOrder = 7,
+		LayoutOrder = 8,
 	}, root) :: Frame
 	make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 1) }, look)
 	buildBar(look, 1, "aim", "Pitch", "Look height")
@@ -1151,42 +1219,42 @@ local function build(): ScreenGui
 		" AIM (the demo player's look)",
 		UDim2.new(1, 0, 0, 16),
 		root,
-		{ TextColor3 = TEXT, LayoutOrder = 8 }
+		{ TextColor3 = TEXT, LayoutOrder = 9 }
 	)
 	local aim = make("Frame", {
 		Size = UDim2.fromScale(1, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
-		LayoutOrder = 9,
+		LayoutOrder = 10,
 	}, root) :: Frame
 	make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 1) }, aim)
 	buildBar(aim, 1, "aim", "Yaw", "Left / right")
 	buildBar(aim, 2, "aim", "Pitch", "Up / down")
-	buildBar(aim, 3, "aim", "Power", "Power")
+	buildBar(aim, 3, "aim", "Power", "Charge") -- T-150: "Power" is each touch's launch slider now
 	local ballHead = text(
 		" BALL (x the normal value)",
 		UDim2.new(1, 0, 0, 16),
 		root,
-		{ TextColor3 = TEXT, LayoutOrder = 10 }
+		{ TextColor3 = TEXT, LayoutOrder = 11 }
 	)
 	local sf = make("Frame", {
 		Size = UDim2.fromScale(1, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
-		LayoutOrder = 11,
+		LayoutOrder = 12,
 	}, root) :: Frame
 	make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 1) }, sf)
 	sliderFrame = sf
 	H.sections = { aim = { aimHead, aim }, sliders = { ballHead, sf }, look = { look } }
-	readout = text("", UDim2.new(1, 0, 0, 62), root, {
+	readout = text("", UDim2.new(1, 0, 0, 76), root, {
 		TextColor3 = TEXT,
 		TextWrapped = true,
 		TextYAlignment = Enum.TextYAlignment.Top,
-		LayoutOrder = 12,
+		LayoutOrder = 13,
 	})
 	local footer = make(
 		"Frame",
-		{ Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, LayoutOrder = 13 },
+		{ Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, LayoutOrder = 14 },
 		root
 	) :: Frame
 	button("Reset mode", UDim2.new(0.5, -2, 1, -2), footer, function()
@@ -1210,7 +1278,7 @@ local function build(): ScreenGui
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		Visible = false,
-		LayoutOrder = 14,
+		LayoutOrder = 15,
 	}, root) :: ScrollingFrame
 	make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 1) }, af)
 	advFrame = af
@@ -1434,6 +1502,8 @@ local function bridge()
 			return showAdvanced
 		elseif command == "reset" then
 			return resetMode()
+		elseif command == "speedreset" then
+			return resetSpeed()
 		elseif command == "sync" then
 			-- R-183: the request queue's state (Studio rows: everything answered, retries, the last refusal)
 			return {
