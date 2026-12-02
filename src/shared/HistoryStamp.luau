@@ -39,7 +39,7 @@
 -- the history with the placed root as an accepted report at the placement time. Until the client's move has landed
 -- (its first accepted report after the placement, at most Net.PlacementGrace after it), the client keeps reporting
 -- where it was: a report stamped before the placement, or one within RootTrustDistance of an old spot (the newest
--- accepted report / the server root before the move) and not of the placed root, is dropped as "pre_placement" (not a
+-- accepted report / the server root before the move) and nearer that spot than the placed root (R-180), is dropped as "pre_placement" (not a
 -- failure: no fallback). After that, an old-spot report is judged like any other (a forged one is untrusted).
 --
 -- Lookups: rootAt(t) interpolates between the two accepted reports around t; past the newest report it holds that
@@ -184,15 +184,14 @@ function HistoryStamp.prePlacement(
 	if now > placement.at + limits.placementGrace then
 		return false
 	end
-	if (pos - placement.root).Magnitude <= limits.trustDistance then
-		return false
-	end
+	-- R-180: classify by the nearer spot, not by the trust radius around the placed root (a short placement's old spot
+	-- lies inside that radius, so its stale reports used to reach `plausible` from the placed-root seed and count).
+	-- Same spot (dOld = dRoot) or nearer the placed root -> not pre_placement: judged as usual.
+	local dOld = math.huge
 	for _, spot in placement.oldSpots do
-		if (pos - spot).Magnitude <= limits.trustDistance then
-			return true
-		end
+		dOld = math.min(dOld, (pos - spot).Magnitude)
 	end
-	return false
+	return dOld <= limits.trustDistance and dOld < (pos - placement.root).Magnitude
 end
 
 export type Flags = { airborne: boolean?, blockHeld: boolean?, lean: number? }

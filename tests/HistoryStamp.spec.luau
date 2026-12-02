@@ -953,15 +953,200 @@ return function(test)
 		for _, r in rows do
 			expect.equal(HistoryStamp.prePlacement(pl, r[2], r[3], r[4], L), r[5], r[1])
 		end
-		-- an old spot inside the placed root's trust distance is judged as usual (it may be a real report)
+		-- R-180: an old spot inside the placed root's trust distance is still an old spot (was: judged as usual -> counted)
 		local near: HistoryStamp.Placement =
 			{ at = P, root = OLD + Vector3.new(d / 2, 0, 0), oldSpots = { OLD } }
 		expect.equal(
 			HistoryStamp.prePlacement(near, P + 0.1, OLD, P + 0.1, L),
-			false,
-			"OLD near the placed root"
+			true,
+			"R-180: OLD near the placed root"
 		)
 	end)
+
+	-- R-180: a placement shorter than RootTrustDistance (A's R-175 row: the set-end swap by the net, 5.8 studs; a 6.6-stud
+	-- auto position). The stale old-spot reports must be pre_placement too, not reach `plausible` from the placed-root seed.
+	local function shortMove(dist: number): (Vector3, Vector3)
+		return Vector3.new(-dist / 2, STAND, 0), Vector3.new(dist / 2, STAND, 0)
+	end
+	-- k = 1..24 stale reports at `from` stamped P + k/60 (0.02-0.4 s of lag), arriving `delay` later; the server
+	-- history holds both spots (A's row: the server copy still has the old spot). Counts by outcome.
+	local function staleRun(
+		s: HistoryStamp.State,
+		from: Vector3,
+		to: Vector3,
+		delay: number
+	): { [string]: number }
+		local out: { [string]: number } = {}
+		for k = 1, 24 do
+			local t = P + k / 60
+			local key = HistoryStamp.offer(s, t, CFrame.new(from), t + delay, { from, to }, L) or "accepted"
+			out[key] = (out[key] or 0) + 1
+			out.peakFails = math.max(out.peakFails or 0, s.fails)
+		end
+		return out
+	end
+	local function placedShort(dist: number): (HistoryStamp.State, Vector3, Vector3)
+		local from, to = shortMove(dist)
+		local s = HistoryStamp.new()
+		for _, t in steps(P - 0.5, P - 0.2, FRAME) do
+			expect.equal(
+				HistoryStamp.offer(s, t, CFrame.new(from), t, { from }, L),
+				nil,
+				"standing at the old spot"
+			)
+		end
+		HistoryStamp.place(s, CFrame.new(to), P, { from })
+		return s, from, to
+	end
+
+	test(
+		"R-180: short placements (6 / 3 studs): every stale old-spot report is pre_placement, 0 counted",
+		function()
+			expect.truthy(6 < L.trustDistance, "6 studs is inside the trust radius (the case R-175 missed)")
+			for _, dist in { 6, 3 } do
+				for _, delay in { 0, 0.1 } do
+					local tag = `{dist} studs, delay {delay}`
+					local s, from, to = placedShort(dist)
+					local out = staleRun(s, from, to, delay)
+					expect.equal(out.pre_placement, 24, `{tag}: 24 of 24 pre_placement`)
+					expect.equal(out.peakFails, 0, `{tag}: no counted drop at any point`)
+					expect.equal(s.fails, 0, `{tag}: fails stays 0`)
+					expect.equal(s.fallbacks, 0, `{tag}: 0 fallbacks`)
+					expect.truthy(s.placement ~= nil, `{tag}: the grace is still open`)
+					local t = P + 25 / 60
+					expect.equal(
+						HistoryStamp.offer(s, t, CFrame.new(to), t + delay, { from, to }, L),
+						nil,
+						`{tag}: the first report at the placed root is accepted`
+					)
+					expect.equal(s.placement, nil, `{tag}: and it closes the grace`)
+					expect.equal(s.fallbacks, 0, `{tag}: still 0 fallbacks`)
+				end
+			end
+		end
+	)
+
+	test(
+		"R-180 pure table: the nearer spot wins inside the grace; past the grace is judged as usual",
+		function()
+			for _, dist in { 6, 3 } do
+				local from, to = shortMove(dist)
+				local pl: HistoryStamp.Placement = { at = P, root = to, oldSpots = { from } }
+				local mid = (from + to) / 2
+				local toward = (to - from).Unit
+				local rows: { { any } } = {
+					{ "old spot", P + FRAME, from, P + 0.1, true },
+					{ "midpoint - 0.5 (nearer the old spot)", P + FRAME, mid - toward * 0.5, P + 0.1, true },
+					{
+						"midpoint + 0.5 (nearer the placed root)",
+						P + FRAME,
+						mid + toward * 0.5,
+						P + 0.1,
+						false,
+					},
+					{ "placed root", P + FRAME, to, P + 0.1, false },
+					{ "old spot past the grace", P + FRAME, from, P + L.placementGrace + 1e-3, false },
+				}
+				for _, r in rows do
+					expect.equal(
+						HistoryStamp.prePlacement(pl, r[2], r[3], r[4], L),
+						r[5],
+						`{dist} studs: {r[1]}`
+					)
+				end
+			end
+		end
+	)
+
+	test("R-180: a same-spot placement (0 studs) accepts the first report", function()
+		local s = HistoryStamp.new()
+		for _, t in steps(P - 0.5, P - 0.2, FRAME) do
+			expect.equal(HistoryStamp.offer(s, t, CFrame.new(OLD), t, { OLD }, L), nil, "standing at OLD")
+		end
+		HistoryStamp.place(s, CFrame.new(OLD), P, { OLD })
+		local pl = s.placement :: HistoryStamp.Placement
+		expect.equal(
+			HistoryStamp.prePlacement(pl, P + FRAME, OLD, P + FRAME, L),
+			false,
+			"dOld = dRoot: not pre_placement"
+		)
+		local dropped = s.dropped
+		expect.equal(
+			HistoryStamp.offer(s, P + FRAME, CFrame.new(OLD), P + FRAME, { OLD }, L),
+			nil,
+			"accepted"
+		)
+		expect.equal(s.placement, nil, "the grace closed")
+		expect.equal(s.dropped, dropped, "nothing dropped")
+	end)
+
+	test("R-180: an old-spot report after the grace is judged as if there were no placement", function()
+		for _, dist in { 6, 3 } do
+			for _, servers in { "both", "placed" } do
+				local s, from, to = placedShort(dist)
+				local ref = placedShort(dist)
+				ref.placement = nil -- the same history without a grace: the ordinary judgement
+				local positions = if servers == "both" then { from, to } else { to }
+				local late = P + L.placementGrace + FRAME
+				local got = HistoryStamp.offer(s, late, CFrame.new(from), late, positions, L)
+				local want = HistoryStamp.offer(ref, late, CFrame.new(from), late, positions, L)
+				expect.truthy(got ~= "pre_placement", `{dist} studs, {servers}: not forgiven after the grace`)
+				expect.equal(got, want, `{dist} studs, {servers}: same verdict as without a placement`)
+				expect.equal(s.fails, ref.fails, `{dist} studs, {servers}: same count`)
+				expect.equal(s.placement, nil, `{dist} studs, {servers}: grace closed`)
+			end
+		end
+		-- a forged report away from both spots inside the grace is still untrusted and counted
+		local s, from, to = placedShort(6)
+		expect.equal(
+			HistoryStamp.offer(
+				s,
+				P + 0.05,
+				CFrame.new(from + Vector3.new(0, 0, 30)),
+				P + 0.05,
+				{ from, to },
+				L
+			),
+			"untrusted",
+			"a third spot"
+		)
+		expect.equal(s.fails, 1, "counted")
+	end)
+
+	test(
+		"R-180 mutation: the trust-radius early return leaks counted implausible drops on a 6-stud placement (red)",
+		function()
+			local real = HistoryStamp.prePlacement
+			local function beforeR180(
+				pl: HistoryStamp.Placement,
+				clientTime: number,
+				pos: Vector3,
+				now: number,
+				limits: HistoryStamp.Limits
+			): boolean
+				if
+					clientTime >= pl.at
+					and now <= pl.at + limits.placementGrace
+					and (pos - pl.root).Magnitude <= limits.trustDistance
+				then
+					return false
+				end
+				return real(pl, clientTime, pos, now, limits)
+			end
+			HistoryStamp.prePlacement = beforeR180
+			local ok, err = pcall(function()
+				local s, from, to = placedShort(6)
+				local out = staleRun(s, from, to, 0.1)
+				expect.truthy((out.implausible or 0) > 0, `implausible {out.implausible}`)
+				expect.truthy((out.pre_placement or 0) < 24, `pre_placement {out.pre_placement}`)
+				expect.truthy((out.peakFails or 0) > 0, `counted: peak fails {out.peakFails}`)
+			end)
+			HistoryStamp.prePlacement = real
+			if not ok then
+				error(err, 0)
+			end
+		end
+	)
 
 	test(
 		"R-175 mutation: the old reset-only teleport makes the stale reports untrusted and falls back (red)",

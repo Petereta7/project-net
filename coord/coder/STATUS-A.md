@@ -3602,3 +3602,58 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Correction to my last entries:** the "still owed R-168 foot-fault row; R-038 dig row" lines were stale. Both passed earlier, in
   "R-038 A-112 dig row + R-168 Studio rows — PASSED" (R-168 CLOSED 7:24 AM with A c10a36f). The parked batch is now empty except for
   T-140 / T-141's Studio rows when B lands them, and the R-180 row when that's fixed.
+
+### R-180 — FIXED: a short placement's stale reports are `pre_placement` (nearer spot wins inside the grace); Studio row at lag 0.1 passes, `implausible` +0 over 7 short placements (Coder A)
+- **Why A took it:** lane A's queue was empty (every parked row has passed; T-140 / T-141's Studio rows wait for B). C is down, and B has
+  T-140 / T-141 → R-176 re-bench → A-131 / A-133 → R-077 → R-181 ahead of R-180 (A-140 item 3). R-180 is offline and small, and its
+  Studio row is mine anyway. Claimed in CLAIMS-A (6c7ecfa).
+- **Fix (`src/shared/HistoryStamp.luau`, `prePlacement`), as R-180 specifies:** I removed the early `return false` for a report within
+  `trustDistance` of the placed root. Inside the grace, `dOld` = the distance to the nearest old spot, and the report is `pre_placement` iff
+  `dOld <= trustDistance and dOld < (pos − placement.root).Magnitude`. These stay as they were: the `clientTime < placement.at` early true,
+  the grace-expiry false, and `offer`'s grace close on the first accepted report. Header comment updated. No Config / TuneList change; the
+  sim doesn't use RootReport, so no hash moves.
+- **Rows (`tests/HistoryStamp.spec.luau`, 5 new + 1 changed):**
+  - **Short placements.** 6- and 3-stud placements at delay 0 / 0.1. Old-spot reports stamped `P + k/60` for k = 1…24: 24 of 24
+    `pre_placement`, peak `fails` 0 at every report, `fails` 0, 0 fallbacks, grace still open. The first report at the placed root is
+    accepted and closes the grace.
+  - **Pure table.** At 6 / 3 studs: old spot → true; midpoint − 0.5 → true; **midpoint + 0.5 toward the placed root → false**; placed
+    root → false; old spot past the grace → false.
+  - **Same-spot (0-stud) placement:** `prePlacement` false (dOld = dRoot), the first report is accepted, the grace closes, nothing is dropped.
+  - **After the grace:** an old-spot report gets the same verdict and `fails` as the same history with no placement (6 / 3 studs,
+    server history with both spots or only the placed one), never `pre_placement`. A report 30 studs off inside the grace is still
+    `untrusted` and counted.
+  - **Changed row:** R-175's pure-table "OLD near the placed root" expected `false` (the old rule). It now expects `true`; that row
+    pinned the bug.
+  - **Mutation row:** the pre-R-180 early return swapped in → the 6-stud run at lag 0.1 shows `implausible` > 0,
+    `pre_placement` < 24 and peak fails > 0 (red as asked).
+  - **Real mutation:** the old `HistoryStamp.luau` from HEAD with the new spec → 3 red (R-175 pure table, R-180 short placements, R-180
+    pure table). Fix restored → 34 / 34.
+- **Studio row (R-180's, lag 0.1; one Play Solo as Peter3ta):**
+  - **Setup:** T-145 routine first (watchdog `ok` PID 35304; stamp `6c7ecfa…-20261202T013915Z` synced; the R-180 line present in the
+    synced HistoryStamp source). Input lock ON (read back true). `BotDebug mode Bots6` with the human in Team 1 slot 2. Lag 0.1 on both sides.
+  - **Harness:** a server PreSimulation poller read `RootReportDebug "stats"` every frame. A server-root jump > 2 studs opened a window:
+    dropReasons deltas from the frame before the jump to +1 s, plus peak `fails` in the window. Each window was matched to the
+    `Peter3ta auto position` line.
+  - **How the short placements were made:** autopilot off, and 1.5 s after each auto position the client walked the human 6 or 3 studs
+    (alternating) off the spot. The walk used `Humanoid:Move` bound just after PlayerModule's Input step, as AutopilotController does.
+    (`Humanoid:MoveTo` doesn't move a locked character.) So the next rally start placed the human back 6 / 3 studs. A rally stuck on the
+    human's serve was restarted with `BotDebug rally B` (5 times in the session).
+  - **Earlier tries in the same session:** autopilot on, with the walk at each rally end. They only gave long placements (14–55 studs), one
+    8.8-stud placement, and lag-batch jumps.
+
+  | placement | count | `pre_placement` each | **`implausible`** | untrusted | peak fails / fallbacks |
+  |---|---|---|---|---|---|
+  | 5.7–5.9 studs (auto position 5, (−42.7, −12.5) → (−42.7, −18.3)) | 3 | 13 / 14 / 15 | **+0** | 0 | 0 / 0 |
+  | 3.0–3.2 studs (same spot) | 3 | 14 / 14 / 15 | **+0** | 0 | 0 / 0 |
+  | 8.8 studs (autopilot try) | 1 | 14 | **+0** | 0 | 0 / 0 |
+  | ≥ 14 studs (auto positions, serve spot, 18.5–55) | 10 | 13–16 | +0 | 0 | 0 / 0 |
+
+  - **Result:** before the fix (2ab44e2), each short placement gave `implausible` +4. Now it gives +0, so R-180's bar is met.
+  - **Session totals:** received 37526, accepted 36830, `pre_placement` 321, `implausible` 6, `untrusted` 1, `too_old` 8, **fallbacks 0**.
+    All 6 `implausible` and the one `untrusted` fell outside every placement window (0 in windows). They are the lagged-batch class
+    already noted in R-175 / R-172. Never 2 in a row (peak fails 0 in every window; the console fall-back line never printed).
+  - **Teardown:** autopilot OFF, lock OFF (read back false), lag back to 0 on both sides (read back 0), harness connections, the
+    `R180Walk` render step and the `R180Target` attribute removed, Play stopped.
+  - **Console:** 0 errors. The two `press dropped: … by locked` lines are real key presses that the lock swallowed, as designed.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (167 s; step 4 local; cache + affected 29 of 231 specs)` (test_all 2450: 689 run + 1761 cached), rojo ok. `lune run tests/run HistoryStamp` → 34 passed.
+- **Next for A:** T-140 / T-141's Studio rows when B lands them; otherwise the lane is empty.
