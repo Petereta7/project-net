@@ -3500,3 +3500,42 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (24 s; step 4 local; cache + affected 4 of 231 specs)`, rojo ok. Report only, no code changed.
 - **Still owed from the parked batch (next A iterations):** T-143 slice 2 rows beyond the T-144 captures (drag readouts, Ctrl+Z, Reset);
   R-176 native on / off; R-168 foot-fault row; R-038 dig row; the `TouchService.record` p99 quote (the 4:15 order); T-140 / T-141 Studio rows when B lands them.
+
+### T-143 Studio rows — landing / peak / time / Ctrl+Z / Reset pass in all 3 modes; the ball handle FAILED (every press swung the aim to the yaw clamp) → fixed in this commit and re-run (Coder A)
+- **Setup:** T-145 routine first (watchdog `ok` PID 35304; stamp synced on the first read; no click needed). Play Solo as Peter3ta, input
+  lock ON (read back true), editor driven through `BallPhysicsDebug` (`drag` presses on the handle, then the ray through the target).
+  Three Play sessions in all: the first found the ball-handle bug, the second checked the fix, the third checked the undo-entry fix. At the
+  end of each: editor closed, root unanchored, every mode Reset, lock OFF (read back false), Play stopped. **0 errors**. The console has only
+  the known `rbxassetid://203785492` warning and the known RootReport fallback when the editor opens (T-142 / T-144 note).
+- **Rows (Side view, default aim; Spike pitched to +8 for its peak row):**
+
+  | mode | landing +4 studs | peak +3 studs | time handle +2.5 studs along | undo / Reset |
+  |---|---|---|---|---|
+  | Spike | lands 0.009 from the target; **only Speed** 1 → 1.14; Export `Spike.MaxSpeed = 159.6 -- was 140`, `MinSpeed = 68.41` | apex 0.002 from target, landing moved 0.000, Speed 0.896 + pitch (A-135) | 0.783 → 0.715 s, Speed 1.09 / Drop 1.189, landing moved 1.43 (air drag, as in slice 2) | each Ctrl+Z → ×1.00, landing back 0.0000, Export empty; Reset → ×1.00 |
+  | Set | 0.001; Speed 1.051; Export `Set.MaxSpeed = 58.86` / `MinSpeed = 21.02` | 0.000, landing 0.000, Speed 1.046 + pitch | 1.503 → 1.319 s, Speed 1.142 / Drop 1.304, landing 0.58 | same |
+  | Receive | 0.000; **only Distance** 1.116; Export `Receive.LongDistance = 59.02` / `ShortDistance = 18.18` | 0.000, landing 0.000, **Arc** 1.188 | 1.345 → 1.164 s, **Drop only** 1.334, landing 0.00 | same |
+
+  The handle ended within 0.18–0.30 stud of where it was dropped. Every drag was `reached` true.
+- **Ball handle: FAILED before the fix.** In all 3 modes × 3 views, pressing the ball without moving set yaw to **±60 (the clamp)** and a
+  random pitch (e.g. Set Behind 0/55 → −60/17.4). Cause: slice 2's target was the ray's first hit on a 5-stud sphere around the contact,
+  which is the camera-facing side, so the aim swung toward the camera. The offline rows only checked that the point was on the sphere.
+- **Fix (`BallPhysicsEditorModel.ballGrab` + the `dragTarget` ball branch, controller press path):** the press grabs a lever tip
+  `BallHandleRadius` (5) studs out along the current aim. The drag moves that tip by the mouse's offset from the press point, on a
+  vertical camera-facing plane through the tip (vertical so a tilted camera's "up" stays world-up). The aim is tip − contact. A press
+  with no move keeps the aim. The mouse press and the bridge (pressing on the handle's position) both seed the grab. A no-move press
+  puts the aim back exactly and pushes no undo entry.
+- **After the fix, in Studio** (1 stud on screen at the ball's depth):
+
+  | | press in place | screen-up | screen-right | sliders | undo |
+  |---|---|---|---|---|---|
+  | all 9 mode × view | aim unchanged (−0.00 / exact), 0 undo entries | pitch +5.5 … +12.6, yaw 0 | Baseline / Behind: yaw −12.5 … −22.4, pitch ±2; Side: pitch (the path's own plane) | unchanged (no Tune request) | back to 0 / default pitch |
+- **Rows (`tests/BallPhysicsHandles.spec.luau`, the pick + dragTarget row, 3 modes × 3 views):** a ball drag without a grab gives nil;
+  a press in place keeps yaw / pitch within 1e-3°; screen-up raises the pitch by > 2° with yaw within 1°; screen-sideways turns the yaw
+  by > 2° and stays inside YawRange (Baseline / Behind). **Mutations (reverted), each caught:** the press anchor ignored (`point = hit`;
+  Spike Baseline press → pitch 6.5) and the plane tilted with the camera (`look.Unit`; Set Side screen-up → yaw −3.4).
+- **Captures:** `coord/coder/captures/t143-1-set-behind-ball-middrag.jpg` (Behind view, ball dragged right: yaw −26°, the line turns, "Dragging ball")
+  and `t143-2-set-side-peak-middrag.jpg` (Side view, peak dragged up 4 studs: apex 26.7, the landing stays at 36.2, "Dragging peak").
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (222 s; step 4 local; cache + affected full)`, test_all 2305
+  passed + 140 cached = the plain count (2445), rojo ok.
+- **Still owed from the parked batch (next A iterations):** R-176 native on / off; R-168 foot-fault row; R-038 dig row; the `TouchService.record`
+  p99 quote; T-140 / T-141 Studio rows when B lands them.

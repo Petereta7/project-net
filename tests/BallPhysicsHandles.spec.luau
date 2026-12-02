@@ -184,26 +184,46 @@ return function(test)
 					local tp =
 						M.dragTarget("peak", mode, f, line, eye, above - eye, look) :: BallPhysicsEditorModel.Target
 					expect.near(tp.apexY :: number, above.Y, 1e-4, `{label}: apex height`)
-					-- ball: the point is on the aim sphere and on the ray (or, missing it, pushed onto it)
+					-- ball (T-143 Studio row: the old sphere target swung every press to the yaw clamp): pressed on the ball,
+					-- a move back to the press point keeps the aim; the drag offset moves the lever tip in the camera plane
 					local c = BallPhysicsEdit.contact(mode)
-					local toward = c + (eye - c).Unit * C.BallHandleRadius + Vector3.new(0, 1, 0)
-					local tb =
-						M.dragTarget("ball", mode, f, line, eye, toward - eye, look) :: BallPhysicsEditorModel.Target
-					expect.near(
-						((tb.point :: Vector3) - c).Magnitude,
-						C.BallHandleRadius,
-						1e-4,
-						`{label}: on the sphere`
+					local shot = shotOf(mode)
+					local grab = M.ballGrab(mode, shot, eye, c - eye, look) :: BallPhysicsEditorModel.Target
+					assert(grab, `{label}: ball grab`)
+					expect.equal(
+						M.dragTarget("ball", mode, f, line, eye, c - eye, look),
+						nil,
+						`{label}: ball needs the grab`
 					)
-					local miss = c + Vector3.new(0, 40, 0)
-					local tm =
-						M.dragTarget("ball", mode, f, line, eye, miss - eye, look) :: BallPhysicsEditorModel.Target
-					expect.near(
-						((tm.point :: Vector3) - c).Magnitude,
-						C.BallHandleRadius,
-						1e-4,
-						`{label}: miss pushed on`
+					local still =
+						M.dragTarget("ball", mode, f, line, eye, c - eye, look, grab) :: BallPhysicsEditorModel.Target
+					local y0, p0 = BallPhysicsEdit.aimFromDrag(mode, still.point :: Vector3, 99, 99)
+					expect.near(y0, shot.yaw, 1e-3, `{label}: press in place keeps yaw`)
+					expect.near(p0, shot.pitch, 1e-3, `{label}: press in place keeps pitch`)
+					-- one stud screen-up at the ball's depth raises the pitch, no yaw swing
+					local camUp = look:Cross(Vector3.new(-look.Z, 0, look.X).Unit).Unit
+					if camUp.Y < 0 then
+						camUp = -camUp
+					end
+					local up =
+						M.dragTarget("ball", mode, f, line, eye, c + camUp - eye, look, grab) :: BallPhysicsEditorModel.Target
+					local yU, pU = BallPhysicsEdit.aimFromDrag(mode, up.point :: Vector3, 99, 99)
+					expect.truthy(
+						pU > shot.pitch + 2,
+						`{label}: screen-up raises pitch ({shot.pitch} -> {pU})`
 					)
+					expect.near(yU, shot.yaw, 1, `{label}: screen-up keeps yaw ({yU})`)
+					-- one stud screen-sideways turns the yaw where the camera looks along the aim (Baseline / Behind)
+					if math.abs(look.X) > 0.8 then
+						local right = Vector3.new(-look.Z, 0, look.X).Unit
+						local side =
+							M.dragTarget("ball", mode, f, line, eye, c + right - eye, look, grab) :: BallPhysicsEditorModel.Target
+						local yS = BallPhysicsEdit.aimFromDrag(mode, side.point :: Vector3, 99, 99)
+						expect.truthy(
+							math.abs(yS - shot.yaw) > 2 and math.abs(yS) < C.YawRange,
+							`{label}: screen-sideways turns yaw inside the range ({yS})`
+						)
+					end
 					-- time: a ray through the line at t' asks for landTime x mark / t'
 					local t0 = f.segments[1].startTime
 					-- (a mouse drag from the mark to t' in 20 moves, each carrying the last target. Baseline / Behind at yaw 0

@@ -517,7 +517,7 @@ local Config = {
 		-- T-143 slice 2 (the handles in the 3D view; tool settings, not gameplay):
 		HandleSize = 1.4, -- studs: a drawn handle's diameter
 		HandlePick = 1.2, -- studs: a mouse ray this close to a handle's centre picks it
-		BallHandleRadius = 5, -- studs: the ball handle drags on a sphere this far around the contact
+		BallHandleRadius = 5, -- studs: the ball handle's lever: a drag moves a tip this far out along the aim (1 stud ~ 11 deg)
 		TimeMark = { Spike = 0.2, Set = 0.6, Receive = 0.6 }, -- s after the touch: where the time handle sits on the line (a spike flies ~0.4 s) ...
 		TimeMarkMax = 0.8, -- ... but never later than this fraction of the flight
 		TimeLineSamples = 400, -- points on the line a time-handle drag follows (dense: an arc seen edge-on folds)

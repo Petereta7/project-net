@@ -436,12 +436,50 @@ function BallPhysicsEditorModel.nearestTime(
 	return ts[bestI]
 end
 
-export type Target = { point: Vector3?, apexY: number?, landTime: number?, lineT: number? }
+export type Target = {
+	point: Vector3?,
+	apexY: number?,
+	landTime: number?,
+	lineT: number?,
+	tip: Vector3?, -- ball: the lever tip at the press (contact + aim x BallHandleRadius) ...
+	anchor: Vector3?, -- ... where the press ray met the camera-facing plane through it ...
+	normal: Vector3?, -- ... and that plane's normal (the camera's look at the press)
+}
+
+-- The press on the ball handle (T-143 Studio row): the lever tip along the demo aim `shot`, the camera-facing plane
+-- through it (vertical), and where the press ray meets that plane. dragTarget("ball", ...) moves the tip by the mouse's offset
+-- from this anchor, so a press without a move keeps the aim; screen-up raises the pitch, screen-sideways (Baseline /
+-- Behind) turns the yaw. (The old target, the ray's first hit on a sphere around the contact, is the camera-facing
+-- side: every press swung the aim to the yaw clamp.) nil when the ray can't meet the plane.
+function BallPhysicsEditorModel.ballGrab(
+	mode: Mode,
+	shot: Shot,
+	origin: Vector3,
+	dir: Vector3,
+	look: Vector3
+): Target?
+	-- a vertical plane facing the camera (as the peak's), so screen-up is world-up even with the camera tilted
+	local n = Vector3.new(look.X, 0, look.Z)
+	if n.Magnitude < 1e-6 then
+		n = Vector3.new(dir.X, 0, dir.Z)
+	end
+	if n.Magnitude < 1e-6 then
+		return nil
+	end
+	local tip = BallPhysicsEdit.contact(mode) + BallPhysicsEdit.aim(shot.yaw, shot.pitch) * C.BallHandleRadius
+	local normal = n.Unit
+	local anchor = BallPhysicsEditorModel.rayPlane(origin, dir, tip, normal)
+	if not anchor then
+		return nil
+	end
+	return { point = tip, tip = tip, anchor = anchor, normal = normal }
+end
 
 -- Where a handle drag points, from the mouse ray (`look` = the camera's look vector):
 --   landing: the ray on the horizontal plane at the landing's height -> a floor point;
 --   peak: the ray on the vertical plane through the peak facing the camera -> its height (apexY);
---   ball: the ray on the BallHandleRadius sphere around the contact, or (a miss) the ray's closest point pushed onto it;
+--   ball: needs `prev` from ballGrab (the press): the ray on the camera-facing plane through the lever tip, moved by
+--     its offset from the press point -> the new tip (aim = tip - contact; a press without a move keeps the aim);
 --   time: the line's point nearest the ray at time t' -> the flight time that puts the ball there at the mark,
 --     landTime x mark / t' (exact for Speed x k, Drop x k^2 without drag).
 -- `flight` / `line` are the flight and a dense line (path(flight, TimeLineSamples)) when the drag began; `prev` = the drag's last target (the time
@@ -471,22 +509,20 @@ function BallPhysicsEditorModel.dragTarget(
 		local p = BallPhysicsEditorModel.rayPlane(origin, dir, peak, n.Unit)
 		return if p then { apexY = p.Y } else nil
 	elseif name == "ball" then
-		local c = BallPhysicsEdit.contact(mode)
-		local r = C.BallHandleRadius
-		local t = BallPhysicsEditorModel.raySphere(origin, dir, c, r)
-		local p: Vector3
-		if t then
-			p = origin + dir * t
-		else
-			local u = dir.Unit
-			local q = origin + u * math.max((c - origin):Dot(u), 0)
-			local off = q - c
-			if off.Magnitude < 1e-9 then
-				return nil
-			end
-			p = c + off.Unit * r
+		if not (prev and prev.tip and prev.anchor and prev.normal) then
+			return nil
 		end
-		return { point = p }
+		local tip = prev.tip :: Vector3
+		local hit = BallPhysicsEditorModel.rayPlane(origin, dir, tip, prev.normal :: Vector3)
+		if not hit then
+			return nil
+		end
+		return {
+			point = tip + (hit - (prev.anchor :: Vector3)),
+			tip = tip,
+			anchor = prev.anchor,
+			normal = prev.normal,
+		}
 	end
 	local t0 = flight.segments[1].startTime
 	local mark = BallPhysicsEditorModel.timeMark(mode, flight) - t0

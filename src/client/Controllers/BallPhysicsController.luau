@@ -717,7 +717,14 @@ local function solveDrag(d: HandleDrag)
 	applySolve(sol)
 end
 
-local function beginHandleDrag(name: BallPhysicsEditorModel.HandleName): boolean
+-- The press ray (origin, dir, the camera's look) seeds the ball handle's grab (ballGrab: a press without a move keeps
+-- the aim); the other handles start from the first move.
+local function beginHandleDrag(
+	name: BallPhysicsEditorModel.HandleName,
+	origin: Vector3,
+	dir: Vector3,
+	look: Vector3
+): boolean
 	if dirty or not flight then
 		recompute()
 	end
@@ -725,14 +732,17 @@ local function beginHandleDrag(name: BallPhysicsEditorModel.HandleName): boolean
 	if not f then
 		return false
 	end
+	local shot = curShot()
 	H.drag = {
 		name = name,
 		mode = mode,
 		flight = f,
 		line = BallPhysicsEdit.path(f, C.TimeLineSamples),
-		shot = curShot(),
+		shot = shot,
 		before = sliderSnapshot(mode),
-		target = nil,
+		target = if name == "ball"
+			then BallPhysicsEditorModel.ballGrab(mode, shot, origin, dir, look)
+			else nil,
 		solved = true,
 		lastSolve = -math.huge,
 	}
@@ -773,6 +783,11 @@ local function endHandleDrag()
 		end
 	end
 	local s = curShot()
+	-- a ball press without a move round-trips the aim to ~1e-6 deg: put it back exactly, no undo entry
+	if math.abs(s.yaw - d.shot.yaw) < 1e-4 and math.abs(s.pitch - d.shot.pitch) < 1e-4 then
+		yaw, pitchOf[mode] = d.shot.yaw, d.shot.pitch
+		s = curShot()
+	end
 	local moved = s.yaw ~= d.shot.yaw or s.pitch ~= d.shot.pitch or s.charge ~= d.shot.charge
 	if next(before) ~= nil or moved then
 		H.undo = BallPhysicsEditorModel.undoPush(
@@ -1324,12 +1339,27 @@ local function bridge()
 			and (a == "ball" or a == "landing" or a == "peak" or a == "time")
 			and typeof(b) == "Vector3"
 		then
-			-- a whole drag as the mouse does it: the ray from the camera through world point `b`; released unless c == false
-			if not H.drag then
-				beginHandleDrag(a :: BallPhysicsEditorModel.HandleName)
-			end
+			-- a whole drag as the mouse does it: pressed on the handle (a new drag), then the ray from the camera through
+			-- world point `b`; released unless c == false
 			local camera = Workspace.CurrentCamera
 			local camPos = camera.CFrame.Position
+			if not H.drag then
+				if dirty or not flight then
+					recompute()
+				end
+				local at = b :: Vector3
+				for _, h in BallPhysicsEditorModel.handles(mode, flight :: BallPhysicsEdit.Flight) do
+					if h.name == a then
+						at = h.pos
+					end
+				end
+				beginHandleDrag(
+					a :: BallPhysicsEditorModel.HandleName,
+					camPos,
+					at - camPos,
+					camera.CFrame.LookVector
+				)
+			end
 			moveHandleDrag(camPos, (b :: Vector3) - camPos, camera.CFrame.LookVector, true)
 			if c ~= false then
 				endHandleDrag()
@@ -1417,7 +1447,12 @@ function BallPhysicsController:Start()
 					ray.Direction
 				)
 				if name then
-					beginHandleDrag(name :: BallPhysicsEditorModel.HandleName)
+					beginHandleDrag(
+						name :: BallPhysicsEditorModel.HandleName,
+						ray.Origin,
+						ray.Direction,
+						camera.CFrame.LookVector
+					)
 				end
 			end
 		end
