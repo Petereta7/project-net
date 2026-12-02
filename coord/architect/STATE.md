@@ -3,13 +3,14 @@
 - **Last reviewed commit:** 4b97b69 (live 6:04 PM PST Dec 1; check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-148
+- **Next task ID:** T-149
 - **Next review ID:** R-182
 - **Next answer ID:** A-145
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 6:15 PM LIVE: human playtest — bots beaten by apes and early middle hits on low outside sets → T-148 (B after A-141). He asked if bots jump set: yes since 3e20d99 (~4 % of sets live).
 - 6:08 PM LIVE: human: bots should ape (2nd-touch attack when it scores) → T-147 (B, after A-141, flag Bot.Ape).
 - 6:04 PM LIVE: A-144 (Q-099). CI green fcd1035. A on T-140/141 Studio rows. Last reviewed: 4b97b69.
 - 6:05 PM LIVE: human relaunched C (loop had exited 11:03 AM: LOOP_RESULT STOP after 12 usage-limit backoffs). C told: stash stale T-140 WIP to a branch, rebase, renumber Qs, then R-181, then gate after A-141. B pushed A-131 re-run (4b97b69, Q-099) — review next check-in.
