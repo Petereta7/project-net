@@ -1510,3 +1510,59 @@
   env now holds only the key). `lune run tools/check_all` → **PASS all 6** (61 s; 2510 tests = 194 run + 2316 cached). No game code changed, no hashes move, no Studio.
 - **Architect:** ready to dispatch (`gh workflow run live-report.yml` or with `-f universe=…`). It still needs the human's datastore read
   permission on the key (HUMAN.md step 2). If that's missing, the fetch step shows the 401 / 403.
+
+### R-182 — FIXED (Coder C)
+- **Cause (not a replan).** A Stillpoint accept does no replan in its own frame. `step()` runs `replan()` before `deliver()`, and every frozen
+  frame returns early. The accept frame's extra cost was `BotService:OnFreeze`. Its `task.spawn` runs the bot's coverage map right away, so
+  the map's first `MapCellsPerFrame` (900) cells ran inside the accept Heartbeat. The rest was worse than A's probe could show. The other
+  chunks ran from `task.wait()` resumptions, outside the `BotService.heartbeat` PerfProbe wrap. Then `StillpointMath.botPick` scored every
+  open cell in one frame. New `tools/stillpoint_bench` (6-defender scene, contact = StillpointMap.spec's; Lune, one map per process):
+  - 3721 cells, 2803 drawn. `pathCoveredByPrepared` costs ~0.12 ms per drawn cell. `botPick` at difficulty 1 costs ~72 ms for 2033 open cells.
+  - **Old schedule:** accept frame **11–13 ms** (Studio 9–25), then **~120 ms** map chunks; the last chunk carries the pick.
+- **Fix (BotService technique path + 1 new pure module; no BotBrain / BotTeam / BotDriver / MatchSim edits):**
+  - `OnFreeze`'s thread first `task.wait()`s, so the accept frame does no map work.
+  - The map then runs under **`MapPace`** (`src/shared/MapPace.luau`, pure, clocks injected). Each frame gets a CPU budget of
+    `max(Bot.StillpointMapBudget 4 ms, remaining work × measured cost / frames left)`. "Frames left" counts to one frame before the pick
+    time (started + think), so the pick still goes out at `started + think` exactly as before. With ≤ 1 frame left there is no limit
+    (finish now).
+  - The cost estimate is the larger of the phase average and the last frame's rate. The cheap no-path cells by the net made the plain
+    average lag behind, which left a 79 ms last frame.
+  - `StillpointMath.botPick` gets an optional `yield` before each open cell it scores at difficulty ≥ 1. No rand draw happens there, so the
+    result is identical (row).
+  - The pick's work is reserved up front as `Bot.StillpointPickReserve` 0.16 × the map's cells. That is 72 ms / 0.12 ms / 3721, priced at
+    the map's rate. `MapPace.phase` then sets the exact open count and restarts the cost estimate for the cheaper pick units (mutation e).
+  - If the freeze ends or the bot leaves mid-way, the work stops (a sentinel `error` inside `pcall`). Before, the work ran to the end and
+    the result was dropped.
+  - The pick log line gains `in N frames`.
+  - New Config (not TUNE, server cost only): `Bot.StillpointMapBudget`, `StillpointMapFrame`, `StillpointPickReserve`. ClockLint ALLOW entry
+    for BotService's 4 `os.clock(` calls (CPU budget, not game time).
+- **After (bench, real Lune timings):** accept frame **0 ms** of map. Worst map / pick frame **10–13 ms at think 1.2**, **~22–35 ms at
+  think 0.4**, with outliers to ~50–80 ms in some runs. The outliers' frame index varies (8–17), so it looks like Lune GC or machine load.
+  The map is done before the pick time in every run.
+  - **The floor at think 0.4 is the work itself.** ~450 ms of Lune CPU over ~20 frames is ~22 ms a frame at best. To go lower, either the
+    pick waits longer (`Bot.StillpointThinkMin` is a gameplay TUNE, not mine to move) or `pathCoveredByPrepared` gets cheaper (a
+    bit-identical speed-up would be its own task: it is shared with MatchSim's aims and the client map).
+  - **Architect's call:** is the think-0.4 tail acceptable, or should one of those follow?
+- **Rows (`tests/MapPace.spec`, 9):**
+  - budget unit rows (base / even spread / no limit at the last frame or past the deadline);
+  - every frame makes progress;
+  - **source row:** OnFreeze waits a frame before `defendersFromPayload` / `coverage`, paces through `MapPace.tick`, and doesn't use
+    `MapCellsPerFrame`;
+  - fake-clock driver on the real map's shape (918 cheap + 2803 × 0.12 ms):
+    - map alone: think 0.4 / 0.8 / 1.2 → worst 18.0 / 7.9 / 5.0 ms against an even share of 15.7 / 7.5 / 4.9;
+    - map + pick (2033 × 0.035 ms): 21.8 / 9.6 / 6.1 against 18.9 / 9.0 / 5.9;
+    - every unit exactly once, done by the pick time;
+  - old schedule for the record: a ~108 ms chunk, more than 3× the new worst;
+  - too-heavy work finishes at the deadline frame;
+  - light work stays ≤ base;
+  - `botPick` with a yield: called once per open cell at difficulty 1 and 0 times at 0.5, same pos / margin / covered as without.
+  - **Mutations, each caught:** (a) no `task.wait()` before the map → source row; (b) budget always base → 4 rows; (c) average-only cost
+    → 3 rows; (d) no limit → 6 rows; (e) `phase` keeps the map's estimate → pick row (55 ms worst); (f) `botPick` never yields → yield row.
+- **Sim:** MatchSim's Stillpoint pick doesn't run the map (`choosePick` samples cells), and `botPick`'s new parameter is optional. `sim_sweep
+  --matches 8 --seed0 8500 --length set --phases 4 --same` against a clean-HEAD base → **IDENTICAL, 32 sets** (Config hash differs, play doesn't).
+  Default hash unchanged (c53122f6).
+- **Checks:** `lune run tools/check_all` → **PASS all 6** (70 s; 2519 tests = 197 run + 2322 cached; affected full).
+- **Studio (owed, lane A, next PerfProbe session):** Bots6 with Stillpoint `always`. Wanted: the accept frame's `BotService.heartbeat` ms,
+  plus the server **frame duration** (PerfProbe `endFrame` dt, not the heartbeat wrap: the map's resumptions run outside it) over the
+  freeze, against the `[NET] Bot … Stillpoint pick … map x s in N frames` line. Bar: accept frame and the next frame < 12 ms each.
+- **Next (C):** per the 6:05 PM order, wait for A-141's block-out cause table before the T-097 gate re-run on c53122f6; otherwise the next lane-C item.

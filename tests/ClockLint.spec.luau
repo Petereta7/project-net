@@ -115,6 +115,12 @@ local ALLOW: { Allow } = {
 		reason = "during the freeze (real time by design): the pick resend / interval gate, the rejected-cell flash, "
 			.. "and the map build's per-frame ms budget",
 	},
+	{
+		file = "server/Services/BotService.luau",
+		call = "os.clock(",
+		max = 4,
+		reason = "R-182: a bot's Stillpoint map / pick CPU budget per frame (MapPace; server CPU spent, not game time)",
+	},
 }
 
 local CLOCK_CALLS: { { name: string, pattern: string } } = {

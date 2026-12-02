@@ -606,6 +606,9 @@ local Config = {
 		Difficulty = 1, -- T-082 / T-083 TUNE: 0..1; 1 = max (no added error: no timing / aim noise, no added reaction; Stillpoint pick = the max-margin open cell)
 		StillpointThinkMin = 0.4, -- T-082 TUNE, s real time from a bot's freeze to its pick going out (random in min..max)
 		StillpointThinkMax = 1.2, -- T-082 TUNE, s (must stay < Techniques.Stillpoint.FreezeTime - Bot.VirtualLatency, either HumanLimits value)
+		StillpointMapBudget = 0.004, -- R-182, s of server CPU per frame for a bot's Stillpoint map (MapPace; raised only as far as the think deadline needs). Server cost only, no gameplay change: not a TUNE
+		StillpointPickReserve = 0.16, -- R-182: the pick's scoring (botPick, max difficulty) reserved in MapPace up front as this share of the map's cells, until the map is done and the exact open count is known. MapPace prices a unit at the drawn cells' rate (~0.12 ms in Lune), so: tools/stillpoint_bench scene pick 72 ms / 0.12 ms / 3721 cells = 0.16. Server cost only: not a TUNE
+		StillpointMapFrame = 1 / 60, -- R-182, s: the server frame MapPace counts the frames left to the think deadline in
 		StillpointPickTie = 0.05, -- T-083 TUNE, s: at max difficulty the Stillpoint pick is drawn (seeded) among the open cells within this of the best intercept margin
 		StillpointRedChance = 0.7, -- T-082 TUNE: below max difficulty, a random open cell this often, else a covered one
 		-- T-083 team AI. Difficulty 1 = max: no added reaction delay, no timing / aim noise (never bigger hitboxes or

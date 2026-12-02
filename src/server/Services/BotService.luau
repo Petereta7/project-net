@@ -126,6 +126,7 @@ local BotViewOf = require(ReplicatedStorage.Shared.BotViewOf)
 local MissTracker = require(ReplicatedStorage.Shared.MissTracker)
 local Net = require(ReplicatedStorage.Shared.Net)
 local StillpointMath = require(ReplicatedStorage.Shared.StillpointMath)
+local MapPace = require(ReplicatedStorage.Shared.MapPace)
 local MatchFlow = require(ReplicatedStorage.Shared.MatchFlow)
 local PracticeMath = require(ReplicatedStorage.Shared.PracticeMath)
 local RoleRules = require(ReplicatedStorage.Shared.RoleRules)
@@ -2968,6 +2969,11 @@ function BotService:OnFreeze(payload: Types.FreezePayload)
 	local think = BotBrain.range(rng, Tune.get("Bot.StillpointThinkMin"), Tune.get("Bot.StillpointThinkMax"))
 	local side = payload.side or body.side
 	task.spawn(function()
+		-- R-182: nothing of the map in the accept Heartbeat (the freeze holds the ball; the pick waits for `think`)
+		task.wait()
+		if not GameClock.isFrozen() or not table.find(bodies, body) then
+			return
+		end
 		local g = Workspace.Gravity
 		local cut = Tune.get("Jump.FloatGravityCut")
 		local w = JumpMath.windowFromTime(Tune.get("Jump.FloatTime"), g, cut)
@@ -2977,27 +2983,73 @@ function BotService:OnFreeze(payload: Types.FreezePayload)
 			payload.gameT or now(),
 			{ g = g, w = w, c = cut }
 		)
-		local cells = StillpointMath.coverage(
+		local cellSize = Tune.get("Techniques.Stillpoint.CellSize")
+		-- R-182: the map and the pick's scoring run at most Bot.StillpointMapBudget of CPU a frame, raised only as far
+		-- as finishing one frame before the pick time (started + think) needs (MapPace). The pick's work is reserved
+		-- up front (Bot.StillpointPickReserve of the map) and set exactly once the map is done. A freeze that ends (or a bot
+		-- that leaves) mid-way stops the work.
+		local mapCells = #StillpointMath.cellCentres(side, cellSize)
+		local pace = MapPace.new(
+			math.ceil(mapCells * (1 + Config.Bot.StillpointPickReserve)),
+			Config.Bot.StillpointMapBudget,
+			Config.Bot.StillpointMapFrame,
+			started + think - Config.Bot.StillpointMapFrame
+		)
+		MapPace.resume(pace, os.clock(), GameClock.realNow())
+		local stopped = {} -- the pcall's error value when the freeze ended / the bot left mid-way
+		local function paced()
+			if not MapPace.tick(pace, os.clock()) then
+				return
+			end
+			task.wait()
+			if not GameClock.isFrozen() or not table.find(bodies, body) then
+				error(stopped, 0)
+			end
+			MapPace.resume(pace, os.clock(), GameClock.realNow())
+		end
+		local ok, result = pcall(
+			StillpointMath.coverage,
 			payload.contactPos,
 			side,
 			payload.power or 1,
 			defs,
-			Tune.get("Techniques.Stillpoint.CellSize"),
-			Config.Techniques.Stillpoint.MapCellsPerFrame,
-			function()
-				task.wait()
-			end
+			cellSize,
+			1,
+			paced
 		)
+		if not ok then
+			if result == stopped then
+				return -- the freeze ended (timeout / mode change) or the bot is gone
+			end
+			error(result, 0)
+		end
+		local cells = result :: { StillpointMath.Cell }
 		local mapTime = GameClock.realNow() - started
-		local pick = StillpointMath.botPick(cells, defs, levelOf(body.team), function(): number
-			return BotBrain.next(rng)
-		end, Config.Bot.StillpointRedChance)
 		local open = 0
 		for _, c in cells do
 			if not c.covered then
 				open += 1
 			end
 		end
+		MapPace.phase(pace, open, os.clock())
+		local okPick, picked = pcall(
+			StillpointMath.botPick,
+			cells,
+			defs,
+			levelOf(body.team),
+			function(): number
+				return BotBrain.next(rng)
+			end,
+			Config.Bot.StillpointRedChance,
+			paced
+		)
+		if not okPick then
+			if picked == stopped then
+				return
+			end
+			error(picked, 0)
+		end
+		local pick = picked :: StillpointMath.BotPick?
 		local waitFor = started + think - GameClock.realNow()
 		if waitFor > 0 then
 			task.wait(waitFor)
@@ -3014,7 +3066,7 @@ function BotService:OnFreeze(payload: Types.FreezePayload)
 		bump("stillpointPicks")
 		print(
 			string.format(
-				"[NET] Bot %s Stillpoint pick (%.2f, %.2f) %s margin %.2f (%d open / %d covered, %d defenders, think %.2f s, map %.3f s)",
+				"[NET] Bot %s Stillpoint pick (%.2f, %.2f) %s margin %.2f (%d open / %d covered, %d defenders, think %.2f s, map %.3f s in %d frames)",
 				body.bot.Name,
 				p.pos.X,
 				p.pos.Z,
@@ -3024,7 +3076,8 @@ function BotService:OnFreeze(payload: Types.FreezePayload)
 				#cells - open,
 				#defs,
 				think,
-				mapTime
+				mapTime,
+				pace.frames
 			)
 		)
 		sendReal(body, { kind = "pick", target = p.pos })

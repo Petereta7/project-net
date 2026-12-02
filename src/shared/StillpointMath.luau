@@ -767,7 +767,8 @@ end
 --     distance: the first best in map order. A map with no open cell gives the first covered one.
 --   lower: an open cell at random with probability `redChance`, else a covered one at random (T-081's 70 / 30); when
 --     one colour is empty the other is used.
--- `rand()` returns [0, 1). nil when the map is empty.
+-- `rand()` returns [0, 1). nil when the map is empty. `yield` (R-182, optional) runs before each open cell's score at
+-- difficulty >= 1 (the heavy loop: ~0.035 ms a cell, ~70 ms a map); it changes nothing in the result.
 export type BotPick = { pos: Vector3, covered: boolean, margin: number, byTime: boolean? }
 
 -- The defenders' read delay: the on-file human reaction (the Reaction in Config.Bot.HumanLimitValues; a test keeps them equal).
@@ -820,7 +821,8 @@ function StillpointMath.botPick(
 	defenders: { Defender },
 	difficulty: number,
 	rand: () -> number,
-	redChance: number
+	redChance: number,
+	yield: (() -> ())? -- R-182: called before each open cell is scored at max difficulty (the server paces it; no rand draw there)
 ): BotPick?
 	local open: { Cell }, covered: { Cell } = {}, {}
 	for _, c in cells do
@@ -850,6 +852,9 @@ function StillpointMath.botPick(
 		local scored: { BotPick } = {}
 		local top: BotPick? = nil
 		for _, c in open do
+			if yield then
+				yield()
+			end
 			local r = result(c)
 			table.insert(scored, r)
 			if top == nil or r.margin > (top :: BotPick).margin then
