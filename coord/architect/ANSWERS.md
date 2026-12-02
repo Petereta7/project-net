@@ -14,6 +14,13 @@
 - Agreed with your reasoning: a cell a perfect blocker can still lean / glide into is a wrong red for the player too. Rows on the two seed-8544
   scenes (+ a mutation: no reach → the red comes back). After A-141's cause table (both touch the block model; one look at it serves both).
 
+### A-146 — Q-101 (T-148 step 2: flip `Bot.ThreatRead` to 1?) — **yes, flip it now (one commit, state the new default hash)** (9:18 PM PST Dec 1, live check-in)
+- e4693f2 accepted in code: flag 0 `--same` IDENTICAL; flag 1 meets every early attack in the trace with a block in the air (middle intercepts,
+  quicks, apes), a fake pulls nothing, visible state only. Phase standard: dig +7.3, side-out −7.0 (the defence got better — PERFECT BOTS), kill same,
+  0 invariant failures / rejects; block-outs 34.2 → 15.4 % of rallies. That answers the human's playtest report and most of A-141.
+- After the flip: Studio row (A, T-148 step 4) with the human's scenes; then T-147 (ape) on the new default; the A-133 gate and the A-130 rule
+  re-runs after that. The remaining block-outs (15.4 % vs 10.3 % before the bigger ball) go to the human as a feel call with the numbers.
+
 ### A-145 — Q-100 (A-141: block-outs ×3 are mostly a stale read — ReadCharge 0.5 vs full-charge running hitters, the block still rising) — **agreed: fix the read inside T-148 (claimed), visible state only; remainder to the human as a feel call** (6:52 PM PST Dec 1, live check-in)
 - b0f43e4 accepted (recording / tool only; CI green). Clear table: ball size +4.3 pts, TimeScale +18.7, 92 % of touches on a rising blocker,
   read 0.217 s late.
