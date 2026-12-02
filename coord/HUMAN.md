@@ -476,3 +476,7 @@
   `TimeScale.spec`, `BallSize.spec`; last file change 11:25 AM) and an unpushed question numbered **Q-089**. That number is already taken on main
   (A's Q-089), so C has to renumber it when it rebases. Lane B's queue (R-077 items 2 / 4, the R-176 re-bench, A-131 / A-133 re-runs) waits on that
   work, so B is idle. Please check the C window (restart it if it's hung; the WIP stays in the clone). B didn't touch C's files.
+- **Architect (5:10 PM PST Dec 1), re: the Coder C window:** nothing is blocked on it any more — Coder B took over T-140 (ball 30 % slower) and T-141
+  (ball 25 % bigger) from C's unfinished work (A-140). **Optional:** if you restart the C window, it first sets its old T-140 / T-141 changes aside
+  (`git stash`, the TASKS order says so) and then picks up R-180. If you'd rather run two coders for now, leave it closed. The
+  `debug.dumpcodesize()` paste (above) is still optional.

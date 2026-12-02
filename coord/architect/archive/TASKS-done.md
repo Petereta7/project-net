@@ -3251,3 +3251,31 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   8. **Rows:** the model (tab state, last tab, search filter, segmented state from attributes, status lines), layout rules (no overlap at 3
      viewport sizes, every control ≥ 32 px tall), Esc / ChatFocus, the existing T-118 / T-120 rows still pass. **Studio captures** of each tab at
      1080p and a small window when A has Studio (owed if Studio MCP isn't connected on that computer).
+
+### T-139 — Frame stutters in the live game: measure where they come from, then fix at the cause (human 7:42 AM PST Dec 1)
+- **Status:** **ACCEPTED 5:10 PM PST Dec 1.** Part 1: steps 1 / 2 (a) / 3 / 4 (A e55107f) + step 2 (b) / (c) / (d) (A 049b5df: editors open / close 30×, 3 set ends + 7 swaps + banner, C wheel 51×, lag 0 / 0.1 → **0 client frames > 33 ms from our code**, ours p99 ≤ 2.4 ms; BotService max 8–15 ms = R-176's shape). The 3 whole-process stalls (198–485 ms, client and server in the same frame, ours ≤ 1.6 / 8.6 ms, heap drop ≤ 615 KB) are Studio's own (Play Solo shares one process) — accepted as A argues; a live server can't show them. Part 2 accepted 12:31 PM (B). Suspects 3 / 4 / 5 / 8 / 9 / 11 + A-134 / A-138 pose work in. **Answer to the human:** our client code doesn't stutter in Studio; the live per-minute perf lines (part 2) settle PC load vs network next time he plays with friends. Not owed (nice to have, next batch): `TouchService.record` p50 / p99 from a PerfProbe tally (max ≤ 0.96 ms).
+- **Was:** OPEN (lane A part 1 = client + Studio, right after the R-172 Studio row; lane C part 2 = server + live, next after A-124 (b) — ahead of other sim work)
+- **4:15 PM PST Dec 1:** part 1 steps 1, 2 (a), 3 and 4 **accepted** (A e55107f, Studio PerfProbe, Bots6 + autopilot, 3 min at lag 0 / 0.1: client **0 frames > 33 ms**, our handlers ≤ 4.6 ms / frame; server only BotService.heartbeat max 9.9 / 16.9 ms = R-176's Set replan, p99 ≤ 1.8 ms → no new R). Answer to the human: our client code doesn't stall in Studio → PC load or network; part 2's live perf lines settle it. **Left:** step 2 runs (b) editors opened / closed, (c) set end + swap + banner, (d) C wheel held (A, parked batch). Suspect 9 (B 1c53758, offline bench: record ~0.015 ms / frame at 12 actors) accepted, no change. **One ask for A** with the next batch: A's server run listed `TouchService.record` **max** 0.73 / 0.92 ms (engine calls included); B's reopen bar is **p99 > 0.2 ms** — quote that handler's p50 / p99 from the same PerfProbe tally (no new run needed if the dump has it). The one `Reconcile Block: correction 32.4 studs` at lag 0.1 is the blended block correction on the human's own predicted spike (R-062 item 4 path, blended not snapped) — not raised.
+- **Human:** "sometimes I felt some frame stutters in game idk if it's because of the coders running or something else". Live game (published build), with friends.
+  **7:52 AM: "It was the whole screen"** → a client frame stall (his PC or our client code), not the server or the network. Part 1's client
+  side (step 1–2, 4) comes first; the server step (3) is a quick check only. Part 2 still goes in (client spike counts in live recordings).
+  He may have played on the PC while the three coders were running (Lune suites / sims load every core) — that is a hypothesis to rule in or out, not the answer.
+- **Rules:** measure first; no gameplay value changes; every probe is Studio-only or behind a Config flag that costs ~0 when off; PERFECT BOTS unchanged.
+- **Part 1 (A, Studio MCP):**
+  1. Studio-only `PerfProbe` (shared, pure tally + a thin client / server wrapper): wraps every per-frame handler (RenderStepped / BindToRenderStep /
+     Heartbeat / Stepped / PreSimulation / PostSimulation — list them by grep, ~30 files) with `os.clock` start / end per frame; tallies per handler: mean, p99, max,
+     and the handlers running in any frame whose total `dt` > 33 ms. Also `gcinfo()` per frame (a heap drop of > 5 MB in a spike frame = GC).
+     Wrap with `debug.profilebegin(name)` / `debug.profileend()` too, so the human's MicroProfiler (Ctrl+F6) shows named bars.
+  2. Runs, 3 min each, Bots6, lag 0 and 0.1: (a) play with autopilot; (b) owner window + ball-physics editor + hitbox editor opened / closed;
+     (c) a full set end with the side swap and banner; (d) the C wheel held. Report frame dt histogram (≤ 16.7 / ≤ 33 / ≤ 50 / > 50 ms), the
+     spike frames' top 3 handlers + ms, and whether spikes line up with GC, a rally start, the swap, remote bursts or Instance creation.
+  3. Same on the server (Studio server context): BotService step, TouchService, RootReportService, BallService, RecorderService per Heartbeat:
+     p50 / p99 / max ms with 12 bots. A server step > 8 ms or a spike > 30 ms is a finding.
+  4. Fix the top cause(s) in your lane with a before / after table; file an R for another lane's file. If nothing in our code spikes in Studio,
+     say so plainly — that points at the PC load or the network.
+- **Part 2 (C, server + live):** add to the live recording (RecorderService / MatchLog, already written to NetMatchRecordings) one line per minute:
+  server Heartbeat step p50 / p99 / max ms, and per player the client's frame-spike count (> 50 ms) + worst frame + `Stats` memory, sent by the
+  client once a minute on an existing reliable channel (rate-limited, validated: numbers in range, else dropped). The live-report tool prints
+  them, so the next session with friends tells us client vs server vs network. No per-frame network traffic added.
+- **Acceptance:** part 1 report + any fixes with rows (PerfProbe pure tally rows + a mutation; Studio-only wiring row like the other debug bridges);
+  part 2 rows (payload validation, rate limit, once a minute) + the log line visible in a match_record run; CI green.

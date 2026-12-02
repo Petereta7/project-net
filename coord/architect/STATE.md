@@ -1,15 +1,31 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 5e75ee5 (scheduled run 4:15 PM PST Dec 1)
+- **Last reviewed commit:** f7a1c8d (scheduled run 5:10 PM PST Dec 1)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-146
-- **Next review ID:** R-180
-- **Next answer ID:** A-140
+- **Next review ID:** R-182
+- **Next answer ID:** A-141
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 5:10 PM PST Dec 1 scheduled run: reviewed 5e75ee5..f7a1c8d — coord / Studio reports only (A 049b5df T-139 step 2 (b)–(d), A 2ab44e2 R-175 row,
+  B f9e009c HUMAN.md + 7205a6c Q-095, claims). No src / tests change; CI green on 79e278a still covers main.
+  - Clone was detached + shallow with stale main 920b6e0 again: `fetch --unshallow` + `merge --ff-only origin/main` worked (no `add_repo` tool in
+    this session; the repo was already cloned).
+  - **T-139 ACCEPTED** + archived (stalls 198–485 ms are Studio-process: client + server same frame, ours ≤ 1.6 / 8.6 ms). **R-175 CLOSED** + archived.
+  - **New R-180 minor** (HistoryStamp.prePlacement: placements < RootTrustDistance → stale reports go to `plausible` from the seeded placed root →
+    `implausible` counted; fix = nearer-spot rule `dOld ≤ trust and dOld < dRoot`). **New R-181 minor** (debug setscore mid-serve: refuse).
+  - **A-140** (Q-095): B owns T-140 + T-141 from C's WIP. **My T-141 spec was wrong:** Set / Spike sweeps test the ball centre (no radius) →
+    binding: `Ball.TouchRefDiameter` 1.5, Set / Spike inflate by `max(0, (Diameter − ref) / 2) + tolerance` (bit-identical at 1.5). Check B's T-141
+    commit does this for client predictors / bot reach caps / HitboxVisualizer too.
+  - **Spot-check ActionController** (R-168 foot-fault prediction 3e22fac, classes C / D / K / L): predictServeFault gated on our toss (toucher =
+    us, not practice) + toss kind; fault drop is kind Toss / no toucher (second press can't serve it); server echoes requestTime so accept / refuse
+    both reconcile; drop nil past landing = no pending; lastGroundedX reset in DropAll; stamina skipped on fault like the server. Nit, not raised:
+    at the baseline boundary the client judges root X now, the server the rewound history X → a wrong "Foot fault" toast is possible within one
+    frame's movement (ball still reconciles). No new R. **Next spot-check: CharacterController**, then BodyAnimator.
+  - HUMAN.md: appended "C window optional now" (B took T-140 / T-141). 19 OPEN tasks; none added.
 - 4:15 PM PST Dec 1 scheduled run: reviewed f965b19..5e75ee5 — A e55107f (T-139 step 2 (a) + 3 Studio PerfProbe), B 1c53758 (T-139 suspect 9
   offline bench, tools only), A 79e278a (R-179), + claims. **CI green on 79e278a** (1c53758's own run cancelled by it).
   - Clone was detached + shallow with stale main 920b6e0 again: `fetch --unshallow` + `checkout -B main origin/main` worked.

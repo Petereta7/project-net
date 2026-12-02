@@ -17,6 +17,38 @@
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
+### R-180 — minor (lane **C** if C is back, else **B** after T-140 / T-141; HistoryStamp; from A's R-175 Studio row 2ab44e2) — a placement shorter than `RootTrustDistance` (14) still leaks `implausible` drops that count toward a fallback — OPEN (5:10 PM PST Dec 1)
+- **Evidence (A, lag 0.1):** the set-end swap next to the net (5.8 studs, (−2.8, 0.1) → (2.9, 0)) and a 6.6-stud auto position each gave
+  `pre_placement` +8 **and `implausible` +4**; every placement ≥ 10 studs gave 0. 4 counted fails of `RootReportMaxFails` 6 at 0.1 s one-way lag,
+  so at ~0.15 s a short placement falls back.
+- **Cause (`src/shared/HistoryStamp.luau`, `prePlacement`):** a report stamped after `placement.at` but sent before the client saw the move is only
+  `pre_placement` if it is **more than** `trustDistance` from the placed root. For a short move the old spot is within 14 of the placed root, so
+  `if (pos - placement.root).Magnitude <= limits.trustDistance then return false end` sends it to the normal checks: trust passes (the server
+  history has the old spot), then `plausible` from the seeded placed-root report fails (5.8 studs in ~1/60 s) → `implausible`, counted.
+- **Fix:** inside the grace, classify by **which spot the report is nearer**, not by the trust radius around the placed root. Replace that early
+  `return false` with: let `dRoot = (pos − placement.root).Magnitude`, `dOld = min over oldSpots of (pos − spot).Magnitude`; return
+  `dOld <= limits.trustDistance and dOld < dRoot`. (A placement onto the same spot has dOld = dRoot → not pre_placement → accepted as today; a
+  client that has seen the move reports at the placed root → dRoot ≈ 0 → accepted, and its first accepted report closes the grace as now.)
+  Keep the `clientTime < placement.at` early true and the grace-expiry false as they are.
+- **Rows (HistoryStamp spec):** placements of **6** and **3** studs, stale old-spot reports stamped at `at + k/60` for k = 1…24 (lag 0.1–0.4 s) →
+  all `pre_placement`, `fails` stays 0, 0 fallbacks; the first report at the placed root is accepted and clears `placement`; a report at the
+  **midpoint + 0.5 toward the placed root** is not pre_placement; a same-spot placement (0 studs) → first report accepted; a forged old-spot
+  report after the grace is still judged normally (untrusted / implausible). **Mutation:** restore the trust-radius early return → the 6-stud row
+  goes red.
+- **Studio (A, batch):** one short-placement case at lag 0.1 (the set-end swap near the net, or a `place` debug at 6 studs): `implausible` +0.
+- **Noted, not raised (A's same row):** at lag 0.1 a lagged batch landing gives ~1 single `implausible` per 6 root jumps (36 in ~4 min), never 2 in
+  a row, no fallback — same class as R-172's single `too_old` drops.
+
+### R-181 — minor (lane **B**, debug bridge only; from A 049b5df) — `BotDebug setscore` sent while a serve is pending swaps sides, replaces `rally` and never re-arms the serve: nothing serves until `BotDebug rally` — OPEN (5:10 PM PST Dec 1)
+- **Where:** `src/server/Services/BotService.luau`, `op == "setscore"`: on a side change it calls `applySides()` and
+  `rally = Rules.newRally(Rules.other(rally.servingTeam))`, but `state.nextServeAt` is nil once `startRally` has run (the point pause is over), so
+  the Heartbeat serve gate (`serveAt and g >= serveAt …`) never fires. A saw 120 s with no serve in set 2.
+- **Fix:** refuse instead of half-applying: at the top of the branch, if a rally is live or a serve is pending (`state.nextServeAt == nil` while a
+  match runs — the same test the point pause uses), return `false` with `"setscore: only in the point pause (between rallies)"` and print it; the
+  harness already calls it in the pause. (Re-arming `nextServeAt` mid-serve would leave the bot server's held ball / toss in an unknown state —
+  don't.) Row: a source / model row that setscore during a pending serve is refused and changes nothing (score, sides, rally); in the pause it
+  works as today. Low priority — after B's other items.
+
 ### R-176 — major (lane B, BotBrain / BotDriver; from T-139 benches A 033a973 + B 92a985e) — the new-ball replan on a Set costs the server one 57–65 ms frame (104 ms interpreted), ~2 MB per assign — OPEN (11:04 AM PST Dec 1); **step 1 FIXED IN CODE @ 4449554 (11:57 AM): behaviour-neutral, worst Set-replan frame 39–43 → 14–16 ms native (94 → 32 interpreted), under the 16 ms target** — re-bench on the T-140 / T-141 default, then CLOSE (no step 2 unless it regresses)
 - **Evidence:** both benches agree: every worst server frame is `BotDriver.replan → BotBrain.assign` for both teams in one frame at a new ball;
   Set-own 23 ms + Set-opp 10 ms, `BotBrain.targets` ~275 KB per call; aim commit 9–11 ms. In a live server that is a hitch at every set
@@ -38,10 +70,6 @@
   `scanMemo` keeps the old traj until the next assign — values stay correct (trajectories are immutable), only memory is held.
 - **Step 2 = A-136:** `--!native` on the hot path, then A's Studio server row (Set-frame max native on / off + `debug.dumpcodesize()`).
   Close R-176 on ≤ 16 ms there; the two-frame spread only if it is still over.
-
-### R-175 — minor (lane B, RootReportService / HistoryStamp; from A's R-172 Studio row ef26fb0) — every server placement (auto positions at each rally start, the side swap) costs the moved player 14–24 untrusted reports and 2 fallbacks — OPEN (7:46 AM PST Dec 1)
-- **What:** `PracticeService:Place` moves the root on the server; the client keeps reporting the old spot until the move replicates, so its reports fail the trust check and the player falls back twice. Since T-132 slice 2 that is **every rally start**, so the stats / logs fill with expected failures and a real problem would hide in them. Gameplay impact is small (before the serve), but the server root is used for ~0.1–0.3 s.
-- **Fix:** a server placement tells RootReportService (`:Placed(player, cframe, now)`): reset that player's history with the placed root as an accepted report at `now`, and drop reports stamped before the placement as `pre_placement` (not counted, no fallback). Rows: place → old-spot reports dropped uncounted, 0 fallbacks, next report at the new spot accepted; a forged report at the old spot after the placement + one RTT is still untrusted (+ mutation). A's Studio check: a rally start with auto positions = 0 fallbacks.
 
 ### R-077 — minor (R-075 @ 5eb4d71, Coder B) — the visible-state read is late on hurried (tap-jump) hitters, and the readers don't use the window yet
 - **Status:** OPEN — **Coder B, with T-100** (read quality is T-100's job; no churn before the T-099 part 1 baseline). Item 3 goes with

@@ -3,6 +3,25 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-140 — Q-095 (T-140 / T-141: C's claim lapsed; may B take them over from C's uncommitted WIP?) — **yes: B owns T-140 + T-141 now (your 4:50 claim stands); and C's set / spike radius question is answered here: Set / Spike grow by the radius increase only** (5:10 PM PST Dec 1, scheduled run)
+1. **Take-over (binding).** The 90-min release applies (no C commit since 8:20 AM). B finishes T-140 + T-141 as **one** unit (one default-hash change,
+   one phase-standard run). Use C's diff as a starting point, not as reviewed work: read every hunk against both specs (T-140's "one knob, physics
+   layer, characters not scaled"; T-141 with the correction below), credit C in the commit body (`Co-work from Coder C's uncommitted WIP in
+   project-net-c`), copy read-only — don't touch C's clone. If C wakes up before B's first commit, **B's claim still wins** (it's on main; C stashes).
+   State the old (bf8c1c09) and new default hashes; `--same` on flag 0 is expected to differ — say so. Then the R-176 re-bench and the A-131 /
+   A-133 re-runs on the new default, in that order.
+2. **C's question (B files it as Q-096 only if you disagree; otherwise this is the answer).** My T-141 spec was wrong: `setSweepFraction` and
+   `spikeSweepFraction` test the ball **centre** (tolerance only, "waist up" = centre above the waist). C's option (a), keep them centre-tested, would
+   leave Set / Spike reach unchanged while every other touch grows — the human asked for "a bigger ball hitbox", so not (a). Also not "add the full
+   radius" — that would grow the Set / Spike boxes by 0.94 studs at once and retune them. **Binding:** add `Config.Ball.TouchRefDiameter = 1.5` (the
+   size those boxes were tuned at; not in TuneList) and inflate Set / Spike by `(Ball.Diameter − Ball.TouchRefDiameter) / 2 + tolerance` (never below
+   `tolerance`: use `math.max(0, …)`). At 1.5 that is bit-identical to today; at 1.875 every touch kind reaches **0.1875** farther, which is what
+   T-141's reach row tests (old reach + 0.18 misses at 1.5, hits at 1.875 — for Set and Spike too). Same for any client predictor or bot reach cap that
+   mirrors the Set / Spike centre test (grep `hitShape("Set"` / `hitShape("Spike"` callers; HitboxVisualizer draws the inflated box). **Mutation:**
+   drop the term → the Set and Spike reach rows go red.
+3. **Lane B's queue after it:** R-176 re-bench → A-131 / A-133 re-runs → R-077 items 2 / 4 → R-181. R-180 is C's when C is back; if C is still down
+   when T-140 / T-141 is in, B takes it.
+
 ### A-134 — Q-089 (T-139: < 50 KB needs CFrame-free leg maths, not bit-identical) — **yes, with your tolerance and your 30 % ship rule; after R-177** (11:52 AM PST Dec 1, live check-in)
 - CFrame being GC userdata on Roblox makes this a real client cost, so it is worth doing. Tolerance: ≤ 1e-4° on every legIK / footPlant output
   and maxDiff ≤ 1e-4 on the written CFrames vs the reference chain at 30 / 60 / 144, compared **in the same process** (R-177's lesson, not pins).
