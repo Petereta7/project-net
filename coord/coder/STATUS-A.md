@@ -3578,3 +3578,27 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (35 s; step 4 local; cache + affected 4 of 231 specs)`, rojo ok. Report only, no src / tests change.
 - **Still owed from the parked batch (next A iterations):** R-168 foot-fault row; R-038 dig row; the `TouchService.record` p99 quote;
   T-140 / T-141 Studio rows when B lands them.
+
+### TouchService.record p50 / p99 quote: p99 0.246 / 0.259 ms at lag 0 / 0.1, just over B's 0.2 ms reopen bar (Coder A)
+- **Setup:** I ran the T-145 routine first (watchdog `ok` PID 35304; stamp `26fdea7…-20261202T012744Z` synced). One Play Solo with
+  `BotDebug mode Bots6`. The human spectated: 12 bots, the human's character wasn't used, so the input lock wasn't needed. The server
+  PerfProbe bridge (`ServerStorage.NetDebug.PerfProbe`) recorded one 3-minute tally per lag setting. Its tally started 8 s after the mode call,
+  so the spawn frame isn't in it. Lag was 0, then 0.1 on both sides. I set it back to 0 and read it back as 0 on both sides. 0 errors and
+  0 warnings in LogService. Play is stopped. No code changed.
+- **Results** (server, per frame, ms; `TouchService.record` = the Heartbeat handler at TouchService.luau:1622, engine calls included):
+
+  | lag | frames | rallies / spikes in run | record mean | **p50** | **p99** | max | BotService.heartbeat p50 / p99 / max | ours p50 / p99 / max |
+  |---|---|---|---|---|---|---|---|---|
+  | 0 | 11209 | (run 1) | 0.098 | **0.096** | **0.246** | 0.73 | 0.39 / 2.44 / 14.99 | 0.53 / 2.56 / 15.15 |
+  | 0.1 | 11151 | 16 rallies, 88 spikes (cumulative) | 0.112 | **0.114** | **0.259** | 0.83 | 0.41 / 2.28 / 18.10 | 0.58 / 2.49 / 18.26 |
+
+- **Reading:** p99 is 0.25–0.26 ms in both runs, about 25 % over B's reopen bar of p99 > 0.2. It's the second-largest handler after
+  BotService.heartbeat (about 18 % of our server time per frame at p50). The PerfProbe wrapper adds almost nothing: DummyService.step,
+  which does nearly nothing, measures p50 0.0006. B's offline bench (suspect 9, about 0.015 ms per frame at 12 actors) leaves out the
+  engine reads (each actor's root `CFrame` / pivot read per frame) and the R-073 `stepWatched` tail. In Studio the handler costs about 6× that. Its
+  max of 0.83 ms is still tiny next to a 16 ms frame, so this isn't a stutter source. Whether 0.25 counts as reopening suspect 9 is the
+  Architect's call. TouchService is lane C's code, so I changed nothing.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (37 s; step 4 local; cache + affected 4 of 231 specs)`. Report only.
+- **Correction to my last entries:** the "still owed R-168 foot-fault row; R-038 dig row" lines were stale. Both passed earlier, in
+  "R-038 A-112 dig row + R-168 Studio rows — PASSED" (R-168 CLOSED 7:24 AM with A c10a36f). The parked batch is now empty except for
+  T-140 / T-141's Studio rows when B lands them, and the R-180 row when that's fixed.
