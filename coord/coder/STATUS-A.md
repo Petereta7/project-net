@@ -3657,3 +3657,74 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   - **Console:** 0 errors. The two `press dropped: … by locked` lines are real key presses that the lock swallowed, as designed.
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (167 s; step 4 local; cache + affected 29 of 231 specs)` (test_all 2450: 689 run + 1761 cached), rojo ok. `lune run tests/run HistoryStamp` → 34 passed.
 - **Next for A:** T-140 / T-141's Studio rows when B lands them; otherwise the lane is empty.
+
+### T-140 + T-141 Studio rows + R-176 Studio row on c53122f6 — all pass: edge touches past the old reach register for Receive / Set / Spike, flights take 1/0.7 as long with the same landings, ball / shadow 1.875 / 2.25, Set-replan window max 8.28 ms native (Coder A)
+- **Setup:** T-145 routine first (watchdog `ok` PID 35304; stamp `dc9dba9…-20261202T015712Z` synced on the first read; the synced Config
+  source shows `TimeScale = 0.7`, `Diameter = 1.875`). One Play Solo session. Bots1 spectate (both bots passive, autoserve off, Stillpoint
+  never) for the touch rows; the human's character only for the Receive rows, with the **input lock ON** (read back true) and the root
+  anchored. Then Bots6 spectate (Stillpoint auto) for the rally and R-176. Lag 0 throughout. No code changed.
+- **T-141 edge rows (forced touches through the server's own handler):** the ball is launched at rest (`BallDebugLaunch`, v0 0) at the
+  hitbox centre's height, offset sideways by d along `facing × up`, and the touch is sent for the next frame (bots: `BotDebug touch`; the
+  human: `TouchDebugRequest` with the anchored root and a `bumpStance = true` ActionState). The reach boundary was bisected with the live
+  `TouchMath.hitShape` + inflate (server `Net.HitTolerance` 1.0 included); "old" = that minus 0.1875.
+
+  | kind (who) | old reach | new reach | old − 0.5 | **old + 0.09** | **old + 0.18** | new + 0.1 |
+  |---|---|---|---|---|---|---|
+  | Receive (human) | 6.350 | 6.5375 | ok | **ok** | **ok** | `out_of_range` |
+  | Set (Bot1) | 3.300 | 3.4875 | ok | **ok** | **ok** (and −3.48 on the other side: ok) | `out_of_range` |
+  | Spike (Bot1, airborne near the apex, root y 15.99) | 6.000 | 6.1875 | ok | **ok** | **ok** | `out_of_range` |
+
+  Every row that would miss at 1.5 now hits, and 0.1 past the new reach still misses. Every landing logs y **0.94 (= the new radius
+  0.9375)**. (A bot can't hold the bump stance from a debug op, `not_in_stance`, so the Receive row used the human.)
+- **T-140 same paths, 1/0.7 the time (the same forced touches at `Ball.TimeScale` 1.0 vs 0.7 via TuneDebug, twice each, then reset):**
+
+  | kind | s 1.0 flight | s 0.7 flight | ratio | landing 1.0 → 0.7 |
+  |---|---|---|---|---|
+  | Receive (human) | 1.342 s | 1.917 s | 1.428 | (11.00, 52.90) → same |
+  | Set (human, `travel` 1.100 → 1.571) | 1.455 s | 2.079 s | 1.429 | (−36.43, 0.00) → (−36.42, 0.00) (contact y 4.64 vs 4.65) |
+  | Spike (Bot1, aimat (−20, 10), charge 1) | 0.281 s | 0.402 s | 1.431 (frame-rounded) | (−20.00, 10.00) → same |
+
+  The DebugLaunch lines show the physics knob: g 84.0 → 41.2 (× 0.49), drag 0.20 → 0.14 (× 0.7); spike speed 140 → 98 (× 0.7).
+- **T-140 ball-physics editor readout** (client `BallPhysicsDebug` `flight`, default aim per mode, TimeScale 0.7 → server override 1 → reset):
+  Receive **1.92 s** / 1.34 s, Set **2.14** / 1.50, Spike **0.56** / 0.39 (× 1.43 each). Landing spots identical (−10.40 / 36.08 / 43.03 from
+  the centre line), studs/s readout 42 / 39 / 98 vs 60 / 56 / 140. The server override reached the client's Tune (read back 1, then 0.7
+  after the reset). Editor closed.
+- **T-140 / T-141 in a live Bots6 rally (3 min at 0.7):** serve toss v0 (−0.343, 17.709, −1.944) = the old toss (0.49, 25.3, 2.78) × 0.7;
+  the bot floater serve contacts 0.856 s after the toss and flies 1.436 s; sets travel 1.571 s; spikes 98 studs/s (0.27–0.93 s flights).
+  6 rallies, 34 sets / 34 spikes / 18 receives / 16 dives / 3 blocks, 10 Stillpoint picks. Drawn sizes on the client (sampled every frame
+  for 8 s): `Ball` 1.875 cube-size sphere, `BallShadow` 2.25 at the floor (B's 1.8 × 1.25), the HitboxVisualizer ball sphere reads
+  `Diameter / 2`. The landing marker didn't draw (the `LandingMarker` setting is off by default), so its size (`Diameter × 1.5` = 2.81 in
+  code) is unread.
+- **Screenshots: none.** `screen_capture` returned only the UI over a black viewport in this Play session (twice, with and without a camera
+  position), so the "looks 30 % slower / 25 % bigger" visual is covered by the numbers above, not an image. If the Architect wants a capture,
+  it goes into the next session.
+- **R-176 row on c53122f6 (Q-098's proposal):** same harness as my dba6023 row (server PerfProbe `summary` + fresh `start` at every
+  PreSimulation = one frame's `BotService.heartbeat` max; frames tagged with the `BotDebug stats` counters that moved; window = the tagged
+  frame + 2). Native on (as committed). 10 750 frames (3 min):
+
+  | window | n | p50 | p90 | **max** (ms) | old default (dba6023, run 3) |
+  |---|---|---|---|---|---|
+  | **Set (new-ball replan)** | 34 | 5.40 | 6.88 | **8.28** | 4.42 / – / 8.48 |
+  | Spike | 34 | 5.42 | 8.88 | 10.73 | 3.41 / 7.64 |
+  | Receive / Dive / Block / Serve | 18 / 16 / 3 / 6 | ≤ 1.43 | | ≤ 2.73 | ≤ 3.8 |
+  | aim commit | 34 | 2.30 | 6.94 | 10.33 | 2.04 / 7.64 |
+  | Stillpoint accept | 10 | 8.52 | 15.18 | **24.74** | 9.11 / 15.65 |
+
+  BotService.heartbeat per frame: p50 0.32, p99 1.69, max 24.74; 11 frames > 8 ms, 1 > 16 ms.
+  - **The Set-replan frame is 8.28 ms max, under the 16 ms bar.** p50 rose about 20 % (4.4 → 5.4), which matches B's offline ~20 % per
+    assign. B's offline 17.5–18 ms worst frame doesn't show up in Studio; Studio's native server is about 2× faster than Lune on the same
+    shape, as on the old default. So by Q-098's proposal, **R-176 can close without step 2.**
+  - **The worst server frames are still the bot Stillpoint accept** (same finding as dba6023, not filed by me). 7 of the top 10 frames are
+    accept frames, 62–70 frames after the Set. This run's worst is **24.74 ms** (one accept; the next is 15.18). That's the first one > 16 ms
+    on c53122f6, still under 33 ms. Techniques are frozen by scope, so whether this is hardening work is the Architect's call.
+- **Notes (not findings):**
+  - The `Remote … catch-up 60–120 studs` lines all follow a `BallDebugLaunch` plus a touch one frame later. The client was still drawing the
+    previous ball, so that's a harness artefact, not real play.
+  - The human's root teleport + anchor tripped one RootReport fall-back (6 bad reports), which is expected for a client-side teleport.
+  - Two `press dropped: … by locked` lines: real presses swallowed by the lock, as designed.
+- **Console:** 0 errors, 0 warnings (LogService history). **Teardown:** bots Off, Stillpoint auto, TimeScale reset (0.7, read back),
+  `Bot.VirtualLatency` 0, the human's root unanchored and stance false, input lock OFF (read back false), harness connections
+  disconnected, Play stopped.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (148 s; step 4 local; cache + affected 4 of 233 specs)`. Report only, no src / tests change.
+- **Next for A:** lane A is empty. The only owed Studio items left are the 2-client rows (human) and a T-140 / T-141 screenshot if the
+  Architect wants one.
