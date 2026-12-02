@@ -2,7 +2,7 @@
 -- BallPhysicsController (T-135 slice 2): the owner's Ball Physics editor window (human 8:05 PM PST Nov 30). Pure sides:
 -- shared/BallPhysicsEdit (sliders -> Tune paths, the demo shot, the flight, the line, Export) and
 -- shared/BallPhysicsEditorModel (open / close table, camera views, the stand-in's spot, the demo loop, slider maths,
--- the readout, Reset batches).
+-- the readout, Reset mode's requests).
 --
 -- * Access: the hitbox editor's rule, Tune.canEdit(IsStudio, Config.Debug.AllowLiveTuning, isOwner) with the owner
 --   from Workspace NetOwnerUserId (T-126), re-decided when it changes (a revoke while open exits). The server checks
@@ -24,6 +24,11 @@
 --   request); the mode's simple sliders (x default; a drag sends BallPhysicsEdit.changes, merged, at most every
 --   Config.BallPhysicsEditor.Flush s); the readout; Advanced shows every path of the mode (BallPhysicsEdit.advanced)
 --   with -/+ and a value box; Reset mode; Export.
+-- * Requests (R-183, human 6:40 PM PST Dec 1: "reset to default stops working ... after a few times"): every TuneRequest
+--   goes through shared/TuneSync (merged per path, at most Config.TuneSync.ClientRate / s, each answered by the server;
+--   a "rate" refusal is re-sent, other refusals show in the readout; "syncing..." until everything is answered).
+--   Sliders / lines read liveGet: the drag queue, else the value TuneSync is sending, else the server's echo (no timer).
+--   Reset mode resets what the echo shows changed plus anything on its way, after dropping the drag queue's values.
 -- * Handles (T-143 slice 2, human 11:10 AM PST Dec 1: "drag the ball as well and adjust the physics that way"): four
 --   spheres in the 3D view (BallPhysicsEditorModel.handles): the ball at the contact (aim: BallPhysicsEdit.aimFromDrag,
 --   no Tune change), the landing (solveLanding: yaw + Speed / Distance), the peak (solvePeakAndLanding), the time mark
@@ -50,7 +55,8 @@
 --   step (ray from the camera through `point`, solved now; released unless release == false) -> {reached, values, yaw,
 --   pitch, landPos, landTime, apex, undo}; ("undo") -> {requests, depth, yaw, pitch}; T-146: ("look", pitch | "Down" |
 --   "Straight" | "Up" | "default") -> {pitch, sent (TuneRequests sent by it), text}; ("compare", on) -> {on, lines =
---   {pitch, landPos, inCourt, points, segments, disc, discColor}}.
+--   {pitch, landPos, inCourt, points, segments, disc, discColor}}; R-183: ("sync") -> {busy, queued, pending,
+--   retries, lastRefusal, sent}.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -66,6 +72,7 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local OwnerMenuModel = require(ReplicatedStorage.Shared.OwnerMenuModel)
 local ReplayCam = require(ReplicatedStorage.Shared.ReplayCam)
 local Tune = require(ReplicatedStorage.Shared.Tune)
+local TuneSync = require(ReplicatedStorage.Shared.TuneSync)
 local BodyAnimator = require(script.Parent.BodyAnimator)
 local CameraController = require(script.Parent.CameraController)
 local ChatFocus = require(script.Parent.Parent.ChatFocus)
@@ -103,7 +110,6 @@ local COMPARE_WIDTH = 0.1
 local COMPARE_LINE_ALPHA = 0.55 -- transparency: faint beside the main line (0.15)
 local COMPARE_DISC = 1.6 -- studs: the other looks' landing discs (the main marker is 3)
 local STAND_IN_STEP = "NetBallPhysicsStandIn"
-local EXPECT_FOR = 1 -- s a sent value is trusted over Tune while the server's echo is on its way
 local HANDLE_COLOR: { [string]: Color3 } = {
 	ball = Color3.fromRGB(255, 255, 255),
 	landing = Color3.fromRGB(70, 220, 110),
@@ -133,7 +139,6 @@ local dirty = true
 
 local pending: { BallPhysicsEditorModel.Request } = {}
 local lastFlush = -math.huge
-local expected: { [string]: { v: number, at: number } } = {}
 local dragging: { kind: string, key: string, bar: Frame }? = nil
 
 local world: Folder? = nil
@@ -174,6 +179,8 @@ local H = {
 	sections = {} :: { [string]: { GuiObject } }, -- "aim" / "sliders": the frames Advanced shows / hides
 	-- T-146
 	sent = 0, -- TuneRequests sent so far (the bridge's look rows: a look change sends none)
+	sync = TuneSync.new(), -- R-183: every request goes through it (paced, answered, re-sent on a rate refusal)
+	pumpScheduled = false,
 	compare = false, -- "Show other looks"
 	compareButton = nil :: TextButton?,
 	compareLines = {} :: { BallPhysicsEditorModel.CompareLine },
@@ -188,20 +195,61 @@ local function fmt(v: number): string
 	return string.format("%.4g", v)
 end
 
-local function request(payload: { [string]: any })
-	H.sent += 1
+local function sendRequest(payload: { [string]: any })
 	Net.TuneRequest():FireServer(payload)
 end
 
+-- R-183: send what TuneSync's windows allow now; if some is left, come back when it can go.
+local function pumpSync()
+	local now = os.clock()
+	TuneSync.pump(H.sync, now, sendRequest)
+	local wait = TuneSync.nextPumpIn(H.sync, now)
+	if wait and not H.pumpScheduled then
+		H.pumpScheduled = true
+		task.delay(math.max(wait, 1 / 60), function()
+			H.pumpScheduled = false
+			pumpSync()
+		end)
+	end
+end
+
+local function request(payload: { [string]: any })
+	H.sent += 1
+	TuneSync.put(H.sync, payload)
+	pumpSync()
+end
+
+-- The server's echo (Tune is only ever what TuneState sent).
 local function isChanged(path: string): boolean
 	return Tune.get(path) ~= Tune.default(path)
 end
 
--- What a slider reads: the value just sent, until the server's echo has had time to land.
+local function queuedValue(path: string): number?
+	for _, r in pending do
+		if r.path == path then
+			return r.value
+		end
+	end
+	return nil
+end
+
+-- A value for `path` is waiting in the drag queue, or queued / in flight in TuneSync (R-183).
+local function onItsWay(path: string): boolean
+	return queuedValue(path) ~= nil or TuneSync.pendingOf(H.sync, path) ~= nil
+end
+
+-- What a slider reads (R-183): the drag queue's value, else the one TuneSync is sending (a reset reads the default),
+-- else the server's echo. No timer: a value counts until the server has answered it.
 local function liveGet(path: string): number
-	local e = expected[path]
-	if e and os.clock() - e.at < EXPECT_FOR then
-		return e.v
+	local q = queuedValue(path)
+	if q then
+		return q
+	end
+	local kind, v = TuneSync.pendingOf(H.sync, path)
+	if kind == "value" then
+		return v :: number
+	elseif kind == "reset" then
+		return Tune.default(path) :: number
 	end
 	return Tune.get(path)
 end
@@ -380,10 +428,18 @@ end
 -- readout agree with the sliders while the echo is on its way.
 local function liveLayer(): { [string]: number }
 	local out: { [string]: number } = {}
-	local now = os.clock()
-	for path, e in expected do
-		if now - e.at < EXPECT_FOR then
-			out[path] = e.v
+	local keys = TuneSync.keys(H.sync)
+	if table.find(keys, "all") then
+		for path in Tune.snapshot() do
+			table.insert(keys, path)
+		end
+	end
+	for _, r in pending do
+		table.insert(keys, r.path)
+	end
+	for _, path in keys do
+		if path ~= "all" and Tune.isListed(path) then
+			out[path] = liveGet(path)
 		end
 	end
 	return out
@@ -505,6 +561,7 @@ local function refresh()
 			.. "\n"
 			.. BallPhysicsEditorModel.summary(f, BallPhysicsEdit.contact(mode)).text
 			.. BallPhysicsEditorModel.dragNote(if d then d.name else nil, H.reached)
+			.. BallPhysicsEditorModel.syncNote(TuneSync.busy(H.sync) or #pending > 0, H.sync.lastRefusal)
 	end
 	if exportBox and exportBox.Visible then
 		local lines = BallPhysicsEdit.exportText(Tune.exportLines())
@@ -518,23 +575,18 @@ local function flush(force: boolean?)
 	end
 	local now = os.clock()
 	if force or now - lastFlush >= C.Flush then
-		for _, r in pending do
-			expected[r.path] = { v = r.value, at = now }
+		local out = pending
+		pending = {}
+		for _, r in out do
 			request({ path = r.path, value = r.value })
 		end
-		pending = {}
 		lastFlush = now
 	end
 end
 
 local function setSlider(key: string, value: number): { BallPhysicsEdit.Change }
 	local changes = BallPhysicsEdit.changes(mode, key, value, liveGet)
-	pending = BallPhysicsEditorModel.merge(pending, changes)
-	-- the slider reads its new value at once (the server's echo follows)
-	local now = os.clock()
-	for _, c in changes do
-		expected[c.path] = { v = c.value, at = now }
-	end
+	pending = BallPhysicsEditorModel.merge(pending, changes) -- liveGet reads it at once (the server's echo follows)
 	return changes
 end
 
@@ -711,25 +763,18 @@ local function rebuildMode()
 	refresh()
 end
 
+-- R-183: reset what the server's echo shows changed plus anything still on its way, drop the drag queue's values for
+-- the mode first (else the next flush would undo the reset), and let TuneSync pace / re-send.
 local function resetMode(): number
-	local batches =
-		BallPhysicsEditorModel.resetBatches(BallPhysicsEdit.resetPaths(mode), isChanged, C.ResetBatch)
-	local n = 0
-	for i, batch in batches do
-		n += #batch
-		if i == 1 then
-			for _, r in batch do
-				request(r)
-			end
-		else
-			task.delay(i - 1, function()
-				for _, r in batch do
-					request(r)
-				end
-			end)
-		end
+	local paths = BallPhysicsEdit.resetPaths(mode)
+	local reqs = BallPhysicsEditorModel.resetRequests(paths, isChanged, onItsWay)
+	pending = BallPhysicsEditorModel.dropPaths(pending, paths)
+	for _, r in reqs do
+		request(r)
 	end
-	return n
+	dirty = true
+	refresh()
+	return #reqs
 end
 
 local function showExport(): string
@@ -764,10 +809,6 @@ local function applySolve(sol: BallPhysicsEdit.Solve)
 	pitchOf[mode] = sol.shot.pitch
 	power = sol.shot.charge
 	pending = BallPhysicsEditorModel.merge(pending, sol.changes)
-	local now = os.clock()
-	for _, c in sol.changes do
-		expected[c.path] = { v = c.value, at = now }
-	end
 	H.reached = sol.reached
 	flight = sol.flight
 	linePoints = BallPhysicsEdit.path(sol.flight)
@@ -886,6 +927,14 @@ local function endHandleDrag()
 	refresh()
 end
 
+-- T-146 "Reset to default" (R-183 (4)): the mode's DefaultPitch whatever drag state is left: a bar drag stops first, so
+-- no later mouse move can write the old pitch back. (A handle drag can't be going on: the mouse is on the button.)
+-- Never a request, like every look change.
+local function lookReset()
+	dragging = nil
+	setLook(BallPhysicsEditorModel.defaultPitch(mode))
+end
+
 -- Ctrl+Z: put the last drag's values and demo aim back. Returns the requests sent (nil: nothing to undo).
 local function undo(): { { [string]: any } }?
 	if H.drag then
@@ -896,10 +945,12 @@ local function undo(): { { [string]: any } }?
 		return nil
 	end
 	local reqs = BallPhysicsEditorModel.undoRequests(entry, Tune.default, liveGet)
-	local now = os.clock()
+	local paths: { string } = {}
 	for _, r in reqs do
-		local path = r.path or r.reset
-		expected[path] = { v = r.value or (Tune.default(path) :: number), at = now }
+		table.insert(paths, r.path or r.reset)
+	end
+	pending = BallPhysicsEditorModel.dropPaths(pending, paths) -- R-183: no queued drag value after the undo
+	for _, r in reqs do
 		request(r)
 	end
 	yaw = entry.shot.yaw
@@ -1085,7 +1136,7 @@ local function build(): ScreenGui
 		look
 	) :: Frame
 	button("Reset to default", UDim2.new(0.5, -2, 1, -2), lookTools, function()
-		setLook(BallPhysicsEditorModel.defaultPitch(mode))
+		lookReset()
 		refresh()
 	end).Position =
 		UDim2.fromOffset(0, 1)
@@ -1383,6 +1434,16 @@ local function bridge()
 			return showAdvanced
 		elseif command == "reset" then
 			return resetMode()
+		elseif command == "sync" then
+			-- R-183: the request queue's state (Studio rows: everything answered, retries, the last refusal)
+			return {
+				busy = TuneSync.busy(H.sync) or #pending > 0,
+				queued = #H.sync.queue,
+				pending = #pending,
+				retries = H.sync.retries,
+				lastRefusal = H.sync.lastRefusal,
+				sent = H.sent,
+			}
 		elseif command == "export" then
 			return if gui
 				then showExport()
@@ -1513,7 +1574,7 @@ local function bridge()
 			if type(a) == "number" then
 				setLook(a)
 			elseif a == "default" then
-				setLook(BallPhysicsEditorModel.defaultPitch(mode))
+				lookReset()
 			else
 				local p = BallPhysicsEditorModel.presetPitch(a :: string)
 				if p == nil then
@@ -1590,6 +1651,15 @@ function BallPhysicsController:Init() end
 
 function BallPhysicsController:Start()
 	Tune.Changed:Connect(function()
+		dirty = true
+		if open then
+			refresh()
+		end
+	end)
+	-- R-183: the server's answer to each request (TuneSync re-sends rate refusals, keeps other refusals for the readout)
+	Net.TuneRequest().OnClientEvent:Connect(function(ack: unknown)
+		TuneSync.ack(H.sync, ack, os.clock())
+		pumpSync()
 		dirty = true
 		if open then
 			refresh()

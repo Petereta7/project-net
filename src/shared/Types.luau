@@ -307,10 +307,23 @@ export type PracticeCommandPayload = {
 
 -- Client -> server (T-031): change one live tuning value (`path` in TuneList, `value` a finite number) or reset one path /
 -- "all". Untrusted: the server checks Tune.canEdit, every field's type and a per-player rate limit; Tune.set clamps.
+-- R-183: `seq` (optional, a whole number >= 1) asks for a TuneAckPayload answer.
 export type TuneRequestPayload = {
 	path: string?,
 	value: number?,
 	reset: string?,
+	seq: number?,
+}
+
+-- Server -> the requesting client, on Net.TuneRequest (R-183): the answer to the request with this `seq`. result
+-- "applied" | "clamped" (value = what is stored) | "refused" (reason "owner" | "disabled" | "rate" | "payload" | "range").
+-- Untrusted on the client only in shape: shared/TuneSync ignores anything that isn't an answer to its own seq.
+export type TuneAckPayload = {
+	seq: number,
+	result: string,
+	reason: string?,
+	path: string?,
+	value: number?,
 }
 
 -- Server -> all (T-031): every live override ({ [TuneList path]: value }); empty = all Config defaults. Clients only

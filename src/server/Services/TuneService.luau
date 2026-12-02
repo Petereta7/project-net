@@ -5,8 +5,10 @@
 -- `owner_only` log (OwnerService:Reject); the owner's is dropped unless
 -- Tune.canEdit(RunService:IsStudio(), Config.Debug.AllowLiveTuning, OwnerService:IsOwner(player)), the payload is a
 -- table whose fields have the right types ({ path: string, value: number } or { reset: string }, path listed in
--- TuneList, value finite; reset = a listed path or "all"), and the player sent at most RATE_LIMIT requests in the
--- current 1 s window (the rest are dropped). Valid requests go through Tune.set / reset / resetAll (which clamp), and
+-- TuneList, value finite; reset = a listed path or "all"), and the player sent at most Config.TuneSync.ServerRate
+-- requests in the current 1 s window. R-183: nothing is dropped silently any more: TuneAnswer.handle decides, and a
+-- request with a `seq` gets Types.TuneAckPayload back on Net.TuneRequest (applied / clamped / refused: owner | disabled |
+-- rate | payload | range); the editor's TuneSync re-sends rate refusals. Valid requests go through Tune.set / reset / resetAll (which clamp), and
 -- every change is broadcast as the full snapshot on Net.TuneState; each joining player gets the snapshot too. Clients
 -- only Tune.applySnapshot what arrives here, so client prediction and the server always use the same numbers.
 -- Changes are logged: [NET] Tune Spike.MaxSpeed = 100 (was 140) by Name
@@ -35,71 +37,41 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local OwnerService = require(script.Parent.OwnerService)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 
-local RATE_LIMIT = 20 -- requests per player per second (T-031)
+local TuneAnswer = require(script.Parent.Parent.TuneAnswer)
 
 local TuneService = {}
 
-type Window = { start: number, count: number }
-local windows: { [Player]: Window } = {}
+local windows: { [Player]: TuneAnswer.Window } = {}
 
 local function canEdit(player: Player): boolean
 	return Tune.canEdit(RunService:IsStudio(), Config.Debug.AllowLiveTuning, OwnerService:IsOwner(player))
 end
 
-local function allowRate(player: Player): boolean
-	local t = os.clock()
-	local w = windows[player]
-	if not w or t - w.start >= 1 then
-		windows[player] = { start = t, count = 1 }
-		return true
-	end
-	if w.count >= RATE_LIMIT then
-		return false
-	end
-	w.count += 1
-	return true
-end
-
-local function isFiniteNumber(v: unknown): boolean
-	return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
-end
-
+-- R-183: every request gets an answer (TuneAnswer.handle) on the same remote, never a silent drop.
 local function onRequest(player: Player, payload: unknown)
+	local rateOk, firstRefusal = TuneAnswer.allowRate(windows, player, os.clock(), Config.TuneSync.ServerRate)
+	local isOwner = true
 	if not OwnerService:IsOwner(player) then
-		OwnerService:Reject(player, "TuneRequest") -- T-118: owner only
-		return
-	end
-	if not canEdit(player) or not allowRate(player) or type(payload) ~= "table" then
-		return
-	end
-	local p = payload :: { [any]: unknown }
-	local reset = p.reset
-	if reset ~= nil then
-		if reset == "all" then
-			Tune.resetAll()
-			print(`[NET] Tune reset all by {player.Name}`)
-		elseif Tune.isListed(reset) then
-			Tune.reset(reset :: string)
-			print(`[NET] Tune reset {reset} by {player.Name}`)
+		OwnerService:Reject(player, "TuneRequest") -- T-118: owner only (answered "refused: owner", nothing applied)
+		if not rateOk then
+			return -- a non-owner's flood gets no answers past the window
 		end
-		return
+		isOwner = false
 	end
-	local path, value = p.path, p.value
-	if not Tune.isListed(path) or not isFiniteNumber(value) then
-		return
+	local ack, line = TuneAnswer.handle(payload, {
+		name = player.Name,
+		isOwner = isOwner,
+		canEdit = isOwner and canEdit(player),
+		rateOk = rateOk,
+		firstRateRefusal = firstRefusal,
+		limit = Config.TuneSync.ServerRate,
+		tune = Tune :: any,
+	})
+	if line then
+		print(line)
 	end
-	local before = Tune.get(path :: string)
-	local ok, stored = Tune.set(path, value)
-	if ok then
-		print(
-			string.format(
-				"[NET] Tune %s = %.4g (was %.4g) by %s",
-				path :: string,
-				stored :: number,
-				before,
-				player.Name
-			)
-		)
+	if ack then
+		Net.TuneRequest():FireClient(player, ack)
 	end
 end
 

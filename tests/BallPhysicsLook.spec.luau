@@ -185,8 +185,15 @@ return function(test)
 			expect.truthy(
 				string.find(block, "setLook(BallPhysicsEditorModel.presetPitch(name)", 1, true) ~= nil
 			)
+			-- R-183 (4): Reset to default goes through lookReset (stops a bar drag, then the mode's DefaultPitch), no request
+			expect.truthy(string.find(block, "lookReset()", 1, true) ~= nil, "Reset to default -> lookReset")
+			local lookReset = functionBody(src, "lookReset")
+			expect.equal(sendsTune(lookReset), nil, "lookReset")
+			local stop = string.find(lookReset, "dragging = nil", 1, true)
+			local set = string.find(lookReset, "setLook(BallPhysicsEditorModel.defaultPitch(mode))", 1, true)
 			expect.truthy(
-				string.find(block, "setLook(BallPhysicsEditorModel.defaultPitch(mode))", 1, true) ~= nil
+				stop and set and stop < set,
+				"lookReset: the bar drag stops before the default pitch is set"
 			)
 			local barAt = functionBody(src, "barAt")
 			expect.truthy(

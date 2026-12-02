@@ -16,7 +16,9 @@
 -- * fraction / valueAt / sliderText: a slider bar's maths (linear, clamped).
 -- * merge(pending, changes): a drag's queued Tune.set requests, one per path, the latest value winning, first-seen order.
 -- * summary(flight, contact): the readout under the sliders (time, distance, speed left, where it lands, in / out).
--- * resetBatches(paths, isChanged, batch): Reset mode's {reset = path} requests in batches under TuneService's rate limit.
+-- * resetRequests(paths, isChanged, inFlight) / dropPaths(pending, paths): Reset mode (R-183): a {reset = path} for every
+--   path the server's echo shows changed or that has a value on its way; the drag queue's entries for those paths go.
+--   Pacing and re-sends are shared/TuneSync's.
 -- * T-143 slice 2, the handles: handles(mode, flight) (ball / landing / peak / time and where they are), pick (the
 --   handle under a mouse ray), dragTarget (mouse ray -> the solver's target: a floor point, an apex height, a point on
 --   the aim sphere, a flight time), nearestTime (the line's time nearest a ray), rayPlane / raySphere, undoPush /
@@ -253,26 +255,44 @@ function BallPhysicsEditorModel.summary(flight: Flight, contact: Vector3): Summa
 	return s
 end
 
--- Reset mode: {reset = path} for each changed path, split into batches of at most `batch` (one batch per second).
-function BallPhysicsEditorModel.resetBatches(
+-- Reset mode (R-183): {reset = path} for each path that `isChanged` (the server's echo: Tune.get ~= default) or that
+-- `inFlight` (a value queued or sent but not answered yet: the echo doesn't show it, the server will apply it). In
+-- `paths` order. Nothing changed and nothing on its way -> {}.
+function BallPhysicsEditorModel.resetRequests(
 	paths: { string },
 	isChanged: (string) -> boolean,
-	batch: number
-): { { { reset: string } } }
-	local size = math.max(1, math.floor(batch))
-	local out: { { { reset: string } } } = {}
-	local cur: { { reset: string } } = {}
+	inFlight: (string) -> boolean
+): { { reset: string } }
+	local out: { { reset: string } } = {}
 	for _, p in paths do
-		if isChanged(p) then
-			table.insert(cur, { reset = p })
-			if #cur >= size then
-				table.insert(out, cur)
-				cur = {}
-			end
+		if isChanged(p) or inFlight(p) then
+			table.insert(out, { reset = p })
 		end
 	end
-	if #cur > 0 then
-		table.insert(out, cur)
+	return out
+end
+
+-- The readout's sync line (R-183): "syncing..." while a request is queued or unanswered, and the last refusal the
+-- server gave (range / owner / disabled / payload; "rate" refusals are re-sent, never shown).
+function BallPhysicsEditorModel.syncNote(busy: boolean, lastRefusal: string?): string
+	local out = if busy then "\nsyncing..." else ""
+	if lastRefusal then
+		out ..= "\nrefused: " .. lastRefusal
+	end
+	return out
+end
+
+-- The drag queue without `paths` (a reset must not be followed by the drag values it replaces).
+function BallPhysicsEditorModel.dropPaths(pending: { Request }, paths: { string }): { Request }
+	local drop: { [string]: boolean } = {}
+	for _, p in paths do
+		drop[p] = true
+	end
+	local out: { Request } = {}
+	for _, r in pending do
+		if not drop[r.path] then
+			table.insert(out, r)
+		end
 	end
 	return out
 end

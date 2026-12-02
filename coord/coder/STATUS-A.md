@@ -3786,3 +3786,67 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (226 s; step 4 local; cache + affected 38 of 234 specs)`;
   compile_gate BotService headroom 29. No sim hash change (debug bridge only; MatchSim doesn't call it).
 - **Next for A:** R-181's Studio row once Studio is free; otherwise lane A is empty.
+
+### R-183 — FIXED: the Ball Physics editor's resets no longer stop working; every TuneRequest is answered and none is lost (Coder A)
+- **Cause (confirmed offline and in Studio):** three faults combined.
+  1. `TuneService` dropped requests silently past 20 / s.
+  2. The client trusted a sent value for 1 s (`expected`), with no check that the server applied it.
+  3. Reset mode chose its paths from the echo alone, and the drag queue (`pending`) kept values that the next flush sent *after* the reset.
+  So after a few mode switches, drags and resets in the same second, some resets or values were dropped. The window then showed
+  "reset" while the server kept the old values, and later resets skipped paths whose drag value was still on its way.
+- **Fix:**
+  - **(1) Server answers every request.** New pure `src/server/TuneAnswer.luau` (`handle`, `allowRate`). Each request gets one
+    `Types.TuneAckPayload` on the same `TuneRequest` remote, sent to the requester only: `applied`, `clamped` (with the stored value),
+    or `refused` with a reason (`owner`, `disabled`, `rate`, `payload` or `range`). Refusals are logged; a `rate` refusal is logged
+    once per window. A request without a valid `seq` (the Tuning menu, the Hitbox editor) is applied or refused exactly as before.
+    The owner gate stays `if not OwnerService:IsOwner(player)` (OwnerLint), and a non-owner flood gets no answers past the window.
+  - **(2) Client queue.** New pure `src/shared/TuneSync.luau`:
+    - one entry per path, latest value wins, first-seen order kept;
+    - a reset replaces a value, and reset-all clears the queue;
+    - at most `Config.TuneSync.ClientRate` 15 sends in any 1 s;
+    - a `rate` refusal goes back to its old place after `RetryDelay` 0.3 s, unless a newer request for that path (or a reset-all)
+      is already queued or in flight;
+    - no answer after `AckTimeout` 3 s means a re-send;
+    - other refusals are dropped and shown in the readout (`refused: <path>: <reason>`);
+    - the readout shows "syncing..." until every request is answered.
+    The controller sends every request through it. `liveGet` / `liveLayer` read the drag queue first, then TuneSync's value
+    (a pending reset reads the default), then the server's echo. The 1 s `expected` timer is gone.
+  - **(3) Reset mode** = `BallPhysicsEditorModel.resetRequests(paths, isChanged (echo), onItsWay)` plus `dropPaths`: the drag queue's
+    values for the mode are dropped first. Undo drops them too. `resetBatches`, `Config.BallPhysicsEditor.ResetBatch` and the
+    `task.delay` batches are removed (TuneSync paces the sends).
+  - **(4) Look reset:** `lookReset()` stops any bar drag (`dragging = nil`), then sets `DefaultPitch[mode]`. It still never sends a
+    request (T-146 row updated to check this).
+  - New bridge command: `("sync")` returns `{busy, queued, pending, retries, lastRefusal, sent}`.
+- **Rows (`tests/TuneSync.spec.luau`, 11 rows; `BallPhysicsEditorModel.spec` reset row rewritten; `BallPhysicsLook.spec` look-reset row).**
+  The simulated network has 50–150 ms jitter, ordered delivery, and the real `TuneAnswer` + `Tune` on the server side.
+  - 30 requests in 1 s: all applied within 2 s on 8 seeds, each path ends at its value.
+  - A window pre-used by 18 raw sends: rate refusals happen and every value is re-sent.
+  - The old client (send at once, ignore answers) loses exactly the refused values. This is R-183 reproduced offline.
+  - Merge, supersede (queued and in flight), timeout and pacing rows.
+  - TuneAnswer: one row per answer and reason. A bad `seq` gets no answer. The rate refusal is logged once per window.
+  - `allowRate` window rows.
+  - Reset after mode switches resets exactly the echoed and in-flight paths. End to end: drags + reset in the same second → every
+    path back at its default.
+- **Mutations (by hand, each caught, then restored):**
+  - no re-queue on a rate refusal: 2 rows red;
+  - `ClientRate` 25 (over the server's 20): config row red;
+  - Reset from `isChanged` only: TuneSync + BallPhysicsEditorModel reset rows red.
+- **Studio (one Play Solo session, Rojo stamp `aad7436…-20261202T025600Z` synced first try, input lock ON, editor driven through
+  `BallPhysicsDebug`):**
+  - The human's sequence ×10: drag all 3 modes (6 steps × every slider, 78 requests in ~0.03 s), then switch + **Reset mode** in
+    Receive / Spike / Set.
+  - Every round: 13 resets, settled (not busy) in 1.02–1.96 s, **every slider in every mode read back ×1.00**.
+  - Server `TuneDebug`: every editor path at its default.
+  - The server logged 3 `Tune refused (rate: over 20 / s) … the editor re-sends` windows; all of those requests were re-sent
+    (retries 8 → 12 over the session) and 0 other refusals.
+  - **Lag 0.1** (both sides, restored to 0 and read back): 3 more rounds, each settled in 1.23–2.23 s with every path reset.
+  - **Look "Reset to default":** 30 times (3 modes × 10, after Up / Down presets and a typed pitch): each gave the mode's
+    DefaultPitch and sent 0 requests.
+  - End of session: editor closed (escape), root unanchored, lock OFF, Play stopped. Console: **0 errors**.
+  - Note (not R-183's): `[NET] RootReport: … fell back to the server root after 6 bad reports` appeared once when the editor
+    anchored and moved the root at open. That is pre-existing (a placement the trust history doesn't know about), so I'm flagging it
+    for the Architect only.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (72 s; step 4 local; cache + affected full)`.
+  test_all: 189 passed + 2332 cached = the plain count (2521). compile_gate BallPhysicsController headroom 72. rojo ok.
+  No sim hash change (MatchSim doesn't touch Tune requests).
+- **Next for A:** T-150 (global ball speed, per-touch Power, Arc keeps the flight time). R-181's Studio row is still owed (next session).

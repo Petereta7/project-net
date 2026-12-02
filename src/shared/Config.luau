@@ -25,6 +25,15 @@ local Config = {
 		PerfProbe = false, -- T-139: true = per-frame handlers get MicroProfiler labels (Ctrl+F6) in a live server / client too (Studio always has them)
 	},
 
+	-- R-183: live tuning requests (TuneService / shared TuneSync; tool settings, not gameplay). The server answers every
+	-- TuneRequest; the client queues, paces and re-sends so none is lost.
+	TuneSync = {
+		ServerRate = 20, -- TuneRequests per player per 1 s window TuneService applies; past it the answer is "refused: rate"
+		ClientRate = 15, -- TuneRequests the client sends in any 1 s (under ServerRate: arrival jitter can bunch them)
+		RetryDelay = 0.3, -- s the client waits after a "rate" refusal before it re-sends
+		AckTimeout = 3, -- s with no answer before the client re-sends a request
+	},
+
 	-- T-086 / GDD 3.14: round replays. The server records every Heartbeat of a practice / Bots round (ReplayTrack) and keeps
 	-- them for this session; only the viewer sees a replay.
 	Replay = {
@@ -506,8 +515,7 @@ local Config = {
 		BehindRise = 5, -- studs above the contact for the "Behind" view
 		SideOut = 16, -- studs outside the -Z sideline for the "Side" view
 		CameraSpeed = 24, -- studs/s free-camera base speed (wheel / Shift change it)
-		Flush = 0.2, -- s between a slider drag's TuneRequest batches (TuneService allows 20 / s)
-		ResetBatch = 15, -- requests per second when Reset mode puts many paths back
+		Flush = 0.2, -- s between a slider drag's TuneRequest batches (TuneSync paces and re-sends them, R-183)
 		-- T-143 (drag the path; tool settings, not gameplay):
 		SolveSamples = 32, -- multipliers scanned across a slider's range before a drag's bisection
 		SolveIterations = 48, -- bisection halvings of a drag's solve (range / 2^48: far below 0.1 stud)

@@ -24,7 +24,7 @@ NetNames.Names = table.freeze({
 	"PlayerState", -- Types.PlayerStatePayload, server -> client
 	"ActionState", -- Types.ActionStatePayload, client -> server (T-009)
 	"PracticeCommand", -- Types.PracticeCommandPayload, client -> server (T-013)
-	"TuneRequest", -- Types.TuneRequestPayload, client -> server (T-031)
+	"TuneRequest", -- C->S Types.TuneRequestPayload (T-031) / S->C Types.TuneAckPayload, the requester only (R-183)
 	"TuneState", -- Types.TuneStatePayload, server -> all (T-031)
 	"SettingsState", -- saved settings (SettingsSchema shape, partial), server -> one client on join (T-041)
 	"SettingsSave", -- the client's settings (SettingsSchema shape), client -> server, debounced (T-041)

@@ -370,30 +370,50 @@ return function(test)
 		end
 	)
 
-	test("T-135 s2: Reset batches — only changed paths, <= the batch size each, under 20 / s", function()
-		expect.truthy(C.ResetBatch <= 20, "ResetBatch under TuneService's rate limit")
-		for _, mode in MODES do
-			local paths = BallPhysicsEdit.resetPaths(mode)
-			expect.equal(#BallPhysicsEditorModel.resetBatches(paths, function()
-				return false
-			end, C.ResetBatch), 0, `{mode} nothing changed`)
-			local all = BallPhysicsEditorModel.resetBatches(paths, function()
-				return true
-			end, C.ResetBatch)
-			local n = 0
-			for _, b in all do
-				expect.truthy(#b >= 1 and #b <= C.ResetBatch, `{mode} batch size {#b}`)
-				n += #b
+	test(
+		"T-135 s2 / R-183: Reset mode — only changed or in-flight paths, in order; the drag queue drops them",
+		function()
+			for _, mode in MODES do
+				local paths = BallPhysicsEdit.resetPaths(mode)
+				local never = function()
+					return false
+				end
+				local always = function()
+					return true
+				end
+				expect.equal(
+					#BallPhysicsEditorModel.resetRequests(paths, never, never),
+					0,
+					`{mode} nothing changed`
+				)
+				expect.equal(
+					#BallPhysicsEditorModel.resetRequests(paths, always, never),
+					#paths,
+					`{mode} every path once`
+				)
+				expect.equal(
+					#BallPhysicsEditorModel.resetRequests(paths, never, always),
+					#paths,
+					`{mode} in flight`
+				)
 			end
-			expect.equal(n, #paths, `{mode} every path once`)
+			local r = BallPhysicsEditorModel.resetRequests({ "a", "b", "c", "d", "e" }, function(p)
+				return p == "a" or p == "d"
+			end, function(p)
+				return p == "c"
+			end)
+			expect.equal(#r, 3)
+			expect.equal(r[1].reset, "a")
+			expect.equal(r[2].reset, "c")
+			expect.equal(r[3].reset, "d")
+			local left = BallPhysicsEditorModel.dropPaths(
+				{ { path = "a", value = 1 }, { path = "x", value = 2 }, { path = "c", value = 3 } },
+				{ "a", "c" }
+			)
+			expect.equal(#left, 1)
+			expect.equal(left[1].path, "x")
 		end
-		local b = BallPhysicsEditorModel.resetBatches({ "a", "b", "c", "d", "e" }, function(p)
-			return p ~= "c"
-		end, 3)
-		expect.equal(#b, 2)
-		expect.equal(b[1][3].reset, "d")
-		expect.equal(b[2][1].reset, "e")
-	end)
+	)
 
 	test(
 		"T-135 s2 wiring: owner tile + camera tool + layout count; TuneRequest only; access + Studio-only bridge",
