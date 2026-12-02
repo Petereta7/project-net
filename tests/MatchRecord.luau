@@ -82,6 +82,7 @@ function MatchRecord.record(
 		tune = tuneUsed,
 		crn = if o.crn then true else nil, -- T-123 part 3 (0a): only when on, so a CRN-off log hashes as before
 		seamAudit = if o.seamAudit then true else nil, -- A-124 (a): only when on (the read events carry more)
+		blockAudit = if o.blockAudit then true else nil, -- A-141: only when on (a blockaudit line per Block)
 		perf = if perf then true else nil, -- T-139 part 2: only when on (perf lines carry wall times, not replayable)
 		teamParams = o.teamParams, -- A-085: per-team BotParams (tools/match_record teamparams=<file>; nil = none)
 		teams = teams,
@@ -167,6 +168,7 @@ function MatchRecord.optionsOf(header: any): MatchSim.Options
 		teamParams = header.teamParams,
 		crn = if header.crn == true then true else nil,
 		seamAudit = if header.seamAudit == true then true else nil,
+		blockAudit = if header.blockAudit == true then true else nil,
 		perf = if header.perf == true then true else nil,
 	}
 end

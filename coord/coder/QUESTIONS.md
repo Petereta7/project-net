@@ -581,3 +581,27 @@ No server physics, no touches, no score. That is about one more unit. I continue
   hitter's contact (late / no jump / no assignment), and the diggers' read time and distance to the landing; then a fix on the defence side
   (block timing for a quick set in ball time), behaviour-neutral at flag 0 only if the cause lives in flag-1-only code. Flag stays 0. If you'd
   rather (a) exactly as written, I'll run it too, but on these numbers it measures a bucket that passes.
+
+### Q-100 — A-141 cause table: the block-out rise is mostly a stale read (Bot.ReadCharge 0.5 vs full-charge running hitters, read 0.22 s late → the block is still rising → top-band wipes go out). Fix the read as the A-144 block-timing unit, then take the remainder to the human? (Coder B, 2026-12-01 PST)
+- **Table** (tools/block_out, seeds 8500–8519, set, phase 0; numbers in STATUS-B A-141): block-outs per rally **10.3 % (pre-T-140) → 14.6 %
+  (ball 1.875 at TimeScale 1) → 33.3 % (default c53122f6)**. Ball size alone +4.3 pts, TimeScale on top +18.7 pts. Every block-out is a
+  **wipe** (wipes 25 → 35 → 64 % of block touches; a wipe goes out 58 → 53 → 79 %), 45 % of default touches are over the box top (ball radius
+  only). A wipe lands a median 21.7 studs past the line (73 % past the blocker's end line).
+- **Why the block is low:** 92 % of default block touches catch the blocker **still rising** (median 0.22 s before its apex, 2.3 studs short;
+  at TimeScale 1: 22 %, 0.11 s, 0.6 studs). The read's contact time is late: real contact − read tc median **−0.217 s** (p10 −0.267, p90
+  −0.033; 584 / 606 reads are `run`) vs −0.017 at TimeScale 1. The reader assumes a `Bot.ReadCharge` 0.5 jump (running hand 17.9 + ReadBand
+  0.6), but on the slower sets the hitters run and charge fully (contact y median 20.25, full-charge running hand 20.8; running 92 % of attacks).
+- **Info arm (local, not committed): ReadCharge 1** → read error median 0.000 s, rising touches 92 → 9 %, block-outs 33.3 → **25.3 %** of rallies,
+  kill 45.7 → 38.0, side-out 73.4 → 65.6. Side effects to check: pre-dives 1366 → 442, soft blocks dug 13.5 → 3.0 %. `Bot.BlockWipeShare 0`
+  (the block plan values wipe lanes at 0): no change (316 vs 314).
+- **The rest is reach, not timing:** with the read right, a full-charge running contact (~20.3) still crosses at a full block's top band (box
+  top 19.6 at the peak); 18 % of default touches happen only because of the bigger ball (the old 0.75 radius misses on the same path / root).
+- **Hitter side (no fix proposed):** 65 % of block-outs come after an aim commit whose 12 top cells were all "covered" (pathsCovered counts a
+  wipe-band touch as blocked → attackAim falls back to the block-blind spikeAim); 33 % are Stillpoint **blue** picks. The tools are luck, not
+  chosen. A hitter that aimed for tools on purpose would raise block-outs, not lower them.
+- **Proposed:** the next B unit = A-144's block-timing fix, starting here: the read takes the hitter's charge from its own visible plan
+  (`BotBrain.attackKind`'s canonical plan already has it) instead of the fixed ReadCharge, falling back to ReadCharge; rows (read tc vs the
+  real contact on running / standing full-charge scenes) + mutation; phase standard vs c53122f6; the dig split (A-130 on 8760–8819) after it.
+  Then the block-out rate left (~25 % on the info arm) goes to the human as a feel call with the numbers (WipeCarry / WipeLift, block box
+  height, or keep).
+- **Alternative:** ReadCharge 1 as one Config number (simpler; the pre-dive / soft-block side effects above need the phase standard first).

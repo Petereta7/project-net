@@ -2003,3 +2003,39 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Checks:** no src / tests change (coord files only; `tests/DigSplit.luau` back to its committed bytes); `lune run tools/check_all` → **PASS all 6 checks** (17 s; affected 4 of 233 specs; fingerprint 9415609ce514).
 - **Studio:** none (offline).
 - **Next for B:** A-133 re-run on the c53122f6 default (s1 re-measure + the gate), then R-077 items 2 / 4 → R-181, or the Q-096 / Q-099 answers.
+
+### A-141 — DONE (cause table): block-outs 10.3 → 14.6 → 33.3 % of rallies (old / ball only / default) are top-band wipes off a block that is still rising, because the read assumes a half-charge hitter (read 0.22 s late); ReadCharge 1 info arm → 25.3 %; fix proposal → Q-100 (Coder B)
+- **New, recording only:** `match_record blockaudit=1` (MatchSim `blockAudit` → `emitBlockAudit`): a `blockaudit` line after every accepted Block
+  (contact in the held box's frame + half size, upright height for the wipe band, wipe, ball radius, incoming velocity, the blocker's jump:
+  tau / apex / vy0 / apex height). **tools/block_out** = the cause table (works on any log; geometry and jump rows need the audit lines).
+  **tests/BlockAudit.spec** (2 rows): on = off line for line once the audit lines go, one audit line per accepted Block; each line is the
+  server's touch (wipe ⇔ top band for an incoming Spike ⇔ upward launch, contact inside the inflated box, a real arc). **Mutations:**
+  `wipe = not wipe` → row 2 red; audit emitted without the option → row 1 red. **Hash unchanged:** the 20 default-arm logs with
+  blockaudit=1, minus the audit lines and header flag, are byte-identical to the c53122f6 sweep's logs (20 / 20, twice).
+- **Arms** (seeds 8500–8519, set, phase 0, 20 sets each): `old` = 6c7ecfa (pre-T-140), `ts1` = default + `Ball.TimeScale` 1 (ball 1.875
+  only), `new` = default c53122f6; info only: `rc1` = default with Config `Bot.ReadCharge` 1 (local, reverted), `bws0` = `Bot.BlockWipeShare` 0.
+  | arm | attacks | block touches | block-outs (% attacks / % rallies) | wipe share → out | over the top | kill | side-out |
+  |---|---|---|---|---|---|---|---|
+  | old | 2756 | 662 (24.0 %) | 96 (3.5 / **10.3**) | 25.1 % → 57.8 % | – | 33.7 | 60.1 |
+  | ts1 | 2705 | 741 (27.4 %) | 138 (5.1 / **14.6**) | 35.1 % → 53.1 % | 14.7 % | 34.7 | 58.6 |
+  | new | 2066 | 616 (29.8 %) | 314 (15.2 / **33.3**) | 64.4 % → 79.1 % | 45.3 % | 45.7 | 73.4 |
+  | rc1 | 2483 | 661 (26.6 %) | 239 (9.6 / **25.3**) | 39.2 % → 92.3 % | 19.8 % | 38.0 | 65.6 |
+  | bws0 | 2082 | 633 (30.4 %) | 316 (15.2 / 33.7) | 63.0 % → 79.2 % | 43.6 % | – | 72.3 |
+- **Default, per cause column:** wipe 100 % of block-outs, reflect 0 %. Unblocked landing In for 67 % of block-outs (the other 33 % are
+  Stillpoint picks, no attack line). Hitter running on 73 % of blocked attacks (66 % of block-outs); spike contact y median 20.25 (old 17.07).
+  Box: over the top (radius only) 45.3 % of touches (→ out 85.7 %), wipe band 19.2 % (→ 63.6 %), below the band 35.6 % (→ 0 %). Past the
+  width edge (radius only) 25.6 %. The old 0.75 ball on the same path / root also touches 81.7 %; **bigger ball only 18.3 %** (92 wipes =
+  28.7 % of block-outs). Aim: all 12 top cells covered → spikeAim fallback 64.6 % of block-outs, Stillpoint blue pick 32.8 %, some cell open
+  2.5 %. Lands past the blocker's end line 72.6 %, sideline 27.4 %; 21.7 studs median, p90 28.7.
+- **Blocker's jump at the touch** (re-recorded default with the jump fields): **92 % still rising** (full charge rising 65.7 %, part charge
+  rising 26.6 %, at the apex 7.6 %); apex − touch median 0.218 s, root 2.33 studs short of its apex. ts1: 22 % rising, 0.107 s, 0.57 studs.
+  rc1: 9 %, 0.077 s, 0.30 studs.
+- **The read:** real contact − blockplan readTc median **−0.217 s** (p10 −0.267, p90 −0.033; `run` 584 / 606) on the default vs −0.017 s on ts1
+  (`stand` 491 / 611) and 0.000 on rc1. Reader's hand (Bot.ReadCharge 0.5): running 17.9, standing 16.0 (+ ReadBand 0.6); full charge 20.8 / 19.0.
+- **Verdict (A-141's split):** mostly a **planner flaw** on the defence (the stale ReadCharge assumption, ~8 of the +23 pts on the info
+  arm); the rest is **reach / rules** (a full-charge running contact crosses a full block's top band; the bigger ball adds 18 % of touches).
+  The hitter's tools come from the block-blind fallback, not a choice. **Q-100** proposes the read fix (the hitter's own visible plan
+  charge) as the A-144 block-timing unit, then the remainder as the human's feel call.
+- **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (206 s; affected 59 of 234 specs; fingerprint 5421c9782a66).
+- **Studio:** none (offline; recording-only option, no game change).
+- **Next for B:** Q-100's answer → the read / block-timing fix (A-144) → A-130 rule on 8760–8819 → T-148 → T-147.

@@ -163,6 +163,7 @@ export type Options = {
 	-- picks. nil / false = the one shared sim.rng, as before (every existing seed plays exactly as it did).
 	crn: boolean?,
 	seamAudit: boolean?, -- A-124 (a): the `read` event carries the whole take-off read (BotBrain.auditReadCells; recording only)
+	blockAudit: boolean?, -- A-141: a `blockaudit` line after every accepted Block (box-local contact, wipe; recording only)
 	perf: boolean?, -- T-139 part 2 (tests/MatchRecord only): a `perf` line per Recording.PerfSeconds of game time (sim frame wall ms)
 	-- T-108 part 3a (A-073): per-team bot params (team -> BotParams set, validated at MatchSim.new). Each team's
 	-- planning (BotDriver's scope), body steps, aim commits, touch requests, serve choice and Stillpoint start / pick
@@ -1700,6 +1701,56 @@ local function serverSpike(sim: Sim, b: Bot, t: number, gPrev: number): string
 	return result
 end
 
+-- A-141 (recording only, opts.blockAudit; no rng, nothing feeds back): where the ball met the block box. `box` = the
+-- contact in the held (leaned) box's own frame (X sideways, Y up, Z along the facing) with the box's half size; `upY` =
+-- the contact's height in the upright box (the wipe band's frame, TouchMath.blockInWipeBand: a wipe iff upY >= half
+-- height - Spike.WipeBandHeight); `r` = the ball radius the hit test adds; `vIn` = the incoming velocity.
+local function emitBlockAudit(
+	sim: Sim,
+	b: Bot,
+	contact: Vector3,
+	vIn: Vector3,
+	root: CFrame,
+	mult: number,
+	lean: number,
+	wipe: boolean,
+	incomingKind: string?,
+	t: number,
+	arc: BotDriver.Air?
+)
+	local shape = TouchMath.hitShape("Block", root, mult, lean)
+	local upright = TouchMath.hitShape("Block", root, mult)
+	local localP = if shape.sphere then contact - shape.centre else shape.cframe:PointToObjectSpace(contact)
+	local upY = if upright.sphere
+		then contact.Y - upright.centre.Y
+		else upright.cframe:PointToObjectSpace(contact).Y
+	emit(sim, "blockaudit", {
+		who = b.id,
+		team = b.team,
+		incoming = incomingKind,
+		wipe = wipe,
+		root = root.Position,
+		lean = if lean ~= 0 then lean else nil,
+		sphere = if shape.sphere then true else nil,
+		box = localP,
+		half = if shape.sphere then Vector3.one * shape.radius else shape.size / 2,
+		upY = upY,
+		upHalfY = if upright.sphere then upright.radius else upright.size.Y / 2,
+		r = Config.Ball.Diameter / 2,
+		vIn = vIn,
+		-- the blocker's jump at the touch: s since take-off, s from take-off to the apex, the launch vy and the root's
+		-- apex height (nil = no arc: landed this frame)
+		air = if arc
+			then {
+				tau = t - arc.t0,
+				apex = BotBrain.apexTime(arc.vy0),
+				vy0 = arc.vy0,
+				peakY = arc.start.Y + BotBrain.rise(arc.vy0, BotBrain.apexTime(arc.vy0)),
+			}
+			else nil,
+	})
+end
+
 local function serverBlock(sim: Sim, b: Bot, t: number, gPrev: number): string
 	local ball = sim.ball :: Ball
 	if ball.kind == "Block" and ball.toucher == b.id then
@@ -1726,6 +1777,8 @@ local function serverBlock(sim: Sim, b: Bot, t: number, gPrev: number): string
 		return "out_of_range"
 	end
 	local power = spend(b, Config.Stamina.BlockCost, t)
+	local incomingKind = ball.kind
+	local vIn = Trajectory.velocityAt(ball.traj, t)
 	local traj, wipe = TouchMath.buildBlock(ball.traj, t, root, mult, power, ball.kind)
 	if wipe then
 		bump(sim, "wipes")
@@ -1733,7 +1786,11 @@ local function serverBlock(sim: Sim, b: Bot, t: number, gPrev: number): string
 	if ball.kind == "Spike" then
 		bump(sim, "blockedSpikes")
 	end
-	return commit(sim, b, traj, "Block", "Block", nil, lean)
+	local result = commit(sim, b, traj, "Block", "Block", nil, lean)
+	if result == "ok" and sim.opts.blockAudit then
+		emitBlockAudit(sim, b, traj.p0, vIn, root, mult, lean, wipe, incomingKind, t, arc)
+	end
+	return result
 end
 
 local function serverDive(sim: Sim, b: Bot, t: number, gPrev: number): string
