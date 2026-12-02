@@ -1963,3 +1963,25 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Studio (owed, lane A, batch with T-139):** a rally at s 0.7 — serve, pass, set, spike look ~30 % slower with the same landings; the ball,
   shadow and marker 25 % bigger; a Set / Spike / receive touch at the edge registers; the ball-physics editor readout shows the longer times.
 - **Next for B:** Q-096 / Q-097 answers → R-176 re-bench → A-131 / A-133 re-runs on c53122f6 → R-077 items 2 / 4 → R-181 (R-180 if C is still down).
+
+### R-176 re-bench on the T-140 / T-141 default — over the offline bar (17.5–18.0 ms native vs 16); cause = 1 / 0.7 longer flights on fixed real-time scan grids; asked Q-098, no code (Coder B)
+- **Bench** (`tools/server_bench <seed> 20`, 6v6; new = 1305826 (default c53122f6), pre = a worktree at 6c7ecfa (pre-T-140); runs
+  interleaved new / pre on the same load, best of 3 per seed native, best of 2 interpreted):
+
+  | | seed 1 | seed 2 | seed 3 |
+  |---|---|---|---|
+  | worst frame, pre → new (ms, native) | 13.9 → **17.5** | 15.1 → **17.6** | 15.2 → **18.0** |
+  | `BotBrain.assign` p99 (ms, best run) | 9.4 → 11.7 | 9.1 → 10.8 | 8.7 → 11.8 |
+  | `BotBrain.assign` mean (ms) | 2.30 → 2.86 | 2.48 → 2.66 | 2.44 → 2.78 |
+  | `BotBrain.assign` KB p99 | 812 → 851 | 931 → 762 | 950 → 802 |
+
+  - Interpreted (`LUNE_NO_CODEGEN=1`, seed 1): worst frame 25.6 → 30.5 ms, assign p99 13.3 → 17.0 ms.
+  - Every worst frame is still `BotDriver.replan` (the new-ball assigns); nothing new ranks.
+  - Single runs vary up to +30 % (new seed 1 had one 23.2 ms run); the table uses the best of each.
+- **Cause:** the scans step on fixed real-time grids (`ATTACK_STEP` 1/30 s, `READ_STEP` / `INTERCEPT_STEP` 1/60 s). Every flight is now 1 / 0.7 as
+  long, so each scan visits ~1.4× the steps. The ~20 % rise per assign fits that (part of each assign doesn't scale with flight time).
+- **Not changed:** a neutral speed-up has nothing left that is this size (step 1 took the memo / allocation wins). Both real levers move the hash
+  (two-frame spread = R-176 step 2; scan grids in ball time = coarser bot timing). Asked **Q-098**, proposed: close on A's Studio row on the
+  new default (A's dba6023 row was 7.46 ms native on the old default; ~1.4× is ~10–11 ms), step 2 only if that row is > 16 ms.
+- **Owed (lane A):** the R-176 Studio row again on c53122f6: Bots6 spectate, Set-replan frame max, native on.
+- **Checks:** no src / tests change (coord files only); `lune run tools/check_all` → **PASS all 6 checks** (17 s; affected 4 of 233 specs; fingerprint 9415609ce514).

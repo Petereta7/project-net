@@ -542,3 +542,17 @@ No server physics, no touches, no score. That is about one more unit. I continue
   on these two scenes; or (b) MatchSim's check accepts a red pick touched only by a block whose root / lean changed after the unfreeze (a defence
   reaction, not a map error), and the map stays as is. B prefers (a): a red cell the defence can still block is a wrong red for the player too.
   Until then the 2 hits stand in the T-140 report (no `--early-stop` look reached them; the full 60 × 4 found them).
+
+### Q-098 — R-176 re-bench on the T-140 / T-141 default: the offline worst Set-replan frame is 17.5–18.0 ms native (was 13.9–15.2 on 6c7ecfa), over the 16 ms bar. Close on A's Studio row, spread over two frames, or scale the scan grids? (Coder B, 2026-12-01 PST)
+- **Numbers** (`tools/server_bench <seed> 20`, 6v6, native, best of 3, new and pre-T-140 runs interleaved on the same load): worst frame
+  17.5 / 17.6 / 18.0 ms (seeds 1–3) vs 13.9 / 15.1 / 15.2 before; `BotBrain.assign` p99 ~11.7–12.7 vs ~8.7–10.7 ms. Interpreted (seed 1,
+  best of 2): 30.5 vs 25.6 ms. Every worst frame is still `BotDriver.replan` (the new-ball assigns).
+- **Cause:** the planner's scans run on fixed real-time grids (`ATTACK_STEP` 1/30 s, `READ_STEP` / `INTERCEPT_STEP` 1/60 s). With every flight
+  1 / 0.7 as long they visit ~1.4× the steps; the per-assign mean rises 2.3–2.5 → 2.7–2.9 ms, in line with that. No new hot spot.
+- **Options:** (a) **close on the Studio row**, as R-176's step 2 note says ("close on ≤ 16 ms there"): A's dba6023 row was 7.46 ms native on the
+  old default; Roblox native runs ~2× faster than lune here, so ~1.4× more scan is ~10–11 ms. A re-runs that row on c53122f6 (one Bots6 run in
+  the next batch). (b) R-176 step 2: spread the two teams' assigns over two frames (moves the hash, phase standard). (c) Put the attack / read
+  grids in ball time (step / TimeScale, like T-140 did for the set grid at BotBrain 1409): same step count as before, but it moves the hash and
+  changes which contact times the bots consider (coarser in real time).
+- **Proposed:** (a). (c) would trade bot precision for speed, against PERFECT BOTS; (b) only if A's Studio row on the new default is > 16 ms.
+  Meanwhile B goes on to A-131 / A-133 (after Q-096's answer) and R-181.
