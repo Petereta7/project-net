@@ -140,10 +140,53 @@ return function(test)
 		for _, bad in { "Stop%-Process", "taskkill", "rojo serve", "kill" } do
 			expect.equal(string.find(wd, bad), nil, `watchdog must not contain {bad}`)
 		end
+		-- R-179: the start path passes the constant, which is a clean path to a real file
+		expect.truthy(
+			string.find(wd, '"-File",%s*RojoHeal%.ENSURE_SCRIPT,'),
+			"watchdog passes RojoHeal.ENSURE_SCRIPT to -File"
+		)
+		expect.equal(string.find(RojoHeal.ENSURE_SCRIPT, "%c"), nil, "ENSURE_SCRIPT has no control character")
+		expect.truthy(fs.isFile(RojoHeal.ENSURE_SCRIPT), "ENSURE_SCRIPT exists")
+		expect.truthy(string.find(wd, "res.stderr", 1, true), "a failed start prints stderr")
 		local click = fs.readFile("tools/rojo_click.ps1")
 		expect.truthy(
 			string.find(click, "outside Studio", 1, true),
 			"the click refuses points outside Studio's window"
 		)
 	end)
+
+	test(
+		"R-179: escapedPathLiterals finds backslash-escape path literals; no tools script has one",
+		function()
+			local bs = "\\"
+			local rows: { { any } } = {
+				{ `"-File", "tools{bs}rojo-ensure.ps1",`, 1, "the R-179 literal (\\r)" },
+				{ `x = 'logs{bs}tests{bs}out.txt'`, 1, "single quotes, \\t" },
+				{ `"tools{bs}{bs}rojo-ensure.ps1"`, 0, "escaped backslash is a real backslash" },
+				{ `"tools/rojo-ensure.ps1"`, 0, "forward slashes" },
+				{ `"line{bs}nbreak", "tab{bs}there"`, 0, "prose escapes, no path shape" },
+				{ `"done{bs}n"`, 0, "trailing newline" },
+				{ `"C:{bs}{bs}Users{bs}{bs}x"`, 0, "fully escaped Windows path" },
+			}
+			for _, row in rows do
+				expect.equal(#RojoHeal.escapedPathLiterals(row[1]), row[2], row[3])
+			end
+			-- mutation: put the R-179 literal back into the watchdog's text -> caught by both rows
+			local wd = fs.readFile("tools/rojo_watchdog.luau")
+			local mutated = string.gsub(wd, "RojoHeal%.ENSURE_SCRIPT,", `"tools{bs}rojo-ensure.ps1",`)
+			expect.equal(#RojoHeal.escapedPathLiterals(mutated), 1, "mutation caught by the scan")
+			expect.equal(
+				string.find(mutated, '"-File",%s*RojoHeal%.ENSURE_SCRIPT,'),
+				nil,
+				"mutation caught by the -File row"
+			)
+			-- the whole tools folder is clean
+			for _, name in fs.readDir("tools") do
+				if string.sub(name, -5) == ".luau" then
+					local bad = RojoHeal.escapedPathLiterals(fs.readFile("tools/" .. name))
+					expect.equal(#bad, 0, `tools/{name}: {table.concat(bad, " | ")}`)
+				end
+			end
+		end
+	)
 end

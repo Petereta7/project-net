@@ -11,6 +11,8 @@ local RojoHeal = {}
 
 RojoHeal.PORT = 34872
 RojoHeal.STAMP_PATH = "src/shared/SyncStamp.luau"
+-- R-179: forward slashes (PowerShell -File takes them); a backslash-r in a Luau literal is a carriage return
+RojoHeal.ENSURE_SCRIPT = "tools/rojo-ensure.ps1"
 
 -- `<7..40 hex sha>-<YYYYMMDDTHHMMSSZ>`
 local STAMP_PATTERN = "^(%x+)%-(%d%d%d%d%d%d%d%dT%d%d%d%d%d%dZ)$"
@@ -108,6 +110,23 @@ function RojoHeal.decide(listener: number?, keepaliveLive: boolean): Action
 		return "ok"
 	end
 	return if keepaliveLive then "wait" else "start"
+end
+
+-- R-179: quoted literals in Luau source text that look like a Windows path (a backslash between two name characters,
+-- e.g. "tools\rojo-ensure.ps1") - inside a Luau string that backslash is an escape (\r = CR, \t = tab, ...), never a
+-- separator. Returns each offending literal's raw text. Path shape = name char, backslash + escape letter, name chars,
+-- then ".", "/" or another backslash (prose like "line\nbreak" has none); `\\` (an escaped backslash) is skipped.
+function RojoHeal.escapedPathLiterals(src: string): { string }
+	local found = {}
+	for _, quote in { '"', "'" } do
+		for lit in string.gmatch(src, quote .. "([^" .. quote .. "\n]*)" .. quote) do
+			local plain = string.gsub(lit, "\\\\", "")
+			if string.find(plain, "[%w_]\\[abfnrtv][%w_%-]+[%./\\]") then
+				table.insert(found, lit)
+			end
+		end
+	end
+	return found
 end
 
 return RojoHeal

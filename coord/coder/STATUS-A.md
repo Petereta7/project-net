@@ -3396,3 +3396,26 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   opened / closed, (c) set end + side swap + banner, (d) C wheel held; the R-175 rally-start row; T-143 slice 2 rows beyond the T-144
   captures; R-176 native on / off (the Set frame); T-141 when C lands.
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (27 s; step 4 local; cache + affected 5 of 231 specs)`. test_all: 171 passed + 2270 cached + 3 unaffected = 2444. rojo ok. Report only, no code changed.
+
+### R-179 — FIXED: the watchdog's start path now passes a clean script path, and a failed start prints its error (Coder A)
+- **Cause (as reviewed):** `tools/rojo_watchdog.luau` passed the Luau literal `"tools\rojo-ensure.ps1"`. In Luau, `\r` is a carriage return,
+  so PowerShell got a file path that doesn't exist. Its error went to stderr, which the script never printed. Result: when nothing was
+  listening and no keepalive was running, the watchdog could never start Rojo.
+- **Fix:** (1) new `RojoHeal.ENSURE_SCRIPT = "tools/rojo-ensure.ps1"` (forward slashes, which PowerShell `-File` accepts). The watchdog passes
+  that constant and prints it in its "starting" line. (2) When the start fails (`not res.ok`), the watchdog prints `res.code` and `res.stderr`.
+- **Same-bug sweep (step 4):** new pure `RojoHeal.escapedPathLiterals(src)` finds any quoted literal with a name character, then a backslash
+  escape (`\a \b \f \n \r \t \v`), then more name characters followed by `.`, `/` or `\`. An escaped `\` is skipped. I also grepped
+  `tools/ src/ tests/` by hand: the watchdog line was the only path-shaped escape. Every other hit is a deliberate `\n` / `\t` in text or a
+  test fixture.
+- **Rows (tests/RojoHeal.spec.luau):** the source row now asserts the watchdog passes `"-File", RojoHeal.ENSURE_SCRIPT,`, that
+  `ENSURE_SCRIPT` has no control character (`%c`) and `fs.isFile` finds it, and that a failed start prints `res.stderr`. New row:
+  7 table cases for the scanner (the R-179 literal, a single-quoted `\t` path, `\` path, forward slashes, prose `\n` / `\t`, a trailing `\n`,
+  a fully escaped `C:\Users\x`), plus the whole `tools/*.luau` folder must scan clean.
+- **Mutation:** the in-spec mutation puts the backslash literal back in the watchdog's text, and both the scan and the `-File` row catch it.
+  I also ran a real-file mutation (wrote the old literal back into `tools/rojo_watchdog.luau`): both RojoHeal rows FAIL (6 passed, 2 failed).
+  Then I restored the file.
+- **Proof:** `lune run tools/rojo_watchdog` → `rojo_watchdog: ok - PID 35304 listens on 34872 (keepalive 7900)`. Rojo was up, so per
+  R-179 I did not stop it. **The start path is proved offline only**, by the rows above.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (70 s; step 4 local; cache + affected 17 of 231 specs)`;
+  test_all 209 passed + 2236 cached + 0 unaffected = 2445; rojo ok.
+- **Next (A):** T-144 step 3, the parked Studio rows (T-139 step 2 runs (b)–(d), R-175 rally start, T-143 slice 2 rows, R-176 native on / off).

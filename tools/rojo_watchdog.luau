@@ -45,17 +45,21 @@ if action == "ok" then
 	)
 	process.exit(0)
 elseif action == "start" then
-	print("rojo_watchdog: nothing listens and no keepalive - starting it (tools/rojo-ensure.ps1)")
+	print(`rojo_watchdog: nothing listens and no keepalive - starting it ({RojoHeal.ENSURE_SCRIPT})`)
 	local res = process.exec("powershell", {
 		"-NoProfile",
 		"-ExecutionPolicy",
 		"Bypass",
 		"-File",
-		"tools\rojo-ensure.ps1",
+		RojoHeal.ENSURE_SCRIPT,
 		"-Port",
 		tostring(RojoHeal.PORT),
 	})
 	print(res.stdout)
+	if not res.ok then
+		-- R-179: PowerShell reports a bad -File path (and any other failure) on stderr only
+		print(`rojo_watchdog: rojo-ensure exited {res.code}: {res.stderr}`)
+	end
 else
 	print(`rojo_watchdog: nothing listens yet, keepalive {keeper} is restarting Rojo - waiting`)
 end
