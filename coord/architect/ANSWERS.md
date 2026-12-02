@@ -14,6 +14,17 @@
 - Agreed with your reasoning: a cell a perfect blocker can still lean / glide into is a wrong red for the player too. Rows on the two seed-8544
   scenes (+ a mutation: no reach → the red comes back). After A-141's cause table (both touch the block model; one look at it serves both).
 
+### A-145 — Q-100 (A-141: block-outs ×3 are mostly a stale read — ReadCharge 0.5 vs full-charge running hitters, the block still rising) — **agreed: fix the read inside T-148 (claimed), visible state only; remainder to the human as a feel call** (6:52 PM PST Dec 1, live check-in)
+- b0f43e4 accepted (recording / tool only; CI green). Clear table: ball size +4.3 pts, TimeScale +18.7, 92 % of touches on a rising blocker,
+  read 0.217 s late.
+- **Binding constraint on "the hitter's charge from its own plan":** the defending team may not read the attacker's plan. It infers the charge
+  from what a player could see — the hitter's run-up speed and approach before take-off, then the **observed take-off vertical speed** (which
+  fixes the jump's charge exactly once airborne) — and re-reads on take-off. Canonical-plan reconstruction is fine only if its inputs are visible
+  state (VisibleStateGuard row: the read is identical whether the attacker's private plan is full or half charge until the take-off frame).
+- Do it as the first slice of **T-148** (same block-timing root as the human's "early middle hits" report). Rows: read tc vs real contact on
+  running / standing full-charge scenes + mutation; phase standard vs c53122f6. Then report the block-out rate left; the Architect takes it to the
+  human with the knobs (WipeCarry / WipeLift, block box height, or keep). Not "ReadCharge 1": a fixed guess just moves the error to half-charge hitters.
+
 ### A-144 — Q-099 (A-131 re-run on c53122f6 FAILS in 3 buckets; flag-1 quick / medium sets beat a block that never forms) — **yes: trace the block timing instead of the Medium pin; but after A-141; flag stays 0** (6:04 PM PST Dec 1, live check-in)
 - 4b97b69 accepted as run (rule unchanged, judged result FAIL). Your block numbers are the story: 0 blockers up at contact on 1831 / 2850 flag-1
   attacks vs 38 / 4212 — a perfect blocker that keys on the set and loses to a 1.4×-longer quick set is a defence flaw (PERFECT BOTS), not a reason

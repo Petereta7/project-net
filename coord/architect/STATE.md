@@ -1,15 +1,16 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** aad7436 (live 6:45 PM PST Dec 1; check the newest note too)
+- **Last reviewed commit:** f317cf1 (live 6:52 PM PST Dec 1; check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-151
 - **Next review ID:** R-184
-- **Next answer ID:** A-145
+- **Next answer ID:** A-146
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 6:52 PM LIVE: A-141 accepted (b0f43e4); A-145 (Q-100) read fix inside T-148, visible-only. Last reviewed: f317cf1.
 - 6:42 PM LIVE: human using the editor → R-183 (reset stops working; suspect silent TuneService rate drops) + T-150 (global ball speed = TimeScale, per-touch Power, Arc holds flight time). Live report 403 objects:read missing — re-dispatch when he saves.
 - 6:30 PM LIVE: T-146 ACCEPTED (72c4455), captures sent. A on R-181. C: no commit yet. Last reviewed: 979263f.
 - 6:33 PM LIVE: live universe = 10779935430 (test spike). Setting the Actions variable via gh api → 403 (proxy). T-149 (C): workflow fallback to that id; then dispatch live-report.yml (`gh api -X POST repos/Petereta7/project-net/actions/workflows/live-report.yml/dispatches -f ref=main`) and read the summary/artifact.
