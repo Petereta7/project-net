@@ -3465,3 +3465,38 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (23 s; step 4 local; cache + affected 4 of 231 specs)`; test_all 189 passed + 2250 cached + 6 unaffected = 2445; rojo ok. Report only, no code changed.
 - **Still owed from the parked batch (next A iterations):** the R-175 rally-start row; T-143 slice 2 rows beyond the T-144 captures (drag
   readouts, Ctrl+Z, Reset); R-176 native on / off (the Set frame; `dumpcodesize` stays with the human, in HUMAN.md); R-168 foot-fault row; R-038 dig row; T-140 / T-141 when C lands.
+
+### R-175 Studio row — PASSES: 0 untrusted / 0 fallbacks over 25 server placements (rally-start auto positions, serve spots, 2 side swaps) at lag 0 and 0.1; short placements (< 14 studs) still leak 4 `implausible` drops each (Coder A)
+- **Setup:** T-145 routine first: watchdog `ok` (PID 35304), stamp `3f619dd…-20261202T004831Z` synced on the first Edit read, and
+  `HistoryStamp.prePlacement` was present in the synced source. One Play Solo as Peter3ta with the input lock ON (read back true).
+  `BotDebug mode Bots6` with the human on court (11 bots + Peter3ta, team 1 slot 2) and `autopilot` ON. A server PreSimulation poller
+  read `RootReportDebug "stats"` every frame. Any server-root jump > 4 studs in one frame opened a window from the previous frame's stats
+  to +1.0 s, and each window was tagged with the `Peter3ta auto position` / `Practice serve` / `change sides` log line in the same frame.
+  (My first try wrapped `RootReportService.Placed` from the MCP context. It never fired, because that context has its own module
+  cache, so I dropped it.) A LogService hook sent `BotDebug setscore 24 23` 0.3 s after each `Bots rally over` until a real set end.
+  At the end: autopilot OFF, lock OFF (read back false), `IncomingReplicationLag` 0 on both sides (read back), Play stopped. **0 errors**
+  on the server and the client; the one client warning is the known `rbxassetid://203785492`. No code changed.
+- **Per placement** (deltas over [placement, +1 s]):
+
+  | lag | placements | which | `pre_placement` each | untrusted | fails / fallbacks | other drops |
+  |---|---|---|---|---|---|---|
+  | 0 | 14 | 12 auto positions / serve spots + the **set-end side swap** (40.5 studs) | 2 | **0** | **0 / 0** | none |
+  | 0.1 | 11 | 8 auto positions / serve spots + the **set-end side swap** (78160.0) + a debug-setscore swap | 8–15 | **0** | **0 / 0** | `implausible` +4 on the 2 short ones |
+
+  Session total since the harness started: accepted +26561, `pre_placement` 186, `untrusted` **0**, fallbacks **0** (the console
+  fall-back line never printed). R-175's bar (0 untrusted / 0 fallbacks, stale reports under `pre_placement`) is met at both lags.
+- **Finding for the Architect (small, lane B): placements shorter than `RootTrustDistance` aren't fully covered.** Two lag-0.1 placements
+  moved the root only 5.8 studs (the natural set-end swap, from (−2.8, 0.1) next to the net to its mirror (2.9, 0)) and 6.6 studs (an auto
+  position). Each gave `pre_placement` +8 **and `implausible` +4**. Every placement ≥ 10 studs gave 0 `implausible`. Cause:
+  `HistoryStamp.prePlacement` (l.187) returns false for any report within `RootTrustDistance` (14) of the placed root. The old spot itself is
+  within 14 of the placed root, so its stale reports go to the normal check, where the jump from the seeded placed root fails as
+  `implausible`, which counts toward `RootReportMaxFails` 6. With +4 at lag 0.1, a short placement at higher lag could reach 6 and fall
+  back. (The +1 s window doesn't show the in-a-row peak: fails had reset to 0 by the end.) Possible fix: inside the grace, a report
+  nearer an old spot than the placed root is `pre_placement` even within the trust distance, plus a 6-stud placement row at
+  stale 0.1–0.4 s. I didn't change it because it's B's code.
+- **Also seen at lag 0.1 (not placements):** the server copy of the client-owned root jumps 5–11 studs when a lagged batch lands, and
+  about 1 in 6 of those jumps gives a single `implausible` drop (36 over ~4 min). There were never 2 in a row and no fallback. This is
+  the same class as the single `too_old` drops in the R-172 row. Noted only.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (24 s; step 4 local; cache + affected 4 of 231 specs)`, rojo ok. Report only, no code changed.
+- **Still owed from the parked batch (next A iterations):** T-143 slice 2 rows beyond the T-144 captures (drag readouts, Ctrl+Z, Reset);
+  R-176 native on / off; R-168 foot-fault row; R-038 dig row; the `TouchService.record` p99 quote (the 4:15 order); T-140 / T-141 Studio rows when B lands them.
