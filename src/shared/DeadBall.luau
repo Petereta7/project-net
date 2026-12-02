@@ -70,6 +70,7 @@ function DeadBall.step(state: State, dt: number): State
 		return state
 	end
 	local ball = Config.Ball
+	local s = BallSim.timeScale() -- T-140: the dead ball keeps the slower ball's time (g x s^2, speeds x s)
 	local floorY = BallSim.floorContactY()
 	local prev = state.pos
 	local pos, vel
@@ -77,7 +78,7 @@ function DeadBall.step(state: State, dt: number): State
 	if state.rolling then
 		local horizontal = Vector3.new(state.vel.X, 0, state.vel.Z)
 		local speed = horizontal.Magnitude
-		local newSpeed = math.max(speed - ball.RollDeceleration * dt, 0)
+		local newSpeed = math.max(speed - ball.RollDeceleration * s * s * dt, 0)
 		vel = if speed > 0 then horizontal * (newSpeed / speed) else Vector3.zero
 		local avg = (horizontal + vel) / 2
 		pos = Vector3.new(prev.X + avg.X * dt, floorY, prev.Z + avg.Z * dt)
@@ -86,7 +87,7 @@ function DeadBall.step(state: State, dt: number): State
 			state.stopped = true
 		end
 	else
-		local g = ball.Gravity
+		local g = ball.Gravity * s * s
 		vel = state.vel - Vector3.new(0, g * dt, 0)
 		pos = prev + state.vel * dt - Vector3.new(0, 0.5 * g * dt * dt, 0)
 		if pos.Y <= floorY and vel.Y < 0 then
@@ -95,7 +96,7 @@ function DeadBall.step(state: State, dt: number): State
 			local rebound = -vel.Y * ball.BounceRestitution
 			local hx, hz = vel.X * ball.BounceFriction, vel.Z * ball.BounceFriction
 			pos = Vector3.new(pos.X, floorY, pos.Z)
-			if rebound < ball.BounceStopSpeed then
+			if rebound < ball.BounceStopSpeed * s then
 				state.rolling = true
 				vel = Vector3.new(hx, 0, hz)
 			else

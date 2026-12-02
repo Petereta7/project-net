@@ -48,10 +48,11 @@ local function match6(): MatchRecord.Recording
 			{
 				fps = 60,
 				teamSize = 6,
-				seed = 8445, -- T-129: was 8401 (with the 21-stud dive seeds 8401-8444 bring no ball down untouched in 12 rallies; 8445: 1)
+				seed = 8467, -- T-141: was 8445 (with the 0.9375 ball, seeds 8445-8466 bring none in 12 rallies; 8467: 1); T-129: was 8401
 				practice = true,
 				difficulty = 1,
-				tune = { ["Bot.HumanLimits"] = 1 },
+				-- T-140: and at Ball.TimeScale 1 (the slower ball gives every bot more time; the row needs untouched balls)
+				tune = { ["Bot.HumanLimits"] = 1, ["Ball.TimeScale"] = 1 },
 			},
 			12,
 			"test"
@@ -68,7 +69,7 @@ local function recordR070(noSticky: boolean): MatchRecord.Recording
 		return MatchRecord.record({
 			fps = 60,
 			teamSize = 6,
-			seed = 8524,
+			seed = 8534,
 			difficulty = 1,
 			tune = {
 				["Bot.PartialBlock"] = 0,
@@ -81,6 +82,7 @@ local function recordR070(noSticky: boolean): MatchRecord.Recording
 				["Bot.RunUpEndsAtTakeoff"] = 0, -- R-117: and with the run-up on after landing, for the same reason
 				["Bot.AttackCoverWindow"] = 0, -- R-110: and without the spike dive window, for the same reason
 				["Dive.Distance"] = 14, -- T-129 / A-127: and with the old 14-stud dive, for the same reason
+				["Ball.TimeScale"] = 1, -- T-140: and with the TimeScale 1 ball, for the same reason
 			},
 		}, 7, "t")
 	end)
@@ -445,10 +447,12 @@ return function(test)
 		{ slow = true }
 	)
 	test(
-		"R-070 regression (seed 8524 frame 1879 at Dive 14 (T-129); was seed 8523 frame 2014 before T-127, seed 8507 frame 2497 before R-153, seed 8506 frame 2429 before R-066 step 3, frame 2929 before R-075, seed 8512 frame 2435 before R-074): bot 106's covering pre-dive survives the spike's replan",
+		"R-070 regression (seed 8534 frame 1488 at Dive 14 + TimeScale 1 (T-140 / T-141); seed 8524 frame 1879 before T-141, seed 8523 frame 2014 before T-127, seed 8507 frame 2497 before R-153, seed 8506 frame 2429 before R-066 step 3, frame 2929 before R-075, seed 8512 frame 2435 before R-074): bot 5's covering pre-dive survives the spike's replan",
 		function()
-			-- Bot 5's spike at frame 1879. Without the sticky intercept the replan after it drops the covering task and the
-			-- ball comes down at frame 1920 (`not_assigned:dropped`); with it, 106's pre-dive is kept and nothing is dropped.
+			-- Bot 105's spike at frame 1488. Without the sticky intercept the replan after it drops bot 5's covering task and
+			-- the ball comes down at frame 1526 (`not_assigned:dropped`); with it, 5's pre-dive is kept and nothing is dropped.
+			-- (T-140 / T-141: recorded at Ball.TimeScale 1; the 0.9375 ball (not tunable) changed the rallies, so seed
+			-- 8524's case is gone; found again the same way, seeds 8500-8559: only 8534 qualifies.)
 			-- (T-127's block hitbox (Block.BoxUp / Height / Width) changed the rallies, so seed 8523's case is gone; found
 			-- again the same way, seeds 8500-8559: only 8524 qualifies.)
 			-- (R-153's lowered bot dive root changed the rallies, so seed 8507's case is gone; found again the same way,
@@ -462,15 +466,15 @@ return function(test)
 			-- T-129 / A-127: and with the old 14-stud dive, for the same reason (at 21 no seed 8500-8559 has the case); the
 			-- contrast row below records the same scene with the sticky call off and must see the `dropped` miss.
 			local rec = recordR070(false)
-			local r = MatchRecord.replay(rec.lines, 1881)
+			local r = MatchRecord.replay(rec.lines, 1490)
 			expect.truthy(r.ok and r.stopped and r.sim ~= nil, `stopped: {r.reason}`)
 			local sim = r.sim :: any
 			expect.equal(sim.ball.kind, "Spike")
-			expect.equal(sim.ball.toucher, 5)
-			local task = sim.byId[106].task
+			expect.equal(sim.ball.toucher, 105)
+			local task = sim.byId[5].task
 			expect.truthy(
 				task ~= nil and task.kind == "predive",
-				`bot 106 still plays the ball ({task and task.kind})`
+				`bot 5 still plays the ball ({task and task.kind})`
 			)
 			for _, line in rec.lines do
 				local e = MatchLog.decode(line)
@@ -505,11 +509,14 @@ return function(test)
 			-- seed 8502, 20 rallies: 10 set / 2 receive backups. Each backup decides at the owner's press + 2 x latency +
 			-- one frame (BotBrain.backupDecideAt), so it presses only if its box still meets the ball from then. Today
 			-- none does: the ball is past every box by then (Q-025), and the backup stays as cover.
-			local rec = MatchRecord.record(
-				{ fps = 60, teamSize = 6, seed = 8502, difficulty = 1, ownersMiss = true },
-				20,
-				"t"
-			)
+			local rec = MatchRecord.record({
+				fps = 60,
+				teamSize = 6,
+				seed = 8502,
+				difficulty = 1,
+				ownersMiss = true,
+				tune = { ["Ball.TimeScale"] = 1 }, -- T-140: the rallies this row was counted on
+			}, 20, "t")
 			local logs = {}
 			local skipped = 0
 			for _, line in rec.lines do

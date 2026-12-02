@@ -257,6 +257,9 @@ local function checkGains(s: Scene, shares: TeamIntent.Shares, what: string): nu
 end
 
 return function(test)
+	test = require("./BallTime1")(test, {
+		"join or stay back by the shadow's marginal share, not by role",
+	})
 	test(
 		"assign with Bot.IntentBoard 1 puts up exactly the board's blocks; 0 never asks the board",
 		function()

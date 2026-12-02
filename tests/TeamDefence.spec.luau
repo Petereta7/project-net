@@ -67,6 +67,13 @@ local function shadowOf(v: BotTeam.VisibleAttack, x: number): (number, number)
 end
 
 return function(test)
+	test = require("./BallTime1")(test, {
+		"pre-dive: only when the run is too late and the dive's hit window covers the predicted arrival",
+		"R-074: behind a human owner the backup is no setter / attacker; a steep serve is past its box by the visible-touch time: cover",
+		"R-074: an off-target pass gets a backup with no attack option (no press: the ball has landed by the visible-touch time); on target none",
+		"block window: one spike = blockPlan; a window centres the box on its crossing band",
+		"block window: hitter contacts half a step off the read stay well inside the box (< -0.3 studs)",
+	})
 	test(
 		"readDefence: line / cross / deep / tip / mid for left pin, middle and right pin with 1..3 blockers",
 		function()

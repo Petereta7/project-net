@@ -127,14 +127,32 @@ local function play(c: LogCase): (string, string, number?)
 	return result, detail, nil
 end
 
+-- T-141: the three sharp-cross cases missed by 0.010 - 0.013 s in the logs; the bigger ball's hitboxes (radius 0.9375,
+-- +0.1875 reach) let a plain receive (no dive window) play them now. The other three stay unowned.
+local function sharpCross(c: LogCase): boolean
+	return string.find(c.name, "sharp cross", 1, true) ~= nil
+end
+
 local function unowned(label: string)
+	local receives = 0
 	for _, c in LOG_CASES do
 		local r, d = play(c)
-		expect.equal(r, "not_assigned", `{label} {c.name}: {d}`)
+		if sharpCross(c) then
+			expect.equal(r, "played", `{label} {c.name}: {d}`)
+			expect.equal(d, "Receive", `{label} {c.name}: a plain receive, never the window dive`)
+			receives += 1
+		else
+			expect.equal(r, "not_assigned", `{label} {c.name}: {d}`)
+		end
 	end
+	expect.equal(receives, 3, `{label}: the three sharp-cross cases`)
 end
 
 return function(test)
+	test = require("./BallTime1")(test, {
+		"R-110: Bot.AttackCoverWindow 0 (the old hash) = the log cases go unowned, as in the logs (T-141: the sharp crosses are received)",
+		"R-110 mutation: without the window dive the log cases go unowned again (T-141: the sharp crosses are received)",
+	})
 	test(
 		"R-110: the log cases are played by a committed defender's dive (it re-commits on the real spike)",
 		function()
@@ -152,7 +170,7 @@ return function(test)
 	)
 
 	test(
-		"R-110: Bot.AttackCoverWindow 0 (the old hash) = every log case goes unowned, as in the logs",
+		"R-110: Bot.AttackCoverWindow 0 (the old hash) = the log cases go unowned, as in the logs (T-141: the sharp crosses are received)",
 		function()
 			local ok, err = pcall(function()
 				Tune.withOverrides({ ["Bot.AttackCoverWindow"] = 0 }, function()
@@ -163,17 +181,20 @@ return function(test)
 		end
 	)
 
-	test("R-110 mutation: without the window dive the log cases go unowned again", function()
-		local real = BotBrain.windowDive
-		BotBrain.windowDive = function(): BotBrain.Task?
-			return nil
+	test(
+		"R-110 mutation: without the window dive the log cases go unowned again (T-141: the sharp crosses are received)",
+		function()
+			local real = BotBrain.windowDive
+			BotBrain.windowDive = function(): BotBrain.Task?
+				return nil
+			end
+			local ok, err = pcall(function()
+				unowned("mutation")
+			end)
+			BotBrain.windowDive = real
+			assert(ok, err)
 		end
-		local ok, err = pcall(function()
-			unowned("mutation")
-		end)
-		BotBrain.windowDive = real
-		assert(ok, err)
-	end)
+	)
 
 	test(
 		"R-110: BotBrain.coverWindow: Spike / Feint by Bot.AttackCoverWindow, Block by Bot.BlockCoverWindow",

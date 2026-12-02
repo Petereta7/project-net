@@ -164,6 +164,14 @@ end
 local OPTIONS = { "outside", "opposite", "middle", "pipe" }
 
 return function(test)
+	test = require("./BallTime1")(test, {
+		"calledSet: the server's own set from the planned contact; it passes the point at the tempo",
+		"calledPlan: planned before the touch; a Quick / Medium approach starts before the set contact, a full-spike target gets a full jump; contact at the tempo's time, no earlier than the real-set replan's",
+		"calledPlan vs the plan made at the touch: a Medium set is met with a stronger spike when the call comes first",
+		"callHolds: kept within Bot.CallKeep of the planned ball, before the contact, called attacks only",
+		"assign (flag 1): at the set touch a call that holds is kept (no new task), a missed one is replanned; the other team's plan ignores the call",
+		"MatchSim (flag 1, 30 / 60 / 144 fps): every on-call tempo spike was planned before its Set touch",
+	})
 	test(
 		"calledSet: the server's own set from the planned contact; it passes the point at the tempo",
 		function()

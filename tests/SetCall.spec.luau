@@ -131,7 +131,7 @@ end
 local function missOf(w: BotBrain.World, task: BotBrain.Task): number
 	local info = task.call :: SetCall.Info
 	local set = pressedSet(w, task)
-	local at = Trajectory.positionAt(set, info.at + Tune.get("Set.Tempo" .. info.tempo))
+	local at = Trajectory.positionAt(set, info.at + TouchMath.setTempoTime(info.tempo)) -- T-140: ball time
 	return (at - (task.setTarget :: Vector3)).Magnitude
 end
 

@@ -148,15 +148,38 @@ function BallSim.faultDrop(traj: Trajectory, landTime: number?, t: number): Traj
 	return BallSim.dropAt(traj, t)
 end
 
--- Gravity and drag for a touch kind (GDD 3.1b, Config.BallFeel): (Config.Ball.Gravity x GravityScale, Drag).
--- Unknown kinds use BallFeel.Default.
+-- T-140 (human 7:47 AM Dec 1: "make the ball travel 30 percent slower"): Ball.TimeScale s (TuneList, live). Every
+-- ball flight runs at s x the speed along the SAME path: with linear drag, p(t) is unchanged at t / s when launch
+-- velocity x s, gravity x s^2 and drag x s. Applied once, here: feelFor returns gravity x s^2 and drag x s; every
+-- Config time that is "how long the ball takes" goes through flightTime (/ s) and every Config ball speed through
+-- ballSpeed (x s), so a builder that aims at a point in a Config time, or launches at a Config speed, draws the s = 1
+-- path, only slower. Characters (jump, run, dive, charge, reaction) are never scaled: players and bots get more time.
+function BallSim.timeScale(): number
+	local s = Tune.get("Ball.TimeScale")
+	assert(s > 0 and s == s and s ~= math.huge, "BallSim: Ball.TimeScale must be a finite number > 0")
+	return s
+end
+
+-- T-140: a Config ball flight time (seconds at TimeScale 1) in real seconds: `seconds` / s.
+function BallSim.flightTime(seconds: number): number
+	return seconds / BallSim.timeScale()
+end
+
+-- T-140: a Config ball speed (studs/s at TimeScale 1) in real studs/s: `speed` x s.
+function BallSim.ballSpeed(speed: number): number
+	return speed * BallSim.timeScale()
+end
+
+-- Gravity and drag for a touch kind (GDD 3.1b, Config.BallFeel): (Config.Ball.Gravity x GravityScale, Drag), T-140:
+-- times s^2 and s (Ball.TimeScale). Unknown kinds use BallFeel.Default.
 function BallSim.feelFor(kind: Types.TouchKind?): (number, number)
+	local s = BallSim.timeScale()
 	local scalePath = if kind then `BallFeel.{kind}.GravityScale` else nil
 	if scalePath and Tune.isListed(scalePath) then -- T-031: live tuning overrides
-		return Config.Ball.Gravity * Tune.get(scalePath), Tune.get(`BallFeel.{kind}.Drag`)
+		return Config.Ball.Gravity * Tune.get(scalePath) * s * s, Tune.get(`BallFeel.{kind}.Drag`) * s
 	end
 	local feel = Config.BallFeel.Default
-	return Config.Ball.Gravity * feel.GravityScale, feel.Drag
+	return Config.Ball.Gravity * feel.GravityScale * s * s, feel.Drag * s
 end
 
 -- Launch velocity so a ball leaving p0 passes through `target` exactly `flightTime` seconds later (no curves).

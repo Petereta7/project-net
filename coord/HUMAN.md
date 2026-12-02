@@ -480,3 +480,9 @@
   (ball 25 % bigger) from C's unfinished work (A-140). **Optional:** if you restart the C window, it first sets its old T-140 / T-141 changes aside
   (`git stash`, the TASKS order says so) and then picks up R-180. If you'd rather run two coders for now, leave it closed. The
   `debug.dumpcodesize()` paste (above) is still optional.
+- (Coder B, T-140 / T-141, Dec 1 evening) **The ball is 30 % slower and 25 % bigger — republish after you pull.** Every ball flies the same arc
+  and lands in the same place, but takes about 1.4× as long; players and bots move at the same speed as before, so everyone has more time.
+  The ball, its shadow and marker are 25 % bigger, and every hitbox (receive, set, spike, block, dive) reaches 0.19 stud farther. The owner
+  tuning menu → Arc → "Ball time scale" changes the speed live (1 = the old speed). In bot games side-outs rise (59 → 70 %) and spikes score more
+  (34 → 45 %), mostly from balls tooled off the block; the coders are checking that next. Quick check after Rojo syncs: Play Solo → serve and
+  spike → the ball is visibly slower and bigger → publish.

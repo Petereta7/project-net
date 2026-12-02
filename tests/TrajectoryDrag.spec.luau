@@ -54,6 +54,9 @@ local function integrate(p0: Vector3, v0: Vector3, g: number, k: number, duratio
 end
 
 return function(test)
+	test = require("./BallTime1")(test, {
+		"feelFor: Config.Ball.Gravity x GravityScale and Drag per kind; Default for unknown",
+	})
 	test(
 		"positionAt with drag k 0.35, g 80: (0,10,0) + (40,10,0) after 0.5 s = (18.3478, 5.1456, 0)",
 		function()

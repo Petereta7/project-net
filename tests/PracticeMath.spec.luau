@@ -3,6 +3,7 @@
 -- Launches fly with their BallFeel gravity + drag (launch.gravity / launch.drag).
 
 local BallSim = require("../src/shared/BallSim")
+local FLOOR_Y = BallSim.floorContactY() -- T-141: the ball centre on the floor (= the radius, 0.75 before)
 local Config = require("../src/shared/Config")
 local Court = require("../src/shared/Court")
 local PracticeMath = require("../src/shared/PracticeMath")
@@ -29,9 +30,14 @@ local function expectClean(launch: PracticeMath.Launch, label: string)
 end
 
 return function(test)
+	test = require("./BallTime1")(test, {
+		"Receive: from the machine, lands within ReceiveSpread of the player at flightTime",
+		"Set: lands SetLeadDistance net-side of the player",
+		"Block: attack from side B at y 18.8 (T-057), down the player's lane, lands on side A",
+	})
 	test("solveLaunch: passes through the target at exactly flightTime", function()
 		local p0 = Vector3.new(24, 9, 0)
-		local target = Vector3.new(-6, 0.75, 3)
+		local target = Vector3.new(-6, FLOOR_Y, 3)
 		local v0 = BallSim.solveLaunch(p0, target, 1.2, G)
 		local traj = Trajectory.new(p0, v0, T0, nil, G)
 		expect.vecNear(Trajectory.positionAt(traj, T0 + 1.2), target, 1e-4, "at t0 + 1.2")
@@ -93,7 +99,7 @@ return function(test)
 		expect.near(plan.landTime - T0, Config.Practice.SetFlightTime, 1e-6, "lands at flightTime")
 		expect.vecNear(
 			plan.landPos,
-			Vector3.new(-10 + Config.Practice.SetLeadDistance, 0.75, -4),
+			Vector3.new(-10 + Config.Practice.SetLeadDistance, FLOOR_Y, -4),
 			1e-4,
 			"landing"
 		)
@@ -127,12 +133,12 @@ return function(test)
 		local plan = BallSim.plan(trajOf(launch))
 		expect.vecNear(
 			plan.landPos,
-			Vector3.new(-16.3, 0.75, -6),
+			Vector3.new(-16.3, FLOOR_Y, -6),
 			1e-4,
 			"landing pushed to BlockMinNetDistance"
 		)
 		expect.equal(Court.sideOf(plan.landPos), "A", "side A")
-		local distance = (Vector3.new(-16.3, 0.75, -6) - launch.p0).Magnitude
+		local distance = (Vector3.new(-16.3, FLOOR_Y, -6) - launch.p0).Magnitude
 		expect.near(
 			launch.flightTime,
 			distance / Config.Practice.BlockSpeed,

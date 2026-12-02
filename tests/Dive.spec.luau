@@ -3,6 +3,7 @@
 -- HitWindowAfter 0.2, box 3.5 x 2 x 5 at root + facing 1.5 - up 1.5, PopTargetX 15 (T-040), PopApexY 22, Dive feel.
 
 local BallSim = require("../src/shared/BallSim")
+local FLOOR_Y = BallSim.floorContactY() -- T-141: the ball centre on the floor (= the radius, 0.75 before)
 local Config = require("../src/shared/Config")
 local DiveMath = require("../src/shared/DiveMath")
 local TouchMath = require("../src/shared/TouchMath")
@@ -13,6 +14,10 @@ local expect = require("./expect")
 local T0 = 500
 
 return function(test)
+	test = require("./BallTime1")(test, {
+		"dive pop from (-27, 1.2, 6) on side A: apex 22, lands (-20.3, floor contact, 3) (T-063 court; was -20 -> -15)",
+		"dive pop on side B mirrors the target",
+	})
 	test("lungeOffset: endpoints 0 and 21 (T-129), monotonic, clamped", function()
 		expect.near(DiveMath.lungeOffset(0), 0, 1e-9, "offset(0)")
 		expect.near(DiveMath.lungeOffset(Config.Dive.Duration), 21, 1e-9, "offset(Duration)")
@@ -76,9 +81,9 @@ return function(test)
 		expect.vecNear(size, Vector3.new(3.5, 2, 5), 1e-9, "size")
 		expect.vecNear(box.LookVector, Vector3.zAxis, 1e-6, "along the dive")
 		-- Ball centre at floor contact height 3.5 studs ahead (inside), and 7 studs ahead (outside).
-		local inside = Vector3.new(-20, 0.75, 9.5)
+		local inside = Vector3.new(-20, FLOOR_Y, 9.5)
 		expect.truthy(TouchMath.diveSweepHit(inside, inside, root, 1, 0), "inside")
-		local outside = Vector3.new(-20, 0.75, 13)
+		local outside = Vector3.new(-20, FLOOR_Y, 13)
 		expect.equal(TouchMath.diveSweepHit(outside, outside, root, 1, 0), false, "outside")
 		-- A ball falling through the box between two frames is caught by the sweep.
 		expect.truthy(
@@ -88,7 +93,7 @@ return function(test)
 	end)
 
 	test(
-		"dive pop from (-27, 1.2, 6) on side A: apex 22, lands (-20.3, 0.75, 3) (T-063 court; was -20 -> -15)",
+		"dive pop from (-27, 1.2, 6) on side A: apex 22, lands (-20.3, floor contact, 3) (T-063 court; was -20 -> -15)",
 		function()
 			local contact = Vector3.new(-27, 1.2, 6)
 			-- Incoming ball whose position at T0 is the contact.
@@ -102,7 +107,7 @@ return function(test)
 			local apex = Trajectory.positionAt(traj, Trajectory.apexTime(traj))
 			expect.near(apex.Y, 22, 1e-3, "apex y")
 			local landTime, landPos = Trajectory.landing(traj, BallSim.floorContactY())
-			expect.vecNear(landPos, Vector3.new(-20.3, 0.75, 3), 1e-3, "lands mid-court")
+			expect.vecNear(landPos, Vector3.new(-20.3, FLOOR_Y, 3), 1e-3, "lands mid-court")
 			expect.near(landTime - T0, flight, 1e-3, "flight time")
 			expect.truthy(flight > 1.4 and flight < 1.9, `flight time {flight} in (1.4, 1.9)`)
 			print(string.format("        dive pop flight time %.4f s", flight))
@@ -113,7 +118,7 @@ return function(test)
 		local target = TouchMath.divePopTarget(Vector3.new(15, 1, -8), 1)
 		expect.vecNear(
 			target,
-			Vector3.new(20.3, 0.75, -4),
+			Vector3.new(20.3, FLOOR_Y, -4),
 			1e-5,
 			"side B target (T-063: PopTargetX 20.3, float32)"
 		)

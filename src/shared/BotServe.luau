@@ -448,7 +448,7 @@ local gridCount = 0
 
 local function floaterGrid(spot: Vector3, facing: Vector3, side: number): { GridCell }
 	local key = string.format(
-		"%.17g|%.17g|%.17g|%.17g|%.17g|%d|%.17g|%.17g|%.17g|%.17g|%.17g|%.17g|%.17g|%.17g",
+		"%.17g|%.17g|%.17g|%.17g|%.17g|%d|%.17g|%.17g|%.17g|%.17g|%.17g|%.17g|%.17g|%.17g|%.17g",
 		spot.X,
 		spot.Y,
 		spot.Z,
@@ -462,7 +462,8 @@ local function floaterGrid(spot: Vector3, facing: Vector3, side: number): { Grid
 		Tune.get("Serve.FloaterFlightTime"),
 		Tune.get("Serve.NetClearance"),
 		Tune.get("BallFeel.Serve.GravityScale"),
-		Tune.get("BallFeel.Serve.Drag")
+		Tune.get("BallFeel.Serve.Drag"),
+		Tune.get("Ball.TimeScale") -- T-140: the grid's flight times are ball time
 	)
 	local hit = gridCache[key]
 	if hit then

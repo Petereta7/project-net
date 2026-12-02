@@ -31,6 +31,11 @@ local function simulate(state: DeadBall.State, limit: number): (number, number?)
 end
 
 return function(test)
+	test = require("./BallTime1")(test, {
+		"first floor contact: vy reflected x restitution, horizontal x friction",
+		"rolling: decelerates at RollDeceleration, travels v^2 / 2a",
+		"dead ball hits the net below its top: vx reflected x NetDamping, stays on its side",
+	})
 	test("first floor contact: vy reflected x restitution, horizontal x friction", function()
 		local s = DeadBall.new(Vector3.new(-10, FLOOR, 0), Vector3.new(10, -40, 5), 0)
 		DeadBall.step(s, DeadBall.STEP)

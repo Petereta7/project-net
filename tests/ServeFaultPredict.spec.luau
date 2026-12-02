@@ -39,6 +39,9 @@ local function downThrough(traj: Trajectory.Trajectory, y: number): number
 end
 
 return function(test: (string, () -> ()) -> ())
+	test = require("./BallTime1")(test, {
+		"reconcile: the drop from the judged time matches; the old drop from the receipt is > 0.5 stud off",
+	})
 	local half = Court.halfLength()
 
 	test(

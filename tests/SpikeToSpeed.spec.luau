@@ -21,6 +21,10 @@ local function floorOf(cell: Vector3): Vector3
 end
 
 return function(test)
+	test = require("./BallTime1")(test, {
+		"R-166 row 1: a downward shot whose straight time fits launches at the requested speed",
+		"R-166 row 2: no read lane launches more than 0.01 % slow (or fast)",
+	})
 	test("R-166 row 1: a downward shot whose straight time fits launches at the requested speed", function()
 		local contact = Vector3.new(-2.5, 16, -27.5)
 		local target = Vector3.new(8.4, 0, -29)

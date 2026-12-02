@@ -126,6 +126,12 @@ local function owners(tasks: { [number]: BotBrain.Task }): { number }
 end
 
 return function(test0)
+	test0 = require("./BallTime1")(test0, {
+		"seed 8512 frame 2435 case: the spike comes down on side A and the exact intercept is out of reach",
+		"sticky: the covering pre-dive is kept, retimed to the real path, when the call finds no owner",
+		"sticky: a commit run that covers the path becomes a receive on the new path",
+		"not sticky: an intercept that doesn't cover the new path, a dive already pressed, a non-playing task",
+	})
 	-- R-063 fix 1: these worlds are built so the planner's exact intercept is out of reach (the case the sticky call
 	-- exists for). The box-aware receive reaches some of them, so the rows run on the old exact point
 	-- (Bot.ReceiveIntercept 0); with the box the sticky call still runs whenever no bot's box makes the ball.

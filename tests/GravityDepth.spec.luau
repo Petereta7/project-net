@@ -25,6 +25,10 @@ local function straight(contact: Vector3, y: number): number
 end
 
 return function(test)
+	test = require("./BallTime1")(test, {
+		"A-104 closed form: no drag dg 37.61 (launch -13.12 deg) vs straight 64.0; the Spike feel lands shorter",
+		"A-104: the read's block test (pathBlocked on each lane's own path) is the dg rule, lane by lane",
+	})
 	test(
 		"A-104 closed form: no drag dg 37.61 (launch -13.12 deg) vs straight 64.0; the Spike feel lands shorter",
 		function()

@@ -118,12 +118,13 @@ function BallPhysicsEditorModel.incoming(mode: Mode): Trajectory?
 	local from = Vector3.new(C.IncomingFrom.X, C.IncomingFrom.Y, C.IncomingFrom.Z)
 	local to = BallPhysicsEdit.contact(mode)
 	local g, k = BallSim.feelFor("Serve")
-	local v0 = BallSim.solveLaunch(from, to, C.IncomingTime, g, k)
-	return Trajectory.new(from, v0, -C.IncomingTime, nil, g, k)
+	local incoming = BallSim.flightTime(C.IncomingTime) -- T-140: the served ball flies in ball time
+	local v0 = BallSim.solveLaunch(from, to, incoming, g, k)
+	return Trajectory.new(from, v0, -incoming, nil, g, k)
 end
 
 function BallPhysicsEditorModel.holdTime(mode: Mode): number
-	return if mode == "Receive" then C.IncomingTime else C.HoldTime
+	return if mode == "Receive" then BallSim.flightTime(C.IncomingTime) else C.HoldTime
 end
 
 -- The loop length: hold + the flight (touch at t = 0 -> landing) + rest.

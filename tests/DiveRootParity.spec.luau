@@ -3,8 +3,9 @@
 -- Anim.DiveHipHeightScale for the whole dive -> 2.2 on the T062 rig, not the standing 3), so its dive box reaches
 -- the balls a player's reaches and no higher:
 --   * BotBrain.diveY() = DiveMath.diveRootY(STANDING_Y, RIG_HIP) = 2.2;
---   * the planner's window dive (BotBrain.windowDive): a ball whose centre stays at y 2.3 .. 2.9 over the lunge is
---     NOT planned as a dive dig (the lowered box + ball radius tops out at 2.45, the planner band at 2.2; the standing
+--   * the planner's window dive (BotBrain.windowDive): a ball whose centre stays at y 2.67 .. 3.25 over the lunge is
+--     NOT planned as a dive dig (the lowered box + ball radius tops out at 2.6375 since T-141's radius 0.9375 (2.45 at
+--     0.75, when the high ball was 2.3 .. 2.9), the planner band at 2.2; the standing
 --     one at 3.0); the same path at y 1.3 .. 1.9 still is;
 --   * mutation: with the standing root back (BotBrain.diveY = STANDING_Y) the high path is planned again.
 -- The body side (BotDriver.lungeRoot / dive.start at 2.2, standing again after the recovery) is in BotDriver.spec.
@@ -86,17 +87,20 @@ local function band(apexY: number): (number, number)
 end
 
 return function(test)
+	test = require("./BallTime1")(test, {
+		"R-153: a ball at centre y 2.67 .. 3.25 over the lunge is not planned as a dive (T-141 radius); at 1.3 .. 1.9 it is",
+	})
 	test("R-153: BotBrain.diveY = DiveMath.diveRootY(3, 2) = 2.2 (a diving player's root)", function()
 		expect.near(BotBrain.diveY(), 2.2, 1e-9, "diveY")
 		expect.equal(BotBrain.RIG_HIP, 2, "rig hip")
 	end)
 
 	test(
-		"R-153: a ball at centre y 2.3 .. 2.9 over the lunge is not planned as a dive; at 1.3 .. 1.9 it is",
+		"R-153: a ball at centre y 2.67 .. 3.25 over the lunge is not planned as a dive (T-141 radius); at 1.3 .. 1.9 it is",
 		function()
-			local lo, hi = band(2.9)
-			expect.truthy(lo > 2.3 and hi <= 2.9 + 1e-9, `high path band {lo} .. {hi}`)
-			expect.truthy(plan(2.9) == nil, "high ball: no window dive at the lowered root")
+			local lo, hi = band(3.25)
+			expect.truthy(lo > 2.6375 and hi <= 3.25 + 1e-9, `high path band {lo} .. {hi}`)
+			expect.truthy(plan(3.25) == nil, "high ball: no window dive at the lowered root")
 			local lo2, hi2 = band(1.9)
 			expect.truthy(lo2 > 1.3 and hi2 <= 1.9 + 1e-9, `low path band {lo2} .. {hi2}`)
 			local low = plan(1.9)
@@ -111,7 +115,7 @@ return function(test)
 			return STAND
 		end
 		local ok, err = pcall(function()
-			expect.truthy(plan(2.9) ~= nil, "standing root: the high ball is a dive dig (the old reach)")
+			expect.truthy(plan(3.25) ~= nil, "standing root: the high ball is a dive dig (the old reach)")
 		end)
 		BotBrain.diveY = real
 		assert(ok, err)

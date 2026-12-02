@@ -89,6 +89,9 @@ local function sources(): { { path: string, text: string } }
 end
 
 return function(test)
+	test = require("./BallTime1")(test, {
+		"T-116: the visible-state guard (both scenes) still passes with the limits on",
+	})
 	test(
 		"T-116: the switch is off by default; the old values are on file, the live defaults are perfect",
 		function()

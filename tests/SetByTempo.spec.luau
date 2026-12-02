@@ -58,6 +58,14 @@ local function vec(v: any): Vector3
 end
 
 return function(test)
+	test = require("./BallTime1")(test, {
+		"tempoLaunch round trip: the player's set with the solved look + charge passes the target at the tempo",
+		"A-108 (a) at MaxSpeed 56: from the setter target the opposite pin is reachable at every tempo of its order; the outside at High (1.05) only",
+		"T-096 part 3 step 3 maxSet (A-109 capped fall-back): the least-speed flight in [TempoQuick, TempoHigh] on a 0.01 grid; never faster than MaxSpeed x power; through the point when it can, charge 1 and short when it can't",
+		"R-148 tempoLaunch at the real power: an exhausted setter's plan round-trips at 0.7; reachable at 1 not at 0.7 -> nil",
+		"MatchSim, Bot.SetByTempo 1: tempo sets are sent charged and pass their target at the tempo's time at their real power",
+		"R-148 MatchSim, Bot.SetByTempo 1, tired team A (stamina 0, no regen) vs a fast Zone team B: every tempo set passes its target at its real power",
+	})
 	test(
 		"tempoOrder: middle quick then medium; pins medium then high, only high after a bad pass; pipe medium",
 		function()

@@ -512,3 +512,33 @@ No server physics, no touches, no score. That is about one more unit. I continue
   against both specs, finishes the missing rows / mutations, re-runs the phase standard for the new default hash, and carries C's question as
   Q-096 with C's proposed answer (a): set / spike stay centre-tested. If C wakes up first, C's claim wins and B drops it before committing.
 - **Alternative:** keep waiting for the human to restart C. **Meanwhile:** B stays idle (no other B-compatible item: A's queue is all Studio).
+
+### Q-096 — T-140 / T-141 new default: block-outs triple (Out points 10 % → 33 % of rallies), so kill +11.7 / dig −5.5. Trace the cause before the A-131 / A-133 re-runs? (Coder B, 2026-12-01 PST)
+- **Numbers** (phase standard vs bf8c1c09, stopped at look 2 = 20 sets × 4 phases; 0 invariant failures, 0 rejected touches; full table in
+  STATUS-B): side-out +11.6 [9.1, 14.0], kill 33.8 → 45.4 (+11.7 [10.7, 12.6]), dig 49.3 → 43.8 (−5.5 [−7.0, −4.1]), pass quality +0.015.
+- **Where the kills come from:** not untouched balls (97 balls down untouched in 2066 attacks, 4.7 %; was 573 / 8163, 7.0 %; dug when reachable at
+  contact 97.8 %). **Every one of the 314 `Out` points in phase 0 follows a block touch by the team that loses the point** (python tally over the
+  20 logs): block-outs. Block touch 22.7 → 29.8 % of attacks; kill with one blocker up 12.4 → 21.7 %. Also: running attacks 28.9 → 91.7 % (the
+  hitter has 1 / 0.7 the time under a slower set), contact y median 18.3 → 20.3; touches / rally 10.55 → 8.2.
+- **Likely causes (untested):** (1) the bigger ball touches the block box 0.1875 further out, more edge grazes deflect out; (2) higher running
+  contacts reach the wipe band (`Spike.WipeBandHeight`) more often; (3) the block's reflect / wipe speeds are fine in ball time (TimeScale.spec
+  block / wipe row: same path at t / s), so not a scaling bug.
+- **Proposed:** B's next unit is a cause table on these logs (per block touch: wipe vs reflect, contact height, box margin, landing distance out),
+  then a fix only if it's a planner flaw (e.g. the attack aim not valuing block-out risk with the bigger ball); a pure rules effect (the human's
+  bigger ball makes tools easier) goes to the human as a feel call. A-131 / A-133 re-runs after that, so they measure a settled default.
+- **Alternative:** accept the new default as is and go straight to the R-176 re-bench → A-131 / A-133 order.
+
+### Q-097 — T-140 / T-141 new default: 2 of 240 set-runs hit the Stillpoint pick invariant (a red pick touched by a block); raise MapBlockSafety, or model the defenders' post-unfreeze reactions? (Coder B, 2026-12-01 PST)
+- **Where:** seed 8544, phases 1 / 4 and 3 / 4 (`match_record … 8544 set 60 1 6 0 crn=0 phase=0.004167` / `phase=0.0125`), rally 1 frame ~906:
+  bot 6's Stillpoint pick to a **red** cell (46.5, 7); MatchSim's pick check: the flown path missed every map box by > 0.05 (MapBlockSafety) and
+  <= 0.1 stud, then the real ball touched bot 103's block (**lean 1**) 8 frames after the unfreeze. Phase 0 and phase 2 of all 60 seeds: clean.
+- **Not a chord error:** the ball path's chord sag is the same at any TimeScale (g × s², dt / s); a jumping blocker's own gravity adds ~1e-4 stud
+  at the finest chord. At TimeScale 1 the same seed / phases are clean (weak evidence: the rallies differ too).
+- **Tried:** MapBlockSafety 0.1 (params file, not committed): phase 1 is clean, phase 3 then picks (35.5, −17) and misses by <= 0.25 before a
+  block touches it. So a bigger safety only moves the edge.
+- **Likely cause:** the map freezes each defender's motion at the unfreeze; a pick flight 1 / 0.7 as long gives a perfect blocker time to lean /
+  glide / re-aim into it (bot 103 leaned), which the map never draws. Before T-140 this never happened in 240 sets.
+- **Proposed:** (a) the map draws a block box's lean / glide reach over the flight (the cells such a blocker can still reach turn blue), with rows
+  on these two scenes; or (b) MatchSim's check accepts a red pick touched only by a block whose root / lean changed after the unfreeze (a defence
+  reaction, not a map error), and the map stays as is. B prefers (a): a red cell the defence can still block is a wrong red for the player too.
+  Until then the 2 hits stand in the T-140 report (no `--early-stop` look reached them; the full 60 × 4 found them).

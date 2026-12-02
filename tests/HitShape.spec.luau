@@ -25,8 +25,10 @@ local KINDS: { Kind } = { "Receive", "Set", "Block", "Dive", "Spike" }
 local BALL_R = Config.Ball.Diameter / 2
 
 -- The inflate each kind's sweep adds (Set / Spike test the ball centre; the rest add the ball radius) at tolerance 0.
+-- Set / Spike test the ball centre, grown by TouchMath.touchGrowth (T-141 / A-140: (Diameter - TouchRefDiameter) / 2);
+-- the rest add the ball radius.
 local function inflateOf(kind: Kind, tol: number): number
-	return if kind == "Set" or kind == "Spike" then tol else BALL_R + tol
+	return if kind == "Set" or kind == "Spike" then TouchMath.touchGrowth() + tol else BALL_R + tol
 end
 
 local function sweep(
@@ -66,7 +68,7 @@ local function oldSweep(
 ): number?
 	if kind == "Spike" then
 		local c, r = TouchMath.spikeHand(root, mult)
-		return TouchMath.segmentHitsSphere(a, b, c, r + tol)
+		return TouchMath.segmentHitsSphere(a, b, c, r + inflateOf(kind, tol))
 	end
 	local cf, size
 	if kind == "Receive" then

@@ -1307,7 +1307,7 @@ export type TempoPlan = {
 -- contact point `target` exactly Set.Tempo<tempo> s later, through the player's own set (TouchMath.setLaunchFor at
 -- `power`, default 1); nil when that tempo can't reach it (never "set it short").
 function BotBrain.tempoLaunch(contact: Vector3, target: Vector3, tempo: string, power: number?): TempoPlan?
-	local flight = Tune.get("Set.Tempo" .. tempo)
+	local flight = TouchMath.setTempoTime(tempo) -- T-140: the tempo's flight in ball time (Set.Tempo<tempo> / TimeScale)
 	local look, charge = TouchMath.setLaunchFor(contact, target, flight, power)
 	if not look or not charge then
 		return nil
@@ -1406,12 +1406,14 @@ function BotBrain.maxSet(contact: Vector3, point: Vector3, power: number?): Temp
 	end
 	local g, k = BallSim.feelFor("Set")
 	local target = Vector3.new(point.X, BotBrain.setHitY(), point.Z)
+	-- T-140: the grid in ball time (bounds and step / TimeScale), so it visits the TimeScale 1 shapes, only slower.
+	local s = BallSim.timeScale()
 	local lo, hi = Tune.get("Set.TempoQuick"), Tune.get("Set.TempoHigh")
 	local bestV: Vector3? = nil
-	local bestF = lo
+	local bestF = lo / s
 	local n = math.floor((hi - lo) / BotBrain.MAX_SET_GRID + 1e-9)
 	for i = 0, n do
-		local f = lo + i * BotBrain.MAX_SET_GRID
+		local f = (lo + i * BotBrain.MAX_SET_GRID) / s
 		local v0 = BallSim.solveLaunch(contact, target, f, g, k)
 		local m = v0.Magnitude
 		if m == m and m > 1e-9 and (bestV == nil or m < (bestV :: Vector3).Magnitude) then
@@ -1422,9 +1424,7 @@ function BotBrain.maxSet(contact: Vector3, point: Vector3, power: number?): Temp
 		return nil
 	end
 	local v = bestV :: Vector3
-	local smin, smax = Tune.get("Set.MinSpeed"), Tune.get("Set.MaxSpeed")
-	local speed = v.Magnitude / p
-	local charge = if smax > smin then math.clamp((speed - smin) / (smax - smin), 0, 1) else 1
+	local charge = TouchMath.setChargeFor(v.Magnitude / p) -- T-140: against the ball-time set speeds
 	return { tempo = "Max", look = v.Unit, charge = charge, flight = bestF, target = target }
 end
 
@@ -1937,7 +1937,7 @@ function BotBrain.anyOpenCell(
 	need: number,
 	t0: number?
 ): boolean
-	local speed = Tune.get("Spike.MaxSpeed") * speedPower -- buildSpikeTo's launch speed
+	local speed = BallSim.ballSpeed(Tune.get("Spike.MaxSpeed")) * speedPower -- buildSpikeTo's launch speed (T-140: ball time)
 	local standReach = BotTeam.reach()
 	for _, cell in BotTeam.targetCells(side) do
 		if not landingBelow(contact, cell, speed, standReach, defenders, need) then
@@ -1969,7 +1969,7 @@ function BotBrain.topTargets(
 	if k < 1 then
 		return out
 	end
-	local speed = Tune.get("Spike.MaxSpeed") * speedPower -- buildSpikeTo's launch speed
+	local speed = BallSim.ballSpeed(Tune.get("Spike.MaxSpeed")) * speedPower -- buildSpikeTo's launch speed (T-140: ball time)
 	local standReach = BotTeam.reach()
 	local best: { number } = table.create(k + 1) -- the k largest margins kept so far, high first
 	for _, cell in BotTeam.targetCells(side) do
@@ -4953,7 +4953,8 @@ function BotBrain.predictContact(
 		end
 		t += 1 / 60
 	end
-	if not bestT or bestD > Tune.get("Spike.HitboxRadius") + 1 then
+	-- T-141 / A-140: the hand column grows with the spike sphere's reach (TouchMath.touchGrowth)
+	if not bestT or bestD > Tune.get("Spike.HitboxRadius") + TouchMath.touchGrowth() + 1 then
 		return nil, nil
 	end
 	return bestT, Trajectory.positionAt(traj, bestT)

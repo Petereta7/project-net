@@ -129,6 +129,9 @@ local function pass(traj: Trajectory.Trajectory, at: number): Trajectory.Traject
 end
 
 return function(test)
+	test = require("./BallTime1")(test, {
+		"R-171 row 3 (step 2): the ordinary tolerant test at the release first; late scan only when it misses",
+	})
 	test(
 		"R-169 row 1: A's trial at 0.05 / 0.065 s after the box: client tau = server tau, no snap",
 		function()

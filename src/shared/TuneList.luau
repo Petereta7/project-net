@@ -59,6 +59,7 @@ local function add(group: string, path: string, step: number, min: number?, max:
 	})
 end
 
+add("Arc (BallFeel)", "Ball.TimeScale", 0.05, 0.3, 1.5, "Ball time scale") -- T-140: 0.7 = 30 % slower, same paths
 for _, kind in { "Serve", "Receive", "Set", "Spike", "Feint", "Block", "Dive" } do
 	add("Arc (BallFeel)", `BallFeel.{kind}.GravityScale`, 0.05, 0.3, 3)
 	add("Arc (BallFeel)", `BallFeel.{kind}.Drag`, 0.01, 0, 2)

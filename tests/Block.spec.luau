@@ -27,6 +27,9 @@ local function incoming(contact: Vector3): Trajectory.Trajectory
 end
 
 return function(test)
+	test = require("./BallTime1")(test, {
+		"block sweep: a spike through the hands hits (with ball radius), one passing above misses",
+	})
 	test(
 		"normal block: side A facing +X, v_in (-100,-30,0), power 1 -> (54.2,-31.3,0), speed 62.6",
 		function()
@@ -121,21 +124,31 @@ return function(test)
 		"block sweep: a spike through the hands hits (with ball radius), one passing above misses",
 		function()
 			-- T-127: y 9 -> 7 stays under the top (+ radius) where it reaches the front face (x 0.95: y 8.32).
-			expect.truthy(BOX_TOP_Y + 0.75 > 8.4, "the through path's height is still inside the box")
+			expect.truthy(
+				BOX_TOP_Y + BallSim.radius() > 8.4,
+				"the through path's height is still inside the box"
+			)
 			local through =
 				TouchMath.blockSweepFraction(Vector3.new(3, 9, 0), Vector3.new(-3, 7, 0), ROOT_A, 1, 0)
 			expect.truthy(through ~= nil, "through the box")
 			local frac = through :: number
-			-- Box front face (toward the net) at x = -0.4 + 0.6 = 0.2 (depth 1.2), + ball radius 0.75 -> enters at x 0.95.
-			expect.near(3 + -6 * frac, 0.95, 1e-4, "enters one radius before the front face")
-			-- Above: from top + 1.8 down to top + 0.8 over x 3 -> -3. Over the inflated box (x -1.75 .. 1.15) it stays
-			-- above top + 1.0 > top + 0.75 (miss); with tolerance 1 (x -2.75 .. 1.95) it dips to top + 1.625 < top + 1.75.
+			-- Box front face (toward the net) at x = -0.4 + 0.6 = 0.2 (depth 1.2), + ball radius 0.9375 (T-141; was 0.75)
+			-- -> enters at x 1.1375.
+			expect.near(
+				3 + -6 * frac,
+				0.2 + BallSim.radius(),
+				1e-4,
+				"enters one radius before the front face"
+			)
+			expect.near(BallSim.radius(), 0.9375, 1e-12, "the T-141 radius")
+			-- Above: from top + 1.8 down to top + 0.8 over x 3 -> -3. Over the inflated box (x -1.9375 .. 1.1375) it stays
+			-- above top + 0.977 > top + 0.9375 (miss); with tolerance 1 (x -2.9375 .. 2.1375) it dips to top + 0.81 < top + 1.9375.
 			local aboveFrom, aboveTo = Vector3.new(3, BOX_TOP_Y + 1.8, 0), Vector3.new(-3, BOX_TOP_Y + 0.8, 0)
 			local above = TouchMath.blockSweepFraction(aboveFrom, aboveTo, ROOT_A, 1, 0)
 			expect.equal(above, nil, "above the hands")
 			expect.truthy(
 				TouchMath.blockSweepHit(aboveFrom, aboveTo, ROOT_A, 1, 1.0),
-				`server tolerance 1 reaches it (top {BOX_TOP_Y} + 0.75 + 1)`
+				`server tolerance 1 reaches it (top {BOX_TOP_Y} + radius + 1)`
 			)
 		end
 	)

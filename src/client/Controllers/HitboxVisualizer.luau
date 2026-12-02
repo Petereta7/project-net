@@ -183,6 +183,10 @@ local function geometry(
 		hitboxMult,
 		if kind == "Block" then lean else nil
 	)
+	if kind == "Set" or kind == "Spike" then
+		-- T-141 / A-140: the centre-tested Set box / Spike sphere as the hit test grows it (TouchMath.touchGrowth)
+		return shape.cframe, shape.size + Vector3.one * (2 * TouchMath.touchGrowth()), shape.sphere
+	end
 	return shape.cframe, shape.size, shape.sphere
 end
 

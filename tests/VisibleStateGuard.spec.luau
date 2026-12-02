@@ -53,6 +53,13 @@ local function withOracle<R>(fn: () -> R): R
 end
 
 return function(test)
+	test = require("./BallTime1")(test, {
+		"Q-052: the defaults pass the moved R-075 check",
+		"Q-052: a param layer passes through Tune.withOverrides (defaults as a layer, and a tunable moved)",
+		"Q-054: a candidate that only breaks the precondition is vacuous for the tuner, still a failure for the row",
+		"A-089: the defaults are non-vacuous in both scenes, and the scenes are a different set and attack",
+		"Q-052 mutation: a defence plan that reads the hitter's hidden choice fails the check",
+	})
 	test("Q-052: the defaults pass the moved R-075 check", function()
 		expect.equal(VisibleStateGuard.check(), nil)
 	end)

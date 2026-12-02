@@ -60,6 +60,12 @@ local LOOKS: { { any } } = {
 }
 
 return function(test)
+	test = require("./BallTime1")(test, {
+		"velocity = unit look x setSpeed(charge) x power exactly, any look (up / down / below horizontal)",
+		"sets in every body state: no state gate; standing, running, airborne and diving roots all set",
+		"legacy set (charge nil) unchanged: Set.TravelTime path",
+		"live tuning: MinSpeed / MaxSpeed are read at use time",
+	})
 	test("setSpeed: lerp(MinSpeed, MaxSpeed, charge), a tap = MinSpeed, clamped, monotone", function()
 		expect.near(TouchMath.setSpeed(0), 20, 1e-12, "tap")
 		expect.near(TouchMath.setSpeed(0.5), 38, 1e-12, "half")

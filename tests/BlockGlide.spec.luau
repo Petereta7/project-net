@@ -155,6 +155,8 @@ local function takeoffSnap(): Snap
 			local w = a.world(team)
 			local h = BotBrain.attackTakeoff(w, team)
 			if h and BotBrain.predictContact(w.traj, h, w.now, BotBrain.planEnd(w.plan)) then
+				-- T-140: the sim keeps mutating its own rally (possession turns over at the rally end): copy it, as planSnap does
+				w.rally = table.clone(w.rally)
 				got = { w = w, team = team, side = BotBrain.sideSign(team) }
 			end
 		end

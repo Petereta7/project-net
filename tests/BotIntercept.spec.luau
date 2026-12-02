@@ -190,6 +190,9 @@ local function touches(
 end
 
 return function(test)
+	test = require("./BallTime1")(test, {
+		"R-063 fix 1 a ball 4 studs to the side of a standing bot: planned with almost no move (old point: 4 studs); R-101 bias 1 keeps the side stretch",
+	})
 	test(
 		"R-063 fix 1 receiveRoot: the root holds the ball in the box with the margin; no move when already in",
 		function()
@@ -245,7 +248,13 @@ return function(test)
 			Tune.set("Bot.ReceiveFrontBias", wasBias)
 			expect.truthy(ic ~= nil, "planned")
 			local i = ic :: BotBrain.Intercept
-			expect.truthy(flatDist(i.root, from) <= 0.5, `moved {flatDist(i.root, from)} studs`)
+			-- T-141: the ball radius 0.9375 (was 0.75) lifts the receive band, so at bias 0 the earliest makeable sample
+			-- is higher in the tilted box (y 5.9 at 1.35 s) and takes a step along the facing (1.94 studs; <= 0.5 at 0.75).
+			-- The point of the row stays: no sideways move toward the ball (the old point's 4 studs).
+			local f0 = facingFor(i.ball, SETTER)
+			local side0 = math.abs((flat(i.root) - flat(from)):Dot(f0:Cross(Vector3.yAxis)))
+			expect.truthy(side0 <= 0.5, `bias 0 moved {side0} studs sideways`)
+			expect.truthy(flatDist(i.root, from) <= 2.0, `moved {flatDist(i.root, from)} studs`)
 			-- R-101 (bias 1): the move is along the facing only (the ball 4 studs to the side stays a side stretch)
 			local icB = BotBrain.receiveIntercept(traj, from, 0, 3, SIDE, SETTER, costFrom(from, 100, 0.12))
 			expect.truthy(icB ~= nil, "planned at bias 1")

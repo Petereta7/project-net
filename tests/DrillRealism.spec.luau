@@ -82,6 +82,10 @@ local function passCache(fp: string, verdict: string?): { [string]: any }
 end
 
 return function(test)
+	test = require("./BallTime1")(test, {
+		"a class drill whose class is shut plays on and scores (classDenied, not void)",
+		"realism mechanics at a small size: same classifier both ways, verdict table, cache key",
+	})
 	test("Paired.newcombe matches A-087's hand values; Wilson edges", function()
 		local d, lo, hi = Paired.newcombe(40, 100, 50, 100)
 		expect.near(d * 100, -10, 1e-9, "difference")

@@ -133,6 +133,9 @@ local function pathError(
 end
 
 return function(test)
+	test = require("./BallTime1")(test, {
+		"T-135: look yaw / pitch -> direction (spike along the aim, + yaw toward -Z, set along the look, receive along the yaw)",
+	})
 	test(
 		"T-135: slider table: modes, keys, paths listed, ranges inside TuneList and around the default",
 		function()

@@ -57,6 +57,9 @@ local function bot(): MatchSim.Bot
 end
 
 return function(test)
+	test = require("./BallTime1")(test, {
+		"R-075: the defence's plans don't change with the hitter's hidden choices",
+	})
 	test("CI: 200 rallies at 60 fps, zero violations", function()
 		local s = runBatch(60, 81000, 10, 20)
 		expect.equal(s.rallies, 200)

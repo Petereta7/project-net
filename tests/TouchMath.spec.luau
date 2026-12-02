@@ -2,6 +2,7 @@
 -- TouchMath (T-015). Real Config: Receive short 12 / long 39 (T-040) / arc 16 (T-032), receive box 9.2 x 1.6 x 6 centred, tilt -30 (T-037); ball radius 0.75.
 
 local BallSim = require("../src/shared/BallSim")
+local FLOOR_Y = BallSim.floorContactY() -- T-141: the ball centre on the floor (= the radius, 0.75 before)
 local Config = require("../src/shared/Config")
 local TouchMath = require("../src/shared/TouchMath")
 local Trajectory = require("../src/shared/Trajectory")
@@ -24,21 +25,39 @@ local function receive(
 end
 
 return function(test)
-	test("receive, level camera, full charge: apex 19, lands at x 52.9 (y 0.75) (T-063; was 39)", function()
-		local traj, _, landPos = receive(0, 0)
-		local apex = Trajectory.positionAt(traj, Trajectory.apexTime(traj))
-		expect.near(apex.Y, 19, 1e-6, "apex y = contact 3 + ArcHeight 16")
-		expect.near(landPos.Y, 0.75, 1e-6, "floor contact y")
-		expect.vecNear(landPos, Vector3.new(52.9, 0.75, 0), 1e-4, "landing point")
-	end)
+	test = require("./BallTime1")(test, {
+		"receive, level camera, full charge: apex 19, lands at x 52.9 (floor contact y, T-141) (T-063; was 39)",
+		"receive, pitch +-90: short pass lands at x 16.3 (T-063; was 12)",
+		"receive with Receive ball feel (drag): apex 19, lands at x 52.9 / 16.3 / rotated 10 deg (T-063)",
+		"T-032: ArcHeight 16 under Receive drag: launch vy 51.689, apex 19, flight 1.345 s, lands x 52.9 (T-063)",
+		"R-006: swept receive hit with ball radius 0.9375 (T-141; was 0.75)",
+		"T-037: a ball passing 4.0 studs to the side at chest height hits, 5.6 misses (T-141: radius 0.9375; was 5.5 at 0.75)",
+		"T-033: buildReceive distance scales with charge (Receive drag), apex stays contact + 16",
+		"set F, camera yaw +X pitch 0: passes (28.6, 14.4, 0) at t0 + 1.1 (T-063; was 19)",
+		"set R, same camera: passes (-44.6, 14.4, 0) (T-063; was -35)",
+		"set pitch 60 -> distance 20.333; power scales; facing fallback (T-063; was 15)",
+		"T-019: spike charge 1, aim (1,-0.3,0), power 1 -> |v0| 140 along aim",
+		"T-019: spike speed lerps 60..140, scales with power, charge from hold time",
+		"T-019: feint target follows the yaw, goes straight across when aimed away",
+	})
+	test(
+		"receive, level camera, full charge: apex 19, lands at x 52.9 (floor contact y, T-141) (T-063; was 39)",
+		function()
+			local traj, _, landPos = receive(0, 0)
+			local apex = Trajectory.positionAt(traj, Trajectory.apexTime(traj))
+			expect.near(apex.Y, 19, 1e-6, "apex y = contact 3 + ArcHeight 16")
+			expect.near(landPos.Y, FLOOR_Y, 1e-6, "floor contact y")
+			expect.vecNear(landPos, Vector3.new(52.9, FLOOR_Y, 0), 1e-4, "landing point")
+		end
+	)
 
 	test("receive, pitch +-90: short pass lands at x 16.3 (T-063; was 12)", function()
 		local _, _, up = receive(90, 0)
-		expect.vecNear(up, Vector3.new(16.3, 0.75, 0), 1e-4, "pitch 90")
+		expect.vecNear(up, Vector3.new(16.3, FLOOR_Y, 0), 1e-4, "pitch 90")
 		local _, _, down = receive(-90, 0)
-		expect.vecNear(down, Vector3.new(16.3, 0.75, 0), 1e-4, "pitch -90")
+		expect.vecNear(down, Vector3.new(16.3, FLOOR_Y, 0), 1e-4, "pitch -90")
 		local _, _, beyond = receive(200, 0)
-		expect.vecNear(beyond, Vector3.new(16.3, 0.75, 0), 1e-4, "pitch clamped to 90")
+		expect.vecNear(beyond, Vector3.new(16.3, FLOOR_Y, 0), 1e-4, "pitch clamped to 90")
 	end)
 
 	test("receive, pitch 45: halfway distance (34.6) (T-063; was 25.5)", function()
@@ -80,9 +99,9 @@ return function(test)
 				1e-4,
 				"apex 16 above contact"
 			)
-			expect.vecNear(level, Vector3.new(52.9, 0.75, 0), 1e-3, "level camera -> 52.9")
+			expect.vecNear(level, Vector3.new(52.9, FLOOR_Y, 0), 1e-3, "level camera -> 52.9")
 			local _, steep = dragReceive(90, 0)
-			expect.vecNear(steep, Vector3.new(16.3, 0.75, 0), 1e-3, "pitch 90 -> 16.3")
+			expect.vecNear(steep, Vector3.new(16.3, FLOOR_Y, 0), 1e-3, "pitch 90 -> 16.3")
 			local _, rotated = dragReceive(0, 10)
 			local flat = Vector3.new(rotated.X, 0, rotated.Z)
 			expect.near(flat.Magnitude, 52.9, 1e-3, "distance unchanged")
@@ -102,8 +121,8 @@ return function(test)
 			local apex = Trajectory.positionAt(traj, Trajectory.apexTime(traj))
 			expect.near(apex.Y, 19, 1e-3, "apex = contact 3 + 16")
 			local landTime, landPos = Trajectory.landing(traj, BallSim.floorContactY())
-			expect.near(landTime - T0, 1.345, 0.01, "flight time to y 0.75")
-			expect.vecNear(landPos, Vector3.new(52.9, 0.75, 0), 1e-3, "landing unchanged")
+			expect.near(landTime - T0, 1.345, 0.01, "flight time to the floor contact y")
+			expect.vecNear(landPos, Vector3.new(52.9, FLOOR_Y, 0), 1e-3, "landing unchanged")
 		end
 	)
 
@@ -228,8 +247,8 @@ return function(test)
 		end
 	)
 
-	test("R-006: swept receive hit with ball radius 0.75", function()
-		expect.near(Config.Ball.Diameter / 2, 0.75, 1e-9, "ball radius")
+	test("R-006: swept receive hit with ball radius 0.9375 (T-141; was 0.75)", function()
+		expect.near(Config.Ball.Diameter / 2, 0.9375, 1e-9, "ball radius (T-141)")
 		local root = CFrame.new(Vector3.new(0, 3, 0), Vector3.new(1, 3, 0))
 		local a, b = Vector3.new(-10, 3, 0), Vector3.new(10, 3, 0)
 		local box0, size0 = TouchMath.receiveBox(root, 1, 0)
@@ -237,20 +256,20 @@ return function(test)
 		local r = Config.Ball.Diameter / 2
 		expect.truthy(TouchMath.segmentHitsBox(a, b, box0, size0, r) ~= nil, "through, tilt 0")
 		expect.truthy(TouchMath.segmentHitsBox(a, b, boxT, sizeT, r) ~= nil, "through, tilt -30")
-		-- Tilt -30 inflated slab top: 3 + 3.75 sin 30 + 1.55 cos 30 = 6.217.
+		-- Tilt -30 inflated slab top (T-141 radius 0.9375): 3 + 3.9375 sin 30 + 1.7375 cos 30 = 6.473.
 		local a7, b7 = Vector3.new(-10, 7, 0), Vector3.new(10, 7, 0)
 		expect.truthy(TouchMath.segmentHitsBox(a7, b7, box0, size0, r) == nil, "y 7: miss")
 		expect.truthy(TouchMath.segmentHitsBox(a7, b7, boxT, sizeT, r) == nil, "y 7, tilt -30: miss")
-		local a46, b46 = Vector3.new(-10, 4.6, 0), Vector3.new(10, 4.6, 0)
-		expect.truthy(TouchMath.segmentHitsBox(a46, b46, box0, size0, r) == nil, "y 4.6 > 3.8 + 0.75: miss")
-		local a45, b45 = Vector3.new(-10, 4.5, 0), Vector3.new(10, 4.5, 0)
-		expect.truthy(TouchMath.segmentHitsBox(a45, b45, box0, size0, r) ~= nil, "y 4.5 < 3.8 + 0.75: hit")
+		local a48, b48 = Vector3.new(-10, 4.8, 0), Vector3.new(10, 4.8, 0)
+		expect.truthy(TouchMath.segmentHitsBox(a48, b48, box0, size0, r) == nil, "y 4.8 > 3.8 + 0.9375: miss")
+		local a47, b47 = Vector3.new(-10, 4.7, 0), Vector3.new(10, 4.7, 0)
+		expect.truthy(TouchMath.segmentHitsBox(a47, b47, box0, size0, r) ~= nil, "y 4.7 < 3.8 + 0.9375: hit")
 		-- Both endpoints outside the box on opposite sides (a frame skips over it): still a hit, first contact fraction.
 		local frac = TouchMath.segmentHitsBox(a, b, box0, size0, r)
-		expect.near(frac :: number, (-3 - r + 10) / 20, 1e-6, "first contact at x = -3.75")
+		expect.near(frac :: number, (-3 - r + 10) / 20, 1e-6, "first contact at x = -3 - r")
 		expect.truthy(
-			TouchMath.segmentHitsBox(a, Vector3.new(-3.8, 3, 0), box0, size0, r) == nil,
-			"stops short"
+			TouchMath.segmentHitsBox(a, Vector3.new(-4.0, 3, 0), box0, size0, r) == nil,
+			"stops short (x -4.0 < -3 - 0.9375; was -3.8 at radius 0.75)"
 		)
 		-- receiveSweepHit uses the configured tilt + ball radius + tolerance.
 		expect.truthy(TouchMath.receiveSweepHit(a, b, root, 1, 0), "receiveSweepHit through")
@@ -260,7 +279,7 @@ return function(test)
 			1e-9,
 			"receiveSweepFraction = segmentHitsBox with the configured tilt"
 		)
-		local far = Vector3.new(0, 3, 5.8) -- z: 4.6 + 0.75 = 5.35 < 5.8 <= 5.35 + 1
+		local far = Vector3.new(0, 3, 5.8) -- z: 4.6 + 0.9375 = 5.5375 < 5.8 <= 5.5375 + 1
 		expect.truthy(not TouchMath.receiveSweepHit(far, far, root, 1, 0), "beside the box: out")
 		expect.truthy(
 			TouchMath.receiveSweepHit(far, far, root, 1, Config.Net.HitTolerance),
@@ -299,21 +318,25 @@ return function(test)
 		expect.near(maxX - minX, 5.996, 1e-3, "depth along the facing 6 cos 30 + 1.6 sin 30")
 	end)
 
-	test("T-037: a ball passing 4.0 studs to the side at chest height hits, 5.5 misses", function()
-		local root = CFrame.new(Vector3.new(0, 3, 0), Vector3.new(1, 3, 0))
-		local function pass(side: number): boolean
-			return TouchMath.receiveSweepHit(
-				Vector3.new(-10, 3.5, side),
-				Vector3.new(10, 3.5, side),
-				root,
-				1,
-				0
-			)
+	test(
+		"T-037: a ball passing 4.0 studs to the side at chest height hits, 5.6 misses (T-141: radius 0.9375; was 5.5 at 0.75)",
+		function()
+			local root = CFrame.new(Vector3.new(0, 3, 0), Vector3.new(1, 3, 0))
+			local function pass(side: number): boolean
+				return TouchMath.receiveSweepHit(
+					Vector3.new(-10, 3.5, side),
+					Vector3.new(10, 3.5, side),
+					root,
+					1,
+					0
+				)
+			end
+			expect.truthy(pass(4.0), "4.0 to the side: hit (< 4.6 + 0.9375)")
+			expect.truthy(pass(-4.0), "-4.0 to the side: hit")
+			expect.equal(pass(5.6), false, "5.6 to the side: miss (> 4.6 + 0.9375 = 5.5375)")
+			expect.equal(pass(5.5), true, "5.5 to the side: hit now (T-141: the bigger ball)")
 		end
-		expect.truthy(pass(4.0), "4.0 to the side: hit (< 4.6 + 0.75)")
-		expect.truthy(pass(-4.0), "-4.0 to the side: hit")
-		expect.equal(pass(5.5), false, "5.5 to the side: miss")
-	end)
+	)
 
 	test("T-037: receiveBox reads BoxSize through Tune.get", function()
 		Tune.resetAll()
@@ -388,7 +411,12 @@ return function(test)
 			local fraction = TouchMath.setSweepFraction(a, b, root, 1, 0)
 			expect.truthy(fraction ~= nil, "the swept test sees the crossing")
 			local entry = TouchMath.entryTime(t1, t2, fraction :: number)
-			expect.near(Trajectory.positionAt(traj, entry).Y, 6.2, 1e-3, "entered at the top face")
+			expect.near(
+				Trajectory.positionAt(traj, entry).Y,
+				6.2 + TouchMath.touchGrowth(),
+				1e-3,
+				"entered at the top face (+ the T-141 growth 0.1875)"
+			)
 			local s1, s2 = TouchMath.serverSweepSegment(traj, entry)
 			expect.truthy(TouchMath.setSweepHit(s1, s2, root, 1, 0), "server check at the entry time: hit")
 			local f1, f2 = TouchMath.serverSweepSegment(traj, t2)
@@ -578,7 +606,7 @@ return function(test)
 			local label = `charge {r.charge} power {r.power} pitch {r.pitch}`
 			expect.vecNear(built.p0, CONTACT, 1e-9, `{label}: contact`)
 			local _, landPos = Trajectory.landing(built, BallSim.floorContactY())
-			expect.vecNear(landPos, Vector3.new(r.x, 0.75, 0), 1e-3, `{label}: lands at x {r.x}`)
+			expect.vecNear(landPos, Vector3.new(r.x, FLOOR_Y, 0), 1e-3, `{label}: lands at x {r.x}`)
 			local apex = Trajectory.positionAt(built, Trajectory.apexTime(built))
 			expect.near(apex.Y, CONTACT.Y + 16, 1e-3, `{label}: apex contact + 16`)
 		end
@@ -688,14 +716,18 @@ return function(test)
 			return TouchMath.setSweepHit(p, p, root, mult or 1, tol or 0)
 		end
 		expect.truthy(inSet(Vector3.new(0, 5.5, 0)), "(0,5.5,0) head height: in")
-		expect.equal(inSet(Vector3.new(0, 2.9, 0)), false, "(0,2.9,0) below the waist: out")
-		expect.equal(inSet(Vector3.new(0, 4, 2.4)), false, "(0,4,2.4) beyond the 2.3 half-width: out")
-		expect.truthy(inSet(Vector3.new(1.4, 4, 0)), "(1.4,4,0) in")
-		expect.equal(inSet(Vector3.new(1.6, 4, 0)), false, "(1.6,4,0) out")
-		expect.truthy(inSet(Vector3.new(0, 6.1, 0)), "just below the top (6.2): in")
-		expect.equal(inSet(Vector3.new(0, 6.3, 0)), false, "above the top: out")
-		expect.truthy(inSet(Vector3.new(0, 4, 2.6), 1.15), "Zone x1.15: half-width 2.645")
-		expect.truthy(inSet(Vector3.new(1.6, 4, 0), 1, Config.Net.HitTolerance), "server tolerance: in")
+		-- T-141 / A-140: every face + TouchMath.touchGrowth() 0.1875 (waist 2.8125, half-width 2.4875, half-depth 1.6875,
+		-- top 6.3875)
+		expect.near(TouchMath.touchGrowth(), 0.1875, 1e-12, "growth")
+		expect.truthy(inSet(Vector3.new(0, 2.9, 0)), "(0,2.9,0) above the grown waist 2.8125: in")
+		expect.equal(inSet(Vector3.new(0, 2.7, 0)), false, "(0,2.7,0) below the waist: out")
+		expect.equal(inSet(Vector3.new(0, 4, 2.6)), false, "(0,4,2.6) beyond the 2.4875 half-width: out")
+		expect.truthy(inSet(Vector3.new(1.6, 4, 0)), "(1.6,4,0) in")
+		expect.equal(inSet(Vector3.new(1.8, 4, 0)), false, "(1.8,4,0) out")
+		expect.truthy(inSet(Vector3.new(0, 6.3, 0)), "just below the top (6.3875): in")
+		expect.equal(inSet(Vector3.new(0, 6.45, 0)), false, "above the top: out")
+		expect.truthy(inSet(Vector3.new(0, 4, 2.75), 1.15), "Zone x1.15: half-width 2.645 + 0.1875")
+		expect.truthy(inSet(Vector3.new(1.8, 4, 0), 1, Config.Net.HitTolerance), "server tolerance: in")
 	end)
 
 	test("R-007: set box follows yaw only and is swept", function()
@@ -705,12 +737,17 @@ return function(test)
 		expect.vecNear(box.LookVector, Vector3.zAxis, 1e-6, "look horizontal")
 		local p22 = Vector3.new(2.2, 4, 0)
 		expect.truthy(TouchMath.setSweepHit(p22, p22, root, 1, 0), "x 2.2: in")
-		local p16 = Vector3.new(0, 4, 1.6)
-		expect.equal(TouchMath.setSweepHit(p16, p16, root, 1, 0), false, "z 1.6: out")
+		local p18 = Vector3.new(0, 4, 1.8)
+		expect.equal(
+			TouchMath.setSweepHit(p18, p18, root, 1, 0),
+			false,
+			"z 1.8: out (half-depth 1.5 + 0.1875)"
+		)
 		-- A fast ball crossing the box between two frames is caught; one passing below the waist is not.
 		local fx = CFrame.new(Vector3.new(0, 3, 0), Vector3.new(1, 3, 0))
 		local frac = TouchMath.setSweepFraction(Vector3.new(-5, 4, 0), Vector3.new(5, 4, 0), fx, 1, 0)
-		expect.near(frac :: number, (-1.5 + 5) / 10, 1e-6, "first contact at x = -1.5")
+		local g = TouchMath.touchGrowth()
+		expect.near(frac :: number, (-1.5 - g + 5) / 10, 1e-6, "first contact at x = -1.5 - growth")
 		local low = TouchMath.setSweepHit(Vector3.new(-5, 2.5, 0), Vector3.new(5, 2.5, 0), fx, 1, 0)
 		expect.equal(low, false, "below the waist: miss")
 	end)
@@ -851,13 +888,19 @@ return function(test)
 		local function inSpike(p: Vector3, mult: number?, tol: number?): boolean
 			return TouchMath.spikeSweepHit(p, p, root, mult or 1, tol or 0)
 		end
-		expect.truthy(inSpike(Vector3.new(1, 17.9, 0)), "4.9 above the hand: in")
-		expect.equal(inSpike(Vector3.new(1, 18.1, 0)), false, "5.1 above: out")
+		-- T-141 / A-140: radius 5 + TouchMath.touchGrowth() 0.1875 = 5.1875
+		expect.truthy(inSpike(Vector3.new(1, 18.1, 0)), "5.1 above the hand: in")
+		expect.equal(inSpike(Vector3.new(1, 18.3, 0)), false, "5.3 above: out")
 		expect.truthy(inSpike(Vector3.new(1, 18.6, 0), 1.15), "Zone x1.15: r 5.75")
 		expect.truthy(inSpike(Vector3.new(1, 18.6, 0), 1, Config.Net.HitTolerance), "server tolerance")
 		-- A fast ball crossing between two frames is caught at its entry point.
 		local frac = TouchMath.spikeSweepFraction(Vector3.new(-9, 13, 0), Vector3.new(11, 13, 0), root, 1, 0)
-		expect.near(frac :: number, 0.25, 1e-9, "enters at x = -4")
+		expect.near(
+			frac :: number,
+			(-4 - TouchMath.touchGrowth() + 9) / 20,
+			1e-9,
+			"enters at x = -4 - growth"
+		)
 		expect.equal(
 			TouchMath.spikeSweepFraction(Vector3.new(-9, 19, 0), Vector3.new(11, 19, 0), root, 1, 0),
 			nil,
@@ -903,16 +946,16 @@ return function(test)
 		local diag = TouchMath.feintTarget(SPIKE_CONTACT, Vector3.new(1, 0, 1), Vector3.xAxis)
 		expect.vecNear(
 			diag,
-			Vector3.new(12.2, 0.75, 15.2),
+			Vector3.new(12.2, FLOOR_Y, 15.2),
 			1e-5,
 			"45 deg: 15.2 studs along x and z (T-063; was 9 / 12)"
 		)
 		local back = TouchMath.feintTarget(SPIKE_CONTACT, -Vector3.xAxis, Vector3.xAxis)
-		expect.vecNear(back, Vector3.new(12.2, 0.75, 0), 1e-5, "aimed away: straight across")
+		expect.vecNear(back, Vector3.new(12.2, FLOOR_Y, 0), 1e-5, "aimed away: straight across")
 		local fromB = TouchMath.feintTarget(Vector3.new(3, 14.7, 2), -Vector3.xAxis, -Vector3.xAxis)
-		expect.vecNear(fromB, Vector3.new(-12.2, 0.75, 2), 1e-5, "from side B")
+		expect.vecNear(fromB, Vector3.new(-12.2, FLOOR_Y, 2), 1e-5, "from side B")
 		local up = TouchMath.feintTarget(SPIKE_CONTACT, Vector3.yAxis, Vector3.xAxis)
-		expect.vecNear(up, Vector3.new(12.2, 0.75, 0), 1e-5, "camera straight up: facing")
+		expect.vecNear(up, Vector3.new(12.2, FLOOR_Y, 0), 1e-5, "camera straight up: facing")
 	end)
 
 	test("T-019: feint from low near the net still clears (longer flight)", function()

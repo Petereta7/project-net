@@ -18,6 +18,9 @@ local function entry(path: string): TuneList.Entry
 end
 
 return function(test)
+	test = require("./BallTime1")(test, {
+		"builder reads Tune at use time: MaxSpeed 100 -> charge-1 spike speed 100 before drag",
+	})
 	test("get returns the Config default with no overrides", function()
 		Tune.resetAll()
 		expect.equal(Tune.get("Spike.MaxSpeed"), 140)

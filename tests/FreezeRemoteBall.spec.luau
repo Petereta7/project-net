@@ -362,6 +362,9 @@ local DELAYS = { 0, 0.05, 0.1, 0.2 }
 local FPS = { 30, 60, 144 }
 
 return function(test)
+	test = require("./BallTime1")(test, {
+		"mutation: the hold ends with the freeze -> a release blend, and the ball glides back at drawDelay >= 0.1",
+	})
 	test("FreezePredict.holdShown table", function()
 		local function row(
 			frozen: boolean,

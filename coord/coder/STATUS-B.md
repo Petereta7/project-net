@@ -1914,3 +1914,52 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   release applies, but the 4:15 PM order says B waits on C, so I asked instead of taking it: **Q-095** proposes B finishes T-140 / T-141 from
   C's WIP. No `src/` change; C's clone untouched.
 - **Next for B:** on a yes, T-140 + T-141; otherwise the same queue once C lands them.
+
+### T-140 + T-141 — DONE (in code): Ball.TimeScale 0.7 (same paths, 1 / 0.7 the time) + Ball.Diameter 1.875 with Set / Spike grown by the radius increase (A-140); new default hash c53122f6; 2 Stillpoint invariant hits → Q-097; block-outs triple → Q-096 (Coder B)
+- **Take-over (A-140):** C's claim lapsed; started from C's uncommitted WIP in `project-net-c` (copied read-only, credited in the commit), read
+  every hunk against both specs, then finished it. C's part: the `BallSim.timeScale / flightTime / ballSpeed` helpers, `feelFor` gravity × s² /
+  drag × s, the scaled builders (set legacy + charged, spike, spike-to-point grid, feint scan, serve flight search, practice machine, ball-physics
+  editor, dead ball, the floater grid cache key), `Ball.TimeScale` in TuneList (0.3 … 1.5), `tests/TimeScale.spec` / `BallSize.spec` /
+  `BallTime1.luau` (runs a spec's named rows at TimeScale 1, with a stale-name row).
+- **Added by B:**
+  - **Planner time literals (T-140 "Fix any planner time literal"):** `BotBrain.tempoLaunch` uses `TouchMath.setTempoTime` (Tempo / s);
+    `BotBrain.maxSet` searches its grid in ball time and converts the charge with `TouchMath.setChargeFor`; `anyOpenCell` / `topTargets` use the
+    ball-time spike speed in `landingBelow`'s bound. Row in TimeScale.spec: tempoLaunch / maxSet at 0.7 = the s 1 look + charge, flight × 1 / s
+    over 3 points × 3 tempos; **mutation** (raw Tempo time back in tempoLaunch / maxSet) → red.
+  - **A-140 (Set / Spike reach):** `Config.Ball.TouchRefDiameter = 1.5`; `TouchMath.touchGrowth() = max(0, (Diameter − TouchRefDiameter) / 2)`
+    added to `setSweepFraction` / `spikeSweepFraction` (every caller: server TouchService, client ActionController, BotService, BotBrain, the
+    visualizer's hit test); `BotBrain.predictContact`'s hand column + growth; HitboxVisualizer draws Set / Spike grown. BallSize.spec row: Set and
+    Spike old reach + 0.18 misses at 1.5, hits at 1.875, new reach ± 0.01, + tolerance; **mutation** (term dropped from the source) → red.
+  - **Mutation rows C's specs lacked:** TimeScale (speed-only scaling = launch × s with gravity / drag at s 1 lands > 1 stud short, outside
+    the 0.01 bound) and BallSize (receive / block / dive with the radius not added miss the old reach + 0.18).
+- **T-141 reader check:** every `Ball.Diameter` reader goes through `BallSim.radius()` / the touch tests / `Config.Ball.Diameter` part sizes (ball,
+  shadow, marker, replay, editor demo, hitbox sphere); no literal 0.75 / 1.5 stands in for it (grep). Config only, not TuneList (parts sized at
+  creation; ~25 readers). Line call = the point under the centre (unchanged; row).
+- **Tests re-pinned (no row dropped):** physics pin rows of the old ball run at TimeScale 1 through `BallTime1` (TimeScale.spec proves the path at
+  0.7 = the s 1 path at t / s); every 0.75 floor-contact pin → `BallSim.floorContactY()`; radius geometry re-derived (receive slab 4.6 / 4.7 / 5.6,
+  block front face 1.1375, Serve table Tclear / v0 / crossings, BallSim acceptance land time 0.9443, shadow 2.25 / 1.6875 / 1.125, Set box faces
+  + 0.1875, Spike sphere 5.1875, HitShape's reference sweep). Bot scenes: **BlockReaim / BlockGlide / BotDriver** snapshots now copy the rally
+  (the sim flipped `possession` after capture — a latent fixture bug, as `planSnap` already did) + float32 tolerances; **DiveRootParity** high ball
+  2.67 … 3.25 (lowered box + radius tops out at 2.6375); **BotIntercept** bias-0 row checks the sideways move (0) and ≤ 2 studs total (the higher
+  band takes a 1.94-stud step along the facing); **PartialBlock** 9d row takes the lane from assign's own read (`predictedAttack`, 28.07; the hand
+  pinRead said 29.33) at SealMargin 2 (at 1 the bigger box already holds the lane); **SpikeCover** switch-0 / mutation: the three sharp-cross log
+  cases (slack 0.010–0.013 s) are now plain receives, the other three still unowned; **TapeRead** audit row moves bot 101 out (it receives the
+  drop now); **SetCall** miss helper evaluates at the ball-time tempo; **MatchLog** match6 seed 8445 → 8467, R-070 scene seed 8524 → **8534**
+  (spike by 105 at frame 1488, bot 5's pre-dive kept; only 8534 of 8500–8559 qualifies, re-searched on the final code), recordings at TimeScale 1.
+- **Phase standard** (`sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --against .cache/sweeps/t129/d21r --early-stop default`,
+  local): **stopped at look 2** (20 sets): side-out / kill / dig all DIFFER. Then `--resume` to all 60 for the hash:
+  - **New default hash c53122f6** / 4dcb4936 / d8ee3510 / dad370ff (old **bf8c1c09** / 0c40e0d3 / 495524fe / 4c84575f). Flag-0 `--same` against
+    bf8c1c09 differs by design (every ball path's timing moved); not run.
+  - 60 × 4 vs bf8c1c09: side-out 58.9 → **70.0 (+11.0 [9.8, 12.3])**, first-ball side-out 37.3 → 53.2 (+15.9), kill 33.8 → **44.8 (+10.9
+    [10.2, 11.6])**, dig 49.3 → **44.4 (−4.9 [−5.8, −4.0])**, pass quality 0.827 → 0.844. s / rally 10.2 → ~10.9, touches / rally 10.55 → ~8.3.
+  - **Why kill rose:** all 314 `Out` points (phase 0, 20 sets) follow the losing team's block touch: block-outs tripled (10 → 33 % of rallies);
+    block touch 22.7 → 29.8 %, running attacks 28.9 → 91.7 %, contact y 18.3 → 20.3. Untouched balls fell (7.0 → 4.7 % of attacks), dug when
+    reachable 97.8 %. **Q-096** proposes a cause table next.
+  - **Invariants: 2 of 240 set-runs** (seed 8544, phases 1 and 3): a red Stillpoint pick touched by a leaning block after the unfreeze. Phases 0
+    and 2 clean; 0 rejected touches everywhere. **Q-097** (MapBlockSafety 0.1 tried: moves the edge to 0.25).
+- **Checks:** `lune run tools/check_all --full` → **PASS all 6 (206 s; 2498 tests)** before the sweep.
+- **Not scaled (by choice):** the floor-bounce thump's volume thresholds (`Feedback.Bounce`, studs/s): slower impacts sound ~30 % quieter.
+  Cosmetic; say if it should follow the ball.
+- **Studio (owed, lane A, batch with T-139):** a rally at s 0.7 — serve, pass, set, spike look ~30 % slower with the same landings; the ball,
+  shadow and marker 25 % bigger; a Set / Spike / receive touch at the edge registers; the ball-physics editor readout shows the longer times.
+- **Next for B:** Q-096 / Q-097 answers → R-176 re-bench → A-131 / A-133 re-runs on c53122f6 → R-077 items 2 / 4 → R-181 (R-180 if C is still down).

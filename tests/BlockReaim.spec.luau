@@ -48,6 +48,8 @@ local function takeoffSnap(): Snap
 			local w = a.world(team)
 			local h = BotBrain.attackTakeoff(w, team)
 			if h and BotBrain.predictContact(w.traj, h, w.now, BotBrain.planEnd(w.plan)) then
+				-- T-140: the sim keeps mutating its own rally (possession turns over at the rally end): copy it, as planSnap does
+				w.rally = table.clone(w.rally)
 				got = { w = w, team = team, side = BotBrain.sideSign(team), hitter = h }
 			end
 		end
@@ -303,7 +305,7 @@ return function(test)
 			local delay = BotBrain.reaimDelay(1)
 			expect.equal(step(r, g0), 0, "read now, not yet at the feet")
 			expect.equal(step(r, g0 + delay - 1e-6), 0, "still on its way")
-			expect.equal((b.task :: Task).goal.Z, want - 3, "goal unchanged before the delay")
+			expect.near((b.task :: Task).goal.Z, want - 3, 1e-5, "goal unchanged before the delay") -- float32 Vector3 (T-140 spot)
 			expect.equal(step(r, g0 + delay), 1, "arrives at the delay")
 			local t = b.task :: Task
 			expect.near(t.goal.Z, want, 1e-9, "goal Z = the re-read")
@@ -346,7 +348,7 @@ return function(test)
 			step(r, g0)
 			step(r, g0 + delay)
 			local reach = Tune.get("Movement.SprintSpeed") * left
-			expect.near((b.task :: Task).goal.Z, want - 20 + reach, 1e-6, "clamped to the shuffle reach")
+			expect.near((b.task :: Task).goal.Z, want - 20 + reach, 1e-5, "clamped to the shuffle reach") -- float32 at |z| 20
 			-- a re-read that arrives after the charge start does nothing
 			local b2 = newBody(snap.side, want - 5)
 			b2.task = blockTask(
@@ -358,7 +360,7 @@ return function(test)
 			local r2 = rig(snap, { [8] = b2 })
 			step(r2, g0)
 			expect.equal(step(r2, g0 + delay), 0, "too late")
-			expect.equal((b2.task :: Task).goal.Z, want - 5, "goal unchanged")
+			expect.near((b2.task :: Task).goal.Z, want - 5, 1e-5, "goal unchanged") -- float32 Vector3
 		end
 	)
 
@@ -421,7 +423,7 @@ return function(test)
 				local r = rig(snap, { [7] = b }, c.opts)
 				step(r, g0)
 				step(r, g0 + delay)
-				expect.equal((b.task :: Task).goal.Z, want - 3, c.name .. ": goal unchanged")
+				expect.near((b.task :: Task).goal.Z, want - 3, 1e-5, c.name .. ": goal unchanged") -- float32 Vector3
 				expect.equal(#r.moves, 0, c.name .. ": no hook")
 			end
 			local saved = Tune.get("Bot.BlockReaimEvery")
@@ -431,7 +433,7 @@ return function(test)
 			step(r, g0)
 			step(r, g0 + delay)
 			Tune.set("Bot.BlockReaimEvery", saved)
-			expect.equal((b.task :: Task).goal.Z, want - 3, "off: goal unchanged")
+			expect.near((b.task :: Task).goal.Z, want - 3, 1e-5, "off: goal unchanged") -- float32 Vector3
 			expect.equal(#r.worlds, 0, "off: no world read")
 		end
 	)

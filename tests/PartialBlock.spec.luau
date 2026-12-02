@@ -469,7 +469,13 @@ return function(test)
 		"9d assign: the sealed box holds the line lane; never fewer part-7 blocks than SealLine 0",
 		function()
 			local half = Config.Block.Width / 2 + Config.Ball.Diameter / 2
-			local margin = Config.Bot.SealMargin
+			-- T-140 / T-141: the box's half span grew with the ball radius (3.65 -> 3.8375) and assign's read of this
+			-- scene puts the line lane's outer crossing at 28.07, so at SealMargin 1 the read spot (25.78) already holds
+			-- the lane and the seal never moves (sealSpot's margin rows above cover that rule). This row checks assign's
+			-- wiring (a sealed spot when reachable, else the read's), so it runs at SealMargin 2, where the seal moves.
+			local margin = 2
+			local wasMargin = Tune.get("Bot.SealMargin")
+			Tune.set("Bot.SealMargin", margin)
 			local sealedSome, fallback = 0, 0
 			for dz = 0, 40, 1 do
 				Tune.set("Bot.PartialBlock", 0) -- part 7 only: the seal is part 7's
@@ -506,8 +512,13 @@ return function(test)
 						-- moved: the sealed pin spot (its box holds the line lane), or the sealed inner spot (a box
 						-- width inside it) when only that one is reached in time
 						local hw = Court.halfWidth() - 1
-						local _, outer =
-							BotBrain.lineLane(w.traj, pinRead(traj, BotBrain.readSpread(1)), 0, 10)
+						-- T-140: the lane of the read assign itself makes (predictedAttack; sealSpot's input), not the
+						-- hand-made pinRead (contact y 14): the slower ball meets the hitter higher (y 16.5), so pinRead's
+						-- lane (29.33) no longer stands in for assign's (28.07)
+						local untilT = BotBrain.planEnd(w.plan)
+						local pa = BotBrain.predictedAttack(w, "B", untilT)
+						assert(pa, "assign's read")
+						local _, outer = BotBrain.lineLane(w.traj, pa, w.now, untilT)
 						local lane = outer :: number
 						local function holds(z: number): boolean
 							return math.abs(z) >= hw - 1e-6 or z + half - margin >= lane - 0.5
@@ -525,6 +536,7 @@ return function(test)
 					end
 				end
 			end
+			Tune.set("Bot.SealMargin", wasMargin)
 			expect.truthy(sealedSome > 0, `the seal moves the pin blocker somewhere ({sealedSome})`)
 			expect.truthy(
 				fallback > 0,

@@ -100,7 +100,9 @@ local Config = {
 		Gravity = 80, -- GDD 3.1, studs/s^2 pulling along -Y
 		NetDamping = 0.3, -- T-006 TUNE, X velocity is reflected and multiplied by this on a net hit
 		TapeDamping = 0.55, -- T-014 TUNE, ball grazing the tape: horizontal velocity and max(vy, 0) multiplied by this
-		Diameter = 1.5, -- T-006 / T-010, studs; floor contact and antenna clearance use radius = Diameter / 2
+		Diameter = 1.875, -- T-141 human: 25 % bigger (was 1.5). T-006 / T-010, studs; floor contact, antenna / tape clearance and every touch hit test (+ radius) use radius = Diameter / 2. Config only (not TuneList): client parts are sized once at creation and ~25 modules read it directly
+		TouchRefDiameter = 1.5, -- T-141 / A-140: the ball size the Set box (R-007) and Spike sphere (T-019) were tuned at. They test the ball centre, so they grow by (Diameter - this) / 2 (TouchMath.touchGrowth), like every other touch's radius term. Not in TuneList
+		TimeScale = 0.7, -- T-140 human: the ball travels 30 % slower (was 1): same paths, every flight 1 / 0.7 as long. BallSim.feelFor gravity x s^2 / drag x s, Config ball flight times / s (BallSim.flightTime), ball speeds x s (BallSim.ballSpeed); characters never scaled
 		ShowLandingMarker = true, -- T-006, client shows the predicted landing point (testing aid)
 		ShowShadow = true, -- T-030, client draws a dark disc on the floor under the ball (height cue)
 		ShadowScaleLow = 1.2, -- T-030 TUNE, shadow diameter / ball diameter with the ball on the floor

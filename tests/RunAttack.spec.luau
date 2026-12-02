@@ -89,6 +89,14 @@ local function apexOf(charge: number, running: boolean): number
 end
 
 return function(test)
+	test = require("./BallTime1")(test, {
+		"choice: running with room and time; standing with no room, late, tired or Bot.RunAttack 0",
+		"RunFullSpike 1 (A-072 probe): a running plan meets the ball only with a full spike charge",
+		"A-077 item 1: default choice never takes a weaker spike; RunRetryFull rescues runs with a full spike",
+		"R-093: a running plan that loses the hitter's spike-quality gate is read standing",
+		"R-093: planQuality at a plan's own contact = that plan's attackQuality (the planner's pick, both kinds)",
+		"R-109: the read's run / stand = the hitter's at every plan offset (16 offsets, plan charge 0.5 / 1)",
+	})
 	test(
 		"carry: held keeps the speed; released stops in 0.17-0.20 s after ~2.4 studs, linear, no reverse",
 		function()

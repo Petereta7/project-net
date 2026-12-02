@@ -221,12 +221,26 @@ function TouchMath.setLaunchFor(
 	local v0 = BallSim.solveLaunch(contact, target, flightTime, g, k)
 	local magnitude = v0.Magnitude
 	local speed = magnitude / p
-	local lo, hi = Tune.get("Set.MinSpeed"), Tune.get("Set.MaxSpeed")
+	local lo, hi = BallSim.ballSpeed(Tune.get("Set.MinSpeed")), BallSim.ballSpeed(Tune.get("Set.MaxSpeed")) -- T-140
 	if speed ~= speed or speed > hi + 1e-9 or speed < lo - 1e-9 or magnitude < 1e-9 then
 		return nil, nil
 	end
 	local charge = if hi > lo then math.clamp((speed - lo) / (hi - lo), 0, 1) else 0
 	return v0 / magnitude, charge
+end
+
+-- T-140 hook for the bot planner (lane B): the charge whose set launches at `speed` real studs/s before power (the
+-- inverse of buildSet's ballSpeed(setSpeed(charge))), clamped 0..1. At TimeScale 1 it is (speed - MinSpeed) / (MaxSpeed
+-- - MinSpeed) as before.
+function TouchMath.setChargeFor(speed: number): number
+	local lo, hi = BallSim.ballSpeed(Tune.get("Set.MinSpeed")), BallSim.ballSpeed(Tune.get("Set.MaxSpeed"))
+	return if hi > lo then math.clamp((speed - lo) / (hi - lo), 0, 1) else 1
+end
+
+-- T-140 hook for the bot planner (lane B): a set tempo's flight time in real seconds (Set.Tempo<tempo> / TimeScale), so
+-- a tempo set keeps its s = 1 shape and height, only slower.
+function TouchMath.setTempoTime(tempo: string): number
+	return BallSim.flightTime(Tune.get("Set.Tempo" .. tempo))
 end
 
 -- T-018: the set trajectory for a touch at time `t` on `old` (shared by the server and the predicting client; sets
@@ -251,10 +265,11 @@ function TouchMath.buildSet(
 		local dir = TouchMath.setDirection(aim, look, back)
 		local distance = TouchMath.setDistance(TouchMath.pitchDegrees(aim)) * power
 		local target = TouchMath.setTarget(contact, dir, distance)
-		local v0 = BallSim.solveLaunch(contact, target, Tune.get("Set.TravelTime"), g, k)
+		local v0 = BallSim.solveLaunch(contact, target, BallSim.flightTime(Tune.get("Set.TravelTime")), g, k) -- T-140
 		return Trajectory.new(contact, v0, t, nil, g, k)
 	end
-	local v0 = TouchMath.setLaunchDirection(aim, look, back) * (TouchMath.setSpeed(charge) * power)
+	local v0 = TouchMath.setLaunchDirection(aim, look, back)
+		* (BallSim.ballSpeed(TouchMath.setSpeed(charge)) * power) -- T-140
 	return Trajectory.new(contact, v0, t, nil, g, k)
 end
 
@@ -262,7 +277,7 @@ end
 -- rises (a set aimed level or down). `legacy` = Set.TravelTime. For the server log and the tests.
 function TouchMath.setFlightTime(traj: Trajectory.Trajectory, legacy: boolean?): number?
 	if legacy then
-		return Tune.get("Set.TravelTime")
+		return BallSim.flightTime(Tune.get("Set.TravelTime")) -- T-140
 	end
 	if traj.v0.Y <= 0 then
 		return nil
@@ -291,9 +306,17 @@ function TouchMath.setBox(root: CFrame, hitboxMult: number): (CFrame, Vector3)
 	return CFrame.new(centre, centre + facing), size
 end
 
+-- T-141 / A-140: how much farther the centre-tested Set box and Spike sphere reach than at the size they were tuned at:
+-- max(0, (Ball.Diameter - Ball.TouchRefDiameter) / 2). 0 at 1.5 (bit-identical), 0.1875 at 1.875, the same growth the
+-- radius-tested touches (receive / block / dive) get.
+function TouchMath.touchGrowth(): number
+	return math.max(0, (Config.Ball.Diameter - Config.Ball.TouchRefDiameter) / 2)
+end
+
 -- R-007: where along the ball centre's move from `from` to `to` (fraction 0..1) it first enters the set box of a root
--- at CFrame `root`, or nil. Half-extents + `tolerance` (server Config.Net.HitTolerance, client 0); the ball centre is
--- tested (no ball radius), so "waist up" means the ball centre is above the waist. from == to is a point test.
+-- at CFrame `root`, or nil. Half-extents + TouchMath.touchGrowth (T-141) + `tolerance` (server Config.Net.HitTolerance,
+-- client 0); the ball centre is tested (not the whole radius), so "waist up" means the ball centre is above the waist
+-- (at the tuned ball size). from == to is a point test.
 function TouchMath.setSweepFraction(
 	from: Vector3,
 	to: Vector3,
@@ -301,7 +324,12 @@ function TouchMath.setSweepFraction(
 	hitboxMult: number,
 	tolerance: number
 ): number?
-	return TouchMath.segmentHitsShape(from, to, TouchMath.hitShape("Set", root, hitboxMult), tolerance)
+	return TouchMath.segmentHitsShape(
+		from,
+		to,
+		TouchMath.hitShape("Set", root, hitboxMult),
+		TouchMath.touchGrowth() + tolerance
+	)
 end
 
 -- R-007: does the ball centre's move from `from` to `to` touch the set box? (setSweepFraction ~= nil)
@@ -786,7 +814,8 @@ function TouchMath.spikeCharge(heldSeconds: number): number
 	return math.clamp(heldSeconds / Tune.get("Spike.ChargeTime"), 0, 1)
 end
 
--- T-019: spike launch speed at `charge` (0..1), before power: lerp(Spike.MinSpeed, Spike.MaxSpeed, charge).
+-- T-019: spike launch speed at `charge` (0..1), before power: lerp(Spike.MinSpeed, Spike.MaxSpeed, charge). T-140: the
+-- Config speed (TimeScale 1), so `spikeSpeed / Spike.MaxSpeed` stays the charge's share; spikeVelocity applies the scale.
 function TouchMath.spikeSpeed(charge: number): number
 	local lo, hi = Tune.get("Spike.MinSpeed"), Tune.get("Spike.MaxSpeed")
 	return lo + (hi - lo) * math.clamp(charge, 0, 1)
@@ -795,7 +824,7 @@ end
 -- T-019: spike launch velocity: the full 3D `aim` (normalised; zero -> +X) x spikeSpeed(charge) x `power`.
 function TouchMath.spikeVelocity(aim: Vector3, charge: number, power: number): Vector3
 	local dir = if aim.Magnitude > 1e-6 then aim.Unit else Vector3.xAxis
-	return dir * TouchMath.spikeSpeed(charge) * power
+	return dir * BallSim.ballSpeed(TouchMath.spikeSpeed(charge)) * power -- T-140
 end
 
 -- T-019: the spike trajectory for a touch at time `t` on `old` (server and predicting client; no random error).
@@ -900,7 +929,7 @@ function TouchMath.buildSpikeTo(
 		return nil, "out"
 	end
 	local floorTarget = Vector3.new(target.X, BallSim.floorContactY(), target.Z)
-	local speed = Tune.get("Spike.MaxSpeed") * (power or 1)
+	local speed = BallSim.ballSpeed(Tune.get("Spike.MaxSpeed")) * (power or 1) -- T-140
 	local g, k = BallSim.feelFor("Spike")
 	local dx, dy, dz = floorTarget.X - contact.X, floorTarget.Y - contact.Y, floorTarget.Z - contact.Z
 	local dragged = k >= Trajectory.DRAG_EPSILON
@@ -911,8 +940,8 @@ function TouchMath.buildSpikeTo(
 		speed,
 		g,
 		k,
-		Config.Techniques.Stillpoint.MaxFlightTime,
-		SPIKE_TO_SCAN_STEP,
+		BallSim.flightTime(Config.Techniques.Stillpoint.MaxFlightTime), -- T-140: the search grid in ball time
+		BallSim.flightTime(SPIKE_TO_SCAN_STEP),
 		SPIKE_TO_BISECTIONS
 	)
 	if not found then
@@ -986,7 +1015,7 @@ function TouchMath.segmentHitsSphere(a: Vector3, b: Vector3, centre: Vector3, ra
 end
 
 -- T-019: where along the ball centre's move from `from` to `to` it first enters the spike sphere of a root at `root`
--- (radius + `tolerance`: server Config.Net.HitTolerance, client 0), or nil.
+-- (radius + TouchMath.touchGrowth (T-141) + `tolerance`: server Config.Net.HitTolerance, client 0), or nil.
 function TouchMath.spikeSweepFraction(
 	from: Vector3,
 	to: Vector3,
@@ -994,7 +1023,12 @@ function TouchMath.spikeSweepFraction(
 	hitboxMult: number,
 	tolerance: number
 ): number?
-	return TouchMath.segmentHitsShape(from, to, TouchMath.hitShape("Spike", root, hitboxMult), tolerance)
+	return TouchMath.segmentHitsShape(
+		from,
+		to,
+		TouchMath.hitShape("Spike", root, hitboxMult),
+		TouchMath.touchGrowth() + tolerance
+	)
 end
 
 -- T-019: does the ball centre's move from `from` to `to` touch the spike sphere? (spikeSweepFraction ~= nil)
@@ -1066,14 +1100,19 @@ function TouchMath.feintFlightTime(
 	local f = Config.Feint
 	local clearY = TouchMath.feintClearY(blockerTops)
 	local horizontal = Vector3.new(target.X - contact.X, 0, target.Z - contact.Z).Magnitude
-	local flight = math.max(horizontal / Tune.get("Feint.Speed"), 0.05)
-	while flight <= f.MaxFlightTime do
+	-- T-140: the whole search grid (start, step, limits) in ball time, so the scan visits the s = 1 flights / s.
+	local s = BallSim.timeScale()
+	local flight = math.max(horizontal / Tune.get("Feint.Speed"), 0.05) / s
+	local i = 0
+	local start = flight
+	while flight <= f.MaxFlightTime / s + 1e-9 do
 		if feintClears(contact, BallSim.solveLaunch(contact, target, flight, g, k), g, k, clearY) then
 			return flight
 		end
-		flight += 0.01
+		i += 1
+		flight = start + i * 0.01 / s
 	end
-	return f.FallbackFlightTime
+	return f.FallbackFlightTime / s
 end
 
 -- T-019: the feint trajectory for a touch at time `t` on `old` (server and predicting client; no random error, no
@@ -2070,7 +2109,7 @@ local SERVE_BISECTIONS = 40 -- T-048
 -- T = max(Serve.FloaterFlightTime, Tclear).
 function TouchMath.serveFlightTime(contact: Vector3, target: Vector3, g: number, k: number): (number, number)
 	local clearY = Court.netTopY() + Tune.get("Serve.NetClearance")
-	local lo, hi = SERVE_MIN_FLIGHT, Config.Serve.MaxFlightTime
+	local lo, hi = BallSim.flightTime(SERVE_MIN_FLIGHT), BallSim.flightTime(Config.Serve.MaxFlightTime) -- T-140
 	local tClear: number
 	if TouchMath.serveNetCrossingY(contact, target, lo, g, k) >= clearY then
 		tClear = lo
@@ -2087,7 +2126,7 @@ function TouchMath.serveFlightTime(contact: Vector3, target: Vector3, g: number,
 		end
 		tClear = hi
 	end
-	return math.max(Tune.get("Serve.FloaterFlightTime"), tClear), tClear
+	return math.max(BallSim.flightTime(Tune.get("Serve.FloaterFlightTime")), tClear), tClear -- T-140
 end
 
 -- T-048: the floater serve trajectory for a hit at time `t` on the toss `old` (server and predicting client).

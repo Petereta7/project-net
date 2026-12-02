@@ -190,11 +190,11 @@ function PracticeMath.launch(mode: Mode, playerPos: Vector3, rand: () -> number)
 			playerPos.Z + r * math.sin(angle),
 			p.ReceiveMinNetDistance
 		)
-		flightTime = Tune.get("Practice.ReceiveFlightTime") -- T-038
+		flightTime = BallSim.flightTime(Tune.get("Practice.ReceiveFlightTime")) -- T-038; T-140 ball time
 	elseif mode == "Set" then
 		p0 = machineStart(rand)
 		target = floorTarget(playerPos.X + p.SetLeadDistance, playerPos.Z, p.SetMinNetDistance)
-		flightTime = Tune.get("Practice.SetFlightTime") -- T-038
+		flightTime = BallSim.flightTime(Tune.get("Practice.SetFlightTime")) -- T-038; T-140 ball time
 	elseif mode == "Spike" then
 		local laneZ = clampLane(playerPos.Z)
 		p0 = Vector3.new(-p.SpikeSetterNetDistance, p.SpikeSetterHeight, laneZ)
@@ -206,7 +206,7 @@ function PracticeMath.launch(mode: Mode, playerPos: Vector3, rand: () -> number)
 		local laneZ = clampLane(playerPos.Z)
 		p0 = Vector3.new(p.BlockSpikerNetDistance, p.BlockSpikerHeight, laneZ)
 		target = floorTarget(playerPos.X, laneZ, p.BlockMinNetDistance)
-		flightTime = (target - p0).Magnitude / p.BlockSpeed
+		flightTime = (target - p0).Magnitude / BallSim.ballSpeed(p.BlockSpeed) -- T-140 ball speed
 	end
 
 	return {

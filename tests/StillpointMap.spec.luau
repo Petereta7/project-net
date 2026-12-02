@@ -22,6 +22,10 @@ end
 local STANDING_Y = 3
 
 return function(test)
+	test = require("./BallTime1")(test, {
+		"buildSpikeTo lands on 3 targets at full spike speed (1e-2)",
+		"buildSpikeTo: power scales the speed; t0 is kept",
+	})
 	test("buildSpikeTo lands on 3 targets at full spike speed (1e-2)", function()
 		for _, target in { Vector3.new(20, 0, 0), Vector3.new(45, 0, -20), Vector3.new(58, 0, 28) } do
 			local traj, why = TouchMath.buildSpikeTo(CONTACT, target, 1, SIDE_A)

@@ -11,6 +11,10 @@ local expect = require("./expect")
 local T0 = 1000
 
 return function(test: (string, () -> ()) -> ())
+	test = require("./BallTime1")(test, {
+		"jump toss from (-48, 4.65, 0) facing +X: vy 46.217, apex 18 at 0.5777 s, vh 13.848",
+		"jump toss follows the horizontal facing (pitch ignored)",
+	})
 	test("jump toss from (-48, 4.65, 0) facing +X: vy 46.217, apex 18 at 0.5777 s, vh 13.848", function()
 		local p0 = Vector3.new(-48, 4.65, 0)
 		local v0 = TouchMath.jumpToss(p0, Vector3.xAxis)

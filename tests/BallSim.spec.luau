@@ -12,6 +12,10 @@ local G = 80
 local T0 = 1000
 
 return function(test)
+	test = require("./BallTime1")(test, {
+		"acceptance 1: clears the net, lands IN on side B",
+		"T-030: shadow size and transparency by height",
+	})
 	test("acceptance 1: clears the net, lands IN on side B", function()
 		-- T-060: launched from y 13 (was 10) so it clears the 10.4 net
 		local traj = Trajectory.new(Vector3.new(-20, 13, 0), Vector3.new(30, 25, 0), T0, nil, G)
@@ -20,11 +24,11 @@ return function(test)
 		local plan = BallSim.plan(traj)
 		expect.equal(plan.netTime, nil, "no net hit")
 		expect.equal(plan.faultTime, nil, "no fault")
-		-- Ball bottom touches the floor: centre y = 0.75 -> t = (25 + sqrt(625 + 4*40*12.25)) / 80
-		expect.near(plan.landTime - T0, (25 + math.sqrt(625 + 4 * 40 * 12.25)) / 80, 1e-6, "land time")
-		expect.near(plan.landTime - T0, 0.9480, 1e-3, "land time (number)")
-		expect.near(plan.landPos.X, 8.441, 1e-2, "land x")
-		expect.equal(plan.landPos.Y, 0.75, "landing height is the ball radius")
+		-- Ball bottom touches the floor: centre y = 0.9375 (T-141; was 0.75) -> t = (25 + sqrt(625 + 4*40*12.0625)) / 80
+		expect.near(plan.landTime - T0, (25 + math.sqrt(625 + 4 * 40 * 12.0625)) / 80, 1e-6, "land time")
+		expect.near(plan.landTime - T0, 0.9443, 1e-3, "land time (number)")
+		expect.near(plan.landPos.X, 8.330, 1e-2, "land x")
+		expect.equal(plan.landPos.Y, 0.9375, "landing height is the ball radius")
 		expect.truthy(Court.isIn(plan.landPos), "in")
 		expect.equal(Court.sideOf(plan.landPos), "B", "side")
 	end)
@@ -143,7 +147,7 @@ return function(test)
 	end)
 
 	test("T-014: tape on a falling ball kills vertical speed", function()
-		-- centre at t = 1/3: net top + 4.5 - 40/9 = net top + 0.056, within [net top, net top + 0.75)
+		-- centre at t = 1/3: net top + 4.5 - 40/9 = net top + 0.056, within [net top, net top + radius)
 		local traj =
 			Trajectory.new(Vector3.new(-10, Court.netTopY() + 4.5, 0), Vector3.new(30, 0, 0), T0, nil, G)
 		local plan = BallSim.plan(traj)
@@ -171,7 +175,8 @@ return function(test)
 	end)
 
 	test("T-030: shadow size and transparency by height", function()
-		local cases = { { 0, 1.8, 0.35 }, { 15, 1.35, 0.575 }, { 60, 0.9, 0.8 }, { -1, 1.8, 0.35 } }
+		-- T-141: diameter 1.875 (was 1.5) x ShadowScale 1.2 .. 0.6
+		local cases = { { 0, 2.25, 0.35 }, { 15, 1.6875, 0.575 }, { 60, 1.125, 0.8 }, { -1, 2.25, 0.35 } }
 		for _, c in cases do
 			local d, tr = BallSim.shadow(c[1])
 			expect.near(d, c[2], 1e-6, `diameter at height {c[1]}`)

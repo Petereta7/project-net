@@ -61,6 +61,10 @@ local function sameStart(a: Drills.Spec, b: Drills.Spec): boolean
 end
 
 return function(test)
+	test = require("./BallTime1")(test, {
+		"A-090 item 2: served drills play the serve, void a pass under PASS_MIN, sample the defence at contact",
+		"every library drill plays clean; a forced attack lands in its class; a run replays its hash",
+	})
 	test("Drills.build is deterministic; another index / seed gives another start", function()
 		for _, name in Drills.LIBRARY do
 			for index = 1, 4 do

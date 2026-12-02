@@ -47,7 +47,7 @@ type Run = {
 }
 
 -- Plays the tape feint at `z` with the defender at (2, z + dz); stops at the first side B touch or the point.
-local function run(z: number, dz: number, record: boolean?): Run
+local function run(z: number, dz: number, record: boolean?, away: { number }?): Run
 	local sim =
 		MatchSim.new({ fps = 60, teamSize = 6, seed = 7, crn = true, stillpointChance = 0, record = record })
 	local y = sim.byId[DEFENDER].pos.Y
@@ -56,7 +56,13 @@ local function run(z: number, dz: number, record: boolean?): Run
 	MatchSim.drill(sim, {
 		key = 1,
 		serving = "A",
-		place = { [1] = Vector3.new(-2, y, z), [DEFENDER] = Vector3.new(2, y, z + dz) },
+		place = (function()
+			local place = { [1] = Vector3.new(-2, y, z), [DEFENDER] = Vector3.new(2, y, z + dz) }
+			for i, id in away or {} do -- T-141: bots moved out of the scene (the deep back corner, a row apart)
+				place[id] = Vector3.new(50, y, 25 - 6 * i)
+			end
+			return place
+		end)(),
 		lead = { { bot = 1, kind = "Feint", rule = "Spike", contact = p0, v0 = v0, feel = "Feint" } },
 		stop = function(s: MatchSim.Sim): boolean
 			local ball = s.ball
@@ -83,6 +89,12 @@ local function run(z: number, dz: number, record: boolean?): Run
 end
 
 return function(test)
+	test = require("./BallTime1")(test, {
+		"readEnd: no tape = planEnd; a tape ball reads on to its landing; TapeRead 0 = the tape",
+		"tape feint at z -9 / 0 / 9: the side B defender plays the post-tape ball",
+		"replan: the defender's task after the tape targets the post-tape path",
+		"audit: an unplayed tape ball is audited on the post-tape path (not skipped)",
+	})
 	test("readEnd: no tape = planEnd; a tape ball reads on to its landing; TapeRead 0 = the tape", function()
 		local g, k = BallSim.feelFor("Feint")
 		local clear = Trajectory.new(
@@ -161,9 +173,12 @@ return function(test)
 		humanLimits(function()
 			withTapeRead(0, function()
 				-- R-110: unplayed needs no spike dive window either (a short lunge plays this post-tape drop)
+				-- T-141: with the bigger ball (radius 0.9375) bot 101 receives this drop; the row needs it unplayed, so
+				-- 101 stands in the deep corner (the defender 102 alone, as in A's X-010 scene)
 				local r = Tune.withOverrides({ ["Bot.AttackCoverWindow"] = 0 }, function()
-					return run(-9, 1.5, true)
+					return run(-9, 1.5, true, { 101 })
 				end)
+				expect.equal(r.received, nil, "unplayed")
 				expect.equal(r.stats.missAuditTape, 1)
 				expect.equal(r.stats.missAuditSkipped, nil)
 				-- X-010: the post-tape drop is reachable from (2, z +- 1.5)

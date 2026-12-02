@@ -81,6 +81,9 @@ local function worstStepRatio(fs: { Frame }, speedAt: (t: number) -> number, fps
 end
 
 return function(test)
+	test = require("./BallTime1")(test, {
+		"payload after the net crossing -> blend from the drawn ball onto the block path within the blend time",
+	})
 	test("spikeFromPayload: a well-formed spike -> its trajectory, kind, hitter, requestTime", function()
 		local s = BlockReveal.spikeFromPayload(payload())
 		expect.truthy(s, "parsed")
