@@ -3539,3 +3539,42 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   passed + 140 cached = the plain count (2445), rojo ok.
 - **Still owed from the parked batch (next A iterations):** R-176 native on / off; R-168 foot-fault row; R-038 dig row; the `TouchService.record`
   p99 quote; T-140 / T-141 Studio rows when B lands them.
+
+### R-176 Studio row — native on / off: the Set-replan frame is ≤ 8.5 ms native (≤ 11.2 interpreted), under the 16 ms bar; the server's worst frames are now the bot Stillpoint accept (9–18 ms), the same with native on or off (Coder A)
+- **Setup:** T-145 routine first (watchdog `ok` PID 35304; stamp synced on the first read each time). Three Play Solo sessions,
+  `BotDebug mode Bots6` with the human **spectating** (12 bots, the human's character not used, so no input lock needed), lag 0. Native
+  **off** = the six `--!native` lines (BallSim, BotBrain, BotDriver, BotTeam, TouchMath, Trajectory) stripped in the working tree only,
+  Rojo-synced, Studio `Source` read back per file (all false), then `git checkout` and read back again (all true). **Nothing committed in src.**
+  0 errors. Play stopped at the end.
+- **Harness (Studio-only paste, not in the repo):** a monkey-patch of `BotDriver.replan` from `execute_luau` does **not** reach the game's
+  module (the MCP context has its own `require` cache; 0 calls seen), so per-frame timing comes from the server PerfProbe bridge: at every
+  `PreSimulation` the harness reads `summary` (= the previous frame only) then `start`s a fresh tally, so `BotService.heartbeat`'s max is that
+  one frame's ms. Each frame is tagged with the `BotDebug stats` counters that changed in it. "Kind window" = the max over the frame the
+  touch counter moved and the 2 after it (the replan lands in one of them).
+- **Results (each run ~3 min, 11.0–11.6k server frames):**
+
+  | run | native | BotService.heartbeat p50 / p99 / max | frames > 8 / > 16 ms | **Set window** n / p50 / p90 / max | Spike window p50 / max | Stillpoint accept p50 / max |
+  |---|---|---|---|---|---|---|
+  | 1 | on | 0.30 / 1.79 / 17.96 | 6 / 1 | 38 / **4.52** / 6.87 / **7.46** | 3.73 / 6.55 | (not tagged in run 1) |
+  | 2 | **off** | 0.29 / 2.04 / 28.93 (spawn frame) → 13.70 without it | 11 / 1 (spawn) | 37 / **4.97** / 7.42 / **11.19** | 4.27 / 5.89 | (not tagged) |
+  | 3 | on | 0.30 / 1.75 / 15.65 | 10 / 0 | 36 / **4.42** / – / **8.48** | 3.41 / 7.64 | 13 / **9.11** / **15.65** |
+
+  Run 2's 28.93 ms is frame 62, the Bots6 spawn / first rally start (the mode call started right before its tally; runs 1 and 3 started the
+  tally after the spawn). Other windows: Receive / Dive / Block ≤ 3.8 ms, Serve ≤ 2.8 ms in every run.
+- **Where the worst frames are (run 3, all 8 of the top 8):** each is the frame of a bot **Stillpoint accept** (`stillpointRequests` +
+  `stillpoint_accepted` moved in it), 51–64 frames after the Set, i.e. the attacker's contact: 15.65, 14.31, 12.89, 11.76, 9.82, 9.40, 9.11,
+  8.84 ms. Runs 1 and 2's top frames have the same shape (Set + 53–64 frames, 38–71 frames before a Spike touch, and no spike touch then:
+  the freeze replaces it): run 1 17.96 / 13.91 / 12.18 / 10.43, run 2 13.70 / 11.78 / 10.32. Native changes these little (on 9–18, off 10–14:
+  noise at n = 13 a run). The plain aim commit (`aim_commits`) is p50 2.04 / max 7.64.
+- **Reading against A-136:** R-176's frame (the new-ball replan on a Set) is **≤ 16 ms with native on** (max 7.46 / 8.48 over 74 Sets) and
+  also with it off (11.19). Native cuts the Set window max by ~30 % (p50 by ~10 %). By A-136's rule that is **CLOSE R-176**; no two-frame
+  spread is needed. `debug.dumpcodesize()` (which modules actually compiled) still needs the human's Command Bar (HUMAN.md line already there).
+- **New finding (for the Architect to file or not; I filed nothing):** the server's worst steps are now the **bot Stillpoint accept** frame:
+  13 of 13 accepts in run 3 were 8.8–15.7 ms (p50 9.1), and run 1 had one at 17.96 (> 16). Stillpoint picks happen on ~1 in 3 bot attacks
+  here (13 accepts / 36 Sets). Where: `BotService` delivers the technique request (`stillpointRequests`, line ~2539) and the accept replaces
+  the live ball in the same Heartbeat, so the new-ball replan (both teams' assign on the frozen ball) and the pick run in one frame; I didn't
+  split it further (lane B's code; the in-file timers B used for R-176 step 1 would). Techniques are frozen by scope, but this is a server
+  hitch in real play, so it may belong under hardening — Architect's call. It never went over 33 ms (no client-visible spike in T-139's runs).
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (35 s; step 4 local; cache + affected 4 of 231 specs)`, rojo ok. Report only, no src / tests change.
+- **Still owed from the parked batch (next A iterations):** R-168 foot-fault row; R-038 dig row; the `TouchService.record` p99 quote;
+  T-140 / T-141 Studio rows when B lands them.
