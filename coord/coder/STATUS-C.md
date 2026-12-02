@@ -1496,3 +1496,17 @@
   **pre-T-140 reference only**, not the gate of record, and the gate claim (a568f95) is released by this entry. Q-088's proposals (the deep-cross
   cause table, s1 0.74) are for the re-run on the new default.
 - **Next (C):** T-140 + T-141 (A-132), then the gate again on the new default hash.
+
+### T-149 — DONE (Coder C)
+- **`.github/workflows/live-report.yml`:** the universe is now one workflow-level env, `ROBLOX_LIVE_UNIVERSE_ID: ${{ inputs.universe ||
+  vars.ROBLOX_LIVE_UNIVERSE_ID || '10779935430' }}`, so the check step and the fetch step (the "both places") read the same value. The order is:
+  the new optional `workflow_dispatch` input `universe`, then the repo variable (still wins if the human sets it), then test spike's 10779935430.
+  The scheduled runs have no inputs, so they use the variable or the default. The "variable not set → notice + skip" branch is gone. In its place the check step fails the run with
+  `::error::` on a non-digit id (live_fetch refuses those too) and prints `::notice::live universe <id>`. The input reaches the shell only through
+  env, never pasted into the script. Header comment updated.
+- **HUMAN.md:** the T-120 API-key checklist's steps 3–4 now say the universe id isn't needed (default 10779935430). The variable is optional,
+  only for a move to another universe.
+- **Checks:** the repo has no workflow linter (none in CI or check_all). The YAML parses with Lune's serde (env value + new input read back; the fetch step's
+  env now holds only the key). `lune run tools/check_all` → **PASS all 6** (61 s; 2510 tests = 194 run + 2316 cached). No game code changed, no hashes move, no Studio.
+- **Architect:** ready to dispatch (`gh workflow run live-report.yml` or with `-f universe=…`). It still needs the human's datastore read
+  permission on the key (HUMAN.md step 2). If that's missing, the fetch step shows the 401 / 403.

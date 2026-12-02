@@ -4,8 +4,9 @@ name: Live report
 # first (frame by frame ±10 s), twitch events, rejected touches, reachable misses, match_stats. The report is the
 # job summary + an artifact; the Architect reads it and turns findings into R-### items.
 # Read-only: tools/live_fetch only lists and gets entries. The key is the secret ROBLOX_API_KEY (it needs the
-# DataStore list + read permission for the live universe, HUMAN.md); the universe is the repo variable
-# ROBLOX_LIVE_UNIVERSE_ID. While the variable isn't set the run ends with a notice instead of failing.
+# DataStore list + read permission for the live universe, HUMAN.md). The universe (T-149) is, first match wins: the
+# workflow_dispatch input `universe`, the repo variable ROBLOX_LIVE_UNIVERSE_ID (optional), else the live test universe
+# 10779935430 (not secret). A value that isn't digits fails the run.
 on:
   workflow_dispatch:
     inputs:
@@ -13,6 +14,10 @@ on:
         description: "How many hours back (1..168)"
         default: "24"
         required: true
+      universe:
+        description: "Live universe id (empty = repo variable ROBLOX_LIVE_UNIVERSE_ID, else 10779935430)"
+        default: ""
+        required: false
   schedule:
     - cron: "17 */6 * * *"
 permissions:
@@ -22,26 +27,24 @@ concurrency:
   cancel-in-progress: false
 env:
   HOURS: ${{ inputs.hours || '24' }}
+  ROBLOX_LIVE_UNIVERSE_ID: ${{ inputs.universe || vars.ROBLOX_LIVE_UNIVERSE_ID || '10779935430' }}
 jobs:
   report:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - id: cfg
-        name: Check the live universe is configured
-        env:
-          ROBLOX_LIVE_UNIVERSE_ID: ${{ vars.ROBLOX_LIVE_UNIVERSE_ID }}
+        name: Check the inputs
         run: |
           set -eu
           if ! [[ "$HOURS" =~ ^[0-9]+$ ]] || [ "$HOURS" -lt 1 ] || [ "$HOURS" -gt 168 ]; then
             echo "::error::hours must be a whole number in 1..168"; exit 1
           fi
-          if [ -z "${ROBLOX_LIVE_UNIVERSE_ID}" ]; then
-            echo "::notice::ROBLOX_LIVE_UNIVERSE_ID is not set (repo variable, HUMAN.md): nothing to fetch"
-            echo "skip=1" >> "$GITHUB_OUTPUT"
-          else
-            echo "skip=0" >> "$GITHUB_OUTPUT"
+          if ! [[ "$ROBLOX_LIVE_UNIVERSE_ID" =~ ^[0-9]+$ ]]; then
+            echo "::error::universe must be digits (got '$ROBLOX_LIVE_UNIVERSE_ID')"; exit 1
           fi
+          echo "::notice::live universe $ROBLOX_LIVE_UNIVERSE_ID"
+          echo "skip=0" >> "$GITHUB_OUTPUT"
       - if: steps.cfg.outputs.skip == '0'
         uses: actions/checkout@v4
       - if: steps.cfg.outputs.skip == '0'
@@ -55,7 +58,6 @@ jobs:
         name: Fetch the recordings
         env:
           ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
-          ROBLOX_LIVE_UNIVERSE_ID: ${{ vars.ROBLOX_LIVE_UNIVERSE_ID }}
         run: lune run tools/live_fetch "hours=$HOURS" out=.cache/live
       - id: report
         # also after a partial fetch: report what did arrive

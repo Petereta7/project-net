@@ -325,9 +325,9 @@
   1. Creator Dashboard → **Open Cloud → API Keys** → edit the key you made for the engine tests.
   2. **Access Permissions → Add API System → "universe-datastores"** (may be labelled DataStores / Standard Data Stores). Choose the experience
      **test spike**, and tick the read operations: **read entries** and **list entries** (only read; no write / delete). Save.
-  3. Find the test spike **universe id**: Creator Dashboard → test spike → the long number in the page address after `/experiences/`.
-  4. GitHub → Petereta7/project-net → **Settings → Secrets and variables → Actions → Variables → New repository variable**:
-     name `ROBLOX_LIVE_UNIVERSE_ID`, value = that number. (It isn't secret; you can also paste the number in chat.)
+  3. ~~Find the universe id~~ — **not needed any more (T-149):** the live report uses test spike's universe **10779935430** by default.
+  4. **Optional (T-149):** only if the live game moves to another universe, set the repository variable `ROBLOX_LIVE_UNIVERSE_ID`
+     (GitHub → **Settings → Secrets and variables → Actions → Variables**) or type the id in the run's `universe` box. Nothing to do otherwise.
   Never paste the key itself anywhere.
 
 - [ ] (T-121 / Architect, 11:45 PM Nov 29) **Before you open the laptop again:** its three coder windows may still be running and would wake up and
