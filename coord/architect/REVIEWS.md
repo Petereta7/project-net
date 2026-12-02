@@ -17,6 +17,15 @@
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
+### R-182 — minor (lane C, BotService's technique-delivery path only; from A's Studio rows dba6023 / bc8c554) — a bot Stillpoint accept costs the server one 9–25 ms frame (worst 24.74 ms on c53122f6) — OPEN (6:17 PM PST Dec 1)
+- **What:** the accept replaces the live ball in the same Heartbeat, so the new-ball replan (both teams' assign on the frozen ball) and the pick run in
+  one frame; 7 of the top 10 server frames are accept frames. Under 33 ms (no client spike), but a live-server hitch on ~1 in 3 bot attacks.
+- **Fix:** the ball is **frozen** during Stillpoint, so the replan has time: run the accept (freeze + pick) in its frame and the frozen-ball replan
+  on the **next** Heartbeat (or spread the two teams' assigns over the next two frames) — nothing moves in between, so behaviour is unchanged.
+  `--same` IDENTICAL (MatchSim steps the same order) or, if the order changes the sim, say so and measure. Row: accept frame and the next frame each
+  < 12 ms on tools/server_bench; mutation (replan back in the accept frame). Studio: A's PerfProbe server row on accepts. No BotBrain edits.
+- **When:** C, right after R-181.
+
 ### R-180 — minor (lane **C** if C is back, else **B** after T-140 / T-141; HistoryStamp; from A's R-175 Studio row 2ab44e2) — a placement shorter than `RootTrustDistance` (14) still leaks `implausible` drops that count toward a fallback — OPEN (5:10 PM PST Dec 1)
 - **Evidence (A, lag 0.1):** the set-end swap next to the net (5.8 studs, (−2.8, 0.1) → (2.9, 0)) and a 6.6-stud auto position each gave
   `pre_placement` +8 **and `implausible` +4**; every placement ≥ 10 studs gave 0. 4 counted fails of `RootReportMaxFails` 6 at 0.1 s one-way lag,
@@ -48,28 +57,6 @@
   harness already calls it in the pause. (Re-arming `nextServeAt` mid-serve would leave the bot server's held ball / toss in an unknown state —
   don't.) Row: a source / model row that setscore during a pending serve is refused and changes nothing (score, sides, rally); in the pause it
   works as today. Low priority — after B's other items.
-
-### R-176 — major (lane B, BotBrain / BotDriver; from T-139 benches A 033a973 + B 92a985e) — the new-ball replan on a Set costs the server one 57–65 ms frame (104 ms interpreted), ~2 MB per assign — OPEN (11:04 AM PST Dec 1); **step 1 FIXED IN CODE @ 4449554 (11:57 AM): behaviour-neutral, worst Set-replan frame 39–43 → 14–16 ms native (94 → 32 interpreted), under the 16 ms target** — re-bench on the T-140 / T-141 default, then CLOSE (no step 2 unless it regresses)
-- **Evidence:** both benches agree: every worst server frame is `BotDriver.replan → BotBrain.assign` for both teams in one frame at a new ball;
-  Set-own 23 ms + Set-opp 10 ms, `BotBrain.targets` ~275 KB per call; aim commit 9–11 ms. In a live server that is a hitch at every set
-  (bots / ball jump on every client); in Studio Play Solo it freezes the whole screen.
-- **Fix, in order:** (1) **behaviour-neutral speed first** — memoize per (traj, bot) inside one `assign` (`pathMargin` / `cut` / `window`), stop
-  re-allocating in `targets` and the Set planning; in-file timers to split the 23 ms first. `--same` IDENTICAL. Target: worst frame ≤ 16 ms on
-  `tools/server_bench`. (2) Only if (1) can't reach it: spread the two teams' assigns over two frames (the team the ball is coming to first) —
-  that moves the hash and needs the phase standard; ask before building it.
-- **Rows:** bench before / after table in STATUS-B; `--same` IDENTICAL; a mutation that drops the memo key's traj version (stale cache) is caught.
-- **When:** after T-140 / T-141's re-baseline (it moves the hash; do the bench on the new default).
-- **12:15 PM scheduled review — step 1 (4449554) read in depth, no finding.** Checked the shortcuts that aren't plain refactors:
-  `contactTau`'s early nil (bisection answer ≤ root + ta / 2³⁰ ≈ 5e-10 < the 1e-6 guard, rise monotone on [0, ta]); attackAt's `reachable`
-  pre-check = contactTau's own two conditions; the moved `ready` / stamina `continue` = the old non-serve `okSpot and chargeFrom ≥ ready`
-  branch (`BotLimits.reaction()` is a pure read, so extra calls don't shift an RNG); `anyOpenCell`'s skip bound is a true upper bound on
-  pathMargin (last sample = the landing at the cell exactly; stand need ≥ min(stand, dive); horizontal travel ≤ |v0|·t under linear drag, no
-  curve in `buildSpikeTo`'s Trajectory.new, so flight ≥ distance / speed; LAND_SLACK / FLIGHT_SHARE are extra slack) and `stopBelow` only
-  returns early once the running min is already below; readScan's shared step cache keys on k with `t = now + reaction + k·READ_STEP`
-  (no per-opponent term), and the skip path can't miss a break the old loop would take. Nit (not raised): if `assignTasks` throws,
-  `scanMemo` keeps the old traj until the next assign — values stay correct (trajectories are immutable), only memory is held.
-- **Step 2 = A-136:** `--!native` on the hot path, then A's Studio server row (Set-frame max native on / off + `debug.dumpcodesize()`).
-  Close R-176 on ≤ 16 ms there; the two-frame spread only if it is still over.
 
 ### R-077 — minor (R-075 @ 5eb4d71, Coder B) — the visible-state read is late on hurried (tap-jump) hitters, and the readers don't use the window yet
 - **Status:** OPEN — **Coder B, with T-100** (read quality is T-100's job; no churn before the T-099 part 1 baseline). Item 3 goes with

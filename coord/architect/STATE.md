@@ -1,15 +1,16 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 4b97b69 (live 6:04 PM PST Dec 1; check the newest note too)
+- **Last reviewed commit:** 61c230f (live 6:17 PM PST Dec 1; check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-149
-- **Next review ID:** R-182
+- **Next review ID:** R-183
 - **Next answer ID:** A-145
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 6:17 PM LIVE: T-140/T-141 ACCEPTED (bc8c554 Studio). R-176 CLOSED. R-182 (C: Stillpoint accept frame 24.7 ms). C still no commit. Last reviewed: 61c230f.
 - 6:15 PM LIVE: human playtest — bots beaten by apes and early middle hits on low outside sets → T-148 (B after A-141). He asked if bots jump set: yes since 3e20d99 (~4 % of sets live).
 - 6:08 PM LIVE: human: bots should ape (2nd-touch attack when it scores) → T-147 (B, after A-141, flag Bot.Ape).
 - 6:04 PM LIVE: A-144 (Q-099). CI green fcd1035. A on T-140/141 Studio rows. Last reviewed: 4b97b69.

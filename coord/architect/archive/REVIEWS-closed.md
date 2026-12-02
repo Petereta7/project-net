@@ -3605,3 +3605,25 @@
 - **What:** `PracticeService:Place` moves the root on the server; the client keeps reporting the old spot until the move replicates, so its reports fail the trust check and the player falls back twice. Since T-132 slice 2 that is **every rally start**, so the stats / logs fill with expected failures and a real problem would hide in them. Gameplay impact is small (before the serve), but the server root is used for ~0.1–0.3 s.
 - **Fix:** a server placement tells RootReportService (`:Placed(player, cframe, now)`): reset that player's history with the placed root as an accepted report at `now`, and drop reports stamped before the placement as `pre_placement` (not counted, no fallback). Rows: place → old-spot reports dropped uncounted, 0 fallbacks, next report at the new spot accepted; a forged report at the old spot after the placement + one RTT is still untrusted (+ mutation). A's Studio check: a rally start with auto positions = 0 fallbacks.
 - **CLOSED (5:10 PM PST Dec 1):** fix B db8e435 (HistoryStamp.place / prePlacement, PlacementGrace 0.6); A's Studio row 2ab44e2: 25 server placements (rally-start auto positions, serve spots, the set-end swap) at lag 0 and 0.1 → **0 untrusted / 0 fallbacks**, stale reports counted as `pre_placement` (2 each at lag 0, 8–15 at lag 0.1). Follow-up for placements shorter than RootTrustDistance → **R-180**.
+
+### R-176 — major (lane B, BotBrain / BotDriver; from T-139 benches A 033a973 + B 92a985e) — the new-ball replan on a Set costs the server one 57–65 ms frame (104 ms interpreted), ~2 MB per assign — ✅ CLOSED (6:17 PM PST Dec 1): A bc8c554 Studio on c53122f6, Set-replan window max 8.28 ms native (< 16) per A-143; the remaining server peak is the Stillpoint accept → R-182; **step 1 FIXED IN CODE @ 4449554 (11:57 AM): behaviour-neutral, worst Set-replan frame 39–43 → 14–16 ms native (94 → 32 interpreted), under the 16 ms target** — re-bench on the T-140 / T-141 default, then CLOSE (no step 2 unless it regresses)
+- **Evidence:** both benches agree: every worst server frame is `BotDriver.replan → BotBrain.assign` for both teams in one frame at a new ball;
+  Set-own 23 ms + Set-opp 10 ms, `BotBrain.targets` ~275 KB per call; aim commit 9–11 ms. In a live server that is a hitch at every set
+  (bots / ball jump on every client); in Studio Play Solo it freezes the whole screen.
+- **Fix, in order:** (1) **behaviour-neutral speed first** — memoize per (traj, bot) inside one `assign` (`pathMargin` / `cut` / `window`), stop
+  re-allocating in `targets` and the Set planning; in-file timers to split the 23 ms first. `--same` IDENTICAL. Target: worst frame ≤ 16 ms on
+  `tools/server_bench`. (2) Only if (1) can't reach it: spread the two teams' assigns over two frames (the team the ball is coming to first) —
+  that moves the hash and needs the phase standard; ask before building it.
+- **Rows:** bench before / after table in STATUS-B; `--same` IDENTICAL; a mutation that drops the memo key's traj version (stale cache) is caught.
+- **When:** after T-140 / T-141's re-baseline (it moves the hash; do the bench on the new default).
+- **12:15 PM scheduled review — step 1 (4449554) read in depth, no finding.** Checked the shortcuts that aren't plain refactors:
+  `contactTau`'s early nil (bisection answer ≤ root + ta / 2³⁰ ≈ 5e-10 < the 1e-6 guard, rise monotone on [0, ta]); attackAt's `reachable`
+  pre-check = contactTau's own two conditions; the moved `ready` / stamina `continue` = the old non-serve `okSpot and chargeFrom ≥ ready`
+  branch (`BotLimits.reaction()` is a pure read, so extra calls don't shift an RNG); `anyOpenCell`'s skip bound is a true upper bound on
+  pathMargin (last sample = the landing at the cell exactly; stand need ≥ min(stand, dive); horizontal travel ≤ |v0|·t under linear drag, no
+  curve in `buildSpikeTo`'s Trajectory.new, so flight ≥ distance / speed; LAND_SLACK / FLIGHT_SHARE are extra slack) and `stopBelow` only
+  returns early once the running min is already below; readScan's shared step cache keys on k with `t = now + reaction + k·READ_STEP`
+  (no per-opponent term), and the skip path can't miss a break the old loop would take. Nit (not raised): if `assignTasks` throws,
+  `scanMemo` keeps the old traj until the next assign — values stay correct (trajectories are immutable), only memory is held.
+- **Step 2 = A-136:** `--!native` on the hot path, then A's Studio server row (Set-frame max native on / off + `debug.dumpcodesize()`).
+  Close R-176 on ≤ 16 ms there; the two-frame spread only if it is still over.
