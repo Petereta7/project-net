@@ -17,7 +17,28 @@
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
-### R-184 — major (lane **B**, FIRST; bot files; from C's T-155 3eaae2f) — the one-ball default (2d036c6d) breaks two bot invariants and swings the phase standard hard (side-out +11, dig −7): re-baseline the bots on the new ball — OPEN (4:52 AM PST Dec 3); **item 1 FIXED @ e334217 (C, R-109 parity 0 / 4000, hash 6e8d3d97, CI green)**; **items 2–3 in code @ c32752b (B, CI green): item 2's cause found + `Bot.ChargedPeak` behind a flag (default 0, dig −1.3 at 1 → A-155: narrow it); item 3 checked (default plays no tempo sets); ThreatRead off OldBall; R-186 CLOSED @ d46c5be**. Still open: the narrowed ChargedPeak (A-155), A-153(b) `predictContact` from the observed jump (also item 2), the remaining OldBall pins (list in STATUS-B c32752b), the dig / side-out recovery report vs 6e8d3d97
+### R-187 — minor (lane **B**; bot files; from A-153(b) @ 08f6717; gates any `Bot.TakeoffJumpRead` flip) — at flag 1 an airborne opponent who visibly can't reach the ball keeps the early flat-pass time, so `attackTakeoff` can pick it over the real hitter — OPEN (12:10 PM PST Dec 3, scheduled review)
+- **Where:** `src/shared/BotBrain.luau` `predictContact` (the new reach scan, ~5340–5372) and `attackTakeoff` (~5380–5396, "`if t and t < bestT`").
+- **Problem:** at flag 1 a hitter whose seen jump meets the ball gets the *later* reach time (typically +0.1 s, your live table), while a
+  jumper whose seen jump never meets it (apex outside the hit sphere: a decoy, a mistimed early jump, a back-row body under the path) falls
+  through to the **flat pass**, which is the *early* time. `attackTakeoff` keeps the smallest `t`, so flag 1 makes the wrong body win the pick
+  more often than flag 0 does. Every caller then reads the wrong hitter: `blockReread`, `takeoffRead` (block window + spike speed from
+  `tc − takeoffAt`) and the defence plan (~5985). This is a plausible part of Q-116's dig −6.9 that the straight-spike finding doesn't explain.
+- **Second gap, same scan:** `gap <= APEX_REACH` also accepts a ball far **below** the hand (gap ≪ 0: the hitter jumped over the path). That
+  hand can't meet the ball either, but it is read as reached at the first in-column step.
+- **Fix (flag 1 only; flag 0 `--same` IDENTICAL):**
+  1. A reach is `−sphere ≤ gap ≤ APEX_REACH` on the way up, or the apex step with `gap ≤ sphere` (as now). A ball more than `sphere` under
+     the hand is not a reach (keep scanning: the falling hand may still meet it before the apex rule ends the scan).
+  2. `predictContact` returns a third value `reached: boolean` (true only when a reach time was found with `vy` given). Existing callers that
+     take two values are unchanged.
+  3. `attackTakeoff` at flag 1 ranks `reached` candidates before flat-only ones, then by `t`. A body with `vy` given and no reach stays a
+     candidate only when nobody reaches (so a single mistimed human still gets read, as today).
+- **Rows (TakeoffContact.spec):** (a) two airborne opponents: a decoy whose apex is 2 studs outside the sphere crosses the column 0.12 s before
+  the real hitter, who reaches. Flag 1 → `attackTakeoff` = the real hitter. Flag 0 → the decoy, pinned as today's behaviour. (b) the ball 3
+  studs under the hand at the first in-column step → `reached` false, the flat pass. (c) mutation `_rankReachedForTests = false` → row (a)
+  picks the decoy. Plus one count in the Q-116 cause table: picks whose hitter differs flag 1 vs flag 0 (seeds 8500–8519).
+
+### R-184 — major (lane **B**, FIRST; bot files; from C's T-155 3eaae2f) — the one-ball default (2d036c6d) breaks two bot invariants and swings the phase standard hard (side-out +11, dig −7): re-baseline the bots on the new ball — OPEN (4:52 AM PST Dec 3); **item 1 FIXED @ e334217 (C, R-109 parity 0 / 4000, hash 6e8d3d97, CI green)**; **items 2–3 in code @ c32752b (B, CI green): item 2's cause found + `Bot.ChargedPeak` behind a flag (default 0, dig −1.3 at 1 → A-155: narrow it); item 3 checked (default plays no tempo sets); ThreatRead off OldBall; R-186 CLOSED @ d46c5be**. **A-155 ACCEPTED (10:38 AM); A-153(b) in code behind `Bot.TakeoffJumpRead` 0 @ 08f6717 (exact read, but flag 1 loses dig −6.9 → Q-116 / A-161, R-187)**. Still open: the remaining OldBall pins (list in STATUS-B c32752b), the dig / side-out recovery report vs 6e8d3d97
 - **What C found (real, not row bugs):**
   1. **RunAttack R-109 parity:** the defence's run / stand read ≠ the hitter's own choice in 22 / 4000 plan offsets (0 on the old ball).
      That invariant must hold on any ball.

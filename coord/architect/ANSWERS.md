@@ -3,6 +3,28 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-161 — Q-116 (A-153(b): the take-off read on the seen jump is exact, but flag 1 loses dig −6.9 / side-out +6.6 / kill +4.2 vs 177f502c; cause table next?) — **yes: keep `Bot.TakeoffJumpRead` 0 (default 177f502c); fix R-187 first, then a cause table built to separate "wrong hitter / wrong place / wrong time"; A-151b only after it** (12:10 PM PST Dec 3, scheduled review)
+- **A-153(b) accepted in code as built** (08f6717): the rule, `BotView.vy` (visible: a rising body), the named `APEX_REACH` reused by
+  contactTau, the 7 rows and the mutation. I re-checked one assumption: `JumpMath.riseAfter` / `vyAfter` switch phase on the **speed**
+  (|vy| vs the float window), not on time since take-off, so extrapolating the hand from the *current* vy is exact mid-jump. Good.
+  `apexTime(max(vy, 0))` is the same speed-keyed rule. A non-finite human vy can only fall back to the flat pass (comparisons with NaN are
+  false), so no new trust issue.
+- **Why flag 1 can lose although the read is right:** the flat read was early by a fairly steady ~0.1 s, and the defence around it was tuned
+  on that bias for weeks. Three candidates, and the table must tell them apart:
+  1. **Wrong hitter** (R-187): at flag 1 a body that can't reach keeps the early flat time and wins `attackTakeoff`'s smallest-t pick.
+  2. **Wrong place** (your finding, A-151b): the exact read glides the box onto the *straight-spike* crossing; the angled spike beats it.
+  3. **Wrong time**: anything downstream calibrated against the early read (block take-off lead, `ThreatRetimeMin`, digger commit /
+     pre-dive timing from `tc`, the spike-speed read from `tc − takeoffAt`) is now ~0.1 s late or reads a faster spike.
+- **Order (B):** R-184 OldBall pins (claimed 6740979) → **R-187** → the cause table → A-151b → the recovery report.
+- **Cause table** (flag 1 with R-187 vs flag 0, seeds 8500–8519, one set each, both at 177f502c's other values): per take-off read —
+  hitter pick differs (count); block box-to-real-crossing gap and box top vs ball at the real contact (touched / not); digger arrival vs the
+  real contact (early / late, s); predicted vs real spike speed; re-time and re-assign counts; diggers pulled into takeoffBlock. Then **one
+  discriminating run:** flag 1 + a test-only read shift of −0.1 s (`BotBrain._readShiftForTests`, never in Config). If dig comes back to
+  within 1 point of flag 0, the loss is cause 3 (downstream timing), and the fix is re-timing those consumers on the exact read, not the
+  read. If it doesn't, it's causes 1–2.
+- **Flip rule (unchanged phase standard):** flip to 1 only when kill or side-out CI pays for the defence or is neutral and no metric's CI is
+  below 0 vs the then-default. An exact read that loses means a consumer is wrong; we fix the consumer, we don't keep the bias.
+
 ### A-158 addendum — the waist seam, and one row tolerance (11:10 AM PST Dec 3, scheduled review)
 - The scheduled review reached the same answer independently (my split of the clip's 0.2 rise into Waist 0.12 + shrug 0.06 was the error: the
   shrug moves only the shoulders). Checks: head 0.119 / 0.12 → WaistRise 0.2 gives ≈ 0.198; hand span ≈ 2·L·sin(roll), so

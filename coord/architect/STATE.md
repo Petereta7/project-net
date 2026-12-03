@@ -1,15 +1,31 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 1e538e6 (live 12:05 PM PST Dec 3; Rojo down → human)
+- **Last reviewed commit:** 9c63691 (scheduled 12:10 PM PST Dec 3; CI on 08f6717 still running at the end → confirm next run)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-159
-- **Next review ID:** R-187
-- **Next answer ID:** A-161
+- **Next review ID:** R-188
+- **Next answer ID:** A-162
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 12:10 PM PST Dec 3 scheduled run: reviewed 1e538e6..9c63691 — B 08f6717 (A-153(b) behind `Bot.TakeoffJumpRead` 0 + Q-116), claims A 9c63691
+  (A-160 Config comment), B 6740979 (R-184 OldBall pins), my live a7ecf41 (A-160). Clone was detached with stale main 920b6e0 again;
+  `checkout -B main origin/main` worked.
+  - **CI on 08f6717 in_progress at the end** (227ef0b green before it). Confirm next run; if red, it's B's blocker.
+  - **A-153(b) accepted in code** (default unchanged, 177f502c). Checked: JumpMath phases are speed-keyed, so rise(vy_now, dt) mid-jump is
+    exact; NaN human vy falls back to the flat pass.
+  - **New R-187 minor (B):** at flag 1 a non-reaching airborne body keeps the early flat time and wins `attackTakeoff`'s min-t pick; also
+    `gap <= APEX_REACH` accepts a ball far below the hand. Fix: `reached` 3rd return + rank reached first; rows + mutation.
+  - **Q-116 → A-161:** keep 0; order OldBall pins → R-187 → cause table (wrong hitter / place / time + a test-only −0.1 s read-shift run) →
+    A-151b → recovery report. Flip only by the phase standard; if the shift run restores dig, re-time the consumers, don't keep the bias.
+  - **Spot-check CharacterController** (D / B / E): onCharacter + DropAll reset charge / pending / dive / float; the float ends on any non-jump
+    state; Zone is an end time judged per use; freeze: update returns early and InputController defers releases (R-154). Float is a
+    VectorForce (not the AJU Transform pattern). No new R. **Next spot-check: TouchService**, then ServeService.
+  - Class E: no clock calls in the diff (BotService view uses now() for a bot-state snapshot, not a client action's judgment: fine).
+  - HUMAN.md still open for the owner: **Rojo → Connect** in Studio (A, 11:25 AM), the **A-158 waist choice** (a / b / c; interim 0.08), the
+    **T-154 marker choice**, the Nov 29 API-key step.
 - 11:10 AM PST Dec 3 scheduled run: reviewed 87ca514..fac2bb6 — A only: a0f7dd6 (A-157 SpikeFit row), 8d2362d (lint fix), 21e5fa7 (T-059
   final spec), claims. The clone was detached with stale main 920b6e0 again; `checkout -B main origin/main` worked.
   - **CI:** a0f7dd6 went red (STATUS-A heading lint; A-157's check_all ran the affected set, and the lint row was cached). A found and fixed it
