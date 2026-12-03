@@ -3,7 +3,10 @@
 -- chargeLines / factsText / ballText) and its wiring in the controller.
 --   * touchFacts = the closed form on a drag-free path (apex v^2 / 2g, top v / g, back down 2v / g, distance vx 2v / g);
 --     a shot leaving down has no rise and reads its floor time / distance instead.
---   * the Set tap (charge 0, straight up) reads 3.0 studs / ~0.6 bodies at today's TimeScale 0.7.
+--   * the Set tap (charge 0, straight up) reads 6.61 studs / 1.30 bodies, back at the hands in 0.956 s (T-155's accepted
+--     tap at the one-ball default, TimeScale 0.85; was 3.0 / 0.6 at 0.7).
+--   * each touch panel shows its own Spin under Tap / Full, with the gravity that touch flies with (11:10 AM Dec 3);
+--     mutation: a Spin line read from another touch fails it.
 --   * Full reaches farther than Tap on every touch (and never lower); mutation: a readout fed the wrong charge fails it.
 --   * the global ball speed changes the times (x 1 / s), never the heights or distances; the per-touch gravity line
 --     follows BallSim.feelFor (x s^2) and differs per touch.
@@ -68,16 +71,58 @@ return function(test)
 	end)
 
 	test(
-		"the Set tap (straight up) reads 6.6 studs / 1.3 bodies at TimeScale 0.85 (T-155; was 3.0 / 0.6 at 0.7)",
+		"the Set tap (straight up) reads 6.61 studs / 1.30 bodies, back at the hands in 0.956 s (T-155 one ball, TimeScale 0.85)",
 		function()
 			expect.equal(Tune.get("Ball.TimeScale"), 0.85)
 			local tap = M.chargeLines("Set", 0, 89).tap
-			expect.truthy(near(tap.apex, 6.6, 0.05), `apex {tap.apex}`)
-			expect.truthy(near(tap.bodies, 1.3, 0.02), `bodies {tap.bodies}`)
+			expect.truthy(near(tap.apex, 6.61, 0.01), `apex {tap.apex}`)
+			expect.truthy(near(tap.bodies, 1.30, 0.005), `bodies {tap.bodies}`)
+			expect.truthy(tap.hang ~= nil and near(tap.hang, 0.956, 0.002), `back at the hands {tap.hang}`)
 			local text = M.factsText("Tap", tap)
-			expect.truthy(string.find(text, "up 6.6 studs (1.3", 1, true) ~= nil, text)
+			expect.truthy(string.find(text, "up 6.6 studs (1.30 bodies)", 1, true) ~= nil, text)
+			expect.truthy(string.find(text, "back down 0.96 s", 1, true) ~= nil, text)
 		end
 	)
+
+	-- The spin line's check: the text names this touch's Spin and the gravity BallSim.feelFor gives it.
+	local function spinLineOk(mode: Mode, text: string): boolean
+		local spin = Tune.get(`BallFeel.{mode}.Spin`)
+		local g = BallSim.feelFor(mode)
+		local s = Tune.get("Ball.TimeScale")
+		if not near(g, Config.Ball.Gravity * s * s * (1 + spin), 1e-6) then
+			return false
+		end
+		local spinPart = if spin ~= 0
+			then string.format("Spin %+d %%", math.round(spin * 100))
+			else "Spin none"
+		return string.find(text, spinPart, 1, true) ~= nil
+			and string.find(text, string.format("falls at %.1f studs/s²", g), 1, true) ~= nil
+	end
+
+	test("each touch panel shows its own Spin and the gravity that touch flies with (one ball)", function()
+		for _, mode in BallPhysicsEdit.MODES do
+			local text = M.spinText(mode)
+			expect.truthy(spinLineOk(mode, text), `{mode}: {text}`)
+		end
+		expect.truthy(string.find(M.spinText("Spike"), "Spin +45 %", 1, true) ~= nil, M.spinText("Spike"))
+		expect.truthy(string.find(M.spinText("Set"), "Spin none", 1, true) ~= nil, M.spinText("Set"))
+		-- a Spin Tune change shows on the line
+		local bumped = Tune.withOverrides({ ["BallFeel.Set.Spin"] = 0.2 }, function()
+			return M.spinText("Set")
+		end)
+		expect.truthy(string.find(bumped, "Spin +20 %", 1, true) ~= nil, bumped)
+	end)
+
+	test("mutation: a Spin line read from another touch fails the spin row", function()
+		local misses = 0
+		for _, mode in BallPhysicsEdit.MODES do
+			local other: Mode = if mode == "Spike" then "Set" else "Spike"
+			if not spinLineOk(mode, M.spinText(other)) then
+				misses += 1
+			end
+		end
+		expect.equal(misses, #BallPhysicsEdit.MODES)
+	end)
 
 	test("Full reaches farther than Tap on every touch, at each panel's look", function()
 		for _, mode in BallPhysicsEdit.MODES do
@@ -164,6 +209,7 @@ return function(test)
 			string.find(src, "BallPhysicsEditorModel.chargeLines(mode, yaw, pitchOf[mode])", 1, true) ~= nil,
 			"chargeLines"
 		)
+		expect.truthy(string.find(src, "BallPhysicsEditorModel.spinText(mode)", 1, true) ~= nil, "spin line")
 		expect.truthy(string.find(src, "The ball (every touch)", 1, true) ~= nil, "header")
 		expect.equal(string.find(src, '" BALL (x the normal value)"', 1, true), nil)
 	end)

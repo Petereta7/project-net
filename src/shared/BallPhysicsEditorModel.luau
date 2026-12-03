@@ -796,6 +796,18 @@ function BallPhysicsEditorModel.chargeText(lines: ChargeLines): string
 		.. BallPhysicsEditorModel.factsText("Full", lines.full)
 end
 
+-- T-156 (11:10 AM Dec 3, one ball): the touch panel's own Spin line under its Tap / Full lines, with the gravity that
+-- touch flies with (BallSim.feelFor = Ball.Gravity x TimeScale^2 x (1 + Spin)):
+--   "Spin +45 % · falls at 83.8 studs/s²" or "Spin none · falls at 57.8 studs/s² (the plain ball)".
+function BallPhysicsEditorModel.spinText(mode: Mode): string
+	local spin = Tune.get(`BallFeel.{mode}.Spin`)
+	local g = BallSim.feelFor(mode)
+	if spin ~= 0 then
+		return string.format("Spin %+d %% · falls at %.1f studs/s²", math.round(spin * 100), g)
+	end
+	return string.format("Spin none · falls at %.1f studs/s² (the plain ball)", g)
+end
+
 -- "The ball (every touch)" (T-155, GDD 3.1b one ball): the global speed, then the ONE gravity and air drag every touch
 -- flies with (Ball.Gravity x TimeScale^2, Ball.Drag x TimeScale: BallSim.feelFor of a Spin-0 touch), then each mode's
 -- extra Spin pull where it has one ("Spike +45 % spin"). `mode` is marked with "<".

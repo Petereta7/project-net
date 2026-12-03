@@ -4643,3 +4643,26 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - HUMAN.md: one follow-up line (the default is 0.08 now; (a) / (b) / (c) still his choice; the tuning menu tries 0.2 live).
 - **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (534 s; Config changed → full: 247 of 247 specs, 2637 tests).
 - No Studio session (no new reading needed: the A-158 trace shows that the rise is linear in WaistRise; the seam gap at 0.08 is ≈ 0.08).
+
+### T-156 one-ball restatement — DONE: the Set tap row reads 6.61 studs / 1.30 bodies / back at the hands in 0.956 s; each touch panel shows its own Spin line (Coder A)
+- **What was already there:** C's T-155 commit (3eaae2f) had moved the T-156 readouts to the one ball: "The ball (every touch)" shows
+  `Ball.Gravity × TimeScale²` and the drag once, plus the non-zero Spins (no per-touch gravity). The Set tap row checked only
+  6.6 ± 0.05 studs / 1.3 ± 0.02 bodies.
+- **This unit (11:10 AM spec):**
+  - `BallPhysicsEditorModel.spinText(mode)`: each touch panel shows its Spin under the Tap / Full lines, with the gravity that touch
+    flies with (`BallSim.feelFor`). Spike: `Spin +45 % · falls at 83.8 studs/s²`. Set / Receive: `Spin none · falls at 57.8 studs/s² (the plain ball)`.
+    The controller appends it inside its live layer. Readout box 136 → 150 px for the extra line (12 px text). Readouts only: the sim hash
+    is unchanged (no gameplay file touched).
+  - **Rows (`tests/BallPhysicsReadout.spec`, 10, all pass):** Set tap at +89° (straight up): apex **6.605** (6.61 ± 0.01), **1.298 bodies**
+    (1.30 ± 0.005), back at the hands in **0.956 s** (± 0.002); the text reads `up 6.6 studs (1.30 bodies)` and `back down 0.96 s`. Spin row:
+    every panel's line names its Spin and `g = Ball.Gravity × s² × (1 + Spin)`, and a Spin Tune override (Set 0.2) shows as `Spin +20 %`.
+    **Mutation:** a Spin line read from another touch fails the row in 3 / 3 panels. Wiring row: the controller calls `spinText(mode)`.
+  - Offline readouts at each panel's default look (one ball, TimeScale 0.85): Spike −12° Tap floor 0.58 s / 24.8 out, Full 0.46 s /
+    47.0 out · Set +55° Tap up 4.5 (0.88) · 0.39 / 0.79 s, 12.0 out, Full up 15.6 (3.06) · 0.72 / 1.47 s, 40.2 out · Receive +45° Tap up 6.4
+    (1.26) · 0.46 / 0.94 s, 12.9 out, Full up 16.0 (3.14) · 0.73 / 1.49 s, 33.6 out. As before, the Look bar clamps at +80°, where the Set tap
+    reads 6.4 studs / 0.94 s. The 6.61 / 0.956 row pins +89°.
+- **Studio capture: owed (lane A), not run.** Rojo watchdog `ok` (PID 26872 on 34872), but Studio's SyncStamp stayed at
+  `21bf33f0…-20261203T161504Z` against this clone's `ed68acd4…-20261203T190716Z` over three reads (the controller there still has the
+  136 px box). The listener may be serving another clone; I couldn't inspect that process here, so I didn't click. Next A session: T-145
+  reconnect routine, then one capture per panel (t156b-*).
+- **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (754 s; affected 36 of 247 specs, 1105 run + 1534 cached = 2639). The fingerprint covers this exact tree; only this STATUS text was added afterwards.

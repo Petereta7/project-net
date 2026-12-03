@@ -566,11 +566,12 @@ local function refresh()
 	local f = flight
 	if readout and f then
 		local d = H.drag
-		-- T-156: the Tap / Full lines and the ball's per-touch gravity, with the live values (as the line is drawn)
+		-- T-156: the Tap / Full lines + this touch's Spin, and the one ball's gravity, with the live values (as the
+		-- line is drawn)
 		local touchText, ballText = withLive(function()
 			return BallPhysicsEditorModel.chargeText(
 				BallPhysicsEditorModel.chargeLines(mode, yaw, pitchOf[mode])
-			),
+			) .. "\n" .. BallPhysicsEditorModel.spinText(mode),
 				BallPhysicsEditorModel.ballText(mode, BallPhysicsEdit.read(mode, liveGet).BallSpeed)
 		end)
 		readout.Text = BallPhysicsEditorModel.lookText(yaw, pitchOf[mode])
@@ -1255,7 +1256,7 @@ local function build(): ScreenGui
 	make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 1) }, sf)
 	sliderFrame = sf
 	H.sections = { aim = { aimHead, aim }, sliders = { ballHead, sf }, look = { look } }
-	readout = text("", UDim2.new(1, 0, 0, 136), root, { -- T-156: + Tap / Full + the ball's two lines
+	readout = text("", UDim2.new(1, 0, 0, 150), root, { -- T-156: + Tap / Full + Spin + the ball's two lines
 		TextColor3 = TEXT,
 		TextWrapped = true,
 		TextYAlignment = Enum.TextYAlignment.Top,
