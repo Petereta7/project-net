@@ -10,8 +10,10 @@ local function compile(source: string): (boolean, string?)
 	return ok, if ok then nil else tostring(err)
 end
 
--- `n` live top-level locals (non-foldable), then an optional do block of `inner` more, then `return M`.
-local function module(n: number, inner: number?): string
+-- `n` live top-level locals (non-foldable), then an optional do block of `inner` more, then `return M`. Each local is
+-- read once at the end of its block (A-163: Luau 0.743+ frees a local's register after its last use, so a local
+-- that is never read takes none). `unused`: leave the top-level ones unread (the guard row).
+local function module(n: number, inner: number?, unused: boolean?): string
 	local lines = { "--!strict", "local M = {}" }
 	for i = 1, n - 1 do
 		table.insert(lines, `local v{i} = select("#")`)
@@ -21,8 +23,15 @@ local function module(n: number, inner: number?): string
 		for i = 1, inner do
 			table.insert(lines, `\tlocal w{i} = select("#")`)
 		end
-		table.insert(lines, "\tM.w = w1")
+		for i = 1, inner do
+			table.insert(lines, `\tM.w{i} = w{i}`)
+		end
 		table.insert(lines, "end")
+	end
+	if not unused then
+		for i = 1, n - 1 do
+			table.insert(lines, `M.v{i} = v{i}`)
+		end
 	end
 	table.insert(lines, "return M")
 	return table.concat(lines, "\n")
@@ -72,9 +81,47 @@ return function(test)
 			expect.equal(lines[2], "--!native", "line 2")
 			expect.equal(lines[3], 'local __headroom1 = select("#")', "line 3")
 			expect.equal(lines[4], 'local __headroom2 = select("#")', "line 4")
-			expect.equal(lines[6], "return M", "return stays last")
+			expect.equal(lines[5], "local M = {}", "line 5")
+			expect.equal(lines[6], "__headroomKeep = __headroom1", "kept live before the return")
+			expect.equal(lines[7], "__headroomKeep = __headroom2", "kept live before the return")
+			expect.equal(lines[8], "return M", "return stays last")
+			expect.equal(#lines, 8, "lines")
 			expect.truthy((compile(out)), "compiles")
 			expect.equal(CompileGate.withHeadroom("return 1", 0), "return 1", "n = 0 is the source")
+			-- the last column-0 return, not a nested one; no return -> the uses go at the end
+			local nested = CompileGate.withHeadroom("local function f()\n\treturn 1\nend\nreturn f", 1)
+			expect.equal(
+				nested,
+				'local __headroom1 = select("#")\nlocal function f()\n\treturn 1\nend\n__headroomKeep = __headroom1\nreturn f',
+				"nested return"
+			)
+			expect.equal(
+				CompileGate.withHeadroom("print(1)", 1),
+				'local __headroom1 = select("#")\nprint(1)\n__headroomKeep = __headroom1',
+				"no return"
+			)
+			expect.truthy(
+				(compile(CompileGate.withHeadroom("return {\n\ta = 1,\n}", 3))),
+				"multi-line return"
+			)
+		end
+	)
+
+	test(
+		"A-163: unused locals past 200 compile (Luau 0.743+ frees them); the same ones kept live don't",
+		function()
+			-- The guard: if this first half ever fails again (an older compiler), the second half alone is the old gate;
+			-- if the second half passes, the gate is blind (its probe locals are no longer counted).
+			expect.truthy((compile(module(205, nil, true))), "205 locals, never read: compile")
+			local ok, err = compile(module(205))
+			expect.equal(ok, false, "205 locals, each read at the end: don't compile")
+			expect.truthy(string.find(err or "", "exceeded limit 200", 1, true), err)
+			-- withHeadroom's locals count even though the module itself never reads them
+			local f = CompileGate.check("g.luau", module(195, nil, true), compile)
+			expect.equal(f, nil, "195 unread locals leave room on the new compiler")
+			local h = CompileGate.check("h.luau", module(195), compile)
+			expect.equal(h and h.kind, "headroom", "195 live locals + 10 kept-live headroom fail")
+			expect.equal(CompileGate.maxHeadroom(module(195), compile), 5, "195 live leave 5")
 		end
 	)
 

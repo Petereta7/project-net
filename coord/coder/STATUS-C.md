@@ -2072,3 +2072,28 @@
   selene 0.33.0): `lune run tools/check_all --full` **PASS: all 6 checks** (627 s; full suite; 2648 passed = the plain count, 249 specs); after the rebase onto c1fc08d9 (A's T-161, B's A-161 came in): `lune run tools/check_all` **PASS: all 6 checks** (470 s; 2661 passed = the plain count, 251 specs). Q id: B took Q-117 meanwhile, so mine is **Q-118**. **Studio:** none needed.
 - **Next (C):** T-160 process tooling (then T-165 part 1); Q-118's gate fix + Lune bump if the Architect agrees.
 
+
+### A-163 (Q-118) — DONE: compile gate keeps its probe locals live; Lune 0.11.1 → 0.11.2 (Coder C)
+- **Baseline:** origin/main 2298411d; default hash 177f502c; predicted: no gameplay change (tests / tools / rokit only).
+- **(1) `tests/CompileGate.withHeadroom`:** the N probe locals still go first (after `--!` lines); now each is read once, as
+  `__headroomKeep = __headroomN` (a global store reads the register in place, no temporary; one call with N args would add N + 1 temps
+  at the end and fail modules spuriously), right before the last column-0 `return`, or at the end of a file without one. Header comment
+  says: stricter than Studio by the locals a module never reads again (Studio 0.748 frees those), and not covering the final `return`
+  expression itself (the probes are dead there). Deviation from Q-118's wording: a global store instead of a `__headroomKeep(...)` helper
+  call (the helper would itself take a register and the call N temps).
+- **(2) spec `module(n, inner, unused?)`:** every local is read at its block's end (`M.vI = vI` / `M.wI = wI`), so they stay live.
+- **(3) guard row** `A-163: unused locals past 200 compile ...; the same ones kept live don't`: `module(205, nil, true)` compiles,
+  `module(205)` fails with "exceeded limit 200"; `module(195, nil, true)` passes the gate, `module(195)` fails as `headroom`; maxHeadroom
+  of 195 live = 5. withHeadroom row extended (keep lines before `return`, nested `return` skipped, no-return file, multi-line return).
+- **Mutations:** drop withHeadroom's keep stores → 6 of 8 rows fail and `tools/compile_gate` reports max headroom 200 for every file
+  (blind); drop `module()`'s reads → the 205-local rows fail (`T-138: over the limit`, the guard row). Both restored.
+- **(4) Lune 0.11.2** in `rokit.toml`. `tools/compile_gate` PASS on 161 files; max headroom BotService 32 / BallPhysicsController 72 /
+  ActionController 96 (the fixed gate on 0.11.1: 28 / 71 / 93: the new compiler frees locals after their last use in real modules too).
+  On 0.11.1 the guard row's first half fails (old compiler), so the guard is tied to the bump, as intended.
+- **Hash:** no src change; the Lune runtime changed, so `lune run tools/sim_sweep --matches 8 --seed0 8500 --length set --phases 4 --same
+  .cache/sweeps/a156base` (177f502c, made on 0.11.1) on 0.11.2 → **SAME CHECK: IDENTICAL** (32 sets bit-identical; configHash note
+  82ab9493 vs 8d6e760b = T-159's Config comment, play unchanged). Default hash **177f502c unchanged**.
+- **Checks (Lune 0.11.2):** `lune run tools/check_all --full` **PASS: all 6 checks** (498 s; full suite, 2662 passed = the plain count,
+  251 specs; compile_gate PASS 161 files). After the rebase onto bed72577 (A T-162, B A-162 came in, no overlap): `lune run tools/check_all`
+  **PASS: all 6 checks** (561 s, rokit change -> full suite, 2671 passed = the plain count). **Studio:** none needed.
+- **Next (C):** T-160 process tooling, then T-165 part 1.

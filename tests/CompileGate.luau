@@ -12,6 +12,13 @@
 -- covers a module whose peak is inside a do block, and a module that ends in `return` (nothing may follow it).
 -- Their values are `select("#")`, which the compiler can't fold into a constant (a folded constant local takes no
 -- register). tools/compile_gate runs it (check_all + CI); tests/CompileGate.spec.luau holds the rows.
+--
+-- A-163 (Q-118): since Luau 0.743 (Lune 0.11.2 ships 0.748) a local frees its register after its last use, even
+-- inside its block, so never-used extra locals take no register and the gate could not fail. withHeadroom keeps
+-- them live: one global store per local (`__headroomKeep = __headroomN`, which reads the register in place and
+-- needs no temporary, unlike one call with N arguments) right before the module's final top-level `return`, or at
+-- the end of a file without one. So the gate is stricter than Studio's compiler by the locals a module never uses
+-- again (Studio frees those; fine), and looser only inside the final `return` expression, where they are dead.
 
 local CompileGate = {}
 
@@ -22,19 +29,30 @@ CompileGate.HINT = "needs >= 10 top-level locals of headroom under Luau's 200-lo
 export type Compile = (source: string) -> (boolean, string?)
 export type Failure = { path: string, kind: "compile" | "headroom", err: string }
 
--- `source` with `n` non-foldable top-level locals inserted after its leading `--!` directive lines.
+-- `source` with `n` non-foldable top-level locals inserted after its leading `--!` directive lines, kept live to the
+-- end of the top level (A-163): their uses go right before the last column-0 `return` (stylua puts every top-level
+-- statement at column 0 and everything nested deeper), or at the end when there is none.
 function CompileGate.withHeadroom(source: string, n: number): string
+	if n <= 0 then
+		return source
+	end
 	local lines = string.split(source, "\n")
+	local ret = #lines + 1
+	for k = #lines, 1, -1 do
+		if lines[k] == "return" or string.match(lines[k], "^return[%s%(%{\"']") then
+			ret = k
+			break
+		end
+	end
+	for i = n, 1, -1 do
+		table.insert(lines, ret, `__headroomKeep = __headroom{i}`)
+	end
 	local at = 1
 	while at <= #lines and string.sub(lines[at], 1, 3) == "--!" do
 		at += 1
 	end
-	local extra = table.create(n)
-	for i = 1, n do
-		extra[i] = `local __headroom{i} = select("#")`
-	end
 	for i = n, 1, -1 do
-		table.insert(lines, at, extra[i])
+		table.insert(lines, at, `local __headroom{i} = select("#")`)
 	end
 	return table.concat(lines, "\n")
 end
