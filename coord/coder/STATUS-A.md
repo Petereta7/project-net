@@ -4567,3 +4567,36 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   Built as specced until answered.
 - **Also this iteration:** 8d2362d fixed main's red lint row (A-157's heading), found by this task's full run.
 - **Checks:** `lune run tools/check_all` PASS (all 6; cache + affected = the full set, Config changed: 2635 tests = 240 run + 2395 cached; the first full run before the comment edit: 105 run + 2530 cached, PASS).
+
+### T-059 owed Studio row — stamina → breath rate PASSES: live Idle breath tracks idleBreathRate(stamina) within 0.009 Hz from 0.29 stamina back to full (Coder A)
+- **Session:** one Play session on 21e5fa7 (test spike, Rojo synced; Config source read back `TiredRate = 1.1` + `Idle = {`). Input lock
+  **ON** before driving, **OFF** read back at the end (`[NET] Input lock ON / OFF (T-107)`). Character driven only by `InputInject("Sprint")` +
+  `Humanoid:Move` (±X every 1.5 s, near the spawn). No code change, no Studio edits, nothing saved.
+- **Stamina source:** the server's `Remotes.PlayerState` payloads (`stamina / 100`), heard on the client. (A first run read stamina through
+  `require(CharacterController)` from execute_luau: that's a separate module copy, so it read 1.0 all along and sprinted the 15 s cap to 0; its
+  rate trace still fell 0.939 → 0.750 Hz over ~10 s. Not used for the table.)
+- **Sprint:** full → **0.29** in **5.80 s** (12.3 / s → 71 / 12.3 = 5.77 s), top speed 24.4. Then Sprint released, Move zero: still within
+  0.05 s; 24 s of Idle at the frame rate, Waist `Transform.Y` peaks, expected rate = the mean of `1.1 + (0.75 − 1.1) × stamina` over the frames
+  between two peaks:
+
+  | peak t (s) | stamina | live Hz | expected Hz |
+  |---|---|---|---|
+  | 1.95 | 0.32–0.38 | 0.972 | 0.978 |
+  | 3.00 | 0.38–0.45 | 0.952 | 0.956 |
+  | 4.07 | 0.45–0.51 | 0.938 | 0.933 |
+  | 5.17 | 0.51–0.57 | 0.909 | 0.910 |
+  | 6.30 | 0.57–0.65 | 0.883 | 0.886 |
+  | 7.46 | 0.65–0.71 | 0.860 | 0.862 |
+  | 8.65 | 0.71–0.79 | 0.840 | 0.837 |
+  | 9.89 | 0.79–0.86 | 0.809 | 0.811 |
+  | 11.15 | 0.86–0.94 | 0.793 | 0.784 |
+  | 12.48 | 0.94–1.00 | 0.751 | 0.757 |
+  | 13.82 … 23.15 (8 peaks) | 1.00 | 0.742 … 0.758 | 0.750 |
+
+  Worst |live − expected| **0.0085 Hz** (frame sampling of the peak ≈ ±0.008 s on a 1.33 s period). The rate settles to 0.75 Hz within one
+  breath of stamina reaching full (~12.5 s after the stop; regen starts after the RegenDelay). Every peak's Waist rise **0.120** (amplitude
+  doesn't change with stamina, as specced). Periods change monotonically, no skipped or doubled peak → the phase stays continuous through the
+  rate change.
+- **Console:** `[NET]` boot lines, input lock ON / OFF, the known `rbxassetid://203785492` ×3, Studio DataStore. **0 errors.**
+- With this, T-059 has no owed Studio row left. Q-113 (head rise 0.12 vs the clip's ~0.2) is still open with the Architect.
+- **Checks:** coord only (no src / tests change); `lune run tools/check_all` **PASS: all 6 checks** (30 s, cache + affected 4 of 247 specs; 59 passed + 2570 cached + 6 unaffected = 2635).
