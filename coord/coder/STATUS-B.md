@@ -2765,3 +2765,16 @@ commit speed - real, median    | +7.7 → −9.8 | +21.0 → −0.0
 - **Studio:** none (test tool only).
 - **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (247 s; cache + affected 17 of 252 specs; fingerprint 3e85ab739a61).
 - **Next (B):** A-164 step 2 (A-151b direction read) → step 3 `Bot.BlockWipeAware` → step 4 phase standard → T-158.
+
+### A-164 step 2 (A-151b) — BLOCKED on Q-120: no direction cue to read in bot-vs-bot play (Coder B)
+- **Baseline:** 4175807, default hash 177f502c (unchanged; no src / tests change).
+- **Measured** (scratch probe over tests/ReadCause, flag 1, seeds 8500–8503, 467 paired reads): the airborne hitter's flat velocity
+  is always (±24.4, 0) or 0 and its facing always (±1, 0), so neither predicts the real spike angle (−2.1 … +1.5; zero variance → no
+  correlation). Contact Z vs real angle r = −0.22. |read − real crossing| > half span: 60.0 %.
+- **Cause:** bot attacks always face the net (`attackTask` gets `netFacing`); the aim comes from the open-lane analysis, not facing.
+  A facing / approach read is therefore IDENTICAL in the sim and can't be measured by the phase standard.
+- **Q-120** proposes: `Bot.DirectionRead` (0) = the defence's own lane read (the hitter's most open cells from visible defender positions)
+  + a facing term for hitters turned off the net normal (humans with shift lock). Alternative: bots turn toward their committed aim.
+- **Checks:** coord-only commit (QUESTIONS + STATUS); no code changed, so `check_all` was not run.
+- **Studio:** none.
+- **Next (B):** A-164 step 3 (`Bot.BlockWipeAware`, independent of step 2) while Q-120 waits → step 2 per the answer → step 4 phase standard.

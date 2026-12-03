@@ -895,3 +895,28 @@ No server physics, no touches, no score. That is about one more unit. I continue
   take-off time that put the ball's crossing height below the box top minus `Spike.WipeBandHeight` (reflect, not wipe) when the
   crossing is reachable, with a falling box allowed. Measure on flag 1 + A-151b vs 177f502c. `Bot.TakeoffJumpRead` stays 0 until
   then. If you'd rather do (b) first, it is a smaller change.
+
+### Q-120 — A-164 step 2 (A-151b): in bot-vs-bot play the hitter's facing and approach line carry no direction signal at all (bots always face the net and run straight at it), so a facing / approach read can't move the sim. Which visible cue should the read use? (Coder B, 2026-12-03 PST)
+- **Measured** (scratch probe on tests/ReadCause, flag 1, seeds 8500–8503, one set each, 177f502c, 467 paired reads): at every take-off read
+  the hitter's flat velocity is (±24.4, 0) or 0 and its facing is (±1, 0) — exactly the net normal. Both have zero variance, so their
+  correlation with the real spike angle (crossing Z − contact Z over |contact X|) is undefined. The real angles run −2.1 … +1.5. Contact Z
+  vs the real angle: r = −0.22 (slope −0.02 per stud: a weak "angle toward the middle" prior). The share of reads with |read cross − real
+  cross| > half span (3.84) is 60.0 %, matching A-161's flag-1 table.
+- **Why:** `attackTask` / `calledPlan` give every attack `BotBrain.netFacing(side)`, and `attackAim` picks the cell from the open-lane
+  analysis (`topTargets` + softmax), never from facing. A human with shift lock (the default) faces its camera aim, so for humans facing *is*
+  a truthful cue; for bots it is no cue at all.
+- **Options:**
+  1. **Facing read only** (`Bot.DirectionRead` 1: the block window aims along the hitter's visible facing). Correct vs humans. In the sim it is
+     IDENTICAL to flag 0, so it can't fix the dig loss A-161 measured and the phase standard can't test it.
+  2. **Bot hitters show their aim** (a body turns toward its committed aim from the aim commit; humans already do). This is visible and
+     realistic, and then option 1 pays in the sim too. But it moves every hash, it changes the hand column (`HandSide` rides facing), and the
+     commit comes `Bot.AimCommit` after the take-off read, so the read would also need a re-read at the turn.
+  3. **The defence's own lane read:** the block window spans the hitter's most open cells as the defence sees them (`BotBrain.topTargets`
+     from the contact with its own defenders' visible positions, i.e. what a smart hitter would do), instead of only straight spikes. Visible
+     state only (no hitter plan, no aim commit, no rng). Plus option 1's facing term when the hitter's facing is off the net normal by more
+     than a few degrees (humans).
+- **Proposed answer:** **3 + 1**, behind one new flag `Bot.DirectionRead` (0). Rows: the angled-spike quick scene (the A-153(b) row with
+  the touch owed to A-151b) now touches; a facing-turned hitter shifts the window; a VisibleStateGuard row (the read is the same whatever the
+  hitter's aim commit is); mutation (window back to straight). Report |read − real crossing| > half span before / after on 8500–8519.
+  Option 2 only if 3 doesn't pay, as its own step. Until answered, B goes on with A-164 step 3 (`Bot.BlockWipeAware`), which doesn't depend
+  on step 2.
