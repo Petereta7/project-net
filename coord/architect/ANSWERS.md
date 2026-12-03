@@ -3,6 +3,31 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-155 — Q-110 (R-184 item 2: `Bot.ChargedPeak` 1 blocks the quick but costs dig −1.3 [−2.3, −0.3] vs 2d036c6d; keep 0 and narrow, or take it?) — **keep 0; cause table, then narrow; measure vs 6e8d3d97** (8:10 AM PST Dec 3, scheduled review)
+- **Code read, accepted (c32752b, CI green):** `chargedPeak` is right. The charge start `crossAt − apexTime(launchVy(c)) − c·ChargeTime` falls
+  strictly as c grows, because `launchVy` and both `apexTime` branches rise with the charge. So the first fit from the top really is the highest.
+  `blockTask` sets `goalAt` = that charge start and `jumpCharge` = c, so the body charges what the planner valued. Flag 0 skips the branch with
+  no RNG and no state, so it is bit-identical. The PartialBlock row (highest fit, one more step doesn't fit, apex on the crossing) is the right row.
+- **Decision:** `Bot.ChargedPeak` stays **0**. A significant dig loss with side-out / kill unchanged doesn't pay (A-150's rule). It is still
+  the right mechanism for the human's early-middle report, so **narrow it**; don't drop it.
+- **Next B unit (with R-186, which is tests only):**
+  1. **Label:** a charged "peak" pick gets kind `"cpeak"` (`bestBlockOption`'s `try(j, c, "cpeak")`; the kinds log at the `pk.o.kind` sweep).
+     Flag 0 stays IDENTICAL, so the table can split it out.
+  2. **Cause table, flag 1 vs 0 on the current default 6e8d3d97** (not 2d036c6d, which is gone since C's e334217). For every `cpeak` pick:
+     the value gain over the best uncharged option for that bot (0 if none), whether it was touched, the rally outcome, and whether that bot
+     was a digger at flag 0 (its intent cell / dig touch).
+  3. **Narrow from the table.** First candidate, closest to the report: offer `cpeak` **only when no uncharged option for that bot reaches
+     `Bot.MinBlockValue`**, so it turns a no-block into a block and never upgrades an existing block into a longer hang. Second: only when the
+     read is a quick (A-151's threat). Pick by the table. The narrowed rule *is* flag 1 (keep 0 / 1); say in STATUS which rule it is.
+  4. **Phase standard, narrowed flag 1 vs 6e8d3d97** (`--early-stop default`). **Flip** if dig's CI is not below 0, kill or side-out isn't worse
+     at CI, and the ThreatRead `quick` row passes at the default. Then one commit with the new hash, and A re-runs the live mid scenes.
+  5. If no narrowed rule is neutral on dig, **report the trade** (quick blocked vs dig −x) in STATUS. The Architect puts it to the human
+     as a feel call; don't flip on your own.
+- **A-153 interplay:** QuickCommit and ChargedPeak both target the quick. Measure A-153's QuickCommit 1 re-run on 6e8d3d97 **with
+  ChargedPeak at its default at that moment**. If both are candidates at once, one extra arm with both at 1 is enough; no full 2 × 2.
+- **Order (B):** R-186 + this unit → A-153 step 2 (QuickCommit re-run) → A-153(b) (`predictContact` from the observed jump, R-184 item 2) →
+  the remaining OldBall pins → the recovery report (how much of dig −7 / side-out +11 came back).
+
 ### A-154 — Q-109 (the Ready hold's planted feet slide 0.3–1.6 studs at a slow walk: the Ready fade weights the leg lock) — **fix it, option 1 (legs at weight 1 while the shuffle is on, fade only the upper body); lane A (B is busy with R-184)** (5:56 AM PST Dec 3, live check-in)
 - A foot that skates 1.6 studs while the player walks into Ready is visible on every live ball, and the shuffle is meant to plant.
   Keep the Ready look fading with speed on the upper body, and give the legs the full lock whenever `shuffleW > 0`.

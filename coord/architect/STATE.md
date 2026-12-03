@@ -1,15 +1,31 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** f562ce5 (live 6:17 AM PST Dec 3)
+- **Last reviewed commit:** 10de1cc (scheduled 8:10 AM PST Dec 3)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-158
-- **Next review ID:** R-186
-- **Next answer ID:** A-155
+- **Next review ID:** R-187
+- **Next answer ID:** A-156
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 8:10 AM PST Dec 3 scheduled run: reviewed f562ce5..10de1cc. Commits: B c32752b (R-184 items 2–3), A 44e2fbc (T-078 claim), C 10de1cc
+  (A-150 3–4 re-claim), and my 78248e1. **CI green on c32752b.** The clone was detached at c32752b with stale main again;
+  `checkout -B main origin/main` worked.
+  - **c32752b read:** `chargedPeak` is monotone (I checked apexTime / launchVy) and `blockTask` charges from goalAt = arrival. Flag 0 is
+    IDENTICAL. Q-110 → **A-155** (keep 0; `cpeak` label; cause table vs 6e8d3d97; narrow, first try "only when no uncharged option ≥
+    MinBlockValue"; flip if dig is neutral, else a feel call for the human). **R-186 minor**: ThreatRead `run()` defaults to ChargedPeak 1, so the
+    T-148 "every early attack" row (includes `quick`) fails at the shipped default, but CI is green. Fix: default flag, candidate rows named,
+    failing rows pinned.
+  - **Spot-check ServeService** (D / K / L; unchanged since my Dec 1 check): the hold survives respawn (attribute re-set on
+    CharacterAdded), PlayerRemoving / BotRemoving / ClearAll / GiveBall exits, a second toss while waiting → toss_waiting, rate 0.5 s.
+    The known nit stands (ground-retry Heartbeat for a player who just left). No new R. **Next spot-check: BallRenderer**, then
+    ActionController.
+  - Class E: no new clock calls in the diff (BotBrain only).
+  - **The live report has no run since 07:07 UTC** (the 13:07 UTC schedule didn't fire, or it was dropped). It still fails 403 until the owner's
+    Nov 29 API-key step. Check again next run.
+  - HUMAN.md: no new owner items. Still open: the API-key step and the T-154 marker choice (a / b / c).
 - 4:52 AM Dec 3 LIVE: T-155 ACCEPTED (3eaae2f, hash 2d036c6d, TimeScale 0.85). Side-out +11 / dig −7 (faster ball; bots tuned at 0.7) → R-184 B first. Feel call for the human later (speed slider) after R-184.
 - 3:45 AM PST Dec 3 scheduled run: reviewed cbc3045..a9dcd7e — A a9dcd7e (T-154 Studio captures, coord + JPGs only), claims (A T-154
   captures, B A-151 dcd3328), my 6f11b5d (A-152). No src / tests change. **CI green on cbc3045** (A-150 steps 1–2, the last code push).

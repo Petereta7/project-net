@@ -17,7 +17,23 @@
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
-### R-184 — major (lane **B**, FIRST; bot files; from C's T-155 3eaae2f) — the one-ball default (2d036c6d) breaks two bot invariants and swings the phase standard hard (side-out +11, dig −7): re-baseline the bots on the new ball — OPEN (4:52 AM PST Dec 3); **item 1 FIXED @ e334217 (C, R-109 parity 0 / 4000, hash 6e8d3d97, CI green)**; items 2–3 + pins + phase standard with B
+### R-186 — minor (lane **B**, with the Q-110 unit; tests only; from B's c32752b) — ThreatRead now runs every scene at `Bot.ChargedPeak` 1, a non-default flag, so CI stops showing that the **default** game leaves the quick unblocked — OPEN (8:10 AM PST Dec 3)
+- **Where:** `tests/ThreatRead.spec.luau` `run()` (`local cp = chargedPeak or 1`) + the removed `OldBall` pin list.
+- **Problem:** Config ships `Bot.ChargedPeak = 0` (Q-110 / A-155), but `run()` defaults to 1. The T-148 row "every early attack meets a block
+  in the air at its contact" includes `quick`, and the new R-184 row proves that at flag 0 nobody goes up on `quick`. So that T-148 row
+  **fails at the default** and CI now passes it only because of the override. The rows test the candidate, not the game. The same STATUS entry
+  keeps the pins for BotLimits / EngineParity, which also "pass only at ChargedPeak 1". ThreatRead should be handled the same way.
+- **Fix (exact):**
+  1. `run()` uses the live default: `chargedPeak` nil → don't override `Bot.ChargedPeak` (Tune.get / Config value).
+  2. Rows that hold only with the candidate pass `1` explicitly, and their names end in ` (Bot.ChargedPeak 1)`. Keep them; they are the
+     narrowing's target.
+  3. Each row that fails at the default (at least T-148 "every early attack…" because of `quick`) goes back on a pin with a reason. Use OldBall,
+     or a one-line `R-184 owed: default flag` skip list that fails the spec's last row if a listed name is never registered (OldBall's
+     rule). List it under "OldBall pins, still owed" in STATUS-B.
+  4. Keep the flag-0 `quick` assertion (nobody up) as the default's documented gap until the flip.
+  - No code change. Hash unchanged.
+
+### R-184 — major (lane **B**, FIRST; bot files; from C's T-155 3eaae2f) — the one-ball default (2d036c6d) breaks two bot invariants and swings the phase standard hard (side-out +11, dig −7): re-baseline the bots on the new ball — OPEN (4:52 AM PST Dec 3); **item 1 FIXED @ e334217 (C, R-109 parity 0 / 4000, hash 6e8d3d97, CI green)**; **items 2–3 in code @ c32752b (B, CI green): item 2's cause found + `Bot.ChargedPeak` behind a flag (default 0, dig −1.3 at 1 → A-155: narrow it); item 3 checked (default plays no tempo sets); ThreatRead off OldBall (but see R-186)**. Still open: the narrowed ChargedPeak (A-155), A-153(b) `predictContact` from the observed jump (also item 2), the remaining OldBall pins (list in STATUS-B c32752b), the dig / side-out recovery report vs 6e8d3d97
 - **What C found (real, not row bugs):**
   1. **RunAttack R-109 parity:** the defence's run / stand read ≠ the hitter's own choice in 22 / 4000 plan offsets (0 on the old ball).
      That invariant must hold on any ball.
