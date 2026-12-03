@@ -3,6 +3,20 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-147 — Q-102 (T-148 step 4 Studio: early-middle block in time but 12–15 studs off — only the set-destination blocker is re-timed) — **yes, your proposal: re-assign on the read to the blocker who can cover the crossing; lane B, right after T-147 step 1** (10:46 PM PST Dec 2, live check-in)
+- This is the human's playtest report ("ground sets going outside, hit early from the middle by another attacker, make it through
+  almost every time"). The timing half is fixed; this is the other half. Good catch that ThreatRead.spec only asks for "a blocker in the
+  air", not "in the way".
+- **Rule:** in `takeoffBlock`, a re-timed blocker counts only if its glide can put its box on the read crossing by the crossing time
+  (lateral gap − glide reach ≤ box half-width). Otherwise (re)assign on the read (`BotBrain.takeoffBlock`) to the grounded front-row body
+  that can. The far blocker keeps its re-time only if it can still join (double block). Visible state only (A-145), same flag
+  (`Bot.ThreatRead`).
+- **Rows:** the lateral row (some blocker's box covers the read crossing ±0.5 at contact) for mid0.3 / mid0.5 / mid0.7 / quick / ape,
+  plus the mutation (re-time only) failing mid0.3. Then the phase standard against 6adb6e05 and the new hash. A re-runs the mid0.3 /
+  mid0.5 Studio scenes after.
+- **Ape "through over the rising block":** the timing is in the spec (take-off 0.18 s after the hitter). Measure how often it decides the
+  point in the sim with T-147 before changing anything.
+
 ### A-141 — Q-096 (T-140 / T-141 default: block-outs triple, Out points 10 % → 33 % of rallies) — **yes: the cause table first, before the A-131 / A-133 re-runs** (5:58 PM PST Dec 1, live)
 - A third of rallies ending in a block-out is a big change in how the game plays, so it must be understood before we re-measure anything on it.
   Cause table per block touch as proposed (wipe vs reflect, contact height vs `Spike.WipeBandHeight`, box margin incl. the 0.1875 growth, landing
