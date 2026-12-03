@@ -4280,3 +4280,29 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   Play stopped, nothing saved, no Studio edits. No captures this time: the cbf6fe0 pair shows the same camera, and the numbers are the evidence.
 - **Checks:** report only (STATUS-A + QUESTIONS), no src / tests change; `lune run tools/check_all` PASS: all 6 (fingerprint 472df567ef7e; re-run after the rebase onto B's cb6ebb5: PASS, affected 4 / 242 specs, fingerprint ce948d65927e).
 - **Next for A:** T-147 step 2's live ape count once B lands it; T-153 / T-155 captures re-taken if C's numbers differ.
+
+### T-147 step 2 live ape count (info only, flag stays 0): at `ApeNetDist` 12 live bots ape 22 of 186 attacks (11.8 %, 5 by Stillpoint), every one off a Receive landing 3.2–6.1 off the net; apes kill 3 / 22 (14 %) vs touch-3 attacks 32 / 162 (20 %) in the same session (Coder A)
+- **Session** (one Play Solo on test spike, PlaceId 88471203703459; `SyncStamp` = `f96d3373…-20261203T102703Z` (code = 86aa463, synced,
+  T-145 routine: watchdog `ok`, stamp matched on the first check). `BotDebug mode Bots6` with the human **spectating** (his character never
+  driven, so no input lock). `Bot.Ape` 1 set through the server `NetDebug.TuneDebug` (read back 1; `ApeNetDist` 12, margin 0.2, discount 0.3
+  = defaults), ~15.5 min of play, 44 rallies. At the end `Bot.Ape` reset (read back 0), the hook disconnected, Play stopped. Nothing edited or saved.
+- **How:** a server `LogService.MessageOut` hook kept every `[NET]` line (2098). Possession is counted per team: a Serve or a landing resets it, a
+  Block resets the count to 0 (ApeTable's rule), and an attack (`Spike` / `Feint`, including `Spike (Stillpoint)`) on the team's 2nd touch counts as an ape.
+  The first touch's landing `|x|` (net at x = 0) comes from its own `lands (...)`.
+
+  | first touch → touch 2 | <4 | 4–6 | 6–8 | 8–12 | ≥12 |
+  |---|---|---|---|---|---|
+  | Receive → set / other | 3 | 60 | 6 | 6 | 0 |
+  | Receive → **ape** | 1 | 19 | 2 | 0 | 0 |
+  | Dive (dig) → set / other | 0 | 0 | 0 | 0 | 89 |
+  | Dive → ape | 0 | 0 | 0 | 0 | 0 |
+
+  - Apes take **23 %** of touch 2s after a Receive (22 / 97) and **0** after a dig. Live digs all land ≥ 12 off the net, outside the window, as A-148 intends.
+  - Contact 4.5–11.3 off the net at y 12.2–21.9, charge 0.72–1.00 (Stillpoint 5: no charge field). 13 by bots (team B), 9 by teammates (team A).
+  - Versus step 1 at `ApeNetDist` 6: 0 / 56 then, 22 / 186 now. The A-148 window opens live, and the 11.8 % share sits close to B's sim 9.1 % (cb6ebb5).
+- **Ape outcomes (22):** 3 kills (lands IN on the far side; 1 of the 3 is a Stillpoint ape), 2 blocked, 17 dug / received, 0 out.
+  **Touch-3 attacks in the same session (162):** 32 kills (20 %), 4 blocked, 118 dug, 8 out. Apes kill 14 % vs 20 %. That points the same way as B's sim
+  (ape kill 38 % vs 54 %, kill −0.9*), but live n = 22 is far too small to call. Information for A-150 only; no change asked.
+- **Console:** 0 errors, 0 warnings over the session.
+- **Checks:** no src / tests change (STATUS only); `lune run tools/check_all` → **PASS all 6 checks** (130 s; affected 4 of 242 specs, the rest cached).
+- **Next for A:** nothing owed in lane A; T-157 waits on the human (Properties window); A-151 / A-150 Studio rows when B lands them.
