@@ -1838,3 +1838,45 @@
 - **Decision: `Bot.Ape` stays 0.** The cap removes the kill loss of step 2 (kill −0.9* → +0.1 SAME), but side-out +1.0 doesn't reach a verdict
   and nothing else moves. Flip only if the Architect counts "no harm + side-out +1.0 n.s." as paying; my read is that it doesn't.
 - **Left:** the shared blocker-cost / attack-value calibration (A-150 addendum: own flag) → then re-run `Bot.Ape` 1 vs the default at that time.
+
+### A-153 step 2 — DONE: `Bot.QuickCommit` 1 doesn't pay on the current default (all three metrics worse at look 2), so the flag stays 0 → Q-111 (Coder C)
+- **Picked up:** lane B's next item (A-155 order: R-186 + A-155 → **A-153 step 2**), unclaimed by B, no Studio; lane C was empty (A-150
+  steps 3–4 done, R-180 fixed by A). Measurement only: **no code change, no bot-file edit, default hash 6e8d3d97 unchanged.**
+- **Run:** `sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --params .cache/qc1.json` (`{"Bot.QuickCommit":1}`)
+  `--against .cache/sweeps/a150base --early-stop default` (declared margins side-out ±1.5, kill ±2, dig ±2) → `.cache/sweeps/a153qc1`.
+  - `Bot.ChargedPeak` at its default **0** (A-155 interplay rule). B hasn't flipped it, so the both-at-1 arm isn't needed.
+  - The base `a150base` is the 60 × 4 flag-0 sweep on **6e8d3d97** / 829890c9 / 17ff4e0b / 1780a6d5. B's c32752b is flag-0
+    bit-identical, so the base is the current default.
+- **Result: STOPPED at look 2 of 6 (20 sets × 4 phases). Every declared metric DIFFERS, and each one moves the wrong way:**
+
+  | metric | flag 0 (6e8d3d97) | QuickCommit 1 | diff [repeated CI] | verdict |
+  |---|---|---|---|---|
+  | side-out | 72.5 | 79.4 | **+7.1** [2.1, 12.0] | DIFFERS (look 2) |
+  | kill | 44.7 | 55.2 | **+10.1** [4.6, 15.6] | DIFFERS (look 2) |
+  | dig | 46.4 | 36.5 | **−9.8** [−14.6, −5.0] | DIFFERS (look 2) |
+  | first-ball side-out | 54.8 | 69.0 | +14.2 [11.9, 16.4] (info) | |
+  | pass quality | 0.833 | 0.833 | +0.000 (info) | |
+
+  - The flag-0 column is the full 60-set base. The diffs are paired on the 20-set prefix.
+  - Arm phase hashes (prefix): cd845dc6 / 9c70223c / f5c13a32 / 520e5ebf.
+  - B's be2d6d5b result (side-out −3.9, dig +2.2) has flipped sign on the one ball. That matches R-185: "on this ball, flag 1 gains no
+    block touch in any scene and loses three."
+- **Cause (tally over the same 20 seeds × 4 phases, both arms):**
+
+  | | flag 0 | QuickCommit 1 |
+  |---|---|---|
+  | set contacts | 8509 | 7108 |
+  | sets with a `defence = "quick"` commit (distinct bot × chargeAt) | 0 | **4321 (61 %)** |
+  | attacks | 5691 | 4538 |
+  | Block touches per attack | 26.4 % | **21.9 %** |
+
+  - The default bots play **no tempo sets** (R-184 item 3), so a real quick almost never comes.
+  - The threat test asks whether *some* front-row opponent, not the setter and not in the air, *could* reach an early contact on the set's
+    path at SprintSpeed. On the faster one-ball set, that is true on most sets.
+  - So on 61 % of sets one front-row blocker charges from the set contact for a quick that never comes. It goes up early, and the real
+    attack (the outside / opposite / pipe the setter planned) meets one blocker fewer, or a blocker already coming down. Seed 8500 phase 0
+    alone: 63 quick decisions over 65 set contacts.
+- **Decision: `Bot.QuickCommit` stays 0. No flip, no hash change.** A-153 step 3 (flip if it still pays) doesn't apply. The threat
+  needs a gate on **visible** quick intent before any re-measure → **Q-111** (proposal: `Bot.QuickCharging` 1, or a visible early approach).
+- **Checks:** no `src/` / `tests/` change in this commit (coord only), so `check_all` has nothing to run. CI stays as it is on a343910c.
+- **Studio:** none (no flip, so A has no live mid-scene re-run).

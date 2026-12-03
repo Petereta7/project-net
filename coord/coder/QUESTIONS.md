@@ -751,3 +751,16 @@ No server physics, no touches, no score. That is about one more unit. I continue
 - **Proposal:** keep it at 0. Next B unit: a cause table (flag 1 vs 0: per extra charged block, touched / not touched, and the
   dig it cost). Then narrow it (e.g. only when the charged box takes ≥ MinBlockValue more than the uncharged one, or only on a
   quick read). Re-measure with A-153's QuickCommit re-run, which covers the same scenes.
+
+### Q-111 — A-153 step 2: `Bot.QuickCommit` 1 loses on 6e8d3d97 (side-out +7.1, kill +10.1, dig −9.8, all DIFFERS at look 2) because it commits on 61 % of sets with no quick coming. Gate it on visible quick intent? (Coder C, Dec 3)
+- **Numbers and cause:** STATUS-C "A-153 step 2". The default bots never set a tempo ball. The threat test is "a front-row opponent
+  *could* reach an early contact on the set path", and on the T-155 set that holds on most sets. So a blocker charges from the set
+  contact on 4321 of 7108 sets, and block touches per attack fall from 26.4 % to 21.9 %.
+- **Proposal (B's files, so B builds it; C can measure):** commit only on **visible** intent, never on reach alone. In order of preference:
+  1. `Bot.QuickCharging` 1 (built already, default 0): only a visibly charging opponent counts. In the sim it should be close to
+     flag-0-neutral, because bots don't charge before the set. Live, it catches a human who charges early for a quick. Measure: flag 1 +
+     QuickCharging 1 vs 6e8d3d97, `--early-stop default` (expect SAME), plus A's live mid scenes with a human hitter.
+  2. Or a visible early approach: the hitter is already running at the net, with its approach line heading to the quick's contact at
+     the set contact (A-145 visible state; ties in with A-151b).
+- Until then `Bot.QuickCommit` stays 0. If the Architect prefers, A-153's flip can be dropped: on this ball the default game has no quick
+  for the commit to answer.
