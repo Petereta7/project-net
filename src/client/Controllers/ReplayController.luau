@@ -304,8 +304,9 @@ local function buildRig(actor: ReplayTrack.Actor): Rig?
 		model:Destroy()
 		return nil
 	end
-	-- Only the root is anchored (pivoted every frame): the limbs hang on their Motor6Ds, so BodyAnimator's joint
-	-- Transforms move them (an all-anchored model ignores its joints).
+	-- Only the root is anchored (pivoted every frame): the limbs hang on their joints (Motor6D, or AnimationConstraint
+	-- with the Avatar Joint Upgrade, T-159 item 1), so BodyAnimator's joint Transforms move them (an all-anchored model
+	-- ignores its joints).
 	for _, d in model:GetDescendants() do
 		if d:IsA("BasePart") then
 			d.Anchored = d == root

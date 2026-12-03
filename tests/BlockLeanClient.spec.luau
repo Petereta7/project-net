@@ -222,11 +222,14 @@ return function(test)
 
 		local anim = read("src/client/Controllers/BodyAnimator.luau")
 		expect.truthy(string.find(anim, "TouchMath.blockLeanRootPre(c0, side)", 1, true) ~= nil)
-		-- both joint kinds: Motor6D (C0) and the normalized avatar's AnimationConstraint (Attachment0), found in Studio
-		expect.truthy(string.find(anim, "c0 = joint.C0", 1, true) ~= nil)
-		expect.truthy(string.find(anim, "c0 = if att then att.CFrame else nil", 1, true) ~= nil)
+		-- both joint kinds: Motor6D (C0) and the normalized avatar's AnimationConstraint (Attachment0), found in Studio;
+		-- T-159 item 1 moved the class switch and the writer to JointWriter (rows in JointWriter.spec)
+		local writer = read("src/shared/JointWriter.luau")
+		expect.truthy(string.find(anim, "JointWriter.parentFrame(joint)", 1, true) ~= nil)
+		expect.truthy(string.find(writer, "return joint.C0", 1, true) ~= nil)
+		expect.truthy(string.find(writer, "return if att then att.CFrame else nil", 1, true) ~= nil)
 		expect.truthy(
-			string.find(anim, "final = preJ * final", 1, true) ~= nil,
+			string.find(writer, "final = preJ * final", 1, true) ~= nil,
 			"pre-multiplied (about the root)"
 		)
 		expect.truthy(string.find(anim, "rootPre = leanRootPre(st, leanSide)", 1, true) ~= nil)

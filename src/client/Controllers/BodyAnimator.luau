@@ -72,6 +72,7 @@ local Avatar = require(ReplicatedStorage.Shared.Avatar)
 local BlockReveal = require(ReplicatedStorage.Shared.BlockReveal)
 local Config = require(ReplicatedStorage.Shared.Config)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
+local JointWriter = require(ReplicatedStorage.Shared.JointWriter)
 local JumpMath = require(ReplicatedStorage.Shared.JumpMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local PoseMath = require(ReplicatedStorage.Shared.PoseMath)
@@ -240,15 +241,9 @@ local function lerpLayer(a: Layer, b: Layer, k: number, memo: PoseMath.LerpMemo)
 	return { pose = PoseMath.lerpPoseMemo(memo, pa, pb, k), w = a.w + (b.w - a.w) * k, legW = legW }
 end
 
+-- T-159 item 1: Motor6D or AnimationConstraint (the Avatar Joint Upgrade rig), JointWriter.findJoints.
 local function findJoints(character: Model): { [string]: any }
-	local joints = {}
-	for _, name in PoseMath.Joints do
-		local joint = character:FindFirstChild(name, true)
-		if joint and (joint:IsA("Motor6D") or joint:IsA("AnimationConstraint")) then
-			joints[name] = joint
-		end
-	end
-	return joints
+	return JointWriter.findJoints(character)
 end
 
 -- R-020: default R15 leg segment lengths (hip -> knee / knee -> ankle attachments), used when a rig lacks them.
@@ -814,58 +809,14 @@ local function leanRootPre(st: CharState, side: number): CFrame?
 	if side == 0 or typeof(joint) ~= "Instance" then
 		return nil
 	end
-	local c0: CFrame? = nil
-	if joint:IsA("Motor6D") then
-		c0 = joint.C0
-	elseif joint:IsA("AnimationConstraint") then
-		local att = joint.Attachment0
-		c0 = if att then att.CFrame else nil
-	end
+	local c0: CFrame? = JointWriter.parentFrame(joint) -- T-159 item 1: C0 or Attachment0 by joint class
 	return if c0 then TouchMath.blockLeanRootPre(c0, side) else nil
 end
 
+-- T-159 item 1: the writer itself lives in JointWriter (shared, runs in Lune on both joint classes).
 -- R-024 Studio trace: when `trace` is given, each joint's PoseMath.transformBase mode is stored in it.
 local function writeJoints(st: CharState, layer: Layer, trace: { [string]: string }?)
-	for _, name in PoseMath.Joints do
-		local joint = st.joints[name]
-		if not joint or not joint.Parent then
-			continue
-		end
-		local written: CFrame? = st.written[name]
-		local current: CFrame = joint.Transform
-		-- Transform reads back with float noise, so compare fuzzily (an exact ~= kept our own value as the base).
-		-- R-024: "kept" = our last write already equals the Animator's pose (end of a blend-out), so keep blending over it.
-		local mode, base, animBase =
-			PoseMath.transformBase(current, written, st.animBase[name], WRITE_EPSILON)
-		st.animBase[name] = animBase
-		if trace then
-			trace[name] = mode
-		end
-		local addJ = if layer.add then layer.add[name] else nil
-		local preJ = if name == "Root" then layer.rootPre else nil
-		local jw = PoseMath.jointWeight(name, layer.w, layer.legW) -- A-154
-		if jw <= 0 and not addJ and not preJ then
-			if written then
-				if mode == "identity" then
-					joint.Transform = CFrame.identity
-				end
-				st.written[name] = nil
-			end
-			st.animBase[name] = nil
-			continue
-		end
-		local final = if jw > 0
-			then base:Lerp(PoseMath.toCFrame(name, layer.pose[name] or EMPTY), math.clamp(jw, 0, 1))
-			else base
-		if addJ then
-			final *= PoseMath.toCFrame(name, addJ)
-		end
-		if preJ then
-			final = preJ * final
-		end
-		joint.Transform = final
-		st.written[name] = final
-	end
+	JointWriter.writeJoints(st, layer, WRITE_EPSILON, trace)
 end
 
 -- T-053 / R-020: the shuffle-step leg layer on a grounded hold (§10.1 / §10.2), phase advanced by the distance moved,

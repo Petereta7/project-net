@@ -4714,3 +4714,33 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   ranking changes (vs ranking off): **7 (0.1 %)**. So the R-187 gap is real but tiny. The flag-1 dig −6.9 comes from *when* / *where* the
   read lands (A-161's straight-spike crossing), not *who* is read. B's A-161 cause table can start from this tool.
 - **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (116 s; 60 run + 2589 cached = 2649). B claimed the A-161 cause table (1b53d8d): `tools/takeoff_pick_diff` is there for it.
+
+### T-159 item 1 — DONE (AJU audit: no Motor6D-only path in `src/`; the pose writer moved to shared `JointWriter` and runs on both joint classes in Lune) (Coder A)
+- **Why A now:** lane A's other items are Studio rows, still parked on the disconnected Rojo plugin (no new attempt this iteration). Item 1
+  is lane A's part of T-159; no Studio needed.
+- **Audit (grep of `src/**` for `Motor6D`, `AnimationConstraint`, `.C0` / `.C1`, `.Transform`, `FindFirstChildOfClass`, `RigAttachment`,
+  `Part0` / `Part1`):**
+  | path | before | verdict |
+  |---|---|---|
+  | BodyAnimator `findJoints` | `IsA("Motor6D") or IsA("AnimationConstraint")` | already both → now `JointWriter.findJoints` |
+  | BodyAnimator `leanRootPre` (block lean Root frame) | Motor6D `C0` / AnimationConstraint `Attachment0.CFrame` | already both → `JointWriter.parentFrame` |
+  | BodyAnimator `writeJoints` + replay snapshot / restore / `ReplayJoints` | only `.Transform` (both classes have it) | class-free → writer moved to `JointWriter.writeJoints` |
+  | BodyAnimator `legLength` (R-020 IK) | rig *attachments* on the leg parts | class-free (AJU keeps the part attachments) |
+  | ReplayController clones (root anchored, limbs hang on joints) | comment said "Motor6Ds" | works with either (T-157 row: replays / dummies already AnimationConstraint in test spike); comment fixed |
+  | HitboxVisualizer, dummies, bot rigs, server | no joint access at all | nothing to do |
+  | `.C0` / `.C1` **writes** anywhere | none | — |
+  **Nothing in `src/` works only on Motor6D.** (The T-157 UseFixedSimulation × PreSimulation engine bug is a separate, parked risk.)
+- **Change:** new `src/shared/JointWriter.luau` (`Classes`, `isJoint`, `findJoints`, `parentFrame`, `writeJoints`, test-only
+  `_motorOnlyForTests`). BodyAnimator's three functions are now one-line calls into it (same code, moved verbatim; `WRITE_EPSILON` passed
+  in). Client pose only, no gameplay value touched: sim hash 177f502c unchanged (BotService / MatchSim don't load it).
+- **Rows (`tests/JointWriter.spec`, 5, all pass):** (1) `findJoints` takes all 15 joints of a Motor6D rig, of an AnimationConstraint rig and of
+  a half-migrated mixed rig; a Weld rig gives 0. (2) `parentFrame` C0 = Attachment0.CFrame per joint, block-lean Root pre equal on both
+  sides; no Attachment0 / non-joint → nil. (3) **the pose writer on both classes:** 41 frames (hold blend-in, Ready → SetExtend, sprint-lean
+  add, block-lean rootPre, A-154 legW, blend-out to 0, the Animator writing its own pose every 3rd frame) → every joint's Transform and
+  transformBase mode identical on both rigs every frame; all 15 joints moved by the writer on each; ≥ 2 transformBase modes reached.
+  (4) **mutation** `_motorOnlyForTests(true)` (the pre-AJU check) → the AnimationConstraint rig finds 0 joints and the writer moves 0,
+  Motor6D still 15. (5) source row: BodyAnimator goes through JointWriter, and no `src/**/*.luau` outside it has `IsA("Motor6D")`,
+  `OfClass("Motor6D")` or a `.C0 =` / `.C1 =` write. `BlockLeanClient` wiring row re-pointed to JointWriter for the C0 / Attachment0 strings.
+- **Animation regression (rule 2):** no timing, input or pose value changed. The writer code is moved verbatim, and row (3) runs the same
+  paths. Studio look: not needed (same writes); the next parked Studio session can eyeball one pose as a smoke check.
+- **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (434 s; affected 39 of 249 specs; 424 run + 2221 cached = 2645).
