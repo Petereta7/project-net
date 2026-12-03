@@ -336,6 +336,44 @@ return function(test)
 	)
 
 	test(
+		"T-154: every mode's Advanced ends with the Ball shadow rows; Reset mode leaves them; Export lists them once",
+		function()
+			local shadowPaths: { string } = {}
+			for _, e in TuneList.Entries do
+				if e.group == BallPhysicsEdit.SHADOW_GROUP then
+					table.insert(shadowPaths, e.path)
+				end
+			end
+			expect.equal(#shadowPaths, 5, "five shadow entries")
+			for _, mode in MODES do
+				local adv = BallPhysicsEdit.advanced(mode)
+				for i, p in shadowPaths do
+					expect.equal(adv[#adv - #shadowPaths + i].path, p, `{mode} Advanced ends with {p}`)
+				end
+				for _, p in BallPhysicsEdit.resetPaths(mode) do
+					expect.truthy(
+						string.find(p, "Ball.Shadow", 1, true) == nil,
+						`{mode}: Reset mode leaves {p}`
+					)
+				end
+			end
+			expect.truthy(BallPhysicsEdit.paths()["Ball.ShadowScaleHigh"], "the editor may change the shadow")
+			Tune.resetAll()
+			Tune.set("Ball.ShadowScaleHigh", 7)
+			apply(BallPhysicsEdit.changes("Spike", "Power", 1.2))
+			local lines = BallPhysicsEdit.exportText(Tune.exportLines())
+			Tune.resetAll()
+			local text = table.concat(lines, " | ")
+			expect.equal(
+				text,
+				"-- Spike | Spike.MaxSpeed = 168 -- was 140 | Spike.MinSpeed = 72 -- was 60"
+					.. " | -- Ball shadow (all touches) | Ball.ShadowScaleHigh = 7 -- was 6",
+				"the shadow once, last, under its own comment"
+			)
+		end
+	)
+
+	test(
 		"T-135 / T-150: Export = the global speed once, then each touch; parses + applies in tools/tune_apply",
 		function()
 			Tune.resetAll()

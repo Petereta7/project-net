@@ -248,6 +248,13 @@ add("Match", "Match.FadeTime", 0.05, 0, 1, "Auto-position fade (s)") -- T-132 sl
 
 -- R-164 (A-122): client draw only (another actor's corner spike adopted late: the sideways kink's length in frames).
 add("Ball (client draw)", "Ball.SideCatchupFrames", 1, 0, 6, "Remote catch-up: sideways frames")
+-- T-154: the floor shadow (client draw only). Low = ball on the floor, High = at ShadowFadeHeight and above; the
+-- Ball Physics editor lists this group under Advanced in every mode (BallPhysicsEdit.SHADOW_GROUP).
+add("Ball shadow (all touches)", "Ball.ShadowScaleLow", 0.1, 0.2, 4, "Shadow size on the floor (x ball)")
+add("Ball shadow (all touches)", "Ball.ShadowScaleHigh", 0.25, 0.2, 12, "Shadow size high up (x ball)")
+add("Ball shadow (all touches)", "Ball.ShadowTransparencyLow", 0.05, 0, 1, "Shadow fade on the floor")
+add("Ball shadow (all touches)", "Ball.ShadowTransparencyHigh", 0.05, 0, 1, "Shadow fade high up")
+add("Ball shadow (all touches)", "Ball.ShadowFadeHeight", 1, 2, 90, "Shadow full-size height (studs)")
 
 add("HUD", "HUD.GhostTime", 0.05)
 add("HUD", "HUD.ChargeLinger", 0.01)
@@ -441,6 +448,7 @@ TuneList.Groups = table.freeze({
 	"Zone",
 	"HUD",
 	"Ball (client draw)", -- R-164
+	"Ball shadow (all touches)", -- T-154
 	"Spawn (UX)", -- R-082
 	"Animation",
 	"Techniques",

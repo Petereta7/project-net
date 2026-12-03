@@ -47,12 +47,14 @@ end
 
 -- T-030: the ground shadow's diameter and transparency for a ball whose centre is `height` studs above
 -- floorContactY(). Lerps from the Low values on the floor to the High values at Config.Ball.ShadowFadeHeight.
+-- T-154: the High scale is the bigger one (a high ball casts a large, faint circle; small and dark at contact). The five
+-- Shadow* values are TuneList entries (the Ball Physics editor's Advanced "Ball shadow" rows), read at use time.
 function BallSim.shadow(height: number): (number, number)
-	local b = Config.Ball
-	local a = math.clamp(height / b.ShadowFadeHeight, 0, 1)
-	local scale = b.ShadowScaleLow + (b.ShadowScaleHigh - b.ShadowScaleLow) * a
-	local transparency = b.ShadowTransparencyLow + (b.ShadowTransparencyHigh - b.ShadowTransparencyLow) * a
-	return b.Diameter * scale, transparency
+	local fade = math.max(Tune.get("Ball.ShadowFadeHeight"), 1e-3)
+	local a = math.clamp(height / fade, 0, 1)
+	local low, high = Tune.get("Ball.ShadowScaleLow"), Tune.get("Ball.ShadowScaleHigh")
+	local tLow, tHigh = Tune.get("Ball.ShadowTransparencyLow"), Tune.get("Ball.ShadowTransparencyHigh")
+	return Config.Ball.Diameter * (low + (high - low) * a), tLow + (tHigh - tLow) * a
 end
 
 -- Half of the net's extent along Z (net overhangs the sidelines by Config.Court.NetOverhang).

@@ -6,6 +6,7 @@ local BallSim = require("../src/shared/BallSim")
 local Config = require("../src/shared/Config")
 local Court = require("../src/shared/Court")
 local Trajectory = require("../src/shared/Trajectory")
+local Tune = require("../src/shared/Tune")
 local expect = require("./expect")
 
 local G = 80
@@ -14,7 +15,7 @@ local T0 = 1000
 return function(test)
 	test = require("./BallTime1")(test, {
 		"acceptance 1: clears the net, lands IN on side B",
-		"T-030: shadow size and transparency by height",
+		"T-030 / T-154: shadow size and transparency by height",
 	})
 	test("acceptance 1: clears the net, lands IN on side B", function()
 		-- T-060: launched from y 13 (was 10) so it clears the 10.4 net
@@ -174,15 +175,89 @@ return function(test)
 		expect.equal(Config.Ball.TapeDamping, 0.55)
 	end)
 
-	test("T-030: shadow size and transparency by height", function()
-		-- T-141: diameter 1.875 (was 1.5) x ShadowScale 1.2 .. 0.6
-		local cases = { { 0, 2.25, 0.35 }, { 15, 1.6875, 0.575 }, { 60, 1.125, 0.8 }, { -1, 2.25, 0.35 } }
+	test("T-030 / T-154: shadow size and transparency by height", function()
+		-- T-141: diameter 1.875 (was 1.5); T-154: ShadowScale 1.2 on the floor .. 6 at ShadowFadeHeight 30 (was 0.6)
+		local cases = {
+			{ 0, 2.25, 0.35 },
+			{ 15, 6.75, 0.575 },
+			{ 30, 11.25, 0.8 },
+			{ 60, 11.25, 0.8 },
+			{ -1, 2.25, 0.35 },
+		}
 		for _, c in cases do
 			local d, tr = BallSim.shadow(c[1])
 			expect.near(d, c[2], 1e-6, `diameter at height {c[1]}`)
 			expect.near(tr, c[3], 1e-6, `transparency at height {c[1]}`)
 		end
 	end)
+
+	-- T-154: bigger AND fainter the higher the ball (strictly, up to ShadowFadeHeight; held above it). `shadowOf` is the
+	-- function under test (the mutation row passes the pre-T-154 shrinking rule).
+	local function monotone(shadowOf: (number) -> (number, number)): (boolean, string)
+		local fade = Config.Ball.ShadowFadeHeight
+		local lastD, lastT = shadowOf(0)
+		for i = 1, 120 do
+			local h = fade * 1.5 * i / 120
+			local d, tr = shadowOf(h)
+			if h <= fade then
+				if not (d > lastD and tr > lastT) then
+					return false, `not bigger + fainter at height {h}: {d} / {tr} after {lastD} / {lastT}`
+				end
+			elseif d ~= lastD or tr ~= lastT then
+				return false, `changes above ShadowFadeHeight at {h}`
+			end
+			lastD, lastT = d, tr
+		end
+		return true, ""
+	end
+
+	test(
+		"T-154: the shadow grows and fades monotonically with height (~11 studs, faint at the top)",
+		function()
+			local ok, why = monotone(BallSim.shadow)
+			expect.truthy(ok, why)
+			local high = BallSim.shadow(Config.Ball.ShadowFadeHeight)
+			expect.truthy(high >= 10 and high <= 12, `high-ball shadow about 11 studs ({high})`)
+			local low = BallSim.shadow(0)
+			expect.truthy(high > 4 * low, "a high ball's circle is much larger than the contact spot")
+		end
+	)
+
+	test("T-154 mutation: the pre-T-154 shrinking shadow (ScaleHigh 0.6) is caught", function()
+		local function old(h: number): (number, number)
+			local a = math.clamp(h / 30, 0, 1)
+			return 1.875 * (1.2 + (0.6 - 1.2) * a), 0.35 + (0.8 - 0.35) * a
+		end
+		local ok = monotone(old)
+		expect.equal(ok, false, "shrinking shadow caught")
+	end)
+
+	test(
+		"T-154: the shadow values are live Tune paths (the editor's Advanced rows move the drawn shadow)",
+		function()
+			Tune.resetAll()
+			for _, p in
+				{
+					"Ball.ShadowScaleLow",
+					"Ball.ShadowScaleHigh",
+					"Ball.ShadowTransparencyLow",
+					"Ball.ShadowTransparencyHigh",
+					"Ball.ShadowFadeHeight",
+				}
+			do
+				expect.truthy(Tune.isListed(p), `{p} in TuneList`)
+			end
+			Tune.set("Ball.ShadowScaleHigh", 8)
+			Tune.set("Ball.ShadowFadeHeight", 20)
+			Tune.set("Ball.ShadowTransparencyHigh", 0.9)
+			local d, tr = BallSim.shadow(20)
+			Tune.resetAll()
+			expect.near(d, Config.Ball.Diameter * 8, 1e-6, "tuned high scale")
+			expect.near(tr, 0.9, 1e-6, "tuned high transparency")
+			local d0 = BallSim.shadow(20)
+			expect.truthy(d0 < d, "reset back to the Config shadow")
+		end
+	)
 
 	-- R-122: a serve fault received after the toss reached the floor (judged at the rewound time, up to Net.MaxRewind
 	-- earlier; the toss stays live through Net.LandingGrace) must not start a drop below the floor.

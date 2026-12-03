@@ -3986,3 +3986,30 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 
 - **Checks:** report only, no src / tests change. `lune run tools/check_all` → `[check_all] PASS: all 6 checks (39 s; step 4 local; cache + affected 4 of 239 specs)`.
 - **Next for A:** T-148 step 4 Studio rows, then T-154 (shadow grows + fades with height).
+
+### T-154 — DONE in code: the floor shadow grows and fades as the ball rises (≈ 2.25 studs, dark at contact → 11.25 studs, faint at 30 studs up); five shadow knobs live in the Ball Physics editor's Advanced list; Studio capture owed (Coder A)
+- **Why not T-148 step 4 first (the order's next A item):** at this iteration's start MCP showed test spike in **Play** with the human's
+  own practice session (owner 4668090481, practice tosses + sets in the console), and it went back to Edit seconds later. I didn't take
+  Studio over from a live human session, so I did T-154's offline part. T-148 step 4 and T-154's capture go in the next iteration with an
+  idle Studio.
+- **Change (client draw only, no gameplay effect):**
+  - `Config.Ball.ShadowScaleHigh` 0.6 → **6** (diameter / ball diameter at `ShadowFadeHeight` 30 and above → 1.875 × 6 = **11.25 studs**).
+    Low end unchanged (1.2 → 2.25 studs at contact). Fade unchanged (transparency 0.35 on the floor → 0.8 high). Plain disc as before.
+  - `BallSim.shadow` reads the five values through `Tune.get` at use time (it read `Config` directly), so live edits move the drawn
+    shadow (BallRenderer + ReplayController both call it every frame). `ShadowFadeHeight` floored at 1e-3 to avoid a divide by a tuned 0.
+  - **TuneList** group **"Ball shadow (all touches)"** (also in `TuneList.Groups`): `Ball.ShadowScaleLow` (0.2–4), `ShadowScaleHigh`
+    (0.2–12), `ShadowTransparencyLow` / `High` (0–1), `ShadowFadeHeight` (2–90 studs). They're named on purpose (the spec asked for the scale
+    + the fade; the floor size and full-size height came for free).
+  - **Ball Physics editor** (`BallPhysicsEdit.SHADOW_GROUP`): every mode's Advanced list ends with the five shadow rows. Like the global ball
+    speed, **Reset mode leaves them** and **Export lists them once**, last, under `-- Ball shadow (all touches)`.
+- **Rows:** `BallSim.spec`: T-030 / T-154 values (0 → 2.25 / 0.35, 15 → 6.75 / 0.575, 30 and 60 → 11.25 / 0.8); **monotone** row
+  (strictly bigger **and** fainter every step up to the fade height, unchanged above, ~11 studs high, > 4× the contact spot); **mutation**
+  (the pre-T-154 shrinking rule, ScaleHigh 0.6 → caught); Tune row (all five listed; tuned ScaleHigh 8 / FadeHeight 20 / TransparencyHigh
+  0.9 show up in `BallSim.shadow`, reset restores). `BallPhysicsEdit.spec`: Advanced ends with the shadow rows in every mode, Reset mode
+  leaves them, Export = `-- Spike … | -- Ball shadow (all touches) | Ball.ShadowScaleHigh = 7 -- was 6`. BallTime1 pin renamed with the row.
+- **Sim:** nothing in the sim reads the shadow (BallSim.shadow is called only by BallRenderer / ReplayController), so play is unchanged.
+  The Config hash moves (a Config number changed), but play doesn't, so no sweep.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (455 s; step 4 local; cache + affected full)`, 2552 tests
+  (2402 run + 150 cached), fingerprint cdca09e73e11.
+- **Studio (owed, A, next session):** capture at contact / mid / apex (t154-*) for the human, plus T-148 step 4.
+- **Next for A:** T-148 step 4 Studio rows + T-154 captures in one Play session (when Studio is idle) → T-156.

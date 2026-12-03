@@ -277,19 +277,29 @@ end
 
 -- Every TuneList entry behind `mode`, in TuneList order: BallFeel.<Mode>.* first, then the mode's own group
 -- (Spike / Set / Receive), so Advanced is exactly as customisable as the tuning menu for that touch.
+-- T-154: the floor shadow's TuneList group. Every touch's ball casts it, so every mode's Advanced list ends with it (like
+-- the global ball speed, Reset mode leaves it and Export lists it once, under its own comment line).
+BallPhysicsEdit.SHADOW_GROUP = "Ball shadow (all touches)"
+
 function BallPhysicsEdit.advanced(mode: Mode): { TuneList.Entry }
 	assert(isMode(mode), `BallPhysicsEdit: unknown mode {tostring(mode)}`)
 	local feel: { TuneList.Entry } = {}
 	local own: { TuneList.Entry } = {}
+	local shadow: { TuneList.Entry } = {}
 	local prefix = `BallFeel.{mode}.`
 	for _, e in TuneList.Entries do
 		if string.sub(e.path, 1, #prefix) == prefix then
 			table.insert(feel, e)
 		elseif e.group == mode then
 			table.insert(own, e)
+		elseif e.group == BallPhysicsEdit.SHADOW_GROUP then
+			table.insert(shadow, e)
 		end
 	end
 	for _, e in own do
+		table.insert(feel, e)
+	end
+	for _, e in shadow do
 		table.insert(feel, e)
 	end
 	return feel
@@ -433,6 +443,11 @@ BallPhysicsEdit.GLOBAL_GROUP = "Ball speed (all touches)"
 function BallPhysicsEdit.exportText(lines: { string }): { string }
 	local groupOf: { [string]: string } = {}
 	local order: { string } = { BallPhysicsEdit.GLOBAL_GROUP }
+	for _, e in TuneList.Entries do
+		if e.group == BallPhysicsEdit.SHADOW_GROUP then
+			groupOf[e.path] = BallPhysicsEdit.SHADOW_GROUP
+		end
+	end
 	for _, mode in MODES do
 		local name: string = tostring(mode)
 		table.insert(order, name)
@@ -455,6 +470,7 @@ function BallPhysicsEdit.exportText(lines: { string }): { string }
 			table.insert(list, line)
 		end
 	end
+	table.insert(order, BallPhysicsEdit.SHADOW_GROUP)
 	local out: { string } = {}
 	for _, g in order do
 		local list = byGroup[g]
@@ -835,7 +851,9 @@ function BallPhysicsEdit.resetPaths(mode: Mode): { string }
 		end
 	end
 	for _, e in BallPhysicsEdit.advanced(mode) do
-		add(e.path)
+		if e.group ~= BallPhysicsEdit.SHADOW_GROUP then -- T-154: the shadow is every touch's, like the ball speed
+			add(e.path)
+		end
 	end
 	return out
 end
