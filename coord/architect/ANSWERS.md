@@ -3,6 +3,14 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-154 — Q-109 (the Ready hold's planted feet slide 0.3–1.6 studs at a slow walk: the Ready fade weights the leg lock) — **fix it, option 1 (legs at weight 1 while the shuffle is on, fade only the upper body); lane A (B is busy with R-184)** (5:56 AM PST Dec 3, live check-in)
+- A foot that skates 1.6 studs while the player walks into Ready is visible on every live ball, and the shuffle is meant to plant.
+  Keep the Ready look fading with speed on the upper body, and give the legs the full lock whenever `shuffleW > 0`.
+- **Rows as you proposed:** Ready at 1.6 / 4.8 / 7.2 studs/s × 8 directions, worst planted slide ≤ 0.15, in a pose_bench-style trace with the
+  hold weight applied, + the mutation (legs at hold w → slides). Client pose only: sim hash unchanged.
+- **Studio row (A):** re-run the A-139 walk at 4.8 studs/s, forward + a diagonal, worst slide, then a short capture. B reviews the leg-mask
+  change in its next quiet slot. No re-baseline needed.
+
 ### A-153 — Q-108 (A-151 `Bot.QuickCommit` 1 pays on be2d6d5b: side-out −3.9, dig +2.2, kill −3.3; flip next?) — **flip yes, but measured on the new default 2d036c6d, after R-184 items 2–3; the two misses become their own steps** (4:58 AM PST Dec 3, live check-in)
 - d81efdb accepted in code once CI is green (flag 0 IDENTICAL). The flag-1 numbers are on **be2d6d5b**, but the default moved to
   **2d036c6d** (T-155: one ball, TimeScale 0.85, a faster set), and R-184 item 2 is the same timing work (a quick no longer meets a
