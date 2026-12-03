@@ -4013,3 +4013,50 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   (2402 run + 150 cached), fingerprint cdca09e73e11.
 - **Studio (owed, A, next session):** capture at contact / mid / apex (t154-*) for the human, plus T-148 step 4.
 - **Next for A:** T-148 step 4 Studio rows + T-154 captures in one Play session (when Studio is idle) → T-156.
+
+### T-148 step 4 — Studio rows run (Coder A): every early hit meets a blocker in the air at the contact; when a blocker already holds the set-destination block task, it's the wrong blocker (12–15 studs off) → Q-102. Ape block in time and in line; fake pulls nothing. Plus T-154's shadow measured live (Coder A)
+- **Session:** test spike (PlaceId 88471203703459), `SyncStamp` = `0365f84…-20261203T062630Z` (HEAD, A-146 flip in). One Play Solo,
+  human spectating (`RoleDebug set Spectator`; his character not used → no input lock), `BotDebug mode Bots6`, Stillpoint never,
+  autoserve off, lag 0. Scenes are Studio-only scripts (Server VM, nothing committed):
+  - **Mid / pin:** every A bot passive. Mate1 placed at (−4, 3, 10) facing −Z; a debug pass to its set box; `BotDebug touch Mate1 Set`
+    → a real accepted Set (possession A, toucher Mate1): legacy set to (−4.3, 14.4, −26.6), apex 20.26, 1.571 s (rebuilt in the VM: apex
+    20.12 vs 20.13 on the calibration). The hitter is placed under the set's point at F of its flight 1 s before the pass, then
+    `BotDebug jump` (running, charge 0, apex 0.400 s) and `touch Spike` at that point (aim (40, 0, 12)). A first try with a bare
+    `BallDebugLaunch` "Set" never commits the defence (no possession / toucher), so the set has to be a real touch.
+  - **Ape / fake:** Mate5 left on the brain and receives a debug serve (a passive Receive is refused `not_in_stance`). The server's
+    `Receive by Mate5 … contact … lands … rewind` print (LogService) rebuilds the pass exactly (`receiveVelocity`'s rule: ArcHeight 16
+    apex, flight to the floor). Mate3 spikes on touch 2 where the pass falls through y 18 (F 0.65), facing the net. Fake = same, no jump.
+  - Per frame (`BotDebug list`): each B bot's first block task, take-off, apex and its position at the hitter's contact. Times are from
+    the set / pass contact.
+
+| scene | hitter contact (s, z) | hitter up | B block task | B take-off | B apex | B at contact | result |
+|---|---|---|---|---|---|---|---|
+| pin control (Mate2, F 1.0) | 1.571, z −26.6 | 1.197 | Bot3 0.049 | 0.914 | 1.384 | air, z −25.1 | **Block by Bot3** (stuff, lands A) |
+| mid0.3 (Mate3) | 0.471, z −1.5 | 0.100 | Bot3 0.034 | 0.167 | 0.533 | air, **z −16.6** | through, B digs |
+| mid0.3 repeat | same | 0.100 | Bot3 0.034 | 0.166 | 0.534 | air, z −16.6 | through |
+| mid0.5 (Mate3) | 0.785, z −8.9 | 0.417 | Bot3 0.034 | 0.501 | 0.851 | air, **z −17.4** | through, B digs |
+| mid0.7 (Mate3) | 1.100, z −16.1 | 0.734 | Bot3 0.033 | 0.767 | 1.167 | air, z −16.2 | through by the angle (crossing ≈ z −11.6) |
+| ape (Mate3, F 0.66) | 1.301, z 3.4 | 0.924 | **Bot4 0.941** (on the take-off) | 1.107 | 1.457 | air (rising), **z 3.4** | through over the rising block, B digs |
+| ape repeat (F 0.65) | 1.264, z 3.4 | 0.891 | Bot4 0.908 | 1.075 | 1.410 | air (rising), z 3.4 | (capture run) |
+| fake (no jump) | – | – | none | none | – | – | nothing pulled ✅ |
+
+- **Timing (the spec's bar, "the bot block forms in time"): passes in every scene.** A B blocker is in the air at every early contact,
+  taking off 0.03–0.18 s after the hitter (B's sim trace: 0.05–0.18). The pin control still stuffs.
+- **Position: fails for mid0.3 / mid0.5.** At the hitter's take-off (mid0.3 repeat) B's front row was **Bot3 (2.7, −20.3) block, Bot4
+  (4.3, 0.3) base, Bot5 (4.1, 18.7) base**. Bot4 is right in front of the hitter and never gets a block. Only Bot3 (holding the set-
+  destination task) is re-timed, and it jumps 12–15 studs away. `takeoffBlock` re-assigns only when nobody holds a block task. The ape has
+  no prior block task, so it's assigned on the read and lines up exactly. ThreatRead.spec checks "in the air at the contact", not lateral
+  cover, so the sim rows can't see this. **→ Q-102** (proposed: re-assign when the re-timed blocker can't reach the crossing; add a
+  lateral-cover row). B's lane; I didn't touch bot files.
+- **Caveats:** the hitter is placed (not run in) 1 s before the pass, and takes a standing-speed "running" jump. The set is the legacy
+  forward set (high, 1.571 s), not a low Quick, so the pin blocker has had time to walk toward the pin. The defence still sees a grounded
+  middle standing in front of Bot4 for 1 s before the take-off.
+- **Captures** (the client camera is the spectator's view from the antenna; MCP's camera override doesn't apply in Play):
+  `coord/coder/captures/t148-1-mid03-early-middle.jpg` (hitter up at the net, the one blue blocker in the air is Bot3 on the near pin
+  side), `t148-2-ape.jpg` (Bot4 rising in line with the ape).
+- **T-154 shadow, live (Client VM, ball launched straight up, 333 frames of `Workspace.Ball` / `BallShadow`):** height 0 → 2.25 studs /
+  T 0.350; 4.0 → 3.45 / 0.410; 9.1 → 4.99 / 0.487; **15.0 → 6.74 / 0.575** (offline row 6.75 / 0.575); 18.9 → 7.93 / 0.634; 24.0 → 9.46 /
+  0.711; 28.3 (top) → 10.75 / 0.775. **0 non-monotone steps on the way up** (every step bigger and fainter). A picture for the human isn't
+  taken: one capture timed out (300 s), and the spectator's body covers the ball in this view. T-154's numeric Studio row passes.
+- **Checks:** report only, no src / tests change. Not re-run (coord + captures only; CI covers 0365f84).
+- **Next for A:** T-156 (editor readouts, offline first), then T-157.

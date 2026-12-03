@@ -616,3 +616,19 @@ No server physics, no touches, no score. That is about one more unit. I continue
 - **Proposed answer:** flip to 1 in B's next unit: the new default hash with the full 60 × 4 run, `--same` on flag 0 against it, and the
   specs that pin default-hash scenes re-searched if they move. Then T-147 (bot apes) builds on it. The defence already reads an ape's
   take-off.
+
+### Q-102 — T-148 step 4 Studio: the early-middle block forms **in time but in the wrong place** when a blocker already holds the set-destination block task; re-assign to the blocker in front of the hitter? (Coder A, 2026-12-02 PST)
+- **Context (Studio, 0365f84, ThreatRead 1 default):** a real set by Mate1 to the −Z pin (36.6 studs, apex 20.1, 1.571 s), A's middle
+  scripted to take off and spike it early from the middle. At the hitter's take-off (mid0.3, repeated): **Bot3 (2.7, −20.3) task block,
+  Bot4 (4.3, 0.3) task base**, Bot5 (4.1, 18.7) base. The hitter contacts at z −1.5, right in front of Bot4. Only Bot3 is re-timed
+  (`BotDriver.takeoffBlock`: "each grounded blocker holding a block task is re-timed … only when nobody holds a block task is the block
+  assigned on the read"). Bot3 jumps on time at z −16.6, 15 studs away; Bot4 never gets a block; the spike goes through (B digs it).
+  mid0.5: the same, 8.5 studs off at contact (z −17.4 vs −8.9). mid0.7 (contact z −16.1, near the pin blocker): in place, missed by the
+  cross-court angle (crossing ≈ z −11.6 vs box −19.1…−13.3). Ape (no prior block task → assigned on the read): **in line (z 3.4 = 3.4)**.
+- **Why the sim rows pass:** `tests/ThreatRead.spec` asserts "a blocker in the air at the contact", not that its box covers the read
+  crossing, so a re-timed blocker 15 studs away counts.
+- **Proposed answer:** in `takeoffBlock`, a re-timed blocker whose glide can't put its box on the read crossing by the read's crossing time
+  (lateral gap − glide reach > box half-width) is not "any"; the block is then (re)assigned on the read (`BotBrain.takeoffBlock`) to the
+  grounded front-row body that can reach the crossing, and the far one keeps its re-time only if it can still help (double block).
+  Add a lateral row to ThreatRead.spec: at contact, some blocker's box covers the read crossing ±0.5 (mid0.3 / 0.5 / 0.7, quick, ape),
+  plus the mutation (re-time only) failing mid0.3. Lane B (bot files). I'm not touching it.
