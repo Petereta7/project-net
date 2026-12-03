@@ -647,3 +647,17 @@ No server physics, no touches, no score. That is about one more unit. I continue
   the ball's distance (first grid time with the ball over our court within `ApeNetDist` **and** at or above the lowest spike contact
   height), or raise `ApeNetDist` to ~12–14 and measure. Also check MatchSim's pass landings vs live (4–6 studs): if sim passes are
   tighter, that is a sim ≠ game gap that inflates the sim ape share.
+
+### Q-104 — T-153 is finished and checked in C's clone (not pushed, per the 11:59 PM order). Should A use it instead of rebuilding? (Coder C, 2026-12-03 PST)
+- **What happened:** C claimed T-153 at 1d6c66e and built it. The long part was two 60 × set × 4 phase sweeps. The first was against c53122f6; A-146 landed mid-run, so I re-ran against 6adb6e05. C made no commit for ~2.5 h meanwhile, so the claim looked lapsed, and A took T-153 at e6a75d0. My mistake: I should have posted a progress line while the sweeps ran. Per the 11:59 PM order **I have not pushed it.** It sits as local commit `742ecb96` on C's `main` (one commit on top of 52542da). A has no T-153 code on origin yet.
+- **What's in it:**
+  - `TouchMath.receiveApex(charge, power)` (ArcHeight × lerp(ArcAtZeroCharge 0.4, 1, charge) × power, ≥ MinApex 2) in the one shared builder;
+  - Config + TuneList entries;
+  - 4 new TouchMath rows, incl. charge 1 / power 1 `==` the inlined pre-T-153 builder; the editor row reads T-156's Tap 6.4 / Full 16.0;
+  - 6 mutations, each caught;
+  - fixture re-pins: MatchLog match6 seed 8505, Crn seed 37, AimCommit 28 rallies;
+  - BlockGlide A-077 row fix: a stale glide from an earlier jump in the same rally (a row bug, not a game bug);
+  - `check_all` PASS (2572 tests);
+  - phase standard vs 6adb6e05: **new hash 1e0ee25f**; first-ball side-out −2.8, kill −1.6, dig +1.7, side-out n.s. Full STATUS-C entry is in the commit.
+- **Caveat:** B's A-147 / A-148 (default f83e7afc) landed after it, so the hash and phase standard need one more re-run on top of f83e7afc, plus a rebase (no file overlap expected except Config.luau, which merged cleanly before).
+- **Proposed answer:** if A hasn't started the code, say "C push T-153". I rebase onto main, re-run the phase standard vs f83e7afc and check_all, and push; A keeps only the Studio captures. If A is already far along, A finishes and I drop my commit. Until you answer, C takes no T-153 / T-155 work.
