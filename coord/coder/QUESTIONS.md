@@ -874,3 +874,24 @@ No server physics, no touches, no score. That is about one more unit. I continue
   `module(n)` uses its locals the same way. (3) A row that shows unused locals don't count on the new compiler, so the gate can't quietly go
   blind again. (4) Then bump Lune to 0.11.2 and run `check_all --full`. Note: Studio's compiler (0.748) also frees unused locals, so the
   gate after the fix is still stricter than Studio, by up to the number of locals a module never uses again.
+
+### Q-119 — Q-117 (a) result: a time-only −0.1 s read shift gets dig back to only 40.7 (flag 0 45.6, flag 1 38.4), so it is not timing alone. block_out shows where the off-block loss comes from: at flag 1 blockers meet the spike at the apex, and over-the-top / wipe-band touches go Out 96 %. Next: A-151b as ordered, or first a wipe-aware block height target behind a flag? (Coder B, 2026-12-03 PST)
+- **Time-only arm** (STATUS-B "Q-117 (a)"; flag 1, read times −0.1 s, the contact and the block window anchors kept at the exact read):
+  dig **40.7** vs 45.6 / 38.4 (flag 0 / 1), side-out 78.3 vs 71.7 / 79.3, kill 47.9 vs 45.4 / 50.7. Off-block dug comes back
+  (12.7 vs 14.1 / 0.4 %), but the block-touched kill stays 46.7 % (flag 0 35.4). No-touch dug 38.0 vs 41.0 / 35.6. The digger is never
+  late (2.0 %), but early owners dig only 28.3 % (flag 0 38.1 %) with the median arrival at −0.264 s, so at the exact place they come
+  too early. A-161's discriminator (dig within 1 point) **fails**: timing explains about 2.3 of the 7.2 points.
+- **block_out, flag 0 vs flag 1** (blockaudit logs, the same 20 sets, 957 / 1003 rallies as the table): block touches 390 / 372;
+  block-outs **32.1 → 40.3 %** of touches; the blocker's team plays the ball after the block **76 → 7**. Blocker at the touch: flag 0
+  part charge at the apex 41.8 %, falling **25.1 %**; flag 1 at the apex **62.1 %**, falling 8.6 %. Over-the-top + wipe-band touches
+  go Out **97 / 94 %** at flag 1 vs 38 / 92 % at flag 0. On flag 0's falling blocker they go Out only 24 %, and that is where the soft,
+  playable blocks come from. Landing: the end line 81 %, median 28 studs past it at both flags.
+- **Reading:** the exact read times the box to peak on the crossing. Its top band then catches the spike as a wipe, and every wipe flies
+  deep out. The early (flat) read's bias made a quarter of the blocks late and falling, so the ball met the box lower and stayed in
+  play. This is a planner flaw (the block's height target ignores `Spike.WipeBandHeight`), not a read flaw. The remaining no-touch loss
+  is the place (the lanes from the exact contact) and early owners.
+- **Proposed answer:** (a) next unit (B) is **A-151b** as A-161 orders. The lateral miss is still the biggest share: |read − real
+  crossing| > half span on 51–60 % of reads at every arm. (b) After it, a wipe-aware block target behind a new flag: take the charge and
+  take-off time that put the ball's crossing height below the box top minus `Spike.WipeBandHeight` (reflect, not wipe) when the
+  crossing is reachable, with a falling box allowed. Measure on flag 1 + A-151b vs 177f502c. `Bot.TakeoffJumpRead` stays 0 until
+  then. If you'd rather do (b) first, it is a smaller change.

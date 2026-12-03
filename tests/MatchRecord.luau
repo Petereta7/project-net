@@ -59,7 +59,9 @@ function MatchRecord.record(
 	local perf = o.perf == true
 	-- A-161: the test-only take-off read shift for this recording (restored below)
 	local shiftBefore = BotBrain._readShiftForTests
+	local timeOnlyBefore = BotBrain._readShiftTimeOnlyForTests
 	BotBrain._readShiftForTests = o.readShift or 0
+	BotBrain._readShiftTimeOnlyForTests = o.readShiftTimeOnly == true -- Q-117
 	local sim = MatchSim.new(o)
 	local teams: { [string]: { any } } = { A = {}, B = {} }
 	for _, b in sim.bots do
@@ -88,6 +90,7 @@ function MatchRecord.record(
 		seamAudit = if o.seamAudit then true else nil, -- A-124 (a): only when on (the read events carry more)
 		blockAudit = if o.blockAudit then true else nil, -- A-141: only when on (a blockaudit line per Block)
 		readShift = if o.readShift and o.readShift ~= 0 then o.readShift else nil, -- A-161: only when set (test-only read shift)
+		readShiftTimeOnly = if o.readShift and o.readShift ~= 0 and o.readShiftTimeOnly then true else nil, -- Q-117
 		perf = if perf then true else nil, -- T-139 part 2: only when on (perf lines carry wall times, not replayable)
 		teamParams = o.teamParams, -- A-085: per-team BotParams (tools/match_record teamparams=<file>; nil = none)
 		teams = teams,
@@ -133,6 +136,7 @@ function MatchRecord.record(
 		end
 	end)
 	BotBrain._readShiftForTests = shiftBefore
+	BotBrain._readShiftTimeOnlyForTests = timeOnlyBefore
 	if o.tune then
 		Tune.applySnapshot(tuneBefore)
 	end
@@ -176,6 +180,7 @@ function MatchRecord.optionsOf(header: any): MatchSim.Options
 		seamAudit = if header.seamAudit == true then true else nil,
 		blockAudit = if header.blockAudit == true then true else nil,
 		readShift = if type(header.readShift) == "number" then header.readShift else nil,
+		readShiftTimeOnly = if header.readShiftTimeOnly == true then true else nil,
 		perf = if header.perf == true then true else nil,
 	}
 end

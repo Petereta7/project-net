@@ -4,6 +4,7 @@
 --        lune run tools/read_cause --table <arm.json> [more...]
 -- With no --arm: three arms, "flag 0" (0, 0), "flag 1" (1, 0), "flag 1 -0.1" (1, -0.1). --out writes each arm's numbers
 -- (one JSON line per arm) so arms can run in separate processes and --table prints them side by side.
+-- Q-117: a shift ending in "t" (e.g. -0.1t) is time-only (the read's place stays at the unshifted read).
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local Loader = require("../tests/Loader")
@@ -38,7 +39,7 @@ if args[1] == "--table" then
 end
 
 local from, to = 8500, 8519
-local arms: { { name: string, flag: number, shift: number } } = {}
+local arms: { { name: string, flag: number, shift: number, timeOnly: boolean } } = {}
 local out: string? = nil
 local i = 1
 while i <= #args do
@@ -51,11 +52,17 @@ while i <= #args do
 		from, to = tonumber(s0) :: number, tonumber(s1) :: number
 		i += 2
 	elseif a == "--arm" then
-		local flag, shift = tonumber(args[i + 2] or ""), tonumber(args[i + 3] or "")
+		local raw = args[i + 3] or ""
+		local timeOnly = string.sub(raw, -1) == "t"
+		local flag = tonumber(args[i + 2] or "")
+		local shift = tonumber(if timeOnly then string.sub(raw, 1, -2) else raw)
 		if not flag or not shift then
 			usage()
 		end
-		table.insert(arms, { name = args[i + 1], flag = flag :: number, shift = shift :: number })
+		table.insert(
+			arms,
+			{ name = args[i + 1], flag = flag :: number, shift = shift :: number, timeOnly = timeOnly }
+		)
 		i += 4
 	elseif a == "--out" then
 		out = args[i + 1]
@@ -66,9 +73,9 @@ while i <= #args do
 end
 if #arms == 0 then
 	arms = {
-		{ name = "flag 0", flag = 0, shift = 0 },
-		{ name = "flag 1", flag = 1, shift = 0 },
-		{ name = "flag 1 -0.1", flag = 1, shift = -0.1 },
+		{ name = "flag 0", flag = 0, shift = 0, timeOnly = false },
+		{ name = "flag 1", flag = 1, shift = 0, timeOnly = false },
+		{ name = "flag 1 -0.1", flag = 1, shift = -0.1, timeOnly = false },
 	}
 end
 local seeds = {}
@@ -80,7 +87,7 @@ local done = {}
 local lines = {}
 for _, spec in arms do
 	local t0 = os.clock()
-	local arm = ReadCause.arm(spec.name, seeds, spec.flag, spec.shift)
+	local arm = ReadCause.arm(spec.name, seeds, spec.flag, spec.shift, spec.timeOnly)
 	print(
 		`{spec.name}: {#seeds} sets, {arm.reads} reads, {arm.unpaired} unpaired ({string.format(
 			"%.0f",

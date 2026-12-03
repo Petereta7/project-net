@@ -2375,6 +2375,30 @@ function BotBrain.blockWindow(
 	return window
 end
 
+-- Q-117 (test only): the take-off read's block window. With a time-only read shift (placeAt ~= tc) the window is
+-- anchored on the set at placeAt and every path starts (tc - placeAt) s later, so only its times move. Else blockWindow.
+function BotBrain.readWindow(
+	traj: Trajectory.Trajectory,
+	tc: number,
+	placeAt: number?,
+	speedPower: number,
+	hitterSide: number,
+	now: number,
+	untilT: number,
+	span: number
+): { Trajectory.Trajectory }
+	if placeAt == nil or placeAt == tc then
+		return BotBrain.blockWindow(traj, tc, speedPower, hitterSide, now, untilT, span)
+	end
+	local window = BotBrain.blockWindow(traj, placeAt, speedPower, hitterSide, now, untilT, span)
+	for i, path in window do
+		local moved = table.clone(path)
+		moved.t0 += tc - placeAt
+		window[i] = moved
+	end
+	return window
+end
+
 -- R-075: half-width (s) of the read's contact-time window at difficulty `d`: Bot.ReadSpreadTc x (1 - d) on top of
 -- Bot.ReadSpreadFloor (even a max-level reader can't see the hitter's timing to the frame).
 function BotBrain.readSpread(d: number): number
@@ -2785,13 +2809,14 @@ function BotBrain.blockReread(w: World, team: string, takeoffAt: (id: number) ->
 	local window: { Trajectory.Trajectory }
 	local hitter = BotBrain.attackTakeoff(w, team)
 	if hitter then
-		local tc = BotBrain.predictContact(w.traj, hitter, w.now, untilT)
+		local tc, _, _, placeAt = BotBrain.predictContact(w.traj, hitter, w.now, untilT)
 		if not tc then
 			return nil
 		end
 		local sp = TouchMath.spikeSpeed(TouchMath.spikeCharge(tc - takeoffAt(hitter.id)))
 			/ Tune.get("Spike.MaxSpeed")
-		window = BotBrain.blockWindow(w.traj, tc, sp, -side, w.now, untilT, Config.Bot.ReadSpreadFloor)
+		window =
+			BotBrain.readWindow(w.traj, tc, placeAt, sp, -side, w.now, untilT, Config.Bot.ReadSpreadFloor)
 	else
 		local pa = predictedAttack(w, team, untilT)
 		if not pa then
@@ -5347,13 +5372,16 @@ BotBrain._flatContactForTests = false -- A-153(b) mutation: ignore the seen jump
 -- the contact is the ball there, never before now). tools/read_cause / match_record readshift=<s>: flag 1 + -0.1 puts
 -- back the flat read's early bias to tell downstream timing apart from the hitter pick and the place. 0 = off.
 BotBrain._readShiftForTests = 0
+-- Q-117 (test only): true = the shift moves only the read's times (contact time, the spike's start, the speed read from
+-- tc - take-off); the place (contact point, block window anchors) stays at the unshifted read. false = time and place.
+BotBrain._readShiftTimeOnlyForTests = false
 
 function BotBrain.predictContact(
 	traj: Trajectory.Trajectory,
 	hitter: BotView,
 	now: number,
 	untilT: number
-): (number?, Vector3?, boolean)
+): (number?, Vector3?, boolean, number?)
 	local facing = TouchMath.flatUnit(hitter.facing) or Vector3.xAxis
 	local hand = flat(hitter.pos)
 		+ facing * Tune.get("Spike.HandForward")
@@ -5393,10 +5421,14 @@ function BotBrain.predictContact(
 		return nil, nil, false
 	end
 	local tc = if reachT and reachT > bestT then reachT else bestT
+	local placeAt = tc
 	if shift ~= 0 then
 		tc = math.max(now, tc + shift)
+		if not BotBrain._readShiftTimeOnlyForTests then
+			placeAt = tc
+		end
 	end
-	return tc, Trajectory.positionAt(traj, tc), reachT ~= nil
+	return tc, Trajectory.positionAt(traj, placeAt), reachT ~= nil, placeAt
 end
 
 -- The opponent of `team` taking off to attack the live set (visible: it is in the air under the set's path), or nil.
@@ -5434,7 +5466,7 @@ end
 function BotBrain.takeoffRead(w: World, team: string, hitter: BotView, takeoffAt: number): PredictedAttack?
 	local side = BotBrain.sideSign(team)
 	local untilT = BotBrain.planEnd(w.plan)
-	local tc, contact = BotBrain.predictContact(w.traj, hitter, w.now, untilT)
+	local tc, contact, _, placeAt = BotBrain.predictContact(w.traj, hitter, w.now, untilT)
 	if not tc or not contact then
 		return nil
 	end
@@ -5450,7 +5482,7 @@ function BotBrain.takeoffRead(w: World, team: string, hitter: BotView, takeoffAt
 		contact = contact,
 		speedPower = sp,
 		spike = (TouchMath.buildSpikeTo(contact, target, sp, -side, tc)),
-		window = BotBrain.blockWindow(w.traj, tc, sp, -side, w.now, untilT, spread),
+		window = BotBrain.readWindow(w.traj, tc, placeAt, sp, -side, w.now, untilT, spread),
 	}
 end
 

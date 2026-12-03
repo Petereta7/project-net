@@ -108,13 +108,14 @@ local function speedPower(tau: number): number
 	return TouchMath.spikeSpeed(TouchMath.spikeCharge(tau)) / Tune.get("Spike.MaxSpeed")
 end
 
--- One set (or `length` rallies) on `seed` at Bot.TakeoffJumpRead `flag` with the test-only read shift `shift` (s).
--- Returns the reads, the spikes, and the log lines.
+-- One set (or `length` rallies) on `seed` at Bot.TakeoffJumpRead `flag` with the test-only read shift `shift` (s);
+-- `timeOnly` (Q-117): the shift moves only the read's times, not its place. Returns the reads, the spikes, the log lines.
 function ReadCause.record(
 	seed: number,
 	flag: number,
 	shift: number,
-	length: (number | string)?
+	length: (number | string)?,
+	timeOnly: boolean?
 ): ({ Read }, { Spike }, { string })
 	local reads: { Read } = {}
 	local spikes: { Spike } = {}
@@ -208,6 +209,7 @@ function ReadCause.record(
 			teamSize = 6,
 			seed = seed,
 			readShift = shift,
+			readShiftTimeOnly = timeOnly,
 			tune = { ["Bot.TakeoffJumpRead"] = flag },
 		},
 		length or "set",
@@ -340,12 +342,12 @@ function ReadCause.pair(reads: { Read }, spikes: { Spike }, events: { any }): ({
 end
 
 -- One arm over `seeds` (one set each).
-function ReadCause.arm(name: string, seeds: { number }, flag: number, shift: number): Arm
+function ReadCause.arm(name: string, seeds: { number }, flag: number, shift: number, timeOnly: boolean?): Arm
 	local rows: { Row } = {}
 	local logs: { { any } } = {}
 	local unpaired, reads = 0, 0
 	for _, seed in seeds do
-		local rs, sps, lines = ReadCause.record(seed, flag, shift)
+		local rs, sps, lines = ReadCause.record(seed, flag, shift, nil, timeOnly)
 		local events = MatchRecord.decodeAll(lines)
 		table.insert(logs, events)
 		local rws, un = ReadCause.pair(rs, sps, events)

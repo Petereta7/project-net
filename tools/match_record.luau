@@ -28,6 +28,8 @@
 -- Recording only: every other line is the blockaudit=0 log's. Into the header.
 -- A-161: "readshift=<s>" (e.g. -0.1) adds <s> to the take-off read's seen-jump time (BotBrain._readShiftForTests, test
 -- only; it moves play only at Bot.TakeoffJumpRead 1). Into the header (readShift), so match_replay reproduces it.
+-- Q-117: "readshifttime=1" makes that shift time-only (the read's contact point and block window stay at the unshifted
+-- read; BotBrain._readShiftTimeOnlyForTests). Into the header (readShiftTimeOnly) only with a readshift.
 -- T-139 part 2: "perf=1" adds the live recording's `perf` line once per Recording.PerfSeconds of game time (server step =
 -- the sim frame's wall ms, p50 / p99 / max; no clients, so no player reports). Wall times differ run to run, so the
 -- replay compares perf lines by position only; perf=0 (default) = no perf lines, no header field (hashes as before).
@@ -69,7 +71,11 @@ local blockAudit = false
 local perf = false
 local metricsOnly = false
 local readShift: number? = nil
+local readShiftTimeOnly = false
 for _, a in args do
+	if a == "readshifttime=1" then
+		readShiftTimeOnly = true
+	end
 	local rs = string.match(a, "^readshift=(.*)$")
 	if rs then
 		readShift = tonumber(rs)
@@ -197,6 +203,7 @@ for i = 1, matches do
 		seamAudit = seamAudit,
 		blockAudit = blockAudit,
 		readShift = readShift,
+		readShiftTimeOnly = readShiftTimeOnly,
 		perf = perf,
 	}, length, sha)
 	local path = `{dir}/match-{seed}-{fps}.jsonl`

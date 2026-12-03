@@ -2687,3 +2687,58 @@ no touch, owner early: dug %             | 38.1 (n 801)     | 41.2 (n 391)     |
 - **Studio:** none (test / tool only).
 - **Default:** unchanged (`Bot.TakeoffJumpRead` 0; the shift is 0 unless a test / readshift= sets it, and the code path is skipped
   at 0), hash 177f502c.
+
+### Q-117 (a) — time-only read shift + block_out on 8500–8519: timing explains ~2.3 of the 7.2 dig points; at flag 1 blocks peak on the crossing and wipe everything Out → Q-119 (Coder B)
+- **New, test only (default unchanged):** `BotBrain._readShiftTimeOnlyForTests` (false). With the A-161 read shift on, the shift moves
+  only the read's times: `predictContact` returns the shifted tc but the contact at the unshifted time, plus a 4th value `placeAt`. The new
+  `BotBrain.readWindow` (used by `takeoffRead` and `blockReread`) anchors the block window on the set at `placeAt` and starts each path
+  `tc − placeAt` later (same flat path in space, times moved). With shift 0, placeAt = tc and readWindow = blockWindow, so the default code
+  path is the old one. `match_record readshifttime=1` → header `readShiftTimeOnly` (only with a readshift), `optionsOf` brings it back,
+  `record` restores it. `tools/read_cause --arm <name> 1 -0.1t` = a time-only arm.
+- **Table** (`lune run tools/read_cause --table` over A-161's three arms (`.cache/a161r`, same code at shift 0) + the new arm; 177f502c values):
+```
+                                 | flag 0        | flag 1        | flag 1 -0.1   | flag 1 -0.1 time
+sets / rallies                   | 20 / 957      | 20 / 1003     | 20 / 967      | 20 / 953
+side-out %                       | 71.7          | 79.3          | 74.7          | 78.3
+kill % (attacks)                 | 45.4          | 50.7          | 47.7          | 47.9
+dig % (attacks)                  | 45.6          | 38.4          | 38.2          | 40.7
+block touch % (attacks)          | 18.6          | 18.9          | 25.5          | 24.8
+read tc - real, median s         | -0.089        | +0.000        | -0.100        | -0.100
+|read cross - real cross| Z, med | 4.58          | 4.57          | 3.88          | 3.89
+share |dZ| > half span           | 57.0 %        | 59.9 %        | 50.2 %        | 51.0 %
+box top - ball, median           | +3.34         | +4.45         | +2.94         | +2.74
+box covers                       | 14.7 %        | 15.2 %        | 18.1 %        | 20.0 %
+read speed - real, median        | +7.7          | +21.0         | +4.3          | +4.3
+owner digger dist to path, med   | 12.29         | 9.29          | 14.41         | 10.64
+owner goalAt - ball there, med s | -0.200        | -0.094        | -0.266        | -0.264
+owner late share                 | 3.8 %         | 9.0 %         | 4.0 %         | 2.0 %
+block touched: kill %            | 35.4 (n 263)  | 46.0 (n 265)  | 29.8 (n 332)  | 46.7 (n 276)
+block touched: dug %             | 14.1          | 0.4           | 17.8          | 12.7
+no block touch: dug %            | 41.0          | 35.6          | 36.1          | 38.0
+no touch, owner late: dug %      | 29.0 (n 31)   | 21.2 (n 236)  | 34.3 (n 35)   | 42.3 (n 52)
+no touch, owner early: dug %     | 38.1 (n 801)  | 41.2 (n 391)  | 35.1 (n 834)  | 28.3 (n 537)
+```
+  (rows trimmed; the full 34-row table is the tool's `--table` output.)
+- **block_out** (`match_record ... params={"Bot.TakeoffJumpRead": 0|1} blockaudit=1`, 20 sets from 8500; same rally counts as the
+  table's flag 0 / 1 arms): touches 390 / 372; block-outs 32.1 → **40.3 %** of touches (Out points 13.1 → 15.0 % of rallies); played
+  by the blocker's team after the touch **76 → 7**; blocker at the touch: apex (part charge) 41.8 → **62.1 %**, falling 25.1 → **8.6 %**;
+  over-the-top touches Out 38.4 → **97.2 %**, wipe band 92.1 → 94.2 %; over-top / wipe on a falling blocker Out 24 % (flag 0). End
+  line 81 %, median 25–28 studs past it.
+- **Reading:** A-161's rule (dig within 1 point → cause 3) fails: time-only recovers 2.3 of 7.2 points (off-block dug 12.7 % and digger
+  lateness are back, but the block-touched kill stays 46.7 % and early owners dig 28.3 %). The off-block loss is a block-height flaw: the
+  exact read puts the box at its peak on the crossing, the top band wipes the spike, and wipes fly deep out. Flag 0's early bias left a
+  quarter of the blocks falling, which met the ball lower and kept it in play. The remaining no-touch loss is place (lanes from the exact
+  contact) plus owners now arriving too early. → **Q-119**: A-151b next as ordered, then a wipe-aware block height target behind a flag
+  (or that first, if the Architect prefers).
+- **Rows (`tests/ReadCause.spec`, +1 test, +3 checks):** time-only −0.1 moves tc by exactly −0.1, keeps `placeAt` and the contact at the
+  unshifted read, the contrast (time + place) moves the contact > 0.5 stud on the same ball; `readWindow` with placeAt = tc has
+  blockWindow's size, and with placeAt ≠ tc every path starts 0.1 s earlier at the same place along it. `readShiftTimeOnly` rides the
+  header / optionsOf, is absent without it, and is restored after the recording.
+- **Default:** unchanged (the flag and both test hooks are off; shift 0 runs the old blockWindow call). Hash 177f502c; the flag-0
+  block_out recording reproduces A-161's flag-0 arm (957 rallies, same counts).
+- **Process note:** the first sim launch hit the 10-min background limit and stopped mid-run. I re-ran the missing seeds and the arm, and
+  re-recorded the two logs that were being written when it stopped (bo0 8514, bo1 8515).
+- **Studio:** none (test / tool only).
+- **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (472 s; cache + affected 103 of 251 specs; fingerprint ab9d78b7770a),
+  run after the rebase onto 93a260b.
+- **Next (B):** Q-119 (A-151b by default) → T-158.

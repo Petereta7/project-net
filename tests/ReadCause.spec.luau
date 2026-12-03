@@ -3,6 +3,8 @@
 --   * BotBrain._readShiftForTests (test only): 0 leaves predictContact as it was; -0.1 at Bot.TakeoffJumpRead 1 moves
 --     the seen-jump read 0.1 s earlier (the contact is the ball there), never before now; flag 0 and a hitter with no
 --     seen vy are untouched.
+--   * Q-117: BotBrain._readShiftTimeOnlyForTests keeps the contact and the window anchors at the unshifted read (only the
+--     times move; BotBrain.readWindow), and rides the header as readShiftTimeOnly.
 --   * MatchRecord: readShift goes into the header only when set, comes back through optionsOf, and the shift is
 --     restored after the recording.
 --   * ReadCause.record's hooks only read: its log is the plain recording's (flag 0 and flag 1), with reads and spikes
@@ -82,12 +84,69 @@ return function(test)
 		end)
 	end)
 
+	test(
+		"Q-117: a time-only shift moves the read's time, not its place (contact and window anchors)",
+		function()
+			local traj = fallingBall()
+			local h = hitter(BotBrain.launchVy(1, true))
+			Tune.withOverrides({ ["Bot.TakeoffJumpRead"] = 1 }, function()
+				local tc0, p0, _, at0 = BotBrain.predictContact(traj, h, 0, 1.5)
+				expect.equal(at0, tc0, "no shift: placeAt = tc")
+				BotBrain._readShiftForTests = -0.1
+				BotBrain._readShiftTimeOnlyForTests = true
+				local ok, tc, p, _, at = pcall(BotBrain.predictContact, traj, h, 0, 1.5)
+				BotBrain._readShiftTimeOnlyForTests = false
+				local ok2, _, pBoth = pcall(BotBrain.predictContact, traj, h, 0, 1.5)
+				BotBrain._readShiftForTests = 0
+				assert(ok, tc)
+				assert(ok2, pBoth)
+				expect.truthy(
+					math.abs((tc :: number) - ((tc0 :: number) - 0.1)) < 1e-9,
+					`time moves: {tc} vs {tc0}`
+				)
+				expect.equal(at, tc0, "placeAt stays at the unshifted read")
+				expect.truthy(
+					((p :: Vector3) - (p0 :: Vector3)).Magnitude < 1e-9,
+					"the contact stays at the unshifted read"
+				)
+				-- contrast: the time-and-place shift moves the contact on this falling ball
+				expect.truthy(
+					((pBoth :: Vector3) - (p0 :: Vector3)).Magnitude > 0.5,
+					"time + place moves the contact"
+				)
+				-- the window: anchored at placeAt, every path starts (tc - placeAt) later, same flat path in space
+				local same = BotBrain.readWindow(traj, tc0 :: number, tc0, 0.8, 1, 0, 1.5, 0.05)
+				local plain = BotBrain.blockWindow(traj, tc0 :: number, 0.8, 1, 0, 1.5, 0.05)
+				expect.equal(#same, #plain, "placeAt = tc: blockWindow")
+				local moved = BotBrain.readWindow(traj, tc :: number, at, 0.8, 1, 0, 1.5, 0.05)
+				expect.truthy(#moved == #plain and #moved > 0, `window size {#moved} vs {#plain}`)
+				for i, path in moved do
+					local ref = plain[i]
+					expect.truthy(math.abs(path.t0 - (ref.t0 - 0.1)) < 1e-9, `path {i} starts 0.1 s earlier`)
+					local q = Trajectory.positionAt(path, path.t0 + 0.05)
+					local r = Trajectory.positionAt(ref, ref.t0 + 0.05)
+					expect.truthy((q - r).Magnitude < 1e-9, `path {i}: same place along it`)
+				end
+			end)
+		end
+	)
+
 	test("A-161: match_record readShift rides the header and is restored after", function()
 		local rec = MatchRecord.record({ fps = 60, teamSize = 6, seed = 8500, readShift = -0.1 }, 1, "t")
 		local header = MatchRecord.decodeAll({ rec.lines[1] })[1]
 		expect.equal(header.readShift, -0.1, "header readShift")
 		expect.equal(MatchRecord.optionsOf(header).readShift, -0.1, "optionsOf")
 		expect.equal(BotBrain._readShiftForTests, 0, "restored")
+		expect.equal(header.readShiftTimeOnly, nil, "not time-only: no field")
+		local timed = MatchRecord.record(
+			{ fps = 60, teamSize = 6, seed = 8500, readShift = -0.1, readShiftTimeOnly = true },
+			1,
+			"t"
+		)
+		local th = MatchRecord.decodeAll({ timed.lines[1] })[1]
+		expect.equal(th.readShiftTimeOnly, true, "Q-117: header readShiftTimeOnly")
+		expect.equal(MatchRecord.optionsOf(th).readShiftTimeOnly, true, "Q-117: optionsOf")
+		expect.equal(BotBrain._readShiftTimeOnlyForTests, false, "Q-117: restored")
 		local plain = MatchRecord.record({ fps = 60, teamSize = 6, seed = 8500 }, 1, "t")
 		expect.equal(MatchRecord.decodeAll({ plain.lines[1] })[1].readShift, nil, "no shift: no field")
 	end)
