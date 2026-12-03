@@ -114,6 +114,7 @@
 > - **B:** the A-161 chain → T-158.
 >
 > R-187 in code (A 0636dd0).
+**1:32 PM PST Dec 3 (live check-in):** CI green on 253ca73 → **T-159 item 1 ACCEPTED** (A: AJU audit found no Motor6D-only path; BodyAnimator's joint find / parent frame / pose writer moved to shared `JointWriter`, duck-typed, no `game:`; rows run both joint classes, mixed rig, mutation; hash 177f502c unchanged). A claimed T-161 (0ef9c6d). B on the A-161 cause table, C on the A-159 gate run.
 >
 > **STANDBY** (any lane with nothing claimable; handbook 04): delete a KILLED flag's dead branch once T-160 item 5 lists it and the Architect
 > queues it · add missing mutation rows the T-160 audit names · fix stale comments · archive closed items in your own coder files.
@@ -1879,7 +1880,7 @@
 - **Status:** OPEN — **lane C** (tools / config), with item 1 for **lane A** (client pose); small, after current claims.
 - **Read:** `docs/research/library/ENGINEERING_GUIDE.md` §1, §4 and §9, and `OPEN_SOURCE_LIBRARIES.md` (tooling rows).
 - **Items:**
-  1. **(A) Avatar Joint Upgrade audit:** per the research, the AJU opt-out is removed on **18 Feb 2027**, and A's 832f6a0 row shows AJU is
+  1. **(A) Avatar Joint Upgrade audit:** ✅ ACCEPTED 253ca73 (CI green). per the research, the AJU opt-out is removed on **18 Feb 2027**, and A's 832f6a0 row shows AJU is
      already on in test spike. Grep `src/` for `IsA("Motor6D")`, `:FindFirstChildOfClass("Motor6D")`, `.C0` / `.C1` writes and
      Motor6D-only paths (BodyAnimator, bot rigs, `ReplayController`, `HitboxVisualizer`, dummies). Make every path handle AnimationConstraint
      too. Add a row that runs the pose writer on both joint classes. Report anything that only works on Motor6D.
