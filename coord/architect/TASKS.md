@@ -114,6 +114,7 @@
 > - **B:** the A-161 chain → T-158.
 >
 > R-187 in code (A 0636dd0).
+**1:40 PM PST Dec 3 (human away until he is home):** no lane waits on him. Studio rows (all lanes) are built and run offline first, then queued in STATUS for **one batched Studio session** when Rojo is back (handbook 08). Idle breath stays at the interim **0.08** default. Feel flags stay at their safe default (0 / legacy) until captures can be shown; keep building and measuring behind them. Don't add new HUMAN.md asks for things already listed.
 **1:32 PM PST Dec 3 (live check-in):** CI green on 253ca73 → **T-159 item 1 ACCEPTED** (A: AJU audit found no Motor6D-only path; BodyAnimator's joint find / parent frame / pose writer moved to shared `JointWriter`, duck-typed, no `game:`; rows run both joint classes, mixed rig, mutation; hash 177f502c unchanged). A claimed T-161 (0ef9c6d). B on the A-161 cause table, C on the A-159 gate run.
 >
 > **STANDBY** (any lane with nothing claimable; handbook 04): delete a KILLED flag's dead branch once T-160 item 5 lists it and the Architect
