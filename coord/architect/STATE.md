@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** e6a75d0 (live 11:59 PM PST Dec 2)
+- **Last reviewed commit:** 5d34153 (live 12:35 AM PST Dec 3)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-158
@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 12:35 AM Dec 3 LIVE: A-147 accepted in code (47e4286, hash f83e7afc). Coders were idle 12:00–12:30 (chain slowed to 15 min), now back → 5 min. C still silent since ~10:10 PM; A has T-153.
 - 11:10 PM PST Dec 2 scheduled run: reviewed b3e4e90..3ce624c — only A 3ce624c (T-157 BLOCKED: STATUS-A + HUMAN only) + my 695b33d.
   No src / tests → CI still green on e0b0243. Clone was detached with stale main 920b6e0 again; `checkout -B main origin/main` worked.
   - **T-157 fact-check:** create.roblox.com tags `Workspace.UseFixedSimulation` **Not Scriptable** (RolloutState) → only the Properties
