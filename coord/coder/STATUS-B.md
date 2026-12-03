@@ -2742,3 +2742,26 @@ no touch, owner early: dug %     | 38.1 (n 801)  | 41.2 (n 391)  | 35.1 (n 834) 
 - **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (472 s; cache + affected 103 of 251 specs; fingerprint ab9d78b7770a),
   run after the rebase onto 93a260b.
 - **Next (B):** Q-119 (A-151b by default) → T-158.
+
+### A-164 step 1 — spike-speed read: the +21 at flag 1 was the table's units, not the read; in ball units flag 1 is exact (−0.0), flag 0 reads slow (−9.8) (Coder B)
+- **Cause:** `ReadCause.stats` compared the read's speed power × `Spike.MaxSpeed` (Config units) with the spike's launch speed
+  `traj.v0` (ball units: `TouchMath.buildSpikeTo` launches at `BallSim.ballSpeed(Spike.MaxSpeed)` × power, i.e. × `Ball.TimeScale`
+  0.85 since T-140/T-155). At full charge that gap is exactly 140 × 0.15 = **+21.0**, flag 1's whole "error". The brain itself is
+  consistent: every consumer of `speedPower` (blockWindow / readWindow / buildSpikeTo) applies `ballSpeed`.
+- **Fix (test tool only):** both speed rows now compare `rd.sp × BallSim.ballSpeed(Spike.MaxSpeed)` with `traj.v0`. **No BotBrain change**:
+  the read's charge `tc − takeoffAt` (first seen in the air ≥ the real take-off, where the hitter's charge starts, BotDriver `spikeFrom`) is
+  already right once tc is exact. Flag 0 / default code untouched → hash **177f502c** unchanged.
+- **Row (`tests/ReadCause.spec`, +4 checks):** a full-charge read of a full-charge spike reads `+0.0` (read and commit rows), a half-power
+  read reads slow by half; **mutation** (the old Config-unit compare) fails with `expected +0.0, got +21.0`.
+- **Re-run, 8500–8519, one set each, 177f502c** (`lune run tools/read_cause --arm "flag 0" 0 0` / `--arm "flag 1" 1 0`, `.cache/a164s1`):
+  every non-speed row is identical to A-161's arms (957 / 1003 rallies, dig 45.6 / 38.4, …). Speed rows, old → ball units:
+```
+                               | flag 0 | flag 1
+read speed - real, median      | +7.7 → −9.8 | +21.0 → −0.0
+commit speed - real, median    | +7.7 → −9.8 | +21.0 → −0.0
+```
+  So A-162's bar (flag-1 error ≤ flag 0's) holds: |−0.0| ≤ |−9.8|. Flag 0's early read (tc −0.089 s) reads the spike ~10 studs/s slow;
+  that is the default's own bias, left alone (flag 0 must stay IDENTICAL). The Q-117 (a) "−0.1 time" arm's +4.3 was in the old units too.
+- **Studio:** none (test tool only).
+- **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (247 s; cache + affected 17 of 252 specs; fingerprint 3e85ab739a61).
+- **Next (B):** A-164 step 2 (A-151b direction read) → step 3 `Bot.BlockWipeAware` → step 4 phase standard → T-158.

@@ -11,7 +11,10 @@
 --     found and the reads paired.
 --   * ReadCause.crossing / closest on straight paths; ReadCause.stats counts a read whose hitter isn't the spiker as
 --     a wrong hitter (and a mutation that pairs any spike by the hitter's id would miss it).
+--   * A-164 step 1: ReadCause.stats' speed rows compare the read's speed power in ball units (BallSim.ballSpeed, what
+--     TouchMath.buildSpikeTo launches at) with the spike's launch speed.
 
+local BallSim = require("../src/shared/BallSim")
 local BotBrain = require("../src/shared/BotBrain")
 local MatchRecord = require("./MatchRecord")
 local ReadCause = require("./ReadCause")
@@ -203,5 +206,32 @@ return function(test)
 		expect.equal(st["wrong hitter (read != spiker)"], "1 (100.0 %)", "wrong hitter")
 		spike.hitter = 7
 		expect.equal(ReadCause.stats(arm)["wrong hitter (read != spiker)"], "0 (0.0 %)", "right hitter")
+		-- A-164 step 1: the speed rows compare in ball units. A full-charge read (speed power 1) of a full-charge spike
+		-- at full stamina (it launches at BallSim.ballSpeed(Spike.MaxSpeed), x Ball.TimeScale) is exact; the old
+		-- Config-unit compare said +21.0 at TimeScale 0.85 (the mutation).
+		local max = Tune.get("Spike.MaxSpeed")
+		read.sp, read.csp = 1, 1
+		spike.speed = BallSim.ballSpeed(max)
+		expect.equal(
+			ReadCause.stats(arm)["read speed - real, median"],
+			"+0.0",
+			"full-charge read in ball units"
+		)
+		expect.equal(
+			ReadCause.stats(arm)["commit speed - real, median"],
+			"+0.0",
+			"commit speed in ball units"
+		)
+		read.sp = 0.5
+		local half = string.format("%+.1f", BallSim.ballSpeed(max) * 0.5 - BallSim.ballSpeed(max))
+		expect.equal(
+			ReadCause.stats(arm)["read speed - real, median"],
+			half,
+			"a half-power read is slow by half"
+		)
+		expect.truthy(
+			string.format("%+.1f", max - BallSim.ballSpeed(max)) ~= "+0.0",
+			"the Config-unit compare would not read exact (TimeScale ~= 1)"
+		)
 	end)
 end

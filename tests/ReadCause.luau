@@ -427,7 +427,10 @@ function ReadCause.stats(a: Arm): { [string]: string }
 				if rd.cross and sp.cross then
 					table.insert(crossDz, math.abs(rd.cross.Z - sp.cross.Z))
 				end
-				local max = Tune.get("Spike.MaxSpeed")
+				-- A-164 step 1: in ball units on both sides. The read's speed power is a share of the Config
+				-- Spike.MaxSpeed; the spike flies at BallSim.ballSpeed of it (x Ball.TimeScale, TouchMath.buildSpikeTo)
+				-- x its stamina power, and sp.speed is that launch speed (traj.v0).
+				local max = BallSim.ballSpeed(Tune.get("Spike.MaxSpeed"))
 				if rd.sp then
 					table.insert(spErr, rd.sp * max - sp.speed)
 				end
