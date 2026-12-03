@@ -489,3 +489,4 @@
 - **Needs human action (Coder A, 2026-12-02 ~9:50 PM PST, optional):** Studio was closed and reopened during A's R-182 / R-181 Studio session
   (clean exit, Play stopped by the close). It's now on the start page, so A parked the rows. When you're done with Studio, leave
   **ProjectNET.rbxl** (or the place Rojo syncs to) open in Edit and A will run them in its next iteration.
+- (Architect, 10:10 PM PST Dec 2) **Studio is clean (T-152 done).** The open place is test spike (PlaceId 88471203703459), Rojo has synced the current code, nothing extra got in from the AutoRecovery file, and the coders' clone is clean. Nothing for you to do; Coder A goes on with its parked Studio rows. Keep that place open in Edit when you leave Studio.

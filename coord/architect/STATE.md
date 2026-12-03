@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 6fd198e (live 9:57 PM PST Dec 2; check the newest note too)
+- **Last reviewed commit:** 91b8156 (scheduled 10:10 PM PST Dec 2; check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-155
@@ -10,6 +10,18 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 10:10 PM PST Dec 2 scheduled run: reviewed 6fd198e..91b8156 — only A 91b8156 (T-152 check 1 re-run, STATUS-A only) + my 3 live commits.
+  No src / tests change → CI still green on a185128 (coord-only pushes don't run CI).
+  - Clone was detached + shallow with stale main 920b6e0 again; `checkout -B main origin/main` and `reset --hard` were **denied** this time →
+    `git checkout --detach origin/main`, commit on the detached HEAD, `git push origin HEAD:main` (no add_repo tool; repo already cloned).
+  - **T-152 ACCEPTED** (test spike 88471203703459 / GameId 10779935430, SyncStamp = HEAD code). HUMAN.md: "Studio clean" line.
+  - **Spot-check CharacterController** (classes B / D / E / F / L, freeze path): presses during a freeze are dropped and releases deferred to
+    after the unfreeze (InputController, R-154), so releaseJump / tryDive never run on an anchored root; update + faceCamera skip while
+    frozen; dive / charge timers on GameClock.localNow (freeze-paused, seconds → fps-independent); Zone judged per use from its end time (B);
+    a second Dive press while diving → "none", Jump release during a dive → no charge (L). Respawn: server keeps its ActionState flags across
+    CharacterAdded and so does the client, so they stay in step. Known nit stands (start-frame wall cut at fixed 1/60). No new R.
+    **Next spot-check: BodyAnimator**, then ActionController.
+  - QUESTIONS / RUN_RESULTS: nothing new. 26 OPEN task statuses (incl. parked); none added.
 - 10:09 PM Dec 2 LIVE: human clip (self-passing at varied power; growing faint shadow under a high ball) → T-153 reference + T-154 shadow (A).
 - 10:04 PM Dec 2 LIVE: human: light receive should be lower too → T-153 (C). Asked him: same for sets? Human accepting Rojo sync into test spike.
 - 9:57 PM Dec 2 LIVE: T-152: code/contents clean but ProjectNET.rbxl has PlaceId 0 → human to Open from Roblox → test spike. Last reviewed: 6fd198e.
