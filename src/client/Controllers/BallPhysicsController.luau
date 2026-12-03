@@ -566,9 +566,18 @@ local function refresh()
 	local f = flight
 	if readout and f then
 		local d = H.drag
+		-- T-156: the Tap / Full lines and the ball's per-touch gravity, with the live values (as the line is drawn)
+		local touchText, ballText = withLive(function()
+			return BallPhysicsEditorModel.chargeText(
+				BallPhysicsEditorModel.chargeLines(mode, yaw, pitchOf[mode])
+			),
+				BallPhysicsEditorModel.ballText(mode, BallPhysicsEdit.read(mode, liveGet).BallSpeed)
+		end)
 		readout.Text = BallPhysicsEditorModel.lookText(yaw, pitchOf[mode])
 			.. "\n"
-			.. BallPhysicsEditorModel.speedText(BallPhysicsEdit.read(mode, liveGet).BallSpeed)
+			.. touchText
+			.. "\n"
+			.. ballText
 			.. "\n"
 			.. BallPhysicsEditorModel.summary(f, BallPhysicsEdit.contact(mode)).text
 			.. BallPhysicsEditorModel.dragNote(if d then d.name else nil, H.reached)
@@ -1232,7 +1241,7 @@ local function build(): ScreenGui
 	buildBar(aim, 2, "aim", "Pitch", "Up / down")
 	buildBar(aim, 3, "aim", "Power", "Charge") -- T-150: "Power" is each touch's launch slider now
 	local ballHead = text(
-		" BALL (x the normal value)",
+		" The ball (every touch): x the normal value",
 		UDim2.new(1, 0, 0, 16),
 		root,
 		{ TextColor3 = TEXT, LayoutOrder = 11 }
@@ -1246,7 +1255,7 @@ local function build(): ScreenGui
 	make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 1) }, sf)
 	sliderFrame = sf
 	H.sections = { aim = { aimHead, aim }, sliders = { ballHead, sf }, look = { look } }
-	readout = text("", UDim2.new(1, 0, 0, 76), root, {
+	readout = text("", UDim2.new(1, 0, 0, 136), root, { -- T-156: + Tap / Full + the ball's two lines
 		TextColor3 = TEXT,
 		TextWrapped = true,
 		TextYAlignment = Enum.TextYAlignment.Top,
@@ -1528,6 +1537,7 @@ local function bridge()
 				landPos = f.landPos,
 				events = f.events,
 				summary = BallPhysicsEditorModel.summary(f, BallPhysicsEdit.contact(mode)).text,
+				readout = if readout then readout.Text else nil, -- T-156: the whole panel text (Tap / Full, the ball)
 			}
 		elseif command == "line" then
 			local visible = 0

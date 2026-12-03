@@ -25,6 +25,9 @@
 --   undoRequests (Ctrl+Z), sections(advanced) (the simple panel vs Advanced), dragNote (the readout's "max").
 -- * T-146, the look height: LOOK_PRESETS / presetPitch / defaultPitch / lookPitch (the demo pitch, clamped to the bar),
 --   lookText (the readout's look line), compareFlights ("Show other looks": the same shot at each CompareLooks pitch).
+-- * T-156, heights and seconds: touchFacts / chargeLines / factsText / chargeText (the Tap and Full lines: apex in studs
+--   and bodies, time to the top, back down to the contact height and how far out), ballText ("The ball (every
+--   touch)": the global speed and each touch's effective gravity).
 
 local BallPhysicsEdit = require("./BallPhysicsEdit")
 local BallSim = require("./BallSim")
@@ -692,6 +695,119 @@ function BallPhysicsEditorModel.compareFlights(
 		})
 	end
 	return out
+end
+
+-- T-156 (research brief §4: designers think in apex height and hang time): what a touch does, in heights and seconds.
+-- Read from the touch's own launch path (the trajectory the game's builder returns, before any net / tape / antenna
+-- chaining), with the live Tune values (the caller wraps it in its live layer). Readouts only: nothing here changes
+-- a flight.
+--   apex: highest point above the contact (studs; 0 for a shot leaving level or down), bodies = apex /
+--     Court.CharacterHeight; apexTime: s from the touch to that point; hang: s from the touch back down to the
+--     contact height, distance: the horizontal studs covered by then (both nil for a shot that never comes back up
+--     to the contact height, i.e. one leaving level or down); floorTime / floorDistance: such a shot's time and
+--     horizontal studs to the floor instead (nil for a rising shot).
+export type TouchFacts = {
+	apex: number,
+	bodies: number,
+	apexTime: number,
+	hang: number?,
+	distance: number?,
+	floorTime: number?,
+	floorDistance: number?,
+}
+
+function BallPhysicsEditorModel.touchFacts(traj: Trajectory): TouchFacts
+	local y0 = traj.p0.Y
+	local tApex = Trajectory.apexTime(traj)
+	local apex = math.max(Trajectory.positionAt(traj, tApex).Y - y0, 0)
+	local hang: number? = nil
+	local distance: number? = nil
+	local floorTime: number? = nil
+	local floorDistance: number? = nil
+	if not (apex > 1e-6) then
+		local tLand, pLand = Trajectory.landing(traj, BallSim.floorContactY())
+		floorTime = tLand - traj.t0
+		floorDistance = Vector3.new(pLand.X - traj.p0.X, 0, pLand.Z - traj.p0.Z).Magnitude
+	else
+		local tBack = Trajectory.timeAtHeight(traj, y0)
+		if tBack and tBack > tApex then
+			hang = tBack - traj.t0
+			local p = Trajectory.positionAt(traj, tBack)
+			distance = Vector3.new(p.X - traj.p0.X, 0, p.Z - traj.p0.Z).Magnitude
+		end
+	end
+	return {
+		apex = apex,
+		bodies = apex / Config.Court.CharacterHeight,
+		apexTime = if apex > 1e-6 then tApex - traj.t0 else 0,
+		hang = hang,
+		distance = distance,
+		floorTime = floorTime,
+		floorDistance = floorDistance,
+	}
+end
+
+-- The panel's Tap (charge 0) and Full (charge 1) lines at the demo look (yaw, pitch): the same TouchMath builder the
+-- game uses (BallPhysicsEdit.demoShot), unless `shotOf` is given (tests).
+export type ChargeLines = { tap: TouchFacts, full: TouchFacts }
+
+function BallPhysicsEditorModel.chargeLines(
+	mode: Mode,
+	yawDeg: number,
+	pitchDeg: number,
+	shotOf: ((Mode, number, number, number) -> Trajectory)?
+): ChargeLines
+	local build: (Mode, number, number, number) -> Trajectory = shotOf
+		or function(m: Mode, y: number, p: number, c: number): Trajectory
+			return BallPhysicsEdit.demoShot(m, y, p, c)
+		end
+	return {
+		tap = BallPhysicsEditorModel.touchFacts(build(mode, yawDeg, pitchDeg, 0)),
+		full = BallPhysicsEditorModel.touchFacts(build(mode, yawDeg, pitchDeg, 1)),
+	}
+end
+
+-- One line: "Tap: up 3.0 studs (0.59 bodies) · top 0.38 s · back down 0.77 s, 2.9 studs out". A shot that never
+-- rises: "Tap: no rise (leaves level / down) · floor 0.41 s, 22.0 studs out".
+function BallPhysicsEditorModel.factsText(label: string, f: TouchFacts): string
+	if not (f.apex > 1e-6) then
+		local floor = if f.floorTime and f.floorDistance
+			then string.format(" · floor %.2f s, %.1f studs out", f.floorTime, f.floorDistance)
+			else ""
+		return `{label}: no rise (leaves level / down){floor}`
+	end
+	local tail = if f.hang and f.distance
+		then string.format(" · back down %.2f s, %.1f studs out", f.hang, f.distance)
+		else ""
+	return string.format(
+		"%s: up %.1f studs (%.2f bodies) · top %.2f s%s",
+		label,
+		f.apex,
+		f.bodies,
+		f.apexTime,
+		tail
+	)
+end
+
+function BallPhysicsEditorModel.chargeText(lines: ChargeLines): string
+	return BallPhysicsEditorModel.factsText("Tap", lines.tap)
+		.. "\n"
+		.. BallPhysicsEditorModel.factsText("Full", lines.full)
+end
+
+-- "The ball (every touch)": the global speed and the effective gravity each touch flies with (Ball.Gravity x the
+-- touch's GravityScale x TimeScale^2, BallSim.feelFor), so the per-touch difference is visible while T-155 is on hold.
+-- `mode` is marked with "<".
+function BallPhysicsEditorModel.ballText(mode: Mode, speedMultiplier: number): string
+	local parts: { string } = {}
+	for _, m in BallPhysicsEdit.MODES do
+		local g = BallSim.feelFor(m :: any)
+		table.insert(parts, string.format("%s %.1f%s", m, g, if m == mode then " <" else ""))
+	end
+	return `The ball (every touch): {BallPhysicsEditorModel.speedText(speedMultiplier)}\nGravity (studs/s²): {table.concat(
+		parts,
+		" · "
+	)}`
 end
 
 table.freeze(BallPhysicsEditorModel)
