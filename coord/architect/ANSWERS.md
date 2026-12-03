@@ -21,6 +21,17 @@
     rise (WaistRise 0.08: the head rises 0.08), or (c) tell us another look." Then wait for his choice. No knee give: he rejected that at 9:15 PM.
 - **T-059 is accepted** when A-158's rows, the seam reading and the owed sprint → settle row (claimed fac2bb6) pass.
 
+### A-160 — Q-115 (at `Bot.QuickCharging` 1 the default's `Bot.ChargedPeak` picks disappear; keep cpeak on the reach test or move it to visible intent?) — **keep ChargedPeak's gate as shipped; QuickCommit stays 0; one shared visible-intent helper only once A-151b gives a pre-take-off visible cue** (12:05 PM PST Dec 3, live check-in)
+- The two flags answer different questions. **QuickCommit** commits a blocker at the *set*, which costs the pin side a blocker whenever
+  it's wrong, so it needs visible intent (A-156 stands). **ChargedPeak** only changes *how* a blocker that is already late jumps, at the
+  take-off read, and measured as free (dig −0.6 n.s.). Reachability from visible positions is visible state, so it doesn't break
+  PERFECT BOTS. It fixes the human's early-middle report, so keep it.
+- **Record it:** a Config comment on both flags saying they use different tests, and why. `Bot.QuickCharging` stays 0.
+- **Later (B, A-151b):** when a visible early-approach cue exists, put both behind `BotBrain.quickIntent`, re-measure, and keep cpeak's
+  scene block as the acceptance row.
+- A-156 measurement (cce0eb5) accepted as run: 0 quick commits in 25 548 set contacts. The default game has no charging hitter at the set,
+  so QuickCommit has nothing to fire on yet. No flip.
+
 ### A-159 — Q-114 (A-133: the T-097 gate fails again on 6e8d3d97 — board 1 dig −6.9; it pre-dives 2.1× as often and posts no block-cover claim) — **one last slice: both fixes (cover claim + pre-dive only at the take-off commit), one gate run; if it still fails, close T-097 part 2 with board 0 as the design** (10:57 AM PST Dec 3, live check-in)
 - The two causes you found are real design gaps on board 1: it has no cover / tip claim, and it pre-dives on a read before the hitter
   visibly takes off. Board 0 already does both right. Fix them on the board, behind `Bot.IntentBoard`, with board 0 `--same` IDENTICAL.
