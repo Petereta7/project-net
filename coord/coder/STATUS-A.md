@@ -4505,7 +4505,7 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   SpikeAction 0.09 / 0.10 / 0.123 (T-077) → 0.048 / 0.065 / 0.082 (live ≈ +0.05). Tuck: none → contact + 0.07, held to + 0.27. The pose
   still starts on the release / take-off frame (no one-shot delays it).
 
-### A-157 — DONE (Coder A): SpikeFit's tap touchdown row restated against the live flight hold (test only)
+### A-157 — DONE: SpikeFit's tap touchdown row restated against the live flight hold (test only) (Coder A)
 - **Row (`tests/SpikeFit.spec`, replaces the T-078 "lands with knees ≥ 150" row):** `sample` takes the `@hold` pose; the new row feeds it
   the live falling hold as BodyAnimator draws it: `PoseMath.flightPose(FlightRise / Airborne / FlightFall, vyAfter(0, t), Flight.FullVy)` per
   frame, plus `PoseMath.flightDrift` on the whole output (t since take-off = airTime(h) / 2 + t; the knees' HingeRate flex is in). Tap
@@ -4517,3 +4517,8 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   the row reads the live hold; with that hold, check 2 would also fail (10.6° / 13.1° off the live hold's knees).
 - No FlightFall / landing / src change; hash unchanged.
 - **Checks:** `lune run tools/check_all` PASS (all 6; affected 17 of 247 specs, 2632 tests = 199 run + 2433 cached).
+
+### A-157 heading fix — FIXED: the A-157 heading in a0f7dd62 failed the STATUS lint (`(Coder A)` mid-line, not at the end) (Coder A)
+- `CoordFiles.spec` "STATUS-<lane>.md files pass the lint" failed on main since a0f7dd62 (A-157's check_all ran the affected set only, and the
+  lint row was cached); found by the next full run. Heading reworded so it ends with `(Coder A)`; no other change.
+- **Checks:** `lune run tests/run CoordFiles` PASS.
