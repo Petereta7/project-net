@@ -719,3 +719,7 @@ No server physics, no touches, no score. That is about one more unit. I continue
   the sideways miss, and the take-off read's contact time for a long-hang running hitter. `Bot.QuickCharging` 1 (only a visibly
   charging hitter counts) is built but has no arm yet. It fires in no scene, because the scenes give the hitter its pre-charge after
   the defence's set plan.
+- **Update (same day, after the rebase onto T-155):** the numbers above are on the old ball (be2d6d5b). On the T-155 ball the scenes
+  changed: flag 1 gains no block touch and loses three (mid0.5 M, mid0.9 Q, decoy0.7 M; STATUS-B "A-151 fix"). **Revised proposal:**
+  don't flip yet. Next B unit: re-run the phase standard for `Bot.QuickCommit` 1 vs 2d036c6d (after R-184's bot re-baseline, if
+  that comes first) and flip only if it still pays. The sideways read stays the real limit on early middle hits.

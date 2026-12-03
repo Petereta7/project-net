@@ -2394,3 +2394,22 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (447 s; 2589 tests; fingerprint 6b91b7e5eb55). First run failed
   BotHitboxReads (direct `Config.Spike.Hand*` reads in the new code), fixed with Tune.get.
 - **Studio:** owed (lane A), after the flip: re-run the live mid0.3 / mid0.5 scenes with `Bot.QuickCommit` 1 via Tune.
+
+### R-185 FIXED — A-151 rows re-stated on the T-155 ball, OldBall pins dropped (main red from d81efdb) (Coder B)
+- **What happened:** my push rebased onto T-155 (8c07610, the one-ball model, default hash **2d036c6d**). I pushed before re-running the
+  checks, which breaks PROTOCOL step 5. On the new ball, 4 of the 5 QuickCommit rows failed, so main went red. That is my fault.
+- **The new ball changes the scene results (60 fps, seed 14800, flag 0 → flag 1):** mid0.3 M dig → dig; mid0.5 M **Block → dig**;
+  mid0.7 M landed → dig; mid0.9 Q **Block → landed**; decoy0.3 M **Block → dig** (the decoy pulls the middle blocker); decoy0.7 M
+  **Block → landed**. The committed box is still charged from the set and above the ball at the crossing in every mid scene, but it
+  misses along the net. **On this ball, flag 1 gains no block touch in any scene and loses three.**
+- **Rows now (QuickCommit.spec, 4):** flag 0 commits nobody. In mid0.3 / 0.5 / 0.7 M and mid0.9 Q the committed blocker charges ≤ 0.05 s
+  after the set, is in the air at the contact, with box top ≥ ball at the crossing. Mutation → no commit. Trade-off decoy0.3: the
+  committed blocker jumps before the pin's take-off and the pin's block touch is lost. Gates: a lead past the read (the `quick` scene,
+  read at 0.93 s) and QuickNetDist 1 → no commit. The driver `chargeAt` mutation still fails the charge row.
+- **The phase standard in d81efdb (−3.9 side-out, +2.2 dig) was measured on the old ball (be2d6d5b) and is stale.** It must be re-run
+  against 2d036c6d before any flip. Flag 0 is a no-op by construction (quickCommitOn false → no call; `chargeAt` nil → the old charge
+  start), so the default stays 2d036c6d. The `--same` check ran only against be2d6d5b. Q-108 is updated.
+- **A's R-185 pin (a192a8a)** landed first and named the four old rows. This commit re-states them on the new ball, which is R-185's
+  second half, so the OldBall pins are dropped.
+- **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (on top of a192a8a, 86 s; affected 18 of 245; fingerprint 9c50c8ad55a7).
+- **Studio:** none until a flip.
