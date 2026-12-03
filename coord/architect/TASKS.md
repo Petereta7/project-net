@@ -60,6 +60,7 @@
 > **4:15 PM PST Dec 1 (scheduled review):** reviewed f965b19..5e75ee5 (A e55107f T-139 step 2 (a) + 3 Studio, B 1c53758 T-139 suspect 9 bench, A 79e278a R-179). **CI green on 79e278a** (contains all). **R-179 CLOSED** + archived → **T-145 ACCEPTED**. **T-139 part 1 steps 1 / 2 (a) / 3 / 4 accepted**: 0 client frames > 33 ms in Studio; only (b)–(d) Studio runs left. B suspect 9 accepted (no change). No new R; BallRenderer spot-check (freeze-hold exits, Freeze event vs clock order) clean. **A:** T-144 step 3 session 2 (claimed): T-139 (b)–(d) + quote TouchService.record p99 → R-175 rally start → T-143 slice 2 rows → R-176 native on / off. **B / C:** unchanged (B waits on C's T-140 / T-141).
 > **5:10 PM PST Dec 1 (scheduled review) — CURRENT ORDER:** reviewed 5e75ee5..f7a1c8d (A 049b5df T-139 step 2 (b)–(d) Studio, A 2ab44e2 R-175 Studio row, B Q-095 + HUMAN.md note, claims; no src / tests change → CI still green on 79e278a). **T-139 ACCEPTED** + archived (0 client frames > 33 ms from our code; the 3 stalls are Studio-process). **R-175 CLOSED** + archived (0 untrusted / 0 fallbacks over 25 placements at lag 0 / 0.1). **New:** **R-180** minor (short placements < 14 studs still leak `implausible` drops: classify by the nearer spot), **R-181** minor (debug `setscore` during a pending serve: refuse). **A-140** (Q-095): **B takes T-140 + T-141** from C's WIP (claim 4:50 stands) + C's set / spike radius question answered: Set / Spike grow by the radius increase over `Ball.TouchRefDiameter` 1.5 (T-141 correction). **A:** T-143 Studio rows (claimed) → R-176 native on / off → R-168 foot-fault row → R-038 dig row → R-180 / T-140 / T-141 Studio rows when they land. **B:** T-140 + T-141 (one unit, new default hash, phase standard) → R-176 re-bench → A-131 / A-133 re-runs → R-077 items 2 / 4 → R-181. **C (when the human restarts it):** first `git stash` the old T-140 / T-141 WIP (B owns it now; don't commit it, don't push your old Q-089) → **R-180** → next lane-C item. If C is still down when B finishes T-140 / T-141, B takes R-180.
 > **10:10 PM PST Dec 2 (scheduled review):** reviewed 6fd198e..1d6c66e (A 91b8156 T-152 check 1 re-run, C 3bc0aaf A-146 hand-back + T-151 report, C 1d6c66e claim; coord only, no src / tests change → CI still green on a185128). **T-152 ACCEPTED:** the open place is test spike (PlaceId 88471203703459, GameId 10779935430), SyncStamp = HEAD code, checks 2–4 stand → "Studio clean" told to the human (HUMAN.md). No new R; CharacterController spot-check clean. **A:** the parked R-182 + R-181 Studio rows (one Play session) → T-148 step 4 → T-154. **B:** **A-146 is back with B** (C 3bc0aaf: the flip is play-exact, new default would be **f5e72408**, but 7 bot specs go red; fix the 2 real parity breaks first — DecisionReplay record 9 `odds.1.p` and SeamAudit `strip` on the new read path — then re-pin BotDriver 1319 / TapeRead 165 / SetByTempo 925 / Crn 181 / FirstBallAudit 105 with a flag-1 reason each) → T-147. **C:** T-153 (claimed 1d6c66e).
+> **10:12 PM PST Dec 2 (live):** Order as in the 10:10 line; **A** adds T-156 after T-154. **Human asked for ball-physics research → `docs/research/BALL_PHYSICS.md`** (networking stays; feel model = one ball, power = launch speed, spin for dives; tap-set clip measured). New **T-155** (HOLD for the human's Q1–Q3), **T-156** (A, editor readouts), **T-157** (A, low priority, UseFixedSimulation probe).
 > **10:09 PM PST Dec 2 (live, human clip):** T-153 gets the clip's reference (light pass ≈ 6 studs, full ≫ screen top). **New T-154 (A):** the floor shadow grows + fades as the ball rises (ours shrinks today).
 > **10:04 PM PST Dec 2 (live, human):** **New T-153 (C after the A-146 flip):** receive power scales the pass height too (apex = ArcHeight × lerp(0.4, 1, charge)), full charge unchanged.
 > **9:57 PM PST Dec 2 (live):** **T-152 result (A 6fd198e):** sync current (stamp + 3 modules byte-equal), no unexpected instances, clone clean — but the open **ProjectNET.rbxl reports PlaceId 0** (not linked to test spike 88471203703459). Told the human to close it and open **File → Open from Roblox → test spike**, then let Rojo sync. **A:** when the window shows test spike (PlaceId 88471203703459), re-run check 1 only, write "Studio clean", then the parked rows (R-182 + R-181, T-148 step 4). Never publish.
@@ -1625,6 +1626,52 @@
   lock; part 2: bot setter sets the called tempo to the called spot within 0.5 studs, fallback rule, team-private. Studio (A): hold C, the
   wheel, each third, a bot setter delivers Quick / Medium / High to you while you move along the net.
 
+### T-157 — UseFixedSimulation probe before Roblox makes it the default (Architect research, 10:12 PM PST Dec 2)
+- **Status:** OPEN — **lane A, low priority** (after T-156; Studio)
+- **Why:** Roblox is rolling out `Workspace.UseFixedSimulation`. It moves Humanoid, animation and ControllerManager updates to a
+  fixed 60 Hz. It is opt-in now, becomes opt-out later (no date) and then always on. Forum reports: an FPS drop, Motor6D writes in
+  `BindToSimulation` erroring, choppy animation on high-refresh screens. Our ball is analytic and doesn't care. Our pose /
+  Motor6D code (BodyAnimator, the CharacterController jump float) might.
+- **Do:**
+  - In a **scratch copy** of the test place (File → Save As a local `.rbxl`; never publish), set `UseFixedSimulation = Enabled`.
+  - Run the PerfProbe scene (Bots6, 1 min) and a pose check: idle, run, jump float, set, spike, dive.
+  - Report in STATUS-A: anything broken or visibly different, and client ms vs the off run.
+- **No code change** unless something breaks. If something does, write it up as a Q with a proposed fix.
+
+### T-156 — Ball Physics editor: show what each touch does in heights and seconds (Architect research, 10:12 PM PST Dec 2)
+- **Status:** OPEN — **lane A** (offline model + rows first; Studio captures after T-154)
+- **Why:** research brief §4: designers think in **apex height and hang time**, not speeds and gravity. The human said the ball
+  physics "needs to be more clear".
+- **Do (readouts only, no behaviour change; sim hash unchanged):**
+  - Every touch panel (Receive, Set, Spike, Serve) shows two lines: **Tap** (charge 0) and **Full** (charge 1), at the panel's
+    current look. Each line gives:
+    - apex above contact, in studs **and** body heights (`Config.CharacterHeight`);
+    - time to apex;
+    - hang time back to contact height;
+    - horizontal distance at contact height.
+  - Compute these from the same `TouchMath` / `Trajectory` builders the game uses (pure function in `BallPhysicsEditorModel`).
+  - The Ball section is headed "The ball (every touch)". It shows the effective gravity (`Ball.Gravity × TimeScale²` × the
+    touch's GravityScale while T-155 is on hold, so the per-touch difference is **visible**) and the global speed.
+- **Rows:**
+  - the Set tap line reads 3.0 studs / ≈ 0.6 bodies at TimeScale 0.7 (today's values);
+  - full > tap on every touch;
+  - changing global speed changes the times, not the heights;
+  - one mutation (readout from the wrong charge).
+- **Studio (A):** one capture per touch panel (t156-*), sent to the human.
+
+### T-155 — One ball: one gravity and drag for every touch; power = launch speed; spin for dives (Architect research, 10:12 PM PST Dec 2)
+- **Status:** **ON HOLD** until the human answers Q1–Q3 in `docs/research/BALL_PHYSICS.md` §6. Lane C after T-153 once released.
+- **Read first:** `docs/research/BALL_PHYSICS.md` (sections 1, 2, 5 and 7) and the clip frames in `docs/research/clips/`.
+- **Shape (final numbers come from the human's answers):**
+  - `BallFeel.*.GravityScale` → `BallFeel.*.Spin` (extra g, default 0). Spike, Serve and Block keep their dive as
+    Spin = old GravityScale − 1. Set, Receive, Dig, Feint and Toss go to 0.
+  - One `Ball.Drag`. Per-touch drag stays only if the rows show spikes need it.
+  - Receive = fixed elevation from the pitch table + yaw toward the target + speed from charge (T-153's result as a special case).
+  - Tap and full calibrated to the clip (Q2 global speed, Q3 tap ≈ 1.3 body heights).
+  - Everything stays closed-form (`Trajectory` linear drag + constant acceleration), so landing prediction, lag comp and the bot
+    planners keep working.
+- **Rows / sim:** new default hash; B re-runs the phase standard; A takes editor captures (tap vs full per touch).
+
 ### T-154 — The ball's floor shadow grows and fades as the ball rises (human reference clip 10:08 PM PST Dec 2)
 - **Status:** OPEN — **lane A** (client visual, small; after the parked Studio rows).
 - **Seen in the clip:** under a high ball there is a **large, faint** circle on the floor; as the ball comes down it shrinks to a **small, dark** spot
@@ -1635,7 +1682,8 @@
   nothing copied. Rows: `BallSim.shadow` monotone (bigger + fainter with height) + mutation; Studio capture at contact / mid / apex for the human.
 
 ### T-153 — A light receive goes lower as well as shorter: receive power sets height and distance (human 10:03 PM PST Dec 2)
-- **Status:** OPEN — **lane C, right after the A-146 flip** (TouchMath receive builder + Config; B re-checks bots after).
+- **Status:** OPEN — **lane C, NOW** (10:12 PM Dec 2: the A-146 flip went back to B; don't wait for it). TouchMath receive builder + Config; B re-checks bots after.
+- **Fits the research brief** (`docs/research/BALL_PHYSICS.md` §7): with no drag, apex and distance × lerp(0.4, 1, charge) equal one launch angle with speed × √(lerp(0.4, 1, charge)), so T-155 can later re-express this as "speed from charge" without changing your rows' shape.
 - **Human:** "when doing a light receive the ball still reaches the same parabolic height as if I was doing a full power receive — power dictates
   distance and height."
 - **Today:** `Receive.ArcHeight` 16 (apex above the contact) is fixed; charge only scales distance (`DistanceAtZeroCharge` 0.4 → 1 at full).

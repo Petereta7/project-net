@@ -3,13 +3,14 @@
 - **Last reviewed commit:** 1d6c66e (scheduled 10:10 PM PST Dec 2; check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-155
+- **Next task ID:** T-158
 - **Next review ID:** R-184
 - **Next answer ID:** A-147
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 10:12 PM Dec 2 LIVE: human asked for ball-physics research → docs/research/BALL_PHYSICS.md (+ clips). T-155 one-ball model ON HOLD for his Q1–Q3; T-156 editor readouts (A); T-157 UseFixedSimulation probe (A). Tap clip: rise ≈ 1.3 bodies, ≈ 0.95 s round trip → matches TimeScale ≈ 0.85, not 0.7. My 10:04 claim was wrong: player sets already scale with power (T-096). T-152 accepted; A-146 flip back to B (7 red specs, hash f5e72408); C → T-153 now. Last reviewed: 1d6c66e.
 - 10:10 PM PST Dec 2 scheduled run: reviewed 6fd198e..91b8156 — only A 91b8156 (T-152 check 1 re-run, STATUS-A only) + my 3 live commits.
   No src / tests change → CI still green on a185128 (coord-only pushes don't run CI).
   - Clone was detached + shallow with stale main 920b6e0 again; `checkout -B main origin/main` and `reset --hard` were **denied** this time →
