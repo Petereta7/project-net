@@ -96,7 +96,9 @@ local ownTossRefused = false
 type Pose = PoseMath.Pose
 -- add: applied on top of the result (Transform x add), e.g. sprint lean. rootPre (T-109 part 2): the Root joint's
 -- Transform is pre-multiplied by it (the whole-body block lean, leanRootPre), after every other layer.
-type Layer = { pose: Pose, w: number, add: Pose?, rootPre: CFrame? }
+-- A-154: `legW` (optional) = the weight of Root and the legs when it differs from the upper body's `w`
+-- (PoseMath.jointWeight); nil = every joint at `w`.
+type Layer = { pose: Pose, w: number, legW: number?, add: Pose?, rootPre: CFrame? }
 type OneShotDef = {
 	Duration: number,
 	Easing: string?,
@@ -229,9 +231,11 @@ local isStudio = RunService:IsStudio()
 local editorPose: string? = nil
 
 local function lerpLayer(a: Layer, b: Layer, k: number, memo: PoseMath.LerpMemo): Layer
-	local pa = if a.w <= 0 then b.pose else a.pose
-	local pb = if b.w <= 0 then a.pose else b.pose
-	return { pose = PoseMath.lerpPoseMemo(memo, pa, pb, k), w = a.w + (b.w - a.w) * k }
+	local pa = if math.max(a.w, a.legW or 0) <= 0 then b.pose else a.pose
+	local pb = if math.max(b.w, b.legW or 0) <= 0 then a.pose else b.pose
+	-- A-154: a leg weight blends from / to the other layer's (its plain `w` when it has none), so no leg pops
+	local legW = if a.legW or b.legW then (a.legW or a.w) + ((b.legW or b.w) - (a.legW or a.w)) * k else nil
+	return { pose = PoseMath.lerpPoseMemo(memo, pa, pb, k), w = a.w + (b.w - a.w) * k, legW = legW }
 end
 
 local function findJoints(character: Model): { [string]: any }
@@ -659,7 +663,7 @@ local function holdTarget(
 			roll = rootJ.roll,
 			offset = (rootJ.offset or Vector3.zero) + Vector3.yAxis * diveLift(st, isLocal),
 		}
-		return "Dive", { pose = pose, w = layer.w }, false
+		return "Dive", { pose = pose, w = layer.w, legW = layer.legW }, false
 	elseif netPose == "Recharge" and not airborne then
 		return "Recharge", { pose = rechargePose(st, now), w = 1 }, false
 	elseif netPose == "Block" then
@@ -687,11 +691,13 @@ local function holdTarget(
 			{ pose = PoseMath.flightPose(FLIGHT, vy, Tune.get("Anim.Flight.FullVy")), w = 1 },
 			false
 	elseif ballLive and speed < ANIM.ReadyMaxSpeed then
+		-- A-154 (Q-109): the Ready look fades with speed on the upper body only; Root and the legs stay at 1, so the
+		-- shuffle's planted-foot lock (on whenever the hold moves) reaches the legs whole (it slid 0.3-1.6 studs at w).
 		local w = 1 - speed / ANIM.ReadyMaxSpeed
 		if TouchMath.blockInNetRange(st.source:rootCFrame().Position) then
-			return "BlockReady", { pose = POSES.BlockReady, w = w }, false -- §10.6 ready at the net
+			return "BlockReady", { pose = POSES.BlockReady, w = w, legW = 1 }, false -- §10.6 ready at the net
 		end
-		return "Ready", { pose = POSES.Ready, w = w }, false
+		return "Ready", { pose = POSES.Ready, w = w, legW = 1 }, false
 	elseif speed < Tune.get("Anim.IdleMaxSpeed") then
 		return "Idle", IDLE, false -- T-059: neutral standing pose + the idle breath
 	end
@@ -764,10 +770,21 @@ function sampleOneShot(shot: OneShot, hold: Layer, now: number): Layer?
 		poseKeys[i] = { t = keys[i].t, pose = pose }
 	end
 	local w = layers[#layers].w
+	-- A-154: a key layer with a leg weight (@hold / @from on a Ready hold) blends it like `w`
+	local hasLeg = false
+	for _, layer in layers do
+		hasLeg = hasLeg or layer.legW ~= nil
+	end
+	local last = layers[#layers]
+	local legW = if hasLeg then last.legW or last.w else nil
 	for i = 2, #keys do
 		if t < keys[i].t then
 			local u = PoseMath.ease(def.Easing, (t - keys[i - 1].t) / (keys[i].t - keys[i - 1].t))
-			w = layers[i - 1].w + (layers[i].w - layers[i - 1].w) * u
+			local a, b = layers[i - 1], layers[i]
+			w = a.w + (b.w - a.w) * u
+			if hasLeg then
+				legW = (a.legW or a.w) + ((b.legW or b.w) - (a.legW or a.w)) * u
+			end
 			break
 		end
 	end
@@ -782,7 +799,7 @@ function sampleOneShot(shot: OneShot, hold: Layer, now: number): Layer?
 			def.Slerp,
 			fastSpeeds(def)
 		)
-	return { pose = pose, w = w }
+	return { pose = pose, w = w, legW = legW }
 end
 
 -- T-109 part 2: the whole-body block lean on the Root joint (TouchMath.blockLeanRootPre: a roll about the facing axis,
@@ -823,7 +840,8 @@ local function writeJoints(st: CharState, layer: Layer, trace: { [string]: strin
 		end
 		local addJ = if layer.add then layer.add[name] else nil
 		local preJ = if name == "Root" then layer.rootPre else nil
-		if layer.w <= 0 and not addJ and not preJ then
+		local jw = PoseMath.jointWeight(name, layer.w, layer.legW) -- A-154
+		if jw <= 0 and not addJ and not preJ then
 			if written then
 				if mode == "identity" then
 					joint.Transform = CFrame.identity
@@ -833,8 +851,8 @@ local function writeJoints(st: CharState, layer: Layer, trace: { [string]: strin
 			st.animBase[name] = nil
 			continue
 		end
-		local final = if layer.w > 0
-			then base:Lerp(PoseMath.toCFrame(name, layer.pose[name] or EMPTY), math.clamp(layer.w, 0, 1))
+		local final = if jw > 0
+			then base:Lerp(PoseMath.toCFrame(name, layer.pose[name] or EMPTY), math.clamp(jw, 0, 1))
 			else base
 		if addJ then
 			final *= PoseMath.toCFrame(name, addJ)
@@ -874,7 +892,9 @@ local function shuffleLegs(
 	st.shuffleW = if airborne or not GROUNDED_HOLDS[holdBase]
 		then 0
 		else PoseMath.settle(st.shuffleW, target, dt, Tune.get("Anim.Shuffle.SettleTime"))
-	st.shufflePhase = PoseMath.shufflePhase(st.shufflePhase, speed, dt, params.CycleLength)
+	-- A-154: below FadeSpeed the foot machine runs at speed / weight, so the drawn planted foot keeps its floor point
+	local drive = PoseMath.shuffleDrive(speed, st.shuffleW, Tune.get("Anim.Shuffle.FadeSpeed"))
+	st.shufflePhase = PoseMath.shufflePhase(st.shufflePhase, speed * drive, dt, params.CycleLength)
 	local rootCF = st.source:rootCFrame()
 	if speed > 0.1 then
 		local v = rootCF:VectorToObjectSpace(velocity)
@@ -891,7 +911,7 @@ local function shuffleLegs(
 		st.shuffleFeet = nil
 		return hold
 	end
-	local move = rootCF:VectorToObjectSpace(Vector3.new(velocity.X, 0, velocity.Z) * dt)
+	local move = rootCF:VectorToObjectSpace(Vector3.new(velocity.X, 0, velocity.Z) * (dt * drive))
 	local width = PoseMath.footSpacing(hold.pose, HIP_HALF_WIDTH, st.thigh, st.shin)
 	st.shuffleFeet = PoseMath.shuffleFeetStep(
 		st.shuffleFeet,
@@ -924,7 +944,7 @@ local function shuffleLegs(
 		st.shin,
 		params
 	)
-	return { pose = PoseMath.addRaw(hold.pose, delta), w = hold.w }
+	return { pose = PoseMath.addRaw(hold.pose, delta), w = hold.w, legW = hold.legW }
 end
 
 -- T-059: the idle breath layer on a grounded hold (full on Idle, half on Ready / Stance / BlockReady / SetReady).
@@ -957,7 +977,7 @@ local function idleBreath(
 		ArmFlare = Tune.get("Anim.IdleBreath.ArmFlare"),
 		ArmLead = Tune.get("Anim.IdleBreath.ArmLead"),
 	})
-	return { pose = PoseMath.addRaw(hold.pose, delta), w = hold.w }
+	return { pose = PoseMath.addRaw(hold.pose, delta), w = hold.w, legW = hold.legW }
 end
 
 local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: number, ballPos: Vector3?)
@@ -1106,12 +1126,18 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 	if shot then
 		-- T-046 pass 2: a one-shot blends back into the hold as it will be written (feet planted), so the ankles don't
 		-- pop when a non-planting shot (Receive / Set) ends on a grounded hold.
-		local holdOut = if footPlant then { pose = PoseMath.footPlant(hold.pose), w = hold.w } else hold
+		local holdOut = if footPlant
+			then { pose = PoseMath.footPlant(hold.pose), w = hold.w, legW = hold.legW }
+			else hold
 		local sampled = sampleOneShot(shot, holdOut, now)
 		if sampled then
 			-- R-019: Takeoff with a spike charge / block running: legs and Root from the shot, upper body from the hold.
 			if PoseMath.yieldsUpperBody(shot.def.UpperBodyYieldsTo, holdBase) then
-				sampled = { pose = PoseMath.maskUpperBody(sampled.pose, holdOut.pose), w = sampled.w }
+				sampled = {
+					pose = PoseMath.maskUpperBody(sampled.pose, holdOut.pose),
+					w = sampled.w,
+					legW = sampled.legW,
+				}
 			end
 			out = sampled
 			footPlant = not airborne and shot.def.FootPlant == true
@@ -1125,7 +1151,7 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 	if add then
 		local delta = sampleOneShot(add, hold, now)
 		if delta then
-			out = { pose = PoseMath.addRaw(out.pose, delta.pose), w = out.w }
+			out = { pose = PoseMath.addRaw(out.pose, delta.pose), w = out.w, legW = out.legW }
 		else
 			st.additive = nil
 		end
@@ -1233,7 +1259,7 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 		)
 	local lean = if sprintW > 0 then PoseMath.scale(POSES.Sprint, sprintW) else nil
 
-	st.output = { pose = if drift then PoseMath.add(pose, drift, -1) else pose, w = out.w }
+	st.output = { pose = if drift then PoseMath.add(pose, drift, -1) else pose, w = out.w, legW = out.legW }
 	-- R-024 (Studio only): character attribute "NetAnimTrace" = true publishes, every frame, "NetAnimTraceLine" =
 	-- hold name, hold weight, written weight, one-shot, and the write mode of each leg joint (a = Animator base,
 	-- k = kept Animator base, i = identity base) so a harness can log the hand-off after a dive frame by frame.
@@ -1251,7 +1277,11 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 			st.source:getAttribute("NetPose"),
 			airborne
 		)
-	writeJoints(st, { pose = pose, w = out.w, add = lean, rootPre = leanRootPre(st, leanSide) }, trace)
+	writeJoints(
+		st,
+		{ pose = pose, w = out.w, legW = out.legW, add = lean, rootPre = leanRootPre(st, leanSide) },
+		trace
+	)
 	if trace then
 		local parts = {}
 		for _, joint in LEG_JOINTS do

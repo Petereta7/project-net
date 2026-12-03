@@ -291,7 +291,8 @@ local function shuffleLegs(ch: Char, hold: Layer, holdBase: string, seg: Segment
 	ch.shuffleW = if seg.airborne or not GROUNDED[holdBase]
 		then 0
 		else PoseMath.settle(ch.shuffleW, target, dt, Tune.get("Anim.Shuffle.SettleTime"))
-	ch.shufflePhase = PoseMath.shufflePhase(ch.shufflePhase, seg.speed, dt, params.CycleLength)
+	local drive = PoseMath.shuffleDrive(seg.speed, ch.shuffleW, Tune.get("Anim.Shuffle.FadeSpeed")) -- A-154, as BodyAnimator
+	ch.shufflePhase = PoseMath.shufflePhase(ch.shufflePhase, seg.speed * drive, dt, params.CycleLength)
 	if ch.shuffleW <= 0 then
 		ch.shuffleFeet = nil
 		return hold
@@ -302,8 +303,8 @@ local function shuffleLegs(ch: Char, hold: Layer, holdBase: string, seg: Segment
 		ch.shufflePhase,
 		0.8,
 		0.6,
-		seg.speed * dt * 0.8,
-		seg.speed * dt * 0.6,
+		seg.speed * dt * drive * 0.8,
+		seg.speed * dt * drive * 0.6,
 		0.002,
 		width,
 		params,

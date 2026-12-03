@@ -1248,6 +1248,135 @@ return function(test)
 		end
 	)
 
+	-- A-154 (Q-109): a Ready / BlockReady walk as BodyAnimator writes it. From standing, at `speed` studs/s in ground
+	-- direction (fwd, right), 60 fps: the shuffle weight settles as shuffleLegs settles it, the foot machine runs at
+	-- PoseMath.shuffleDrive x the body's travel, and the written pose is each joint lerped from the identity base by
+	-- PoseMath.jointWeight(name, hold w, legW) with the hold's w = 1 - speed / Anim.ReadyMaxSpeed. Mutations:
+	-- `opts.noLegW` = the pre-A-154 write (every joint at the hold w), `opts.noDrive` = the foot machine at the body's speed.
+	local function runReadyWalk(
+		holdName: string,
+		fwd: number,
+		right: number,
+		speed: number,
+		frames: number,
+		opts: {
+			noLegW: boolean?,
+			noDrive: boolean?,
+			leg: { thigh: number, shin: number }?,
+		}?
+	)
+		local o = opts or {}
+		local thigh, shin = if o.leg then o.leg.thigh else THIGH, if o.leg then o.leg.shin else SHIN
+		local hold = PoseMath.expand(Config.Anim.Poses[holdName])
+		local holdW = 1 - speed / Config.Anim.ReadyMaxSpeed
+		local legW = if o.noLegW then nil else 1
+		local width = PoseMath.footSpacing(hold, 0.5, thigh, shin)
+		local feet, phase, body, sw = nil, 0, Vector3.zero, 0
+		local out = {}
+		for _ = 1, frames do
+			local dt = 1 / 60
+			sw = PoseMath.settle(sw, PoseMath.shuffleWeight(speed, SHUFFLE.FadeSpeed), dt, SHUFFLE.SettleTime)
+			local drive = if o.noDrive then 1 else PoseMath.shuffleDrive(speed, sw, SHUFFLE.FadeSpeed)
+			local step = speed * dt
+			phase = PoseMath.shufflePhase(phase, speed * drive, dt, SHUFFLE.CycleLength)
+			body += Vector3.new(right * step, 0, -fwd * step)
+			feet = PoseMath.shuffleFeetStep(
+				feet,
+				phase,
+				fwd,
+				right,
+				fwd * step * drive,
+				right * step * drive,
+				0,
+				width,
+				SHUFFLE,
+				{ hold = hold, thigh = thigh, shin = shin, weight = sw }
+			)
+			local pose =
+				PoseMath.addRaw(hold, PoseMath.shuffle(hold, feet, phase, right, sw, thigh, shin, SHUFFLE))
+			local written = {}
+			for name, jp in pose do
+				written[name] = PoseMath.lerpJoint(nil, jp, PoseMath.jointWeight(name, holdW, legW))
+			end
+			table.insert(out, { body = body, feet = feet, pose = written, thigh = thigh, shin = shin })
+		end
+		return out
+	end
+	local READY_DIRS = {}
+	for a = 0, 7 do
+		table.insert(READY_DIRS, { math.cos(a * math.pi / 4), math.sin(a * math.pi / 4) })
+	end
+
+	test(
+		"A-154 Ready walk: planted slide <= 0.15 and no foot pop at 1.6 / 4.8 / 7.2 studs/s x 8 directions, hold weight applied",
+		function()
+			for _, rig in { "T062", "Classic" } do
+				local leg = RigFK.leg(rig :: any)
+				for _, holdName in { "Ready", "BlockReady" } do
+					for _, speed in { 1.6, 4.8, 7.2 } do
+						for _, dir in READY_DIRS do
+							local frames = runReadyWalk(holdName, dir[1], dir[2], speed, 360, { leg = leg })
+							local worst, jump = shuffleStats(frames)
+							local where = string.format(
+								"%s %s %.1f dir %.2f,%.2f",
+								rig,
+								holdName,
+								speed,
+								dir[1],
+								dir[2]
+							)
+							expect.truthy(worst <= 0.15, `{where}: slide {worst}`)
+							expect.truthy(jump <= 0.32, `{where}: one-frame foot move {jump}`)
+						end
+					end
+				end
+			end
+		end
+	)
+
+	test(
+		"A-154 Ready walk: mutations - legs at the hold w, or the foot machine at body speed -> slides again",
+		function()
+			local function worstOf(speed: number, opts: any): number
+				local worst = 0
+				for _, dir in READY_DIRS do
+					worst = math.max(
+						worst,
+						(shuffleStats(runReadyWalk("Ready", dir[1], dir[2], speed, 360, opts)))
+					)
+				end
+				return worst
+			end
+			-- the Studio row's 4.8 studs/s: Q-109 saw 0.26-1.63 live; the identity base gives ~0.58
+			local legs = worstOf(4.8, { noLegW = true })
+			expect.truthy(legs > 0.3, `legs at the hold w: slide {legs}`)
+			-- 1.6 studs/s, shuffle weight 0.53: the lock alone slides (1 - 0.53) x the 1.2-stud stance
+			local drive = worstOf(1.6, { noDrive = true })
+			expect.truthy(drive > 0.3, `foot machine at body speed: slide {drive}`)
+		end
+	)
+
+	test("A-154 shuffleDrive / jointWeight: values, cap, bit-identical at weight 1", function()
+		local fade = SHUFFLE.FadeSpeed
+		expect.equal(PoseMath.shuffleDrive(9.6, 1, fade), 1) -- the A-139 runs: unchanged
+		expect.equal(PoseMath.shuffleDrive(4.8, 0.5, fade), 1) -- a start-up ramp at / above fadeSpeed: as before
+		expect.equal(PoseMath.shuffleDrive(0, 0.4, fade), 1) -- stopped: no travel to scale
+		expect.equal(PoseMath.shuffleDrive(1.6, 0, fade), 1) -- layer off
+		-- steady below fadeSpeed (w = speed / fade): the machine runs at fadeSpeed
+		expect.near(PoseMath.shuffleDrive(1.5, 0.5, 3) * 1.5, 3, 1e-12)
+		expect.near(PoseMath.shuffleDrive(1.6, PoseMath.shuffleWeight(1.6, fade), fade) * 1.6, fade, 1e-12)
+		-- switching on (w near 0): capped at fadeSpeed's cadence, not 1 / w
+		expect.near(PoseMath.shuffleDrive(1.5, 0.05, 3), 2, 1e-12)
+		-- a transient above 1 / w never gives < 1
+		expect.equal(PoseMath.shuffleDrive(2.9, 0.99, 3), 1 / 0.99)
+		expect.equal(PoseMath.jointWeight("LeftKnee", 0.4, nil), 0.4)
+		expect.equal(PoseMath.jointWeight("Waist", 0.4, 1), 0.4)
+		expect.equal(PoseMath.jointWeight("RightShoulder", 0.4, 1), 0.4)
+		for _, name in { "Root", "LeftHip", "RightHip", "LeftKnee", "RightKnee", "LeftAnkle", "RightAnkle" } do
+			expect.equal(PoseMath.jointWeight(name, 0.4, 1), 1, name)
+		end
+	end)
+
 	-- T-139 step 2 (b) / (c): clampPose / clampJoint / add / lerpPoseMemo against verbatim copies of the pre-step-2 code
 	-- (tests/PoseRefT139), compared with `==` on every value, plus the new sharing rules.
 	local function samePose(a: any, b: any, where: string)

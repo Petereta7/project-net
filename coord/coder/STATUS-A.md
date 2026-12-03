@@ -4403,3 +4403,52 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   known `rbxassetid://203785492` ×3, Studio DataStore.
 - **Checks:** coord + one capture only, no src / tests change; not re-run (CI covers HEAD's code).
 - **Next for A:** A-151's live mid re-run after B's QuickCommit flip (A-153); Q-109 if the Architect sends it to lane A.
+
+### A-154 — DONE (Q-109 fix: Ready / BlockReady legs at weight 1, fade on the upper body only; + the foot machine runs at speed / weight below FadeSpeed) — Studio planted slide ≤ 0.045 (was 0.26–1.63) (Coder A)
+- **Claim** d4527e7. Client pose only (BodyAnimator, PoseMath, PoseBench mirror, PoseMath.spec): the sim hash doesn't change (no sim / bot file).
+- **Change 1 (A-154 option 1):** `Layer.legW` (optional): Ready / BlockReady return `legW = 1` and their speed-faded `w` stays on the upper
+  body (`PoseMath.jointWeight`: Root + hips / knees / ankles at legW, `PoseMath.UpperBody` at w). The shuffle is on whenever those holds move,
+  and at speed 0 w = 1 anyway, so this equals "legs at 1 while shuffleW > 0" with no step at its onset. To avoid leg pops, legW is carried
+  through every layer path: `lerpLayer` (hold switches, e.g. Ready → None at 8 studs/s blends legs 1 → 0 over BlendIn from the shuffled output),
+  `sampleOneShot` (@hold / @from keys interpolate legW like w), footPlant / maskUpperBody / additive / the Dive layer, `st.output`, `writeJoints`.
+- **Change 2 (needed for the 1.6 row; please confirm, it goes past option 1's wording):** the offline trace showed option 1 alone fixes
+  4.8 / 7.2 (0.001) but **not 1.6 (0.548)**. Below `Anim.Shuffle.FadeSpeed` (3) the shuffle weight (0.53 at 1.6) also scales the drawn feet
+  (`PoseMath.shuffle`: `pos × weight`), so a planted foot slides (1 − w) × its 1.2-stud stance. New `PoseMath.shuffleDrive(speed, w, fade)`:
+  shufflePhase and shuffleFeetStep get speed × drive and move × drive, with drive = min(1 / w, fade / speed) (≥ 1). In a steady walk below 3 studs/s
+  this keeps 3 studs/s's cadence and scales the stride by w, so the drawn planted foot stays put. It is capped at fade / speed, so the layer
+  switching on (w ≈ 0) doesn't spin the cycle. **Exactly 1 at w = 1 or speed ≥ FadeSpeed**, so every A-139 / R-020 run is bit-identical
+  (their rows pass unchanged). Look change: below 3 studs/s, more but smaller steps (0.75 cycles/s) instead of slow half-strides.
+- **Offline rows** (`tests/PoseMath.spec`, BodyAnimator's flow from standing: shuffleW settle, drive, written pose = identity base lerped by
+  jointWeight(name, 1 − speed / 8, legW)); worst over 8 directions, T062 and Classic:
+
+  | hold | speed | after | legs at hold w (mutation) | no drive (mutation) | before (both off) |
+  |---|---|---|---|---|---|
+  | Ready | 1.6 | **0.000** | 0.102 | 0.548 | 0.651 |
+  | Ready | 4.8 | **0.001** | 0.584 | 0.001 | 0.584 |
+  | Ready | 7.2 | **0.001** | 0.959 | 0.001 | 0.959 |
+  | BlockReady | 1.6 / 4.8 / 7.2 | **0.000** | 0.112 / 0.654 / 0.967 | 0.548 / 0.000 / 0.000 | 0.662 / 0.654 / 0.967 |
+
+  Rows: slide ≤ 0.15 and one-frame foot move ≤ 0.32 (worst 0.223 at 7.2) in all 96 runs; mutations legs-at-w @ 4.8 > 0.3 and no-drive @ 1.6 > 0.3;
+  shuffleDrive / jointWeight value table (1 at w = 1 / speed ≥ fade / stopped / off, steady → fade, cap 2 at w 0.05 / 1.5 studs/s).
+- **Studio row (A-154):** one Play Solo on test spike, T-145 routine (watchdog `ok` PID 29636, SyncStamp `d4527e79…-20261203T140744Z` synced, and
+  Studio's PoseMath carried `shuffleDrive`). Input lock ON for the session, OFF read back at the end. Ready held by a `BallDebugLaunch` ball
+  (v0 450 up, 11.4 s flight); character driven only by `Humanoid:Move` from RenderStep at Input + 1, AutoRotate off, facing +Z; hold read from
+  `NetAnimTraceLine`, planted from `NetShufflePlanted`, foot part XZ drift from each plant's first frame (first 0.6 s skipped). No Studio edits, nothing saved.
+
+  | run | measured speed | hold | worst planted slide L / R | Q-109 before |
+  |---|---|---|---|---|
+  | forward | 4.88 | Ready 181 / 181 | **0.034 / 0.008** | 1.63 / 1.52 |
+  | diag fwd-left | 4.85 | Ready 181 / 181 | **0.008 / 0.045** | 0.26–0.90 |
+  | diag fwd-right (first try, from the net plane) | 4.88 | BlockReady → Ready | 0.017 / 0.035 | — |
+  | back | 4.88 | Ready (+ None at the landing) | 0.030 / 0.028 | 0.49 / 0.26 |
+  | back, 1.6 studs/s | 1.62 | Ready 241 / 241 | **0.022 / 0.023** | 0.06–0.49 |
+
+  All ≤ 0.15. The first forward try didn't move (the HRP had just been turned in place, then Move worked on every later run), so it was re-run.
+  Capture: `coord/coder/captures/a154-ready-diag-4.8.jpg` (Ready walk diag at 4.8, from the default camera; small in frame).
+  Console: 0 errors / warnings from our code (the known `rbxassetid://203785492` ×3 and the Studio DataStore line only).
+- **Rule 2 / 4:** Ready / BlockReady at rest are unchanged (w = 1 = legW). The changed moments are the hold switches into / out of Ready while
+  moving, and one-shots over a moving Ready: legW blends on the same curve as w (lerpLayer / sampleOneShot), so the legs have no step. Upper body
+  as before. PoseBench mirrors the drive (no pinned digest).
+- **Checks:** `lune run tools/check_all` PASS (6 checks; 521 run + 2089 cached = 2610; affected 56 of 245).
+- **For B (A-154):** review the leg-mask change in a quiet slot. **For the Architect:** confirm change 2 (or I take it out and the 1.6 row
+  becomes ≤ 0.15 at ≥ 3 studs/s only).

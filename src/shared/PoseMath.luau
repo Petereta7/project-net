@@ -1193,6 +1193,19 @@ function PoseMath.shuffleWeight(speed: number, fadeSpeed: number): number
 	return math.clamp(speed / math.max(fadeSpeed, 1e-3), 0, 1)
 end
 
+-- A-154: how many times faster than the body the shuffle's foot machine (shufflePhase / shuffleFeetStep) runs, >= 1.
+-- PoseMath.shuffle draws the feet at `weight` x their offsets, so a planted foot moved back by the body's own travel
+-- would slide (1 - weight) x that travel below `fadeSpeed` (0.55 stud per stance at 1.6 studs/s). Fed speed / weight
+-- instead, the drawn planted foot moves exactly with the floor: a steady walk below fadeSpeed keeps fadeSpeed's cadence
+-- with a stride scaled by the weight. Capped at fadeSpeed / speed (never a faster cadence than at fadeSpeed), so a
+-- layer just switching on (weight near 0) doesn't spin the cycle; exactly 1 at weight 1 or at / above fadeSpeed.
+function PoseMath.shuffleDrive(speed: number, weight: number, fadeSpeed: number): number
+	if weight >= 1 or weight <= 0 or speed <= 0 then
+		return 1
+	end
+	return math.max(1, math.min(1 / weight, fadeSpeed / speed))
+end
+
 -- T-088: a practice bot's root is anchored and moved by CFrame (BotService), so its AssemblyLinearVelocity reads 0.
 -- The client observes it instead: the finite difference of the replicated root position, exponentially smoothed
 -- with time constant `tau` (s; frame-rate independent). `dt <= 0` keeps `prevVel`; no previous position, or a move
@@ -1880,6 +1893,16 @@ local upperBody: { [string]: boolean } = {
 	RightWrist = true,
 }
 PoseMath.UpperBody = table.freeze(upperBody)
+
+-- A-154: the weight a layer writes joint `name` at. A layer with a leg weight `legW` writes Root and the legs at it and
+-- the upper body (PoseMath.UpperBody) at `w`; without one, every joint at `w`. The Ready / BlockReady holds fade their
+-- look with speed on the upper body but keep the legs at 1, so the shuffle's planted-foot lock reaches the legs whole.
+function PoseMath.jointWeight(name: string, w: number, legW: number?): number
+	if legW == nil or PoseMath.UpperBody[name] then
+		return w
+	end
+	return legW
+end
 
 -- R-019: does a one-shot whose def has `yieldsTo` (hold name -> true) give its upper body to hold `holdName`?
 function PoseMath.yieldsUpperBody(yieldsTo: { [string]: boolean }?, holdName: string): boolean
