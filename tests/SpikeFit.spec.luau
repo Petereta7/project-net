@@ -8,6 +8,7 @@ local JumpMath = require("../src/shared/JumpMath")
 local PoseMath = require("../src/shared/PoseMath")
 local PoseMetrics = require("../src/shared/PoseMetrics")
 local TuneList = require("../src/shared/TuneList")
+local RigBalance = require("./RigBalance")
 local RigFK = require("./RigFK")
 local expect = require("./expect")
 
@@ -38,8 +39,9 @@ local function charged(c: number): PoseMath.Pose
 	return PoseMath.spikeChargePose(POSES.Airborne, POSES.SpikeCocked, c, SPIKE.Slerp)
 end
 
--- BodyAnimator.sampleOneShot for a spike pressed with `tLand` s of air left, the scrunch dial at `dial`.
-local function sample(tLand: number, dial: number, t: number): PoseMath.Pose
+-- BodyAnimator.sampleOneShot for a spike pressed with `tLand` s of air left, the scrunch dial at `dial`. `hold` = the
+-- "@hold" layer's pose at `t` (default the apex hang `Airborne`; A-157's row passes the live falling flight hold).
+local function sample(tLand: number, dial: number, t: number, hold: PoseMath.Pose?): PoseMath.Pose
 	local fitted, scale = fit(tLand)
 	local k = dial * scale
 	local keys: { PoseMath.Key } = {}
@@ -50,7 +52,7 @@ local function sample(tLand: number, dial: number, t: number): PoseMath.Pose
 	do
 		local pose = if key.pose == "@from"
 			then charged(1)
-			elseif key.pose == "@hold" then POSES.Airborne
+			elseif key.pose == "@hold" then hold or POSES.Airborne
 			else POSES[key.pose]
 		local scaled = SPIKE.Exaggerate[key.pose]
 		if scaled then
@@ -199,24 +201,89 @@ return function(test)
 		end
 	)
 
+	-- A-157 (Q-112): the touchdown row read against what the game draws. BodyAnimator's "@hold" in the air is the
+	-- velocity-driven flight hold (PoseMath.flightPose of FlightRise / Airborne / FlightFall at the root's vy, T-076 §7), and
+	-- PoseMath.flightDrift runs on top of the whole output (the knees flex HingeRate deg/s from take-off). A tap spike is
+	-- pressed at the apex (vy 0, `h` above the take-off height), so take-off was airTime(h) / 2 before the press.
+	local FLIGHT: PoseMath.FlightPoses =
+		{ rise = POSES.FlightRise, hang = POSES.Airborne, fall = POSES.FlightFall }
+	local FLIGHT_TUNE = Config.Anim.Flight
+	local DRIFT: PoseMath.FlightDriftParams = {
+		Amp = FLIGHT_TUNE.Amp,
+		Rate = FLIGHT_TUNE.Rate,
+		HingeRate = FLIGHT_TUNE.HingeRate,
+		HingeMax = FLIGHT_TUNE.HingeMax,
+	}
+	local function liveHold(t: number): PoseMath.Pose
+		return PoseMath.flightPose(FLIGHT, JumpMath.vyAfter(0, t, G, W, CUT), FLIGHT_TUNE.FullVy)
+	end
+	-- One drawn frame `t` s after the press: (the spike over `holdAt(t)`) + drift, and the hold + drift alone.
+	local function liveFrame(h: number, tLand: number, t: number, holdAt: (number) -> PoseMath.Pose)
+		local drift = PoseMath.flightDrift(JumpMath.airTime(h, G, W, CUT) / 2 + t, 0, 1, 1, DRIFT)
+		local hold = holdAt(t)
+		return PoseMath.addRaw(sample(tLand, Config.Anim.SpikeScrunch, t, hold), drift),
+			PoseMath.addRaw(liveHold(t), drift)
+	end
+	local function knees(pose: PoseMath.Pose): ({ [string]: number }, PoseMetrics.Rig)
+		local rig, joints = RigFK.fk(pose, true, "T062")
+		local sc = PoseMetrics.scrunch(rig, joints) :: any
+		return { Left = sc.Left.kneeIncluded, Right = sc.Right.kneeIncluded }, rig
+	end
+	local UNFOLD_BY, KNEE_OPEN, HOLD_TOL, FPS = 0.05, 150, 5, 60
+
 	test(
-		"T-078 tuck on (dial 1): a tap spike (fit) lands with the knees >= 150 included, both feet under the hips",
+		"A-157 tuck on (dial 1), live flight hold: a tap spike unfolds to knees >= 150 before touchdown - 0.05, lands within 5 deg of the hold, feet never below the floor",
 		function()
 			expect.equal(Config.Anim.SpikeScrunch, 1)
 			for _, h in { 7, 9 } do
 				local tLand = JumpMath.timeToLand(h, 0, G, W, CUT)
-				local pose = sample(tLand, Config.Anim.SpikeScrunch, tLand)
-				local rig, joints = RigFK.fk(pose, true, "T062")
-				local sc = PoseMetrics.scrunch(rig, joints)
-				for _, s in { "Left", "Right" } do
-					local side = (sc :: any)[s]
+				local best = { Left = 0, Right = 0 }
+				for f = 0, math.floor(tLand * FPS) do
+					local t = f / FPS
+					local pose = liveFrame(h, tLand, t, liveHold)
+					local k, rig = knees(pose)
+					if t <= tLand - UNFOLD_BY + 1e-9 then
+						for s, v in k do
+							best[s] = math.max(best[s], v)
+						end
+					end
+					-- 3. the root is h + riseAfter(0, t) above its standing height; FK stands the rig with its feet on Y 0
+					local floor = -(h + JumpMath.riseAfter(0, t, G, W, CUT))
+					local sole = RigBalance.soleY(rig)
 					expect.truthy(
-						side.kneeIncluded >= 150,
-						`h {h} {s} knee {side.kneeIncluded} at touchdown {tLand}`
+						sole >= floor - 1e-6,
+						`h {h} frame {f}: sole {sole} below the floor {floor}`
 					)
+				end
+				for s, v in best do -- 1.
+					expect.truthy(v >= KNEE_OPEN, `h {h} {s}: most open knee {v} by touchdown - {UNFOLD_BY}`)
+				end
+				-- 2. at touchdown the knees are the hold's own (both with the drift on)
+				local pose, holdPose = liveFrame(h, tLand, tLand, liveHold)
+				local k, kh = knees(pose), knees(holdPose)
+				for _, s in { "Left", "Right" } do
 					expect.truthy(
-						-side.footAboveHip >= 1.5,
-						`h {h} {s} foot {-side.footAboveHip} below the hip`
+						math.abs(k[s] - kh[s]) <= HOLD_TOL,
+						`h {h} {s}: knee {k[s]} at touchdown vs the hold's {kh[s]}`
+					)
+				end
+			end
+		end
+	)
+
+	test(
+		"A-157 mutation: @hold = Airborne changes the touchdown reading (the row reads the live hold)",
+		function()
+			for _, h in { 7, 9 } do
+				local tLand = JumpMath.timeToLand(h, 0, G, W, CUT)
+				local live = knees((liveFrame(h, tLand, tLand, liveHold)))
+				local apex = knees((liveFrame(h, tLand, tLand, function()
+					return POSES.Airborne
+				end)))
+				for _, s in { "Left", "Right" } do
+					expect.truthy(
+						math.abs(live[s] - apex[s]) >= 1,
+						`h {h} {s}: live {live[s]} vs Airborne hold {apex[s]}`
 					)
 				end
 			end

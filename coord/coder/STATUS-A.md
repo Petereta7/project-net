@@ -4504,3 +4504,16 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Rule 2 timeline (before → after):** SpikeCharge upper body: cocked by 0.13 then drift only → 65 % by 0.13, building to 0.5. Arm:
   SpikeAction 0.09 / 0.10 / 0.123 (T-077) → 0.048 / 0.065 / 0.082 (live ≈ +0.05). Tuck: none → contact + 0.07, held to + 0.27. The pose
   still starts on the release / take-off frame (no one-shot delays it).
+
+### A-157 — DONE (Coder A): SpikeFit's tap touchdown row restated against the live flight hold (test only)
+- **Row (`tests/SpikeFit.spec`, replaces the T-078 "lands with knees ≥ 150" row):** `sample` takes the `@hold` pose; the new row feeds it
+  the live falling hold as BodyAnimator draws it: `PoseMath.flightPose(FlightRise / Airborne / FlightFall, vyAfter(0, t), Flight.FullVy)` per
+  frame, plus `PoseMath.flightDrift` on the whole output (t since take-off = airTime(h) / 2 + t; the knees' HingeRate flex is in). Tap
+  pressed at the apex, h 7 and 9, 60 fps from the press to touchdown, T062 rig, dial `SpikeScrunch` 1.
+  1. Unfold: most open knee by touchdown − 0.05 s = **164.8 / 164.0** (h 7, L / R) and **164.5 / 163.7** (h 9) ≥ 150 ✅.
+  2. Touchdown: knees **145.2 vs the hold's 144.0** (h 7) and **144.2 vs 141.7** (h 9), within 5° ✅ (the ~142° Studio reading in T-078).
+  3. Feet: lowest sole above the floor (root at h + riseAfter(0, t)) on every frame; the touchdown frame's margin 0.21 / 0.63 studs ✅.
+- **Mutation row:** `@hold` = `Airborne` moves the touchdown reading to **154.8°** (both h, both sides), ≥ 1° from the live 145.2 / 144.2, so
+  the row reads the live hold; with that hold, check 2 would also fail (10.6° / 13.1° off the live hold's knees).
+- No FlightFall / landing / src change; hash unchanged.
+- **Checks:** `lune run tools/check_all` PASS (all 6; affected 17 of 247 specs, 2632 tests = 199 run + 2433 cached).
