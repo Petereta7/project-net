@@ -4105,6 +4105,8 @@ end
 
 -- Mutation hook (tests only): the T-147 step 1 window (opens when the ball is within 6 studs of the net, any height).
 BotBrain._apeOldWindowForTests = false
+-- Mutation hook (tests only): apeChoice ignores Bot.ApeMaxBlockers (the pre-A-150 step 3 ape).
+BotBrain._apeNoCapForTests = false
 
 -- T-147 / A-148: the first time on `traj` in [from, untilT) (BotBrain.ATTACK_STEP grid) when the ball is a contact an
 -- ape may take: over our court (X sign `side`), at most Bot.ApeNetDist studs from the net, and at or above the lowest
@@ -4130,7 +4132,8 @@ end
 -- `offset`), valued by BotBrain.apeValue from what the planner can see (the hitter's plan and the opponents' grounded
 -- front row). The best value first (then the earlier contact, then the lower id); a pick needs at least one open cell
 -- (BotBrain.anyOpenCell at margin 0 against the opponents' defenders), else the next; A-148: a plan whose contact is
--- more than Bot.ApeNetDist studs from the net is no ape. nil = no bot can ape.
+-- more than Bot.ApeNetDist studs from the net is no ape; A-150 step 3: nor is one more than Bot.ApeMaxBlockers blockers
+-- can close on in time. nil = no bot can ape.
 function BotBrain.apeChoice(
 	w: World,
 	team: string,
@@ -4148,6 +4151,7 @@ function BotBrain.apeChoice(
 		return nil
 	end
 	local limit = Tune.get("Bot.ApeNetDist")
+	local maxBlockers = if BotBrain._apeNoCapForTests then math.huge else Tune.get("Bot.ApeMaxBlockers")
 	local phase = window - first + (offset or 0)
 	local picks: { ApePick } = {}
 	for _, b in candidates do
@@ -4157,13 +4161,16 @@ function BotBrain.apeChoice(
 			-- A-148: Bot.ApeNetDist limits the contact itself (a pass moving away from the net may leave it later)
 			if a and contact and (BotBrain._apeOldWindowForTests or math.abs(contact.X) <= limit) then
 				local blockers = BotBrain.blockersFor(w, team, contact, a.tc - w.now, r)
-				table.insert(picks, {
-					bot = b,
-					plan = a,
-					value = BotBrain.apeValue(BotBrain.attackQuality(a), blockers),
-					contact = contact,
-					blockers = blockers,
-				})
+				-- A-150 step 3: an ape only where at most Bot.ApeMaxBlockers can close in time
+				if blockers <= maxBlockers then
+					table.insert(picks, {
+						bot = b,
+						plan = a,
+						value = BotBrain.apeValue(BotBrain.attackQuality(a), blockers),
+						contact = contact,
+						blockers = blockers,
+					})
+				end
 			end
 		end
 	end

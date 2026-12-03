@@ -21,6 +21,12 @@
 --     pass) have a blocker in the air at the contact (T-148); here VisibleStateGuard still passes with Bot.Ape 1.
 --   * MatchSim: Bot.Ape 0 never calls apeChoice (flag 0 is the old planner); a flag-1 match apes, the ape spikes are
 --     accepted second touches, no invariant failure.
+--   * A-150 step 3 (A-152): Bot.ApeMaxBlockers (default 0) - apeChoice drops a pick more blockers can close on than the
+--     cap, and takes the next one under it. The captured worlds above are recorded and re-planned with no cap (3, the
+--     whole front row), so they keep testing the window / margin / human rules on enough apes; the cap rows re-plan them:
+--     at cap 0 every ape (planned task and audit pick) is charged 0 blockers, a world whose uncapped pick had blockers
+--     plans no ape or a 0-blocker one, and cap = that pick's blockers gives the same pick back; a default flag-1 match's
+--     setplans log no pick over the cap (cap 0, and cap 1 with picks at 1). Mutation: BotBrain._apeNoCapForTests (the pre-step-3 ape) -> both rows red.
 
 local BallSim = require("../src/shared/BallSim")
 local BotBrain = require("../src/shared/BotBrain")
@@ -44,6 +50,11 @@ local function deepCopy(v: any): any
 	end
 	return setmetatable(out, getmetatable(v))
 end
+
+-- A-150 step 3: no cap on the ape's blockers (Bot.ApeMaxBlockers 3 = the whole front row); the captured worlds are
+-- recorded and re-planned with it, so the window / margin rows see enough apes (at the default cap 0 a 40-rally match apes
+-- only ~1 % of attacks).
+local NO_CAP = 3
 
 local function never(_: number): boolean
 	return false
@@ -88,7 +99,7 @@ local function capture(): { Captured }
 		return tasks
 	end :: any
 	local ok, err = pcall(function()
-		Tune.withOverrides({ ["Bot.Ape"] = 1 }, function()
+		Tune.withOverrides({ ["Bot.Ape"] = 1, ["Bot.ApeMaxBlockers"] = NO_CAP }, function()
 			recording = MatchRecord.record({ fps = 60, teamSize = 6, seed = 8500, crn = true }, 40, "t")
 		end)
 	end)
@@ -121,7 +132,11 @@ end
 
 local function plan(c: Captured, w: BotBrain.World, over: { [string]: number }): { [number]: Task }
 	local tasks: { [number]: Task } = {}
-	Tune.withOverrides(over, function()
+	local all = table.clone(over)
+	if all["Bot.ApeMaxBlockers"] == nil then
+		all["Bot.ApeMaxBlockers"] = NO_CAP
+	end
+	Tune.withOverrides(all, function()
 		tasks = BotBrain.assign(deepCopy(w), c.team, never)
 	end)
 	return tasks
@@ -437,5 +452,132 @@ return function(test)
 			)
 		)
 		expect.truthy(apes > 0, `second-touch spikes {apes} of {spikes}`)
+	end, { slow = true })
+
+	test("A-150 step 3: Bot.ApeMaxBlockers caps the blockers an ape is charged (default 0)", function()
+		expect.equal(Tune.get("Bot.ApeMaxBlockers"), 0, "A-152 default")
+		local cs = capture()
+		-- the planned ape task and apeChoice's audited pick for world `c` at cap `cap` (nil = the default)
+		local function audited(c: Captured, cap: number?): (number?, { [string]: any })
+			local w = deepCopy(c.w) :: BotBrain.World
+			local audit: { [string]: any } = {}
+			w.setAudit = audit
+			local tasks: { [number]: Task } = {}
+			local over = { ["Bot.Ape"] = 1, ["Bot.ApeMaxBlockers"] = cap or Tune.get("Bot.ApeMaxBlockers") }
+			Tune.withOverrides(over, function()
+				tasks = BotBrain.assign(w, c.team, never) -- not plan(): its deep copy would hide the audit
+			end)
+			return apeOf(tasks), audit
+		end
+		local blocked, dropped, swapped, kept, capped = 0, 0, 0, 0, 0
+		for i, c in cs do
+			local _, free = audited(c, NO_CAP)
+			local n = free.apeBlockers
+			-- at the default cap: an ape planned only off a 0-blocker pick
+			local id, a = audited(c, nil)
+			if a.apeBot ~= nil then
+				capped += 1
+				expect.equal(a.apeBlockers, 0, `{i}: cap 0 pick charged 0 blockers`)
+			end
+			if id ~= nil then
+				expect.equal(a.apeBot, id, `{i}: the planned ape is the audited pick`)
+			end
+			if n ~= nil and n > 0 then
+				blocked += 1
+				if a.apeBot == nil then
+					dropped += 1
+				else
+					swapped += 1
+				end
+				-- cap = that pick's blockers: the same pick back
+				local _, same = audited(c, n)
+				expect.equal(same.apeBot, free.apeBot, `{i}: cap {n} keeps the uncapped pick`)
+				expect.equal(same.apeBlockers, n, `{i}: cap {n} pick charged {n}`)
+			elseif n == 0 then
+				kept += 1
+				expect.equal(a.apeBot, free.apeBot, `{i}: a 0-blocker pick stays at cap 0`)
+			end
+		end
+		print(
+			string.format(
+				"  [Ape] A-150 cap: %d captured worlds, uncapped pick blocked %d (cap 0: %d no pick, %d a 0-blocker one), "
+					.. "0-blocker kept %d, cap-0 picks %d",
+				#cs,
+				blocked,
+				dropped,
+				swapped,
+				kept,
+				capped
+			)
+		)
+		expect.truthy(
+			blocked > 0,
+			"some captured ape picks are charged blockers (the cap has something to drop)"
+		)
+		-- mutation: the pre-step-3 ape (no cap) keeps a blocked pick at cap 0
+		local leaked = 0
+		BotBrain._apeNoCapForTests = true
+		local ok, err = pcall(function()
+			for _, c in cs do
+				local _, a = audited(c, 0)
+				if a.apeBlockers ~= nil and a.apeBlockers > 0 then
+					leaked += 1
+				end
+			end
+		end)
+		BotBrain._apeNoCapForTests = false
+		if not ok then
+			error(err, 0)
+		end
+		expect.equal(leaked, blocked, "mutation: no cap leaks every blocked pick")
+	end, { slow = true })
+
+	test("A-150 step 3: a flag-1 match logs only apes within the cap (cap 0 and cap 1)", function()
+		-- (picks, picks over `cap`, picks at exactly `cap`) logged in seed 8500 CRN, 40 rallies, Bot.Ape 1 at `cap`
+		local function picks(cap: number): (number, number, number)
+			local rec: any = nil
+			Tune.withOverrides({ ["Bot.Ape"] = 1, ["Bot.ApeMaxBlockers"] = cap }, function()
+				rec = MatchRecord.record({ fps = 60, teamSize = 6, seed = 8500, crn = true }, 40, "t")
+			end)
+			expect.equal(rec.err, nil, `cap {cap}: no invariant failure`)
+			local n, over, at = 0, 0, 0
+			for _, line in rec.lines do
+				local e = MatchLog.decode(line)
+				if e.ev == "setplan" and e.apeBot ~= nil then
+					n += 1
+					local b = tonumber(e.apeBlockers) or 0
+					if b > cap then
+						over += 1
+					elseif b == cap then
+						at += 1
+					end
+				end
+			end
+			print(
+				string.format(
+					"  [Ape] A-150 cap %d, seed 8500 CRN, 40 rallies: %d picks, %d over, %d at",
+					cap,
+					n,
+					over,
+					at
+				)
+			)
+			return n, over, at
+		end
+		-- the default cap 0: 0-blocker apes are ~1 % of attacks (A-150 table), so this match may log none; none blocked
+		local _, over0 = picks(Tune.get("Bot.ApeMaxBlockers"))
+		expect.equal(over0, 0, "cap 0: no blocked pick")
+		-- cap 1: picks are logged, none over 1, some at 1 (the cap is what keeps the 2-blocker ones out)
+		local n1, over1, at1 = picks(1)
+		expect.truthy(n1 > 0 and at1 > 0, `cap 1: picks {n1}, at 1: {at1}`)
+		expect.equal(over1, 0, "cap 1: none over 1")
+		-- mutation: no cap -> blocked picks are logged at cap 0
+		BotBrain._apeNoCapForTests = true
+		local ok, nM, overM = pcall(picks, 0)
+		BotBrain._apeNoCapForTests = false
+		if not ok then
+			error(nM, 0)
+		end
+		expect.truthy((overM :: number) > 0, `mutation: no cap logs blocked picks at cap 0 ({overM})`)
 	end, { slow = true })
 end

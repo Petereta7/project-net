@@ -1793,3 +1793,48 @@
   - Noise-level. B's R-184 phase standard should compare against **6e8d3d97** (or re-state both hashes if B lands first).
 - **Left for B (R-184):** item 2 (ThreatRead quick / mid0.3 timing on the new ball), item 3 (SetByTempo outside pin re-check), the other
   OldBall pins (RunAttack A-077 item 1 / R-093 standing read are still pinned), and the phase standard.
+
+### A-150 steps 3–4 — DONE: `Bot.ApeMaxBlockers` 0 in code; the capped ape doesn't pay, so `Bot.Ape` stays 0 (Coder C)
+- Checks: `lune run tools/check_all` **PASS: all 6 checks** (374 s, 2463 passed + 150 cached = 2613; fingerprint 17a05a529464) on the tree rebased on c32752b9 (B's R-184 items 2–3) | CI: see push | Studio: n/a (bot planner, flag 0; nothing new to look at).
+- **Scope (claim 1464cab, re-claimed 10de1cc after the claim lapsed):** lane C was empty. A-150 steps 3–4 were lane B's next item and
+  unclaimed (B was on R-184 items 2–3). Per A-152, step 3 is `Bot.ApeMaxBlockers` 0. The shared blocker-cost calibration is a later task and isn't done here.
+- **Code (BotBrain ape block only: `apeChoice`):**
+  - A pick is planned only if `BotBrain.blockersFor` (the same count `apeValue` is charged) is ≤ `Bot.ApeMaxBlockers`. Otherwise the next pick is
+    tried, as for a pick with no open cell.
+  - `Config.Bot.ApeMaxBlockers = 0` + TuneList (0–3, step 1; 3 = the whole front row = no cap).
+  - Test hook `BotBrain._apeNoCapForTests` (the pre-step-3 ape) for the mutation.
+  - `Bot.Ape` stays 0, so the default planner never calls `apeChoice`. **Default hash 6e8d3d97 unchanged:** flag-0 `sim_sweep --matches 8 --seed0 8500
+    --length set --phases 4 --same .cache/sweeps/a150base` → **SAME CHECK: IDENTICAL** (32 sets; Config hash moves, play doesn't).
+- **Rows (`tests/Ape.spec`):**
+  - The captured worlds are recorded and re-planned with no cap (`NO_CAP` 3). At the default cap a 40-rally match apes ~1 % of attacks, too few
+    for the window / margin / human rows. Those rows keep testing what they tested before.
+  - **New "Bot.ApeMaxBlockers caps the blockers an ape is charged":**
+    - At cap 0, every planned ape and audited pick is charged 0 blockers.
+    - A world whose uncapped pick had n > 0 blockers plans no ape or a 0-blocker one at cap 0, and the same pick at cap n.
+    - A 0-blocker pick is unchanged.
+    - Asserts some captured picks really are blocked.
+  - **New "a flag-1 match logs only apes within the cap":** seed 8500 CRN, 40 rallies. At cap 0 and at cap 1 no setplan pick is over the cap, and
+    cap 1 has picks at 1.
+  - **Mutation:** `_apeNoCapForTests` makes both rows go red (every blocked pick leaks at cap 0).
+- **Step 4 phase standard** (`Bot.Ape` 1 + `ApeMaxBlockers` 0 vs flag 0, 60 seeds from 8500 × set × 4 phases, `--early-stop default`). Base
+  `.cache/sweeps/a150base` and arm `.cache/sweeps/a150ape0` ran on f562ce54 + this exact code (BotBrain / Config / TuneList sha256 match the
+  arm's inputs.txt). B's c32752b9 is flag-0 bit-identical (`Bot.ChargedPeak` 0), so the result carries to the rebased tree.
+
+  | metric | flag 0 | Ape 1, cap 0 | diff [95 % CI] | verdict |
+  |---|---|---|---|---|
+  | side-out | 72.5 | 73.5 | +1.0 [−0.3, 2.4] | no verdict (ran to 60; final CI [−0.6, 2.7]) |
+  | first-ball side-out | 54.8 | 55.4 | +0.7 [−0.7, 2.0] | (info) |
+  | dig | 46.4 | 46.1 | −0.3 [−1.3, 0.6] | SAME at look 5 |
+  | kill | 44.7 | 44.8 | +0.1 [−0.7, 1.0] | SAME at look 5 |
+  | pass quality | 0.832 | 0.833 | +0.001 | (info) |
+
+  - Arm phase hashes: 298af1e0 / 170fde52 / 19b501db / 6ab54c18. 0 invariant fails.
+  - **`tools/ape_table` on the arm:** apes are 689 of 25833 attacks (2.7 %; B's uncapped step 2 was 9.1 %). All but 1 come after a dig or other
+    ball, not a serve receive. Apes kill 47.9 % (set attacks 44.7 %) and are block-touched 10.0 % (sets 18.7 %).
+  - Off a ≥ 0.90 pass, apes kill **48.5 %** vs **51.2 %** for set attacks off the same pass quality. The cap fixed the blocked apes (B's 37 %), but a
+    clean ape still doesn't beat a set off a perfect pass. That is the selection bias A-150's addendum names, and the shared attack-value
+    calibration is the next lever.
+  - Every logged pick in all 4 phases is at 0 blockers.
+- **Decision: `Bot.Ape` stays 0.** The cap removes the kill loss of step 2 (kill −0.9* → +0.1 SAME), but side-out +1.0 doesn't reach a verdict
+  and nothing else moves. Flip only if the Architect counts "no harm + side-out +1.0 n.s." as paying; my read is that it doesn't.
+- **Left:** the shared blocker-cost / attack-value calibration (A-150 addendum: own flag) → then re-run `Bot.Ape` 1 vs the default at that time.

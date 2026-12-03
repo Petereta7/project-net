@@ -678,6 +678,11 @@ local Config = {
 		-- reach: BotBrain.lowestSpikeContactY). Was 6 on when the window opened (T-147 step 1): live passes land ~5.5 off
 		-- the net, so the window opened with the ball near the floor and live bots never aped (Q-103).
 		ApeNetDist = 12,
+		-- A-150 step 3 (A-152): an ape is only planned where at most this many blockers can close on its contact in time
+		-- (BotBrain.blockersFor). The A-150 calibration: apes charged 0 blockers kill 56.5 % (above the set's 54.1 % off a
+		-- good pass), charged 1+ kill 33-40 %; the blocker term over-charges both sides, so the value alone picks weak apes.
+		-- 3 (the whole front row) = no cap.
+		ApeMaxBlockers = 0,
 		StillpointMargin = 0.25, -- T-083 TUNE, s: use Stillpoint (if ready) when the best open cell's margin is below this
 		TargetCell = 4, -- T-083 TUNE, studs: attack / serve target grid over the opponent's court
 		TargetInset = 1.5, -- T-083 TUNE, studs: targets stay this far inside the lines
