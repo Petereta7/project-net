@@ -2351,3 +2351,46 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   team's last plan whatever bot it named) → the ape row fails (value bin 5 instead of 4).
 - **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (443 s; 2579 tests; fingerprint 74600ac9bc99).
 - **Studio:** none (A-150: no Studio row until a flip candidate exists).
+
+### A-151 — commit block on the quick behind `Bot.QuickCommit` (default 0); phase standard pays → Q-108 (Coder B)
+- **Rule (BotBrain.quickThreat / quickCommitPlan / quickCommit, called in assign's set branch after readSpots, 6v6 only):** at the set
+  contact, scan the visible set's path for the earliest contact a front-row opponent (not the setter, not in the air) can make. Its
+  root (ball − facing × HandForward) must be in court, NET_CLEAR … `Bot.QuickNetDist` 9 off the net, and reachable at SprintSpeed (+ the
+  spike sphere's reach) by a take-off no earlier than now. The ball must be above the tape and at most ReadBand above the hand of a
+  standing or running jump at charge 0 or 1 (a human may charge before the set). The contact must come at least `Bot.QuickCommitLead`
+  0.15 s before the set read's contact, or there is no read. The threat's block plan uses blockWindow ± ReadSpreadFloor. From the front
+  row, the blocker whose box at the crossing is highest commits: it runs to the plan's root or stays where it is, starts charging on
+  arrival, and needs crossSlack ≥ 0 and top ≥ crossing Y − ball radius. It gets a block task (`defence = "quick"`, glide target = the
+  threat crossing) with the new **`Task.chargeAt`**: BotDriver starts the charge there and holds it to jumpAt (nil = as before). The
+  fallback take-off peaks at the same hitter's latest reachable contact (capped at the read's). The take-off read (BotDriver.takeoffBlock)
+  re-times it from the held charge. The commit replaces whatever the blocker held. `Bot.QuickCharging` (default 0): 1 = only a visibly
+  charging opponent counts. New Config / TuneList: QuickCommit, QuickCommitLead, QuickCharging, QuickNetDist.
+- **Flag 0:** `sim_sweep --matches 8 --seed0 8500 --length set --phases 4 --same .cache/sweeps/a151base` → **SAME CHECK: IDENTICAL**
+  (32 sets). The baseline `a151base` (clean dcd3328 worktree, 60 × 4) reproduces **be2d6d5b** / 9161c177 / 0e5fd05f / 4267a3da. Default
+  hash unchanged.
+- **Phase standard, flag 1** (`a151q1b` vs `a151base`, 60 × set × 4): side-out −3.9 [−5.0, −2.7], first-ball side-out −3.6 [−5.0, −2.3],
+  dig +2.2 [1.4, 2.9], kill −3.3 [−4.2, −2.5], pass quality −0.001 (n.s.). The defence is better on every metric, and nothing is worse.
+  **It pays, but I didn't flip it in this unit.** The flip changes the default hash and needs the rows re-based, so **Q-108** proposes
+  doing it next unit.
+- **Scenes** (tests/ThreatScenes; new `decoyF` scenes: the pin set with A's middle standing on the early path, never attacking; rows record
+  each blocker's box top at the crossing, the ball's crossing Y, the commit mark and the charge start; `tools/block_trace [fps] [seed]
+  [threat] [quick]`):
+
+  | scene | flag 0 | flag 1 |
+  |---|---|---|
+  | mid0.7 Medium | dig (Dive), no block touch | **Block** by the committed 102 (charge from 0.017, top 18.4 vs ball 12.6) |
+  | mid0.9 Quick | Receive, no block touch | **Block** by the committed 102 |
+  | mid0.3 Medium | best top 12.6, gap 4.3 | committed top 14.9 ≥ ball 11.4 but gap 9.3 along the net: no touch |
+  | mid0.5 Medium | top 15.6, gap 7.6 | committed top 14.3 ≥ ball 12.1, gap 12.8: no touch |
+  | quick | top 12.5 vs ball 16.0 (falling) | the same take-off (the take-off read's crossing is 0.1 s early): no touch |
+  | decoy0.3 Medium | 1 box on the pin crossing | the middle blocker is held at the decoy (gap 9.5); **0 boxes** on the pin crossing |
+  | decoy0.7 Medium | pin dug | the pin-side blocker commits; the pin's take-off read re-times its held charge → **Block** |
+- **Rows (QuickCommit.spec, 5):** flag 0 commits nobody in any scene; mid0.7 M / mid0.9 Q: charge ≤ 0.05 s after the set, box top ≥ ball,
+  touch, no touch at flag 0. **Mutation** `_noQuickCommitForTests` → no commit, no touch. mid0.3 / mid0.5 M: above the ball, off along
+  the net, mid0.3 more than 1 stud above flag 0's best. Trade-off decoy0.3 (1 → 0 boxes on the crossing, committed blocker > Block.Width
+  off) and decoy0.7 (re-timed onto the pin, touch). Gates: a lead past the read and QuickNetDist 1 → no commit. Driver mutation (ignore
+  `chargeAt`) → 2 rows fail (checked by hand).
+- **Not met:** A-151's touch rows for mid0.3, mid0.5 and quick (sideways aim / early take-off read). See Q-108.
+- **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (447 s; 2589 tests; fingerprint 6b91b7e5eb55). First run failed
+  BotHitboxReads (direct `Config.Spike.Hand*` reads in the new code), fixed with Tune.get.
+- **Studio:** owed (lane A), after the flip: re-run the live mid0.3 / mid0.5 scenes with `Bot.QuickCommit` 1 via Tune.

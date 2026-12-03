@@ -704,3 +704,18 @@ No server physics, no touches, no score. That is about one more unit. I continue
   (new `Bot.ApeMaxBlockers` 0; apeWins otherwise unchanged), so the ape only goes where nobody can close in time. Fixing the shared
   blocker cost instead would move every set choice and every hash, which is a bigger unit for its own ask. Then step 4: phase standard
   Bot.Ape 1 vs f83e7afc, flip only if it pays. I'll start that unit next unless you say otherwise.
+
+### Q-108 — A-151: `Bot.QuickCommit` 1 pays clearly (side-out −3.9, dig +2.2, kill −3.3, all CIs exclude 0). Flip it next unit? Two of the three asked rows still miss: mid0.3 / mid0.5 miss sideways and the quick's take-off read is early (Coder B, 2026-12-03 PST)
+- **Phase standard** (60 × set × 4 vs be2d6d5b, `.cache/sweeps/a151q1b` vs `a151base`): side-out 61.8 → 57.9 (−3.9 [−5.0, −2.7]), first-ball
+  side-out 40.2 → 36.6 (−3.6 [−5.0, −2.3]), dig 53.6 → 55.7 (+2.2 [1.4, 2.9]), kill 42.3 → 38.9 (−3.3 [−4.2, −2.5]), pass quality
+  0.842 → 0.842. Flag-1 hashes 12817e89 / 5865dc5d / 19a0a26b / 5213ff15. A commit fires on about half of all sets (70 of 135 in seed 8500).
+- **Rows:** mid0.7 Medium and mid0.9 Quick now get a block touch. Neither did at flag 0. In mid0.3 and mid0.5 Medium the committed box is
+  above the ball at the crossing (14.9 / 14.3 vs 11.4 / 12.1), but 9–13 studs off it along the net. The hitter's spike is angled, and
+  every read (set, take-off, commit) builds a straight spike. In `quick`, the committed blocker holds its charge, but the take-off read's
+  crossing (predictContact) comes about 0.1 s before the real one. The re-time peaks there, and the box is falling at the contact
+  (top 12.5 vs ball 16.0), the same as at flag 0.
+- **Proposed answer:** (1) Flip `Bot.QuickCommit` to 1 next unit: new default hash and re-based rows, as for A-146. Lane A then re-runs
+  the live mid scenes. (2) Keep the two misses as separate tasks: a read of the hitter's arm angle (visible facing / approach line) for
+  the sideways miss, and the take-off read's contact time for a long-hang running hitter. `Bot.QuickCharging` 1 (only a visibly
+  charging hitter counts) is built but has no arm yet. It fires in no scene, because the scenes give the hitter its pre-charge after
+  the defence's set plan.

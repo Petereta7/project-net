@@ -515,7 +515,10 @@ local function stepGround(b: Body, a: Adapter, gPrev: number, g: number)
 	while true do
 		-- the jump charge starts at its instant (before: at the first frame end at / after it), so a standing charge
 		-- stops the body from then on
-		local cs = if task and task.jumpAt then task.jumpAt - (task.jumpCharge or 0) * chargeTime else nil
+		-- A-151: a commit block's charge starts at its chargeAt (held to the take-off)
+		local cs = if task and task.jumpAt
+			then task.chargeAt or task.jumpAt - (task.jumpCharge or 0) * chargeTime
+			else nil
 		if cs and b.chargeFrom == nil and cs <= t then
 			b.chargeFrom = math.max(cs, gPrev)
 		end

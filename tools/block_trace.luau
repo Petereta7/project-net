@@ -18,8 +18,9 @@
 --   * the hitter's real take-off and contact, and what happened next (block touch, dig touch by B, landing)
 --   * the digger nearest the unblocked landing at the contact and its distance; whether its task was a dig read.
 -- The scenes live in tests/ThreatScenes (T-148 step 2; tests/ThreatRead.spec runs them as rows).
--- Usage: lune run tools/block_trace [fps] [seed] [threat]
+-- Usage: lune run tools/block_trace [fps] [seed] [threat] [quick]
 --   threat = 0 / 1: Bot.ThreatRead for the run (T-148 step 2; default: the Config value)
+--   quick = 0 / 1: Bot.QuickCommit for the run (A-151; default: the Config value)
 local process = require("@lune/process")
 local Loader = require("../tests/Loader")
 if Loader.boot() then
@@ -34,6 +35,9 @@ local FPS = tonumber(process.args[1]) or 60
 local SEED = tonumber(process.args[2]) or 14800
 if process.args[3] then
 	assert(Tune.set("Bot.ThreatRead", tonumber(process.args[3])), "Bot.ThreatRead")
+end
+if process.args[4] then
+	assert(Tune.set("Bot.QuickCommit", tonumber(process.args[4])), "Bot.QuickCommit")
 end
 
 local hooks: { [string]: any } = {}
@@ -75,7 +79,7 @@ end
 print(
 	`block_trace fps {FPS} seed {SEED} (TimeScale {Tune.get("Ball.TimeScale")}, ReadCharge {Config.Bot.ReadCharge}, ThreatRead {Tune.get(
 		"Bot.ThreatRead"
-	)})`
+	)}, QuickCommit {Tune.get("Bot.QuickCommit")})`
 )
 for _, sc in ThreatScenes.list do
 	local r = ThreatScenes.run(sc.build, FPS, SEED, hooks)
@@ -109,7 +113,9 @@ for _, sc in ThreatScenes.list do
 				b.lastPlannedJump
 			)}, took off {fmt(b.tookOff)}, apex in {fmt(b.apexIn)} at contact, box gap {fmt(b.crossGap)} at the crossing, {fmt(
 				b.readGap
-			)} at the read crossing`
+			)} at the read crossing, top {fmt(b.crossTop)} vs ball {fmt(r.crossY)}{if b.quick
+				then " QUICK"
+				else ""}`
 		)
 	end
 	if #r.blockers == 0 then

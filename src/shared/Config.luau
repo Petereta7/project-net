@@ -703,6 +703,15 @@ local Config = {
 		ThreatRead = 1, -- T-148 TUNE (0 / 1); default 1 since A-146 (Architect 9:18 PM PST Dec 1: dig +7.3, block-outs 34 -> 15 % of rallies)
 		ThreatFacingCos = 0.7, -- T-148: an airborne opponent under a pass / dig is a threat only facing within ~45 deg of the net
 		ThreatRetimeMin = 0.05, -- T-148, s: a take-off re-read moves a blocker's jump only when its peak is off the crossing by more
+		-- A-151 (Q-106, human: early middle hits get through "almost every time"): the commit block on the quick. 1 = at the
+		-- set contact, when the visible set heads to a contact a front-row opponent's approach can reach QuickCommitLead
+		-- before the set read's contact (or with no read), the front-row blocker that can put the highest box on that
+		-- contact's crossing starts its jump charge at the set; the take-off read re-times its take-off on the hitter's
+		-- visible take-off with the held charge (BotBrain.quickCommit). A fake quick pulls it: the pin faces one fewer.
+		QuickCommit = 0, -- A-151 TUNE (0 / 1)
+		QuickCommitLead = 0.15, -- A-151 TUNE, s: the quick's contact must come at least this much before the set read's
+		QuickCharging = 0, -- A-151 TUNE (0 / 1): 1 = only an opponent visibly charging a jump at the set is a quick threat; 0 = any front-row opponent
+		QuickNetDist = 9, -- A-151 TUNE, studs: the quick's hitting root at most this far from the net
 		-- T-090 part 9c (human 8:05 PM): a block that can't be perfect still goes up. Each front-row bot scores the block
 		-- spots it can reach by take-off (the read's ideal spot + every BlockSpotStep along the net; the plan's charge, an
 		-- uncharged jump at the crossing, or a late uncharged jump still rising) by the share of the hitter's lanes

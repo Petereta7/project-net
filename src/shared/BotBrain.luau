@@ -283,6 +283,7 @@ export type Task = {
 	gridOffset: number?, -- A-088 item 2 attack: the plan's tc-grid offset (s; Bot.AttackGridRandom only; recording)
 	aimCommit: AimCommit?, -- A-054 attack: the aim the hitter committed to BotBrain.aimCommitLead before contactAt
 	blockCross: Vector3?, -- T-104 part 2 block: the read's net crossing the box is for (the glide's target; nil = none)
+	chargeAt: number?, -- A-151 block: the jump charge starts here and is held to jumpAt (nil = jumpAt - jumpCharge x ChargeTime)
 	crossAt: number?, -- T-104 part 2 block: its time
 	-- T-096 part 3 setter-call rule (Bot.SetByTempo): an attack planned at the call, before the Set touch, on the
 	-- called set's planned path (BotBrain.calledPlan). `callBall` = the planned ball at contactAt; `callTakeoff` =
@@ -4694,6 +4695,9 @@ local function assignTasks(w: World, team: string, stillpointReady: (number) -> 
 			if six and pa then
 				readSpots(w, team, mine, tasks, block, pa)
 			end
+			if six and BotBrain.quickCommitOn() then
+				BotBrain.quickCommit(w, team, mine, untilT, tasks, pa) -- A-151
+			end
 		end
 		return tasks
 	end
@@ -5293,6 +5297,242 @@ function BotBrain.takeoffBlock(w: World, team: string, pa: PredictedAttack): { [
 		assignBlock(w, team, mine, BotBrain.planEnd(w.plan), tasks, pa)
 	end
 	return tasks
+end
+
+-- A-151 (Q-106): the commit block on the quick (Bot.QuickCommit). 1 = at the set contact, when the visible set's path
+-- heads to a contact a front-row opponent's approach can reach early (BotBrain.quickThreat: at least
+-- Bot.QuickCommitLead before the set read's contact, or with no read), the front-row blocker that can put the highest
+-- box on that contact's crossing starts its jump charge at the set (BotBrain.quickCommit); the take-off read
+-- (BotDriver.takeoffBlock) then re-times its take-off on the hitter's visible take-off, with the charge held from the set.
+function BotBrain.quickCommitOn(): boolean
+	return Tune.get("Bot.QuickCommit") >= 0.5
+end
+
+export type QuickThreat = {
+	hitter: BotView,
+	tc: number,
+	contact: Vector3,
+	speedPower: number,
+	bp: BlockPlan,
+	late: BlockPlan, -- the same hitter's latest reachable contact's block plan (capped at the read's contact)
+}
+
+-- A-151: the earliest contact on the visible set `w.traj` a front-row opponent of `team` (not the setter, not in the
+-- air) can make: its root under the ball (BotBrain.NET_CLEAR .. Bot.QuickNetDist off the net, in court) reachable at
+-- Movement.SprintSpeed (+ the spike sphere's reach) by a take-off no earlier than now, and the ball at most
+-- Bot.ReadBand above the hand of a running or standing jump at charge 0 or 1 (a human may charge before the set) by
+-- then; the ball above the tape. Visible state only (positions, the set's path, rotation); never the hitter's plan.
+-- nil when none is at least Bot.QuickCommitLead before `readTc` (nil readTc = no read: any early contact counts),
+-- or its spike crosses nowhere.
+function BotBrain.quickThreat(w: World, team: string, untilT: number, readTc: number?): QuickThreat?
+	local side = BotBrain.sideSign(team)
+	local oppSide = -side
+	local facing = BotBrain.netFacing(oppSide)
+	local cands: { BotView } = {}
+	local charging = Tune.get("Bot.QuickCharging") >= 0.5
+	for _, o in w.bots do
+		if
+			o.team ~= team
+			and o.id ~= w.toucher
+			and not o.airborne
+			and BotTeam.isFront(positionOf(o))
+			and (o.busy or not charging)
+		then
+			table.insert(cands, o)
+		end
+	end
+	if #cands == 0 then
+		return nil
+	end
+	local lastT = (readTc or math.huge) - Tune.get("Bot.QuickCommitLead")
+	local jumps: { { vy: number, ta: number } } = {}
+	for _, c in { 0, 1 } do
+		for _, running in { false, true } do
+			local vy = BotBrain.launchVy(c, running)
+			table.insert(jumps, { vy = vy, ta = BotBrain.apexTime(vy) })
+		end
+	end
+	local handBase = BotBrain.STANDING_Y + Tune.get("Spike.HandUp") + Config.Bot.ReadBand
+	local floorY = Config.Court.NetHeight + Config.Ball.Diameter / 2
+	local netDist = Tune.get("Bot.QuickNetDist")
+	local hw = Court.halfWidth()
+	local slack = Tune.get("Spike.HitboxRadius") + TouchMath.touchGrowth()
+	local sprint = Tune.get("Movement.SprintSpeed")
+	local function canHit(
+		o: BotView,
+		jp: { vy: number, ta: number },
+		t: number,
+		ball: Vector3,
+		root: Vector3
+	): boolean
+		local ax = root.X * oppSide
+		if ball.Y < floorY or ax < BotBrain.NET_CLEAR or ax > netDist or math.abs(root.Z) > hw then
+			return false
+		end
+		local j = math.max(w.now, t - jp.ta)
+		return ball.Y <= handBase + BotBrain.rise(jp.vy, t - j)
+			and flatDist(o.pos, root) <= sprint * (j - w.now) + slack
+	end
+	local function power(tau: number): number
+		return TouchMath.spikeSpeed(TouchMath.spikeCharge(tau)) / Tune.get("Spike.MaxSpeed")
+	end
+	local function planAt(t: number, sp: number): BlockPlan?
+		local window = BotBrain.blockWindow(w.traj, t, sp, oppSide, w.now, untilT, Config.Bot.ReadSpreadFloor)
+		return if #window > 0 then BotBrain.blockPlanWindow(window, side) else nil
+	end
+	local k = 1
+	while true do
+		local t = w.now + k * BotBrain.READ_STEP
+		if t >= untilT - BotBrain.SCAN_TAIL or t > lastT then
+			return nil
+		end
+		local ball = Trajectory.positionAt(w.traj, t)
+		local root = flat(ball) - facing * Tune.get("Spike.HandForward")
+		do
+			for _, o in cands do
+				for _, jp in jumps do
+					local j = math.max(w.now, t - jp.ta)
+					if canHit(o, jp, t, ball, root) then
+						local sp = power(t - j)
+						local bp = planAt(t, sp)
+						if not bp then
+							return nil
+						end
+						-- the fallback take-off: the same hitter's latest contact on the set (to the read's at most)
+						local lt, lsp = t, sp
+						local endT = math.min(untilT - BotBrain.SCAN_TAIL, readTc or math.huge)
+						local kk = k + 1
+						while w.now + kk * BotBrain.READ_STEP < endT do
+							local t2 = w.now + kk * BotBrain.READ_STEP
+							local b2 = Trajectory.positionAt(w.traj, t2)
+							local r2 = flat(b2) - facing * Tune.get("Spike.HandForward")
+							for _, jp2 in jumps do
+								if canHit(o, jp2, t2, b2, r2) then
+									lt, lsp = t2, power(t2 - math.max(w.now, t2 - jp2.ta))
+									break
+								end
+							end
+							kk += 1
+						end
+						local late = if lt > t then planAt(lt, lsp) else nil
+						return {
+							hitter = o,
+							tc = t,
+							contact = ball,
+							speedPower = sp,
+							bp = bp,
+							late = late or bp,
+						}
+					end
+				end
+			end
+		end
+		k += 1
+	end
+end
+
+-- A-151: blocker `b`'s best commit on the threat's block plan `bp`: it runs to the plan's block root (if it gets there
+-- before the crossing) or stays where it is, starts its charge on arrival (a reaction after now at the earliest) and
+-- takes off with the charge (Bot.QuickCommit's 21 steps of 0..1) whose box top at the crossing is highest
+-- (blockTopAt; a jump that has landed by then doesn't count). Only a box that can reach the crossing along the net
+-- (crossSlack >= 0) counts. Returns (goal root, charge start, jumpAt, charge, box top at the crossing) or nil.
+function BotBrain.quickCommitPlan(
+	w: World,
+	b: BotView,
+	bp: BlockPlan
+): (Vector3?, number, number, number, number)
+	local side = BotBrain.sideSign(b.team)
+	local ct = Tune.get("Jump.ChargeTime")
+	local spotRoot = BotBrain.blockRoot(bp.spot, side)
+	local here = Vector3.new(b.pos.X, BotBrain.STANDING_Y, b.pos.Z)
+	local bestGoal: Vector3?, bestFrom, bestJ, bestC, bestTop, bestSlack =
+		nil, 0, 0, 0, -math.huge, -math.huge
+	for _, opt in
+		{
+			{ goal = spotRoot, at = w.now + arrival(w, b, spotRoot) },
+			{ goal = here, at = w.now + reactionOf(w) },
+		}
+	do
+		if opt.at < bp.crossAt then
+			for i = 0, 20 do
+				local c = i / 20
+				local j = opt.at + c * ct
+				local top = BotBrain.blockTopAt(c, bp.crossAt - j)
+				if top then
+					local s = BotBrain.crossSlack(w, b, opt.goal, opt.at, j, bp)
+					if
+						s >= 0
+						and (top > bestTop + 1e-9 or (math.abs(top - bestTop) <= 1e-9 and s > bestSlack))
+					then
+						bestGoal, bestFrom, bestJ, bestC, bestTop, bestSlack = opt.goal, opt.at, j, c, top, s
+					end
+				end
+			end
+		end
+	end
+	return bestGoal, bestFrom, bestJ, bestC, bestTop
+end
+
+BotBrain._noQuickCommitForTests = false -- A-151 mutation: the threat is found but nobody commits
+
+-- A-151: the commit block on the quick (see BotBrain.quickCommitOn), for a team with its set-time tasks in `tasks`
+-- (assignBlock's and readSpots'; `pa` = the set read, nil = none). The front-row blocker (not in the air or busy)
+-- whose commit (quickCommitPlan) puts the highest box on the threat's crossing, if that box top reaches the crossing
+-- height less a ball radius, takes a block task (defence "quick", the threat's crossing as its glide target)
+-- replacing whatever it held: a committed blocker can't help on the pin. Returns the threat (nil = no commit).
+function BotBrain.quickCommit(
+	w: World,
+	team: string,
+	mine: { BotView },
+	untilT: number,
+	tasks: { [number]: Task },
+	pa: PredictedAttack?
+): QuickThreat?
+	local q = BotBrain.quickThreat(w, team, untilT, if pa then pa.tc else nil)
+	if not q or BotBrain._noQuickCommitForTests then
+		return nil
+	end
+	local bp = q.bp
+	local side = BotBrain.sideSign(team)
+	local need = bp.cross.Y - Config.Ball.Diameter / 2
+	local best: BotView?, bestGoal: Vector3?, bestFrom, bestJ, bestC, bestTop = nil, nil, 0, 0, 0, -math.huge
+	for _, b in mine do
+		if not b.airborne and not b.busy and BotTeam.isFront(positionOf(b)) then
+			local goal, from, j, c, top = BotBrain.quickCommitPlan(w, b, bp)
+			if goal and top >= need and top > bestTop then
+				best, bestGoal, bestFrom, bestJ, bestC, bestTop = b, goal, from, j, c, top
+			end
+		end
+	end
+	if not best or not bestGoal then
+		return nil
+	end
+	-- the charge starts on arrival and is held; with no take-off read the jump peaks at the late plan's crossing
+	local late = q.late
+	local ct = Tune.get("Jump.ChargeTime")
+	local jumpAt, charge = bestJ, bestC
+	for i = 0, 20 do
+		local c = 1 - i / 20
+		local j = late.crossAt - BotBrain.apexTime(BotBrain.launchVy(c, false))
+		if j - bestFrom >= c * ct - 1e-9 then
+			jumpAt, charge = j, c
+			break
+		end
+	end
+	tasks[best.id] = {
+		kind = "block",
+		goal = bestGoal,
+		goalAt = bestFrom,
+		facing = BotBrain.netFacing(side),
+		jumpAt = jumpAt + noise(w),
+		jumpCharge = charge,
+		chargeAt = bestFrom,
+		running = false,
+		blockCross = bp.cross,
+		crossAt = bp.crossAt,
+		defence = "quick",
+	}
+	return q
 end
 
 -- A task a new plan must not replace: a pre-dive whose press is due inside the bot's reaction (it can't take it back).

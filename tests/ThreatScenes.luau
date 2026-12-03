@@ -9,6 +9,8 @@
 --   quick    a Quick set to the middle's point at the net, hit by the middle at the first contact it can make
 --   apeF     a tight pass (Receive) to above the net band, attacked on touch 2 by A's front-row middle (the setter stands)
 --   fakeF    the ape's run-in to the same take-off spot, without the jump (a fake: nothing to block)
+--   decoyF   A-151: the pin scene with A's middle standing on the set's path at F of its flight (the midF spot) and never
+--            attacking (a fake quick): the pin hitter hits the set at its own planned contact
 -- ThreatScenes.run(build, fps, seed, hooks?) plays one scene and returns its trace (tools/block_trace prints it);
 -- `hooks` (optional) gets the scene's reread / takeoff / commit / assign callbacks for a caller that wraps those reads.
 -- ThreatScenes.list = { name, build } in the trace order.
@@ -135,7 +137,14 @@ type Scene = {
 	flight: number, -- the live ball's planned flight to its target (s)
 }
 
-local function setScene(sim: Sim, name: string, tempo: string, frac: number?, hitterRole: string): Scene?
+local function setScene(
+	sim: Sim,
+	name: string,
+	tempo: string,
+	frac: number?,
+	hitterRole: string,
+	decoy: number? -- A-151: with hitterRole "pin", the middle stands at the midF spot for F = decoy
+): Scene?
 	local side = sideOf("A")
 	local setter = byRole(sim, "A", "setter")
 	local mid = frontOf(sim, "A", "middle") :: Bot
@@ -150,8 +159,9 @@ local function setScene(sim: Sim, name: string, tempo: string, frac: number?, hi
 	local place: { [number]: Vector3 } = { [setter.id] = Vector3.new(contact.X, STAND, contact.Z) }
 	-- the middle starts on the set's path: under the ball at F of the flight, 6 studs back from its hitting root
 	-- (room for a run-up); with no F, 3 studs off the net behind the setter target's lane
-	if frac then
-		local p = Trajectory.positionAt(traj, frac * flight)
+	local at = frac or decoy
+	if at then
+		local p = Trajectory.positionAt(traj, at * flight)
 		place[mid.id] = Vector3.new(p.X + side * Config.Spike.HandForward, STAND, p.Z)
 	else
 		place[mid.id] = Vector3.new(side * 9, STAND, -side * 1)
@@ -310,6 +320,9 @@ type BlockerRow = {
 	-- A-147: the box centre's Z gap to the read crossing (the last main block task's blockCross before the contact)
 	-- at the read's crossing time, on the arc as steered at the contact
 	readGap: number?,
+	crossTop: number?, -- A-151: the box top (Y) at the spike's net crossing, on the arc as steered (as crossGap)
+	quick: boolean?, -- A-151: it held a commit block on the quick (task.defence "quick") before the contact
+	chargeFrom: number?, -- A-151: when its first jump charge started
 }
 
 function ThreatScenes.run(
@@ -429,11 +442,17 @@ function ThreatScenes.run(
 					if b.air == nil then
 						row.lastPlannedJump = (task.jumpAt or 0) - t0
 					end
+					if task.defence == "quick" then
+						row.quick = true
+					end
 					-- A-147: the read crossing (the main block task's glide target; the take-off read's once it re-planned)
 					if task.blockCross and task.crossAt then
 						out.readCrossZ = task.blockCross.Z
 						out.readCrossT = task.crossAt
 					end
+				end
+				if row and b.chargeFrom and row.chargeFrom == nil then
+					row.chargeFrom = b.chargeFrom - t0
 				end
 				if row and b.air and b.air.block and row.tookOff == nil then
 					row.tookOff = b.air.t0 - t0
@@ -453,6 +472,7 @@ function ThreatScenes.run(
 			if tX then
 				out.crossT = tX
 				out.crossZ = Trajectory.positionAt(ball.traj, tX).Z
+				out.crossY = Trajectory.positionAt(ball.traj, tX).Y
 			end
 			for _, row in blockers do
 				local b = s.byId[row.id]
@@ -489,6 +509,7 @@ function ThreatScenes.run(
 					local root = BotDriver.airRoot(b.air, out.crossT - b.air.t0)
 					local c = BotBrain.blockCentre(root, sideOf("B"))
 					row.crossGap = math.abs(c.Z - out.crossZ)
+					row.crossTop = root.Y + Tune.get("Block.BoxUp") + Tune.get("Block.Height") / 2
 				end
 			end
 		end
@@ -544,6 +565,14 @@ for _, f in { 0.4, 0.55, 0.7 } do
 		name = `ape{math.floor(f * 10 + 0.5)}`,
 		build = function(sim)
 			return apeScene(sim, f)
+		end,
+	})
+end
+for _, f in { 0.3, 0.5, 0.7 } do
+	table.insert(list, {
+		name = `decoy{f}Medium`,
+		build = function(sim)
+			return setScene(sim, `decoy{f}Medium`, "Medium", nil, "pin", f)
 		end,
 	})
 end
