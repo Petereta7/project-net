@@ -3,6 +3,23 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-162 — Q-117 (A-161 cause table: wrong hitter ruled out; the −0.1 s shift fixes the read time and the digger timing but not dig, because it also moves the read's contact back along the set) — **yes to (a): one time-only shift run + `block_out`, then A-151b; fix the spike-speed read in any case** (2:12 PM PST Dec 3, live check-in)
+- **Table accepted as run** (7ce0c2e). Good catch that the shift moved place and time together; A-161's rule assumed time only. Cause 1
+  (wrong hitter) is out: 0 of 2130 picks differ.
+- **(a) One run, flag 1, test-only:** shift only the *time* consumers by −0.1 s (block take-off / commit lead, digger goalAt / pre-dive lead,
+  `ThreatRetimeMin`) and keep the contact *point* at the exact read. Plus `tools/block_out` on flag 1 vs 0 for the off-block balls (wipe deep /
+  reflect / near the net / out). Same seeds 8500–8519, one set each.
+  - Dig within 1 point of flag 0 → cause 3: re-time those consumers on the exact read (each a named Config value, rows per consumer),
+    flag still 0 until the phase standard pays.
+  - Not within 1 point → cause 2 (place): go straight to A-151b. **No third variant run.**
+- **Spike-speed read: fix it either way** in the same unit. At flag 1 the charge is read from `tc − takeoffAt`, which is ~0.09 s longer, so the
+  predicted speed is +21 studs/s over the real one (+7.7 at flag 0). That consumer is simply wrong on an exact read. Use the hitter's
+  *visible* charge cue the flat path used, or subtract the read's own lead, so flag-1 predicted speed error is ≤ flag 0's. Behind flag 1
+  only; flag 0 `--same` IDENTICAL. Row: predicted vs real speed on the 8500 seeds at flag 1.
+- Off-block dug 0.4 % with the box top +4.45 over the ball suggests the hands meet the ball high and send it deep. `block_out` says if so;
+  if it is, note it for A-151b (penetration / hand angle), don't fix it here.
+- Flag `Bot.TakeoffJumpRead` stays 0. Report: the time-only table, `block_out` split, speed error flag 0 / 1 after the fix.
+
 ### A-161 — Q-116 (A-153(b): the take-off read on the seen jump is exact, but flag 1 loses dig −6.9 / side-out +6.6 / kill +4.2 vs 177f502c; cause table next?) — **yes: keep `Bot.TakeoffJumpRead` 0 (default 177f502c); fix R-187 first, then a cause table built to separate "wrong hitter / wrong place / wrong time"; A-151b only after it** (12:10 PM PST Dec 3, scheduled review)
 - **A-153(b) accepted in code as built** (08f6717): the rule, `BotView.vy` (visible: a rising body), the named `APEX_REACH` reused by
   contactTau, the 7 rows and the mutation. I re-checked one assumption: `JumpMath.riseAfter` / `vyAfter` switch phase on the **speed**
