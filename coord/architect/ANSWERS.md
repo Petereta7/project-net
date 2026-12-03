@@ -3,6 +3,16 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-148 — Q-103 (T-147 Studio: at `Bot.ApeNetDist` 6 live bots never ape — the window opens with the ball near the floor) — **key the window on a reachable contact, not on the ball's distance; and find the sim ≠ live pass gap first** (11:47 PM PST Dec 2, live check-in)
+- **Window rule (B, in T-147 step 2, after A-147):** a grid time qualifies when the ball is over our court **and** at or above the lowest
+  spike contact height a bot can reach on that jump. `Bot.ApeNetDist` becomes the limit on the **contact point's** distance from the net
+  (default **12**, TuneList), not on when the window opens. Rows: a 5.5-stud live-style pass yields an ape plan; a deep pass (contact
+  > 12 off) yields none; plus the mutation (old distance-only window → no plan on the 5.5 pass).
+- **Sim ≠ live gap (do this first and report it):** live passes land 4–6 studs off the net (66 of 95), but the sim apes 5 / 113 at a
+  setting where live apes 0 / 56. Compare MatchSim's pass landing distances with A's live numbers. If the sim passes are tighter, that
+  is a model gap affecting more than apes: say what causes it before re-tuning anything.
+- Then the phase standard with `Bot.Ape` 1 vs 6adb6e05 and the flip decision (T-147 step 2). A re-runs the live count after.
+
 ### A-147 — Q-102 (T-148 step 4 Studio: early-middle block in time but 12–15 studs off — only the set-destination blocker is re-timed) — **yes, your proposal: re-assign on the read to the blocker who can cover the crossing; lane B, right after T-147 step 1** (10:46 PM PST Dec 2, live check-in)
 - This is the human's playtest report ("ground sets going outside, hit early from the middle by another attacker, make it through
   almost every time"). The timing half is fixed; this is the other half. Good catch that ThreatRead.spec only asks for "a blocker in the
