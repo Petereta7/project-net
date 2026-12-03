@@ -108,12 +108,13 @@
 > `docs/research/library/PLANNING_AND_ARCHITECTURE.md` and `DEBUGGING_AND_VALIDATION.md`.
 >
 > **New tasks** (all researched fixes, minus publicity / retention):
-> - **A:** ~~T-159 item 1~~ → ~~T-161 arm reach~~ → T-162 hit-stop + camera kick → **T-168 running animation (human's clip)** → T-163 inertialization + landing dip → T-164 wind-ups + recoil
+> - **A:** ~~T-159 item 1~~ → ~~T-161 arm reach~~ → T-162 hit-stop + camera kick → **T-168 running animation (human's clip)** → **T-169 anime style for all poses** → T-163 inertialization + landing dip → T-164 wind-ups + recoil
 >   → T-165 part 2 → T-166 LibMP + Iris → T-167 input.
 > - **C:** ~~T-159 items 2–4~~ → ~~A-159~~ → **A-163 compile-gate fix + Lune 0.11.2** → T-160 process tooling → T-165 part 1.
 > - **B:** the A-161 chain → T-158.
 >
 > R-187 in code (A 0636dd0).
+**2:52 PM PST Dec 3 (live, human "Yes"):** new **T-169** (lane A, after T-168): the anime style for every pose (held poses at ~15 Hz with an exact snap on contacts + automatic smear frames on fast limbs), behind `Anim.Style.Anime` 0; the human picks the rate from Studio captures.
 **2:46 PM PST Dec 3 (live, human):** new **T-168** (lane A, **next after T-162**): the running animation matched to the human's clip (stepped anime sprint, 0.533 s cycle, smear frames), our own keys, behind `Anim.RunCycle` / `Anim.RunSmear` 0; Studio fit goes to the batched session. Reference: `docs/research/RUN_CYCLE_CLIP.md`.
 **2:37 PM PST Dec 3 (live check-in):** CI green on de3891a → **T-159 items 2–4 ACCEPTED** (selene 0.33.0, UnreliableMaxBytes comment, live_fetch budget note); the Lune bump moves into A-163. T-159 closes when A-163 lands.
 **2:31 PM PST Dec 3 (live check-in):** **T-159 items 2–4 in code** (C de3891a, CI running): selene 0.33.0 in; Lune held at 0.11.1 because 0.11.2's compiler frees unused locals and blinds the compile gate → **A-163** (Q-118): C fixes the gate (keep probe locals live + a guard row), then bumps Lune — next for C, before T-160. A on T-162 (9dc8713). B: A-162 not yet claimed.
@@ -1838,6 +1839,34 @@
     - a bounded joint jump on a pose switch;
     - mutations.
   - Studio before / after captures (dive → recover, hard landing). Flip to 1 if the pose_bench cost is in budget.
+
+### T-169 — Anime style for every pose: held poses ("on twos") + automatic smear frames (human 2:52 PM PST Dec 3)   [lane A]
+- **Status:** OPEN — **lane A, after T-168** (the run is the reference look; reuse its smear code).
+- **Why:** the human asked whether the run clip's style (held poses + smear frames, like Guilty Gear and Spider-Verse) could apply to every
+  animation, and said **"Yes"** to queuing it.
+- **Goal / non-goals:**
+  - **Goal:** one layer in BodyAnimator that gives every drawn pose this style.
+  - **Non-goals:** the ball, the camera, the root / character movement and hitboxes stay smooth and unchanged (cosmetic only, hash
+    177f502c). No per-move hand-made art.
+- **Parts:**
+  - **T-169.1 pure `shared/PoseStepper` (+ rows):** sample the final pose on a fixed step clock, `Anim.Style.StepRate` ≈ 15 Hz
+    (12–20 tunable; 0 = off). Rules:
+    - The hold drifts: the pose eases `Anim.Style.HoldDrift` (~0.15) of the way to the live pose between steps, so a held pose never freezes.
+    - Contact frames snap: on any touch (set / receive / spike / block / serve) the pose snaps to the live pose that frame, and the step clock
+      re-phases there, so contact timing reads exactly.
+    - Rows:
+      - frame-rate independence at 30 / 60 / 144;
+      - a contact always draws the exact live pose;
+      - StepRate 0 = live pose `--same`;
+      - mutations.
+  - **T-169.2 automatic smears:** on each step, any limb whose end moves faster than `Anim.Style.SmearSpeed` (studs/s, tune in Studio) gets a
+    one-frame smear along its path (T-168.3's pooled parts / Beams). Our own art, no asset upload. Perf row (pool, no per-frame Instances).
+  - **T-169.3 wiring:** behind `Anim.Style.Anime` 0. Flag 0 `--same` IDENTICAL. Applies to every character (players and bots) and stacks with
+    T-162 hit-stop, T-161 reach and T-168 run. The run's own stepped keys skip the stepper, so it isn't stepped twice.
+  - **T-169.S1 Studio (batched session):**
+    - Captures of set / receive / spike / block / dive / run at StepRate 12 / 15 / 20, side by side with the flag at 0.
+    - The human picks the rate and decides whether it goes on; a readability check on sets and receives is part of it.
+- **Park if:** stepping makes a contact read late in captures even with the contact snap → Q with the measured lag.
 
 ### T-168 — Running animation matched to the human's clip: stepped anime sprint + smear frames (human 2:45 PM PST Dec 3)   [lane A]
 - **Status:** OPEN — **lane A, next after T-162** (the human's direct ask; ahead of T-163..T-167).
