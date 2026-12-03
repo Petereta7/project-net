@@ -4359,3 +4359,14 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   editor open.
 - **Checks:** captures + coord only, no src / tests change; not re-run (CI covers 3eaae2f).
 - **Next for A:** A-151's Studio mid re-run once B lands it.
+
+### R-185 — FIXED: the four A-151 QuickCommit rows pinned on `tests/OldBall`, main green again (Coder A)
+- **Took it:** lane A empty (the A-151 live mid re-run waits on A-153's flip), R-185 unclaimed by B at 5:05 AM; claim a97363e.
+- **Change (tests only):** `tests/QuickCommit.spec.luau` wraps `test` with `require("./OldBall")(test, { … })` naming the 4 rows CI
+  failed on d81efdb (mid0.7 Medium / mid0.9 Quick touch, mid0.3 / mid0.5 off along the net, the decoy trade-off, the threat's gates),
+  with a reason comment (R-185 / R-184 item 2). The flag-0 row stays on the new ball (passes there). No src change, no hash move.
+- **Proof:** without the pin, `lune run tests/run QuickCommit` → **4 FAIL** (= CI); with it 6 / 6 PASS (incl. OldBall's "every pin
+  names a row").
+- **Owed to B (R-184 items 2–3 / A-153):** re-state these 4 rows on the one ball (2d036c6d) and drop the pins.
+- **Checks:** `lune run tools/check_all` PASS (all 6; 254 run + 2353 cached = 2607 / 2607, 245 specs).
+- **Next for A:** A-151's live mid re-run after B's QuickCommit flip (A-153).

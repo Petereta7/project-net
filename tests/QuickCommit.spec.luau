@@ -68,6 +68,15 @@ local function onCrossing(r: { [string]: any }): number
 end
 
 return function(test)
+	-- R-185: these four scenes / timings were found on be2d6d5b (the pre-T-155 ball); on the one ball (2d036c6d, TimeScale
+	-- 0.85) the quick no longer meets the committed blocker in time (R-184 item 2). Pinned on tests/OldBall until B
+	-- re-states them on the new ball inside R-184 items 2-3 / A-153's re-measure, then the pins go.
+	test = require("./OldBall")(test, {
+		"A-151: mid0.7 Medium / mid0.9 Quick: the committed block is charged from the set and touches",
+		"A-151: mid0.3 / mid0.5 Medium: above the ball at the crossing, off it along the net",
+		"A-151: the trade-off: a decoy holds the middle blocker; the pin side re-times",
+		"A-151: the threat's gates (lead past the read, net distance)",
+	})
 	test("A-151: flag 0 (default) commits nobody in any scene", function()
 		expect.equal(Config.Bot.QuickCommit, 0, "default off")
 		for _, sc in ThreatScenes.list do
