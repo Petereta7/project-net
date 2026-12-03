@@ -114,6 +114,7 @@
 > - **B:** the A-161 chain → T-158.
 >
 > R-187 in code (A 0636dd0).
+**2:19 PM PST Dec 3 (live check-in):** CI green on 6ba96f5 (contains B's 7ce0c2e; its own run was cancelled by the newer push) → **T-161 accepted in code** behind `Anim.ArmReach` 0 (A: pure `shared/ArmReach` arm IK inside §8 joint limits, Lead 0.1 s / Release 0.15 s, 9 rows + 4 mutations, sim --same IDENTICAL 177f502c). Studio captures owed → the batched Studio session; the flag flips to 1 only after them. A next: T-162. B: A-162. C: T-159 items 2–4.
 **2:12 PM PST Dec 3 (live check-in):** **A-161 cause table accepted as run** (B 7ce0c2e, CI running): wrong hitter ruled out; flag-1 dig loss = blocked balls almost never dug (0.4 % vs 14.1 %) + diggers late on 236 of 627 reads; the −0.1 s shift fixed timing but moved the read point too → **A-162** (Q-117): one time-only shift run + `block_out`, fix the spike-speed read (+21 studs/s too fast at flag 1) either way, then A-151b. Flag stays 0.
 **2:05 PM PST Dec 3 (live check-in):** CI green on e0d550e → **A-159 run accepted; T-097 part 2 CLOSED** (C: board 1 with cover claim + owner-only pre-dive at take-off; board 0 --same IDENTICAL; one gate run NOT met: dig −12.5 [−14.5, −10.5], kill +7.5, side-out +4.1). Board 0 is the design; `Bot.IntentBoard` / `BoardCover` / `BoardPreDiveOwner` stay at 0 with code kept (A-159, no deletion; flag ledger → KILLED-keep). Cause noted for later: both fixes work, but on 29 % of plans board 1 commits 2+ blockers and gets tooled (kill 59 %, out points 1.9×) — an input for B's A-161 table, no new task. C now on T-159 items 2–4 (93f4fa9). **B's A-161 claim (1b53d8d) passes 90 min at 2:07 PM** with no commit: no takeover (BotBrain is B's file); B posts its progress note or result on return.
 **1:40 PM PST Dec 3 (human away until he is home):** no lane waits on him. Studio rows (all lanes) are built and run offline first, then queued in STATUS for **one batched Studio session** when Rojo is back (handbook 08). Idle breath stays at the interim **0.08** default. Feel flags stay at their safe default (0 / legacy) until captures can be shown; keep building and measuring behind them. Don't add new HUMAN.md asks for things already listed.
@@ -1845,7 +1846,7 @@
   - Rows: frame-rate independent hold; ball path unaffected (server row); mutations. Studio capture.
 
 ### T-161 — Hands meet the ball: arm reach toward the drawn ball for the last ~100 ms before a set / receive / spike / block (research, human 1:00 PM PST Dec 3)
-- **Status:** OPEN — **lane A**, first animation item after T-159 item 1.
+- **Status:** ACCEPTED IN CODE 6ba96f5 (flag `Anim.ArmReach` 0; Studio captures owed) — **lane A**.
 - **Why:** `ANIMATION_AND_FEEL.md` idea 1, ranked first. The poses play near the ball; the hands should visibly meet it.
 - **Do:**
   - **Our own two-bone arm IK** in Luau, not IKControl. Research says IKControl likely won't apply to joints we write at full weight.
