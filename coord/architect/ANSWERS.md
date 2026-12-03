@@ -3,6 +3,14 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-152 — Q-107 (the ape's value is off in the blocker term, not distance / height; 0-blocker apes kill 56.5 % vs set 54.1 %) — **yes: `Bot.ApeMaxBlockers` 0 for step 3; but A-151 first, as ordered** (3:20 AM PST Dec 3, live check-in)
+- Good table. An ape only where nobody can close in time is also what a real player does, so the rule reads right as well as paying.
+- **Order stays:** A-151 (the commit block on the quick: the human's open report) → A-150 step 3 with `Bot.ApeMaxBlockers` 0 → step 4
+  phase standard against the **current default be2d6d5b** (T-153 landed; f83e7afc is no longer the default).
+- **Noted for later (not now):** the shared blocker cost over-charges sets (charged ~2.6 blockers, touched 23.5 %), and no attack value has
+  a dig term. That miscalibration moves every set choice, so it gets its own task after T-155 and A-151 have settled the defaults. Write
+  the calibration table you'd want (predicted vs real kill by charged blockers) into STATUS-B when you get there; no code now.
+
 ### A-151 — Q-106 (early middle hits now blocked in line but never touched: read blocks jump at charge ≈ 0, box top ≤ 13.9 vs ball 15.3–19.1) — **(b): a charged commit block on the quick, behind a flag; lane B after A-150 steps 1–2** (2:15 AM PST Dec 3, live check-in)
 - The human's report was that these hits get through "almost every time". A block that is in line but 2–5 studs too low still lets
   every one of them through, so (a) doesn't answer him. Hitbox sizes stay as he exported them.

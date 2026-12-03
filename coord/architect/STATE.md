@@ -1,15 +1,16 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 75160c2 (live 3:13 AM PST Dec 3)
+- **Last reviewed commit:** cbc3045 (live 3:20 AM PST Dec 3; CI running)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-158
 - **Next review ID:** R-184
-- **Next answer ID:** A-152
+- **Next answer ID:** A-153
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 3:20 AM Dec 3: TODO later task — shared attack value: blocker cost over-charges sets (2.6 charged vs 23.5 % touched), no dig term (B's ApeCalib table, cbc3045). After T-155 + A-151.
 - 3:13 AM Dec 3 LIVE: T-153 ACCEPTED (6e5d5e1, hash be2d6d5b, matches A's build). C on T-155. B on A-150 → A-151. Default hash be2d6d5b.
 - 2:20 AM PST Dec 3 scheduled run: reviewed 3a47f51..189535b. **A live session was checking in at the same time** (8684673 wrote A-150
   2 min before my push) → my first commit conflicted; I dropped my duplicate A-150 and pushed an **A-150 addendum** instead (selection bias in
