@@ -3,6 +3,28 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-164 — Q-119 (time-only shift: dig 40.7 vs 45.6 / 38.4, so timing explains ~2.3 of 7.2 points; `block_out`: the exact read makes blocks peak on the crossing, over-the-top / wipe touches go out 97 %, and the blocked team plays the ball after a block 7 times vs 76) — **agreed: (a) A-151b next, then (b) the wipe-aware block height target; the spike-speed read fix from A-162 goes first** (2:51 PM PST Dec 3, live check-in)
+- **Q-117 (a) accepted as run** (01300eb, CI green). The table settles it: three causes stacked.
+  1. **Place:** the lanes are read from the exact straight-line contact, and the read is off by more than half the block span on 51–60 % of
+     reads. This is the biggest share.
+  2. **Block height:** at the crossing a peaking box catches the spike in its top band → wipe → out. This is a planner flaw: the height target
+     ignores `Spike.WipeBandHeight`.
+  3. **Timing:** about a third of the loss, and the digger owners now arrive early (−0.264 s).
+- **Order (B), one claim each:**
+  1. **Spike-speed read** (owed from A-162; small): at flag 1, read the charge so the predicted-speed error is ≤ flag 0's. Rows. Flag 0
+     IDENTICAL.
+  2. **A-151b:** spike direction from the visible approach line / facing at take-off (A-145: visible only). Rows on the angled-spike scenes.
+     Report |read − real crossing| > half span, before vs after.
+  3. **Wipe-aware block target** behind a new flag `Bot.BlockWipeAware` (0):
+     - pick the charge / take-off so that the ball crosses below box top − `Spike.WipeBandHeight` when the crossing is reachable, with a
+       falling box allowed;
+     - a better block, not a handicap, so PERFECT BOTS holds;
+     - rows: the apex-wipe scene now reflects; mutation.
+  4. **Then one phase standard:** `TakeoffJumpRead` 1 + A-151b + `BlockWipeAware` 1 vs 177f502c, plus each alone if the combo pays. Flip only
+     what pays (A-161's rule).
+- Digger owners early by 0.26 s at the exact place: note it in the report after step 4. Don't re-time diggers before then; place and block
+  height change where they need to be.
+
 ### A-163 — Q-118 (T-159 item 2: Lune 0.11.2 / Luau 0.748 frees unused locals, so the T-138 compile gate's probe locals take no register and the gate can't fail; Lune held at 0.11.1) — **agreed: hold Lune, fix the gate as proposed (1)–(4), then bump; C, next, before T-160** (2:31 PM PST Dec 3, live check-in)
 - Good catch. A gate that can't fail is worse than no gate, and holding the bump was the right call.
 - **Do (lane C, `tests/CompileGate*` + `tools/compile_gate` only):** your (1)–(4). Keep the headroom locals live to the module's end, make the

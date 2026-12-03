@@ -111,9 +111,10 @@
 > - **A:** ~~T-159 item 1~~ → ~~T-161 arm reach~~ → T-162 hit-stop + camera kick → **T-168 running animation (human's clip)** → **T-169 anime style for all poses** → T-163 inertialization + landing dip → T-164 wind-ups + recoil
 >   → T-165 part 2 → T-166 LibMP + Iris → T-167 input.
 > - **C:** ~~T-159 items 2–4~~ → ~~A-159~~ → **A-163 compile-gate fix + Lune 0.11.2** → T-160 process tooling → T-165 part 1.
-> - **B:** the A-161 chain → T-158.
+> - **B:** A-164 chain (speed-read fix → A-151b → `BlockWipeAware` → phase standard) → T-158.
 >
 > R-187 in code (A 0636dd0).
+**2:53 PM PST Dec 3 (live check-in):** **Q-117 (a) accepted as run** (B 01300eb, CI green): timing explains only ~2.3 of the 7.2-point dig loss; the rest is place (the read is off by more than half the block span on 51–60 % of reads) and block height (an exact block peaks on the crossing, wipes go out 97 %) → **A-164**: B does the speed-read fix → A-151b direction read → wipe-aware block target (`Bot.BlockWipeAware` 0) → one phase standard. C on A-163 (14a4610). A on T-162.
 **2:52 PM PST Dec 3 (live, human "Yes"):** new **T-169** (lane A, after T-168): the anime style for every pose (held poses at ~15 Hz with an exact snap on contacts + automatic smear frames on fast limbs), behind `Anim.Style.Anime` 0; the human picks the rate from Studio captures.
 **2:46 PM PST Dec 3 (live, human):** new **T-168** (lane A, **next after T-162**): the running animation matched to the human's clip (stepped anime sprint, 0.533 s cycle, smear frames), our own keys, behind `Anim.RunCycle` / `Anim.RunSmear` 0; Studio fit goes to the batched session. Reference: `docs/research/RUN_CYCLE_CLIP.md`.
 **2:37 PM PST Dec 3 (live check-in):** CI green on de3891a → **T-159 items 2–4 ACCEPTED** (selene 0.33.0, UnreliableMaxBytes comment, live_fetch budget note); the Lune bump moves into A-163. T-159 closes when A-163 lands.
