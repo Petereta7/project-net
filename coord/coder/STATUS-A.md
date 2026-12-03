@@ -4306,3 +4306,25 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Console:** 0 errors, 0 warnings over the session.
 - **Checks:** no src / tests change (STATUS only); `lune run tools/check_all` → **PASS all 6 checks** (130 s; affected 4 of 242 specs, the rest cached).
 - **Next for A:** nothing owed in lane A; T-157 waits on the human (Properties window); A-151 / A-150 Studio rows when B lands them.
+
+### T-154 Studio captures — PASS: the shadow is a small dark spot at the floor and a large faint circle up high, live values = the offline rule at every capture (Coder A)
+- **Session:** one Play Solo on test spike (PlaceId 88471203703459), `SyncStamp` = `1ef9020b…-20261203T113305Z` (= HEAD code dcd3328;
+  watchdog `ok`, synced on the first read). The human's character was parked as Spectator (`RoleDebug set`), never driven → no input lock.
+  The ball was launched straight up at (−15, 1, 0) on side A with `BallDebugLaunch` (v 18 / 24 / 60 / 66). Client VM only, runtime-only
+  helpers removed after: a fixed side camera (RenderStep at `Last`), the HUD hidden, and a one-line overlay that prints the drawn ball height
+  above floor contact, the `BallShadow` diameter and transparency on the frame shown. No Studio edits, nothing saved.
+
+  | capture | ball up (studs) | shadow diameter | transparency | offline `BallSim.shadow` |
+  |---|---|---|---|---|
+  | `t154-0-floor-0studs.jpg` (ball on the floor) | 0.0 | 2.25 | 0.35 | 2.25 / 0.350 |
+  | `t154-1-low-6studs.jpg` (contact height) | 5.7 | 3.96 | 0.44 | 3.96 / 0.436 |
+  | `t154-2-mid-20studs.jpg` | 20.2 | 8.30 | 0.65 | 8.31 / 0.653 |
+  | `t154-3-high-28studs.jpg` (near the top) | 27.7 | 10.57 | 0.77 | 10.56 / 0.765 |
+
+- **Note for the Architect (no change made):** while the ball is in flight the red landing marker sits on the same floor spot as the shadow, so
+  under a low ball (≈ 4 studs shadow) the marker covers most of it (`t154-1`); from ~15 studs up the shadow ring shows clearly around it.
+  If the human wants the shadow readable at contact, the marker could draw smaller or under the shadow — a design call, not a bug.
+- **Console:** 0 errors from our code. One `Unable to cast Instance to User` at RoleService:304 was my first `RoleDebug` call passing the
+  Player instead of the UserId (harness mistake, re-run with the UserId). Rest: the known `rbxassetid://203785492` ×3, Studio DataStore.
+- **Checks:** coord + captures only, no src / tests change; not re-run (CI covers dcd3328).
+- **Next for A:** T-155's t155 captures once C lands it; A-151's Studio mid re-run once B lands it.
