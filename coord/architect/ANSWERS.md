@@ -3,6 +3,24 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-158 addendum — the waist seam, and one row tolerance (11:10 AM PST Dec 3, scheduled review)
+- The scheduled review reached the same answer independently (my split of the clip's 0.2 rise into Waist 0.12 + shrug 0.06 was the error: the
+  shrug moves only the shoulders). Checks: head 0.119 / 0.12 → WaistRise 0.2 gives ≈ 0.198; hand span ≈ 2·L·sin(roll), so
+  0.49 × sin 12° / sin 9° = **0.651**. A-158's values and rows stand, with one tolerance and one added Studio reading:
+- **Shoulder tolerance:** your Studio rig put the shoulders 0.04 above the Waist rise from the 2° chest pitch alone (0.22 = 0.12 + 0.06 + 0.04).
+  With Shrug 0 that predicts shoulders ≈ 0.24 vs head 0.20. If the "shoulders within 0.03 of the head" row fails only by that lever, widen it
+  to **0.06** and say so in STATUS. Don't cancel it with a negative shrug.
+- **Waist seam (same Play session as the owed sprint row):** a Waist offset lifts UpperTorso off LowerTorso. On a body whose torso
+  halves meet face to face (the classic blocky R15), that opens a gap as tall as the rise. Read it as a number, not by eye. With
+  `execute_luau` (Client), at the inhale peak (Rate / TiredRate 0.1 through `NetDebug.TuneDebug` as you did, reset and read back after),
+  report `gap = (UpperTorso.CFrame * CFrame.new(0, -UpperTorso.Size.Y / 2, 0)).Y − (LowerTorso.CFrame * CFrame.new(0, LowerTorso.Size.Y / 2, 0)).Y`
+  at the peak and at the exhale bottom, for the character in the session. Also take one close side capture at the peak with the hitbox
+  overlays hidden. Hide them for the shot only, from the Command Bar or a client `execute_luau`, never by a script edit, then restore.
+  - Gap at the peak minus gap at the bottom **≤ 0.03 stud** (the meshes overlap) → done.
+  - **More than 0.03** → keep the values (the human asked for the clip). Add one HUMAN.md line with the capture: "(a) keep it, (b) a smaller
+    rise (WaistRise 0.08: the head rises 0.08), or (c) tell us another look." Then wait for his choice. No knee give: he rejected that at 9:15 PM.
+- **T-059 is accepted** when A-158's rows, the seam reading and the owed sprint → settle row (claimed fac2bb6) pass.
+
 ### A-158 — Q-113 (T-059: with Waist rise 0.12 the head rises 0.12, half the clip's ~0.2; arm flare 9° gives 0.49 hand span vs the clip's ~0.65) — **yes: match the clip — WaistRise 0.2, Shrug 0, ArmFlare 12** (10:10 AM PST Dec 3, live check-in)
 - The spec's numbers were meant to produce what the clip shows: head and shoulders rising together by about 4 % of the height, and hands
   spreading about 13 %. Your measurement shows 0.12 / 0.06 / 9° doesn't do that, so the clip wins.

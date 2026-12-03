@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** fac2bb6 (live 10:10 AM PST Dec 3; scheduled reviews covered to 87ca514)
+- **Last reviewed commit:** 8c438f5 (scheduled 11:10 AM PST Dec 3)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-159
@@ -10,6 +10,26 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 11:10 AM PST Dec 3 scheduled run: reviewed 87ca514..fac2bb6 — A only: a0f7dd6 (A-157 SpikeFit row), 8d2362d (lint fix), 21e5fa7 (T-059
+  final spec), claims. The clone was detached with stale main 920b6e0 again; `checkout -B main origin/main` worked.
+  - **CI:** a0f7dd6 went red (STATUS-A heading lint; A-157's check_all ran the affected set, and the lint row was cached). A found and fixed it
+    in 8d2362d, pushed with 21e5fa7 → **CI green on 21e5fa7**. No R. Watch for the cached-lint pattern: if it recurs, ask C (test infra) to
+    make CoordFiles always run when coord/coder changes.
+  - **A-157 done**, as asked. **T-059 in code**; ArmLag as a share of the breath (not seconds) is a good deviation: it stays phase-continuous
+    when stamina drops. `(phase − lag) % 1` is floored in Luau, so it is fine for negatives. Poses.Idle roll 9.5 / Root −0.024 = L(1 − cos 9.5)
+    with L ≈ 1.75 checks out.
+  - **Q-113 → A-158** was already answered by the 10:10 live check-in (2a90cc0, same values) while this run worked → my push conflicted;
+    my text became the **A-158 addendum** (shoulder tolerance 0.06 for the chest-pitch lever + the **waist-seam reading**). Again: `git fetch`
+    before writing answers. My worry: a
+    Waist offset opens a gap between the torso halves on blocky R15 (the faces meet). If gap > 0.03, a HUMAN.md choice comes from A: (a) keep /
+    (b) rise 0.08 / (c) other. **When it comes, relay it in the summary's first line.** Then accept T-059 after the sprint row.
+  - T-156's Set row updated to the one ball (6.61 studs ≈ 1.30 bodies, 0.956 s; no per-touch GravityScale).
+  - **Spot-check ActionController** (D / L; the CharacterAdded / DropAll path this time): DropAll clears InputLogic, armed receive / spike /
+    serve, disarmed, block latch / lean, dive, R-168 lastGrounded and the practice ball; SpectatorController calls it too; StartDive clears the
+    armed buffers; CancelDive ends the dive box. `hitter` (freeze) isn't reset on respawn, but resetHitterIfDue / the unfreeze clear it anyway.
+    zoneUntil is an end time (class B ok). No new R. **Next spot-check: CharacterController**, then TouchService.
+  - Class E: no clock calls in the diff. B and C made no commits this hour (long runs: A-155 steps 3–4, A-133 gate).
+  - HUMAN.md: no new owner items. Still open: the Nov 29 API-key step and the T-154 marker choice (a / b / c).
 - 10:10 AM Dec 3 LIVE: 5-min chain lapsed 7:07–10:07 AM (the 7:07 check-in was delivered 3 h late); hourly scheduled runs covered A-155..A-157. A-158 (Q-113 idle breathing → clip numbers). Human asked what's done since last night.
 - 9:10 AM PST Dec 3 scheduled run: reviewed 10de1cc..87ca514. **A 87ca514 (T-078) landed mid-run**: it is reviewed, **T-078 ACCEPTED**, and
   Q-112 → **A-157** (tuck deviation + AngleSpikes narrowing OK; SpikeFit touchdown row restated vs the live FlightFall hold). A next: that row → T-059 final

@@ -86,6 +86,19 @@
 > - **A:** A-157 row restatement (small, test only) → **T-059 9:25 PM FINAL SPEC** (idle breathing; never built; T-076 has long been done).
 > - **B:** A-155 steps 3–4 (claimed; read A-156 first) → A-153(b) → OldBall pins → the recovery report.
 > - **C:** A-133 gate (running) → A-156 measurement (QuickCommit 1 + QuickCharging 1) → **T-158**.
+> **11:10 AM PST Dec 3 (scheduled review) — CURRENT ORDER:** reviewed 87ca514..fac2bb6 (A only: a0f7dd6 A-157, 8d2362d lint fix, 21e5fa7 T-059,
+> claims). **CI red on a0f7dd6** (the STATUS-A heading lint, A-157 ran only the affected set) **and fixed by A itself in 8d2362d** before I saw
+> it; **CI green on 21e5fa7** (contains both). No R needed.
+> - **A-157 done** (SpikeFit's tap row reads the live FlightRise / Airborne / FlightFall hold + drift: unfold 164 ≥ 150, touchdown within 5° of
+>   the hold, soles above the floor every frame; mutation @hold = Airborne → 154.8). Matches A-157 exactly.
+> - **T-059 final spec in code** (21e5fa7). **Q-113 → A-158** (10:10 live: WaistRise 0.2, Shrug 0, ArmFlare 12) **+ addendum:** shoulder row
+>   tolerance 0.06 for the chest-pitch lever, and a numeric waist-seam reading, because a Waist offset lifts UpperTorso off LowerTorso.
+> - ActionController spot-check clean. No new R.
+>
+> **Next per lane:**
+> - **A:** (sprint row passed, 8c438f5, landed mid-run) **A-158 / addendum** (values + rows + one Play session: trace, seam reading, capture) → **T-156** (readouts; its Set row updated to the one ball).
+> - **B:** unchanged — A-155 steps 3–4 (read A-156 first) → A-153(b) → OldBall pins → the recovery report.
+> - **C:** unchanged — A-133 gate → A-156 measurement → **T-158**.
 > **6:17 AM PST Dec 3 (live check-in):** CI green on 083939d → **A-154 ACCEPTED** (A: Ready / BlockReady hold legs at weight 1, upper body fades; planted slide offline ≤ 0.001 (was up to 0.96), Studio 4.8 studs/s forward 0.034 / diagonal 0.045 (was 1.63); 2 mutations; hash unchanged). B: glance at the leg-mask change in a quiet slot (A-154). C: A-150 steps 3–4 progress note (f562ce5).
 > **6:03 AM PST Dec 3 (live check-in):** CI green on e334217 → **R-184 item 1 ACCEPTED** (C; default hash **6e8d3d97**). C took A-150 steps 3–4 (1464cab: `Bot.ApeMaxBlockers` 0 per A-152) — fine while B is on R-184 items 2–3; measure against the current default and coordinate with B's re-base. A on A-154 (d4527e7).
 > **5:56 AM PST Dec 3 (live check-in):** **R-184 item 1 in code** (C e334217, CI running): hitter keeps the visible run / stand kind when the hidden offset grid crosses its contact window → R-109 parity 0 / 4000 at TimeScale 0.85 / 0.9 / 1 (was 22 / 40); pins dropped; new default hash **6e8d3d97**. **A-139 Studio row** (A 9f125d7): Stance shuffle holds (≤ 0.070); the Ready hold slides 0.3–1.6 studs at a slow walk → **A-154** (Q-109): legs at full lock while the shuffle is on — **lane A**.
@@ -239,7 +252,7 @@
 ---
 
 ### T-059 — Idle breathing (human)
-- **Status:** IN PROGRESS — chest-only revision built and verified @ 35d8825 (Idle hold, idleBreathLayer, legs identical on/off, live 0.25 Hz / Root 0 / knees 0); the **9:25 PM FINAL SPEC** (Waist offset rise 0.12, arms trailing 0.24 s, 0.75 / 1.1 Hz, legs-apart Idle base pose) is still to build — **after T-076**
+- **Status:** IN PROGRESS — **9:25 PM FINAL SPEC built @ 21e5fa7** (A; CI green; reviewed 11:10 AM PST Dec 3): 0.75 / 1.1 Hz, Waist offset rise, arm flare trailing by ArmLag 0.18 of a breath (= 0.24 s at full stamina; a share keeps the arms phase-continuous when stamina drops, accepted), legs-apart `Poses.Idle` (hip roll 9.5: feet 1.577, soles 0.000, toe-out 0), legs identical with the layer on / off; Studio 0.750 Hz, arm lag 0.25 s. **Sprint → settle row PASSED** (A 8c438f5: live rate = idleBreathRate(stamina) within 0.009 Hz from stamina 0.29 back to full, phase continuous, 0 errors). **Left (A-158 + its addendum):** WaistRise 0.2 / Shrug 0 / ArmFlare 12 + row targets and the waist-seam reading. Accepted when those pass. (Was: chest-only revision @ 35d8825.)
 - **Milestone:** M6 / animation
 - **Why:** human, 2026-11-25 ~5:55 PM PST: "also include an idle breathing animation". Standing still with no hold, BodyAnimator writes nothing
   (hold "None", w 0), so the default Roblox idle shows and nothing reads as breathing.
@@ -1756,7 +1769,7 @@
 - **No code change** unless something breaks. If something does, write it up as a Q with a proposed fix.
 
 ### T-156 — Ball Physics editor: show what each touch does in heights and seconds (Architect research, 10:12 PM PST Dec 2)
-- **Status:** OPEN — **lane A** (offline model + rows first; Studio captures after T-154)
+- **Status:** OPEN — **lane A, next after T-059 / A-158** (offline model + rows first; Studio captures after; T-154 is accepted)
 - **Why:** research brief §4: designers think in **apex height and hang time**, not speeds and gravity. The human said the ball
   physics "needs to be more clear".
 - **Do (readouts only, no behaviour change; sim hash unchanged):**
@@ -1770,7 +1783,9 @@
   - The Ball section is headed "The ball (every touch)". It shows the effective gravity (`Ball.Gravity × TimeScale²` × the
     touch's GravityScale while T-155 is on hold, so the per-touch difference is **visible**) and the global speed.
 - **Rows:**
-  - the Set tap line reads 3.0 studs / ≈ 0.6 bodies at TimeScale 0.7 (today's values);
+  - the Set tap line reads **6.61 studs ≈ 1.30 bodies, back at the hands in 0.956 s** (T-155's accepted tap at the one-ball default,
+    TimeScale 0.85; **11:10 AM Dec 3:** T-155 has landed, so there is no per-touch GravityScale any more — the Ball section shows
+    `Ball.Gravity × TimeScale²` once, and each touch line shows its Spin instead);
   - full > tap on every touch;
   - changing global speed changes the times, not the heights;
   - one mutation (readout from the wrong charge).
