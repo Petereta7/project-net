@@ -258,7 +258,7 @@ return function(test)
 			expect.truthy(early ~= nil and early.value > 0, "early: an option")
 			expect.truthy(early.kind == "plan" or early.kind == "peak", `early: plan or peak ({early.kind})`)
 			local midArrive = (planStart + peakAt) / 2
-			-- Bot.ChargedPeak 0 (the default; pre-R-184): between the charge start and the uncharged take-off = the uncharged peak
+			-- Bot.ChargedPeak 0 (pre-R-184): between the charge start and the uncharged take-off = the uncharged peak
 			local mid0v = 0
 			Tune.withOverrides({ ["Bot.ChargedPeak"] = 0 }, function()
 				local mid0 = BotBrain.bestBlockOption(lanes, nil, spot, midArrive, bp, 0, dt, nil)
@@ -272,8 +272,8 @@ return function(test)
 				expect.near((mid0 :: BotBrain.BlockOption).jumpAt, peakAt, 1e-9)
 				expect.equal((mid0 :: BotBrain.BlockOption).charge, 0, "flag 0: uncharged")
 			end)
-			-- R-184 (Bot.ChargedPeak 1; default 0 per Q-110): the highest charge that still fits from the arrival,
-			-- peaking at the crossing
+			-- R-184 (Bot.ChargedPeak 1, default since A-155; bestBlockOption alone is ungated): the highest charge that
+			-- still fits from the arrival, peaking at the crossing
 			local mid: BotBrain.BlockOption = nil :: any
 			Tune.withOverrides({ ["Bot.ChargedPeak"] = 1 }, function()
 				mid =
@@ -326,6 +326,104 @@ return function(test)
 			local now = lateArrive + 0.01
 			local o = BotBrain.bestBlockOption(lanes, nil, spot, 0, bp, now, dt, nil) :: BotBrain.BlockOption
 			expect.truthy(o.jumpAt >= now + dt - 1e-9, "take-off after now")
+		end
+	)
+
+	-- A-155 step 3: Bot.ChargedPeak 1 = the narrowed rule (BotBrain.blockOptionsFor): a cpeak only on a quick read
+	-- and only for a bot whose best option that is not a cpeak (over every spot) is below Bot.MinBlockValue.
+	test("A-155: the narrowed cpeak: quick read and no block worth MinBlockValue without it", function()
+		local pa = pinRead(traj, 1 / 30)
+		local lanes = BotBrain.blockLanes(traj, pa, 0, 10)
+		local crossAt = lanes[math.ceil(#lanes / 2)].t
+		local bp = plan(lanes, crossAt)
+		local ct = Tune.get("Jump.ChargeTime")
+		local planStart = bp.jumpAt - bp.charge * ct
+		local peakAt = bp.crossAt - BotBrain.apexTime(BotBrain.launchVy(0, false))
+		local best, bestZ = -1, 0
+		for z = -29, 29, 0.5 do
+			local v = BotBrain.blockLaneValue(lanes, nil, z, bp.jumpAt, bp.charge, nil, false)
+			if v > best then
+				best, bestZ = v, z
+			end
+		end
+		local all: { number } = {}
+		for i = 1, #lanes do
+			table.insert(all, i)
+		end
+		local dt = 1 / 60
+		local midArrive = (planStart + peakAt) / 2
+		-- spot 1 (bestZ): arrives between the charge start and the uncharged take-off (cpeak or peak); spot 2 (0.01
+		-- farther along): arrives before the charge start (plan)
+		local function options(
+			n: number,
+			quick: boolean
+		): ({ [number]: BotBrain.BlockOption }, number, boolean)
+			return BotBrain.blockOptionsFor(lanes, { all, all }, n, function(k: number): Vector3
+				return Vector3.new(1.5, STAND, bestZ + (k - 1) * 0.01)
+			end, function(spot: Vector3): number
+				return if spot.Z > bestZ + 0.005 then planStart - 0.1 else midArrive
+			end, bp, 0, dt, nil, quick)
+		end
+		local peakV = 0
+		Tune.withOverrides({ ["Bot.ChargedPeak"] = 0 }, function()
+			local o, unc, allowed = options(1, true)
+			expect.equal(o[1].kind, "peak", "flag 0: the uncharged peak")
+			expect.equal(allowed, false, "flag 0: never allowed")
+			peakV = o[1].value
+			expect.near(unc, peakV, 1e-12, "unc = the best option that is not a cpeak")
+		end)
+		expect.truthy(peakV > 0 and peakV < 0.99, `the uncharged peak takes some lanes ({peakV})`)
+		local just = { ["Bot.ChargedPeak"] = 1, ["Bot.MinBlockValue"] = peakV + 1e-3 }
+		local below = { ["Bot.ChargedPeak"] = 1, ["Bot.MinBlockValue"] = peakV - 1e-3 }
+		-- quick read, no option worth MinBlockValue without the charge: the cpeak goes up
+		Tune.withOverrides(just, function()
+			local o, unc, allowed = options(1, true)
+			expect.equal(o[1].kind, "cpeak", "quick + no block: cpeak")
+			expect.truthy(o[1].value > peakV, "the cpeak takes more than the uncharged peak")
+			expect.near(unc, peakV, 1e-12)
+			expect.equal(allowed, true)
+			-- not a quick read: none
+			local o2, _, allowed2 = options(1, false)
+			expect.equal(o2[1].kind, "peak", "not a quick: no cpeak")
+			expect.equal(allowed2, false)
+			-- another spot has a block worth MinBlockValue without the charge: no cpeak at any spot
+			local o3, unc3, allowed3 = options(2, true)
+			expect.equal(o3[2].kind, "plan", "spot 2: the plan")
+			expect.truthy(unc3 >= peakV + 1e-3, `spot 2's plan is worth MinBlockValue ({unc3})`)
+			expect.equal(o3[1].kind, "peak", "an existing block is never stretched into a cpeak")
+			expect.equal(allowed3, false)
+		end)
+		-- the uncharged peak itself reaches MinBlockValue: no cpeak (an upgrade)
+		Tune.withOverrides(below, function()
+			local o, _, allowed = options(1, true)
+			expect.equal(o[1].kind, "peak", "upgrade: no cpeak")
+			expect.equal(allowed, false)
+		end)
+		-- mutation: the ungated cpeak (step 2's rule) goes up even off a quick and over an existing block
+		BotBrain._ungatedCpeakForTests = true
+		local ok, err = pcall(function()
+			Tune.withOverrides(below, function()
+				local o = options(1, false)
+				expect.equal(o[1].kind, "cpeak", "mutation: ungated")
+			end)
+		end)
+		BotBrain._ungatedCpeakForTests = false
+		assert(ok, err)
+	end)
+
+	test(
+		"A-155: quickRead = the read's contact at most halfway between the Quick and Medium flights",
+		function()
+			local lim = (TouchMath.setTempoTime("Quick") + TouchMath.setTempoTime("Medium")) / 2
+			local w = pinWorld(traj, 0, false)
+			local pa = pinRead(traj, 0)
+			local t0 = traj.t0
+			pa.tc = t0 + lim - 0.01
+			expect.equal(BotBrain.quickRead(w, pa), true, "just inside")
+			pa.tc = t0 + lim + 0.01
+			expect.equal(BotBrain.quickRead(w, pa), false, "just outside")
+			w.traj = nil :: any
+			expect.equal(BotBrain.quickRead(w, pa), false, "no ball path")
 		end
 	)
 

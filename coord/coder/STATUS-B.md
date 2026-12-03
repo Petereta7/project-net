@@ -2491,3 +2491,57 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (518 s; affected 101 of 246; 2616 tests; fingerprint 3f9cc3f46bd3).
 - **Studio:** none (no default change).
 - **Next (B):** A-155 steps 3-4 (narrow + phase standard) → A-153 step 2 → A-153(b) → OldBall pins.
+
+### A-155 steps 3-4 — `Bot.ChargedPeak` narrowed (a quick, and no block worth MinBlockValue without it) and **flipped to 1**: dig −0.6 [−1.3, 0.1], side-out / kill same vs 6e8d3d97; **new default hash 177f502c** (Coder B)
+- **The rule (step 3), which is now flag 1:** `BotBrain.blockOptionsFor` (shared by `searchBlock` and `blockBoard`). A bot's options at every spot
+  are scored with a cpeak offered only if **both** gates hold:
+  (a) **a quick:** `BotBrain.quickRead` (the read's contact ≤ halfway between the Quick and Medium tempo flights after the ball's last touch),
+  **or** A-151's visible threat (`quickThreat(w, team, untilT, pa.tc)` ≠ nil).
+  (b) **no block without it:** that bot's best non-cpeak option over every spot (`unc`) is < `Bot.MinBlockValue`. If any cpeak was best
+  and `unc` ≥ minV, the spots are scored again without it.
+  So a cpeak turns a no-block into a block and never stretches an existing block. `bestBlockOption` takes an optional `allowCpeak` (nil =
+  the flag, so the PartialBlock rows are unchanged). Flag 0 = `allow` false everywhere, the same path as before.
+- **Why gate (a) needs the A-151 threat:** at the set, the read places the middle's quick at the set's destination (tc 0.93 s after the set,
+  limit 0.735), so the read alone isn't a quick. Only the take-off re-read sees the 0.68 s contact, and by then no charge fits (every
+  option = 0). Mutation row `BotBrain._cpeakReadOnlyForTests` (gate (a) from the read only): the middle's Quick goes unblocked.
+  **`Bot.QuickCharging` 1** (only a hitter visibly charging at the set) was also checked: it drops the quick scene (the scripted middle
+  doesn't charge before the set; every other early scene unchanged), so it can't be the gate.
+- **Step 3 table** (`tools/cpeak_table`, flag 0 vs the narrowed flag 1, same 20 seeds 8500-8519 x 4 as step 2): **305 picks (was 739),
+  0 upgrades (was 268)**, touched 22.6 % (was 18.1 %). A third still pull a bot that dug that ball at flag 0 (32 %). Over the 240
+  phase-standard sets (vs a150base): 978 picks, touched 20.6 %, 0 upgrades, dig0 bot 34.0 %, paired won1 − won0 −12.0 pt on 324 pairs
+  (paired only up to each match's first divergence, so direction only; the arm totals below are the measure). Bot quicks don't exist
+  in the default sim game (`SetByTempo` 0: every set→spike gap ≥ 1.0 s), so every sim pick comes through gate (a)'s A-151 threat.
+- **Step 4, phase standard** (`sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --params {"Bot.ChargedPeak":1} --against
+  .cache/sweeps/a150base --early-stop default`; baseline = C's 60-seed a150base, hash 6e8d3d97 (my local copy had only 8 seeds, so I
+  copied C's); out `.cache/sweeps/a155ps`, hashes 177f502c / 5126308a / 65a18005 / 8e4f8048; looks 2-6 ran with `--resume`):
+
+  | metric (phase mean) | 6e8d3d97 | narrowed flag 1 | diff [95 % CI] | early stop |
+  |---|---|---|---|---|
+  | side-out | 72.5 | 72.3 | −0.1 [−1.1, 0.9] | SAME at look 6 |
+  | first-ball side-out | 54.8 | 54.7 | −0.1 [−1.2, 1.0] | |
+  | dig | 46.4 | 45.9 | −0.6 [−1.3, 0.1] | SAME at look 5 |
+  | kill | 44.7 | 44.9 | +0.2 [−0.5, 0.9] | SAME at look 4 |
+  | pass quality | 0.832 | 0.832 | +0.000 | |
+
+  A-155's flip rule holds: dig's CI is not below 0, kill / side-out are not worse, and ThreatRead's quick row passes at the default.
+  **Flipped `Bot.ChargedPeak` = 1.** The plain default sweep (60 seeds, set, phase 0, `.cache/sweeps/a155def`) gives report hash
+  **177f502c** = the flag-1 arm's phase 0. **New default hash 177f502c**; every flag-0 comparison uses it from now on.
+  Note: dig is still −0.6 (not significant), and its CI only just includes 0. The broad rule was −1.3.
+- **Rows:** PartialBlock + "A-155: the narrowed cpeak" covers: quick + `unc` < minV → cpeak; not quick → peak; another spot's plan worth minV →
+  no cpeak at any spot; the uncharged peak ≥ minV (an upgrade) → no cpeak; flag 0 → never; mutation `_ungatedCpeakForTests` →
+  cpeak off a non-quick upgrade. Also `quickRead` (just inside / outside / no path). ThreatRead after the flip: `OWED_DEFAULT` is
+  empty (the guard row stays). The `(Bot.ChargedPeak 1)` twins are dropped (same runs as the default rows now). The R-184 quick row
+  runs at the default. The owed row is re-stated as the contrast: "with Bot.ChargedPeak 0 nobody goes up on the middle's Quick".
+  There is also the new A-155 mutation row. ThreatRead: 15 rows.
+- **Rows re-pinned by the default change** (scene-seed rows, not mechanism changes):
+  - VisibleStateGuard Q-054 vacuity row: + `Bot.ChargedPeak 0` in its param set. At 0.25, the narrowed block makes the outside scene
+    block again, so neither precondition breaks.
+  - MatchLog `match6` (T-094 miss rows): + `Bot.ChargedPeak 0` in its recorded tune, next to HumanLimits / TimeScale 1. It needs
+    untouched balls; at the new default seed 8505 has none in 12 rallies.
+  - Crn isolation: seed 37 → 38. Seed 37 left the shared-rng mutation 2 same-server rallies; seed 38 gives CRN 10 / 0, off 6 / 5.
+- **Checks:** first `check_all` → FAIL on exactly those three rows (all others passed, 2616 of 2619); after the re-pins: `lune run tools/check_all` → **PASS all 6 checks** (267 s; full 246 of 246 specs, 2619 tests = 220 run + 2399 cached; fingerprint 3d6e3ee3074e).
+- **Studio:** owed (lane A). A re-runs the live mid scenes (A-155 step 4 / A-153) on 177f502c: the human's early middle should now draw
+  a charged box, and a normal outside set should draw no extra hang.
+- **Next (B):** A-153(b) (`predictContact` from the hitter's observed jump) → OldBall pins → the recovery report. Q-111 (C: gate
+  QuickCommit on visible quick intent) also applies to gate (a) here. If the Architect wants dig's −0.6 closer to 0, the next
+  narrowing is a stricter visible quick than A-151's threat (it fires on most default sets).

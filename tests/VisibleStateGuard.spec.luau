@@ -84,7 +84,10 @@ return function(test)
 			-- T-127 (Block box 5.8 x 6.8, up 0.2): at its MinBlockValue 0.807 neither scene blocks any more (vacuous, both
 			-- notes), so the bar is re-pinned to 0.25 (default 0.1): outside still loses its block (it does from 0.1 up),
 			-- opposite still blocks (it does up to ~0.34), i.e. exactly one scene's precondition is broken again.
+			-- A-155: pinned at Bot.ChargedPeak 0 (the scene's pre-A-155 block options; with the narrowed charged block the
+			-- outside scene blocks again at 0.25, so neither precondition breaks).
 			local set = {
+				["Bot.ChargedPeak"] = 0,
 				["Bot.MinBlockValue"] = 0.25,
 				["Bot.ReadSpreadTc"] = 0.217533971943425,
 				["Bot.ReadTemperature"] = 0.32271835264212578,

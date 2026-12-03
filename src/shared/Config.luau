@@ -716,8 +716,10 @@ local Config = {
 		QuickCommit = 0, -- A-151 TUNE (0 / 1)
 		-- R-184 (the one ball's faster set): a blocker too late for the read's charge start still charges as high as fits
 		-- from its arrival, peaking at the crossing (BotBrain.chargedPeak), instead of only an uncharged box. 0 = the
-		-- pre-R-184 options (plan / uncharged peak / late).
-		ChargedPeak = 0, -- R-184 TUNE (0 / 1); 1 blocks the quick but dig -1.3 [-2.3, -0.3] vs 2d036c6d (Q-110)
+		-- pre-R-184 options (plan / uncharged peak / late). A-155 step 3: 1 = narrowed (BotBrain.blockOptionsFor): only on
+		-- a quick (the read's contact <= halfway between the Quick and Medium flights, or A-151's visible threat) and only
+		-- for a bot with no other option worth MinBlockValue (a no-block becomes a block; a block is never stretched).
+		ChargedPeak = 1, -- R-184 / A-155 TUNE (0 / 1); narrowed 1 vs 6e8d3d97: dig -0.6 [-1.3, 0.1], side-out / kill same (the unnarrowed rule cost dig -1.3, Q-110)
 		QuickCommitLead = 0.15, -- A-151 TUNE, s: the quick's contact must come at least this much before the set read's
 		QuickCharging = 0, -- A-151 TUNE (0 / 1): 1 = only an opponent visibly charging a jump at the set is a quick threat; 0 = any front-row opponent
 		QuickNetDist = 9, -- A-151 TUNE, studs: the quick's hitting root at most this far from the net

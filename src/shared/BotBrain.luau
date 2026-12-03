@@ -2952,9 +2952,21 @@ function BotBrain.blockLaneValue(
 	return sum
 end
 
--- R-184: Bot.ChargedPeak (bestBlockOption's charged peak option) is on.
+-- R-184: Bot.ChargedPeak (bestBlockOption's charged peak option) is on. A-155 step 3: 1 = the narrowed rule
+-- (BotBrain.blockOptionsFor): a cpeak only on a quick read (BotBrain.quickRead) and only for a bot with no other
+-- option worth Bot.MinBlockValue, so it turns a no-block into a block and never stretches an existing block.
 function BotBrain.chargedPeakOn(): boolean
 	return Tune.get("Bot.ChargedPeak") >= 0.5
+end
+
+-- A-155 step 3: the read is a quick: its contact comes at most halfway between the Quick and Medium tempo flights
+-- (TouchMath.setTempoTime) after the ball's last touch (the set or the pass: `w.traj`'s t0). Visible state only.
+function BotBrain.quickRead(w: World, pa: PredictedAttack): boolean
+	if not w.traj then
+		return false
+	end
+	local lim = (TouchMath.setTempoTime("Quick") + TouchMath.setTempoTime("Medium")) / 2
+	return pa.tc - w.traj.t0 <= lim
 end
 
 -- R-184: the highest charge up to bp.charge (21 steps) whose jump peaks at bp.crossAt with its charge starting at or
@@ -2986,7 +2998,8 @@ function BotBrain.bestBlockOption(
 	bp: BlockPlan,
 	now: number,
 	dt: number,
-	covered: { [number]: boolean }?
+	covered: { [number]: boolean }?,
+	allowCpeak: boolean? -- A-155: nil = Bot.ChargedPeak (BotBrain.chargedPeakOn); the gated callers pass their gate
 ): BlockOption?
 	local best: BlockOption? = nil
 	local other = 0 -- A-155: the best value that is not a cpeak
@@ -3012,7 +3025,8 @@ function BotBrain.bestBlockOption(
 	-- up to the plan's whose jump peaks at the crossing and whose charge starts on arrival (after now), as retimeBlock
 	-- does on the take-off read. On a fast set the plan's charge start is about the set contact, so without it every
 	-- blocker falls to an uncharged box.
-	if bp.charge > 0 and not (planStart > now and arriveAt <= planStart) and BotBrain.chargedPeakOn() then
+	local cpeakOk = if allowCpeak == nil then BotBrain.chargedPeakOn() else allowCpeak
+	if bp.charge > 0 and not (planStart > now and arriveAt <= planStart) and cpeakOk then
 		local j, c = BotBrain.chargedPeak(bp, math.max(arriveAt, now + dt))
 		if j and c > 0 then
 			try(j, c, "cpeak")
@@ -3036,6 +3050,63 @@ end
 -- order) and, per eligible bot that stayed down, its best option's marginal value after the search (`leftValue`).
 -- `forced` (the audit of part 7's blocks): those picks go up first (their values filled in) and nothing else is picked.
 export type BlockPick = { b: BotView, o: BlockOption }
+
+BotBrain._ungatedCpeakForTests = false -- A-155 mutation: Bot.ChargedPeak 1 without the narrowing (both gates off)
+BotBrain._cpeakReadOnlyForTests = false -- A-155 mutation: the quick gate from the read's contact time alone
+
+-- A-155 step 3 (Bot.ChargedPeak 1, the narrowed rule): one bot's best block option at each candidate spot k
+-- (`spotOf(k)`, arriving at `arriveOf(spot)`; spots with no lanes in `idxs[k]` skipped) and `unc` = its best option
+-- that is not a cpeak over every spot. A cpeak is offered only when `quick` (BotBrain.quickRead) and `unc` <
+-- Bot.MinBlockValue; otherwise the spots are scored again without it. Returns (options by k, unc, cpeak allowed).
+function BotBrain.blockOptionsFor(
+	lanes: { BlockLane },
+	idxs: { { number } },
+	n: number,
+	spotOf: (number) -> Vector3,
+	arriveOf: (Vector3) -> number,
+	bp: BlockPlan,
+	now: number,
+	dt: number,
+	covered: { [number]: boolean }?,
+	quick: boolean
+): ({ [number]: BlockOption }, number, boolean)
+	local function pass(allow: boolean): ({ [number]: BlockOption }, number, boolean)
+		local opts: { [number]: BlockOption } = {}
+		local unc = 0
+		local anyCpeak = false
+		for k = 1, n do
+			if #idxs[k] == 0 then
+				continue
+			end
+			local spot = spotOf(k)
+			local o =
+				BotBrain.bestBlockOption(lanes, idxs[k], spot, arriveOf(spot), bp, now, dt, covered, allow)
+			if o then
+				opts[k] = o
+				if o.kind == "cpeak" then
+					anyCpeak = true
+					unc = math.max(unc, o.alt or 0)
+				else
+					unc = math.max(unc, o.value)
+				end
+			end
+		end
+		return opts, unc, anyCpeak
+	end
+	local on = BotBrain.chargedPeakOn()
+	if BotBrain._ungatedCpeakForTests then
+		local opts, unc = pass(on)
+		return opts, unc, on
+	end
+	local allow = on and quick
+	local opts, unc, anyCpeak = pass(allow)
+	if anyCpeak and unc >= Tune.get("Bot.MinBlockValue") then
+		-- it has a block worth taking without the longer hang: no cpeak for it
+		local again = pass(false)
+		return again, unc, false
+	end
+	return opts, unc, allow
+end
 
 -- The candidate block spots along the net (the read's ideal spot first, then every Bot.BlockSpotStep from -Z) and, per
 -- spot, the lanes inside its box's Z span.
@@ -3069,7 +3140,8 @@ local function searchBlock(
 	lanes: { BlockLane },
 	side: number,
 	maxN: number,
-	forced: { BlockPick }?
+	forced: { BlockPick }?,
+	quick: boolean -- A-155: the read is a quick (BotBrain.quickRead)
 ): ({ BlockPick }, { [number]: number })
 	local zs, idxs = blockSpotGrid(bp, lanes)
 	local eligible: { BotView } = {}
@@ -3098,19 +3170,14 @@ local function searchBlock(
 				continue
 			end
 			local mineBest: BlockOption? = nil
-			local unc = 0 -- A-155: this bot's best option that is not a cpeak, over every spot
-			for k, z in zs do
-				if #idxs[k] == 0 then
-					continue
-				end
-				local spot = Vector3.new(side * 1.5, BotBrain.STANDING_Y, z)
-				local arriveAt = w.now
-					+ reaction
-					+ flatDist(b.pos, BotBrain.blockRoot(spot, side)) / speedOf(b)
-				local o = BotBrain.bestBlockOption(lanes, idxs[k], spot, arriveAt, bp, w.now, w.dt, covered)
-				if o then
-					unc = math.max(unc, if o.kind == "cpeak" then o.alt or 0 else o.value)
-				end
+			-- A-155: this bot's options per spot (the narrowed cpeak) and its best option that is not a cpeak
+			local opts, unc = BotBrain.blockOptionsFor(lanes, idxs, #zs, function(k: number): Vector3
+				return Vector3.new(side * 1.5, BotBrain.STANDING_Y, zs[k])
+			end, function(spot: Vector3): number
+				return w.now + reaction + flatDist(b.pos, BotBrain.blockRoot(spot, side)) / speedOf(b)
+			end, bp, w.now, w.dt, covered, quick)
+			for k = 1, #zs do
+				local o = opts[k]
 				if o and (not mineBest or o.value > mineBest.value + 1e-9) then
 					mineBest = o
 				end
@@ -3174,7 +3241,8 @@ function BotBrain.blockBoard(
 	lanes: { BlockLane },
 	paths: { LanePath },
 	side: number,
-	maxN: number
+	maxN: number,
+	quick: boolean? -- A-155: the read is a quick (BotBrain.quickRead; nil = no)
 ): ({ BlockPick }, { [number]: number }, TeamIntent.Board, number)
 	local six = #mine == 6
 	local yR = BotBrain.STANDING_Y + 0.2
@@ -3239,6 +3307,7 @@ function BotBrain.blockBoard(
 	end
 	local byId: { [number]: BotView } = {}
 	local blockOpts: { [number]: { [string]: BlockOption } } = {}
+	local cpeakAllowed: { [number]: boolean } = {} -- A-155: the bot's narrowed cpeak gate (blockOptionsFor)
 	local hadBlock: { [number]: boolean } = {}
 	local front: { BotView } = {}
 	local list: { TeamIntent.Member } = {}
@@ -3270,22 +3339,16 @@ function BotBrain.blockBoard(
 		local opts: { [string]: BlockOption } = {}
 		if not six or BotTeam.isFront(positionOf(b)) then
 			table.insert(front, b)
+			-- A-155: the bot's options per spot with the narrowed cpeak (BotBrain.blockOptionsFor)
+			local byK, _, allowed = BotBrain.blockOptionsFor(lanes, idxs, #zs, function(k: number): Vector3
+				return Vector3.new(side * 1.5, BotBrain.STANDING_Y, zs[k])
+			end, function(spot: Vector3): number
+				return arriveAtSpot(b, spot)
+			end, bp, w.now, w.dt, nil, quick == true)
+			cpeakAllowed[b.id] = allowed
 			for _, k in ks do
 				local z = zs[k]
-				if #idxs[k] == 0 then
-					continue
-				end
-				local spot = Vector3.new(side * 1.5, BotBrain.STANDING_Y, z)
-				local o = BotBrain.bestBlockOption(
-					lanes,
-					idxs[k],
-					spot,
-					arriveAtSpot(b, spot),
-					bp,
-					w.now,
-					w.dt,
-					nil
-				)
+				local o = byK[k]
 				if o and o.value >= minV then
 					local met: { [number]: boolean } = {}
 					BotBrain.blockLaneValue(lanes, idxs[k], z, o.jumpAt, o.charge, met, true)
@@ -3297,7 +3360,7 @@ function BotBrain.blockBoard(
 					local key = `block:{k}`
 					opts[key] = o
 					table.insert(options, { key = key, kind = "block", area = area, cost = minV })
-					consider(BotBrain.blockRoot(spot, side))
+					consider(BotBrain.blockRoot(o.spot, side))
 				end
 			end
 		end
@@ -3439,7 +3502,8 @@ function BotBrain.blockBoard(
 						bp,
 						w.now,
 						w.dt,
-						others
+						others,
+						cpeakAllowed[b.id] == true
 					)
 					if o and o.value > bestV then
 						bestV = o.value
@@ -3469,6 +3533,14 @@ local function assignBlock(
 	local side = BotBrain.sideSign(team)
 	local six = #mine == 6
 	local pa = paIn or predictedAttack(w, team, untilT)
+	-- A-155: the narrowed cpeak's quick gate: the read is a quick, or the visible set heads to an earlier contact a
+	-- front-row opponent can make (A-151's threat; the set read places the middle's quick at the set's destination)
+	local quick = pa ~= nil
+		and BotBrain.chargedPeakOn()
+		and (
+			BotBrain.quickRead(w, pa)
+			or (not BotBrain._cpeakReadOnlyForTests and BotBrain.quickThreat(w, team, untilT, pa.tc) ~= nil)
+		)
 	local bp = if pa and #pa.window > 0 then BotBrain.blockPlanWindow(pa.window, side) else nil
 	local views: { BotTeam.BlockView } = {}
 	local audit = w.blockAudit
@@ -3482,7 +3554,7 @@ local function assignBlock(
 	-- T-090 part 9c: the searched blocks (a late jump's box top is the one it has at the crossing).
 	local function searched(): ({ BotTeam.BlockView }, PredictedAttack?)
 		local picks, leftValue =
-			searchBlock(w, mine, six, bp :: BlockPlan, lanes :: { BlockLane }, side, maxN, nil)
+			searchBlock(w, mine, six, bp :: BlockPlan, lanes :: { BlockLane }, side, maxN, nil, quick)
 		for k, pk in picks do
 			local o = pk.o
 			tasks[pk.b.id] = blockTask(w, o.spot, side, o.jumpAt, o.charge, bp, k == 1)
@@ -3507,7 +3579,8 @@ local function assignBlock(
 			lanes :: { BlockLane },
 			paths :: { LanePath },
 			side,
-			maxN
+			maxN,
+			quick
 		)
 		for k, pk in picks do
 			local o = pk.o
@@ -3611,7 +3684,7 @@ local function assignBlock(
 		table.sort(forced, function(x, y)
 			return x.b.id < y.b.id
 		end)
-		local picks, leftValue = searchBlock(w, mine, six, bp, lanes, side, maxN, forced)
+		local picks, leftValue = searchBlock(w, mine, six, bp, lanes, side, maxN, forced, quick)
 		BotBrain.fillBlockAudit(audit, team, picks, leftValue, #lanes, maxN)
 	end
 	return views, pa

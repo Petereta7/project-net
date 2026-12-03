@@ -51,8 +51,9 @@ local function match6(): MatchRecord.Recording
 				seed = 8505, -- T-153: was 8467 (light receives now pass lower; seeds 8467-8504 bring none in 12 rallies, 8505 / 8508 / 8513: 1). T-141: was 8445 (with the 0.9375 ball, seeds 8445-8466 bring none in 12 rallies; 8467: 1); T-129: was 8401
 				practice = true,
 				difficulty = 1,
-				-- T-140: and at Ball.TimeScale 1 (the slower ball gives every bot more time; the row needs untouched balls)
-				tune = { ["Bot.HumanLimits"] = 1, ["Ball.TimeScale"] = 1 },
+				-- T-140: and at Ball.TimeScale 1 (the slower ball gives every bot more time; the row needs untouched balls);
+				-- A-155: and Bot.ChargedPeak 0 (the narrowed charged block moves this seed's rallies: no untouched ball in 12)
+				tune = { ["Bot.HumanLimits"] = 1, ["Ball.TimeScale"] = 1, ["Bot.ChargedPeak"] = 0 },
 			},
 			12,
 			"test"
