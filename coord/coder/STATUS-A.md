@@ -4328,3 +4328,34 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   Player instead of the UserId (harness mistake, re-run with the UserId). Rest: the known `rbxassetid://203785492` ×3, Studio DataStore.
 - **Checks:** coord + captures only, no src / tests change; not re-run (CI covers dcd3328).
 - **Next for A:** T-155's t155 captures once C lands it; A-151's Studio mid re-run once B lands it.
+
+### T-155 Studio captures — PASS: tap vs full for Set and Receive + a spike; every readout line in Studio = the offline `BallPhysicsEditorModel`, and the Ball line shows one gravity (Coder A)
+- **Session:** one Play Solo on test spike (PlaceId 88471203703459), T-145 routine: watchdog `ok` (PID 29636), SyncStamp
+  `00a1d993…-20261203T124534Z` synced on the first read (code = C's 3eaae2f). Live Config read back: `Ball.TimeScale` 0.85, `Ball.Drag` 0.2,
+  `Set.MinSpeed` 33.4 / `MaxSpeed` 63.5, `BallFeel.Spike.Spin` 0.45. Input lock ON → OFF read back; editor driven through `BallPhysicsDebug`,
+  Side view, Ball speed ×1.00, only the local Power / Look bars moved. Runtime-only for the shots: the lock banner hidden and the editor panel
+  moved up 100 px (the Studio window is 564 px tall, so the Ball line ran off the bottom); both put back before closing. No Studio edits, nothing saved.
+
+  | capture | panel (look, power) | Studio readout (Tap / Full) | flight summary | offline |
+  |---|---|---|---|---|
+  | `t155-1-set-default-power0.jpg` | Set +55°, 0 | Tap up 4.5 (0.88 bodies) · top 0.39 s · back 0.79 s, 12.0 out / Full up 15.6 (3.06) · 0.72 s · 1.47 s, 40.2 out | 1.02 s, 15.2 studs, lands B 7.2 from the net | = |
+  | `t155-2-set-default-power1.jpg` | Set +55°, 1 | same lines | 1.62 s, 43.8 studs, B 35.8 from the net | = |
+  | `t155-3-set-tap-look80-power0.jpg` | Set +80° (the Look bar's max), 0 | Tap up **6.4 (1.26 bodies)** · top 0.46 s · back **0.94 s**, 4.3 out / Full up 22.2 (4.35) · 0.85 s · 1.75 s, 14.2 out | 1.15 s, 5.1 studs | = |
+  | `t155-4-receive-default-power0.jpg` | Receive +45°, 0 | Tap up 6.4 (1.26) · 0.46 s · 0.94 s, 12.9 out / Full up 16.0 (3.14) · 0.73 s · 1.49 s, 33.6 out | 1.01 s, 13.8 studs, A 31.2 from the net | = |
+  | `t155-5-receive-default-power1.jpg` | Receive +45°, 1 | same lines | 1.54 s, 34.6 studs, A 10.4 from the net | = |
+  | `t155-6-spike-default-power1.jpg` | Spike −12°, 1 | Tap no rise · floor 0.58 s, 24.8 out / Full no rise · floor 0.46 s, 47.0 out | 0.46 s, 47.0 studs, B 43.0 from the net | = |
+
+  - "offline" = `BallPhysicsEditorModel.chargeLines` / `factsText` / `ballText` run in lune on the same commit: every string equal.
+  - **Ball line (every panel):** `Gravity 57.8 studs/s² · air drag 0.170 /s · Spike +45 % spin` (= 80 × 0.85², 0.2 × 0.85); the `<`
+    marker sits on it only in Spike. One gravity, as the row asks.
+  - **The calibrated tap is +90°, which the Look bar can't reach (max +80°).** Offline at +90°: up **6.6 studs (1.30 bodies)**, back down
+    **0.96 s**, 0.4 out = C's ball_fit numbers. At +80° the Studio tap reads 6.4 / 0.94 s.
+  - vs T-156 (old ball, TimeScale 0.7): Spike distances unchanged (24.8 / 47.0), times × 0.82 (0.71 → 0.58, 0.56 → 0.46) — the
+    bit-identical spike path at a faster global speed. Set Tap +55° 2.0 → 4.5 studs (MinSpeed 20 → 33.4); Receive Full 16.0 unchanged,
+    1.86 → 1.49 s.
+- **End:** `sync` sent 0 TuneRequests (0 queued, 0 retries), Export `-- no ball physics overrides`, editor closed (escape), root unanchored,
+  lock OFF, Play stopped.
+- **Console:** 0 errors. Only the known lines: `rbxassetid://203785492` ×3, Studio DataStore access, the R-183-noted RootReport fallback at
+  editor open.
+- **Checks:** captures + coord only, no src / tests change; not re-run (CI covers 3eaae2f).
+- **Next for A:** A-151's Studio mid re-run once B lands it.
