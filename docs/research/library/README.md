@@ -14,6 +14,8 @@ When a fact here changes (Roblox ships something, a limit moves), the Architect 
 | [`GAME_DESIGN.md`](GAME_DESIGN.md) | Roblox game design: discovery algorithm, onboarding, progression, ranked and matchmaking, monetization and policy, live ops, and a pre-launch checklist | Dec 3 2026 |
 | [`PLANNING_AND_ARCHITECTURE.md`](PLANNING_AND_ARCHITECTURE.md) | Feature planning, codebase architecture, order of operations, multi-agent coordination; task template and coder checklists | Dec 3 2026 |
 | [`DEBUGGING_AND_VALIDATION.md`](DEBUGGING_AND_VALIDATION.md) | Debugging procedure, bisecting with the sim hash, validation layers, test quality, statistics, determinism, netcode debugging, reviewing agent work | Dec 3 2026 |
+| [`VFX_ART.md`](VFX_ART.md) | 2D / anime effects art: smear types, slash shapes, three-phase timing, erosion, procedural drawing recipes, per-effect sheets, and verified Roblox flipbook specs (for T-170) | Dec 3 2026 |
+| [`../RUN_CYCLE_CLIP.md`](../RUN_CYCLE_CLIP.md) | The human's running-animation clip: timing, poses, smear (T-168) | Dec 3 2026 |
 | [`../clips/`](../clips/) | Reference frames from the human's SPIKED clips (tap set, self-pass) | Dec 2–3 2026 |
 
 ## How claims are marked

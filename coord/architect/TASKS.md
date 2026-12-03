@@ -114,6 +114,7 @@
 > - **B:** A-164 chain (speed-read fix → A-151b → `BlockWipeAware` → phase standard) → T-158.
 >
 > R-187 in code (A 0636dd0).
+**3:06 PM PST Dec 3 (live check-in):** CI green on a348652 → **T-162 accepted in code** (A: hit-stop holds the hitter's drawn pose 3 / 60 s at contact, touchdown cuts it, the pose clock resumes where it held; camera kick rotation-only 1.2° / 0.5° × charge over 0.12 s, a setting, on by default; 8 rows + 6 mutations; hash IDENTICAL). Studio capture owed → batch. A claimed T-168.1 (ee88ac5). B claimed A-164 step 1 (65c4208). Architect: art research → `library/VFX_ART.md` (for T-170).
 **3:00 PM PST Dec 3 (live, human):** new **T-170** (A after T-169): hand-drawn flipbook smear sprite sheets replace the parts stand-in. Empty asset ids fall back to the stand-in. The Architect draws the sheets after art-technique research; the human uploads them.
 **2:53 PM PST Dec 3 (live check-in):** **Q-117 (a) accepted as run** (B 01300eb, CI green): timing explains only ~2.3 of the 7.2-point dig loss; the rest is place (the read is off by more than half the block span on 51–60 % of reads) and block height (an exact block peaks on the crossing, wipes go out 97 %) → **A-164**: B does the speed-read fix → A-151b direction read → wipe-aware block target (`Bot.BlockWipeAware` 0) → one phase standard. C on A-163 (14a4610). A on T-162.
 **2:52 PM PST Dec 3 (live, human "Yes"):** new **T-169** (lane A, after T-168): the anime style for every pose (held poses at ~15 Hz with an exact snap on contacts + automatic smear frames on fast limbs), behind `Anim.Style.Anime` 0; the human picks the rate from Studio captures.
@@ -1854,7 +1855,7 @@
   - **T-170.1 (A):** smear renderer that reads asset ids from `Config.Anim.Smear.Sheets` (per kind: run-leg, arm-swing, dive, spike-arm). An
     empty id falls back to the parts / Beams smear, so nothing breaks before the upload. Pooled emitters, oriented along the limb's motion,
     scaled to limb length. Rows: fallback when the id is empty, one emit per smear trigger, pool size bounded.
-  - **T-170.A (Architect):** draw the sheets as PNG with transparency, white streaks with soft alpha edges, 4×4 or 8×8. Source files go in
+  - **T-170.A (Architect):** read `docs/research/library/VFX_ART.md` (done Dec 3). Draw the sheets as PNG with transparency, white streaks with soft alpha edges, 4×4 or 8×8. Source files go in
     `docs/art/vfx/` with a README (frame order, pivot, intended kind).
   - **T-170.H (human):** upload the PNGs to Roblox (Studio Asset Manager or the Creator Hub) and paste the ids into a HUMAN.md line, or
     later via an Open Cloud key with asset-upload scope.
@@ -1922,7 +1923,7 @@
 - **Park if:** §8 limits can't reach the near-horizontal back leg or arms → write a Q with the closest reachable pose and the gap in degrees.
 
 ### T-162 — Impact: hit-stop on the hitter's body and a small camera kick (research, human 1:00 PM PST Dec 3)
-- **Status:** OPEN — **lane A**, after T-161.
+- **Status:** ACCEPTED IN CODE a348652 (Studio capture owed) — **lane A**.
 - **Why:** `ANIMATION_AND_FEEL.md` ideas 2 and 7 (Smash, Guilty Gear, Lethal League freeze the hitter on a heavy hit).
 - **Do:**
   - **Hit-stop:** on a spike or block contact, freeze **only the hitter's drawn body pose** for `Anim.HitStopFrames` (default 3 at 60 fps;
