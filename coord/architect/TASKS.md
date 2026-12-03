@@ -114,6 +114,7 @@
 > - **B:** the A-161 chain → T-158.
 >
 > R-187 in code (A 0636dd0).
+**2:37 PM PST Dec 3 (live check-in):** CI green on de3891a → **T-159 items 2–4 ACCEPTED** (selene 0.33.0, UnreliableMaxBytes comment, live_fetch budget note); the Lune bump moves into A-163. T-159 closes when A-163 lands.
 **2:31 PM PST Dec 3 (live check-in):** **T-159 items 2–4 in code** (C de3891a, CI running): selene 0.33.0 in; Lune held at 0.11.1 because 0.11.2's compiler frees unused locals and blinds the compile gate → **A-163** (Q-118): C fixes the gate (keep probe locals live + a guard row), then bumps Lune — next for C, before T-160. A on T-162 (9dc8713). B: A-162 not yet claimed.
 **2:19 PM PST Dec 3 (live check-in):** CI green on 6ba96f5 (contains B's 7ce0c2e; its own run was cancelled by the newer push) → **T-161 accepted in code** behind `Anim.ArmReach` 0 (A: pure `shared/ArmReach` arm IK inside §8 joint limits, Lead 0.1 s / Release 0.15 s, 9 rows + 4 mutations, sim --same IDENTICAL 177f502c). Studio captures owed → the batched Studio session; the flag flips to 1 only after them. A next: T-162. B: A-162. C: T-159 items 2–4.
 **2:12 PM PST Dec 3 (live check-in):** **A-161 cause table accepted as run** (B 7ce0c2e, CI running): wrong hitter ruled out; flag-1 dig loss = blocked balls almost never dug (0.4 % vs 14.1 %) + diggers late on 236 of 627 reads; the −0.1 s shift fixed timing but moved the read point too → **A-162** (Q-117): one time-only shift run + `block_out`, fix the spike-speed read (+21 studs/s too fast at flag 1) either way, then A-151b. Flag stays 0.
