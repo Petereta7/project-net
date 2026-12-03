@@ -168,10 +168,10 @@ return function(test)
 		"isolation: a Stillpoint-chance change keeps every serve spot (CRN); one shared rng does not (mutation)",
 		function()
 			local RALLIES = 12
-			-- A-146 (Bot.ThreatRead 1): seed 36 (seed 35 left only 4 same-server rallies of 12). T-129: seed 35 (the 21-stud dive left seed 34 only 5 same-server rallies of 12); R-063 fix 1: seed 34 (was 33,
+			-- T-153 (lower light passes): seed 37 (seed 36 left only 4 same-server rallies of 12). A-146 (Bot.ThreatRead 1): seed 36 (seed 35 left only 4 same-server rallies of 12). T-129: seed 35 (the 21-stud dive left seed 34 only 5 same-server rallies of 12); R-063 fix 1: seed 34 (was 33,
 			-- after A-077 item 1 31; the box-aware receive left seed 33 only 5 same-server rallies of 12)
-			local lowOn, simLow = serves(opts(36, 0.1, true), RALLIES)
-			local highOn, simHigh = serves(opts(36, 0.9, true), RALLIES)
+			local lowOn, simLow = serves(opts(37, 0.1, true), RALLIES)
+			local highOn, simHigh = serves(opts(37, 0.9, true), RALLIES)
 			-- Not vacuous: the two runs really played differently.
 			expect.truthy(
 				(simLow.stats.stillpoints or 0) ~= (simHigh.stats.stillpoints or 0),
@@ -182,8 +182,8 @@ return function(test)
 			expect.equal(differ, 0, `CRN: {differ} of {same} serve spots moved with an unrelated param`)
 
 			-- Mutation: the one shared sim.rng (CRN off). The extra Stillpoint draws shift the later serve spots.
-			local lowOff = serves(opts(36, 0.1, false), RALLIES)
-			local highOff = serves(opts(36, 0.9, false), RALLIES)
+			local lowOff = serves(opts(37, 0.1, false), RALLIES)
+			local highOff = serves(opts(37, 0.9, false), RALLIES)
 			local sameOff, differOff = spotMismatches(lowOff, highOff)
 			expect.truthy(
 				sameOff >= 3 and differOff > 0,

@@ -197,6 +197,8 @@ local Config = {
 		LongDistance = 52.9, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 39); T-040 human: court 1.5x (was 26); GDD 3.4 / T-015, studs, pass distance with a level camera
 		ArcHeight = 16, -- GDD 3.4 / T-032 human feel note: +33 % (was 12); studs, apex above the contact point
 		DistanceAtZeroCharge = 0.4, -- GDD 3.4 / T-033 TUNE, fraction of the pass distance at charge 0 (1 at full charge)
+		ArcAtZeroCharge = 0.4, -- T-153 human ("power dictates distance and height") TUNE: fraction of ArcHeight at charge 0 (1 at full charge); apex above the contact = ArcHeight x lerp(this, 1, charge) x touch power
+		MinApex = 2, -- T-153, studs: the receive apex never goes below this above the contact (a 0-charge / exhausted pass still clears the passer's head)
 		-- T-021 / R-006 receive hitbox: thin oriented slab centred on the body, front edge low, back edge high; T-037
 		-- human: doubled in every dimension (~9 studs across, ~4.4 tall once tilted). See TouchMath.receiveBox.
 		BoxForward = 0, -- R-006 TUNE, studs, box centre = root part + horizontal facing x this ...

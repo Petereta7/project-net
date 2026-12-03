@@ -7,7 +7,8 @@
 --   * BotBrain.apeWindow (A-148): the first grid time with the ball over our court, within Bot.ApeNetDist of the net and
 --     at or above BotBrain.lowestSpikeContactY; a deep pass, a low pass, and a ball on the other side give none.
 --     lowestSpikeContactY is the planner's own floor: a hanging ball 0.05 over it has an attack plan, 0.05 under none.
---   * A-148 (Q-103): live-style passes (landing 5-6 studs off the net, as 66 of 95 live passes) are aped in the captured
+--   * A-148 (Q-103): live-style passes (landing 5-6 studs off the net, as 66 of 95 live passes, played from more than 6
+--     studs off the net: a near-net dig already inside the old window is not a pass to the net) are aped in the captured
 --     match; every captured ape's contact is within Bot.ApeNetDist and at a reachable height; mutation: the T-147 step 1
 --     window (BotBrain._apeOldWindowForTests: opens within 6 studs, any height) plans no ape on those live-style passes.
 --   * assign on worlds captured from a 6v6 flag-1 match (seed 8500, CRN, 40 rallies) where a bot aped: Bot.Ape 1 plans the same ape
@@ -286,7 +287,10 @@ return function(test)
 					expect.truthy(contact.Y >= low - 1e-6, `{i}: contact {contact} reachable ({low})`)
 				end
 				local off = landOff(c)
-				if off >= 5 and off <= 6 then
+				-- T-153: a near-net dig (touched within the old 6-stud window, moving along the net) is not a live-style
+				-- pass; the old window opens on its touch, so it is left out of the mutation count
+				local from = math.abs(Trajectory.positionAt(c.w.traj, c.w.now).X)
+				if off >= 5 and off <= 6 and from > 6 then
 					live += 1
 					-- mutation: the T-147 step 1 window plans no ape on a live-style pass
 					BotBrain._apeOldWindowForTests = true

@@ -371,6 +371,29 @@ return function(test)
 	)
 
 	test(
+		"T-153: the editor's light vs full receive peak at two heights (T-156's Tap / Full lines and the peak handle)",
+		function()
+			local contact = BallPhysicsEdit.contact("Receive")
+			local pitch = C.DefaultPitch.Receive
+			local lines = BallPhysicsEditorModel.chargeLines("Receive", 0, pitch)
+			expect.near(lines.tap.apex, 16 * 0.4, 1e-3, "Tap (Power bar 0) peaks 0.4 x ArcHeight")
+			expect.near(lines.full.apex, 16, 1e-3, "Full peaks ArcHeight")
+			for charge, want in { [0] = lines.tap.apex, [1] = lines.full.apex } do
+				local f = BallPhysicsEdit.flight(BallPhysicsEdit.demoShot("Receive", 0, pitch, charge))
+				expect.near(
+					BallPhysicsEdit.peakOf(f).Y - contact.Y,
+					want,
+					1e-6,
+					`charge {charge}: peak handle = the line`
+				)
+			end
+			local text = BallPhysicsEditorModel.chargeText(lines)
+			expect.truthy(string.find(text, "Tap: up 6.4 studs", 1, true) ~= nil, text)
+			expect.truthy(string.find(text, "Full: up 16.0 studs", 1, true) ~= nil, text)
+		end
+	)
+
+	test(
 		"T-135 s2 / R-183: Reset mode — only changed or in-flight paths, in order; the drag queue drops them",
 		function()
 			for _, mode in MODES do

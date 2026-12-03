@@ -556,20 +556,36 @@ return function(test)
 			assert(ok, err)
 			expect.equal(rec.err, nil)
 			local events = MatchRecord.decodeAll(rec.lines)
-			local side: { [number]: number } = {} -- each bot's last glide side this rally
-			local blocks, leaned = 0, 0
+			-- each bot's last glide side this rally, with its frame. T-153: a rally can hold several block jumps by one bot
+			-- (seed 8504's rally 24: bot 5 glides at frame 13142 on a block jump that touches nothing, then blocks square at
+			-- 16800), and jumps aren't logged, so a glide counts only for a contact within one jump's air time of it.
+			local side: { [number]: { side: number, frame: number } } = {}
+			local AIR_FRAMES = 2 * 60 -- 2 s at fps 60: longer than any jump (checked here on the highest one)
+			do
+				local BotBrain = require("../src/shared/BotBrain")
+				local JumpMath = require("../src/shared/JumpMath")
+				local gp = BotBrain.gravityParams()
+				local longest = JumpMath.airTime(Config.Jump.RunMaxHeight, gp.g, gp.w, gp.c)
+				expect.truthy(
+					longest > 0.5 and longest * 60 < AIR_FRAMES,
+					`running full jump air time {longest} s`
+				)
+			end
+			local blocks, leaned, compared = 0, 0, 0
 			for _, e in events do
 				if e.ev == "rally" then
 					side = {}
 				elseif e.ev == "glide" then
-					side[e.who] = e.side
+					side[e.who] = { side = e.side, frame = e.frame }
 				elseif e.ev == "touch" and e.accepted then
 					if e.kind == "Block" then
 						blocks += 1
 						expect.truthy(e.lean == -1 or e.lean == 0 or e.lean == 1, `lean {e.lean}`)
 						-- an in-air change is logged (`glide`); the take-off choice is not, so only a logged side is compared
-						if side[e.who] ~= nil then
-							expect.equal(e.lean, side[e.who], `block by {e.who} at frame {e.frame}`)
+						local g = side[e.who]
+						if g ~= nil and e.frame - g.frame <= AIR_FRAMES then
+							compared += 1
+							expect.equal(e.lean, g.side, `block by {e.who} at frame {e.frame}`)
 						end
 						if e.lean ~= 0 then
 							leaned += 1
@@ -581,6 +597,7 @@ return function(test)
 			end
 			expect.truthy(blocks >= 3, `block touches {blocks}`)
 			expect.truthy(leaned >= 1, `leaned block touches {leaned}`)
+			expect.truthy(compared >= 1, `blocks with a glide in the same jump {compared}`)
 		end,
 		{ slow = true }
 	)

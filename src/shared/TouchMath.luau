@@ -6,7 +6,8 @@
 -- in a high soft arc whose apex is Config.Receive.ArcHeight above the contact. Horizontal distance to the floor
 -- contact (ball centre at BallSim.floorContactY) = lerp(ShortDistance, LongDistance, 1 - |pitch| / 90)
 -- x receiveChargeFactor(charge) x power, where pitch is the camera pitch in degrees (level camera -> long pass, up or
--- down -> short pass). T-033: charge scales the distance (and narrows the error); the apex height is not charge-scaled.
+-- down -> short pass). T-033: charge scales the distance (and narrows the error). T-153: charge and power scale the apex
+-- too (TouchMath.receiveApex: ArcHeight x lerp(ArcAtZeroCharge, 1, charge) x power, at least Receive.MinApex).
 --
 -- Set (T-018, GDD 3.5): F sends the ball along the horizontal camera look, R the opposite way (character facing if the
 -- camera looks straight up/down). Distance = lerp(Set.ShortDistance, Set.LongDistance, 1 - |pitch| / 90) x power, to a
@@ -86,12 +87,21 @@ function TouchMath.receiveChargeFactor(charge: number): number
 	return low + (1 - low) * math.clamp(charge, 0, 1)
 end
 
+-- T-153 (human: "power dictates distance and height"): the receive apex above the contact at `charge` (clamped 0..1)
+-- and touch `power` (stamina x Zone, default 1): ArcHeight x lerp(Receive.ArcAtZeroCharge, 1, charge) x power, never
+-- below Receive.MinApex. Charge 1, power 1 = ArcHeight exactly (the pass before T-153).
+function TouchMath.receiveApex(charge: number, power: number?): number
+	local low = Tune.get("Receive.ArcAtZeroCharge")
+	local f = low + (1 - low) * math.clamp(charge, 0, 1)
+	return math.max(Config.Receive.MinApex, Tune.get("Receive.ArcHeight") * f * (power or 1))
+end
+
 -- Launch velocity of a receive from `contact`. `yawDir` is the facing (made horizontal + unit here), `charge` (0..1)
 -- scales the distance by receiveChargeFactor (T-033; the caller also draws `errorDeg`, the yaw error, within
 -- +-receiveMaxErrorDegrees(charge)), `g` gravity, `power` the touch power multiplier (stamina x Zone, default 1) which
--- scales the distance, `drag` the air drag k (default 0; the server passes BallSim.feelFor("Receive")).
+-- scales the distance and (T-153) the apex, `drag` the air drag k (default 0; the server passes BallSim.feelFor("Receive")).
 --
--- T-016: the vertical speed puts the apex exactly ArcHeight above the contact (with drag too), the flight time T is
+-- T-016: the vertical speed puts the apex exactly receiveApex(charge, power) (T-153; was ArcHeight) above the contact (with drag too), the flight time T is
 -- when that vertical motion comes back down to BallSim.floorContactY, and BallSim.solveLaunch aims at the floor point
 -- `distance` away along the (rotated) yaw with that T, so the landing is exact under drag.
 function TouchMath.receiveVelocity(
@@ -110,7 +120,7 @@ function TouchMath.receiveVelocity(
 		* TouchMath.receiveChargeFactor(charge)
 		* (power or 1)
 	local floorY = BallSim.floorContactY()
-	local vy = BallSim.apexLaunchSpeed(Tune.get("Receive.ArcHeight"), g, k)
+	local vy = BallSim.apexLaunchSpeed(TouchMath.receiveApex(charge, power), g, k)
 	local vertical = Trajectory.new(contact, Vector3.new(0, vy, 0), 0, nil, g, k)
 	local landAt = Trajectory.timeAtHeight(vertical, floorY) -- t0 = 0, so this is the flight time
 	-- Degenerate (contact below the floor contact height with no rise): aim for just after the apex.
@@ -123,7 +133,7 @@ end
 -- authoritative touch, with the drawn random error) and the hitting client (prediction, error 0), so both build the
 -- same path from the same inputs. R-003: the new path starts at the rewound contact p0 = positionAt(old, t), t0 = t.
 -- `look` = the hitter's facing (made horizontal), `aim` = camera LookVector (its pitch picks the distance),
--- `charge` = the receive charge 0..1 (T-033: scales the distance), `power` = touch power multiplier (stamina x Zone).
+-- `charge` = the receive charge 0..1 (T-033: scales the distance; T-153: and the apex), `power` = touch power multiplier (stamina x Zone).
 function TouchMath.buildReceive(
 	old: Trajectory.Trajectory,
 	t: number,

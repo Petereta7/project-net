@@ -32,13 +32,14 @@ return function(test)
 		"T-032: ArcHeight 16 under Receive drag: launch vy 51.689, apex 19, flight 1.345 s, lands x 52.9 (T-063)",
 		"R-006: swept receive hit with ball radius 0.9375 (T-141; was 0.75)",
 		"T-037: a ball passing 4.0 studs to the side at chest height hits, 5.6 misses (T-141: radius 0.9375; was 5.5 at 0.75)",
-		"T-033: buildReceive distance scales with charge (Receive drag), apex stays contact + 16",
+		"T-033 / T-153: buildReceive distance scales with charge (Receive drag), apex = contact + 16 x lerp(0.4, 1, charge) x power",
 		"set F, camera yaw +X pitch 0: passes (28.6, 14.4, 0) at t0 + 1.1 (T-063; was 19)",
 		"set R, same camera: passes (-44.6, 14.4, 0) (T-063; was -35)",
 		"set pitch 60 -> distance 20.333; power scales; facing fallback (T-063; was 15)",
 		"T-019: spike charge 1, aim (1,-0.3,0), power 1 -> |v0| 140 along aim",
 		"T-019: spike speed lerps 60..140, scales with power, charge from hold time",
 		"T-019: feint target follows the yaw, goes straight across when aimed away",
+		"T-153: charge 1, power 1 = the pre-T-153 receive bit for bit (apex ArcHeight, same launch, same path)",
 	})
 	test(
 		"receive, level camera, full charge: apex 19, lands at x 52.9 (floor contact y, T-141) (T-063; was 39)",
@@ -75,10 +76,15 @@ return function(test)
 		expect.vecNear(flat.Unit, expected, 1e-6, "rotation direction")
 	end)
 
-	test("receive: power scales the distance, apex unchanged", function()
+	test("receive: power scales the distance and (T-153) the apex", function()
 		local traj, _, landPos = receive(0, 0, 0.7)
 		expect.near(landPos.X, 52.9 * 0.7, 1e-4, "x")
-		expect.near(Trajectory.positionAt(traj, Trajectory.apexTime(traj)).Y, 19, 1e-6, "apex")
+		expect.near(
+			Trajectory.positionAt(traj, Trajectory.apexTime(traj)).Y,
+			3 + 16 * 0.7,
+			1e-5,
+			"apex 3 + 16 x 0.7"
+		)
 	end)
 
 	test(
@@ -588,29 +594,189 @@ return function(test)
 		expect.near(TouchMath.receiveChargeFactor(2), 1, 1e-9, "charge 2 clamps to 1")
 	end)
 
-	test("T-033: buildReceive distance scales with charge (Receive drag), apex stays contact + 16", function()
-		-- A resting "old" path whose position at T0 is the contact, so buildReceive's contact = CONTACT.
-		local old = Trajectory.new(CONTACT, Vector3.zero, T0, nil, G)
-		local rows = {
-			-- T-063: Long 52.9 / Short 16.3 (was 39 / 27.3 / 15.6 / 16.38 / 4.8 on the T-040 court)
-			{ charge = 1, power = 1, pitch = 0, x = 52.9 },
-			{ charge = 0.5, power = 1, pitch = 0, x = 37.03 },
-			{ charge = 0, power = 1, pitch = 0, x = 21.16 },
-			{ charge = 0.5, power = 0.6, pitch = 0, x = 22.218 },
-			{ charge = 0, power = 1, pitch = 90, x = 6.52 },
-		}
-		for _, r in rows do
-			local a = math.rad(r.pitch)
-			local aim = Vector3.new(math.cos(a), math.sin(a), 0)
-			local built = TouchMath.buildReceive(old, T0, Vector3.xAxis, aim, r.charge, 0, r.power)
-			local label = `charge {r.charge} power {r.power} pitch {r.pitch}`
-			expect.vecNear(built.p0, CONTACT, 1e-9, `{label}: contact`)
-			local _, landPos = Trajectory.landing(built, BallSim.floorContactY())
-			expect.vecNear(landPos, Vector3.new(r.x, FLOOR_Y, 0), 1e-3, `{label}: lands at x {r.x}`)
-			local apex = Trajectory.positionAt(built, Trajectory.apexTime(built))
-			expect.near(apex.Y, CONTACT.Y + 16, 1e-3, `{label}: apex contact + 16`)
+	test(
+		"T-033 / T-153: buildReceive distance scales with charge (Receive drag), apex = contact + 16 x lerp(0.4, 1, charge) x power",
+		function()
+			-- A resting "old" path whose position at T0 is the contact, so buildReceive's contact = CONTACT.
+			local old = Trajectory.new(CONTACT, Vector3.zero, T0, nil, G)
+			local rows = {
+				-- T-063: Long 52.9 / Short 16.3 (was 39 / 27.3 / 15.6 / 16.38 / 4.8 on the T-040 court)
+				{ charge = 1, power = 1, pitch = 0, x = 52.9 },
+				{ charge = 0.5, power = 1, pitch = 0, x = 37.03 },
+				{ charge = 0, power = 1, pitch = 0, x = 21.16 },
+				{ charge = 0.5, power = 0.6, pitch = 0, x = 22.218 },
+				{ charge = 0, power = 1, pitch = 90, x = 6.52 },
+			}
+			for _, r in rows do
+				local a = math.rad(r.pitch)
+				local aim = Vector3.new(math.cos(a), math.sin(a), 0)
+				local built = TouchMath.buildReceive(old, T0, Vector3.xAxis, aim, r.charge, 0, r.power)
+				local label = `charge {r.charge} power {r.power} pitch {r.pitch}`
+				expect.vecNear(built.p0, CONTACT, 1e-9, `{label}: contact`)
+				local _, landPos = Trajectory.landing(built, BallSim.floorContactY())
+				expect.vecNear(landPos, Vector3.new(r.x, FLOOR_Y, 0), 1e-3, `{label}: lands at x {r.x}`)
+				local apex = Trajectory.positionAt(built, Trajectory.apexTime(built))
+				local h = 16 * (0.4 + 0.6 * r.charge) * r.power
+				expect.near(apex.Y, CONTACT.Y + h, 1e-3, `{label}: apex contact + {h}`)
+			end
 		end
-	end)
+	)
+
+	test(
+		"T-153: receiveApex = ArcHeight 16 x lerp(ArcAtZeroCharge 0.4, 1, clamp(charge)) x power, >= MinApex 2",
+		function()
+			expect.equal(
+				Config.Receive.ArcAtZeroCharge,
+				0.4,
+				"default 0.4 (the clip's light touch ~6.4 studs)"
+			)
+			expect.equal(Config.Receive.MinApex, 2, "floor 2 studs")
+			expect.equal(TouchMath.receiveApex(1), 16, "charge 1, power 1: exactly ArcHeight")
+			expect.equal(TouchMath.receiveApex(1, 1), 16, "charge 1, power 1 given")
+			expect.near(TouchMath.receiveApex(0), 6.4, 1e-9, "charge 0 = 0.4 x 16")
+			expect.near(TouchMath.receiveApex(0.5), 11.2, 1e-9, "charge 0.5 = 0.7 x 16")
+			expect.near(TouchMath.receiveApex(-1), 6.4, 1e-9, "charge -1 clamps to 0")
+			expect.near(TouchMath.receiveApex(2), 16, 1e-9, "charge 2 clamps to 1")
+			expect.near(
+				TouchMath.receiveApex(1, 0.6),
+				9.6,
+				1e-9,
+				"exhausted (power 0.6) full charge is lower"
+			)
+			expect.near(TouchMath.receiveApex(0.5, 0.6), 6.72, 1e-9, "exhausted half charge")
+			expect.near(
+				TouchMath.receiveApex(1, 1.2),
+				19.2,
+				1e-9,
+				"Zone power > 1 is higher, like the distance"
+			)
+			expect.near(TouchMath.receiveApex(0, 0.25), 2, 1e-9, "0.4 x 16 x 0.25 = 1.6 -> MinApex 2")
+			Tune.withOverrides({ ["Receive.ArcAtZeroCharge"] = 0 }, function()
+				expect.near(TouchMath.receiveApex(0), 2, 1e-9, "ArcAtZeroCharge 0: floored at MinApex")
+				expect.near(TouchMath.receiveApex(0.5), 8, 1e-9, "ArcAtZeroCharge 0: 0.5 x 16")
+			end)
+			Tune.withOverrides({ ["Receive.ArcHeight"] = 12 }, function()
+				expect.near(TouchMath.receiveApex(0), 4.8, 1e-9, "follows a live ArcHeight")
+			end)
+		end
+	)
+
+	test(
+		"T-153: the receive's distance rule is unchanged at every charge / power (only the apex moved)",
+		function()
+			local old = Trajectory.new(CONTACT, Vector3.zero, T0, nil, G)
+			for _, charge in { 0, 0.25, 0.5, 1 } do
+				for _, power in { 0.6, 1 } do
+					for _, pitch in { 0, 40, 90 } do
+						local a = math.rad(pitch)
+						local aim = Vector3.new(math.cos(a), math.sin(a), 0)
+						local built = TouchMath.buildReceive(old, T0, Vector3.xAxis, aim, charge, 0, power)
+						local _, landPos = Trajectory.landing(built, BallSim.floorContactY())
+						local d = TouchMath.receiveDistance(pitch)
+							* TouchMath.receiveChargeFactor(charge)
+							* power
+						expect.vecNear(
+							landPos,
+							Vector3.new(d, FLOOR_Y, 0),
+							1e-3,
+							`charge {charge} power {power} pitch {pitch}`
+						)
+						local apex = Trajectory.positionAt(built, Trajectory.apexTime(built))
+						expect.near(
+							apex.Y - CONTACT.Y,
+							TouchMath.receiveApex(charge, power),
+							1e-3,
+							`apex {charge} {power}`
+						)
+					end
+				end
+			end
+		end
+	)
+
+	test(
+		"T-153: client prediction = server path at a light charge (one builder, same charge + power)",
+		function()
+			local fs = require("@lune/fs")
+			local client = fs.readFile("src/client/Controllers/ActionController.luau")
+			local server = fs.readFile("src/server/Services/TouchService.luau")
+			expect.truthy(
+				string.find(
+					client,
+					"TouchMath.buildReceive(old, at, root.CFrame.LookVector, payload.aim, charge, 0, power)",
+					1,
+					true
+				) ~= nil,
+				"the client predicts with its charge and predicted power"
+			)
+			expect.truthy(
+				string.find(
+					server,
+					"TouchMath.buildReceive(traj, contactT, look, request.aim, request.charge, errorDeg, power)",
+					1,
+					true
+				) ~= nil,
+				"the server builds with the request's charge and the spent power"
+			)
+			local src = fs.readFile("src/shared/TouchMath.luau")
+			local _, n = string.gsub(src, 'Tune%.get%("Receive%.ArcHeight"%)', "")
+			expect.equal(n, 1, "ArcHeight is read only in receiveApex (no second apex rule)")
+			local incoming = Trajectory.new(Vector3.new(30, 20, 0), Vector3.new(-40, 0, 0), T0, nil, G)
+			local aim = Vector3.new(0.8, 0.5, 0.1)
+			local srv = TouchMath.buildReceive(incoming, T0 + 0.5, Vector3.xAxis, aim, 0.3, 0, 0.8)
+			local cli = TouchMath.buildReceive(incoming, T0 + 0.5, Vector3.xAxis, aim, 0.3, 0, 0.8)
+			expect.truthy(srv.p0 == cli.p0 and srv.v0 == cli.v0, "same contact + launch")
+			local full = TouchMath.buildReceive(incoming, T0 + 0.5, Vector3.xAxis, aim, 1, 0, 0.8)
+			local hLight = Trajectory.positionAt(srv, Trajectory.apexTime(srv)).Y - srv.p0.Y
+			local hFull = Trajectory.positionAt(full, Trajectory.apexTime(full)).Y - full.p0.Y
+			expect.near(hLight, 16 * (0.4 + 0.6 * 0.3) * 0.8, 1e-3, "light apex")
+			expect.truthy(hLight < hFull - 4, `light {hLight} well under full {hFull}`)
+		end
+	)
+
+	test(
+		"T-153: charge 1, power 1 = the pre-T-153 receive bit for bit (apex ArcHeight, same launch, same path)",
+		function()
+			-- The pre-T-153 receiveVelocity, inlined: apex = Tune ArcHeight, whatever the charge / power.
+			local function before(contact: Vector3, pitch: number, g: number, k: number): Vector3
+				local distance = TouchMath.receiveDistance(pitch) * TouchMath.receiveChargeFactor(1)
+				local floorY = BallSim.floorContactY()
+				local vy = BallSim.apexLaunchSpeed(Tune.get("Receive.ArcHeight"), g, k)
+				local vertical = Trajectory.new(contact, Vector3.new(0, vy, 0), 0, nil, g, k)
+				local landAt = Trajectory.timeAtHeight(vertical, floorY)
+				local flightTime: number = if landAt and landAt > 0
+					then landAt
+					else BallSim.apexDuration(vy, g, k) + 1e-3
+				return BallSim.solveLaunch(
+					contact,
+					Vector3.new(contact.X, floorY, contact.Z) + Vector3.xAxis * distance,
+					flightTime,
+					g,
+					k
+				)
+			end
+			local g, k = BallSim.feelFor("Receive")
+			for _, c in { CONTACT, Vector3.new(-30, 1.2, 7), Vector3.new(10, 8.5, -3) } do
+				for _, pitch in { 0, 25, 90 } do
+					local want = before(c, pitch, g, k)
+					local got = TouchMath.receiveVelocity(c, Vector3.xAxis, pitch, 1, 0, g, 1, k)
+					expect.truthy(got == want, `contact {c} pitch {pitch}: {got} vs {want} (bit-identical)`)
+					local a = math.rad(pitch)
+					local aim = Vector3.new(math.cos(a), math.sin(a), 0)
+					local built = TouchMath.buildReceive(
+						Trajectory.new(c, Vector3.zero, T0, nil, G),
+						T0,
+						Vector3.xAxis,
+						aim,
+						1,
+						0,
+						1
+					)
+					expect.truthy(built.v0 == want, `buildReceive v0 at contact {c} pitch {pitch}`)
+				end
+			end
+		end
+	)
 
 	test("T-027: touchExhausted = stamina below the (Zone-reduced) cost", function()
 		local cost = Config.Stamina.SpikeCost

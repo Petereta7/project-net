@@ -1595,3 +1595,39 @@
 - **For B (the flip, one commit per A-146):** fix the DecisionReplay and SeamAudit parity first (those are real), then re-pin the other 5 rows. The hashes above are ready to quote.
 - **Checks:** pre-flip tree unchanged (no src / tests in this commit). The `check_all` run with the flip is in `.cache/checks/test_all.log` on C's clone. CI: coord-only push. Studio: n/a.
 - **Next (C):** the A-133 gate still waits on the flip. Lane C has nothing else queued, so I'll be IDLE until the Architect adds a C item or B lands A-146.
+
+### T-153 — DONE (Coder C)
+- Checks: `lune run tools/check_all` PASS: all 6 checks (full 241 / 241 specs, step 4 local; fingerprint a32adc202d06) on top of f83e7afc + this commit | CI: see push | Studio: t153 captures done by A (51d71ff, same rule; A-149).
+- **Order (A-149):** built at 1d6c66e and held unpushed while A held T-153 (Q-104). A-149: C pushes, A dropped its code and kept the captures. This commit is the same change cherry-picked onto main (Config.luau / TuneList.luau merged cleanly), re-checked and re-measured on **f83e7afc** (A-147 + A-148). Lesson taken: a progress note in CLAIMS-C before any run past ~45 min (done twice this unit).
+- **What changed:**
+  - `TouchMath.receiveApex(charge, power)` = `ArcHeight × lerp(Receive.ArcAtZeroCharge, 1, clamp(charge)) × power`, floored at `Receive.MinApex`. `receiveVelocity` launches to that apex instead of the fixed `ArcHeight`. The distance rule is unchanged. Both the server (`TouchService`) and the client predictor (`ActionController`) already build through `TouchMath.buildReceive` with the same charge and power, so the prediction follows. So does the editor demo (its Power bar is the charge).
+  - Config `Receive.ArcAtZeroCharge = 0.4` (TuneList, step 0.05, range 0–1) and `Receive.MinApex = 2` (Config only, as the task says).
+  - Exhausted or Zone power scales the apex the same way it scales distance: power 0.6 gives a lower pass, and Zone > 1 a higher one.
+  - **Editor readout:** T-156 (A e0b0243, landed meanwhile) already prints Tap / Full apex lines from the same builder, so T-153 needs no readout code. They now read `Tap: up 6.4 studs` / `Full: up 16.0 studs` for the Receive. I dropped a duplicate `peak` field I had added to the summary.
+- **Rows:**
+  - `tests/TouchMath.spec` (4 new, 2 re-stated):
+    - `receiveApex` table: charge 0, 0.5, 1 and clamped values; power 0.6 and 1.2; the MinApex floor; ArcAtZeroCharge 0; a live ArcHeight.
+    - The distance rule is unchanged at every charge × power × pitch, and the apex matches `receiveApex`.
+    - **Charge 1, power 1 is bit-identical to the inlined pre-T-153 builder** (`==` on v0 at 3 contacts × 3 pitches, via `receiveVelocity` and `buildReceive`).
+    - Client prediction = server path: source rows on both call sites, ArcHeight read in one place only, and a light charge gives the same contact and launch, well below full.
+    - The old "power: apex unchanged" row and the T-033 build row now expect the scaled apex.
+  - `tests/BallPhysicsEditorModel.spec`: in the editor, T-156's `chargeLines` give Tap 6.4 and Full 16.0. Each equals the peak handle of that charge's demo flight, and `chargeText` says so.
+- **Mutations, each caught:**
+  - (a) apex not charge-scaled → 3 TouchMath rows + the editor row;
+  - (b) power not on the apex → 4 rows;
+  - (c) no MinApex floor → apex row;
+  - (d) charge-1 apex off by 1e-12 → apex row;
+  - (e) charge not clamped → apex row;
+  - (f) builder keeps the old fixed ArcHeight → 4 rows.
+- **Fixture rows the change moved (test-only; no bot or MatchSim edits):**
+  - `MatchLog.spec` `match6`: the old seed's 12 rallies no longer had a ball come down untouched. Probing seeds 8468–8513, only 8505, 8508 and 8513 have one, so the seed is now 8505 (was 8467).
+  - On 1e0ee25f (after the rebase): `Crn.spec` isolation row: seed 36 left 4 same-server rallies of 12 (needs 6), so the seed is now 37. `AimCommit.spec` sim row: exactly 20 commits in 24 rallies (needs > 20), so it now records 28 rallies; the threshold is unchanged.
+  - `BlockGlide.spec` A-077 item 2 was a **row bug the new fixture exposed, not a game bug.** In seed 8504's rally 24, bot 5 glides (side −1) at frame 13142 on a block jump that touches nothing, then blocks square (lean 0) at frame 16800, 61 s later. Jumps aren't logged, so the row compared against that stale side. Fix: a glide only counts for a contact within one jump's air time (2 s; the row checks that the running full jump fits). The row also now requires ≥ 1 compared block. Lean logic untouched.
+    A's build (51d71ff) hit the same row with a different pair (bot 2 blocks twice, frames 16856 / 17053) and cleared `side[who]` after each Block touch. My window (a glide counts only within one jump's air time, 120 frames, of the contact) covers both: A's pair is 197 frames apart, and mine is a glide on a jump that touched nothing, which a clear-on-touch rule would miss. A's other moves differ only in the knob: AimCommit seed 8503 (mine: 28 rallies), MatchLog 8505 and Crn 37 are the same.
+  - **New on f83e7afc:** `Ape.spec` A-148 row (B, d92bd52): its mutation counts "live-style" passes (landing 5–6 off the net) the old 6-stud window misses. On this build capture 1 of the seed-8500 flag-1 match is a **near-net dig** (touched 5.7 off the net, moving along it, lands 5.2 off), so the old window opens at the touch and apes it: 2 of 3. The row now counts only passes touched more than 6 studs off the net (B's own note: the sim's near-net apes were digs). 2 live-style passes remain, both missed by the old window, so the mutation still bites; the contact asserts still run on all 6 captures. Test-only, B please glance at it.
+- **Sim (re-run on f83e7afc):** phase standard 60 × set × 4, seeds 8500–8559, `--early-stop default`. Baseline = origin/main d49926e in a side worktree (cache miss, full run): **f83e7afc** / fd4451ae / 80c70cf2 / f5e20c33, phase 0 = the accepted default.
+  - **New default hash be2d6d5b** (was f83e7afc). All four phases: be2d6d5b / 9161c177 / 0e5fd05f / 4267a3da: **bit-identical to A's independent build** of the same rule (51d71ff), so the two implementations agree. 0 invariant fails, 0 failed workers, 0 rejected touches on all phases. (The 1e0ee25f stated in the first draft was on 6adb6e05; it is superseded.)
+  - MEAN: side-out 62.7 → 61.8 (−0.9, CI [−2.0, 0.2], no verdict at ±1.5, ran to 60); **first-ball side-out 43.1 → 40.2 (−2.8, CI [−3.9, −1.7])**; **dig 51.8 → 53.6 (+1.8, CI [1.0, 2.6]; early-stop DIFFERS at look 4)**; **kill 44.1 → 42.3 (−1.8, CI [−2.5, −1.1]; DIFFERS at look 3)**; pass quality 0.844 → 0.842.
+  - Read: bots pass at partial charge (`pitchFor`), so their passes peak lower and land sooner. The setter gets less time, and the first ball is slightly weaker and easier to dig, as the task expected. **B re-checks the bots' receive charge choice** (and A-150 step 4 compares against be2d6d5b, per the 2:20 AM order).
+- **Studio:** done by A on its equivalent build (51d71ff, t153-1 / t153-2: Tap 6.4 / Full 16.0); same rule to the bit (hash), so no re-take needed unless the Architect wants one on this push.
+- **Next (C):** T-155 (A-149), against be2d6d5b.

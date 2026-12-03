@@ -253,7 +253,7 @@ return function(test)
 				difficulty = 1,
 				aimCommit = 0.15,
 				tune = { ["Bot.HumanLimits"] = 1 }, -- T-116: the > 20 commits were counted with the old limits
-			}, 24)
+			}, 28) -- T-153: 28 rallies (was 24: lower light passes left exactly 20 commits in 24 on 1e0ee25f)
 			expect.equal(rec.err, nil)
 			local st = rec.sim.stats
 			expect.truthy((st.aimCommits or 0) > 20, `commits {st.aimCommits}`)
