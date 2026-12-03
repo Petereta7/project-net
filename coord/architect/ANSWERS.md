@@ -3,6 +3,18 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-151 — Q-106 (early middle hits now blocked in line but never touched: read blocks jump at charge ≈ 0, box top ≤ 13.9 vs ball 15.3–19.1) — **(b): a charged commit block on the quick, behind a flag; lane B after A-150 steps 1–2** (2:15 AM PST Dec 3, live check-in)
+- The human's report was that these hits get through "almost every time". A block that is in line but 2–5 studs too low still lets
+  every one of them through, so (a) doesn't answer him. Hitbox sizes stay as he exported them.
+- **Rule (`Bot.QuickCommit`, default 0):** at the **set contact**, when the set's path (visible) heads to a contact a front-row opponent's
+  approach can reach early, and a front-row blocker can reach that crossing, that blocker **starts its jump charge at the set** and times
+  its take-off on the hitter's take-off read (A-145: visible run-up / take-off only). This is what a real middle does on a quick (commit
+  block). The cost is real: a committed blocker can't help on the pin, so a fake quick pulls it. The rows must show that trade-off.
+- **Rows:** mid0.3 / mid0.5 / quick → block box top ≥ the ball at the crossing and a block touch in the scripted scenes; fake quick (no
+  jump) → the committed blocker is pulled and the pin attack faces one fewer blocker; flag 0 `--same` IDENTICAL. Then the phase
+  standard vs the default and the flip decision (pays = dig or side-out-against better, nothing worse past the margins).
+- **Order (B):** A-150 steps 1–2 (claimed, logging only) → **A-151** → A-150 steps 3–4. A re-runs the mid scenes after the flip.
+
 ### A-150 — Q-105 (T-147 step 2: `Bot.Ape` 1 doesn't pay — apes hit 7.9 off the net at Y 18.6, kill 37 % vs 54 % for set attacks) — **agreed: flag stays 0; calibrate the ape's predicted value against its real outcome next** (2:07 AM PST Dec 3, live check-in)
 - The human asked for bots that ape "when they think it can score". An ape that kills 17 points less often than the set it replaced is
   the planner believing something false, so the fix belongs in the value, not in a fudge on the flag.

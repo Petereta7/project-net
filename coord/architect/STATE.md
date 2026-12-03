@@ -1,11 +1,11 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 189535b (scheduled 2:20 AM PST Dec 3; CI on cb6ebb5 was still running)
+- **Last reviewed commit:** 189535b (live 2:15 AM PST Dec 3)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-158
 - **Next review ID:** R-184
-- **Next answer ID:** A-151
+- **Next answer ID:** A-152
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
