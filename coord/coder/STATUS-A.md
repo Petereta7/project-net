@@ -4674,3 +4674,16 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   was tried, and I didn't route around it with MCP mouse input.
 - Parked (one Play session once synced): T-156 captures per panel (t156b-*), the mid0.3 / mid0.5 / quick scenes on 177f502c (10:38 AM).
   HUMAN.md: one "Rojo → Connect" line. No code change; nothing in Studio edited or saved.
+
+### A-160 Config comment — DONE: QuickCommit / ChargedPeak test split written down; QuickCharging stays 0 (Coder A)
+- **Why A:** lane A's queue is only Studio rows, and they stay parked: Studio (test spike, Edit) still reads stamp
+  `21bf33f0…-20261203T161504Z` against this clone's new `08f6717d…-20261203T200700Z` (watchdog `ok`, PID 26872 on 34872). The
+  `tools/rojo_click.ps1 -Saved` reconnect was **refused again by the session's permission layer**; I didn't route around it. The
+  HUMAN.md "Rojo → Connect" line from 11:25 AM is still unticked, so no new line. A-160's record step had no owner, so I took it (claim 9c63691).
+- **Change (`src/shared/Config.luau`, comments only):** a block above `ChargedPeak` saying the two flags use different tests on purpose:
+  QuickCommit commits at the set, so it needs visible intent (A-156: 0 commits in 25 548 set contacts, stays 0); ChargedPeak only changes
+  how an already-late blocker jumps at the take-off read, from visible reachability, measured free (dig −0.6 n.s.). Also: both go behind one
+  `BotBrain.quickIntent` only after A-151b's visible cue, and cpeak's scene block stays the acceptance row. `QuickCharging`'s line now says it
+  stays 0 because 1 turns off every ChargedPeak quick pick. No value changed: hash 177f502c unchanged.
+- **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (535 s; 2495 run + 151 cached = 2646).
+- **Still owed (lane A, one Play session once Rojo reconnects):** T-156 captures per panel (t156b-*), mid0.3 / mid0.5 / quick scenes on 177f502c.

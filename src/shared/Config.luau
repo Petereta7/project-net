@@ -714,6 +714,13 @@ local Config = {
 		-- contact's crossing starts its jump charge at the set; the take-off read re-times its take-off on the hitter's
 		-- visible take-off with the held charge (BotBrain.quickCommit). A fake quick pulls it: the pin faces one fewer.
 		QuickCommit = 0, -- A-151 TUNE (0 / 1)
+		-- A-160 (Q-115): QuickCommit and ChargedPeak use different tests on purpose. QuickCommit commits a blocker
+		-- at the *set*, so a wrong guess costs the pin a blocker: it needs visible intent (A-156; no charging hitter
+		-- at the set in the default game, 0 commits in 25 548 set contacts, so it stays 0). ChargedPeak only changes
+		-- how an already-late blocker jumps, at the take-off read, from visible positions (reachability), and
+		-- measured free (dig -0.6 n.s.), so it keeps the reach test. QuickCharging stays 0: at 1 it also gates
+		-- ChargedPeak's quick-threat branch and removes every cpeak pick. Both move to one BotBrain.quickIntent only
+		-- once A-151b gives a visible pre-take-off cue (re-measure; cpeak's scene block stays the acceptance row).
 		-- R-184 (the one ball's faster set): a blocker too late for the read's charge start still charges as high as fits
 		-- from its arrival, peaking at the crossing (BotBrain.chargedPeak), instead of only an uncharged box. 0 = the
 		-- pre-R-184 options (plan / uncharged peak / late). A-155 step 3: 1 = narrowed (BotBrain.blockOptionsFor): only on
@@ -722,7 +729,7 @@ local Config = {
 		ChargedPeak = 1, -- R-184 / A-155 TUNE (0 / 1); narrowed 1 vs 6e8d3d97: dig -0.6 [-1.3, 0.1], side-out / kill same (the unnarrowed rule cost dig -1.3, Q-110)
 		TakeoffJumpRead = 0, -- A-153(b) TUNE (0 / 1): the take-off read meets the hitter on its seen jump (BotBrain.predictContact); 1 vs 177f502c: side-out +6.6, dig -6.9 (Q-116)
 		QuickCommitLead = 0.15, -- A-151 TUNE, s: the quick's contact must come at least this much before the set read's
-		QuickCharging = 0, -- A-151 TUNE (0 / 1): 1 = only an opponent visibly charging a jump at the set is a quick threat; 0 = any front-row opponent
+		QuickCharging = 0, -- A-151 TUNE (0 / 1): 1 = only an opponent visibly charging a jump at the set is a quick threat; 0 = any front-row opponent. Stays 0 (A-160: 1 also turns off every ChargedPeak quick pick)
 		QuickNetDist = 9, -- A-151 TUNE, studs: the quick's hitting root at most this far from the net
 		-- T-090 part 9c (human 8:05 PM): a block that can't be perfect still goes up. Each front-row bot scores the block
 		-- spots it can reach by take-off (the read's ideal spot + every BlockSpotStep along the net; the plan's charge, an
