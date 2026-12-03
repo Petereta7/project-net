@@ -4370,3 +4370,36 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Owed to B (R-184 items 2–3 / A-153):** re-state these 4 rows on the one ball (2d036c6d) and drop the pins.
 - **Checks:** `lune run tools/check_all` PASS (all 6; 254 run + 2353 cached = 2607 / 2607, 245 specs).
 - **Next for A:** A-151's live mid re-run after B's QuickCommit flip (A-153).
+
+### A-139 Studio row — PASS for the Stance shuffle (worst planted slide 0.070 in 8 directions, was 0.43 on the diagonals offline before A-139); head top 5.187 read live; the Ready hold slides while it fades → Q-109 (Coder A)
+- **Owed since** B's 797dc7b (parked in T-144 step 3, never run). Claim dbac33b. No code change.
+- **Session:** one Play Solo on test spike (PlaceId 88471203703459), T-145 routine: watchdog `ok` (PID 29636), SyncStamp
+  `dbac33be…-20261203T134038Z` synced on the first read. Input lock ON for the whole session → OFF read back at the end. The character was
+  driven only by `InputInject("BumpStance")` + `Humanoid:Move` from a RenderStep bound at Input + 1 (as AutopilotController does), body facing
+  fixed (AutoRotate off), sampled every PostSimulation: `NetShufflePlanted` for planted frames, foot centre XZ drift from the plant's first frame.
+  No Studio edits, nothing saved.
+- **Stance, 9.60 studs/s, 2 s per run (≈ 120 frames, 4–5 plants per foot):**
+
+  | direction | worst planted slide L / R | | direction | worst planted slide L / R |
+  |---|---|---|---|---|
+  | diag fwd-right | 0.018 / 0.026 (re-runs 0.028 / 0.046, 0.054 / 0.050) | | forward | 0.047 / 0.040 |
+  | diag fwd-left | 0.011 / 0.013 | | back | 0.070 / 0.042 (0.014 / 0.051) |
+  | backdiag back-left | 0.017 / 0.010 | | right | 0.046 / 0.037 (0.019 / 0.033) |
+  | backdiag back-right | 0.009 / 0.017 | | left | 0.035 / 0.034 |
+
+  All ≤ 0.15 (R-020 gate). Planted sole tilt ≤ 6.2°. One early forward run read 0.374 at 7.16 studs/s average: the body was stopped by
+  something on the way (speed < 9.6); re-run in the open: 0.047.
+  - One-frame foot moves over 0.32 (the offline cap is 0.297 at 60 fps) all came on long frames (dt 0.029–0.058 s, the MCP call's hitches);
+    per second they are 11–12 studs/s, the normal swing speed. None on a planted foot.
+  - Capture: `coord/coder/captures/a139-stance-diag-fwd-right.jpg` (mid-shuffle, diag fwd-right; HUD hidden for the shot, restored).
+- **Head top (Q-093):** a client-only clone of the character with its Humanoid removed and every AnimationConstraint `Transform` = identity
+  (no animator): head top **5.187** above the sole, root **3.000** (= RigFK's pinned rest pose). The live, animated character read 5.195. Clone destroyed.
+- **Ready hold (found, not in the A-139 rows):** with a `BallDebugLaunch` ball in the air (so the hold is Ready) and a slow walk:
+  4.8 studs/s forward 1.63 / 1.52, back 0.49 / 0.26, right 0.32 / 0.38, left 0.33 / 0.34, diagonals 0.26–0.90; 1.6 studs/s 0.06–0.49.
+  Cardinals slide as much as diagonals, so this isn't A-139's case: the Ready hold is written at `w = 1 − speed / 8`, so only part of the
+  planted-foot lock reaches the legs. → **Q-109** (proposed: legs at weight 1 while the shuffle is on, or end the shuffle at the fade).
+- **Console:** 0 errors from our code. One RootReport fallback (6 bad reports, during the harness walk) and one respawn (`Avatar normalized`
+  a second time) in the first runs; my harness's `UnbindFromRenderStep … 2 times` warning came from unbinding after that respawn. Rest: the
+  known `rbxassetid://203785492` ×3, Studio DataStore.
+- **Checks:** coord + one capture only, no src / tests change; not re-run (CI covers HEAD's code).
+- **Next for A:** A-151's live mid re-run after B's QuickCommit flip (A-153); Q-109 if the Architect sends it to lane A.

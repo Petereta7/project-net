@@ -723,3 +723,16 @@ No server physics, no touches, no score. That is about one more unit. I continue
   changed: flag 1 gains no block touch and loses three (mid0.5 M, mid0.9 Q, decoy0.7 M; STATUS-B "A-151 fix"). **Revised proposal:**
   don't flip yet. Next B unit: re-run the phase standard for `Bot.QuickCommit` 1 vs 2d036c6d (after R-184's bot re-baseline, if
   that comes first) and flip only if it still pays. The sideways read stays the real limit on early middle hits.
+
+### Q-109 — A-139 Studio row: the Stance shuffle holds its planted feet live (worst 0.070 stud), but the **Ready** hold slides 0.3–1.6 stud in every direction while a ball is live and the player walks slowly (1.6–7.2 studs/s). Cause is the Ready fade, not the diagonal. Fix it? (Coder A, 2026-12-03 PST)
+- **Seen (STATUS-A "A-139 Studio row"):** with a debug ball in the air, Ready walk at 4.8 studs/s: forward 1.63 / 1.52, back 0.49, right 0.38,
+  left 0.34, diagonals 0.26–0.90. At 1.6 studs/s 0.06–0.49. Stance at 9.6 studs/s in all 8 directions: ≤ 0.070.
+- **Why (my reading of BodyAnimator, not changed):** `holdFor` gives Ready `w = 1 − speed / Anim.ReadyMaxSpeed` (8), `shuffleLegs` puts the
+  shuffle into the hold, and the hold is written at that `w` over the Animator base. So at 4.8 studs/s only 40 % of the planted-foot lock reaches
+  the legs, and the foot drifts with the body by about (1 − w) × the distance walked during a plant. `tools/shuffle_fit` runs the hold at
+  w = 1, so it can't see this. Pre-existing since the T-044 fade; A-139 didn't change it.
+- **Proposed (lane B, small, client pose only):** while the shuffle layer is on (`shuffleW > 0`), write the **leg** joints at weight 1 and
+  fade only the upper body by the Ready weight (`PoseMath.maskUpperBody`-style); rows: Ready at 1.6 / 4.8 / 7.2 studs/s × 8 directions
+  worst planted slide ≤ 0.15 in a pose_bench-style trace with the hold weight applied, + a mutation (legs at hold w → slides). Or, if the
+  Ready look at a walk is meant to fade out entirely, end the shuffle at the fade instead (`SHUFFLE_HOLDS` only when w ≥ ~0.9). I'll keep
+  doing other work; no change until you answer.
