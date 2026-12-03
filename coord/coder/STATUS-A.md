@@ -4098,3 +4098,27 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   specs, the rest cached), rojo). CI runs the full suite on the push.
 - **Studio:** not run in this unit. Studio is idle in Edit on test spike. The t156-* captures (one per panel: Spike / Set / Receive) are next.
 - **Next for A:** T-156 Studio captures → T-157 (A-147 / Q-102 went to B).
+
+### T-156 Studio captures — PASS: the Tap / Full lines and "The ball (every touch)" read in Studio exactly as offline in all three panels; captures t156-* (Coder A)
+- **Session** (one Play Solo on test spike, T-145 routine: watchdog `ok`, SyncStamp `25eb8c0a…-20261203T070000Z` synced on the first read;
+  input lock ON → OFF read back; editor driven through `BallPhysicsDebug`, Side view, every panel at its default look, Ball speed ×1.00):
+
+  | panel (look) | Tap | Full | gravity line |
+  |---|---|---|---|
+  | Spike (−12°) | no rise · floor 0.71 s, 24.8 out | no rise · floor 0.56 s, 47.0 out | Spike 56.8 `<` · Set 32.1 · Receive 37.2 |
+  | Set (+55°) | up 2.0 (0.39 bodies) · top 0.35 s · back 0.71 s, 5.5 out | up 15.2 (2.99) · 0.96 s · 1.94 s, 40.3 out | Set `<` |
+  | Receive (+45°) | up 16.0 (3.14) · 0.91 s · 1.86 s, 13.5 out | up 16.0 (3.14) · 0.91 s · 1.86 s, 33.7 out | Receive `<` |
+  | Set (+80°, the Look bar's max) | up 2.9 (0.57) · 0.42 s · 0.85 s, 2.0 out | up 21.7 (4.27) · 1.14 s · 2.33 s, 14.4 out | Set `<` |
+
+  Every number equals the offline readouts in the T-156 entry (Set +80° reads 2.9 studs; the 3.0 row pins +89°, beyond the bar's +80 clamp).
+  Receive Tap = Full height until C's T-153 lands. Look changes sent 0 TuneRequests; `sync` sent 0, no refusal; Export
+  `-- no ball physics overrides`. End: editor closed (escape), root unanchored, lock OFF, Play stopped.
+- **Console:** 0 errors. Only the known lines: `rbxassetid://203785492` ×3, Studio DataStore access, and the R-183-noted RootReport
+  fallback at editor open.
+- **Captures** (MCP JPEGs, 1556×682, `coord/coder/captures/`): `t156-1-spike-default-side.jpg`, `t156-2-set-default-side.jpg`,
+  `t156-3-receive-default-side.jpg`. The panel shows the look line, Tap, Full, the ball header + gravity line, then the flight summary.
+- **Cosmetic note (no fix in this unit):** the 136 px readout box is full. The gravity line wraps in the panel's width; in Receive its
+  `<` marker drops onto a line of its own. Shortening it (e.g. `Gravity: Spike 56.8 · Set 32.1 · Receive 37.2 <` without "(studs/s²)",
+  units in the header) would fix that. Say if you want it.
+- **Checks:** no src / tests change (captures + STATUS only); `lune run tools/check_all` PASS: all 6 (stylua, selene, compile_gate, analyze, tests (affected 4 / 240 specs, the rest cached), rojo).
+- **Next for A:** T-157 (UseFixedSimulation probe in a scratch local copy).
