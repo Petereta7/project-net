@@ -1,6 +1,7 @@
 # Project NET knowledge library
 
-Research gathered so the team doesn't have to re-learn it. Owner: **Architect** (docs/**). Coders read it; they don't edit it.
+Research gathered so the team doesn't have to re-learn it. The procedures distilled from it are in `docs/handbook/` (start at 00-INDEX).
+Owner: **Architect** (docs/**). Coders read it; they don't edit it.
 When a fact here changes (Roblox ships something, a limit moves), the Architect updates the file and the date.
 
 | File | What's in it | Researched |
@@ -11,6 +12,8 @@ When a fact here changes (Roblox ships something, a limit moves), the Architect 
 | [`OPEN_SOURCE_LIBRARIES.md`](OPEN_SOURCE_LIBRARIES.md) | About 60 open-source Roblox / Luau libraries and plugins, rated adopt / study / skip | Dec 3 2026 |
 | [`ANIMATION_AND_FEEL.md`](ANIMATION_AND_FEEL.md) | Game animation and game feel: procedural animation, hit-stop, inertialization, input buffers, ball readability, sports-game feel | Dec 3 2026 |
 | [`GAME_DESIGN.md`](GAME_DESIGN.md) | Roblox game design: discovery algorithm, onboarding, progression, ranked and matchmaking, monetization and policy, live ops, and a pre-launch checklist | Dec 3 2026 |
+| [`PLANNING_AND_ARCHITECTURE.md`](PLANNING_AND_ARCHITECTURE.md) | Feature planning, codebase architecture, order of operations, multi-agent coordination; task template and coder checklists | Dec 3 2026 |
+| [`DEBUGGING_AND_VALIDATION.md`](DEBUGGING_AND_VALIDATION.md) | Debugging procedure, bisecting with the sim hash, validation layers, test quality, statistics, determinism, netcode debugging, reviewing agent work | Dec 3 2026 |
 | [`../clips/`](../clips/) | Reference frames from the human's SPIKED clips (tap set, self-pass) | Dec 2–3 2026 |
 
 ## How claims are marked

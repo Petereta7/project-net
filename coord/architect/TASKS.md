@@ -103,6 +103,20 @@
 > - **A:** A-160 Config comment (claimed 9c63691) → T-156 Studio capture when Rojo is back (human) → mid0.3 / mid0.5 / quick scenes on 177f502c.
 > - **B:** R-184 OldBall pins (claimed 6740979) → **R-187** → Q-116 cause table (A-161) → A-151b → the recovery report.
 > - **C:** A-159 (claimed 1e538e6) → **T-158**.
+> **1:40 PM PST Dec 3 (live; human: "do them all", "commit all our workflows … to files"):** New **`docs/handbook/`**: 12 short notes, starting at
+> 00-INDEX. It is the playbook under PROTOCOL. **Coders: read note 04 every iteration**, plus the note for your step. New research files:
+> `docs/research/library/PLANNING_AND_ARCHITECTURE.md` and `DEBUGGING_AND_VALIDATION.md`.
+>
+> **New tasks** (all researched fixes, minus publicity / retention):
+> - **A:** T-159 item 1 → T-161 arm reach → T-162 hit-stop + camera kick → T-163 inertialization + landing dip → T-164 wind-ups + recoil
+>   → T-165 part 2 → T-166 LibMP + Iris → T-167 input.
+> - **C:** T-159 items 2–4 → A-159 → T-160 process tooling → T-165 part 1.
+> - **B:** the A-161 chain → T-158.
+>
+> R-187 in code (A 0636dd0).
+>
+> **STANDBY** (any lane with nothing claimable; handbook 04): delete a KILLED flag's dead branch once T-160 item 5 lists it and the Architect
+> queues it · add missing mutation rows the T-160 audit names · fix stale comments · archive closed items in your own coder files.
 > **12:50 PM PST Dec 3 (live check-in):** CI green on f246f49 → **A-160 Config comments accepted**. **R-184 OldBall pins all dropped** (B 937fad9, CI running; every pin re-found on the one ball, test only) → R-184 closes when CI is green. A claimed R-187 (f838d4c). Rojo still disconnected (A's click refused again; human not at the PC).
 > **12:45 PM PST Dec 3 (live):** Human asked for research → **knowledge library `docs/research/library/`** (README index, ENGINEERING_GUIDE, OPEN_SOURCE_LIBRARIES, ANIMATION_AND_FEEL, GAME_DESIGN). New **T-159** (housekeeping: AJU audit (A), selene / Lune bumps + comments (C)). Animation-feel proposals wait for the human.
 > **12:11 PM PST Dec 3 (live check-in):** CI green on 08f6717 → **A-153(b) accepted in code** (B: `Bot.TakeoffJumpRead` 0; exact take-off read on the hitter's seen jump, every scene within 0.008 s). Flag 1 plays worse (side-out +6.6, dig −6.9): an exact read sends the block to the straight-spike crossing, but real spikes are angled → **A-161**: flag stays 0; cause table → A-151b (direction read) → measure both. A on the A-160 Config comment, B on the R-184 OldBall pins.
@@ -1748,6 +1762,118 @@
   (% outside / opposite / middle / pipe) as well, because the human will see it. After a flip, one new-hash commit, then `Bot.Ape` 1 at cap 0 and
   at cap 3, one arm each against the new default. Flip the ape only if it pays.
 - **Playtest:** none while the flag is 0. After a flip, A runs a 3-minute Bots6 look: sets don't all go to one hitter, and 0 errors.
+
+### T-167 — Input: device detection by `PreferredInput` + a plan for the new Input Action System (research, human 1:00 PM PST Dec 3: "do them all")
+- **Status:** OPEN — **lane A**, after T-166. Small.
+- **Why:** `docs/research/library/ENGINEERING_GUIDE.md` §5. The Input Action System is fully released (Jun 2026). Default player scripts
+  switch in early 2027 and the old ones are removed around mid-2027. `UserInputService.PreferredInput` is the right way to detect devices.
+- **Do:**
+  1. Replace `TouchEnabled` / `KeyboardEnabled` device guesses with `PreferredInput` (plus its changed signal). Rows on a stub.
+  2. Write a migration plan in STATUS-A for `InputController` → InputContext / InputAction: what maps 1:1, what needs work (charge holds,
+     buffers), and the risks. The Architect turns it into tasks; **no migration in this task.**
+- Hash unchanged. Studio: one check that keyboard and gamepad still work (owed if Studio is down).
+
+### T-166 — Profiling and debug UI: adopt LibMP for live MicroProfiler labels; prototype one Iris debug panel (research, human 1:00 PM PST Dec 3)
+- **Status:** OPEN — **lane A**, after T-165 part 2.
+- **Why:** `OPEN_SOURCE_LIBRARIES.md` (top recommendations 2 and 3).
+  - LibMP is Roblox's official MIT MicroProfiler API and works in live games (Oct 2026).
+  - Iris is an MIT immediate-mode debug UI with no dependencies.
+- **Do:**
+  1. **LibMP:**
+     - vendor it (pinned version, license header kept);
+     - make the existing `PerfProbe` labels also show in the MicroProfiler (BallService.step, BodyAnimator, BotService heartbeat,
+       Stillpoint map);
+     - zero cost when off (row).
+  2. **Iris:**
+     - vendor it (pinned, license kept);
+     - build **one** owner-only, read-only panel listing every `Bot.*` / `Anim.*` flag and its value, behind the existing owner gate.
+     - Report whether porting the bigger owner menus would be simpler. **No port in this task.**
+- Hash unchanged. Studio: one capture of the panel, and a MicroProfiler capture showing our labels.
+
+### T-165 — Ball readability and touch timing grades: spike trail + squash, early / good / perfect / late feedback (research, human 1:00 PM PST Dec 3)
+- **Status:** OPEN — **C** part 1, then **A** part 2. Values in TuneList; the human tunes the feel.
+- **Why:** `ANIMATION_AND_FEEL.md` ideas 8 and 9. The ball's speed should read at a glance, and players learn timing from feedback.
+- **Part 1 (C):**
+  - `TouchMath.timingGrade`: early / good / perfect / late, from the hitbox-sweep fraction at contact and the distance to the hitbox centre.
+    Thresholds in Config.
+  - Sent to the toucher only, in the existing touch echo.
+  - Rows plus a mutation. Hash unchanged: feedback only, never changes the ball.
+- **Part 2 (A):**
+  - **Trail:** only above a speed threshold (Config, ≈ spike speeds); width and length ∝ speed.
+  - **Squash:** 2–3 frames on a spike contact, along the velocity, volume kept.
+  - **Grade feedback:** a short sound pitch and a small ring per grade, owner toggle.
+  - Plain shapes, nothing copied. Landing marker unchanged (human later).
+  - Studio captures (t165-*).
+
+### T-164 — Charge wind-ups for receive / set and a receive recoil (research, human 1:00 PM PST Dec 3)
+- **Status:** OPEN — **lane A**, after T-163.
+- **Why:** `ANIMATION_AND_FEEL.md` ideas 5 and 6. The spike already winds up during its charge (T-078). Receive and set should too, so the
+  first frame after release is already the action. A catch with push-back reads as weight.
+- **Do:**
+  - **Wind-up:** the receive / set pose builds with the charge 0 → 1 (like `PoseMath.spikeWindupWeight`); release starts from it.
+  - **Recoil:** platform and torso pushed back ∝ incoming ball speed (cap in Config), spring decay.
+  - Client pose only, hash unchanged. Rows: monotone in charge and speed, plus mutations.
+  - Studio captures (light vs hard ball).
+
+### T-163 — Smoother poses: inertialization instead of cross-fades; a landing dip scaled by fall speed (research, human 1:00 PM PST Dec 3)
+- **Status:** OPEN — **lane A**, after T-162.
+- **Why:** `ANIMATION_AND_FEEL.md` ideas 3 and 4 (Bollo's Gears of War inertialization). Snap to the new pose and decay the *offset* with a
+  spring, instead of blending two poses.
+- **Do:**
+  - Replace the 0.12 s hold-pose cross-fades with a per-joint offset spring, half-life `Anim.InertialHalfLife` ≈ **0.05 s** (TuneList),
+    behind `Anim.Inertialize` (0 = old cross-fade).
+  - **Landing dip** ∝ vertical speed at touchdown (capped), with springs on pelvis height and torso pitch. Half-life form, so it's
+    framerate-independent.
+  - Rows:
+    - same pose at 30 / 60 / 144 fps within a tolerance;
+    - a bounded joint jump on a pose switch;
+    - mutations.
+  - Studio before / after captures (dive → recover, hard landing). Flip to 1 if the pose_bench cost is in budget.
+
+### T-162 — Impact: hit-stop on the hitter's body and a small camera kick (research, human 1:00 PM PST Dec 3)
+- **Status:** OPEN — **lane A**, after T-161.
+- **Why:** `ANIMATION_AND_FEEL.md` ideas 2 and 7 (Smash, Guilty Gear, Lethal League freeze the hitter on a heavy hit).
+- **Do:**
+  - **Hit-stop:** on a spike or block contact, freeze **only the hitter's drawn body pose** for `Anim.HitStopFrames` (default 3 at 60 fps;
+    0 = off). The ball, the sim, the server and other players keep running; cosmetic only.
+  - **Camera kick:** local player only, rotation-only, ~0.12 s decay, ∝ spike charge. A **player setting** toggle, default on.
+  - Rows: frame-rate independent hold; ball path unaffected (server row); mutations. Studio capture.
+
+### T-161 — Hands meet the ball: arm reach toward the drawn ball for the last ~100 ms before a set / receive / spike / block (research, human 1:00 PM PST Dec 3)
+- **Status:** OPEN — **lane A**, first animation item after T-159 item 1.
+- **Why:** `ANIMATION_AND_FEEL.md` idea 1, ranked first. The poses play near the ball; the hands should visibly meet it.
+- **Do:**
+  - **Our own two-bone arm IK** in Luau, not IKControl. Research says IKControl likely won't apply to joints we write at full weight.
+  - For `Anim.ReachLead` ≈ **0.1 s** before the predicted contact, blend the arm(s) toward the drawn ball. Eased weight, clamped reach,
+    released after contact.
+  - Cosmetic only: hitboxes and the hash are unchanged.
+  - Rows: hand-to-ball distance at contact shrinks (T062 rig fit); no elbow over-extension; mutations.
+  - Studio captures per touch. `Anim.ArmReach` defaults to 1 once the captures pass.
+
+### T-160 — Process tooling from the handbook: stale-hash gate, flag ledger, determinism lint, claim hook, sim report extras (research, human 1:00 PM PST Dec 3)
+- **Status:** OPEN — **lane C**, after T-159 items 2–4 and A-159.
+- **Read:** `docs/handbook/` notes 02, 04, 05, 07 and 11.
+- **Do:**
+  1. **O2 stale-hash gate:** `check_all` prints `[check_all] default hash: <recorded> → <now>` (a cached `sim_sweep` keyed by the src tree
+     hash) and warns loudly when they differ.
+  2. **A2 flag ledger:**
+     - a `-- FLAG <lane> made:T-### decide:T-###.D rule:<id>` tag on each 0 / 1 switch;
+     - a `tools/flags` report of BUILT / MEASURED / KILLED-not-deleted;
+     - a `check_all` **warning** (not a failure) above 4 undecided experiment flags.
+  3. **M1 claim check:**
+     - an optional `commit-msg` hook installed by `tools/setup`;
+     - it warns when a `T-###:` / `R-###:` commit touching `src/` or `tests/` has no matching claim in the committer's CLAIMS file.
+     - **Warning only, no hard block**, to start with.
+  4. **A3 determinism lint:**
+     - a spec that scans `src/shared` and the sim modules for `os.clock`, `tick`, `math.random`, `DateTime` and `game:` outside an
+       allow-list, and dictionary `pairs` in the sim path;
+     - existing hits go in an allow-file with reasons.
+  5. **Flag audit:** last decision and current state for `ServeIntent`, `IntentKeep`, `ReadShadowKeep`, `ReadMatch`, `SealLine`, `RunFullSpike`
+     and `SetByTempo`. Proposed delete tasks go in a Q.
+  6. **N3 / N4:**
+     - the phase-standard output prints ratio denominators and warns on a shift above 5 %;
+     - a `--confirm` preset runs the disjoint seed range (`--seed0 10001`).
+- Tools and tests only; hash unchanged; `check_all --full` green.
 
 ### T-159 — Housekeeping from the knowledge library: Avatar Joint Upgrade audit, toolchain bumps, unreliable-limit comment (Architect research, 12:45 PM PST Dec 3)
 - **Status:** OPEN — **lane C** (tools / config), with item 1 for **lane A** (client pose); small, after current claims.

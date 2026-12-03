@@ -3,13 +3,16 @@
 - **Last reviewed commit:** 1b53d8d (live 1:01 PM PST Dec 3; CI green 937fad9)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-160
+- **Next task ID:** T-168
 - **Next review ID:** R-188
 - **Next answer ID:** A-162
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 1:40 PM Dec 3: docs/handbook/ created (12-note playbook under PROTOCOL; the human asked for all workflows in files). Use handbook 09 for
+  check-ins. T-160..T-167 queued (all researched fixes). A PROTOCOL.md pointer edit was denied by the permission classifier, so it's left out;
+  the TASKS live line points coders to the handbook instead.
 - 12:45 PM Dec 3: knowledge library docs/research/library/ (4 agent-written files + README). Read it before research-y answers. T-159 housekeeping queued (T-158 = attack value calibration, from the 9:10 AM scheduled run).
 - 12:10 PM PST Dec 3 scheduled run: reviewed 1e538e6..9c63691 — B 08f6717 (A-153(b) behind `Bot.TakeoffJumpRead` 0 + Q-116), claims A 9c63691
   (A-160 Config comment), B 6740979 (R-184 OldBall pins), my live a7ecf41 (A-160). Clone was detached with stale main 920b6e0 again;
