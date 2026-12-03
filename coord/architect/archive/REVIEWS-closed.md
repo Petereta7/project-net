@@ -3641,3 +3641,23 @@
   echo matches; (3) Reset mode computes what to reset from the **server's** echoed values; (4) the look reset always sets the pitch from
   `DefaultPitch[mode]` regardless of drag state. Rows: 30 requests in 1 s → all applied within ≤ 2 s, none lost (+ mutation: no retry → lost
   value caught); reset after mode switches resets exactly the changed paths. Studio row: the human's sequence, 10 resets, each works.
+
+### R-182 — minor (lane C, BotService's technique-delivery path only; from A's Studio rows dba6023 / bc8c554) — a bot Stillpoint accept costs the server one 9–25 ms frame (worst 24.74 ms on c53122f6) — OPEN (6:17 PM PST Dec 1); **FIXED IN CODE @ 30c267c (7:05 PM)** — open for A's Studio server PerfProbe row on accepts — ✅ Studio rows PASS (A 5800fba: accept frames 0 ms map, 11/11 at lag 0 / 0.1, worst map frame 9.79 ms) — CLOSED (10:18 PM PST Dec 2)
+- **What:** the accept replaces the live ball in the same Heartbeat, so the new-ball replan (both teams' assign on the frozen ball) and the pick run in
+  one frame; 7 of the top 10 server frames are accept frames. Under 33 ms (no client spike), but a live-server hitch on ~1 in 3 bot attacks.
+- **Fix:** the ball is **frozen** during Stillpoint, so the replan has time: run the accept (freeze + pick) in its frame and the frozen-ball replan
+  on the **next** Heartbeat (or spread the two teams' assigns over the next two frames) — nothing moves in between, so behaviour is unchanged.
+  `--same` IDENTICAL (MatchSim steps the same order) or, if the order changes the sim, say so and measure. Row: accept frame and the next frame each
+  < 12 ms on tools/server_bench; mutation (replan back in the accept frame). Studio: A's PerfProbe server row on accepts. No BotBrain edits.
+- **When:** C, right after R-181.
+
+### R-181 — minor (lane **B**, debug bridge only; from A 049b5df) — `BotDebug setscore` sent while a serve is pending swaps sides, replaces `rally` and never re-arms the serve: nothing serves until `BotDebug rally` — OPEN (5:10 PM PST Dec 1) — ✅ Studio rows PASS (A 5800fba: setscore refused mid-rally and with a pending serve, works in the point pause) — CLOSED (10:18 PM PST Dec 2)
+- **Where:** `src/server/Services/BotService.luau`, `op == "setscore"`: on a side change it calls `applySides()` and
+  `rally = Rules.newRally(Rules.other(rally.servingTeam))`, but `state.nextServeAt` is nil once `startRally` has run (the point pause is over), so
+  the Heartbeat serve gate (`serveAt and g >= serveAt …`) never fires. A saw 120 s with no serve in set 2.
+- **Fix:** refuse instead of half-applying: at the top of the branch, if a rally is live or a serve is pending (`state.nextServeAt == nil` while a
+  match runs — the same test the point pause uses), return `false` with `"setscore: only in the point pause (between rallies)"` and print it; the
+  harness already calls it in the pause. (Re-arming `nextServeAt` mid-serve would leave the bot server's held ball / toss in an unknown state —
+  don't.) Row: a source / model row that setscore during a pending serve is refused and changes nothing (score, sides, rally); in the pause it
+  works as today. Low priority — after B's other items.
+

@@ -17,15 +17,6 @@
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
-### R-182 — minor (lane C, BotService's technique-delivery path only; from A's Studio rows dba6023 / bc8c554) — a bot Stillpoint accept costs the server one 9–25 ms frame (worst 24.74 ms on c53122f6) — OPEN (6:17 PM PST Dec 1); **FIXED IN CODE @ 30c267c (7:05 PM)** — open for A's Studio server PerfProbe row on accepts
-- **What:** the accept replaces the live ball in the same Heartbeat, so the new-ball replan (both teams' assign on the frozen ball) and the pick run in
-  one frame; 7 of the top 10 server frames are accept frames. Under 33 ms (no client spike), but a live-server hitch on ~1 in 3 bot attacks.
-- **Fix:** the ball is **frozen** during Stillpoint, so the replan has time: run the accept (freeze + pick) in its frame and the frozen-ball replan
-  on the **next** Heartbeat (or spread the two teams' assigns over the next two frames) — nothing moves in between, so behaviour is unchanged.
-  `--same` IDENTICAL (MatchSim steps the same order) or, if the order changes the sim, say so and measure. Row: accept frame and the next frame each
-  < 12 ms on tools/server_bench; mutation (replan back in the accept frame). Studio: A's PerfProbe server row on accepts. No BotBrain edits.
-- **When:** C, right after R-181.
-
 ### R-180 — minor (lane **C** if C is back, else **B** after T-140 / T-141; HistoryStamp; from A's R-175 Studio row 2ab44e2) — a placement shorter than `RootTrustDistance` (14) still leaks `implausible` drops that count toward a fallback — OPEN (5:10 PM PST Dec 1)
 - **Evidence (A, lag 0.1):** the set-end swap next to the net (5.8 studs, (−2.8, 0.1) → (2.9, 0)) and a 6.6-stud auto position each gave
   `pre_placement` +8 **and `implausible` +4**; every placement ≥ 10 studs gave 0. 4 counted fails of `RootReportMaxFails` 6 at 0.1 s one-way lag,
@@ -47,16 +38,6 @@
 - **Studio (A, batch):** one short-placement case at lag 0.1 (the set-end swap near the net, or a `place` debug at 6 studs): `implausible` +0.
 - **Noted, not raised (A's same row):** at lag 0.1 a lagged batch landing gives ~1 single `implausible` per 6 root jumps (36 in ~4 min), never 2 in
   a row, no fallback — same class as R-172's single `too_old` drops.
-
-### R-181 — minor (lane **B**, debug bridge only; from A 049b5df) — `BotDebug setscore` sent while a serve is pending swaps sides, replaces `rally` and never re-arms the serve: nothing serves until `BotDebug rally` — OPEN (5:10 PM PST Dec 1)
-- **Where:** `src/server/Services/BotService.luau`, `op == "setscore"`: on a side change it calls `applySides()` and
-  `rally = Rules.newRally(Rules.other(rally.servingTeam))`, but `state.nextServeAt` is nil once `startRally` has run (the point pause is over), so
-  the Heartbeat serve gate (`serveAt and g >= serveAt …`) never fires. A saw 120 s with no serve in set 2.
-- **Fix:** refuse instead of half-applying: at the top of the branch, if a rally is live or a serve is pending (`state.nextServeAt == nil` while a
-  match runs — the same test the point pause uses), return `false` with `"setscore: only in the point pause (between rallies)"` and print it; the
-  harness already calls it in the pause. (Re-arming `nextServeAt` mid-serve would leave the bot server's held ball / toss in an unknown state —
-  don't.) Row: a source / model row that setscore during a pending serve is refused and changes nothing (score, sides, rally); in the pause it
-  works as today. Low priority — after B's other items.
 
 ### R-077 — minor (R-075 @ 5eb4d71, Coder B) — the visible-state read is late on hurried (tap-jump) hitters, and the readers don't use the window yet
 - **Status:** OPEN — **Coder B, with T-100** (read quality is T-100's job; no churn before the T-099 part 1 baseline). Item 3 goes with
