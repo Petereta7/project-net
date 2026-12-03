@@ -2413,3 +2413,45 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   second half, so the OldBall pins are dropped.
 - **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (on top of a192a8a, 86 s; affected 18 of 245; fingerprint 9c50c8ad55a7).
 - **Studio:** none until a flip.
+
+### R-184 items 2–3 (part) — the quick's lost block found and fixed behind `Bot.ChargedPeak` (default 0: dig −1.3 → Q-110); ThreatRead re-stated on the one ball, its OldBall pins dropped (Coder B)
+- **Item 2, cause:** no timing constant from the 0.7 ball is left in the bot files. The gap is in `bestBlockOption`'s options:
+  plan (full charge, only if the blocker arrives by the plan's charge start) / uncharged peak / uncharged late. On the faster set
+  the plan's charge start is about the set contact, so a blocker that arrives after it can only jump uncharged. In `quick` that
+  is worth 0.071 < MinBlockValue 0.1, so nobody blocks.
+- **Fix:** `BotBrain.chargedPeak(bp, from)`, the highest charge up to the plan's whose jump peaks at the crossing with its
+  charge starting on arrival. It is a fourth option in `bestBlockOption` (kind "peak"), behind **`Bot.ChargedPeak`** (Config + TuneList).
+  At 1, `quick` is a **Block** (box top 17.7 vs ball 13.4, read gap 1.7); ape4 changes Block → Dive (its box is higher, but
+  the touch is lost).
+- **Phase standard, flag 1 vs 2d036c6d** (`.cache/sweeps/r184base` = clean origin/main worktree, hashes 2d036c6d / ce399c11 /
+  bfba7b8e / a2e1d141; arm `r184cp1` 35e1f538 / cee2fdbf / ef297464 / 577bae0f; 60 × set × 4, `--early-stop default`, ran to 60):
+  side-out 72.4 → 72.5 (SAME), kill 44.7 → 45.4 (SAME), **dig 46.6 → 45.3 (−1.3, CI [−2.3, −0.3], DIFFERS)**, first-ball
+  side-out 54.7 → 54.8, pass 0.832. **Not flipped:** default `Bot.ChargedPeak` 0, so the default hash stays **2d036c6d**
+  (`--same` 8 × 4 vs r184base: **IDENTICAL**). See Q-110.
+- **mid0.3 Medium can't be reached on this ball (physics, not a planner bug):** the read crossing is 14.7 studs high, 0.31 s
+  after the take-off is seen. An uncharged box tops out at 13.6 (+ 0.94 ball radius), and there's no time to charge. The block on
+  the read finds no option worth MinBlockValue, so the set-destination blocker's re-time stands (gap 16.1).
+- **ThreatRead.spec, every scene at `Bot.ChargedPeak` 1, no OldBall pins (12 rows pass):**
+  - A-147 reach row: mid0.7 M, mid0.7 Q, mid0.9 Q, quick, ape4/6/7 (gap ≤ half span + 0.5).
+  - Its mutation (`_retimeOnlyForTests`): mid0.7 M / mid0.7 Q / mid0.9 Q leave no box on the crossing (was mid0.3 M).
+  - New row: mid0.3 M on the one ball, `takeoffBlock` takes nobody, gap > 10.
+  - pinMedium row re-stated as "peak never further": both flags peak 0.10 s after the contact. The set read's jump already
+    lands within ThreatRetimeMin of the read crossing, so there is no re-time.
+  - New row: the quick at flag 1 is a Block; at flag 0 there is no block task.
+- **PartialBlock** `bestBlockOption` row: flag 0 (default) = the uncharged peak at peakAt. Flag 1 = `chargedPeak`'s charge (0 <
+  c < plan charge), charge start ≥ arrival, apex at the crossing, and one more charge step no longer fits.
+- **Item 3 (SetByTempo):** the default plays no tempo sets (`tempo_table` on r184base p0: 6296 sets, 100 % legacy, since
+  SetByTempo is 0). C's T-155 SetByTempo rows (MaxSpeed 63.5: the outside reachable at Medium / High) pass. A SetByTempo 1 tempo mix
+  belongs with that flag's re-run.
+- **OldBall pins, still owed (fail on the new ball at the default, checked unpinned):** BlockAudit ×2, BlockGlide blockReaim,
+  BotLimits guard (passes only at ChargedPeak 1), IntentDefence defenceCoverage, PartialBlock 9d, SpikeCover R-110, MatchLog ×5
+  (one cached recording, kept together), EngineParity real logs (sideOut parity; passes only at ChargedPeak 1), RunAttack (C's
+  item 1).
+- **Not done this unit:** A-153(b), `predictContact` from the hitter's observed jump.
+- **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (581 s; 2606 tests, full; fingerprint 5a96501ad17b).
+- **Rebase:** C's R-184 item 1 (e334217, new default hash **6e8d3d97**) landed while my sweeps ran. The phase standard above is
+  measured against 2d036c6d, the default when the unit started. Flag 0 is a no-op by construction (the branch is skipped; no RNG,
+  no state), so the default stays C's 6e8d3d97. The flag-1 numbers should be re-measured against 6e8d3d97 when Q-110 is answered.
+  check_all on the rebased tree (on 44e2fbc): **PASS all 6 checks** (775 s; 2611 tests; fingerprint 82ed17e1819f).
+- **Studio:** none (no default change).
+- **Next (B):** Q-110 cause table → narrow ChargedPeak; A-153(b); remaining OldBall pins; A-151 re-run vs 2d036c6d.

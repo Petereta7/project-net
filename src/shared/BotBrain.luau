@@ -2816,8 +2816,8 @@ export type BlockLane = { z: number, y: number, t: number, p: number }
 export type LanePath = { traj: Trajectory.Trajectory, flight: number }
 
 -- A blocker's jump option: its root spot, take-off, charge, the share of the lanes it takes away (marginal on the
--- lanes already covered) and its kind ("plan" = the read's charge and take-off, "peak" = uncharged, peaking at the
--- crossing, "late" = uncharged, taking off on arrival, still rising at the crossing).
+-- lanes already covered) and its kind ("plan" = the read's charge and take-off, "peak" = uncharged (R-184: or the
+-- highest charge that still fits, Bot.ChargedPeak), peaking at the crossing, "late" = uncharged, taking off on arrival, still rising at the crossing).
 export type BlockOption = { spot: Vector3, jumpAt: number, charge: number, value: number, kind: string }
 
 -- The hitter's lanes on the read `pa` (the set `traj`): a straight spike at the read's speed from the read's contact
@@ -2941,9 +2941,31 @@ function BotBrain.blockLaneValue(
 	return sum
 end
 
+-- R-184: Bot.ChargedPeak (bestBlockOption's charged peak option) is on.
+function BotBrain.chargedPeakOn(): boolean
+	return Tune.get("Bot.ChargedPeak") >= 0.5
+end
+
+-- R-184: the highest charge up to bp.charge (21 steps) whose jump peaks at bp.crossAt with its charge starting at or
+-- after `from`: (jumpAt, charge), or nil when not even an uncharged jump fits. The charge start (crossAt - apex(c) -
+-- c x ChargeTime) only falls as c grows, so the first fit from the top is the highest.
+function BotBrain.chargedPeak(bp: BlockPlan, from: number): (number?, number)
+	local ct = Tune.get("Jump.ChargeTime")
+	local n = 20
+	for i = 0, n do
+		local c = bp.charge * (1 - i / n)
+		local j = bp.crossAt - BotBrain.apexTime(BotBrain.launchVy(c, false))
+		if j - c * ct >= from - 1e-9 then
+			return j, c
+		end
+	end
+	return nil, 0
+end
+
 -- The best jump option for a bot arriving at block spot `spot` at `arriveAt` (absolute), on the plan `bp` (its charge
 -- and take-off, its crossing time), now `now` (a take-off must be after it, `dt` = one frame): "plan" if it is there by
--- the plan's charge start, "peak" (uncharged, peaking at the crossing) if there by that take-off, "late" (uncharged,
+-- the plan's charge start, "peak" (uncharged, peaking at the crossing) if there by that take-off (R-184: or charged as
+-- high as still fits from its arrival, BotBrain.chargedPeak), "late" (uncharged,
 -- on arrival) if that is still before the crossing. Ties keep the earlier kind. nil = none reachable.
 function BotBrain.bestBlockOption(
 	lanes: { BlockLane },
@@ -2970,6 +2992,16 @@ function BotBrain.bestBlockOption(
 	local peakAt = bp.crossAt - BotBrain.apexTime(BotBrain.launchVy(0, false))
 	if bp.charge > 0 and peakAt > now and arriveAt <= peakAt then
 		try(peakAt, 0, "peak")
+	end
+	-- R-184 (Bot.ChargedPeak): too late for the plan's charge start but early enough to charge some: the highest charge
+	-- up to the plan's whose jump peaks at the crossing and whose charge starts on arrival (after now), as retimeBlock
+	-- does on the take-off read. On a fast set the plan's charge start is about the set contact, so without it every
+	-- blocker falls to an uncharged box.
+	if bp.charge > 0 and not (planStart > now and arriveAt <= planStart) and BotBrain.chargedPeakOn() then
+		local j, c = BotBrain.chargedPeak(bp, math.max(arriveAt, now + dt))
+		if j and c > 0 then
+			try(j, c, "peak")
+		end
 	end
 	local lateAt = math.max(arriveAt, now + dt)
 	if lateAt > peakAt and lateAt < bp.crossAt then

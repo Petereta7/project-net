@@ -257,9 +257,43 @@ return function(test)
 				BotBrain.bestBlockOption(lanes, nil, spot, planStart - 0.1, bp, 0, dt, nil) :: BotBrain.BlockOption
 			expect.truthy(early ~= nil and early.value > 0, "early: an option")
 			expect.truthy(early.kind == "plan" or early.kind == "peak", `early: plan or peak ({early.kind})`)
-			local mid = BotBrain.bestBlockOption(lanes, nil, spot, (planStart + peakAt) / 2, bp, 0, dt, nil)
+			local midArrive = (planStart + peakAt) / 2
+			-- Bot.ChargedPeak 0 (the default; pre-R-184): between the charge start and the uncharged take-off = the uncharged peak
+			Tune.withOverrides({ ["Bot.ChargedPeak"] = 0 }, function()
+				local mid0 = BotBrain.bestBlockOption(lanes, nil, spot, midArrive, bp, 0, dt, nil)
+				expect.equal(
+					mid0 and mid0.kind,
+					"peak",
+					"flag 0: between the charge start and the uncharged take-off"
+				)
+				expect.near((mid0 :: BotBrain.BlockOption).jumpAt, peakAt, 1e-9)
+				expect.equal((mid0 :: BotBrain.BlockOption).charge, 0, "flag 0: uncharged")
+			end)
+			-- R-184 (Bot.ChargedPeak 1; default 0 per Q-110): the highest charge that still fits from the arrival,
+			-- peaking at the crossing
+			local mid: BotBrain.BlockOption = nil :: any
+			Tune.withOverrides({ ["Bot.ChargedPeak"] = 1 }, function()
+				mid =
+					BotBrain.bestBlockOption(lanes, nil, spot, midArrive, bp, 0, dt, nil) :: BotBrain.BlockOption
+			end)
 			expect.equal(mid and mid.kind, "peak", "between the charge start and the uncharged take-off")
-			expect.near((mid :: BotBrain.BlockOption).jumpAt, peakAt, 1e-9)
+			local j, c = BotBrain.chargedPeak(bp, midArrive)
+			expect.truthy(j ~= nil and c > 0 and c < bp.charge, `a partial charge fits ({c} of {bp.charge})`)
+			expect.near(mid.charge, c, 1e-12)
+			expect.near(mid.jumpAt, j :: number, 1e-12)
+			expect.truthy(
+				mid.jumpAt - mid.charge * ct >= midArrive - 1e-9,
+				"the charge starts on or after the arrival"
+			)
+			expect.near(
+				mid.jumpAt + BotBrain.apexTime(BotBrain.launchVy(mid.charge, false)),
+				bp.crossAt,
+				1e-9
+			)
+			-- the next charge step up no longer fits: it is the highest
+			local up = math.min(bp.charge, c + bp.charge / 20)
+			local jUp = bp.crossAt - BotBrain.apexTime(BotBrain.launchVy(up, false))
+			expect.truthy(jUp - up * ct < midArrive, "one step more charge would start before the arrival")
 			local lateArrive = peakAt + 0.5 * (bp.crossAt - peakAt)
 			local late =
 				BotBrain.bestBlockOption(lanes, nil, spot, lateArrive, bp, 0, dt, nil) :: BotBrain.BlockOption

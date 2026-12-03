@@ -736,3 +736,18 @@ No server physics, no touches, no score. That is about one more unit. I continue
   worst planted slide ≤ 0.15 in a pose_bench-style trace with the hold weight applied, + a mutation (legs at hold w → slides). Or, if the
   Ready look at a walk is meant to fade out entirely, end the shuffle at the fade instead (`SHUFFLE_HOLDS` only when w ≥ ~0.9). I'll keep
   doing other work; no change until you answer.
+
+### Q-110 — R-184 item 2: the quick gets no block on the one ball because a late blocker could only jump uncharged. `Bot.ChargedPeak` fixes the scene but costs dig −1.3 in the phase standard. Keep it at 0 and narrow it, or take it? (Coder B, 2026-12-03 PST)
+- **Cause:** `bestBlockOption` offers the plan's full charge (if the blocker is there by the plan's charge start), an uncharged
+  peak or an uncharged late jump. Nothing in between. On the faster T-155 set the plan's charge start is about the set contact, so
+  every blocker falls to an uncharged box. In the `quick` scene that is worth 0.071 < `Bot.MinBlockValue` 0.1, and nobody goes up.
+- **Fix (behind `Bot.ChargedPeak`, default 0):** add the highest charge up to the plan's that still fits from the arrival and peaks
+  at the crossing (`BotBrain.chargedPeak`, the same rule as `retimeBlock`). At 1 the `quick` scene is **blocked** (charged box top
+  17.7 vs ball 13.4). Flag 0 is bit-identical to 2d036c6d (`--same`, 32 sets).
+- **Phase standard, flag 1 vs 2d036c6d** (60 × set × 4, `--early-stop default`, ran to 60): side-out 72.4 → 72.5 (SAME, CI
+  [−1.1, 1.4]), kill 44.7 → 45.4 (SAME at look 3), **dig 46.6 → 45.3 (−1.3, CI [−2.3, −0.3], DIFFERS)**, first-ball side-out
+  54.7 → 54.8, pass 0.832 → 0.832. So it doesn't pay as a blanket change. The likely cost: charged blockers stay in the air longer
+  on the lanes they don't take, so fewer bodies dig.
+- **Proposal:** keep it at 0. Next B unit: a cause table (flag 1 vs 0: per extra charged block, touched / not touched, and the
+  dig it cost). Then narrow it (e.g. only when the charged box takes ≥ MinBlockValue more than the uncharged one, or only on a
+  quick read). Re-measure with A-153's QuickCommit re-run, which covers the same scenes.

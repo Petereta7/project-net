@@ -10,12 +10,15 @@
 --     only with Bot.ThreatRead on;
 --   * BotBrain.retimeBlock: no change inside Bot.ThreatRetimeMin; the highest chargeable charge peaking at the crossing
 --     (from now, or from a charge already held); jump now when no peak can be reached.
---   * A-147 (in the way, not just in the air): where a front-row body can reach the read crossing (mid0.3 Medium, the
---     middle's Quick, the apes) some blocker's box is on it at the read's crossing time (gap <= the box's half span
---     + 0.5); in mid0.3 Medium that is the middle blocker re-assigned on the read and the set-destination blocker
---     (16 studs off) goes back to defend; mutation (BotDriver._retimeOnlyForTests: any block task counts) leaves only
---     that far box, > 10 studs off. mid0.5 / mid0.7 Medium: nobody can cover (both front blockers' slack < 0), the
---     re-time stands (documented, A-147 report). BotBrain.glideReach = the driver's own glide arc; crossSlack signs.
+--   * A-147 (in the way, not just in the air): where a front-row body can reach the read crossing (R-184, one ball:
+--     mid0.7 Medium, mid0.7 / mid0.9 Quick, the middle's Quick, the apes) some blocker's box is on it at the read's
+--     crossing time (gap <= the box's half span + 0.5); mutation (BotDriver._retimeOnlyForTests: any block task
+--     counts) leaves no box there in the three middle hits. mid0.3 / mid0.5 Medium and mid0.5 Quick: nobody can
+--     cover, the re-time stands (mid0.3 Medium row: on the one ball its read crossing is above any box that can still
+--     get there; on the pre-T-155 ball it was re-assigned to the middle). BotBrain.glideReach = the driver's own
+--     glide arc; crossSlack signs.
+--   * R-184 (Bot.ChargedPeak, default 0 per Q-110; every scene here runs at 1): the middle's Quick is blocked by a
+--     charged box; flag 0 puts nobody up.
 
 local BotBrain = require("../src/shared/BotBrain")
 local BotDriver = require("../src/shared/BotDriver")
@@ -34,9 +37,17 @@ local function scene(name: string): (any) -> any
 	error(`no scene {name}`)
 end
 
-local function run(name: string, fps: number, threat: number, hooks: { [string]: any }?): { [string]: any }
+-- R-184: every scene runs with Bot.ChargedPeak `chargedPeak` (default 1, the candidate; Config's default is 0 per Q-110)
+local function run(
+	name: string,
+	fps: number,
+	threat: number,
+	hooks: { [string]: any }?,
+	chargedPeak: number?
+): { [string]: any }
 	local out: { [string]: any }? = nil
-	Tune.withOverrides({ ["Bot.ThreatRead"] = threat }, function()
+	local cp = chargedPeak or 1
+	Tune.withOverrides({ ["Bot.ThreatRead"] = threat, ["Bot.ChargedPeak"] = cp }, function()
 		out = ThreatScenes.run(scene(name), fps, SEED, hooks)
 	end)
 	assert(out, `scene {name} built`)
@@ -67,13 +78,7 @@ local EARLY = {
 }
 
 return function(test)
-	-- T-155: bot scenes / seeds found on the pre-T-155 ball, kept on it until B re-finds them (tests/OldBall)
-	test = require("./OldBall")(test, {
-		"T-148: every early attack meets a block in the air at its contact (60 fps)",
-		"T-148: the pin's own Medium set keeps its block, peaking nearer the contact",
-		"A-147: where the crossing is reachable, a box is on the read crossing at its time",
-		"T-148 mutation: Bot.ThreatRead 0 (the set's destination only) leaves the early attacks unblocked",
-	})
+	-- R-184: every row runs on the one ball (T-155, 2d036c6d) at Bot.ChargedPeak 1 (run()); the OldBall pins are gone.
 	test("T-148: every early attack meets a block in the air at its contact (60 fps)", function()
 		for _, name in EARLY do
 			local r = run(name, 60, 1)
@@ -103,15 +108,21 @@ return function(test)
 		end
 	)
 
-	test("T-148: the pin's own Medium set keeps its block, peaking nearer the contact", function()
-		local off = upAtContact(run("pinMedium", 60, 0))
-		local on = upAtContact(run("pinMedium", 60, 1))
-		assert(off and on, "blocked both ways")
-		assert(
-			math.abs(on.apexIn) < math.abs(off.apexIn),
-			`peak nearer the contact: {on.apexIn} vs {off.apexIn}`
-		)
-	end)
+	-- R-184 re-statement: on the one ball the set read's own jump already peaks within Bot.ThreatRetimeMin of the
+	-- take-off read's crossing, so the take-off read leaves it (no re-time; both flags peak 0.10 s after the contact).
+	-- On the pre-T-155 ball the re-time moved it strictly nearer. The row keeps: blocked both ways, never further.
+	test(
+		"T-148: the pin's own Medium set keeps its block, its peak never further from the contact",
+		function()
+			local off = upAtContact(run("pinMedium", 60, 0))
+			local on = upAtContact(run("pinMedium", 60, 1))
+			assert(off and on, "blocked both ways")
+			assert(
+				math.abs(on.apexIn) <= math.abs(off.apexIn) + 1e-9,
+				`peak not further from the contact: {on.apexIn} vs {off.apexIn}`
+			)
+		end
+	)
 
 	test("T-148: a fake (the run-in without the jump) pulls no block", function()
 		for _, name in { "fake4", "fake6", "fake7" } do
@@ -181,34 +192,70 @@ return function(test)
 		return best
 	end
 
+	-- R-184 re-statement (one ball): the scenes where a box reaches the read crossing are the late middle hits
+	-- (mid0.7 Medium, mid0.7 / mid0.9 Quick), the middle's Quick and the apes. mid0.3 Medium moved to the
+	-- uncoverable group with mid0.5 Medium / Quick: the faster set puts its read crossing at 14.7 studs 0.31 s after
+	-- the take-off is seen, above an uncharged box (top 13.6 + the ball's radius) with no time to charge, so the
+	-- block on the read finds nothing worth Bot.MinBlockValue and the re-time stands (row below).
+	local REACH = { "mid0.7Medium", "mid0.7Quick", "mid0.9Quick", "quick", "ape4", "ape6", "ape7" }
 	test("A-147: where the crossing is reachable, a box is on the read crossing at its time", function()
 		local half = BotBrain.blockHalfSpan()
-		for _, name in { "mid0.3Medium", "quick", "ape4", "ape6", "ape7" } do
+		for _, name in REACH do
 			local r = run(name, 60, 1)
 			assert(r.contact ~= nil, `{name}: the scripted hitter spiked`)
 			local gap = readGap(r)
 			assert(gap <= half + 0.5, `{name}: a box on the read crossing ({gap} > {half} + 0.5)`)
 		end
-		-- mid0.3 Medium (the human's report): the middle blocker went up, the far pin blocker didn't
-		local r = run("mid0.3Medium", 60, 1)
-		local up: { number } = {}
-		for _, b in r.blockers do
-			if b.tookOff then
-				table.insert(up, b.id)
-			end
-		end
-		expect.equal(#up, 1, "one blocker up")
-		assert(r.blockers[1].tookOff == nil, "the set-destination blocker stayed down")
 	end)
 
-	test("A-147 mutation: re-time only (any block task counts) leaves mid0.3 Medium's box far off", function()
+	test(
+		"R-184: mid0.3 Medium on the one ball: the read crossing is out of reach, no block on the read",
+		function()
+			local took = 0
+			local orig = BotBrain.takeoffBlock
+			BotBrain.takeoffBlock = function(w: BotBrain.World, team: string, pa: BotBrain.PredictedAttack)
+				local t = orig(w, team, pa)
+				for _ in t do
+					took += 1
+				end
+				return t
+			end
+			local ok, r = pcall(run, "mid0.3Medium", 60, 1)
+			BotBrain.takeoffBlock = orig
+			assert(ok, r)
+			assert(r.contact ~= nil, "the scripted hitter spiked")
+			expect.equal(took, 0, "the block on the read takes nobody")
+			assert(readGap(r) > 10, `only the set-destination blocker's re-time: gap {readGap(r)}`)
+		end
+	)
+
+	test("A-147 mutation: re-time only (any block task counts) leaves no box on the read crossing", function()
 		BotDriver._retimeOnlyForTests = true
-		local ok, r = pcall(run, "mid0.3Medium", 60, 1)
+		local ok, err = pcall(function()
+			for _, name in { "mid0.7Medium", "mid0.7Quick", "mid0.9Quick" } do
+				local gap = readGap(run(name, 60, 1))
+				assert(gap > 10, `{name}: the re-timed blocker only: gap {gap}`)
+			end
+		end)
 		BotDriver._retimeOnlyForTests = false
-		assert(ok, r)
-		local gap = readGap(r)
-		assert(gap > 10, `the re-timed far blocker only: gap {gap}`)
+		assert(ok, err)
 	end)
+
+	-- R-184 item 2: the middle's own Quick (the set read's charge start is about the set contact on the faster ball):
+	-- the middle blocker charges as high as fits from its arrival (Bot.ChargedPeak) and touches the quick; with the
+	-- pre-R-184 options (plan / uncharged peak / late) no option is worth Bot.MinBlockValue and nobody blocks.
+	test(
+		"R-184: the middle's Quick is blocked by a charged box (Bot.ChargedPeak); flag 0 puts nobody up",
+		function()
+			local r = run("quick", 60, 1)
+			local b = upAtContact(r)
+			assert(b, "a blocker in the air at the contact")
+			expect.equal(r.after, `Block by {b.id}`, "block touch")
+			local o = run("quick", 60, 1, nil, 0)
+			expect.equal(#o.blockers, 0, "flag 0: no block task")
+			assert(not string.find(o.after or "", "^Block"), `flag 0: no block touch ({o.after})`)
+		end
+	)
 
 	test("A-147: glideReach is the driver's glide arc; crossSlack signs", function()
 		for _, dt in { 0.05, 0.2, 0.36, 0.5 } do

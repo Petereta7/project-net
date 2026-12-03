@@ -709,6 +709,10 @@ local Config = {
 		-- contact's crossing starts its jump charge at the set; the take-off read re-times its take-off on the hitter's
 		-- visible take-off with the held charge (BotBrain.quickCommit). A fake quick pulls it: the pin faces one fewer.
 		QuickCommit = 0, -- A-151 TUNE (0 / 1)
+		-- R-184 (the one ball's faster set): a blocker too late for the read's charge start still charges as high as fits
+		-- from its arrival, peaking at the crossing (BotBrain.chargedPeak), instead of only an uncharged box. 0 = the
+		-- pre-R-184 options (plan / uncharged peak / late).
+		ChargedPeak = 0, -- R-184 TUNE (0 / 1); 1 blocks the quick but dig -1.3 [-2.3, -0.3] vs 2d036c6d (Q-110)
 		QuickCommitLead = 0.15, -- A-151 TUNE, s: the quick's contact must come at least this much before the set read's
 		QuickCharging = 0, -- A-151 TUNE (0 / 1): 1 = only an opponent visibly charging a jump at the set is a quick threat; 0 = any front-row opponent
 		QuickNetDist = 9, -- A-151 TUNE, studs: the quick's hitting root at most this far from the net

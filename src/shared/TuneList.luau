@@ -371,6 +371,7 @@ add("Bots", "Bot.BlockReaimEvery", 0.01, 0, 0.5, "Bot block re-read interval (s;
 add("Bots", "Bot.ThreatRead", 1, 0, 1, "Bot block threat read: chargers + take-off re-plan + apes (1 = on)") -- T-148
 add("Bots", "Bot.ThreatRetimeMin", 0.01, 0, 0.3, "Bot block take-off retime threshold (s)") -- T-148
 add("Bots", "Bot.QuickCommit", 1, 0, 1, "Bot commit block on an early quick (1 = on)") -- A-151
+add("Bots", "Bot.ChargedPeak", 1, 0, 1, "Bot block: charge as high as fits after arrival (1 = on)") -- R-184
 add("Bots", "Bot.QuickCommitLead", 0.01, 0, 1, "Bot quick commit: contact this early vs the set read (s)") -- A-151
 add("Bots", "Bot.QuickCharging", 1, 0, 1, "Bot quick commit: only a charging hitter counts (1 = on)") -- A-151
 add("Bots", "Bot.QuickNetDist", 0.5, 1, 20, "Bot quick commit: hitting root max off the net (studs)") -- A-151
