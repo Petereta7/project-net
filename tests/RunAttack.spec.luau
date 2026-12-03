@@ -99,14 +99,6 @@ return function(test)
 		"R-093: a running plan that loses the hitter's spike-quality gate is read standing",
 		"R-093: planQuality at a plan's own contact = that plan's attackQuality (the planner's pick, both kinds)",
 	})
-	-- T-155: bot scenes / seeds found on the pre-T-155 ball, kept on it until B re-finds them (tests/OldBall)
-	test = require("./OldBall")(test, {
-		{
-			"A-077 item 1: default choice never takes a weaker spike; RunRetryFull rescues runs with a full spike",
-			1,
-		},
-		{ "R-093: a running plan that loses the hitter's spike-quality gate is read standing", 1 },
-	})
 	test(
 		"carry: held keeps the speed; released stops in 0.17-0.20 s after ~2.4 studs, linear, no reverse",
 		function()
@@ -426,10 +418,24 @@ return function(test)
 
 	-- A-077 item 1: running vs standing by spike quality.
 	local GRID_Z, GRID_NX, GRID_HX = { -16, -8, 0, 8, 16 }, { 2, 3, 4, 6, 8 }, { -10, -14, -18 }
-	local function eachSet(fn: (traj: Trajectory.Trajectory, b: BotBrain.BotView, tag: string) -> ())
-		for _, z in GRID_Z do
-			for _, netX in GRID_NX do
-				for _, hx in GRID_HX do
+	-- R-184 (T-155 one ball, off tests/OldBall): the RunRetryFull rescue half runs on a denser grid: on the one ball (at
+	-- TimeScale 1) the grid above has 4 rescues, this one 64 of 378 sets
+	local RESCUE_GRID = {
+		{ -16, -12, -8, -4, 0, 4, 8, 12, 16 },
+		{ 2, 3, 4, 5, 6, 7, 8 },
+		{ -8, -10, -12, -14, -16, -18 },
+	}
+	local function eachSet(
+		fn: (traj: Trajectory.Trajectory, b: BotBrain.BotView, tag: string) -> (),
+		grid: { { number } }?
+	)
+		local gz, gnx, ghx = GRID_Z, GRID_NX, GRID_HX
+		if grid then
+			gz, gnx, ghx = grid[1], grid[2], grid[3]
+		end
+		for _, z in gz do
+			for _, netX in gnx do
+				for _, hx in ghx do
 					fn(setTo(netX, z), hitter(Vector3.new(hx, STAND, z), 100), `z {z} netX {netX} hx {hx}`)
 				end
 			end
@@ -562,7 +568,7 @@ return function(test)
 						expect.truthy(got.tc > first.tc, `{tag}: met later on the same set`)
 						expect.truthy(BotBrain.runBeatsStand(traj, got, stand), `{tag}: and beats standing`)
 					end
-				end)
+				end, RESCUE_GRID)
 			end)
 			expect.truthy(rescued >= 10, `RunRetryFull 1 rescues running attacks ({rescued})`)
 		end
@@ -585,7 +591,10 @@ return function(test)
 			for _, z in { -8, 8 } do
 				for _, netX in { 2, 3, 4 } do
 					local traj = setTo(netX, z)
-					local b = hitter(Vector3.new(-10, STAND, z), 100)
+					-- R-184 (T-155 one ball, off tests/OldBall): x -9.5, was -10; on the one ball (TimeScale 1) a hitter
+					-- at -10 wins the gate on netX 2 / 3 and runs; -9.5 is the x where all six lose it (-9: netX 4's
+					-- old read already stands)
+					local b = hitter(Vector3.new(-9.5, STAND, z), 100)
 					local where = `z {z} netX {netX}`
 					local plan = BotBrain.planAttackChoice(b, traj, 0, 3, FACING) :: BotBrain.AttackPlan
 					local run = BotBrain.planAttack(b, traj, 0, 3, FACING, true, false) :: BotBrain.AttackPlan

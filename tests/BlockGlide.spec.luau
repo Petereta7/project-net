@@ -209,10 +209,6 @@ local function reaimRig(snap: Snap, bodies: { [number]: Body }, glides: { string
 end
 
 return function(test)
-	-- T-155: bot scenes / seeds found on the pre-T-155 ball, kept on it until B re-finds them (tests/OldBall)
-	test = require("./OldBall")(test, {
-		"blockReaim (BlockGlide 1): the side changes only after the read's delay; a covering mate keeps it square",
-	})
 	test("steer: a release = carry; speed bounded; linear at accel toward the target", function()
 		local accel = Tune.get("Bot.AirAccel")
 		local v = Vector3.new(0, 0, 24.4)
@@ -405,7 +401,13 @@ return function(test)
 				expect.truthy(changedAt ~= nil, "it glides")
 				expect.truthy((changedAt :: number) >= g0 + delay - 1e-9, "not before reaimDelay")
 				local held = (far.air :: Air).steer :: { BotDriver.AirSteer }
-				expect.truthy(held[#held].target.Z < 0, "toward the crossing (-Z)")
+				-- R-184 (T-155 one ball, off tests/OldBall): the first glide is toward the crossing; on the faster ball the
+				-- crossing comes 0.44 s after the read, so inside this window the blocker also re-squares (side 0) once
+				-- its box is over it (seed 8500: -1 from tau 0.21, 0 from 0.31); it never steers away
+				expect.truthy(held[1].target.Z < 0, "toward the crossing (-Z)")
+				for i, e in held do
+					expect.truthy(e.target.Z <= 0, `steer {i}: never away from the crossing ({e.target.Z})`)
+				end
 
 				-- two blockers: one under the crossing, one 4 studs off; the off one stays square
 				local under = body(side, lone(bp.cross.Z))

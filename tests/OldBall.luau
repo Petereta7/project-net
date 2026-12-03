@@ -6,6 +6,8 @@
 -- standard and re-baselines"); every pinned row is listed in STATUS-C as owed to that re-baseline. Gameplay code never
 -- sees this: the row swaps BallSim.feelFor for its own duration only (restored even when the row fails).
 -- Usage, first line of a spec's body (after BallTime1 if both): `test = require("./OldBall")(test, { "row name", ... })`.
+-- R-184 (B): every spec pin re-found on the one ball and dropped (none left); kept for tools/block_selfnet --old and any
+-- future pin.
 -- An entry may be `{ "row name", 1 }` to keep the row's TimeScale 1 (a BallTime1 pin) instead of 0.7. A listed name
 -- the spec never registers fails the spec's last row, so a renamed row can't silently lose its pin.
 local BallSim = require("../src/shared/BallSim")

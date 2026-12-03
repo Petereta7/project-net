@@ -15,7 +15,9 @@ local MatchRecord = require("./MatchRecord")
 local expect = require("./expect")
 
 local RALLIES = 12
-local SEED = 8510
+-- R-184 (T-155 one ball, off tests/OldBall): 8510 audits 2 blocks (2 wipes, 0 reflects) on the 177f502c default;
+-- 8519 audits 11 (6 wipes, 5 reflects), the most of 8510-8525 at 12 rallies.
+local SEED = 8519
 
 local function record(audit: boolean): { string }
 	local rec = MatchRecord.record({
@@ -47,11 +49,6 @@ local function vec(v: any): Vector3
 end
 
 return function(test)
-	-- T-155: bot scenes / seeds found on the pre-T-155 ball, kept on it until B re-finds them (tests/OldBall)
-	test = require("./OldBall")(test, {
-		"recording only (blockAudit on = off once the audit lines are out; one after every Block)",
-		"each audit line is the server's touch (wipe band, launch, inside the inflated box, a real arc)",
-	})
 	test(
 		"recording only (blockAudit on = off once the audit lines are out; one after every Block)",
 		function()

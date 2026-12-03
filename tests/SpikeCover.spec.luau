@@ -153,18 +153,26 @@ return function(test)
 		"R-110: Bot.AttackCoverWindow 0 (the old hash) = the log cases go unowned, as in the logs (T-141: the sharp crosses are received)",
 		"R-110 mutation: without the window dive the log cases go unowned again (T-141: the sharp crosses are received)",
 	})
-	-- T-155: bot scenes / seeds found on the pre-T-155 ball, kept on it until B re-finds them (tests/OldBall)
-	test = require("./OldBall")(test, {
-		"R-110: the log cases are played by a committed defender's dive (it re-commits on the real spike)",
-	})
+	-- R-184 (T-155 one ball, off tests/OldBall): at the default TimeScale 0.85 five cases are played by a committed
+	-- defender's window dive (not_assigned at switch 0), and 8500-1295's sharp cross by a plain receive of committed
+	-- defender 106, which plays it at switch 0 too (the window has no part in it; T-141's bigger ball, as below).
 	test(
 		"R-110: the log cases are played by a committed defender's dive (it re-commits on the real spike)",
 		function()
 			expect.equal(Tune.get("Bot.AttackCoverWindow"), 1, "on by default")
+			local received = { ["8500-1295 (sharp cross, slack 0.010)"] = true }
 			for _, c in LOG_CASES do
 				local r, d, who = play(c)
 				expect.equal(r, "played", `{c.name}: {d}`)
-				expect.equal(d, "Dive", `{c.name}: no run makes it`)
+				if received[c.name] then
+					expect.equal(d, "Receive", `{c.name}: a plain receive on the one ball`)
+					local r0, d0, who0 = Tune.withOverrides({ ["Bot.AttackCoverWindow"] = 0 }, play, c)
+					expect.equal(r0, "played", `{c.name} at switch 0: {d0}`)
+					expect.equal(d0, "Receive", `{c.name} at switch 0`)
+					expect.equal(who0, who, `{c.name}: the same receiver at switch 0`)
+				else
+					expect.equal(d, "Dive", `{c.name}: no run makes it`)
+				end
 				expect.truthy(
 					table.find(c.committed, who :: number) ~= nil,
 					`{c.name}: played by {who}, not a committed defender`

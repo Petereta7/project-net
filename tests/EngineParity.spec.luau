@@ -69,10 +69,6 @@ local function rowOf(res: EngineParity.Result, name: string): EngineParity.Row
 end
 
 return function(test)
-	-- T-155: bot scenes / seeds found on the pre-T-155 ball, kept on it until B re-finds them (tests/OldBall)
-	test = require("./OldBall")(test, {
-		"real MatchSim logs: one seed against three others passes; every touch kind seen is understood",
-	})
 	test(
 		"rallies: per completed rally counts; both rule-fault forms; rejections; unfinished last rally dropped",
 		function()

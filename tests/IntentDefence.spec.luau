@@ -165,10 +165,6 @@ local function count(t: { [any]: any }): number
 end
 
 return function(test)
-	-- T-155: bot scenes / seeds found on the pre-T-155 ball, kept on it until B re-finds them (tests/OldBall)
-	test = require("./OldBall")(test, {
-		"defenceCoverage: one rule for every arm (spot within reach + the reach gate; humans by position)",
-	})
 	test(
 		"two blockers on line + cross: claims avoid the block, no double claim, the other pin mirrors them",
 		function()
@@ -509,10 +505,13 @@ return function(test)
 			expect.near(two, one, 1e-9)
 			expect.near(over2, 1, 1e-9) -- two bodies on one spot: everything they cover, they cover twice
 			-- a spot named in `spots` the bot can't reach in time covers nothing; a human there covers it (visible state)
-			local far = bot(23, "B", Vector3.new(80, STAND, 60), 5)
+			-- R-184 (one ball): placed 100 studs from the spot, not at a fixed (80, 60): on the T-155 ball the top lane's
+			-- receive point is deep at (55.5, 27.7), 40 studs from (80, 60), and a dive from there reaches it.
+			local farPos = at + Vector3.new(60, 0, 80)
+			local far = bot(23, "B", farPos, 5)
 			local none = BotBrain.defenceCoverage(sc.w, { far }, sc.odds, { [23] = at })
 			expect.equal(none, 0)
-			local h = bot(24, "B", Vector3.new(80, STAND, 60), 5, true)
+			local h = bot(24, "B", farPos, 5, true)
 			local hc = BotBrain.defenceCoverage(sc.w, { h }, sc.odds, { [24] = at })
 			expect.near(hc, one, 1e-9)
 			-- the empty read

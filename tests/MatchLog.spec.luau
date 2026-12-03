@@ -48,7 +48,7 @@ local function match6(): MatchRecord.Recording
 			{
 				fps = 60,
 				teamSize = 6,
-				seed = 8505, -- T-153: was 8467 (light receives now pass lower; seeds 8467-8504 bring none in 12 rallies, 8505 / 8508 / 8513: 1). T-141: was 8445 (with the 0.9375 ball, seeds 8445-8466 bring none in 12 rallies; 8467: 1); T-129: was 8401
+				seed = 8542, -- R-184 (T-155 one ball, off tests/OldBall): was 8505 (seeds 8505-8541 bring no untouched ball in 12 rallies on the one ball; 8542 / 8574: 1). T-153: was 8467 (light receives now pass lower; seeds 8467-8504 bring none in 12 rallies, 8505 / 8508 / 8513: 1). T-141: was 8445 (with the 0.9375 ball, seeds 8445-8466 bring none in 12 rallies; 8467: 1); T-129: was 8401
 				practice = true,
 				difficulty = 1,
 				-- T-140: and at Ball.TimeScale 1 (the slower ball gives every bot more time; the row needs untouched balls);
@@ -70,7 +70,7 @@ local function recordR070(noSticky: boolean): MatchRecord.Recording
 		return MatchRecord.record({
 			fps = 60,
 			teamSize = 6,
-			seed = 8534,
+			seed = 8556, -- R-184 (T-155 one ball): was 8534 (its case gone on the one ball; see the row)
 			difficulty = 1,
 			tune = {
 				["Bot.PartialBlock"] = 0,
@@ -95,25 +95,6 @@ local function recordR070(noSticky: boolean): MatchRecord.Recording
 end
 
 return function(test)
-	-- T-155: bot scenes / seeds found on the pre-T-155 ball, kept on it until B re-finds them (tests/OldBall). The
-	-- match6 rows share one cached recording, so all of them are pinned; all at TimeScale 1 (their recordings' own
-	-- `tune` sets 1, and an OldBall override layer would outrank it).
-	test = require("./OldBall")(test, {
-		{ "a recorded match round-trips: every line decodes and re-encodes to itself; serde agrees", 1 },
-		{ "an altered log is caught: a touch power, a decision, the Config hash", 1 },
-		{
-			"T-094: miss events carry a known reason and a consistent slack; --stop replays up to a miss's frame",
-			1,
-		},
-		{
-			"R-070 regression (seed 8534 frame 1488 at Dive 14 + TimeScale 1 (T-140 / T-141); seed 8524 frame 1879 before T-141, seed 8523 frame 2014 before T-127, seed 8507 frame 2497 before R-153, seed 8506 frame 2429 before R-066 step 3, frame 2929 before R-075, seed 8512 frame 2435 before R-074): bot 5's covering pre-dive survives the spike's replan",
-			1,
-		},
-		{
-			"R-070 contrast (T-129 / A-127): the same scene with the sticky intercept off drops the ball (else the row above is empty)",
-			1,
-		},
-	})
 	test("encode: sorted keys, Vector3 as [x,y,z], shortest exact numbers, escapes, NaN as null", function()
 		expect.equal(MatchLog.encode({ b = 1, a = "x", c = true }), '{"a":"x","b":1,"c":true}')
 		expect.equal(MatchLog.encode(Vector3.new(1, -2, 0.5)), "[1,-2,0.5]")
@@ -467,10 +448,13 @@ return function(test)
 		{ slow = true }
 	)
 	test(
-		"R-070 regression (seed 8534 frame 1488 at Dive 14 + TimeScale 1 (T-140 / T-141); seed 8524 frame 1879 before T-141, seed 8523 frame 2014 before T-127, seed 8507 frame 2497 before R-153, seed 8506 frame 2429 before R-066 step 3, frame 2929 before R-075, seed 8512 frame 2435 before R-074): bot 5's covering pre-dive survives the spike's replan",
+		"R-070 regression (seed 8556 frame 720 on the one ball (R-184); seed 8534 frame 1488 at Dive 14 + TimeScale 1 (T-140 / T-141); seed 8524 frame 1879 before T-141, seed 8523 frame 2014 before T-127, seed 8507 frame 2497 before R-153, seed 8506 frame 2429 before R-066 step 3, frame 2929 before R-075, seed 8512 frame 2435 before R-074): bot 5's covering pre-dive survives the spike's replan",
 		function()
-			-- Bot 105's spike at frame 1488. Without the sticky intercept the replan after it drops bot 5's covering task and
-			-- the ball comes down at frame 1526 (`not_assigned:dropped`); with it, 5's pre-dive is kept and nothing is dropped.
+			-- Bot 102's spike at frame 720. Without the sticky intercept the replan after it drops bot 3's covering task and
+			-- the ball comes down at frame 744 (`not_assigned:dropped`); with it, 3's pre-dive is kept (it holds it from
+			-- frame 700, dives at 742) and nothing is dropped.
+			-- (R-184, T-155's one ball, off tests/OldBall: seed 8534's case is gone; found again the same way, seeds
+			-- 8500-8559: only 8556 qualifies.)
 			-- (T-140 / T-141: recorded at Ball.TimeScale 1; the 0.9375 ball (not tunable) changed the rallies, so seed
 			-- 8524's case is gone; found again the same way, seeds 8500-8559: only 8534 qualifies.)
 			-- (T-127's block hitbox (Block.BoxUp / Height / Width) changed the rallies, so seed 8523's case is gone; found
@@ -486,15 +470,15 @@ return function(test)
 			-- T-129 / A-127: and with the old 14-stud dive, for the same reason (at 21 no seed 8500-8559 has the case); the
 			-- contrast row below records the same scene with the sticky call off and must see the `dropped` miss.
 			local rec = recordR070(false)
-			local r = MatchRecord.replay(rec.lines, 1490)
+			local r = MatchRecord.replay(rec.lines, 722)
 			expect.truthy(r.ok and r.stopped and r.sim ~= nil, `stopped: {r.reason}`)
 			local sim = r.sim :: any
 			expect.equal(sim.ball.kind, "Spike")
-			expect.equal(sim.ball.toucher, 105)
-			local task = sim.byId[5].task
+			expect.equal(sim.ball.toucher, 102)
+			local task = sim.byId[3].task
 			expect.truthy(
 				task ~= nil and task.kind == "predive",
-				`bot 5 still plays the ball ({task and task.kind})`
+				`bot 3 still plays the ball ({task and task.kind})`
 			)
 			for _, line in rec.lines do
 				local e = MatchLog.decode(line)

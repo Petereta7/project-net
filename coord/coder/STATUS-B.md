@@ -2583,3 +2583,30 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Next (B):** per Q-116 (proposed: cause table flag 1 vs 0, then A-151b before any flip) → OldBall pins → the recovery report. A-156
   note from the 10:26 check-in: all 305 narrowed-cpeak sim picks came through gate (a)'s A-151 threat (STATUS-B A-155 steps 3-4: bot
   quicks don't exist in the default sim game).
+
+### R-184 OldBall pins — every remaining spec pin re-found on the one ball at the 177f502c default and dropped; test only, hash unchanged (Coder B)
+- **Survey:** I ran each pinned row with the OldBall wrapper turned off (local only, not committed). BotLimits guard and EngineParity real
+  logs pass as they are (ChargedPeak 1 is the default now), so I dropped those pins. MatchLog round-trip / altered-log rows pass too. The
+  rest failed. Each one was re-found or restated below, with the reason in a comment at the row:
+  - **IntentDefence defenceCoverage:** the "can't reach" bot stood at a fixed (80, 60). On the one ball the top lane's receive point is
+    deep at (55.5, 27.7), 40 studs away, so a dive reached it (coverage 0.22). The bot now stands 100 studs from the spot (`at + (60, 0, 80)`).
+  - **PartialBlock 9d assign:** at SealMargin 2 the faster set's read spot already holds the lane (0 moved of 20 dz). This is the same
+    reason the row went from 1 to 2 in T-140. Now it runs at **3**: 14 sealed, 2 read-spot fallbacks. At 4 a moved block misses the lane.
+  - **SpikeCover R-110:** all six log cases are played by a committed defender. Five are played by the window dive (not_assigned at
+    switch 0). 8500-1295's sharp cross is played by a plain Receive (106), and 106 also plays it at switch 0, so the window has no part in
+    it. The row now asserts exactly that.
+  - **BlockAudit ×2:** seed 8510 audits only 2 blocks (0 reflects). The row now uses **8519**: 11 audits, 6 wipes / 5 reflects, the most in
+    8510-8525.
+  - **BlockGlide blockReaim:** the far blocker glides toward the crossing (−16) after the delay. On the faster ball (crossing 0.44 s after
+    the read) it then re-squares (side 0) inside the loop window. The check is now: the first steer is toward the crossing, and no steer goes away.
+  - **RunAttack R-093:** a hitter at x −10 wins the gate on netX 2 / 3 (TimeScale 1, one ball) and runs. **−9.5** is the x where all six
+    lose it (a scan of −13…−4 by 0.5). **A-077 item 1:** the rescue half runs on a denser grid (9 z × 7 netX × 6 hx). The old 75-set grid
+    has 4 rescues, the new one has 64 of 378. The flips half is unchanged.
+  - **MatchLog:** match6 seed 8505 → **8542** (tune unchanged). Seeds 8505-8541 bring no untouched ball in 12 rallies; 8542 and 8574 bring
+    1 each. **R-070** seed 8534 → **8556**: bot 102's spike at frame 720, bot 3 holds its pre-dive from frame 700 and dives at 742; with the
+    sticky call off the ball is dropped at 744. It is the only seed in 8500-8559 with the case (8574 / 8597 / 8613 in 8560-8619 too). The
+    regression row's name and replay frame (722) are updated.
+- `tests/OldBall` stays, with no spec pins (tools/block_selfnet `--old` still uses it). Its header now says so.
+- **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (760 s; affected 24 of 248 specs; 2637 tests; fingerprint 3f9dca2846ce).
+- **Studio:** none (tests only).
+- **Next (B):** Q-116 (waiting for the answer) → the dig / side-out recovery report vs 6e8d3d97 (the last item of R-184).

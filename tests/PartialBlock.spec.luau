@@ -156,10 +156,6 @@ local function plan(lanes: { BotBrain.BlockLane }, crossAt: number): BotBrain.Bl
 end
 
 return function(test)
-	-- T-155: bot scenes / seeds found on the pre-T-155 ball, kept on it until B re-finds them (tests/OldBall)
-	test = require("./OldBall")(test, {
-		"9d assign: the sealed box holds the line lane; never fewer part-7 blocks than SealLine 0",
-	})
 	local traj = pinSet()
 
 	test("blockLanes: equal shares summing to 1, all over the net; spread 0 = one contact", function()
@@ -613,13 +609,15 @@ return function(test)
 	test(
 		"9d assign: the sealed box holds the line lane; never fewer part-7 blocks than SealLine 0",
 		function()
-			local traj = pinSet() -- T-155: this row's set rebuilt on its pinned (pre-T-155) ball (tests/OldBall)
+			local traj = pinSet()
 			local half = Config.Block.Width / 2 + Config.Ball.Diameter / 2
 			-- T-140 / T-141: the box's half span grew with the ball radius (3.65 -> 3.8375) and assign's read of this
 			-- scene puts the line lane's outer crossing at 28.07, so at SealMargin 1 the read spot (25.78) already holds
 			-- the lane and the seal never moves (sealSpot's margin rows above cover that rule). This row checks assign's
-			-- wiring (a sealed spot when reachable, else the read's), so it runs at SealMargin 2, where the seal moves.
-			local margin = 2
+			-- wiring (a sealed spot when reachable, else the read's), so it runs at a SealMargin where the seal moves.
+			-- R-184 (T-155 one ball, off tests/OldBall): the faster set holds the lane at SealMargin 2 too (0 moved of
+			-- 20 dz), so the row runs at 3 (14 sealed, 2 read-spot fallbacks; at 4 a moved block misses the lane).
+			local margin = 3
 			local wasMargin = Tune.get("Bot.SealMargin")
 			Tune.set("Bot.SealMargin", margin)
 			local sealedSome, fallback = 0, 0
