@@ -110,10 +110,11 @@
 > **New tasks** (all researched fixes, minus publicity / retention):
 > - **A:** ~~T-159 item 1~~ → ~~T-161 arm reach~~ → T-162 hit-stop + camera kick → **T-168 running animation (human's clip)** → **T-169 anime style for all poses** → **T-170 flipbook smears** → T-163 inertialization + landing dip → T-164 wind-ups + recoil
 >   → T-165 part 2 → T-166 LibMP + Iris → T-167 input.
-> - **C:** ~~T-159 items 2–4~~ → ~~A-159~~ → **A-163 compile-gate fix + Lune 0.11.2** → T-160 process tooling → T-165 part 1.
+> - **C:** ~~T-159 items 2–4~~ → ~~A-159~~ → ~~A-163 compile-gate fix + Lune 0.11.2~~ → T-160 process tooling → T-165 part 1.
 > - **B:** A-164 chain (speed-read fix → A-151b → `BlockWipeAware` → phase standard) → T-158.
 >
 > R-187 in code (A 0636dd0).
+**3:12 PM PST Dec 3 (scheduled review):** CI green on 17ae00a → **A-163 ACCEPTED** and **T-159 ACCEPTED** (archived). Read in depth: the probe locals are read by global stores right before the last column-0 `return` (no temporaries); the spec's modules read their locals; the guard row ties the suite to Luau ≥ 0.743 (fact-checked: the luau-lang 0.743 notes say locals stop counting toward the 200 limit after their last use). Real modules gain ≤ 4 locals of headroom on the new compiler (BotService 28 → 32), well inside the 10-local margin, so a Studio compiler older than 0.743 is still covered; selene's unused-variable lint keeps dead top-level locals out of src. No new R. TouchService spot-check (classes B / D / K): no new R. C next: T-160 slice 1 (claimed).
 **3:08 PM PST Dec 3 (live check-in):** **A-163 in code** (C 17ae00a, CI running): the compile gate keeps its probe locals live (guard row: 208 unused locals compile, 205 kept live fail; 2 mutations), then Lune 0.11.2; `--full` PASS, hash IDENTICAL. When CI is green, A-163 is accepted and T-159 closes. C next: T-160. Architect: draft 1 of the run smear sheet in `docs/art/vfx/`.
 **3:06 PM PST Dec 3 (live check-in):** CI green on a348652 → **T-162 accepted in code** (A: hit-stop holds the hitter's drawn pose 3 / 60 s at contact, touchdown cuts it, the pose clock resumes where it held; camera kick rotation-only 1.2° / 0.5° × charge over 0.12 s, a setting, on by default; 8 rows + 6 mutations; hash IDENTICAL). Studio capture owed → batch. A claimed T-168.1 (ee88ac5). B claimed A-164 step 1 (65c4208). Architect: art research → `library/VFX_ART.md` (for T-170).
 **3:00 PM PST Dec 3 (live, human):** new **T-170** (A after T-169): hand-drawn flipbook smear sprite sheets replace the parts stand-in. Empty asset ids fall back to the stand-in. The Architect draws the sheets after art-technique research; the human uploads them.
@@ -1967,22 +1968,6 @@
      - the phase-standard output prints ratio denominators and warns on a shift above 5 %;
      - a `--confirm` preset runs the disjoint seed range (`--seed0 10001`).
 - Tools and tests only; hash unchanged; `check_all --full` green.
-
-### T-159 — Housekeeping from the knowledge library: Avatar Joint Upgrade audit, toolchain bumps, unreliable-limit comment (Architect research, 12:45 PM PST Dec 3)
-- **Status:** OPEN — **lane C** (tools / config), with item 1 for **lane A** (client pose); small, after current claims.
-- **Read:** `docs/research/library/ENGINEERING_GUIDE.md` §1, §4 and §9, and `OPEN_SOURCE_LIBRARIES.md` (tooling rows).
-- **Items:**
-  1. **(A) Avatar Joint Upgrade audit:** ✅ ACCEPTED 253ca73 (CI green). per the research, the AJU opt-out is removed on **18 Feb 2027**, and A's 832f6a0 row shows AJU is
-     already on in test spike. Grep `src/` for `IsA("Motor6D")`, `:FindFirstChildOfClass("Motor6D")`, `.C0` / `.C1` writes and
-     Motor6D-only paths (BodyAnimator, bot rigs, `ReplayController`, `HitboxVisualizer`, dummies). Make every path handle AnimationConstraint
-     too. Add a row that runs the pose writer on both joint classes. Report anything that only works on Motor6D.
-  2. **(C) Toolchain:** selene 0.32.0 → **0.33.0** and Lune 0.11.1 → **0.11.2** in `rokit.toml` (verify both releases exist first);
-     `check_all --full` green, and say if the new selene rules flag anything (fix or allow with a reason).
-  3. **(C) Comment fix:** `Config.Net.UnreliableMaxBytes` stays **900** (a safe margin). Fix its comment: Roblox's limit is 1,000 bytes
-     since Mar 2025, and oversized messages are silently dropped.
-  4. **(C) Note:** Open Cloud calls share the game's DataStore budget since Jul 2026. Add one line to `tools/live_fetch`'s header saying its
-     `list` calls count against the live game's budget and should stay few.
-- No gameplay change; sim hash unchanged.
 
 ### T-157 — UseFixedSimulation probe before Roblox makes it the default (Architect research, 10:12 PM PST Dec 2)
 - **Status:** OPEN — **lane A, parked on the human** (11:10 PM PST Dec 2 review of A 3ce624c: the probe and the offline audit are accepted;

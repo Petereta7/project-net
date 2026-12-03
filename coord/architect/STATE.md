@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 17ae00a (live 3:08 PM PST Dec 3; A-163 in code, CI running)
+- **Last reviewed commit:** ffa4bca (scheduled 3:12 PM PST Dec 3; CI green 17ae00a → A-163 + T-159 ACCEPTED)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-171
@@ -10,6 +10,21 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 3:12 PM PST Dec 3 scheduled run: reviewed 65c4208..ffa4bca — C 17ae00a (A-163: compile gate keeps probe locals live + Lune 0.11.2), C claim
+  ffa4bca (T-160 slice 1), my own live b1f4e59 / bed72577 / f123f1e. A live check-in (f123f1e) logged A-163 "in code" while this run worked; I only
+  added the acceptance. Clone was detached with stale shallow main again: `fetch --unshallow` + `checkout -B main origin/main` worked.
+  - **CI green on 17ae00a → A-163 ACCEPTED, T-159 ACCEPTED** (archived verbatim to TASKS-done).
+  - Fact-check: luau-lang release **0.743** "Locals no longer count toward the 200-local limit after their last use, even within the same block"
+    (GitHub releases page showed 0.745 as latest; Lune 0.11.2's "0.748" is C's figure, not checked). Real modules gain ≤ 4 locals on the new
+    compiler (BotService 28 → 32) < the 10-local gate margin, so an older Studio compiler is still covered. Nit, no R: a column-0 `return …`
+    line inside a multi-line string after the real return would fool the scan (none in src).
+  - **Spot-check TouchService** (B / D / K this time; unchanged since 3:45 AM): a blocker leaving mid-watch drops out of historyBlockers
+    (history cleared); a leaving hitter's watch ends when the live trajectory changes; credits reset per rally (BallService.Changed); record()
+    and so stepWatched skip while frozen. No new R. **Next spot-check: ServeService**, then BallRenderer.
+  - Class E: no src change → allow-list unchanged. Queue is full (A: T-168 claimed → T-169 → T-170 …; B: A-164 step 1 claimed → … → T-158;
+    C: T-160 slice 1 claimed → T-165 part 1). No new tasks needed.
+  - HUMAN.md: no new owner items. Still open: **Rojo → Connect** (A, 11:25 AM), the **A-158 waist choice**, the **T-154 marker choice**, the
+    Nov 29 API-key step.
 - 1:40 PM Dec 3: docs/handbook/ created (12-note playbook under PROTOCOL; the human asked for all workflows in files). Use handbook 09 for
   check-ins. T-160..T-167 queued (all researched fixes). A PROTOCOL.md pointer edit was denied by the permission classifier, so it's left out;
   the TASKS live line points coders to the handbook instead.

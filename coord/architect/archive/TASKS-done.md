@@ -3324,3 +3324,19 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   4. **Repo side:** `git status` in your clone is clean apart from your own work (Rojo two-way sync is off, so Studio can't have written into
      files — confirm the plugin's two-way toggle is off). Report any unexpected modified file instead of committing it.
   5. If all good, say "Studio clean" in STATUS-A; the Architect tells the human. If anything is off, describe it and stop for the Architect.
+
+### T-159 — Housekeeping from the knowledge library: Avatar Joint Upgrade audit, toolchain bumps, unreliable-limit comment (Architect research, 12:45 PM PST Dec 3)
+- **Status:** ACCEPTED (3:12 PM PST Dec 3; item 1 253ca73, items 2–4 de3891a, the Lune 0.11.2 bump with A-163 in 17ae00a, CI green). — **lane C** (tools / config), with item 1 for **lane A** (client pose); small, after current claims.
+- **Read:** `docs/research/library/ENGINEERING_GUIDE.md` §1, §4 and §9, and `OPEN_SOURCE_LIBRARIES.md` (tooling rows).
+- **Items:**
+  1. **(A) Avatar Joint Upgrade audit:** ✅ ACCEPTED 253ca73 (CI green). per the research, the AJU opt-out is removed on **18 Feb 2027**, and A's 832f6a0 row shows AJU is
+     already on in test spike. Grep `src/` for `IsA("Motor6D")`, `:FindFirstChildOfClass("Motor6D")`, `.C0` / `.C1` writes and
+     Motor6D-only paths (BodyAnimator, bot rigs, `ReplayController`, `HitboxVisualizer`, dummies). Make every path handle AnimationConstraint
+     too. Add a row that runs the pose writer on both joint classes. Report anything that only works on Motor6D.
+  2. **(C) Toolchain:** selene 0.32.0 → **0.33.0** and Lune 0.11.1 → **0.11.2** in `rokit.toml` (verify both releases exist first);
+     `check_all --full` green, and say if the new selene rules flag anything (fix or allow with a reason).
+  3. **(C) Comment fix:** `Config.Net.UnreliableMaxBytes` stays **900** (a safe margin). Fix its comment: Roblox's limit is 1,000 bytes
+     since Mar 2025, and oversized messages are silently dropped.
+  4. **(C) Note:** Open Cloud calls share the game's DataStore budget since Jul 2026. Add one line to `tools/live_fetch`'s header saying its
+     `list` calls count against the live game's budget and should stay few.
+- No gameplay change; sim hash unchanged.
