@@ -1,7 +1,8 @@
 --!strict
 -- T-059: idle breathing, the human's 9:25 PM FINAL SPEC (a SPIKED idle clip from behind): 0.75 Hz (1.1 at zero stamina),
--- the upper body rises at the Waist (offset 0.12, pitch 2, shrug 0.06, Neck -1 keeps the head level) with the legs
--- straight and planted (RootDip 0), the arms flare out 9 deg and back, trailing the rise peak by 0.24 s, on a legs-apart
+-- the upper body rises at the Waist (offset 0.2, pitch 2, shrug 0, Neck -1 keeps the head level; A-158: the clip's
+-- ~0.2 head rise) with the legs straight and planted (RootDip 0), the arms flare out 12 deg and back (hand span
+-- +0.65, A-158), trailing the rise peak by 0.24 s, on a legs-apart
 -- Idle base pose (Poses.Idle: foot centres 1.6 +- 0.1, toe-out <= 10, soles 0.00 +- 0.03). Tested: the breath curve at
 -- the config params (rate from the stamina fraction, a phase that only advances, inhale peak at Inhale), the rise / flare
 -- on the live T062 rig (tests/RigFK after PoseMath.footPlant), leg joints identical with the layer on and off, and the
@@ -45,6 +46,8 @@ local LEGS = { "Root", "LeftHip", "RightHip", "LeftKnee", "RightKnee", "LeftAnkl
 local READY = PoseMath.expand(Config.Anim.Poses.Ready)
 local IDLE = PoseMath.expand(Config.Anim.Poses.Idle)
 local LEG = RigFK.leg()
+-- A-158: the shoulders (the UpperTorso's shoulder joints) rise within this of the head rise
+local SHOULDER_TOL = 0.03
 
 -- the hold + layer as BodyAnimator writes a grounded hold: feet planted
 local function written(
@@ -82,13 +85,13 @@ return function(test)
 		expect.equal(IB.TiredRate, 1.1)
 		expect.equal(IB.Inhale, 0.4)
 		expect.equal(IB.RootDip, 0)
-		expect.equal(IB.ArmFlare, 9)
+		expect.equal(IB.ArmFlare, 12)
 		expect.equal(IB.ArmLag, 0.18)
 		expect.near(IB.ArmLag / IB.Rate, 0.24, 1e-9) -- the clip's 0.24 s at full stamina
 		expect.equal(IB.WaistLift, 2)
-		expect.equal(IB.WaistRise, 0.12)
+		expect.equal(IB.WaistRise, 0.2)
 		expect.equal(IB.NeckLift, -1)
-		expect.equal(IB.Shrug, 0.06)
+		expect.equal(IB.Shrug, 0)
 		expect.equal(Config.Anim.IdleMaxSpeed, 0.5)
 		local groups = {}
 		for _, e in TuneList.Entries do
@@ -185,9 +188,9 @@ return function(test)
 			local peak = PoseMath.idleBreathLayer(IDLE, IB.Inhale, IB.Rate, 1, THIGH, SHIN, PARAMS)
 			local bottom = PoseMath.idleBreathLayer(IDLE, 0, IB.Rate, 1, THIGH, SHIN, PARAMS)
 			expect.near((peak.Waist :: any).pitch, 2, 1e-9)
-			expect.near((peak.Waist :: any).offset.Y, 0.12, 1e-6)
+			expect.near((peak.Waist :: any).offset.Y, 0.2, 1e-6)
 			expect.near((peak.Neck :: any).pitch, -1, 1e-9)
-			expect.near((peak.LeftShoulder :: any).offset.Y, 0.06, 1e-6)
+			expect.near((peak.LeftShoulder :: any).offset.Y, 0, 1e-6)
 			expect.near((bottom.Waist :: any).pitch, 0, 1e-9)
 			expect.near((bottom.Waist :: any).offset.Y, 0, 1e-9)
 			for i = 0, 20 do
@@ -206,9 +209,15 @@ return function(test)
 			local headLow, headHigh, shoulderLow, shoulderHigh = math.huge, -math.huge, math.huge, -math.huge
 			local spanLow, spanHigh = math.huge, -math.huge
 			for i = 0, 200 do
-				local rig = RigFK.fk(written(IDLE, i / 200, 1))
+				local pose = written(IDLE, i / 200, 1)
+				-- knees 0: the legs stay straight all breath
+				for _, knee in { "LeftKnee", "RightKnee" } do
+					expect.near(((pose[knee] or {}) :: any).pitch or 0, 0, 1e-9, `{knee} at {i / 200}`)
+				end
+				local rig, joints = RigFK.fk(pose)
 				local head = rig.Head.cf.Position.Y + rig.Head.size.Y / 2
-				local shoulder = (rig.LeftUpperArm.cf.Position.Y + rig.RightUpperArm.cf.Position.Y) / 2
+				-- the torso's shoulders (joint positions on the UpperTorso), not the UpperArm centres the flare lifts
+				local shoulder = (joints.LeftShoulder.Y + joints.RightShoulder.Y) / 2
 				local span = (rig.LeftHand.cf.Position - rig.RightHand.cf.Position).Magnitude
 				headLow, headHigh = math.min(headLow, head), math.max(headHigh, head)
 				shoulderLow, shoulderHigh = math.min(shoulderLow, shoulder), math.max(shoulderHigh, shoulder)
@@ -222,14 +231,13 @@ return function(test)
 					`head tilt at {i / 200}`
 				)
 			end
-			-- the rise is in the upper body (Waist 0.12; the shoulders add the 0.06 shrug + the chest pitch)
-			expect.near(headHigh - headLow, 0.12, 0.01, "head rise")
-			expect.truthy(shoulderHigh - shoulderLow >= 0.18, `shoulder rise {shoulderHigh - shoulderLow}`)
-			-- 9 deg of shoulder roll moves each hand ~0.24 stud out: span +0.4 .. 0.6 stud
-			expect.truthy(
-				spanHigh - spanLow >= 0.4 and spanHigh - spanLow <= 0.6,
-				`hand span change {spanHigh - spanLow}`
-			)
+			-- A-158: the rise is in the upper body (Waist 0.2, no shrug): the head top rises the clip's 0.20 and the
+			-- shoulders rise with it (T062: 0.199 / 0.199; the UpperArm centres rise 0.254, that extra is the flare)
+			local headRise, shoulderRise = headHigh - headLow, shoulderHigh - shoulderLow
+			expect.near(headRise, 0.2, 0.02, "head rise")
+			expect.near(shoulderRise, headRise, SHOULDER_TOL, "shoulders rise with the head")
+			-- 12 deg of shoulder roll: hand span +0.65 +- 0.05 stud (the clip's +13 % of the height)
+			expect.near(spanHigh - spanLow, 0.65, 0.05, "hand span change")
 		end
 	)
 

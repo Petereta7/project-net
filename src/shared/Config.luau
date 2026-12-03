@@ -1160,11 +1160,11 @@ local Config = {
 			TiredRate = 1.1, -- T-059 TUNE, Hz at zero stamina
 			Inhale = 0.4, -- T-059 TUNE, fraction of a breath spent inhaling (rising)
 			WaistLift = 2, -- T-059 TUNE, degrees of chest lift (puff) at the inhale peak
-			WaistRise = 0.12, -- T-059 TUNE, studs the upper body rises at the Waist at the inhale peak (legs untouched)
+			WaistRise = 0.2, -- T-059 TUNE (A-158: the clip's ~0.2 head rise), studs the upper body rises at the Waist at the inhale peak (legs untouched)
 			NeckLift = -1, -- T-059 TUNE, degrees of neck pitch at the inhale peak (keeps the head level)
-			Shrug = 0.06, -- T-059 TUNE, studs both shoulders rise at the inhale peak
+			Shrug = 0, -- T-059 TUNE (A-158: 0, the shoulders ride the Waist rise with the head), studs both shoulders rise at the inhale peak
 			RootDip = 0, -- T-059 TUNE, studs the body dips at the exhale bottom, feet planted by leg IK (final spec: 0, legs straight)
-			ArmFlare = 9, -- T-059 TUNE, degrees of shoulder roll outward at the arm peak (clip: hand span +13 % of the height)
+			ArmFlare = 12, -- T-059 TUNE (A-158), degrees of shoulder roll outward at the arm peak (clip: hand span +13 % of the height, ~0.65 stud)
 			ArmLag = 0.18, -- T-059 TUNE, share of a breath the arm flare peaks after the upper body's rise peak (the arms trail the chest): 0.24 s at Rate 0.75
 		},
 		-- T-076 §7 / §8 flight (human: "after the animation was done the body just froze"): the airborne hold is the

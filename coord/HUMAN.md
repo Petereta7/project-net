@@ -513,3 +513,9 @@
   longer you hold the charge. The arm snaps up and through in about 3 frames, and just after contact the legs tuck up for about 0.2 s, then open
   for the landing. The back-view frames are in `coord/coder/captures/t078-backview-6.jpg`. If the whip is too fast, the owner tuning menu →
   "Spike arm speed" changes it live (1–3.5, now 2.5). Nothing else is needed from you.
+- **Needs human choice (Coder A, 10:20 AM PST Dec 3, A-158 / T-059 idle breathing):** the idle breath now matches your clip (head and
+  shoulders rise 0.20 stud, hands spread 0.65 stud, 0.75 breaths a second). But on your avatar the rise opens a **gap at the waist** at the
+  top of each breath: the shirt lifts off the belt by 0.20 stud, then closes again. Compare `coord/coder/captures/a158-idle-front-peak.jpg`
+  (top of the breath, gap visible) with `a158-idle-front-bottom.jpg` (bottom, no gap). Pick one: **(a)** keep it as is, **(b)** a smaller
+  rise (0.08 stud: the head rises 0.08 and the gap is that small), or **(c)** tell us another look. Until you choose, the values stay as
+  they are. You can also try it live: owner tuning menu → Animation → "Idle breath upper-body rise" (now 0.2).

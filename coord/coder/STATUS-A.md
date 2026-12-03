@@ -4600,3 +4600,33 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Console:** `[NET]` boot lines, input lock ON / OFF, the known `rbxassetid://203785492` ×3, Studio DataStore. **0 errors.**
 - With this, T-059 has no owed Studio row left. Q-113 (head rise 0.12 vs the clip's ~0.2) is still open with the Architect.
 - **Checks:** coord only (no src / tests change); `lune run tools/check_all` **PASS: all 6 checks** (30 s, cache + affected 4 of 247 specs; 59 passed + 2570 cached + 6 unaffected = 2635).
+
+### A-158 + addendum — T-059 to the clip: WaistRise 0.2, Shrug 0, ArmFlare 12; rows pass; Studio head +0.199, hands +0.649; waist seam opens 0.199 → HUMAN choice (Coder A)
+- **Config (`Anim.IdleBreath`, Tune values):** WaistRise **0.12 → 0.2**, Shrug **0.06 → 0**, ArmFlare **9 → 12**. Nothing else changed
+  (Rate 0.75 / TiredRate 1.1, Inhale 0.4, WaistLift 2, NeckLift −1, RootDip 0, ArmLag 0.18). Client pose only, hash unchanged.
+- **Rows (`tests/IdleBreath.spec`, 16, all pass):** config values; config layer at the peak (Waist offset 0.2, shoulder offset 0); T062 rig over
+  the breath: **head top +0.199** (0.20 ± 0.02), **shoulders +0.199** (within 0.03 of the head), **hand span +0.649** (0.65 ± 0.05),
+  **knees 0** at every sample (new assertion), soles 0 ± 0.03, head within 2° of level.
+- **The shoulder row, and why the addendum's 0.06 widening wasn't needed:** the old row read "shoulders" as the UpperArm *centres*. With the
+  flare those rise **0.254**, 0.055 more than the head. That extra was **not** the chest-pitch lever: with WaistLift 0 / NeckLift 0 they still
+  rose 0.254, and with ArmFlare 0 they rose 0.199. Rolling the arm 12° outward lifts the arm's centre. The row now reads the torso's shoulders
+  (the shoulder joints on the UpperTorso): **0.199 = the head**. Tolerance stays **0.03**.
+- **Mutations (re-based, each run and restored):** `WaistRise 0` → 4 rows fail (config / layer / rig / trail). `ArmFlare 0` → 4 fail (config /
+  rig / abduction / trail). `armFlarePhase` lead instead of trail → abduction + trail fail. Idle `Hips roll 0` → the Idle base pose row fails.
+  Extra: the old values (0.12 / 0.06 / 9) → config, layer and rig fail (rig: head rise 0.119 vs 0.20 ± 0.02).
+- **Studio (one Play session, test spike, Rojo synced: Config source read back `WaistRise = 0.2`, `ArmFlare = 12`, `Shrug = 0`; input
+  lock ON → OFF read back; the character only stood still):** 8 s at the frame rate, 481 samples, Idle hold:
+  - Waist rise 0.000 … **0.200**, peaks every **1.334 / 1.334 / 1.333 / 1.333 / 1.335 s** (0.750 Hz).
+  - Head top 5.113 … 5.312 (**+0.199**); torso shoulders (UpperTorso × shoulder C0) **+0.199**; UpperArm centres +0.253 (same as offline);
+    hand span 3.000 … 3.649 (**+0.649**); knee max **0.000°**. Live = offline to 0.001.
+  - **Waist seam (addendum formula, UpperTorso bottom − LowerTorso top):** at the peak **0.1987** (18 frames), at the exhale bottom **0.0011**
+    (54 frames) → peak − bottom **0.198 > 0.03**. The halves on this avatar meet face to face, so the rise opens a gap as tall as the rise.
+    The front close-up at the peak shows it plainly (`coord/coder/captures/a158-idle-front-peak.jpg`; bottom for comparison
+    `a158-idle-front-bottom.jpg`); the side shot at the peak (`a158-idle-side-peak.jpg`) is mostly covered by the arm.
+  - Stills: Rate / TiredRate 0.1 through `NetDebug.TuneDebug`, reset after, read back 0.75 / 1.1 (server and client). Hitbox overlays hidden
+    for the shots only (client `LocalTransparencyModifier`, restored to 0), input-lock banner hidden for the shots only (restored), camera held
+    by a client RenderStep bind (unbound, FOV restored). No script edits, nothing saved.
+  - Console: `[NET]` boot lines, input lock ON / OFF, the known `rbxassetid://203785492` ×3, Studio DataStore. **0 errors.**
+- **Per the addendum (> 0.03):** values kept (the human asked for the clip). HUMAN.md line added with the captures and the three choices
+  ((a) keep, (b) WaistRise 0.08, (c) another look). **Waiting for his choice**; no knee give.
+- **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (662 s; Config changed → full: 247 of 247 specs; stylua / selene / compile_gate / analyze / test_all / rojo ok). The first run failed stylua only: my Config edit had written CRLF line endings; normalized to LF, then all green.
