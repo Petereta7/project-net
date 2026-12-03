@@ -3,14 +3,14 @@
 - **Last reviewed commit:** 9c63691 (live 12:11 PM PST Dec 3; CI green 08f6717)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-159
+- **Next task ID:** T-160
 - **Next review ID:** R-188
 - **Next answer ID:** A-162
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
-- 12:45 PM Dec 3: knowledge library docs/research/library/ (4 agent-written files + README). Read it before research-y answers. T-158 housekeeping queued.
+- 12:45 PM Dec 3: knowledge library docs/research/library/ (4 agent-written files + README). Read it before research-y answers. T-159 housekeeping queued (T-158 = attack value calibration, from the 9:10 AM scheduled run).
 - 12:10 PM PST Dec 3 scheduled run: reviewed 1e538e6..9c63691 — B 08f6717 (A-153(b) behind `Bot.TakeoffJumpRead` 0 + Q-116), claims A 9c63691
   (A-160 Config comment), B 6740979 (R-184 OldBall pins), my live a7ecf41 (A-160). Clone was detached with stale main 920b6e0 again;
   `checkout -B main origin/main` worked.

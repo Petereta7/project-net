@@ -24,10 +24,10 @@ When a fact here changes (Roblox ships something, a limit moves), the Architect 
 All Dec 3 2026.
 
 - **Avatar Joint Upgrade becomes mandatory on 18 Feb 2027** (ENGINEERING_GUIDE §4). BodyAnimator already handles AnimationConstraint joints.
-  An audit of any `IsA("Motor6D")`, `C0` / `C1` writes, bot rigs and `ReplayController` is queued (T-158).
+  An audit of any `IsA("Motor6D")`, `C0` / `C1` writes, bot rigs and `ReplayController` is queued (T-159).
 - **UseFixedSimulation:** opt-in now, default-on later, then forced. T-157 is parked until the property is visible in Studio.
-- **Unreliable remote limit:** it is 1,000 bytes, not 900. Our 900 is a safe margin; only the comment needs fixing (T-158).
-- **Toolchain bumps:** selene 0.33.0 and Lune 0.11.2 (T-158).
+- **Unreliable remote limit:** it is 1,000 bytes, not 900. Our 900 is a safe margin; only the comment needs fixing (T-159).
+- **Toolchain bumps:** selene 0.33.0 and Lune 0.11.2 (T-159).
 - **Open Cloud shares the game's DataStore budget** (since Jul 2026). `tools/live_fetch` should stay light on `list` calls.
 - **Launch gating:** the content questionnaire and age rules are the human's decisions before any public test (GAME_DESIGN §4,
   ENGINEERING_GUIDE §7).
