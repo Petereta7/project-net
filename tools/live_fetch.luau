@@ -9,6 +9,9 @@
 -- The key comes from the environment only (the live-report workflow's secret) and travels only in the x-api-key
 -- header; every printed request is EngineCloud.describe (header names only). Matches already fetched whole (ended,
 -- no chunk missing) are not fetched again.
+--
+-- T-159: since Jul 2026 Open Cloud DataStore calls share the live game's DataStore budget, so every `list` (and
+-- `get`) here counts against that game's limits: keep runs few and the window small.
 
 local fs = require("@lune/fs")
 local net = require("@lune/net")

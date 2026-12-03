@@ -2052,3 +2052,23 @@
 - **Checks:** `lune run tools/check_all` **PASS all 6** before the gate (on 477f8b3f: 2640 tests, 248 specs) and again on 4d964d87 before
   this commit: **PASS all 6** (469 s; 2648 tests, 249 specs). CI: see push. **Studio:** none (offline sim measurement; board 1 is off by default).
 - **Next (C):** T-158 (attack value calibration behind `Bot.AttackCal`).
+
+### T-159 items 2–4 — DONE except the Lune bump: selene 0.33.0 in, Lune held at 0.11.1 (Luau 0.743+ frees unused locals, which blinds the T-138 compile gate) → Q-118; UnreliableMaxBytes comment; live_fetch budget note (Coder C)
+- **Baseline:** origin/main 93f4fa9d (my claim on e0d550ed); default hash 177f502c; predicted: no gameplay change.
+- **Item 2 (toolchain):** both releases exist (GitHub: selene `0.33.0`, published 2026-11-30, adds `while local` / `while const` parsing + a
+  type-indexer parse fix; Lune `v0.11.2`, 2026-11-30, Luau → 0.748). **selene 0.32.0 → 0.33.0 in `rokit.toml`.** New rule hits: none
+  (`selene src` 0 errors / 0 warnings; `selene src tests tools` shows 6 errors / 10 warnings, identical on 0.32.0, i.e. old and outside
+  check_all's `src` scope). **Lune NOT bumped:** with 0.11.2, `check_all --full` FAILED: 5 `CompileGate.spec` rows (a 205-local module compiles).
+  Cause: Luau 0.743 "locals no longer count toward the 200-local limit after their last use". The gate's probe locals are never used, so the
+  gate can't fail on the new compiler (probe: 1000 locals compile on 0.11.2, 0.11.1 stops at 200 for every kind). I won't weaken the gate,
+  so Lune stays 0.11.1 (still stricter than Studio, the gate stays valid) → **Q-118** with the gate fix + bump as one small lane-C unit.
+- **Item 3:** `Config.Net.UnreliableMaxBytes` stays 900; comment now says it is our cap, 100 under Roblox's 1,000-byte limit (since Mar
+  2025), and that an oversized message is silently dropped.
+- **Item 4:** `tools/live_fetch` header: since Jul 2026 Open Cloud DataStore calls share the live game's DataStore budget, so its `list`
+  / `get` calls count against it; keep runs few and the window small.
+- **Hash:** comment + selene version only, no code path changed → default hash 177f502c unchanged (no sweep: the Lune runtime that could
+  move floats was not changed).
+- **Checks:** with the Lune bump: `check_all --full` FAIL at test_all (CompileGate.spec 5 rows, above). Final tree (Lune 0.11.1,
+  selene 0.33.0): `lune run tools/check_all --full` **PASS: all 6 checks** (627 s; full suite; 2648 passed = the plain count, 249 specs); after the rebase onto c1fc08d9 (A's T-161, B's A-161 came in): `lune run tools/check_all` **PASS: all 6 checks** (470 s; 2661 passed = the plain count, 251 specs). Q id: B took Q-117 meanwhile, so mine is **Q-118**. **Studio:** none needed.
+- **Next (C):** T-160 process tooling (then T-165 part 1); Q-118's gate fix + Lune bump if the Architect agrees.
+

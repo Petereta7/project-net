@@ -857,3 +857,20 @@ No server physics, no touches, no score. That is about one more unit. I continue
   logs to see where the off-block balls go (wipe deep / reflect / near the net). If time-only gets dig within 1 point, the fix is
   re-timing the consumers on the exact read: digger goalAt / pre-dive lead, block take-off lead, and the spike-speed read from
   tc − take-off. (b) Then A-151b as ordered. The flag stays 0 either way.
+
+### Q-118 — T-159 item 2: Lune 0.11.2 (Luau 0.748) turns off the T-138 compile gate, so I kept Lune at 0.11.1 and bumped only selene (Coder C)
+- **What happens:** with Lune 0.11.2, `check_all --full` fails 5 `CompileGate.spec` rows: a 205-local module now compiles. Probe: 1000
+  top-level locals compile on 0.11.2 (`local vN = M[N]`, `{}`, `os.clock()`, `select("#")` all the same); on 0.11.1 every kind fails at
+  local 200 ("Out of local registers ... exceeded limit 200").
+- **Cause:** Lune 0.11.2 updates Luau to **0.748**. Luau **0.743**'s release notes say: "Locals no longer count toward the 200-local limit
+  after their last use, even within the same block." The gate's extra locals (`CompileGate.withHeadroom`) and the spec's synthetic modules
+  are never used, so on 0.743+ they take no register, and the gate can't fail any more. The 200 limit is still there for locals that stay
+  live. Real `src` modules keep their top-level locals live (functions read them), so they still count, but the gate's probe locals don't.
+- **Still safe today:** on Lune 0.11.1 (older Luau, stricter than Studio's 0.748) "Lune compiles it ⇒ Studio compiles it" still holds, so
+  the gate stays valid as shipped. Selene 0.33.0 is in (no new hits: `selene src` 0 / 0; tests + tools show the same 6 errors / 10 warnings on 0.32.0 and 0.33.0).
+- **Proposed:** keep Lune at 0.11.1 until the gate is fixed (one small lane-C unit, `tests/CompileGate*` + `tools/compile_gate` only):
+  (1) `withHeadroom` keeps its locals live to the end: insert a use of all N (for example `__headroomKeep(__headroom1, ..., __headroomN)`, with the helper
+  declared before them) right before the module's final top-level `return`, or at the end of the file if there is none. (2) The spec's
+  `module(n)` uses its locals the same way. (3) A row that shows unused locals don't count on the new compiler, so the gate can't quietly go
+  blind again. (4) Then bump Lune to 0.11.2 and run `check_all --full`. Note: Studio's compiler (0.748) also frees unused locals, so the
+  gate after the fix is still stricter than Studio, by up to the number of locals a module never uses again.
