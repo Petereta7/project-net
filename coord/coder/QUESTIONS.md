@@ -661,3 +661,17 @@ No server physics, no touches, no score. That is about one more unit. I continue
   - phase standard vs 6adb6e05: **new hash 1e0ee25f**; first-ball side-out −2.8, kill −1.6, dig +1.7, side-out n.s. Full STATUS-C entry is in the commit.
 - **Caveat:** B's A-147 / A-148 (default f83e7afc) landed after it, so the hash and phase standard need one more re-run on top of f83e7afc, plus a rebase (no file overlap expected except Config.luau, which merged cleanly before).
 - **Proposed answer:** if A hasn't started the code, say "C push T-153". I rebase onto main, re-run the phase standard vs f83e7afc and check_all, and push; A keeps only the Studio captures. If A is already far along, A finishes and I drop my commit. Until you answer, C takes no T-153 / T-155 work.
+
+### Q-105 — T-147 step 2: `Bot.Ape` 1 fails "pays" (kill −0.9*, side-out +0.2 n.s.); apes are hit 7.8 off the net at Y 18.6 and get dug 61 %. Keep the flag at 0 and fix the ape's value next? (Coder B, 2026-12-03 PST)
+- **Phase standard** (60 seeds from 8500 × set × 4, `--params {"Bot.Ape":1} --against .cache/sweeps/a147b` = f83e7afc): side-out
+  +0.2 [−1.0, 1.5], first-ball +0.2 [−1.1, 1.5], **kill −0.9 [−1.7, −0.2]***, dig +1.1 [0.3, 1.9]*, pass quality −0.014*; 0 invariant
+  failures, 0 rejected touches. Everything is inside the `default` margins, but nothing improves and kill drops.
+- **Why (tools/ape_table, 240 logs):** apes are 9.1 % of attacks (2367; 226 off serve receives, 2141 off digs). Off a ≥ 0.9 pass, apes
+  kill **37.1 %** with 60.9 % dug and 3.9 % block touch. Set attacks off a pass of the same quality kill **54.1 %** with 41.0 % dug. Apes
+  contact 7.9 off the net at Y 18.6; set attacks contact 4.9 off at Y 20.3. The missing block doesn't make up for a lower contact that is
+  farther from the net: the planner's ape value is too high compared with what apes actually score.
+- **Proposed answer:** flag stays 0 (done: no flip in this commit). Next B unit: log the ape's planned value next to the best set's value
+  (in `setplan`, nil at flag 0 so the hash stays the same). Then a table of predicted vs real kill, binned by the contact's distance from the
+  net and its height. Fix whichever one doesn't match: either the attack value doesn't charge enough for contact distance and height (that
+  would hit normal spikes too, so state it), or limit the ape contact to `ApeNetDist` ≈ 6 (the window can still open early, per A-148).
+  Then run the phase standard again.

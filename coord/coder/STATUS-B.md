@@ -2267,3 +2267,44 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Next (B):** T-147 step 2 part 2: phase standard `Bot.Ape` 1 vs f83e7afc (60 × set × 4), ape share by pass quality,
   kill / dig / block / error on apes, flip decision.
 - **Studio:** owed (lane A): A re-runs the live ape count at the new default (Bot.Ape 1 via TuneDebug, ApeNetDist 12).
+
+### T-147 step 2 part 2 — Bot.Ape phase standard: no flip (apes don't pay), ape table, Q-105 (Coder B)
+- **Phase standard** (`sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --params {"Bot.Ape":1} --against
+  .cache/sweeps/a147b`, the f83e7afc default; full 60 × 4, no early stop; out `.cache/sweeps/ape1`). Flag 1 hashes b815ea6b /
+  b3a0b5bb / 5902e1f3 / 5bcafddd:
+
+  | metric (phase mean) | flag 0 (f83e7afc) | flag 1 | diff [95 % CI] |
+  |---|---|---|---|
+  | side-out | 62.7 | 62.9 | +0.2 [−1.0, 1.5] |
+  | first-ball side-out | 43.1 | 43.2 | +0.2 [−1.1, 1.5] |
+  | dig | 51.8 | 52.8 | **+1.1 [0.3, 1.9]** |
+  | kill | 44.1 | 43.2 | **−0.9 [−1.7, −0.2]** |
+  | pass quality | 0.844 | 0.830 | **−0.014 [−0.016, −0.012]** |
+
+  Invariant failures 0, rejected touches 0 (every phase). Everything is inside the `default` margins, but nothing improves and kill drops.
+- **Ape table (new `tools/ape_table` + `tests/ApeTable`, 240 flag-1 logs, 26056 attacks):**
+
+  | class × pass q | attacks | share | kill | dig | block | hit y | net d |
+  |---|---|---|---|---|---|---|---|
+  | ape q 0.50–0.75 | 13 | 0.0 | 69.2 | 30.8 | 0.0 | 19.66 | 5.41 |
+  | ape q 0.75–0.90 | 297 | 1.1 | 46.1 | 51.5 | 4.4 | 19.06 | 6.98 |
+  | ape q ≥ 0.90 | 2057 | 7.9 | **37.1** | 60.9 | 3.9 | 18.59 | 7.88 |
+  | **ape all** | 2367 | **9.1** | **38.4** | 59.6 | 4.0 | 18.66 | 7.76 |
+  | set q ≥ 0.90 | 6415 | 24.6 | **54.1** | 41.0 | 22.1 | 20.28 | 4.86 |
+  | set all | 23683 | 90.9 | 43.6 | 52.2 | 23.2 | 19.98 | 6.88 |
+
+  Apes: 226 off a serve receive, 2141 off digs. Stuff / error 0 in every row (as in the sweep). An ape gets past the block (4 % touch
+  vs 22 %) but is hit lower and farther from the net, so it is dug 61 % (vs 41 % for a set attack off a pass of the same quality). The ape
+  value overrates that contact.
+  The pass-quality drop is the opponents' digs of those apes. Pass quality counts every first touch, and a near-net ape with no block in
+  front of it is hard to dig cleanly.
+- **Decision: no flip.** `Bot.Ape` stays 0. It doesn't pay (T-147's PERFECT BOTS rule), and kill drops significantly. **Q-105** proposes the
+  next unit: log the planned ape value next to the best set's value, then compare predicted and real kill by contact distance and
+  height. Then either fix the attack value or limit the ape contact to `ApeNetDist` ≈ 6.
+- **Rows (ApeTable.spec, 3):** classes (ape on touch 2, incl. after our own Block + Dive; set; first-touch overpass / third-touch /
+  touch 1 after own block = other), pass quality of the first touch behind an ape / set attack (q 1 and 0.5 by construction; a Set as first
+  touch has none), bin edges, per-class outcomes, attacks = KillTable's total on the same log. **Mutation**: drop the "own Block ends the
+  possession" rule in `firstTouch` → the classify row fails.
+- **Flag 0 / hash:** no src change; default hash **f83e7afc** unchanged.
+- **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (292 s; 2575 tests; fingerprint a495b88402d6).
+- **Studio:** nothing new owed. A's live ape count at ApeNetDist 12 (from part 1) is still owed, as information only, because the flag stays 0.
