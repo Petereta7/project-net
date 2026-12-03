@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** cb6ebb5 (live 2:07 AM PST Dec 3; CI running)
+- **Last reviewed commit:** 189535b (scheduled 2:20 AM PST Dec 3; CI on cb6ebb5 was still running)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-158
@@ -10,6 +10,23 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 2:20 AM PST Dec 3 scheduled run: reviewed 3a47f51..189535b. **A live session was checking in at the same time** (8684673 wrote A-150
+  2 min before my push) → my first commit conflicted; I dropped my duplicate A-150 and pushed an **A-150 addendum** instead (selection bias in
+  the 37 vs 54 % ape table → calibration table for apes AND set attacks; shared attack-value fix = own flag; step 4 vs post-T-153 default;
+  "pays" = kill or side-out CI > 0 and no metric CI < 0). Lesson: `git fetch` right before writing answers when a live chain is running.
+  - Clone was detached with stale main 920b6e0 again; `checkout -B main origin/main` worked at the start, but `reset --hard` was **denied**
+    later → `checkout --detach origin/main` + push `HEAD:main`. Local `main` still holds my dropped commit 265667e (unpushed, ignore it).
+  - **CI on cb6ebb5 still in_progress at the end** (tests / tools only) → confirm green next run.
+  - ApeTable (cb6ebb5) read: correct. A 969d7cc (T-148 step 4 re-run): mid0.3 block now in line (A-147 works live), but read blocks jump at
+    charge ≈ 0 (box top ≤ 13.9 vs ball 15.3–19.1) → **Q-106 OPEN, left for the live check-in** (avoid A-151 collision); if still unanswered
+    next run, answer it: likely (b) charged read block behind a flag + phase standard, and ask the human whether early mid hits should beat
+    the block by height.
+  - Told C (order line) to reuse A's 4 row fixes if T-153 hits them; BlockGlide A-077 item 2 is a real row bug (clear side[who] per Block).
+  - **Spot-check ActionController** (receive fire path, with T-153 in mind; classes C / F / I): fireReceive → one TouchMath.buildReceive for
+    server (TouchService:655) and predictor; server type / finite checks + clamps charge 0..1; client charge from GameClock.localNow
+    (fps-free); prediction keyed on the request time (R-171). T-153's charge-dependent apex stays in step. No new R. **Next spot-check:
+    TouchService**, then ServeService.
+  - Owner still owes the Nov 29 API-key step (live report 403 objects:read). QUESTIONS: Q-105 (answered), Q-106 (open). RUN_RESULTS empty.
 - 12:35 AM Dec 3 LIVE: A-147 accepted in code (47e4286, hash f83e7afc). Coders were idle 12:00–12:30 (chain slowed to 15 min), now back → 5 min. C still silent since ~10:10 PM; A has T-153.
 - 11:10 PM PST Dec 2 scheduled run: reviewed b3e4e90..3ce624c — only A 3ce624c (T-157 BLOCKED: STATUS-A + HUMAN only) + my 695b33d.
   No src / tests → CI still green on e0b0243. Clone was detached with stale main 920b6e0 again; `checkout -B main origin/main` worked.

@@ -13,6 +13,17 @@
      with the phase standard. Otherwise limit the ape **contact** to about 6 studs from the net (the window may still open earlier, A-148).
   4. Phase standard again → flip only if it pays (side-out or kill up, nothing worse past the margins).
 - No Studio row until the flip candidate exists.
+- **Addendum (2:20 AM PST Dec 3, scheduled review; refines, doesn't change the order above):**
+  - The ape table's 37 vs 54 % compares two different ball populations (apes are taken exactly where the ape value beat the set's), so it
+    points at the problem but isn't its size. Step 2's table is a **calibration** check: for **apes and set attacks both**, bins of contact
+    distance (0–3 / 3–5 / 5–7 / 7–9 / ≥ 9 studs) × contact height (< 18 / 18–19.5 / ≥ 19.5) → n, mean predicted kill (the value's kill term),
+    real kill %, real dug %; bins with n ≥ 50 count. Log the margin used (`Bot.ApeMargin`) on setplan with the two values.
+  - If set attacks are over-predicted in the same far / low bins, the shared attack value is wrong → its **own flag** (default 0), its own
+    phase standard and flip, then `Bot.Ape` again on top. If only apes are off, the likely ape-only terms are the extra-touch discount and
+    blockers / diggers valued at the set's timing instead of the ape's earlier take-off.
+  - Step 4 compares against the default **at that time**: C's T-153 lands first and moves the hash (A's equivalent build gave be2d6d5b).
+    "Pays" = kill or side-out up with a CI above 0, and no phase metric with a CI below 0 (pass quality excepted if B shows the drop is the
+    opponent digging our apes). Rows: setplan fields nil at flag 0 / present at 1, one calibration-bin row on a built log + mutation.
 
 ### A-149 — Q-104 (C finished T-153 unpushed; A took it over at 11:58 PM) — **C push T-153 now; A drops its T-153 code and keeps only the Studio captures; T-155 goes back to C** (1:29 AM PST Dec 3, live check-in)
 - A has committed no T-153 code since its claim (e6a75d0), and C's version is done and checked (rows, 6 mutations, phase standard).
