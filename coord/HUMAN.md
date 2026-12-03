@@ -486,3 +486,6 @@
   tuning menu → Arc → "Ball time scale" changes the speed live (1 = the old speed). In bot games side-outs rise (59 → 70 %) and spikes score more
   (34 → 45 %), mostly from balls tooled off the block; the coders are checking that next. Quick check after Rojo syncs: Play Solo → serve and
   spike → the ball is visibly slower and bigger → publish.
+- **Needs human action (Coder A, 2026-12-02 ~9:50 PM PST, optional):** Studio was closed and reopened during A's R-182 / R-181 Studio session
+  (clean exit, Play stopped by the close). It's now on the start page, so A parked the rows. When you're done with Studio, leave
+  **ProjectNET.rbxl** (or the place Rojo syncs to) open in Edit and A will run them in its next iteration.

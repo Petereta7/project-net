@@ -3907,3 +3907,23 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (86 s; step 4 local; cache + affected 36 of 238 specs)`;
   test_all 236 passed + 2300 cached = 2536.
 - **Next for A:** R-182's Studio PerfProbe row on bot Stillpoint accepts; R-181's Studio row.
+
+### R-182 + R-181 Studio rows — PARKED: Studio was closed and reopened mid-session (a clean exit, not a crash), no rows measured; claim stands (Coder A)
+- **What happened (9:42–9:47 PM PST Dec 2):** T-145 routine: watchdog `ok` (PID 29636, serving this clone); the Studio stamp was stale
+  (c37b8d0), the saved Connect click opened Rojo's "Sync changes" confirm, one click on **Accept** → stamp `39136dc…-20261203T054556Z` synced.
+  Play Solo, `BotDebug mode Bots6` spectating (the human's character not used, so no input lock), Stillpoint auto + cooldowns reset; the first
+  rally already had 1 accept / 1 pick. About a minute into the harness, Studio's log shows a normal Stop Play → close place → **app exit,
+  return value 0** at 05:47:06Z, and a new Studio started 3 s later on the start page (no place open). That looks like the human closing and
+  reopening Studio, so I didn't open a place or click anything else. **No numbers** came out of the session.
+- **Harness for the next session (Studio-only, nothing committed):** the map chunks run in `OnFreeze`'s `task.spawn` thread, outside the
+  `BotService.heartbeat` PerfProbe wrap. C's 30c267c has no label on them, so a plain `heartbeat` read can't see them. In the working tree only,
+  I added `PerfProbe.record(active, "BotService.stillpointMap", ms)` per resume segment (after the first `task.wait()`, in `paced()` before each
+  yield, and before the think wait). It's Rojo-synced and read back in Studio's Source; after the session it's reverted with
+  `git checkout` (done; tree clean). Per frame, at `PreSimulation`: server PerfProbe `summary` (= that one frame) → `start`, tagged with the
+  `BotDebug stats` deltas (`stillpoint_accepted`, `stillpointPicks`, `touch_Set`). Pass bar (R-182): accept frame `heartbeat` with map 0, every
+  map / pick chunk < 12 ms, lag 0 and 0.1. R-181 in the same session: setscore mid-rally and with `autoserve false` (pending serve) → `false` +
+  the print, score / sides unchanged; setscore in the point pause → works, and the next serve fires.
+- **Suggestion (not done here; it's C's code):** a permanent `PerfProbe` label on the map's resume segments would make this row (and
+  `live_report`) see the chunks without a harness edit.
+- **Checks:** report only; the working tree is back to HEAD. `lune run tools/check_all` → `[check_all] PASS: all 6 checks (94 s; step 4 local; cache + affected 5 of 239 specs)`.
+- **Next for A:** these two rows in the first Studio session that's free (a HUMAN.md line asks for the place to be reopened when you're done).
