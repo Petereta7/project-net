@@ -1294,7 +1294,7 @@ return function(test)
 			local att = attackerOf(snap.team)
 			local cases: { [string]: CheckOpts } = {
 				["no ball"] = { key = nil, kind = "Set", possession = att, airborne = true, delay = 0.3 },
-				["not a set"] = { key = 1, kind = "Receive", possession = att, airborne = true, delay = 0.3 },
+				["not a set"] = { key = 1, kind = "Serve", possession = att, airborne = true, delay = 0.3 }, -- a Receive / Dig is a threat with Bot.ThreatRead 1 (A-146)
 				["no possession"] = { key = 1, kind = "Set", possession = nil, airborne = true, delay = 0.3 },
 				["nobody in the air"] = {
 					key = 1,

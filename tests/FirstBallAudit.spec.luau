@@ -58,7 +58,12 @@ return function(test)
 					-- R-153: a plan with no free hitter (every other bot busy / airborne; seed 8402 frame 6054, out of
 					-- system) records an empty list and chooses nothing; most plans have options (checked below)
 					if #e.options == 0 then
-						empty += 1
+						-- A-146: with Bot.ThreatRead 1 the block peaks at the hitter's contact, so on an out-of-system dig
+						-- (passError -1) right after a spike the front row is often still in the air: no free hitter is
+						-- expected there. In-system plans must still have options.
+						if e.passError >= 0 then
+							empty += 1
+						end
 						expect.equal(e.option, nil, "no options -> no chosen option")
 					end
 					for _, o in e.options do
@@ -102,7 +107,10 @@ return function(test)
 				`    setplan {plans}  setcontact {contacts}  sets {sets}  attacks {attacks}  aim commits {commits}`
 			)
 			expect.truthy(plans > 0 and sets > 0 and attacks > 0 and commits > 0, "every audit appears")
-			expect.truthy(empty * 10 <= plans, `most set plans have options ({empty} of {plans} empty)`)
+			expect.truthy(
+				empty * 10 <= plans,
+				`most set plans have options ({empty} in-system of {plans} empty)`
+			)
 			expect.equal(contacts, sets, "one setcontact per bot Set")
 		end,
 		{ slow = true }

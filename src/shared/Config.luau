@@ -682,7 +682,7 @@ local Config = {
 		-- crossing (BotBrain.retimeBlock), and with no block task anywhere the block is assigned on the read
 		-- (BotBrain.takeoffBlock); (b) that take-off read also runs on an opponent's Receive / Dig with a touch left
 		-- (apes), for a hitter facing the net (ThreatFacingCos).
-		ThreatRead = 0, -- T-148 TUNE (0 / 1)
+		ThreatRead = 1, -- T-148 TUNE (0 / 1); default 1 since A-146 (Architect 9:18 PM PST Dec 1: dig +7.3, block-outs 34 -> 15 % of rallies)
 		ThreatFacingCos = 0.7, -- T-148: an airborne opponent under a pass / dig is a threat only facing within ~45 deg of the net
 		ThreatRetimeMin = 0.05, -- T-148, s: a take-off re-read moves a blocker's jump only when its peak is off the crossing by more
 		-- T-090 part 9c (human 8:05 PM): a block that can't be perfect still goes up. Each front-row bot scores the block

@@ -46,18 +46,23 @@ local function simRecords(): { string }
 	local checkWorld, read, assigned = check.world, check.read, check.assigned
 	check.world = function(team: string): BotBrain.World
 		local w = checkWorld(team)
+		DecisionParity.begin(r, "commit", team, w, Tune.snapshot(), {})
+		return w
+	end
+	check.read = function(team: string, hitter: BotBrain.BotView, odds: { BotTeam.LaneOdd }?)
+		-- A-146: the block views commitDefence saw, after the T-148 take-off re-plan (Bot.ThreatRead 1)
 		local blocking: { [number]: BotTeam.BlockView } = {}
 		for _, b in sim.bots do
 			local task = b.task
 			if b.team == team and task and task.kind == "block" then
-				blocking[b.id] = { pos = task.goal, top = BotBrain.blockTop(task.jumpCharge or 1) }
+				blocking[b.id] = BotBrain.blockView(
+					task.goal,
+					BotBrain.sideSign(team),
+					BotBrain.blockTop(task.jumpCharge or 1)
+				)
 			end
 		end
-		DecisionParity.begin(r, "commit", team, w, Tune.snapshot(), { blocking = blocking })
-		return w
-	end
-	check.read = function(team: string, hitter: BotBrain.BotView, odds: { BotTeam.LaneOdd }?)
-		DecisionParity.read(r, team, hitter, odds, sim.rng.state)
+		DecisionParity.read(r, team, hitter, odds, sim.rng.state, blocking)
 		read(team, hitter, odds)
 	end
 	check.assigned = function(id: number, task: BotBrain.Task)

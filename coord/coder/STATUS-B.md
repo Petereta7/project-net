@@ -2129,3 +2129,32 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Studio:** owed (lane A, T-148 step 4): a 2-client or autopilot row with a low outside set hit early from the middle plus an ape off a
   tight pass, with `Bot.ThreatRead` 1 (TuneList). The bot block should form in time; captures.
 - **Next for B:** Q-101 (flip `Bot.ThreatRead` to 1 + the new default hash, one commit once answered) → T-147.
+
+### A-146 — Bot.ThreatRead default 1 — DONE (Coder B)
+- **Change:** `Config.Bot.ThreatRead` 0 → **1** (A-146, Q-101). No planner code changed.
+- **New default hash 6adb6e05** / 10aa3684 / 47d2b5ae / 0eba0071 (old **c53122f6** / 4dcb4936 / d8ee3510 / dad370ff): 60 seeds from 8500 ×
+  set × 4 phases, `--metrics-only --against .cache/sweeps/t140/new`, `.cache/sweeps/t148def`, registered in the sim cache. Phase means vs
+  c53122f6 (60 × 4, the full run of e4693f2's early-stopped flag-1 arm): side-out 70.0 → **62.7 (−7.3 [−8.5, −6.1])**, first-ball side-out
+  53.2 → 43.1 (−10.1), **dig 44.4 → 51.8 (+7.4 [6.5, 8.3])**, kill 44.8 → 44.0 (−0.8 [−1.7, 0.1], same), pass quality 0.844 (same).
+  Invariant failures 0, rejected touches 0 (every phase). Open comparisons now re-base on 6adb6e05.
+- **Recorder fix (src, recording only):** a commit's DecisionParity record took its `blocking` views in `world()`, before the T-148
+  take-off re-plan moves or assigns block tasks, so with the flag on the replayed lane odds differed (record 9: p 0.225 vs 0.393).
+  `DecisionParity.read` now takes an optional `blocking` (the views commitDefence was given, built at the read) and BotService's live
+  parity hook builds it there. DecisionParity.spec builds it the same way (with `BotBrain.blockView`, as BotDriver does).
+- **Rows moved by the flip** (each checked, not loosened blindly):
+  - BotDriver `commitCheck` "not a set" case: a Receive is a threat kind with the flag on (apes), so the case uses a Serve ball.
+  - TapeRead mutation (TapeRead 0): with the flag on, bot 101 (pulled to the net by the feint's take-off read) plays the z −9 drop. Row
+    now asserts the defender 102 doesn't play it at the default, and that nobody does with ThreatRead 0 (the original scene).
+  - SetByTempo R-148 row: a Max fall-back on an out-of-system pass (passError 6.2 > PassQualityRadius) had a "ready" middle Quick in its
+    audit. `BotTeam.setValue` never sets a middle off a bad pass, so the fall-back is right; the row now treats that middle as unsettable.
+  - FirstBallAudit: 4 of 19 set plans had no options. All four are out-of-system digs of a spike (passError −1) about 15 frames after the
+    contact, with the front row still in the air on the block (the block now peaks at the contact). The ≤ 10 % empty rule now counts
+    in-system plans only.
+  - Crn isolation row: seed 35 → **36** (35 left 4 same-server rallies of 12; 36 / 38 / 40 / 41 pass).
+  - SeamAudit strip: a read with no lanes encodes its empty `cells` as `{}`; the strip now removes that form too.
+- **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (149 s on the cache; the first run was the full 239 specs and gave the 7
+  failures above; fingerprint a46b51d1b363).
+- **Studio:** owed (lane A, T-148 step 4): the early-middle / ape block row now runs at the default.
+- **Notes:** this iteration started from a dead iteration's uncommitted T-147 step 1 WIP (claim 21:10 Dec 1). It is stashed locally
+  (`git stash` "T-147 step1 WIP (B)") and re-applies on the new default in the next unit.
+- **Next for B:** T-147 step 1 (ape) on 6adb6e05.

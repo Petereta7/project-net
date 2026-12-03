@@ -1775,7 +1775,16 @@ local checkAdapter: BotDriver.CheckAdapter = {
 		local kind, toucher = BallService:GetLiveTouch()
 		local w = world(BallService:GetLiveTrajectory() :: Traj, kind :: string, toucher, team)
 		if state.parity.on then
-			-- BotDriver.commitCheck's `blocking`, built from the same tasks before commitDefence
+			DecisionParity.begin(state.parity, "commit", team, w, Tune.snapshot(), {}) -- `blocking` comes at the read
+		end
+		return w
+	end,
+	-- T-099: the same `read` + per-task `decision` events the sim records (the heat map's read cell; the commit-time
+	-- pre-dive share, A's R-070 Studio note).
+	read = function(team: string, hitter: BotBrain.BotView, odds: { BotTeam.LaneOdd }?)
+		if state.parity.on then
+			-- BotDriver.commitCheck's `blocking`, built from the same tasks commitDefence saw (after the T-148 take-off
+			-- re-plan, A-146); the applied tasks follow (assigned)
 			local blocking: { [number]: BotTeam.BlockView } = {}
 			for _, b in bodies do
 				local task = b.task
@@ -1788,14 +1797,8 @@ local checkAdapter: BotDriver.CheckAdapter = {
 					)
 				end
 			end
-			DecisionParity.begin(state.parity, "commit", team, w, Tune.snapshot(), { blocking = blocking })
+			DecisionParity.read(state.parity, team, hitter, odds, rng.state, blocking)
 		end
-		return w
-	end,
-	-- T-099: the same `read` + per-task `decision` events the sim records (the heat map's read cell; the commit-time
-	-- pre-dive share, A's R-070 Studio note).
-	read = function(team: string, hitter: BotBrain.BotView, odds: { BotTeam.LaneOdd }?)
-		DecisionParity.read(state.parity, team, hitter, odds, rng.state) -- the applied tasks follow (assigned)
 		local top = if odds and odds[1] then odds[1] else nil
 		RecorderService:Emit("read", {
 			team = team,

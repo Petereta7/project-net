@@ -161,7 +161,13 @@ return function(test)
 		"mutation: TapeRead 0 (the read stops at the tape) and the z -9 ball isn't played",
 		humanLimits(function()
 			withTapeRead(0, function()
-				local r = run(-9, 1.5)
+				-- A-146: with Bot.ThreatRead 1 the block re-planned on the feint's take-off brings bot 101 to the net,
+				-- and it plays the drop; the defender 102 still doesn't. The no-one-plays-it scene pins ThreatRead 0.
+				local r1 = run(-9, 1.5)
+				expect.truthy(r1.received ~= tostring(DEFENDER), "ThreatRead 1: not the defender")
+				local r = Tune.withOverrides({ ["Bot.ThreatRead"] = 0 }, function()
+					return run(-9, 1.5)
+				end)
 				expect.equal(r.received, nil)
 				return nil
 			end)

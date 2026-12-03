@@ -919,11 +919,14 @@ return function(test)
 							end
 							local plan = lastPlan[c.team]
 							if plan and plan.setter == c.setter and plan.tempo == "Max" and plan.option then
-								-- no option of that plan was ready, and the set goes to the named option's own net distance
+								-- no option of that plan had a set value (ready, and not a middle off a bad pass: BotTeam.setValue),
+								-- and the set goes to the named option's own net distance
 								optionMax += 1
+								local bad = (tonumber(plan.passError) or -1) < 0
+									or plan.passError > Config.Bot.PassQualityRadius
 								for _, o in plan.options or {} do
 									expect.truthy(
-										(tonumber(o.slack) or -1) < 0,
+										(tonumber(o.slack) or -1) < 0 or (bad and o.option == "middle"),
 										`team {c.team} Max set with a ready option {o.option} x {o.tempo}`
 									)
 								end

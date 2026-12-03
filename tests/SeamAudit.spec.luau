@@ -34,6 +34,7 @@ end
 
 local function strip(line: string): string
 	local s = string.gsub(line, ',?"cells":%b[]', "")
+	s = string.gsub(s, ',?"cells":{}', "") -- A-146: a read with no lanes (ThreatRead's take-off read) encodes its empty list as {}
 	s = string.gsub(s, ',?"members":%b[]', "")
 	s = string.gsub(s, ',?"seamAudit":true', "")
 	return s

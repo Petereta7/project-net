@@ -231,9 +231,21 @@ function DecisionParity.planned(r: Recorder, team: string, tasks: any, rngState:
 end
 
 -- commitDefence read `hitter` with lane odds `odds`: close the record; the applied tasks follow (assigned).
-function DecisionParity.read(r: Recorder, team: string, hitter: any, odds: any, rngState: number)
+-- `blocking` (optional): the block views commitDefence was given, taken at the read (A-146: with Bot.ThreatRead the
+-- take-off re-plan moves or assigns block tasks after `begin`, so a view built there is stale); replaces begin's.
+function DecisionParity.read(
+	r: Recorder,
+	team: string,
+	hitter: any,
+	odds: any,
+	rngState: number,
+	blocking: any?
+)
 	local rec = r.open
 	if rec and rec.decision == "commit" and rec.team == team then
+		if blocking ~= nil then
+			rec.blocking = DecisionParity.plain(blocking)
+		end
 		rec.hitter = DecisionParity.plain(hitter)
 		rec.odds = DecisionParity.plain(odds)
 		rec.applied = {}
