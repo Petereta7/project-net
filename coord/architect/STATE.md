@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** b61b96a (live 10:18 PM PST Dec 2)
+- **Last reviewed commit:** 0365f84 (live 10:31 PM PST Dec 2)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-158
@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 10:31 PM Dec 2 LIVE: A-146 ACCEPTED (B 0365f84, hash 6adb6e05, CI green). T-154 in code (87ae194). Human pasted a 2nd-opinion AI review of the physics breakdown: verified vs code; doc corrected (power excludes charge; bots use the charge set path); block self-net % + rally/dig added to T-155's report. Block-out feel call still owed to the human.
 - 10:20 PM Dec 2 LIVE: human "do what you think is best" → T-155 released (C after T-153): one ball, Spin, Ball.Drag 0.2, TimeScale 0.85, tap 6.6 studs; GDD 3.1b rewritten. A 5800fba: R-182 + R-181 Studio rows PASS → close R-182 next check-in. Ask human for more clips (spike, full receive, serve) next to the net for calibration.
 - 10:12 PM Dec 2 LIVE: human asked for ball-physics research → docs/research/BALL_PHYSICS.md (+ clips). T-155 one-ball model ON HOLD for his Q1–Q3; T-156 editor readouts (A); T-157 UseFixedSimulation probe (A). Tap clip: rise ≈ 1.3 bodies, ≈ 0.95 s round trip → matches TimeScale ≈ 0.85, not 0.7. My 10:04 claim was wrong: player sets already scale with power (T-096). T-152 accepted; A-146 flip back to B (7 red specs, hash f5e72408); C → T-153 now. Last reviewed: 1d6c66e.
 - 10:10 PM PST Dec 2 scheduled run: reviewed 6fd198e..91b8156 — only A 91b8156 (T-152 check 1 re-run, STATUS-A only) + my 3 live commits.
