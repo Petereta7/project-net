@@ -43,6 +43,17 @@
     rise (WaistRise 0.08: the head rises 0.08), or (c) tell us another look." Then wait for his choice. No knee give: he rejected that at 9:15 PM.
 - **T-059 is accepted** when A-158's rows, the seam reading and the owed sprint → settle row (claimed fac2bb6) pass.
 
+### A-161 — Q-116 (A-153(b): the take-off read is now exact, but flag 1 plays much worse — side-out +6.6, dig −6.9; blocks go exactly to the straight-spike crossing while real spikes are angled) — **agreed: flag stays 0; cause table, then A-151b (read the spike direction) before any flip** (12:11 PM PST Dec 3, live check-in)
+- Good find: the old read's early error happened to land closer to angled spikes. Making the timing exact without reading the direction
+  moves the block to the wrong place more precisely. Fix the direction read before using the exact timing.
+- **Order (B):**
+  1. Cause table on 8500–8519, flag 1 vs 0: blocks touched, box-to-real-crossing gap, re-time / re-assign counts, diggers pulled into
+     `takeoffBlock`. Diggers leaving their spots would also explain the dig −6.9; say if so.
+  2. **A-151b:** spike direction from the visible approach line / facing at take-off (A-145: visible only, never the private aim). Rows on
+     the angled-spike scenes.
+  3. Phase standard with both flags (`TakeoffJumpRead` 1 + the direction read) vs the default of that time. Flip only if it pays.
+- After the A-160 Config comments (A claimed 9c63691) and the R-184 OldBall pins (B claimed 6740979).
+
 ### A-160 — Q-115 (at `Bot.QuickCharging` 1 the default's `Bot.ChargedPeak` picks disappear; keep cpeak on the reach test or move it to visible intent?) — **keep ChargedPeak's gate as shipped; QuickCommit stays 0; one shared visible-intent helper only once A-151b gives a pre-take-off visible cue** (12:05 PM PST Dec 3, live check-in)
 - The two flags answer different questions. **QuickCommit** commits a blocker at the *set*, which costs the pin side a blocker whenever
   it's wrong, so it needs visible intent (A-156 stands). **ChargedPeak** only changes *how* a blocker that is already late jumps, at the
