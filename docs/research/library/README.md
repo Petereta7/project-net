@@ -1,0 +1,35 @@
+# Project NET knowledge library
+
+Research gathered so the team doesn't have to re-learn it. Owner: **Architect** (docs/**). Coders read it; they don't edit it.
+When a fact here changes (Roblox ships something, a limit moves), the Architect updates the file and the date.
+
+| File | What's in it | Researched |
+|---|---|---|
+| [`../BALL_PHYSICS.md`](../BALL_PHYSICS.md) | Ball physics brief: Roblox ball netcode patterns, real volleyball aerodynamics, the SPIKED clip measurements, and the one-ball model we adopted (T-155) | Dec 2–3 2026 |
+| [`../PHYSICS_SYSTEM_BREAKDOWN.md`](../PHYSICS_SYSTEM_BREAKDOWN.md) | Standalone description of our ball system (for second opinions) | Dec 3 2026 |
+| [`ENGINEERING_GUIDE.md`](ENGINEERING_GUIDE.md) | Roblox engineering: remotes and limits, Server Authority, DataStores / MemoryStore / Open Cloud, performance, animation APIs, input, UI, publishing and age gating, analytics, tooling | Dec 3 2026 |
+| [`OPEN_SOURCE_LIBRARIES.md`](OPEN_SOURCE_LIBRARIES.md) | About 60 open-source Roblox / Luau libraries and plugins, rated adopt / study / skip | Dec 3 2026 |
+| [`ANIMATION_AND_FEEL.md`](ANIMATION_AND_FEEL.md) | Game animation and game feel: procedural animation, hit-stop, inertialization, input buffers, ball readability, sports-game feel | Dec 3 2026 |
+| [`GAME_DESIGN.md`](GAME_DESIGN.md) | Roblox game design: discovery algorithm, onboarding, progression, ranked and matchmaking, monetization and policy, live ops, and a pre-launch checklist | Dec 3 2026 |
+| [`../clips/`](../clips/) | Reference frames from the human's SPIKED clips (tap set, self-pass) | Dec 2–3 2026 |
+
+## How claims are marked
+
+- Each file tags its claims as verified from the source, from memory, or unverified.
+- Numbers that change (limits, policies, rollout dates) carry the date they were checked.
+- Re-check those numbers before relying on them for a launch decision.
+
+## Things from this library that are already actions
+
+All Dec 3 2026.
+
+- **Avatar Joint Upgrade becomes mandatory on 18 Feb 2027** (ENGINEERING_GUIDE §4). BodyAnimator already handles AnimationConstraint joints.
+  An audit of any `IsA("Motor6D")`, `C0` / `C1` writes, bot rigs and `ReplayController` is queued (T-158).
+- **UseFixedSimulation:** opt-in now, default-on later, then forced. T-157 is parked until the property is visible in Studio.
+- **Unreliable remote limit:** it is 1,000 bytes, not 900. Our 900 is a safe margin; only the comment needs fixing (T-158).
+- **Toolchain bumps:** selene 0.33.0 and Lune 0.11.2 (T-158).
+- **Open Cloud shares the game's DataStore budget** (since Jul 2026). `tools/live_fetch` should stay light on `list` calls.
+- **Launch gating:** the content questionnaire and age rules are the human's decisions before any public test (GAME_DESIGN §4,
+  ENGINEERING_GUIDE §7).
+- **Animation and feel proposals** (ANIMATION_AND_FEEL top 10) wait for the human's feel calls: hit-stop, camera kick, ball trail,
+  arm-to-ball reach, inertialization blends and timing grades.

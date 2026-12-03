@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 12:45 PM Dec 3: knowledge library docs/research/library/ (4 agent-written files + README). Read it before research-y answers. T-158 housekeeping queued.
 - 12:10 PM PST Dec 3 scheduled run: reviewed 1e538e6..9c63691 — B 08f6717 (A-153(b) behind `Bot.TakeoffJumpRead` 0 + Q-116), claims A 9c63691
   (A-160 Config comment), B 6740979 (R-184 OldBall pins), my live a7ecf41 (A-160). Clone was detached with stale main 920b6e0 again;
   `checkout -B main origin/main` worked.

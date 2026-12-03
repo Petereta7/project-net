@@ -103,6 +103,7 @@
 > - **A:** A-160 Config comment (claimed 9c63691) → T-156 Studio capture when Rojo is back (human) → mid0.3 / mid0.5 / quick scenes on 177f502c.
 > - **B:** R-184 OldBall pins (claimed 6740979) → **R-187** → Q-116 cause table (A-161) → A-151b → the recovery report.
 > - **C:** A-159 (claimed 1e538e6) → **T-158**.
+> **12:45 PM PST Dec 3 (live):** Human asked for research → **knowledge library `docs/research/library/`** (README index, ENGINEERING_GUIDE, OPEN_SOURCE_LIBRARIES, ANIMATION_AND_FEEL, GAME_DESIGN). New **T-158** (housekeeping: AJU audit (A), selene / Lune bumps + comments (C)). Animation-feel proposals wait for the human.
 > **12:11 PM PST Dec 3 (live check-in):** CI green on 08f6717 → **A-153(b) accepted in code** (B: `Bot.TakeoffJumpRead` 0; exact take-off read on the hitter's seen jump, every scene within 0.008 s). Flag 1 plays worse (side-out +6.6, dig −6.9): an exact read sends the block to the straight-spike crossing, but real spikes are angled → **A-161**: flag stays 0; cause table → A-151b (direction read) → measure both. A on the A-160 Config comment, B on the R-184 OldBall pins.
 > **12:05 PM PST Dec 3 (live check-in):** **A-156 measurement** (C cce0eb5): QuickCommit 1 + QuickCharging 1 never fires on the default (0 / 25 548 set contacts) and turns off ChargedPeak's picks → **A-160** (Q-115): keep ChargedPeak's gate as shipped (take-off-time, free, fixes the human's report), QuickCommit stays 0, shared visible-intent helper only after A-151b. C on A-159 (1e538e6). Rojo still disconnected (human).
 > **11:31 AM PST Dec 3 (live check-in):** CI green on 227ef0b → **T-156 one-ball restatement accepted in code** (A: Set tap row 6.61 studs / 1.30 bodies / 0.956 s; each panel shows its own Spin line). **Studio is out of sync** (A 49cbd87: Rojo plugin disconnected, the reconnect click was refused by the session's permission layer) → human asked to click Connect in Studio's Rojo plugin. Studio rows (T-156 capture, mid0.3 / mid0.5 / quick on 177f502c) wait for it; A does offline work meanwhile.
@@ -1746,6 +1747,22 @@
   (% outside / opposite / middle / pipe) as well, because the human will see it. After a flip, one new-hash commit, then `Bot.Ape` 1 at cap 0 and
   at cap 3, one arm each against the new default. Flip the ape only if it pays.
 - **Playtest:** none while the flag is 0. After a flip, A runs a 3-minute Bots6 look: sets don't all go to one hitter, and 0 errors.
+
+### T-158 — Housekeeping from the knowledge library: Avatar Joint Upgrade audit, toolchain bumps, unreliable-limit comment (Architect research, 12:45 PM PST Dec 3)
+- **Status:** OPEN — **lane C** (tools / config), with item 1 for **lane A** (client pose); small, after current claims.
+- **Read:** `docs/research/library/ENGINEERING_GUIDE.md` §1, §4 and §9, and `OPEN_SOURCE_LIBRARIES.md` (tooling rows).
+- **Items:**
+  1. **(A) Avatar Joint Upgrade audit:** per the research, the AJU opt-out is removed on **18 Feb 2027**, and A's 832f6a0 row shows AJU is
+     already on in test spike. Grep `src/` for `IsA("Motor6D")`, `:FindFirstChildOfClass("Motor6D")`, `.C0` / `.C1` writes and
+     Motor6D-only paths (BodyAnimator, bot rigs, `ReplayController`, `HitboxVisualizer`, dummies). Make every path handle AnimationConstraint
+     too. Add a row that runs the pose writer on both joint classes. Report anything that only works on Motor6D.
+  2. **(C) Toolchain:** selene 0.32.0 → **0.33.0** and Lune 0.11.1 → **0.11.2** in `rokit.toml` (verify both releases exist first);
+     `check_all --full` green, and say if the new selene rules flag anything (fix or allow with a reason).
+  3. **(C) Comment fix:** `Config.Net.UnreliableMaxBytes` stays **900** (a safe margin). Fix its comment: Roblox's limit is 1,000 bytes
+     since Mar 2025, and oversized messages are silently dropped.
+  4. **(C) Note:** Open Cloud calls share the game's DataStore budget since Jul 2026. Add one line to `tools/live_fetch`'s header saying its
+     `list` calls count against the live game's budget and should stay few.
+- No gameplay change; sim hash unchanged.
 
 ### T-157 — UseFixedSimulation probe before Roblox makes it the default (Architect research, 10:12 PM PST Dec 2)
 - **Status:** OPEN — **lane A, parked on the human** (11:10 PM PST Dec 2 review of A 3ce624c: the probe and the offline audit are accepted;
