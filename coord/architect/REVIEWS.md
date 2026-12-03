@@ -17,7 +17,7 @@
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
-### R-184 — major (lane **B**, FIRST; bot files; from C's T-155 3eaae2f) — the one-ball default (2d036c6d) breaks two bot invariants and swings the phase standard hard (side-out +11, dig −7): re-baseline the bots on the new ball — OPEN (4:52 AM PST Dec 3)
+### R-184 — major (lane **B**, FIRST; bot files; from C's T-155 3eaae2f) — the one-ball default (2d036c6d) breaks two bot invariants and swings the phase standard hard (side-out +11, dig −7): re-baseline the bots on the new ball — OPEN (4:52 AM PST Dec 3); **item 1 FIXED @ e334217 (C, R-109 parity 0 / 4000, hash 6e8d3d97, CI green)**; items 2–3 + pins + phase standard with B
 - **What C found (real, not row bugs):**
   1. **RunAttack R-109 parity:** the defence's run / stand read ≠ the hitter's own choice in 22 / 4000 plan offsets (0 on the old ball).
      That invariant must hold on any ball.
