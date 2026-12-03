@@ -902,8 +902,10 @@ end
 
 -- The hitter's attack plan at its own tc-grid offset `phase`. R-109 (Bot.RunKindVisible 1): the kind comes from
 -- BotBrain.attackKind (the canonical grid), and only the contact time within that kind follows the offset, so a hidden
--- offset never flips run / stand (it did in 52 of 150 hand-made sets). A kind with no plan at this offset (or no plan on
--- the canonical grid) falls back to the choice at the offset. RunKindVisible 0 = the choice at the offset (as before).
+-- offset never flips run / stand (it did in 52 of 150 hand-made sets). A kind with no plan at this offset is planned on
+-- the canonical grid from the offset's own step (R-184 item 1); still none (or no plan on the canonical grid) falls back
+-- to the choice at the offset.
+-- RunKindVisible 0 = the choice at the offset (as before).
 function BotBrain.planAttackChoice(
 	b: BotView,
 	traj: Trajectory.Trajectory,
@@ -931,6 +933,31 @@ function BotBrain.planAttackChoice(
 		)
 		if plan then
 			return plan
+		end
+		-- R-184 item 1: the kind's contacts can fit between two grid points at this offset (a full-spike run meets the
+		-- set only in a window narrower than ATTACK_STEP), so the offset grid steps over them while the canonical grid
+		-- hits one. Re-choosing at the offset then flipped run -> stand (22 / 4000 at TimeScale 1). The hitter keeps the
+		-- kind the defence sees and plans it on the canonical grid from this offset's own step: phase floored to a whole
+		-- step, so a hidden offset in [0, ATTACK_STEP) gets the canonical plan, and a caller whose phase is a start time
+		-- (apeChoice's window) never gets a contact before the step its window opens on.
+		local step = BotBrain.ATTACK_STEP
+		local onGrid = math.floor((phase or 0) / step + 1e-6) * step
+		if onGrid ~= (phase or 0) then
+			plan = BotBrain.planAttack(
+				b,
+				traj,
+				now,
+				untilT,
+				facing,
+				kind == "run",
+				false,
+				nil,
+				onGrid,
+				if full then true else nil
+			)
+			if plan then
+				return plan
+			end
 		end
 	end
 	return (chooseAttack(BotBrain.planAttack, b, traj, now, untilT, facing, phase))

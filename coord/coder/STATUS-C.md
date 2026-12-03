@@ -1731,3 +1731,65 @@
   - This is the calibration the Architect chose (Q2, the clip's 0.95 s). Whether the bots (B's re-baseline, finding 2) or the speed (the human's slider) should absorb it is the Architect's / human's call.
 - **Studio:** t155 captures owed (lane A).
 - **Next (C):** lane C queue (none named after T-155 in the 2:20 AM order); B owns the re-baseline (OldBall pins, R-109, ThreatRead timing).
+
+### R-184 item 1 — FIXED: the hitter's run / stand no longer flips at a hidden grid offset on the one ball (Coder C)
+- Checks: `lune run tools/check_all` **PASS: all 6 checks** (affected 99 of 245 specs; fingerprint eab984077d7d) after rebasing on b0b1641 (B's A-151 d81efdb + R-185 de76b83 in; hash re-run on that tree: still 6e8d3d97, 0 invariant fails, 0 rejects) | CI: see push | Studio: n/a (bot planner + offline rows; nothing new to look at in Studio).
+- **Scope (claim becb10c):** lane C was empty (R-180 / T-149 / T-151 done). R-184 is B's, but B is on A-151, which overlaps item 2
+  (ThreatRead timing). So C took **item 1 only**. Items 2 / 3, the other OldBall pins and the phase standard stay with B.
+- **Cause (not a timing constant; the 0.85 default happens to miss it):**
+  - With `Bot.RunFullSpike`, a running attack meets the set only after a full spike charge. On some sets its feasible contact
+    times form a window **narrower than `ATTACK_STEP` (1/30 s)**.
+  - The canonical grid (offset 0, `attackKind`) lands in that window → kind "run". Some hidden offsets step over it, so
+    `planAttack(running, offset)` returns nil.
+  - `planAttackChoice` then fell back to `chooseAttack` at the offset, which picked **stand**. The defence reads "run" (the visible
+    kind), so the read was wrong.
+  - Grid mismatches by `Ball.TimeScale`: 0.7: 0 · 0.8: 0 · **0.85 (default): 0** · **0.9: 40** · **1: 22** (C's 22 / 4000 was the row's
+    BallTime1 pin, TimeScale 1 on the new feel). On the old ball it was 0 at both 0.7 and 1, so the new feel moved those windows.
+- **Fix (`BotBrain.planAttackChoice`, the R-109 call site only):**
+  - If the visible kind has no plan at `phase`, the hitter plans **that kind on the canonical grid from the phase's own step**
+    (`phase` floored to a whole `ATTACK_STEP`).
+  - For a hidden offset in [0, 1/30) that is exactly the canonical plan (`attackKind`'s).
+  - Only if that is nil too does it fall back to the choice at the offset, as before. RunKindVisible 0 is unchanged.
+  - The defence path (`readContact` → `attackKind`) is untouched, so the VisibleStateGuard shifted-planner row still holds.
+  - **Why floored, not simply "return the canonical plan" (my first version):**
+    - `apeChoice` passes `phase` = ape-window start + offset, i.e. a start time many steps in, not just an offset.
+    - The canonical plan can sit before that window. `check_all` caught it: Ape.spec A-148's old-window mutation aped 1 of 20
+      live-style passes.
+    - The floored scan never returns a contact before the step the caller starts on.
+- **Rows (`tests/RunAttack.spec`):**
+  - The R-109 grid row is **off both pins** (OldBall and BallTime1). It runs on the one ball at 0.85 and repeats the parity at 0.9 and 1:
+    0 mismatches and 0 offset-varying sets at each, 4000 plans each.
+  - **Restated with reasons:**
+    - Both-kinds bound: ≥ 500 standing. The one ball runs more: 3232 / 4000 at 0.85; the old bound was ≥ 1000 each.
+    - RunKindVisible-0 control: at 0.85, 26 varying sets / 836 mismatches, bound ≥ 20 / ≥ 400. The old ≥ 60 / ≥ 400 bound is kept at
+      TimeScale 1 (90 / 800).
+  - **New cause row**, "R-184 item 1: a run kind the offset grid steps over keeps running":
+    - The scene is TimeScale 1, set 4 off the net at z −8, hitter (−8, −5.6), all 16 offsets.
+    - At every offset the hitter runs: the offset's own run plan where there is one, else the canonical plan (same tc / jumpAt).
+    - It asserts that ≥ 2 offsets really are skipped, so the scene can't silently lose its gap.
+  - **New start-step row**, "R-184 item 1: a start-time phase never plans a contact before its start step":
+    - The scene is the one ball at 0.85, set 2 off the net at z −20, hitter (−16, −14). Its canonical run contacts at ~1.0 s, and
+      from ~36 steps on no run is left.
+    - Phases of 30–40 steps (+ 0 / 5 / 10 / 15 sixteenths): the contact is never before the start step.
+    - It asserts ≥ 10 phases really reach the fallback with the canonical run before the start.
+  - **Mutations:**
+    - (a) Pre-fix fallback: the grid row goes red (0.9: 40 / 4000) and the cause row goes red (offset 2 / 16 stands).
+    - (b) Fallback from offset 0 (my first version): the start-step row goes red (phase 35 + 15/16: contact 1.0 before 1.367).
+  - Ape.spec 16 / 16 green.
+- **Sim (default, plain `sim_sweep --matches 60 --seed0 8500 --length set`):** 0 invariant fails, 0 rejected touches.
+  - **New default hash `6e8d3d97`** (was 2d036c6d, the T-155 default): the fallback fires in real matches. The same hash came back
+    on the final code (the start-step change only matters for `apeChoice`, and `Bot.Ape` is 0 by default).
+  - Footprint vs 2d036c6d (same seeds):
+
+    | metric | 2d036c6d | R-184 item 1 |
+    |---|---|---|
+    | side-out | 72.4 % | 72.6 % |
+    | dig | 45.8 % | 45.6 % |
+    | kill | 45.5 % | 45.5 % |
+    | running attacks | 86.1 % | 86.3 % |
+    | rallies | 2874 | 2864 |
+    | touches / rally | 8.00 | 8.00 |
+
+  - Noise-level. B's R-184 phase standard should compare against **6e8d3d97** (or re-state both hashes if B lands first).
+- **Left for B (R-184):** item 2 (ThreatRead quick / mid0.3 timing on the new ball), item 3 (SetByTempo outside pin re-check), the other
+  OldBall pins (RunAttack A-077 item 1 / R-093 standing read are still pinned), and the phase standard.

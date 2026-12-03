@@ -17,9 +17,12 @@
 --     visible inputs only) at every hidden plan offset, and the read's kind is the same: 0 mismatches on 4000
 --     (set, offset) plans, both kinds and plan charges 0.5 / 1 present; RunKindVisible 0 is the control (the kind
 --     moves with the offset). Only the contact time follows the offset.
+--   * R-184 item 1: the same parity on the one ball (T-155) at TimeScale 0.85 / 0.9 / 1; a run kind whose contacts fit
+--     between two offset-grid points keeps running on its canonical plan.
 
 local BotBrain = require("../src/shared/BotBrain")
 local BotDriver = require("../src/shared/BotDriver")
+local BotLimits = require("../src/shared/BotLimits")
 local BotTeam = require("../src/shared/BotTeam")
 local Config = require("../src/shared/Config")
 local JumpMath = require("../src/shared/JumpMath")
@@ -95,7 +98,6 @@ return function(test)
 		"A-077 item 1: default choice never takes a weaker spike; RunRetryFull rescues runs with a full spike",
 		"R-093: a running plan that loses the hitter's spike-quality gate is read standing",
 		"R-093: planQuality at a plan's own contact = that plan's attackQuality (the planner's pick, both kinds)",
-		"R-109: the read's run / stand = the hitter's at every plan offset (16 offsets, plan charge 0.5 / 1)",
 	})
 	-- T-155: bot scenes / seeds found on the pre-T-155 ball, kept on it until B re-finds them (tests/OldBall)
 	test = require("./OldBall")(test, {
@@ -104,10 +106,6 @@ return function(test)
 			1,
 		},
 		{ "R-093: a running plan that loses the hitter's spike-quality gate is read standing", 1 },
-		{
-			"R-109: the read's run / stand = the hitter's at every plan offset (16 offsets, plan charge 0.5 / 1)",
-			1,
-		},
 	})
 	test(
 		"carry: held keeps the speed; released stops in 0.17-0.20 s after ~2.4 studs, linear, no reverse",
@@ -738,10 +736,29 @@ return function(test)
 		return n, mis, ran, varies, byCharge
 	end
 
+	-- R-184 item 1: on the one ball (T-155) at the default scale and at the two scales where a full-spike run's contact
+	-- window fits between two offset-grid points (TimeScale 0.9: 40, 1: 22 mismatches before the fix).
+	local function gridRow(): (number, number, number, number, { [number]: { n: number, mis: number } })
+		local n, mis, ran, varies, byCharge = kindGrid()
+		for _, scale in { 0.9, 1 } do
+			Tune.withOverrides({ ["Ball.TimeScale"] = scale }, function()
+				local ns, miss, _, variess = kindGrid()
+				expect.equal(ns, 4000, `TimeScale {scale}: every (set, offset) has a plan`)
+				expect.equal(miss, 0, `TimeScale {scale}: kind mismatches {miss} / {ns}`)
+				expect.equal(
+					variess,
+					0,
+					`TimeScale {scale}: the hitter's kind never moves with its hidden offset`
+				)
+			end)
+		end
+		return n, mis, ran, varies, byCharge
+	end
+
 	test(
 		"R-109: the read's run / stand = the hitter's at every plan offset (16 offsets, plan charge 0.5 / 1)",
 		function()
-			local n, mis, ran, varies, byCharge = kindGrid()
+			local n, mis, ran, varies, byCharge = gridRow()
 			expect.equal(n, 4000, "every (set, offset) has a plan")
 			expect.equal(mis, 0, `kind mismatches {mis} / {n}`)
 			for _, charge in { 0.5, 1 } do
@@ -750,17 +767,119 @@ return function(test)
 				expect.equal(row.mis, 0, `charge {charge}: mismatches`)
 			end
 			expect.equal(varies, 0, "the hitter's kind never moves with its hidden offset")
-			expect.truthy(ran >= 1000 and ran <= n - 1000, `both kinds in the grid: {ran} running of {n}`)
+			-- both kinds present (R-184 item 1: the one ball runs more, 3232 of 4000 at 0.85; the old ball ran 1000-3000)
+			expect.truthy(ran >= 1000 and ran <= n - 500, `both kinds in the grid: {ran} running of {n}`)
 			-- the same grid with RunKindVisible 0 (the kind at the hidden offset, R-093's read): the row's control
 			withTune("Bot.RunKindVisible", 0, function()
 				local n0, mis0, _, varies0 = kindGrid()
 				expect.equal(n0, n)
-				expect.truthy(varies0 >= 60, `RunKindVisible 0: kind moves with the offset in {varies0} sets`)
+				-- R-184 item 1: the one ball at 0.85 moves fewer kinds with the offset (26 sets, 836 mismatches); the old
+				-- bound holds at TimeScale 1, where this row used to be pinned (90 sets, 800 mismatches)
+				expect.truthy(varies0 >= 20, `RunKindVisible 0: kind moves with the offset in {varies0} sets`)
 				expect.truthy(mis0 >= 400, `RunKindVisible 0: kind mismatches {mis0} / {n0}`)
+				Tune.withOverrides({ ["Ball.TimeScale"] = 1 }, function()
+					local _, mis1, _, varies1 = kindGrid()
+					expect.truthy(
+						varies1 >= 60,
+						`TimeScale 1, RunKindVisible 0: kind moves in {varies1} sets`
+					)
+					expect.truthy(mis1 >= 400, `TimeScale 1, RunKindVisible 0: kind mismatches {mis1}`)
+				end)
 			end)
 		end,
 		{ slow = true }
 	)
+
+	-- R-184 item 1: the cause row. At TimeScale 1 on the one ball, the outside set 4 studs off the net at z -8 with the
+	-- hitter at (-8, -5.6) is a running attack on the canonical grid, but the full-spike run's contacts fit between two
+	-- grid points at offset 2 / 16: the running scan at that offset finds nothing. The hitter keeps the visible kind and
+	-- takes the canonical running plan (before: the choice at the offset, a standing plan, so the read was wrong).
+	test("R-184 item 1: a run kind the offset grid steps over keeps running (the canonical plan)", function()
+		Tune.withOverrides({ ["Ball.TimeScale"] = 1 }, function()
+			local traj = setTo(4, -8)
+			local b = hitter(Vector3.new(-8, STAND, -8 * 0.7), 100)
+			local kind, full, canon = BotBrain.attackKind(b, traj, 0, 3, FACING)
+			expect.equal(kind, "run", "the canonical grid runs")
+			local skipped = 0
+			for k = 0, 15 do
+				local offset = k / 16 * BotBrain.ATTACK_STEP
+				local own = BotBrain.planAttack(
+					b,
+					traj,
+					0,
+					3,
+					FACING,
+					true,
+					false,
+					nil,
+					offset,
+					if full then true else nil
+				)
+				local plan = BotBrain.planAttackChoice(b, traj, 0, 3, FACING, offset) :: BotBrain.AttackPlan
+				expect.truthy(plan.running, `offset {k} / 16: the hitter runs`)
+				if own then
+					expect.equal(plan.tc, own.tc, `offset {k} / 16: the run at the offset`)
+				else
+					skipped += 1
+					expect.equal(
+						plan.tc,
+						(canon :: BotBrain.AttackPlan).tc,
+						`offset {k} / 16: the canonical run`
+					)
+					expect.equal(
+						plan.jumpAt,
+						(canon :: BotBrain.AttackPlan).jumpAt,
+						`offset {k} / 16: same take-off`
+					)
+				end
+			end
+			-- the scene still has the gap (else the row tests nothing): offsets 2, 3 and 10-15 at the time of writing
+			expect.truthy(skipped >= 2, `offsets the running grid steps over: {skipped}`)
+		end)
+	end)
+
+	-- R-184 item 1: a phase that is a start time (whole steps + the offset; apeChoice passes its ape window this way)
+	-- never gets a contact before the step it starts on. On the one ball the set 2 off the net at z -20 with the hitter
+	-- at (-16, -14) runs on the canonical grid (contact ~1.0 s), and from ~36 steps on no run is left: the fallback scans
+	-- the canonical grid from the phase's own step, never from offset 0 (that would hand back the 1.0 s contact).
+	test("R-184 item 1: a start-time phase never plans a contact before its start step", function()
+		local traj = setTo(2, -20)
+		local b = hitter(Vector3.new(-16, STAND, -20 * 0.7), 100)
+		local kind, full, canon = BotBrain.attackKind(b, traj, 0, 3, FACING)
+		expect.equal(kind, "run", "the canonical grid runs")
+		local gridStart = BotLimits.reaction() + 0.2 -- scanAttack's first contact at now 0, phase 0
+		local late = 0
+		for j = 30, 40 do
+			for k = 0, 15, 5 do
+				local phase = (j + k / 16) * BotBrain.ATTACK_STEP
+				local start = gridStart + j * BotBrain.ATTACK_STEP
+				local own = BotBrain.planAttack(
+					b,
+					traj,
+					0,
+					3,
+					FACING,
+					true,
+					false,
+					nil,
+					phase,
+					if full then true else nil
+				)
+				if own == nil and (canon :: BotBrain.AttackPlan).tc < start then
+					late += 1
+				end
+				local plan = BotBrain.planAttackChoice(b, traj, 0, 3, FACING, phase)
+				if plan then
+					expect.truthy(
+						plan.tc >= start - 1e-6,
+						`phase {j} + {k} / 16 steps: contact {plan.tc} before its start step {start}`
+					)
+				end
+			end
+		end
+		-- the scene still reaches the fallback with the canonical run before the start (else the row tests nothing)
+		expect.truthy(late >= 10, `phases past the last run: {late}`)
+	end)
 
 	test(
 		"R-109: the hitter plans attackKind's kind at its own offset (only the contact time follows the offset)",
