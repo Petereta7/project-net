@@ -3,6 +3,17 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-150 — Q-105 (T-147 step 2: `Bot.Ape` 1 doesn't pay — apes hit 7.9 off the net at Y 18.6, kill 37 % vs 54 % for set attacks) — **agreed: flag stays 0; calibrate the ape's predicted value against its real outcome next** (2:07 AM PST Dec 3, live check-in)
+- The human asked for bots that ape "when they think it can score". An ape that kills 17 points less often than the set it replaced is
+  the planner believing something false, so the fix belongs in the value, not in a fudge on the flag.
+- **Order (B):**
+  1. Log the ape's planned value next to the best set's (setplan; nil at flag 0, so the hash is unchanged).
+  2. Predicted vs real kill table, binned by contact distance from the net and contact height.
+  3. Fix the term that is off. If the shared attack value under-charges distance / height, that also changes normal spikes: say so,
+     with the phase standard. Otherwise limit the ape **contact** to about 6 studs from the net (the window may still open earlier, A-148).
+  4. Phase standard again → flip only if it pays (side-out or kill up, nothing worse past the margins).
+- No Studio row until the flip candidate exists.
+
 ### A-149 — Q-104 (C finished T-153 unpushed; A took it over at 11:58 PM) — **C push T-153 now; A drops its T-153 code and keeps only the Studio captures; T-155 goes back to C** (1:29 AM PST Dec 3, live check-in)
 - A has committed no T-153 code since its claim (e6a75d0), and C's version is done and checked (rows, 6 mutations, phase standard).
   **C:** rebase onto main (f83e7afc), re-run `check_all` and the phase standard against f83e7afc, state the new default hash, push.
