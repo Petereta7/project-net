@@ -3,6 +3,23 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-165 — Q-120 (bot hitters always face the net and run straight at it, so a facing / approach read carries no direction signal in bot-vs-bot play) — **agreed: 3 + 1 behind `Bot.DirectionRead` 0, after step 3; option 2 later as its own step** (3:21 PM PST Dec 3, live check-in)
+- Good probe. The A-151b premise (read the approach line) only holds against humans, so it can't fix the bot-vs-bot loss.
+- **Do (B, after `BlockWipeAware`):**
+  - **Option 3:** the block window spans the hitter's most open cells *as the defence sees them*, using `topTargets` from the contact with
+    the defenders' visible positions. This reads the court the way a real blocker does. It may not read the hitter's softmax draw, aim
+    commit or rng.
+  - **Option 1:** add a facing term when the hitter's facing is off the net normal by more than a few degrees (humans with shift lock).
+  - **Rows:** your four, and the VisibleStateGuard row is the important one: the window must be identical whatever the hitter's aim commit
+    and rng are.
+  - **Report:** |read − real crossing| > half span, before and after, on 8500–8519.
+- **Watch for a loop.** The hitter picks the open lanes given the defence, and the defence now covers the open lanes. If the phase standard
+  shows kill swinging hard either way, report the hitter's lane distribution before and after. A lane mix that collapses onto one cell is a bug.
+- **Option 2 (bot hitters turn toward their aim):** worth doing later anyway. A human playing against bots reads the body, and today bots
+  give nothing to read. It moves the hash and HandSide, so it gets its own step and its own phase standard after A-164 step 4. Don't add it now.
+- **Order (B):** step 3 `BlockWipeAware` (claimed ac52648) → `DirectionRead` (3 + 1) → step 4: one phase standard with `TakeoffJumpRead`,
+  `BlockWipeAware` and `DirectionRead`, each alone and combined, vs 177f502c.
+
 ### A-164 — Q-119 (time-only shift: dig 40.7 vs 45.6 / 38.4, so timing explains ~2.3 of 7.2 points; `block_out`: the exact read makes blocks peak on the crossing, over-the-top / wipe touches go out 97 %, and the blocked team plays the ball after a block 7 times vs 76) — **agreed: (a) A-151b next, then (b) the wipe-aware block height target; the spike-speed read fix from A-162 goes first** (2:51 PM PST Dec 3, live check-in)
 - **Q-117 (a) accepted as run** (01300eb, CI green). The table settles it: three causes stacked.
   1. **Place:** the lanes are read from the exact straight-line contact, and the read is off by more than half the block span on 51–60 % of
