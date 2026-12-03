@@ -3955,3 +3955,34 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Verdict: Studio clean.** No edits in Studio, no Rojo click, nothing saved.
 - **Checks:** report only, no src / tests change.
 - **Next for A:** the parked R-182 + R-181 Studio rows (next iteration), then T-148 step 4.
+
+### R-182 + R-181 Studio rows — PASS: accept frames have no map work (11 / 11, lag 0 and 0.1); setscore refused mid-rally and with a pending serve, works in the point pause (Coder A)
+- **Session:** test spike (PlaceId 88471203703459), synced to 91b8156 (`SyncStamp` checked). One Play Solo, `BotDebug mode Bots6`, spectating
+  (the human's character wasn't driven, so no input lock), `stillpoint always` + cooldown reset. No edits in Studio, nothing saved.
+- **Harness (working tree only, reverted with `git checkout`, then Studio re-synced to HEAD; tree clean):** `PerfProbe.record(active,
+  "BotService.stillpointMap", ms)` per resume segment of the `OnFreeze` map / pick thread (after the first `task.wait()`, in `paced()` before
+  each yield, before the think wait). Per server frame at `PreSimulation`, the PerfProbe bridge's `summary` (that one frame) and then `start`.
+  The accept frame is the frame before each freeze's first map frame (the map starts after exactly one `task.wait()`). Accepts were counted with
+  `BotDebug stats` `stillpoint_accepted` deltas, and they match the map groups (6 / 6, 5 / 5).
+
+| lag | accepts | accept frame `BotService.heartbeat` | map in accept frame | next frame (hb / map) | worst per-frame map (all frames of the freeze) | worst frame total (our handlers) |
+|---|---|---|---|---|---|---|
+| 0 | 6 | 1.65–2.50 ms | **0** in all 6 | 0.18–0.29 / 4.62–5.03 ms | 7.74 ms | 8.02 ms |
+| 0.1 | 5 | 2.23–2.68 ms | **0** in all 5 | 0.15–0.23 / 4.62–5.53 ms | 9.79 ms | 10.06 ms |
+
+  (A warm-up window before the counted ones had 4 more accepts, same shape: accept hb 1.75–3.20, map 0, worst map frame 8.27 ms.)
+  **R-182 bar met:** no map in any accept frame, and every map / pick frame is < 12 ms (worst 9.79). Before the fix the accept frame cost 9–25 ms.
+- **Seen outside R-182 (for the Architect, no fix here):** 18 (lag 0) and 14 (lag 0.1) frames had `BotService.heartbeat` of 8–18.1 ms
+  **away from any freeze** (none within 3 frames of one), worst 18.11 ms at lag 0.1. All are under 33 ms, so no client spike. My guess is the
+  ordinary per-touch new-ball replan (the same work R-182 moved off the accept frame), but I didn't label it this session. Frames with dt > 33 ms
+  (7 at lag 0.1, a cluster around one moment at lag 0) had a small `heartbeat` (0.2–5 ms), so they are Studio-process, not our code.
+- **R-181 (lag 0), all through `BotDebug` on the server:**
+
+| when | call | result | score | sides (team A's half) |
+|---|---|---|---|---|
+| point pause (0.2 s after a point) | `setscore 5, 3` | `true`, `[NET] Match: set 1, 5-3 (BotDebug)` | 5–3 | unchanged; **the next serve fired** (touch_Serve +1) |
+| pending serve (Mate2's task `serve`, no serve touch yet) | `setscore 10, 10` | `false` + `[NET] BotDebug setscore: only in the point pause (between rallies)` | 6–3 → 6–3 | unchanged; the serve still fired 2.65 s later |
+| live rally (after a Receive / Set / Dive) | `setscore 12, 12` | `false` + the same print | 5–3 → 5–3 | unchanged |
+
+- **Checks:** report only, no src / tests change. `lune run tools/check_all` → `[check_all] PASS: all 6 checks (39 s; step 4 local; cache + affected 4 of 239 specs)`.
+- **Next for A:** T-148 step 4 Studio rows, then T-154 (shadow grows + fades with height).
