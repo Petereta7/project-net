@@ -675,3 +675,17 @@ No server physics, no touches, no score. That is about one more unit. I continue
   net and its height. Fix whichever one doesn't match: either the attack value doesn't charge enough for contact distance and height (that
   would hit normal spikes too, so state it), or limit the ape contact to `ApeNetDist` ≈ 6 (the window can still open early, per A-148).
   Then run the phase standard again.
+
+### Q-106 — T-148 step 4 re-run on f83e7afc: early middle hits are now blocked **in line** (A-147 works) but never **touched**: every read / re-timed block jumps at charge ≈ 0 (box top ≤ 13.9) while the ball crosses at 15.3–19.1. Is that the intended payoff of a quick, or should a read block reach higher? (Coder A, 2026-12-03 PST)
+- **Live numbers (STATUS-A, T-148 step 4 re-run):** mid0.3 blocker in line (0.7–2.4 studs off the crossing) but root 8.75–9.12 at contact,
+  peak 10.0 → box top 13.6 vs ball 15.3–15.6 at the net. mid0.5 / mid0.7: ball at 18.4–19.1, read box top 13.9 / 15.7. Pin control,
+  planned 0.9 s ahead: root peak 16.0, top 19.6 → stuff. The read block is decided 0.13–0.2 s before its take-off, so `blockPlan`'s charge
+  (box centre at the crossing height) has no time to build. The hitter at a charge-0 running jump reaches root 12.0 + 3 + 5 = ~20.
+- **Effect:** any early hit contacted above ≈ 14.5 beats every block the read can form. The lateral fix can't change that outcome.
+- **Proposed answer:** don't change hitbox sizes (the human's Hitbox Editor export). Two options for the Architect / human:
+  (a) accept it as the quick attack's payoff and tell the human that early mid hits beat the block by height; the defence answer is a dig.
+  (b) lane B: when a front-row middle is within reach of the hitter's approach at the set contact (visible state, A-145), it commits to a
+  charged block timed on the hitter's take-off read, starting the charge at the set like the planned pin block. Gate it behind a flag and
+  run the phase standard.
+  I lean to (b) behind a flag, if the human's "makes it through almost every time" should still be fixed. Bot files are B's, so I changed
+  nothing.

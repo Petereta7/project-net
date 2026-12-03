@@ -4242,3 +4242,41 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Checks:** my T-153 build passed `lune run tools/check_all` (all 6, 2576 tests, fingerprint 3e91e28f372f) on f83e7afc. This commit has
   no src or tests change.
 - **Next for A:** the mid0.3 / mid0.5 T-148 step 4 re-run on f83e7afc (A-147 / A-149), then T-147 step 2's live ape count once B lands it.
+
+### T-148 step 4 re-run on f83e7afc — mid0.3 now in line (A-147 works: 0.7–2.4 studs off the crossing, was 16.6), mid0.5 still 13 off (nobody reachable, as B's trace said); but no mid hit is ever touched: read blocks take off at charge ≈ 0 (root peak 10.0–10.3, box top ≈ 13.6–13.9) while the ball crosses at 15.3–19.1 → Q-106 (Coder A)
+- **Session:** test spike (PlaceId 88471203703459), `SyncStamp` = `704d632b…-20261203T095712Z` (HEAD = f83e7afc code; A's T-153 stash
+  not in Studio: `receiveApex` absent from Shared.TouchMath). One Play Solo, human spectating (`mode Bots6` with spectate; his character not
+  used → no input lock), Stillpoint never, autoserve off, lag 0. Same Studio-only scene script as cbf6fe0 (Server VM, nothing committed or
+  saved): A bots passive; Mate1 at (−4, 3, 10) facing −Z; a debug Receive-feel pass into its set box (solved in the VM: arrives
+  (−4, 5.0, 10) after 1.3 s); `BotDebug touch Mate1 Set` → **the same accepted legacy set as cbf6fe0** (→ (−4, 14.4, −26.6), apex 20.27,
+  1.571 s; rebuilt in the VM: apex 20.26). Hitter placed under the set point at F, `jump` running charge 0 0.37 s before, `touch Spike`
+  at F (aim (40, 0, 12)). Spike crossings from the logged contact + landing rebuilt with Spike feel (g 56.84, k 0.455).
+- **New this time:** B's start positions drift between scenes (rally-over wandering), and that changes the answer (first mid0.5 run on a
+  drifted B: Bot2 + Bot3 double block in line, 1.1–1.8 off). So the table below places B on its rotation spots before each scene: front row
+  Bot2 (4, −18) / Bot3 middle (3, 0) / Bot4 (4, 18), back Bot1 (40, −14) / Bot5 (40, 14) / Bot6 (26, 0), the cbf6fe0 layout. Times from the set.
+
+| scene | hitter contact (s, y, z) | ball at the net (y, z) | B block task (who, t) | B take-off | B root at contact (y, z) | box top (peak) | lateral off | result |
+|---|---|---|---|---|---|---|---|---|
+| mid0.3 | 0.471, 16.35, −1.5 | 15.3–15.6, −0.3..0.2 | Bot2 0.167 → **Bot3 re-assigned 0.196** (Bot2 never jumps) | 0.309 | 8.75, −0.93 | 12.4 (13.6) | **0.7–1.1** | through, B digs |
+| mid0.3 rpt | same | same | Bot2 0.048 → **Bot3 0.132** | 0.265 | 9.12, −2.24 | 12.7 (13.6) | **2.0–2.4** | through, B digs |
+| mid0.5 | 0.785, 19.77, −8.9 | 18.4–18.8, −7.0..−6.3 | Bot2 0.053 (kept; Bot3 at (3, 0) never assigned) | 0.500 | 10.05, −20.26 | 13.6 (13.9) | **13.3** | through, B digs |
+| mid0.5 rpt | same | same | Bot2 0.033 (kept) | 0.510 | 10.04, −19.36 | 13.6 (13.9) | **12.4** | through, B digs |
+| mid0.7 | 1.100, 19.97, −16.1 | 18.7–19.1, −13.6..−12.6 | Bot2 0.036 | 0.783 | 11.86, −20.76 | 15.5 (15.7) | 7.2–8.2 | through, B digs |
+| pin control | 1.571, 14.41, −26.6 | 14.1–14.2, −23.1..−21.8 | Bot2 0.038 | 0.917 | 14.06, −23.96 | 17.7 (**19.6**, root 16.0) | in line | **Block by Bot2** (stuff, lands A) |
+
+  (box top = root + `Block.BoxUp` 0.2 + `Height`/2 3.4; "lateral off" = |blocker z − ball z| at x 0 and x 1.5, the box half-width is
+  2.9 + 0.19 growth.)
+- **vs cbf6fe0 (6adb6e05):** mid0.3 **16.6 → 0.7–2.4 studs off**: the set-destination blocker is dropped and the middle in front of the hitter
+  is assigned on the read, in the air at the contact. A-147's lateral fix works live. mid0.5 **17.4 → 12.4–13.3**: unchanged in kind. Bot3
+  stands 6.3–7.0 off the crossing with ≈ 0.35 s from the hitter's take-off, so nobody can cover it. B's trace said the same ("mid0.5 Medium
+  unreachable"). Bot2 still jumps its re-time 13 studs away. The rule keeps it, though it can't join. That's harmless here, but it is a
+  wasted jump.
+- **Why no mid hit is ever touched (new evidence, → Q-106):** the read / re-timed blocks jump at charge ≈ 0. Root peak 10.0–10.3 gives a
+  box top of 13.6–13.9. The pin block, planned 0.9 s ahead, peaks at root 16.0 (top 19.6). An early middle contact sits 16.3–20.0 high.
+  The hitter's root is 12.0 at a charge-0 running jump, and the sphere reaches root + 3 + 5. So the ball crosses 1.4–5.2 studs over the
+  best read block. On mid0.3 the blocker is in line but 2–3 studs short. This is the height limit B noted for mid0.7 in A-147, and it
+  holds at 0.3 and 0.5 too. It looks like the rest of the human's "hit early from the middle, makes it through almost every time".
+- **Console:** 0 errors / warnings in the session tail (only `[NET]` touch / catch-up lines; one `Bot Bot6 Receive contested` info line).
+  Play stopped, nothing saved, no Studio edits. No captures this time: the cbf6fe0 pair shows the same camera, and the numbers are the evidence.
+- **Checks:** report only (STATUS-A + QUESTIONS), no src / tests change; `lune run tools/check_all` PASS: all 6 (fingerprint 472df567ef7e; re-run after the rebase onto B's cb6ebb5: PASS, affected 4 / 242 specs, fingerprint ce948d65927e).
+- **Next for A:** T-147 step 2's live ape count once B lands it; T-153 / T-155 captures re-taken if C's numbers differ.
