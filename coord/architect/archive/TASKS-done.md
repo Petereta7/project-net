@@ -3279,3 +3279,48 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   them, so the next session with friends tells us client vs server vs network. No per-frame network traffic added.
 - **Acceptance:** part 1 report + any fixes with rows (PerfProbe pure tally rows + a mutation; Studio-only wiring row like the other debug bridges);
   part 2 rows (payload validation, rate limit, once a minute) + the log line visible in a match_record run; CI green.
+
+### T-154 — The ball's floor shadow grows and fades as the ball rises (human reference clip 10:08 PM PST Dec 2)
+- **Status:** **ACCEPTED 3:45 AM PST Dec 3** (code A 87ae194, accepted 10:46 PM Dec 2; Studio captures A a9dcd7e: 2.25 / 3.96 / 8.30 / 10.57 studs at 0 / 5.7 / 20.2 / 27.7 studs up, transparency 0.35 → 0.77, = `BallSim.shadow` at Diameter 1.875, rechecked by hand). Was: OPEN — **lane A** (client visual, small; after the parked Studio rows).
+- **Seen in the clip:** under a high ball there is a **large, faint** circle on the floor; as the ball comes down it shrinks to a **small, dark** spot
+  at contact — an at-a-glance height / timing cue. Ours does the opposite size-wise (`Ball.ShadowScaleLow` 1.2 → `ShadowScaleHigh` 0.6: it shrinks
+  as the ball rises).
+- **Do:** make the shadow grow with height: `ShadowScaleHigh` ≈ 6 (diameter ≈ 11 studs at ShadowFadeHeight and above), keep the fade (low 0.35 →
+  high 0.8 transparency); add both to TuneList so the owner can tweak them live in the Ball Physics editor's Advanced list. Own look (plain disc),
+  nothing copied. Rows: `BallSim.shadow` monotone (bigger + fainter with height) + mutation; Studio capture at contact / mid / apex for the human.
+
+### T-153 — A light receive goes lower as well as shorter: receive power sets height and distance (human 10:03 PM PST Dec 2)
+- **Status:** **ACCEPTED 3:13 AM Dec 3** (C 6e5d5e1, CI green, hash be2d6d5b; A's t153 captures). Was: OPEN — lane C. TouchMath receive builder + Config; B re-checks bots after.
+- **Fits the research brief** (`docs/research/BALL_PHYSICS.md` §7): with no drag, apex and distance × lerp(0.4, 1, charge) equal one launch angle with speed × √(lerp(0.4, 1, charge)), so T-155 can later re-express this as "speed from charge" without changing your rows' shape.
+- **Human:** "when doing a light receive the ball still reaches the same parabolic height as if I was doing a full power receive — power dictates
+  distance and height."
+- **Today:** `Receive.ArcHeight` 16 (apex above the contact) is fixed; charge only scales distance (`DistanceAtZeroCharge` 0.4 → 1 at full).
+- **Do:** new `Receive.ArcAtZeroCharge` (TuneList, default **0.4**, same shape as the distance rule): apex above the contact =
+  `ArcHeight × lerp(ArcAtZeroCharge, 1, charge)`, with the stamina / zone power multipliers applied to the apex the same way they already apply to
+  distance (an exhausted receive is lower too). Full charge = today's pass exactly. Floor: the apex never goes below what clears the receiver's own
+  head (`Receive.MinApex`, Config, ~2 studs above contact) so a 0-charge pass is still a pass, not a ground ball. One builder change in
+  `TouchMath` (server + client predictor share it); the Ball Physics editor's Receive demo follows automatically (its Power bar = charge) and its
+  readout shows the apex.
+- **Rows:** charge 1 → path bit-identical to today (+ mutation); charge 0 / 0.5 apex = 0.4 / 0.7 × ArcHeight within 0.05, distance unchanged from
+  today's rule; exhausted multiplier lowers both; client prediction = server path; the editor's light vs full receive shows two different peaks.
+  Sim: new default hash stated; B re-runs the phase standard (bots pass with full charge mostly, so expect a small change) and reports.
+- **Studio (A):** a light and a full receive side by side in the editor (t153 captures for the human).
+- **Question for the human (Architect asks):** should a light **set** also be lower? Today set height comes from the tempo / look, not power.
+- **Reference clip (human, 10:08 PM):** a player passing straight up to himself at different powers: the lightest touches peak only a little
+  above the net / ~1.5 body heights over the contact, full power goes far above the screen top; continuous in between. ArcAtZeroCharge 0.4 ×
+  ArcHeight 16 = 6.4 studs matches the low end — keep 0.4 unless A's Studio comparison says otherwise. (Mechanic only — no assets from the clip.)
+
+### T-152 — Studio sanity check after the AutoRecovery mix-up (human 9:55 PM PST Dec 2)
+- **Status:** **ACCEPTED 10:10 PM PST Dec 2** (A 6fd198e checks 2–4 + 91b8156 check 1 on the reopened place: test spike 88471203703459, SyncStamp = HEAD code, nothing extra, clone clean). Was: OPEN — **lane A, FIRST** (≤ 10 min, before any other Studio row)
+- **What happened:** Studio reopened `AutoSaves\ProjectNET_AutoRecovery_1.rbxl` and Rojo synced into it before the human switched back to
+  ProjectNET.rbxl and reconnected Rojo. He wants to be sure nothing odd got in.
+- **Check and report in STATUS-A (one short table):**
+  1. The open place is **ProjectNET.rbxl**, PlaceId **88471203703459** (test spike) — not the AutoRecovery file (window title / `game.PlaceId`).
+  2. **Sync is current:** T-145's stamp check (`Shared.SyncStamp` = your clone's HEAD) passes; spot-check 3 recently changed modules
+     (BallPhysicsController, TuneService, HistoryStamp) match the repo byte-for-byte.
+  3. **Nothing extra in the place:** list instances under ReplicatedStorage / ServerScriptService / StarterPlayer / Workspace that Rojo does **not**
+     manage (compare against default.project.json's tree) — anything unexpected (duplicate scripts, leftovers from the recovery file) is reported,
+     not deleted.
+  4. **Repo side:** `git status` in your clone is clean apart from your own work (Rojo two-way sync is off, so Studio can't have written into
+     files — confirm the plugin's two-way toggle is off). Report any unexpected modified file instead of committing it.
+  5. If all good, say "Studio clean" in STATUS-A; the Architect tells the human. If anything is off, describe it and stop for the Architect.

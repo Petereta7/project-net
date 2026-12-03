@@ -64,6 +64,7 @@
 > **11:10 PM PST Dec 2 (scheduled review):** reviewed b3e4e90..3ce624c (A 3ce624c T-157 probe; STATUS-A + HUMAN only, no src / tests → CI still green on e0b0243). **T-157 parked on the human:** `Workspace.UseFixedSimulation` is **Not Scriptable** (docs), so only the Properties window can set it. New risk written into T-157: an open engine bug ignores `AnimationConstraint.Transform` writes in PreSimulation when fixed simulation is on, and that is BodyAnimator's exact pattern. A adds a joint-class row to its next Studio batch. AJU becomes mandatory Feb 18 2027; we already handle it. BodyAnimator spot-check clean. No new R. Order unchanged: **A** owed Studio rows → T-153 / T-155 captures when they land; **B** T-147 step 1 → A-147; **C** T-153 → T-155.
 > **2:20 AM PST Dec 3 (scheduled review):** reviewed 3a47f51..189535b (agrees with the 2:07 live check-in; B cb6ebb5 tests / tools only, CI still running at review time; A 51d71ff, A 969d7cc T-148 step 4 re-run + Q-106, claims). ApeTable read: ape / set / other classes, the own-Block possession reset and the KillTable outcome rule are right. **A-150 addendum:** the 37 vs 54 % table is selection-biased, so step 2 is a calibration table for apes **and** set attacks; a shared attack-value fix gets its own flag; step 4 compares against the post-T-153 default. No new R; ActionController spot-check (receive fire path) clean. **C (T-153 push):** if `check_all --full` hits MatchLog T-094 miss / AimCommit / Crn isolation / BlockGlide A-077 item 2, use A's four fixes in STATUS-A (51d71ff) — the BlockGlide one is a real row bug (clear `side[who]` after each Block touch), not a seed move; your phase-0 hash should equal A's be2d6d5b if the rule matches to the bit. **Q-106** (read blocks jump at charge ≈ 0 under early middle hits) left for the live check-in / the human (feel call: (a) the quick's payoff vs (b) a charged read block behind a flag).
 > **3:20 AM PST Dec 3 (live check-in):** **A-150 steps 1–2 in code** (B cbc3045, CI running; flag 0 IDENTICAL): the ape value is off in the **blocker term** (apes charged 1.65, touched 4 %; sets charged 2.6, touched 23.5 %), not distance / height; 0-blocker apes kill 56.5 % vs set 54.1 % → **A-152**: `Bot.ApeMaxBlockers` 0 for step 3, but **A-151 first**; compare against be2d6d5b. Shared blocker-cost calibration = later task.
+> **3:45 AM PST Dec 3 (scheduled review):** reviewed cbc3045..a9dcd7e (A a9dcd7e T-154 captures + claims; coord only). **CI green on cbc3045** (A-150 steps 1–2). **T-154 ACCEPTED** + archived with T-152 / T-153: live shadow = `BallSim.shadow` at every capture (rechecked: Diameter 1.875 × lerp(1.2, 6, h / 30), transparency 0.35 → 0.8). A's note (the landing marker hides most of the shadow under a low ball) → asked the human in HUMAN.md; **no change until he answers**. TouchService spot-check (A / I / L) clean; R-058 stays deferred. Order unchanged: **A** T-155 captures / A-151 mid re-run when they land; **B** A-151 (claimed dcd3328) → A-150 step 3 with `Bot.ApeMaxBlockers` 0; **C** T-155 against be2d6d5b.
 > **3:13 AM PST Dec 3 (live check-in):** CI green on 6e5d5e1 → **T-153 ACCEPTED** (C: receive apex = ArcHeight × lerp(0.4, 1, charge) × power, ≥ MinApex 2; charge 1 bit-identical; new default hash **be2d6d5b** = A's independent build, so A's t153 captures stand (light 6.4 vs full 16.0, sent to the human)). **C on T-155** (75160c2), against be2d6d5b.
 > **2:54 AM PST Dec 3 (live check-in):** **A-148 live ape count accepted** (A 668bf7c): with the reachable-contact window, live bots ape 22 / 186 attacks (11.8 %, all off receives landing 3–6 studs off the net); ape kill 3 / 22 vs touch-3 32 / 162 — small n, but the same direction as B's sim (apes kill less) → feeds A-150. Flag stays 0. C: T-153 arm still running (f426a67).
 > **2:15 AM PST Dec 3 (live check-in):** CI green on cb6ebb5. **T-148 step 4 re-run** (A 969d7cc, Studio f83e7afc): mid0.3 block now **in line** (0.7–2.4 studs off the crossing, was 16.6 — A-147 works live); mid0.5 unreachable (as traced); but no early mid hit is **touched**: read blocks jump at charge ≈ 0 (box top ≤ 13.9 vs ball 15.3–19.1) → **A-151** (Q-106): charged commit block on the quick behind `Bot.QuickCommit`, B after A-150 steps 1–2. Pin control still stuffs.
@@ -1748,51 +1749,6 @@
   - Also report the rally length and dig rate change. The characters are not scaled by TimeScale, so a slower ball gives
     defenders more time.
 - **Studio (A, after):** t155 captures (tap vs full for Set and Receive; spike) for the human.
-
-### T-154 — The ball's floor shadow grows and fades as the ball rises (human reference clip 10:08 PM PST Dec 2)
-- **Status:** OPEN — **lane A** (client visual, small; after the parked Studio rows).
-- **Seen in the clip:** under a high ball there is a **large, faint** circle on the floor; as the ball comes down it shrinks to a **small, dark** spot
-  at contact — an at-a-glance height / timing cue. Ours does the opposite size-wise (`Ball.ShadowScaleLow` 1.2 → `ShadowScaleHigh` 0.6: it shrinks
-  as the ball rises).
-- **Do:** make the shadow grow with height: `ShadowScaleHigh` ≈ 6 (diameter ≈ 11 studs at ShadowFadeHeight and above), keep the fade (low 0.35 →
-  high 0.8 transparency); add both to TuneList so the owner can tweak them live in the Ball Physics editor's Advanced list. Own look (plain disc),
-  nothing copied. Rows: `BallSim.shadow` monotone (bigger + fainter with height) + mutation; Studio capture at contact / mid / apex for the human.
-
-### T-153 — A light receive goes lower as well as shorter: receive power sets height and distance (human 10:03 PM PST Dec 2)
-- **Status:** **ACCEPTED 3:13 AM Dec 3** (C 6e5d5e1, CI green, hash be2d6d5b; A's t153 captures). Was: OPEN — lane C. TouchMath receive builder + Config; B re-checks bots after.
-- **Fits the research brief** (`docs/research/BALL_PHYSICS.md` §7): with no drag, apex and distance × lerp(0.4, 1, charge) equal one launch angle with speed × √(lerp(0.4, 1, charge)), so T-155 can later re-express this as "speed from charge" without changing your rows' shape.
-- **Human:** "when doing a light receive the ball still reaches the same parabolic height as if I was doing a full power receive — power dictates
-  distance and height."
-- **Today:** `Receive.ArcHeight` 16 (apex above the contact) is fixed; charge only scales distance (`DistanceAtZeroCharge` 0.4 → 1 at full).
-- **Do:** new `Receive.ArcAtZeroCharge` (TuneList, default **0.4**, same shape as the distance rule): apex above the contact =
-  `ArcHeight × lerp(ArcAtZeroCharge, 1, charge)`, with the stamina / zone power multipliers applied to the apex the same way they already apply to
-  distance (an exhausted receive is lower too). Full charge = today's pass exactly. Floor: the apex never goes below what clears the receiver's own
-  head (`Receive.MinApex`, Config, ~2 studs above contact) so a 0-charge pass is still a pass, not a ground ball. One builder change in
-  `TouchMath` (server + client predictor share it); the Ball Physics editor's Receive demo follows automatically (its Power bar = charge) and its
-  readout shows the apex.
-- **Rows:** charge 1 → path bit-identical to today (+ mutation); charge 0 / 0.5 apex = 0.4 / 0.7 × ArcHeight within 0.05, distance unchanged from
-  today's rule; exhausted multiplier lowers both; client prediction = server path; the editor's light vs full receive shows two different peaks.
-  Sim: new default hash stated; B re-runs the phase standard (bots pass with full charge mostly, so expect a small change) and reports.
-- **Studio (A):** a light and a full receive side by side in the editor (t153 captures for the human).
-- **Question for the human (Architect asks):** should a light **set** also be lower? Today set height comes from the tempo / look, not power.
-- **Reference clip (human, 10:08 PM):** a player passing straight up to himself at different powers: the lightest touches peak only a little
-  above the net / ~1.5 body heights over the contact, full power goes far above the screen top; continuous in between. ArcAtZeroCharge 0.4 ×
-  ArcHeight 16 = 6.4 studs matches the low end — keep 0.4 unless A's Studio comparison says otherwise. (Mechanic only — no assets from the clip.)
-
-### T-152 — Studio sanity check after the AutoRecovery mix-up (human 9:55 PM PST Dec 2)
-- **Status:** **ACCEPTED 10:10 PM PST Dec 2** (A 6fd198e checks 2–4 + 91b8156 check 1 on the reopened place: test spike 88471203703459, SyncStamp = HEAD code, nothing extra, clone clean). Was: OPEN — **lane A, FIRST** (≤ 10 min, before any other Studio row)
-- **What happened:** Studio reopened `AutoSaves\ProjectNET_AutoRecovery_1.rbxl` and Rojo synced into it before the human switched back to
-  ProjectNET.rbxl and reconnected Rojo. He wants to be sure nothing odd got in.
-- **Check and report in STATUS-A (one short table):**
-  1. The open place is **ProjectNET.rbxl**, PlaceId **88471203703459** (test spike) — not the AutoRecovery file (window title / `game.PlaceId`).
-  2. **Sync is current:** T-145's stamp check (`Shared.SyncStamp` = your clone's HEAD) passes; spot-check 3 recently changed modules
-     (BallPhysicsController, TuneService, HistoryStamp) match the repo byte-for-byte.
-  3. **Nothing extra in the place:** list instances under ReplicatedStorage / ServerScriptService / StarterPlayer / Workspace that Rojo does **not**
-     manage (compare against default.project.json's tree) — anything unexpected (duplicate scripts, leftovers from the recovery file) is reported,
-     not deleted.
-  4. **Repo side:** `git status` in your clone is clean apart from your own work (Rojo two-way sync is off, so Studio can't have written into
-     files — confirm the plugin's two-way toggle is off). Report any unexpected modified file instead of committing it.
-  5. If all good, say "Studio clean" in STATUS-A; the Architect tells the human. If anything is off, describe it and stop for the Architect.
 
 ### T-151 — Live report: show the per-minute perf lines and a stutter verdict (Architect, 7:05 PM PST Dec 1)
 - **Status:** OPEN — **lane C, now** (instead of the gate re-run, which waits for T-148 step 2: it changes block timing, so a gate now would be thrown away).

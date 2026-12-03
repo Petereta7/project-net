@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** cbc3045 (live 3:20 AM PST Dec 3; CI running)
+- **Last reviewed commit:** a9dcd7e (scheduled 3:45 AM PST Dec 3; CI green on cbc3045)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-158
@@ -10,6 +10,22 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 3:45 AM PST Dec 3 scheduled run: reviewed cbc3045..a9dcd7e — A a9dcd7e (T-154 Studio captures, coord + JPGs only), claims (A T-154
+  captures, B A-151 dcd3328), my 6f11b5d (A-152). No src / tests change. **CI green on cbc3045** (A-150 steps 1–2, the last code push).
+  - Clone was detached at a9dcd7e with stale local main 920b6e0 again; `checkout -B main origin/main` worked (no add_repo tool needed).
+  - **T-154 ACCEPTED** (capture values = BallSim.shadow at Diameter 1.875, ShadowScaleLow 1.2 → High 6 over FadeHeight 30, transparency
+    0.35 → 0.8; recomputed in Python, all four match). Archived T-152 / T-153 / T-154 verbatim to TASKS-done.md. Many older ACCEPTED tasks
+    (T-140 / T-141 / T-142 / T-145 / T-146 / T-150 …) still sit in TASKS.md — archive a few per run when nothing else is going on.
+  - A's note: the red landing marker covers most of the shadow under a low ball → HUMAN.md (a) as is / (b) smaller marker / (c) marker under
+    the shadow. If he picks (b) / (c): small lane A task (client visual, TuneList knob for the marker scale if (b)).
+  - **Spot-check TouchService** (A / I / L): every judged request rewinds `clientTime` via TouchMath.rewindTime (receive's `tNow` is log only;
+    record() samples at now() on Heartbeat, skipped while frozen); parse type / finite checks, charge / setCharge clamped, unknown kinds
+    dropped; spectator / replay / freeze pre-checks; serialized handlers → first valid wins, the second gets own_touch / toss reason. Only
+    gap = no request budget = **R-058, deferred by the human's prototype scope** (unchanged). No new R. **Next spot-check: ServeService**,
+    then BallRenderer.
+  - Class E grep: no src change since the last allow-list check → unchanged.
+  - Live report: next scheduled run 13:07 UTC; still 403 until the owner's API-key step (HUMAN.md Nov 29 line).
+  - QUESTIONS / RUN_RESULTS: nothing new.
 - 3:20 AM Dec 3: TODO later task — shared attack value: blocker cost over-charges sets (2.6 charged vs 23.5 % touched), no dig term (B's ApeCalib table, cbc3045). After T-155 + A-151.
 - 3:13 AM Dec 3 LIVE: T-153 ACCEPTED (6e5d5e1, hash be2d6d5b, matches A's build). C on T-155. B on A-150 → A-151. Default hash be2d6d5b.
 - 2:20 AM PST Dec 3 scheduled run: reviewed 3a47f51..189535b. **A live session was checking in at the same time** (8684673 wrote A-150
