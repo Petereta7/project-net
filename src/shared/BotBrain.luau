@@ -4023,15 +4023,40 @@ end
 
 export type ApePick = { bot: BotView, plan: AttackPlan, value: number, contact: Vector3, blockers: number }
 
--- T-147: the first time on `traj` in [from, untilT) (BotBrain.ATTACK_STEP grid) when the ball is over our court
--- (X sign `side`) within Bot.ApeNetDist studs of the net: where an ape's contact may start. nil = the pass never
--- comes that close on our side (no ape: a deep pass, or one that crosses over).
+-- A-148: the lowest ball height a spike contact can meet: planAttack's contact is on a jump's rising branch at least
+-- minTau after take-off (attackMinTau: 0.12 s standing, the spike charge time running with Bot.RunFullSpike) or within
+-- 1.2 studs of its apex (contactTau), for any charge (CHARGES) standing or running; plus the hand (Spike.HandUp) over
+-- the standing root (STANDING_Y). A ball under it can't be spiked, whoever jumps.
+function BotBrain.lowestSpikeContactY(): number
+	local low = math.huge
+	for _, running in { false, true } do
+		local ctx = attackCtx(running)
+		local minTau = attackMinTau(running, false)
+		for _, jump in ctx.jumps do
+			local rise = jump.apexRise - 1.2
+			if minTau < jump.ta then
+				rise = math.min(rise, JumpMath.riseAfter(jump.vy0, minTau, BotBrain.G, ctx.w, ctx.c))
+			end
+			low = math.min(low, rise)
+		end
+	end
+	return BotBrain.STANDING_Y + Tune.get("Spike.HandUp") + low
+end
+
+-- Mutation hook (tests only): the T-147 step 1 window (opens when the ball is within 6 studs of the net, any height).
+BotBrain._apeOldWindowForTests = false
+
+-- T-147 / A-148: the first time on `traj` in [from, untilT) (BotBrain.ATTACK_STEP grid) when the ball is a contact an
+-- ape may take: over our court (X sign `side`), at most Bot.ApeNetDist studs from the net, and at or above the lowest
+-- spike contact (BotBrain.lowestSpikeContactY). nil = no such point (a deep pass, a low one, or one that crosses over).
 function BotBrain.apeWindow(traj: Trajectory.Trajectory, from: number, untilT: number, side: number): number?
-	local dist = Tune.get("Bot.ApeNetDist")
+	local old = BotBrain._apeOldWindowForTests
+	local dist = if old then 6 else Tune.get("Bot.ApeNetDist")
+	local low = if old then -math.huge else BotBrain.lowestSpikeContactY()
 	local t = from
 	while t < untilT do
-		local x = Trajectory.positionAt(traj, t).X
-		if x * side >= 0 and math.abs(x) <= dist then
+		local p = Trajectory.positionAt(traj, t)
+		if p.X * side >= 0 and math.abs(p.X) <= dist and p.Y >= low then
 			return t
 		end
 		t += BotBrain.ATTACK_STEP
@@ -4044,7 +4069,8 @@ end
 -- rules) with its contact grid starting at the pass's ape window (BotBrain.apeWindow, plus the plan's grid offset
 -- `offset`), valued by BotBrain.apeValue from what the planner can see (the hitter's plan and the opponents' grounded
 -- front row). The best value first (then the earlier contact, then the lower id); a pick needs at least one open cell
--- (BotBrain.anyOpenCell at margin 0 against the opponents' defenders), else the next. nil = no bot can ape.
+-- (BotBrain.anyOpenCell at margin 0 against the opponents' defenders), else the next; A-148: a plan whose contact is
+-- more than Bot.ApeNetDist studs from the net is no ape. nil = no bot can ape.
 function BotBrain.apeChoice(
 	w: World,
 	team: string,
@@ -4061,13 +4087,15 @@ function BotBrain.apeChoice(
 	if window == nil then
 		return nil
 	end
+	local limit = Tune.get("Bot.ApeNetDist")
 	local phase = window - first + (offset or 0)
 	local picks: { ApePick } = {}
 	for _, b in candidates do
 		if not b.human then
 			local a = BotBrain.planAttackChoice(b, w.traj, w.now, untilT, facing, phase)
-			if a then
-				local contact = Trajectory.positionAt(w.traj, a.tc)
+			local contact = if a then Trajectory.positionAt(w.traj, a.tc) else nil
+			-- A-148: Bot.ApeNetDist limits the contact itself (a pass moving away from the net may leave it later)
+			if a and contact and (BotBrain._apeOldWindowForTests or math.abs(contact.X) <= limit) then
 				local blockers = BotBrain.blockersFor(w, team, contact, a.tc - w.now, r)
 				table.insert(picks, {
 					bot = b,

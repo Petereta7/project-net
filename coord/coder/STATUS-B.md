@@ -2231,3 +2231,39 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Studio:** owed (lane A): re-run the T-148 step 4 mid0.3 / mid0.5 scenes. The expected result is that Bot4 in front of the hitter
   goes up and Bot3 at the pin stays down.
 - **Next for B:** T-147 step 2 (ape flag 1 vs 0 phase standard + flip), now on f83e7afc.
+
+### T-147 step 2 part 1 / A-148 — sim vs live pass gap + the ape window on a reachable contact — DONE (Coder B)
+- **Sim vs live pass gap (A-148, first): no pass-distance gap.** New `tools/pass_land` reads every MatchSim Receive's own
+  plan (where the ball centre reaches the floor) and bins it the way A binned the live passes:
+
+  | 6v6, practice, seeds 8500–8507 × 40 rallies (343 receives) | < 4 | 4–6 | 6–8 | ≥ 8 | p50 |
+  |---|---|---|---|---|---|
+  | **sim** (serve receives 159: all 4–6) | 7 | **285 (83 %)** | 45 | 6 | 5.50 |
+  | **live** (A, 95 receives) | 2 | **66 (69 %)** | 9 | — | ≈ 5.5 |
+
+  Sim passes are **not** tighter than live ones; live passes are a bit more spread out. The sim's 5 / 113 apes (Ape.spec, seed 8500,
+  **CRN**, scored) all came after **digs of attacks** played from 6–12 studs off the net that landed 0.9–4.8 off. On those, the 6-stud
+  window opened with the ball still 14–22 high. On 8 non-CRN seeds (343 receives, Bot.Ape 1, old window) the sim aped **0** times,
+  the same as live (0 / 56). So the 5 / 113 was a seed with several tight near-net digs, not a model gap. Nothing re-tuned for it.
+- **Window rule (A-148):** `BotBrain.apeWindow` = the first grid time with the ball over our court, **≤ `Bot.ApeNetDist`** from
+  the net **and ≥ `BotBrain.lowestSpikeContactY()`**. That floor is the planner's own: the lowest rising-branch contact
+  (`minTau` after take-off) or apex − 1.2 over every charge, standing and running, + `Spike.HandUp` + `STANDING_Y` = **10.18**.
+  `apeChoice` also drops a plan whose **contact** is more than `ApeNetDist` off the net (a pass moving away from the net).
+  `Bot.ApeNetDist` default **6 → 12** (Config + TuneList label: "contact at most this far from the net").
+- **Effect (seed 8500 CRN, Bot.Ape 1, `tools/pass_land 1 8500 40 Bot.Ape=1 crn=1 practice=0`):** windows now open at Y 10.4–21
+  (was < 3 for 24 of 71 passes). **10 apes / 114 spikes** (was 5 / 113), incl. serve receives that land 5.2–5.7 off the net
+  (contacts 5.5–11.8 off at Y 17.2–20.9, like A's live dist-14 apes: 4.6–12.9 off at Y 13.6–21.7).
+- **Rows (Ape.spec, +2 new, 2 changed; 9 pass):** the window at a reachable height (a line at floor − 0.05 has none, at floor + 0.05
+  the same window as high; deep / other side none; wider earlier). `lowestSpikeContactY` is the planner's floor: a hanging ball
+  0.05 over it has a plan (standing or running), 0.05 under has none. Live-style captured passes (landing 5–6 off) are aped, and every
+  captured ape's contact is ≤ 12 off at a reachable height. **Mutation** `BotBrain._apeOldWindowForTests` (step 1 window: 6 studs,
+  any height): a low line opens a window, and **none** of the live-style passes is aped. The deep row now moves the pass to land 14
+  off (was 8 deeper, which can still be inside 12).
+- **Limit:** no row forces the contact-distance check in `apeChoice` (a pass moving away from the net that the planner meets past
+  12). Removing it fails no row today; the window's own distance limit covers every captured case.
+- **Flag 0:** `Bot.Ape` 0 never calls `apeChoice` / `apeWindow` (existing row), so the default hash **f83e7afc** is unchanged.
+- **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (756 s; fingerprint 150780590c44). The first run failed only on
+  BotHitboxReads (a direct `Config.Spike.HandUp` read in the new floor; now `Tune.get("Spike.HandUp")`, the same number at defaults).
+- **Next (B):** T-147 step 2 part 2: phase standard `Bot.Ape` 1 vs f83e7afc (60 × set × 4), ape share by pass quality,
+  kill / dig / block / error on apes, flip decision.
+- **Studio:** owed (lane A): A re-runs the live ape count at the new default (Bot.Ape 1 via TuneDebug, ApeNetDist 12).

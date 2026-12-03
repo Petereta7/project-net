@@ -669,7 +669,10 @@ local Config = {
 		ApeValue = 1.0, -- T-147 TUNE, value of a full-quality ape with no blocker (a pin set's SetValue)
 		ApeTouchDiscount = 0.3, -- T-147 TUNE, the best set's value is discounted by this for its extra touch
 		ApeMargin = 0.2, -- T-147 TUNE, the ape must beat the discounted set by this
-		ApeNetDist = 6, -- T-147 TUNE, studs: an ape's contact starts once the pass is this close to the net on our side
+		-- A-148 TUNE, studs: an ape's contact is at most this far from the net on our side (and at a height a spike can
+		-- reach: BotBrain.lowestSpikeContactY). Was 6 on when the window opened (T-147 step 1): live passes land ~5.5 off
+		-- the net, so the window opened with the ball near the floor and live bots never aped (Q-103).
+		ApeNetDist = 12,
 		StillpointMargin = 0.25, -- T-083 TUNE, s: use Stillpoint (if ready) when the best open cell's margin is below this
 		TargetCell = 4, -- T-083 TUNE, studs: attack / serve target grid over the opponent's court
 		TargetInset = 1.5, -- T-083 TUNE, studs: targets stay this far inside the lines

@@ -4,12 +4,16 @@
 --     best set discounted by Bot.ApeTouchDiscount for its extra touch, the ape taken only when it beats that by
 --     Bot.ApeMargin (exactly at the bar wins, just under loses; no set option = worth 0); mutation: without the discount
 --     the borderline ape is lost.
---   * BotBrain.apeWindow: a pass coming within Bot.ApeNetDist of the net on our side gives the first such grid time; a
---     deep pass, and a ball on the other side, give none.
+--   * BotBrain.apeWindow (A-148): the first grid time with the ball over our court, within Bot.ApeNetDist of the net and
+--     at or above BotBrain.lowestSpikeContactY; a deep pass, a low pass, and a ball on the other side give none.
+--     lowestSpikeContactY is the planner's own floor: a hanging ball 0.05 over it has an attack plan, 0.05 under none.
+--   * A-148 (Q-103): live-style passes (landing 5-6 studs off the net, as 66 of 95 live passes) are aped in the captured
+--     match; every captured ape's contact is within Bot.ApeNetDist and at a reachable height; mutation: the T-147 step 1
+--     window (BotBrain._apeOldWindowForTests: opens within 6 studs, any height) plans no ape on those live-style passes.
 --   * assign on worlds captured from a 6v6 flag-1 match (seed 8500, CRN, 40 rallies) where a bot aped: Bot.Ape 1 plans the same ape
 --     again (a Spike attack task marked `ape`, the others cover); Bot.Ape 0 plans a set and no ape; a large margin is
---     respected (the decision equals apeWins' bar); the same pass moved 8 studs deeper is set, not aped; a human is
---     never the ape.
+--     respected (the decision equals apeWins' bar); the same pass moved to land 14 studs off the net (every contact past
+--     Bot.ApeNetDist) is set, not aped; a human is never the ape.
 --   * No back-row rule: the game's Rules have no back-row attack restriction (any player may attack from anywhere), so
 --     apeChoice has no front-row filter; the stamina / charge rules are planAttackChoice's own (unchanged).
 --   * The defence reads an ape like any attack: tests/ThreatRead.spec's ape scenes (a scripted touch-2 attack off a tight
@@ -17,6 +21,7 @@
 --   * MatchSim: Bot.Ape 0 never calls apeChoice (flag 0 is the old planner); a flag-1 match apes, the ape spikes are
 --     accepted second touches, no invariant failure.
 
+local BallSim = require("../src/shared/BallSim")
 local BotBrain = require("../src/shared/BotBrain")
 local Config = require("../src/shared/Config")
 local MatchLog = require("../src/shared/MatchLog")
@@ -121,12 +126,18 @@ local function plan(c: Captured, w: BotBrain.World, over: { [string]: number }):
 	return tasks
 end
 
--- A pass from (side x 30, 4, 0) through (side x land, 4, 0) in `T` s (a constant-velocity line: the window only reads
--- the X it passes).
-local function line(side: number, land: number, T: number): Trajectory.Trajectory
-	local p0 = Vector3.new(side * 30, 4, 0)
+-- A pass from (side x 30, y, 0) through (side x land, y, 0) in `T` s (a constant-velocity line at height `y`, default
+-- 15: over the lowest spike contact; the window reads the X and the height it passes).
+local function line(side: number, land: number, T: number, y: number?): Trajectory.Trajectory
+	local h = y or 15
+	local p0 = Vector3.new(side * 30, h, 0)
 	local v = Vector3.new(side * (land - 30) / T, 0, 0)
 	return Trajectory.new(p0, v, 0, nil, 1e-6, 0)
+end
+
+-- Where captured world `c`'s pass lands: studs from the net (the ball centre at the floor, BallSim.plan).
+local function landOff(c: Captured): number
+	return math.abs(BallSim.plan(c.w.traj).landPos.X)
 end
 
 return function(test)
@@ -164,36 +175,136 @@ return function(test)
 		end)
 	end)
 
-	test("T-147: apeWindow = the first grid time within ApeNetDist of the net on our side", function()
-		local dist = Tune.get("Bot.ApeNetDist")
-		for _, side in { -1, 1 } do
-			local tr = line(side, 1, 1.0)
-			local t = BotBrain.apeWindow(tr, 0, 2, side) :: number
-			expect.truthy(t ~= nil, `side {side}: a pass to 1 stud off the net has a window`)
-			local x = Trajectory.positionAt(tr, t).X
-			expect.truthy(x * side >= 0 and math.abs(x) <= dist, `side {side}: inside at the window ({x})`)
-			local before = Trajectory.positionAt(tr, t - BotBrain.ATTACK_STEP).X
-			expect.truthy(math.abs(before) > dist, `side {side}: outside one step before ({before})`)
-			-- a deep pass (stops short at 15 studs): none
-			expect.equal(BotBrain.apeWindow(line(side, 15, 1.0), 0, 1.0, side), nil, `side {side}: deep pass`)
-			-- the other team's ball (over their court the whole time): none
-			expect.equal(
-				BotBrain.apeWindow(line(-side, 1, 1.0), 0, 1.0, side),
-				nil,
-				`side {side}: their court`
+	test(
+		"A-148: apeWindow = the first grid time within ApeNetDist of the net on our side, at a reachable height",
+		function()
+			local dist = Tune.get("Bot.ApeNetDist")
+			expect.equal(dist, 12, "A-148 default")
+			for _, side in { -1, 1 } do
+				local tr = line(side, 1, 1.0)
+				local t = BotBrain.apeWindow(tr, 0, 2, side) :: number
+				expect.truthy(t ~= nil, `side {side}: a pass to 1 stud off the net has a window`)
+				local x = Trajectory.positionAt(tr, t).X
+				expect.truthy(
+					x * side >= 0 and math.abs(x) <= dist,
+					`side {side}: inside at the window ({x})`
+				)
+				local before = Trajectory.positionAt(tr, t - BotBrain.ATTACK_STEP).X
+				expect.truthy(math.abs(before) > dist, `side {side}: outside one step before ({before})`)
+				-- a deep pass (stops short at 15 studs): none
+				expect.equal(
+					BotBrain.apeWindow(line(side, 15, 1.0), 0, 1.0, side),
+					nil,
+					`side {side}: deep pass`
+				)
+				-- the other team's ball (over their court the whole time): none
+				expect.equal(
+					BotBrain.apeWindow(line(-side, 1, 1.0), 0, 1.0, side),
+					nil,
+					`side {side}: their court`
+				)
+				-- a low pass (under the lowest spike contact the whole way): none; just over it: the same window as high
+				local low = BotBrain.lowestSpikeContactY()
+				expect.equal(
+					BotBrain.apeWindow(line(side, 1, 1.0, low - 0.05), 0, 2, side),
+					nil,
+					`side {side}: low`
+				)
+				expect.near(
+					BotBrain.apeWindow(line(side, 1, 1.0, low + 0.05), 0, 2, side) :: number,
+					t,
+					1e-9,
+					`side {side}: just over the floor`
+				)
+				-- mutation: the T-147 step 1 window opens on the low pass (any height, within 6 studs)
+				BotBrain._apeOldWindowForTests = true
+				local oldLow = BotBrain.apeWindow(line(side, 1, 1.0, low - 0.05), 0, 2, side)
+				BotBrain._apeOldWindowForTests = false
+				expect.truthy(oldLow ~= nil, `side {side}: mutation (old window) opens on the low pass`)
+			end
+			-- a wider window starts earlier
+			local tr = line(-1, 1, 1.0)
+			local wide: number? = nil
+			Tune.withOverrides({ ["Bot.ApeNetDist"] = dist + 4 }, function()
+				wide = BotBrain.apeWindow(tr, 0, 2, -1)
+			end)
+			expect.truthy(
+				(wide :: number) < (BotBrain.apeWindow(tr, 0, 2, -1) :: number),
+				"wider window is earlier"
 			)
 		end
-		-- a wider window starts earlier
-		local tr = line(-1, 1, 1.0)
-		local wide: number? = nil
-		Tune.withOverrides({ ["Bot.ApeNetDist"] = dist + 4 }, function()
-			wide = BotBrain.apeWindow(tr, 0, 2, -1)
-		end)
-		expect.truthy(
-			(wide :: number) < (BotBrain.apeWindow(tr, 0, 2, -1) :: number),
-			"wider window is earlier"
-		)
-	end)
+	)
+
+	test(
+		"A-148: lowestSpikeContactY is the attack planner's floor (a hanging ball 0.05 over: a plan; under: none)",
+		function()
+			local low = BotBrain.lowestSpikeContactY()
+			expect.truthy(low > BotBrain.STANDING_Y + Config.Spike.HandUp, `over the standing hand ({low})`)
+			local side = -1
+			local facing = BotBrain.netFacing(side)
+			local function anyPlan(y: number): boolean
+				local ball = Vector3.new(side * 6, y, 0)
+				local tr = Trajectory.new(ball, Vector3.zero, 0, nil, 1e-6, 0)
+				local b: BotBrain.BotView = {
+					id = 1,
+					team = "A",
+					side = side,
+					pos = Vector3.new(side * 6 - facing.X * Config.Spike.HandForward, BotBrain.STANDING_Y, 0),
+					facing = facing,
+					airborne = false,
+					busy = false,
+					stamina = 100,
+					role = "outside",
+					slot = 4,
+					position = 4,
+				}
+				for _, running in { false, true } do
+					if BotBrain.planAttack(b, tr, 0, 3, facing, running, false) then
+						return true
+					end
+				end
+				return false
+			end
+			expect.truthy(anyPlan(low + 0.05), "0.05 over the floor: a plan")
+			expect.truthy(not anyPlan(low - 0.05), "0.05 under the floor: no plan")
+		end
+	)
+
+	test(
+		"A-148: live-style passes (landing 5-6 off the net) are aped; contacts within ApeNetDist; old window: none",
+		function()
+			local cs = capture()
+			local dist = Tune.get("Bot.ApeNetDist")
+			local low = BotBrain.lowestSpikeContactY()
+			local live, oldNone = 0, 0
+			for i, c in cs do
+				local on = plan(c, c.w, { ["Bot.Ape"] = 1 })
+				local t = on[c.ape]
+				if t and t.ape then
+					local contact = Trajectory.positionAt(c.w.traj, t.contactAt :: number)
+					expect.truthy(math.abs(contact.X) <= dist + 1e-6, `{i}: contact {contact} within {dist}`)
+					expect.truthy(contact.Y >= low - 1e-6, `{i}: contact {contact} reachable ({low})`)
+				end
+				local off = landOff(c)
+				if off >= 5 and off <= 6 then
+					live += 1
+					-- mutation: the T-147 step 1 window plans no ape on a live-style pass
+					BotBrain._apeOldWindowForTests = true
+					local ok, res = pcall(plan, c, c.w, { ["Bot.Ape"] = 1 })
+					BotBrain._apeOldWindowForTests = false
+					if not ok then
+						error(res, 0)
+					end
+					if apeOf(res) == nil then
+						oldNone += 1
+					end
+				end
+			end
+			expect.truthy(live > 0, `live-style passes aped: {live} of {#cs}`)
+			expect.equal(oldNone, live, "mutation: the old window apes none of them")
+		end,
+		{ slow = true }
+	)
 
 	test("T-147: captured apes re-plan the same ape at Bot.Ape 1; Bot.Ape 0 sets", function()
 		local cs = capture()
@@ -245,8 +356,8 @@ return function(test)
 				if not ok then
 					error(err, 0)
 				end
-				-- the same pass 8 studs deeper: no ape window, the set is planned
-				local deep = plan(c, deeper(c, 8), { ["Bot.Ape"] = 1 })
+				-- the same pass moved to land 14 studs off the net (every contact past ApeNetDist 12): no ape, the set is planned
+				local deep = plan(c, deeper(c, 14 - landOff(c)), { ["Bot.Ape"] = 1 })
 				expect.equal(apeOf(deep), nil, `{i}: deeper pass not aped`)
 				-- the ape bot made human: it is never the ape (another bot may be)
 				local w = deepCopy(c.w) :: BotBrain.World
