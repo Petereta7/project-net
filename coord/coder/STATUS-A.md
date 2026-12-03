@@ -3927,3 +3927,21 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   `live_report`) see the chunks without a harness edit.
 - **Checks:** report only; the working tree is back to HEAD. `lune run tools/check_all` → `[check_all] PASS: all 6 checks (94 s; step 4 local; cache + affected 5 of 239 specs)`.
 - **Next for A:** these two rows in the first Studio session that's free (a HUMAN.md line asks for the place to be reopened when you're done).
+
+### T-152 — STOPPED FOR THE ARCHITECT: sync and contents are clean, but the open place is not linked to 88471203703459 (PlaceId 0) (Coder A)
+- **Session:** Studio was already in **Play** with the human's character (Peter3ta), probably his own session. I didn't stop it, drive it or
+  save anything. All checks were read-only `execute_luau` (Server / Client). No Rojo click, no stamp rewrite, no edits in Studio.
+
+| # | Check | Result |
+|---|---|---|
+| 1 | Open place | MCP lists the file **`ProjectNET.rbxl`** (not `ProjectNET_AutoRecovery_1.rbxl`), but now as `name "ProjectNET.rbxl"`, `persistedToCloud false`, no placeId. **`game.PlaceId = 0`, `GameId = 0`, `CreatorId = 0`** on both Server and Client. Earlier sessions listed the same file as **"test spike" (88471203703459)** (STATUS-A, T-144 / T-145 entries). **❌ This file isn't linked to the cloud place.** (Reading the window title from the shell was refused by the permission layer. I didn't retry.) |
+| 2 | Sync current | `Shared.SyncStamp` in the Play copy = `39136dc…-20261203T054556Z` = this clone's stamp file. `git diff 39136dc..HEAD -- src default.project.json` is empty, so the code is current. Byte compare (length + FNV-1a 32 of `Source` vs the repo file, same function on both sides): BallPhysicsController 60837 `3c659018` = repo, TuneService 5668 `18ca6188` = repo, HistoryStamp 22334 `462f2898` = repo. **✅** |
+| 3 | Nothing extra | Rojo trees: 158 script descendants under Shared / Server / Client = repo's 160 `.luau` files minus the 2 `init` files (they are the Server / Client scripts themselves). No duplicate name under any parent. Not Rojo-managed: RS `Remotes`, `NetDebugRemote` · SS `NetDebug` · Workspace `Court`, `SpawnLocation`, `PracticeMachine` (all made at runtime by our services: Net / BotService / BallService / CourtService / PracticeService) · `StarterPlayer.PlayerModule` (the engine's hidden control module, R-167) · SPS `RbxCharacterSounds` (engine) · Lighting `Sky`, `SunRays`, `Atmosphere`, `Bloom`, `DepthOfField` (in the place file, also on the server, so not made by GraphicsController; same set as before as far as I know) · StarterGui / StarterPack / StarterCharacterScripts empty. **✅ nothing unexpected.** (In Play, not Edit, so runtime objects show too. A clean Edit-only list needs Play stopped.) |
+| 4 | Repo side | `git status` clean before and after (only my claim commit). Rojo can't have written into `src`. I couldn't read the plugin's two-way toggle through MCP. The clean tree is the evidence. **✅** |
+| 5 | Verdict | **Not "Studio clean"**: code and contents are clean, but the open `ProjectNET.rbxl` reports **PlaceId 0**. It may be a different copy than the one tied to "test spike", e.g. the recovery file saved over it with *Save As*, or a file opened from another folder. |
+
+- **Likely human fix (for the Architect to decide and tell him):** close this place and reopen "test spike" from **File → Open from Roblox** (or the
+  start page's Recent list, where it shows as "test spike"), then let Rojo sync. Or, if this local file is the one he wants, **File → Publish to
+  Roblox As… → test spike** (that's his call). I changed nothing.
+- **Checks:** report only, no src / tests change. `lune run tools/check_all` → `[check_all] PASS: all 6 checks (73 s; step 4 local; cache + affected 4 of 239 specs)`.
+- **Next for A:** wait for the Architect on T-152. The R-182 + R-181 Studio rows stay parked until the place question is settled.
