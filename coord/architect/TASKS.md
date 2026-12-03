@@ -1704,6 +1704,11 @@
   - Write the new default hash.
   - B re-runs the phase standard and re-baselines the tempo tables (bots plan sets with the new set gravity).
   - Report side-out / dig / kill against f5e72408 or c53122f6, whichever is the default when you start.
+  - Also report, before and after: % of blocks whose path hits the blocker's **own** side of the net (a second-opinion review
+    worried that the fixed 30° block exit self-nets from 3–4 studs off the net). Just the number; the Architect decides if it
+    needs a change.
+  - Also report the rally length and dig rate change. The characters are not scaled by TimeScale, so a slower ball gives
+    defenders more time.
 - **Studio (A, after):** t155 captures (tap vs full for Set and Receive; spike) for the human.
 
 ### T-154 — The ball's floor shadow grows and fades as the ball rises (human reference clip 10:08 PM PST Dec 2)

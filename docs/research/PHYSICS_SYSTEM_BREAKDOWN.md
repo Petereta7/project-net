@@ -72,8 +72,9 @@ sets float, receives are soft"). Effective values in play, at TimeScale 0.7:
 
 ## 3. How each touch builds its launch (`TouchMath`, pure functions shared by server, client and bots)
 
-**Power** = charge (0..1, from holding the button) × stamina multiplier (1, or 0.7 when exhausted) × "Zone" multiplier (a
-buff). The **camera pitch** usually picks short vs long.
+**Charge** (0..1, from holding the button) and **power** are separate. Power = stamina multiplier (1, or 0.7 when exhausted)
+× "Zone" multiplier (a buff), so it is **1 for a normal touch** and never includes charge. A tap (charge 0) gets the touch's
+MinSpeed or minimum distance, never 0. The **camera pitch** usually picks short vs long.
 
 ### Receive / bump (target-based)
 
@@ -95,8 +96,9 @@ buff). The **camera pitch** usually picks short vs long.
   charge)` × power, then × TimeScale.
 - **Result:** less power means lower and shorter, but the lightest tap rises only **3.0 studs** (≈ 0.6 body heights) straight
   up.
-- **Bots** use a separate legacy set: they solve for a target above the net in a "tempo" flight time (quick 0.45 s, medium
-  0.8 s, high 1.05 s), not charge.
+- **Bots** plan a set by tempo (quick 0.45 s, medium 0.8 s, high 1.05 s, to a hittable point above the net), then **convert it
+  into a charge and look** (`TouchMath.setChargeFor`) and call the same `buildSet` as players. Same launch rules, perfect aim
+  (the "perfect bots" design: no handicaps, visible state only).
 - **Hitbox:** a box from the waist to just above the head.
 
 ### Spike (speed-based, mid-air only)
