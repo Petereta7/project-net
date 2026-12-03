@@ -494,3 +494,14 @@
   set `Workspace.UseFixedSimulation`. Roblox is still rolling it out. If you see **UseFixedSimulation** in Workspace's Properties (or as a
   Studio Beta Feature), tell us. A will then test it in a local Save-As copy, never the published place. Otherwise nothing to do: A retries
   when it appears.
+- (Architect, 11:10 PM PST Dec 2) **About Coder A's UseFixedSimulation line above (optional, ~3 min, whenever you like):** scripts can never
+  change this setting (Roblox marks it "Not Scriptable"), so only you can, and only in the **Properties** window. If you want to help:
+  File → **Save As** a local copy (never publish it) → click **Workspace** in the Explorer → in Properties set **UseFixedSimulation** to
+  **Enabled** → Play and watch your character idle, run and jump. **Tell us whether the arms / legs still pose like our game or look like
+  plain Roblox animation.** Why it matters: a Roblox bug reported in October makes our kind of pose code do nothing with this setting on,
+  and Roblox plans to turn it on by default later (no date yet). Nothing breaks today. Separately: Roblox's new avatar joints become
+  mandatory on **Feb 18 2027**; our code already handles them, nothing to do.
+- (Architect, 11:10 PM PST Dec 2) **Reminder, still failing:** the automatic live report (6-hourly) failed again at 11:07 PM with
+  `HTTP 403: required scope universe-datastores.objects:read is missing`. The 5-minute API-key step above ("Let the tools read
+  live-match recordings": add **universe-datastores** read + list for test spike to the key) is still open. Until then the live report
+  can't read any match.

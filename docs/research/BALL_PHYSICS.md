@@ -80,6 +80,13 @@ Platform notes (Roblox, 2026):
 
   **Our ball does not need it** (analytic). Our **character pose and Motor6D code might break when it becomes the default**,
   so it is worth one test before Roblox flips it (task below).
+  - **Update (Architect, 11:10 PM PST Dec 2):** the Workspace docs tag it **Not Scriptable**: only the Properties window can set it,
+    never a script. An open engine bug (Oct 2026) says that with the Avatar Joint Upgrade on, `AnimationConstraint.Transform` written
+    in `PreSimulation` is **ignored** when it is on. BodyAnimator writes exactly there, so the risk is "our poses vanish", not just
+    "choppy". Roblox's AJU note recommends writing procedural `Transform` offsets in `BindToSimulation`.
+- **Avatar Joint Upgrade (AJU)** is **mandatory from Feb 18 2027** (`StarterPlayer.AvatarJointUpgrade` is removed). Engine-made R15
+  rigs get `AnimationConstraint` joints instead of `Motor6D`. All our rigs are engine-made, and BodyAnimator already animates both
+  joint classes, so nothing to change for AJU alone.
 - **Server Authority** (client beta: prediction with rollback and resim for characters) has no server-side rewind for hit
   checks yet. Our lag-compensated touch check still has to stay ours.
 - **Shapecasts** (`Spherecast` / `Blockcast`) miss shapes that already overlap at the start, and are limited to 1024 studs. Not
@@ -183,6 +190,9 @@ low compared with the clip.
 - [Best way to achieve smooth ball physics? (DevForum)](https://devforum.roblox.com/t/best-way-to-achieve-smooth-ball-physics/3383640)
 - [Client prediction + server verification for physics projectiles (DevForum)](https://devforum.roblox.com/t/approach-to-zero-latency-feedback-for-physics-heavy-projectiles-client-prediction-server-verification/4844029)
 - [Full Release: BindToSimulation & UseFixedSimulation (DevForum)](https://devforum.roblox.com/t/full-release-bindtosimulation-rolling-out-usefixedsimulation/4605516)
+- [Workspace.UseFixedSimulation (Roblox docs)](https://create.roblox.com/docs/reference/engine/classes/Workspace#UseFixedSimulation)
+- [AnimationConstraint.Transform ignored with UseFixedSimulation (DevForum engine bug)](https://devforum.roblox.com/t/avatar-joint-upgrade-setting-animationconstrainttransform-does-not-work-if-workspaceusefixedsimulation-is-true/4922352)
+- [[Action Required] Avatar Joint Upgrade on February 18 (DevForum)](https://devforum.roblox.com/t/action-required-avatar-joint-upgrade-on-february-18/5011479)
 - [Server Authority tech deep dive (DevForum)](https://devforum.roblox.com/t/server-authority-tech-deep-dive-engineering-insights/4624565)
 - [Introducing Shapecasts (DevForum)](https://devforum.roblox.com/t/introducing-shapecasts/2320655/1)
 - [UnreliableRemoteEvent (Roblox docs)](https://create.roblox.com/docs/reference/engine/classes/UnreliableRemoteEvent)

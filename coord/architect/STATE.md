@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** b3e4e90 (live 11:05 PM PST Dec 2)
+- **Last reviewed commit:** 3ce624c (scheduled 11:10 PM PST Dec 2)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-158
@@ -10,6 +10,22 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 11:10 PM PST Dec 2 scheduled run: reviewed b3e4e90..3ce624c — only A 3ce624c (T-157 BLOCKED: STATUS-A + HUMAN only) + my 695b33d.
+  No src / tests → CI still green on e0b0243. Clone was detached with stale main 920b6e0 again; `checkout -B main origin/main` worked.
+  - **T-157 fact-check:** create.roblox.com tags `Workspace.UseFixedSimulation` **Not Scriptable** (RolloutState) → only the Properties
+    window; A's "ReadWrite, security None" was wrong (STATUS text, no R). **New risk:** DevForum engine bug (Oct 9 2026): AJU on +
+    UseFixedSimulation on → `AnimationConstraint.Transform` writes in PreSimulation ignored = BodyAnimator's pattern. Roblox AJU note:
+    write in BindToSimulation. **AJU mandatory Feb 18 2027** (posted Dec 1 2026); we handle both joint classes, all rigs engine-made.
+    T-157 status = parked on the human; A adds a joint-class row to its next Studio batch. HUMAN.md: 3-min optional Properties check.
+    BALL_PHYSICS.md platform notes + sources updated.
+  - **Live report (scheduled) still 403** `universe-datastores.objects:read` (run 47055325758) → HUMAN reminder appended (the Nov 29
+    API-key step is still open).
+  - **Spot-check BodyAnimator** (B / D / E / F): one time base (GameClock.localNow, R-138 animTick holds all bodies while the clock is
+    stopped after a freeze); os.clock only for the replay warm-up CPU budget (real time, OK); states swept by AnimStateBook each frame
+    (dead / gone characters dropped once, bots by root parent); dt from localNow deltas, so extra or missing PreSimulation calls per drawn
+    frame give dt ≈ 0, not double steps. No new R. **Next spot-check: ActionController**, then TouchService.
+  - QUESTIONS / RUN_RESULTS: nothing new. B: still no commit since 0365f84 (T-147 claim); C: T-153 claimed 1d6c66e, no commit yet.
+    If both still silent next run, ask the human to check the B / C windows.
 - 10:46 PM Dec 2 LIVE: T-148 step 4 (A cbf6fe0): timing OK, but the set-destination blocker re-timed 12–15 studs off → A-147 (Q-102) B after T-147 step 1. T-154 accepted. Tell the human: his early-middle report is half fixed.
 - 10:31 PM Dec 2 LIVE: A-146 ACCEPTED (B 0365f84, hash 6adb6e05, CI green). T-154 in code (87ae194). Human pasted a 2nd-opinion AI review of the physics breakdown: verified vs code; doc corrected (power excludes charge; bots use the charge set path); block self-net % + rally/dig added to T-155's report. Block-out feel call still owed to the human.
 - 10:20 PM Dec 2 LIVE: human "do what you think is best" → T-155 released (C after T-153): one ball, Spin, Ball.Drag 0.2, TimeScale 0.85, tap 6.6 studs; GDD 3.1b rewritten. A 5800fba: R-182 + R-181 Studio rows PASS → close R-182 next check-in. Ask human for more clips (spike, full receive, serve) next to the net for calibration.
