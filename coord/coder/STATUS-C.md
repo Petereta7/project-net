@@ -2097,3 +2097,43 @@
   251 specs; compile_gate PASS 161 files). After the rebase onto bed72577 (A T-162, B A-162 came in, no overlap): `lune run tools/check_all`
   **PASS: all 6 checks** (561 s, rokit change -> full suite, 2671 passed = the plain count). **Studio:** none needed.
 - **Next (C):** T-160 process tooling, then T-165 part 1.
+
+
+### T-160 slice 1 (items 3 + 4) — DONE: M1 claim hook + A3 determinism lint (Coder C)
+- **Baseline:** origin/main ffa4bcad; default hash 177f502c; predicted: no gameplay change (tests / tools only). Split: this
+  slice = items 3 + 4; items 1 (stale-hash gate), 2 (flag ledger), 5 (flag audit + Q), 6 (N3 / N4) are the next C slice(s).
+- **Item 4, A3 determinism lint** (`tests/DeterminismLint.luau` pure, `tests/DeterminismAllow.luau` the allow-file,
+  `tests/DeterminismLint.spec.luau`): scope = every non-spec .luau under `src/shared/` + `tools/match_record`'s static require
+  closure (TestImpact.closure, the same files SimCache keys on: MatchSim, MatchRecord, MatchMetrics, BotParams, Loader,
+  match_record). Everywhere in scope: `os.clock` / `tick(` / `os.time` / `os.date` / `DateTime` / `math.random` / unseeded
+  `Random.new()` / `game:<Method>` (references count; `Stamina.tick(`, `game: number` fields, comments and strings don't). Sim
+  path only: `pairs(`, `in next,`, and keyed generalized loops (`for k, v in t do` whose first name isn't `_` / `i` / `j` and
+  whose iterator isn't ipairs / gmatch; a heuristic, said in the header). `next(t) == nil` isn't iteration.
+  - **Existing hits (21 entries, each with a reason):** engine / clock: GameClock (game: 2, os.clock 1), Net (game: 2),
+    PerfProbe / MatchSim / match_record os.clock 2 each (perf timing, play never reads it). Keyed loops **audited order-free**
+    (read at T-160): JumpSetTally 2, MatchLog 2, PerfMinute 1, PerfProbe 2, StillpointMath 3, TeamIntent 2, Tune 6, BotParams 3,
+    MatchMetrics 3, MatchRecord 5, match_record 2. **Grandfathered, not read loop by loop:** BotBrain 13, BotDriver 13,
+    BotTeam 5 (lane B's files), MatchSim 4. Note for **Coder B**: an audit of those 31 (sort / array walk, or a reason) is
+    standby work; Luau's order is fixed for the same inserts on one build, so today's hash is unaffected.
+  - No `pairs(` / `math.random` / `DateTime` hit anywhere in scope today.
+  - Rows: 34-case rule table (catches + skips), scope row, check row (over cap / stale / malformed), real-tree row (0 over,
+    0 stale, 0 malformed; scope ≥ 30 sim + ≥ 30 shared-only; every scoped path under the spec's `SCAN_DIRS` literals so the
+    test cache re-runs it on any change there). **Mutations (seen, restored):** tick rule without its frontier → the
+    `Stamina.tick(` case fails and the real-tree row lists FreezePredict / MapPace / Stamina / MatchSim; INDEX_NAMES without `i`
+    → the `for i, v in list` case fails.
+- **Item 3, M1 claim check, warning only** (`tests/ClaimCheck.luau` pure, `tools/hook_claim.luau` IO, `tools/setup.luau`
+  installer, `tests/ClaimCheck.spec.luau`): `lune run tools/setup --lane A|B|C` writes a `commit-msg` hook (where
+  `git rev-parse --git-path hooks` says; leaves a hook it didn't write alone; `--uninstall`) and sets `git config pnet.lane`.
+  The hook runs `lune run tools/hook_claim "$1" || true; exit 0`. A subject starting with `T-` / `R-` / `A-###` whose staged
+  paths touch src/ or tests/ needs a line in `coord/coder/CLAIMS-<lane>.md` (working tree) whose first token has the same base
+  ID (`T-168.1` matches `T-168`); else one stderr line. Lane = `pnet.lane`, else the folder (project-net / -b / -c); unknown →
+  a hint. A-### is checked too (the Architect queues answers as units), said in the header. Rows: subject IDs (12), claim
+  lines, lane, decide (claimed / unclaimed / no code path / not a unit / unknown lane / unreadable), the real CLAIMS files
+  parse. **Mutation (seen, restored):** claimIds finds nothing → 3 rows fail. **Live:** installed in this clone (`--lane C`);
+  the hook on a staged tests/ file printed the warning for `T-161: test` and nothing for `T-160 slice 1: test`, exit 0 both;
+  `--lane Q` → exit 2. Coders A / B: run `lune run tools/setup --lane A` / `--lane B` once (optional).
+- **Hash:** no src change → default **177f502c unchanged** (no sim run needed: tests / tools only, no file in the sim closure
+  changed).
+- **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (199 s; cache + affected 21 of 254 specs; 2680 = the plain count; compile_gate PASS 162 files). First run failed one row: tests/Timing.spec's spec-text lint saw `os.clock(` in my fixture strings → split the literals (`"os.clock" .. CALL`), not an allow entry.
+- **Studio:** none needed.
+- **Next (C):** T-160 slice 2 (items 1, 2, 5, 6), then T-165 part 1.
