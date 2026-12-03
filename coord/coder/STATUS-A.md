@@ -4630,3 +4630,16 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Per the addendum (> 0.03):** values kept (the human asked for the clip). HUMAN.md line added with the captures and the three choices
   ((a) keep, (b) WaistRise 0.08, (c) another look). **Waiting for his choice**; no knee give.
 - **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (662 s; Config changed → full: 247 of 247 specs; stylua / selene / compile_gate / analyze / test_all / rojo ok). The first run failed stylua only: my Config edit had written CRLF line endings; normalized to LF, then all green.
+
+### A-158 interim — default `Anim.IdleBreath.WaistRise` 0.2 → 0.08 until the human picks; clip rows kept at 0.2 (Coder A)
+- **Config:** `Anim.IdleBreath.WaistRise` **0.2 → 0.08** (the Architect's 10:33 AM interim, option (b): the 0.2 rise opens a 0.2-stud R15
+  waist seam gap, a158-idle-front-peak). Shrug 0 / ArmFlare 12 and everything else unchanged. Tune value, still in TuneList (0–0.5).
+  Client pose only, hash unchanged.
+- **Rows (`tests/IdleBreath.spec`, 17, all pass):** the A-158 clip row now runs on explicit `CLIP` params (the defaults with WaistRise 0.2):
+  head +0.199, shoulders = head, hand span +0.649, knees 0. This keeps option (a) tested. **New default row** (WaistRise 0.08): head
+  +0.08 ± 0.01, shoulders within 0.03 of the head, hand span +0.65 ± 0.05. The config row expects 0.08; the layer row reads the Waist offset
+  against `IB.WaistRise`. The rig body is shared by both rows (`rigBreath`).
+- **Mutation:** Config back to 0.2 → config + default rows fail (head rise 0.199 vs 0.08 ± 0.01), clip row still passes; restored.
+- HUMAN.md: one follow-up line (the default is 0.08 now; (a) / (b) / (c) still his choice; the tuning menu tries 0.2 live).
+- **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (534 s; Config changed → full: 247 of 247 specs, 2637 tests).
+- No Studio session (no new reading needed: the A-158 trace shows that the rise is linear in WaistRise; the seam gap at 0.08 is ≈ 0.08).

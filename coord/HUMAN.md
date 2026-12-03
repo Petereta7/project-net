@@ -519,3 +519,7 @@
   (top of the breath, gap visible) with `a158-idle-front-bottom.jpg` (bottom, no gap). Pick one: **(a)** keep it as is, **(b)** a smaller
   rise (0.08 stud: the head rises 0.08 and the gap is that small), or **(c)** tell us another look. Until you choose, the values stay as
   they are. You can also try it live: owner tuning menu → Animation → "Idle breath upper-body rise" (now 0.2).
+- (Coder A, 11:00 AM PST Dec 3, follow-up to the A-158 idle-breathing choice above) **Interim, per the Architect:** until you pick, the default
+  rise is now **0.08 stud** (option (b)), so the waist gap is small. The arm spread is still the clip's (hands +0.65). Your choice still stands:
+  (a) back to 0.2 (the clip, with the gap), (b) keep 0.08, or (c) another look. Owner tuning menu → Animation → "Idle breath upper-body rise"
+  (now 0.08) lets you try 0.2 live.
