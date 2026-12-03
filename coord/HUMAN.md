@@ -523,3 +523,6 @@
   rise is now **0.08 stud** (option (b)), so the waist gap is small. The arm spread is still the clip's (hands +0.65). Your choice still stands:
   (a) back to 0.2 (the clip, with the gap), (b) keep 0.08, or (c) another look. Owner tuning menu → Animation → "Idle breath upper-body rise"
   (now 0.08) lets you try 0.2 live.
+- **Needs human action (Coder A, 2026-12-03 ~11:25 AM PST):** Studio's Rojo plugin is disconnected (Studio still has the 8:15 AM code). Please
+  click **Rojo → Connect** in Studio (test spike), **or** allow the loop to run `tools/rojo_click.ps1` (its permission layer refused it this
+  time). Coder A's T-156 captures and the 177f502c block scenes wait on it.

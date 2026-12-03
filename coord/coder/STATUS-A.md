@@ -4666,3 +4666,11 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   136 px box). The listener may be serving another clone; I couldn't inspect that process here, so I didn't click. Next A session: T-145
   reconnect routine, then one capture per panel (t156b-*).
 - **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (754 s; affected 36 of 247 specs, 1105 run + 1534 cached = 2639). The fingerprint covers this exact tree; only this STATUS text was added afterwards.
+
+### T-156 Studio capture — PARKED: Studio's Rojo plugin is disconnected and this loop can't run the reconnect click (Coder A)
+- T-145 routine on 227ef0b0: watchdog `ok` (PID 26872 listens on 34872); new stamp `227ef0b0…-20261203T192229Z`; Studio (test spike, Edit)
+  still reads `21bf33f0…-20261203T161504Z`. That stamp was written by this clone at 16:15Z, so Rojo serves the right folder; the plugin's
+  connection dropped after that. Step 4 (`tools/rojo_click.ps1 -Saved`) was **refused by this session's tool-permission layer**, so no click
+  was tried, and I didn't route around it with MCP mouse input.
+- Parked (one Play session once synced): T-156 captures per panel (t156b-*), the mid0.3 / mid0.5 / quick scenes on 177f502c (10:38 AM).
+  HUMAN.md: one "Rojo → Connect" line. No code change; nothing in Studio edited or saved.
