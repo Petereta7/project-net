@@ -3945,3 +3945,13 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   Roblox As… → test spike** (that's his call). I changed nothing.
 - **Checks:** report only, no src / tests change. `lune run tools/check_all` → `[check_all] PASS: all 6 checks (73 s; step 4 local; cache + affected 4 of 239 specs)`.
 - **Next for A:** wait for the Architect on T-152. The R-182 + R-181 Studio rows stay parked until the place question is settled.
+
+### T-152 — Studio clean: check 1 re-run on the reopened place (Coder A)
+- **Check 1 (re-run, read-only `execute_luau` in Edit):** MCP lists the open window as **"test spike (placeId: 88471203703459)"**,
+  `persistedToCloud true`, universe 10779935430. In the DataModel: `game.PlaceId = 88471203703459`, `GameId = 10779935430`. **✅**
+- **Sync (re-checked because the place was just reopened):** `Shared.SyncStamp` = `39136dc…-20261203T054556Z` = this clone's stamp file, and
+  `git diff 39136dc..HEAD -- src default.project.json` is empty, so the code is current. **✅** Checks 2–4 from 6fd198e still hold (same code,
+  clean tree, nothing new committed under `src`).
+- **Verdict: Studio clean.** No edits in Studio, no Rojo click, nothing saved.
+- **Checks:** report only, no src / tests change.
+- **Next for A:** the parked R-182 + R-181 Studio rows (next iteration), then T-148 step 4.
