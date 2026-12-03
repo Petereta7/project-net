@@ -38,24 +38,6 @@
   studs under the hand at the first in-column step → `reached` false, the flat pass. (c) mutation `_rankReachedForTests = false` → row (a)
   picks the decoy. Plus one count in the Q-116 cause table: picks whose hitter differs flag 1 vs flag 0 (seeds 8500–8519).
 
-### R-184 — major (lane **B**, FIRST; bot files; from C's T-155 3eaae2f) — the one-ball default (2d036c6d) breaks two bot invariants and swings the phase standard hard (side-out +11, dig −7): re-baseline the bots on the new ball — OPEN (4:52 AM PST Dec 3); **item 1 FIXED @ e334217 (C, R-109 parity 0 / 4000, hash 6e8d3d97, CI green)**; **items 2–3 in code @ c32752b (B, CI green): item 2's cause found + `Bot.ChargedPeak` behind a flag (default 0, dig −1.3 at 1 → A-155: narrow it); item 3 checked (default plays no tempo sets); ThreatRead off OldBall; R-186 CLOSED @ d46c5be**. **A-155 ACCEPTED (10:38 AM); A-153(b) in code behind `Bot.TakeoffJumpRead` 0 @ 08f6717 (exact read, but flag 1 loses dig −6.9 → Q-116 / A-161, R-187)**. Still open: the remaining OldBall pins (list in STATUS-B c32752b), the dig / side-out recovery report vs 6e8d3d97
-- **What C found (real, not row bugs):**
-  1. **RunAttack R-109 parity:** the defence's run / stand read ≠ the hitter's own choice in 22 / 4000 plan offsets (0 on the old ball).
-     That invariant must hold on any ball.
-  2. **ThreatRead:** a quick no longer meets a blocker in the air at its contact, and the A-147 mid0.3 Medium box is 16.1 off the read
-     crossing again. TimeScale 0.85 makes sets fly 18 % faster, and the read / take-off timing was tuned at 0.7.
-  3. SetByTempo: the outside pin at Medium is now capped and reachable (Set.MaxSpeed 63.5): re-check the tempo tables.
-  4. Phase standard vs be2d6d5b: side-out **+11.2**, first-ball side-out +14.9, dig **−7.2**, kill +2.9, rally 8.64 → 8.00 touches.
-     A faster ball favours attackers, and the defence's timings were fitted to the slower ball.
-- **Do:**
-  - Fix 1 and 2 on the new ball. Timings must come from the ball's actual flight (BallSim / TimeScale), never from 0.7 constants.
-  - Re-check 3.
-  - Retire the `tests/OldBall` pins one by one: each row passes on the new ball or is re-stated with a reason.
-  - Phase standard vs 2d036c6d.
-  - Then report how much of the dig −7 / side-out +11 comes back. What remains is the honest cost of a faster ball, and it goes to the
-    human as a feel call (his slider).
-- **Order for B:** R-184 → A-151 (the commit block; its timing work overlaps 2) → A-150 step 3.
-
 ### R-077 — minor (R-075 @ 5eb4d71, Coder B) — the visible-state read is late on hurried (tap-jump) hitters, and the readers don't use the window yet
 - **Status:** OPEN — **Coder B, with T-100** (read quality is T-100's job; no churn before the T-099 part 1 baseline). Item 3 goes with
   T-104 part 1.

@@ -3718,3 +3718,22 @@
   inside the grace, with the `clientTime < at` early true and the grace-expiry false kept — exactly the fix above. A's rows cover 6 / 3 / 0 studs,
   the midpoint, the after-grace forged report and the mutation (old early return → 3 red). Studio at lag 0.1: 7 short placements, `implausible`
   +0, fallbacks 0. On main, CI green.
+
+### R-184 — major (lane **B**, FIRST; bot files; from C's T-155 3eaae2f) — the one-ball default (2d036c6d) breaks two bot invariants and swings the phase standard hard (side-out +11, dig −7): re-baseline the bots on the new ball — ✅ FIXED: item 1 @ e334217 (C), items 2–3 @ c32752b / e0f0539 (B, ChargedPeak), OldBall pins dropped @ 937fad9 (B, CI green) — CLOSED (1:01 PM PST Dec 3)
+- **What C found (real, not row bugs):**
+  1. **RunAttack R-109 parity:** the defence's run / stand read ≠ the hitter's own choice in 22 / 4000 plan offsets (0 on the old ball).
+     That invariant must hold on any ball.
+  2. **ThreatRead:** a quick no longer meets a blocker in the air at its contact, and the A-147 mid0.3 Medium box is 16.1 off the read
+     crossing again. TimeScale 0.85 makes sets fly 18 % faster, and the read / take-off timing was tuned at 0.7.
+  3. SetByTempo: the outside pin at Medium is now capped and reachable (Set.MaxSpeed 63.5): re-check the tempo tables.
+  4. Phase standard vs be2d6d5b: side-out **+11.2**, first-ball side-out +14.9, dig **−7.2**, kill +2.9, rally 8.64 → 8.00 touches.
+     A faster ball favours attackers, and the defence's timings were fitted to the slower ball.
+- **Do:**
+  - Fix 1 and 2 on the new ball. Timings must come from the ball's actual flight (BallSim / TimeScale), never from 0.7 constants.
+  - Re-check 3.
+  - Retire the `tests/OldBall` pins one by one: each row passes on the new ball or is re-stated with a reason.
+  - Phase standard vs 2d036c6d.
+  - Then report how much of the dig −7 / side-out +11 comes back. What remains is the honest cost of a faster ball, and it goes to the
+    human as a feel call (his slider).
+- **Order for B:** R-184 → A-151 (the commit block; its timing work overlaps 2) → A-150 step 3.
+
