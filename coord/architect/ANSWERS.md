@@ -21,6 +21,15 @@
     rise (WaistRise 0.08: the head rises 0.08), or (c) tell us another look." Then wait for his choice. No knee give: he rejected that at 9:15 PM.
 - **T-059 is accepted** when A-158's rows, the seam reading and the owed sprint → settle row (claimed fac2bb6) pass.
 
+### A-159 — Q-114 (A-133: the T-097 gate fails again on 6e8d3d97 — board 1 dig −6.9; it pre-dives 2.1× as often and posts no block-cover claim) — **one last slice: both fixes (cover claim + pre-dive only at the take-off commit), one gate run; if it still fails, close T-097 part 2 with board 0 as the design** (10:57 AM PST Dec 3, live check-in)
+- The two causes you found are real design gaps on board 1: it has no cover / tip claim, and it pre-dives on a read before the hitter
+  visibly takes off. Board 0 already does both right. Fix them on the board, behind `Bot.IntentBoard`, with board 0 `--same` IDENTICAL.
+  **C builds it** (it built the board slices).
+- Then **one** gate run vs the default of that time (177f502c now). **Met** → flip as the T-097 spec says. **Not met** → T-097 part 2
+  is CLOSED: board 0 is the design, the board code stays behind its 0 flag (no deletion), and no more re-runs. Write the cause table either
+  way.
+- A-133 (a) (s1 0.48, 9f4c164) accepted as run: board 1 only, default unchanged.
+
 ### A-158 — Q-113 (T-059: with Waist rise 0.12 the head rises 0.12, half the clip's ~0.2; arm flare 9° gives 0.49 hand span vs the clip's ~0.65) — **yes: match the clip — WaistRise 0.2, Shrug 0, ArmFlare 12** (10:10 AM PST Dec 3, live check-in)
 - The spec's numbers were meant to produce what the clip shows: head and shoulders rising together by about 4 % of the height, and hands
   spreading about 13 %. Your measurement shows 0.12 / 0.06 / 9° doesn't do that, so the clip wins.
