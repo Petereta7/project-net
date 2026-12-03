@@ -12,6 +12,9 @@
 --     real contact (the quick was 0.133 s early on the flat rule; the mutation brings that back).
 --   * at flag 1 the middle's Quick meets a box over the ball on the read crossing; its touch is owed to A-151b (the
 --     angled spike crosses ~5.5 studs off the straight-spike read crossing).
+--   * R-187 (flag 1): a reach needs -sphere <= gap <= APEX_REACH (apex: |gap| <= sphere); predictContact's third value
+--     `reached`; attackTakeoff ranks a body whose seen jump meets the ball before an earlier flat-only decoy (flag 0 and
+--     the mutation BotBrain._rankReachedForTests = false keep the earliest flat pass: the decoy).
 --   * BotViewOf passes vy only while airborne; the vy the views pass (BotBrain.vyAfter) is the arc's own vertical
 --     speed (finite difference of BotBrain.rise); MatchSim's view passes it for a bot on an arc.
 
@@ -20,6 +23,7 @@ local BotViewOf = require("../src/shared/BotViewOf")
 local MatchSim = require("./MatchSim")
 local ThreatScenes = require("./ThreatScenes")
 local Trajectory = require("../src/shared/Trajectory")
+local TouchMath = require("../src/shared/TouchMath")
 local Tune = require("../src/shared/Tune")
 local expect = require("./expect")
 
@@ -41,6 +45,62 @@ end
 -- the hand column's flat point
 local function column(): Vector3
 	return Vector3.new(Tune.get("Spike.HandForward"), 0, Tune.get("Spike.HandSide"))
+end
+
+-- R-187: the hit sphere (predictContact's `sphere`)
+local function sphereR(): number
+	return Tune.get("Spike.HitboxRadius") + TouchMath.touchGrowth()
+end
+
+-- R-187: the full running jump's vy whose apex rise is `drop` studs lower than vy0's (bisection; rise grows with vy)
+local function vyLower(vy0: number, drop: number): number
+	local want = BotBrain.rise(vy0, BotBrain.apexTime(vy0)) - drop
+	assert(want > 0, `jump too low for a drop of {drop}`)
+	local lo, hi = 0, vy0
+	for _ = 1, 60 do
+		local mid = (lo + hi) / 2
+		if BotBrain.rise(mid, BotBrain.apexTime(mid)) < want then
+			lo = mid
+		else
+			hi = mid
+		end
+	end
+	return (lo + hi) / 2
+end
+
+-- R-187 row (a): a decoy whose apex hand is 2 studs outside the sphere under a level ball crosses the column ~0.12 s
+-- before the real hitter, whose seen jump comes up to the ball. Returns the world for team B's read and both views.
+local function decoyWorld(): (any, any, any)
+	local vy = BotBrain.launchVy(1, true)
+	local ta = BotBrain.apexTime(vy)
+	local y = BotBrain.STANDING_Y + 0.05
+	local hit: any =
+		{ id = 11, team = "A", airborne = true, pos = Vector3.new(0, y, 0), facing = Vector3.xAxis, vy = vy }
+	local apexHand = handAt(hit, ta)
+	local H = apexHand + 0.6 -- within APEX_REACH of the hitter's hand at its apex
+	local vyD = vyLower(vy, (sphereR() + 2) - 0.6) -- the decoy's apex hand: H - sphere - 2
+	local speed = 20
+	local dec: any = {
+		id = 12,
+		team = "A",
+		airborne = true,
+		pos = Vector3.new(-0.12 * speed, y, 0),
+		facing = Vector3.xAxis,
+		vy = vyD,
+	}
+	-- a level ball along +X over both columns, at the hitter's hand column at its apex
+	local hx = Tune.get("Spike.HandForward")
+	local traj = Trajectory.new(Vector3.new(hx - speed * ta, H, 0), Vector3.new(speed, 0, 0), 0, nil, 1e-6)
+	local w: any = {
+		rally = { possession = "A", touches = 2 },
+		kind = "Set",
+		plan = { landTime = 3 },
+		bots = { dec, hit },
+		traj = traj,
+		toucher = nil,
+		now = 0,
+	}
+	return w, hit, dec
 end
 
 -- the take-off read's contact vs the real one, for every scene that spikes (s, relative to the set)
@@ -184,6 +244,72 @@ return function(rawTest)
 			)
 		end
 	)
+
+	rawTest(
+		"R-187 (a): a decoy that can't reach loses the read to the hitter that does (flag 1); flag 0 keeps the decoy",
+		function()
+			local w, hit, dec = decoyWorld()
+			local untilT = BotBrain.planEnd(w.plan)
+			Tune.withOverrides({ ["Bot.TakeoffJumpRead"] = 1 }, function()
+				local tH, _, rH = BotBrain.predictContact(w.traj, hit, 0, untilT)
+				local tD, _, rD = BotBrain.predictContact(w.traj, dec, 0, untilT)
+				assert(tH and tD, "both columns are crossed")
+				expect.equal(rH, true, "the hitter's seen jump meets the ball")
+				expect.equal(rD, false, "the decoy's apex is outside the sphere: no reach")
+				expect.near(tH - tD, 0.12, STEP + 1e-6, `decoy crosses ~0.12 s first ({tD} vs {tH})`)
+				expect.equal(BotBrain.attackTakeoff(w, "B"), hit, "flag 1: the hitter")
+			end)
+			Tune.withOverrides({ ["Bot.TakeoffJumpRead"] = 0 }, function()
+				local _, _, r0 = BotBrain.predictContact(w.traj, hit, 0, untilT)
+				expect.equal(r0, false, "flag 0: nobody is reached")
+				expect.equal(
+					BotBrain.attackTakeoff(w, "B"),
+					dec,
+					"flag 0: the earliest flat pass (the decoy), as today"
+				)
+			end)
+		end
+	)
+
+	test(
+		"R-187 (b): a ball more than the sphere under the hand is no reach (the flat pass); inside the sphere is",
+		function()
+			local vy0 = BotBrain.launchVy(1, true)
+			local ta = BotBrain.apexTime(vy0)
+			local tau = ta - 0.05 -- just before its apex: the hitter is over the path
+			local y = BotBrain.STANDING_Y + 0.05 + BotBrain.rise(vy0, tau)
+			local h: any =
+				{ pos = Vector3.new(0, y, 0), facing = Vector3.xAxis, vy = BotBrain.vyAfter(vy0, tau) }
+			local c = column()
+			local hand0 = handAt(h, 0)
+			local sphere = sphereR()
+			local function hover(gap: number): any
+				return Trajectory.new(Vector3.new(c.X, hand0 + gap, c.Z), Vector3.zero, 0, nil, 1e-6)
+			end
+			-- far under the hand (sphere + 1): the band's lower edge; the hand only rises to the apex, so no reach at all
+			local tc, _, reached = BotBrain.predictContact(hover(-(sphere + 1)), h, 0, 1.5)
+			expect.equal(tc, 0, "the flat pass")
+			expect.equal(reached, false, `{sphere + 1} under the hand: not reached`)
+			-- 3 studs under (R-187's example) is inside the {sphere}-stud hit sphere: a reach
+			local _, _, r3 = BotBrain.predictContact(hover(-3), h, 0, 1.5)
+			expect.equal(r3, sphere >= 3, `3 under, sphere {sphere}`)
+		end
+	)
+
+	rawTest("R-187 (c) mutation: _rankReachedForTests = false picks the decoy at flag 1", function()
+		local w, _, dec = decoyWorld()
+		BotBrain._rankReachedForTests = false
+		local ok, got = pcall(function(): any
+			local out: any = nil
+			Tune.withOverrides({ ["Bot.TakeoffJumpRead"] = 1 }, function()
+				out = BotBrain.attackTakeoff(w, "B")
+			end)
+			return out
+		end)
+		BotBrain._rankReachedForTests = true
+		assert(ok, got)
+		expect.equal(got, dec, "earliest contact only: the decoy")
+	end)
 
 	test("A-153(b): every scene's take-off read lands on the real contact (quick included)", function()
 		local errs = sceneErrors()

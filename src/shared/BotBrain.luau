@@ -5322,7 +5322,10 @@ end
 -- contactTau), else the jump's apex if the ball is within the hit sphere there. The contact is the later of the flat
 -- pass and the reach time. So a long-hang running hitter whose set crosses its column while it is still rising is read
 -- where its hand comes up to the ball, not at the flat pass. No reach time (or hitter.vy nil, or the flag 0) = the flat pass.
--- Returns (time, point) or nil.
+-- R-187: a reach needs the ball inside the band −sphere ≤ gap ≤ APEX_REACH (the apex step: |gap| ≤ sphere). A ball more
+-- than the hit sphere under the hand (the hitter jumped over the path) is not a reach; the scan goes on to the apex.
+-- Returns (time, point, reached) or nil. `reached` is true only when the seen jump meets the ball (a reach time was
+-- found with vy given); attackTakeoff ranks those first.
 BotBrain._flatContactForTests = false -- A-153(b) mutation: ignore the seen jump (the flat pass only)
 
 function BotBrain.predictContact(
@@ -5330,7 +5333,7 @@ function BotBrain.predictContact(
 	hitter: BotView,
 	now: number,
 	untilT: number
-): (number?, Vector3?)
+): (number?, Vector3?, boolean)
 	local facing = TouchMath.flatUnit(hitter.facing) or Vector3.xAxis
 	local hand = flat(hitter.pos)
 		+ facing * Tune.get("Spike.HandForward")
@@ -5355,25 +5358,29 @@ function BotBrain.predictContact(
 		end
 		if vy ~= nil and reachT == nil and d <= limit then
 			local gap = p.Y - (handY + BotBrain.rise(vy, t - now))
-			if gap <= BotBrain.APEX_REACH then
+			if gap <= BotBrain.APEX_REACH and gap >= -sphere then
 				reachT = t
 			elseif t >= apexAt then
-				-- the apex: met there if the ball is within the hit sphere, else no reach time
-				reachT = if gap <= sphere then t else nil
+				-- the apex: met there if the ball is within the hit sphere (above or under the hand), else no reach time
+				reachT = if math.abs(gap) <= sphere then t else nil
 				vy = nil
 			end
 		end
 		t += 1 / 60
 	end
 	if not bestT or bestD > limit then
-		return nil, nil
+		return nil, nil, false
 	end
 	local tc = if reachT and reachT > bestT then reachT else bestT
-	return tc, Trajectory.positionAt(traj, tc)
+	return tc, Trajectory.positionAt(traj, tc), reachT ~= nil
 end
 
 -- The opponent of `team` taking off to attack the live set (visible: it is in the air under the set's path), or nil.
 -- T-148 (Bot.ThreatRead): also under the opponent's pass or dig with a touch left (an ape), for a hitter facing the net.
+-- R-187 (Bot.TakeoffJumpRead 1): a body whose seen jump meets the ball (predictContact's `reached`) ranks before every
+-- flat-only one, then the earliest contact; a jumper that can't reach (decoy, mistimed, under the path) is the read
+-- only when nobody reaches. At flag 0 nobody is `reached`, so the pick is the earliest flat pass, as before.
+BotBrain._rankReachedForTests = true -- R-187 mutation: false = earliest contact only (a decoy's flat pass wins)
 function BotBrain.attackTakeoff(w: World, team: string): BotView?
 	if w.rally.possession == team or w.rally.possession == nil or not BotBrain.threatKind(w.kind) then
 		return nil
@@ -5383,12 +5390,13 @@ function BotBrain.attackTakeoff(w: World, team: string): BotView?
 		return nil
 	end
 	local untilT = BotBrain.planEnd(w.plan)
-	local best: BotView?, bestT = nil, math.huge
+	local best: BotView?, bestT, bestR = nil, math.huge, false
 	for _, o in w.bots do
 		if o.team ~= team and o.airborne and o.id ~= w.toucher and (not ape or facesNet(o)) then
-			local t = BotBrain.predictContact(w.traj, o, w.now, untilT)
-			if t and t < bestT then
-				best, bestT = o, t
+			local t, _, reached = BotBrain.predictContact(w.traj, o, w.now, untilT)
+			local r = reached and BotBrain._rankReachedForTests
+			if t and ((r and not bestR) or (r == bestR and t < bestT)) then
+				best, bestT, bestR = o, t, r
 			end
 		end
 	end

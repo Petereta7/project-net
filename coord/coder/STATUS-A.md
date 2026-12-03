@@ -4687,3 +4687,30 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   stays 0 because 1 turns off every ChargedPeak quick pick. No value changed: hash 177f502c unchanged.
 - **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (535 s; 2495 run + 151 cached = 2646).
 - **Still owed (lane A, one Play session once Rojo reconnects):** T-156 captures per panel (t156b-*), mid0.3 / mid0.5 / quick scenes on 177f502c.
+
+### R-187 — FIXED (flag 1 only; flag 0 `--same` IDENTICAL): reach band −sphere ≤ gap ≤ APEX_REACH, `predictContact` returns `reached`, `attackTakeoff` ranks reached bodies first (Coder A)
+- **Why A:** lane A's queue is only Studio rows, still parked. Studio (test spike, Edit) reads stamp `21bf33f0…-20261203T161504Z` vs this
+  clone's `f246f49b…-20261203T201757Z` (watchdog `ok`, PID 26872 on 34872). `tools/rojo_click.ps1 -Saved` was **refused a third time** by the
+  session's permission layer (auto-mode classifier). I didn't route around it. The 11:25 AM HUMAN.md "Rojo → Connect" line is still
+  unticked, so no new line. R-187 was lane B's next item; B is on R-184's test-only OldBall pins, so it needs no Studio and has no overlap (claim f838d4c).
+- **Change (`src/shared/BotBrain.luau`):**
+  1. `predictContact`'s reach scan: a reach on the way up needs `−sphere ≤ gap ≤ APEX_REACH`. A ball more than the sphere under the hand
+     is no reach, and the scan goes on. **One point for review:** at the apex step I used `|gap| ≤ sphere` (was `gap ≤ sphere`), so a ball far
+     under the hand at the apex isn't a reach either. The review said "(as now)" there, but its own item-1 rule ("more than `sphere` under
+     the hand is not a reach") would otherwise fail exactly when the scan ends at the apex. Existing A-153(b) rows are unchanged.
+  2. Third return value `reached: boolean` (a reach time found with vy given). Two-value callers are unchanged.
+  3. `attackTakeoff`: key (reached first, then earliest t). Mutation hook `BotBrain._rankReachedForTests` (default true). At flag 0
+     nobody is reached, so the pick is the earliest flat pass with the same strict `<` tie rule as before.
+- **Rows (`tests/TakeoffContact.spec`, 10, all pass):** (a) a decoy (same running jump, apex hand `sphere + 2` under a level ball) crosses
+  the column 0.12 s (± 1 step) before the hitter, whose seen jump reaches. Flag 1 → hitter. Flag 0 → decoy (today's behaviour, pinned).
+  (b) ball `sphere + 1` under the hand of a hitter 0.05 s before its apex → flat pass, `reached` false. **Note:** the review's "3 studs
+  under" is *inside* the hit sphere (HitboxRadius 5 + touch growth), so 3 under is a reach by the review's own band; the row pins
+  `sphere + 1` for "not reached" and 3 under as reached. Hand-checked: with the lower bound removed, (b) fails. (c) mutation
+  `_rankReachedForTests = false` → (a) at flag 1 picks the decoy.
+- **Flag 0:** `sim_sweep --matches 8 --seed0 8500 --length set --phases 4 --same .cache/sweeps/r187base` (base = f246f49 stashed) →
+  **SAME CHECK: IDENTICAL** (32 sets). Default hash 177f502c unchanged.
+- **Q-116 cause-table count (new `tools/takeoff_pick_diff`, seeds 8500–8519 × 40 rallies, flag 1, each call re-read on the same
+  world):** 14 606 calls, 7 482 picks. The hitter differs from flag 0 in **34 picks (0.5 %)**, and flag 0 never reads nobody. Picks the new
+  ranking changes (vs ranking off): **7 (0.1 %)**. So the R-187 gap is real but tiny. The flag-1 dig −6.9 comes from *when* / *where* the
+  read lands (A-161's straight-spike crossing), not *who* is read. B's A-161 cause table can start from this tool.
+- **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (116 s; 60 run + 2589 cached = 2649). B claimed the A-161 cause table (1b53d8d): `tools/takeoff_pick_diff` is there for it.
