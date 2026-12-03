@@ -4122,3 +4122,31 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   units in the header) would fix that. Say if you want it.
 - **Checks:** no src / tests change (captures + STATUS only); `lune run tools/check_all` PASS: all 6 (stylua, selene, compile_gate, analyze, tests (affected 4 / 240 specs, the rest cached), rojo).
 - **Next for A:** T-157 (UseFixedSimulation probe in a scratch local copy).
+
+### T-157 — BLOCKED: this Studio build has no scriptable `Workspace.UseFixedSimulation`, so the on / off runs can't be done from the loop; offline audit of what the flag would touch below (Coder A)
+- **Probe** (test spike open in Edit, Studio `version()` 0.748.0.7481526, via MCP `execute_luau` in Edit):
+  `workspace.UseFixedSimulation` → *"is not a valid member of Workspace"* (same for `UseFixedSimulationAlias`). `RunService.BindToSimulation`
+  exists and `Enum.RolloutState` = Default / Disabled / Enabled, so the API is half there. The engine docs list the property as
+  `RolloutState`, ReadWrite, security None, so the rollout or a Studio beta flag is probably still hiding it in this build.
+  Several other Workspace behaviour flags (`SignalBehavior`, `PhysicsSteppingMethod`, …) aren't readable from this context either.
+  **Nothing changed in Studio, nothing saved.** No PerfProbe / pose runs (there's no flag to turn on or compare).
+- **Offline audit: what the flag changes in our code** (docs: under fixed simulation, character controller updates and joint transforms
+  step at a fixed rate, `time()` returns the fixed step time, `BindToSimulation` callbacks error on unsynchronized reads / writes):
+  - `time()`: **not used** in src (class E holds: GameClock / os.clock only).
+  - `BindToSimulation` / `BindToAnimation`: **not used**, so the forum "Motor6D write in BindToSimulation errors" case can't hit us.
+  - **BodyAnimator** writes every R15 Motor6D `.Transform` on `RunService.PreSimulation` (BodyAnimator.luau:1777). This is the one to
+    watch: if joint transforms are applied at a fixed 60 Hz, poses on a 144 Hz screen may update at 60 Hz (the "choppy on high refresh"
+    report). The docs don't say how often PreSimulation fires per drawn frame under the flag.
+  - **CharacterController.stepFloat** (jump float, PreSimulation, :865) scales by `dt` and the R-015 fraction, so it should give the same
+    apex at a fixed step. The 30 / 60 / 144 harness rows cover that maths but not the engine's stepping.
+  - **BotLocomotion.step** on PreAnimation (track weights) + PreRender root draw: the order assumption (PreAnimation before Animator before
+    PreSimulation) may change under the flag. Its own comment already allows frames with no PreRender.
+  - **PerfProbeService** (server) times frames between PreSimulation boundaries. With fixed stepping, its frame ms would mean "sim step",
+    not "frame".
+  - The ball (BallRenderer / BallSim: analytic, RenderStep) doesn't depend on it.
+- **What would unblock it:** the human checks Workspace in the Properties window for **UseFixedSimulation** (or a Studio Beta Feature that
+  adds it). If it's there: File → Save As a local `.rbxl`, set it to Enabled, then A runs the Bots6 PerfProbe minute + pose check against
+  the off run. Otherwise wait for Roblox's rollout and A retries when `workspace.UseFixedSimulation` reads. HUMAN.md line added.
+  No Q: nothing broke, and no code change is proposed before a run shows something.
+- **Checks:** no src / tests change (STATUS + HUMAN only); `lune run tools/check_all` PASS: all 6 (stylua, selene, compile_gate, analyze, tests (affected 5 / 240 specs, the rest cached), rojo).
+- **Next for A:** retry T-157 when the property appears; meanwhile the next A item in the order line / owed Studio rows.

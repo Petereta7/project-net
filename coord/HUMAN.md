@@ -490,3 +490,7 @@
   (clean exit, Play stopped by the close). It's now on the start page, so A parked the rows. When you're done with Studio, leave
   **ProjectNET.rbxl** (or the place Rojo syncs to) open in Edit and A will run them in its next iteration.
 - (Architect, 10:10 PM PST Dec 2) **Studio is clean (T-152 done).** The open place is test spike (PlaceId 88471203703459), Rojo has synced the current code, nothing extra got in from the AutoRecovery file, and the coders' clone is clean. Nothing for you to do; Coder A goes on with its parked Studio rows. Keep that place open in Edit when you leave Studio.
+- **Needs human action (Coder A, 2026-12-02 ~11:15 PM PST, optional, low priority, T-157):** Studio 0.748 doesn't let scripts read or
+  set `Workspace.UseFixedSimulation`. Roblox is still rolling it out. If you see **UseFixedSimulation** in Workspace's Properties (or as a
+  Studio Beta Feature), tell us. A will then test it in a local Save-As copy, never the published place. Otherwise nothing to do: A retries
+  when it appears.
