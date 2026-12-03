@@ -33,6 +33,9 @@
 --
 -- T-136: CameraController:HoldTurn(owner, true) stops the mouse turning the camera while the C call wheel is open.
 --
+-- T-162: CameraController:Kick(charge) on our spike contact: the aim camera adds CameraMath.kick (a small rotation that
+-- eases out over Config.Camera.Kick.Decay s), ClientSettings "CameraKick" (default on). Position and aim unchanged.
+--
 -- T-107 test input lock (InputController:IsInputLocked): the mouse never turns the camera (shift lock or RMB drag),
 -- the wheel doesn't zoom and GetAim ignores the cursor (camera look). The mouse lock / crosshair state itself is
 -- unchanged, so facing (CharacterController) behaves exactly as in an unlocked run. CameraLook / FaceRequest still work.
@@ -81,6 +84,8 @@ local lockActive = false
 local turnHeldBy: { [string]: boolean } = {}
 -- Studio only (T-046 captures): camera position in the character's root space, looking at the root; nil = normal camera.
 local overrideOffset: Vector3? = nil
+local kickAt: number? = nil -- T-162: os.clock() of our last spike contact (CameraController:Kick)
+local kickCharge = 0 -- T-162: that spike's charge
 -- T-068: Stillpoint map view: the camera tweens from `from` to `to` over `tween` s (os.clock), cursor free; nil = normal.
 type MapView = { from: CFrame, to: CFrame, start: number, tween: number }
 local mapView: MapView? = nil
@@ -298,6 +303,16 @@ local function step(dt: number)
 			normal = back.from:Lerp(normal, a * a * (3 - 2 * a))
 		end
 	end
+	-- T-162: our spike's camera kick, rotation only (the position and the aim angles are untouched)
+	local kicked = kickAt
+	if kicked then
+		local age = os.clock() - kicked
+		if age >= CAM.Kick.Decay then
+			kickAt = nil
+		else
+			normal *= CameraMath.kick(age, kickCharge, ClientSettings.get("CameraKick") == true)
+		end
+	end
 	camera.CFrame = normal
 	camera.Focus = CFrame.new(focus)
 end
@@ -381,6 +396,13 @@ function CameraController:HoldTurn(owner: string, held: boolean)
 	else
 		turnHeldBy[owner] = nil
 	end
+end
+
+-- T-162: our spike touch was sent with this charge (ActionController): start the camera kick (CameraMath.kick; off when
+-- the CameraKick setting is). Cosmetic and local: the aim (yaw / pitch) never changes.
+function CameraController:Kick(charge: number)
+	kickAt = os.clock()
+	kickCharge = charge
 end
 
 function CameraController:GetYaw(): number

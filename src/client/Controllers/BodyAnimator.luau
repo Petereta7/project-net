@@ -74,6 +74,7 @@ local BallSim = require(ReplicatedStorage.Shared.BallSim)
 local BlockReveal = require(ReplicatedStorage.Shared.BlockReveal)
 local Config = require(ReplicatedStorage.Shared.Config)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
+local HitStop = require(ReplicatedStorage.Shared.HitStop)
 local JointWriter = require(ReplicatedStorage.Shared.JointWriter)
 local JumpMath = require(ReplicatedStorage.Shared.JumpMath)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -132,6 +133,7 @@ type OneShot = {
 	speed: number?,
 	keys: { PoseMath.NamedKey }?, -- R-034: this play's keys when fitted to the air left (else def.Keys)
 	dialScale: number?, -- R-034: x the Exaggerate dials for this play (1 when nil)
+	stop: HitStop.Stop?, -- T-162: this play's hit-stop (the contact pose held a few frames; shared/HitStop)
 }
 type CharState = {
 	character: Model,
@@ -489,8 +491,44 @@ local function fitToAir(st: CharState, shot: OneShot, fit: { Contact: string, Un
 	end
 end
 
+-- T-077: the shot's FastJoints as joint -> live Tune speed (nil when the shot has none).
+local function fastSpeeds(def: OneShotDef): { [string]: number }?
+	local fast = def.FastJoints
+	if not fast then
+		return nil
+	end
+	local out: { [string]: number } = {}
+	for name, tune in fast do
+		out[name] = Tune.get(tune)
+	end
+	return out
+end
+
+-- T-162: the shot's clock rate, def seconds per real second (Studio playback speed x the Tune duration scaling), as
+-- sampleOneShot runs it.
+local function clockRate(shot: OneShot): number
+	local k = shot.speed or 1
+	if not shot.fixed then
+		k *= shot.def.Duration / math.max(Tune.get(`Anim.OneShots.{shot.name}.Duration`), 1e-3)
+	end
+	return k
+end
+
+-- T-162: a hit-stop for this shot at shot clock `at` (nil when the shot doesn't hold or Anim.HitStopFrames is 0).
+local function newStop(shot: OneShot, at: number?): HitStop.Stop?
+	if not HitStop.holdsOn(shot.name) then
+		return nil
+	end
+	return HitStop.new(
+		at or HitStop.contactAt(shot.def, fastSpeeds(shot.def)),
+		Tune.get("Anim.HitStopFrames")
+	)
+end
+
 -- `offset` (s, live time) starts the shot that far in (T-070: a remote toss shows its release key at once).
-local function startOneShot(st: CharState, name: string, offset: number?)
+-- T-162 `ownSpike`: the local player's swing, played at the release; its hit-stop is armed only when the touch is really
+-- sent (ActionController.SpikeContact), so a buffered swing that whiffs never holds.
+local function startOneShot(st: CharState, name: string, offset: number?, ownSpike: boolean?)
 	local def = (ANIM.OneShots :: any)[name] :: OneShotDef?
 	if not def then
 		return
@@ -499,6 +537,9 @@ local function startOneShot(st: CharState, name: string, offset: number?)
 		{ name = name, def = def, start = st.source:now() - (offset or 0), from = st.output }
 	if def.FitToAir and st.source:airborne() then
 		fitToAir(st, shot, def.FitToAir)
+	end
+	if not ownSpike then
+		shot.stop = newStop(shot, nil) -- T-162
 	end
 	if isStudio then
 		st.character:SetAttribute("NetAnimLastShot", name) -- R-029 timing readout only
@@ -735,19 +776,6 @@ local function keyLayer(key: string, shot: OneShot, hold: Layer): Layer
 	return { pose = pose or {}, w = 1 }
 end
 
--- T-077: the shot's FastJoints as joint -> live Tune speed (nil when the shot has none).
-local function fastSpeeds(def: OneShotDef): { [string]: number }?
-	local fast = def.FastJoints
-	if not fast then
-		return nil
-	end
-	local out: { [string]: number } = {}
-	for name, tune in fast do
-		out[name] = Tune.get(tune)
-	end
-	return out
-end
-
 -- Sample a one-shot at its tuned time. Returns nil once it is over.
 function sampleOneShot(shot: OneShot, hold: Layer, now: number): Layer?
 	local def = shot.def
@@ -756,7 +784,8 @@ function sampleOneShot(shot: OneShot, hold: Layer, now: number): Layer?
 	local keys = PoseMath.activeKeys(shot.keys or def.Keys, def.Exaggerate, function(tune: string): number
 		return Tune.get(tune) * dialScale
 	end)
-	local t = (now - shot.start) * (shot.speed or 1)
+	-- T-162: the shot's clock stands at its contact key through a hit-stop (HitStop.warp; elapsed as-is without one)
+	local t = HitStop.warp(now - shot.start, shot.stop, clockRate(shot)) * (shot.speed or 1)
 	if not shot.fixed then
 		t *= def.Duration / math.max(Tune.get(`Anim.OneShots.{shot.name}.Duration`), 1e-3)
 	end
@@ -1031,6 +1060,31 @@ local function armReach(
 	return pose
 end
 
+-- T-067: during a Stillpoint freeze every character keeps its last written pose (no pose time advances; FreezeController
+-- also pauses the Animator's tracks underneath).
+local function holdJoints(st: CharState)
+	for name, cf in st.written do
+		local joint = st.joints[name]
+		if joint and joint.Parent then
+			joint.Transform = cf
+		end
+	end
+end
+
+-- T-162: this frame's hit-stop decision for the shot and the additive shot (both stepped: each records its own write /
+-- cut). True = keep last frame's joints.
+local function hitStopHolds(st: CharState, now: number, airborne: boolean): boolean
+	local held = false
+	local shot, add = st.oneShot, st.additive
+	if shot and shot.stop then
+		held = HitStop.frame(shot.stop, now - shot.start, clockRate(shot), airborne) == "hold"
+	end
+	if add and add.stop then
+		held = HitStop.frame(add.stop, now - add.start, clockRate(add), airborne) == "hold" or held
+	end
+	return held
+end
+
 local function stepCharacter(
 	st: CharState,
 	isLocal: boolean,
@@ -1087,6 +1141,13 @@ local function stepCharacter(
 				shot.speed = rate
 			end
 		end
+	end
+
+	-- T-162 hit-stop: from the frame after the contact pose was written until the hold ends, the body keeps that pose
+	-- (the take-off / landing edges above still run: a touchdown or a new one-shot ends the hold at once).
+	if hitStopHolds(st, now, airborne) then
+		holdJoints(st)
+		return
 	end
 
 	local netPose, charge = "None", 0
@@ -1380,17 +1441,6 @@ local function stepCharacter(
 			"NetAnimDiveT",
 			if st.diveShot and name == "Dive" then now - st.diveShot.start else -1
 		)
-	end
-end
-
--- T-067: during a Stillpoint freeze every character keeps its last written pose (no pose time advances; FreezeController
--- also pauses the Animator's tracks underneath).
-local function holdJoints(st: CharState)
-	for name, cf in st.written do
-		local joint = st.joints[name]
-		if joint and joint.Parent then
-			joint.Transform = cf
-		end
 	end
 end
 
@@ -1887,7 +1937,22 @@ function BodyAnimator:Start()
 		local character = player.Character
 		local st = character and getState(character)
 		if st then
-			startOneShot(st, name)
+			startOneShot(st, name, nil, name == "Spike") -- T-162: our swing holds only once its touch is sent
+		end
+	end)
+	-- T-162: our spike's touch was sent (at once, or later from the buffer): arm the swing's hit-stop at the hand's
+	-- contact, or now if the swing is already past it. A swing that already ended (or landed) has nothing to hold.
+	ActionController.SpikeContact:Connect(function()
+		local character = player.Character
+		local st = character and getState(character)
+		local shot = st and st.oneShot
+		if st and shot and shot.name == "Spike" and shot.stop == nil then
+			local k = clockRate(shot)
+			local at = math.max(
+				HitStop.contactAt(shot.def, fastSpeeds(shot.def)),
+				(st.source:now() - shot.start) * k
+			)
+			shot.stop = newStop(shot, at)
 		end
 	end)
 	Net.BallTrajectory().OnClientEvent:Connect(onTrajectory)

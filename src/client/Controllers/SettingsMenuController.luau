@@ -76,7 +76,7 @@ local lastToast = ""
 local widgets: { [string]: (any) -> () } = {}
 local dragging: ((number) -> ())? = nil -- slider being dragged: screen x -> value
 
-local CAMERA_KEYS = { "ShiftLock", "MouseSensitivity", "InvertY", "FieldOfView", "StartZoom" }
+local CAMERA_KEYS = { "ShiftLock", "MouseSensitivity", "InvertY", "FieldOfView", "StartZoom", "CameraKick" }
 local GRAPHICS_KEYS = {
 	"Shadows",
 	"PostEffects",
@@ -540,6 +540,7 @@ local function buildCamera(parent: Instance)
 	toggleRow(camera, 3, "Invert Y", "InvertY")
 	sliderRow(camera, 4, "Field of view", "FieldOfView")
 	sliderRow(camera, 5, "Start zoom", "StartZoom")
+	toggleRow(camera, 6, "Camera kick on spikes", "CameraKick") -- T-162
 end
 
 local function buildGraphics(parent: Instance)

@@ -36,6 +36,25 @@ function CameraMath.rotation(yaw: number, pitch: number): CFrame
 	return CFrame.fromOrientation(math.rad(pitch), math.rad(yaw), 0)
 end
 
+-- T-162 camera kick (local player only): the rotation the aim camera adds `age` s after our spike contact of `charge`
+-- (0..1): full at the contact, (1 - age / Decay)^2 after, none from Decay on, before it or when the player's
+-- CameraKick setting is off. Rotation only (post-multiply it: the camera's position never moves); a function of the
+-- age, so it is the same at any frame rate. Pitch tips the view down (the spike hits down), roll leans it a little.
+function CameraMath.kick(age: number, charge: number, enabled: boolean): CFrame
+	local kick = Config.Camera.Kick
+	local decay = kick.Decay :: number
+	if not enabled or age < 0 or age >= decay or decay <= 0 then
+		return CFrame.identity
+	end
+	local u = 1 - age / decay
+	local s = math.clamp(charge, 0, 1) * u * u
+	return CFrame.fromOrientation(
+		math.rad(-(kick.PitchDeg :: number) * s),
+		0,
+		math.rad((kick.RollDeg :: number) * s)
+	)
+end
+
 -- Unit look direction for these angles (= rotation(yaw, pitch).LookVector).
 function CameraMath.lookVector(yaw: number, pitch: number): Vector3
 	local y, p = math.rad(yaw), math.rad(pitch)

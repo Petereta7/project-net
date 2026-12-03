@@ -1,0 +1,115 @@
+--!strict
+-- HitStop (T-162): the hitter's drawn body holds its contact pose for a few frames on a spike or block contact
+-- (ANIMATION_AND_FEEL idea 2: Sakurai's hitlag, Lethal League's hit pause). Pure and cosmetic: BodyAnimator is the only
+-- caller. The ball, the sim, the server, the hitboxes and every other body keep running.
+--
+-- A stop lives on the one-shot it belongs to (OneShot.stop, so replay checkpoints copy it with the shot):
+--   at   = the shot's own clock (def seconds, as its keys) when the hitting hand reaches the contact key (contactAt);
+--   len  = the hold, real seconds (Anim.HitStopFrames / HitStop.FrameRate: the same length at any frame rate);
+--   cut  = real seconds after the shot's start when a touchdown ended the hold early (nil = not cut);
+--   wrote = the contact pose has been written (the frames after it keep the joints: BodyAnimator's holdJoints).
+-- The shot's clock is warp(elapsed): it runs to `at`, stands there through the hold, then runs on from `at`, so the
+-- follow-through starts exactly where the hold left it (no pop, no skipped keys) and finishes len s later.
+--
+--     local stop = HitStop.new(HitStop.contactAt(def, speeds), Tune.get("Anim.HitStopFrames"))
+--     local action = HitStop.frame(stop, now - shot.start, k, airborne) -- "run" | "write" | "hold"
+--     local t = HitStop.warp(now - shot.start, stop, k) * k            -- the shot's clock
+
+local Config = require("./Config")
+local PoseMath = require("./PoseMath")
+
+local HitStop = {}
+
+export type Stop = { at: number, len: number, cut: number?, wrote: boolean? }
+export type Action = "run" | "write" | "hold"
+
+-- Real seconds of a hold of `frames` frames at Anim.HitStop.FrameRate (0 or less = no hold).
+function HitStop.length(frames: number): number
+	return math.max(frames, 0) / (Config.Anim.HitStop.FrameRate :: number)
+end
+
+-- True when one-shot `name` holds on its contact (Anim.HitStop.Shots).
+function HitStop.holdsOn(name: string): boolean
+	return (Config.Anim.HitStop.Shots :: any)[name] == true
+end
+
+-- The shot's clock (def seconds) when its hitting hand reaches the contact key. A shot with FastJoints (the spike's
+-- hitting arm) uses the latest of those joints' contact arrivals: PoseMath.fastFinishes when the delays scale (as
+-- sampleKeys does), else the joint's own Ends window (speed 1 = jointTime). Any other shot: its contact key (keys[2]).
+-- `speeds` = joint -> live speed (BodyAnimator's fastSpeeds), nil = every joint at speed 1.
+function HitStop.contactAt(def: any, speeds: { [string]: number }?): number
+	local keys = def.Keys :: { { t: number } }
+	local contact = if #keys >= 2 then keys[2].t else keys[1].t
+	local fast = def.FastJoints :: { [string]: string }?
+	if not fast then
+		return contact
+	end
+	local finishes: { [string]: number } = if speeds and def.FastJointsScaleDelays
+		then PoseMath.fastFinishes(def.Delays, def.Ends, speeds, PoseMath.FastTieFrame)
+		else {}
+	local ends = def.Ends :: { [string]: number }?
+	local latest = -math.huge
+	for name in fast do
+		latest = math.max(latest, finishes[name] or (ends and ends[name]) or contact)
+	end
+	return latest
+end
+
+-- A stop at shot clock `at` for `frames` frames; nil when frames <= 0 (hit-stop off).
+function HitStop.new(at: number, frames: number): Stop?
+	if frames <= 0 then
+		return nil
+	end
+	return { at = at, len = HitStop.length(frames) }
+end
+
+-- Real elapsed seconds since the shot started -> real seconds of the shot's clock with the hold taken out. `k` = the
+-- shot's clock rate (def seconds per real second: speed x def.Duration / tuned Duration), so the hold starts at real
+-- at / k. Before the hold: e. During it: at / k. After it: e - the hold (len, or up to the cut).
+function HitStop.warp(e: number, stop: Stop?, k: number): number
+	if stop == nil then
+		return e
+	end
+	local a = stop.at / math.max(k, 1e-6)
+	if e <= a then
+		return e
+	end
+	local stopEnd = a + stop.len
+	local cut = stop.cut
+	if cut ~= nil then
+		stopEnd = math.min(stopEnd, math.max(cut, a))
+	end
+	if e < stopEnd then
+		return a
+	end
+	return e - (stopEnd - a)
+end
+
+-- True while real elapsed `e` is inside the (uncut) hold.
+function HitStop.holding(e: number, stop: Stop?, k: number): boolean
+	if stop == nil then
+		return false
+	end
+	local a = stop.at / math.max(k, 1e-6)
+	return e >= a and e < a + stop.len and (stop.cut == nil or e < (stop.cut :: number))
+end
+
+-- This frame's decision for the body: "run" = pose as usual; "write" = the first frame of the hold, pose as usual (the
+-- shot samples its contact key) and that pose is the one held; "hold" = keep the joints written then. A touchdown
+-- (`airborne` false) inside the hold cuts it here: "run", and the shot runs on from its contact key.
+function HitStop.frame(stop: Stop?, e: number, k: number, airborne: boolean): Action
+	if stop == nil or not HitStop.holding(e, stop, k) then
+		return "run"
+	end
+	if not airborne then
+		stop.cut = e
+		return "run"
+	end
+	if stop.wrote then
+		return "hold"
+	end
+	stop.wrote = true
+	return "write"
+end
+
+return HitStop

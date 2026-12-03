@@ -105,8 +105,8 @@ local ALLOW: { Allow } = {
 	{
 		file = "client/Controllers/CameraController.luau",
 		call = "os.clock(",
-		max = 7,
-		reason = "the Stillpoint map-view tween in / out (it runs during the freeze, so it must be real time), T-087's ease back from the replay camera, T-117's ease back from the test lock's free camera and T-118's ease back from the spectator camera (cosmetic)",
+		max = 9,
+		reason = "the Stillpoint map-view tween in / out (it runs during the freeze, so it must be real time), T-087's ease back from the replay camera, T-117's ease back from the test lock's free camera, T-118's ease back from the spectator camera and T-162's spike camera kick (start + age; cosmetic, 0.12 s of screen time)",
 	},
 	{
 		file = "client/Controllers/StillpointController.luau",

@@ -944,6 +944,15 @@ local Config = {
 		CrosshairStroke = 1, -- T-028, px dark outline
 		CrosshairColour = { R = 255, G = 255, B = 255 }, -- T-028
 		CrosshairStrokeColour = { R = 20, G = 20, B = 25 }, -- T-028
+		-- T-162 camera kick (local player only, cosmetic): on our own spike contact the aim camera turns by a rotation (no
+		-- translation) of Kick.*Deg x the spike charge, easing to 0 over Kick.Decay s (CameraMath.kick: (1 - age / Decay)^2).
+		-- Research (ANIMATION_AND_FEEL idea 7): <= 1-1.5 deg at full strength in a third-person 3D game. Player setting
+		-- "CameraKick" (default on) turns it off. HUMAN FEEL on the amplitudes.
+		Kick = {
+			PitchDeg = 1.2, -- T-162 TUNE, degrees the view tips down at charge 1 (the spike hits down)
+			RollDeg = 0.5, -- T-162 TUNE, degrees of roll at charge 1 (toward the hitting arm)
+			Decay = 0.12, -- T-162 TUNE, s from full kick to none
+		},
 	},
 
 	-- T-043: contact feedback (client-only, cosmetic): a thump + a small white puff on every accepted touch, a thump on
@@ -1009,6 +1018,7 @@ local Config = {
 			FpsCounter = false, -- T-042, small top-left FPS label
 			ContactEffect = true, -- T-043, white air puff on every touch
 			SoundVolume = 0.8, -- T-043, 0..1, multiplies every contact / bounce / net thump
+			CameraKick = true, -- T-162, the small camera kick on your own spike contact (Config.Camera.Kick)
 			HeatMapBetweenRallies = false, -- T-099 part 2: show the team heat map after each point we concede (hidden at the next serve); never forced on
 		},
 		-- T-041: numeric settings -> { min = , max = , step = } clamp range (SettingsSchema.sanitize); step is the slider's.
@@ -1177,6 +1187,18 @@ local Config = {
 			RootDip = 0, -- T-059 TUNE, studs the body dips at the exhale bottom, feet planted by leg IK (final spec: 0, legs straight)
 			ArmFlare = 12, -- T-059 TUNE (A-158), degrees of shoulder roll outward at the arm peak (clip: hand span +13 % of the height, ~0.65 stud)
 			ArmLag = 0.18, -- T-059 TUNE, share of a breath the arm flare peaks after the upper body's rise peak (the arms trail the chest): 0.24 s at Rate 0.75
+		},
+		-- T-162 hit-stop (shared/HitStop; ANIMATION_AND_FEEL idea 2, Sakurai / Lethal League): on a spike or block contact
+		-- the hitter's drawn body holds the contact pose for HitStopFrames / HitStop.FrameRate s, then the one-shot resumes
+		-- from that point (its clock loses the hold, so nothing pops or skips). Cosmetic, every client, every hitter: the
+		-- ball, the sim, the server, the hitboxes and the other bodies keep running. The hold starts when the hitting hand
+		-- reaches the contact key (HitStop.contactAt: the Spike's fast arm at ~0.081 s, BlockPress's press key at 0.06 s);
+		-- our own spike holds only once its touch is really sent (a buffered / whiffed swing doesn't). A touchdown during the
+		-- hold ends it at once. 0 = off.
+		HitStopFrames = 3, -- T-162 TUNE (human feel; research 2-4), frames at HitStop.FrameRate
+		HitStop = {
+			FrameRate = 60, -- T-162, the frame rate HitStopFrames counts at (the hold is in seconds, any fps)
+			Shots = { Spike = true, BlockPress = true }, -- T-162, the one-shots that hold (Feint: a soft tip, no)
 		},
 		-- T-161 hands meet the ball (shared/ArmReach): for the last Reach.Lead s before a predicted contact (the drawn ball's
 		-- closest pass within Reach.PredictRadius of the shoulders, while a SetReady / Stance / Block / SpikeCharge hold waits

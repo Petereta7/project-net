@@ -4787,3 +4787,43 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Owed (lane A, Studio):** captures per touch (Set / Receive / Spike / Block, local + bot) at `Anim.ArmReach` 1 via Tune, offsets fitted
   from them, a perf line (BodyAnimator.step with 12 characters), then the default flip to 1 (spec: "defaults to 1 once the captures pass").
 - **Next:** T-162 (hit-stop + camera kick), offline part first while Rojo is disconnected.
+
+### T-162 — DONE in code (hit-stop on the hitter's body + local camera kick); Studio capture owed (Coder A)
+- **Baseline:** base 9dc87132 (claim) on c1fc08d9; default hash 177f502c; predicted: client pose / camera only, hash unchanged.
+- **Why offline:** Studio still out of sync (Shared.SyncStamp 21bf33f0 / 16:15Z vs HEAD); the HUMAN.md "Rojo -> Connect" line is still
+  open, so no new line.
+- **Changed:**
+  - New `src/shared/HitStop.luau` (pure). A stop lives on its one-shot (`OneShot.stop`, so replay checkpoints copy it): `at` = the
+    shot clock when the hitting hand reaches the contact key (`contactAt`: Spike's fast arm via `PoseMath.fastFinishes` = 0.048 + 2/60
+    = **0.0813 s**; BlockPress's press key **0.06 s**), `len` = `Anim.HitStopFrames` / 60 s (real seconds). `warp` = the shot's clock with
+    the hold taken out (runs to `at`, stands, runs on from `at`; ends one hold later, no pop / no skipped key). `frame` = run / write
+    (first frame of the hold: the contact pose is drawn) / hold (keep those joints). A touchdown inside the hold cuts it at once.
+  - BodyAnimator: `sampleOneShot` uses `HitStop.warp`; `stepCharacter` checks `hitStopHolds` after the take-off / landing edges and before
+    any pose work and keeps the written joints (`holdJoints`, moved up unchanged). Every hitter on every client (bots, remotes, replays).
+    Our own swing (PoseEvent at the release) holds only once `ActionController.SpikeContact` fires (the touch really sent, at once or from
+    the buffer; a whiff never holds; late → held from that moment).
+  - Camera kick: `CameraMath.kick(age, charge, enabled)` = rotation only, pitch -1.2° / roll 0.5° x charge x (1 - age / 0.12)^2;
+    `CameraController:Kick(charge)` from `fireSpike` (not a feint), post-multiplied on the aim camera only (yaw / pitch / position untouched).
+    New player setting **CameraKick** (default on), Camera tab toggle "Camera kick on spikes".
+  - Config `Anim.HitStopFrames` 3, `Anim.HitStop` {FrameRate 60, Shots Spike / BlockPress}, `Camera.Kick` {PitchDeg 1.2, RollDeg 0.5,
+    Decay 0.12}; TuneList `Anim.HitStopFrames` (0..8). ClockLint: CameraController os.clock allowance 7 -> 9 (the kick's start + age, reason added).
+- **Rows (`tests/HitStop.spec`, 8, all pass):** (1) length / off / which shots. (2) **frame-rate independent hold** at 30 / 60 / 75 / 144 /
+  240 fps x 3 phases x clock rate 0.5 / 1 / 2: written pose = the contact key, held |held - 0.05| <= one frame (60 fps 0.0500 s, 144 fps
+  0.0486, 240 fps 0.0500), shown clock monotone with no jump > one frame of motion, exactly one hold late afterwards. (3) touchdown cut.
+  (4) contactAt (spike 0.0813 < trunk key 0.1; arm speed 1 -> wrist Ends 0.14; block 0.06). (5) kick ∝ charge, (1 - age/Decay)^2, none
+  at >= 0.12 s / setting off. (6) rotation only (position unchanged, Kick() never touches yaw / pitch). (7) **ball path unaffected:**
+  only BodyAnimator (+ Config / TuneList) uses HitStop, HitStop reads no ball / net / server, only the camera / ActionController kick.
+  (8) wiring (warp in sampleOneShot, edges -> hit-stop -> pose, own spike waits for SpikeContact, fireSpike send -> not feint -> signal + kick).
+- **Mutations (each caught, reverted):** m1 no hold subtraction in warp -> rows 2, 3; m2 hold in shot-clock seconds -> row 2; m3 no
+  touchdown cut -> row 3; m4 contactAt = keys[2] -> row 4; m5 kick with a translation -> row 6; m6 no hitStopHolds call -> row 8.
+- **Hash:** `sim_sweep --matches 8 --seed0 8500 --length set --phases 4 --same .cache/sweeps/r187base` -> **SAME CHECK: IDENTICAL**
+  (32 sets; Config hash 1ee3f4d7 vs 0041ca49, play unchanged). Default 177f502c unchanged (Windows).
+- **Animation regression (rule 2):** no one-shot starts later: the Spike / BlockPress start when they did, and the hold begins at the hand's
+  contact (after the whip). The follow-through (scrunch, landing fit) runs 0.05 s later in the air; a touchdown cuts the hold and the
+  Landing starts on its edge frame as before. A hold-pose change asked during the 0.05 s (none possible mid-air after a spike) would wait
+  up to 3 frames: noted, not seen.
+- **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (163 s; full 252 of 252 specs: 189 passed + 2480 cached = 2669).
+- **Owed (lane A, Studio):** capture of a bot spike + a block at 60 fps (3 frames held, ball keeps flying), our own spike with the kick on /
+  off, `IncomingReplicationLag 0.1` (no networked state added: the kick and the hold ride on existing touch events), HUMAN FEEL on 3 frames
+  and the kick size.
+- **Next:** T-163 (inertialization + landing dip), offline first while Rojo is disconnected.

@@ -122,6 +122,8 @@ export type TouchReport = {
 ActionController.TouchReport = Signal.new() :: Signal.Signal<TouchReport>
 -- T-044: a local one-shot animation to play now (BodyAnimator).
 ActionController.PoseEvent = Signal.new() :: Signal.Signal<string>
+-- T-162: our spike's touch request was just sent (the charge): BodyAnimator arms the swing's hit-stop.
+ActionController.SpikeContact = Signal.new() :: Signal.Signal<number>
 -- R-035: the server refused our serve toss (TouchRejected kind Toss / JumpToss); BodyAnimator ends the toss pose.
 ActionController.TossRefused = Signal.new() :: Signal.Signal<()>
 
@@ -765,6 +767,11 @@ local function fireSpike(root: BasePart, charge: number, feint: boolean, clientT
 	}
 	sendTouch(payload)
 	disarmOnOwnTouch(payload.kind, payload.clientTime) -- R-098 / R-100
+	if not feint then
+		-- T-162: the body's hit-stop and the camera kick (cosmetic, local; the kick scales with the charge)
+		ActionController.SpikeContact:Fire(charge)
+		CameraController:Kick(charge)
+	end
 	local old = BallRenderer:GetTrajectory()
 	-- R-168: a jump serve from inside the court: the server faults it before spending stamina.
 	local fault = old ~= nil

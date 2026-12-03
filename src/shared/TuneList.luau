@@ -328,6 +328,7 @@ add("Animation", "Anim.IdleBreath.ArmLag", 0.01, 0, 0.5, "Idle breath arm lag (c
 add("Animation", "Anim.ArmReach", 1, 0, 1, "Hands reach the ball (1 = on)") -- T-161
 add("Animation", "Anim.Reach.Lead", 0.01, 0.02, 0.3, "Hand reach lead (s)") -- T-161
 add("Animation", "Anim.Reach.Release", 0.01, 0.02, 0.5, "Hand reach release (s)") -- T-161
+add("Animation", "Anim.HitStopFrames", 1, 0, 8, "Hit-stop frames (0 = off)") -- T-162
 for _, name in
 	{
 		"Receive",
