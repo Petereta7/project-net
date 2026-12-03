@@ -2,7 +2,7 @@
 -- PoseMath (T-044): pure maths for the procedural body animations (BodyAnimator writes the result into the R15
 -- Motor6D.Transform of every character). No Instance access, so it loads in Lune.
 --
--- A pose is a table of R15 joint name -> JointPose { pitch, yaw, roll (degrees), offset (studs, Root only) }.
+-- A pose is a table of R15 joint name -> JointPose { pitch, yaw, roll (degrees), offset (studs; Root, plus the breath layers' Waist rise and shoulder shrug) }.
 -- Values use the anatomical sheet convention of docs/ANIMATION_RESEARCH.md §0 / §10:
 --   pitch + = forward / up for shoulders, elbows, hips, wrists; knee - = bend; ankle + = toes up; Waist / Root - = lean
 --   forward; Neck + = look up.
@@ -1126,11 +1126,12 @@ end
 export type IdleBreathParams = {
 	Inhale: number,
 	WaistLift: number,
+	WaistRise: number,
 	NeckLift: number,
 	Shrug: number,
 	RootDip: number,
 	ArmFlare: number,
-	ArmLead: number,
+	ArmLag: number,
 }
 
 -- T-059: breaths per second at `staminaFraction` (0..1): TiredRate when empty, Rate when full, linear between.
@@ -1154,23 +1155,27 @@ function PoseMath.breathPhaseOffset(key: string): number
 	return ((h * 7919) % 10007) / 10007
 end
 
--- T-059: the arm flare's phase. Its peak (breathCurve's peak at `inhale`) comes `lead` s before the bottom of the body
--- dip (phase 0 = fully exhaled = lowest), so the arms lead and the body follows.
-function PoseMath.armFlarePhase(phase: number, rate: number, inhale: number, lead: number): number
-	return (phase + inhale + lead * rate) % 1
+-- T-059 (9:25 PM final spec): the arm flare's phase. Its peak (breathCurve's peak at `inhale`) comes `lag` of a breath
+-- after the upper body's rise peak (phase `inhale`), so the arms trail the chest. A share of the cycle, not seconds:
+-- the phase is advanced at a rate that follows stamina, and a jump / dive drops stamina up to 15 % in one frame, so a
+-- seconds lag (x the current rate) would jump the arms; a share stays phase-continuous at every rate change.
+function PoseMath.armFlarePhase(phase: number, lag: number): number
+	return (phase - lag) % 1
 end
 
 -- T-059 idle breath layer (a delta to add on `hold` with addRaw) at breath `phase` (0..1) and `rate` Hz, scaled by
 -- `amp` (1 = the Idle hold, 0.5 = the half layer on Ready / Stance / BlockReady / SetReady; 0 = an empty delta).
 -- b = breathCurve(phase): 0 exhaled, 1 at the inhale peak. The body stands tallest at the peak and dips RootDip x amp
 -- studs at the exhale bottom (Root offset -dip x (1 - b)) with both feet planted: each leg is solved with legIK (thigh
--- / shin from the rig) so its ankle stays on the floor point the hold puts it on. The chest lifts (Waist + WaistLift x
--- b), the head stays level (Neck + NeckLift x b), the shoulders shrug Shrug x b studs, and the arms flare out
--- (shoulder roll + ArmFlare x the arm curve, armFlarePhase: ArmLead s ahead of the dip's bottom).
+-- / shin from the rig) so its ankle stays on the floor point the hold puts it on. The upper body rises at the Waist
+-- (offset + WaistRise x b studs, so the legs stay straight: the 9:25 PM spec's rise is in the upper body, not the
+-- knees), the chest lifts (Waist pitch + WaistLift x b), the head stays level (Neck + NeckLift x b), the shoulders shrug
+-- Shrug x b studs, and the arms flare out (shoulder roll + ArmFlare x the arm curve, armFlarePhase: ArmLag of a breath
+-- after the rise peak). `rate` is not read (the lag is a share of the cycle); kept so every caller passes the live rate.
 function PoseMath.idleBreathLayer(
 	hold: Pose,
 	phase: number,
-	rate: number,
+	_rate: number,
 	amp: number,
 	thigh: number,
 	shin: number,
@@ -1180,11 +1185,11 @@ function PoseMath.idleBreathLayer(
 		return {}
 	end
 	local b = PoseMath.breathCurve(phase, 1, p.Inhale)
-	local arm = PoseMath.breathCurve(PoseMath.armFlarePhase(phase, rate, p.Inhale, p.ArmLead), 1, p.Inhale)
+	local arm = PoseMath.breathCurve(PoseMath.armFlarePhase(phase, p.ArmLag), 1, p.Inhale)
 	local dip = p.RootDip * amp * (1 - b)
 	local delta: Pose = {
 		Root = { offset = Vector3.new(0, -dip, 0) },
-		Waist = { pitch = p.WaistLift * amp * b },
+		Waist = { pitch = p.WaistLift * amp * b, offset = Vector3.new(0, p.WaistRise * amp * b, 0) },
 		Neck = { pitch = p.NeckLift * amp * b },
 	}
 	for _, side in { "Left", "Right" } do

@@ -4522,3 +4522,48 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - `CoordFiles.spec` "STATUS-<lane>.md files pass the lint" failed on main since a0f7dd62 (A-157's check_all ran the affected set only, and the
   lint row was cached); found by the next full run. Heading reworded so it ends with `(Coder A)`; no other change.
 - **Checks:** `lune run tests/run CoordFiles` PASS.
+
+### T-059 — DONE: idle breathing to the 9:25 PM FINAL SPEC (upper-body rise, trailing arm flare, 0.75 → 1.1 Hz, legs-apart Idle pose); live trace in Studio; Q-113 on the head-rise size (Coder A)
+- **Config (`Anim.IdleBreath`, all Tune / TuneList "Animation"):** Rate **0.75** Hz, TiredRate **1.1**, Inhale 0.4, WaistLift **2°**, new
+  **WaistRise 0.12** stud (Waist joint offset Y), NeckLift **−1°**, Shrug **0.06**, RootDip **0** (legs straight, as the clip), ArmFlare **9°**,
+  **ArmLag 0.18** of a breath (= 0.24 s at 0.75 Hz; replaces `ArmLead`, which led the dip's bottom).
+- **Why ArmLag is a share of the breath, not seconds:** the phase advances at a stamina-driven rate, and a jump / dive drops stamina up to 15 %
+  in one frame. A seconds lag (× the current rate) moves the arm phase whenever the rate changes, so the arms would jump. A share stays
+  phase-continuous. At zero stamina the lag is 0.16 s (everything breathes faster). `PoseMath.armFlarePhase(phase, lag)`; the layer's `rate`
+  argument is now unused (`_rate`, kept so callers pass the live rate).
+- **`PoseMath.idleBreathLayer`:** adds `Waist.offset = (0, WaistRise × amp × b, 0)`. Legs / Root untouched while RootDip is 0 (the dip
+  mechanism stays, tested at the 7:30 PM values).
+- **Legs apart (`Config.Anim.Poses.Idle`, new):** `Hips = { roll = 9.5 }`, Root offset −0.024 (the rolled straight legs lift the feet
+  0.024). BodyAnimator's `IDLE` layer now uses it (was all joints 0). T062 leg: foot centres **1.577** apart (target 1.6 ± 0.1; roll 9.5 is
+  just past the spec's "≈ 7–9", because 9 gives 1.547), toe-out **0** (no hip yaw: a straight leg's roll turns no toe out), soles **0.000**,
+  footPlant ankle roll −9.5 (foot level sideways). Only Idle had feet together among the standing holds; Ready / Stance / BlockReady /
+  SetReady are already 1.43–2.29 wide (unchanged). The default walk / run (hold `None`) is Roblox's and isn't ours to change.
+- **Rows (`tests/IdleBreath.spec`, 16):** config values; rate 0.75 / 1.1 / periods 1.333 / 0.909 s; inhale peak; phase continuity (now
+  including the config arm roll < 1° across a full → empty stamina frame); config layer at the peak (Waist rise 0.12, pitch 2, Neck −1,
+  shrug 0.06, no Root / leg entries); **T062 rig over the breath:** head rise 0.12 ± 0.01, shoulder rise ≥ 0.18, hand span change 0.4–0.6,
+  soles 0 ± 0.03 every sample, head within 2° of level; **abduction** rises ≥ 7° on both arms; **flare peak ArmLag after the rise peak**
+  (0.24 s at full stamina) and back in; **Idle base pose** (spacing 1.6 ± 0.1, roll 7–10, toe-out ≤ 10, foot pitch 0, soles 0 ± 0.03, sole
+  roll level); leg joints identical with the layer on / off (Idle and half-amp Ready); dip mechanism (2 rows); half layer on Ready; §8 limits.
+- **Mutations:** Idle `Hips roll 0` → the Idle base pose row fails (spacing 1.0). `WaistRise 0` → config / layer / rig / trail rows fail.
+  `armFlarePhase` with `+ lag` (lead instead of trail) → abduction + trail rows fail. `ArmFlare 0` → config / rig / abduction / trail fail.
+- **Studio (one Play session, test spike, Rojo synced to the working tree (Config source read back); input lock ON → OFF read back; the
+  character only stood still):** 8 s at the frame rate, 480 samples, Idle hold:
+  - Waist rise peaks every **1.334 / 1.333 / 1.332 / 1.335 / 1.332 s → 0.750 Hz** (spec 0.75); Waist Y 0.000 … 0.120.
+  - Head top **5.114 … 5.232 (+0.119)**; LeftHip roll **−9.5** every frame (Transform; sign is the joint's own), knees **0** every frame
+    (no knee bend); foot gap **1.577** constant; soles at **−0.050** = the floor (raycast `Court.OutFloor` −0.050), foot level (RightVector Y 0).
+  - Shoulder roll 0 … 9.0°; hand span **3.00 … 3.49**; arm peak **0.250 / 0.251 / 0.250 / 0.249 / 0.252 s** after the Waist peak (spec 0.24;
+    ~0.01 is frame sampling).
+  - Captures: `coord/coder/captures/t059-idle-front-peak.jpg` (legs apart from the front) and `t059-idle-side-peak.jpg` (side at the
+    inhale peak; Rate / TiredRate set to 0.1 through `NetDebug.TuneDebug` for the stills, reset after, read back 0.75 / 1.1). The hitbox
+    overlays cover much of the body, so the numbers above are the evidence; the stills only show the stance.
+  - **Not run:** the "sprint until stamina < 30 %, stop, rate settles" row (needs the character driven through InputInject; the stamina →
+    rate path is `idleBreathRate` + the phase advance, both tested offline). Owed (lane A) for the next session that drives the character.
+  - Console: our `[NET]` lines, input lock ON / OFF, the known `rbxassetid://203785492` ×3, Studio DataStore. 0 errors.
+- **Rule 2 / transitions:** the Idle hold still starts on the same frame as before (speed < IdleMaxSpeed, no other hold); its weight and
+  blend are unchanged. The only new transition is the legs: Idle (roll 9.5) ↔ walk (Roblox's) and Idle ↔ Ready (roll 24) blend over the
+  usual hold blend. Rule 4: the legs hold still in Idle on purpose (human: "feet planted, legs straight-looking"); upper body and arms move all
+  breath. Client pose only; no networked state; hash unchanged.
+- **Q-113:** the head rises 0.12, not the clip's ~0.2, and the arm span 0.49, not ~0.65. Proposed WaistRise 0.2 / Shrug 0 / ArmFlare 12.
+  Built as specced until answered.
+- **Also this iteration:** 8d2362d fixed main's red lint row (A-157's heading), found by this task's full run.
+- **Checks:** `lune run tools/check_all` PASS (all 6; cache + affected = the full set, Config changed: 2635 tests = 240 run + 2395 cached; the first full run before the comment edit: 105 run + 2530 cached, PASS).

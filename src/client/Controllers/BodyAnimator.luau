@@ -178,13 +178,14 @@ type CharState = {
 }
 
 local NONE: Layer = table.freeze({ pose = table.freeze({}) :: Pose, w = 0 })
-local IDLE: Layer = table.freeze({ pose = table.freeze({}) :: Pose, w = 1 }) -- T-059: all joints 0, full weight
 
 -- Config poses expanded to R15 joint names once.
 local POSES: { [string]: Pose } = {}
 for name, def in (ANIM.Poses :: any) :: { [string]: Pose } do
 	POSES[name] = PoseMath.expand(def)
 end
+-- T-059 final spec: the Idle hold = the legs-apart standing pose (Poses.Idle), full weight; the breath goes on top.
+local IDLE: Layer = table.freeze({ pose = POSES.Idle, w = 1 })
 -- T-076 §7: the flight blend's three poses (Airborne = the apex hang).
 local FLIGHT: PoseMath.FlightPoses =
 	{ rise = POSES.FlightRise, hang = POSES.Airborne, fall = POSES.FlightFall }
@@ -700,7 +701,7 @@ local function holdTarget(
 		end
 		return "Ready", { pose = POSES.Ready, w = w, legW = 1 }, false
 	elseif speed < Tune.get("Anim.IdleMaxSpeed") then
-		return "Idle", IDLE, false -- T-059: neutral standing pose + the idle breath
+		return "Idle", IDLE, false -- T-059: the legs-apart standing pose (Poses.Idle) + the idle breath
 	end
 	return "None", NONE, false
 end
@@ -973,11 +974,12 @@ local function idleBreath(
 	local delta = PoseMath.idleBreathLayer(hold.pose, st.breathPhase, rate, st.breathAmp, st.thigh, st.shin, {
 		Inhale = Tune.get("Anim.IdleBreath.Inhale"),
 		WaistLift = Tune.get("Anim.IdleBreath.WaistLift"),
+		WaistRise = Tune.get("Anim.IdleBreath.WaistRise"),
 		NeckLift = Tune.get("Anim.IdleBreath.NeckLift"),
 		Shrug = Tune.get("Anim.IdleBreath.Shrug"),
 		RootDip = Tune.get("Anim.IdleBreath.RootDip"),
 		ArmFlare = Tune.get("Anim.IdleBreath.ArmFlare"),
-		ArmLead = Tune.get("Anim.IdleBreath.ArmLead"),
+		ArmLag = Tune.get("Anim.IdleBreath.ArmLag"),
 	})
 	return { pose = PoseMath.addRaw(hold.pose, delta), w = hold.w, legW = hold.legW }
 end

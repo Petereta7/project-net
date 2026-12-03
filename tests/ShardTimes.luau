@@ -27,7 +27,6 @@ return {
 	["FirstBallAudit.spec.luau > teamParams go into the header and replay with 0 mismatches"] = 3.12,
 	["FirstBallAudit.spec.luau > the audits change no play: recording on / off end the same"] = 3.99,
 	["HeatMap.spec.luau > a recorded match: every attack carries the 6 defenders, every point is parsed, pre-dive fates are logged"] = 3.85,
-	["IdleBreath.spec.luau > arm flare mechanism (ArmFlare > 0): peaks ArmLead s before the bottom of the dip"] = 8.19,
 	["MatchLog.spec.luau > 50-rally recordings replay with 0 mismatches at 30 / 60 / 144 fps"] = 9.00,
 	["MatchLog.spec.luau > CI: one 6v6 match records and replays with 0 mismatches (cost guard < 30 ms / event)"] = 8.48,
 	["MatchLog.spec.luau > R-070 regression (seed 8523 frame 2014; was seed 8507 frame 2497 before R-153, seed 8506 frame 2429 before R-066 step 3, frame 2929 before R-075, seed 8512 frame 2435 before R-074): bot 104's covering pre-dive survives the spike's replan"] = 2.80,

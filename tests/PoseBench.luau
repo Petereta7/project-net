@@ -338,11 +338,12 @@ local function idleBreath(ch: Char, hold: Layer, holdBase: string, seg: Segment,
 	local delta = PoseMath.idleBreathLayer(hold.pose, ch.breathPhase, rate, ch.breathAmp, THIGH, SHIN, {
 		Inhale = Tune.get("Anim.IdleBreath.Inhale"),
 		WaistLift = Tune.get("Anim.IdleBreath.WaistLift"),
+		WaistRise = Tune.get("Anim.IdleBreath.WaistRise"),
 		NeckLift = Tune.get("Anim.IdleBreath.NeckLift"),
 		Shrug = Tune.get("Anim.IdleBreath.Shrug"),
 		RootDip = Tune.get("Anim.IdleBreath.RootDip"),
 		ArmFlare = Tune.get("Anim.IdleBreath.ArmFlare"),
-		ArmLead = Tune.get("Anim.IdleBreath.ArmLead"),
+		ArmLag = Tune.get("Anim.IdleBreath.ArmLag"),
 	})
 	return { pose = PoseMath.addRaw(hold.pose, delta), w = hold.w }
 end

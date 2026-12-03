@@ -1,14 +1,17 @@
 --!strict
--- T-059: idle breathing, REVISED by the human (2026-11-25 ~9:15 PM PST): chest only. Config.Anim.IdleBreath has RootDip 0
--- and ArmFlare 0, so the layer never moves the legs, the Root or the arm roll: only Waist / Neck / shoulder shrug. Tested:
--- the breath curve at the config params (rate from the stamina fraction, a phase that only advances, inhale peak at
--- Inhale), leg joints identical with the layer on and off, and the half-amplitude layer on Ready. The dip (leg IK, feet
--- planted on the live T062 rig with tests/RigFK after PoseMath.footPlant) and arm-flare mechanism stays tunable; it is
--- tested at the earlier SPIKED-clip values (MECH).
+-- T-059: idle breathing, the human's 9:25 PM FINAL SPEC (a SPIKED idle clip from behind): 0.75 Hz (1.1 at zero stamina),
+-- the upper body rises at the Waist (offset 0.12, pitch 2, shrug 0.06, Neck -1 keeps the head level) with the legs
+-- straight and planted (RootDip 0), the arms flare out 9 deg and back, trailing the rise peak by 0.24 s, on a legs-apart
+-- Idle base pose (Poses.Idle: foot centres 1.6 +- 0.1, toe-out <= 10, soles 0.00 +- 0.03). Tested: the breath curve at
+-- the config params (rate from the stamina fraction, a phase that only advances, inhale peak at Inhale), the rise / flare
+-- on the live T062 rig (tests/RigFK after PoseMath.footPlant), leg joints identical with the layer on and off, and the
+-- half-amplitude layer on Ready. The dip (leg IK, feet planted) mechanism stays tunable; it is tested at the 7:30 PM
+-- clip values (MECH).
 
 local Config = require("../src/shared/Config") :: any
 local PoseMath = require("../src/shared/PoseMath")
 local TuneList = require("../src/shared/TuneList")
+local PoseMetrics = require("../src/shared/PoseMetrics")
 local RigFK = require("./RigFK")
 local expect = require("./expect")
 
@@ -16,21 +19,23 @@ local IB = Config.Anim.IdleBreath
 local PARAMS: PoseMath.IdleBreathParams = {
 	Inhale = IB.Inhale,
 	WaistLift = IB.WaistLift,
+	WaistRise = IB.WaistRise,
 	NeckLift = IB.NeckLift,
 	Shrug = IB.Shrug,
 	RootDip = IB.RootDip,
 	ArmFlare = IB.ArmFlare,
-	ArmLead = IB.ArmLead,
+	ArmLag = IB.ArmLag,
 }
 -- the 7:30 PM SPIKED-clip values (no longer the defaults): exercise the dip / flare mechanism
 local MECH: PoseMath.IdleBreathParams = {
 	Inhale = 0.4,
 	WaistLift = 2,
+	WaistRise = 0,
 	NeckLift = -1,
 	Shrug = 0.04,
 	RootDip = 0.28,
 	ArmFlare = 9,
-	ArmLead = 0.25,
+	ArmLag = 0.18,
 }
 local MECH_RATE = 0.73
 -- T062 rig leg segments (hip -> knee, knee -> ankle attachments), as BodyAnimator reads them from the rig
@@ -38,6 +43,8 @@ local THIGH, SHIN = 0.4208 + 0.4011, 0.379 + 0.5472
 local LEGS = { "Root", "LeftHip", "RightHip", "LeftKnee", "RightKnee", "LeftAnkle", "RightAnkle" }
 
 local READY = PoseMath.expand(Config.Anim.Poses.Ready)
+local IDLE = PoseMath.expand(Config.Anim.Poses.Idle)
+local LEG = RigFK.leg()
 
 -- the hold + layer as BodyAnimator writes a grounded hold: feet planted
 local function written(
@@ -70,15 +77,18 @@ local function peakPhase(f: (number) -> number): number
 end
 
 return function(test)
-	test("config: revised chest-only values (human 9:15 PM), all in TuneList Animation", function()
-		expect.equal(IB.Rate, 0.25)
-		expect.equal(IB.TiredRate, 0.5)
+	test("config: the 9:25 PM final spec values, all in TuneList Animation", function()
+		expect.equal(IB.Rate, 0.75)
+		expect.equal(IB.TiredRate, 1.1)
 		expect.equal(IB.Inhale, 0.4)
 		expect.equal(IB.RootDip, 0)
-		expect.equal(IB.ArmFlare, 0)
-		expect.equal(IB.WaistLift, 1.5)
-		expect.equal(IB.NeckLift, -0.7)
-		expect.equal(IB.Shrug, 0.02)
+		expect.equal(IB.ArmFlare, 9)
+		expect.equal(IB.ArmLag, 0.18)
+		expect.near(IB.ArmLag / IB.Rate, 0.24, 1e-9) -- the clip's 0.24 s at full stamina
+		expect.equal(IB.WaistLift, 2)
+		expect.equal(IB.WaistRise, 0.12)
+		expect.equal(IB.NeckLift, -1)
+		expect.equal(IB.Shrug, 0.06)
 		expect.equal(Config.Anim.IdleMaxSpeed, 0.5)
 		local groups = {}
 		for _, e in TuneList.Entries do
@@ -90,14 +100,14 @@ return function(test)
 		expect.equal(groups["Anim.IdleMaxSpeed"], "Animation")
 	end)
 
-	test("rate: Rate at full stamina, TiredRate at zero, linear between; period 4 s / 2 s", function()
-		expect.near(PoseMath.idleBreathRate(1, IB.Rate, IB.TiredRate), 0.25, 1e-9)
-		expect.near(PoseMath.idleBreathRate(0, IB.Rate, IB.TiredRate), 0.5, 1e-9)
-		expect.near(PoseMath.idleBreathRate(0.5, IB.Rate, IB.TiredRate), 0.375, 1e-9)
-		expect.near(PoseMath.idleBreathRate(2, IB.Rate, IB.TiredRate), 0.25, 1e-9) -- clamped
-		expect.near(PoseMath.idleBreathRate(-1, IB.Rate, IB.TiredRate), 0.5, 1e-9)
+	test("rate: Rate at full stamina, TiredRate at zero, linear between; period 1.33 s / 0.91 s", function()
+		expect.near(PoseMath.idleBreathRate(1, IB.Rate, IB.TiredRate), 0.75, 1e-9)
+		expect.near(PoseMath.idleBreathRate(0, IB.Rate, IB.TiredRate), 1.1, 1e-9)
+		expect.near(PoseMath.idleBreathRate(0.5, IB.Rate, IB.TiredRate), 0.925, 1e-9)
+		expect.near(PoseMath.idleBreathRate(2, IB.Rate, IB.TiredRate), 0.75, 1e-9) -- clamped
+		expect.near(PoseMath.idleBreathRate(-1, IB.Rate, IB.TiredRate), 1.1, 1e-9)
 		-- a full cycle of phase steps takes 1 / rate s
-		for _, case in { { 1, 4 }, { 0, 2 } } do
+		for _, case in { { 1, 1 / 0.75 }, { 0, 1 / 1.1 } } do
 			local rate = PoseMath.idleBreathRate(case[1], IB.Rate, IB.TiredRate)
 			local phase, t, wraps = 0, 0, 0
 			local dt = 1 / 600
@@ -137,6 +147,7 @@ return function(test)
 		local a = PoseMath.idleBreathLayer({}, phase, IB.Rate, 1, THIGH, SHIN, PARAMS)
 		local b = PoseMath.idleBreathLayer({}, after, IB.TiredRate, 1, THIGH, SHIN, PARAMS)
 		expect.truthy(math.abs((a.Waist :: any).pitch - (b.Waist :: any).pitch) < 0.1)
+		expect.truthy(math.abs((a.LeftShoulder :: any).roll - (b.LeftShoulder :: any).roll) < 1) -- one frame of motion at 1.1 Hz, no jump
 		local ma = PoseMath.idleBreathLayer({}, phase, MECH_RATE, 1, THIGH, SHIN, MECH)
 		local mb = PoseMath.idleBreathLayer({}, after, 1.0, 1, THIGH, SHIN, MECH)
 		expect.truthy(math.abs((ma.Root :: any).offset.Y - (mb.Root :: any).offset.Y) < 0.02)
@@ -169,19 +180,19 @@ return function(test)
 	end)
 
 	test(
-		"config layer: chest / head / shrug at the inhale peak, 0 exhaled; no Root, leg or arm-roll change",
+		"config layer: Waist rise / chest / head / shrug at the inhale peak, 0 exhaled; no Root or leg change",
 		function()
-			local peak = PoseMath.idleBreathLayer({}, IB.Inhale, IB.Rate, 1, THIGH, SHIN, PARAMS)
-			local bottom = PoseMath.idleBreathLayer({}, 0, IB.Rate, 1, THIGH, SHIN, PARAMS)
-			expect.near((peak.Waist :: any).pitch, 1.5, 1e-9)
-			expect.near((peak.Neck :: any).pitch, -0.7, 1e-9)
-			expect.near((peak.LeftShoulder :: any).offset.Y, 0.02, 1e-6)
+			local peak = PoseMath.idleBreathLayer(IDLE, IB.Inhale, IB.Rate, 1, THIGH, SHIN, PARAMS)
+			local bottom = PoseMath.idleBreathLayer(IDLE, 0, IB.Rate, 1, THIGH, SHIN, PARAMS)
+			expect.near((peak.Waist :: any).pitch, 2, 1e-9)
+			expect.near((peak.Waist :: any).offset.Y, 0.12, 1e-6)
+			expect.near((peak.Neck :: any).pitch, -1, 1e-9)
+			expect.near((peak.LeftShoulder :: any).offset.Y, 0.06, 1e-6)
 			expect.near((bottom.Waist :: any).pitch, 0, 1e-9)
+			expect.near((bottom.Waist :: any).offset.Y, 0, 1e-9)
 			for i = 0, 20 do
-				local layer = PoseMath.idleBreathLayer({}, i / 20, IB.Rate, 1, THIGH, SHIN, PARAMS)
+				local layer = PoseMath.idleBreathLayer(IDLE, i / 20, IB.Rate, 1, THIGH, SHIN, PARAMS)
 				expect.near((layer.Root :: any).offset.Y, 0, 1e-9)
-				expect.near((layer.LeftShoulder :: any).roll, 0, 1e-9)
-				expect.near((layer.RightShoulder :: any).roll, 0, 1e-9)
 				for _, joint in { "LeftHip", "RightHip", "LeftKnee", "RightKnee", "LeftAnkle", "RightAnkle" } do
 					expect.equal(layer[joint], nil)
 				end
@@ -190,9 +201,97 @@ return function(test)
 	)
 
 	test(
+		"final spec on the T062 rig: head + shoulders rise, soles planted, head level, arms flare out",
+		function()
+			local headLow, headHigh, shoulderLow, shoulderHigh = math.huge, -math.huge, math.huge, -math.huge
+			local spanLow, spanHigh = math.huge, -math.huge
+			for i = 0, 200 do
+				local rig = RigFK.fk(written(IDLE, i / 200, 1))
+				local head = rig.Head.cf.Position.Y + rig.Head.size.Y / 2
+				local shoulder = (rig.LeftUpperArm.cf.Position.Y + rig.RightUpperArm.cf.Position.Y) / 2
+				local span = (rig.LeftHand.cf.Position - rig.RightHand.cf.Position).Magnitude
+				headLow, headHigh = math.min(headLow, head), math.max(headHigh, head)
+				shoulderLow, shoulderHigh = math.min(shoulderLow, shoulder), math.max(shoulderHigh, shoulder)
+				spanLow, spanHigh = math.min(spanLow, span), math.max(spanHigh, span)
+				for _, foot in { rig.LeftFoot, rig.RightFoot } do
+					expect.near(foot.cf.Position.Y - foot.size.Y / 2, 0, 0.03, `sole at phase {i / 200}`)
+				end
+				-- Neck -1 keeps the head level: the face looks within 2 deg of horizontal all breath
+				expect.truthy(
+					math.abs(math.deg(math.asin(rig.Head.cf.LookVector.Y))) <= 2,
+					`head tilt at {i / 200}`
+				)
+			end
+			-- the rise is in the upper body (Waist 0.12; the shoulders add the 0.06 shrug + the chest pitch)
+			expect.near(headHigh - headLow, 0.12, 0.01, "head rise")
+			expect.truthy(shoulderHigh - shoulderLow >= 0.18, `shoulder rise {shoulderHigh - shoulderLow}`)
+			-- 9 deg of shoulder roll moves each hand ~0.24 stud out: span +0.4 .. 0.6 stud
+			expect.truthy(
+				spanHigh - spanLow >= 0.4 and spanHigh - spanLow <= 0.6,
+				`hand span change {spanHigh - spanLow}`
+			)
+		end
+	)
+
+	test("arm flare outward on both sides (PoseMetrics abduction rises with the flare)", function()
+		local function abduction(phase: number): (number, number)
+			local m = PoseMetrics.measure(RigFK.fk(written(IDLE, phase, 1)))
+			return m.Left.abduction :: number, m.Right.abduction :: number
+		end
+		local l0, r0 = abduction(IB.ArmLag) -- the arm curve's exhaled point: ArmLag after phase 0
+		local l1, r1 = abduction(IB.Inhale + IB.ArmLag) -- the arm peak
+		expect.truthy(l1 - l0 >= 7 and r1 - r0 >= 7, `abduction {l0} -> {l1} / {r0} -> {r1}`)
+		expect.near(l1 - l0, r1 - r0, 1e-3, "both arms the same")
+	end)
+
+	test(
+		"arm flare peaks ArmLag of a breath (0.24 s at full stamina) after the rise peak (the arms trail the chest)",
+		function()
+			local function flare(p: number): number
+				local layer = PoseMath.idleBreathLayer(IDLE, p, IB.Rate, 1, THIGH, SHIN, PARAMS)
+				return (layer.LeftShoulder :: any).roll or 0
+			end
+			local function rise(p: number): number
+				local layer = PoseMath.idleBreathLayer(IDLE, p, IB.Rate, 1, THIGH, SHIN, PARAMS)
+				return (layer.Waist :: any).offset.Y
+			end
+			local armAt, riseAt = peakPhase(flare), peakPhase(rise)
+			expect.near(flare(armAt), IB.ArmFlare, 1e-6)
+			expect.near(riseAt, IB.Inhale, 1e-3)
+			expect.near((armAt - riseAt) % 1, IB.ArmLag, 2e-3)
+			expect.near(((armAt - riseAt) % 1) / IB.Rate, 0.24, 3e-3)
+			expect.truthy(flare((armAt + 0.5) % 1) < 0.5 * IB.ArmFlare, "the arms come back in")
+		end,
+		{ slow = true }
+	)
+
+	test(
+		"Idle base pose: legs apart (foot centres 1.6 +- 0.1), hip roll 7-10, toe-out <= 10, soles level",
+		function()
+			local spacing = PoseMath.footSpacing(IDLE, LEG.hipHalf, LEG.thigh, LEG.shin)
+			expect.near(spacing, 1.6, 0.1, "foot spacing")
+			for _, side in { "LeftHip", "RightHip" } do
+				local roll = (IDLE[side] :: any).roll
+				expect.truthy(roll >= 7 and roll <= 10, `{side} roll {roll}`)
+				expect.equal(IDLE[side .. "Knee"], nil) -- straight legs, as in the clip
+			end
+			local rig = RigFK.fk(PoseMath.footPlant(IDLE))
+			local m = PoseMetrics.measure(rig)
+			for _, side in { "Left", "Right" } do
+				expect.truthy(math.abs(m[side].toeOut :: number) <= 10, `{side} toe-out {m[side].toeOut}`)
+				expect.near(math.abs(m[side].footPitch :: number), 0, 0.5, `{side} foot pitch`)
+				local foot = rig[side .. "Foot"]
+				expect.near(foot.cf.Position.Y - foot.size.Y / 2, 0, 0.03, `{side} sole`)
+				-- footPlant levels the foot sideways too: its right vector is horizontal
+				expect.near(foot.cf.RightVector.Y, 0, 1e-3, `{side} sole roll`)
+			end
+		end
+	)
+
+	test(
 		"leg joints identical with the breath layer on and off (Idle and half-amp Ready, as written)",
 		function()
-			for _, case in { { {} :: PoseMath.Pose, 1 }, { READY, 0.5 } } do
+			for _, case in { { IDLE, 1 }, { READY, 0.5 } } do
 				local hold, amp = case[1] :: PoseMath.Pose, case[2] :: number
 				local off = PoseMath.footPlant(hold)
 				for i = 0, 20 do
@@ -234,20 +333,6 @@ return function(test)
 		end
 	)
 
-	test("arm flare mechanism (ArmFlare > 0): peaks ArmLead s before the bottom of the dip", function()
-		local function flare(p: number): number
-			local layer = PoseMath.idleBreathLayer({}, p, MECH_RATE, 1, THIGH, SHIN, MECH)
-			return (layer.LeftShoulder :: any).roll or 0
-		end
-		local at = peakPhase(flare)
-		expect.near(flare(at), MECH.ArmFlare, 1e-6)
-		-- the dip's bottom is phase 0 (= 1); the flare peak is ArmLead x Rate of a cycle before it
-		expect.near((1 - at) / MECH_RATE, MECH.ArmLead, 2e-3 / MECH_RATE)
-		-- both arms flare outward the same (roll is anatomical per side)
-		local layer = PoseMath.idleBreathLayer({}, at, MECH_RATE, 1, THIGH, SHIN, MECH)
-		expect.near((layer.RightShoulder :: any).roll, (layer.LeftShoulder :: any).roll, 1e-9)
-	end, { slow = true })
-
 	test("half layer on Ready = 0.5 x the idle layer (config and mechanism), feet still planted", function()
 		for _, params in { PARAMS, MECH } do
 			local rate = if params == MECH then MECH_RATE else IB.Rate
@@ -277,7 +362,12 @@ return function(test)
 	test("written idle pose stays inside the §8 limits over the breath (config and mechanism)", function()
 		for _, params in { PARAMS, MECH } do
 			for i = 0, 20 do
-				local pose = written({}, i / 20, 1, if params == MECH then MECH else nil)
+				local pose = written(
+					if params == MECH then {} else IDLE,
+					i / 20,
+					1,
+					if params == MECH then MECH else nil
+				)
 				local clamped = PoseMath.clampPose(pose, false)
 				for _, name in
 					{ "LeftHip", "RightHip", "LeftKnee", "RightKnee", "LeftShoulder", "RightShoulder" }

@@ -783,3 +783,11 @@ No server physics, no touches, no score. That is about one more unit. I continue
   motion: only those joints' pitch, only in Spike / spike-flight segments, only from 0.05 s before the whip's fastest frame to 0.10 s
   after, at most 3 turnarounds per segment and ≤ ceil(0.034 × fps) whip `spike` frames; every other flag still fails.
   **Proposed:** accept. The alternative (a one-frame dwell at the top / at contact) would put the arm "down 2–3 frames later", off the clip.
+
+### Q-113 — T-059 final spec: with Waist rise 0.12 (the spec's number) the head rises 0.12 stud, not the clip's ~0.2 ("head and shoulders rise together by ~4 % of the height"). Raise WaistRise to 0.2? (Coder A, 2026-12-03 PST)
+- **Built as specced:** Waist offset 0.12, Waist pitch +2, shrug 0.06, Neck −1. Measured on the T062 rig (offline FK and live Studio
+  agree): **head top +0.119**, shoulders **+0.22** (0.12 + the 0.06 shrug + the chest pitch's lever). So the shoulders match the clip's 4 %
+  of the height (0.21) but the head rises about half as much. The 2° chest pitch adds almost nothing at the head, and Neck −1 keeps it level.
+- Arm flare: 9° roll gives a hand-span change of **0.49 stud** (3.00 → 3.49), vs the clip's ~0.65 (13 % of the height). 12° would give ~0.65.
+- **Proposed:** WaistRise **0.2**, Shrug **0** (head +0.2, shoulders ≈ +0.22: "together", as the clip shows), ArmFlare **12**. They are
+  all Tune values (Animation group), so the human can also try them in the Tune panel. I'm keeping the spec's numbers until you answer.

@@ -1147,21 +1147,23 @@ local Config = {
 		BotVelocitySmooth = 0.08, -- T-088 TUNE, s: time constant of a bot's observed velocity (PoseMath.observedVelocity; its root is anchored)
 		BotRenderDelay = 1 / 30, -- T-091 TUNE, s: clients draw bot roots this far behind the newest replicated sample (BotInterp; ~one 30 Hz replication interval)
 		IdleMaxSpeed = 0.5, -- T-059 TUNE, studs/s: standing slower than this with no other hold = the Idle hold (our breathing replaces Roblox's idle)
-		-- T-059 idle breathing (PoseMath.idleBreathLayer). REVISED (human, 2026-11-25 ~9:15 PM PST): light, chest only - "when
-		-- people are breathing they don't bend their knees, their chest puffs up a little". No Root dip / knee bend and no arm
-		-- flare (the 7:30 PM SPIKED-clip values were 0.73 Hz, dip 0.28, flare 9, lead 0.25; the mechanism is kept, tunable).
-		-- Full on the Idle hold, half on the Ready / Stance / BlockReady / SetReady holds. Rate follows the stamina fraction
-		-- (TiredRate when empty, Rate when full); the phase is advanced, never recomputed, and starts per character.
+		-- T-059 idle breathing (PoseMath.idleBreathLayer), the human's 9:25 PM FINAL SPEC (copy of a SPIKED idle clip from
+		-- behind; overrides the 7:30 PM dip values and the 9:15 PM chest-only revision): 0.75 Hz, the head and shoulders rise
+		-- ~0.2 stud with the feet planted and the legs straight, so the rise is in the upper body (Waist offset), not the
+		-- knees (RootDip 0); the arms flare out and back, trailing the chest by 0.24 s at full stamina (ArmLag 0.18 of a breath). Full on the Idle hold (the legs-apart
+		-- Poses.Idle), half on the Ready / Stance / BlockReady / SetReady holds. Rate follows the stamina fraction (TiredRate
+		-- when empty, Rate when full); the phase is advanced, never recomputed, and starts per character.
 		IdleBreath = {
-			Rate = 0.25, -- T-059 TUNE, Hz at full stamina (15 breaths / min)
-			TiredRate = 0.5, -- T-059 TUNE, Hz at zero stamina
+			Rate = 0.75, -- T-059 TUNE, Hz at full stamina (clip: head-up peaks every 1.33 s)
+			TiredRate = 1.1, -- T-059 TUNE, Hz at zero stamina
 			Inhale = 0.4, -- T-059 TUNE, fraction of a breath spent inhaling (rising)
-			WaistLift = 1.5, -- T-059 TUNE, degrees of chest lift (puff) at the inhale peak
-			NeckLift = -0.7, -- T-059 TUNE, degrees of neck pitch at the inhale peak (keeps the head level)
-			Shrug = 0.02, -- T-059 TUNE, studs both shoulders rise at the inhale peak
-			RootDip = 0, -- T-059 TUNE, studs the body dips at the exhale bottom, feet planted by leg IK (human: 0, no knee bend)
-			ArmFlare = 0, -- T-059 TUNE, degrees of shoulder roll outward at the arm peak (human: 0)
-			ArmLead = 0.25, -- T-059 TUNE, s the arm flare peaks before the bottom of the dip (only matters when ArmFlare > 0)
+			WaistLift = 2, -- T-059 TUNE, degrees of chest lift (puff) at the inhale peak
+			WaistRise = 0.12, -- T-059 TUNE, studs the upper body rises at the Waist at the inhale peak (legs untouched)
+			NeckLift = -1, -- T-059 TUNE, degrees of neck pitch at the inhale peak (keeps the head level)
+			Shrug = 0.06, -- T-059 TUNE, studs both shoulders rise at the inhale peak
+			RootDip = 0, -- T-059 TUNE, studs the body dips at the exhale bottom, feet planted by leg IK (final spec: 0, legs straight)
+			ArmFlare = 9, -- T-059 TUNE, degrees of shoulder roll outward at the arm peak (clip: hand span +13 % of the height)
+			ArmLag = 0.18, -- T-059 TUNE, share of a breath the arm flare peaks after the upper body's rise peak (the arms trail the chest): 0.24 s at Rate 0.75
 		},
 		-- T-076 §7 / §8 flight (human: "after the animation was done the body just froze"): the airborne hold is the
 		-- velocity-driven blend PoseMath.flightPose of FlightRise / Airborne (the apex hang) / FlightFall, linear in the root's
@@ -1751,6 +1753,14 @@ local Config = {
 				Hips = { pitch = 50, roll = 10 }, -- T-075: roll 15 -> 10 on T062. T-055: roll spreads the knees under the hands (the arms hang 0.5 outside the shoulders)
 				Knees = { pitch = -25 }, -- T-055: knee 155 included (§6 145-160; was -30)
 				Ankles = { pitch = 10 },
+			},
+			-- T-059 final spec ("the legs should never be locked together - spread them apart like how a normal person would
+			-- stand"): the Idle hold's base pose. Straight legs rolled out 9.5 (foot centres 1.58 apart on the T062 leg, target
+			-- 1.6 +- 0.1), no hip yaw (the roll turns no toe out on a straight leg: toe-out 0), soles levelled by footPlant; the
+			-- Root drops the 0.024 the rolled legs lift the feet, so the soles stay at 0.00 (tests/IdleBreath).
+			Idle = {
+				Root = { offset = Vector3.new(0, -0.024, 0) },
+				Hips = { roll = 9.5 },
 			},
 			Sprint = { -- §10.8 sprint lean, added on top of Roblox's run x PoseMath.sprintWeight
 				Waist = { pitch = -10 },
