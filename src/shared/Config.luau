@@ -1235,6 +1235,50 @@ local Config = {
 			HingeMax = 10, -- T-076 TUNE, degrees: most the elbows / knees flex that way
 			Blend = 0.12, -- T-076 TUNE, s the drift layer takes to settle in / out
 		},
+		-- T-168 run cycle (shared/RunCycle; docs/research/RUN_CYCLE_CLIP.md, the human's clip): a pose-to-pose run of two
+		-- mirrored steps. Step A = right leg forward, left arm forward; step B = PoseMath.mirror of it. Each step opens with
+		-- a quick transition (SnapShare of the step) from the last step's End key to its Start key, then holds, drifting
+		-- linearly from Start to End so no joint stands still. Stepped 0 = a smooth comparison (SmoothShare, smoothstep).
+		-- One step lasts StepTime at Movement.SprintSpeed; the rate follows ground speed, clamped to MinRate..MaxRate.
+		-- Keys are joint degrees in the PoseMath sheet convention, fitted from the clip's image angles (±10°, camera low
+		-- front-left 3/4; refit in Studio, T-168.S1): the trunk leans on Root (its pivot is level with the hips, so the
+		-- lean doesn't move them), Front / Back = the leg or arm forward / behind in this step; limbs straight (elbows and
+		-- knees 0, the R6 look). Root drops so the lowest sole corner reaches the floor (RunCycle.drop) plus Lift.
+		-- Clip gap: the back leg trails 75-80° behind vertical (35-40° hip extension at a 40° lean); §8 stops the hip at
+		-- -30, so BackHip Start is -30 (5-10° short, STATUS-A T-168.1).
+		Run = {
+			Stepped = 1, -- T-168 TUNE (discrete): 1 = hold + snap like the clip, 0 = smooth blend
+			StepTime = 0.267, -- T-168 TUNE, s per step at Movement.SprintSpeed (clip: 16 frames at 30 fps = 0.533 s per cycle)
+			MinRate = 0.5, -- T-168 TUNE, slowest cycle rate (x the sprint rate)
+			MaxRate = 1.25, -- T-168 TUNE, fastest cycle rate (x the sprint rate)
+			SnapShare = 0.125, -- T-168 TUNE, share of a step the snap into it takes (clip: 1 frame of 8)
+			SmoothShare = 0.5, -- T-168 TUNE, share of a step the transition takes when Stepped is 0
+			Lift = 0, -- T-168 TUNE, studs the lowest foot skims above the floor
+			Start = { -- T-168 TUNE, step A's key at the start of its hold (clip f1 / f9)
+				Lean = -40, -- Root pitch (clip: torso ~40° forward of vertical)
+				Waist = 0,
+				Neck = 25, -- the head near upright (takes back ~25° of the lean)
+				FrontHip = 65, -- front leg 25° forward of vertical in the world
+				BackHip = -30, -- back leg 70° behind vertical (clip 75-80°; §8 hip extension -30)
+				FrontShoulder = 120, -- front arm about horizontal, slightly low (clip ~80° from hanging)
+				BackShoulder = -60, -- back arm about horizontal, slightly up (clip ~100° behind hanging)
+				FrontAnkle = -25, -- the front foot level (-(FrontHip + Lean)): it skims flat
+				BackAnkle = -20,
+				Wrists = 0,
+			},
+			End = { -- T-168 TUNE, step A's key at the end of its hold (clip f6 / f13)
+				Lean = -38,
+				Waist = -3,
+				Neck = 23,
+				FrontHip = 80, -- front leg reaches to 40° forward
+				BackHip = -15, -- back leg sinks to 55° behind
+				FrontShoulder = 115,
+				BackShoulder = -55,
+				FrontAnkle = -42, -- still level at the end of the hold
+				BackAnkle = -15,
+				Wrists = 4,
+			},
+		},
 		-- T-053 shuffle steps (§10.1 / §10.2): a leg layer added to the grounded holds (Stance, Ready, BlockReady,
 		-- SetReady) while the character moves (PoseMath.shuffle). One cycle = a left + right step pair.
 		-- R-020: the planted foot is locked to its floor point by leg IK (PoseMath.shuffleFeetStep / legIK) instead of a

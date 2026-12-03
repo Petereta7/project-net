@@ -77,6 +77,9 @@ return function(test)
 				-- T-059: the idle breath's chest / head lifts are signed joint angles too (NeckLift -1 keeps the head level)
 				or path == "Anim.IdleBreath.WaistLift"
 				or path == "Anim.IdleBreath.NeckLift"
+				-- T-168: the run cycle's Start / End keys are signed joint angles (pose data)
+				or string.sub(path, 1, 15) == "Anim.Run.Start."
+				or string.sub(path, 1, 13) == "Anim.Run.End."
 				-- T-083: formation spots are signed side-relative coordinates (r < 0 = the team's left)
 				or string.sub(path, 1, 15) == "Bot.Formations."
 				-- T-132: the auto-position spots' r is signed the same way (fractions of the half width)

@@ -329,6 +329,31 @@ add("Animation", "Anim.ArmReach", 1, 0, 1, "Hands reach the ball (1 = on)") -- T
 add("Animation", "Anim.Reach.Lead", 0.01, 0.02, 0.3, "Hand reach lead (s)") -- T-161
 add("Animation", "Anim.Reach.Release", 0.01, 0.02, 0.5, "Hand reach release (s)") -- T-161
 add("Animation", "Anim.HitStopFrames", 1, 0, 8, "Hit-stop frames (0 = off)") -- T-162
+add("Animation", "Anim.Run.Stepped", 1, 0, 1, "Run stepped (1 = hold + snap)") -- T-168
+add("Animation", "Anim.Run.StepTime", 0.005, 0.1, 0.6, "Run step time (s)") -- T-168
+add("Animation", "Anim.Run.MinRate", 0.05, 0.1, 1, "Run slowest rate") -- T-168
+add("Animation", "Anim.Run.MaxRate", 0.05, 1, 3, "Run fastest rate") -- T-168
+add("Animation", "Anim.Run.SnapShare", 0.005, 0.01, 0.5, "Run snap share") -- T-168
+add("Animation", "Anim.Run.SmoothShare", 0.05, 0.05, 0.95, "Run smooth share") -- T-168
+add("Animation", "Anim.Run.Lift", 0.01, -0.3, 0.5, "Run foot skim (studs)") -- T-168
+for _, which in { "Start", "End" } do
+	for _, field in
+		{
+			"Lean",
+			"Waist",
+			"Neck",
+			"FrontHip",
+			"BackHip",
+			"FrontShoulder",
+			"BackShoulder",
+			"FrontAnkle",
+			"BackAnkle",
+			"Wrists",
+		}
+	do
+		add("Animation", `Anim.Run.{which}.{field}`, 1, -180, 180, `Run {which} {field}`) -- T-168
+	end
+end
 for _, name in
 	{
 		"Receive",

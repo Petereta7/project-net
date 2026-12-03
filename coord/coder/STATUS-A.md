@@ -4827,3 +4827,40 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   off, `IncomingReplicationLag 0.1` (no networked state added: the kick and the hold ride on existing touch events), HUMAN FEEL on 3 frames
   and the kick size.
 - **Next:** T-163 (inertialization + landing dip), offline first while Rojo is disconnected.
+
+### T-168.1 — DONE in code (pure `shared/RunCycle`: the clip's stepped run, not wired yet) (Coder A)
+- **Baseline:** base ee88ac58 (claim) on a3486520; default hash 177f502c; predicted: new pure module + Config / TuneList only, play unchanged.
+- **Changed:**
+  - New `src/shared/RunCycle.luau` (pure, Lune-loadable). Phase over [0, 2): step A (right leg + left arm forward) then step B =
+    `PoseMath.mirror(A)`. Each step: a transition from the last step's End key to this step's Start key over `SnapShare` 0.125 of the step
+    (= **1/30 s**, one clip frame; linear), then a hold drifting linearly Start -> End (every keyed joint moves). `Anim.Run.Stepped` 0 =
+    smooth comparison (`SmoothShare` 0.5, smoothstep). Rate = clamp(speed / `Movement.SprintSpeed`, `MinRate` 0.5, `MaxRate` 1.25);
+    `StepTime` 0.267 -> cycle **0.534 s** at 24.4 (clip 0.533). Limbs straight (elbows / knees 0). The lean sits on Root (its pivot is level
+    with the hips on T062, so the lean doesn't move them).
+  - `RunCycle.drop`: the Root drops so the lowest sole corner touches the floor (straight leg leg x cos a + foot sole x cos f + half foot x
+    |sin f|), plus `Lift` 0 -> the run skims, no flight, no sunk foot, in the hold and in the snap. `RunCycle.T062` = the rig's leg / foot
+    (row 9 checks it against RigFK); T-168.2 reads the live rig's.
+  - Config `Anim.Run` (keys from RUN_CYCLE_CLIP's table turned into joint angles at a 40° Root lean: Start Lean -40 / Neck 25 / FrontHip 65 /
+    BackHip -30 / FrontShoulder 120 / BackShoulder -60 / FrontAnkle -25 (front foot level) / BackAnkle -20; End -38 / 23 / 80 / -15 / 115 /
+    -55 / -42 / -15; Waist 0 -> -3, Wrists 0 -> 4 so nothing stands still). TuneList: every `Anim.Run` number (27 entries, live). Config.spec:
+    `Anim.Run.Start.` / `Anim.Run.End.` added to the signed-angle allow-list (pose data).
+- **Rows (`tests/RunCycle.spec`, 10, all pass):** (1) cycle 0.533 ± 1 frame (formula + played at 60 fps). (2) rate ∝ speed, clamped (played
+  half-speed cycle = 2 x StepTime / MinRate). (3) step B = mirror(step A) at 100 phases, stepped and smooth. (4) frame-rate independence
+  30 / 60 / 144: same phase (1e-9) and pose at 0.5 / 7/6 / 2.5 s, step switches within one frame of n x StepTime. (5) **soles never below
+  the floor and the lowest on it** (600 samples / cycle, FK on T062, both modes; Lift 0.1 -> 0.1). (6) **keys inside §8** (nothing clamped,
+  both sides), hinges 0. (7) **rule 4:** every key joint drifts > 5°/s through the hold (slowest: Lean / Neck 2° over 0.234 s = 8.5°/s), and
+  moves between two 60 fps frames. (8) snap = 1/30 s, smooth > 3x longer, **no pop** (20 000 samples / cycle, max step < 1°). (9) T062
+  leg / foot = RigFK. (10) params are live Tune values.
+- **Mutations (each caught, reverted):** m1 advance at rate 1 -> row 2; m2 no mirror on step B -> rows 3, 8; m3 drop without the foot ->
+  row 5; m4 drop without the lean -> row 5; m5 un-mirrored End into step A -> rows 3, 8.
+- **Clip gaps (for T-168.S1, not parked: all within the ±10° the doc gives):** (a) the clip's back leg trails 75-80° behind vertical =
+  35-40° hip extension at a 40° lean; §8 stops the hip at -30, so Start BackHip is -30 (5-10° short). More Root lean would close it but tips
+  the torso past the clip's 40°. (b) **Head bob** (T062 FK, head top): 5.3 % of the height through the holds, **13 %** with the snaps (the
+  near-vertical leg in the snap lifts the body), vs the clip's ≲ 3 %. Straight legs + feet on the floor force it; the fix is a fit choice
+  (shorter reach in the snap frame, or let the snap foot sink 1 frame) for the Studio side-by-side.
+- **Hash:** `sim_sweep --matches 8 --seed0 8500 --length set --phases 4 --same .cache/sweeps/r187base` -> **SAME CHECK: IDENTICAL** (32 sets;
+  Config hash 0c0e080e vs 0041ca49, play unchanged). Default 177f502c unchanged (Windows).
+- **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (200 s; full 253 of 253 specs, 2680 tests).
+- **Owed:** nothing for this part (pure, not wired). T-168.2 (wiring behind `Anim.RunCycle` 0, flag-0 --same) and T-168.3 (smear) next;
+  T-168.S1 Studio fit in the batched session (Rojo still out of sync).
+- **Next:** T-168.2 wiring.
