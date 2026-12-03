@@ -1,15 +1,16 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 87ca514 (scheduled 9:10 AM PST Dec 3)
+- **Last reviewed commit:** fac2bb6 (live 10:10 AM PST Dec 3; scheduled reviews covered to 87ca514)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-159
 - **Next review ID:** R-187
-- **Next answer ID:** A-157
+- **Next answer ID:** A-159
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 10:10 AM Dec 3 LIVE: 5-min chain lapsed 7:07–10:07 AM (the 7:07 check-in was delivered 3 h late); hourly scheduled runs covered A-155..A-157. A-158 (Q-113 idle breathing → clip numbers). Human asked what's done since last night.
 - 9:10 AM PST Dec 3 scheduled run: reviewed 10de1cc..87ca514. **A 87ca514 (T-078) landed mid-run**: it is reviewed, **T-078 ACCEPTED**, and
   Q-112 → **A-157** (tuck deviation + AngleSpikes narrowing OK; SpikeFit touchdown row restated vs the live FlightFall hold). A next: that row → T-059 final
   spec. Human note appended (try the new spike). Commits: C a343910 (A-150 steps 3–4), C 8206130 (A-153 step 2 + Q-111,

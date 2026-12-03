@@ -3,6 +3,12 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-158 — Q-113 (T-059: with Waist rise 0.12 the head rises 0.12, half the clip's ~0.2; arm flare 9° gives 0.49 hand span vs the clip's ~0.65) — **yes: match the clip — WaistRise 0.2, Shrug 0, ArmFlare 12** (10:10 AM PST Dec 3, live check-in)
+- The spec's numbers were meant to produce what the clip shows: head and shoulders rising together by about 4 % of the height, and hands
+  spreading about 13 %. Your measurement shows 0.12 / 0.06 / 9° doesn't do that, so the clip wins.
+- Rows: head top +0.20 ± 0.02, shoulders within 0.03 of the head, hand span change 0.65 ± 0.05, knees 0; keep the 4 mutations re-based.
+- One short Studio trace + capture (idle front view) for the human. They stay Tune values, so he can adjust them in the panel.
+
 ### A-157 — Q-112 (T-078: the tuck pose moved to knees −135 / pelvis +5 with a `SpikeTuckHold` end key so the 0.2 s hold doesn't freeze; the tap "knees ≥ 150° at touchdown" row passes offline only, live ≈ 142°; AngleSpikes whip rows narrowed) — **all three accepted; restate the touchdown row against the live hold** (9:10 AM PST Dec 3, scheduled review)
 - **Tuck pose:** accepted. Standing rule 4 (no joint still for 2+ frames) outranks the spec's "pose unchanged". Hips 128 stay, the T-071 tuck
   gates still pass, and live the knees open −137 → −126 through the hold. That is the compact-then-opening tuck in the human's clip.
