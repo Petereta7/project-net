@@ -4172,3 +4172,39 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Console:** 0 errors; only the known lines (`rbxassetid://203785492` ×3, Studio DataStore access).
 - **Checks:** no src / tests change (STATUS only); `lune run tools/check_all` PASS: all 6 (stylua, selene, compile_gate, analyze, tests (affected 4 / 240 specs, the rest cached), rojo).
 - **Next for A:** T-157 on / off runs stay parked on the human (Properties window); T-153 / T-155 Studio captures when C lands them.
+
+### T-147 step 1 Studio row — an ape plays as a real spike (approach, full jump, SpikeCharge pose, accepted Spike); but at the default `Bot.ApeNetDist` 6 live bots never ape: 0 of 56 spikes → Q-103 (Coder A)
+- **Session** (one Play Solo on test spike, PlaceId 88471203703459; `SyncStamp` = `0171d253…-20261203T071551Z`, code = 6f19c1e).
+  `BotDebug mode Bots6` with the human **spectating** (his character only read, never driven, so no input lock). Knobs set live through
+  `NetDebug.TuneDebug` (the MCP Server VM has its own copy of `Tune`, so my first `Tune.set` calls changed nothing live; those first
+  48 + 20 spikes are not counted). Everything reset at the end (`Bot.Ape` 0, margin 0.2, discount 0.3, dist 6 read back), Stillpoint
+  back to auto, client camera override unbound, Play stopped, nothing edited or saved.
+- **How an ape is found:** a server `LogService` hook. A `Spike` / `Feint` by the same team right after its `Receive` (no Set between,
+  not a jump serve) = an ape. The hitter's track comes from `BotDebug list` every Heartbeat; the client reads its rig's `NetPose` /
+  `NetBotAir` / `RightShoulder` every RenderStepped.
+
+  | knobs (Ape 1) | spikes | apes |
+  |---|---|---|
+  | defaults (margin 0.2, discount 0.3, dist 6) | 56 | **0** (sim: 5 / 113) |
+  | margin 0, discount 1, dist 6 | 22 | 0 |
+  | defaults, dist 10 | 14 | 0 |
+  | margin 0, discount 1, dist 14 (Stillpoint auto, then never) | — | 1 + 14 |
+
+- **Why 0 at dist 6:** 66 of 95 live passes land 4–6 studs off the net, 9 at 6–8, only 2 under 4. `apeWindow` opens when the ball is within
+  6 studs of the net, so it opens with the ball 1–3 studs above the floor. Nothing can attack it there. In 5 traced touch-2 windows no
+  bot ever held an `attack` task between the pass and the set. Bot files are lane B, so → **Q-103** (key the window on reachable contact
+  height, or ~12–14 studs; check sim pass landings vs live).
+- **The look (dist 14, 14 plain apes + 1 Stillpoint ape):** every ape is an **accepted Spike** on touch 2 (charge 0.73–1.00, speed 82.9–98.0),
+  contact 4.6–12.9 studs off the net at y 13.6–21.7. Each bot gets its `attack` task on the pass contact, runs in (e.g. Mate2 from
+  (31, 7) to (8.2, −6.8), Mate6 ~20 studs), takes off 0.28–0.50 s before contact and lands about 0.4 s after.
+  On full-charge apes the root peaks at y 14.9–17.7 at contact. Three short-charge apes (0.73–0.90) jump lower (root ≈ 10) with a shorter airtime (~0.7 s).
+  Client pose (Bot6 ape): `JumpCharge` on the approach (+0.30 s after the cue) → `SpikeCharge` airborne (+0.82) → `None` on landing (+1.76);
+  right-shoulder swing up to 154°. A normal touch-3 spike (Bot5) has the same sequence: `JumpCharge` → `SpikeCharge` airborne +0.50 → `None` +1.47.
+  The Stillpoint ape (Bot4): run-in, freeze held at apex, pick and spike as on touch 3. Outcomes: 1 kill (Mate5, in at (−51.3, 29)), the rest
+  dug by dives, the rally went on; no rejected spike, no fault. In 3 apes the bot reached its take-off spot ~0.4–0.5 s early and stood
+  before jumping, as touch-3 bot attacks do. Not an ape issue.
+- **Captures:** the spectator camera sits behind the parked character at the antenna, and the side-camera frames (t147-ape-3..5) didn't catch the hitter
+  in the air cleanly, so none were committed. The server tracks + client pose rows above are the evidence.
+- **Console:** 0 errors, 0 warnings over the session (≈ 58 rallies).
+- **Checks:** no src / tests change (STATUS + QUESTIONS only); `lune run tools/check_all` PASS: all 6 (stylua, selene, compile_gate, analyze, tests (affected 4 / 241 specs, the rest cached), rojo).
+- **Next for A:** T-153 / T-155 Studio captures when C lands them; T-147's mid-window re-run once B answers Q-103 / lands step 2.

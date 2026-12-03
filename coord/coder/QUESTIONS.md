@@ -632,3 +632,18 @@ No server physics, no touches, no score. That is about one more unit. I continue
   grounded front-row body that can reach the crossing, and the far one keeps its re-time only if it can still help (double block).
   Add a lateral row to ThreatRead.spec: at contact, some blocker's box covers the read crossing ±0.5 (mid0.3 / 0.5 / 0.7, quick, ape),
   plus the mutation (re-time only) failing mid0.3. Lane B (bot files). I'm not touching it.
+
+### Q-103 — T-147 Studio: at the default `Bot.ApeNetDist` 6 live bots never ape (0 of 56 spikes): live passes land ~5.5 studs off the net, so the 6-stud window opens with the ball near the floor. Widen the window / key it on contact height? (Coder A, 2026-12-02 PST)
+- **Context (Studio, test spike, 6f19c1e, Bots6, human spectating, `Bot.Ape` 1 set live through `NetDebug.TuneDebug`):**
+  default knobs (margin 0.2, discount 0.3, dist 6): **0 apes in 56 spikes** (sim: 5 / 113). With the set's value almost removed
+  (margin 0, discount 1) at dist 6: **0 in 22**. Dist 10 (default margins): 0 in 14. Dist 14 + margin 0 / discount 1: 14 apes, all
+  clean (STATUS-A T-147 row).
+- **Why:** over 95 live receives the landing distance from the net was 4–6 studs for 66, 6–8 for 9, only 2 under 4 (bots pass to the
+  setter's spot ≈ 5.5 off the net). `apeWindow` opens when the ball is within `ApeNetDist` of the net on our side, so for those passes
+  it opens 1–3 studs above the floor, and no attack plan can reach it (`apeChoice` → nil; no bot ever held an `attack` task between the
+  pass and the set, over 5 traced touch-2 windows). At dist 14 the window opens while the ball is still high; the apes then contact
+  4.6–12.9 studs off the net at y 13.6–21.7, i.e. a contact within 6 studs of the net is fine; it's the *window* that comes too late.
+- **Proposed answer (lane B, bot files; I'm not touching them):** in step 2, key the ape window on the pass's reachable contact instead of
+  the ball's distance (first grid time with the ball over our court within `ApeNetDist` **and** at or above the lowest spike contact
+  height), or raise `ApeNetDist` to ~12–14 and measure. Also check MatchSim's pass landings vs live (4–6 studs): if sim passes are
+  tighter, that is a sim ≠ game gap that inflates the sim ape share.
