@@ -23,7 +23,7 @@ local function charged(c: number): PoseMath.Pose
 end
 
 -- The Spike one-shot at time t from `from`, held on Airborne, with the scrunch dial at `k` (BodyAnimator.keyLayer /
--- PoseMath.activeKeys). T-076: the default dial is 0 now; these tuck tests run the fitted scrunch (k = 1) unless given.
+-- PoseMath.activeKeys). These tuck tests run the fitted scrunch (k = 1, T-078's default) unless given.
 local function sample(from: PoseMath.Pose, t: number, k: number?): PoseMath.Pose
 	local dial = k or 1
 	local keys: { PoseMath.Key } = {}
@@ -50,31 +50,42 @@ local function pitch(pose: PoseMath.Pose, name: string): number
 end
 
 return function(test)
-	test("timeline: contact 0.10, scrunch 0.25 held to 0.35, unfold 0.50, hold 0.60 = Duration", function()
-		local times, poses = {}, {}
-		for _, k in SPIKE.Keys do
-			table.insert(times, k.t)
-			table.insert(poses, k.pose)
+	test(
+		"T-078 timeline: contact 0.10, tuck 0.17 held to 0.37 (TuckHold), unfold 0.50, hold 0.60 = Duration",
+		function()
+			local times, poses = {}, {}
+			for _, k in SPIKE.Keys do
+				table.insert(times, k.t)
+				table.insert(poses, k.pose)
+			end
+			expect.equal(table.concat(times, ","), "0,0.1,0.17,0.37,0.5,0.6")
+			expect.equal(
+				table.concat(poses, ","),
+				"@from,SpikeAction,SpikeScrunch,SpikeTuckHold,SpikeFollow,@hold"
+			)
+			-- tucked 2 frames (at 30 fps) after contact, held 0.2 s (SPIKED clip)
+			expect.near(SPIKE.Keys[3].t - SPIKE.Keys[2].t, 0.07, 1e-9, "tuck at contact + 0.07")
+			expect.near(SPIKE.Keys[4].t - SPIKE.Keys[2].t, 0.27, 1e-9, "held to contact + 0.27")
+			-- both tuck keys scale with the dial (0 drops both)
+			for _, name in { "SpikeScrunch", "SpikeTuckHold" } do
+				local e = SPIKE.Exaggerate[name]
+				expect.truthy(e ~= nil and e.from == "SpikeAction" and e.tune == "Anim.SpikeScrunch", name)
+			end
+			expect.equal(SPIKE.Duration, 0.6)
+			-- the landing one-shot is untouched (it still starts on Landed and replaces the spike from its output)
+			expect.equal(SHOTS.Landing.Duration, 0.35)
+			expect.equal(SHOTS.Landing.Keys[2].t, 0.08)
+			-- the feint keeps its own soft follow-through
+			for _, k in SHOTS.Feint.Keys do
+				expect.truthy(k.pose ~= "SpikeScrunch" and k.pose ~= "SpikeTuckHold", "feint has no scrunch")
+			end
 		end
-		expect.equal(table.concat(times, ","), "0,0.1,0.25,0.35,0.5,0.6")
-		expect.equal(
-			table.concat(poses, ","),
-			"@from,SpikeAction,SpikeScrunch,SpikeScrunch,SpikeFollow,@hold"
-		)
-		expect.equal(SPIKE.Duration, 0.6)
-		-- the landing one-shot is untouched (it still starts on Landed and replaces the spike from its output)
-		expect.equal(SHOTS.Landing.Duration, 0.35)
-		expect.equal(SHOTS.Landing.Keys[2].t, 0.08)
-		-- the feint keeps its own soft follow-through
-		for _, k in SHOTS.Feint.Keys do
-			expect.truthy(k.pose ~= "SpikeScrunch", "feint has no scrunch")
-		end
-	end)
+	)
 
-	test("scrunch peak (0.25 and the hold to 0.33, dial 1) passes the tuck gates on the T062 rig", function()
-		-- T-076: hips / knees reach contact at 0.06 (Ends), so their clock runs ahead after it: their 0.25-0.35 hold
-		-- plays at 0.22-0.33
-		for _, t in { 0.25, 0.3, 0.33 } do
+	test("tuck (0.17 and the hold to 0.35, dial 1) passes the tuck gates on the T062 rig", function()
+		-- T-076: hips / knees reach contact at 0.06 (Ends), so their clock runs ahead after it: T-078's 0.17-0.37 hold
+		-- plays at 0.136-0.352 (the trunk, on its own clock, tucks at 0.17)
+		for _, t in { 0.17, 0.2, 0.25, 0.3, 0.35 } do
 			local pose = sample(charged(1), t)
 			local rig, joints = RigFK.fk(pose, true, "T062")
 			local sc = PoseMetrics.scrunch(rig, joints)
@@ -152,7 +163,7 @@ return function(test)
 		expect.equal(entry.group, "Animation")
 		expect.equal(entry.min, 0)
 		expect.equal(entry.max, 1.5)
-		expect.equal(Config.Anim.SpikeScrunch, 0) -- T-076: the real-spike reference, no tuck by default
+		expect.equal(Config.Anim.SpikeScrunch, 1) -- T-078 human: the SPIKED tuck back on (T-076 had 0)
 
 		local action, scrunch = POSES.SpikeAction, POSES.SpikeScrunch
 		local k0 = PoseMath.exaggerate(action, scrunch, 0)

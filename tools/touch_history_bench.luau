@@ -126,7 +126,15 @@ end
 local shiftMs, len = benchShift()
 local ringMs = benchRing()
 local blockMs = benchBlockers()
-print(string.format("[touch_history_bench] actors %d, frames %d, history %.2f s (%d samples / actor)", actors, frames, keep, len))
+print(
+	string.format(
+		"[touch_history_bench] actors %d, frames %d, history %.2f s (%d samples / actor)",
+		actors,
+		frames,
+		keep,
+		len
+	)
+)
 print(string.format("  record (insert + table.remove shift): %.4f ms / frame", shiftMs))
 print(string.format("  record (ring buffer candidate):       %.4f ms / frame", ringMs))
 print(string.format("  historyBlockers (watched frames):     %.4f ms / frame", blockMs))

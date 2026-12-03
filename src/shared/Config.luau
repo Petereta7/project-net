@@ -1103,14 +1103,21 @@ local Config = {
 		-- (0 = no scrunch, 1 = the fitted pose, up to 1.5; the §8 clamp caps the hips at 130 / knees at -145). At 0 the
 		-- scrunch keys are dropped (PoseMath.activeKeys): SpikeAction goes straight to SpikeFollow.
 		-- T-076: 1.0 -> 0, the human reference is a real spike; raise for the SPIKED-style tuck.
-		SpikeScrunch = 0,
+		-- T-078 human: SPIKED tuck back on (T-076 had set 0).
+		SpikeScrunch = 1,
 		-- R-034 TUNE: a spike started in the air has its post-contact keys squeezed (PoseMath.fitKeysToAir) so the unfold
 		-- (SpikeFollow) lands this many seconds before touchdown (>= the largest leg delay, ankles 0.04) ...
 		SpikeLandMargin = 0.04,
 		-- ... but never faster than this fraction of the authored timing (shorter air: the scrunch dial fades to 0 instead).
 		SpikeFitMinScale = 0.45,
 		-- T-077 human TUNE: hitting-arm travel x1/speed, start times unchanged; 1 = the T-076 timing (Spike.FastJoints).
-		SpikeArmSpeed = 1.5,
+		-- T-078 human: SPIKED whip, 1.5 -> 2.5, and the arm's delays scale too (OneShots.Spike.FastJointsScaleDelays).
+		SpikeArmSpeed = 2.5,
+		-- T-078 TUNE: the SpikeCharge wind-up builds through the whole charge instead of arriving at SpikeCockBlend and
+		-- holding: SpikeWindupFirst of the way to SpikeCocked by SpikeCockBlend, then linearly to all of it at SpikeWindupTime
+		-- (s after the charge started; PoseMath.spikeWindup). Animation only: the charge power and timing are unchanged.
+		SpikeWindupFirst = 0.65,
+		SpikeWindupTime = 0.5,
 		LandMinAir = 0.2, -- T-044, s airborne before a touchdown plays the landing absorb (no dip on small steps)
 		ReadyMaxSpeed = 8, -- T-044, studs/s: the ready stance fades out linearly between 0 and this ground speed
 		ApproachSpeed = 12, -- §10.4, studs/s: moving at least this fast when the jump charge starts = approach variant
@@ -1399,25 +1406,34 @@ local Config = {
 			},
 			-- Part-2 poses (T-045 refines them with phases and chains; here they replace the old placeholders).
 			SpikeCocked = { -- §10.5 cocked, blended in x charge from Airborne
-				Root = { pitch = 5, yaw = -30 }, -- T-058: pelvis turned away, right hip back (was yaw -10)
-				Waist = { pitch = 15, yaw = -25 },
-				Neck = { pitch = 25, yaw = 55 }, -- T-058: eyes stay on the ball after the pelvis + trunk turn (was yaw 25)
+				-- T-078: the build's extra depth at 100 %: pelvis -8 more (-30 -> -38), so the shoulders -55 -> -63; trunk tilted
+				-- 8 toward the non-hitting side (roll -8) and 6 more arch (15 -> 21); the neck +8 keeps the eyes where they were.
+				Root = { pitch = 5, yaw = -38 }, -- T-058: pelvis turned away, right hip back (was yaw -10)
+				Waist = { pitch = 21, yaw = -25, roll = -8 },
+				Neck = { pitch = 25, yaw = 63 }, -- T-058: eyes stay on the ball after the pelvis + trunk turn (was yaw 25)
 				-- R-018 §3 "bow": out to the side (roll), drawn back (pitch < 0), external rotation stands the forearm up behind
 				-- the elbow. Was pitch 150 / roll 20 / yaw 120 / elbow 100 (forward-up flexion folded the forearm over the head).
 				RightShoulder = { pitch = -20, roll = 110, yaw = 115 },
 				RightElbow = { pitch = 80 },
 				RightWrist = { pitch = -40 },
 				-- T-076 (real slow-mo spike): the left arm straight up, reaching for the ball (was 155 / elbow 15)
-				LeftShoulder = { pitch = 168, roll = 10 },
-				LeftElbow = { pitch = 5 },
+				-- T-078: 168 / 10 -> 161 / 20: the trunk's extra arch (+6) and roll (-8) leaned the arm 12 off vertical; back to
+				-- 0.1 off (was 4.5; tools/spike_fit "left arm").
+				LeftShoulder = { pitch = 161, roll = 20 },
+				-- T-078: 5 -> 15 (its pre-T-076 value): the wind-up now runs from the take-off pose (elbow ~10) over 0.45 s,
+				-- and at 5 it closed at 5 deg/s against the flight drift's +8 deg/s flex, so the elbow stood still (rule 4).
+				LeftElbow = { pitch = 15 },
 				-- T-076: both heels kicked up behind, small stagger (spec L 15 / -100 left the left heel 0.56 behind the hip, gate
 				-- 0.6: the pelvis turn + roll swing it sideways; L 5 / -95 = 0.61, tools/spike_fit). T-058 split was L 30 / -55,
 				-- R -20 / -105. Roll 35 / yaw -10 (T-058) keep the feet apart with the pelvis turned (tools/spike_fit).
 				-- T-075 (T062 rig, 5 % shorter legs): Hips 5 -> 0, Knees -95 / -110 -> -90 / -107 bring the heels back to
 				-- 0.610 / 0.649 behind the hips (were 0.582 / 0.600 on T062; a knee past 90 folds the heel forward).
-				LeftHip = { pitch = 0, roll = 35, yaw = -10 },
+				-- T-078: the pelvis' extra -8 swung the left heel to 0.510 and the feet to 1.575 apart; the left thigh turns back
+				-- with it (yaw -10 -> 0), trails 10 (pitch 0 -> -10) and the knee opens 10 (-90 -> -80): heels 0.638 / 0.609,
+				-- feet 1.682 apart (T-056 target 1.7 +- 0.1) at build 0.65 and 1 (tools/spike_fit).
+				LeftHip = { pitch = -10, roll = 35, yaw = 0 },
 				RightHip = { pitch = 0, roll = 35, yaw = -10 },
-				LeftKnee = { pitch = -90 },
+				LeftKnee = { pitch = -80 },
 				RightKnee = { pitch = -107 },
 				Ankles = { pitch = -30 },
 			},
@@ -1444,8 +1460,12 @@ local Config = {
 			-- knees -145 (§8 max) fold the legs up, and the forward tip moves from the Root (it swings the thighs down) to the
 			-- Waist. Pelvis yaw 15 (T-058). Hips roll 16 / yaw -25 (SpikeAction's 12 / -9 left the folded feet 0.04 into each
 			-- other, PoseMetrics.legOverlap): 1.42 between the feet, a 0.04 gap.
+			-- T-078: knees -145 -> -135 and pelvis pitch -5 -> +5. At -145 (the §8 limit) the clamp ate the flight drift's knee
+			-- flex (up to -10, Anim.Flight.HingeMax), so with the tuck back on the knees froze through the hold (rule 4). At -135
+			-- the drift draws them on toward ~-145; the pelvis tilted 10 back lifts the feet so the T-071 tuck gates still pass
+			-- (feet >= -0.5 at the hips, trunk 39 >= 35; tests/SpikeScrunch).
 			SpikeScrunch = {
-				Root = { pitch = -5, yaw = 15 },
+				Root = { pitch = 5, yaw = 15 },
 				Waist = { pitch = -45, yaw = 10 },
 				Neck = { pitch = 25 },
 				RightShoulder = { pitch = 20, roll = -20 },
@@ -1454,7 +1474,23 @@ local Config = {
 				LeftShoulder = { pitch = 40 },
 				LeftElbow = { pitch = 110 },
 				Hips = { pitch = 128, roll = 16, yaw = -25 },
-				Knees = { pitch = -145 },
+				Knees = { pitch = -135 },
+				Ankles = { pitch = -30 },
+			},
+			-- T-078: the end of the SPIKED tuck's 0.2 s hold (contact + 0.27): the tuck with the knees 15 less bent, so they
+			-- keep opening through the hold instead of freezing (rule 4: the drift flexes them the other way at 8 deg/s); the
+			-- tuck gates still pass at this end. Then SpikeFollow opens them on down.
+			SpikeTuckHold = {
+				Root = { pitch = 5, yaw = 15 },
+				Waist = { pitch = -45, yaw = 10 },
+				Neck = { pitch = 25 },
+				RightShoulder = { pitch = 20, roll = -20 },
+				RightElbow = { pitch = 60 },
+				RightWrist = { pitch = 30 },
+				LeftShoulder = { pitch = 40 },
+				LeftElbow = { pitch = 110 },
+				Hips = { pitch = 128, roll = 16, yaw = -25 },
+				Knees = { pitch = -120 },
 				Ankles = { pitch = -30 },
 			},
 			SpikeFollow = { -- §10.5 follow-through; T-071: the unfold key at 0.50, after the scrunch
@@ -1941,19 +1977,25 @@ local Config = {
 			Spike = {
 				-- T-071: contact 0.10 -> scrunch peak 0.25, held to 0.35 -> unfolded (SpikeFollow) by 0.50 -> the airborne hold
 				-- at 0.60 (was 0.5 with SpikeFollow at 0.30). A touchdown starts the Landing one-shot over this as before.
+				-- T-078 human (SPIKED clip): tucked 2 frames after contact (0.25 -> 0.17 = contact + 0.07), held to contact + 0.27
+				-- (0.35 -> 0.37); SpikeFollow 0.50 and @hold 0.60 unchanged.
 				Duration = 0.6,
 				Easing = "QuadOut", -- fast start on every segment: the legs fling into the tuck right after contact
 				Cocking = true,
 				Keys = {
 					{ t = 0, pose = "@from" },
 					{ t = 0.1, pose = "SpikeAction" },
-					{ t = 0.25, pose = "SpikeScrunch" },
-					{ t = 0.35, pose = "SpikeScrunch" },
+					{ t = 0.17, pose = "SpikeScrunch" },
+					{ t = 0.37, pose = "SpikeTuckHold" },
 					{ t = 0.5, pose = "SpikeFollow" },
 					{ t = 0.6, pose = "@hold" },
 				},
 				-- T-071 dial: the SpikeScrunch key is SpikeAction + (SpikeScrunch - SpikeAction) x Tune "Anim.SpikeScrunch".
-				Exaggerate = { SpikeScrunch = { from = "SpikeAction", tune = "Anim.SpikeScrunch" } },
+				-- T-078: the tuck hold's end key scales the same way (dial 0 drops both).
+				Exaggerate = {
+					SpikeScrunch = { from = "SpikeAction", tune = "Anim.SpikeScrunch" },
+					SpikeTuckHold = { from = "SpikeAction", tune = "Anim.SpikeScrunch" },
+				},
 				-- R-034: in the air, the keys after the Contact key are fitted so the Unfold key lands before touchdown.
 				FitToAir = { Contact = "SpikeAction", Unfold = "SpikeFollow" },
 				-- §9: pelvis + non-hitting arm at 0, trunk +0.022 (T-058: the pelvis' yaw speed peaks 0.02+ s before the trunk's), shoulder +0.03,
@@ -1987,6 +2029,9 @@ local Config = {
 					RightElbow = "Anim.SpikeArmSpeed",
 					RightWrist = "Anim.SpikeArmSpeed",
 				},
+				-- T-078 human: SPIKED whip, delays scale too (T-077 kept them): a fast joint's delay is delay / speed, and a
+				-- distal joint whose end ties (or comes before) the one above it in the chain waits for the next frame.
+				FastJointsScaleDelays = true,
 			},
 			Feint = {
 				Duration = 0.4,

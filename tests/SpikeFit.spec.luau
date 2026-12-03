@@ -133,7 +133,12 @@ return function(test)
 			local keys, dial = fit(tLand)
 			local label = `({r[1]}, {r[2]})`
 			expect.near(unfoldOf(keys), r[4], 0.002, label .. " unfold")
-			expect.near(peakOf(keys), CONTACT + (0.25 - CONTACT) * r[3], 0.002, label .. " peak")
+			expect.near(
+				peakOf(keys),
+				CONTACT + (keyTime("SpikeScrunch") - CONTACT) * r[3],
+				0.002,
+				label .. " peak"
+			) -- T-078: 0.17
 			expect.near(dial, r[5], 1e-6, label .. " dial scale")
 			if r[3] > MIN then
 				expect.near(unfoldOf(keys), tLand - M, 1e-6, label .. " unfold = touchdown - margin")
@@ -149,9 +154,9 @@ return function(test)
 				expect.equal(k.pose, SPIKE.Keys[i].pose)
 			end
 		end
-		-- the expected peak for the tap (R-034): 0.182
+		-- the expected peak for the tap (R-034: 0.182 with the scrunch key at 0.25; T-078: 0.10 + 0.07 x 0.55 = 0.1385)
 		local keys = fit(JumpMath.timeToLand(7, 0, G, W, CUT))
-		expect.near(peakOf(keys), 0.182, 0.001)
+		expect.near(peakOf(keys), 0.1385, 0.001)
 		-- plenty of air: the authored keys as they are
 		local same, d = fit(2)
 		expect.truthy(same == SPIKE.Keys and d == 1, "no fit with time to spare")
@@ -189,6 +194,30 @@ return function(test)
 					local rig = RigFK.fk(sample(tLand, 1.5, f / 60), true, "T062")
 					local depth, pair = PoseMetrics.legOverlap(rig)
 					expect.truthy(depth <= 0, `touchdown {tLand} frame {f}: {pair} overlap {depth}`)
+				end
+			end
+		end
+	)
+
+	test(
+		"T-078 tuck on (dial 1): a tap spike (fit) lands with the knees >= 150 included, both feet under the hips",
+		function()
+			expect.equal(Config.Anim.SpikeScrunch, 1)
+			for _, h in { 7, 9 } do
+				local tLand = JumpMath.timeToLand(h, 0, G, W, CUT)
+				local pose = sample(tLand, Config.Anim.SpikeScrunch, tLand)
+				local rig, joints = RigFK.fk(pose, true, "T062")
+				local sc = PoseMetrics.scrunch(rig, joints)
+				for _, s in { "Left", "Right" } do
+					local side = (sc :: any)[s]
+					expect.truthy(
+						side.kneeIncluded >= 150,
+						`h {h} {s} knee {side.kneeIncluded} at touchdown {tLand}`
+					)
+					expect.truthy(
+						-side.footAboveHip >= 1.5,
+						`h {h} {s} foot {-side.footAboveHip} below the hip`
+					)
 				end
 			end
 		end

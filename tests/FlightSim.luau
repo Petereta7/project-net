@@ -2,8 +2,8 @@
 -- T-076 §9 flight harness (not a spec; used by tests/Flight.spec.luau): a whole jump from take-off to touchdown at 60 fps,
 -- composed the way BodyAnimator.stepCharacter does it with Config defaults:
 --   * the root's vertical speed from the float jump (gravity g, cut c inside the window w = JumpMath.windowFromTime);
---   * the hold: Airborne = PoseMath.flightPose(rise / hang / fall, vy, Flight.FullVy), or a scenario hold (SpikeCharge x
---     charge, Block, SetReady), switched with the same QuadOut blend from the previous hold (Anim.BlendIn, the spike
+--   * the hold: Airborne = PoseMath.flightPose(rise / hang / fall, vy, Flight.FullVy), or a scenario hold (SpikeCharge built
+--     by PoseMath.spikeWindupPose (T-078), Block, SetReady), switched with the same QuadOut blend from the previous hold (Anim.BlendIn, the spike
 --     cocking Anim.SpikeCockBlend);
 --   * one-shots sampled like sampleOneShot ("@from" = the output when the shot started, "@hold" = this frame's hold,
 --     PoseMath.activeKeys for the T-071 dial, sampleKeys with the shot's Delays / Easing / Ends / Slerp) and the R-019
@@ -92,7 +92,6 @@ export type Scenario = {
 	takeoff: string, -- the take-off one-shot
 	from: PoseMath.Pose, -- the output on the take-off frame (the jump dip)
 	events: { Event },
-	chargeTime: number?, -- SpikeCharge: charge 0 -> 1 over this many s from the hold start
 	cocking: boolean?,
 }
 
@@ -131,7 +130,16 @@ local function sampleShot(shot: Shot, hold: PoseMath.Pose, t: number): PoseMath.
 		end
 		fast = speeds
 	end
-	return PoseMath.sampleKeys(keys, s, def.Delays, def.Easing, def.Ends, def.Slerp, fast)
+	return PoseMath.sampleKeys(
+		keys,
+		s,
+		def.Delays,
+		def.Easing,
+		def.Ends,
+		def.Slerp,
+		fast,
+		def.FastJointsScaleDelays
+	)
 end
 
 -- T-110 part B: the same sampler for tests/AngleTimelines (one-shots on their own, outside a flight).
@@ -145,7 +153,7 @@ function FlightSim.run(scn: Scenario): { Frame }
 	local vys = FlightSim.vyFrames(scn.height)
 	local holdName = "Airborne"
 	local holdFrom: PoseMath.Pose = scn.from
-	local holdSwitch, holdBlend, holdStart = 0, ANIM.BlendIn, 0
+	local holdSwitch, holdBlend = 0, ANIM.BlendIn
 	local hold: PoseMath.Pose = scn.from
 	local output: PoseMath.Pose = scn.from
 	local shot: Shot? = { name = scn.takeoff, def = ANIM.OneShots[scn.takeoff], start = 0, from = scn.from }
@@ -162,7 +170,7 @@ function FlightSim.run(scn: Scenario): { Frame }
 				if ev.hold and ev.hold ~= holdName then
 					holdFrom = hold
 					holdName = ev.hold
-					holdSwitch, holdStart = t, t
+					holdSwitch = t
 					holdBlend = if holdName == "SpikeCharge" then ANIM.SpikeCockBlend else ANIM.BlendIn
 				end
 				if ev.shot then
@@ -178,15 +186,27 @@ function FlightSim.run(scn: Scenario): { Frame }
 		end
 		local target: PoseMath.Pose
 		if holdName == "SpikeCharge" then
-			local c = math.clamp((t - holdStart) / (scn.chargeTime or 0.4), 0, 1)
-			target = PoseMath.spikeChargePose(POSES.Airborne, POSES.SpikeCocked, c, ANIM.OneShots.Spike.Slerp)
+			target = POSES.SpikeCocked -- T-078: the whole cocked pose; the blend below builds the upper body with time
 		elseif holdName == "Airborne" then
 			target = PoseMath.flightPose(FLIGHT, vy, ANIM.Flight.FullVy)
 		else
 			target = POSES[holdName]
 		end
 		local k = PoseMath.ease("QuadOut", (t - holdSwitch) / math.max(holdBlend, 1e-3))
-		hold = PoseMath.lerpPose(holdFrom, target, k)
+		hold = if holdName == "SpikeCharge"
+			then PoseMath.spikeWindupPose(
+				holdFrom,
+				target,
+				k,
+				PoseMath.spikeWindupWeight(
+					t - holdSwitch,
+					holdBlend,
+					ANIM.SpikeWindupFirst,
+					ANIM.SpikeWindupTime
+				),
+				ANIM.OneShots.Spike.Slerp
+			)
+			else PoseMath.lerpPose(holdFrom, target, k)
 		local out = hold
 		local running = shot
 		if running then
@@ -303,7 +323,6 @@ function FlightSim.scenarios(): { Scenario }
 			takeoff = "ApproachTakeoff",
 			from = approachDip,
 			cocking = true,
-			chargeTime = 0.3,
 			events = {
 				{ at = 0.05, hold = "SpikeCharge" },
 				{ at = "apex", hold = "Airborne", shot = "Spike" },
@@ -315,7 +334,6 @@ function FlightSim.scenarios(): { Scenario }
 			takeoff = "ApproachTakeoff",
 			from = approachDip,
 			cocking = true,
-			chargeTime = 0.3,
 			events = {
 				{ at = 0.05, hold = "SpikeCharge" },
 				{ at = "apex", hold = "Airborne", shot = "Feint" },

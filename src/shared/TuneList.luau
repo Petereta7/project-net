@@ -282,7 +282,9 @@ add("Animation", "Anim.SpikeCockBlend", 0.01)
 add("Animation", "Anim.SpikeScrunch", 0.05, 0, 1.5, "Spike scrunch") -- T-071
 add("Animation", "Anim.SpikeLandMargin", 0.01, 0, 0.2, "Spike fit: margin before landing (s)") -- R-034
 add("Animation", "Anim.SpikeFitMinScale", 0.05, 0.1, 1, "Spike fit: min time scale") -- R-034
-add("Animation", "Anim.SpikeArmSpeed", 0.1, 1, 2.5, "Spike arm speed") -- T-077
+add("Animation", "Anim.SpikeArmSpeed", 0.1, 1, 3.5, "Spike arm speed") -- T-077, T-078 max 3.5
+add("Animation", "Anim.SpikeWindupFirst", 0.05, 0, 1, "Spike wind-up at cock blend") -- T-078
+add("Animation", "Anim.SpikeWindupTime", 0.01, 0.15, 1.5, "Spike wind-up full (s)") -- T-078
 add("Animation", "Anim.LandMinAir", 0.01)
 add("Animation", "Anim.HeelPlantTime", 0.01)
 add("Animation", "Anim.ServeTossRefuseGrace", 0.05, 0.1, 1, "Refused toss: grace (s)") -- R-139

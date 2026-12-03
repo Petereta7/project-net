@@ -4452,3 +4452,55 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Checks:** `lune run tools/check_all` PASS (6 checks; 521 run + 2089 cached = 2610; affected 56 of 245).
 - **For B (A-154):** review the leg-mask change in a quiet slot. **For the Architect:** confirm change 2 (or I take it out and the 1.6 row
   becomes ≤ 0.15 at ≥ 3 studs/s only).
+
+### T-078 — DONE (SPIKED-style spike: arm ×2.5 with scaled delays, a wind-up that builds through the whole charge, tuck back on) — offline rows + Studio full / tap traces + a 6-frame back view; one deviation and one row question → Q-112 (Coder A)
+- **Claim** 44e2fbc. Client pose only (Config `Anim` / `Poses` / `OneShots.Spike`, TuneList, PoseMath, BodyAnimator, test harnesses): no
+  sim / bot / server file, so the sim hash doesn't change.
+- **1. Arm whip:** `Anim.SpikeArmSpeed` 1.5 → **2.5** (TuneList 1–**3.5**). New `Spike.FastJointsScaleDelays = true`: in
+  `PoseMath.jointTimeFast(…, scaleDelay, finishAt)` the delay divides by the speed too; `PoseMath.fastFinishes` orders the chain by delay and
+  pushes a distal end that ties / precedes the one above it by one 60 fps frame (`PoseMath.FastTieFrame`). Shoulder / elbow / wrist reach
+  SpikeAction at **0.048 / 0.048 + 1 frame / + 2 frames**; the shoulder moves on frame 1 after the release; SpikeFollow ≈ contact + 0.4 / 2.5.
+  Speed 1 (flag on or off) = the old samples on every frame. Comment "T-078 human: SPIKED whip, delays scale too (T-077 kept them)".
+- **2. Building wind-up:** new `PoseMath.spikeWindupWeight(age, blend, first, full)` + `spikeWindupPose(from, cocked, lower, upper)`.
+  The pelvis and legs still arrive by the switch's QuadOut over `SpikeCockBlend`; the upper body goes `Anim.SpikeWindupFirst` **0.65** of the
+  way by 0.13 (a rising quadratic that meets the linear part's slope, so no stall / no speed step), then linearly to 100 % at
+  `Anim.SpikeWindupTime` **0.5** s (both TUNE, TuneList). It is by time, not by the charge (power / timing untouched); `first = 1` gives the
+  old blend bit for bit. BodyAnimator's SpikeCharge hold target is now the whole `SpikeCocked` (was `spikeChargePose(…, charge)`); a release
+  before 0.5 swings from wherever the build is (`@from`). **SpikeCocked extra depth:** pelvis yaw −30 → **−38** (shoulders −55 → −63),
+  Waist pitch 15 → **21**, roll **−8**; Neck yaw 55 → 63 (eyes stay put). Re-fit with `tools/spike_fit` (cocked at 0.65 and 1): left
+  shoulder 168 / 10 → 161 / 20 (0.1° off vertical), left elbow 5 → 15 (at 5 it froze against the drift, rule 4), left hip pitch 0 → −10 /
+  yaw −10 → 0, left knee −90 → −80: heels 0.638 / 0.609 behind the hips (≥ 0.6), feet 1.682 apart (≥ 1.4), no §8 clamp.
+- **3. Tuck on:** `Anim.SpikeScrunch` 0 → **1**; keys contact 0.10 → SpikeScrunch **0.17** → **0.37** → SpikeFollow 0.50 → @hold 0.60; R-034
+  fit unchanged. **Deviation (→ Q-112):** the 0.2 s hold froze the knees at −145 (the §8 clamp ate the drift), so the tuck is knees −135 /
+  pelvis pitch +5 (T-071 gates still pass) and the hold's end key is a new `SpikeTuckHold` (knees −120, same `Exaggerate` dial). Hips 128 as before.
+- **Tests:** new `tests/SpikeWindup.spec` (8: first = 1 = old blend bit for bit; lower / upper split + slerped shoulder; 65 % at 0.13 ± 1
+  frame, 100 % at 0.5 ± 1 frame, every upper-body joint moving to 0.6 + mutation (old blend holds); one-way Euler joints; cocked checks at 0.65
+  and 1). `SpikeArm` +4 T-078 rows (contact times, frame-1 move + mutation "kept delays", speed-1 identity, default shot §8 / SpikeFollow).
+  `SpikeScrunch` (T-078 timeline 0.17 / 0.37 / 0.50 / 0.60, tuck gates at dial 1), `SpikeFit` (tap fit lands knees ≥ 150 / feet under the hips,
+  h 7 and 9), `SpikeTwist` (pelvis −38, build-0.65 row), `FlightSim` / `PoseBench` mirror the new SpikeCharge hold → `Flight` §9 metric passes
+  at charge 0 / 0.5 / 1 and 30 / 144 fps. `tools/spike_fit` reports cocked 0.65; `tools/touch_history_bench` follows the new signature.
+- **T-110 AngleSpikes (full suite caught it):** the 2.5 whip / tuck are one-frame moves, so the detector flagged them (30 fps: the
+  shoulder's up-move as `spike` at 0.067 / 0.10; 60 fps: `out_and_back` on Spike RightKnee 0.05 / RightWrist 0.083 and the running-full
+  flight's shoulder / knee / wrist at the release). Narrowed in `tests/AngleSpikes.spec` (`whipTurn`): hitting-arm / knee pitch only, spike
+  segments only, whip's fastest frame − 0.05 … + 0.10 s, ≤ 3 per segment, ≤ ceil(0.034 × fps) whip `spike` frames; all else still fails.
+  → Q-112 addendum (proposed: accept; a dwell would move the arm off the clip).
+- **Checks:** `lune run tools/check_all --full` PASS (all 6; 2624 / 2624, 246 specs).
+- **Studio (Play Solo, test spike, T-145 routine: watchdog `ok` PID 29636, SyncStamp `21bf33f0…-20261203T161504Z` synced with the WIP, Studio's
+  PoseMath carried `spikeWindupWeight`).** Input lock ON for the session → OFF read back. Character driven only by InputInject (Jump hold 0.5,
+  PrimaryHit from take-off + 0.06), traces from `NetAnimTraceLine` + the joints' `Transform` at RenderPriority.Last + 5. No ball (the spikes
+  whiff, the animation path is the same). No Studio edits, nothing saved.
+  - **Full charge (0.5 s hold):** SpikeCharge 0.498 s. Waist builds the whole time: pitch 5.4 → 15.3 by +0.16, yaw −17 → **−24.6** and roll
+    −5 → **−10.5** still turning at the release (0.4–0.6°/frame ≈ 25–35°/s, never still); RightShoulder 1.2–1.5°/frame through the build;
+    pelvis yaw −38 by +0.26; knees −83 → −84 on the drift (≈ 6–9°/s). Release: shoulder steps 9.7 / 50.7 / 12.8 / **136.8** / 9.2° on frames
+    1–5 (up to SpikeAction ≈ +0.05, then flung down: QuadOut per segment). Tuck: knees **−139 at +0.083**, opening −137 → −126 to +0.20,
+    unfold to −19 by +0.27; touchdown +0.336 with knees −38 (see below).
+  - **Tap (0.08 s hold, long air):** shoulder 15.3 / 42.5 / 10.4 / **101.4** / 33.5° then the drift; knees −137 at +0.117, −137 → −124 over the
+    hold, unfolded to −15 by +0.47, then the flight fall bends them to −40 at touchdown (+0.752). Waist in the tuck moves 0.1–0.2°/frame (6–12°/s).
+  - **Touchdown knees (→ Q-112):** live knees open to ~161° then the falling flight hold (`FlightFall` −36, T-076) bends them to ~142° at
+    touchdown; `SpikeFit`'s row checks with `@hold = Airborne` (−20), so it passes offline only. Same as before T-078 (not the tuck).
+  - **Back view:** `coord/coder/captures/t078-backview-6.jpg` (charge start, +0.25, release, contact, tuck, landing; camera on a RenderStep
+    following the root, 16 studs behind). Hitbox overlays are on; the wind-up twist, arm-up contact, compact tuck and open legs read.
+  - **Console:** 0 errors / warnings from our code: `Spike whiff` ×5 (no ball, expected), the known `rbxassetid://203785492` ×3, Studio DataStore.
+- **Rule 2 timeline (before → after):** SpikeCharge upper body: cocked by 0.13 then drift only → 65 % by 0.13, building to 0.5. Arm:
+  SpikeAction 0.09 / 0.10 / 0.123 (T-077) → 0.048 / 0.065 / 0.082 (live ≈ +0.05). Tuck: none → contact + 0.07, held to + 0.27. The pose
+  still starts on the release / take-off frame (no one-shot delays it).

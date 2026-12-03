@@ -253,7 +253,8 @@ local function sampleOneShot(shot: Shot, hold: Layer, now: number): Layer?
 			def.Easing,
 			def.Ends,
 			def.Slerp,
-			fastSpeeds(def)
+			fastSpeeds(def),
+			def.FastJointsScaleDelays
 		)
 	return { pose = pose, w = w }
 end

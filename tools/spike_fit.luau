@@ -73,6 +73,7 @@ local function charged(c: number): PoseMath.Pose
 end
 report("cocked c=1  ", charged(1), "cocked")
 report("cocked c=0.5", charged(0.5), "cocked")
+report("cocked c=0.65", charged(0.65), "cocked") -- T-078: the wind-up at SpikeCockBlend
 report("action      ", POSES.SpikeAction, "contact")
 report("follow      ", POSES.SpikeFollow, "landing")
 

@@ -115,6 +115,7 @@ type OneShotDef = {
 	Exaggerate: { [string]: { from: string, tune: string } }?,
 	FitToAir: { Contact: string, Unfold: string }?, -- R-034: post-contact keys fitted to the air left (PoseMath.fitKeysToAir)
 	FastJoints: { [string]: string }?, -- T-077: joint -> Tune key of its travel speed (PoseMath.jointTimeFast)
+	FastJointsScaleDelays: boolean?, -- T-078: the FastJoints' delays divide by the speed too (PoseMath.fastFinishes)
 }
 -- mirror: play the poses mirrored (left-reach dive); fixed: keys are in seconds as given (no Tune duration scaling).
 -- speed: Studio-only playback rate (NetAnimShotSpeed), 1 when nil.
@@ -669,9 +670,9 @@ local function holdTarget(
 	elseif netPose == "Block" then
 		return "Block", { pose = POSES.Block, w = 1 }, false
 	elseif netPose == "SpikeCharge" then
-		return "SpikeCharge",
-			{ pose = PoseMath.spikeChargePose(POSES.Airborne, POSES.SpikeCocked, charge, SPIKE_SLERP), w = 1 },
-			true
+		-- T-078: the target is the whole cocked pose; the hold blend builds the upper body toward it with time
+		-- (PoseMath.spikeWindupWeight), not with the charge (the charge's power and timing are unchanged)
+		return "SpikeCharge", { pose = POSES.SpikeCocked, w = 1 }, true
 	elseif netPose == "SetReady" then
 		return "SetReady", { pose = POSES.SetReady, w = 1 }, false
 	elseif netPose == "Stance" and not airborne then
@@ -797,7 +798,8 @@ function sampleOneShot(shot: OneShot, hold: Layer, now: number): Layer?
 			def.Easing,
 			def.Ends,
 			def.Slerp,
-			fastSpeeds(def)
+			fastSpeeds(def),
+			def.FastJointsScaleDelays
 		)
 	return { pose = pose, w = w, legW = legW }
 end
@@ -1114,6 +1116,23 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 	local holdBase = if string.sub(name, 1, 6) == "Force:" then string.sub(name, 7) else name
 	local k = PoseMath.ease("QuadOut", (now - st.holdSwitch) / math.max(st.holdBlend, 1e-3))
 	local hold = lerpLayer(st.holdFrom, target, k, st.holdMemo)
+	if name == "SpikeCharge" then
+		-- T-078: pelvis + legs arrive by the switch blend (k) as before; the upper body winds up through the whole charge
+		local wind = PoseMath.spikeWindupWeight(
+			now - st.holdSwitch,
+			st.holdBlend,
+			Tune.get("Anim.SpikeWindupFirst"),
+			Tune.get("Anim.SpikeWindupTime")
+		)
+		local from = if math.max(st.holdFrom.w, st.holdFrom.legW or 0) <= 0
+			then target.pose
+			else st.holdFrom.pose
+		hold = {
+			pose = PoseMath.spikeWindupPose(from, target.pose, k, wind, SPIKE_SLERP),
+			w = hold.w,
+			legW = hold.legW,
+		}
+	end
 	hold = shuffleLegs(st, hold, holdBase, airborne, velocity, speed, dt)
 	hold = idleBreath(st, hold, holdBase, airborne, isLocal, dt)
 	st.hold = hold

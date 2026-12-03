@@ -491,32 +491,76 @@ end
 -- shrinks to [delay, delay + (finish - delay) / speed]; after it the joint's clock runs x speed from the contact key, so
 -- a key at t reaches at contactT + (t - contactT) / speed (the last key at last' = contactT + (last - contactT) / speed,
 -- then the joint holds it). The rest of the shot maps linearly over [finish', last'], so speed 1 is jointTime exactly.
+-- T-078 `scaleDelay`: the start also divides by the speed (delay' = delay / speed, finish' = delay' + (finish - delay) /
+-- speed); `finishAt` overrides finish' (sampleKeys' chain tie-break, PoseMath.fastFinishes). Speed 1 is still jointTime.
 function PoseMath.jointTimeFast(
 	keys: { Key },
 	t: number,
 	delay: number,
 	finish: number?,
 	contactT: number,
-	speed: number
+	speed: number,
+	scaleDelay: boolean?,
+	finishAt: number?
 ): number
 	if finish == nil or #keys < 2 or finish <= delay or speed == 1 then
 		return PoseMath.jointTime(keys, t, delay, finish)
 	end
 	local s = math.max(speed, 1e-3)
-	local f = delay + (finish - delay) / s
+	local d = if scaleDelay then delay / s else delay
+	local f = finishAt or (d + (finish - delay) / s)
 	local k1, last = keys[2].t, keys[#keys].t
 	local lastT = contactT + (last - contactT) / s
-	if t <= delay then
+	if t <= d then
 		return keys[1].t
 	elseif t <= f then
-		return keys[1].t + (t - delay) / (f - delay) * (k1 - keys[1].t)
+		return keys[1].t + (t - d) / (f - d) * (k1 - keys[1].t)
 	elseif f >= lastT or t >= lastT then
 		return last
 	end
 	return k1 + (t - f) / (lastT - f) * (last - k1)
 end
 
+-- T-078: the first-window ends of the `fast` joints when their delays scale (jointTimeFast `scaleDelay`): joint -> end.
+-- The joints are a chain in delay order (proximal first: shoulder 0.03 < elbow 0.06 < wrist 0.09); a joint whose end
+-- ties or comes before the one above it waits one frame (`frame`) after it, so shoulder <= elbow <= wrist always holds
+-- and no two of them land on the same frame. Joints at speed 1 or without an end are left out (jointTime as before).
+function PoseMath.fastFinishes(
+	delays: { [string]: number }?,
+	ends: { [string]: number }?,
+	fast: { [string]: number },
+	frame: number
+): { [string]: number }
+	local chain: { { name: string, d: number, f: number } } = {}
+	for name, speed in fast do
+		local d = if delays then delays[name] or delays[groupOf[name] or name] or 0 else 0
+		local e = if ends then ends[name] or ends[groupOf[name] or name] else nil
+		if e ~= nil and e > d and speed ~= 1 then
+			local s = math.max(speed, 1e-3)
+			table.insert(chain, { name = name, d = d, f = d / s + (e - d) / s })
+		end
+	end
+	table.sort(chain, function(a, b)
+		if a.d ~= b.d then
+			return a.d < b.d
+		end
+		return a.name < b.name
+	end)
+	local out: { [string]: number } = {}
+	local prev = -math.huge
+	for _, j in chain do
+		local f = if j.f <= prev + 1e-9 then prev + frame else j.f
+		out[j.name] = f
+		prev = f
+	end
+	return out
+end
+
+-- T-078: one 60 fps frame, the step of fastFinishes' tie-break.
+PoseMath.FastTieFrame = 1 / 60
+
 -- T-077 `fast` (joint name -> speed): those joints use jointTimeFast with the contact at keys[2] (the first window's key).
+-- T-078 `fastScaleDelays`: their delays divide by the speed too, with fastFinishes' chain order.
 function PoseMath.sampleKeys(
 	keys: { Key },
 	t: number,
@@ -524,7 +568,8 @@ function PoseMath.sampleKeys(
 	easing: string?,
 	ends: { [string]: number }?,
 	slerp: { [string]: boolean }?,
-	fast: { [string]: number }?
+	fast: { [string]: number }?,
+	fastScaleDelays: boolean?
 ): Pose
 	assert(#keys >= 1, "PoseMath.sampleKeys: no keys")
 	local names: { [string]: boolean } = {}
@@ -534,6 +579,9 @@ function PoseMath.sampleKeys(
 		end
 	end
 	local out: Pose = {}
+	local finishes = if fast and fastScaleDelays
+		then PoseMath.fastFinishes(delays, ends, fast, PoseMath.FastTieFrame)
+		else nil
 	for name in names do
 		local d = 0
 		if delays then
@@ -542,7 +590,16 @@ function PoseMath.sampleKeys(
 		local e = if ends then ends[name] or ends[groupOf[name] or name] else nil
 		local speed = if fast then fast[name] else nil
 		local jt = if speed and #keys >= 2
-			then PoseMath.jointTimeFast(keys, t, d, e, keys[2].t, speed)
+			then PoseMath.jointTimeFast(
+				keys,
+				t,
+				d,
+				e,
+				keys[2].t,
+				speed,
+				fastScaleDelays,
+				if finishes then finishes[name] else nil
+			)
 			else PoseMath.jointTime(keys, t, d, e)
 		local jp = sampleJoint(keys, name, jt, easing, slerp ~= nil and slerp[name] == true)
 		local offsetDelay = if delays and name == "Root" then delays.RootOffset else nil
@@ -1615,6 +1672,63 @@ local spikeLowerBody: { [string]: boolean } = {
 	RightAnkle = true,
 }
 PoseMath.SpikeLowerBody = table.freeze(spikeLowerBody)
+
+-- T-078: the SpikeCharge wind-up's weight `age` s after the charge started: how far the upper body has gone from what
+-- was on screen at the switch to SpikeCocked. `first` of the way at `blend` (Anim.SpikeCockBlend), then linearly to 1 at
+-- `full` (Anim.SpikeWindupTime); 1 after. The first segment is the quadratic a*age + b*age^2 that reaches `first` at
+-- `blend` with the linear part's slope, so the weight only rises (every joint goes one way, no turnaround stall) and the
+-- hand-over at `blend` has no speed step. With first = 1 (or full <= blend) it is QuadOut over `blend`: the old blend.
+function PoseMath.spikeWindupWeight(age: number, blend: number, first: number, full: number): number
+	if age <= 0 then
+		return 0
+	end
+	local T = math.max(blend, 1e-3)
+	local f = math.clamp(first, 0, 1)
+	if full <= T then
+		f = 1
+	end
+	if age >= T then
+		if f >= 1 then
+			return 1
+		end
+		return math.min(1, f + (1 - f) * (age - T) / (full - T))
+	end
+	local rate = if f >= 1 then 0 else (1 - f) / (full - T)
+	local b = (rate * T - f) / (T * T)
+	local a = rate - 2 * b * T
+	if a < 0 then
+		return f * age / T -- a slope too steep to meet from 0 without a dip: plain linear to `first`
+	end
+	return a * age + b * age * age
+end
+
+-- T-078: the SpikeCharge hold's pose: the pelvis and legs (SpikeLowerBody) blend from `from` to `cocked` by `lower`
+-- (the hold switch's QuadOut over SpikeCockBlend, as before), every other joint by `upper` (spikeWindupWeight);
+-- joints in `slerp` along the shortest arc (R-018: the hitting shoulder).
+function PoseMath.spikeWindupPose(
+	from: Pose,
+	cocked: Pose,
+	lower: number,
+	upper: number,
+	slerp: { [string]: boolean }?
+): Pose
+	local out: Pose = {}
+	local function one(name: string, a: JointPose?, b: JointPose?)
+		local k = if PoseMath.SpikeLowerBody[name] then lower else upper
+		out[name] = if slerp and slerp[name]
+			then PoseMath.slerpJoint(name, a, b, k, true)
+			else PoseMath.lerpJoint(a, b, k)
+	end
+	for name, jp in from do
+		one(name, jp, cocked[name])
+	end
+	for name, jp in cocked do
+		if out[name] == nil then
+			one(name, nil, jp)
+		end
+	end
+	return out
+end
 
 -- T-058: the SpikeCharge hold at charge `c`: upper body lerp(airborne, cocked, c) (slerping the joints in `slerp`),
 -- pelvis and legs at cocked. A Root yaw that already turned on the approach take-off (-20) goes straight on to the

@@ -6,6 +6,8 @@
 --   * the reference clip (docs/analysis/dive-pancake-angles-2026-11-28.json): the leg / arm swaps the Architect's
 --     prototype found are flagged at those frames, and the swap correction restores the published contact step hip;
 --   * the game timelines (tests/AngleTimelines): no L / R swap at any fps and no out-and-back at 60 fps, the game's rate;
+--     T-078 (Q-112): the SPIKED whip's own one-frame turnarounds (hitting arm / knee pitch at the whip, whipTurn) are named,
+--     at most 3 per spike segment; the whip's up-move may read as `spike` for <= 0.034 s of frames;
 --   * mutations: no unwrapping fails the wrap row; K = 1000 fails the spike row.
 
 local fs = require("@lune/fs")
@@ -28,6 +30,37 @@ end
 
 local function sine(t: number): number
 	return 60 * math.sin(2 * math.pi * 1.0 * t)
+end
+
+-- T-078 (human, SPIKED clip; Q-112): a spike's whip is cocked -> straight up in one frame and down 1-2 frames later,
+-- the wrist snaps at contact, and the knees open for contact then fold into the tuck 2 frames after it. At Anim.SpikeArmSpeed
+-- 2.5 each of those is a one-frame turnaround, which the out_and_back rule reads as a pop. This names exactly them: a
+-- pitch flag on the hitting arm or a knee, in a Spike shot or a spike flight, from 0.05 s before the whip's first fast frame
+-- (the fastest RightShoulder.pitch frame, > 1500 °/s; the legs lead the arm) to 0.10 s after it. Everything else still fails.
+local WHIP_JOINTS = {
+	["RightShoulder.pitch"] = true,
+	["RightWrist.pitch"] = true,
+	["RightKnee.pitch"] = true,
+	["LeftKnee.pitch"] = true,
+}
+local function whipTurn(segments: { [string]: { { [string]: any } } }, f: AngleSpikes.Flag): boolean
+	if not WHIP_JOINTS[f.joint] then
+		return false
+	end
+	local isSpike = string.match(f.segment, "^Spike@") ~= nil
+		or string.match(f.segment, "^flight: spike") ~= nil
+	local rows = segments[f.segment]
+	if not isSpike or rows == nil then
+		return false
+	end
+	local w = AngleSpikes.omegas(rows :: any, "RightShoulder.pitch")
+	local at, peak = nil, 1500
+	for k, r in rows do
+		if math.abs(w[k] or 0) > peak then
+			at, peak = r.t, math.abs(w[k] or 0)
+		end
+	end
+	return at ~= nil and f.t >= at - 0.05 - 1e-9 and f.t <= at + 0.1 + 1e-9
 end
 
 local function count(flags: { AngleSpikes.Flag }, reason: string, joint: string?, t: number?): number
@@ -104,11 +137,21 @@ return function(test)
 					end
 				end
 				expect.truthy(peak > 600, `{fps} fps: the whip is fast ({math.floor(peak)} °/s)`)
+				-- T-078 (human, SPIKED clip: cocked -> straight up in <= 0.033 s, down 1-2 frames later): at speed 2.5 the
+				-- whip's up-move is 1-2 frames, so the relative `spike` rule sees it up to the drop (0.10). Still an error:
+				-- any other reason, or any flag after 0.10 (the rest of the contact window). Q-112.
+				local whipSpikes = 0
 				for _, f in shot do
 					if f.joint == "RightShoulder.pitch" and f.t > 0.04 and f.t <= 0.15 then
-						error(`{fps} fps: Spike whip flagged {f.reason} at {f.t}`)
+						if f.reason == "spike" and f.t <= 0.1 + 1e-9 then
+							whipSpikes += 1
+						else
+							error(`{fps} fps: Spike whip flagged {f.reason} at {f.t}`)
+						end
 					end
 				end
+				local cap = math.ceil(0.034 * fps) -- the clip's <= 0.033 s up-move, in frames (30: 2, 60: 3, 144: 5)
+				expect.truthy(whipSpikes <= cap, `{fps} fps: {whipSpikes} whip frames flagged (cap {cap})`)
 			end
 		end
 	)
@@ -210,17 +253,33 @@ return function(test)
 
 	test("T-110 B: game timelines: no L / R swap at 30 / 60 / 144 fps, no out-and-back at 60 fps", function()
 		for _, fps in FPS do
-			local flags = AngleSpikes.scan(AngleTimelines.all(fps) :: any, { pairs = AngleSpikes.GAME_PAIRS })
+			local tl = AngleTimelines.all(fps)
+			local flags = AngleSpikes.scan(tl :: any, { pairs = AngleSpikes.GAME_PAIRS })
 			expect.equal(count(flags, "lr_swap"), 0, `{fps} fps swaps`)
 			expect.equal(count(flags, "physiological_cap"), 0, `{fps} fps: caps are for measured input only`)
 			if fps == 60 then
-				local pops = {}
+				local pops, whip = {}, {}
 				for _, f in flags do
 					if f.reason == "out_and_back" then
-						table.insert(pops, `{f.segment} {f.joint} {f.t}`)
+						if whipTurn(tl.segments, f) then
+							table.insert(whip, `{f.segment} {f.joint} {f.t}`)
+						else
+							table.insert(pops, `{f.segment} {f.joint} {f.t}`)
+						end
 					end
 				end
 				expect.equal(#pops, 0, `60 fps pops: {table.concat(pops, "; ")}`)
+				-- T-078: the turnarounds the SPIKED spike asks for, 1 frame each at 2.5 (Q-112). At most 3 per spike
+				-- segment (shoulder up -> down, wrist snap, knees open -> tuck).
+				local per: { [string]: number } = {}
+				for _, w in whip do
+					local seg = string.match(w, "^(.-@%d+)") or w
+					per[seg] = (per[seg] or 0) + 1
+					expect.truthy(
+						per[seg] <= 3,
+						`60 fps: too many whip turnarounds in {seg}: {table.concat(whip, "; ")}`
+					)
+				end
 			end
 		end
 	end, { slow = true })

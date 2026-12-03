@@ -102,8 +102,19 @@ return function(test)
 	test(
 		"SpikeCocked (charge 1) passes every cocked check (T-076 legs) and the §3 bow; T-058's split legs fail",
 		function()
+			-- T-078 (human, SPIKED): the build's extra depth turns the pelvis 8 past the §10 window (-35 .. -25) on purpose
+			local t = twist(charged(1))
+			expect.near(t.pelvisYaw, -38, 1, "T-078 pelvis -38")
 			local f = fails(charged(1), "cocked")
+			local i = table.find(f, "pelvisYaw")
+			if i then
+				table.remove(f, i)
+			end
 			expect.equal(#f, 0, "fails: " .. table.concat(f, ","))
+			-- the non-hitting arm straight up, reaching for the ball (T-076 fit; T-078 re-fit after the extra lean)
+			local rigL = RigFK.fk(charged(1), true)
+			local la = -rigL.LeftUpperArm.cf.UpVector
+			expect.truthy(math.deg(math.acos(math.clamp(la.Y, -1, 1))) <= 6, `left arm {la}`)
 			local rig, joints = RigFK.fk(charged(1), true)
 			local bow = PoseMetrics.bowFails(PoseMetrics.bow(rig, "Right", joints) :: PoseMetrics.Bow)
 			expect.equal(#bow, 0, "bow fails: " .. table.concat(bow, ","))
@@ -120,24 +131,35 @@ return function(test)
 		end
 	)
 
-	test("charge 0.5: pelvis and split legs already cocked; the trunk turn draws with the charge", function()
-		local t = twist(charged(0.5))
-		local f = PoseMetrics.spikeFails(t, "cocked")
-		for _, name in
-			{
-				"pelvisYaw",
-				"Left.heelBehindHip",
-				"Left.heelAboveKnee",
-				"Right.heelBehindHip",
-				"Right.heelAboveKnee",
-				"headToBall",
-			}
-		do
-			expect.truthy(not has(f, name), `c 0.5 fails {name}`)
+	test(
+		"T-078 build 0.65 (the wind-up at SpikeCockBlend): pelvis and legs already cocked; the trunk turn draws on",
+		function()
+			local t = twist(charged(0.65))
+			local f = PoseMetrics.spikeFails(t, "cocked")
+			expect.near(t.pelvisYaw, -38, 1, "pelvis already at the full T-078 turn")
+			local pose = charged(0.65)
+			expect.truthy(PoseMath.footSpacing(pose, LEG.hipHalf, LEG.thigh, LEG.shin) >= 1.4, "feet apart")
+			local _, clamped = PoseMath.clampPose(pose, true)
+			expect.equal(#clamped, 0, "clamped: " .. table.concat(clamped, ","))
+			for _, name in
+				{
+					"Left.heelBehindHip",
+					"Left.heelAboveKnee",
+					"Right.heelBehindHip",
+					"Right.heelAboveKnee",
+					"headToBall",
+				}
+			do
+				expect.truthy(not has(f, name), `c 0.65 fails {name}`)
+			end
+			-- shoulders part way between the pelvis turn and the full cock
+			local full = twist(charged(1))
+			expect.truthy(
+				t.shoulderYaw < t.pelvisYaw and t.shoulderYaw > full.shoulderYaw,
+				`c 0.65 shoulders {t.shoulderYaw} (full {full.shoulderYaw})`
+			)
 		end
-		-- shoulders halfway between the pelvis turn and the full cock
-		expect.truthy(t.shoulderYaw < t.pelvisYaw and t.shoulderYaw > -55, `c 0.5 shoulders {t.shoulderYaw}`)
-	end)
+	)
 
 	test("SpikeAction passes the contact checks, SpikeFollow the landing checks", function()
 		local a = fails(POSES.SpikeAction, "contact")
@@ -263,7 +285,7 @@ return function(test)
 	end
 	local function play(from: PoseMath.Pose, t: number, k: number?): PoseMath.Pose
 		return PoseMath.sampleKeys(
-			dialKeys(from, k or Config.Anim.SpikeScrunch),
+			dialKeys(from, k or 0), -- the T-076 rows below are the dial-0 shot (T-078's dial-1 tuck: tests/SpikeScrunch)
 			t,
 			SPIKE.Delays,
 			SPIKE.Easing,

@@ -1,6 +1,8 @@
 --!strict
 -- T-077: the spike's hitting arm (RightShoulder / RightElbow / RightWrist) travels Anim.SpikeArmSpeed x faster with
 -- the same start times (PoseMath.jointTimeFast via Spike.FastJoints). Sampled as BodyAnimator.sampleOneShot does.
+-- T-078: the default is 2.5 with the delays scaled too (Spike.FastJointsScaleDelays, PoseMath.fastFinishes); the T-077
+-- rows keep their 1.5 / kept-delay / dial-0 setting as rows of jointTimeFast's plain mode.
 
 local Config = require("../src/shared/Config") :: any
 local JumpMath = require("../src/shared/JumpMath")
@@ -16,23 +18,30 @@ local SPIKE = Config.Anim.OneShots.Spike
 local ARM = { "RightShoulder", "RightElbow", "RightWrist" }
 local FPS = 60
 
--- The spike's keys with @from = full cocking, @hold = Airborne (the dial-0 key set, as today's default).
-local function keysOf(named: { PoseMath.NamedKey }): { PoseMath.Key }
+-- The spike's keys with @from = full cocking, @hold = Airborne, the tuck dial at `dial` (the T-077 rows: 0, the key set
+-- they were written on; T-078: Config's 1).
+local function keysOf(named: { PoseMath.NamedKey }, dial: number?): { PoseMath.Key }
 	local out: { PoseMath.Key } = {}
 	for i, k in
 		PoseMath.activeKeys(named, SPIKE.Exaggerate, function()
-			return Config.Anim.SpikeScrunch
+			return dial or 0
 		end)
 	do
 		local pose = if k.pose == "@from"
 			then PoseMath.spikeChargePose(POSES.Airborne, POSES.SpikeCocked, 1, SPIKE.Slerp)
 			elseif k.pose == "@hold" then POSES.Airborne
 			else POSES[k.pose]
+		local scaled = SPIKE.Exaggerate[k.pose]
+		if scaled then
+			pose = PoseMath.exaggerate(POSES[scaled.from], pose, dial or 0)
+		end
 		out[i] = { t = k.t, pose = pose }
 	end
 	return out
 end
 local KEYS = keysOf(SPIKE.Keys)
+local KEYS78 = keysOf(SPIKE.Keys, Config.Anim.SpikeScrunch)
+local FRAME = PoseMath.FastTieFrame
 
 local function speeds(s: number): { [string]: number }
 	local out = {}
@@ -42,8 +51,22 @@ local function speeds(s: number): { [string]: number }
 	return out
 end
 
-local function sample(keys: { PoseMath.Key }, t: number, fast: { [string]: number }?): PoseMath.Pose
-	return PoseMath.sampleKeys(keys, t, SPIKE.Delays, SPIKE.Easing, SPIKE.Ends, SPIKE.Slerp, fast)
+local function sample(
+	keys: { PoseMath.Key },
+	t: number,
+	fast: { [string]: number }?,
+	scaleDelays: boolean?
+): PoseMath.Pose
+	return PoseMath.sampleKeys(
+		keys,
+		t,
+		SPIKE.Delays,
+		SPIKE.Easing,
+		SPIKE.Ends,
+		SPIKE.Slerp,
+		fast,
+		scaleDelays
+	)
 end
 
 local function jt(keys: { PoseMath.Key }, name: string, t: number, s: number): number
@@ -81,9 +104,10 @@ end
 
 return function(test)
 	test(
-		"Config: Anim.SpikeArmSpeed 1.5 in TuneList (1-2.5, step 0.1); FastJoints = the hitting arm only",
+		"Config: T-078 Anim.SpikeArmSpeed 2.5 in TuneList (1-3.5, step 0.1), delays scaled; FastJoints = the hitting arm only",
 		function()
-			expect.equal(Config.Anim.SpikeArmSpeed, 1.5)
+			expect.equal(Config.Anim.SpikeArmSpeed, 2.5)
+			expect.equal(SPIKE.FastJointsScaleDelays, true)
 			local found
 			for _, e in TuneList.Entries do
 				if e.path == "Anim.SpikeArmSpeed" then
@@ -93,7 +117,7 @@ return function(test)
 			expect.truthy(found ~= nil, "TuneList entry")
 			local e = found :: any
 			expect.equal(e.min, 1)
-			expect.equal(e.max, 2.5)
+			expect.equal(e.max, 3.5)
 			expect.equal(e.step, 0.1)
 			local n = 0
 			for name, tune in SPIKE.FastJoints do
@@ -228,6 +252,124 @@ return function(test)
 			end
 			local fast, slow = reach(1.5), reach(1)
 			expect.truthy(fast < tLand and fast < slow, `fast {fast} slow {slow} touchdown {tLand}`)
+		end
+	)
+
+	-- T-078 rows: the default shot (speed 2.5, delays / speed, chain tie-break, the dial-1 tuck keys)
+	local S = Config.Anim.SpikeArmSpeed
+	local function fin78(frame: number): { [string]: number }
+		return PoseMath.fastFinishes(SPIKE.Delays, SPIKE.Ends, speeds(S), frame)
+	end
+	local function jt78(keys: { PoseMath.Key }, name: string, t: number): number
+		return PoseMath.jointTimeFast(
+			keys,
+			t,
+			SPIKE.Delays[name] or 0,
+			SPIKE.Ends[name],
+			keys[2].t,
+			S,
+			true,
+			fin78(FRAME)[name]
+		)
+	end
+
+	test(
+		"T-078 2.5 scaled: shoulder / elbow / wrist reach SpikeAction at 0.048 / 0.048 + 1 frame / elbow + 1 frame",
+		function()
+			local f = fin78(FRAME)
+			expect.near(f.RightShoulder, 0.012 + 0.09 / 2.5, 1e-9, "shoulder 0.048")
+			-- the elbow's own end (0.024 + 0.06 / 2.5 = 0.048) ties the shoulder's: it waits one frame
+			expect.near(0.024 + 0.06 / 2.5, 0.048, 1e-9, "elbow's own end ties")
+			expect.near(f.RightElbow, 0.048 + FRAME, 1e-9, "elbow")
+			-- the wrist's own end (0.036 + 0.05 / 2.5 = 0.056) is before the elbow's now: it waits one frame after it
+			expect.near(f.RightWrist, 0.048 + 2 * FRAME, 1e-9, "wrist")
+			expect.truthy(
+				f.RightShoulder < f.RightElbow and f.RightElbow < f.RightWrist,
+				"proximal -> distal"
+			)
+			for _, name in ARM do
+				expect.near(jt78(KEYS78, name, f[name]), KEYS78[2].t, 1e-9, `{name} at the contact key`)
+				expect.truthy(jt78(KEYS78, name, f[name] - 1 / 600) < KEYS78[2].t, `{name} not early`)
+				expect.equal(
+					jt78(KEYS78, name, SPIKE.Delays[name] / S),
+					KEYS78[1].t,
+					`{name} still at delay / speed`
+				)
+			end
+			-- mutation: no tie-break (frame 0) -> shoulder and elbow land on the same instant
+			local m = fin78(0)
+			expect.near(m.RightElbow, m.RightShoulder, 1e-9, "mutation: tie kept without the frame step")
+			-- not used at speed 1 or for joints without an end
+			local none = PoseMath.fastFinishes(SPIKE.Delays, SPIKE.Ends, speeds(1), FRAME)
+			expect.equal(next(none), nil, "speed 1: no finishes")
+		end
+	)
+
+	test(
+		"T-078 the shoulder moves on frame 1 after the release; mutation: kept delays (T-077) hold it",
+		function()
+			local first = sample(KEYS78, 0, speeds(S), true).RightShoulder
+			expect.truthy(
+				not same(sample(KEYS78, 1 / FPS, speeds(S), true).RightShoulder, first),
+				"moves on frame 1"
+			)
+			-- the T-077 mode (delay 0.03 kept) still sits on frame 1
+			expect.truthy(
+				same(sample(KEYS78, 1 / FPS, speeds(S), false).RightShoulder, first),
+				"mutation: kept delay"
+			)
+		end
+	)
+
+	test("T-078 speed 1 with the flag on reproduces the flag-off samples on every frame", function()
+		for f = 0, math.ceil(SPIKE.Duration * FPS) do
+			local t = f / FPS
+			local a, b = sample(KEYS78, t, nil), sample(KEYS78, t, speeds(1), true)
+			for name, jp in a do
+				expect.truthy(same(jp, b[name]), `frame {f} {name}`)
+			end
+		end
+	end)
+
+	test(
+		"T-078 default shot: arm at SpikeFollow ~contact + 0.4 / 2.5, no §8 clamp on any frame, slerped shoulder",
+		function()
+			local followT
+			for _, k in SPIKE.Keys do
+				if k.pose == "SpikeFollow" then
+					followT = k.t
+				end
+			end
+			for _, name in ARM do
+				local reach = math.huge
+				for i = 0, 600 do
+					if jt78(KEYS78, name, i / 1000) >= followT then
+						reach = i / 1000
+						break
+					end
+				end
+				expect.near(reach, KEYS78[2].t + (followT - KEYS78[2].t) / S, 0.02, `{name} follow {reach}`)
+			end
+			for f = 0, math.ceil(SPIKE.Duration * FPS) do
+				local pose = sample(KEYS78, f / FPS, speeds(S), true)
+				local clamped = PoseMath.clampPose(pose, true)
+				for _, name in ARM do
+					expect.truthy(same(pose[name], clamped[name]), `frame {f} {name} clamped`)
+				end
+			end
+			local t = 0.03
+			local u = PoseMath.ease(
+				SPIKE.Easing,
+				(jt78(KEYS78, "RightShoulder", t) - KEYS78[1].t) / (KEYS78[2].t - KEYS78[1].t)
+			)
+			local want = PoseMath.slerpJoint(
+				"RightShoulder",
+				KEYS78[1].pose.RightShoulder,
+				KEYS78[2].pose.RightShoulder,
+				u,
+				true
+			)
+			expect.truthy(same(sample(KEYS78, t, speeds(S), true).RightShoulder, want), "slerp path")
 		end
 	)
 end

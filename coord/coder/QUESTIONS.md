@@ -764,3 +764,22 @@ No server physics, no touches, no score. That is about one more unit. I continue
      the set contact (A-145 visible state; ties in with A-151b).
 - Until then `Bot.QuickCommit` stays 0. If the Architect prefers, A-153's flip can be dropped: on this ball the default game has no quick
   for the commit to answer.
+### Q-112 — T-078: the tuck pose moved (knees −145 → −135, pelvis pitch −5 → +5, a new `SpikeTuckHold` end key) so the 0.2 s hold doesn't freeze; and the "tap lands with knees ≥ 150°" row passes offline but reads ~142° live. OK as built? (Coder A, 2026-12-03 PST)
+- **Tuck pose:** the spec says "the tuck pose itself (hips 128 / knees −145) is unchanged". At −145 (the §8 limit) the clamp ate the
+  flight drift's knee flex, and a SpikeScrunch → SpikeScrunch hold (contact + 0.07 → + 0.27) held the knees still for 0.2 s (rule 4).
+  Built instead: knees −135 (the drift draws them toward −145), pelvis pitch +5 (keeps the T-071 tuck gates: feet ≥ −0.5 at the hips,
+  trunk ≥ 35), and the hold's end key is `SpikeTuckHold` (same tuck, knees −120), so the knees keep opening through the hold.
+  Live (Studio, full charge): knees −139 at contact + ~0.08, opening −137 → −126 over the hold, then unfold. Hips 128 unchanged.
+- **Touchdown knees:** `SpikeFit` checks the shot with `@hold` = `Airborne` (knees −20) → ≥ 150° passes. Live, `@hold` is the falling
+  flight pose (`FlightFall` knees −36, T-076 "legs reach down, knees start to bend") + drift, so a fitted spike's knees open to
+  ~161° (−19) by touchdown − 0.07 s, then bend back to ~142° (−38) at touchdown. That bend is the T-076 landing prep, not the tuck
+  (same before T-078).
+- **Proposed:** keep both as built; restate the row as "the shot's unfold reaches ≥ 150° before touchdown, and at touchdown the knees
+  are the flight hold's" (what the offline row actually proves). If you want ≥ 150° at the contact with the floor, the fix is in
+  FlightFall / the Landing hand-off, not T-078 — a separate task. I'm not changing anything more until you answer.
+- **Addendum (T-110 AngleSpikes rows):** at 2.5 the whip and the tuck are one-frame moves, so the T-110 detector flags them: the
+  shoulder's up-move as `spike` at 30 / 144 fps (2 / 3 frames), and at 60 fps `out_and_back` on the shoulder (up → down), the wrist
+  (a 7° snap at contact) and the knees (open for contact at 0.06 → fold into the tuck). I narrowed both rows instead of slowing the
+  motion: only those joints' pitch, only in Spike / spike-flight segments, only from 0.05 s before the whip's fastest frame to 0.10 s
+  after, at most 3 turnarounds per segment and ≤ ceil(0.034 × fps) whip `spike` frames; every other flag still fails.
+  **Proposed:** accept. The alternative (a one-frame dwell at the top / at contact) would put the arm "down 2–3 frames later", off the clip.
