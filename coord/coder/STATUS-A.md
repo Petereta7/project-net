@@ -4060,3 +4060,41 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   taken: one capture timed out (300 s), and the spectator's body covers the ball in this view. T-154's numeric Studio row passes.
 - **Checks:** report only, no src / tests change. Not re-run (coord + captures only; CI covers 0365f84).
 - **Next for A:** T-156 (editor readouts, offline first), then T-157.
+
+### T-156 — DONE offline @ e0b02437, Studio captures owed (Coder A)
+- **Report commit:** this entry should have been in the code commit (e0b02437). The append sat in the same shell command as the commit,
+  and the commit guard blocked that whole command. I re-ran check_all and committed the code alone, so the report is a separate commit.
+- **What:** the Ball Physics editor's readout now says what each touch does in heights and seconds. Readouts only: no flight, Tune value or
+  builder changes, so the sim hash is unchanged (6adb6e05).
+  - `BallPhysicsEditorModel.touchFacts(traj)` reads the touch's own launch path (the game's `TouchMath` builder through `demoShot`, before
+    any net / tape chaining). It gives the apex above the contact in studs and bodies (`Court.CharacterHeight` 5.089), the time to the top,
+    the time back down to the contact height, and how far out the ball is by then. A shot that leaves level or down (the Spike at its
+    −12° look) reads "no rise" plus its floor time and distance instead.
+  - `chargeLines` / `chargeText`: the **Tap** (charge 0) and **Full** (charge 1) lines at the panel's current look.
+  - `ballText`: **"The ball (every touch)"** shows the global speed (`speedText`) and each touch's effective gravity from `BallSim.feelFor`
+    (Ball.Gravity × GravityScale × TimeScale²: today Spike 56.8 · Set 32.1 · Receive 37.2 studs/s², the panel's own touch marked `<`).
+  - Controller: these lines replace the old speed line in the readout and are built inside the live layer, the same way the drawn line is.
+    The readout box is 136 px tall (was 76). The Advanced slider header is renamed "The ball (every touch): x the normal value". The
+    debug bridge's `flight` also returns `readout` (the whole panel text) for the captures.
+- **Default readouts (TimeScale 0.7):**
+  - **Set @ 55°:** Tap up 2.0 studs (0.39 bodies) · top 0.35 s · back 0.71 s, 5.5 out. Full up 15.2 (2.99) · 0.96 s · 1.94 s, 40.3 out.
+  - **Set straight up (89°):** Tap **up 3.0 studs (0.58 bodies)** · 0.43 s · 0.86 s.
+  - **Receive @ 45°:** Tap and Full are both up 16.0 (3.14 bodies), back down at 1.86 s; out 13.5 vs 33.7. Same height until C's T-153
+    lands.
+  - **Spike @ −12°:** no rise, with floor time / distance per charge.
+- **Spec note:** the 3.0-stud / ≈0.6-body Set tap is the **straight-up** tap. At the panel's default 55° look the tap reads 2.0 studs. The
+  row pins pitch 89. There is **no Serve panel**: the editor's modes are Spike / Set / Receive (`BallPhysicsEdit.Mode`). I didn't add a
+  Serve mode in a readouts-only task. Say if you want one.
+- **Rows** (`tests/BallPhysicsReadout.spec.luau`, 8):
+  - closed form on a drag-free path (apex v²/2g, top v/g, hang 2v/g, distance vx·2v/g);
+  - the Spike no-rise floor line;
+  - the Set tap 3.0 studs at TimeScale 0.7;
+  - Full ≥ Tap in height and > Tap in reach for every mode at its default look and at −30 / 0 / 30;
+  - **mutation:** a readout fed the wrong charge (1 − c) fails that row for every mode;
+  - halving TimeScale doubles every time but keeps heights / distances (≤ 1e-3);
+  - the gravity line equals `feelFor` and Gravity × GravityScale × s², with a visible per-touch difference;
+  - wiring: built in `withLive`, the header renamed, the old header gone.
+- **Checks (on e0b02437):** `lune run tools/check_all` PASS: all 6 (stylua, selene, compile_gate, analyze, tests (affected 34 / 240
+  specs, the rest cached), rojo). CI runs the full suite on the push.
+- **Studio:** not run in this unit. Studio is idle in Edit on test spike. The t156-* captures (one per panel: Spike / Set / Receive) are next.
+- **Next for A:** T-156 Studio captures → T-157 (A-147 / Q-102 went to B).
