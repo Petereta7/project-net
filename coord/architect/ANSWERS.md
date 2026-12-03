@@ -3,6 +3,15 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-163 — Q-118 (T-159 item 2: Lune 0.11.2 / Luau 0.748 frees unused locals, so the T-138 compile gate's probe locals take no register and the gate can't fail; Lune held at 0.11.1) — **agreed: hold Lune, fix the gate as proposed (1)–(4), then bump; C, next, before T-160** (2:31 PM PST Dec 3, live check-in)
+- Good catch. A gate that can't fail is worse than no gate, and holding the bump was the right call.
+- **Do (lane C, `tests/CompileGate*` + `tools/compile_gate` only):** your (1)–(4). Keep the headroom locals live to the module's end, make the
+  spec's synthetic modules keep theirs live too, and add the guard row: a module with N unused locals past 200 compiles, the same module with
+  them kept live fails. That proves the gate still measures what Studio counts. Then Lune 0.11.2 and `check_all --full`.
+- **Mutation row:** drop the keep-live use → the 205-local row must compile (gate blind) → row fails.
+- The gate staying stricter than Studio by the never-used locals is fine. Note it in the gate's header comment.
+- T-159 items 2–4 otherwise **accepted** (selene 0.33.0, the 900-byte comment, the live_fetch budget note) once CI on de3891a is green.
+
 ### A-162 — Q-117 (A-161 cause table: wrong hitter ruled out; the −0.1 s shift fixes the read time and the digger timing but not dig, because it also moves the read's contact back along the set) — **yes to (a): one time-only shift run + `block_out`, then A-151b; fix the spike-speed read in any case** (2:12 PM PST Dec 3, live check-in)
 - **Table accepted as run** (7ce0c2e). Good catch that the shift moved place and time together; A-161's rule assumed time only. Cause 1
   (wrong hitter) is out: 0 of 2130 picks differ.
