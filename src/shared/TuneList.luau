@@ -397,6 +397,11 @@ add("Bots", "Bot.CallKeep", 0.1, 0, 4, "Bot called attack kept on the real set w
 add("Bots", "Bot.CallEarly", 0.05, 0, 1, "Bot called attack's earliest contact before the tempo time (s)") -- T-096 part 3
 add("Bots", "Bot.PinSlideMax", 0.5, 0, 16, "Bot tempo set: pin point slide toward the setter, max (studs)") -- T-096 part 3 step 3 (A-109)
 add("Bots", "Bot.JumpSet", 1, 0, 1, "Bot setter jump sets when better (1 = on)") -- T-137
+add("Bots", "Bot.Ape", 1, 0, 1, "Bots attack touch 2 when it pays (1 = on)") -- T-147
+add("Bots", "Bot.ApeValue", 0.05, 0, 2, "Bot ape value at full quality, no blocker") -- T-147
+add("Bots", "Bot.ApeTouchDiscount", 0.05, 0, 1, "Bot set value discount for its extra touch") -- T-147
+add("Bots", "Bot.ApeMargin", 0.05, 0, 1, "Bot ape must beat the discounted set by") -- T-147
+add("Bots", "Bot.ApeNetDist", 0.5, 0, 20, "Bot ape: contact starts this close to the net (studs)") -- T-147
 add("Bots", "Bot.JumpSetMaxPassOff", 0.5, 0, 30, "Bot jump set: pass off the setter target under (studs)") -- T-137
 add("Bots", "Bot.JumpSetMaxMove", 0.5, 0, 30, "Bot jump set: setter travel to the jump spot under (studs)") -- T-137
 add("Bots", "Bot.JumpSetReserve", 1, 0, 100, "Bot jump set: stamina left after jump + set") -- T-137

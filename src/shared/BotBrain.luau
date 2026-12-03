@@ -295,6 +295,8 @@ export type Task = {
 	call: SetCall.Info?,
 	-- T-137: a jump set (BotBrain.jumpSetTask): the Set task also takes off (jumpAt / jumpCharge, standing). nil = standing.
 	jumpSet: boolean?,
+	-- T-147: an attack on our own pass (touch 2, BotBrain.apeChoice). nil = not an ape.
+	ape: boolean?,
 }
 
 -- A-054: a hitter's committed aim: the target cell (nil = no open cell -> spikeAim's `aim`), the yaw error drawn with
@@ -3840,6 +3842,22 @@ function BotBrain.setMeetTime(setTraj: Trajectory.Trajectory, hitY: number): num
 	return Trajectory.timeAtHeight(setTraj, capped) or ta
 end
 
+-- T-083 (shared with T-147's ape): the opponents of `team` who can close on the block spot at the net in front of
+-- `point` (its Z) within `left` s (less 0.4 s to get up), after reaction `r`: grounded front-row players only.
+function BotBrain.blockersFor(w: World, team: string, point: Vector3, left: number, r: number): number
+	local side = BotBrain.sideSign(team)
+	local blockers = 0
+	local blockSpot = Vector3.new(-side * 1.5, BotBrain.STANDING_Y, point.Z)
+	for _, o in w.bots do
+		if o.team ~= team and not o.airborne and BotTeam.isFront(positionOf(o)) then
+			if r + flatDist(o.pos, blockSpot) / speedOf(o) <= left - 0.4 then
+				blockers += 1
+			end
+		end
+	end
+	return blockers
+end
+
 local function setArrival(w: World, t: number, p: Vector3, point: Vector3, side: number): number
 	local dir, aim = BotBrain.setAim(p, point, side)
 	local setTraj = TouchMath.buildSet(w.traj, t, dir, aim, false, 1)
@@ -3918,15 +3936,7 @@ local function chooseSet(
 				local approach = point + Vector3.new(side * 4, 0, 0)
 				local arr = arrival(w, h, approach)
 				local ready = arr + Config.Bot.HitterReady <= left
-				local blockers = 0
-				local blockSpot = Vector3.new(-side * 1.5, BotBrain.STANDING_Y, point.Z)
-				for _, o in w.bots do
-					if o.team ~= team and not o.airborne and BotTeam.isFront(positionOf(o)) then
-						if r + flatDist(o.pos, blockSpot) / speedOf(o) <= left - 0.4 then
-							blockers += 1
-						end
-					end
-				end
+				local blockers = BotBrain.blockersFor(w, team, point, left, r)
 				local tempo = if c.plan then c.plan.tempo else nil
 				table.insert(
 					options,
@@ -3994,6 +4004,99 @@ local function chooseSet(
 		audit.slide = if slide > 1e-6 then slide else nil -- T-096 part 3 step 3
 	end
 	return point, best.hitter, plan, BotTeam.setValue(best, passError) -- T-137: the choice's value
+end
+
+-- T-147: bot apes (Bot.Ape). ------------------------------------------------------------------------------------
+
+-- The value of an ape: Bot.ApeValue x its spike quality (BotBrain.attackQuality, 1 = a full spike) - Bot.BlockerCost x
+-- the blockers who can close on its contact in time (BotBrain.blockersFor): a set option's own terms (BotTeam.setValue).
+function BotBrain.apeValue(quality: number, blockers: number): number
+	return Tune.get("Bot.ApeValue") * quality - Config.Bot.BlockerCost * blockers
+end
+
+-- Whether an ape of value `apeV` is taken over the best set of value `setV` (nil = no set option: the fall-back set,
+-- worth 0): the set's value less Bot.ApeTouchDiscount (its extra touch gives the defence one more read), beaten by at
+-- least Bot.ApeMargin.
+function BotBrain.apeWins(apeV: number, setV: number?): boolean
+	return apeV >= (setV or 0) - Tune.get("Bot.ApeTouchDiscount") + Tune.get("Bot.ApeMargin")
+end
+
+export type ApePick = { bot: BotView, plan: AttackPlan, value: number, contact: Vector3, blockers: number }
+
+-- T-147: the first time on `traj` in [from, untilT) (BotBrain.ATTACK_STEP grid) when the ball is over our court
+-- (X sign `side`) within Bot.ApeNetDist studs of the net: where an ape's contact may start. nil = the pass never
+-- comes that close on our side (no ape: a deep pass, or one that crosses over).
+function BotBrain.apeWindow(traj: Trajectory.Trajectory, from: number, untilT: number, side: number): number?
+	local dist = Tune.get("Bot.ApeNetDist")
+	local t = from
+	while t < untilT do
+		local x = Trajectory.positionAt(traj, t).X
+		if x * side >= 0 and math.abs(x) <= dist then
+			return t
+		end
+		t += BotBrain.ATTACK_STEP
+	end
+	return nil
+end
+
+-- T-147: the best ape on the pass `w.traj` (touch 2) among `candidates` (bots only, never a human): each one's attack
+-- plan is the touch-3 planner's (BotBrain.planAttackChoice: real approach, real charge, the same reach and stamina
+-- rules) with its contact grid starting at the pass's ape window (BotBrain.apeWindow, plus the plan's grid offset
+-- `offset`), valued by BotBrain.apeValue from what the planner can see (the hitter's plan and the opponents' grounded
+-- front row). The best value first (then the earlier contact, then the lower id); a pick needs at least one open cell
+-- (BotBrain.anyOpenCell at margin 0 against the opponents' defenders), else the next. nil = no bot can ape.
+function BotBrain.apeChoice(
+	w: World,
+	team: string,
+	candidates: { BotView },
+	untilT: number,
+	offset: number?
+): ApePick?
+	local side = BotBrain.sideSign(team)
+	local facing = BotBrain.netFacing(side)
+	local r = reactionOf(w)
+	-- planAttack's first contact is now + reaction + 0.2 + phase (scanAttack)
+	local first = w.now + BotLimits.reaction() + 0.2
+	local window = BotBrain.apeWindow(w.traj, first, untilT, side)
+	if window == nil then
+		return nil
+	end
+	local phase = window - first + (offset or 0)
+	local picks: { ApePick } = {}
+	for _, b in candidates do
+		if not b.human then
+			local a = BotBrain.planAttackChoice(b, w.traj, w.now, untilT, facing, phase)
+			if a then
+				local contact = Trajectory.positionAt(w.traj, a.tc)
+				local blockers = BotBrain.blockersFor(w, team, contact, a.tc - w.now, r)
+				table.insert(picks, {
+					bot = b,
+					plan = a,
+					value = BotBrain.apeValue(BotBrain.attackQuality(a), blockers),
+					contact = contact,
+					blockers = blockers,
+				})
+			end
+		end
+	end
+	table.sort(picks, function(x, y)
+		if x.value ~= y.value then
+			return x.value > y.value
+		elseif x.plan.tc ~= y.plan.tc then
+			return x.plan.tc < y.plan.tc
+		end
+		return x.bot.id < y.bot.id
+	end)
+	if #picks == 0 then
+		return nil
+	end
+	local defenders = BotBrain.defenders(w.bots, if team == "A" then "B" else "A", r)
+	for _, pk in picks do
+		if BotBrain.anyOpenCell(pk.contact, BotBrain.attackQuality(pk.plan), side, defenders, 0) then
+			return pk
+		end
+	end
+	return nil
 end
 
 -- T-137: bot jump sets. -------------------------------------------------------------------------------------------
@@ -4789,6 +4892,42 @@ local function assignTasks(w: World, team: string, stillpointReady: (number) -> 
 							maxPlan.at, maxPlan.power = tc, power
 							tempoPlan = maxPlan
 						end
+					end
+				end
+				-- T-147 (Bot.Ape): attack the pass now when it beats this set (6v6 bot play only: never on a player's
+				-- call or a human setter's ball)
+				if Tune.get("Bot.Ape") >= 0.5 and six and not setter.human and w.call == nil then
+					local offset = gridOffset()
+					local ape = BotBrain.apeChoice(w, team, candidates, untilT, offset)
+					if ape and BotBrain.apeWins(ape.value, setValue) then
+						local a = ape.plan
+						local sp = false
+						if stillpointReady(ape.bot.id) then
+							sp = not BotBrain.anyOpenCell(
+								ape.contact,
+								BotBrain.attackQuality(a),
+								side,
+								BotBrain.defenders(w.bots, if team == "A" then "B" else "A", reactionOf(w)),
+								Config.Bot.StillpointMargin
+							)
+						end
+						local random = Tune.get("Bot.AttackGridRandom") >= 0.5
+						tasks[ape.bot.id] = attackTask(
+							w,
+							ape.bot,
+							a,
+							BotBrain.netFacing(side),
+							sp,
+							if random then offset else nil
+						)
+						tasks[ape.bot.id].ape = true
+						cover(a.takeoff, ape.bot.id)
+						local audit = w.setAudit
+						if audit then
+							audit.ape = ape.bot.id
+							audit.apeValue = ape.value
+						end
+						return tasks
 					end
 				end
 				local point = spot :: Vector3

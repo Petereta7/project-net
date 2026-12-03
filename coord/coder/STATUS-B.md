@@ -2158,3 +2158,42 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Notes:** this iteration started from a dead iteration's uncommitted T-147 step 1 WIP (claim 21:10 Dec 1). It is stashed locally
   (`git stash` "T-147 step1 WIP (B)") and re-applies on the new default in the next unit.
 - **Next for B:** T-147 step 1 (ape) on 6adb6e05.
+
+### T-147 step 1 — DONE (Coder B)
+- **Change (behind `Bot.Ape`, default 0):** on touch 2 the 6v6 bot planner may attack the pass now instead of setting.
+  `BotBrain.apeChoice` runs the touch-3 attack planner (`planAttackChoice`: real approach, real charge, the same reach and
+  stamina rules) for every bot on the team (never a human) on the pass, with its contact grid starting at the **ape
+  window** (`BotBrain.apeWindow`: the first grid time the ball is over our court within **`Bot.ApeNetDist` 6** studs of
+  the net, plus the plan's grid offset). Value = `Bot.ApeValue` 1.0 × spike quality − `BlockerCost` × the opponents'
+  grounded front-row players who can close on its contact in time (`BotBrain.blockersFor`, factored out of `chooseSet`
+  with no behaviour change, so a set and an ape use the same terms). A pick also needs an open cell (`anyOpenCell` at
+  margin 0 vs the visible defenders). It is taken when `apeWins`: value ≥ best set value − **`Bot.ApeTouchDiscount` 0.3**
+  (the set's extra touch) + **`Bot.ApeMargin` 0.2** (no set option = 0). Then the ape bot gets a normal attack task (marked
+  `ape`, Stillpoint rule as touch 3), the others cover, and no set is planned. Never on a player's call or a human
+  setter's ball. All 5 knobs are in Config + TuneList.
+- **Why the window:** without it, the earliest contact on a pass is mid-flight, 10–21 studs off the net (the probe on
+  a tight pass), and has no open cell. With 6 studs, a 40-rally flag-1 match (seed 8500, CRN) apes 5 times out of 113
+  spikes.
+- **Back-row:** `Rules.luau` has no back-row attack rule (grep: no front / attack restriction), so `apeChoice` has no
+  front-row filter (stated in Config's comment and in the spec header).
+- **Defence:** an ape is read like any attack. ThreatRead (default 1 since A-146) reads touch-2 take-offs:
+  ThreatRead.spec's ape scenes keep a blocker in the air at the contact. No defence change here.
+- **Rows (new `tests/Ape.spec.luau`, 7):** apeValue / apeWins table (at the bar wins, 1e-6 under loses, nil set = 0;
+  unblocked ape beats an open pin set, loses to a middle or to an open set when it has a blocker; **mutation: discount 0
+  → the borderline ape is lost**); apeWindow on built lines for both sides (inside at the window, outside one step before,
+  deep pass / other court none, a wider window is earlier); captured ape worlds from the flag-1 match: Ape 1 re-plans the
+  same ape (attack, Spike, no set), Ape 0 sets; with margin 1 the decision equals apeWins' bar; the same pass 8 studs
+  deeper is not aped; the ape bot made human is never the ape; VisibleStateGuard passes with Ape 1 (at Ball.TimeScale 1,
+  as its own spec runs it); Ape 0 never calls apeChoice; the flag-1 match has accepted second-touch spikes and no
+  invariant failure. The 3 match rows are `slow`.
+  BotLimits.spec T-116 site count: `BotLimits.reaction()` in BotBrain 13 → 14 (apeChoice's window start, the same
+  `now + reaction + 0.2` as scanAttack's first contact).
+  **Mutation run:** apeWindow without the distance gate → 2 rows fail (window row and the deeper-pass row).
+- **Sim:** flag 0 `sim_sweep --matches 8 --seed0 8500 --phases 4 --same .cache/sweeps/t147base` (HEAD 25955e3 baseline
+  with logs; `t148def` has digests only) → **SAME CHECK: IDENTICAL** (32 sets; hashes f5e72408 / 21426116 / 7b952b2e /
+  26c91238, the 8-match form of the 6adb6e05 default).
+- **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (226 s; 2559 tests; fingerprint 1a47e29cf307). The first
+  run failed only on the BotLimits site count above.
+- **Not in this unit:** the flag 1 vs 0 measure (60 × 4, phase standard, ape share by pass quality, kill / dig / block /
+  error on apes). That is step 2, the next B unit.
+- **Studio:** owed (lane A): a bot ape looks like a real spike on touch 2 (`Bot.Ape` 1 in TuneList).

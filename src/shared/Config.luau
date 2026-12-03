@@ -660,6 +660,16 @@ local Config = {
 		JumpSetDriftSlack = 2, -- T-137 TUNE, studs: a jump contact may be this much further off the setter target
 		BlockerCost = 0.6, -- T-083 TUNE
 		OutOfSystemBonus = 0.5, -- T-083 TUNE, high outside set value bonus after a bad pass
+		-- T-147 (human 6:07 PM Dec 1: "aping is spiking on second touch rather than waiting for a set"): on touch 2 a
+		-- bot may attack the pass now (BotBrain.apeChoice: the touch-3 attack planner on the pass, any bot - the game has
+		-- no back-row rule). Its value = ApeValue x the plan's spike quality - BlockerCost x the blockers who can close on
+		-- its contact in time (the set's own terms, BotBrain.blockersFor) and needs an open cell; it is taken when it beats
+		-- the best set's value minus ApeTouchDiscount (the extra touch gives the defence one more read) by ApeMargin.
+		Ape = 0, -- T-147 TUNE (0 / 1)
+		ApeValue = 1.0, -- T-147 TUNE, value of a full-quality ape with no blocker (a pin set's SetValue)
+		ApeTouchDiscount = 0.3, -- T-147 TUNE, the best set's value is discounted by this for its extra touch
+		ApeMargin = 0.2, -- T-147 TUNE, the ape must beat the discounted set by this
+		ApeNetDist = 6, -- T-147 TUNE, studs: an ape's contact starts once the pass is this close to the net on our side
 		StillpointMargin = 0.25, -- T-083 TUNE, s: use Stillpoint (if ready) when the best open cell's margin is below this
 		TargetCell = 4, -- T-083 TUNE, studs: attack / serve target grid over the opponent's court
 		TargetInset = 1.5, -- T-083 TUNE, studs: targets stay this far inside the lines

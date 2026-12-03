@@ -1,0 +1,326 @@
+--!strict
+-- T-147 step 1 (human 6:07 PM PST Dec 1: "aping is spiking on second touch rather than waiting for a set"), Bot.Ape.
+--   * BotBrain.apeValue / apeWins: the set's own value terms (ApeValue x spike quality - BlockerCost x blockers), the
+--     best set discounted by Bot.ApeTouchDiscount for its extra touch, the ape taken only when it beats that by
+--     Bot.ApeMargin (exactly at the bar wins, just under loses; no set option = worth 0); mutation: without the discount
+--     the borderline ape is lost.
+--   * BotBrain.apeWindow: a pass coming within Bot.ApeNetDist of the net on our side gives the first such grid time; a
+--     deep pass, and a ball on the other side, give none.
+--   * assign on worlds captured from a 6v6 flag-1 match (seed 8500, CRN, 40 rallies) where a bot aped: Bot.Ape 1 plans the same ape
+--     again (a Spike attack task marked `ape`, the others cover); Bot.Ape 0 plans a set and no ape; a large margin is
+--     respected (the decision equals apeWins' bar); the same pass moved 8 studs deeper is set, not aped; a human is
+--     never the ape.
+--   * No back-row rule: the game's Rules have no back-row attack restriction (any player may attack from anywhere), so
+--     apeChoice has no front-row filter; the stamina / charge rules are planAttackChoice's own (unchanged).
+--   * The defence reads an ape like any attack: tests/ThreatRead.spec's ape scenes (a scripted touch-2 attack off a tight
+--     pass) have a blocker in the air at the contact (T-148); here VisibleStateGuard still passes with Bot.Ape 1.
+--   * MatchSim: Bot.Ape 0 never calls apeChoice (flag 0 is the old planner); a flag-1 match apes, the ape spikes are
+--     accepted second touches, no invariant failure.
+
+local BotBrain = require("../src/shared/BotBrain")
+local Config = require("../src/shared/Config")
+local MatchLog = require("../src/shared/MatchLog")
+local Trajectory = require("../src/shared/Trajectory")
+local Tune = require("../src/shared/Tune")
+local MatchRecord = require("./MatchRecord")
+local VisibleStateGuard = require("./VisibleStateGuard")
+local expect = require("./expect")
+
+type Task = BotBrain.Task
+
+local function deepCopy(v: any): any
+	if type(v) ~= "table" then
+		return v
+	end
+	local out = {}
+	for k, x in v do
+		out[k] = deepCopy(x)
+	end
+	return setmetatable(out, getmetatable(v))
+end
+
+local function never(_: number): boolean
+	return false
+end
+
+local function apeOf(tasks: { [number]: Task }): number?
+	for id, t in tasks do
+		if t.ape then
+			return id
+		end
+	end
+	return nil
+end
+
+local function hasSet(tasks: { [number]: Task }): boolean
+	for _, t in tasks do
+		if t.kind == "set" and t.pressKind == "Set" then
+			return true
+		end
+	end
+	return false
+end
+
+-- Worlds captured from one 6v6 flag-1 match (seed 8500, CRN, 40 rallies): every assign call whose tasks hold an ape, the
+-- world deep-copied before the plan. Also the match's recording (one run for the capture and the match row).
+type Captured = { team: string, w: BotBrain.World, ape: number }
+local captured: { Captured }? = nil
+local recording: any = nil
+local function capture(): { Captured }
+	if captured then
+		return captured
+	end
+	local out: { Captured } = {}
+	local assign = BotBrain.assign
+	BotBrain.assign = function(w: any, team: any, ready: any): any
+		local copy = deepCopy(w)
+		local tasks = assign(w, team, ready)
+		local id = apeOf(tasks)
+		if id then
+			table.insert(out, { team = team, w = copy, ape = id })
+		end
+		return tasks
+	end :: any
+	local ok, err = pcall(function()
+		Tune.withOverrides({ ["Bot.Ape"] = 1 }, function()
+			recording = MatchRecord.record({ fps = 60, teamSize = 6, seed = 8500, crn = true }, 40, "t")
+		end)
+	end)
+	BotBrain.assign = assign
+	if not ok then
+		error(err, 0)
+	end
+	captured = out
+	return out
+end
+
+local function viewOf(w: BotBrain.World, id: number): BotBrain.BotView
+	for _, b in w.bots do
+		if b.id == id then
+			return b
+		end
+	end
+	error(`no view {id}`)
+end
+
+-- Captured world `c` with its pass moved `dx` studs away from the net (a deeper pass, same shape).
+local function deeper(c: Captured, dx: number): BotBrain.World
+	local w = deepCopy(c.w) :: BotBrain.World
+	local side = viewOf(w, c.ape).side
+	local tr = w.traj
+	w.traj =
+		Trajectory.new(tr.p0 + Vector3.new(side * dx, 0, 0), tr.v0, tr.t0, tr.curves, tr.gravity, tr.drag)
+	return w
+end
+
+local function plan(c: Captured, w: BotBrain.World, over: { [string]: number }): { [number]: Task }
+	local tasks: { [number]: Task } = {}
+	Tune.withOverrides(over, function()
+		tasks = BotBrain.assign(deepCopy(w), c.team, never)
+	end)
+	return tasks
+end
+
+-- A pass from (side x 30, 4, 0) through (side x land, 4, 0) in `T` s (a constant-velocity line: the window only reads
+-- the X it passes).
+local function line(side: number, land: number, T: number): Trajectory.Trajectory
+	local p0 = Vector3.new(side * 30, 4, 0)
+	local v = Vector3.new(side * (land - 30) / T, 0, 0)
+	return Trajectory.new(p0, v, 0, nil, 1e-6, 0)
+end
+
+return function(test)
+	test("T-147: apeValue uses the set's terms; apeWins = beats the discounted set by the margin", function()
+		local value, disc, margin =
+			Tune.get("Bot.ApeValue"), Tune.get("Bot.ApeTouchDiscount"), Tune.get("Bot.ApeMargin")
+		expect.near(BotBrain.apeValue(1, 0), value, 1e-9)
+		expect.near(BotBrain.apeValue(0.8, 2), value * 0.8 - Config.Bot.BlockerCost * 2, 1e-9)
+		for _, setV in { 1.2, 1.0, 0.4, -0.2 } do
+			local bar = setV - disc + margin
+			expect.truthy(BotBrain.apeWins(bar, setV), `at the bar wins (set {setV})`)
+			expect.truthy(not BotBrain.apeWins(bar - 1e-6, setV), `just under the bar loses (set {setV})`)
+		end
+		-- no set option: the fall-back set is worth 0
+		expect.truthy(BotBrain.apeWins(margin - disc, nil), "no set: bar = margin - discount")
+		expect.truthy(not BotBrain.apeWins(margin - disc - 1e-6, nil), "no set: just under loses")
+		-- a full-quality, unblocked ape over an unblocked pin set (SetValue 1.0) wins at the defaults ...
+		local pin = Config.Bot.SetValue.outside
+		expect.truthy(
+			BotBrain.apeWins(BotBrain.apeValue(1, 0), pin),
+			"unblocked ape beats an unblocked pin set"
+		)
+		-- ... and loses to a middle set (1.2), and to a pin set when it has a blocker more
+		expect.truthy(
+			not BotBrain.apeWins(BotBrain.apeValue(1, 0), Config.Bot.SetValue.middle),
+			"middle set kept"
+		)
+		expect.truthy(
+			not BotBrain.apeWins(BotBrain.apeValue(1, 1), pin),
+			"a blocked ape loses to an open set"
+		)
+		-- mutation: without the extra-touch discount the same borderline ape is lost (the discount is what pays it)
+		Tune.withOverrides({ ["Bot.ApeTouchDiscount"] = 0 }, function()
+			expect.truthy(not BotBrain.apeWins(BotBrain.apeValue(1, 0), pin), "mutation: no discount, no ape")
+		end)
+	end)
+
+	test("T-147: apeWindow = the first grid time within ApeNetDist of the net on our side", function()
+		local dist = Tune.get("Bot.ApeNetDist")
+		for _, side in { -1, 1 } do
+			local tr = line(side, 1, 1.0)
+			local t = BotBrain.apeWindow(tr, 0, 2, side) :: number
+			expect.truthy(t ~= nil, `side {side}: a pass to 1 stud off the net has a window`)
+			local x = Trajectory.positionAt(tr, t).X
+			expect.truthy(x * side >= 0 and math.abs(x) <= dist, `side {side}: inside at the window ({x})`)
+			local before = Trajectory.positionAt(tr, t - BotBrain.ATTACK_STEP).X
+			expect.truthy(math.abs(before) > dist, `side {side}: outside one step before ({before})`)
+			-- a deep pass (stops short at 15 studs): none
+			expect.equal(BotBrain.apeWindow(line(side, 15, 1.0), 0, 1.0, side), nil, `side {side}: deep pass`)
+			-- the other team's ball (over their court the whole time): none
+			expect.equal(
+				BotBrain.apeWindow(line(-side, 1, 1.0), 0, 1.0, side),
+				nil,
+				`side {side}: their court`
+			)
+		end
+		-- a wider window starts earlier
+		local tr = line(-1, 1, 1.0)
+		local wide: number? = nil
+		Tune.withOverrides({ ["Bot.ApeNetDist"] = dist + 4 }, function()
+			wide = BotBrain.apeWindow(tr, 0, 2, -1)
+		end)
+		expect.truthy(
+			(wide :: number) < (BotBrain.apeWindow(tr, 0, 2, -1) :: number),
+			"wider window is earlier"
+		)
+	end)
+
+	test("T-147: captured apes re-plan the same ape at Bot.Ape 1; Bot.Ape 0 sets", function()
+		local cs = capture()
+		expect.truthy(#cs > 0, "the flag-1 match aped at least once")
+		for i, c in cs do
+			if i > 4 then
+				break
+			end
+			local on = plan(c, c.w, { ["Bot.Ape"] = 1 })
+			expect.equal(apeOf(on), c.ape, `{i}: same ape bot`)
+			local t = on[c.ape]
+			expect.equal(t.kind, "attack", `{i}: ape is an attack task`)
+			expect.equal(t.pressKind, "Spike", `{i}: ape presses Spike`)
+			expect.truthy(not hasSet(on), `{i}: no set planned beside the ape`)
+			local off = plan(c, c.w, { ["Bot.Ape"] = 0 })
+			expect.equal(apeOf(off), nil, `{i}: Bot.Ape 0 has no ape`)
+			expect.truthy(hasSet(off), `{i}: Bot.Ape 0 plans the set`)
+		end
+	end, { slow = true })
+
+	test(
+		"T-147: the margin is respected (the decision is apeWins' bar), a deeper pass and a human never ape",
+		function()
+			local cs = capture()
+			expect.truthy(#cs > 0, "the flag-1 match aped at least once")
+			local wins = BotBrain.apeWins
+			for i, c in cs do
+				if i > 4 then
+					break
+				end
+				-- a large margin: the plan apes exactly when apeWins' bar (with that margin) is met
+				local seen: { apeV: number, setV: number? }? = nil
+				BotBrain.apeWins = function(apeV: number, setV: number?): boolean
+					seen = { apeV = apeV, setV = setV }
+					return wins(apeV, setV)
+				end
+				local ok, err = pcall(function()
+					local tasks = plan(c, c.w, { ["Bot.Ape"] = 1, ["Bot.ApeMargin"] = 1 })
+					local s = seen :: any
+					expect.truthy(s ~= nil, `{i}: apeWins asked`)
+					local bar = (s.setV or 0) - Tune.get("Bot.ApeTouchDiscount") + 1
+					expect.equal(
+						apeOf(tasks) ~= nil,
+						s.apeV >= bar,
+						`{i}: ape iff value {s.apeV} >= bar {bar}`
+					)
+				end)
+				BotBrain.apeWins = wins
+				if not ok then
+					error(err, 0)
+				end
+				-- the same pass 8 studs deeper: no ape window, the set is planned
+				local deep = plan(c, deeper(c, 8), { ["Bot.Ape"] = 1 })
+				expect.equal(apeOf(deep), nil, `{i}: deeper pass not aped`)
+				-- the ape bot made human: it is never the ape (another bot may be)
+				local w = deepCopy(c.w) :: BotBrain.World
+				viewOf(w, c.ape).human = true
+				local h = plan(c, w, { ["Bot.Ape"] = 1 })
+				expect.truthy(apeOf(h) ~= c.ape, `{i}: a human is never the ape`)
+			end
+		end,
+		{ slow = true }
+	)
+
+	test("T-147: the defence-visibility guard passes with Bot.Ape 1", function()
+		-- at Ball.TimeScale 1, as VisibleStateGuard.spec runs it (its scenes are built on that physics: tests/BallTime1)
+		Tune.withOverrides({ ["Bot.Ape"] = 1, ["Ball.TimeScale"] = 1 }, function()
+			expect.equal(VisibleStateGuard.check(), nil)
+		end)
+	end)
+
+	test("T-147: Bot.Ape 0 never asks apeChoice (the old planner)", function()
+		local calls = 0
+		local choice = BotBrain.apeChoice
+		BotBrain.apeChoice = function(...: any): any
+			calls += 1
+			return choice(...)
+		end :: any
+		local ok, err = pcall(function()
+			Tune.withOverrides({ ["Bot.Ape"] = 0 }, function()
+				MatchRecord.record({ fps = 60, teamSize = 6, seed = 8500, crn = true }, 4, "t")
+			end)
+		end)
+		BotBrain.apeChoice = choice
+		if not ok then
+			error(err, 0)
+		end
+		expect.equal(calls, 0)
+	end)
+
+	test("MatchSim: a flag-1 match apes on accepted second touches, no invariant failure", function()
+		capture()
+		local rec = recording
+		expect.equal(rec.err, nil, "no invariant failure")
+		-- an accepted Spike whose team's previous accepted touch was its first (a Receive / Dig / Block-less first ball)
+		local apes, spikes = 0, 0
+		local lastTeam: string? = nil
+		local count = 0
+		for _, line in rec.lines do
+			local e = MatchLog.decode(line)
+			if e.ev == "rally" then
+				lastTeam, count = nil, 0
+			elseif e.ev == "touch" and e.accepted then
+				if e.kind == "Block" then
+					lastTeam, count = nil, 0 -- a block doesn't count as a team touch
+				else
+					if e.team == lastTeam then
+						count += 1
+					else
+						lastTeam, count = e.team, 1
+					end
+					if e.kind == "Spike" then
+						spikes += 1
+						if count == 2 then
+							apes += 1
+						end
+					end
+				end
+			end
+		end
+		print(
+			string.format(
+				"  [Ape] seed 8500 CRN, 40 rallies, Bot.Ape 1: %d second-touch spikes of %d",
+				apes,
+				spikes
+			)
+		)
+		expect.truthy(apes > 0, `second-touch spikes {apes} of {spikes}`)
+	end, { slow = true })
+end
