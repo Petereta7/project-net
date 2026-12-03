@@ -4744,3 +4744,46 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Animation regression (rule 2):** no timing, input or pose value changed. The writer code is moved verbatim, and row (3) runs the same
   paths. Studio look: not needed (same writes); the next parked Studio session can eyeball one pose as a smoke check.
 - **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (434 s; affected 39 of 249 specs; 424 run + 2221 cached = 2645).
+
+### T-161 — DONE in code, behind `Anim.ArmReach` 0 (hands meet the drawn ball: own arm IK, lead-in / release weights); Studio captures owed (Coder A)
+- **Baseline:** base 0ef9c6de (claim) on 253ca731; default hash 177f502c; predicted: client pose only, hash unchanged.
+- **Why offline:** Studio still out of sync (SyncStamp in Studio = 21bf33f0 / 16:15Z vs HEAD 253ca731); `tools/rojo_click.ps1 -Saved` refused
+  again by the session's permission layer. HUMAN.md "Rojo → Connect" line (11:25 AM) still open, so no new line.
+- **Changed:**
+  - New `src/shared/ArmReach.luau` (pure): T062 arm chain FK (`torsoFrame`, `handPos`, `shoulderPos`, `armLength` with the posed wrist);
+    `solve` = shoulder pitch / roll / yaw (twist = elbow swivel) + elbow pitch by Levenberg–Marquardt with an active set, every step
+    inside §8, error never rises; aim pulled in to `Soft` (0.995) × the straight-elbow reach, or to the sheet's own reach if farther (the
+    Receive platform is straight by design); optional warm start. `predict` (closest pass of the drawn ball within `PredictRadius` of the
+    shoulders over `Lead`; receding / far → nil), `preWeight` (smoothstep in over Lead), `postWeight` (out over Release from the weight at the
+    touch), `stepWeight` (an untouched pass lets go at 1 / Release), `targets` (per-mode hand points), `apply`.
+  - BodyAnimator `armReach` layer on the clamped pose, before the look-at: pre-contact on SetReady / Stance / Block / SpikeCharge holds
+    (Set / Receive / Block / Spike: both hands, spike = right hand); `startOneShot` of Set / BackSet / Receive / Spike / Feint / BlockPress
+    freezes the target at the drawn ball on the next frame and releases. Ball velocity = drawn-ball frame difference (live and replay),
+    gravity `BallSim.feelFor()`. 5 new CharState fields, all in the replay checkpoint list. Off (pose untouched, state cleared) at
+    `Anim.ArmReach` 0.
+  - Config `Anim.ArmReach` 0, `Anim.Reach` {Lead 0.1, Release 0.15, Soft 0.995, PredictRadius 5, PredictSteps 8, Offsets per mode};
+    TuneList: ArmReach, Reach.Lead, Reach.Release.
+- **Rows (`tests/ArmReach.spec`, 9, all pass):** (1) chain = RigFK T062 (attachments, UpperTorso and both hands on 6 poses ≤ 1e-4).
+  (2) **hand-to-ball at contact shrinks** (sheet → solved, never worse per sample):
+  | contact | near ±0.3: mean before → after | on aim | wide ±0.9: mean before → after |
+  |---|---|---|---|
+  | Set (SetExtend) | 1.094 → 0.000 | 48/48 | 1.354 → 0.269 |
+  | Receive (ReceiveContact) | 0.403 → 0.101 | 48/48 | 0.969 → 0.338 |
+  | Spike (SpikeAction) | 0.284 → 0.054 | 24/24 | 0.846 → 0.275 |
+  | Block | 0.732 → 0.030 | 48/48 | 1.039 → 0.163 |
+  What's left is reach (Receive arms already straight) or §8 (a hand past the midline needs roll < −40; the 2-stud torso keeps hands
+  ≥ ~1.8 apart, so the offsets' Side is 0.9–1.0).
+  (3) **no elbow over-extension:** 200 random targets 0.3–4.3 studs: elbow in [0, 150], shoulder pitch / roll / yaw in §8, the aim never past
+  Soft × reach. (4) out-of-reach ball: arm points at it (cos > 0.99), misses by > 4 (honest). (5) weight schedule. (6) prediction incl.
+  gravity. (7) apply / mode maps. (8) source row: gate `Tune.get("Anim.ArmReach") >= 0.5` in `armReach`, one solve call, default 0.
+  (9) tracking: warm start 1.0 LM step / frame (cold 9.0), on aim < 0.01 every frame, hand never jumps ≥ 0.1 per frame.
+- **Mutations (each seen failing, reverted):** m1 soft 1.2 → row 3 (live row); m2 no §8 clamp in the step → row 3; m3 no receding test →
+  row 6; m4 gate removed → row 8.
+- **Hash:** `sim_sweep --matches 8 --seed0 8500 --length set --phases 4 --same .cache/sweeps/r187base` → **SAME CHECK: IDENTICAL** (32 sets;
+  Config hash moved, play didn't). Default 177f502c unchanged (Windows).
+- **Animation regression (rule 2):** flag 0 → the pose is untouched (no timing / input / pose value changed). With the flag on, the layer
+  only moves shoulders / elbows; the one-shot starts are unchanged (it reads them, doesn't delay them).
+- **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (862 s; full 250 of 250 specs; fast 2442 passed, slow 19 + 26 + 26).
+- **Owed (lane A, Studio):** captures per touch (Set / Receive / Spike / Block, local + bot) at `Anim.ArmReach` 1 via Tune, offsets fitted
+  from them, a perf line (BodyAnimator.step with 12 characters), then the default flip to 1 (spec: "defaults to 1 once the captures pass").
+- **Next:** T-162 (hit-stop + camera kick), offline part first while Rojo is disconnected.

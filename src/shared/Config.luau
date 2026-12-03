@@ -1178,6 +1178,28 @@ local Config = {
 			ArmFlare = 12, -- T-059 TUNE (A-158), degrees of shoulder roll outward at the arm peak (clip: hand span +13 % of the height, ~0.65 stud)
 			ArmLag = 0.18, -- T-059 TUNE, share of a breath the arm flare peaks after the upper body's rise peak (the arms trail the chest): 0.24 s at Rate 0.75
 		},
+		-- T-161 hands meet the ball (shared/ArmReach): for the last Reach.Lead s before a predicted contact (the drawn ball's
+		-- closest pass within Reach.PredictRadius of the shoulders, while a SetReady / Stance / Block / SpikeCharge hold waits
+		-- for it) the reaching arm(s) blend toward the ball by our own arm IK, then let go over Reach.Release s after the touch.
+		-- Cosmetic, client pose only (hitboxes and the sim hash unchanged). ArmReach 0 = off until the Studio captures pass.
+		ArmReach = 0, -- T-161 TUNE (discrete): 1 = the arm-reach layer on
+		Reach = {
+			Lead = 0.1, -- T-161 TUNE, s before the predicted contact the reach starts (research: 80-120 ms)
+			Release = 0.15, -- T-161 TUNE, s after the touch (or after the ball passes untouched) the arms let go
+			Soft = 0.995, -- T-161, share of the straight-arm length a hand may reach (the elbow never locks or bends back)
+			PredictRadius = 5, -- T-161, studs: the ball must pass this close to the shoulders' midpoint to count as a contact (= Spike.HitboxRadius)
+			PredictSteps = 8, -- T-161, samples of the ball's path over Lead
+			-- studs around the ball centre per contact: Side = each hand out along the torso's right, Down = below the ball,
+			-- Back = toward the body. First guesses at Ball.Diameter 1.875 on the T062 rig, whose 2-stud torso keeps the sheet
+			-- hands 2.4 (Receive) to 4.1 (Set) studs apart and §8 (shoulder roll >= -40) can't bring them to the midline;
+			-- fitted from the Studio captures.
+			Offsets = {
+				Set = { Side = 1.0, Down = 0.3, Back = 0.5 }, -- both hands on the ball's sides, a little behind-under it
+				Receive = { Side = 0.9, Down = 1.0, Back = 0 }, -- the hands just past the platform under the ball
+				Spike = { Side = 0, Down = 0.2, Back = 0.8 }, -- the hitting hand behind the ball
+				Block = { Side = 1.0, Down = 0, Back = 0.8 }, -- both hands on the ball's line
+			},
+		},
 		-- T-076 §7 / §8 flight (human: "after the animation was done the body just froze"): the airborne hold is the
 		-- velocity-driven blend PoseMath.flightPose of FlightRise / Airborne (the apex hang) / FlightFall, linear in the root's
 		-- vertical speed (full Rise at +FullVy, full Fall at -FullVy); every one-shot ends into it. On top of everything in the

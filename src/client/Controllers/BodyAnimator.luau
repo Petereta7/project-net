@@ -68,7 +68,9 @@ local AnimCheckpoint = require(ReplicatedStorage.Shared.AnimCheckpoint)
 local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local AnimStateBook = require(ReplicatedStorage.Shared.AnimStateBook)
 local AnimSource = require(ReplicatedStorage.Shared.AnimSource)
+local ArmReach = require(ReplicatedStorage.Shared.ArmReach)
 local Avatar = require(ReplicatedStorage.Shared.Avatar)
+local BallSim = require(ReplicatedStorage.Shared.BallSim)
 local BlockReveal = require(ReplicatedStorage.Shared.BlockReveal)
 local Config = require(ReplicatedStorage.Shared.Config)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
@@ -176,7 +178,14 @@ type CharState = {
 	lastBlockPressAt: number?, -- R-061: source:now() of the last BlockPress started on this character
 	lastSpikeAt: number?, -- R-062: source:now() of the last Spike / Feint one-shot started on this character
 	readyConn: RBXScriptConnection?, -- R-116: the live state's NetAvatarReady hook, disconnected when the state is dropped
+	reachW: number, -- T-161: the arm-reach weight last applied (ArmReach.stepWeight)
+	reachMode: ArmReach.Mode?, -- T-161: the contact the arms reach for
+	reachBall: Vector3?, -- T-161: where the ball meets the hands (predicted, then the touch point)
+	reachHit: ReachHit?, -- T-161: the contact one-shot that started (the post-contact release)
+	reachSolve: { [string]: { number } }, -- T-161: last frame's solved arm angles per side (the solve's warm start)
 }
+-- T-161: a contact one-shot started at `at` with the reach weight at `w0`; `pos` = the drawn ball on the first frame after.
+type ReachHit = { at: number, mode: ArmReach.Mode, w0: number, pos: Vector3? }
 
 local NONE: Layer = table.freeze({ pose = table.freeze({}) :: Pose, w = 0 })
 
@@ -392,6 +401,8 @@ local function newState(
 		flightPhase = PoseMath.breathPhaseOffset(character.Name .. "/flight"),
 		groundY = rootY,
 		takeoffY = rootY,
+		reachW = 0,
+		reachSolve = {},
 	}
 end
 
@@ -497,6 +508,11 @@ local function startOneShot(st: CharState, name: string, offset: number?)
 		st.lastBlockPressAt = shot.start -- R-061
 	elseif name == "Spike" or name == "Feint" then
 		st.lastSpikeAt = shot.start -- R-062
+	end
+	local reachMode = ArmReach.modeForShot(name)
+	if reachMode then
+		-- T-161: the touch: the arms hold the ball's point, then let go over Anim.Reach.Release (armReach)
+		st.reachHit = { at = shot.start, mode = reachMode, w0 = st.reachW, pos = nil }
 	end
 	if def.Additive then
 		st.additive = shot
@@ -935,7 +951,94 @@ local function idleBreath(
 	return { pose = PoseMath.addRaw(hold.pose, delta), w = hold.w, legW = hold.legW }
 end
 
-local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: number, ballPos: Vector3?)
+-- T-161 (shared/ArmReach): the hands meet the drawn ball. While a hold waits for a contact (SetReady / Stance / Block /
+-- SpikeCharge), the drawn ball's closest pass within Anim.Reach.PredictRadius of the shoulders over the next Anim.Reach.Lead
+-- s is the predicted contact; the reaching arm(s) blend toward it by ArmReach.preWeight. A contact one-shot (startOneShot)
+-- freezes the target at the drawn ball's point on the next frame and lets go over Anim.Reach.Release; a ball that passes
+-- untouched lets go at the same rate. Runs on the clamped pose; the solve stays inside §8. Off (pose untouched) at
+-- Anim.ArmReach 0. The ball's velocity is the drawn ball's frame difference; gravity the one ball's (BallSim.feelFor()).
+-- Not modelled (cosmetic, captures judge it): the block lean's rootPre and the sprint lean add.
+local REACH = ANIM.Reach
+local function armReach(
+	st: CharState,
+	pose: Pose,
+	holdBase: string,
+	now: number,
+	dt: number,
+	ballPos: Vector3?,
+	ballVel: Vector3?
+): Pose
+	if not (Tune.get("Anim.ArmReach") >= 0.5) then
+		st.reachW, st.reachHit = 0, nil
+		table.clear(st.reachSolve)
+		return pose
+	end
+	local lead, release = Tune.get("Anim.Reach.Lead"), Tune.get("Anim.Reach.Release")
+	local rig = ArmReach.T062
+	local torso: CFrame? = nil
+	local function torsoCF(): CFrame
+		local t = torso or ArmReach.torsoFrame(st.source:rootCFrame(), pose, rig)
+		torso = t
+		return t
+	end
+	local want = 0
+	local hit = st.reachHit
+	if hit then
+		if hit.pos == nil then
+			hit.pos = ballPos or st.reachBall
+		end
+		local since = now - hit.at
+		if since >= release or hit.pos == nil then
+			st.reachHit, hit = nil, nil
+		else
+			want = ArmReach.postWeight(hit.w0, since, release)
+			st.reachMode, st.reachBall = hit.mode, hit.pos
+		end
+	end
+	if not hit then
+		local mode = ArmReach.modeForHold(holdBase)
+		if mode and ballPos and ballVel then
+			local t = torsoCF()
+			local center = (ArmReach.shoulderPos("Left", t, rig) + ArmReach.shoulderPos("Right", t, rig)) / 2
+			local tau, at = ArmReach.predict(
+				ballPos,
+				ballVel,
+				(BallSim.feelFor(nil)),
+				center,
+				REACH.PredictRadius,
+				lead,
+				REACH.PredictSteps
+			)
+			if tau and at then
+				want = ArmReach.preWeight(tau, lead)
+				st.reachMode, st.reachBall = mode, at
+			end
+		end
+	end
+	st.reachW = if hit then want else ArmReach.stepWeight(st.reachW, want, dt, release)
+	local w, mode, ball = st.reachW, st.reachMode, st.reachBall
+	if w <= 1e-3 or mode == nil or ball == nil then
+		table.clear(st.reachSolve)
+		return pose
+	end
+	local t = torsoCF()
+	local targets = ArmReach.targets(mode, ball, t, (REACH.Offsets :: any)[mode])
+	for _, side in ArmReach.Arms[mode] do
+		local a, b, y, e = ArmReach.solve(side, t, pose, targets[side], rig, REACH.Soft, st.reachSolve[side])
+		st.reachSolve[side] = { a, b, y, e }
+		pose = ArmReach.apply(pose, side, a, b, y, e, w)
+	end
+	return pose
+end
+
+local function stepCharacter(
+	st: CharState,
+	isLocal: boolean,
+	now: number,
+	dt: number,
+	ballPos: Vector3?,
+	ballVel: Vector3?
+)
 	local airborne = st.source:airborne()
 	local velocity = st.source:velocity()
 	if not airborne then
@@ -1195,6 +1298,7 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 		)
 	end
 	pose = PoseMath.clampPose(pose, cocking, kickHip)
+	pose = armReach(st, pose, holdBase, now, dt, ballPos, ballVel) -- T-161 (off at Anim.ArmReach 0)
 
 	-- §11 rule 5: head on the ball.
 	local neck: PoseMath.JointPose = pose.Neck or EMPTY
@@ -1375,6 +1479,7 @@ end
 
 -- AnimSource:live-begin (the live world: which rigs exist, the local player's own hooks)
 local lastAnimNow: number? = nil -- R-138: localNow of the last animated frame
+local lastBallPos: Vector3? = nil -- T-161: the drawn ball on the last animated frame
 
 local function step(frameDt: number)
 	-- R-138: one time base. After a freeze, isFrozen() is false at the server's untilT while localNow() stays stopped
@@ -1389,6 +1494,9 @@ local function step(frameDt: number)
 	end
 	lastAnimNow = now
 	local ballPos = BallRenderer:GetBallPosition()
+	-- T-161: the drawn ball's velocity (frame difference on the animation clock) for the arm-reach prediction
+	local ballVel: Vector3? = if ballPos and lastBallPos and dt > 0 then (ballPos - lastBallPos) / dt else nil
+	lastBallPos = ballPos
 	-- R-116: AnimStateBook keeps a character's one state while the character exists, dead or alive (a dead player's
 	-- state is kept, not stepped, until Player.Character moves to the respawned model); gone states are dropped once.
 	local present: { Model } = {}
@@ -1421,7 +1529,7 @@ local function step(frameDt: number)
 	end
 	local live = AnimStateBook.sweep(states, present, makeState, animated, dropState)
 	for _, character in live do
-		stepCharacter(states[character], character == localCharacter, now, dt, ballPos)
+		stepCharacter(states[character], character == localCharacter, now, dt, ballPos, ballVel)
 	end
 end
 
@@ -1515,6 +1623,11 @@ local CHECKPOINT_FIELDS = {
 	"takeoffY",
 	"lastBlockPressAt",
 	"lastSpikeAt",
+	"reachW",
+	"reachMode",
+	"reachBall",
+	"reachHit",
+	"reachSolve",
 }
 -- AnimCheckpoint:fields-end
 
@@ -1621,9 +1734,11 @@ local function replayFrame(r: Replay, k: number)
 		return
 	end
 	local ball = r.ballAt(k)
+	local before = if prev then r.ballAt(k - 1) else nil
+	local ballVel = if ball and before then (ball - before) / dt else nil -- T-161
 	for i, rig in r.rigs do
 		if track:sample(i, k) then
-			stepCharacter(rig.st, false, f.gameT, dt, ball)
+			stepCharacter(rig.st, false, f.gameT, dt, ball, ballVel)
 		end
 	end
 end

@@ -1,0 +1,444 @@
+--!strict
+-- T-161 (research ANIMATION_AND_FEEL idea 1, §7): the hands meet the drawn ball. For the last Anim.Reach.Lead s before a
+-- predicted contact the arm(s) blend toward the drawn ball (eased weight, reach clamped a little short of a straight arm),
+-- then let go over Anim.Reach.Release s after the touch. Our own arm IK in Luau, not IKControl: BodyAnimator writes every
+-- joint's Transform at full weight in PreSimulation, which IKControl would not layer over (research §8).
+-- Cosmetic, client pose only: no hitbox, touch or sim value reads it (sim hash unchanged). Behind Anim.ArmReach (0 = off).
+--
+-- Pure: poses in, poses out (PoseMath angles, degrees). The rig is the T-062 normalized R15 (every player and bot spawns
+-- on it); tests/ArmReach.spec checks these attachments against tests/RigFK's T062 dump.
+--
+-- The solve: shoulder pitch / roll / yaw (twist) and elbow pitch (the wrist is kept) that put the hand part's
+-- centre on the target, by Levenberg-Marquardt from the pose's own angles, every step inside the §8 ranges
+-- (PoseMath.Limits), like PoseMath.legIK. A target past Soft x the straight-arm length (or past the pose's own hand, when
+-- the sheet arm is already straighter) is pulled in to it first, so the IK never locks an elbow the sheet didn't, and the
+-- elbow never bends backwards (§8 elbow 0..150); a target the arm can't reach ends on the nearest point it can (the
+-- research's "clamp the reach and let it visibly miss").
+
+local PoseMath = require("./PoseMath")
+
+local ArmReach = {}
+
+type Pose = PoseMath.Pose
+type JointPose = PoseMath.JointPose
+type Range = { min: number, max: number }
+
+export type Side = string -- "Left" | "Right"
+export type Mode = string -- "Set" | "Receive" | "Spike" | "Block"
+-- Attachments (joint -> parent-side a0, child-side a1) of the chain HumanoidRootPart -> UpperTorso -> arm -> hand.
+export type ArmRig = {
+	root: { a0: Vector3, a1: Vector3 },
+	waist: { a0: Vector3, a1: Vector3 },
+	shoulder: { [string]: { a0: Vector3, a1: Vector3 } },
+	elbow: { [string]: { a0: Vector3, a1: Vector3 } },
+	wrist: { [string]: { a0: Vector3, a1: Vector3 } },
+}
+-- Per-mode hand placement around the ball (studs; Config.Anim.Reach.Offsets): Side = out along the torso's right,
+-- Down = below the ball centre, Back = toward the body (against the torso's facing).
+export type Offsets = { Side: number, Down: number, Back: number }
+
+local V = Vector3.new
+local function att(a0: Vector3, a1: Vector3)
+	return table.freeze({ a0 = a0, a1 = a1 })
+end
+-- T-062 rig (tests/RigFK T062_JOINTS, dumped from a Play session 2026-11-25).
+ArmReach.T062 = table.freeze({
+	root = att(V(0, -1, 0), V(0, -0.2, 0)),
+	waist = att(V(0, 0.2, 0), V(0, -0.8, 0)),
+	shoulder = table.freeze({
+		Right = att(V(1, 0.563, 0), V(-0.5, 0.3943, 0)),
+		Left = att(V(-1, 0.563, 0), V(0.5, 0.3943, 0)),
+	}),
+	elbow = table.freeze({
+		Right = att(V(0, -0.3342, 0), V(0, 0.2586, 0)),
+		Left = att(V(0, -0.3341, 0), V(0, 0.2587, 0)),
+	}),
+	wrist = table.freeze({
+		Right = att(V(0, -0.5009, 0), V(0, 0.125, 0)),
+		Left = att(V(0, -0.5009, 0), V(0, 0.125, 0)),
+	}),
+}) :: ArmRig
+
+local SHOULDER = { Left = "LeftShoulder", Right = "RightShoulder" }
+local ELBOW = { Left = "LeftElbow", Right = "RightElbow" }
+local WRIST = { Left = "LeftWrist", Right = "RightWrist" }
+local EMPTY: JointPose = table.freeze({}) :: any
+local BOTH: { Side } = table.freeze({ "Left", "Right" }) :: any
+local RIGHT_ONLY: { Side } = table.freeze({ "Right" }) :: any
+local lastIterations = 0 -- test readout (_iterationsForTests): the steps the last solve took
+
+-- Which arms reach in each mode (the spike's hitting hand is the right one: Poses.SpikeCocked).
+ArmReach.Arms =
+	table.freeze({ Set = BOTH, Receive = BOTH, Block = BOTH, Spike = RIGHT_ONLY }) :: { [Mode]: { Side } }
+
+-- The hold that is waiting for a contact -> the contact it waits for (pre-contact reach only runs on these).
+local HOLD_MODE: { [string]: Mode } =
+	{ SetReady = "Set", Stance = "Receive", Block = "Block", SpikeCharge = "Spike" }
+-- A contact one-shot -> its mode (the post-contact release).
+local SHOT_MODE: { [string]: Mode } = {
+	Set = "Set",
+	BackSet = "Set",
+	Receive = "Receive",
+	Spike = "Spike",
+	Feint = "Spike",
+	BlockPress = "Block",
+}
+
+function ArmReach.modeForHold(hold: string): Mode?
+	return HOLD_MODE[hold]
+end
+
+function ArmReach.modeForShot(shot: string): Mode?
+	return SHOT_MODE[shot]
+end
+
+-- The UpperTorso's world CFrame for `pose` on a root at `rootCF` (Root, then Waist).
+function ArmReach.torsoFrame(rootCF: CFrame, pose: Pose, rig: ArmRig): CFrame
+	local lower = rootCF
+		* CFrame.new(rig.root.a0)
+		* PoseMath.toCFrame("Root", pose.Root or EMPTY)
+		* CFrame.new(-rig.root.a1)
+	return lower
+		* CFrame.new(rig.waist.a0)
+		* PoseMath.toCFrame("Waist", pose.Waist or EMPTY)
+		* CFrame.new(-rig.waist.a1)
+end
+
+-- The shoulder joint's world position.
+function ArmReach.shoulderPos(side: Side, torsoCF: CFrame, rig: ArmRig): Vector3
+	return torsoCF * rig.shoulder[side].a0
+end
+
+local function handOf(
+	side: Side,
+	torsoCF: CFrame,
+	shoulder: JointPose,
+	elbow: JointPose,
+	wrist: JointPose,
+	rig: ArmRig
+): Vector3
+	local s, e, w = rig.shoulder[side], rig.elbow[side], rig.wrist[side]
+	local upper = torsoCF * CFrame.new(s.a0) * PoseMath.toCFrame(SHOULDER[side], shoulder) * CFrame.new(-s.a1)
+	local lower = upper * CFrame.new(e.a0) * PoseMath.toCFrame(ELBOW[side], elbow) * CFrame.new(-e.a1)
+	local hand = lower * CFrame.new(w.a0) * PoseMath.toCFrame(WRIST[side], wrist) * CFrame.new(-w.a1)
+	return hand.Position
+end
+
+-- The hand part's centre (world) for the pose's arm on `side`.
+function ArmReach.handPos(side: Side, torsoCF: CFrame, pose: Pose, rig: ArmRig): Vector3
+	return handOf(
+		side,
+		torsoCF,
+		pose[SHOULDER[side]] or EMPTY,
+		pose[ELBOW[side]] or EMPTY,
+		pose[WRIST[side]] or EMPTY,
+		rig
+	)
+end
+
+-- Shoulder joint -> hand centre with the elbow straight (the arm's full reach), the wrist straight or as `wrist` has it
+-- (a bent wrist shortens the reach).
+function ArmReach.armLength(side: Side, rig: ArmRig, wrist: JointPose?): number
+	local s = rig.shoulder[side]
+	return (handOf(side, CFrame.identity, EMPTY, EMPTY, wrist or EMPTY, rig) - s.a0).Magnitude
+end
+
+local function range(name: string, axis: string): Range
+	return ((PoseMath.Limits :: any)[name] :: any)[axis] :: Range
+end
+
+-- Solves (A x = b) for the variables marked free (A symmetric n x n, Gaussian elimination with partial pivoting);
+-- fixed variables get 0. Returns nil when singular.
+local function solveFree(A: { { number } }, b: { number }, free: { boolean }): { number }?
+	local idx: { number } = {}
+	for i = 1, #b do
+		if free[i] then
+			table.insert(idx, i)
+		end
+	end
+	local m = #idx
+	local M: { { number } } = {}
+	for r = 1, m do
+		local row = {}
+		for c = 1, m do
+			row[c] = A[idx[r]][idx[c]]
+		end
+		row[m + 1] = b[idx[r]]
+		M[r] = row
+	end
+	for c = 1, m do
+		local piv = c
+		for r = c + 1, m do
+			if math.abs(M[r][c]) > math.abs(M[piv][c]) then
+				piv = r
+			end
+		end
+		if math.abs(M[piv][c]) < 1e-14 then
+			return nil
+		end
+		M[c], M[piv] = M[piv], M[c]
+		for r = c + 1, m do
+			local f = M[r][c] / M[c][c]
+			for k = c, m + 1 do
+				M[r][k] -= f * M[c][k]
+			end
+		end
+	end
+	local x: { number } = table.create(#b, 0)
+	for r = m, 1, -1 do
+		local acc = M[r][m + 1]
+		for k = r + 1, m do
+			acc -= M[r][k] * x[idx[k]]
+		end
+		x[idx[r]] = acc / M[r][r]
+	end
+	return x
+end
+
+-- Solves the arm on `side` toward `target` (world). Returns shoulder pitch, roll, yaw and elbow pitch (degrees, inside
+-- §8; a pose whose shoulder yaw is already past §8 - the spike's cocking exception - keeps that much room) and the
+-- target actually aimed at (after the Soft clamp). `soft` = the share of the straight-elbow reach (with the pose's own
+-- wrist) the hand may reach (< 1), or as far as the pose's own hand already is if that is farther.
+-- The shoulder yaw is the arm's twist: it swings a bent elbow's forearm (the elbow-swivel of a two-bone solve), which an
+-- arm raised to the pitch limit needs to bring the hand in over the head. Levenberg-Marquardt with an active set: a
+-- variable on a limit whose step pushes past it is held there and the others are re-solved without it.
+-- `start` (optional) = the angles to start from (pitch, roll, yaw, elbow; BodyAnimator passes last frame's solve, so a
+-- tracked ball converges in a few steps); default the pose's own.
+function ArmReach.solve(
+	side: Side,
+	torsoCF: CFrame,
+	pose: Pose,
+	target: Vector3,
+	rig: ArmRig,
+	soft: number,
+	start: { number }?
+): (number, number, number, number, Vector3)
+	local sName, eName = SHOULDER[side], ELBOW[side]
+	local shoulder: JointPose = pose[sName] or EMPTY
+	local wrist: JointPose = pose[WRIST[side]] or EMPTY
+	local origin = ArmReach.shoulderPos(side, torsoCF, rig)
+	-- never closer in than the sheet pose already reaches (the Receive platform's arms are straight by design)
+	local sheetReach = (handOf(side, torsoCF, shoulder, pose[eName] or EMPTY, wrist, rig) - origin).Magnitude
+	local maxReach = math.max(ArmReach.armLength(side, rig, wrist) * soft, sheetReach)
+	local toTarget = target - origin
+	if toTarget.Magnitude > maxReach then
+		target = origin + toTarget.Unit * maxReach
+	end
+	local yawNow = shoulder.yaw or 0
+	local pR, rR, yR, eR =
+		range(sName, "pitch"), range(sName, "roll"), range(sName, "yaw"), range(eName, "pitch")
+	local lo = { pR.min, rR.min, math.min(yR.min, yawNow), eR.min }
+	local hi = { pR.max, rR.max, math.max(yR.max, yawNow), eR.max }
+	local shoulderOffset = shoulder.offset
+	-- a straight elbow is a singular start (bending it either way changes the reach the same): start a little bent
+	local x = if start
+		then { start[1], start[2], start[3], math.max(start[4], 10) }
+		else {
+			shoulder.pitch or 0,
+			shoulder.roll or 0,
+			yawNow,
+			math.max((pose[eName] or EMPTY).pitch or 0, 10),
+		}
+	for i = 1, 4 do
+		x[i] = math.clamp(x[i], lo[i], hi[i])
+	end
+	local function hand(v: { number }): Vector3
+		return handOf(
+			side,
+			torsoCF,
+			{ pitch = v[1], roll = v[2], yaw = v[3], offset = shoulderOffset },
+			{ pitch = v[4] },
+			wrist,
+			rig
+		)
+	end
+	local h = 0.25 -- degrees, finite-difference step
+	-- Levenberg-Marquardt: J is ~0.03 stud per degree (J^T J ~ 1e-3); the damping shrinks after a step that brings the
+	-- hand closer and grows (the step retried) after one that doesn't, so the error never rises and the redundant 4th
+	-- direction never wanders.
+	local lambda = 1e-6
+	local p = hand(x)
+	local err = (target - p).Magnitude
+	lastIterations = 0
+	for _ = 1, 40 do
+		if err < 1e-3 then -- a thousandth of a stud
+			break
+		end
+		local r = target - p
+		local J: { Vector3 } = {}
+		for i = 1, 4 do
+			local v: { number }, w: { number } = table.clone(x), table.clone(x)
+			v[i] += h
+			w[i] -= h
+			J[i] = (hand(v) - hand(w)) / (2 * h) -- central difference
+		end
+		local JJ: { { number } } = {}
+		local b: { number } = {}
+		for i = 1, 4 do
+			JJ[i] = {}
+			for k = 1, 4 do
+				JJ[i][k] = J[i]:Dot(J[k])
+			end
+			b[i] = J[i]:Dot(r)
+		end
+		lastIterations += 1
+		local improved = false
+		for _ = 1, 8 do
+			local A: { { number } } = {}
+			for i = 1, 4 do
+				A[i] = table.clone(JJ[i])
+				A[i][i] += lambda
+			end
+			local free = { true, true, true, true }
+			local dx: { number }? = nil
+			for _ = 1, 4 do
+				dx = solveFree(A, b, free)
+				if dx == nil then
+					break
+				end
+				local changed = false
+				for i = 1, 4 do
+					if free[i] and ((x[i] <= lo[i] and dx[i] < 0) or (x[i] >= hi[i] and dx[i] > 0)) then
+						free[i] = false
+						changed = true
+					end
+				end
+				if not changed then
+					break
+				end
+			end
+			if dx then
+				local xn = table.create(4, 0)
+				for i = 1, 4 do
+					xn[i] = math.clamp(x[i] + math.clamp(dx[i], -30, 30), lo[i], hi[i])
+				end
+				local pn = hand(xn)
+				local en = (target - pn).Magnitude
+				if en < err then
+					improved = err - en > 1e-5 -- a step that gains less has converged (on a limit or the reach)
+					x, p, err = xn, pn, en
+					lambda = math.max(lambda / 3, 1e-9)
+					break
+				end
+			end
+			lambda *= 4
+		end
+		if not improved then
+			break -- a limit (or the reach) holds the hand where it is
+		end
+	end
+	return x[1], x[2], x[3], x[4], target
+end
+
+-- Where each reaching hand goes for `mode` around the ball at `ball` (world), on a torso at `torsoCF`.
+function ArmReach.targets(mode: Mode, ball: Vector3, torsoCF: CFrame, offsets: Offsets): { [Side]: Vector3 }
+	local right = torsoCF.RightVector
+	local back = -torsoCF.LookVector
+	local base = ball + back * offsets.Back - Vector3.yAxis * offsets.Down
+	local out: { [Side]: Vector3 } = {}
+	for _, side in ArmReach.Arms[mode] do
+		local sign = if side == "Right" then 1 else -1
+		out[side] = base + right * (offsets.Side * sign)
+	end
+	return out
+end
+
+local function smoothstep(x: number): number
+	x = math.clamp(x, 0, 1)
+	return x * x * (3 - 2 * x)
+end
+ArmReach.smoothstep = smoothstep
+
+-- The predicted contact: the ball at `ball` moving at `vel` (studs/s) under `gravity` (studs/s^2, down) passes closest to
+-- `center` at tau s from now. Sampled at `steps` points over [0, lead]. Returns tau and the ball there, or nil when the
+-- ball is moving away (closest now and farther on the next sample) or never comes within `radius`.
+function ArmReach.predict(
+	ball: Vector3,
+	vel: Vector3,
+	gravity: number,
+	center: Vector3,
+	radius: number,
+	lead: number,
+	steps: number
+): (number?, Vector3?)
+	local bestT, bestP, bestD = 0, ball, (ball - center).Magnitude
+	local n = math.max(1, math.floor(steps))
+	local nextD = bestD
+	for i = 1, n do
+		local t = lead * i / n
+		local p = ball + vel * t - Vector3.yAxis * (0.5 * gravity * t * t)
+		local d = (p - center).Magnitude
+		if i == 1 then
+			nextD = d
+		end
+		if d < bestD then
+			bestT, bestP, bestD = t, p, d
+		end
+	end
+	if bestT == 0 and nextD >= bestD then
+		return nil, nil -- receding (or still): no contact ahead
+	end
+	if bestD > radius then
+		return nil, nil
+	end
+	return bestT, bestP
+end
+
+-- Pre-contact weight: 0 at `lead` s before the predicted contact, 1 at it (smoothstep).
+function ArmReach.preWeight(tau: number?, lead: number): number
+	if tau == nil or lead <= 0 then
+		return 0
+	end
+	return smoothstep(1 - tau / lead)
+end
+
+-- Post-contact weight: from `w0` (the weight at the touch) to 0 over `release` s (smoothstep).
+function ArmReach.postWeight(w0: number, since: number, release: number): number
+	if release <= 0 then
+		return 0
+	end
+	return w0 * (1 - smoothstep(since / release))
+end
+
+-- The applied weight never drops faster than 1 / release per second (a ball that passes without a touch lets go
+-- smoothly); it rises as the target asks (the pre-contact schedule is already eased).
+function ArmReach.stepWeight(prev: number, target: number, dt: number, release: number): number
+	if target >= prev then
+		return math.clamp(target, 0, 1)
+	end
+	local fall = if release > 0 then dt / release else 1
+	return math.clamp(math.max(target, prev - fall), 0, 1)
+end
+
+-- `pose` with the arm on `side` blended toward the solved angles by `w` (a new table; the other joints are shared).
+-- The offsets, the elbow's other axes and the wrist stay as the pose has them.
+function ArmReach.apply(
+	pose: Pose,
+	side: Side,
+	pitch: number,
+	roll: number,
+	yaw: number,
+	elbow: number,
+	w: number
+): Pose
+	local out = table.clone(pose)
+	local sName, eName = SHOULDER[side], ELBOW[side]
+	local s: JointPose = pose[sName] or EMPTY
+	local e: JointPose = pose[eName] or EMPTY
+	local sp, sr, sy, ep = s.pitch or 0, s.roll or 0, s.yaw or 0, e.pitch or 0
+	out[sName] = {
+		pitch = sp + (pitch - sp) * w,
+		roll = sr + (roll - sr) * w,
+		yaw = sy + (yaw - sy) * w,
+		offset = s.offset,
+	}
+	out[eName] = { pitch = ep + (elbow - ep) * w, roll = e.roll, yaw = e.yaw, offset = e.offset }
+	return out
+end
+
+-- Test readout: the Levenberg-Marquardt steps the last ArmReach.solve took.
+function ArmReach._iterationsForTests(): number
+	return lastIterations
+end
+
+return table.freeze(ArmReach)
