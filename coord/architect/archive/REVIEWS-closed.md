@@ -3737,3 +3737,24 @@
     human as a feel call (his slider).
 - **Order for B:** R-184 → A-151 (the commit block; its timing work overlaps 2) → A-150 step 3.
 
+### R-187 — minor (lane **B**; bot files; from A-153(b) @ 08f6717; gates any `Bot.TakeoffJumpRead` flip) — at flag 1 an airborne opponent who visibly can't reach the ball keeps the early flat-pass time, so `attackTakeoff` can pick it over the real hitter — ✅ FIXED @ 0636dd0 (A; flag 0 IDENTICAL, CI green) — CLOSED (1:22 PM PST Dec 3)
+- **Where:** `src/shared/BotBrain.luau` `predictContact` (the new reach scan, ~5340–5372) and `attackTakeoff` (~5380–5396, "`if t and t < bestT`").
+- **Problem:** at flag 1 a hitter whose seen jump meets the ball gets the *later* reach time (typically +0.1 s, your live table), while a
+  jumper whose seen jump never meets it (apex outside the hit sphere: a decoy, a mistimed early jump, a back-row body under the path) falls
+  through to the **flat pass**, which is the *early* time. `attackTakeoff` keeps the smallest `t`, so flag 1 makes the wrong body win the pick
+  more often than flag 0 does. Every caller then reads the wrong hitter: `blockReread`, `takeoffRead` (block window + spike speed from
+  `tc − takeoffAt`) and the defence plan (~5985). This is a plausible part of Q-116's dig −6.9 that the straight-spike finding doesn't explain.
+- **Second gap, same scan:** `gap <= APEX_REACH` also accepts a ball far **below** the hand (gap ≪ 0: the hitter jumped over the path). That
+  hand can't meet the ball either, but it is read as reached at the first in-column step.
+- **Fix (flag 1 only; flag 0 `--same` IDENTICAL):**
+  1. A reach is `−sphere ≤ gap ≤ APEX_REACH` on the way up, or the apex step with `gap ≤ sphere` (as now). A ball more than `sphere` under
+     the hand is not a reach (keep scanning: the falling hand may still meet it before the apex rule ends the scan).
+  2. `predictContact` returns a third value `reached: boolean` (true only when a reach time was found with `vy` given). Existing callers that
+     take two values are unchanged.
+  3. `attackTakeoff` at flag 1 ranks `reached` candidates before flat-only ones, then by `t`. A body with `vy` given and no reach stays a
+     candidate only when nobody reaches (so a single mistimed human still gets read, as today).
+- **Rows (TakeoffContact.spec):** (a) two airborne opponents: a decoy whose apex is 2 studs outside the sphere crosses the column 0.12 s before
+  the real hitter, who reaches. Flag 1 → `attackTakeoff` = the real hitter. Flag 0 → the decoy, pinned as today's behaviour. (b) the ball 3
+  studs under the hand at the first in-column step → `reached` false, the flat pass. (c) mutation `_rankReachedForTests = false` → row (a)
+  picks the decoy. Plus one count in the Q-116 cause table: picks whose hitter differs flag 1 vs flag 0 (seeds 8500–8519).
+
