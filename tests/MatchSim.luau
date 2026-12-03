@@ -2132,6 +2132,8 @@ function view(sim: Sim): { BotBrain.BotView }
 				position = BotTeam.courtPosition(b.slot, sim.serverIdx[b.team], sim.opts.teamSize),
 				human = b.human, -- R-117: nil for every bot
 				zoneUntil = Zone.activeUntilAt(b.zone, sim.game), -- R-148 (as NetZoneUntil)
+				-- A-153(b): the visible vertical speed on the jump arc (BotService's view: the same)
+				vy = if b.air then BotBrain.vyAfter(b.air.vy0, sim.game - b.air.t0) else nil,
 			})
 		)
 	end

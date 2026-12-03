@@ -503,7 +503,7 @@ local function humanViewOf(e: HumanEntry): BotBrain.BotView?
 		return nil
 	end
 	local g = now()
-	local p = humanReadout(h, root, g)
+	local p, vel = humanReadout(h, root, g)
 	local airborne = playerAirborne(root, p.Y)
 	local diveAt = PlayerStateService:GetDive(h)
 	local diving = diveAt ~= nil and DiveMath.busy(g, diveAt)
@@ -522,6 +522,7 @@ local function humanViewOf(e: HumanEntry): BotBrain.BotView?
 		slot = e.slot,
 		position = BotTeam.courtPosition(e.slot, serverIdx[humanTeam], n),
 		human = true, -- R-074: a backup is always worth it behind a human; a human is never a backup
+		vy = if airborne then vel.Y else nil, -- A-153(b): the root report's vertical speed (BotBrain.predictContact)
 	}
 end
 
@@ -583,6 +584,8 @@ local function view(): { BotBrain.BotView }
 				slot = b.slot,
 				position = BotTeam.courtPosition(b.slot, serverIdx[b.team], teamSize),
 				zoneUntil = zoneUntilOf(b.rig), -- R-148: the set is planned at the power it is built at
+				-- A-153(b): the visible vertical speed on the jump arc (MatchSim's view: the same)
+				vy = if b.air then BotBrain.vyAfter(b.air.vy0, now() - b.air.t0) else nil,
 			})
 		)
 	end

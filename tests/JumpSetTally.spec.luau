@@ -202,7 +202,7 @@ return function(test)
 			local w = planWorld(team)
 			worlds += 1
 			-- what BotService's view() reads for each body: PlayerStateService's stamina value, the NetZoneUntil
-			-- attribute (PlayerStateService writes activeUntil while active, else 0), the body's air / dive / charge
+			-- attribute (PlayerStateService writes activeUntil while active, else 0), the body's air / dive / charge / arc vy
 			local live: { BotBrain.BotView } = {}
 			for _, b in sim.bots do
 				local attr = if Zone.isActive(b.zone, sim.game) then b.zone.activeUntil or 0 else 0
@@ -222,6 +222,8 @@ return function(test)
 						slot = b.slot,
 						position = BotTeam.courtPosition(b.slot, sim.serverIdx[b.team], sim.opts.teamSize),
 						zoneUntil = attr,
+						-- A-153(b): BotService's vy (the arc's vertical speed at the game clock)
+						vy = if b.air then BotBrain.vyAfter(b.air.vy0, sim.game - b.air.t0) else nil,
 					}) :: any
 				)
 			end

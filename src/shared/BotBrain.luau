@@ -63,6 +63,9 @@ function BotBrain.diveY(): number
 	return DiveMath.diveRootY(BotBrain.STANDING_Y, BotBrain.RIG_HIP)
 end
 BotBrain.RUNUP = 0.3 -- s of straight sprint before a running take-off
+-- studs: an attack meets the ball at its jump's apex when the ball is within this of the apex hand (contactTau);
+-- A-153(b): the take-off read's reach band above the seen hand (predictContact)
+BotBrain.APEX_REACH = 1.2
 BotBrain.STANCE_LEAD = 0.45 -- s before the receive contact the bot drops into the bump stance
 BotBrain.BACKUP_STANCE = 0.15 -- T-090: s before its contact the backup helper drops into the stance
 
@@ -109,6 +112,11 @@ end
 
 function BotBrain.rise(vy0: number, tau: number): number
 	return JumpMath.riseAfter(vy0, tau, BotBrain.G, BotBrain.window(), BotBrain.cut())
+end
+
+-- A-153(b): the vertical speed of a root `tau` s after a take-off at `vy0` (the phases of rise).
+function BotBrain.vyAfter(vy0: number, tau: number): number
+	return JumpMath.vyAfter(vy0, tau, BotBrain.G, BotBrain.window(), BotBrain.cut())
 end
 
 function BotBrain.airTime(vy0: number): number
@@ -326,6 +334,7 @@ export type BotView = {
 	position: number?, -- T-083: court position 1..6 (rotation); nil = the slot
 	human: boolean?, -- R-074: a human's view (BotService humanViewOf): its task is never applied
 	zoneUntil: number?, -- R-148: the replicated Zone end (NetZoneUntil, game time); nil / 0 = no Zone
+	vy: number?, -- A-153(b): the root's vertical speed (studs/s) while airborne (visible); nil = not given
 }
 
 export type Rally = {
@@ -550,7 +559,7 @@ local function contactTau(
 	c: number,
 	minTau: number
 ): number?
-	if math.abs(apexRise - need) <= 1.2 then
+	if math.abs(apexRise - need) <= BotBrain.APEX_REACH then
 		return ta
 	end
 	local early = minTau - 1e-6
@@ -5306,7 +5315,16 @@ function BotBrain.commitDelay(d: number): number
 end
 
 -- The predicted contact of an airborne hitter on the live set: the first time the set's path is closest (flat) to the
--- hitter's hand column (root + facing x Spike.HandForward), within Spike.HitboxRadius + 1. Returns (time, point) or nil.
+-- hitter's hand column (root + facing x Spike.HandForward + right x Spike.HandSide), within Spike.HitboxRadius (+ the
+-- touch growth) + 1. A-153(b) (Bot.TakeoffJumpRead 1): with the hitter's visible vertical speed (hitter.vy), never before its hand can be at
+-- the ball. The hand rides the observed jump (root Y + rise(vy, t - now) + Spike.HandUp). Inside the column, the reach
+-- time is the first time on the way up that the ball is at most APEX_REACH above the hand (planAttack's rule:
+-- contactTau), else the jump's apex if the ball is within the hit sphere there. The contact is the later of the flat
+-- pass and the reach time. So a long-hang running hitter whose set crosses its column while it is still rising is read
+-- where its hand comes up to the ball, not at the flat pass. No reach time (or hitter.vy nil, or the flag 0) = the flat pass.
+-- Returns (time, point) or nil.
+BotBrain._flatContactForTests = false -- A-153(b) mutation: ignore the seen jump (the flat pass only)
+
 function BotBrain.predictContact(
 	traj: Trajectory.Trajectory,
 	hitter: BotView,
@@ -5317,20 +5335,41 @@ function BotBrain.predictContact(
 	local hand = flat(hitter.pos)
 		+ facing * Tune.get("Spike.HandForward")
 		+ facing:Cross(Vector3.yAxis) * Tune.get("Spike.HandSide")
+	-- T-141 / A-140: the hand column grows with the spike sphere's reach (TouchMath.touchGrowth)
+	local limit = Tune.get("Spike.HitboxRadius") + TouchMath.touchGrowth() + 1
+	local vy = if BotBrain._flatContactForTests or Tune.get("Bot.TakeoffJumpRead") < 0.5
+		then nil
+		else hitter.vy
+	local handY = hitter.pos.Y + Tune.get("Spike.HandUp")
+	local sphere = Tune.get("Spike.HitboxRadius") + TouchMath.touchGrowth()
+	-- the jump's apex, to the nearest step of the scan
+	local apexAt = if vy ~= nil then now + BotBrain.apexTime(math.max(vy, 0)) - 1 / 120 else math.huge
 	local bestT: number?, bestD = nil, math.huge
+	local reachT: number? = nil
 	local t = now
 	while t <= untilT do
-		local d = flatDist(Trajectory.positionAt(traj, t), hand)
+		local p = Trajectory.positionAt(traj, t)
+		local d = flatDist(p, hand)
 		if d < bestD then
 			bestT, bestD = t, d
 		end
+		if vy ~= nil and reachT == nil and d <= limit then
+			local gap = p.Y - (handY + BotBrain.rise(vy, t - now))
+			if gap <= BotBrain.APEX_REACH then
+				reachT = t
+			elseif t >= apexAt then
+				-- the apex: met there if the ball is within the hit sphere, else no reach time
+				reachT = if gap <= sphere then t else nil
+				vy = nil
+			end
+		end
 		t += 1 / 60
 	end
-	-- T-141 / A-140: the hand column grows with the spike sphere's reach (TouchMath.touchGrowth)
-	if not bestT or bestD > Tune.get("Spike.HitboxRadius") + TouchMath.touchGrowth() + 1 then
+	if not bestT or bestD > limit then
 		return nil, nil
 	end
-	return bestT, Trajectory.positionAt(traj, bestT)
+	local tc = if reachT and reachT > bestT then reachT else bestT
+	return tc, Trajectory.positionAt(traj, tc)
 end
 
 -- The opponent of `team` taking off to attack the live set (visible: it is in the air under the set's path), or nil.

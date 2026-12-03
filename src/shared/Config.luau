@@ -720,6 +720,7 @@ local Config = {
 		-- a quick (the read's contact <= halfway between the Quick and Medium flights, or A-151's visible threat) and only
 		-- for a bot with no other option worth MinBlockValue (a no-block becomes a block; a block is never stretched).
 		ChargedPeak = 1, -- R-184 / A-155 TUNE (0 / 1); narrowed 1 vs 6e8d3d97: dig -0.6 [-1.3, 0.1], side-out / kill same (the unnarrowed rule cost dig -1.3, Q-110)
+		TakeoffJumpRead = 0, -- A-153(b) TUNE (0 / 1): the take-off read meets the hitter on its seen jump (BotBrain.predictContact); 1 vs 177f502c: side-out +6.6, dig -6.9 (Q-116)
 		QuickCommitLead = 0.15, -- A-151 TUNE, s: the quick's contact must come at least this much before the set read's
 		QuickCharging = 0, -- A-151 TUNE (0 / 1): 1 = only an opponent visibly charging a jump at the set is a quick threat; 0 = any front-row opponent
 		QuickNetDist = 9, -- A-151 TUNE, studs: the quick's hitting root at most this far from the net

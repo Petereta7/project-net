@@ -2545,3 +2545,41 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Next (B):** A-153(b) (`predictContact` from the hitter's observed jump) → OldBall pins → the recovery report. Q-111 (C: gate
   QuickCommit on visible quick intent) also applies to gate (a) here. If the Architect wants dig's −0.6 closer to 0, the next
   narrowing is a stricter visible quick than A-151's threat (it fires on most default sets).
+
+### A-153(b) — the take-off read on the hitter's seen jump, behind `Bot.TakeoffJumpRead` (default 0): exact in every scene, but at 1 the phase standard loses badly (dig −6.9, side-out +6.6) → Q-116 (Coder B)
+- **Cause (R-184 item 2's early read):** `BotBrain.predictContact` took the flat closest pass of the set to the hitter's hand column and
+  ignored height. Probe over ThreatScenes: every scene's take-off read is within 0.008 s of the real contact except `quick`: read 0.683,
+  contact 0.817 (−0.133). At the flat pass the middle's hand is still 5.9 studs under the ball. It meets the ball on the way up (gap
+  +1.18 = contactTau's 1.2 band); the pin meets it at its apex with the ball +1.99 above, inside the sphere.
+- **Rule (flag 1):** with the hitter's visible vertical speed, the read is the later of the flat pass and the reach time. The reach time is
+  the first time, inside the column, that the ball is at most `BotBrain.APEX_REACH` above the hand on the seen jump; failing that, the
+  jump's apex if the ball is inside the hit sphere there. Otherwise it stays the flat pass. `APEX_REACH` 1.2 is contactTau's band, now one
+  named constant (contactTau reads it, same value). Variants tried first: 3-D closest (quick +0.033, pin +0.033), ReadBand 0.6 (pin
+  +0.133), sphere radius 5 (quick −0.117). With the rule above, quick and pin are 0.000 and the rest are unchanged.
+- **`BotView.vy`** (new, optional): the root's vertical speed while airborne, nil on the ground (`BotViewOf`). Bots in BotService and
+  MatchSim use `BotBrain.vyAfter(air.vy0, g − air.t0)` (new wrapper on `JumpMath.vyAfter`). Humans use the root report's velocity.Y
+  (`humanReadout`). Only `predictContact` reads it, and only at flag 1.
+- **Live sim (seed 8500, one set):** 59 of 75 take-off reads change. The flat read was 0.02–0.26 s early on them (typically 0.1), the new
+  read is within 0.06 (mostly ±0.02).
+- **Phase standard, flag 1 vs 177f502c** (`sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --against .cache/sweeps/a155ps
+  --early-stop default`, out `.cache/sweeps/a153bps`; stopped at look 3, 30 sets): side-out 73.0 → 79.5 (+6.6 [4.7, 8.4]), first-ball
+  side-out 55.4 → 67.7 (+12.3), dig 45.4 → 38.5 (−6.9 [−8.4, −5.5]), kill 45.7 → 50.0 (+4.2), pass 0.832 → 0.833. All DIFFERS. Flag-1
+  plain hash 5b0da25f. **Not flipped:** `Bot.TakeoffJumpRead` 0 (Config + TuneList). The plain 60-seed default sweep
+  (`.cache/sweeps/a153bdef0`) gives **177f502c**, so the default is unchanged.
+- **One cause found (quick scene, flag 1):** the blocker's jump is the same as at 0 (take-off 0.520, box top 17.7 vs ball 13.4). The glide
+  differs. The box now lands on the read crossing (read gap 1.70 → 1.04), but the read builds a straight spike and the real one is angled.
+  It crosses at Z +2.72 against the read's −2.82, so the ball passes: Receive by 104 instead of Block by 103. At 0 the early read's glide
+  fell short and happened to sit 4.4 studs from the real crossing. **A-155's quick touch at the default depends on the early read; the real
+  limit is A-151b.** That likely explains part of kill +4.2, but not all of dig −6.9 (Q-116 proposes a cause table).
+- **Rows (new `tests/TakeoffContact.spec`, 7):** flag 0 keeps the flat pass even with vy. At flag 1: a ball falling down the column is read
+  where the hand comes within APEX_REACH (one step earlier it is out of reach), and no vy / the mutation `BotBrain._flatContactForTests`
+  gives the flat pass. The apex case: inside the sphere → the apex step; above it → the flat pass; outside the column → nil. Every scene
+  reads within 0.01 s of the real contact (≥ 10 scenes; quick and pin included). Mutation: quick ≤ −0.1 s. At flag 1 the quick meets a box
+  over the ball on the read crossing, and the angled spike crosses off it (the A-151b finding, pinned). `BotViewOf` vy only in the air,
+  `vyAfter` = the finite difference of `rise`, MatchSim's view passes it. JumpSetTally's live-vs-sim row builds the live view with
+  BotService's vy line.
+- **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (554 s; full 248 of 248 specs, 2643 tests = 2125 run + 518 cached; fingerprint 5dfa923c5b9a).
+- **Studio:** none (default unchanged).
+- **Next (B):** per Q-116 (proposed: cause table flag 1 vs 0, then A-151b before any flip) → OldBall pins → the recovery report. A-156
+  note from the 10:26 check-in: all 305 narrowed-cpeak sim picks came through gate (a)'s A-151 threat (STATUS-B A-155 steps 3-4: bot
+  quicks don't exist in the default sim game).

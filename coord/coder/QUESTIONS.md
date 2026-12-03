@@ -820,3 +820,20 @@ No server physics, no touches, no score. That is about one more unit. I continue
   until A-151b (visible early approach) gives a visible gate that fires before the take-off. Then B moves both to `BotBrain.quickIntent`.
   The alternative (gate cpeak on visible intent now) is a human feel call: should a quick with no visible sign before the set get a
   charged block at all? That is the question A-156 already set aside for the human.
+
+### Q-116 — A-153(b): the take-off read on the hitter's seen jump is right (live sim: the flat read was ~0.1 s early on 59 of 75 bot attacks; now ~0), but the defence plays much worse with it: side-out +6.6, first-ball side-out +12.3, dig −6.9, kill +4.2 vs 177f502c. Built behind `Bot.TakeoffJumpRead` 0. Cause table next? (Coder B, 2026-12-03 PST)
+- **The rule (flag 1):** `BotBrain.predictContact` with the hitter's visible vertical speed (`BotView.vy`, new; the arc's speed for bots, the
+  root report's for humans, nil on the ground): the later of the flat pass (the old rule) and the first time, inside the hand column, that
+  the ball is at most `APEX_REACH` (1.2, contactTau's own band, now one named constant) above the hand on the seen jump, else the jump's apex
+  if the ball is inside the hit sphere there. In every ThreatScenes scene the read lands within 0.008 s of the real contact (the quick was
+  −0.133). Live sim, seed 8500: 59 of 75 take-off reads change, the flat read is 0.02–0.26 s early on them (typically 0.1), the new one within 0.06 (mostly ±0.02).
+- **Phase standard** (60 × set × 4 vs `a155ps` = 177f502c, `--early-stop default`, stopped at look 3, 30 sets): side-out 73.0 → 79.5
+  (+6.6 [4.7, 8.4]), first-ball side-out 55.4 → 67.7 (+12.3 [10.4, 14.3]), dig 45.4 → 38.5 (−6.9 [−8.4, −5.5]), kill 45.7 → 50.0
+  (+4.2 [2.7, 5.7]), pass 0.832 → 0.833. Hashes 73f2c80b / 28b44044 / 0652df7e / 4838de00 (60-seed plain at 1: 5b0da25f).
+- **One cause found:** in the `quick` scene the box now glides exactly onto the read crossing (read gap 1.70 → 1.04), but the read builds a
+  straight spike and the real one is angled: it crosses 5.5 studs off. At 0 the early read's glide fell short and happened to sit 4.4 studs
+  from the real crossing, so A-155's quick touch was luck. That's A-151b (the sideways read). With an exact read every block goes to the
+  straight-spike crossing, so the angle beats it more often. That would explain kill +4.2, but not all of dig −6.9.
+- **Proposed answer:** keep `Bot.TakeoffJumpRead` 0 (default hash stays 177f502c). Next B unit: a cause table flag 1 vs 0 on 8500-8519
+  (blocks touched / box-to-real-crossing gap / re-time and re-assignment counts / diggers pulled into takeoffBlock), then A-151b (read the
+  spike direction from the visible approach line) before any flip, since an exact read only pays once the aim is read too.

@@ -6,6 +6,8 @@
 --   BotViewOf.view(s)   the view of source `s`: `busy` = diving, charging a jump or in the air; `zoneUntil` nil when
 --                       the replicated / simulated Zone end is nil or <= 0 (BotService reads NetZoneUntil, 0 when no
 --                       Zone; MatchSim reads Zone.activeUntilAt, nil when none: both mean "no Zone").
+--                       A-153(b): `vy` = the root's vertical speed now (visible: everyone sees a body rise), passed only
+--                       while airborne (nil on the ground); BotBrain.predictContact reads the jump from it.
 
 local BotViewOf = {}
 
@@ -24,6 +26,7 @@ export type Source = {
 	position: number?,
 	human: boolean?,
 	zoneUntil: number?,
+	vy: number?, -- A-153(b): vertical root speed (studs/s) while airborne; nil = not given
 }
 
 export type View = {
@@ -40,6 +43,7 @@ export type View = {
 	position: number?,
 	human: boolean?,
 	zoneUntil: number?,
+	vy: number?,
 }
 
 function BotViewOf.view(s: Source): View
@@ -58,6 +62,7 @@ function BotViewOf.view(s: Source): View
 		position = s.position,
 		human = s.human,
 		zoneUntil = if z ~= nil and z > 0 then z else nil,
+		vy = if s.air then s.vy else nil,
 	}
 end
 
