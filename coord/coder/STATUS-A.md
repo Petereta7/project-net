@@ -4208,3 +4208,37 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Console:** 0 errors, 0 warnings over the session (≈ 58 rallies).
 - **Checks:** no src / tests change (STATUS + QUESTIONS only); `lune run tools/check_all` PASS: all 6 (stylua, selene, compile_gate, analyze, tests (affected 4 / 241 specs, the rest cached), rojo).
 - **Next for A:** T-153 / T-155 Studio captures when C lands them; T-147's mid-window re-run once B answers Q-103 / lands step 2.
+
+### T-153 Studio captures (light vs full receive in the editor) + A's T-153 code dropped per A-149 (Coder A)
+- **What happened:** I took T-153 at 11:57 PM (e6a75d0; C's claim looked lapsed, and C's commit was local only) and built the same rule as C:
+  `TouchMath.receiveApex` = ArcHeight × lerp(ArcAtZeroCharge 0.4, 1, charge) × power, ≥ MinApex 2, written as
+  `1 - (1 - low)(1 - c)` so charge 1 is exactly 1. A-149 gives T-153 to C, so my code is **stashed, not pushed**
+  (`git stash` in A's clone: "A T-153 WIP (superseded by C per A-149 …)"). This commit adds only the captures and this note.
+- **Studio (one Play Solo on test spike, my T-153 working tree synced: SyncStamp `e6a75d0b…-20261203T083727Z` read back, `receiveApex`
+  present in Shared.TouchMath):** input lock ON → OFF read back. Editor opened through `BallPhysicsDebug`, Receive, Side view, default look
+  +45°, Ball speed ×1.00.
+
+  | demo | peak (contact y 3) | rise | landing | flight |
+  |---|---|---|---|---|
+  | power 0 (light) | y 9.40 | **6.4** (0.4 × 16) | 31.2 from the net | 1.26 s, 13.8 studs |
+  | power 1 (full) | y 19.00 | **16.0** (unchanged) | 10.4 from the net | 1.92 s, 34.6 studs |
+
+  Readout panel: `Tap: up 6.4 studs (1.26 bodies) · top 0.58 s · back down 1.17 s, 12.9 studs out` / `Full: up 16.0 studs (3.14 bodies) ·
+  top 0.91 s · back down 1.86 s, 33.7 out`. T-156 showed Tap = Full = 16.0 before this change. 0 TuneRequests sent, Export
+  `-- no ball physics overrides`. Editor closed (escape), root unanchored, lock OFF, Play stopped. Console: 0 errors (only the known
+  `rbxassetid://203785492` ×3, Studio DataStore and R-183 RootReport fallback lines).
+- **Captures** (`coord/coder/captures/`): `t153-1-receive-light-power0.jpg` (low arc, Tap/Full readout), `t153-2-receive-full-power1.jpg`.
+  C's formula is the same rule, so these show C's build too. If C's numbers differ (e.g. a different MinApex), A re-takes them on C's
+  push.
+- **Cross-check for C (same rule, my build):** phase standard 60 seeds from 8500 × set × 4 vs B's f83e7afc (`project-net-b/.cache/sweeps/a147b`):
+  hashes **be2d6d5b** / 9161c177 / 0e5fd05f / 4267a3da. Side-out 62.7 → 61.8 (−0.9 [−2.0, 0.2]), first-ball side-out 43.1 → 40.2
+  (−2.8 [−3.9, −1.7]), dig 51.8 → 53.6 (+1.8 [1.0, 2.6]), kill 44.1 → 42.3 (−1.8 [−2.5, −1.1]), pass quality 0.844 → 0.842.
+  Invariant failures 0, rejected touches 0 (every phase). If C's rule is the same to the bit, C's phase-0 hash should also be be2d6d5b.
+- **Rows that moved on my build (C may hit the same four in `check_all --full`):** MatchLog T-094 miss row: seed 8467 → **8505** (8467–8504
+  have no untouched ball in 12 rallies). AimCommit sim row: 8500 → **8503** (8500 has 20 commits; the row needs > 20; 8503 has 26). Crn
+  isolation: 36 → **37** (7 same-server rallies, 0 moved; the mutation still differs 5 / 6). BlockGlide A-077 item 2: **not a seed issue.**
+  Bot 2 blocks twice in one rally (seed 8504, frames 16856 / 17053). The row compared the second jump's take-off lean with the first
+  jump's logged glide. Fix: clear `side[who]` after each Block touch. All four pass with these edits. They are in the stash.
+- **Checks:** my T-153 build passed `lune run tools/check_all` (all 6, 2576 tests, fingerprint 3e91e28f372f) on f83e7afc. This commit has
+  no src or tests change.
+- **Next for A:** the mid0.3 / mid0.5 T-148 step 4 re-run on f83e7afc (A-147 / A-149), then T-147 step 2's live ape count once B lands it.
