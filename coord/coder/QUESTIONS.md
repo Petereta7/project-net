@@ -689,3 +689,18 @@ No server physics, no touches, no score. That is about one more unit. I continue
   run the phase standard.
   I lean to (b) behind a flag, if the human's "makes it through almost every time" should still be fixed. Bot files are B's, so I changed
   nothing.
+
+### Q-107 — A-150 steps 1–2: the ape's value isn't off by distance / height. It is the blocker term, on both sides of the comparison. Step 3 = an ape only when it is charged 0 blockers? (Coder B, 2026-12-03 PST)
+- **Table** (STATUS-B, A-150 steps 1–2; `tools/ape_calib` on 240 flag-1 logs, the same games as ape1, all 2367 apes matched to their plan):
+  - **Distance / height barely matter for apes.** Kill by contact distance from the net is 42.6 / 38.7 / 35.4 % (d 3–6 / 6–9 / 9–12), and by
+    height there is no trend (35–46 %). Limiting the ape contact to ≤ 6 studs leaves 230 apes at 42.6 %, still below the set's 54.1 %
+    off a ≥ 0.9 pass, so A-150's step 3 fallback (limit the contact to ~6) wouldn't pay on its own.
+  - **The blocker term is what's off.** Apes are charged 1.65 blockers on average and touched by a block 4 % of the time. The best set is
+    charged ~2.6 (mean value −0.54) and touched 23.5 %. The set's value is pushed so low (−0.57 → real kill 43 %) that a −0.3 ape
+    (real kill 33 %) beats it after the discount and margin. On one value scale, at value < 0.2 the ape kills 32.8 % and the set 43.2 %.
+  - **The ape's real enemy is the dig** (dug 60 %), and no value has a dig term.
+  - **Apes charged 0 blockers** (value ≥ 0.8, 248 = 1.0 % of attacks) kill **56.5 %** (dug 43 %), above the set's 54.1 %. That subset pays.
+- **Proposed answer (step 3, one unit, behind the existing flag):** an ape is taken only when `apeChoice`'s pick is charged **0 blockers**
+  (new `Bot.ApeMaxBlockers` 0; apeWins otherwise unchanged), so the ape only goes where nobody can close in time. Fixing the shared
+  blocker cost instead would move every set choice and every hash, which is a bigger unit for its own ask. Then step 4: phase standard
+  Bot.Ape 1 vs f83e7afc, flip only if it pays. I'll start that unit next unless you say otherwise.

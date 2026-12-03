@@ -2308,3 +2308,46 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Flag 0 / hash:** no src change; default hash **f83e7afc** unchanged.
 - **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (292 s; 2575 tests; fingerprint a495b88402d6).
 - **Studio:** nothing new owed. A's live ape count at ApeNetDist 12 (from part 1) is still owed, as information only, because the flag stays 0.
+
+### A-150 steps 1–2 — ape value logged next to the set's; predicted vs real kill table; Q-107 (Coder B)
+- **Step 1 (`BotBrain` ape block + `MatchSim` setplan):** when the ape search runs (Bot.Ape 1, 6v6 bot setter, no call), `setplan` now
+  carries `setValue` (the best set's value), `apeLooked`, and the best ape's `apeBot` / `apeValue` / `apeQuality` / `apeBlockers` /
+  `apeTc` / `apeContact`, plus `ape` (the taken ape's bot, nil = the set). Recording only: the old `audit.apeValue` (taken only) is now
+  written for every candidate.
+  - **Flag 0:** `sim_sweep --matches 8 --seed0 8500 --phases 4 --same .cache/sweeps/a150base` (the 189535b baseline, built with the
+    change stashed) → **SAME CHECK: IDENTICAL** (32 sets). Default hash **f83e7afc** unchanged.
+  - **Flag 1:** the 60 × 4 run (`--params {"Bot.Ape":1}`, out `.cache/sweeps/a150ape1`) gives hashes b815ea6b / b3a0b5bb / 5902e1f3 /
+    5bcafddd, the same as ape1, so the extra fields don't change play.
+- **Step 2 (new `tests/ApeCalib` + `tools/ape_calib`):** each ape is matched to the team's last setplan that took that attacker's ape;
+  each set attack to the last setplan before its Set (with setValue, no ape taken). Outcome = MatchRecord.attackOutcome. 2367 / 2367 apes
+  matched; 22396 set attacks matched, 1287 not (plans with no ape search: a call / human or non-6v6 path).
+
+  | ape, by | n | kill | dug | block | pred v | blockers charged |
+  |---|---|---|---|---|---|---|
+  | d 3–6 | 230 | 42.6 | 54.8 | 5.2 | 0.077 | 1.50 |
+  | d 6–9 | 1661 | 38.7 | 59.9 | 2.9 | −0.018 | 1.65 |
+  | d 9–12 | 475 | 35.4 | 60.8 | 7.2 | −0.043 | 1.70 |
+  | h < 17 | 377 | 40.1 | 52.3 | 15.9 | −0.432 | 2.35 |
+  | h 17–18.5 | 606 | 35.0 | 62.4 | 5.1 | −0.188 | 1.93 |
+  | h 18.5–20 | 774 | 41.3 | 58.4 | 0.4 | 0.157 | 1.33 |
+  | h 20–21.5 | 511 | 35.4 | 64.6 | 0.0 | 0.165 | 1.39 |
+  | h ≥ 21.5 | 99 | 46.5 | 53.5 | 0.0 | 0.388 | 1.02 |
+  | pred v < 0.2 | 1524 | 32.8 | 64.3 | 5.8 | −0.321 | 2.17 |
+  | pred v 0.2–0.5 | 595 | 45.4 | 54.3 | 0.7 | 0.369 | 1.00 |
+  | pred v ≥ 0.8 (0 blockers) | 248 | 56.5 | 43.1 | 0.4 | ~0.96 | 0 |
+  | **ape all** | 2367 | 38.4 | 59.6 | 4.0 | −0.014 | 1.65 |
+  | set pred v < 0.2 | 21511 | 43.2 | 52.8 | 23.8 | −0.573 | – |
+  | set pred v 0.2–0.5 | 841 | 27.2 | 63.6 | 15.0 | 0.300 | – |
+  | **set all** | 22396 | 42.7 | 53.2 | 23.5 | −0.538 | – |
+
+  (Full distance × height cells: `lune run tools/ape_calib .cache/sweeps/a150ape1`.) The planned contact matches the real one (miss 0.03).
+- **Reading:** distance and height barely move ape kill. The off term is **blockers**: both sides are over-charged against real block
+  touches (ape 1.65 vs 4 %, set ~2.6 vs 23.5 %), and the set's value sinks so far that weak apes win. Apes charged 0 blockers kill 56.5 %,
+  above the set's 54.1 % off a ≥ 0.9 pass. **Q-107** proposes step 3: apes only at 0 blockers charged (`Bot.ApeMaxBlockers` 0, flag still
+  0), then the phase standard. Limiting the contact to ≤ 6 studs alone wouldn't pay (42.6 %).
+- **Rows (ApeCalib.spec, 4):** bin edges; an ape matched to its own taking plan, not to an earlier candidate or a later re-plan naming
+  another bot (value / quality / blockers / contact miss, cells d / h / v / all); a set attack uses the last plan before its Set, not one
+  after it or one that took an ape (→ unmatched); flag-0 logs → all unmatched, report lines. **Mutation:** `_anyPlanForTests` (match the
+  team's last plan whatever bot it named) → the ape row fails (value bin 5 instead of 4).
+- **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (443 s; 2579 tests; fingerprint 74600ac9bc99).
+- **Studio:** none (A-150: no Studio row until a flip candidate exists).

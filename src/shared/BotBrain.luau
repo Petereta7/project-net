@@ -4927,6 +4927,20 @@ local function assignTasks(w: World, team: string, stillpointReady: (number) -> 
 				if Tune.get("Bot.Ape") >= 0.5 and six and not setter.human and w.call == nil then
 					local offset = gridOffset()
 					local ape = BotBrain.apeChoice(w, team, candidates, untilT, offset)
+					local audit = w.setAudit
+					if audit then
+						-- A-150 step 1: the ape's planned value next to the best set's (recording only; nil at flag 0)
+						audit.apeLooked = true
+						audit.setValue = setValue
+						if ape then
+							audit.apeBot = ape.bot.id
+							audit.apeValue = ape.value
+							audit.apeQuality = BotBrain.attackQuality(ape.plan)
+							audit.apeBlockers = ape.blockers
+							audit.apeTc = ape.plan.tc
+							audit.apeContact = { ape.contact.X, ape.contact.Y, ape.contact.Z }
+						end
+					end
 					if ape and BotBrain.apeWins(ape.value, setValue) then
 						local a = ape.plan
 						local sp = false
@@ -4950,10 +4964,8 @@ local function assignTasks(w: World, team: string, stillpointReady: (number) -> 
 						)
 						tasks[ape.bot.id].ape = true
 						cover(a.takeoff, ape.bot.id)
-						local audit = w.setAudit
 						if audit then
-							audit.ape = ape.bot.id
-							audit.apeValue = ape.value
+							audit.ape = ape.bot.id -- the ape was taken
 						end
 						return tasks
 					end
