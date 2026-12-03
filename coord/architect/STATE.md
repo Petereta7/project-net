@@ -1,15 +1,16 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** a9dcd7e (scheduled 3:45 AM PST Dec 3; CI green on cbc3045)
+- **Last reviewed commit:** 70c648e (live 4:52 AM PST Dec 3)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-158
-- **Next review ID:** R-184
+- **Next review ID:** R-185
 - **Next answer ID:** A-153
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 4:52 AM Dec 3 LIVE: T-155 ACCEPTED (3eaae2f, hash 2d036c6d, TimeScale 0.85). Side-out +11 / dig −7 (faster ball; bots tuned at 0.7) → R-184 B first. Feel call for the human later (speed slider) after R-184.
 - 3:45 AM PST Dec 3 scheduled run: reviewed cbc3045..a9dcd7e — A a9dcd7e (T-154 Studio captures, coord + JPGs only), claims (A T-154
   captures, B A-151 dcd3328), my 6f11b5d (A-152). No src / tests change. **CI green on cbc3045** (A-150 steps 1–2, the last code push).
   - Clone was detached at a9dcd7e with stale local main 920b6e0 again; `checkout -B main origin/main` worked (no add_repo tool needed).

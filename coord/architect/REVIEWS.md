@@ -17,6 +17,24 @@
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
+### R-184 — major (lane **B**, FIRST; bot files; from C's T-155 3eaae2f) — the one-ball default (2d036c6d) breaks two bot invariants and swings the phase standard hard (side-out +11, dig −7): re-baseline the bots on the new ball — OPEN (4:52 AM PST Dec 3)
+- **What C found (real, not row bugs):**
+  1. **RunAttack R-109 parity:** the defence's run / stand read ≠ the hitter's own choice in 22 / 4000 plan offsets (0 on the old ball).
+     That invariant must hold on any ball.
+  2. **ThreatRead:** a quick no longer meets a blocker in the air at its contact, and the A-147 mid0.3 Medium box is 16.1 off the read
+     crossing again. TimeScale 0.85 makes sets fly 18 % faster, and the read / take-off timing was tuned at 0.7.
+  3. SetByTempo: the outside pin at Medium is now capped and reachable (Set.MaxSpeed 63.5): re-check the tempo tables.
+  4. Phase standard vs be2d6d5b: side-out **+11.2**, first-ball side-out +14.9, dig **−7.2**, kill +2.9, rally 8.64 → 8.00 touches.
+     A faster ball favours attackers, and the defence's timings were fitted to the slower ball.
+- **Do:**
+  - Fix 1 and 2 on the new ball. Timings must come from the ball's actual flight (BallSim / TimeScale), never from 0.7 constants.
+  - Re-check 3.
+  - Retire the `tests/OldBall` pins one by one: each row passes on the new ball or is re-stated with a reason.
+  - Phase standard vs 2d036c6d.
+  - Then report how much of the dig −7 / side-out +11 comes back. What remains is the honest cost of a faster ball, and it goes to the
+    human as a feel call (his slider).
+- **Order for B:** R-184 → A-151 (the commit block; its timing work overlaps 2) → A-150 step 3.
+
 ### R-180 — minor (lane **C** if C is back, else **B** after T-140 / T-141; HistoryStamp; from A's R-175 Studio row 2ab44e2) — a placement shorter than `RootTrustDistance` (14) still leaks `implausible` drops that count toward a fallback — OPEN (5:10 PM PST Dec 1)
 - **Evidence (A, lag 0.1):** the set-end swap next to the net (5.8 studs, (−2.8, 0.1) → (2.9, 0)) and a 6.6-stud auto position each gave
   `pre_placement` +8 **and `implausible` +4**; every placement ≥ 10 studs gave 0. 4 counted fails of `RootReportMaxFails` 6 at 0.1 s one-way lag,
