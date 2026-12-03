@@ -4150,3 +4150,25 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   No Q: nothing broke, and no code change is proposed before a run shows something.
 - **Checks:** no src / tests change (STATUS + HUMAN only); `lune run tools/check_all` PASS: all 6 (stylua, selene, compile_gate, analyze, tests (affected 5 / 240 specs, the rest cached), rojo).
 - **Next for A:** retry T-157 when the property appears; meanwhile the next A item in the order line / owed Studio rows.
+
+### T-157 joint-class row — AJU is already ON in test spike: every rig (local player, all 12 bots, all 6 dummies) has 15 AnimationConstraint joints and 0 Motor6D, on server and client (Coder A)
+- **Session** (one Play Solo on test spike, PlaceId 88471203703459; `SyncStamp` = `25eb8c0a…-20261203T070000Z`, `git diff 25eb8c0a..HEAD -- src
+  default.project.json` empty → code current). `DummyDebug true` (6), `BotDebug mode Bots6` with the human **spectating** (`spectate = true`).
+  The human's character was only read, never driven, so no input lock was needed. Nothing changed in Edit, nothing saved.
+
+  | rig | side | AnimationConstraint | Motor6D |
+  |---|---|---|---|
+  | Peter3ta (local player) | server + client | 15 | 0 |
+  | Bot1…Bot6, Mate1…Mate6 (12, `NetBots`) | server (all 12) + client (Bot1) | 15 | 0 |
+  | DummyBlocker, DummyReceiver1…5 (`NetDummies`) | server (all 6) + client (DummyBlocker) | 15 | 0 |
+
+  `Bot1.RightShoulder` reads back `AnimationConstraint`. `StarterPlayer.AvatarJointUpgrade` can't be read from a script
+  ("lacking capability RobloxScript"), so the joint class is the only signal: **AJU is on** in this place (rollout default).
+- **What it means for T-157:** BodyAnimator already writes `AnimationConstraint.Transform` on PreSimulation for every rig today, and poses show
+  (the T-148 / T-154 / T-156 sessions this week, plus this rally: bots dived, set, spiked with their procedural poses). So the open
+  engine bug (PreSimulation `AnimationConstraint.Transform` writes ignored) only bites once `UseFixedSimulation` is on — exactly the parked
+  on / off pose check. Side note: the spectating local character's `RightShoulder.Transform` read a constant (75°, 0°, 10°) over 4 frames,
+  i.e. the spectator idle pose wasn't moving at that moment; the human isn't on court then, so not filed — noted for the next pose batch.
+- **Console:** 0 errors; only the known lines (`rbxassetid://203785492` ×3, Studio DataStore access).
+- **Checks:** no src / tests change (STATUS only); `lune run tools/check_all` PASS: all 6 (stylua, selene, compile_gate, analyze, tests (affected 4 / 240 specs, the rest cached), rojo).
+- **Next for A:** T-157 on / off runs stay parked on the human (Properties window); T-153 / T-155 Studio captures when C lands them.
