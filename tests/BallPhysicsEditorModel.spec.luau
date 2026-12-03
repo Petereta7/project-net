@@ -246,7 +246,8 @@ return function(test)
 			local inc = BallPhysicsEditorModel.incoming("Receive") :: Trajectory.Trajectory
 			expect.truthy(inc.p0.X > 0, "the served ball comes from side B")
 			expect.truthy(
-				near(Trajectory.positionAt(inc, 0), BallPhysicsEdit.contact("Receive"), 1e-6),
+				-- 1e-4: Lune's Vector3 is float32 (~4e-6 at 45 studs; the T-155 flight time lands it 4e-6 off)
+				near(Trajectory.positionAt(inc, 0), BallPhysicsEdit.contact("Receive"), 1e-4),
 				"the served ball reaches the contact at the touch"
 			)
 			-- mutation: a served ball solved for 0.2 s too long arrives late -> a jump at the touch

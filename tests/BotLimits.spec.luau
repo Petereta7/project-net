@@ -92,6 +92,10 @@ return function(test)
 	test = require("./BallTime1")(test, {
 		"T-116: the visible-state guard (both scenes) still passes with the limits on",
 	})
+	-- T-155: bot scenes / seeds found on the pre-T-155 ball, kept on it until B re-finds them (tests/OldBall)
+	test = require("./OldBall")(test, {
+		{ "T-116: the visible-state guard (both scenes) still passes with the limits on", 1 },
+	})
 	test(
 		"T-116: the switch is off by default; the old values are on file, the live defaults are perfect",
 		function()

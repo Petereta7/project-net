@@ -209,6 +209,10 @@ local function reaimRig(snap: Snap, bodies: { [number]: Body }, glides: { string
 end
 
 return function(test)
+	-- T-155: bot scenes / seeds found on the pre-T-155 ball, kept on it until B re-finds them (tests/OldBall)
+	test = require("./OldBall")(test, {
+		"blockReaim (BlockGlide 1): the side changes only after the read's delay; a covering mate keeps it square",
+	})
 	test("steer: a release = carry; speed bounded; linear at accel toward the target", function()
 		local accel = Tune.get("Bot.AirAccel")
 		local v = Vector3.new(0, 0, 24.4)

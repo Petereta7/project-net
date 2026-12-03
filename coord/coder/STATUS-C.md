@@ -1631,3 +1631,103 @@
   - Read: bots pass at partial charge (`pitchFor`), so their passes peak lower and land sooner. The setter gets less time, and the first ball is slightly weaker and easier to dig, as the task expected. **B re-checks the bots' receive charge choice** (and A-150 step 4 compares against be2d6d5b, per the 2:20 AM order).
 - **Studio:** done by A on its equivalent build (51d71ff, t153-1 / t153-2: Tap 6.4 / Full 16.0); same rule to the bit (hash), so no re-take needed unless the Architect wants one on this push.
 - **Next (C):** T-155 (A-149), against be2d6d5b.
+
+### T-155 — DONE (Coder C)
+- Checks: `lune run tools/check_all` **PASS: all 6 checks** (full 244 / 244 specs, 2469 passed + 132 cached = 2601; step 4 local; fingerprint 4bad7a9a8a52) on top of a9dcd7e (B's cbc3045a + the architect / A commits rebased in before the run) | CI: see push | Studio: **t155 captures owed (lane A)**: tap vs full for Set and Receive, a spike; and the editor's Ball line.
+- **What changed (GDD 3.1b one ball):**
+  - `Config.BallFeel.<kind>.GravityScale` → **`Spin`** (extra downward pull, a fraction of Ball.Gravity). Spike 0.45, Serve 0.05, Block 0.35, Feint 0.15; Set / Receive / Dive / Default / Toss 0.
+  - New **`Ball.Drag` 0.2** (TuneList). Per-touch `Drag` is now an override, kept only on Spike (0.65) and Serve (0.20). The Toss keeps Drag 0 too: it isn't a touch, so the serve toss is unchanged.
+  - `BallSim.feelFor` = `Ball.Gravity × (1 + Spin) × s²`, drag = (override or Ball.Drag) × s. It is still the one source for the server, the client predictor, bots and the editor, so everything stays closed-form.
+  - **`Ball.TimeScale` 0.7 → 0.85**, **`Set.MinSpeed` 20 → 33.4**, **`Set.MaxSpeed` 56 → 63.5** (calibration below).
+  - TuneList: `BallFeel.<kind>.Spin` for the 7 touch kinds + Toss (range 0–2, label "<kind>.Spin (dive)"), `Ball.Drag` (0–2), Drag only where Config has one. `BotServe`'s grid cache key reads Serve.Spin (was GravityScale).
+  - **Editor:**
+    - Spike's Drop slider is now **"Spin (dive)"** on `BallFeel.Spike.Spin`, and its Curve is the spike's own drag.
+    - Set and Receive lose their Drop slider. Their Curve is the one global **`Ball.Drag`**, marked global like the ball speed. Export lists it once under "-- Ball (all touches)" (was "Ball speed (all touches)").
+    - The Ball line now shows **one** gravity and drag plus the spin pulls: `Gravity 57.8 studs/s² · air drag 0.170 /s · Spike +45 % spin`.
+    - ⚠ **Behaviour change in the editor (please confirm):** T-150's "Receive Arc keeps the flight time" re-solved the Receive's own Drop. One ball has no Receive gravity, so `solveArc` / the Receive peak handle now set the Arc only, and a higher arc flies longer. `holdTime` is accepted but ignored.
+  - Receive (Do 3): **T-153's form is kept.** It aims at an apex and a distance, so the launch is solved, not a fixed elevation × √speed. The re-expression wouldn't be bit-identical within 0.05 studs at every pitch, so I didn't build it.
+- **Calibration (`tools/ball_fit`, new):**
+  - **Tap** (look +90°, charge 0, full stamina): rise **6.61 studs = 1.30 bodies**, back at the hands in **0.956 s** (clip 0.95 ± 0.1). The rise doesn't depend on TimeScale; MinSpeed for exactly 6.616 is 33.42.
+  - **Set.MaxSpeed:** at 56 on the one-ball feel the opposite pin at High and the outside pin were out of reach, and a full 45° set landed 34.6 studs out. The outside pin at High needs 62.4. **63.5** puts the full 45° set at **43.7 studs** (the human's ~44 at 56 on the old feel) and leaves a 1.1 margin at the pin (was 1.5). **+7.5 over 56.** Side effect: the outside pin is now also reachable at **Medium** (capped hand 16.07). Any MaxSpeed that reaches High also reaches Medium, so the "High only" row became "Medium and High, never Quick".
+  - **Landing change per touch kind** (same launch, 30 studs/s at 30° up from y 9 to the floor, TimeScale 1):
+    - Serve and Spike: ±0 (bit-identical).
+    - Receive: −0.45 studs (g 76 → 80, k 0.22 → 0.20).
+    - Set: **−2.80** (g 65.6 → 80, k 0.12 → 0.20).
+    - Dive: −1.16.
+    - Feint: +0.40 (k 0.30 → 0.20).
+    - Block: +0.48 (k 0.35 → 0.20).
+    - Flight times are −0.002 to −0.10 s.
+- **Rows (`tests/OneBall.spec`, 7 new):**
+  - calibration values;
+  - tap rise 6.6 ± 0.1 and round trip 0.95 ± 0.1, with mutations Spin 0.45 on the Set and TimeScale 0.7;
+  - Spike and Serve paths at TimeScale 1 `==` the pre-T-155 feel, Block / Feint gravity too, with a mutation of Spin + 1e-9;
+  - Set / Receive / Dive / Default gravity and drag equal at s 0.85 / 1 / 0.6, Ball.Drag live with the Spike override kept, mutation Receive Spin 0.05;
+  - TuneList shape;
+  - client predictor = server for every kind: one feel source, with a source scan of `src/client` + `src/server` (no BallFeel / Ball.Drag / Ball.Gravity × outside BallSim);
+  - the editor shows one gravity, Spike Spin, and no Set / Receive Drop, with a live-readout mutation.
+- **Real source mutations, each caught:**
+  - (a) `feelFor` reads Spin as the old GravityScale → 3 rows;
+  - (b) ignore the drag override → 2 rows;
+  - (c) the editor's Ball line from the Spike feel → 1 row.
+- **Rows re-stated (renames / calibration, a reason in each):**
+  - TrajectoryDrag feelFor, Tune.spec, TuneList ranges, TimeScale (0.85);
+  - TouchMath T-032 (receive vy 52.752, flight 1.307 s, landing 52.9 unchanged);
+  - SetTempo:
+    - setSpeed 33.4 / 63.5;
+    - the "1" row is now the T-155 tap at 6.6 (the 85° tap lands 2.2 studs out, bound 2.5);
+    - the long set is 43.7 (teeth: 56 → 34.6);
+  - SetByTempo A-108 (a) / A-116 reach table / pinSlide PinSlideMax 0: the outside pin at Medium is now capped and reachable, as above;
+  - BallPhysicsEdit:
+    - slider keys / global flags / Advanced;
+    - the round-trip tolerance is now 5e-5 / default, because Spin's small 0.45 default makes 4-decimal storage 1.1e-4;
+    - export string;
+  - BallPhysicsDrag:
+    - the Receive peak is Arc + Power;
+    - the mutations run over Spin / the drag paths;
+  - BallPhysicsSpeed:
+    - perModeTiming has no Drop for Set / Receive;
+    - the Arc row is now "Arc only, higher arc flies longer" (the T-150 time-hold mutation is caught by it);
+    - the stepped drag equals one solve;
+  - BallPhysicsReadout: tap 6.6 / 1.3 bodies, one-ball line;
+  - float32 tolerances: BallPhysicsEditorModel served ball 1e-4, BlockReaim goal 1e-6.
+- **⚠ Bot scenes pinned on the old ball, owed to B's T-155 re-baseline (new `tests/OldBall`):**
+  - **How the pin works:** the same precedent as `tests/BallTime1` (T-140 / A-127). The named rows swap `BallSim.feelFor` for the pre-T-155 per-touch table and set TimeScale 0.7 (or 1 for BallTime1 rows) and Set 20 / 56 for their own duration only. The swap is restored even when a row fails, and a stale-name check is included.
+  - **Rows pinned** (each was found on the old ball; on the new one they fail):
+    - BlockAudit ×2 (one shared recording; 0 reflects on the new ball);
+    - BlockGlide blockReaim side row;
+    - BotLimits visible-state guard;
+    - IntentDefence defenceCoverage;
+    - PartialBlock 9d assign (its set is rebuilt inside the row);
+    - RunAttack A-077 item 1 / R-093 standing read / **R-109**;
+    - SpikeCover R-110 log cases;
+    - ThreatRead ×4;
+    - MatchLog ×5 (match6 is one cached recording, plus the R-070 pair; all at TimeScale 1, because an override layer outranks a recording's own `tune` table);
+    - EngineParity real logs vs sim (the live logs are old-ball).
+  - **For B, real findings on the new ball (not row bugs):**
+    - (1) **RunAttack R-109: the read's run / stand ≠ the hitter's in 22 / 4000 plan offsets.** That parity invariant should hold on any ball; on the old ball it is 0.
+    - (2) **ThreatRead: a quick no longer meets a blocker in the air at its contact**, and the A-147 mid0.3 Medium box is 16.1 off the read crossing. With TimeScale 0.85 the sets fly faster, so the read / take-off timing was tuned for 0.7.
+    - (3) the SetByTempo reach change above (the outside pin at Medium).
+- **Sim:** phase standard 60 × set × 4, seeds 8500–8559, `--early-stop default` vs **be2d6d5b** (`.cache/sweeps/t153vsf83`, ran to 60), 0 invariant fails, 0 failed workers, 0 rejected touches. **Stopped at look 3 (30 sets): all three declared metrics DIFFER.**
+  - **New default hash `2d036c6d`** (was be2d6d5b; plain `sim_sweep --matches 60 --seed0 8500 --length set`, 0 invariant fails, 0 rejects; the stopped 30-set prefix hashes are f2063386 / f460a4a9 / b8d5780e / 4ab006ae).
+  - MEAN (30 seeds × 4 phases):
+
+    | metric | be2d6d5b | T-155 | diff | 95 % CI |
+    |---|---|---|---|---|
+    | **side-out** | 61.3 | 72.5 | **+11.2** | [9.1, 13.3] |
+    | **first-ball side-out** | 40.4 | 55.3 | **+14.9** | [12.5, 17.2] |
+    | **dig** | 53.4 | 46.2 | **−7.2** | [−8.7, −5.6] |
+    | **kill** | 42.4 | 45.3 | **+2.9** | [1.6, 4.2] |
+    | pass quality | 0.842 | 0.831 | −0.011 | — |
+
+  - **Rally length:** 8.64 → **8.00** accepted touches per rally (5647 vs 5748 rallies).
+  - **Blocks (asked for, `tools/block_selfnet`, new; same 30 seeds × 4):**
+    - block touches 3208 → **2275**;
+    - path back on the blocker's own side 82.4 % → **53.0 %** (deflections, not faults);
+    - **path into the net mesh 0.2 % (6) → 0.1 % (2)**. The fixed 30° exit doesn't self-net, before or after; every block contact is within 4 studs of the net.
+  - **⚠ Read:** the task text expected "a slower ball gives defenders more time". But **0.85 is a *faster* ball than today's 0.7** (flights × 0.82), so defenders get *less* time:
+    - dig is −7 and rallies are shorter;
+    - attacks score more, so side-out is +11.
+    - Blocks touch fewer balls: a faster set and a 63.5 set move the hitter's contact and the read timing.
+  - This is the calibration the Architect chose (Q2, the clip's 0.95 s). Whether the bots (B's re-baseline, finding 2) or the speed (the human's slider) should absorb it is the Architect's / human's call.
+- **Studio:** t155 captures owed (lane A).
+- **Next (C):** lane C queue (none named after T-155 in the 2:20 AM order); B owns the re-baseline (OldBall pins, R-109, ThreatRead timing).

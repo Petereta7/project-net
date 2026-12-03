@@ -33,8 +33,8 @@
 -- * T-150 (human 6:40 PM PST Dec 1): one global ball speed. Every mode's first slider is BallSpeed (Ball.TimeScale,
 --   global: Reset mode leaves it); each touch's own launch slider is Power (was Spike / Set Speed, Receive Distance).
 --   solveTime, the time handle: the global ball speed (all three touches' flight times x the same factor, landings
---   unchanged). solveArc / the Receive peak: Arc with Drop re-solved so the flight time stays. Export: the global
---   speed once, then each touch.
+--   unchanged). solveArc / the Receive peak: Arc only (T-155 one ball: the time follows; T-150 held it with the
+--   Receive's Drop). Export: the global speed (and the T-155 global air drag) once, then each touch.
 
 local BallSim = require("./BallSim")
 local Config = require("./Config")
@@ -90,6 +90,18 @@ local BALL_SPEED: SliderSpec = {
 	global = true,
 }
 
+-- T-155 (GDD 3.1b one ball): every touch flies with the one Ball.Gravity and Ball.Drag. The Spike keeps its own pull
+-- ("Spin (dive)", BallFeel.Spike.Spin: extra gravity while the spike flies) and its drag override; Set and Receive have
+-- no per-touch gravity any more (their Drop slider is gone) and their Curve is the ONE air drag (global, like the ball
+-- speed: it moves every touch without an override).
+local AIR_DRAG: SliderSpec = {
+	key = "Curve",
+	label = "Air drag (every touch)",
+	hint = "Slows the ball and bends it down late: affects Set, Receive, Dive, Block and Feint",
+	paths = { "Ball.Drag" },
+	global = true,
+}
+
 local SPECS: { [Mode]: { SliderSpec } } = {
 	Spike = {
 		BALL_SPEED,
@@ -101,14 +113,14 @@ local SPECS: { [Mode]: { SliderSpec } } = {
 		},
 		{
 			key = "Drop",
-			label = "Drop",
-			hint = "How fast it falls",
-			paths = { "BallFeel.Spike.GravityScale" },
+			label = "Spin (dive)",
+			hint = "Topspin: how much faster than the ball's gravity a spike dives (Spike only)",
+			paths = { "BallFeel.Spike.Spin" },
 		},
 		{
 			key = "Curve",
-			label = "Curve (air drag)",
-			hint = "Slows it down and bends it down late",
+			label = "Curve (spike air drag)",
+			hint = "Slows the spike down and bends it down late (Spike only)",
 			paths = { "BallFeel.Spike.Drag" },
 		},
 	},
@@ -120,13 +132,7 @@ local SPECS: { [Mode]: { SliderSpec } } = {
 			hint = "How hard the set pushes the ball (Set only)",
 			paths = { "Set.MaxSpeed", "Set.MinSpeed" },
 		},
-		{ key = "Drop", label = "Drop", hint = "How fast it falls", paths = { "BallFeel.Set.GravityScale" } },
-		{
-			key = "Curve",
-			label = "Curve (air drag)",
-			hint = "Slows it down and bends it down late",
-			paths = { "BallFeel.Set.Drag" },
-		},
+		AIR_DRAG,
 	},
 	Receive = {
 		BALL_SPEED,
@@ -139,21 +145,10 @@ local SPECS: { [Mode]: { SliderSpec } } = {
 		{
 			key = "Arc",
 			label = "Arc",
-			hint = "How high the pass goes (same flight time)",
+			hint = "How high the pass goes (higher = longer in the air: one ball)",
 			paths = { "Receive.ArcHeight" },
 		},
-		{
-			key = "Drop",
-			label = "Drop",
-			hint = "How fast it falls",
-			paths = { "BallFeel.Receive.GravityScale" },
-		},
-		{
-			key = "Curve",
-			label = "Curve (air drag)",
-			hint = "Slows it down and bends it down late",
-			paths = { "BallFeel.Receive.Drag" },
-		},
+		AIR_DRAG,
 	},
 }
 
@@ -438,7 +433,7 @@ end
 -- The editor's Export: the Tune.exportLines lines ("<path> = <v> -- was <d>") whose path the editor can change. T-150:
 -- the global ball speed once, first, then each touch's lines (Spike, Set, Receive; Tune's order inside), each group
 -- under a "-- <name>" comment line (tools/tune_apply skips comments).
-BallPhysicsEdit.GLOBAL_GROUP = "Ball speed (all touches)"
+BallPhysicsEdit.GLOBAL_GROUP = "Ball (all touches)" -- T-155: the global speed and (one ball) the global air drag
 
 function BallPhysicsEdit.exportText(lines: { string }): { string }
 	local groupOf: { [string]: string } = {}
@@ -489,7 +484,7 @@ end
 export type Shot = { yaw: number, pitch: number, charge: number }
 -- A test hook: the flight of the demo shot under the current Tune layer (default: flight(demoShot(...))).
 export type FlightOf = (mode: Mode, shot: Shot) -> Flight
--- holdTime (T-150): the flight time a Receive Arc change keeps (solveArc / the Receive peak); default the time now.
+-- holdTime (T-150): was the flight time a Receive Arc change kept; ignored since T-155 (one ball). Kept so callers compile.
 export type SolveOpts = { get: ((string) -> number)?, flightOf: FlightOf?, holdTime: number? }
 export type Solve = {
 	shot: Shot, -- the demo aim after the drag (yaw / pitch / charge)
@@ -726,43 +721,20 @@ local function spanOf(f: Flight): number
 	return f.landTime - f.segments[1].startTime
 end
 
--- The flight time a Receive arc change holds: opts.holdTime (the time when the drag / slider press began) or the
--- demo's flight time under the current values.
-local function holdTimeOf(mode: Mode, shot: Shot, opts: SolveOpts?): number
-	local h = if opts then opts.holdTime else nil
-	if h and h > 0 and h ~= math.huge then
-		return h
-	end
-	return spanOf(flightWith(mode, shot, {}, opts))
-end
-
--- T-150: the Drop multiplier that flies the Receive at Arc `arc` in `hold` s (a higher arc falls faster to arrive on
--- time). Returns (drop, reached).
-local function dropFor(mode: Mode, shot: Shot, arc: number, hold: number, opts: SolveOpts?): (number, boolean)
-	local drop = BallPhysicsEdit.slider(mode, "Drop") :: Slider
-	local now = BallPhysicsEdit.read(mode, if opts then opts.get else nil).Drop
-	return solve1(drop.min, drop.max, now, hold, function(x: number): number
-		return spanOf(flightWith(mode, shot, { Arc = arc, Drop = x }, opts))
-	end)
-end
-
--- T-150 (human: "when I adjust the arc for the ball the ball itself slows down"): the Receive's Arc slider. Arc at
--- `arc` (clamped to its slider; non-finite -> x1) with Drop re-solved so the flight time stays `opts.holdTime`
--- (default: the time now); the landing never moves (the receive aims at a distance). `reached` = false when Drop's
--- range can't hold the time (the nearest Drop is used). Spike / Set have no Arc.
+-- T-150 / T-155: the Receive's Arc slider at `arc` (clamped to its slider; non-finite -> x1). The landing never moves
+-- (the receive aims at a distance). T-150 re-solved the Receive's own Drop so the flight time stayed; with one ball
+-- (GDD 3.1b) the Receive has no gravity of its own, so a higher arc now takes longer (`opts.holdTime` is ignored).
+-- Spike / Set have no Arc.
 function BallPhysicsEdit.solveArc(mode: Mode, shot: Shot, arc: number, opts: SolveOpts?): Solve
 	assert(mode == "Receive", "BallPhysicsEdit.solveArc: only the Receive has an Arc")
 	local s = BallPhysicsEdit.slider(mode, "Arc") :: Slider
 	local a = if arc == arc and math.abs(arc) ~= math.huge then math.clamp(arc, s.min, s.max) else 1
-	local hold = holdTimeOf(mode, shot, opts)
-	local d, ok = dropFor(mode, shot, a, hold, opts)
-	return finish(mode, shot, { Arc = a, Drop = d }, ok, opts)
+	return finish(mode, shot, { Arc = a }, true, opts)
 end
 
 -- The peak handle dragged to height `apexY` while the landing stays `along` studs out along the current yaw.
--- Receive (T-150): Arc for the apex, Drop for the flight time held (as solveArc), then Power for the landing (neither
--- Arc nor Drop moves the receive's landing: it is solved to a distance; Power never moves its time: the time comes
--- from the arc). Spike / Set (Q-090): the demo pitch in [PeakPitchMin, PeakPitchMax] for the apex, with the Power
+-- Receive (T-150 / T-155): Arc for the apex, then Power for the landing (Arc never moves the receive's landing: it is
+-- solved to a distance; one ball, so the time follows from the arc). Spike / Set (Q-090): the demo pitch in [PeakPitchMin, PeakPitchMax] for the apex, with the Power
 -- re-solved for the landing at every pitch tried.
 function BallPhysicsEdit.solvePeakAndLanding(
 	mode: Mode,
@@ -774,13 +746,11 @@ function BallPhysicsEdit.solvePeakAndLanding(
 	if mode == "Receive" then
 		local arc = BallPhysicsEdit.slider(mode, "Arc") :: Slider
 		local current = BallPhysicsEdit.read(mode, if opts then opts.get else nil).Arc
-		local hold = holdTimeOf(mode, shot, opts)
 		local a, okA = solve1(arc.min, arc.max, current, apexY, function(x: number): number
 			return BallPhysicsEdit.peakOf(flightWith(mode, shot, { Arc = x }, opts)).Y
 		end)
-		local d, okT = dropFor(mode, shot, a, hold, opts)
-		local values, okD = solveAlong(mode, shot, along, { Arc = a, Drop = d }, opts)
-		return finish(mode, shot, values, okA and okT and okD, opts)
+		local values, okD = solveAlong(mode, shot, along, { Arc = a }, opts)
+		return finish(mode, shot, values, okA and okD, opts)
 	end
 	local cfg = Config.BallPhysicsEditor
 	local function at(p: number): (Shot, { [string]: number }, boolean)

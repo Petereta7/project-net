@@ -153,6 +153,10 @@ return function(test)
 		"R-110: Bot.AttackCoverWindow 0 (the old hash) = the log cases go unowned, as in the logs (T-141: the sharp crosses are received)",
 		"R-110 mutation: without the window dive the log cases go unowned again (T-141: the sharp crosses are received)",
 	})
+	-- T-155: bot scenes / seeds found on the pre-T-155 ball, kept on it until B re-finds them (tests/OldBall)
+	test = require("./OldBall")(test, {
+		"R-110: the log cases are played by a committed defender's dive (it re-commits on the real spike)",
+	})
 	test(
 		"R-110: the log cases are played by a committed defender's dive (it re-commits on the real spike)",
 		function()

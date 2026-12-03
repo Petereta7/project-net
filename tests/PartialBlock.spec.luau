@@ -156,6 +156,10 @@ local function plan(lanes: { BotBrain.BlockLane }, crossAt: number): BotBrain.Bl
 end
 
 return function(test)
+	-- T-155: bot scenes / seeds found on the pre-T-155 ball, kept on it until B re-finds them (tests/OldBall)
+	test = require("./OldBall")(test, {
+		"9d assign: the sealed box holds the line lane; never fewer part-7 blocks than SealLine 0",
+	})
 	local traj = pinSet()
 
 	test("blockLanes: equal shares summing to 1, all over the net; spread 0 = one contact", function()
@@ -468,6 +472,7 @@ return function(test)
 	test(
 		"9d assign: the sealed box holds the line lane; never fewer part-7 blocks than SealLine 0",
 		function()
+			local traj = pinSet() -- T-155: this row's set rebuilt on its pinned (pre-T-155) ball (tests/OldBall)
 			local half = Config.Block.Width / 2 + Config.Ball.Diameter / 2
 			-- T-140 / T-141: the box's half span grew with the ball radius (3.65 -> 3.8375) and assign's read of this
 			-- scene puts the line lane's outer crossing at 28.07, so at SealMargin 1 the read spot (25.78) already holds

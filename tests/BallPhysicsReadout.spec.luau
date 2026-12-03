@@ -67,14 +67,17 @@ return function(test)
 		expect.truthy(string.find(text, "floor", 1, true) ~= nil, text)
 	end)
 
-	test("the Set tap (straight up) reads 3.0 studs / ~0.6 bodies at TimeScale 0.7", function()
-		expect.equal(Tune.get("Ball.TimeScale"), 0.7)
-		local tap = M.chargeLines("Set", 0, 89).tap
-		expect.truthy(near(tap.apex, 3.0, 0.05), `apex {tap.apex}`)
-		expect.truthy(near(tap.bodies, 0.59, 0.02), `bodies {tap.bodies}`)
-		local text = M.factsText("Tap", tap)
-		expect.truthy(string.find(text, "up 3.0 studs (0.5", 1, true) ~= nil, text)
-	end)
+	test(
+		"the Set tap (straight up) reads 6.6 studs / 1.3 bodies at TimeScale 0.85 (T-155; was 3.0 / 0.6 at 0.7)",
+		function()
+			expect.equal(Tune.get("Ball.TimeScale"), 0.85)
+			local tap = M.chargeLines("Set", 0, 89).tap
+			expect.truthy(near(tap.apex, 6.6, 0.05), `apex {tap.apex}`)
+			expect.truthy(near(tap.bodies, 1.3, 0.02), `bodies {tap.bodies}`)
+			local text = M.factsText("Tap", tap)
+			expect.truthy(string.find(text, "up 6.6 studs (1.3", 1, true) ~= nil, text)
+		end
+	)
 
 	test("Full reaches farther than Tap on every touch, at each panel's look", function()
 		for _, mode in BallPhysicsEdit.MODES do
@@ -120,27 +123,38 @@ return function(test)
 		end
 	end)
 
-	test("the ball line: global speed + each touch's effective gravity (x TimeScale^2)", function()
-		local text = M.ballText("Set", 1)
-		expect.truthy(string.find(text, "The ball (every touch)", 1, true) ~= nil, text)
-		expect.truthy(string.find(text, M.speedText(1), 1, true) ~= nil, text)
-		for _, mode in BallPhysicsEdit.MODES do
-			local g = BallSim.feelFor(mode)
-			local want = string.format("%s %.1f", mode, g)
-			expect.truthy(string.find(text, want, 1, true) ~= nil, `{want} in {text}`)
+	test(
+		"the ball line (T-155 one ball): global speed + the ONE gravity and drag (x TimeScale^2 / x TimeScale) + Spin",
+		function()
+			local text = M.ballText("Set", 1)
+			expect.truthy(string.find(text, "The ball (every touch)", 1, true) ~= nil, text)
+			expect.truthy(string.find(text, M.speedText(1), 1, true) ~= nil, text)
+			local s = Tune.get("Ball.TimeScale")
+			local gSet, kSet = BallSim.feelFor("Set")
+			expect.truthy(near(gSet, Config.Ball.Gravity * s * s, 1e-9), "Ball.Gravity x TimeScale^2")
+			expect.truthy(near(kSet, Config.Ball.Drag * s, 1e-12), "Ball.Drag x TimeScale")
+			expect.truthy(
+				string.find(text, string.format("Gravity %.1f studs/s²", gSet), 1, true) ~= nil,
+				text
+			)
+			expect.truthy(string.find(text, string.format("air drag %.3f /s", kSet), 1, true) ~= nil, text)
+			for _, mode in BallPhysicsEdit.MODES do
+				local g = BallSim.feelFor(mode)
+				expect.truthy(
+					string.find(text, string.format("%s %.1f", mode, g), 1, true) == nil,
+					`no per-touch gravity for {mode}`
+				)
+			end
+			expect.truthy(
+				string.find(text, "Spike +45 % spin", 1, true) ~= nil,
+				"the spike's dive shows as Spin"
+			)
+			expect.truthy(
+				string.find(M.ballText("Spike", 1), "Spike +45 % spin <", 1, true) ~= nil,
+				"mode marked"
+			)
 		end
-		expect.truthy(
-			string.find(text, "Set " .. string.format("%.1f", (BallSim.feelFor("Set"))) .. " <", 1, true)
-				~= nil,
-			text
-		)
-		local gSpike = BallSim.feelFor("Spike")
-		local gSet = BallSim.feelFor("Set")
-		expect.truthy(math.abs(gSpike - gSet) > 1, "the per-touch difference is visible")
-		local s = Tune.get("Ball.TimeScale")
-		local expectSet = Config.Ball.Gravity * Tune.get("BallFeel.Set.GravityScale") * s * s
-		expect.truthy(near(gSet, expectSet, 1e-9), "Gravity x GravityScale x TimeScale^2")
-	end)
+	)
 
 	test("wiring: the controller builds both lines in its live layer; the header names the ball", function()
 		local src = fs.readFile(CONTROLLER)

@@ -3,7 +3,7 @@
 -- mirrors the horizontal part, keeps the elevation) at lerp(Set.MinSpeed, Set.MaxSpeed, charge) x power. No apex /
 -- pitch tables, no tempo categories, no snapping. Tempo = timing (human 8:20 PM): TouchMath.setLaunchFor solves the
 -- look + charge that reach a spot at a flight time (bots, part 3). Sets in every body state, diving included (8:24 PM).
--- Real Config: Set feel g = 80 x 0.82 = 65.6, drag 0.12; MinSpeed 20, MaxSpeed 56 (human 2:05 PM Nov 30; was 51).
+-- Real Config (T-155 one ball): Set feel g = Ball.Gravity 80, drag Ball.Drag 0.2; MinSpeed 33.4, MaxSpeed 63.5 (was 20 / 56 on g 65.6, drag 0.12).
 
 local BallSim = require("../src/shared/BallSim")
 local Config = require("../src/shared/Config")
@@ -67,11 +67,11 @@ return function(test)
 		"live tuning: MinSpeed / MaxSpeed are read at use time",
 	})
 	test("setSpeed: lerp(MinSpeed, MaxSpeed, charge), a tap = MinSpeed, clamped, monotone", function()
-		expect.near(TouchMath.setSpeed(0), 20, 1e-12, "tap")
-		expect.near(TouchMath.setSpeed(0.5), 38, 1e-12, "half")
-		expect.near(TouchMath.setSpeed(1), 56, 1e-12, "full (MaxSpeed 56)")
-		expect.near(TouchMath.setSpeed(-2), 20, 1e-12, "clamped low")
-		expect.near(TouchMath.setSpeed(7), 56, 1e-12, "clamped high")
+		expect.near(TouchMath.setSpeed(0), 33.4, 1e-12, "tap (T-155 MinSpeed 33.4)")
+		expect.near(TouchMath.setSpeed(0.5), 48.45, 1e-12, "half")
+		expect.near(TouchMath.setSpeed(1), 63.5, 1e-12, "full (T-155 MaxSpeed 63.5)")
+		expect.near(TouchMath.setSpeed(-2), 33.4, 1e-12, "clamped low")
+		expect.near(TouchMath.setSpeed(7), 63.5, 1e-12, "clamped high")
 		local last = -math.huge
 		for i = 0, 20 do
 			local s = TouchMath.setSpeed(i / 20)
@@ -102,7 +102,7 @@ return function(test)
 			expect.equal(TouchMath.setFlightTime(down), nil)
 			-- a zero look falls back to the facing (horizontal)
 			local zero = setFrom(CONTACT, Vector3.zero, 1)
-			expect.vecNear(zero.v0, Vector3.xAxis * 56, 1e-5, "zero look -> facing")
+			expect.vecNear(zero.v0, Vector3.xAxis * 63.5, 1e-5, "zero look -> facing")
 		end
 	)
 
@@ -115,44 +115,48 @@ return function(test)
 		end
 	end)
 
-	test("the human's '1': look straight up + tap -> rises 2-4 studs, comes down at the setter", function()
-		local apex, dist, flight = measure(setFrom(CONTACT, Vector3.yAxis, 0))
-		print(
-			string.format(
-				"    [fit] '1' tap straight up: apex %.2f studs, back at the hands after %.3f s",
-				apex,
-				flight
+	test(
+		"the tap (T-155, GDD 3.1b; was the human's '1' at 2-4 studs): look straight up + tap -> rises 6.6 studs (1.3 bodies), comes down at the setter",
+		function()
+			local apex, dist, flight = measure(setFrom(CONTACT, Vector3.yAxis, 0))
+			print(
+				string.format(
+					"    [fit] tap straight up: apex %.2f studs, back at the hands after %.3f s",
+					apex,
+					flight
+				)
 			)
-		)
-		expect.truthy(apex >= 2 and apex <= 4, `apex {apex} in 2..4`)
-		expect.truthy(dist <= 1.5, `lands {dist} studs from the setter`)
-		-- a near-vertical tap (85° up, toward the hitter) is still a '1'
-		local a2, d2 = measure(setFrom(CONTACT, aimAt(85, 30), 0))
-		expect.truthy(a2 >= 2 and a2 <= 4 and d2 <= 1.5, `85° tap: apex {a2}, {d2} studs`)
-		-- straight up + full charge: a very high ball over the setter
-		local a3, d3, f3 = measure(setFrom(CONTACT, Vector3.yAxis, 1))
-		print(string.format("    [fit] straight up full charge: apex %.2f studs, %.3f s", a3, f3))
-		expect.truthy(a3 > 12, `full charge straight up apex {a3} > 12`)
-		expect.truthy(d3 <= 1e-3, "over the setter")
-	end)
+			expect.near(apex, 6.6, 0.1, "tap rise 6.6 +- 0.1 (the tap-set clip)")
+			expect.truthy(dist <= 1.5, `lands {dist} studs from the setter`)
+			-- a near-vertical tap (85° up, toward the hitter) still rises ~ as high and comes down near the setter (2.2
+			-- studs out: the faster tap carries farther than the old 3-stud one, which stayed within 1.5)
+			local a2, d2 = measure(setFrom(CONTACT, aimAt(85, 30), 0))
+			expect.truthy(a2 >= 6 and a2 <= 6.7 and d2 <= 2.5, `85° tap: apex {a2}, {d2} studs`)
+			-- straight up + full charge: a very high ball over the setter
+			local a3, d3, f3 = measure(setFrom(CONTACT, Vector3.yAxis, 1))
+			print(string.format("    [fit] straight up full charge: apex %.2f studs, %.3f s", a3, f3))
+			expect.truthy(a3 > 12, `full charge straight up apex {a3} > 12`)
+			expect.truthy(d3 <= 1e-3, "over the setter")
+		end
+	)
 
 	test(
-		"the long set: full charge at a 45° up-and-out look comes back to the contact height ~43.6 studs out (MaxSpeed 56)",
+		"the long set (T-155): full charge at a 45° up-and-out look comes back to the contact height ~43.7 studs out (MaxSpeed 63.5)",
 		function()
 			local _, dist, flight = measure(setFrom(CONTACT, aimAt(45, 0), 1))
 			print(
 				string.format(
-					"    [fit] full charge 45°: %.2f studs (43.6 at MaxSpeed 56) in %.3f s",
+					"    [fit] full charge 45°: %.2f studs (43.6 at MaxSpeed 56 on the old Set feel) in %.3f s",
 					dist,
 					flight
 				)
 			)
-			-- human 2:05 PM Nov 30 (Q-066 (c)): MaxSpeed 51 -> 56, "full sets now travel ~44 studs" (36.4 at 51)
-			expect.near(dist, 43.6, 0.5, "45° full charge ~ 43.6 studs")
-			-- teeth: the old feel (51) comes back down at 36.4, well short
-			Tune.withOverrides({ ["Set.MaxSpeed"] = 51 }, function()
+			-- human 2:05 PM Nov 30 (Q-066 (c)): "full sets now travel ~44 studs"; T-155 keeps that on the one-ball feel
+			expect.near(dist, 43.7, 0.5, "45° full charge ~ 43.7 studs")
+			-- teeth: MaxSpeed 56 on the one-ball feel (g 80, drag 0.2) comes back down at 34.6, well short
+			Tune.withOverrides({ ["Set.MaxSpeed"] = 56 }, function()
 				local _, old = measure(setFrom(CONTACT, aimAt(45, 0), 1))
-				expect.near(old, 36.4, 0.5, "MaxSpeed 51: 36.4 studs")
+				expect.near(old, 34.6, 0.5, "MaxSpeed 56 on one ball: 34.6 studs")
 			end)
 		end
 	)
@@ -397,6 +401,6 @@ return function(test)
 		expect.near(setFrom(CONTACT, Vector3.yAxis, 0).v0.Y, 16, 1e-5, "MinSpeed 16")
 		expect.near(setFrom(CONTACT, Vector3.yAxis, 1).v0.Y, 40, 1e-5, "MaxSpeed 40")
 		Tune.resetAll()
-		expect.near(setFrom(CONTACT, Vector3.yAxis, 0).v0.Y, 20, 1e-5, "reset")
+		expect.near(setFrom(CONTACT, Vector3.yAxis, 0).v0.Y, 33.4, 1e-5, "reset")
 	end)
 end

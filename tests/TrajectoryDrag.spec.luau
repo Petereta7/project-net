@@ -55,7 +55,7 @@ end
 
 return function(test)
 	test = require("./BallTime1")(test, {
-		"feelFor: Config.Ball.Gravity x GravityScale and Drag per kind; Default for unknown",
+		"feelFor (T-155 one ball): Ball.Gravity x (1 + Spin) per kind, the kind's Drag override else Ball.Drag; Default for unknown",
 	})
 	test(
 		"positionAt with drag k 0.35, g 80: (0,10,0) + (40,10,0) after 0.5 s = (18.3478, 5.1456, 0)",
@@ -241,20 +241,27 @@ return function(test)
 		)
 	end)
 
-	test("feelFor: Config.Ball.Gravity x GravityScale and Drag per kind; Default for unknown", function()
-		for _, kind in { "Serve", "Receive", "Set", "Spike", "Feint", "Block", "Dive" } do
-			local feel = (Config.BallFeel :: any)[kind]
-			local g, k = BallSim.feelFor(kind :: any)
-			expect.near(g, Config.Ball.Gravity * feel.GravityScale, 1e-12, `{kind} gravity`)
-			expect.equal(k, feel.Drag, `{kind} drag`)
+	test(
+		"feelFor (T-155 one ball): Ball.Gravity x (1 + Spin) per kind, the kind's Drag override else Ball.Drag; Default for unknown",
+		function()
+			for _, kind in { "Serve", "Receive", "Set", "Spike", "Feint", "Block", "Dive" } do
+				local feel = (Config.BallFeel :: any)[kind]
+				local g, k = BallSim.feelFor(kind :: any)
+				expect.near(g, Config.Ball.Gravity * (1 + feel.Spin), 1e-12, `{kind} gravity`)
+				expect.equal(k, feel.Drag or Config.Ball.Drag, `{kind} drag`)
+			end
+			local g, k = BallSim.feelFor(nil)
+			expect.equal(g, Config.Ball.Gravity * (1 + Config.BallFeel.Default.Spin), "default gravity")
+			expect.equal(k, Config.Ball.Drag, "default drag")
+			local spikeG = BallSim.feelFor("Spike")
+			expect.truthy(spikeG > Config.Ball.Gravity, "spikes dive harder (Spin)")
+			expect.equal(
+				BallSim.feelFor("Set"),
+				Config.Ball.Gravity,
+				"sets fly with the ball's own gravity (no Spin)"
+			)
 		end
-		local g, k = BallSim.feelFor(nil)
-		expect.equal(g, Config.Ball.Gravity * Config.BallFeel.Default.GravityScale, "default gravity")
-		expect.equal(k, Config.BallFeel.Default.Drag, "default drag")
-		local spikeG = BallSim.feelFor("Spike")
-		expect.truthy(spikeG > Config.Ball.Gravity, "spikes dive harder")
-		expect.truthy(BallSim.feelFor("Set") < Config.Ball.Gravity, "sets float")
-	end)
+	)
 
 	test("rejects bad drag", function()
 		expect.throws(function()

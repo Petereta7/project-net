@@ -25,7 +25,7 @@ return function(test)
 		Tune.resetAll()
 		expect.equal(Tune.get("Spike.MaxSpeed"), 140)
 		expect.equal(Tune.get("Spike.MaxSpeed"), Config.Spike.MaxSpeed)
-		expect.equal(Tune.get("BallFeel.Set.GravityScale"), 0.82)
+		expect.equal(Tune.get("BallFeel.Spike.Spin"), 0.45) -- T-155 (was BallFeel.Set.GravityScale 0.82)
 	end)
 
 	test("get on an unlisted path errors", function()

@@ -32,7 +32,7 @@
 -- * Handles (T-143 slice 2, human 11:10 AM PST Dec 1: "drag the ball as well and adjust the physics that way"): four
 --   spheres in the 3D view (BallPhysicsEditorModel.handles): the ball at the contact (aim: BallPhysicsEdit.aimFromDrag,
 --   no Tune change), the landing (solveLanding: yaw + Speed / Distance), the peak (solvePeakAndLanding), the time mark
---   (solveTime, A-135: Speed x k + Drop x k^2, Receive: Drop). Hover highlights; a left drag maps the mouse ray to a
+--   (solveTime: the global ball speed, T-150). Hover highlights; a left drag maps the mouse ray to a
 --   target (dragTarget) and solves at most every DragSolveEvery s, the line follows the solve; the values go through
 --   the same merged / throttled TuneRequest path as the sliders, and once more on release. Ctrl+Z undoes the last drag
 --   (values + demo aim; UndoDepth deep). The simple panel = handles hint, mode / view, readout ("max" when a drag is
@@ -46,8 +46,8 @@
 --   set"): the simple panel always shows "Ball speed" (Ball.TimeScale, BallPhysicsEdit's global BallSpeed slider:
 --   affects Spike, Set and Receive) + "Reset ball speed"; Reset mode leaves it. The orange timing handle drives it
 --   (solveTime). Each touch's own launch slider is Power (landing handle); the Advanced aim bar "Power" (the demo
---   charge) is labelled "Charge". Receive's Arc slider keeps the flight time (solveArc: Drop re-solved, held at the
---   time when the bar press began). "Show other looks" draws the same shot at each Config CompareLooks pitch as a faint
+--   charge) is labelled "Charge". Receive's Arc slider sets the Arc only (T-155 one ball: a higher arc flies longer;
+--   T-150 held the time with the Receive's own Drop, gone with per-touch gravity). "Show other looks" draws the same shot at each Config CompareLooks pitch as a faint
 --   line with its own small landing disc (IN / OUT tint) beside the main one (BallPhysicsEditorModel.compareFlights,
 --   under the same live layer as the main line). The readout's first line is the look (lookText).
 --
@@ -604,7 +604,7 @@ local function flush(force: boolean?)
 	end
 end
 
--- T-150: the Receive's Arc keeps the flight time (solveArc re-solves Drop; `hold` = the time at the bar press, else now).
+-- T-150 / T-155: the Receive's Arc goes through solveArc (the Arc only since T-155; `hold` is passed but ignored).
 local function setSlider(key: string, value: number, hold: number?): { BallPhysicsEdit.Change }
 	local changes: { BallPhysicsEdit.Change }
 	if mode == "Receive" and key == "Arc" then

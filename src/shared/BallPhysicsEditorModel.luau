@@ -36,6 +36,7 @@ local Court = require("./Court")
 local HitboxEditorModel = require("./HitboxEditorModel")
 local ReplayCam = require("./ReplayCam")
 local Trajectory = require("./Trajectory")
+local Tune = require("./Tune")
 local TuneList = require("./TuneList")
 
 type Mode = BallPhysicsEdit.Mode
@@ -795,19 +796,25 @@ function BallPhysicsEditorModel.chargeText(lines: ChargeLines): string
 		.. BallPhysicsEditorModel.factsText("Full", lines.full)
 end
 
--- "The ball (every touch)": the global speed and the effective gravity each touch flies with (Ball.Gravity x the
--- touch's GravityScale x TimeScale^2, BallSim.feelFor), so the per-touch difference is visible while T-155 is on hold.
--- `mode` is marked with "<".
+-- "The ball (every touch)" (T-155, GDD 3.1b one ball): the global speed, then the ONE gravity and air drag every touch
+-- flies with (Ball.Gravity x TimeScale^2, Ball.Drag x TimeScale: BallSim.feelFor of a Spin-0 touch), then each mode's
+-- extra Spin pull where it has one ("Spike +45 % spin"). `mode` is marked with "<".
 function BallPhysicsEditorModel.ballText(mode: Mode, speedMultiplier: number): string
-	local parts: { string } = {}
+	local g, k = BallSim.feelFor("Set")
+	local spins: { string } = {}
 	for _, m in BallPhysicsEdit.MODES do
-		local g = BallSim.feelFor(m :: any)
-		table.insert(parts, string.format("%s %.1f%s", m, g, if m == mode then " <" else ""))
+		local spin = Tune.get(`BallFeel.{m}.Spin`)
+		if spin ~= 0 then
+			table.insert(
+				spins,
+				string.format("%s +%d %% spin%s", m, math.round(spin * 100), if m == mode then " <" else "")
+			)
+		end
 	end
-	return `The ball (every touch): {BallPhysicsEditorModel.speedText(speedMultiplier)}\nGravity (studs/s²): {table.concat(
-		parts,
-		" · "
-	)}`
+	local spinText = if #spins > 0 then " · " .. table.concat(spins, " · ") else ""
+	return `The ball (every touch): {BallPhysicsEditorModel.speedText(speedMultiplier)}\n`
+		.. string.format("Gravity %.1f studs/s² · air drag %.3f /s", g, k)
+		.. spinText
 end
 
 table.freeze(BallPhysicsEditorModel)

@@ -172,16 +172,18 @@ function BallSim.ballSpeed(speed: number): number
 	return speed * BallSim.timeScale()
 end
 
--- Gravity and drag for a touch kind (GDD 3.1b, Config.BallFeel): (Config.Ball.Gravity x GravityScale, Drag), T-140:
--- times s^2 and s (Ball.TimeScale). Unknown kinds use BallFeel.Default.
+-- Gravity and drag for a touch kind (GDD 3.1b one ball, T-155): gravity = Ball.Gravity x (1 + BallFeel.<kind>.Spin),
+-- drag = BallFeel.<kind>.Drag where that override exists (Spike / Serve / Toss), else the one Ball.Drag; T-140: times
+-- s^2 and s (Ball.TimeScale). Unknown kinds use BallFeel.Default (Spin 0, Ball.Drag). Live Tune values (T-031).
 function BallSim.feelFor(kind: Types.TouchKind?): (number, number)
 	local s = BallSim.timeScale()
-	local scalePath = if kind then `BallFeel.{kind}.GravityScale` else nil
-	if scalePath and Tune.isListed(scalePath) then -- T-031: live tuning overrides
-		return Config.Ball.Gravity * Tune.get(scalePath) * s * s, Tune.get(`BallFeel.{kind}.Drag`) * s
-	end
-	local feel = Config.BallFeel.Default
-	return Config.Ball.Gravity * feel.GravityScale * s * s, feel.Drag * s
+	local spinPath = if kind then `BallFeel.{kind}.Spin` else nil
+	local spin = if spinPath and Tune.isListed(spinPath)
+		then Tune.get(spinPath)
+		else Config.BallFeel.Default.Spin
+	local dragPath = if kind then `BallFeel.{kind}.Drag` else nil
+	local drag = if dragPath and Tune.isListed(dragPath) then Tune.get(dragPath) else Tune.get("Ball.Drag")
+	return Config.Ball.Gravity * (1 + spin) * s * s, drag * s
 end
 
 -- Launch velocity so a ball leaving p0 passes through `target` exactly `flightTime` seconds later (no curves).

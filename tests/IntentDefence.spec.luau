@@ -165,6 +165,10 @@ local function count(t: { [any]: any }): number
 end
 
 return function(test)
+	-- T-155: bot scenes / seeds found on the pre-T-155 ball, kept on it until B re-finds them (tests/OldBall)
+	test = require("./OldBall")(test, {
+		"defenceCoverage: one rule for every arm (spot within reach + the reach gate; humans by position)",
+	})
 	test(
 		"two blockers on line + cross: claims avoid the block, no double claim, the other pin mirrors them",
 		function()

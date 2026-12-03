@@ -29,7 +29,7 @@ return function(test)
 		"receive, level camera, full charge: apex 19, lands at x 52.9 (floor contact y, T-141) (T-063; was 39)",
 		"receive, pitch +-90: short pass lands at x 16.3 (T-063; was 12)",
 		"receive with Receive ball feel (drag): apex 19, lands at x 52.9 / 16.3 / rotated 10 deg (T-063)",
-		"T-032: ArcHeight 16 under Receive drag: launch vy 51.689, apex 19, flight 1.345 s, lands x 52.9 (T-063)",
+		"T-032 / T-155: ArcHeight 16 under the one-ball drag: launch vy 52.752, apex 19, flight 1.307 s, lands x 52.9 (T-063)",
 		"R-006: swept receive hit with ball radius 0.9375 (T-141; was 0.75)",
 		"T-037: a ball passing 4.0 studs to the side at chest height hits, 5.6 misses (T-141: radius 0.9375; was 5.5 at 0.75)",
 		"T-033 / T-153: buildReceive distance scales with charge (Receive drag), apex = contact + 16 x lerp(0.4, 1, charge) x power",
@@ -116,18 +116,18 @@ return function(test)
 	)
 
 	test(
-		"T-032: ArcHeight 16 under Receive drag: launch vy 51.689, apex 19, flight 1.345 s, lands x 52.9 (T-063)",
+		"T-032 / T-155: ArcHeight 16 under the one-ball drag: launch vy 52.752, apex 19, flight 1.307 s, lands x 52.9 (T-063)",
 		function()
 			local g, k = BallSim.feelFor("Receive")
-			expect.near(g, 76, 1e-9, "Receive gravity 80 x 0.95")
-			expect.near(k, 0.22, 1e-9, "Receive drag")
-			expect.near(BallSim.apexLaunchSpeed(16, 76, 0.22), 51.689, 0.01, "launch vy")
+			expect.near(g, 80, 1e-9, "Receive gravity = Ball.Gravity (T-155 one ball; was 80 x 0.95)")
+			expect.near(k, 0.2, 1e-9, "Receive drag = Ball.Drag (T-155; was 0.22)")
+			expect.near(BallSim.apexLaunchSpeed(16, 80, 0.2), 52.752, 0.01, "launch vy (51.689 before T-155)")
 			local v0 = TouchMath.receiveVelocity(CONTACT, Vector3.xAxis, 0, 1, 0, g, 1, k)
 			local traj = Trajectory.new(CONTACT, v0, T0, nil, g, k)
 			local apex = Trajectory.positionAt(traj, Trajectory.apexTime(traj))
 			expect.near(apex.Y, 19, 1e-3, "apex = contact 3 + 16")
 			local landTime, landPos = Trajectory.landing(traj, BallSim.floorContactY())
-			expect.near(landTime - T0, 1.345, 0.01, "flight time to the floor contact y")
+			expect.near(landTime - T0, 1.307, 0.01, "flight time to the floor contact y (1.345 before T-155)")
 			expect.vecNear(landPos, Vector3.new(52.9, FLOOR_Y, 0), 1e-3, "landing unchanged")
 		end
 	)

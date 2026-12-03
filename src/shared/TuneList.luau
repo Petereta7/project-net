@@ -42,6 +42,11 @@ end
 
 local TuneList = {}
 
+-- T-155: does Config give this touch kind its own drag override (else it flies with Ball.Drag)?
+local function hasDragOverride(kind: string): boolean
+	return defaultOf(`BallFeel.{kind}.Drag`) ~= nil
+end
+
 local entries: { Entry } = {}
 
 local function add(group: string, path: string, step: number, min: number?, max: number?, label: string?)
@@ -59,10 +64,15 @@ local function add(group: string, path: string, step: number, min: number?, max:
 	})
 end
 
-add("Arc (BallFeel)", "Ball.TimeScale", 0.05, 0.3, 1.5, "Ball time scale") -- T-140: 0.7 = 30 % slower, same paths
+add("Arc (BallFeel)", "Ball.TimeScale", 0.05, 0.3, 1.5, "Ball time scale") -- T-140 / T-155: 0.85 = 15 % slower, same paths
+add("Arc (BallFeel)", "Ball.Drag", 0.01, 0, 2, "Ball air drag") -- T-155: the one drag (GDD 3.1b)
+-- T-155 (GDD 3.1b one ball): per-touch Spin (extra downward pull, a fraction of Ball.Gravity; 0 = none) for every
+-- kind; a per-touch Drag override only where Config has one (Spike, Serve).
 for _, kind in { "Serve", "Receive", "Set", "Spike", "Feint", "Block", "Dive" } do
-	add("Arc (BallFeel)", `BallFeel.{kind}.GravityScale`, 0.05, 0.3, 3)
-	add("Arc (BallFeel)", `BallFeel.{kind}.Drag`, 0.01, 0, 2)
+	add("Arc (BallFeel)", `BallFeel.{kind}.Spin`, 0.05, 0, 2, `{kind}.Spin (dive)`)
+	if hasDragOverride(kind) then
+		add("Arc (BallFeel)", `BallFeel.{kind}.Drag`, 0.01, 0, 2)
+	end
 end
 
 add("Receive", "Receive.LongDistance", 1)
@@ -190,7 +200,7 @@ hitboxSize("Spike.BoxSize.Height", "Spike box height (studs)")
 hitboxSize("Spike.BoxSize.Depth", "Spike box depth (studs)")
 
 -- T-048 serve.
-add("Serve", "BallFeel.Toss.GravityScale", 0.05, 0.3, 3)
+add("Serve", "BallFeel.Toss.Spin", 0.05, 0, 2, "Toss.Spin (dive)")
 add("Serve", "BallFeel.Toss.Drag", 0.01, 0, 2)
 add("Serve", "Serve.FloaterTossHeight", 0.25)
 add("Serve", "Serve.JumpTossApexY", 0.25) -- T-049

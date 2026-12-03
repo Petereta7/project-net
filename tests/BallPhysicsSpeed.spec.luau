@@ -79,12 +79,15 @@ local function sameFactor(changes: { BallPhysicsEdit.Change }): (string?, number
 	return nil, first :: number
 end
 
--- The old A-135 time handle: the dragged mode's own Power x k and Drop x k^2.
+-- The old A-135 time handle: the dragged mode's own Power x k and Drop x k^2 (T-155: only the Spike still has a
+-- Drop, its Spin; Set / Receive scale Power only).
 local function perModeTiming(mode: Mode, k: number): { BallPhysicsEdit.Change }
 	local now = BallPhysicsEdit.read(mode)
 	local out = BallPhysicsEdit.changes(mode, "Power", now.Power * k)
-	for _, c in BallPhysicsEdit.changes(mode, "Drop", now.Drop * k * k) do
-		table.insert(out, c)
+	if now.Drop then
+		for _, c in BallPhysicsEdit.changes(mode, "Drop", now.Drop * k * k) do
+			table.insert(out, c)
+		end
 	end
 	return out
 end
@@ -159,17 +162,16 @@ return function(test)
 	end)
 
 	test(
-		"T-150: Receive Arc keeps the flight time (Drop re-solved), landing kept, apex as asked + mutation",
+		"T-150 / T-155: Receive Arc = the Arc only (one ball: a higher arc flies longer), landing kept, apex as asked + mutation",
 		function()
 			Tune.resetAll()
 			local mode: Mode = "Receive"
 			local base = flightOf(mode)
 			local T = span(base)
 			local arcSl = BallPhysicsEdit.slider(mode, "Arc") :: BallPhysicsEdit.Slider
-			local worstAlone = 0
 			for _, a in { 0.6, 0.8, 1.25, 1.6, 2 } do
 				local label = `Arc x{a}`
-				local s = BallPhysicsEdit.solveArc(mode, shotOf(mode), a)
+				local s = BallPhysicsEdit.solveArc(mode, shotOf(mode), a, { holdTime = T })
 				expect.truthy(s.reached, `{label} reached`)
 				expect.near(
 					s.values.Arc,
@@ -177,31 +179,34 @@ return function(test)
 					1e-12,
 					`{label}: the Arc asked`
 				)
-				expect.truthy(s.values.Drop ~= nil and s.values.Power == nil, `{label}: Arc + Drop only`)
+				expect.truthy(s.values.Drop == nil and s.values.Power == nil, `{label}: the Arc only (T-155)`)
 				local f = with(s.changes, function()
 					return flightOf(mode)
 				end)
-				expect.near(span(f), T, FRAME, `{label}: flight time within 1 frame`)
 				expect.truthy((f.landPos - base.landPos).Magnitude < 0.1, `{label}: landing within 0.1 stud`)
-				-- the apex is the Arc's (Drop never moves it): the same as Arc alone
+				-- the apex is the Arc's: the same as the Arc slider alone
 				local alone = with(BallPhysicsEdit.changes(mode, "Arc", a), function()
 					return flightOf(mode)
 				end)
 				expect.near(
 					BallPhysicsEdit.peakOf(f).Y,
 					BallPhysicsEdit.peakOf(alone).Y,
-					0.05,
+					1e-6,
 					`{label}: apex as dragged`
 				)
 				expect.truthy(
 					(BallPhysicsEdit.peakOf(f).Y > BallPhysicsEdit.peakOf(base).Y) == (a > 1),
 					`{label}: apex moves the way it was dragged`
 				)
-				worstAlone = math.max(worstAlone, math.abs(span(alone) - T))
+				-- one ball: the Receive has no gravity of its own to hold the time (holdTime is ignored)
+				expect.truthy(
+					(span(f) > T + FRAME) == (a > 1),
+					`{label}: higher arc, longer flight ({span(f)} vs {T})`
+				)
+				-- mutation: the T-150 time hold (a Receive gravity re-solved) would keep span(f) = T -> caught above
+				expect.truthy(math.abs(span(f) - T) > FRAME, `{label}: the time moves (no hold)`)
 			end
-			-- Mutation: Arc alone (the pre-T-150 slider) -> a higher arc is a slower ball -> caught
-			expect.truthy(worstAlone > FRAME, `Arc alone moves the time {worstAlone} s: caught`)
-			-- a stepped drag (each step solved on the last one's stored values, holdTime = the press time): no drift
+			-- a stepped drag (each step solved on the last one's stored values): no drift vs one solve at the end
 			local stored: { BallPhysicsEdit.Change } = {}
 			local function get(path: string): number
 				for i = #stored, 1, -1 do
@@ -229,7 +234,10 @@ return function(test)
 			local f = with(final, function()
 				return flightOf(mode)
 			end)
-			expect.near(span(f), T, FRAME, "12-step drag: time held")
+			local once = with(BallPhysicsEdit.solveArc(mode, shotOf(mode), 1 + 0.07 * 12).changes, function()
+				return flightOf(mode)
+			end)
+			expect.near(span(f), span(once), 1e-9, "12-step drag = one solve at the end")
 			-- Spike / Set have no Arc
 			expect.equal(BallPhysicsEdit.slider("Spike", "Arc"), nil, "Spike: no Arc")
 			expect.equal(

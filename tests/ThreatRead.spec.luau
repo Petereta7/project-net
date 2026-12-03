@@ -67,6 +67,13 @@ local EARLY = {
 }
 
 return function(test)
+	-- T-155: bot scenes / seeds found on the pre-T-155 ball, kept on it until B re-finds them (tests/OldBall)
+	test = require("./OldBall")(test, {
+		"T-148: every early attack meets a block in the air at its contact (60 fps)",
+		"T-148: the pin's own Medium set keeps its block, peaking nearer the contact",
+		"A-147: where the crossing is reachable, a box is on the read crossing at its time",
+		"T-148 mutation: Bot.ThreatRead 0 (the set's destination only) leaves the early attacks unblocked",
+	})
 	test("T-148: every early attack meets a block in the air at its contact (60 fps)", function()
 		for _, name in EARLY do
 			local r = run(name, 60, 1)

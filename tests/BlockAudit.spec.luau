@@ -47,6 +47,11 @@ local function vec(v: any): Vector3
 end
 
 return function(test)
+	-- T-155: bot scenes / seeds found on the pre-T-155 ball, kept on it until B re-finds them (tests/OldBall)
+	test = require("./OldBall")(test, {
+		"recording only (blockAudit on = off once the audit lines are out; one after every Block)",
+		"each audit line is the server's touch (wipe band, launch, inside the inflated box, a real arc)",
+	})
 	test(
 		"recording only (blockAudit on = off once the audit lines are out; one after every Block)",
 		function()

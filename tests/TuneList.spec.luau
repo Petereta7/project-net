@@ -41,21 +41,24 @@ return function(test)
 		end
 	end)
 
-	test("spec ranges: BallFeel 0.3-3 / 0-2, MaxSpeed step 5", function()
-		for _, e in TuneList.Entries do
-			if string.match(e.path, "GravityScale$") then
-				expect.equal(e.min, 0.3)
-				expect.equal(e.max, 3)
-			elseif string.match(e.path, "^BallFeel%..*Drag$") then
-				expect.equal(e.min, 0)
-				expect.equal(e.max, 2)
-			elseif e.path == "Spike.MaxSpeed" then
-				expect.equal(e.step, 5)
-				expect.equal(e.min, 35)
-				expect.equal(e.max, 420)
+	test(
+		"spec ranges: BallFeel Spin 0-2 (T-155; was GravityScale 0.3-3) / Drag 0-2, MaxSpeed step 5",
+		function()
+			for _, e in TuneList.Entries do
+				if string.match(e.path, "Spin$") then
+					expect.equal(e.min, 0)
+					expect.equal(e.max, 2)
+				elseif string.match(e.path, "^BallFeel%..*Drag$") then
+					expect.equal(e.min, 0)
+					expect.equal(e.max, 2)
+				elseif e.path == "Spike.MaxSpeed" then
+					expect.equal(e.step, 5)
+					expect.equal(e.min, 35)
+					expect.equal(e.max, 420)
+				end
 			end
 		end
-	end)
+	)
 
 	test("T-038: every timing path present, FloatSpeedWindow gone, float labels", function()
 		local byPath: { [string]: any } = {}

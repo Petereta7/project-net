@@ -57,13 +57,19 @@ local function roundTrip(
 				end
 				apply(ch)
 				local back = BallPhysicsEdit.read(mode)[s.key]
+				-- a path is stored at 4 decimals: the read-back multiplier is off by up to 0.00005 / its default
+				-- (T-155: Spike Spin's default 0.45 makes that 1.1e-4)
+				local tol = 1e-4
+				for _, p in s.paths do
+					tol = math.max(tol, 5.0001e-5 / math.abs(TuneList.defaultOf(p) :: number))
+				end
 				for _, p in s.paths do
 					local want = TuneList.defaultOf(p) :: number * v
 					if math.abs(Tune.get(p) - want) > 1e-3 then
 						failure = failure or `{mode}.{s.key} = {v}: {p} is {Tune.get(p)}, want {want}`
 					end
 				end
-				if math.abs(back - v) > 1e-4 then
+				if math.abs(back - v) > tol then
 					failure = failure or `{mode}.{s.key} = {v}: read back {back}`
 				end
 			end
@@ -159,12 +165,14 @@ return function(test)
 				keys[mode] = table.concat(ks, ",")
 			end
 			-- T-150: the one global ball speed first in every mode, then the touch's own Power
+			-- T-155 (one ball): Set / Receive have no Drop; their Curve is the global Ball.Drag; Spike's Drop is its Spin
 			expect.equal(keys.Spike, "BallSpeed,Power,Drop,Curve")
-			expect.equal(keys.Set, "BallSpeed,Power,Drop,Curve")
-			expect.equal(keys.Receive, "BallSpeed,Power,Arc,Drop,Curve")
+			expect.equal(keys.Set, "BallSpeed,Power,Curve")
+			expect.equal(keys.Receive, "BallSpeed,Power,Arc,Curve")
 			for _, mode in MODES do
 				for _, sl in BallPhysicsEdit.sliders(mode) do
-					expect.equal(sl.global, sl.key == "BallSpeed", `{mode}.{sl.key} global`)
+					local global = sl.key == "BallSpeed" or (mode ~= "Spike" and sl.key == "Curve")
+					expect.equal(sl.global, global, `{mode}.{sl.key} global`)
 				end
 				local g = BallPhysicsEdit.slider(mode, "BallSpeed") :: BallPhysicsEdit.Slider
 				expect.equal(
@@ -190,7 +198,7 @@ return function(test)
 			-- clamped to the slider range
 			local s = BallPhysicsEdit.slider("Spike", "Drop") :: BallPhysicsEdit.Slider
 			local ch = BallPhysicsEdit.changes("Spike", "Drop", 100)
-			expect.near(ch[1].value, Config.BallFeel.Spike.GravityScale * s.max, 1e-4, "clamped high")
+			expect.near(ch[1].value, Config.BallFeel.Spike.Spin * s.max, 1e-4, "clamped high")
 		end
 	)
 
@@ -229,9 +237,11 @@ return function(test)
 						expect.truthy(listed[e.path], `{mode} Advanced has {e.path}`)
 					end
 				end
-				expect.truthy(
-					listed[`BallFeel.{mode}.GravityScale`] and listed[`BallFeel.{mode}.Drag`],
-					`{mode} feel`
+				expect.truthy(listed[`BallFeel.{mode}.Spin`], `{mode} feel: Spin (T-155)`)
+				expect.equal(
+					listed[`BallFeel.{mode}.Drag`] == true,
+					mode == "Spike",
+					`{mode}: a Drag override only on the Spike`
 				)
 				for _, s in BallPhysicsEdit.sliders(mode) do
 					if not s.global then -- T-150: the global ball speed has its own bar, not a mode's Advanced row
@@ -276,10 +286,10 @@ return function(test)
 					end
 				end
 			end
-			-- Mutation: Drop x 2, but the "line" drawn with the default feel -> caught.
+			-- Mutation: Drop (the Spike Spin, T-155) x 2, but the "line" drawn with the default feel -> caught.
 			Tune.resetAll()
 			apply(BallPhysicsEdit.changes("Spike", "Drop", 2))
-			local gDefault = Config.Ball.Gravity * Config.BallFeel.Spike.GravityScale
+			local gDefault = Config.Ball.Gravity * (1 + Config.BallFeel.Spike.Spin)
 			local stale = pathError("Spike", 0, -12, { gDefault, Config.BallFeel.Spike.Drag })
 			expect.truthy(stale > 0.05, `stale feel caught ({stale})`)
 			Tune.resetAll()
@@ -387,11 +397,10 @@ return function(test)
 			local text = table.concat(lines, " | ")
 			expect.equal(
 				text,
-				"-- Ball speed (all touches) | Ball.TimeScale = 0.84 -- was 0.7"
+				"-- Ball (all touches) | Ball.Drag = 0.4 -- was 0.2 | Ball.TimeScale = 1.02 -- was 0.85"
 					.. " | -- Spike | Spike.MaxSpeed = 168 -- was 140 | Spike.MinSpeed = 72 -- was 60"
-					.. " | -- Set | BallFeel.Set.Drag = 0.24 -- was 0.12"
 					.. " | -- Receive | Receive.ArcHeight = 12 -- was 16",
-				"global first, once; then Spike, Set, Receive"
+				"global first, once (T-155: the Set's Curve is the global Ball.Drag); then Spike, Receive"
 			)
 			local count = 0
 			for _, line in lines do
@@ -410,8 +419,8 @@ return function(test)
 				"Spike.MaxSpeed 140 x 1.2"
 			)
 			expect.truthy(
-				string.find(plan.source, "TimeScale = 0.84,", 1, true) ~= nil,
-				"Ball.TimeScale 0.7 x 1.2"
+				string.find(plan.source, "TimeScale = 1.02,", 1, true) ~= nil,
+				"Ball.TimeScale 0.85 x 1.2"
 			)
 		end
 	)

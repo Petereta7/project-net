@@ -120,7 +120,7 @@ return function(test)
 	)
 
 	test(
-		"T-143 / T-150: peak handle: Receive Arc + Drop (time held) + Power, Spike / Set pitch + Power: apex and landing within 0.1 stud",
+		"T-143 / T-150 / T-155: peak handle: Receive Arc + Power (one ball: the time follows the arc), Spike / Set pitch + Power: apex and landing within 0.1 stud",
 		function()
 			Tune.resetAll()
 			for _, mode in BallPhysicsEdit.MODES do
@@ -140,18 +140,21 @@ return function(test)
 					if mode == "Receive" then
 						expect.equal(s.shot.pitch, shotOf(mode).pitch, `{label}: receive pitch kept`)
 						expect.truthy(
-							s.values.Arc ~= nil and s.values.Power ~= nil and s.values.Drop ~= nil,
-							`{label}: Arc + Drop + Power (T-150)`
+							s.values.Arc ~= nil and s.values.Power ~= nil and s.values.Drop == nil,
+							`{label}: Arc + Power, no Drop (T-155 one ball)`
 						)
-						-- T-150: the arc never changes the flight time (Drop re-solved)
+						-- T-155: one gravity, so a higher arc flies longer (T-150 held the time with the Receive Drop)
 						local f0 =
 							BallPhysicsEdit.flight(BallPhysicsEdit.demoShot(mode, 0, shotOf(mode).pitch, 1))
-						expect.near(
-							f.landTime - f.segments[1].startTime,
-							f0.landTime - f0.segments[1].startTime,
-							1 / 60,
-							`{label}: flight time held within 1 frame`
-						)
+						local span, span0 =
+							f.landTime - f.segments[1].startTime, f0.landTime - f0.segments[1].startTime
+						local peak0 = BallPhysicsEdit.peakOf(f0).Y
+						if math.abs(apexY - peak0) > 0.5 then
+							expect.truthy(
+								(span > span0) == (apexY > peak0),
+								`{label}: higher arc, longer flight ({span} vs {span0})`
+							)
+						end
 					else
 						expect.truthy(
 							s.values.Power ~= nil and s.values.Drop == nil and s.values.BallSpeed == nil,
@@ -280,18 +283,27 @@ return function(test)
 	test(
 		"T-143 mutations: a solver whose flight ignores the live Drop or Curve misses the landing",
 		function()
-			for _, part in { "GravityScale", "Drag" } do
+			-- T-155: the live feel paths are the Spin (Drop: Spike's; 0 elsewhere -> +0.3) and the drag (Spike's
+			-- override, the one Ball.Drag for Set / Receive)
+			local function pathOf(mode: Mode, part: string): string
+				if part == "Drag" and mode ~= "Spike" then
+					return "Ball.Drag"
+				end
+				return `BallFeel.{mode}.{part}`
+			end
+			for _, part in { "Spin", "Drag" } do
 				Tune.resetAll()
-				-- the live feel differs from Config: Drop x 1.5 (or Curve to 0.5 above its default)
+				-- the live feel differs from Config: Spin x 1.5 (+0.3 where it is 0), or Curve to 0.5 above its default
 				for _, mode in BallPhysicsEdit.MODES do
-					local path = `BallFeel.{mode}.{part}`
+					local path = pathOf(mode, part)
 					local d = TuneList.defaultOf(path) :: number
-					assert(Tune.set(path, if part == "Drag" then d + 0.5 else d * 1.5), path)
+					local v = if part == "Drag" then d + 0.5 elseif d > 0 then d * 1.5 else 0.3
+					assert(Tune.set(path, v), path)
 				end
 				local good = worstLanding()
 				expect.near(good, 0, 0.1, `{part}: the real solver still lands with the live feel`)
 				local bad, at = worstLanding(function(mode: Mode): BallPhysicsEdit.SolveOpts?
-					local path = `BallFeel.{mode}.{part}`
+					local path = pathOf(mode, part)
 					return {
 						flightOf = function(m: Mode, shot: Shot): BallPhysicsEdit.Flight
 							return Tune.withOverrides(

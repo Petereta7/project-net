@@ -60,7 +60,7 @@ end
 return function(test)
 	test = require("./BallTime1")(test, {
 		"tempoLaunch round trip: the player's set with the solved look + charge passes the target at the tempo",
-		"A-108 (a) at MaxSpeed 56: from the setter target the opposite pin is reachable at every tempo of its order; the outside at High (1.05) only",
+		"A-108 (a) at MaxSpeed 63.5 (T-155 one ball; was 56): from the setter target the opposite pin is reachable at every tempo of its order; the outside at Medium and High, never Quick",
 		"T-096 part 3 step 3 maxSet (A-109 capped fall-back): the least-speed flight in [TempoQuick, TempoHigh] on a 0.01 grid; never faster than MaxSpeed x power; through the point when it can, charge 1 and short when it can't",
 		"R-148 tempoLaunch at the real power: an exhausted setter's plan round-trips at 0.7; reachable at 1 not at 0.7 -> nil",
 		"MatchSim, Bot.SetByTempo 1: tempo sets are sent charged and pass their target at the tempo's time at their real power",
@@ -148,7 +148,7 @@ return function(test)
 	)
 
 	test(
-		"A-108 (a) at MaxSpeed 56: from the setter target the opposite pin is reachable at every tempo of its order; the outside at High (1.05) only",
+		"A-108 (a) at MaxSpeed 63.5 (T-155 one ball; was 56): from the setter target the opposite pin is reachable at every tempo of its order; the outside at Medium and High, never Quick",
 		function()
 			local hitY = BotBrain.setHitY()
 			expect.truthy(
@@ -177,7 +177,8 @@ return function(test)
 						end
 					end
 				end
-				-- the outside pin (31.5 studs): High reaches it with no slide; Quick / Medium don't (it needs >= 0.82 s)
+				-- the outside pin (31.5 studs): High reaches it with no slide; Medium too since T-155 (63.5 reaches 62.4 at
+				-- High, and any MaxSpeed that does also reaches Medium at the set hand); Quick never
 				local high = BotBrain.tempoLaunch(contact, outTarget, "High")
 				expect.truthy(high ~= nil, `side {side} outside High: reachable at power 1 with no slide`)
 				if high then
@@ -185,21 +186,27 @@ return function(test)
 					local speed = TouchMath.setSpeed(high.charge)
 					print(
 						string.format(
-							"    [fit] side %d outside at High %.2f s: %.2f of MaxSpeed %.0f",
+							"    [fit] side %d outside at High %.2f s: %.2f of MaxSpeed %.1f",
 							side,
 							high.flight,
 							speed,
 							Config.Set.MaxSpeed
 						)
 					)
-					expect.truthy(speed > 51, "more than the old MaxSpeed: 56 is what makes it reachable")
-				end
-				for _, tempo in { "Quick", "Medium" } do
-					expect.equal(
-						BotBrain.tempoLaunch(contact, outTarget, tempo),
-						nil,
-						`side {side} outside {tempo}`
+					expect.truthy(
+						speed > 56,
+						"more than the old MaxSpeed: 63.5 is what makes it reachable on one ball"
 					)
+				end
+				expect.equal(
+					BotBrain.tempoLaunch(contact, outTarget, "Quick"),
+					nil,
+					`side {side} outside Quick`
+				)
+				local medium = BotBrain.tempoLaunch(contact, outTarget, "Medium")
+				expect.truthy(medium ~= nil, `side {side} outside Medium: reachable at power 1 (T-155)`)
+				if medium then
+					onTarget(medium, outTarget, "outside Medium")
 				end
 				-- teeth: the old 1.3 s high still can't reach the outside at 56 (why A-108 (a) stays)
 				expect.equal(
@@ -207,13 +214,13 @@ return function(test)
 					nil,
 					`side {side}: 1.3 s can't reach the outside`
 				)
-				-- teeth: at the old MaxSpeed 51 no tempo reaches the outside
-				Tune.withOverrides({ ["Set.MaxSpeed"] = 51 }, function()
+				-- teeth: at the old MaxSpeed 56 on the one-ball feel no tempo reaches the outside
+				Tune.withOverrides({ ["Set.MaxSpeed"] = 56 }, function()
 					for _, tempo in { "Quick", "Medium", "High" } do
 						expect.equal(
 							BotBrain.tempoLaunch(contact, outTarget, tempo),
 							nil,
-							`side {side} MaxSpeed 51 outside {tempo}`
+							`side {side} MaxSpeed 56 outside {tempo}`
 						)
 					end
 				end)
@@ -317,7 +324,7 @@ return function(test)
 	)
 
 	test(
-		"A-116 step 2 tempo reach table at MaxSpeed 56: from the setter target, the full-spike hand at every option x tempo the set reaches; the outside pin at High capped",
+		"A-116 step 2 tempo reach table at MaxSpeed 63.5 (T-155; was 56): from the setter target, the full-spike hand at every option x tempo the set reaches; the outside pin at Medium and High capped",
 		function()
 			local fullY = BotBrain.fullHitY()
 			for _, side in { 1, -1 } do
@@ -329,7 +336,7 @@ return function(test)
 						local plan = BotBrain.tempoTarget(contact, point, tempo)
 						local line = if plan
 							then string.format(
-								"hand %.2f, %.2f of MaxSpeed %.0f",
+								"hand %.2f, %.2f of MaxSpeed %.1f",
 								plan.target.Y,
 								TouchMath.setSpeed(plan.charge),
 								Config.Set.MaxSpeed
@@ -347,12 +354,12 @@ return function(test)
 							)
 						end
 						if opt == "outside" or (opt == "opposite" and tempo == "Quick") then
-							if tempo == "High" then
-								expect.truthy(plan ~= nil, `side {side} outside High reachable`)
+							if opt == "outside" and tempo ~= "Quick" then
+								expect.truthy(plan ~= nil, `side {side} outside {tempo} reachable`)
 								local y = (plan :: BotBrain.TempoPlan).target.Y
 								expect.truthy(
 									y < fullY - 1 and y > BotBrain.setHitY(),
-									`side {side} outside High capped ({y})`
+									`side {side} outside {tempo} capped ({y})`
 								)
 							else
 								expect.equal(plan, nil, `side {side} {opt} {tempo}`)
@@ -498,7 +505,7 @@ return function(test)
 						)
 					end
 				end
-				-- PinSlideMax 0 = no slide (the capped High, the out-of-reach Medium)
+				-- PinSlideMax 0 = no slide (the capped High and, since T-155, the capped Medium)
 				Tune.withOverrides({ ["Bot.PinSlideMax"] = 0 }, function()
 					local high, sh = BotBrain.pinSlideTarget(contact, pin, "High", 1, "outside")
 					local base = BotBrain.tempoTarget(contact, pin, "High", 1)
@@ -508,8 +515,18 @@ return function(test)
 						(base :: BotBrain.TempoPlan).target.Y,
 						1e-9
 					)
-					local med = BotBrain.pinSlideTarget(contact, pin, "Medium", 1, "outside")
-					expect.equal(med, nil, "PinSlideMax 0: outside Medium out of reach")
+					local med, sm = BotBrain.pinSlideTarget(contact, pin, "Medium", 1, "outside")
+					local baseMed = BotBrain.tempoTarget(contact, pin, "Medium", 1)
+					expect.equal(sm, 0)
+					expect.truthy(
+						med ~= nil and baseMed ~= nil,
+						"PinSlideMax 0: outside Medium capped, not slid"
+					)
+					expect.near(
+						(med :: BotBrain.TempoPlan).target.Y,
+						(baseMed :: BotBrain.TempoPlan).target.Y,
+						1e-9
+					)
 				end)
 			end
 			print(`    {slides} slid pin plans`)

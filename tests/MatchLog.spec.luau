@@ -94,6 +94,25 @@ local function recordR070(noSticky: boolean): MatchRecord.Recording
 end
 
 return function(test)
+	-- T-155: bot scenes / seeds found on the pre-T-155 ball, kept on it until B re-finds them (tests/OldBall). The
+	-- match6 rows share one cached recording, so all of them are pinned; all at TimeScale 1 (their recordings' own
+	-- `tune` sets 1, and an OldBall override layer would outrank it).
+	test = require("./OldBall")(test, {
+		{ "a recorded match round-trips: every line decodes and re-encodes to itself; serde agrees", 1 },
+		{ "an altered log is caught: a touch power, a decision, the Config hash", 1 },
+		{
+			"T-094: miss events carry a known reason and a consistent slack; --stop replays up to a miss's frame",
+			1,
+		},
+		{
+			"R-070 regression (seed 8534 frame 1488 at Dive 14 + TimeScale 1 (T-140 / T-141); seed 8524 frame 1879 before T-141, seed 8523 frame 2014 before T-127, seed 8507 frame 2497 before R-153, seed 8506 frame 2429 before R-066 step 3, frame 2929 before R-075, seed 8512 frame 2435 before R-074): bot 5's covering pre-dive survives the spike's replan",
+			1,
+		},
+		{
+			"R-070 contrast (T-129 / A-127): the same scene with the sticky intercept off drops the ball (else the row above is empty)",
+			1,
+		},
+	})
 	test("encode: sorted keys, Vector3 as [x,y,z], shortest exact numbers, escapes, NaN as null", function()
 		expect.equal(MatchLog.encode({ b = 1, a = "x", c = true }), '{"a":"x","b":1,"c":true}')
 		expect.equal(MatchLog.encode(Vector3.new(1, -2, 0.5)), "[1,-2,0.5]")

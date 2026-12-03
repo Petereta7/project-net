@@ -65,9 +65,9 @@ local LOOK = Vector3.new(1, 0, 0.2).Unit
 
 return function(test)
 	test(
-		"T-140: Ball.TimeScale default 0.7, listed live (TuneList range around 1), owner set / reset round-trips",
+		"T-140 / T-155: Ball.TimeScale default 0.85 (was 0.7), listed live (TuneList range around 1), owner set / reset round-trips",
 		function()
-			expect.near(S, 0.7, 1e-12, "default")
+			expect.near(S, 0.85, 1e-12, "default (T-155)")
 			local entry: any = nil
 			for _, e in TuneList.Entries do
 				if e.path == "Ball.TimeScale" then
@@ -75,7 +75,7 @@ return function(test)
 				end
 			end
 			expect.truthy(entry, "TuneList entry")
-			expect.truthy(entry.min <= 0.7 and entry.max >= 1, "range holds 0.7 and 1")
+			expect.truthy(entry.min <= 0.7 and entry.max >= 1, "range holds 0.7, 0.85 and 1")
 			local ok = Tune.set("Ball.TimeScale", 1)
 			expect.truthy(ok, "set 1")
 			local g1 = BallSim.feelFor("Spike")
@@ -101,8 +101,8 @@ return function(test)
 			expect.near(gs, g1 * S * S, 1e-9, `{kind} gravity`)
 			expect.near(ks, k1 * S, 1e-12, `{kind} drag`)
 		end
-		expect.near(BallSim.flightTime(1.4), 2, 1e-12, "1.4 / 0.7")
-		expect.near(BallSim.ballSpeed(100), 70, 1e-12, "100 x 0.7")
+		expect.near(BallSim.flightTime(1.7), 2, 1e-12, "1.7 / 0.85")
+		expect.near(BallSim.ballSpeed(100), 85, 1e-12, "100 x 0.85")
 	end)
 
 	test(

@@ -107,11 +107,12 @@ local Config = {
 
 	Ball = {
 		Gravity = 80, -- GDD 3.1, studs/s^2 pulling along -Y
+		Drag = 0.2, -- T-155 TUNE (GDD 3.1b one ball), 1/s: the one linear air drag every touch flies with (x TimeScale); BallFeel.<kind>.Drag overrides it only for Spike / Serve (and the Toss, not a touch)
 		NetDamping = 0.3, -- T-006 TUNE, X velocity is reflected and multiplied by this on a net hit
 		TapeDamping = 0.55, -- T-014 TUNE, ball grazing the tape: horizontal velocity and max(vy, 0) multiplied by this
 		Diameter = 1.875, -- T-141 human: 25 % bigger (was 1.5). T-006 / T-010, studs; floor contact, antenna / tape clearance and every touch hit test (+ radius) use radius = Diameter / 2. Config only (not TuneList): client parts are sized once at creation and ~25 modules read it directly
 		TouchRefDiameter = 1.5, -- T-141 / A-140: the ball size the Set box (R-007) and Spike sphere (T-019) were tuned at. They test the ball centre, so they grow by (Diameter - this) / 2 (TouchMath.touchGrowth), like every other touch's radius term. Not in TuneList
-		TimeScale = 0.7, -- T-140 human: the ball travels 30 % slower (was 1): same paths, every flight 1 / 0.7 as long. BallSim.feelFor gravity x s^2 / drag x s, Config ball flight times / s (BallSim.flightTime), ball speeds x s (BallSim.ballSpeed); characters never scaled
+		TimeScale = 0.85, -- T-155 (BALL_PHYSICS 5: the tap-set clip's 0.95 s round trip; was 0.7, T-140 human 30 % slower; 1 before that): same paths, every flight 1 / 0.85 as long. BallSim.feelFor gravity x s^2 / drag x s, Config ball flight times / s (BallSim.flightTime), ball speeds x s (BallSim.ballSpeed); characters never scaled
 		ShowLandingMarker = true, -- T-006, client shows the predicted landing point (testing aid)
 		ShowShadow = true, -- T-030, client draws a dark disc on the floor under the ball (height cue)
 		ShadowScaleLow = 1.2, -- T-030 TUNE, shadow diameter / ball diameter with the ball on the floor
@@ -140,18 +141,20 @@ local Config = {
 		RollDeceleration = 12, -- T-020 TUNE, studs/s^2: rolling dead ball slows by this until it stops
 	},
 
-	-- GDD 3.1b / T-016, per-touch-kind ball feel (all TUNE): gravity = Ball.Gravity x GravityScale, linear air
-	-- drag Drag (1/s, 0 = plain parabola). Spikes dive hard, sets float, receives are soft. Revised 2026-11-22 (T-016).
+	-- GDD 3.1b one ball (T-155; was per-touch GravityScale / Drag, T-016): every touch flies with Ball.Gravity and
+	-- Ball.Drag. Spin (TUNE) = extra downward pull while that path lasts, a fraction of Ball.Gravity (topspin; 0 = none):
+	-- gravity = Ball.Gravity x (1 + Spin) (BallSim.feelFor). Spike 0.45 / Serve 0.05 / Block 0.35 / Feint 0.15 = the old
+	-- GravityScale - 1. Drag (1/s) here is an optional override of Ball.Drag, kept only on Spike and Serve (and the Toss).
 	BallFeel = {
-		Default = { GravityScale = 1.00, Drag = 0 },
-		Serve = { GravityScale = 1.05, Drag = 0.20 },
-		Receive = { GravityScale = 0.95, Drag = 0.22 },
-		Set = { GravityScale = 0.82, Drag = 0.12 },
-		Spike = { GravityScale = 1.45, Drag = 0.65 },
-		Feint = { GravityScale = 1.15, Drag = 0.30 },
-		Block = { GravityScale = 1.35, Drag = 0.35 },
-		Dive = { GravityScale = 0.90, Drag = 0.20 },
-		Toss = { GravityScale = 1, Drag = 0 }, -- T-048: the serve toss (a trajectory kind, never a touch)
+		Default = { Spin = 0 },
+		Serve = { Spin = 0.05, Drag = 0.20 },
+		Receive = { Spin = 0 }, -- was GravityScale 0.95, Drag 0.22
+		Set = { Spin = 0 }, -- was GravityScale 0.82, Drag 0.12
+		Spike = { Spin = 0.45, Drag = 0.65 },
+		Feint = { Spin = 0.15 }, -- drag was 0.30
+		Block = { Spin = 0.35 }, -- drag was 0.35
+		Dive = { Spin = 0 }, -- was GravityScale 0.90, Drag 0.20
+		Toss = { Spin = 0, Drag = 0 }, -- T-048: the serve toss (a trajectory kind, never a touch): a plain parabola, as before
 	},
 
 	Movement = {
@@ -239,8 +242,8 @@ local Config = {
 		-- T-096 part 1b (GDD 3.5, human 8:12 PM): a Set request with `setCharge` leaves along the full camera look (R mirrors
 		-- the horizontal part) at lerp(MinSpeed, MaxSpeed, charge) x power (TouchMath.buildSet). No apex / pitch tables.
 		ChargeTime = 0.35, -- T-096 TUNE, s: hold F / R this long for a full set charge (0 -> 1)
-		MinSpeed = 20, -- T-096 part 1b TUNE, studs/s at charge 0 (a tap): straight up rises 3.0 studs (the human's "1"; fit with the Set feel g 65.6, drag 0.12)
-		MaxSpeed = 56, -- T-096 part 1b TUNE, studs/s at charge 1 (human 2:05 PM Nov 30, Q-066 (c): 51 -> 56): a 45° look lands 43.6 studs away at the contact height (was 36.4 at 51) and a tempo set reaches the outside pin
+		MinSpeed = 33.4, -- T-155 TUNE (was 20, T-096 part 1b), studs/s at charge 0 (a tap): straight up rises 6.6 studs = 1.3 x CharacterHeight above contact and is back at the hands in 0.96 s at TimeScale 0.85 (the tap-set clip; one-ball feel g 80, drag 0.2; tools/ball_fit)
+		MaxSpeed = 63.5, -- T-155 TUNE (was 56: human 2:05 PM Nov 30, Q-066 (c) 51 -> 56), studs/s at charge 1: on the one-ball feel (g 80, drag 0.2) a 45° look still lands ~43.7 studs away at the contact height (43.6 at 56 on the old Set feel) and the outside pin is reachable at High (62.4 of 63.5)
 		-- T-096 part 1b (tempo = timing, human 8:20 PM): set release -> planned attack contact. Only the bots
 		-- (TouchMath.setLaunchFor, part 3) and the tests use these; a player's set is never snapped to a tempo.
 		TempoQuick = 0.45, -- T-096 TUNE, s

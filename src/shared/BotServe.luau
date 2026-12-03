@@ -461,7 +461,7 @@ local function floaterGrid(spot: Vector3, facing: Vector3, side: number): { Grid
 		Tune.get("Serve.MaxYawDegrees"),
 		Tune.get("Serve.FloaterFlightTime"),
 		Tune.get("Serve.NetClearance"),
-		Tune.get("BallFeel.Serve.GravityScale"),
+		Tune.get("BallFeel.Serve.Spin"),
 		Tune.get("BallFeel.Serve.Drag"),
 		Tune.get("Ball.TimeScale") -- T-140: the grid's flight times are ball time
 	)
