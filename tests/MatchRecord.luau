@@ -10,6 +10,7 @@
 local Config = require("../src/shared/Config")
 local MatchLog = require("../src/shared/MatchLog")
 local MatchSim = require("./MatchSim")
+local BotBrain = require("../src/shared/BotBrain")
 local PerfMinute = require("../src/shared/PerfMinute")
 local Tune = require("../src/shared/Tune")
 
@@ -56,6 +57,9 @@ function MatchRecord.record(
 		tuneUsed = applied
 	end
 	local perf = o.perf == true
+	-- A-161: the test-only take-off read shift for this recording (restored below)
+	local shiftBefore = BotBrain._readShiftForTests
+	BotBrain._readShiftForTests = o.readShift or 0
 	local sim = MatchSim.new(o)
 	local teams: { [string]: { any } } = { A = {}, B = {} }
 	for _, b in sim.bots do
@@ -83,6 +87,7 @@ function MatchRecord.record(
 		crn = if o.crn then true else nil, -- T-123 part 3 (0a): only when on, so a CRN-off log hashes as before
 		seamAudit = if o.seamAudit then true else nil, -- A-124 (a): only when on (the read events carry more)
 		blockAudit = if o.blockAudit then true else nil, -- A-141: only when on (a blockaudit line per Block)
+		readShift = if o.readShift and o.readShift ~= 0 then o.readShift else nil, -- A-161: only when set (test-only read shift)
 		perf = if perf then true else nil, -- T-139 part 2: only when on (perf lines carry wall times, not replayable)
 		teamParams = o.teamParams, -- A-085: per-team BotParams (tools/match_record teamparams=<file>; nil = none)
 		teams = teams,
@@ -127,6 +132,7 @@ function MatchRecord.record(
 			end
 		end
 	end)
+	BotBrain._readShiftForTests = shiftBefore
 	if o.tune then
 		Tune.applySnapshot(tuneBefore)
 	end
@@ -169,6 +175,7 @@ function MatchRecord.optionsOf(header: any): MatchSim.Options
 		crn = if header.crn == true then true else nil,
 		seamAudit = if header.seamAudit == true then true else nil,
 		blockAudit = if header.blockAudit == true then true else nil,
+		readShift = if type(header.readShift) == "number" then header.readShift else nil,
 		perf = if header.perf == true then true else nil,
 	}
 end

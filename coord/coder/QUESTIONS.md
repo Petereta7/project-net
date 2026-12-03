@@ -837,3 +837,23 @@ No server physics, no touches, no score. That is about one more unit. I continue
 - **Proposed answer:** keep `Bot.TakeoffJumpRead` 0 (default hash stays 177f502c). Next B unit: a cause table flag 1 vs 0 on 8500-8519
   (blocks touched / box-to-real-crossing gap / re-time and re-assignment counts / diggers pulled into takeoffBlock), then A-151b (read the
   spike direction from the visible approach line) before any flip, since an exact read only pays once the aim is read too.
+
+### Q-117 — A-161 cause table: the −0.1 s read shift brings the read time back (−0.100 vs flag 0's −0.089) but not dig (38.2 vs 45.6). The shift also moves the read's contact back along the set, so it doesn't isolate timing. Next: a time-only shift + block_out on the off-block balls, then A-151b? (Coder B, 2026-12-03 PST)
+- **Table** (STATUS-B "A-161 cause table"; `lune run tools/read_cause`, seeds 8500–8519, one set each, 177f502c values): wrong hitter
+  is **not** the cause. The flag-0 pick never differs (0 of 2130 reads at flag 1), and read ≠ spiker is 3.3 % vs 2.7 %. The flag-1 dig
+  loss has two parts:
+  1. **Off the block:** block-touched spikes are dug **0.4 %** at flag 1 vs 14.1 % at flag 0 (n 265 / 263). Kill off the block goes
+     35.4 → 46.0 %. The block-touch rate is the same (18.9 vs 18.6 % of attacks). Box top over the ball +4.45 vs +3.34 (higher at the
+     crossing), with the same lateral gap (+1.69 vs +1.60).
+  2. **No block touch:** dug 41.0 → 35.6 %. The owner digger's planned arrival (goalAt − the time the real spike passes its goal) is
+     −0.094 vs −0.200 s, and it is late on **236 of 627** reads vs 31 of 832. Late ones dig 21 %, early ones 41 %. The predicted spike
+     speed is +21.0 vs +7.7 studs/s over the real one (tc − take-off is ~0.09 s longer, so the charge reads higher).
+- **Shift arm (flag 1, −0.1):** off-block dug recovers (17.8 %, kill 29.8 %) and digger lateness goes back to 35 of 869. But no-touch
+  dug stays 36.1 %, and the owner digger's goal moves *further* from the real path (median 14.4 vs 12.3 studs). The shifted contact is
+  the ball 0.1 s earlier on the set, so the lanes are read from the wrong place. A-161's rule (dig within 1 point → cause 3) assumed the
+  shift moves only the time. Here it moves time and place together.
+- **Proposed answer:** (a) next unit (B, ~15 min of sim): the same table with a **time-only** shift (tc − 0.1 for the block
+  take-off / commit timing and the speed read, contact point kept at the exact read), plus `tools/block_out` on flag 1 vs 0 blockaudit
+  logs to see where the off-block balls go (wipe deep / reflect / near the net). If time-only gets dig within 1 point, the fix is
+  re-timing the consumers on the exact read: digger goalAt / pre-dive lead, block take-off lead, and the spike-speed read from
+  tc − take-off. (b) Then A-151b as ordered. The flag stays 0 either way.

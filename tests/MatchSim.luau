@@ -164,6 +164,7 @@ export type Options = {
 	crn: boolean?,
 	seamAudit: boolean?, -- A-124 (a): the `read` event carries the whole take-off read (BotBrain.auditReadCells; recording only)
 	blockAudit: boolean?, -- A-141: a `blockaudit` line after every accepted Block (box-local contact, wipe; recording only)
+	readShift: number?, -- A-161: BotBrain._readShiftForTests for the recording (MatchRecord.record; test only, nil = 0)
 	perf: boolean?, -- T-139 part 2 (tests/MatchRecord only): a `perf` line per Recording.PerfSeconds of game time (sim frame wall ms)
 	-- T-108 part 3a (A-073): per-team bot params (team -> BotParams set, validated at MatchSim.new). Each team's
 	-- planning (BotDriver's scope), body steps, aim commits, touch requests, serve choice and Stillpoint start / pick

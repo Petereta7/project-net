@@ -26,6 +26,8 @@
 -- A-141: "blockaudit=1" adds a `blockaudit` line after every accepted Block (the contact in the block box's own frame, the
 -- upright box height the wipe band reads, wipe or not; MatchSim emitBlockAudit) for tools/block_out's cause table.
 -- Recording only: every other line is the blockaudit=0 log's. Into the header.
+-- A-161: "readshift=<s>" (e.g. -0.1) adds <s> to the take-off read's seen-jump time (BotBrain._readShiftForTests, test
+-- only; it moves play only at Bot.TakeoffJumpRead 1). Into the header (readShift), so match_replay reproduces it.
 -- T-139 part 2: "perf=1" adds the live recording's `perf` line once per Recording.PerfSeconds of game time (server step =
 -- the sim frame's wall ms, p50 / p99 / max; no clients, so no player reports). Wall times differ run to run, so the
 -- replay compares perf lines by position only; perf=0 (default) = no perf lines, no header field (hashes as before).
@@ -66,7 +68,16 @@ local seamAudit = false
 local blockAudit = false
 local perf = false
 local metricsOnly = false
+local readShift: number? = nil
 for _, a in args do
+	local rs = string.match(a, "^readshift=(.*)$")
+	if rs then
+		readShift = tonumber(rs)
+		if readShift == nil or readShift ~= readShift or math.abs(readShift) > 1 then
+			print(`readshift={rs}: must be a number of seconds in [-1, 1]`)
+			process.exit(2)
+		end
+	end
 	local mv = string.match(a, "^metrics=(.*)$")
 	if mv then
 		if mv ~= "0" and mv ~= "1" then
@@ -185,6 +196,7 @@ for i = 1, matches do
 		crn = crn,
 		seamAudit = seamAudit,
 		blockAudit = blockAudit,
+		readShift = readShift,
 		perf = perf,
 	}, length, sha)
 	local path = `{dir}/match-{seed}-{fps}.jsonl`

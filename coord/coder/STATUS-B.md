@@ -2610,3 +2610,80 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (760 s; affected 24 of 248 specs; 2637 tests; fingerprint 3f9dca2846ce).
 - **Studio:** none (tests only).
 - **Next (B):** Q-116 (waiting for the answer) → the dig / side-out recovery report vs 6e8d3d97 (the last item of R-184).
+
+### A-161 cause table — the take-off read on 8500–8519: flag 0 vs flag 1 vs flag 1 + −0.1 s read shift (test only); wrong hitter ruled out; the shift restores the read time but not dig (it moves the place too) → Q-117 (Coder B)
+- **New, test only:** `BotBrain._readShiftForTests` (0 = off). It adds seconds to the seen-jump read's time (Bot.TakeoffJumpRead 1
+  with a seen vy only, never before now; the contact is the ball there). It is never in Config. `tools/match_record readshift=<s>` puts
+  it in the header (`readShift`, only when set). `MatchRecord.optionsOf` brings it back for replay, and `record` restores it afterwards.
+  MatchSim.Options has the new `readShift` field.
+- **`tools/read_cause` + `tests/ReadCause`:** one set per seed, recorded in process. Read-only hooks on `BotDriver.takeoffBlock` and
+  `BotBrain.commitDefence`, plus MatchSim `onStep` for the spike's net crossing and the block boxes at that frame. Each take-off read
+  is paired with the next spike by the attacking team. `--arm <name> <flag> <shift>` / `--out` / `--table` let arms run in parallel
+  processes. Numbers come from the same matches the summary counts.
+- **Table** (`lune run tools/read_cause --arm ... --out`, 3 processes, ~12 min each; 177f502c values otherwise):
+```
+                                         | flag 0           | flag 1           | flag 1 -0.1     
+sets / rallies                           | 20 / 957         | 20 / 1003        | 20 / 967        
+side-out %                               | 71.7             | 79.3             | 74.7            
+kill % (attacks)                         | 45.4             | 50.7             | 47.7            
+dig % (attacks)                          | 45.6             | 38.4             | 38.2            
+block touch % (attacks)                  | 18.6             | 18.9             | 25.5            
+take-off reads                           | 2240             | 2130             | 2203            
+paired with a spike                      | 2129             | 2007             | 2056            
+wrong hitter (read != spiker)            | 57 (2.7 %)       | 67 (3.3 %)       | 59 (2.9 %)      
+flag-0 pick differs                      | 0 (0.0 %)        | 0 (0.0 %)        | 0 (0.0 %)       
+read tc - real, median s                 | -0.089           | +0.000           | -0.100          
+read tc - real, mean s                   | -0.073           | -0.003           | -0.103          
+|read cross - real cross| Z, median      | 4.58             | 4.57             | 3.88            
+share |dZ| > half span                   | 57.0 %           | 59.9 %           | 50.2 %          
+blocker in the air at the crossing       | 2062 (96.9 %)    | 1925 (95.9 %)    | 1992 (96.9 %)   
+box gap at the crossing, median          | +1.60            | +1.69            | +1.20           
+box top - ball, median                   | +3.34            | +4.45            | +2.94           
+box covers (gap <= 0, top >= ball)       | 313 (14.7 %)     | 306 (15.2 %)     | 372 (18.1 %)    
+read speed - real, median                | +7.7             | +21.0            | +4.3            
+commit speed - real, median              | +7.7             | +21.0            | +4.3            
+re-times / read                          | 0.45             | 0.35             | 0.59            
+re-assigns / read                        | 0.00             | 0.00             | 0.01            
+back to base / read                      | 0.00             | 0.00             | 0.00            
+diggers pulled into the block            | 7 (0.00 / read)  | 7 (0.00 / read)  | 13 (0.01 / read)
+owner digger dist to the path, median    | 12.29            | 9.29             | 14.41           
+owner on the path (<= 3)                 | 80 (3.8 %)       | 67 (3.3 %)       | 101 (4.9 %)     
+owner goalAt - ball there, median s      | -0.200           | -0.094           | -0.266          
+owner late (> 0) share                   | 3.8 %            | 9.0 %            | 4.0 %           
+read outcome: block touch %              | 18.2             | 20.2             | 23.5            
+read outcome: dug %                      | 36.1             | 28.5             | 31.8            
+read outcome: kill %                     | 54.7             | 60.7             | 55.9            
+read outcome: error %                    | 0.0              | 0.0              | 0.0             
+block touched: kill %                    | 35.4 (n 263)     | 46.0 (n 265)     | 29.8 (n 332)    
+block touched: dug %                     | 14.1             | 0.4              | 17.8            
+no block touch: kill %                   | 59.0 (n 1179)    | 64.4 (n 1048)    | 63.9 (n 1079)   
+no block touch: dug %                    | 41.0             | 35.6             | 36.1            
+no touch, owner late: dug %              | 29.0 (n 31)      | 21.2 (n 236)     | 34.3 (n 35)     
+no touch, owner early: dug %             | 38.1 (n 801)     | 41.2 (n 391)     | 35.1 (n 834)    
+```
+- **Reading:**
+  - **Wrong hitter (cause 1): no.** The flag-0 pick at the same moment never differs (0 of 2130 reads at flag 1). Read ≠ the
+    spiker is 3.3 % vs 2.7 %. R-187 can't explain the loss in the sim. **Re-run on R-187 (0636dd0, after the rebase onto e0d550e): the
+    whole table is byte-identical** (same read counts, every row), so R-187's case never comes up in these 20 sets.
+  - **Wrong place (cause 2), block:** the read crossing is no further from the real one at flag 1 (|dZ| 4.57 vs 4.58; > half span
+    59.9 vs 57.0 %). Box gap +1.69 vs +1.60, covers 15.2 vs 14.7 %. The block touches as often (18.9 vs 18.6 % of attacks). Most
+    blocks miss laterally at both flags (gap > 0 on most reads), which A-151b targets.
+  - **The dig loss has two parts.** (1) Off the block: block-touched spikes are dug 0.4 % at flag 1 vs 14.1 % (kill 46.0 vs
+    35.4 %); the box top is higher over the ball at the crossing (+4.45 vs +3.34). (2) No touch: dug 35.6 vs 41.0 %. The owner
+    digger's planned arrival is late on 236 of 627 reads vs 31 of 832 (median −0.094 vs −0.200 s): the commit's timing rides the
+    exact (later) tc. The spike-speed read is +21.0 vs +7.7 studs/s over the real speed.
+  - **Shift arm:** the read time goes back to flag 0's (−0.100 vs −0.089), off-block dug recovers (17.8 %), digger lateness is back
+    (35 / 869). But dig is 38.2 (not within 1 point of 45.6), because no-touch dug stays 36.1 %. The shifted contact is the ball
+    0.1 s earlier on the set, so the lanes are read from the wrong place: owner goal 14.4 studs from the real path vs 12.3. A-161's
+    discriminator moves time and place together, so its "not within 1 → causes 1–2" doesn't follow. **Q-117** proposes a time-only
+    shift plus block_out on the off-block balls before A-151b.
+- **Rows (new `tests/ReadCause.spec`, 4):** shift 0 unchanged; −0.1 moves the seen-jump read by exactly −0.1 (contact = the ball
+  there), never before now, and leaves flag 0 / no-vy unchanged. readShift rides the header / optionsOf and is restored after. The
+  hooks only read: ReadCause.record's log is byte-identical to the plain recording at flag 0 and flag 1 (8 rallies, slow tier), with
+  reads paired. crossing / closest on a straight path; a read of the wrong hitter counts as one, the right one doesn't.
+- **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (before the rebase: 111 s, affected 102 of 249 specs, fingerprint
+  b23185034bb8; after the rebase onto R-187 / A-159 (the conflict in predictContact merged: R-187's `reached` third value + the
+  shift): 838 s, cache + affected 104 of 250 specs, fingerprint f11c46066249).
+- **Studio:** none (test / tool only).
+- **Default:** unchanged (`Bot.TakeoffJumpRead` 0; the shift is 0 unless a test / readshift= sets it, and the code path is skipped
+  at 0), hash 177f502c.

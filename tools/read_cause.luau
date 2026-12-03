@@ -1,0 +1,98 @@
+--!strict
+-- A-161 (Q-116): the take-off read cause table (tests/ReadCause): one set per seed, in process, per arm.
+-- Usage: lune run tools/read_cause [--seeds 8500-8519] [--arm <name> <flag> <shift>]... [--out <file>]
+--        lune run tools/read_cause --table <arm.json> [more...]
+-- With no --arm: three arms, "flag 0" (0, 0), "flag 1" (1, 0), "flag 1 -0.1" (1, -0.1). --out writes each arm's numbers
+-- (one JSON line per arm) so arms can run in separate processes and --table prints them side by side.
+local fs = require("@lune/fs")
+local process = require("@lune/process")
+local Loader = require("../tests/Loader")
+if Loader.boot() then
+	return
+end
+local MatchLog = require("../src/shared/MatchLog")
+local ReadCause = require("../tests/ReadCause")
+
+local args = process.args
+local function usage()
+	print(
+		"usage: lune run tools/read_cause [--seeds 8500-8519] [--arm <name> <flag> <shift>]... [--out <file>]"
+	)
+	print("       lune run tools/read_cause --table <arm.json> [more...]")
+	process.exit(2)
+end
+
+if args[1] == "--table" then
+	local list = {}
+	for i = 2, #args do
+		for _, line in string.split(fs.readFile(args[i]), "\n") do
+			if line ~= "" then
+				table.insert(list, MatchLog.decode(line))
+			end
+		end
+	end
+	for _, line in ReadCause.reportStats(list) do
+		print(line)
+	end
+	return
+end
+
+local from, to = 8500, 8519
+local arms: { { name: string, flag: number, shift: number } } = {}
+local out: string? = nil
+local i = 1
+while i <= #args do
+	local a = args[i]
+	if a == "--seeds" then
+		local s0, s1 = string.match(args[i + 1] or "", "^(%d+)%-(%d+)$")
+		if not s0 then
+			usage()
+		end
+		from, to = tonumber(s0) :: number, tonumber(s1) :: number
+		i += 2
+	elseif a == "--arm" then
+		local flag, shift = tonumber(args[i + 2] or ""), tonumber(args[i + 3] or "")
+		if not flag or not shift then
+			usage()
+		end
+		table.insert(arms, { name = args[i + 1], flag = flag :: number, shift = shift :: number })
+		i += 4
+	elseif a == "--out" then
+		out = args[i + 1]
+		i += 2
+	else
+		usage()
+	end
+end
+if #arms == 0 then
+	arms = {
+		{ name = "flag 0", flag = 0, shift = 0 },
+		{ name = "flag 1", flag = 1, shift = 0 },
+		{ name = "flag 1 -0.1", flag = 1, shift = -0.1 },
+	}
+end
+local seeds = {}
+for s = from, to do
+	table.insert(seeds, s)
+end
+
+local done = {}
+local lines = {}
+for _, spec in arms do
+	local t0 = os.clock()
+	local arm = ReadCause.arm(spec.name, seeds, spec.flag, spec.shift)
+	print(
+		`{spec.name}: {#seeds} sets, {arm.reads} reads, {arm.unpaired} unpaired ({string.format(
+			"%.0f",
+			os.clock() - t0
+		)} s)`
+	)
+	table.insert(done, arm)
+	table.insert(lines, ReadCause.encodeArm(arm))
+end
+for _, line in ReadCause.report(done) do
+	print(line)
+end
+if out then
+	fs.writeFile(out, table.concat(lines, "\n") .. "\n")
+end

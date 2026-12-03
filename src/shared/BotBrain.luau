@@ -5343,6 +5343,10 @@ end
 -- Returns (time, point, reached) or nil. `reached` is true only when the seen jump meets the ball (a reach time was
 -- found with vy given); attackTakeoff ranks those first.
 BotBrain._flatContactForTests = false -- A-153(b) mutation: ignore the seen jump (the flat pass only)
+-- A-161 (test only, never in Config): seconds added to the seen-jump read's time (Bot.TakeoffJumpRead 1 with a seen vy;
+-- the contact is the ball there, never before now). tools/read_cause / match_record readshift=<s>: flag 1 + -0.1 puts
+-- back the flat read's early bias to tell downstream timing apart from the hitter pick and the place. 0 = off.
+BotBrain._readShiftForTests = 0
 
 function BotBrain.predictContact(
 	traj: Trajectory.Trajectory,
@@ -5359,6 +5363,7 @@ function BotBrain.predictContact(
 	local vy = if BotBrain._flatContactForTests or Tune.get("Bot.TakeoffJumpRead") < 0.5
 		then nil
 		else hitter.vy
+	local shift = if vy ~= nil then BotBrain._readShiftForTests else 0
 	local handY = hitter.pos.Y + Tune.get("Spike.HandUp")
 	local sphere = Tune.get("Spike.HitboxRadius") + TouchMath.touchGrowth()
 	-- the jump's apex, to the nearest step of the scan
@@ -5388,6 +5393,9 @@ function BotBrain.predictContact(
 		return nil, nil, false
 	end
 	local tc = if reachT and reachT > bestT then reachT else bestT
+	if shift ~= 0 then
+		tc = math.max(now, tc + shift)
+	end
 	return tc, Trajectory.positionAt(traj, tc), reachT ~= nil
 end
 
