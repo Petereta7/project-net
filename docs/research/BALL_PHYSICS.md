@@ -3,8 +3,8 @@
 Requested by the human on Dec 2 at 10:10 PM PST: "do extensive research on ball physics and how to create them properly on
 Roblox". Context: T-153 (a light receive should be lower), the self-pass clip, and the tap-set clip.
 
-**Status: proposal.** Nothing here changes the GDD until the human answers the questions in section 6. T-153 and T-154 go ahead
-as written, because both fit the proposal.
+**Status: adopted 10:20 PM PST Dec 2.** The human said "do what you think is best". Q1 yes, Q3 yes, Q2 calibrate to the clip
+(TimeScale ≈ 0.85). GDD 3.1b was rewritten and T-155 released to lane C after T-153.
 
 ---
 

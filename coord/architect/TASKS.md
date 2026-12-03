@@ -60,6 +60,7 @@
 > **4:15 PM PST Dec 1 (scheduled review):** reviewed f965b19..5e75ee5 (A e55107f T-139 step 2 (a) + 3 Studio, B 1c53758 T-139 suspect 9 bench, A 79e278a R-179). **CI green on 79e278a** (contains all). **R-179 CLOSED** + archived → **T-145 ACCEPTED**. **T-139 part 1 steps 1 / 2 (a) / 3 / 4 accepted**: 0 client frames > 33 ms in Studio; only (b)–(d) Studio runs left. B suspect 9 accepted (no change). No new R; BallRenderer spot-check (freeze-hold exits, Freeze event vs clock order) clean. **A:** T-144 step 3 session 2 (claimed): T-139 (b)–(d) + quote TouchService.record p99 → R-175 rally start → T-143 slice 2 rows → R-176 native on / off. **B / C:** unchanged (B waits on C's T-140 / T-141).
 > **5:10 PM PST Dec 1 (scheduled review) — CURRENT ORDER:** reviewed 5e75ee5..f7a1c8d (A 049b5df T-139 step 2 (b)–(d) Studio, A 2ab44e2 R-175 Studio row, B Q-095 + HUMAN.md note, claims; no src / tests change → CI still green on 79e278a). **T-139 ACCEPTED** + archived (0 client frames > 33 ms from our code; the 3 stalls are Studio-process). **R-175 CLOSED** + archived (0 untrusted / 0 fallbacks over 25 placements at lag 0 / 0.1). **New:** **R-180** minor (short placements < 14 studs still leak `implausible` drops: classify by the nearer spot), **R-181** minor (debug `setscore` during a pending serve: refuse). **A-140** (Q-095): **B takes T-140 + T-141** from C's WIP (claim 4:50 stands) + C's set / spike radius question answered: Set / Spike grow by the radius increase over `Ball.TouchRefDiameter` 1.5 (T-141 correction). **A:** T-143 Studio rows (claimed) → R-176 native on / off → R-168 foot-fault row → R-038 dig row → R-180 / T-140 / T-141 Studio rows when they land. **B:** T-140 + T-141 (one unit, new default hash, phase standard) → R-176 re-bench → A-131 / A-133 re-runs → R-077 items 2 / 4 → R-181. **C (when the human restarts it):** first `git stash` the old T-140 / T-141 WIP (B owns it now; don't commit it, don't push your old Q-089) → **R-180** → next lane-C item. If C is still down when B finishes T-140 / T-141, B takes R-180.
 > **10:10 PM PST Dec 2 (scheduled review):** reviewed 6fd198e..1d6c66e (A 91b8156 T-152 check 1 re-run, C 3bc0aaf A-146 hand-back + T-151 report, C 1d6c66e claim; coord only, no src / tests change → CI still green on a185128). **T-152 ACCEPTED:** the open place is test spike (PlaceId 88471203703459, GameId 10779935430), SyncStamp = HEAD code, checks 2–4 stand → "Studio clean" told to the human (HUMAN.md). No new R; CharacterController spot-check clean. **A:** the parked R-182 + R-181 Studio rows (one Play session) → T-148 step 4 → T-154. **B:** **A-146 is back with B** (C 3bc0aaf: the flip is play-exact, new default would be **f5e72408**, but 7 bot specs go red; fix the 2 real parity breaks first — DecisionReplay record 9 `odds.1.p` and SeamAudit `strip` on the new read path — then re-pin BotDriver 1319 / TapeRead 165 / SetByTempo 925 / Crn 181 / FirstBallAudit 105 with a flag-1 reason each) → T-147. **C:** T-153 (claimed 1d6c66e).
+> **10:20 PM PST Dec 2 (live, human: "do what you think is best"):** **T-155 RELEASED** (C, right after T-153): one ball (Spin replaces per-touch gravity, one Ball.Drag), tap set rises 1.3 body heights, Ball.TimeScale 0.7 → **0.85** (the tap clip's 0.95 s round trip). **GDD 3.1b rewritten.** A: R-182 + R-181 rows passed (5800fba), on T-154 → T-156.
 > **10:12 PM PST Dec 2 (live):** Order as in the 10:10 line; **A** adds T-156 after T-154. **Human asked for ball-physics research → `docs/research/BALL_PHYSICS.md`** (networking stays; feel model = one ball, power = launch speed, spin for dives; tap-set clip measured). New **T-155** (HOLD for the human's Q1–Q3), **T-156** (A, editor readouts), **T-157** (A, low priority, UseFixedSimulation probe).
 > **10:09 PM PST Dec 2 (live, human clip):** T-153 gets the clip's reference (light pass ≈ 6 studs, full ≫ screen top). **New T-154 (A):** the floor shadow grows + fades as the ball rises (ours shrinks today).
 > **10:04 PM PST Dec 2 (live, human):** **New T-153 (C after the A-146 flip):** receive power scales the pass height too (apex = ArcHeight × lerp(0.4, 1, charge)), full charge unchanged.
@@ -1660,17 +1661,49 @@
 - **Studio (A):** one capture per touch panel (t156-*), sent to the human.
 
 ### T-155 — One ball: one gravity and drag for every touch; power = launch speed; spin for dives (Architect research, 10:12 PM PST Dec 2)
-- **Status:** **ON HOLD** until the human answers Q1–Q3 in `docs/research/BALL_PHYSICS.md` §6. Lane C after T-153 once released.
-- **Read first:** `docs/research/BALL_PHYSICS.md` (sections 1, 2, 5 and 7) and the clip frames in `docs/research/clips/`.
-- **Shape (final numbers come from the human's answers):**
-  - `BallFeel.*.GravityScale` → `BallFeel.*.Spin` (extra g, default 0). Spike, Serve and Block keep their dive as
-    Spin = old GravityScale − 1. Set, Receive, Dig, Feint and Toss go to 0.
-  - One `Ball.Drag`. Per-touch drag stays only if the rows show spikes need it.
-  - Receive = fixed elevation from the pitch table + yaw toward the target + speed from charge (T-153's result as a special case).
-  - Tap and full calibrated to the clip (Q2 global speed, Q3 tap ≈ 1.3 body heights).
-  - Everything stays closed-form (`Trajectory` linear drag + constant acceleration), so landing prediction, lag comp and the bot
-    planners keep working.
-- **Rows / sim:** new default hash; B re-runs the phase standard; A takes editor captures (tap vs full per touch).
+- **Status:** OPEN — **lane C, right after T-153** (released 10:20 PM Dec 2: the human said "do what you think is best"; the Architect
+  decided Q1–Q3 below). One unit of work, one new default hash. GDD 3.1b is rewritten to match (read it first).
+- **Read first:** GDD 3.1b, `docs/research/BALL_PHYSICS.md` (sections 1, 2, 5 and 7) and the frames in `docs/research/clips/`.
+- **Decisions:**
+  - Q1, one ball: **yes**.
+  - Q3, tap height: **yes**, the lightest set rises ≈ 1.3 body heights.
+  - Q2, global speed: **calibrate to the clip**. The tap's round trip from contact back to contact height is 0.95 s ± 0.1. With
+    Ball.Gravity 80 that is `Ball.TimeScale` ≈ **0.85**. The owner can still move the slider live.
+- **Do:**
+  1. **Spin instead of per-touch gravity.**
+     - Rename `BallFeel.*.GravityScale` to `BallFeel.*.Spin` (extra downward acceleration as a fraction of Ball.Gravity; 0 = none).
+     - Spike 0.45, Serve 0.05, Block 0.35, Feint 0.15 (= the old GravityScale − 1, so those paths are unchanged at TimeScale 1).
+     - Set, Receive, Dive, Default and Toss get **0** (so their old 0.82 / 0.95 / 0.90 become 1.0).
+     - `BallSim.feelFor` returns gravity = Ball.Gravity × (1 + Spin) × TimeScale².
+     - TuneList and editor labels say "Spin (dive)".
+  2. **One drag.**
+     - New `Ball.Drag` (TuneList), default **0.2**.
+     - Per-touch `Drag` becomes an optional override, kept only on Spike (0.65) and Serve (0.20).
+     - Set, Receive, Dive, Block and Feint use Ball.Drag. Write the measured landing-distance change per touch kind in STATUS.
+  3. **Power = launch speed, for every touch.**
+     - Set and Spike already work this way (T-096 / T-019).
+     - **Receive:** T-153's height-scales-with-charge result stays. If T-153 is already merged, re-express it as one launch
+       elevation (from the pitch table) with speed × √lerp(DistanceAtZeroCharge, 1, charge) only if that is bit-identical within
+       0.05 studs on the rows; otherwise keep T-153's form and say so.
+  4. **Calibrate.**
+     - `Ball.TimeScale` = **0.85**.
+     - `Set.MinSpeed` so that a tap straight up (look +90°, full stamina) rises **6.6 studs** (1.3 × CharacterHeight 5.089) above
+       contact. Analytic first guess at Set gravity 80 with drag 0.2: ≈ 33 studs/s before TimeScale.
+     - Re-check `Set.MaxSpeed` 56: a 45° look should still reach the outside pin at the tempos (A-108). If it doesn't, adjust it
+       and say by how much.
+  5. Everything stays closed-form (linear drag + constant acceleration in `Trajectory`): landing prediction, lag comp and the bot
+     planners are unchanged in kind.
+- **Rows:**
+  - tap rise 6.6 ± 0.1 studs, round trip 0.95 ± 0.1 s (+ mutation: Spin applied to Set);
+  - Spike path at TimeScale 1 bit-identical to before (+ mutation);
+  - Set and Receive gravity equal;
+  - client predictor = server path for every touch kind;
+  - the editor's Ball section shows one gravity.
+- **Sim / bots:**
+  - Write the new default hash.
+  - B re-runs the phase standard and re-baselines the tempo tables (bots plan sets with the new set gravity).
+  - Report side-out / dig / kill against f5e72408 or c53122f6, whichever is the default when you start.
+- **Studio (A, after):** t155 captures (tap vs full for Set and Receive; spike) for the human.
 
 ### T-154 — The ball's floor shadow grows and fades as the ball rises (human reference clip 10:08 PM PST Dec 2)
 - **Status:** OPEN — **lane A** (client visual, small; after the parked Studio rows).

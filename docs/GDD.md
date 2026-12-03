@@ -89,14 +89,25 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 - Collisions: net (top band + mesh), antenna, floor, ceiling/out-of-bounds walls. Net touch from a serve
   that still crosses = let (play on). Ball hitting floor ends rally.
 
-### 3.1b Ball feel model (human priority: bump/set/spike must feel "real and fluid" like SPIKED)
-- Each touch kind has its own **gravity scale** and **air drag** (linear drag, closed form — landing stays exactly predictable):
-  spikes dive harder and are fastest right off the hand; sets float; receives are soft. Values in `Config.BallFeel`, tuned
-  from human feel notes and (if provided) frame-by-frame measurement of SPIKED clips.
-- With drag k: `v(t) = vt + (v0 − vt)·e^(−k·dt)`, `p(t) = p0 + vt·dt + (v0 − vt)·(1 − e^(−k·dt))/k`, `vt = (0, −g/k, 0)`; k = 0 → plain parabola.
-- **Fluid touches:** the toucher's client shows the new ball path immediately (prediction) and blends into the server's
-  path over ~0.1 s, so hits never wait for a round trip.
-- No spin/curve on serves, bumps, sets or spikes (curves stay available for future techniques only).
+### 3.1b Ball feel model: one ball (rewritten Dec 2 2026 after the ball-physics research, T-155; was per-touch gravity, T-016)
+- **One ball.** Every touch uses the same gravity (`Ball.Gravity`) and air drag (`Ball.Drag`), both scaled by the global ball
+  speed `Ball.TimeScale` (gravity × s², drag × s, speeds × s). The ball never falls faster or slower just because of **who**
+  touched it.
+- **A touch only sets the launch:** an aim direction (the look; the receive aims toward its target) and a **launch speed from
+  power**, lerp(MinSpeed, MaxSpeed, charge) × the stamina / zone multipliers. Less power always means **lower and shorter**,
+  for every touch kind.
+- **Spin (dive):** spikes, jump serves, blocks and feints add a constant extra downward pull while their path lasts
+  (`BallFeel.<kind>.Spin`, a fraction of Ball.Gravity). This is topspin. Sets, receives and digs have Spin 0: they hang only
+  because they are slow. Spike and Serve may keep their own drag override.
+- **Reference (SPIKED tap-set clip, `docs/research/clips/`):** the lightest set rises ≈ 1.3 body heights above contact and
+  returns to contact height in ≈ 0.95 s. This sets `Ball.TimeScale` ≈ 0.85 and `Set.MinSpeed`.
+- **Closed form** (landing stays exactly predictable). With drag k and constant acceleration a = (0, −g·(1 + Spin), 0):
+  `v(t) = vt + (v0 − vt)·e^(−k·dt)`, `p(t) = p0 + vt·dt + (v0 − vt)·(1 − e^(−k·dt))/k`, `vt = a/k`; k = 0 → plain parabola.
+- **Fluid touches:** the toucher's client shows the new ball path immediately (prediction) and blends into the server's path
+  over ~0.1 s, so hits never wait for a round trip. Other players' touches are shown when the server confirms them
+  (BallTimebase).
+- No sideways curve on serves, bumps, sets or spikes (curves stay available for future techniques only). A future float serve
+  would get a **seeded** sideways wobble, never real randomness.
 
 ### 3.2 Movement & stamina
 - Walk `TUNE 16`, sprint `TUNE 24.4` studs/s (SPIKED: baseline to baseline in 5 s sprinting, human 2026-11-25, T-065). Bump stance speed multiplier `TUNE 0.6`.
