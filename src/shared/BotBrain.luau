@@ -391,6 +391,7 @@ export type IntentMemo = {
 	-- R-144: each read member's planner task at the last plan point on this set (before the picks overwrote it), so a
 	-- bot that loses its claim in a tick or at the take-off commit goes back to it, not to its old intent spot.
 	base: { [number]: Task }?,
+	cover: Vector3?, -- A-159: the block-cover spot of the last read (nil = none)
 }
 
 -- R-063 + R-069 step 1: ONE movement model, used by the planner (feasibility: `travel` / `reaches`) and by the body
@@ -3933,8 +3934,13 @@ local function readSpots(
 			end
 			memo.base = base
 		end
-		local picks = if memo and keep
-			then BotBrain.intentDefence(
+		local cover = BotBrain.boardCoverSpot(visible) -- A-159
+		if memo then
+			memo.cover = cover
+		end
+		local picks: { [number]: number }, _board: TeamIntent.Board, covers: { [number]: Vector3 }
+		if memo and keep then
+			picks, _board, covers = BotBrain.intentDefence(
 				w,
 				team,
 				list,
@@ -3942,9 +3948,13 @@ local function readSpots(
 				memo.contactAt,
 				Config.Bot.CommitMinP,
 				memo.board,
-				memo.id
+				memo.id,
+				cover
 			)
-			else BotBrain.intentDefence(w, team, list, odds, pa.tc, Config.Bot.CommitMinP)
+		else
+			picks, _board, covers =
+				BotBrain.intentDefence(w, team, list, odds, pa.tc, Config.Bot.CommitMinP, nil, nil, cover)
+		end
 		local yR = BotBrain.STANDING_Y + 0.2
 		for id, i in picks do
 			local o = odds[i]
@@ -3952,6 +3962,12 @@ local function readSpots(
 			local p = Trajectory.positionAt(o.traj, tR)
 			local t = baseTaskAt(Vector3.new(p.X, BotBrain.STANDING_Y, p.Z), side, w.now)
 			t.defence = "intent"
+			tasks[id] = t
+		end
+		for id, spot in covers do
+			-- A-159: the block cover claim = T-090's tip spot (defence "tip", as board 0's)
+			local t = baseTaskAt(spot, side, w.now)
+			t.defence = "tip"
 			tasks[id] = t
 		end
 		return
@@ -5810,8 +5826,14 @@ end
 --   * a human posts what it covers from where it stands (cells within BotTeam.reach() of its position, visible state):
 --     a fact the bots fill around (TeamIntent puts humans first);
 --   * the order: each bot's arrival at its nearest option point (TeamIntent freezes it); ties by a seed from contactAt.
+--   * A-159 (Bot.BoardCover 1, `cover` given = our block is up): one more option for every bot, "cover" = stand at
+--     `cover` (BotBrain.boardCoverSpot: the tip spot behind our block); its area = the read cells within reach of that
+--     spot + one extra snapshot cell (index #odds + 1, at `cover`) of mass Bot.CoverClaimMass (the balls our block
+--     deflects down on our side), which a bot passes only by running to `cover` by contactAt. A human within reach of
+--     `cover` covers it.
 -- Returns { [bot id] = odds index } for the bots whose claim is a cell (a bot left on "base" has no reachable cell
--- nobody ahead of it covers, and keeps its spot), and the board (TeamIntent.coverage: coverage / overlap).
+-- nobody ahead of it covers, and keeps its spot), the board (TeamIntent.coverage: coverage / overlap), and
+-- { [bot id] = `cover` } for the bot whose claim is the block cover (empty without one).
 function BotBrain.intentDefence(
 	w: World,
 	team: string,
@@ -5820,8 +5842,9 @@ function BotBrain.intentDefence(
 	contactAt: number,
 	minP: number,
 	keep: TeamIntent.Board?, -- slice 2c: the team's kept board (nil = a fresh one); `attackId` = its read's id
-	attackId: number?
-): ({ [number]: number }, TeamIntent.Board)
+	attackId: number?,
+	cover: Vector3? -- A-159: the block-cover spot (nil = no cover claim)
+): ({ [number]: number }, TeamIntent.Board, { [number]: Vector3 })
 	local yR = BotBrain.STANDING_Y + 0.2
 	local cells: { TeamIntent.Cell } = {}
 	local tRs: { number } = {}
@@ -5847,17 +5870,47 @@ function BotBrain.intentDefence(
 		end
 		return out
 	end
+	-- A-159: the block cover as one extra snapshot cell (index #odds + 1) of mass Bot.CoverClaimMass at `cover`
+	local coverI: number? = nil
+	local coverSpot: Vector3? = nil
+	if cover then
+		local i = #odds + 1
+		local spot = ground(cover)
+		coverI, coverSpot = i, spot
+		cells[i] = { cell = spot, p = Tune.get("Bot.CoverClaimMass") }
+	end
+	local board = keep or TeamIntent.new(team)
+	TeamIntent.beginAttack(
+		board,
+		attackId or 1,
+		TeamIntent.snapshot({ cells = cells, contactAt = contactAt })
+	)
+	if coverI then
+		-- a kept board keeps the read's first snapshot: its cover cell (if it had one) is the one the gate sees
+		local snap = board.snapshot :: TeamIntent.Snapshot
+		local c = snap.cells[coverI]
+		if c then
+			coverSpot = c.cell
+			if index[c.cell] == nil then
+				index[c.cell] = coverI
+			end
+		end
+	end
 	local byId: { [number]: BotView } = {}
 	local list: { TeamIntent.Member } = {}
 	for _, b in members do
 		byId[b.id] = b
 		if b.human then
+			local area = near(b.pos)
+			if coverI and coverSpot and flatDist(b.pos, coverSpot) <= radius then
+				table.insert(area, coverI)
+			end
 			table.insert(list, {
 				id = b.id,
 				team = team,
 				arrival = 0,
 				human = true,
-				claim = { key = "human", kind = "cover", area = near(b.pos) },
+				claim = { key = "human", kind = "cover", area = area },
 			})
 		else
 			local options: { TeamIntent.Option } = {}
@@ -5867,6 +5920,12 @@ function BotBrain.intentDefence(
 					table.insert(options, { key = `cell:{i}`, kind = "cover", area = near(pRs[i]) })
 					first = math.min(first, arrival(w, b, ground(pRs[i])))
 				end
+			end
+			if coverI and coverSpot then
+				local area = near(coverSpot)
+				table.insert(area, coverI)
+				table.insert(options, { key = "cover", kind = "cover", area = area })
+				first = math.min(first, arrival(w, b, coverSpot))
 			end
 			table.insert(list, { id = b.id, team = team, arrival = first, options = options })
 		end
@@ -5885,32 +5944,52 @@ function BotBrain.intentDefence(
 		end
 		local hit = mine[i]
 		if hit == nil then
-			local o = odds[i]
-			hit = reachW(w, b, ground(pRs[i]), tRs[i] - 0.1)
-				or diveStart(w, b, o.traj, o.traj.t0 + o.flight) ~= nil
+			if i == coverI then
+				hit = reachW(w, b, coverSpot :: Vector3, contactAt)
+			else
+				local o = odds[i]
+				hit = reachW(w, b, ground(pRs[i]), tRs[i] - 0.1)
+					or diveStart(w, b, o.traj, o.traj.t0 + o.flight) ~= nil
+			end
 			mine[i] = hit
 		end
 		return hit :: boolean
 	end
-	local board = keep or TeamIntent.new(team)
-	TeamIntent.beginAttack(
-		board,
-		attackId or 1,
-		TeamIntent.snapshot({ cells = cells, contactAt = contactAt })
-	)
 	local seed = math.floor(contactAt * 60) % 4294967296
 	local claims = TeamIntent.pass(board, team, list, w.now, canCover, seed)
 	local picks: { [number]: number } = {}
+	local covers: { [number]: Vector3 } = {}
 	for id, c in claims do
 		local b = byId[id]
 		if b and not b.human then
 			local i = tonumber(string.match(c.key, "^cell:(%d+)$"))
 			if i then
 				picks[id] = i
+			elseif c.key == "cover" and coverSpot then
+				covers[id] = coverSpot
 			end
 		end
 	end
-	return picks, board
+	return picks, board, covers
+end
+
+-- A-159: the board's block-cover spot for the defending side of `visible`: Config.Bot.Read.TipDepth from the net behind
+-- the centre of our block's span (BotTeam.readDefence's "tip" spot with a block), at standing height. nil without a
+-- block or with Bot.BoardCover 0.
+function BotBrain.boardCoverSpot(visible: BotTeam.VisibleAttack): Vector3?
+	if Tune.get("Bot.BoardCover") < 0.5 then
+		return nil
+	end
+	local lo, hi = BotTeam.blockSpan(visible.blockers)
+	if lo == nil or hi == nil then
+		return nil
+	end
+	local hw = Court.halfWidth() - 1.5
+	return Vector3.new(
+		-visible.side * Config.Bot.Read.TipDepth,
+		BotBrain.STANDING_Y,
+		math.clamp((lo + hi) / 2, -hw, hw)
+	)
 end
 
 -- T-097 part 2 slice 2c (A-100): one intent tick for `team` (BotDriver.intentTick, Config.Bot.IntentTickHz). With
@@ -5939,13 +6018,31 @@ function BotBrain.intentTick(w: World, team: string): { [number]: Task }
 		end
 	end
 	local odds = m.odds :: { BotTeam.LaneOdd }
-	local picks =
-		BotBrain.intentDefence(w, team, list, odds, m.contactAt, Config.Bot.CommitMinP, m.board, m.id)
+	local picks, _, covers = BotBrain.intentDefence(
+		w,
+		team,
+		list,
+		odds,
+		m.contactAt,
+		Config.Bot.CommitMinP,
+		m.board,
+		m.id,
+		m.cover
+	)
 	local side = BotBrain.sideSign(team)
 	local yR = BotBrain.STANDING_Y + 0.2
 	for _, b in list do
 		local i = picks[b.id]
-		if i == nil and not b.human then
+		local spot = covers[b.id]
+		if spot then
+			-- A-159: the block cover claim (defence "tip"); unchanged = no new task
+			local cur = prev[b.id]
+			if not (cur and cur.defence == "tip" and flatDist(cur.goal, spot) < 1e-6) then
+				local t = baseTaskAt(spot, side, w.now)
+				t.defence = "tip"
+				tasks[b.id] = t
+			end
+		elseif i == nil and not b.human then
 			-- R-144: lost its claim: back to the planner's task, not on to the old intent spot
 			local t = lostClaimTask(m, b.id, prev[b.id], side, w.now)
 			if t then
@@ -6051,9 +6148,12 @@ function BotBrain.commitDefence(
 	-- T-097 part 2: with Bot.IntentBoard 1 the commit cells come from the team's auction (BotBrain.intentDefence) on
 	-- this read: the hitter's visible take-off is the moment the claims lock (slice 2c: TeamIntent.lock on the kept
 	-- board, so the intent tick stops here).
+	local covers: { [number]: Vector3 } = {}
 	if board then
-		local picks = if memo and keep
-			then BotBrain.intentDefence(
+		local cover = BotBrain.boardCoverSpot(visible) -- A-159
+		local picks: { [number]: number }, _board: TeamIntent.Board
+		if memo and keep then
+			picks, _board, covers = BotBrain.intentDefence(
 				w,
 				team,
 				members,
@@ -6061,9 +6161,13 @@ function BotBrain.commitDefence(
 				memo.contactAt,
 				Config.Bot.CommitMinP,
 				memo.board,
-				memo.id
+				memo.id,
+				cover
 			)
-			else BotBrain.intentDefence(w, team, members, odds, tc, Config.Bot.CommitMinP)
+		else
+			picks, _board, covers =
+				BotBrain.intentDefence(w, team, members, odds, tc, Config.Bot.CommitMinP, nil, nil, cover)
+		end
 		if keep and memo and memo.board then
 			TeamIntent.lock(memo.board :: TeamIntent.Board, w.now)
 		end
@@ -6077,7 +6181,7 @@ function BotBrain.commitDefence(
 			-- R-144: a member with no pick at the commit leaves its old intent spot for the planner's task
 			local prev = w.prev :: { [number]: Task }
 			for _, b in members do
-				if picks[b.id] == nil and not b.human then
+				if picks[b.id] == nil and not covers[b.id] and not b.human then
 					local t = lostClaimTask(memo, b.id, prev[b.id], side, w.now)
 					if t then
 						tasks[b.id] = t
@@ -6106,12 +6210,32 @@ function BotBrain.commitDefence(
 			chosen[owner.id] = o
 		end
 	end
+	-- A-159 (board 1, Bot.BoardPreDiveOwner 1): a claimer pre-dives only when it is its cell's earliest-arriving member
+	-- (board 0's owner: arrival to the receive point; a tie counts as owner); anyone else runs toward the cell.
+	local ownerOnly = board and Tune.get("Bot.BoardPreDiveOwner") >= 0.5
+	local function owns(b: BotView, o: BotTeam.LaneOdd): boolean
+		local pR = points[o].p
+		local own = arrival(w, b, pR)
+		for _, other in members do
+			if other ~= b and arrival(w, other, pR) < own then
+				return false
+			end
+		end
+		return true
+	end
 	for _, b in members do
 		local o = chosen[b.id]
-		if o then
+		local spot = covers[b.id]
+		if spot then
+			-- A-159: the block cover claim runs to its spot by the contact (defence "tip")
+			local run = baseTaskAt(spot, side, w.now)
+			run.goalAt = tc
+			run.defence = "tip"
+			tasks[b.id] = run
+		elseif o then
 			local at = points[o]
 			local goal = Vector3.new(at.p.X, BotBrain.STANDING_Y, at.p.Z)
-			local dive = BotBrain.preDive(w, b, o)
+			local dive = if ownerOnly and not owns(b, o) then nil else BotBrain.preDive(w, b, o)
 			if dive then
 				tasks[b.id] = dive
 			else

@@ -1985,3 +1985,70 @@
   shipped ChargedPeak gate is the reach-only test A-156 rules out → **Q-115**.
 - **Checks:** coord-only commit (STATUS-C, QUESTIONS, CLAIMS-C), so `check_all` has nothing to run. CI stays as it is.
 - **Studio:** none.
+
+### A-159 — DONE: board cover claim + owner-only pre-dive in code (board 1 only, `Bot.IntentBoard` stays 0); ONE gate run NOT met (dig −12.5) → T-097 part 2 CLOSED per A-159, board 0 is the design (Coder C)
+- **Picked up:** lane C's item (12:10 PM order: A-159 → T-158). Bot-file edit allowed by the task (board code, behind `Bot.IntentBoard`).
+- **What changed (all read only on board 1):**
+  - **(1) Block-cover claim on the board (`Bot.BoardCover` 1, `Bot.CoverClaimMass` 0.23).** `BotBrain.boardCoverSpot(visible)`: with our
+    block up, the tip spot `Read.TipDepth` behind the centre of our block's span (BotTeam.readDefence's "tip" spot), nil without a block or
+    at BoardCover 0. `BotBrain.intentDefence(..., cover)` adds one snapshot cell (index #odds + 1) at that spot with mass CoverClaimMass,
+    and one more "cover" option per bot whose area = the read cells within reach of the spot + that cell. A bot passes the cover cell only if it
+    reaches the spot by the contact (`reachW` to contactAt). A human within reach of the spot covers it. Same auction (TeamIntent.pass), same
+    tie seed. A kept board keeps its first snapshot's cover cell. It returns a third value { [bot id] = spot }. readSpots, intentTick and
+    commitDefence give the cover claimer a `defence = "tip"` task (commitDefence: `goalAt` = the contact); a cover claimer is not sent back
+    by R-144's lost-claim path. **CoverClaimMass 0.23** = board 0 on 177f502c (a156base p0, 60 sets): soft blocks 1176 / 6274 attacks =
+    0.187 of attacks, per unit of the read that passes the block 0.187 / (1 − 0.187) = 0.23.
+  - **(2) Pre-dive by the cell's owner only (`Bot.BoardPreDiveOwner` 1).** At the take-off commit (`commitDefence`) a board claimer
+    pre-dives only if it is its cell's earliest-arriving member (board 0's owner rule: arrival to the receive point, a tie counts as owner);
+    anyone else runs toward the cell's receive point.
+  - Config + TuneList: the three knobs (board 1 only; default 1 = the A-159 board, the one the gate measured).
+  - **Rows (`tests/IntentDefence.spec`, 3 new + 1 extended):** the cover claim (one claim behind the block, taken only by a bot that reaches it, a human
+    within reach covers it, CoverClaimMass 1 outbids cells, the third return value); no cover without a block / at BoardCover 0 (the picks
+    are then the pre-A-159 ones); owner-only pre-dive at the commit (BoardPreDiveOwner 1 vs 0); board 0 ignores all three knobs (assign +
+    commitDefence); the board-1 assign row also runs at BoardCover 0 / 1. Mutations, each caught (run on the final tree): the cover's
+    reach gate always true → 2 rows fail; the cover cell's mass 0 → 2 rows fail; the pre-dive without the owner test → the pre-dive row
+    fails.
+- **Board 0 unchanged:** `sim_sweep --matches 8 --seed0 8500 --length set --phases 4 --same .cache/sweeps/a156base` → **SAME CHECK:
+  IDENTICAL** (32 sets; the Config hash moves, play doesn't). **Default hash 177f502c unchanged.**
+- **The gate (ONE run):** board 1 (`{"Bot.IntentBoard":1}`, A-159 knobs at 1) vs board 0 = `.cache/sweeps/a156base` (177f502c),
+  `sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --params .cache/board1.json --against .cache/sweeps/a156base
+  --early-stop default --out .cache/sweeps/a159gate`, on 477f8b3f. **Stopped at look 3 (30 sets)**: dig DIFFERS at look 2, side-out and
+  kill DIFFER at look 3. Paired, 30 seeds × 4 phases, 95 % CI clustered by seed:
+
+  | arm | hashes p0 / p1 / p2 / p3 | SO % | 1st-ball SO % | dig % | kill % | pass q |
+  |---|---|---|---|---|---|---|
+  | board 0 (177f502c) | 177f502c / 5126308a / 65a18005 / 8e4f8048 | 73.0 | 55.4 | 45.4 | 45.7 | 0.832 |
+  | board 1 + A-159 | 5b4a98dc / 153a3dd9 / 2e3cebdb / 0cf87677 | +4.1 [2.5, 5.8] | +12.2 [10.1, 14.3] | **−12.5 [−14.5, −10.5]** | +7.5 [5.5, 9.6] | −0.000 |
+
+  - **Gate (A-101 / A-104):** dig CI above 0: **fails** (−12.5). Reachable misses not up: passes (168 → 158, 4 phases, seeds 8500–8529).
+    0 invariant failures and 0 rejected touches in all 4 phase runs: passes. Pass quality within 0.01: passes. Short cross: not computed
+    (the gate had already failed). **Not met → per A-159, T-097 part 2 is CLOSED:** board 0 is the design, `Bot.IntentBoard` stays **0**,
+    the board code stays behind it (nothing deleted), no more gate re-runs.
+- **Cause table** (`tools/match_stats` on seeds 8500–8529 in every arm, so the columns match; board 0 and board 1 + A-159 = sums over the 4
+  phases; board 1 before A-159 = A-133's `a133b1s48` p0 only, on 6e8d3d97, ×4 is roughly comparable):
+
+  | | board 0 (177f502c) | board 1 before A-159 (p0) | board 1 + A-159 |
+  |---|---|---|---|
+  | pre-dives (dug) | 7 972 (238) | 4 100 (140) | **3 800** (104) — fix (2) works: below board 0 |
+  | reachable misses / of them wrong_press | 168 / 30 | 73 / 47 | **158 / 17** — the early presses are gone |
+  | tip cover at its spot at contact | 258 / 8 619 | 0 / 0 | **1 017 / 4 755** — fix (1) works: the cover is there |
+  | cover saves off our block | 442 | 26 | 267 |
+  | block plans with 2+ blockers | 478 (3.8 %) | 146 (5.1 %) | **3 133 (29 %)** |
+  | attacks into 2+ blockers up at contact / kill % | 283 / 29–41 % | 110 / 26.4 % | **1 815 / 59 %** |
+  | soft blocks dug | 16.9–20.1 % | 4.4 % | 7.3–9.1 % |
+  | points ending Out | 833 | 256 | **1 575** (1.9×) |
+  | same-team contested touches / 100 rallies | 1.46 | 1.75 | **5.2** (Block-Block, Dive-Dive) |
+  | un-blocked attacks reachable at contact | 73.4 % | 61.3 % | 61.3 % |
+
+  - **What it says:** both fixes did what A-159 asked. Board 1 now pre-dives *less* than board 0, the early wrong presses are gone, and a
+    bot stands on the tip spot at contact on 21 % of reads. But dig fell further (−6.9 on A-133 → −12.5) for a new reason: **board 1 now
+    puts two blockers up on 29 % of block plans (board 0: 3.8 %)**. Those double blocks are tooled: the hitter kills 59 % into 2+ blockers
+    (board 0 29–41 %), points ending Out nearly double, and same-team Block-Block contests go up 3.5×. With two bodies at the net and one
+    on the tip spot, only two deep defenders are left, and reachable-at-contact stays at board 1's 61 % (board 0 73 %).
+  - **Likely mechanism (not traced, a guess):** the cover claimer's tip spot is `TipDepth` behind the block, inside the front zone. The
+    block planner then picks it as a second blocker on the next plan point, and the "tip" task leaves it there. A fix would keep the cover
+    claimer out of the block pick (or put the spot deeper). Under A-159's rule that is out of scope now. I'm noting it in case the board
+    is ever reopened.
+- **Checks:** `lune run tools/check_all` **PASS all 6** before the gate (on 477f8b3f: 2640 tests, 248 specs) and again on 4d964d87 before
+  this commit: **PASS all 6** (469 s; 2648 tests, 249 specs). CI: see push. **Studio:** none (offline sim measurement; board 1 is off by default).
+- **Next (C):** T-158 (attack value calibration behind `Bot.AttackCal`).

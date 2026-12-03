@@ -11,6 +11,10 @@
 --   * wiring: assign (6v6, the opponents' set) with Bot.IntentBoard 1 sends the non-blockers to their claimed cells'
 --     receive points (defence "intent", no line / cross / deep / tip / mid role); commitDefence at the take-off commits
 --     exactly the board's picks; Bot.IntentBoard 0 keeps T-090's roles.
+--   * A-159: with our block up one bot takes the block-cover claim (Read.TipDepth behind the block's centre, its value
+--     Bot.CoverClaimMass + the cells near it), only a bot that runs there by the contact; no cover without a block /
+--     with Bot.BoardCover 0 (then the picks are the pre-A-159 ones); at the take-off commit only a cell's earliest
+--     arriving member pre-dives (Bot.BoardPreDiveOwner); board 0 ignores all three knobs.
 
 local BallSim = require("../src/shared/BallSim")
 local BotBrain = require("../src/shared/BotBrain")
@@ -384,36 +388,56 @@ return function(test)
 				end
 			end
 			expect.truthy(roles0.line or roles0.cross, "IntentBoard 0: T-090's read roles")
-			Tune.withOverrides({ ["Bot.IntentBoard"] = 1 }, function()
-				local tasks = BotBrain.assign(pinWorld(traj, 0.05), "B", never)
-				local intent, blocks = 0, 0
-				local goals: { Vector3 } = {}
-				for id, t in tasks do
-					if id >= 11 then
-						expect.truthy(
-							t.defence == nil or t.defence == "intent",
-							`bot {id}: no fixed role, got {t.defence}`
-						)
-						if t.kind == "block" then
-							blocks += 1
-						elseif t.defence == "intent" then
-							intent += 1
-							expect.truthy(t.goal.X > 0, `bot {id}: its cell is on B's court`)
-							table.insert(goals, t.goal)
+			-- A-159: the one role left on the board is its block-cover claim ("tip", at Read.TipDepth behind our block);
+			-- with Bot.BoardCover 0 there is none.
+			for _, cover in { 1, 0 } do
+				Tune.withOverrides({ ["Bot.IntentBoard"] = 1, ["Bot.BoardCover"] = cover }, function()
+					local tasks = BotBrain.assign(pinWorld(traj, 0.05), "B", never)
+					local intent, blocks, tips = 0, 0, 0
+					local goals: { Vector3 } = {}
+					for id, t in tasks do
+						if id >= 11 then
+							expect.truthy(
+								t.defence == nil
+									or t.defence == "intent"
+									or (cover == 1 and t.defence == "tip"),
+								`bot {id}: no fixed role, got {t.defence}`
+							)
+							if t.defence == "tip" then
+								tips += 1
+								expect.near(
+									t.goal.X,
+									Config.Bot.Read.TipDepth,
+									1e-9,
+									"the cover spot is TipDepth off the net"
+								)
+								table.insert(goals, t.goal)
+							end
+							if t.kind == "block" then
+								blocks += 1
+							elseif t.defence == "intent" then
+								intent += 1
+								expect.truthy(t.goal.X > 0, `bot {id}: its cell is on B's court`)
+								table.insert(goals, t.goal)
+							end
 						end
 					end
-				end
-				expect.truthy(blocks >= 1, "the block still goes up")
-				expect.truthy(intent >= 1, "defenders go to claimed cells")
-				for a = 1, #goals do
-					for b = a + 1, #goals do
-						expect.truthy(
-							(goals[a] - goals[b]).Magnitude > 1e-6,
-							"two defenders on one receive point"
-						)
+					expect.truthy(blocks >= 1, "the block still goes up")
+					expect.truthy(intent >= 1, "defenders go to claimed cells")
+					expect.truthy(tips <= 1, "at most one block cover")
+					if cover == 1 then
+						expect.equal(tips, 1, "with our block up one bot takes the block cover")
 					end
-				end
-			end)
+					for a = 1, #goals do
+						for b = a + 1, #goals do
+							expect.truthy(
+								(goals[a] - goals[b]).Magnitude > 1e-6,
+								"two defenders on one receive point"
+							)
+						end
+					end
+				end)
+			end
 		end
 	)
 
@@ -484,6 +508,237 @@ return function(test)
 			end
 		end)
 	end)
+
+	-- A-159: the visible attack of `read` (for the cover spot)
+	local function visibleOf(z: number, blockers: { BotTeam.BlockView }): BotTeam.VisibleAttack
+		return BotTeam.visible({
+			side = -1,
+			hitter = Vector3.new(-3, STAND, z),
+			facing = Vector3.xAxis,
+			contact = Vector3.new(-7, 16, z),
+			contactAt = CONTACT_AT,
+			speedPower = 1,
+			blockers = blockers,
+		})
+	end
+
+	test(
+		"A-159 block cover: one claim behind our block, by reach; none without a block or with BoardCover 0",
+		function()
+			local nScenes = 0
+			for _, z in { 26, -26, 8 } do
+				for _, nb in { 1, 2 } do
+					local blockers = block(z, nb)
+					local visible = visibleOf(z, blockers)
+					local cover = BotBrain.boardCoverSpot(visible) :: Vector3
+					expect.truthy(cover ~= nil, `z {z} nb {nb}: a block -> a cover spot`)
+					local lo, hi = BotTeam.blockSpan(blockers)
+					local hw = Court.halfWidth() - 1.5
+					expect.near(cover.X, Config.Bot.Read.TipDepth, 1e-9, "TipDepth off the net on B's court")
+					expect.near(
+						cover.Z,
+						math.clamp(((lo :: number) + (hi :: number)) / 2, -hw, hw),
+						1e-4, -- Vector3 is float32
+						"behind the block's centre"
+					)
+					-- the back row + one bot 4 studs behind the spot (it runs there by the contact)
+					local ms = defenders(if z < 0 then -1 else 1)
+					table.insert(ms, bot(17, "B", Vector3.new(cover.X + 4, STAND, cover.Z), 3))
+					local odds = read(z, blockers, ms)
+					for _, mass in { Config.Bot.CoverClaimMass, 1 } do
+						Tune.withOverrides({ ["Bot.CoverClaimMass"] = mass }, function()
+							local w = world(ms)
+							local picks, board, covers =
+								BotBrain.intentDefence(w, "B", ms, odds, CONTACT_AT, MIN_P, nil, nil, cover)
+							local n = count(covers)
+							expect.truthy(n <= 1, `z {z} nb {nb}: at most one block cover`)
+							if mass >= 1 then
+								expect.equal(
+									n,
+									1,
+									`z {z} nb {nb}: worth more than any cell -> one bot covers the block`
+								)
+							end
+							for id, spot in covers do
+								expect.truthy(spot == cover, "the cover task's spot")
+								expect.equal(picks[id], nil, "the cover bot claims no cell besides")
+								local c = TeamIntent.claims(board)[id]
+								expect.equal(c.key, "cover")
+								expect.truthy(
+									table.find(c.area, #odds + 1) ~= nil,
+									"its claim holds the block's deflection cell"
+								)
+								local b = (nil :: any) :: BotBrain.BotView
+								for _, m in ms do
+									if m.id == id then
+										b = m
+									end
+								end
+								expect.truthy(
+									BotBrain.motion.reaches(
+										b.pos,
+										cover,
+										b.stamina,
+										BotBrain.reaction(1),
+										w.now,
+										CONTACT_AT
+									),
+									"the cover bot runs there by the contact"
+								)
+							end
+							local _, over = TeamIntent.coverage(board, NOW)
+							expect.equal(over, 0, `z {z} nb {nb}: overlap 0 with the cover claim`)
+						end)
+					end
+					-- no cover given = the pre-A-159 board, pick for pick
+					local p0, _, c0 = BotBrain.intentDefence(world(ms), "B", ms, odds, CONTACT_AT, MIN_P)
+					local p1 =
+						BotBrain.intentDefence(world(ms), "B", ms, odds, CONTACT_AT, MIN_P, nil, nil, nil)
+					expect.equal(count(c0), 0, "no cover spot -> no cover claim")
+					expect.equal(count(p0), count(p1))
+					for id, i in p0 do
+						expect.equal(p1[id], i)
+					end
+					nScenes += 1
+				end
+			end
+			expect.equal(nScenes, 6)
+			-- no block, or the knob off: no spot
+			expect.equal(BotBrain.boardCoverSpot(visibleOf(26, {})), nil, "no block -> no cover")
+			Tune.withOverrides({ ["Bot.BoardCover"] = 0 }, function()
+				expect.equal(
+					BotBrain.boardCoverSpot(visibleOf(26, block(26, 1))),
+					nil,
+					"BoardCover 0 -> no cover"
+				)
+			end)
+			-- the reach gate: a bot that can't run to the spot by the contact never takes it, even when it is worth more
+			-- than every cell (mutation: a gate that lets the cover through gives this bot the cover)
+			local blockers = block(26, 1)
+			local cover = BotBrain.boardCoverSpot(visibleOf(26, blockers)) :: Vector3
+			Tune.withOverrides({ ["Bot.CoverClaimMass"] = 1 }, function()
+				local far = { bot(17, "B", Vector3.new(Court.halfLength() + 40, STAND, 60), 3) }
+				local odds = read(26, blockers, far)
+				local _, _, covers =
+					BotBrain.intentDefence(world(far), "B", far, odds, CONTACT_AT, MIN_P, nil, nil, cover)
+				expect.equal(count(covers), 0, "the far bot can't cover the block")
+				local near = { bot(17, "B", Vector3.new(cover.X + 4, STAND, cover.Z), 3) }
+				local odds2 = read(26, blockers, near)
+				local _, b2, c2 =
+					BotBrain.intentDefence(world(near), "B", near, odds2, CONTACT_AT, MIN_P, nil, nil, cover)
+				expect.equal(count(c2), 1, "a bot in reach takes the cover worth 1")
+				expect.truthy(TeamIntent.claims(b2)[17].gain >= 1 - 1e-9, "its gain counts the cover mass")
+			end)
+		end
+	)
+
+	test(
+		"A-159 pre-dive at the take-off commit only by the cell's earliest-arriving member (Bot.BoardPreDiveOwner)",
+		function()
+			local traj = pinSet()
+			local tc = Trajectory.timeAtHeight(traj, 14) :: number
+			local contact = Trajectory.positionAt(traj, tc)
+			local facing = Vector3.xAxis
+			local right = facing:Cross(Vector3.yAxis)
+			local hand = Vector3.new(contact.X, STAND, contact.Z)
+				- facing * Tune.get("Spike.HandForward")
+				- right * Tune.get("Spike.HandSide")
+			-- the back row shifted 5 studs back and 6 toward -Z (a scan of leads 0.25..0.6 x shifts: owner 0 pre-dives 3
+			-- bots here, owner 1 keeps one owner's dive and turns two into runs)
+			local function w(): BotBrain.World
+				local x = pinWorld(traj, tc - 0.5)
+				x.bots[2].pos = hand
+				x.bots[2].facing = facing
+				x.bots[2].airborne = true
+				for k = 10, 12 do
+					local p = x.bots[k].pos
+					x.bots[k].pos = Vector3.new(p.X + 5, STAND, p.Z - 6)
+				end
+				return x
+			end
+			local function arrival(b: BotBrain.BotView, at: Vector3): number
+				local d = Vector3.new(b.pos.X - at.X, 0, b.pos.Z - at.Z).Magnitude
+				return BotBrain.reaction(1) + BotBrain.motion.travel(d, b.stamina)
+			end
+			local out: { [number]: { [number]: BotBrain.Task } } = {}
+			for _, own in { 0, 1 } do
+				Tune.withOverrides({ ["Bot.IntentBoard"] = 1, ["Bot.BoardPreDiveOwner"] = own }, function()
+					local w1 = w()
+					out[own] = BotBrain.commitDefence(w1, "B", w1.bots[2], nil)
+				end)
+			end
+			local members: { BotBrain.BotView } = {}
+			for _, b in w().bots do
+				if b.team == "B" and b.pos.X > Config.Block.MaxNetDistance then
+					table.insert(members, b)
+				end
+			end
+			local dives0, moved = 0, 0
+			for _, b in members do
+				local t0, t1 = out[0][b.id], out[1][b.id]
+				if t0 and t0.kind == "predive" then
+					dives0 += 1
+					expect.truthy(t1 ~= nil, `bot {b.id}: still committed at owner 1`)
+					if t1.kind == "predive" then
+						-- the cell's owner: the same dive
+						expect.equal(t1.diveAt, t0.diveAt, `bot {b.id}: the owner's dive is unchanged`)
+						expect.truthy(t1.goal == t0.goal, `bot {b.id}: the owner's dive goal is unchanged`)
+					else
+						-- not the owner: it runs to the cell's receive point, and a teammate gets there first
+						moved += 1
+						expect.equal(t1.defence, "commit", `bot {b.id}: a non-owner runs`)
+						local first = arrival(b, t1.goal)
+						local earlier = false
+						for _, o in members do
+							if o.id ~= b.id and arrival(o, t1.goal) < first then
+								earlier = true
+							end
+						end
+						expect.truthy(earlier, `bot {b.id}: lost its dive but is its cell's earliest member`)
+					end
+				elseif t0 then
+					expect.truthy(t1 ~= nil and t1.kind == t0.kind, `bot {b.id}: a run stays a run`)
+				end
+			end
+			expect.truthy(dives0 >= 2, `owner 0: the scene pre-dives several bots ({dives0})`)
+			expect.truthy(moved >= 1, `owner 1: a non-owner's pre-dive becomes a run ({moved})`)
+			expect.truthy(dives0 - moved >= 1, `owner 1: an owner still pre-dives ({dives0 - moved})`)
+		end
+	)
+
+	test(
+		"A-159: board 0 ignores BoardCover / CoverClaimMass / BoardPreDiveOwner (assign + commitDefence)",
+		function()
+			local traj = pinSet()
+			local tc = Trajectory.timeAtHeight(traj, 14) :: number
+			local function key(tasks: { [number]: BotBrain.Task }): string
+				local ids = {}
+				for id in tasks do
+					table.insert(ids, id)
+				end
+				table.sort(ids)
+				local out = {}
+				for _, id in ids do
+					local t = tasks[id]
+					table.insert(out, `{id}:{t.kind}:{t.defence}:{t.goal}:{t.goalAt}:{t.diveAt}:{t.jumpAt}`)
+				end
+				return table.concat(out, "|")
+			end
+			local function both(): string
+				local a = key(BotBrain.assign(pinWorld(traj, 0.05), "B", never))
+				local wc = pinWorld(traj, tc - 0.5)
+				wc.bots[2].airborne = true
+				return a .. "#" .. key((BotBrain.commitDefence(wc, "B", wc.bots[2], nil)))
+			end
+			local ref = both()
+			Tune.withOverrides(
+				{ ["Bot.BoardCover"] = 0, ["Bot.CoverClaimMass"] = 0.9, ["Bot.BoardPreDiveOwner"] = 0 },
+				function()
+					expect.equal(both(), ref, "board 0: the A-159 knobs change nothing")
+				end
+			)
+		end
+	)
 
 	test(
 		"defenceCoverage: one rule for every arm (spot within reach + the reach gate; humans by position)",
