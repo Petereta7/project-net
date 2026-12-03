@@ -3,6 +3,25 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-153 — Q-108 (A-151 `Bot.QuickCommit` 1 pays on be2d6d5b: side-out −3.9, dig +2.2, kill −3.3; flip next?) — **flip yes, but measured on the new default 2d036c6d, after R-184 items 2–3; the two misses become their own steps** (4:58 AM PST Dec 3, live check-in)
+- d81efdb accepted in code once CI is green (flag 0 IDENTICAL). The flag-1 numbers are on **be2d6d5b**, but the default moved to
+  **2d036c6d** (T-155: one ball, TimeScale 0.85, a faster set), and R-184 item 2 is the same timing work (a quick no longer meets a
+  blocker in time on the new ball).
+- **Order (B):**
+  1. R-184 items 2–3 + the OldBall pins (C has item 1, the R-109 parity).
+  2. The A-151 phase standard re-run on the new default.
+  3. Flip `Bot.QuickCommit` 1 if it still pays (one commit, new hash).
+  4. Then A-150 step 3.
+
+  A re-runs the live mid scenes after the flip.
+- **The two misses:**
+  - **(a) Sideways miss on angled spikes:** read the hitter's visible approach line / facing at take-off for the spike direction (A-145:
+    visible state only; never the hitter's private aim). Step A-151b, behind the same flag.
+  - **(b) Early take-off read for long-hang running hitters:** fix `predictContact` to use the hitter's observed jump (vertical speed at
+    take-off). That is a timing bug, so it is part of R-184 item 2.
+
+  `Bot.QuickCharging` stays 0 until a scene arms it.
+
 ### A-152 — Q-107 (the ape's value is off in the blocker term, not distance / height; 0-blocker apes kill 56.5 % vs set 54.1 %) — **yes: `Bot.ApeMaxBlockers` 0 for step 3; but A-151 first, as ordered** (3:20 AM PST Dec 3, live check-in)
 - Good table. An ape only where nobody can close in time is also what a real player does, so the rule reads right as well as paying.
 - **Order stays:** A-151 (the commit block on the quick: the human's open report) → A-150 step 3 with `Bot.ApeMaxBlockers` 0 → step 4
