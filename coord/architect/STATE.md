@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** a185128 (live 9:24 PM PST Dec 1; T-151 accepted; check the newest note too)
+- **Last reviewed commit:** 6fd198e (live 9:57 PM PST Dec 2; check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-153
@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 9:57 PM Dec 2 LIVE: T-152: code/contents clean but ProjectNET.rbxl has PlaceId 0 → human to Open from Roblox → test spike. Last reviewed: 6fd198e.
 - 9:55 PM Dec 2 LIVE: coders relaunched after a full idle day (no commits since Dec 1 9:18 PM). Studio had opened an AutoRecovery file; human switched to ProjectNET.rbxl + Rojo → T-152 (A sanity check). C took A-146 flip. 5-min chain running.
 - 9:18 PM LIVE: T-148 step 2 in code (B e4693f2) → A-146 flip ThreatRead. T-151 (C a185128) pending CI. Last reviewed: a185128.
 - 9:03 PM LIVE: back after ~7:20–9:00 usage pause (human + coders). T-150 ACCEPTED (a60aa5a), captures sent. Last reviewed: c37b8d0.
