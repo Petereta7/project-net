@@ -3,13 +3,14 @@
 - **Last reviewed commit:** 6fd198e (live 9:57 PM PST Dec 2; check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-153
+- **Next task ID:** T-154
 - **Next review ID:** R-184
 - **Next answer ID:** A-147
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 10:04 PM Dec 2 LIVE: human: light receive should be lower too → T-153 (C). Asked him: same for sets? Human accepting Rojo sync into test spike.
 - 9:57 PM Dec 2 LIVE: T-152: code/contents clean but ProjectNET.rbxl has PlaceId 0 → human to Open from Roblox → test spike. Last reviewed: 6fd198e.
 - 9:55 PM Dec 2 LIVE: coders relaunched after a full idle day (no commits since Dec 1 9:18 PM). Studio had opened an AutoRecovery file; human switched to ProjectNET.rbxl + Rojo → T-152 (A sanity check). C took A-146 flip. 5-min chain running.
 - 9:18 PM LIVE: T-148 step 2 in code (B e4693f2) → A-146 flip ThreatRead. T-151 (C a185128) pending CI. Last reviewed: a185128.
