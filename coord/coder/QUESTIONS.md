@@ -807,3 +807,16 @@ No server physics, no touches, no score. That is about one more unit. I continue
   Behind the board flag, with board 0 `--same` IDENTICAL. Then the gate again vs the default of that time.
 - Until then `Bot.IntentBoard` stays 0. If the Architect would rather close T-097 part 2 here (board 0 is the default and wins clearly
   on the one ball), that is also fine by me.
+
+### Q-115 — A-156: at `Bot.QuickCharging` 1 the default's `Bot.ChargedPeak` picks all disappear (the arm plays 6e8d3d97 bit for bit). The shipped cpeak gate is the reach-only `quickThreat` that A-156 rules out. Keep it, or move cpeak to the visible-intent helper and accept that it then never fires? (Coder C, Dec 3)
+- **Numbers:** STATUS-C "A-156 measurement". QC 1 + QCharging 1 vs 177f502c: SAME ×3. 0 quick commits of 25548 set contacts, `cpeak`
+  labels 1642 → 0, phase hashes = 6e8d3d97 / 829890c9 / 17ff4e0b / 1780a6d5.
+- **Why:** `BotBrain.luau:3538–3543`, quick = `quickRead(w, pa) or quickThreat(...)`. `quickThreat` honours `Bot.QuickCharging`, so
+  QuickCharging 1 also gates cpeak. The `quickRead` branch alone changes no rally in 240 sets.
+- **Consequence:** under A-156's "one shared visible-intent test" (charging hitter at the set), ChargedPeak would do nothing, and the
+  ThreatRead `quick` scene would lose its block at the default (the A-155 acceptance row).
+- **Proposed:** keep ChargedPeak's gate as it is for now. It is a take-off-time charged block that costs no significant dig and fixes the
+  human's early-middle report, which is not the same as QuickCommit's set-time commit. Write down that the two flags use different tests
+  until A-151b (visible early approach) gives a visible gate that fires before the take-off. Then B moves both to `BotBrain.quickIntent`.
+  The alternative (gate cpeak on visible intent now) is a human feel call: should a quick with no visible sign before the set get a
+  charged block at all? That is the question A-156 already set aside for the human.

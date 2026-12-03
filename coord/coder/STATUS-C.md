@@ -1942,3 +1942,46 @@
 - **Checks:** `lune run tools/check_all` before the commits: **PASS all 6** (full 245 / 245, 2613 tests). After the rebase: **PASS all 6**
   (533 s; 2636 = 2471 run + 165 cached, 247 specs). No Studio (offline sim measurement).
 - **Next (C):** A-156's measurement (`QuickCommit` 1 + `QuickCharging` 1 vs 177f502c, 60 × set × 4, `--early-stop default`).
+
+### A-156 measurement — DONE: `Bot.QuickCommit` 1 + `Bot.QuickCharging` 1 is SAME on all three vs 177f502c, but only because it commits on 0 sets and also switches off every ChargedPeak pick: the arm plays the old default 6e8d3d97 bit for bit → Q-115 (Coder C)
+- **Picked up:** lane C's next item (11:10 AM order: A-133 gate → **A-156 measurement** → T-158). Measurement only: **no `src/` / `tests/`
+  change, no bot-file edit, no Studio. Default hash 177f502c unchanged.**
+- **Base:** `sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --out .cache/sweeps/a156base` on a7b7ab14 (the default after
+  A-155's flip: `Bot.ChargedPeak` 1) → **177f502c** / 5126308a / 65a18005 / 8e4f8048. 0 invariant fails.
+- **Arm:** `--params .cache/qc1chg1.json` (`{"Bot.QuickCommit":1,"Bot.QuickCharging":1}`, ChargedPeak at its default 1)
+  `--against .cache/sweeps/a156base --early-stop default` → `.cache/sweeps/a156qc`. It ran all 6 looks (60 sets × 4 phases).
+- **Verdict: SAME on all three declared metrics.**
+
+  | metric | default 177f502c | QC 1 + QCharging 1 | diff, 95 % CI (60 seeds × 4 phases) | early-stop verdict |
+  |---|---|---|---|---|
+  | side-out | 72.3 | 72.5 | +0.1 [−0.9, 1.1] | SAME (look 6, final CI [−1.1, 1.4]) |
+  | kill | 44.9 | 44.7 | −0.2 [−0.9, 0.5] | SAME (look 4) |
+  | dig | 45.9 | 46.4 | +0.6 [−0.1, 1.3] | SAME (look 5) |
+  | first-ball side-out | 54.7 | 54.8 | +0.1 [−1.0, 1.2] (info) | |
+  | pass quality | 0.832 | 0.832 | −0.000 (info) | |
+
+- **Commit tally** (`.cache/a156tally.sh`: distinct bot × chargeAt with `defence = "quick"` per match log; it reproduces the A-153 numbers,
+  7108 / 4321):
+
+  | | default 177f502c | QC 1 + QCharging 1 |
+  |---|---|---|
+  | set contacts (60 × 4) | 25631 | 25548 |
+  | quick commits | 0 | **0 (0.0 % of set contacts)** |
+  | `cpeak` labels in the logs | 1642 | **0** |
+  | Block touches / Spike touches | 4917 / 31353 (15.7 %) | 4745 / 31248 (15.2 %) |
+
+- **⚠ The arm's phase hashes are 6e8d3d97 / 829890c9 / 17ff4e0b / 1780a6d5, the exact pre-A-155 default (a150base).** So
+  `QuickCharging` 1 does more than gate QuickCommit:
+  - As A-156 expected, no bot is charging when a set is played, so `quickThreat` returns nil and QuickCommit never commits (0 of 25548).
+  - **The same switch turns ChargedPeak off.** A-155's narrowed cpeak gate (`BotBrain.luau:3538–3543`) is `quickRead(w, pa) or
+    quickThreat(...)`, and `quickThreat` reads `Bot.QuickCharging`. At 1, every cpeak pick goes away (1642 → 0 labels), and play is bit-identical
+    to ChargedPeak 0. So **in the sim, all of the default's cpeak picks come from the reach-only `quickThreat` branch**. The `quickRead`
+    branch alone never changes a rally on these 240 sets. That answers the 10:26 note to B ("which share of the 305 picks came from the
+    reach-only path"): all of them, as far as play shows.
+  - So this "SAME" is the A-155 phase standard run backwards (B's ChargedPeak 1 vs 6e8d3d97: dig −0.6 [−1.3, 0.1]; here +0.6 [−0.1, 1.3]).
+    It doesn't show that a visible-intent QuickCommit is harmless. It shows that a gate needing a charging hitter at the set never fires.
+- **Decision:** no flip (A-156: the flip also needs B's ThreatRead set-contact-charge scene and A's live mid scene, and QuickCommit adds
+  nothing here). `Bot.QuickCommit` 0 and `Bot.QuickCharging` 0 stay. A-156's one-helper rule now matters for the default: under it, the
+  shipped ChargedPeak gate is the reach-only test A-156 rules out → **Q-115**.
+- **Checks:** coord-only commit (STATUS-C, QUESTIONS, CLAIMS-C), so `check_all` has nothing to run. CI stays as it is.
+- **Studio:** none.
