@@ -108,12 +108,13 @@
 > `docs/research/library/PLANNING_AND_ARCHITECTURE.md` and `DEBUGGING_AND_VALIDATION.md`.
 >
 > **New tasks** (all researched fixes, minus publicity / retention):
-> - **A:** T-159 item 1 → T-161 arm reach → T-162 hit-stop + camera kick → T-163 inertialization + landing dip → T-164 wind-ups + recoil
+> - **A:** ~~T-159 item 1~~ → ~~T-161 arm reach~~ → T-162 hit-stop + camera kick → **T-168 running animation (human's clip)** → T-163 inertialization + landing dip → T-164 wind-ups + recoil
 >   → T-165 part 2 → T-166 LibMP + Iris → T-167 input.
 > - **C:** ~~T-159 items 2–4~~ → ~~A-159~~ → **A-163 compile-gate fix + Lune 0.11.2** → T-160 process tooling → T-165 part 1.
 > - **B:** the A-161 chain → T-158.
 >
 > R-187 in code (A 0636dd0).
+**2:46 PM PST Dec 3 (live, human):** new **T-168** (lane A, **next after T-162**): the running animation matched to the human's clip (stepped anime sprint, 0.533 s cycle, smear frames), our own keys, behind `Anim.RunCycle` / `Anim.RunSmear` 0; Studio fit goes to the batched session. Reference: `docs/research/RUN_CYCLE_CLIP.md`.
 **2:37 PM PST Dec 3 (live check-in):** CI green on de3891a → **T-159 items 2–4 ACCEPTED** (selene 0.33.0, UnreliableMaxBytes comment, live_fetch budget note); the Lune bump moves into A-163. T-159 closes when A-163 lands.
 **2:31 PM PST Dec 3 (live check-in):** **T-159 items 2–4 in code** (C de3891a, CI running): selene 0.33.0 in; Lune held at 0.11.1 because 0.11.2's compiler frees unused locals and blinds the compile gate → **A-163** (Q-118): C fixes the gate (keep probe locals live + a guard row), then bumps Lune — next for C, before T-160. A on T-162 (9dc8713). B: A-162 not yet claimed.
 **2:19 PM PST Dec 3 (live check-in):** CI green on 6ba96f5 (contains B's 7ce0c2e; its own run was cancelled by the newer push) → **T-161 accepted in code** behind `Anim.ArmReach` 0 (A: pure `shared/ArmReach` arm IK inside §8 joint limits, Lead 0.1 s / Release 0.15 s, 9 rows + 4 mutations, sim --same IDENTICAL 177f502c). Studio captures owed → the batched Studio session; the flag flips to 1 only after them. A next: T-162. B: A-162. C: T-159 items 2–4.
@@ -1837,6 +1838,39 @@
     - a bounded joint jump on a pose switch;
     - mutations.
   - Studio before / after captures (dive → recover, hard landing). Flip to 1 if the pose_bench cost is in budget.
+
+### T-168 — Running animation matched to the human's clip: stepped anime sprint + smear frames (human 2:45 PM PST Dec 3)   [lane A]
+- **Status:** OPEN — **lane A, next after T-162** (the human's direct ask; ahead of T-163..T-167).
+- **Why:** human: "Use this as the running animation … to achieve a 1 to 1 copy of this". Reference: `docs/research/RUN_CYCLE_CLIP.md` and
+  `docs/research/clips/runcycle-30fps.jpg` (timing, approximate poses, smear description).
+- **Goal / non-goals:**
+  - **Goal:** our own pose-to-pose run in BodyAnimator replaces Roblox's default Animate run in the `Run` state (LocomotionMath), for players
+    and bots (BotLocomotion).
+  - **Non-goals:** walk, idle and jump stay the same. No gameplay, hitbox or sim change (hash 177f502c unchanged). No animation asset or texture
+    from the clip's creator, and no plugin-made Animation asset; poses go through PoseMath / JointWriter like every other pose.
+- **Parts:**
+  - **T-168.1 pure `shared/RunCycle` (+ rows):**
+    - Two mirrored steps. Each step has a start key and an end key (the hold drifts between them), then a 1-frame snap into the next step.
+      `Anim.Run.Stepped` 1 = hold + snap like the clip; 0 = smooth blend, for comparison.
+    - Step time `Anim.Run.StepTime` 0.267 s at `SprintSpeed` (24.4). Rate ∝ ground speed, clamped.
+    - Limbs straight (elbows and knees 0) for the R6 look. Start keys from the doc's table; live-tunable via TuneList.
+    - Rows:
+      - cycle 0.533 s ± 1 frame at 24.4;
+      - mirror symmetry;
+      - frame-rate independence at 30 / 60 / 144;
+      - no foot below the floor;
+      - keys inside §8 joint limits;
+      - mutations.
+  - **T-168.2 wiring:** behind `Anim.RunCycle` 0 (0 = Roblox Animate run). Flag 0 `--same` IDENTICAL.
+  - **T-168.3 smear:** behind `Anim.RunSmear` 0. Our own art from parts / Beams, pooled with no per-frame Instance creation and no asset
+    upload: 1 frame at each step switch plus the trailing-limb streak 1 frame before. Shown on every character. Perf row.
+  - **T-168.S1 Studio (batched session):**
+    - Match the clip's camera (low, front-left 3/4).
+    - Capture f0–f16 side by side with the sheet and fit the keys until the silhouettes match.
+    - Flags go to 1 after the human sees the captures.
+- **Fitting help (only if A asks in a Q):** C builds `tools/clip_fit`, a silhouette fit of the box rig to the clip frames. The background is
+  saturated blue and the rig is low-saturation, so the mask is easy.
+- **Park if:** §8 limits can't reach the near-horizontal back leg or arms → write a Q with the closest reachable pose and the gap in degrees.
 
 ### T-162 — Impact: hit-stop on the hitter's body and a small camera kick (research, human 1:00 PM PST Dec 3)
 - **Status:** OPEN — **lane A**, after T-161.
