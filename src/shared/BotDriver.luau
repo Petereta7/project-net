@@ -800,9 +800,16 @@ end
 
 -- T-148 step 2 (Bot.ThreatRead): the block re-planned on the hitter seen in the air (BotBrain.takeoffRead from its
 -- first-seen time `seen`). Each grounded, non-passive body of `mine` holding a block task is re-timed to peak at the
--- read crossing (BotBrain.retimeBlock; the main blocker's glide target moves to the read crossing); when nobody holds
--- a block task or is in the air on a block, the block is assigned on the read (BotBrain.takeoffBlock) to bodies that
--- are not in the air or diving. Returns how many bodies changed.
+-- read crossing (BotBrain.retimeBlock; the main blocker's glide target moves to the read crossing).
+-- A-147: a blocker counts only if its box can be on the read crossing by the crossing time: a grounded one by
+-- BotBrain.crossSlack (lateral gap - glide reach <= the box's half span), one in the air on a block by its glide choice
+-- (BotDriver.glideSide: the best margin of square / left / right, the ball's radius counted). When nobody covers the
+-- crossing, the block is (re)assigned on the read (BotBrain.takeoffBlock) to bodies that are not in the air or diving;
+-- a re-timed blocker the new block doesn't take keeps its re-time only if it can still join it (slack >= -Block.Width:
+-- its box next to a box on the crossing), else it goes back to a base task where it stands (commitDefence then gives it
+-- a defence task). No new block found = the re-times stand. Returns how many bodies changed.
+BotDriver._retimeOnlyForTests = false -- A-147 mutation: the pre-A-147 rule (any block task counts, wherever it is)
+
 function BotDriver.takeoffBlock(
 	w: BotBrain.World,
 	team: string,
@@ -820,13 +827,28 @@ function BotDriver.takeoffBlock(
 	if not bp then
 		return 0
 	end
-	local any, changed = false, 0
+	local legacy = BotDriver._retimeOnlyForTests
+	local views: { [number]: BotBrain.BotView } = {}
+	for _, v in w.bots do
+		views[v.id] = v
+	end
+	local radius = Config.Ball.Diameter / 2
+	local covered, changed = false, 0
+	local short: { [number]: number } = {} -- re-timed (or untouched) grounded blockers that don't cover: their slack
+	local crossHeld, bestId, bestSlack = false, nil :: number?, -math.huge
 	for id, b in mine do
 		local task = b.task
-		if b.air and b.air.block then
-			any = true
+		local air = b.air
+		if air and air.block then
+			if legacy then
+				covered = true
+			else
+				local side, m0, mL, mR = BotDriver.glideSide(air, b.facing, g, bp.cross, bp.crossAt, 1)
+				if side ~= nil and math.max(m0, mL, mR) >= -radius then
+					covered = true
+				end
+			end
 		elseif task and task.kind == "block" and not b.passive and not b.dive then
-			any = true
 			local jumpAt, charge = BotBrain.retimeBlock(task, bp, g, b.chargeFrom)
 			if jumpAt and charge then
 				task.jumpAt, task.jumpCharge = jumpAt, charge
@@ -837,11 +859,33 @@ function BotDriver.takeoffBlock(
 				assigned(id, task)
 				changed += 1
 			end
+			crossHeld = crossHeld or task.blockCross ~= nil
+			local v = views[id]
+			if legacy then
+				covered = true
+			elseif v and task.jumpAt then
+				local slack = BotBrain.crossSlack(w, v, task.goal, task.goalAt, task.jumpAt :: number, bp)
+				if slack > bestSlack then
+					bestId, bestSlack = id, slack
+				end
+				if slack >= 0 then
+					covered = true
+				else
+					short[id] = slack
+				end
+			end
 		end
 	end
-	if any then
+	-- A-147: the slack assumes the glide to the read crossing, so a block with no glide target (a tap block planned
+	-- with no read) gets it on its best-placed blocker
+	if bestId and not crossHeld then
+		local task = (mine[bestId] :: Body).task :: Task
+		task.blockCross, task.crossAt = bp.cross, bp.crossAt
+	end
+	if covered then
 		return changed
 	end
+	local taken = 0
 	for id, task in BotBrain.takeoffBlock(w, team, pa) do
 		local b = mine[id]
 		if b and not b.passive and not (b.air or b.dive) then
@@ -849,6 +893,21 @@ function BotDriver.takeoffBlock(
 			b.stance = false
 			b.task = task
 			assigned(id, task)
+			changed += 1
+			taken += 1
+			short[id] = nil
+		end
+	end
+	if taken == 0 then
+		return changed
+	end
+	for id, slack in short do
+		local b = mine[id]
+		if slack < -Tune.get("Block.Width") and not b.chargeFrom then
+			local task = b.task :: Task
+			local base: Task = { kind = "base", goal = b.pos, goalAt = g, facing = task.facing }
+			b.task = base
+			assigned(id, base)
 			changed += 1
 		end
 	end

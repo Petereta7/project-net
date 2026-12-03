@@ -10,8 +10,15 @@
 --     only with Bot.ThreatRead on;
 --   * BotBrain.retimeBlock: no change inside Bot.ThreatRetimeMin; the highest chargeable charge peaking at the crossing
 --     (from now, or from a charge already held); jump now when no peak can be reached.
+--   * A-147 (in the way, not just in the air): where a front-row body can reach the read crossing (mid0.3 Medium, the
+--     middle's Quick, the apes) some blocker's box is on it at the read's crossing time (gap <= the box's half span
+--     + 0.5); in mid0.3 Medium that is the middle blocker re-assigned on the read and the set-destination blocker
+--     (16 studs off) goes back to defend; mutation (BotDriver._retimeOnlyForTests: any block task counts) leaves only
+--     that far box, > 10 studs off. mid0.5 / mid0.7 Medium: nobody can cover (both front blockers' slack < 0), the
+--     re-time stands (documented, A-147 report). BotBrain.glideReach = the driver's own glide arc; crossSlack signs.
 
 local BotBrain = require("../src/shared/BotBrain")
+local BotDriver = require("../src/shared/BotDriver")
 local ThreatScenes = require("./ThreatScenes")
 local Tune = require("../src/shared/Tune")
 local expect = require("./expect")
@@ -154,6 +161,70 @@ return function(test)
 		Tune.withOverrides({ ["Bot.ThreatRead"] = 0 }, function()
 			expect.equal(BotBrain.attackTakeoff(g.w, g.team), nil, "flag off: a pass is never read")
 		end)
+	end)
+
+	-- A-147: the smallest box gap to the read crossing among the blockers up at the contact
+	local function readGap(r: { [string]: any }): number
+		local best = math.huge
+		for _, b in r.blockers do
+			if b.readGap then
+				best = math.min(best, b.readGap)
+			end
+		end
+		return best
+	end
+
+	test("A-147: where the crossing is reachable, a box is on the read crossing at its time", function()
+		local half = BotBrain.blockHalfSpan()
+		for _, name in { "mid0.3Medium", "quick", "ape4", "ape6", "ape7" } do
+			local r = run(name, 60, 1)
+			assert(r.contact ~= nil, `{name}: the scripted hitter spiked`)
+			local gap = readGap(r)
+			assert(gap <= half + 0.5, `{name}: a box on the read crossing ({gap} > {half} + 0.5)`)
+		end
+		-- mid0.3 Medium (the human's report): the middle blocker went up, the far pin blocker didn't
+		local r = run("mid0.3Medium", 60, 1)
+		local up: { number } = {}
+		for _, b in r.blockers do
+			if b.tookOff then
+				table.insert(up, b.id)
+			end
+		end
+		expect.equal(#up, 1, "one blocker up")
+		assert(r.blockers[1].tookOff == nil, "the set-destination blocker stayed down")
+	end)
+
+	test("A-147 mutation: re-time only (any block task counts) leaves mid0.3 Medium's box far off", function()
+		BotDriver._retimeOnlyForTests = true
+		local ok, r = pcall(run, "mid0.3Medium", 60, 1)
+		BotDriver._retimeOnlyForTests = false
+		assert(ok, r)
+		local gap = readGap(r)
+		assert(gap > 10, `the re-timed far blocker only: gap {gap}`)
+	end)
+
+	test("A-147: glideReach is the driver's glide arc; crossSlack signs", function()
+		for _, dt in { 0.05, 0.2, 0.36, 0.5 } do
+			local air: any = { t0 = 0, hvel = Vector3.zero, landAt = 2, block = true }
+			BotDriver.steerAir(air, 0, 1, Vector3.new(-1, 0, 0))
+			local off = BotDriver.airCarry(air, dt)
+			expect.near(BotBrain.glideReach(dt), math.abs(off.Z), 1e-9, `reach at {dt}`)
+		end
+		expect.equal(BotBrain.glideReach(0), 0, "no time, no reach")
+		Tune.withOverrides({ ["Bot.BlockGlide"] = 0 }, function()
+			expect.equal(BotBrain.glideReach(0.5), 0, "no glide")
+		end)
+		local root = Vector3.new(1.5, BotBrain.STANDING_Y, 0)
+		local b: any =
+			{ id = 1, team = "B", side = 1, pos = root, facing = Vector3.new(-1, 0, 0), stamina = 1 }
+		local w: any = { now = 0, difficulty = 1 }
+		local dt = 0.36
+		local edge = BotBrain.blockHalfSpan() + BotBrain.glideReach(dt)
+		local function bp(z: number): any
+			return { jumpAt = 1, charge = 1, spot = root, crossAt = 1 + dt, cross = Vector3.new(0, 15, z) }
+		end
+		expect.near(BotBrain.crossSlack(w, b, root, 0.5, 1, bp(edge - 1)), 1, 1e-4, "1 stud to spare")
+		expect.near(BotBrain.crossSlack(w, b, root, 0.5, 1, bp(-(edge + 2))), -2, 1e-4, "2 studs short")
 	end)
 
 	test("T-148: retimeBlock", function()

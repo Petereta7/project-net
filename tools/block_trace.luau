@@ -107,7 +107,9 @@ for _, sc in ThreatScenes.list do
 		print(
 			`  blocker {b.id}: task @{fmt(b.taskAt)} planned jump {fmt(b.plannedJump)} -> {fmt(
 				b.lastPlannedJump
-			)}, took off {fmt(b.tookOff)}, apex in {fmt(b.apexIn)} at contact`
+			)}, took off {fmt(b.tookOff)}, apex in {fmt(b.apexIn)} at contact, box gap {fmt(b.crossGap)} at the crossing, {fmt(
+				b.readGap
+			)} at the read crossing`
 		)
 	end
 	if #r.blockers == 0 then

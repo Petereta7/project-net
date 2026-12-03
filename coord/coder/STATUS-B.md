@@ -2197,3 +2197,37 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Not in this unit:** the flag 1 vs 0 measure (60 × 4, phase standard, ape share by pass quality, kill / dig / block /
   error on apes). That is step 2, the next B unit.
 - **Studio:** owed (lane A): a bot ape looks like a real spike on touch 2 (`Bot.Ape` 1 in TuneList).
+
+### A-147 — block re-assign on the read (Q-102) — DONE (Coder B)
+- **Rule (BotDriver.takeoffBlock, same flag `Bot.ThreatRead`, visible state only):** a blocker now counts only if its box can be on
+  the take-off read's crossing by the crossing time. For a grounded blocker that is `BotBrain.crossSlack`: (Z gap from its take-off root
+  to the crossing) − `BotBrain.glideReach` (the glide pressed at take-off: Walk 16 at AirAccel 144, one input frame late) against
+  `blockHalfSpan` (box half width + ball radius). The take-off root is its goal if it reaches it by goalAt, else where it stands. For a
+  blocker already in the air it is `glideSide`'s best margin ≥ −ball radius. When nobody covers, the block is re-assigned on the read
+  (`BotBrain.takeoffBlock`). A re-timed blocker the new block doesn't take keeps its re-time only if slack ≥ −Block.Width (it can
+  join as a double block); otherwise it gets a base task where it stands, and commitDefence gives it a defence task. If the re-assign
+  finds nobody, the re-times stand as before.
+- **Second cause found:** when the plan's block was a tap block (no read), its task had no `blockCross`, so the re-time gave it **no
+  glide target**. Now the best-placed grounded blocker gets the read crossing when no block task holds one.
+- **Trace (tools/block_trace 60 14800, box Z gap to the real spike crossing, before → after):** mid0.3 Medium **16.6 → 4.3**: the
+  middle blocker 103 is assigned on the read, and the set-destination blocker 102 stays down and defends (gap 3.8 to the read
+  crossing). mid0.5 Quick: 14.2 → **block touch by 103** (1.8). mid0.5 Medium 7.6 → 7.6: nobody can cover. Both front blockers are
+  about 11.5 studs from a crossing that is 0.36 s away (slack −4.0 / worse), so the re-time stands. mid0.7 Medium 8.0 → 8.6: slack
+  +1.3 by the lateral rule, but the late re-time's low charge leaves the box about 2.7 studs **under** the crossing. `glideSide` takes
+  min(width, height) margin, so once the height is short it stops gliding (square ties). That is a height limit, not this rule;
+  flagged for the Architect, not changed. quick / apes / pin / mid0.7–0.9 Quick are unchanged. The ape boxes are 0.0–2.1 studs from
+  the **read** crossing but 4.4–8.7 from the real one. That is read error (A-147's ape item: measure with T-147 before any change).
+- **Rows (ThreatRead.spec, +3; ThreatScenes records `crossGap` / `readGap`, block_trace prints them):** box on the read crossing
+  (≤ half span + 0.5) for mid0.3 Medium, quick, ape4/6/7. mid0.3: exactly one blocker up, and it isn't the set-destination one.
+  **Mutation** `BotDriver._retimeOnlyForTests` (re-time only): mid0.3's only box is > 10 studs off (16.6). glideReach = the driver's
+  own steerAir / airCarry arc at 4 times, 0 with no time or BlockGlide 0. crossSlack signs (+1 / −2). mid0.5 / mid0.7 Medium are
+  **not** in the box row (unreachable / height-limited, above). This is a departure from A-147's row list; stated here.
+- **Phase standard (60 seeds from 8500 × set × 4 phases, `--against .cache/sweeps/t148def`, out `.cache/sweeps/a147b`):** **new
+  default hash f83e7afc** / fd4451ae / 80c70cf2 / f5e20c33 (old 6adb6e05 / 10aa3684 / 47d2b5ae / 0eba0071). Side-out 62.7 → 62.7
+  (−0.0 [−0.4, 0.4]), first-ball side-out −0.1 [−0.5, 0.4], dig −0.0 [−0.3, 0.2], kill +0.1 [−0.1, 0.4], pass quality same. Nothing
+  moves: the case is rare in bot-vs-bot play, because bot hitters take their own set. Invariant failures 0, rejected touches 0
+  (every phase).
+- **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (738 s; 2570 tests; fingerprint 6472656ab62f).
+- **Studio:** owed (lane A): re-run the T-148 step 4 mid0.3 / mid0.5 scenes. The expected result is that Bot4 in front of the hitter
+  goes up and Bot3 at the pin stays down.
+- **Next for B:** T-147 step 2 (ape flag 1 vs 0 phase standard + flip), now on f83e7afc.

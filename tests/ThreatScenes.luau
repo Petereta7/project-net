@@ -14,6 +14,7 @@
 -- ThreatScenes.list = { name, build } in the trace order.
 local BallSim = require("../src/shared/BallSim")
 local BotBrain = require("../src/shared/BotBrain")
+local BotDriver = require("../src/shared/BotDriver")
 local BotLimits = require("../src/shared/BotLimits")
 local BotTeam = require("../src/shared/BotTeam")
 local Config = require("../src/shared/Config")
@@ -303,6 +304,12 @@ type BlockerRow = {
 	yAtContact: number?,
 	vyAtContact: number?,
 	apexIn: number?, -- s from the contact to its apex (> 0 = still rising)
+	-- A-147: the box centre's Z gap to the spike's net crossing at the crossing time (the arc as steered on the last
+	-- frame up to the crossing: where the box is when the ball gets there)
+	crossGap: number?,
+	-- A-147: the box centre's Z gap to the read crossing (the last main block task's blockCross before the contact)
+	-- at the read's crossing time, on the arc as steered at the contact
+	readGap: number?,
 }
 
 function ThreatScenes.run(
@@ -422,6 +429,11 @@ function ThreatScenes.run(
 					if b.air == nil then
 						row.lastPlannedJump = (task.jumpAt or 0) - t0
 					end
+					-- A-147: the read crossing (the main block task's glide target; the take-off read's once it re-planned)
+					if task.blockCross and task.crossAt then
+						out.readCrossZ = task.blockCross.Z
+						out.readCrossT = task.crossAt
+					end
 				end
 				if row and b.air and b.air.block and row.tookOff == nil then
 					row.tookOff = b.air.t0 - t0
@@ -437,8 +449,17 @@ function ThreatScenes.run(
 			spikeTraj = ball.traj
 			out.contact = ball.traj.t0 - t0
 			out.contactY = ball.traj.p0.Y
+			local tX = Trajectory.planeCrossTime(ball.traj, "X", 0)
+			if tX then
+				out.crossT = tX
+				out.crossZ = Trajectory.positionAt(ball.traj, tX).Z
+			end
 			for _, row in blockers do
 				local b = s.byId[row.id]
+				if b.air and b.air.block and out.readCrossZ then
+					local root = BotDriver.airRoot(b.air, out.readCrossT - b.air.t0)
+					row.readGap = math.abs(BotBrain.blockCentre(root, sideOf("B")).Z - out.readCrossZ)
+				end
 				if b.air and b.air.block then
 					local tau = (contactAt :: number) - b.air.t0
 					row.yAtContact = b.pos.Y
@@ -459,6 +480,17 @@ function ThreatScenes.run(
 				end
 			end
 			out.digger, out.diggerD, out.diggerTask = nid, nd, nkind
+		end
+		-- A-147: each airborne blocker's box at the spike's net crossing, on every frame up to it
+		if spikeTraj and out.crossT and s.game <= out.crossT + 1e-9 then
+			for _, row in blockers do
+				local b = s.byId[row.id]
+				if b.air and b.air.block then
+					local root = BotDriver.airRoot(b.air, out.crossT - b.air.t0)
+					local c = BotBrain.blockCentre(root, sideOf("B"))
+					row.crossGap = math.abs(c.Z - out.crossZ)
+				end
+			end
 		end
 		if contactAt and after == nil and ball and ball.traj ~= spikeTraj then
 			after = `{ball.kind} by {ball.toucher}`

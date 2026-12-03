@@ -5199,6 +5199,45 @@ function BotBrain.retimeBlock(task: Task, bp: BlockPlan, now: number, chargeFrom
 	return now, held
 end
 
+-- A-147: how far along the net (studs) a block glide pressed at the take-off carries the root in `dt` s of flight
+-- (BotDriver.steerAir's input: the side held from the take-off, acting Bot.AirInputDelay later, toward
+-- Movement.WalkSpeed at Bot.AirAccel; a standing block leaves the floor with no carry). 0 when dt <= 0 or with
+-- Bot.BlockGlide off.
+function BotBrain.glideReach(dt: number): number
+	if dt <= 0 or Tune.get("Bot.BlockGlide") < 0.5 then
+		return 0
+	end
+	local seg = {
+		{
+			from = 0,
+			at = Tune.get("Bot.AirInputDelay"),
+			side = 1,
+			target = Vector3.new(0, 0, Tune.get("Movement.WalkSpeed")),
+		},
+	}
+	local off = JumpMath.steer(Vector3.zero, dt, seg :: any, Tune.get("Bot.AirAccel"))
+	return math.abs(off.Z)
+end
+
+-- A-147: whether a grounded blocker `b` on a block from root `goal` (due at `goalAt`) jumping at `jumpAt` can put its
+-- box on the read crossing `bp.cross` by bp.crossAt: (lateral gap from its take-off root to the crossing) - (the
+-- glide's reach, glideReach) against the box's half span (BotBrain.blockHalfSpan). The take-off root is `goal` when
+-- the body reaches it by goalAt (reachW), else where it stands. Returns the slack (studs; >= 0 = it covers; < 0 =
+-- that far short).
+function BotBrain.crossSlack(
+	w: World,
+	b: BotView,
+	goal: Vector3,
+	goalAt: number,
+	jumpAt: number,
+	bp: BlockPlan
+): number
+	local root = if reachW(w, b, goal, goalAt) then goal else b.pos
+	local c = BotBrain.blockCentre(root, b.side)
+	local gap = math.abs(c.Z - bp.cross.Z)
+	return BotBrain.blockHalfSpan() - (gap - BotBrain.glideReach(bp.crossAt - jumpAt))
+end
+
 -- T-148 step 2: the block on a take-off read `pa` (BotBrain.takeoffRead) for a team with no block task: assignBlock
 -- on that read (part 7's planned jump when it can still be charged, else the search's late jump; never the tap
 -- block). Returns the block tasks by bot id (empty in 1v1 or with no block).
