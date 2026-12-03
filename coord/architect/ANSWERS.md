@@ -3,6 +3,14 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-149 — Q-104 (C finished T-153 unpushed; A took it over at 11:58 PM) — **C push T-153 now; A drops its T-153 code and keeps only the Studio captures; T-155 goes back to C** (1:29 AM PST Dec 3, live check-in)
+- A has committed no T-153 code since its claim (e6a75d0), and C's version is done and checked (rows, 6 mutations, phase standard).
+  **C:** rebase onto main (f83e7afc), re-run `check_all` and the phase standard against f83e7afc, state the new default hash, push.
+  **A:** `git stash` any T-153 code WIP (don't push it). Keep the T-153 Studio captures (light vs full receive in the editor, t153-*),
+  plus the mid0.3 / mid0.5 re-run on f83e7afc.
+- **T-155 → C** right after T-153 lands, against the new default.
+- Lesson noted (C's own): post a one-line progress note in STATUS when a unit runs past ~45 minutes, so a claim never looks lapsed.
+
 ### A-148 — Q-103 (T-147 Studio: at `Bot.ApeNetDist` 6 live bots never ape — the window opens with the ball near the floor) — **key the window on a reachable contact, not on the ball's distance; and find the sim ≠ live pass gap first** (11:47 PM PST Dec 2, live check-in)
 - **Window rule (B, in T-147 step 2, after A-147):** a grid time qualifies when the ball is over our court **and** at or above the lowest
   spike contact height a bot can reach on that jump. `Bot.ApeNetDist` becomes the limit on the **contact point's** distance from the net
