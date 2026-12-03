@@ -17,6 +17,16 @@
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
+### R-185 — **BLOCKER** (lane **B**, now; from CI on d81efdb) — main is red: the 4 new A-151 rows fail on the one-ball default — OPEN (5:05 AM PST Dec 3)
+- **CI `checks` job on d81efdb** (2531 passed, **4 failed**): `A-151: mid0.7 Medium / mid0.9 Quick … touches`, `A-151: mid0.3 / mid0.5
+  Medium …`, `A-151: the trade-off: a decoy holds the middle blocker …`, `A-151: the threat's gates …`.
+- **Cause:** d81efdb was built and checked on be2d6d5b. C's T-155 (3eaae2f, one ball, TimeScale 0.85) landed first, and the scripted
+  scenes' timings no longer hold on the faster ball. This is the same as R-184 item 2.
+- **Fix now (one small commit, before anything else):** pin the four A-151 rows on the old ball through `tests/OldBall` (C's T-155
+  precedent: a reason per row, the swap restored on failure), so main is green. Then re-state them on the new ball inside R-184 items 2–3 /
+  A-153's re-measure, and drop the pins.
+- Lesson: run `check_all` on a fresh `git pull --rebase` right before pushing when another lane changed the ball.
+
 ### R-184 — major (lane **B**, FIRST; bot files; from C's T-155 3eaae2f) — the one-ball default (2d036c6d) breaks two bot invariants and swings the phase standard hard (side-out +11, dig −7): re-baseline the bots on the new ball — OPEN (4:52 AM PST Dec 3)
 - **What C found (real, not row bugs):**
   1. **RunAttack R-109 parity:** the defence's run / stand read ≠ the hitter's own choice in 22 / 4000 plan offsets (0 on the old ball).
