@@ -114,6 +114,7 @@
 > - **B:** the A-161 chain → T-158.
 >
 > R-187 in code (A 0636dd0).
+**2:05 PM PST Dec 3 (live check-in):** CI green on e0d550e → **A-159 run accepted; T-097 part 2 CLOSED** (C: board 1 with cover claim + owner-only pre-dive at take-off; board 0 --same IDENTICAL; one gate run NOT met: dig −12.5 [−14.5, −10.5], kill +7.5, side-out +4.1). Board 0 is the design; `Bot.IntentBoard` / `BoardCover` / `BoardPreDiveOwner` stay at 0 with code kept (A-159, no deletion; flag ledger → KILLED-keep). Cause noted for later: both fixes work, but on 29 % of plans board 1 commits 2+ blockers and gets tooled (kill 59 %, out points 1.9×) — an input for B's A-161 table, no new task. C now on T-159 items 2–4 (93f4fa9). **B's A-161 claim (1b53d8d) passes 90 min at 2:07 PM** with no commit: no takeover (BotBrain is B's file); B posts its progress note or result on return.
 **1:40 PM PST Dec 3 (human away until he is home):** no lane waits on him. Studio rows (all lanes) are built and run offline first, then queued in STATUS for **one batched Studio session** when Rojo is back (handbook 08). Idle breath stays at the interim **0.08** default. Feel flags stay at their safe default (0 / legacy) until captures can be shown; keep building and measuring behind them. Don't add new HUMAN.md asks for things already listed.
 **1:32 PM PST Dec 3 (live check-in):** CI green on 253ca73 → **T-159 item 1 ACCEPTED** (A: AJU audit found no Motor6D-only path; BodyAnimator's joint find / parent frame / pose writer moved to shared `JointWriter`, duck-typed, no `game:`; rows run both joint classes, mixed rig, mutation; hash 177f502c unchanged). A claimed T-161 (0ef9c6d). B on the A-161 cause table, C on the A-159 gate run.
 >
@@ -903,6 +904,7 @@
   - The human's own team can see the same map (part 2) and learn from it the human way.
 
 ### T-097 — Bots talk to their teammates: a shared intent board, coverage decided together, no fixed defence slots (human)
+- **Part 2 CLOSED 2:05 PM PST Dec 3 (A-159 gate not met, C e0d550e): board 0 is the design; board 1 code stays behind `Bot.IntentBoard` 0.**
 - **A-069 (6:50 PM Nov 28):** the block-cover / tip spot is a marginal-coverage **claim, not a seat**. Acceptance metric: the tip-at-contact counter (baseline 1.4 %) must go up without dig % going down.
 - **3:45 PM design addendum (independent game-AI review; binding):**
   - **Negotiation = one ordered auction per team tick (10–15 Hz):**

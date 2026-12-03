@@ -32,6 +32,6 @@ Our `Config` 0 / 1 switches (e.g. `Bot.Ape`, `Bot.QuickCommit`, `Bot.ChargedPeak
 | `Bot.QuickCharging` | stays 0 (A-160) |
 | `Bot.Ape` / `Bot.ApeMaxBlockers` | MEASURED → stays 0 (attack-value calibration is T-158) |
 | `Bot.TakeoffJumpRead` | BUILT, 0, waits for A-151b (A-161) |
-| `Bot.IntentBoard` | last slice A-159; decide or close T-097 part 2 |
+| `Bot.IntentBoard` (+ `BoardCover`, `BoardPreDiveOwner`) | KILLED, code kept (A-159 gate not met, e0d550e) |
 | `Bot.SetByTempo` | flip condition set by A-126; undecided since Dec 1 → **decide** |
 | `ServeIntent`, `IntentKeep`, `ReadShadowKeep`, `ReadMatch`, `SealLine`, `RunFullSpike` | KILLED-not-deleted candidates → audit task (T-160 item 5) |
