@@ -1880,3 +1880,65 @@
   needs a gate on **visible** quick intent before any re-measure → **Q-111** (proposal: `Bot.QuickCharging` 1, or a visible early approach).
 - **Checks:** no `src/` / `tests/` change in this commit (coord only), so `check_all` has nothing to run. CI stays as it is on a343910c.
 - **Studio:** none (no flip, so A has no live mid-scene re-run).
+
+### A-133 T-097 gate re-run on 6e8d3d97 — DONE: s1 0.62 → 0.48 (own commit); gate NOT met at either share, `Bot.IntentBoard` stays 0; cause = board 1 pre-dives 2.1× and has no block-cover claim → Q-114 (Coder C)
+- **Picked up:** lane C's next item. The A-133 gate was waiting on the ThreatRead flip (A-146, accepted 10:31 PM Dec 2). No bot-file edit,
+  no Studio. Base = `.cache/sweeps/a150base` (board 0 = the default, 60 × set × 4 on **6e8d3d97** / 829890c9 / 17ff4e0b / 1780a6d5).
+- **(a) s1 re-measure (A-113 rule; `tools/block_share` on board 1 at Config s1 0.62, `.cache/sweeps/a133b1`):** s1 = **47.7 %
+  [46.5, 49.0]** (2850 / 5975), > 0.03 from 0.62 → **`Bot.BlockStopShare` 0.48**. Two spans: n 42 (81.0 %) < 200 → `Bot.BlockStopShare2`
+  = s1 = **0.48** (A-128). Board 0 s1 is 40.7 % [39.2, 42.2] (information only). At 0.48 the board 1 run re-measures **48.6 %
+  [47.4, 49.8]**, so the value is a fixed point.
+  - **Board 0 is unchanged:** `sim_sweep --matches 8 --seed0 8500 --length set --phases 4 --same .cache/sweeps/a150base` → **SAME CHECK:
+    IDENTICAL** (32 sets; the Config hash moves, play doesn't). BlockStopShare is read only on board 1 (TeamIntent.stopShare, BotBrain's
+    board block value / readShadowKeep). **Default hash 6e8d3d97 unchanged.**
+- **(b) The gate, board 1 (`{"Bot.IntentBoard":1}`) vs board 0, `sim_sweep --matches 60 --seed0 8500 --length set --phases 4
+  --params .cache/board1.json --against .cache/sweeps/a150base --early-stop default`.** Both runs went all 60 sets, because side-out has no
+  verdict. Paired, 95 % CI clustered by seed:
+
+  | arm | hashes p0 / p1 / p2 / p3 | SO % | 1st-ball SO % | dig % | kill % | pass q | reachable misses (4 phases) | 1st-ball cross [12, 18) kill + tool |
+  |---|---|---|---|---|---|---|---|---|
+  | board 0 (6e8d3d97) | 6e8d3d97 / 829890c9 / 17ff4e0b / 1780a6d5 | 72.5 | 54.8 | 46.4 | 44.7 | 0.832 | 345 (1.4 % of attacks) | 3.0 % (n 67) |
+  | board 1, s1 0.62 | eaf9d0a9 / 2d3e65d9 / f89d0783 / 3de45eeb | −0.2 [−1.3, 0.9] | +2.8 [1.7, 3.8] | **−8.0 [−8.9, −7.1]** | +6.0 [5.1, 6.9] | +0.001 | 490 (2.2 %) | — |
+  | **board 1, s1 0.48 (of record)** | 7794ebff / 99d8e7ab / 90c95cb6 / 280dacb0 | +1.3 [−0.0, 2.6] | +3.7 [2.2, 5.2] | **−6.9 [−7.8, −6.0]** | +5.4 [4.4, 6.3] | +0.000 | **508** (2.2 %) | 6.6 % (n 91) |
+
+  - Early-stop verdict (0.48 run): kill DIFFERS (+5.0, RCI [0.2, 9.8]) and dig DIFFERS (−6.5, RCI [−11.6, −1.5]), both at look 2. Side-out
+    has no verdict (final CI [−0.4, 2.9]).
+  - **Gate (A-101 / A-104):**
+    - dig CI above 0: **fails** (−6.9).
+    - reachable misses not up: **fails** (345 → 508).
+    - 0 invariant failures and 0 rejected touches in all 8 phase runs: passes.
+    - pass quality within 0.01: passes.
+    - short cross ≤ board 0 + 10: passes (6.6 vs 3.0 %; small n).
+  - **No flip.**
+- **(c) Cause table (on FAIL; sums over 4 phases, board 0 → board 1 at 0.48, from each phase's report.txt and the tools below):**
+
+  | | board 0 | board 1 |
+  |---|---|---|
+  | pre-dives (dug off a pre-dive) | 15 827 (505, 3.2 %) | **33 387** (1090, 3.3 %) |
+  | reachable misses: wrong_press / committed_elsewhere / not_assigned / late_start | 65 / 154 / 111 / 15 | **302** / 160 / 43 / 1 (+2 blocked_path) |
+  | of wrong_press: `early` (the reports' detail lines, per phase) | 37 / 71 (52 %) | **250 / 320 (78 %)**, 74–87 % per phase |
+  | cover saves off our own block | 947 | **277** |
+  | tip cover at its spot at the hitter's contact | 525 / 17 401 | **0 / 0** (the board posts no tip / cover claim) |
+  | kill (+ tool) with 1 blocker up at contact (block_share confound) | 22.8 % (n 16 210) | **27.6 %** (n 13 606) |
+  | block plans 0 / 1 / 2+ blockers | 666 / 24 194 / 573 | 1 105 / 20 716 / 1 070 |
+  | intent_table: coverage / overlap / commits with 0 blockers | 0.135 / 0.001 / 5.7 % | 0.164 / 0.008 / 6.8 % |
+  | first-ball pin cross: dug % (n) / nearest role of killed balls | 57.4 % (462) / commit 44 % | 53.3 % (542) / **base 43 %**, predive 40 % |
+
+  - **What it says:** the deep cross is no longer the driver. On the one ball the cross depth bins are close on both arms, and the
+    first-ball pin attacks are ~10 % of all attacks. The −6.9 dig is spread over every attack, and it has two visible parts:
+    1. **Board 1 pre-dives 2.1× as often, on its read cell, before the hit.** Each pre-dive digs no better (3.3 vs 3.2 %), and the
+       early presses that miss reachable balls go up 5× (wrong_press 65 → 302, mostly `early`). The board's coverage objective rewards
+       a defender who stands on its claimed cell, and the pre-dive is how it gets there.
+    2. **Nobody covers our own block.** Board 0 sends a tip / cover defender behind the block on 3 % of attacks, and saves 947 balls off
+       our own block. Board 1 posts no such claim (tip cover 0 / 0) and saves 277. A-069's "block-cover / tip claim" is not on the board yet.
+  - Killed cross balls on board 1 have the nearest defender at `base` (43 %), i.e. unclaimed. On board 0 it is a committed one.
+- **Decision:** `Bot.IntentBoard` stays **0**. `Bot.BlockStopShare` / `BlockStopShare2` 0.48 land in their own commit (rule-bound; board 0
+  IDENTICAL). The fix the table points to needs BotBrain / TeamIntent board code → **Q-114** (proposal: a cover / tip claim on the board +
+  board pre-dives held to the take-off commit as on board 0, then the gate again).
+- **Rebase onto e0f0539d (B's A-155 `Bot.ChargedPeak` 1, new default hash 177f502c) after these runs:** the plain 60-set default sweep on the
+  rebased tree with s1 0.48 gives **177f502c** (= B's hash; 0 invariants / rejects), so the s1 change leaves the new default untouched too.
+  The gate is measured on 6e8d3d97. B's flip moved dig by −0.6 (SAME), against the gate's −6.9, so I did not re-run it on 177f502c.
+  A-156's measurement and any board fix compare against 177f502c.
+- **Checks:** `lune run tools/check_all` before the commits: **PASS all 6** (full 245 / 245, 2613 tests). After the rebase: **PASS all 6**
+  (533 s; 2636 = 2471 run + 165 cached, 247 specs). No Studio (offline sim measurement).
+- **Next (C):** A-156's measurement (`QuickCommit` 1 + `QuickCharging` 1 vs 177f502c, 60 × set × 4, `--early-stop default`).

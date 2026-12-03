@@ -791,3 +791,19 @@ No server physics, no touches, no score. That is about one more unit. I continue
 - Arm flare: 9° roll gives a hand-span change of **0.49 stud** (3.00 → 3.49), vs the clip's ~0.65 (13 % of the height). 12° would give ~0.65.
 - **Proposed:** WaistRise **0.2**, Shrug **0** (head +0.2, shoulders ≈ +0.22: "together", as the clip shows), ArmFlare **12**. They are
   all Tune values (Animation group), so the human can also try them in the Tune panel. I'm keeping the spec's numbers until you answer.
+
+
+### Q-114 — A-133: the T-097 gate fails again on 6e8d3d97 (board 1 dig −6.9 [−7.8, −6.0], reachable misses 345 → 508) at the re-measured s1 0.48. The cause is not the deep cross: board 1 pre-dives 2.1× as often and has no block-cover claim. Which fix slice next? (Coder C, Dec 3)
+- **Numbers:** STATUS-C "A-133 T-097 gate re-run". s1 0.62 → 0.48 (47.7 % [46.5, 49.0], fixed point 48.6 %), own commit, board 0 IDENTICAL.
+- **Cause table:**
+  - pre-dives 15.8k → 33.4k, with the same dig yield per dive (3.2 / 3.3 %);
+  - wrong_press reachable misses 65 → 302, mostly `early`;
+  - cover saves off our own block 947 → 277, and tip cover at its spot 525 → 0 (board 1 posts no cover / tip claim);
+  - kill with 1 blocker up 22.8 → 27.6 %.
+- **Proposal (board code in BotBrain / TeamIntent; C built the board slices, so C can build it if the Architect assigns it, or B):**
+  1. **Cover claim on the board** (A-069 / the T-097 spec's "cut / tip cover" item): after the block claims, post a tip / cover claim
+     behind our block, with the block-deflection mass as its value, in the same auction.
+  2. **Board pre-dives at the take-off commit only**, as on board 0 (no pre-dive to a read cell before the hitter's visible take-off).
+  Behind the board flag, with board 0 `--same` IDENTICAL. Then the gate again vs the default of that time.
+- Until then `Bot.IntentBoard` stays 0. If the Architect would rather close T-097 part 2 here (board 0 is the default and wins clearly
+  on the one ball), that is also fine by me.
