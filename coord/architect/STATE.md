@@ -3,7 +3,7 @@
 - **Last reviewed commit:** 01300eb (live 2:53 PM PST Dec 3; CI green, Q-117 (a) accepted as run, A-164 written)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-170
+- **Next task ID:** T-171
 - **Next review ID:** R-188
 - **Next answer ID:** A-165
 - **Next run-request ID:** X-012

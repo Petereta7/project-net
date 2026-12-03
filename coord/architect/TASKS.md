@@ -108,12 +108,13 @@
 > `docs/research/library/PLANNING_AND_ARCHITECTURE.md` and `DEBUGGING_AND_VALIDATION.md`.
 >
 > **New tasks** (all researched fixes, minus publicity / retention):
-> - **A:** ~~T-159 item 1~~ → ~~T-161 arm reach~~ → T-162 hit-stop + camera kick → **T-168 running animation (human's clip)** → **T-169 anime style for all poses** → T-163 inertialization + landing dip → T-164 wind-ups + recoil
+> - **A:** ~~T-159 item 1~~ → ~~T-161 arm reach~~ → T-162 hit-stop + camera kick → **T-168 running animation (human's clip)** → **T-169 anime style for all poses** → **T-170 flipbook smears** → T-163 inertialization + landing dip → T-164 wind-ups + recoil
 >   → T-165 part 2 → T-166 LibMP + Iris → T-167 input.
 > - **C:** ~~T-159 items 2–4~~ → ~~A-159~~ → **A-163 compile-gate fix + Lune 0.11.2** → T-160 process tooling → T-165 part 1.
 > - **B:** A-164 chain (speed-read fix → A-151b → `BlockWipeAware` → phase standard) → T-158.
 >
 > R-187 in code (A 0636dd0).
+**3:00 PM PST Dec 3 (live, human):** new **T-170** (A after T-169): hand-drawn flipbook smear sprite sheets replace the parts stand-in. Empty asset ids fall back to the stand-in. The Architect draws the sheets after art-technique research; the human uploads them.
 **2:53 PM PST Dec 3 (live check-in):** **Q-117 (a) accepted as run** (B 01300eb, CI green): timing explains only ~2.3 of the 7.2-point dig loss; the rest is place (the read is off by more than half the block span on 51–60 % of reads) and block height (an exact block peaks on the crossing, wipes go out 97 %) → **A-164**: B does the speed-read fix → A-151b direction read → wipe-aware block target (`Bot.BlockWipeAware` 0) → one phase standard. C on A-163 (14a4610). A on T-162.
 **2:52 PM PST Dec 3 (live, human "Yes"):** new **T-169** (lane A, after T-168): the anime style for every pose (held poses at ~15 Hz with an exact snap on contacts + automatic smear frames on fast limbs), behind `Anim.Style.Anime` 0; the human picks the rate from Studio captures.
 **2:46 PM PST Dec 3 (live, human):** new **T-168** (lane A, **next after T-162**): the running animation matched to the human's clip (stepped anime sprint, 0.533 s cycle, smear frames), our own keys, behind `Anim.RunCycle` / `Anim.RunSmear` 0; Studio fit goes to the batched session. Reference: `docs/research/RUN_CYCLE_CLIP.md`.
@@ -1840,6 +1841,24 @@
     - a bounded joint jump on a pose switch;
     - mutations.
   - Studio before / after captures (dive → recover, hard landing). Flip to 1 if the pose_bench cost is in budget.
+
+### T-170 — Hand-drawn smear sprite sheets: flipbook smears replace the parts / Beams stand-in (human 3:00 PM PST Dec 3)   [lane A + Architect art]
+- **Status:** OPEN — **lane A, after T-169**. The art comes from the Architect after its art-technique research (the human: "I will have you
+  hand draw them after u learn some art techniques").
+- **Why:** the clip's smears are hand-drawn 2D frames. Parts / Beams (T-168.3, T-169.2) prove the timing but can't match that look.
+- **Goal / non-goals:**
+  - **Goal:** smears drawn from sprite-sheet images (ParticleEmitter flipbook: Grid 2×2 / 4×4 / 8×8 on one image of up to 1024 px, OneShot
+    mode).
+  - **Non-goals:** timing and triggers don't change; T-168 / T-169 decide *when*, this only changes *what is drawn*. No art from the clip's creator.
+- **Parts:**
+  - **T-170.1 (A):** smear renderer that reads asset ids from `Config.Anim.Smear.Sheets` (per kind: run-leg, arm-swing, dive, spike-arm). An
+    empty id falls back to the parts / Beams smear, so nothing breaks before the upload. Pooled emitters, oriented along the limb's motion,
+    scaled to limb length. Rows: fallback when the id is empty, one emit per smear trigger, pool size bounded.
+  - **T-170.A (Architect):** draw the sheets as PNG with transparency, white streaks with soft alpha edges, 4×4 or 8×8. Source files go in
+    `docs/art/vfx/` with a README (frame order, pivot, intended kind).
+  - **T-170.H (human):** upload the PNGs to Roblox (Studio Asset Manager or the Creator Hub) and paste the ids into a HUMAN.md line, or
+    later via an Open Cloud key with asset-upload scope.
+  - **T-170.S1 Studio (batched session):** side-by-side captures, sheet vs the parts stand-in.
 
 ### T-169 — Anime style for every pose: held poses ("on twos") + automatic smear frames (human 2:52 PM PST Dec 3)   [lane A]
 - **Status:** OPEN — **lane A, after T-168** (the run is the reference look; reuse its smear code).
