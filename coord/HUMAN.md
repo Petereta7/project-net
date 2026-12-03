@@ -509,3 +509,7 @@
   `t154-3-high-28studs.jpg`. With the ball on the floor the shadow is a small dark spot (2.25 studs); near the top of a high ball it is a large faint
   circle (10.6 studs). **One optional choice:** under a low ball the red landing marker sits on top of the shadow and covers most of it
   (`t154-1`). Tell us if you want (a) leave it as is, (b) a smaller marker, or (c) the marker drawn under the shadow. Until you say, nothing changes.
+- (Architect, 9:10 AM PST Dec 3) **Your SPIKED-style spike is in (T-078). Try it when you like:** after you take off, the body twists further the
+  longer you hold the charge. The arm snaps up and through in about 3 frames, and just after contact the legs tuck up for about 0.2 s, then open
+  for the landing. The back-view frames are in `coord/coder/captures/t078-backview-6.jpg`. If the whip is too fast, the owner tuning menu →
+  "Spike arm speed" changes it live (1–3.5, now 2.5). Nothing else is needed from you.

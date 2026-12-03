@@ -70,6 +70,22 @@
 > the default's unblocked quick is hidden from CI. Run at the default, mark the candidate rows, and pin what fails. No new R otherwise.
 > ServeService spot-check is clean. **A:** T-078 (claimed 44e2fbc). **B:** R-186 + A-155 unit → A-153 step 2 → A-153(b) → OldBall pins.
 > **C:** A-150 steps 3–4 (re-claimed 10de1cc, phase standard re-running).
+> **9:10 AM PST Dec 3 (scheduled review) — CURRENT ORDER:** reviewed 10de1cc..87ca514. CI green on a343910, d46c5be and 87ca514.
+> - **T-078 ACCEPTED** (A 87ca514, the SPIKED-style spike). Q-112 → **A-157**: all three accepted; restate the SpikeFit touchdown row against the live hold.
+> - **R-186 CLOSED** (B d46c5be: ThreatRead runs at the default, candidate rows are named, an OWED_DEFAULT guard).
+> - **R-180 CLOSED** (A's fix and its Studio row were done earlier; the review was still listed OPEN).
+> - A-155 steps 1–2 read in code: `cpeak` is a log label only, and no `src` code branches on the option kind. The cause table: cpeak fires about
+>   9 times per set, 18 % touched, and a third of the no-block → block picks pull a flag-0 digger.
+> - **A-150 steps 3–4 accepted** (C a343910: `Bot.ApeMaxBlockers` 0; it doesn't pay, so `Bot.Ape` stays 0).
+> - **Q-111 → A-156:** no quick commit on reach alone. One shared visible-intent test. **B:** the A-155 step 3 quick gate must be a visible one
+>   (count QuickCharging-1 / visible approach / reach-only control).
+> - **New T-158** (lane C): calibrate the attack value (set + ape) against real kills behind `Bot.AttackCal`.
+> - BallRenderer spot-check clean. No new R.
+>
+> **Next per lane:**
+> - **A:** A-157 row restatement (small, test only) → **T-059 9:25 PM FINAL SPEC** (idle breathing; never built; T-076 has long been done).
+> - **B:** A-155 steps 3–4 (claimed; read A-156 first) → A-153(b) → OldBall pins → the recovery report.
+> - **C:** A-133 gate (running) → A-156 measurement (QuickCommit 1 + QuickCharging 1) → **T-158**.
 > **6:17 AM PST Dec 3 (live check-in):** CI green on 083939d → **A-154 ACCEPTED** (A: Ready / BlockReady hold legs at weight 1, upper body fades; planted slide offline ≤ 0.001 (was up to 0.96), Studio 4.8 studs/s forward 0.034 / diagonal 0.045 (was 1.63); 2 mutations; hash unchanged). B: glance at the leg-mask change in a quiet slot (A-154). C: A-150 steps 3–4 progress note (f562ce5).
 > **6:03 AM PST Dec 3 (live check-in):** CI green on e334217 → **R-184 item 1 ACCEPTED** (C; default hash **6e8d3d97**). C took A-150 steps 3–4 (1464cab: `Bot.ApeMaxBlockers` 0 per A-152) — fine while B is on R-184 items 2–3; measure against the current default and coordinate with B's re-base. A on A-154 (d4527e7).
 > **5:56 AM PST Dec 3 (live check-in):** **R-184 item 1 in code** (C e334217, CI running): hitter keeps the visible run / stand kind when the hidden offset grid crosses its contact window → R-109 parity 0 / 4000 at TimeScale 0.85 / 0.9 / 1 (was 22 / 40); pins dropped; new default hash **6e8d3d97**. **A-139 Studio row** (A 9f125d7): Stance shuffle holds (≤ 0.070); the Ready hold slides 0.3–1.6 studs at a slow walk → **A-154** (Q-109): legs at full lock while the shuffle is on — **lane A**.
@@ -278,8 +294,10 @@
   0.25 ± 0.02 Hz; sprint until stamina < 30 %, stop: rate ≈ 0.4–0.5 Hz settling toward 0.25 as stamina refills.
 
 ### T-078 — Spike, SPIKED-style feel: arm whip ×2.5 with no start wait, a wind-up that builds through the whole charge, tuck back on (human)
-- **Status:** OPEN — **lane A, right after T-068** (human 10:25 PM PST: "make those changes once you finish the ability"). Animation pause is lifted
-  for this task only.
+- **Status:** **ACCEPTED 9:10 AM PST Dec 3** (A 87ca514: arm 2.5 + scaled delays 0.048 / 0.065 / 0.082, the wind-up builds 65 % @ 0.13 → 100 % @ 0.5,
+  tuck on at contact + 0.07 → 0.37; Studio full / tap traces + `coord/coder/captures/t078-backview-6.jpg`; Q-112 → A-157: the tuck pose deviation and the
+  AngleSpikes narrowing accepted; the SpikeFit touchdown row is to be restated against the live flight hold). Was: OPEN — lane A, right after T-068
+  (human 10:25 PM PST: "make those changes once you finish the ability"). Animation pause is lifted for this task only.
 - **Milestone:** M6 / animation
 - **Why:** human SPIKED clip (2026-11-25 ~10:05 PM PST, 30 fps, back view, two spikes measured frame by frame, see §10.5 note):
   - the arm goes cocked → straight up in **≈ 1 frame (≤ 0.033 s)** and is down / forward 1–2 frames later; it starts **on the release frame**;
@@ -1660,6 +1678,50 @@
   validation (type / rate limit / team / malformed); target = net-line point at the caller's lateral, clamped; tracking until the touch then
   lock; part 2: bot setter sets the called tempo to the called spot within 0.5 studs, fallback rule, team-private. Studio (A): hold C, the
   wheel, each third, a bot setter delivers Quick / Medium / High to you while you move along the net.
+
+### T-158 — Attack value: calibrate the set / ape value against real outcomes, behind `Bot.AttackCal` (Architect 9:10 AM PST Dec 3; A-150 addendum's "own flag")
+- **Status:** OPEN — **lane C**, after the A-133 run in flight and A-156's QuickCharging measurement. This task names its bot-file edits:
+  C may change **only** `BotTeam.setValue`'s value line, `BotBrain.apeValue`, and the setplan audit write in BotBrain's set branch
+  (`w.setAudit` fields). The new logic goes in the new module below. B stays out of those three call sites until this is accepted.
+- **Why:** B's ApeCalib table (cbc3045, pre-T-155) shows the value is not tied to outcomes:
+  - Set attacks are charged **2.6 blockers on average, but only 23.5 % are block-touched**.
+  - The value runs backwards: sets valued < 0.2 (n 21511) kill **43.2 %**, sets valued 0.2–0.5 (n 841) kill **27.2 %**.
+  - The value is `SetValue[option] − BlockerCost (0.6) × blockers who could close in time` (BotTeam.setValue). The blocker term outweighs the
+    option bases (0.8–1.2), so the set choice is mostly "fewest blockers who could close", at a size that has nothing to do with what a
+    blocker does to the kill.
+  - Apes inherit the same term. A-152 capped apes at 0 blockers to get around it (A-150 steps 3–4, C a343910), but clean apes still kill
+    48.5 % vs the set's 51.2 % off a ≥ 0.90 pass, so the ape still can't be judged fairly.
+- **Step 1 — the table on the current default (logging only, flag-0 IDENTICAL):**
+  - setplan logs the chosen option, its `blockers` and its tempo (nil when the field doesn't apply). Skip any field that's already logged.
+  - New `tools/attack_calib <logdir>` + `tests/AttackCalib.spec`. Match each set attack to its setplan with ApeCalib's rule (reuse that
+    module; don't copy it). Bins: option (outside / opposite / middle / pipe) × blockers charged (0 / 1 / 2 / 3) × pass (good ≤
+    `Bot.PassQualityRadius` / bad) → n, kill %, block-touch %, dug %, error %, mean value. Apes come from one `Bot.Ape` 1 +
+    `Bot.ApeMaxBlockers` 3 arm (seeds 8500–8519 × 4 phases), binned by blockers × quality (< 0.5 / 0.5–0.8 / ≥ 0.8). Cells with n ≥ 50 count.
+  - Logs: `a150base` (flag 0, 60 × 4 on 6e8d3d97) if it has the fields, else a 20-seed flag-0 re-run (8500–8519 × 4).
+  - Rows: the bin edges, one set attack matched to its own plan, flag-0 sweep IDENTICAL (`--same`).
+- **Step 2 — the calibrated value (`Bot.AttackCal`, default 0, TuneList 0 / 1):**
+  - New pure `src/shared/AttackValue.luau`: `AttackValue.set(option, blockers, bad): number?` and `AttackValue.ape(quality, blockers): number`.
+    **Flag 0 returns the old formulas exactly:** `SetValue[o] − BlockerCost·n`, `+ OutOfSystemBonus` on a bad-pass outside, the middle on a bad
+    pass = nil, and `ApeValue·q − BlockerCost·n`. BotTeam.setValue and BotBrain.apeValue just call it.
+  - **Flag 1 (value = predicted kill share):** set = `Bot.KillBase[option] × Bot.BlockKeep[n + 1]`, ape = `Bot.ApeKill × quality ×
+    Bot.BlockKeep[n + 1]`, with `BlockKeep[1] = 1` and the table non-increasing. Fit by least squares weighted by n on step 1's good-pass cells
+    with n ≥ 50. Put the fitted numbers in Config.Bot, with the fit's hash and seeds in the comment, plus TuneList entries. In STATUS, report each
+    cell's residual (real − fitted kill). Flag any residual > 5 pt on n ≥ 200: that is a missing term (tempo, dig), so report it but don't add it here.
+  - **Bad pass:** the middle stays forbidden. If outside / opposite / pipe each have n ≥ 50 on bad passes, fit their own `KillBaseBad`. Otherwise
+    keep `OutOfSystemBonus × (mean KillBase / mean old SetValue)`. Say which.
+  - `Bot.ApeTouchDiscount` / `Bot.ApeMargin` keep their numbers; at flag 1 they mean kill-share points. Say what that is in STATUS; no retune here.
+- **Rows:**
+  - AttackValue spec: flag 0 equals the old formula bit for bit on the grid option × n 0–3 × good / bad; flag 1 = KillBase × BlockKeep; BlockKeep
+    non-increasing; a bad-pass middle is nil at both flags; quality 0 → ape value 0 at flag 1.
+  - **Calibration row (the point of the task):** take a built flag-1 log (seed 8500 CRN, 40 rallies, or the smallest log that gives 3 bins with
+    n ≥ 30). Bin set attacks by their value into tertiles. Real kill % must not fall from bin to bin (tolerance 3 pt). **Mutation:** the values
+    negated → the row fails.
+  - Flag-0 sweep IDENTICAL (`--same` vs the default at that time).
+- **Step 3 — phase standard:** flag 1 vs the default at that time (6e8d3d97 unless A-155 has flipped), 60 × set × 4, `--early-stop default`.
+  **Flip** only if it pays under A-150's rule (kill or side-out CI above 0, no metric CI below 0 past its margin). Report the set mix before / after
+  (% outside / opposite / middle / pipe) as well, because the human will see it. After a flip, one new-hash commit, then `Bot.Ape` 1 at cap 0 and
+  at cap 3, one arm each against the new default. Flip the ape only if it pays.
+- **Playtest:** none while the flag is 0. After a flip, A runs a 3-minute Bots6 look: sets don't all go to one hitter, and 0 errors.
 
 ### T-157 — UseFixedSimulation probe before Roblox makes it the default (Architect research, 10:12 PM PST Dec 2)
 - **Status:** OPEN — **lane A, parked on the human** (11:10 PM PST Dec 2 review of A 3ce624c: the probe and the offline audit are accepted;

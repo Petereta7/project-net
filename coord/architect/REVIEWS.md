@@ -17,23 +17,7 @@
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
-### R-186 — minor (lane **B**, with the Q-110 unit; tests only; from B's c32752b) — ThreatRead now runs every scene at `Bot.ChargedPeak` 1, a non-default flag, so CI stops showing that the **default** game leaves the quick unblocked — OPEN (8:10 AM PST Dec 3)
-- **Where:** `tests/ThreatRead.spec.luau` `run()` (`local cp = chargedPeak or 1`) + the removed `OldBall` pin list.
-- **Problem:** Config ships `Bot.ChargedPeak = 0` (Q-110 / A-155), but `run()` defaults to 1. The T-148 row "every early attack meets a block
-  in the air at its contact" includes `quick`, and the new R-184 row proves that at flag 0 nobody goes up on `quick`. So that T-148 row
-  **fails at the default** and CI now passes it only because of the override. The rows test the candidate, not the game. The same STATUS entry
-  keeps the pins for BotLimits / EngineParity, which also "pass only at ChargedPeak 1". ThreatRead should be handled the same way.
-- **Fix (exact):**
-  1. `run()` uses the live default: `chargedPeak` nil → don't override `Bot.ChargedPeak` (Tune.get / Config value).
-  2. Rows that hold only with the candidate pass `1` explicitly, and their names end in ` (Bot.ChargedPeak 1)`. Keep them; they are the
-     narrowing's target.
-  3. Each row that fails at the default (at least T-148 "every early attack…" because of `quick`) goes back on a pin with a reason. Use OldBall,
-     or a one-line `R-184 owed: default flag` skip list that fails the spec's last row if a listed name is never registered (OldBall's
-     rule). List it under "OldBall pins, still owed" in STATUS-B.
-  4. Keep the flag-0 `quick` assertion (nobody up) as the default's documented gap until the flip.
-  - No code change. Hash unchanged.
-
-### R-184 — major (lane **B**, FIRST; bot files; from C's T-155 3eaae2f) — the one-ball default (2d036c6d) breaks two bot invariants and swings the phase standard hard (side-out +11, dig −7): re-baseline the bots on the new ball — OPEN (4:52 AM PST Dec 3); **item 1 FIXED @ e334217 (C, R-109 parity 0 / 4000, hash 6e8d3d97, CI green)**; **items 2–3 in code @ c32752b (B, CI green): item 2's cause found + `Bot.ChargedPeak` behind a flag (default 0, dig −1.3 at 1 → A-155: narrow it); item 3 checked (default plays no tempo sets); ThreatRead off OldBall (but see R-186)**. Still open: the narrowed ChargedPeak (A-155), A-153(b) `predictContact` from the observed jump (also item 2), the remaining OldBall pins (list in STATUS-B c32752b), the dig / side-out recovery report vs 6e8d3d97
+### R-184 — major (lane **B**, FIRST; bot files; from C's T-155 3eaae2f) — the one-ball default (2d036c6d) breaks two bot invariants and swings the phase standard hard (side-out +11, dig −7): re-baseline the bots on the new ball — OPEN (4:52 AM PST Dec 3); **item 1 FIXED @ e334217 (C, R-109 parity 0 / 4000, hash 6e8d3d97, CI green)**; **items 2–3 in code @ c32752b (B, CI green): item 2's cause found + `Bot.ChargedPeak` behind a flag (default 0, dig −1.3 at 1 → A-155: narrow it); item 3 checked (default plays no tempo sets); ThreatRead off OldBall; R-186 CLOSED @ d46c5be**. Still open: the narrowed ChargedPeak (A-155), A-153(b) `predictContact` from the observed jump (also item 2), the remaining OldBall pins (list in STATUS-B c32752b), the dig / side-out recovery report vs 6e8d3d97
 - **What C found (real, not row bugs):**
   1. **RunAttack R-109 parity:** the defence's run / stand read ≠ the hitter's own choice in 22 / 4000 plan offsets (0 on the old ball).
      That invariant must hold on any ball.
@@ -50,28 +34,6 @@
   - Then report how much of the dig −7 / side-out +11 comes back. What remains is the honest cost of a faster ball, and it goes to the
     human as a feel call (his slider).
 - **Order for B:** R-184 → A-151 (the commit block; its timing work overlaps 2) → A-150 step 3.
-
-### R-180 — minor (lane **C** if C is back, else **B** after T-140 / T-141; HistoryStamp; from A's R-175 Studio row 2ab44e2) — a placement shorter than `RootTrustDistance` (14) still leaks `implausible` drops that count toward a fallback — OPEN (5:10 PM PST Dec 1)
-- **Evidence (A, lag 0.1):** the set-end swap next to the net (5.8 studs, (−2.8, 0.1) → (2.9, 0)) and a 6.6-stud auto position each gave
-  `pre_placement` +8 **and `implausible` +4**; every placement ≥ 10 studs gave 0. 4 counted fails of `RootReportMaxFails` 6 at 0.1 s one-way lag,
-  so at ~0.15 s a short placement falls back.
-- **Cause (`src/shared/HistoryStamp.luau`, `prePlacement`):** a report stamped after `placement.at` but sent before the client saw the move is only
-  `pre_placement` if it is **more than** `trustDistance` from the placed root. For a short move the old spot is within 14 of the placed root, so
-  `if (pos - placement.root).Magnitude <= limits.trustDistance then return false end` sends it to the normal checks: trust passes (the server
-  history has the old spot), then `plausible` from the seeded placed-root report fails (5.8 studs in ~1/60 s) → `implausible`, counted.
-- **Fix:** inside the grace, classify by **which spot the report is nearer**, not by the trust radius around the placed root. Replace that early
-  `return false` with: let `dRoot = (pos − placement.root).Magnitude`, `dOld = min over oldSpots of (pos − spot).Magnitude`; return
-  `dOld <= limits.trustDistance and dOld < dRoot`. (A placement onto the same spot has dOld = dRoot → not pre_placement → accepted as today; a
-  client that has seen the move reports at the placed root → dRoot ≈ 0 → accepted, and its first accepted report closes the grace as now.)
-  Keep the `clientTime < placement.at` early true and the grace-expiry false as they are.
-- **Rows (HistoryStamp spec):** placements of **6** and **3** studs, stale old-spot reports stamped at `at + k/60` for k = 1…24 (lag 0.1–0.4 s) →
-  all `pre_placement`, `fails` stays 0, 0 fallbacks; the first report at the placed root is accepted and clears `placement`; a report at the
-  **midpoint + 0.5 toward the placed root** is not pre_placement; a same-spot placement (0 studs) → first report accepted; a forged old-spot
-  report after the grace is still judged normally (untrusted / implausible). **Mutation:** restore the trust-radius early return → the 6-stud row
-  goes red.
-- **Studio (A, batch):** one short-placement case at lag 0.1 (the set-end swap near the net, or a `place` debug at 6 studs): `implausible` +0.
-- **Noted, not raised (A's same row):** at lag 0.1 a lagged batch landing gives ~1 single `implausible` per 6 root jumps (36 in ~4 min), never 2 in
-  a row, no fallback — same class as R-172's single `too_old` drops.
 
 ### R-077 — minor (R-075 @ 5eb4d71, Coder B) — the visible-state read is late on hurried (tap-jump) hitters, and the readers don't use the window yet
 - **Status:** OPEN — **Coder B, with T-100** (read quality is T-100's job; no churn before the T-099 part 1 baseline). Item 3 goes with

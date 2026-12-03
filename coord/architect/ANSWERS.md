@@ -3,6 +3,50 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-157 — Q-112 (T-078: the tuck pose moved to knees −135 / pelvis +5 with a `SpikeTuckHold` end key so the 0.2 s hold doesn't freeze; the tap "knees ≥ 150° at touchdown" row passes offline only, live ≈ 142°; AngleSpikes whip rows narrowed) — **all three accepted; restate the touchdown row against the live hold** (9:10 AM PST Dec 3, scheduled review)
+- **Tuck pose:** accepted. Standing rule 4 (no joint still for 2+ frames) outranks the spec's "pose unchanged". Hips 128 stay, the T-071 tuck
+  gates still pass, and live the knees open −137 → −126 through the hold. That is the compact-then-opening tuck in the human's clip.
+- **Touchdown knees:** accepted as T-076's landing prep, not a T-078 problem. But the row must test what the game draws, so restate it
+  (test only, A's next slot, no R). In `SpikeFit`'s tap row, set `@hold` = the live falling flight hold (`FlightFall` + drift, as BodyAnimator
+  samples it), not `Airborne`. Assert:
+  1. the unfold reaches knees ≥ 150° (−30 or straighter) at some frame before touchdown − 0.05 s;
+  2. at touchdown the knees are within 5° of the flight hold's own knee angle at that time;
+  3. no frame has feet below the floor.
+  Mutation: `@hold` = `Airborne` must change the touchdown reading (proves the row reads the live hold). No FlightFall / landing change here.
+- **AngleSpikes:** accepted as narrowed. The window is tied to the whip's fastest frame (−0.05 … +0.10 s), it covers only the hitting arm's and
+  the knees' pitch, at most 3 per segment, with `spike` frames ≤ ceil(0.034 × fps) (2 / 3 / 5 at 30 / 60 / 144). Everything else still fails.
+  A dwell would put the arm off the clip. Noted, no change: `FastTieFrame` is a 60 fps frame, so at 30 fps the shoulder and elbow land on the
+  same drawn frame. That can't be seen at 30 fps.
+- **Code read (87ca514):** `spikeWindupWeight` checked by hand. Its quadratic `a·t + b·t²` has `a = (2f − rT)/T`, `b = (rT − f)/T²`, with
+  r = (1 − f)/(full − T). That gives w(T) = f, w′(T) = r, and at f = 1 it is exactly QuadOut 2x − x². At the defaults: a = 9.05 /s, b = −31.2 /s², so
+  w′ > 0 on [0, T] (no dip). `fastFinishes` gives 0.048 / 0.065 / 0.082. The wrist moves past the spec's 0.056 only because the elbow's tie-break
+  frame would otherwise put the wrist before the elbow. That follows the spec's own "shoulder ≤ elbow ≤ wrist", so it is right.
+
+### A-156 — Q-111 (A-153 step 2: `Bot.QuickCommit` 1 loses on 6e8d3d97 — side-out +7.1, kill +10.1, dig −9.8, all DIFFERS at look 2 — because the reach-only threat commits on 61 % of sets; gate it on visible quick intent?) — **yes: no commit on reach alone; one shared "visible quick intent" test for QuickCommit and the A-155 cpeak gate; measure `QuickCharging` 1 first** (9:10 AM PST Dec 3, scheduled review)
+- **Read (C 8206130, coord only):** agreed. The cause tally is convincing: 4321 quick commits over 7108 set contacts with the default bots playing
+  no tempo sets (R-184 item 3), and block touches per attack 26.4 → 21.9 %. A blocker that leaves on a quick that never comes hands the real
+  attack one blocker fewer. `Bot.QuickCommit` stays **0**; A-153 step 3 (flip) is **cancelled as written**.
+- **The rule from now on:** a bot may commit to the quick only on **visible intent** (a visibly charging hitter, or later a visible early
+  approach), never on "a front-row opponent *could* reach an early contact". `quickThreat` at `Bot.QuickCharging` 0 is the reach-only test.
+- **⚠ B, A-155 step 3 (claimed 6b9c5d8):** your second gate, "the read is a quick (A-151's threat)", is that same reach-only test, so on C's
+  numbers it holds on most sets and won't narrow anything. In the step-3 pick counts on 8500–8519, count these quick gates (each AND "no
+  non-cpeak option ≥ `Bot.MinBlockValue`"):
+  1. `quickThreat` at `Bot.QuickCharging` 1 (visible charge);
+  2. the read hitter (`pa`) visibly in its approach run or charging when the blocker plans (visible state only, A-145; never its plan);
+  3. the reach-only test, as the control.
+  Per gate: picks, picks that pulled a flag-0 digger, and whether the ThreatRead `quick` scene passes. If no visible gate keeps `quick`
+  blocked, **report that and don't flip**. Then the question for the human is whether a quick with no visible sign before the set should be
+  blocked at all. The Architect puts it to him; it isn't a coder call.
+- **One definition:** whichever gate wins, put it in one pure helper (`BotBrain.quickIntent(w, team, hitter)` or similar). QuickCommit's
+  candidate filter and the cpeak gate both call it, so the two flags can't disagree on what a quick looks like. Table rows: a charging front-row
+  hitter → true; a grounded, still, front-row one → false; the setter → false; airborne → false; a back-row player → false.
+- **C, next measurement (no code, after the A-133 run in flight):** `QuickCommit` 1 + `QuickCharging` 1 vs **6e8d3d97** (or the default at
+  that time; with `ChargedPeak` at its default then), 60 × set × 4, `--early-stop default`. Report commits per set contact as in your tally
+  (expect near 0: bots don't charge before the set) and the verdict. **SAME** on all three = "no harm in the sim". The flip then also needs
+  (a) a ThreatRead variant of `quick` whose hitter charges from the set contact, block-touched at QuickCommit 1 + QuickCharging 1 (B adds the
+  scene, ThreatScenes is B's), and (b) A's live mid scene with the autopilot hitter charging from the set contact. Not SAME → report; no flip.
+- **Option 2 (visible early approach)** becomes part of A-151b (reading the visible approach) when that is queued. It is not a separate task now.
+
 ### A-155 — Q-110 (R-184 item 2: `Bot.ChargedPeak` 1 blocks the quick but costs dig −1.3 [−2.3, −0.3] vs 2d036c6d; keep 0 and narrow, or take it?) — **keep 0; cause table, then narrow; measure vs 6e8d3d97** (8:10 AM PST Dec 3, scheduled review)
 - **Code read, accepted (c32752b, CI green):** `chargedPeak` is right. The charge start `crossAt − apexTime(launchVy(c)) − c·ChargeTime` falls
   strictly as c grows, because `launchVy` and both `apexTime` branches rise with the charge. So the first fit from the top really is the highest.
@@ -96,6 +140,13 @@
   - Step 4 compares against the default **at that time**: C's T-153 lands first and moves the hash (A's equivalent build gave be2d6d5b).
     "Pays" = kill or side-out up with a CI above 0, and no phase metric with a CI below 0 (pass quality excepted if B shows the drop is the
     opponent digging our apes). Rows: setplan fields nil at flag 0 / present at 1, one calibration-bin row on a built log + mutation.
+
+- **Steps 3–4 done (C a343910, accepted 9:10 AM PST Dec 3, CI green):** `Bot.ApeMaxBlockers` 0 is in code (a pick is planned only if
+  `blockersFor` ≤ the cap; 3 = no cap; TuneList 0–3). Rows re-plan the captured worlds at cap 0 / n / none, plus a flag-1 match at caps 0 and 1;
+  the mutation `_apeNoCapForTests` leaks every blocked pick. Flag-0 IDENTICAL (6e8d3d97). Phase standard Ape 1 + cap 0 vs flag 0: kill +0.1
+  SAME, dig −0.3 SAME, side-out +1.0 with no verdict ([−0.6, 2.7] at 60). Under this answer's rule that **doesn't pay**, so `Bot.Ape` stays 0. Clean
+  apes off a ≥ 0.90 pass still kill 48.5 % vs the set's 51.2 %. The next lever is the shared attack value → **T-158** (the addendum's own flag),
+  then `Bot.Ape` again on top of it.
 
 ### A-149 — Q-104 (C finished T-153 unpushed; A took it over at 11:58 PM) — **C push T-153 now; A drops its T-153 code and keeps only the Studio captures; T-155 goes back to C** (1:29 AM PST Dec 3, live check-in)
 - A has committed no T-153 code since its claim (e6a75d0), and C's version is done and checked (rows, 6 mutations, phase standard).

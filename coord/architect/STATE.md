@@ -1,15 +1,39 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 10de1cc (scheduled 8:10 AM PST Dec 3)
+- **Last reviewed commit:** 87ca514 (scheduled 9:10 AM PST Dec 3)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-158
+- **Next task ID:** T-159
 - **Next review ID:** R-187
-- **Next answer ID:** A-156
+- **Next answer ID:** A-157
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 9:10 AM PST Dec 3 scheduled run: reviewed 10de1cc..87ca514. **A 87ca514 (T-078) landed mid-run**: it is reviewed, **T-078 ACCEPTED**, and
+  Q-112 → **A-157** (tuck deviation + AngleSpikes narrowing OK; SpikeFit touchdown row restated vs the live FlightFall hold). A next: that row → T-059 final
+  spec. Human note appended (try the new spike). Commits: C a343910 (A-150 steps 3–4), C 8206130 (A-153 step 2 + Q-111,
+  coord only), B d46c5be (R-186 + A-155 steps 1–2), plus claims / progress notes. **CI green on a343910, d46c5be and 87ca514.** The clone was detached
+  again with stale main 920b6e0; `checkout -B main origin/main` worked.
+  - **R-186 CLOSED** + archived. **R-180 CLOSED** + archived: it was still listed OPEN, but A fixed it long ago (STATUS-A "R-180 — FIXED", Studio
+    row +0 implausible). The code matches the fix exactly.
+  - d46c5be read: `cpeak` is a label only (grep: no `src` code branches on BlockOption.kind). `alt` / `unc` are logging. The guard row's OR is the
+    negation of the two default rows. a343910 read: the cap filter is right, and the mutation equals `blocked` by construction.
+  - **Q-111 → A-156:** visible intent only. **Key catch:** B's planned A-155 step 3 gate "read is a quick (A-151 threat)" = the same reach-only
+    quickThreat that fires on 61 % of sets → told B to count QuickCharging-1 / visible-approach / reach-only control gates. If no visible gate
+    keeps ThreatRead `quick` blocked → a **feel question for the human** ("should an unsignalled quick be blocked?"); ask him then.
+  - **T-158 written** (lane C after A-133 + the A-156 measurement): AttackValue module, `Bot.AttackCal`, KillBase × BlockKeep fit, a calibration
+    tertile row with a negation mutation. It's my 3:20 AM TODO.
+  - **Spot-check BallRenderer** (B / C / D / K): pending prediction exits on server answer / TouchRejected (clientTime match) / os.clock timeout
+    (real-time latency, allowed under class E); the freeze hold is evaluated from the clock each frame (FreezePredict.holdShown / awaitsEnd), not a
+    mirrored boolean; no track → hold cleared; Net.Freeze vs GameClock order handled both ways (startHold from either). No new R. **Next
+    spot-check: ActionController**, then CharacterController.
+  - Class E: no clock calls in the diff.
+  - **Live report:** cron `17 */6`; the last run was 07:07 UTC (403). The 13:17 one never ran (GitHub drops scheduled runs). Still blocked on the
+    owner's Nov 29 API-key step; the reminder is already in HUMAN.md.
+  - HUMAN.md: no new owner items. Still open: the API-key step and the T-154 marker choice (a / b / c).
+  - Archive debt: many ACCEPTED tasks still sit in TASKS.md (T-140 / T-141 / T-150 … show OPEN status lines but were done long ago). Tidy in a
+    quiet run (grep STATUS for each before archiving).
 - 8:10 AM PST Dec 3 scheduled run: reviewed f562ce5..10de1cc. Commits: B c32752b (R-184 items 2–3), A 44e2fbc (T-078 claim), C 10de1cc
   (A-150 3–4 re-claim), and my 78248e1. **CI green on c32752b.** The clone was detached at c32752b with stale main again;
   `checkout -B main origin/main` worked.

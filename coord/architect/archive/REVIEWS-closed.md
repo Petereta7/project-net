@@ -3671,3 +3671,50 @@
   A-153's re-measure, and drop the pins.
 - Lesson: run `check_all` on a fresh `git pull --rebase` right before pushing when another lane changed the ball.
 
+
+### R-186 — minor (lane **B**, with the Q-110 unit; tests only; from B's c32752b) — ThreatRead now runs every scene at `Bot.ChargedPeak` 1, a non-default flag, so CI stops showing that the **default** game leaves the quick unblocked — **CLOSED (9:10 AM PST Dec 3, scheduled review): FIXED @ d46c5be (B, CI green)**
+- **Where:** `tests/ThreatRead.spec.luau` `run()` (`local cp = chargedPeak or 1`) + the removed `OldBall` pin list.
+- **Problem:** Config ships `Bot.ChargedPeak = 0` (Q-110 / A-155), but `run()` defaults to 1. The T-148 row "every early attack meets a block
+  in the air at its contact" includes `quick`, and the new R-184 row proves that at flag 0 nobody goes up on `quick`. So that T-148 row
+  **fails at the default** and CI now passes it only because of the override. The rows test the candidate, not the game. The same STATUS entry
+  keeps the pins for BotLimits / EngineParity, which also "pass only at ChargedPeak 1". ThreatRead should be handled the same way.
+- **Fix (exact):**
+  1. `run()` uses the live default: `chargedPeak` nil → don't override `Bot.ChargedPeak` (Tune.get / Config value).
+  2. Rows that hold only with the candidate pass `1` explicitly, and their names end in ` (Bot.ChargedPeak 1)`. Keep them; they are the
+     narrowing's target.
+  3. Each row that fails at the default (at least T-148 "every early attack…" because of `quick`) goes back on a pin with a reason. Use OldBall,
+     or a one-line `R-184 owed: default flag` skip list that fails the spec's last row if a listed name is never registered (OldBall's
+     rule). List it under "OldBall pins, still owed" in STATUS-B.
+  4. Keep the flag-0 `quick` assertion (nobody up) as the default's documented gap until the flip.
+  - No code change. Hash unchanged.
+- **Closed (9:10 AM PST Dec 3):** verified in d46c5be. `run()` overrides `Bot.ChargedPeak` only when a value is passed; the two
+  default rows run `without(EARLY / REACH, OWED_DEFAULT)` and each has a ` (Bot.ChargedPeak 1)` twin over every scene; `OWED_DEFAULT` = { quick }
+  with its reason; the guard row fails if an owed scene names no row scene **or** passes both checks at the default (`upAtContact == nil or
+  readGap > half + 0.5`, the negation of the two rows' asserts — right); the flag-0 `quick` gap kept as "R-184 owed: default flag". All four
+  fix items done. CI green on d46c5be.
+
+### R-180 — minor (lane **C** if C is back, else **B** after T-140 / T-141; HistoryStamp; from A's R-175 Studio row 2ab44e2) — a placement shorter than `RootTrustDistance` (14) still leaks `implausible` drops that count toward a fallback — **CLOSED (9:10 AM PST Dec 3, scheduled review): FIXED by A (STATUS-A "R-180 — FIXED"), Studio row passed**
+- **Evidence (A, lag 0.1):** the set-end swap next to the net (5.8 studs, (−2.8, 0.1) → (2.9, 0)) and a 6.6-stud auto position each gave
+  `pre_placement` +8 **and `implausible` +4**; every placement ≥ 10 studs gave 0. 4 counted fails of `RootReportMaxFails` 6 at 0.1 s one-way lag,
+  so at ~0.15 s a short placement falls back.
+- **Cause (`src/shared/HistoryStamp.luau`, `prePlacement`):** a report stamped after `placement.at` but sent before the client saw the move is only
+  `pre_placement` if it is **more than** `trustDistance` from the placed root. For a short move the old spot is within 14 of the placed root, so
+  `if (pos - placement.root).Magnitude <= limits.trustDistance then return false end` sends it to the normal checks: trust passes (the server
+  history has the old spot), then `plausible` from the seeded placed-root report fails (5.8 studs in ~1/60 s) → `implausible`, counted.
+- **Fix:** inside the grace, classify by **which spot the report is nearer**, not by the trust radius around the placed root. Replace that early
+  `return false` with: let `dRoot = (pos − placement.root).Magnitude`, `dOld = min over oldSpots of (pos − spot).Magnitude`; return
+  `dOld <= limits.trustDistance and dOld < dRoot`. (A placement onto the same spot has dOld = dRoot → not pre_placement → accepted as today; a
+  client that has seen the move reports at the placed root → dRoot ≈ 0 → accepted, and its first accepted report closes the grace as now.)
+  Keep the `clientTime < placement.at` early true and the grace-expiry false as they are.
+- **Rows (HistoryStamp spec):** placements of **6** and **3** studs, stale old-spot reports stamped at `at + k/60` for k = 1…24 (lag 0.1–0.4 s) →
+  all `pre_placement`, `fails` stays 0, 0 fallbacks; the first report at the placed root is accepted and clears `placement`; a report at the
+  **midpoint + 0.5 toward the placed root** is not pre_placement; a same-spot placement (0 studs) → first report accepted; a forged old-spot
+  report after the grace is still judged normally (untrusted / implausible). **Mutation:** restore the trust-radius early return → the 6-stud row
+  goes red.
+- **Studio (A, batch):** one short-placement case at lag 0.1 (the set-end swap near the net, or a `place` debug at 6 studs): `implausible` +0.
+- **Noted, not raised (A's same row):** at lag 0.1 a lagged batch landing gives ~1 single `implausible` per 6 root jumps (36 in ~4 min), never 2 in
+  a row, no fallback — same class as R-172's single `too_old` drops.
+- **Closed (9:10 AM PST Dec 3, found still listed OPEN):** `HistoryStamp.prePlacement` now returns `dOld <= trustDistance and dOld < dRoot`
+  inside the grace, with the `clientTime < at` early true and the grace-expiry false kept — exactly the fix above. A's rows cover 6 / 3 / 0 studs,
+  the midpoint, the after-grace forged report and the mutation (old early return → 3 red). Studio at lag 0.1: 7 short placements, `implausible`
+  +0, fallbacks 0. On main, CI green.
