@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 91b8156 (scheduled 10:10 PM PST Dec 2; check the newest note too)
+- **Last reviewed commit:** 1d6c66e (scheduled 10:10 PM PST Dec 2; check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-155
@@ -21,6 +21,9 @@
     a second Dive press while diving → "none", Jump release during a dive → no charge (L). Respawn: server keeps its ActionState flags across
     CharacterAdded and so does the client, so they stay in step. Known nit stands (start-frame wall cut at fixed 1/60). No new R.
     **Next spot-check: BodyAnimator**, then ActionController.
+  - Landed during the run: C 3bc0aaf (A-146 flip blocked → back to B: play-exact, hash f5e72408, 7 specs red, 2 real parity breaks;
+    T-151 report body) + C 1d6c66e (T-153 claim). Order line updated. B: no commit since the 9:55 PM relaunch yet (T-147 claim from Dec 1);
+    if still silent next run, ask the human to check the B window.
   - QUESTIONS / RUN_RESULTS: nothing new. 26 OPEN task statuses (incl. parked); none added.
 - 10:09 PM Dec 2 LIVE: human clip (self-passing at varied power; growing faint shadow under a high ball) → T-153 reference + T-154 shadow (A).
 - 10:04 PM Dec 2 LIVE: human: light receive should be lower too → T-153 (C). Asked him: same for sets? Human accepting Rojo sync into test spike.
