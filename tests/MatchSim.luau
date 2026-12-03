@@ -2408,6 +2408,7 @@ local function planAdapterOf(sim: Sim): BotDriver.PlanAdapter
 					team = audit.team,
 					went = audit.went,
 					kinds = audit.kinds,
+					cpeak = audit.cpeak, -- A-155: nil unless a charged peak (Bot.ChargedPeak) went up
 					value = audit.value,
 					noTry = audit.noTry,
 					lanes = audit.lanes,

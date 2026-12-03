@@ -17,8 +17,12 @@
 --     cover, the re-time stands (mid0.3 Medium row: on the one ball its read crossing is above any box that can still
 --     get there; on the pre-T-155 ball it was re-assigned to the middle). BotBrain.glideReach = the driver's own
 --     glide arc; crossSlack signs.
---   * R-184 (Bot.ChargedPeak, default 0 per Q-110; every scene here runs at 1): the middle's Quick is blocked by a
---     charged box; flag 0 puts nobody up.
+--   * R-184 (Bot.ChargedPeak, default 0 per Q-110 / A-155): the middle's Quick is blocked by a charged box at 1;
+--     at the default nobody goes up on it.
+--   * R-186: every row runs at the live default (Config / Tune). Rows that hold only with the candidate pass 1
+--     explicitly and end in " (Bot.ChargedPeak 1)". A scene that fails a row at the default is listed in OWED_DEFAULT
+--     with its reason (left out of the default row, kept in the candidate row); a guard row fails if an owed scene
+--     starts passing at the default (lift it) or names no scene of the rows.
 
 local BotBrain = require("../src/shared/BotBrain")
 local BotDriver = require("../src/shared/BotDriver")
@@ -37,7 +41,7 @@ local function scene(name: string): (any) -> any
 	error(`no scene {name}`)
 end
 
--- R-184: every scene runs with Bot.ChargedPeak `chargedPeak` (default 1, the candidate; Config's default is 0 per Q-110)
+-- R-186: Bot.ChargedPeak is the live default unless `chargedPeak` is given (1 = the A-155 candidate)
 local function run(
 	name: string,
 	fps: number,
@@ -46,8 +50,11 @@ local function run(
 	chargedPeak: number?
 ): { [string]: any }
 	local out: { [string]: any }? = nil
-	local cp = chargedPeak or 1
-	Tune.withOverrides({ ["Bot.ThreatRead"] = threat, ["Bot.ChargedPeak"] = cp }, function()
+	local over: { [string]: any } = { ["Bot.ThreatRead"] = threat }
+	if chargedPeak ~= nil then
+		over["Bot.ChargedPeak"] = chargedPeak
+	end
+	Tune.withOverrides(over, function()
 		out = ThreatScenes.run(scene(name), fps, SEED, hooks)
 	end)
 	assert(out, `scene {name} built`)
@@ -77,15 +84,43 @@ local EARLY = {
 	"ape7",
 }
 
-return function(test)
-	-- R-184: every row runs on the one ball (T-155, 2d036c6d) at Bot.ChargedPeak 1 (run()); the OldBall pins are gone.
-	test("T-148: every early attack meets a block in the air at its contact (60 fps)", function()
-		for _, name in EARLY do
-			local r = run(name, 60, 1)
-			assert(r.contact ~= nil, `{name}: the scripted hitter spiked`)
-			assert(upAtContact(r), `{name}: a blocker in the air at the contact`)
+-- R-186: scenes that fail a default row until A-155's flip (Bot.ChargedPeak 0 leaves the middle's Quick unblocked:
+-- the late middle blocker has only uncharged options, worth < Bot.MinBlockValue). Left out of the default rows only.
+local OWED_DEFAULT: { [string]: string } = {
+	quick = "R-184 owed: default flag (Bot.ChargedPeak 0, A-155: nobody blocks the middle's Quick)",
+}
+
+local function without(list: { string }, owed: { [string]: string }): { string }
+	local out = {}
+	for _, name in list do
+		if not owed[name] then
+			table.insert(out, name)
 		end
+	end
+	return out
+end
+
+-- every early attack scene in `names` has a blocker in the air at its contact (60 fps)
+local function allUp(names: { string }, chargedPeak: number?)
+	for _, name in names do
+		local r = run(name, 60, 1, nil, chargedPeak)
+		assert(r.contact ~= nil, `{name}: the scripted hitter spiked`)
+		assert(upAtContact(r), `{name}: a blocker in the air at the contact`)
+	end
+end
+
+return function(test)
+	-- R-184: every row runs on the one ball (T-155); R-186: at the live default unless named (Bot.ChargedPeak 1).
+	test("T-148: every early attack meets a block in the air at its contact (60 fps)", function()
+		allUp(without(EARLY, OWED_DEFAULT))
 	end)
+
+	test(
+		"T-148: every early attack meets a block in the air at its contact (60 fps) (Bot.ChargedPeak 1)",
+		function()
+			allUp(EARLY, 1)
+		end
+	)
 
 	test("T-148: the same at 30 and 144 fps (a middle intercept of each tempo, an ape)", function()
 		for _, fps in { 30, 144 } do
@@ -198,13 +233,43 @@ return function(test)
 	-- the take-off is seen, above an uncharged box (top 13.6 + the ball's radius) with no time to charge, so the
 	-- block on the read finds nothing worth Bot.MinBlockValue and the re-time stands (row below).
 	local REACH = { "mid0.7Medium", "mid0.7Quick", "mid0.9Quick", "quick", "ape4", "ape6", "ape7" }
-	test("A-147: where the crossing is reachable, a box is on the read crossing at its time", function()
+	local function onCrossing(names: { string }, chargedPeak: number?)
 		local half = BotBrain.blockHalfSpan()
-		for _, name in REACH do
-			local r = run(name, 60, 1)
+		for _, name in names do
+			local r = run(name, 60, 1, nil, chargedPeak)
 			assert(r.contact ~= nil, `{name}: the scripted hitter spiked`)
 			local gap = readGap(r)
 			assert(gap <= half + 0.5, `{name}: a box on the read crossing ({gap} > {half} + 0.5)`)
+		end
+	end
+	test("A-147: where the crossing is reachable, a box is on the read crossing at its time", function()
+		onCrossing(without(REACH, OWED_DEFAULT))
+	end)
+
+	test(
+		"A-147: where the crossing is reachable, a box is on the read crossing at its time (Bot.ChargedPeak 1)",
+		function()
+			onCrossing(REACH, 1)
+		end
+	)
+
+	-- R-186 guard: an owed scene is one of the rows' scenes, and it still fails at the default (when it passes,
+	-- lift it from OWED_DEFAULT so the default rows check it again).
+	test("R-186: every OWED_DEFAULT scene is a row scene that still fails at the default", function()
+		local inRows: { [string]: boolean } = {}
+		for _, name in EARLY do
+			inRows[name] = true
+		end
+		for _, name in REACH do
+			inRows[name] = true
+		end
+		for name, why in OWED_DEFAULT do
+			assert(inRows[name], `owed scene {name} names no row scene ({why})`)
+			local r = run(name, 60, 1)
+			assert(
+				upAtContact(r) == nil or readGap(r) > BotBrain.blockHalfSpan() + 0.5,
+				`{name} passes at the default now: lift it from OWED_DEFAULT ({why})`
+			)
 		end
 	end)
 
@@ -244,18 +309,19 @@ return function(test)
 	-- R-184 item 2: the middle's own Quick (the set read's charge start is about the set contact on the faster ball):
 	-- the middle blocker charges as high as fits from its arrival (Bot.ChargedPeak) and touches the quick; with the
 	-- pre-R-184 options (plan / uncharged peak / late) no option is worth Bot.MinBlockValue and nobody blocks.
-	test(
-		"R-184: the middle's Quick is blocked by a charged box (Bot.ChargedPeak); flag 0 puts nobody up",
-		function()
-			local r = run("quick", 60, 1)
-			local b = upAtContact(r)
-			assert(b, "a blocker in the air at the contact")
-			expect.equal(r.after, `Block by {b.id}`, "block touch")
-			local o = run("quick", 60, 1, nil, 0)
-			expect.equal(#o.blockers, 0, "flag 0: no block task")
-			assert(not string.find(o.after or "", "^Block"), `flag 0: no block touch ({o.after})`)
-		end
-	)
+	test("R-184: the middle's Quick is blocked by a charged box (Bot.ChargedPeak 1)", function()
+		local r = run("quick", 60, 1, nil, 1)
+		local b = upAtContact(r)
+		assert(b, "a blocker in the air at the contact")
+		expect.equal(r.after, `Block by {b.id}`, "block touch")
+	end)
+
+	-- R-186 item 4: the default's documented gap until A-155's flip (fails on the flip: re-state it then)
+	test("R-184 owed: default flag: at the default nobody goes up on the middle's Quick", function()
+		local o = run("quick", 60, 1)
+		expect.equal(#o.blockers, 0, "default: no block task")
+		assert(not string.find(o.after or "", "^Block"), `default: no block touch ({o.after})`)
+	end)
 
 	test("A-147: glideReach is the driver's glide arc; crossSlack signs", function()
 		for _, dt in { 0.05, 0.2, 0.36, 0.5 } do

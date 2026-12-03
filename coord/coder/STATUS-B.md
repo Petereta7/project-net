@@ -2455,3 +2455,39 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   check_all on the rebased tree (on 44e2fbc): **PASS all 6 checks** (775 s; 2611 tests; fingerprint 82ed17e1819f).
 - **Studio:** none (no default change).
 - **Next (B):** Q-110 cause table → narrow ChargedPeak; A-153(b); remaining OldBall pins; A-151 re-run vs 2d036c6d.
+
+### R-186 FIXED + A-155 steps 1-2 — ThreatRead at the live default (the quick on an owed list), `cpeak` label + per-pick log, the cause table vs 6e8d3d97 (Coder B)
+- **R-186 (tests only):** `run()` no longer overrides `Bot.ChargedPeak`, so every row runs at the live default (0). Run unpinned at the
+  default, only the `quick` scene fails (T-148 "every early attack…" and A-147 "a box on the read crossing"). It goes on a one-entry
+  **`OWED_DEFAULT`** list in the spec ("R-184 owed: default flag"). The default rows skip it, and each has a twin ending in
+  ` (Bot.ChargedPeak 1)` that keeps every scene. A guard row fails if an owed scene isn't one of the rows' scenes, **or if it starts passing
+  at the default**, so the flip has to lift it. The R-184 quick row is split into the candidate row (`(Bot.ChargedPeak 1)`: Block touch)
+  and **"R-184 owed: default flag: at the default nobody goes up on the middle's Quick"** (the default's documented gap, R-186 item 4).
+  ThreatRead now has 16 rows, all passing. **OldBall pins, still owed:** unchanged from c32752b, and ThreatRead adds none (the owed list stays on the new ball).
+- **A-155 step 1:** `bestBlockOption`'s charged option is now kind **`"cpeak"`** (PartialBlock row re-stated). Logging only: a `cpeak` option
+  carries `alt` (the best other option at that spot), searchBlock adds `unc` (that bot's best non-cpeak option over every spot), and
+  `fillBlockAudit` / MatchSim's `blockplan` get `cpeak = { {id, value, unc} }`, which is nil unless one went up. PartialBlock row: `alt` = flag 0's
+  pick at the same spot, flag 0 has no `alt`. **Flag 0 IDENTICAL:** the 80 flag-0 logs below (20 seeds x 4 phases) are bit-identical to
+  C's 6e8d3d97 baseline `a150base` (event lines, header skipped). The default hash stays **6e8d3d97**.
+- **A-155 step 2, the cause table** (new `tests/CpeakTable` + spec, `tools/cpeak_table <flag0> <flag1>`). Seeds 8500-8519 x 4 phases, set
+  length, crn 0. Flag 0 `.cache/sweeps/a155off`, flag 1 `a155on` (`{"Bot.ChargedPeak": 1}`). Each flag-1 cpeak pick is paired with the same set in
+  the flag-0 log (same rally index / frame / team / read hitter). That only works up to each match's first divergence, so 126 of 739 picks are paired:
+
+  | class | n | gain | touched | team dug | team won (1) | paired | that bot dug at 0 | block touch at 0 | won at 0 | won 1 − 0 (paired) |
+  |---|---|---|---|---|---|---|---|---|---|---|
+  | no-block → block (unc < 0.1) | 471 | 0.177 | 14.2 % | 31.8 % | 20.4 % | 79 | 32.9 % | 11.4 % | 22.8 % | −6.3 pt |
+  | upgrade (unc ≥ 0.1) | 268 | 0.192 | 25.0 % | 38.1 % | 24.3 % | 47 | 12.8 % | 27.7 % | 38.3 % | −10.6 pt |
+  | all | 739 | 0.183 | 18.1 % | 34.1 % | 21.8 % | 126 | 25.4 % | 17.5 % | 28.6 % | −7.9 pt |
+
+  - **Read:** cpeak fires about 9 times per set (739 / 80), which is far more than the quick. Its boxes rarely touch (18 %) even with a planned gain of
+    0.18 of the lanes. The paired rallies are worse for the blocking team in both classes (small n, so direction only). In "no-block → block", **a third of
+    the picks pull a bot that dug that ball at flag 0** (into a box that touches 14 % of the time). That matches dig −1.3. "Upgrade" picks took a box
+    that already touched 28 % at flag 0 and won 38 %. Arm means here (20 seeds, information only, not the standard): dig 46.3 → 45.8,
+    side-out 72.4 → 71.5, first-ball side-out 54.8 → 52.5.
+  - **For step 3:** the first candidate (no-block → block only) removes the upgrade class (268), but it keeps 471 picks, and a third of those cost a
+    digger. My proposal is **both gates together**: cpeak only when the bot has no non-cpeak option ≥ MinBlockValue **and** the read is a quick
+    (A-151's threat). That aims it at the reported scene. Next unit: count the picks under each gate on these seeds, then run the phase standard on the narrowed flag
+    vs 6e8d3d97 (`--early-stop default`).
+- **Checks:** `lune run tools/check_all` → **PASS all 6 checks** (518 s; affected 101 of 246; 2616 tests; fingerprint 3f9cc3f46bd3).
+- **Studio:** none (no default change).
+- **Next (B):** A-155 steps 3-4 (narrow + phase standard) → A-153 step 2 → A-153(b) → OldBall pins.

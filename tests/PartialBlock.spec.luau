@@ -259,8 +259,11 @@ return function(test)
 			expect.truthy(early.kind == "plan" or early.kind == "peak", `early: plan or peak ({early.kind})`)
 			local midArrive = (planStart + peakAt) / 2
 			-- Bot.ChargedPeak 0 (the default; pre-R-184): between the charge start and the uncharged take-off = the uncharged peak
+			local mid0v = 0
 			Tune.withOverrides({ ["Bot.ChargedPeak"] = 0 }, function()
 				local mid0 = BotBrain.bestBlockOption(lanes, nil, spot, midArrive, bp, 0, dt, nil)
+				mid0v = (mid0 :: BotBrain.BlockOption).value
+				expect.equal((mid0 :: BotBrain.BlockOption).alt, nil, "flag 0: no cpeak log field")
 				expect.equal(
 					mid0 and mid0.kind,
 					"peak",
@@ -276,7 +279,13 @@ return function(test)
 				mid =
 					BotBrain.bestBlockOption(lanes, nil, spot, midArrive, bp, 0, dt, nil) :: BotBrain.BlockOption
 			end)
-			expect.equal(mid and mid.kind, "peak", "between the charge start and the uncharged take-off")
+			expect.equal(
+				mid and mid.kind,
+				"cpeak",
+				"between the charge start and the uncharged take-off (A-155 label)"
+			)
+			-- A-155 log: alt = the best option that is not a cpeak = flag 0's pick at the same spot
+			expect.near(mid.alt :: number, mid0v, 1e-12, "alt = flag 0's best")
 			local j, c = BotBrain.chargedPeak(bp, midArrive)
 			expect.truthy(j ~= nil and c > 0 and c < bp.charge, `a partial charge fits ({c} of {bp.charge})`)
 			expect.near(mid.charge, c, 1e-12)

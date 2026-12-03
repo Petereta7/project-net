@@ -2816,9 +2816,20 @@ export type BlockLane = { z: number, y: number, t: number, p: number }
 export type LanePath = { traj: Trajectory.Trajectory, flight: number }
 
 -- A blocker's jump option: its root spot, take-off, charge, the share of the lanes it takes away (marginal on the
--- lanes already covered) and its kind ("plan" = the read's charge and take-off, "peak" = uncharged (R-184: or the
--- highest charge that still fits, Bot.ChargedPeak), peaking at the crossing, "late" = uncharged, taking off on arrival, still rising at the crossing).
-export type BlockOption = { spot: Vector3, jumpAt: number, charge: number, value: number, kind: string }
+-- lanes already covered) and its kind ("plan" = the read's charge and take-off, "peak" = uncharged, peaking at the
+-- crossing, "cpeak" = R-184 / A-155: the highest charge that still fits from the arrival, peaking at the crossing
+-- (Bot.ChargedPeak only), "late" = uncharged, taking off on arrival, still rising at the crossing).
+-- A-155 (logging only, "cpeak" only): `alt` = the best other option's value at the same spot, `unc` = the bot's best
+-- option that is not a cpeak over every spot this round (searchBlock), both 0 when there is none.
+export type BlockOption = {
+	spot: Vector3,
+	jumpAt: number,
+	charge: number,
+	value: number,
+	kind: string,
+	alt: number?,
+	unc: number?,
+}
 
 -- The hitter's lanes on the read `pa` (the set `traj`): a straight spike at the read's speed from the read's contact
 -- at tc - spread, tc and tc + spread (inside (now, untilT)) to every Bot.ReadCell target cell, kept if it crosses the
@@ -2965,7 +2976,7 @@ end
 -- The best jump option for a bot arriving at block spot `spot` at `arriveAt` (absolute), on the plan `bp` (its charge
 -- and take-off, its crossing time), now `now` (a take-off must be after it, `dt` = one frame): "plan" if it is there by
 -- the plan's charge start, "peak" (uncharged, peaking at the crossing) if there by that take-off (R-184: or charged as
--- high as still fits from its arrival, BotBrain.chargedPeak), "late" (uncharged,
+-- high as still fits from its arrival, BotBrain.chargedPeak: "cpeak", A-155), "late" (uncharged,
 -- on arrival) if that is still before the crossing. Ties keep the earlier kind. nil = none reachable.
 function BotBrain.bestBlockOption(
 	lanes: { BlockLane },
@@ -2978,8 +2989,12 @@ function BotBrain.bestBlockOption(
 	covered: { [number]: boolean }?
 ): BlockOption?
 	local best: BlockOption? = nil
+	local other = 0 -- A-155: the best value that is not a cpeak
 	local function try(jumpAt: number, charge: number, kind: string)
 		local v = BotBrain.blockLaneValue(lanes, idx, spot.Z, jumpAt, charge, covered, false)
+		if kind ~= "cpeak" then
+			other = math.max(other, v)
+		end
 		if not best or v > best.value + 1e-9 then
 			best = { spot = spot, jumpAt = jumpAt, charge = charge, value = v, kind = kind }
 		end
@@ -3000,12 +3015,15 @@ function BotBrain.bestBlockOption(
 	if bp.charge > 0 and not (planStart > now and arriveAt <= planStart) and BotBrain.chargedPeakOn() then
 		local j, c = BotBrain.chargedPeak(bp, math.max(arriveAt, now + dt))
 		if j and c > 0 then
-			try(j, c, "peak")
+			try(j, c, "cpeak")
 		end
 	end
 	local lateAt = math.max(arriveAt, now + dt)
 	if lateAt > peakAt and lateAt < bp.crossAt then
 		try(lateAt, 0, "late")
+	end
+	if best and best.kind == "cpeak" then
+		best.alt = other
 	end
 	return best
 end
@@ -3080,6 +3098,7 @@ local function searchBlock(
 				continue
 			end
 			local mineBest: BlockOption? = nil
+			local unc = 0 -- A-155: this bot's best option that is not a cpeak, over every spot
 			for k, z in zs do
 				if #idxs[k] == 0 then
 					continue
@@ -3089,9 +3108,15 @@ local function searchBlock(
 					+ reaction
 					+ flatDist(b.pos, BotBrain.blockRoot(spot, side)) / speedOf(b)
 				local o = BotBrain.bestBlockOption(lanes, idxs[k], spot, arriveAt, bp, w.now, w.dt, covered)
+				if o then
+					unc = math.max(unc, if o.kind == "cpeak" then o.alt or 0 else o.value)
+				end
 				if o and (not mineBest or o.value > mineBest.value + 1e-9) then
 					mineBest = o
 				end
+			end
+			if mineBest and mineBest.kind == "cpeak" then
+				mineBest.unc = unc
 			end
 			leftValue[b.id] = if mineBest then mineBest.value else 0
 			if mineBest and (not best or mineBest.value > best.o.value + 1e-9) then
@@ -3605,9 +3630,14 @@ function BotBrain.fillBlockAudit(
 )
 	local kinds: { string } = {}
 	local value = 0
+	local cpeak: { { [string]: number } }? = nil -- A-155: each cpeak pick's bot, value and best uncharged value
 	for _, pk in went do
 		table.insert(kinds, pk.o.kind)
 		value += pk.o.value
+		if pk.o.kind == "cpeak" then
+			cpeak = cpeak or {}
+			table.insert(cpeak :: any, { id = pk.b.id, value = pk.o.value, unc = pk.o.unc or 0 })
+		end
 	end
 	local noTry = false
 	if #went < maxN then
@@ -3620,6 +3650,7 @@ function BotBrain.fillBlockAudit(
 	audit.team = team
 	audit.went = #went
 	audit.kinds = kinds
+	audit.cpeak = cpeak
 	audit.value = value
 	audit.noTry = noTry
 	audit.lanes = nLanes
