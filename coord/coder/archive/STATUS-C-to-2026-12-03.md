@@ -1,7 +1,7 @@
-# Coder C status reports — archive (entries 2026-11-30 → 2026-12-03 12:10 PM PST)
+# Coder C status reports — archive (entries 2026-11-30 → 2026-12-03 9:46 PM PST)
 
 > Moved verbatim from `coord/coder/STATUS-C.md` (handbook 04 standby: closed items to the archive). Every entry here is
-> accepted in code or closed (T-097 part 2 gate slices → A-159). Owed Studio / 2-client rows stay listed in REVIEWS.md's header.
+> accepted in code or closed (T-097 part 2 gate slices → A-159; then T-159, A-163, T-160 slices 1–3, T-171.0, R-190, the first archive pass, the A-171 retag duplicate, ServeIntent (b)). Owed Studio / 2-client rows stay listed in REVIEWS.md's header.
 > Grep it by ID; never read it whole.
 
 ### T-097 part 2 A-103 (b) / A-113 BlockStopShare discount — DONE (Coder C)
@@ -1600,4 +1600,270 @@
 - **Checks:** `lune run tools/check_all` **PASS all 6** before the gate (on 477f8b3f: 2640 tests, 248 specs) and again on 4d964d87 before
   this commit: **PASS all 6** (469 s; 2648 tests, 249 specs). CI: see push. **Studio:** none (offline sim measurement; board 1 is off by default).
 - **Next (C):** T-158 (attack value calibration behind `Bot.AttackCal`).
+
+### T-159 items 2–4 — DONE except the Lune bump: selene 0.33.0 in, Lune held at 0.11.1 (Luau 0.743+ frees unused locals, which blinds the T-138 compile gate) → Q-118; UnreliableMaxBytes comment; live_fetch budget note (Coder C)
+- **Baseline:** origin/main 93f4fa9d (my claim on e0d550ed); default hash 177f502c; predicted: no gameplay change.
+- **Item 2 (toolchain):** both releases exist (GitHub: selene `0.33.0`, published 2026-11-30, adds `while local` / `while const` parsing + a
+  type-indexer parse fix; Lune `v0.11.2`, 2026-11-30, Luau → 0.748). **selene 0.32.0 → 0.33.0 in `rokit.toml`.** New rule hits: none
+  (`selene src` 0 errors / 0 warnings; `selene src tests tools` shows 6 errors / 10 warnings, identical on 0.32.0, i.e. old and outside
+  check_all's `src` scope). **Lune NOT bumped:** with 0.11.2, `check_all --full` FAILED: 5 `CompileGate.spec` rows (a 205-local module compiles).
+  Cause: Luau 0.743 "locals no longer count toward the 200-local limit after their last use". The gate's probe locals are never used, so the
+  gate can't fail on the new compiler (probe: 1000 locals compile on 0.11.2, 0.11.1 stops at 200 for every kind). I won't weaken the gate,
+  so Lune stays 0.11.1 (still stricter than Studio, the gate stays valid) → **Q-118** with the gate fix + bump as one small lane-C unit.
+- **Item 3:** `Config.Net.UnreliableMaxBytes` stays 900; comment now says it is our cap, 100 under Roblox's 1,000-byte limit (since Mar
+  2025), and that an oversized message is silently dropped.
+- **Item 4:** `tools/live_fetch` header: since Jul 2026 Open Cloud DataStore calls share the live game's DataStore budget, so its `list`
+  / `get` calls count against it; keep runs few and the window small.
+- **Hash:** comment + selene version only, no code path changed → default hash 177f502c unchanged (no sweep: the Lune runtime that could
+  move floats was not changed).
+- **Checks:** with the Lune bump: `check_all --full` FAIL at test_all (CompileGate.spec 5 rows, above). Final tree (Lune 0.11.1,
+  selene 0.33.0): `lune run tools/check_all --full` **PASS: all 6 checks** (627 s; full suite; 2648 passed = the plain count, 249 specs); after the rebase onto c1fc08d9 (A's T-161, B's A-161 came in): `lune run tools/check_all` **PASS: all 6 checks** (470 s; 2661 passed = the plain count, 251 specs). Q id: B took Q-117 meanwhile, so mine is **Q-118**. **Studio:** none needed.
+- **Next (C):** T-160 process tooling (then T-165 part 1); Q-118's gate fix + Lune bump if the Architect agrees.
+
+
+### A-163 (Q-118) — DONE: compile gate keeps its probe locals live; Lune 0.11.1 → 0.11.2 (Coder C)
+- **Baseline:** origin/main 2298411d; default hash 177f502c; predicted: no gameplay change (tests / tools / rokit only).
+- **(1) `tests/CompileGate.withHeadroom`:** the N probe locals still go first (after `--!` lines); now each is read once, as
+  `__headroomKeep = __headroomN` (a global store reads the register in place, no temporary; one call with N args would add N + 1 temps
+  at the end and fail modules spuriously), right before the last column-0 `return`, or at the end of a file without one. Header comment
+  says: stricter than Studio by the locals a module never reads again (Studio 0.748 frees those), and not covering the final `return`
+  expression itself (the probes are dead there). Deviation from Q-118's wording: a global store instead of a `__headroomKeep(...)` helper
+  call (the helper would itself take a register and the call N temps).
+- **(2) spec `module(n, inner, unused?)`:** every local is read at its block's end (`M.vI = vI` / `M.wI = wI`), so they stay live.
+- **(3) guard row** `A-163: unused locals past 200 compile ...; the same ones kept live don't`: `module(205, nil, true)` compiles,
+  `module(205)` fails with "exceeded limit 200"; `module(195, nil, true)` passes the gate, `module(195)` fails as `headroom`; maxHeadroom
+  of 195 live = 5. withHeadroom row extended (keep lines before `return`, nested `return` skipped, no-return file, multi-line return).
+- **Mutations:** drop withHeadroom's keep stores → 6 of 8 rows fail and `tools/compile_gate` reports max headroom 200 for every file
+  (blind); drop `module()`'s reads → the 205-local rows fail (`T-138: over the limit`, the guard row). Both restored.
+- **(4) Lune 0.11.2** in `rokit.toml`. `tools/compile_gate` PASS on 161 files; max headroom BotService 32 / BallPhysicsController 72 /
+  ActionController 96 (the fixed gate on 0.11.1: 28 / 71 / 93: the new compiler frees locals after their last use in real modules too).
+  On 0.11.1 the guard row's first half fails (old compiler), so the guard is tied to the bump, as intended.
+- **Hash:** no src change; the Lune runtime changed, so `lune run tools/sim_sweep --matches 8 --seed0 8500 --length set --phases 4 --same
+  .cache/sweeps/a156base` (177f502c, made on 0.11.1) on 0.11.2 → **SAME CHECK: IDENTICAL** (32 sets bit-identical; configHash note
+  82ab9493 vs 8d6e760b = T-159's Config comment, play unchanged). Default hash **177f502c unchanged**.
+- **Checks (Lune 0.11.2):** `lune run tools/check_all --full` **PASS: all 6 checks** (498 s; full suite, 2662 passed = the plain count,
+  251 specs; compile_gate PASS 161 files). After the rebase onto bed72577 (A T-162, B A-162 came in, no overlap): `lune run tools/check_all`
+  **PASS: all 6 checks** (561 s, rokit change -> full suite, 2671 passed = the plain count). **Studio:** none needed.
+- **Next (C):** T-160 process tooling, then T-165 part 1.
+
+
+### T-160 slice 1 (items 3 + 4) — DONE: M1 claim hook + A3 determinism lint (Coder C)
+- **Baseline:** origin/main ffa4bcad; default hash 177f502c; predicted: no gameplay change (tests / tools only). Split: this
+  slice = items 3 + 4; items 1 (stale-hash gate), 2 (flag ledger), 5 (flag audit + Q), 6 (N3 / N4) are the next C slice(s).
+- **Item 4, A3 determinism lint** (`tests/DeterminismLint.luau` pure, `tests/DeterminismAllow.luau` the allow-file,
+  `tests/DeterminismLint.spec.luau`): scope = every non-spec .luau under `src/shared/` + `tools/match_record`'s static require
+  closure (TestImpact.closure, the same files SimCache keys on: MatchSim, MatchRecord, MatchMetrics, BotParams, Loader,
+  match_record). Everywhere in scope: `os.clock` / `tick(` / `os.time` / `os.date` / `DateTime` / `math.random` / unseeded
+  `Random.new()` / `game:<Method>` (references count; `Stamina.tick(`, `game: number` fields, comments and strings don't). Sim
+  path only: `pairs(`, `in next,`, and keyed generalized loops (`for k, v in t do` whose first name isn't `_` / `i` / `j` and
+  whose iterator isn't ipairs / gmatch; a heuristic, said in the header). `next(t) == nil` isn't iteration.
+  - **Existing hits (21 entries, each with a reason):** engine / clock: GameClock (game: 2, os.clock 1), Net (game: 2),
+    PerfProbe / MatchSim / match_record os.clock 2 each (perf timing, play never reads it). Keyed loops **audited order-free**
+    (read at T-160): JumpSetTally 2, MatchLog 2, PerfMinute 1, PerfProbe 2, StillpointMath 3, TeamIntent 2, Tune 6, BotParams 3,
+    MatchMetrics 3, MatchRecord 5, match_record 2. **Grandfathered, not read loop by loop:** BotBrain 13, BotDriver 13,
+    BotTeam 5 (lane B's files), MatchSim 4. Note for **Coder B**: an audit of those 31 (sort / array walk, or a reason) is
+    standby work; Luau's order is fixed for the same inserts on one build, so today's hash is unaffected.
+  - No `pairs(` / `math.random` / `DateTime` hit anywhere in scope today.
+  - Rows: 34-case rule table (catches + skips), scope row, check row (over cap / stale / malformed), real-tree row (0 over,
+    0 stale, 0 malformed; scope ≥ 30 sim + ≥ 30 shared-only; every scoped path under the spec's `SCAN_DIRS` literals so the
+    test cache re-runs it on any change there). **Mutations (seen, restored):** tick rule without its frontier → the
+    `Stamina.tick(` case fails and the real-tree row lists FreezePredict / MapPace / Stamina / MatchSim; INDEX_NAMES without `i`
+    → the `for i, v in list` case fails.
+- **Item 3, M1 claim check, warning only** (`tests/ClaimCheck.luau` pure, `tools/hook_claim.luau` IO, `tools/setup.luau`
+  installer, `tests/ClaimCheck.spec.luau`): `lune run tools/setup --lane A|B|C` writes a `commit-msg` hook (where
+  `git rev-parse --git-path hooks` says; leaves a hook it didn't write alone; `--uninstall`) and sets `git config pnet.lane`.
+  The hook runs `lune run tools/hook_claim "$1" || true; exit 0`. A subject starting with `T-` / `R-` / `A-###` whose staged
+  paths touch src/ or tests/ needs a line in `coord/coder/CLAIMS-<lane>.md` (working tree) whose first token has the same base
+  ID (`T-168.1` matches `T-168`); else one stderr line. Lane = `pnet.lane`, else the folder (project-net / -b / -c); unknown →
+  a hint. A-### is checked too (the Architect queues answers as units), said in the header. Rows: subject IDs (12), claim
+  lines, lane, decide (claimed / unclaimed / no code path / not a unit / unknown lane / unreadable), the real CLAIMS files
+  parse. **Mutation (seen, restored):** claimIds finds nothing → 3 rows fail. **Live:** installed in this clone (`--lane C`);
+  the hook on a staged tests/ file printed the warning for `T-161: test` and nothing for `T-160 slice 1: test`, exit 0 both;
+  `--lane Q` → exit 2. Coders A / B: run `lune run tools/setup --lane A` / `--lane B` once (optional).
+- **Hash:** no src change → default **177f502c unchanged** (no sim run needed: tests / tools only, no file in the sim closure
+  changed).
+- **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (199 s; cache + affected 21 of 254 specs; 2680 = the plain count; compile_gate PASS 162 files). First run failed one row: tests/Timing.spec's spec-text lint saw `os.clock(` in my fixture strings → split the literals (`"os.clock" .. CALL`), not an allow entry.
+- **Studio:** none needed.
+- **Next (C):** T-160 slice 2 (items 1, 2, 5, 6), then T-165 part 1.
+
+### T-160 slice 2 (items 1 + 2) — DONE: stale-hash gate + flag ledger (Coder C)
+- **Baseline:** origin/main e6fbedf8 (claim), rebased on 968a0e41 (A's T-168.1); default hash 177f502c; predicted: no gameplay
+  change (tools / tests + Config comment lines). Split: items 5 (flag audit + Q) and 6 (N3 / N4 sim report extras) = slice 3.
+- **Item 1, O2 stale-hash gate** (`tests/DefaultHash.luau` pure, `tools/DefaultHashIO.luau`, `tools/default_hash.luau`, record
+  `tools/default_hash.txt`, `tests/DefaultHash.spec.luau`): no sim in check_all. The record holds the default hash, the sha, and the
+  SimCache input key + per-file manifest of the 60 x set default sweep (`--matches 60 --seed0 8500 --length set`) that measured it.
+  check_all runs `lune run tools/default_hash --check` (a subprocess: Config needs tests/Loader's Roblox types) and prints
+  `[check_all] default hash: <recorded> -> <now>`: same key = `H -> H (sim inputs unchanged)`; else a registered finished sweep with
+  this tree's key (`--phases 4`, the phase-standard baseline, or `--phases 1`) gives `<now>` = its p0 report hash: same = a note to
+  refresh the record, different = `WARN ... !!! THE DEFAULT HASH MOVED !!!` + "re-run declared comparisons, state both (O2)"; no
+  such sweep = `WARN ... H -> ? !!! sim inputs changed ... unmeasured: <files>` + how to measure. No record / no key = a note. All
+  WARN lines are repeated next to the PASS line; never a failure. `lune run tools/default_hash [--record]` runs the default sweep as
+  `--phases 1 --metrics-only` (a cache hit = one seed re-run, ~20 s; else ~15 min) and with `--record` writes the record.
+  - **Whoever moves the default hash** (or edits a sim-closure file): `lune run tools/default_hash --record` and commit
+    `tools/default_hash.txt` with the change. Until then every check_all says the tree is unmeasured.
+  - Live: after the rebase onto A's T-168.1 (Config + TuneList), the gate printed
+    `WARN default hash: 177f502c -> ? ... unmeasured: src/shared/Config.luau, src/shared/TuneList.luau`; a throwaway Config line
+    gave the same WARN (exit 3), restored = `177f502c -> 177f502c`.
+  - Rows (5): the default sweep's options; record round-trip (+ CRLF) and 5 malformed records; filesOf / changedFiles (changed /
+    new / gone / tree); the verdict table (same / refresh / moved / unknown / > MAX_FILES / no record / no key); the committed record
+    decodes. **Mutation (seen, restored):** compare `now.keys[4]` instead of `keys[rec.phases]` → the "same" row reads unknown.
+- **Item 2, A2 flag ledger** (`tests/FlagLedger.luau` pure, `tools/flags.luau`, `tests/FlagLedger.spec.luau`; Config tags):
+  - Tag on the line above each 0 / 1 switch: `-- FLAG <lane> made:<id> decide:<id> rule:<id|none> state:<STATE>`. **`state:` is my
+    addition** to handbook 07's tag (BUILT / MEASURED / FLIPPED / KILLED / RELEASE): without it the report can't tell BUILT from
+    KILLED. Architect: please add it to 07 if you agree (docs are yours).
+  - **32 switches tagged** (comment lines only): states from 07's Dec 3 ledger where listed; older ones from their Config comments.
+    Undecided 5 > cap 4: `Anim.ArmReach` (BUILT, T-161.D), `Bot.TakeoffJumpRead` (BUILT, A-161), `Bot.Ape` (MEASURED, T-158),
+    `Bot.QuickCommit` (MEASURED, A-160), `Bot.SetByTempo` (MEASURED, A-126) → check_all WARNs on every run until one is decided.
+    KILLED not deleted 10 (incl. the 07 audit six; ServeIntent / ReadShadowKeep / RunFullSpike carry `decide:T-160.5` = my slice 3
+    audit, their deciding unit isn't on file); FLIPPED not deleted 15; RELEASE 2 (`Bot.HumanLimits`, `Anim.Run.Stepped`).
+  - **Note for Coder A:** T-168.1's `Anim.Run.Stepped` (default 1, 0 = the smooth comparison) arrived untagged and the ledger flagged
+    it at once; I tagged it `A made:T-168 decide:T-168 rule:none state:RELEASE` (the human's stepped look). Retag if it is an
+    experiment. New switches: add the tag in the same commit; `lune run tools/flags` lists any untagged one.
+  - check_all: one line `[check_all] flags: 32 tagged (BUILT 2, MEASURED 3, FLIPPED 15, KILLED 10, RELEASE 2)` + a WARN above 4
+    undecided, on a malformed tag, an untagged switch (heuristic: `TUNE switch`, `(0 / 1)`, `(board 1 only)`, `TUNE…: 1 = `,
+    `(discrete): 1 = `), or a state / default lie (BUILT / MEASURED at 1, FLIPPED at 0; KILLED at 1 allowed for board-1-only keys).
+  - Rows (7): tag parse + 10 malformed; path / value / line from the nesting (one-line tables, closed tables); the switch heuristic
+    (10 cases incl. VirtualLatency / Shape non-switches); tag-not-over-a-switch errors (5); the cap at 4 vs 5 + lies; report order;
+    the real Config (0 errors, 0 untagged, 0 lies). **Mutations (seen, restored):** no `}` pop → 3 rows fail (paths
+    Bot.HumanLimitValues.Ape…); `>=` cap → the 4-flag row warns.
+- **Hash:** Config gained comment lines only. Measured anyway (the gate needs it): 60 x set default on the tagged tree
+  **177f502c** (Windows; 0 invariant failures, 0 rejected touches) before and after the rebase onto 968a0e41 → **unchanged**,
+  recorded (key 5418ac60000d).
+- **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (814 s; cache + affected full: check_all itself changed;
+  2558 passed + 144 cached = the plain count 2702). Its gate lines on this tree: `default hash: 177f502c -> 177f502c (sim inputs
+  unchanged since 968a0e41)`, `flags: 32 tagged (BUILT 2, MEASURED 3, FLIPPED 15, KILLED 10, RELEASE 2)`, and the WARN
+  `5 undecided experiment flags > 4` (repeated next to PASS, as designed).
+- **Studio:** none needed. **CI:** `gh` isn't installed in this clone, so I can't watch CI from here; Architect please check.
+- **Next (C):** T-160 slice 3 (item 5 flag audit + Q with delete proposals; item 6 N3 / N4: phase-standard denominators + 5 % shift
+  warning, `--confirm` preset), then T-165 part 1.
+
+### T-160 slice 3 (items 5 + 6) — DONE: flag audit (Q-122) + N3 / N4 sim report extras (Coder C)
+- **Baseline:** claim 33bab31d (code base 72ab1fc3), rebased onto 5a08369b (B's R-188 tag fix da60c72, A's T-168.2); default hash
+  177f502c; predicted: no gameplay change (tests / tools / coord + one Config comment line). Q id: A took Q-121 in efa6b55, so mine is **Q-122**.
+- **Item 6, N4 denominators** (`tests/PhaseSweep.luau`): `PhaseSweep.DENOMINATORS` (rallies = side-out's n, first-ball receptions,
+  attacks = dig / kill's n, passes), `denominatorTotals`, `denominatorShifts(this, base)` over the (seed, phase) units both arms have
+  (the units the paired difference uses), `DENOM_SHIFT_WARN` 0.05 (handbook 05 N4's "~5 %"). Every phase report now prints
+  `denominators (all phases): rallies R, first-ball receptions F, attacks A, passes P`; with `--against`, a block after the paired lines:
+  `  attacks: 20 -> 22  (+10.0 %)  !!` per denominator and `WARN denominators moved: attacks +10.0 %: investigate before accepting a ratio
+  difference (N4)` when any moves > 5 % (base 0 and this > 0 warns too; 0 / 0 doesn't). Report lines only: no hash, no cache key change.
+- **Item 6, N3 `--confirm`** (`tests/SimSweep.luau` parseArgs, `tools/sim_sweep.luau` usage): `--confirm` = `--seed0 10001`
+  (`SimSweep.CONFIRM_SEED0`), and `--phases 4 --matches 60` unless given (a phase standard). Refused with `--seed0` (any order) and with
+  `--same`; local only (it sets `--phases`). Run both arms with it before a flip.
+- **Rows** (tests/PhaseSweep.spec, 2 new): N4 totals / shifts (paired only, exactly +5 % doesn't warn, +10 / −10 % warn, base 0, an
+  unpaired unit skipped both ways) + the report lines; N3 parseArgs (defaults, explicit values, with `--against` / `--early-stop`, 5
+  refusals). **Mutations (seen, restored):** `>=` for `>` in the warn → the N4 row fails; the paired-units filter dropped → the N4 row
+  fails; `o.seed0 = CONFIRM_SEED0` removed → the N3 row fails. PhaseSweep.spec 16 / 16, SimSweep.spec 29 / 29.
+- **Item 5, flag audit → Q-122** (coord/coder/QUESTIONS.md): last decision + state + flag-1 code size for the 7 flags, with file:line
+  cites checked in ANSWERS. Proposed deletes (lane B files): `RunFullSpike` (1 clause, first), `IntentKeep` (~150 lines; A-113 said delete
+  either way), `ReadShadowKeep`, `ReadMatch`, `SealLine`. One is **not** dead, and one was decided meanwhile: `ServeIntent` is tagged KILLED, but A-084 parked it for one
+  60 × set run that never ran → proposed: one phase standard on 177f502c by C, then flip or delete (after the ledger is under the
+  cap). `SetByTempo`: A-166 (Dec 4, answered while this ran) decided it KILLED (kept) with a revisit after A-164 step 4 → no proposal.
+- **A-166 retag** (Config comment line only): `Bot.SetByTempo` `-- FLAG B made:T-096 decide:A-166 rule:A-130 state:KILLED`. The other
+  `decide:T-160.5` tags (ServeIntent, ReadShadowKeep, RunFullSpike) point at Q-122 until it is answered.
+- **Hash:** Config comment line only, but the sim closure moved (B's BlockWipeAware BotBrain + this comment), so I re-measured:
+  `lune run tools/default_hash --record` on the merged tree = **177f502c unchanged** (Windows; 60 x set; key 2780a347fa06), record
+  committed (`tools/default_hash.txt`, sha 5a08369b = the parent). Its report already prints the new line: `denominators (all phases):
+  rallies 2849, first-ball receptions 2849, attacks 6274, passes 2849`.
+- **Re-pinned:** tests/FlagLedger.spec "the real Config" row: `Bot.SetByTempo` state MEASURED → KILLED (cause: A-166). It failed on the
+  first check_all after the retag, as it should.
+- **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (298 s; cache + affected full: check_all-reached files changed; 212 passed + 2503 cached = the plain count 2715). Gate lines: `default hash: 177f502c -> 177f502c (sim inputs unchanged since 5a08369b)`, `flags: 34 tagged (BUILT 4, MEASURED 2, FLIPPED 15, KILLED 11, RELEASE 2)`. Earlier runs this iteration: one stylua fail (formatted), one FlagLedger re-pin (above).
+- **Ledger note:** check_all now WARNs `6 undecided > 4`: A-166 brought it to 4, then `Anim.RunCycle` (A, T-168.2) and
+  `Bot.BlockWipeAware` (B, A-164.3) landed as BUILT. Architect: the A2 cap is over again; not a C change.
+- **Studio:** none needed. **CI:** `gh` isn't installed in this clone; Architect please check the sha.
+- **Next (C):** T-165 part 1 (or ServeIntent (b) if Q-122 is answered that way). T-160 is complete with this slice.
+
+### T-171.0 — DONE (Coder C)
+- **Baseline:** base fd1868dc (claim) on a4505e59; default hash 177f502c; predicted: hash IDENTICAL (comments only).
+- **Changed (A-169):** Config FLAG tags `Bot.Ape` → `made:T-147 decide:A-169 rule:T-158 state:KILLED` and `Bot.QuickCommit` →
+  `made:A-151 decide:A-169 rule:A-160 state:KILLED`. Values stay 0; no code touched.
+- **Rows:** `tests/FlagLedger.spec` real-Config row pins Ape / QuickCommit = KILLED and Ape decide = A-169. Seen failing first
+  (`expected KILLED, got MEASURED`), green after the retag. The spec didn't pin the counts, so nothing to re-pin.
+- **Ledger:** `BUILT 6, MEASURED 0, FLIPPED 15, KILLED 13, RELEASE 2` → undecided **6**, not A-169's expected 5: `Anim.RunSmear`
+  (T-168.3, d065e8e) landed after A-169 was written. The WARN `6 > 4` stays until A-164 step 4 / T-168.S1 / T-161.D decide.
+- **Hash:** `lune run tools/default_hash --record` = **177f502c unchanged** (Windows; 60 x set; inputs 018bfed4a1ec). This also
+  clears the `177f502c -> ?` WARN from A's Anim Config / TuneList additions (my T-165 part 1 note). `--check`: `177f502c -> 177f502c`.
+- **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (1320 s; cache + affected full; test_all 2584 + 152 cached = 2736).
+- **Owed:** none (no Studio surface). **CI:** `gh` isn't installed here; Architect please check the sha.
+- **Next (C):** T-171.1+ are lane B's (deletes); C takes ServeIntent (b) (A-168) once A-164 step 4 is accepted, or the standby list.
+
+### R-190 — FIXED (Coder C)
+- **Pick:** R-190 minor (the 7:07 PM review assigns it to C right after T-171.1). Claim 3c76d8c8. No Studio.
+- **Baseline:** claim 3c76d8c8 on 8fe88293; default hash 177f502c. Expected: sim hash IDENTICAL (bots and the sim move by `lungeOffset`; only
+  the client's lunge drive changes), the player's lunge = `Dive.Distance` at any frame rate.
+- **Changed:**
+  1. `DiveMath.lungeStepSpeed(elapsed, dt)` = `(lungeOffset(min(elapsed + dt, Duration)) − lungeOffset(elapsed)) / dt` for
+     `0 <= elapsed < Duration` and `dt > 0`, else 0. Commented as the client's per-frame drive, not the derivative. `lungeSpeed` is kept
+     (HistoryStamp's peak bound `lungeSpeed(0)` = 120 is ≥ every step speed; there's a row for that).
+  2. `CharacterController.stepDive` drives at `lungeStepSpeed(elapsed, dt)` (the clamped Heartbeat dt, as before). `tryDive` uses
+     `lungeStepSpeed(0, lastFrameDt)`, with a new module local `lastFrameDt`. `update` sets it every Heartbeat (the same clamp to [1/240, 1/20]
+     the wall cut uses), so the first frame isn't fixed at 1/60. At a 1/60 first frame and a 30 fps client, the overshoot would be ~0.1 stud.
+     The wall cut gets the same dt. The header comment is restated.
+  3. `NetWall.spec` source-scan row greps `lungeVelocity(root, DiveMath.lungeStepSpeed` (still 2 uses).
+- **Rows (`Dive.spec`, 3 new):** a frame-by-frame integrator (velocity set at elapsed = k·dt, held dt, ends at elapsed >= Duration):
+  `lungeStepSpeed` totals **21.000 ± 0.01 at 30 / 60 / 144 fps**, and **14.000 ± 0.01** at Distance 14 (`Tune.withOverrides`). Edge row:
+  the remainder frame covers only `21 − lungeOffset(e)`, dt 0 / dt < 0 / before / at / after the lunge → 0, step speed ≤ `lungeSpeed(0)` at
+  30–240 fps, and it sits between the start- and end-of-frame speeds. **Mutation row:** the same integrator driven by `lungeSpeed(e)` gives
+  **23.05 / 22.0 / 21.41** (R-190's hand model 23.0 / 22.0 / 21.4) and is asserted to miss the 21 ± 0.01 bar.
+  **Mutation (seen, restored):** `lungeStepSpeed` returning `lungeSpeed(elapsed)` → the 30 / 60 / 144 row fails (`got 23.0476` at 30 fps)
+  and the edge row fails (remainder 0.114 vs 0.017). The NetWall row fails at 0 uses if either call site goes back to `lungeSpeed`.
+- **Hash:** `lune run tools/default_hash --record` = **177f502c unchanged** (Windows; 60 x set x 4 phases; inputs 0e0c83722650, HEAD 3c76d8c8).
+  The new function is unused by the sim, so the play is identical. check_all on the next run: `177f502c -> 177f502c`.
+- **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (655 s; cache + affected 125 of 262 specs; test_all 1348 + 1394 cached =
+  2742). The first run failed stylua on the new rows' formatting, so I ran stylua and re-ran (the PASS above). WARNs: the stale-hash line (DiveMath
+  is a sim input; cleared by the record above) and the ledger's 6 > 4 (unchanged).
+  `git pull --rebase` failed on `src` (the known C-clone lock), so I re-applied the diff on origin/main 89e4af75 without a rebase (upstream: B's LaneMix tests / tool + coord). Re-ran on that tree:
+  **PASS: all 6 checks** (164 s; affected 129 of 263 specs), with no stale-hash WARN.
+  B's T-171.2 (b329540f: BotBrain / Config / its own hash record) landed before my push, so I re-applied the diff on b329540f again,
+  re-recorded `default_hash --record` = **177f502c** (inputs b14d2d9b70f3, HEAD b329540f), and re-ran check_all: **PASS: all 6 checks** (559 s; affected 129 of 263).
+- **Owed (lane A, next batched Studio session):** R-190 step 4. Use the T-129 setup (root from (−28, 3, 0) facing +X, PostSimulation samples):
+  3 dives at 60 fps and 3 at the 30 fps spin cap, lunge **21.0 ± 0.15** at both (was 21.86 at 60). Then re-run the T-129 net row at gap 3,
+  30 fps only (bounce ≤ 0.137). Class F: same input, same result at 30 / 60.
+- **CI:** `gh` isn't installed here; Architect please check the sha.
+- **Next (C):** ServeIntent (b) (A-168) once the ledger has room, else T-171.2–.5 only if B releases them, else the standby list.
+
+### STANDBY: STATUS-C archive — DONE (Coder C)
+- **Baseline:** origin/main 7ebefab1; default hash 177f502c; predicted: no code change. Lane C had nothing claimable: ServeIntent (b)
+  waits for the ledger (6 undecided > 4 until B's A-171 retag), T-171.3–.5 stay lane B, B is active (T-171.2 at 20:19).
+- **Changed:** handbook 04 standby "move closed items to the archive". The 33 entries from the T-097 A-103 (b) discount through A-159
+  (all accepted in code or closed) moved **verbatim** to `coord/coder/archive/STATUS-C-to-2026-12-03.md`; STATUS-C.md drops from
+  2333 to ~740 lines and its header points at the new archive. The Seed section stays (some of its items still have owed live rows).
+  Owed Studio / 2-client rows from those entries remain in REVIEWS.md's header list.
+- **Hash:** no src change; 177f502c.
+- **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (94 s; cache + affected 6 of 263 specs; 2738 tests). WARN: the ledger 6 > 4 (unchanged). CI: `gh` not installed here. Studio: none needed.
+- **Next (C):** ServeIntent (b) (A-168) once B's A-171 retag frees the ledger; else another standby item.
+
+### A-171 retag — DUPLICATE, dropped (Coder C)
+- C claimed it at a1782a93 per the 8:41 PM order ("if B hasn't pushed it"). B's own retag (e376a834) landed while C's check_all ran. C built
+  the same change: three tags `decide:A-171 state:KILLED`, FlagLedger pins, `default_hash --record` = 177f502c, check_all PASS (662 s,
+  2738 tests, ledger BUILT 3 / KILLED 14, no WARN). C's copy is **discarded**, so main has only B's commit. No src change from C.
+- Only difference, for the record: C's `TakeoffJumpRead` tag had `rule:Q-123` (consumer 2, digger cover, has no unit ID); B's is the
+  accepted one.
+- Claim released. **Next (C):** ServeIntent (b) (A-168), per the Architect's order in a5bd68d3.
+
+### ServeIntent (b) — MEASURED, LOSES → delete proposed in Q-125 (Coder C)
+- **Baseline:** origin/main 2b6a76b5 (claim), default hash 177f502c. Ledger undecided 3 < cap 4 after A-171, so A-168 (b) could start.
+- **Run:** `sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --params .cache/si1.json ({"Bot.ServeIntent":1}, parts 7 = full
+  intent) --against .cache/sweeps/a156base (177f502c, 60 × set × 4; T-171.1 / T-171.2 / R-190 / A-171 since are --same IDENTICAL or not in
+  the sim) --early-stop default` → `.cache/sweeps/si1`. Local, no suite running alongside it.
+- **Verdict: STOPPED at look 4 of 6 (40 sets), all three declared metrics DIFFER, all against the serving team:**
+
+  | metric (phase MEAN, 40 seeds × 4 phases) | off (177f502c) | intent | diff, 95 % CI |
+  |---|---|---|---|
+  | side-out (receiving team) | 72.7 % | 76.0 % | **+3.3 [1.7, 4.8]** (look 4 RCI [0.8, 5.7]) |
+  | first-ball side-out | 54.8 % | 61.4 % | **+6.7 [4.9, 8.4]** |
+  | dig (of attacks) | 45.8 % | 41.5 % | −4.3 [−5.7, −2.9] (DIFFERS at look 2) |
+  | kill (of attacks) | 45.0 % | 49.2 % | +4.2 [2.7, 5.8] |
+  | pass quality | 0.832 | 0.834 | +0.002 |
+  | serve ace / error | 0 / 0 % | 0 / 0 % | — |
+  | floaters / jump serves (p0) | 1447 / 1402 | 845 / 1106 | jump share 49 → 57 % |
+
+  - Phase hashes (intent arm): f4bfd287 / 1542a107 / 81027573 / 73ebcb09. 0 invariant fails, 0 rejected touches, no missing seeds.
+  - N4 WARN: attacks −7.3 % (17141 → 15885) with rallies +1.5 %. Rallies are shorter because more receptions end in a first-ball kill
+    (first-ball side-out +6.7). That is the same effect, not a second cause; side-out's denominator (rallies) moved only 1.5 %.
+  - **A-076 rule:** flip only if the receiving team's side-out drops. It rose, with the CI clear of 0. Same direction as A-078 on Nov 29
+    (54.9 → 62.6 %). The style mix now favours jump serves (57 %), and with intent on they are easier to pass into a kill.
+- **Decision per A-168: delete.** `Bot.ServeIntent` stays 0. No code change in this unit. Most call sites are in lane B's files, so who
+  deletes it and how is in **Q-125** (proposed: one B `refactor:` commit, `--same` IDENTICAL). Ledger unchanged (the flag was already tagged KILLED).
+- **Hash:** no src change; 177f502c. **Checks:** coord-only commit; no check_all needed (nothing under src / tests / tools changed). Studio: none.
+- **Next (C):** the ServeIntent delete if Q-125 gives it to C; else the next lane-C item or standby.
 
