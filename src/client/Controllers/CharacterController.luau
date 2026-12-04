@@ -556,6 +556,11 @@ end
 
 local function update(frameDt: number?)
 	local h = humanoid
+	-- R-193: a death mid-dive (reset, fall) ends the lunge + dive here; stepDive never runs again for a dead humanoid.
+	-- Runs once: diving() is false after DropAll.
+	if h and DiveMath.dropOnDeath(h.Health, diving()) then
+		CharacterController:DropAll()
+	end
 	if not h or h.Health <= 0 or GameClock.isFrozen() then
 		return -- T-067: nothing moves during a Stillpoint freeze (FreezeController anchors the root)
 	end

@@ -159,6 +159,12 @@ function DiveMath.lungeRootPlausible(
 	return DiveMath.lungeRootOffset(claimed, start, dir, elapsed) <= maxDistance
 end
 
+-- R-193: a dive running when the humanoid's Health is at or below 0 (reset, fall out of the world) must be dropped
+-- that frame, else the lunge's LinearVelocity keeps driving the dead root for the whole respawn time.
+function DiveMath.dropOnDeath(health: number, diving: boolean): boolean
+	return diving and health <= 0
+end
+
 -- Horizontal unit dive direction: the move direction, else the facing `look`, else +X.
 function DiveMath.direction(moveDir: Vector3, look: Vector3): Vector3
 	return TouchMath.flatUnit(moveDir) or TouchMath.flatUnit(look) or Vector3.xAxis

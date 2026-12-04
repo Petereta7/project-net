@@ -777,3 +777,18 @@
   b5f3593f369a`, `default hash: 177f502c -> 177f502c`. CI: `gh` isn't installed here.
 - **Owed:** none (flag 0, no Studio; T-158's Playtest is "after a flip" only).
 - **Next (C):** **R-193** (reset mid-dive leaves the lunge driving the dead root).
+
+### R-193 — FIXED (Coder C)
+- **Fix (as the review spells it):** pure `DiveMath.dropOnDeath(health, diving)` (= `diving and health <= 0`); `CharacterController`'s
+  `update` calls `CharacterController:DropAll()` when it is true, **before** the `Health <= 0` / freeze early return. DropAll ends the lunge
+  (`NetDiveVelocity.Enabled = false`, horizontal velocity zeroed) and the dive, and clears the charge / queue / float; it runs once because
+  `diving()` is false after it. Reset or a fall out of the world mid-lunge no longer leaves the LinearVelocity driving the dead root.
+- **Rows:** `tests/Dive.spec` "R-193: dropOnDeath ..." (100 / 0.01 diving → false, 0 / −5 diving → true, 0 / 100 not diving → false).
+  **Mutation** `health < 0` → the row FAILS (seen: Dive 71 / 72, restored: 72 / 72).
+- **Hash:** DiveMath is a sim input, so it was measured, not assumed: `lune run tools/default_hash --record` → **177f502c** (inputs fdda7c2651dc, HEAD fca05067; re-recorded on B's T-171.6 8e8341f1: 177f502c, inputs 1c71918f70da), unchanged as expected (bots never run CharacterController). The `--same a156base` route was not available
+  (a156base's per-seed logs have been cleaned out; only its reports are left).
+- **Checks:** `[check_all] PASS: all 6 checks (607 s; step 4 local; cache + affected 129 of 268 specs); fingerprint 7c87ca253019` (its
+  default-hash WARN `177f502c -> ?` was the unmeasured DiveMath edit); after B's T-171.6 (95df6f71, code) came in, re-applied on 8e8341f1 + re-recorded: `[check_all] PASS: all 6 checks (730 s; step 4 local; cache + affected 132 of 268 specs); fingerprint 3e1351d95d5a`, `default hash: 177f502c -> 177f502c`. CI: `gh` isn't installed here.
+- **Owed (lane A, Studio batch):** R-193's Studio row (Play Solo, dive, reset on the 3rd lunge frame: root horizontal speed ≤ 0.5 studs/s
+  within 2 frames, `NetDiveVelocity.Enabled == false`).
+- **Next (C):** **T-173 part 2** (`tools/aim_cue` + the spike event's facing field).

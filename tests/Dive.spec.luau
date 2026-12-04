@@ -152,6 +152,16 @@ return function(test)
 		)
 	end)
 
+	-- Mutation (seen, restored): dropOnDeath with `health < 0` -> the "0, diving" row fails.
+	test("R-193: dropOnDeath drops a running dive at Health <= 0 only", function()
+		expect.equal(DiveMath.dropOnDeath(100, true), false, "alive, diving")
+		expect.equal(DiveMath.dropOnDeath(0.01, true), false, "barely alive, diving")
+		expect.equal(DiveMath.dropOnDeath(0, true), true, "0, diving")
+		expect.equal(DiveMath.dropOnDeath(-5, true), true, "-5, diving")
+		expect.equal(DiveMath.dropOnDeath(0, false), false, "0, not diving")
+		expect.equal(DiveMath.dropOnDeath(100, false), false, "alive, not diving")
+	end)
+
 	test("dive box hugs the floor ahead of the root", function()
 		local root = CFrame.lookAt(Vector3.new(-20, 3, 6), Vector3.new(-20, 3, 7)) -- facing +Z
 		local box, size = TouchMath.diveBox(root, 1)
