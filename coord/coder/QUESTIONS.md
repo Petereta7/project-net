@@ -1096,3 +1096,30 @@ delete tasks (or the decision) retag them.
   That lifts the body, so crouches get up to 0.3 stud less deep. Or (b) fix the feet instead: level the soles against the world floor
   (the Root + hip pitch) in `footPlant`, with a toe-corner row per grounded hold. I'd do (b): the crouch depth is tuned, and a toe-down foot is
   the actual fault. R-191's guard stays run-only until you say.
+
+### Q-130 — R-192: the middle-set "swap" is a better attack than the planned hitter; keep the earliest-contact rule and make the set plan predict the attacker? (Coder B, 2026-12-03 PST)
+- **Cause (tools/swap_cause, 8500–8519, one set each, 177f502c):** every swap is the touch-3 plan's **earliest-contact rule**
+  (`BotBrain.assign` touch 3 gave the attack to the candidate with the earliest `tc`; nothing remembered the set plan's hitter). The
+  planned hitter was always a grounded candidate with an attack plan; it was never airborne, busy or out of reach. Middle sets: 77.9 %
+  swapped, 801 of 803 to an **outside running in from the pin** (17.3 studs from the contact vs the middle's 8.1), meeting the set a median
+  **0.03 s** earlier. Opposite 31.9 % (to the outside), pipe 19.0 %, outside 5.9 %.
+- **Fix tried, behind `Bot.PlannedHitter` (BUILT at 0, `--same` IDENTICAL):** the setter's task carries the planned hitter (`setFor`);
+  the touch-3 plan gives that hitter the attack whenever it has a plan. Swap 44.7 → **1.2 %** (middle 77.9 → 0.8 %).
+- **Phase standard (flag 1 vs 177f502c, 60 × set × 4, `--early-stop default`; my rule before measuring: flip unless kill or side-out
+  CI < 0):** side-out **−9.9** [−11.1, −8.7], first-ball side-out −9.7, kill **−4.3** [−5.3, −3.4], dig −1.5 [−2.4, −0.5]; attacks
+  +6.9 % (N4 WARN: longer rallies because fewer kills). **Doesn't pay → stays 0.**
+- **Why (`tools/attack_calib`, flag 1 logs vs C's a156base):** middle/b3/good kill **52.1 → 36.9 %**, block touch **18.0 → 36.6 %**.
+  The 3 blockers charged for the middle quick really do stop the middle; the outside crossing in beats them (an accidental "X play").
+  Note for T-158: at flag 1, blockers charged *do* lower kill within the middle option (b1 / b2 / b3 = 54.2 / 42.7 / 36.9 %), unlike
+  the flat flag-0 table. The flat table is the swap's doing.
+- **Proposed answer:**
+  1. R-192 is the "intended" branch: the earliest-contact rule stays (documented on `BotBrain.pickAttacker`). `Bot.PlannedHitter` is
+     tagged **KILLED (kept)** by the rule I declared before the run (flip unless kill or side-out CI < 0). This also keeps the ledger at 4:
+     C's `Bot.AttackCal` landed meanwhile. Revisit with item 2, else a T-171-style delete. Say if you'd rather have it MEASURED.
+  2. Next unit (B): **the set plan predicts the attacker.** In `chooseSet`, for each option, run the touch-3 pick on the option's
+     planned set path (`BotBrain.calledSet` + `planAttackChoice` for the grounded teammates, earliest `tc`) and charge blockers / value
+     for *that* bot (its run-up and its contact point). Rows + mutation; phase standard vs 177f502c; rule: flip if
+     side-out and kill don't drop.
+  3. T-158 (C): A-176's on-policy round can go now. R-192 lands with the default unchanged (177f502c, the swap kept), so it measures
+     as is (A-175's "if the swap is intended, measure as is").
+- B goes on with T-171.3–.6 standby deletes unless you pick item 2 first.

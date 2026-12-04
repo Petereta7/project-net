@@ -770,6 +770,16 @@ local Config = {
 		-- vs 177f502c: side-out -2.4, kill +4.8, dig -2.5 (CIs exclude 0): doesn't pay, the block-read line is parked.
 		-- FLAG B made:A-164 decide:A-171 rule:A-171 state:KILLED
 		BlockWipeAware = 0, -- A-164 step 3 TUNE (0 / 1): A-164 step 4 vs 177f502c: neutral alone (kill +0.7), with DirectionRead dig -4.9, kill +6.6
+		-- R-192: the touch-3 plan on our own set gives the attack to the set plan's hitter when it has an attack plan on
+		-- the set (BotBrain.pickAttacker; the setter's task carries it as setFor), else the earliest contact. 0 = always the
+		-- earliest contact: at 177f502c another bot than the planned hitter took 46.7 % of set attacks, 78 % of middle
+		-- sets (an outside running in from the pin met the quick ~0.03 s first, tools/swap_cause).
+		-- R-192 phase standard (flag 1 vs 177f502c, 60 x set x 4): swap 44.7 -> 1.2 %, but side-out -9.9, first-ball -9.7,
+		-- kill -4.3, dig -1.5 (CIs exclude 0): the planned middle meets the 3 blockers charged for it (middle/b3/good kill
+		-- 52.1 -> 36.9 %, block touch 18.0 -> 36.6 %); the outside running in beats them. Doesn't pay: stays 0. KILLED (kept)
+		-- by R-192's rule; revisit with Q-130 item 2 (a set plan that predicts the attacker).
+		-- FLAG B made:R-192 decide:R-192 rule:R-192 state:KILLED
+		PlannedHitter = 0, -- R-192 TUNE (0 / 1)
 		-- A-165 (Q-120): the block read's spike direction from visible state (BotBrain.directionCells): a hitter facing off
 		-- its net normal by more than DirectionFacingDeg (a human with shift lock faces its aim) is read along its facing;
 		-- else the read's window aims at the DirectionTop most open cells as the defence sees them (BotBrain.topTargets on

@@ -3075,3 +3075,60 @@ commit speed - real, median    | +7.7 → −9.8 | +21.0 → −0.0
 - **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (535 s, then 157 s after `default_hash --record` (fingerprint 7f5f58327326); cache + affected full: 2590 passed + 152 cached of 2742;
   fingerprint 3221f4b769e4). Its O2 WARN (hash unmeasured) is answered by the `--same` IDENTICAL and the `default_hash --record` above.
 - **Next (B), per A-171's stopping rule:** bot hitters turning toward their aim (A-165 option 2), then T-158. T-171.3–.5 stay standby.
+
+### R-192 — FIXED as "intended" (Q-130): the swap is the touch-3 plan's earliest-contact rule and it pays; `Bot.PlannedHitter` built + measured (side-out −9.9) → stays 0; hash 177f502c (Coder B)
+- **Cause table (R-192 item 1), new `tests/SwapCause` + `tools/swap_cause`:** in process, read-only hooks on `BotBrain.assign` (the
+  touch-3 plan on our own Set) and `BotBrain.planAttackChoice` (every candidate's attack plan): the set plan's hitter vs the bot the plan
+  gave the attack task vs who spiked; the planned hitter's state (candidate / air / busy), `tc` gap and distances. 8500–8519, one set each:
+
+  | option | n | swap % | later (planned had a plan, another met the set first) | air / busy / no reach | after (re-plan) |
+  |---|---|---|---|---|---|
+  | outside | 495 | 5.9 | 4.4 | 0 / 0 / 0 | 1.4 |
+  | opposite | 163 | 31.9 | 28.8 | 0 / 0 / 0 | 3.1 |
+  | middle | 1039 | **77.9** | **77.3** | 0 / 0 / 0 | 0.6 |
+  | pipe | 253 | 19.0 | 18.2 | 0 / 0 / 0 | 0.8 |
+  | all (incl. 150 no-option) | 2100 | 44.7 | 43.7 | 0 | 1.0 |
+
+  Middle "later" swaps: 801 of 803 taken by an **outside** running in, median `tc` 0.03 s earlier, 17.3 studs from the contact (the
+  middle: 8.1). The re-assign path is `assignTasks` touch 3: the earliest contact among the candidates wins, and nothing carried the set
+  plan's hitter. The planned hitter was never airborne, busy or out of reach.
+- **Fix tried (item 2), behind new `Bot.PlannedHitter` 0** (FLAG tag, TuneList row): the bot setter's task carries `setFor` (the set
+  plan's hitter, flag 1 only); at touch 3 `BotBrain.setForOf(w.prev, mine)` reads it, and `BotBrain.pickAttacker` gives the attack to
+  that hitter whenever it has a plan, else the earliest contact. Flag 0 = the old loop, same order and ties.
+  - Swap with flag 1 (item 3): 44.7 → **1.2 %** (middle 77.9 → 0.8 %; no "later" swaps left; the rest are re-plans after the pick).
+- **Phase standard** (`sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --params {"Bot.PlannedHitter":1} --against
+  .cache/sweeps/a155ps --early-stop default --out .cache/sweeps/r192ph`). **Rule declared before the run: flip unless kill or side-out CI
+  is below 0.**
+
+  | metric | 177f502c → flag 1 | diff | 95 % CI (60 seeds) | early stop |
+  |---|---|---|---|---|
+  | side-out | 72.3 → 62.5 | **−9.9** | [−11.1, −8.7] | DIFFERS at look 2 |
+  | first-ball side-out | 54.7 → 45.0 | −9.7 | [−11.0, −8.4] | (info) |
+  | kill | 44.9 → 40.6 | **−4.3** | [−5.3, −3.4] | DIFFERS at look 2 |
+  | dig | 45.9 → 44.4 | −1.5 | [−2.4, −0.5] | DIFFERS at look 6 |
+
+  N4: attacks +6.9 % (WARN): rallies get longer because there are fewer kills. **Doesn't pay → stays 0**, tagged `state:KILLED`
+  (decide / rule R-192, kept; revisit with Q-130 item 2).
+- **Why (`tools/attack_calib .cache/sweeps/r192ph` vs C's a156base table):** middle/b3/good kill **52.1 → 36.9 %**, block touch **18.0 →
+  36.6 %** (n 11 224 → 10 987). When the planned middle hits, the 3 blockers charged for it do stop it. The outside crossing in beats
+  them. So the swap is a better-placed hitter taking over, which is R-192's "intended" branch. Documented on `BotBrain.pickAttacker` and
+  the Config line. With the planned hitter hitting, kill *does* fall with blockers charged within the middle option (54.2 / 42.7 / 36.9 %
+  for b1 / b2 / b3): T-158's flat `BlockKeep` is the swap's doing. **Q-130** proposes the follow-up: the set plan predicts the touch-3
+  attacker and values / charges blockers for it.
+- **Rows:** `tests/PlannedHitter.spec` (4 rows):
+  - `pickAttacker`: planned wins at a later `tc`, else the earliest, ties go to the first; mutation `_pickEarliestForTests`.
+  - `setForOf`: setter's task only, teammates only, flag 0 gives nil.
+  - In play (seed 8500, 24 rallies): flag 1 same 51 of 51, 0 not-chosen; flag 0 later 18; the mutation at flag 1 brings back later 18.
+  - SwapCause's hooks only read: its log equals the plain recording, line for line.
+- **Flag 0:** `sim_sweep --matches 8 --seed0 8500 --length set --phases 4 --same .cache/sweeps/a164s3base` → **SAME CHECK: IDENTICAL**
+  (32 sets). Default hash **177f502c** unchanged.
+- **Ledger:** after the rebase onto fc199aa, C's `Bot.AttackCal` (BUILT) plus this flag made 5 undecided. With this flag KILLED by its
+  pre-declared rule, it's 4 (cap 4). Q-130 item 1 asks the Architect to confirm or overrule.
+- **Studio:** none (default unchanged).
+- **Checks:** on 00567d1 + this change: `default_hash --record` → **177f502c** (inputs 36d966d0a06d); `check_all` → PASS: all 6 checks
+  (695 s, fingerprint 567402918670). **After the rebase onto fc199aa** (A's T-172 / T-169.1 / R-191 and C's T-158 step 2 came in), re-run:
+  `default_hash --record` → **177f502c** (inputs 01b5097ff74b); `check_all` → **PASS: all 6 checks** (572 s; 2635 passed + 144
+  cached = 2779; fingerprint 514ac125dada); flags 36 tagged (BUILT 4, KILLED 15). Rebased twice more (C's SeamAudit spec; C's d94368a tools selene pass, which
+  also rewrote `tools/default_hash.txt`): `default_hash --record` → **177f502c** (inputs 582728cdfbe1); `check_all` → **PASS: all 6
+  checks** (137 s; 217 passed + 2563 cached = 2780; fingerprint 3b0088501938); `tools/swap_cause` is selene-clean.
+- **Next (B):** Q-130 item 2 (the set plan predicts the attacker) if the Architect takes it; else the T-171.3–.6 standby deletes.

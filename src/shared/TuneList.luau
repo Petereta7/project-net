@@ -436,6 +436,14 @@ add(
 add("Bots", "Bot.BlockWipeAware", 1, 0, 1, "Bot block: keep the ball below the box's wipe band (1 = on)") -- A-164 step 3
 add(
 	"Bots",
+	"Bot.PlannedHitter",
+	1,
+	0,
+	1,
+	"Bot attack: the set plan's hitter takes the set when it can reach (1 = on)"
+) -- R-192
+add(
+	"Bots",
 	"Bot.DirectionRead",
 	1,
 	0,

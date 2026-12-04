@@ -307,6 +307,9 @@ export type Task = {
 	jumpSet: boolean?,
 	-- T-147: an attack on our own pass (touch 2, BotBrain.apeChoice). nil = not an ape.
 	ape: boolean?,
+	-- R-192 (Bot.PlannedHitter): a bot set task's planned hitter (the set plan's choice at the pass). The touch-3 plan
+	-- on that set reads it from the setter's task (w.prev). nil = none / flag 0.
+	setFor: number?,
 }
 
 -- A-054: a hitter's committed aim: the target cell (nil = no open cell -> spikeAim's `aim`), the yaw error drawn with
@@ -3113,6 +3116,50 @@ function BotBrain.chargedPeak(bp: BlockPlan, from: number): (number?, number)
 end
 
 -- A-164 step 3 (Q-119): Bot.BlockWipeAware is on.
+-- R-192: whether the touch-3 plan on our own set gives the attack to the set plan's hitter (Bot.PlannedHitter).
+function BotBrain.plannedHitterOn(): boolean
+	return Tune.get("Bot.PlannedHitter") >= 0.5
+end
+
+-- R-192: the set plan's hitter for the touch-3 plan: the `setFor` of a teammate's task before this plan (the setter's
+-- set task, BotBrain.assign touch 2). nil = none (flag 0, a human setter, a fall-back set with no hitter).
+function BotBrain.setForOf(prev: { [number]: Task }?, mine: { BotView }): number?
+	if prev == nil or not BotBrain.plannedHitterOn() then
+		return nil
+	end
+	for _, b in mine do
+		local t = prev[b.id]
+		if t and t.kind == "set" and t.setFor then
+			return t.setFor
+		end
+	end
+	return nil
+end
+
+export type AttackOption = { bot: BotView, plan: AttackPlan }
+
+-- R-192: the touch-3 attacker among the candidates' attack plans on our set: the earliest contact (the first of equal
+-- ones), or (Bot.PlannedHitter 1) the set plan's hitter `planned` whenever it has a plan.
+-- The earliest-contact rule is the intended one (R-192, Q-130): on 78 % of middle sets an outside running in from the
+-- pin meets the quick ~0.03 s before the middle it was set for, and that swap is worth side-out +9.9 / kill +4.3 over
+-- forcing the planned middle (the blockers charged for the middle stop it: block touch 18.0 -> 36.6 % on middle/b3).
+-- So the set plan's "hitter" is often not the attacker; a set choice that values the hitter must predict this pick.
+function BotBrain.pickAttacker(options: { AttackOption }, planned: number?): AttackOption?
+	local best: AttackOption? = nil
+	for _, o in options do
+		if planned ~= nil and o.bot.id == planned and not BotBrain._pickEarliestForTests then
+			return o
+		end
+		if best == nil or o.plan.tc < (best :: AttackOption).plan.tc then
+			best = o
+		end
+	end
+	return best
+end
+
+-- Mutation hook (tests only): pickAttacker ignores the planned hitter (the pre-R-192 earliest-contact rule).
+BotBrain._pickEarliestForTests = false
+
 function BotBrain.blockWipeAwareOn(): boolean
 	return Tune.get("Bot.BlockWipeAware") >= 0.5
 end
@@ -5026,11 +5073,17 @@ local function assignTasks(w: World, team: string, stillpointReady: (number) -> 
 		local bestBot: BotView? = nil
 		local random = Tune.get("Bot.AttackGridRandom") >= 0.5
 		local offset = gridOffset() -- A-088 item 2: one draw per plan
+		local planned = BotBrain.setForOf(w.prev, mine) -- R-192: the set plan's hitter (nil = flag 0 / none)
+		local options: { AttackOption } = {}
 		for _, b in candidates do
 			local a = BotBrain.planAttackChoice(b, traj, w.now, untilT, facing, offset)
-			if a and (bestAttack == nil or a.tc < (bestAttack :: AttackPlan).tc) then
-				bestAttack, bestBot = a, b
+			if a then
+				table.insert(options, { bot = b, plan = a })
 			end
+		end
+		local pick = BotBrain.pickAttacker(options, planned)
+		if pick then
+			bestAttack, bestBot = pick.plan, pick.bot
 		end
 		if bestAttack and bestBot then
 			local a = bestAttack :: AttackPlan
@@ -5261,6 +5314,9 @@ local function assignTasks(w: World, team: string, stillpointReady: (number) -> 
 					BotBrain.jumpSetTask(own, jumpSet)
 				end
 				own.call = callInfo
+				if BotBrain.plannedHitterOn() and hitter ~= setter.id then
+					own.setFor = hitter -- R-192: the touch-3 plan on this set gives the attack to this hitter
+				end
 				tasks[setter.id] = own
 				local tSet = if jumpSet then jumpSet.t else tS -- T-137: the set's own contact
 				local slack = tS - 0.1 - w.now - arrival(w, setter, pS)
