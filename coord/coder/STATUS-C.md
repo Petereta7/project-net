@@ -682,3 +682,21 @@
 - **Owed:** none. **Proposal (not done, a check_all scope change):** add `tools` to check_all's selene step so this stays clean;
   say so if wanted.
 - **Next (C):** STANDBY until B's R-192 lands, then the A-176 on-policy round.
+
+### STANDBY: determinism-lint engine clocks — DONE (Coder C)
+- **Baseline:** origin/main 2b10aee3 (my claim on d94368ad); default hash 177f502c; predicted: no behaviour change (tests only).
+  Lane C still has nothing claimable (T-158 step 2b waits for B's R-192 per A-176; T-171.3–.6 stay lane B). Handbook 04 standby:
+  "add a determinism-lint hit". Rule A3's wall-clock list missed Roblox's own clocks and the engine's second door.
+- **Changed (tests only):** `tests/DeterminismLint.luau` gets 5 rules (all scope, not sim-only): `time(` and `elapsedTime(` (Roblox
+  globals; `os.time` / `GameClock.time(` / `x:time(` don't count), `workspace.` / `workspace:` (the engine through its global: the
+  `game:` rule's blind spot; a `workspace: Workspace` type field and `self.workspace` don't count), `GetServerTimeNow`,
+  `DistributedGameTime`. 12 case rows in `tests/DeterminismLint.spec.luau`. The real tree has **one** hit: GameClock's `realNow`
+  (`Workspace:GetServerTimeNow()`) → one allow entry with its reason in `tests/DeterminismAllow.luau`. No other file in scope
+  (src/shared + the sim closure) reads any of them.
+- **Mutations (seen, reverted, noted in the spec):** time rule without its frontier → the `os.time()` row fails (got 1); workspace
+  rule without `[.:]%a` → the type-field row fails (got 1).
+- **Hash:** 177f502c unchanged (nothing here is in tools/match_record's closure).
+- **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (205 s; cache + affected 20 of 268 specs; test_all 2776); fingerprint
+  8225a82cafd2. CI: `gh` isn't installed here.
+- **Owed:** none. Studio: none needed.
+- **Next (C):** STANDBY until B's R-192 lands, then the A-176 on-policy round.

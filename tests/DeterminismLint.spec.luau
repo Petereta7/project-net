@@ -33,6 +33,21 @@ local CASES: { { any } } = {
 	{ 'local S = game:GetService("RunService")', false, "game:", 1 },
 	{ "type G = { game: number }", false, "game:", 0 },
 	{ "local g = sim.game:Clone()", false, "game:", 0 },
+	-- STANDBY Dec 4: Roblox's global clocks and the workspace global. Mutation (seen): drop the time rule's frontier
+	-- (`time%s*%(`) and the `os.time()` row fails with 1; drop `[.:]%a` from the workspace rule and the type-field row
+	-- fails with 1.
+	{ "local t = time()", false, "time()", 1 },
+	{ "local t = os.time()", false, "time()", 0 },
+	{ "local t = GameClock.time()", false, "time()", 0 },
+	{ "local t = clock:time()", false, "time()", 0 },
+	{ "local dt = elapsedTime()", false, "elapsedTime()", 1 },
+	{ "local g = workspace.Gravity", false, "workspace", 1 },
+	{ "local r = workspace:Raycast(o, d)", false, "workspace", 1 },
+	{ "type W = { workspace: Workspace }", false, "workspace", 0 },
+	{ "local s = self.workspace.Gravity", false, "workspace", 0 },
+	{ "local now = Workspace:GetServerTimeNow()", false, "GetServerTimeNow", 1 },
+	{ "local d = ws.DistributedGameTime", false, "DistributedGameTime", 1 },
+	{ "local d = ws.DistributedGameTimeX", false, "DistributedGameTime", 0 },
 	{ "-- os.clock" .. CALL .. " and game:GetService in a comment", false, "os.clock", 0 },
 	{ "--[[ tick() math.random() ]] local x = 1", false, "tick", 0 },
 	{ 'print("os.clock' .. CALL .. ' in a string")', false, "os.clock", 0 },

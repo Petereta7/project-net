@@ -13,6 +13,11 @@
 --     math.random / Random.new()                       unseeded randomness (Random.new(seed) is fine; it isn't counted)
 --     game:<Method>                                    the engine: the sim must not reach it (`game: number` type fields
 --                                                      don't count)
+--     time( / elapsedTime(                             Roblox's global run clocks (STANDBY, Dec 4: A3's wall clocks the
+--                                                      first rules missed); `os.time` / `GameClock.time(` don't count
+--     workspace.<x> / workspace:<x>                    the engine through its global (the `game:` rule's blind spot);
+--                                                      a `workspace: Workspace` type field doesn't count
+--     GetServerTimeNow / DistributedGameTime           the server clocks, read only by GameClock
 --   in the sim path only:
 --     pairs( / `in next,`                              dictionary iteration with an explicit iterator
 --     keyed loop                                       a generalized `for k, v in t do` / `for k in t do` whose first name
@@ -45,6 +50,11 @@ local RULES: { Rule } = {
 	{ kind = "math.random", pattern = "%f[%w_.:]math%.random", simOnly = false },
 	{ kind = "Random.new()", pattern = "%f[%w_.:]Random%.new%s*%(%s*%)", simOnly = false },
 	{ kind = "game:", pattern = "%f[%w_.:]game:%a", simOnly = false },
+	{ kind = "time()", pattern = "%f[%w_.:]time%s*%(", simOnly = false },
+	{ kind = "elapsedTime()", pattern = "%f[%w_.:]elapsedTime%s*%(", simOnly = false },
+	{ kind = "workspace", pattern = "%f[%w_.:]workspace[.:]%a", simOnly = false },
+	{ kind = "GetServerTimeNow", pattern = "%f[%w_]GetServerTimeNow%f[^%w_]", simOnly = false },
+	{ kind = "DistributedGameTime", pattern = "%f[%w_]DistributedGameTime%f[^%w_]", simOnly = false },
 	{ kind = "pairs", pattern = "%f[%w_.:]pairs%s*%(", simOnly = true },
 	{ kind = "in next", pattern = "%sin%s+next%s*,", simOnly = true },
 }

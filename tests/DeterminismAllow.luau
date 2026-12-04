@@ -23,6 +23,12 @@ local ALLOW: { DeterminismLint.Allow } = {
 		reason = "the local clock GameClock builds game time from (tests/ClockLint caps it too)",
 	},
 	{
+		file = "src/shared/GameClock.luau",
+		kind = "GetServerTimeNow",
+		max = 1,
+		reason = "realNow: the server time GameClock builds game time from (the one place it is read; STANDBY Dec 4 rule)",
+	},
+	{
 		file = "src/shared/Net.luau",
 		kind = "game:",
 		max = 2,
