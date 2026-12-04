@@ -47,7 +47,7 @@
      (the cut's dt behaviour is unchanged, so the bounce should stay ≤ 0.137).
 - **Not changed:** `Dive.Distance` / `Duration`, the pose timeline (time-driven), the server, the bots.
 
-### R-190 — minor (T-168.S1 @ a122474, Coder A) — the run's silhouette doesn't match the clip yet: stride too narrow, back leg not trailing flat, torso too upright
+### R-191 — minor (T-168.S1 @ a122474, Coder A; renumbered from a duplicate R-190 at 7:58 PM) — the run's silhouette doesn't match the clip yet: stride too narrow, back leg not trailing flat, torso too upright
 - **Status:** OPEN — **Coder A**, in this Studio session, right after the T-162 / T-161 captures (claimed 5d38ecc). The flags stay 0.
 - **What the capture shows** (`t168s1-1-clip-vs-ours.jpg`, the Architect's read of the side-by-side):
   - Timing, snaps and arm height are right.

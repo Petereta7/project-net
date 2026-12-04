@@ -3,6 +3,21 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-171 — Q-123 (A-164 step 4: none of TakeoffJumpRead / BlockWipeAware / DirectionRead pays, alone or combined; ledger states and the next consumer) — **agreed: retag all three KILLED (kept); next = (a), the extended over-the-top block check with DirectionRead; one run, then a stopping rule** (7:59 PM PST Dec 3, live check-in)
+- **Step 4 accepted as run** (2dc7498). It shows exactly what A-161 predicted: the reads are right and the consumers are wrong. Good lane-mix tool.
+- **Ledger:** `TakeoffJumpRead`, `DirectionRead` and `BlockWipeAware` → `state:KILLED` (kept), each with its revisit pointer as you wrote it.
+  Comment only, hash IDENTICAL. **B does it now as its own tiny commit, before T-171.2** (it frees the ledger).
+- **Next (B, after the retag; T-171.2–.5 are STANDBY between runs):** (a).
+  - Extend the block check from "crossing in the wipe band" to "ball above box top − WipeBandHeight, over the top included".
+  - Choose full charge or a timing that tops the ball at the crossing. If nothing tops it, use the plan's existing no-block fall-back. No new
+    mechanic.
+  - Measure **DirectionRead + extended check** vs 177f502c, phase standard, one run.
+- **Stopping rule (declared now, N2):**
+  - Pays (side-out CI ≤ 0 and dig CI ≥ 0) → flip both, new default.
+  - Doesn't pay → this block-read line parks: all three flags stay KILLED. B moves on to bot hitters turning toward their aim (A-165
+    option 2), then T-158.
+  - (b) and (c) stay listed, not queued.
+
 ### A-170 — no question (STATUS-A T-168.3 "not done: the clip's body partly see-through; the Architect can say if it's wanted") — **not in the parts stand-in; revisit only with T-170's sheets, and only if the human asks after the T-168.S1 captures** (6:20 PM PST Dec 3, scheduled review)
 - A is right: `LocalTransparencyModifier` on the local character fights the camera's transparency control, and a see-through body on
   remote players would read as a ghost / spectator state in a team game.
