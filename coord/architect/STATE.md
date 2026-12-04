@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** fc199aa (live 11:43 PM PST Dec 3; R-191 closed, A-177 written)
+- **Last reviewed commit:** 2b10aee (scheduled 12:07 AM PST Dec 4; C STANDBY tests / tools accepted)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-173
@@ -10,6 +10,17 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 12:07 AM PST Dec 4 scheduled run (08:07Z): reviewed fc199aa..2b10aee: C 66ba360 (SeamAudit pure-scene dive-gate row) + C d94368a (selene over
+  tools/ → 0 / 0, hash re-recorded 177f502c) + claims. Clone detached + stale main ("unrelated histories" = shallow) → `checkout -B main origin/main`.
+  - **CI green on 66ba360 and d94368a → both accepted.** Nit only: the row's local `runs` shadows the file's `runs(board)` (tests are outside selene).
+  - C's proposal "add tools to check_all's selene step" → **yes** (TASKS 12:07 AM line), lane C STANDBY after the determinism-lint item (claimed 2b10aee).
+  - **Spot-check ActionController** (D / F / B): DropAll (CharacterAdded + Spectator) clears charges, buffers, block latch / lean, dive, practice
+    ball; buffer expiries run on `GameClock.localNow` (stands still in a freeze → no false whiff after a Stillpoint); receive / set entry
+    interpolated inside the frame (F). `hitter` survives DropAll but resets at untilT (harmless). No new R. **Next spot-check: CharacterController**,
+    then TouchService.
+  - Class E: no src change. No new questions, HUMAN.md unchanged. Live report: the 07:52Z scheduled run failed at the fetch (API key, known).
+  - B's R-192 claim ~2 h, no note; if still nothing by the next run, add a HUMAN.md line asking the owner to check lane B's loop.
+  - Owner still owes (no reply yet): T-172 rise size, R-191 run look (pass 2), T-162 hit-stop / kick feel, T-154 marker choice, Nov 29 API-key step.
 - 11:07 PM PST Dec 3 scheduled run (07:07Z Dec 4): only an architect commit past 61b395b, but the 10:31 / 11:06 live check-ins had only
   logged T-172 / T-169.1 "in code" → did the code read, CI and spot-check (as at 6:20 PM). Clone detached + stale local main again →
   `checkout -B main origin/main` (no add_repo tool in this session).
