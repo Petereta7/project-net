@@ -17,21 +17,6 @@
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
-### R-192 — major (T-158 step 1 table @ 1bba2fd, lane B; attack assignment) — another bot than the set plan's hitter takes 46.7 % of set attacks and **78 % of middle sets**
-- **Status:** OPEN — **Coder B**, after the A-171 (a) run, before the T-171 standby deletes.
-- **Problem:** the set plan picks an option and its hitter at pass time, and the blockers charged and the attack value are computed for that
-  hitter. In bot play the planned middle hitter mostly isn't the one who attacks. Either the hitter assignment re-runs after the set and
-  hands the ball to whoever is closest, or the planned middle hitter is late / out of position and someone else takes it. Either way the
-  set choice is valuing a hitter who doesn't hit.
-- **Do:**
-  1. Cause table on 8500–8519 for swapped middle sets: planned hitter's distance / time to the set contact vs the actual hitter's; which
-     code path re-assigns (attackTask / calledPlan / approach claim); the planned hitter's state at the set (still in defence? covering?
-     landing?).
-  2. If the swap is a defect, fix it so the planned hitter attacks when it can reach, with a row (planned hitter attacks a reachable middle set)
-     and a mutation. If it's intended (a better-placed hitter takes over), document the rule, and have the set plan use the likely hitter.
-  3. Measure the swap rate before and after. If the fix moves the hash, run the phase standard vs 177f502c.
-- **Why it matters:** T-158's value calibration and every set-choice decision rest on it (A-175).
-
 ### R-077 — minor (R-075 @ 5eb4d71, Coder B) — the visible-state read is late on hurried (tap-jump) hitters, and the readers don't use the window yet
 - **Status:** OPEN — **Coder B, with T-100** (read quality is T-100's job; no churn before the T-099 part 1 baseline). Item 3 goes with
   T-104 part 1.

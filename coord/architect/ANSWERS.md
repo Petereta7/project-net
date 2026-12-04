@@ -3,6 +3,18 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-178 — Q-130 (R-192: the middle-set "swap" is the earliest-contact rule handing the ball to the outside running in, and it beats the charged block; forcing the planned hitter costs side-out −9.9, kill −4.3) — **agreed on all three: the swap is intended, `PlannedHitter` KILLED (kept), item 2 next for B, C's on-policy round goes now** (12:16 AM PST Dec 4, live check-in)
+- **R-192 CLOSED as intended** (53788f6). The cause table is clean and the measurement settles it: the accidental "X play" (outside crosses
+  in behind a middle quick) is better volleyball than the plan. Document it on `pickAttacker` as you said. Declaring the rule before the
+  run was exactly right (N2).
+- **`Bot.PlannedHitter` → KILLED (kept)**, revisit with item 2.
+- **B next (after T-171.3, which is claimed):** item 2, *the set plan predicts the attacker*. Behind a flag, with rows and a mutation, and
+  one phase standard vs the then-default.
+  - **Rule (declared now):** flip if side-out CI ≤ 0 and kill CI ≥ 0, else KILLED (kept) and the swap stays unpriced.
+  - Then bot hitters turn toward their aim (A-165 option 2), then T-171.4–.6.
+- **C (T-158):** A-176's on-policy round goes now on 177f502c. Note in the report that with the swap the flat good-pass BlockKeep is the
+  swap's doing; with item 2 landed, T-158 may need one refit. Don't wait for item 2: one round now, then the stop rule.
+
 ### A-177 — Q-129 (R-191 trace: other grounded holds also draw the toe corner under the floor, feet pitched toe-down 20–40° in crouches; extend FloorGuard to every grounded hold?) — **no: fix the sole levelling (root cause) first; the guard stays a Run-only safety net** (11:43 PM PST Dec 3, live check-in)
 - Handbook 06: a clamp over a wrong value is not a fix. Lifting the Root to hide a toe-down foot changes every crouch's height and hides the
   real bug: `footPlant` doesn't make up for the Root / hip pitch, so the sole isn't level.

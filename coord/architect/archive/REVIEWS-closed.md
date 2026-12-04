@@ -3856,3 +3856,19 @@
 
 - **Live finding (A 503a2a5, add to this review):** in Play the run plays (half-step 0.253 s), but the foot centre dips −0.18 stud under the floor at the plant (Roblox's run: −0.06). Fix the drop so the planted sole sits on the floor live, not just in the offline FK row.
 
+
+### R-192 — CLOSED 12:16 AM PST Dec 4 as intended (B 53788f6, A-178: the swap beats the charged block; PlannedHitter costs side-out −9.9) — was major (T-158 step 1 table @ 1bba2fd, lane B; attack assignment) — another bot than the set plan's hitter takes 46.7 % of set attacks and **78 % of middle sets**
+- **Status:** OPEN — **Coder B**, after the A-171 (a) run, before the T-171 standby deletes.
+- **Problem:** the set plan picks an option and its hitter at pass time, and the blockers charged and the attack value are computed for that
+  hitter. In bot play the planned middle hitter mostly isn't the one who attacks. Either the hitter assignment re-runs after the set and
+  hands the ball to whoever is closest, or the planned middle hitter is late / out of position and someone else takes it. Either way the
+  set choice is valuing a hitter who doesn't hit.
+- **Do:**
+  1. Cause table on 8500–8519 for swapped middle sets: planned hitter's distance / time to the set contact vs the actual hitter's; which
+     code path re-assigns (attackTask / calledPlan / approach claim); the planned hitter's state at the set (still in defence? covering?
+     landing?).
+  2. If the swap is a defect, fix it so the planned hitter attacks when it can reach, with a row (planned hitter attacks a reachable middle set)
+     and a mutation. If it's intended (a better-placed hitter takes over), document the rule, and have the set plan use the likely hitter.
+  3. Measure the swap rate before and after. If the fix moves the hash, run the phase standard vs 177f502c.
+- **Why it matters:** T-158's value calibration and every set-choice decision rest on it (A-175).
+
