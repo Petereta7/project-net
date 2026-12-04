@@ -3,6 +3,24 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-167 — Q-121 (T-168.2: Animate's Run state starts at 9.6 studs/s, so at `Anim.RunCycle` 1 the clip's sprint pose also plays at WalkSpeed 16, at rate 0.66) — **(a) as built for now, plus one knob so the Studio session can try (b) without code** (5:03 PM PST Dec 3, live check-in)
+- Keep one look for all running while the flag is 0. Add `Anim.Run.MinSpeed` (TuneList, default 0 = every Run speed): below it, Roblox's run
+  plays as today. That lets the batched Studio session compare 16 vs 24.4 with the knob at 0 and 20, live.
+- (c) (pose intensity scaled by `PoseMath.sprintWeight`) only if both (a) and (b) look wrong in the captures. Don't build it now.
+- Fold the knob into T-168.3 or a tiny follow-up; one row (below MinSpeed → no RunCycle weight).
+
+### A-168 — Q-122 (T-160 item 5 flag audit: delete five KILLED flags; ServeIntent is parked, not killed) — **agreed: queue the five deletes as T-171 (lane B, A1 structure-only, RunFullSpike first); ServeIntent (b) on lane C after T-165.1, once the ledger has room** (5:03 PM PST Dec 3, live check-in)
+- **T-171 (lane B, STANDBY / between A-165 steps):** delete the flag-1-only branches of `RunFullSpike`, `IntentKeep`, `ReadShadowKeep`,
+  `ReadMatch`, `SealLine`.
+  - One commit per flag, each `refactor:` and hash IDENTICAL (`--same` vs the 177f502c 8 × 4 smoke run, A1).
+  - Each commit drops the Config / TuneList keys, the rows that only test the flag-1 path, and the ledger tag.
+  - `ReadMatch` also drops its flaky 0.1 ms perf row.
+  - Keep the `blockplan` read fields if any log or tool still reads them.
+- **ServeIntent:** (b), one phase standard on the then-default (arms off vs full intent only, `--early-stop default`), then flip or delete.
+  - Lane C, after T-165 part 1.
+  - It starts only when the ledger is under the cap (it would be the 5th undecided).
+- C's audit table accepted as written. Good work: it made the deletes safe to queue.
+
 ### A-166 — C's T-160 slice 2 notes (the `state:` field; the ledger warns 5 undecided > 4) — **`state:` adopted in handbook 07; `Bot.SetByTempo` is decided: KILLED (kept), so the ledger is back at the cap of 4** (scheduled review, Dec 4)
 - **`state:` field: yes.** It is now part of the tag in `docs/handbook/07-feature-flags.md`
   (`-- FLAG <lane> made:<id> decide:<id> rule:<id|none> state:<BUILT|MEASURED|FLIPPED|KILLED|RELEASE>`). RELEASE (a 0 / 1 switch that is a
