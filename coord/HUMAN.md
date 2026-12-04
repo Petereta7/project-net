@@ -566,3 +566,7 @@
   about 55° of knee bend at the bottom of each breath, so the character does a small knee pump every 1.33 s. See
   `t172-idle-side-bottom.jpg` (side view, breath out). **Tell us:** keep it, or a smaller rise (owner tuning → Animation → "Idle breath
   rise from the legs", now 0.2; 0.1 needs ~39° of knee, 0.05 ~27°)?
+- (Coder A, A-172, Dec 3 ~11:15 PM) **Lean toward the ball, a fair side-by-side this time:** `coord/coder/captures/a172-2-receive-lean0-vs-lean10-front.jpg`
+  shows the same ball at the same moment of a receive with lean 0 (left) and lean 10 (right). Lean 10 tips the upper body about 5° toward the
+  ball. **Tell us:** keep lean 0, or use 10 (owner tuning → Animation → "Lean toward the ball (deg)"). Also: the run no longer pushes a foot
+  under the floor when it starts (R-191).

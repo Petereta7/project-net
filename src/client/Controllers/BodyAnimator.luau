@@ -77,6 +77,7 @@ local BlockReveal = require(ReplicatedStorage.Shared.BlockReveal)
 local Config = require(ReplicatedStorage.Shared.Config)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local HitStop = require(ReplicatedStorage.Shared.HitStop)
+local FloorGuard = require(ReplicatedStorage.Shared.FloorGuard)
 local JointWriter = require(ReplicatedStorage.Shared.JointWriter)
 local JumpMath = require(ReplicatedStorage.Shared.JumpMath)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -194,6 +195,7 @@ type CharState = {
 	runParams: RunCycle.Params?, -- T-168.2: this frame's run cycle parameters while RunCycle.active, else nil
 	runAmp: number, -- T-168.2: settles to 1 in the Run hold, 0 elsewhere (the sprint lean gives way by it)
 	runLeg: RunCycle.Leg, -- T-168.2: this rig's leg for RunCycle.drop
+	floorChain: FloorGuard.Chain?, -- R-191: this rig's legs for the run's floor guard (nil if a leg part is missing)
 	runScale: number, -- T-168.2: Animate's height scale (LocomotionMath's Walk / Run speeds)
 	smearKind: RunSmear.Kind, -- T-168.3: the run smear this frame (RunSmear.frame; "none" unless Anim.RunSmear and the Run hold)
 	smearSide: RunSmear.Side?, -- T-168.3: the streak's trailing leg / the switch's new front leg
@@ -284,6 +286,19 @@ local function legLength(character: Model, partSuffix: string, a: string, b: str
 		return (att0.Position - att1.Position).Magnitude
 	end
 	return default
+end
+
+-- R-191: the floor guard's chain for `joints` (their frames + each foot part's half size); nil when a part is missing.
+local function floorChainOf(character: Model, joints: { [string]: any }): FloorGuard.Chain?
+	local half: { [string]: Vector3 } = {}
+	for _, side in FloorGuard.SIDES do
+		local foot = character:FindFirstChild(side .. "Foot")
+		if not (foot and foot:IsA("BasePart")) then
+			return nil
+		end
+		half[side] = foot.Size / 2
+	end
+	return FloorGuard.chain(JointWriter.frames(joints), half)
 end
 
 -- T-168.2: the rig's leg for RunCycle.drop (thigh / shin measured above; the left foot's ankle height and size),
@@ -394,12 +409,13 @@ local function newState(
 	local rootY = source:rootCFrame().Position.Y
 	local thigh = legLength(character, "UpperLeg", "HipRigAttachment", "KneeRigAttachment", DEFAULT_THIGH)
 	local shin = legLength(character, "LowerLeg", "KneeRigAttachment", "AnkleRigAttachment", DEFAULT_SHIN)
+	local joints = findJoints(character)
 	return {
 		character = character,
 		humanoid = humanoid,
 		root = root,
 		source = source,
-		joints = findJoints(character),
+		joints = joints,
 		written = {},
 		animBase = {},
 		holdName = "None",
@@ -442,6 +458,7 @@ local function newState(
 		runParams = nil,
 		runAmp = 0,
 		runLeg = runLegOf(character, thigh, shin),
+		floorChain = floorChainOf(character, joints),
 		runScale = runScaleOf(humanoid),
 		smearKind = "none",
 		smearArmed = false,
@@ -467,6 +484,7 @@ local function makeState(character: Model): CharState?
 		st.thigh = legLength(character, "UpperLeg", "HipRigAttachment", "KneeRigAttachment", DEFAULT_THIGH)
 		st.shin = legLength(character, "LowerLeg", "KneeRigAttachment", "AnkleRigAttachment", DEFAULT_SHIN)
 		st.runLeg = runLegOf(character, st.thigh, st.shin) -- T-168.2
+		st.floorChain = floorChainOf(character, st.joints) -- R-191
 		st.runScale = runScaleOf(humanoid)
 		if st.smearView then -- T-168.3: rebuilt on the next smear frame from the new parts
 			RunSmearView.destroy(st.smearView)
@@ -915,7 +933,7 @@ end
 
 -- T-159 item 1: the writer itself lives in JointWriter (shared, runs in Lune on both joint classes).
 -- R-024 Studio trace: when `trace` is given, each joint's PoseMath.transformBase mode is stored in it.
-local function writeJoints(st: CharState, layer: Layer, trace: { [string]: string }?)
+local function writeJoints(st: CharState, layer: JointWriter.Layer, trace: { [string]: string }?)
 	JointWriter.writeJoints(st, layer, WRITE_EPSILON, trace)
 end
 
@@ -1528,11 +1546,16 @@ local function stepCharacter(
 			st.source:getAttribute("NetPose"),
 			airborne
 		)
-	writeJoints(
-		st,
-		{ pose = pose, w = out.w, legW = out.legW, add = lean, rootPre = leanRootPre(st, leanSide) },
-		trace
-	)
+	writeJoints(st, {
+		pose = pose,
+		w = out.w,
+		legW = out.legW,
+		add = lean,
+		rootPre = leanRootPre(st, leanSide),
+		-- R-191: no drawn sole under the floor while the run is on screen (its blend in / out included)
+		floor = st.floorChain,
+		floorW = FloorGuard.weight(name == "Run", airborne, st.runAmp),
+	}, trace)
 	if trace then
 		local parts = {}
 		for _, joint in LEG_JOINTS do
@@ -1771,7 +1794,8 @@ type ReplayRig = {
 -- one of the two lists (tests/AnimCheckpoint.spec.luau lints it against the type). holdMemo (T-139) is a cache keyed by
 -- pose identity: a restored state simply misses it once, so it is shared, not copied.
 -- AnimCheckpoint:fields-begin
--- shared (instance refs / the source, never copied): character humanoid root source joints readyConn holdMemo smearView
+-- R-191: floorChain is built from the joints once per rig and only read, so it is shared like them.
+-- shared (instance refs / the source, never copied): character humanoid root source joints readyConn holdMemo smearView floorChain
 local CHECKPOINT_FIELDS = {
 	"written",
 	"animBase",

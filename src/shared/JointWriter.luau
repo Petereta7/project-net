@@ -6,6 +6,7 @@
 -- a Motor6D's `C0`, an AnimationConstraint's `Attachment0.CFrame`. Everything here goes through `IsA`, so it touches
 -- nothing a non-joint has and needs no Instance in tests (duck-typed fakes with IsA / Transform / Parent).
 
+local FloorGuard = require("./FloorGuard")
 local PoseMath = require("./PoseMath")
 
 local JointWriter = {}
@@ -16,7 +17,16 @@ JointWriter.Classes = table.freeze({ "Motor6D", "AnimationConstraint" })
 local EMPTY: PoseMath.JointPose = table.freeze({})
 local motorOnly = false -- test-only mutation (_motorOnlyForTests): the pre-AJU Motor6D-only check
 
-export type Layer = { pose: PoseMath.Pose, w: number, legW: number?, add: PoseMath.Pose?, rootPre: CFrame? }
+-- R-191: `floor` / `floorW` = FloorGuard's chain and weight (the Root rises so no drawn sole is under the floor).
+export type Layer = {
+	pose: PoseMath.Pose,
+	w: number,
+	legW: number?,
+	add: PoseMath.Pose?,
+	rootPre: CFrame?,
+	floor: FloorGuard.Chain?,
+	floorW: number?,
+}
 -- The writer's per-character state (BodyAnimator's CharState carries these three fields).
 export type WriteState = {
 	joints: { [string]: any },
@@ -67,6 +77,32 @@ function JointWriter.parentFrame(joint: any): CFrame?
 	return nil
 end
 
+-- R-191: the joint's child-side frame: a Motor6D's C1, or an AnimationConstraint's Attachment1 CFrame.
+function JointWriter.childFrame(joint: any): CFrame?
+	if joint == nil then
+		return nil
+	end
+	if joint:IsA("Motor6D") then
+		return joint.C1
+	elseif joint:IsA("AnimationConstraint") then
+		local att = joint.Attachment1
+		return if att then att.CFrame else nil
+	end
+	return nil
+end
+
+-- R-191: every joint's parent / child frames, for FloorGuard.chain (joints missing a frame are left out).
+function JointWriter.frames(joints: { [string]: any }): FloorGuard.Frames
+	local frames: FloorGuard.Frames = {}
+	for name, joint in joints do
+		local c0, c1 = JointWriter.parentFrame(joint), JointWriter.childFrame(joint)
+		if c0 and c1 then
+			frames[name] = { c0 = c0, c1 = c1 }
+		end
+	end
+	return frames
+end
+
 -- Writes `layer` onto every joint in `st.joints` (blending over the Animator's pose, PoseMath.transformBase).
 -- `writeEpsilon` = the CFrame.FuzzyEq tolerance for "the joint still holds what we wrote last frame".
 -- R-024 Studio trace: when `trace` is given, each joint's PoseMath.transformBase mode is stored in it.
@@ -76,6 +112,10 @@ function JointWriter.writeJoints(
 	writeEpsilon: number,
 	trace: { [string]: string }?
 )
+	-- R-191: with a floor guard the transforms are collected first (the guard needs the whole drawn leg), then written.
+	local guard = if layer.floor and (layer.floorW or 0) > 0 then layer.floor else nil
+	local finals: { [string]: CFrame } = {} -- every leg joint as drawn this frame (the guard's FK input)
+	local ours: { [string]: boolean } = {} -- the joints this layer writes
 	for _, name in PoseMath.Joints do
 		local joint = st.joints[name]
 		if not joint or not joint.Parent then
@@ -101,6 +141,9 @@ function JointWriter.writeJoints(
 				st.written[name] = nil
 			end
 			st.animBase[name] = nil
+			if guard then
+				finals[name] = joint.Transform -- drawn as it stands (the Animator's), for the guard's legs
+			end
 			continue
 		end
 		local final = if jw > 0
@@ -112,7 +155,24 @@ function JointWriter.writeJoints(
 		if preJ then
 			final = preJ * final
 		end
+		if guard then
+			finals[name] = final
+			ours[name] = true
+			continue
+		end
 		joint.Transform = final
+		st.written[name] = final
+	end
+	if not guard then
+		return
+	end
+	if ours.Root then
+		finals.Root =
+			FloorGuard.lift(guard, finals.Root, FloorGuard.raise(guard, finals) * (layer.floorW :: number))
+	end
+	for name in ours do
+		local final = finals[name]
+		st.joints[name].Transform = final
 		st.written[name] = final
 	end
 end
