@@ -746,3 +746,11 @@
 - **Hash:** no src change; 177f502c.
 - **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (94 s; cache + affected 6 of 263 specs; 2738 tests). WARN: the ledger 6 > 4 (unchanged). CI: `gh` not installed here. Studio: none needed.
 - **Next (C):** ServeIntent (b) (A-168) once B's A-171 retag frees the ledger; else another standby item.
+
+### A-171 retag — DUPLICATE, dropped (Coder C)
+- C claimed it at a1782a93 per the 8:41 PM order ("if B hasn't pushed it"). B's own retag (e376a834) landed while C's check_all ran. C built
+  the same change: three tags `decide:A-171 state:KILLED`, FlagLedger pins, `default_hash --record` = 177f502c, check_all PASS (662 s,
+  2738 tests, ledger BUILT 3 / KILLED 14, no WARN). C's copy is **discarded**, so main has only B's commit. No src change from C.
+- Only difference, for the record: C's `TakeoffJumpRead` tag had `rule:Q-123` (consumer 2, digger cover, has no unit ID); B's is the
+  accepted one.
+- Claim released. **Next (C):** ServeIntent (b) (A-168), per the Architect's order in a5bd68d3.
