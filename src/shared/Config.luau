@@ -853,6 +853,17 @@ local Config = {
 		AimTemperature = 0.08, -- T-090 TUNE, s: the attacker draws among its open cells with p ~ exp(margin / this) (-> 0 = argmax)
 		AimCommit = 0.15, -- A-054 TUNE, s: a hitter (attack, not serve) commits its aim this long before the planned contact, from what it sees then
 		AimCommitPerLevel = 0.1, -- A-054 TUNE, s: ... plus this x (1 - Difficulty): lower difficulty commits earlier
+		-- T-173 (A-165 option 2, A-179): an attacking bot's body turns from its task facing toward its committed aim
+		-- (BotBrain.aimTurnFacing, through BotDriver's attack-facing writes, on the ground and in the air): the yaw to the
+		-- aim clamped to +-AimTurnMaxDeg, reached at AimTurnRate deg/s from the commit. A readability cue for human blockers
+		-- (bar: no harm). 0 = the task's facing, bit for bit.
+		-- T-173 phase standard (flag 1 vs 177f502c, 60 x set x 4): MaxDeg 30 dig -1.8 [-2.6, -1.0] DIFFERS (side-out +0.8,
+		-- kill +0.6 SAME); the narrowing round at MaxDeg 15: side-out +0.2 [-0.7, 1.1], kill +0.4 [-0.4, 1.2], dig -0.5
+		-- [-1.2, 0.3], all SAME; whiff 1.76 -> 1.91 %. Passes the rule -> flips (at 15) once lane A's Studio rows pass.
+		-- FLAG B made:T-173 decide:T-173 rule:T-173 state:MEASURED
+		AimTurn = 0, -- T-173 TUNE (0 / 1)
+		AimTurnMaxDeg = 15, -- T-173 TUNE, deg: the largest turn toward the aim (30 measured: dig DIFFERS)
+		AimTurnRate = 300, -- T-173 TUNE, deg/s: the turn speed from the commit (30 deg in 0.1 s)
 		AimTop = 12, -- T-090 TUNE: the attacker draws among this many most open cells (covered ones rejected; T-083 scanned 12)
 		ReadCell = 8, -- T-090 TUNE, studs: the defence's lane-read grid (BotTeam.laneOdds; the attack aims on TargetCell)
 		ReadNoise = 0.1, -- T-090 TUNE, s: lane-score noise at difficulty 0 (x (1 - Difficulty)); 0 at max difficulty

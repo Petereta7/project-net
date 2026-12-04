@@ -288,6 +288,8 @@ export type Body = {
 	passive: boolean,
 	debugVel: { v: Vector3, untilT: number }?,
 	debugJump: { at: number, charge: number, block: boolean, running: boolean }?,
+	-- T-173: the air step turned this body toward its aim (Bot.AimTurn); the next air step on another task restores it
+	aimTurned: boolean?,
 }
 
 export type Takeoff = { charge: number, running: boolean, block: boolean, spike: boolean, vy0: number }
@@ -413,6 +415,32 @@ local function stepAir(b: Body, a: Adapter, air: Air, g: number)
 	b.vel = hv
 end
 
+-- T-173: the facing task `task` gives at game time g: its flat facing (else `fallback`), turned toward the committed
+-- aim for an attack (BotBrain.aimTurnFacing; flag 0 / no commit = the facing itself).
+local function taskFacing(task: Task, fallback: Vector3, g: number): Vector3
+	local base = TouchMath.flatUnit(task.facing) or fallback
+	if task.kind == "attack" then
+		return BotBrain.aimTurnFacing(base, task.aimCommit, g)
+	end
+	return base
+end
+
+-- T-173: in the air nothing else writes the facing, and the commit (AimCommit s before the contact) lands after the
+-- take-off on most spikes, so the arc step turns an attack with a commit; on any other task the first air step
+-- after a turn gives that task's facing back (class D). Flag 0 writes nothing (bit for bit).
+local function airFacing(b: Body, g: number)
+	local task = if b.passive then nil else b.task
+	if task and task.kind == "attack" and task.aimCommit and Tune.get("Bot.AimTurn") ~= 0 then
+		b.facing = taskFacing(task, b.facing, g)
+		b.aimTurned = true
+	elseif b.aimTurned then
+		b.aimTurned = nil
+		if task then
+			b.facing = TouchMath.flatUnit(task.facing) or b.facing
+		end
+	end
+end
+
 -- One ground piece [t0, t1] of a frame: the velocity the task asks for at t0 (run-up, standing charge, or toward the
 -- goal due at goalAt, judged from t1 as the whole-frame step did), the net pin, the move. Returns the speed.
 local function groundPiece(b: Body, a: Adapter, task: Task?, dv: boolean, t0: number, t1: number): number
@@ -496,7 +524,8 @@ local function stepGround(b: Body, a: Adapter, gPrev: number, g: number)
 	local useDv = dv ~= nil
 	local plan = if useDv then nil else task -- the task that steers the move (a debug velocity overrides it)
 	if plan then
-		b.facing = TouchMath.flatUnit(plan.facing) or b.facing
+		b.facing = taskFacing(plan, b.facing, g)
+		b.aimTurned = nil
 	end
 	local chargeTime = Tune.get("Jump.ChargeTime")
 	if BotDriver.chargeStale(b.chargeFrom, task, chargeTime) then
@@ -631,7 +660,8 @@ function BotDriver.stepBody(b: Body, a: Adapter, gPrev: number, g: number)
 	if BotDriver.atRest(b) then -- the same result as the full step, cheaper (the sim steps many idle bodies)
 		local task = b.task
 		if task and not b.passive then
-			b.facing = TouchMath.flatUnit(task.facing) or b.facing
+			b.facing = taskFacing(task, b.facing, g)
+			b.aimTurned = nil
 		end
 		b.vel = Vector3.zero
 		b.stance = false
@@ -643,6 +673,7 @@ function BotDriver.stepBody(b: Body, a: Adapter, gPrev: number, g: number)
 	local dive = b.dive
 	if air then
 		stepAir(b, a, air, g)
+		airFacing(b, g)
 		a.stamina(dt, g, false)
 	elseif dive then
 		local p = DiveMath.predictedRoot(dive.start, dive.dir, g - dive.at)

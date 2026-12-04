@@ -94,6 +94,7 @@ export type Bot = {
 	passive: boolean,
 	debugVel: { v: Vector3, untilT: number }?, -- BotDriver.Body (game-only BotDebug fields, never set here)
 	debugJump: { at: number, charge: number, block: boolean, running: boolean }?,
+	aimTurned: boolean?, -- BotDriver.Body (T-173)
 	landed: { air: Air, held: boolean, at: number }?, -- T-089: the arc that ended on frame `at` (BlockResolve's view of it)
 	human: boolean?, -- R-117 (tests/RoleSwitch): a human's slot; its view says human (BotService humanViewOf)
 	idle: boolean?, -- R-117 (tests/RoleSwitch): a Spectator still holding its slot until the next rally start (no input)

@@ -417,6 +417,9 @@ add("Bots", "Bot.ReadTemperature", 0.01, 0, 0.5, "Bot defence read temperature (
 add("Bots", "Bot.AimTemperature", 0.01, 0, 0.5, "Bot attack aim temperature (s)") -- T-090
 add("Bots", "Bot.AimCommit", 0.01, 0, 0.5, "Bot aim commit before contact (s)") -- A-054
 add("Bots", "Bot.AimCommitPerLevel", 0.01, 0, 0.3, "Bot aim commit extra at difficulty 0 (s)") -- A-054
+add("Bots", "Bot.AimTurn", 1, 0, 1, "Bot hitter turns toward its committed aim (1 = on)") -- T-173
+add("Bots", "Bot.AimTurnMaxDeg", 1, 0, 60, "Bot hitter aim turn max (deg)") -- T-173
+add("Bots", "Bot.AimTurnRate", 10, 0, 1440, "Bot hitter aim turn rate (deg/s)") -- T-173
 add("Bots", "Bot.ReadNoise", 0.01, 0, 0.5, "Bot read noise at difficulty 0 (s)") -- T-090
 add("Bots", "Bot.ReadSpreadTc", 0.01, 0, 0.5, "Bot read tc spread at difficulty 0 (s)") -- R-075
 add("Bots", "Bot.BlockReaimEvery", 0.01, 0, 0.5, "Bot block re-read interval (s; 0 = off)") -- T-090 part 9

@@ -2084,6 +2084,43 @@ function BotBrain.aimCommitDue(task: Task?, now: number, lead: number): boolean
 	return lead > 0 and now >= task.contactAt - lead
 end
 
+-- T-173 (Bot.AimTurn): an attacking bot's body turns from its task facing `base` toward its committed aim, so a human
+-- blocker has a body to read. The yaw is the signed flat angle from base to the commit's aim, clamped to
+-- +-Bot.AimTurnMaxDeg, reached at Bot.AimTurnRate deg/s from commit.at: a function of game time g, never of frames
+-- (class F). No commit / g before the commit / no flat aim (zero or NaN) / flag 0 -> base itself. The planner is not
+-- told (the commit is AimCommit s out); the ball, the aim and the hitbox radius never change.
+-- Test-only mutants (tests/AimTurn): "frames" = the turn counts calls (frames at 60 fps) instead of seconds;
+-- "noclamp" = no +-AimTurnMaxDeg clamp. nil in the game.
+BotBrain._aimTurnMutantForTests = nil :: string?
+
+function BotBrain.aimTurnFacing(base: Vector3, commit: AimCommit?, g: number): Vector3
+	if commit == nil or Tune.get("Bot.AimTurn") == 0 or g <= commit.at then
+		return base
+	end
+	local b = TouchMath.flatUnit(base)
+	local a = TouchMath.flatUnit(commit.aim)
+	if b == nil or a == nil or a.X ~= a.X or a.Z ~= a.Z then
+		return base
+	end
+	local target = math.deg(math.atan2(b:Cross(a).Y, b:Dot(a))) -- TouchMath.rotateYaw's sign: + = +X toward -Z
+	local maxDeg = Tune.get("Bot.AimTurnMaxDeg")
+	local mutant = BotBrain._aimTurnMutantForTests
+	if mutant ~= "noclamp" then
+		target = math.clamp(target, -maxDeg, maxDeg)
+	end
+	local elapsed = g - commit.at
+	if mutant == "frames" then
+		local c = commit :: any
+		c.mutantFrames = (c.mutantFrames or 0) + 1
+		elapsed = c.mutantFrames / 60
+	end
+	local yaw = math.min(math.abs(target), Tune.get("Bot.AimTurnRate") * elapsed)
+	if yaw <= 0 then
+		return base
+	end
+	return TouchMath.rotateYaw(b, if target < 0 then -yaw else yaw)
+end
+
 -- A-054: a grounded opponent at the net, as a hitter projects its block at the contact: its full standing jump at the
 -- block spot (X = side x 1.5, BotBrain.blockPlanWindow's spot; its own Z), root at the jump's peak. The defence times
 -- its jump so the box peaks as the spike crosses, so the peak box is the block the hitter has to beat.

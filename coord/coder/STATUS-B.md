@@ -3289,3 +3289,44 @@ commit speed - real, median    | +7.7 → −9.8 | +21.0 → −0.0
   b712bf0f4715). After the rebase onto 234d3252: **PASS: all 6 checks** again (635 s; 2613 passed + 144 cached = 2757;
   fingerprint fd7384952eeb).
 - **Next (B):** undecided is now 3, which meets A-179's "≤ 3". So next is bot hitters turning toward their aim (A-179), unless the Architect re-orders.
+
+### T-173 part 1 — DONE: bot hitters turn toward their aim behind `Bot.AimTurn` 0; rule passes at MaxDeg 15 → flip waits for lane A's Studio rows (Coder B)
+- **Pick:** CURRENT ORDER (3:07 AM Dec 4) B line: T-171.6 (done, 95df6f71) → **T-173 part 1**. No OPEN blocker / major R for B, no pending X-###.
+- **Code:** `BotBrain.aimTurnFacing(base, commit, g)` (pure; flag read inside): signed flat yaw base → `commit.aim` (atan2 of
+  `base:Cross(aim).Y`, `base:Dot(aim)`, rotateYaw's sign), clamped ±`AimTurnMaxDeg`, `min(|target|, AimTurnRate × (g − commit.at))`;
+  no commit / g ≤ commit.at / zero, NaN or vertical aim / flag 0 → `base` itself. BotDriver: a local `taskFacing` (the attack kind goes
+  through aimTurnFacing) at the two task-facing writes (ground step, at-rest branch). **Added beyond the spec (spec gap):** an air
+  write, `airFacing`, after `stepAir`. The commit is 0.15–0.25 s before contact, so on a jump spike it lands after the take-off, and
+  nothing else writes `b.facing` in the air: without it the turn would never show. Only for an attack with a commit at flag ≠ 0; it
+  marks `b.aimTurned`, and the first air step on another task gives that task's facing back (class D). Flag 0 writes nothing in the air.
+  `Body.aimTurned` added to BotDriver.Body / MatchSim / BotService body types (type only). The autopilot slot has no BotDriver body
+  (Autopilot.commitAim's throwaway table is never stepped), so it can't turn. Config `AimTurn` 0 (FLAG tag), `AimTurnMaxDeg`, `AimTurnRate` 300;
+  all three in TuneList. Test-only mutant hook `BotBrain._aimTurnMutantForTests` ("frames" / "noclamp"; nil in the game).
+- **Rows (tests/AimTurn.spec, 6):** table rows (no commit, along base, 20° at Δt 0 / 1/30 / 1/15 / 0.2 → 0 / 10 / 20 / 20, 50° at
+  0.05 / 0.1 / 0.2 → 15 / 30 / 30, −50° → −15 / −30, before the commit, zero / NaN / vertical aim; flag 0 = base for each; yaw read
+  back by angle + `base:Cross(result).Y` sign vs the aim's, tolerance 1e-4° because Vector3 is float32). Driver rows: airborne and standing
+  hitter at 30 / 60 / 144 fps, facing at 1/6 s (20°) and 1/3 s (30° clamp) agree within 1e-9; flag 0 = base bit for bit. Class D: a new
+  base task (air + ground), a dive (faces diveDir), a new attack with no commit → the new facing on the first step. Autopilot
+  `lookAt` is the same at flag 1 as at flag 0. **Mutations (in-spec):** "frames" → 30 vs 144 fps disagree; "noclamp" → 50° row ≠ 30.
+- **Whiff counter:** `tests/WhiffRate` + `tools/whiff_rate` (bot Spike press on an attack task with no accepted own Spike touch inside
+  Spike.BufferTime + 1 frame; jump serves not counted; open presses at a rally / log end = whiffs) + WhiffRate.spec fixture row. Its
+  touched counts equal the sweep's attack denominators exactly (25619 / 24927 / 25518), which cross-checks it.
+- **Flag 0:** `sim_sweep --matches 8 --seed0 8500 --length set --phases 4 --same .cache/sweeps/a164s3base` → **SAME CHECK: IDENTICAL**
+  (32 sets). `default_hash --record` → **177f502c** (inputs fc8d7d35ee39, HEAD e9b9b84b).
+- **Phase standard** (`sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --params <arm> --against .cache/sweeps/a155ps
+  --early-stop default`), vs 177f502c:
+
+  | arm | side-out | kill | dig | whiff | verdict |
+  |---|---|---|---|---|---|
+  | AimTurn 1, MaxDeg 30 (`t173ps`) | +0.8 [−0.3, 2.0] | +0.6 [−0.3, 1.4] | **−1.8 [−2.6, −1.0]** (early stop: DIFFERS at look 4) | 1.76 → 1.92 % | dig DIFFERS |
+  | AimTurn 1, MaxDeg 15 (`t173ps15`, the one narrowing round) | +0.2 [−0.7, 1.1] | +0.4 [−0.4, 1.2] | −0.5 [−1.2, 0.3] | 1.76 → 1.91 % (+0.15) | **all SAME, whiff ≤ 0.5** |
+
+  At 30° the opponents dig 1.8 pt less, and first-ball side-out +1.8 [0.5, 3.0]. The 0.5-stud sideways hand shift may change the
+  contact enough to make spikes harder to read for the bots' dig plans. At 15° (0.26 stud) the effect is inside the margin.
+- **Decision per the rule:** the MaxDeg 15 round passes → **flip at MaxDeg 15**. Per the task, the flip waits for lane A's Studio rows. So this
+  commit keeps `AimTurn` 0, sets the default `AimTurnMaxDeg` to **15** (no hash move at flag 0), and tags the flag `state:MEASURED`. Ledger:
+  `tools/flags` → 34 tagged, undecided 4 (cap 4; BUILT 3, MEASURED 1). Part 2's readout (C) hasn't landed: not in this report.
+- **Studio (owed, lane A, before the flip):** T-173's batch rows at `Bot.AimTurn` 1 + `AimTurnMaxDeg` 15: 5 spikes from the blocking
+  side (turn starts before contact, no snap, including the in-air turn), 2 players (Clients and Servers), lag 0.1. Restore after.
+- **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (466 s; full: 271 of 271 specs; fingerprint 9fdd7f574b80).
+- **Next (B):** the flip commit (`AimTurn` 1, new default hash, FLIPPED) once A's Studio rows pass; otherwise the next B item.

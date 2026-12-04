@@ -219,6 +219,7 @@ type Body = {
 	passive: boolean,
 	debugVel: { v: Vector3, untilT: number }?,
 	debugJump: { at: number, charge: number, block: boolean, running: boolean }?,
+	aimTurned: boolean?, -- BotDriver.Body (T-173)
 	debugAimAt: Vector3?, -- BotDebug "aimat": every spike aims at this floor point (Studio Pass, forced aim)
 	rootMemo: BotRootWrite.Memo, -- T-139 suspect 5: the pos / facing of this root's last CFrame write (writeRoot)
 }
