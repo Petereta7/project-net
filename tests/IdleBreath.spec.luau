@@ -1,13 +1,13 @@
 --!strict
 -- T-059: idle breathing, the human's 9:25 PM FINAL SPEC (a SPIKED idle clip from behind): 0.75 Hz (1.1 at zero stamina),
--- the upper body rises at the Waist (offset 0.2 in the clip; default 0.08, A-158 interim; pitch 2, shrug 0, Neck -1 keeps the head level; A-158: the clip's
--- ~0.2 head rise) with the legs straight and planted (RootDip 0), the arms flare out 12 deg and back (hand span
--- +0.65, A-158), trailing the rise peak by 0.24 s, on a legs-apart
--- Idle base pose (Poses.Idle: foot centres 1.6 +- 0.1, toe-out <= 10, soles 0.00 +- 0.03). Tested: the breath curve at
--- the config params (rate from the stamina fraction, a phase that only advances, inhale peak at Inhale), the rise / flare
--- on the live T062 rig (tests/RigFK after PoseMath.footPlant), leg joints identical with the layer on and off, and the
--- half-amplitude layer on Ready. The dip (leg IK, feet planted) mechanism stays tunable; it is tested at the 7:30 PM
--- clip values (MECH).
+-- the head and shoulders rise the clip's ~0.2 (A-158), chest pitch 2, shrug 0, Neck -1 keeps the head level, the arms
+-- flare out 12 deg and back (hand span +0.65, A-158), trailing the rise peak by 0.24 s, on a legs-apart Idle base pose
+-- (Poses.Idle: foot centres 1.6 +- 0.1, toe-out <= 10, soles 0.00 +- 0.03). T-172 (human pick (c)): the rise comes from
+-- the legs (LegRise 0.2: knees / hips give at the exhale bottom, straight at the inhale peak, feet planted by leg IK),
+-- WaistRise 0, so the R15 waist seam never opens. Tested: the breath curve at the config params (rate from the stamina
+-- fraction, a phase that only advances, inhale peak at Inhale), the rise / flare / seam / feet on the live T062 rig
+-- (tests/RigFK after PoseMath.footPlant), the Waist-rise contrast (the seam opens), and the half-amplitude layer on
+-- Ready. The leg mechanism is also tested at the 7:30 PM clip values (MECH).
 
 local Config = require("../src/shared/Config") :: any
 local PoseMath = require("../src/shared/PoseMath")
@@ -23,7 +23,7 @@ local PARAMS: PoseMath.IdleBreathParams = {
 	WaistRise = IB.WaistRise,
 	NeckLift = IB.NeckLift,
 	Shrug = IB.Shrug,
-	RootDip = IB.RootDip,
+	LegRise = IB.LegRise,
 	ArmFlare = IB.ArmFlare,
 	ArmLag = IB.ArmLag,
 }
@@ -34,18 +34,21 @@ local MECH: PoseMath.IdleBreathParams = {
 	WaistRise = 0,
 	NeckLift = -1,
 	Shrug = 0.04,
-	RootDip = 0.28,
+	LegRise = 0.28,
 	ArmFlare = 9,
 	ArmLag = 0.18,
 }
 local MECH_RATE = 0.73
--- A-158: the clip's rise (WaistRise 0.2). The default is the interim 0.08 (the Architect, 10:33 AM Dec 3: on the
--- classic R15 the rise opens a waist seam gap as tall as itself) until the human picks; the clip rows stay at 0.2.
-local CLIP: PoseMath.IdleBreathParams = table.clone(PARAMS)
-CLIP.WaistRise = 0.2
+-- T-172 contrast: the A-158 rise from the Waist (WaistRise 0.2, legs straight). Same head rise, but the R15 waist seam
+-- opens as tall as the rise (A-158 Studio: 0.199 at the peak), which is why T-172 moved it to the legs.
+local WAIST: PoseMath.IdleBreathParams = table.clone(PARAMS)
+WAIST.WaistRise = 0.2
+WAIST.LegRise = 0
+-- T-172 rows: the waist seam stays shut (UpperTorso bottom centre to LowerTorso top centre), feet don't move
+local SEAM_MAX = 0.005
+local FEET_MAX = 0.01
 -- T062 rig leg segments (hip -> knee, knee -> ankle attachments), as BodyAnimator reads them from the rig
 local THIGH, SHIN = 0.4208 + 0.4011, 0.379 + 0.5472
-local LEGS = { "Root", "LeftHip", "RightHip", "LeftKnee", "RightKnee", "LeftAnkle", "RightAnkle" }
 
 local READY = PoseMath.expand(Config.Anim.Poses.Ready)
 local IDLE = PoseMath.expand(Config.Anim.Poses.Idle)
@@ -89,12 +92,12 @@ return function(test)
 		expect.equal(IB.Rate, 0.75)
 		expect.equal(IB.TiredRate, 1.1)
 		expect.equal(IB.Inhale, 0.4)
-		expect.equal(IB.RootDip, 0)
+		expect.equal(IB.LegRise, 0.2) -- T-172: the rise from the legs
 		expect.equal(IB.ArmFlare, 12)
 		expect.equal(IB.ArmLag, 0.18)
 		expect.near(IB.ArmLag / IB.Rate, 0.24, 1e-9) -- the clip's 0.24 s at full stamina
 		expect.equal(IB.WaistLift, 2)
-		expect.equal(IB.WaistRise, 0.08) -- A-158 interim (the clip's 0.2 is CLIP)
+		expect.equal(IB.WaistRise, 0) -- T-172: no Waist rise (the seam)
 		expect.equal(IB.NeckLift, -1)
 		expect.equal(IB.Shrug, 0)
 		expect.equal(Config.Anim.IdleMaxSpeed, 0.5)
@@ -188,37 +191,52 @@ return function(test)
 	end)
 
 	test(
-		"config layer: Waist rise / chest / head / shrug at the inhale peak, 0 exhaled; no Root or leg change",
+		"config layer (T-172): standing at the inhale peak (no Root / leg change), LegRise lower at the bottom with the knees bent; no Waist offset",
 		function()
 			local peak = PoseMath.idleBreathLayer(IDLE, IB.Inhale, IB.Rate, 1, THIGH, SHIN, PARAMS)
 			local bottom = PoseMath.idleBreathLayer(IDLE, 0, IB.Rate, 1, THIGH, SHIN, PARAMS)
 			expect.near((peak.Waist :: any).pitch, 2, 1e-9)
-			expect.near((peak.Waist :: any).offset.Y, IB.WaistRise, 1e-6)
 			expect.near((peak.Neck :: any).pitch, -1, 1e-9)
 			expect.near((peak.LeftShoulder :: any).offset.Y, 0, 1e-6)
+			expect.near((peak.Root :: any).offset.Y, 0, 1e-9)
+			expect.equal(peak.LeftKnee, nil) -- straight legs at the peak: the standing Idle
 			expect.near((bottom.Waist :: any).pitch, 0, 1e-9)
-			expect.near((bottom.Waist :: any).offset.Y, 0, 1e-9)
+			expect.near((bottom.Root :: any).offset.Y, -IB.LegRise, 1e-6) -- Vector3 components are float32
+			for _, knee in { "LeftKnee", "RightKnee" } do
+				expect.truthy(((bottom[knee] :: any).pitch or 0) < -10, `{knee} bends at the bottom`)
+			end
 			for i = 0, 20 do
 				local layer = PoseMath.idleBreathLayer(IDLE, i / 20, IB.Rate, 1, THIGH, SHIN, PARAMS)
-				expect.near((layer.Root :: any).offset.Y, 0, 1e-9)
-				for _, joint in { "LeftHip", "RightHip", "LeftKnee", "RightKnee", "LeftAnkle", "RightAnkle" } do
-					expect.equal(layer[joint], nil)
-				end
+				expect.near((layer.Waist :: any).offset.Y, 0, 1e-9)
 			end
 		end
 	)
 
-	-- head top / torso shoulders / hand span rise over one breath on the T062 rig, feet planted
-	local function rigBreath(params: PoseMath.IdleBreathParams): (number, number, number)
+	-- T-172: the waist seam gap (UpperTorso bottom centre to LowerTorso top centre; 0 on the standing rig)
+	local function seamGap(rig: any): number
+		local ut, lt = rig.UpperTorso, rig.LowerTorso
+		return ((ut.cf * Vector3.new(0, -ut.size.Y / 2, 0)) - (lt.cf * Vector3.new(0, lt.size.Y / 2, 0))).Magnitude
+	end
+
+	-- head top / torso shoulders / hand span rise over one breath on the T062 rig, feet planted; also the worst waist
+	-- seam gap and the worst foot move (both feet's part centres vs the standing hold) over the breath
+	local function rigBreath(
+		params: PoseMath.IdleBreathParams,
+		hold: PoseMath.Pose?,
+		amp: number?
+	): (number, number, number, number, number)
+		local h = hold or IDLE
+		local standing = RigFK.fk(PoseMath.footPlant(h))
 		local headLow, headHigh, shoulderLow, shoulderHigh = math.huge, -math.huge, math.huge, -math.huge
 		local spanLow, spanHigh = math.huge, -math.huge
+		local seam, feet = 0, 0
 		for i = 0, 200 do
-			local pose = written(IDLE, i / 200, 1, params, IB.Rate)
-			-- knees 0: the legs stay straight all breath
-			for _, knee in { "LeftKnee", "RightKnee" } do
-				expect.near(((pose[knee] or {}) :: any).pitch or 0, 0, 1e-9, `{knee} at {i / 200}`)
-			end
+			local pose = written(h, i / 200, amp or 1, params, IB.Rate)
 			local rig, joints = RigFK.fk(pose)
+			seam = math.max(seam, seamGap(rig))
+			for _, foot in { "LeftFoot", "RightFoot" } do
+				feet = math.max(feet, (rig[foot].cf.Position - standing[foot].cf.Position).Magnitude)
+			end
 			local head = rig.Head.cf.Position.Y + rig.Head.size.Y / 2
 			-- the torso's shoulders (joint positions on the UpperTorso), not the UpperArm centres the flare lifts
 			local shoulder = (joints.LeftShoulder.Y + joints.RightShoulder.Y) / 2
@@ -226,38 +244,45 @@ return function(test)
 			headLow, headHigh = math.min(headLow, head), math.max(headHigh, head)
 			shoulderLow, shoulderHigh = math.min(shoulderLow, shoulder), math.max(shoulderHigh, shoulder)
 			spanLow, spanHigh = math.min(spanLow, span), math.max(spanHigh, span)
-			for _, foot in { rig.LeftFoot, rig.RightFoot } do
-				expect.near(foot.cf.Position.Y - foot.size.Y / 2, 0, 0.03, `sole at phase {i / 200}`)
+			if h == IDLE then
+				-- the Idle hold's soles on the floor, and Neck -1 keeps the head level: the face looks within 2 deg of
+				-- horizontal all breath (Ready has its own lean; its feet are checked against its standing hold above)
+				for _, foot in { rig.LeftFoot, rig.RightFoot } do
+					expect.near(foot.cf.Position.Y - foot.size.Y / 2, 0, 0.03, `sole at phase {i / 200}`)
+				end
+				expect.truthy(
+					math.abs(math.deg(math.asin(rig.Head.cf.LookVector.Y))) <= 2,
+					`head tilt at {i / 200}`
+				)
 			end
-			-- Neck -1 keeps the head level: the face looks within 2 deg of horizontal all breath
-			expect.truthy(
-				math.abs(math.deg(math.asin(rig.Head.cf.LookVector.Y))) <= 2,
-				`head tilt at {i / 200}`
-			)
 		end
-		return headHigh - headLow, shoulderHigh - shoulderLow, spanHigh - spanLow
+		return headHigh - headLow, shoulderHigh - shoulderLow, spanHigh - spanLow, seam, feet
 	end
 
 	test(
-		"final spec on the T062 rig (A-158 clip, WaistRise 0.2): head + shoulders rise, soles planted, head level, arms flare out",
+		"T-172 default on the T062 rig (rise from the legs): head + shoulders +0.20, seam shut every frame, feet still, hands +0.65",
 		function()
-			-- A-158: the rise is in the upper body (Waist 0.2, no shrug): the head top rises the clip's 0.20 and the
-			-- shoulders rise with it (T062: 0.199 / 0.199; the UpperArm centres rise 0.254, that extra is the flare)
-			local headRise, shoulderRise, span = rigBreath(CLIP)
+			-- the head top rises the clip's 0.20 (T062: 0.199) and the torso's shoulders with it (the UpperArm centres
+			-- rise more: the flare lifts them)
+			local headRise, shoulderRise, span, seam, feet = rigBreath(PARAMS)
 			expect.near(headRise, 0.2, 0.02, "head rise")
 			expect.near(shoulderRise, headRise, SHOULDER_TOL, "shoulders rise with the head")
 			-- 12 deg of shoulder roll: hand span +0.65 +- 0.05 stud (the clip's +13 % of the height)
 			expect.near(span, 0.65, 0.05, "hand span change")
+			expect.truthy(seam <= SEAM_MAX, `waist seam gap {seam}`)
+			expect.truthy(feet <= FEET_MAX, `foot moved {feet}`)
 		end
 	)
 
 	test(
-		"default on the T062 rig (A-158 interim, WaistRise 0.08): head + shoulders rise 0.08, hands +0.65",
+		"T-172 contrast: the same rise from the Waist (A-158, legs straight) opens the waist seam",
 		function()
-			local headRise, shoulderRise, span = rigBreath(PARAMS)
-			expect.near(headRise, 0.08, 0.01, "head rise")
-			expect.near(shoulderRise, headRise, SHOULDER_TOL, "shoulders rise with the head")
-			expect.near(span, 0.65, 0.05, "hand span change")
+			-- MUTATION (T-172, the spec's "rise from the waist again"): this is the old default's layer. Its head rise is the
+			-- same, but the seam row fails: the gap is as tall as the rise.
+			local headRise, _, _, seam = rigBreath(WAIST)
+			expect.near(headRise, 0.2, 0.02, "head rise")
+			expect.truthy(seam > 0.15, `waist seam gap {seam}`)
+			expect.truthy(seam > SEAM_MAX)
 		end
 	)
 
@@ -281,7 +306,7 @@ return function(test)
 			end
 			local function rise(p: number): number
 				local layer = PoseMath.idleBreathLayer(IDLE, p, IB.Rate, 1, THIGH, SHIN, PARAMS)
-				return (layer.Waist :: any).offset.Y
+				return (layer.Root :: any).offset.Y -- T-172: the rise is the legs' (0 at the peak, -LegRise exhaled)
 			end
 			local armAt, riseAt = peakPhase(flare), peakPhase(rise)
 			expect.near(flare(armAt), IB.ArmFlare, 1e-6)
@@ -317,25 +342,20 @@ return function(test)
 	)
 
 	test(
-		"leg joints identical with the breath layer on and off (Idle and half-amp Ready, as written)",
+		"T-172: feet never move and the seam stays shut with the breath layer on (Idle and half-amp Ready, as written)",
 		function()
 			for _, case in { { IDLE, 1 }, { READY, 0.5 } } do
 				local hold, amp = case[1] :: PoseMath.Pose, case[2] :: number
-				local off = PoseMath.footPlant(hold)
-				for i = 0, 20 do
-					local on = written(hold, i / 20, amp)
-					for _, joint in LEGS do
-						local a = PoseMath.toCFrame(joint, on[joint] or {})
-						local c = PoseMath.toCFrame(joint, off[joint] or {})
-						expect.truthy(a:FuzzyEq(c, 1e-6), `{joint} changed at phase {i / 20}`)
-					end
-				end
+				local headRise, _, _, seam, feet = rigBreath(PARAMS, hold, amp)
+				expect.near(headRise, 0.2 * amp, 0.02 * amp + 0.01, "head rise")
+				expect.truthy(feet <= FEET_MAX, `foot moved {feet} (amp {amp})`)
+				expect.truthy(seam <= SEAM_MAX, `waist seam gap {seam} (amp {amp})`)
 			end
 		end
 	)
 
 	test(
-		"dip mechanism (RootDip > 0): body dips at the exhale bottom, 0 at the inhale peak, knees bend",
+		"leg mechanism (LegRise > 0): body dips at the exhale bottom, 0 at the inhale peak, knees bend",
 		function()
 			local bottom = PoseMath.idleBreathLayer({}, 0, MECH_RATE, 1, THIGH, SHIN, MECH)
 			local peak = PoseMath.idleBreathLayer({}, MECH.Inhale, MECH_RATE, 1, THIGH, SHIN, MECH)

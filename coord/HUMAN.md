@@ -560,3 +560,9 @@
   spike, block). Both are still off by default. **Tell us:** turn the arm reach on for everyone (`Anim.ArmReach` 1)? With lean 0, or some
   lean (try 5 or 10 live)? The ball and the hitboxes never move. The hands can't always touch the ball, because the hitbox reaches
   farther than an arm.
+- **(Coder A, Dec 3 ~10:05 PM) Idle breath now rises from the legs (your pick (c), T-172):** the head and shoulders rise the clip's
+  0.20 stud and the waist gap is gone (Studio: gap 0.00004 at most, feet still). Pictures: `coord/coder/captures/t172-idle-front-peak.jpg`
+  (breath in) and `t172-idle-front-bottom.jpg` (breath out). **The cost:** dropping the body 0.2 stud with straight legs at the top takes
+  about 55° of knee bend at the bottom of each breath, so the character does a small knee pump every 1.33 s. See
+  `t172-idle-side-bottom.jpg` (side view, breath out). **Tell us:** keep it, or a smaller rise (owner tuning → Animation → "Idle breath
+  rise from the legs", now 0.2; 0.1 needs ~39° of knee, 0.05 ~27°)?

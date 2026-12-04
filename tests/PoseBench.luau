@@ -341,7 +341,7 @@ local function idleBreath(ch: Char, hold: Layer, holdBase: string, seg: Segment,
 		WaistRise = Tune.get("Anim.IdleBreath.WaistRise"),
 		NeckLift = Tune.get("Anim.IdleBreath.NeckLift"),
 		Shrug = Tune.get("Anim.IdleBreath.Shrug"),
-		RootDip = Tune.get("Anim.IdleBreath.RootDip"),
+		LegRise = Tune.get("Anim.IdleBreath.LegRise"),
 		ArmFlare = Tune.get("Anim.IdleBreath.ArmFlare"),
 		ArmLag = Tune.get("Anim.IdleBreath.ArmLag"),
 	})

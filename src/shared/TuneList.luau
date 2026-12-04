@@ -319,7 +319,7 @@ add("Animation", "Anim.IdleBreath.WaistLift", 0.5, -10, 10, "Idle breath chest l
 add("Animation", "Anim.IdleBreath.WaistRise", 0.01, 0, 0.5, "Idle breath upper-body rise")
 add("Animation", "Anim.IdleBreath.NeckLift", 0.5, -10, 10, "Idle breath head lift")
 add("Animation", "Anim.IdleBreath.Shrug", 0.01, 0, 0.3, "Idle breath shrug")
-add("Animation", "Anim.IdleBreath.RootDip", 0.01, 0, 0.6, "Idle breath dip")
+add("Animation", "Anim.IdleBreath.LegRise", 0.01, 0, 0.6, "Idle breath rise from the legs")
 add("Animation", "Anim.IdleBreath.ArmFlare", 0.5, 0, 30, "Idle breath arm flare")
 add("Animation", "Anim.Flight.FullVy", 1, 20, 150, "Flight blend full speed") -- T-076
 add("Animation", "Anim.Flight.Amp", 0.1, 0, 5, "Flight drift (deg)") -- T-076

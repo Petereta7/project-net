@@ -1226,8 +1226,10 @@ local Config = {
 		IdleMaxSpeed = 0.5, -- T-059 TUNE, studs/s: standing slower than this with no other hold = the Idle hold (our breathing replaces Roblox's idle)
 		-- T-059 idle breathing (PoseMath.idleBreathLayer), the human's 9:25 PM FINAL SPEC (copy of a SPIKED idle clip from
 		-- behind; overrides the 7:30 PM dip values and the 9:15 PM chest-only revision): 0.75 Hz, the head and shoulders rise
-		-- ~0.2 stud with the feet planted and the legs straight, so the rise is in the upper body (Waist offset), not the
-		-- knees (RootDip 0); the arms flare out and back, trailing the chest by 0.24 s at full stamina (ArmLag 0.18 of a breath). Full on the Idle hold (the legs-apart
+		-- ~0.2 stud with the feet planted. T-172 (human pick (c) of A-158, 6:13 PM Dec 3): the rise comes from the legs
+		-- (LegRise: the knees / hips / ankles give at the exhale bottom and straighten to the standing Idle at the inhale peak,
+		-- feet held by leg IK), not the Waist (WaistRise 0: a Waist offset opens the R15 waist seam as tall as itself); the
+		-- arms flare out and back, trailing the chest by 0.24 s at full stamina (ArmLag 0.18 of a breath). Full on the Idle hold (the legs-apart
 		-- Poses.Idle), half on the Ready / Stance / BlockReady / SetReady holds. Rate follows the stamina fraction (TiredRate
 		-- when empty, Rate when full); the phase is advanced, never recomputed, and starts per character.
 		IdleBreath = {
@@ -1235,10 +1237,10 @@ local Config = {
 			TiredRate = 1.1, -- T-059 TUNE, Hz at zero stamina
 			Inhale = 0.4, -- T-059 TUNE, fraction of a breath spent inhaling (rising)
 			WaistLift = 2, -- T-059 TUNE, degrees of chest lift (puff) at the inhale peak
-			WaistRise = 0.08, -- T-059 TUNE (A-158 interim: 0.08 until the human picks; the clip's ~0.2 opens a 0.2 R15 waist seam gap), studs the upper body rises at the Waist at the inhale peak (legs untouched)
+			WaistRise = 0, -- T-059 TUNE (T-172: 0, the rise is LegRise; any Waist rise opens the R15 waist seam as tall as itself), studs the upper body rises at the Waist at the inhale peak
 			NeckLift = -1, -- T-059 TUNE, degrees of neck pitch at the inhale peak (keeps the head level)
 			Shrug = 0, -- T-059 TUNE (A-158: 0, the shoulders ride the Waist rise with the head), studs both shoulders rise at the inhale peak
-			RootDip = 0, -- T-059 TUNE, studs the body dips at the exhale bottom, feet planted by leg IK (final spec: 0, legs straight)
+			LegRise = 0.2, -- T-172 TUNE (was T-059's RootDip, the same mechanism), studs the legs lift the body from the exhale bottom to the inhale peak (standing Idle height at the peak), feet planted by leg IK. 0.2 = the clip's head rise; it takes ~55 deg of knee at the bottom on the T062 leg
 			ArmFlare = 12, -- T-059 TUNE (A-158), degrees of shoulder roll outward at the arm peak (clip: hand span +13 % of the height, ~0.65 stud)
 			ArmLag = 0.18, -- T-059 TUNE, share of a breath the arm flare peaks after the upper body's rise peak (the arms trail the chest): 0.24 s at Rate 0.75
 		},

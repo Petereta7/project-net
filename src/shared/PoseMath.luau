@@ -1129,7 +1129,7 @@ export type IdleBreathParams = {
 	WaistRise: number,
 	NeckLift: number,
 	Shrug: number,
-	RootDip: number,
+	LegRise: number,
 	ArmFlare: number,
 	ArmLag: number,
 }
@@ -1165,11 +1165,11 @@ end
 
 -- T-059 idle breath layer (a delta to add on `hold` with addRaw) at breath `phase` (0..1) and `rate` Hz, scaled by
 -- `amp` (1 = the Idle hold, 0.5 = the half layer on Ready / Stance / BlockReady / SetReady; 0 = an empty delta).
--- b = breathCurve(phase): 0 exhaled, 1 at the inhale peak. The body stands tallest at the peak and dips RootDip x amp
--- studs at the exhale bottom (Root offset -dip x (1 - b)) with both feet planted: each leg is solved with legIK (thigh
--- / shin from the rig) so its ankle stays on the floor point the hold puts it on. The upper body rises at the Waist
--- (offset + WaistRise x b studs, so the legs stay straight: the 9:25 PM spec's rise is in the upper body, not the
--- knees), the chest lifts (Waist pitch + WaistLift x b), the head stays level (Neck + NeckLift x b), the shoulders shrug
+-- b = breathCurve(phase): 0 exhaled, 1 at the inhale peak. T-172: the rise comes from the legs. The body stands at the
+-- hold's height at the peak and sits LegRise x amp studs lower at the exhale bottom (Root offset -dip x (1 - b)) with
+-- both feet planted: each leg is solved with legIK (thigh / shin from the rig) so its ankle stays on the floor point the
+-- hold puts it on (footPlant then levels the soles). The Waist offset (+ WaistRise x b studs) is kept as a knob at 0:
+-- it opens the R15 waist seam as tall as the rise. The chest lifts (Waist pitch + WaistLift x b), the head stays level (Neck + NeckLift x b), the shoulders shrug
 -- Shrug x b studs, and the arms flare out (shoulder roll + ArmFlare x the arm curve, armFlarePhase: ArmLag of a breath
 -- after the rise peak). `rate` is not read (the lag is a share of the cycle); kept so every caller passes the live rate.
 function PoseMath.idleBreathLayer(
@@ -1186,7 +1186,7 @@ function PoseMath.idleBreathLayer(
 	end
 	local b = PoseMath.breathCurve(phase, 1, p.Inhale)
 	local arm = PoseMath.breathCurve(PoseMath.armFlarePhase(phase, p.ArmLag), 1, p.Inhale)
-	local dip = p.RootDip * amp * (1 - b)
+	local dip = p.LegRise * amp * (1 - b)
 	local delta: Pose = {
 		Root = { offset = Vector3.new(0, -dip, 0) },
 		Waist = { pitch = p.WaistLift * amp * b, offset = Vector3.new(0, p.WaistRise * amp * b, 0) },

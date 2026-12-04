@@ -5302,3 +5302,37 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (55 s; step 4 local; cache + affected 5 of 263 specs)`, test_all 2742. WARN: default hash unmeasured since 7ebefab1 (Config comments / A-172 knobs; A-172's `--same` run answered it, IDENTICAL 177f502c). Coord-only change, no `src/`.
 - **Owed:** Q-126 answer; the foot-centre dip trace (R-191); the human's look (A-172 / R-191 / T-162 camera kick).
 - **Next for A:** T-172 (idle breath from the legs), then the foot-dip trace folded into R-191's next pass.
+
+### T-172 — DONE: idle breath rises from the legs (`Anim.IdleBreath.LegRise` 0.2, `WaistRise` 0); head +0.199, waist seam ≤ 0.00004, feet ≤ 0.0007 offline and live; front captures for the human (Coder A)
+- **Baseline:** base 5f41e3c (claim; code = 503a2a5), default hash 177f502c; predicted: client pose only, hash unchanged.
+- **Changed:** the existing T-059 `RootDip` mechanism *is* "rise from the legs": the body stands at the Idle hold's height at the inhale
+  peak (straight legs) and sits lower at the exhale bottom, each ankle held by `legIK`, soles levelled by `footPlant`. So one knob:
+  **`RootDip` renamed `Anim.IdleBreath.LegRise`** (Config, TuneList "Idle breath rise from the legs" 0–0.6, PoseMath type + layer,
+  BodyAnimator, PoseBench) and set **0 → 0.2**; **`WaistRise` 0.08 → 0** (the knob stays). Shrug 0, ArmFlare 12, Rate 0.75 unchanged.
+  The spec wrote `Anim.Idle.LegRise`; there is no `Anim.Idle` table, every breath knob is under `Anim.IdleBreath`, so it went there.
+- **Geometry the human should know:** 0.2 stud of rise from straight legs on the T062 leg (thigh 0.82 + shin 0.93) needs the knee at
+  **−55°** at the exhale bottom (hip 30°, ankle 25°). That is not tiny; it shows as a knee pump from the side. Smaller LegRise costs
+  less (0.1 → ~39°, 0.05 → ~27°, two-bone estimate). HUMAN.md line asks.
+- **Rows (`tests/IdleBreath.spec`, 17, all pass):** config (LegRise 0.2, WaistRise 0); layer (peak: Root 0, straight knees, no Waist
+  offset; bottom: Root −0.2, knees < −10); **T062 rig over the breath: head top +0.199 (0.20 ± 0.02), torso shoulders = head (± 0.03),
+  hand span +0.65 ± 0.05, waist seam gap ≤ 0.005 every frame (worst 0.00005), feet ≤ 0.01 (worst 0.0007), soles 0 ± 0.03, head level**;
+  the same seam / feet rows on half-amp Ready (head +0.10); knees inside §8 (the existing clampPose row now covers the bent knees);
+  **contrast row**: the A-158 Waist rise (WaistRise 0.2, LegRise 0) gives the same head rise but a 0.1999 seam gap. The old
+  "knees 0" and "leg joints identical with the layer on / off" rows were the T-059 straight-leg spec and are replaced by the feet row.
+- **Mutations (run and restored):** Config back to the Waist rise (WaistRise 0.2, LegRise 0) → 5 rows fail, the seam rows with
+  **gap 0.1999** (the spec's mutation). Leg IK off (`dip > 1e9`) → 6 rows fail (soles −0.20, ankles moved 0.28 / 0.14).
+- **Hash:** `sim_sweep --matches 8 --seed0 8500 --length set --phases 4 --same .cache/sweeps/r187base` → **SAME CHECK: IDENTICAL**
+  (32 sets; Config hash 0de49b19 vs 0041ca49, play unchanged). **Default hash 177f502c.**
+- **Studio (one Play Solo, test spike 88471203703459, Rojo synced: Config source read back `LegRise = 0.2`, `WaistRise = 0`; input lock
+  ON → OFF read back; the character only stood still):** 6 s PostSimulation trace, 335 frames: **head top 4.913 → 5.112 (+0.199)**,
+  **waist seam max 0.00004**, **feet max 0.0006**, knee −55.0 … −3.6° (the last few degrees straighten between frames), soles constant,
+  peaks every **1.333 / 1.334 / 1.333 s**. Live = offline. Captures at Rate / TiredRate 0.05 through `TuneDebug` (reset, read back
+  0.75 / 1.1), banner + 8 hitbox overlay parts hidden for the shots only (restored), camera held by a RenderStep bind (unbound):
+  `coord/coder/captures/t172-idle-front-peak.jpg` (no gap), `t172-idle-front-bottom.jpg`, `t172-idle-side-bottom.jpg` (the knee bend).
+  Console: `[NET]` boot lines, the known `rbxassetid://203785492` ×3, Studio DataStore; **0 errors**. Nothing edited or saved in Edit.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (479 s; step 4 local; cache + affected full)`, test_all
+  2630 passed + 112 cached = 2742. (First run failed stylua on my spec's line wrap only; formatted, re-run green.) WARN default hash
+  unmeasured: answered by the `--same` run above.
+- **Owed:** the human's look (keep 0.2 or a smaller LegRise). Not done this session: the A-172 labelled lean 0 vs 10 pair (the
+  Architect's 9:46 PM ask; it wasn't in the last batch either) → next Studio batch.
+- **Next for A:** T-169.1 (PoseStepper), with the A-172 labelled pair + the R-191 foot-dip trace in the next Studio batch.
