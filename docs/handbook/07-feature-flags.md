@@ -45,7 +45,7 @@ experiment flag until then (A-169).
 | `Bot.SetByTempo` | **KILLED (kept)** (A-166): failed A-130's rule twice; revisit after the A-164 step 4 phase standard. Player calls work at 0 |
 | `Bot.IntentBoard` (+ `BoardCover`, `BoardPreDiveOwner`, `IntentKeep`) | KILLED (kept) (A-159) |
 | `QuickCharging`, `ReadMatch`, `SealLine` | KILLED (A-160, Q-031, Q-035) |
-| `ServeIntent`, `ReadShadowKeep`, `RunFullSpike` | KILLED, deciding unit not on file → T-160 item 5 audit |
+| `ServeIntent` | KILLED, deciding unit not on file → T-160 item 5 audit (`ReadShadowKeep`, `RunFullSpike` since deleted) |
 | `Bot.ThreatRead`, `Bot.ChargedPeak` (gate kept per A-160), `JumpSet`, `RunAttack`, … (15) | FLIPPED → delete the 0 branch as standby work |
 | `Bot.HumanLimits`, `Anim.Run.Stepped` | RELEASE |
 
@@ -61,8 +61,9 @@ experiment flag until then (A-169).
 | `Bot.TakeoffJumpRead`, `Bot.DirectionRead`, `Bot.BlockWipeAware` | KILLED (kept), A-171; the over-the-top check didn't pay either (19f7b89), so the block-read line is **parked** |
 | `Bot.IntentBoard` (+ `BoardCover`, `BoardPreDiveOwner`) | KILLED, code kept (A-159 gate not met, e0d550e) |
 | `Bot.SetByTempo` | KILLED (kept), A-166 |
-| `RunFullSpike`, `IntentKeep` | **deleted** (T-171.1, T-171.2) |
-| `ReadShadowKeep`, `ReadMatch`, `SealLine`, `ServeIntent` | KILLED → delete queued (T-171.3–.6; ServeIntent (b) lost, A-173) |
+| `RunFullSpike`, `IntentKeep`, `ReadShadowKeep` | **deleted** (T-171.1, T-171.2, T-171.3) |
+| `ReadMatch`, `SealLine`, `ServeIntent` | KILLED → delete queued (T-171.4–.6; ServeIntent (b) lost, A-173) |
+| `Bot.AttackCal` (C, T-158), `Bot.SetPredictsHitter` (B, A-178 item 2) | undecided; 5 with the Anim three, allowed by A-179 until AttackCal is decided |
 
 ## Ideas parked (not code)
 

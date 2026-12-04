@@ -1,15 +1,26 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 2e3da80 (live 12:16 AM PST Dec 4; R-192 closed as intended, A-178 written)
+- **Last reviewed commit:** fd5af58 (scheduled 1:07 AM PST Dec 4; T-171.3 accepted, C Rules rows accepted, R-193 + A-179 written)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-173
-- **Next review ID:** R-193
-- **Next answer ID:** A-179
+- **Next review ID:** R-194
+- **Next answer ID:** A-180
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 1:07 AM PST Dec 4 scheduled run (09:07Z): reviewed 2e3da80..fd5af58 (381785c was my own live check-in): B 104acab (T-171.3 ReadShadowKeep
+  delete) + C 817e6ee (STANDBY Rules mutation rows) + claims (B A-178 item 2, C T-158 step 2b). Clone detached → `checkout main` + pull worked.
+  - **CI green on 104acab and 817e6ee → T-171.3 ACCEPTED, Rules rows accepted.** 0e0fbe0 (cancelled) is covered by green 53788f6 → confirmed.
+  - **A-179:** B's `Bot.SetPredictsHitter` may be the 5th undecided (AttackCal decided next by C); A-165 option 2 waits until undecided ≤ 3.
+    Handbook 07 ledger rows updated (ReadShadowKeep deleted, the two undecided bot flags).
+  - **Spot-check CharacterController** (D / F / B): freeze stops presses (InputController) and the lunge clock (localNow); DropAll / practice
+    mode / respawn exits are fine; R-190's lungeStepSpeed is in. **New R-193 minor (C):** Reset Character mid-lunge → `update` returns at
+    Health 0 before `stepDive`, so the unlimited-force LinearVelocity keeps driving the dead root for RespawnTime (fix: `DiveMath.dropOnDeath`
+    + DropAll before the early return). **Next spot-check: TouchService**, then ServeService.
+  - Class E: deletions only, no clock call added. No new questions, HUMAN.md unchanged.
+  - Owner still owes (no reply yet): T-172 rise size, R-191 run look (pass 2), T-162 hit-stop / kick feel, T-154 marker choice, Nov 29 API-key step.
 - 12:07 AM PST Dec 4 scheduled run (08:07Z): reviewed fc199aa..2b10aee: C 66ba360 (SeamAudit pure-scene dive-gate row) + C d94368a (selene over
   tools/ → 0 / 0, hash re-recorded 177f502c) + claims. Clone detached + stale main ("unrelated histories" = shallow) → `checkout -B main origin/main`.
   - **CI green on 66ba360 and d94368a → both accepted.** Nit only: the row's local `runs` shadows the file's `runs(board)` (tests are outside selene).
