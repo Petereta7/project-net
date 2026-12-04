@@ -36,10 +36,13 @@ def stroke(draw, c, r, a0, a1, W, bristles, ragged, seed, tau=0.0, wmul=1.0, seg
     for b in range(bristles):
         v0, v1 = b / bristles, (b + 1) / bristles
         vm = 0.5 * (v0 + v1)
-        t_end = 1.0 - ragged * fbm1(vm * 2.3, seed + b)
-        if fbm1(vm * 3.0, seed + 99) < gap:      # missing bristle: only its head half is drawn
+        t_end = 1.0 - ragged * fbm1(vm * 7.3, seed + b) * (0.6 + 0.8 * fbm1(vm * 13.1, seed + 3 * b))
+        if segs > 1:
+            t_end = 0.92
+        elif fbm1(vm * 3.0, seed + 99) < gap:      # missing bristle: only its head half is drawn
             t_end = min(t_end, 0.45)
-        t_end *= (1.0 - tau * (0.75 + 0.5 * fbm1(vm * 1.7, seed + 7)))
+        if segs == 1:
+            t_end *= (1.0 - tau * (0.75 + 0.5 * fbm1(vm * 1.7, seed + 7)))
         if t_end <= 0.05:
             continue
         for s in range(segs):
@@ -51,7 +54,7 @@ def stroke(draw, c, r, a0, a1, W, bristles, ragged, seed, tau=0.0, wmul=1.0, seg
                 t = ts0 + (ts1 - ts0) * tl
                 w = W * wmul * smoothstep(0, 0.1, t) * (1 - t) ** 0.7
                 if segs > 1:  # each piece is its own teardrop: round head, pointed tail
-                    w = W * wmul * (1 - 0.5 * t) * smoothstep(0, 0.2, tl) * (1 - tl) ** 0.8 * 2.6
+                    w = W * wmul * (1 - 0.5 * t) * smoothstep(0, 0.2, tl) * (1 - tl) ** 0.8 * 1.5
                 a = a0 + (a1 - a0) * (t + push * (s + 1) / segs)
                 rr_in = r + (v0 - 0.5) * w
                 rr_out = r + (v1 - 0.5) * w
@@ -59,7 +62,24 @@ def stroke(draw, c, r, a0, a1, W, bristles, ragged, seed, tau=0.0, wmul=1.0, seg
                 right.append(arc_point(c, rr_out, a))
             poly = left + right[::-1]
             if len(poly) >= 3:
-                draw.polygon([(x * SS, y * SS) for x, y in poly], fill=255)
+                if segs == 1 and bristles > 2:
+                    # draw the head part solid, then the tail as broken dashes (dry brush)
+                    cut = int(n * min(1.0, 0.55 / max(ts1, 1e-6)))
+                    head = left[:cut + 1] + right[:cut + 1][::-1]
+                    draw.polygon([(x * SS, y * SS) for x, y in head], fill=255)
+                    i0 = cut
+                    k = 0
+                    while i0 < n:
+                        L = max(4, int(n * (0.06 + 0.10 * fbm1(vm * 5 + k, seed + 17 * b))))
+                        gap_n = max(2, int(n * 0.03 * (1 + 2 * fbm1(vm * 9 + k, seed + 5 * b))))
+                        i1 = min(n, i0 + L)
+                        seg = left[i0:i1 + 1] + right[i0:i1 + 1][::-1]
+                        if len(seg) >= 3:
+                            draw.polygon([(x * SS, y * SS) for x, y in seg], fill=255)
+                        i0 = i1 + gap_n
+                        k += 1
+                else:
+                    draw.polygon([(x * SS, y * SS) for x, y in poly], fill=255)
 
 def speed_line(draw, p, length, W, angle, curve, seed, tau=0.0):
     n = 60
