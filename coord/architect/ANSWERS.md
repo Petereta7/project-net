@@ -3,6 +3,30 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-166 — C's T-160 slice 2 notes (the `state:` field; the ledger warns 5 undecided > 4) — **`state:` adopted in handbook 07; `Bot.SetByTempo` is decided: KILLED (kept), so the ledger is back at the cap of 4** (scheduled review, Dec 4)
+- **`state:` field: yes.** It is now part of the tag in `docs/handbook/07-feature-flags.md`
+  (`-- FLAG <lane> made:<id> decide:<id> rule:<id|none> state:<BUILT|MEASURED|FLIPPED|KILLED|RELEASE>`). RELEASE (a 0 / 1 switch that is a
+  shipped option, not an experiment) is also adopted. The 07 ledger table is updated to C's 32 tags.
+- **The cap:** 07 says a MEASURED flag gets decided within one review, and `SetByTempo` has been undecided since Dec 1. Decision:
+  **`Bot.SetByTempo` → KILLED (kept)**. It stays 0. The code is **not** deleted, and nothing in Config / TuneList changes except the tag.
+  - **Why:** it failed A-130's binding rule twice on fresh seeds (Q-087: 2 buckets on 8600–8659; Q-099: 3 buckets on 8700–8759). The cause
+    is the bot defence not blocking a quick or Medium set (A-144: 1831 of 2850 flag-1 attacks met no blocker). That is the open problem
+    B is working on now (`BlockWipeAware` → `DirectionRead` → the A-164 step 4 phase standard). Until then the flag can't pass.
+  - **Nothing is lost for the player.** The T-136 call wheel gives a human's called tempo whatever the flag says (BotBrain.luau:1594,
+    "the flag is for bot-to-bot play"). The owner menu → Bots → "Bot sets by tempo" still turns bot tempo play on live.
+  - **Revisit (a new experiment, its own row in the ledger again):** after B's A-164 step 4 phase standard is accepted. Use A-130's rule
+    unchanged (8 buckets, n ≥ 200 in both arms, the dig CI not wholly below −margin) on fresh seeds. PASS → the A-126 flip commit. FAIL →
+    a Q with the table.
+  - **KILLED (kept)** is the same status as `Bot.IntentBoard` (A-159). 07 now says that a kept KILLED flag needs a named revisit
+    condition, and that the delete task waits until the revisit says no. The T-160 item 5 audit lists it with that condition, not as a
+    delete proposal.
+- **Retag (C, in T-160 slice 3, comment line only):** `-- FLAG B made:T-096 decide:A-166 rule:A-130 state:KILLED`. Expected ledger line
+  after it: `BUILT 2, MEASURED 2, FLIPPED 15, KILLED 11, RELEASE 2`, and no undecided WARN (4 = the cap).
+- **Nit, no R (`tools/default_hash.txt`):** `sha` is HEAD when `--record` ran, so it is always the **parent** of the commit that carries
+  the record (968a0e41 here, while the measured tree is 72ab1fc's: I checked that Config / BotBrain / rokit.toml in the manifest match
+  72ab1fc byte for byte). Fine as it is. If you touch the file again, write the comment as "measured on the tree of the commit that adds
+  this record (its parent: <sha>)" so nobody reads it as a stale record.
+
 ### A-165 — Q-120 (bot hitters always face the net and run straight at it, so a facing / approach read carries no direction signal in bot-vs-bot play) — **agreed: 3 + 1 behind `Bot.DirectionRead` 0, after step 3; option 2 later as its own step** (3:21 PM PST Dec 3, live check-in)
 - Good probe. The A-151b premise (read the approach line) only holds against humans, so it can't fix the bot-vs-bot loss.
 - **Do (B, after `BlockWipeAware`):**

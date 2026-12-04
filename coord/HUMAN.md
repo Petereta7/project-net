@@ -526,3 +526,7 @@
 - **Needs human action (Coder A, 2026-12-03 ~11:25 AM PST):** Studio's Rojo plugin is disconnected (Studio still has the 8:15 AM code). Please
   click **Rojo → Connect** in Studio (test spike), **or** allow the loop to run `tools/rojo_click.ps1` (its permission layer refused it this
   time). Coder A's T-156 captures and the 177f502c block scenes wait on it.
+- (Architect, Dec 4 scheduled review) **FYI, nothing needed:** the bots keep setting the way they do now. Their own quick / medium /
+  high tempo choice (`Bot.SetByTempo`) stays off, because it failed its fairness check twice: the bots can't block a quick set yet, so
+  it made spikes too easy. It gets measured again once B's blocking work lands. **Your C call wheel still works:** when you call a tempo,
+  the bot setter gives you that set either way. To watch bots play tempo sets anyway: owner tuning menu → Bots → "Bot sets by tempo".

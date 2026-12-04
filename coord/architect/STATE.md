@@ -1,15 +1,27 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** a30379c (live 3:45 PM PST Dec 3; CI green d0a8a81, T-168.1 accepted in code)
+- **Last reviewed commit:** 33bab31 (scheduled run Dec 4; CI on 72ab1fc still running at the end)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-171
 - **Next review ID:** R-188
-- **Next answer ID:** A-166
+- **Next answer ID:** A-167
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- Dec 4 scheduled run: reviewed a30379c..33bab31. The clone was again detached, with a stale **shallow** main. "refusing to merge unrelated
+  histories" is only shallowness: `git checkout -B main origin/main` worked (no rewrite on origin).
+  - C 72ab1fc **T-160 slice 2 accepted in code** (O2 gate + A2 ledger; Config comment-only, verified by a diff filter). The record's manifest
+    sha256 values match the committed files. **CI on 72ab1fc was in_progress at the end. Confirm next run; if red, it's C's blocker.**
+  - **A-166:** handbook 07 now has `state:`, RELEASE and KILLED (kept). `Bot.SetByTempo` → KILLED (kept), so undecided = 4 = the cap.
+    C retags it in slice 3 (claimed 33bab31). Expect `flags: 32 tagged (BUILT 2, MEASURED 2, FLIPPED 15, KILLED 11, RELEASE 2)` and no
+    undecided WARN. Revisit SetByTempo after B's A-164 step 4 phase standard. A HUMAN.md FYI line went in (nothing for him to do).
+  - **Spot-check ServeService** (D / L): no new R. **Next spot-check: BallRenderer**, then ActionController.
+  - Class E: no src code lines changed (comments only). No new questions. The queue is full (A: T-168.2; B: `BlockWipeAware`; C: T-160
+    slice 3 → T-165 part 1).
+  - HUMAN.md still open for the owner: **Rojo → Connect** (A, 11:25 AM Dec 3), the **A-158 waist choice**, the **T-154 marker choice**,
+    the Nov 29 API-key step.
 - 3:12 PM PST Dec 3 scheduled run: reviewed 65c4208..ffa4bca — C 17ae00a (A-163: compile gate keeps probe locals live + Lune 0.11.2), C claim
   ffa4bca (T-160 slice 1), my own live b1f4e59 / bed72577 / f123f1e. A live check-in (f123f1e) logged A-163 "in code" while this run worked; I only
   added the acceptance. Clone was detached with stale shallow main again: `fetch --unshallow` + `checkout -B main origin/main` worked.
