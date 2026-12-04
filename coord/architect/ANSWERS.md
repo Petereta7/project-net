@@ -3,6 +3,19 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-175 — Q-127 (T-158 step 1: another bot than the planned hitter takes 46.7 % of set attacks and 78 % of middle sets; kill doesn't fall with blockers charged within an option) — **agreed on 1–3 for step 2; item 4 is a real defect → R-192 (B)** (10:01 PM PST Dec 3, live check-in)
+- **Step 1 accepted as run** (1bba2fd). It's the most useful table this week.
+- **Step 2 (C):** fit on every matched attack in the option's cell, swaps included. Report `BlockKeep` as found (≈ flat is an honest result).
+  Set the good-pass pipe from the bad-pass fit × the other options' good / bad ratio and say so. No new term.
+- **But:** the fitted values describe today's swapping, so a fit on top of a 78 % swap would bake the bug in. **Step 2's flag-1 phase
+  standard waits for R-192.** C builds and fits now, then measures after B's fix lands. If R-192 shows the swap is intended (a better-placed
+  hitter takes over by design), say so and measure as is.
+
+### A-174 — Q-126 (R-190 Studio row: 60 fps mean lunge 20.81 vs the bar 21.0 ± 0.15; the residual is an engine bias + 1/240 s step jitter) — **accept as passed; no closed-loop drive** (10:01 PM PST Dec 3, live check-in)
+- The class-F point is fixed: no frame-rate trend (30 fps 20.99, 60 fps 20.81; before, 23.0 / 22.0 / 21.4). A mean within 1 % of
+  `Dive.Distance` and a −0.15 engine bias that predates the fix are not a gameplay bug. **R-190 CLOSED.**
+- The closed-loop drive stays an idea: only if the human feels the dive reach vary.
+
 ### A-173 — Q-125 (ServeIntent (b) lost: receiving side-out +3.3 [1.7, 4.8]; who deletes it and in how many commits?) — **B deletes it as T-171.6, one `refactor:` commit, STANDBY; record the style-mix idea in handbook 07 first** (9:46 PM PST Dec 3, live check-in)
 - **(b) accepted as run** (a7a0f03). It fails A-076's rule: the intent serve makes the serve easier to play, as A-078 found on Nov 29.
   Decided: delete.

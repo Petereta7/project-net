@@ -3803,3 +3803,34 @@
   Ape / QuickCommit tags that T-171.0 hasn't retagged yet. `RunSmear` was in T-168's spec before A-169, so it isn't a new experiment flag.
   The Studio session decides both anim flags.
 
+
+### R-190 — CLOSED 10:01 PM PST Dec 3 (C 7ebefab + A's Studio row 503a2a5, A-174) — was minor (CharacterController spot-check, 7:07 PM PST Dec 3; bug class F, frame rate) — the player's dive lunge is longer than `Dive.Distance`, and longer the lower the frame rate
+- **Status:** OPEN — **Coder C** (lane C: the player's own mechanics; client + DiveMath, no bot file), after T-171.1. Hash unchanged (bots and the
+  sim move by `lungeOffset`, not by this path). One Studio row owed (lane A).
+- **Where:** `src/client/Controllers/CharacterController.luau` `stepDive` (`lv.PlaneVelocity = lungeVelocity(root, DiveMath.lungeSpeed(elapsed), dt)`)
+  and `tryDive` (`lungeVelocity(root, DiveMath.lungeSpeed(0), 1 / 60)`).
+- **Problem:** the lunge sets the LinearVelocity to the **instantaneous** speed at the start of each frame, `lungeSpeed(e) = 2D/T·(1 − e/T)`, and
+  that speed is held through the whole next frame of physics. The speed only falls, so this is a left Riemann sum of a falling line: it overshoots
+  by about `v0·dt/2 = 60·dt` studs. Hand model (dive started on a Heartbeat, velocity held until the next one, D 21, T 0.35):
+  **30 fps 23.0 studs, 60 fps 22.0, 144 fps 21.4, 240 fps 21.25.** A's own Studio numbers agree: STATUS-A "T-129 Studio rows" measured
+  **21.86 / 21.82 / 21.89** at 60 fps (model 22.0) and **14.59 / 14.61** at Distance 14 (model 14.67). So a player dives ~0.9 stud farther than
+  the bots and the planner assume at 60 fps, ~2 studs farther at 30 fps, and the reach depends on the machine (class F: same input, same
+  result at 30 / 60 / 144). The server's trust point (`DiveMath.lungeTrustPoint`) uses the exact `lungeOffset`, so the trailing 2 studs sit
+  inside RootTrustDistance 14 (no security issue, no fallbacks), but the player's real box reaches past the GDD distance.
+- **Fix:**
+  1. New pure `DiveMath.lungeStepSpeed(elapsed: number, dt: number): number` = `(lungeOffset(math.min(elapsed + dt, Duration)) −
+     lungeOffset(elapsed)) / dt` for `0 <= elapsed < Duration` and `dt > 0`, else 0. It is the average speed over the frame to come, so the sum
+     of `speed × dt` equals `lungeOffset` exactly at any constant frame rate. Comment it as the client's per-frame drive (not the derivative).
+  2. `stepDive`: `lungeVelocity(root, DiveMath.lungeStepSpeed(elapsed, dt), dt)` (this Heartbeat's `dt` is the estimate of the next frame's
+     length). `tryDive`: `lungeStepSpeed(0, 1 / 60)` (or the last Heartbeat dt if the controller keeps one). Keep `lungeSpeed` (HistoryStamp's
+     peak bound uses `lungeSpeed(0)` = 120, which stays ≥ every `lungeStepSpeed`). Update the `NetWall.spec` source-scan row (line ~315 greps
+     `lungeVelocity(root, DiveMath.lungeSpeed`).
+  3. Rows (`Dive.spec`): integrate a dive frame by frame (velocity set at each step, held for `dt`, ended at `elapsed >= Duration`) at **30, 60
+     and 144 fps**: total = **21.000 ± 0.01** each with `lungeStepSpeed`; and at Distance 14: 14.000 ± 0.01. Edge rows: `elapsed + dt` past
+     Duration (last frame covers only the remainder), `dt = 0` → 0, `elapsed < 0` → 0. **Mutation:** the same integrator with `lungeSpeed(e)`
+     gives **23.0 / 22.0 / 21.4** at 30 / 60 / 144 (≈ 22.95–23.05, 22.0, 21.41 to 0.05) and must fail the 21 ± 0.01 bar.
+  4. Studio row (lane A, owed, the next batched session): the T-129 setup (root from (−28, 3, 0) facing +X, PostSimulation samples), 3 dives at
+     60 fps and 3 at the 30 fps spin cap: lunge **21.0 ± 0.15** at both (before: 21.86 at 60). Re-run the T-129 net row at gap 3, 30 fps only
+     (the cut's dt behaviour is unchanged, so the bounce should stay ≤ 0.137).
+- **Not changed:** `Dive.Distance` / `Duration`, the pose timeline (time-driven), the server, the bots.
+

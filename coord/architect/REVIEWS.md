@@ -17,36 +17,6 @@
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
-### R-190 — minor (CharacterController spot-check, 7:07 PM PST Dec 3; bug class F, frame rate) — the player's dive lunge is longer than `Dive.Distance`, and longer the lower the frame rate
-- **Status:** OPEN — **Coder C** (lane C: the player's own mechanics; client + DiveMath, no bot file), after T-171.1. Hash unchanged (bots and the
-  sim move by `lungeOffset`, not by this path). One Studio row owed (lane A).
-- **Where:** `src/client/Controllers/CharacterController.luau` `stepDive` (`lv.PlaneVelocity = lungeVelocity(root, DiveMath.lungeSpeed(elapsed), dt)`)
-  and `tryDive` (`lungeVelocity(root, DiveMath.lungeSpeed(0), 1 / 60)`).
-- **Problem:** the lunge sets the LinearVelocity to the **instantaneous** speed at the start of each frame, `lungeSpeed(e) = 2D/T·(1 − e/T)`, and
-  that speed is held through the whole next frame of physics. The speed only falls, so this is a left Riemann sum of a falling line: it overshoots
-  by about `v0·dt/2 = 60·dt` studs. Hand model (dive started on a Heartbeat, velocity held until the next one, D 21, T 0.35):
-  **30 fps 23.0 studs, 60 fps 22.0, 144 fps 21.4, 240 fps 21.25.** A's own Studio numbers agree: STATUS-A "T-129 Studio rows" measured
-  **21.86 / 21.82 / 21.89** at 60 fps (model 22.0) and **14.59 / 14.61** at Distance 14 (model 14.67). So a player dives ~0.9 stud farther than
-  the bots and the planner assume at 60 fps, ~2 studs farther at 30 fps, and the reach depends on the machine (class F: same input, same
-  result at 30 / 60 / 144). The server's trust point (`DiveMath.lungeTrustPoint`) uses the exact `lungeOffset`, so the trailing 2 studs sit
-  inside RootTrustDistance 14 (no security issue, no fallbacks), but the player's real box reaches past the GDD distance.
-- **Fix:**
-  1. New pure `DiveMath.lungeStepSpeed(elapsed: number, dt: number): number` = `(lungeOffset(math.min(elapsed + dt, Duration)) −
-     lungeOffset(elapsed)) / dt` for `0 <= elapsed < Duration` and `dt > 0`, else 0. It is the average speed over the frame to come, so the sum
-     of `speed × dt` equals `lungeOffset` exactly at any constant frame rate. Comment it as the client's per-frame drive (not the derivative).
-  2. `stepDive`: `lungeVelocity(root, DiveMath.lungeStepSpeed(elapsed, dt), dt)` (this Heartbeat's `dt` is the estimate of the next frame's
-     length). `tryDive`: `lungeStepSpeed(0, 1 / 60)` (or the last Heartbeat dt if the controller keeps one). Keep `lungeSpeed` (HistoryStamp's
-     peak bound uses `lungeSpeed(0)` = 120, which stays ≥ every `lungeStepSpeed`). Update the `NetWall.spec` source-scan row (line ~315 greps
-     `lungeVelocity(root, DiveMath.lungeSpeed`).
-  3. Rows (`Dive.spec`): integrate a dive frame by frame (velocity set at each step, held for `dt`, ended at `elapsed >= Duration`) at **30, 60
-     and 144 fps**: total = **21.000 ± 0.01** each with `lungeStepSpeed`; and at Distance 14: 14.000 ± 0.01. Edge rows: `elapsed + dt` past
-     Duration (last frame covers only the remainder), `dt = 0` → 0, `elapsed < 0` → 0. **Mutation:** the same integrator with `lungeSpeed(e)`
-     gives **23.0 / 22.0 / 21.4** at 30 / 60 / 144 (≈ 22.95–23.05, 22.0, 21.41 to 0.05) and must fail the 21 ± 0.01 bar.
-  4. Studio row (lane A, owed, the next batched session): the T-129 setup (root from (−28, 3, 0) facing +X, PostSimulation samples), 3 dives at
-     60 fps and 3 at the 30 fps spin cap: lunge **21.0 ± 0.15** at both (before: 21.86 at 60). Re-run the T-129 net row at gap 3, 30 fps only
-     (the cut's dt behaviour is unchanged, so the bounce should stay ≤ 0.137).
-- **Not changed:** `Dive.Distance` / `Duration`, the pose timeline (time-driven), the server, the bots.
-
 ### R-191 — minor (T-168.S1 @ a122474, Coder A; renumbered from a duplicate R-190 at 7:58 PM) — the run's silhouette doesn't match the clip yet: stride too narrow, back leg not trailing flat, torso too upright
 - **Status:** OPEN — **Coder A**, in this Studio session, right after the T-162 / T-161 captures (claimed 5d38ecc). The flags stay 0.
 - **What the capture shows** (`t168s1-1-clip-vs-ours.jpg`, the Architect's read of the side-by-side):
@@ -65,6 +35,23 @@
     add Root pitch or pelvis tilt rather than going past −40) → back arm extension.
   - Report each leg's and the torso's image angle, ours vs the clip, at f1 / f5 / f9 / f13.
 - **Accept when:** a new side-by-side where a reader can't tell the silhouettes apart at a glance. Then the human decides the flags.
+
+- **Live finding (A 503a2a5, add to this review):** in Play the run plays (half-step 0.253 s), but the foot centre dips −0.18 stud under the floor at the plant (Roblox's run: −0.06). Fix the drop so the planted sole sits on the floor live, not just in the offline FK row.
+
+### R-192 — major (T-158 step 1 table @ 1bba2fd, lane B; attack assignment) — another bot than the set plan's hitter takes 46.7 % of set attacks and **78 % of middle sets**
+- **Status:** OPEN — **Coder B**, after the A-171 (a) run, before the T-171 standby deletes.
+- **Problem:** the set plan picks an option and its hitter at pass time, and the blockers charged and the attack value are computed for that
+  hitter. In bot play the planned middle hitter mostly isn't the one who attacks. Either the hitter assignment re-runs after the set and
+  hands the ball to whoever is closest, or the planned middle hitter is late / out of position and someone else takes it. Either way the
+  set choice is valuing a hitter who doesn't hit.
+- **Do:**
+  1. Cause table on 8500–8519 for swapped middle sets: planned hitter's distance / time to the set contact vs the actual hitter's; which
+     code path re-assigns (attackTask / calledPlan / approach claim); the planned hitter's state at the set (still in defence? covering?
+     landing?).
+  2. If the swap is a defect, fix it so the planned hitter attacks when it can reach, with a row (planned hitter attacks a reachable middle set)
+     and a mutation. If it's intended (a better-placed hitter takes over), document the rule, and have the set plan use the likely hitter.
+  3. Measure the swap rate before and after. If the fix moves the hash, run the phase standard vs 177f502c.
+- **Why it matters:** T-158's value calibration and every set-choice decision rest on it (A-175).
 
 ### R-077 — minor (R-075 @ 5eb4d71, Coder B) — the visible-state read is late on hurried (tap-jump) hitters, and the readers don't use the window yet
 - **Status:** OPEN — **Coder B, with T-100** (read quality is T-100's job; no churn before the T-099 part 1 baseline). Item 3 goes with
