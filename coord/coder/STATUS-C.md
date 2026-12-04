@@ -639,3 +639,27 @@
 - **Hash:** no src change; 177f502c.
 - **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (480 s; cache + affected 6 of 267 specs). WARN default hash `177f502c -> ?` (Config / TuneList since 63fff8e2: the T-158 step 2 + T-169.1 keys; T-158 step 2 measured `--same` IDENTICAL + 177f502c, no src change here). CI: `gh` not installed here. Studio: none needed.
 - **Next (C):** per A-176 (answered while this ran): STANDBY until B's R-192 lands, then the on-policy round (60 × set × 4 at flag 1 → refit → `--cal 200`; thirds hold → step 3, else AttackCal KILLED (kept) and T-158 closes).
+
+### STANDBY: SeamAudit dive-gate mutation row — DONE (Coder C)
+- **Baseline:** origin/main 33eba924 (my claim on 5a754b71); default hash 177f502c; predicted: tests only, no hash change. Lane C has
+  nothing claimable (T-158 step 2b waits for B's R-192 per A-176; T-171.3–.6 stay lane B). Handbook 04 standby: "add a missing
+  mutation row". The A-124 (b) entry (archive) noted the seam (a) mutation "dive dropped from the audit's gate" no longer turned
+  SeamAudit row 3 red and said it needed a pure scene.
+- **Changed:** `tests/SeamAudit.spec.luau` only. New first row, pure scene (IntentDefence.spec's set-up: side A spikes from
+  (-7, 16, 8), side B defends, now = the take-off): one bot placed 3–24 studs off the top lane's receive point in ±X / ±Z (32
+  placements). For every lane, `BotBrain.auditReadCells`' mask bit = `BotBrain.defenceCoverage`'s gate with the bot's spot on that
+  lane's receive point. The row also asks for at least one lane a run reaches and at least one lane only a dive reaches
+  (`motion.reaches` by the ball's time − 0.1 fails, the gate holds), so the dive half is exercised. No src change.
+- **Mutation (run, restored; `git status` clean on src):** `auditReadCells` gate without `or diveStart(...)` → the new row FAILS
+  ("bot 3 studs off along 1, 0, 0: mask bit vs the coverage gate: expected true, got false"). On the current ball the match rows
+  "board 1 / board 2: the cells re-derive the read's coverage" also go red again (frame 226). So the earlier note no longer holds on
+  the T-155 ball, but the pure row doesn't depend on which cells a 6-rally match happens to produce.
+- **Hash:** tests only; 177f502c.
+- **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (681 s; cache + affected 22 of 267 specs); fingerprint
+  27e84c1516b8. The first run failed at stylua (line wrap in the new row); fixed with `stylua`, re-run green. WARN default hash
+  `177f502c -> ?` is the existing Config / TuneList one since 63fff8e2 (T-158 step 2 + T-169.1 keys). Nothing here touches src.
+  CI: `gh` isn't installed here. Studio: none needed.
+  After the rebase onto fc199aab (A's R-191 FloorGuard / JointWriter / BodyAnimator code): **PASS: all 6 checks** (564 s;
+  affected 22 of 268 specs; test_all 2776); fingerprint 4470d942344f. Then 74131f9a (architect, coord only).
+- **Owed:** none.
+- **Next (C):** STANDBY until B's R-192 lands. Then the A-176 on-policy round (60 × set × 4 at AttackCal 1 → refit → `--cal 200`).

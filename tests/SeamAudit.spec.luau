@@ -8,11 +8,18 @@
 --     every claim names a cell, the masks only name members;
 --   * the cells re-derive the read's own coverage (BotBrain.defenceCoverage: a member's spot within BotTeam.reach() of a
 --     cell's receive point and its reach gate bit set, or a human) to 1e-3 on every audited read; a cell whose rounded
---     (0.01) receive point is within 0.02 stud of the reach edge may count either way (the recount brackets it).
+--     (0.01) receive point is within 0.02 stud of the reach edge may count either way (the recount brackets it);
+--   * pure scene (the dive half of the reach gate; the 6-rally match has no dive-only cell since T-129's 21-stud dive):
+--     one bot placed around the top lane's receive point, auditReadCells' mask bit = defenceCoverage's gate (the bot's
+--     spot on that receive point) for every lane, and at least one lane only a dive reaches (no run by the ball's time).
 
+local BallSim = require("../src/shared/BallSim")
+local BotBrain = require("../src/shared/BotBrain")
 local BotTeam = require("../src/shared/BotTeam")
+local Config = require("../src/shared/Config")
 local MatchLog = require("../src/shared/MatchLog")
 local MatchRecord = require("./MatchRecord")
+local Trajectory = require("../src/shared/Trajectory")
 local expect = require("./expect")
 
 local RALLIES = 6
@@ -60,7 +67,120 @@ local function runs(board: number): { on: { string }, off: { string } }
 	return c
 end
 
+-- The pure scene (IntentDefence.spec's): side A spikes from (-7, 16, z) at CONTACT_AT, side B defends, now = the take-off.
+local STAND = BotBrain.STANDING_Y
+local CONTACT_AT = 10
+local NOW = CONTACT_AT - 0.55
+
+local function defender(id: number, pos: Vector3): BotBrain.BotView
+	return {
+		id = id,
+		team = "B",
+		side = 1,
+		pos = pos,
+		facing = BotBrain.netFacing(1),
+		airborne = false,
+		busy = false,
+		stamina = 100,
+		role = BotTeam.roleFor(6, 6),
+		slot = 6,
+		position = 6,
+	} :: any
+end
+
+local function sceneWorld(bots: { BotBrain.BotView }): BotBrain.World
+	local traj = Trajectory.new(Vector3.new(-7, 16, 0), Vector3.zero, NOW)
+	return {
+		now = NOW,
+		dt = 1 / 60,
+		traj = traj,
+		plan = BallSim.plan(traj),
+		kind = "Spike",
+		rally = {
+			possession = "A",
+			touches = 2,
+			lastToucher = 1,
+			lastWasBlock = false,
+			servingTeam = "A",
+			serveLive = false,
+		},
+		bots = bots,
+		oneVsOne = false,
+		rng = BotBrain.rng(5),
+		difficulty = 1,
+	} :: any
+end
+
+local function groundAt(o: BotTeam.LaneOdd): (number, Vector3)
+	local tR = Trajectory.timeAtHeight(o.traj, STAND + 0.2) or (o.traj.t0 + o.flight)
+	local p = Trajectory.positionAt(o.traj, tR)
+	return tR, Vector3.new(p.X, STAND, p.Z)
+end
+
 return function(test)
+	test(
+		"pure scene: the audit's mask bit = defenceCoverage's reach gate, dive-only lanes included",
+		function()
+			local visible = BotTeam.visible({
+				side = -1,
+				hitter = Vector3.new(-3, STAND, 8),
+				facing = Vector3.xAxis,
+				contact = Vector3.new(-7, 16, 8),
+				contactAt = CONTACT_AT,
+				speedPower = 1,
+				blockers = {},
+			})
+			local probe = defender(30, Vector3.new(24, STAND, 0))
+			local odds = BotTeam.laneOdds(visible, visible.blockers, {
+				{ pos = probe.pos, speed = Config.Movement.SprintSpeed, delay = BotBrain.reaction(1) },
+			})
+			expect.truthy(#odds >= 4, `lanes {#odds}`)
+			local _, top = groundAt(odds[1])
+			local diveOnly, runs, compared = 0, 0, 0
+			for _, d in { 3, 6, 9, 12, 15, 18, 21, 24 } do
+				for _, dir in { Vector3.xAxis, -Vector3.xAxis, Vector3.zAxis, -Vector3.zAxis } do
+					local b = defender(30, top + dir * d)
+					local w = sceneWorld({ b })
+					local audit: { [string]: any } = {}
+					BotBrain.auditReadCells(w, audit, visible, { b }, odds, {}, {})
+					local byKey: { [string]: { number } } = {}
+					for _, c in audit.cells do
+						byKey[`{c[1]},{c[2]}`] = c
+					end
+					for _, o in odds do
+						local tR, ground = groundAt(o)
+						local c = byKey[`{math.floor(o.cell.X * 100 + 0.5) / 100},{math.floor(
+							o.cell.Z * 100 + 0.5
+						) / 100}`]
+						expect.truthy(c ~= nil, "every lane has an audit cell")
+						local gate = BotBrain.defenceCoverage(w, { b }, { o }, { [30] = ground }) > 0
+						local run = BotBrain.motion.reaches(
+							b.pos,
+							ground,
+							b.stamina,
+							BotBrain.reaction(1),
+							w.now,
+							tR - 0.1
+						)
+						expect.equal(
+							c[7] % 2 == 1,
+							gate,
+							`bot {d} studs off along {dir}: mask bit vs the coverage gate`
+						)
+						compared += 1
+						if gate and not run then
+							diveOnly += 1
+						elseif run then
+							runs += 1
+						end
+					end
+				end
+			end
+			expect.truthy(runs > 0, `lanes a run reaches {runs} of {compared}`)
+			expect.truthy(diveOnly > 0, `lanes only a dive reaches {diveOnly} of {compared}`)
+		end
+	)
+
 	-- board 2 = board 1 with Bot.ReadShadowKeep 1 (A-124 b)
 	for _, board in { 1, 0, 2 } do
 		test(`board {board}: recording only (seamAudit on = off once the audit fields are out)`, function()
