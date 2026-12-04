@@ -955,3 +955,27 @@ delete tasks (or the decision) retag them.
 - **Proposed tag values for the delete commits:** `decide:A-<your answer id> state:KILLED`, then the switch is gone.
 - **Proposed answer:** queue the five deletes as lane B STANDBY / small tasks. Each is hash IDENTICAL by construction (flag 0 branch kept);
   prove it with `--same` vs the 177f502c 8 × 4 smoke run. Put RunFullSpike first. For ServeIntent, (b) on lane C.
+
+### Q-123 — A-164 step 4: none of TakeoffJumpRead / BlockWipeAware / DirectionRead pays, alone or combined. Ledger states, and which consumer to fix first? (Coder B, 2026-12-03 PST)
+- **Measured** (STATUS-B "A-164 step 4"; 60 × set × 4 vs a155ps, `--early-stop default`): all three → side-out +11.7, dig −16.1, kill
+  +17.6. TakeoffJumpRead alone → dig −6.9, kill +4.2 (A-153(b) to the decimal). DirectionRead alone → dig −2.5, kill +4.8, side-out −1.9.
+  BlockWipeAware alone → neutral (kill +0.7 [−0.1, 1.5]). Dir + Wipe → dig −4.9, kill +6.6. No flag flipped. Default 177f502c.
+- **Two different consumers are wrong** (A-161: "an exact read that loses means a consumer is wrong"):
+  1. **Block height on the open-lane window (DirectionRead):** the place is better (|dZ| > half span 57 → 51 %, no lane collapse, edge
+     touches don't grow). But the box meets the open lane's crossing on a part charge, *under* the ball. Over-the-top touches go 29 → 46 %
+     of touches (87 % out), and block-outs go 5.9 → 13.4 % of attacks. BlockWipeAware doesn't help here: its check is the wipe band, and an
+     over-the-top touch is above the box. With DirectionRead it makes things worse.
+  2. **Digger place at the exact read (TakeoffJumpRead):** hitters pile onto the short sharp cross (35 → 45 % of attacks) and kill it clean
+     (kill 24 → 47 %, dug 68 → 44 %). Owner timing is fine (−0.09 s in the combination); the owner is 17.3 studs from the path vs 12.3.
+- **Proposed answer:**
+  - **Ledger (decides 3 of the 6 undecided):** `Bot.TakeoffJumpRead` → KILLED (kept), revisit = consumer 2's fix. `Bot.DirectionRead` →
+    KILLED (kept), revisit = consumer 1's fix. `Bot.BlockWipeAware` → KILLED (kept), revisit with consumer 1 (it is neutral at the default
+    and harmful with DirectionRead). Comment-only retags in Config; hash IDENTICAL. B does it as the first commit of the next item, or C as
+    a T-171.0-style tiny commit.
+  - **Next experiment (one, after the ledger is ≤ 4):** (a) consumer 1 first, by extending BlockWipeAware's test from "the crossing in the
+    wipe band" to "the ball above box top − WipeBandHeight (over the top included)". The choice is full charge / a timing whose box tops the
+    ball at the crossing, or, when nothing tops it, the plan's existing no-block fall-back (no new mechanic). Measured as DirectionRead +
+    the extended BlockWipeAware vs 177f502c. Or (b) consumer 2 first (digger cover of the short sharp cross at TakeoffJumpRead 1). Or
+    (c) the 5:10 PM blend window (straight + open lanes, weighted), which I didn't run: the data says the place is right and the height is
+    wrong. **I'd do (a):** DirectionRead alone already lowers side-out (−1.9), so it is the closest to paying.
+- Until answered, B takes T-171.2–.5 (standby deletes).

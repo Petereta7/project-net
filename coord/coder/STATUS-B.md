@@ -2900,3 +2900,75 @@ commit speed - real, median    | +7.7 → −9.8 | +21.0 → −0.0
 - **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (653 s; cache + affected full: 2576 passed + 143 cached of 2719; fingerprint 01690103485a), after `git pull --rebase` (R-188 process note). Warnings: default hash unmeasured for this tree (O2: covered by the `--same` IDENTICAL above, flag 0); flags 8 undecided > 4 (A2) — this adds one BUILT flag that A-165 ordered; step 4 decides three.
 - **Next (B):** A-164 step 4: one phase standard with TakeoffJumpRead / BlockWipeAware / DirectionRead, each alone and combined,
   vs 177f502c, with the hitter's lane distribution and the block-touch outcome split for DirectionRead (the loop check above).
+
+### A-164 step 4 — phase standard: TakeoffJumpRead, BlockWipeAware, DirectionRead alone and combined; none pays, all three stay 0 → Q-123; lane mix: no collapse (Coder B)
+- **Baseline:** `.cache/sweeps/a155ps` (177f502c, 60 × set × 4). Every arm: `sim_sweep --matches 60 --seed0 8500 --length set --phases 4
+  --params <arm>.json --against .cache/sweeps/a155ps --early-stop default --out .cache/sweeps/a164s4<arm>` on the d39cf6f tree (flag-0
+  play = 177f502c; C's later T-171.1 delete is hash-identical). Margins as declared by `default`: side-out ±1.5, kill ±2, dig ±2.
+
+  | arm (flags = 1) | stop | side-out | first-ball SO | dig | kill | verdict |
+  |---|---|---|---|---|---|---|
+  | all three | look 2 (20) | **+11.7** [9.9, 13.5] | +21.4 | **−16.1** [−17.8, −14.5] | **+17.6** [15.8, 19.5] | all DIFFERS |
+  | TakeoffJumpRead | look 3 (30) | **+6.6** [4.7, 8.4] | +12.3 | **−6.9** [−8.4, −5.5] | **+4.2** [2.7, 5.7] | all DIFFERS |
+  | DirectionRead | look 5 (50) | −1.9 [−3.3, −0.6] | +0.0 | **−2.5** [−3.7, −1.4] | **+4.8** [3.7, 5.8] | all DIFFERS |
+  | BlockWipeAware | look 6 (60) | +0.4 [−0.7, 1.4] | +0.3 | −0.4 [−1.1, 0.4] | +0.7 [−0.1, 1.5] | kill, dig SAME; side-out no verdict |
+  | DirectionRead + BlockWipeAware | look 6 (60) | +0.1 [−1.1, 1.3] | +3.6 | **−4.9** [−5.9, −4.0] | **+6.6** [5.6, 7.5] | kill, dig DIFFERS |
+
+  (plain 95 % CIs of the stopped prefix; the RCIs are in each `report.txt`.) TakeoffJumpRead alone reproduces A-153(b)'s 30-set numbers
+  to the decimal: R-187's reach-band change didn't move it. Phase hashes: all c06c7dfe…, TakeoffJumpRead (as A-153(b)), DirectionRead
+  be9d5d42…, BlockWipeAware badf7f9d…; N4 warns on the attack denominators (−21 % / −11 %): more kills = fewer attacks per rally.
+- **A-161 flip rule** (flip only if kill or side-out pays or is neutral and no metric's CI is below 0): TakeoffJumpRead, DirectionRead, the
+  pair and the combination all fail (dig's CI below 0). BlockWipeAware alone is neutral (no CI excludes 0, kill leans +0.7). It is
+  flip-eligible on the letter of the rule but doesn't pay (A-164: "flip only what pays"), and with DirectionRead it makes things worse
+  (dig −2.5 → −4.9). **Nothing flipped: all three stay 0, default 177f502c.** Proposal for their ledger state in **Q-123**.
+- **Lane mix (A-165 "watch for a loop", the 5:10 PM note; new `tools/lane_mix` + `tests/LaneMix`):** every non-serve Spike's free path
+  (contact + v0, no block) gives the hitter's lane: angle off straight, direction (outward / across), the landing cell (3 depths × 3 widths
+  from the defence's side). The collapse check is the largest cell's share and the normalised entropy of the 10 cells. The tool's kill % matches each
+  report's (45.3 / 63.5 / …). Seeds 8500–8519 × 4 phases, all six arms:
+
+  | arm | attacks | kill % | max cell | entropy | block touch % | off-block kill % | wipes (kill %) |
+  |---|---|---|---|---|---|---|---|
+  | 177f502c | 8525 | 45.8 | 0.351 | 0.801 | 19.0 | 34.9 | 870 (64.9) |
+  | TakeoffJumpRead | 7787 | 49.9 | **0.449** | **0.765** | 19.6 | 40.1 | 662 (92.1) |
+  | DirectionRead | 7692 | 49.7 | 0.290 | 0.887 | 23.7 | **55.3** | **1304 (77.4)** |
+  | BlockWipeAware | 8581 | 45.1 | 0.354 | 0.802 | 19.0 | 34.2 | 875 (63.7) |
+  | Dir + Wipe | 7599 | 50.9 | 0.295 | 0.886 | 25.0 | 56.7 | 1311 (82.0) |
+  | all three | 6717 | 63.5 | 0.314 | 0.872 | 25.9 | 63.2 | 1246 (88.1) |
+
+  - **DirectionRead: no collapse, the lanes spread out** (entropy 0.80 → 0.89). Hitters leave short-centre (23.7 → 14.0 % of attacks;
+    block touches there 20 → 49 %) for the mid / deep cells (29.5 → 43.7 %). **The extra kills come off the block:** wipes +50 %, and a wipe
+    kills 77 % of the time (was 65 %). Off-block kills are 26 % of all kills (was 14.5 %). Clean kills by cell barely move.
+  - **TakeoffJumpRead is the one that narrows the mix:** short-L (the short sharp cross, as the defence sees it) 35.1 → 44.9 % of attacks,
+    and its kills are *clean*: short-L kill 24 → 47 %, dug 68 → 44 %. That is a digger problem, not a block one.
+  - **All three:** both effects stack (short-L kill 60 %, off-block 63 %). That is why it is far worse than the two singles added up.
+- **Where DirectionRead's extra kills land (`tools/block_out`, blockaudit logs, 20 sets from 8500; flag 0 = Q-117's `bo0`, same tree play):**
+  first block touches 18.6 → 23.8 % of attacks, **block-outs 5.9 → 13.4 % of attacks** (32 → 56 % of touches). **Over-the-top touches
+  (radius only) 29 → 46 % of touches, and 38 → 87 % of them go out.** Past-the-edge touches don't grow (30 → 24 %), so the window's place
+  and the box edge aren't the cause. **Height is the cause:** the box reaches the open lane's crossing on a part charge (rising 7 → 25 %,
+  falling 25 → 33 %), under the ball. The combination is the same (over the top 46 %, 93 % out; block-outs 16.4 % of attacks).
+- **The blend arm (5:10 PM, "if the window should blend"):** not run. The data says the window's place is right (|dZ| > half span
+  57 → 51 %, edge touches down, no lane collapse). The box height is wrong, and blending the window back toward straight would only meet
+  fewer of those balls. A blend arm would also need a new knob while A-169's no-new-flag rule holds. Offered as option (c) in Q-123.
+- **Option 1 (facing) in bot-vs-bot (A-169 ask; scratch probe wrapping `BotBrain.directionCells`, 8500–8519, DirectionRead 1):** it fires
+  on 0.9 % of calls (166 / 18417 at TakeoffJumpRead 0, 138 / 15497 at 1), on bodies turning between tasks. It drove **1 of 1923 take-off
+  reads** (|dZ| 1.55) at TakeoffJumpRead 0 and **0 of 1621** at 1. Option 3 drove the rest (|dZ| > half span 51.3 % / 52.2 %). So nearly
+  every effect above is option 3.
+- **Digger owners (A-164: "note it after step 4"; `tools/read_cause`, 8500–8519):** owner goalAt − ball median: flag 0 −0.200 s,
+  TakeoffJumpRead 1 −0.266 (Q-117), DirectionRead −0.158, all three −0.090. So timing gets *better* in the combination. **Place gets worse:**
+  the owner's distance to the real spike path is 12.3 (flag 0) → 17.3 studs (all three), and no-touch dug falls 41.0 → 26.8 %. The flag-1
+  dig loss is the owners' place on the short sharp cross (the lane table above), not their timing. Per A-164, no re-timing was done.
+- **Code (tools / tests only, hash unchanged):** `tests/LaneMix.luau` (lane bins, rows paired with MatchRecord.attackOutcome + wipe from
+  the block's launch, collapse share / entropy, the report), `tools/lane_mix.luau` (`name=dir` arms, `--seeds a-b` to pair a stopped arm
+  with a full one; decodes only touch / point / rally lines). `tests/LaneMix.spec` (4 tests): straight / sharp across / outward / out bins
+  on built spikes that land on their aim; the width third mirrored by court side (the same aim on both courts = the same cell; a
+  mutation dropping the mirror fails it); rows skip serves and rejected touches and pair kill / off-block wipe kill / dug; collapse
+  1 cell = (1, 0), even = (1/10, 1).
+- **Process:** the claim (d39cf6f) ran past 90 min with no note. The 45-min refresh was a one-line claim commit, and the T-113 commit guard
+  refused it because the new tool was already in the tree ("code changed since the last full check"). I didn't work around the guard,
+  and I didn't run check_all alongside the sweeps (rule 6b). Next time I'll keep tool code out of the tree until the sweeps are done, so the
+  45-min note can go in.
+- **Studio:** none (no default change).
+- **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (148 s; cache + affected 24 of 263 specs, 2743 tests; fingerprint
+  e8b736382622; default hash 177f502c → 177f502c), on db7fccf (after T-171.1). The first run failed stylua on the new files; they are formatted now. Mirror
+  mutation run by hand: the mirror test FAILs, the others pass. WARN flags 6 undecided > 4 (Q-123 proposes deciding 3).
+- **Next (B):** waits on Q-123 for the next consumer fix. Meanwhile T-171.2–.5 (standby deletes; C did .1).
