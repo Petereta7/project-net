@@ -82,6 +82,7 @@ local JumpMath = require(ReplicatedStorage.Shared.JumpMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local PoseMath = require(ReplicatedStorage.Shared.PoseMath)
 local RunCycle = require(ReplicatedStorage.Shared.RunCycle)
+local RunSmear = require(ReplicatedStorage.Shared.RunSmear)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -90,6 +91,7 @@ local BallRenderer = require(script.Parent.BallRenderer)
 local BotLocomotion = require(script.Parent.BotLocomotion)
 local CharacterController = require(script.Parent.CharacterController)
 local ContactFeedback = require(script.Parent.ContactFeedback)
+local RunSmearView = require(script.Parent.Parent.RunSmearView)
 
 local ANIM = Config.Anim
 local HEAD_HEIGHT = 1.5 -- studs above the root part the eyes sit (look-at origin; R15 default scale)
@@ -193,6 +195,9 @@ type CharState = {
 	runAmp: number, -- T-168.2: settles to 1 in the Run hold, 0 elsewhere (the sprint lean gives way by it)
 	runLeg: RunCycle.Leg, -- T-168.2: this rig's leg for RunCycle.drop
 	runScale: number, -- T-168.2: Animate's height scale (LocomotionMath's Walk / Run speeds)
+	smearKind: RunSmear.Kind, -- T-168.3: the run smear this frame (RunSmear.frame; "none" unless Anim.RunSmear and the Run hold)
+	smearSide: RunSmear.Side?, -- T-168.3: the streak's trailing leg / the switch's new front leg
+	smearView: RunSmearView.View?, -- T-168.3: live characters' pooled Beams, built on the first smear frame
 }
 -- T-161: a contact one-shot started at `at` with the reach weight at `w0`; `pos` = the drawn ball on the first frame after.
 type ReachHit = { at: number, mode: ArmReach.Mode, w0: number, pos: Vector3? }
@@ -437,6 +442,7 @@ local function newState(
 		runAmp = 0,
 		runLeg = runLegOf(character, thigh, shin),
 		runScale = runScaleOf(humanoid),
+		smearKind = "none",
 	}
 end
 
@@ -460,12 +466,20 @@ local function makeState(character: Model): CharState?
 		st.shin = legLength(character, "LowerLeg", "KneeRigAttachment", "AnkleRigAttachment", DEFAULT_SHIN)
 		st.runLeg = runLegOf(character, st.thigh, st.shin) -- T-168.2
 		st.runScale = runScaleOf(humanoid)
+		if st.smearView then -- T-168.3: rebuilt on the next smear frame from the new parts
+			RunSmearView.destroy(st.smearView)
+			st.smearView = nil
+		end
 	end)
 	return st
 end
 
 -- R-116: called once on every live state removed (its character left the world / respawned).
 local function dropState(st: CharState)
+	if st.smearView then -- T-168.3
+		RunSmearView.destroy(st.smearView)
+		st.smearView = nil
+	end
 	if st.readyConn then
 		st.readyConn:Disconnect()
 		st.readyConn = nil
@@ -1204,7 +1218,8 @@ local function stepCharacter(
 		then RunCycle.params()
 		else nil
 	st.runParams = runP
-	st.runPhase = if runP then RunCycle.stepPhase(st.runPhase, st.holdName == "Run", speed, dt, runP) else 0
+	local prevRunPhase, wasRun = st.runPhase, st.holdName == "Run" -- T-168.3: last frame's, for the smear
+	st.runPhase = if runP then RunCycle.stepPhase(st.runPhase, wasRun, speed, dt, runP) else 0
 
 	local name, target, cocking =
 		holdTarget(st, netPose, charge, airborne, ballPos, speed, now, isLocal, velocity.Y)
@@ -1247,6 +1262,19 @@ local function stepCharacter(
 			st.character:SetAttribute("NetAnimHold", name) -- R-029 timing readout only
 			st.character:SetAttribute("NetAnimHoldAt", st.source:now())
 		end
+	end
+	-- T-168.3: the run smear this frame, on the run cycle's clock (RunSmear.frame), while the Run hold plays
+	if runP and name == "Run" and Tune.get("Anim.RunSmear") >= 0.5 then
+		st.smearKind, st.smearSide = RunSmear.frame(
+			prevRunPhase,
+			st.runPhase,
+			wasRun,
+			true,
+			RunCycle.cycleTime(speed, runP) / 2,
+			RunSmear.params()
+		)
+	else
+		st.smearKind, st.smearSide = "none", nil
 	end
 	local tossShot = st.oneShot
 	if isLocal and tossShot and (tossShot.name == "ServeToss" or tossShot.name == "JumpServeToss") then
@@ -1595,6 +1623,7 @@ local function step(frameDt: number)
 	if dt == nil then
 		for _, st in states do
 			holdJoints(st)
+			st.smearKind = "none" -- T-168.3: a freeze holds the body, not a smear frame
 		end
 		return
 	end
@@ -1634,8 +1663,30 @@ local function step(frameDt: number)
 		return liveAlive(st)
 	end
 	local live = AnimStateBook.sweep(states, present, makeState, animated, dropState)
+	-- T-168.3: a kept state that isn't stepped this frame (a dead player's) draws no smear
+	for _, st in states do
+		st.smearKind = "none"
+	end
 	for _, character in live do
 		stepCharacter(states[character], character == localCharacter, now, dt, ballPos, ballVel)
+	end
+end
+
+-- T-168.3: draws every live character's run smear after the simulation step (PreRender), so the strokes sit on the
+-- rig as this frame shows it. A character's Beams are built on its first smear frame (RunSmearView, pooled); a
+-- frame with no smear only disables what was shown.
+local function drawSmears()
+	local p: RunSmear.Params? = nil
+	for _, st in states do
+		local view = st.smearView
+		if st.smearKind ~= "none" and not view and st.root.Parent then
+			view = RunSmearView.new(st.character, st.root)
+			st.smearView = view
+		end
+		if view and (st.smearKind ~= "none" or view.shown > 0) then
+			p = p or RunSmear.params()
+			RunSmearView.draw(view, st.smearKind, st.smearSide, p :: RunSmear.Params)
+		end
 	end
 end
 
@@ -1690,7 +1741,7 @@ type ReplayRig = {
 -- one of the two lists (tests/AnimCheckpoint.spec.luau lints it against the type). holdMemo (T-139) is a cache keyed by
 -- pose identity: a restored state simply misses it once, so it is shared, not copied.
 -- AnimCheckpoint:fields-begin
--- shared (instance refs / the source, never copied): character humanoid root source joints readyConn holdMemo
+-- shared (instance refs / the source, never copied): character humanoid root source joints readyConn holdMemo smearView
 local CHECKPOINT_FIELDS = {
 	"written",
 	"animBase",
@@ -1739,6 +1790,8 @@ local CHECKPOINT_FIELDS = {
 	"runAmp",
 	"runLeg",
 	"runScale",
+	"smearKind",
+	"smearSide",
 }
 -- AnimCheckpoint:fields-end
 
@@ -2018,6 +2071,7 @@ function BodyAnimator:Start()
 	end)
 	Net.BallTrajectory().OnClientEvent:Connect(onTrajectory)
 	RunService.PreSimulation:Connect(PerfProbe.wrap("BodyAnimator.step", step))
+	RunService.PreRender:Connect(PerfProbe.wrap("BodyAnimator.smear", drawSmears)) -- T-168.3
 	-- R-027: the local take-off one-shot starts on the Jumping state (the release frame), not 2-3 frames later when
 	-- FloorMaterial reads Air and the root is rising past LAUNCH_VY. Remote players keep the airborne-edge path.
 	local function hookCharacter(character: Model)

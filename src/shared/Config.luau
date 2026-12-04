@@ -1330,6 +1330,31 @@ local Config = {
 				Wrists = 4,
 			},
 		},
+		-- T-168.3 run smear (shared/RunSmear; RUN_CYCLE_CLIP.md "Smear VFX"): while the run cycle plays (the Run hold),
+		-- white brush strokes drawn as curved Beams, pooled per character (built once, no per-frame Instance): on each
+		-- step switch arcs around the hips / legs + one behind each foot, for Show s; StreakLead s before it, one arc
+		-- trailing the back leg. Every live character (players + bots); replay rigs don't smear. The parts stand-in for
+		-- T-170's flipbook sheets. RunSmear 0 = off until the Studio captures (T-168.S1).
+		-- FLAG A made:T-168.3 decide:T-168.S1 rule:none state:BUILT
+		RunSmear = 0, -- T-168.3 TUNE (discrete): 1 = draw the run smear
+		Smear = {
+			Show = 0.0333, -- T-168.3 TUNE, s the switch smear shows after each step switch (clip: 1 frame at 30 fps)
+			StreakLead = 0.0333, -- T-168.3 TUNE, s before the switch the trailing-leg streak shows (clip: 1 frame)
+			Pad = 10, -- T-168.3 TUNE, degrees the hip arcs reach past the front / back leg
+			MinSpan = 60, -- T-168.3 TUNE, degrees: the shortest hip arc (legs close together still smear)
+			-- T-168.3: hip arcs, Radius x that leg's hip -> foot length, around the front or back leg's hip
+			HipArcs = {
+				{ Radius = 1.0, Front = true },
+				{ Radius = 0.7, Front = true },
+				{ Radius = 0.85, Front = false },
+			},
+			FootRadius = 0.6, -- T-168.3 TUNE, studs: the arc behind each foot
+			FootFrom = 80, -- T-168.3 TUNE, degrees behind straight down: the foot arc starts behind, just below the foot centre (above the floor)
+			FootTo = 170, -- T-168.3 TUNE, degrees behind straight down: ... and curls up behind the foot
+			StreakSpan = 35, -- T-168.3 TUNE, degrees the trailing-leg streak reaches behind that leg
+			WidthHead = 0.35, -- T-168.3 TUNE, studs: stroke width at its head (foot arcs x 0.6)
+			WidthTail = 0.04, -- T-168.3 TUNE, studs: stroke width at its tail (it also fades out along its length)
+		},
 		-- T-053 shuffle steps (§10.1 / §10.2): a leg layer added to the grounded holds (Stance, Ready, BlockReady,
 		-- SetReady) while the character moves (PoseMath.shuffle). One cycle = a left + right step pair.
 		-- R-020: the planted foot is locked to its floor point by leg IK (PoseMath.shuffleFeetStep / legIK) instead of a

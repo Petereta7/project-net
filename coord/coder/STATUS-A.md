@@ -4910,3 +4910,55 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   lean hand-off with no pop, Run → JumpCharge / Ready / Stance / Dive hand-offs, a jump out of the run); `IncomingReplicationLag 0.1` for a
   remote / bot runner (no networked state added: the gate reads the existing velocity); captures for Q-121. Rojo still to be re-synced.
 - **Next:** T-168.3 (smear behind `Anim.RunSmear` 0).
+
+### T-168.3 — run smear (parts / Beams stand-in) behind `Anim.RunSmear` 0 — DONE (Coder A)
+- **Baseline:** base 1e7413b (claim), default hash 177f502c; predicted: no play change (client cosmetic, flag 0).
+- **Changed:**
+  - New pure `src/shared/RunSmear.luau`. `frame` works on the run cycle's own clock (RunCycle phase; s per step = StepTime / rate):
+    - **"switch"** for `Show` s after each step switch, and on any frame that crossed a switch, so a frame longer than Show still draws it once;
+    - **"streak"** for `StreakLead` s before the switch, on the step's trailing leg only (A: left, B: right).
+    - `strokes`: circular arcs in the leg swing plane, built as Bezier handles (4/3 tan(span/4) r) that map 1:1 onto a Beam's Attachment Axis + CurveSize.
+    - Switch frame: 3 hip arcs (`Anim.Smear.HipArcs`; 2 on the front leg's hip, 1 on the back) spanning both legs ± Pad (at least MinSpan), plus one curl behind each foot.
+    - Streak: one arc from the trailing foot backward by StreakSpan.
+    - Hip arc radius is capped at the hip's height above the lower foot centre (the floor row caught the full-length arc dipping 0.09 below the floor).
+  - New `src/client/RunSmearView.luau` (not a controller): per character, `maxStrokes` (5) white unlit Beams fading head → tail, 2 Attachments each under `Workspace.Terrain`, all built once in `new`. `draw` only moves Attachments, sets curve / width and toggles Enabled.
+  - BodyAnimator:
+    - decides `st.smearKind` / `smearSide` after the hold switch, only when `runP and name == "Run" and Anim.RunSmear >= 0.5` (from last frame's phase and hold, read once before `stepPhase`);
+    - draws in a new `RunService.PreRender` handler (`PerfProbe "BodyAnimator.smear"`, inside the live block) so strokes sit on the post-simulation rig;
+    - builds each view lazily on the character's first smear frame, and rebuilds it on NetAvatarReady;
+    - destroys the view in `dropState`;
+    - clears the smear on a freeze, and on every kept-but-unstepped state (a dead player's) each frame;
+    - adds `smearKind` / `smearSide` to CHECKPOINT_FIELDS and `smearView` to the shared list.
+    - Replay rigs compute a kind but never draw.
+  - Config `Anim.RunSmear` 0 (`-- FLAG A made:T-168.3 decide:T-168.S1 rule:none state:BUILT`) + `Anim.Smear` (Show / StreakLead 0.0333 = the clip's 1 frame at 30 fps, Pad 10, MinSpan 60, HipArcs, FootRadius 0.6, FootFrom / FootTo 80 / 170 degrees behind straight down, StreakSpan 35, WidthHead 0.35, WidthTail 0.04); every number in TuneList.
+  - **Not done (spec item):** the clip's "body partly see-through". `LocalTransparencyModifier` would fight the camera's TransparencyController on the local character. Left for the Studio fit; the Architect can say if it's wanted.
+- **Rows (`tests/RunSmear.spec`, 8, all pass):**
+  - (1) switch shown Show ± 1 frame at 30 / 60 / 144 fps, one per step; exactly 1 frame per switch at 20 fps.
+  - (2) streak StreakLead ± 1 frame, trailing leg only, always hands over to the switch; the switch names the new front leg.
+  - (3) not running / mid-hold = none.
+  - (4) arcs are their circle: ends on r, Bezier at t .25 / .5 / .75 within 0.1 % of r, middle at the middle angle.
+  - (5) on RunCycle's own T062 pose at 7 phases: hip arcs span both legs past Pad (MinSpan in the snap), every stroke above the floor (17 samples each), streak starts at the trailing foot and trails behind.
+  - (6) perf: ≤ 6 Beams per character, all 4 `Instance.new` calls inside `RunSmearView.new`, `draw` has no Instance.new / Clone / Destroy / Parent, one lazy `RunSmearView.new` call site.
+  - (7) BodyAnimator wiring (gate, freeze reset, unstepped reset, PreRender handler, dropState destroy, last-frame phase).
+  - (8) Config / TuneList.
+- **Mutations (7, each caught, reverted):**
+  - m1 no `crossed` → row 1;
+  - m2 streak on the front leg → rows 2, 5;
+  - m3 tangent sign → rows 4, 5;
+  - m4 handle tan(span/2) → rows 4, 5;
+  - m5 no freeze reset → row 7;
+  - m6 Attachment per draw → row 6;
+  - m7 no unstepped reset → row 7.
+- **Re-pinned:** `tests/RunWire` row 6 now matches `local prevRunPhase, wasRun = st.runPhase, st.holdName == "Run"` + `stepPhase(st.runPhase, wasRun, …)` (same logic, the hold read is now a local the smear shares).
+- **Hash:** `sim_sweep --matches 8 --seed0 8500 --length set --phases 4 --same .cache/sweeps/r187base` → **SAME CHECK: IDENTICAL** (32 sets; Config hash 129a166f vs 0041ca49, play unchanged). Default 177f502c unchanged (Windows).
+- **Animation regression (rule 2):** no pose changes (the smear draws Beams only); flag 0 never builds a view.
+- **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (874 s; 2563 passed + 158 cached = 2721). Warnings:
+  - default hash unmeasured for this tree (answered by the `--same` IDENTICAL run above);
+  - 8 undecided flags > 4. `Anim.RunSmear` is the one this task asks for; it's decided with RunCycle at T-168.S1.
+  - BodyAnimator compile headroom is 99.
+- **Owed (lane A, Studio, batched with T-168.S1; Rojo still to be re-synced):** in Play with `Anim.RunCycle` 1 + `Anim.RunSmear` 1:
+  - player + Bots6 sprinting: capture f0–f16 next to the clip sheet (switch / streak frames on the right leg, nothing under the floor);
+  - PerfProbe `BodyAnimator.smear` ms over 1 min of Bots6;
+  - Beams hidden on stop / jump / freeze / death.
+  - Once the human uploads T-170's sheets, the stand-in gives way.
+- **Next:** T-169 (anime style for all poses).

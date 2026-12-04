@@ -337,6 +337,17 @@ add("Animation", "Anim.Run.MaxRate", 0.05, 1, 3, "Run fastest rate") -- T-168
 add("Animation", "Anim.Run.SnapShare", 0.005, 0.01, 0.5, "Run snap share") -- T-168
 add("Animation", "Anim.Run.SmoothShare", 0.05, 0.05, 0.95, "Run smooth share") -- T-168
 add("Animation", "Anim.Run.Lift", 0.01, -0.3, 0.5, "Run foot skim (studs)") -- T-168
+add("Animation", "Anim.RunSmear", 1, 0, 1, "Run smear (1 = on)") -- T-168.3
+add("Animation", "Anim.Smear.Show", 0.005, 0, 0.2, "Run smear show (s)") -- T-168.3
+add("Animation", "Anim.Smear.StreakLead", 0.005, 0, 0.2, "Run smear streak lead (s)") -- T-168.3
+add("Animation", "Anim.Smear.Pad", 1, 0, 45, "Run smear hip arc pad (deg)") -- T-168.3
+add("Animation", "Anim.Smear.MinSpan", 1, 10, 180, "Run smear shortest arc (deg)") -- T-168.3
+add("Animation", "Anim.Smear.FootRadius", 0.05, 0.1, 2, "Run smear foot arc (studs)") -- T-168.3
+add("Animation", "Anim.Smear.FootFrom", 1, 0, 180, "Run smear foot arc from (deg behind)") -- T-168.3
+add("Animation", "Anim.Smear.FootTo", 1, 0, 180, "Run smear foot arc to (deg behind)") -- T-168.3
+add("Animation", "Anim.Smear.StreakSpan", 1, 5, 90, "Run smear streak span (deg)") -- T-168.3
+add("Animation", "Anim.Smear.WidthHead", 0.01, 0.01, 1, "Run smear width head (studs)") -- T-168.3
+add("Animation", "Anim.Smear.WidthTail", 0.01, 0, 1, "Run smear width tail (studs)") -- T-168.3
 for _, which in { "Start", "End" } do
 	for _, field in
 		{

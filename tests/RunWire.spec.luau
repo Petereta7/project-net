@@ -186,14 +186,16 @@ return function(test)
 				string.find(pre, "speed, airborne, st.runScale)", 1, true) ~= nil,
 				"grounded + scale"
 			)
+			expect.truthy(string.find(
+				pre,
+				-- T-168.3: wasRun = st.holdName == "Run", read once before the phase moves (the smear needs it too)
+				'local prevRunPhase, wasRun = st.runPhase, st.holdName == "Run"',
+				1,
+				true
+			) ~= nil, "phase from the last frame's hold")
 			expect.truthy(
-				string.find(
-					pre,
-					'RunCycle.stepPhase(st.runPhase, st.holdName == "Run", speed, dt, runP)',
-					1,
-					true
-				) ~= nil,
-				"phase from the last frame's hold"
+				string.find(pre, "RunCycle.stepPhase(st.runPhase, wasRun, speed, dt, runP)", 1, true) ~= nil,
+				"the phase steps from it"
 			)
 			-- holdTarget: Run after Idle (which is below 0.5 studs/s) and only right before None
 			local tail = slice(src, 'return "Idle", IDLE, false', 'return "None", NONE, false')
