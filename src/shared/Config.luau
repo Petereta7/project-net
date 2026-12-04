@@ -1298,7 +1298,7 @@ local Config = {
 		-- knees 0, the R6 look). Root drops so the lowest sole corner reaches the floor (RunCycle.drop) plus Lift.
 		-- Clip gap: the back leg trails 75-80° behind vertical (35-40° hip extension at a 40° lean); §8 stops the hip at
 		-- -30, so the run alone may extend the hip to HipExtendMin (Architect ruling 3:39 PM PST Dec 3: run-only, down to
-		-- -40, Config; §8's global -30 stays). T-168.S1 Studio fit: BackHip Start -37 (back leg 77° behind vertical).
+		-- -40, Config; §8's global -30 stays). T-168.S1 Studio fit: BackHip Start -37; R-191 pass 2: -31 at a -50 lean (81°).
 		-- T-168.2: BodyAnimator plays the run cycle as the "Run" hold (full weight over Roblox's Animate run, players and
 		-- bots) while grounded at an Animate "Run" speed (LocomotionMath); the §10.8 sprint lean gives way to its own lean.
 		-- FLAG A made:T-168.2 decide:T-168.S1 rule:none state:BUILT
@@ -1313,27 +1313,33 @@ local Config = {
 			SmoothShare = 0.5, -- T-168 TUNE, share of a step the transition takes when Stepped is 0
 			Lift = 0, -- T-168 TUNE, studs the lowest foot skims above the floor
 			HipExtendMin = -40, -- T-168.S1 TUNE, degrees: the run's own hip-extension limit (§8 hip pitch -30; -40 .. -30)
+			-- R-191 fit pass 2 (Studio, the clip's camera: near side, ~78° off the running line, above the shoulder,
+			-- looking down): a deeper lean (-50) spreads the legs wider in the world inside §8 (the review's "Root
+			-- pitch before past -40"), the head sits ahead and low, and the back arm swings in behind the back
+			-- (BackArmCross) so it reads foreshortened like the clip's instead of a forward block.
 			Start = { -- T-168 TUNE, step A's key at the start of its hold (clip f1 / f9)
-				Lean = -40, -- Root pitch (clip: torso ~40° forward of vertical)
+				Lean = -50, -- Root pitch (R-191: torso ~50° forward of vertical, head ahead of the hips)
 				Waist = 0,
-				Neck = 25, -- the head near upright (takes back ~25° of the lean)
-				FrontHip = 65, -- front leg 25° forward of vertical in the world
-				BackHip = -37, -- back leg 77° behind vertical (clip 75-80°; T-168.S1: past §8's -30 via HipExtendMin)
-				FrontShoulder = 120, -- front arm about horizontal, slightly low (clip ~80° from hanging)
-				BackShoulder = -60, -- back arm about horizontal, slightly up (clip ~100° behind hanging)
+				Neck = 24, -- the head tilts ~26° forward, ahead and low
+				FrontHip = 75, -- front leg 25° forward of vertical in the world (clip ~21° in the image at f1)
+				BackHip = -31, -- back leg 81° behind vertical (clip 70-80° in the image; past §8's -30 via HipExtendMin)
+				FrontShoulder = 130, -- front arm ~80° from hanging in the world, about horizontal
+				BackShoulder = -45, -- back arm ~95° behind hanging, about horizontal
+				BackArmCross = -30, -- R-191: the back arm swung in behind the back (shoulder roll)
 				FrontAnkle = -25, -- the front foot level (-(FrontHip + Lean)): it skims flat
 				BackAnkle = -20,
 				Wrists = 0,
 			},
 			End = { -- T-168 TUNE, step A's key at the end of its hold (clip f6 / f13)
-				Lean = -38,
+				Lean = -48,
 				Waist = -3,
-				Neck = 23,
-				FrontHip = 80, -- front leg reaches to 40° forward
-				BackHip = -15, -- back leg sinks to 55° behind
-				FrontShoulder = 115,
-				BackShoulder = -55,
-				FrontAnkle = -42, -- still level at the end of the hold
+				Neck = 22,
+				FrontHip = 105, -- front leg reaches to 57° forward (R-191: the clip's reaches on through the hold, 47-61° late)
+				BackHip = -35, -- back leg stays up, 83° behind (R-191: the clip's doesn't sink; it rises a little)
+				FrontShoulder = 125,
+				BackShoulder = -42,
+				BackArmCross = -28,
+				FrontAnkle = -57, -- still level at the end of the hold
 				BackAnkle = -15,
 				Wrists = 4,
 			},

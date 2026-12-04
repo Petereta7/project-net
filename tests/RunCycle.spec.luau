@@ -13,10 +13,11 @@
 --   (m5) RunCycle.pose's transition from the un-mirrored End on step 0 (no `from = PoseMath.mirror(from)`): rows 3
 --        and 8 ("no pop": the joints jump at the step switch) fail.
 --   (m6, T-168.S1) RunCycle.pose with PoseMath.clampPose instead of clampRun: row 11 "played BackHip Start" fails
---        (-30, not -37).
+--        (-30, not -31; R-191 fit pass 2 moved the key from -37).
 --   (m7, T-168.S1) clampRun without the -40 floor (full = hipExtendMin): row 11 "-60 knob floors at -40" fails.
 --   (m8, T-168.S1) clampRun ignoring the weight (hipFloor = full): row 11 "weight 0 = §8" fails.
 --   (m9, T-168.S1) clampRun's hip floor without the kick floor (max(rawPitch, hipFloor)): row 11 "kick floor kept" fails.
+--   (m10, R-191) RunCycle.keyPose without the back shoulder's roll: row 12 "step A back arm (right)" fails.
 
 local Config = require("../src/shared/Config")
 local PoseMath = require("../src/shared/PoseMath")
@@ -320,4 +321,28 @@ return function(test)
 			expect.near(q.start.FrontHip, 70, 1e-12)
 		end)
 	end)
+
+	test(
+		"R-191 row 12: BackArmCross rolls the back arm only, on both steps; the front arm keeps roll 0",
+		function()
+			local p = RunCycle.defaults()
+			expect.truthy(
+				p.start.BackArmCross < 0 and p.finish.BackArmCross < 0,
+				"Config: swung in (negative)"
+			)
+			-- step A (right arm back) at the hold start, step B (left arm back) mirrored
+			local w = RunCycle.transitionShare(p)
+			local a = RunCycle.pose(w + 1e-6, p, G)
+			local b = RunCycle.pose(1 + w + 1e-6, p, G)
+			expect.near((a.RightShoulder :: any).roll, p.start.BackArmCross, 1e-3, "step A back arm (right)")
+			expect.near((b.LeftShoulder :: any).roll, p.start.BackArmCross, 1e-3, "step B back arm (left)")
+			expect.near((a.LeftShoulder :: any).roll or 0, 0, 1e-9, "step A front arm")
+			expect.near((b.RightShoulder :: any).roll or 0, 0, 1e-9, "step B front arm")
+			-- live: the Tune value reaches the pose (TuneList lists it)
+			withParams({ ["Anim.Run.Start.BackArmCross"] = -10 }, function(q)
+				local c = RunCycle.pose(w + 1e-6, q, G)
+				expect.near((c.RightShoulder :: any).roll, -10, 1e-3, "Tune override")
+			end)
+		end
+	)
 end

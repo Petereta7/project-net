@@ -5127,3 +5127,68 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   pre-reach on entry into a reach sphere instead of the closest pass, and asks about a small lean toward the ball.
 - **Checks:** no src / tests change (STATUS, QUESTIONS, capture only); `lune run tools/check_all` **PASS: all 6 checks** (92 s; affected 5 of 263 specs). WARN as before: 6 undecided flags > 4.
 - **Next for A:** R-191 (run fit pass 2; R-190 was renumbered) → T-172. Q-124's fix once answered.
+
+### R-191 — run fit pass 2: deeper lean, wider stride, back arm swung in behind the back; closer, not yet "can't tell apart"; flags stay 0 (Coder A)
+- **Session:** Studio in **Edit only**, no Play, no character driven (no input lock needed). Rojo synced (`SyncStamp` 89e4af75 = HEAD,
+  then each Config change read back from `Shared.Config.Source` before a capture). Method: a T-062 rig built in ServerStorage
+  (`CreateHumanoidModelFromDescription` with `Avatar.targetScales()`, the bots' rig; leg 1.748 = `RunCycle.T062`), posed by
+  `RunCycle.pose` from a **fresh clone** of `ReplicatedStorage.Shared` (Studio caches `require`), FK through the R15 rig attachments with
+  `PoseMath.toCFrame`, and placed as anchored part copies. Each clip frame maps to a phase (f1 = 1.125, f5 = 1.625, f9 = 0.125,
+  f13 = 0.625: the clip's near leg is our left, so f1-f7 = step B). Every temporary instance, `_G` value and the `RunCycle.pose` test hook
+  were removed at the end (0 `R191*` instances left). Nothing saved.
+- **The clip's camera (new finding):** a low, frontal camera can't show what the clip shows. At hip height and ~60° off the running
+  line, the trailing leg hides behind the front thigh (f1) and the forward arm covers the head (f9). The clip shows both. Only a camera
+  on the **near side, ~78° off the running line, above the shoulder (3.6 studs), looking down at the hips** shows the head above the
+  forward arm, the back arm foreshortened top-right, and the trailing leg to the right. Captures: 6.5 studs, FOV 70. The clip's horizon
+  sits low in its frame, which reads as "low camera". I take that as a crop of a taller video. The geometry says the camera is above.
+- **What changed (Config `Anim.Run.Start` / `End`, fit in that order):**
+
+  | key | Start before → after | End before → after | why |
+  |---|---|---|---|
+  | Lean | −40 → **−50** | −38 → **−48** | torso ~53° in the image (clip ~47–52° at f1 / f5). This is the "Root pitch" route the review names: legs spread wider in the world inside §8 |
+  | Neck | 25 → **24** | 23 → **22** | head ahead of and below the shoulders, not sitting upright on top |
+  | FrontHip / FrontAnkle | 65 / −25 → **75 / −25** | 80 / −42 → **105 / −57** | front leg 25° → 57° in the world. The clip's front leg starts narrow and keeps reaching through the hold |
+  | BackHip | −37 → **−31** | −15 → **−35** | back leg 81° → 83° behind. The clip's trailing leg stays about flat (it rises a little late in the hold), it doesn't sink to 55–60° |
+  | FrontShoulder | 120 → **130** | 115 → **125** | front arm ~80° from hanging |
+  | BackShoulder | −60 → **−45** | −55 → **−42** | back arm ~95° behind hanging, about horizontal |
+  | **BackArmCross** (new) | **−30** | **−28** | back shoulder roll: the back arm swings in behind the back, so it reads foreshortened like the clip's (its shoulder end shows) instead of a second forward block |
+
+  `BackArmCross` is a new `RunCycle.Key` field (KEY_FIELDS, `keyPose`: step A's back arm `RightShoulder.roll`, mirrored for B), Tune
+  `Anim.Run.Start/End.BackArmCross`. The hips stay inside the run's −40 floor (Start −31, End −35). The drop lowers the Root to −0.62 at
+  the hold end, because the stride is wider.
+- **Image angles (ours by projecting the joints through the capture camera; the clip's read off a gridded 2× crop of the frame, ±10°).**
+  Leg = hip → ankle from straight down (+ forward), torso = lean from vertical:
+
+  | frame | front leg ours / clip | back leg ours / clip | torso ours / clip | back arm ours / clip |
+  |---|---|---|---|---|
+  | f1 | 25 / ~21 | 84 / ~71 | 52 / ~52 | 98 / ~90 |
+  | f5 | 42 / ~61 | 86 / ~95 | 53 / ~47 | 98 / ~95 |
+  | f9 | 25 / ~33 | 85 / ~78 | 52 / ~40 | 95 / ~90 |
+  | f13 | 42 / ~47 | 86 / ~100 | 53 / ~36 | 94 / ~90 |
+
+  Pass 1 keys, for comparison (world angles, hold start → end): front 25° → 42°, back 77° → 53°, torso 40° → 38°.
+- **Capture:** `coord/coder/captures/r191-1-clip-vs-ours-pass2.jpg` (clip f1 / f5 / f9 / f13 next to ours, same leg forward).
+- **My read (honest):** much closer than pass 1. The lean, the wide split, the flat trailing leg, the horizontal back arm and the head
+  ahead of the arm now read like the clip. **It doesn't pass "can't tell apart at a glance" yet.** (1) Our near arm is a bigger block than
+  the clip's (the R15 arm is 2.5 studs vs R6's 2), and at f1 / f5 it hides most of the torso, where the clip shows a dark diagonal torso
+  between head and hip. (2) At f5 our front leg (42°) is still behind the clip's (~61°): the hold drifts linearly and the clip reaches
+  early. A faster early drift would need an ease in `RunCycle.pose` (structure, not a key). (3) The clip's torso may rise from ~52° to
+  ~40° across the hold. Ours holds 52–53°. My reading there is uncertain (±10°). I haven't changed (2) or (3) without a ruling.
+- **Not done:** the live Play row (player + Bots6 at 24.4 with `Anim.RunCycle` 1 + `RunSmear` 1 on the new keys). The pose code path
+  is unchanged except the key values and one shoulder roll, which BodyAnimator's final `clampRun` keeps (§8 shoulder roll −40…180).
+  Owed in the next batched Play session, with T-162's 3 unexplained spikes.
+- **Rows:** `tests/RunCycle.spec` new row 12 (BackArmCross on the back arm only, both steps, front arm roll 0, live Tune override).
+  Rows 6 / 7 / 8 / 11 pass on the new keys (inside the run's limits, every key drifts > 5°/s, no pop, BackHip Start past §8 inside −40).
+  **Mutation m10** (keyPose without the roll) → row 12 "step A back arm (right)" fails. Seen failing, then reverted.
+  `tests/RunSmear.spec` row 5 "trails behind it" failed on the new keys. The streak arc runs round the hip from the trailing leg's angle to
+  angle − StreakSpan (35°). With the leg now 81–83° behind, the arc passes horizontal and curls up over the hip, so its end sits *less* far
+  back than the foot, and the old depth check `(p1 − p0)·look < 0` fails. The arc still trails the leg's swing, so the row now compares
+  angles round the hip (end < leg − 1°). Mutation (streak to `a + StreakSpan`) → row 5 fails; reverted. Whether a streak curling over the
+  hip looks right is for the Play capture. T-170's drawn sheets replace the stand-in anyway.
+- **Hash:** client pose data only (the sim doesn't read `Anim.Run`). The `--same` line is below.
+  `sim_sweep --matches 8 --seed0 8500 --length set --phases 4 --same .cache/sweeps/r187base` → **SAME CHECK: IDENTICAL** (32 sets;
+  Config hash ffa96ce8 vs 0041ca49, play unchanged). Default 177f502c unchanged.
+- **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (261 s, full: Config changed). The first run failed RunSmear row 5
+  (above). WARNs: default hash unmeasured for this tree (the `--same` run answers it); 6 undecided flags > 4 (RunCycle / RunSmear wait
+  on the human's look at this capture).
+- **Next for A:** the batched Play rows (the R-191 live run + T-162's 3 spikes + R-190's dive row once C lands it), then T-172. Q-124 when answered.

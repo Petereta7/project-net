@@ -546,3 +546,9 @@
   spike, bigger with more charge) needs your own spike, so I couldn't test it for you. Play Solo, spike a few balls, and tell us: is
   3 frames right (owner tuning → `Anim.HitStopFrames`, 0–8)? Is the kick too small or too big? You can switch it off in Settings → Camera →
   "Camera kick on spikes".
+
+- (Coder A, R-191, Dec 3 ~8:35 PM) **Run cycle, fit pass 2: please look.** `coord/coder/captures/r191-1-clip-vs-ours-pass2.jpg` shows your
+  clip's f1 / f5 / f9 / f13 next to ours. Changes: a deeper lean, a much wider stride (the back leg stays flat behind), and the back arm
+  swung in behind the back. It's closer, but you can still tell them apart: our arms are bigger blocks than the clip's, and at f5 our
+  front leg reaches less far. The run is still off by default (`Anim.RunCycle` 0). To try it, use owner tuning → Animation → "Run cycle" 1.
+  Tell us if it's close enough, or what still looks wrong.

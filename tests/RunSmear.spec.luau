@@ -290,7 +290,12 @@ return function(test)
 				expect.equal(#st, 1)
 				local foot = if back == "Left" then rig.footLeft else rig.footRight
 				expect.vecNear(st[1].p0, foot, 1e-4, "the streak starts at the trailing foot")
-				expect.truthy((st[1].p1 - st[1].p0):Dot(LOOK) < 0, "and trails behind it")
+				-- trails the leg's swing: the arc runs on round the hip, further back than the leg (R-191: with the
+				-- trailing leg near flat, 81-83° behind, the arc curls up over the hip, so compare angles, not depth)
+				local backHip = if back == "Left" then rig.hipLeft else rig.hipRight
+				local aLeg = RunSmear.legAngle(foot - backHip, LOOK, UP)
+				local aEnd = RunSmear.legAngle(st[1].p1 - backHip, LOOK, UP)
+				expect.truthy(aEnd < aLeg - 1, `and trails behind it ({aEnd} vs the leg's {aLeg})`)
 			end
 		end
 	)
