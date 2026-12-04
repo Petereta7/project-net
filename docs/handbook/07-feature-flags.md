@@ -64,7 +64,7 @@ experiment flag until then (A-169).
 | `RunFullSpike`, `IntentKeep`, `ReadShadowKeep`, `ReadMatch`, `SealLine`, `ServeIntent` | **deleted** (T-171.1–.6; T-171 closed 95df6f7) |
 | `Bot.SetPredictsHitter` (B, A-178 item 2) | **KILLED (kept)** (A-180: neutral; retagged 623258a) |
 | `Bot.AttackCal` (C, T-158) | **KILLED (kept)** (T-158 stop rule, a23f943). Undecided now 3 (the Anim three) |
-| `Bot.AimTurn` (B, T-173, A-165 option 2) | queued; BUILT makes 4 = the cap. Rule: no harm (side-out / kill / dig SAME, whiffs ≤ +0.5 pt) |
+| `Bot.AimTurn` (B, T-173, A-165 option 2) | **MEASURED** (836e628): MaxDeg 30 dig DIFFERS → narrowing at 15 all SAME, whiffs +0.15 pt → flip at 15 after A's Studio rows. Undecided 4 = cap |
 
 ## Ideas parked (not code)
 
