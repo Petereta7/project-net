@@ -751,7 +751,8 @@ local Config = {
 		-- out off the hands 97 % at TakeoffJumpRead 1) is swapped for the chargeable take-off / charge whose box holds the
 		-- whole ball below the band, centred nearest the crossing (BotBrain.wipeAwareJump: peaking on it, or rising through it when the charge needs the time).
 		-- None fits = the old timing (never a worse block). 0 = the old timings.
-		BlockWipeAware = 0, -- A-164 step 3 TUNE (0 / 1). FLAG B made:A-164.3 decide:A-164.4 rule:A-164 (phase standard with TakeoffJumpRead 1 vs 177f502c; flip only what pays, A-161)
+		-- FLAG B made:A-164 decide:A-164 rule:A-164 state:BUILT
+		BlockWipeAware = 0, -- A-164 step 3 TUNE (0 / 1): decided by A-164 step 4 (phase standard with TakeoffJumpRead 1 vs 177f502c; flip only what pays, A-161)
 		QuickCommitLead = 0.15, -- A-151 TUNE, s: the quick's contact must come at least this much before the set read's
 		-- FLAG B made:A-151 decide:A-160 rule:A-160 state:KILLED
 		QuickCharging = 0, -- A-151 TUNE (0 / 1): 1 = only an opponent visibly charging a jump at the set is a quick threat; 0 = any front-row opponent. Stays 0 (A-160: 1 also turns off every ChargedPeak quick pick)

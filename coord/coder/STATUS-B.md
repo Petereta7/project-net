@@ -2834,3 +2834,16 @@ commit speed - real, median    | +7.7 → −9.8 | +21.0 → −0.0
 - **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (908 s; cache + affected full: 228 of 253 specs reached, 2525 passed + 151 cached of 2676; fingerprint f1a3828e7b03).
 - **Next (B):** A-164 step 4 phase standard (TakeoffJumpRead 1 + BlockWipeAware 1 vs 177f502c, and each alone; A-151b joins if Q-120 is
   answered first) → T-158.
+
+### A-164 step 3 tag fix — `Bot.BlockWipeAware` FLAG tag in the T-160 ledger format (Coder B)
+- **Cause:** C's T-160 slice 2 (`tests/FlagLedger` / `tools/flags`) landed in the rebase right before my push of 92cb57d. Its row needs
+  the tag on the line above the key (`-- FLAG <lane> made: decide: rule: state:`). I had put the tag inline in the trailing comment, so
+  `FlagLedger.spec` "every switch tagged" failed: `switch without a FLAG tag: Bot.BlockWipeAware`. My pre-push `check_all` ran on the
+  tree before that pull, and CI on 92cb57d will be red for this one row. This commit fixes it.
+- **Fix:** `-- FLAG B made:A-164 decide:A-164 rule:A-164 state:BUILT` above the key. Comment only, so the hash is unchanged.
+  `FlagLedger.spec` 7 / 7 PASS.
+- **Ledger note for the Architect:** `tools/flags` now says `undecided 6 (cap 4: OVER)`. The 6 are BUILT: BlockWipeAware,
+  TakeoffJumpRead, Anim.ArmReach; MEASURED: Ape, QuickCommit, SetByTempo. A-166 calls SetByTempo KILLED-kept, but its tag still says
+  MEASURED; I left it alone because A-166 isn't my claim. A-164 step 4 decides two of them (TakeoffJumpRead, BlockWipeAware). I didn't kill anything to
+  make room: that is the Architect's call.
+- **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (747 s; cache + affected full; fingerprint e372ccbd00db), on the tree with T-160 slice 2.
