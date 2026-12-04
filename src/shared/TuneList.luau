@@ -444,6 +444,14 @@ add(
 ) -- R-192
 add(
 	"Bots",
+	"Bot.SetPredictsHitter",
+	1,
+	0,
+	1,
+	"Bot set choice: value each set by the bot that will really hit it (1 = on)"
+) -- A-178
+add(
+	"Bots",
 	"Bot.DirectionRead",
 	1,
 	0,

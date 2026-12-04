@@ -28,6 +28,7 @@ export type Row = {
 	t: number, -- the touch-3 plan's time
 	option: string?, -- the set plan's option (nil = no plan / no option entry)
 	planned: number?, -- the set plan's hitter
+	predicted: number?, -- A-178: the set plan's predicted touch-3 attacker (nil at Bot.SetPredictsHitter 0)
 	chosen: number?, -- the touch-3 plan's attacker (the candidate it gave the attack task)
 	spiker: number?, -- who spiked our set next (nil = no spike)
 	plannedTc: number?, -- the planned hitter's tc at the touch-3 plan (nil = not a candidate or no plan)
@@ -81,6 +82,7 @@ function SwapCause.record(
 			t = w.now,
 			option = if plan then plan.option else nil,
 			planned = if plan then plan.hitter else nil,
+			predicted = if plan then plan.predicted else nil,
 			plannedState = "none",
 			cands = {},
 			replans = 0,

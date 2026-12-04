@@ -3160,6 +3160,56 @@ end
 -- Mutation hook (tests only): pickAttacker ignores the planned hitter (the pre-R-192 earliest-contact rule).
 BotBrain._pickEarliestForTests = false
 
+-- A-178 (Q-130 item 2): the set choice predicts the touch-3 attacker (Bot.SetPredictsHitter).
+function BotBrain.setPredictsHitterOn(): boolean
+	return Tune.get("Bot.SetPredictsHitter") >= 0.5
+end
+
+BotBrain._predictPlannedForTests = false -- A-178 mutation: predictAttacker plans the option's own hitter only
+
+-- A-178: the touch-3 attacker on a planned set path `setTraj` whose set contact is at `at` (our side `side`, the setter
+-- `setterId` excluded): the touch-3 plan's own pick (BotBrain.pickAttacker, the earliest contact) over the attack plans
+-- (planAttackChoice on the canonical grid) of our grounded, free teammates, planned as the touch-3 plan will: from the
+-- set contact, each bot where it will be by then (moved at its cruise speed toward its goal and stopped there): the
+-- option's hitter `hitter` toward `approach`, every other bot toward its transition spot (BotBrain.phaseSpot). Our own
+-- team's plan only (no opponent state). nil = nobody can attack that set.
+function BotBrain.predictAttacker(
+	w: World,
+	mine: { BotView },
+	setterId: number,
+	setTraj: Trajectory.Trajectory,
+	side: number,
+	at: number,
+	hitter: number,
+	approach: Vector3
+): AttackOption?
+	local facing = BotBrain.netFacing(side)
+	local untilT = BotBrain.planEnd(BallSim.plan(setTraj))
+	local dt = math.max(at - w.now, 0)
+	local options: { AttackOption } = {}
+	for _, b in mine do
+		if
+			b.id ~= setterId
+			and not b.busy
+			and not b.airborne
+			and (not BotBrain._predictPlannedForTests or b.id == hitter)
+		then
+			local goal = if b.id == hitter then approach else BotBrain.phaseSpot(b, "transition")
+			local d = flatDist(b.pos, goal)
+			local v = table.clone(b)
+			if d > 1e-6 then
+				local dir = (flat(goal) - flat(b.pos)) / d
+				v.pos = b.pos + dir * math.min(speedOf(b) * dt, d)
+			end
+			local a = BotBrain.planAttackChoice(v, setTraj, at, untilT, facing, nil)
+			if a then
+				table.insert(options, { bot = b, plan = a })
+			end
+		end
+	end
+	return BotBrain.pickAttacker(options, nil)
+end
+
 function BotBrain.blockWipeAwareOn(): boolean
 	return Tune.get("Bot.BlockWipeAware") >= 0.5
 end
@@ -4166,10 +4216,18 @@ function BotBrain.blockersFor(w: World, team: string, point: Vector3, left: numb
 	return blockers
 end
 
-local function setArrival(w: World, t: number, p: Vector3, point: Vector3, side: number): number
+-- The legacy set's planned path from contact (t, p) toward `point` (full power), and the seconds from now until it
+-- comes down to hitting height.
+local function setArrival(
+	w: World,
+	t: number,
+	p: Vector3,
+	point: Vector3,
+	side: number
+): (number, Trajectory.Trajectory)
 	local dir, aim = BotBrain.setAim(p, point, side)
 	local setTraj = TouchMath.buildSet(w.traj, t, dir, aim, false, 1)
-	return BotBrain.setMeetTime(setTraj, BotBrain.setHitY()) - w.now
+	return BotBrain.setMeetTime(setTraj, BotBrain.setHitY()) - w.now, setTraj
 end
 
 -- The hitter and net point for the set: the best set option by expected value (BotTeam.chooseSet), nil if none.
@@ -4191,10 +4249,12 @@ local function chooseSet(
 	local options: { BotTeam.SetOption } = {}
 	local points: { [number]: Vector3 } = {} -- by index in `options` (T-096 part 3 step 3: a slid pin's own point)
 	local plans: { [number]: TempoPlan? } = {} -- T-096 part 3: by index in `options`
+	local predictedBy: { [number]: number? } = {} -- A-178: by index in `options`, the predicted attacker
 	-- T-096 part 3 step 3 (A-109): every hitter's option at its own net point, for the capped "Max" fall-back
 	local raw: { { option: string, hitter: number, point: Vector3, contact: Vector3, tc: number, power: number } } =
 		{}
 	local byTempo = Tune.get("Bot.SetByTempo") >= 0.5
+	local predicts = BotBrain.setPredictsHitterOn() -- A-178
 	local r = reactionOf(w)
 	-- A-085: the choice's audit (recording only; nothing here feeds back into the plan)
 	local audit = w.setAudit
@@ -4215,7 +4275,8 @@ local function chooseSet(
 			local pin = BotTeam.attackPoint(side, opt, p.Z)
 			-- one candidate per tempo (T-096 part 3), or the one legacy set; `point` = its contact point (a pin may
 			-- slide toward the setter, T-096 part 3 step 3), `slide` its studs
-			local candidates: { { left: number, plan: TempoPlan?, point: Vector3, slide: number } } = {}
+			local candidates: { { left: number, plan: TempoPlan?, point: Vector3, slide: number, path: Trajectory.Trajectory? } } =
+				{}
 			if byTempo then
 				local tc, contact = BotBrain.setContact(w.traj, w.now, t, p, flat(pin) - flat(p), jump)
 				local power = BotBrain.setPower(setter, tc) -- R-148: planned at the power the server builds it at
@@ -4236,7 +4297,8 @@ local function chooseSet(
 					end
 				end
 			else
-				table.insert(candidates, { left = setArrival(w, t, p, pin, side), point = pin, slide = 0 })
+				local left, path = setArrival(w, t, p, pin, side)
+				table.insert(candidates, { left = left, point = pin, slide = 0, path = path })
 			end
 			for _, c in candidates do
 				local left = c.left
@@ -4244,7 +4306,26 @@ local function chooseSet(
 				local approach = point + Vector3.new(side * 4, 0, 0)
 				local arr = arrival(w, h, approach)
 				local ready = arr + Config.Bot.HitterReady <= left
-				local blockers = BotBrain.blockersFor(w, team, point, left, r)
+				local blockers: number
+				local predicted: number? = nil
+				if predicts then
+					-- A-178: the bot the touch-3 plan will give this set to, its blockers at its own contact and time
+					local path = if c.plan then BotBrain.calledSet(w.traj, c.plan) else c.path
+					local pick = if path
+						then BotBrain.predictAttacker(w, mine, setter.id, path, side, t, h.id, approach)
+						else nil
+					if pick and path then
+						predicted = pick.bot.id
+						local contact = Trajectory.positionAt(path, pick.plan.tc)
+						blockers = BotBrain.blockersFor(w, team, contact, pick.plan.tc - w.now, r)
+						ready = ready or pick.bot.id ~= h.id
+					else
+						blockers = BotBrain.blockersFor(w, team, point, left, r)
+						ready = false
+					end
+				else
+					blockers = BotBrain.blockersFor(w, team, point, left, r)
+				end
 				local tempo = if c.plan then c.plan.tempo else nil
 				table.insert(
 					options,
@@ -4252,6 +4333,7 @@ local function chooseSet(
 				)
 				plans[#options] = c.plan
 				points[#options] = point
+				predictedBy[#options] = predicted
 				if audit then
 					table.insert(audit.options, {
 						option = opt,
@@ -4261,6 +4343,7 @@ local function chooseSet(
 						dist = flatDist(h.pos, approach),
 						tempo = tempo,
 						slide = if c.slide > 0 then c.slide else nil, -- T-096 part 3 step 3
+						predicted = predicted, -- A-178 (nil at Bot.SetPredictsHitter 0)
 					})
 				end
 			end
@@ -4304,6 +4387,9 @@ local function chooseSet(
 	for i, o in options do
 		if o == best then
 			plan, point = plans[i], points[i]
+			if audit then
+				audit.predicted = predictedBy[i] -- A-178 (nil at Bot.SetPredictsHitter 0)
+			end
 		end
 	end
 	if audit and plan then

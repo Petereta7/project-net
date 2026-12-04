@@ -778,6 +778,16 @@ local Config = {
 		-- by R-192's rule; revisit with Q-130 item 2 (a set plan that predicts the attacker).
 		-- FLAG B made:R-192 decide:R-192 rule:R-192 state:KILLED
 		PlannedHitter = 0, -- R-192 TUNE (0 / 1)
+		-- A-178 (Q-130 item 2): the set choice (chooseSet) predicts the touch-3 attacker of each option's planned set path:
+		-- the earliest contact (BotBrain.pickAttacker) over our grounded teammates' attack plans on that path
+		-- (BotBrain.predictAttacker), and counts that bot's blockers at its own contact point and time. No attacker = the
+		-- option is not ready; another bot than the planned hitter = ready (it makes the set). 0 = the planned hitter's
+		-- point and the set's arrival (T-083).
+		-- A-178 phase standard (flag 1 vs 177f502c, early stop at 50 x set x 4): side-out -0.1 [-0.8, 0.6], kill +0.1
+		-- [-0.5, 0.7], dig +0.1 [-0.5, 0.6]: all SAME within margin. Neutral: the swap's blockers are the planned hitter's.
+		-- MEASURED: decision asked in Q-131.
+		-- FLAG B made:A-178 decide:Q-131 rule:A-178 state:MEASURED
+		SetPredictsHitter = 0, -- A-178 TUNE (0 / 1)
 		-- A-165 (Q-120): the block read's spike direction from visible state (BotBrain.directionCells): a hitter facing off
 		-- its net normal by more than DirectionFacingDeg (a human with shift lock faces its aim) is read along its facing;
 		-- else the read's window aims at the DirectionTop most open cells as the defence sees them (BotBrain.topTargets on

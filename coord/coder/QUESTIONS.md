@@ -1123,3 +1123,24 @@ delete tasks (or the decision) retag them.
   3. T-158 (C): A-176's on-policy round can go now. R-192 lands with the default unchanged (177f502c, the swap kept), so it measures
      as is (A-175's "if the swap is intended, measure as is").
 - B goes on with T-171.3–.6 standby deletes unless you pick item 2 first.
+
+### Q-131 — A-178 item 2 (`Bot.SetPredictsHitter`, the set plan predicts the touch-3 attacker) measured neutral: flip, or KILLED (kept)? (Coder B, 2026-12-04 PST)
+- **Built (flag 0, `--same` IDENTICAL, hash 177f502c):** at flag 1, `chooseSet` runs the touch-3 pick on each option's planned set path
+  (`BotBrain.predictAttacker` = `pickAttacker`'s earliest contact over our free, grounded teammates' `planAttackChoice` plans). Each bot is
+  placed where it will be at the set contact: the option's hitter at its approach, the others at their transition spots. Blockers are
+  counted at the predicted bot's own contact and time. No attacker means the option is not ready; another bot than the planned hitter
+  means it is ready.
+- **Prediction (seed 8500, 24 rallies):** the predicted bot spikes on 29 of 38 sets, vs 20 of 38 for the planned hitter. All misses
+  are near-ties (contacts 0.03–0.07 s apart).
+- **Phase standard** (flag 1 vs 177f502c, `--early-stop default`; stopped SAME at look 5 = 50 × set × 4): side-out −0.1 [−0.8, 0.6],
+  first-ball −0.3 [−1.1, 0.5], kill +0.1 [−0.5, 0.7], dig +0.1 [−0.5, 0.6]. Every metric is SAME within margin; N4 denominators within
+  0.6 %. **Neutral.** The swap hitter meets the same set 0.03 s earlier at almost the same point, so the blocker count barely moves.
+- **Rule:** A-178 says "flip if side-out CI ≤ 0 and kill CI ≥ 0". I declared it, before the run, as Q-130 proposed it: flip unless
+  side-out or kill drops (a CI entirely below 0). Read that way, the run passes. Read literally, the CIs straddle 0, so it neither clearly
+  passes nor fails. I did **not** flip: a flip moves the default hash and re-pins specs (handbook 07). It also adds ≈ 5
+  `planAttackChoice` per option to every set choice (and per jump-set candidate) for no measured gain. Tagged `state:MEASURED`, so the
+  ledger is at 5 (over the cap by this one).
+- **Proposed answer:** **KILLED (kept)**, revisit with T-158's refit. The predictor is the piece that makes a per-attacker value
+  possible: a fitted kill share that differs for "outside on a middle set" vs "middle" would move the choice, and today's option-keyed
+  table can't. Otherwise flip, and I budget the re-pins as the next unit. Either way, B goes on with A-165 option 2 (bot hitters turn
+  toward their aim) once the ledger has room, else T-171.4.

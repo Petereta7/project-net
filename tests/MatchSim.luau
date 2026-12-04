@@ -2391,6 +2391,7 @@ local function planAdapterOf(sim: Sim): BotDriver.PlanAdapter
 					tempo = sa.tempo, -- T-096 part 3
 					jump = sa.jump, -- T-137: the jump set's charge (nil = standing)
 					slide = sa.slide, -- T-096 part 3 step 3: the chosen pin point's slide toward the setter (nil = none)
+					predicted = sa.predicted, -- A-178: the predicted touch-3 attacker (nil at Bot.SetPredictsHitter 0)
 					-- A-150 step 1 (Bot.Ape 1 only; nil at flag 0): the best set's value, the best ape's (bot, value,
 					-- spike quality, blockers it was charged, contact time / point) and the taken ape's bot (nil = set)
 					setValue = sa.setValue,

@@ -3157,3 +3157,39 @@ commit speed - real, median    | +7.7 → −9.8 | +21.0 → −0.0
   fingerprint 9440645fcf5e).
 - **Next (B):** A-165 option 2 once the ledger has a free slot or the Architect says it may go over the cap; Q-130 item 2 if it's
   picked; otherwise T-171.4 ReadMatch.
+
+### A-178 item 2 — MEASURED: `Bot.SetPredictsHitter` (the set plan predicts the touch-3 attacker), neutral, stays 0, Q-131 (Coder B)
+- **Baseline:** base 6d760f37, default hash 177f502c, predicted: flag 0 no change. Rule declared before the run (A-178, as Q-130 put
+  it): flip unless the side-out or kill CI lies entirely below 0, else KILLED (kept).
+- **What (behind new `Bot.SetPredictsHitter` 0, FLAG tag + TuneList row):** `BotBrain.predictAttacker(w, mine, setterId, setTraj, side,
+  at, hitter, approach)` is `pickAttacker`'s earliest contact over the `planAttackChoice` plans (canonical grid, planned from the set
+  contact `at`) of our free, grounded teammates other than the setter. Each one is first moved at cruise speed toward where it will be:
+  the option's hitter to its approach, the others to their transition spot (`phaseSpot`). Own-team plan only. In `chooseSet` (flag 1),
+  every option's planned set path (`setArrival` now also returns the legacy path; tempo options use `calledSet`) gets a prediction.
+  Blockers are counted at the predicted bot's contact and time. No attacker = not ready; another bot = ready. The `setplan` log carries
+  `predicted` (nil at flag 0); `tests/SwapCause` rows carry it too.
+- **Rows** (`tests/SetPredictsHitter.spec`, 1 fast + 1 slow):
+  - scene: an outside running in (10 studs back, tc 1.00) beats the middle standing under its set (tc 1.13), so it is predicted
+    (= the earliest `planAttackChoice` tc). The setter, busy and airborne bots are never predicted (nil).
+    Mutation `_predictPlannedForTests` (only the option's hitter) → the middle.
+  - in play (seed 8500, 24 rallies): flag 1 predicted = spiker **29 / 38** vs planned = spiker 20 / 38, every plan named; flag 0
+    names none. Mutation → 20 / 20 (no edge), which fails the row's "prediction beats the plan" check. The first try (bots planned
+    from their pass-time spots) got only 24 / 44; projecting to the set contact fixed it. Misses are near-ties (0.03–0.07 s).
+- **Flag 0:** `sim_sweep --matches 8 --seed0 8500 --length set --phases 4 --same .cache/sweeps/a164s3base` → **SAME CHECK: IDENTICAL**
+  (32 sets), run on the final code.
+- **Phase standard** (`sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --params .cache/a178on.json --against
+  .cache/sweeps/a155ps --early-stop default --out .cache/sweeps/a178ps`): stopped at look 5 (50 × set × 4), everything SAME within margin.
+
+  | metric | 177f502c → flag 1 | diff | 95 % CI (50 seeds) |
+  |---|---|---|---|
+  | side-out | 72.6 → 72.4 | −0.1 | [−0.8, 0.6] |
+  | first-ball side-out | 54.7 → 54.4 | −0.3 | [−1.1, 0.5] |
+  | kill | 45.1 → 45.2 | +0.1 | [−0.5, 0.7] |
+  | dig | 45.7 → 45.8 | +0.1 | [−0.5, 0.6] |
+
+  N4: denominators within 0.6 %. **Neutral**: the swap hitter meets the same set ~0.03 s earlier near the same point, so the blockers
+  charged barely change. By my declared reading the rule passes. But A-178's text ("side-out CI ≤ 0 and kill CI ≥ 0") is ambiguous, and
+  a flip moves the hash and adds per-option attack planning to every set choice for no gain. So it stays 0, tagged
+  **`state:MEASURED` decide:Q-131**, and **Q-131** asks the Architect to decide (proposed: KILLED (kept), revisit with T-158's refit).
+- **Ledger:** `tools/flags` → 36 tagged, undecided **5 (cap 4: OVER)**: this flag, MEASURED, waiting on Q-131.
+- **Studio:** none (default unchanged).
