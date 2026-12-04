@@ -135,7 +135,7 @@ return function(test)
 			})
 			expect.truthy(#odds >= 4, `lanes {#odds}`)
 			local _, top = groundAt(odds[1])
-			local diveOnly, runs, compared = 0, 0, 0
+			local diveOnly, runReach, compared = 0, 0, 0
 			for _, d in { 3, 6, 9, 12, 15, 18, 21, 24 } do
 				for _, dir in { Vector3.xAxis, -Vector3.xAxis, Vector3.zAxis, -Vector3.zAxis } do
 					local b = defender(30, top + dir * d)
@@ -170,12 +170,12 @@ return function(test)
 						if gate and not run then
 							diveOnly += 1
 						elseif run then
-							runs += 1
+							runReach += 1
 						end
 					end
 				end
 			end
-			expect.truthy(runs > 0, `lanes a run reaches {runs} of {compared}`)
+			expect.truthy(runReach > 0, `lanes a run reaches {runReach} of {compared}`)
 			expect.truthy(diveOnly > 0, `lanes only a dive reaches {diveOnly} of {compared}`)
 		end
 	)
