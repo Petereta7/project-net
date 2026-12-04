@@ -1561,3 +1561,27 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Hash:** 177f502c unchanged (no src / tests / tools change).
 - **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (231 s; affected 5 of 271 specs: CoordFiles etc.; 222 passed + 2549 cached + 7 unaffected = 2778); CI runs the full suite.
 - **Next (B):** the `Bot.AimTurn` flip once A's Studio rows pass and C's readout is in; otherwise the next B item or STANDBY.
+
+### STANDBY T-173 rest re-face — DONE: an aim-turned hitter with no task faces its unturned facing again; flag 1 only (Coder B)
+- **Pick:** lane B still has nothing claimable (the `Bot.AimTurn` flip waits for lane A's Studio rows). The Architect's 4:59 AM nit on T-173
+  part 1 ("B's choice when it flips"): a hitter still turned when the rally ends (task nil) kept its ≤ 15° turn until its next task,
+  because the rest branch only re-faced when a task existed. Fixed now so the flip commit stays a one-value change.
+- **Change (`src/shared/BotDriver.luau`):** `Body.aimTurned: boolean?` → `aimBase: Vector3?`, the unturned task facing while the aim turn
+  shows (air step on an attack with a commit, as before; a ground / rest write sets it only when the written facing differs). New `unturn`:
+  the first step with **no task** (task nil or passive) restores it, on all three paths (rest, full ground step, air). The air step on
+  **another** task still gives that task's facing (unchanged). The ground / air turn uses `aimBase or facing` as the fallback base (a task
+  with no facing no longer turns an already-turned facing again). Flag 0: `aimTurnFacing` returns the base itself, so `aimBase` is never
+  set and nothing is written. The type lines in BotService / MatchSim are renamed to match.
+- **Rows (`tests/AimTurn.spec.luau`):** a hitter turned > 29° at flag 1, then task nil / passive on the rest path, the full ground step
+  (root off the standing height, `atRest` false checked) and in the air (task nil / passive): the next step's facing == the base exactly
+  and `aimBase` nil; the same five at flag 0 with a hand-set odd facing: facing untouched, `aimBase` nil. The class D row now checks
+  `aimBase == nil`. **Manual mutation:** `unturn` as a no-op → the new row FAILS (6 passed, 1 failed); restored.
+- **Identity:** the old baselines (`a164s3base`, `t173ps15`) predate C's `facingYaw` attack field, so `--same` against them differs on that
+  field only (checked: the one differing key). Fresh pre-change baselines at 2e2fcb79 (stash), then with the change:
+  `sim_sweep --matches 8 --seed0 8500 --length set --phases 4 --same .cache/sweeps/rfbase0` → **IDENTICAL** (32 sets, flag 0) and the same
+  with `--params .cache/t173on15.json` (AimTurn 1, MaxDeg 15) `--same .cache/sweeps/rfbase1` → **IDENTICAL** (32 sets). So the turn
+  between rallies never reached play: the MEASURED phase-standard result (t173ps15) stands.
+- **Hash:** `default_hash` → **177f502c** unchanged; record refreshed (`--record`, BotDriver / MatchSim manifest lines).
+- **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (459 s; affected 108 of 271 specs; 1022 passed + 1757 cached = 2779);
+  CI runs the full suite. No Studio (lane A's T-173 rows before the flip are unchanged; this adds no row).
+- **Next (B):** the `Bot.AimTurn` flip once A's Studio rows pass; otherwise STANDBY.

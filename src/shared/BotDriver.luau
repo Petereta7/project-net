@@ -288,8 +288,10 @@ export type Body = {
 	passive: boolean,
 	debugVel: { v: Vector3, untilT: number }?,
 	debugJump: { at: number, charge: number, block: boolean, running: boolean }?,
-	-- T-173: the air step turned this body toward its aim (Bot.AimTurn); the next air step on another task restores it
-	aimTurned: boolean?,
+	-- T-173: the task facing under this body's aim turn (Bot.AimTurn; set by the air step on an attack with a commit and by
+	-- a turned ground / rest write). The next air step on another task gives that task's facing; the first step with no
+	-- task (rally over, passive) restores this one. Never set at flag 0.
+	aimBase: Vector3?,
 }
 
 export type Takeoff = { charge: number, running: boolean, block: boolean, spike: boolean, vy0: number }
@@ -416,13 +418,31 @@ local function stepAir(b: Body, a: Adapter, air: Air, g: number)
 end
 
 -- T-173: the facing task `task` gives at game time g: its flat facing (else `fallback`), turned toward the committed
--- aim for an attack (BotBrain.aimTurnFacing; flag 0 / no commit = the facing itself).
-local function taskFacing(task: Task, fallback: Vector3, g: number): Vector3
+-- aim for an attack (BotBrain.aimTurnFacing; flag 0 / no commit = the facing itself). Also returns the unturned facing.
+local function taskFacing(task: Task, fallback: Vector3, g: number): (Vector3, Vector3)
 	local base = TouchMath.flatUnit(task.facing) or fallback
 	if task.kind == "attack" then
-		return BotBrain.aimTurnFacing(base, task.aimCommit, g)
+		return BotBrain.aimTurnFacing(base, task.aimCommit, g), base
 	end
-	return base
+	return base, base
+end
+
+-- T-173: a grounded / resting body faces its task (turned toward the aim for an attack) and remembers the unturned
+-- facing while the turn shows (flag 0: the facing is the task's, nothing remembered).
+local function faceTask(b: Body, task: Task, g: number)
+	local f, base = taskFacing(task, b.aimBase or b.facing, g)
+	b.facing = f
+	b.aimBase = if f ~= base then base else nil
+end
+
+-- T-173 (Architect nit 4:59 AM Dec 4): a body with no task (rally over, passive) that is still aim-turned faces its
+-- unturned facing again on its first step, instead of keeping the turn until its next task (class D).
+local function unturn(b: Body)
+	local base = b.aimBase
+	if base then
+		b.facing = base
+		b.aimBase = nil
+	end
 end
 
 -- T-173: in the air nothing else writes the facing, and the commit (AimCommit s before the contact) lands after the
@@ -431,13 +451,16 @@ end
 local function airFacing(b: Body, g: number)
 	local task = if b.passive then nil else b.task
 	if task and task.kind == "attack" and task.aimCommit and Tune.get("Bot.AimTurn") ~= 0 then
-		b.facing = taskFacing(task, b.facing, g)
-		b.aimTurned = true
-	elseif b.aimTurned then
-		b.aimTurned = nil
-		if task then
+		local f, base = taskFacing(task, b.aimBase or b.facing, g)
+		b.facing = f
+		b.aimBase = base
+	elseif task then
+		if b.aimBase then
+			b.aimBase = nil
 			b.facing = TouchMath.flatUnit(task.facing) or b.facing
 		end
+	else
+		unturn(b)
 	end
 end
 
@@ -524,8 +547,9 @@ local function stepGround(b: Body, a: Adapter, gPrev: number, g: number)
 	local useDv = dv ~= nil
 	local plan = if useDv then nil else task -- the task that steers the move (a debug velocity overrides it)
 	if plan then
-		b.facing = taskFacing(plan, b.facing, g)
-		b.aimTurned = nil
+		faceTask(b, plan, g)
+	elseif task == nil then
+		unturn(b)
 	end
 	local chargeTime = Tune.get("Jump.ChargeTime")
 	if BotDriver.chargeStale(b.chargeFrom, task, chargeTime) then
@@ -660,8 +684,9 @@ function BotDriver.stepBody(b: Body, a: Adapter, gPrev: number, g: number)
 	if BotDriver.atRest(b) then -- the same result as the full step, cheaper (the sim steps many idle bodies)
 		local task = b.task
 		if task and not b.passive then
-			b.facing = taskFacing(task, b.facing, g)
-			b.aimTurned = nil
+			faceTask(b, task, g)
+		else
+			unturn(b)
 		end
 		b.vel = Vector3.zero
 		b.stance = false

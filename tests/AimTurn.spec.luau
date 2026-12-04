@@ -9,6 +9,9 @@
 --     facing at the shared instants 1/6 and 1/3 s agrees within 1e-9 (class F); after the task changes (new base
 --     task in the air / on the ground, a dive) the first step gives the new task's facing (class D); the autopiloted
 --     human slot (no body: Autopilot.lookAt) is the same at flag 1 as at flag 0;
+--   * rest re-face (Architect nit 4:59 AM Dec 4): a turned hitter whose task ends (task nil: rally over) or that goes
+--     passive faces its unturned facing on the first step, on each path (rest / full ground step / air); flag 0 never
+--     remembers a facing (aimBase nil) and leaves the facing alone. Manual mutation: unturn as a no-op -> these rows fail;
 --   * mutations (BotBrain._aimTurnMutantForTests): "frames" (rate x frames at 60 fps instead of x seconds) -> the
 --     fps row fails; "noclamp" -> the 50 deg row fails.
 
@@ -215,7 +218,7 @@ return function(test)
 				b.task = { kind = "base", goal = b.pos, goalAt = 1 / 3, facing = other }
 				BotDriver.stepBody(b, adapter(), 1 / 3, 1 / 3 + 1 / 60)
 				expect.truthy(near(b.facing, other, 1e-12), `new base task, air {airborne}`)
-				expect.truthy(b.aimTurned == nil, `air {airborne}: unmarked`)
+				expect.truthy(b.aimBase == nil, `air {airborne}: unmarked`)
 			end
 			-- a dive from a turned standing hitter faces the dive
 			local _, _, b = run(60, false, 0.1)
@@ -238,6 +241,60 @@ return function(test)
 			expect.truthy(c.facing == BASE, "new attack task, no commit")
 		end)
 	end)
+
+	test(
+		"T-173: a turned hitter with no task (rally over / passive) faces its unturned facing again (class D)",
+		function()
+			-- { label, airborne, how the task ends }
+			local rows: { { any } } = {
+				{ "rest, task nil", false, "nil" },
+				{ "rest, passive", false, "passive" },
+				{ "full ground step, task nil", false, "low" },
+				{ "air, task nil", true, "nil" },
+				{ "air, passive", true, "passive" },
+			}
+			for _, r in rows do
+				local label, airborne, how = r[1] :: string, r[2] :: boolean, r[3] :: string
+				Tune.withOverrides(ON, function()
+					local _, f3, b = run(60, airborne, 0.1)
+					expect.truthy(signedYaw(f3, aimOff(50)) > 29, label .. ": turned first")
+					expect.truthy(b.aimBase == BASE, label .. ": remembers the unturned facing")
+					if how == "passive" then
+						b.passive = true
+					else
+						b.task = nil
+					end
+					if how == "low" then
+						b.pos = Vector3.new(b.pos.X, STAND - 0.5, b.pos.Z) -- off the standing height: the full ground step
+						expect.truthy(not BotDriver.atRest(b), label .. ": not the rest path")
+					end
+					BotDriver.stepBody(b, adapter(), 1 / 3, 1 / 3 + 1 / 60)
+					expect.truthy(b.facing == BASE, label .. ": the unturned facing")
+					expect.truthy(b.aimBase == nil, label .. ": unmarked")
+				end)
+				-- flag 0: nothing remembered, the facing untouched
+				Tune.withOverrides(OFF, function()
+					local _, f3, b = run(60, airborne, 0.1)
+					expect.truthy(
+						f3 == BASE and b.aimBase == nil,
+						label .. ": flag 0 never turns or remembers"
+					)
+					local odd = TouchMath.rotateYaw(BASE, 11)
+					b.facing = odd
+					if how == "passive" then
+						b.passive = true
+					else
+						b.task = nil
+					end
+					if how == "low" then
+						b.pos = Vector3.new(b.pos.X, STAND - 0.5, b.pos.Z)
+					end
+					BotDriver.stepBody(b, adapter(), 1 / 3, 1 / 3 + 1 / 60)
+					expect.truthy(b.facing == odd and b.aimBase == nil, label .. ": flag 0 leaves the facing")
+				end)
+			end
+		end
+	)
 
 	test("T-173: the autopiloted human slot (no body) looks the same at flag 1 as at flag 0", function()
 		local task = attackTask(START)
