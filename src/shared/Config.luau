@@ -574,6 +574,7 @@ local Config = {
 		-- T-116 perfect bots (human 10:12 AM PST Nov 29): the human-like limits are off by default and kept on file.
 		-- shared/BotLimits is their one reader: HumanLimits 0 = each live TUNE below (default = the perfect value),
 		-- HumanLimits 1 = HumanLimitValues (the play before T-116, bit for bit). The player side is untouched.
+		-- FLAG B made:T-116 decide:T-116 rule:none state:RELEASE
 		HumanLimits = 0, -- T-116 TUNE switch: 0 = perfect bots (limits off), 1 = the old human-like limits from HumanLimitValues
 		HumanLimitValues = {
 			Reaction = 0.12, -- s, the old constant reaction in BotBrain
@@ -586,6 +587,7 @@ local Config = {
 		VirtualLatency = 0, -- R-044 TUNE (BotLimits), s one way; T-116: 0 = no added latency (bot requests arrive with no rewind; was 0.06)
 		ServeDelay = 1.5, -- T-082 TUNE, s from a bot getting the serve ball to its serve task starting
 		-- T-102 serve with intent (shared/BotServe). Scores are in seconds of the receivers' reach time.
+		-- FLAG C made:T-102 decide:T-160.5 rule:none state:KILLED
 		ServeIntent = 0, -- T-102 TUNE switch: 1 = BotServe picks the style + floater target (seams, weakest passer, hitter, deep corners, line risk, mixing); 0 = T-083's seam serve (the old hash)
 		ServeIntentParts = 7, -- T-102 part 3 (A-078) diagnostic TUNE, bit mask of what Bot.ServeIntent turns on: 1 = the style mix (pJump by depth), 2 = the floater aim (BotServe.choose), 4 = the jump-serve aim (BotServe.jumpAim); a part off = T-083's code for it. 7 = all (the part 2 "on" hash). 8 = control arm (Q-046): T-083's floater aim + the intent floater's yaw error, only when bit 2 is off
 		SeamTime = 0.6, -- T-102 TUNE, s: a seam = the two nearest receivers both need over this ...
@@ -607,13 +609,18 @@ local Config = {
 		-- T-097 part 1 (shared/TeamIntent): the team's intent board (an ordered auction per team tick).
 		CallDelay = 0.1, -- T-097 TUNE, s: a teammate's CHANGE of plan reaches the others this much later (a voice call is not instant; the first call of an attack is heard in the same pass)
 		IntentSwitchGain = 0.05, -- T-097 TUNE, odds mass: a bot keeps its plan unless the best option covers this much more (no dithering)
+		-- FLAG C made:T-097 decide:A-159 rule:A-159 state:KILLED
 		IntentBoard = 0, -- T-097 part 2 TUNE: 1 = the defence (read spots + the take-off commit) comes from the TeamIntent auction on the lane read (0 = T-090's fixed spot order + nearest-owner commit; off until measured)
+		-- FLAG C made:A-107 decide:A-159 rule:A-104 state:KILLED
 		IntentKeep = 0, -- A-107 TUNE (board 1 only): 1 = slice 2c's kept board (the set read frozen for the plan points and the intent ticks, the take-off's own read, locked); 0 = every plan / commit call reads the defenders now on a fresh board (slice 2b) and there are no intent ticks
 		BlockStopShare = 0.48, -- A-103 (b) / A-113 / A-114 / A-133 TUNE (board 1 only): a block claim on the intent board takes this share of a lane's odds mass (the rest stays open for a digger behind the block). P(block touch | the real spike crosses the net inside a claimed block box's span), tools/block_share on board 1 keep 0 share 1, 60 x 4: 0.417 on 14bb3d7 (2719 / 6519); re-measured at 84a7df2 (T-127's block box) 5544 / 9003 = 61.6 % [60.5, 62.6] (> 0.03 move, A-113's rule); over-the-top balls are in the denominator (A-104); A-133 re-measure on 6e8d3d97 (board 1, 60 x set x 4, seeds 8500-8559) 2850 / 5975 = 47.7 % [46.5, 49.0] (moved > 0.03 -> 0.48)
+		-- FLAG C made:A-124 decide:T-160.5 rule:none state:KILLED
 		ReadShadowKeep = 0, -- A-124 (b) TUNE (board 1 only): 1 = the defence read keeps a cell our block covers at (1 - BlockStopShare) of its mass (BotTeam.laneOdds shadowKeep); 0 = the shadow is dropped (the read before). Off: on board 1, 20 x 4 seamaudit sets at 1aba09e, on vs off: seam landings 115 -> 89, seam dug 4.3 -> 6.7 %, but kill +5.1 pts [3.6, 6.7], dig -2.5 [-4.2, -0.8] (Q-086)
 		BlockStopShare2 = 0.48, -- A-114 TUNE (board 1 only): the share two blocks on one lane stop together (a second block takes p x (BlockStopShare2 - BlockStopShare); a third nothing; clamped to [BlockStopShare, 1]; = BlockStopShare = the second adds nothing, 38accc9's claims). tools/block_share, crossing inside two claimed spans: share-1 board-1 logs at 84a7df2 23 / 26 (n < 200: blocks never stack at share 1); the arm that stacks (s2 0.856 = A-114's independent-stop fallback) 121 / 185 = 65.4 % [58.4, 72.3] vs one span 63.1 % there: the second block adds ~0, and stacking at 0.856 cost dig -1.2 / kill +1.5 (60 x 4). So s2 = s1 until more data (Q-083). A-133 on 6e8d3d97: two spans n 42 (34 stopped) < 200 -> s2 = s1 0.48 (A-128)
+		-- FLAG C made:A-159 decide:A-159 rule:A-159 state:KILLED
 		BoardCover = 1, -- A-159 TUNE (board 1 only): 1 = with our block up the intent board posts a block-cover claim ("cover": stand at Read.TipDepth behind the block's centre, the tip spot T-090's board 0 fills) whose value is CoverClaimMass plus the read cells within reach of that spot; one bot takes it in the same auction (0 = no cover claim, the board before A-159)
 		CoverClaimMass = 0.23, -- A-159 TUNE (board 1 only), odds mass: the board's value of covering our own block (the balls our block deflects down on our side) on the read's scale (the read = where a ball that gets past the block lands, sum 1). Board 0 on 177f502c (60 x set x 4 phase 0, a156base p0): soft blocks 1176 of 6274 attacks = 0.187; per unit of the read that passes = 0.187 / (1 - 0.187) = 0.23
+		-- FLAG C made:A-159 decide:A-159 rule:A-159 state:KILLED
 		BoardPreDiveOwner = 1, -- A-159 TUNE (board 1 only): 1 = at the take-off commit a board claimer pre-dives only when it is its cell's earliest-arriving member (board 0's owner rule; anyone else runs toward the cell's receive point); 0 = every claimer pre-dives (the board before A-159)
 		IntentTickHz = 12, -- T-097 part 2 slice 2c (A-100): the team's intent tick (BotDriver.intentTick): one auction pass on the frozen read per 1 / this s, from the opponents' set until the claims lock at the hitter's take-off (board 1 only)
 		Seed = 82, -- T-082, BotBrain RNG seed for each spawn
@@ -643,6 +650,7 @@ local Config = {
 		-- puts the ball through the hitter's contact point at the tempo's flight time (Set.Tempo*) with the player's own
 		-- look x charge set (TouchMath.setLaunchFor -> buildSet with setCharge); a tempo that can't reach falls back to the
 		-- next slower one or another hitter (BotTeam.tempoOrder). 0 = the legacy fixed-travel set (off until measured).
+		-- FLAG B made:T-096 decide:A-126 rule:A-126 state:MEASURED
 		SetByTempo = 0, -- T-096 part 3 TUNE
 		-- T-096 part 3 setter-call rule (SetByTempo 1): a hitter's attack planned on the called set before the touch is kept
 		-- on the real set while the real ball at its contact time is within this many studs of the planned one.
@@ -661,6 +669,7 @@ local Config = {
 		-- target, leaves JumpSetReserve stamina, and needs no more than JumpSetMaxMove of travel on a pass within
 		-- JumpSetMaxPassOff of the setter target. 0 = standing sets only. On by default since the Architect's 11:22 PM
 		-- Nov 30 decision (60 x 4: at least as good as 0 on every rate, 0 invariant failures; the human asked for it).
+		-- FLAG B made:T-137 decide:T-137 rule:none state:FLIPPED
 		JumpSet = 1, -- T-137 TUNE (0 / 1)
 		JumpSetMaxPassOff = 6, -- T-137 TUNE, studs: the standing contact this far from the setter target or more = no jump set
 		JumpSetMaxMove = 8, -- T-137 TUNE, studs: the setter's flat travel to the jump spot
@@ -673,6 +682,7 @@ local Config = {
 		-- no back-row rule). Its value = ApeValue x the plan's spike quality - BlockerCost x the blockers who can close on
 		-- its contact in time (the set's own terms, BotBrain.blockersFor) and needs an open cell; it is taken when it beats
 		-- the best set's value minus ApeTouchDiscount (the extra touch gives the defence one more read) by ApeMargin.
+		-- FLAG B made:T-147 decide:T-158 rule:A-150 state:MEASURED
 		Ape = 0, -- T-147 TUNE (0 / 1)
 		ApeValue = 1.0, -- T-147 TUNE, value of a full-quality ape with no blocker (a pin set's SetValue)
 		ApeTouchDiscount = 0.3, -- T-147 TUNE, the best set's value is discounted by this for its extra touch
@@ -698,6 +708,7 @@ local Config = {
 		-- OFF (0) by default: measured worse in all four R-066 phases (side-out +2..+12, dig -0.6..-4.7; Q-029). The
 		-- pre-take-off re-read can only move its contact time, and that drifts later; a post-take-off re-read never
 		-- reaches a blocker before its standing charge. 0.05 = the measured "on" arm.
+		-- FLAG B made:T-090 decide:T-090 rule:Q-031 state:KILLED
 		ReadMatch = 0, -- T-090 part 9b TUNE: 1 = read spots by the min-max-arrival match + the reach rule (0 = greedy spot order; Q-031)
 		BlockReaimEvery = 0, -- T-090 part 9 TUNE, s between re-reads at difficulty 1 (0 = no re-read: the spot from the set's plan)
 		BlockReaimSlow = 3, -- T-090 part 9, x: the interval grows by this x (1 - Difficulty) (difficulty 0 re-reads 4x less often)
@@ -708,6 +719,7 @@ local Config = {
 		-- crossing (BotBrain.retimeBlock), and with no block task anywhere the block is assigned on the read
 		-- (BotBrain.takeoffBlock); (b) that take-off read also runs on an opponent's Receive / Dig with a touch left
 		-- (apes), for a hitter facing the net (ThreatFacingCos).
+		-- FLAG B made:T-148 decide:A-146 rule:A-146 state:FLIPPED
 		ThreatRead = 1, -- T-148 TUNE (0 / 1); default 1 since A-146 (Architect 9:18 PM PST Dec 1: dig +7.3, block-outs 34 -> 15 % of rallies)
 		ThreatFacingCos = 0.7, -- T-148: an airborne opponent under a pass / dig is a threat only facing within ~45 deg of the net
 		ThreatRetimeMin = 0.05, -- T-148, s: a take-off re-read moves a blocker's jump only when its peak is off the crossing by more
@@ -716,6 +728,7 @@ local Config = {
 		-- before the set read's contact (or with no read), the front-row blocker that can put the highest box on that
 		-- contact's crossing starts its jump charge at the set; the take-off read re-times its take-off on the hitter's
 		-- visible take-off with the held charge (BotBrain.quickCommit). A fake quick pulls it: the pin faces one fewer.
+		-- FLAG B made:A-151 decide:A-160 rule:A-153 state:MEASURED
 		QuickCommit = 0, -- A-151 TUNE (0 / 1)
 		-- A-160 (Q-115): QuickCommit and ChargedPeak use different tests on purpose. QuickCommit commits a blocker
 		-- at the *set*, so a wrong guess costs the pin a blocker: it needs visible intent (A-156; no charging hitter
@@ -729,9 +742,12 @@ local Config = {
 		-- pre-R-184 options (plan / uncharged peak / late). A-155 step 3: 1 = narrowed (BotBrain.blockOptionsFor): only on
 		-- a quick (the read's contact <= halfway between the Quick and Medium flights, or A-151's visible threat) and only
 		-- for a bot with no other option worth MinBlockValue (a no-block becomes a block; a block is never stretched).
+		-- FLAG B made:R-184 decide:A-155 rule:A-155 state:FLIPPED
 		ChargedPeak = 1, -- R-184 / A-155 TUNE (0 / 1); narrowed 1 vs 6e8d3d97: dig -0.6 [-1.3, 0.1], side-out / kill same (the unnarrowed rule cost dig -1.3, Q-110)
+		-- FLAG B made:A-153 decide:A-161 rule:A-161 state:BUILT
 		TakeoffJumpRead = 0, -- A-153(b) TUNE (0 / 1): the take-off read meets the hitter on its seen jump (BotBrain.predictContact); 1 vs 177f502c: side-out +6.6, dig -6.9 (Q-116)
 		QuickCommitLead = 0.15, -- A-151 TUNE, s: the quick's contact must come at least this much before the set read's
+		-- FLAG B made:A-151 decide:A-160 rule:A-160 state:KILLED
 		QuickCharging = 0, -- A-151 TUNE (0 / 1): 1 = only an opponent visibly charging a jump at the set is a quick threat; 0 = any front-row opponent. Stays 0 (A-160: 1 also turns off every ChargedPeak quick pick)
 		QuickNetDist = 9, -- A-151 TUNE, studs: the quick's hitting root at most this far from the net
 		-- T-090 part 9c (human 8:05 PM): a block that can't be perfect still goes up. Each front-row bot scores the block
@@ -746,6 +762,7 @@ local Config = {
 		-- T-090 part 9d (A-070): seal the line. The pin blocker puts its outside hand on the hitter's line lane
 		-- (BotBrain.lineLane / sealSpot); the read defence then treats the line as blocked and moves the line spot to the
 		-- short cross (BotTeam.readDefence, Read.ShortCrossDepth).
+		-- FLAG B made:T-090 decide:T-090 rule:Q-035 state:KILLED
 		SealLine = 0, -- T-090 part 9d TUNE: 0 (default, measured best: every arm that moves the block lost, Q-035) = part 9c's block; 1 = the pin blocker seals the line and the defence shifts to the short cross; 2 = the seal only
 		SealMargin = 1, -- T-090 part 9d TUNE, studs: the line lane's outermost crossing sits this far inside the box's outer edge
 		SealLate = 0.1, -- T-090 part 9d TUNE, s: the line lane also counts contacts this much after the read's window
@@ -755,28 +772,41 @@ local Config = {
 		-- at a constant rate (JumpMath.carry). A running hitter releases at take-off: ~2.5 studs of carry, running apex kept.
 		AirAccel = 144, -- T-104 part 0 measured, studs/s^2: the Humanoid's air control (2.4 studs/s per 60 Hz frame on the velocity)
 		AirInputDelay = 1 / 60, -- T-104 part 0 measured, s: a released move input acts one frame later
+		-- FLAG B made:T-104 decide:T-104 rule:none state:FLIPPED
 		RunAttack = 1, -- T-104 part 1 TUNE: 1 = a hitter plans a running take-off too and picks the better one; 0 = standing only (the old play)
 		RunTie = 0.25, -- T-104 part 1 TUNE, studs: the running plan wins unless its contact is more than this below the standing one
+		-- FLAG B made:T-104 decide:T-160.5 rule:A-072 state:KILLED
 		RunFullSpike = 0, -- T-104 part 2 (A-072.3 / .4) TUNE: 1 = a running attack's contact comes at least Spike.ChargeTime after its take-off (a full spike); 0 = the earliest contact (part 1)
 		RunSpeedTie = 0.05, -- A-077 item 1 TUNE (0..0.6; 0.6 > the widest gap 1 - MinSpeed / MaxSpeed = 0.57, so the gate never binds = the T-104 part 1 choice): the running plan wins only when its spike quality (spike speed at contact / Spike.MaxSpeed, charge held from take-off) is at most this below the standing one's (and Bot.RunTie holds)
+		-- FLAG B made:A-077 decide:A-077 rule:A-077 state:FLIPPED
 		RunRetryFull = 1, -- A-077 item 1 TUNE (default 1, measured: 60 x set b91d744b vs 956c1ba0 at 0, side-out 60.2 vs 60.1, running 10.1 vs 9.5 %): 1 = a running plan that loses on spike quality is searched again with a full spike charge (its later contact) before standing wins
 		-- R-063 fix 1: receive by the box, not the root. The planner samples the ball's path through the receive box's height
 		-- band and plans the nearest root that puts the ball in the box (BotBrain.receiveRoot / receiveIntercept).
+		-- FLAG B made:R-063 decide:A-085 rule:A-085 state:FLIPPED
 		ReceiveIntercept = 1, -- R-063 fix 1 TUNE switch: 1 = the earliest makeable in-box sample (box-aware); 0 = the root on the ball's descent through standing height + 0.2 (the old exact point)
+		-- FLAG B made:R-104 decide:R-104 rule:none state:FLIPPED
 		TapeRead = 1, -- R-104 TUNE switch: 1 = a ball that will graze the tape on its way to us is read along its arc past the tape (BotBrain.readEnd), so a defender moves to it before the deflection and the tape replan refines it; 0 = the read stops at the tape (nobody plans until the tape)
 		ReceiveBoxMargin = 0.4, -- R-063 fix 1 TUNE, studs: the planned ball centre stays this far inside the receive box's half-extents (+ the ball radius)
+		-- FLAG B made:A-088 decide:A-088 rule:A-088 state:FLIPPED
 		AttackGridRandom = 1, -- A-088 item 2 TUNE switch: 1 = each attack plan draws its planAttack tc-grid offset uniformly in [0, BotBrain.ATTACK_STEP) from the plan stream (BotBrain.attackGridOffset; added to the sim's gridPhase, wrapped to one step), so a contact isn't tied to one frame phase; 0 = no draw (the grid starts at the gridPhase only, the old hash)
 		ReceiveFrontBias = 1.0, -- R-101 TUNE, studs (0..2): the planned ball sits this far in front of the root along the facing when the box allows it (a passer steps so the ball comes down in front, onto the low platform); the planner falls back to the nearest root for a sample the biased one can't make in time. 0 = the nearest root (R-063 fix 1)
+		-- FLAG B made:R-108 decide:R-108 rule:none state:FLIPPED
 		BlockCoverWindow = 1, -- R-108 TUNE switch: 1 = on a ball off the block, a bot with no receive and no diveTask dive tries BotBrain.windowDive (the shortest lunge that meets the ball anywhere in its low window), so the attackers cover their own stuffed rebound; 0 = diveTask only (the old hash)
+		-- FLAG B made:R-110 decide:R-110 rule:none state:FLIPPED
 		AttackCoverWindow = 1, -- R-110 TUNE switch: 1 = on an attack ball (Spike / Feint), a bot with no receive and no diveTask dive tries BotBrain.windowDive too (R-108's shortest lunge anywhere in the low window): diveTask aims one dive (70 % of the lunge at the descent through 1.6), which on a fast spike would start before now, so a defender the read sent elsewhere (a T-090 commit) got no task at the spike's replan although a shorter lunge meets the ball; 0 = diveTask only on attacks (the old hash)
 		ReceiveFrontWait = 0.15, -- A-091 TUNE, s (0..0.3): with ReceiveFrontBias > 0, how long past the earliest makeable sample (ball behind the root) a receive may wait for one with the ball in front; none in time → the earliest. 0 = take the earliest makeable sample (as before R-101)
+		-- FLAG B made:T-104 decide:T-104 rule:none state:FLIPPED
 		ReadRun = 1, -- T-104 part 1 (R-077 item 3) TUNE: 1 = the reader also models a running take-off from where the hitter can run in; 0 = standing only
+		-- FLAG B made:R-093 decide:R-093 rule:none state:FLIPPED
 		ReadRunGate = 1, -- R-093 TUNE: 1 = the reader picks the running or the standing contact with the hitter's own gate (BotBrain.runBeatsStandQ, Bot.RunSpeedTie / RunTie / RunRetryFull); 0 = the earliest of the two (T-104 part 1)
+		-- FLAG B made:R-117 decide:R-117 rule:none state:FLIPPED
 		RunUpEndsAtTakeoff = 1, -- R-117 TUNE switch: 1 = a task's run-up (running + runFrom) only drives the body while its take-off is still ahead (task.jumpAt set); a hitter that lands still holding its spent attack task (the next ball was planned while it was in the air, and a busy body keeps its task for a base) walks back toward the plan's goal instead of sprinting into the net and standing pinned there until the next ball; 0 = the run-up applies whenever runFrom has passed (before)
+		-- FLAG B made:R-109 decide:R-109 rule:none state:FLIPPED
 		RunKindVisible = 1, -- R-109 TUNE switch: 1 = the hitter picks run / stand on the canonical tc grid (offset 0: BotBrain.attackKind, a function of what the defence can see) and plans that kind at its own grid offset, and the reader (BotBrain.readContact) reads that same kind; 0 = the kind is decided at the hitter's own (hidden) grid offset and the reader uses the R-093 gate on its own scan
 		-- T-104 part 2 (GDD 3.7): the block glide + lean. A blocker in the air chooses stay square / glide + lean left /
 		-- right by how its box covers the read crossing (BotDriver.glideSide), at take-off and on its in-air re-reads
 		-- (every GlideReadEvery x the re-read's level slow-down, a reaction + VirtualLatency late, +- GlideNoise studs).
+		-- FLAG B made:T-104 decide:T-104 rule:none state:FLIPPED
 		BlockGlide = 1, -- T-104 part 2 TUNE: 1 (default, measured: stuffs +5.2, block touch +7.0 points at 60 x set) = blockers glide + lean in the air; 0 = square, no air steering (the old play)
 		GlideKeep = 0.75, -- T-104 part 2 TUNE, studs: stay square while the square box's margin on the read crossing is at least this
 		GlideGain = 0.25, -- T-104 part 2 TUNE, studs: a side is held only if its margin beats square's by more than this
@@ -1204,6 +1234,7 @@ local Config = {
 		-- closest pass within Reach.PredictRadius of the shoulders, while a SetReady / Stance / Block / SpikeCharge hold waits
 		-- for it) the reaching arm(s) blend toward the ball by our own arm IK, then let go over Reach.Release s after the touch.
 		-- Cosmetic, client pose only (hitboxes and the sim hash unchanged). ArmReach 0 = off until the Studio captures pass.
+		-- FLAG A made:T-161 decide:T-161.D rule:none state:BUILT
 		ArmReach = 0, -- T-161 TUNE (discrete): 1 = the arm-reach layer on
 		Reach = {
 			Lead = 0.1, -- T-161 TUNE, s before the predicted contact the reach starts (research: 80-120 ms)
@@ -1247,6 +1278,7 @@ local Config = {
 		-- Clip gap: the back leg trails 75-80° behind vertical (35-40° hip extension at a 40° lean); §8 stops the hip at
 		-- -30, so BackHip Start is -30 (5-10° short, STATUS-A T-168.1).
 		Run = {
+			-- FLAG A made:T-168 decide:T-168 rule:none state:RELEASE
 			Stepped = 1, -- T-168 TUNE (discrete): 1 = hold + snap like the clip, 0 = smooth blend
 			StepTime = 0.267, -- T-168 TUNE, s per step at Movement.SprintSpeed (clip: 16 frames at 30 fps = 0.533 s per cycle)
 			MinRate = 0.5, -- T-168 TUNE, slowest cycle rate (x the sprint rate)

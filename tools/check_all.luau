@@ -13,6 +13,10 @@
 -- nothing is written. The PreToolUse hook (tools/hook_commit_guard) then allows `git commit` until guarded code
 -- changes again (any edit, or a rebase that brings in other code). Each check's result line is printed so STATUS can
 -- quote them; full logs go to .cache/checks/<step>.log.
+-- T-160: before the steps it prints `[check_all] default hash: <recorded> -> <now>` (tests/DefaultHash via `tools/default_hash --check`:
+-- the record in tools/default_hash.txt vs the sim baseline cache, no sim run; WARN when they differ or this tree is unmeasured) and
+-- the flag ledger line (tests/FlagLedger; WARN above 4 undecided flags, on malformed / missing tags). Warnings only:
+-- they are repeated next to the result and never fail the check.
 --
 -- Usage (repo root): lune run tools/check_all [--full] [--host[=<vm>]]
 --   --full  T-123 part 2: step 4 runs the whole suite with no cache (before a release, after a big rebase, or when
@@ -33,6 +37,7 @@ local deps = require("./GuardDeps")
 local ImpactIO = require("./ImpactIO")
 local TestImpact = require("../tests/TestImpact")
 local TestCache = require("../tests/TestCache")
+local FlagLedger = require("../tests/FlagLedger")
 
 local opts, argErr = CheckHost.parseArgs(process.args)
 if opts == nil then
@@ -125,6 +130,39 @@ local modeNote = if cached and selection
 	then `cache + affected {if selection.full then "full" else `{#selection.specs} of {selection.total} specs`}`
 	elseif selectLines and selection then `affected {#selection.specs} of {selection.total} specs`
 	else "full suite"
+
+-- T-160 items 1 + 2 (O2 stale-hash gate, A2 flag ledger): warnings only, never a failed check. Printed here and the
+-- WARN lines again at the end, next to the result.
+local gateWarnings: { string } = {}
+local function gateLines(lines: { string }, warn: boolean)
+	for _, l in lines do
+		print(l)
+		if warn and string.find(l, "WARN", 1, true) then
+			table.insert(gateWarnings, l)
+		end
+	end
+end
+do
+	-- a subprocess: Config (in the sim's closure) needs tests/Loader's Roblox types, which check_all doesn't boot
+	local ok, res = pcall(process.exec, "lune", { "run", "tools/default_hash", "--check" })
+	local out = if ok then string.gsub(res.stdout, "%s+$", "") else ""
+	if ok and (res.code == 0 or res.code == 3) and out ~= "" then
+		gateLines(string.split(out, "\n"), res.code == 3)
+	else
+		local why = if ok then lastLines(res.stdout .. res.stderr, 2) else tostring(res)
+		print(`[check_all] default hash: gate error ({why}); tell Coder C (tests/DefaultHash)`)
+	end
+end
+do
+	local ok, lines, warn = pcall(function(): ({ string }, boolean)
+		return FlagLedger.checkLines(FlagLedger.parse(fs.readFile(FlagLedger.CONFIG)))
+	end)
+	if ok then
+		gateLines(lines, warn)
+	else
+		print(`[check_all] flags: ledger error ({lines}); tell Coder C (tests/FlagLedger)`)
+	end
+end
 
 local files = CommitGuard.guardedFiles(deps)
 if files == nil then
@@ -385,6 +423,9 @@ fs.writeFile(
 		then "# specs: " .. table.concat(selectLines, " | ") .. "\n"
 		else ""}`
 )
+for _, l in gateWarnings do
+	print(l)
+end
 print(
 	`[check_all] PASS: all {#STEPS} checks ({string.format("%.0f", nowSecs() - t0)} s; step 4 {stepFour}; {modeNote}); fingerprint {string.sub(
 		after,

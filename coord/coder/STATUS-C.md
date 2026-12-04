@@ -2137,3 +2137,54 @@
 - **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (199 s; cache + affected 21 of 254 specs; 2680 = the plain count; compile_gate PASS 162 files). First run failed one row: tests/Timing.spec's spec-text lint saw `os.clock(` in my fixture strings → split the literals (`"os.clock" .. CALL`), not an allow entry.
 - **Studio:** none needed.
 - **Next (C):** T-160 slice 2 (items 1, 2, 5, 6), then T-165 part 1.
+
+### T-160 slice 2 (items 1 + 2) — DONE: stale-hash gate + flag ledger (Coder C)
+- **Baseline:** origin/main e6fbedf8 (claim), rebased on 968a0e41 (A's T-168.1); default hash 177f502c; predicted: no gameplay
+  change (tools / tests + Config comment lines). Split: items 5 (flag audit + Q) and 6 (N3 / N4 sim report extras) = slice 3.
+- **Item 1, O2 stale-hash gate** (`tests/DefaultHash.luau` pure, `tools/DefaultHashIO.luau`, `tools/default_hash.luau`, record
+  `tools/default_hash.txt`, `tests/DefaultHash.spec.luau`): no sim in check_all. The record holds the default hash, the sha, and the
+  SimCache input key + per-file manifest of the 60 x set default sweep (`--matches 60 --seed0 8500 --length set`) that measured it.
+  check_all runs `lune run tools/default_hash --check` (a subprocess: Config needs tests/Loader's Roblox types) and prints
+  `[check_all] default hash: <recorded> -> <now>`: same key = `H -> H (sim inputs unchanged)`; else a registered finished sweep with
+  this tree's key (`--phases 4`, the phase-standard baseline, or `--phases 1`) gives `<now>` = its p0 report hash: same = a note to
+  refresh the record, different = `WARN ... !!! THE DEFAULT HASH MOVED !!!` + "re-run declared comparisons, state both (O2)"; no
+  such sweep = `WARN ... H -> ? !!! sim inputs changed ... unmeasured: <files>` + how to measure. No record / no key = a note. All
+  WARN lines are repeated next to the PASS line; never a failure. `lune run tools/default_hash [--record]` runs the default sweep as
+  `--phases 1 --metrics-only` (a cache hit = one seed re-run, ~20 s; else ~15 min) and with `--record` writes the record.
+  - **Whoever moves the default hash** (or edits a sim-closure file): `lune run tools/default_hash --record` and commit
+    `tools/default_hash.txt` with the change. Until then every check_all says the tree is unmeasured.
+  - Live: after the rebase onto A's T-168.1 (Config + TuneList), the gate printed
+    `WARN default hash: 177f502c -> ? ... unmeasured: src/shared/Config.luau, src/shared/TuneList.luau`; a throwaway Config line
+    gave the same WARN (exit 3), restored = `177f502c -> 177f502c`.
+  - Rows (5): the default sweep's options; record round-trip (+ CRLF) and 5 malformed records; filesOf / changedFiles (changed /
+    new / gone / tree); the verdict table (same / refresh / moved / unknown / > MAX_FILES / no record / no key); the committed record
+    decodes. **Mutation (seen, restored):** compare `now.keys[4]` instead of `keys[rec.phases]` → the "same" row reads unknown.
+- **Item 2, A2 flag ledger** (`tests/FlagLedger.luau` pure, `tools/flags.luau`, `tests/FlagLedger.spec.luau`; Config tags):
+  - Tag on the line above each 0 / 1 switch: `-- FLAG <lane> made:<id> decide:<id> rule:<id|none> state:<STATE>`. **`state:` is my
+    addition** to handbook 07's tag (BUILT / MEASURED / FLIPPED / KILLED / RELEASE): without it the report can't tell BUILT from
+    KILLED. Architect: please add it to 07 if you agree (docs are yours).
+  - **32 switches tagged** (comment lines only): states from 07's Dec 3 ledger where listed; older ones from their Config comments.
+    Undecided 5 > cap 4: `Anim.ArmReach` (BUILT, T-161.D), `Bot.TakeoffJumpRead` (BUILT, A-161), `Bot.Ape` (MEASURED, T-158),
+    `Bot.QuickCommit` (MEASURED, A-160), `Bot.SetByTempo` (MEASURED, A-126) → check_all WARNs on every run until one is decided.
+    KILLED not deleted 10 (incl. the 07 audit six; ServeIntent / ReadShadowKeep / RunFullSpike carry `decide:T-160.5` = my slice 3
+    audit, their deciding unit isn't on file); FLIPPED not deleted 15; RELEASE 2 (`Bot.HumanLimits`, `Anim.Run.Stepped`).
+  - **Note for Coder A:** T-168.1's `Anim.Run.Stepped` (default 1, 0 = the smooth comparison) arrived untagged and the ledger flagged
+    it at once; I tagged it `A made:T-168 decide:T-168 rule:none state:RELEASE` (the human's stepped look). Retag if it is an
+    experiment. New switches: add the tag in the same commit; `lune run tools/flags` lists any untagged one.
+  - check_all: one line `[check_all] flags: 32 tagged (BUILT 2, MEASURED 3, FLIPPED 15, KILLED 10, RELEASE 2)` + a WARN above 4
+    undecided, on a malformed tag, an untagged switch (heuristic: `TUNE switch`, `(0 / 1)`, `(board 1 only)`, `TUNE…: 1 = `,
+    `(discrete): 1 = `), or a state / default lie (BUILT / MEASURED at 1, FLIPPED at 0; KILLED at 1 allowed for board-1-only keys).
+  - Rows (7): tag parse + 10 malformed; path / value / line from the nesting (one-line tables, closed tables); the switch heuristic
+    (10 cases incl. VirtualLatency / Shape non-switches); tag-not-over-a-switch errors (5); the cap at 4 vs 5 + lies; report order;
+    the real Config (0 errors, 0 untagged, 0 lies). **Mutations (seen, restored):** no `}` pop → 3 rows fail (paths
+    Bot.HumanLimitValues.Ape…); `>=` cap → the 4-flag row warns.
+- **Hash:** Config gained comment lines only. Measured anyway (the gate needs it): 60 x set default on the tagged tree
+  **177f502c** (Windows; 0 invariant failures, 0 rejected touches) before and after the rebase onto 968a0e41 → **unchanged**,
+  recorded (key 5418ac60000d).
+- **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (814 s; cache + affected full: check_all itself changed;
+  2558 passed + 144 cached = the plain count 2702). Its gate lines on this tree: `default hash: 177f502c -> 177f502c (sim inputs
+  unchanged since 968a0e41)`, `flags: 32 tagged (BUILT 2, MEASURED 3, FLIPPED 15, KILLED 10, RELEASE 2)`, and the WARN
+  `5 undecided experiment flags > 4` (repeated next to PASS, as designed).
+- **Studio:** none needed. **CI:** `gh` isn't installed in this clone, so I can't watch CI from here; Architect please check.
+- **Next (C):** T-160 slice 3 (item 5 flag audit + Q with delete proposals; item 6 N3 / N4: phase-standard denominators + 5 % shift
+  warning, `--confirm` preset), then T-165 part 1.
