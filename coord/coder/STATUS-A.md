@@ -5246,3 +5246,59 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   answers it).
 - **Next for A:** the human's look (A-172 / R-191 / T-162), then the batched Play rows (the R-191 live run + T-162's 3 spikes + R-190's dive
   row), then T-172.
+
+### Batched Play rows — R-190 dive row (mean 20.81 at 60 fps / 20.99 at 30, was 21.86; bar narrowly missed per dive → Q-126), net row PASS; T-162 unheld spikes explained (frame phase + hitch frames); R-191 live run plays, one foot-dip finding (Coder A)
+- **Session:** one Play Solo on test spike (PlaceId 88471203703459), base **c4a2435** (claim commit; code = 3a2695c). T-145 routine:
+  watchdog `ok` PID 26872, `SyncStamp` `c4a2435c…-20261204T054154Z` matched on the first read. Input lock **ON** for the dive rows (read
+  back true), the character moved only by InputInject("Dive"), client root placement and `CameraLook`; lock **OFF** at the end (read back
+  false). T-162 / R-191 rows: `BotDebug mode Bots6` with the human **spectating**, `stillpoint never`. Knobs through the server
+  `TuneDebug`, all reset at the end (RunCycle 0 / RunSmear 0 read back, stillpoint `auto`). Play stopped; nothing edited or saved in Edit;
+  no code change. Console: no errors in the visible tail.
+- **R-190 dive row** (T-129 setup: root at (−28, 3, 0) facing +X, PostSimulation samples; 30 fps = a RenderStepped spin cap, measured
+  27–30 fps). `Dive.Distance` 21 / `Duration` 0.35 read back on the client.
+
+  | fps | dives | lunge (studs) | mean | inside 21.0 ± 0.15 |
+  |---|---|---|---|---|
+  | 60 | 15 | 20.63 20.71 21.10 20.39 20.90 20.87 20.90 20.83 20.56 20.97 20.66 21.03 20.88 20.83 20.93 | **20.81** | 8 of 15 |
+  | 30 | 6 | 21.03 20.92 20.91 20.78 21.08 21.20 | **20.99** | 4 of 6 |
+  | 60, before the fix (T-129) | 3 | 21.86 21.82 21.89 | 21.86 | — |
+
+  Peak plane speed 112–117 studs/s (first frame 1.95 studs = `lungeOffset(1/60)` 1.952 exactly). The fix did what R-190 modelled
+  (−1.05 studs at 60 fps; 30 fps no longer longer than 60). **Per-frame trace** (4 dives): physics steps in 1/240 s quanta, so
+  PostSimulation frames come as 12.5 / 16.7 / 20.8 / 25 ms in jittery stretches; the drive's velocity, set for the estimated dt, is held
+  for a different real step. Clean 16.7 ms runs: 20.83–21.03, 21 moving frames, ≈ 0.35 s. Jittery ones lose up to 0.6 (one dive's 13 ms
+  first frame: 97 studs/s instead of 117). The remaining ≈ −0.15 bias is also in T-129's pre-fix numbers (21.86 vs model 22.0), so it
+  is the engine, not the drive. **Verdict:** the means are inside 1 % of `Dive.Distance` and the frame-rate trend is gone, but the bar
+  as written (each dive 21.0 ± 0.15) is not met at 60 fps → **Q-126** (proposed: accept with the note; closed-loop drive only if the
+  human feels it).
+- **R-190 net row (gap 3, 30 fps, both sides, 2 each):** min own-side |X| **0.650 / 0.641 / 0.650 / 0.650**, bounce **0.000** every
+  time, rests 0.641–0.650, never across, peak 69–71 studs/s at the wall. **PASS** (T-129 before: 0.506 with a 0.137 bounce; bar 0.5).
+- **T-162's unheld spikes** (owed from 086d58d). 90 s Bots6 trace: for every Spike / BlockPress one-shot (the `NetAnimLastShotAt`
+  attribute), each PostSimulation frame for 0.6 s: frame ms, all joints unchanged (H) or not, root Y.
+  - **18 of 19 spikes and 1 of 1 block held exactly 2 frames** (the write frame + 2 unchanged), every one airborne (root Y 11.3–17.8).
+  - **1 spike held 1 frame** (Bot1): the frames before it ran 13 / 21 / 13 ms, so the write frame landed late in the 3/60 s window and
+    the second frame after it was already past the hold. That is the real-time hold working as designed (same length at any fps).
+  - **No hold at all = a frame ≥ ~50 ms.** The same trace caught 62–67 ms hitch frames during a serve (`maxDt` 66.7 ms in the R-191
+    rows too); one of those over a contact skips the whole 50 ms hold. The jump serve plays the `Spike` one-shot (`Spike (jump serve)`
+    in the log), which is why a jump serve was among the 3. So the 3 of 27 in 086d58d are frame phase / hitches, not a missed tag or
+    the T-161 layer. No change proposed (a frame-count hold would stop being frame-rate independent).
+- **R-191 live run** (Bots6, human spectating, `Anim.RunCycle` 1 + `RunSmear` 1, then 0 as control; bots use BotLocomotion → the same
+  BodyAnimator Run path). 40 s + 30 s + 30 s.
+  - Engages live: 3683 run frames (ground speed 18–40), **median half-step 0.253 s** (p90 0.299) → cycle ≈ 0.51 s; the clip's 0.533 is at
+    sprint 24.4 and the rate scales with speed, so faster bots step a little quicker. As designed.
+  - Smears: up to **50 Beams** enabled at once over 12 characters (5 per character, pooled), on 784 of ~2350 frames; fps 58.8 with the
+    flags on (56.4 in the first, warm-up run); the 66.7 ms max frame is the same serve hitch seen with the flags off.
+  - **Finding — feet dip under the floor:** foot-box lowest corner over run frames (root Y 2.9–3.3):
+
+    | | frames | corner < −0.05 | p05 | min | lowest foot **centre** |
+    |---|---|---|---|---|---|
+    | ours (RunCycle 1) | 1264 | 19.6 % | −0.16 | −0.47 | **−0.18** |
+    | Roblox run (RunCycle 0, control) | 2694 | 33.9 % | −0.18 | −0.32 | −0.06 |
+
+    Box corners dip with the Roblox run too (toe / heel tilt), and ours does it less often. But our lowest foot **centre** goes 0.18 below
+    the floor, and offline `RunCycle` row "no foot below floor" passes, so live ≠ offline here. Likely the live root height vs the rig's
+    hip height (bots' roots ride at 3.0 vs the T062 rig in the spec). Not fixed in this session (report-only row); I'll trace which
+    frame / key it is before R-191's next pass. No capture this session (the R-191 pass-2 capture still stands for the human's look).
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (55 s; step 4 local; cache + affected 5 of 263 specs)`, test_all 2742. WARN: default hash unmeasured since 7ebefab1 (Config comments / A-172 knobs; A-172's `--same` run answered it, IDENTICAL 177f502c). Coord-only change, no `src/`.
+- **Owed:** Q-126 answer; the foot-centre dip trace (R-191); the human's look (A-172 / R-191 / T-162 camera kick).
+- **Next for A:** T-172 (idle breath from the legs), then the foot-dip trace folded into R-191's next pass.

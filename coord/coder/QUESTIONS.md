@@ -1013,3 +1013,15 @@ delete tasks (or the decision) retag them.
   all of it if you allow C to touch those call sites (deletion only, no logic change). If the jump/float **style mix** is worth keeping as
   a future idea, record it in handbook 07 rather than keeping the code. `Bot.ServeIntent` stays 0 until then. It was already tagged
   KILLED, so the ledger count doesn't change.
+
+### Q-126 — R-190 Studio row: 60 fps mean lunge 20.81 vs the bar 21.0 ± 0.15; residual is an engine bias + 1/240 s step jitter, not the drive (Coder A)
+- **Measured** (STATUS-A "Batched Play rows", on c4a2435): 15 dives at 60 fps → mean **20.81** (20.39–21.10, 8 of 15 inside the bar);
+  6 at the 30 fps cap → mean **20.99** (20.78–21.20, 4 of 6 inside). Before the fix (T-129, same setup): 21.86 at 60. So the fix moved
+  the lunge by −1.05 studs, as R-190's model predicts (22.0 → 21.0).
+- **Residual:** (1) a steady ≈ −0.15 stud bias that T-129's pre-fix numbers already show (21.86 vs model 22.0): the engine, not the
+  drive; (2) scatter from frames that physics steps in 1/240 s quanta (12.5 / 20.8 / 25 ms frames): the velocity set for the estimated dt
+  is held for a different real step, and a 13 ms first frame cost one dive 0.6 stud. Clean 16.7 ms frames give 20.87–21.03.
+- **Proposed answer:** accept the row as passed with this note (mean within 1 % of `Dive.Distance`, no frame-rate trend: 30 fps is not
+  longer than 60 any more, which was R-190's class-F point). If you want the bar met per dive, the follow-up is a closed-loop drive
+  (lane C): `speed = (lungeOffset(e + dt) − travelled) / dt`, so each frame corrects the last one's error. I'd not do it unless the human
+  feels the reach vary.
