@@ -58,7 +58,7 @@ experiment flag until then (A-169).
 | `Bot.QuickCommit` | MEASURED → stays 0 until a visible quick cue exists (A-156 / A-160) |
 | `Bot.QuickCharging` | stays 0 (A-160) |
 | `Bot.Ape` / `Bot.ApeMaxBlockers` | MEASURED → stays 0 (attack-value calibration is T-158) |
-| `Bot.TakeoffJumpRead`, `Bot.DirectionRead`, `Bot.BlockWipeAware` | KILLED (kept), A-171; one last over-the-top check run, then the block-read line parks |
+| `Bot.TakeoffJumpRead`, `Bot.DirectionRead`, `Bot.BlockWipeAware` | KILLED (kept), A-171; the over-the-top check didn't pay either (19f7b89), so the block-read line is **parked** |
 | `Bot.IntentBoard` (+ `BoardCover`, `BoardPreDiveOwner`) | KILLED, code kept (A-159 gate not met, e0d550e) |
 | `Bot.SetByTempo` | KILLED (kept), A-166 |
 | `RunFullSpike`, `IntentKeep` | **deleted** (T-171.1, T-171.2) |
