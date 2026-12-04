@@ -178,4 +178,73 @@ return function(test)
 		BotInterp.push(buf, 0.5, CFrame.new(1, 3, 0), MAX_STEP, 1 / 30)
 		expect.equal((BotInterp.sample(buf, 1) :: CFrame).Position.X, 1)
 	end)
+
+	-- STANDBY mutation rows (Coder B, Dec 4): a 39-mutant sweep over src/shared/BotInterp.luau vs this spec (the only
+	-- one that requires it) left 15 survivors; the rows below kill 12. Equivalent (noted, no row): `t < last.t` ->
+	-- `t <= last.t` (an equal time is clamped to itself), `renderT <= s[1].t` -> `<` and `renderT >= a.t` -> `>`
+	-- (the boundary time falls to the neighbouring pair, which lerps at alpha 0 / 1 to the same sample).
+	test("mutation: the buffer keeps exactly the newest 16 samples", function()
+		local buf = BotInterp.new()
+		for k = 0, 39 do
+			BotInterp.push(buf, k / 30, CFrame.new(0.5 * k, 3, 0), MAX_STEP, 1 / 30)
+		end
+		expect.equal(#buf.samples, 16)
+		expect.near(buf.samples[1].t, 24 / 30, 1e-9)
+		expect.near(buf.samples[16].cf.Position.X, 0.5 * 39, 1e-6)
+	end)
+
+	test("mutation: teleport threshold is a step strictly over MaxRootStep", function()
+		expect.equal(MAX_STEP, 6) -- the steps below are picked around 6 (halved / doubled mutants)
+		local function step(d: number): boolean
+			local buf = BotInterp.new()
+			BotInterp.push(buf, 0, CFrame.new(0, 3, 0), MAX_STEP, 1 / 30)
+			return BotInterp.push(buf, 1 / 30, CFrame.new(d, 3, 0), MAX_STEP, 1 / 30)
+		end
+		expect.equal(step(MAX_STEP * 0.8), false, "a step under MaxRootStep blends")
+		expect.equal(step(MAX_STEP), false, "a step of exactly MaxRootStep blends")
+		expect.equal(step(MAX_STEP * 1.5), true, "a step 1.5x MaxRootStep is a teleport")
+	end)
+
+	test("mutation: the rest gap inserts a copy only past 2 intervals", function()
+		local function count(gap: number): number
+			local buf = BotInterp.new()
+			BotInterp.push(buf, 0, CFrame.new(0, 3, 0), MAX_STEP, 0.25)
+			BotInterp.push(buf, gap, CFrame.new(1, 3, 0), MAX_STEP, 0.25)
+			return #buf.samples
+		end
+		expect.equal(count(0.5), 2, "a gap of exactly 2 intervals inserts nothing")
+		expect.equal(count(0.625), 3, "a gap of 2.5 intervals inserts the held pose")
+	end)
+
+	test("mutation: a late sample is clamped to the newest receive time", function()
+		local buf = BotInterp.new()
+		BotInterp.push(buf, 1, CFrame.new(0, 3, 0), MAX_STEP, 1 / 30)
+		BotInterp.push(buf, 0.5, CFrame.new(1, 3, 0), MAX_STEP, 1 / 30)
+		expect.equal(buf.samples[2].t, 1)
+		-- before the clamped time the bot still holds the first sample
+		expect.equal((BotInterp.sample(buf, 0.75) :: CFrame).Position.X, 0)
+	end)
+
+	test("mutation: a render time before the oldest of several samples holds the oldest", function()
+		local buf = BotInterp.new()
+		BotInterp.push(buf, 0, CFrame.new(0, 3, 0), MAX_STEP, 1 / 30)
+		BotInterp.push(buf, 1 / 30, CFrame.new(0.8, 3, 0), MAX_STEP, 1 / 30)
+		expect.equal((BotInterp.sample(buf, -1) :: CFrame).Position.X, 0)
+	end)
+
+	test("mutation: a span under 1e-9 s draws the newer sample (no divide by ~0)", function()
+		local buf = BotInterp.new()
+		BotInterp.push(buf, 1, CFrame.new(0, 3, 0), MAX_STEP, 1)
+		BotInterp.push(buf, 1 + 1e-10, CFrame.new(1, 3, 0), MAX_STEP, 1)
+		expect.equal((BotInterp.sample(buf, 1 + 5e-11) :: CFrame).Position.X, 1)
+	end)
+
+	test("mutation: a NaN render time (class D) draws the newest sample, never nil", function()
+		local buf = BotInterp.new()
+		BotInterp.push(buf, 0, CFrame.new(0, 3, 0), MAX_STEP, 1 / 30)
+		BotInterp.push(buf, 1 / 30, CFrame.new(0.8, 3, 0), MAX_STEP, 1 / 30)
+		local cf = BotInterp.sample(buf, 0 / 0)
+		expect.truthy(cf ~= nil, "NaN render time returned nil")
+		expect.near((cf :: CFrame).Position.X, 0.8, 1e-6)
+	end)
 end

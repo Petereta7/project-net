@@ -1585,3 +1585,21 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (459 s; affected 108 of 271 specs; 1022 passed + 1757 cached = 2779);
   CI runs the full suite. No Studio (lane A's T-173 rows before the flip are unchanged; this adds no row).
 - **Next (B):** the `Bot.AimTurn` flip once A's Studio rows pass; otherwise STANDBY.
+
+### STANDBY BotInterp mutation rows — DONE: 39-mutant sweep, 7 new rows kill 12 survivors, 3 equivalent (Coder B)
+- **Pick:** lane B still has nothing claimable (the `Bot.AimTurn` flip waits for lane A's T-173 Studio rows). Handbook 04 standby
+  "add a missing mutation row": `tests/BotInterp.spec` had no mutation notes, and BotInterp is bot-lane (C is on the shared modules).
+- **Sweep:** 39 line-targeted mutants over `src/shared/BotInterp.luau` (KEEP, teleport test + reset, backwards-time clamp, rest-gap
+  threshold / copy, cap loop, empty / newest / oldest holds, pair search, zero-span guard, lerp, fall-through) vs `BotInterp.spec`, the only
+  spec that requires it: 24 killed, **15 survived**.
+- **Rows (`tests/BotInterp.spec.luau`, 7 `mutation:` rows):** buffer keeps exactly the newest 16 (KEEP 1000, `>=`, `KEEP + 1`); teleport
+  threshold strictly over MaxRootStep (6: 4.8 / 6.0 blend, 9.0 teleports; kills `>=`, `* 2`, `/ 2`); rest gap inserts a copy only past
+  2 intervals (exactly 2 → 2 samples, 2.5 → 3; kills `>=`, `3 *`); a late sample is clamped to the newest time (kills dropping the clamp);
+  before the oldest of several holds the oldest; a span < 1e-9 s draws the newer sample; a NaN render time draws the newest, never nil
+  (class D). After: **36 killed, 3 survived**, all equivalent and noted in the spec (`t < last.t` → `<=`: an equal time clamps to
+  itself; `renderT <= s[1].t` → `<` and `renderT >= a.t` → `>`: the boundary time falls to the neighbouring pair, which lerps at
+  alpha 0 / 1 to the same sample).
+- **Hash:** 177f502c unchanged (tests only, no src change).
+- **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (188 s; affected 21 of 271 specs; 229 passed + 2557 cached = 2786);
+  CI runs the full suite. No Studio.
+- **Next (B):** the `Bot.AimTurn` flip once A's Studio rows pass; otherwise STANDBY.
