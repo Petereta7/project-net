@@ -3020,6 +3020,51 @@ function BotBrain.chargedPeak(bp: BlockPlan, from: number): (number?, number)
 	return nil, 0
 end
 
+-- A-164 step 3 (Q-119): Bot.BlockWipeAware is on.
+function BotBrain.blockWipeAwareOn(): boolean
+	return Tune.get("Bot.BlockWipeAware") >= 0.5
+end
+
+-- A-164 step 3: a box from a take-off at `jumpAt` with `charge` meets the plan's read crossing clean: it is in the air at
+-- bp.crossAt and the whole ball at bp.cross is below its top's Spike.WipeBandHeight band (blockLaneValue's real block).
+function BotBrain.blockClean(bp: BlockPlan, jumpAt: number, charge: number): boolean
+	local top = BotBrain.blockTopAt(charge, bp.crossAt - jumpAt)
+	return top ~= nil and bp.cross.Y + Config.Ball.Diameter / 2 <= top - Config.Spike.WipeBandHeight + 1e-9
+end
+
+BotBrain._wipeAwareOffForTests = false -- A-164 step 3 mutation: wipeAwareJump finds nothing (the old timings stand)
+
+-- A-164 step 3: the clean take-off for plan `bp` (blockClean, and the ball centre not under the box bottom), the
+-- charge (21 steps 0..1) starting at or after `from` and the take-off at or after `jMin`: per charge the box peaks at
+-- the crossing when that fits, else it rises through it from the earliest take-off. Of those, the one whose box centre
+-- is nearest the crossing height (blockPlanWindow's own aim); ties keep the lower charge. A box falling through the
+-- crossing is never needed: the same top from a peaking lower charge takes off later with less to charge. Returns
+-- (jumpAt, charge), or nil when none fits.
+function BotBrain.wipeAwareJump(bp: BlockPlan, from: number, jMin: number): (number?, number)
+	if BotBrain._wipeAwareOffForTests then
+		return nil, 0
+	end
+	local ct = Tune.get("Jump.ChargeTime")
+	local half = Tune.get("Block.Height") / 2
+	local y = bp.cross.Y
+	local lo = y + Config.Ball.Diameter / 2 + Config.Spike.WipeBandHeight
+	local bestJ: number?, bestC, bestD = nil, 0, math.huge
+	for i = 0, 20 do
+		local c = i / 20
+		local j = math.max(bp.crossAt - BotBrain.apexTime(BotBrain.launchVy(c, false)), from + c * ct, jMin)
+		if j < bp.crossAt then
+			local top = BotBrain.blockTopAt(c, bp.crossAt - j)
+			if top and top >= lo - 1e-9 and top - 2 * half <= y then
+				local d = math.abs(top - half - y)
+				if d < bestD - 1e-9 then
+					bestJ, bestC, bestD = j, c, d
+				end
+			end
+		end
+	end
+	return bestJ, bestC
+end
+
 -- The best jump option for a bot arriving at block spot `spot` at `arriveAt` (absolute), on the plan `bp` (its charge
 -- and take-off, its crossing time), now `now` (a take-off must be after it, `dt` = one frame): "plan" if it is there by
 -- the plan's charge start, "peak" (uncharged, peaking at the crossing) if there by that take-off (R-184: or charged as
@@ -3038,7 +3083,20 @@ function BotBrain.bestBlockOption(
 ): BlockOption?
 	local best: BlockOption? = nil
 	local other = 0 -- A-155: the best value that is not a cpeak
+	-- A-164 step 3 (Bot.BlockWipeAware): an option whose box leaves the read crossing in its wipe band takes the clean
+	-- take-off instead (charged from arrival, after now; found once per call), keeping its kind; none = as it was
+	local wipeAware = BotBrain.blockWipeAwareOn()
+	local waSearched, waJ, waC = false, nil :: number?, 0
 	local function try(jumpAt: number, charge: number, kind: string)
+		if wipeAware and not BotBrain.blockClean(bp, jumpAt, charge) then
+			if not waSearched then
+				waSearched = true
+				waJ, waC = BotBrain.wipeAwareJump(bp, math.max(arriveAt, now + dt), now + dt)
+			end
+			if waJ then
+				jumpAt, charge = waJ, waC
+			end
+		end
 		local v = BotBrain.blockLaneValue(lanes, idx, spot.Z, jumpAt, charge, covered, false)
 		if kind ~= "cpeak" then
 			other = math.max(other, v)
@@ -5500,7 +5558,25 @@ function BotBrain.retimeBlock(task: Task, bp: BlockPlan, now: number, chargeFrom
 	local function apex(c: number): number
 		return BotBrain.apexTime(BotBrain.launchVy(c, false))
 	end
+	-- A-164 step 3 (Bot.BlockWipeAware): a timing that leaves the read crossing in the box's wipe band takes the clean
+	-- one (BotBrain.wipeAwareJump, charged from chargeFrom or now) when one fits; else it stands
+	local wipeAware = BotBrain.blockWipeAwareOn()
+	local function clean(j: number, c: number): (number, number)
+		if wipeAware and not BotBrain.blockClean(bp, j, c) then
+			local wj, wc = BotBrain.wipeAwareJump(bp, chargeFrom or now, now)
+			if wj then
+				return wj, wc
+			end
+		end
+		return j, c
+	end
 	if math.abs(oldJ + apex(task.jumpCharge or 0) - bp.crossAt) <= Tune.get("Bot.ThreatRetimeMin") then
+		if wipeAware and not BotBrain.blockClean(bp, oldJ, task.jumpCharge or 0) then
+			local wj, wc = BotBrain.wipeAwareJump(bp, chargeFrom or now, now)
+			if wj then
+				return wj, wc
+			end
+		end
 		return nil, nil
 	end
 	local n = 20
@@ -5509,11 +5585,11 @@ function BotBrain.retimeBlock(task: Task, bp: BlockPlan, now: number, chargeFrom
 		local j = bp.crossAt - apex(c)
 		local ok = if chargeFrom then j >= now and j - chargeFrom >= c * ct - 1e-9 else j - c * ct >= now
 		if ok then
-			return j, c
+			return clean(j, c)
 		end
 	end
 	local held = if chargeFrom then math.clamp((now - chargeFrom) / ct, 0, bp.charge) else 0
-	return now, held
+	return clean(now, held)
 end
 
 -- A-147: how far along the net (studs) a block glide pressed at the take-off carries the root in `dt` s of flight

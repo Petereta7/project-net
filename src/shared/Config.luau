@@ -746,6 +746,12 @@ local Config = {
 		ChargedPeak = 1, -- R-184 / A-155 TUNE (0 / 1); narrowed 1 vs 6e8d3d97: dig -0.6 [-1.3, 0.1], side-out / kill same (the unnarrowed rule cost dig -1.3, Q-110)
 		-- FLAG B made:A-153 decide:A-161 rule:A-161 state:BUILT
 		TakeoffJumpRead = 0, -- A-153(b) TUNE (0 / 1): the take-off read meets the hitter on its seen jump (BotBrain.predictContact); 1 vs 177f502c: side-out +6.6, dig -6.9 (Q-116)
+		-- A-164 step 3 (Q-119): a block timing (BotBrain.bestBlockOption's plan / peak / cpeak / late, the take-off read's
+		-- BotBrain.retimeBlock) whose box top at the read crossing leaves the ball in the top Spike.WipeBandHeight (a wipe,
+		-- out off the hands 97 % at TakeoffJumpRead 1) is swapped for the chargeable take-off / charge whose box holds the
+		-- whole ball below the band, centred nearest the crossing (BotBrain.wipeAwareJump: peaking on it, or rising through it when the charge needs the time).
+		-- None fits = the old timing (never a worse block). 0 = the old timings.
+		BlockWipeAware = 0, -- A-164 step 3 TUNE (0 / 1). FLAG B made:A-164.3 decide:A-164.4 rule:A-164 (phase standard with TakeoffJumpRead 1 vs 177f502c; flip only what pays, A-161)
 		QuickCommitLead = 0.15, -- A-151 TUNE, s: the quick's contact must come at least this much before the set read's
 		-- FLAG B made:A-151 decide:A-160 rule:A-160 state:KILLED
 		QuickCharging = 0, -- A-151 TUNE (0 / 1): 1 = only an opponent visibly charging a jump at the set is a quick threat; 0 = any front-row opponent. Stays 0 (A-160: 1 also turns off every ChargedPeak quick pick)

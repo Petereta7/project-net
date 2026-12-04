@@ -2778,3 +2778,59 @@ commit speed - real, median    | +7.7 → −9.8 | +21.0 → −0.0
 - **Checks:** coord-only commit (QUESTIONS + STATUS); no code changed, so `check_all` was not run.
 - **Studio:** none.
 - **Next (B):** A-164 step 3 (`Bot.BlockWipeAware`, independent of step 2) while Q-120 waits → step 2 per the answer → step 4 phase standard.
+
+### A-164 step 3 — `Bot.BlockWipeAware` (0): a block timing that leaves the read crossing in the box's wipe band takes the clean charged take-off instead; flag 0 IDENTICAL (Coder B)
+- **Baseline:** ac52648 (claim) on 9d2c2e4, default hash 177f502c (unchanged: the flag is 0). Q-120 (A-151b) still open, so step 3 went
+  first, as STATUS said; step 2 waits for the answer.
+- **Changed (BotBrain, behind the new flag only):**
+  - `BotBrain.blockClean(bp, jumpAt, charge)`: the box is in the air at bp.crossAt, and the whole ball at bp.cross is below its top's
+    `Spike.WipeBandHeight` band. This is blockLaneValue's own "real block" test.
+  - `BotBrain.wipeAwareJump(bp, from, jMin)` tries 21 charges from 0 to 1. Each charge must start at or after `from`, and the take-off
+    must be at or after `jMin`. The box peaks on the crossing when the time allows; otherwise it takes off as early as it can and rises
+    through it. It keeps a candidate only if it is clean and the ball centre is not under the box bottom. It returns the one whose box
+    centre is nearest the crossing height (blockPlanWindow's own aim); ties go to the lower charge; nil when none fits. A box falling
+    through the crossing is never needed: a peaking box with less charge reaches the same top, takes off later and has less to charge.
+  - `bestBlockOption`: under the flag, any option (plan / peak / cpeak / late) that is not clean takes the clean take-off. The charge
+    starts at its arrival and after now + dt, the option keeps its kind, and the search runs once per call. If none fits, the option is
+    unchanged. A lifted "peak" or "late" is a charged option outside the cpeak gate. That is on purpose: it replaces only a box that would
+    wipe.
+  - `retimeBlock` (the take-off read): an untouched task inside `ThreatRetimeMin` that would wipe is re-timed clean (flag 0 kept it).
+    The re-timed pick and the "jump now" fallback do the same. The charge counts from chargeFrom (held) or now. If none fits, the old
+    result stands.
+  - Config `Bot.BlockWipeAware = 0` (tag `FLAG B made:A-164.3 decide:A-164.4 rule:A-164`) + TuneList entry.
+- **Rows (new `tests/BlockWipeAware.spec`, 5):**
+  - **Apex-wipe scene:** a real buildSpikeTo spike from 15.2 that crosses at 13.96, with its blockPlan (plan charge 0.63). The blocker
+    arrives 0.25 s before the uncharged peak's take-off, too late for the plan's charge start.
+    - Flag 0: "peak", charge 0, top 13.60 at the crossing; `TouchMath.buildBlock` at the ball's box entry gives a **wipe**.
+    - Flag 1: the same kind, charge 0.55, charged from its arrival, top 16.52, clean; buildBlock **reflects** back to the hitter's court.
+      The lane value is not lower (PERFECT BOTS).
+  - **retimeBlock:** an uncharged task peaking on that crossing is kept at flag 0 (nil). At flag 1 it is re-timed clean, charged from
+    now, and also from a held charge (take-off ≥ now).
+  - **wipeAwareJump:** with plenty of time it peaks on the crossing, with the centre nearest over all 21 charges. Short of time (charge
+    start ≥ crossAt − 0.55) it rises: charge 0.45, peak 0.087 s after the crossing, still clean. The take-off respects jMin. The pin's
+    18.22 crossing is above any clean box (it needs a top of 20.16; a full box tops at 19.6), so it returns nil and retimeBlock keeps the
+    old timing at flag 1 too.
+  - **Mutation:** `BotBrain._wipeAwareOffForTests` (wipeAwareJump finds nothing). The mutation row sees the wipe come back, and the flag-1
+    reflect row fails with it forced on (checked: `flag 1 charges the same option clean and the block reflects` FAIL). The row restores
+    the switch afterwards.
+- **ThreatScenes (all 23, TakeoffJumpRead 0 / 1 × BlockWipeAware 0 / 1):** identical outcomes except `quick`.
+  - Every other blocker is late and uncharged, or its crossing is out of reach. pin / decoy cross at 18.22 with box top 18.63: a wipe
+    no box can clear.
+  - `quick` at TakeoffJumpRead 1: Receive → Dive (the hitter's aim moves against the lifted box, which crosses at 18.70).
+    At TakeoffJumpRead 0 it stays Block by 103.
+- **Hash:** flag 0 `sim_sweep --matches 8 --seed0 8500 --length set --phases 4 --same .cache/sweeps/a164s3base` →
+  **SAME CHECK: IDENTICAL** (32 sets). The base was recorded on the committed code (9d2c2e4 tree, my changes stashed); phase hashes
+  059fa2e8 / 3918618e / 7207fa2b / 03ae2b98. Windows.
+- **First look at flag 1, not the measurement** (match_record 4 sets from 8500, blockaudit=1, TakeoffJumpRead 1, BlockWipeAware 0 vs 1):
+  wipes 40 / 88 block touches → 40 / 80; block-outs 8.1 → 8.5 % of attacks. Cause split from the blockaudit lines (ball Y at the
+  touch = root Y + BoxUp + upY):
+  - **30 of the 40 wipes in both arms are out of reach.** The ball meets the box above 17.66 (the highest crossing a full-charge box
+    can hold clean), so no take-off fixes them. Those spikes go over the block's reach.
+  - The 10 reachable wipes at flag 1 met a box whose top was 0.3–1.3 studs off the ball at the real touch. The likely cause is
+    read-vs-real crossing height (the window's middle depth vs the real spike) or a late box. Not chased here.
+  - So the flag can change at most a quarter of the wipes. Step 4's phase standard decides it, and the over-the-top share is a fact
+    for that report (the block can't reach those spikes; that is a reach / jump question, not a timing one).
+- **Studio:** none for this flag-0 slice. If it flips, A's live block rows owed (lane A).
+- **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (908 s; cache + affected full: 228 of 253 specs reached, 2525 passed + 151 cached of 2676; fingerprint f1a3828e7b03).
+- **Next (B):** A-164 step 4 phase standard (TakeoffJumpRead 1 + BlockWipeAware 1 vs 177f502c, and each alone; A-151b joins if Q-120 is
+  answered first) → T-158.
