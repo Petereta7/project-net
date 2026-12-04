@@ -5040,3 +5040,53 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   it); 8 undecided flags > 4 (RunCycle / RunSmear are the human's decision on these captures).
 - **Flags:** `Anim.RunCycle` and `Anim.RunSmear` stay 0. The spec says they flip after the human sees the captures. HUMAN.md line added.
 - **Next for A:** T-169 (anime style for all poses), or the rest of the owed Studio batch first (T-161 / T-162 / T-156 captures).
+
+### T-162 Studio capture — PASS for the hit-stop (24 of 27 tagged spikes + every block held 3 drawn frames, ball keeps flying; 0 holds at HitStopFrames 0); camera kick live row parked for the human's feel test (Coder A)
+- **Session** (one Play Solo on test spike, PlaceId 88471203703459; T-145 routine: watchdog `ok` PID 26872, `SyncStamp` = `5d38ecc4…-20261204T033104Z`
+  matched on the first read, code = HEAD). `BotDebug mode Bots6` with the human **spectating** for every hit-stop row (his character only read).
+  Knobs live through `NetDebug.TuneDebug` (broadcast to clients by TuneService). Server `LogService` hook tags each `Spike` / `Block` line with
+  `GetServerTimeNow()`; the client tags each held frame the same way. Stillpoint `never` from run B on (its freeze holds every rig and hid
+  spikes). Everything reset at the end (HitStopFrames 3, ArmReach 0, Stillpoint auto, role lock none, autopilot off, input lock off, HUD /
+  camera restored, the posed copies destroyed), Play stopped, nothing edited or saved in Edit. Console: 0 errors / warnings on the server.
+- **Method:** every RenderStepped, all 15 joints' `Transform` of all 12 bot rigs are compared with the previous frame (FuzzyEq 1e-6). A
+  "hold" = an airborne rig (root y > 4) whose 15 joints are all unchanged. The contact frame writes the pose, so a 3-frame hold reads as
+  **2 unchanged frames**.
+
+  | run | knobs | fps | tagged spikes → held | blocks → held | hold length | ball moved during the hold |
+  |---|---|---|---|---|---|---|
+  | B, 55 s | HitStopFrames 3, ArmReach 1 | 59.7 | 10 → **9** (1 of them 1 frame) | 2 → **2** | 2 frames (0.027–0.057 s) | 1.7–4.3 studs (62–118 studs/s) |
+  | D, 50 s | 3, ArmReach 0 | 52.5 | 9 → **7** (1 of them 1 frame) | — | 2 frames (0.025–0.033 s) | 2.9–3.7 studs |
+  | E, 50 s (full trace) | 3, ArmReach 0 | 60 | 8 → **8** | — | exactly 2 frames each, all 15 joints | — |
+  | C, 40 s (control) | **0**, ArmReach 1 | 59.3 | 11 → **0** | 3 → **0** | — | — |
+
+  Run A (40 s, Stillpoint auto, no tags) also showed 7 airborne 2-frame holds, all on spike / jump-serve contacts in the log. Total with
+  tags: **24 of 27 spikes, 2 of 2 blocks** (a 3rd block, Bot4's, was held in the capture run). In run E the hold starts **0.105–0.12 s after
+  the server contact** on every spike (the drawn ball trails the server by 0.02–0.05 s, then the whip to the contact key, 0.081 s).
+- **Not explained (3 spikes, ~11 %):** Mate5 @ …265.4 (run B), Bot2's jump serve @ …394.0 and Mate2 @ …397.3 (run D) showed no 2-frame hold,
+  and two others held only 1 frame. ArmReach 0 vs 1 makes no difference (runs D vs B), so it is not the T-161 layer. My guess (not checked):
+  a frame longer than the hold (run D had frame drops) or the remote's Spike one-shot starting late after a catch-up. The full-trace run
+  E (8 of 8) had no frame drops. I'll trace the joints of every hitter around each contact in the next session to find the cause.
+- **Captures** (`coord/coder/captures/`): each one shows posed copies of 7 recorded client frames (60 fps) of one hitter, seen from the side
+  with a near-orthographic camera (200 studs, FOV 7.5). The captions say which frames are held.
+  - `t162-1-spike-hitstop-strip.jpg`: Mate4, spike charge 0.60.
+  - `t162-2-block-hitstop-strip.jpg`: Bot4, block (server-resolved, late).
+  - **What I see:** the held copies show the same pose while the ball's position keeps moving away (~1 stud a frame in this view). At
+    normal speed this is 50 ms. The block's press pose barely changes over the strip, so its hold doesn't stand out. The spike's does.
+- **Camera kick: live row parked → HUMAN FEEL.** I put the human in slot OH (`RoleDebug` lock), with the input lock on and the autopilot on.
+  The autopilot made 4 spike attempts. All 4 whiffed (`Spike whiff: ball not in the hitbox 0.134 s after release`, readout "Spike WHIFF no
+  ball"), so `fireSpike` never sent and the kick never fired. Camera roll was 0.000° on all 4007 frames, and the kick is the only thing that
+  rolls the aim camera. Even with a hit, under the input lock the harness's free camera ("TEST RUNNING — free camera") replaces the aim
+  camera that the kick rotates. So a live kick row needs the human's own spike. Rows 5 / 6 / 8 cover it offline (∝ charge, the decay, rotation only, the wiring
+  `fireSpike` send → not a feint → `Kick`). HUMAN.md line added (feel the 3-frame hold and the kick size; the toggle is Settings → Camera →
+  "Camera kick on spikes").
+- **Observations for the Architect (no code changed):**
+  1. **Studio fell to 15.0 fps** after ~12 min of this session (steady, max frame 74 ms; it was 60 fps for the first runs). T-168.S1 saw the
+     same thing. The window was in front (a screen capture didn't change it). The low frame rate is the likely cause of the autopilot
+     whiffs (`AutopilotDebug` skipped 9 presses). I'll read PerfProbe and the replay store (46 rounds, 10 MB kept in this session) the next
+     time it happens.
+  2. **Rule 4 (no frozen body), off-ball:** in run A (no airborne filter) the serving bot's 15 joints stayed unchanged on the ground for
+     0.58 s (Mate3) and 1.38 s (Bot3) at a serve start, while the ball teleported to the server. It looks like the serve wait before the
+     toss. Not a T-162 effect (HitStop holds only Spike / BlockPress). I'll measure it in the next session.
+- **Checks:** no src / tests change (STATUS, HUMAN, captures only); `lune run tools/check_all` **PASS: all 6 checks** (71 s; affected 6 of 262 specs). WARNs as before: default hash unmeasured for this tree (Config / TuneList since fd1868dc; no sim input touched here), 6 undecided flags > 4 (ArmReach / RunCycle / RunSmear wait on the human).
+- **Next for A:** T-161 arm-reach captures + hand-to-ball rows (ArmReach 1 vs 0) and the 3 unexplained spikes, in one fresh Play session,
+  then T-172.

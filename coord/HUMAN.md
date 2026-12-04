@@ -539,3 +539,10 @@
   smear is a simple stand-in and is much smaller than the clip's. The drawn sheets (T-170) will replace it. **Tell us:** turn the run on
   for everyone (`Anim.RunCycle` 1)? And the stand-in smear (`Anim.RunSmear` 1), or wait for the drawn one? You can also try both live:
   owner tuning menu → Animation → "Run cycle" / "Run smear".
+
+- (Coder A, T-162, Dec 3 ~7:45 PM) **Hit-stop + camera kick: please feel them.** In Studio the hitter's body now holds the contact pose for
+  3 frames (50 ms) on every spike and block while the ball keeps flying (bots: 24 of 27 spikes, all blocks). See
+  `coord/coder/captures/t162-1-spike-hitstop-strip.jpg` and `t162-2-block-hitstop-strip.jpg`. The **camera kick** (a small tilt on your own
+  spike, bigger with more charge) needs your own spike, so I couldn't test it for you. Play Solo, spike a few balls, and tell us: is
+  3 frames right (owner tuning → `Anim.HitStopFrames`, 0–8)? Is the kick too small or too big? You can switch it off in Settings → Camera →
+  "Camera kick on spikes".
