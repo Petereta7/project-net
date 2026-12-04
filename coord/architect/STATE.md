@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 33bab31 (scheduled run Dec 4; CI on 72ab1fc still running at the end)
+- **Last reviewed commit:** 33bab31 (scheduled run Dec 4; CI green on 72ab1fc, T-160 slice 2 ACCEPTED)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-171
@@ -13,7 +13,7 @@
 - Dec 4 scheduled run: reviewed a30379c..33bab31. The clone was again detached, with a stale **shallow** main. "refusing to merge unrelated
   histories" is only shallowness: `git checkout -B main origin/main` worked (no rewrite on origin).
   - C 72ab1fc **T-160 slice 2 accepted in code** (O2 gate + A2 ledger; Config comment-only, verified by a diff filter). The record's manifest
-    sha256 values match the committed files. **CI on 72ab1fc was in_progress at the end. Confirm next run; if red, it's C's blocker.**
+    sha256 values match the committed files. **CI green on 72ab1fc (checks + 3 slow-test shards) → slice 2 ACCEPTED.**
   - **A-166:** handbook 07 now has `state:`, RELEASE and KILLED (kept). `Bot.SetByTempo` → KILLED (kept), so undecided = 4 = the cap.
     C retags it in slice 3 (claimed 33bab31). Expect `flags: 32 tagged (BUILT 2, MEASURED 2, FLIPPED 15, KILLED 11, RELEASE 2)` and no
     undecided WARN. Revisit SetByTempo after B's A-164 step 4 phase standard. A HUMAN.md FYI line went in (nothing for him to do).
