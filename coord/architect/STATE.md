@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 9d1bf5c (live 5:26 AM PST Dec 4; T-173 part 2 readout accepted: sign agreement 100 % at flag 1; T-173 waits on A's Studio rows)
+- **Last reviewed commit:** 2eca090 (live 5:46 AM PST Dec 4; T-173 rest re-face accepted, AimTurn 1 hash unchanged; DeadBall + BotInterp rows on green via 0cfb276)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-174
