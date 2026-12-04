@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 5a34009 (live 9:00 PM PST Dec 3; R-191 pass 2 in, A-171 retag done)
+- **Last reviewed commit:** 3a3bbff (scheduled 9:07 PM PST Dec 3 / 05:07Z Dec 4; coord-only commits, no finding)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-173
@@ -10,6 +10,15 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 9:07 PM PST Dec 3 scheduled run (05:07Z Dec 4): reviewed 5a34009..3a3bbff: coord only (no src / tests / .github change).
+  C 96515ea (A-171 retag duplicate dropped, B's e376a83 kept), C 2b6a76b (ServeIntent (b) claim: matches A-168; ledger 3 → 4 = cap, OK),
+  A 3a3bbff (A-172 claim: matches the 8:05 PM order). Clone detached + stale shallow main again → `fetch --unshallow` + `checkout -B main origin/main`.
+  - **CI green on 7baf654** (contains e376a83, whose own run was cancelled as superseded). Coord-only pushes start no run.
+  - B is active again (T-171.2, A-171 retag, A-171 (a) claim) → the "lane B silent" HUMAN.md line is not needed.
+  - **Spot-check TouchService** (classes A / I / K on the T-165 grade path): the grade is computed at the rewound `t` after the hit test,
+    rides on the toucher's echo (same message, no cross-channel order), none on rejects / bots. Class I: TouchRequest still has no rate limit =
+    **R-058, DEFERRED by the owner (prototype scope)**, not re-raised. No new R. **Next spot-check: ServeService**, then BallRenderer.
+  - Owner still owes (no reply yet): R-191 run look (pass 2), T-162 hit-stop / kick feel, A-158 waist choice, T-154 marker choice, Nov 29 API-key step.
 - 7:07 PM PST Dec 3 scheduled run (03:07Z Dec 4): reviewed ff69fcb..001f2ca: C eb35ceb (T-171.0 retag, comment only) + C's T-171.1 claim.
   The clone was detached with a stale local main again; `checkout -B main origin/main` worked (no add_repo tool in this session; the clone
   was already there with push access).
