@@ -18,7 +18,7 @@
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
 ### R-193 — minor (spot-check CharacterController, class D exit paths: character reset / death; Coder C, player's own mechanics) — a reset mid-dive leaves the lunge's LinearVelocity driving the dead root
-- **Status:** OPEN — **Coder C**, after T-158 step 2b. No hash change (bots never run CharacterController).
+- **Status:** ✅ **FIXED IN CODE @ 97526b7 (C), CI green** (3:58 AM PST Dec 4; items 1–3 as written, hash 177f502c unchanged). Closes on A's Studio row below (same as R-190).
 - **Where:** `src/client/Controllers/CharacterController.luau` `update` (line ~559) returns at `h.Health <= 0` before `stepDive`;
   `onCharacter` (line ~675) only clears the dive state when the **new** character arrives.
 - **Problem:** Esc → Reset Character (allowed: nothing sets `ResetButtonCallback`) during the lunge sets Health 0. From that frame on,
