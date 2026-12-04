@@ -781,21 +781,7 @@ function BotTeam.readDefence(
 	local function add(role: string, p: Vector3)
 		table.insert(spots, { role = role, pos = p })
 	end
-	-- Part 9d (A-070): a pin attack whose straight line our block seals (the contact's own Z inside the block span) has
-	-- no line to defend: the line spot moves to the short cross (the sharp angle past the block's inside edge, short).
-	local sealed = blocked
-		and Tune.get("Bot.SealLine") == 1
-		and math.abs(c.Z) >= Config.Bot.SealPinZ
-		and c.Z >= zlo
-		and c.Z <= zhi
-	if sealed then
-		add(
-			"line",
-			at(R.ShortCrossDepth, BotTeam.rayZ(c, crossEdge, R.ShortCrossDepth) - lineSign * R.ShadowGap)
-		)
-	else
-		add("line", at(R.LineDepth, BotTeam.rayZ(c, lineEdge, R.LineDepth) + lineSign * R.ShadowGap))
-	end
+	add("line", at(R.LineDepth, BotTeam.rayZ(c, lineEdge, R.LineDepth) + lineSign * R.ShadowGap))
 	add("cross", at(R.CrossDepth, BotTeam.rayZ(c, crossEdge, R.CrossDepth) - lineSign * R.ShadowGap))
 	-- The most open lane at depth x: the in-court Z outside the shadow farthest from every spot so far (a contact close
 	-- to the net can shadow the whole width: then any Z).

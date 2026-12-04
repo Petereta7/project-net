@@ -47,7 +47,7 @@ local function baseRun(extra: { [string]: any }?): { [string]: any }
 	local r: { [string]: any } = {
 		name = "t",
 		seed = 3,
-		params = { "Bot.ReadTemperature", "Bot.SealMargin" },
+		params = { "Bot.ReadTemperature", "Bot.GlideKeep" },
 		drills = { pinLine = 1, pinCross = 2 },
 		perDrill = 4,
 		heldOut = 5,
@@ -65,16 +65,16 @@ local function valid(extra: { [string]: any }?): BotTune.RunFile
 	return run
 end
 
--- A fake drill: the score is a smooth function of two params (optimum at ReadTemperature 0.3, SealMargin 1.5),
--- plus a per-instance offset that pairing cancels. SealMargin < -2 "rejects a touch".
+-- A fake drill: the score is a smooth function of two params (optimum at ReadTemperature 0.3, GlideKeep 1.5),
+-- plus a per-instance offset that pairing cancels. GlideKeep < -1.5 "rejects a touch".
 local OPT_T, OPT_M = 0.3, 1.5
 local function fakeRunner(inst: BotTune.Instance, set: BotParams.Set): Drills.Result
 	local t = set["Bot.ReadTemperature"] or 0.08
-	local m = set["Bot.SealMargin"] or 1
+	local m = set["Bot.GlideKeep"] or 1
 	local offset = ((inst.index * 7919 + inst.seed * 104729) % 1000) / 4000
 	local score = offset - ((t - OPT_T) / 0.5) ^ 2 - ((m - OPT_M) / 6) ^ 2
 	local stats: { [string]: number } = {}
-	if m < -2 then
+	if m < -1.5 then
 		stats.reject_Block_out_of_range = 1
 	end
 	local void = inst.index % 5 == 0
@@ -265,7 +265,7 @@ return function(test)
 			expect.equal(played, 2, "stopped at the error")
 			-- stats counted from the results
 			local ev2 =
-				BotTune.evaluate({ ["Bot.SealMargin"] = -3 }, BotTune.trainInstances(run, 1), fakeRunner)
+				BotTune.evaluate({ ["Bot.GlideKeep"] = -2 }, BotTune.trainInstances(run, 1), fakeRunner)
 			expect.equal(ev2.rejects, 8)
 		end
 	)
@@ -296,20 +296,20 @@ return function(test)
 		end
 		local champ = st.champion :: any
 		expect.near(champ.set["Bot.ReadTemperature"], OPT_T, 0.03)
-		expect.near(champ.set["Bot.SealMargin"], OPT_M, 0.4)
+		expect.near(champ.set["Bot.GlideKeep"], OPT_M, 0.4)
 		expect.truthy(champ.fitness > 0, "beats the defaults")
-		-- every candidate with SealMargin < -2 rejects a touch: start the search there; it must leave and the champion
+		-- every candidate with GlideKeep < -1.5 rejects a touch: start the search there; it must leave and the champion
 		-- must not come from that region
 		local st2 = BotTune.new(valid({ generations = 15, sigma = 0.15 }))
 		st2.es.mean =
-			BotParams.toUnit({ ["Bot.ReadTemperature"] = 0.3, ["Bot.SealMargin"] = -2.4 }, run.params)
+			BotParams.toUnit({ ["Bot.ReadTemperature"] = 0.3, ["Bot.GlideKeep"] = -1.8 }, run.params)
 		local dq = 0
 		for _ = 1, 15 do
 			dq += BotTune.step(st2, BotTune.serialEvalMany(fakeRunner)).disqualified
 		end
 		expect.truthy(dq > 0, "some candidates were disqualified")
 		local c2 = st2.champion :: any
-		expect.truthy(c2.set["Bot.SealMargin"] >= -2, `champion SealMargin {c2.set["Bot.SealMargin"]}`)
+		expect.truthy(c2.set["Bot.GlideKeep"] >= -1.5, `champion GlideKeep {c2.set["Bot.GlideKeep"]}`)
 	end)
 
 	test(
@@ -319,7 +319,7 @@ return function(test)
 			local inst = BotTune.trainInstances(run, 2)
 			local sets: { BotParams.Set } = {
 				{ ["Bot.ReadTemperature"] = 0.1 },
-				{ ["Bot.SealMargin"] = -3 },
+				{ ["Bot.GlideKeep"] = -2 },
 				{},
 			}
 			local serial = BotTune.serialEvalMany(fakeRunner)(sets, inst)
@@ -381,7 +381,7 @@ return function(test)
 		"real drills: empty set = defaults on the scored team; a tiny generation replays its hash",
 		function()
 			local run = valid({
-				params = { "Bot.ReadTemperature", "Bot.SealMargin" },
+				params = { "Bot.ReadTemperature", "Bot.GlideKeep" },
 				drills = { pinLine = 1, receive = 1 },
 				perDrill = 1,
 				lambda = 2,
@@ -521,7 +521,7 @@ return function(test)
 		expect.equal(b.digs, 0, "a Block isn't a dig")
 	end)
 
-	-- A fake match eval for the gate rows: the score is the fake drill score; SealMargin < -2 rejects a touch.
+	-- A fake match eval for the gate rows: the score is the fake drill score; GlideKeep < -1.5 rejects a touch.
 	local function fakeMany(sets: { BotParams.Set }, instances: { BotTune.Instance }): { BotTune.Eval }
 		return BotTune.serialEvalMany(fakeRunner)(sets, instances)
 	end
@@ -531,7 +531,7 @@ return function(test)
 		local st = BotTune.new(run)
 		expect.equal(BotTune.fullCheck(st, 0, fakeMany), nil, "no champion, no check")
 		local good = {
-			set = { ["Bot.ReadTemperature"] = 0.3, ["Bot.SealMargin"] = 1.5 },
+			set = { ["Bot.ReadTemperature"] = 0.3, ["Bot.GlideKeep"] = 1.5 },
 			fitness = 0.1,
 			generation = 1,
 		}
@@ -544,7 +544,7 @@ return function(test)
 		expect.equal(BotTune.fullCheck(st, 4, fakeMany), nil, "the same champion isn't checked twice")
 		expect.equal(#st.checks, 1)
 		local bad = {
-			set = { ["Bot.ReadTemperature"] = 0.3, ["Bot.SealMargin"] = -3 },
+			set = { ["Bot.ReadTemperature"] = 0.3, ["Bot.GlideKeep"] = -2 },
 			fitness = 0.2,
 			generation = 3,
 		}
@@ -580,7 +580,7 @@ return function(test)
 		-- through the gate and check the step loop can't re-crown it
 		local st2 =
 			BotTune.new(valid({ generations = 4, fullMatch = { every = 1, matches = 2, rallies = 5 } }))
-		local bad = { ["Bot.ReadTemperature"] = 0.2, ["Bot.SealMargin"] = -3 }
+		local bad = { ["Bot.ReadTemperature"] = 0.2, ["Bot.GlideKeep"] = -2 }
 		st2.champion = { set = bad, fitness = 1e-9, generation = 0 }
 		BotTune.fullCheck(st2, 0, fakeMany)
 		expect.truthy(BotTune.banned(st2, bad))
@@ -856,10 +856,10 @@ return function(test)
 				BotTune.guardLine(none)
 			)
 			-- a guard that bans ReadTemperature > 0.2 (like a param that makes the defence read hidden state)
-			-- and marks SealMargin > 1.5 vacuous (counted, not disqualified)
+			-- and marks GlideKeep > 1.5 vacuous (counted, not disqualified)
 			local guard = function(set: BotParams.Set): (string?, boolean?)
 				local t = set["Bot.ReadTemperature"]
-				local m = set["Bot.SealMargin"] or 1
+				local m = set["Bot.GlideKeep"] or 1
 				return if t and t > 0.2 then BotTune.GUARD_PREFIX .. `variant 3 moved at {t}` else nil,
 					m > 1.5
 			end
@@ -977,18 +977,18 @@ return function(test)
 		end
 		return valid(r)
 	end
-	local GOOD = { ["Bot.ReadTemperature"] = 0.3, ["Bot.SealMargin"] = 1.5 }
-	local TRICK = { ["Bot.ReadTemperature"] = 0.3, ["Bot.SealMargin"] = 2.8 }
+	local GOOD = { ["Bot.ReadTemperature"] = 0.3, ["Bot.GlideKeep"] = 1.5 }
+	local TRICK = { ["Bot.ReadTemperature"] = 0.3, ["Bot.GlideKeep"] = 2.8 }
 	local ARCHIVE: { BotTune.LeagueEntry } = {
-		{ id = "zeta", set = { ["Bot.ReadTemperature"] = 0.2, ["Bot.SealMargin"] = 0.5 } },
-		{ id = "alpha", set = { ["Bot.ReadTemperature"] = 0.25, ["Bot.SealMargin"] = 1.2 } },
-		{ id = "mid", set = { ["Bot.ReadTemperature"] = 0.1, ["Bot.SealMargin"] = 2 } },
+		{ id = "zeta", set = { ["Bot.ReadTemperature"] = 0.2, ["Bot.GlideKeep"] = 0.5 } },
+		{ id = "alpha", set = { ["Bot.ReadTemperature"] = 0.25, ["Bot.GlideKeep"] = 1.2 } },
+		{ id = "mid", set = { ["Bot.ReadTemperature"] = 0.1, ["Bot.GlideKeep"] = 2 } },
 	}
-	-- A league-aware fake match: the fake drill score, plus a "trick" (SealMargin > 2.5) that gains 0.3 against the
+	-- A league-aware fake match: the fake drill score, plus a "trick" (GlideKeep > 2.5) that gains 0.3 against the
 	-- defaults but loses 0.6 against any non-empty opponent: it only beats the defaults.
 	local function leagueRunner(inst: BotTune.Instance, set: BotParams.Set): Drills.Result
 		local r = fakeRunner(inst, set) :: any
-		local m = set["Bot.SealMargin"] or 1
+		local m = set["Bot.GlideKeep"] or 1
 		if m > 2.5 and r.outcome ~= "void" then
 			local vsLeague = inst.opponent ~= nil and next(inst.opponent) ~= nil
 			r.score += if vsLeague then -0.6 else 0.3
@@ -1038,7 +1038,7 @@ return function(test)
 				{
 					{ { id = "a b", params = GOOD }, "id" },
 					{ { id = 7, params = GOOD }, "id" },
-					{ { id = "x", params = { ["Bot.SealMargin"] = 9 } }, "outside" },
+					{ { id = "x", params = { ["Bot.GlideKeep"] = 9 } }, "outside" },
 					{ { id = "x", params = { ["Zone.Duration"] = 1 } }, "not a bot param" },
 					{ 3, "not an object" },
 				}
@@ -1071,7 +1071,7 @@ return function(test)
 			for i = 1, 8 do
 				table.insert(archive, {
 					id = `c{i}`,
-					set = { ["Bot.ReadTemperature"] = i / 20, ["Bot.SealMargin"] = 0 },
+					set = { ["Bot.ReadTemperature"] = i / 20, ["Bot.GlideKeep"] = 0 },
 				})
 			end
 			local st = BotTune.new(leagueRun({ league = { sample = 3, matches = 2 } }), archive)
@@ -1215,7 +1215,7 @@ return function(test)
 			expect.truthy(total >= 4, "the void matches aren't samples, the rest are")
 			expect.equal((r2.leagueGain :: any).n, total, "pooled over every league match")
 			local next = {
-				set = { ["Bot.ReadTemperature"] = 0.29, ["Bot.SealMargin"] = 1.5 },
+				set = { ["Bot.ReadTemperature"] = 0.29, ["Bot.GlideKeep"] = 1.5 },
 				fitness = 0.25,
 				generation = 3,
 			}
@@ -1270,7 +1270,7 @@ return function(test)
 			local archive = table.clone(ARCHIVE)
 			table.insert(
 				archive,
-				{ id = "42", set = { ["Bot.ReadTemperature"] = 0.15, ["Bot.SealMargin"] = 1 } }
+				{ id = "42", set = { ["Bot.ReadTemperature"] = 0.15, ["Bot.GlideKeep"] = 1 } }
 			)
 			local a = BotTune.new(run, archive)
 			for _ = 1, 6 do
@@ -1314,7 +1314,7 @@ return function(test)
 			expect.equal(BotParams.encode(c2 :: any), BotParams.encode(c1 :: any))
 			expect.equal(#e2, #e1)
 			local vsOpp = table.clone(vsEmpty)
-			vsOpp.opponent = { ["Bot.ReadTemperature"] = 0.5, ["Bot.SealMargin"] = -3 }
+			vsOpp.opponent = { ["Bot.ReadTemperature"] = 0.5, ["Bot.GlideKeep"] = -2 }
 			local _, _, e3 = BotTune.playMatch(vsOpp, {})
 			local same = #e3 == #e1
 			if same then

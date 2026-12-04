@@ -3216,3 +3216,30 @@ commit speed - real, median    | +7.7 → −9.8 | +21.0 → −0.0
 - **Studio:** none (no live behaviour change).
 - **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (144 s; cache + affected full; fingerprint f5ba6f02755d).
 - **Next (B):** T-171.5 SealLine (keep the `blockplan` read fields if anything logs them), then T-171.6 ServeIntent.
+
+### T-171.5 — DONE: `Bot.SealLine` deleted (T-090 part 9d line seal); refactor, `--same` IDENTICAL, 177f502c (Coder B)
+- **Pick:** CURRENT ORDER (1:07 AM Dec 4) B line: T-171.4 (done, cb55ccb5) → **T-171.5**. No OPEN blocker / major R for B.
+- **Baseline:** base 80f45eb5, default hash 177f502c, predicted: no change (`sealSpot` returned the spot unchanged at `SealLine` 0, so
+  `sealed == bp.spot`, `unsealed` stayed nil and the fall-back never ran; `readDefence`'s `sealed` needed `SealLine == 1`).
+- **What went (A-168, Q-122 row "SealLine"; A1 structure-only):** `BotBrain.lineLane` + `BotBrain.sealSpot` (only callers: assign and the
+  flag-1 rows); in `assign` the sealed / `unsealed` spots and the fall-back loop → `spots = blockSpots(bp.spot, six)`, one `goUp` per spot;
+  `BotTeam.readDefence`'s sealed branch (the line spot always at `Read.LineDepth`). Config `SealLine` (+ FLAG tag), `SealMargin`,
+  `SealLate`, `Read.ShortCrossDepth`; TuneList `Bot.SealLine` / `SealMargin` / `SealLate`. **Kept:** `Bot.SealPinZ` (tools/line_cross and
+  tools/line_defence use it as the pin-contact test; comment says so) and the `blockplan` audit read fields (readContact / readTc /
+  readKind / readHitter / readSpot; block_trace, read_error, read_kind log them) — untouched.
+- **Rows:** PartialBlock "9d lineLane / sealSpot" and "9d assign: the sealed box holds the line lane" deleted (flag-1 only). "9d
+  readDefence" rewritten to the flag-0 behaviour: a pin attack's line spot stays at LineDepth whether our block covers the contact's line or
+  not (both pins), the spot is on the pin's side, and a middle contact keeps it. Header comment updated. **Mutation (seen, restored):** the
+  line spot at `R.CrossDepth` → the row FAILS.
+- **Knock-on:** `tests/BotTune.spec` used `Bot.SealMargin` (range −3..3) as the fake drill's second tuner param (BotParams takes ranges
+  from TuneList). Swapped to `Bot.GlideKeep` (range −2..3, non-discrete) with the fake's thresholds moved inside the range: "rejects a
+  touch" below −1.5 (was −2), bad value −2 (was −3), search start −1.8 (was −2.4); optimum 1.5 / trick > 2.5 / outside 9 unchanged. 31 / 31
+  pass. `tools/tune/pilot.json` dropped `Bot.SealMargin` from its params (it tuned a dead knob at flag 0).
+- **Hash:** `sim_sweep --matches 8 --seed0 8500 --length set --phases 4 --same .cache/sweeps/a164s3base` → **SAME CHECK: IDENTICAL**
+  (32 sets; Config hash 3a88e549 vs 1ee3f4d7: Config changed, play didn't). `default_hash --record` → **177f502c** (inputs 7ed805ad8e5d).
+- **Ledger:** `tools/flags` → 34 tagged, SealLine gone; undecided 5 (cap 4: OVER: AttackCal, SetPredictsHitter (Q-131), ArmReach,
+  RunCycle, RunSmear — unchanged). Handbook 07 still lists SealLine in two rows (Architect's file).
+- **Studio:** none (no live behaviour change).
+- **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (541 s; affected full: 2627 passed + 144 cached = 2771; fingerprint
+  5ed2d8af2f28). Expected WARN: 5 undecided flags > 4 (unchanged).
+- **Next (B):** T-171.6 ServeIntent delete, then bot hitters turn toward their aim once undecided ≤ 3 (A-179).

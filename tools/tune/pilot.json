@@ -1,7 +1,7 @@
 {
 	"name": "pilot",
 	"seed": 1,
-	"params": ["Bot.MinBlockValue", "Bot.SealMargin", "Bot.ReadTemperature"],
+	"params": ["Bot.MinBlockValue", "Bot.ReadTemperature"],
 	"drills": { "pinLine": 1, "pinCross": 1 },
 	"perDrill": 20,
 	"heldOut": 60,

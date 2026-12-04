@@ -535,9 +535,6 @@ add("Bots", "Bot.JumpSetMaxMove", 0.5, 0, 30, "Bot jump set: setter travel to th
 add("Bots", "Bot.JumpSetReserve", 1, 0, 100, "Bot jump set: stamina left after jump + set") -- T-137
 add("Bots", "Bot.JumpSetDriftSlack", 0.25, 0, 10, "Bot jump set: extra drift off the setter target (studs)") -- T-137
 add("Bots", "Bot.BlockWipeShare", 0.1, 0, 1, "Bot block wipe-band lane share (x)") -- T-090 part 9c
-add("Bots", "Bot.SealLine", 1, 0, 2, "Bot line seal (1 on, 2 block only)") -- T-090 part 9d
-add("Bots", "Bot.SealMargin", 0.25, -3, 3, "Bot line seal margin (studs)") -- T-090 part 9d
-add("Bots", "Bot.SealLate", 0.01, 0, 0.5, "Bot line seal late contacts (s)") -- T-090 part 9d
 add("Bots", "Bot.PreDiveMinP", 0.05, 0, 1, "Bot pre-dive min read probability") -- T-090
 add("Bots", "Bot.BackupSlack", 0.01, 0, 1, "Bot backup when owner slack under (s)") -- R-074
 add("Bots", "Bot.BackupOffTarget", 0.5, 0, 40, "Bot backup when set this far off target (studs)") -- R-074
