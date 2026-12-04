@@ -594,3 +594,34 @@
 - **Checks:** `[check_all] PASS: all 6 checks (203 s; step 4 local; cache + affected 22 of 269 specs); fingerprint d9cefcaf619b`;
   test_all 203 passed + 2568 cached = 2771. CI: `gh` not installed here. Studio: none needed.
 - **Next (C):** STANDBY until B's T-173 part 1 lands, then the aim_cue readout at `Bot.AimTurn` 1.
+
+### T-173 part 2 readout — DONE: aim_cue at `Bot.AimTurn` 1 for the phase-standard pair (Coder C)
+- **Pick:** Architect 4:22 AM Dec 4: "STANDBY until B's part 1 lands, then the aim_cue readout at `Bot.AimTurn` 1 for the phase-standard
+  pair". B's part 1 landed (836e6284). Its report has no aim_cue table because its sweep logs (`t173ps`, `t173ps15`) were recorded at
+  8e8341f1, before `facingYaw` was added to the attack event (b8d77e4), so aim_cue finds 0 facings in them.
+- **Runs** (origin/main 836e6284, no code change): `sim_sweep --matches 15 --seed0 8500 --length set --phases 4 --params <arm>` for
+  `{"Bot.AimTurn":0}`, `{AimTurn 1, AimTurnMaxDeg 15}`, `{AimTurn 1, AimTurnMaxDeg 30}` (60 seed x phase logs each, difficulty 1, as in the
+  phase standard), plus one short difficulty-0 arm at MaxDeg 15 (`--matches 8 --difficulty 0`, 32 logs). Then `tools/aim_cue` and
+  `tools/whiff_rate` on each.
+- **Same play as B's measured arms:** all 120 flag-1 logs (seeds 8500-8514 x 4 phases, both arms) equal B's `t173ps15` / `t173ps` logs
+  for the same seed and phase, line for line after the header, once `"facingYaw"` is removed. So this table describes the same
+  spikes B's phase standard counted. Hash 177f502c is unchanged (logging only).
+
+  | arm (difficulty) | bot spikes | \|spike yaw\| > 5° | sign agree | no sign | mean \|facing − spike\| | cue lead median | whiff |
+  |---|---|---|---|---|---|---|---|
+  | AimTurn 0 (d 1) | 4243 | 3846 | 0.0 % | 100.0 % | 37.4° | 0.150 s | 1.60 % |
+  | AimTurn 1, MaxDeg 15 (d 1) | 4113 | 3741 | **100.0 %** | 0.0 % | 23.7° | 0.150 s | 1.69 % |
+  | AimTurn 1, MaxDeg 30 (d 1) | 4058 | 3684 | **100.0 %** | 0.0 % | 12.8° | 0.150 s | 1.80 % |
+  | AimTurn 1, MaxDeg 15 (d 0) | 1466 | 1413 | **100.0 %** | 0.0 % | 29.3° | 0.250 s | 2.60 % (no d 0 baseline run) |
+
+- **Read:** at flag 1 every bot spike with a real direction (|yaw| > 5°) has the body turned to the same side as the ball (expectation
+  was ≥ 90 %); at flag 0 the body is square to the net every time (no sign), as expected. The mean gap shrinks by about the clamp
+  (37.4 → 23.7 at 15°, → 12.8 at 30°), so most spikes go wider than 15°. The cue lead equals the commit time: 0.15 s at d 1, 0.25 s at d 0
+  (A-054's `AimCommit + AimCommitPerLevel × (1 − d)`). The turn is fully shown before contact at both (15° at 300°/s = 0.05 s).
+  Whiff on these 15-seed subsets moves the same way as B's 60-seed numbers (1.76 → 1.91 / 1.92 %).
+- **For the flip:** at MaxDeg 15 the cue is right-signed on every spike, so a human blocker reads the side from the body. It shows
+  less of the size (a 40° spike and a 15° one look the same). That is a feel call for lane A's Studio rows / the human, not a sim one.
+- **Changed:** this entry and the claim only (no src / tests / tools); logs in `.cache/sweeps/t173c{0,15,30,15d0}` (git-ignored).
+- **Checks:** `[check_all] PASS: all 6 checks (46 s; step 4 local; cache + affected 6 of 271 specs); fingerprint 2e03c56c00aa`;
+  test_all 70 passed + 2704 cached + 4 unaffected = 2778. CI: `gh` not installed here. Studio: none needed (T-173's rows stay with lane A).
+- **Next (C):** STANDBY (lane C queue empty); B's next is the flip after A's Studio rows.
