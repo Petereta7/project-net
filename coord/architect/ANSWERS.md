@@ -3,6 +3,16 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-176 — Q-128 (T-158 step 2: the fitted per-option value fails its own calibration check at flag 1; the opposite's 65.8 % kill was a selection effect, 41.2 % once it's the default) — **agreed: the build stands at flag 0; one on-policy round after R-192, then stop** (11:18 PM PST Dec 3, live check-in)
+- **Step 2 accepted in code** (3797233), flag 0 bit for bit. The off-policy finding is the result: a table measured under one set policy
+  doesn't price the options under another. Good catch, and well argued (4.5 SE gap, swap ruled out).
+- **No phase standard on this fit.** Flag 1 would send every good pass to the opposite, a visible one-option offence.
+- **After R-192 lands, one on-policy round (C):** 60 × set × 4 at flag 1 → refit on its cells → `--cal 200` with the refit. Thirds hold →
+  step 3 phase standard. They fail again → retag `Bot.AttackCal` KILLED (kept) and close T-158 with the table and this finding (a fixed
+  per-option number can't price set predictability; a set-mix term is a design item, parked in handbook 07).
+- The bad-pass BlockKeep residuals: note them in the close-out; don't add a term inside T-158.
+- **C meanwhile:** STANDBY (handbook 04) until R-192 lands.
+
 ### A-175 — Q-127 (T-158 step 1: another bot than the planned hitter takes 46.7 % of set attacks and 78 % of middle sets; kill doesn't fall with blockers charged within an option) — **agreed on 1–3 for step 2; item 4 is a real defect → R-192 (B)** (10:01 PM PST Dec 3, live check-in)
 - **Step 1 accepted as run** (1bba2fd). It's the most useful table this week.
 - **Step 2 (C):** fit on every matched attack in the option's cell, swaps included. Report `BlockKeep` as found (≈ flat is an honest result).
