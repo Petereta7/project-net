@@ -158,13 +158,11 @@ function ServerBench.targets(): { { any } }
 	return {
 		{ BotDriver, "replan", "BotDriver.replan" },
 		{ BotDriver, "commitCheck", "BotDriver.commitCheck" },
-		{ BotDriver, "intentTick", "BotDriver.intentTick" },
 		{ BotDriver, "blockReaim", "BotDriver.blockReaim" },
 		{ BotBrain, "assign", "BotBrain.assign" },
 		{ BotBrain, "targets", "BotBrain.targets" },
 		{ BotBrain, "attackAim", "BotBrain.attackAim" },
 		{ BotBrain, "commitDefence", "BotBrain.commitDefence" },
-		{ BotBrain, "intentTick", "BotBrain.intentTick" },
 		{ BotBrain, "blockReread", "BotBrain.blockReread" },
 		{ BotBrain, "serveTask", "BotBrain.serveTask" },
 		{ BallSim, "plan", "BallSim.plan" },

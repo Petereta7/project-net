@@ -237,7 +237,6 @@ type State = {
 	planState: BotDriver.PlanState,
 	jumpSetTally: JumpSetTally.Tally,
 	commitState: BotDriver.CommitState,
-	intentState: BotDriver.IntentState,
 	reaimState: BotDriver.ReaimState,
 	calls: { [string]: SetCall.Call },
 	callDirty: { [string]: boolean },
@@ -284,7 +283,7 @@ state.folder = nil
 local bodies: { Body } = {}
 local rng: BotBrain.Rng = BotBrain.rng(Config.Bot.Seed)
 state.lastT = nil
--- T-097 part 2 slice 2c (A-100): the teams' intent boards, shared by the plan, the commit and the intent tick
+-- T-097 part 2 slice 2c (A-100): the teams' intent memos, shared by the plan and the commit
 do -- T-138: intentBoards is only read here, so it takes no top-level register
 	local intentBoards = BotBrain.newIntent()
 	state.planState = BotDriver.newPlanState(intentBoards) -- the trajectory the tasks were planned for (T-098)
@@ -293,8 +292,6 @@ do -- T-138: intentBoards is only read here, so it takes no top-level register
 	state.jumpSetTally = JumpSetTally.new()
 	-- T-090: the defence's take-off commit on the live set (once per trajectory, BotBrain.commitDelay after the take-off)
 	state.commitState = BotDriver.newCommitState(intentBoards)
-	-- T-097 part 2 slice 2c: the team's intent tick on the live set (Bot.IntentBoard 1 only)
-	state.intentState = BotDriver.newIntentState(intentBoards)
 	-- T-090 part 9: the blockers' re-read of the visible attack on the live set (BotDriver.blockReaim)
 	state.reaimState = BotDriver.newReaimState()
 end
@@ -1822,28 +1819,6 @@ local function commitCheck()
 	BotDriver.commitCheck(checkAdapter, state.commitState, now())
 end
 
--- T-097 part 2 slice 2c: the game's side of BotDriver.intentTick (the commit adapter's hooks; board 0 does nothing).
-local intentAdapter: BotDriver.IntentAdapter = {
-	ball = function(): (any?, string?)
-		local key, kind = checkAdapter.ball()
-		return key, kind
-	end,
-	possession = checkAdapter.possession,
-	team = teamBodies,
-	world = function(team: string): BotBrain.World
-		local kind, toucher = BallService:GetLiveTouch()
-		return world(BallService:GetLiveTrajectory() :: Traj, kind :: string, toucher, team)
-	end,
-	assigned = function(id: number, task: BotBrain.Task)
-		bump("intentTicks")
-		RecorderService:Emit("decision", { bot = id, action = task.kind, params = task })
-	end,
-}
-
-local function intentTick()
-	BotDriver.intentTick(intentAdapter, state.intentState, now())
-end
-
 -- T-104 part 2: the glide's lean side at `g` on the body's arc (0 / nil with no glide), for TouchService's history.
 local function syncLean(b: Body, g: number)
 	local air = b.air
@@ -2709,7 +2684,6 @@ local function step()
 	state.aimFrameDt = BotDriver.frameDt(gPrev, g, state.aimFrameDt)
 	replan()
 	trackCalls()
-	intentTick()
 	commitCheck()
 	blockReaim()
 	yieldToHuman()

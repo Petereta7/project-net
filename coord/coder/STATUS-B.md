@@ -2972,3 +2972,31 @@ commit speed - real, median    | +7.7 → −9.8 | +21.0 → −0.0
   e8b736382622; default hash 177f502c → 177f502c), on db7fccf (after T-171.1). The first run failed stylua on the new files; they are formatted now. Mirror
   mutation run by hand: the mirror test FAILs, the others pass. WARN flags 6 undecided > 4 (Q-123 proposes deciding 3).
 - **Next (B):** waits on Q-123 for the next consumer fix. Meanwhile T-171.2–.5 (standby deletes; C did .1).
+
+### T-171.2 — DONE: `Bot.IntentKeep` deleted (kept board, frozen set read, intent tick, `IntentTickHz`); refactor, `--same` IDENTICAL, 177f502c (Coder B)
+- **What went (A-168, Q-122 row "IntentKeep"; A1 structure-only):** the flag-1 path was the kept board, read only on `Bot.IntentBoard` 1
+  (itself KILLED, A-159). Deleted: BotBrain `memoOf`, `frozenRead`, the local `takeoffRead` (the kept-board take-off read; the public
+  `BotBrain.takeoffRead` of T-148 stays), `keepsBoard`, `BotBrain.intentTick`; `intentDefence`'s `keep` / `attackId` params (every caller
+  passed nil: a fresh board, attack id 1); BotDriver `IntentAdapter` / `IntentState` / `newIntentState` / `intentTick`; BotService's and
+  MatchSim's intent adapter, tick call and state; ServerBench's two `intentTick` targets; Config `IntentKeep` (+ its FLAG tag) and
+  `IntentTickHz`; TuneList `Bot.IntentKeep`. The tick returned before building a world whenever `IntentKeep` was 0, so removing the call
+  changes nothing.
+- **What stays:** R-144's base-task memo. `IntentMemo` is now `{ key, base }` (the set key and the planner's tasks at the last plan point),
+  `baseMemo(w, team)` builds it; readSpots / commitDefence read the defenders now on a fresh board, as at `IntentKeep` 0. `memo.cover` was
+  written but only the tick read it: gone. `BotBrain.newIntent` and the `World.intent` / Plan / Commit state plumbing stay (R-144 uses them).
+- **Rows:** `tests/IntentTick.spec` → `tests/IntentMemo.spec` (5 tests): the keep-1 / tick / driver-tick rows went with the code. Kept:
+  R-144 at the take-off commit (now also asserts the re-stamp `goalAt = now + 3`, plus a no-memo teeth row), the take-off commit = the
+  plain slice 2b call with a live read (teeth: the set-time read differs) and the memo holding exactly `key` + `base`, a later plan point
+  = the plain call (new teeth instead of the keep-1 arm: the drifted world gives other tasks than the set's plan point), board 0 keeps no
+  memo, no World.intent = slice 2b. `ShadowKeep` wiring row: arms board 0 / 1 (the keep-1 arm is gone). `IntentDefence`: 4 calls drop the
+  `nil, nil`. **Mutation (seen, restored):** commitDefence's `baseMemo` → nil → the R-144 row FAILs, the rest pass.
+- **Tool:** `tools/intent_table` still reads `Bot.IntentKeep` from a log header (old logs carry it); comment says so.
+- **Hash:** `sim_sweep --matches 8 --seed0 8500 --length set --phases 4 --same .cache/sweeps/a164s3base` → **SAME CHECK: IDENTICAL**
+  (32 sets; Config hash 7e57927c vs 1ee3f4d7: Config changed, play didn't). `default_hash --record` = **177f502c unchanged** (inputs
+  03a7861f5cd3).
+- **Ledger:** `tools/flags` lists no IntentKeep: KILLED-not-deleted 11 (was 12), BUILT 6. Handbook 07 still names IntentKeep in two rows
+  (Architect's file).
+- **Studio:** none (no live behaviour change).
+- **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (587 s; cache + affected full: 2609 passed + 126 cached of 2735;
+  fingerprint f0eefba6f548). WARN flags 6 undecided > 4 (unchanged; Q-123).
+- **Next (B):** T-171.3 ReadShadowKeep, unless Q-123's answer lands first.

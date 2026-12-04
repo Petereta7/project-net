@@ -366,32 +366,21 @@ export type World = {
 	-- jump picked, the reasons a jump was turned down); recording only. MatchSim and BotService keep one each.
 	jumpSetTally: JumpSetTally.Tally?,
 	intentAudit: { [string]: any }?, -- T-097 part 2: if given, commitDefence writes the defence's coverage here (sim log)
-	-- T-097 part 2 slice 2c (A-100): each team's intent board kept across plan points (BotBrain.newIntent, the driver's;
-	-- nil = a fresh board per call, the slice 2b behaviour). Read only with Bot.IntentBoard 1; with Bot.IntentKeep 0
-	-- (A-107) it holds only R-144's base tasks and every call reads on a fresh board.
+	-- T-097 part 2 slice 2c (A-100) + A-107: each team's memo kept across plan points (BotBrain.newIntent, the driver's;
+	-- nil = none). Read only with Bot.IntentBoard 1: it holds only R-144's base tasks; every call reads on a fresh board.
 	intent: { [string]: IntentMemo }?,
 	-- T-136 part 2: the planning team's active set call (the server's call state, part 1; only the caller's team gets
 	-- it). nil = no call: every plan is the one without it.
 	call: SetCall.Call?,
 }
 
--- T-097 part 2 slice 2c (A-100, A-106): one team's board for the attack it is reading. The set read is frozen ONCE per
--- attack, at the opponents' set (readSpots), keyed by that set's path, and reused by every plan point and every tick
--- until the take-off, so those odds never move with our own defenders. A read of a different predicted hitter on the
--- same set is a new read from the defenders as they stood at the first read (`defs`). The take-off commit (A-106) is a
--- separate single read from the defenders where they stand then, under a new read id, locked at once (takeoffRead).
+-- T-097 part 2 slice 2c + A-107 (T-171.2: Bot.IntentKeep's kept board deleted): one team's memo on the opponents' set
+-- it is reading. It holds only R-144's base tasks; every read is from the defenders now on a fresh board.
 export type IntentMemo = {
-	key: { t0: number, p0: Vector3, v0: Vector3 }?, -- the set the read is frozen for (nil = none yet)
-	id: number, -- TeamIntent.beginAttack's id for the current read (counts up)
-	board: TeamIntent.Board?,
-	odds: { BotTeam.LaneOdd }?, -- the frozen read (BotTeam.laneOdds), sorted by p
-	defs: { BotTeam.Defender }?, -- the defenders as they stood at the first read
-	hitter: number?, -- the read's hitter
-	contactAt: number, -- the read's contact time (the tie seed)
+	key: { t0: number, p0: Vector3, v0: Vector3 }?, -- the set the base tasks are for (nil = none yet)
 	-- R-144: each read member's planner task at the last plan point on this set (before the picks overwrote it), so a
-	-- bot that loses its claim in a tick or at the take-off commit goes back to it, not to its old intent spot.
+	-- bot that loses its claim at the take-off commit goes back to it, not to its old intent spot.
 	base: { [number]: Task }?,
-	cover: Vector3?, -- A-159: the block-cover spot of the last read (nil = none)
 }
 
 -- R-063 + R-069 step 1: ONE movement model, used by the planner (feasibility: `travel` / `reaches`) and by the body
@@ -3901,102 +3890,13 @@ function BotBrain.fillBlockAudit(
 	audit.lanes = nLanes
 end
 
--- T-097 part 2 slice 2c (A-100): the per-team boards a driver keeps across plan points (World.intent).
+-- T-097 part 2 slice 2c (A-100): the per-team memos a driver keeps across plan points (World.intent).
 function BotBrain.newIntent(): { [string]: IntentMemo }
 	return {}
 end
 
 local function sameKey(k: { t0: number, p0: Vector3, v0: Vector3 }?, traj: Trajectory.Trajectory): boolean
 	return k ~= nil and k.t0 == traj.t0 and k.p0 == traj.p0 and k.v0 == traj.v0
-end
-
--- `team`'s memo when it holds a read of w's set (nil = none, or no World.intent).
-local function memoOf(w: World, team: string): IntentMemo?
-	local all = w.intent
-	local m = if all then all[team] else nil
-	if m and sameKey(m.key, w.traj) and m.board and m.odds then
-		return m
-	end
-	return nil
-end
-
--- T-097 part 2 slice 2c (A-100): the set read for `team`'s board on w's set (readSpots), frozen once per attack. With
--- no World.intent this is `build(defsNow)` and no memo (a fresh board per call). Else: a new set (or none yet) freezes
--- `build(defsNow)` with `defsNow`; the same set and the same `hitter` returns the frozen read untouched; the same set
--- and another hitter rebuilds from the FROZEN defenders (a new read id, a fresh board). Returns (odds, memo?).
-local function frozenRead(
-	w: World,
-	team: string,
-	hitter: number,
-	contactAt: number,
-	defsNow: { BotTeam.Defender },
-	build: ({ BotTeam.Defender }) -> { BotTeam.LaneOdd }
-): ({ BotTeam.LaneOdd }, IntentMemo?)
-	local all = w.intent
-	if not all then
-		return build(defsNow), nil
-	end
-	local m = all[team]
-	if m == nil then
-		m = { key = nil, id = 0, board = nil, odds = nil, defs = nil, hitter = nil, contactAt = contactAt }
-		all[team] = m
-	end
-	local memo = m :: IntentMemo
-	if not sameKey(memo.key, w.traj) or memo.odds == nil or memo.defs == nil then
-		memo.key = { t0 = w.traj.t0, p0 = w.traj.p0, v0 = w.traj.v0 }
-		memo.defs = defsNow
-		memo.base = nil
-	elseif memo.hitter == hitter then
-		return memo.odds :: { BotTeam.LaneOdd }, memo
-	end
-	memo.id += 1
-	memo.board = TeamIntent.new(team)
-	memo.hitter = hitter
-	memo.contactAt = contactAt
-	memo.odds = build(memo.defs :: { BotTeam.Defender })
-	return memo.odds :: { BotTeam.LaneOdd }, memo
-end
-
--- T-097 part 2 slice 2c (A-106): the take-off commit's read. It is NOT the frozen set read: it reads once from the
--- defenders where they stand at the take-off (`defsNow`), under a new read id on the kept board (beginAttack clears
--- it), and the caller locks the board right after, so this one read can't chase itself. The same for another hitter.
--- With no World.intent this is `build(defsNow)` and no memo. The set's `base` tasks stay when the set is the same one.
-local function takeoffRead(
-	w: World,
-	team: string,
-	hitter: number,
-	contactAt: number,
-	defsNow: { BotTeam.Defender },
-	build: ({ BotTeam.Defender }) -> { BotTeam.LaneOdd }
-): ({ BotTeam.LaneOdd }, IntentMemo?)
-	local all = w.intent
-	if not all then
-		return build(defsNow), nil
-	end
-	local m = all[team]
-	if m == nil then
-		m = { key = nil, id = 0, board = nil, odds = nil, defs = nil, hitter = nil, contactAt = contactAt }
-		all[team] = m
-	end
-	local memo = m :: IntentMemo
-	if not sameKey(memo.key, w.traj) then
-		memo.base = nil
-	end
-	memo.key = { t0 = w.traj.t0, p0 = w.traj.p0, v0 = w.traj.v0 }
-	memo.defs = defsNow
-	memo.id += 1
-	memo.board = memo.board or TeamIntent.new(team)
-	memo.hitter = hitter
-	memo.contactAt = contactAt
-	memo.odds = build(defsNow)
-	return memo.odds :: { BotTeam.LaneOdd }, memo
-end
-
--- A-107: Bot.IntentKeep 1 = slice 2c's kept board (the set read frozen for the plan points and ticks, the take-off's
--- own read on it, locked); 0 = every readSpots / commitDefence call reads the defenders now on a fresh board (slice 2b's
--- path) and BotBrain.intentTick does nothing. Board 1 only.
-local function keepsBoard(): boolean
-	return Tune.get("Bot.IntentKeep") >= 0.5
 end
 
 -- A-124 (b): with Bot.ReadShadowKeep 1 the defence read on board 1 keeps a cell our block covers at
@@ -4010,16 +3910,16 @@ function BotBrain.readShadowKeep(): number?
 	return 1 - math.clamp(Tune.get("Bot.BlockStopShare"), 0, 1)
 end
 
--- A-107 + R-144 with Bot.IntentKeep 0: `team`'s memo on w's set that holds the planner's base tasks only (no read, no
--- board, so memoOf finds nothing for a tick). A new set clears the base. nil with no World.intent.
-local function baseMemo(w: World, team: string, contactAt: number): IntentMemo?
+-- A-107 + R-144: `team`'s memo on w's set that holds the planner's base tasks. A new set clears the base. nil with no
+-- World.intent.
+local function baseMemo(w: World, team: string): IntentMemo?
 	local all = w.intent
 	if not all then
 		return nil
 	end
 	local m = all[team]
 	if m == nil then
-		m = { key = nil, id = 0, board = nil, odds = nil, defs = nil, hitter = nil, contactAt = contactAt }
+		m = { key = nil }
 		all[team] = m
 	end
 	local memo = m :: IntentMemo
@@ -4027,8 +3927,6 @@ local function baseMemo(w: World, team: string, contactAt: number): IntentMemo?
 		memo.key = { t0 = w.traj.t0, p0 = w.traj.p0, v0 = w.traj.v0 }
 		memo.base = nil
 	end
-	memo.board, memo.odds, memo.defs, memo.hitter = nil, nil, nil, nil
-	memo.contactAt = contactAt
 	return memo
 end
 
@@ -4076,18 +3974,8 @@ local function readSpots(
 				table.insert(defs, { pos = b.pos, speed = speedOf(b), delay = reaction })
 			end
 		end
-		local keep = keepsBoard()
-		local function build(d: { BotTeam.Defender }): { BotTeam.LaneOdd }
-			return BotTeam.laneOdds(visible, visible.blockers, d, nil, nil, BotBrain.readShadowKeep())
-		end
-		local odds: { BotTeam.LaneOdd }
-		local memo: IntentMemo?
-		if keep then
-			odds, memo = frozenRead(w, team, pa.hitter.id, pa.tc, defs, build)
-		else
-			-- A-107: the defenders now, a fresh board; the memo keeps only R-144's base tasks
-			odds, memo = build(defs), baseMemo(w, team, pa.tc)
-		end
+		local odds = BotTeam.laneOdds(visible, visible.blockers, defs, nil, nil, BotBrain.readShadowKeep())
+		local memo = baseMemo(w, team) -- A-107: the defenders now, a fresh board; the memo keeps R-144's base tasks
 		if memo then
 			-- R-144: the planner's task for each member at this plan point, before the picks overwrite it
 			local base: { [number]: Task } = {}
@@ -4097,26 +3985,8 @@ local function readSpots(
 			memo.base = base
 		end
 		local cover = BotBrain.boardCoverSpot(visible) -- A-159
-		if memo then
-			memo.cover = cover
-		end
-		local picks: { [number]: number }, _board: TeamIntent.Board, covers: { [number]: Vector3 }
-		if memo and keep then
-			picks, _board, covers = BotBrain.intentDefence(
-				w,
-				team,
-				list,
-				odds,
-				memo.contactAt,
-				Config.Bot.CommitMinP,
-				memo.board,
-				memo.id,
-				cover
-			)
-		else
-			picks, _board, covers =
-				BotBrain.intentDefence(w, team, list, odds, pa.tc, Config.Bot.CommitMinP, nil, nil, cover)
-		end
+		local picks: { [number]: number }, _board: TeamIntent.Board, covers: { [number]: Vector3 } =
+			BotBrain.intentDefence(w, team, list, odds, pa.tc, Config.Bot.CommitMinP, cover)
 		local yR = BotBrain.STANDING_Y + 0.2
 		for id, i in picks do
 			local o = odds[i]
@@ -6046,8 +5916,6 @@ function BotBrain.intentDefence(
 	odds: { BotTeam.LaneOdd },
 	contactAt: number,
 	minP: number,
-	keep: TeamIntent.Board?, -- slice 2c: the team's kept board (nil = a fresh one); `attackId` = its read's id
-	attackId: number?,
 	cover: Vector3? -- A-159: the block-cover spot (nil = no cover claim)
 ): ({ [number]: number }, TeamIntent.Board, { [number]: Vector3 })
 	local yR = BotBrain.STANDING_Y + 0.2
@@ -6084,14 +5952,10 @@ function BotBrain.intentDefence(
 		coverI, coverSpot = i, spot
 		cells[i] = { cell = spot, p = Tune.get("Bot.CoverClaimMass") }
 	end
-	local board = keep or TeamIntent.new(team)
-	TeamIntent.beginAttack(
-		board,
-		attackId or 1,
-		TeamIntent.snapshot({ cells = cells, contactAt = contactAt })
-	)
+	local board = TeamIntent.new(team)
+	TeamIntent.beginAttack(board, 1, TeamIntent.snapshot({ cells = cells, contactAt = contactAt }))
 	if coverI then
-		-- a kept board keeps the read's first snapshot: its cover cell (if it had one) is the one the gate sees
+		-- the board's snapshot's cover cell is the one the gate sees
 		local snap = board.snapshot :: TeamIntent.Snapshot
 		local c = snap.cells[coverI]
 		if c then
@@ -6197,78 +6061,6 @@ function BotBrain.boardCoverSpot(visible: BotTeam.VisibleAttack): Vector3?
 	)
 end
 
--- T-097 part 2 slice 2c (A-100): one intent tick for `team` (BotDriver.intentTick, Config.Bot.IntentTickHz). With
--- Bot.IntentBoard 1 and a read of w's set kept in World.intent that is not locked yet (the take-off commit locks it),
--- one auction pass at w.now on the FROZEN read and the kept board: CallDelay and IntentSwitchGain act across these
--- passes (a teammate's change of plan is heard CallDelay later; no switch for a small gain). The members are the
--- team's bodies that may move (no blocker by `w.prev`, nobody airborne / busy), humans included. Returns a task for
--- each bot whose claimed cell is not the goal of its current task (`w.prev`): stand at that cell's receive point
--- (defence "intent", as readSpots). A bot whose claim is unchanged gets nothing (keeps its task). R-144: a bot with no
--- claim whose current task is an intent run gets the planner's task from the last plan point back (memo.base).
-function BotBrain.intentTick(w: World, team: string): { [number]: Task }
-	local tasks: { [number]: Task } = {}
-	if Tune.get("Bot.IntentBoard") < 0.5 or not keepsBoard() then -- A-107: no ticks without the kept board
-		return tasks
-	end
-	local m = memoOf(w, team)
-	if not m or TeamIntent.locked(m.board :: TeamIntent.Board, w.now) then
-		return tasks
-	end
-	local prev = w.prev or {}
-	local list: { BotView } = {}
-	for _, b in w.bots do
-		local t = prev[b.id]
-		if b.team == team and not b.airborne and not b.busy and not (t and t.kind == "block") then
-			table.insert(list, b)
-		end
-	end
-	local odds = m.odds :: { BotTeam.LaneOdd }
-	local picks, _, covers = BotBrain.intentDefence(
-		w,
-		team,
-		list,
-		odds,
-		m.contactAt,
-		Config.Bot.CommitMinP,
-		m.board,
-		m.id,
-		m.cover
-	)
-	local side = BotBrain.sideSign(team)
-	local yR = BotBrain.STANDING_Y + 0.2
-	for _, b in list do
-		local i = picks[b.id]
-		local spot = covers[b.id]
-		if spot then
-			-- A-159: the block cover claim (defence "tip"); unchanged = no new task
-			local cur = prev[b.id]
-			if not (cur and cur.defence == "tip" and flatDist(cur.goal, spot) < 1e-6) then
-				local t = baseTaskAt(spot, side, w.now)
-				t.defence = "tip"
-				tasks[b.id] = t
-			end
-		elseif i == nil and not b.human then
-			-- R-144: lost its claim: back to the planner's task, not on to the old intent spot
-			local t = lostClaimTask(m, b.id, prev[b.id], side, w.now)
-			if t then
-				tasks[b.id] = t
-			end
-		elseif i then
-			local o = odds[i]
-			local tR = Trajectory.timeAtHeight(o.traj, yR) or (o.traj.t0 + o.flight)
-			local p = Trajectory.positionAt(o.traj, tR)
-			local goal = Vector3.new(p.X, BotBrain.STANDING_Y, p.Z)
-			local cur = prev[b.id]
-			if not (cur and cur.defence == "intent" and flatDist(cur.goal, goal) < 1e-6) then
-				local t = baseTaskAt(goal, side, w.now)
-				t.defence = "intent"
-				tasks[b.id] = t
-			end
-		end
-	end
-	return tasks
-end
-
 -- T-090 spec 2: at the hitter's take-off each of `team`'s non-blockers reads the open lanes (BotTeam.laneOdds on the
 -- VisibleAttack: the predicted contact, the speed the visible jump timing gives, our block) and commits toward the most
 -- likely cell of its own area (the cells it reaches first): it runs to the cell's receive point if it gets there in
@@ -6331,19 +6123,12 @@ function BotBrain.commitDefence(
 		end
 		else nil
 	local board = Tune.get("Bot.IntentBoard") >= 0.5
-	local keep = board and keepsBoard()
 	local odds: { BotTeam.LaneOdd }
 	local memo: IntentMemo? = nil
-	if keep then
-		-- slice 2c (A-106): one read from the defenders where they stand at the take-off, a new read id on the kept
-		-- board, locked below (the set read's frozen odds are for the ticks only).
-		odds, memo = takeoffRead(w, team, hitter.id, tc, defs, function(now)
-			return BotTeam.laneOdds(visible, visible.blockers, now, nil, readNoise, BotBrain.readShadowKeep())
-		end)
-	elseif board then
-		-- A-107 (Bot.IntentKeep 0): the defenders now, a fresh board; the memo keeps only R-144's base tasks
+	if board then
+		-- A-107: the defenders now, a fresh board; the memo keeps only R-144's base tasks
 		odds = BotTeam.laneOdds(visible, visible.blockers, defs, nil, readNoise, BotBrain.readShadowKeep())
-		memo = baseMemo(w, team, tc)
+		memo = baseMemo(w, team)
 	else
 		odds = BotTeam.laneOdds(visible, visible.blockers, defs, nil, readNoise)
 	end
@@ -6351,31 +6136,13 @@ function BotBrain.commitDefence(
 	local chosen: { [number]: BotTeam.LaneOdd } = {}
 	local points: { [BotTeam.LaneOdd]: { t: number, p: Vector3 } } = {}
 	-- T-097 part 2: with Bot.IntentBoard 1 the commit cells come from the team's auction (BotBrain.intentDefence) on
-	-- this read: the hitter's visible take-off is the moment the claims lock (slice 2c: TeamIntent.lock on the kept
-	-- board, so the intent tick stops here).
+	-- this read, on a fresh board.
 	local covers: { [number]: Vector3 } = {}
 	if board then
 		local cover = BotBrain.boardCoverSpot(visible) -- A-159
 		local picks: { [number]: number }, _board: TeamIntent.Board
-		if memo and keep then
-			picks, _board, covers = BotBrain.intentDefence(
-				w,
-				team,
-				members,
-				odds,
-				memo.contactAt,
-				Config.Bot.CommitMinP,
-				memo.board,
-				memo.id,
-				cover
-			)
-		else
-			picks, _board, covers =
-				BotBrain.intentDefence(w, team, members, odds, tc, Config.Bot.CommitMinP, nil, nil, cover)
-		end
-		if keep and memo and memo.board then
-			TeamIntent.lock(memo.board :: TeamIntent.Board, w.now)
-		end
+		picks, _board, covers =
+			BotBrain.intentDefence(w, team, members, odds, tc, Config.Bot.CommitMinP, cover)
 		for id, i in picks do
 			local o = odds[i]
 			local tR = Trajectory.timeAtHeight(o.traj, yR) or (o.traj.t0 + o.flight)

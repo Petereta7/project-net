@@ -499,7 +499,6 @@ export type Sim = {
 	reaim: BotDriver.ReaimState?, -- T-090 part 9: the block re-aim on the live set (BotDriver.blockReaim)
 	-- T-097 part 2 slice 2c (A-100): the teams' intent boards (shared by plan / commit / the tick) and the tick's state
 	intent: { [string]: BotBrain.IntentMemo },
-	intentTick: BotDriver.IntentState?,
 	audit: Audit?, -- T-094: the receiving team's view of the live ball since the last accepted touch (recording only)
 	onEvent: ((line: string, index: number) -> ())?, -- T-084: called per event (the replay stops at a mismatch)
 	onFrame: ((sim: Sim) -> ())?, -- T-086: called at the end of every frame (ReplayTrack fidelity test)
@@ -2565,44 +2564,6 @@ local function commitCheck(sim: Sim)
 	BotDriver.commitCheck(checkAdapterOf(sim), st, sim.game)
 end
 
--- T-097 part 2 slice 2c: the sim's side of BotDriver.intentTick (the commit adapter's hooks; board 0 does nothing).
-local intentAdapters: { [Sim]: BotDriver.IntentAdapter } = setmetatable({} :: any, { __mode = "k" })
-
-local function intentAdapterOf(sim: Sim): BotDriver.IntentAdapter
-	local cached = intentAdapters[sim]
-	if cached then
-		return cached
-	end
-	local check = checkAdapterOf(sim)
-	local a: BotDriver.IntentAdapter = {
-		ball = function(): (any?, string?)
-			local key, kind = check.ball()
-			return key, kind
-		end,
-		possession = check.possession,
-		team = check.team,
-		world = check.world,
-		assigned = function(id: number, task: Task)
-			bump(sim, "intentTicks")
-			emit(sim, "decision", { bot = id, action = task.kind, params = task })
-		end,
-		scope = scopeOf(sim),
-	}
-	intentAdapters[sim] = a
-	return a
-end
-
-MatchSim.intentAdapter = intentAdapterOf
-
-local function intentTick(sim: Sim)
-	local st = sim.intentTick
-	if not st then
-		st = BotDriver.newIntentState(sim.intent)
-		sim.intentTick = st
-	end
-	BotDriver.intentTick(intentAdapterOf(sim), st, sim.game)
-end
-
 -- T-090 part 9: the sim's side of BotDriver.blockReaim (the blockers re-read the visible attack until their charge).
 local reaimAdapters: { [Sim]: BotDriver.ReaimAdapter } = setmetatable({} :: any, { __mode = "k" })
 
@@ -3275,7 +3236,6 @@ local function frameBody(sim: Sim)
 	end
 	if not sim.ended then
 		replan(sim)
-		intentTick(sim)
 		commitCheck(sim)
 		blockReaim(sim)
 		trackAudit(sim)

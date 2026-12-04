@@ -11,8 +11,8 @@
 --     softmax favours the deep corner), so the nearest claim is ~12.3 studs off, not A-102's 6 (Q in QUESTIONS).
 --     Mutation: keep 0 (the read before A-124 b) -> nearest claim ~34.6 studs, past dive reach;
 --   * (3) wiring: readShadowKeep = 1 - BlockStopShare on board 1 with Bot.ReadShadowKeep 1, nil on board 0 or with
---     ReadShadowKeep 0 (the default, Q-086); commitDefence's take-off read keeps shadowed cells on board 1 (IntentKeep 0
---     and 1) and drops them on board 0.
+--     ReadShadowKeep 0 (the default, Q-086); commitDefence's take-off read keeps shadowed cells on board 1 and drops them
+--     on board 0 (T-171.2: Bot.IntentKeep's kept-board arm deleted).
 
 local BallSim = require("../src/shared/BallSim")
 local BotBrain = require("../src/shared/BotBrain")
@@ -327,22 +327,15 @@ return function(test)
 			return n
 		end
 		local got: { [string]: number } = {}
-		for _, arm in { { 0, 0 }, { 1, 0 }, { 1, 1 } } do
-			Tune.withOverrides(
-				{ ["Bot.IntentBoard"] = arm[1], ["Bot.IntentKeep"] = arm[2], ["Bot.ReadShadowKeep"] = 1 },
-				function()
-					local x = w()
-					local _, odds = BotBrain.commitDefence(x, "B", x.bots[2], nil)
-					expect.truthy(
-						odds ~= nil and #(odds :: any) > 0,
-						`board {arm[1]} keep {arm[2]}: a take-off read`
-					)
-					got[`{arm[1]}{arm[2]}`] = shadowed(odds)
-				end
-			)
+		for _, arm in { 0, 1 } do
+			Tune.withOverrides({ ["Bot.IntentBoard"] = arm, ["Bot.ReadShadowKeep"] = 1 }, function()
+				local x = w()
+				local _, odds = BotBrain.commitDefence(x, "B", x.bots[2], nil)
+				expect.truthy(odds ~= nil and #(odds :: any) > 0, `board {arm}: a take-off read`)
+				got[`{arm}`] = shadowed(odds)
+			end)
 		end
-		expect.equal(got["00"], 0, "board 0 drops the shadow")
-		expect.truthy(got["10"] >= 1, `board 1 IntentKeep 0 keeps the shadow ({got["10"]})`)
-		expect.truthy(got["11"] >= 1, `board 1 IntentKeep 1 keeps the shadow ({got["11"]})`)
+		expect.equal(got["0"], 0, "board 0 drops the shadow")
+		expect.truthy(got["1"] >= 1, `board 1 keeps the shadow ({got["1"]})`)
 	end)
 end

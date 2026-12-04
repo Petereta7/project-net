@@ -10,7 +10,8 @@
 -- Logs from before T-097 part 2 have no coverage; those reads are counted as "no audit".
 -- A-107 retasks (dithering, measured): per attack (an accepted Set touch to the next touch, the contact) and per bot of
 -- the other team, how many times its target spot (a `decision` event's task goal) moves > 1 stud from the goal it had
--- (its last goal before the set). Per arm (the header's Bot.IntentBoard / Bot.IntentKeep): attack x bot count, mean
+-- (its last goal before the set). Per arm (the header's Bot.IntentBoard / Bot.IntentKeep; IntentKeep was deleted
+-- in T-171.2, so only logs from before it carry keep 1): attack x bot count, mean
 -- and max retasks, and how many moved more than twice (the plan points now: the set and the take-off).
 -- Usage: lune run tools/intent_table <dir-or-log> [more...]
 local fs = require("@lune/fs")

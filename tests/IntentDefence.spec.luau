@@ -549,7 +549,7 @@ return function(test)
 						Tune.withOverrides({ ["Bot.CoverClaimMass"] = mass }, function()
 							local w = world(ms)
 							local picks, board, covers =
-								BotBrain.intentDefence(w, "B", ms, odds, CONTACT_AT, MIN_P, nil, nil, cover)
+								BotBrain.intentDefence(w, "B", ms, odds, CONTACT_AT, MIN_P, cover)
 							local n = count(covers)
 							expect.truthy(n <= 1, `z {z} nb {nb}: at most one block cover`)
 							if mass >= 1 then
@@ -592,8 +592,7 @@ return function(test)
 					end
 					-- no cover given = the pre-A-159 board, pick for pick
 					local p0, _, c0 = BotBrain.intentDefence(world(ms), "B", ms, odds, CONTACT_AT, MIN_P)
-					local p1 =
-						BotBrain.intentDefence(world(ms), "B", ms, odds, CONTACT_AT, MIN_P, nil, nil, nil)
+					local p1 = BotBrain.intentDefence(world(ms), "B", ms, odds, CONTACT_AT, MIN_P, nil)
 					expect.equal(count(c0), 0, "no cover spot -> no cover claim")
 					expect.equal(count(p0), count(p1))
 					for id, i in p0 do
@@ -620,12 +619,12 @@ return function(test)
 				local far = { bot(17, "B", Vector3.new(Court.halfLength() + 40, STAND, 60), 3) }
 				local odds = read(26, blockers, far)
 				local _, _, covers =
-					BotBrain.intentDefence(world(far), "B", far, odds, CONTACT_AT, MIN_P, nil, nil, cover)
+					BotBrain.intentDefence(world(far), "B", far, odds, CONTACT_AT, MIN_P, cover)
 				expect.equal(count(covers), 0, "the far bot can't cover the block")
 				local near = { bot(17, "B", Vector3.new(cover.X + 4, STAND, cover.Z), 3) }
 				local odds2 = read(26, blockers, near)
 				local _, b2, c2 =
-					BotBrain.intentDefence(world(near), "B", near, odds2, CONTACT_AT, MIN_P, nil, nil, cover)
+					BotBrain.intentDefence(world(near), "B", near, odds2, CONTACT_AT, MIN_P, cover)
 				expect.equal(count(c2), 1, "a bot in reach takes the cover worth 1")
 				expect.truthy(TeamIntent.claims(b2)[17].gain >= 1 - 1e-9, "its gain counts the cover mass")
 			end)
