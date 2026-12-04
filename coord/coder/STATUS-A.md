@@ -5336,3 +5336,33 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Owed:** the human's look (keep 0.2 or a smaller LegRise). Not done this session: the A-172 labelled lean 0 vs 10 pair (the
   Architect's 9:46 PM ask; it wasn't in the last batch either) → next Studio batch.
 - **Next for A:** T-169.1 (PoseStepper), with the A-172 labelled pair + the R-191 foot-dip trace in the next Studio batch.
+
+### T-169.1 — DONE: pure `shared/PoseStepper` (held poses on a 15 Hz step clock, hold drift, contact snap + re-phase); not wired; hash unchanged (Coder A)
+- **Baseline:** base f029693 (claim; code = 07b5c56), default hash 177f502c; predicted: new pure module + two Config / TuneList knobs that
+  nothing reads yet, play unchanged.
+- **Added:** `src/shared/PoseStepper.luau` — `params()` / `defaults()`, `new()`, `reset()`, `step(state, live, now, contact, p) ->
+  (drawn, ticked)`, `nextTick()`. Ticks fall on origin + k / StepRate (first frame at or past the tick draws the live pose and becomes
+  the held pose). Between ticks the drawn pose = held eased `HoldDrift x u` toward the live pose, u = the clock's fraction through the
+  step — a function of the clock and the held pose only, not of the frame count, so it is frame-rate independent. A contact snaps
+  (draws the live table) and re-phases the clock there; a clock that steps back or a changed rate also snaps; StepRate <= 0 returns the
+  live table itself (`--same`). `ticked` is there for T-169.2's smears.
+- **Config / TuneList:** `Anim.Style.StepRate` 15 (0–20, 0 = off) and `Anim.Style.HoldDrift` 0.15 (0–1). No `Anim.Style.Anime` flag yet:
+  it belongs to T-169.3's wiring, and the ledger asks for no new flag before it is used.
+- **Reading of "eases HoldDrift of the way between steps":** by the end of a step the drawn pose has covered HoldDrift of the gap from the
+  tick's pose to the live pose, linearly in u, then the next tick snaps the rest. Say if you meant an exponential ease per step instead.
+- **Rows (`tests/PoseStepper.spec.luau`, 7, all pass):** defaults + TuneList; StepRate 0 = the live table every frame, no tick, no held
+  pose; ticks over 2 s = 31 (t 0..2) at 30 / 60 / 144 fps, each within one frame after k / 15, each tick draws the live table; the hold
+  moves every frame between ticks and equals drift x u (1e-9), drift 0 freezes it; **fps: 30 and 60 exact against the ideal (1e-9), 144
+  worst ≤ one frame of live motion (100 / 144 deg)**; Root offset and hip stepped with the shoulder; a contact at 0.31 s (mid-step) draws
+  the live table at 30 / 60 / 144 and the next three ticks fall on contact + k / 15; step back / rate change / reset snap.
+- **Mutations (run and restored):** (m1) ignore `contact` → row 5 fails; (m2) drift per frame (w = drift) → rows 3 + 4 fail; (m3) tick
+  only every other step → rows 2–5 fail; (m4) StepRate 0 returns a copy → row 1 fails.
+- **Hash:** `sim_sweep --matches 8 --seed0 8500 --length set --phases 4 --same .cache/sweeps/r187base` → **SAME CHECK: IDENTICAL**
+  (32 sets; Config hash a3b61798 vs 0041ca49, play unchanged). **Default hash 177f502c.**
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (796 s; step 4 local; cache + affected full)`. (First run
+  failed stylua on the new files' wrapping only; formatted, re-run green.) WARN default hash unmeasured: answered by the `--same` run above.
+- **Studio:** none (pure module, not wired). Studio was up in Edit; nothing opened or changed.
+- **Owed (unchanged):** the A-172 labelled lean 0 vs 10 pair; the R-191 live foot-centre dip (−0.18) trace + fix; the human's looks
+  (R-191 / T-162 kick / T-172 LegRise).
+- **Next for A:** T-169.2 (automatic smears on the stepper's ticks, reusing T-168.3's pool), or R-191's foot dip first if the Architect
+  wants the Studio batch before more T-169 code.

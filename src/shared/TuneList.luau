@@ -344,6 +344,8 @@ add("Animation", "Anim.Run.SmoothShare", 0.05, 0.05, 0.95, "Run smooth share") -
 add("Animation", "Anim.Run.Lift", 0.01, -0.3, 0.5, "Run foot skim (studs)") -- T-168
 add("Animation", "Anim.Run.HipExtendMin", 1, -40, -30, "Run hip extension limit (deg)") -- T-168.S1
 add("Animation", "Anim.RunSmear", 1, 0, 1, "Run smear (1 = on)") -- T-168.3
+add("Animation", "Anim.Style.StepRate", 1, 0, 20, "Anime step rate (Hz, 0 = off)") -- T-169.1
+add("Animation", "Anim.Style.HoldDrift", 0.01, 0, 1, "Anime hold drift") -- T-169.1
 add("Animation", "Anim.Smear.Show", 0.005, 0, 0.2, "Run smear show (s)") -- T-168.3
 add("Animation", "Anim.Smear.StreakLead", 0.005, 0, 0.2, "Run smear streak lead (s)") -- T-168.3
 add("Animation", "Anim.Smear.Pad", 1, 0, 45, "Run smear hip arc pad (deg)") -- T-168.3

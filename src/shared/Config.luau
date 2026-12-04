@@ -1382,6 +1382,15 @@ local Config = {
 			WidthHead = 0.35, -- T-168.3 TUNE, studs: stroke width at its head (foot arcs x 0.6)
 			WidthTail = 0.04, -- T-168.3 TUNE, studs: stroke width at its tail (it also fades out along its length)
 		},
+		-- T-169.1 anime style (shared/PoseStepper; human 2:52 PM PST Dec 3): the drawn pose is sampled on a fixed step
+		-- clock (held poses, "on twos" at 30 fps ~ 15 Hz); between steps the held pose eases HoldDrift of the way toward the
+		-- live pose (by the end of the step), so a hold never freezes; a contact (set / receive / spike / block / serve)
+		-- snaps to the live pose and re-phases the clock there. Cosmetic: ball, camera, root and hitboxes stay smooth.
+		-- Not wired yet (T-169.3 puts it behind Anim.Style.Anime 0).
+		Style = {
+			StepRate = 15, -- T-169.1 TUNE, steps per second (12-20; 0 = off, the live pose every frame)
+			HoldDrift = 0.15, -- T-169.1 TUNE, share of the way the held pose eases to the live pose by the end of a step
+		},
 		-- T-053 shuffle steps (§10.1 / §10.2): a leg layer added to the grounded holds (Stance, Ready, BlockReady,
 		-- SetReady) while the character moves (PoseMath.shuffle). One cycle = a left + right step pair.
 		-- R-020: the planted foot is locked to its floor point by leg IK (PoseMath.shuffleFeetStep / legIK) instead of a
