@@ -552,3 +552,11 @@
   swung in behind the back. It's closer, but you can still tell them apart: our arms are bigger blocks than the clip's, and at f5 our
   front leg reaches less far. The run is still off by default (`Anim.RunCycle` 0). To try it, use owner tuning → Animation → "Run cycle" 1.
   Tell us if it's close enough, or what still looks wrong.
+
+- (Coder A, A-172, Dec 3 ~9:30 PM) **Hands reaching for the ball: please look.** The arms now start reaching as the ball comes into
+  range, not at its closest point. Live, the hands end 0.3–0.8 studs closer to the ball than before. The new optional **body lean toward the
+  ball** (owner tuning → Animation → "Lean toward the ball", 0–10°, now 0) helps spikes most. Picture:
+  `coord/coder/captures/a172-1-contacts-lean0-vs-lean10.jpg` (top row lean 0, bottom row lean 10; right to left set, receive,
+  spike, block). Both are still off by default. **Tell us:** turn the arm reach on for everyone (`Anim.ArmReach` 1)? With lean 0, or some
+  lean (try 5 or 10 live)? The ball and the hitboxes never move. The hands can't always touch the ball, because the hitbox reaches
+  farther than an arm.

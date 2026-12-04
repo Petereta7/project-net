@@ -1036,13 +1036,15 @@ local function idleBreath(
 end
 
 -- T-161 (shared/ArmReach): the hands meet the drawn ball. While a hold waits for a contact (SetReady / Stance / Block /
--- SpikeCharge), the drawn ball's closest pass within Anim.Reach.PredictRadius of the shoulders over the next Anim.Reach.Lead
--- s is the predicted contact; the reaching arm(s) blend toward it by ArmReach.preWeight. A contact one-shot (startOneShot)
+-- SpikeCharge), the drawn ball's first predicted entry into the reaching arms' reach spheres (A-172: the touch fires at the
+-- hitbox edge), else its closest pass within Anim.Reach.PredictRadius of the shoulders, over the next Anim.Reach.Lead s
+-- is the predicted contact; the reaching arm(s) blend toward it by ArmReach.preWeight. A contact one-shot (startOneShot)
 -- freezes the target at the drawn ball's point on the next frame and lets go over Anim.Reach.Release; a ball that passes
 -- untouched lets go at the same rate. Runs on the clamped pose; the solve stays inside §8. Off (pose untouched) at
 -- Anim.ArmReach 0. The ball's velocity is the drawn ball's frame difference; gravity the one ball's (BallSim.feelFor()).
 -- Not modelled (cosmetic, captures judge it): the block lean's rootPre and the sprint lean add.
 local REACH = ANIM.Reach
+local BALL_RADIUS = Config.Ball.Diameter / 2 -- A-172: the reach sphere's ball term
 local function armReach(
 	st: CharState,
 	pose: Pose,
@@ -1084,10 +1086,22 @@ local function armReach(
 		if mode and ballPos and ballVel then
 			local t = torsoCF()
 			local center = (ArmReach.shoulderPos("Left", t, rig) + ArmReach.shoulderPos("Right", t, rig)) / 2
-			local tau, at = ArmReach.predict(
+			-- A-172: keyed on the first entry into the arms' reach spheres (the touch fires at the hitbox edge), else
+			-- the closest pass
+			local spheres = ArmReach.reachSpheres(
+				mode,
+				t,
+				pose,
+				rig,
+				REACH.Soft,
+				BALL_RADIUS,
+				Tune.get("Anim.Reach.Slack")
+			)
+			local tau, at = ArmReach.preContact(
 				ballPos,
 				ballVel,
 				(BallSim.feelFor(nil)),
+				spheres,
 				center,
 				REACH.PredictRadius,
 				lead,
@@ -1104,6 +1118,12 @@ local function armReach(
 	if w <= 1e-3 or mode == nil or ball == nil then
 		table.clear(st.reachSolve)
 		return pose
+	end
+	-- A-172 part 2: the body tips toward the ball first (Anim.Reach.Lean degrees x w; 0 = off), then the arms solve on it
+	local leaned =
+		ArmReach.lean(mode, st.source:rootCFrame(), pose, ball, rig, Tune.get("Anim.Reach.Lean"), w)
+	if leaned ~= pose then
+		pose, torso = leaned, nil
 	end
 	local t = torsoCF()
 	local targets = ArmReach.targets(mode, ball, t, (REACH.Offsets :: any)[mode])

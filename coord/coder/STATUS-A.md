@@ -5192,3 +5192,57 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   (above). WARNs: default hash unmeasured for this tree (the `--same` run answers it); 6 undecided flags > 4 (RunCycle / RunSmear wait
   on the human's look at this capture).
 - **Next for A:** the batched Play rows (the R-191 live run + T-162's 3 spikes + R-190's dive row once C lands it), then T-172. Q-124 when answered.
+
+### A-172 — arm pre-reach keyed on entry into the reach sphere (part 1) + `Anim.Reach.Lean` knob, default 0 (part 2); one Studio capture; `Anim.ArmReach` stays 0 (Coder A)
+- **Part 1 (`shared/ArmReach`):** new pure `reachSpheres` (one sphere per reaching arm, centred on that shoulder joint, radius
+  Soft × the straight arm with the pose's own wrist + ball radius + `Anim.Reach.Slack`), `predictEntry` (first predicted entry within
+  Lead, linear between the 8 samples; already inside and coming deeper → tau 0 at the ball, so the hands track it in; inside and on
+  the way out → nil) and `preContact` (entry, else the T-161 closest pass inside `PredictRadius`). BodyAnimator's `armReach` calls
+  `preContact`. The post-contact release, `stepWeight` and the solve are unchanged.
+- **Slack = 2.0, not A-172's "~1.5":** row 9 runs the Q-124 live table. At 1.5 the spike touch at 4.8 studs gets weight **0.926**
+  (< 0.95). At 2.0 every row gets ≥ 0.97, including Receive at 5.5 (0.972). Sphere ≈ 4.5 studs on T062. Tune `Anim.Reach.Slack` 0–4.
+- **Part 2:** `ArmReach.lean`: the Waist tips up to `Anim.Reach.Lean` × w degrees toward the ball. The direction comes from a numeric
+  gradient of the reaching shoulders' midpoint → ball distance over Waist pitch / roll, so it assumes no sign convention. It is clamped to §8
+  and halved while it would overshoot. The arms then solve on the leaned torso. **Default 0** (Tune 0–10). The ball and hitboxes never
+  move.
+- **Rows (tests/ArmReach.spec):** row 9 = the live table (10 touches, 1.6–5.5 studs, 25–60 studs/s, BodyAnimator's per-frame decision at
+  60 fps). Every 2–5-stud touch has weight ≥ 0.95 (all 1.000 at Slack 2) and never less than the old rule, which gives 0.000–0.684, the
+  Studio cause. Row 10 = entry maths (exact radial entry time / point, inside approaching / receding, no entry within Lead, two spheres,
+  `preContact` fallback = T-161 row 6's pass, the sphere radius formula, 1 vs 2 arms). Row 11 = lean: 0 / w 0 → the same table; ≤ Lean ×
+  w; the shoulders come toward the ball; yaw kept; §8; other joints shared; default 0; BodyAnimator source wiring.
+  **Mutations:** m5 (row 9 on the closest-pass rule only) → row 9 fails. m6 (lean steps up the gradient) → row 11 "come toward the ball"
+  fails. Both were seen failing, then reverted.
+- **Studio (one Play Solo, test spike, Rojo synced: Config `Slack = 2` and `ArmReach.preContact` read back from the Edit sources):**
+  Bots6 with the human **spectating** (his character wasn't driven, so no input lock), `stillpoint never`, `Anim.ArmReach` 1 through
+  `TuneDebug`. Same probe as the T-161 captures (a contact = a change of `NetAnimLastShotAt` on a Set / BackSet / Receive / Spike / Feint /
+  BlockPress, drawn ball vs hand centres on that frame; Spike = right hand, the others = the nearer hand). Hand-to-ball (studs, mean /
+  median, n):
+
+  | contact | T-161 closest-pass rule (flag 1) | A-172, Lean 0 | A-172, Lean 10 |
+  |---|---|---|---|
+  | Set | 2.89 (15) | **2.13** / 2.05 (28) | 2.47 / 2.14 (29) |
+  | Spike | 4.08 (16) | **3.73** / 2.98 (34) | **2.95** / 2.74 (32) |
+  | Receive | 3.97 (9) | **3.21** / 3.00 (18) | 3.81 / 2.72 (15) |
+  | Block | 3.83 (2) | 3.81 (3) | 2.56 (2) |
+
+  The shoulder → ball distance at the touch also differs between the runs (Set 3.22 at Lean 0 vs 3.69 at 10; Receive 4.35 vs 4.54). So
+  the Lean column mixes the knob with where the touches happened. Lean 10 clearly helps the spike (median 2.98 → 2.74, mean 3.73 →
+  2.95). For Set / Receive the means are within the noise (the medians drop a little). The pre-reach now engages: the T-161 → Lean 0
+  means drop 0.3–0.8 studs per touch. The rest of the gap is the hitbox reach (Q-124 part 2): a touch 3–5 studs from the shoulder
+  can't be met by a 1.6-stud arm.
+- **Capture:** `coord/coder/captures/a172-1-contacts-lean0-vs-lean10.jpg`: posed copies (anchored part copies, yaw-normalised) of the
+  first contact of each kind at Lean 0 (top row) and Lean 10 (bottom row), with the drawn ball (yellow) on that frame. Right → left:
+  Set, Receive, Spike, Block. Side view, 130 studs, FOV 14, HUD hidden. They are single random contacts, not matched pairs (the Lean-10
+  Block copy caught the ball below the hands). The numbers above are the comparison.
+- **Cleanup:** probe and copier disconnected, copies destroyed, camera / HUD / CoreGui restored, `Anim.ArmReach` and `Anim.Reach.Lean`
+  reset (read back 0 / 0), `stillpoint auto`, Play stopped. Nothing edited or saved in Edit. Console: no errors in the visible tail.
+- **Flags:** `Anim.ArmReach` stays **0** and `Lean` stays **0** until the human looks (HUMAN.md line). No new FLAG switch: Lean is
+  a 0–10 knob, not a 0 / 1 switch.
+- **Hash:** client pose only (the sim doesn't read `Anim.Reach`). The `--same` result is below.
+  `sim_sweep --matches 8 --seed0 8500 --length set --phases 4 --same .cache/sweeps/r187base` → **SAME CHECK: IDENTICAL** (32 sets;
+  Config hash d26055e9 vs 0041ca49, play unchanged). Default 177f502c unchanged.
+- **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (436 s, full: Config changed; 2742 tests). The first run was stopped
+  at the 10-min background limit while Studio was busy, not failed. WARN: the default hash is unmeasured for this tree (the `--same` run
+  answers it).
+- **Next for A:** the human's look (A-172 / R-191 / T-162), then the batched Play rows (the R-191 live run + T-162's 3 spikes + R-190's dive
+  row), then T-172.

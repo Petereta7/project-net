@@ -1263,6 +1263,14 @@ local Config = {
 			Soft = 0.995, -- T-161, share of the straight-arm length a hand may reach (the elbow never locks or bends back)
 			PredictRadius = 5, -- T-161, studs: the ball must pass this close to the shoulders' midpoint to count as a contact (= Spike.HitboxRadius)
 			PredictSteps = 8, -- T-161, samples of the ball's path over Lead
+			-- A-172 (Q-124): the pre-reach keys on the ball's first predicted entry into a sphere round each reaching shoulder,
+			-- radius Soft x the straight arm (~1.60 on T062) + the ball's radius + Slack, else on the closest pass above.
+			-- Live (T-161 captures) the touch fires 2-5.5 studs from the nearer shoulder. tests/ArmReach row 9 runs that table:
+			-- Slack 1.5 (A-172's first guess) leaves a spike touch at 4.8 studs at weight 0.93; 2.0 gives >= 0.97 on every row.
+			Slack = 2, -- A-172 TUNE, studs
+			-- A-172 part 2: the Waist tips up to this many degrees toward the ball, weighted like the arm (0 = off; the human's
+			-- look decides). Cosmetic: the ball and the hitbox never move.
+			Lean = 0, -- A-172 TUNE, degrees (max 10)
 			-- studs around the ball centre per contact: Side = each hand out along the torso's right, Down = below the ball,
 			-- Back = toward the body. First guesses at Ball.Diameter 1.875 on the T062 rig, whose 2-stud torso keeps the sheet
 			-- hands 2.4 (Receive) to 4.1 (Set) studs apart and §8 (shoulder roll >= -40) can't bring them to the midline;

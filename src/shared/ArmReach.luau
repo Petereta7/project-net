@@ -384,6 +384,149 @@ function ArmReach.predict(
 	return bestT, bestP
 end
 
+-- A-172 (Q-124, T-161 live): the touch fires at the hitbox edge, 2-5.5 studs from the nearer shoulder, on the ball's way in,
+-- well before its closest pass. So the pre-reach is keyed on the first predicted entry into a reach sphere around each
+-- reaching arm's shoulder: radius Soft x the straight-arm length (with the pose's own wrist) + the ball's radius +
+-- Anim.Reach.Slack.
+export type Sphere = { center: Vector3, radius: number }
+
+-- One sphere per reaching arm of `mode` (the shoulder joint's world position).
+function ArmReach.reachSpheres(
+	mode: Mode,
+	torsoCF: CFrame,
+	pose: Pose,
+	rig: ArmRig,
+	soft: number,
+	ballRadius: number,
+	slack: number
+): { Sphere }
+	local out: { Sphere } = {}
+	for _, side in ArmReach.Arms[mode] do
+		local r = ArmReach.armLength(side, rig, pose[WRIST[side]]) * soft + ballRadius + slack
+		table.insert(out, { center = ArmReach.shoulderPos(side, torsoCF, rig), radius = r })
+	end
+	return out
+end
+
+-- How deep `p` is inside the nearest-surfaced sphere (studs, >= 0 inside, < 0 outside).
+local function depth(p: Vector3, spheres: { Sphere }): number
+	local best = -math.huge
+	for _, s in spheres do
+		local d = s.radius - (p - s.center).Magnitude
+		if d > best then
+			best = d
+		end
+	end
+	return best
+end
+
+-- The first predicted entry of the ball (at `ball`, `vel`, falling at `gravity`) into any of `spheres` within `lead` s
+-- (sampled at `steps` points, linear between samples). A ball already inside and still coming deeper -> tau 0 at the
+-- ball (the hands track it in); already inside and on its way out, or no entry within `lead` -> nil.
+function ArmReach.predictEntry(
+	ball: Vector3,
+	vel: Vector3,
+	gravity: number,
+	spheres: { Sphere },
+	lead: number,
+	steps: number
+): (number?, Vector3?)
+	local function at(t: number): Vector3
+		return ball + vel * t - Vector3.yAxis * (0.5 * gravity * t * t)
+	end
+	local n = math.max(1, math.floor(steps))
+	local d0 = depth(ball, spheres)
+	if d0 >= 0 then
+		if depth(at(lead / n), spheres) > d0 then
+			return 0, ball
+		end
+		return nil, nil
+	end
+	local prevT, prevD = 0, d0
+	for i = 1, n do
+		local t = lead * i / n
+		local d = depth(at(t), spheres)
+		if d >= 0 then
+			local te = prevT + (t - prevT) * (prevD / (prevD - d))
+			return te, at(te)
+		end
+		prevT, prevD = t, d
+	end
+	return nil, nil
+end
+
+-- The pre-contact the hold's arms reach for: the first entry into `spheres` (predictEntry), else the closest pass within
+-- `radius` of `center` (predict, the T-161 rule: a ball that never enters still gets the arm turned toward it).
+function ArmReach.preContact(
+	ball: Vector3,
+	vel: Vector3,
+	gravity: number,
+	spheres: { Sphere },
+	center: Vector3,
+	radius: number,
+	lead: number,
+	steps: number
+): (number?, Vector3?)
+	local tau, at = ArmReach.predictEntry(ball, vel, gravity, spheres, lead, steps)
+	if tau and at then
+		return tau, at
+	end
+	return ArmReach.predict(ball, vel, gravity, center, radius, lead, steps)
+end
+
+-- A-172 part 2 (Anim.Reach.Lean, cosmetic, default 0): the Waist tips up to `degrees` x `w` toward the ball, in the
+-- direction that brings the reaching shoulders' midpoint closest to it (a numeric gradient over Waist pitch / roll, so
+-- no sign convention is assumed), inside §8; never past the point where the lean stops helping. Returns a new pose
+-- (the Waist only) or `pose` itself when there is nothing to do.
+function ArmReach.lean(
+	mode: Mode,
+	rootCF: CFrame,
+	pose: Pose,
+	ball: Vector3,
+	rig: ArmRig,
+	degrees: number,
+	w: number
+): Pose
+	local amount = degrees * w
+	if amount <= 1e-3 then
+		return pose
+	end
+	local waist: JointPose = pose.Waist or EMPTY
+	local p0, r0 = waist.pitch or 0, waist.roll or 0
+	local arms = ArmReach.Arms[mode]
+	local function dist(pitch: number, roll: number): number
+		local test = table.clone(pose)
+		test.Waist = { pitch = pitch, roll = roll, yaw = waist.yaw, offset = waist.offset }
+		local t = ArmReach.torsoFrame(rootCF, test, rig)
+		local c = Vector3.zero
+		for _, side in arms do
+			c += ArmReach.shoulderPos(side, t, rig)
+		end
+		return (ball - c / #arms).Magnitude
+	end
+	local h = 0.5
+	local gp = (dist(p0 + h, r0) - dist(p0 - h, r0)) / (2 * h)
+	local gr = (dist(p0, r0 + h) - dist(p0, r0 - h)) / (2 * h)
+	local g = math.sqrt(gp * gp + gr * gr)
+	if g < 1e-6 then
+		return pose
+	end
+	local pR, rR = range("Waist", "pitch"), range("Waist", "roll")
+	local d0 = dist(p0, r0)
+	-- halve the lean while it overshoots (the full tip would carry the shoulders past the ball's nearest point)
+	for _ = 1, 6 do
+		local pitch = math.clamp(p0 - gp / g * amount, math.min(pR.min, p0), math.max(pR.max, p0))
+		local roll = math.clamp(r0 - gr / g * amount, math.min(rR.min, r0), math.max(rR.max, r0))
+		if dist(pitch, roll) < d0 then
+			local out = table.clone(pose)
+			out.Waist = { pitch = pitch, roll = roll, yaw = waist.yaw, offset = waist.offset }
+			return out
+		end
+		amount /= 2
+	end
+	return pose
+end
+
 -- Pre-contact weight: 0 at `lead` s before the predicted contact, 1 at it (smoothstep).
 function ArmReach.preWeight(tau: number?, lead: number): number
 	if tau == nil or lead <= 0 then

@@ -9,6 +9,8 @@
 --        on targets behind the shoulder). Hand-run 2026-12-03, reverted.
 --   (m3) ArmReach.predict without the receding test: row 6 "receding ball -> nil" fails. Hand-run 2026-12-03, reverted.
 --   (m4) BodyAnimator's reach layer without the Tune.get("Anim.ArmReach") gate: row 8 fails (source row).
+--   (m5) A-172: touchWeight's preContact swapped for the closest-pass predict alone (the T-161 rule): row 9 fails.
+--   (m6) A-172: ArmReach.lean stepping up the gradient (+ instead of -): row 11 "the shoulders come toward the ball" fails.
 
 local fs = require("@lune/fs")
 
@@ -361,6 +363,258 @@ return function(test)
 					coldSteps / 30
 				)
 			)
+		end
+	)
+
+	-- A-172 part 1: the live T-161 table (Q-124: touches at 1.6-5.5 studs from the nearer reaching shoulder, on the ball's way
+	-- in). Each row runs BodyAnimator's per-frame decision at 60 fps (preContact on the hold pose's reach spheres, then
+	-- stepWeight) on a ball flying in at the row's speed, aimed 1 stud beside the shoulder, from 0.4 s out. At the first
+	-- frame the ball is within the row's touch distance the weight must be >= 0.95 for every touch at 2-5 studs. The old
+	-- closest-pass rule's weight on the same frame is printed (the Studio cause: ~0.03-0.8).
+	local LIVE: { { mode: ArmReach.Mode, hold: string, dist: number, speed: number } } = {
+		{ mode = "Set", hold = "SetReady", dist = 1.6, speed = 25 },
+		{ mode = "Set", hold = "SetReady", dist = 3.0, speed = 25 },
+		{ mode = "Set", hold = "SetReady", dist = 4.3, speed = 25 },
+		{ mode = "Spike", hold = "SpikeCocked", dist = 3.3, speed = 35 },
+		{ mode = "Spike", hold = "SpikeCocked", dist = 4.8, speed = 35 },
+		{ mode = "Receive", hold = "Stance", dist = 2.6, speed = 50 },
+		{ mode = "Receive", hold = "Stance", dist = 5.0, speed = 50 },
+		{ mode = "Receive", hold = "Stance", dist = 5.5, speed = 50 },
+		{ mode = "Block", hold = "Block", dist = 3.6, speed = 60 },
+		{ mode = "Set", hold = "SetReady", dist = 5.0, speed = 40 },
+	}
+	local BALL_R = Config.Ball.Diameter / 2
+
+	-- the weight on the touch frame: `useEntry` false = the T-161 closest-pass rule alone (the m5 mutation's path)
+	local function touchWeight(
+		row: { mode: ArmReach.Mode, hold: string, dist: number, speed: number },
+		useEntry: boolean
+	): number
+		local p = pose(row.hold)
+		local torso = ArmReach.torsoFrame(RigFK.rootCFrame("T062"), p, RIG)
+		local side = ArmReach.Arms[row.mode][1]
+		local shoulder = ArmReach.shoulderPos(side, torso, RIG)
+		local center = (ArmReach.shoulderPos("Left", torso, RIG) + ArmReach.shoulderPos("Right", torso, RIG))
+			/ 2
+		local spheres = ArmReach.reachSpheres(row.mode, torso, p, RIG, SOFT, BALL_R, REACH.Slack)
+		-- in from the front, a little above, aimed 1 stud beside the shoulder (out along the torso's right for that arm)
+		local aim = shoulder + torso.RightVector * (if side == "Right" then 1 else -1)
+		local from = (torso.LookVector * 1 + Vector3.yAxis * 0.4).Unit
+		local vel = -from * row.speed
+		local dt = 1 / 60
+		local w = 0
+		for f = 0, 60 do
+			local ball = aim + from * row.speed * 0.4 + vel * (f * dt)
+			local tau, at
+			if useEntry then
+				tau, at = ArmReach.preContact(
+					ball,
+					vel,
+					0,
+					spheres,
+					center,
+					REACH.PredictRadius,
+					REACH.Lead,
+					REACH.PredictSteps
+				)
+			else
+				tau, at = ArmReach.predict(
+					ball,
+					vel,
+					0,
+					center,
+					REACH.PredictRadius,
+					REACH.Lead,
+					REACH.PredictSteps
+				)
+			end
+			local want = if tau and at then ArmReach.preWeight(tau, REACH.Lead) else 0
+			w = ArmReach.stepWeight(w, want, dt, REACH.Release)
+			if (ball - shoulder).Magnitude <= row.dist then
+				return w
+			end
+		end
+		error(`{row.mode} {row.dist}: the ball never came within the touch distance`)
+	end
+
+	test(
+		"A-172 row 9: the live touch table: weight >= 0.95 at every touch 2-5 studs from the shoulder (m5: closest pass only)",
+		function()
+			for _, row in LIVE do
+				local now = touchWeight(row, true)
+				local old = touchWeight(row, false)
+				print(
+					string.format(
+						"[A-172] %-7s touch %.1f studs @ %2d studs/s: weight at the touch %.3f (closest-pass rule %.3f)",
+						row.mode,
+						row.dist,
+						row.speed,
+						now,
+						old
+					)
+				)
+				if row.dist >= 2 and row.dist <= 5 then
+					expect.truthy(now >= 0.95, `{row.mode} touch at {row.dist}: weight {now} >= 0.95`)
+				end
+				expect.truthy(now >= old - 1e-9, `{row.mode} touch at {row.dist}: never below the old rule`)
+			end
+		end
+	)
+
+	test(
+		"A-172 row 10: entry prediction (exact entry time, inside + approaching / receding, fallback)",
+		function()
+			local spheres = { { center = Vector3.new(0, 5, 0), radius = 4 } }
+			local lead = 0.1
+			-- straight in at 20 studs/s from 5 studs: enters at 1 stud = 0.05 s (depth is linear on a radial path)
+			local t, p =
+				ArmReach.predictEntry(Vector3.new(0, 5, -5), Vector3.new(0, 0, 20), 0, spheres, lead, 8)
+			expect.near(t :: number, 0.05, 1e-9, "entry time")
+			expect.vecNear(p :: Vector3, Vector3.new(0, 5, -4), 1e-6, "entry point")
+			-- inside and coming deeper: tau 0 at the ball
+			t, p = ArmReach.predictEntry(Vector3.new(0, 5, -3), Vector3.new(0, 0, 20), 0, spheres, lead, 8)
+			expect.equal(t, 0, "inside, approaching -> 0")
+			expect.vecNear(p :: Vector3, Vector3.new(0, 5, -3), 1e-9, "at the ball")
+			-- inside and on its way out: nil
+			t = ArmReach.predictEntry(Vector3.new(0, 5, 1), Vector3.new(0, 0, 20), 0, spheres, lead, 8)
+			expect.equal(t, nil, "inside, receding -> nil")
+			-- too far to enter within lead (needs 0.15 s)
+			t = ArmReach.predictEntry(Vector3.new(0, 5, -7), Vector3.new(0, 0, 20), 0, spheres, lead, 8)
+			expect.equal(t, nil, "no entry within lead")
+			-- the nearer of two spheres wins
+			local two = { spheres[1], { center = Vector3.new(0, 5, -2), radius = 1 } }
+			t = ArmReach.predictEntry(Vector3.new(0, 5, -5), Vector3.new(0, 0, 20), 0, two, lead, 8)
+			expect.near(
+				t :: number,
+				0.05,
+				1e-9,
+				"the big sphere is entered first (4 from 0, vs 1 from -2 at 0.1 s)"
+			)
+			-- preContact: no entry -> the closest-pass rule (T-161 row 6's pass 1 stud to the side, radius 5)
+			local small = { { center = Vector3.new(0, 5, 0), radius = 0.2 } }
+			t, p = ArmReach.preContact(
+				Vector3.new(1, 5, -1),
+				Vector3.new(0, 0, 20),
+				0,
+				small,
+				Vector3.new(0, 5, 0),
+				5,
+				lead,
+				8
+			)
+			expect.near(t :: number, 0.05, 1e-9, "fallback closest pass time")
+			expect.vecNear(p :: Vector3, Vector3.new(1, 5, 0), 1e-6, "fallback closest pass point")
+			-- the reach sphere = Soft x the straight arm + ball radius + Slack, per reaching arm
+			local sp = pose("SetReady")
+			local torso = ArmReach.torsoFrame(RigFK.rootCFrame("T062"), sp, RIG)
+			local set = ArmReach.reachSpheres("Set", torso, sp, RIG, SOFT, BALL_R, 2.5)
+			expect.equal(#set, 2, "both arms for a set")
+			local arm = ArmReach.armLength("Left", RIG, sp.LeftWrist)
+			expect.near(set[1].radius, arm * SOFT + BALL_R + 2.5, 1e-9, "radius formula")
+			expect.vecNear(
+				set[1].center,
+				ArmReach.shoulderPos("Left", torso, RIG),
+				1e-9,
+				"centred on the shoulder"
+			)
+			expect.equal(
+				#ArmReach.reachSpheres("Spike", torso, sp, RIG, SOFT, BALL_R, 2.5),
+				1,
+				"one arm for a spike"
+			)
+		end
+	)
+
+	test(
+		"A-172 row 11: the lean knob (default 0; tips the Waist <= Lean x w toward the ball, inside §8) (m6: sign)",
+		function()
+			expect.equal(REACH.Lean, 0, "default off: the human's look decides")
+			local root = RigFK.rootCFrame("T062")
+			for _, c in
+				{
+					{ "Set", "SetReady" },
+					{ "Receive", "Stance" },
+					{ "Spike", "SpikeCocked" },
+					{ "Block", "Block" },
+				}
+			do
+				local mode, p = c[1] :: ArmReach.Mode, pose(c[2])
+				local torso = ArmReach.torsoFrame(root, p, RIG)
+				local function mid(q: PoseMath.Pose): Vector3
+					local t = ArmReach.torsoFrame(root, q, RIG)
+					local sum = Vector3.zero
+					for _, side in ArmReach.Arms[mode] do
+						sum += ArmReach.shoulderPos(side, t, RIG)
+					end
+					return sum / #ArmReach.Arms[mode]
+				end
+				for _, dir in
+					{
+						torso.LookVector + torso.RightVector,
+						torso.LookVector - torso.RightVector,
+						-torso.RightVector,
+					}
+				do
+					local ball = mid(p) + dir.Unit * 4 + Vector3.yAxis * 0.5
+					expect.equal(
+						ArmReach.lean(mode, root, p, ball, RIG, 0, 1),
+						p,
+						`{mode}: Lean 0 -> the pose itself`
+					)
+					expect.equal(
+						ArmReach.lean(mode, root, p, ball, RIG, 10, 0),
+						p,
+						`{mode}: w 0 -> the pose itself`
+					)
+					for _, w in { 0.5, 1 } do
+						local q = ArmReach.lean(mode, root, p, ball, RIG, 10, w)
+						local w0, w1 = p.Waist or {}, q.Waist :: PoseMath.JointPose
+						local dp, dr = (w1.pitch or 0) - (w0.pitch or 0), (w1.roll or 0) - (w0.roll or 0)
+						local amount = math.sqrt(dp * dp + dr * dr)
+						expect.truthy(amount <= 10 * w + 1e-6, `{mode} w {w}: lean {amount} <= {10 * w}`)
+						expect.truthy(amount > 0.5 * w, `{mode} w {w}: it leans ({amount})`)
+						expect.truthy(
+							(mid(q) - ball).Magnitude < (mid(p) - ball).Magnitude - 0.05,
+							`{mode} w {w}: the shoulders come toward the ball`
+						)
+						expect.near(w1.yaw or 0, w0.yaw or 0, 1e-12, `{mode}: yaw kept`)
+						local lim = PoseMath.Limits.Waist
+						expect.truthy(
+							w1.pitch :: number >= math.min(lim.pitch.min, w0.pitch or 0) - 1e-9,
+							`{mode}: pitch in §8`
+						)
+						expect.truthy(
+							w1.pitch :: number <= math.max(lim.pitch.max, w0.pitch or 0) + 1e-9,
+							`{mode}: pitch in §8`
+						)
+						expect.truthy(
+							w1.roll :: number >= math.min(lim.roll.min, w0.roll or 0) - 1e-9,
+							`{mode}: roll in §8`
+						)
+						expect.truthy(
+							w1.roll :: number <= math.max(lim.roll.max, w0.roll or 0) + 1e-9,
+							`{mode}: roll in §8`
+						)
+						for name, jp in q do
+							if name ~= "Waist" then
+								expect.equal(jp, p[name], `{mode}: {name} shared`)
+							end
+						end
+					end
+				end
+			end
+			local src = fs.readFile("src/client/Controllers/BodyAnimator.luau")
+			for _, needle in
+				{
+					"ArmReach.preContact(",
+					"ArmReach.reachSpheres(",
+					'Tune.get("Anim.Reach.Slack")',
+					'Tune.get("Anim.Reach.Lean")',
+					"ArmReach.lean(",
+				}
+			do
+				expect.truthy(string.find(src, needle, 1, true) ~= nil, `BodyAnimator uses {needle}`)
+			end
 		end
 	)
 end
