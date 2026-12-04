@@ -1254,8 +1254,13 @@ local function emitAttack(hitter: Body, traj: Traj)
 			table.insert(defenders, { id = v.id, pos = v.pos })
 		end
 	end
-	local fields: { [string]: any } =
-		{ hitter = hitter.bot.UserId, team = hitter.team, contact = traj.p0, defenders = defenders }
+	local fields: { [string]: any } = {
+		hitter = hitter.bot.UserId,
+		team = hitter.team,
+		contact = traj.p0,
+		defenders = defenders,
+		facingYaw = AttackProbe.facingYaw(hitter.facing, hitter.side), -- T-173 part 2 (tools/aim_cue)
+	}
 	for k, v in r :: any do
 		fields[k] = v
 	end

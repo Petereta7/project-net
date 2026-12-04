@@ -1,11 +1,11 @@
 # T-160 item 1 (O2): the recorded default hash (tests/DefaultHash). Written by `lune run tools/default_hash --record`;
 # update it in the commit that moves the default hash. check_all compares it with the sim cache's current answer.
 hash 177f502c
-sha 8e8341f1
+sha a2dadcc6
 phases 1
-key 1c71918f70dab9644d0f0bd7e694aacaa8c47263d2af38d1ceb721551961586f
+key 608a9f512c2df06762f19d8776b97a4bed9dc0a00acdf365d19cbefd43a2dbcc
 f rokit.toml a260ff1a527f7507d35789f040f93d87c1784fb56c3444d4b2ad504ccaa113ee
-f src/shared/AttackProbe.luau a4b1e1371d2b3a73029436881fbf5f3c7b2525539a3988f47e83e16690a46103
+f src/shared/AttackProbe.luau 9364f74f43f47f121fb21bd76898a30ebe073f59865915c943f78f765caf9a95
 f src/shared/AttackValue.luau 01dd865229ee26dff8ab5c43cd7b602ef394600f0fa9ba90805f7602317983da
 f src/shared/BallSim.luau 06cb2bf79e3a2f3f066beed90c26ba12e4e51468109180e39dc0db42247d6916
 f src/shared/BlockResolve.luau f01843e2ed0d5286be55501f4677d938552a5220fcc1d73bc09f0dadeeb23745
@@ -43,5 +43,5 @@ f tests/BotParams.luau 010c18b4f8eb829837b8c80fe6d8780e16b5343949f7c5bd8d843f967
 f tests/Loader.luau 12a0112e0418e4117c6e1527c30add36d9102e1d6ceee9ad71aa704eab391fb4
 f tests/MatchMetrics.luau f24ba812281748b2c06c8456669c65153f06b5e8a9c4d892f385610922fb8a78
 f tests/MatchRecord.luau aba9dd874f8c90979d646992bb8c79e3dc9b10f745639dc8e9e33eda964db399
-f tests/MatchSim.luau cab834b45602be3c52b328dbbadac7cbe9a896bf1f25477ada43a2b44fee0279
+f tests/MatchSim.luau 2bc3d6837054fe23ff7836f1ebfaf2af15d7b941721856070d0805056bd9eae8
 f tools/match_record.luau 79650e234ee4a2df3f5fc8e2f84e5429565cc90930b617136626b8efa9ca33c8

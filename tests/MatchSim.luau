@@ -1319,6 +1319,7 @@ local function emitAttack(sim: Sim, b: Bot, traj: Trajectory, t: number, plan: T
 		gridOffset = if plan then plan.gridOffset else nil,
 		cell = cell,
 		landing = select(2, Trajectory.landing(traj, BallSim.floorContactY())),
+		facingYaw = AttackProbe.facingYaw(b.facing, b.side), -- T-173 part 2: the body's facing at contact (tools/aim_cue)
 	}
 	for k, v in r :: any do
 		fields[k] = v

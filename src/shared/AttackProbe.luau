@@ -306,4 +306,22 @@ function AttackProbe.measure(
 	return report
 end
 
+-- T-173 part 2: the signed flat yaw (degrees, -180..180) of `dir` from the hitter's net normal (BotBrain.netFacing(side));
+-- the sign is n:Cross(dir).Y's, the same for the body's facing and the spike's direction (tools/aim_cue compares the two).
+-- nil when `dir` has no finite flat part.
+function AttackProbe.netYaw(dir: Vector3, side: number): number?
+	local d = TouchMath.flatUnit(dir)
+	if d == nil or d.X ~= d.X or d.Z ~= d.Z then
+		return nil
+	end
+	local n = BotBrain.netFacing(side)
+	return math.deg(math.atan2(n:Cross(d).Y, n:Dot(d)))
+end
+
+-- T-173 part 2: the `attack` event's `facingYaw` (the hitter's body facing at the contact, netYaw rounded to 0.1 degree).
+function AttackProbe.facingYaw(facing: Vector3, side: number): number?
+	local y = AttackProbe.netYaw(facing, side)
+	return if y then math.floor(y * 10 + 0.5) / 10 else nil
+end
+
 return AttackProbe

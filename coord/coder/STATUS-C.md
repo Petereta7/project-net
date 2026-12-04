@@ -792,3 +792,29 @@
 - **Owed (lane A, Studio batch):** R-193's Studio row (Play Solo, dive, reset on the 3rd lunge frame: root horizontal speed ≤ 0.5 studs/s
   within 2 frames, `NetDiveVelocity.Enabled == false`).
 - **Next (C):** **T-173 part 2** (`tools/aim_cue` + the spike event's facing field).
+
+### T-173 part 2 — DONE (Coder C)
+- **Log field:** the `attack` event (the per-spike event MatchSim and BotService both emit) gains **`facingYaw`**: the hitter's body facing at
+  the contact, in degrees from its net normal, rounded to 0.1 (`AttackProbe.facingYaw`). Only the two named write sites changed:
+  `tests/MatchSim.luau` emitAttack (+1 line) and `BotService` emitAttack (the fields table; no planner line). Sign rule (one helper,
+  `AttackProbe.netYaw(dir, side)`): the sign of `netFacing(side):Cross(dir).Y`, so the facing and the spike are read in the same frame.
+- **Tool:** `tools/aim_cue <dir-or-log> [more...]` (logic in `tests/AimCue.luau`). One record per `attack` event: facing yaw = `facingYaw`;
+  spike yaw = netYaw of the hitter's Spike touch v0 at the same contact (|Δt| ≤ 1 ms), else landing − contact; Feints skipped. Cue lead =
+  contact − the hitter's last `aim_commit` decision since the rally start / its previous attack. Per difficulty (header; nil = Config):
+  spikes, with facing, signed (|spike| > 5°), **sign agreement**, **no sign** (|facing| < 0.05°: flag 0 reads 0 % agree / 100 % no sign),
+  **mean |facing − spike|** (wrapped), **lead median**.
+- **Rows (`tests/AimCue.spec`, 6):** netYaw (0 / ±20 / −50 / 180 / vertical ignored per side, two absolute world rows that pin the sign,
+  zero / vertical / NaN → nil, facingYaw rounding); yawDiff wrap + median; flag 1 fixture (4 of 5 signed agree = 80.0 %, mean |d| 65/6,
+  lead median 0.15, feint skipped); flag 0 fixture (agree 0, no sign 5/5, mean |d| = mean |spike|); header difficulty, pre-T-173 logs
+  without facingYaw, landing fallback, commit dropped at a rally start, a touch at another time not paired; a real MatchSim row (seed 8500,
+  12 rallies): every attack event has facingYaw and at `Bot.AimTurn` 0 agree 0 / no sign = signed. **Mutations** (by hand, both killed):
+  netYaw sign flipped → 3 rows FAIL; commits kept across `rally` → the commit-scope row FAILS.
+- **Readout at flag 0 (today's default), `match_record` 2 sets seeds 8500-8501:** 154 bot spikes, 137 signed, **agree 0.0 %, no sign
+  100.0 %, mean |d| 35.6°, lead median 0.150 s** (= AimCommit at d 1). B's phase standard at flag 1 needs full logs: the sweep must run
+  **without `--metrics-only`** (or re-record a subset of its seeds with `match_record`) for `aim_cue` to read it.
+- **Hash:** AttackProbe / MatchSim are sim inputs, so measured: `lune run tools/default_hash --record` → **177f502c** (inputs 608a9f512c2d,
+  HEAD a2dadcc6), unchanged (a log field never feeds play; the report hash is over the stats lines).
+- **Checks:** `[check_all] PASS: all 6 checks (653 s; step 4 local; cache + affected 102 of 269 specs); fingerprint 3040780e6770`; stylua ok, selene 0 / 0 / 0, compile_gate PASS (BotService headroom 35), analyze ok, rojo ok. `lune run tests/run AimCue` 6 / 6. CI: `gh` is not installed here.
+- **Owed (lane A):** none new for part 2 (T-173's Studio batch is part 1's). Studio's `attack` event carries facingYaw too, so A's capture
+  session can run `aim_cue` over the RecorderService log.
+- **Next (C):** STANDBY (lane B's T-173 part 1 is claimed).
