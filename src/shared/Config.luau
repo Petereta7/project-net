@@ -650,7 +650,7 @@ local Config = {
 		-- puts the ball through the hitter's contact point at the tempo's flight time (Set.Tempo*) with the player's own
 		-- look x charge set (TouchMath.setLaunchFor -> buildSet with setCharge); a tempo that can't reach falls back to the
 		-- next slower one or another hitter (BotTeam.tempoOrder). 0 = the legacy fixed-travel set (off until measured).
-		-- FLAG B made:T-096 decide:A-126 rule:A-126 state:MEASURED
+		-- FLAG B made:T-096 decide:A-166 rule:A-130 state:KILLED
 		SetByTempo = 0, -- T-096 part 3 TUNE
 		-- T-096 part 3 setter-call rule (SetByTempo 1): a hitter's attack planned on the called set before the touch is kept
 		-- on the real set while the real ball at its contact time is within this many studs of the planned one.

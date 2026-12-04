@@ -530,4 +530,121 @@ return function(test)
 		)
 		expect.equal(#bad, 2)
 	end)
+
+	-- T-160 item 6 (N4): the denominators. Mutation (seen, restored): `>=` for `>` in denominatorShifts' warn -> the
+	-- exactly-5 % row warns and this test fails; dropping the paired-units filter -> the unpaired seed 9 row fails.
+	test("T-160 N4: denominator totals and shifts — paired units only, warn above 5 %, base 0", function()
+		local function withAttacks(u: Unit, a: number): Unit
+			local v = table.clone(u)
+			v.m = table.clone(u.m)
+			v.m.dig = { w = 0, n = a }
+			v.m.kill = { w = 0, n = a }
+			return v
+		end
+		local this, base = handArms()
+		local t = PhaseSweep.denominatorTotals(this)
+		expect.equal(t.sideOut, 27)
+		expect.equal(t.firstBall, 0)
+		expect.equal(t.dig, 0)
+		expect.equal(t.pass, 0)
+		local same = PhaseSweep.denominatorShifts(this, base)
+		expect.equal(#same, #PhaseSweep.DENOMINATORS)
+		expect.equal(same[1].label, "rallies")
+		expect.equal(same[1].this, 27)
+		expect.equal(same[1].base, 27)
+		expect.equal(same[1].shift, 0)
+		expect.equal(same[1].warn, false)
+		expect.equal(same[2].shift, nil) -- 0 / 0: nothing to compare, no warning
+		expect.equal(same[2].warn, false)
+		-- attacks: base 2 units x 10 = 20; this 21 (+5.0 %, not above), 22 (+10 %, warns), 18 (-10 %, warns)
+		local function arms(extra: number): ({ Unit }, { Unit })
+			local a, b = {}, {}
+			for i, u in this do
+				local n = if i == 1 then 10 + extra else 10
+				table.insert(a, withAttacks(u, if i <= 2 then n else 0))
+			end
+			for i, u in base do
+				table.insert(b, withAttacks(u, if i <= 2 then 10 else 0))
+			end
+			return a, b
+		end
+		local function attacks(extra: number): PhaseSweep.DenomShift
+			local a, b = arms(extra)
+			return PhaseSweep.denominatorShifts(a, b)[3]
+		end
+		expect.equal(attacks(1).label, "attacks")
+		expect.equal(attacks(1).base, 20)
+		expect.equal(attacks(1).this, 21)
+		expect.near(attacks(1).shift :: number, 0.05, 1e-12)
+		expect.equal(attacks(1).warn, false)
+		expect.equal(attacks(2).warn, true)
+		expect.equal(attacks(-2).warn, true)
+		expect.near(attacks(-2).shift :: number, -0.1, 1e-12)
+		-- base 0, this > 0: warns with no shift
+		local a0 = table.clone(this)
+		a0[1] = withAttacks(this[1], 3)
+		local s0 = PhaseSweep.denominatorShifts(a0, base)[3]
+		expect.equal(s0.shift, nil)
+		expect.equal(s0.warn, true)
+		-- a unit in one arm only is not counted (the paired difference refuses it; the denominators skip it)
+		local extra = table.clone(this)
+		table.insert(extra, unit(9, 0, 50, 50))
+		expect.equal(PhaseSweep.denominatorShifts(extra, base)[1].this, 27)
+		expect.equal(PhaseSweep.denominatorShifts(base, extra)[1].base, 27)
+		-- the report: a single-arm line, the paired lines and the WARN only when a denominator moved
+		local NL = string.char(10)
+		local one = table.concat(PhaseSweep.report(this, 2, 60, { "a", "b" }, nil, nil), NL)
+		expect.truthy(
+			string.find(
+				one,
+				"denominators (all phases): rallies 27, first-ball receptions 0, attacks 0, passes 0",
+				1,
+				true
+			) ~= nil,
+			one
+		)
+		expect.equal(string.find(one, "N4;", 1, true), nil)
+		local ok = table.concat(PhaseSweep.report(this, 2, 60, { "a", "b" }, base, "dir/x"), NL)
+		expect.truthy(string.find(ok, "a shift above 5 % = the ratio moved", 1, true) ~= nil, ok)
+		expect.truthy(string.find(ok, "  rallies: 27 -> 27  (+0.0 %)" .. NL, 1, true) ~= nil, ok)
+		expect.truthy(string.find(ok, "  first-ball receptions: 0 -> 0  (base 0)" .. NL, 1, true) ~= nil, ok)
+		expect.equal(string.find(ok, "WARN denominators", 1, true), nil)
+		local a, b = arms(2)
+		local bad = table.concat(PhaseSweep.report(a, 2, 60, { "a", "b" }, b, "dir/x"), NL)
+		expect.truthy(string.find(bad, "  attacks: 20 -> 22  (+10.0 %)  !!", 1, true) ~= nil, bad)
+		expect.truthy(
+			string.find(bad, "WARN denominators moved: attacks +10.0 %: investigate", 1, true) ~= nil,
+			bad
+		)
+	end)
+
+	test("T-160 N3: parseArgs --confirm = the disjoint seed range as a phase standard; refusals", function()
+		local o = opts({ "--confirm" })
+		expect.equal(o.confirm, true)
+		expect.equal(o.seed0, SimSweep.CONFIRM_SEED0)
+		expect.equal(o.seed0, 10001)
+		expect.equal(o.phases, 4)
+		expect.equal(o.matches, SimSweep.EARLY_STOP_MATCHES)
+		-- disjoint from the tuning range 8500..8559 at the standard size
+		expect.truthy(o.seed0 > 8500 + 60 - 1)
+		local e = opts({ "--confirm", "--phases", "2", "--matches", "20", "--against", "base/c" })
+		expect.equal(e.seed0, 10001)
+		expect.equal(e.phases, 2)
+		expect.equal(e.matches, 20)
+		expect.equal(e.against, "base/c")
+		local es = opts({ "--confirm", "--against", "base/c", "--early-stop", "default" })
+		expect.equal(es.matches, 60)
+		expect.equal(opts({}).confirm, false)
+		expect.equal(opts({}).seed0, 1)
+		local function refused(args: { string }, needle: string)
+			local r, why = SimSweep.parseArgs(args)
+			expect.equal(r, nil, table.concat(args, " "))
+			expect.truthy(string.find(why or "", needle, 1, true) ~= nil, why)
+		end
+		refused({ "--confirm", "--seed0", "8500" }, "drop --seed0")
+		refused({ "--seed0=10001", "--confirm" }, "drop --seed0")
+		refused({ "--confirm", "--same", "b" }, "not with --same")
+		refused({ "--confirm", "--host" }, "runs locally")
+		refused({ "--confirm", "--gha" }, "runs locally")
+	end)
 end

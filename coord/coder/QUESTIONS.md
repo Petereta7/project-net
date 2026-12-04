@@ -932,3 +932,26 @@ No server physics, no touches, no score. That is about one more unit. I continue
   Roblox's run below it); (c) as (a) but scale the keys toward a milder pose by `PoseMath.sprintWeight` (lean / arm swing grow with speed).
 - **Proposed answer:** (a) for now (flag 0, nothing changes until T-168.S1); decide (a) / (b) / (c) from the Studio captures at 16 and 24.4
   in the batched session. Not blocking: A goes on with T-168.3 (smear).
+
+### Q-122 — T-160 item 5 flag audit: last decision + state of 7 switches; proposed delete tasks for 5, a decision for ServeIntent (SetByTempo: A-166 decided it meanwhile) (Coder C, 2026-12-03 PST)
+Audit of `ServeIntent`, `IntentKeep`, `ReadShadowKeep`, `ReadMatch`, `SealLine`, `RunFullSpike` (handbook 07's KILLED-not-deleted
+candidates) and `SetByTempo` (07: "undecided since Dec 1 → decide"). All are 0 in Config today (default 177f502c). Lines cited were
+checked in ANSWERS.md. Code sizes are estimates of the flag-1-only branch. No Config tag was changed in this slice: a Config edit, even a
+comment, makes the default-hash gate report the tree unmeasured until someone re-records it. The three `decide:T-160.5` tags point here; the
+delete tasks (or the decision) retag them.
+
+| Flag | Last decision | State | Flag-1-only code | Proposal |
+|---|---|---|---|---|
+| `IntentKeep` | A-107 / A-113: delete the keep-1 path in the gate commit "whichever way the gate goes"; the A-159 gate kept the board code (no deletion) | KILLED twice (read only when `IntentBoard` 1, itself KILLED-keep) | ~150 lines: `frozenRead`, `keepsBoard`, `BotBrain.intentTick`, `BotDriver.intentTick`, `IntentTickHz` | **Delete** (lane B: BotBrain / BotDriver) |
+| `ReadShadowKeep` | A-132: keep 0; "revisit only if the gate fails on the seam"; the A-159 gate failed on 2+ blockers, not the seam | KILLED (board 1 only) | ~25 lines: `readShadowKeep`, `laneOdds` `shadowKeep` param + `shadowed` field | **Delete** (lane B) |
+| `ReadMatch` | A-069: "9b stays shipped OFF" (Q-031: side-out 61.6 → 70.0) | KILLED | ~95 lines: the gate, `BotTeam.matchMinMax`, `readDefence`'s opts.match / arrive / open-lane fallback (only ReadMatch reaches it) | **Delete** (lane B) + tests/ReadMatch.spec (also ends its flaky 0.1 ms perf row) |
+| `SealLine` | A-075: "accepted as measured-off … code, rows and blockplan fields stay" (Q-035: every seal arm lost) | KILLED | ~75 lines: `lineLane`, `sealSpot`, the assign call, `readDefence`'s short-cross shift; Config `SealMargin` / `SealLate` / `SealPinZ` / `Read.ShortCrossDepth` | **Delete** (lane B); keep the `blockplan` read fields if anything else logs them |
+| `RunFullSpike` | A-077: "stays as a probe (0)"; the fix was `RunSpeedTie` + `RunRetryFull` | KILLED | 1 clause (`BotBrain.luau:600`); the `fullSpike` path stays (`RunRetryFull` uses it) | **Delete** the clause + Config / TuneList key + RunAttack / BlockGlide pins (smallest; good STANDBY item) |
+| `ServeIntent` | A-084: "parks until the defence settles, then **one 60 × set measurement**" (arms off / 7 / 1 / 4 / 8). Never run; T-102 still PARKED | Tagged KILLED, but per A-084 it is **parked, not killed** | Big: all of `BotServe.luau` (587 lines), ~50 lines BotBrain.serveTask, ~30 BotService, ~30 MatchSim, `ServeIntentParts` | **Decide:** (a) kill + delete (lanes B + C; BotService's serve memory too); or (b) one phase standard on 177f502c, arms off vs full intent only, `--early-stop default`, then delete or flip. Proposed: **(b)**, by C (no bot-file edit; ~1 h), since the defence has now settled. If (b) loses, delete. |
+| `SetByTempo` | **A-166 (Dec 4, answered while this ran): KILLED (kept)**; revisit with A-130's rule on fresh seeds after B's A-164 step 4 phase standard. Before that, A-144 had asked for the A-130 rule on 8760–8819 (never run) | KILLED (kept); **retagged in this slice** (`decide:A-166 rule:A-130 state:KILLED`) | ~100 lines in BotBrain (chooseSet `byTempo`, `keepCall` gate, capped Max fall-back); the tempo machinery stays either way (T-136 player calls) | **No proposal**: decided; delete only if the A-166 revisit says no |
+
+- **Effect on the ledger:** with the A-166 retag, undecided = 4 = the cap. ServeIntent (b) would make it 5 while its run is open, so it
+  waits until one of the 4 is decided (or is (a), a delete).
+- **Proposed tag values for the delete commits:** `decide:A-<your answer id> state:KILLED`, then the switch is gone.
+- **Proposed answer:** queue the five deletes as lane B STANDBY / small tasks. Each is hash IDENTICAL by construction (flag 0 branch kept);
+  prove it with `--same` vs the 177f502c 8 × 4 smoke run. Put RunFullSpike first. For ServeIntent, (b) on lane C.

@@ -8,7 +8,7 @@
 --        [--out <dir>] [--resume] [--host[=<vm>]] [--no-stop]
 --        [--shard k/N] [--merge-only] [--gha[=<label>] [--shards 20] [--lane a|b|c]]
 --        [--phases N [--against <dir> [--early-stop <metric>:<margin>[,...]|default] | --same <dir>] [--no-cache]]
---        [--look-size 10] [--crn 0|1] [--metrics-only]
+--        [--look-size 10] [--crn 0|1] [--metrics-only] [--confirm]
 --   --workers   local default min(10, cores - 1), never more than cores - 1; on the VM every vCPU.
 --   --arg       a match_record key=value option (phase=, aimcommit=, stillpoint=, teamparams=<file>), repeatable.
 --   --out       default .cache/sweeps/<sha>/s<seed0>-n<matches>-f<fps>-w<workers>; must be empty unless --resume.
@@ -71,6 +71,11 @@
 --               usual phase summary over the prefix; each p<k>/report.txt covers the prefix too. A run that stops
 --               early is not registered in the baseline cache; on a cache hit the looks are evaluated on the cached
 --               logs (nothing runs). Quote the declared margins in STATUS.
+--   --confirm   T-160 item 6 (N3, handbook 05): the confirmation seed range nobody tunes on: --seed0 10001
+--               (SimSweep.CONFIRM_SEED0; --seed0 refused), and by default --phases 4 --matches 60. Run both arms with it
+--               before a default flip (the --against folder must hold seeds 10001..). Not with --same.
+--   denominators  T-160 item 6 (N4): every phase report prints the ratio denominators (rallies, first-ball receptions,
+--               attacks, passes); with --against, both arms' totals and their shift, and a WARN line when one moves > 5 %.
 --   --same with more than --look-size seeds runs in looks too: the first look with a differing set stops the run
 --               (later looks never start); an identical claim still runs every seed. --look-size: sets per look.
 -- Writes <out>/w<k>/match-<seed>-<fps>.jsonl, <out>/w<k>.log (worker output) and <out>/report.txt.

@@ -2188,3 +2188,38 @@
 - **Studio:** none needed. **CI:** `gh` isn't installed in this clone, so I can't watch CI from here; Architect please check.
 - **Next (C):** T-160 slice 3 (item 5 flag audit + Q with delete proposals; item 6 N3 / N4: phase-standard denominators + 5 % shift
   warning, `--confirm` preset), then T-165 part 1.
+
+### T-160 slice 3 (items 5 + 6) — DONE: flag audit (Q-122) + N3 / N4 sim report extras (Coder C)
+- **Baseline:** claim 33bab31d (code base 72ab1fc3), rebased onto 5a08369b (B's R-188 tag fix da60c72, A's T-168.2); default hash
+  177f502c; predicted: no gameplay change (tests / tools / coord + one Config comment line). Q id: A took Q-121 in efa6b55, so mine is **Q-122**.
+- **Item 6, N4 denominators** (`tests/PhaseSweep.luau`): `PhaseSweep.DENOMINATORS` (rallies = side-out's n, first-ball receptions,
+  attacks = dig / kill's n, passes), `denominatorTotals`, `denominatorShifts(this, base)` over the (seed, phase) units both arms have
+  (the units the paired difference uses), `DENOM_SHIFT_WARN` 0.05 (handbook 05 N4's "~5 %"). Every phase report now prints
+  `denominators (all phases): rallies R, first-ball receptions F, attacks A, passes P`; with `--against`, a block after the paired lines:
+  `  attacks: 20 -> 22  (+10.0 %)  !!` per denominator and `WARN denominators moved: attacks +10.0 %: investigate before accepting a ratio
+  difference (N4)` when any moves > 5 % (base 0 and this > 0 warns too; 0 / 0 doesn't). Report lines only: no hash, no cache key change.
+- **Item 6, N3 `--confirm`** (`tests/SimSweep.luau` parseArgs, `tools/sim_sweep.luau` usage): `--confirm` = `--seed0 10001`
+  (`SimSweep.CONFIRM_SEED0`), and `--phases 4 --matches 60` unless given (a phase standard). Refused with `--seed0` (any order) and with
+  `--same`; local only (it sets `--phases`). Run both arms with it before a flip.
+- **Rows** (tests/PhaseSweep.spec, 2 new): N4 totals / shifts (paired only, exactly +5 % doesn't warn, +10 / −10 % warn, base 0, an
+  unpaired unit skipped both ways) + the report lines; N3 parseArgs (defaults, explicit values, with `--against` / `--early-stop`, 5
+  refusals). **Mutations (seen, restored):** `>=` for `>` in the warn → the N4 row fails; the paired-units filter dropped → the N4 row
+  fails; `o.seed0 = CONFIRM_SEED0` removed → the N3 row fails. PhaseSweep.spec 16 / 16, SimSweep.spec 29 / 29.
+- **Item 5, flag audit → Q-122** (coord/coder/QUESTIONS.md): last decision + state + flag-1 code size for the 7 flags, with file:line
+  cites checked in ANSWERS. Proposed deletes (lane B files): `RunFullSpike` (1 clause, first), `IntentKeep` (~150 lines; A-113 said delete
+  either way), `ReadShadowKeep`, `ReadMatch`, `SealLine`. One is **not** dead, and one was decided meanwhile: `ServeIntent` is tagged KILLED, but A-084 parked it for one
+  60 × set run that never ran → proposed: one phase standard on 177f502c by C, then flip or delete (after the ledger is under the
+  cap). `SetByTempo`: A-166 (Dec 4, answered while this ran) decided it KILLED (kept) with a revisit after A-164 step 4 → no proposal.
+- **A-166 retag** (Config comment line only): `Bot.SetByTempo` `-- FLAG B made:T-096 decide:A-166 rule:A-130 state:KILLED`. The other
+  `decide:T-160.5` tags (ServeIntent, ReadShadowKeep, RunFullSpike) point at Q-122 until it is answered.
+- **Hash:** Config comment line only, but the sim closure moved (B's BlockWipeAware BotBrain + this comment), so I re-measured:
+  `lune run tools/default_hash --record` on the merged tree = **177f502c unchanged** (Windows; 60 x set; key 2780a347fa06), record
+  committed (`tools/default_hash.txt`, sha 5a08369b = the parent). Its report already prints the new line: `denominators (all phases):
+  rallies 2849, first-ball receptions 2849, attacks 6274, passes 2849`.
+- **Re-pinned:** tests/FlagLedger.spec "the real Config" row: `Bot.SetByTempo` state MEASURED → KILLED (cause: A-166). It failed on the
+  first check_all after the retag, as it should.
+- **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (298 s; cache + affected full: check_all-reached files changed; 212 passed + 2503 cached = the plain count 2715). Gate lines: `default hash: 177f502c -> 177f502c (sim inputs unchanged since 5a08369b)`, `flags: 34 tagged (BUILT 4, MEASURED 2, FLIPPED 15, KILLED 11, RELEASE 2)`. Earlier runs this iteration: one stylua fail (formatted), one FlagLedger re-pin (above).
+- **Ledger note:** check_all now WARNs `6 undecided > 4`: A-166 brought it to 4, then `Anim.RunCycle` (A, T-168.2) and
+  `Bot.BlockWipeAware` (B, A-164.3) landed as BUILT. Architect: the A2 cap is over again; not a C change.
+- **Studio:** none needed. **CI:** `gh` isn't installed in this clone; Architect please check the sha.
+- **Next (C):** T-165 part 1 (or ServeIntent (b) if Q-122 is answered that way). T-160 is complete with this slice.

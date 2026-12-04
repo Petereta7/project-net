@@ -50,6 +50,7 @@ export type Options = {
 	-- T-123 part 3 (the stopping rule, tests/SeqTest):
 	earlyStop: string?, -- --early-stop <metric>:<margin>[,...] | default: the declared metrics (checked by SeqTest.parseSpec)
 	lookSize: number, -- --look-size N: sets per look of --early-stop / --same (default SeqTest.LOOK_SIZE = 10)
+	confirm: boolean, -- T-160 item 6 (N3): --confirm: the disjoint confirmation seed range (seed0 CONFIRM_SEED0) as a phase standard
 	skipReport: boolean?, -- internal (sim_sweep's looks): run the matches, write no report (a merge-only pass does it)
 }
 
@@ -83,6 +84,11 @@ SimSweep.SMOKE_MATCHES = 8
 SimSweep.SMOKE_PHASES = 4
 -- T-123 part 3: an --early-stop comparison runs at most the 60 x set standard (6 looks of 10) unless --matches says otherwise.
 SimSweep.EARLY_STOP_MATCHES = 60
+-- T-160 item 6 (N3, handbook 05): tuning runs on seeds 8500..8559; a flip is confirmed on a disjoint range nobody tunes on.
+-- `--confirm` = `--seed0 10001`, and a phase standard by default (--phases 4, --matches 60 unless given). Run both arms
+-- with it (the --against folder must hold the same seeds).
+SimSweep.CONFIRM_SEED0 = 10001
+SimSweep.CONFIRM_PHASES = 4
 
 SimSweep.MAX_SHARDS = 20 -- GitHub runs up to 20 jobs of one workflow at once on a free account
 SimSweep.DEFAULT_SHARDS = 20
@@ -113,9 +119,11 @@ function SimSweep.parseArgs(args: { string }): (Options?, string?)
 		noCache = false,
 		metricsOnly = false,
 		lookSize = SeqTest.LOOK_SIZE,
+		confirm = false,
 	}
 	local crnFlag: boolean? = nil
 	local matchesGiven = false
+	local seedGiven = false
 	local i = 1
 	while i <= #args do
 		local a = args[i]
@@ -147,6 +155,7 @@ function SimSweep.parseArgs(args: { string }): (Options?, string?)
 				return nil, "--seed0 must be a whole number"
 			end
 			o.seed0 = n
+			seedGiven = true
 		elseif flag == "--length" then
 			if value ~= "set" and value ~= "match" and positiveInt(value) == nil then
 				return nil, "--length must be 'set', 'match' or a rally count"
@@ -190,6 +199,8 @@ function SimSweep.parseArgs(args: { string }): (Options?, string?)
 			o.host = if value ~= nil and value ~= "" then value else ""
 		elseif flag == "--resume" then
 			o.resume = true
+		elseif flag == "--confirm" then
+			o.confirm = true
 		elseif flag == "--no-cache" then
 			o.noCache = true
 		elseif flag == "--metrics-only" then
@@ -282,6 +293,22 @@ function SimSweep.parseArgs(args: { string }): (Options?, string?)
 	end
 	if o.host ~= nil and (o.shard ~= nil or o.mergeOnly) then
 		return nil, "--shard / --merge-only are local (GitHub job) modes: not with --host"
+	end
+	if o.confirm then
+		if seedGiven then
+			return nil,
+				`--confirm runs the confirmation seed range itself (--seed0 {SimSweep.CONFIRM_SEED0}): drop --seed0`
+		end
+		if o.same ~= nil then
+			return nil, "--confirm is a confirmation of an effect: not with --same (a smoke check)"
+		end
+		o.seed0 = SimSweep.CONFIRM_SEED0
+		if o.phases == nil then
+			o.phases = SimSweep.CONFIRM_PHASES
+		end
+		if not matchesGiven then
+			o.matches = SimSweep.EARLY_STOP_MATCHES
+		end
 	end
 	if o.same ~= nil then
 		if o.against ~= nil then

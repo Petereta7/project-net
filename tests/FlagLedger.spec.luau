@@ -214,11 +214,12 @@ return function(test)
 			expect.equal(table.concat(l.untagged, " | "), "")
 			expect.equal(table.concat(FlagLedger.inconsistencies(l), " | "), "")
 			local p = paths(l)
-			-- the handbook 07 ledger (Dec 3) rows, as tagged
+			-- the handbook 07 ledger rows, as tagged
 			expect.equal(p["Bot.ThreatRead"] and p["Bot.ThreatRead"].state, "FLIPPED")
 			expect.equal(p["Bot.ChargedPeak"] and p["Bot.ChargedPeak"].state, "FLIPPED")
 			expect.equal(p["Bot.IntentBoard"] and p["Bot.IntentBoard"].state, "KILLED")
-			expect.equal(p["Bot.SetByTempo"] and p["Bot.SetByTempo"].state, "MEASURED")
+			-- A-166 (Dec 4): SetByTempo decided KILLED (kept), was MEASURED
+			expect.equal(p["Bot.SetByTempo"] and p["Bot.SetByTempo"].state, "KILLED")
 			expect.truthy(#l.flags >= 30, `{#l.flags} tagged`)
 		end
 	)

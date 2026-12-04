@@ -440,6 +440,78 @@ function PhaseSweep.armCorrelation(this: { Unit }, base: { Unit }, key: string):
 	return { r = r, sdDiff = math.sqrt(sdd / (m - 1)), seeds = m }
 end
 
+-- T-160 item 6 (N4, handbook 05): every ratio's denominator, so a moved ratio can be told from a moved denominator.
+-- `key` = the metric whose `n` it is (dig and kill share attacks).
+export type Denominator = { label: string, key: string }
+PhaseSweep.DENOMINATORS = table.freeze({
+	table.freeze({ label = "rallies", key = "sideOut" }),
+	table.freeze({ label = "first-ball receptions", key = "firstBall" }),
+	table.freeze({ label = "attacks", key = "dig" }),
+	table.freeze({ label = "passes", key = "pass" }),
+} :: { Denominator })
+-- N4: a denominator that moves by more than this share (|this - base| / base) between two arms means the ratio moved
+-- for another reason (more attacks, shorter rallies): investigate before accepting the ratio's difference.
+PhaseSweep.DENOM_SHIFT_WARN = 0.05
+
+-- Each denominator summed over every unit (all phases).
+function PhaseSweep.denominatorTotals(units: { Unit }): { [string]: number }
+	local t: { [string]: number } = {}
+	for _, d in PhaseSweep.DENOMINATORS do
+		local sum = 0
+		for _, u in units do
+			sum += u.m[d.key].n
+		end
+		t[d.key] = sum
+	end
+	return t
+end
+
+export type DenomShift = {
+	label: string,
+	this: number,
+	base: number,
+	shift: number?, -- (this - base) / base; nil when base is 0
+	warn: boolean, -- |shift| > DENOM_SHIFT_WARN, or base 0 and this > 0
+}
+
+-- The arms' denominators over the (seed, phase) units both arms have (the units the paired difference uses), and their
+-- relative shift, in DENOMINATORS order.
+function PhaseSweep.denominatorShifts(this: { Unit }, base: { Unit }): { DenomShift }
+	local inBase: { [string]: boolean } = {}
+	local inThis: { [string]: boolean } = {}
+	for _, u in base do
+		inBase[`{u.seed}/{u.phase}`] = true
+	end
+	for _, u in this do
+		inThis[`{u.seed}/{u.phase}`] = true
+	end
+	local a: { Unit }, b: { Unit } = {}, {}
+	for _, u in this do
+		if inBase[`{u.seed}/{u.phase}`] then
+			table.insert(a, u)
+		end
+	end
+	for _, u in base do
+		if inThis[`{u.seed}/{u.phase}`] then
+			table.insert(b, u)
+		end
+	end
+	local ta, tb = PhaseSweep.denominatorTotals(a), PhaseSweep.denominatorTotals(b)
+	local out: { DenomShift } = {}
+	for _, d in PhaseSweep.DENOMINATORS do
+		local x, y = ta[d.key], tb[d.key]
+		local shift = if y > 0 then (x - y) / y else nil
+		table.insert(out, {
+			label = d.label,
+			this = x,
+			base = y,
+			shift = shift,
+			warn = if shift then math.abs(shift) > PhaseSweep.DENOM_SHIFT_WARN else x > 0,
+		})
+	end
+	return out
+end
+
 local function fmt(v: number?, scale: number): string
 	if v == nil then
 		return "-"
@@ -485,6 +557,12 @@ function PhaseSweep.report(
 		table.insert(cells, fmt(row.spread, metric.scale))
 		table.insert(lines, table.concat(cells, " | "))
 	end
+	local totals = PhaseSweep.denominatorTotals(units)
+	local parts: { string } = {}
+	for _, d in PhaseSweep.DENOMINATORS do
+		table.insert(parts, `{d.label} {totals[d.key]}`)
+	end
+	table.insert(lines, "denominators (all phases): " .. table.concat(parts, ", "))
 	local mismatch = if base then PhaseSweep.crnMismatch(units, base) else nil
 	if base and mismatch then
 		table.insert(lines, "")
@@ -520,6 +598,38 @@ function PhaseSweep.report(
 			end
 		end
 		table.insert(lines, "  (* = the CI excludes 0)")
+		-- T-160 item 6 (N4): the denominators of both arms and their shift.
+		local shifts = PhaseSweep.denominatorShifts(units, base)
+		local moved: { string } = {}
+		table.insert(
+			lines,
+			`denominators (N4; both arms over the paired units, all phases; a shift above {math.floor(
+				100 * PhaseSweep.DENOM_SHIFT_WARN + 0.5
+			)} % = the ratio moved for another reason):`
+		)
+		for _, s in shifts do
+			local pct = if s.shift then string.format("%+.1f %%", 100 * s.shift) else "base 0"
+			table.insert(
+				lines,
+				string.format(
+					"  %s: %d -> %d  (%s)%s",
+					s.label,
+					s.base,
+					s.this,
+					pct,
+					if s.warn then "  !!" else ""
+				)
+			)
+			if s.warn then
+				table.insert(moved, `{s.label} {pct}`)
+			end
+		end
+		if #moved > 0 then
+			table.insert(
+				lines,
+				`WARN denominators moved: {table.concat(moved, ", ")}: investigate before accepting a ratio difference (N4)`
+			)
+		end
 		table.insert(
 			lines,
 			`per-seed arm correlation (CRN {if units[1] and units[1].crn then "on" else "off"}; r of the two arms' per-seed ratios, SD of the per-seed difference):`
