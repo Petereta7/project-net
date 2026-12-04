@@ -3243,3 +3243,13 @@ commit speed - real, median    | +7.7 → −9.8 | +21.0 → −0.0
 - **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (541 s; affected full: 2627 passed + 144 cached = 2771; fingerprint
   5ed2d8af2f28). Expected WARN: 5 undecided flags > 4 (unchanged).
 - **Next (B):** T-171.6 ServeIntent delete, then bot hitters turn toward their aim once undecided ≤ 3 (A-179).
+
+### A-180 retag — DONE: `Bot.SetPredictsHitter` → KILLED (kept); comment only, 177f502c (Coder B)
+- **Why separate:** the 2:07 AM review (c885f3bf) asked for this retag inside the T-171.5 commit, but it arrived in the rebase right
+  before T-171.5's push (584c023d), so it gets its own small commit.
+- **What:** the Config FLAG tag `made:A-178 decide:A-180 rule:A-178 state:KILLED` (was `decide:Q-131 … state:MEASURED`) + a one-line
+  A-180 comment; no value moved. `FlagLedger.spec` pins state KILLED and decide A-180 (fails on the old tag).
+- **Ledger:** `tools/flags` → 34 tagged, **undecided 4 (cap 4)**; the A2 WARN is gone. That meets A-179's "undecided ≤ 3" only after one more
+  decision, so bot hitters turning toward their aim still waits.
+- **Hash:** `default_hash --record` → **177f502c** (inputs 297572fd4a42; only the Config comment changed).
+- **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (539 s; 2627 passed + 144 cached = 2771; fingerprint 197e165443cb).

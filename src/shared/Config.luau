@@ -783,8 +783,8 @@ local Config = {
 		-- point and the set's arrival (T-083).
 		-- A-178 phase standard (flag 1 vs 177f502c, early stop at 50 x set x 4): side-out -0.1 [-0.8, 0.6], kill +0.1
 		-- [-0.5, 0.7], dig +0.1 [-0.5, 0.6]: all SAME within margin. Neutral: the swap's blockers are the planned hitter's.
-		-- MEASURED: decision asked in Q-131.
-		-- FLAG B made:A-178 decide:Q-131 rule:A-178 state:MEASURED
+		-- A-180 (Q-131): neutral -> KILLED (kept); stays 0.
+		-- FLAG B made:A-178 decide:A-180 rule:A-178 state:KILLED
 		SetPredictsHitter = 0, -- A-178 TUNE (0 / 1)
 		-- A-165 (Q-120): the block read's spike direction from visible state (BotBrain.directionCells): a hitter facing off
 		-- its net normal by more than DirectionFacingDeg (a human with shift lock faces its aim) is read along its facing;

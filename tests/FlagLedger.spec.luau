@@ -229,6 +229,9 @@ return function(test)
 				expect.equal(p[k] and p[k].state, "KILLED", k)
 				expect.equal(p[k] and p[k].decide, "A-171", k)
 			end
+			-- A-180 (Q-131): SetPredictsHitter decided KILLED (kept), was MEASURED
+			expect.equal(p["Bot.SetPredictsHitter"] and p["Bot.SetPredictsHitter"].state, "KILLED")
+			expect.equal(p["Bot.SetPredictsHitter"] and p["Bot.SetPredictsHitter"].decide, "A-180")
 			expect.truthy(#l.flags >= 30, `{#l.flags} tagged`)
 		end
 	)
