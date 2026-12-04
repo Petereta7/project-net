@@ -3,8 +3,8 @@
 -- tools/match_record seamaudit=1, tools/line_defence's cause table).
 --   * recording only: a board 1 and a board 0 match with seamAudit on are line for line the seamAudit-off match once the
 --     read events' `cells` / `members` (and the header's seamAudit) are taken out;
---   * the cells are the read (boards 0, 1, and 1 with Bot.ReadShadowKeep 1): a shadowed cell has mass 0, except with
---     ReadShadowKeep 1 where it keeps (1 - Bot.BlockStopShare) of its weight (A-124 b: some shadowed cell carries mass), the masses sum to 1, the read's top cell is the heaviest cell,
+--   * the cells are the read (boards 0 and 1): a shadowed cell has mass 0 (the read drops what the block covers; A-124 (b)'s
+--     Bot.ReadShadowKeep was deleted in T-171.3), the masses sum to 1, the read's top cell is the heaviest cell,
 --     every claim names a cell, the masks only name members;
 --   * the cells re-derive the read's own coverage (BotBrain.defenceCoverage: a member's spot within BotTeam.reach() of a
 --     cell's receive point and its reach gate bit set, or a human) to 1e-3 on every audited read; a cell whose rounded
@@ -30,8 +30,7 @@ local function record(board: number, audit: boolean): { string }
 		teamSize = 6,
 		seed = 8503,
 		tune = {
-			["Bot.IntentBoard"] = math.min(board, 1),
-			["Bot.ReadShadowKeep"] = if board == 2 then 1 else 0,
+			["Bot.IntentBoard"] = board,
 		},
 		seamAudit = audit,
 	}, RALLIES, "spec")
@@ -181,8 +180,7 @@ return function(test)
 		end
 	)
 
-	-- board 2 = board 1 with Bot.ReadShadowKeep 1 (A-124 b)
-	for _, board in { 1, 0, 2 } do
+	for _, board in { 1, 0 } do
 		test(`board {board}: recording only (seamAudit on = off once the audit fields are out)`, function()
 			local r = runs(board)
 			expect.equal(#r.on, #r.off, "same number of lines")
@@ -198,7 +196,6 @@ return function(test)
 		end)
 
 		test(`board {board}: the cells are the read (shadow mass, sum 1, top cell, claims, masks)`, function()
-			local shadowMass = 0
 			for _, e in audited(runs(board).on) do
 				local sum, top, nShadow = 0, nil :: any, 0
 				for _, c in e.cells do
@@ -206,10 +203,7 @@ return function(test)
 					expect.truthy(c[3] >= 0, "mass >= 0")
 					if c[4] == 1 then
 						nShadow += 1
-						shadowMass += c[3]
-						if board ~= 2 then
-							expect.equal(c[3], 0, "a shadowed cell has no mass (ReadShadowKeep 0)")
-						end
+						expect.equal(c[3], 0, "a shadowed cell has no mass")
 					end
 					sum += c[3]
 					if top == nil or c[3] > top[3] then
@@ -228,9 +222,6 @@ return function(test)
 				for _, m in e.members do
 					expect.truthy(m[6] >= 0 and m[6] <= #e.cells, "claim index")
 				end
-			end
-			if board == 2 then
-				expect.truthy(shadowMass > 0, "ReadShadowKeep 1 keeps mass on shadowed cells (A-124 b)")
 			end
 		end)
 

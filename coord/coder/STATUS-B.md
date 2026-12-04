@@ -3132,3 +3132,28 @@ commit speed - real, median    | +7.7 → −9.8 | +21.0 → −0.0
   also rewrote `tools/default_hash.txt`): `default_hash --record` → **177f502c** (inputs 582728cdfbe1); `check_all` → **PASS: all 6
   checks** (137 s; 217 passed + 2563 cached = 2780; fingerprint 3b0088501938); `tools/swap_cause` is selene-clean.
 - **Next (B):** Q-130 item 2 (the set plan predicts the attacker) if the Architect takes it; else the T-171.3–.6 standby deletes.
+
+### T-171.3 — DONE: `Bot.ReadShadowKeep` deleted (A-124 (b) read keep); refactor, `--same` IDENTICAL, 177f502c (Coder B)
+- **Pick:** the CURRENT ORDER puts A-165 option 2 (bot hitters turn toward their aim) before the standby deletes, but it moves the hash, so
+  it needs its own flag and phase standard. The ledger is at the cap (undecided 4: C's `Bot.AttackCal`, A's `ArmReach` / `RunCycle` /
+  `RunSmear`), and handbook 07 says a fifth needs one decided first. Q-130 (set plan predicts the attacker) is also unanswered. So this is the standby
+  delete. A-165 option 2 starts once a slot frees up, or once the Architect says it may go over the cap.
+- **Baseline:** base 2e3da808, default hash 177f502c, predicted: no change (the flag-1 path was only reachable with `Bot.ReadShadowKeep` 1
+  on top of `Bot.IntentBoard` 1, both KILLED).
+- **What went (A-168, Q-122 row "ReadShadowKeep"; A1 structure-only):** `BotBrain.readShadowKeep` (nil at flag 0) and its two call sites'
+  6th argument; `BotTeam.laneOdds`' `shadowKeep` parameter, the keep / re-weight / renormalise branch and `LaneOdd.shadowed` (only set
+  with a keep); Config `ReadShadowKeep` + its FLAG tag; TuneList `Bot.ReadShadowKeep`. `laneOdds` is again T-090's read: blocked cells
+  dropped, softmax over the rest. `auditReadCells`' shadow bit uses `pathBlocked` on its own and stays.
+- **Rows:** `tests/ShadowKeep.spec` deleted. All 3 of its rows tested the keep path (keep k re-weighting, A-102's seal scene at keep > 0,
+  the flag wiring). `tests/SeamAudit.spec`: the board-2 arm (board 1 + ReadShadowKeep 1) is gone; boards 0 / 1 now assert
+  "a shadowed cell has no mass" unconditionally. The drop rule stays covered by TeamDefence's laneOdds row ("block dropped") and
+  SeamAudit's boards 0 / 1 on the real take-off read. **Mutation (seen, restored):** laneOdds keeps blocked cells (`if true`) → SeamAudit
+  board 0 + board 1 "cells are the read" FAIL, TeamDefence laneOdds row FAILs.
+- **Hash:** `sim_sweep --matches 8 --seed0 8500 --length set --phases 4 --same .cache/sweeps/a164s3base` → **SAME CHECK: IDENTICAL**
+  (32 sets; Config hash d3087c7d vs 1ee3f4d7: Config changed, play didn't). `default_hash --record` → **177f502c** (inputs 47902e7b8bd5).
+- **Ledger:** `tools/flags` → 35 tagged, undecided 4 (cap 4). Handbook 07 still lists ReadShadowKeep in two rows (Architect's file).
+- **Studio:** none (no live behaviour change).
+- **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (413 s; cache + affected full: 2630 passed + 144 cached of 2774;
+  fingerprint 9440645fcf5e).
+- **Next (B):** A-165 option 2 once the ledger has a free slot or the Architect says it may go over the cap; Q-130 item 2 if it's
+  picked; otherwise T-171.4 ReadMatch.

@@ -490,7 +490,6 @@ add("Bots", "Bot.CallDelay", 0.01, 0, 0.3, "Bot call delay: teammate plan change
 add("Bots", "Bot.IntentSwitchGain", 0.01, 0, 0.3, "Bot intent switch: least extra odds mass") -- T-097 part 1
 add("Bots", "Bot.IntentBoard", 1, 0, 1, "Bot defence from the intent board (1 = on)") -- T-097 part 2
 add("Bots", "Bot.BlockStopShare", 0.01, 0, 1, "Bot intent board: block claim's share of a lane") -- A-103 (b)
-add("Bots", "Bot.ReadShadowKeep", 1, 0, 1, "Bot intent board: defence read keeps the block shadow (1 = on)") -- A-124 (b)
 add("Bots", "Bot.BlockStopShare2", 0.01, 0, 1, "Bot intent board: two blocks' share of a lane") -- A-114
 add("Bots", "Bot.BoardCover", 1, 0, 1, "Bot intent board: block-cover claim (1 = on)") -- A-159
 add("Bots", "Bot.CoverClaimMass", 0.01, 0, 1, "Bot intent board: block-cover claim value") -- A-159

@@ -1072,7 +1072,6 @@ export type LaneOdd = {
 	score: number,
 	traj: Trajectory.Trajectory,
 	flight: number,
-	shadowed: boolean?, -- A-124 (b): true = the block covers its path (kept only with a shadowKeep > 0)
 }
 
 -- T-090 spec 2: the open-lane read. Every target cell of a spike from the predicted contact at the visible speed is
@@ -1080,53 +1079,30 @@ export type LaneOdd = {
 -- pathMargin(traj, flight, defenders) (the hitter's own model; no defenders = 0 each) + `noise(cell)` if given. Then a
 -- softmax at `temperature` (nil = Tune "Bot.ReadTemperature"). Sorted by p (best first). The cells are the Bot.ReadCell
 -- grid (a lane read, not an aim: coarser than the attack's Bot.TargetCell grid, 4x fewer path solves).
--- A-124 (b) (board 1 only; nil / <= 0 = the read above, unchanged): with `shadowKeep` in (0, 1] a cell the block covers
--- stays in the read (`shadowed` = true) at `shadowKeep` of the mass it would have without the block, and the read is
--- renormalised to 1 (where the ball lands given it gets past our block). The softmax then runs over every cell; the
--- block's share (1 - shadowKeep = Bot.BlockStopShare) is the block's, not a digger's. shadowKeep 1 = no block.
 function BotTeam.laneOdds(
 	visible: VisibleAttack,
 	blockers: { BlockView },
 	defenders: { Defender }?,
 	temperature: number?,
-	noise: ((Vector3) -> number)?,
-	shadowKeep: number?
+	noise: ((Vector3) -> number)?
 ): { LaneOdd }
-	local keep = if shadowKeep and shadowKeep > 0 then math.min(shadowKeep, 1) else nil
 	local list: { LaneOdd } = {}
 	local scores: { number } = {}
 	for _, cell in BotTeam.targetCells(visible.side, Config.Bot.ReadCell) do
 		local traj, _, flight =
 			TouchMath.buildSpikeTo(visible.contact, cell, visible.speedPower, visible.side, visible.contactAt)
 		if traj and flight then
-			local shadowed = BotTeam.pathBlocked(traj, blockers)
-			if keep or not shadowed then
+			if not BotTeam.pathBlocked(traj, blockers) then
 				local s = if defenders then BotTeam.pathMargin(traj, flight, defenders) else 0
 				if noise then
 					s += noise(cell)
 				end
-				local o: LaneOdd = { cell = cell, p = 0, score = s, traj = traj, flight = flight }
-				if keep then
-					o.shadowed = shadowed
-				end
-				table.insert(list, o)
+				table.insert(list, { cell = cell, p = 0, score = s, traj = traj, flight = flight })
 				table.insert(scores, s)
 			end
 		end
 	end
 	local ps = BotTeam.softmax(scores, temperature or Tune.get("Bot.ReadTemperature"))
-	if keep then
-		local sum = 0
-		for i, o in list do
-			if o.shadowed then
-				ps[i] *= keep
-			end
-			sum += ps[i]
-		end
-		for i = 1, #ps do
-			ps[i] = if sum > 0 then ps[i] / sum else 0
-		end
-	end
 	for i, o in list do
 		o.p = ps[i]
 	end
