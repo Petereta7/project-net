@@ -591,15 +591,12 @@ local function attackCtx(running: boolean): AttackCtx
 	}
 end
 
--- T-104 part 2 (A-072.3 / .4): with Bot.RunFullSpike a running attack meets the ball only once its spike has the full
--- charge (Spike.ChargeTime after take-off); without it the running apex's rising branch met the set ~0.23 s up, at
--- ~0.58 charge (median spike 106 vs 140 standing). planAttack's shortest air time to the contact.
+-- T-104 part 2 (A-072.3 / .4): with `fullSpike` (A-077 item 1's RunRetryFull retry) a running attack meets the ball
+-- only once its spike has the full charge (Spike.ChargeTime after take-off); without it the running apex's rising
+-- branch can meet the set ~0.23 s up, at ~0.58 charge. planAttack's shortest air time to the contact. (T-171.1: the
+-- always-on Bot.RunFullSpike probe was KILLED and deleted.)
 local function attackMinTau(running: boolean, serve: boolean, fullSpike: boolean?): number
-	return if running
-			and not serve
-			and (fullSpike or Tune.get("Bot.RunFullSpike") >= 0.5)
-		then math.max(0.12, Tune.get("Spike.ChargeTime"))
-		else 0.12
+	return if running and not serve and fullSpike then math.max(0.12, Tune.get("Spike.ChargeTime")) else 0.12
 end
 
 -- planAttack's pick at one contact time `tc` with the ball at `ball`: the first charge (0, 0.5, 1) whose jump meets it
@@ -752,7 +749,7 @@ local function scanAttack(
 	serve: boolean,
 	margin: number?, -- serve: studs the take-off stays behind the baseline (default 0.3)
 	phase: number?, -- T-090 part 7: offset of the tc grid (s, MatchSim's half-step robustness row; nil = 0)
-	fullSpike: boolean? -- A-077 item 1: a running attack meets the ball only with a full spike charge (as Bot.RunFullSpike 1)
+	fullSpike: boolean? -- A-077 item 1: a running attack meets the ball only with a full spike charge
 ): AttackPlan?
 	local step = BotBrain.ATTACK_STEP
 	local tc = now + BotLimits.reaction() + 0.2 + (phase or 0)
@@ -778,7 +775,7 @@ function BotBrain.planAttack(
 	serve: boolean,
 	margin: number?, -- serve: studs the take-off stays behind the baseline (default 0.3)
 	phase: number?, -- T-090 part 7: offset of the tc grid (s, MatchSim's half-step robustness row; nil = 0)
-	fullSpike: boolean? -- A-077 item 1: a running attack meets the ball only with a full spike charge (as Bot.RunFullSpike 1)
+	fullSpike: boolean? -- A-077 item 1: a running attack meets the ball only with a full spike charge
 ): AttackPlan?
 	return scanAttack(b, traj, now, untilT, facing, running, serve, margin, phase, fullSpike)
 end
@@ -4378,7 +4375,7 @@ end
 export type ApePick = { bot: BotView, plan: AttackPlan, value: number, contact: Vector3, blockers: number }
 
 -- A-148: the lowest ball height a spike contact can meet: planAttack's contact is on a jump's rising branch at least
--- minTau after take-off (attackMinTau: 0.12 s standing, the spike charge time running with Bot.RunFullSpike) or within
+-- minTau after take-off (attackMinTau: 0.12 s standing; the spike charge time only on a fullSpike retry) or within
 -- 1.2 studs of its apex (contactTau), for any charge (CHARGES) standing or running; plus the hand (Spike.HandUp) over
 -- the standing root (STANDING_Y). A ball under it can't be spiked, whoever jumps.
 function BotBrain.lowestSpikeContactY(): number

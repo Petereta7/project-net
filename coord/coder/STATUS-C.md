@@ -2274,3 +2274,25 @@
 - **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (1320 s; cache + affected full; test_all 2584 + 152 cached = 2736).
 - **Owed:** none (no Studio surface). **CI:** `gh` isn't installed here; Architect please check the sha.
 - **Next (C):** T-171.1+ are lane B's (deletes); C takes ServeIntent (b) (A-168) once A-164 step 4 is accepted, or the standby list.
+
+### T-171.1 — DONE (Coder C)
+- **Pick:** lane C was empty (ServeIntent waits for ledger room, A-168 / A-169). T-171 is lane B's standby item, B hadn't claimed it, and B is on
+  A-164 step 4. Claim 001f2cad. No Studio.
+- **Baseline:** claim 001f2cad; committed on bead08da (A's T-168.S1, Anim only, came in before the push); default hash 177f502c. Expected: hash IDENTICAL (`Bot.RunFullSpike` default 0, KILLED).
+- **Changed (A1 refactor, A-168):** `BotBrain.attackMinTau` uses the full-spike min tau only when `fullSpike` is passed (A-077 item 1's
+  RunRetryFull retry, still live). The `Tune.get("Bot.RunFullSpike")` branch is gone. `Config.Bot.RunFullSpike` + its FLAG tag and the
+  TuneList row are deleted. Comments on `fullSpike` / `lowestSpikeContactY` restated. No other bot file touched.
+- **Rows:** `RunAttack` "RunFullSpike 1" row now tests the same assertion through the live `fullSpike` argument, not the deleted flag. I
+  kept it instead of dropping it, because the path is still reached through RunRetryFull. It stays in the BallTime1 pin list under its new
+  name. `BlockGlide`'s default row checks the key is gone. **Mutation (seen, restored):** `attackMinTau` ignoring `fullSpike` → 3 RunAttack
+  rows fail (the converted row, A-077 item 1, R-184 item 1).
+- **Hash:** `sim_sweep --matches 8 --seed0 8500 --length set --phases 4 --same .cache/sweeps/a156base` → **IDENTICAL** (32 sets; Config hash
+  moved, play didn't). `default_hash --record` = **177f502c unchanged** (inputs 138ecd578457, re-recorded on bead08da). check_all: `177f502c -> 177f502c`.
+- **Ledger:** `tools/flags` lists no RunFullSpike. `BUILT 6, MEASURED 0, FLIPPED 15, KILLED 12, RELEASE 2`. The WARN `6 > 4` is unchanged
+  (BUILT flags only).
+- **Checks:** `lune run tools/check_all` **PASS: all 6 checks** on bead08da + this change (573 s; test_all 2595 + 144 cached = 2739). The first
+  run failed stylua (BlockGlide row formatting), so I ran stylua and re-ran: PASS on eb35ceb0 (674 s). `git pull --rebase` failed on `src` (the
+  known C-clone lock), so I re-applied the diff on origin/main without a rebase and ran check_all again (the PASS above).
+- **Owed:** none (no Studio surface). **CI:** `gh` isn't installed here; Architect please check the sha.
+- **Next:** T-171.2–.5 (IntentKeep, ReadShadowKeep, ReadMatch, SealLine) are still lane B's. C takes the next one if B is still on step 4
+  and lane C is still empty.

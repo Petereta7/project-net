@@ -465,7 +465,6 @@ add("Bots", "Bot.ReadRun", 1, 0, 1, "Bot reads running hitters (0 off)") -- T-10
 add("Bots", "Bot.ReadRunGate", 1, 0, 1, "Bot read uses the hitter's run / stand gate (0 off)") -- R-093
 add("Bots", "Bot.RunKindVisible", 1, 0, 1, "Bot run / stand picked on the visible canonical grid (0 off)") -- R-109
 add("Bots", "Bot.RunUpEndsAtTakeoff", 1, 0, 1, "Bot run-up ends at its take-off (0 = runs on after landing)") -- R-117
-add("Bots", "Bot.RunFullSpike", 1, 0, 1, "Bot running attacks wait for a full spike (0 off)") -- T-104 part 2
 add("Bots", "Bot.RunSpeedTie", 0.01, 0, 0.6, "Bot running attack: spike quality tie") -- A-077 item 1
 add("Bots", "Bot.RunRetryFull", 1, 0, 1, "Bot running attack: retry with a full spike (0 off)") -- A-077 item 1
 add("Bots", "Bot.BlockGlide", 1, 0, 1, "Bot block glide + lean (0 off)") -- T-104 part 2

@@ -608,8 +608,12 @@ return function(test)
 		{ slow = true }
 	)
 
-	test("default: Bot.BlockGlide 1 (measured at 60 x set); Bot.RunFullSpike 0", function()
+	test("default: Bot.BlockGlide 1 (measured at 60 x set); Bot.RunFullSpike deleted (T-171.1)", function()
 		expect.equal(Config.Bot.BlockGlide, 1, "ships on")
-		expect.equal(Config.Bot.RunFullSpike, 0, "the full-spike probe ships off (A-072 note)")
+		expect.equal(
+			(Config.Bot :: any).RunFullSpike,
+			nil,
+			"the killed full-spike probe is gone (A-072 note, A-168)"
+		)
 	end)
 end

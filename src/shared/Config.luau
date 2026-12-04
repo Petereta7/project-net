@@ -790,8 +790,6 @@ local Config = {
 		-- FLAG B made:T-104 decide:T-104 rule:none state:FLIPPED
 		RunAttack = 1, -- T-104 part 1 TUNE: 1 = a hitter plans a running take-off too and picks the better one; 0 = standing only (the old play)
 		RunTie = 0.25, -- T-104 part 1 TUNE, studs: the running plan wins unless its contact is more than this below the standing one
-		-- FLAG B made:T-104 decide:T-160.5 rule:A-072 state:KILLED
-		RunFullSpike = 0, -- T-104 part 2 (A-072.3 / .4) TUNE: 1 = a running attack's contact comes at least Spike.ChargeTime after its take-off (a full spike); 0 = the earliest contact (part 1)
 		RunSpeedTie = 0.05, -- A-077 item 1 TUNE (0..0.6; 0.6 > the widest gap 1 - MinSpeed / MaxSpeed = 0.57, so the gate never binds = the T-104 part 1 choice): the running plan wins only when its spike quality (spike speed at contact / Spike.MaxSpeed, charge held from take-off) is at most this below the standing one's (and Bot.RunTie holds)
 		-- FLAG B made:A-077 decide:A-077 rule:A-077 state:FLIPPED
 		RunRetryFull = 1, -- A-077 item 1 TUNE (default 1, measured: 60 x set b91d744b vs 956c1ba0 at 0, side-out 60.2 vs 60.1, running 10.1 vs 9.5 %): 1 = a running plan that loses on spike quality is searched again with a full spike charge (its later contact) before standing wins

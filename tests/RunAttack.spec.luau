@@ -94,7 +94,7 @@ end
 return function(test)
 	test = require("./BallTime1")(test, {
 		"choice: running with room and time; standing with no room, late, tired or Bot.RunAttack 0",
-		"RunFullSpike 1 (A-072 probe): a running plan meets the ball only with a full spike charge",
+		"fullSpike (A-077 retry; T-171.1 deleted the RunFullSpike probe): a running plan meets the ball only with a full spike charge",
 		"A-077 item 1: default choice never takes a weaker spike; RunRetryFull rescues runs with a full spike",
 		"R-093: a running plan that loses the hitter's spike-quality gate is read standing",
 		"R-093: planQuality at a plan's own contact = that plan's attackQuality (the planner's pick, both kinds)",
@@ -366,32 +366,33 @@ return function(test)
 	)
 
 	test(
-		"RunFullSpike 1 (A-072 probe): a running plan meets the ball only with a full spike charge",
+		"fullSpike (A-077 retry; T-171.1 deleted the RunFullSpike probe): a running plan meets the ball only with a full spike charge",
 		function()
 			local n = 0
-			withTune("Bot.RunFullSpike", 1, function()
-				for _, z in { -16, -8, 0, 8, 16 } do
-					for _, netX in { 3, 4, 6 } do
-						local traj = setTo(netX, z)
-						local a = BotBrain.planAttack(
-							hitter(Vector3.new(-14, STAND, z), 100),
-							traj,
-							0,
-							3,
-							FACING,
-							true,
-							false
+			for _, z in { -16, -8, 0, 8, 16 } do
+				for _, netX in { 3, 4, 6 } do
+					local traj = setTo(netX, z)
+					local a = BotBrain.planAttack(
+						hitter(Vector3.new(-14, STAND, z), 100),
+						traj,
+						0,
+						3,
+						FACING,
+						true,
+						false,
+						nil,
+						nil,
+						true
+					)
+					if a then
+						n += 1
+						expect.truthy(
+							a.tc - a.jumpAt >= Tune.get("Spike.ChargeTime") - 1e-9,
+							`z {z} netX {netX}`
 						)
-						if a then
-							n += 1
-							expect.truthy(
-								a.tc - a.jumpAt >= Tune.get("Spike.ChargeTime") - 1e-9,
-								`z {z} netX {netX}`
-							)
-						end
 					end
 				end
-			end)
+			end
 			local early = 0
 			for _, z in { -16, -8, 0, 8, 16 } do
 				for _, netX in { 3, 4, 6 } do
