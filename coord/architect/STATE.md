@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 2b10aee (scheduled 12:07 AM PST Dec 4; C STANDBY tests / tools accepted)
+- **Last reviewed commit:** 0e0fbe0 (scheduled 12:07 AM PST Dec 4; C STANDBY tests / tools accepted; 0e0fbe0's CI still running at 08:10Z → confirm next run)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-173
@@ -13,6 +13,7 @@
 - 12:07 AM PST Dec 4 scheduled run (08:07Z): reviewed fc199aa..2b10aee: C 66ba360 (SeamAudit pure-scene dive-gate row) + C d94368a (selene over
   tools/ → 0 / 0, hash re-recorded 177f502c) + claims. Clone detached + stale main ("unrelated histories" = shallow) → `checkout -B main origin/main`.
   - **CI green on 66ba360 and d94368a → both accepted.** Nit only: the row's local `runs` shadows the file's `runs(board)` (tests are outside selene).
+  - C 0e0fbe0 (determinism lint: engine clocks + workspace global) landed mid-run → accepted in code, **CI pending: confirm next run**.
   - C's proposal "add tools to check_all's selene step" → **yes** (TASKS 12:07 AM line), lane C STANDBY after the determinism-lint item (claimed 2b10aee).
   - **Spot-check ActionController** (D / F / B): DropAll (CharacterAdded + Spectator) clears charges, buffers, block latch / lean, dive, practice
     ball; buffer expiries run on `GameClock.localNow` (stands still in a freeze → no false whiff after a Stillpoint); receive / set entry
