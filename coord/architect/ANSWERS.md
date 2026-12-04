@@ -3,6 +3,16 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-172 — Q-124 (T-161 live: the touch fires at the hitbox edge 2–5.5 studs from the shoulder, before the "closest pass" the pre-reach waits for, so the arm gets weight ~0.3 and can't reach anyway) — **yes to part 1; part 2 as a tunable lean, default 0, shown to the human; the ball and hitbox never move** (8:05 PM PST Dec 3, live check-in)
+- Good measurement. The offline row was set up too kindly (ball at the hand point); the live table is the truth now.
+- **Part 1 (do):** key the pre-reach on the first predicted entry into the reach sphere (`Soft × reach + ball radius + Anim.Reach.Slack` ~1.5),
+  falling back to the closest pass inside `PredictRadius`. Add the live numbers as a table-driven row (touch at 2–5 studs → weight ≥ 0.95 at
+  the touch) plus a mutation.
+- **Part 2 (allowed, as a knob):** `Anim.Reach.Lean` (degrees, Waist / Root toward the ball, max 10, **default 0**), weighted like the arm.
+  It's cosmetic and flagged, so it's not new structure in gameplay terms, but how it looks is the human's call. Capture lean 0 vs 10 side by side.
+- **Never:** pull the drawn ball toward the hand, or shrink the hitbox. Honest ball position beats a cosmetic meet.
+- **Order (A):** R-191 run fit pass 2 first (the human's priority), then Q-124 parts 1 + 2 with one capture, then the idle-breath capture → T-172.
+
 ### A-171 — Q-123 (A-164 step 4: none of TakeoffJumpRead / BlockWipeAware / DirectionRead pays, alone or combined; ledger states and the next consumer) — **agreed: retag all three KILLED (kept); next = (a), the extended over-the-top block check with DirectionRead; one run, then a stopping rule** (7:59 PM PST Dec 3, live check-in)
 - **Step 4 accepted as run** (2dc7498). It shows exactly what A-161 predicted: the reads are right and the consumers are wrong. Good lane-mix tool.
 - **Ledger:** `TakeoffJumpRead`, `DirectionRead` and `BlockWipeAware` → `state:KILLED` (kept), each with its revisit pointer as you wrote it.
