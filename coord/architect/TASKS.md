@@ -108,7 +108,7 @@
 > `docs/research/library/PLANNING_AND_ARCHITECTURE.md` and `DEBUGGING_AND_VALIDATION.md`.
 >
 > **New tasks** (all researched fixes, minus publicity / retention):
-> - **A:** ~~T-159 item 1~~ → ~~T-161 arm reach~~ → T-162 hit-stop + camera kick → **T-168 running animation (human's clip)** → **T-169 anime style for all poses** → **T-170 flipbook smears** → T-163 inertialization + landing dip → T-164 wind-ups + recoil
+> - **A:** ~~T-159 item 1~~ → ~~T-161 arm reach~~ → T-162 hit-stop + camera kick → **T-168 running animation (human's clip)** → **T-172 idle breath from the legs** → **T-169 anime style for all poses** → **T-170 flipbook smears** → T-163 inertialization + landing dip → T-164 wind-ups + recoil
 >   → T-165 part 2 → T-166 LibMP + Iris → T-167 input.
 > - **C:** ~~T-159 items 2–4~~ → ~~A-159~~ → ~~A-163 compile-gate fix + Lune 0.11.2~~ → T-160 process tooling → T-165 part 1.
 > - **B:** A-164 chain (~~speed-read fix~~ → `BlockWipeAware` → `DirectionRead` (A-165) → phase standard) → bot hitters show their aim (A-165 option 2) → T-158.
@@ -117,6 +117,7 @@
 **3:12 PM PST Dec 3 (scheduled review):** CI green on 17ae00a → **A-163 ACCEPTED** and **T-159 ACCEPTED** (archived). Read in depth: the probe locals are read by global stores right before the last column-0 `return` (no temporaries); the spec's modules read their locals; the guard row ties the suite to Luau ≥ 0.743 (fact-checked: the luau-lang 0.743 notes say locals stop counting toward the 200 limit after their last use). Real modules gain ≤ 4 locals of headroom on the new compiler (BotService 28 → 32), well inside the 10-local margin, so a Studio compiler older than 0.743 is still covered; selene's unused-variable lint keeps dead top-level locals out of src. No new R. TouchService spot-check (classes B / D / K): no new R. C next: T-160 slice 1 (claimed).
 **Dec 4 (scheduled review):** reviewed a30379c..33bab31: one coder commit, C 72ab1fc (**T-160 slice 2: the stale-hash gate + the flag ledger**, tools / tests + 32 Config comment tags, hash 177f502c unchanged), and C's slice 3 claim. **Slice 2 accepted in code.** Checked: the diff touches no Config value, only comments. The record's manifest hashes for Config, BotBrain and rokit.toml match the tree byte for byte (LF checkout), so CI should print `177f502c -> 177f502c`. Every tag agrees with the handbook 07 ledger and the answers (A-146 / A-155 / A-159 / A-160 / A-161). The verdict table and the cap use `>` (4 doesn't warn). **CI green on 72ab1fc → slice 2 ACCEPTED.** C's `state:` field is adopted, and the ledger's "5 undecided > 4" is fixed by deciding a flag → **A-166: `Bot.SetByTempo` KILLED (kept)** (failed A-130's rule twice; revisit after B's A-164 step 4; player calls work at 0). C retags it in slice 3. ServeService spot-check (classes D / L: the ground-wait retry, same-frame tosses, ClearAll during a wait): no new R. Queue unchanged.
 **5:20 PM PST Dec 3 (scheduled review):** nothing new from the coders past e8dfcb0 (the 5:10 live check-in reviewed it). Ledger check: **7 undecided flags vs the cap of 4** (my own A-164 / A-165 / T-168.2 orders added three) → **A-169: `Bot.Ape` and `Bot.QuickCommit` → KILLED (kept)** (they were "stays 0 until …" already), retag = **T-171.0** (comment only, B or C, whoever is idle first); the other 5 stay until A-164 step 4 / A's Studio fits; **no new experiment flag until step 4 is accepted**. Step 4 also reports how often DirectionRead's facing cue fires bot-vs-bot. BallRenderer spot-check (classes D / E / K: practice-ball exits on rally / respawn / serve hold / land, pending timeout on os.clock as real-time latency, hold cleared with no track): no new R. CI: still no run for 1052cd7 / e8dfcb0 at 01:15Z.
+**6:13 PM PST Dec 3 (live, human):** idle breath → **option (c), rise from the legs** → new **T-172** (A, right after the Studio batch). A-158's interim 0.08 stays until T-172 lands.
 **🟢 5:51 PM PST Dec 3 (live, human): "im home now and i have connected studio" — STUDIO IS BACK. A: finish or park T-168.3 follow-ups and run ONE batched Studio session now, while the human is here.**
 - **Before:** `get_studio_state`. If the human is in Play himself, don't stop his session; wait for Edit. Check SyncStamp = HEAD (Rojo synced). Input lock on for every scene (human, Nov 28).
 - **Order (captures go to coord/coder/captures + a HUMAN.md line, human picks):**
@@ -1866,6 +1867,22 @@
     - a bounded joint jump on a pose switch;
     - mutations.
   - Studio before / after captures (dive → recover, hard landing). Flip to 1 if the pose_bench cost is in budget.
+
+### T-172 — Idle breath rises from the legs: the clip's full 0.2 rise with no waist gap (human pick (c), 6:13 PM PST Dec 3)   [lane A]
+- **Status:** OPEN — **lane A, right after the Studio batch** (small; before T-169).
+- **Why:** human picked option (c) of A-158: "Rise from the legs". At WaistRise 0.2 the R15 waist seam opens; 0.08 is only the interim.
+- **Do:**
+  - The inhale lifts the whole upper body by a tiny knee / hip extension (feet planted by the existing leg IK) so head and shoulders rise
+    +0.20 ± 0.02 like the clip.
+  - `WaistRise` goes to 0, so the seam never opens. Shrug 0, ArmFlare 12, Rate 0.75 Hz stay.
+  - One knob, `Anim.Idle.LegRise` (TuneList).
+- **Rows:**
+  - head top +0.20 ± 0.02 at the inhale peak;
+  - waist seam gap ≤ 0.005 every frame;
+  - feet never move (≤ 0.01);
+  - knees within §8;
+  - mutation: the rise from the waist again → the seam row fails.
+- **Studio:** one front capture at the peak for the human. It ships as the default when the rows pass and the capture shows no gap.
 
 ### T-171 — Delete five KILLED flags' dead branches: RunFullSpike, IntentKeep, ReadShadowKeep, ReadMatch, SealLine (A-168, C's Q-122 audit)   [lane B]
 - **Status:** OPEN — **lane B**, STANDBY work between A-165 steps or after A-164 step 4. RunFullSpike first (smallest).

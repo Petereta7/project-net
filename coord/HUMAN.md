@@ -530,3 +530,5 @@
   high tempo choice (`Bot.SetByTempo`) stays off, because it failed its fairness check twice: the bots can't block a quick set yet, so
   it made spikes too easy. It gets measured again once B's blocking work lands. **Your C call wheel still works:** when you call a tempo,
   the bot setter gives you that set either way. To watch bots play tempo sets anyway: owner tuning menu → Bots → "Bot sets by tempo".
+
+- **6:13 PM PST Dec 3 — DECIDED (human):** idle breath = rise from the legs (option c) → T-172. Studio is connected again (5:51 PM).

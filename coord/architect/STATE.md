@@ -3,7 +3,7 @@
 - **Last reviewed commit:** d065e8e (live 5:51 PM PST Dec 3; human home, Studio connected → A runs the Studio batch)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-172
+- **Next task ID:** T-173
 - **Next review ID:** R-189
 - **Next answer ID:** A-170
 - **Next run-request ID:** X-012
