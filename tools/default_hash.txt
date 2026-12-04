@@ -1,9 +1,9 @@
 # T-160 item 1 (O2): the recorded default hash (tests/DefaultHash). Written by `lune run tools/default_hash --record`;
 # update it in the commit that moves the default hash. check_all compares it with the sim cache's current answer.
 hash 177f502c
-sha b329540f
+sha 7ebefab1
 phases 1
-key b14d2d9b70f3da9d3bcad5869a09fc96dbfd54f6c60621ebc4ba40518fbdc2cc
+key 66073be618a35768979cd779627c0d5624c783184482c077bb5c017931ea3185
 f rokit.toml a260ff1a527f7507d35789f040f93d87c1784fb56c3444d4b2ad504ccaa113ee
 f src/shared/AttackProbe.luau a4b1e1371d2b3a73029436881fbf5f3c7b2525539a3988f47e83e16690a46103
 f src/shared/BallSim.luau 06cb2bf79e3a2f3f066beed90c26ba12e4e51468109180e39dc0db42247d6916
@@ -14,7 +14,7 @@ f src/shared/BotLimits.luau a4ca91795e4fbd7b4524ad0b22795855147f5ee741d663607956
 f src/shared/BotServe.luau 9fcec2b6d91c6f904e9eae73f82e510538fa266d31f245f8ac441d70185b4179
 f src/shared/BotTeam.luau 71a5036e439babcad922020557de945e00faf22905fab4b0db3026f88286d890
 f src/shared/BotViewOf.luau 993f0454a26f6c96243e65145166ef687c134f72a3bc4e6aa488b8583246cfbf
-f src/shared/Config.luau a4b47110bcaf30dd1c9b19d26648bafdec7b75b2d1469216b02b2769283257c4
+f src/shared/Config.luau 63f767186b058288a9d5bc0ee35b7a65ec8f0327aa0ec36748dd14e6baeceb3f
 f src/shared/Court.luau e5bb94f1f780a690d01ebe6786d51464b0f2512a7edc9041271da361b576cbb6
 f src/shared/DiveMath.luau 35fa7ea1698183243b7449cfcd09a2fa02ff29c76a20a6c2ce36e019a62391fc
 f src/shared/FreezeClock.luau b2403d0179496923c0395f3345bf38c4d32492a32870c8df21cf1c749629951e

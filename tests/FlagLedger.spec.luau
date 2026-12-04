@@ -224,6 +224,11 @@ return function(test)
 			expect.equal(p["Bot.Ape"] and p["Bot.Ape"].state, "KILLED")
 			expect.equal(p["Bot.QuickCommit"] and p["Bot.QuickCommit"].state, "KILLED")
 			expect.equal(p["Bot.Ape"] and p["Bot.Ape"].decide, "A-169")
+			-- A-171 (Q-123): the three block reads decided KILLED (kept) after A-164 step 4, were BUILT
+			for _, k in { "Bot.TakeoffJumpRead", "Bot.BlockWipeAware", "Bot.DirectionRead" } do
+				expect.equal(p[k] and p[k].state, "KILLED", k)
+				expect.equal(p[k] and p[k].decide, "A-171", k)
+			end
 			expect.truthy(#l.flags >= 30, `{#l.flags} tagged`)
 		end
 	)

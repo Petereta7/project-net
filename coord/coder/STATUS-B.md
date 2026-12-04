@@ -3000,3 +3000,19 @@ commit speed - real, median    | +7.7 → −9.8 | +21.0 → −0.0
 - **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (587 s; cache + affected full: 2609 passed + 126 cached of 2735;
   fingerprint f0eefba6f548). WARN flags 6 undecided > 4 (unchanged; Q-123).
 - **Next (B):** T-171.3 ReadShadowKeep, unless Q-123's answer lands first.
+
+### A-171 retag — DONE: TakeoffJumpRead / BlockWipeAware / DirectionRead → KILLED (kept); comment only, hash 177f502c (Coder B)
+- **What (A-171, Q-123 proposed ledger):** the three FLAG tags in Config go `state:BUILT` → `state:KILLED`, `decide:A-171 rule:A-171`
+  (A-171 holds the stopping rule for the one remaining run). Each gets a one-line revisit pointer: TakeoffJumpRead → Q-123 consumer 2
+  (digger cover of the short sharp cross at flag 1); DirectionRead and BlockWipeAware → consumer 1 (block height on the open lane,
+  A-171 (a)). Their TUNE comments now carry the A-164 step 4 numbers instead of "decided by step 4". No value moved.
+- **Order note:** A-171 asked for this before T-171.2; T-171.2 (b329540) was already in, so it lands right after it. Nothing depends on
+  the order (different lines).
+- **Rows:** `FlagLedger.spec` real-Config row pins all three at KILLED with decide A-171.
+- **Ledger:** `tools/flags` → 34 tagged, **undecided 3 (cap 4)**: the 6 > 4 WARN is gone (left: A's ArmReach, RunCycle, RunSmear).
+- **Hash:** `default_hash --record` → **177f502c** unchanged (inputs 4f9852f3e210; only Config's manifest line moved).
+- **Studio:** none.
+- **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (578 s; affected full: 2591 passed + 144 cached of 2735; fingerprint
+  122f163b1a68).
+- **Next (B):** A-171 (a): extend the block check to "ball above box top − WipeBandHeight, over the top included", measure
+  DirectionRead + the extended check vs 177f502c (one phase-standard run, A-171 stopping rule). T-171.3–.5 stay standby between runs.
