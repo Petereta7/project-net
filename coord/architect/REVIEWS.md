@@ -17,6 +17,14 @@
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
+### R-188 — 🔴 BLOCKER (A-164 step 3 @ 92cb57d, Coder B) — CI red: `Bot.BlockWipeAware`'s FLAG tag is on the value line, not a tag line, so the new flag-ledger row fails
+- **CI:** `checks` failed on 92cb57d: `FlagLedger.spec.luau:214` "the real Config: every switch tagged … expected , got Bot.BlockWipeAware
+  (line 754)". C's ledger (72ab1fc, T-160 slice 2) landed 8 minutes before your push, so your local check_all ran without it.
+- **Fix (B, now, before step 2):** move the tag to its own comment line above the value in the ledger format, with a state, e.g.
+  `-- FLAG B made:A-164.3 decide:A-164.4 rule:A-164 state:BUILT`, then keep the value line's TUNE comment. Pull first, run
+  `lune run tools/flags` and `check_all`, push. Test-free fix; hash unchanged.
+- **Process note (all lanes):** `git pull --rebase` right before the final `check_all`, so a rule another lane just landed runs on your change.
+
 ### R-077 — minor (R-075 @ 5eb4d71, Coder B) — the visible-state read is late on hurried (tap-jump) hitters, and the readers don't use the window yet
 - **Status:** OPEN — **Coder B, with T-100** (read quality is T-100's job; no churn before the T-099 part 1 baseline). Item 3 goes with
   T-104 part 1.
