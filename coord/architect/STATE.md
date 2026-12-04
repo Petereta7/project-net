@@ -1,15 +1,28 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** ff69fcb (live 6:30 PM PST Dec 3; T-168.3 + T-165 part 1 accepted in code)
+- **Last reviewed commit:** 001f2ca (scheduled 7:07 PM PST Dec 3; T-171.0 accepted, R-190 written)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-173
-- **Next review ID:** R-190
+- **Next review ID:** R-191
 - **Next answer ID:** A-171
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 7:07 PM PST Dec 3 scheduled run (03:07Z Dec 4): reviewed ff69fcb..001f2ca: C eb35ceb (T-171.0 retag, comment only) + C's T-171.1 claim.
+  The clone was detached with a stale local main again; `checkout -B main origin/main` worked (no add_repo tool in this session; the clone
+  was already there with push access).
+  - **CI green on eb35ceb → T-171.0 ACCEPTED.** Ledger undecided = 6 (not 5): `Anim.RunSmear` (T-168.3) is the extra one; T-168.S1 decides it.
+  - C's T-171.1 claim: allowed by the 7:09 PM live check-in (839228a, landed while this ran); .2–.5 stay lane B. C: R-190 next.
+  - **Spot-check CharacterController** (classes F / A): **new R-190 minor (C):** the dive lunge holds the start-of-frame speed for each frame
+    (left Riemann sum of a falling line): 23.0 / 22.0 / 21.4 studs at 30 / 60 / 144 fps vs Dive.Distance 21; A's T-129 Studio row measured
+    21.86 at 60 (confirms). Fix = `DiveMath.lungeStepSpeed` (average over the coming frame) + 30 / 60 / 144 rows + mutation; Studio row owed.
+    Hash unchanged (bots use lungeOffset). Float already frame-rate safe (R-015). **Next spot-check: TouchService**, then ServeService.
+  - Class E: no src code changed (Config comments only). No new questions (Q-120..122 answered). No new HUMAN.md owner items; still open:
+    the T-154 marker choice, the Nov 29 API-key step (Rojo is connected again since 5:51 PM).
+  - B's A-164 step 4 claim (01:10Z) is ~2 h with no progress note; no takeover (owed note on return). If still silent at the next run, add a
+    HUMAN.md line asking the owner to check that lane B's loop is running.
 - 6:20 PM PST Dec 3 scheduled run (02:07Z Dec 4): only architect commits past d065e8e, but the 5:51 live check-in had moved the sha with no
   review of T-168.3. Reviewed it: **CI green d065e8e → T-168.3 ACCEPTED IN CODE** (RunSmear 0). **R-189 minor (A):** the run entry
   (stepPhase → 0) fires a "switch" smear every run start; fix = `armed` latch + rows + mutation. **A-170:** no see-through body.
