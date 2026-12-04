@@ -73,3 +73,4 @@ Ideas we measured and dropped. They're kept here as one line each so the code ca
 - **Serve style mix by score state** (jump / float choice, `Bot.ServeIntent`): A-078 (Nov 29) and A-168 (b) (Dec 3) both found it makes the
   serve easier to receive (receiving side-out +3.3 [1.7, 4.8], first-ball +6.7). Revisit only with a serve aim that doesn't ease the receive.
 - **Shared intent board (board 1)**: A-159 gate not met. Two or more blockers get tooled on 29 % of plans. Board 0 is the design.
+- **Fixed per-option attack value (`Bot.AttackCal`, T-158)**: calibrated on-policy but sends 93 % of good passes to the middle and doesn't pay (a23f943). A value that is a fixed number per option can't price set predictability. A set-mix term is a design item.
