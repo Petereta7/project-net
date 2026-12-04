@@ -232,6 +232,9 @@ return function(test)
 			-- A-180 (Q-131): SetPredictsHitter decided KILLED (kept), was MEASURED
 			expect.equal(p["Bot.SetPredictsHitter"] and p["Bot.SetPredictsHitter"].state, "KILLED")
 			expect.equal(p["Bot.SetPredictsHitter"] and p["Bot.SetPredictsHitter"].decide, "A-180")
+			-- T-158 step 3 (Dec 4): AttackCal decided KILLED (kept) by its own phase standard under A-150, was BUILT
+			expect.equal(p["Bot.AttackCal"] and p["Bot.AttackCal"].state, "KILLED")
+			expect.equal(p["Bot.AttackCal"] and p["Bot.AttackCal"].decide, "T-158")
 			expect.truthy(#l.flags >= 30, `{#l.flags} tagged`)
 		end
 	)

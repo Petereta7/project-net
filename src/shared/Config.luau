@@ -695,16 +695,20 @@ local Config = {
 		-- KillBase[option] (KillBaseBad[option] after a bad pass) x BlockKeep[b], an ape = ApeKill x quality x
 		-- BlockKeep[b] (b = blockers who can close, 3+ = b3); ApeTouchDiscount / ApeMargin are then kill-share points.
 		-- 0 = the T-083 value (SetValue - BlockerCost x blockers, + OutOfSystemBonus; ApeValue x quality - ...).
-		-- FLAG C made:T-158 decide:T-158 rule:A-150 state:BUILT
+		-- KILLED (kept), T-158 step 3 (Dec 4): the on-policy refit passes its calibration check but doesn't pay vs
+		-- 177f502c (60 x set x 4: side-out +0.3 [-0.8, 1.4], kill -0.1 [-1.0, 0.9], dig +2.2 [1.2, 3.2]) and sends 93 % of
+		-- good passes to the middle. Revisit: a refit binned by the predicted attacker (BotBrain.predictAttacker, A-180).
+		-- FLAG C made:T-158 decide:T-158 rule:A-150 state:KILLED
 		AttackCal = 0, -- T-158 TUNE (0 / 1)
-		-- The fit (tests/AttackCalib.fit, `lune run tools/attack_calib --fit .cache/sweeps/a156base .cache/sweeps/t158ape`):
-		-- least squares weighted by n on the good-pass set cells with n >= 50 (default 177f502c flag 0, seeds 8500-8559
-		-- x set x 4 phases, 23 620 set attacks) and the ape cells (Bot.Ape 1 + ApeMaxBlockers 3, seeds 8500-8519 x 4).
-		-- BlockKeep fits flat: kill doesn't fall with the blockers charged within an option (Q-127). The good-pass pipe
-		-- has no cell with n >= 50: its bad-pass base x the pins' good / bad ratio. KillBaseBad on the bad-pass cells.
-		KillBase = { outside = 0.373, opposite = 0.658, middle = 0.514, pipe = 0.433 }, -- T-158 TUNE, kill share
-		KillBaseBad = { outside = 0.290, opposite = 0.512, pipe = 0.337 }, -- T-158 TUNE (the middle stays forbidden)
-		BlockKeep = { b0 = 1, b1 = 1, b2 = 1, b3 = 1 }, -- T-158 TUNE, kill kept per blocker count (non-increasing)
+		-- The on-policy refit (A-176, step 2b; tests/AttackCalib.fit, `lune run tools/attack_calib --fit
+		-- .cache/sweeps/t158onpol .cache/sweeps/t158ape`): least squares weighted by n on the set cells with n >= 50 of a
+		-- Bot.AttackCal 1 sweep with the step 2 fit (177f502c tree, seeds 8500-8559 x set x 4 phases) and the ape cells
+		-- (Bot.Ape 1 + ApeMaxBlockers 3, seeds 8500-8519 x 4; apes are off by default). At flag 1 no good-pass outside
+		-- cell reaches n 50, so outside keeps the step 2 (flag 0, a156base) number. Good-pass BlockKeep stays ~flat
+		-- because of the earliest-contact swap (A-178); binning by the predicted attacker (A-180) is the revisit.
+		KillBase = { outside = 0.373, opposite = 0.405, middle = 0.601, pipe = 0.179 }, -- T-158 TUNE, kill share
+		KillBaseBad = { outside = 0.406, opposite = 0.339, pipe = 0.415 }, -- T-158 TUNE (the middle stays forbidden)
+		BlockKeep = { b0 = 1, b1 = 1, b2 = 1, b3 = 0.84 }, -- T-158 TUNE, kill kept per blocker count (non-increasing)
 		ApeKill = 0.514, -- T-158 TUNE, kill share of a full-quality ape with no blocker
 		StillpointMargin = 0.25, -- T-083 TUNE, s: use Stillpoint (if ready) when the best open cell's margin is below this
 		TargetCell = 4, -- T-083 TUNE, studs: attack / serve target grid over the opponent's court

@@ -726,3 +726,54 @@
   test_all 2778); fingerprint a81ca75226af.
 - **Owed:** none. Studio: none needed.
 - **Next (C):** STANDBY until B's R-192 lands, then the A-176 on-policy round.
+
+### T-158 step 2b + step 3 — DONE: on-policy refit passes its calibration check, the phase standard doesn't pay → `Bot.AttackCal` KILLED (kept); T-158 closes (Coder C)
+- **Baseline:** claim fd5af58d (progress note 995d1a10), on origin/main 995d1a10; default hash **177f502c**. A-176 / A-178: one on-policy
+  round on 177f502c, then the stop rule. Predicted: the step 2 fit loses at flag 1 (one-option offence); the refit's calibration is a coin flip.
+- **On-policy sweep** (`sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --params {"Bot.AttackCal":1} --against a156base`,
+  step 2 fit, `.cache/sweeps/t158onpol`): side-out −2.9 [−4.2, −1.7], first-ball −4.6 [−6.2, −3.1], dig +3.0 [1.8, 4.1], kill −4.2
+  [−5.2, −3.1] (attacks +7.6 %, N4 warn: longer rallies). The step 2 fit costs; confirms A-176 (no phase standard on it).
+- **Refit** (`attack_calib --fit .cache/sweeps/t158onpol .cache/sweeps/t158ape`, 89 iterations): `KillBase` opposite 0.405 / middle 0.601 /
+  pipe 0.179; `KillBaseBad` outside 0.406 / opposite 0.339 / pipe 0.415; `BlockKeep` 1 / 1 / 1 / **0.84**; `ApeKill` 0.514 (apes are
+  off by default, so their cells are the step 2 ape arm). **Outside (good pass) has no cell at flag 1** (n ≤ 2: the step 2 fit never picks
+  it), so it keeps the step 2 number 0.373 (deviation, said in the Config comment). Residuals (pt): opposite good b1/b2/b3 −1.5 / −4.5 /
+  +1.0; middle good b1/b2/b3 +6.0 (n 56) / +2.4 / −0.7; pipe good b2/b3 −3.6 / +2.2; outside bad b2/b3 **+8.6** / −4.0; opposite bad
+  b2/b3 −4.0 / **+5.4**; pipe bad b2/b3 +2.5 / −2.4; ape b0/b1/b2 −11.5 / −0.4 / +1.9. **2 flagged (n ≥ 200), both bad-pass** (the
+  bad-pass blocker term noted in step 2 again; not added, per A-176).
+  - Note (A-178 / A-180): the good-pass BlockKeep is still flat (b1 = b2 = 1, only b3 0.84) because the earliest-contact swap gives 72–91 % of
+    middle sets to a hitter the blockers weren't charged for. Item 2 (`SetPredictsHitter`) is KILLED (A-180), so the revisit is a refit binned by `BotBrain.predictAttacker`.
+- **Calibration check with the refit:** `attack_calib --cal 200`: thirds 27.0 % (n 178) → 45.5 % (n 264) → 63.6 % (n **22**) **PASS**;
+  the top third was under n 30 (ties kept together), so also `--cal 400`: **29.4 % (n 320) → 45.8 % (n 517) → 57.8 % (n 45) PASS**.
+  Thirds hold → step 3.
+- **Step 3 phase standard** (refit at flag 1 vs a156base = 177f502c, 60 × set × 4, `--early-stop default`, `.cache/sweeps/t158s3`, ran
+  the distance): **side-out +0.3 [−0.8, 1.4]** (no verdict), **kill −0.1 [−1.0, 0.9]** (SAME within ±2 at look 5), **dig +2.2 [1.2, 3.2]**
+  (DIFFERS at look 4: defences dig more of our attacks), first-ball side-out +1.4 [0.1, 2.6] (not declared, information only).
+  Denominators within 1 %. **A-150's rule (kill or side-out CI above 0) is not met → no flip**; the ape arms after a flip don't run.
+- **Set mix** (share of binned set attacks; good-pass share in brackets):
+
+  | arm | outside | opposite | middle | pipe |
+  |---|---|---|---|---|
+  | 177f502c flag 0 (a156base) | 26.3 % (11.6) | 8.0 % (3.7) | 52.8 % (84.6) | 12.8 % (0.1) |
+  | flag 1, step 2 fit (t158onpol) | 6.9 % (0.0) | 38.4 % (45.6) | 29.4 % (48.8) | 25.3 % (5.6) |
+  | flag 1, refit (t158s3) | 10.5 % (4.2) | 4.4 % (2.6) | **56.9 % (93.1)** | 28.3 % (bad pass 72.5) |
+
+  The refit puts 93 % of good passes on the middle and 72.5 % of bad passes on the pipe: still a one-option offence per pass type.
+- **Decision (A-176's stop rule, A-179):** `Bot.AttackCal` retagged **KILLED (kept)** (`decide:T-158 rule:A-150 state:KILLED`), refit
+  numbers stay in Config (they are the ones that passed the check), revisit pointer: a refit binned by the predicted attacker (A-180). **T-158 closes with this
+  table.** Finding for the close-out: a fixed per-option kill share calibrates (value thirds rise) yet doesn't win, because picking the
+  best option every time makes the set predictable; a set-mix / predictability term is a design item (parked in handbook 07, per A-176).
+  Bad-pass residuals: outside b2 +8.6, opposite b3 +5.4 (and step 2's three) — a bad-pass blocker term, not added.
+- **Changed:** `src/shared/Config.luau` (AttackCal tag + comment; KillBase / KillBaseBad / BlockKeep refit numbers, fit comment),
+  `tests/FlagLedger.spec.luau` (row: AttackCal KILLED, decide T-158; **mutation** tag back to BUILT → the real-Config row FAILS, seen,
+  restored), `tools/default_hash.txt` (re-recorded). AttackValue 9 / 9, AttackCalib 7 / 7 unchanged. `tools/flags`: 34 tagged,
+  **undecided 3 (cap 4)** (was 5 under A-179's allowance; B's A-180 retag of `Bot.SetPredictsHitter` (623258ae) landed alongside; both FlagLedger rows kept).
+- **Hash:** flag 0 untouched by the numbers: `sim_sweep --matches 8 --seed0 8500 --length set --phases 4 --same a156base` → **IDENTICAL**
+  (exit 0); `default_hash --record` → **177f502c** (inputs c21d72192827 on 995d1a10; re-recorded after B's T-171.4 / .5 + A-178 item 2 code came in: 177f502c, inputs 4c75995c7c27, HEAD 584c023d).
+- **Checks:** on 995d1a10: `[check_all] PASS: all 6 checks (533 s; cache + affected full); fingerprint 958505bee217`. B's code (8a4e2ae6,
+  cb55ccb5, 584c023d) landed meanwhile; merged (no rebase, C-clone route), Config / STATUS-C applied cleanly, default_hash.txt re-recorded:
+  `[check_all] PASS: all 6 checks (538 s; step 4 local; cache + affected full); fingerprint 29fdd0e6c0d0`; test_all = the plain count;
+  `default hash: 177f502c -> 177f502c`. Then B's 623258ae (A-180 retag, Config + FlagLedger.spec) landed: merged, both FlagLedger rows kept,
+  re-recorded 177f502c (inputs 99475275e90f, HEAD 623258ae): `[check_all] PASS: all 6 checks (602 s; cache + affected full); fingerprint
+  b5f3593f369a`, `default hash: 177f502c -> 177f502c`. CI: `gh` isn't installed here.
+- **Owed:** none (flag 0, no Studio; T-158's Playtest is "after a flip" only).
+- **Next (C):** **R-193** (reset mid-dive leaves the lunge driving the dead root).
