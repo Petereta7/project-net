@@ -5366,3 +5366,71 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   (R-191 / T-162 kick / T-172 LegRise).
 - **Next for A:** T-169.2 (automatic smears on the stepper's ticks, reusing T-168.3's pool), or R-191's foot dip first if the Architect
   wants the Studio batch before more T-169 code.
+
+### R-191 live foot dip — FIXED (run-only floor guard in the joint writer) + A-172 labelled lean pair captured (Coder A)
+- **Baseline:** base 61b395b (claim; code = 1e6cee1), default hash 177f502c. Client pose only, no Config value: hash unchanged.
+- **Cause (Studio trace before the fix, test spike, Bots6, human spectating, `Anim.RunCycle` 1 / `RunSmear` 0 via TuneDebug; client
+  PostSimulation; foot-box lowest corner vs the floor, roots at the standing height):**
+  - The steady run never dips: Run hold frames > 0.4 s after the switch, 4179 frames, min corner **−0.013**.
+  - All the dips are in the hold's blend-in: age 0–0.05 s 87 % of frames < −0.1 (min −0.557), 0.05–0.10 s 44 %, then 2–3 %.
+    Previous hold of the bad frames: `None` (Roblox Animate's run) 461, Ready 169, BlockReady 35.
+  - Rig geometry = the model (T062 rig: leg 1.748 + sole 0.252, hips level with the Root pivot). In a dipping frame the drawn legs need
+    a drop of ~0.04, but the drawn Root offset is −0.55. The run pose is blended in by weight over what was drawn before, so the Root
+    offset and the leg angles blend separately: the hips come down before the legs spread. From `None` the legs are a mix of Animate's
+    and ours, which the pose math never sees. So the fix has to look at the final transforms.
+- **Fix:** new pure `src/shared/FloorGuard.luau`.
+  - Forward kinematics down each leg from the rig's own joint frames (Motor6D C0 / C1 or AnimationConstraint Attachment0 / 1:
+    `JointWriter.childFrame` / `frames`).
+  - Floor = the rest pose's lowest sole corner. `raise` = how far the lowest drawn foot-box corner is below it (never negative).
+    `lift` moves the Root straight up by that much, through the Root's parent frame.
+  - `JointWriter.writeJoints` with a `floor` + `floorW > 0` collects the frame's final transforms (Animator share included), lifts the
+    Root, then writes. Without them it writes exactly as before.
+  - BodyAnimator passes `floorChain` (built with the joints, rebuilt on NetAvatarReady; on the AnimCheckpoint "shared" line) and
+    `floorW = FloorGuard.weight(name == "Run", airborne, runAmp)`: 1 in the Run hold, runAmp while it blends out, 0 in the air.
+  - At `Anim.RunCycle` 0 nothing changes (no Run hold, runAmp 0, so weight 0: the old write path, bit-identical, row 6).
+  - Raise only: the steady run's own `drop` already skims (row 2: raise ≤ 0.001), so in practice it only acts in the blends.
+- **Rows (`tests/FloorGuard.spec.luau`, 7, all pass):**
+  1. The guard's FK = RigFK's lowest corner on 8 poses (1e-6); rest sole −3.
+  2. Steady run raise ≤ 0.001 at 40 phases.
+  3. Blend-in replay (run pose at w 0.05..0.95 over a straight stand, per-joint CFrame lerp as the writer does) × 40 phases: without
+     the guard it dips < −0.2 (the live failure), through `writeJoints` with the guard never < −1e-6, and lands exactly on the floor
+     when it acts.
+  4. Raise only: a tucked pose is written bit-identically.
+  5. The lift moves the LowerTorso straight up by e with an identity and a turned Root frame.
+  6. The weight rule; floorW 0 = bit-identical to no guard; half weight = half raise.
+  7. `frames` reads both joint classes; a missing frame means no chain.
+- **Mutations (run and restored):** (m1) `raise` returns 0 → rows 3 + 6 fail; (m2) `lift` without the parent frame → row 5 fails;
+  (m3) weight in the Run hold = runAmp → row 6 fails.
+- **Studio after the fix (same session setup, Rojo re-synced: stamp `61b395b…-20261204T070301Z` read back, `FloorGuard` + `JointWriter.frames`
+  present in Edit):** 40 s Bots6 trace. **Run hold: 6241 frames, 0 below −0.02 in every age bucket (0–0.05 s: 546 frames, min
+  −0.000; was −0.557), min foot centre 0.150 (was −0.202).** Other holds unchanged by design. They still dip (toe-down crouches,
+  BlockReady / SetReady / JumpCharge): table in **Q-128**, which proposes a separate fix. Frame cost was not measured separately (2 legs ×
+  4 CFrame products per running character per frame, only while the guard weight is > 0).
+- **A-172 labelled lean pair (the 9:46 PM ask), same session:** the BotDebug `jump` op is dead (`body.debugJump` is set but nothing reads
+  it since a refactor; a passive bot never takes off). So I used the human's character:
+  - **Input lock ON** (read back true), practice Off, role Player (RoleDebug), `Anim.ArmReach` 1. The character was placed at (−10, 3, 0)
+    facing the net, receive stance held through `InputInject("BumpStance")`.
+  - The same `BallDebugLaunch` both runs: p0 (8, 8, 0), v0 (−16.3, 23.7, 1.2). The console shows both landing at (−7.05, 0.94, 1.11)
+    after 1.004 s.
+  - Anchored copies were kept from the frame where the ball passed closest to the hands: lean 0, then `Anim.Reach.Lean` 10.
+
+  | | ball at the frame | hands mid → ball | left hand → ball | Waist vs LowerTorso |
+  |---|---|---|---|---|
+  | Lean 0 | (−7.65, 1.75, 1.15) | 1.79 | 0.40 | pitch −17.0, roll 0.0 |
+  | Lean 10 | (−7.62, 1.86, 1.15) | 1.71 | 0.43 | pitch −18.9, roll **4.9** toward the ball |
+
+  Capture: `coord/coder/captures/a172-2-receive-lean0-vs-lean10-front.jpg` (front view, side by side, labelled). At this touch the arm
+  already meets the ball at lean 0. Lean 10 shows as a ~5° tip of the upper body toward it. No spike / block pair: the scripted jump
+  needs the dead `jump` op (lane B's BotService; a one-line consumer, or say if I should take it).
+- **Cleanup:** probes disconnected, copies destroyed, GUIs / hitbox overlays / camera restored, stance released; `Anim.Reach.Lean`,
+  `ArmReach`, `RunCycle`, `RunSmear` reset (read back 0 / 0 / 0 / 0); **input lock OFF** (read back false); Play stopped. Nothing edited
+  or saved in Edit. Console: no game errors (one error from my own probe script, a `Shape` read on Terrain; one RootReport fallback
+  from teleporting the character).
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (550 s; step 4 local; cache + affected 47 of 267 specs)`, test_all
+  1311 passed + 1455 cached = 2766. (The first run failed one lint: `AnimCheckpoint` wants every CharState field listed, so `floorChain`
+  went on the "shared" line, then green.) The default-hash WARN names Config / TuneList edits from before this commit (T-169.1's, answered
+  IDENTICAL by its `--same` run); this commit touches no sim input (client BodyAnimator + JointWriter / FloorGuard, which only the client
+  uses), so **default hash 177f502c**.
+- **Owed:** Q-128 (other grounded holds' toe-down dips); the BotDebug `jump` consumer (lane B) for a spike / block lean pair; the human's
+  looks (A-172 lean, R-191 run, T-162 kick, T-172 LegRise).
+- **Next for A:** T-169.2 (smears on the stepper's ticks), unless the Architect wants Q-128 first.

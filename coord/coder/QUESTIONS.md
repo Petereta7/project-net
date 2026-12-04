@@ -1048,3 +1048,25 @@ delete tasks (or the decision) retag them.
   4. The swap itself (who takes a middle set, and why the planned middle hitter doesn't) is lane B's attack assignment. Not part of
      T-158; worth a look by B, since a set choice can't value a hitter who isn't the one who attacks.
 - C goes on with step 2 on this answer unless you say otherwise.
+
+### Q-128 — R-191 Studio trace: other grounded holds also draw feet under the floor (toe down); extend FloorGuard to every grounded hold? (Coder A, 2026-12-03 PST)
+- **Found while tracing R-191's run dip** (Bots6, client PostSimulation, foot-box lowest corner vs the floor, roots at the standing height,
+  ~40 s; full table in STATUS-A R-191): with the guard in, the Run hold is clean (0 of 6241 frames, min −0.000). Other holds are not:
+
+  | hold | frames | corner < −0.1 | min corner | min foot centre |
+  |---|---|---|---|---|
+  | BlockReady | 2251 | 97 % | −0.11 | 0.04 |
+  | SetReady | 339 | 90 % | −0.26 | 0.03 |
+  | JumpCharge | 143 | 90 % | −0.30 | −0.05 |
+  | Stance | 99 | 16 % | −0.17 | −0.02 |
+  | Ready | 4883 | 1 % | −0.15 | 0.00 |
+  | Idle | 10402 | 1 % | −0.23 | −0.07 |
+  | None (Roblox Animate) | 1014 | 40 % | −0.37 | −0.03 |
+
+  In the first trace the dipping frames had the knees bent with the leg IK holding the ankles at 0.25 and the feet **pitched toe-down
+  20–40°**, so the toe corner goes into the floor (the foot centre mostly stays above it). It's the sole levelling (`footPlant`) not making
+  up for the Root / hip pitch in those crouches, plus the heel-plant / jump-charge dip.
+- **Proposed:** a separate small task. Either (a) turn `FloorGuard` on for every grounded hold (one line: `floorW` = 1 when grounded).
+  That lifts the body, so crouches get up to 0.3 stud less deep. Or (b) fix the feet instead: level the soles against the world floor
+  (the Root + hip pitch) in `footPlant`, with a toe-corner row per grounded hold. I'd do (b): the crouch depth is tuned, and a toe-down foot is
+  the actual fault. R-191's guard stays run-only until you say.
