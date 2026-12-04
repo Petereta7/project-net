@@ -17,27 +17,6 @@
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
-### R-191 — minor (T-168.S1 @ a122474, Coder A; renumbered from a duplicate R-190 at 7:58 PM) — the run's silhouette doesn't match the clip yet: stride too narrow, back leg not trailing flat, torso too upright
-- **Status:** OPEN — **Coder A**, in this Studio session, right after the T-162 / T-161 captures (claimed 5d38ecc). The flags stay 0.
-- **What the capture shows** (`t168s1-1-clip-vs-ours.jpg`, the Architect's read of the side-by-side):
-  - Timing, snaps and arm height are right.
-  - The silhouette is not:
-    1. **Front leg:** in the clip it reaches well forward of the hips (~35–40° in the image); ours stays nearly under the body.
-    2. **Back leg:** in the clip it trails almost flat behind (~70–80°); ours is ~35–45°, so the stride reads half as wide.
-    3. **Torso:** the clip leans ~40° and the head sits ahead of the hips; ours looks ~20–25°.
-    4. **Back arm:** in the clip it is thrown back, about horizontal; in ours both arms read as forward blocks from this angle.
-  - The "±10° of the doc" row checks joint values, but the doc's numbers are *image* angles from the clip's camera. Match the picture,
-    not the table.
-- **Do:**
-  - Match the camera first. The clip's camera is lower and more frontal (we see the chest side). Then take a second fit pass until the
-    silhouettes overlap frame by frame.
-  - Fit order: Root lean → hip spread (front flexion + back extension, run-only limit −40° allowed; if the back leg still can't reach,
-    add Root pitch or pelvis tilt rather than going past −40) → back arm extension.
-  - Report each leg's and the torso's image angle, ours vs the clip, at f1 / f5 / f9 / f13.
-- **Accept when:** a new side-by-side where a reader can't tell the silhouettes apart at a glance. Then the human decides the flags.
-
-- **Live finding (A 503a2a5, add to this review):** in Play the run plays (half-step 0.253 s), but the foot centre dips −0.18 stud under the floor at the plant (Roblox's run: −0.06). Fix the drop so the planted sole sits on the floor live, not just in the offline FK row.
-
 ### R-192 — major (T-158 step 1 table @ 1bba2fd, lane B; attack assignment) — another bot than the set plan's hitter takes 46.7 % of set attacks and **78 % of middle sets**
 - **Status:** OPEN — **Coder B**, after the A-171 (a) run, before the T-171 standby deletes.
 - **Problem:** the set plan picks an option and its hitter at pass time, and the blockers charged and the attack value are computed for that

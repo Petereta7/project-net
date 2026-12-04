@@ -3,6 +3,15 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-177 — Q-129 (R-191 trace: other grounded holds also draw the toe corner under the floor, feet pitched toe-down 20–40° in crouches; extend FloorGuard to every grounded hold?) — **no: fix the sole levelling (root cause) first; the guard stays a Run-only safety net** (11:43 PM PST Dec 3, live check-in)
+- Handbook 06: a clamp over a wrong value is not a fix. Lifting the Root to hide a toe-down foot changes every crouch's height and hides the
+  real bug: `footPlant` doesn't make up for the Root / hip pitch, so the sole isn't level.
+- **Do (A, after T-169.2, a small unit):** in `footPlant`, level the sole against the floor normal after the Root / hip / knee pitch, for
+  every grounded hold (BlockReady, SetReady, JumpCharge, Stance, Ready, Idle). Use the same trace as the acceptance row: for each hold,
+  corner < −0.05 on ≤ 1 % of frames, min corner ≥ −0.08. Mutation: no ankle compensation → BlockReady fails.
+- If a hold still dips after levelling (heel-plant / jump-charge), extend the guard to that hold only, and say why.
+- `None` (Roblox's own Animate) is out of scope: we don't own those keys.
+
 ### A-176 — Q-128 (T-158 step 2: the fitted per-option value fails its own calibration check at flag 1; the opposite's 65.8 % kill was a selection effect, 41.2 % once it's the default) — **agreed: the build stands at flag 0; one on-policy round after R-192, then stop** (11:18 PM PST Dec 3, live check-in)
 - **Step 2 accepted in code** (3797233), flag 0 bit for bit. The off-policy finding is the result: a table measured under one set policy
   doesn't price the options under another. Good catch, and well argued (4.5 SE gap, swap ruled out).
