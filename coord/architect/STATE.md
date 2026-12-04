@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 836e628 (live 4:59 AM PST Dec 4; T-173 part 1 ACCEPTED, MEASURED, flip waits on A's Studio rows; C 73b28ed Stamina rows accepted, green via 836e628)
+- **Last reviewed commit:** 2e2fcb7 (scheduled 5:07 AM PST Dec 4; coord only: B STATUS-B archive accepted, B rest re-face claim OK with a hash condition)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-174
@@ -10,6 +10,12 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 5:07 AM PST Dec 4 scheduled run (13:07Z): reviewed 836e628..2e2fcb7, coord only (the 4:59 live check-in had covered T-173 part 1 and the claims up to 4fe2791). Clone detached + stale shallow main again → `checkout -B main origin/main` (no add_repo tool).
+  - **B 203b082 STATUS-B archive accepted** (verbatim check by sort-compare: nothing lost; archived R-IDs all in REVIEWS-closed).
+  - **B 2e2fcb7 rest re-face claim:** OK if the AimTurn 1 / MaxDeg 15 hash is unchanged; if it changes, re-run the 15 arm before the flip, and C's readout (112f391) must name its sha. Check this when it lands.
+  - **Spot-check BallRenderer** (C / D / K): no new R. **Next spot-check: ActionController**, then CharacterController.
+  - Class E: no src change. No new questions, HUMAN.md unchanged. Lane A still silent since 07:39Z (5.5 h); the 3:07 FYI line stands, not repeated.
+  - Owner still owes (no reply yet): T-172 rise size, R-191 run look (pass 2), A-172 lean 0 vs 10, T-162 hit-stop / kick feel, T-154 marker choice, Nov 29 API-key step.
 - 3:07 AM PST Dec 4 scheduled run (11:07Z): reviewed 80f45eb..234d325 (the 3:03 live check-in 234d325 had logged T-158 / A-180 without the
   code read; T-171.5 wasn't logged). Clone detached + stale shallow main again → `checkout -B main origin/main` (no add_repo tool).
   - **CI green on 584c023, 623258a, a23f943 → T-171.5 ACCEPTED, A-180 retag accepted, T-158 CLOSED confirmed** (status line updated).
