@@ -44,7 +44,7 @@ experiment flag until then (A-169).
 | `Bot.Ape` | **KILLED (kept)** (A-169): stays 0 until the attack-value calibration (T-158) |
 | `Bot.SetByTempo` | **KILLED (kept)** (A-166): failed A-130's rule twice; revisit after the A-164 step 4 phase standard. Player calls work at 0 |
 | `Bot.IntentBoard` (+ `BoardCover`, `BoardPreDiveOwner`, `IntentKeep`) | KILLED (kept) (A-159) |
-| `QuickCharging`, `ReadMatch`, `SealLine` | KILLED (A-160, Q-031, Q-035) |
+| `QuickCharging`, `SealLine` | KILLED (A-160, Q-035); `ReadMatch` deleted (T-171.4) |
 | `ServeIntent` | KILLED, deciding unit not on file → T-160 item 5 audit (`ReadShadowKeep`, `RunFullSpike` since deleted) |
 | `Bot.ThreatRead`, `Bot.ChargedPeak` (gate kept per A-160), `JumpSet`, `RunAttack`, … (15) | FLIPPED → delete the 0 branch as standby work |
 | `Bot.HumanLimits`, `Anim.Run.Stepped` | RELEASE |
@@ -61,9 +61,10 @@ experiment flag until then (A-169).
 | `Bot.TakeoffJumpRead`, `Bot.DirectionRead`, `Bot.BlockWipeAware` | KILLED (kept), A-171; the over-the-top check didn't pay either (19f7b89), so the block-read line is **parked** |
 | `Bot.IntentBoard` (+ `BoardCover`, `BoardPreDiveOwner`) | KILLED, code kept (A-159 gate not met, e0d550e) |
 | `Bot.SetByTempo` | KILLED (kept), A-166 |
-| `RunFullSpike`, `IntentKeep`, `ReadShadowKeep` | **deleted** (T-171.1, T-171.2, T-171.3) |
-| `ReadMatch`, `SealLine`, `ServeIntent` | KILLED → delete queued (T-171.4–.6; ServeIntent (b) lost, A-173) |
-| `Bot.AttackCal` (C, T-158), `Bot.SetPredictsHitter` (B, A-178 item 2) | undecided; 5 with the Anim three, allowed by A-179 until AttackCal is decided |
+| `RunFullSpike`, `IntentKeep`, `ReadShadowKeep`, `ReadMatch` | **deleted** (T-171.1, T-171.2, T-171.3, T-171.4) |
+| `SealLine`, `ServeIntent` | KILLED → delete queued (T-171.5–.6; ServeIntent (b) lost, A-173) |
+| `Bot.SetPredictsHitter` (B, A-178 item 2) | **KILLED (kept)** (A-180: neutral; Config retag owed in B's T-171.5 commit) |
+| `Bot.AttackCal` (C, T-158) | undecided (step 3 phase standard running); 4 with the Anim three = the cap |
 
 ## Ideas parked (not code)
 

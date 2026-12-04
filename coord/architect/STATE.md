@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** b40ea2b (live 1:43 AM PST Dec 4; A-180 written; T-158 step 3 running)
+- **Last reviewed commit:** 80f45eb (scheduled 2:07 AM PST Dec 4; T-171.4 accepted, CI green)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-173
@@ -10,6 +10,15 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 2:07 AM PST Dec 4 scheduled run (10:07Z): reviewed b40ea2b..80f45eb: B cb55ccb (T-171.4 ReadMatch delete) + B's T-171.5 claim.
+  Clone detached + stale local main again → `checkout -B main origin/main` (no add_repo tool needed; push access present).
+  - **CI green on cb55ccb → T-171.4 ACCEPTED.** Flag-0 equivalence traced (left = ∞ → no unreached spots; greedy loop = old match=nil
+    branch). Handbook 07 ledger: ReadMatch deleted, SetPredictsHitter KILLED (kept).
+  - **Owed by B:** Config retag of `Bot.SetPredictsHitter` to KILLED (A-180) in the T-171.5 commit; check it lands (tools/flags → 4 undecided).
+  - **Spot-check TouchService** (L / J / A): contested touches → `stale` + TouchRejected, same-player double → own_touch, no attributes. No new R.
+    **Next spot-check: ServeService**, then BallRenderer.
+  - Class E: deletions only. No new questions, HUMAN.md unchanged. C's T-158 step 3 phase standard still running.
+  - Owner still owes (no reply yet): T-172 rise size, R-191 run look (pass 2), A-172 lean 0 vs 10, T-162 hit-stop / kick feel, T-154 marker choice, Nov 29 API-key step.
 - 1:07 AM PST Dec 4 scheduled run (09:07Z): reviewed 2e3da80..fd5af58 (381785c was my own live check-in): B 104acab (T-171.3 ReadShadowKeep
   delete) + C 817e6ee (STANDBY Rules mutation rows) + claims (B A-178 item 2, C T-158 step 2b). Clone detached → `checkout main` + pull worked.
   - **CI green on 104acab and 817e6ee → T-171.3 ACCEPTED, Rules rows accepted.** 0e0fbe0 (cancelled) is covered by green 53788f6 → confirmed.
