@@ -46,6 +46,84 @@ return function(test)
 		expect.equal(DiveMath.lungeSpeed(0.35), 0, "at the end")
 	end)
 
+	-- R-190: the client sets the lunge velocity once per frame and holds it for the whole frame. Integrate that frame by frame
+	-- at a constant `fps` (set at elapsed = k x dt, held dt, the lunge ends once elapsed >= Duration) with a given drive.
+	local function lungeTotal(drive: (number, number) -> number, fps: number): number
+		local dt = 1 / fps
+		local total, k = 0, 0
+		while k * dt < Config.Dive.Duration do
+			total += drive(k * dt, dt) * dt
+			k += 1
+		end
+		return total
+	end
+	local function stepDrive(e: number, dt: number): number
+		return DiveMath.lungeStepSpeed(e, dt)
+	end
+	local function startOfFrameDrive(e: number, _dt: number): number
+		return DiveMath.lungeSpeed(e)
+	end
+
+	-- Mutation (seen, restored): lungeStepSpeed returning lungeSpeed(elapsed) -> this row (23.05 at 30 fps) and the edge row fail.
+	test("R-190: lungeStepSpeed sums to Dive.Distance at 30 / 60 / 144 fps (21 and 14)", function()
+		for _, fps in { 30, 60, 144 } do
+			expect.near(lungeTotal(stepDrive, fps), 21, 0.01, `Distance 21 at {fps} fps`)
+		end
+		Tune.withOverrides({ ["Dive.Distance"] = 14 }, function()
+			for _, fps in { 30, 60, 144 } do
+				expect.near(lungeTotal(stepDrive, fps), 14, 0.01, `Distance 14 at {fps} fps`)
+			end
+		end)
+	end)
+
+	test(
+		"R-190 mutation: driving at the start-of-frame lungeSpeed overshoots (23.0 / 22.0 / 21.4) and fails the bar",
+		function()
+			local want = { [30] = 23.0, [60] = 22.0, [144] = 21.41 }
+			for _, fps in { 30, 60, 144 } do
+				local got = lungeTotal(startOfFrameDrive, fps)
+				expect.near(got, want[fps], 0.05, `lungeSpeed drive at {fps} fps`)
+				expect.truthy(math.abs(got - 21) > 0.01, `fails the 21 +- 0.01 bar at {fps} fps`)
+			end
+		end
+	)
+
+	test(
+		"R-190: lungeStepSpeed edges (remainder frame, dt 0, before / after the lunge, never above lungeSpeed(0))",
+		function()
+			local d = Config.Dive.Duration
+			-- last frame past Duration covers only the remainder
+			local e, dt = d - 0.01, 1 / 30
+			expect.near(
+				DiveMath.lungeStepSpeed(e, dt) * dt,
+				21 - DiveMath.lungeOffset(e),
+				1e-9,
+				"remainder only"
+			)
+			expect.equal(DiveMath.lungeStepSpeed(0.1, 0), 0, "dt 0")
+			expect.equal(DiveMath.lungeStepSpeed(0.1, -1 / 60), 0, "dt < 0")
+			expect.equal(DiveMath.lungeStepSpeed(-0.01, 1 / 60), 0, "before the start")
+			expect.equal(DiveMath.lungeStepSpeed(d, 1 / 60), 0, "at the end")
+			expect.equal(DiveMath.lungeStepSpeed(d + 0.1, 1 / 60), 0, "after the end")
+			-- HistoryStamp's peak bound (lungeSpeed(0) = 120) stays >= every per-frame drive
+			for _, fps in { 30, 60, 144, 240 } do
+				expect.truthy(
+					DiveMath.lungeStepSpeed(0, 1 / fps) <= DiveMath.lungeSpeed(0),
+					`bounded at {fps} fps`
+				)
+			end
+			-- the average over the frame: below the start speed, above the end-of-frame speed
+			expect.truthy(
+				DiveMath.lungeStepSpeed(0.1, 1 / 60) < DiveMath.lungeSpeed(0.1),
+				"below start-of-frame"
+			)
+			expect.truthy(
+				DiveMath.lungeStepSpeed(0.1, 1 / 60) > DiveMath.lungeSpeed(0.1 + 1 / 60),
+				"above end-of-frame"
+			)
+		end
+	)
+
 	test("hit window [0, 0.55] and busy [0, 1.15) after the dive start", function()
 		expect.equal(DiveMath.inHitWindow(T0, nil), false, "no dive")
 		expect.equal(DiveMath.inHitWindow(T0 - 0.01, T0), false, "before")

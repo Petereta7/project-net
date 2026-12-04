@@ -24,7 +24,8 @@
 --     Stamina.predict) covers DiveMath.cost (else nothing happens, log
 --     "[NET] Dive blocked ..."). Direction = MoveDirection, else facing (DiveMath.direction); the character turns to it
 --     (AutoRotate off). A LinearVelocity (plane X/Z, world, no force limit) on the root drives the lunge at
---     DiveMath.lungeSpeed for Dive.Duration (Dive.Distance in total, ease-out), then the horizontal velocity is zeroed
+--     DiveMath.lungeStepSpeed for Dive.Duration (R-190: each frame's average speed, so Dive.Distance in total at any frame
+--     rate, ease-out), then the horizontal velocity is zeroed
 --     and Dive.Recovery follows: WalkSpeed 0, no jump, no sprint. HipHeight x Anim.DiveHipHeightScale for the whole dive
 --     (placeholder "low to the floor"; the pose itself is ActionController's). Net.ActionState carries `diveAt` (server
 --     time of the start) once; ActionController:StartDive arms the dive box. R-040: if the server refuses it
@@ -107,6 +108,7 @@ local diveQueuedUntil = 0 -- GameClock.localNow: Q pressed in the air dives on t
 local diveStartClock: number? = nil -- GameClock.localNow of the running dive's start
 local diveDir = Vector3.xAxis
 local diveSide = 0 -- T-128: the court side (+1 / -1) the dive started on; its lunge stops at the net wall
+local lastFrameDt = 1 / 60 -- R-190: the last Heartbeat's length (clamped), the estimate of the next frame's; set in update
 local diveSavedHipHeight = 0
 local diveLungeEnded = false
 local diveVelocity: LinearVelocity? = nil
@@ -402,7 +404,7 @@ local function tryDive(h: Humanoid)
 	root.CFrame = CFrame.lookAt(pos, pos + diveDir)
 	local lv = lungeConstraint(root)
 	diveSide = if pos.X > 0 then 1 elseif pos.X < 0 then -1 else 0
-	lv.PlaneVelocity = lungeVelocity(root, DiveMath.lungeSpeed(0), 1 / 60)
+	lv.PlaneVelocity = lungeVelocity(root, DiveMath.lungeStepSpeed(0, lastFrameDt), lastFrameDt)
 	lv.Enabled = true
 	local diveAt = GameClock.now()
 	diveClaimedAt = diveAt
@@ -476,7 +478,7 @@ local function stepDive(h: Humanoid, dt: number): boolean
 		local lv = diveVelocity
 		local root = h.RootPart
 		if lv and root then
-			lv.PlaneVelocity = lungeVelocity(root, DiveMath.lungeSpeed(elapsed), dt)
+			lv.PlaneVelocity = lungeVelocity(root, DiveMath.lungeStepSpeed(elapsed, dt), dt)
 		end
 	elseif not diveLungeEnded then
 		endLunge(h)
@@ -561,7 +563,9 @@ local function update(frameDt: number?)
 	-- R-134: our own prediction reaching 0 with Shift held locks the sprint like a payload does
 	sprintLocked = Stamina.sprintLocks(sprintLocked, stamina, false, InputController:IsDown("Sprint"))
 	-- T-128: the last frame's length stands in for the next one's (the lunge's wall cut), kept in [1/240, 1/20]
-	if stepDive(h, math.clamp(frameDt or 1 / 60, 1 / 240, 1 / 20)) then
+	-- R-190: tryDive drives the lunge's first frame with it too
+	lastFrameDt = math.clamp(frameDt or 1 / 60, 1 / 240, 1 / 20)
+	if stepDive(h, lastFrameDt) then
 		charging = false
 		if
 			sentSprinting

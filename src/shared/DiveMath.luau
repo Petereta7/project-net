@@ -29,6 +29,19 @@ function DiveMath.lungeSpeed(t: number): number
 	return 2 * Tune.get("Dive.Distance") / duration * (1 - t / duration)
 end
 
+-- R-190: the client's per-frame lunge drive (studs/s), NOT the derivative: the average speed over the frame to come,
+-- (lungeOffset(min(elapsed + dt, Duration)) - lungeOffset(elapsed)) / dt, for 0 <= elapsed < Duration and dt > 0, else 0.
+-- CharacterController holds the velocity it sets for the whole next frame, so driving at lungeSpeed (the start-of-frame
+-- speed of a falling line) overshoots by about lungeSpeed(0) x dt / 2 (22.0 studs at 60 fps, 23.0 at 30); this sums to
+-- lungeOffset exactly at any constant frame rate. The last frame covers only the remainder up to Duration.
+function DiveMath.lungeStepSpeed(elapsed: number, dt: number): number
+	local duration = Tune.get("Dive.Duration")
+	if dt <= 0 or elapsed < 0 or elapsed >= duration then
+		return 0
+	end
+	return (DiveMath.lungeOffset(math.min(elapsed + dt, duration)) - DiveMath.lungeOffset(elapsed)) / dt
+end
+
 -- Is the dive box active at time `t` for a dive that started at `diveAt` (same clock)? [diveAt, diveAt + Duration +
 -- HitWindowAfter + `extra`]. nil `diveAt` (no dive) -> false. T-133: `extra` = playerExtraWindow(isBot) for a dive's
 -- own box (nil = 0: bots, the sim, the diving-set rule and Stillpoint keep the plain window).

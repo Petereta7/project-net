@@ -312,7 +312,7 @@ return function(test)
 				string.find(cc, "Court.lungeTowardWall(", 1, true) ~= nil,
 				"the dive lunge is cut at the wall"
 			)
-			local _, uses = string.gsub(cc, "lungeVelocity%(root, DiveMath.lungeSpeed", "")
+			local _, uses = string.gsub(cc, "lungeVelocity%(root, DiveMath.lungeStepSpeed", "") -- R-190: the per-frame drive
 			expect.equal(uses, 2, "dive start + every lunge frame go through it")
 			for _, rel in { "server/Services/BotService.luau", "server/Services/DummyService.luau" } do
 				expect.truthy(

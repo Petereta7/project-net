@@ -2296,3 +2296,38 @@
 - **Owed:** none (no Studio surface). **CI:** `gh` isn't installed here; Architect please check the sha.
 - **Next:** T-171.2–.5 (IntentKeep, ReadShadowKeep, ReadMatch, SealLine) are still lane B's. C takes the next one if B is still on step 4
   and lane C is still empty.
+
+### R-190 — FIXED (Coder C)
+- **Pick:** R-190 minor (the 7:07 PM review assigns it to C right after T-171.1). Claim 3c76d8c8. No Studio.
+- **Baseline:** claim 3c76d8c8 on 8fe88293; default hash 177f502c. Expected: sim hash IDENTICAL (bots and the sim move by `lungeOffset`; only
+  the client's lunge drive changes), the player's lunge = `Dive.Distance` at any frame rate.
+- **Changed:**
+  1. `DiveMath.lungeStepSpeed(elapsed, dt)` = `(lungeOffset(min(elapsed + dt, Duration)) − lungeOffset(elapsed)) / dt` for
+     `0 <= elapsed < Duration` and `dt > 0`, else 0. Commented as the client's per-frame drive, not the derivative. `lungeSpeed` is kept
+     (HistoryStamp's peak bound `lungeSpeed(0)` = 120 is ≥ every step speed; there's a row for that).
+  2. `CharacterController.stepDive` drives at `lungeStepSpeed(elapsed, dt)` (the clamped Heartbeat dt, as before). `tryDive` uses
+     `lungeStepSpeed(0, lastFrameDt)`, with a new module local `lastFrameDt`. `update` sets it every Heartbeat (the same clamp to [1/240, 1/20]
+     the wall cut uses), so the first frame isn't fixed at 1/60. At a 1/60 first frame and a 30 fps client, the overshoot would be ~0.1 stud.
+     The wall cut gets the same dt. The header comment is restated.
+  3. `NetWall.spec` source-scan row greps `lungeVelocity(root, DiveMath.lungeStepSpeed` (still 2 uses).
+- **Rows (`Dive.spec`, 3 new):** a frame-by-frame integrator (velocity set at elapsed = k·dt, held dt, ends at elapsed >= Duration):
+  `lungeStepSpeed` totals **21.000 ± 0.01 at 30 / 60 / 144 fps**, and **14.000 ± 0.01** at Distance 14 (`Tune.withOverrides`). Edge row:
+  the remainder frame covers only `21 − lungeOffset(e)`, dt 0 / dt < 0 / before / at / after the lunge → 0, step speed ≤ `lungeSpeed(0)` at
+  30–240 fps, and it sits between the start- and end-of-frame speeds. **Mutation row:** the same integrator driven by `lungeSpeed(e)` gives
+  **23.05 / 22.0 / 21.41** (R-190's hand model 23.0 / 22.0 / 21.4) and is asserted to miss the 21 ± 0.01 bar.
+  **Mutation (seen, restored):** `lungeStepSpeed` returning `lungeSpeed(elapsed)` → the 30 / 60 / 144 row fails (`got 23.0476` at 30 fps)
+  and the edge row fails (remainder 0.114 vs 0.017). The NetWall row fails at 0 uses if either call site goes back to `lungeSpeed`.
+- **Hash:** `lune run tools/default_hash --record` = **177f502c unchanged** (Windows; 60 x set x 4 phases; inputs 0e0c83722650, HEAD 3c76d8c8).
+  The new function is unused by the sim, so the play is identical. check_all on the next run: `177f502c -> 177f502c`.
+- **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (655 s; cache + affected 125 of 262 specs; test_all 1348 + 1394 cached =
+  2742). The first run failed stylua on the new rows' formatting, so I ran stylua and re-ran (the PASS above). WARNs: the stale-hash line (DiveMath
+  is a sim input; cleared by the record above) and the ledger's 6 > 4 (unchanged).
+  `git pull --rebase` failed on `src` (the known C-clone lock), so I re-applied the diff on origin/main 89e4af75 without a rebase (upstream: B's LaneMix tests / tool + coord). Re-ran on that tree:
+  **PASS: all 6 checks** (164 s; affected 129 of 263 specs), with no stale-hash WARN.
+  B's T-171.2 (b329540f: BotBrain / Config / its own hash record) landed before my push, so I re-applied the diff on b329540f again,
+  re-recorded `default_hash --record` = **177f502c** (inputs b14d2d9b70f3, HEAD b329540f), and re-ran check_all: **PASS: all 6 checks** (559 s; affected 129 of 263).
+- **Owed (lane A, next batched Studio session):** R-190 step 4. Use the T-129 setup (root from (−28, 3, 0) facing +X, PostSimulation samples):
+  3 dives at 60 fps and 3 at the 30 fps spin cap, lunge **21.0 ± 0.15** at both (was 21.86 at 60). Then re-run the T-129 net row at gap 3,
+  30 fps only (bounce ≤ 0.137). Class F: same input, same result at 30 / 60.
+- **CI:** `gh` isn't installed here; Architect please check the sha.
+- **Next (C):** ServeIntent (b) (A-168) once the ledger has room, else T-171.2–.5 only if B releases them, else the standby list.
