@@ -547,3 +547,25 @@
 - **Checks:** `[check_all] PASS: all 6 checks (287 s; step 4 local; cache + affected 22 of 269 specs); fingerprint 1d4ec7dc5d9a`; test_all
   216 passed + 2548 cached = 2764. CI: `gh` not installed here. Studio: none needed.
 - **Next (C):** STANDBY until a lane-C item is queued (or B's next unclaimed no-Studio item).
+
+### STANDBY: Zone mutation rows — DONE (Coder C)
+- **Baseline:** origin/main 018c9e8f (my claim on 6842e6f5); default hash 177f502c; predicted: tests only, no hash change. Lane C has
+  nothing claimable: STANDBY until B's T-173 part 1 (`Bot.AimTurn`, claimed 8e8341f) lands, then the aim_cue readout. Handbook 04
+  standby: "add a missing mutation row". `tests/Zone.spec` had no mutation notes.
+- **Sweep:** 27 hand-written mutants of `src/shared/Zone.luau` (flipped `<` / `>=` edges, dropped nil / `> 0` / active / gate checks,
+  dropped writes, cap and step changes, Duration source, `tuned` flag, multiplier swaps / constants in `multipliers` and
+  `multipliersAt`), each run against Zone.spec + InputWindows.spec (`--fast`; the fast specs that require Zone). The file was written
+  and restored byte for byte; `git status` clean on src. **18 killed, 9 survived.** 8 hide behind real Config values that coincide:
+  PointsPerTouch 1, Power == Hitbox 1.15, Tune's Zone.Duration default == Config's 20.
+- **Changed (tests only):** 2 rows at the end of `tests/Zone.spec.luau` (+ a `Tune` require):
+  - an injected config (step 4, cap 10, Duration 3, power 1.5 / hitbox 2 / cost 0.5): points, cap, activeUntil and both multiplier
+    paths read the injected values. It kills `+ PointsPerTouch` → `+ 1`, "activate always Tune.get", `tuned = cfg == nil` → true, and
+    the 3 power / hitbox swaps;
+  - the default Zone, built outside a `Tune.withOverrides({ Zone.Duration = 7 })` and activated inside it, ends at 5 + 7. It kills
+    "activate always `z.config.Duration`" and `tuned` → false.
+  A re-run of the sweep against Zone.spec alone: all 8 now fail. The 9th survivor is **equivalent** (comment in the spec): isActive's
+  `untilTime ~= nil and now < untilTime` → `now < (untilTime or 0)` differs only at now < 0, and GameClock time is never negative.
+- **Hash:** tests only; 177f502c (check_all: "sim inputs unchanged").
+- **Checks:** `[check_all] PASS: all 6 checks (167 s; step 4 local; cache + affected 21 of 269 specs); fingerprint cd8dd2329b17`; test_all
+  219 passed + 2547 cached = 2766. CI: `gh` not installed here. Studio: none needed.
+- **Next (C):** STANDBY until B's T-173 part 1 lands, then the aim_cue readout at `Bot.AimTurn` 1.
