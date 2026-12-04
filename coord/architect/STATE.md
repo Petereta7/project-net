@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 61b395b (live 11:06 PM PST Dec 3; T-169.1 in code)
+- **Last reviewed commit:** 61b395b (live 11:06 PM + scheduled 11:07 PM PST Dec 3; CI green 07b5c56 / 1e6cee1 → T-172 + T-169.1 ACCEPTED; no new R)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-173
@@ -10,6 +10,18 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 11:07 PM PST Dec 3 scheduled run (07:07Z Dec 4): only an architect commit past 61b395b, but the 10:31 / 11:06 live check-ins had only
+  logged T-172 / T-169.1 "in code" → did the code read, CI and spot-check (as at 6:20 PM). Clone detached + stale local main again →
+  `checkout -B main origin/main` (no add_repo tool in this session).
+  - **CI green on 07b5c56 and 1e6cee1 → T-172 ACCEPTED, T-169.1 ACCEPTED.** Knee cost recomputed (law of cosines, 0.82 / 0.93):
+    0.2 → 55.4°, 0.1 → 39°, 0.05 → 27.5°. A's linear HoldDrift reading confirmed (in the T-169 status, no A-ID).
+  - T-169.3 wiring notes written under T-169 (held aliases the live table → poses must stay immutable; BodyAnimator frame clock;
+    per-character state reset; remote contact on echo). Check them when .3 lands.
+  - **Spot-check BallRenderer** (B / K / L): freeze event vs GameClock.Changed either order, repeated freezes, payload checks. No new R.
+    **Next spot-check: ActionController**, then CharacterController.
+  - Class E: PoseStepper takes `now` as a parameter, no clock call. No new questions, HUMAN.md has only A's T-172 rise-size ask.
+  - Owner still owes (no reply yet): T-172 rise size (0.2 / 0.1 / 0.05), R-191 run look (pass 2), T-162 hit-stop / kick feel, T-154
+    marker choice, Nov 29 API-key step.
 - 10:07 PM PST Dec 3 scheduled run (06:07Z Dec 4): reviewed 207efb9..00567d1: B 19f7b89 (A-171 (a) behind `Bot.BlockWipeAware` 0) + B's
   R-192 claim. A live check-in (75f35fe) logged the same result at 06:06Z while this ran; this run added the code read, CI and the
   spot-check. Clone detached + stale shallow main again (no add_repo tool) → `checkout -B main origin/main` + `fetch --deepen`.
