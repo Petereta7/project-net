@@ -27,7 +27,6 @@ local TouchMath = require("./TouchMath")
 local Trajectory = require("./Trajectory")
 local Tune = require("./Tune")
 local BotTeam = require("./BotTeam")
-local BotServe = require("./BotServe")
 local SetCall = require("./SetCall")
 local StillpointMath = require("./StillpointMath")
 local TeamIntent = require("./TeamIntent")
@@ -6467,65 +6466,16 @@ end
 -- landing (TouchMath.serveTarget, inside the lines) farthest in time from every receiver; the difficulty's aim error
 -- on top. Without receivers (BotService) the aim is T-081's random one. A jump serve's aim is chosen at the contact
 -- (MatchSim: BotBrain.attackAim against the receivers).
--- T-102: with Bot.ServeIntent 1 and receivers, BotServe.choose picks the style and the floater aim (seams, the weakest
--- passer and the hitter from `intent`, deep corners, mixing); `intent` = the receivers with ids / pass quality / hitter
--- flags and the serving team's recent zones (BotServe.view), nil = the bare `receivers`. Bot.ServeIntent 0 = the code
--- below, unchanged (same draws, same hash).
+-- (T-102's serve with intent, Bot.ServeIntent, is deleted: T-171.6 / A-173.)
 function BotBrain.serveTask(
 	r: Rng,
 	side: number,
 	now: number,
 	spot: Vector3,
 	receivers: { BotTeam.Defender }?,
-	level: number?,
-	intent: BotServe.View?
+	level: number?
 ): Task
-	-- T-102 part 3 (A-078): Bot.ServeIntentParts splits the intent; a part off falls back to the T-083 code for it.
-	local useStyle, useFloat = BotServe.uses("style"), BotServe.uses("float")
-	if receivers and #receivers > 0 and useStyle and useFloat then
-		local facing = BotBrain.netFacing(side)
-		local view: BotServe.View = intent or { receivers = BotServe.receiversOf(receivers) }
-		local choice = BotServe.choose(function(): number
-			return BotBrain.next(r)
-		end, side, spot, facing, view, level or Tune.get("Bot.Difficulty"))
-		return {
-			kind = "serve",
-			goal = spot,
-			goalAt = now,
-			facing = facing,
-			style = choice.style,
-			tossAt = now + BotBrain.range(r, 0.3, 1.2),
-			aim = choice.aim,
-			targetSide = -side,
-		}
-	end
-	if receivers and #receivers > 0 and useFloat then -- the floater aim only: BotServe's aim, T-083's coin for the style
-		local facing = BotBrain.netFacing(side)
-		local view: BotServe.View = intent or { receivers = BotServe.receiversOf(receivers) }
-		local jump = BotBrain.chance(r, 0.5)
-		local choice = BotServe.choose(function(): number
-			return BotBrain.next(r)
-		end, side, spot, facing, view, level or Tune.get("Bot.Difficulty"))
-		return {
-			kind = "serve",
-			goal = spot,
-			goalAt = now,
-			facing = facing,
-			style = if jump then "jump" else "floater",
-			tossAt = now + BotBrain.range(r, 0.3, 1.2),
-			aim = choice.aim,
-			targetSide = -side,
-		}
-	end
-	-- The style only: BotServe.pJump by depth instead of the coin; the aim below is T-083's seam serve.
-	local jump = if receivers
-			and #receivers > 0
-			and useStyle
-		then BotBrain.next(r) < BotServe.pJump(
-			intent or { receivers = BotServe.receiversOf(receivers) },
-			side
-		)
-		else BotBrain.chance(r, 0.5)
+	local jump = BotBrain.chance(r, 0.5)
 	local facing = BotBrain.netFacing(side)
 	local aim =
 		TouchMath.rotateYaw(BotBrain.pitched(facing, BotBrain.range(r, 0, 35)), BotBrain.range(r, -25, 25))
@@ -6552,13 +6502,6 @@ function BotBrain.serveTask(
 		aim = TouchMath.rotateYaw(aim, BotBrain.range(r, -3, 3) * (1 - d))
 	end
 	local tossAt = now + BotBrain.range(r, 0.3, 1.2)
-	if receivers and #receivers > 0 and BotServe.uses("jitter") then
-		-- T-102 part 3 step 2b (Q-046 item 2, the control arm): the intent floater's yaw error, one more draw after
-		-- the toss time so every earlier draw matches the off serve.
-		aim = BotServe.yawError(function(): number
-			return BotBrain.next(r)
-		end, aim, math.clamp(level or Tune.get("Bot.Difficulty"), 0, 1))
-	end
 	return {
 		kind = "serve",
 		goal = spot,

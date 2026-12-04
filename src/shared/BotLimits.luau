@@ -3,13 +3,13 @@
 -- the built-in human-like limits a bot plays with. Pure (Tune + Config only; unit-tested in Lune).
 --
 --   Bot.HumanLimits (TUNE 0 / 1, default 0 = off): perfect bots. Each limit reads its live TUNE `Bot.<name>`, whose
---     Config default is the perfect value (Reaction 0, VirtualLatency 0, ServeAimErrorMin 0, GlideNoise 0,
+--     Config default is the perfect value (Reaction 0, VirtualLatency 0, GlideNoise 0,
 --     PracticeDifficulty 1). The live TUNE still moves it (the engine scenarios inject Bot.VirtualLatency this way).
 --   Bot.HumanLimits 1: every limit is the old value kept on file in Config.Bot.HumanLimitValues (Reaction 0.12,
---     VirtualLatency 0.06, ServeAimErrorMin 0.5, GlideNoise 0.5, PracticeDifficulty 0.6): today's play before T-116,
+--     VirtualLatency 0.06, GlideNoise 0.5, PracticeDifficulty 0.6): today's play before T-116,
 --     bit for bit (the 60 x set hash row). The live TUNE of a limit is ignored while the switch is on.
 --
---   BotLimits.NAMES        the five limit names (frozen).
+--   BotLimits.NAMES        the four limit names (frozen; T-171.6 deleted ServeAimErrorMin with the serve intent).
 --   BotLimits.on()         Bot.HumanLimits >= 0.5.
 --   BotLimits.get(name)    the value in force now (errors on an unknown name).
 --   BotLimits.reaction()   = get("Reaction"): s before a bot starts moving for a new ball at max difficulty. 0 means the
@@ -23,8 +23,7 @@ local Tune = require("./Tune")
 
 local BotLimits = {}
 
-BotLimits.NAMES =
-	table.freeze({ "Reaction", "VirtualLatency", "ServeAimErrorMin", "GlideNoise", "PracticeDifficulty" })
+BotLimits.NAMES = table.freeze({ "Reaction", "VirtualLatency", "GlideNoise", "PracticeDifficulty" })
 
 local known: { [string]: boolean } = {}
 for _, name in BotLimits.NAMES do

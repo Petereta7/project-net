@@ -274,7 +274,7 @@ local function record(scope: Scope, p: Point)
 end
 
 -- R-162: the side swap (BotService's `swap` event, between rallies): the two sides' maps and off-grid counts change
--- labels in both scopes, as SideSwap.memory does for the serve memory.
+-- labels in both scopes, as SideSwap.exchange does for the per-side tables.
 function HeatMapFeed.exchange(book: Book)
 	for _, scope in { book.match, book.session } do
 		scope.maps = { A = scope.maps.B, B = scope.maps.A }

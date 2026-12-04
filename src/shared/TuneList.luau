@@ -538,21 +538,6 @@ add("Bots", "Bot.BlockWipeShare", 0.1, 0, 1, "Bot block wipe-band lane share (x)
 add("Bots", "Bot.PreDiveMinP", 0.05, 0, 1, "Bot pre-dive min read probability") -- T-090
 add("Bots", "Bot.BackupSlack", 0.01, 0, 1, "Bot backup when owner slack under (s)") -- R-074
 add("Bots", "Bot.BackupOffTarget", 0.5, 0, 40, "Bot backup when set this far off target (studs)") -- R-074
-add("Bots", "Bot.ServeIntent", 1, 0, 1, "Bot serve with intent (1 on)") -- T-102
-add("Bots", "Bot.ServeIntentParts", 1, 0, 15, "Bot serve intent parts (1 style 2 float 4 jump 8 jitter)") -- T-102 part 3
-add("Bots", "Bot.SeamTime", 0.05, 0, 2) -- T-102
-add("Bots", "Bot.SeamTie", 0.01, 0, 1) -- T-102
-add("Bots", "Bot.ServeSeamGain", 0.01, 0, 1) -- T-102
-add("Bots", "Bot.ServeWeakGain", 0.05, 0, 3) -- T-102
-add("Bots", "Bot.ServeHitterGain", 0.01, 0, 1) -- T-102
-add("Bots", "Bot.ServeDeepGain", 0.01, 0, 1) -- T-102
-add("Bots", "Bot.ServeErrorCost", 0.1, 0, 10) -- T-102
-add("Bots", "Bot.ServeAimError", 0.1, 0, 10, "Bot serve aim error at difficulty 0 (deg)") -- T-102
-add("Bots", "Bot.ServeAimErrorMin", 0.05, 0, 5, "Bot serve aim error at max (deg)") -- T-102
-add("Bots", "Bot.ServeTemperature", 0.01, 0, 1) -- T-102
-add("Bots", "Bot.ServeRepeatPenalty", 0.01, 0, 1) -- T-102
-add("Bots", "Bot.ServeShallowGap", 0.5, 1, 40) -- T-102
-add("Bots", "Bot.ServeJumpMin", 0.01, 0, 0.5) -- T-102
 add("Bots", "Bot.ServePassScale", 0.5, 1, 40) -- T-102
 add("Replay", "Replay.MaxRoundSeconds", 5, 10, 600, "Replay max round (s)") -- T-086
 add("Replay", "Replay.TailSeconds", 0.1, 0, 5, "Replay tail after the point (s)") -- T-086

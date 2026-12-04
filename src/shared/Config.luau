@@ -579,33 +579,16 @@ local Config = {
 		HumanLimitValues = {
 			Reaction = 0.12, -- s, the old constant reaction in BotBrain
 			VirtualLatency = 0.06, -- s one way (a 120 ms round trip), R-044
-			ServeAimErrorMin = 0.5, -- degrees, T-102
 			GlideNoise = 0.5, -- studs, T-104 part 2
 			PracticeDifficulty = 0.6, -- A-047
 		},
 		Reaction = 0, -- T-116 TUNE (BotLimits), s before a bot starts moving for a new ball at max difficulty; 0 = the first frame it sees after the event (was a constant 0.12 in BotBrain)
 		VirtualLatency = 0, -- R-044 TUNE (BotLimits), s one way; T-116: 0 = no added latency (bot requests arrive with no rewind; was 0.06)
 		ServeDelay = 1.5, -- T-082 TUNE, s from a bot getting the serve ball to its serve task starting
-		-- T-102 serve with intent (shared/BotServe). Scores are in seconds of the receivers' reach time.
-		-- FLAG C made:T-102 decide:T-160.5 rule:none state:KILLED
-		ServeIntent = 0, -- T-102 TUNE switch: 1 = BotServe picks the style + floater target (seams, weakest passer, hitter, deep corners, line risk, mixing); 0 = T-083's seam serve (the old hash)
-		ServeIntentParts = 7, -- T-102 part 3 (A-078) diagnostic TUNE, bit mask of what Bot.ServeIntent turns on: 1 = the style mix (pJump by depth), 2 = the floater aim (BotServe.choose), 4 = the jump-serve aim (BotServe.jumpAim); a part off = T-083's code for it. 7 = all (the part 2 "on" hash). 8 = control arm (Q-046): T-083's floater aim + the intent floater's yaw error, only when bit 2 is off
-		SeamTime = 0.6, -- T-102 TUNE, s: a seam = the two nearest receivers both need over this ...
-		SeamTie = 0.15, -- T-102 TUNE, s: ... and are within this of each other
-		ServeSeamGain = 0.15, -- T-102 TUNE, s added for a seam
-		ServeWeakGain = 0.6, -- T-102 TUNE, s per unit of pass quality the target's owner is below its team's mean
-		ServeHitterGain = 0.15, -- T-102 TUNE, s added when the target's owner is the hitter about to attack
-		ServeDeepGain = 0.1, -- T-102 TUNE, s at the deep corner (x depth share x width share)
-		ServeErrorCost = 2, -- T-102 TUNE, s: the score cost of a certain serve error (x the expected out share)
-		ServeAimError = 2, -- T-102 TUNE, degrees of serve aim error (yaw and pitch, uniform +-) added at difficulty 0
-		ServeAimErrorMin = 0, -- T-102 TUNE (BotLimits), degrees of serve aim error at every difficulty (T-116: was 0.5)
-		ServeTemperature = 0.1, -- T-102 TUNE, s: softmax temperature over the best targets (-> 0 = argmax)
-		ServeRepeatPenalty = 0.1, -- T-102 TUNE, s per recent serve to the same 3 x 3 zone
-		ServeShallowGap = 14, -- T-102 TUNE, studs: the back line's gap to the baseline where a jump serve is even odds (ramp 0.5x..1.5x)
-		ServeJumpMin = 0.15, -- T-102 TUNE: the least share of either style (mixing)
+		-- T-102: the serve -> pass tracker (shared/BotServe; the metrics replay reads it). T-171.6 (A-173): the serve with intent
+		-- (Bot.ServeIntent, its scoring gains and aim error) is deleted.
 		ServePassScale = 12, -- T-102 TUNE, studs: pass quality = 1 - flat distance from the setter target / this
-		ServeMemory = 6, -- T-102: recent serve zones kept per serving team (the anti-pattern term)
-		ServeTop = 8, -- T-102: targets in the softmax draw
+		ServeMemory = 6, -- T-102: recent serve zones kept per serving team
 		-- T-097 part 1 (shared/TeamIntent): the team's intent board (an ordered auction per team tick).
 		CallDelay = 0.1, -- T-097 TUNE, s: a teammate's CHANGE of plan reaches the others this much later (a voice call is not instant; the first call of an attack is heard in the same pass)
 		IntentSwitchGain = 0.05, -- T-097 TUNE, odds mass: a bot keeps its plan unless the best option covers this much more (no dithering)

@@ -7,9 +7,7 @@ local BotBrain = require("../src/shared/BotBrain")
 local BotDriver = require("../src/shared/BotDriver")
 local BotLatency = require("../src/shared/BotLatency")
 local BotLimits = require("../src/shared/BotLimits")
-local BotServe = require("../src/shared/BotServe")
 local Config = require("../src/shared/Config")
-local TouchMath = require("../src/shared/TouchMath")
 local Tune = require("../src/shared/Tune")
 local TuneList = require("../src/shared/TuneList")
 local BotParams = require("./BotParams")
@@ -20,12 +18,10 @@ local ON = { ["Bot.HumanLimits"] = 1 }
 local OLD = {
 	Reaction = 0.12,
 	VirtualLatency = 0.06,
-	ServeAimErrorMin = 0.5,
 	GlideNoise = 0.5,
 	PracticeDifficulty = 0.6,
 }
-local PERFECT =
-	{ Reaction = 0, VirtualLatency = 0, ServeAimErrorMin = 0, GlideNoise = 0, PracticeDifficulty = 1 }
+local PERFECT = { Reaction = 0, VirtualLatency = 0, GlideNoise = 0, PracticeDifficulty = 1 }
 
 -- The player-side timing keys (input buffers, frame windows, RootReport / rewind tolerances) as they were before T-116.
 local PLAYER_KEYS: { [string]: number } = {
@@ -201,35 +197,6 @@ return function(test)
 		end)
 	end)
 
-	test(
-		"T-116 serve: 0 yaw / pitch aim error at difficulty 1 off; up to 0.5 deg on; difficulty still adds",
-		function()
-			local aim = Vector3.new(-40, 18, 6)
-			local function spread(level: number): number
-				local worst = 0
-				for i = 1, 200 do
-					local k = 0
-					local u = function(): number
-						k += 1
-						return ((i * 7919 + k * 104729) % 1000) / 1000
-					end
-					local out = BotServe.withError(u, aim, level)
-					local dyaw = math.abs(math.deg(math.atan2(out.Z, out.X) - math.atan2(aim.Z, aim.X)))
-					local dpitch = math.abs(TouchMath.pitchDegrees(out) - TouchMath.pitchDegrees(aim))
-					worst = math.max(worst, dyaw, dpitch)
-					expect.near(out.Magnitude, aim.Magnitude, 1e-4)
-				end
-				return worst
-			end
-			expect.truthy(spread(1) < 1e-4, `off, level 1: {spread(1)} deg`)
-			expect.truthy(spread(0.5) > 0.3, "difficulty below 1 still adds its own error")
-			Tune.withOverrides(ON, function()
-				local s = spread(1)
-				expect.truthy(s > 0.3 and s <= 0.5 + 1e-4, `on, level 1: {s} deg`)
-			end)
-		end
-	)
-
 	test("T-116 glide: 0 in-air read error at difficulty 1 off; +-0.5 on", function()
 		local worstOff, worstOn = 0, 0
 		for id = 1, 12 do
@@ -300,7 +267,6 @@ return function(test)
 					["BotLimits.reaction()"] = 14, -- + BotBrain.calledPlan (T-096 part 3 setter-call rule) + apeChoice's window start (T-147)
 				},
 				["src/shared/BotDriver.luau"] = { ['BotLimits.get("GlideNoise")'] = 1 },
-				["src/shared/BotServe.luau"] = { ['BotLimits.get("ServeAimErrorMin")'] = 1 },
 				["tests/MatchSim.luau"] = { ['BotLimits.get("VirtualLatency")'] = 2 }, -- spike path + the R-065 window
 			}
 			for path, sites in want do

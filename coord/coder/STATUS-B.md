@@ -3253,3 +3253,39 @@ commit speed - real, median    | +7.7 → −9.8 | +21.0 → −0.0
   decision, so bot hitters turning toward their aim still waits.
 - **Hash:** `default_hash --record` → **177f502c** (inputs 297572fd4a42; only the Config comment changed).
 - **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (539 s; 2627 passed + 144 cached = 2771; fingerprint 197e165443cb).
+
+### T-171.6 — DONE: `Bot.ServeIntent` deleted (T-102 serve with intent); refactor, `--same` IDENTICAL, 177f502c (Coder B)
+- **Pick:** CURRENT ORDER (2:07 AM Dec 4) B line: T-171.5 (done, 584c023d) + A-180 retag (623258ae) → **T-171.6** (A-173). No OPEN
+  blocker / major R for B (R-063 / R-069 wait on T-098 / T-100 per their own status lines).
+- **Baseline:** base d1b0c8f9, default hash 177f502c, predicted: no change. At `ServeIntent` 0 `BotServe.uses` was false for every part,
+  so `serveTask` drew `chance(r, 0.5)` first and ran T-083's seam serve (same draws), the jitter draw never ran, and both jump-serve aim
+  sites fell through to the old path. The live / sim serve memory had no rng and fed only the intent view.
+- **What went (A-173):** in `shared/BotServe` the whole intent half: `Receiver` / `View` / `Parts` / `Choice` / `Body` types,
+  `receiversOf`, `receiversFrom`, `view`, the scoring (`parts`, gains, line risk), `uses`, `pJump`, the softmax `pick`, the floater
+  grid + its cache, `choose`, `jumpAim`, `withError`, `yawError`. `BotBrain.serveTask`'s three intent branches, the jitter arm and its
+  7th `intent` argument. BotService: `state.serveMem` / `serveTrack` (init, swap flush, match reset), the intent view at the serve, the
+  `onTouch` feed and `spikeAimFor`'s jump-serve intent branch (`aim_serve_intent` counter); the autopilot's trailing `nil` argument.
+  MatchSim: `serveMem` / `serveTrack`, the swap flush, the `onTouch` feed, `serveView`, `jumpServeAim` (+ `serveIntentJump` counter).
+  `SideSwap.memory`. Config `ServeIntent` (+ FLAG tag), `ServeIntentParts`, `SeamTime`, `SeamTie`, `ServeSeamGain`, `ServeWeakGain`,
+  `ServeHitterGain`, `ServeDeepGain`, `ServeErrorCost`, `ServeAimError`, `ServeAimErrorMin` (+ its `HumanLimitValues` entry), `ServeTemperature`,
+  `ServeRepeatPenalty`, `ServeShallowGap`, `ServeJumpMin`, `ServeTop`; the 15 TuneList keys. `BotLimits.NAMES` is 4 names now
+  (`ServeAimErrorMin` was read only by `withError`).
+- **Kept:** the serve → pass tracker (`newMemory` / `notePass` / `passOf` / `noteServe` / `recentOf` / `passQuality` / `newTrack` /
+  `onTouch` / `flush` / `zone`) and Config `ServePassScale` / `ServeMemory`. tests/MatchMetrics, SimSweep's pass-quality table and
+  tests/ServeSplit (tools/serve_split) replay logs through them. `tools/serve_split` reads plain logs, not intent, so it stays.
+- **Rows:** BotServe.spec 17 → 4: the pinned pre-T-102 serve row stays (no intent arg / override now). **Mutation (seen, restored):**
+  `chance(r, 0.6)` → the row FAILS. Memory row (the `view` lines dropped), zones, the tracker row stay. Deleted: every flag-1 row (choose,
+  seams, weakest passer, hitter, line risk, style, mixing, receiversFrom, `uses` bits, part-3 arms, the two MatchSim intent runs).
+  BotLimits.spec: the serve aim-error row and its reader-count entry gone, OLD / PERFECT drop the key. MatchFormat.spec's swap row
+  and SideSwap.spec's first row lose their serve-memory checks; the rest of each row is unchanged. OneBall.spec's allow-list loses BotServe (no grid).
+  ShardTimes: the 5 deleted slow rows' keys removed.
+- **Hash:** `sim_sweep --matches 8 --seed0 8500 --length set --phases 4 --same .cache/sweeps/a164s3base` → **SAME CHECK: IDENTICAL**
+  (32 sets; Config hash 787c8950 vs 1ee3f4d7: Config changed, play didn't). `default_hash --record` → **177f502c** (inputs e6648a2d8de9; after the rebase onto C's T-158 commit a23f9438, which changed Config and
+  the hash record, re-recorded → **177f502c**, inputs b9c582dd3be0).
+- **Ledger:** `tools/flags` → 33 tagged, ServeIntent gone; **undecided 3 (cap 4)** after the rebase (C's a23f9438 retagged AttackCal KILLED). Handbook 07 still lists ServeIntent in its
+  "delete queued" row and the A-078 note (Architect's file). That ends T-171 (.0–.6).
+- **Studio:** none (no live behaviour change at flag 0).
+- **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (468 s; affected full: 2631 passed + 126 cached = 2757; fingerprint
+  b712bf0f4715). After the rebase onto 234d3252: **PASS: all 6 checks** again (635 s; 2613 passed + 144 cached = 2757;
+  fingerprint fd7384952eeb).
+- **Next (B):** undecided is now 3, which meets A-179's "≤ 3". So next is bot hitters turning toward their aim (A-179), unless the Architect re-orders.

@@ -18,7 +18,6 @@ local fs = require("@lune/fs")
 
 local BotBrain = require("../src/shared/BotBrain")
 local BotDriver = require("../src/shared/BotDriver")
-local BotServe = require("../src/shared/BotServe")
 local Court = require("../src/shared/Court")
 local MatchFlow = require("../src/shared/MatchFlow")
 local Rules = require("../src/shared/Rules")
@@ -149,23 +148,12 @@ local function src(rel: string): string
 end
 
 return function(test)
-	test("T-131 2b: side sign, { A, B } exchange, the serve memory moves with its team", function()
+	test("T-131 2b: side sign, { A, B } exchange", function()
 		expect.equal(SideSwap.sign("A"), -1)
 		expect.equal(SideSwap.sign("B"), 1)
 		local idx = SideSwap.exchange({ A = 2, B = 5 })
 		expect.equal(idx.A, 5)
 		expect.equal(idx.B, 2)
-		local mem = BotServe.newMemory()
-		BotServe.notePass(mem, "A", -12, 0.9) -- a receiver of the team on side A (the humans' mates in set 1)
-		local swapped = SideSwap.memory(mem)
-		expect.equal(
-			BotServe.passOf(swapped, "B", -12),
-			BotServe.passOf(mem, "A", -12),
-			"the book follows the team"
-		)
-		expect.equal(swapped.passes.A, nil)
-		local back = SideSwap.memory(swapped)
-		expect.equal(BotServe.passOf(back, "A", -12), BotServe.passOf(mem, "A", -12))
 	end)
 
 	test(

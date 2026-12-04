@@ -2,15 +2,14 @@
 -- SideSwap (T-131 slice 2b): the live server's physical side swap after a set. Pure: no Instance access.
 --
 -- BotService labels every team by its COURT SIDE ("A" = -X, "B" = +X), as MatchSim does: the rally rules, the bots'
--- side signs, serverIdx, the serve memory and the log all read side labels. The humans' match team ("Team 1",
+-- side signs, serverIdx and the log all read side labels. The humans' match team ("Team 1",
 -- Rules match team "A") starts on side A; after every set the teams change sides (Rules.matchPoint flips
 -- `swapped`), so a swap moves each team's state to the other label: every bot's team + side sign, the humans' side,
--- the rotation index, the per-side set count, the serve memory. A-119 (2): the swap happens during the SetBreak
+-- the rotation index, the per-side set count. A-119 (2): the swap happens during the SetBreak
 -- (after the set's point pause), never mid-rally; a new match puts the humans back on side A (Rules.newMatch is
 -- unswapped).
 
 local BotBrain = require("./BotBrain")
-local BotServe = require("./BotServe")
 local Court = require("./Court")
 local Rules = require("./Rules")
 local Types = require("./Types")
@@ -37,14 +36,6 @@ end
 -- A { A, B } table with its two values exchanged (serverIdx, sets: the values follow their team to the other label).
 function SideSwap.exchange<T>(t: { A: T, B: T }): { A: T, B: T }
 	return { A = t.B, B = t.A }
-end
-
--- The serve memory with each team's books moved to the other side label (BotServe.Memory is keyed by side label).
-function SideSwap.memory(mem: BotServe.Memory): BotServe.Memory
-	return {
-		passes = { A = mem.passes.B, B = mem.passes.A },
-		recent = { A = mem.recent.B, B = mem.recent.A },
-	}
 end
 
 -- The fields of a bot body a swap rewrites (BotService's Body has these and more).

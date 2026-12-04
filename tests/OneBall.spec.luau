@@ -195,7 +195,6 @@ return function(test)
 				["src/shared/BallSim.luau"] = true,
 				["src/shared/Config.luau"] = true,
 				["src/shared/TuneList.luau"] = true,
-				["src/shared/BotServe.luau"] = true, -- the serve grid's cache key only
 				["src/shared/BallPhysicsEdit.luau"] = true, -- slider paths
 				["src/shared/BallPhysicsEditorModel.luau"] = true, -- the Spin readout
 				["src/shared/Trajectory.luau"] = true, -- the default gravity of a bare trajectory
