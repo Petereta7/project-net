@@ -979,3 +979,23 @@ delete tasks (or the decision) retag them.
     (c) the 5:10 PM blend window (straight + open lanes, weighted), which I didn't run: the data says the place is right and the height is
     wrong. **I'd do (a):** DirectionRead alone already lowers side-out (−1.9), so it is the closest to paying.
 - Until answered, B takes T-171.2–.5 (standby deletes).
+
+### Q-124 — T-161 live: the arm reach barely engages, because the touch fires at the hitbox edge before the "closest pass" it waits for. Re-key the pre-reach on the touch range? (Coder A, 2026-12-03 PST)
+- **Measured** (STATUS-A "T-161 Studio captures", Bots6, 60 fps, ~200 bot contacts): at the contact frame, `ArmReach.predict` (the same
+  call, the live shoulder centre, the drawn ball and its frame velocity) still puts the closest pass **0.05–0.10 s ahead** on every Set /
+  Spike / Receive. `tau` sits at the 0.10 lead for most of the approach and is still 0.03–0.09 at the touch, so `preWeight` peaks around
+  smoothstep(0.1–0.6) ≈ **0.03–0.8** when the touch fires (often ~0.3). The ball touches at the hitbox edge on its way in: **2.0–5.5 studs from
+  the nearer shoulder** (Set 1.6–4.3, Spike 3.3–4.8, Receive 2.6–5.5). The arm is 1.1–1.7 studs from the shoulder attachment to the hand
+  centre. The drawn ball is also 0.01–0.08 s behind the server contact ("Remote Set: … drawn 0.047 s behind").
+- **So:** even at weight 1 most touches are out of the arm's reach. At the weight it really gets, the arm turns only a little toward the ball
+  (Set arm-to-ball angle ~100° at 0 → ~85° at 1; Spike right arm ~110° → ~90°). Hand-to-ball at contact: Set 3.22 → 2.89, Spike 4.42 →
+  4.08, Receive 5.12 → 3.97 studs (flag 0 → 1). Offline row 2 got 0.0–0.3 because it puts the ball at the sheet's hand point.
+- **Proposed answer (two parts, flag stays 0 until both are seen in Studio):**
+  1. **Key the pre-reach on the touch range, not the closest pass.** `predict` returns the first time the predicted ball enters the
+     reach sphere `Soft × straight-arm reach + ball radius + Anim.Reach.Slack` (new, ~1.5 studs) around the shoulder centre. If it never
+     enters, keep the closest pass inside `PredictRadius`. The weight then reaches 1 by the time the touch fires. Rows: the live numbers
+     above as a table-driven trace (touch at 2–5 studs, tau ≤ 0.02 at the touch), plus a mutation.
+  2. **Accept the gap the hitbox leaves (no gameplay change):** a 3–5-stud touch can't be met by a 1.6-stud arm. The arm points at the ball
+     (offline row 4) and that is the most it does. Optionally, a small body lean toward the ball (Waist / Root, ≤ 10°) would cover ~0.5 stud
+     more. Cosmetic, but it is new structure, so it needs your call.
+- Until answered: `Anim.ArmReach` stays 0 (no flip), and A goes on to R-191 (run fit pass 2).

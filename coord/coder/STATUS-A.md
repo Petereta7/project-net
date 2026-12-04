@@ -5090,3 +5090,40 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Checks:** no src / tests change (STATUS, HUMAN, captures only); `lune run tools/check_all` **PASS: all 6 checks** (71 s; affected 6 of 262 specs). WARNs as before: default hash unmeasured for this tree (Config / TuneList since fd1868dc; no sim input touched here), 6 undecided flags > 4 (ArmReach / RunCycle / RunSmear wait on the human).
 - **Next for A:** T-161 arm-reach captures + hand-to-ball rows (ArmReach 1 vs 0) and the 3 unexplained spikes, in one fresh Play session,
   then T-172.
+
+### T-161 Studio captures — the arm reach doesn't engage live (pre-weight ~0.3 at the touch, ball 2–5.5 studs from the shoulder); flag stays 0, Q-124 (Coder A)
+- **Session** (one Play Solo on test spike, PlaceId 88471203703459; `SyncStamp` = `5d38ecc4…-20261204T033104Z` = HEAD code, since 086d58dd /
+  bead08da / 32b81520 touch only coord). `BotDebug mode Bots6` with the human **spectating**. His character wasn't driven, so no input lock.
+  `stillpoint never`. `Anim.ArmReach` set live through `NetDebug.TuneDebug` and read back on the client (`NetDebugClient.TuneDebug get` = 1 /
+  0). Reset at the end: ArmReach 0, stillpoint auto, posed copies destroyed, Play stopped. Nothing edited or saved in Edit.
+- **Method:** a client RenderStepped probe over all 12 bot rigs. A contact = a change of `NetAnimLastShotAt` whose `NetAnimLastShot` is
+  Set / BackSet / Receive / Spike / Feint / BlockPress (Studio readout attributes, set in `startOneShot`). On that frame it reads the drawn ball
+  (`Workspace.Ball`), the hand part centres, the shoulder rig attachments, and the arm-to-ball angle (shoulder → hand vs shoulder → ball).
+  Spike = right hand. Others = the nearer hand.
+- **Hand-to-ball (centre to centre) at the contact frame, flag 0 vs 1** (bots, 60 fps; the closest approach over −30…+20 frames falls on the
+  shot frame or the one before it in almost every row, so it's a fair contact reading):
+
+  | contact | ArmReach 0 (n) | ArmReach 1 (n, 2 runs) | shoulder → ball at contact (flag 1) |
+  |---|---|---|---|
+  | Set | 3.22 (15) | 2.89 (15) | 1.6–4.3 |
+  | Spike | 4.42 (17) | 4.08 (16) | 3.3–4.8 |
+  | Receive | 5.12 (9) | 3.97 (9) | 2.6–5.5 |
+  | Block | 2.89 (3) | 3.83 (2) | 0.6–3.6 |
+
+  Shoulder attachment → hand centre is 1.1–1.7 studs. Arm-to-ball angle at contact: Set ~100° (0) → ~85° (1), Spike right arm ~110° → ~90°.
+  The layer moves the arms a little toward the ball, nowhere near "the hands meet the ball". Block n is too small to read.
+- **Cause (measured live):** `ArmReach.predict` run on the client with the live shoulder centre, the drawn ball and its frame velocity
+  shows the predicted closest pass still **0.03–0.10 s ahead on the touch frame** of every Set / Spike / Receive. It sits at the 0.10 lead for most of the approach. So
+  `preWeight` is ≈ 0.03–0.8 (often ~0.3) when `startOneShot` freezes `w0`. The bots touch at the hitbox edge on the way in, and the drawn ball
+  also trails the server by 0.01–0.08 s (console "Remote Set: … drawn 0.047 s behind"). Most touches are also past arm reach (2–5.5 studs
+  vs ~1.6), so weight 1 would point the arm, not meet the ball. The holds are right: `NetPose` = SetReady / SpikeCharge / Stance / Block before
+  the shot, so `modeForHold` matches (one Set came from `None`).
+- **Capture:** `coord/coder/captures/t161-1-contact-frames-armreach1.jpg`. Posed copies (anchored part copies) of the first Receive, Set,
+  Spike and Block contact at ArmReach 1, left → right, with the drawn ball (yellow) where it was on that frame. Near-orthographic side view
+  (230 studs, FOV 7.5), HUD hidden. You can see the ball 1.5–3 studs past the hands in every one. No flag-0 capture: the numbers above are the
+  comparison, and the picture would look the same.
+- **Not done this session:** the 3 unexplained T-162 hit-stop spikes trace. Still owed, in the next Studio session.
+- **Decision:** `Anim.ArmReach` **stays 0** (T-161's "defaults to 1 once the captures pass": they don't). **Q-124** proposes re-keying the
+  pre-reach on entry into a reach sphere instead of the closest pass, and asks about a small lean toward the ball.
+- **Checks:** no src / tests change (STATUS, QUESTIONS, capture only); `lune run tools/check_all` **PASS: all 6 checks** (92 s; affected 5 of 263 specs). WARN as before: 6 undecided flags > 4.
+- **Next for A:** R-191 (run fit pass 2; R-190 was renumbered) → T-172. Q-124's fix once answered.
