@@ -2260,3 +2260,17 @@
 - **Owed (lane A):** a Studio row with part 2: one receive / set / spike per grade, the toucher sees it and a second client doesn't
   (network pass rule 5: lag 0.1 included). **CI:** `gh` isn't installed in this clone; Architect please check the sha.
 - **Next (C):** ServeIntent measurement (A-168) or the next lane-C item.
+
+### T-171.0 — DONE (Coder C)
+- **Baseline:** base fd1868dc (claim) on a4505e59; default hash 177f502c; predicted: hash IDENTICAL (comments only).
+- **Changed (A-169):** Config FLAG tags `Bot.Ape` → `made:T-147 decide:A-169 rule:T-158 state:KILLED` and `Bot.QuickCommit` →
+  `made:A-151 decide:A-169 rule:A-160 state:KILLED`. Values stay 0; no code touched.
+- **Rows:** `tests/FlagLedger.spec` real-Config row pins Ape / QuickCommit = KILLED and Ape decide = A-169. Seen failing first
+  (`expected KILLED, got MEASURED`), green after the retag. The spec didn't pin the counts, so nothing to re-pin.
+- **Ledger:** `BUILT 6, MEASURED 0, FLIPPED 15, KILLED 13, RELEASE 2` → undecided **6**, not A-169's expected 5: `Anim.RunSmear`
+  (T-168.3, d065e8e) landed after A-169 was written. The WARN `6 > 4` stays until A-164 step 4 / T-168.S1 / T-161.D decide.
+- **Hash:** `lune run tools/default_hash --record` = **177f502c unchanged** (Windows; 60 x set; inputs 018bfed4a1ec). This also
+  clears the `177f502c -> ?` WARN from A's Anim Config / TuneList additions (my T-165 part 1 note). `--check`: `177f502c -> 177f502c`.
+- **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (1320 s; cache + affected full; test_all 2584 + 152 cached = 2736).
+- **Owed:** none (no Studio surface). **CI:** `gh` isn't installed here; Architect please check the sha.
+- **Next (C):** T-171.1+ are lane B's (deletes); C takes ServeIntent (b) (A-168) once A-164 step 4 is accepted, or the standby list.

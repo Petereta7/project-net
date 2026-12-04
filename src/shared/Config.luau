@@ -682,7 +682,7 @@ local Config = {
 		-- no back-row rule). Its value = ApeValue x the plan's spike quality - BlockerCost x the blockers who can close on
 		-- its contact in time (the set's own terms, BotBrain.blockersFor) and needs an open cell; it is taken when it beats
 		-- the best set's value minus ApeTouchDiscount (the extra touch gives the defence one more read) by ApeMargin.
-		-- FLAG B made:T-147 decide:T-158 rule:A-150 state:MEASURED
+		-- FLAG B made:T-147 decide:A-169 rule:T-158 state:KILLED
 		Ape = 0, -- T-147 TUNE (0 / 1)
 		ApeValue = 1.0, -- T-147 TUNE, value of a full-quality ape with no blocker (a pin set's SetValue)
 		ApeTouchDiscount = 0.3, -- T-147 TUNE, the best set's value is discounted by this for its extra touch
@@ -728,7 +728,7 @@ local Config = {
 		-- before the set read's contact (or with no read), the front-row blocker that can put the highest box on that
 		-- contact's crossing starts its jump charge at the set; the take-off read re-times its take-off on the hitter's
 		-- visible take-off with the held charge (BotBrain.quickCommit). A fake quick pulls it: the pin faces one fewer.
-		-- FLAG B made:A-151 decide:A-160 rule:A-153 state:MEASURED
+		-- FLAG B made:A-151 decide:A-169 rule:A-160 state:KILLED
 		QuickCommit = 0, -- A-151 TUNE (0 / 1)
 		-- A-160 (Q-115): QuickCommit and ChargedPeak use different tests on purpose. QuickCommit commits a blocker
 		-- at the *set*, so a wrong guess costs the pin a blocker: it needs visible intent (A-156; no charging hitter

@@ -220,6 +220,10 @@ return function(test)
 			expect.equal(p["Bot.IntentBoard"] and p["Bot.IntentBoard"].state, "KILLED")
 			-- A-166 (Dec 4): SetByTempo decided KILLED (kept), was MEASURED
 			expect.equal(p["Bot.SetByTempo"] and p["Bot.SetByTempo"].state, "KILLED")
+			-- A-169 (T-171.0): Ape and QuickCommit decided KILLED (kept), were MEASURED
+			expect.equal(p["Bot.Ape"] and p["Bot.Ape"].state, "KILLED")
+			expect.equal(p["Bot.QuickCommit"] and p["Bot.QuickCommit"].state, "KILLED")
+			expect.equal(p["Bot.Ape"] and p["Bot.Ape"].decide, "A-169")
 			expect.truthy(#l.flags >= 30, `{#l.flags} tagged`)
 		end
 	)

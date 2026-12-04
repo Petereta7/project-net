@@ -1,9 +1,9 @@
 # T-160 item 1 (O2): the recorded default hash (tests/DefaultHash). Written by `lune run tools/default_hash --record`;
 # update it in the commit that moves the default hash. check_all compares it with the sim cache's current answer.
 hash 177f502c
-sha a103b7b1
+sha fd1868dc
 phases 1
-key f69d0bf5446d996c6849ca58da3c5340c6fcd3a42b47c93e8a2085eb4dee0e05
+key 018bfed4a1eca68dc8608cfa53483547b2e25c2595eccb63279b5a096a7cca0a
 f rokit.toml a260ff1a527f7507d35789f040f93d87c1784fb56c3444d4b2ad504ccaa113ee
 f src/shared/AttackProbe.luau a4b1e1371d2b3a73029436881fbf5f3c7b2525539a3988f47e83e16690a46103
 f src/shared/BallSim.luau 06cb2bf79e3a2f3f066beed90c26ba12e4e51468109180e39dc0db42247d6916
@@ -14,7 +14,7 @@ f src/shared/BotLimits.luau a4ca91795e4fbd7b4524ad0b22795855147f5ee741d663607956
 f src/shared/BotServe.luau 9fcec2b6d91c6f904e9eae73f82e510538fa266d31f245f8ac441d70185b4179
 f src/shared/BotTeam.luau 71a5036e439babcad922020557de945e00faf22905fab4b0db3026f88286d890
 f src/shared/BotViewOf.luau 993f0454a26f6c96243e65145166ef687c134f72a3bc4e6aa488b8583246cfbf
-f src/shared/Config.luau 3cb30576d716aaf76563b8fb14ced86959ff59545363fd2c1b677d7a7ea4bf46
+f src/shared/Config.luau 78637c3fa3688fffbf03c61320d9d761f285a2e06d9a1110ed9eded345cc7dcd
 f src/shared/Court.luau e5bb94f1f780a690d01ebe6786d51464b0f2512a7edc9041271da361b576cbb6
 f src/shared/DiveMath.luau 50232d40492bcb5337d2ed22d34ca0ee2fc21bd472b06f7c57569d95d675eacb
 f src/shared/FreezeClock.luau b2403d0179496923c0395f3345bf38c4d32492a32870c8df21cf1c749629951e
@@ -35,7 +35,7 @@ f src/shared/TechniqueMath.luau d86ed4ac60d00fa54eb8d173d73c5a07000d08ba28d6a969
 f src/shared/TouchMath.luau 29cd1fae4d36fd76fe0c9e0a1eaac70b6f2631c3c378f403964165e6d59845d6
 f src/shared/Trajectory.luau 13115e108a81c1642651123ec275308a8a6a2e56e61a8546154a6b123c88f390
 f src/shared/Tune.luau 2fa1667e99f5f7f9e6c47a99696e6c1fb34fb183e1b199913c6d660ad25a9873
-f src/shared/TuneList.luau b140e2d9ed492cf89605d511117d3e4dc4c32b0cd39fa7504b3d88e5fb7c16f6
+f src/shared/TuneList.luau d304bee63343b0fdfa8346e7aec7896140b6a5e1f4ea0f392d096a5157c2cd7c
 f src/shared/Types.luau 5fffc58426a8b97be29650775b39079b3e8f89a68b2a21ce1b9d16ec51ab065f
 f src/shared/Zone.luau 761287de6950131b075e98cda085efefeda1c0c1130b8ce40b87ea34dc0f4652
 f tests/BotParams.luau ebf319f35bf7a9a7d6f5275422dd7d04a4e9afafffc2fa354c20286d8a11487c
