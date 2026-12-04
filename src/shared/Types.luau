@@ -54,6 +54,10 @@ export type BallTrajectoryPayload = {
 	-- R-038 slice 5 (A-112): true on a Stillpoint freeze's own timeout / "left" drop (BallSim.dropAt at the frozen instant);
 	-- nil otherwise. Clients treat anything but `true` as false (FreezePredict.isFreezeDrop).
 	freezeDrop: boolean?,
+	-- T-165 part 1: only on the toucher's own copy of its pressed touch's echo (Receive / Set / Spike / Feint, a jump
+	-- serve's spike included): how well the press was timed (TouchMath.timingGrade). Every other client, the replay
+	-- recorder and a spike the server blocked on its rewound path (R-062) get none. Feedback only.
+	grade: ("early" | "good" | "perfect" | "late")?,
 }
 
 -- R-062: the spike / feint a server-resolved block stopped (fields as in BallTrajectoryPayload).

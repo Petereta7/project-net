@@ -1042,6 +1042,14 @@ local Config = {
 		ParticleSpeedMax = 4, -- T-043
 		ParticleSpread = 180, -- T-043, degrees
 		DedupeMemory = 8, -- T-043, the hitter's predicted request times remembered to skip their server echo
+		-- T-165 part 1: the timing grade of a pressed touch (Receive / Set / Spike / Feint), sent to the toucher only with
+		-- the server's echo (TouchMath.timingGrade). Distances are the ball's distance from the hitbox centre at the
+		-- contact instant in units of the hitbox's reach (0 = centre, 1 = its surface + ball inflate + Net.HitTolerance).
+		-- Early = still outside the box at the press or far out and still coming in; late = far out and leaving.
+		Grade = {
+			PerfectCentre = 0.35, -- T-165, <= this from the centre = perfect (feel: the human tunes it)
+			GoodCentre = 0.75, -- T-165, <= this = good; farther = early / late by the ball's direction
+		},
 	},
 
 	-- T-039: per-player client settings (ClientSettings); T-041 adds saving + the settings menu.

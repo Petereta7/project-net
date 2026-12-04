@@ -2223,3 +2223,40 @@
   `Bot.BlockWipeAware` (B, A-164.3) landed as BUILT. Architect: the A2 cap is over again; not a C change.
 - **Studio:** none needed. **CI:** `gh` isn't installed in this clone; Architect please check the sha.
 - **Next (C):** T-165 part 1 (or ServeIntent (b) if Q-122 is answered that way). T-160 is complete with this slice.
+
+### T-165 part 1 — DONE: touch timing grade (early / good / perfect / late), toucher-only echo (Coder C)
+- **Baseline:** claim 2ea90fe9 (code base 1052cd7a); default hash 177f502c; predicted: no gameplay change (feedback only).
+- **Changed:**
+  - `TouchMath.timingGrade(fraction, mid, centre, leaving)` (pure): no touch → nil; the ball still outside the hitbox at the press
+    (first-contact sweep fraction > the contact instant's place `mid` on the sweep) → early; centre ≤ `Feedback.Grade.PerfectCentre`
+    0.35 → perfect; ≤ `GoodCentre` 0.75 → good; farther → late if the ball is leaving the centre, else early. `centre` =
+    `TouchMath.centreDistance` (0 = hitbox centre, 1 = surface + the kind's inflate + Net.HitTolerance; box per local axis, largest wins;
+    sphere by radius). `TouchMath.gradeTouch` feeds it from the server's own accepted sweep (same shape / inflate / tolerance, so every
+    accepted press gets a grade); `TouchMath.sweepMid` (0.5, less when clamped at t0); `TouchMath.withGrade` (the toucher's copy).
+  - TouchService grades Receive (a late-grace receive = `late`), Set, Spike / Feint (the jump serve too), players only, after the hit test
+    passed; passes it as SetTrajectory's new last argument. A spike the server blocks on its rewound path (R-062) gets none (it is never
+    broadcast on its own).
+  - BallService: with a grade and a human toucher in the server, the one broadcast goes per player (`FireClient`): the toucher's copy
+    has `payload.grade`, everyone else and `BallService.Broadcast` (the replay recorder) get the shared payload. Not stored in BallState,
+    so a join / bounce / tape never resends it. `Types.BallTrajectoryPayload.grade` documented. Nothing on the client reads it yet
+    (part 2, lane A: sound pitch + ring).
+  - Config `Feedback.Grade.{PerfectCentre, GoodCentre}` + TuneList (HUD group, pair low ≤ high).
+- **Rows** (`tests/TimingGrade.spec`, 7): the pure table incl. inclusive edges; centreDistance 0 / 1 on faces, corners, sphere; a press at
+  every 1/240 s across 6 straight passes (Receive front / diagonal, Set from above / diagonal, Spike falling / sideways): graded iff the
+  server's own `*SweepHit` accepts, runs read exactly `EGPGL`, perfect at the closest approach; class F: 30 / 60 / 144 fps × 3 phases keep
+  the order (graded iff accepted on every grid); the bands are live Tune values (PerfectCentre 0.05 shrinks the perfect run; GoodCentre 1.5
+  still grades a ball outside the box early); sweepMid + withGrade never writes the shared payload; wiring (4 graded sends, toucher-only
+  FireClient, recorder gets the shared payload, BallState never stores it, no sim module reads it).
+- **Mutations (seen, restored):** `leaving` sign flipped in gradeTouch → rows 3 / 3b fail; the fraction rule dropped in timingGrade →
+  rows 1 / 4 fail; plus in-spec mutants (direction swap, no fraction rule, in-place withGrade) each caught.
+- **Hash:** `lune run tools/default_hash --record` = **177f502c unchanged** (Windows; 60 x set; inputs 7e2a2e476f42), record committed.
+- **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (972 s; full: 260 of 260 specs; test_all 2580 passed + 142 cached = the
+  plain count 2722). First run failed at analyze (the spike's `grade` local inferred as string) → annotated, re-run green. Gate WARN
+  `6 undecided flags > 4` unchanged (not C's).
+- **Second rebase** (A's T-168.3 run smear, client + Config / TuneList): check_all **PASS: all 6 checks** (1010 s; plain count 2736).
+  The recorded hash (177f502c, inputs f69d0bf5446d) predates A's Anim Config / TuneList additions, so the gate WARNs `177f502c -> ?`;
+  A's own `--same` on that change was IDENTICAL, and re-recording would need another check_all round for the commit guard. Next C
+  iteration re-records first.
+- **Owed (lane A):** a Studio row with part 2: one receive / set / spike per grade, the toucher sees it and a second client doesn't
+  (network pass rule 5: lag 0.1 included). **CI:** `gh` isn't installed in this clone; Architect please check the sha.
+- **Next (C):** ServeIntent measurement (A-168) or the next lane-C item.

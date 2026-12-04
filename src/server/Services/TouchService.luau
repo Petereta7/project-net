@@ -584,6 +584,25 @@ local function rootsBack(
 	return a.cframe.Position, b.cframe.Position, at.cframe.Position
 end
 
+-- T-165 part 1: the timing grade of a player's accepted press on the sweep it was accepted on (bots: none, nobody
+-- reads it). Feedback only: computed after the hit test passed, it never changes the touch.
+local function gradeOf(
+	player: Actor,
+	kind: TouchMath.GradeKind,
+	traj: Trajectory.Trajectory,
+	t: number,
+	root: CFrame,
+	hitboxMult: number,
+	ballBefore: Vector3,
+	ballAfter: Vector3
+): TouchMath.TimingGrade?
+	if Actors.isBot(player) then
+		return nil
+	end
+	local mid = TouchMath.sweepMid(traj, t)
+	return TouchMath.gradeTouch(kind, root, hitboxMult, ballBefore, ballAfter, mid, Config.Net.HitTolerance)
+end
+
 -- A-020: one log line per accepted touch with a reported root.
 local function logRootOffset(player: Actor, kind: string, offset: number?)
 	if offset then
@@ -611,6 +630,8 @@ local function receive(player: Actor, request: Request, t: number): string
 	local look = rootCFrame.LookVector
 	local ballBefore, ballAfter = bodySweep(player, traj, t)
 	local contactT = t
+	-- T-165: a late-grace receive (the release came after the ball left the box) is late by definition.
+	local grade: TouchMath.TimingGrade? = nil
 	if
 		not TouchMath.receiveSweepHit(ballBefore, ballAfter, rootCFrame, hitboxMult, Config.Net.HitTolerance)
 	then
@@ -633,6 +654,7 @@ local function receive(player: Actor, request: Request, t: number): string
 			return reject(player, request, "out_of_range")
 		end
 		contactT = late
+		grade = if Actors.isBot(player) then nil else "late"
 		print(
 			string.format(
 				"[NET] Receive late grace: %s contact %.3f s before the release",
@@ -674,7 +696,19 @@ local function receive(player: Actor, request: Request, t: number): string
 		)
 	)
 	logRootOffset(player, "Receive", offset)
-	BallService:SetTrajectory(newTraj, "Receive", Actors.userId(player), request.clientTime)
+	if contactT == t then
+		grade = gradeOf(player, "Receive", traj, t, rootCFrame, hitboxMult, ballBefore, ballAfter)
+	end
+	BallService:SetTrajectory(
+		newTraj,
+		"Receive",
+		Actors.userId(player),
+		request.clientTime,
+		nil,
+		nil,
+		nil,
+		grade
+	)
 	return "ok"
 end
 
@@ -764,7 +798,16 @@ local function set(player: Actor, request: Request, t: number): string
 		)
 	)
 	logRootOffset(player, offsetLabel, offset)
-	BallService:SetTrajectory(newTraj, "Set", Actors.userId(player), request.clientTime)
+	BallService:SetTrajectory(
+		newTraj,
+		"Set",
+		Actors.userId(player),
+		request.clientTime,
+		nil,
+		nil,
+		nil,
+		gradeOf(player, "Set", traj, t, rootCFrame, hitboxMult, ballBefore, ballAfter)
+	)
 	return "ok"
 end
 
@@ -1031,6 +1074,8 @@ type SpikeContact = {
 	root: CFrame,
 	offset: number?,
 	zone: { power: number, hitbox: number }?,
+	ballBefore: Vector3, -- T-165: the body-relative sweep the hit test passed on (for the timing grade)
+	ballAfter: Vector3,
 }
 
 -- T-019 / T-067: the checks a legal spike contact at t needs (live ball, root, airborne, ball in the spike sphere).
@@ -1055,7 +1100,16 @@ local function spikeContact(player: Actor, request: Request, t: number): (SpikeC
 	then
 		return nil, "out_of_range"
 	end
-	return { traj = traj, sample = sample, root = rootCFrame, offset = offset, zone = zone :: any }, nil
+	return {
+		traj = traj,
+		sample = sample,
+		root = rootCFrame,
+		offset = offset,
+		zone = zone :: any,
+		ballBefore = ballBefore,
+		ballAfter = ballAfter,
+	},
+		nil
 end
 
 -- T-019: spike or feint (request.kind), mid-air only.
@@ -1122,11 +1176,41 @@ local function spike(player: Actor, request: Request, t: number): string
 		)
 	)
 	logRootOffset(player, request.kind, offset)
+	-- T-165: the press's timing grade rides on the toucher's echo; a spike the server blocks on its rewound path is
+	-- never broadcast on its own (R-062), so it carries none.
+	local grade: TouchMath.TimingGrade? = gradeOf(
+		player,
+		"Spike",
+		traj,
+		t,
+		rootCFrame,
+		if zone then zone.hitbox else 1,
+		contact0.ballBefore,
+		contact0.ballAfter
+	)
 	if isServe then
 		ServeService:OnServeHit(player)
-		BallService:SetTrajectory(newTraj, request.kind, Actors.userId(player), request.clientTime, true)
+		BallService:SetTrajectory(
+			newTraj,
+			request.kind,
+			Actors.userId(player),
+			request.clientTime,
+			true,
+			nil,
+			nil,
+			grade
+		)
 	elseif not resolveBlock(player, request.kind, newTraj, t, rootCFrame, request.clientTime) then
-		BallService:SetTrajectory(newTraj, request.kind, Actors.userId(player), request.clientTime)
+		BallService:SetTrajectory(
+			newTraj,
+			request.kind,
+			Actors.userId(player),
+			request.clientTime,
+			nil,
+			nil,
+			nil,
+			grade
+		)
 	end
 	return "ok"
 end

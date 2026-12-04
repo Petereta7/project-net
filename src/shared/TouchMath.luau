@@ -1549,6 +1549,99 @@ function TouchMath.serverBodySweep(
 	return TouchMath.bodySegment(from, to, rootFrom, rootTo, rootAt)
 end
 
+-- T-165 part 1: how well a pressed touch was timed, for feedback only (never changes the ball). Sent to the toucher
+-- alone with the server's echo of its touch (BallService: payload.grade on the toucher's copy).
+export type TimingGrade = "early" | "good" | "perfect" | "late"
+export type GradeKind = "Receive" | "Set" | "Spike"
+
+-- T-165: where the contact instant `t` sits along serverSweepSegment(traj, t), as a fraction 0..1: 0.5, or less when
+-- the sweep start is clamped at the path's t0 (a touch right after the last one).
+function TouchMath.sweepMid(traj: Trajectory.Trajectory, t: number): number
+	local tFrom, tTo = TouchMath.serverSweepTimes(traj, t)
+	if tTo <= tFrom then
+		return 0
+	end
+	return (t - tFrom) / (tTo - tFrom)
+end
+
+-- T-165: the studs a kind's server hit test grows its shape by (as receiveSweepFraction / setSweepFraction /
+-- spikeSweepFraction): the receive box tests the whole ball (radius), Set / Spike test the centre (+ touchGrowth).
+local function gradeInflate(kind: GradeKind, tolerance: number): number
+	if kind == "Receive" then
+		return Config.Ball.Diameter / 2 + tolerance
+	end
+	return TouchMath.touchGrowth() + tolerance
+end
+
+-- T-165: the ball's distance from the shape's centre in units of its (inflated) reach: 0 = the centre, 1 = on the
+-- surface. A Box is measured per local axis and the largest wins (1 on every face, corners included); a Sphere by
+-- its radius.
+function TouchMath.centreDistance(shape: Shape, p: Vector3, inflate: number): number
+	if shape.sphere then
+		return (p - shape.centre).Magnitude / math.max(shape.radius + inflate, 1e-6)
+	end
+	local q = shape.cframe:PointToObjectSpace(p)
+	local h = shape.size / 2 + Vector3.one * inflate
+	return math.max(
+		math.abs(q.X) / math.max(h.X, 1e-6),
+		math.abs(q.Y) / math.max(h.Y, 1e-6),
+		math.abs(q.Z) / math.max(h.Z, 1e-6)
+	)
+end
+
+-- T-165: the pure grade. `fraction` = where along the sweep the ball first touched the shape (nil = no touch: no
+-- grade), `mid` = the contact instant's place on the same sweep (sweepMid), `centre` = centreDistance at the contact
+-- instant, `leaving` = the ball moves away from the centre there.
+--   early    the ball was still outside the hitbox at the press (fraction > mid), or it is far from the centre and
+--            still coming in
+--   perfect  centre <= Feedback.Grade.PerfectCentre
+--   good     centre <= Feedback.Grade.GoodCentre
+--   late     far from the centre and already on its way out
+function TouchMath.timingGrade(fraction: number?, mid: number, centre: number, leaving: boolean): TimingGrade?
+	if fraction == nil then
+		return nil
+	end
+	if fraction > mid then
+		return "early"
+	end
+	if centre <= Tune.get("Feedback.Grade.PerfectCentre") then
+		return "perfect"
+	end
+	if centre <= Tune.get("Feedback.Grade.GoodCentre") then
+		return "good"
+	end
+	return if leaving then "late" else "early"
+end
+
+-- T-165: grade a pressed touch the server accepted on the sweep `a` -> `b` (its body-relative serverBodySweep at the
+-- contact time; `mid` = sweepMid there) against `kind`'s hitbox of `root` grown by the kind's inflate + `tolerance`
+-- (the server passes Net.HitTolerance, so every accepted touch has a fraction). The ball at the contact instant is
+-- a:Lerp(b, mid); it is leaving when the sweep's direction points away from the centre there.
+function TouchMath.gradeTouch(
+	kind: GradeKind,
+	root: CFrame,
+	hitboxMult: number,
+	a: Vector3,
+	b: Vector3,
+	mid: number,
+	tolerance: number
+): TimingGrade?
+	local shape = TouchMath.hitShape(kind, root, hitboxMult)
+	local inflate = gradeInflate(kind, tolerance)
+	local fraction = TouchMath.segmentHitsShape(a, b, shape, inflate)
+	local p = a:Lerp(b, mid)
+	local leaving = (b - a):Dot(p - shape.centre) > 0
+	return TouchMath.timingGrade(fraction, mid, TouchMath.centreDistance(shape, p, inflate), leaving)
+end
+
+-- T-165: the toucher's copy of a broadcast payload: the same fields plus `grade`. The shared payload (every other
+-- client, the replay recorder) is never written.
+function TouchMath.withGrade<T>(payload: T, grade: TimingGrade): T
+	local copy = table.clone(payload :: any)
+	copy.grade = grade
+	return copy :: any
+end
+
 -- R-046: the client form: the ball's move this frame in the end-of-frame body frame. `rootPrev` = the root position
 -- on the previous frame (nil = unknown, e.g. the first frame or a new character: the move is left unchanged),
 -- `rootNow` = the root the hitbox is built on. Returns (fromRel, to): only the start moves.

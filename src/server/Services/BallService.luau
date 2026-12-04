@@ -40,6 +40,7 @@ local Court = require(ReplicatedStorage.Shared.Court)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Signal = require(ReplicatedStorage.Shared.Signal)
 local TechniqueMath = require(ReplicatedStorage.Shared.TechniqueMath)
+local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Types = require(ReplicatedStorage.Shared.Types)
 
@@ -103,9 +104,24 @@ local function toPayload(state: BallState): Types.BallTrajectoryPayload
 	}
 end
 
-local function broadcast()
+-- T-165 part 1: `grade` (a pressed touch's timing grade) goes to the toucher alone: its copy of the payload carries it
+-- (TouchMath.withGrade), every other client and the replay recorder get the shared payload without it. No grade, a
+-- bot toucher or a toucher who left = the plain FireAllClients.
+local function broadcast(grade: TouchMath.TimingGrade?)
 	local payload = if current then toPayload(current) else nil
-	remote:FireAllClients(payload)
+	local owner = if payload
+			and grade
+			and payload.toucher
+		then Players:GetPlayerByUserId(payload.toucher)
+		else nil
+	if payload and grade and owner then
+		local own = TouchMath.withGrade(payload, grade)
+		for _, player in Players:GetPlayers() do
+			remote:FireClient(player, if player == owner then own else payload)
+		end
+	else
+		remote:FireAllClients(payload)
+	end
 	BallService.Broadcast:Fire(payload)
 end
 
@@ -138,7 +154,8 @@ local setState: (
 	serve: boolean?,
 	serverResolved: boolean?,
 	spike: Types.ResolvedSpikePayload?,
-	freezeDrop: boolean?
+	freezeDrop: boolean?,
+	grade: TouchMath.TimingGrade?
 ) -> ()
 
 local function fault(state: BallState, pos: Vector3, reason: LandedReason, time: number)
@@ -172,7 +189,8 @@ function setState(
 	serve: boolean?,
 	serverResolved: boolean?,
 	spike: Types.ResolvedSpikePayload?,
-	freezeDrop: boolean?
+	freezeDrop: boolean?,
+	grade: TouchMath.TimingGrade?
 )
 	current = {
 		traj = traj,
@@ -188,7 +206,7 @@ function setState(
 		spike = spike,
 		freezeDrop = freezeDrop,
 	}
-	broadcast()
+	broadcast(grade)
 end
 
 -- Replace the ball's trajectory and broadcast it. `kind`/`toucher` are passed through to clients.
@@ -199,6 +217,7 @@ end
 -- starts at the press: issued at its t0, so the tosser's own serve hit is never `stale` against it).
 -- `freezeDrop` (R-038 slice 5, A-112): true only on a Stillpoint freeze's own timeout / "left" drop
 -- (TechniqueService); clients draw it from its start (the R-072 catch-up) instead of switching to it at once.
+-- `grade` (T-165 part 1): a pressed touch's timing grade, sent on the toucher's copy of this one broadcast only.
 function BallService:SetTrajectory(
 	traj: Trajectory,
 	kind: Types.TouchKind,
@@ -206,7 +225,8 @@ function BallService:SetTrajectory(
 	requestTime: number?,
 	serve: boolean?,
 	issuedAt: number?,
-	freezeDrop: boolean?
+	freezeDrop: boolean?,
+	grade: TouchMath.TimingGrade?
 )
 	local issued = issuedAt or if requestTime then GameClock.now() else traj.t0
 	setState(
@@ -219,7 +239,8 @@ function BallService:SetTrajectory(
 		serve,
 		nil,
 		nil,
-		if freezeDrop then true else nil
+		if freezeDrop then true else nil,
+		grade
 	)
 	BallService.Changed:Fire(kind, toucher, serve == true)
 end

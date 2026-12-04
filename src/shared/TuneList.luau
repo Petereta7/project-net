@@ -270,6 +270,9 @@ add("Ball shadow (all touches)", "Ball.ShadowFadeHeight", 1, 2, 90, "Shadow full
 add("HUD", "HUD.GhostTime", 0.05)
 add("HUD", "HUD.ChargeLinger", 0.01)
 add("HUD", "HUD.WeakFlashTime", 0.05)
+-- T-165 part 1: the touch timing grade's bands (feedback only; the human tunes the feel).
+add("HUD", "Feedback.Grade.PerfectCentre", 0.05, 0.05, 1, "Grade perfect band (x hitbox reach)")
+add("HUD", "Feedback.Grade.GoodCentre", 0.05, 0.1, 1.5, "Grade good band (x hitbox reach)")
 
 -- R-082: the off-court spawn spot (UX, not gameplay; CourtService moves the SpawnLocation on Tune.Changed).
 add("Spawn (UX)", "Court.SpawnOffCourt.X", 1, -61, 61, "Spawn spot X (studs, 0 = net line)")
@@ -559,6 +562,7 @@ TuneList.Pairs = table.freeze({
 	{ low = "Jump.RunMinHeight", high = "Jump.RunMaxHeight" }, -- T-061
 	{ low = "Serve.ShortDepth", high = "Serve.LongDepth" }, -- T-048
 	{ low = "SelfToss.MinHeight", high = "SelfToss.MaxHeight" }, -- T-134
+	{ low = "Feedback.Grade.PerfectCentre", high = "Feedback.Grade.GoodCentre" }, -- T-165
 } :: { Pair })
 
 TuneList.defaultOf = defaultOf
