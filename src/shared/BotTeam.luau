@@ -12,6 +12,7 @@
 -- Side-relative spots: x = studs from the net, r = studs to the team's right when it faces the net. World:
 -- X = side * x, Z = -side * r (side A faces +X, its right is +Z).
 
+local AttackValue = require("./AttackValue")
 local BallSim = require("./BallSim")
 local Config = require("./Config")
 local Court = require("./Court")
@@ -227,20 +228,13 @@ function BotTeam.tempoOrder(option: string, passError: number): { string }
 end
 
 -- Value of a set option (nil = not allowed). A pass landing farther than Bot.PassQualityRadius from the setter
--- target forbids the middle quick and favours the high outside set.
+-- target forbids the middle quick (and, at Bot.AttackCal 0, favours the high outside set). The value itself is
+-- AttackValue.set (T-158 step 2: the old formula at Bot.AttackCal 0, the fitted kill share at 1).
 function BotTeam.setValue(o: SetOption, passError: number): number?
 	if not o.ready then
 		return nil
 	end
-	local bad = passError > Config.Bot.PassQualityRadius
-	if bad and o.option == "middle" then
-		return nil
-	end
-	local v = Config.Bot.SetValue[o.option] - Config.Bot.BlockerCost * o.blockers
-	if bad and o.option == "outside" then
-		v += Config.Bot.OutOfSystemBonus
-	end
-	return v
+	return AttackValue.set(o.option, o.blockers, passError > Config.Bot.PassQualityRadius)
 end
 
 -- The best option (nil = none ready). Ties keep the earlier option.

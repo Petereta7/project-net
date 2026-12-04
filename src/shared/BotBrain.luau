@@ -15,6 +15,7 @@
 -- Serve: random floater or jump serve (an attack plan on the JumpToss, take-off behind the baseline).
 -- Noise: every timed decision gets a seeded error of -3..+3 frames and aims get a small yaw / pitch error.
 
+local AttackValue = require("./AttackValue")
 local BallSim = require("./BallSim")
 local BotLimits = require("./BotLimits")
 local JumpSetTally = require("./JumpSetTally")
@@ -4281,8 +4282,9 @@ end
 
 -- The value of an ape: Bot.ApeValue x its spike quality (BotBrain.attackQuality, 1 = a full spike) - Bot.BlockerCost x
 -- the blockers who can close on its contact in time (BotBrain.blockersFor): a set option's own terms (BotTeam.setValue).
+-- T-158 step 2: AttackValue.ape (that formula at Bot.AttackCal 0, the fitted kill share at 1).
 function BotBrain.apeValue(quality: number, blockers: number): number
-	return Tune.get("Bot.ApeValue") * quality - Config.Bot.BlockerCost * blockers
+	return AttackValue.ape(quality, blockers)
 end
 
 -- Whether an ape of value `apeV` is taken over the best set of value `setV` (nil = no set option: the fall-back set,

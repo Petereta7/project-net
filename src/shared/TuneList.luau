@@ -498,6 +498,24 @@ add("Bots", "Bot.ApeTouchDiscount", 0.05, 0, 1, "Bot set value discount for its 
 add("Bots", "Bot.ApeMargin", 0.05, 0, 1, "Bot ape must beat the discounted set by") -- T-147
 add("Bots", "Bot.ApeNetDist", 0.5, 0, 20, "Bot ape: contact at most this far from the net (studs)") -- T-147 / A-148
 add("Bots", "Bot.ApeMaxBlockers", 1, 0, 3, "Bot ape: at most this many blockers can close (3 = no cap)") -- A-150 step 3
+add("Bots", "Bot.AttackCal", 1, 0, 1, "Bot set / ape value = fitted kill share (1 = on)") -- T-158
+for _, o in { "outside", "opposite", "middle", "pipe" } do
+	add("Bots", `Bot.KillBase.{o}`, 0.01, 0, 1, `Bot calibrated kill share: {o} set, good pass`) -- T-158
+end
+for _, o in { "outside", "opposite", "pipe" } do
+	add("Bots", `Bot.KillBaseBad.{o}`, 0.01, 0, 1, `Bot calibrated kill share: {o} set, bad pass`) -- T-158
+end
+for b = 0, 3 do
+	add(
+		"Bots",
+		`Bot.BlockKeep.b{b}`,
+		0.01,
+		0,
+		1,
+		`Bot calibrated kill kept with {b}{if b == 3 then "+" else ""} blockers`
+	) -- T-158
+end
+add("Bots", "Bot.ApeKill", 0.01, 0, 1, "Bot calibrated kill share of a full ape, no blocker") -- T-158
 add("Bots", "Bot.JumpSetMaxPassOff", 0.5, 0, 30, "Bot jump set: pass off the setter target under (studs)") -- T-137
 add("Bots", "Bot.JumpSetMaxMove", 0.5, 0, 30, "Bot jump set: setter travel to the jump spot under (studs)") -- T-137
 add("Bots", "Bot.JumpSetReserve", 1, 0, 100, "Bot jump set: stamina left after jump + set") -- T-137

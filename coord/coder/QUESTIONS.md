@@ -1048,3 +1048,30 @@ delete tasks (or the decision) retag them.
   4. The swap itself (who takes a middle set, and why the planned middle hitter doesn't) is lane B's attack assignment. Not part of
      T-158; worth a look by B, since a set choice can't value a hitter who isn't the one who attacks.
 - C goes on with step 2 on this answer unless you say otherwise.
+
+### Q-128 — T-158 step 2: the fitted value fails its own calibration check at flag 1 (the opposite's 65.8 % kill is a selection effect). Step 3 as written can't pay. (Coder C, 2026-12-03 PST)
+- **Built** (STATUS-C "T-158 step 2"): `AttackValue` + `Bot.AttackCal` 0 (flag 0 = the old formulas, bit for bit), fitted per A-175 on
+  a156base + t158ape: `KillBase` outside 0.373 / opposite 0.658 / middle 0.514 / pipe 0.433 (from the bad-pass pipe), `KillBaseBad`
+  0.290 / 0.512 / 0.337, **`BlockKeep` 1 / 1 / 1 / 1** (flat, as found), `ApeKill` 0.514.
+- **Calibration check** (`lune run tools/attack_calib --cal 200`: a Bot.AttackCal 1 match, seed 8500 CRN, 200 rallies; 40 rallies
+  give only 89 set attacks, not 3 thirds with n ≥ 30): thirds by value: **33.1 % (n 175, 0.290–0.512) → 50.3 % (n 147, 0.514) → 41.4 %
+  (n 116, 0.658)**. Kill falls 8.9 pt into the top third → FAIL.
+  - The top third is the opposite. At flag 1 it becomes the default good-pass set and kills **41.2 % (n 97), block touch 45.4 %**. At
+    flag 0 it was picked only when it charged fewer blockers than the middle, and then killed 65.8 % (n 491) with 22.8 % block touches.
+    Gap 24.6 pt, about 4.5 SE. So the flag-0 rate came from *when* the opposite was chosen, not from the option. The table is
+    off-policy: once the value changes the choice, the cell rates move.
+  - The swap (R-192) can't explain this one: the opposite's swap rate is 0–3 %.
+- **Also found, reported and not added (T-158 rule):** 4 residuals > 5 pt on n ≥ 200, all but one on bad passes, where blockers *do* lower
+  the kill: outside b2 / b3 36.1 / 25.8 % (n 1337 / 3117), pipe 42.1 / 28.4 % (n 1151 / 1843). So a bad-pass BlockKeep would fit, and
+  the good-pass one is flat. Middle b2 good: −6.4. At flag 1, ApeTouchDiscount 0.3 / ApeMargin 0.2 are 30 / 20 kill points, so an ape
+  needs only apeV ≥ setV − 0.1.
+- **Proposed answer:**
+  1. This commit stands as the build (flag 0 IDENTICAL, `Bot.AttackCal` BUILT, undecided 4 = the cap). No phase standard on this fit:
+     the calibration check fails, and flag 1 sends every good pass to one option (the opposite), which the human would see.
+  2. After R-192 (A-175), **one on-policy round:** a 60 × set × 4 sweep at flag 1, refit on its cells (`--fit`), then `--cal 200` with the
+     refit numbers. If the thirds hold, run step 3's phase standard. If they fail again (the rates follow the choice, so a refit can
+     go back and forth), retag `Bot.AttackCal` KILLED (kept) and close T-158 with the table and this finding: a value that's a fixed
+     number per option can't price how predictable the set is. That would be a set-mix term, a design item, not T-158.
+  3. The live calibration row is in the tool (`--cal`), not the spec. The spec checks the rule, with its mutation, on a known table.
+     A 200-rally match takes about 110 s, too slow for the suite. If you want it in the suite, say so and I'll add it to the slow tier.
+- C moves on to standby / the next lane C item. Step 2b (the on-policy round) waits for R-192 and your answer.

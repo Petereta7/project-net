@@ -842,3 +842,55 @@
 - **Owed:** none (no Studio; tools / tests only).
 - **Next (C):** T-158 step 2 (`AttackValue` + `Bot.AttackCal` 0, fitted on this table) once Q-127 is answered or not objected to; it
   adds one BUILT flag (ledger undecided 3 → 4, at the cap). Else standby.
+
+### T-158 step 2 — BUILT behind Bot.AttackCal 0 (AttackValue + the fit); flag 0 IDENTICAL; the fit FAILS its calibration check at flag 1 → Q-128 (Coder C)
+- **Baseline:** claim 207efb90; built on origin/main 75f35fe7, committed on 1e6cee16 (B's A-171 (a) BotBrain change came in mid-task, A's T-172 and T-169.1 pose changes at the end: re-based each time; every check
+  below is on the combined tree). Default hash **177f502c**. Predicted (Q-127 / A-175): BlockKeep fits about flat; flag 0 unchanged.
+- **Changed:**
+  - New pure `src/shared/AttackValue.luau`: `AttackValue.set(option, blockers, bad): number?`, `AttackValue.ape(quality, blockers)`.
+    Flag 0 is the T-083 / T-147 formulas, the same expressions in the same order (SetValue − BlockerCost·n, + OutOfSystemBonus on a
+    bad-pass outside; ApeValue·q − BlockerCost·n). Flag 1 = `KillBase[o]` (`KillBaseBad[o]` after a bad pass) × `BlockKeep.b<n>`,
+    ape = `ApeKill` × q × `BlockKeep.b<n>` (3+ blockers = b3). The bad-pass middle is nil at both flags.
+  - Call sites, the ones T-158 names: `BotTeam.setValue` keeps its `ready` gate and calls `AttackValue.set` (it used to hold the
+    formula itself). `BotBrain.apeValue` calls `AttackValue.ape`, plus one require. setAudit is untouched: no new log field needed.
+  - Config.Bot: `AttackCal = 0` (FLAG C made:T-158 decide:T-158 rule:A-150 state:BUILT), `KillBase`, `KillBaseBad`, `BlockKeep`,
+    `ApeKill`, with the fit's command, hash and seeds in the comment. TuneList: `Bot.AttackCal` plus every fitted number.
+    **Deviation:** BlockKeep is `{ b0, b1, b2, b3 }`, not an array: Tune paths are string keys (`Bot.BlockKeep.b2`).
+  - `tests/AttackCalib`: `AttackCalib.fit` (weighted least squares, n ≥ 50 cells; alternating closed-form bases / BlockKeep, with
+    pool-adjacent-violators for "non-increasing" and the cap at b0 = 1), `fitReport` with residuals (FLAG > 5 pt on n ≥ 200),
+    `tertiles` (the value thirds, ties kept together), `killFalls`. Ape cells now sum the planned quality, for the cell mean.
+  - `tools/attack_calib --fit <sets> [apes]` (the fit) and `--cal <rallies> [seed]` (the live calibration check on a flag-1 match).
+- **Fit** (`lune run tools/attack_calib --fit .cache/sweeps/a156base .cache/sweeps/t158ape`; 177f502c flag 0, 60 × set × 4 + the ape
+  arm 8500–8519 × 4), Q-127 / A-175 rules: every matched attack in its option's cell, swaps included.
+  - `KillBase` outside 0.373 / opposite 0.658 / middle 0.514 / **pipe 0.433** (no good-pass pipe cell with n ≥ 50: bad-pass pipe 0.337
+    × the pins' good / bad (0.373 + 0.658) / (0.290 + 0.512)). `KillBaseBad` on the bad-pass cells (all three have n ≥ 50, so the
+    OutOfSystemBonus fallback isn't needed): outside 0.290 / opposite 0.512 / pipe 0.337.
+  - **`BlockKeep` 1 / 1 / 1 / 1:** within an option, kill doesn't fall with the blockers charged, and the ape b0 cell (37.8 %) sits
+    below b1 / b2 (50.2 / 53.1), so the non-increasing fit pools at 1. The spec's synthetic row shows the fitter does recover a
+    falling BlockKeep (1 / 0.8 / 0.6 / 0.5) when the data has one. `ApeKill` 0.514.
+  - Residuals (real − fitted, pt): outside good b1/b2/b3 −0.3 / +1.4 / −3.3; opposite b2 0.0; middle b1/b2/b3 +3.7 / **−6.4** / +0.6;
+    outside bad b1/b2/b3 +5.0 (n 56) / **+7.2** / −3.2; opposite bad b2/b3 −0.2 / +0.3; pipe bad b2/b3 **+8.4 / −5.2**; ape b0/b1/b2
+    −11.5 (n 148) / −0.4 / +1.9. **4 flagged (n ≥ 200):** middle b2 good, and three bad-pass cells. On bad passes blockers *do*
+    lower the kill (outside b2 → b3 36.1 → 25.8 %, pipe 42.1 → 28.4 %): a missing bad-pass BlockKeep term, reported, not added.
+  - ApeTouchDiscount 0.3 / ApeMargin 0.2 keep their numbers. At flag 1 they are 30 / 20 kill-share points, so an ape needs only
+    apeV ≥ setV − 0.1 (no retune here).
+- **Calibration check: FAILS.** `lune run tools/attack_calib --cal 200` (flag 1, seed 8500 CRN, 200 rallies; 40 rallies give only 89
+  set attacks, 1 third with n ≥ 30): value thirds **33.1 % (n 175, value 0.290–0.512) → 50.3 % (n 147, 0.514) → 41.4 % (n 116, 0.658)**: kill falls 8.9 pt into the top third, exit 1 (FAIL). The top third is the opposite. At flag 1 it is the default good-pass set and kills
+  41.2 % (n 97, block touch 45.4 %), against 65.8 % (n 491, 22.8 %) at flag 0, where it was picked only when it charged fewer blockers
+  than the middle. Its swap rate is 0–3 %, so R-192 doesn't explain it. The table is off-policy → **Q-128** (proposed: no step 3 on this
+  fit; after R-192, one on-policy refit round, else KILLED (kept) and close T-158).
+- **Rows** (`tests/AttackValue.spec`, 9): flag 0 = the old formulas, bit for bit (option × 0–3 × good / bad, apes q × 0–3); flag 1 =
+  KillBase / KillBaseBad × BlockKeep with distinct BlockKeep, 3+ = b3, quality 0 → 0; bad-pass middle nil at both flags (and allowed
+  good); BotTeam.setValue / BotBrain.apeValue = AttackValue at both flags (+ not ready → nil, the radius edge ± 0.01); Config's fitted
+  numbers (BlockKeep non-increasing from b0 = 1, shares in (0, 1), no bad-pass middle); the fit recovers synthetic KillBase /
+  BlockKeep / ApeKill / KillBaseBad / the pipe ratio to 1e-6, ignores n < 50, and kill rising with blockers pools to a non-increasing
+  BlockKeep; PAV; value thirds keep ties; the calibration rule on a known table (30 / 50 / 70 % passes).
+  **Deviation:** the live calibration row is the tool (`--cal`), not the spec. It fails at this fit, and a 200-rally match is ~110 s
+  (Q-128 item 3).
+  **Mutations (seen failing, restored):** AttackValue flag 1 using KillBase on a bad pass → the flag-1 row FAILS; flag 0 with
+  OutOfSystemBonus × 0.5 → the bit-for-bit row FAILS; the values negated (`_negateForTests`) → the calibration rule fails (in-row).
+  AttackCalib.spec 7 / 7 unchanged; FlagLedger 7 / 7 (undecided **4 = the cap**, no warning); TuneList 5 / 5.
+- **Hash:** flag 0: `sim_sweep --matches 8 --seed0 8500 --length set --phases 4 --same .cache/sweeps/a156base` → **IDENTICAL** (32 sets, on 75f35fe7 + this change; Config hash 1be90a55 vs 8d6e760b, play unchanged). `default_hash --record` (60 × set) → **177f502c**, re-recorded after A's T-172 Config came in (Anim values only): inputs 0ffa7a6fc34b, HEAD 63fff8e2.
+- **Checks:** on the final base 1e6cee16 (A's T-169.1, unwired PoseStepper + Anim Config keys, came in after the first pass): `[check_all] PASS: all 6 checks (729 s; step 4 local; cache + affected full); fingerprint b5c493e08376` (267 of 267 specs; 2616 passed + 152 cached = 2768). Its `WARN default hash: 177f502c -> ?` names Config / TuneList (A's Anim.Style keys after my 63fff8e2 record; A reports --same IDENTICAL 177f502c). Before that, on 63fff8e2: `PASS (935 s); fingerprint f103e9e61e3b` (full: 266 of 266 specs; test_all 2617 passed + 144 cached = 2761; `default hash: 177f502c -> 177f502c`; flags BUILT 4, undecided 4 = the cap). The first run on 75f35fe7 passed too (444 s, after a stylua fix in the new spec).
+- **Owed:** none (no Studio; flag 0).
+- **Next (C):** step 2b waits for R-192 (B) and the answer to Q-128. Then the standby list.
