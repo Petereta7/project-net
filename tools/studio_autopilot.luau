@@ -14,6 +14,7 @@ local RS = game:GetService("RunService")
 local lp = game.Players.LocalPlayer
 local dbg = game.ReplicatedStorage.NetDebugClient
 local inj = dbg.InputInject
+-- selene: allow(global_usage) -- Studio Command Bar harness: `shared` keeps the one autopilot across re-runs on purpose
 if shared.AP and shared.AP.conn then
 	shared.AP.conn:Disconnect()
 end
@@ -23,6 +24,7 @@ local AP = {
 	touchNo = 0,
 	counts = { chase = 0, release = 0, set = 0, dive = 0, miss = 0, serve = 0 },
 }
+-- selene: allow(global_usage)
 shared.AP = AP
 local function log(s)
 	table.insert(AP.log, string.format("%.2f %s", workspace:GetServerTimeNow() % 1000, s))

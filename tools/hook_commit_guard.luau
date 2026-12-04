@@ -36,7 +36,7 @@ if changed == nil then
 	)
 	process.exit(2)
 end
-assert(changed)
+assert(changed, "commit guard: git status output")
 
 local current: string? = nil
 local pass: string? = nil

@@ -152,7 +152,7 @@ local function solve(
 	return p
 end
 
-local function cost(name: string, p: PoseMath.Pose, delta: { [string]: number }): number
+local function cost(name: string, p: PoseMath.Pose, _delta: { [string]: number }): number
 	local target = DiveAngles.TARGETS[name] :: any
 	local kick = KICK[name]
 	local a = DiveAngles.ofPose(p, nil, nil, kick) :: any

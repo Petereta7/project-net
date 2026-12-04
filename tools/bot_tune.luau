@@ -605,9 +605,9 @@ else
 				if type(t) == "table" and type(raw) == "table" then
 					t.id = raw.id -- an id of digits stays a string
 				end
-				local e, why = BotTune.leagueEntry(t)
+				local e, entryWhy = BotTune.leagueEntry(t)
 				if not e then
-					fail(`{LEAGUE_DIR}/{f}: {why}`)
+					fail(`{LEAGUE_DIR}/{f}: {entryWhy}`)
 				end
 				local entry = e :: BotTune.LeagueEntry
 				if `{entry.id}.json` ~= f then
@@ -638,9 +638,9 @@ local guardOf = BotTune.visibleGuard(VisibleStateGuard.checkInvariance)
 local guardMs = 0
 local function guard(set: BotParams.Set): (string?, boolean?)
 	local t = os.clock()
-	local why, vacuous = guardOf(set)
+	local guardWhy, vacuous = guardOf(set)
 	guardMs += (os.clock() - t) * 1000
-	return why, vacuous
+	return guardWhy, vacuous
 end
 while st.es.generation < target do
 	local t0 = nowMs()

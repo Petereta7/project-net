@@ -381,9 +381,9 @@ for i = 1, math.min(top, #list) do
 		)
 	)
 end
-local function burstLines(title: string, list: { Burst })
+local function burstLines(title: string, shown: { Burst })
 	print(title)
-	for _, b in list do
+	for _, b in shown do
 		local parts = {}
 		for _, t in b.tops do
 			table.insert(parts, string.format("%s %.2f", t.name, t.ms))

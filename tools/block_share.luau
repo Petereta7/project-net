@@ -187,9 +187,7 @@ for _, arg in process.args do
 				if e.ev == "rally" then
 					flush()
 					live = true
-				elseif e.ev == "touch" and e.accepted then
-					table.insert(seq, e)
-				elseif e.ev == "attack" then
+				elseif (e.ev == "touch" and e.accepted) or e.ev == "attack" then
 					table.insert(seq, e)
 				elseif e.ev == "point" and live and not point then
 					point = e

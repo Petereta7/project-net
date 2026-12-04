@@ -166,12 +166,12 @@ for _, a in args do
 			process.exit(2)
 		end
 		local t: { [string]: number } = {}
-		for path, v in decoded do
-			if not Tune.isListed(path) or type(v) ~= "number" then
+		for path, value in decoded do
+			if not Tune.isListed(path) or type(value) ~= "number" then
 				print(`params={file}: {path} is not a TuneList path with a number value`)
 				process.exit(2)
 			end
-			t[path] = v
+			t[path] = value
 		end
 		tune = t
 	end

@@ -67,13 +67,12 @@ local pins = 0
 
 for _, path in paths do
 	local events = MatchRecord.decodeAll(MatchLog.split(fs.readFile(path)))
-	local pending: { { key: string, team: string } } = {} -- this rally's classified attacks, waiting for the point
 	local lastSpike: any = nil
 	local openAttack: { key: string, team: string }? = nil -- the latest attack, until another touch
 	for _, e in events do
 		local ev = e.ev
 		if ev == "rally" then
-			pending, lastSpike, openAttack = {}, nil, nil
+			lastSpike, openAttack = nil, nil
 		elseif ev == "touch" and e.accepted then
 			openAttack = nil
 			lastSpike = if e.kind == "Spike" and not e.serve then e else nil
@@ -97,7 +96,6 @@ for _, path in paths do
 					end
 				end
 				local a = { key = key, team = lastSpike.team }
-				table.insert(pending, a)
 				openAttack = a
 				rows[key].n += 1
 			end
@@ -105,7 +103,7 @@ for _, path in paths do
 			if openAttack and e.team == openAttack.team then
 				rows[openAttack.key].kills += 1
 			end
-			pending, lastSpike, openAttack = {}, nil, nil
+			lastSpike, openAttack = nil, nil
 		end
 	end
 end

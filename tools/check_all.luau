@@ -45,7 +45,7 @@ if opts == nil then
 	print("usage: lune run tools/check_all [--full] [--host[=<vm>]]   (it always runs every check)")
 	process.exit(2)
 end
-assert(opts)
+assert(opts, "check_all: options parsed")
 
 local LOG_DIR = ".cache/checks"
 fs.writeDir(LOG_DIR)
@@ -169,7 +169,7 @@ if files == nil then
 	print("check_all: `git ls-files` failed; run from the repo root")
 	process.exit(1)
 end
-assert(files)
+assert(files, "check_all: file list")
 -- the same files the tar carries (--host), so the fingerprint is exactly the tree step 4 tests
 local before = CommitGuard.fingerprint(files, deps.hash)
 
@@ -412,7 +412,7 @@ if not CheckHost.mayWritePass(before, after, remoteFp) then
 	print("[check_all] guarded files changed while the checks ran: no pass written; run it again")
 	process.exit(1)
 end
-assert(after)
+assert(after, "check_all: git status after the run")
 local _, head = deps.exec("git", { "rev-parse", "--short", "HEAD" })
 fs.writeFile(
 	CommitGuard.PASS_FILE,

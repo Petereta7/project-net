@@ -663,3 +663,22 @@
   affected 22 of 268 specs; test_all 2776); fingerprint 4470d942344f. Then 74131f9a (architect, coord only).
 - **Owed:** none.
 - **Next (C):** STANDBY until B's R-192 lands. Then the A-176 on-policy round (60 × set × 4 at AttackCal 1 → refit → `--cal 200`).
+
+### STANDBY: tools selene pass — DONE (Coder C)
+- **Baseline:** origin/main 2a496096 (my claim on 66ba3607); default hash 177f502c; predicted: no behaviour change. Lane C has
+  nothing claimable (T-158 step 2b waits for B's R-192 per A-176; T-171.3–.6 stay lane B). Handbook 04 standby: "fix a lint warning".
+  `check_all` runs selene over `src` only (clean); `selene src tests tools` showed **6 errors + 10 warnings, all in `tools/`**.
+- **Changed (tools only, no src / tests):** `assert(x)` → `assert(x, "<what>")` (roblox std wants the message; check_all x3,
+  hook_commit_guard, tune_apply); block_share's two identical `touch accepted` / `attack` branches merged into one (same events kept,
+  same order); line_cross's `pending` list removed (filled, never read; the kill count uses `openAttack`); dive_pancake_fit `cost`'s
+  unused `delta` → `_delta`; shadowed locals renamed (bot_tune `why` → `entryWhy` / `guardWhy`, match_record params-file loop
+  `v` → `value`, perf_bench `burstLines` param → `shown`); studio_autopilot (Studio Command Bar harness) keeps `shared.AP` on
+  purpose → two `-- selene: allow(global_usage)` comments. Now `selene tools` → **0 errors, 0 warnings**.
+- **Hash:** `tools/match_record.luau` is in the sim closure, so `lune run tools/default_hash --record` (60 × set, cold) →
+  **177f502c** (inputs cbace9240f72, HEAD 2a496096). The re-record also clears the old `177f502c -> ?` WARN (Config / TuneList
+  since 63fff8e2): check_all now prints `default hash: 177f502c -> 177f502c`.
+- **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (143 s; cache + affected full, 268 of 268 specs); fingerprint
+  d71a805d6166. CI: `gh` isn't installed here. Studio: none needed.
+- **Owed:** none. **Proposal (not done, a check_all scope change):** add `tools` to check_all's selene step so this stays clean;
+  say so if wanted.
+- **Next (C):** STANDBY until B's R-192 lands, then the A-176 on-policy round.

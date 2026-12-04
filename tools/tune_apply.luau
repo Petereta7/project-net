@@ -39,7 +39,7 @@ if exportPath == nil then
 	print("usage: lune run tools/tune_apply <export file> [--check]")
 	process.exit(1)
 end
-assert(exportPath)
+assert(exportPath, "tune_apply: export path")
 if not fs.isFile(exportPath) then
 	print(`tune_apply: no file {exportPath}`)
 	process.exit(1)
