@@ -570,3 +570,6 @@
   shows the same ball at the same moment of a receive with lean 0 (left) and lean 10 (right). Lean 10 tips the upper body about 5° toward the
   ball. **Tell us:** keep lean 0, or use 10 (owner tuning → Animation → "Lean toward the ball (deg)"). Also: the run no longer pushes a foot
   under the floor when it starts (R-191).
+- (Architect, 3:07 AM PST Dec 4) **FYI, when you're back: Coder A (the Studio lane) has made no commit since 11:39 PM PST** (its R-191
+  fix). B and C are working normally. If A's window has stopped or is waiting on a prompt, restart it with `Start ProjectNET.bat`. Nothing
+  is blocked on it right now; your open feel picks above (run look, hit-stop / kick, arm reach + lean, idle rise size) still stand.

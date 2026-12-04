@@ -130,6 +130,10 @@
 > - **A:** unchanged (T-169.2 → T-169.3 …; owner feel asks still open).
 > - **B:** T-171.5 SealLine (claimed 80f45eb, + the SetPredictsHitter retag) → T-171.6 ServeIntent → bot hitters turn toward their aim (once undecided ≤ 3).
 > - **C:** T-158 step 3 phase standard (running) → **R-193**.
+**3:07 AM PST Dec 4 (scheduled review, 11:07Z; adds the code read and CI to the 3:03 live entry):** reviewed 80f45eb..234d325: B 584c023 (**T-171.5**, `Bot.SealLine` deleted), B 623258a (**A-180 retag**), C a23f943 (**T-158 step 2b + 3**), claims. **CI green on all three → T-171.5 ACCEPTED, the A-180 retag accepted, T-158 CLOSED (KILLED kept) confirmed.** Checked: no `SealLine` / `SealMargin` / `SealLate` / `ShortCrossDepth` / `lineLane` / `sealSpot` left in src / tests / tools; at flag 0 `sealSpot` returned `bp.spot`, so `sealed == bp.spot`, `unsealed` stayed nil and the fall-back loop never ran → `--same` IDENTICAL is expected; readDefence's `blocked` / `zlo` / `zhi` are still read by the shadow code; `SealPinZ` kept for line_cross / line_defence / Drills (its comment says so); BotTune.spec's swap to `Bot.GlideKeep` keeps the fake drill's thresholds inside −2..3. The AttackCal numbers move only flag-1 paths (hash 177f502c, `--same` IDENTICAL). **Ledger: undecided 3** (`Anim.ArmReach`, `Anim.RunCycle`, `Anim.RunSmear`) → A-179's gate is met: **bot hitters turn toward their aim is now T-173** (B after T-171.6; C builds its readout tool after R-193). ServeService spot-check (classes B / E / J / K): no new R. Lane A has made no commit since 07:39Z (3.5 h) → FYI line in HUMAN.md.
+> - **A:** unchanged (T-169.2 → T-169.3 …; owner feel asks still open).
+> - **B:** T-171.6 ServeIntent (claimed d1b0c8f) → **T-173 part 1** (bot hitters turn toward their aim, behind `Bot.AimTurn` 0).
+> - **C:** R-193 (claimed fca0506) → **T-173 part 2** (`tools/aim_cue` + the spike event's facing field) → STANDBY.
 **11:43 PM PST Dec 3 (live check-in):** **R-191 CLOSED** (A fc199aa): the run's live foot dip is fixed (min sole corner −0.557 → −0.000 over 6 241 frames; cause = the Root offset landing before the legs spread on blend-in). The run flag is still the human's call. **A-172 labelled lean pair delivered** (lean 10 = ~5° toward the ball; sent to the human with a recommendation). **Q-129 → A-177:** fix `footPlant` sole levelling for all grounded holds (root cause), not a wider guard; A, after T-169.2. **B: R-192 claim (00567d1, 06:06Z) passed 90 min with no commit or note**: no takeover; B posts progress on return.
 **12:07 AM PST Dec 4 (scheduled review, 08:07Z):** reviewed fc199aa..2b10aee: lane C STANDBY only (tests / tools, no src): 66ba360 (SeamAudit pure-scene row: the audit's mask bit = `defenceCoverage`'s reach gate at 32 placements, run-only and dive-only lanes both present; C's mutation "dive dropped from the gate" turns it red) and d94368a (selene over `tools/`: 6 errors + 10 warnings → 0 / 0, no behaviour change; default hash re-recorded, still **177f502c**). **CI green on 66ba360 and d94368a → both accepted.** Checked: block_share's merged branch keeps the same events in the same order; line_cross's `pending` was write-only; `_delta` is unused in `cost`; the `shared` allow comments are only in the Command Bar harness. Nit (no R): the new SeamAudit row's local `runs` shadows the file's `runs(board)` function (tests are outside selene); rename it when the file is next touched. **C's proposal (add `tools` to check_all's selene step): yes** — lane C STANDBY item, tools only, after the claimed determinism-lint item. ActionController spot-check (classes D / F / B): no new R. Live report still fails at the fetch (the owner's Nov 29 API-key step). B's R-192 claim is ~2 h old with no note (sweep-sized task); no takeover.
 **Addendum (same run):** C 0e0fbe0 (determinism lint: `time(` / `elapsedTime(` / the `workspace` global / `GetServerTimeNow` / `DistributedGameTime`, 12 case rows, one allow entry for GameClock's `realNow`) landed while this ran: **accepted in code** (frontier patterns checked by hand against the rows: `os.time(`, `GameClock.time(`, `self.workspace`, `workspace: Workspace` all miss, as meant); CI was still running at 08:10Z — the next run confirms it. Nit (no R): an alias (`local ws = workspace` then `ws:Raycast`) still gets past the `workspace` rule; the `DistributedGameTime` / `GetServerTimeNow` rules catch the clock reads through it, which is what matters for A3.
@@ -1792,7 +1796,9 @@
   wheel, each third, a bot setter delivers Quick / Medium / High to you while you move along the net.
 
 ### T-158 — Attack value: calibrate the set / ape value against real outcomes, behind `Bot.AttackCal` (Architect 9:10 AM PST Dec 3; A-150 addendum's "own flag")
-- **Status:** OPEN — **lane C**, after the A-133 run in flight and A-156's QuickCharging measurement. This task names its bot-file edits:
+- **Status:** **CLOSED 3:03 AM PST Dec 4 by its stop rule (A-176): `Bot.AttackCal` KILLED (kept)** (C a23f943, CI green; confirmed by the 3:07 AM
+  scheduled review). The on-policy refit passes calibration (thirds 29.4 / 45.8 / 57.8 %) but the phase standard doesn't pay (side-out +0.3
+  [−0.8, 1.4], kill −0.1, dig +2.2 [1.2, 3.2]; 93 % of good passes to the middle). C's bot-file permission below has lapsed. Was: OPEN — **lane C**, after the A-133 run in flight and A-156's QuickCharging measurement. This task names its bot-file edits:
   C may change **only** `BotTeam.setValue`'s value line, `BotBrain.apeValue`, and the setplan audit write in BotBrain's set branch
   (`w.setAudit` fields). The new logic goes in the new module below. B stays out of those three call sites until this is accepted.
 - **Why:** B's ApeCalib table (cbc3045, pre-T-155) shows the value is not tied to outcomes:
@@ -1902,6 +1908,53 @@
     - mutations.
   - Studio before / after captures (dive → recover, hard landing). Flip to 1 if the pose_bench cost is in budget.
 
+### T-173 — Bot hitters turn toward their aim: the body shows the committed spike direction, behind `Bot.AimTurn` 0 (A-165 option 2, A-179; Architect 3:07 AM PST Dec 4)   [part 1 lane B, part 2 lane C, Studio lane A]
+- **Status:** OPEN — **part 1 lane B** after T-171.6; **part 2 lane C** after R-193 (tools + the one logging line named below; C stays out of
+  BotBrain / BotDriver). Studio rows → lane A's next batch. Ledger: `Bot.AimTurn` is the **4th undecided flag (= the cap of 4)**; allowed.
+- **Why (A-165):** bot hitters always face the net, so a human blocking against bots has no body to read. A human with shift lock faces his
+  aim; bots should give the same cue. This is a readability feature for humans, not a bot-strength one, so the bar is **no harm**, not "pays".
+- **Rule of the turn (declared now; nothing else changes):**
+  1. Only a **bot's attack task with an aim commit** (`task.aimCommit`, A-054; the commit is at `contactAt − (Bot.AimCommit + Bot.AimCommitPerLevel
+     × (1 − d))` = 0.15 s at d 1, 0.25 s at d 0). No commit (Stillpoint attack, jump serve, sets, receives, blocks) → no turn. The autopiloted
+     human slot (R-170, `Autopilot.commitAim`) never turns: its facing is the client's.
+  2. Target yaw = the signed yaw from the task's facing (`netFacing(side)` for every attack today) to `flat(commit.aim)`, clamped to
+     **±`Bot.AimTurnMaxDeg` (30)**.
+  3. The turn is a **function of time since the commit**, not of frames (class F): `yaw(g) = sign × min(|target|, Bot.AimTurnRate × max(0, g −
+     commit.at))`, `Bot.AimTurnRate` **300 °/s** (30° in 0.1 s, so at d 1 the full turn shows 0.05 s before contact).
+  4. The body's facing = `rotateYaw(task facing, yaw(g))`. The root is drawn from `facing` (BotRootWrite), so the hand column (`root + facing ×
+     Spike.HandForward`) turns with it: at 30° and HandForward 1 it moves **0.50 stud sideways and 0.134 back** (15°: 0.259 / 0.034), well inside
+     HitboxRadius 5. The ball, the aim and the hitbox radius never change; the planner is not told about the turn (the commit is 0.15 s out).
+  5. Flag 0 → the facing is the task's, bit for bit (`--same` IDENTICAL vs 177f502c).
+- **Part 1 (B, one commit):**
+  - Pure helper `BotBrain.aimTurnFacing(base: Vector3, commit: AimCommit?, g: number): Vector3` (flag read inside); BotDriver's two task-facing
+    writes (`b.facing = flatUnit(plan.facing)` in the move step and the `atRest` branch) go through it for `kind == "attack"`. MatchSim gets it
+    for free through BotDriver (sim = game).
+  - Config `Bot.AimTurn = 0` (+ `FLAG B made:T-173 decide:T-173 rule:T-173 state:BUILT`), `AimTurnMaxDeg = 30`, `AimTurnRate = 300`; all three
+    in TuneList (rule 1).
+  - **Table rows** (MaxDeg 30, Rate 300): commit nil → base exactly; aim along base → base; aim 20° off at Δt 0 / 1/30 / 1/15 / 0.2 s → 0 / 10 /
+    20 / 20°; aim 50° off → 30° (reached at 0.1 s); aim −50° → −30° (mirror); g < commit.at → base; zero / NaN flat aim → base; flag 0 → base
+    for every row above. Check the yaw by the angle between the result and base and the sign of `base:Cross(result).Y` (don't hard-code
+    rotateYaw's sign).
+  - **Driver rows:** one hitter body stepped through commit → contact at **30 / 60 / 144 fps**: facing at the same g agrees within 1e-9
+    (class F); after the task changes (rally end / new base task / dive) the first step gives the new task's facing (class D); the autopilot
+    slot's facing is untouched at flag 1. **Mutations:** rate × frames instead of × seconds → the fps row fails; drop the clamp → the 50° row fails.
+  - **Report (STATUS):** one phase standard, flag 1 vs **177f502c**, `sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --early-stop
+    default`: side-out / kill / dig, **whiff rate** (bot spike presses with no touch) both arms, and part 2's readout if it has landed.
+  - **Decision rule (declared now):** **flip** (`Bot.AimTurn` 1, new default hash, FLIPPED) if side-out, kill and dig are each SAME (CI inside
+    ±2) **and** the whiff rate rises ≤ 0.5 pt; if one DIFFERS, **one** narrowing round at `AimTurnMaxDeg` 15, same rule; still DIFFERS →
+    KILLED (kept) with the table. Don't flip before lane A's Studio rows pass (below): the flip commit can wait for them.
+- **Part 2 (C, after R-193):** `tools/aim_cue` over MatchLogs: for every bot non-serve spike, the hitter's facing yaw at the contact vs the
+  spike's flat yaw (both relative to the net normal), by difficulty: **sign agreement** for spikes with |spike yaw| > 5° (expect ≥ 90 % at flag 1,
+  ~chance at 0), mean |facing − spike| yaw, and the cue lead (contact − commit.at) median. If the spike event has no facing, C adds one
+  `facingYaw` number (degrees, rounded to 0.1) to MatchLog's spike event and its MatchSim / BotService write sites (**only those lines**;
+  named here, so allowed in B's files). Rows: a fixture log with known yaws → the table; flag 0 fixture → agreement ≈ the 0° case (no sign).
+  Logging a number doesn't move the play hash; re-record if the log hash input changes.
+- **Studio (lane A, owed, one batch session, before the flip):** Bots6 at flag 1 (Tune live), spectate from the blocking side: capture 5 bot
+  spikes (the turn starts before contact, the pose has no snap); **2 players** (Clients and Servers): the second client sees the same turn
+  (class H); **lag 0.1** (`IncomingReplicationLag`, restore 0): the turn arrives ≤ 0.1 s late and the hitter doesn't snap at the contact
+  (class G). Input lock on (rule 8). Flag restored to 0 after.
+- **Acceptance:** part 1 rows + mutations, phase standard + decision per the rule, part 2 readout on the same sweep, A's Studio rows, CI green.
+
 ### T-172 — Idle breath rises from the legs: the clip's full 0.2 rise with no waist gap (human pick (c), 6:13 PM PST Dec 3)   [lane A]
 - **Status:** **ACCEPTED** (A 07b5c56, CI green; 11:07 PM PST Dec 3 scheduled review). Ships at `Anim.IdleBreath.LegRise` 0.2 (the knob
   went under `Anim.IdleBreath`, not `Anim.Idle`: fine). The rise size (0.2 / 0.1 / 0.05) is the owner's tuning pick, open in HUMAN.md.
@@ -1921,7 +1974,7 @@
 
 ### T-171 — Delete five KILLED flags' dead branches: RunFullSpike, IntentKeep, ReadShadowKeep, ReadMatch, SealLine (A-168, C's Q-122 audit)   [lane B]
 - **Status:** OPEN — **lane B**, STANDBY work between A-165 steps or after A-164 step 4. RunFullSpike first (smallest). **T-171.0 ACCEPTED**
-  (C eb35ceb, CI green, 7:07 PM PST Dec 3). **T-171.3 ACCEPTED** (B 104acab, CI green, 1:07 AM PST Dec 4). **T-171.4 ACCEPTED** (B cb55ccb, CI green, 2:07 AM PST Dec 4). Left: .5 SealLine, .6 ServeIntent. C may do .1 (7:09 PM live check-in); **.2–.5 stay lane B**.
+  (C eb35ceb, CI green, 7:07 PM PST Dec 3). **T-171.3 ACCEPTED** (B 104acab, CI green, 1:07 AM PST Dec 4). **T-171.4 ACCEPTED** (B cb55ccb, CI green, 2:07 AM PST Dec 4). **T-171.5 ACCEPTED** (B 584c023, CI green, 3:07 AM PST Dec 4). Left: .6 ServeIntent (claimed d1b0c8f). C may do .1 (7:09 PM live check-in); **.2–.5 stay lane B**.
 - **Goal / non-goals:** remove the flag-1-only code paths and their Config / TuneList keys, rows and ledger tags / no behaviour change; the
   default hash stays 177f502c (A1 refactor).
 - **Parts:** **T-171.0 first (A-169, comment only, either B or C, whoever is idle first):** retag `Bot.Ape` and `Bot.QuickCommit` → `state:KILLED` (kept), re-pin `FlagLedger.spec` if it counts; expect `BUILT 5, MEASURED 0, FLIPPED 15, KILLED 13, RELEASE 2`. · T-171.1 RunFullSpike · T-171.2 IntentKeep (+ `IntentTickHz`, `intentTick`) · T-171.3 ReadShadowKeep · T-171.4 ReadMatch (+ its

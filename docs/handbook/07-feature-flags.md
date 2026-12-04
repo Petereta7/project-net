@@ -61,10 +61,11 @@ experiment flag until then (A-169).
 | `Bot.TakeoffJumpRead`, `Bot.DirectionRead`, `Bot.BlockWipeAware` | KILLED (kept), A-171; the over-the-top check didn't pay either (19f7b89), so the block-read line is **parked** |
 | `Bot.IntentBoard` (+ `BoardCover`, `BoardPreDiveOwner`) | KILLED, code kept (A-159 gate not met, e0d550e) |
 | `Bot.SetByTempo` | KILLED (kept), A-166 |
-| `RunFullSpike`, `IntentKeep`, `ReadShadowKeep`, `ReadMatch` | **deleted** (T-171.1, T-171.2, T-171.3, T-171.4) |
-| `SealLine`, `ServeIntent` | KILLED → delete queued (T-171.5–.6; ServeIntent (b) lost, A-173) |
-| `Bot.SetPredictsHitter` (B, A-178 item 2) | **KILLED (kept)** (A-180: neutral; Config retag owed in B's T-171.5 commit) |
-| `Bot.AttackCal` (C, T-158) | undecided (step 3 phase standard running); 4 with the Anim three = the cap |
+| `RunFullSpike`, `IntentKeep`, `ReadShadowKeep`, `ReadMatch`, `SealLine` | **deleted** (T-171.1, T-171.2, T-171.3, T-171.4, T-171.5) |
+| `ServeIntent` | KILLED → delete claimed (T-171.6; ServeIntent (b) lost, A-173) |
+| `Bot.SetPredictsHitter` (B, A-178 item 2) | **KILLED (kept)** (A-180: neutral; retagged 623258a) |
+| `Bot.AttackCal` (C, T-158) | **KILLED (kept)** (T-158 stop rule, a23f943). Undecided now 3 (the Anim three) |
+| `Bot.AimTurn` (B, T-173, A-165 option 2) | queued; BUILT makes 4 = the cap. Rule: no harm (side-out / kill / dig SAME, whiffs ≤ +0.5 pt) |
 
 ## Ideas parked (not code)
 
