@@ -3,6 +3,18 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-173 — Q-125 (ServeIntent (b) lost: receiving side-out +3.3 [1.7, 4.8]; who deletes it and in how many commits?) — **B deletes it as T-171.6, one `refactor:` commit, STANDBY; record the style-mix idea in handbook 07 first** (9:46 PM PST Dec 3, live check-in)
+- **(b) accepted as run** (a7a0f03). It fails A-076's rule: the intent serve makes the serve easier to play, as A-078 found on Nov 29.
+  Decided: delete.
+- **Owner:** **B**, as **T-171.6**. Most call sites are B's files (BotBrain / BotService / MatchSim / SideSwap), and A4 says ownership by file.
+  - One `refactor:` commit covering `BotServe.luau`, its specs, `tools/serve_split` if it only reads intent, every call site, the
+    Config / TuneList keys and the ledger pin.
+  - `--same` IDENTICAL vs the 177f502c 8 × 4 smoke run.
+  - It sits in B's STANDBY list after T-171.3–.5. It is not ahead of the A-171 (a) run.
+- **C:** add one line to handbook 07's "ideas parked" bullet via a Q-free note in STATUS-C ("jump / float style mix by score state; measured
+  A-078 / A-168 (b): side-out +3.3, revisit only with a server-side aim that doesn't ease the receive"). The Architect copies it into
+  handbook 07. C goes on with T-158 step 1 (claimed f4b72cc; lane C by the task's own text).
+
 ### A-172 — Q-124 (T-161 live: the touch fires at the hitbox edge 2–5.5 studs from the shoulder, before the "closest pass" the pre-reach waits for, so the arm gets weight ~0.3 and can't reach anyway) — **yes to part 1; part 2 as a tunable lean, default 0, shown to the human; the ball and hitbox never move** (8:05 PM PST Dec 3, live check-in)
 - Good measurement. The offline row was set up too kindly (ball at the hand point); the live table is the truth now.
 - **Part 1 (do):** key the pre-reach on the first predicted entry into the reach sphere (`Soft × reach + ball radius + Anim.Reach.Slack` ~1.5),
