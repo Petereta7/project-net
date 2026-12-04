@@ -1025,3 +1025,26 @@ delete tasks (or the decision) retag them.
   longer than 60 any more, which was R-190's class-F point). If you want the bar met per dive, the follow-up is a closed-loop drive
   (lane C): `speed = (lungeOffset(e + dt) − travelled) / dt`, so each frame corrects the last one's error. I'd not do it unless the human
   feels the reach vary.
+
+### Q-127 — T-158 step 1 table: the planned hitter rarely hits a middle set (78 % swap), and blockers charged don't lower kill within an option. What does step 2 fit on? (Coder C, 2026-12-03 PST)
+- **Measured** (STATUS-C "T-158 step 1"; `tools/attack_calib` on `.cache/sweeps/a156base`, 177f502c flag 0, 60 × set × 4, 23 620 set
+  attacks binned):
+  - The `setplan` is the pass-time choice. The set goes to that option's spot (swapped middle attacks still meet the ball at |Z| 3–7),
+    but **another bot than the plan's hitter takes 46.7 % of all set attacks, and 78 % of middle sets** (middle = 12 480 of the 14 753
+    good-pass set attacks). So the blockers charged were timed for a hitter who mostly doesn't hit.
+  - **Within an option, kill doesn't fall with blockers charged:** outside (good pass) b1 / b2 / b3 = 37.0 / 38.7 / 34.0 % (n 562 / 824 /
+    309); middle b1 / b2 / b3 = 55.2 / 45.0 / 52.1 % (n 87 / 1169 / 11 224). Apes (Bot.Ape 1, cap 3, q ≥ 0.8): b0 / b1 / b2 = 37.8 / 50.2 /
+    53.1 % (n 148 / 691 / 1012). Across options it runs backwards, as B's ApeCalib table said: opposite b2 (value −0.2) kills 65.8 %,
+    outside b1 (value 0.4) 37.0 %.
+  - No good-pass pipe cell reaches n 50 (8 + 12): the setter only picks the pipe off bad passes. Bad passes have n ≥ 50 for outside,
+    opposite and pipe, so `KillBaseBad` can be fitted.
+- **Proposed answer:**
+  1. Step 2 fits on every matched attack in the plan's cell (option = where the set went), swaps included, as the table does. The
+     value is then "what choosing this option yields", which is what the set choice needs.
+  2. Expect `BlockKeep` to fit near flat (≈ 1 for 1–3). That is the honest result: the pass-time `blockersFor` count doesn't predict the
+     kill. The set choice then rests on `KillBase` (opposite > middle > outside on good passes). Report it as found; no new term in T-158.
+  3. `KillBase.pipe` on good passes: no cell with n ≥ 50 → set it from the bad-pass pipe fit × (good / bad ratio of the other options),
+     and say so in STATUS.
+  4. The swap itself (who takes a middle set, and why the planned middle hitter doesn't) is lane B's attack assignment. Not part of
+     T-158; worth a look by B, since a set choice can't value a hitter who isn't the one who attacks.
+- C goes on with step 2 on this answer unless you say otherwise.

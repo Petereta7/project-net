@@ -104,24 +104,43 @@ local function lastPlan(plans: { any }, team: string, from: number, to: number, 
 	return nil
 end
 
+local function plannedSet(e: any): boolean
+	return e.setValue ~= nil and e.ape == nil
+end
+
+-- The plan behind the attack at touches[i] of class `kind` (ApeTable.classify), from `plans` (setplans, each
+-- { idx = its event index, e = the event }; every touch carries `_idx`), nil = none:
+--   ape  the team's last plan between the first touch and the spike that took this attacker's ape (with its apeValue)
+--   set  the team's last plan between the touch before the Set and the Set that `setOk` accepts (default: one with a
+--        setValue that took no ape, the Bot.Ape 1 fields; T-158 passes its own test for flag 0 logs)
+-- T-158 reuses this rule (tests/AttackCalib), so both tables match an attack to the same plan.
+function ApeCalib.planFor(
+	touches: { any },
+	i: number,
+	kind: string,
+	plans: { any },
+	setOk: ((any) -> boolean)?
+): any?
+	local tch = touches[i]
+	if kind == "ape" then
+		local who = tch.who
+		return lastPlan(plans, tch.team, touches[i - 1]._idx, tch._idx, function(e)
+			return (ApeCalib._anyPlanForTests or e.ape == who) and e.apeValue ~= nil
+		end)
+	elseif kind == "set" then
+		local before = touches[i - 2]
+		local from = if before and before.team == tch.team then before._idx else 0
+		return lastPlan(plans, tch.team, from, touches[i - 1]._idx, setOk or plannedSet)
+	end
+	return nil
+end
+
 -- One rally: `touches` (accepted, each with `_idx` = its event index), `plans` (setplans with apeLooked), the winner.
 local function addRally(t: Table, touches: { any }, plans: { any }, winner: string)
 	for i, tch in touches do
 		if tch.kind == "Spike" and not tch.serve and type(tch.contact) == "table" then
 			local kind = ApeTable.classify(touches, i)
-			local plan: any? = nil
-			if kind == "ape" then
-				local who = tch.who
-				plan = lastPlan(plans, tch.team, touches[i - 1]._idx, tch._idx, function(e)
-					return (ApeCalib._anyPlanForTests or e.ape == who) and e.apeValue ~= nil
-				end)
-			elseif kind == "set" then
-				local before = touches[i - 2]
-				local from = if before and before.team == tch.team then before._idx else 0
-				plan = lastPlan(plans, tch.team, from, touches[i - 1]._idx, function(e)
-					return e.setValue ~= nil and e.ape == nil
-				end)
-			end
+			local plan: any? = ApeCalib.planFor(touches, i, kind, plans)
 			if kind == "ape" or kind == "set" then
 				if plan == nil then
 					t.unmatched[kind] += 1

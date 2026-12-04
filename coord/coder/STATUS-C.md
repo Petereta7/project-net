@@ -781,3 +781,64 @@
   deletes it and how is in **Q-125** (proposed: one B `refactor:` commit, `--same` IDENTICAL). Ledger unchanged (the flag was already tagged KILLED).
 - **Hash:** no src change; 177f502c. **Checks:** coord-only commit; no check_all needed (nothing under src / tests / tools changed). Studio: none.
 - **Next (C):** the ServeIntent delete if Q-125 gives it to C; else the next lane-C item or standby.
+
+### T-158 step 1 — DONE: attack-value table (set option × blockers × pass, apes blockers × quality) on 177f502c; findings → Q-127 (Coder C)
+- **Baseline:** origin/main f4b72ccb (claim; committed on 5f41e3c0; upstream since e1fd608d is coord / docs only), default hash **177f502c**. Predicted: the value runs backwards vs kill, as B's pre-T-155
+  ApeCalib table said. Step 2 (`AttackValue` + `Bot.AttackCal`) is not claimed.
+- **Changed (tests / tools only, no src):**
+  - `tests/ApeCalib.luau`: its plan-matching rule is now `ApeCalib.planFor(touches, i, kind, plans, setOk?)` (same rule, same results:
+    ApeCalib.spec 4 / 4 unchanged). T-158 reuses it instead of copying it; a set plan's test can be passed in (flag-0 plans have no
+    `setValue`).
+  - New `tests/AttackCalib.luau` + `tools/attack_calib <dir-or-log> [more arms]`. Set attacks: the plan's option × the blockers it
+    charged the chosen option (its `options` entry; 0 / 1 / 2 / 3+) × pass (good ≤ `Bot.PassQualityRadius`, −1 = out of system = bad)
+    → n, kill / block-touch / dug / error %, **swap %** (another bot than the plan's hitter attacked) and the mean value
+    (`BotTeam.setValue` at that pass). Apes: `apeBlockers` × `apeQuality` (< 0.5 / 0.5–0.8 / ≥ 0.8), value = `apeValue`. Cells under
+    n 50 are marked. Outcome = `MatchRecord.attackOutcome`.
+  - **No new log fields:** `setplan` already carries the option, hitter, tempo (nil at `SetByTempo` 0), `passError` and every option's
+    `blockers`, so no BotBrain / MatchSim edit was needed.
+- **Rows** (`tests/AttackCalib.spec`, 7): bin edges (blockers 3+, quality, the pass radius, −1 = bad); a set attack matched to its own
+  plan (the last before the Set, not the rally's first) with the chosen option's blockers and the value at the pass; an out-of-system
+  pass + a lost attack (bad cell, OOS bonus, error); a swap stays in its plan's cell, no-option / no-plan counted not binned; an ape on
+  its own plan, a no-ape plan doesn't match it; the report. **Mutation (seen, restored):** `_firstPlanForTests` = true (the rally's first
+  plan) → the own-plan row FAILS (6 / 7); a row pins the hook's effect.
+- **Hash:** no src change → **177f502c, IDENTICAL by construction** (nothing the sim loads changed; check_all's stale-hash line below).
+- **Logs:**
+  - Sets: `.cache/sweeps/a156base` (177f502c flag 0, 60 × set × 4, 240 logs). Used instead of a150base: that one is on the old default
+    6e8d3d97, and a156base already has every field.
+  - Apes: new arm `Bot.Ape 1` + `Bot.ApeMaxBlockers 3`, seeds 8500–8519 × set × 4 → `.cache/sweeps/t158ape` (phase hashes 086276d9 /
+    33d9101d / d9bb8508 / a2a6c7a5; 0 invariant fails, 0 rejects, no missing seeds; side-out 74.6, kill 47.0, dig 43.3 phase mean).
+- **Measured — sets, a156base** (23 620 binned; 0 unmatched; 1945 plans had no option ready (fall-back set); swaps 11 020 = 46.7 %):
+
+  | cell (option / blockers / pass) | n | kill % | block % | dug % | swap % | value |
+  |---|---|---|---|---|---|---|
+  | outside / 1 / good | 562 | 37.0 | 22.6 | 53.0 | 0.5 | 0.40 |
+  | outside / 2 / good | 824 | 38.7 | 31.6 | 44.1 | 1.9 | −0.20 |
+  | outside / 3 / good | 309 | 34.0 | 22.0 | 49.5 | 2.9 | −0.80 |
+  | opposite / 2 / good | 491 | **65.8** | 22.8 | 22.4 | 3.3 | −0.20 |
+  | middle / 1 / good | 87 | 55.2 | 31.0 | 35.6 | 78.2 | 0.60 |
+  | middle / 2 / good | 1169 | 45.0 | 23.0 | 45.7 | 85.2 | 0.00 |
+  | middle / 3 / good | 11 224 | 52.1 | 18.0 | 41.7 | 77.4 | −0.60 |
+  | outside / 1 / bad | 56 | 33.9 | 23.2 | 50.0 | 3.6 | 0.90 |
+  | outside / 2 / bad | 1337 | 36.1 | 23.2 | 48.4 | 6.7 | 0.30 |
+  | outside / 3 / bad | 3117 | 25.8 | 23.8 | 57.1 | 5.1 | −0.30 |
+  | opposite / 2 / bad | 721 | 51.0 | 16.2 | 40.5 | 40.6 | −0.20 |
+  | opposite / 3 / bad | 600 | 51.5 | 23.5 | 35.5 | 25.0 | −0.80 |
+  | pipe / 2 / bad | 1151 | 42.1 | 12.7 | 51.7 | 26.8 | −0.40 |
+  | pipe / 3 / bad | 1843 | 28.4 | 5.0 | 69.2 | 11.9 | −1.00 |
+
+  (cells with n < 50 omitted here; the tool prints them marked. Error % is 0.0–0.1 in every cell.)
+- **Measured — apes, t158ape** (1953 apes, 0 unmatched): b0 / q ≥ 0.8: n 148, kill 37.8 %; b1 / q ≥ 0.8: n 691, 50.2 %; b2 / q ≥ 0.8:
+  n 1012, 53.1 %; every other cell n < 50 (q 0.5–0.8: 72 in all; q < 0.5: none; b3: 31).
+- **What it says:** (1) within an option, kill doesn't fall with blockers charged (outside 37.0 / 38.7 / 34.0; middle 55.2 / 45.0 /
+  52.1; apes 37.8 / 50.2 / 53.1); (2) across options the value runs backwards (opposite b2 at −0.2 kills 65.8 %, outside b1 at 0.4
+  kills 37.0 %); (3) **78 % of middle sets are hit by another bot than the planned hitter** (the set still goes to the middle: swapped
+  attacks meet the ball at |Z| 3–7), so the blockers were charged for a hitter who mostly doesn't hit; (4) no good-pass pipe cell has
+  n ≥ 50; bad passes have n ≥ 50 for outside, opposite and pipe, so step 2 can fit `KillBaseBad`. How step 2 fits on this → **Q-127**
+  (proposed: fit on all matched attacks incl. swaps; expect BlockKeep ≈ flat; the swap is lane B's to look at).
+- **Checks:** `[check_all] PASS: all 6 checks (192 s; step 4 local; cache + affected 25 of 264 specs); fingerprint 57e88f4dbdfc` (re-run on e1fd608d after A's A-172 code came in; the first run on f4b72ccb passed too).
+  Its `WARN default hash: 177f502c -> ?` names `Config.luau` / `TuneList.luau`, changed since the 7ebefab1 record by B's e376a834
+  (comment-only retag) and A's 7baf6545 (Anim run-pose values). Not from this commit (no src change here); the next `default_hash
+  --record` clears it.
+- **Owed:** none (no Studio; tools / tests only).
+- **Next (C):** T-158 step 2 (`AttackValue` + `Bot.AttackCal` 0, fitted on this table) once Q-127 is answered or not objected to; it
+  adds one BUILT flag (ledger undecided 3 → 4, at the cap). Else standby.
