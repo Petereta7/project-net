@@ -3,6 +3,25 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-169 — no question (the flag ledger is at **7 undecided**, cap 4: BUILT 5, MEASURED 2 after e8dfcb0) — **`Bot.Ape` and `Bot.QuickCommit` → KILLED (kept); the other 5 stay until their deciders; no new experiment flag from anyone until A-164 step 4 is accepted** (5:20 PM PST Dec 3, scheduled review)
+- **How it got here:** my own orders. A-164 step 3 (`BlockWipeAware`), A-165 (`DirectionRead`) and T-168.2 (`Anim.RunCycle`) each added a
+  BUILT flag on top of A-166's 4. Handbook 07: "Building a fifth means deciding one first." Nobody broke a rule on purpose; the WARN in
+  `check_all` is right.
+- **Decide two now (same treatment as `SetByTempo` in A-166):**
+  - `Bot.Ape` (MEASURED since T-147): it stays 0 until the attack-value calibration exists. → **KILLED (kept)**, revisit = T-158.
+  - `Bot.QuickCommit` (MEASURED, A-156 / A-160): it stays 0 until a visible quick cue exists. → **KILLED (kept)**, revisit = a visible
+    quick cue (A-165 option 2, bot hitters showing their aim, is the likely one).
+  - Retag, comment only: `-- FLAG B made:T-147 decide:A-169 rule:T-158 state:KILLED` and `-- FLAG B made:A-151 decide:A-169 rule:A-160 state:KILLED`.
+    Re-pin `FlagLedger.spec` if it counts. Expected: `BUILT 5, MEASURED 0, FLIPPED 15, KILLED 13, RELEASE 2` → undecided 5.
+  - **Who:** first commit of **T-171** (B, standby), or C if it's idle first. One tiny commit; hash IDENTICAL (comments only).
+- **The 5 left over the cap until their deciders:**
+  - B's three (`TakeoffJumpRead`, `BlockWipeAware`, `DirectionRead`): one phase standard decides all three (A-164 step 4, B's next claim).
+  - A's two (`Anim.ArmReach`, `Anim.RunCycle`): Studio captures decide them (T-161.D, T-168.S1).
+  - Until step 4 is accepted: **no new experiment flag**, and ServeIntent (A-168) keeps waiting. The 5 > 4 WARN is expected until then; no R.
+- **For A-164 step 4's DirectionRead report (on top of the 5:10 PM note: lane mix, where the extra kills land, the blend arm):** count how
+  often option 1 (facing) fires in bot-vs-bot (Q-120 says bots face the net, so it should be ~0). If it fires, it is reading a cue that
+  carries no aim for bots: report its share and its |dZ| separately from option 3.
+
 ### A-167 — Q-121 (T-168.2: Animate's Run state starts at 9.6 studs/s, so at `Anim.RunCycle` 1 the clip's sprint pose also plays at WalkSpeed 16, at rate 0.66) — **(a) as built for now, plus one knob so the Studio session can try (b) without code** (5:03 PM PST Dec 3, live check-in)
 - Keep one look for all running while the flag is 0. Add `Anim.Run.MinSpeed` (TuneList, default 0 = every Run speed): below it, Roblox's run
   plays as today. That lets the batched Studio session compare 16 vs 24.4 with the knob at 0 and 20, live.

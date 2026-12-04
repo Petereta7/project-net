@@ -27,17 +27,21 @@ Our `Config` 0 / 1 switches (e.g. `Bot.Ape`, `Bot.QuickCommit`, `Bot.ChargedPeak
   calendar changes.
 - **KILLED isn't done:** delete the branch (standby work, [04](04-coder-checklists.md)). Exception: **KILLED (kept)** waits for its revisit.
 
-## Current ledger (Dec 4 2026, from C's tags at 72ab1fc + A-166)
+## Current ledger (Dec 3 2026 5:20 PM PST, tags at e8dfcb0 + A-169)
 
-`lune run tools/flags` is the source of truth; this table is a summary. 32 tagged switches: BUILT 2, MEASURED 2, FLIPPED 15, KILLED 11,
-RELEASE 2 (after the A-166 retag). Undecided = BUILT + MEASURED = **4 = the cap**.
+`lune run tools/flags` is the source of truth; this table is a summary. 35 tagged switches. After the A-169 retag: BUILT 5, MEASURED 0,
+FLIPPED 15, KILLED 13, RELEASE 2. Undecided = **5, one over the cap**, allowed only until A-164 step 4 is accepted (it decides three); no new
+experiment flag until then (A-169).
 
 | Flag | State |
 |---|---|
 | `Anim.ArmReach` | BUILT, waits for A's Studio captures (T-161.D) |
-| `Bot.TakeoffJumpRead` | BUILT, 0, waits for A-151b / `DirectionRead` and the A-164 step 4 phase standard (A-161, A-165) |
-| `Bot.QuickCommit` | MEASURED → stays 0 until a visible quick cue exists (A-156 / A-160) |
-| `Bot.Ape` | MEASURED → stays 0 (attack-value calibration is T-158) |
+| `Anim.RunCycle` | BUILT, waits for A's Studio fit (T-168.S1) |
+| `Bot.TakeoffJumpRead` | BUILT, 0, decided by the A-164 step 4 phase standard (A-161, A-165) |
+| `Bot.BlockWipeAware` | BUILT, 0, decided by the A-164 step 4 phase standard |
+| `Bot.DirectionRead` | BUILT, 0, decided by the A-164 step 4 phase standard (A-165; kill rose +5.7 / +12.4 in e8dfcb0's read_cause) |
+| `Bot.QuickCommit` | **KILLED (kept)** (A-169): stays 0 until a visible quick cue exists (A-156 / A-160) |
+| `Bot.Ape` | **KILLED (kept)** (A-169): stays 0 until the attack-value calibration (T-158) |
 | `Bot.SetByTempo` | **KILLED (kept)** (A-166): failed A-130's rule twice; revisit after the A-164 step 4 phase standard. Player calls work at 0 |
 | `Bot.IntentBoard` (+ `BoardCover`, `BoardPreDiveOwner`, `IntentKeep`) | KILLED (kept) (A-159) |
 | `QuickCharging`, `ReadMatch`, `SealLine` | KILLED (A-160, Q-031, Q-035) |

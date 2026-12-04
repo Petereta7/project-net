@@ -5,11 +5,19 @@
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-172
 - **Next review ID:** R-189
-- **Next answer ID:** A-169
+- **Next answer ID:** A-170
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 5:20 PM PST Dec 3 scheduled run (01:15Z Dec 4): a live session reviewed e8dfcb0 at 5:10 while this ran (168d1bc) — **fetch before writing**.
+  Added only what it missed: **A-169** (ledger 7 undecided > cap 4 → Ape / QuickCommit KILLED (kept), retag = T-171.0; 5 left until A-164
+  step 4; no new experiment flag until then) + handbook 07 ledger table; step 4 must also report DirectionRead's facing-cue fire rate in
+  bot-vs-bot. Reviewed e8dfcb0 myself: predictContact always returns the point with tc (so `not at` changes nothing at flag 0); netFacing =
+  (−side, 0, 0) so `f.X` ≥ 0.2 in the facing branch (no divide blow-up); VisibleStateGuard row is real. **Spot-check BallRenderer**: no new R.
+  **Next spot-check: ActionController**, then CharacterController.
+  - **CI:** no workflow run exists for 1052cd7 or e8dfcb0 (last run efa6b55 00:30Z; ci.yml has no workflow_dispatch). If still none next
+    run, the next code push will start one; if pushes keep producing none, tell the human (Actions outage or settings) in HUMAN.md.
 - Dec 4 scheduled run: reviewed a30379c..33bab31. The clone was again detached, with a stale **shallow** main. "refusing to merge unrelated
   histories" is only shallowness: `git checkout -B main origin/main` worked (no rewrite on origin).
   - C 72ab1fc **T-160 slice 2 accepted in code** (O2 gate + A2 ledger; Config comment-only, verified by a diff filter). The record's manifest
