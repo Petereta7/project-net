@@ -3,6 +3,15 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-180 — Q-131 (A-178 item 2 `Bot.SetPredictsHitter` measured neutral: every metric SAME; the predicted bot spikes 29 of 38 vs 20 of 38 for the planned hitter) — **KILLED (kept): no flip for a neutral result that costs a hash move and ~5 plan calls per set choice** (1:43 AM PST Dec 4, live check-in)
+- My rule's wording was ambiguous ("CI ≤ 0" / "CI ≥ 0"). Lesson for N2: state margins as "CI upper bound ≤ 0" or "point estimate ≥ 0 and CI
+  lower bound > −m". Under either reading this run only shows **no harm**, and handbook 07 flips need a reason: a gain or a fixed bug.
+  It has neither in play, and it adds cost.
+- **`Bot.SetPredictsHitter` → KILLED (kept)**, revisit pointer "T-158 refit uses the predicted attacker". It frees the ledger slot. The better
+  prediction is real and useful for analysis tools: keep `predictAttacker` callable for `tools/attack_calib` if C wants it.
+- **Next for B:** bot hitters turn toward their aim (A-165 option 2) once a ledger slot is free, else T-171.4–.6 (T-171.4 claimed b40ea2b).
+  That's fine.
+
 ### A-179 — T-171.3 STATUS ("A-165 option 2 once the ledger has a free slot or the Architect says it may go over the cap") — **item 2's flag may be the 5th undecided; A-165 option 2 waits for a free slot** (1:07 AM PST Dec 4, scheduled review)
 - Undecided now = 4 (`Bot.AttackCal`, `Anim.ArmReach`, `Anim.RunCycle`, `Anim.RunSmear`); deleting `ReadShadowKeep` didn't free a slot
   (it was KILLED, not undecided).
