@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 00567d1 (live 10:07 PM PST Dec 3; A-171 (a) didn't pay → block-read line parked)
+- **Last reviewed commit:** 00567d1 (live + scheduled 10:07 PM PST Dec 3; A-171 (a) parked; CI green 19f7b89 → accepted; no new R)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-173
@@ -10,6 +10,20 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 10:07 PM PST Dec 3 scheduled run (06:07Z Dec 4): reviewed 207efb9..00567d1: B 19f7b89 (A-171 (a) behind `Bot.BlockWipeAware` 0) + B's
+  R-192 claim. A live check-in (75f35fe) logged the same result at 06:06Z while this ran; this run added the code read, CI and the
+  spot-check. Clone detached + stale shallow main again (no add_repo tool) → `checkout -B main origin/main` + `fetch --deepen`.
+  - **CI green on 19f7b89 → A-171 (a) ACCEPTED** (code + the declared stopping rule: dig −2.5 [−3.6, −1.4] fails → parked, all three
+    flags stay KILLED). Nits only (driver drop branch has no row; `hi` filtered by the read's centre Z, not the clamped spot Z).
+    Diff math checked: side-out 72.6→70.2, dig 45.7→43.2, kill 45.1→49.8 (B's +0.7 / +4.8 are rounding of unrounded means).
+  - **Spot-check ServeService** (A / D / I / L): the ground check reads the client's root report at receipt (R-064's deliberate choice,
+    with the TossLandBuffer retry), the toss itself starts at the clamped press time; the retry re-checks `holding` first, so a leave /
+    ClearAll during a wait is refused (groundWaiting cleared before the re-run). Payload: table, finite clientTime / root, kind, holder,
+    replay, spectator, 0.5 s rate. Double toss: waiting / not-holding / rate refuse it. No new R. **Next spot-check: BallRenderer**, then
+    ActionController.
+  - Class E: no clock call added (BotBrain / BotDriver use the plan's `g`). No new questions, HUMAN.md unchanged.
+  - Queue: A T-172 → …; B R-192 (claimed) → A-165 option 2 → STANDBY T-171.3–.6 (live order); C T-158 step 2 (claimed). No new tasks needed.
+  - Owner still owes (no reply yet): R-191 run look (pass 2), T-162 hit-stop / kick feel, T-154 marker choice, Nov 29 API-key step.
 - 9:07 PM PST Dec 3 scheduled run (05:07Z Dec 4): reviewed 5a34009..3a3bbff: coord only (no src / tests / .github change).
   C 96515ea (A-171 retag duplicate dropped, B's e376a83 kept), C 2b6a76b (ServeIntent (b) claim: matches A-168; ledger 3 → 4 = cap, OK),
   A 3a3bbff (A-172 claim: matches the 8:05 PM order). Clone detached + stale shallow main again → `fetch --unshallow` + `checkout -B main origin/main`.
