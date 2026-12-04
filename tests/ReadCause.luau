@@ -115,7 +115,8 @@ function ReadCause.record(
 	flag: number,
 	shift: number,
 	length: (number | string)?,
-	timeOnly: boolean?
+	timeOnly: boolean?,
+	extra: { [string]: number }? -- A-165: more Tune overrides for the arm (e.g. Bot.DirectionRead)
 ): ({ Read }, { Spike }, { string })
 	local reads: { Read } = {}
 	local spikes: { Spike } = {}
@@ -210,7 +211,11 @@ function ReadCause.record(
 			seed = seed,
 			readShift = shift,
 			readShiftTimeOnly = timeOnly,
-			tune = { ["Bot.TakeoffJumpRead"] = flag },
+			tune = (function(): { [string]: number }
+				local t: { [string]: number } = if extra then table.clone(extra) else {}
+				t["Bot.TakeoffJumpRead"] = flag
+				return t
+			end)(),
 		},
 		length or "set",
 		"read_cause",
@@ -342,12 +347,19 @@ function ReadCause.pair(reads: { Read }, spikes: { Spike }, events: { any }): ({
 end
 
 -- One arm over `seeds` (one set each).
-function ReadCause.arm(name: string, seeds: { number }, flag: number, shift: number, timeOnly: boolean?): Arm
+function ReadCause.arm(
+	name: string,
+	seeds: { number },
+	flag: number,
+	shift: number,
+	timeOnly: boolean?,
+	extra: { [string]: number }?
+): Arm
 	local rows: { Row } = {}
 	local logs: { { any } } = {}
 	local unpaired, reads = 0, 0
 	for _, seed in seeds do
-		local rs, sps, lines = ReadCause.record(seed, flag, shift, nil, timeOnly)
+		local rs, sps, lines = ReadCause.record(seed, flag, shift, nil, timeOnly, extra)
 		local events = MatchRecord.decodeAll(lines)
 		table.insert(logs, events)
 		local rws, un = ReadCause.pair(rs, sps, events)

@@ -414,6 +414,22 @@ add(
 	"Bot read of an airborne hitter: contact on its seen jump (1 = on)"
 ) -- A-153(b)
 add("Bots", "Bot.BlockWipeAware", 1, 0, 1, "Bot block: keep the ball below the box's wipe band (1 = on)") -- A-164 step 3
+add(
+	"Bots",
+	"Bot.DirectionRead",
+	1,
+	0,
+	1,
+	"Bot block read: aim at the open cells / the hitter's facing (1 = on)"
+) -- A-165
+add(
+	"Bots",
+	"Bot.DirectionFacingDeg",
+	1,
+	0,
+	45,
+	"Bot block read: facing off the net by more than this is the aim (deg)"
+) -- A-165
 add("Bots", "Bot.QuickCommitLead", 0.01, 0, 1, "Bot quick commit: contact this early vs the set read (s)") -- A-151
 add("Bots", "Bot.QuickCharging", 1, 0, 1, "Bot quick commit: only a charging hitter counts (1 = on)") -- A-151
 add("Bots", "Bot.QuickNetDist", 0.5, 1, 20, "Bot quick commit: hitting root max off the net (studs)") -- A-151

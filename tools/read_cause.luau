@@ -1,10 +1,11 @@
 --!strict
 -- A-161 (Q-116): the take-off read cause table (tests/ReadCause): one set per seed, in process, per arm.
--- Usage: lune run tools/read_cause [--seeds 8500-8519] [--arm <name> <flag> <shift>]... [--out <file>]
+-- Usage: lune run tools/read_cause [--seeds 8500-8519] [--arm <name> <flag> <shift> [Key=V,...]]... [--out <file>]
 --        lune run tools/read_cause --table <arm.json> [more...]
 -- With no --arm: three arms, "flag 0" (0, 0), "flag 1" (1, 0), "flag 1 -0.1" (1, -0.1). --out writes each arm's numbers
 -- (one JSON line per arm) so arms can run in separate processes and --table prints them side by side.
 -- Q-117: a shift ending in "t" (e.g. -0.1t) is time-only (the read's place stays at the unshifted read).
+-- A-165: an --arm may end with a Tune list "Key=V[,Key=V...]" (e.g. Bot.DirectionRead=1) applied to that arm only.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local Loader = require("../tests/Loader")
@@ -17,7 +18,7 @@ local ReadCause = require("../tests/ReadCause")
 local args = process.args
 local function usage()
 	print(
-		"usage: lune run tools/read_cause [--seeds 8500-8519] [--arm <name> <flag> <shift>]... [--out <file>]"
+		"usage: lune run tools/read_cause [--seeds 8500-8519] [--arm <name> <flag> <shift> [Key=V,...]]... [--out <file>]"
 	)
 	print("       lune run tools/read_cause --table <arm.json> [more...]")
 	process.exit(2)
@@ -39,7 +40,8 @@ if args[1] == "--table" then
 end
 
 local from, to = 8500, 8519
-local arms: { { name: string, flag: number, shift: number, timeOnly: boolean } } = {}
+local arms: { { name: string, flag: number, shift: number, timeOnly: boolean, extra: { [string]: number }? } } =
+	{}
 local out: string? = nil
 local i = 1
 while i <= #args do
@@ -59,11 +61,28 @@ while i <= #args do
 		if not flag or not shift then
 			usage()
 		end
-		table.insert(
-			arms,
-			{ name = args[i + 1], flag = flag :: number, shift = shift :: number, timeOnly = timeOnly }
-		)
-		i += 4
+		local extra: { [string]: number }? = nil
+		local list = args[i + 4]
+		if list and string.sub(list, 1, 2) ~= "--" then
+			local e: { [string]: number } = {}
+			for _, kv in string.split(list, ",") do
+				local k, v = string.match(kv, "^([%w%.]+)=([%-%d%.]+)$")
+				local n = tonumber(v or "")
+				if not k or not n then
+					usage()
+				end
+				e[k :: string] = n :: number
+			end
+			extra = e
+		end
+		table.insert(arms, {
+			name = args[i + 1],
+			flag = flag :: number,
+			shift = shift :: number,
+			timeOnly = timeOnly,
+			extra = extra,
+		})
+		i += if extra then 5 else 4
 	elseif a == "--out" then
 		out = args[i + 1]
 		i += 2
@@ -87,7 +106,7 @@ local done = {}
 local lines = {}
 for _, spec in arms do
 	local t0 = os.clock()
-	local arm = ReadCause.arm(spec.name, seeds, spec.flag, spec.shift, spec.timeOnly)
+	local arm = ReadCause.arm(spec.name, seeds, spec.flag, spec.shift, spec.timeOnly, spec.extra)
 	print(
 		`{spec.name}: {#seeds} sets, {arm.reads} reads, {arm.unpaired} unpaired ({string.format(
 			"%.0f",

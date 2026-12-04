@@ -2346,6 +2346,8 @@ export type PredictedAttack = {
 -- (default Config.Bot.BlockWindow; R-075: the read's spread) Bot.BlockWindowStep apart along the set `traj`, inside
 -- (now, untilT), and from each a straight spike (the hitter on `hitterSide`, `speedPower`) to every
 -- Bot.BlockReadDepths depth, short to deep (their net crossings span more height than the box).
+-- A-165 (Bot.DirectionRead): `cells` (BotBrain.directionCells) = the read's aim points; each contact's spikes go to
+-- those instead of straight ahead. nil = straight (the old window).
 function BotBrain.blockWindow(
 	traj: Trajectory.Trajectory,
 	tc: number,
@@ -2353,7 +2355,8 @@ function BotBrain.blockWindow(
 	hitterSide: number,
 	now: number,
 	untilT: number,
-	span: number?
+	span: number?,
+	cells: { Vector3 }?
 ): { Trajectory.Trajectory }
 	local window: { Trajectory.Trajectory } = {}
 	local hw = Court.halfWidth() - 2
@@ -2363,16 +2366,76 @@ function BotBrain.blockWindow(
 		local t = tc + i * wstep
 		if t > now and t < untilT then
 			local p = Trajectory.positionAt(traj, t)
-			for _, depth in Config.Bot.BlockReadDepths do
-				local target = Vector3.new(-hitterSide * depth, 0, math.clamp(p.Z, -hw, hw))
-				local path = TouchMath.buildSpikeTo(p, target, speedPower, hitterSide, t)
-				if path then
-					table.insert(window, path)
+			if cells then
+				for _, cell in cells do
+					local path = TouchMath.buildSpikeTo(p, cell, speedPower, hitterSide, t)
+					if path then
+						table.insert(window, path)
+					end
+				end
+			else
+				for _, depth in Config.Bot.BlockReadDepths do
+					local target = Vector3.new(-hitterSide * depth, 0, math.clamp(p.Z, -hw, hw))
+					local path = TouchMath.buildSpikeTo(p, target, speedPower, hitterSide, t)
+					if path then
+						table.insert(window, path)
+					end
 				end
 			end
 		end
 	end
 	return window
+end
+
+-- A-165 (Q-120): Bot.DirectionRead is on.
+function BotBrain.directionReadOn(): boolean
+	return Tune.get("Bot.DirectionRead") >= 0.5
+end
+
+BotBrain._directionStraightForTests = false -- A-165 mutation: true = directionCells gives nil (the straight window)
+
+-- A-165 (Q-120, Bot.DirectionRead 1): where the block reads the spike going, from visible state only (the hitter's
+-- facing and the defending team's own positions; never the hitter's aim draw, aim commit, plan or rng). Two cues:
+--   * facing (option 1): a hitter whose flat facing is off its net normal by more than Bot.DirectionFacingDeg (a human
+--     with shift lock faces its aim) spikes along it: one cell per Bot.BlockReadDepths depth on that line from
+--     `contact`, kept in the court (Court.halfWidth() - 2);
+--   * the defence's own lane read (option 3): else the Config.Bot.DirectionTop most open cells of a spike from
+--     `contact` (BotBrain.topTargets on `team`'s visible defenders, the same scorer the hitter's attackAim draws from).
+-- Returns nil at flag 0 (blockWindow's straight window) or when neither cue gives a cell.
+function BotBrain.directionCells(
+	w: World,
+	team: string,
+	hitter: BotView,
+	contact: Vector3,
+	speedPower: number,
+	tc: number
+): { Vector3 }?
+	if not BotBrain.directionReadOn() or BotBrain._directionStraightForTests then
+		return nil
+	end
+	local hitterSide = hitter.side
+	local n = BotBrain.netFacing(hitterSide)
+	local f = TouchMath.flatUnit(hitter.facing)
+	local hw = Court.halfWidth() - 2
+	if f and f:Dot(n) > 0.2 and f:Dot(n) < math.cos(math.rad(Tune.get("Bot.DirectionFacingDeg"))) then
+		local cells: { Vector3 } = {}
+		for _, depth in Config.Bot.BlockReadDepths do
+			local x = -hitterSide * depth
+			local s = (x - contact.X) / f.X
+			table.insert(cells, Vector3.new(x, 0, math.clamp(contact.Z + f.Z * s, -hw, hw)))
+		end
+		return cells
+	end
+	local defenders = BotBrain.defenders(w.bots, team, reactionOf(w))
+	local top = BotBrain.topTargets(contact, speedPower, hitterSide, defenders, Config.Bot.DirectionTop, tc)
+	if #top == 0 then
+		return nil
+	end
+	local cells: { Vector3 } = table.create(#top)
+	for i, tg in top do
+		cells[i] = tg.cell
+	end
+	return cells
 end
 
 -- Q-117 (test only): the take-off read's block window. With a time-only read shift (placeAt ~= tc) the window is
@@ -2385,12 +2448,13 @@ function BotBrain.readWindow(
 	hitterSide: number,
 	now: number,
 	untilT: number,
-	span: number
+	span: number,
+	cells: { Vector3 }?
 ): { Trajectory.Trajectory }
 	if placeAt == nil or placeAt == tc then
-		return BotBrain.blockWindow(traj, tc, speedPower, hitterSide, now, untilT, span)
+		return BotBrain.blockWindow(traj, tc, speedPower, hitterSide, now, untilT, span, cells)
 	end
-	local window = BotBrain.blockWindow(traj, placeAt, speedPower, hitterSide, now, untilT, span)
+	local window = BotBrain.blockWindow(traj, placeAt, speedPower, hitterSide, now, untilT, span, cells)
 	for i, path in window do
 		local moved = table.clone(path)
 		moved.t0 += tc - placeAt
@@ -2674,7 +2738,16 @@ local function predictedAttack(w: World, team: string, untilT: number): Predicte
 		contact = contact,
 		speedPower = bestSp,
 		spike = (TouchMath.buildSpikeTo(contact, target, bestSp, oppSide, bestT)),
-		window = BotBrain.blockWindow(w.traj, bestT, bestSp, oppSide, w.now, untilT, spread),
+		window = BotBrain.blockWindow(
+			w.traj,
+			bestT,
+			bestSp,
+			oppSide,
+			w.now,
+			untilT,
+			spread,
+			BotBrain.directionCells(w, team, hitter, contact, bestSp, bestT)
+		),
 	}
 end
 
@@ -2809,14 +2882,23 @@ function BotBrain.blockReread(w: World, team: string, takeoffAt: (id: number) ->
 	local window: { Trajectory.Trajectory }
 	local hitter = BotBrain.attackTakeoff(w, team)
 	if hitter then
-		local tc, _, _, placeAt = BotBrain.predictContact(w.traj, hitter, w.now, untilT)
-		if not tc then
+		local tc, at, _, placeAt = BotBrain.predictContact(w.traj, hitter, w.now, untilT)
+		if not tc or not at then
 			return nil
 		end
 		local sp = TouchMath.spikeSpeed(TouchMath.spikeCharge(tc - takeoffAt(hitter.id)))
 			/ Tune.get("Spike.MaxSpeed")
-		window =
-			BotBrain.readWindow(w.traj, tc, placeAt, sp, -side, w.now, untilT, Config.Bot.ReadSpreadFloor)
+		window = BotBrain.readWindow(
+			w.traj,
+			tc,
+			placeAt,
+			sp,
+			-side,
+			w.now,
+			untilT,
+			Config.Bot.ReadSpreadFloor,
+			BotBrain.directionCells(w, team, hitter, at, sp, tc)
+		)
 	else
 		local pa = predictedAttack(w, team, untilT)
 		if not pa then
@@ -5540,7 +5622,17 @@ function BotBrain.takeoffRead(w: World, team: string, hitter: BotView, takeoffAt
 		contact = contact,
 		speedPower = sp,
 		spike = (TouchMath.buildSpikeTo(contact, target, sp, -side, tc)),
-		window = BotBrain.readWindow(w.traj, tc, placeAt, sp, -side, w.now, untilT, spread),
+		window = BotBrain.readWindow(
+			w.traj,
+			tc,
+			placeAt,
+			sp,
+			-side,
+			w.now,
+			untilT,
+			spread,
+			BotBrain.directionCells(w, team, hitter, contact, sp, tc)
+		),
 	}
 end
 

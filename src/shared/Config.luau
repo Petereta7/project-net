@@ -753,6 +753,14 @@ local Config = {
 		-- None fits = the old timing (never a worse block). 0 = the old timings.
 		-- FLAG B made:A-164 decide:A-164 rule:A-164 state:BUILT
 		BlockWipeAware = 0, -- A-164 step 3 TUNE (0 / 1): decided by A-164 step 4 (phase standard with TakeoffJumpRead 1 vs 177f502c; flip only what pays, A-161)
+		-- A-165 (Q-120): the block read's spike direction from visible state (BotBrain.directionCells): a hitter facing off
+		-- its net normal by more than DirectionFacingDeg (a human with shift lock faces its aim) is read along its facing;
+		-- else the read's window aims at the DirectionTop most open cells as the defence sees them (BotBrain.topTargets on
+		-- its own visible defenders; never the hitter's aim draw / commit / rng). 0 = straight spikes (the old window).
+		-- FLAG B made:A-165 decide:A-164 rule:A-164 state:BUILT
+		DirectionRead = 0, -- A-165 TUNE (0 / 1): decided by A-164 step 4 (phase standard with TakeoffJumpRead / BlockWipeAware, each alone and combined, vs 177f502c)
+		DirectionFacingDeg = 5, -- A-165 TUNE, deg: a hitter's facing further off the net normal than this is read as its aim
+		DirectionTop = 3, -- A-165: the read's open cells (of BotBrain.topTargets) at DirectionRead 1
 		QuickCommitLead = 0.15, -- A-151 TUNE, s: the quick's contact must come at least this much before the set read's
 		-- FLAG B made:A-151 decide:A-160 rule:A-160 state:KILLED
 		QuickCharging = 0, -- A-151 TUNE (0 / 1): 1 = only an opponent visibly charging a jump at the set is a quick threat; 0 = any front-row opponent. Stays 0 (A-160: 1 also turns off every ChargedPeak quick pick)

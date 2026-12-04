@@ -2847,3 +2847,56 @@ commit speed - real, median    | +7.7 → −9.8 | +21.0 → −0.0
   MEASURED; I left it alone because A-166 isn't my claim. A-164 step 4 decides two of them (TakeoffJumpRead, BlockWipeAware). I didn't kill anything to
   make room: that is the Architect's call.
 - **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (747 s; cache + affected full; fingerprint e372ccbd00db), on the tree with T-160 slice 2.
+
+### A-165 — `Bot.DirectionRead` 0: the block read's spike direction from visible state (option 3 + 1) (Coder B)
+- **R-188 FIXED @ da60c72** (the tag fix before this entry; `FlagLedger.spec` 7 / 7, reported there under "A-164 step 3 tag fix").
+- **What:** new `BotBrain.directionCells(w, team, hitter, contact, speedPower, tc)` (nil at flag 0). `BotBrain.blockWindow` /
+  `readWindow` take optional `cells`: each window contact's spikes go to those cells instead of straight ahead at the
+  `BlockReadDepths` depths. Wired into the three read windows: `predictedAttack` (set read), `takeoffRead` (take-off read) and
+  `blockReread`'s airborne read. `quickThreat`'s planAt and `blockLanes` unchanged.
+  - **Option 1 (facing):** a hitter whose flat facing is more than `Bot.DirectionFacingDeg` (5°, TuneList) off its net normal
+    (and still toward the net) is read along its facing: one cell per read depth on that line, clamped to the court.
+  - **Option 3 (open cells):** else the `Config.Bot.DirectionTop` (3) most open cells of a spike from the read's contact, as
+    `BotBrain.topTargets` scores them on the defending team's own visible positions (`BotBrain.defenders`, its reaction) — the
+    same scorer the hitter's `attackAim` draws from, but never its softmax draw, aim commit, plan or rng.
+  - Config: `Bot.DirectionRead` 0 with `-- FLAG B made:A-165 decide:A-164 rule:A-164 state:BUILT`; `tools/flags` now
+    says undecided 7 (cap 4: OVER) — A-164 step 4 decides three of them (TakeoffJumpRead, BlockWipeAware, DirectionRead).
+- **Rows (`tests/DirectionRead.spec`, 6 / 6):** flag 0 = straight window; option 3 (defence crowded on +Z → the 3 cells are
+  topTargets' cells, all on -Z, window crossing moves > 0.5 studs to the open side from a contact 3 studs off the net); option 1
+  (facing 15° → cells on the facing line per depth, crossing follows the body against the open side; facing 2.5° → the open-cell
+  read); **visible state only** (two different hidden `w.prev` attack tasks with aim / contactAt / commit + a different `w.rng` →
+  the same cells, window size and crossing to 1e-12; `VisibleStateGuard.check()` = nil at flag 1); the ThreatScenes quick's read
+  crossing within the half span of the real one (A-153(b)'s "touch owed to A-151b": was 5.54 off, now 1.26); mutation
+  `BotBrain._directionStraightForTests` → the straight crossing, the option-3 shift gone.
+- **ThreatScenes, TakeoffJumpRead 1, DirectionRead 0 → 1** (scratch probe, |read − real crossing Z|): quick 5.54 → 1.26,
+  mid0.7Medium 2.71 → 0.51, mid0.9Quick 2.65 → 0.40, mid0.7Quick 3.85 → 1.74, pin / decoys 1.84 → 1.22; mid0.3Medium 1.76 →
+  4.22 and mid0.5Medium 6.81 → 7.20 worse; apes unchanged (3.1). **The loop is visible already:** in pin / decoys the hitter's
+  real crossing moves too (−25.41 → −26.56) and the ball lands instead of a block touch; in quick the real crossing flips sides.
+- **read_cause on 8500–8519** (one set each, 177f502c tree + this change; `tools/read_cause` now takes a per-arm Tune list,
+  `--arm "flag 1 + dir" 1 0 Bot.DirectionRead=1`; "flag" = Bot.TakeoffJumpRead, "+ dir" = Bot.DirectionRead 1):
+
+  | | flag 0 | flag 0 + dir | flag 1 | flag 1 + dir |
+  |---|---|---|---|---|
+  | share \|dZ\| > half span | 57.0 % | **51.3 %** | 59.9 % | **52.9 %** |
+  | \|read − real cross\| Z median | 4.58 | 4.01 | 4.57 | 4.23 |
+  | box gap at the crossing, median | +1.60 | +0.38 | +1.69 | +0.96 |
+  | box covers | 14.7 % | 16.9 % | 15.2 % | 19.8 % |
+  | block touch % (attacks) | 18.6 | 23.8 | 18.9 | 26.6 |
+  | block touched: kill % | 35.4 | 58.0 | 46.0 | 66.5 |
+  | kill % (attacks) | 45.4 | **51.1** | 50.7 | **63.1** |
+  | dig % (attacks) | 45.6 | **42.7** | 38.4 | **29.4** |
+  | side-out % | 71.7 | 71.9 | 79.3 | 83.8 |
+
+  - The read is better on every place number (6–7 points fewer reads off by > half span, box gap down 1.2 / 0.7, more covers and
+    block touches), **but kill swings hard up and dig down** — the A-165 "watch for a loop" case. Block touches now turn into
+    kills far more often (35 → 58 %, 46 → 67 %): the boxes meet the ball on the open lanes, and the touches go off the hands
+    (wipe / tool), not back. My first guess: the box now sits where the hitter's open lanes cross, so it meets the ball at its
+    edge and top band instead of square, and the straight-ahead lane it used to stuff is left open. **Not decided here.** Per
+    A-165, the hitter's lane distribution before / after (and a block-touch wipe / reflect split by box-edge distance) is owed
+    with step 4; a lane mix collapsing onto one cell would be a bug. Flag stays 0.
+- **Hash:** flag 0 `sim_sweep --matches 8 --seed0 8500 --length set --phases 4 --same .cache/sweeps/a164s3base` →
+  **SAME CHECK: IDENTICAL** (32 sets; Config hash changed, play didn't). Default stays **177f502c**.
+- **Studio:** none at flag 0. If it flips, A's live block rows owed (lane A).
+- **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (653 s; cache + affected full: 2576 passed + 143 cached of 2719; fingerprint 01690103485a), after `git pull --rebase` (R-188 process note). Warnings: default hash unmeasured for this tree (O2: covered by the `--same` IDENTICAL above, flag 0); flags 8 undecided > 4 (A2) — this adds one BUILT flag that A-165 ordered; step 4 decides three.
+- **Next (B):** A-164 step 4: one phase standard with TakeoffJumpRead / BlockWipeAware / DirectionRead, each alone and combined,
+  vs 177f502c, with the hitter's lane distribution and the block-touch outcome split for DirectionRead (the loop check above).
