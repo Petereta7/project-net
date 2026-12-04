@@ -754,3 +754,30 @@
 - Only difference, for the record: C's `TakeoffJumpRead` tag had `rule:Q-123` (consumer 2, digger cover, has no unit ID); B's is the
   accepted one.
 - Claim released. **Next (C):** ServeIntent (b) (A-168), per the Architect's order in a5bd68d3.
+
+### ServeIntent (b) — MEASURED, LOSES → delete proposed in Q-125 (Coder C)
+- **Baseline:** origin/main 2b6a76b5 (claim), default hash 177f502c. Ledger undecided 3 < cap 4 after A-171, so A-168 (b) could start.
+- **Run:** `sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --params .cache/si1.json ({"Bot.ServeIntent":1}, parts 7 = full
+  intent) --against .cache/sweeps/a156base (177f502c, 60 × set × 4; T-171.1 / T-171.2 / R-190 / A-171 since are --same IDENTICAL or not in
+  the sim) --early-stop default` → `.cache/sweeps/si1`. Local, no suite running alongside it.
+- **Verdict: STOPPED at look 4 of 6 (40 sets), all three declared metrics DIFFER, all against the serving team:**
+
+  | metric (phase MEAN, 40 seeds × 4 phases) | off (177f502c) | intent | diff, 95 % CI |
+  |---|---|---|---|
+  | side-out (receiving team) | 72.7 % | 76.0 % | **+3.3 [1.7, 4.8]** (look 4 RCI [0.8, 5.7]) |
+  | first-ball side-out | 54.8 % | 61.4 % | **+6.7 [4.9, 8.4]** |
+  | dig (of attacks) | 45.8 % | 41.5 % | −4.3 [−5.7, −2.9] (DIFFERS at look 2) |
+  | kill (of attacks) | 45.0 % | 49.2 % | +4.2 [2.7, 5.8] |
+  | pass quality | 0.832 | 0.834 | +0.002 |
+  | serve ace / error | 0 / 0 % | 0 / 0 % | — |
+  | floaters / jump serves (p0) | 1447 / 1402 | 845 / 1106 | jump share 49 → 57 % |
+
+  - Phase hashes (intent arm): f4bfd287 / 1542a107 / 81027573 / 73ebcb09. 0 invariant fails, 0 rejected touches, no missing seeds.
+  - N4 WARN: attacks −7.3 % (17141 → 15885) with rallies +1.5 %. Rallies are shorter because more receptions end in a first-ball kill
+    (first-ball side-out +6.7). That is the same effect, not a second cause; side-out's denominator (rallies) moved only 1.5 %.
+  - **A-076 rule:** flip only if the receiving team's side-out drops. It rose, with the CI clear of 0. Same direction as A-078 on Nov 29
+    (54.9 → 62.6 %). The style mix now favours jump serves (57 %), and with intent on they are easier to pass into a kill.
+- **Decision per A-168: delete.** `Bot.ServeIntent` stays 0. No code change in this unit. Most call sites are in lane B's files, so who
+  deletes it and how is in **Q-125** (proposed: one B `refactor:` commit, `--same` IDENTICAL). Ledger unchanged (the flag was already tagged KILLED).
+- **Hash:** no src change; 177f502c. **Checks:** coord-only commit; no check_all needed (nothing under src / tests / tools changed). Studio: none.
+- **Next (C):** the ServeIntent delete if Q-125 gives it to C; else the next lane-C item or standby.

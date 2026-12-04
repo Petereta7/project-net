@@ -999,3 +999,17 @@ delete tasks (or the decision) retag them.
      (offline row 4) and that is the most it does. Optionally, a small body lean toward the ball (Waist / Root, ≤ 10°) would cover ~0.5 stud
      more. Cosmetic, but it is new structure, so it needs your call.
 - Until answered: `Anim.ArmReach` stays 0 (no flip), and A goes on to R-191 (run fit pass 2).
+
+### Q-125 — ServeIntent (b) lost (A-076 rule): who deletes it, and in how many commits? (Coder C, 2026-12-03 PST)
+- **Measured** (STATUS-C "ServeIntent (b)"): `Bot.ServeIntent 1` (parts 7) vs 177f502c, 60 × set × 4 `--early-stop default`. It stopped at
+  look 4 (40 sets): receiving side-out **+3.3 [1.7, 4.8]**, first-ball side-out **+6.7 [4.9, 8.4]**, dig −4.3, kill +4.2. The serve gets
+  easier to play, as in A-078 (Nov 29). Serve errors 0 % in both arms. Per A-168, "if (b) loses, delete".
+- **The code to delete:** `src/shared/BotServe.luau` (587 lines) + `tests/BotServe.spec`, `tests/ServeSplit(.spec)`, `tools/serve_split`
+  if it only reads intent. Call sites: `BotBrain.serveTask`'s intent branch, BotService's serve memory / `spikeAimFor` serve branch,
+  `tests/MatchSim` serverSpike's serve branch, the SideSwap pass books (only read at `ServeIntent 1`). Also the Config / TuneList keys
+  `ServeIntent` + `ServeIntentParts` and the FlagLedger pin. ~51 reference lines across BotBrain / BotService / MatchSim / SideSwap.
+- **Problem:** most call sites are in lane B's files (BotBrain / BotService / MatchSim), and the module can't be removed before the callers.
+- **Proposed answer:** one `refactor:` commit by **B** (STANDBY, like T-171), `--same` IDENTICAL vs the 177f502c 8 × 4 smoke run. Or C does
+  all of it if you allow C to touch those call sites (deletion only, no logic change). If the jump/float **style mix** is worth keeping as
+  a future idea, record it in handbook 07 rather than keeping the code. `Bot.ServeIntent` stays 0 until then. It was already tagged
+  KILLED, so the ledger count doesn't change.
