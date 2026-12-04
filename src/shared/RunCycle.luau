@@ -1,6 +1,7 @@
 --!strict
 -- RunCycle (T-168.1): the pose-to-pose run from the human's clip (docs/research/RUN_CYCLE_CLIP.md), pure so it runs in
--- Lune. Not wired yet (T-168.2 puts it behind Anim.RunCycle in BodyAnimator's Run state).
+-- Lune. T-168.2: BodyAnimator plays it as the "Run" hold (full weight, over Roblox's Animate run) while `active` says so:
+-- Anim.RunCycle 1, grounded, and LocomotionMath's Animate state is "Run" (walk / idle / jump stay as they were).
 --
 -- Phase p runs over [0, 2): step 0 (A: right leg and left arm forward) on [0, 1), step 1 (B = PoseMath.mirror of A)
 -- on [1, 2). Within a step, u = p - step:
@@ -17,6 +18,7 @@
 --     local pose = RunCycle.pose(phase, p, RunCycle.T062) -- clamped to §8, Root offset included
 
 local Config = require("./Config")
+local LocomotionMath = require("./LocomotionMath")
 local PoseMath = require("./PoseMath")
 local Tune = require("./Tune")
 
@@ -184,6 +186,42 @@ function RunCycle.drop(pose: PoseMath.Pose, g: Leg): number
 			math.max(reach, g.leg * math.cos(a) + g.sole * math.cos(f) + g.halfFoot * math.abs(math.sin(f)))
 	end
 	return g.leg + g.sole - reach
+end
+
+-- T-168.2: the rig's leg for `drop`, from its measured parts: hip -> ankle (thigh + shin), the ankle joint's height
+-- above the foot part's centre (`ankleAbove`), the foot part's height and length.
+function RunCycle.legOf(
+	thigh: number,
+	shin: number,
+	ankleAbove: number,
+	footHeight: number,
+	footLength: number
+): Leg
+	return { leg = thigh + shin, sole = ankleAbove + footHeight / 2, halfFoot = footLength / 2 }
+end
+
+-- T-168.2: the run cycle replaces Roblox's run this frame: the flag is on (Anim.RunCycle), the character is on the
+-- floor, and Animate would show its run (LocomotionMath.state "Run": the walk / run cross-fade's midpoint and up).
+function RunCycle.active(on: boolean, speed: number, airborne: boolean, heightScale: number?): boolean
+	if not on or airborne then
+		return false
+	end
+	return (LocomotionMath.state(speed, false, 0, heightScale)) == "Run"
+end
+
+-- T-168.2: the phase this frame. Entering the run (`wasRunning` false) starts step A at 0 on the first frame; after
+-- that the phase advances with ground speed.
+function RunCycle.stepPhase(phase: number, wasRunning: boolean, speed: number, dt: number, p: Params): number
+	if not wasRunning then
+		return 0
+	end
+	return RunCycle.advance(phase, speed, dt, p)
+end
+
+-- T-168.2: the §10.8 sprint lean (an additive on Roblox's run) gives way to the cycle's own lean: its weight x
+-- (1 - runAmp), runAmp settling 0 -> 1 as the Run hold blends in (and back out), so neither side pops.
+function RunCycle.sprintLeanWeight(sprintW: number, runAmp: number): number
+	return sprintW * (1 - math.clamp(runAmp, 0, 1))
 end
 
 -- The pose at `phase`: step A's keys (mirrored for step B), clamped to §8, the Root offset down by drop - Lift.

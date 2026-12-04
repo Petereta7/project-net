@@ -1284,6 +1284,10 @@ local Config = {
 		-- knees 0, the R6 look). Root drops so the lowest sole corner reaches the floor (RunCycle.drop) plus Lift.
 		-- Clip gap: the back leg trails 75-80° behind vertical (35-40° hip extension at a 40° lean); §8 stops the hip at
 		-- -30, so BackHip Start is -30 (5-10° short, STATUS-A T-168.1).
+		-- T-168.2: BodyAnimator plays the run cycle as the "Run" hold (full weight over Roblox's Animate run, players and
+		-- bots) while grounded at an Animate "Run" speed (LocomotionMath); the §10.8 sprint lean gives way to its own lean.
+		-- FLAG A made:T-168.2 decide:T-168.S1 rule:none state:BUILT
+		RunCycle = 0, -- T-168.2 TUNE (discrete): 1 = our run cycle, 0 = Roblox's Animate run (until the Studio fit, T-168.S1)
 		Run = {
 			-- FLAG A made:T-168 decide:T-168 rule:none state:RELEASE
 			Stepped = 1, -- T-168 TUNE (discrete): 1 = hold + snap like the clip, 0 = smooth blend

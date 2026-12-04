@@ -4864,3 +4864,49 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Owed:** nothing for this part (pure, not wired). T-168.2 (wiring behind `Anim.RunCycle` 0, flag-0 --same) and T-168.3 (smear) next;
   T-168.S1 Studio fit in the batched session (Rojo still out of sync).
 - **Next:** T-168.2 wiring.
+
+### T-168.2 — DONE in code (the run cycle wired into BodyAnimator behind `Anim.RunCycle` 0) (Coder A)
+- **Baseline:** base a30379c3 (claim) on d0a8a81f; default hash 177f502c; predicted: client pose only behind a 0 flag, play unchanged.
+- **Changed:**
+  - `BodyAnimator`: a new **Run** hold between Idle and None in `holdTarget`: `RunCycle.pose(st.runPhase, params, st.runLeg)` at full
+    weight over Roblox's Animate run, for players and bots alike (bots run the same remote path; BotLocomotion's Animate tracks stay under
+    it). Before `holdTarget`, `RunCycle.active(Anim.RunCycle, speed, airborne, st.runScale)` sets `st.runParams` (nil when off), and
+    `RunCycle.stepPhase` starts step A at phase 0 on the first Run frame and advances it by ground speed after. Every other hold (Ready,
+    Stance, JumpCharge, ServeHold, Dive, ...) still wins over Run; one-shots, the look-at and the §8 clamp run on top as for every hold. Run is
+    not in GROUNDED_HOLDS / SHUFFLE_HOLDS / IDLE_BREATH_AMP (the cycle owns its feet). Blend in / out = Anim.BlendIn / BlendOut as for
+    every hold.
+  - The §10.8 sprint lean (an additive on Roblox's run) gives way: weight x (1 - `st.runAmp`), runAmp settling 0 → 1 over BlendIn in the
+    Run hold and back over BlendOut, so neither the lean nor the cycle pops.
+  - The rig's own leg for `RunCycle.drop`: thigh + shin (the existing R-020 measures) + the left foot's ankle attachment height and foot
+    size (`RunCycle.legOf`, T062 foot when missing), re-read on NetAvatarReady with the leg lengths; `st.runScale` = Animate's height scale.
+  - The five new CharState fields (runPhase / runParams / runAmp / runLeg / runScale) are in CHECKPOINT_FIELDS, so a replay seek restores
+    the run phase exactly (the AnimCheckpoint lint caught them missing on the first check_all).
+  - `RunCycle`: `legOf`, `active` (flag, grounded, `LocomotionMath.state` "Run" = 9.6 x height scale and up), `stepPhase`,
+    `sprintLeanWeight`. Config `Anim.RunCycle` 0 + TuneList entry (0..1), tagged `-- FLAG A made:T-168.2 decide:T-168.S1 rule:none
+    state:BUILT` for C's new flag ledger (T-160 slice 2 landed in the rebase; `tools/flags`: undecided now 6 vs cap 4, a warning; it was 5
+    before this flag, the task asks for it).
+- **Rows (`tests/RunWire.spec`, 6, all pass):** (1) the gate: flag 0 never; flag 1 = LocomotionMath "Run" at 11 speeds, 9.5 no / 9.7 yes,
+  WalkSpeed 16 yes, airborne no, height scale 1.2 crosses at 11.52; default flag 0. (2) **rule 3, speed crossing at -3 .. +3 frames** on
+  a 0 → 24.4 → 0 ramp at 60 fps: the run starts on the first frame at ≥ 9.6 at phase 0, advances on +1..+3, none before; on the way down
+  it stops on the first frame below 9.6 with the phase back at 0. (3) phase clock at 30 / 60 / 144 fps = 1 / StepTime steps per second at
+  24.4. (4) sprint lean: full / none / clamped, and over a BlendIn / BlendOut settle at 60 fps the lean weight never moves more than one
+  frame's share (no pop), 0 in the Run hold, back to 1 after. (5) `legOf` on the T062 rig = `RunCycle.T062`. (6) BodyAnimator source rows:
+  gate + phase before `holdTarget`, the Run hold only right before None at w 1 and only while `runParams` is set, the lean through
+  `sprintLeanWeight`, Run absent from the planted / shuffle / breath holds.
+- **Mutations (each caught, reverted):** m1 `active` without the airborne check → row 1; m2 `stepPhase` without the entry reset → rows 2,
+  3; m3 `sprintLeanWeight` = sprintW → row 4; m4 `legOf` sole without / 2 → row 5; m5 no Run branch in `holdTarget` → row 6; m6 no
+  `sprintLeanWeight` in the lean → row 6.
+- **Flag 0 = the old path:** `runParams` nil → `holdTarget` falls through to None exactly as before, phase 0, runAmp stays 0 → lean x 1.
+- **Hash:** `sim_sweep --matches 8 --seed0 8500 --length set --phases 4 --same .cache/sweeps/r187base` → **SAME CHECK: IDENTICAL** (32 sets;
+  Config hash 182c65e9 vs 0041ca49, play unchanged). Default 177f502c unchanged (Windows).
+- **Animation regression (rule 2):** flag 0 changes no pose. Flag 1: the Run pose starts on the first frame at a Run speed (row 2) and
+  blends in over BlendIn like every hold; every hold that used to win still wins, so no one-shot or hold starts later.
+- **Checks:** `lune run tools/check_all` **PASS: all 6 checks** after the rebase onto C's T-160 slice 2 (606 s; 2550 passed + 158 cached =
+  2708). Its two new warnings: default hash unmeasured for this tree (answered by the `--same` IDENTICAL run above; the FLAG tag added
+  after it is a comment) and 6 undecided flags > 4.
+- **Q-121** (not blocking): Animate's Run state starts at 9.6, so at flag 1 the clip's sprint also plays at WalkSpeed 16 (rate 0.66);
+  proposed: keep, decide from the Studio captures at 16 and 24.4.
+- **Owed (lane A, Studio, batched with T-168.S1):** flag 1 in Play: player + Bots6 running at 16 and 24.4 (Run hold on, feet on the floor,
+  lean hand-off with no pop, Run → JumpCharge / Ready / Stance / Dive hand-offs, a jump out of the run); `IncomingReplicationLag 0.1` for a
+  remote / bot runner (no networked state added: the gate reads the existing velocity); captures for Q-121. Rojo still to be re-synced.
+- **Next:** T-168.3 (smear behind `Anim.RunSmear` 0).

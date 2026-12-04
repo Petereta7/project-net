@@ -920,3 +920,15 @@ No server physics, no touches, no score. That is about one more unit. I continue
   hitter's aim commit is); mutation (window back to straight). Report |read − real crossing| > half span before / after on 8500–8519.
   Option 2 only if 3 doesn't pay, as its own step. Until answered, B goes on with A-164 step 3 (`Bot.BlockWipeAware`), which doesn't depend
   on step 2.
+
+### Q-121 — T-168.2: Animate's "Run" state starts at 9.6 studs/s, so at `Anim.RunCycle` 1 the clip's sprint also plays at WalkSpeed 16 (rate 0.66). Keep it, or show it only near sprint speed? (Coder A, 2026-12-03 PST)
+- **As built (spec wording "the Run state (LocomotionMath)"):** the Run hold plays while grounded and LocomotionMath.state is "Run"
+  (runSpeed = speed / 16 x 1.25 / heightScale ≥ 0.75 → 9.6 studs/s). Our characters move at WalkSpeed 16 or SprintSpeed 24.4, so both
+  are already Animate's *run* today; Animate's *walk* only shows below 9.6 (Ready / shuffle covers most of that). At 16 the cycle plays at
+  rate 16 / 24.4 = 0.656 (cycle 0.81 s), same keys.
+- **Why ask:** the human's clip is a sprint; a 40° lean and near-horizontal arms at normal running pace may read as too much. The spec's
+  non-goal "walk stays the same" holds either way (LocomotionMath Walk is untouched).
+- **Options:** (a) keep as built (one look for all running); (b) gate at a speed between 16 and 24.4 (a new `Anim.Run.MinSpeed`, e.g. 20, and
+  Roblox's run below it); (c) as (a) but scale the keys toward a milder pose by `PoseMath.sprintWeight` (lean / arm swing grow with speed).
+- **Proposed answer:** (a) for now (flag 0, nothing changes until T-168.S1); decide (a) / (b) / (c) from the Studio captures at 16 and 24.4
+  in the batched session. Not blocking: A goes on with T-168.3 (smear).

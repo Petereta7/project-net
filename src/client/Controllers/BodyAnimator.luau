@@ -16,7 +16,8 @@
 --      Anim.ApproachSpeed) > ServeHold (T-070: grounded with NetServeHold, ball on the left palm) > Airborne (any
 --      airborne) > Ready (ball in play, standing; fades out by Anim.ReadyMaxSpeed;
 --      BlockReady instead within Block.MaxNetDistance of the net) > Idle (T-059: grounded below Anim.IdleMaxSpeed,
---      the neutral pose, feet planted, so our breathing replaces Roblox's idle)
+--      the neutral pose, feet planted, so our breathing replaces Roblox's idle) > Run (T-168.2, Anim.RunCycle 1: the
+--      shared/RunCycle stepped run at full weight while grounded at an Animate "Run" speed, phase from ground speed)
 --      > none (Roblox's own animation). A change cross-fades over Anim.BlendIn (Anim.BlendOut back to none,
 --      Anim.SpikeCockBlend into the spike cocking).
 --   2. One-shot (Config.Anim.OneShots, keys + §9 per-joint delays): Receive / Set / BackSet / Spike / Feint for the
@@ -41,7 +42,8 @@
 --      toward the drawn ball (Anim.LookWeight, smoothed at Anim.LookRate).
 -- Writing: Transform = base:Lerp(pose, weight), base = the Animator's value this frame, or identity if the Animator
 -- did not write this joint since our last write (so partial weights never feed back into themselves), then x the
--- additive layer (T-045 §10.8 sprint lean x PoseMath.sprintWeight, on top of Roblox's run).
+-- additive layer (T-045 §10.8 sprint lean x PoseMath.sprintWeight, on top of Roblox's run; T-168.2: x (1 - runAmp), so
+-- it gives way to the run cycle's own lean).
 -- T-111 part 2b: BodyAnimator:SetEditorPose(name) holds the local character in that pose for the hitbox editor (any
 -- server where the editor runs; same "Force:<name>" hold as below, DiveContact lifted like a real dive).
 -- Studio only: a character attribute "NetAnimForce" = a Config.Anim.Poses name forces that pose (captures / T-046);
@@ -79,6 +81,7 @@ local JointWriter = require(ReplicatedStorage.Shared.JointWriter)
 local JumpMath = require(ReplicatedStorage.Shared.JumpMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local PoseMath = require(ReplicatedStorage.Shared.PoseMath)
+local RunCycle = require(ReplicatedStorage.Shared.RunCycle)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -185,6 +188,11 @@ type CharState = {
 	reachBall: Vector3?, -- T-161: where the ball meets the hands (predicted, then the touch point)
 	reachHit: ReachHit?, -- T-161: the contact one-shot that started (the post-contact release)
 	reachSolve: { [string]: { number } }, -- T-161: last frame's solved arm angles per side (the solve's warm start)
+	runPhase: number, -- T-168.2: run cycle phase 0..2 (step A, step B), 0 on entering the Run hold
+	runParams: RunCycle.Params?, -- T-168.2: this frame's run cycle parameters while RunCycle.active, else nil
+	runAmp: number, -- T-168.2: settles to 1 in the Run hold, 0 elsewhere (the sprint lean gives way by it)
+	runLeg: RunCycle.Leg, -- T-168.2: this rig's leg for RunCycle.drop
+	runScale: number, -- T-168.2: Animate's height scale (LocomotionMath's Walk / Run speeds)
 }
 -- T-161: a contact one-shot started at `at` with the reach weight at `w0`; `pos` = the drawn ball on the first frame after.
 type ReachHit = { at: number, mode: ArmReach.Mode, w0: number, pos: Vector3? }
@@ -270,6 +278,23 @@ local function legLength(character: Model, partSuffix: string, a: string, b: str
 		return (att0.Position - att1.Position).Magnitude
 	end
 	return default
+end
+
+-- T-168.2: the rig's leg for RunCycle.drop (thigh / shin measured above; the left foot's ankle height and size),
+-- RunCycle.T062's foot when the rig has no foot part / attachment.
+local function runLegOf(character: Model, thigh: number, shin: number): RunCycle.Leg
+	local foot = character:FindFirstChild("LeftFoot")
+	local ankle = foot and foot:FindFirstChild("LeftAnkleRigAttachment")
+	if foot and foot:IsA("BasePart") and ankle and ankle:IsA("Attachment") then
+		return RunCycle.legOf(thigh, shin, ankle.Position.Y, foot.Size.Y, foot.Size.Z)
+	end
+	local g = RunCycle.T062
+	return { leg = thigh + shin, sole = g.sole, halfFoot = g.halfFoot }
+end
+
+-- T-168.2: Animate's getHeightScale (BotLocomotion's): HipHeight / 2 when the avatar auto-scales, else 1.
+local function runScaleOf(humanoid: Humanoid): number
+	return if humanoid.AutomaticScalingEnabled then humanoid.HipHeight / 2 else 1
 end
 
 -- AnimSource:live-begin (T-087: the LiveSource — the only place the remote-character path touches the live rig)
@@ -361,6 +386,8 @@ local function newState(
 	source: AnimSource.AnimSource
 ): CharState
 	local rootY = source:rootCFrame().Position.Y
+	local thigh = legLength(character, "UpperLeg", "HipRigAttachment", "KneeRigAttachment", DEFAULT_THIGH)
+	local shin = legLength(character, "LowerLeg", "KneeRigAttachment", "AnkleRigAttachment", DEFAULT_SHIN)
 	return {
 		character = character,
 		humanoid = humanoid,
@@ -393,8 +420,8 @@ local function newState(
 		shuffleRight = 0,
 		shuffleFeet = nil,
 		shuffleYaw = 0,
-		thigh = legLength(character, "UpperLeg", "HipRigAttachment", "KneeRigAttachment", DEFAULT_THIGH),
-		shin = legLength(character, "LowerLeg", "KneeRigAttachment", "AnkleRigAttachment", DEFAULT_SHIN),
+		thigh = thigh,
+		shin = shin,
 		breathPhase = PoseMath.breathPhaseOffset(character.Name),
 		breathAmp = 0,
 		flightStart = 0,
@@ -405,6 +432,11 @@ local function newState(
 		takeoffY = rootY,
 		reachW = 0,
 		reachSolve = {},
+		runPhase = 0,
+		runParams = nil,
+		runAmp = 0,
+		runLeg = runLegOf(character, thigh, shin),
+		runScale = runScaleOf(humanoid),
 	}
 end
 
@@ -426,6 +458,8 @@ local function makeState(character: Model): CharState?
 		st.animBase = {}
 		st.thigh = legLength(character, "UpperLeg", "HipRigAttachment", "KneeRigAttachment", DEFAULT_THIGH)
 		st.shin = legLength(character, "LowerLeg", "KneeRigAttachment", "AnkleRigAttachment", DEFAULT_SHIN)
+		st.runLeg = runLegOf(character, st.thigh, st.shin) -- T-168.2
+		st.runScale = runScaleOf(humanoid)
 	end)
 	return st
 end
@@ -754,6 +788,11 @@ local function holdTarget(
 		return "Ready", { pose = POSES.Ready, w = w, legW = 1 }, false
 	elseif speed < Tune.get("Anim.IdleMaxSpeed") then
 		return "Idle", IDLE, false -- T-059: the legs-apart standing pose (Poses.Idle) + the idle breath
+	end
+	local runP = st.runParams
+	if runP then
+		-- T-168.2: our stepped run at full weight over Roblox's Animate run (RunCycle.active: flag on, grounded, Run speed)
+		return "Run", { pose = RunCycle.pose(st.runPhase, runP, st.runLeg), w = 1 }, false
 	end
 	return "None", NONE, false
 end
@@ -1159,6 +1198,14 @@ local function stepCharacter(
 		netPose, charge = p or "None", c
 	end
 
+	-- T-168.2: the run cycle's parameters while it may play this frame (holdTarget's Run hold), and its phase: 0 on the
+	-- first Run frame, then advanced by ground speed.
+	local runP = if RunCycle.active(Tune.get("Anim.RunCycle") >= 0.5, speed, airborne, st.runScale)
+		then RunCycle.params()
+		else nil
+	st.runParams = runP
+	st.runPhase = if runP then RunCycle.stepPhase(st.runPhase, st.holdName == "Run", speed, dt, runP) else 0
+
 	local name, target, cocking =
 		holdTarget(st, netPose, charge, airborne, ballPos, speed, now, isLocal, velocity.Y)
 	if name ~= st.holdName then
@@ -1394,6 +1441,15 @@ local function stepCharacter(
 			Tune.get("Movement.WalkSpeed"),
 			Tune.get("Movement.SprintSpeed")
 		)
+	-- T-168.2: the run cycle has its own lean, so the sprint lean gives way as the Run hold blends in (and comes back
+	-- as it blends out).
+	st.runAmp = PoseMath.settle(
+		st.runAmp,
+		if name == "Run" then 1 else 0,
+		dt,
+		Tune.get(if name == "Run" then "Anim.BlendIn" else "Anim.BlendOut")
+	)
+	sprintW = RunCycle.sprintLeanWeight(sprintW, st.runAmp)
 	local lean = if sprintW > 0 then PoseMath.scale(POSES.Sprint, sprintW) else nil
 
 	st.output = { pose = if drift then PoseMath.add(pose, drift, -1) else pose, w = out.w, legW = out.legW }
@@ -1678,6 +1734,11 @@ local CHECKPOINT_FIELDS = {
 	"reachBall",
 	"reachHit",
 	"reachSolve",
+	"runPhase",
+	"runParams",
+	"runAmp",
+	"runLeg",
+	"runScale",
 }
 -- AnimCheckpoint:fields-end
 
