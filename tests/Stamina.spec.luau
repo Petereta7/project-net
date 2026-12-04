@@ -172,4 +172,80 @@ return function(test)
 			expect.equal(Stamina.tunedConfig().Max, Config.Stamina.Max)
 		end
 	)
+
+	-- Mutation rows (STANDBY, Coder C, Dec 4): a 61-mutant sweep over src/shared/Stamina.luau, run against Stamina.spec,
+	-- DiveStamina.spec, SprintLock.spec, JumpForcedRelease.spec and BlockResolve.spec (every spec that requires Stamina;
+	-- all fast), left 16 survivors. Most hid behind the real Config (Tune's RechargePerSecond default == Config's 30;
+	-- jumpCost(0.5) and affordableJumpCharge(10) give the same answer under Config and the tests' configs) or behind
+	-- spends at the time the state was made. The 5 rows below kill 15 (each mutant survived before the rows and fails
+	-- them now). The 16th is equivalent: rebaseLastSpend without its NaN check returns math.max(localAt, NaN), and
+	-- Luau's math.max(x, NaN) is x, the same localAt the check returns.
+	test("mutation: an injected config reaches jumpCost / affordableJumpCharge / spendForJump", function()
+		-- kills: jumpCost / affordableJumpCharge ignore cfg; spendForJump's affordable charge or its cost use Config
+		local cfg = table.clone(Config.Stamina) :: any
+		cfg.Max = 200
+		cfg.JumpCost = 5
+		cfg.JumpChargeCost = 10
+		expect.equal(Stamina.jumpCost(1, cfg), 15, "5 + 10 (Config: 12)")
+		expect.near(Stamina.affordableJumpCharge(7, cfg), 0.2, 1e-9, "(7 - 5) / 10 (Config: 0)")
+		local s = Stamina.new(0, cfg)
+		s.value = 7
+		expect.near(Stamina.spendForJump(s, 1, 1), 0.2, 1e-9, "the state's config picks the charge")
+		expect.near(s.value, 0, 1e-9)
+		s.value = 50
+		expect.equal(Stamina.spendForJump(s, 1, 2), 1)
+		expect.near(s.value, 35, 1e-9, "the state's config prices it: 50 - 15 (Config: 38)")
+	end)
+
+	test("mutation: a jump with no charge surcharge is all or nothing at exactly the base cost", function()
+		-- kills: the JumpChargeCost <= 0 branch removed (0 / 0) or narrowed to < 0; its budget >= base -> >
+		local cfg = table.clone(Config.Stamina) :: any
+		cfg.JumpChargeCost = 0
+		expect.equal(Stamina.affordableJumpCharge(cfg.JumpCost, cfg), 1, "exactly the base cost")
+		expect.equal(Stamina.affordableJumpCharge(cfg.JumpCost - 0.1, cfg), 0)
+		expect.equal(Stamina.affordableJumpCharge(100, cfg), 1)
+	end)
+
+	test(
+		"mutation: spendForJump scales the cost by the multiplier and clamps a negative charge to 0",
+		function()
+			-- kills: the cost spent without the multiplier; the requested charge not clamped
+			local s = Stamina.new(0)
+			expect.equal(Stamina.spendForJump(s, 1, 1, 0.5), 1)
+			expect.near(s.value, 100 - 12 * 0.5, 1e-9, "half of 8 + 4")
+			expect.equal(Stamina.spendForJump(s, -0.5, 2), 0, "charge clamped to 0")
+			expect.near(s.value, 94 - 8, 1e-9)
+		end
+	)
+
+	test(
+		"mutation: spends stamp their own time; exact pays are full; a negative allowance adds nothing",
+		function()
+			-- kills: new's lastSpendTime = 0; spend / spendWithAllowance not stamping lastSpendTime; spendForTouch's
+			-- paid-in-full >= -> >; spendWithAllowance using a negative allowance
+			local s = Stamina.new(4)
+			expect.equal(s.lastSpendTime, 4, "a new state starts its regen delay at its own time")
+			expect.truthy(Stamina.spend(s, 10, 6))
+			expect.equal(s.lastSpendTime, 6, "spend stamps")
+			s.value = 10
+			expect.equal(Stamina.spendForTouch(s, 10, 7), 1, "exactly enough pays in full")
+			expect.equal(s.value, 0)
+			s.value = 10
+			expect.truthy(
+				Stamina.spendWithAllowance(s, 8, -5, 9),
+				"10 covers 8; the -5 allowance counts as 0"
+			)
+			expect.near(s.value, 2, 1e-9)
+			expect.equal(s.lastSpendTime, 9, "spendWithAllowance stamps")
+		end
+	)
+
+	test("mutation: tunedConfig reads Stamina.RechargePerSecond through Tune (T-038)", function()
+		-- kills: tunedConfig keeping Config's RechargePerSecond (Tune's default equals it)
+		local c = Tune.withOverrides({ ["Stamina.RechargePerSecond"] = 45 }, function()
+			return Stamina.tunedConfig()
+		end)
+		expect.equal(c.RechargePerSecond, 45)
+		expect.equal(Stamina.tunedConfig().RechargePerSecond, Config.Stamina.RechargePerSecond, "scoped")
+	end)
 end

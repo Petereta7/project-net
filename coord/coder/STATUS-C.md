@@ -569,3 +569,28 @@
 - **Checks:** `[check_all] PASS: all 6 checks (167 s; step 4 local; cache + affected 21 of 269 specs); fingerprint cd8dd2329b17`; test_all
   219 passed + 2547 cached = 2766. CI: `gh` not installed here. Studio: none needed.
 - **Next (C):** STANDBY until B's T-173 part 1 lands, then the aim_cue readout at `Bot.AimTurn` 1.
+
+### STANDBY: Stamina mutation rows — DONE (Coder C)
+- **Baseline:** origin/main 33c7950d (my claim e9b9b84b); default hash 177f502c; predicted: tests only, no hash change. Lane C has
+  nothing claimable: STANDBY until B's T-173 part 1 (`Bot.AimTurn`, claimed 8e8341f) lands. Handbook 04 standby: "add a missing
+  mutation row". `tests/Stamina.spec` had no mutation notes.
+- **Sweep:** 61 hand-written mutants of `src/shared/Stamina.luau` (every function: flipped `<` / `<=` / `>=` edges, dropped clamps /
+  floors / caps, dropped `lastSpendTime` writes, cfg ignored for Config, Tune reads replaced by Config, multiplier dropped, swapped
+  rates, sticky lock / held / sprintingThere dropped, NaN / inf checks dropped), each run against Stamina.spec + DiveStamina.spec +
+  SprintLock.spec + JumpForcedRelease.spec + BlockResolve.spec (every spec that requires Stamina; all `--fast`, ~0.1 s each). The file
+  was written and restored byte for byte; `git status` clean on src. **45 killed, 16 survived.**
+- **Changed (tests only):** 5 rows at the end of `tests/Stamina.spec.luau`:
+  - an injected config (JumpCost 5, JumpChargeCost 10, Max 200): jumpCost(1) 15, affordableJumpCharge(7) 0.2, spendForJump picks and
+    prices with the state's config (kills 4: jumpCost / affordable ignore cfg, spendForJump's two calls without `s.config`; the old
+    rows used jumpCost(0.5) / affordable(10), where Config and their configs agree);
+  - JumpChargeCost 0: exactly the base cost affords charge 1, 0.1 below affords 0 (kills 3: branch removed, `<= 0` → `< 0`, `>=` → `>`);
+  - spendForJump with multiplier 0.5 spends 6 not 12; charge −0.5 returns 0 (kills 2);
+  - new / spend / spendWithAllowance stamp their own time, spendForTouch with exactly enough pays in full, a −5 allowance counts as 0
+    (kills 5: earlier rows always spent at the state's creation time, so the stamps were invisible);
+  - `Tune.withOverrides({ Stamina.RechargePerSecond = 45 })` reaches `tunedConfig` (kills 1: Tune's default equals Config's 30).
+  The re-run of the whole sweep: 60 killed. The 61st is **equivalent** (comment in the spec): `rebaseLastSpend` without its NaN check
+  returns `math.max(localAt, NaN)`, and Luau's `math.max(5, NaN)` is 5 (checked in lune), the same `localAt` the check returns.
+- **Hash:** tests only; 177f502c.
+- **Checks:** `[check_all] PASS: all 6 checks (203 s; step 4 local; cache + affected 22 of 269 specs); fingerprint d9cefcaf619b`;
+  test_all 203 passed + 2568 cached = 2771. CI: `gh` not installed here. Studio: none needed.
+- **Next (C):** STANDBY until B's T-173 part 1 lands, then the aim_cue readout at `Bot.AimTurn` 1.
