@@ -58,7 +58,16 @@ experiment flag until then (A-169).
 | `Bot.QuickCommit` | MEASURED → stays 0 until a visible quick cue exists (A-156 / A-160) |
 | `Bot.QuickCharging` | stays 0 (A-160) |
 | `Bot.Ape` / `Bot.ApeMaxBlockers` | MEASURED → stays 0 (attack-value calibration is T-158) |
-| `Bot.TakeoffJumpRead` | BUILT, 0, waits for A-151b (A-161) |
+| `Bot.TakeoffJumpRead`, `Bot.DirectionRead`, `Bot.BlockWipeAware` | KILLED (kept), A-171; one last over-the-top check run, then the block-read line parks |
 | `Bot.IntentBoard` (+ `BoardCover`, `BoardPreDiveOwner`) | KILLED, code kept (A-159 gate not met, e0d550e) |
-| `Bot.SetByTempo` | flip condition set by A-126; undecided since Dec 1 → **decide** |
-| `ServeIntent`, `IntentKeep`, `ReadShadowKeep`, `ReadMatch`, `SealLine`, `RunFullSpike` | KILLED-not-deleted candidates → audit task (T-160 item 5) |
+| `Bot.SetByTempo` | KILLED (kept), A-166 |
+| `RunFullSpike`, `IntentKeep` | **deleted** (T-171.1, T-171.2) |
+| `ReadShadowKeep`, `ReadMatch`, `SealLine`, `ServeIntent` | KILLED → delete queued (T-171.3–.6; ServeIntent (b) lost, A-173) |
+
+## Ideas parked (not code)
+
+Ideas we measured and dropped. They're kept here as one line each so the code can go.
+
+- **Serve style mix by score state** (jump / float choice, `Bot.ServeIntent`): A-078 (Nov 29) and A-168 (b) (Dec 3) both found it makes the
+  serve easier to receive (receiving side-out +3.3 [1.7, 4.8], first-ball +6.7). Revisit only with a serve aim that doesn't ease the receive.
+- **Shared intent board (board 1)**: A-159 gate not met. Two or more blockers get tooled on 29 % of plans. Board 0 is the design.
