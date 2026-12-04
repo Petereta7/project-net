@@ -1,15 +1,25 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** d065e8e (live 5:51 PM PST Dec 3; human home, Studio connected → A runs the Studio batch)
+- **Last reviewed commit:** d065e8e — code reviewed in depth by the 6:20 PM PST Dec 3 scheduled run (HEAD fef1832, architect-only past it)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-173
-- **Next review ID:** R-189
-- **Next answer ID:** A-170
+- **Next review ID:** R-190
+- **Next answer ID:** A-171
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 6:20 PM PST Dec 3 scheduled run (02:07Z Dec 4): only architect commits past d065e8e, but the 5:51 live check-in had moved the sha with no
+  review of T-168.3. Reviewed it: **CI green d065e8e → T-168.3 ACCEPTED IN CODE** (RunSmear 0). **R-189 minor (A):** the run entry
+  (stepPhase → 0) fires a "switch" smear every run start; fix = `armed` latch + rows + mutation. **A-170:** no see-through body.
+  Fact-check: no Beam formula in the docs; DevForum (buildthomas) gives the symmetric arch = equal / opposite CurveSize with the same Axis, so the
+  2nd control point = A1 − Axis·CurveSize1, which matches RunSmear. WebFetch to create.roblox.com timed out on permission (the run is unattended);
+  WebSearch + DevForum fetch worked.
+  **Spot-check ActionController** (serve toss: InputLogic tossSentAt latch = A-042; technique: entryServerTime (class A); practice toss sends nothing):
+  no new R. **Next spot-check: CharacterController**, then TouchService.
+  A live session is active (fef1832 T-172 at 6:13 PM): **fetch before writing.** HUMAN.md: no open owner action beyond the list below (the A-158
+  waist choice is now DECIDED → T-172). Still open: Rojo → Connect (done? Studio is back 5:51), the T-154 marker choice, the Nov 29 API-key step.
 - 5:20 PM PST Dec 3 scheduled run (01:15Z Dec 4): a live session reviewed e8dfcb0 at 5:10 while this ran (168d1bc) — **fetch before writing**.
   Added only what it missed: **A-169** (ledger 7 undecided > cap 4 → Ape / QuickCommit KILLED (kept), retag = T-171.0; 5 left until A-164
   step 4; no new experiment flag until then) + handbook 07 ledger table; step 4 must also report DirectionRead's facing-cue fire rate in

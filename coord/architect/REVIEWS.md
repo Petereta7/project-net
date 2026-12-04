@@ -17,6 +17,41 @@
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
+### R-189 — minor (T-168.3 @ d065e8e, Coder A; input-timing / state-gap audit, class D) — every run start draws a "switch" smear, though no step switch happened
+- **Status:** OPEN — **Coder A**, small; fold it in before or during the T-168.S1 Studio fit (flag 0, so nothing ships wrong meanwhile).
+- **Where:** `src/shared/RunSmear.luau` `RunSmear.frame` (`if crossed or u * secPerStep < p.show then return "switch"`), fed by
+  `BodyAnimator.stepCharacter` (`RunCycle.stepPhase` returns **0** when `wasRun` is false).
+- **Problem:** on the first Run frame the phase is reset to 0, so u = 0 and `frame` returns "switch". It stays "switch" until the run has
+  played `Show` s (2 frames at 60 fps, 5 at 144). So every run start shows the hip arcs + foot curls, also every Run → Jump → Run re-entry and
+  every bot that starts / stops running. And the rig is still mostly in the previous pose then (`runAmp` blends 0 → 1), so the arcs (MinSpan 60)
+  sit around near-straight legs. The spec is "1 frame at each step switch". A run start is not a switch: the clip's smears come at f7 / f15,
+  never at the first frame. The test harness hides it: `play()` starts at phase 0 with `was = false`, so row 1 counts that entry smear as a
+  step's switch.
+- **Fix:**
+  1. `RunSmear.frame` gets an `armed: boolean` argument. "switch" requires `crossed` or (`armed` and `u * secPerStep < p.show`). The streak
+     is unchanged (the first step's end is a real switch).
+  2. BodyAnimator keeps `st.smearArmed`: false when the Run hold is entered (`not wasRun`), true after the first `crossed` frame. Add it to
+     `CHECKPOINT_FIELDS`.
+  3. Rows (30 / 60 / 144 fps): run entry → "none" for every frame until the first crossing; the first crossing → "switch" for Show ± 1 frame;
+     a Run → other → Run re-entry → "none" again until its first crossing. Row 1 counts switches from the first crossing on.
+  4. Mutation: `armed` ignored → the entry row fails.
+- **Checked and fine (no finding):**
+  - **Beam handle convention** (fact-check). The Beam docs give no formula, but buildthomas on the DevForum says a symmetric arch takes equal
+    and opposite CurveSize0 / CurveSize1 with both Axes the same way. That puts the 2nd control point at `A1.Pos − A1.Axis · CurveSize1`.
+    `RunSmear` sets t1 = the arrival tangent with a positive c1, and the spec's `bezier` helper uses `p1 − t1·c1`. So they agree.
+  - `CFrame.fromMatrix(p, t, right)`: t is in the look / up plane, so right ⟂ t, and Axis = X = t. Attachments under Terrain are in world space.
+  - The 4/3·tan(span/4)·r handle is the standard fit. Its error grows with the span (a 120° hip arc is still well under 1 %; cosmetic).
+  - The floor cap holds (the hip-arc radius is at most the hip's height above the lower foot centre). `rate` is clamped ≥ MinRate 0.5, so
+    `secPerStep` is finite at speed 0.
+  - **Exit paths:** stop running / jump / flag 1 → 0 go to "none", and PreRender disables what was shown. A freeze resets `smearKind`. A dead
+    player's kept state is reset every frame. `dropState` destroys the view. NetAvatarReady rebuilds it.
+  - **Classes:** E (no clock calls); F (windows in seconds; rows at 30 / 60 / 144 / 20 fps); J / I / K n/a (nothing networked).
+  - Perf: all 4 `Instance.new` calls are in `new` (row 6). A smear frame allocates a few small tables per running character (fine at a
+    33 ms window per 267 ms step). PerfProbe `BodyAnimator.smear` is owed in Studio.
+- **Ledger note (no R):** check_all's "8 undecided" counts the anim flags waiting on T-168.S1 (`RunCycle`, `RunSmear`) and the
+  Ape / QuickCommit tags that T-171.0 hasn't retagged yet. `RunSmear` was in T-168's spec before A-169, so it isn't a new experiment flag.
+  The Studio session decides both anim flags.
+
 ### R-077 — minor (R-075 @ 5eb4d71, Coder B) — the visible-state read is late on hurried (tap-jump) hitters, and the readers don't use the window yet
 - **Status:** OPEN — **Coder B, with T-100** (read quality is T-100's job; no churn before the T-099 part 1 baseline). Item 3 goes with
   T-104 part 1.

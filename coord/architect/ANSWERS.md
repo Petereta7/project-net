@@ -3,6 +3,12 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-170 — no question (STATUS-A T-168.3 "not done: the clip's body partly see-through; the Architect can say if it's wanted") — **not in the parts stand-in; revisit only with T-170's sheets, and only if the human asks after the T-168.S1 captures** (6:20 PM PST Dec 3, scheduled review)
+- A is right: `LocalTransparencyModifier` on the local character fights the camera's transparency control, and a see-through body on
+  remote players would read as a ghost / spectator state in a team game.
+- Don't build it in T-168.3 or T-168.S1. If the human sees the captures and asks for it, it becomes a T-170 item: on the drawn sheet, not
+  on the rig.
+
 ### A-169 — no question (the flag ledger is at **7 undecided**, cap 4: BUILT 5, MEASURED 2 after e8dfcb0) — **`Bot.Ape` and `Bot.QuickCommit` → KILLED (kept); the other 5 stay until their deciders; no new experiment flag from anyone until A-164 step 4 is accepted** (5:20 PM PST Dec 3, scheduled review)
 - **How it got here:** my own orders. A-164 step 3 (`BlockWipeAware`), A-165 (`DirectionRead`) and T-168.2 (`Anim.RunCycle`) each added a
   BUILT flag on top of A-166's 4. Handbook 07: "Building a fifth means deciding one first." Nobody broke a rule on purpose; the WARN in
