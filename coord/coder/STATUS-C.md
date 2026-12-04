@@ -625,3 +625,30 @@
 - **Checks:** `[check_all] PASS: all 6 checks (46 s; step 4 local; cache + affected 6 of 271 specs); fingerprint 2e03c56c00aa`;
   test_all 70 passed + 2704 cached + 4 unaffected = 2778. CI: `gh` not installed here. Studio: none needed (T-173's rows stay with lane A).
 - **Next (C):** STANDBY (lane C queue empty); B's next is the flip after A's Studio rows.
+
+### STANDBY: DeadBall mutation rows — DONE (Coder C)
+- **Baseline:** origin/main a04d4721 (my claim 9d1bf5c3); default hash 177f502c; predicted: tests only, no hash change. Lane C queue
+  empty and B's items are claimed or wait on A's Studio rows, so handbook 04 standby: "add a missing mutation row". `tests/DeadBall.spec`
+  had no mutation notes.
+- **Sweep:** 58 hand-written mutants of `src/shared/DeadBall.luau` (edge formulas, spin axis / rate, roll decel / clamp / stop, gravity
+  and BounceStopSpeed time-scale factors, floor-contact test, impacts / lastImpactSpeed, restitution / friction, net crossing (guard,
+  fraction, top, Z span, damping, 0 nudge, vz), run-off edge per axis, stopped early return, advanceTo eps / snap / last sub-step,
+  STEP), each run against DeadBall.spec + BallSize.spec + FeedbackMath.spec + HeldBallsNetThump.spec + TimeScale.spec (every spec
+  that requires DeadBall; all `--fast`, ≤ 0.5 s), with a 60 s timeout (mutants that freeze time hang `advanceTo`). The file was
+  written and restored byte for byte. **24 killed, 34 survived.**
+- **Changed (tests only):** `tests/DeadBall.spec.luau`: the first row also pins `impacts` 1 and `lastImpactSpeed` = the speed at
+  contact (after the step's gravity), and 16 `mutation:` rows. Most survivors hid because the old rows run at TimeScale 1 (s and s²
+  vanish), check only signs at the net and the edge, or never stop between sub-steps. The new rows pin: edgeX / edgeZ formulas; exact
+  airborne kinematics at s 0.5; a rising ball below the floor is not a contact; a slow landing rolls with vy 0; BounceStopSpeed × s
+  (a 1.5 rebound bounces at s 0.5); RollDeceleration × s²; one long roll step clamps at 0 and pins Y to the floor; a net hit's exact
+  x / vel (NetDamping, vz kept); the net test at the crossing point (starts under the top, crosses over it); the 0 nudge (−1 + 2 × 0.5
+  lands exactly on the plane); a ball starting on the plane leaves freely; the net Z span includes its edge (31.5 is float32-exact);
+  each run-off edge clamps only its own axis; a roll the edge zeroes stops that step; a stopped ball's step only moves the clock;
+  advanceTo ends exactly at `now` (short last sub-step, stop snap). Rows that use a time scale set it with `Tune.withOverrides`.
+  Re-run of the whole sweep: **52 killed, 6 equivalent** (in the spec comment): the roll's own stop (the later zero-vel check stops it
+  in the same step), `stopped → Vector3.zero` (vel is already zero), advanceTo's 1e-9 eps, and three `<` / `<=` swaps at float ties
+  no reachable state hits (pos.Y == floorY, rebound == BounceStopSpeed × s, crossing exactly at the net top).
+- **Hash:** tests only; 177f502c.
+- **Checks:** on origin/main 7882aa68 (B's rest re-face landed during my run; rebased, re-checked): `[check_all] PASS: all 6 checks (187 s; step 4 local; cache + affected 22 of 271 specs); fingerprint d206051bc7e1`;
+  test_all 210 passed + 2585 cached = 2795; default hash 177f502c -> 177f502c. CI: `gh` not installed here. Studio: none needed.
+- **Next (C):** STANDBY (lane C queue empty).
