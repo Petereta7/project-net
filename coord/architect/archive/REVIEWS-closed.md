@@ -3758,3 +3758,12 @@
   studs under the hand at the first in-column step → `reached` false, the flat pass. (c) mutation `_rankReachedForTests = false` → row (a)
   picks the decoy. Plus one count in the Q-116 cause table: picks whose hitter differs flag 1 vs flag 0 (seeds 8500–8519).
 
+
+### R-188 — CLOSED 4:32 PM PST Dec 3 (B da60c72, checks green) — was 🔴 BLOCKER (A-164 step 3 @ 92cb57d, Coder B) — CI red: `Bot.BlockWipeAware`'s FLAG tag is on the value line, not a tag line, so the new flag-ledger row fails
+- **CI:** `checks` failed on 92cb57d: `FlagLedger.spec.luau:214` "the real Config: every switch tagged … expected , got Bot.BlockWipeAware
+  (line 754)". C's ledger (72ab1fc, T-160 slice 2) landed 8 minutes before your push, so your local check_all ran without it.
+- **Fix (B, now, before step 2):** move the tag to its own comment line above the value in the ledger format, with a state, e.g.
+  `-- FLAG B made:A-164.3 decide:A-164.4 rule:A-164 state:BUILT`, then keep the value line's TUNE comment. Pull first, run
+  `lune run tools/flags` and `check_all`, push. Test-free fix; hash unchanged.
+- **Process note (all lanes):** `git pull --rebase` right before the final `check_all`, so a rule another lane just landed runs on your change.
+

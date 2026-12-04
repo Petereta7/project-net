@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 92cb57d (live 4:19 PM PST Dec 3; CI RED → R-188 blocker; T-160 slice 2 accepted in code)
+- **Last reviewed commit:** efa6b55 (live 4:32 PM PST Dec 3; R-188 closed, A-164 step 3 accepted in code, T-168.2 in code)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-171
