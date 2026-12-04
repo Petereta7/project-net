@@ -8,7 +8,8 @@
 -- past Pad, ride the front leg's hip, nothing dips below the floor, the streak starts at the trailing foot and trails
 -- behind it; (6) perf: at most RunSmear.maxStrokes Beams per character, every Instance made in RunSmearView.new only,
 -- the draw creates none; (7) BodyAnimator wiring (flag + Run hold gate, freeze reset, unstepped states reset, PreRender
--- draw, views destroyed with their state); (8) Config / TuneList.
+-- draw, views destroyed with their state, R-189 arming); (8) Config / TuneList; (9) R-189: a run start or re-entry is not
+-- a step switch (no switch smear until the first crossing) at 30 / 60 / 144 fps.
 -- Mutations (each seen failing, then reverted; hand-run 2026-12-03):
 --   (m1) RunSmear.frame without the `crossed` check: row 1 fails (20 fps misses switches).
 --   (m2) RunSmear.frame streak side = the front leg: rows 2 and 5 fail.
@@ -17,6 +18,9 @@
 --   (m5) BodyAnimator's freeze branch without the smear reset: row 7 fails.
 --   (m6) RunSmearView.draw making an Attachment per frame: row 6 fails.
 --   (m7) BodyAnimator's step without the unstepped-state reset: row 7 fails.
+--   (m8, R-189) RunSmear.frame ignoring `armed` (`crossed or u * secPerStep < p.show`): rows 1 and 9 fail (the entry
+--        frames draw a switch).
+--   (m9, R-189) BodyAnimator arming on entry (`local armed = st.smearArmed`, no `wasRun and`): row 7 fails.
 
 local fs = require("@lune/fs")
 local Config = require("../src/shared/Config")
@@ -33,19 +37,47 @@ local UP = Vector3.new(0, 1, 0)
 
 -- Plays `seconds` of sprint at `fps` the way BodyAnimator does (phase from RunCycle, smear from RunSmear.frame).
 -- Returns, per frame: dt, kind, side, phase.
-type Frame = { kind: RunSmear.Kind, side: RunSmear.Side?, phase: number }
-local function play(fps: number, seconds: number, speed: number): ({ Frame }, number)
+-- `stopAt` / `stopFor` (s, optional): the Run hold stops at that time for that long (a jump / stop), then re-enters.
+type Frame = {
+	kind: RunSmear.Kind,
+	side: RunSmear.Side?,
+	phase: number,
+	t: number,
+	running: boolean,
+	crossed: boolean,
+}
+local function play(
+	fps: number,
+	seconds: number,
+	speed: number,
+	stopAt: number?,
+	stopFor: number?
+): ({ Frame }, number)
 	local rp, sp = RunCycle.defaults(), RunSmear.defaults()
 	local dt = 1 / fps
 	local secPerStep = RunCycle.cycleTime(speed, rp) / 2
 	local out: { Frame } = {}
-	local phase, was = 0, false
-	for _ = 1, math.floor(seconds * fps + 0.5) do
-		local prev = phase
-		phase = RunCycle.stepPhase(phase, was, speed, dt, rp)
-		local kind, side = RunSmear.frame(prev, phase, was, true, secPerStep, sp)
-		was = true
-		table.insert(out, { kind = kind, side = side, phase = phase })
+	local phase, was, armed = 0, false, false
+	for i = 1, math.floor(seconds * fps + 0.5) do
+		local t = i * dt
+		local running = not (stopAt and t > stopAt and t <= stopAt + (stopFor or 0))
+		if not running then
+			-- BodyAnimator: no Run hold -> phase 0, smear none, disarmed
+			phase, was, armed = 0, false, false
+			table.insert(out, { kind = "none", phase = 0, t = t, running = false, crossed = false })
+		else
+			local prev = phase
+			phase = RunCycle.stepPhase(phase, was, speed, dt, rp)
+			local a = was and armed
+			local kind, side = RunSmear.frame(prev, phase, was, true, a, secPerStep, sp)
+			local crossed = RunSmear.crossed(prev, phase, was)
+			armed = a or crossed
+			was = true
+			table.insert(
+				out,
+				{ kind = kind, side = side, phase = phase, t = t, running = true, crossed = crossed }
+			)
+		end
 	end
 	return out, dt
 end
@@ -119,10 +151,17 @@ return function(test)
 						)
 					end
 				end
-				-- every step switch (the entry frame counts as step A's) draws one smear
+				-- every step switch draws one smear; the run's entry is not a switch (R-189)
+				local crossings = 0
+				for _, f in frames do
+					if f.crossed then
+						crossings += 1
+					end
+				end
+				expect.equal(switches, crossings, `{fps} fps: {switches} switches, {crossings} crossings`)
 				expect.truthy(
-					switches >= steps and switches <= steps + 1,
-					`{fps} fps: {switches} switches, {steps} steps`
+					crossings >= steps - 1 and crossings <= steps,
+					`{fps} fps: {crossings} crossings`
 				)
 			end
 			local frames = play(20, seconds, SPRINT)
@@ -165,16 +204,16 @@ return function(test)
 			expect.truthy(streaks >= 5, `{fps} fps: {streaks} streaks`)
 		end
 		-- the switch names the new step's front leg
-		local _, side = RunSmear.frame(0.95, 1.01, true, true, 0.267, sp)
+		local _, side = RunSmear.frame(0.95, 1.01, true, true, true, 0.267, sp)
 		expect.equal(side, "Left")
-		_, side = RunSmear.frame(1.95, 0.01, true, true, 0.267, sp)
+		_, side = RunSmear.frame(1.95, 0.01, true, true, true, 0.267, sp)
 		expect.equal(side, "Right")
 	end)
 
 	test("row 3: no smear while not running; mid-hold frames draw nothing", function()
 		local sp = RunSmear.defaults()
-		expect.equal((RunSmear.frame(0.9, 1.01, true, false, 0.267, sp)), "none")
-		expect.equal((RunSmear.frame(0.4, 0.5, true, true, 0.267, sp)), "none")
+		expect.equal((RunSmear.frame(0.9, 1.01, true, false, true, 0.267, sp)), "none")
+		expect.equal((RunSmear.frame(0.4, 0.5, true, true, true, 0.267, sp)), "none")
 		expect.equal(#RunSmear.strokes("none", (rigAt(0.5)), nil, sp), 0)
 	end)
 
@@ -242,7 +281,8 @@ return function(test)
 				end
 				-- the end of the step this phase is in: the streak frame
 				local stepStart = math.floor(phase % 2)
-				local kind, side = RunSmear.frame(stepStart + 0.985, stepStart + 0.99, true, true, 0.267, sp)
+				local kind, side =
+					RunSmear.frame(stepStart + 0.985, stepStart + 0.99, true, true, true, 0.267, sp)
 				expect.equal(kind, "streak")
 				local back: RunSmear.Side = if stepStart == 1 then "Right" else "Left"
 				expect.equal(side, back)
@@ -285,7 +325,24 @@ return function(test)
 		expect.truthy(
 			string.find(decide, 'runP and name == "Run" and Tune.get("Anim.RunSmear") >= 0.5', 1, true) ~= nil
 		)
-		expect.truthy(string.find(decide, 'st.smearKind, st.smearSide = "none", nil', 1, true) ~= nil)
+		expect.truthy(
+			string.find(decide, 'st.smearKind, st.smearSide, st.smearArmed = "none", nil, false', 1, true)
+				~= nil
+		)
+		-- R-189: armed only from the first crossing of this Run hold on
+		expect.truthy(
+			string.find(decide, "local armed = wasRun and st.smearArmed", 1, true) ~= nil,
+			"disarmed on entry"
+		)
+		expect.truthy(
+			string.find(
+				decide,
+				"st.smearArmed = armed or RunSmear.crossed(prevRunPhase, st.runPhase, wasRun)",
+				1,
+				true
+			) ~= nil,
+			"armed by the crossing"
+		)
 		local freeze = slice(src, "if dt == nil then", "return")
 		expect.truthy(
 			string.find(freeze, 'st.smearKind = "none"', 1, true) ~= nil,
@@ -331,4 +388,54 @@ return function(test)
 		end
 		expect.truthy(string.find(tl, '"Anim.RunSmear"', 1, true) ~= nil)
 	end)
+
+	test(
+		"row 9 (R-189): a run start or re-entry is no step switch: no switch smear until the first crossing",
+		function()
+			local sp = RunSmear.defaults()
+			for _, fps in { 30, 60, 144 } do
+				-- run 0.7 s, stop (a jump) 0.2 s, run again
+				local frames, dt = play(fps, 1.6, SPRINT, 0.7, 0.2)
+				local entries, firstSwitchFrames = 0, 0
+				local armed, inFirstSwitch = false, false
+				for i, f in frames do
+					local entry = f.running and (i == 1 or not frames[i - 1].running)
+					if entry then
+						entries += 1
+						armed, inFirstSwitch = false, false
+					end
+					if f.running and f.crossed then
+						armed = true
+						if firstSwitchFrames == 0 or inFirstSwitch then
+							inFirstSwitch = true
+						end
+					end
+					if f.running and not armed then
+						expect.truthy(
+							f.kind ~= "switch",
+							`{fps} fps: frame {i} ({f.t} s) draws a switch before this entry's first crossing`
+						)
+					end
+					if inFirstSwitch and f.kind == "switch" then
+						firstSwitchFrames += 1
+					elseif inFirstSwitch then
+						inFirstSwitch = false
+					end
+				end
+				expect.equal(entries, 2, `{fps} fps: two Run entries`)
+				-- the first crossing draws the switch for Show (+- 1 frame)
+				expect.truthy(
+					math.abs(firstSwitchFrames * dt - sp.show) <= dt + 1e-9,
+					`{fps} fps: first switch {firstSwitchFrames} frames`
+				)
+				-- the first frame of each entry is "none" (phase 0, u = 0: before R-189 it was "switch")
+				expect.equal(frames[1].kind, "none", `{fps} fps: entry frame`)
+			end
+			-- the pure gate: u = 0 unarmed -> none; armed -> switch; a crossing switches either way
+			expect.equal((RunSmear.frame(0, 0, false, true, false, 0.267, sp)), "none")
+			expect.equal((RunSmear.frame(0, 0.001, true, true, false, 0.267, sp)), "none")
+			expect.equal((RunSmear.frame(0, 0.001, true, true, true, 0.267, sp)), "switch")
+			expect.equal((RunSmear.frame(0.99, 1.001, true, true, false, 0.267, sp)), "switch")
+		end
+	)
 end

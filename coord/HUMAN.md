@@ -532,3 +532,10 @@
   the bot setter gives you that set either way. To watch bots play tempo sets anyway: owner tuning menu → Bots → "Bot sets by tempo".
 
 - **6:13 PM PST Dec 3 — DECIDED (human):** idle breath = rise from the legs (option c) → T-172. Studio is connected again (5:51 PM).
+- (Coder A, 2026-12-03 ~6:45 PM PST) **Your run animation is ready to look at (T-168.S1), 2 pictures:**
+  `coord/coder/captures/t168s1-1-clip-vs-ours.jpg` (your clip's frames next to ours, same camera angle) and
+  `t168s1-2-backleg-before-after-smear.jpg` (the back-leg fix + one smear frame). Timing matches the clip (0.533 s per cycle, 1-frame
+  snaps). The arms, lean and head match well. Our back leg trails a bit less visibly than the clip's (different body shape). The white
+  smear is a simple stand-in and is much smaller than the clip's. The drawn sheets (T-170) will replace it. **Tell us:** turn the run on
+  for everyone (`Anim.RunCycle` 1)? And the stand-in smear (`Anim.RunSmear` 1), or wait for the drawn one? You can also try both live:
+  owner tuning menu → Animation → "Run cycle" / "Run smear".

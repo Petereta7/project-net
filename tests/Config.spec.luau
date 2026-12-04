@@ -80,6 +80,8 @@ return function(test)
 				-- T-168: the run cycle's Start / End keys are signed joint angles (pose data)
 				or string.sub(path, 1, 15) == "Anim.Run.Start."
 				or string.sub(path, 1, 13) == "Anim.Run.End."
+				-- T-168.S1: the run's hip-extension limit is a signed joint angle (-40 .. -30)
+				or path == "Anim.Run.HipExtendMin"
 				-- T-083: formation spots are signed side-relative coordinates (r < 0 = the team's left)
 				or string.sub(path, 1, 15) == "Bot.Formations."
 				-- T-132: the auto-position spots' r is signed the same way (fractions of the half width)

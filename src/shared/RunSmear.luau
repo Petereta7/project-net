@@ -99,14 +99,22 @@ function RunSmear.defaults(): Params
 	end)
 end
 
+-- R-189: true on the frame the run crosses into its other step (it played last frame too and the step changed).
+function RunSmear.crossed(prevPhase: number, phase: number, wasRunning: boolean): boolean
+	local step = if (phase % 2) >= 1 then 1 else 0
+	return wasRunning and (if (prevPhase % 2) >= 1 then 1 else 0) ~= step
+end
+
 -- The smear this frame. prevPhase / wasRunning = last frame's run phase and whether the Run hold played; phase /
--- running = this frame's; secPerStep = seconds per step at this frame's speed (RunCycle StepTime / rate). Returns
--- the kind and, for "streak", the trailing (back) leg's side; for "switch", the new step's front leg's side.
+-- running = this frame's; armed (R-189) = the run has crossed a step since it was entered (a run start, phase 0, is
+-- not a step switch); secPerStep = seconds per step at this frame's speed (RunCycle StepTime / rate). Returns the
+-- kind and, for "streak", the trailing (back) leg's side; for "switch", the new step's front leg's side.
 function RunSmear.frame(
 	prevPhase: number,
 	phase: number,
 	wasRunning: boolean,
 	running: boolean,
+	armed: boolean,
 	secPerStep: number,
 	p: Params
 ): (Kind, Side?)
@@ -119,8 +127,8 @@ function RunSmear.frame(
 	-- step A (0) has the right leg forward, the left leg trailing; step B mirrors it
 	local front: Side = if step == 0 then "Right" else "Left"
 	local back: Side = if step == 0 then "Left" else "Right"
-	local crossed = wasRunning and (if (prevPhase % 2) >= 1 then 1 else 0) ~= step
-	if crossed or u * secPerStep < p.show then
+	local crossed = RunSmear.crossed(prevPhase, phase, wasRunning)
+	if crossed or (armed and u * secPerStep < p.show) then
 		return "switch", front
 	end
 	if (1 - u) * secPerStep <= p.streakLead then

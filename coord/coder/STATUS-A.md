@@ -4962,3 +4962,81 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   - Beams hidden on stop / jump / freeze / death.
   - Once the human uploads T-170's sheets, the stand-in gives way.
 - **Next:** T-169 (anime style for all poses).
+
+### T-168.S1 Studio fit — run cycle + smear captured against the clip; run-only hip-extension floor (Architect ruling 3:39 PM) + R-189 FIXED; flags stay 0 for the human (Coder A)
+- **Session** (Play Solo, test spike, PlaceId 88471203703459; T-145 routine: watchdog `ok` PID 26872, stamp synced on the first read each
+  time, code = this tree). **Input lock ON** the whole time the human's character was driven (InputInject Sprint / Jump + `Humanoid:Move`
+  bound at Input + 1, `CameraLook` for the facing); off at the end. Flags set live through `NetDebug.TuneDebug` (`Anim.RunCycle` 1,
+  `Anim.RunSmear` 1). The local character was tinted plain white and its accessories / clothes / UI hidden **client-side only for the
+  captures** (a Play session copy, gone at Stop). HitboxVisuals restored to on, lock off, no leftover instances, Play stopped, nothing
+  edited or saved in Edit. Three Play sessions (the second and third load the code changes below).
+- **Method:** the clip's camera (low, front-left, ~65° off the running line, hip height, FOV 50) on a scripted camera at Last priority.
+  Screenshots take 0.3–1 s, so they can't catch consecutive 30 fps frames live: every part's CFrame (relative to the root's flat frame)
+  was recorded each Heartbeat over ~1.7 s of sprint at 24.4, then an anchored, joint-free copy of the rig was posed at each recorded
+  f0 … f16 instant (f0 = the first switch-smear frame) and captured. The smear Beams were snapshotted the same way for one switch frame.
+- **Timing (live, 24.4 studs/s, 100 Heartbeat frames):** step switches every 0.257–0.277 s (mean 0.267), cycle 0.533 s (clip 0.533);
+  the snap takes 2 frames at 60 fps (= 1 clip frame); streak Beam 2 frames before each switch, 5 switch Beams for 2 frames (Show 0.0333).
+  Ours switch every 8 clip frames; the clip alternates 7 / 9 (its 8-frame step resampled, RUN_CYCLE_CLIP.md).
+- **Pose fit (joint world angles from the recorded parts, side plane; doc table ±10°):**
+
+  | | clip (doc) | ours before | ours after |
+  |---|---|---|---|
+  | torso lean | ~40° | 40–41° | 40–41° |
+  | head | near upright (neck −25°) | +16° (neck −24°) | same |
+  | front arm | ~80° forward | 74–79° | same |
+  | back arm | ~100° behind | 96–99° | 96–100° |
+  | front thigh, hold start → end | 25° → 40° (B 25 → 35) | 27° → 42° | 27° → 41° |
+  | back thigh, hold start → end | 75° → 55° (B 80 → 65) | **68°** → 53° | **75°** → 54° |
+
+  Lowest sole corner over all 100 frames: exactly on the floor (0.000 studs), never below.
+- **Fit change (the ruling's run-only hip limit):** the side-by-side showed the hip gap (the trailing leg hid behind the front leg), so:
+  - Config `Anim.Run.HipExtendMin` −40 (TuneList −40 … −30) and `Anim.Run.Start.BackHip` −30 → **−37** (back leg 77° behind vertical).
+  - `RunCycle.clampRun(pose, hipExtendMin, weight?, cocking?, kickHip?)`: §8 everywhere, except a hip stopped in extension stops at
+    the run's floor instead (never past −40, never tighter than §8; the dive kick-hip floor wins where it is lower). `RunCycle.pose` uses it.
+  - BodyAnimator's final clamp (it re-clamped the hips to −30 after the run pose; my first after-session still read −70°) now calls
+    `clampRun` with weight 1 in the Run hold and `st.runAmp` while it blends out, so the hip eases back inside §8 instead of popping 7°;
+    `runAmp` 0 (flag 0, or any non-run hold after the blend) = the old `PoseMath.clampPose` call.
+- **R-189 FIXED (folded in as the review asked):** `RunSmear.frame` takes `armed`; "switch" needs a crossing, or the Show window after
+  one. New `RunSmear.crossed`. BodyAnimator keeps `st.smearArmed` (false on Run entry, true from the first crossing; reset outside the
+  smear gate), in CHECKPOINT_FIELDS. A run start or Run → Jump → Run re-entry no longer draws hip arcs around straight legs.
+- **Captures** (`coord/coder/captures/`, built from the MCP JPEGs):
+  - `t168s1-1-clip-vs-ours.jpg`: clip f0 … f16 next to ours, ours one step later (same leg forward as the clip; ours start on the
+    mirror step). Mid-hold frames f3 / f5 / f11 / f13 skipped (the hold drifts 1–2° a frame). The posed copies carry no Beams.
+  - `t168s1-2-backleg-before-after-smear.jpg`: clip f1 | ours f9 before (BackHip −30) | after (−37) | a switch frame with its smear.
+  - **What I see:** arms, lean, head, step timing and the transition frame (f8: old back leg down-back, new front near vertical) read
+    like the clip. The trailing leg still looks shorter than the clip's: our R15 legs are thinner / shorter than the clip's R6 blocks and
+    the far leg sits behind the near one at this camera. The smear stand-in is far smaller than the clip's brush swirl (a few thin arcs
+    behind the feet; the hip arcs barely show from this side). T-170's drawn sheets are meant to replace it. Per A-170, no see-through body.
+- **Hide rows (live, local character, smear on):** running 1.5 s: 20 of 90 frames drew Beams. **Jump:** 0 of 42 airborne frames.
+  **Stop:** 0 of 90 frames from 0.3 s after the stop (hold Idle). **Death** mid-sprint (server Health 0): 0 of 321 dead frames, and 0
+  Beams left under Terrain (the view is destroyed). Freeze: covered by RunSmear row 7 (no live Stillpoint on the human this session).
+- **Perf (Bots6, human spectating, 12 rigs):**
+
+  | window | RunCycle / RunSmear | mean frame | frames > 50 ms | BodyAnimator.step mean / p99 | BodyAnimator.smear mean / p99 / max |
+  |---|---|---|---|---|---|
+  | 60 s | 1 / 1 | 31.4 ms | 502 / 1914 | 2.81 / 15.7 ms | 0.061 / 0.549 / 1.77 ms |
+  | 30 s | 0 / 0 | 16.8 ms | 2 | 1.48 / 2.57 ms | — |
+  | 30 s | 1 / 1 | 39.3 ms | 335 / 763 | 2.35 / 8.33 ms | 0.095 / 0.447 / 0.82 ms |
+  | 30 s | 1 / 0 | 17.0 ms | 2 | 1.73 / 2.93 ms | — |
+  | 30 s | 1 / 1 (repeat) | **16.7 ms** | **0** | 1.70 / 2.98 ms | 0.044 / 0.449 / 0.83 ms |
+
+  The two slow windows are not reproducible: the repeat with both flags on was as fast as flags off. The cost sat outside our handlers
+  (ours p50 3–4 ms in every window). It was not Terrain Attachments either: 60 FaceCamera Beams moved every frame ran at 16.6 ms on
+  Terrain and 17.0 ms on a part. Studio itself dropped to ~15 fps around the capture-heavy minutes. So I read them as Studio load, not
+  the smear. Max 60 Beams = 12 × 5 (the pool bound). Worth one more look in the next batched session.
+- **Rows:** `tests/RunCycle.spec` row 6 now checks the keys against the run's limits (only the hips may pass §8, only in extension);
+  new row 11 (floor −40 / −35 passes / knob clamped to −40 … −30 / weight 0, 0.5, 0.25 / kick floor kept / played BackHip Start = −37).
+  `tests/RunWire.spec` new row 7 (BodyAnimator's clamp: source + a blend-out with no hip jump bigger than the blend's step).
+  `tests/RunSmear.spec` row 1 counts real crossings only; new row 9 (R-189: entry / re-entry at 30 / 60 / 144 fps); row 7 checks the
+  arming; `tests/Config.spec` lists `Anim.Run.HipExtendMin` as a signed angle.
+- **Mutations (each caught, reverted):** RunCycle m6 (pose with clampPose) → row 11; m7 (no −40 floor) → row 11; m8 (weight ignored) →
+  row 11; m9 (no kick floor) → row 11. RunWire m7 / m8 (BodyAnimator clamp back to clampPose / runHip 0 after Run) → row 7. RunSmear m8
+  (`armed` ignored) → rows 1 + 9; m9 (armed on entry) → row 7.
+- **Hash:** `sim_sweep --matches 8 --seed0 8500 --length set --phases 4 --same .cache/sweeps/r187base` → **SAME CHECK: IDENTICAL**
+  (32 sets; Config hash 5815b983 vs 0041ca49, play unchanged). Default 177f502c unchanged.
+- **Checks:** `lune run tools/check_all` **PASS: all 6 checks** (224 passed + 2515 cached = the plain count 2739). The first run failed
+  test_all's coverage rule (2739 seen vs 2738 counted): I had put RunWire row 7 inside row 5's body, so it only registered while row 5
+  ran. Moved it to the top level; count = run = 2739. Warnings: the default hash is unmeasured for this tree (the `--same` run above answers
+  it); 8 undecided flags > 4 (RunCycle / RunSmear are the human's decision on these captures).
+- **Flags:** `Anim.RunCycle` and `Anim.RunSmear` stay 0. The spec says they flip after the human sees the captures. HUMAN.md line added.
+- **Next for A:** T-169 (anime style for all poses), or the rest of the owed Studio batch first (T-161 / T-162 / T-156 captures).

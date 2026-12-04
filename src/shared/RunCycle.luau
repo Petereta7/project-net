@@ -46,6 +46,7 @@ export type Params = {
 	snapShare: number,
 	smoothShare: number,
 	lift: number,
+	hipExtendMin: number, -- T-168.S1: the run's own hip-extension limit (degrees, -40 .. -30; §8 stops at -30)
 	start: Key,
 	finish: Key,
 }
@@ -83,6 +84,7 @@ function RunCycle.params(get: ((string) -> number)?): Params
 		snapShare = g("Anim.Run.SnapShare"),
 		smoothShare = g("Anim.Run.SmoothShare"),
 		lift = g("Anim.Run.Lift"),
+		hipExtendMin = g("Anim.Run.HipExtendMin"),
 		start = readKey(g, "Start"),
 		finish = readKey(g, "End"),
 	}
@@ -224,7 +226,44 @@ function RunCycle.sprintLeanWeight(sprintW: number, runAmp: number): number
 	return sprintW * (1 - math.clamp(runAmp, 0, 1))
 end
 
--- The pose at `phase`: step A's keys (mirrored for step B), clamped to §8, the Root offset down by drop - Lift.
+-- T-168.S1 (Architect ruling 3:39 PM PST Dec 3): the run's hips may extend past §8's -30 down to `hipExtendMin` (never
+-- past -40), so the back leg trails as far as the clip's. `weight` (default 1) scales that extra room: BodyAnimator
+-- passes 1 in the Run hold and its runAmp while the hold blends out, so a trailing hip eases back inside §8 instead of
+-- popping. Every other joint and axis keeps §8; `cocking` / `kickHip` pass through to PoseMath.clampPose (a hip with
+-- the dive's kick exception keeps whichever floor is lower). Returns the pose and the joints clamped, like clampPose.
+RunCycle.HIP_EXTEND_FLOOR = -40
+local HIP_SECTION8_MIN = (PoseMath.Limits.LeftHip.pitch :: PoseMath.Range).min :: number -- -30
+
+function RunCycle.clampRun(
+	pose: PoseMath.Pose,
+	hipExtendMin: number,
+	weight: number?,
+	cocking: boolean?,
+	kickHip: string?
+): (PoseMath.Pose, { string })
+	local out, clamped = PoseMath.clampPose(pose, cocking, kickHip)
+	local full = math.clamp(hipExtendMin, RunCycle.HIP_EXTEND_FLOOR, HIP_SECTION8_MIN)
+	local hipFloor = HIP_SECTION8_MIN + (full - HIP_SECTION8_MIN) * math.clamp(weight or 1, 0, 1)
+	local hits: { string } = {}
+	for _, name in clamped do
+		local raw, c = pose[name], out[name]
+		local rawPitch, cPitch = raw.pitch or 0, c.pitch or 0
+		if (name == "LeftHip" or name == "RightHip") and rawPitch < cPitch then
+			-- the hip's extension was stopped: by the lower of its own floor and the run's
+			local pitch = math.max(rawPitch, math.min(cPitch, hipFloor))
+			out[name] = { pitch = pitch, yaw = c.yaw, roll = c.roll, offset = c.offset }
+			if pitch > rawPitch or c.yaw ~= raw.yaw or c.roll ~= raw.roll then
+				table.insert(hits, name)
+			end
+		else
+			table.insert(hits, name)
+		end
+	end
+	return out, hits
+end
+
+-- The pose at `phase`: step A's keys (mirrored for step B), clamped to §8 (hips: clampRun), the Root offset down by
+-- drop - Lift.
 -- `g` = the rig's leg (RunCycle.T062 offline; BodyAnimator reads its own rig).
 function RunCycle.pose(phase: number, p: Params, g: Leg): PoseMath.Pose
 	local step, u = RunCycle.stepOf(phase)
@@ -248,7 +287,7 @@ function RunCycle.pose(phase: number, p: Params, g: Leg): PoseMath.Pose
 		end
 		pose = PoseMath.lerpPose(from, to, t)
 	end
-	local clamped = PoseMath.clampPose(pose)
+	local clamped = RunCycle.clampRun(pose, p.hipExtendMin)
 	local root: PoseMath.JointPose = clamped.Root or {}
 	clamped.Root = {
 		pitch = root.pitch,

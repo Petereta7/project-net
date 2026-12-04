@@ -11,6 +11,8 @@
 --   (m4) RunCycle.legOf with sole = ankleAbove + footHeight (no / 2): row 5 fails.
 --   (m5) BodyAnimator's holdTarget without the Run branch: row 6 fails.
 --   (m6) BodyAnimator's sprint lean without RunCycle.sprintLeanWeight: row 6 fails.
+--   (m7, T-168.S1) BodyAnimator's final clamp back to PoseMath.clampPose only: row 7 fails.
+--   (m8, T-168.S1) runHip = 1 in the Run hold, else 0 (no blend-out share): row 7 fails (the source row).
 
 local fs = require("@lune/fs")
 local Config = require("../src/shared/Config")
@@ -226,6 +228,50 @@ return function(test)
 			-- flag 0: runParams nil -> holdTarget's old order (None), phase 0, runAmp 0 -> sprint lean x 1
 			expect.equal(RunCycle.active(false, SPRINT, false, 1), false)
 			expect.near(RunCycle.sprintLeanWeight(0.7, 0), 0.7, 1e-12)
+		end
+	)
+
+	test(
+		"T-168.S1 row 7: the final §8 clamp gives the run its hip floor (full in Run, runAmp while blending out; no pop)",
+		function()
+			local src = fs.readFile(BODY_ANIMATOR)
+			local clamp = slice(src, "local runHip = ", "pose = armReach(")
+			expect.truthy(
+				string.find(clamp, 'if name == "Run" then 1 else st.runAmp', 1, true) ~= nil,
+				"weight: 1 in Run, runAmp after"
+			)
+			expect.truthy(
+				string.find(
+					clamp,
+					'RunCycle.clampRun(pose, Tune.get("Anim.Run.HipExtendMin"), runHip, cocking, kickHip)',
+					1,
+					true
+				) ~= nil,
+				"clampRun with the live floor + the cocking / kick exceptions"
+			)
+			expect.truthy(
+				string.find(clamp, "else PoseMath.clampPose(pose, cocking, kickHip)", 1, true) ~= nil,
+				"flag 0 / runAmp 0: the old clamp"
+			)
+			-- blending out of Run into a hold whose hip sits at 0: the drawn hip follows the hold blend (Run's weight
+			-- settles 1 -> 0 over BlendOut, like runAmp) with no frame-to-frame jump bigger than the blend's own step.
+			local blendOut = Config.Anim.BlendOut :: number
+			local floor = Config.Anim.Run.HipExtendMin :: number
+			local amp, hip = 1, -37
+			local prev = (RunCycle.clampRun({ LeftHip = { pitch = hip } }, floor, amp).LeftHip :: any).pitch
+			expect.equal(prev, -37, "the Run hold's back hip")
+			for _ = 1, 60 do
+				local hipStep = hip
+				amp = PoseMath.settle(amp, 0, FRAME, blendOut)
+				hip = -37 * amp -- the Run hold's back hip x its blend weight, the next hold's hip 0
+				hipStep = math.abs(hip - hipStep)
+				local drawn = (RunCycle.clampRun({ LeftHip = { pitch = hip } }, floor, amp).LeftHip :: any).pitch
+				expect.truthy(
+					math.abs(drawn - prev) <= hipStep + 0.5,
+					`hip jumps {drawn - prev}° in one frame (the blend moves {hipStep}°)`
+				)
+				prev = drawn
+			end
 		end
 	)
 end

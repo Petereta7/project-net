@@ -197,6 +197,7 @@ type CharState = {
 	runScale: number, -- T-168.2: Animate's height scale (LocomotionMath's Walk / Run speeds)
 	smearKind: RunSmear.Kind, -- T-168.3: the run smear this frame (RunSmear.frame; "none" unless Anim.RunSmear and the Run hold)
 	smearSide: RunSmear.Side?, -- T-168.3: the streak's trailing leg / the switch's new front leg
+	smearArmed: boolean, -- R-189: the Run hold has crossed a step since it was entered (a run start is no switch)
 	smearView: RunSmearView.View?, -- T-168.3: live characters' pooled Beams, built on the first smear frame
 }
 -- T-161: a contact one-shot started at `at` with the reach weight at `w0`; `pos` = the drawn ball on the first frame after.
@@ -443,6 +444,7 @@ local function newState(
 		runLeg = runLegOf(character, thigh, shin),
 		runScale = runScaleOf(humanoid),
 		smearKind = "none",
+		smearArmed = false,
 	}
 end
 
@@ -1265,16 +1267,19 @@ local function stepCharacter(
 	end
 	-- T-168.3: the run smear this frame, on the run cycle's clock (RunSmear.frame), while the Run hold plays
 	if runP and name == "Run" and Tune.get("Anim.RunSmear") >= 0.5 then
+		local armed = wasRun and st.smearArmed -- R-189: false on entry, true from the first crossing on
 		st.smearKind, st.smearSide = RunSmear.frame(
 			prevRunPhase,
 			st.runPhase,
 			wasRun,
 			true,
+			armed,
 			RunCycle.cycleTime(speed, runP) / 2,
 			RunSmear.params()
 		)
+		st.smearArmed = armed or RunSmear.crossed(prevRunPhase, st.runPhase, wasRun)
 	else
-		st.smearKind, st.smearSide = "none", nil
+		st.smearKind, st.smearSide, st.smearArmed = "none", nil, false
 	end
 	local tossShot = st.oneShot
 	if isLocal and tossShot and (tossShot.name == "ServeToss" or tossShot.name == "JumpServeToss") then
@@ -1433,7 +1438,12 @@ local function stepCharacter(
 			harnessDive.mirror == true
 		)
 	end
-	pose = PoseMath.clampPose(pose, cocking, kickHip)
+	-- T-168.S1: the run's hips may extend past §8 to Anim.Run.HipExtendMin (the Architect's run-only ruling), with full
+	-- room in the Run hold and runAmp's share while it blends out (last frame's: settled below), so nothing pops.
+	local runHip = if name == "Run" then 1 else st.runAmp
+	pose = if runHip > 0
+		then RunCycle.clampRun(pose, Tune.get("Anim.Run.HipExtendMin"), runHip, cocking, kickHip)
+		else PoseMath.clampPose(pose, cocking, kickHip)
 	pose = armReach(st, pose, holdBase, now, dt, ballPos, ballVel) -- T-161 (off at Anim.ArmReach 0)
 
 	-- §11 rule 5: head on the ball.
@@ -1792,6 +1802,7 @@ local CHECKPOINT_FIELDS = {
 	"runScale",
 	"smearKind",
 	"smearSide",
+	"smearArmed",
 }
 -- AnimCheckpoint:fields-end
 

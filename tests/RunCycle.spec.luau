@@ -12,6 +12,11 @@
 --   (m4) RunCycle.drop without the lean (a = hip pitch only): row 5 fails.
 --   (m5) RunCycle.pose's transition from the un-mirrored End on step 0 (no `from = PoseMath.mirror(from)`): rows 3
 --        and 8 ("no pop": the joints jump at the step switch) fail.
+--   (m6, T-168.S1) RunCycle.pose with PoseMath.clampPose instead of clampRun: row 11 "played BackHip Start" fails
+--        (-30, not -37).
+--   (m7, T-168.S1) clampRun without the -40 floor (full = hipExtendMin): row 11 "-60 knob floors at -40" fails.
+--   (m8, T-168.S1) clampRun ignoring the weight (hipFloor = full): row 11 "weight 0 = §8" fails.
+--   (m9, T-168.S1) clampRun's hip floor without the kick floor (max(rawPitch, hipFloor)): row 11 "kick floor kept" fails.
 
 local Config = require("../src/shared/Config")
 local PoseMath = require("../src/shared/PoseMath")
@@ -176,19 +181,78 @@ return function(test)
 		end
 	)
 
-	test("T-168.1 row 6: the keys sit inside §8 (nothing clamped), both steps; limbs straight", function()
-		local p = RunCycle.defaults()
-		for _, k in { p.start, p.finish } do
-			local pose = RunCycle.keyPose(k)
-			for _, side in { pose, PoseMath.mirror(pose) } do
-				local _, clamped = PoseMath.clampPose(side)
-				expect.equal(#clamped, 0, `clamped: {table.concat(clamped, ", ")}`)
-				for _, hinge in { "LeftElbow", "RightElbow", "LeftKnee", "RightKnee" } do
-					expect.equal((side[hinge] :: any).pitch, 0, hinge)
+	test(
+		"T-168.1 row 6: the keys sit inside the run's limits (nothing clamped), both steps; limbs straight",
+		function()
+			local p = RunCycle.defaults()
+			for _, k in { p.start, p.finish } do
+				local pose = RunCycle.keyPose(k)
+				for _, side in { pose, PoseMath.mirror(pose) } do
+					local _, clamped = RunCycle.clampRun(side, p.hipExtendMin)
+					expect.equal(#clamped, 0, `clamped: {table.concat(clamped, ", ")}`)
+					-- only the hips may pass §8, and only in extension (T-168.S1)
+					local _, section8 = PoseMath.clampPose(side)
+					for _, name in section8 do
+						expect.truthy(name == "LeftHip" or name == "RightHip", `{name} outside §8`)
+						expect.truthy((side[name] :: any).pitch < 0, `{name} past §8 in flexion`)
+					end
+					for _, hinge in { "LeftElbow", "RightElbow", "LeftKnee", "RightKnee" } do
+						expect.equal((side[hinge] :: any).pitch, 0, hinge)
+					end
 				end
 			end
 		end
-	end)
+	)
+
+	test(
+		"T-168.S1 row 11: the run's hips extend to HipExtendMin (never past -40); everything else keeps §8",
+		function()
+			local p = RunCycle.defaults()
+			expect.equal(p.hipExtendMin, -40, "Config HipExtendMin")
+			expect.truthy(
+				p.start.BackHip < -30 and p.start.BackHip >= p.hipExtendMin,
+				"BackHip Start past §8, inside the run's floor"
+			)
+			local pose: PoseMath.Pose = {
+				LeftHip = { pitch = -45, roll = 70 },
+				RightHip = { pitch = -35 },
+				LeftKnee = { pitch = 10 },
+				LeftShoulder = { pitch = -90 },
+			}
+			local out, hits = RunCycle.clampRun(pose, p.hipExtendMin)
+			expect.equal((out.LeftHip :: any).pitch, -40, "-45 stops at the run's -40")
+			expect.equal((out.LeftHip :: any).roll, 50, "the hip's roll keeps §8")
+			expect.equal((out.RightHip :: any).pitch, -35, "-35 passes")
+			expect.equal((out.LeftKnee :: any).pitch, 0, "knee keeps §8")
+			expect.equal((out.LeftShoulder :: any).pitch, -70, "shoulder keeps §8")
+			table.sort(hits)
+			expect.equal(
+				table.concat(hits, ","),
+				"LeftHip,LeftKnee,LeftShoulder",
+				"RightHip at -35 is not a clamp"
+			)
+			-- the knob never goes past the ruling's -40, nor tighter than §8
+			local function hipAt(pitch: number, floor: number, weight: number?, kickHip: string?): number
+				return (
+					RunCycle.clampRun({ LeftHip = { pitch = pitch } }, floor, weight, nil, kickHip).LeftHip :: any
+				).pitch
+			end
+			expect.equal(hipAt(-50, -60), -40, "-60 knob floors at -40")
+			expect.equal(hipAt(-50, -10), -30, "-10 knob is §8's -30")
+			-- blending out of the Run hold: the extra room scales with the weight (no pop back to -30)
+			expect.equal(hipAt(-50, -40, 0), -30, "weight 0 = §8")
+			expect.near(hipAt(-50, -40, 0.5), -35, 1e-9, "weight 0.5 = halfway")
+			expect.near(hipAt(-37, -40, 0.25), -32.5, 1e-9, "weight 0.25")
+			-- the dive's kick-hip exception (lower than the run's floor) still wins on its hip
+			local kickFloor = hipAt(-89, -30, 0, "LeftHip")
+			expect.truthy(kickFloor < -40, `kick hip floor {kickFloor}`)
+			expect.equal(hipAt(-89, -40, 1, "LeftHip"), kickFloor, "kick floor kept under the run's")
+			-- and the played pose uses it: step A's back hip at the hold start is the key, not §8's -30
+			local w = RunCycle.transitionShare(p)
+			local played = RunCycle.pose(w + 1e-6, p, G)
+			expect.near((played.LeftHip :: any).pitch, p.start.BackHip, 1e-3, "played BackHip Start")
+		end
+	)
 
 	test(
 		"T-168.1 row 7: every keyed joint drifts > 5°/s through the hold (rule 4: no frozen joint)",
