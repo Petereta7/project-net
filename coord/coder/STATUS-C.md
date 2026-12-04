@@ -700,3 +700,29 @@
   8225a82cafd2. CI: `gh` isn't installed here.
 - **Owed:** none. Studio: none needed.
 - **Next (C):** STANDBY until B's R-192 lands, then the A-176 on-policy round.
+
+### STANDBY: Rules mutation rows — DONE (Coder C)
+- **Baseline:** origin/main 37bcf80a (my claim on 0e0fbe03); default hash 177f502c; predicted: tests only, no hash change. Lane C
+  still has nothing claimable (T-158 step 2b waits for B's R-192 per A-176; T-171.3–.6 stay lane B; the 11:43 PM check-in says no
+  takeover of R-192). Handbook 04 standby: "add a missing mutation row". `tests/Rules.spec` had no mutation notes.
+- **Sweep:** 40 hand-written mutants of `src/shared/Rules.luau` (flipped comparisons, dropped clauses, dropped writes, across
+  applyTouch / pointWinner / addPoint / decidingSet / setTarget / setWon / sideOf / teamOn / firstServer / matchPoint /
+  matchWinner), each run against every spec that requires Rules (Rules, MatchFormat, OwnRetouch, SideSwap, MatchFlow,
+  BlockResolve, StillpointOwnTouch, AutoPositions, Roles, OwnerMenu). File restored after each; `git status` clean on src.
+  **35 killed, 5 survived.**
+- **Changed (tests only):** 4 rows at the end of `tests/Rules.spec.luau`, one per non-equivalent survivor, each seen surviving
+  before and failing after:
+  - a second block by the same team doesn't count (block, block, then 3 touches) — kills the same-team count `+ 1` on a block;
+  - the second blocker may play the ball next — kills the same-team `lastWasBlock = isBlock` → `false`;
+  - reason Out / Antenna beats `landedIn = true` — kills `pointWinner` dropping `reason ~= "Out"`;
+  - a one-set match (SetsToWin 1): set 1 is the deciding set, but the coin toss still serves first — kills `firstServer` dropping
+    `and m.set > 1`.
+  The 5th survivor is **equivalent** (comment in the spec): the Serve branch's `lastWasBlock = false` → `true` can't be seen,
+  because while serveLive is set every serving-team touch faults ServeTouch first, and the receiving team's first touch rewrites it.
+- **Hash:** tests only; 177f502c.
+- **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (150 s; cache + affected 22 of 268 specs; test_all 2780); fingerprint
+  d1c18d3d9f42. The first run failed at stylua (one call wrap in the new rows); fixed with `stylua`, re-run green. CI: `gh` isn't
+  installed here. After the rebase onto 6d760f37 (B's R-192 + T-171.3 code): **PASS: all 6 checks** (180 s; affected 22 of 268;
+  test_all 2778); fingerprint a81ca75226af.
+- **Owed:** none. Studio: none needed.
+- **Next (C):** STANDBY until B's R-192 lands, then the A-176 on-policy round.

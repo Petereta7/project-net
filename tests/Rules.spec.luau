@@ -363,4 +363,59 @@ return function(test)
 		last = run("B", 1)
 		expect.equal(last.matchWinner, "B", "11-0 in set 5")
 	end)
+
+	-- Mutation rows (STANDBY, Coder C, Dec 4): a 40-mutant sweep over src/shared/Rules.luau, run against every spec that
+	-- requires Rules, left 5 survivors. The 4 rows below kill 4 of them (each mutant survived before its row and fails
+	-- it now). The 5th is equivalent: the Serve branch's `lastWasBlock = false` -> `true` can't be observed. While
+	-- serveLive is set, every serving-team touch faults ServeTouch before DoubleTouch is read, and the first
+	-- receiving-team touch rewrites lastWasBlock.
+	test("mutation: a second block by the same team doesn't count (block, block, then 3 touches)", function()
+		-- kills: applyTouch's same-team count `if isBlock then state.touches else state.touches + 1` -> `state.touches + 1`
+		local s = servedToA()
+		ok(s, P2, "A", "Set")
+		ok(s, P3, "A", "Spike")
+		ok(s, Q1, "B", "Block")
+		ok(s, Q2, "B", "Block")
+		expect.equal(s.touches, 0, "two blockers' contacts: still 0")
+		ok(s, Q1, "B", "Receive")
+		ok(s, Q2, "B", "Set")
+		ok(s, Q1, "B", "Spike")
+		expect.equal(s.touches, 3)
+	end)
+
+	test(
+		"mutation: the second blocker may play the ball next (a same-team block sets lastWasBlock)",
+		function()
+			-- kills: applyTouch's same-team `state.lastWasBlock = isBlock` -> `false` (Q2's dig would fault DoubleTouch)
+			local s = servedToA()
+			ok(s, P2, "A", "Set")
+			ok(s, P3, "A", "Spike")
+			ok(s, Q1, "B", "Block")
+			ok(s, Q2, "B", "Block")
+			expect.equal(s.lastWasBlock, true)
+			ok(s, Q2, "B", "Receive")
+			expect.equal(s.touches, 1)
+		end
+	)
+
+	test("mutation: reason Out / Antenna wins over landedIn = true (the last toucher loses)", function()
+		-- kills: pointWinner dropping `reason ~= "Out" and` (it would score as IN on side B -> A)
+		local s = servedToA() -- possession A
+		expect.equal(Rules.pointWinner(s, "B", true, "Out"), "B")
+		expect.equal(Rules.pointWinner(s, "B", true, "Antenna"), "B")
+		expect.equal(Rules.pointWinner(s, "B", true, "In"), "A")
+		expect.equal(Rules.pointWinner(s, "B", true, nil), "A")
+	end)
+
+	test(
+		"mutation: a one-set match: set 1 is the deciding set, but the coin toss still serves first",
+		function()
+			-- kills: firstServer dropping `and m.set > 1` (set 1 would go to the other team)
+			local cfg = { SetsToWin = 1, PointsToWinSet = 25, DecidingSetPoints = 15, WinBy = 2 }
+			expect.equal(Rules.decidingSet(cfg), 1)
+			expect.equal(Rules.setTarget(1, cfg), 15)
+			expect.equal(Rules.firstServer(Rules.newMatch("A"), cfg), "A")
+			expect.equal(Rules.firstServer(Rules.newMatch("B"), cfg), "B")
+		end
+	)
 end
