@@ -3016,3 +3016,62 @@ commit speed - real, median    | +7.7 → −9.8 | +21.0 → −0.0
   122f163b1a68).
 - **Next (B):** A-171 (a): extend the block check to "ball above box top − WipeBandHeight, over the top included", measure
   DirectionRead + the extended check vs 177f502c (one phase-standard run, A-171 stopping rule). T-171.3–.5 stay standby between runs.
+
+### A-171 (a) — DONE: the block check tops the read window's highest crossing (Bot.BlockWipeAware); DirectionRead + extended check vs 177f502c doesn't pay (dig −2.5) → the block-read line parks, all three flags stay KILLED; hash 177f502c (Coder B)
+- **Code (behind `Bot.BlockWipeAware`, still 0 / KILLED):**
+  - `BlockPlan` gains `hi` / `hiAt`: `blockPlanWindow` keeps the window's highest net crossing inside the box's Z span
+    (`blockHalfSpan` around the middle crossing), never below the middle one; one spike → `hi = cross`.
+  - `blockClean` also needs the whole ball under the wipe band at `hi` / `hiAt` (a lane over the top or in the band fails).
+    `wipeAwareJump` takes only boxes that are clean on both and also tries, for each charge, the take-off that peaks on `hiAt` (full
+    charge included).
+  - **No-block fall-back (A-171 "no new mechanic"):** `bestBlockOption` drops an option with no clean timing. If none is left, it
+    returns nil, as for any unreachable block. `retimeBlock` returns a third value `true` when nothing tops the read.
+    `BotDriver.takeoffBlock` then sends that blocker to a base task where it stands (A-147's drop path; commitDefence gives it a
+    defence task). A body already charging keeps its block.
+- **Rows:** new `tests/BlockTopHi.spec` (3 tests):
+  - A two-lane window (contact 15.2: deep lane crosses 13.96, short lane 12.55) carries `hi` = the deep crossing at its time. A one-spike
+    plan has `hi = cross`. A lane outside the span is not `hi`.
+  - A box charged between "clean on the middle" and "clean on the high lane" is not clean (the middle-only check calls it clean). The
+    deep lane meets it in the band or over the top. `retimeBlock` at flag 1 re-times to more charge, and `buildBlock` reflects both lanes
+    back with no wipe. Flag 0 keeps the task and never drops.
+  - A start where only the middle crossing can be held: flag 1 → no option and `retimeBlock` drops. Flag 0 and the mutation keep a block.
+  - **Mutation `BotBrain._topHiOffForTests`** (middle crossing only, the A-164 step 3 check), run by hand: rows 2 and 3 FAIL, row 1
+    passes; restored.
+  - `BlockWipeAware.spec`: the step-3 mutation row now expects no option. With `wipeAwareJump` off there is no clean timing, so A-171 (a)
+    drops the option. The 18.2 pin row expects `retimeBlock`'s drop value `true`, where the old timing used to stand.
+  - Not covered by a row: the `takeoffBlock` drop branch itself. `retimeBlock`'s value is pinned; the driver branch runs in the measured
+    sweep only.
+- **Flag 0:** `sim_sweep --matches 8 --seed0 8500 --length set --phases 4 --same .cache/sweeps/a164s3base` → **SAME CHECK: IDENTICAL**
+  (32 sets). `default_hash --record` → **177f502c** unchanged (inputs 985ce8d367f5).
+- **Phase standard (A-171, one run):** `sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --params {"Bot.DirectionRead":1,
+  "Bot.BlockWipeAware":1} --against .cache/sweeps/a155ps --early-stop default --out .cache/sweeps/a171adirwipe`, run on 5a34009 + this tree.
+  **STOPPED at look 5 (50 sets):**
+
+  | metric | 177f502c → arm | diff | 95 % CI (50 seeds) | early-stop verdict | old Dir + Wipe (A-164 step 4) |
+  |---|---|---|---|---|---|
+  | side-out | 72.6 → 70.2 | **−2.4** | [−3.8, −0.9] | DIFFERS (look 5) | +0.1 |
+  | first-ball SO | 54.7 → 55.3 | +0.7 | [−0.8, 2.1] | (info) | +3.6 |
+  | dig | 45.7 → 43.2 | **−2.5** | [−3.6, −1.4] | DIFFERS (look 4) | −4.9 |
+  | kill | 45.1 → 49.8 | **+4.8** | [3.8, 5.8] | DIFFERS (look 3) | +6.6 |
+
+  N4: attacks −11.2 % (more kills, fewer attacks per rally), rallies −1.7 %.
+- **A-171 stopping rule** (pays = side-out CI ≤ 0 **and** dig CI ≥ 0): side-out passes, **dig fails** → **doesn't pay**. Nothing flipped.
+  `DirectionRead`, `BlockWipeAware` and `TakeoffJumpRead` stay KILLED (kept), and the block-read line parks. The BlockWipeAware Config
+  comment now carries this result; the FLAG tag is unchanged.
+- **Why it didn't work (`tools/block_out`, blockaudit logs, 20 sets from 8500):**
+
+  | arm | block touch % of attacks | block-outs % of attacks | over the top % of touches (→ out) | wipe band % (→ out) |
+  |---|---|---|---|---|
+  | flag 0 (`bo0`) | 18.6 | 5.9 | 28.7 (38 %) | 22.8 (92 %) |
+  | DirectionRead (step 4) | 23.8 | 13.4 | 46.0 (87 %) | 28.7 (57 %) |
+  | DirectionRead + extended check | 23.8 | **15.6** | **46.0 (93 %)** | 26.8 (84 %) |
+
+  The extended check didn't reduce the over-the-top touches at all. So the balls that go over the box are not the read window's lanes
+  that the check can see. Most likely they are real spikes that cross higher than any window lane. **Not verified**: that would need a
+  per-touch "real crossing vs `bp.hi`" column, which I didn't build because the rule says park. Side-out improved anyway (−2.4 vs +0.1),
+  probably because blocks that can't top the window are dropped and those blockers defend instead. That is not enough to pay for the
+  digs lost.
+- **Studio:** none (no default change).
+- **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (535 s, then 157 s after `default_hash --record` (fingerprint 7f5f58327326); cache + affected full: 2590 passed + 152 cached of 2742;
+  fingerprint 3221f4b769e4). Its O2 WARN (hash unmeasured) is answered by the `--same` IDENTICAL and the `default_hash --record` above.
+- **Next (B), per A-171's stopping rule:** bot hitters turning toward their aim (A-165 option 2), then T-158. T-171.3–.5 stay standby.

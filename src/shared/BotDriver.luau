@@ -852,7 +852,17 @@ function BotDriver.takeoffBlock(
 				end
 			end
 		elseif task and task.kind == "block" and not b.passive and not b.dive then
-			local jumpAt, charge = BotBrain.retimeBlock(task, bp, g, b.chargeFrom)
+			local jumpAt, charge, noTop = BotBrain.retimeBlock(task, bp, g, b.chargeFrom)
+			if noTop and not b.chargeFrom then
+				-- A-171 (a) (Bot.BlockWipeAware): no timing tops the read: the block is dropped (a base task where it
+				-- stands, as A-147's dropped blocker; commitDefence then gives it a defence task). A charging body keeps
+				-- its block (its charge can't be undone).
+				local base: Task = { kind = "base", goal = b.pos, goalAt = g, facing = task.facing }
+				b.task = base
+				assigned(id, base)
+				changed += 1
+				continue
+			end
 			if jumpAt and charge then
 				task.jumpAt, task.jumpCharge = jumpAt, charge
 				task.goalAt = math.min(task.goalAt, jumpAt - charge * Tune.get("Jump.ChargeTime"))

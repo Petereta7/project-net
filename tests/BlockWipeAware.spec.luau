@@ -10,10 +10,10 @@
 --     inside Bot.ThreatRetimeMin, so flag 0 keeps it (nil); flag 1 re-times it clean, charged from now / the held charge.
 --   * BotBrain.wipeAwareJump: clean, ball centre above the box bottom, charge start >= from, take-off >= jMin, box centre
 --     nearest the crossing over the 21 charges; with too little time to peak it rises through the crossing; nil when
---     the crossing is above any clean box (the pin crossing at 18.2: the old timing stands at flag 1 too).
+--     the crossing is above any clean box (the pin crossing at 18.2: A-171 (a) drops the block at flag 1).
 --   * flag 0 (the default) changes nothing: bestBlockOption / retimeBlock give the pre-A-164 numbers (the sim's
 --     `--same` check is the match-level proof).
---   * mutation: BotBrain._wipeAwareOffForTests (wipeAwareJump finds nothing) puts the scene back on the wipe.
+--   * mutation: BotBrain._wipeAwareOffForTests (wipeAwareJump finds nothing): no clean timing, so (A-171 (a)) no option.
 
 local BotBrain = require("../src/shared/BotBrain")
 local Config = require("../src/shared/Config")
@@ -83,13 +83,18 @@ end
 
 local DT = 1 / 60
 
-local function option(flag: number): BotBrain.BlockOption
-	local traj, bp, now, arrive = scene()
+local function optionOrNil(flag: number): BotBrain.BlockOption?
+	local _, bp, now, arrive = scene()
 	local lanes: { BotBrain.BlockLane } = { { z = bp.cross.Z, y = bp.cross.Y, t = bp.crossAt, p = 1 } }
 	local o: BotBrain.BlockOption? = nil
 	Tune.withOverrides({ ["Bot.BlockWipeAware"] = flag }, function()
 		o = BotBrain.bestBlockOption(lanes, nil, bp.spot, arrive, bp, now, DT, nil, false)
 	end)
+	return o
+end
+
+local function option(flag: number): BotBrain.BlockOption
+	local o = optionOrNil(flag)
 	assert(o, "an option")
 	return o
 end
@@ -134,17 +139,18 @@ return function(test)
 		expect.truthy(v.X * HITTER_SIDE > 0, `reflected back to the hitter's court (vx {v.X})`)
 	end)
 
-	test("A-164 step 3 mutation: _wipeAwareOffForTests puts the scene back on the wipe", function()
-		local prev = BotBrain._wipeAwareOffForTests
-		BotBrain._wipeAwareOffForTests = true
-		local ok, got = pcall(option, 1)
-		BotBrain._wipeAwareOffForTests = prev
-		assert(ok, got)
-		local traj, bp = scene()
-		expect.equal(got.charge, 0, "uncharged again")
-		expect.equal(BotBrain.blockClean(bp, got.jumpAt, got.charge), false, "not clean")
-		expect.equal((resolve(traj, bp, got.jumpAt, got.charge)), true, "wipe")
-	end)
+	test(
+		"A-164 step 3 mutation: _wipeAwareOffForTests finds no clean box (A-171 (a): the option is dropped)",
+		function()
+			local prev = BotBrain._wipeAwareOffForTests
+			BotBrain._wipeAwareOffForTests = true
+			local ok, got = pcall(optionOrNil, 1)
+			BotBrain._wipeAwareOffForTests = prev
+			assert(ok, got)
+			-- before A-171 (a) the wiping uncharged peak stood; now a box with no clean timing is no block
+			expect.equal(got, nil, "no clean timing: no option")
+		end
+	)
 
 	test("A-164 step 3: retimeBlock on the take-off read lifts an apex wipe only at flag 1", function()
 		local _, bp, now = scene()
@@ -222,7 +228,8 @@ return function(test)
 			if j3 then
 				expect.truthy(j3 >= bp.crossAt - 0.3 - 1e-9, "take-off after jMin")
 			end
-			-- the pin's crossing (18.2) is above any clean box: nil, and flag 1 keeps the old timing
+			-- the pin's crossing (18.2) is above any clean box: nil, and flag 1 drops the block (A-171 (a): retimeBlock's
+			-- third value; before A-171 the old timing stood)
 			local high = table.clone(bp)
 			high.cross = Vector3.new(0, 18.22, bp.cross.Z)
 			local jh = BotBrain.wipeAwareJump(high, high.crossAt - 5, high.crossAt - 5)
@@ -235,11 +242,13 @@ return function(test)
 				jumpAt = high.crossAt - apex(1),
 				jumpCharge = 1,
 			} :: any
-			local jk
+			local jk, ck, dropk
 			Tune.withOverrides({ ["Bot.BlockWipeAware"] = 1 }, function()
-				jk = BotBrain.retimeBlock(task, high, high.crossAt - 2, nil)
+				jk, ck, dropk = BotBrain.retimeBlock(task, high, high.crossAt - 2, nil)
 			end)
-			expect.equal(jk, nil, "the old timing stands")
+			expect.equal(jk, nil, "no re-time")
+			expect.equal(ck, nil, "no charge")
+			expect.equal(dropk, true, "A-171 (a): nothing tops it: the block is dropped")
 		end
 	)
 end

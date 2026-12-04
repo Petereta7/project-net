@@ -748,8 +748,11 @@ local Config = {
 		-- BotBrain.retimeBlock) whose box top at the read crossing leaves the ball in the top Spike.WipeBandHeight (a wipe,
 		-- out off the hands 97 % at TakeoffJumpRead 1) is swapped for the chargeable take-off / charge whose box holds the
 		-- whole ball below the band, centred nearest the crossing (BotBrain.wipeAwareJump: peaking on it, or rising through it when the charge needs the time).
-		-- None fits = the old timing (never a worse block). 0 = the old timings.
-		-- A-171 (Q-123): KILLED (kept); neutral alone, worse with DirectionRead; revisit with Q-123's consumer 1 fix (A-171 (a)).
+		-- A-171 (a): "clean" also tops the read window's highest crossing in the box span (BlockPlan.hi: the open lane a
+		-- part-charged box meets in its band or under the ball), full charge included; none fits = no block (the option
+		-- is dropped, the take-off read sends the blocker to base: the no-block fall-back). 0 = the old timings.
+		-- A-171 (Q-123): KILLED (kept); neutral alone, worse with DirectionRead. A-171 (a) (the top check above) + DirectionRead
+		-- vs 177f502c: side-out -2.4, kill +4.8, dig -2.5 (CIs exclude 0): doesn't pay, the block-read line is parked.
 		-- FLAG B made:A-164 decide:A-171 rule:A-171 state:KILLED
 		BlockWipeAware = 0, -- A-164 step 3 TUNE (0 / 1): A-164 step 4 vs 177f502c: neutral alone (kill +0.7), with DirectionRead dig -4.9, kill +6.6
 		-- A-165 (Q-120): the block read's spike direction from visible state (BotBrain.directionCells): a hitter facing off

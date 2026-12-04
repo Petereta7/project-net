@@ -2229,7 +2229,17 @@ end
 
 -- Block (T-083) ------------------------------------------------------------------------------------------------------
 
-export type BlockPlan = { jumpAt: number, charge: number, spot: Vector3, crossAt: number, cross: Vector3 }
+-- A-171 (a): `hi` / `hiAt` = the window's highest net crossing inside the box's Z span (BotBrain.blockHalfSpan around
+-- `cross`) and its time; read only by Bot.BlockWipeAware's top check (BotBrain.blockClean). One spike = `cross`.
+export type BlockPlan = {
+	jumpAt: number,
+	charge: number,
+	spot: Vector3,
+	crossAt: number,
+	cross: Vector3,
+	hi: Vector3?,
+	hiAt: number?,
+}
 
 -- R-053: a bot's block fire rule, the same as ActionController.stepBlock: one fire per box entry (the latch holds
 -- while the ball stays in the box and is released when it leaves), only for a ball coming into the blocker's own
@@ -2267,6 +2277,7 @@ function BotBrain.blockPlanWindow(spikes: { Trajectory.Trajectory }, side: numbe
 	local zLo, zHi = math.huge, -math.huge
 	local yLo, yHi = math.huge, -math.huge
 	local n = 0
+	local crossings: { { t: number, p: Vector3 } } = {}
 	for _, spike in spikes do
 		local tX = Trajectory.planeCrossTime(spike, "X", 0)
 		if tX then
@@ -2275,6 +2286,7 @@ function BotBrain.blockPlanWindow(spikes: { Trajectory.Trajectory }, side: numbe
 			zLo, zHi = math.min(zLo, c.Z), math.max(zHi, c.Z)
 			yLo, yHi = math.min(yLo, c.Y), math.max(yHi, c.Y)
 			n += 1
+			crossings[n] = { t = tX, p = c }
 		end
 	end
 	if n == 0 then
@@ -2282,6 +2294,15 @@ function BotBrain.blockPlanWindow(spikes: { Trajectory.Trajectory }, side: numbe
 	end
 	local tX = (tLo + tHi) / 2
 	local c = Vector3.new(0, (yLo + yHi) / 2, (zLo + zHi) / 2)
+	-- A-171 (a): the highest crossing the box's Z span meets, never below the middle one (the old check's point; ties
+	-- keep the earlier crossing)
+	local half = BotBrain.blockHalfSpan()
+	local hiC, hiAt = c, tX
+	for _, x in crossings do
+		if math.abs(x.p.Z - c.Z) <= half and x.p.Y > hiC.Y + 1e-9 then
+			hiC, hiAt = x.p, x.t
+		end
+	end
 	local need = c.Y - BotBrain.STANDING_Y - Tune.get("Block.BoxUp")
 	local function peak(charge: number): number
 		local vy = BotBrain.launchVy(charge, false)
@@ -2310,6 +2331,8 @@ function BotBrain.blockPlanWindow(spikes: { Trajectory.Trajectory }, side: numbe
 		spot = Vector3.new(side * 1.5, BotBrain.STANDING_Y, math.clamp(c.Z, -hw, hw)),
 		crossAt = tX,
 		cross = c,
+		hi = hiC,
+		hiAt = hiAt,
 	}
 end
 
@@ -3093,11 +3116,25 @@ function BotBrain.blockWipeAwareOn(): boolean
 	return Tune.get("Bot.BlockWipeAware") >= 0.5
 end
 
+BotBrain._topHiOffForTests = false -- A-171 (a) mutation: the top check reads only the middle crossing (A-164 step 3)
+
 -- A-164 step 3: a box from a take-off at `jumpAt` with `charge` meets the plan's read crossing clean: it is in the air at
 -- bp.crossAt and the whole ball at bp.cross is below its top's Spike.WipeBandHeight band (blockLaneValue's real block).
+-- A-171 (a): and it tops the window's highest crossing in its span (bp.hi at bp.hiAt) the same way, so a ball over the
+-- top of the box (or in its wipe band) on any lane the box meets fails too.
 function BotBrain.blockClean(bp: BlockPlan, jumpAt: number, charge: number): boolean
+	local r = Config.Ball.Diameter / 2
+	local band = Config.Spike.WipeBandHeight
 	local top = BotBrain.blockTopAt(charge, bp.crossAt - jumpAt)
-	return top ~= nil and bp.cross.Y + Config.Ball.Diameter / 2 <= top - Config.Spike.WipeBandHeight + 1e-9
+	if top == nil or bp.cross.Y + r > top - band + 1e-9 then
+		return false
+	end
+	local hi, hiAt = bp.hi, bp.hiAt
+	if hi == nil or hiAt == nil or BotBrain._topHiOffForTests then
+		return true
+	end
+	local topHi = BotBrain.blockTopAt(charge, hiAt - jumpAt)
+	return topHi ~= nil and hi.Y + r <= topHi - band + 1e-9
 end
 
 BotBrain._wipeAwareOffForTests = false -- A-164 step 3 mutation: wipeAwareJump finds nothing (the old timings stand)
@@ -3106,8 +3143,9 @@ BotBrain._wipeAwareOffForTests = false -- A-164 step 3 mutation: wipeAwareJump f
 -- charge (21 steps 0..1) starting at or after `from` and the take-off at or after `jMin`: per charge the box peaks at
 -- the crossing when that fits, else it rises through it from the earliest take-off. Of those, the one whose box centre
 -- is nearest the crossing height (blockPlanWindow's own aim); ties keep the lower charge. A box falling through the
--- crossing is never needed: the same top from a peaking lower charge takes off later with less to charge. Returns
--- (jumpAt, charge), or nil when none fits.
+-- crossing is never needed for the middle crossing alone: the same top from a peaking lower charge takes off later with
+-- less to charge. A-171 (a): every candidate must also top the highest crossing (blockClean), and each charge also tries
+-- the take-off that peaks on that crossing's time (full charge included). Returns (jumpAt, charge), or nil when none fits.
 function BotBrain.wipeAwareJump(bp: BlockPlan, from: number, jMin: number): (number?, number)
 	if BotBrain._wipeAwareOffForTests then
 		return nil, 0
@@ -3117,17 +3155,26 @@ function BotBrain.wipeAwareJump(bp: BlockPlan, from: number, jMin: number): (num
 	local y = bp.cross.Y
 	local lo = y + Config.Ball.Diameter / 2 + Config.Spike.WipeBandHeight
 	local bestJ: number?, bestC, bestD = nil, 0, math.huge
-	for i = 0, 20 do
-		local c = i / 20
-		local j = math.max(bp.crossAt - BotBrain.apexTime(BotBrain.launchVy(c, false)), from + c * ct, jMin)
+	local function consider(c: number, j: number)
 		if j < bp.crossAt then
 			local top = BotBrain.blockTopAt(c, bp.crossAt - j)
-			if top and top >= lo - 1e-9 and top - 2 * half <= y then
+			if top and top >= lo - 1e-9 and top - 2 * half <= y and BotBrain.blockClean(bp, j, c) then
 				local d = math.abs(top - half - y)
 				if d < bestD - 1e-9 then
 					bestJ, bestC, bestD = j, c, d
 				end
 			end
+		end
+	end
+	local hiAt = if BotBrain._topHiOffForTests then nil else bp.hiAt
+	for i = 0, 20 do
+		local c = i / 20
+		local apex = BotBrain.apexTime(BotBrain.launchVy(c, false))
+		local early = math.max(from + c * ct, jMin)
+		consider(c, math.max(bp.crossAt - apex, early))
+		-- A-171 (a): or peaking on the highest crossing (the box tops it when it peaks there), when that is another time
+		if hiAt and math.abs(hiAt - bp.crossAt) > 1e-6 then
+			consider(c, math.max(hiAt - apex, early))
 		end
 	end
 	return bestJ, bestC
@@ -3152,7 +3199,9 @@ function BotBrain.bestBlockOption(
 	local best: BlockOption? = nil
 	local other = 0 -- A-155: the best value that is not a cpeak
 	-- A-164 step 3 (Bot.BlockWipeAware): an option whose box leaves the read crossing in its wipe band takes the clean
-	-- take-off instead (charged from arrival, after now; found once per call), keeping its kind; none = as it was
+	-- take-off instead (charged from arrival, after now; found once per call), keeping its kind. A-171 (a): clean also
+	-- tops the window's highest crossing (BotBrain.blockClean), and with no clean take-off the option is dropped (no
+	-- block from it; none left = nil, the plan's no-block fall-back)
 	local wipeAware = BotBrain.blockWipeAwareOn()
 	local waSearched, waJ, waC = false, nil :: number?, 0
 	local function try(jumpAt: number, charge: number, kind: string)
@@ -3161,9 +3210,10 @@ function BotBrain.bestBlockOption(
 				waSearched = true
 				waJ, waC = BotBrain.wipeAwareJump(bp, math.max(arriveAt, now + dt), now + dt)
 			end
-			if waJ then
-				jumpAt, charge = waJ, waC
+			if not waJ then
+				return
 			end
+			jumpAt, charge = waJ :: number, waC
 		end
 		local v = BotBrain.blockLaneValue(lanes, idx, spot.Z, jumpAt, charge, covered, false)
 		if kind ~= "cpeak" then
@@ -5507,36 +5557,44 @@ end
 -- charge up to bp.charge whose jump peaks at the read crossing and can still be charged (from `chargeFrom` when the
 -- blocker is already charging: the held charge carries, BotDriver.chargeStale; else the charge starts no earlier than
 -- now); none = jump now with what is held (a late box, still rising at the crossing). Returns (jumpAt, charge), or nil
--- when the task's own peak is within Bot.ThreatRetimeMin of the crossing (or it has no jump).
-function BotBrain.retimeBlock(task: Task, bp: BlockPlan, now: number, chargeFrom: number?): (number?, number?)
+-- when the task's own peak is within Bot.ThreatRetimeMin of the crossing (or it has no jump). A-171 (a)
+-- (Bot.BlockWipeAware): a third value `true` = no timing tops the read (BotBrain.blockClean); the caller drops the block.
+function BotBrain.retimeBlock(
+	task: Task,
+	bp: BlockPlan,
+	now: number,
+	chargeFrom: number?
+): (number?, number?, boolean)
 	local oldJ = task.jumpAt
 	if oldJ == nil then
-		return nil, nil
+		return nil, nil, false
 	end
 	local ct = Tune.get("Jump.ChargeTime")
 	local function apex(c: number): number
 		return BotBrain.apexTime(BotBrain.launchVy(c, false))
 	end
 	-- A-164 step 3 (Bot.BlockWipeAware): a timing that leaves the read crossing in the box's wipe band takes the clean
-	-- one (BotBrain.wipeAwareJump, charged from chargeFrom or now) when one fits; else it stands
+	-- one (BotBrain.wipeAwareJump, charged from chargeFrom or now) when one fits; A-171 (a): else no block
 	local wipeAware = BotBrain.blockWipeAwareOn()
-	local function clean(j: number, c: number): (number, number)
+	local function clean(j: number, c: number): (number?, number?, boolean)
 		if wipeAware and not BotBrain.blockClean(bp, j, c) then
 			local wj, wc = BotBrain.wipeAwareJump(bp, chargeFrom or now, now)
 			if wj then
-				return wj, wc
+				return wj, wc, false
 			end
+			return nil, nil, true
 		end
-		return j, c
+		return j, c, false
 	end
 	if math.abs(oldJ + apex(task.jumpCharge or 0) - bp.crossAt) <= Tune.get("Bot.ThreatRetimeMin") then
 		if wipeAware and not BotBrain.blockClean(bp, oldJ, task.jumpCharge or 0) then
 			local wj, wc = BotBrain.wipeAwareJump(bp, chargeFrom or now, now)
 			if wj then
-				return wj, wc
+				return wj, wc, false
 			end
+			return nil, nil, true
 		end
-		return nil, nil
+		return nil, nil, false
 	end
 	local n = 20
 	for i = 0, n do
