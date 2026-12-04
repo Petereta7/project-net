@@ -400,7 +400,8 @@ return function(test)
 					end
 				end
 			end
-			expect.truthy(found >= 3, "the three budget specs are still found")
+			-- MatchLog + VisibleStateGuard (ReadMatch.spec's perf row went with Bot.ReadMatch, T-171.4)
+			expect.truthy(found >= 2, "the two budget specs are still found")
 		end
 	)
 

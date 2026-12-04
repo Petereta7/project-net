@@ -37,9 +37,7 @@ return function(test)
 	end)
 
 	test("switches are discrete; timings are not", function()
-		for _, path in
-			{ "Bot.ReadMatch", "Bot.PartialBlock", "Bot.RunAttack", "Bot.ReadRun", "Bot.ReadRunGate" }
-		do
+		for _, path in { "Bot.PartialBlock", "Bot.RunAttack", "Bot.ReadRun", "Bot.ReadRunGate" } do
 			expect.truthy((BotParams.param(path) :: BotParams.Param).discrete, path)
 		end
 		expect.truthy(not (BotParams.param("Bot.ReadTemperature") :: BotParams.Param).discrete)

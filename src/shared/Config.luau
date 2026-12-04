@@ -718,8 +718,6 @@ local Config = {
 		-- OFF (0) by default: measured worse in all four R-066 phases (side-out +2..+12, dig -0.6..-4.7; Q-029). The
 		-- pre-take-off re-read can only move its contact time, and that drifts later; a post-take-off re-read never
 		-- reaches a blocker before its standing charge. 0.05 = the measured "on" arm.
-		-- FLAG B made:T-090 decide:T-090 rule:Q-031 state:KILLED
-		ReadMatch = 0, -- T-090 part 9b TUNE: 1 = read spots by the min-max-arrival match + the reach rule (0 = greedy spot order; Q-031)
 		BlockReaimEvery = 0, -- T-090 part 9 TUNE, s between re-reads at difficulty 1 (0 = no re-read: the spot from the set's plan)
 		BlockReaimSlow = 3, -- T-090 part 9, x: the interval grows by this x (1 - Difficulty) (difficulty 0 re-reads 4x less often)
 		BlockReaimMin = 0.25, -- T-090 part 9, studs: a re-read that moves the spot less than this leaves it

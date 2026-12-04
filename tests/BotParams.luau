@@ -7,7 +7,7 @@
 --   Bot.AirAccel / Bot.AirInputDelay (measured player physics, T-104 part 0: same physics as players),
 --   Bot.ServeDelay (match pace, not play).
 -- Each param keeps its TuneList range. A param whose TuneList step is 1 over an integer range is a switch / mode
--- (Bot.ReadMatch, Bot.PartialBlock, Bot.RunAttack, Bot.ReadRun): `discrete`, integer values only.
+-- (Bot.PartialBlock, Bot.RunAttack, Bot.ReadRun): `discrete`, integer values only.
 --
 -- A param set is a map path -> value. Defaults = today's Config (TuneList.defaultOf).
 --   BotParams.list()             { Param } in TuneList order (frozen).

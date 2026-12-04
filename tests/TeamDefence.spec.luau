@@ -168,6 +168,48 @@ return function(test)
 		end
 	)
 
+	-- T-171.4 (moved from the deleted ReadMatch.spec; Bot.ReadMatch's min-max match is gone): on the standard pin set
+	-- (2 blockers, the other 4 at their defence spots) the spots go in order line, cross, deep, tip, each to the free
+	-- member with the earliest distance / speed. Mutation (seen, restored): drop `not used[col]` (a member takes two spots) fails it.
+	test("readDefence: greedy spot order on the pin set, arrival = flat distance / speed", function()
+		for _, z in { -26, 26 } do
+			local v = visibleAt(z, block(z, 2))
+			local front = { 2, 3, 4 }
+			table.sort(front, function(a, b)
+				return math.abs(BotTeam.defenceSpot(1, a).Z - z) > math.abs(BotTeam.defenceSpot(1, b).Z - z)
+			end)
+			local ms: { BotTeam.ReadMember } = {}
+			for i, p in { 1, 5, 6, front[1] } do
+				table.insert(ms, { id = i, pos = BotTeam.defenceSpot(1, p), speed = SPEED })
+			end
+			local spots, roles = BotTeam.readDefence(v, ms)
+			local byRole: { [string]: number } = {}
+			local n = 0
+			for id, _ in spots do
+				byRole[roles[id]] = id
+				n += 1
+			end
+			expect.equal(n, 4, `z {z}: every member placed`)
+			local free: { [number]: boolean } = {}
+			for _, m in ms do
+				free[m.id] = true
+			end
+			for _, role in { "line", "cross", "deep", "tip" } do
+				local p = spots[byRole[role]]
+				local best, bestT = 0, math.huge
+				for _, m in ms do
+					local t = (Vector3.new(m.pos.X, 0, m.pos.Z) - Vector3.new(p.X, 0, p.Z)).Magnitude
+						/ m.speed
+					if free[m.id] and t < bestT then
+						best, bestT = m.id, t
+					end
+				end
+				expect.equal(byRole[role], best, `z {z}: {role} greedy`)
+				free[best] = false
+			end
+		end
+	end)
+
 	test(
 		"VisibleAttack: no aim / target field reaches the defence; readDefence and laneOdds read only visible fields",
 		function()

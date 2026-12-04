@@ -3193,3 +3193,26 @@ commit speed - real, median    | +7.7 → −9.8 | +21.0 → −0.0
   **`state:MEASURED` decide:Q-131**, and **Q-131** asks the Architect to decide (proposed: KILLED (kept), revisit with T-158's refit).
 - **Ledger:** `tools/flags` → 36 tagged, undecided **5 (cap 4: OVER)**: this flag, MEASURED, waiting on Q-131.
 - **Studio:** none (default unchanged).
+
+### T-171.4 — DONE: `Bot.ReadMatch` deleted (T-090 part 9b min-max spot match); refactor, `--same` IDENTICAL, 177f502c (Coder B)
+- **Pick:** CURRENT ORDER (1:07 AM Dec 4) B line: A-178 item 2 (done, Q-131 open) → **T-171.4**. A-165 option 2 still waits for undecided ≤ 3.
+- **Baseline:** base b40ea2b1, default hash 177f502c, predicted: no change (the match / unreached / "open" paths ran only with
+  `Bot.ReadMatch` 1; at 0 `readDefence` got no options, so `left` = ∞, every spot was reachable and the greedy order ran).
+- **What went (A-168, Q-122 row "ReadMatch"; A1 structure-only):** `BotBrain`'s read-options block (match / now / arrive closure and its
+  `byId` map) → `BotTeam.readDefence(visible, members)`; `BotTeam.matchMinMax`, `BotTeam.ReadOptions`, `readDefence`'s `opts` parameter,
+  its unreached-spot drop and the role-"open" lane-cell loop (only reachable with `opts.now`). The greedy fill is the old `o.match = nil`
+  branch written straight (same strict `<` over members in id order, same flat distance / speed arrival). Config `ReadMatch` + its FLAG
+  tag; TuneList `Bot.ReadMatch`. `tests/BotParams` drops the key from its discrete-switch list / comment.
+- **Rows:** `tests/ReadMatch.spec` deleted (7 of its 8 rows tested matchMinMax / the reach rule / the perf budget = the flag-1 path, incl.
+  the spec's perf row the task names). Its flag-0 row (the greedy order on the 2-blocker pin set, both pins) moved to
+  `tests/TeamDefence.spec` as "readDefence: greedy spot order on the pin set". **Mutation (seen, restored):** drop `not used[col]` (a
+  member takes two spots) → 3 TeamDefence readDefence rows FAIL, the moved row included.
+- **Knock-on:** `tests/TestCache.spec`'s lint row "every budgetOk spec registers nocache" asserted ≥ 3 budget specs; ReadMatch was one,
+  so it now asserts ≥ 2 (MatchLog, VisibleStateGuard) with a comment. First `check_all` caught it (1 fail, nothing else).
+- **Hash:** `sim_sweep --matches 8 --seed0 8500 --length set --phases 4 --same .cache/sweeps/a164s3base` → **SAME CHECK: IDENTICAL**
+  (32 sets; Config hash 12ac8610 vs 1ee3f4d7: Config changed, play didn't). `default_hash --record` → **177f502c** (inputs b8ab040303c0).
+- **Ledger:** `tools/flags` → 35 tagged, ReadMatch gone; undecided still 5 (cap 4: OVER: AttackCal, SetPredictsHitter (Q-131), ArmReach,
+  RunCycle, RunSmear). Handbook 07 still lists ReadMatch in two rows (Architect's file).
+- **Studio:** none (no live behaviour change).
+- **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (144 s; cache + affected full; fingerprint f5ba6f02755d).
+- **Next (B):** T-171.5 SealLine (keep the `blockplan` read fields if anything logs them), then T-171.6 ServeIntent.
