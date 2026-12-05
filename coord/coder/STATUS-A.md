@@ -6673,3 +6673,44 @@ are uploaded (`StillpointFx:Active()` = `FxMath.texturesReady("Stillpoint")`, fa
 - **Scope:** client pose only (`Anim.Run.*`, RunCycle's key pose, tests / tools). `Anim.RunCycle` stays 0 and the sim never reads `Anim.Run`, so the default hash **1b08f2db** is unchanged (by reasoning, as in parts 1–4).
 - **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (845 s; cache + affected full): 2906 passed + 180 cached + 2 pending = 3088`. WARN: default hash unmeasured (Config / TuneList changed; reasoning above).
 - **Next (A):** the T-196 + T-188 Studio strips with T-188 part 2's views, then T-181 part 4 + A-186's refit (A-189).
+
+### T-196 Studio strips — the burst is bigger at charge 1.0 (×1.15 vs ×0.91, live sizes exact), the Stillpoint release burst plays once at ×0.6, and no effect covers the ball after +0.05; the first Play found a stale Rojo sync of FxMath (Coder A)
+- **Session:** Play Solo on test spike (PlaceId 88471203703459), HEAD 782376e3. No code change. Input lock **ON** for the session, **OFF** at the end (read back false). Practice Off (PracticeDebug). `HitboxVisuals` off for the strips, back on after. Server `TuneDebug` `Spike.ChargeTime` 0.25 for reachable full-charge spikes (as in the T-194 session), reset after (server and client read back 0.4). Nothing edited or saved in Studio.
+- **Sync problem found first (fixed by re-sync, not by code):**
+  - The first Play threw `SpikeFx:238: attempt to call a nil value` on the own spike (from `ContactFeedback.touchNow` → `SpikeFx:Impact`), so no impact VFX played.
+  - Cause: Studio's `Shared.FxMath` was the **T-194 copy** (11,710 bytes, the same as d6abf87e / 91c0869c, without `chargeScale` / `contactCharge`). Disk has 13,794 bytes. `SpikeFx`, `Config` (ChargeScale, part 5's FrontShoulder 72) and `SyncStamp` (9dd3c8a2…T161837Z) were current. **So a matching sync stamp does not prove every file synced.** Rojo had missed this one file change.
+  - After stopping Play, I compared **every** synced script's Source length in Studio with the file on disk (178 files under shared / server / client): **0 differ**. The rest of the session ran on that tree, and the client's `FxMath.chargeScale` was a function.
+  - **Not hit by T-180 part 5's session** (run poses only, no spike). **Suggestion for lane C:** a `tools/sync_stamp --deep` style check that prints a Luau snippet comparing every script's length / hash in Studio with disk. The stamp alone missed this.
+- **Harness (execute_luau, not committed):**
+  - Character at (−11, 3, 0) facing the net; `CameraLook(−90, −15)` aims at the far court.
+  - Ball: `BallDebugLaunch` "Set" p0 (−23.4, 4, 0), v0 (13.25, 43.5, 0). Jump pressed at +0.2 s and released at +0.7. PrimaryHit held from +0.25 and released 0.28 s after take-off (charge 1.00) or 0.075 s after (charge 0.25–0.33, buffered until the ball enters).
+  - Views: side 20 (camera at the contact + 20 Z) and the emulated gameplay camera (12 back, focus +2, 1.5 right, 10° up). Recorded with MCP `video_capture` (30 fps, 1408×560). Frames are timed offline (cv2) from an on-screen launch bar (400 px/s) and a contact bar (1 px/ms).
+  - The live size of each pooled emitter (`NetSpikeFx1*`) is read every frame. Size is written just before `Emit`, so that read **is** the played size.
+  - **Harness slip:** a buffered spike fires at Camera+2 (ActionController's buffers), after NetCamera (Camera+0) has already written the lock's free camera. My camera override at Camera+5 came too late, so `distanceComp` read the free camera (it clamped at 2.0 instead of 1.67). Two discarded runs. Pinning the camera at Camera+1 fixed it. In real play the camera is final before +2, so this is not a game bug.
+- **Live sizes (all spikes accepted; reconcile 0.000 studs; server speeds 119.0 / 69–73):**
+
+  | run | server charge | ImpactBurst | ShockRing | FloorRing (no comp) | = layer × comp × chargeScale |
+  |---|---|---|---|---|---|
+  | side 20, full | 1.00 | 15.145 | 14.954 | 8.970 | 7.9 × 1.667 × **1.15** |
+  | side 20, low | 0.33 | 12.109 | 11.955 | 7.132 | 7.9 × 1.67 × **0.914** |
+  | gameplay, full | 1.00 | 9.275 | 9.157 | 8.970 | 7.9 × 1.02 × 1.15 |
+  | gameplay, low | 0.33 | 7.463 | 7.368 | 7.128 | 7.9 × 1.03 × 0.914 |
+  | Stillpoint release (side 20) | pick, speed 119 | 7.902 | 7.802 | — (not in releasePlan) | 7.9 × 1.667 × **0.6** |
+
+  - `contactCharge` (read back from the launch speed) matches the server's charge: FloorRing 7.132 / 7.8 = 0.9144 → charge 0.327 (server 0.33, speed 73.2); 7.128 → 0.325 (server 0.33, speed 73.1); 8.970 → 1.00 (server 1.00, speed 119.0).
+- **Strips** (`coord/coder/captures/`; frames −0.2 / 0 / +0.05 / +0.12 / +0.22 / +0.35 s, real offsets printed on each tile):
+  - `t196-side20-c10-vs-c03.jpg` (top charge 1.00, bottom 0.33): at +0.12 the shock ring and the shards are visibly wider at 1.00 (about 25 %, the 1.15 / 0.914 ratio). The core and burst read the same way.
+  - `t196-game-c10-vs-c03.jpg`: the same pair from the gameplay camera. The low-charge contact is earlier and higher, so the following camera puts it near the top of the frame (framing, not VFX).
+  - `t196-stillpoint-release-side20.jpg`: −0.2 is the grey frozen hold; at +0 the white burst at the ball; at +0.066 the pink burst with the ball already clear and the colour coming back; the outward Stillpoint ring; gone by +0.36.
+  - `t196-c10-ball-clear-dense.jpg`: every frame from +0.03 to +0.2 at charge 1.00 (×1.15), side and gameplay.
+- **Check: the ball is never covered by an effect after +0.05 at 1.15×: PASS.**
+  - Side 20: the ball is outside the burst on every frame from +0.066.
+  - Gameplay camera: a live per-frame raycast from the camera to the drawn ball (character parts only) hit the **hitter's own body** from +0.000 to +0.098 (Handle, HumanoidRootPart, RightUpperLeg, RightFoot), then was **clear on every frame** from +0.117 to +0.237. The ball shows below the body through the translucent ring from +0.136. This is the same body occlusion T-194 measured (a downward spike seen from behind), not an effect.
+- **Stillpoint release:** Technique1 at +0.985 → `Stillpoint freeze … accepted`. The map was 2638 cells in 17.8 ms. Pick (24.5, 0) by `StillpointDebugPick` → `unfreeze (pick) after 0.401 s`, `ball blends 3.76 studs back to its path`, lands IN.
+  - The release burst played **once** (one size write on the leave frame, ×0.6).
+  - **No spike impact played at the freeze press** (no `NetSpikeFx` size write there). As built in T-196, the release burst is the pick's only impact effect.
+- **Console:** no game-code errors in the second Play. The one script error was the stale-FxMath call in the first Play (above). My harness's `tostring()` of a no-return Invoke threw once (mine).
+- **Still owed for T-196:** nothing in Play Solo. The 2-client remote-viewer look (same ×chargeScale for every viewer) goes with T-194's 2-client session.
+- **Scope / hash:** no code change, so the default hash 1b08f2db is untouched.
+- **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (71 s; step 4 local; cache + affected 6 of 286 specs)`. WARN: the default hash is unmeasured since 905c0a7c (Config / TuneList, from earlier client-only commits; nothing here touches src).
+- **Next (A):** T-198 receive kick (+ T-185's receive keys), then T-181 part 4 + A-186's refit (A-189).
