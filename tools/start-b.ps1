@@ -60,5 +60,8 @@ if ($SetupOnly) { Write-Host "Setup done ($CloneDir)."; exit 0 }
 Add-Type -Namespace Win32 -Name Power -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint esFlags);'
 [void][Win32.Power]::SetThreadExecutionState([uint32]"0x80000001")  # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
 
+# T-190: the coder watchdog (one per computer, detached; restarts a dead / stuck loop of any lane started here).
+& (Join-Path $PSScriptRoot "coder-watchdog.ps1") -Detach
+
 # The loop from the lane's own clone: its own lock (coord\coder\loop-<lane>.lock), log (loop-<lane>.log) and window title.
 & (Join-Path $CloneDir "tools\coder-loop.ps1") -Lane $Lane

@@ -24,15 +24,30 @@ if [ -f "$LOCK" ]; then
   fi
 fi
 echo $$ > "$LOCK"
-trap 'rm -f "$LOCK"' EXIT
+
+# T-190: heartbeat for tools/coder-watchdog.sh (format in tests/Watchdog.luau): beat <state> [key=value ...]
+BEAT=.cache/heartbeat-$LANE
+fail_sig=""; fail_run=0
+beat() {
+  local state=$1; shift
+  mkdir -p .cache 2>/dev/null
+  { echo "lane=$LANE"; echo "pid=$$"; echo "dir=$(pwd)"; echo "time=$(date +%s)"; echo "state=$state"
+    for kv in "$@"; do echo "$kv"; done
+    if [ -n "$fail_sig" ]; then echo "failSig=$fail_sig"; echo "failRun=$fail_run"; fi
+  } > "$BEAT" 2>/dev/null
+}
+trap 'beat exit; rm -f "$LOCK"' EXIT
+beat start
 
 log() { echo "$1" | tee -a "$LOG"; }
 architect_time() { git fetch -q origin 2>/dev/null; git log -1 --format=%ct --grep='^architect' origin/main 2>/dev/null || echo 0; }
 # wait_loop <why> <seconds> [since]: sleeps; returns early on coord/STOP or (with since) a newer Architect commit.
 wait_loop() {
   log "-> wait $2 s ($1)"
-  local end=$((SECONDS + $2)) next=$((SECONDS + POLL_EVERY))
+  local end=$((SECONDS + $2)) next=$((SECONDS + POLL_EVERY)) wake=$(($(date +%s) + $2)) tick=0
+  beat sleep "until=$wake"
   while [ "$SECONDS" -lt "$end" ]; do
+    tick=$((tick + 1)); [ $((tick % 30)) -eq 0 ] && beat sleep "until=$wake"
     [ -f coord/STOP ] && return
     if [ -n "${3:-}" ] && [ "$SECONDS" -ge "$next" ]; then
       next=$((SECONDS + POLL_EVERY))
@@ -49,7 +64,16 @@ for ((i = 1; i <= MAX_ITER; i++)); do
   iter_start=$(date +%s)
 
   head_before=$(git rev-parse --short HEAD 2>/dev/null)
-  raw=$(claude -p "$(cat tools/coder-prompt.md)" --permission-mode auto --max-turns 250 --output-format json 2>&1)
+  # T-190: claude in the background so the heartbeat keeps ticking (the watchdog kills a call stuck over 60 min)
+  raw_file=$(mktemp)
+  claude -p "$(cat tools/coder-prompt.md)" --permission-mode auto --max-turns 250 --output-format json > "$raw_file" 2>&1 &
+  cpid=$!; claude_start=$(date +%s); n=0
+  beat run "claudeStart=$claude_start" "jobPid=$cpid"
+  while kill -0 "$cpid" 2>/dev/null; do
+    sleep 5; n=$((n + 1)); [ $((n % 6)) -eq 0 ] && beat run "claudeStart=$claude_start" "jobPid=$cpid"
+  done
+  wait "$cpid" 2>/dev/null
+  raw=$(cat "$raw_file"); rm -f "$raw_file"
   # T-125: one line of logs/iterations-$LANE.jsonl; scan claude's .result (raw output if the tool fails).
   tmp=$(mktemp); printf '%s' "$raw" > "$tmp"
   out=$(lune run tools/iter_log record "$LANE" "$tmp" "$iter_start" "$(date +%s)" "$head_before"     "$(git rev-parse --short HEAD 2>/dev/null)" 2>/dev/null)
@@ -59,13 +83,17 @@ for ((i = 1; i <= MAX_ITER; i++)); do
   echo "-> ${result:-no LOOP_RESULT (error or usage limit?)}"
 
   if [ -z "$result" ] && printf '%s' "$out" | grep -qiE "max[ _]turns"; then
-    echo "-> hit the turn limit; continuing the same task next iteration"; error_streak=0; wait_loop "turn limit" "$WORK_SLEEP"; continue
+    echo "-> hit the turn limit; continuing the same task next iteration"; error_streak=0; fail_sig=""; fail_run=0; wait_loop "turn limit" "$WORK_SLEEP"; continue
   fi
   case "$result" in
     *STOP*)   exit 0 ;;
-    *WORKED*) error_streak=0; wait_loop worked "$WORK_SLEEP" ;;
-    *IDLE*)   error_streak=0; wait_loop idle "$IDLE_SLEEP" "$iter_start" ;;
+    *WORKED*) error_streak=0; fail_sig=""; fail_run=0; wait_loop worked "$WORK_SLEEP" ;;
+    *IDLE*)   error_streak=0; fail_sig=""; fail_run=0; wait_loop idle "$IDLE_SLEEP" "$iter_start" ;;
     *)        tail -5 "$LOG"
+              tmp=$(mktemp); printf '%s' "$out" > "$tmp"
+              sig=$(lune run tools/coder_watchdog sig "$tmp" 2>/dev/null | tr -d '\r\n=' ); rm -f "$tmp"
+              [ -n "$sig" ] || sig="unknown (signature tool failed)"
+              if [ "$sig" = "$fail_sig" ]; then fail_run=$((fail_run + 1)); else fail_sig=$sig; fail_run=1; fi
               w=$((ERROR_MIN << (error_streak < 3 ? error_streak : 3))); [ "$w" -gt "$ERROR_MAX" ] && w=$ERROR_MAX
               error_streak=$((error_streak + 1)); wait_loop "error #$error_streak, backoff" "$w" ;;
   esac

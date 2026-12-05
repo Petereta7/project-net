@@ -89,6 +89,8 @@
   box touches ~22 % of spikes (was ~13 %) and the kill rate drops 55 → 47 %. After you pull and Rojo syncs: Play Solo → check the box in
   the Hitbox Editor → publish.
 
+- [ ] (T-190 / Coder C, Dec 4 11:55 PM) **Restart the three launchers once** (close each Coder window, then double-click `Start ProjectNET.bat`, `... B.bat`, `... C.bat`). The loops then write a heartbeat, and the launchers start a small minimized window, "Project NET - coder watchdog (leave open)". Every 2 min it restarts a closed or hung Coder window (at most 3 times an hour), kills a claude call stuck over 60 min, and if a lane fails the same way 5 times (e.g. the login expired) it adds a line here and shows a pop-up instead of retrying. Log: `logs\coder-watchdog.log` in the A folder. To stop a lane on purpose, use Ctrl+C in its window or `coord/STOP` (closing the window counts as a crash and it comes back).
+
 ## Feel-test notes (human → Architect)
 <!-- After playing SPIKED and our build side by side, write things like:
      "Spike feels too slow — SPIKED spikes cross the court in about 0.4s"

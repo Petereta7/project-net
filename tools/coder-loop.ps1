@@ -9,6 +9,10 @@
 # T-121: every 60 s (and at each iteration start) the loop reads origin/main:coord/hosts/<lane>. If it names another
 # computer, it stops claude, pushes its WIP to wip/<lane>-<this computer>, releases the claim and exits
 # (tools\lane-host.ps1). -NoHostWatch turns that off.
+# T-190: the loop keeps a heartbeat file (.cache\heartbeat-<lane>, see tests\Watchdog.luau) for tools\coder-watchdog.ps1,
+# which restarts a dead / stale loop and kills a stuck claude call. Dry runs write it only with -Beat <path>;
+# -FakeClaude <s> (dry runs) stands in for claude with a job that sleeps that long, e.g. the stuck-call dry run:
+#   powershell -File tools\coder-loop.ps1 -Lane C -DryRun -FakeClaude 600 -MaxIter 1 -Beat .cache\heartbeat-C
 param(
     [ValidateSet("A", "B", "C")][string]$Lane = "A",
     [string]$PromptFile = "tools\coder-prompt.md",
@@ -16,7 +20,9 @@ param(
     [string]$Log = "",                # default: coord\coder\loop.log (A) / loop-b.log (B) / loop-c.log (C)
     [double]$WaitScale = 1,   # multiplies every wait (dry runs only)
     [switch]$DryRun,          # no claude call, no lock: a missing prompt -> error, otherwise IDLE
-    [switch]$NoHostWatch      # T-121: don't watch coord/hosts/<lane> (dry runs never watch)
+    [switch]$NoHostWatch,     # T-121: don't watch coord/hosts/<lane> (dry runs never watch)
+    [string]$Beat = "",       # T-190: heartbeat file (default .cache\heartbeat-<lane>; dry runs: none unless given)
+    [int]$FakeClaude = 0      # T-190: dry runs only: a fake claude call that sleeps this many seconds
 )
 Set-Location (Join-Path $PSScriptRoot "..")
 . (Join-Path $PSScriptRoot "lane-host.ps1")
@@ -54,6 +60,48 @@ if ($Lane -eq "B" -or $Lane -eq "C") {
 
 function Write-Log([string]$line) { Write-Host $line; Add-Content $Log $line }
 
+# T-190: heartbeat for the watchdog (format in tests\Watchdog.luau). $state "" = touch only (keeps the last state and
+# its fields); unforced writes are throttled to one per 30 s.
+if (-not $Beat -and -not $DryRun) { $Beat = ".cache\heartbeat-$Lane" }
+if (-not $DryRun) { $FakeClaude = 0 }
+$script:BeatFields = [ordered]@{ state = "start" }
+$script:NextBeat = [datetime]::MinValue
+$script:FailSig = ""
+$script:FailRun = 0
+function Get-Unix { return [DateTimeOffset]::Now.ToUnixTimeSeconds() }
+function Write-Beat([string]$state, [hashtable]$fields = @{}, [bool]$force = $true) {
+    if (-not $Beat) { return }
+    if (-not $force -and (Get-Date) -lt $script:NextBeat) { return }
+    $script:NextBeat = (Get-Date).AddSeconds(30)
+    if ($state) {
+        $script:BeatFields = [ordered]@{ state = $state }
+        foreach ($k in $fields.Keys) { $script:BeatFields[$k] = $fields[$k] }
+    }
+    $lines = @("lane=$Lane", "pid=$PID", "dir=$((Get-Location).Path)", "time=$(Get-Unix)")
+    foreach ($k in $script:BeatFields.Keys) { $lines += "$k=$($script:BeatFields[$k])" }
+    if ($script:FailSig) { $lines += "failSig=$($script:FailSig)"; $lines += "failRun=$($script:FailRun)" }
+    try {
+        $dir = Split-Path $Beat -Parent
+        if ($dir -and -not (Test-Path $dir)) { New-Item -ItemType Directory -Force $dir | Out-Null }
+        Set-Content -Path $Beat -Value ($lines -join "`n") -Encoding ASCII
+    } catch { }
+}
+
+# T-190: the same failure signature in a row (tools\coder_watchdog sig); reset by any iteration that ends normally.
+function Update-Failure([string]$out) {
+    $tmp = Join-Path $env:TEMP "project-net-fail-$Lane-$PID.txt"
+    $sig = ""
+    try {
+        [IO.File]::WriteAllText($tmp, $out)   # UTF-8 without a BOM
+        $sig = (& lune run tools/coder_watchdog sig $tmp 2>$null | Out-String).Trim()
+    } catch { }
+    Remove-Item $tmp -ErrorAction SilentlyContinue
+    if (-not $sig) { $sig = "unknown (signature tool failed)" }
+    $sig = ($sig -replace "[`r`n=]", " ")
+    if ($sig -eq $script:FailSig) { $script:FailRun++ } else { $script:FailSig = $sig; $script:FailRun = 1 }
+}
+function Reset-Failure { $script:FailSig = ""; $script:FailRun = 0 }
+
 # T-121: true when origin/main's coord/hosts/<lane> names another computer (sets $script:MovedTo). Checks at most
 # every $HostEvery s unless $force.
 function Test-HostMove([bool]$force) {
@@ -79,12 +127,22 @@ function Invoke-Claude([string]$prompt) {
     $pidFile = Join-Path $env:TEMP "project-net-claude-$Lane-$PID.pid"
     Remove-Item $pidFile -ErrorAction SilentlyContinue
     $job = Start-Job -ScriptBlock {
-        param($dir, $p, $pf)
+        param($dir, $p, $pf, $fake)
         Set-Location $dir
         Set-Content $pf $PID
+        if ($fake -gt 0) { Start-Sleep -Seconds $fake; "fake claude call ($fake s)`nLOOP_RESULT: IDLE"; return }   # T-190 dry runs
         & claude -p $p --permission-mode auto --max-turns 250 --output-format json 2>&1 | Out-String   # T-125: JSON (metrics)
-    } -ArgumentList (Get-Location).Path, $prompt, $pidFile
+    } -ArgumentList (Get-Location).Path, $prompt, $pidFile, $FakeClaude
+    $claudeStart = Get-Unix
+    $jobPid = 0
+    Write-Beat "run" @{ claudeStart = $claudeStart }
     while ($job.State -eq "Running" -or $job.State -eq "NotStarted") {
+        if ($jobPid -eq 0 -and (Test-Path $pidFile)) {
+            [void][int]::TryParse((Get-Content $pidFile -Raw -ErrorAction SilentlyContinue).Trim(), [ref]$jobPid)
+            if ($jobPid -gt 0) { Write-Beat "run" @{ claudeStart = $claudeStart; jobPid = $jobPid } }
+        } else {
+            Write-Beat "" @{} $false
+        }
         if (Test-Path "coord\STOP") { break }
         if (Test-HostMove $false) {
             $jobPid = 0
@@ -131,6 +189,7 @@ function Wait-Loop([string]$why, [double]$seconds, [bool]$wakeOnArchitect, [long
     $total = [math]::Max(0, $seconds * $WaitScale)
     Write-Log "-> wait $([math]::Round($seconds)) s ($why)$(if ($WaitScale -ne 1) { " x$WaitScale" })"
     $deadline = (Get-Date).AddSeconds($total)
+    Write-Beat "sleep" @{ until = (Get-Unix) + [long][math]::Ceiling($total) }
     $nextPoll = (Get-Date).AddSeconds($PollEvery * $WaitScale)
     while ((Get-Date) -lt $deadline) {
         if (Test-Path "coord\STOP") { return }
@@ -139,6 +198,7 @@ function Wait-Loop([string]$why, [double]$seconds, [bool]$wakeOnArchitect, [long
             $nextPoll = (Get-Date).AddSeconds($PollEvery * $WaitScale)
             if ((Get-ArchitectTime) -gt $since) { Write-Log "-> new Architect commit - skipping the rest of the wait"; return }
         }
+        Write-Beat "" @{} $false
         Start-Sleep -Milliseconds ([math]::Min(1000, [math]::Max(10, ($deadline - (Get-Date)).TotalMilliseconds)))
     }
 }
@@ -156,6 +216,7 @@ if (-not $DryRun) {
     }
     Set-Content $Lock $PID
 }
+Write-Beat "start"
 
 $errorStreak = 0
 try {
@@ -166,8 +227,13 @@ for ($i = 1; $i -le $MaxIter; $i++) {
     Write-Log "=== iteration $i  (lane $Lane)  $(Get-Date) ==="
     $iterStart = [DateTimeOffset]::Now.ToUnixTimeSeconds()
 
+    Write-Beat "start"
     if (-not (Test-Path $PromptFile)) {
         $out = "prompt file not found: $PromptFile"
+    } elseif ($DryRun -and $FakeClaude -gt 0) {
+        $raw = Invoke-Claude "fake"
+        if ($null -eq $raw) { Exit-Moved }
+        $out = $raw
     } elseif ($DryRun) {
         $out = "dry run (lane $Lane)`n$LaneHeader`nLOOP_RESULT: IDLE"
     } else {
@@ -185,19 +251,23 @@ for ($i = 1; $i -le $MaxIter; $i++) {
     if (-not $result -and $out -match "max[ _]turns") {
         Write-Host "-> hit the turn limit; continuing the same task next iteration"
         $errorStreak = 0
+        Reset-Failure
         Wait-Loop "turn limit" $WorkSleep $false 0
         continue
     }
     if     ($result -like "*STOP*")   { exit 0 }
-    elseif ($result -like "*WORKED*") { $errorStreak = 0; Wait-Loop "worked" $WorkSleep $false 0 }
-    elseif ($result -like "*IDLE*")   { $errorStreak = 0; Wait-Loop "idle" $IdleSleep $true $iterStart }
+    elseif ($result -like "*WORKED*") { $errorStreak = 0; Reset-Failure; Wait-Loop "worked" $WorkSleep $false 0 }
+    elseif ($result -like "*IDLE*")   { $errorStreak = 0; Reset-Failure; Wait-Loop "idle" $IdleSleep $true $iterStart }
     else {
         Get-Content $Log -Tail 5
+        Update-Failure $out
+        if ($script:FailRun -gt 1) { Write-Host "-> same failure $($script:FailRun) times in a row: $($script:FailSig)" }
         $wait = [math]::Min($ErrorSleepMax, $ErrorSleepMin * [math]::Pow(2, $errorStreak))
         $errorStreak++
         Wait-Loop "error #$errorStreak, backoff" $wait $false 0
     }
 }
 } finally {
+    Write-Beat "exit"
     if (-not $DryRun) { Remove-Item $Lock -ErrorAction SilentlyContinue }
 }

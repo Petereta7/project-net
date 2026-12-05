@@ -652,3 +652,50 @@
 - **Checks:** on origin/main 7882aa68 (B's rest re-face landed during my run; rebased, re-checked): `[check_all] PASS: all 6 checks (187 s; step 4 local; cache + affected 22 of 271 specs); fingerprint d206051bc7e1`;
   test_all 210 passed + 2585 cached = 2795; default hash 177f502c -> 177f502c. CI: `gh` not installed here. Studio: none needed.
 - **Next (C):** STANDBY (lane C queue empty).
+
+### T-190 — DONE: coder-loop watchdog (Coder C)
+- **Baseline:** origin/main 15e935bb (my claim f193e4c6); default hash 177f502c; predicted: tools + tests only, no hash change.
+- **Built:**
+  - `tests/Watchdog.luau` (pure, injected clock): heartbeat parse, failure signature (error / login line, digits -> `#`, BOM
+    stripped), `alertable` (usage / rate limits, overloaded and max-turns never alert: the loop's backoff handles them), `decide`
+    per lane per tick, `remember` (restart times pruned to the hour, alert times, the killed call), the HUMAN.md line + insert.
+    Rules: no heartbeat / `coord/STOP` / lane moved (`coord/hosts`, via `LaneHost.decide`) / clean exit -> nothing; alive + fresh
+    -> nothing; one claude call over 60 min -> kill its job tree once; process gone or heartbeat > 20 min old outside a declared
+    wait -> restart (a hung-but-alive loop is killed first, a leftover claude job too); 3 restarts in the hour -> one `cap` alert,
+    no restart; the same alertable failure 5 in a row -> one alert per cause per 6 h and no restart while it holds.
+  - `tools/coder_watchdog.luau` (`run` / `once [--dry]` / `sig <file>`): the IO side. Watches this clone and its siblings
+    (`project-net`, `-b`, `-c`), only lanes with a heartbeat there; `tasklist` / `taskkill /T` (or `kill`), restart = a new window
+    running `<clone>\tools\coder-loop.ps1 -Lane X` (`nohup coder-loop.sh` elsewhere); alert = log + toast (BurntToast, else
+    `msg.exe`, else a MessageBox; `NET_WATCHDOG_NO_TOAST=1` logs instead) + the HUMAN.md line, committed and pushed **only** from a
+    clean clone on main with nothing unpushed and no live claude in it (3 tries; a failed push undoes only its own commit with
+    `reset --keep`). Memory survives a watchdog restart (`.cache/coder-watchdog.json`); one per clone (`.cache/coder-watchdog.lock`
+    = last tick time). Log `logs/coder-watchdog.log`. Dry-run knobs: `--tick`, `--stale`, `--stuck`, `--loop-args`.
+  - `tools/coder-watchdog.ps1` (`-Detach` = WMI `Win32_Process.Create`, minimized, outside the caller's job object like
+    rojo-ensure; also keeps the PC awake for loops it restarts) and `tools/coder-watchdog.sh` (`--detach` = nohup).
+  - `tools/coder-loop.ps1` / `.sh`: heartbeat `.cache/heartbeat-<lane>` (start / run with `claudeStart` + `jobPid` / sleep with
+    `until` / exit in `finally` or the EXIT trap), touched every 30 s while claude runs or the loop waits; failure signature + run
+    count on error iterations, reset by WORKED / IDLE / turn limit. The `.sh` loop now runs claude in the background so it can
+    beat. `-Beat` / `-FakeClaude <s>` for dry runs. `tools/start.ps1` + `start-b.ps1` start the watchdog (`-Detach`) before the loop.
+- **Rows:** `tests/Watchdog.spec.luau`, 14 tests: parse edges, signature (same cause = same sig, BOM, cap), alertable, the decision
+  table (no beat / STOP / moved / clean exit / exit-but-alive / gone / stale edge at exactly 20 min / declared sleep / stuck at
+  exactly 60 min, killed once, next call killable / rate cap 3 then alert, frees at exactly the hour / 5 same failures alert,
+  dedupe, hold, repeat after 6 h, another cause / usage limits never alert), memory, the HUMAN.md insert, source rows (loops beat,
+  launchers start it detached). Mutation: 11 hand mutants (listed in the spec header), **all 11 killed**.
+- **Dry run on this PC** (an isolated copy under the git-ignored `tmp/`, so no real lane was touched; toasts suppressed):
+  1. *Hung call:* fake loop (`-DryRun -FakeClaude 600`), watchdog `--tick 10 --stuck 30`: killed at the first tick past 30 s
+     (`killing the stuck claude call (job PID 15560)`), the loop logged `error #1, backoff`, then ended by MaxIter -> `exit` beat ->
+     `loop exited by itself`, no restart.
+  2. *Closed window + cap:* a script closed every new loop window (`taskkill /T`) ~3 s after it started; the watchdog restarted it
+     within one tick each time (`restart 1 / 2 / 3 this hour`), and the 4th death gave `held: restart cap` + one ALERT, no restart.
+  3. *Same failure x5:* a nested throwaway git repo with a local bare origin, dead lane B beat with `failRun=5` login failure:
+     ALERT, the line landed under "## Needs human action", committed and pushed to that origin.
+  Found and fixed during the dry run: PS 5.1 `-Encoding UTF8` writes a BOM, which became the "signature" (now stripped + written
+  without BOM; row added); the toast's `}}` (Luau has no brace escape that way) and double quotes in the nested `-Command`
+  (both command strings now parse with 0 errors in the PowerShell parser).
+- **Owed (the human, once):** restart the three launchers to pick it up (HUMAN.md line added). The real-window version of the dry
+  run (close a lane window -> back within 2 min) happens on the first close after that; the restart path itself ran here
+  through the same `Start-Process` call.
+- **Hash:** tools + tests + coord only; 177f502c.
+- **Checks:** `[check_all] PASS: all 6 checks (124 s; step 4 local; cache + affected 23 of 272 specs); fingerprint 91c5d38ddff9`;
+  test_all 257 passed + 2559 cached = 2816 (first run). CI: `gh` not installed here. Studio: none needed.
+- **Next (C):** T-179 (press window 0.5 s), then T-174 part 1.
