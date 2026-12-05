@@ -1166,3 +1166,22 @@
   row and added a 30 s per-run timeout to the sweep. An orphaned `lune run tests/run Signal` from that stopped run may have outlived
   it; I could not list processes to confirm. check_all PASS (7 checks, 208 s, affected 21 of 286 specs; 243 passed + 2818 cached). The default-hash WARN (Config, other lanes) is not from this change. Studio: none needed.
 - **Next (C):** T-177 (after the human's key) -> STANDBY.
+
+### STANDBY: ControlsPath mutation rows — DONE (Coder C)
+- **Baseline:** origin/main 34c5d306 (claim d3d4b6d8); default hash a9923504; predicted: tests only, no hash change. Lane C's queue is
+  still empty: T-177 waits on the human's read-only key (the HUMAN.md line is still open), and B's next items are in the bot files. So
+  this is a handbook 04 standby item. `tests/ControlsPath.spec` had no mutation notes. ControlsPath is the R-167 rule that turns the
+  character's controls off under `InputController:BlockControls` (the T-107 test input lock, menus, Owner windows, spectate, replay).
+- **Sweep:** 25 hand-written mutants of `src/shared/ControlsPath.luau`, run against the only spec that requires it (ControlsPath):
+  pick's gates, order, warn flags, dropped branches, the WARNING text, and contextEnabled's blocked / current / ownedOff branches and
+  each of their returns. **20 killed before.**
+- **Changed (tests only):** `tests/ControlsPath.spec.luau` gains the eighth contextEnabled truth-table case (release while ours but
+  the context is already back on (respawn) -> on, ownership cleared) and 2 `mutation:` rows: the WARNING text is pinned (it names the
+  input sink and R-167; an empty string survived); and a release clears ownership even when the context is already on (kills
+  `return true, current` in the owned release branch, which would leave a stale ownership that turns another script's "off" back on).
+- **Result:** **22 of 25 killed, 3 equivalent**, listed in the spec header. In each one the swapped value equals the value already
+  returned in that branch: `return current, ownedOff` with current false; `return current, ownedOff` with ownedOff false;
+  `if ownedOff and not current` (an on context falls through to the same (true, false)).
+- **Hash:** tests only; a9923504 unchanged. src/shared/ControlsPath.luau was restored after the sweep (no src diff).
+- **Checks:** check_all PASS (7 checks, 202 s, affected 22 of 286 specs; 277 passed + 2787 cached). The default-hash WARN (Config / TuneList, other lanes) is not from this change. Studio: none needed.
+- **Next (C):** T-177 (after the human's key) -> STANDBY.

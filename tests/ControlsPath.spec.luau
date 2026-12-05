@@ -1,5 +1,12 @@
 --!strict
 -- R-167: ControlsPath (which call turns the character's controls off under InputController:BlockControls).
+-- Mutation sweep (STANDBY, Coder C, Dec 5): 25 hand-written mutants of src/shared/ControlsPath.luau (pick's gates / order /
+-- warn flags / dropped branches, the WARNING text, contextEnabled's blocked / current / ownedOff branches and each return)
+-- vs this spec (the only one that requires it): 20 killed before; the two `mutation:` rows below kill the other real ones.
+-- Equivalent (3), all in branches where the swapped value is already the returned one: `return false, ownedOff` ->
+-- `return current, ownedOff` (current is false there); `return current, false` -> `return current, ownedOff` (ownedOff is
+-- false there); `if ownedOff` -> `if ownedOff and not current` (an on context falls through to `return current, false`,
+-- which is the same (true, false)).
 local fs = require("@lune/fs")
 
 local ControlsPath = require("../src/shared/ControlsPath")
@@ -54,6 +61,14 @@ return function(test)
 			{ false, false, true, true, false, "release: ours -> back on" },
 			{ false, false, false, false, false, "release: not ours -> stays off" },
 			{ false, true, false, true, false, "release: already on -> on" },
+			{
+				false,
+				true,
+				true,
+				true,
+				false,
+				"release: ours but already back on (respawn) -> on, ownership cleared",
+			},
 		}
 		for _, r in rows do
 			local value, owned = ControlsPath.contextEnabled(r[1], r[2], r[3])
@@ -65,6 +80,20 @@ return function(test)
 		v, o = ControlsPath.contextEnabled(false, v, o)
 		expect.equal(v, true)
 		expect.equal(o, false)
+	end)
+
+	test("mutation: the warning is the one InputController prints once, naming the sink and R-167", function()
+		expect.equal(
+			ControlsPath.WARNING,
+			"[NET] controls: no disable path; relying on the input sink (R-167)"
+		)
+	end)
+
+	test("mutation: a release clears ownership even when the context is already back on", function()
+		-- kills `return true, current` in the owned release branch (the 8th truth-table row above, alone)
+		local value, owned = ControlsPath.contextEnabled(false, true, true)
+		expect.equal(value, true)
+		expect.equal(owned, false, "a stale ownership would turn it back on after another script's off")
 	end)
 
 	test("R-167 InputController routes through ControlsPath and keeps the sink layer", function()
