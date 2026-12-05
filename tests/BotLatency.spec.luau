@@ -424,4 +424,73 @@ return function(test)
 			expect.truthy(one:find('return result == "accepted"', 1, true), "an accepted Stillpoint too")
 		end
 	)
+
+	-- STANDBY mutation rows (Coder B, Dec 4): a 63-mutant sweep over src/shared/BotLatency.luau vs every spec that
+	-- requires it (this one, BotLimits, BotStillpoint, ServerChurn) left 9 survivors; the rows below kill 4.
+	-- Equivalent (noted, no row): deliverPass's `if not anyMsg` early return (perf only: an empty pass judges and
+	-- drops nothing either way); `k = #msgs + 1` -> `#msgs` (any k >= #msgs leaves no tail); newActionKey's
+	-- `bin = 0` -> `-1` (`set = false` forces the first change anyway); sameBin without `a ~= 0 or` (1 / a == 1 / b
+	-- for any equal non-zero a, b); drain's `break` -> `continue` (due times only rise along the queue: queue raises
+	-- each to lastDue and dropWhere keeps the order, so nothing after the first not-due item is due).
+	local function recorder(log: { string }, accept: { [string]: boolean }?)
+		return function(_: number, m: M): boolean
+			table.insert(log, m.who .. ":" .. m.kind)
+			return accept ~= nil and accept[m.kind] == true
+		end
+	end
+
+	test("mutation: a new or cleared queue has no order floor (a due time below 0 stays)", function()
+		local q = BotLatency.new()
+		expect.near(BotLatency.queue(q, -1, 0.5, 1), -0.5, 1e-12, "new: due = decidedAt + latency")
+		expect.equal(BotLatency.drain(q, -0.5)[1], 1)
+		BotLatency.queue(q, 3, 0, 2)
+		BotLatency.clear(q)
+		expect.near(BotLatency.queue(q, -2, 0.1, 3), -1.9, 1e-12, "cleared: the old due time 3 is no floor")
+	end)
+
+	test(
+		"mutation: a touch aimed at a dead ball is judged, not dropped, until a touch in the pass replaces it",
+		function()
+			local log = {}
+			local dropped = BotLatency.deliverPass(
+				{
+					{ { who = "a", kind = "Receive", t = 1.1, ball = 1 } },
+					{ { who = "b", kind = "Set", t = 1.2, ball = 1 } },
+					{ { who = "c", kind = "Spike", t = 1.3, ball = 1 } },
+				},
+				touchAt,
+				recorder(log, { Set = true }),
+				function()
+					return true -- every touch here is aimed at a ball that is no longer live
+				end
+			)
+			expect.equal(
+				table.concat(log, " "),
+				"a:Receive b:Set",
+				"a judged (nothing replaced yet), b replaces, c dropped"
+			)
+			expect.equal(#dropped, 1)
+			expect.equal(dropped[1].body, 3)
+		end
+	)
+
+	test("mutation: every message after a bot's touch is delivered once, in its own order", function()
+		local log = {}
+		BotLatency.deliverPass(
+			{
+				{
+					{ who = "a", kind = "stance", t = nil, ball = 1 },
+					{ who = "a", kind = "Receive", t = 1.0, ball = 1 },
+					{ who = "a", kind = "air", t = nil, ball = 1 },
+					{ who = "a", kind = "land", t = nil, ball = 1 },
+				},
+			},
+			touchAt,
+			recorder(log),
+			function()
+				return false
+			end
+		)
+		expect.equal(table.concat(log, " "), "a:stance a:Receive a:air a:land")
+	end)
 end

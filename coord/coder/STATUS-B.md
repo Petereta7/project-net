@@ -1603,3 +1603,20 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (188 s; affected 21 of 271 specs; 229 passed + 2557 cached = 2786);
   CI runs the full suite. No Studio.
 - **Next (B):** the `Bot.AimTurn` flip once A's Studio rows pass; otherwise STANDBY.
+
+### STANDBY BotLatency mutation rows — DONE: 63-mutant sweep, 3 new rows kill 4 survivors, 5 equivalent (Coder B)
+- **Pick:** lane B still has nothing claimable (the `Bot.AimTurn` flip waits for lane A's T-173 Studio rows). Handbook 04 standby
+  "add a missing mutation row": `tests/BotLatency.spec` had no mutation notes. Re-claim of the lapsed 05:44 claim (no WIP was left).
+- **Sweep:** 63 line-targeted mutants over `src/shared/BotLatency.luau` (queue floor / clamp / lastDue, `due`, drain stop + compaction,
+  pending, dropWhere, deliverPass empty exit / replaced gate / first-touch sort / tail, NONE freeze, newActionKey, sameBin, actionChanged
+  compares + records, clear) vs every spec that requires it (BotLatency, BotLimits, BotStillpoint, ServerChurn): 54 killed, **9 survived**.
+- **Rows (`tests/BotLatency.spec.luau`, 3 `mutation:` rows):** a new or cleared queue has no order floor (due −0.5 / −1.9 stay; kills
+  `lastDue = 0` in `new` and in `clear`); a touch aimed at a dead ball is judged until a touch in the pass replaces the ball, then the
+  next is dropped (kills dropping `replaced and`); every message after a bot's touch is delivered once in its own order (kills
+  `msgs[j]` -> `msgs[#msgs]`). After: **58 killed, 5 survived**, all equivalent and noted in the spec (the empty-pass early return is
+  perf only; `k = #msgs + 1` -> `#msgs` leaves no tail either way; newActionKey `bin` is never compared while `set` is false; sameBin's
+  `a ~= 0 or` is redundant for equal non-zero values; drain `break` -> `continue` can't differ because due times only rise along the queue).
+- **Hash:** 177f502c unchanged (tests only, no src change).
+- **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (261 s; affected 22 of 271 specs; 225 passed + 2580 cached = 2805);
+  CI runs the full suite. No Studio.
+- **Next (B):** the `Bot.AimTurn` flip once A's Studio rows pass; otherwise STANDBY.
