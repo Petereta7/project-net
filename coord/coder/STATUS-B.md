@@ -1804,3 +1804,36 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   change. The first run, before pulling 774d2e4, failed only at CoordFiles on STATUS-C's T-174 heading (C fixed it in 774d2e4). No
   Studio.
 - **Next (B):** STANDBY (lane B empty).
+
+### STANDBY AttackProbe mutation rows — DONE: 86-mutant sweep, 4 new rows; 81 killed, 5 equivalent (Coder B)
+- **Pick:** CURRENT ORDER (2:15 AM Dec 5) B line: STANDBY mutation rows (MissTracker done in 19045f7). Handbook 04's standby
+  "add a missing mutation row": `tests/AttackProbe.spec` had no mutation notes, and AttackProbe is the R-055 per-attack block
+  diagnostic MatchSim and BotService share (bot lane). Claim 41f00b9. No pending X-###.
+- **Sweep:** 86 line-targeted mutants over `src/shared/AttackProbe.luau` (bodyAt's carry / rise / vy / airborne edges / landing
+  spot; defenders' pos / order; boxDistance's sphere and box metric; rootOf's facing; shapeHalfZ's three terms; wall's filter /
+  active test / mult / fold of n, zmin, zmax, top; netCross's on-plane case, bisection tolerance, hi vs lo, HORIZON clamp, `prev`;
+  measure's payload (vel, facing fallback, airborne, block, zoneUntil), jumpers, floor / reach stops, reach constant, best's
+  d / at / y, the active-only real, the near filter, wall / netT / netY / netZ / wallNet, nearest's pick, lead, airborne, held,
+  active, box, closest / closestAt / closestRootY, mult in the scan; netYaw / facingYaw) vs its fast requirers (AttackProbe,
+  AimCue, HeatMap, TeamDefence): **24 killed, 62 survived**.
+- **Rows (`tests/AttackProbe.spec.luau`, 4 `mutation:` rows, fast, 0.7 s):** (1) bodyAt with hold / accel: airborne on tau = 0,
+  X and Z carried, vy = vyAfter (neither 0 nor vy0), landed at tau = landAt exactly on the carried spot (not `ground`).
+  (2) Sphere block shape (`Block.Shape` 1): distance and 2-radius wall; a 30°-off, x1.5 box's Z span = its corners' span, top =
+  the scaled box's; three bodies with the tallest in the middle and the lowest Z first (n / zmin / zmax / top are the running
+  fold). (3) netCross off the 1/240 grid to 2e-5, the point past the plane, on the plane at contact = (0, p0), a 0.45 s crossing
+  found and a 0.602 s one not (the last sample is tc + HORIZON exactly); facingYaw 20.07 -> 20.1. (4) measure with a spy on
+  `StillpointMath.defendersFromPayload`: every body's pos / vel (decelerated drift 6 -> 3) / facing (incl. the no-flat-facing
+  fallback) / airborne / block / zoneUntil / standY, side / time / gravity passed on, jumpers 1; then the flight compared field by
+  field with the scan written out in the spec (STEP samples, floor and reach-line stops, near-net filter, each body at its own
+  time and hitbox) on 4 paths: through (nearest = the middle body, grounded but held; real only from the active box; netZ),
+  on the floor (nothing), a hitter deeper than the reach line (the line is on the blockers' side), and a runner closing in Z
+  alongside the ball (closest at the reach line).
+- **After: 81 of 86 killed; 5 equivalent** (notes in the spec): wall's `MaxNetDistance + 2` pre-filter dropped / tightened
+  (blockActive already needs `|X| <= MaxNetDistance`), netCross without `prev = t` (Trajectory X is monotone), shapeHalfZ's
+  UpVector term (the probe never leans the box: UpVector.Z = 0), the report's box at x1 (blockBox's centre doesn't scale).
+  Sweep driver was a throwaway script outside the repo (string-replace per mutant, run the specs, restore).
+- **Hash:** a9923504 unchanged (tests only, no src change).
+- **Checks:** `lune run tools/check_all` → **PASS: all 7 checks** (198 s; affected 22 of 282 specs; 230 passed + 2702 cached =
+  2932); fingerprint 917c3e10faa7. Its default-hash WARN is for other lanes' Config / TuneList / Types edits since a2132c4c, not
+  this change. No Studio.
+- **Next (B):** STANDBY (lane B empty).
