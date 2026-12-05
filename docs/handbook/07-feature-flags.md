@@ -65,6 +65,8 @@ experiment flag until then (A-169).
 | `Bot.SetPredictsHitter` (B, A-178 item 2) | **KILLED (kept)** (A-180: neutral; retagged 623258a) |
 | `Bot.AttackCal` (C, T-158) | **KILLED (kept)** (T-158 stop rule, a23f943). Undecided now 3 (the Anim three) |
 | `Bot.AimTurn` (B, T-173, A-165 option 2) | **FLIPPED** at MaxDeg 15 (B 90ef1a9; MaxDeg 30 dig DIFFERS, 15 all SAME, whiffs +0.15 pt; A's Studio rows 7b80781). **New default hash a9923504.** Undecided now 2 |
+| `Bot.CallPrevOwner` (B, R-069 fix 5) | **FLIPPED** (B 64fdd81, A-188: SAME on side-out / kill / dig, kills owner flicker). **New default hash 1b08f2db.** |
+| `Bot.DiveSearch` (B, R-063 fix 3) | **MEASURED** (31efbe5: mirror sweep dig +7.9 / side-out −6.0) → A-187 one-team arm decides |
 
 ## Ideas parked (not code)
 

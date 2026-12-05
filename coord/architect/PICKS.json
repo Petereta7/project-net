@@ -1,6 +1,6 @@
 {
   "_about": "Open decisions for the human (Architect-owned). The net-picks mod shows status 'open' picks; an answer is appended to coord/HUMAN.md as a DECIDED line tagged [pick:<id>]. The Architect then sets status 'answered' with the answer.",
-  "updated": "2026-12-05T15:35Z",
+  "updated": "2026-12-05T15:47Z",
   "picks": [
     {
       "id": "gamefeel-priority",
@@ -275,10 +275,11 @@
         "Keep the old run for now"
       ],
       "recommended": "Lower the front arm first",
-      "status": "open",
+      "status": "answered",
       "asked": "2026-12-05",
       "image": "docs/art/picks/run-pass4-clip.png",
-      "imageCaption": "Left: your clip. Middle: pass 3 (deep lean). Right: pass 4 (your clip's lean). Rows are 4 moments of one stride."
+      "imageCaption": "Left: your clip. Middle: pass 3 (deep lean). Right: pass 4 (your clip's lean). Rows are 4 moments of one stride.",
+      "answer": "Lower the front arm first"
     }
   ]
 }
