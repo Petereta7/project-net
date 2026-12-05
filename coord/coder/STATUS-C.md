@@ -1661,7 +1661,7 @@
   - `TimingGrade` rows 3 / 3b: the Receive passes go through `gradeCentre`. Row 3b's 30 fps grid may skip the early run on a front pass: the sweet spot is 1.4 forward, so the ball enters already in the good band. Row 3 at 240 Hz still reads EGPGL for every pass.
   - `ReceiveRing` balls aim at the sweet spot. Its row 3 "ring closes on the PERFECT frame at 30 / 60 / 144" passes unchanged on them.
 - **Mutations: 4 of 4 killed (hand-run):** mash `<=` at the edge (row 5), the hip centre in `gradeTouch` (rows 3 + 4), the public bit from the uncapped grade (row 6), forget not called (row 6).
-- **Hash:** `TouchMath.timingGrade` / `gradeTouch` run on the server but only label a player's touch (bots get no grade; no ball builder reads a grade, T-165 row 6). The public bit is a broadcast flag. a1ba1027 is unchanged (check_all's gate line below).
-- **check_all:** CHECK_ALL_RESULT
+- **Hash:** `TouchMath.timingGrade` / `gradeTouch` run on the server but only label a player's touch (bots get no grade; no ball builder reads a grade, T-165 row 6). The public bit is a broadcast flag. **Measured: a1ba1027 unchanged** (`tools/default_hash`, 60 x set, inputs aaa9e5f6ba8a).
+- **check_all:** PASS, all 7 checks (963 s). The first two runs failed only on stylua formatting.
 - **Owed (lane A, Studio):** the ring strip of three receives with the ring closing at the forearms; the human's look at PERFECT frequency on real receives (Feedback.Grade.PerfectCentre 0.35 is now measured from the forearms).
 - **Next (C):** T-203 part 2 (item 2), then T-197.
