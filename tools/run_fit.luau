@@ -7,6 +7,11 @@
 -- and the forward hand's top above / below the head's centre (part 2: the arm hid the head at f9 / f13). Overrides are
 -- Tune keys under Anim.Run, e.g. `Start.FrontShoulder=122 Bob=0.3`. An orthographic projection: Studio's perspective
 -- pairs read a little differently, so the Studio re-capture stays the bar. Not part of the game build.
+-- T-180 part 5 (pick run-on, "lower the front arm"): a second table per frame for the forward arm: the upper arm's
+-- world angle above horizontal, the elbow's height above the chin (the head's bottom; - = below it) and above the
+-- chest (the UpperTorso's centre), and the hand's centre out from the chest's midline along the trunk's side axis
+-- (+ = out on its own side, - = across the chest), the hand's height above the chest, and tests/ClipCamera's offline
+-- stand-in for the Studio head-ray check (of 162; part 5 aims for >= 30 at f9 / f13).
 
 local process = require("@lune/process")
 local Loader = require("../tests/Loader")
@@ -14,6 +19,7 @@ if Loader.boot() then
 	return
 end
 
+local ClipCamera = require("../tests/ClipCamera")
 local RigFK = require("../tests/RigFK")
 local RunCycle = require("../src/shared/RunCycle")
 local Tune = require("../src/shared/Tune")
@@ -103,6 +109,26 @@ Tune.withOverrides(over, function()
 				handTop - rig.Head.cf.Position.Y,
 				hipY - lowY,
 				headTop - lowY
+			)
+		)
+	end
+	print(
+		"frame  upper arm deg   elbow - chin   elbow - chest   hand out from midline   hand - chest   head rays /162"
+	)
+	for _, f in CLIP do
+		local rig: any = RigFK.fk(RunCycle.pose(f.phase, p, G), false, "T062", nil, nil, true)
+		local side = if f.phase < 1 then "Left" else "Right"
+		local arm = ClipCamera.arm(rig, side, "T062")
+		print(
+			string.format(
+				"%-5s  %+6.1f          %+6.2f         %+6.2f          %+6.2f                  %+6.2f         %3d",
+				f.name,
+				arm.elevation,
+				arm.elbowChin,
+				arm.elbowChest,
+				arm.handOut,
+				arm.handChest,
+				ClipCamera.headRays(rig, "T062")
 			)
 		)
 	end

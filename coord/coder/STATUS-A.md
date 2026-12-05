@@ -6626,3 +6626,50 @@ are uploaded (`StillpointFx:Active()` = `FxMath.texturesReady("Stillpoint")`, fa
 - **Studio:** none needed for this part. Still owed from T-196: the charge 0.3 / 1.0 strips and the Stillpoint release strip.
 - **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (823 s; cache + affected full): 2890 passed + 188 cached + 2 pending = 3080`. WARN: default hash unmeasured (Config changed; reasoning above).
 - **Next (A):** T-188 part 2. The views: per-touch bursts on pooled SpikeFx rigs with `impactColors` + `impactTier` sizes, behind the ball, gated by ImpactEffects / quality; the puff stays as the low-memory fallback. Then the T-196 + T-188 Studio strips together.
+
+### T-180 part 5 — pick run-on "lower the front arm first": the forward arm hangs to chest height with a bent elbow; Studio head rays 34 / 31 at f9 / f13 (part 4: 13 / 9); T-196 Studio strips still owed (Coder A)
+- **Keys (Config `Anim.Run`, all TUNE, `Anim.RunCycle` stays 0):**
+  - Start: FrontShoulder 114 → **72**, FrontArmOut 25 → **10**, new **FrontElbow 60**, new **FrontArmIn 0**.
+  - End: FrontShoulder 112 → **54**, FrontArmOut 30 → **12**, **FrontElbow 64**, **FrontArmIn 3**.
+  - The elbow was straight before (`keyPose` set both elbows to 0), so lowering the shoulder alone gives a hanging arm. The bend is what brings the forearm up to the chest. The task's minimum FrontArmOut (≥ 10) is kept, at 10 / 12.
+- **New key fields** `FrontElbow` (front elbow pitch) and `FrontArmIn` (front shoulder yaw, + = internal rotation, so the bent forearm swings across the chest; `keyPose` writes yaw = −FrontArmIn because §8's yaw + is external). Both are in `RunCycle.Key` / `KEY_FIELDS`, Config Start / End and TuneList. The back arm is unchanged.
+- **Why FrontArmIn stays at 0 / 3:** the offline grid (below) showed every degree of turn-in costs head rays, because the forearm then crosses in front of the face from the clip camera. The forearm still comes in by 0.43 stud through the elbow bend and the smaller roll-out: hand 2.13 → 1.70 from the chest's midline, still on its own side, so "a little across, not the full crossing". If the human wants more crossing, FrontArmIn is the knob. Each +10 brings the hand in about 0.15 and costs about 8 rays at f9.
+- **Offline fit (new `tests/ClipCamera.luau` helper, used by `tools/run_fit` and RunCycle.spec):**
+  - It measures the forward arm: the upper arm's angle, the elbow joint above the chin and the chest (UpperTorso centre), and the hand out from the midline and above the chest.
+  - It also casts an offline head-ray proxy: the parts 3 / 4 clip camera (hip height, near side, 12° ahead, 6.5 studs), 9 × 9 rays on two head faces, against part boxes. It tracks Studio closely: part 4's keys give 63 / 65 / 17 / 9 offline vs Studio 62 / 64 / 13 / 8, and the Q-140 scan gives 35 / 33 vs 34 / 31.
+  - `tools/run_fit` prints the new arm table. I searched ~150 combinations of shoulder × roll-out × elbow × turn-in.
+
+    | keys | elbow − chest (f9 / f13) | elbow − chin | hand − chest | hand out | head rays f9 / f13 (offline) |
+    |---|---|---|---|---|---|
+    | part 4 | +0.25 / +0.33 | −0.17 / −0.11 | −0.09 / +0.06 | 2.13 / 2.20 | 17 / 9 |
+    | part 5 | −0.14 / −0.11 | −0.56 / −0.55 | −0.26 / −0.27 | 1.70 / 1.69 | 36 / 33 |
+
+- **Rows (RunCycle.spec, 21, all pass):**
+  - Row 6 now says that the legs and the back arm are straight and the front elbow = FrontElbow, on both steps.
+  - Row 13 is re-pinned to the part 5 keys.
+  - **New row 21:** at f1 / f5 / f9 / f13 the elbow is within 0.2 of the chest and ≤ −0.4 below the chin, the hand is at chest height (−0.35 .. +0.1), and the hand is 0.5 .. 1.9 out from the midline. FrontArmOut ≥ 10. The offline head rays are ≥ 30 at f9 / f13. FrontArmIn 20 moves the hand in (> 0.1). Part 4's arm fails the row (in-line through Tune).
+  - Rows 5 / 15 / 16 / 18 / 19 / 20 are unchanged and pass. Offline head bob is still 2.8 %.
+- **Mutations (each seen failing, then reverted; 3 of 3 killed):**
+  - **m25:** part 4's FrontShoulder 114 / 112 with the bent elbow → rows 13, 19 and 21 fail.
+  - **m26:** `keyPose` without the front elbow → rows 6 and 21 fail.
+  - **m27:** FrontArmIn's sign flipped → row 21 fails. It first **survived**, because the default is only 0 / 3, so row 21 now also turns it to 20 through Tune.
+- **Studio (one Play Solo on 9dd3c8a + this working tree, Rojo synced: stamp `9dd3c8a2…-20261205T161837Z` read back; Config Source showed FrontShoulder 72):**
+  - Input lock **ON** for the session, **OFF** at the end (read back false).
+  - Server TuneDebug: `Anim.RunCycle` 1, reset after (read back 0). Every key I tried was reset after (End.FrontShoulder read back 62 = the Config at that time).
+  - The character was teleported from the server to (−40, 3, −50), facing +Z, then sprinted (InputInject Sprint + `Humanoid:Move`) for 2.6 s.
+  - Head rays were cast live in PreRender against the character's own body parts (accessories excluded, as part 4's white copies had none), from the clip camera at the switch +2 / +10 frames.
+  - Two harness slips, both mine: the first trace's rays hit the hair accessory (all 0, discarded); the second started from the last run's end and ran off the floor (respawn, discarded). The console's "RightFoot is not a valid member" lines are from my harness after that respawn, not game code. No other errors. No Studio edits, nothing saved.
+
+    | keys (live, same method) | head rays f1 / f5 / f9 / f13 | head bob | touches | step frames |
+    |---|---|---|---|---|
+    | part 4 (Tune) | 63 / 64 / **13 / 9** | 0.139 (2.7 %) | 6 of 6 one frame | 16 |
+    | part 5, End.FrontShoulder 62 | 63 / 64 / **34 / 29** | 0.137 (2.6 %) | 6 of 6 one frame | 16 |
+    | **part 5, End.FrontShoulder 54 (committed)** | 63 / 64 / **34 / 31** | 0.141 (2.7 %) | 5 of 6 one frame, one 2-frame | 16 |
+
+    - 62 missed the f13 aim (≥ 30) by one ray, so End.FrontShoulder went to 54 (rows re-run offline: all pass, offline rays 36 / 33).
+    - The lowest sole is +0.088 above OutFloor (−0.05) at speed 24.40.
+- **Capture:** `coord/coder/captures/t180-8-clipcam-p4-p5.jpg`. White copies of the live parts at the trace frames, through the clip camera (6.5 studs, hip height, near side, 12° ahead, level, FOV 70). Top row: part 4 at f9 / f13 (the arm covers the head). Bottom row: part 5 at f1 / f5 / f9 / f13. The clip column is in `t180-6-clip-p3-p4.jpg`. Sent to the human (HUMAN.md line); RunCycle stays 0.
+- **T-196 Studio strips (charge 0.3 / 1.0 burst size, the Stillpoint release strip, the ball uncovered after +0.05 at 1.15×): NOT run this iteration.** The run session used the iteration's Studio time. They stay owed for the next lane A iteration, together with T-188 part 2's views.
+- **Scope:** client pose only (`Anim.Run.*`, RunCycle's key pose, tests / tools). `Anim.RunCycle` stays 0 and the sim never reads `Anim.Run`, so the default hash **1b08f2db** is unchanged (by reasoning, as in parts 1–4).
+- **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (845 s; cache + affected full): 2906 passed + 180 cached + 2 pending = 3088`. WARN: default hash unmeasured (Config / TuneList changed; reasoning above).
+- **Next (A):** the T-196 + T-188 Studio strips with T-188 part 2's views, then T-181 part 4 + A-186's refit (A-189).

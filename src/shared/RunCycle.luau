@@ -44,6 +44,8 @@ export type Key = {
 	FrontArmOut: number, -- T-180: the front arm's shoulder roll (+ = out, away from the body)
 	HipSplay: number, -- T-180: roll on both hips (+ = out: the legs open sideways, the read from behind)
 	RootRoll: number, -- T-180: the trunk's roll toward the front (stance) leg, degrees (+ = toward it)
+	FrontElbow: number, -- T-180 part 5: the front elbow's bend (pitch, 0 = straight; §8 0 .. 150)
+	FrontArmIn: number, -- T-180 part 5: the front shoulder's yaw (+ = internal rotation: the bent forearm swings across the chest)
 }
 
 export type Params = {
@@ -80,6 +82,8 @@ RunCycle.KEY_FIELDS = table.freeze({
 	"FrontArmOut",
 	"HipSplay",
 	"RootRoll",
+	"FrontElbow", -- T-180 part 5
+	"FrontArmIn", -- T-180 part 5
 })
 
 local function readKey(get: (string) -> number, which: string): Key
@@ -181,9 +185,9 @@ function RunCycle.keyPose(k: Key): PoseMath.Pose
 		LeftKnee = { pitch = 0 },
 		RightAnkle = { pitch = k.FrontAnkle },
 		LeftAnkle = { pitch = k.BackAnkle },
-		LeftShoulder = { pitch = k.FrontShoulder, roll = k.FrontArmOut },
+		LeftShoulder = { pitch = k.FrontShoulder, roll = k.FrontArmOut, yaw = -k.FrontArmIn }, -- + In = internal rotation (§8 yaw - = internal)
 		RightShoulder = { pitch = k.BackShoulder, roll = k.BackArmCross },
-		LeftElbow = { pitch = 0 },
+		LeftElbow = { pitch = k.FrontElbow },
 		RightElbow = { pitch = 0 },
 		LeftWrist = { pitch = k.Wrists },
 		RightWrist = { pitch = k.Wrists },

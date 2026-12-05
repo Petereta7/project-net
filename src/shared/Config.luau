@@ -1719,15 +1719,17 @@ local Config = {
 				Neck = 14, -- the head rides the line of action instead of perching on top
 				FrontHip = 87, -- front leg ~45° forward in the world (part 3: 92 -> 100; part 4: -> 87, the same world angle at -42)
 				BackHip = -43, -- part 4: -38 -> -43, the back thigh ~80° behind vertical, inside HipExtendMin -45
-				FrontShoulder = 114, -- part 3: 148 -> 122, part 4: -> 114 (the same world arm angle at -42): the hand at chest height
+				FrontShoulder = 72, -- part 3: 148 -> 122, part 4: -> 114, part 5 (pick run-on, "lower the front arm"): -> 72, the upper arm hangs ~64° below level so the elbow sits at chest height, well below the chin
 				BackShoulder = -60, -- part 3: -44 -> -60, the back arm reaches further behind (a wider silhouette)
 				BackArmCross = 20, -- out, not in (R-191's -30): the arm clears the back and shows its full length
 				FrontAnkle = -20, -- stop levelling exactly: a heel-first front foot, less "boot"
 				BackAnkle = -49, -- a pointed foot extends the trailing leg's line (§8 floor -60)
 				Wrists = 0,
-				FrontArmOut = 25, -- T-180: front shoulder roll out
+				FrontArmOut = 10, -- T-180: front shoulder roll out (part 5: 25 -> 10, the floor the pick keeps, so the splay still reads from behind)
 				HipSplay = 14, -- T-180: both hips roll out
 				RootRoll = 3, -- T-180: the trunk rolls toward the front (stance) leg
+				FrontElbow = 60, -- T-180 part 5: the front elbow bends, so the forearm comes up to the chest and a little across it
+				FrontArmIn = 0, -- T-180 part 5: the front shoulder turns in (internal rotation), swinging the bent forearm across the chest; any more hides the face from the clip camera
 			},
 			End = { -- T-168 TUNE, step A's key at the end of its hold (clip f6 / f13); T-180 pass 3 values
 				Lean = -36, -- the trunk rises as the hips sink (MOTION_WEIGHT_BALANCE §3.6), as in the clip (part 3: -42; part 4: -36)
@@ -1735,15 +1737,17 @@ local Config = {
 				Neck = 12,
 				FrontHip = 118, -- the front leg reaches on to ~82° forward (part 3: 124; part 4: 118 at the -36 lean)
 				BackHip = -45,
-				FrontShoulder = 112,
+				FrontShoulder = 54, -- part 5: 112 -> 54 (Studio: 62 gave 34 / 29 head rays at f9 / f13, 54 gives 34 / 31)
 				BackShoulder = -62,
 				BackArmCross = 22,
 				FrontAnkle = -45, -- heel-first, still not levelled flat
 				BackAnkle = -51,
 				Wrists = 4,
-				FrontArmOut = 30,
+				FrontArmOut = 12, -- part 5: 30 -> 12
 				HipSplay = 16,
 				RootRoll = 5,
+				FrontElbow = 64,
+				FrontArmIn = 3,
 			},
 		},
 		-- T-168.3 run smear (shared/RunSmear; RUN_CYCLE_CLIP.md "Smear VFX"): while the run cycle plays (the Run hold),

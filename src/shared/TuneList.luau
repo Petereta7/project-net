@@ -404,6 +404,8 @@ for _, which in { "Start", "End" } do
 			"FrontArmOut", -- T-180
 			"HipSplay", -- T-180
 			"RootRoll", -- T-180
+			"FrontElbow", -- T-180 part 5
+			"FrontArmIn", -- T-180 part 5
 		}
 	do
 		add("Animation", `Anim.Run.{which}.{field}`, 1, -180, 180, `Run {which} {field}`) -- T-168

@@ -40,9 +40,18 @@
 --         20 (front thigh) fail.
 --   (m23) RigFK.fk re-clamping a preClamped pose to §8: row 20 fails (back thigh -72°).
 --   (m24) RunCycle.HIP_EXTEND_FLOOR back at -40: rows 6 (LeftHip clamped) and 11 fail.
+-- T-180 part 5 (pick run-on, "lower the front arm first": FrontShoulder 72 / 54, FrontElbow 60 / 64, FrontArmOut
+-- 10 / 12, new key fields FrontElbow / FrontArmIn; tests/ClipCamera measures the arm and casts the head rays):
+--   (m25) part 4's FrontShoulder 114 / 112 back in Config (with part 5's bent elbow): rows 13, 19 (the hand rises to
+--         the head) and 21 fail.
+--   (m26) RunCycle.keyPose without the front elbow (LeftElbow pitch 0): rows 6 (front elbow) and 21 (hand below the
+--         chest) fail.
+--   (m27) RunCycle.keyPose with FrontArmIn's sign flipped (yaw = +In, external rotation): row 21 ("in = across")
+--         fails. It first survived (the default is only 0 / 3), so row 21 now turns it to 20 through Tune.
 
 local Config = require("../src/shared/Config")
 local PoseMath = require("../src/shared/PoseMath")
+local ClipCamera = require("./ClipCamera")
 local RigBalance = require("./RigBalance")
 local RigFK = require("./RigFK")
 local RunCycle = require("../src/shared/RunCycle")
@@ -234,7 +243,7 @@ return function(test)
 	)
 
 	test(
-		"T-168.1 row 6: the keys sit inside the run's limits (nothing clamped), both steps; limbs straight",
+		"T-168.1 row 6: the keys sit inside the run's limits (nothing clamped), both steps; legs and the back arm straight, the front elbow keyed",
 		function()
 			local p = RunCycle.defaults()
 			for _, k in { p.start, p.finish } do
@@ -248,10 +257,18 @@ return function(test)
 						expect.truthy(name == "LeftHip" or name == "RightHip", `{name} outside §8`)
 						expect.truthy((side[name] :: any).pitch < 0, `{name} past §8 in flexion`)
 					end
-					for _, hinge in { "LeftElbow", "RightElbow", "LeftKnee", "RightKnee" } do
+					for _, hinge in { "LeftKnee", "RightKnee" } do
 						expect.equal((side[hinge] :: any).pitch, 0, hinge)
 					end
 				end
+				-- T-180 part 5: step A's front arm is the left one; the back elbow stays straight
+				expect.equal((pose.RightElbow :: any).pitch, 0, "back elbow straight")
+				expect.equal((pose.LeftElbow :: any).pitch, k.FrontElbow, "front elbow = FrontElbow")
+				expect.equal(
+					(PoseMath.mirror(pose).RightElbow :: any).pitch,
+					k.FrontElbow,
+					"step B front elbow"
+				)
 			end
 		end
 	)
@@ -413,7 +430,7 @@ return function(test)
 	end
 
 	test(
-		"T-180 row 13: pass 3 keys (MOTION_POSE_DESIGN §4 + the 8:40 PM additions; part 3 / part 4 fit) and their directions",
+		"T-180 row 13: pass 3 keys (MOTION_POSE_DESIGN §4 + the 8:40 PM additions; part 3 / 4 / 5 fit) and their directions",
 		function()
 			local p = RunCycle.defaults()
 			local want = {
@@ -423,15 +440,17 @@ return function(test)
 					Neck = 14,
 					FrontHip = 87,
 					BackHip = -43,
-					FrontShoulder = 114,
+					FrontShoulder = 72,
 					BackShoulder = -60,
 					BackArmCross = 20,
 					FrontAnkle = -20,
 					BackAnkle = -49,
 					Wrists = 0,
-					FrontArmOut = 25,
+					FrontArmOut = 10,
 					HipSplay = 14,
 					RootRoll = 3,
+					FrontElbow = 60,
+					FrontArmIn = 0,
 				},
 				End = {
 					Lean = -36,
@@ -439,15 +458,17 @@ return function(test)
 					Neck = 12,
 					FrontHip = 118,
 					BackHip = -45,
-					FrontShoulder = 112,
+					FrontShoulder = 54,
 					BackShoulder = -62,
 					BackArmCross = 22,
 					FrontAnkle = -45,
 					BackAnkle = -51,
 					Wrists = 4,
-					FrontArmOut = 30,
+					FrontArmOut = 12,
 					HipSplay = 16,
 					RootRoll = 5,
+					FrontElbow = 64,
+					FrontArmIn = 3,
 				},
 			}
 			for which, keys in want do
@@ -713,6 +734,73 @@ return function(test)
 			)
 			expect.truthy(f1 > f0 + 20, `the front thigh reaches on through the hold ({f0} -> {f1})`)
 			expect.truthy(b1 <= -70, `back thigh {b1}° at the hold end (pass 3: -73)`)
+		end
+	)
+	test(
+		"T-180 part 5 row 21: pick run-on (lower the front arm): the upper arm at chest height below the chin, the forearm a little across, the face clear of the clip camera",
+		function()
+			-- Pick `run-on` (human 7:46 AM PST Dec 5): "Lower the front arm first." At step A's compared frames (f9 / f13,
+			-- 33 / 167 ms after the switch; step B mirrored at f1 / f5) the forward elbow sits at chest height (within
+			-- 0.2 stud of the UpperTorso's centre) and well below the chin, the hand comes up to the chest, the forearm
+			-- crosses a little toward the midline (part 4's straight arm: 2.13 / 2.20 out) but not past it, FrontArmOut
+			-- stays >= 10 so the splay reads from behind, and the near arm no longer hides the face from the clip camera
+			-- (tests/ClipCamera, offline: part 4 gave 17 / 9 of 162; the Studio aim is >= 30).
+			local p = RunCycle.defaults()
+			expect.truthy(p.start.FrontArmOut >= 10 and p.finish.FrontArmOut >= 10, "FrontArmOut >= 10")
+			local function measure(q: RunCycle.Params, phase: number): (ClipCamera.Arm, number)
+				local rig: any = RigFK.fk(RunCycle.pose(phase, q, G), false, "T062", nil, nil, true)
+				local side = if phase < 1 then "Left" else "Right"
+				return ClipCamera.arm(rig, side, "T062"), ClipCamera.headRays(rig, "T062")
+			end
+			for _, f in
+				{
+					{ "f1", 1 + 0.033 / 0.267 },
+					{ "f5", 1 + 0.167 / 0.267 },
+					{ "f9", 0.033 / 0.267 },
+					{ "f13", 0.167 / 0.267 },
+				}
+			do
+				local name, phase = f[1] :: string, f[2] :: number
+				local arm, rays = measure(p, phase)
+				expect.truthy(
+					math.abs(arm.elbowChest) <= 0.2,
+					`{name}: elbow {arm.elbowChest} from the chest`
+				)
+				expect.truthy(arm.elbowChin <= -0.4, `{name}: elbow {arm.elbowChin} below the chin`)
+				expect.truthy(
+					arm.handChest >= -0.35 and arm.handChest <= 0.1,
+					`{name}: hand {arm.handChest} at chest height`
+				)
+				expect.truthy(
+					arm.handOut <= 1.9 and arm.handOut >= 0.5,
+					`{name}: hand {arm.handOut} a little across`
+				)
+				if name == "f9" or name == "f13" then
+					expect.truthy(rays >= 30, `{name}: {rays} of 162 head rays (part 4: 17 / 9)`)
+				end
+			end
+			-- FrontArmIn turns the shoulder in: more of it swings the bent forearm further across the chest
+			local base = measure(p, 0.033 / 0.267)
+			withParams({ ["Anim.Run.Start.FrontArmIn"] = 20, ["Anim.Run.End.FrontArmIn"] = 23 }, function(q)
+				local turned = measure(q, 0.033 / 0.267)
+				expect.truthy(
+					turned.handOut < base.handOut - 0.1,
+					`FrontArmIn 20: hand {turned.handOut} vs {base.handOut} (in = across)`
+				)
+			end)
+			-- part 4's arm (the row can tell)
+			withParams({
+				["Anim.Run.Start.FrontShoulder"] = 114,
+				["Anim.Run.End.FrontShoulder"] = 112,
+				["Anim.Run.Start.FrontElbow"] = 0,
+				["Anim.Run.End.FrontElbow"] = 0,
+			}, function(q)
+				local arm, rays = measure(q, 0.167 / 0.267)
+				expect.truthy(
+					arm.elbowChest > 0.2 and rays < 30,
+					`part 4 f13: elbow {arm.elbowChest}, {rays} rays`
+				)
+			end)
 		end
 	)
 end
