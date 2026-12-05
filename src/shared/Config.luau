@@ -1686,8 +1686,10 @@ local Config = {
 		-- floor goes to -45 (T-180 allows it for the run only; RunCycle.HIP_EXTEND_FLOOR).
 		-- T-168.2: BodyAnimator plays the run cycle as the "Run" hold (full weight over Roblox's Animate run, players and
 		-- bots) while grounded at an Animate "Run" speed (LocomotionMath); the §10.8 sprint lean gives way to its own lean.
-		-- FLAG A made:T-168.2 decide:T-168.S1 rule:none state:BUILT
-		RunCycle = 0, -- T-168.2 TUNE (discrete): 1 = our run cycle, 0 = Roblox's Animate run (until the Studio fit, T-168.S1)
+		-- T-180: on (human pick `run-on-2`, 9:05 AM PST Dec 5, after part 5's lowered front arm): the sim never reads it, so
+		-- the default hash is unchanged.
+		-- FLAG A made:T-168.2 decide:T-180 rule:none state:FLIPPED
+		RunCycle = 1, -- T-168.2 TUNE (discrete): 1 = our run cycle, 0 = Roblox's Animate run
 		Run = {
 			-- FLAG A made:T-168 decide:T-168 rule:none state:RELEASE
 			Stepped = 1, -- T-168 TUNE (discrete): 1 = hold + snap like the clip, 0 = smooth blend

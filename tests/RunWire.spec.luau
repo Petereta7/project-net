@@ -60,9 +60,13 @@ end
 
 return function(test)
 	test(
-		"T-168.2 row 1: the gate - flag, grounded, Animate's Run speed (9.6 x height scale), default flag 0",
+		"T-168.2 row 1: the gate - flag, grounded, Animate's Run speed (9.6 x height scale), default flag 1 (run-on-2)",
 		function()
-			expect.equal(Config.Anim.RunCycle, 0, "default: Roblox's Animate run until T-168.S1")
+			expect.equal(
+				Config.Anim.RunCycle,
+				1,
+				"default: our run cycle (human pick run-on-2, 9:05 AM PST Dec 5)"
+			)
 			expect.near(RUN_FROM, 9.6, 1e-9, "Animate's Run state starts at 9.6 studs/s")
 			for _, speed in { 0, 0.4, 0.5, 5, 8, 9.5, 9.7, WALK, 20, SPRINT, 30 } do
 				expect.equal(RunCycle.active(false, speed, false, 1), false, `flag 0 at {speed}`)
