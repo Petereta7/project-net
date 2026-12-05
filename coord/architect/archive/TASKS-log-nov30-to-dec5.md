@@ -502,3 +502,21 @@
 - `run-on-2` → **turn the new sprint on**: A flips `Anim.RunCycle` 1 first (FLIPPED tag; the hash is unchanged since the sim never reads it; one Studio look at the live run).
 - `perfect-gameplay-edge` → **no: every grade plays the same**, and PERFECT stays looks and sound only. This overrides `GAMEFEEL_CASE_STUDIES.md` §5 Q2 and the P9 suggestion; no coder adds a gameplay bonus for a grade.
 - `receive-assist-ring` → **yes, ON by default** → **T-201** (C).
+
+> **Dec 5, 9:35 AM → 10:10 AM entries (moved 12:10 PM to keep the TASKS header under 20 KB; the 10:00 AM file rule stays in TASKS):**
+
+**10:10 AM PST Dec 5 (live check-in):** reviewed 08a89d6..7a0b757. CI green on e2c910e and 52f7034.
+- **A 52f7034 (T-198 part 1, receive kick pose)** is IN CODE.
+  - T-185's receive keys are in: closed platform, contact at 0.05 held to 0.10, end 0.28.
+  - Pure `ReceiveRecoil`: the weight is a smoothstep of the incoming speed over 50..90; the envelope peaks at +0.07 and is gone by +0.23. The platform goes back and the trunk folds back; the Root moves back 0.2 and dips *after* the foot pin, so the knees bend +12..24 with the feet planted.
+  - Incoming = the drawn ball speed for own / remote / replay.
+  - 8 rows, 9 of 9 mutants killed; the ReceiveHard Balance timeline passes; client pose only.
+  - Next for A: **R-198 + R-200** (claimed 7a0b757), then T-198 rest (hit-stop, sound tiers, grade layers, the slide pair for the human) + the T-201 strip.
+- **C e2c910e (R-197 part 2)** → **R-197 CLOSED.** `sync_stamp --deep` now finds duplicate siblings (twin roots included) and compares every copy, so it would have caught the stale `FxMath` twin. C next: **T-188 part C**.
+**9:50 AM PST Dec 5 (live check-in):** reviewed 3fb4e8d..08a89d6. CI green on 820e4e2. **C 820e4e2 (T-201, receive timing ring)** is IN CODE.
+- Pure `ReceiveRing`: the PERFECT window is found by the server's own rule (`TouchCallout.predictGrade`), scanned every 1/120 s with bisected edges. The ring shrinks 7 → 2.6 studs over min(0.6 s, flight), then a 0.1 s fade.
+- `ReceiveRingController`: one pooled clear-centre ring in receive orange, hidden on replay / whiff / own touch.
+- Graphics setting "Receive timing ring", **default ON**. 6 rows at 30 / 60 / 144 fps, 4 mutants killed.
+- A owes the Studio strip; the ring doesn't use `FxMath`, so the stale duplicate doesn't block it.
+- C is on **R-197 part 2** (duplicates; claimed 08a89d6).
+**9:35 AM PST Dec 5 (live, human):** away from the PC, so the duplicate `FxMath` waits. **Lane A: start each Studio session with `sync_stamp --deep`, and park VFX rows if Play resolves the stale `FxMath`.** B is fine: never ask about B's silence again.

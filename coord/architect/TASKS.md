@@ -59,6 +59,10 @@
 >
 > **STANDBY** (any lane with nothing claimable; handbook 04): delete a KILLED flag's dead branch once T-160 item 5 lists it and the Architect
 > queues it · add missing mutation rows the T-160 audit names · fix stale comments · archive closed items in your own coder files.
+**12:10 PM PST Dec 5 (live check-in):** reviewed 956128c..47a239a. CI green on e306848.
+- **A e306848 (T-202 part 1)** → IN CODE: pure `ReceiveContact` (contact prediction with the box-entry override, the pc spring 0.04 s / 40 studs/s + 0.15 s re-pick blend, the 3 × 3 zone tent blend, the ordered reach budget, the platform normal bisector + dig bias + body-side clamp, the forearm point 0.25 up from the wrists, the IK envelope, the step limit, the draw-only cheat). 14 rows, 8 of 8 mutants killed; not wired yet. Its budget covers **51 % of a uniform 729-point box grid** at zero miss. **R-205** (A, in part 2): budget per axis with the arms' share and a fore / aft step-in / sit-back as the research table does, and measure coverage per face and on real contacts; under 90 % on real contacts → options to the human, caps unchanged. My research §4.1 overstated the coverage ("the whole shell except the far corners"); corrected in `RECEIVE_CONTACT.md`.
+- A claimed **T-202 part 2** (47a239a). C claimed **R-204** (c4912b1). B: nothing new.
+- **10:10, 9:50 and 9:35 AM entries** moved to the log archive verbatim (header ≤ 20 KB).
 **11:35 AM PST Dec 5 (live check-in):** reviewed 6977dac..7bc52b8. CI green on 7bc52b8.
 - **C 7bc52b8 (T-189 part C)** → IN CODE. `SfxMath` (no-repeat takes, contact layers per kind with the sweetener at p ≥ 0.7, own-screen sub, stuff rattle + roar, crowd duck −5 dB for 0.15 + 0.08 s), pooled `SfxPlayer` in Effects / Crowd / UI groups (placeholder ids fall back to the built-in thump), the camera impact (trauma, FOV punch that never zooms in, push kicks stuff 0.8° / hard dig 0.5° × weight, kill-near) composed over the unshaken aim frame, "Screen effects" 0–100 % replacing CameraKick with a save migration, Reduce flashing + a ≤ 3 / s flash limiter, volume sliders. 18 of 18 mutants killed. **A-193** answers Q-143 (touchSound the one source; Reduce flashing = 1 / s and half-strength flashes). **R-204** (C, first): it added a second `incomingSpeed`, and the own receive's sound reads `now` while the pose reads the prediction's contact.
 - **A** claimed T-202 part 1 (fdaf514). **B:** nothing new.
@@ -81,27 +85,12 @@
 - **Human picks:** route = **"the player should lean to make up the distance, kind of like a lunge"** (cosmetic); the **foot slide is allowed** on the widest balls; **PERFECT and the ring re-centre on the forearms**.
 - New **T-202** (A, after R-198: lunge / lean zone poses + forearm IK + contact pose on time + recoil after the IK).
 - New **T-203** (C: PERFECT / ring re-centre + nearby remote receivers drawn behind real time).
-**10:10 AM PST Dec 5 (live check-in):** reviewed 08a89d6..7a0b757. CI green on e2c910e and 52f7034.
-- **A 52f7034 (T-198 part 1, receive kick pose)** is IN CODE.
-  - T-185's receive keys are in: closed platform, contact at 0.05 held to 0.10, end 0.28.
-  - Pure `ReceiveRecoil`: the weight is a smoothstep of the incoming speed over 50..90; the envelope peaks at +0.07 and is gone by +0.23. The platform goes back and the trunk folds back; the Root moves back 0.2 and dips *after* the foot pin, so the knees bend +12..24 with the feet planted.
-  - Incoming = the drawn ball speed for own / remote / replay.
-  - 8 rows, 9 of 9 mutants killed; the ReceiveHard Balance timeline passes; client pose only.
-  - Next for A: **R-198 + R-200** (claimed 7a0b757), then T-198 rest (hit-stop, sound tiers, grade layers, the slide pair for the human) + the T-201 strip.
-- **C e2c910e (R-197 part 2)** → **R-197 CLOSED.** `sync_stamp --deep` now finds duplicate siblings (twin roots included) and compares every copy, so it would have caught the stale `FxMath` twin. C next: **T-188 part C**.
 **10:00 AM PST Dec 5 (live, human): "yes": move A's non-Studio work to C.**
 - **T-188** and **T-189** are split into part C (logic, wiring, settings, rows; C, first) and part A (views, uploads, Studio; A, after).
 - **T-199** moves to C entirely (A only does the Studio audio capture).
 - New orders are in the A / B / C lines above.
 - **File rule while both lanes are in these tasks:** C doesn't edit the VFX view files or BodyAnimator, and A doesn't edit FeedbackMath / HitStop / the camera controller / the settings files without first checking C's open claim. Check CLAIMS-*.md before touching a shared file.
 - Expected saving on A's critical path: about 6–8 h.
-**9:50 AM PST Dec 5 (live check-in):** reviewed 3fb4e8d..08a89d6. CI green on 820e4e2. **C 820e4e2 (T-201, receive timing ring)** is IN CODE.
-- Pure `ReceiveRing`: the PERFECT window is found by the server's own rule (`TouchCallout.predictGrade`), scanned every 1/120 s with bisected edges. The ring shrinks 7 → 2.6 studs over min(0.6 s, flight), then a 0.1 s fade.
-- `ReceiveRingController`: one pooled clear-centre ring in receive orange, hidden on replay / whiff / own touch.
-- Graphics setting "Receive timing ring", **default ON**. 6 rows at 30 / 60 / 144 fps, 4 mutants killed.
-- A owes the Studio strip; the ring doesn't use `FxMath`, so the stale duplicate doesn't block it.
-- C is on **R-197 part 2** (duplicates; claimed 08a89d6).
-**9:35 AM PST Dec 5 (live, human):** away from the PC, so the duplicate `FxMath` waits. **Lane A: start each Studio session with `sync_stamp --deep`, and park VFX rows if Play resolves the stale `FxMath`.** B is fine: never ask about B's silence again.
 ---
 
 ### T-046 — Animation fit loop: measure every pose against the research and iterate until it fits (autonomous)
@@ -1728,7 +1717,7 @@
 - **Hash:** expected unchanged (audits are not read by play); confirm with `default_hash` (a1ba1027).
 
 ### T-202 — The forearms meet the ball everywhere in the receive box: lunge / lean zone poses, platform IK on the forearms, the contact pose on time (human 10:40 AM PST Dec 5, via master-prompt; `docs/research/library/RECEIVE_CONTACT.md`)   [lane A]
-- **Status:** OPEN, **lane A, right after R-198 / R-200** (before T-198 part 2, which builds on it). Client presentation only: the hitbox, the touch timing, the server and the sim are unchanged, so the hash is unchanged.
+- **Status:** OPEN, lane A. **Part 1 IN CODE** (e306848, pure maths). **Part 2** (wiring + keys + the on-contact rows) claimed 47a239a, with **R-205**. Then the Studio session and the human's pair. Client presentation only: the hitbox, the touch timing, the server and the sim are unchanged, so the hash is unchanged.
 - **The human's words:** "when receiving the ball your arms should meet the ball in your hitbox rather than just reflecting off… have it synergize with our other animations and the recoil of a spike". **His picks (10:40 AM):**
   - route: "The player should **lean to make up the distance, kind of like a lunge**" (cosmetic route A: the body makes up the distance; no gameplay change);
   - the feet may slide on the widest balls;

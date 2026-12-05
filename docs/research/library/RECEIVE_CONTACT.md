@@ -134,6 +134,11 @@ plays the same.**
   corners, which need a ≤ 0.4-stud foot slide. No gameplay, server, bot or sim change. **Cost:** on balls far to the side
   the player's body visibly lunges up to ~4 studs sideways for a moment (zone pose + hip shift + lean), then recovers.
   The hitbox stays at the real position.
+  - **Measured correction (12:10 PM PST Dec 5, A e306848):** "the whole shell except the far corners" was read off the
+    per-axis budget table (`receive-contact/animation_techniques.md` §4), not measured. A's first measurement, a single
+    horizontal budget of 4.81 studs over a uniform 729-point grid of the box (skin + interior), covers **51 %** at zero
+    miss; the rest lie more than 4.81 studs from the sweet spot (A: the outer sides and corners). R-205 asks for the per-axis budget and the coverage on real
+    contact points before the human sees the pair. `[I]` until then.
 - **Option B: A plus a gameplay change.** The touch fires at the ball's **closest approach to the platform sweet spot
   inside the box**, not at first contact with the skin. The ball then really turns at the arms. **Cost:** a server /
   client / bot change. Touches land a few frames later and nearer the body, so the default hash moves, the bot sweep and
