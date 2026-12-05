@@ -374,12 +374,15 @@ add("Animation", "Anim.Smear.WidthHead", 0.01, 0.01, 1, "Run smear width head (s
 add("Animation", "Anim.Smear.WidthTail", 0.01, 0, 1, "Run smear width tail (studs)") -- T-168.3
 add("Animation", "Anim.Fx.Spike.BurstScale", 0.05, 0.5, 2, "Spike VFX size") -- T-194
 add("Animation", "Anim.Fx.Spike.Life", 0.01, 0.1, 0.32, "Spike VFX fade (s)") -- T-194
+add("Animation", "Anim.Fx.Spike.ChargeScale.Min", 0.05, 0.3, 1.5, "Spike VFX size at charge 0") -- T-196
+add("Animation", "Anim.Fx.Spike.ChargeScale.Max", 0.05, 0.5, 2, "Spike VFX size at charge 1") -- T-196
 add("Animation", "Anim.Fx.DistanceComp.Max", 0.1, 1, 3, "VFX far enlarge max") -- T-194
 add("Animation", "Anim.Fx.AlignedAngle", 5, 0, 90, "VFX aligned-viewer angle (deg)") -- T-194
 add("Animation", "Anim.Fx.Stillpoint.GrayTween", 0.01, 0, 0.5, "Stillpoint grey tween (s, 0 = snap)") -- T-194
 add("Animation", "Anim.Fx.Stillpoint.RippleScale", 0.05, 0.5, 2, "Stillpoint ripple size") -- T-194
 add("Animation", "Anim.Fx.Stillpoint.PickLife", 0.01, 0.1, 0.5, "Stillpoint pick ripple life (s)") -- T-194 part 3
 add("Animation", "Anim.Fx.Stillpoint.PickSize", 0.5, 2, 14, "Stillpoint pick ripple size (studs)") -- T-194 part 3
+add("Animation", "Anim.Fx.Stillpoint.ReleaseBurstScale", 0.05, 0.2, 1.5, "Stillpoint release burst size") -- T-196
 add("Animation", "Anim.Fx.Trail.Width", 0.05, 0.1, 1.8, "Spike trail width (studs)") -- T-194
 add("Animation", "Anim.Fx.Trail.Life", 0.01, 0.03, 0.4, "Spike trail life (s)") -- T-194
 add("Animation", "Anim.Fx.Trail.Window", 0.05, 0.1, 1.5, "Spike trail window (s)") -- T-194

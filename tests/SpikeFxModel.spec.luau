@@ -23,7 +23,11 @@
 --      lifetime = Spike.Life;
 --   9. settings: ImpactEffects / FlashEffects default on and are graphics settings; ImpactEffects off = an empty plan
 --      and no wind-up layers; until the textures are uploaded the view is inactive (the puff stays).
+--  10. T-196: the Stillpoint release burst on a pooled impact rig: burst + ring on the leave frame, each once at 30 / 60
+--      / 144 fps, <= MaxAlive alive, the rig freed when they die, gone with clearAll; props x mul: the impact's
+--      charge scale / the release's 0.6 multiply the sizes for every viewer, the wind-up's own / remote sizes unchanged.
 -- Mutations (each seen failing, then reverted; hand-run 2026-12-05):
+--   (m7) T-196: props() not passing `mul` to sizeScale: row 10 fails.
 --   (m1) step() without remembering `last` (every emit fires again each frame): row 1 fails.
 --   (m2) contact() taking the NEWEST busy rig: row 2 fails.
 --   (m3) windup() stealing a live rig when the pool is empty: row 3 fails.
@@ -328,4 +332,49 @@ return function(test)
 			)
 		end
 	)
+	test("10. T-196 the release burst on a pooled rig; props x mul", function()
+		local plan = FxMath.releasePlan(REMOTE)
+		for _, fps in { 30, 60, 144 } do
+			local m = SpikeFxModel.new(3, 12)
+			local slot = SpikeFxModel.contact(m, 5, plan)
+			local fired: { [string]: number } = {}
+			local peak = 0
+			local frame = 0
+			local freedAt: number? = nil
+			while frame <= fps do
+				local t = frame / fps
+				for _, f in SpikeFxModel.step(m, 5 + t) do
+					expect.equal(f.slot, slot, "on its rig")
+					expect.truthy(t <= f.emit.at + 1e-9, `{f.emit.layer.Name} on the leave frame`)
+					fired[f.emit.layer.Name] = (fired[f.emit.layer.Name] or 0) + 1
+				end
+				peak = math.max(peak, FxMath.aliveAt(plan, t))
+				if not freedAt and SpikeFxModel.active(m) == 0 then
+					freedAt = t
+				end
+				frame += 1
+			end
+			expect.equal(fired.ImpactBurst, 1, `burst once at {fps} fps`)
+			expect.equal(fired.ShockRing, 1, `ring once at {fps} fps`)
+			expect.truthy(peak <= FX.Spike.MaxAlive, `<= MaxAlive ({peak})`)
+			expect.truthy(freedAt ~= nil and freedAt <= 0.35 + 1 / fps, "rig freed once they die")
+			SpikeFxModel.contact(m, 10, plan)
+			local cleared = SpikeFxModel.clearAll(m)
+			expect.equal(#cleared.impacts, 1, "clearAll takes it")
+			expect.equal(SpikeFxModel.active(m), 0, "nothing live")
+		end
+		local burst = FxMath.layer("Spike", "ImpactBurst") :: FxMath.Layer
+		local base = SpikeFxModel.props(burst, { own = false, dist = 8, aligned = false })
+		local rel =
+			SpikeFxModel.props(burst, { own = false, dist = 8, aligned = false, mul = FxMath.releaseScale() })
+		local full =
+			SpikeFxModel.props(burst, { own = true, dist = 8, aligned = false, mul = FxMath.chargeScale(1) })
+		for i, k in base.size do
+			expect.near(rel.size[i][2], k[2] * 0.6, 1e-9, `release key {i} x 0.6`)
+			expect.near(full.size[i][2], k[2] * 1.15, 1e-9, `full charge key {i} x 1.15`)
+		end
+		local lines = FxMath.layer("Spike", "ChargeLines") :: FxMath.Layer
+		local remote = SpikeFxModel.props(lines, { own = false, charge = 1, aligned = false })
+		expect.near(remote.size[1][2], lines.Size[1][2] * 2.1, 1e-9, "the remote wind-up stays x2.1")
+	end)
 end

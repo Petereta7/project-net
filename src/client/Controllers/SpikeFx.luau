@@ -5,6 +5,9 @@
 --   * the layered impact at a spike contact (core on the hitter's own screen for 3 frames, then the burst, shock ring,
 --     5 fanned sparks and the floor ring at +0.03 s), inside the existing 3-frame hit-stop;
 --   * the speed-gated trail on the drawn ball for Trail.Window after a spike (BallRenderer:render -> BallFrame).
+--   * T-196: the impact's sizes x FxMath.chargeScale(the contact charge its launch speed shows), for every viewer; and
+--     the Stillpoint release burst (ReleaseBurst: the burst + shock ring at the ball x ReleaseBurstScale, on the same
+--     pooled impact rigs, spike colours) when the ball leaves the freeze toward the picked cell (StillpointFx:Leave).
 -- Pooled: every emitter, attachment and the trail are made in Init; a contact only moves attachments, sets the
 -- per-viewer Size / Transparency / ZOffset / Lifetime and calls :Emit. Bookkeeping: shared/SpikeFxModel (pure, Lune).
 -- Gates: ClientSettings ImpactEffects (off = nothing) and FlashEffects (off = no white cores), SavedQualityLevel
@@ -161,7 +164,7 @@ function SpikeFx:Active(): boolean
 end
 
 -- The impact's per-contact data, kept for the delayed emits of its rig.
-type Shot = { pos: Vector3, vOut: Vector3?, own: boolean, dist: number, aligned: boolean }
+type Shot = { pos: Vector3, vOut: Vector3?, own: boolean, dist: number, aligned: boolean, mul: number }
 local shots: { [number]: Shot } = {}
 
 local function place(em: Emitter, shot: Shot)
@@ -191,10 +194,30 @@ local function fire(slot: number, emit: FxMath.Emit)
 		return
 	end
 	place(em, shot)
-	local p = SpikeFxModel.props(emit.layer, { own = shot.own, dist = shot.dist, aligned = shot.aligned })
+	local p = SpikeFxModel.props(
+		emit.layer,
+		{ own = shot.own, dist = shot.dist, aligned = shot.aligned, mul = shot.mul }
+	)
 	for _, e in em.emitters do
 		apply(e, p)
 		e:Emit(if #em.emitters > 1 then 1 else emit.count)
+	end
+end
+
+-- Plays `plan` on a pooled impact rig at `pos` (the ball leaving at `vOut`), sizes x `mul`.
+local function play(plan: { FxMath.Emit }, pos: Vector3, vOut: Vector3?, own: boolean, mul: number)
+	local camera = Workspace.CurrentCamera
+	local look = if camera then camera.CFrame.LookVector else Vector3.zAxis
+	local dist = if camera then (camera.CFrame.Position - pos).Magnitude else 0
+	local now = GameClock.localNow()
+	local slot, stolen = SpikeFxModel.contact(model, now, plan)
+	if stolen then
+		clearRig(impactRigs[slot])
+	end
+	shots[slot] =
+		{ pos = pos, vOut = vOut, own = own, dist = dist, aligned = FxMath.isAligned(look, vOut), mul = mul }
+	for _, f in SpikeFxModel.step(model, now) do -- the t = 0 emits on this frame itself
+		fire(f.slot, f.emit)
 	end
 end
 
@@ -210,24 +233,22 @@ function SpikeFx:Impact(pos: Vector3, vOut: Vector3?, own: boolean): boolean
 			SpikeFx:EndWindup(character) -- the wind-up is cleared at the contact, not when the pose replicates
 		end
 	end
-	local v = viewer(own)
-	local plan = FxMath.plan("Spike", v)
-	if #plan == 0 then
-		return true
-	end
-	local camera = Workspace.CurrentCamera
-	local look = if camera then camera.CFrame.LookVector else Vector3.zAxis
-	local dist = if camera then (camera.CFrame.Position - pos).Magnitude else 0
-	local now = GameClock.localNow()
-	local slot, stolen = SpikeFxModel.contact(model, now, plan)
-	if stolen then
-		clearRig(impactRigs[slot])
-	end
-	shots[slot] = { pos = pos, vOut = vOut, own = own, dist = dist, aligned = FxMath.isAligned(look, vOut) }
-	for _, f in SpikeFxModel.step(model, now) do -- the t = 0 emits (core, sparks) on the contact frame itself
-		fire(f.slot, f.emit)
+	local plan = FxMath.plan("Spike", viewer(own))
+	if #plan > 0 then
+		play(plan, pos, vOut, own, FxMath.chargeScale(FxMath.contactCharge(vOut))) -- T-196
 	end
 	return true
+end
+
+-- T-196: the Stillpoint release burst: the ball at `pos` leaves the freeze at `vOut` toward the picked cell.
+function SpikeFx:ReleaseBurst(pos: Vector3, vOut: Vector3?, own: boolean)
+	if not SpikeFx:Active() then
+		return
+	end
+	local plan = FxMath.releasePlan(viewer(own))
+	if #plan > 0 then
+		play(plan, pos, vOut, own, FxMath.releaseScale())
+	end
 end
 
 -- The local hold, straight from CharacterController (the attributes reach the server a round trip later). Set in

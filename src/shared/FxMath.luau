@@ -10,6 +10,7 @@
 --
 -- Cosmetic, client only: nothing here feeds the sim, so the default hash doesn't move.
 
+local BallSim = require("./BallSim")
 local Config = require("./Config")
 local Tune = require("./Tune")
 
@@ -131,10 +132,46 @@ local function isStillpoint(layer: Layer): boolean
 	return false
 end
 
+-- T-196: the spike impact's size multiplier at contact charge `charge` (0..1): lerp(ChargeScale.Min, .Max, charge),
+-- clamped; nil / NaN -> Min. Every viewer gets the same value (after contact; R5).
+function FxMath.chargeScale(charge: number?): number
+	local lo, hi = Tune.get("Anim.Fx.Spike.ChargeScale.Min"), Tune.get("Anim.Fx.Spike.ChargeScale.Max")
+	local c = charge or 0
+	if c ~= c then
+		c = 0
+	end
+	return lo + (hi - lo) * math.clamp(c, 0, 1)
+end
+
+-- T-196: the contact charge of a spike, read back from its launch velocity: the server built it at
+-- ballSpeed(lerp(Spike.MinSpeed, Spike.MaxSpeed, charge)) x power (TouchMath.spikeVelocity), so this is the charge
+-- the ball's speed shows every client (a tired hitter's power < 1 reads lower, a Zone power > 1 is clamped at 1).
+-- nil / no speed -> 0.
+function FxMath.contactCharge(vOut: Vector3?): number
+	if vOut == nil then
+		return 0
+	end
+	local speed = vOut.Magnitude / BallSim.timeScale()
+	local lo, hi = Tune.get("Spike.MinSpeed"), Tune.get("Spike.MaxSpeed")
+	if speed ~= speed or hi <= lo then
+		return 0
+	end
+	return math.clamp((speed - lo) / (hi - lo), 0, 1)
+end
+
+-- T-196: the Stillpoint release burst's size multiplier (on top of BurstScale and distanceComp).
+function FxMath.releaseScale(): number
+	return Tune.get("Anim.Fx.Stillpoint.ReleaseBurstScale")
+end
+
 -- The multiplier on the layer's Size keys for one viewer. The wind-up's size follows the charge on the hitter's own
 -- screen only; everyone else sees RemoteSize whatever the charge (R5: no power leak to opponents). Scaled layers x
--- BurstScale (spike) / RippleScale (Stillpoint), Comp layers x distanceComp(dist).
-function FxMath.sizeScale(layer: Layer, v: { own: boolean, charge: number?, dist: number? }): number
+-- BurstScale (spike) / RippleScale (Stillpoint), Comp layers x distanceComp(dist). T-196: `mul` (default 1) multiplies
+-- the whole thing: the impact's chargeScale, the Stillpoint release's releaseScale.
+function FxMath.sizeScale(
+	layer: Layer,
+	v: { own: boolean, charge: number?, dist: number?, mul: number? }
+): number
 	local s = 1
 	local cs = layer.ChargeSize
 	if cs then
@@ -156,6 +193,10 @@ function FxMath.sizeScale(layer: Layer, v: { own: boolean, charge: number?, dist
 	end
 	if layer.Comp then
 		s *= FxMath.distanceComp(v.dist)
+	end
+	local mul = v.mul
+	if mul ~= nil and mul == mul then
+		s *= math.max(0, mul)
 	end
 	return s
 end
@@ -200,6 +241,20 @@ function FxMath.plan(kind: string, v: Viewer): { Emit }
 		end
 		return order[a.layer] < order[b.layer]
 	end)
+	return out
+end
+
+-- T-196: the Stillpoint release burst: the spike's ImpactBurst + ShockRing (when this viewer sees them), both at the
+-- moment the ball leaves the freeze (at = 0), in recipe order.
+local RELEASE = { ImpactBurst = true, ShockRing = true }
+
+function FxMath.releasePlan(v: Viewer): { Emit }
+	local out: { Emit } = {}
+	for _, l in FxMath.layers("Spike") do
+		if RELEASE[l.Name] and FxMath.shows(l, v) then
+			table.insert(out, { layer = l, at = 0, count = l.Count })
+		end
+	end
 	return out
 end
 

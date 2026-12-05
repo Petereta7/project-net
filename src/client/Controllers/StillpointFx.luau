@@ -5,7 +5,9 @@
 --     signalled by the hitter's own prediction at the press (FreezeController:Predict) and by Net.Freeze for everyone
 --     (the first one plays: StillpointFxModel.activate);
 --   * the pick: a small ice floor ripple on the cell the hitter clicked (StillpointController, at the send);
---   * the release: an outward ripple at the hitter when the clock thaws (only after an activation this freeze).
+--   * the release: an outward ripple at the hitter when the clock thaws (only after an activation this freeze);
+--   * T-196: the release burst (SpikeFx:ReleaseBurst) at the ball when the drawn ball leaves the hold on the pick's
+--     spike (BallRenderer's hold release -> Leave; StillpointFxModel.leave: once per activation).
 -- Pooled: every attachment and emitter is made in Init; an effect only moves attachments, sets Size / Transparency /
 -- ZOffset / Lifetime and calls :Emit. Bookkeeping: shared/StillpointFxModel (pure, Lune).
 -- Gates: ClientSettings ImpactEffects (off = nothing) and FlashEffects (off = no core), SavedQualityLevel (<= LowQuality:
@@ -23,6 +25,7 @@ local FxMath = require(ReplicatedStorage.Shared.FxMath)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Net = require(ReplicatedStorage.Shared.Net)
 local SpikeFxModel = require(ReplicatedStorage.Shared.SpikeFxModel)
+local SpikeFx = require(script.Parent.SpikeFx)
 local StillpointFxModel = require(ReplicatedStorage.Shared.StillpointFxModel)
 local Types = require(ReplicatedStorage.Shared.Types)
 local ClientSettings = require(script.Parent.Parent.ClientSettings)
@@ -160,6 +163,17 @@ end
 function StillpointFx:Pick(cell: Vector3)
 	if StillpointFx:Active() then
 		play("Pick", Vector3.new(cell.X, Court.FLOOR_Y, cell.Z), true)
+	end
+end
+
+-- T-196: BallRenderer released the freeze's hold: the drawn ball leaves `pos` on a `kind` path launched at `vOut`
+-- (`own` = the local player hit it); `cancelled` = the predicted freeze was cancelled since the hold began.
+function StillpointFx:Leave(pos: Vector3, kind: string?, vOut: Vector3, own: boolean, cancelled: boolean)
+	if
+		StillpointFxModel.leave(model, kind, vOut.Magnitude, cancelled, GameClock.realNow())
+		and StillpointFx:Active()
+	then
+		SpikeFx:ReleaseBurst(pos, vOut, own)
 	end
 end
 

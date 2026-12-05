@@ -633,6 +633,14 @@ local function releaseHold(clock: number, natural: number)
 	local from, track = heldLastFrame, drawn
 	heldLastFrame = nil
 	if from and track and ball.Parent ~= nil then
+		-- T-196: the ball leaves the hold: the Stillpoint release burst when it is the pick's spike (once per freeze)
+		StillpointFx:Leave(
+			from,
+			track.kind,
+			track.traj.v0,
+			track.toucher == Players.LocalPlayer.UserId,
+			FreezePredict.cancelledSince(holdCancels, GameClock.cancelCount())
+		)
 		local ref = FreezePredict.releaseRef(clock, at, natural)
 		local offset = Reconcile.offsetFrom(from, (drawAt(track, ref)))
 		if offset.Magnitude > FreezePredict.HoldEpsilon then

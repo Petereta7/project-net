@@ -6574,3 +6574,40 @@ are uploaded (`StillpointFx:Active()` = `FxMath.texturesReady("Stillpoint")`, fa
 - **Scope:** client pose only (`Anim.Run.*`, RunCycle's run floor, tests / tools). `Anim.RunCycle` stays 0 and the sim never reads `Anim.Run`, so the default hash **a9923504** is unchanged (by reasoning, as in parts 1–3).
 - **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (552 s; cache + affected full): 2882 passed + 173 cached + 2 pending = 3057`. WARN: default hash unmeasured (Config changed; reasoning above).
 - **Next (A):** A-186's hold refit (Stance / Ready / SetReady + the pinned shots) while Q-140 is open.
+
+### T-196 — DONE in code: the spike burst grows with the contact charge, and a 0.6× burst plays when the ball leaves a Stillpoint freeze; Studio strips next (Coder A)
+- **spike-impact-scale:**
+  - New knob `Anim.Fx.Spike.ChargeScale` { Min 0.8, Max 1.15 }, both in TuneList.
+  - New pure `FxMath.chargeScale(c)` = lerp(Min, Max, clamp(c)); nil / NaN give Min.
+  - `SpikeFx:Impact` multiplies every impact layer (core, burst, ring, sparks, floor ring) by `chargeScale(contactCharge(vOut))`, for every viewer. The scale sits on top of BurstScale × distanceComp, through the new `mul` argument of `sizeScale` / `props`. The wind-up rule is unchanged (own grows, remote fixed 2.1).
+  - **One deviation, for the Architect:** the spec says "the server's contact charge", but no broadcast payload carries it (BallTrajectoryPayload has no charge field). I didn't add one, because that would be a server / net change. Instead `FxMath.contactCharge(vOut)` reads the charge back from the launch speed: (|v0| / TimeScale − MinSpeed) / (MaxSpeed − MinSpeed), clamped. That inverts exactly what TouchMath.spikeVelocity builds, so it's the charge the ball's speed already shows every client (R5).
+    - Difference 1: a tired hitter (power < 1) reads a little lower.
+    - Difference 2: Zone power > 1 is clamped at 1.
+    - If you want the exact server charge, it needs a `charge` field on the spike's payload. That's a lane C-sized change.
+- **stillpoint-release-burst:**
+  - New knob `Anim.Fx.Stillpoint.ReleaseBurstScale` 0.6, in TuneList.
+  - New `FxMath.releasePlan(v)`: the spike's ImpactBurst + ShockRing at t = 0, under the same gates (low quality = burst only; ImpactEffects off = nothing). It plays on SpikeFx's pooled impact rigs in spike colours, sizes × 0.6 (× BurstScale × distanceComp).
+  - **Trigger (differs from the spec's `freeze(false)` hint, on purpose):** the burst fires when BallRenderer's `releaseHold` lets go of the held ball, so it plays at the moment the drawn ball actually leaves the contact. On a remote client that is up to drawDelay after the thaw. The call is `StillpointFx:Leave`, given the held position, the drawn path's kind / v0, and the cancel check.
+  - Why not hang it on `freeze(false)`: that hold release can run inside BallRenderer's own GameClock.Changed handler, before StillpointFx hears the thaw. So `StillpointFxModel.leave` doesn't wait for the thaw. It uses its own arm: set by `activate`, spent by the first leave (once per freeze).
+  - **No burst** for:
+    - the timeout / "left" drop (its kind is the live touch's, often "Spike", but v0 = 0, so it's gated by speed > 1);
+    - a non-spike path;
+    - a cancelled predicted freeze;
+    - after clearAll;
+    - an arm older than FreezeTime + 2 × PredictionTimeout.
+  - The pick's spike itself plays no ContactFeedback touch (requestTime nil), so this burst is its only impact effect, as before plus the burst.
+- **Rows (all new, all pass):**
+  - FxMath.spec row 13: chargeScale (exact values, monotone, clamps, NaN / nil, Tune knobs, TuneList); contactCharge (inverts spikeVelocity at TimeScale 1 and 0.8; tired lower; Zone clamped; nil / zero); `mul` × BurstScale × comp for own and remote; NaN mul ignored; the wind-up unchanged; releasePlan per viewer.
+  - SpikeFxModel.spec row 10: the release burst on a pooled rig at 30 / 60 / 144 fps (each layer once on the leave frame, ≤ MaxAlive, rig freed when they die, clearAll takes it); props × mul (release 0.6, full charge 1.15), remote wind-up still 2.1.
+  - StillpointFxModel.spec row 9: once per activation, either order with the thaw, every no-burst case above, the next freeze arms again.
+  - StillpointFxModel.spec row 10: wiring (source): releaseHold → Leave → ReleaseBurst; Impact × chargeScale.
+- **Mutations, 9 of 9 killed (hand-run):**
+  - FxMath: chargeScale without the clamp; NaN not mapped to Min; contactCharge without the TimeScale; sizeScale ignoring `mul`.
+  - StillpointFxModel.leave: not spending the arm; ignoring `cancelled`; any kind / speed; clearAll keeping the arm.
+  - SpikeFxModel.props: dropping `mul`.
+  - The NaN mutant first **survived**, because `expect.near` passes a NaN actual: `math.abs(NaN − x) > tol` is false. My rows now use `expect.equal` there.
+  - **Test-infra gap for lane C:** `tests/expect.luau` `expect.near` should fail on NaN. Not fixed here, because changing it may surface other specs that silently pass NaN.
+- **Scope:** client presentation only (`Anim.Fx.*`, SpikeFx / StillpointFx / BallRenderer views, pure FxMath / SpikeFxModel / StillpointFxModel). No sim module reads Anim.Fx, and FxMath now requires BallSim, not the other way round. So the default hash **a9923504** is unchanged (by reasoning). check_all WARNs that the hash is unmeasured because Config / TuneList changed.
+- **Studio:** not run this iteration. **Owed (next A iteration):** the side-20 and gameplay strips at charge 0.3 vs 1.0 (burst visibly bigger at 1.0), the Stillpoint release strip, and the check that the ball is never covered after +0.05 at 1.15×.
+- **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (427 s; cache + affected full): 2891 passed + 171 cached + 2 pending = 3064`. WARN: default hash unmeasured (reasoning above).
+- **Next (A):** the T-196 Studio strips, then T-181 part 4 + A-186's refit (A-189).

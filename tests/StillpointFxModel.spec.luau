@@ -23,7 +23,18 @@
 --   8. wiring (source): FreezeController no longer snaps the grade (no Saturation constant, grayValues written every
 --      Heartbeat, the prediction plays the activation); StillpointController no longer writes the saturation and plays
 --      the pick ripple at the send; every SpikeFx clear site clears StillpointFx too.
+--   9. T-196 the release burst: armed by the activation, played once when the ball leaves the hold on the pick's spike
+--      (the leave before or after the thaw); a timeout / "left" drop (speed 0), a non-spike path, a cancelled
+--      prediction or no activation -> none, and each spends the arm; none after clearAll; an arm older than FreezeTime
+--      + 2 x PredictionTimeout is dead; the next freeze arms again;
+--  10. T-196 wiring (source): BallRenderer's hold release calls StillpointFx:Leave with the drawn path's kind / v0 and
+--      the cancel check; Leave plays SpikeFx:ReleaseBurst (FxMath.releasePlan x releaseScale); SpikeFx:Impact sizes
+--      x chargeScale(contactCharge(vOut)).
 -- Mutations (each seen failing, then reverted; hand-run 2026-12-05):
+--   (m7) T-196: leave() not spending the arm (a second leave plays again): row 9 fails.
+--   (m8) T-196: leave() ignoring `cancelled`: row 9 fails.
+--   (m9) T-196: leave() playing on any kind / speed (the timeout drop bursts): row 9 fails.
+--   (m10) T-196: clearAll() keeping burstAt: row 9 fails.
 --   (m1) grayIn starting from 0 instead of the shown share: row 2 fails.
 --   (m2) activate() without the once-per-freeze check: row 4 fails.
 --   (m3) freeze(false) keeping playedAt: row 5 fails (a second release ripple).
@@ -295,5 +306,78 @@ return function(test)
 			local _, still = string.gsub(src, "StillpointFx:ClearAll%(", "")
 			expect.equal(still, spike, `{file}: every SpikeFx clear clears StillpointFx too`)
 		end
+	end)
+	test("9. T-196 the release burst: once per activation, only on the pick's spike", function()
+		local m = StillpointFxModel.new()
+		expect.equal(StillpointFxModel.leave(m, "Spike", 140, false, 0), false, "no activation: none")
+		-- thaw first, then the hold releases on the pick's path
+		StillpointFxModel.freeze(m, true, 10)
+		StillpointFxModel.activate(m, 10)
+		StillpointFxModel.freeze(m, false, 11.5)
+		expect.equal(StillpointFxModel.leave(m, "Spike", 140, false, 11.6), true, "the pick leaves: burst")
+		expect.equal(StillpointFxModel.leave(m, "Spike", 140, false, 11.7), false, "once")
+		-- the hold releases on the thaw frame, before StillpointFx hears the thaw
+		StillpointFxModel.freeze(m, true, 20)
+		StillpointFxModel.activate(m, 20)
+		expect.equal(StillpointFxModel.leave(m, "Spike", 120, false, 20.8), true, "leave before the thaw")
+		expect.equal(StillpointFxModel.freeze(m, false, 20.8), true, "the release ripple still plays")
+		-- timeout / "left": the ball just drops (v0 = 0), kind = the live touch's (often "Spike")
+		StillpointFxModel.activate(m, 30)
+		expect.equal(StillpointFxModel.leave(m, "Spike", 0, false, 33), false, "the drop: none")
+		expect.equal(StillpointFxModel.leave(m, "Spike", 140, false, 33.1), false, "spent by the drop")
+		StillpointFxModel.freeze(m, false, 33.2)
+		-- a non-spike path / NaN speed / a cancelled prediction
+		StillpointFxModel.activate(m, 40)
+		expect.equal(StillpointFxModel.leave(m, "Set", 40, false, 40.5), false, "not a spike")
+		StillpointFxModel.freeze(m, false, 40.6)
+		StillpointFxModel.activate(m, 50)
+		expect.equal(StillpointFxModel.leave(m, "Spike", 0 / 0, false, 50.5), false, "NaN speed")
+		StillpointFxModel.freeze(m, false, 50.6)
+		StillpointFxModel.activate(m, 60)
+		expect.equal(StillpointFxModel.leave(m, "Spike", 100, true, 60.2), false, "cancelled prediction")
+		expect.equal(StillpointFxModel.leave(m, "Spike", 100, false, 60.3), false, "spent by the cancel")
+		StillpointFxModel.freeze(m, false, 60.4)
+		-- clearAll (reset / rally end / replay)
+		StillpointFxModel.activate(m, 70)
+		StillpointFxModel.clearAll(m)
+		expect.equal(StillpointFxModel.leave(m, "Spike", 140, false, 70.5), false, "cleared: none")
+		-- a stale arm (the hold never released)
+		local life = Tune.get("Techniques.Stillpoint.FreezeTime") + 2 * Config.Ball.PredictionTimeout
+		StillpointFxModel.activate(m, 100)
+		expect.equal(StillpointFxModel.leave(m, "Spike", 140, false, 100 + life + 0.01), false, "stale arm")
+		StillpointFxModel.activate(m, 200)
+		expect.equal(
+			StillpointFxModel.leave(m, "Spike", 140, false, 200 + life - 0.01),
+			true,
+			"inside: plays"
+		)
+		-- the next freeze arms again
+		StillpointFxModel.freeze(m, false, 210)
+		StillpointFxModel.activate(m, 300)
+		expect.equal(StillpointFxModel.leave(m, "Spike", 140, false, 301), true, "next freeze plays")
+	end)
+
+	test("10. T-196 wiring: hold release -> Leave -> ReleaseBurst; Impact x chargeScale", function()
+		local br = fs.readFile("src/client/Controllers/BallRenderer.luau")
+		local release = between(br, "local function releaseHold(", "\nend\n")
+		local leave = string.find(release, "StillpointFx:Leave(", 1, true)
+		expect.truthy(leave ~= nil, "releaseHold calls StillpointFx:Leave")
+		for _, arg in { "track.kind", "track.traj.v0", "FreezePredict.cancelledSince(holdCancels" } do
+			expect.truthy(string.find(release, arg, 1, true) ~= nil, `with {arg}`)
+		end
+		local sf = fs.readFile("src/client/Controllers/StillpointFx.luau")
+		local leaveFn = between(sf, "function StillpointFx:Leave(", "\nend\n")
+		expect.truthy(string.find(leaveFn, "StillpointFxModel.leave(", 1, true) ~= nil, "the model decides")
+		expect.truthy(string.find(leaveFn, "SpikeFx:ReleaseBurst(", 1, true) ~= nil, "on the spike rigs")
+		local spike = fs.readFile("src/client/Controllers/SpikeFx.luau")
+		local burst = between(spike, "function SpikeFx:ReleaseBurst(", "\nend\n")
+		expect.truthy(string.find(burst, "FxMath.releasePlan(", 1, true) ~= nil, "burst + ring")
+		expect.truthy(string.find(burst, "FxMath.releaseScale()", 1, true) ~= nil, "x ReleaseBurstScale")
+		local impact = between(spike, "function SpikeFx:Impact(", "\nend\n")
+		expect.truthy(
+			string.find(impact, "FxMath.chargeScale(FxMath.contactCharge(vOut))", 1, true) ~= nil,
+			"the impact x chargeScale for every viewer"
+		)
+		expect.truthy(string.find(spike, "mul = shot.mul", 1, true) ~= nil, "the multiplier reaches props")
 	end)
 end

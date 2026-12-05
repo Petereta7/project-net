@@ -13,6 +13,11 @@
 --   * The pick: a small ice floor ripple on the chosen cell (SpFloor's look, PickSize over PickLife).
 --   * The release: an outward ripple (SpRipple) at the hitter while the grade tweens back, only when an activation
 --     played for this freeze.
+--   * T-196, the release burst: when the drawn ball leaves the freeze's hold on the pick's spike, the spike's burst +
+--     shock ring at the ball (SpikeFx, x ReleaseBurstScale). Armed by the activation, spent by the first leave (once per
+--     freeze); a timeout / "left" drop (no speed), a non-spike path or a cancelled prediction spend it with no burst.
+--     The leave and the thaw arrive in either order (BallRenderer releases the hold on the thaw frame when the pick
+--     path is already in), so the arm doesn't wait for freeze(false).
 --
 -- Cosmetic, client only: nothing here feeds the sim, so the default hash doesn't move.
 
@@ -85,10 +90,11 @@ end
 
 export type Model = {
 	playedAt: number?, -- when this freeze's activation played (nil = none yet)
+	burstAt: number?, -- T-196: when the release burst was armed (the activation); nil = spent / none
 }
 
 function StillpointFxModel.new(): Model
-	return { playedAt = nil }
+	return { playedAt = nil, burstAt = nil }
 end
 
 local function stale(m: Model, now: number): boolean
@@ -103,6 +109,7 @@ function StillpointFxModel.activate(m: Model, now: number): boolean
 		return false
 	end
 	m.playedAt = now
+	m.burstAt = now
 	return true
 end
 
@@ -117,9 +124,36 @@ function StillpointFxModel.freeze(m: Model, frozen: boolean, now: number): boole
 	return played
 end
 
+-- T-196: the speed (studs/s) above which the path the ball leaves the hold on is a hit (the timeout drop starts at 0).
+StillpointFxModel.LEAVE_SPEED = 1
+
+-- T-196: the drawn ball left the freeze's hold at `now` on a path of `kind` launched at `speed` studs/s; `cancelled` =
+-- the predicted freeze was cancelled since the hold began. true = play the release burst now. Spends the arm whatever
+-- the answer, so it plays at most once per activation; an arm older than a freeze plus two prediction timeouts (the
+-- hold never released) is dead.
+function StillpointFxModel.leave(
+	m: Model,
+	kind: string?,
+	speed: number,
+	cancelled: boolean,
+	now: number
+): boolean
+	local at = m.burstAt
+	m.burstAt = nil
+	if at == nil or cancelled then
+		return false
+	end
+	local life = Tune.get("Techniques.Stillpoint.FreezeTime") + 2 * Config.Ball.PredictionTimeout
+	if now - at > life or now < at then
+		return false
+	end
+	return kind == "Spike" and speed == speed and speed > StillpointFxModel.LEAVE_SPEED
+end
+
 -- Practice reset, death, rally end, replay (L6): forget the activation (the view clears every emitter).
 function StillpointFxModel.clearAll(m: Model)
 	m.playedAt = nil
+	m.burstAt = nil
 end
 
 local function copy(layer: FxMath.Layer, name: string): any

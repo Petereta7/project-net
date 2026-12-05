@@ -2568,12 +2568,19 @@ local Config = {
 				MaxAlive = 15, -- T-194 budget: particles alive per spike at any moment (pooled, :Emit only)
 				Pool = 3, -- T-194 part 2: impact rigs made in Init (a 4th overlapping spike takes the oldest rig's place)
 				WindupPool = 12, -- T-194 part 2: wind-up rigs made in Init (one per charging hitter; more charging at once = no wind-up)
+				-- T-196 (human pick spike-impact-scale, 7:10 AM PST Dec 5): every impact layer's size x lerp(Min, Max, the
+				-- contact charge), for every viewer (after contact: the ball speed already shows the power, R5). The charge is
+				-- read back from the spike's launch speed (FxMath.contactCharge); the wind-up keeps its own rule.
+				ChargeScale = { Min = 0.8, Max = 1.15 }, -- T-196 TUNE
 			},
 			Stillpoint = {
 				GrayTween = 0.15, -- T-194 TUNE, s: the freeze grade tweens in (and back out on the release) over this (was a snap)
 				RippleScale = 1, -- T-194 TUNE: sp_ripple / sp_floor sizes x this (9.5 / 14 studs at 1)
 				PickLife = 0.25, -- T-194 TUNE, s: the small ice floor ripple on the picked cell
 				PickSize = 6, -- T-194 TUNE, studs: that ripple's final size
+				-- T-196 (human pick stillpoint-release-burst): when the ball leaves the freeze toward the picked cell, the
+				-- spike's burst + shock ring play at the ball, sizes x this (spike colours, the pooled SpikeFx rigs)
+				ReleaseBurstScale = 0.6, -- T-196 TUNE
 			},
 			Trail = {
 				Width = 0.9, -- T-194 TUNE, studs at the ball (-> 0 at the tail); the ball is 1.875

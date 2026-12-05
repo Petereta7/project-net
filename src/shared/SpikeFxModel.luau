@@ -228,10 +228,17 @@ export type Props = {
 }
 
 -- One layer's per-viewer emitter values: Size keys x FxMath.sizeScale, the aligned variant's transparency and
--- ZOffset, the (Spike.Life-scaled) lifetime. Set on the pooled emitter right before its :Emit.
+-- ZOffset, the (Spike.Life-scaled) lifetime. Set on the pooled emitter right before its :Emit. `mul` (T-196): the
+-- impact's chargeScale / the Stillpoint release's releaseScale.
 function SpikeFxModel.props(
 	layer: FxMath.Layer,
-	v: { own: boolean, charge: number?, dist: number?, aligned: boolean }
+	v: {
+		own: boolean,
+		charge: number?,
+		dist: number?,
+		aligned: boolean,
+		mul: number?,
+	}
 ): Props
 	local s = FxMath.sizeScale(layer, v)
 	local size: { FxMath.Key } = {}

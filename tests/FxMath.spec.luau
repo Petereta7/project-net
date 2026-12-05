@@ -26,7 +26,15 @@
 --      out mirrors in; frame-rate independent;
 --  12. trailOn: only after a spike, inside the window, at speed; chargeWriteDue <= ChargeWriteRate writes a second at
 --      144 fps; texturesReady false until every texture of a kind is uploaded (the views keep today's puff); all uploaded in part 4.
+--  13. T-196 chargeScale: lerp(0.8, 1.15, charge), monotone, clamped, nil / NaN -> Min, its Tune knobs; contactCharge
+--      reads the charge back from TouchMath.spikeVelocity at any TimeScale (a tired hitter reads lower, Zone power is
+--      clamped at 1); sizeScale's `mul` multiplies BurstScale x distanceComp for every viewer; the wind-up rule is
+--      unchanged; releasePlan = burst + ring at 0 (burst only at low quality, nothing with ImpactEffects off).
 -- Mutations (each seen failing, then reverted; hand-run 2026-12-05):
+--   (m8) T-196: chargeScale without the clamp (a charge 1.5 grows past Max): row 13 fails.
+--   (m9) T-196: chargeScale with NaN not mapped to Min: row 13 fails.
+--   (m10) T-196: contactCharge not dividing out Ball.TimeScale: row 13 fails.
+--   (m11) T-196: sizeScale ignoring `mul`: row 13 fails.
 --   (m1) sizeScale using the charge for remote viewers (power leak): row 4 fails.
 --   (m2) due() with `e.at >= prev` (an emit on a frame boundary fires twice): row 6 fails.
 --   (m3) isAligned comparing the angle with `>=` (front / side viewers get -8): row 3 fails.
@@ -40,6 +48,7 @@ local serde = require("@lune/serde")
 
 local Config = require("../src/shared/Config")
 local FxMath = require("../src/shared/FxMath")
+local TouchMath = require("../src/shared/TouchMath")
 local Tune = require("../src/shared/Tune")
 local TuneList = require("../src/shared/TuneList")
 local expect = require("./expect")
@@ -592,5 +601,106 @@ return function(test)
 				`Textures.{key} is an rbxassetid ({tostring(id)})`
 			)
 		end
+	end)
+	test("13. T-196 chargeScale / contactCharge / mul / releasePlan", function()
+		local CS = FX.Spike.ChargeScale
+		expect.equal(CS.Min, 0.8, "Min 0.8 (the human's pick)")
+		expect.equal(CS.Max, 1.15, "Max 1.15")
+		expect.near(FxMath.chargeScale(0), 0.8, 1e-12, "charge 0")
+		expect.near(FxMath.chargeScale(1), 1.15, 1e-12, "charge 1")
+		expect.near(FxMath.chargeScale(0.5), 0.975, 1e-12, "charge 0.5")
+		expect.near(FxMath.chargeScale(1.5), 1.15, 1e-12, "clamped high")
+		expect.near(FxMath.chargeScale(-1), 0.8, 1e-12, "clamped low")
+		expect.equal(FxMath.chargeScale(0 / 0), 0.8, "NaN -> Min (equal: expect.near passes NaN)")
+		expect.equal(FxMath.chargeScale(nil), 0.8, "nil -> Min")
+		local prev = -math.huge
+		for i = 0, 20 do
+			local s = FxMath.chargeScale(i / 20)
+			expect.truthy(s >= prev - 1e-12, `monotone at {i / 20}`)
+			prev = s
+		end
+		Tune.withOverrides(
+			{ ["Anim.Fx.Spike.ChargeScale.Min"] = 0.5, ["Anim.Fx.Spike.ChargeScale.Max"] = 2 },
+			function()
+				expect.near(FxMath.chargeScale(0.5), 1.25, 1e-12, "the Tune knobs")
+			end
+		)
+		local listed = {}
+		for _, e in TuneList.Entries do
+			listed[e.path] = true
+		end
+		for _, path in
+			{
+				"Anim.Fx.Spike.ChargeScale.Min",
+				"Anim.Fx.Spike.ChargeScale.Max",
+				"Anim.Fx.Stillpoint.ReleaseBurstScale",
+			}
+		do
+			expect.truthy(listed[path], `{path} in TuneList`)
+		end
+
+		-- the charge the launch speed shows
+		local aim = Vector3.new(1, -0.4, 0.2)
+		for _, scale in { 1, 0.8 } do
+			Tune.withOverrides({ ["Ball.TimeScale"] = scale }, function()
+				for _, c in { 0, 0.3, 0.75, 1 } do
+					local v = TouchMath.spikeVelocity(aim, c, 1)
+					expect.near(FxMath.contactCharge(v), c, 1e-6, `charge {c} at TimeScale {scale}`)
+				end
+			end)
+		end
+		expect.truthy(
+			FxMath.contactCharge(TouchMath.spikeVelocity(aim, 1, 0.8)) < 1,
+			"a tired hitter's full charge reads lower"
+		)
+		expect.equal(FxMath.contactCharge(TouchMath.spikeVelocity(aim, 1, 1.3)), 1, "Zone power clamped at 1")
+		expect.equal(FxMath.contactCharge(nil), 0, "no velocity")
+		expect.equal(FxMath.contactCharge(Vector3.zero), 0, "no speed")
+
+		-- mul: x BurstScale x distanceComp, every viewer
+		local burst = FxMath.layer("Spike", "ImpactBurst") :: FxMath.Layer
+		local lines = FxMath.layer("Spike", "ChargeLines") :: FxMath.Layer
+		Tune.withOverrides({ ["Anim.Fx.Spike.BurstScale"] = 1.2 }, function()
+			for _, own in { true, false } do
+				expect.near(
+					FxMath.sizeScale(burst, { own = own, dist = 18, mul = FxMath.chargeScale(1) }),
+					1.2 * 1.5 * 1.15,
+					1e-12,
+					`full charge x BurstScale x comp (own {own})`
+				)
+				expect.near(
+					FxMath.sizeScale(burst, { own = own, dist = 18, mul = FxMath.chargeScale(0.3) }),
+					1.2 * 1.5 * (0.8 + 0.35 * 0.3),
+					1e-12,
+					`0.3 charge (own {own})`
+				)
+			end
+		end)
+		expect.equal(FxMath.sizeScale(burst, { own = true, dist = 8 }), 1, "no mul = 1")
+		expect.equal(FxMath.sizeScale(burst, { own = true, dist = 8, mul = 0 / 0 }), 1, "NaN mul ignored")
+		expect.equal(
+			FxMath.sizeScale(lines, { own = false, charge = 1 }),
+			2.1,
+			"the wind-up rule is unchanged"
+		)
+
+		-- the release burst: burst + ring at 0, spike layers (spike colours)
+		expect.equal(names(FxMath.releasePlan(OWN)), "ImpactBurst@0,ShockRing@0", "own")
+		expect.equal(names(FxMath.releasePlan(REMOTE)), "ImpactBurst@0,ShockRing@0", "remote")
+		expect.equal(
+			names(FxMath.releasePlan({ own = true, impact = true, flash = true, quality = 2 })),
+			"ImpactBurst@0",
+			"low quality: burst only"
+		)
+		expect.equal(
+			#FxMath.releasePlan({ own = true, impact = false, flash = true, quality = 10 }),
+			0,
+			"ImpactEffects off"
+		)
+		for _, e in FxMath.releasePlan(OWN) do
+			expect.equal(e.layer, FxMath.layer("Spike", e.layer.Name), "the spike's own layer")
+		end
+		expect.equal(FX.Stillpoint.ReleaseBurstScale, 0.6, "ReleaseBurstScale 0.6")
+		expect.equal(FxMath.releaseScale(), 0.6, "releaseScale")
 	end)
 end
