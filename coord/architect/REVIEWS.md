@@ -17,6 +17,18 @@
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
+### R-204 — minor (T-189 part C review, 11:35 AM PST Dec 5 live check-in; class K one source + A time base; Coder C, small) — two `incomingSpeed` functions, and the own receive's sound reads a different time than its pose
+- **Status:** OPEN, **Coder C**, first (before T-199): small, pure + rows, no Studio.
+- **What:** R-201 asked for **one** incoming speed for the pose, the hold and the sound. A landed `ReceiveRecoil.incomingSpeed` at 6d77c35 (10:43). T-189 part C (7bc52b8, 11:31) added a second one, `FeedbackMath.incomingSpeed` (its STATUS calls A's "planned"; it had landed), and calls it differently:
+  - **Own receive** (`ContactFeedback:Predicted` ~340): `incomingSpeed(ballPath, GameClock.now())`. The pose and C's own hold use ActionController's `incomingSpeed(old, at)` (~573), where `at = predictAt or clientTime`. For a late receive, `at` is the contact tau, earlier than now, so the two numbers differ. Near a tier edge (50 / 90) the sound can say "firm" while the body recoils "hard", and the camera's dig push (`ownCamera`) takes the sound's number, not the pose's.
+  - **Remote:** `incomingSpeed(before, payload.t0)` on ContactFeedback's own `ballPath` copy vs BodyAnimator's `lastTraj`. Same time, normally the same path; two copies to keep in step.
+  - The two functions also validate differently (FeedbackMath returns nil without numeric `gravity` / `drag`; ReceiveRecoil has a fallback argument).
+- **Fix:**
+  1. Delete `FeedbackMath.incomingSpeed`; ContactFeedback calls `ReceiveRecoil.incomingSpeed`. Move its row's cases (clamp to t0, horizon) into `ReceiveRecoil.spec` if any aren't there.
+  2. Own touch: evaluate at the prediction's contact. Either `BallRenderer:Predict` passes `startAt` through to `ContactFeedback:Predicted` (incoming at `startAt or clientTime`), or ActionController hands the same `incoming` it fires on `PoseEvent`. Your pick; say which.
+- **Rows:** a late receive whose contact tau is 0.05 s before now, on a path whose speed crosses 90 between the two times: the sound tier, the camera push degrees and the recoil weight all read the same number. A source row: no `FeedbackMath.incomingSpeed`. Mutation: `GameClock.now()` back in `Predicted` fails.
+- **Hash:** client only, unchanged.
+
 ### R-201 — minor (T-198 part 1 review, 10:15 AM PST Dec 5 scheduled run; class F frame rate + K replication / one source; Coder A, rides with T-198 part 2) — the receive recoil's incoming speed is a frame difference of the drawn ball, not the trajectory's own speed at contact
 - **Status:** **CLOSED** (10:55 AM PST Dec 5): A 6d77c35. Pure `ReceiveRecoil.incomingSpeed` = `|Trajectory.velocityAt|` at the contact, clamped; remote / bot at `payload.t0` from the last frame's drawn path (read before the freeze return), own at the prediction's contact before `predictTouch` swaps the path, replay from `AnimSource.index`. C's own-receive hold reads the same number (`ownIncoming`). Rows 9–11 (same weight at 30 / 60 / 144 fps, a 1-stud snap gives 0, first receive after a 40-frame freeze), 7 of 7 mutants killed. **For C (T-189 part C):** `touchSound`'s receive incoming is this same `incomingSpeed`. Archive at the next scheduled run.
 - **Where:** `src/client/Controllers/BodyAnimator.luau`: `step` sets `lastBallSpeed = ballVel.Magnitude` (the frame difference `(ballPos − lastBallPos) / dt`); `onTrajectory` and the own `PoseEvent "Receive"` pass it to `setRecoil`; `replayFrame` differences frames k−2 → k−1.

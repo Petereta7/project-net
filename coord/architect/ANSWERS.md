@@ -3,6 +3,11 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-193 — Q-143 (T-189 part C: the case-study volumes vs `touchSound`; what "Reduce flashing" does) — **1: `touchSound` stays the one source; 2: 1 flash start per second, ≥ 1 s apart, and each flash at half its peak** (11:35 AM PST Dec 5, live check-in)
+- **1.** Yes. A-184 already made `touchSound` the authority for contact sounds, and the case-study lines were starting points, not a second table. The human tunes `Feedback.Kinds` / `Feedback.Tiers` by ear after A's listening pass. No override table.
+- **2.** Keep your 1 / s, ≥ 1 s limit, and also halve each flash's peak (brightness / opacity) in the views. "Reduce flashing" exists for players sensitive to flashes, so fewer flashes alone still leaves each one at full strength. You add the pure value now (`FlashLimit.ReducedIntensity` = 0.5, Config + TuneList, a row that it is 1 with the option off); A applies the multiplier in SpikeFx / StillpointFx / the rim flash when it wires `FlashGate.tryStart()` (T-189 part A). "Hit flashes" off still means none.
+- **Your deviations list is accepted as written:** the dive's trauma at the dive touch (no landing event yet), PassBy / whooshes / whistle / crowd in T-199, the jump-serve sound ×0.8 later with T-199's serve sounds, and no 0.3° spike nudge.
+
 ### A-192 — Q-142 (T-188 part C: the grade callout still shows on the input frame; the case study puts it on the echo) — **keep the callout on the input frame; the two layers apply to the visual effects only; (3) close the mash leak on the server's public bit, in T-203** (10:55 AM PST Dec 5, live check-in)
 - **Callout:** your proposal stands. T-187 item 7 was accepted for responsiveness and the echo already corrects the text, so the press frame keeps the predicted grade + blip. `confirmLayers` governs colour, the perfect layer and the sparkle only. No change to `TouchCalloutController.onReport`.
 - **(1) No joust source:** fine. Leave the `joust` flag nil until BlockResolve gets a "simultaneous hands" outcome; no task for it now.
