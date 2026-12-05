@@ -120,6 +120,49 @@ return function(test)
 		end)
 	end)
 
+	-- Mutation notes (STANDBY sweep, Coder B, Dec 5): 21 line-targeted mutants over src/shared/BotLimits.luau vs every spec that
+	-- requires it (BotLimits, BotLatency, BotIntercept, BotServe, BotTeam, AttackGrid, FlagLedger, PhaseDiag, PlannerSpeed,
+	-- RunAttack, SetterCall, TeamDefence): 15 killed, 6 survived (the on() threshold `>=` -> `>`, 0.5 -> 1 / 0.99 / 0.01,
+	-- and both table.freeze calls dropped). The two rows below kill all 6.
+	test(
+		"mutation: on() switches at the documented 0.5 (>= 0.5 on, just under off), whatever the live limit says",
+		function()
+			for _, case in
+				{
+					{ 0.5, true },
+					{ 0.75, true },
+					{ 1, true },
+					{ 0.4999, false },
+					{ 0.25, false },
+					{ 0, false },
+				}
+			do
+				local v, want = case[1], case[2]
+				Tune.withOverrides({ ["Bot.HumanLimits"] = v, ["Bot.Reaction"] = 0.3 }, function()
+					expect.equal(BotLimits.on(), want, `on() at HumanLimits {v}`)
+					expect.equal(
+						BotLimits.reaction(),
+						if want then OLD.Reaction else 0.3,
+						`reaction at HumanLimits {v}`
+					)
+				end)
+			end
+		end
+	)
+
+	test(
+		"mutation: NAMES and the module are frozen (a caller can't add a limit that get would then refuse)",
+		function()
+			expect.truthy(table.isfrozen(BotLimits.NAMES), "NAMES frozen")
+			expect.truthy(table.isfrozen(BotLimits), "module frozen")
+			expect.truthy(
+				not pcall(table.insert, BotLimits.NAMES :: any, "Difficulty"),
+				"NAMES refuses an insert"
+			)
+			expect.equal(#BotLimits.NAMES, 4)
+		end
+	)
+
 	test(
 		"T-116: TuneList has the switch + Bot.Reaction in Bots; BotParams never tunes a limit or the switch",
 		function()

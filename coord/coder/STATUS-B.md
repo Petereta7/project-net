@@ -1620,3 +1620,24 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (261 s; affected 22 of 271 specs; 225 passed + 2580 cached = 2805);
   CI runs the full suite. No Studio.
 - **Next (B):** the `Bot.AimTurn` flip once A's Studio rows pass; otherwise STANDBY.
+
+### STANDBY BotLimits mutation rows — DONE: 21-mutant sweep, 2 new rows kill all 6 survivors; SetterCall red on Windows since T-155 (Coder B)
+- **Pick:** lane B still has nothing claimable (the `Bot.AimTurn` flip waits for lane A's T-173 Studio rows; A claimed them 23:31).
+  Handbook 04 standby "add a missing mutation row": `tests/BotLimits.spec` had no mutation notes, and BotLimits is bot-lane.
+- **Sweep:** 21 line-targeted mutants over `src/shared/BotLimits.luau` (on() threshold / compare / negation, unknown-name check,
+  the on / off branch reads, reaction's name, NAMES entries, the `known` loop, both freezes) vs every spec that requires it (BotLimits,
+  BotLatency, BotIntercept, BotServe, BotTeam, AttackGrid, FlagLedger, PhaseDiag, PlannerSpeed, RunAttack, SetterCall, TeamDefence):
+  15 killed, **6 survived** (`>= 0.5` -> `> 0.5`, 0.5 -> 1 / 0.99 / 0.01, NAMES not frozen, module not frozen).
+- **Rows (`tests/BotLimits.spec.luau`, 2 `mutation:` rows):** on() switches at the documented 0.5 (0.5 / 0.75 / 1 on, 0.4999 / 0.25 /
+  0 off, and reaction() follows it against a live `Bot.Reaction` 0.3); NAMES and the module are frozen (an insert into NAMES errors).
+  After: **21 of 21 killed**, none equivalent.
+- **Found on the way (not this commit's; for the Architect / lane C):** `SetterCall.spec` "assign (flag 1): at the set touch a call
+  that holds is kept…" **fails on Windows** (`SetterCall.spec.luau:497: one attack from the real set: expected 0, got 1`) on a clean
+  tree, run alone, but passes on Linux CI (green on 05bd171). `git bisect` on this PC: first bad = **3eaae2f (T-155, C: one ball, Drag /
+  TimeScale / Set speeds)**; 0cea975 passes. So since Dec 3 the flag-1 setter-call scene differs by platform (likely a libm
+  `exp` / `pow` difference in the drag path tipping the crossing-set case), and local `check_all` hides it because the result comes
+  from the shared result cache. Proposed fix (owner's choice): make that row's crossing case not sit on the boundary (pick the set so
+  `landPos.X` is clearly on one side), or check platform parity of BallSim's drag in a row. Not chased further: ball module = lane C.
+- **Hash:** 177f502c unchanged (tests only, no src change).
+- **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (142 s; affected 20 of 271 specs); CI runs the full suite. No Studio.
+- **Next (B):** the `Bot.AimTurn` flip once A's Studio rows pass; otherwise STANDBY.
