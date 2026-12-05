@@ -1149,6 +1149,190 @@ local Config = {
 				Set = { perfect = 2 }, -- T-189
 			},
 		},
+		-- T-188 part 1 (GAMEFEEL_IMPACT_VFX §3 / §4; human 7:20 AM PST Dec 5: every touch gets its own colour). The
+		-- touch impact's tier rows, read by FeedbackMath.impactTier. Client-only, cosmetic: starting proposals for the
+		-- HUMAN's eye; the sim hash never reads them. Per row: HoldFrames (the body hit-stop frames at 60 fps), Size (studs, the
+		-- burst), Sparks (streak sparks), Life (s), Alpha (x the layers' opacity), White (the full-white hot core: only
+		-- spike perfect + block stuff), FlashFill / FlashFrames (own Highlight; FlashFrames 0 = no flash), BothHold
+		-- (the hitter holds too: a stuff), and the shape flags Star / Ring / Band / Flat / Dust.
+		Impact = {
+			Rows = {
+				Spike = {
+					perfect = {
+						HoldFrames = 4,
+						Size = 4,
+						Sparks = 8,
+						Life = 0.25,
+						Alpha = 1,
+						White = true,
+						FlashFill = 0.5,
+						FlashFrames = 2,
+						Star = true,
+						Ring = true,
+					}, -- T-188, §3 "Spike perfect"
+					good = {
+						HoldFrames = 3,
+						Size = 3,
+						Sparks = 5,
+						Life = 0.22,
+						Alpha = 1,
+						FlashFill = 0.7,
+						FlashFrames = 1,
+						Star = true,
+					}, -- T-188, §3 "Spike good"
+					late = { HoldFrames = 2, Size = 2, Sparks = 0, Life = 0.18, Alpha = 0.5, Ring = true }, -- T-188, §3 "Spike late" (ring only, alpha 0.5)
+				},
+				Block = {
+					stuff = {
+						HoldFrames = 3,
+						Size = 3.5,
+						Sparks = 6,
+						Life = 0.2,
+						Alpha = 1,
+						White = true,
+						FlashFill = 0.6,
+						FlashFrames = 2,
+						BothHold = true,
+						Band = true,
+					}, -- T-188, §3 "Block stuff" (the ball goes down on the hitter's side)
+					soft = { HoldFrames = 2, Size = 2, Sparks = 0, Life = 0.18, Alpha = 1, Band = true }, -- T-188, §3 "Block soft"
+				},
+				Serve = {
+					perfect = {
+						HoldFrames = 3,
+						Size = 3,
+						Sparks = 5,
+						Life = 0.2,
+						Alpha = 1,
+						FlashFill = 0.7,
+						FlashFrames = 1,
+						Star = true,
+						Ring = true,
+					}, -- T-188, §3 "Jump serve perfect" (sparks / life: between spike good and set perfect)
+					good = {
+						HoldFrames = 2,
+						Size = 2.5,
+						Sparks = 3,
+						Life = 0.2,
+						Alpha = 1,
+						Star = true,
+						Ring = true,
+					}, -- T-188, §3 "Jump serve good"
+					late = { HoldFrames = 2, Size = 2, Sparks = 0, Life = 0.18, Alpha = 1, Ring = true }, -- T-188, §3 "Jump serve late"
+					float = { HoldFrames = 1, Size = 1.5, Sparks = 0, Life = 0.18, Alpha = 1, Ring = true }, -- T-188, §3 "Float serve" (no spin cue)
+				},
+				Set = {
+					perfect = { HoldFrames = 1, Size = 1.8, Sparks = 4, Life = 0.18, Alpha = 1, Ring = true }, -- T-188, §3 "Set perfect" (4 sparkles, no white)
+					good = { HoldFrames = 1, Size = 1.4, Sparks = 0, Life = 0.18, Alpha = 1, Ring = true }, -- T-188, §3 "Set good"
+					late = { HoldFrames = 0, Size = 1.2, Sparks = 0, Life = 0.18, Alpha = 1, Ring = true }, -- T-188, §3 "Set late"
+				},
+				Receive = {
+					perfect = {
+						HoldFrames = 1,
+						Size = 1.6,
+						Sparks = 0,
+						Life = 0.16,
+						Alpha = 1,
+						Ring = true,
+						Flat = true,
+					}, -- T-188, §3 "Receive perfect" (flat ring on the platform)
+					good = {
+						HoldFrames = 0,
+						Size = 1.3,
+						Sparks = 0,
+						Life = 0.16,
+						Alpha = 1,
+						Ring = true,
+						Flat = true,
+					}, -- T-188, §3 "Receive good"
+					late = {
+						HoldFrames = 0,
+						Size = 1.1,
+						Sparks = 0,
+						Life = 0.16,
+						Alpha = 1,
+						Ring = true,
+						Flat = true,
+					}, -- T-188, §3 "Receive late"
+				},
+				Dive = {
+					hard = {
+						HoldFrames = 2,
+						Size = 1.6,
+						Sparks = 0,
+						Life = 0.16,
+						Alpha = 1,
+						Ring = true,
+						Dust = true,
+					}, -- T-188, §3 "Dive" (hard |v_in|)
+					soft = {
+						HoldFrames = 1,
+						Size = 1.2,
+						Sparks = 0,
+						Life = 0.16,
+						Alpha = 1,
+						Ring = true,
+						Dust = true,
+					}, -- T-188, §3 "Dive" (soft)
+				},
+			},
+			-- T-188: the public-speed tier (R5: every remote viewer, and any touch with no grade), studs/s: speed >= Top ->
+			-- the kind's top row, >= Mid -> its middle row, else its bottom row. The speed is the ball's OUTGOING speed for
+			-- Spike / Serve / Set / Feint, its INCOMING speed for Receive / Dive (a dig is graded by what it stopped).
+			-- Block has no speed tier (stuff / soft is public from the ball's direction: the caller passes it).
+			Speed = {
+				Spike = { Top = 115, Mid = 90 }, -- T-188 (Spike 60..140; the trail gate is ~0.7 x 140 = 98)
+				Serve = { Top = 95, Mid = 75 }, -- T-188, a jump serve (a floater is passed as "float")
+				Set = { Top = 55, Mid = 45 }, -- T-188 (Set 33.4..63.5)
+				Receive = { Top = 90, Mid = 50 }, -- T-188, incoming (the T-189 thump's SoftSpeed / HardSpeed)
+				Dive = { Top = 90, Mid = 90 }, -- T-188, incoming: >= 90 = hard, else soft (two rows)
+			},
+			-- T-188, §4 R3 / R4: another player's effect is smaller (x Remote, a teammate's x Teammate on size and alpha),
+			-- never white, half the sparks (rounded down), no flash; culled past CullDistance studs; a remote burst keeps
+			-- at least MinPixels on a ScreenHeight-pixel screen at Camera.FieldOfView.
+			Remote = 0.6, -- T-188, §4 R3
+			Teammate = 0.8, -- T-188, §4 R3
+			RemoteSparks = 0.5, -- T-188, §4 R3 "half the sparks"
+			CullDistance = 90, -- T-188, §4 R4, studs
+			MinPixels = 24, -- T-188, §4 R4
+			ScreenHeight = 1080, -- T-188, §4 R4 (the reference screen)
+			-- T-188 (human 7:20 AM PST Dec 5): each touch's colours, hot core -> inner -> mid -> outer ({ r, g, b }); every
+			-- layer cools as it ages, like the spike. The uploaded pass-2 sheets are luminance-only, so the colour comes
+			-- from the layers' ColorSequence: FeedbackMath.impactColors swaps the spike's palette for the kind's. Set is
+			-- mint, never gold (gold reads as the yellow ball).
+			Palette = {
+				Spike = {
+					Core = { 255, 255, 255 },
+					Inner = { 255, 224, 244 },
+					Mid = { 255, 95, 200 },
+					Outer = { 155, 77, 255 },
+				}, -- T-194 (unchanged)
+				Block = {
+					Core = { 255, 255, 255 },
+					Inner = { 216, 248, 255 },
+					Mid = { 63, 208, 255 },
+					Outer = { 30, 107, 255 },
+				}, -- T-188 #D8F8FF #3FD0FF #1E6BFF
+				Receive = {
+					Core = { 255, 255, 255 },
+					Inner = { 255, 230, 204 },
+					Mid = { 255, 154, 60 },
+					Outer = { 210, 69, 42 },
+				}, -- T-188 receive / dig / dive #FFE6CC #FF9A3C #D2452A
+				Set = {
+					Core = { 255, 255, 255 },
+					Inner = { 221, 255, 240 },
+					Mid = { 63, 224, 160 },
+					Outer = { 18, 156, 106 },
+				}, -- T-188 mint #DDFFF0 #3FE0A0 #129C6A
+				Serve = {
+					Core = { 255, 255, 255 },
+					Inner = { 242, 246, 255 },
+					Mid = { 185, 200, 255 },
+					Outer = { 116, 135, 200 },
+				}, -- T-188 #F2F6FF #B9C8FF #7487C8
+			},
+		},
 	},
 
 	-- T-189 part 0: camera feel (client-only, render only; GAMEFEEL_CAMERA_AUDIO_HAPTICS §3 / §4). Trauma 0..1 adds up

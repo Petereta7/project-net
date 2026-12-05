@@ -234,4 +234,303 @@ return function(test)
 			expect.near(st(lo, p0), -spread, 1e-9, `{kind} -0.5 st at jitter -1`)
 		end
 	end)
+
+	-- T-188 part 1: the touch impact tiers (GAMEFEEL_IMPACT_VFX §3 / §4) and the per-touch palette. Mutation notes in
+	-- STATUS-A (remote reading the grade, early -> good, the uncapped R4 floor, cull < vs <=, the core kept white, the
+	-- speed gate > vs >=, sparks rounded up).
+	local LADDERS = {
+		{ "Spike", { "perfect", "good", "late" } },
+		{ "Serve", { "perfect", "good", "late" } },
+		{ "Set", { "perfect", "good", "late" } },
+		{ "Receive", { "perfect", "good", "late" } },
+	}
+	local FIELDS = { "holdFrames", "sparks", "life", "alpha", "flashFrames" }
+
+	local function own(kind: string, grade: string?, speed: number?): FeedbackMath.ImpactTier
+		return FeedbackMath.impactTier(kind, speed or 0, grade, true, 0) :: FeedbackMath.ImpactTier
+	end
+
+	test("T-188: within a kind perfect > good > late (size strictly, every other column >=)", function()
+		for _, l in LADDERS do
+			for i = 1, #l[2] - 1 do
+				local a, b = own(l[1], l[2][i]), own(l[1], l[2][i + 1])
+				expect.equal(a.tier, l[2][i], `{l[1]} {l[2][i]} row`)
+				expect.truthy(a.size > b.size, `{l[1]} {l[2][i]} size > {l[2][i + 1]}`)
+				for _, f in FIELDS do
+					expect.truthy((a :: any)[f] >= (b :: any)[f], `{l[1]} {l[2][i]} {f} >= {l[2][i + 1]}`)
+				end
+			end
+		end
+		local stuff, soft = own("Block", "stuff"), own("Block", "soft")
+		expect.truthy(
+			stuff.size > soft.size and stuff.holdFrames > soft.holdFrames and stuff.sparks > soft.sparks,
+			"stuff > soft"
+		)
+		expect.truthy(stuff.bothHold and not soft.bothHold, "a stuff holds the hitter too")
+		local hard, light = own("Dive", nil, 95), own("Dive", nil, 40)
+		expect.equal(hard.tier, "hard", "dive 95 = hard")
+		expect.equal(light.tier, "soft", "dive 40 = soft")
+		expect.truthy(hard.size > light.size and hard.holdFrames > light.holdFrames, "hard dive > soft dive")
+		local late, float = own("Serve", "late"), own("Serve", "float")
+		expect.truthy(
+			late.size > float.size and late.holdFrames > float.holdFrames,
+			"a jump serve's late row > a floater"
+		)
+	end)
+
+	test("T-188: across kinds the top tiers run spike > block > serve > set > receive", function()
+		local tops = {
+			own("Spike", "perfect"),
+			own("Block", "stuff"),
+			own("Serve", "perfect"),
+			own("Set", "perfect"),
+			own("Receive", "perfect"),
+		}
+		for i = 1, #tops - 1 do
+			local a, b = tops[i], tops[i + 1]
+			expect.truthy(a.size > b.size, `{a.kind} size > {b.kind}`)
+			expect.truthy(
+				a.sparks > b.sparks or (a.sparks == 0 and b.sparks == 0),
+				`{a.kind} sparks > {b.kind}`
+			)
+			expect.truthy(
+				a.holdFrames >= b.holdFrames and a.life >= b.life,
+				`{a.kind} hit-stop / life >= {b.kind}`
+			)
+		end
+		expect.near(tops[1].size, 4, 1e-9, "spike perfect 4 studs")
+		expect.equal(tops[1].sparks, 8, "spike perfect 8 sparks")
+		expect.equal(tops[1].holdFrames, 4, "spike perfect HS 4")
+	end)
+
+	test("T-188: only spike perfect and block stuff are white, only the own touch flashes", function()
+		for kind, rows in Config.Feedback.Impact.Rows :: any do
+			for tier in rows do
+				local grade = tier
+				local t = FeedbackMath.impactTier(kind, 0, grade, true, 0) :: FeedbackMath.ImpactTier
+				if kind ~= "Block" and tier ~= "float" and kind ~= "Dive" then
+					expect.equal(t.tier, tier, `{kind} {tier} reached`)
+				end
+				local white = (kind == "Spike" and t.tier == "perfect")
+					or (kind == "Block" and t.tier == "stuff")
+				expect.equal(t.white, white, `{kind} {t.tier} white`)
+				local r = FeedbackMath.impactTier(kind, 0, grade, false, 10) :: FeedbackMath.ImpactTier
+				expect.equal(r.white, false, `{kind} {tier} remote never white`)
+				expect.equal(r.flashFrames, 0, `{kind} {tier} remote never flashes`)
+				expect.equal(r.flashFill, 1, `{kind} {tier} remote fill clear`)
+			end
+		end
+		expect.equal(own("Spike", "perfect").flashFrames, 2, "own spike perfect flashes 2 frames")
+		expect.equal(own("Spike", "late").flashFrames, 0, "spike late: no flash")
+	end)
+
+	test("T-188: remote <= local on every column, teammate x0.8, other x0.6, half the sparks", function()
+		local kinds = { "Spike", "Feint", "Block", "Serve", "Set", "Receive", "Dig", "Dive" }
+		local speeds = { 0, 40, 50, 60, 89.9, 90, 95, 115, 140 }
+		local dists = { 0, 5, 20, 45, 80, 90 }
+		for _, kind in kinds do
+			for _, v in speeds do
+				local mine = FeedbackMath.impactTier(kind, v, nil, true, 0) :: FeedbackMath.ImpactTier
+				for _, d in dists do
+					for _, mate in { false, true } do
+						local r =
+							FeedbackMath.impactTier(kind, v, nil, false, d, mate) :: FeedbackMath.ImpactTier
+						local at = `{kind} v {v} d {d} mate {mate}`
+						expect.equal(r.tier, mine.tier, `{at}: same speed tier`)
+						expect.truthy(r.size <= mine.size + 1e-9, `{at}: size`)
+						expect.truthy(
+							r.alpha <= mine.alpha and r.sparks <= mine.sparks,
+							`{at}: alpha / sparks`
+						)
+						expect.truthy(r.visible, `{at}: visible inside the cull`)
+					end
+				end
+			end
+		end
+		local s = own("Spike", "good")
+		local near = FeedbackMath.impactTier("Spike", 100, nil, false, 1) :: FeedbackMath.ImpactTier
+		local mate = FeedbackMath.impactTier("Spike", 100, nil, false, 1, true) :: FeedbackMath.ImpactTier
+		expect.near(near.size, s.size * 0.6, 1e-9, "other x0.6 size")
+		expect.near(near.alpha, 0.6, 1e-9, "other x0.6 alpha")
+		expect.near(mate.size, s.size * 0.8, 1e-9, "teammate x0.8 size")
+		expect.equal(near.sparks, 2, "5 sparks -> 2 (half, rounded down)")
+		expect.equal(mate.sparks, 2, "a teammate's sparks are halved too")
+	end)
+
+	test("T-188: R4 cull past 90 studs (remote only) and the 24 px floor, capped at the own size", function()
+		local at90 = FeedbackMath.impactTier("Spike", 128, nil, false, 90) :: FeedbackMath.ImpactTier
+		local past = FeedbackMath.impactTier("Spike", 128, nil, false, 90.01) :: FeedbackMath.ImpactTier
+		expect.truthy(at90.visible and not past.visible, "visible at 90, culled at 90.01")
+		expect.truthy(
+			(FeedbackMath.impactTier("Spike", 128, "perfect", true, 500) :: FeedbackMath.ImpactTier).visible,
+			"own: never culled"
+		)
+		-- floor = 24 x 2 d tan(35 deg) / 1080 studs: at 80 studs 2.489 > 4 x 0.6 = 2.4
+		local floor80 = 24 * 2 * 80 * math.tan(math.rad(35)) / 1080
+		local far = FeedbackMath.impactTier("Spike", 128, nil, false, 80) :: FeedbackMath.ImpactTier
+		expect.near(far.size, floor80, 1e-9, "a far remote burst keeps 24 px")
+		local setFar = FeedbackMath.impactTier("Set", 30, nil, false, 80) :: FeedbackMath.ImpactTier
+		expect.near(setFar.size, 1.2, 1e-9, "the floor never grows a burst past the own size")
+	end)
+
+	test(
+		"T-188: R5 a remote tier reads the speed only; the own grade wins over the speed; early = late",
+		function()
+			for _, g in { "perfect", "good", "late", "early" } do
+				for _, v in { 20, 100, 130 } do
+					local a = FeedbackMath.impactTier("Spike", v, g, false, 10) :: FeedbackMath.ImpactTier
+					local b = FeedbackMath.impactTier("Spike", v, nil, false, 10) :: FeedbackMath.ImpactTier
+					expect.equal(a.tier, b.tier, `remote grade {g} at {v} ignored`)
+					local o = FeedbackMath.impactTier("Spike", v, g, true, 0) :: FeedbackMath.ImpactTier
+					expect.equal(o.tier, if g == "early" then "late" else g, `own grade {g} at {v}`)
+				end
+			end
+			-- the public speed gates (>= Top / >= Mid)
+			local cases = {
+				{ "Spike", 115, "perfect" },
+				{ "Spike", 114.9, "good" },
+				{ "Spike", 90, "good" },
+				{ "Spike", 89.9, "late" },
+				{ "Set", 55, "perfect" },
+				{ "Receive", 49.9, "late" },
+				{ "Dive", 90, "hard" },
+				{ "Dive", 89.9, "soft" },
+			}
+			for _, c in cases do
+				expect.equal(own(c[1], nil, c[2]).tier, c[3], `{c[1]} at {c[2]}`)
+			end
+			expect.equal(
+				own("Spike", "bogus", 128).tier,
+				"perfect",
+				"an unknown grade falls back to the speed"
+			)
+			expect.equal(own("Spike", nil, 0 / 0).tier, "late", "NaN speed -> the bottom row")
+			expect.equal(
+				own("Block", nil, 140).tier,
+				"soft",
+				"Block: no qualifier = soft, whatever the speed"
+			)
+			expect.equal(own("Serve", "float", 140).tier, "float", "a floater stays a floater")
+			expect.equal(
+				(FeedbackMath.impactTier("Serve", 140, "float", false, 10) :: FeedbackMath.ImpactTier).tier,
+				"float",
+				"float is public"
+			)
+			expect.equal(FeedbackMath.impactTier("Toss", 50, nil, true, 0), nil, "not a touch -> nil")
+		end
+	)
+
+	test(
+		"T-188: kinds map to rows and palettes (Feint: set rows, spike colours; Dig / Dive: receive colours)",
+		function()
+			local cases = {
+				{ "Spike", "Spike", "Spike" },
+				{ "Feint", "Set", "Spike" },
+				{ "Block", "Block", "Block" },
+				{ "Serve", "Serve", "Serve" },
+				{ "Set", "Set", "Set" },
+				{ "Receive", "Receive", "Receive" },
+				{ "Dig", "Receive", "Receive" },
+				{ "Dive", "Dive", "Receive" },
+			}
+			for _, c in cases do
+				local t = own(c[1], nil, 60)
+				expect.equal(t.kind, c[2], `{c[1]} rows`)
+				expect.equal(t.palette, c[3], `{c[1]} palette`)
+				expect.truthy(
+					(Config.Feedback.Impact.Palette :: any)[t.palette] ~= nil,
+					`{c[1]} palette exists`
+				)
+			end
+		end
+	)
+
+	local function hex(h: string): { number }
+		return {
+			tonumber(string.sub(h, 1, 2), 16) :: number,
+			tonumber(string.sub(h, 3, 4), 16) :: number,
+			tonumber(string.sub(h, 5, 6), 16) :: number,
+		}
+	end
+
+	test("T-188: the palette is the human's table (7:20 AM Dec 5); set is mint, never gold", function()
+		local want = {
+			Spike = { "FFFFFF", "FFE0F4", "FF5FC8", "9B4DFF" },
+			Block = { "FFFFFF", "D8F8FF", "3FD0FF", "1E6BFF" },
+			Receive = { "FFFFFF", "FFE6CC", "FF9A3C", "D2452A" },
+			Set = { "FFFFFF", "DDFFF0", "3FE0A0", "129C6A" },
+			Serve = { "FFFFFF", "F2F6FF", "B9C8FF", "7487C8" },
+		}
+		local roles = { "Core", "Inner", "Mid", "Outer" }
+		for name, hexes in want do
+			local pal = (Config.Feedback.Impact.Palette :: any)[name]
+			for i, role in roles do
+				local c, w = pal[role], hex(hexes[i])
+				expect.truthy(c[1] == w[1] and c[2] == w[2] and c[3] == w[3], `{name} {role} = #{hexes[i]}`)
+			end
+		end
+		for _, role in { "Inner", "Mid", "Outer" } do
+			local c = Config.Feedback.Impact.Palette.Set[role]
+			expect.truthy(not (c[1] > 180 and c[2] > 130 and c[3] < 110), `set {role} is not gold`)
+		end
+	end)
+
+	test(
+		"T-188: impactColors swaps every spike impact layer's colours by role; non-white cores take the inner",
+		function()
+			local spike = Config.Feedback.Impact.Palette.Spike
+			local function isSpikeColour(k: { number }): boolean
+				for _, c in spike :: any do
+					if k[2] == c[1] and k[3] == c[2] and k[4] == c[3] then
+						return true
+					end
+				end
+				return false
+			end
+			local count = 0
+			for _, layer in Config.Anim.Fx.Layers.Spike :: any do
+				if layer.EmitAt >= 0 then
+					for _, k in layer.Color do
+						expect.truthy(isSpikeColour(k), `{layer.Name} key {k[1]} is a spike palette colour`)
+						count += 1
+					end
+					local same = FeedbackMath.impactColors(layer.Color, "Spike", true)
+					for i, k in layer.Color do
+						for j = 1, 4 do
+							expect.equal(same[i][j], k[j], `{layer.Name} spike + white = unchanged`)
+						end
+					end
+				end
+			end
+			expect.truthy(count >= 10, "checked the impact layers' keys")
+			local keys = {
+				{ 0, 255, 255, 255 },
+				{ 0.2, 255, 224, 244 },
+				{ 0.5, 255, 95, 200, 0.4 },
+				{ 1, 155, 77, 255 },
+				{ 1, 1, 2, 3 },
+			}
+			local block = FeedbackMath.impactColors(keys, "Block", true)
+			local bp = Config.Feedback.Impact.Palette.Block
+			expect.equal(block[1][2] + block[1][3] + block[1][4], 765, "white core kept white")
+			expect.truthy(
+				block[2][2] == bp.Inner[1] and block[2][3] == bp.Inner[2] and block[2][4] == bp.Inner[3],
+				"inner -> block inner"
+			)
+			expect.truthy(
+				block[3][2] == bp.Mid[1] and block[3][4] == bp.Mid[3] and block[3][5] == 0.4,
+				"mid -> block mid, 5th field kept"
+			)
+			expect.truthy(block[4][2] == bp.Outer[1] and block[4][3] == bp.Outer[2], "outer -> block outer")
+			expect.truthy(block[5][2] == 1 and block[5][4] == 3, "another colour is kept")
+			expect.equal(block[3][1], 0.5, "times kept")
+			local dull = FeedbackMath.impactColors(keys, "Set", false)
+			local sp = Config.Feedback.Impact.Palette.Set
+			expect.truthy(
+				dull[1][2] == sp.Inner[1] and dull[1][3] == sp.Inner[2] and dull[1][4] == sp.Inner[3],
+				"non-white core -> the inner colour"
+			)
+			expect.equal(keys[1][2], 255, "the input keys are not changed")
+		end
+	)
 end

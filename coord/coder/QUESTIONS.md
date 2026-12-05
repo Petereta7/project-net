@@ -1287,3 +1287,11 @@ delete tasks (or the decision) retag them.
   wants the head to show from that side, the closest key-only option is FrontShoulder 95 / 93 with FrontArmOut 0 (34 / 31 rays), which
   costs some arm splay from behind. A real fix would change the shape: an arm across the body, or a camera further ahead.
 - **Meanwhile:** next lane A item (A-186's hold refit).
+
+### Q-141 — T-188: which impact rows and colours does a Feint (and a Dig) get? §3 and the T-188 palette don't list the feint (Coder A, 2026-12-05 PST)
+- **What part 1 did (`FeedbackMath.impactTier` / `impactColors`, STATUS-A "T-188 part 1"):** Feint uses **the Set's rows** (a soft touch:
+  1.8 / 1.4 / 1.2 studs, at most 4 sparkles, never white) **in the Spike's colours** (it is an attack touch; the colour says "attack", the
+  small size says "soft"). After the contact the feint's slow ball is public, so this leaks nothing pre-contact (R5). "Dig" (if a caller
+  ever names it) uses the Receive rows and colours; Dive uses its own two rows in the Receive colours.
+- **Proposed answer:** keep that. Alternative: Feint in the Set's mint as well (reads "a soft touch"); a one-line table change.
+- **Meanwhile:** part 2 (the views) goes on with the proposal.

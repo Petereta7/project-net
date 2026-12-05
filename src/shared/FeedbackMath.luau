@@ -191,4 +191,163 @@ function FeedbackMath.playOnce(memo: EventMemo, at: number, pos: Vector3): boole
 	return true
 end
 
+-- T-188 part 1 (GAMEFEEL_IMPACT_VFX §3 / §4): the touch impact's tier, pure. Rows: Config.Feedback.Impact.
+--
+--     local t = FeedbackMath.impactTier("Spike", 128, "perfect", true, 0)   -- own perfect spike: size 4, 8 sparks, white
+--     local r = FeedbackMath.impactTier("Spike", 128, nil, false, 30)       -- a remote viewer: speed tier, x0.6, no white
+--
+-- - `kind`: the touch kind (Spike / Feint / Block / Serve / Set / Receive / Dig / Dive); unknown kinds -> nil.
+-- - `speed`: the public ball speed, studs/s (outgoing for Spike / Serve / Set / Feint, incoming for Receive / Dig / Dive).
+-- - `grade`: the toucher's T-165 timing grade ("perfect" / "good" / "early" / "late"; early counts as late), read only
+--   when `isLocal` (R5: a remote viewer never sees the grade, its tier comes from the speed). Two public qualifiers are
+--   read for every viewer: Block "stuff" / "soft" (no qualifier = soft) and Serve "float" (a floater).
+-- - `isLocal`: the local player made the touch (flash, white core and full size are its own); `dist`: camera to the
+--   contact, studs (R4 cull / minimum size, remote only); `teammate`: a remote toucher on our team (x Teammate).
+export type ImpactTier = {
+	kind: string, -- the row table used (Feint -> Set, Dig -> Receive)
+	tier: string, -- the row's name ("perfect" / "good" / "late" / "stuff" / "soft" / "float" / "hard")
+	visible: boolean, -- false = culled (R4)
+	holdFrames: number, -- body hold frames at 60 fps
+	size: number, -- studs
+	sparks: number,
+	life: number, -- s
+	alpha: number, -- x the layers' opacity
+	white: boolean, -- the full-white hot core
+	flashFill: number, -- own Highlight fill (1 when there is no flash)
+	flashFrames: number, -- 0 = no flash
+	bothHold: boolean,
+	palette: string, -- a Config.Feedback.Impact.Palette key
+	star: boolean,
+	ring: boolean,
+	band: boolean,
+	flat: boolean,
+	dust: boolean,
+}
+
+-- Which row table and which palette a touch kind uses. Feint: the set's soft rows in the spike's colours (an attack
+-- touch, Q-141). Dig / Dive: the receive palette.
+local IMPACT_ROWS = {
+	Spike = "Spike",
+	Feint = "Set",
+	Block = "Block",
+	Serve = "Serve",
+	Set = "Set",
+	Receive = "Receive",
+	Dig = "Receive",
+	Dive = "Dive",
+}
+local IMPACT_PALETTE = {
+	Spike = "Spike",
+	Feint = "Spike",
+	Block = "Block",
+	Serve = "Serve",
+	Set = "Set",
+	Receive = "Receive",
+	Dig = "Receive",
+	Dive = "Receive",
+}
+local GRADED = { Spike = true, Serve = true, Set = true, Receive = true }
+
+-- The row name for a speed in a kind's row table (Top / Mid / bottom).
+local function speedTier(rows: string, speed: number): string
+	local s = (Config.Feedback.Impact.Speed :: any)[rows]
+	if rows == "Dive" then
+		return if speed >= s.Top then "hard" else "soft"
+	end
+	if speed >= s.Top then
+		return "perfect"
+	elseif speed >= s.Mid then
+		return "good"
+	end
+	return "late"
+end
+
+function FeedbackMath.impactTier(
+	kind: string,
+	speed: number,
+	grade: string?,
+	isLocal: boolean,
+	dist: number,
+	teammate: boolean?
+): ImpactTier?
+	local rowsName = IMPACT_ROWS[kind]
+	if rowsName == nil then
+		return nil
+	end
+	local imp = Config.Feedback.Impact
+	local v = if speed == speed then math.max(speed, 0) else 0
+	local tier: string
+	if rowsName == "Block" then
+		tier = if grade == "stuff" then "stuff" else "soft"
+	elseif rowsName == "Serve" and grade == "float" then
+		tier = "float"
+	elseif
+		isLocal
+		and GRADED[rowsName]
+		and (grade == "perfect" or grade == "good" or grade == "late" or grade == "early")
+	then
+		tier = if grade == "early" then "late" else grade :: string
+	else
+		tier = speedTier(rowsName, v)
+	end
+	local row = ((imp.Rows :: any)[rowsName] :: any)[tier]
+	local scale = if isLocal then 1 elseif teammate then imp.Teammate else imp.Remote
+	local size = row.Size * scale
+	local d = if dist == dist then math.max(dist, 0) else 0
+	if not isLocal then
+		-- R4: keep MinPixels on the reference screen (pixels = size / (2 d tan(fov / 2)) x ScreenHeight), but never
+		-- grow past the toucher's own size (R3: remote <= local)
+		local fov = math.rad(Config.Settings.Defaults.FieldOfView) -- the reference camera (the default setting)
+		local floor = imp.MinPixels * 2 * d * math.tan(fov / 2) / imp.ScreenHeight
+		size = math.min(row.Size, math.max(size, floor))
+	end
+	local flash = isLocal and (row.FlashFrames or 0) > 0
+	return {
+		kind = rowsName,
+		tier = tier,
+		visible = isLocal or d <= imp.CullDistance,
+		holdFrames = row.HoldFrames,
+		size = size,
+		sparks = if isLocal then row.Sparks else math.floor(row.Sparks * imp.RemoteSparks),
+		life = row.Life,
+		alpha = row.Alpha * scale,
+		white = isLocal and row.White == true,
+		flashFill = if flash then row.FlashFill else 1,
+		flashFrames = if flash then row.FlashFrames else 0,
+		bothHold = row.BothHold == true,
+		palette = IMPACT_PALETTE[kind],
+		star = row.Star == true,
+		ring = row.Ring == true,
+		band = row.Band == true,
+		flat = row.Flat == true,
+		dust = row.Dust == true,
+	}
+end
+
+local ROLES = { "Core", "Inner", "Mid", "Outer" }
+
+-- T-188: a spike layer's Color keys ({ t, r, g, b }, Config.Anim.Fx.Layers.Spike) recoloured for a palette: each key
+-- that is one of the spike palette's colours takes the same role's colour in `palette` (a Palette key); with `white`
+-- false the hot core takes the inner colour instead (only spike perfect / block stuff go full white). Keys of any other
+-- colour, extra fields (a 5th transparency value) and the times are kept. Unknown palette -> the spike's. New tables.
+function FeedbackMath.impactColors(keys: { { number } }, palette: string, white: boolean): { { number } }
+	local pal = Config.Feedback.Impact.Palette :: any
+	local from = pal.Spike
+	local to = pal[palette] or from
+	local out = {}
+	for i, key in keys do
+		local copy = table.clone(key)
+		for _, role in ROLES do
+			local c = from[role]
+			if key[2] == c[1] and key[3] == c[2] and key[4] == c[3] then
+				local n = to[if role == "Core" and not white then "Inner" else role]
+				copy[2], copy[3], copy[4] = n[1], n[2], n[3]
+				break
+			end
+		end
+		out[i] = copy
+	end
+	return out
+end
+
 return FeedbackMath
