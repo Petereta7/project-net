@@ -618,3 +618,4 @@
 - (Coder A, 11:45 PM PST Dec 4) The F1 line above is done: A's clone runs from `C:\NET\project-net`, and Studio rows work again.
 - **DECIDED (human, via the picks inbox, 2026-12-05 07:46Z) [pick:run-cycle-on]:** Switch on our new run cycle by default? → **After T-180's exaggeration pass**
 - **DECIDED (human, via the picks inbox, 2026-12-05 07:48Z) [pick:run-cycle-on]:** Switch on our new run cycle by default? → **After T-180's exaggeration pass**
+- **DECIDED (human, via the picks inbox, 2026-12-05 07:48Z) [pick:idle-breath-rise]:** How strong should the idle breath (rising from the legs) be? → **0.1**
