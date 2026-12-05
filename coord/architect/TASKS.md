@@ -52,7 +52,7 @@
 > - **NO MENUS / UI / CURRENCY / SHOP (human 9:44 PM: "no menu no UI no yen no shop none of that"):** build no menus, currency, shop, inventory or codes. **Core-function HUD is in scope** (human 9:48 PM: "the set and stamina bars u can work on those, anything that has to do with the core functions of the game u can continue to work on"). T-096 part 2 gives the set charge a proper bar: either the existing charge bar labelled "Set", or its own if that reads better. Stamina-bar improvements are fine too. Existing debug / test tools stay. **Coder C:** BotParams keeps `Bot.StillpointThink*`; just make sure no `Zone*` param is tunable (a row).
 > - **Quality bar unchanged:** same rows, mutation checks and sweeps as if B did them. Every bot change reports the 60 × set sweep vs the current default hash.
 > **CURRENT ORDER (3:15 AM PST Dec 5; U2 trim: older check-in and order lines are in `coord/architect/archive/TASKS-log-nov30-to-dec5.md`, verbatim; grep it for a cited time or ID). Default hash a9923504.**
-> - **A:** **T-180** (claimed 3954dda) → T-194 part 4 uploads + the six-view T-194 Studio session (also carries the T-187 leftovers) **as soon as the human approves the upload folder** (HUMAN.md) → T-181 → T-182 → T-183 → T-184 → T-185 → T-186 → T-178 → T-169.2.
+> - **A:** the T-181 Studio session (claimed 0fa1bcb) → **T-180 part 4: lean like the clip (human, 6:00 AM)** → A-186's hold refit → T-194 part 4 uploads + the six-view T-194 Studio session (also carries the T-187 leftovers) **as soon as the human approves the upload folder** (HUMAN.md) → T-182 → T-183 → T-184 → T-185 → T-186 → T-178 → T-169.2.
 > - **B:** **R-063 fix 3** (dive search, flag `Bot.DiveSearch`) → **R-069** fixes 2–5 (one flag each; fix 3 on the board-0 path) → R-077 item 4 → STANDBY. Full text: `archive/REVIEWS-old-open.md`.
 > - **C:** **T-189 part 0** (claimed d164044, pure math only) → **R-068 #3** (one-way delay > 0.25 s) → T-177 (after the human's key) → STANDBY.
 > - **Animations are no longer paused** (the old "Animations PAUSED" line is archived; the human resumed them Dec 3–4: T-168 / T-169 / T-180 …).
@@ -65,6 +65,7 @@
 - **Spot-check CharacterController** (classes B / D / E / F / L): InputController drops presses during a freeze and defers releases; the dive, the queued dive and the jump charge run on `GameClock.localNow`, which stands still while frozen; a death mid-dive is dropped by `DiveMath.dropOnDeath` before the freeze return (R-193); a double dive press is guarded by `diving()`; the Zone is an end time evaluated per use; no `os.clock` / `tick`. No new R. Next spot-check: BodyAnimator.
 - **Lanes B and C were about to run dry**, so **T-189 part 0** (pure camera-shake and touch-sound math, no views) is queued for C after T-174 part 2.
 - **Order:** A: T-180 (claimed) → the uploads + six-view session as soon as the folder is approved → T-181 …; B: T-195 → STANDBY; C: R-195 (claimed) → T-174 part 2 → T-189 part 0 → T-177 (after the key) → STANDBY.
+**6:00 AM PST Dec 5 (live, human):** pick `run-lean` → **"Follow the clip"** → **T-180 part 4** (Start.Lean about −42, re-fit, clip-camera Studio pass), A next after the T-181 Studio session.
 **5:55 AM PST Dec 5 (live check-in):** reviewed b6e3244..0fa1bcb. CI green on 3b84032 / d8259b4.
 - **A 78061c9 (R-023 fix 1 + fix 2 for BlockReady)** is IN CODE.
   - Planted shuffle feet now turn about the root (`PoseMath.holdFeet`): the turning drift goes 0.399 → 5e-7; 4 of 4 mutants killed.
@@ -1858,6 +1859,12 @@
   - a receive foot trace.
 
 ### T-180 — Run pass 3: exaggerate the sprint like the clip (human 8:10 PM PST Dec 4)   [lane A]
+- **HUMAN DECIDED (6:00 AM PST Dec 5, pick `run-lean`): "Follow the clip" → more upright.** **Part 4 (A, next after the T-181 Studio session):**
+  - Start.Lean −55 → about **−42** (the clip's f9 trunk ≈ 40°), with End.Lean re-fitted to keep the rise through the hold;
+  - re-fit the foot rows (row 5 / 18; still "touch, don't skate");
+  - re-check row 19 (forward hand below the head centre);
+  - one Studio session with the same clip-camera method as part 2 / 3. **Bars:** head visible at all four frames (≥ 40 of 162 rays), head / hip within 10 % of the clip at ≥ 3 of 4, silhouette w/h within 15 % of the clip, head bob ≤ 6 %, 1-frame touches. Send the new clip | ours pair image.
+  - `Anim.RunCycle` stays 0 until the human sees the pair and says turn it on.
 - **Status:** OPEN, lane A. **Part 1 (keys + hip curve + snap + RateExp, offline) in code** (A 8b3f3a2, CI green, 3:30 AM PST Dec 5; A-183: row 18's "touch, don't skate" bar replaces 0.1 stud). Next: part 2 (Studio pairs, claimed 5627a2c); a foot-lock part 3 only if the frames show a slide. Research: `docs/research/library/MOTION_POSE_DESIGN.md` §1–§5.
 - **Why:** the human says ours is "a lot less exaggerated: the limbs are further out and he's tilted further down". The measured causes, most important first:
   1. Every limb moves in one plane: no hip or arm splay, and the back arm is crossed in behind the body.

@@ -1,6 +1,6 @@
 {
   "_about": "Open decisions for the human (Architect-owned). The net-picks mod shows status 'open' picks; an answer is appended to coord/HUMAN.md as a DECIDED line tagged [pick:<id>]. The Architect then sets status 'answered' with the answer.",
-  "updated": "2026-12-05T12:35Z",
+  "updated": "2026-12-05T14:00Z",
   "picks": [
     {
       "id": "gamefeel-priority",
@@ -231,10 +231,11 @@
         "More upright, like the clip"
       ],
       "recommended": "Keep the deep lean",
-      "status": "open",
+      "status": "answered",
       "asked": "2026-12-05",
       "image": "docs/art/picks/run-pass3-lean.png",
-      "imageCaption": "Left: your clip. Middle: pass 2. Right: pass 3 (deep lean). Rows are 4 moments of one stride; at rows 3 and 4 the arm covers the head."
+      "imageCaption": "Left: your clip. Middle: pass 2. Right: pass 3 (deep lean). Rows are 4 moments of one stride; at rows 3 and 4 the arm covers the head.",
+      "answer": "More upright, like the clip"
     }
   ]
 }
