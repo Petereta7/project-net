@@ -6430,3 +6430,99 @@ are uploaded (`StillpointFx:Active()` = `FxMath.texturesReady("Stillpoint")`, fa
 - **Hash:** client-only Config (cosmetic textures), so the sim is unaffected and a9923504 holds. check_all still shows the old WARN.
 - **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (731 s; affected full: 285 of 285 specs)`. WARN: the default hash is still unmeasured since 265b6946 (that is older client-only Config / TuneList edits; this change is a client-only texture)...
 - **Next (A):** the T-194 six-view Studio session, then T-180 part 4 (WIP stashed as `stash@{0}` in this clone).
+
+### T-194 Studio session — six-view captures with the uploaded textures: checks a–f, before/after pairs; ball never covered by an effect after +0.05, two items for the human's eye (Coder A)
+- **Session:** Play Solo on test spike (PlaceId 88471203703459), base 1a6d8424 (the claim; code = 776f2f32). Rojo synced: `Shared.SyncStamp`
+  = `1a6d8424…-20261205T143553Z`, which matched `tools/sync_stamp --check`. Practice Off (PracticeDebug), `HitboxVisuals` off for the captures.
+  - **Input lock ON** for the whole session (read back true) and **OFF** at the end (read back false). The character was placed client-side at
+    (−11, 3, 0) facing the net. Actions came only through `InputInject` (Jump, PrimaryHit, Technique1). Balls came through `BallDebugLaunch` "Set"
+    p0 (−23.4, 4, 0), v0 (13.25, 43.5, 0); I solved for it with `Trajectory` at g 57.8 / drag 0.17, so the apex is at 0.71 s and the ball reaches
+    (−11.2, 16.7) at 1.0 s.
+  - Each run was recorded with MCP `video_capture` (~30 fps, 1408×560: MCP can't make the window 1080p). Frames were picked offline (cv2) from an
+    on-screen go-time bar, so every tile says its real offset from contact. Camera views came from a RenderStep bind after the camera
+    (front / side / top / behind at a fixed distance from the contact point).
+  - The **gameplay camera is emulated**: Config.Camera Distance 12, FocusHeight 2, ShoulderRight 1.5, pitch +10°. The lock's free camera
+    replaces the real one.
+  - **Full charge:** the charge only starts at take-off, so a reachable set gives at most ~0.3 s before contact (charge 0.71–0.79). For the
+    charge-1.00 runs, `Spike.ChargeTime` was set to 0.25 through the server `TuneDebug` and reset to 0.4 after (read back 0.4). The server
+    printed `charge 1.00 … speed 119.0`.
+  - The "FULL" runs before that were **charge 0.42–0.46**. They are kept as the mid-charge set (`c043`).
+  - **Before pairs (L7):** in a second Play, `Config.Anim.Fx.Textures.ImpactBurst` was blanked in a **local, uncommitted** edit, so
+    `texturesReady("Spike")` is false and ContactFeedback plays today's puff. I captured the same runs, then ran `git checkout
+    src/shared/Config.luau`; Studio's Config source shows the id again. Nothing was committed from it.
+  - Nothing was edited or saved in Studio.
+- **Runs (every spike accepted; reconcile 0.000 studs every time; console: no game-code errors):**
+
+  | set | charge (server) | views | file |
+  |---|---|---|---|
+  | full | 1.00 (speed 119) | side 20, gameplay, front 20, behind 20, top 20 | `t194-pair-side20-full`, `t194-pair-game-full`, `t194-pair-front20-full`, `t194-full-behind20`, `t194-full-top20` |
+  | mid | 0.42–0.46 (speed 80–82) | side 8, side 40 (distances), behind 20 crop | `t194-c043-side8`, `t194-c043-side40`, `t194-c043-behind20-occlusion-crop` |
+  | 0.3 | 0.27 / 0.30 (speed 69–71) | side 20, gameplay | `t194-c03-side20`, `t194-c03-game` |
+  | Stillpoint | freeze accepted ×2, pick (24.5, 0) accepted, unfreeze after 0.60–0.62 s | gameplay, side 20 (activation −0.2…+0.35; map, pick, release +0.05…+0.25) | `t194-stillpoint-{game,side20}-{activation,map-release}` |
+  | wind-up | 1.00 | gameplay crop, frames −0.22 … −0.02 | `t194-windup-game-crop` |
+
+  Frames in every strip: t = −0.2, 0, +0.05, +0.12, +0.22, +0.35 (nearest 30 fps frame, real offset printed on each tile).
+- **What the frames show:**
+  - **Wind-up:** charge lines converge on the right hand from about −0.13 s, and they grow toward contact.
+    - A probe read the wind-up attachments every frame. `NetSpikeWindup1ChargeLines` / `ChargeCore` sit at `RightHand` (≤ 1.5 studs) from
+      take-off to contact. ChargeLines' size goes 1.41 → 1.81 at charge ~0.4, as the own size should (1.4 → 2.8 with charge).
+    - At −0.2 the lines aren't visible yet in the 0.3 / mid runs: the hold only starts at take-off.
+  - **Impact:**
+    - +0: the white own core.
+    - +0.03 … +0.07: the pink burst.
+    - +0.10 … +0.15: the shock ring (it faces v_out; it shows as an ellipse from the side and as a ring from the front and top) and 5 fanned
+      spark shards pointing outward.
+    - +0.22: faded fragments.
+    - +0.35: nothing left. The spike ends by 0.33 s, as FxMath says.
+  - **Trail:** pink → violet, on the drawn ball until it is out of frame.
+  - **Distance:** at side 40 the effects are relatively larger (distanceComp up to ×2); at side 8 they are at 1×.
+- **Checks:**
+  - **(a) The ball is never covered by an effect after +0.05: PASS from side, front, top, side 8 / 40.** At +0.05 the ball sits at the burst's
+    edge, just clear, in every view. In the top view at +0.05, one burst ray touches the ball but doesn't hide it.
+    - **Behind 20 and the gameplay camera: the ball is hidden at about +0.05 … +0.12, by the hitter's own body, not by an effect.** A per-frame
+      raycast from the camera to the drawn ball (character parts only) hit the character on 5 of 20 frames (gameplay, charge 1), 13 of 24
+      (behind 20) and 8 of 24 (gameplay, charge 0.3).
+    - The ball comes out under the hitter at +0.13 … +0.22 (crop `t194-c043-behind20-occlusion-crop`: the ball shows at +0.01, goes behind the
+      torso, and comes out at the feet).
+    - Nothing to fix in the VFX. The occlusion is the camera geometry of a downward spike seen from behind.
+  - **(b) The ZOffset −8 variant isn't hidden by the net: PASS** for behind 20 and gameplay, the aligned viewers (camera look within 65° of
+    v_out). The burst and ring draw over the net band and aren't clipped by it.
+    - There is no blocker in Play Solo, so the blocker half of (b) stays owed with the 2-client session. −3 wasn't needed.
+  - **(c) HDR / bloom: PASS.** The place has two BloomEffects (`Bloom` I 1 / T 2, `NetBloom` I 0.35 / T 0.95). The core puts a soft white
+    halo around the contact for 1–2 frames, and the sky around it stays blue in every view. LightEmission is unchanged.
+  - **(d) Texture direction: PASS.** The sparks are elongated along their own outward direction (VelocityParallel). The shock ring stands
+    perpendicular to v_out (VelocityPerpendicular): edge-on as an ellipse from the side, a full ring from the front and top. The burst rays
+    point radially. Nothing is rotated wrong.
+  - **(e) PerfProbe: partly.** Over 1095 frames with three spikes (two charge 1, one 0.3): `SpikeFx.render` mean 0.061 ms, p50 0.053, p99
+    0.196, **max 0.49 ms**, which is under the 0.5 ms bar.
+    - That is the Lua cost at the Studio quality setting (Automatic). **The low-end preset can't be set from MCP:**
+      `UserGameSettings.SavedQualityLevel` needs RobloxScript ("Insufficient permissions").
+    - The ≤ 3 gate (core + burst only) is covered offline by FxMath / SpikeFxModel rows. The GPU particle cost isn't in PerfProbe.
+    - The on-device low-end number is owed to the human's phone pass.
+  - **(f) Before / after pairs: DONE** — `t194-pair-side20-full`, `t194-pair-game-full`, `t194-pair-front20-full`. Before is a faint grey
+    puff with no trail; after is the layered impact plus the trail. The before run's video dropped frames (~23 fps), so ball positions in its
+    tiles aren't frame-matched to the after run; the puff timing is.
+- **Stillpoint (part 3 + the uploaded textures):**
+  - **Activation** at the hitter: `sp_lines` (white radial lines) and the `sp_ripple` ring at +0 … +0.15. They fade by +0.22 and are gone by
+    +0.35. The ball is never covered.
+  - **Grey grade:** it tweens in over the first ~0.15 s, the whole frame desaturates, and it holds through the map.
+  - **Map:** red cells at +0.4 (server: 2752–2754 cells, 0 blue, about 27 ms over 5 frames).
+  - **Release** at the pick (+0.60–0.62): an outward ring at the hitter while the colour comes back. The spike trail leaves with the ball.
+  - **Not seen: the pick ripple on the chosen cell.** It plays only from a real map click (`StillpointController.onClick` →
+    `StillpointFx:Pick`). With the lock on, real clicks are dropped, so the harness sent the pick through the remote, and the server accepted it.
+    That path doesn't play the ripple. It stays owed: a session with the lock briefly off and a real click (handbook exception), or the
+    human's session.
+- **For the human's eye (list for HUMAN.md / the Architect):**
+  1. **The impact doesn't grow with charge.** 0.3, ~0.45 and 1.00 look the same: only the own wind-up scales with charge (R5 by design). The
+     bigger ball speed and trail are the only cue. If a harder spike should *look* harder, BurstScale by charge is a design call (not built).
+  2. **The Stillpoint release has no impact burst**, only the ring and the trail; the spike burst played at the freeze press. Is that the read
+     you want?
+  3. Values to tune by eye: `Anim.Fx.Spike.BurstScale` 1, `Spike.Life`, `DistanceComp.Max` 2 (side 40 looks big but readable),
+     `AlignedAngle` 65, `Trail.Width` 0.9 / `Life` 0.15, Stillpoint `GrayTween` 0.15, `RippleScale` 1, `PickSize` 6 / `PickLife` 0.25 (unseen).
+- **T-187 leftovers:** not covered here. The reject fizzle has no debug path that forces a touch reject the client thinks is legal; the only
+  rejects this session were Stillpoint `cooldown` / `not_frozen` (technique, not touch).
+- **Still owed:** a 2-client session (a remote viewer: no core, fixed 2.1 wind-up; a blocker for (b)); 1080p; the low-end PerfProbe; the pick
+  ripple; the reject fizzle.
+- **Hash:** no code change, so a9923504 is untouched. The Config edit for the "before" pairs was local, reverted, and never committed.
+- **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (273 s; step 4 local; cache + affected 6 of 285 specs)` (WARN: the old default-hash reminder, since 265b6946; nothing here).
+- **Next (A):** T-180 part 4 (WIP in `stash@{0}`).
