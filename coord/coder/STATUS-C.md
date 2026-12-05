@@ -831,7 +831,7 @@
 - **Checks:** `[check_all] PASS: all 7 checks (200 s; step 4 local; cache + affected full); fingerprint f584b07824b8` (232 passed + 2651 cached = 2883).
 - **Next (C):** T-174 part 1.
 
-### T-174 part 1 — DONE (Coder C): U0 usage baseline, `tools/iter_report --days 7`
+### T-174 part 1 — DONE: U0 usage baseline, `tools/iter_report --days 7` (Coder C)
 - **What:** `tests/IterLog` gains `window(records, since, until)`, which keeps `[since, until)` and logs each iteration only once even if it shows up in two `logs/` folders (key: lane + start + head_before). It also gains `laneTotals(records, units?)` and `formatLaneTotals`. `tools/iter_report` gains `--days N`, `--now <unix>` and `--units A=n,...`. The unit is a WORKED iteration unless `--units` gives a lane's accepted count. With `--days`, the daily table covers the window and is followed by the per-lane usage table. Without it, the output is the same as before.
 - **Command (weekly, same files):** the loops moved folders on Dec 4 (OneDrive → `C:\NET`), so the old logs have to be read too:
   `lune run tools/iter_report --days 7 <OneDrive>/project-net/logs/iterations-A.jsonl <OneDrive>/project-net-b/logs/iterations-B.jsonl <OneDrive>/project-net-c/logs/iterations-C.jsonl C:/NET/project-net/logs/iterations-A.jsonl C:/NET/project-net-b/logs/iterations-B.jsonl C:/NET/project-net-c/logs/iterations-C.jsonl`
