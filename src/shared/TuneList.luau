@@ -271,6 +271,8 @@ add("HUD", "HUD.GhostTime", 0.05)
 add("HUD", "HUD.ChargeLinger", 0.01)
 add("HUD", "HUD.WeakFlashTime", 0.05)
 add("HUD", "HUD.PressFlashTime", 0.01, 0, 0.5, "Press ack charge-bar flash (s, 0 = off)") -- T-187
+add("HUD", "HUD.CalloutLife", 0.05, 0.2, 3, "Whiff / reject / grade callout life (s)") -- T-187
+add("HUD", "HUD.LowPulseRate", 0.25, 0, 6, "Low-stamina bar pulse (Hz, 0 = steady)") -- T-187
 -- T-165 part 1: the touch timing grade's bands (feedback only; the human tunes the feel).
 add("HUD", "Feedback.Grade.PerfectCentre", 0.05, 0.05, 1, "Grade perfect band (x hitbox reach)")
 add("HUD", "Feedback.Grade.GoodCentre", 0.05, 0.1, 1.5, "Grade good band (x hitbox reach)")

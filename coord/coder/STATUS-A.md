@@ -5652,3 +5652,42 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   leaf rules for the pose deltas). I fixed them and re-ran (above).
 - **Hash:** Config / TuneList changed only for client presentation keys (`Feedback.PressTick*`, `HUD.PressFlash*`,
   `Anim.PressAck`), which no sim input reads. I expect 177f502c (or B's T-173 flip hash) unchanged. Not re-measured (rule O2).
+
+### T-187 part 4 — DONE: failure feedback in matches (item 7): whiff swish + EARLY / LATE ms, reject fizzle + reason, low-stamina pulse, timing grade predicted at fire and corrected by the server (Coder A)
+- **New pure `shared/TouchCallout`** (no Instances, no clock reads):
+  - `whiffSide` / `whiffText` / `whiff`: lateness known (TouchReadout.lateBy) → "LATE 40 ms"; else the drawn ball's direction to
+    our root → "EARLY" (still coming) or "LATE" (going away); no ball in flight → no text, swish only.
+  - `rejectText` / `rejected`: every TouchService reason in words (OUT OF REACH, DOUBLE TOUCH, FOOT FAULT, BALL ALREADY TAKEN, …),
+    an unknown reason spelled out ("x_y" → "X Y"), `spectator` / `ignored` show nothing.
+  - `predictGrade`: the server's own rule (TouchMath.gradeTouch on serverSweepSegment + sweepMid, Net.HitTolerance) on the drawn
+    path the touch was fired on, against our root; late-grace receive = late (as the server); Feint / BackSet map to Spike / Set;
+    Block / Dive / Serve have none.
+  - `newPending` / `remember` / `onEcho` / `onReject` / `expire`: the predicted grade shows on the fire frame; the echo shows the
+    server's grade only when it differs (or when we predicted none); a reject replaces it with the fizzle line.
+  - `sound` (volume × master, pitch per grade, SoundId), `lowPulse` (0..1 sine at `HUD.LowPulseRate` below Stamina.SpikeCost),
+    `look` (pop from PopScale, hold, fade over FadeTime, gone at `HUD.CalloutLife`; age-based, fps-independent).
+- **Wiring (client only):**
+  - New `TouchCalloutController`: one reused label at 0.56 screen height (the toast sits at 0.62), listens to
+    ActionController.TouchReport, Net.BallTrajectory (toucher's own echo, `payload.grade`) and Net.TouchRejected. No remotes,
+    no `task.` / `wait(`: the whiff and the predicted grade show inside the report handler, same frame.
+  - ActionController: TouchReport gains `side` (whiff) and `grade` (request). fireReceive / fireSet / fireSpike predict the
+    grade from the path before `predictTouch` replaces it; none on a predicted jump-serve fault. reportWhiff moved below
+    getHumanoid (it now reads our root and the drawn ball).
+  - ContactFeedback:CalloutSound: three 2D Sounds made in Init (built-in `action_jump` swish ×1.6, `volume_slider` fizzle ×0.55,
+    grade blip 1.6 / 1.25 / 0.9), × SoundVolume, muted with the replay.
+  - HUDController: the red low-stamina fill pulses toward `HUD.LowPulseColour`.
+  - New setting `TouchCallouts` (default on) + Graphics row 11 "Timing / miss callouts"; TuneList `HUD.CalloutLife`, `HUD.LowPulseRate`.
+- **Rows:** tests/TouchCallout.spec 8 rows (whiff side / text, reasons incl. every literal server reason, graded + kinds,
+  predictGrade = server rule every 1/240 s across 4 passes + perfect at closest approach, pending correct / reject / expire,
+  sounds quieter than the spike thump + master, pulse + look at 30 / 60 / 144 fps, wiring incl. no wait / remote in the controller).
+- **Mutations m1–m6** (whiff dot sign, reason fallback, late-grace branch, echo shown when equal, pulse without the threshold,
+  controller waiting for the echo): **all 6 killed**.
+- **Animation regression (rule 2):** no pose, timing or input change; PoseEvent / PressAck order untouched (TouchReport only gains
+  fields; reportRequest now runs after the `old` path read, before the prediction, as before).
+- **Studio:** not run this iteration. Owed to the next batched session: 30 fps captures of a whiff (EARLY and LATE ms), a forced
+  reject (out of reach), a graded receive / spike with the server correction, the low-stamina pulse; plus the part 1–3 owed rows.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (647 s; step 4 local; cache + affected full)`, 275 of 275
+  specs; first run failed analyze (2 type narrowings in TouchCallout, Sound vs nil in ContactFeedback), fixed, re-run above.
+- **Hash:** Config / TuneList changed only for client presentation keys (`HUD.Callout*`, `HUD.LowPulse*`, `Feedback.Callout`,
+  `Settings.Defaults.TouchCallouts`), which no sim input reads. Expected a9923504 unchanged; not re-measured (rule O2).
+- **Next:** T-194 (Spike / Stillpoint VFX pass 2). T-187 is code-complete; only Studio captures remain.

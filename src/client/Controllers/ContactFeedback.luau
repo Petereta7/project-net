@@ -19,6 +19,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local FeedbackMath = require(ReplicatedStorage.Shared.FeedbackMath)
 local Net = require(ReplicatedStorage.Shared.Net)
+local TouchCallout = require(ReplicatedStorage.Shared.TouchCallout)
 local Types = require(ReplicatedStorage.Shared.Types)
 local ClientSettings = require(script.Parent.Parent.ClientSettings)
 
@@ -45,6 +46,7 @@ local puffs: { Puff } = {}
 local nextPuff = 1
 local emitterAttachment: Attachment
 local emitter: ParticleEmitter
+local calloutSounds: { [string]: Sound } = {} -- T-187 item 7: one 2D Sound per callout SoundId (made in Init)
 local played = FeedbackMath.newPlayed()
 local active = 0 -- puffs currently animating (render skips work when 0)
 
@@ -154,6 +156,23 @@ function ContactFeedback:PressTick(kind: string, pos: Vector3)
 	playSound(pos, volume, pitch)
 end
 
+-- T-187 item 7: a whiff swish, a reject fizzle or a timing-grade blip (TouchCallout.sound). Not positional: it is
+-- about our own press, so it plays the same wherever the camera is. Muted with the replay like every thump.
+function ContactFeedback:CalloutSound(kind: TouchCallout.Sound, grade: string?)
+	if muted then
+		return
+	end
+	local volume, pitch, id = TouchCallout.sound(kind, grade :: any, master())
+	local sound: Sound? = calloutSounds[id]
+	if volume <= 0 or not sound then
+		return
+	end
+	sound.Volume = volume
+	sound.PlaybackSpeed = pitch
+	sound.TimePosition = 0
+	sound:Play()
+end
+
 -- A floor bounce of the dead ball with vertical impact speed `speed` (studs/s). Sound only.
 function ContactFeedback:Bounce(pos: Vector3, speed: number)
 	if muted then
@@ -229,6 +248,16 @@ function ContactFeedback:Init()
 			s.Parent = a
 			breathAttachments[i] = a
 			breathSounds[i] = s
+		end
+	end
+
+	for _, id in { FB.Callout.SwishSoundId, FB.Callout.FizzleSoundId, FB.Callout.GradeSoundId } do
+		if not calloutSounds[id] then
+			local s = Instance.new("Sound")
+			s.Name = "Callout"
+			s.SoundId = id
+			s.Parent = folder -- a Folder, not a part: plays everywhere (2D)
+			calloutSounds[id] = s
 		end
 	end
 

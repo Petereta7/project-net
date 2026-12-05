@@ -97,6 +97,7 @@ local Signal = require(ReplicatedStorage.Shared.Signal)
 local TouchReadout = require(ReplicatedStorage.Shared.TouchReadout)
 local TechniqueMath = require(ReplicatedStorage.Shared.TechniqueMath)
 local PressAck = require(ReplicatedStorage.Shared.PressAck)
+local TouchCallout = require(ReplicatedStorage.Shared.TouchCallout)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Tune = require(ReplicatedStorage.Shared.Tune)
@@ -120,6 +121,10 @@ export type TouchReport = {
 	timing: number?,
 	clientTime: number?,
 	late: number?,
+	-- T-187 item 7: a whiff's side from the drawn ball (TouchCallout.whiffSide; nil = no ball in play), and a fired
+	-- touch's timing grade predicted on the fire frame (TouchCallout.predictGrade; nil = a kind with no grade).
+	side: ("early" | "late")?,
+	grade: TouchMath.TimingGrade?,
 }
 ActionController.TouchReport = Signal.new() :: Signal.Signal<TouchReport>
 -- T-044: a local one-shot animation to play now (BodyAnimator).
@@ -132,7 +137,14 @@ ActionController.TossRefused = Signal.new() :: Signal.Signal<()>
 -- charge; nil for the serve): BodyAnimator adds the micro-pose, HUDController flashes the charge bar.
 ActionController.PressAck = Signal.new() :: Signal.Signal<string, boolean, number?>
 
-local function reportRequest(kind: string, charge: number, power: number, timing: number?, clientTime: number)
+local function reportRequest(
+	kind: string,
+	charge: number,
+	power: number,
+	timing: number?,
+	clientTime: number,
+	grade: TouchMath.TimingGrade?
+)
 	ActionController.TouchReport:Fire({
 		outcome = "request",
 		kind = kind,
@@ -140,6 +152,7 @@ local function reportRequest(kind: string, charge: number, power: number, timing
 		power = power,
 		timing = timing,
 		clientTime = clientTime,
+		grade = grade,
 	})
 end
 
@@ -150,16 +163,6 @@ local lastInside: { [string]: number } = {}
 -- so it never runs later than the real exit) and the drawn path it was on. A release within Receive.LateGrace of it
 -- sends a late receive (TouchMath.lateReceiveFire).
 local lastReceiveInside: { t: number, traj: Trajectory.Trajectory? }? = nil
-
-local function reportWhiff(kind: string, box: string, releasedAt: number)
-	ActionController.TouchReport:Fire({
-		outcome = "whiff",
-		kind = kind,
-		charge = 0,
-		power = 0,
-		late = TouchReadout.lateBy(lastInside[box], releasedAt, Config.Debug.ReadoutLateWindow),
-	})
-end
 
 local player = Players.LocalPlayer
 local requestRemote: RemoteEvent
@@ -215,6 +218,24 @@ local function getHumanoid(): (Humanoid?, BasePart?)
 		return nil, nil
 	end
 	return humanoid, root
+end
+
+-- T-187 item 7: `side` = which side of the drawn ball the whiff missed on (TouchCallout.whiffSide).
+local function reportWhiff(kind: string, box: string, releasedAt: number)
+	local late = TouchReadout.lateBy(lastInside[box], releasedAt, Config.Debug.ReadoutLateWindow)
+	local _, root = getHumanoid()
+	local ball = BallRenderer:GetBallPosition()
+	local traj = BallRenderer:GetTrajectory()
+	local _, drawnAt = BallRenderer:GetBallTimes()
+	local vel = if traj and drawnAt then Trajectory.velocityAt(traj, drawnAt) else nil
+	ActionController.TouchReport:Fire({
+		outcome = "whiff",
+		kind = kind,
+		charge = 0,
+		power = 0,
+		late = late,
+		side = TouchCallout.whiffSide(late, ball, vel, if root then root.Position else nil),
+	})
 end
 
 local function airborne(): boolean
@@ -454,6 +475,18 @@ local function restoreDisarmed(clientTime: number, rejectedKind: string)
 	end
 end
 
+-- T-187 item 7: the fired touch's timing grade predicted from the drawn path `traj` it was fired on (the server's
+-- rule, TouchCallout.predictGrade); shown at once, corrected by the server's echo. `lateReceive` = a late-grace receive.
+local function predictGrade(
+	kind: string,
+	traj: Trajectory.Trajectory?,
+	root: BasePart,
+	clientTime: number,
+	lateReceive: boolean
+): TouchMath.TimingGrade?
+	return TouchCallout.predictGrade(kind, traj, clientTime, root.CFrame, hitboxMult(), lateReceive)
+end
+
 -- T-134: our B practice ball exists only on this client: a touch on it is never sent and is drawn at once as final
 -- (BallRenderer:PracticeTouch); every other touch is sent and predicted as before.
 local function sendTouch(payload: Types.TouchRequestPayload)
@@ -503,8 +536,15 @@ local function fireReceive(
 	disarmOnOwnTouch(payload.kind, payload.clientTime) -- R-098 / R-100
 	noteWeakTouch(Config.Stamina.ReceiveCost)
 	local power = TouchMath.predictTouchPower(stamina, Config.Stamina.ReceiveCost, zoneActive())
-	reportRequest(payload.kind, charge, power, timing, clientTime)
 	local old = BallRenderer:GetTrajectory()
+	reportRequest(
+		payload.kind,
+		charge,
+		power,
+		timing,
+		clientTime,
+		predictGrade("Receive", old, root, clientTime, predictAt ~= nil)
+	)
 	local at = predictAt or payload.clientTime
 	if old and at > old.t0 then
 		local predicted =
@@ -537,8 +577,15 @@ local function fireSet(root: BasePart, back: boolean, charge: number, clientTime
 	end
 	noteWeakTouch(Config.Stamina.SetCost)
 	local power = TouchMath.predictTouchPower(stamina, Config.Stamina.SetCost, zoneActive())
-	reportRequest(payload.kind, charge, power, timing, clientTime)
 	local old = BallRenderer:GetTrajectory()
+	reportRequest(
+		payload.kind,
+		charge,
+		power,
+		timing,
+		clientTime,
+		predictGrade("Set", old, root, clientTime, false)
+	)
 	if old and payload.clientTime > old.t0 then
 		local predicted = TouchMath.buildSet(
 			old,
@@ -816,7 +863,14 @@ local function fireSpike(root: BasePart, charge: number, feint: boolean, clientT
 		noteWeakTouch(Config.Stamina.SpikeCost) -- a feint's power is fixed (no exhaustion penalty)
 	end
 	local spikePower = TouchMath.predictTouchPower(stamina, Config.Stamina.SpikeCost, zoneActive())
-	reportRequest(payload.kind, charge, if feint then 1 else spikePower, timing, clientTime)
+	reportRequest(
+		payload.kind,
+		charge,
+		if feint then 1 else spikePower,
+		timing,
+		clientTime,
+		if fault then nil else predictGrade(payload.kind, old, root, clientTime, false)
+	)
 	if old and payload.clientTime > old.t0 and not fault then
 		local predicted = if feint
 			then TouchMath.buildFeint(

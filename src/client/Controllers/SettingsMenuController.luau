@@ -87,6 +87,7 @@ local GRAPHICS_KEYS = {
 	"FpsCounter",
 	"ContactEffect",
 	"SoundVolume",
+	"TouchCallouts",
 	"HeatMapBetweenRallies",
 }
 
@@ -556,7 +557,8 @@ local function buildGraphics(parent: Instance)
 	toggleRow(graphics, 8, "Contact puff", "ContactEffect") -- T-043
 	sliderRow(graphics, 9, "Contact sound volume", "SoundVolume") -- T-043
 	toggleRow(graphics, 10, "Team heat map between rallies", "HeatMapBetweenRallies") -- T-099 part 2
-	note(graphics, 11, "Roblox's own Graphics Quality is in the Roblox menu (Esc -> Settings).")
+	toggleRow(graphics, 11, "Timing / miss callouts", "TouchCallouts") -- T-187 item 7
+	note(graphics, 12, "Roblox's own Graphics Quality is in the Roblox menu (Esc -> Settings).")
 end
 
 local function build()

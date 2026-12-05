@@ -8,7 +8,8 @@
 --
 -- * Stamina bar (bottom centre): shows the predicted stamina (R-040: CharacterController:GetPredictedStamina, the last
 --   payload stepped between payloads) / Stamina.Max; T-187 item 9: a spend drops at once, regen eases (HUD.Smoothing). Red while stamina <
---   Stamina.SpikeCost. A white "ghost" segment shows stamina spent in the last HUD.GhostTime
+--   Stamina.SpikeCost; T-187 item 7: while red it pulses (TouchCallout.lowPulse, HUD.LowPulseRate). A white "ghost"
+--   segment shows stamina spent in the last HUD.GhostTime
 --   (HUDMath.ghostTop). Rounded number on the right.
 -- * Charge bar (above stamina): visible while a charge runs (Spike/Feint > Receive > Jump), label on the right; stays
 --   up HUD.ChargeLinger after the charge ends.
@@ -36,6 +37,7 @@ local HUDMath = require(ReplicatedStorage.Shared.HUDMath)
 local MatchFlow = require(ReplicatedStorage.Shared.MatchFlow)
 local Net = require(ReplicatedStorage.Shared.Net)
 local PressAck = require(ReplicatedStorage.Shared.PressAck)
+local TouchCallout = require(ReplicatedStorage.Shared.TouchCallout)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
 local ActionController = require(script.Parent.ActionController)
@@ -267,7 +269,10 @@ local function update(dt: number)
 	local flash = HUDMath.flashOn(ActionController:GetLastWeakTouch(), now, Tune.get("HUD.WeakFlashTime"))
 	set(staminaBar.back, "BackgroundColor3", rgb(if flash then HUD.WeakFlashColour else HUD.BackColour))
 	set(staminaBar.back, "BackgroundTransparency", if flash then 0 else HUD.BackTransparency)
-	set(staminaBar.fill, "BackgroundColor3", rgb(if low then HUD.StaminaLowColour else HUD.StaminaColour))
+	-- T-187 item 7: low stamina pulses the red fill toward HUD.LowPulseColour (TouchCallout.lowPulse)
+	local lowFill =
+		rgb(HUD.StaminaLowColour):Lerp(rgb(HUD.LowPulseColour), TouchCallout.lowPulse(predicted, now))
+	set(staminaBar.fill, "BackgroundColor3", if low then lowFill else rgb(HUD.StaminaColour))
 	set(staminaBar.label, "Text", tostring(math.floor(predicted + 0.5)))
 	set(rechargeText, "Visible", CharacterController:IsRecharging())
 

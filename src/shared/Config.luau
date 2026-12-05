@@ -994,6 +994,26 @@ local Config = {
 		SpectatorWidth = 460, -- T-110, px
 		SpectatorHeight = 28, -- T-110, px
 		ZoneReadyColour = { R = 255, G = 230, B = 120 }, -- T-027, "ZONE READY" text
+		-- T-187 item 7: failure / timing feedback in matches (TouchCallout + TouchCalloutController): one short line under
+		-- the screen centre (whiff EARLY / LATE 40 ms, a reject's reason, the timing grade), newest replaces the last.
+		CalloutLife = 0.8, -- T-187 item 7, s a callout stays up (pop, hold, fade; TouchCallout.look)
+		LowPulseRate = 2, -- T-187 item 7, Hz: the stamina fill pulses red while stamina < Stamina.SpikeCost (TouchCallout.lowPulse; 0 = steady)
+		LowPulseColour = { R = 120, G = 10, B = 10 }, -- T-187 item 7, the stamina fill at the pulse's dark end (from StaminaLowColour)
+		Callout = {
+			PopTime = 0.08, -- T-187 item 7, s the text scales from PopScale to 1 (ease-out)
+			PopScale = 1.35, -- T-187 item 7, text scale on the show frame
+			FadeTime = 0.25, -- T-187 item 7, s: the last part of CalloutLife fades out
+			Y = 0.56, -- T-187 item 7, fraction of the screen height (below the aim point, above the toast line at 0.62)
+			Width = 360, -- T-187 item 7, px
+			Height = 34, -- T-187 item 7, px (text size = height - 6)
+			Colours = {
+				Whiff = { R = 255, G = 220, B = 60 }, -- T-187 item 7, whiff EARLY / LATE
+				Rejected = { R = 255, G = 80, B = 80 }, -- T-187 item 7, a rejected touch's reason
+				Perfect = { R = 120, G = 255, B = 170 }, -- T-187 item 7 / T-165, grade PERFECT
+				Good = { R = 255, G = 255, B = 255 }, -- T-187 item 7 / T-165, grade GOOD
+				Off = { R = 255, G = 180, B = 90 }, -- T-187 item 7 / T-165, grade EARLY / LATE (accepted but off-centre)
+			},
+		},
 	},
 
 	-- T-028 aim camera (all TUNE). Mouse-locked over-the-shoulder camera; angles in degrees, distances in studs.
@@ -1062,6 +1082,18 @@ local Config = {
 		SpikePuffScale = 1.3, -- T-043, spike puff sizes x this
 		PressTickScale = 0.3, -- T-187 item 4: the press tick (an armed release: PressAck) = the kind's thump volume x this (quieter than the thump; FeedbackMath.pressTick)
 		PressTickPitch = 1.8, -- T-187 item 4: x the kind's thump pitch: a short high tick, not a second thump
+		-- T-187 item 7: failure / timing sounds (built-in client assets, like the thump; x the SoundVolume setting).
+		Callout = {
+			SwishSoundId = "rbxasset://sounds/action_jump.mp3", -- T-187 item 7, a whiff (the arm through air)
+			SwishVolume = 0.35, -- T-187 item 7
+			SwishPitch = 1.6, -- T-187 item 7, a short high whoosh
+			FizzleSoundId = "rbxasset://sounds/volume_slider.ogg", -- T-187 item 7, a rejected touch
+			FizzleVolume = 0.5, -- T-187 item 7
+			FizzlePitch = 0.55, -- T-187 item 7, a low blip (reads as "no")
+			GradeSoundId = "rbxasset://sounds/volume_slider.ogg", -- T-187 item 7 / T-165, the timing grade blip
+			GradeVolume = 0.3, -- T-187 item 7, under the thump
+			GradePitch = { perfect = 1.6, good = 1.25, early = 0.9, late = 0.9 }, -- T-187 item 7 / T-165, x 1 (TouchCallout.gradePitch)
+		},
 		PuffBehindGap = 0.1, -- T-187 item 2, studs: the puff's centre sits behind the ball (along -v_out) by ball radius + the puff's end radius + this, so the grown puff never covers the ball (FeedbackMath.puffCentre)
 		ParticlesOn = true, -- T-043, a few soft smoke particles with the puff
 		ParticleCount = 5, -- T-043, Emit(n) once per touch
@@ -1101,6 +1133,7 @@ local Config = {
 			TouchReadout = true, -- T-042, = Debug.ShowTouchReadout (set below; shown only in practice)
 			FpsCounter = false, -- T-042, small top-left FPS label
 			ContactEffect = true, -- T-043, white air puff on every touch
+			TouchCallouts = true, -- T-187 item 7, whiff EARLY / LATE, reject reason, timing grade + their sounds (matches and practice)
 			SoundVolume = 0.8, -- T-043, 0..1, multiplies every contact / bounce / net thump
 			CameraKick = true, -- T-162, the small camera kick on your own spike contact (Config.Camera.Kick)
 			HeatMapBetweenRallies = false, -- T-099 part 2: show the team heat map after each point we concede (hidden at the next serve); never forced on
