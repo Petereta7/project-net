@@ -112,4 +112,14 @@ function HitStop.frame(stop: Stop?, e: number, k: number, airborne: boolean): Ac
 	return "write"
 end
 
+-- T-187 item 5 (GAMEFEEL_RESPONSIVENESS §3.2): our spike's touch was sent `elapsed` shot-clock seconds into the swing
+-- (k = the shot's clock rate, def seconds per live second). The swing jumps ahead so the hitting hand meets the ball
+-- `lead` live seconds from now (one frame: the thump, the camera kick and the hit-stop line up with the hand); it never
+-- runs backwards, so a swing already at or past the hand's contact keeps its clock. Returns the shot clock to show now
+-- and the hit-stop's `at` (the contact, or now when the swing is already past it, as T-162).
+function HitStop.contactShift(elapsed: number, contactAt: number, k: number, lead: number): (number, number)
+	local shown = math.max(elapsed, contactAt - math.max(lead, 0) * k)
+	return shown, math.max(contactAt, elapsed)
+end
+
 return HitStop

@@ -1170,7 +1170,11 @@ local function hitStopHolds(st: CharState, now: number, airborne: boolean): bool
 	local held = false
 	local shot, add = st.oneShot, st.additive
 	if shot and shot.stop then
-		held = HitStop.frame(shot.stop, now - shot.start, clockRate(shot), airborne) == "hold"
+		local action = HitStop.frame(shot.stop, now - shot.start, clockRate(shot), airborne)
+		held = action == "hold"
+		if action == "write" and isStudio and shot.name == "Spike" then
+			st.character:SetAttribute("NetAnimSpikeHoldAt", now) -- T-187 Studio row: the hand's contact frame
+		end
 	end
 	if add and add.stop then
 		held = HitStop.frame(add.stop, now - add.start, clockRate(add), airborne) == "hold" or held
@@ -1292,11 +1296,8 @@ local function stepCharacter(
 			end
 		end
 		st.holdStart = now
-		st.holdBlend = if name == "Dive"
-			then 1e-3 -- the dive timeline starts from the current output itself
-			elseif name == "None" then Tune.get("Anim.BlendOut")
-			elseif name == "SpikeCharge" then Tune.get("Anim.SpikeCockBlend")
-			else Tune.get("Anim.BlendIn")
+		-- the dive timeline starts from the current output itself; T-187 item 8: our own pressed holds blend in faster
+		st.holdBlend = PoseMath.holdBlend(name, isLocal, ANIM.PlayerHolds :: any, Tune.get)
 		st.holdName = name
 		if isStudio then
 			st.character:SetAttribute("NetAnimHold", name) -- R-029 timing readout only
@@ -1663,6 +1664,8 @@ local function playTouch(
 		startOneShot(st, if back then "BackSet" else "Set")
 	end
 end
+
+local spikeSendProbe = false -- T-187 Studio row (SpikeSendProbe), Studio only
 
 -- AnimSource:live-begin (the live world: which rigs exist, the local player's own hooks)
 local lastAnimNow: number? = nil -- R-138: localNow of the last animated frame
@@ -2108,20 +2111,49 @@ function BodyAnimator:Start()
 		if st then
 			startOneShot(st, name, nil, name == "Spike") -- T-162: our swing holds only once its touch is sent
 		end
+		if name == "Spike" and spikeSendProbe then
+			-- T-187 Studio row: the armed probe sends this release's "touch" on the release frame (fireSpike's order)
+			spikeSendProbe = false
+			ActionController.SpikeContact:Fire(0)
+		end
 	end)
+	if isStudio then
+		-- T-187 item 5 Studio row: NetDebugClient.SpikeSendProbe:Fire() makes our next spike release act as a touch sent
+		-- on its release frame (no ball needed); the character's NetAnimSpikeSendAt / NetAnimSpikeHoldAt attributes give
+		-- the send and the hand's contact frame (the hit-stop write) on the animation clock.
+		local folder = ReplicatedStorage:FindFirstChild("NetDebugClient") or Instance.new("Folder")
+		folder.Name = "NetDebugClient"
+		folder.Parent = ReplicatedStorage
+		local probe = Instance.new("BindableEvent")
+		probe.Name = "SpikeSendProbe"
+		probe.Event:Connect(function()
+			spikeSendProbe = true
+		end)
+		probe.Parent = folder
+	end
 	-- T-162: our spike's touch was sent (at once, or later from the buffer): arm the swing's hit-stop at the hand's
 	-- contact, or now if the swing is already past it. A swing that already ended (or landed) has nothing to hold.
+	-- T-187 item 5: and the swing's clock jumps to `contact - Anim.SpikeContactLead`, so the hand is on the ball on the
+	-- next frame instead of ~5 frames after the thump and the kick.
 	ActionController.SpikeContact:Connect(function()
 		local character = player.Character
 		local st = character and getState(character)
 		local shot = st and st.oneShot
 		if st and shot and shot.name == "Spike" and shot.stop == nil then
+			-- T-187 item 5: the swing jumps ahead so the hand meets the ball one frame after the send (never backwards).
 			local k = clockRate(shot)
-			local at = math.max(
+			local now = st.source:now()
+			local shown, at = HitStop.contactShift(
+				(now - shot.start) * k,
 				HitStop.contactAt(shot.def, fastSpeeds(shot.def)),
-				(st.source:now() - shot.start) * k
+				k,
+				Tune.get("Anim.SpikeContactLead")
 			)
+			shot.start = now - shown / k
 			shot.stop = newStop(shot, at)
+			if isStudio then
+				st.character:SetAttribute("NetAnimSpikeSendAt", now) -- T-187 Studio row
+			end
 		end
 	end)
 	Net.BallTrajectory().OnClientEvent:Connect(onTrajectory)

@@ -5534,3 +5534,37 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   `stepBuffers` and binding a new wrapper `stepBuffersAndRedraw`; the LateReceivePredict row's string gained `, traj.v0` (same intent: the request time is remembered).
 - **Hash:** check_all warns `177f502c -> ?` because `Config.luau` changed. The change is `Feedback.Kinds.Serve` + `Feedback.PuffBehindGap`, which only the
   client's ContactFeedback reads (no sim input), so I expect the hash to stay the same. It is **not re-measured** (rule O2).
+
+### T-187 part 2 — DONE: spike hand on the ball the frame after the send, shorter blend-in for own pressed holds (items 5 / 8) (Coder A)
+- **5. Spike contact sync:** new pure `HitStop.contactShift(elapsed, contactAt, k, lead)`. When our spike's touch is sent
+  (`ActionController.SpikeContact`: at the release, or later from the buffer), BodyAnimator moves the swing's start so its clock
+  shows `contactAt − lead·k` now. The hitting hand then reaches the ball (and the hit-stop writes) on the next frame, together with
+  the thump and the camera kick that already play on the send frame. Before, the hand arrived `contactAt` = 0.081 s (~5 frames) after
+  them. It never runs the clock backwards: a buffered send that is already inside the lead or past contact keeps its clock (past contact:
+  the hold starts now, as T-162).
+  - **Lead = half a frame (`Anim.SpikeContactLead` 0.00833 = 1/120), not the research's 1/60.** The Studio row with 1/60 put the hand on the ball
+    2 frames after the send in 5 of 6 trials (0.033 s): the send lands mid-frame, so the next animation step comes a little *under*
+    1/60 s later and misses a full-frame lead. With 1/120 it hit the next frame 8 of 8 (0.0150–0.0169 s = 0.90–1.01 frames). A real press
+    (input stage before PreSimulation) shows ~half the remaining approach on its own frame and contact on the next. Tunable (TuneList).
+  - Remote players' spikes are unchanged (their broadcast plays the swing from the start, no send on our side); say if they should
+    get the same jump (Q in the next part's STATUS if wanted).
+- **8. Shorter blend-in:** new pure `PoseMath.holdBlend(name, isLocal, playerHolds, tune)` replaces the inline choice. The holds the
+  local player starts with a press (`Anim.PlayerHolds`: Stance, SetReady, Block, JumpCharge = the dip) blend in over
+  `Anim.PlayerHoldBlendIn` **0.07 s** (spec 0.06–0.08) with the same QuadOut ease-out. 60 fps: the first frame shows 42 % (was 26 %),
+  full by frame 5 (was 8). Other bodies' holds keep `BlendIn` 0.12, `None` keeps `BlendOut` 0.15, SpikeCharge its cock blend, Dive 1e-3.
+- **Studio-only probe:** `NetDebugClient.SpikeSendProbe:Fire()` makes the next own spike release act as a touch sent on its release
+  frame (no ball needed); the character's `NetAnimSpikeSendAt` / `NetAnimSpikeHoldAt` attributes give the send and the hit-stop write.
+- **Rows (tests/PressFeel.spec, + mutations, all killed):** contactShift at k 0.5 / 1 / 2 × 30–240 fps × 5 send phases (a real press
+  ~1 ms before the step up to a whole frame): the hand is on the ball within lead + 1 frame of the send, and on the very next step whenever
+  that step is ≥ the lead away; the Studio case (0.95 frame) with 1/60 is a frame late (contrast). Never backwards / past contact /
+  lead 0 / negative lead. holdBlend table (own vs remote × every hold). First-frame weight at 30 / 60 fps. Source row for the wiring.
+  Mutants: no `max(elapsed)`; lead not × k; holdBlend ignoring isLocal; no `shot.start` move; lead back to 1/60 → each fails.
+- **Studio (one Play session, synced at `cabd1396` + this tree, input lock on → off, injected Jump + PrimaryHit only, nothing saved):**
+  the send → contact rows above. **Animation regression (standing rule 2):** the swing still starts on the release frame (PoseEvent
+  unchanged); only the send moves it forward. The hold switch still lands on its event's frame; only its blend length changed.
+  Not captured yet: the 30 fps press → feedback captures and the item-8 visual (they go with part 3's press acknowledgement captures).
+- **Not in this part (part 3+):** 4 press acknowledgement (+ spike held cocked until the ball enters), 7 failure feedback + T-165 grade.
+- **Checks:** `lune run tools/check_all` → `PASS: all 6 checks (426 s; step 4 local; cache + affected full)`, test_all 2664 passed + 166 cached = 2830;
+  rojo ok. The first run failed TuneApply's plain-number scan (`SpikeContactLead = 1 / 120` is an expression) → `0.00833`.
+- **Hash:** Config / TuneList changed for client-only animation keys (`Anim.PlayerHoldBlendIn`, `PlayerHolds`, `SpikeContactLead`);
+  no sim input reads them, so I expect 177f502c unchanged. Not re-measured (rule O2).

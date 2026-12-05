@@ -282,6 +282,8 @@ add("Spawn (UX)", "Court.SpawnOffCourt.SideGap", 0.5, 2.5, 15, "Spawn gap outsid
 add("Animation", "Anim.BlendIn", 0.01)
 add("Animation", "Anim.BlendOut", 0.01)
 add("Animation", "Anim.SpikeCockBlend", 0.01)
+add("Animation", "Anim.PlayerHoldBlendIn", 0.01, 0, 0.3, "Own hold blend-in (s)") -- T-187
+add("Animation", "Anim.SpikeContactLead", 0.005, 0, 0.1, "Spike: hand meets ball after send (s)") -- T-187
 add("Animation", "Anim.SpikeScrunch", 0.05, 0, 1.5, "Spike scrunch") -- T-071
 add("Animation", "Anim.SpikeLandMargin", 0.01, 0, 0.2, "Spike fit: margin before landing (s)") -- R-034
 add("Animation", "Anim.SpikeFitMinScale", 0.05, 0.1, 1, "Spike fit: min time scale") -- R-034

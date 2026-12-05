@@ -2156,4 +2156,27 @@ function PoseMath.tossRefusedExit(
 	return stillHolding and elapsed > releaseAt + grace
 end
 
+-- T-187 item 8 (GAMEFEEL_RESPONSIVENESS §3.6): seconds a new hold takes to blend in. The holds the local player starts
+-- with a press (Anim.PlayerHolds: stance, set ready, block, the jump dip) take Anim.PlayerHoldBlendIn (shorter, same
+-- QuadOut ease-out), so the press shows at once; other bodies' holds and every other hold keep Anim.BlendIn, the blend
+-- back to None keeps Anim.BlendOut, the spike cock its own blend, the dive starts from the current output.
+-- `playerHolds` = Config.Anim.PlayerHolds, `tune` = Tune.get.
+function PoseMath.holdBlend(
+	name: string,
+	isLocal: boolean,
+	playerHolds: { [string]: boolean },
+	tune: (key: string) -> number
+): number
+	if name == "Dive" then
+		return 1e-3
+	elseif name == "None" then
+		return tune("Anim.BlendOut")
+	elseif name == "SpikeCharge" then
+		return tune("Anim.SpikeCockBlend")
+	elseif isLocal and playerHolds[name] == true then
+		return tune("Anim.PlayerHoldBlendIn")
+	end
+	return tune("Anim.BlendIn")
+end
+
 return PoseMath

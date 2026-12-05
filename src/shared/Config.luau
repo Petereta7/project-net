@@ -1200,6 +1200,15 @@ local Config = {
 	Anim = {
 		BlendIn = 0.12, -- T-044, s a hold pose (stance, set, dip, ...) takes to blend in
 		BlendOut = 0.15, -- T-044, s a hold pose takes to blend out (back to Roblox's walk / idle)
+		-- T-187 item 8 (GAMEFEEL_RESPONSIVENESS §3.6): the holds the local player starts with a press blend in faster
+		-- (same QuadOut ease-out); blend-outs and other bodies' holds keep BlendIn / BlendOut. PoseMath.holdBlend.
+		PlayerHoldBlendIn = 0.07, -- s
+		PlayerHolds = { Stance = true, SetReady = true, Block = true, JumpCharge = true },
+		-- T-187 item 5 (§3.2): our spike's swing jumps ahead when its touch is sent, so the hitting hand meets the ball this
+		-- long after the send: the thump, the camera kick and the hit-stop line up. HitStop.contactShift. Half a frame, not
+		-- the research's 1/60: the send lands mid-frame, the next step comes a little under 1/60 s later, and a full-frame
+		-- lead then reached the ball a frame late (Studio 2026-12-05: 1/60 -> 2 frames in 5 of 6; 1/120 -> the next frame).
+		SpikeContactLead = 0.00833, -- s (1/120: a plain number for TuneApply)
 		SpikeCockBlend = 0.13, -- §10.5, s the spike cocking pose takes to blend in (Wedaman: prep 0.13-0.14 s)
 		-- T-071 TUNE: the spike's post-contact tuck, as a weight on the SpikeScrunch key's offset from SpikeAction
 		-- (0 = no scrunch, 1 = the fitted pose, up to 1.5; the §8 clamp caps the hips at 130 / knees at -145). At 0 the
