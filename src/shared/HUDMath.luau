@@ -53,6 +53,22 @@ function HUDMath.pickCharge(jump: number?, actionKind: string?, actionCharge: nu
 	return nil, 0
 end
 
+-- T-187 item 4: the charge to show: the running one (pickCharge), else an armed release's (the bar stays up at the
+-- released charge until the touch fires or whiffs).
+function HUDMath.pickChargeOrArmed(
+	jump: number?,
+	actionKind: string?,
+	actionCharge: number,
+	armedKind: string?,
+	armedCharge: number
+): (string?, number)
+	local label, fraction = HUDMath.pickCharge(jump, actionKind, actionCharge)
+	if label == nil and armedKind ~= nil then
+		return armedKind, armedCharge
+	end
+	return label, fraction
+end
+
 -- "low" when a full-power spike is no longer affordable (power drops to ExhaustedPowerMultiplier).
 function HUDMath.staminaColourState(stamina: number): "normal" | "low"
 	if stamina < Config.Stamina.SpikeCost then

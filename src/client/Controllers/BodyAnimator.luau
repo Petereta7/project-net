@@ -77,6 +77,7 @@ local BlockReveal = require(ReplicatedStorage.Shared.BlockReveal)
 local Config = require(ReplicatedStorage.Shared.Config)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local HitStop = require(ReplicatedStorage.Shared.HitStop)
+local PressAck = require(ReplicatedStorage.Shared.PressAck)
 local FloorGuard = require(ReplicatedStorage.Shared.FloorGuard)
 local JointWriter = require(ReplicatedStorage.Shared.JointWriter)
 local JumpMath = require(ReplicatedStorage.Shared.JumpMath)
@@ -201,6 +202,7 @@ type CharState = {
 	smearSide: RunSmear.Side?, -- T-168.3: the streak's trailing leg / the switch's new front leg
 	smearArmed: boolean, -- R-189: the Run hold has crossed a step since it was entered (a run start is no switch)
 	smearView: RunSmearView.View?, -- T-168.3: live characters' pooled Beams, built on the first smear frame
+	pressAck: { kind: string, at: number }?, -- T-187 item 4: the local player's last committed press (micro-pose)
 }
 -- T-161: a contact one-shot started at `at` with the reach weight at `w0`; `pos` = the drawn ball on the first frame after.
 type ReachHit = { at: number, mode: ArmReach.Mode, w0: number, pos: Vector3? }
@@ -248,6 +250,11 @@ local GROUNDED_HOLDS = {
 -- T-059: the idle breath layer's amplitude per hold (others 0; Recharge keeps its own T-055 breath).
 local IDLE_BREATH_AMP: { [string]: number } =
 	{ Idle = 1, Ready = 0.5, Stance = 0.5, BlockReady = 0.5, SetReady = 0.5 }
+-- T-187 item 4: the press acknowledgement's micro-pose per PressAck kind (Anim.PressAck.Poses), expanded once.
+local PRESS_ACK_POSES: { [string]: Pose } = {}
+for name, def in (ANIM.PressAck.Poses :: any) :: { [string]: Pose } do
+	PRESS_ACK_POSES[name] = PoseMath.expand(def)
+end
 -- T-053: grounded holds whose legs shuffle-step while the character moves.
 local SHUFFLE_HOLDS = { Ready = true, BlockReady = true, Stance = true, SetReady = true, ServeHold = true }
 
@@ -1053,6 +1060,26 @@ local function idleBreath(
 	return { pose = PoseMath.addRaw(hold.pose, delta), w = hold.w, legW = hold.legW }
 end
 
+-- T-187 item 4: the press acknowledgement's "commit" micro-pose on the hold: the kind's Anim.PressAck.Poses delta at
+-- PressAck.weight (full on the press frame, eased out over Anim.PressAck.Time). Only the local player's presses set
+-- st.pressAck; it clears once the envelope is over.
+local function pressAckLayer(st: CharState, hold: Layer, now: number): Layer
+	local ack = st.pressAck
+	if not ack then
+		return hold
+	end
+	local w = PressAck.weight(now - ack.at, Tune.get("Anim.PressAck.Time"))
+	local delta = PRESS_ACK_POSES[ack.kind]
+	if w <= 0 then
+		st.pressAck = nil
+		return hold
+	end
+	if not delta or hold.w <= 0 then
+		return hold
+	end
+	return { pose = PoseMath.addRaw(hold.pose, PoseMath.scale(delta, w)), w = hold.w, legW = hold.legW }
+end
+
 -- T-161 (shared/ArmReach): the hands meet the drawn ball. While a hold waits for a contact (SetReady / Stance / Block /
 -- SpikeCharge), the drawn ball's first predicted entry into the reaching arms' reach spheres (A-172: the touch fires at the
 -- hitbox edge), else its closest pass within Anim.Reach.PredictRadius of the shoulders, over the next Anim.Reach.Lead s
@@ -1371,6 +1398,7 @@ local function stepCharacter(
 	end
 	hold = shuffleLegs(st, hold, holdBase, airborne, velocity, speed, dt)
 	hold = idleBreath(st, hold, holdBase, airborne, isLocal, dt)
+	hold = pressAckLayer(st, hold, now)
 	st.hold = hold
 
 	local out = hold
@@ -1850,6 +1878,7 @@ local CHECKPOINT_FIELDS = {
 	"smearKind",
 	"smearSide",
 	"smearArmed",
+	"pressAck", -- T-187 item 4: replaced whole, never mutated (live only; nil in a replay)
 }
 -- AnimCheckpoint:fields-end
 
@@ -2135,6 +2164,14 @@ function BodyAnimator:Start()
 	-- contact, or now if the swing is already past it. A swing that already ended (or landed) has nothing to hold.
 	-- T-187 item 5: and the swing's clock jumps to `contact - Anim.SpikeContactLead`, so the hand is on the ball on the
 	-- next frame instead of ~5 frames after the thump and the kick.
+	-- T-187 item 4: a committed touch press (fired or armed): the micro-pose starts on this frame's step.
+	ActionController.PressAck:Connect(function(kind: string)
+		local character = player.Character
+		local st = character and getState(character)
+		if st then
+			st.pressAck = { kind = kind, at = st.source:now() }
+		end
+	end)
 	ActionController.SpikeContact:Connect(function()
 		local character = player.Character
 		local st = character and getState(character)

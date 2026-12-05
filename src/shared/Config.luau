@@ -975,6 +975,8 @@ local Config = {
 		BackTransparency = 0.35, -- T-025
 		WeakFlashTime = 0.3, -- T-027, s: stamina bar flashes red after a touch weakened by exhaustion
 		WeakFlashColour = { R = 200, G = 20, B = 20 }, -- T-027, stamina bar background during that flash
+		PressFlashTime = 0.12, -- T-187 item 4, s: the charge bar flashes white on a touch press (PressAck.flash), fired or armed
+		PressFlashColour = { R = 255, G = 255, B = 255 }, -- T-187 item 4, charge fill at the flash's peak (blends back to the fill colour)
 		ChargeFullColour = { R = 255, G = 245, B = 190 }, -- T-027, charge fill at full charge (brighter)
 		ChargeFullStroke = 2, -- T-027, px white outline on the charge bar at full charge
 		OverlayTextSize = 11, -- T-027, px "RECHARGING" text inside the stamina bar
@@ -1058,6 +1060,8 @@ local Config = {
 		PuffStartTransparency = 0.7, -- T-043, fades to 1
 		PuffTime = 0.18, -- T-043, s (Quad Out)
 		SpikePuffScale = 1.3, -- T-043, spike puff sizes x this
+		PressTickScale = 0.3, -- T-187 item 4: the press tick (an armed release: PressAck) = the kind's thump volume x this (quieter than the thump; FeedbackMath.pressTick)
+		PressTickPitch = 1.8, -- T-187 item 4: x the kind's thump pitch: a short high tick, not a second thump
 		PuffBehindGap = 0.1, -- T-187 item 2, studs: the puff's centre sits behind the ball (along -v_out) by ball radius + the puff's end radius + this, so the grown puff never covers the ball (FeedbackMath.puffCentre)
 		ParticlesOn = true, -- T-043, a few soft smoke particles with the puff
 		ParticleCount = 5, -- T-043, Emit(n) once per touch
@@ -1210,6 +1214,31 @@ local Config = {
 		-- the research's 1/60: the send lands mid-frame, the next step comes a little under 1/60 s later, and a full-frame
 		-- lead then reached the ball a frame late (Studio 2026-12-05: 1/60 -> 2 frames in 5 of 6; 1/120 -> the next frame).
 		SpikeContactLead = 0.00833, -- s (1/120: a plain number for TuneApply)
+		-- T-187 item 4 (§3.1): the press acknowledgement's "commit" micro-pose. On a receive / set / spike release (fired
+		-- or armed), the kind's pose below is added to the hold (degrees / studs, sheet convention) at PressAck.weight:
+		-- full on the press frame, eased out over Time (~3 frames at 60 fps, 2 at 30). Receive: the platform locks and the
+		-- knees sink; Set: the hands load; Spike / Feint: the hitting arm pulls a little further back into the cock.
+		PressAck = {
+			Time = 0.05, -- s
+			Poses = {
+				Receive = {
+					Root = { offset = Vector3.new(0, -0.08, 0) },
+					Shoulders = { pitch = -4 },
+					Elbows = { pitch = -6 },
+					Hips = { pitch = 5 },
+					Knees = { pitch = -7 },
+				},
+				Set = {
+					Elbows = { pitch = 8 },
+					Wrists = { pitch = -10 },
+					Hips = { pitch = 3 },
+					Knees = { pitch = -4 },
+				},
+				-- the cock's own directions (SpikeCocked): trunk further away (yaw < 0), arm drawn back (pitch < 0), elbow folded
+				Spike = { Waist = { yaw = -4 }, RightShoulder = { pitch = -6 }, RightElbow = { pitch = 8 } },
+				Feint = { Waist = { yaw = -2 }, RightShoulder = { pitch = -4 }, RightElbow = { pitch = 5 } },
+			},
+		},
 		SpikeCockBlend = 0.13, -- §10.5, s the spike cocking pose takes to blend in (Wedaman: prep 0.13-0.14 s)
 		-- T-071 TUNE: the spike's post-contact tuck, as a weight on the SpikeScrunch key's offset from SpikeAction
 		-- (0 = no scrunch, 1 = the fitted pose, up to 1.5; the §8 clamp caps the hips at 130 / knees at -145). At 0 the

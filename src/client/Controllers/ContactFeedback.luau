@@ -144,6 +144,16 @@ function ContactFeedback:Predicted(kind: Types.TouchKind, pos: Vector3, clientTi
 	ContactFeedback:Touch(kind, pos, vOut)
 end
 
+-- T-187 item 4: the soft press tick (PressAck: an armed touch press, acknowledged on its own frame) at `pos` (our
+-- root): the kind's thump sound, quieter and higher (FeedbackMath.pressTick). No puff: nothing was touched yet.
+function ContactFeedback:PressTick(kind: string, pos: Vector3)
+	if muted then
+		return
+	end
+	local volume, pitch = FeedbackMath.pressTick(kind, master())
+	playSound(pos, volume, pitch)
+end
+
 -- A floor bounce of the dead ball with vertical impact speed `speed` (studs/s). Sound only.
 function ContactFeedback:Bounce(pos: Vector3, speed: number)
 	if muted then

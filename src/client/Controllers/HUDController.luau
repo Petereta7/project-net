@@ -35,6 +35,7 @@ local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local HUDMath = require(ReplicatedStorage.Shared.HUDMath)
 local MatchFlow = require(ReplicatedStorage.Shared.MatchFlow)
 local Net = require(ReplicatedStorage.Shared.Net)
+local PressAck = require(ReplicatedStorage.Shared.PressAck)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
 local ActionController = require(script.Parent.ActionController)
@@ -61,6 +62,7 @@ local drops: { HUDMath.Drop } = {} -- recent stamina drops (the ghost covers tho
 local chargeLabel: string? = nil
 local chargeFraction = 0
 local chargeSeenClock = -math.huge -- os.clock of the last frame a charge ran
+local pressFlashAt = -math.huge -- T-187 item 4: clock of the last PressAck (charge-bar flash)
 
 type Bar = { back: Frame, fill: Frame, label: TextLabel }
 
@@ -279,7 +281,14 @@ local function update(dt: number)
 
 	-- Charge
 	local actionKind, actionCharge = ActionController:GetCharge()
-	local label, fraction = HUDMath.pickCharge(CharacterController:GetJumpCharge(), actionKind, actionCharge)
+	local armedKind, armedCharge = ActionController:GetArmed() -- T-187 item 4: an armed release keeps the bar up
+	local label, fraction = HUDMath.pickChargeOrArmed(
+		CharacterController:GetJumpCharge(),
+		actionKind,
+		actionCharge,
+		armedKind,
+		armedCharge
+	)
 	if label then
 		chargeLabel = label
 		chargeFraction = fraction
@@ -291,7 +300,14 @@ local function update(dt: number)
 		writeFill(chargeBar.fill, chargeFraction)
 		set(chargeBar.label, "Text", chargeLabel)
 		local full = HUDMath.chargeFull(chargeFraction)
-		set(chargeBar.fill, "BackgroundColor3", rgb(if full then HUD.ChargeFullColour else HUD.ChargeColour))
+		local fill = rgb(if full then HUD.ChargeFullColour else HUD.ChargeColour)
+		-- T-187 item 4: the press acknowledgement flash (PressAck.flash), white on the press frame, back to the fill
+		local pressFlash = PressAck.flash(now - pressFlashAt, Tune.get("HUD.PressFlashTime"))
+		set(
+			chargeBar.fill,
+			"BackgroundColor3",
+			if pressFlash > 0 then fill:Lerp(rgb(HUD.PressFlashColour), pressFlash) else fill
+		)
 		set(chargeStroke, "Enabled", full)
 	end
 
@@ -317,6 +333,15 @@ function HUDController:Init() end
 function HUDController:Start()
 	build()
 	Net.PlayerState().OnClientEvent:Connect(onPlayerState)
+	-- T-187 item 4: a committed touch press flashes the charge bar on its own frame, showing the released charge (the
+	-- bar is up even for a tap: ChargeLinger counts from here). The serve has no charge: flash only if the bar is up.
+	ActionController.PressAck:Connect(function(kind: string, _fired: boolean, charge: number?)
+		local now = GameClock.localNow()
+		pressFlashAt = now
+		if charge then
+			chargeLabel, chargeFraction, chargeSeenClock = kind, charge, now
+		end
+	end)
 	RunService.RenderStepped:Connect(PerfProbe.wrap("HUDController.update", update))
 end
 

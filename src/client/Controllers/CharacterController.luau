@@ -507,6 +507,11 @@ getNetPose = function(): (string, number)
 	if kind == "Spike" or kind == "Feint" then
 		return "SpikeCharge", charge
 	end
+	-- T-187 item 4: an armed spike release keeps the cocked hold (at its released charge) until it swings or whiffs
+	local armedKind, armedCharge = ActionController:GetArmedSpike()
+	if armedKind and not grounded then
+		return "SpikeCharge", armedCharge
+	end
 	if ActionController:IsSetArmed() then
 		return "SetReady", 0
 	end

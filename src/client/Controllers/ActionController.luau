@@ -96,6 +96,7 @@ local SelfToss = require(ReplicatedStorage.Shared.SelfToss)
 local Signal = require(ReplicatedStorage.Shared.Signal)
 local TouchReadout = require(ReplicatedStorage.Shared.TouchReadout)
 local TechniqueMath = require(ReplicatedStorage.Shared.TechniqueMath)
+local PressAck = require(ReplicatedStorage.Shared.PressAck)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Tune = require(ReplicatedStorage.Shared.Tune)
@@ -106,6 +107,7 @@ local CameraController = require(script.Parent.CameraController)
 local FreezeController = require(script.Parent.FreezeController)
 local InputController = require(script.Parent.InputController)
 local Toast = require(script.Parent.Parent.Toast)
+local ContactFeedback = require(script.Parent.ContactFeedback)
 
 local ActionController = {}
 
@@ -126,6 +128,9 @@ ActionController.PoseEvent = Signal.new() :: Signal.Signal<string>
 ActionController.SpikeContact = Signal.new() :: Signal.Signal<number>
 -- R-035: the server refused our serve toss (TouchRejected kind Toss / JumpToss); BodyAnimator ends the toss pose.
 ActionController.TossRefused = Signal.new() :: Signal.Signal<()>
+-- T-187 item 4: a touch press was committed on this frame (PressAck kind, its touch fired on this frame, the released
+-- charge; nil for the serve): BodyAnimator adds the micro-pose, HUDController flashes the charge bar.
+ActionController.PressAck = Signal.new() :: Signal.Signal<string, boolean, number?>
 
 local function reportRequest(kind: string, charge: number, power: number, timing: number?, clientTime: number)
 	ActionController.TouchReport:Fire({
@@ -639,23 +644,23 @@ end
 -- T-048: LMB on the ground during our own toss: hit now, or arm for Serve.BufferTime. A-045.1: "now" means the ball
 -- is already down at the hand's height (serveFireFraction); a press while it is in the sphere but still above the hand
 -- is armed as already entered and fires when it gets there.
-local function tryServe()
+local function tryServe(): ReleaseOutcome
 	local _, root = getHumanoid()
 	if not root then
-		return
+		return nil
 	end
 	if not ownTossLive() then
 		-- R-127 (A-042.2): pressed inside our floater toss's echo latch: the toss isn't drawn yet, so arm and wait for it
 		-- (stepServe; Serve.BufferTime starts when it is drawn). The drawn ball now is the held one: never fire on it.
 		local now = GameClock.localNow()
 		armedServe = { expires = now + Tune.get("Serve.BufferTime"), pressedAt = now, awaitingToss = true }
-		return
+		return "armed"
 	end
 	local fireAt = immediateServerTime(serveFireFraction(root, true) ~= nil, serveFireFraction(root)) -- R-130
 	if fireAt then
 		armedServe = nil
 		fireServe(root, fireAt)
-		return
+		return "fired"
 	end
 	local t = GameClock.localNow()
 	armedServe = {
@@ -664,6 +669,7 @@ local function tryServe()
 		-- R-130: "in the sphere at the press" = a point test at the last drawn position, not the move before it.
 		enteredAt = if serveFraction(root, true) then t else nil,
 	}
+	return "armed"
 end
 
 -- T-048: every frame, an armed serve waits for the toss to enter the sphere (by Serve.BufferTime after the press, else
@@ -752,8 +758,37 @@ local function predictedBlockerTops(hitterRoot: CFrame): { number }
 	return tops
 end
 
--- T-019: send the spike / feint request (the ball is known to be in the sphere) and predict it. The swing already
--- started at release.
+-- T-187 item 4: what a release did: "fired" (its touch was sent on this frame), "armed" (it waits for the ball), or
+-- nil (nothing: no character, a dropped double press).
+type ReleaseOutcome = "fired" | "armed" | nil
+
+-- T-187 item 4 (PressAck): acknowledge the committed press on its own frame: the soft tick for an armed press (a fired
+-- touch's thump plays on this frame already), the micro-pose and the charge-bar flash for both.
+local function ackPress(effect: string, outcome: ReleaseOutcome, charge: number?)
+	local kind = PressAck.kindOf(effect, st.spikeFeint)
+	if not kind or not outcome then
+		return
+	end
+	local fired = outcome == "fired"
+	if PressAck.cues(fired).tick then
+		local _, root = getHumanoid()
+		if root then
+			ContactFeedback:PressTick(kind, root.Position)
+		end
+	end
+	ActionController.PressAck:Fire(kind, fired, charge)
+end
+
+-- T-187 item 4: an armed spike's frame outcome swings the arm ("fire": the ball entered; "expired": a whiff swing) or
+-- drops the cocked hold ("landed"); PressAck.armedSpikePose.
+local function armedSpikeSwing(a: ArmedSpike, outcome: "fire" | "expired" | "landed")
+	if PressAck.armedSpikePose(outcome) == "swing" then
+		ActionController.PoseEvent:Fire(if a.feint then "Feint" else "Spike")
+	end
+end
+
+-- T-019: send the spike / feint request (the ball is known to be in the sphere) and predict it. T-187 item 4: the
+-- swing started at the release (fired at once) or on the buffer's fire (stepSpike), just before this.
 local function fireSpike(root: BasePart, charge: number, feint: boolean, clientTime: number, timing: number?)
 	if ownTouchDrop(if feint then "Feint" else "Spike", clientTime) then
 		return
@@ -908,42 +943,47 @@ local function stepDive()
 	fireDive(root, clientTime)
 end
 
--- T-019: LMB released while charging (InputLogic already ended the charge): swing, then fire now or arm the buffer.
-local function releaseSpike()
+-- T-019: LMB released while charging (InputLogic already ended the charge): fire now (and swing) or arm the buffer.
+-- T-187 item 4: an armed release holds the cocked pose (CharacterController reads GetArmedSpike) and swings when the
+-- buffer fires or expires (stepSpike), so a 0.5 s early release no longer finishes the swing before the ball arrives.
+local function releaseSpike(): (ReleaseOutcome, number?)
 	local _, root = getHumanoid()
 	if not root then
-		return
+		return nil
 	end
 	local charge = TouchMath.spikeCharge(GameClock.localNow() - st.spikeChargeStart)
 	local feint = st.spikeFeint
 	if ownTouchDrop(if feint then "Feint" else "Spike", GameClock.now()) then
-		return -- R-086: not armed either
+		return nil -- R-086: not armed either
 	end
-	ActionController.PoseEvent:Fire(if feint then "Feint" else "Spike")
 	local fireAt = immediateServerTime(spikeFraction(root, true) ~= nil, spikeFraction(root)) -- R-130
+	if PressAck.spikeOnRelease(fireAt ~= nil) == "swing" then
+		ActionController.PoseEvent:Fire(if feint then "Feint" else "Spike")
+	end
 	if fireAt then
 		fireSpike(root, charge, feint, fireAt)
-		return
+		return "fired", charge
 	end
 	local t = GameClock.localNow()
 	armedSpike =
 		{ expires = t + Tune.get("Spike.BufferTime"), releasedAt = t, charge = charge, feint = feint }
+	return "armed", charge
 end
 
--- InputLogic already ended the receive charge.
-local function releaseReceive()
+-- InputLogic already ended the receive charge. T-187 item 4: returns what the release did (ackPress).
+local function releaseReceive(): (ReleaseOutcome, number?)
 	local _, root = getHumanoid()
 	if not root then
-		return
+		return nil
 	end
 	local charge = receiveCharge()
 	if ownTouchDrop("Receive", GameClock.now()) then
-		return -- R-086: not armed either
+		return nil -- R-086: not armed either
 	end
 	local fireAt = immediateServerTime(receiveBoxFraction(root, true) ~= nil, receiveBoxFraction(root)) -- R-130
 	if fireAt then
 		fireReceive(root, charge, fireAt)
-		return
+		return "fired", charge
 	end
 	-- T-133: the ball already left the box; a release within Receive.LateGrace of its last drawn time in the box still
 	-- receives (players only: the client is always a player).
@@ -966,33 +1006,35 @@ local function releaseReceive()
 			print("[NET] Receive late grace: no tolerant contact, predicting at the box exit")
 		end
 		fireReceive(root, charge, lateAt, nil, predictAt)
-		return
+		return "fired", charge
 	end
 	-- T-021: not in the box yet -> arm. A ball that has already passed never enters again, so that is still a whiff
 	-- (R-130: also one that left the box on the last drawn move, before the release).
 	local t = GameClock.localNow()
 	armedReceive = { expires = t + Tune.get("Receive.BufferTime"), releasedAt = t, charge = charge }
+	return "armed", charge
 end
 
 -- T-096 part 2: the set key was released (InputLogic already ended the charge; setChargeStart / setBack still hold
--- it). In the box -> fire now; otherwise arm for Set.BufferTime (T-021).
-local function releaseSet()
+-- it). In the box -> fire now; otherwise arm for Set.BufferTime (T-021). T-187 item 4: returns what it did (ackPress).
+local function releaseSet(): (ReleaseOutcome, number?)
 	local _, root = getHumanoid()
 	if not root then
-		return
+		return nil
 	end
 	local t = GameClock.localNow()
 	local charge = TouchMath.setCharge(t - st.setChargeStart)
 	local back = st.setBack
 	if ownTouchDrop("Set", GameClock.now()) then
-		return -- R-086: not armed either
+		return nil -- R-086: not armed either
 	end
 	local fireAt = immediateServerTime(setBoxFraction(root, true) ~= nil, setBoxFraction(root)) -- R-130
 	if fireAt then
 		fireSet(root, back, charge, fireAt)
-		return
+		return "fired", charge
 	end
 	InputLogic.armSet(st, t, charge, back, Tune.get("Set.BufferTime"))
+	return "armed", charge
 end
 
 -- R-035: the standing root Y our toss is built at, the server's way (ServeService groundedRoot): a ray down hip + half +
@@ -1067,11 +1109,11 @@ local function applyEffects(fx: { string })
 				)
 			end
 		elseif e == "TryServe" then
-			tryServe() -- T-048
+			ackPress(e, tryServe()) -- T-048; T-187 item 4
 		elseif e == "ReceiveStart" then
 			armedReceive = nil -- a new charge replaces an armed release
 		elseif e == "ReceiveRelease" then
-			releaseReceive()
+			ackPress(e, releaseReceive()) -- T-187 item 4
 		elseif e == "SpikeStart" then
 			armedSpike = nil
 		elseif e == "SpikeStartTakeoffPress" then
@@ -1081,13 +1123,13 @@ local function applyEffects(fx: { string })
 			armedSpike = nil
 			print(string.format("[NET] Spike charge from take-off at %.3f", st.spikeChargeStart)) -- T-052
 		elseif e == "SpikeRelease" then
-			releaseSpike()
+			ackPress(e, releaseSpike()) -- T-187 item 4
 		elseif e == "SpikeCancel" then
 			print("[NET] Spike charge cancelled: landed")
 		elseif e == "Feint" then
 			print("[NET] Spike charge -> Feint")
 		elseif e == "SetRelease" then
-			releaseSet() -- T-096 part 2
+			ackPress(e, releaseSet()) -- T-096 part 2; T-187 item 4
 		elseif e == "SetCancel" then
 			print("[NET] Set cancelled: the dive's hit window closed")
 		elseif e == "DropArmed" then
@@ -1120,6 +1162,7 @@ local function stepSpike(t: number, frameStart: number)
 	local _, root = getHumanoid()
 	if not root or floorCancels then
 		armedSpike = nil
+		armedSpikeSwing(a, "landed") -- T-187 item 4: the cocked hold drops with the landing, no swing
 		print(string.format("[NET] Spike whiff: landed %.3f s after release", t - a.releasedAt))
 		reportWhiff(if a.feint then "Feint" else "Spike", "Spike", a.releasedAt)
 		return
@@ -1136,6 +1179,7 @@ local function stepSpike(t: number, frameStart: number)
 				enteredAt - a.releasedAt
 			)
 		)
+		armedSpikeSwing(a, "fire") -- T-187 item 4: the held cock swings now; the send's contact jump times the hand
 		fireSpike(
 			root,
 			a.charge,
@@ -1145,6 +1189,7 @@ local function stepSpike(t: number, frameStart: number)
 		)
 	elseif t > a.expires then
 		armedSpike = nil
+		armedSpikeSwing(a, "expired") -- T-187 item 4: the window ran out: swing into the whiff
 		print(
 			string.format("[NET] Spike whiff: ball not in the hitbox %.3f s after release", t - a.releasedAt)
 		)
@@ -1398,6 +1443,34 @@ function ActionController:GetCharge(): (string?, number)
 	end
 	if st.practiceCharging then
 		return "Toss", InputLogic.practiceChargeAt(st, GameClock.localNow()) -- T-134: the practice ball toss
+	end
+	return nil, 0
+end
+
+-- T-187 item 4: the armed spike / feint release waiting for the ball, ("Spike" | "Feint", its charge), else (nil, 0).
+-- CharacterController keeps the cocked SpikeCharge hold up while it is armed; the HUD keeps the charge bar up.
+function ActionController:GetArmedSpike(): (string?, number)
+	local a = armedSpike
+	if not a then
+		return nil, 0
+	end
+	return if a.feint then "Feint" else "Spike", a.charge
+end
+
+-- T-187 item 4: any armed touch release waiting for the ball (spike / feint > receive > set) and its released charge,
+-- else (nil, 0): the HUD keeps the charge bar up at that charge until the touch fires or whiffs.
+function ActionController:GetArmed(): (string?, number)
+	local kind, charge = ActionController:GetArmedSpike()
+	if kind then
+		return kind, charge
+	end
+	local r = armedReceive
+	if r then
+		return "Receive", r.charge
+	end
+	local set = st.armedSet
+	if set then
+		return "Set", set.charge
 	end
 	return nil, 0
 end

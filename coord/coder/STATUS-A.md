@@ -5589,3 +5589,66 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   flags 34 tagged.
 - **Hash:** check_all warns `177f502c -> ?` (Config changed). Only BodyAnimator / PoseMath / ArmReach (client pose) read
   `Anim.IdleBreath` / `Anim.ArmReach` / `Anim.Reach`, so no sim input changed and I expect 177f502c unchanged. Not re-measured (rule O2).
+
+### T-187 part 3 — DONE: press acknowledgement (item 4): micro-pose + charge-bar flash on the press frame, soft tick for an armed press, spike held cocked until the ball enters or the window ends (Coder A)
+- **New pure `shared/PressAck`:** `kindOf(effect, feint)` (ReceiveRelease / SetRelease / SpikeRelease (Spike or Feint) / TryServe → the
+  ack kind; every other effect nil), `cues(fired)` (micro-pose + flash always; the **tick only for an armed press**, since a fired
+  touch's thump already plays on that frame), `spikeOnRelease(fires)` (swing / hold), `armedSpikePose(outcome)` (fire / expired →
+  swing, landed → drop, else hold), `weight(elapsed, time)` ((1 − t/T)², full on the press frame), `flash(elapsed, time)` (linear 1 → 0).
+- **ActionController:** `releaseReceive` / `releaseSet` / `releaseSpike` / `tryServe` now return `"fired"` / `"armed"` (+ the
+  released charge); the effect dispatcher calls `ackPress(e, release…())` on the same frame: `ContactFeedback:PressTick` (armed
+  only), then the new `ActionController.PressAck(kind, fired, charge)` signal. Inline only (no yield, defer or remote).
+  - **Spike:** the swing (`PoseEvent "Spike"/"Feint"`) plays on the release only when the touch fires then. An armed release
+    keeps the cocked hold: CharacterController reports `SpikeCharge` at the released charge while `GetArmedSpike()` is set. It swings
+    when the buffer fires (before `fireSpike`, so T-187 item 5's contact jump puts the hand on the ball the next frame) or when the
+    window runs out (a whiff swing). A landing first drops the hold with no swing.
+  - New `GetArmedSpike()` and `GetArmed()` (spike > receive > set, with the released charge).
+- **BodyAnimator:** `pressAckLayer` adds `Anim.PressAck.Poses[kind]` × `PressAck.weight` to the hold after the idle breath (Receive:
+  root −0.08, knees sink, platform arms lock; Set: elbows / wrists load; Spike / Feint: a few degrees deeper into the cock, in
+  SpikeCocked's own directions). `pressAck` is added to the AnimCheckpoint list (replaced whole; live only).
+- **HUD:** the charge bar flashes `HUD.PressFlashColour` over `HUD.PressFlashTime` 0.12 s on each PressAck, showing the released
+  charge (so even a tap shows). While a release is armed, the bar stays up at that charge (`HUDMath.pickChargeOrArmed`).
+- **Sound:** `FeedbackMath.pressTick` = the kind's thump × `Feedback.PressTickScale` 0.3, pitch × `Feedback.PressTickPitch` 1.8.
+- **Tune:** `Anim.PressAck.Time` 0.05 (0 = off), `HUD.PressFlashTime` 0.12 in TuneList.
+- **Rows (tests/PressAck.spec, 10 rows):**
+  - kindOf table; cues; spike decisions.
+  - Weight: full on the press frame, monotone, 2 frames at 30 fps, 3 at 60, 7–8 at 144 (± 1 for the press phase).
+  - **−3 … +3 frames** around the ball's entry and the buffer's end: exactly one swing, on the entry frame, or on the first frame
+    past the buffer (whiff). A landing first: no swing.
+  - Tick < half the thump for every kind, higher pitch, × master; flash curve; `pickChargeOrArmed`.
+  - Source rows: each release acks on its own frame, ackPress has no `task.` / `wait(` / remote, releaseSpike decides before it
+    swings and swings before the send, stepSpike's three outcomes, CharacterController's armed branch before the set hold,
+    BodyAnimator / HUD wiring.
+  - Pose deltas ≤ 12° / 0.1 studs, and the spike delta points the cock's way.
+  - Mutations m1–m6 (tick on a fired press, weight from 0, landed → swing, the old unconditional swing, PressTickScale 1, no
+    armed branch): **all 6 killed**.
+  - tests/Config.spec: `Anim.PressAck.Poses.` counts as pose data (signed joint deltas, like `Anim.Poses.`).
+- **Studio (one Play session, synced, input lock on → off, injected input only, nothing saved):**
+  - **Receive, armed early release** (stance, no ball):
+    - 60 fps: the right knee jumps 3.9° on the first animation step after the release (frames before: 0.1°/frame), 2.5° and 1.0° the
+      next two, then back to 0.1°.
+    - 30 fps (RenderStepped spin cap): 6.1° then 6.7°, then 1.2°.
+    - The charge fill turns white on the same displayed frame as that pose (G/B 245/190 → 254/247 at 60, 252/237 at 30), back to
+      the fill colour over ~0.12 s.
+    - The tick (pool sound at speed 1.80, volume 0.144 = 0.6 × 0.3 × master 0.8, vs the 0.48 thump) is playing before the next
+      animation step, 3 of 3.
+  - **Spike, armed early release, no ball** (3 of 3): the `SpikeCharge` hold stays from the release to f7–f8 (0.100–0.116 s =
+    `Spike.BufferTime` 0.1), then the whiff swing starts that frame. Before this change, the swing played on the release frame.
+  - **Spike, landing inside the window** (1 trial, release 0.26 s after the apex): "Spike whiff: landed 0.114 s after release", no
+    Spike one-shot; the hold went to the landing.
+  - **Not done: the fire-on-entry row with a real ball.** I tried 5 times to time a `BallDebugLaunch` into the sphere 0–0.1 s
+    after an early release. The server sees our root late (it's CFrame-driven from root reports, velocity 0; its apex comes after
+    our whiff), so each launch came too late for the 0.1 s buffer. The offline rows cover that path. The live row is easier after
+    T-179 (0.5 s buffer); it goes into my next batched session. Note: the server teleport I used produced one RootReport
+    fallback line, as expected.
+- **Animation regression (rule 2):** the in-sphere spike still swings on the release frame; the item-5 contact jump is unchanged. The
+  receive / set paths still fire PoseEvent on the same frame; the micro-pose only adds to the hold. Holds are unchanged, except the
+  armed spike, which now keeps `SpikeCharge` instead of `None`.
+- **Owed from part 1/2, still owed:** the focused-window cursor aim row, the item 6 / serve-sound / puff 30 fps frames, and the
+  item-8 visual (next batched session).
+- **Next (part 4):** item 7 failure feedback (whiff swish + EARLY / LATE, reject fizzle + reason, low-stamina pulse, T-165 grade).
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (509 s; step 4 local; cache + affected full)`,
+  test_all 2822 passed + 21 cached = 2843; rojo ok. The first full run caught 3 rows (AnimCheckpoint field list, and two Config
+  leaf rules for the pose deltas). I fixed them and re-ran (above).
+- **Hash:** Config / TuneList changed only for client presentation keys (`Feedback.PressTick*`, `HUD.PressFlash*`,
+  `Anim.PressAck`), which no sim input reads. I expect 177f502c (or B's T-173 flip hash) unchanged. Not re-measured (rule O2).

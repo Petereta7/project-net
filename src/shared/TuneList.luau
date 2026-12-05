@@ -270,6 +270,7 @@ add("Ball shadow (all touches)", "Ball.ShadowFadeHeight", 1, 2, 90, "Shadow full
 add("HUD", "HUD.GhostTime", 0.05)
 add("HUD", "HUD.ChargeLinger", 0.01)
 add("HUD", "HUD.WeakFlashTime", 0.05)
+add("HUD", "HUD.PressFlashTime", 0.01, 0, 0.5, "Press ack charge-bar flash (s, 0 = off)") -- T-187
 -- T-165 part 1: the touch timing grade's bands (feedback only; the human tunes the feel).
 add("HUD", "Feedback.Grade.PerfectCentre", 0.05, 0.05, 1, "Grade perfect band (x hitbox reach)")
 add("HUD", "Feedback.Grade.GoodCentre", 0.05, 0.1, 1.5, "Grade good band (x hitbox reach)")
@@ -284,6 +285,7 @@ add("Animation", "Anim.BlendOut", 0.01)
 add("Animation", "Anim.SpikeCockBlend", 0.01)
 add("Animation", "Anim.PlayerHoldBlendIn", 0.01, 0, 0.3, "Own hold blend-in (s)") -- T-187
 add("Animation", "Anim.SpikeContactLead", 0.005, 0, 0.1, "Spike: hand meets ball after send (s)") -- T-187
+add("Animation", "Anim.PressAck.Time", 0.01, 0, 0.2, "Press ack micro-pose (s, 0 = off)") -- T-187
 add("Animation", "Anim.SpikeScrunch", 0.05, 0, 1.5, "Spike scrunch") -- T-071
 add("Animation", "Anim.SpikeLandMargin", 0.01, 0, 0.2, "Spike fit: margin before landing (s)") -- R-034
 add("Animation", "Anim.SpikeFitMinScale", 0.05, 0.1, 1, "Spike fit: min time scale") -- R-034

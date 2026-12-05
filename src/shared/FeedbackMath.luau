@@ -32,6 +32,13 @@ function FeedbackMath.touchSound(kind: string, master: number): (number, number)
 	return spec.Volume * math.clamp(master, 0, 1), spec.Pitch
 end
 
+-- T-187 item 4: the soft press tick (PressAck) for a touch kind: the kind's thump x Feedback.PressTickScale (< 1, so
+-- always quieter than the thump), pitched up by Feedback.PressTickPitch. Unknown kinds -> 0 volume.
+function FeedbackMath.pressTick(kind: string, master: number): (number, number)
+	local volume, pitch = FeedbackMath.touchSound(kind, master)
+	return volume * Config.Feedback.PressTickScale, pitch * Config.Feedback.PressTickPitch
+end
+
 -- Floor-bounce thump volume (x master): 0 at or below Bounce.MinSpeed (studs/s, vertical impact speed), rising
 -- linearly to Bounce.MaxVolume at Bounce.FullSpeed and capped there.
 function FeedbackMath.bounceVolume(speed: number, master: number): number
