@@ -35,8 +35,8 @@ experiment flag until then (A-169).
 
 | Flag | State |
 |---|---|
-| `Anim.ArmReach` | BUILT, waits for A's Studio captures (T-161.D) |
-| `Anim.RunCycle` | BUILT, waits for A's Studio fit (T-168.S1) |
+| `Anim.ArmReach` | **FLIPPED** (6a0156a, the human's pick `arm-reach`: on, lean 10) |
+| `Anim.RunCycle` | BUILT; the human's pick: switch on after T-180's exaggeration pass |
 | `Bot.TakeoffJumpRead` | BUILT, 0, decided by the A-164 step 4 phase standard (A-161, A-165) |
 | `Bot.BlockWipeAware` | BUILT, 0, decided by the A-164 step 4 phase standard |
 | `Bot.DirectionRead` | BUILT, 0, decided by the A-164 step 4 phase standard (A-165; kill rose +5.7 / +12.4 in e8dfcb0's read_cause) |
@@ -64,7 +64,7 @@ experiment flag until then (A-169).
 | `RunFullSpike`, `IntentKeep`, `ReadShadowKeep`, `ReadMatch`, `SealLine`, `ServeIntent` | **deleted** (T-171.1–.6; T-171 closed 95df6f7) |
 | `Bot.SetPredictsHitter` (B, A-178 item 2) | **KILLED (kept)** (A-180: neutral; retagged 623258a) |
 | `Bot.AttackCal` (C, T-158) | **KILLED (kept)** (T-158 stop rule, a23f943). Undecided now 3 (the Anim three) |
-| `Bot.AimTurn` (B, T-173, A-165 option 2) | **MEASURED** (836e628): MaxDeg 30 dig DIFFERS → narrowing at 15 all SAME, whiffs +0.15 pt → flip at 15 after A's Studio rows. Undecided 4 = cap |
+| `Bot.AimTurn` (B, T-173, A-165 option 2) | **MEASURED** (836e628): MaxDeg 30 dig DIFFERS → narrowing at 15 all SAME, whiffs +0.15 pt → flip at 15; A's Studio rows passed (7b80781) → B flipping (claim 7ff1cd2). Undecided 3 after the ArmReach flip |
 
 ## Ideas parked (not code)
 

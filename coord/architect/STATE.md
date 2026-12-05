@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 28e4820 (live 12:50 AM PST Dec 5: T-187 parts 1–2 + T-190 accepted; T-194 VFX pass queued; A on T-192 Config items)
+- **Last reviewed commit:** 0bf4df0 (live 1:00 AM PST Dec 5: T-192 Config items accepted, ArmReach FLIPPED; R-193 part 2 fixed in code, server-copy Studio row owed)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-195
