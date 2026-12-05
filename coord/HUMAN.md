@@ -632,3 +632,4 @@
 - **DECIDED (human, via the picks inbox, 2026-12-05 07:50Z) [pick:impact-frames]:** Anime white impact flashes on big spikes and blocks? → **Off by default (option)**
 - **DECIDED (human, via the picks inbox, 2026-12-05 07:50Z) [pick:idle-fidgets]:** Occasional idle fidgets (a small weight shift or stretch) when no ball is live? → **Yes**
 - **DECIDED (human, via the picks inbox, 2026-12-05 07:50Z) [pick:idle-one-leg]:** Idle stance with weight on one leg? → **Yes**
+- **DECIDED (human, via the picks inbox, 2026-12-05 07:51Z) [pick:run-bob]:** Run: how much can the front foot lift off the floor after each step? → **Decide after the capture**
