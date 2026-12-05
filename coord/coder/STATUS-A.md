@@ -6005,3 +6005,65 @@ are uploaded (`StillpointFx:Active()` = `FxMath.texturesReady("Stillpoint")`, fa
   in full (test_all 2797 passed + 135 cached = 2932) but was voided because I edited a comment while it ran, so I ran it again.
   WARN: default hash unmeasured (see above).
 - **Next (A):** T-180 part 2 (the Studio pairs) in one Play session, or the T-194 uploads once the human approves the folder.
+
+### T-180 part 2 — Studio: live trace + clip-camera pairs, silhouette overlay, side and gameplay views; pass 3 does NOT meet the silhouette bar yet (Coder A)
+- **Session:** one Play Solo on 5627a2c, Rojo synced (stamp `5627a2c…-20261205T112455Z`). Input lock ON for the whole session
+  and OFF at the end (read back false). The server Tune set `Anim.RunCycle` 1 and reset it to 0 at the end (read back 0). No code
+  change, no Studio edits, nothing saved. Console: no errors. Two notes: a client-side teleport tripped RootReport ("fell back to
+  the server root after 6 bad reports"), and my first server teleport put the character off the floor (the floor is x ±91.5,
+  z ±61), so it fell and respawned. Both were my harness, not the run. After that I teleported from the server onto the floor.
+- **Knob read-back (server Tune, client `TuneDebug get` agrees):** RunCycle 1, Bob 0.2, BobEase 2, RateExp 0.5, SwingTuck 130,
+  SwingLift 100, Lean −55/−46, FrontHip 92/118, BackHip −33/−37, HipSplay 14, FrontArmOut 25, BackArmCross 20, RootRoll 3,
+  RunSmear 0.
+- **Live trace (sprint 24.40 studs/s along the facing direction, 193 PreRender frames, 1.0–3.2 s analysed):**
+  - Step switches every 16 frames (0.267 s): StepTime holds live.
+  - Head-Y peak to peak 0.140 stud, 2.7 % of 5.19 (bar ≤ 6 %; offline 2.6 %).
+  - Lowest sole 0.031 stud above the floor, never below. Each foot touches the 0.05 band for 1 frame per step, the live form of
+    Q-134's 21 ms touch, so there is no skate to measure.
+  - Front thigh (world) 38° → 70° over the hold, back thigh −88° → −84°.
+  - **Harness note:** the character faces the camera, so my first run (Move +X with the camera on +Z) was a sideways strafe.
+    The run cycle still played its forward pose then. That's expected (the pose follows speed, not direction), but it's worth
+    knowing for any later strafe look.
+- **How the shots were made:** anchored copies of the live parts at trace frames 86 / 94 / 102 / 110. Those are clip f1 / f5 /
+  f9 / f13: step B (left leg forward) 33 ms and 167 ms after its switch, then the same for step A, the same pairing as R-191's pass
+  2. The copies were plain white SmoothPlastic with no accessory, plus a black copy for the silhouettes. The camera was pinned by a
+  last-priority render step, with the HUD hidden for the shots and restored after.
+  - Clip camera: eye at hip height (1.9), horizon through the hips, near side 78° off the running line, 6.5 studs, FOV 70.
+  - Side: eye at hip height, 9 studs.
+  - Gameplay camera: behind, 12 studs, 15° down, shoulder 1.5.
+- **Captures (`coord/coder/captures/`):**
+  - `t180-1-clip-vs-ours-pass3.jpg`: clip | ours at f1 / f5 / f9 / f13 (clip camera).
+  - `t180-2-silhouette-overlay.jpg`: the filled-silhouette row. Each mask is scaled to the same height; red = clip, blue = ours,
+    purple = both. The clip's mask is thresholded from the sheet tiles, which crop the clip's feet and arms, so read it as rough.
+  - `t180-3-side-and-gameplay.jpg`: the side and gameplay views of the same four frames.
+- **Accept checks (measured through the clip camera on the posed copies):**
+
+  | check | f1 | f5 | f9 | f13 | bar | result |
+  |---|---|---|---|---|---|---|
+  | limbs ≥ 50 % outside the torso's projection (L arm / R arm / L leg / R leg) | 77/74/87/77 % | 77/75/83/74 % | 87/**25**/92/85 % | 86/**23**/92/84 % | ≥ 3 of 4 | pass (4, 4, 3, 3): step A's back arm lies across the torso |
+  | head visible (ray hits on the head, of 162) | 116 | 120 | **8** | **5** | head on the line of action | **FAIL at f9 / f13**: the forward arm (FrontShoulder 148 / 143, horizontal at head height) hides the whole head; in the clip the head shows above a chest-high arm |
+  | torso visible (UpperTorso, of 162) | 60 | 54 | 111 | 109 | (the clip's diagonal torso block) | f1 / f5: the near back arm still covers about two thirds of it |
+  | head ÷ hip height from the lowest foot (image) | 1.62 | 1.83 | 1.73 | 2.01 | clip ~2.1 / 2.9 / 2.7 / 2.7, within 10 % | **FAIL** (−23 / −37 / −36 / −26 %): the clip sits lower in the hips with the head higher |
+  | silhouette width ÷ height | 1.02 | 1.08 | 1.66 | 1.67 | clip 1.84 / 1.88 / 2.27 / 2.12 | ours is narrower, most at f1 / f5 |
+  | silhouette IoU (same height) | 0.37 | 0.40 | 0.38 | 0.34 | (info) | |
+  | no sole below the floor | 0.031 above | | | | ≥ 0 | pass |
+
+- **My read:** pass 3's splay shows from the gameplay camera: arms and hips are out to both sides and the back leg is clear. The
+  clip camera shows three gaps, most important first:
+  1. At f9 / f13 the forward arm is at head height and hides the head. The clip's forward arm sits at chest height.
+  2. Our head sits low relative to the hips. The clip's trunk is more upright at f9 / f13 (~40 / 36° in MOTION_POSE_DESIGN §1),
+     and its hips are lower.
+  3. At f1 / f5 our silhouette is about half as wide: the stride and the arms reach less far horizontally in this view.
+
+  Candidate fixes for the next fit pass (part 3, keys only, the same offline rows):
+  - FrontShoulder ~120–125, so the hand is at chest height, with FrontArmOut kept;
+  - End.Lean toward −40;
+  - a deeper hip curve (Bob) or a longer FrontHip End, so the hips sit lower.
+
+  I haven't changed them in this iteration, and I haven't sent the human the pair image yet. The image goes to the human once a
+  pass meets the bar, so the run-bob pick ("decide after the capture") gets one clean look. Switching `Anim.RunCycle` on stays
+  his call.
+- **T-194 uploads:** not retried this iteration. The HUMAN.md upload-folder line is still unticked.
+- **Hash:** no code change. a9923504 is untouched.
+- **Next (A):** T-180 part 3 (the key fit above, then one re-capture session), or the T-194 uploads first if the human approves
+  the folder.
