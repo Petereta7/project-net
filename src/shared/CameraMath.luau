@@ -55,6 +55,135 @@ function CameraMath.kick(age: number, charge: number, enabled: boolean): CFrame
 	)
 end
 
+-- T-189 part 0: trauma-based camera shake (GAMEFEEL_CAMERA_AUDIO_HAPTICS §1.3, §3, §4; Config.CameraFeel). Render
+-- only: CameraController applies it to the drawn camera, never to the aim (CameraMath.shaken + aimFrame).
+
+-- A fixed 256-entry permutation (an LCG, so every client and the specs get the same noise).
+local PERM: { number } = table.create(512, 0)
+do
+	local order = table.create(256, 0)
+	for i = 1, 256 do
+		order[i] = i - 1
+	end
+	local seed = 1189
+	for i = 256, 2, -1 do
+		seed = (seed * 48271) % 2147483647 -- MINSTD: exact in doubles
+		local j = seed % i + 1
+		order[i], order[j] = order[j], order[i]
+	end
+	for i = 1, 512 do
+		PERM[i] = order[(i - 1) % 256 + 1]
+	end
+end
+
+-- 1D Perlin (gradient) noise in [-1, 1], smooth in x, 0 at every integer x. Same value for the same x on any frame
+-- rate (a function of x only), unlike a per-frame random draw.
+function CameraMath.noise(x: number): number
+	local i0 = math.floor(x)
+	local f = x - i0
+	local h0 = PERM[(i0 % 256) + 1]
+	local h1 = PERM[((i0 + 1) % 256) + 1]
+	local g0 = h0 / 127.5 - 1 -- gradient in [-1, 1]
+	local g1 = h1 / 127.5 - 1
+	local w = f * f * f * (f * (f * 6 - 15) + 10) -- quintic fade
+	local n = (g0 * f) * (1 - w) + (g1 * (f - 1)) * w -- |n| <= 0.5
+	return math.clamp(2 * n, -1, 1)
+end
+
+-- Each axis reads the noise at its own offset, so pitch, yaw and roll move independently.
+local AXIS_OFFSET = { 0, 71.37, 143.71 }
+
+-- Shake angles (degrees: pitch, yaw, roll) at trauma `trauma` (0..1) and time `t` (s), x the player's `scale` (0..1,
+-- the Screen shake setting; default 1): CameraFeel.Shake caps x trauma^2 x noise(t x Frequency). Never above the caps.
+function CameraMath.shakeAngles(trauma: number, t: number, scale: number?): (number, number, number)
+	local s = Config.CameraFeel.Shake
+	local tr = math.clamp(trauma, 0, 1)
+	local k = tr * tr * math.clamp(scale or 1, 0, 1)
+	if k ~= k or k <= 0 then
+		return 0, 0, 0
+	end
+	local x = t * s.Frequency
+	return s.PitchDeg * k * CameraMath.noise(x + AXIS_OFFSET[1]),
+		s.YawDeg * k * CameraMath.noise(x + AXIS_OFFSET[2]),
+		s.RollDeg * k * CameraMath.noise(x + AXIS_OFFSET[3])
+end
+
+-- The shake as a rotation (no translation: post-multiply it onto the rendered camera frame).
+function CameraMath.shake(trauma: number, t: number, scale: number?): CFrame
+	local p, y, r = CameraMath.shakeAngles(trauma, t, scale)
+	if p == 0 and y == 0 and r == 0 then
+		return CFrame.identity
+	end
+	return CFrame.fromOrientation(math.rad(p), math.rad(y), math.rad(r))
+end
+
+-- The rendered camera frame and the frame the aim is read from: `frame` (the unshaken aim camera, kick included or
+-- not) shaken for drawing, and `frame` itself for the aim. Write the first to the camera, keep the second as the
+-- aimFrame `kickFree` frame: the cursor ray never moves with the shake.
+function CameraMath.shaken(frame: CFrame, trauma: number, t: number, scale: number?): (CFrame, CFrame)
+	return frame * CameraMath.shake(trauma, t, scale), frame
+end
+
+-- Trauma after an event adds `amount`: capped at 1, never below 0.
+function CameraMath.addTrauma(trauma: number, amount: number): number
+	return math.clamp(math.max(trauma, 0) + math.max(amount, 0), 0, 1)
+end
+
+-- Trauma after `dt` s: linear decay at CameraFeel.Shake.Decay per s, never below 0.
+function CameraMath.decayTrauma(trauma: number, dt: number): number
+	return math.max(0, math.min(trauma, 1) - Config.CameraFeel.Shake.Decay * math.max(dt, 0))
+end
+
+-- The trauma a touch adds on the toucher's screen (§3): `power` 0..1 (outgoing), `incoming` studs/s (receive / dive),
+-- `stuffed` (a block that sends the ball back down), `jumpServe` (a Spike-kind touch of a jump serve: x JumpServeScale).
+-- Set, Feint, the float Serve and unknown kinds add none.
+function CameraMath.actionTrauma(
+	kind: string,
+	power: number?,
+	incoming: number?,
+	stuffed: boolean?,
+	jumpServe: boolean?
+): number
+	local tr = Config.CameraFeel.Trauma
+	if kind == "Receive" then
+		local inc = Config.Feedback.Tiers.Incoming
+		local u = math.clamp(((incoming or 0) - inc.SoftSpeed) / (inc.HardSpeed - inc.SoftSpeed), 0, 1)
+		return tr.Receive + (tr.Dig - tr.Receive) * u
+	elseif kind == "Dive" then
+		return tr.Dive
+	elseif kind == "Block" then
+		return if stuffed then tr.BlockStuff else tr.BlockTouch
+	elseif kind == "Spike" then
+		local p = math.clamp(power or 0, 0, 1)
+		local t = if p < Config.Feedback.Tiers.HeavyPower
+			then tr.SpikeSoft
+			else tr.SpikeBase + tr.SpikePerPower * p
+		return math.min(1, t * (if jumpServe then tr.JumpServeScale else 1))
+	end
+	return 0
+end
+
+-- FOV (degrees) `age` s after a spike of `power`: the player's `baseFov` + PerPowerDeg x power (capped at MaxDeg) x
+-- the player's `scale`, rising linearly over Rise s and easing back over Fall s (quadratic). Below MinPower, before
+-- the contact and from Rise + Fall on: exactly `baseFov`. The aim always uses `baseFov` (viewportRay).
+-- `tune` overrides Config.CameraFeel.Fov (specs only; Config is frozen).
+function CameraMath.fovPunch(baseFov: number, age: number, power: number, scale: number?, tune: any?): number
+	local f = tune or Config.CameraFeel.Fov
+	local p = math.clamp(power, 0, 1)
+	if p < f.MinPower or age < 0 or age >= f.Rise + f.Fall then
+		return baseFov
+	end
+	local env: number
+	if age < f.Rise then
+		env = age / f.Rise
+	else
+		local u = 1 - (age - f.Rise) / f.Fall
+		env = u * u
+	end
+	local amount = math.min(f.PerPowerDeg * p, f.MaxDeg) * math.clamp(scale or 1, 0, 1)
+	return baseFov + amount * env
+end
+
 -- Unit look direction for these angles (= rotation(yaw, pitch).LookVector).
 function CameraMath.lookVector(yaw: number, pitch: number): Vector3
 	local y, p = math.rad(yaw), math.rad(pitch)

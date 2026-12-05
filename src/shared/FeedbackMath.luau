@@ -24,12 +24,59 @@ export type Played = {
 type SoundSpec = { Volume: number, Pitch: number }
 
 -- Volume (already x master) and pitch of one touch kind's thump. Unknown kinds (e.g. "Toss") -> 0 volume.
-function FeedbackMath.touchSound(kind: string, master: number): (number, number)
+--
+-- T-189 part 0 (GAMEFEEL_CAMERA_AUDIO_HAPTICS §3): with a `power` the thump is tiered (Config.Feedback.Tiers):
+-- - `power` (0..1, the outgoing |v0| / the kind's max speed): a Tiers.Power kind (Spike) is Soft below HeavyPower and
+--   rises to Heavy at 1, its pitch falling to HeavySemitones;
+-- - `incoming` (studs/s, the ball's speed before the touch): a Tiers.Incoming kind (Receive / Dive) adds the low thud,
+--   linear from SoftSpeed to HardSpeed;
+-- - `grade` (the T-165 timing grade, toucher only): Tiers.Grade's semitones (a perfect set rings higher);
+-- - `jitter` (-1..1, the caller's random draw, e.g. Random:NextNumber(-1, 1)): +- SpreadSemitones on every play, so the
+--   same touch never repeats exactly. Clamped, so the spread can never exceed SpreadSemitones.
+-- No `power` -> exactly the flat Kinds values (today's callers unchanged).
+function FeedbackMath.touchSound(
+	kind: string,
+	master: number,
+	power: number?,
+	incoming: number?,
+	grade: string?,
+	jitter: number?
+): (number, number)
 	local spec = (Config.Feedback.Kinds :: any)[kind] :: SoundSpec?
 	if not spec then
 		return 0, 1
 	end
-	return spec.Volume * math.clamp(master, 0, 1), spec.Pitch
+	local m = math.clamp(master, 0, 1)
+	if power == nil then
+		return spec.Volume * m, spec.Pitch
+	end
+	local tiers = Config.Feedback.Tiers
+	local p = math.clamp(power, 0, 1)
+	local volume = spec.Volume
+	local semis = 0
+	local ladder = (tiers.Power :: any)[kind]
+	if ladder then
+		local heavy = tiers.HeavyPower
+		local u = if p > heavy and heavy < 1 then (p - heavy) / (1 - heavy) else 0
+		volume = ladder.Soft + (ladder.Heavy - ladder.Soft) * u
+		semis += ladder.HeavySemitones * u
+	end
+	local inc = tiers.Incoming
+	if incoming ~= nil and (inc.Kinds :: any)[kind] then
+		local u = math.clamp((incoming - inc.SoftSpeed) / (inc.HardSpeed - inc.SoftSpeed), 0, 1)
+		semis += inc.HardSemitones * u
+		volume *= 10 ^ (inc.HardGainDb * u / 20)
+	end
+	if grade ~= nil then
+		local byGrade = (tiers.Grade :: any)[kind]
+		semis += (byGrade and byGrade[grade]) or 0
+	end
+	local j = jitter or 0
+	if j ~= j then
+		j = 0 -- NaN: no spread rather than a NaN pitch
+	end
+	semis += math.clamp(j, -1, 1) * tiers.SpreadSemitones
+	return math.clamp(volume, 0, 1) * m, spec.Pitch * 2 ^ (semis / 12)
 end
 
 -- T-187 item 4: the soft press tick (PressAck) for a touch kind: the kind's thump x Feedback.PressTickScale (< 1, so

@@ -1115,6 +1115,70 @@ local Config = {
 			PerfectCentre = 0.35, -- T-165, <= this from the centre = perfect (feel: the human tunes it)
 			GoodCentre = 0.75, -- T-165, <= this = good; farther = early / late by the ball's direction
 		},
+		-- T-189 part 0: the touch thump's tiers (FeedbackMath.touchSound with a power; GAMEFEEL_CAMERA_AUDIO_HAPTICS §3).
+		-- Client-only, cosmetic: every number is a starting proposal for the HUMAN's ear. Without a power the thump keeps
+		-- the flat Kinds values above. Pitch shifts are in semitones (st): pitch = Kinds.Pitch x 2^(st / 12).
+		Tiers = {
+			SpreadSemitones = 0.5, -- T-189, +- st of random pitch on every play (the caller's jitter -1..1 x this; never more)
+			HeavyPower = 0.7, -- T-189, outgoing power p (|v0| / the kind's max speed) from which a Power kind gets heavier
+			-- Kinds whose thump grows with the outgoing power: Soft volume for p < HeavyPower, rising linearly to Heavy at
+			-- p = 1; the pitch moves from 0 st at HeavyPower to HeavySemitones at p = 1 (negative = lower = weightier).
+			Power = {
+				Spike = { Soft = 0.6, Heavy = 1.0, HeavySemitones = -2 }, -- T-189, §3 "crack + pop; volume 0.6" -> "volume to 1.0, -2 st at p = 1"
+			},
+			-- Kinds whose thump grows with the incoming ball speed (a dig): flat below SoftSpeed, the full low thud
+			-- (HardSemitones, + HardGainDb) from HardSpeed on, linear in between.
+			Incoming = {
+				Kinds = { Receive = true, Dive = true }, -- T-189, §3 receive / dig / dive
+				SoftSpeed = 50, -- T-189, studs/s: "Receive, soft (incoming < 50)"
+				HardSpeed = 90, -- T-189, studs/s: "Dig, hard (>= 90, a spike)"
+				HardSemitones = -3, -- T-189, §3 "low thud (-3 st, +3 dB)"
+				HardGainDb = 3, -- T-189
+			},
+			-- st added per timing grade (T-165 grades), per kind. §3: "perfect +2 st and cleaner" on the set.
+			Grade = {
+				Set = { perfect = 2 }, -- T-189
+			},
+		},
+	},
+
+	-- T-189 part 0: camera feel (client-only, render only; GAMEFEEL_CAMERA_AUDIO_HAPTICS §3 / §4). Trauma 0..1 adds up
+	-- (capped at 1) and decays linearly; the shake is a rotation of trauma^2 x the caps (CameraMath.shake), never a
+	-- translation, and never moves the aim (CameraMath.shaken / aimFrame). Every number is a HUMAN eye proposal; the
+	-- caps are §4's hard comfort caps (no setting goes above them). T-189 proper wires the triggers and the slider.
+	CameraFeel = {
+		Shake = {
+			PitchDeg = 1.5, -- T-189, §4 cap: degrees of pitch at trauma 1
+			YawDeg = 1.5, -- T-189, §4 cap
+			RollDeg = 0.8, -- T-189, §4 cap
+			Frequency = 17, -- T-189, Hz of the noise (§4: 15-20 Hz)
+			Decay = 3, -- T-189, trauma lost per s (§4: >= 3/s, so a full shake is gone in <= 0.35 s)
+		},
+		-- Trauma each action adds (the local player's own touch unless noted; §3 table).
+		Trauma = {
+			Receive = 0.1, -- T-189, soft receive (incoming < Feedback.Tiers.Incoming.SoftSpeed)
+			Dig = 0.3, -- T-189, hard receive / dig (incoming >= HardSpeed); linear in between
+			Dive = 0.15, -- T-189, on the floor hit
+			BlockTouch = 0.15, -- T-189, a soft block touch
+			BlockStuff = 0.35, -- T-189, a stuff block (the ball goes back down)
+			SpikeSoft = 0.15, -- T-189, a spike below Feedback.Tiers.HeavyPower
+			SpikeBase = 0.2, -- T-189, a heavy spike: SpikeBase + SpikePerPower x p
+			SpikePerPower = 0.25, -- T-189
+			JumpServeScale = 0.8, -- T-189, a jump serve = the spike row x this
+			KillNear = 0.2, -- T-189, a kill landing within KillNearDistance of you (either team)
+			KillNearDistance = 8, -- T-189, studs
+			PassBy = 0.1, -- T-189, an opponent's spike passing within PassByDistance of you
+			PassByDistance = 6, -- T-189, studs
+		},
+		-- FOV punch on a heavy spike: + PerPowerDeg x p on top of the player's FOV setting (capped at MaxDeg), up over
+		-- Rise s, back over Fall s (§3 "FOV +2°·p (40 ms out, 180 ms back)"; §4 cap <= 3° and <= 0.25 s).
+		Fov = {
+			MinPower = 0.7, -- T-189, below this power no punch
+			PerPowerDeg = 2, -- T-189
+			MaxDeg = 3, -- T-189, §4 cap
+			Rise = 0.04, -- T-189, s
+			Fall = 0.18, -- T-189, s
+		},
 	},
 
 	-- T-039: per-player client settings (ClientSettings); T-041 adds saving + the settings menu.

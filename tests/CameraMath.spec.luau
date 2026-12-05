@@ -2,6 +2,7 @@
 -- CameraMath (T-028): required cases from the task.
 
 local CameraMath = require("../src/shared/CameraMath")
+local Config = require("../src/shared/Config")
 local expect = require("./expect")
 
 local FOCUS = Vector3.new(0, 5, 0)
@@ -123,5 +124,207 @@ return function(test)
 		expect.equal(CameraMath.aimFrame(other, ours, free), other, "the map / replay / Roblox camera")
 		expect.equal(CameraMath.aimFrame(ours, nil, nil), ours, "nothing written yet")
 		expect.equal(CameraMath.aimFrame(ours, ours, free), free, "our write: the kick-free frame")
+	end)
+	-- T-189 part 0: trauma shake, FOV punch, action trauma. Mutation notes: trauma instead of trauma^2 -> the 0.5 row
+	-- (0.25 x) fails; a per-frame random draw instead of the noise -> the common-time and 144-vs-30 smoothness rows fail;
+	-- dropping the caps' clamp (trauma 2) -> the cap row fails; shaken() returning the shaken frame as the aim -> the
+	-- aim-identical row fails; decay without the max(0) -> the zero-by-0.35 s row fails; the FOV cap dropped -> the
+	-- MaxDeg row fails.
+	local SHAKE = Config.CameraFeel.Shake
+	local function run(
+		fps: number,
+		seconds: number
+	): { { t: number, p: number, y: number, r: number, tr: number } }
+		local out = {}
+		local tr = CameraMath.addTrauma(0, 1)
+		local dt = 1 / fps
+		for i = 0, math.floor(seconds * fps + 0.5) do
+			local t = i * dt
+			local p, y, r = CameraMath.shakeAngles(tr, t)
+			table.insert(out, { t = t, p = p, y = y, r = r, tr = tr })
+			tr = CameraMath.decayTrauma(tr, dt)
+		end
+		return out
+	end
+
+	test(
+		"T-189: the shake stays under the comfort caps and is gone by 0.35 s at 30 / 60 / 144 fps",
+		function()
+			expect.truthy(
+				SHAKE.PitchDeg <= 1.5 and SHAKE.YawDeg <= 1.5 and SHAKE.RollDeg <= 0.8,
+				"Config caps (§4)"
+			)
+			expect.truthy(
+				SHAKE.Frequency >= 15 and SHAKE.Frequency <= 20 and SHAKE.Decay >= 3,
+				"noise 15-20 Hz, decay >= 3/s"
+			)
+			for _, fps in { 30, 60, 144 } do
+				local peakP, peakR = 0, 0
+				for _, f in run(fps, 0.5) do
+					expect.truthy(math.abs(f.p) <= SHAKE.PitchDeg + 1e-9, `{fps} fps pitch {f.p} at {f.t}`)
+					expect.truthy(math.abs(f.y) <= SHAKE.YawDeg + 1e-9, `{fps} fps yaw`)
+					expect.truthy(math.abs(f.r) <= SHAKE.RollDeg + 1e-9, `{fps} fps roll`)
+					peakP = math.max(peakP, math.abs(f.p))
+					peakR = math.max(peakR, math.abs(f.r))
+					if f.t >= 0.35 then
+						expect.equal(f.tr, 0, `{fps} fps trauma gone at {f.t}`)
+						expect.equal(f.p + f.y + f.r, 0, `{fps} fps still at {f.t}`)
+					end
+				end
+				expect.truthy(peakP > 0.1 and peakR > 0.05, `{fps} fps: it does shake ({peakP}, {peakR})`)
+			end
+			-- trauma 2 is still capped at 1; held trauma 1 never exceeds the caps over 2 s
+			for i = 0, 2000 do
+				local p, y, r = CameraMath.shakeAngles(2, i / 1000)
+				expect.truthy(
+					math.abs(p) <= SHAKE.PitchDeg
+						and math.abs(y) <= SHAKE.YawDeg
+						and math.abs(r) <= SHAKE.RollDeg,
+					"cap"
+				)
+			end
+		end
+	)
+
+	test(
+		"T-189: the shake is a function of time, the same on any frame rate, and smooth (no per-frame jitter)",
+		function()
+			local a, b, c = run(30, 0.5), run(60, 0.5), run(144, 0.5)
+			-- common sample times: every 1/6 s is a frame at 30, 60 and 144 fps
+			for k = 0, 2 do
+				local fa, fb, fc = a[5 * k + 1], b[10 * k + 1], c[24 * k + 1]
+				expect.near(fa.t, fc.t, 1e-9, "same instant")
+				expect.near(fa.p, fb.p, 1e-9, `30 vs 60 pitch at {fa.t}`)
+				expect.near(fa.p, fc.p, 1e-9, `30 vs 144 pitch at {fa.t}`)
+				expect.near(fa.r, fc.r, 1e-9, `30 vs 144 roll at {fa.t}`)
+			end
+			-- trauma held at 1: the largest frame-to-frame step shrinks with dt (a random draw per frame would not)
+			local function maxStep(fps: number): number
+				local m, last = 0, nil
+				for i = 0, fps do
+					local p = CameraMath.shakeAngles(1, i / fps)
+					if last then
+						m = math.max(m, math.abs(p - last))
+					end
+					last = p
+				end
+				return m
+			end
+			local s30, s144 = maxStep(30), maxStep(144)
+			expect.truthy(s144 < 0.4 * s30, `144 fps step {s144} vs 30 fps {s30}`)
+			expect.equal(
+				(CameraMath.shakeAngles(1, 0.123)),
+				(CameraMath.shakeAngles(1, 0.123)),
+				"deterministic"
+			)
+			for i = -50, 50 do
+				local n = CameraMath.noise(i * 0.173)
+				expect.truthy(n >= -1 and n <= 1, "noise in [-1, 1]")
+			end
+			expect.equal(CameraMath.noise(3), 0, "0 at integers")
+		end
+	)
+
+	test("T-189: shake = trauma^2 x the caps x the setting; 0 trauma or 0 % is the identity", function()
+		for _, t in { 0.05, 0.11, 0.27 } do
+			local p1, y1, r1 = CameraMath.shakeAngles(1, t)
+			local p5, y5, r5 = CameraMath.shakeAngles(0.5, t)
+			expect.near(p5, 0.25 * p1, 1e-12, "pitch")
+			expect.near(y5, 0.25 * y1, 1e-12, "yaw")
+			expect.near(r5, 0.25 * r1, 1e-12, "roll")
+			local ph = CameraMath.shakeAngles(1, t, 0.5)
+			expect.near(ph, 0.5 * p1, 1e-12, "50 % setting")
+		end
+		expect.equal(CameraMath.shake(0, 0.2), CFrame.identity, "no trauma")
+		expect.equal(CameraMath.shake(1, 0.2, 0), CFrame.identity, "setting 0 %")
+		expect.equal(CameraMath.shake(0 / 0, 0.2), CFrame.identity, "NaN trauma")
+		local cf = CameraMath.shake(1, 0.21)
+		expect.vecNear(cf.Position, Vector3.zero, 1e-12, "rotation only, no translation")
+		local p, y, r = CameraMath.shakeAngles(1, 0.21)
+		local ex, ey, ez = cf:ToOrientation()
+		expect.near(math.deg(ex), p, 1e-6, "pitch")
+		expect.near(math.deg(ey), y, 1e-6, "yaw")
+		expect.near(math.deg(ez), r, 1e-6, "roll")
+	end)
+
+	test("T-189: the cursor aim is identical with the shake on and off (shaken + aimFrame)", function()
+		local base = CFrame.new(0, 10, 20) * CameraMath.rotation(15, -12)
+		local vp = Vector2.new(1280, 720)
+		local off = CameraMath.viewportRay(CameraMath.aimFrame(base, base, base), 70, vp, 900, 200)
+		local moved = 0
+		for i = 0, 30 do
+			local t = i / 60
+			local rendered, aim = CameraMath.shaken(base, 1, t)
+			if rendered ~= base then
+				moved += 1
+			end
+			local on = CameraMath.viewportRay(CameraMath.aimFrame(rendered, rendered, aim), 70, vp, 900, 200)
+			expect.vecNear(on, off, 1e-9, `t {t}`)
+			-- with a kick on top as well
+			local kicked = base * CameraMath.kick(t, 1, true)
+			local r2, a2 = CameraMath.shaken(kicked, 1, t)
+			local on2 = CameraMath.viewportRay(
+				CameraMath.aimFrame(r2, r2, CameraMath.aimFrame(a2, kicked, base)),
+				70,
+				vp,
+				900,
+				200
+			)
+			expect.vecNear(on2, off, 1e-9, `kick + shake t {t}`)
+		end
+		expect.truthy(moved >= 28, `the shake moves the drawn camera ({moved} of 31 frames)`)
+		-- control: aiming from the shaken frame would bend it
+		local rendered = CameraMath.shaken(base, 1, 0.21)
+		expect.truthy((CameraMath.viewportRay(rendered, 70, vp, 900, 200) - off).Magnitude > 1e-4, "control")
+	end)
+
+	test("T-189: trauma adds up to 1 and decays linearly at Decay / s", function()
+		expect.near(CameraMath.addTrauma(0.3, 0.35), 0.65, 1e-12)
+		expect.equal(CameraMath.addTrauma(0.8, 0.35), 1, "capped")
+		expect.equal(CameraMath.addTrauma(-1, 0.1), 0.1, "never below 0")
+		expect.equal(CameraMath.addTrauma(0.4, -1), 0.4, "a negative add is ignored")
+		expect.near(CameraMath.decayTrauma(1, 0.1), 1 - SHAKE.Decay * 0.1, 1e-12)
+		expect.equal(CameraMath.decayTrauma(0.1, 1), 0, "floored at 0")
+		expect.equal(CameraMath.decayTrauma(0.5, -1), 0.5, "negative dt")
+	end)
+
+	test("T-189: per-action trauma (§3 table)", function()
+		local tr = Config.CameraFeel.Trauma
+		expect.near(CameraMath.actionTrauma("Receive", nil, 30), tr.Receive, 1e-12, "soft receive")
+		expect.near(CameraMath.actionTrauma("Receive", nil, 120), tr.Dig, 1e-12, "hard dig")
+		expect.near(CameraMath.actionTrauma("Receive", nil, 70), (tr.Receive + tr.Dig) / 2, 1e-12, "between")
+		expect.near(CameraMath.actionTrauma("Block", nil, nil, true), 0.35, 1e-12, "stuff")
+		expect.near(CameraMath.actionTrauma("Block"), 0.15, 1e-12, "touch")
+		expect.near(CameraMath.actionTrauma("Dive"), 0.15, 1e-12, "dive")
+		expect.near(CameraMath.actionTrauma("Spike", 0.5), 0.15, 1e-12, "soft spike")
+		expect.near(CameraMath.actionTrauma("Spike", 1), 0.45, 1e-12, "heavy spike 0.2 + 0.25")
+		expect.near(CameraMath.actionTrauma("Spike", 1, nil, nil, true), 0.36, 1e-12, "jump serve x 0.8")
+		for _, k in { "Set", "Feint", "Serve", "Toss" } do
+			expect.equal(CameraMath.actionTrauma(k, 1, 100), 0, k)
+		end
+		local last = 0
+		for i = 0, 10 do
+			local v = CameraMath.actionTrauma("Spike", i / 10)
+			expect.truthy(v >= last and v <= 1, "spike trauma rises with power")
+			last = v
+		end
+	end)
+
+	test("T-189: FOV punch: + 2 deg x p over 40 ms out / 180 ms back, capped, base FOV outside", function()
+		local f = Config.CameraFeel.Fov
+		expect.truthy(f.MaxDeg <= 3 and f.Rise + f.Fall <= 0.25, "§4 caps")
+		expect.equal(CameraMath.fovPunch(70, 0.02, 0.5), 70, "below MinPower")
+		expect.equal(CameraMath.fovPunch(70, -0.01, 1), 70, "before the contact")
+		expect.equal(CameraMath.fovPunch(70, f.Rise + f.Fall, 1), 70, "over")
+		expect.near(CameraMath.fovPunch(70, f.Rise, 1), 72, 1e-9, "peak at p 1")
+		expect.near(CameraMath.fovPunch(70, f.Rise / 2, 1), 71, 1e-9, "half way up")
+		expect.near(CameraMath.fovPunch(70, f.Rise, 1, 0.5), 71, 1e-9, "50 % setting")
+		expect.truthy(
+			CameraMath.fovPunch(70, f.Rise + 0.09, 1) < CameraMath.fovPunch(70, f.Rise + 0.03, 1),
+			"eases back"
+		)
+		local big = table.clone(f)
+		big.PerPowerDeg = 9
+		expect.near(CameraMath.fovPunch(70, f.Rise, 1, 1, big), 70 + f.MaxDeg, 1e-9, "MaxDeg cap")
 	end)
 end

@@ -152,4 +152,86 @@ return function(test)
 		expect.truthy(d.impacts >= 2, `bounces counted: {d.impacts}`)
 		expect.truthy(d.lastImpactSpeed < 20, "later impacts slower")
 	end)
+	-- T-189 part 0. Mutation notes: the jitter clamp dropped -> the jitter 3 row exceeds 0.5 st; the Power ladder's
+	-- HeavyPower gate dropped (u = p) -> the p 0.5 row != Soft; the +dB gain sign flipped -> the hard-dig row fails;
+	-- the Grade term dropped -> the perfect-set row fails; the no-power path tiered -> the legacy row fails.
+	local function st(pitch: number, base: number): number
+		return 12 * math.log(pitch / base, 2)
+	end
+	test(
+		"T-189: the spike thump rises with power: Soft below HeavyPower, to Heavy at 1, pitch to -2 st",
+		function()
+			local ladder = Config.Feedback.Tiers.Power.Spike
+			local heavy = Config.Feedback.Tiers.HeavyPower
+			local v0, p0 = FeedbackMath.touchSound("Spike", 1, 0)
+			local v5 = FeedbackMath.touchSound("Spike", 1, 0.5)
+			local v1, p1 = FeedbackMath.touchSound("Spike", 1, 1)
+			expect.near(v0, ladder.Soft, 1e-12, "p 0 = Soft")
+			expect.near(v5, ladder.Soft, 1e-12, "p 0.5 = Soft (below HeavyPower)")
+			expect.near(v1, ladder.Heavy, 1e-12, "p 1 = Heavy")
+			expect.near(st(p0, 0.85), 0, 1e-9, "no shift when soft")
+			expect.near(st(p1, 0.85), ladder.HeavySemitones, 1e-9, "-2 st at p 1")
+			local lastV, lastSt = -1, 1
+			for i = 0, 20 do
+				local v, p = FeedbackMath.touchSound("Spike", 1, i / 20)
+				expect.truthy(v >= lastV, `volume never falls with power (p {i / 20})`)
+				expect.truthy(st(p, 0.85) <= lastSt + 1e-12, "pitch moves toward HeavySemitones only")
+				lastV, lastSt = v, st(p, 0.85)
+			end
+			local vh = FeedbackMath.touchSound("Spike", 1, heavy + 0.15)
+			expect.truthy(vh > ladder.Soft and vh < ladder.Heavy, "between")
+			expect.near((FeedbackMath.touchSound("Spike", 0.5, 1)), ladder.Heavy * 0.5, 1e-12, "x master")
+			expect.near((FeedbackMath.touchSound("Spike", 1, 7)), ladder.Heavy, 1e-12, "power clamped")
+		end
+	)
+
+	test("T-189: a hard dig is lower and louder (-3 st, +3 dB from 50 to 90 studs/s)", function()
+		local soft, sp = FeedbackMath.touchSound("Receive", 1, 0.3, 40)
+		local hard, hp = FeedbackMath.touchSound("Receive", 1, 0.3, 120)
+		local mid, mp = FeedbackMath.touchSound("Receive", 1, 0.3, 70)
+		expect.near(soft, 0.6, 1e-12, "soft receive = the flat volume")
+		expect.near(sp, 1.0, 1e-12, "soft receive = the flat pitch")
+		expect.near(hard, 0.6 * 10 ^ (3 / 20), 1e-9, "+3 dB")
+		expect.near(st(hp, 1.0), -3, 1e-9, "-3 st")
+		expect.near(st(mp, 1.0), -1.5, 1e-9, "half way")
+		expect.truthy(mid > soft and mid < hard, "volume between")
+		local _, dp = FeedbackMath.touchSound("Dive", 1, 0.3, 120)
+		expect.near(st(dp, 1.0), -3, 1e-9, "a dive dig too")
+		local _, bp = FeedbackMath.touchSound("Block", 1, 0.3, 120)
+		expect.near(bp, 0.9, 1e-12, "a block isn't an Incoming kind")
+	end)
+
+	test("T-189: grade semitones (a perfect set rings +2 st) and the flat path is unchanged", function()
+		local _, good = FeedbackMath.touchSound("Set", 1, 0.5, nil, "good")
+		local _, perfect = FeedbackMath.touchSound("Set", 1, 0.5, nil, "perfect")
+		expect.near(good, 1.15, 1e-12, "good: no shift")
+		expect.near(st(perfect, 1.15), 2, 1e-9, "perfect +2 st")
+		local _, sp = FeedbackMath.touchSound("Spike", 1, 0.5, nil, "perfect")
+		expect.near(sp, 0.85, 1e-12, "no grade entry for the spike")
+		for _, kind in { "Receive", "Set", "Spike", "Feint", "Block", "Dive", "Serve" } do
+			local v, p = FeedbackMath.touchSound(kind, 1)
+			local spec = (Config.Feedback.Kinds :: any)[kind]
+			expect.equal(v, spec.Volume, `{kind}: no power = the flat volume`)
+			expect.equal(p, spec.Pitch, `{kind}: no power = the flat pitch`)
+		end
+		expect.equal((FeedbackMath.touchSound("Toss", 1, 1, 100, "perfect", 1)), 0, "unknown kind silent")
+	end)
+
+	test("T-189: the random pitch spread is bounded at +-0.5 st and leaves the volume alone", function()
+		local spread = Config.Feedback.Tiers.SpreadSemitones
+		expect.equal(spread, 0.5, "§3: +-0.5 st")
+		for _, kind in { "Receive", "Set", "Spike", "Block", "Serve" } do
+			local v0, p0 = FeedbackMath.touchSound(kind, 1, 0.8, 60, "good", 0)
+			for _, j in { -3, -1, -0.4, 0.25, 1, 3, 0 / 0 } do
+				local v, p = FeedbackMath.touchSound(kind, 1, 0.8, 60, "good", j)
+				local d = st(p, p0)
+				expect.truthy(math.abs(d) <= spread + 1e-9, `{kind} jitter {j}: {d} st`)
+				expect.equal(v, v0, `{kind} jitter {j}: volume`)
+			end
+			local _, hi = FeedbackMath.touchSound(kind, 1, 0.8, 60, "good", 1)
+			local _, lo = FeedbackMath.touchSound(kind, 1, 0.8, 60, "good", -1)
+			expect.near(st(hi, p0), spread, 1e-9, `{kind} +0.5 st at jitter 1`)
+			expect.near(st(lo, p0), -spread, 1e-9, `{kind} -0.5 st at jitter -1`)
+		end
+	end)
 end

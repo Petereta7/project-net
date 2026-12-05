@@ -89,6 +89,8 @@ return function(test)
 				or path == "Anim.Run.HipExtendMin"
 				-- T-194: the aligned viewers' ParticleEmitter ZOffset (toward the camera is negative)
 				or path == "Anim.Fx.AlignedZOffset"
+				-- T-189: the touch thump's pitch shifts are signed semitones (lower = weightier)
+				or (string.sub(path, 1, 15) == "Feedback.Tiers." and endsWith(path, "Semitones"))
 				-- T-083: formation spots are signed side-relative coordinates (r < 0 = the team's left)
 				or string.sub(path, 1, 15) == "Bot.Formations."
 				-- T-132: the auto-position spots' r is signed the same way (fractions of the half width)
