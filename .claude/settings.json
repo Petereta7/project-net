@@ -52,6 +52,11 @@
             "type": "command",
             "command": "lune run tools/hook_commit_guard",
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "sh tools/githooks/claude-coord-lint.sh",
+            "timeout": 90
           }
         ]
       }

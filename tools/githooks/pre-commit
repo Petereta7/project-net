@@ -1,0 +1,4 @@
+#!/bin/sh
+# T-176: git pre-commit hook. The Architect enables it once per clone with `git config core.hooksPath tools/githooks`
+# (RUN.md step 1). It lints the staged coord files against HEAD; it also runs for a commit made inside a script.
+exec sh "$(git rev-parse --show-toplevel)/tools/githooks/run-coord-lint.sh" --staged

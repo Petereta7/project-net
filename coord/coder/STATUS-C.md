@@ -866,3 +866,35 @@
 - **Hash:** tools / tests / prompt only, so it can't move the hash. check_all's default-hash WARN (Config / TuneList / Types changed since a2132c4c) comes from other lanes' presentation keys and is unchanged by this commit.
 - **Checks:** `[check_all] PASS: all 7 checks (214 s; step 4 local; cache + affected full); fingerprint 28ec8c939929` (238 passed + 2678 cached = 2916). The prompt change takes effect at each loop's next iteration (the loop reads the file each time), so no restart is needed.
 - **Next (C):** T-176 (`coord_lint`) → T-174 part 2 → T-177 (after the human's key).
+
+### T-176 — DONE: `tools/coord_lint.py`, the coord ID / STATE guard (Coder C)
+- **`tools/coord_lint.py` (python3 stdlib only):**
+  - **STATE rule:** when `coord/architect/STATE.md` changes, its header (the text before the first `## `) must keep `Last reviewed commit`, `Next task ID` (T-), `Next review ID` (R-), `Next answer ID` (A-) and `Next run-request ID` (X-). A counter of the wrong kind counts as missing. No counter may go down against the old side, and deleting STATE blocks. An untouched STATE is not re-linted, so an old bad STATE never blocks an unrelated commit.
+  - **Heading rule:** each kind is defined only by its own files, archives included: TASKS* → T, REVIEWS* → R, ANSWERS* → A, QUESTIONS* → Q, RUN_REQUESTS* → X. A file counts only headings of its own kind. STATUS / CLAIMS / RUN_RESULTS headings repeat IDs on purpose (DONE reports), so they define nothing. If a commit raises an ID's heading count, that ID must have had no heading before, may have only one now, and (T / R / A / X) must be below the new STATE's counter. A verbatim archive move keeps the count, so it passes. No size rule.
+  - **Exit codes:** 0 passes. 1 blocks, and the output always has a `coord_lint: BLOCK (<where>) <reason>` line. Any crash prints `coord_lint: WARN … so it passes` and exits 0. `--strict` (CI only) makes a crash exit 2 instead. `coord/architect/LINT_BYPASS` with a reason line skips the check, prints `coord_lint: SKIP (…: LINT_BYPASS: <reason>)` and appends to `.cache/coord_lint/bypass.log`. A bypass file with no reason doesn't bypass; it prints a WARN.
+  - **Modes:** `--staged` (index vs HEAD), `--worktree`, `--range OLD NEW` (each first-parent commit that touches coord, against its parent), `--claude-hook` (stdin JSON: `git commit` → worktree; `git push` → merge-base(HEAD, upstream)..HEAD).
+- **Three places it runs:**
+  - **`tools/githooks/pre-commit`** → `run-coord-lint.sh --staged`. **Architect: enable it once per clone with `git config core.hooksPath tools/githooks` (RUN.md step 1 is yours to edit).** The wrapper blocks only on exit 1 plus a BLOCK line. With no python (it tries `python3` then `python`, probing each so the Windows Store stub is skipped), a missing lint, a raw traceback or a timeout (`COORD_LINT_TIMEOUT`, 60 s, when `timeout` exists), it warns and passes.
+  - **`.claude/settings.json` PreToolUse:** a second hook entry, `sh tools/githooks/claude-coord-lint.sh`. A `case` filter passes every non-git call at once. Only a `git commit` / `git push` command line reaches the lint, and a verdict exits 2, so Claude Code refuses the call. The existing `hook_commit_guard` entry is unchanged. On the coder PCs it runs with `python` (there is no `python3` here).
+  - **`.github/workflows/coord-lint.yml`:** runs on pushes / PRs touching `coord/**` or the lint. The **`lint` job** runs `--strict --range <before> HEAD` and writes the BLOCK lines to the job summary; red there is the Architect's (IDs / STATE). The **`selftest` job** runs the rows; red there is mine.
+- **Real history, `--range HEAD~400 HEAD` (400 commits, 2.5 min):** 6 blocks, **all real Architect slips, no false positive**:
+  - e8a7737 A-157 not below its counter;
+  - 03a04df A-158, 1ed7229 A-161, dc38790 T-158 and **bead08d R-190** already used;
+  - **3a08d2e** STATE header lost every key. That is the `cp TASKS STATE` overwrite: the commit's STATE starts with `# Task queue`.
+  - That is the plan's "5 self-collisions and the overwrite pattern" exactly. **c173138 (the archive shrink) passes.**
+- **Rows (`python3 tools/test_coord_lint.py`, 25, all pass on Windows; Linux runs them in CI's selftest job):**
+  - **(a)** a sequential R-008 reuse blocks, and a fresh R-009 passes; reusing a T-001 that lives only in the archive blocks;
+  - **(b)** `sh -c 'git commit …'` is refused by the pre-commit hook and HEAD doesn't move; a clean scripted commit goes through;
+  - **(c)** a verbatim TASKS → archive move with a STATE notes shrink and a counter bump passes;
+  - **(d)** `cp TASKS.md STATE.md` blocks and names the missing keys;
+  - **(e)** with no python (`COORD_LINT_PYTHONS=no-such-python-xyz`) the commit passes with the documented WARN, and with python the same stage blocks (control). A caught crash passes and `--strict` gives 2; a raw traceback, a timeout and a missing lint all pass with a WARN.
+  - **Other rule rows:** counter down blocks, counters up pass, a dropped key blocks, a deleted STATE blocks; a new A-010 at counter A-010 blocks and passes once bumped; two new same-ID headings in one commit block; a Q dup blocks while a Q far ahead passes; STATUS headings never block; a cross-kind `### Q-009` quoted in ANSWERS passes; an old bad STATE doesn't block an untouched commit; the bypass behaves as above.
+  - **Hook rows:** the Claude commit hook exits 2 on a worktree reuse and 0 for `git status` / `lune run …` / `git log --grep commit` / `echo push` and for a clean commit; the push hook refuses a pushed reuse against a bare origin.
+  - **Pure tables:** `kind_of` (archives in, STATUS / CLAIMS / RUN_RESULTS / docs out), `is_git_command` (`-C` / `-c` / `&&` chains), a key that appears only in the notes counts as missing.
+  - **Real-history rows (run when the commit is in the clone):** bead08d blocks, c173138 passes, 3a08d2e blocks.
+- **Mutation rows: 16 mutants, all killed** by the row named next to each in `MUTANTS`, and the test asserts each anchor occurs exactly once. Two survived at first:
+  - `kind != "Q"` dropped was equivalent, because `counter_for` already returns None for Q, so I removed the redundant guard.
+  - "kind filter off" needed a cross-kind heading whose number collides with an existing ID (Q-009 vs A-009), so I sharpened that row.
+- **Hash:** tools / .github / .claude only, so this commit can't move the hash. check_all's default-hash WARN is about other lanes' Config / TuneList / Types edits since a2132c4c, unchanged by this commit.
+- **Checks:** `[check_all] PASS: all 7 checks (93 s; step 4 local; cache + affected full); fingerprint 71c539194375`. check_all doesn't run the python rows (no python in the lune toolchain); CI's selftest job does.
+- **Next (C):** T-174 part 2 (idle gate) → T-177 (after the human's key).

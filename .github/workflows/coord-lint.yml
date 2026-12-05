@@ -1,0 +1,54 @@
+name: coord-lint
+# T-176 (plan G1): the coord ID / STATE guard on every push that touches coord/** (or the lint itself). It checks each
+# pushed commit against its parent with tools/coord_lint.py (python3 stdlib, no lune). A red `lint` job is the
+# Architect's to fix (IDs / STATE), not a red main for the coders. The `selftest` job runs the lint's own rows; red
+# there is Coder C's.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "coord/**"
+      - "tools/coord_lint.py"
+      - "tools/test_coord_lint.py"
+      - "tools/githooks/**"
+      - ".github/workflows/coord-lint.yml"
+  pull_request:
+    paths:
+      - "coord/**"
+      - "tools/coord_lint.py"
+      - "tools/test_coord_lint.py"
+      - "tools/githooks/**"
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Lint each pushed commit
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          old="${BASE_SHA:-$BEFORE}"
+          if [ -z "$old" ] || [ "$old" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$old^{commit}" 2>/dev/null; then
+            old=$(git rev-parse HEAD~1)
+          fi
+          set +e
+          python3 tools/coord_lint.py --strict --range "$old" HEAD 2>&1 | tee lint.log
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" -ne 0 ]; then
+            { echo "### coord_lint blocked (Architect: fix the IDs / STATE)"; echo '```'; cat lint.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$rc"
+  selftest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: coord_lint rows (T-176 a-e + mutations)
+        run: python3 tools/test_coord_lint.py -v
