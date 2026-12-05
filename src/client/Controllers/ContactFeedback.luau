@@ -9,6 +9,13 @@
 --   * Floor bounces (BallRenderer's dead ball): thump only, volume from the impact speed (FeedbackMath.bounceVolume).
 --   * Net / tape hits (BallRenderer's local net prediction of the drawn path): thump only.
 -- Settings: ContactEffect (puff on/off), SoundVolume (multiplies every thump; 0 = silent). Values in Config.Feedback.
+--
+-- T-189 part C: every touch plays its layered contact audio (SfxMath.contactLayers through SfxPlayer, all in the
+-- Effects SoundGroup) with the tiered thump (FeedbackMath.touchSound: power / incoming / grade / a random +-0.5 st);
+-- the main layer falls back to the built-in thump until its takes are uploaded. A heavy spike or a stuff ducks the
+-- crowd. Our own touch drives the camera (CameraController:Impact: shake, FOV punch, push kick), and a heavy spike
+-- landing near us adds a light shake (CameraMath.landTrauma). Incoming = the drawn ball's speed at the contact on the
+-- path it was on (FeedbackMath.incomingSpeed).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,6 +23,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local CameraMath = require(ReplicatedStorage.Shared.CameraMath)
 local Court = require(ReplicatedStorage.Shared.Court)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Signal = require(ReplicatedStorage.Shared.Signal)
@@ -23,8 +31,11 @@ local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local FeedbackMath = require(ReplicatedStorage.Shared.FeedbackMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local TouchCallout = require(ReplicatedStorage.Shared.TouchCallout)
+local SfxMath = require(ReplicatedStorage.Shared.SfxMath)
 local Types = require(ReplicatedStorage.Shared.Types)
 local ClientSettings = require(script.Parent.Parent.ClientSettings)
+local CameraController = require(script.Parent.CameraController)
+local SfxPlayer = require(script.Parent.SfxPlayer)
 local SpikeFx = require(script.Parent.SpikeFx)
 local StillpointFx = require(script.Parent.StillpointFx)
 
@@ -116,6 +127,11 @@ local emitterAttachment: Attachment
 local emitter: ParticleEmitter
 local calloutSounds: { [string]: Sound } = {} -- T-187 item 7: one 2D Sound per callout SoundId (made in Init)
 local played = FeedbackMath.newPlayed()
+local rng = Random.new() -- T-189 part C: the thump's +-0.5 st jitter and the layers' take picks
+local ballPath: Types.BallTrajectoryPayload? = nil -- T-189 part C: the last broadcast path (the incoming speed)
+local lastTouchKind: string? = nil -- T-189 part C: the last touch, for the kill-near shake on its first bounce
+local lastTouchPower: number? = nil
+local bouncedSince = true
 local active = 0 -- puffs currently animating (render skips work when 0)
 
 local function playSound(pos: Vector3, volume: number, pitch: number)
@@ -193,11 +209,80 @@ function ContactFeedback:SetMuted(on: boolean)
 	end
 end
 
+-- T-189 part C: a sound with the main layer's fallback: the bank's take, or the built-in thump until it is uploaded.
+local function playBank(bank: string, pos: Vector3, volume: number, pitch: number)
+	if not SfxPlayer:Play(bank, pos, volume, pitch) then
+		playSound(pos, volume, pitch)
+	end
+end
+
+-- T-189 part C: the touch's outgoing power 0..1 (the spike's: FeedbackMath.spikePower of |vOut|; every other kind 0);
+-- nil without a vOut (the replay's recorded touches keep the flat thump).
+local function powerOf(kind: string, vOut: Vector3?): number?
+	if vOut == nil then
+		return nil
+	end
+	return if kind == "Spike" then FeedbackMath.spikePower(vOut.Magnitude) else 0
+end
+
+-- T-189 part C: is this block a stuff? (FeedbackMath.blockOutcome with the blocker's facing: its root when we can see
+-- it, else toward the net from the touch's side.)
+local function stuffed(kind: string, toucher: number?, pos: Vector3, vOut: Vector3?): boolean
+	if kind ~= "Block" or vOut == nil then
+		return false
+	end
+	local player = if toucher then Players:GetPlayerByUserId(toucher) else nil
+	local root = player and player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local look = if root and root:IsA("BasePart")
+		then root.CFrame.LookVector
+		else Vector3.new(if Court.sideOf(pos) == "A" then 1 else -1, 0, 0)
+	return FeedbackMath.blockOutcome(vOut, look, nil) == "stuff"
+end
+
+-- The kind's layered contact sound at `pos` (T-189 part C; `incoming` studs/s, `grade` only on an own touch that plays
+-- whole on its echo, `stuff` a stuff block).
+local function touchSoundNow(
+	kind: string,
+	pos: Vector3,
+	power: number?,
+	incoming: number?,
+	grade: string?,
+	stuff: boolean,
+	own: boolean
+)
+	local jitter = rng:NextNumber(-1, 1)
+	local volume, pitch = FeedbackMath.touchSound(kind, master(), power, incoming, grade, jitter)
+	local layers = SfxMath.contactLayers(kind, power, incoming, stuff, own)
+	if #layers == 0 then
+		playSound(pos, volume, pitch) -- a kind without a bank keeps the plain thump
+	end
+	local spread = Config.Feedback.Tiers.SpreadSemitones
+	for _, layer in layers do
+		if layer.main then
+			playBank(layer.bank, pos, volume, pitch)
+		else
+			local st = rng:NextNumber(-1, 1) * spread
+			SfxPlayer:Play(layer.bank, pos, (layer.volume or 0) * math.clamp(master(), 0, 1), 2 ^ (st / 12))
+		end
+	end
+	if SfxMath.ducks(kind, power, stuff) then
+		SfxPlayer:Duck()
+	end
+end
+
 -- T-194 part 2: a spike plays SpikeFx's layered impact instead of the puff once its textures are uploaded (own = the
 -- local player's spike: the hitter's screen); before that, and for every other kind, the puff as before.
-local function touchNow(kind: Types.TouchKind, pos: Vector3, vOut: Vector3?, own: boolean?)
-	local volume, pitch = FeedbackMath.touchSound(kind, master())
-	playSound(pos, volume, pitch)
+-- T-189 part C: `incoming` / `grade` / `stuff` tier the sound (nil for the replay).
+local function touchNow(
+	kind: Types.TouchKind,
+	pos: Vector3,
+	vOut: Vector3?,
+	own: boolean?,
+	incoming: number?,
+	grade: string?,
+	stuff: boolean?
+)
+	touchSoundNow(kind, pos, powerOf(kind, vOut), incoming, grade, stuff == true, own == true)
 	if kind == "Spike" and SpikeFx:Impact(pos, vOut, own == true) then
 		return
 	end
@@ -211,11 +296,29 @@ end
 
 -- A touch at `pos` sending the ball off at `vOut` (the new path's v0): the kind's thump at `pos`, the puff behind the ball.
 -- `own` = the local player's touch (T-194: the spike's own-screen layers).
-function ContactFeedback:Touch(kind: Types.TouchKind, pos: Vector3, vOut: Vector3?, own: boolean?)
+-- T-189 part C: `incoming` (studs/s), `grade` and `stuff` tier the sound when the caller knows them.
+function ContactFeedback:Touch(
+	kind: Types.TouchKind,
+	pos: Vector3,
+	vOut: Vector3?,
+	own: boolean?,
+	incoming: number?,
+	grade: string?,
+	stuff: boolean?
+)
 	if muted then
 		return
 	end
-	touchNow(kind, pos, vOut, own)
+	touchNow(kind, pos, vOut, own, incoming, grade, stuff)
+	lastTouchKind, lastTouchPower, bouncedSince = kind, powerOf(kind, vOut), false
+end
+
+-- T-189 part C: our own touch moves our camera (shake, FOV punch, push kick; CameraController:Impact). Not in replay.
+local function ownCamera(kind: string, vOut: Vector3?, incoming: number?, stuff: boolean, jumpServe: boolean?)
+	if muted then
+		return
+	end
+	CameraController:Impact(kind, powerOf(kind, vOut), incoming, stuff, jumpServe)
 end
 
 -- The local player's predicted touch (BallRenderer:Predict): play now, skip the server's echo of `clientTime`.
@@ -234,7 +337,10 @@ end
 -- T-188 part C: the input frame's layer is neutral (no grade yet: FeedbackMath.confirmLayers "predict").
 function ContactFeedback:Predicted(kind: Types.TouchKind, pos: Vector3, clientTime: number, vOut: Vector3?)
 	FeedbackMath.remember(played, clientTime)
-	ContactFeedback:Touch(kind, pos, vOut, true)
+	local incoming = FeedbackMath.incomingSpeed(ballPath, GameClock.now())
+	local stuff = stuffed(kind, Players.LocalPlayer.UserId, pos, vOut)
+	ContactFeedback:Touch(kind, pos, vOut, true, incoming, nil, stuff)
+	ownCamera(kind, vOut, incoming, stuff, nil)
 	if not muted then
 		publish("predict", kind, pos, vOut, nil, "own", FeedbackMath.confirmLayers("predict"))
 	end
@@ -272,7 +378,20 @@ function ContactFeedback:Bounce(pos: Vector3, speed: number)
 	if muted then
 		return
 	end
-	playSound(pos, FeedbackMath.bounceVolume(speed, master()), FB.Bounce.Pitch)
+	playBank("Bounce", pos, FeedbackMath.bounceVolume(speed, master()), FB.Bounce.Pitch)
+	-- T-189 part C: the first floor bounce after a heavy spike within KillNearDistance of us: a light shake
+	if not bouncedSince then
+		bouncedSince = true
+		local character = Players.LocalPlayer.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if root and root:IsA("BasePart") then
+			local amount =
+				CameraMath.landTrauma(lastTouchKind, lastTouchPower, (root.Position - pos).Magnitude)
+			if amount > 0 then
+				CameraController:AddTrauma(amount)
+			end
+		end
+	end
 end
 
 -- T-055: one Recharge breath at `pos` (a character's head; local and remote players). Only when
@@ -296,17 +415,37 @@ function ContactFeedback:NetHit(pos: Vector3)
 	if muted then
 		return
 	end
-	playSound(pos, FB.NetVolume * math.clamp(master(), 0, 1), FB.NetPitch)
+	playBank("NetRattle", pos, FB.NetVolume * math.clamp(master(), 0, 1), FB.NetPitch)
 end
 
 local function onTrajectory(payload: Types.BallTrajectoryPayload?)
+	local before = ballPath
+	if payload then
+		ballPath = payload
+	end
 	if payload and FeedbackMath.shouldPlayTouch(payload, Players.LocalPlayer.UserId, played) then
+		local mine = payload.toucher == Players.LocalPlayer.UserId
+		local incoming = FeedbackMath.incomingSpeed(before, payload.t0)
+		local stuff = stuffed(payload.kind, payload.toucher, payload.p0, payload.v0)
 		ContactFeedback:Touch(
 			payload.kind,
 			payload.p0,
 			payload.v0,
-			payload.toucher == Players.LocalPlayer.UserId
+			mine,
+			incoming,
+			if mine then payload.grade else nil,
+			stuff
 		)
+		if mine then
+			-- an own touch with no prediction (a server-resolved block, a practice launch) moves our camera on its echo
+			ownCamera(
+				payload.kind,
+				payload.v0,
+				incoming,
+				stuff,
+				payload.serve == true and payload.kind == "Spike"
+			)
+		end
 		if not muted then
 			local viewer = viewerAt(payload.toucher, payload.p0)
 			local own = viewer == "own"
@@ -361,6 +500,7 @@ function ContactFeedback:Init()
 		local s = Instance.new("Sound")
 		s.Name = "Thump"
 		s.SoundId = THUMP_SOUND
+		s.SoundGroup = SfxPlayer.group("Effects") -- T-189 part C
 		s.RollOffMode = Enum.RollOffMode.InverseTapered
 		s.RollOffMinDistance = FB.RollOffMinDistance
 		s.RollOffMaxDistance = FB.RollOffMaxDistance
@@ -374,6 +514,7 @@ function ContactFeedback:Init()
 			local a = makeAttachment(`NetBreath{i}`)
 			local s = Instance.new("Sound")
 			s.Name = "Breath"
+			s.SoundGroup = SfxPlayer.group("Effects") -- T-189 part C
 			s.SoundId = FB.RechargeBreathSoundId
 			s.RollOffMode = Enum.RollOffMode.InverseTapered
 			s.RollOffMinDistance = FB.RollOffMinDistance
@@ -388,6 +529,7 @@ function ContactFeedback:Init()
 		if not calloutSounds[id] then
 			local s = Instance.new("Sound")
 			s.Name = "Callout"
+			s.SoundGroup = SfxPlayer.group("Effects") -- T-189 part C
 			s.SoundId = id
 			s.Parent = folder -- a Folder, not a part: plays everywhere (2D)
 			calloutSounds[id] = s

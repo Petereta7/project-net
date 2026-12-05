@@ -14,6 +14,7 @@
 -- prediction time, so its echo (same toucher + requestTime) is skipped; everyone else's touch plays when the broadcast arrives.
 
 local Config = require("./Config")
+local Trajectory = require("./Trajectory")
 local Tune = require("./Tune")
 
 local FeedbackMath = {}
@@ -23,6 +24,8 @@ export type Played = {
 }
 
 type SoundSpec = { Volume: number, Pitch: number }
+
+local INCOMING_HORIZON = 10 -- s: incomingSpeed never reads a path later than this after its t0 (a stale path)
 
 -- Volume (already x master) and pitch of one touch kind's thump. Unknown kinds (e.g. "Toss") -> 0 volume.
 --
@@ -78,6 +81,24 @@ function FeedbackMath.touchSound(
 	end
 	semis += math.clamp(j, -1, 1) * tiers.SpreadSemitones
 	return math.clamp(volume, 0, 1) * m, spec.Pitch * 2 ^ (semis / 12)
+end
+
+-- T-189 part C: the ball's speed (studs/s) arriving at a touch at game time `t` on the path it was on (`path`: the
+-- last BallTrajectory payload, which carries p0 / v0 / t0 / curves / gravity / drag): |velocity| at t, with t clamped
+-- into [t0, t0 + IncomingHorizon] (a stale path never extrapolates far). nil without a path or for a non-finite result.
+function FeedbackMath.incomingSpeed(path: any?, t: number): number?
+	if type(path) ~= "table" or typeof(path.v0) ~= "Vector3" or type(path.t0) ~= "number" or t ~= t then
+		return nil
+	end
+	if type(path.gravity) ~= "number" or not (path.gravity > 0) or type(path.drag) ~= "number" then
+		return nil
+	end
+	local at = math.clamp(t, path.t0, path.t0 + INCOMING_HORIZON)
+	local speed = Trajectory.velocityAt(path :: Trajectory.Trajectory, at).Magnitude
+	if speed ~= speed or speed == math.huge then
+		return nil
+	end
+	return speed
 end
 
 -- T-187 item 4: the soft press tick (PressAck) for a touch kind: the kind's thump x Feedback.PressTickScale (< 1, so

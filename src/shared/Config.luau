@@ -1427,6 +1427,70 @@ local Config = {
 			Rise = 0.04, -- T-189, s
 			Fall = 0.18, -- T-189, s
 		},
+		-- T-189 part C: directional kicks on your own touch (CameraMath.pushKick): the view pitches up / back toward
+		-- your own court (the ball pushed you), rotation only, (1 - age / Decay)^2, x the Screen effects setting.
+		Push = {
+			StuffDeg = 0.8, -- T-189, own stuff block (§ case studies: "0.8° pitch pushed back")
+			DigDeg = 0.5, -- T-189 / T-198, own hard receive / dig at weight 1 (<= 0.5°), x the ReceiveRecoil weight
+			Decay = 0.15, -- T-189, s from full to none
+		},
+	},
+
+	-- T-189 part C: game audio (client-only, cosmetic). SoundGroups under SoundService; every bank's Ids are
+	-- placeholders ("") until Coder A uploads docs/art/sfx (T-189 part A): a bank with no id plays nothing, and the
+	-- contact's main layer falls back to the built-in thump (ContactFeedback). Volumes are the README's starting
+	-- points, for the HUMAN's ear. SfxMath has the rules.
+	Audio = {
+		-- Base SoundGroup volume, x the player's slider (EffectsVolume / CrowdVolume / UIVolume). Crowd and UI also
+		-- take the master SoundVolume at the group; Effects sounds take it per sound (FeedbackMath.touchSound's master).
+		Groups = {
+			Effects = 1, -- T-189
+			Crowd = 0.25, -- T-189, README "Crowd group Vol 0.25"
+			UI = 0.5, -- T-189, README "UI group Vol 0.5"
+		},
+		-- Crowd ducking under a heavy spike (power >= Feedback.Tiers.HeavyPower) or a stuff block (Rocket League's mix:
+		-- the ball is never made louder). Full Db for Hold s, then back to 0 dB linearly over Release s.
+		Duck = {
+			Db = -5, -- T-189, §: -4 to -6 dB
+			Hold = 0.15, -- T-189, s
+			Release = 0.08, -- T-189, s (Hold + Release = 0.23 s: §: 150-250 ms)
+		},
+		Pool = 3, -- T-189, Sounds per take (a take can overlap itself this many times)
+		NoRepeat = true, -- T-189, never the same take twice in a row (SfxMath.pick)
+		-- Banks: Ids = the takes (one per docs/art/sfx variant, "" until uploaded), Group, Volume (the layer's own
+		-- volume; the main contact layer takes FeedbackMath.touchSound's instead), Positional (false = 2D).
+		Banks = {
+			ReceiveSoft = { Ids = { "", "", "" }, Group = "Effects", Volume = 0.45 }, -- receive/receive_soft_v01-03
+			ReceiveFirm = { Ids = { "", "", "" }, Group = "Effects", Volume = 0.6 }, -- receive/receive_firm_v01-03
+			ReceiveHard = { Ids = { "", "", "" }, Group = "Effects", Volume = 0.8 }, -- receive/receive_hard_v01-03
+			Dig = { Ids = { "", "", "", "" }, Group = "Effects", Volume = 0.75 }, -- dig/dig_v01-04 (Dive touches)
+			Set = { Ids = { "", "", "", "" }, Group = "Effects", Volume = 0.45 }, -- set/set_clean_v01-04 (Set, Feint)
+			SpikeLight = { Ids = { "", "", "", "" }, Group = "Effects", Volume = 0.6 }, -- spike/spike_light_v01-04
+			SpikeHeavy = { Ids = { "", "", "", "" }, Group = "Effects", Volume = 1 }, -- spike/spike_heavy_v01-04
+			SpikeSub = { Ids = { "", "" }, Group = "Effects", Volume = 0.5, Positional = false }, -- spike/spike_sub (own, p >= HeavyPower)
+			SpikeSweetener = { Ids = { "", "" }, Group = "Effects", Volume = 0.35 }, -- spike/spike_sweetener (all, p >= HeavyPower)
+			BlockTouch = { Ids = { "", "", "", "" }, Group = "Effects", Volume = 0.6 }, -- block/block_touch_v01-04
+			BlockStuff = { Ids = { "", "", "", "" }, Group = "Effects", Volume = 0.85 }, -- block/block_stuff_v01-04
+			NetRattle = { Ids = { "", "", "" }, Group = "Effects", Volume = 0.5 }, -- net/net_rattle_v01-03
+			ServeFloat = { Ids = { "", "", "", "" }, Group = "Effects", Volume = 0.7 }, -- serve/serve_float_v01-04
+			Bounce = { Ids = { "", "", "", "" }, Group = "Effects", Volume = 0.7 }, -- bounce/bounce_v01-04
+			CrowdRoar = { Ids = { "", "" }, Group = "Crowd", Volume = 0.5, Positional = false }, -- crowd/crowd_roar_v01-02
+		},
+		-- Extra layers: SpikeSweetener volume Low at HeavyPower -> High at p = 1 (README 0.35 -> 0.65); a stuff block
+		-- also plays NetRattle x StuffRattle and CrowdRoar x StuffRoar.
+		SweetenerHigh = 0.65, -- T-189
+		StuffRattle = 0.4, -- T-189, README "net_rattle 0.4"
+		StuffRoar = 0.5, -- T-189, README "crowd_roar 0.5"
+	},
+
+	-- T-189 part C: the global flash limiter (WCAG 2.3.1 / XAG 118): at most MaxPerSecond flash starts in any 1 s
+	-- window and impact flashes at least MinGap s apart, across every effect (FlashGate). "Reduce flashing" uses the
+	-- Reduced* values. The Hit flashes toggle (FlashEffects) off = none at all.
+	FlashLimit = {
+		MaxPerSecond = 3, -- T-189, §: <= 3 flash starts / s
+		MinGap = 0.34, -- T-189, s between impact frames
+		ReducedMaxPerSecond = 1, -- T-189, with Reduce flashing on
+		ReducedMinGap = 1, -- T-189, s, with Reduce flashing on
 	},
 
 	-- T-039: per-player client settings (ClientSettings); T-041 adds saving + the settings menu.
@@ -1451,7 +1515,11 @@ local Config = {
 			FlashEffects = true, -- T-194, the bright white core flashes of the spike / Stillpoint (photosensitivity; no full-screen flashes either way)
 			TouchCallouts = true, -- T-187 item 7, whiff EARLY / LATE, reject reason, timing grade + their sounds (matches and practice)
 			SoundVolume = 0.8, -- T-043, 0..1, multiplies every contact / bounce / net thump
-			CameraKick = true, -- T-162, the small camera kick on your own spike contact (Config.Camera.Kick)
+			ScreenEffects = 100, -- T-189 part C, %: scales every camera kick, shake and FOV punch (replaces T-162's CameraKick on/off; a saved CameraKick false loads as 0)
+			ReduceFlashing = false, -- T-189 part C, the stricter flash limit (Config.FlashLimit.Reduced*)
+			EffectsVolume = 1, -- T-189 part C, 0..1, the Effects SoundGroup (every contact / bounce / net sound)
+			CrowdVolume = 1, -- T-189 part C, 0..1, the Crowd SoundGroup
+			UIVolume = 1, -- T-189 part C, 0..1, the UI SoundGroup
 			ReceiveRing = true, -- T-201, the receive timing ring on your own incoming ball (human pick: ON by default)
 			HeatMapBetweenRallies = false, -- T-099 part 2: show the team heat map after each point we concede (hidden at the next serve); never forced on
 		},
@@ -1461,6 +1529,10 @@ local Config = {
 			FieldOfView = { min = 50, max = 110, step = 1 }, -- T-042, degrees
 			StartZoom = { min = 6, max = 60, step = 1 }, -- T-042, studs
 			SoundVolume = { min = 0, max = 1, step = 0.05 }, -- T-043
+			ScreenEffects = { min = 0, max = 100, step = 5 }, -- T-189 part C, %
+			EffectsVolume = { min = 0, max = 1, step = 0.05 }, -- T-189 part C
+			CrowdVolume = { min = 0, max = 1, step = 0.05 }, -- T-189 part C
+			UIVolume = { min = 0, max = 1, step = 0.05 }, -- T-189 part C
 		},
 		MaxPayloadBytes = 4096, -- T-041, JSON-encoded SettingsSave payloads above this are refused
 		MaxBindingsPerAction = 2, -- T-041, extra input names in a saved action binding are dropped

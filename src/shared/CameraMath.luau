@@ -4,6 +4,7 @@
 -- -X), pitch about the camera's X axis (positive = looking up). Rotation order YXZ, like CFrame.fromOrientation.
 
 local Config = require("./Config")
+local Tune = require("./Tune")
 
 local CameraMath = {}
 
@@ -180,8 +181,77 @@ function CameraMath.fovPunch(baseFov: number, age: number, power: number, scale:
 		local u = 1 - (age - f.Rise) / f.Fall
 		env = u * u
 	end
-	local amount = math.min(f.PerPowerDeg * p, f.MaxDeg) * math.clamp(scale or 1, 0, 1)
+	-- never zoom in (FIFA's lesson): a negative tune or a NaN scale adds nothing
+	local amount = math.max(math.min(f.PerPowerDeg * p, f.MaxDeg) * math.clamp(scale or 1, 0, 1), 0)
+	if amount ~= amount then
+		return baseFov
+	end
 	return baseFov + amount * env
+end
+
+-- T-189 part C: the Screen effects setting (0..100 %) as a 0..1 scale on every kick, shake and FOV punch. Not a
+-- number (an old save, a missing key) -> 1 (the default 100 %); NaN -> 0.
+function CameraMath.screenScale(setting: any): number
+	if type(setting) ~= "number" then
+		return 1
+	elseif setting ~= setting then
+		return 0
+	end
+	return math.clamp(setting / 100, 0, 1)
+end
+
+-- T-189 part C: a directional push kick `age` s after our own stuff block / hard dig: the view pitches up (pushed back
+-- toward our own court) by `deg` x `scale` x (1 - age / CameraFeel.Push.Decay)^2; identity before the touch, from
+-- Decay on, or at scale 0. Rotation only, like CameraMath.kick: post-multiply it onto the rendered frame.
+function CameraMath.pushKick(age: number, deg: number, scale: number?): CFrame
+	local decay = Tune.get("CameraFeel.Push.Decay")
+	local k = math.clamp(scale or 1, 0, 1) * math.max(deg, 0)
+	if age ~= age or age < 0 or age >= decay or decay <= 0 or not (k > 0) then
+		return CFrame.identity
+	end
+	local u = 1 - age / decay
+	return CFrame.fromOrientation(math.rad(k * u * u), 0, 0)
+end
+
+-- T-189 part C: the push kick's full angle for our own touch: Push.StuffDeg on a stuff block, Push.DigDeg x the
+-- receive weight on a Receive / Dive (ReceiveRecoil's smoothstep of the incoming speed over Tiers.Incoming Soft ->
+-- Hard: 0 for a soft ball, the full angle only at the hard end), 0 otherwise (and for an unknown incoming speed).
+function CameraMath.pushDegrees(kind: string, incoming: number?, stuffed: boolean?): number
+	local push = Config.CameraFeel.Push
+	if kind == "Block" then
+		return if stuffed then push.StuffDeg else 0
+	elseif kind ~= "Receive" and kind ~= "Dive" then
+		return 0
+	end
+	local v = incoming
+	if v == nil or v ~= v then
+		return 0
+	end
+	local inc = Config.Feedback.Tiers.Incoming
+	local u = math.clamp((v - inc.SoftSpeed) / math.max(inc.HardSpeed - inc.SoftSpeed, 1e-6), 0, 1)
+	return push.DigDeg * u * u * (3 - 2 * u)
+end
+
+-- T-189 part C: the trauma a ball landing at `distance` studs from us adds: Trauma.KillNear when the last touch was a
+-- heavy spike (`kind` "Spike", `power` >= Feedback.Tiers.HeavyPower) and it lands within KillNearDistance (either
+-- team's kill), else 0.
+function CameraMath.landTrauma(kind: string?, power: number?, distance: number): number
+	local tr = Config.CameraFeel.Trauma
+	if kind ~= "Spike" or power == nil or not (power >= Config.Feedback.Tiers.HeavyPower) then
+		return 0
+	end
+	return if distance <= tr.KillNearDistance then tr.KillNear else 0
+end
+
+-- T-189 part C: the frame CameraController writes and the frame it aims from. `unshaken` = the aim camera (position +
+-- yaw / pitch); `effects` = every cosmetic rotation (spike kick, push kick, shake), applied in order on top. The aim
+-- frame is always `unshaken` itself (with CameraMath.aimFrame and viewportRay at the base FOV: the aim never moves).
+function CameraMath.compose(unshaken: CFrame, effects: { CFrame }): (CFrame, CFrame)
+	local rendered = unshaken
+	for _, rot in effects do
+		rendered *= rot
+	end
+	return rendered, unshaken
 end
 
 -- Unit look direction for these angles (= rotation(yaw, pitch).LookVector).

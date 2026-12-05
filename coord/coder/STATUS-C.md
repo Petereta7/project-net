@@ -1451,3 +1451,109 @@
   ClockLint (ContactFeedback read `GetServerTimeNow`; now `GameClock.now()`, the clock touch requests are stamped on) and the
   ReceiveRecoil row 8 wiring needle (now `startOneShot(st, kind, nil, nil, frames)`). Both were fixed. The default-hash WARN
   (Config / TouchMath / TuneList / Types edited) is not re-measured; none of the new values or the `perfect` field is read by the sim.
+
+### T-189 part C — DONE (Coder C)
+- **What:** sound / camera / settings wiring for T-189. Client-only and cosmetic. No VFX view file and no BodyAnimator was changed.
+  Every sound id is a placeholder (`""`) until A uploads `docs/art/sfx` (part A).
+- **Pure, new `src/shared/SfxMath.luau`:**
+  - `pick(n, last, r)`: a random take that is never the same one twice in a row (uniform over the others).
+  - `uploaded(ids)` lists the takes that have an id.
+  - `contactLayers(kind, power, incoming, stuffed, own)`, per the README "What plays when":
+    - Receive: soft / firm / hard by incoming (< 50, 50–90, ≥ 90). Dive: dig. Set / Feint: the set tick. Serve: the float.
+    - Spike: light below p 0.7, heavy from it, plus the sweetener (every viewer, 0.35 → 0.65 over p 0.7 → 1) and the sub (own
+      screen only, 2D).
+    - Block: a touch, or a stuff plus net rattle 0.4 plus crowd roar 0.5 (Crowd group).
+  - `ducks(kind, power, stuffed)`: a heavy spike or a stuff.
+  - `duckDb(age)`: −5 dB for 0.15 s, then back over 0.08 s (0.23 s in all; spec −4 to −6 dB for 150–250 ms).
+  - `groupVolume(group, slider, master, duckDb)`.
+- **Pure, new `src/shared/FlashLimit.luau`:** at most 3 flash starts in any 1 s and ≥ 0.34 s apart; with Reduce flashing, 1 / s and
+  ≥ 1 s apart. A refused start is not recorded. If the clock goes back, the history is cleared.
+- **Pure, `CameraMath`:**
+  - `screenScale(%)`: missing → 1, NaN → 0.
+  - `pushKick(age, deg, scale)`: pitches the view up / back, `(1 − age / 0.15)²`.
+  - `pushDegrees(kind, incoming, stuffed)`: own stuff 0.8°; Receive / Dive 0.5° × ReceiveRecoil's smoothstep of the incoming speed
+    (T-198: hard end only).
+  - `landTrauma(kind, power, distance)`: KillNear 0.2 when a heavy spike lands within 8 studs of you.
+  - `compose(unshaken, effects)` returns the drawn frame and the aim frame (the aim frame is always the unshaken one).
+  - `fovPunch` now never zooms in: `max(0, …)`, and a NaN scale adds nothing.
+- **Pure, `FeedbackMath.incomingSpeed(path, t)`:** |velocity| on the last broadcast path at the contact time, with t clamped into
+  [t0, t0 + 10]. It has the same meaning as A's planned `ReceiveRecoil.incomingSpeed` (R-201). Whichever lands second should reuse the
+  other.
+- **Wiring:**
+  - **New `Controllers/SfxPlayer`:**
+    - SoundGroups NetEffects / NetCrowd / NetUI, made on first use.
+    - Pooled voices: 3 per uploaded take, 3D on Terrain attachments or 2D. No per-play Instance.
+    - Preloads with `PreloadAsync`.
+    - `Play` returns false when a bank has nothing uploaded.
+    - `Duck()`. The group volumes follow the sliders; the per-frame update runs only while a duck is active.
+  - **ContactFeedback:**
+    - Every touch calls `touchSound(kind, master, power, incoming, grade, jitter ±1)`, then plays the layers. The main layer falls
+      back to the built-in thump until it is uploaded, so nothing goes silent before part A.
+    - Grade: only for our own touch played whole on its echo. A predicted touch's thump is neutral (T-188 two layers).
+    - A heavy spike or a stuff ducks the crowd.
+    - Bounce / net hits use their banks, with the same fallback.
+    - The thump, breath and callout Sounds are in the Effects group.
+    - Our own touch (predicted, or the echo of an unpredicted one) calls `CameraController:Impact`. The first floor bounce after a
+      heavy spike near us adds KillNear.
+  - **CameraController:**
+    - Trauma decays every frame.
+    - `Impact` adds actionTrauma, starts the FOV punch on a spike and the push kick on a stuff / hard dig.
+    - The aim camera writes `compose(unshaken, {spike kick, push, shake})` and keeps `unshaken` for GetAim.
+    - The FOV punch is written only in aim mode; any other mode ends it and restores the player's FOV. GetAim still casts at the
+      base FOV.
+    - Everything is scaled by Screen effects. T-162's kick takes `charge × scale`.
+  - **New `src/client/FlashGate.tryStart()`:** FlashEffects off → false; otherwise the global limit, using ReduceFlashing.
+    **Not wired into SpikeFx / StillpointFx** (view files, part A).
+- **Settings:**
+  - `ScreenEffects` 0–100 % (default 100, step 5) replaces `CameraKick` (Camera tab). `SettingsSchema.sanitize` loads an old save's
+    `CameraKick` as 100 / 0, never over a saved `ScreenEffects`.
+  - `ReduceFlashing` (default off). "Flash effects" is renamed "Hit flashes".
+  - An "Audio" block on the Graphics page: Master (the old SoundVolume, relabelled), Effects, Crowd, UI (0–1).
+  - TuneList: `Audio.Duck.Hold` / `Release`, `FlashLimit.MinGap` (floor 0.34) / `ReducedMinGap`, `CameraFeel.Push.Decay`.
+- **Rows:**
+  - `tests/SfxMath.spec`: 6 rows. No-repeat over 2000 draws for n = 2 / 3 / 4, plus edges; a layer table with 17 cases; sweetener /
+    sub; duck rules, the envelope and 30 / 60 / 144 fps samples; group volumes; every bank a placeholder or a valid id.
+  - `tests/FlashLimit.spec`: 5 rows. Limits; a burst at 30 / 60 / 144 fps never more than 3 in any second, never closer than
+    0.34 s; gap edges and refused-not-recorded; Reduce; NaN and clock reset.
+  - `tests/CameraMath.spec`: 6 rows. **Aim identical with kick + push + shake on** (compose → aimFrame → viewportRay) at 30 / 60 /
+    144 fps, and 0 % moves nothing; screenScale; pushKick sign / ease / scale; pushDegrees; **never zoom in** (age × power ×
+    scale × a negative tune); landTrauma.
+  - `tests/FeedbackMath.spec`: incomingSpeed (1 row).
+  - `tests/SettingsSchema.spec`: the CameraKick migration plus clamps (1 row).
+  - `tests/HitStop.spec`: T-162 rows updated (default → ScreenEffects 100; the kick needle is now `table.insert(effects,
+    CameraMath.kick(`).
+- **Mutations (18 of 18 killed):**
+  - SfxMath: m1 pick ignores last; m2 sub for remote viewers; m3 stuff without the roar; m4 duck on a light spike; m5 no duck release;
+    m6 master on the Effects group.
+  - CameraMath: m7 compose aim = rendered; m8 push pitches down; m9 push linear in u; m10 no never-zoom-in guard; m11 screenScale
+    nil → 0; m12 landTrauma ignores the distance.
+  - FeedbackMath: m13 incoming not clamped to t0; m14 no horizon.
+  - FlashLimit: m15 no gap; m16 records refused starts; m17 reduced ignored.
+  - SettingsSchema: m18 migration flipped.
+  - Equivalent today: FlashLimit's 3-per-second count. With MinGap ≥ 0.34 (the TuneList floor), 3 gaps already take more than 1 s.
+    It stays as a backstop.
+- **Not done / deviations (for the Architect):**
+  - The dive's trauma fires at the dive touch, not "on the floor hit": ContactFeedback has no landing event.
+  - PassBy trauma and the pass-by / wind-up whooshes, whistle, crowd bed and rally crowd are not wired. They belong with T-199 (next
+    for C), which needs this crowd group.
+  - The jump-serve sound ×0.8 is not applied (the trauma ×0.8 is, on the echo path only).
+  - The optional 0.3° spike nudge is skipped.
+  - Q-143 asks: touchSound vs the case-study volumes (one source kept), and what Reduce flashing does (1 / s proposed).
+- **Values to tune (human):**
+  - By ear: `Config.Audio` Groups / Duck / Banks volumes / SweetenerHigh / StuffRattle / StuffRoar, and `Feedback.Tiers`.
+  - By eye: `CameraFeel.Push` (StuffDeg 0.8, DigDeg 0.5, Decay 0.15), and `CameraFeel.Trauma.KillNear` / `KillNearDistance`
+    (settings text says ~15 studs, Config 8).
+  - By hand: the Screen effects default of 100 %.
+- **Standing rules:**
+  - Rule 5: nothing networked. No new remote, and the `SettingsSave` keys go through `sanitize` (type-checked, clamped; malformed row
+    included).
+  - Rule 3: own-touch camera / sound decisions are pure helpers with edge rows. No input or pose timing changed, so no animation
+    re-run is needed.
+- **Hash:** sim untouched. Config / TuneList / FeedbackMath were edited, but no new value is read by BallSim / MatchSim, so 1b08f2db
+  is expected to be unchanged.
+- **Owed (lane A):**
+  - Upload the 71 takes and paste the ids into `Config.Audio.Banks`.
+  - Wire `FlashGate.tryStart()` into the SpikeFx / StillpointFx flashes and the rim flash.
+  - A Studio pass: aim identical with shake on, capture strips per action, a listening pass, and the settings migration with a real
+    saved `CameraKick = false`.
+- **Next (C):** T-199.

@@ -1312,3 +1312,15 @@ delete tasks (or the decision) retag them.
   so we see our own spike's power x grade hold, not 5 frames. (3) Anti-mash is client-side only. The server's public `perfect` bit
   (the marker) still comes from the uncapped grade, so a mashed perfect can still show a teammate's sparkle.
 - **Meanwhile:** T-189 part C.
+
+### Q-143 — T-189 part C: two small calls (the receive / spike case-study volumes vs `touchSound`; what "Reduce flashing" does) (Coder C, 2026-12-05 PST)
+- **1. Two sources for the same volume.** The case-study lines (T-189 "Layered contact audio") give the receive 0.45 → 0.8 / pitch
+  1.0 → 0.9 and the spike 0.6 + 0.4p. `FeedbackMath.touchSound` (part 0, accepted, A-184) gives the receive 0.6 → ~0.85 / −3 st and
+  the spike Soft 0.6 below p 0.7, rising to 1.0 / −2 st at p 1. Part C plays the main layer of every contact with **touchSound's**
+  numbers (one source; the README's per-bank Volume is only used by the extra layers).
+  **Proposed answer:** keep touchSound as the one source and let the human tune `Feedback.Kinds` / `Feedback.Tiers` by ear after A's
+  listening pass. The other way is a per-kind override table in `Tiers` (small).
+- **2. "Reduce flashing".** The spec names the option but not what it does. Part C: with it on, the global limiter allows **1 flash
+  start per second** (≥ 1 s apart) instead of 3 / s (≥ 0.34 s); "Hit flashes" (FlashEffects) off still means none at all.
+  **Proposed answer:** keep that. Alternative: also dim every flash (e.g. ×0.5) in the views (part A).
+- **Meanwhile:** part C is done with the proposals; part A wires `FlashGate.tryStart()` into the flash views.

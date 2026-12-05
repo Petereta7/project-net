@@ -34,7 +34,9 @@
 -- T-136: CameraController:HoldTurn(owner, true) stops the mouse turning the camera while the C call wheel is open.
 --
 -- T-162: CameraController:Kick(charge) on our spike contact: the aim camera adds CameraMath.kick (a small rotation that
--- eases out over Config.Camera.Kick.Decay s), ClientSettings "CameraKick" (default on). Position and aim unchanged.
+-- eases out over Config.Camera.Kick.Decay s), x ClientSettings "ScreenEffects" (T-189 part C; it replaced the CameraKick
+-- on/off). Position and aim unchanged. T-189 part C: CameraController:Impact (shake, FOV punch, push kicks) and
+-- :AddTrauma, composed by CameraMath.compose on top of the aim frame GetAim reads.
 --
 -- T-107 test input lock (InputController:IsInputLocked): the mouse never turns the camera (shift lock or RMB drag),
 -- the wheel doesn't zoom and GetAim ignores the cursor (camera look). The mouse lock / crosshair state itself is
@@ -67,6 +69,7 @@ local InputGate = require(ReplicatedStorage.Shared.InputGate)
 local OwnerMenuModel = require(ReplicatedStorage.Shared.OwnerMenuModel)
 local InputController = require(script.Parent.InputController)
 local ReplayCam = require(ReplicatedStorage.Shared.ReplayCam)
+local Tune = require(ReplicatedStorage.Shared.Tune)
 local ChatFocus = require(script.Parent.Parent.ChatFocus)
 local ClientSettings = require(script.Parent.Parent.ClientSettings)
 local Toast = require(script.Parent.Parent.Toast)
@@ -87,6 +90,12 @@ local overrideOffset: Vector3? = nil
 local kickAt: number? = nil -- T-162: os.clock() of our last spike contact (CameraController:Kick)
 local kickCharge = 0 -- T-162: that spike's charge
 local writtenFrame: CFrame? = nil -- T-187 item 3: the CFrame the aim camera last wrote (kick included)
+local trauma = 0 -- T-189 part C: the shake's trauma 0..1 (CameraMath.addTrauma / decayTrauma)
+local fovAt: number? = nil -- T-189 part C: os.clock() of our last spike (the FOV punch)
+local fovPower = 0 -- T-189 part C: that spike's power 0..1
+local pushAt: number? = nil -- T-189 part C: os.clock() of our last stuff / hard dig (CameraMath.pushKick)
+local pushDeg = 0 -- T-189 part C: that push's full angle (degrees)
+local effects: { CFrame } = {} -- T-189 part C: this frame's cosmetic rotations (reused; CameraMath.compose)
 local kickFreeFrame: CFrame? = nil -- T-187 item 3: that frame before the kick (GetAim casts from it)
 -- T-068: Stillpoint map view: the camera tweens from `from` to `to` over `tween` s (os.clock), cursor free; nil = normal.
 type MapView = { from: CFrame, to: CFrame, start: number, tween: number }
@@ -234,6 +243,28 @@ local function step(dt: number)
 
 	local mode =
 		CameraMath.cameraMode(external ~= nil, InputController:IsInputLocked(), mapView ~= nil, spectating())
+	trauma = CameraMath.decayTrauma(trauma, dt)
+	-- T-189 part C: the FOV punch widens the aim camera only (never zooms in; GetAim keeps the base FOV); any other
+	-- camera mode ends it at once and restores the player's FOV.
+	local punchAt = fovAt
+	if punchAt then
+		local fov = ClientSettings.get("FieldOfView")
+		local base = if type(fov) == "number" then fov else camera.FieldOfView
+		local age = os.clock() - punchAt
+		local f = CameraMath.fovPunch(
+			base,
+			age,
+			fovPower,
+			CameraMath.screenScale(ClientSettings.get("ScreenEffects"))
+		)
+		if mode ~= "aim" or age >= Config.CameraFeel.Fov.Rise + Config.CameraFeel.Fov.Fall then
+			fovAt = nil
+			f = base
+		end
+		if camera.FieldOfView ~= f then
+			camera.FieldOfView = f
+		end
+	end
 	local ext = external
 	if mode == "external" and ext then
 		lockActive = false
@@ -305,19 +336,34 @@ local function step(dt: number)
 			normal = back.from:Lerp(normal, a * a * (3 - 2 * a))
 		end
 	end
-	local unshaken = normal -- T-187 item 3: GetAim's frame (no kick)
-	-- T-162: our spike's camera kick, rotation only (the position and the aim angles are untouched)
+	-- T-187 item 3 / T-189 part C: every cosmetic rotation goes on top of the unshaken frame, and GetAim reads the
+	-- unshaken one (CameraMath.compose): the spike kick (T-162), the push kick, the shake; all x Screen effects.
+	local now = os.clock()
+	local scale = CameraMath.screenScale(ClientSettings.get("ScreenEffects"))
+	table.clear(effects)
 	local kicked = kickAt
 	if kicked then
-		local age = os.clock() - kicked
+		local age = now - kicked
 		if age >= CAM.Kick.Decay then
 			kickAt = nil
 		else
-			normal *= CameraMath.kick(age, kickCharge, ClientSettings.get("CameraKick") == true)
+			table.insert(effects, CameraMath.kick(age, kickCharge * scale, scale > 0))
 		end
 	end
-	camera.CFrame = normal
-	writtenFrame, kickFreeFrame = camera.CFrame, unshaken
+	local pushed = pushAt
+	if pushed then
+		if now - pushed >= Tune.get("CameraFeel.Push.Decay") then
+			pushAt = nil
+		else
+			table.insert(effects, CameraMath.pushKick(now - pushed, pushDeg, scale))
+		end
+	end
+	if trauma > 0 then
+		table.insert(effects, CameraMath.shake(trauma, now, scale))
+	end
+	local rendered, aim = CameraMath.compose(normal, effects)
+	camera.CFrame = rendered
+	writtenFrame, kickFreeFrame = camera.CFrame, aim
 	camera.Focus = CFrame.new(focus)
 end
 
@@ -402,11 +448,38 @@ function CameraController:HoldTurn(owner: string, held: boolean)
 	end
 end
 
--- T-162: our spike touch was sent with this charge (ActionController): start the camera kick (CameraMath.kick; off when
--- the CameraKick setting is). Cosmetic and local: the aim (yaw / pitch) never changes.
+-- T-162: our spike touch was sent with this charge (ActionController): start the camera kick (CameraMath.kick; x the
+-- Screen effects setting, T-189 part C; 0 % = none). Cosmetic and local: the aim (yaw / pitch) never changes.
 function CameraController:Kick(charge: number)
 	kickAt = os.clock()
 	kickCharge = charge
+end
+
+-- T-189 part C: our own touch (ContactFeedback, at the input frame or on the echo of an unpredicted touch): the
+-- shake's trauma (CameraMath.actionTrauma), the FOV punch on a spike (fovPunch: only from MinPower, only wider), the
+-- push kick on a stuff block (Push.StuffDeg) or a hard receive / dig (Push.DigDeg x the ReceiveRecoil weight).
+-- Everything x the Screen effects setting at draw time; cosmetic and local, the aim never moves.
+function CameraController:Impact(
+	kind: string,
+	power: number?,
+	incoming: number?,
+	stuffed: boolean?,
+	jumpServe: boolean?
+)
+	trauma = CameraMath.addTrauma(trauma, CameraMath.actionTrauma(kind, power, incoming, stuffed, jumpServe))
+	local now = os.clock()
+	if kind == "Spike" and power ~= nil then
+		fovAt, fovPower = now, power
+	end
+	local push = CameraMath.pushDegrees(kind, incoming, stuffed)
+	if push > 0 then
+		pushAt, pushDeg = now, push
+	end
+end
+
+-- T-189 part C: shake from something near us (a big spike landing within CameraFeel.Trauma.KillNearDistance).
+function CameraController:AddTrauma(amount: number)
+	trauma = CameraMath.addTrauma(trauma, amount)
 end
 
 function CameraController:GetYaw(): number

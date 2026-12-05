@@ -372,6 +372,11 @@ add("Animation", "Feedback.Impact.Hold.Block.joust.Blocker", 1, 0, 8, "Joust hol
 add("Animation", "Feedback.Impact.Hold.Block.joust.Spiker", 1, 0, 8, "Joust hold: spiker (frames)") -- T-188 part C
 add("Animation", "Feedback.Impact.EchoLate", 0.01, 0, 0.5, "Perfect sparkle echo limit (s)") -- T-188 part C
 add("Animation", "Feedback.Impact.MashWindow", 0.01, 0, 1, "Anti-mash window (s)") -- T-188 part C
+add("Animation", "Audio.Duck.Hold", 0.01, 0, 0.5, "Crowd duck hold (s)") -- T-189 part C
+add("Animation", "Audio.Duck.Release", 0.01, 0, 0.5, "Crowd duck release (s)") -- T-189 part C
+add("Animation", "FlashLimit.MinGap", 0.01, 0.34, 2, "Flash min gap (s)") -- T-189 part C (never below the WCAG 0.34)
+add("Animation", "FlashLimit.ReducedMinGap", 0.05, 0.34, 3, "Reduced flash min gap (s)") -- T-189 part C
+add("Animation", "CameraFeel.Push.Decay", 0.01, 0.04, 0.45, "Push kick decay (s)") -- T-189 part C
 add("Animation", "Anim.RunCycle", 1, 0, 1, "Run cycle (1 = ours, 0 = Roblox run)") -- T-168.2
 add("Animation", "Anim.Run.Stepped", 1, 0, 1, "Run stepped (1 = hold + snap)") -- T-168
 add("Animation", "Anim.Run.StepTime", 0.005, 0.1, 0.6, "Run step time (s)") -- T-168

@@ -105,8 +105,20 @@ local ALLOW: { Allow } = {
 	{
 		file = "client/Controllers/CameraController.luau",
 		call = "os.clock(",
-		max = 9,
-		reason = "the Stillpoint map-view tween in / out (it runs during the freeze, so it must be real time), T-087's ease back from the replay camera, T-117's ease back from the test lock's free camera, T-118's ease back from the spectator camera and T-162's spike camera kick (start + age; cosmetic, 0.12 s of screen time)",
+		max = 11,
+		reason = "the Stillpoint map-view tween in / out (it runs during the freeze, so it must be real time), T-087's ease back from the replay camera, T-117's ease back from the test lock's free camera, T-118's ease back from the spectator camera, T-162's spike camera kick (start + age; cosmetic, 0.12 s of screen time) and T-189 part C's FOV punch / push kick / shake noise (screen time, cosmetic)",
+	},
+	{
+		file = "client/Controllers/SfxPlayer.luau",
+		call = "os.clock(",
+		max = 4,
+		reason = "T-189 part C: the crowd duck's 0.23 s envelope (screen / ear time, cosmetic; a freeze doesn't stop sound)",
+	},
+	{
+		file = "client/FlashGate.luau",
+		call = "os.clock(",
+		max = 1,
+		reason = "T-189 part C: the flash limiter counts flashes on the screen in real seconds (WCAG), not game time",
 	},
 	{
 		file = "client/Controllers/StillpointController.luau",

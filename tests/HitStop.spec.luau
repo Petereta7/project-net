@@ -221,7 +221,9 @@ return function(test)
 			expect.truthy(CameraMath.kick(age, 1, true) == CFrame.identity, `none at age {age}`)
 		end
 		expect.truthy(CameraMath.kick(0, 1, false) == CFrame.identity, "setting off: none")
-		expect.equal(Config.Settings.Defaults.CameraKick, true, "a player setting, default on")
+		-- T-189 part C: the on/off became the Screen effects slider (default 100 %); kick(charge x scale, scale > 0)
+		expect.equal((Config.Settings.Defaults :: any).CameraKick, nil, "CameraKick replaced")
+		expect.equal(Config.Settings.Defaults.ScreenEffects, 100, "a player setting, default 100 %")
 	end)
 
 	test("T-162 row 6: the kick is a rotation only (the camera never moves, the aim angles stay)", function()
@@ -234,7 +236,7 @@ return function(test)
 		expect.vecNear(k.Position, Vector3.zero, 1e-12, "no translation")
 		-- the controller's aim is its yaw / pitch (CameraMath.gameplayLook with LockMouse), not the drawn camera
 		local src = fs.readFile("src/client/Controllers/CameraController.luau")
-		local kickUse = string.find(src, "normal *= CameraMath.kick(", 1, true)
+		local kickUse = string.find(src, "table.insert(effects, CameraMath.kick(", 1, true) -- T-189 part C: composed
 		expect.truthy(kickUse ~= nil, "applied as a post-multiplied rotation on the drawn camera")
 		local _, yawWrites = string.gsub(src, "\n%s*yaw = ", "")
 		local fnStart = string.find(src, "function CameraController:Kick(", 1, true) :: number

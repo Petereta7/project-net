@@ -65,6 +65,14 @@ return function(test)
 				expect.equal(type(value), "string", path)
 				return
 			end
+			-- T-189 part C: sound bank take ids ("" until uploaded) and their SoundGroup names
+			if
+				string.sub(path, 1, 12) == "Audio.Banks."
+				and (string.find(path, ".Ids.", 1, true) or endsWith(path, ".Group"))
+			then
+				expect.equal(type(value), "string", path)
+				return
+			end
 			if path == "Owner.Username" then -- T-122 part 1: the owner's display handle (the rule reads Owner.UserId)
 				expect.equal(type(value), "string", path)
 				return
@@ -91,6 +99,8 @@ return function(test)
 				or path == "Anim.Fx.AlignedZOffset"
 				-- T-189: the touch thump's pitch shifts are signed semitones (lower = weightier)
 				or (string.sub(path, 1, 15) == "Feedback.Tiers." and endsWith(path, "Semitones"))
+				-- T-189 part C: the crowd duck is a gain in dB (a cut is negative)
+				or path == "Audio.Duck.Db"
 				-- T-083: formation spots are signed side-relative coordinates (r < 0 = the team's left)
 				or string.sub(path, 1, 15) == "Bot.Formations."
 				-- T-132: the auto-position spots' r is signed the same way (fractions of the half width)

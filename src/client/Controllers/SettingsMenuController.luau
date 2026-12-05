@@ -76,7 +76,8 @@ local lastToast = ""
 local widgets: { [string]: (any) -> () } = {}
 local dragging: ((number) -> ())? = nil -- slider being dragged: screen x -> value
 
-local CAMERA_KEYS = { "ShiftLock", "MouseSensitivity", "InvertY", "FieldOfView", "StartZoom", "CameraKick" }
+local CAMERA_KEYS =
+	{ "ShiftLock", "MouseSensitivity", "InvertY", "FieldOfView", "StartZoom", "ScreenEffects" }
 local GRAPHICS_KEYS = {
 	"Shadows",
 	"PostEffects",
@@ -88,7 +89,11 @@ local GRAPHICS_KEYS = {
 	"ContactEffect",
 	"ImpactEffects",
 	"FlashEffects",
+	"ReduceFlashing", -- T-189 part C
 	"SoundVolume",
+	"EffectsVolume", -- T-189 part C
+	"CrowdVolume", -- T-189 part C
+	"UIVolume", -- T-189 part C
 	"TouchCallouts",
 	"ReceiveRing",
 	"HeatMapBetweenRallies",
@@ -544,7 +549,7 @@ local function buildCamera(parent: Instance)
 	toggleRow(camera, 3, "Invert Y", "InvertY")
 	sliderRow(camera, 4, "Field of view", "FieldOfView")
 	sliderRow(camera, 5, "Start zoom", "StartZoom")
-	toggleRow(camera, 6, "Camera kick on spikes", "CameraKick") -- T-162
+	sliderRow(camera, 6, "Screen effects (%)", "ScreenEffects") -- T-189 part C: kick, shake, FOV punch (was T-162's on/off)
 end
 
 local function buildGraphics(parent: Instance)
@@ -558,13 +563,18 @@ local function buildGraphics(parent: Instance)
 	toggleRow(graphics, 6, "Touch readout (practice)", "TouchReadout")
 	toggleRow(graphics, 7, "FPS counter", "FpsCounter")
 	toggleRow(graphics, 8, "Contact puff", "ContactEffect") -- T-043
-	sliderRow(graphics, 9, "Contact sound volume", "SoundVolume") -- T-043
+	sliderRow(graphics, 9, "Master volume", "SoundVolume") -- T-043 (T-189 part C: every sound)
 	toggleRow(graphics, 10, "Team heat map between rallies", "HeatMapBetweenRallies") -- T-099 part 2
 	toggleRow(graphics, 11, "Timing / miss callouts", "TouchCallouts") -- T-187 item 7
 	toggleRow(graphics, 12, "Spike effects", "ImpactEffects") -- T-194
-	toggleRow(graphics, 13, "Flash effects", "FlashEffects") -- T-194
-	toggleRow(graphics, 14, "Receive timing ring", "ReceiveRing") -- T-201 (Assist; default ON)
-	note(graphics, 15, "Roblox's own Graphics Quality is in the Roblox menu (Esc -> Settings).")
+	toggleRow(graphics, 13, "Hit flashes", "FlashEffects") -- T-194 (T-188 / T-189: renamed)
+	toggleRow(graphics, 14, "Reduce flashing", "ReduceFlashing") -- T-189 part C (FlashGate: the stricter limit)
+	toggleRow(graphics, 15, "Receive timing ring", "ReceiveRing") -- T-201 (Assist; default ON)
+	note(graphics, 16, "Audio") -- T-189 part C
+	sliderRow(graphics, 17, "Effects volume", "EffectsVolume") -- T-189 part C
+	sliderRow(graphics, 18, "Crowd volume", "CrowdVolume") -- T-189 part C
+	sliderRow(graphics, 19, "UI volume", "UIVolume") -- T-189 part C
+	note(graphics, 20, "Roblox's own Graphics Quality is in the Roblox menu (Esc -> Settings).")
 end
 
 local function build()

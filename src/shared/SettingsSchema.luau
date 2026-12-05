@@ -391,6 +391,19 @@ function SettingsSchema.sanitize(
 		end
 		out[key] = value
 	end
+	-- T-189 part C: T-162's CameraKick on/off became the Screen effects % slider: an old save's CameraKick (dropped
+	-- above, no longer a setting) loads as 100 % / 0 % unless the payload already has a ScreenEffects.
+	local legacy = (raw :: any).CameraKick
+	if
+		type(legacy) == "boolean"
+		and out.ScreenEffects == nil
+		and type(s.defaults.ScreenEffects) == "number"
+	then
+		local range = s.ranges.ScreenEffects
+		out.ScreenEffects = if legacy
+			then (if range then range.max else 100)
+			else (if range then range.min else 0)
+	end
 	return out, nil
 end
 

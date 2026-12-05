@@ -50,6 +50,29 @@ return function(test)
 		end
 	end)
 
+	test(
+		"T-189 C: an old save's CameraKick loads as Screen effects 100 / 0 %, never over a saved ScreenEffects",
+		function()
+			local on = SettingsSchema.sanitize({ CameraKick = true }, encode) :: any
+			expect.equal(on.ScreenEffects, 100, "kick on -> 100 %")
+			expect.equal(on.CameraKick, nil, "the old key is dropped")
+			local off = SettingsSchema.sanitize({ CameraKick = false }, encode) :: any
+			expect.equal(off.ScreenEffects, 0, "kick off -> 0 %")
+			local both = SettingsSchema.sanitize({ CameraKick = false, ScreenEffects = 40 }, encode) :: any
+			expect.equal(both.ScreenEffects, 40, "a saved ScreenEffects wins")
+			local junk = SettingsSchema.sanitize({ CameraKick = "no" }, encode) :: any
+			expect.equal(junk.ScreenEffects, nil, "a non-boolean CameraKick is ignored")
+			local clamped = SettingsSchema.sanitize({ ScreenEffects = 400, CrowdVolume = -1 }, encode) :: any
+			expect.equal(clamped.ScreenEffects, 100, "clamped to 100 %")
+			expect.equal(clamped.CrowdVolume, 0, "volume clamped")
+			expect.equal(
+				(SettingsSchema.sanitize({ ReduceFlashing = 1 }, encode) :: any).ReduceFlashing,
+				nil,
+				"type checked"
+			)
+		end
+	)
+
 	test("unknown keys dropped, wrong types dropped", function()
 		local clean = SettingsSchema.sanitize({ ShiftLock = false, Nope = 1, [1] = true }, encode)
 		assert(clean)

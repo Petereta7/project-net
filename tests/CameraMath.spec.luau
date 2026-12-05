@@ -327,4 +327,128 @@ return function(test)
 		big.PerPowerDeg = 9
 		expect.near(CameraMath.fovPunch(70, f.Rise, 1, 1, big), 70 + f.MaxDeg, 1e-9, "MaxDeg cap")
 	end)
+
+	-- T-189 part C: the controller's composition, the Screen effects scale, push kicks, never zoom in. Mutation notes:
+	-- compose returning `rendered` as the aim -> the aim row; pushKick pitching down -> the sign row; pushDegrees giving a
+	-- soft receive a kick (u instead of the smoothstep at 50) -> the dig row; fovPunch without the max(0) guard -> the
+	-- zoom-in row; screenScale treating nil as 0 -> the scale row; landTrauma ignoring the distance -> the land row.
+	test("T-189 C: aim identical with spike kick + push + shake on (compose) at 30 / 60 / 144 fps", function()
+		local base = CFrame.new(4, 9, 18) * CameraMath.rotation(-25, -8)
+		local vp = Vector2.new(1920, 1080)
+		local off = CameraMath.viewportRay(base, 70, vp, 1300, 400)
+		for _, fps in { 30, 60, 144 } do
+			local moved = 0
+			for i = 0, math.ceil(0.3 * fps) do
+				local t = i / fps
+				local effects = {
+					CameraMath.kick(t, 1, true),
+					CameraMath.pushKick(t, Config.CameraFeel.Push.StuffDeg, 1),
+					CameraMath.shake(1, t, 1),
+				}
+				local rendered, aim = CameraMath.compose(base, effects)
+				if rendered ~= base then
+					moved += 1
+				end
+				-- the controller writes `rendered`, keeps `aim` as the kick-free frame; GetAim = aimFrame + viewportRay
+				local on =
+					CameraMath.viewportRay(CameraMath.aimFrame(rendered, rendered, aim), 70, vp, 1300, 400)
+				expect.vecNear(on, off, 1e-9, `{fps} fps frame {i}`)
+				expect.vecNear(rendered.Position, base.Position, 1e-9, "rotation only")
+			end
+			expect.truthy(moved >= 0.3 * fps * 0.8, `{fps} fps: the drawn camera moves ({moved})`)
+		end
+		local r0 = CameraMath.compose(base, {
+			CameraMath.kick(0, 1 * 0, false),
+			CameraMath.pushKick(0, 0.8, 0),
+			CameraMath.shake(1, 0.1, 0),
+		})
+		expect.truthy(r0 == base, "Screen effects 0 %: nothing moves")
+	end)
+
+	test("T-189 C: Screen effects % -> scale", function()
+		expect.equal(CameraMath.screenScale(100), 1)
+		expect.equal(CameraMath.screenScale(0), 0)
+		expect.equal(CameraMath.screenScale(35), 0.35)
+		expect.equal(CameraMath.screenScale(250), 1, "clamped")
+		expect.equal(CameraMath.screenScale(-5), 0, "clamped")
+		expect.equal(CameraMath.screenScale(nil), 1, "missing = the default 100 %")
+		expect.equal(CameraMath.screenScale(true), 1, "an old boolean = the default")
+		expect.equal(CameraMath.screenScale(0 / 0), 0, "NaN = none")
+		expect.equal(Config.Settings.Defaults.ScreenEffects, 100, "default ON (human 7:20 AM: subtle and ON)")
+	end)
+
+	test("T-189 C: push kick pitches the view up / back, eases out over Push.Decay, x scale", function()
+		local push = Config.CameraFeel.Push
+		local function pitchOf(cf: CFrame): number
+			local rx = cf:ToOrientation()
+			return math.deg(rx)
+		end
+		expect.near(
+			pitchOf(CameraMath.pushKick(0, push.StuffDeg, 1)),
+			push.StuffDeg,
+			1e-6,
+			"full at the touch"
+		)
+		expect.truthy(pitchOf(CameraMath.pushKick(0, push.StuffDeg, 1)) > 0, "up / back, never down")
+		expect.near(pitchOf(CameraMath.pushKick(0, push.StuffDeg, 0.5)), push.StuffDeg / 2, 1e-6, "x scale")
+		local half = push.Decay / 2
+		expect.near(pitchOf(CameraMath.pushKick(half, 1, 1)), 0.25, 1e-6, "(1 - 0.5)^2")
+		expect.truthy(CameraMath.pushKick(push.Decay, 1, 1) == CFrame.identity, "over")
+		expect.truthy(CameraMath.pushKick(-0.01, 1, 1) == CFrame.identity, "before")
+		expect.truthy(CameraMath.pushKick(0, -1, 1) == CFrame.identity, "a negative angle adds nothing")
+		expect.truthy(CameraMath.pushKick(0 / 0, 1, 1) == CFrame.identity, "NaN age")
+		expect.vecNear(CameraMath.pushKick(0.01, 1, 1).Position, Vector3.zero, 1e-12, "no translation")
+		expect.truthy(push.StuffDeg <= 0.8 and push.DigDeg <= 0.5, "the case-study caps")
+	end)
+
+	test("T-189 C: push angles: stuff 0.8, hard dig 0.5 x the receive weight, soft balls none", function()
+		local push = Config.CameraFeel.Push
+		local inc = Config.Feedback.Tiers.Incoming
+		expect.equal(CameraMath.pushDegrees("Block", nil, true), push.StuffDeg, "own stuff")
+		expect.equal(CameraMath.pushDegrees("Block", 120, false), 0, "block touch")
+		expect.equal(CameraMath.pushDegrees("Receive", inc.SoftSpeed, false), 0, "soft receive")
+		expect.equal(CameraMath.pushDegrees("Receive", 20, false), 0, "very soft")
+		expect.equal(CameraMath.pushDegrees("Receive", inc.HardSpeed, false), push.DigDeg, "hard")
+		expect.equal(CameraMath.pushDegrees("Dive", 200, false), push.DigDeg, "hard dive")
+		expect.near(
+			CameraMath.pushDegrees("Receive", (inc.SoftSpeed + inc.HardSpeed) / 2),
+			push.DigDeg / 2,
+			1e-9,
+			"mid"
+		)
+		expect.truthy(
+			CameraMath.pushDegrees("Receive", inc.SoftSpeed + 4) < push.DigDeg * 0.1,
+			"the smoothstep: barely anything just above soft"
+		)
+		expect.equal(CameraMath.pushDegrees("Receive", nil), 0, "unknown incoming")
+		expect.equal(CameraMath.pushDegrees("Spike", 120, true), 0, "a spike pushes nothing")
+	end)
+
+	test("T-189 C: the FOV punch never zooms in", function()
+		local f = Config.CameraFeel.Fov
+		local neg = table.clone(f)
+		neg.PerPowerDeg = -4
+		for i = 0, 30 do
+			local age = (i - 2) / 100
+			for _, p in { -1, 0, 0.7, 1, 2 } do
+				for _, sc in { -1, 0, 0.5, 1, 3 } do
+					expect.truthy(CameraMath.fovPunch(70, age, p, sc) >= 70, `age {age} p {p} scale {sc}`)
+				end
+				expect.truthy(CameraMath.fovPunch(70, age, p, 1, neg) >= 70, `negative tune age {age} p {p}`)
+			end
+		end
+		expect.equal(CameraMath.fovPunch(70, f.Rise, 1, 0 / 0), 70, "NaN scale")
+	end)
+
+	test("T-189 C: a heavy spike landing within KillNearDistance adds KillNear, else nothing", function()
+		local tr = Config.CameraFeel.Trauma
+		local heavy = Config.Feedback.Tiers.HeavyPower
+		expect.equal(CameraMath.landTrauma("Spike", 1, tr.KillNearDistance), tr.KillNear, "at the edge")
+		expect.equal(CameraMath.landTrauma("Spike", heavy, 2), tr.KillNear, "heavy")
+		expect.equal(CameraMath.landTrauma("Spike", 1, tr.KillNearDistance + 0.01), 0, "too far")
+		expect.equal(CameraMath.landTrauma("Spike", heavy - 0.01, 1), 0, "light spike")
+		expect.equal(CameraMath.landTrauma("Spike", nil, 1), 0, "no power (replay)")
+		expect.equal(CameraMath.landTrauma("Set", 1, 1), 0, "not a spike")
+		expect.equal(CameraMath.landTrauma(nil, 1, 1), 0, "no touch")
+	end)
 end
