@@ -1,0 +1,25 @@
+box interior (ball centres): n 1235; reachable (any contact direction, optimistic): arms 30 %, +lean10 36 %, +root 0.5 48 %, +root 1.0 61 %
+top-face entry shell: n 247; reachable (any contact direction, optimistic): arms 28 %, +lean10 33 %, +root 0.5 46 %, +root 1.0 59 %
+front-face entry shell: n 95; reachable (any contact direction, optimistic): arms 0 %, +lean10 0 %, +root 0.5 18 %, +root 1.0 37 %
+top-entry L=+0.00: reachable |X| <= 2.39 (arms + lean 10, optimistic)
+top-entry L=+1.76: reachable |X| <= 2.24 (arms + lean 10, optimistic)
+top-entry L=+3.00: reachable |X| <= 1.22 (arms + lean 10, optimistic)
+PLAT_MAX 1.428, NEED (shoulder -> ball centre) 2.866
+  near/low/left: bound short-by arms 2.44, +lean 2.24
+  near/low/centre: bound short-by arms 0.00, +lean 0.00
+  near/low/right: bound short-by arms 2.44, +lean 2.24
+  near/mid/left: bound short-by arms 2.30, +lean 2.07
+  near/mid/centre: bound short-by arms 0.00, +lean 0.00
+  near/mid/right: bound short-by arms 2.30, +lean 2.07
+  near/high/left: bound short-by arms 2.28, +lean 2.02
+  near/high/centre: bound short-by arms 0.00, +lean 0.00
+  near/high/right: bound short-by arms 2.28, +lean 2.02
+  far/low/left: bound short-by arms 2.91, +lean 2.70
+  far/low/centre: bound short-by arms 0.00, +lean 0.00
+  far/low/right: bound short-by arms 2.91, +lean 2.70
+  far/mid/left: bound short-by arms 2.78, +lean 2.54
+  far/mid/centre: bound short-by arms 0.00, +lean 0.00
+  far/mid/right: bound short-by arms 2.78, +lean 2.54
+  far/high/left: bound short-by arms 2.76, +lean 2.50
+  far/high/centre: bound short-by arms 0.00, +lean 0.00
+  far/high/right: bound short-by arms 2.76, +lean 2.50

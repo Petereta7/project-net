@@ -1,0 +1,9 @@
+descent 25 aim (0, 0.0): ring closes at ball (x +0.00, y 3.00, fwd -0.00) box (np.float64(0.0), np.float64(-0.0), np.float64(-0.0)); 2.12 studs of travel after the armed entry point (y 3.90, fwd +1.92); gap Stance+Reach -0.98, no reach +0.21; ball centre to root 0.00
+descent 25 aim (0, 1.76): ring closes at ball (x +0.00, y 1.86, fwd +0.97) box (np.float64(0.0), np.float64(-0.5), np.float64(1.41)); 2.73 studs of travel after the armed entry point (y 3.02, fwd +3.45); gap Stance+Reach -1.43, no reach -0.87; ball centre to root 1.50
+descent 25 aim (2.3, 1.0): never PERFECT (min centre distance 0.35)
+descent 40 aim (0, 0.0): ring closes at ball (x +0.00, y 3.00, fwd -0.00) box (np.float64(0.0), np.float64(0.0), np.float64(0.0)); 1.85 studs of travel after the armed entry point (y 4.19, fwd +1.42); gap Stance+Reach -0.98, no reach +0.21; ball centre to root 0.00
+descent 40 aim (0, 1.76): ring closes at ball (x +0.00, y 1.76, fwd +1.10) box (np.float64(0.0), np.float64(-0.52), np.float64(1.57)); 2.40 studs of travel after the armed entry point (y 3.31, fwd +2.94); gap Stance+Reach -1.41, no reach -0.92; ball centre to root 1.65
+descent 40 aim (2.3, 1.0): never PERFECT (min centre distance 0.35)
+descent 60 aim (0, 0.0): ring closes at ball (x +0.00, y 3.00, fwd -0.00) box (np.float64(0.0), np.float64(-0.0), np.float64(0.0)); 1.74 studs of travel after the armed entry point (y 4.50, fwd +0.87); gap Stance+Reach -0.98, no reach +0.21; ball centre to root 0.00
+descent 60 aim (0, 1.76): never PERFECT (min centre distance 0.36)
+descent 60 aim (2.3, 1.0): never PERFECT (min centre distance 0.35)
