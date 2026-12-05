@@ -25,7 +25,7 @@
 --   * it parses (a table with a finite number clientTime and a CFrame root with a finite position and look);
 --   * the player is inside its rate budget (RootReportRate x RootReportRateMargin reports per 1 s window of arrival);
 --   * clientTime is not in the future (> now + RootReportFutureSlack: dropped; within the slack: clamped to now),
---     not older than now - MaxRewind, and strictly later than the last accepted report;
+--     not older than now - maxAge (R-068 #3, below), and strictly later than the last accepted report;
 --   * its position is within RootTrustDistance of the server's own history since clientTime - MaxRewind (the check
 --     TouchService's resolveRoot makes for touch claims), or (R-172 step 2, A-025's dive allowance) of the point on the
 --     lunge path of the player's server-accepted dive at clientTime (DiveMath.lungeTrustPoint, passed in by
@@ -41,6 +41,15 @@
 -- where it was: a report stamped before the placement, or one within RootTrustDistance of an old spot (the newest
 -- accepted report / the server root before the move) and nearer that spot than the placed root (R-180), is dropped as "pre_placement" (not a
 -- failure: no fallback). After that, an old-spot report is judged like any other (a forged one is untrusted).
+--
+-- R-068 #3 (functional leftover; the anti-exploit items stay deferred): a per-player one-way delay estimate. Every
+-- report that reaches `offer` feeds `state.delay`, an EWMA (gain Net.RootReportDelayGain, seeded by the first report)
+-- of its age now - clientTime (>= 0). A report is too old past maxAge = clamp(delay + Net.RootReportDelayMargin,
+-- MaxRewind, Net.RootReportMaxAge): a player under ~0.2 s one-way keeps the flat MaxRewind bound exactly as before;
+-- a 0.3 s player's reports (age ~0.3) are accepted instead of every one being dropped "too_old" (the stream used to go
+-- dark above 0.25 s and the server fell back to its own copy, ~0.5 s stale there). Past RootReportMaxAge they are still
+-- dropped (uncounted: no fallback), and RootReportService logs the player once. The rewind itself (TouchMath.rewindTime,
+-- the flag tolerance) stays the flat MaxRewind; a lookup at now - MaxRewind reads the newest report held for `fresh`.
 --
 -- Lookups: rootAt(t) interpolates between the two accepted reports around t; past the newest report it holds that
 -- report for up to RootReportFresh (= Net.MaxRewind, A-064) seconds. nil (the caller uses the server's own sample) when there is no report,
@@ -65,6 +74,9 @@ export type Limits = {
 	fresh: number,
 	historySeconds: number,
 	placementGrace: number, -- R-175, s: the longest a placement forgives old-spot reports
+	maxReportAge: number, -- R-068 #3, s: the hard cap on maxAge
+	delayMargin: number, -- R-068 #3, s: maxAge = delay + this (jitter), clamped to [maxRewind, maxReportAge]
+	delayGain: number, -- R-068 #3: the EWMA weight of each new report's age
 }
 
 export type State = {
@@ -75,6 +87,7 @@ export type State = {
 	dropped: number, -- every dropped report (any reason), for logs
 	fallbacks: number, -- times this player fell back to the server root
 	placement: Placement?, -- R-175: the open placement grace (nil = none / closed)
+	delay: number?, -- R-068 #3: the one-way delay estimate (EWMA of report ages, s); nil = no report yet
 }
 
 -- R-175: a server placement whose grace is still open.
@@ -126,6 +139,9 @@ function HistoryStamp.limits(g: number): Limits
 		fresh = n.MaxRewind, -- R-073 fix 4 (A-064): RootReportFresh = MaxRewind, one number
 		historySeconds = n.HistorySeconds,
 		placementGrace = n.PlacementGrace,
+		maxReportAge = n.RootReportMaxAge,
+		delayMargin = n.RootReportDelayMargin,
+		delayGain = n.RootReportDelayGain,
 	}
 end
 
@@ -148,7 +164,24 @@ function HistoryStamp.nextSend(nextDue: number?, clock: number, rate: number): (
 	return true, math.max(nextDue + period, clock + period / 2)
 end
 
--- Forget every report (respawn, teleport, fallback) and any open placement grace. The rate window and the counters stay.
+-- R-068 #3: fold one report's age (now - clientTime, at least 0) into the delay estimate.
+function HistoryStamp.noteDelay(state: State, clientTime: number, now: number, limits: Limits)
+	local age = math.max(now - clientTime, 0)
+	local d = state.delay
+	state.delay = if d == nil then age else d + limits.delayGain * (age - d)
+end
+
+-- R-068 #3: the oldest a report may be for this player (see the header).
+function HistoryStamp.maxAge(state: State, limits: Limits): number
+	local d = state.delay
+	if d == nil then
+		return limits.maxRewind
+	end
+	return math.clamp(d + limits.delayMargin, limits.maxRewind, limits.maxReportAge)
+end
+
+-- Forget every report (respawn, teleport, fallback) and any open placement grace. The rate window, the counters and
+-- the delay estimate (a property of the connection, not the character) stay.
 function HistoryStamp.reset(state: State)
 	table.clear(state.reports)
 	state.fails = 0
@@ -300,10 +333,11 @@ function HistoryStamp.offer(
 	flags: Flags?,
 	lungePoint: Vector3?
 ): (Reason?, boolean)
+	HistoryStamp.noteDelay(state, clientTime, now, limits)
 	if clientTime > now + limits.futureSlack then
 		return drop(state, "future", false, limits)
 	end
-	if clientTime < now - limits.maxRewind then
+	if clientTime < now - HistoryStamp.maxAge(state, limits) then
 		return drop(state, "too_old", false, limits)
 	end
 	local placement = state.placement

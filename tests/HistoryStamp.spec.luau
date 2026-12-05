@@ -1196,4 +1196,142 @@ return function(test)
 			expect.equal(resets, 1, "Reset only in CharacterAdded")
 		end
 	)
+
+	-- R-068 #3: the per-player delay estimate. A sprint stream (root x = SPRINT x clientTime) whose reports arrive
+	-- `delay` (+ a fixed +-0.02 s jitter pattern) after their clientTime, judged against a server copy that trails the
+	-- client by delay + 0.23 s (the Q-020 interpolation buffer). Returns the state and the accepted count.
+	-- Mutants (all red): flat MaxRewind; no noteDelay; no lower clamp; no cap; no smoothing; no age >= 0 clamp; reset
+	-- clears the delay; no margin (8 of 8).
+	local SPRINT = Config.Movement.SprintSpeed
+	local JITTER = { 0, 0.02, -0.01, 0.015, -0.02, 0.005 }
+	local function lagged(
+		delay: number,
+		n: number,
+		s0: HistoryStamp.State?,
+		c0: number?
+	): (HistoryStamp.State, number)
+		local s = s0 or HistoryStamp.new()
+		local ok = 0
+		for i = 1, n do
+			local c = (c0 or 10) + i * FRAME
+			local now = c + delay + JITTER[i % #JITTER + 1]
+			local trail = {}
+			for k = 0, 30 do -- the server samples since c - MaxRewind, each describing the client delay + 0.23 s ago
+				local sAt = c - Config.Net.MaxRewind + k * FRAME
+				if sAt <= now then
+					table.insert(trail, Vector3.new(SPRINT * (sAt - delay - 0.23), STAND, 0))
+				end
+			end
+			if HistoryStamp.offer(s, c, at(SPRINT * c), now, trail, L) == nil then
+				ok += 1
+			end
+		end
+		return s, ok
+	end
+
+	test("R-068 #3: Config: the delay-estimate numbers are sane", function()
+		local n = Config.Net
+		expect.truthy(L.maxReportAge > L.maxRewind, "the cap is above the flat MaxRewind")
+		expect.truthy(
+			L.maxReportAge <= n.HistorySeconds / 2,
+			"the cap leaves the trust window inside the history"
+		)
+		expect.truthy(L.delayMargin > 0 and L.delayMargin < L.maxRewind, "margin")
+		expect.truthy(L.delayGain > 0 and L.delayGain <= 1, "gain")
+		expect.equal(HistoryStamp.maxAge(HistoryStamp.new(), L), L.maxRewind, "no report yet: the flat bound")
+	end)
+
+	test(
+		"R-068 #3: a 0.3 s one-way player's reports are accepted; rootAt(now - MaxRewind) is the client's, not the server's",
+		function()
+			local s, ok = lagged(0.3, 120, nil, nil)
+			expect.truthy(ok >= 114, `{ok} of 120 accepted (was 0: every one too_old)`)
+			expect.equal(s.fallbacks, 0, "no fallback")
+			expect.near(s.delay :: number, 0.3, 0.02, "the estimate")
+			local c = 10 + 120 * FRAME
+			local now = c + 0.3
+			local tq = now - Config.Net.MaxRewind -- the furthest a touch rewinds (TouchMath.rewindTime)
+			local r = HistoryStamp.rootAt(s, tq, L)
+			expect.truthy(r ~= nil, "a reported root at now - MaxRewind")
+			local err = math.abs((r :: CFrame).Position.X - SPRINT * tq)
+			expect.truthy(
+				err <= SPRINT * 0.05 + 1e-3,
+				`held newest report: {err} studs off (sprint x 0.05 s)`
+			)
+			local serverErr = SPRINT * (0.3 + 0.23)
+			expect.truthy(err < serverErr / 5, `the server copy would be {serverErr} studs off`)
+		end
+	)
+
+	test(
+		"R-068 #3: under ~0.2 s nothing changes: maxAge stays MaxRewind, a 0.26 s old report is too old",
+		function()
+			for _, delay in { 0, 0.05, 0.1, 0.15 } do
+				local s = lagged(delay, 60, nil, nil)
+				expect.equal(HistoryStamp.maxAge(s, L), L.maxRewind, `delay {delay}: flat bound`)
+				local c = 10 + 61 * FRAME
+				local now = c + 0.26
+				expect.equal(
+					HistoryStamp.offer(s, c, at(SPRINT * c), now, { Vector3.new(SPRINT * c, STAND, 0) }, L),
+					"too_old",
+					`delay {delay}: one 0.26 s report`
+				)
+			end
+			-- the lower clamp: a fast player's 0.2 s straggler is still inside MaxRewind (mutation: no lower clamp -> too_old)
+			local s = lagged(0, 60, nil, nil)
+			local c = 10 + 61 * FRAME
+			expect.equal(
+				HistoryStamp.offer(s, c, at(SPRINT * c), c + 0.2, { Vector3.new(SPRINT * c, STAND, 0) }, L),
+				nil,
+				"a 0.2 s straggler at delay 0"
+			)
+		end
+	)
+
+	test(
+		"R-068 #3: past RootReportMaxAge every report is dropped uncounted (no fallback), the estimate shows it",
+		function()
+			local s, ok = lagged(0.7, 60, nil, nil)
+			expect.equal(ok, 0, "none accepted")
+			expect.equal(s.fails, 0, "too_old is not a trust failure")
+			expect.equal(s.fallbacks, 0, "no fallback")
+			expect.truthy(
+				(s.delay :: number) > L.maxReportAge,
+				"the estimate is past the cap (RootReportService logs it)"
+			)
+			expect.equal(HistoryStamp.maxAge(s, L), L.maxReportAge, "clamped to the cap")
+		end
+	)
+
+	test(
+		"R-068 #3: a lag spike 0.05 -> 0.3 s is followed within ~16 reports; reset keeps the estimate",
+		function()
+			local s = lagged(0.05, 60, nil, nil)
+			local _, ok = lagged(0.3, 60, s, 10 + 60 * FRAME)
+			expect.truthy(ok >= 60 - 20, `{ok} of 60 accepted after the spike`)
+			local d = s.delay
+			HistoryStamp.reset(s)
+			expect.equal(s.delay, d, "reset (respawn / fallback) keeps the connection's delay")
+		end
+	)
+
+	test(
+		"R-068 #3: one forged 0.45 s old report moves the estimate a step, not to its age (smoothing)",
+		function()
+			local s = lagged(0.05, 60, nil, nil)
+			local before = s.delay :: number
+			local c = 10 + 61 * FRAME
+			expect.equal(
+				HistoryStamp.offer(s, c, at(SPRINT * c), c + 0.45, { Vector3.new(SPRINT * c, STAND, 0) }, L),
+				"too_old",
+				"dropped: the estimate was ~0.05"
+			)
+			expect.near(s.delay :: number, before + L.delayGain * (0.45 - before), 1e-9, "one EWMA step")
+			local f = HistoryStamp.new()
+			HistoryStamp.noteDelay(f, 5.04, 5, L)
+			expect.equal(f.delay, 0, "a report from the future counts as age 0")
+			HistoryStamp.noteDelay(f, 4.9, 5, L)
+			expect.near(f.delay :: number, L.delayGain * 0.1, 1e-9, "then one step toward 0.1")
+		end
+	)
 end

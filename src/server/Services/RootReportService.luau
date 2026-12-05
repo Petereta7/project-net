@@ -23,10 +23,13 @@
 -- place, RoleService's park) restarts them at the placed root and drops the old-spot reports uncounted; leaving
 -- drops the state. Reports are dropped while the game clock is frozen (TouchService records nothing then either).
 -- A player that falls back to the server root (Config.Net.RootReportMaxFails bad reports in a row) is logged once.
+-- R-068 #3: so is a player whose one-way delay estimate (HistoryStamp.noteDelay) is past Net.RootReportMaxAge, whose
+-- reports are all dropped "too_old" (the server reads its own copy of that player), instead of dropping them silently.
 --
 -- Debug bridge (Studio only, R-064 Studio Pass): ServerStorage.NetDebug.RootReportDebug (BindableFunction (op, player?, t?)):
 --   "rootAt", player, t   the stamped root at game time t (CFrame?) — what sampleAt reads for that player
---   "stats", player       { received, accepted, dropped, dropReasons, fails, fallbacks, reports, newest } (received counts
+--   "stats", player       { received, accepted, dropped, dropReasons, fails, fallbacks, reports, newest, delay, maxAge }
+--                         (R-068 #3: delay = the one-way delay estimate, maxAge = HistoryStamp.maxAge; received counts
 --                         every RootReport that reached the server, so reports / s = Δreceived / Δt; R-172 step 2:
 --                         dropReasons = { [reason]: count } incl. "rate" / "malformed")
 
@@ -52,6 +55,7 @@ type DiveOf = (player: Player) -> (number?, Vector3?)
 
 local states: { [Player]: HistoryStamp.State } = {}
 local loggedFallback: { [Player]: boolean } = {}
+local loggedDelay: { [Player]: boolean } = {} -- R-068 #3
 local received: { [Player]: number } = {} -- debug bridge: every report that reached onReport
 local accepted: { [Player]: number } = {}
 local dropReasons: { [Player]: { [string]: number } } = {} -- R-172 step 2: debug bridge, drops by reason
@@ -271,6 +275,18 @@ local function onReport(player: Player, payload: unknown)
 	if reason == nil or TouchMath.leanDropClears(reason) then
 		showLean(player, reason == nil, flags)
 	end
+	local delay = state.delay
+	if delay and delay > l.maxReportAge and not loggedDelay[player] then
+		loggedDelay[player] = true
+		print(
+			string.format(
+				"[NET] RootReport: %s one-way delay ~%.2f s is past RootReportMaxAge %.2f s; its reports are dropped as too old (server root used)",
+				player.Name,
+				delay,
+				l.maxReportAge
+			)
+		)
+	end
 	if fellBack and not loggedFallback[player] then
 		loggedFallback[player] = true
 		print(
@@ -305,6 +321,7 @@ function RootReportService:Start()
 	Players.PlayerRemoving:Connect(function(player: Player)
 		states[player] = nil
 		loggedFallback[player] = nil
+		loggedDelay[player] = nil
 		received[player], accepted[player], dropReasons[player] = nil, nil, nil
 	end)
 	for _, player in Players:GetPlayers() do
@@ -334,6 +351,8 @@ function RootReportService:Start()
 					fallbacks = if state then state.fallbacks else 0,
 					reports = if state then #state.reports else 0,
 					newest = if state and #state.reports > 0 then state.reports[#state.reports].time else nil,
+					delay = if state then state.delay else nil, -- R-068 #3
+					maxAge = if state then HistoryStamp.maxAge(state, limits()) else nil,
 				}
 			end
 			error(`RootReportDebug: unknown op {op}`)

@@ -946,3 +946,24 @@
 - **For the human to tune (T-189 proper, by eye / ear):** eye: `CameraFeel.Shake` caps / Frequency / Decay, every `CameraFeel.Trauma` value, `CameraFeel.Fov` (and its sign: out vs in, A/B); ear: `Feedback.Tiers.Power.Spike` Soft / Heavy / HeavySemitones, `Tiers.Incoming` speeds / −3 st / +3 dB, `Tiers.Grade.Set.perfect`, `SpreadSemitones`.
 - **Owed (lane A, T-189 proper):** wire the triggers (BallTrajectory → actionTrauma / touchSound with power, incoming, grade and a jitter draw), `shaken` in CameraController, `fovPunch` on the camera's FieldOfView, the Settings slider, haptics, captures.
 - **Next (C):** T-177 (after the human's key) → STANDBY.
+
+### R-068 #3 — FIXED: a per-player one-way delay estimate keeps a high-lag player's root reports (Coder C)
+- **Which option:** I added **the per-player delay estimate** rather than a lag-0.3 proof row, for two reasons. First, the code shows play does *not* hold up as it is. At 0.3 s one-way, every RootReport is dropped as `too_old` (uncounted, so there is no fallback line, only silence). `sampleAt` then reads the server's own copy, which there trails the client by ~0.53 s (~13 studs at sprint). Second, the estimate fixes this in one pure module and leaves the flat-MaxRewind behaviour of every player under ~0.2 s bit for bit.
+- **What (`src/shared/HistoryStamp.luau`):**
+  - `noteDelay`: every report that reaches `offer` (before any drop) feeds `state.delay`, an EWMA of its age `now − clientTime` (clamped ≥ 0, seeded by the first report, gain `Net.RootReportDelayGain` 0.1).
+  - `maxAge(state) = clamp(delay + Net.RootReportDelayMargin 0.05, MaxRewind, Net.RootReportMaxAge 0.5)` replaces the flat `MaxRewind` in the `too_old` check. No report yet means MaxRewind.
+  - `reset` keeps the estimate, because it describes the connection, not the character.
+- **Unchanged on purpose:** the rewind itself (`TouchMath.rewindTime`, ServeService / PlayerStateService clamps), `fresh` (MaxRewind) and the stamped-flag tolerance (TouchService `stampedFlag` / `coverageOf`) all stay the flat MaxRewind. A touch at 0.3 s is still judged at `now − 0.25`, and `rootAt` there holds the newest report (~0.05 s old, 1.2 studs at sprint) instead of the 13-stud-stale server copy. Widening the rewind or the flag tolerance per player is R-068 fix 3's anti-exploit half, which stays deferred.
+- **Server (`RootReportService`):** a player whose estimate passes `RootReportMaxAge` is logged once (`[NET] RootReport: <name> one-way delay ~x s is past RootReportMaxAge …`), so its reports are no longer dropped silently. The debug bridge's `stats` gains `delay` and `maxAge` for A's Studio row.
+- **Rows (`tests/HistoryStamp.spec` +6):** a 60 Hz sprint stream, arriving `delay` ± 0.02 s after its clientTime, judged against a server trail delay + 0.23 s behind.
+  - Config sanity: the cap is above MaxRewind and inside half the history; no report → MaxRewind.
+  - **Lag 0.3:** ≥ 114 of 120 accepted (was 0), no fallback, estimate 0.3 ± 0.02. `rootAt(now − MaxRewind)` is ≤ sprint × 0.05 s off the client's true root (the server copy: 12.9 studs).
+  - Lag 0 / 0.05 / 0.1 / 0.15: maxAge is exactly MaxRewind, and a 0.26 s report is still `too_old`. At delay 0 a 0.2 s straggler is accepted (lower clamp).
+  - Lag 0.7 (past the cap): 0 accepted, 0 fails, 0 fallbacks; the estimate is past the cap and maxAge equals the cap.
+  - A lag spike 0.05 → 0.3: ≥ 40 of the next 60 accepted (~16 reports to follow); reset keeps the delay.
+  - Smoothing: one forged 0.45 s report is dropped and moves the estimate one EWMA step. A future report counts as age 0.
+- **Mutation: 8 of 8 killed:** flat MaxRewind; noteDelay removed; no lower clamp; no cap; no smoothing; no age ≥ 0 clamp; reset clears the delay; no margin.
+- **Also:** `tests/BotLimits.spec` PLAYER_KEYS lists the three new `Net.*` numbers (its row requires every Net number to be listed). I ran this spec only; no BotLimits code changed.
+- **Hash:** a9923504 unchanged by reasoning. No sim module requires HistoryStamp (TouchMath / TechniqueMath / Types only mention it in comments), and the new Config keys are read only by HistoryStamp. check_all's default-hash WARN (other lanes' Config / TuneList / Types since a2132c4c) is not from this.
+- **Studio row (owed, lane A batch):** Play Solo at `IncomingReplicationLag 0.3` (restore 0). Sprint and jump for 10 s, then read `RootReportDebug "stats"`: `delay` ≈ 0.3, `maxAge` ≈ 0.35, `dropReasons.too_old` ≤ 10 % of `received`, `fallbacks` 0, and no `fell back` line. Then receive 5 served balls with no reject. At lag 0.6 the one `one-way delay … past RootReportMaxAge` line appears.
+- **Next (C):** T-177 (after the human's key) → STANDBY.
