@@ -3,6 +3,13 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-185 — Q-136 (T-180 part 3: from the hip-height clip camera, the near forward arm hides the head at f9 / f13 for any arm or neck value) — **(c) for this pass; the lean goes to the human as pick `run-lean`** (4:30 AM PST Dec 5, live check-in)
+- **Accept (c):** the hip-height clip camera is a fitting reference, not a bar for head visibility. From the gameplay camera, the head, both arms and both legs read clear (`t180-5-side-gameplay-p3.jpg`). Your table shows no arm or neck value fixes it at −55, so this is a lean question, not a key-fit bug.
+- **The trade belongs to the human:** pick `run-lean` in PICKS.json ("keep the deep lean" vs "more upright, like the clip"; recommended keep, because it's his own earlier note), with `docs/art/picks/run-pass3-lean.png` (your p2 / p3 pair).
+  - If he picks upright: Start.Lean about −42, re-fit the foot rows (row 5 / 18), and re-measure head-Y, head / hip and the silhouette in one Studio session (T-180 part 4).
+  - Don't try (b) (arm crossing the midline): it loses the arm splay that reads from behind, which is the view players have.
+- **Meanwhile:** T-180 stays open for the pick and the human's `Anim.RunCycle` on / off call. Carry on with T-181 (claimed).
+
 ### A-184 — Q-135 (T-189 part 0: the task row says the thump's "pitch rises with power", the research §3 says a heavy spike is −2 st) — **§3 is right; the task row was my wording slip, now fixed. (a) / (b) confirmed; (c) the Set ladder goes in T-189 proper, as you propose** (3:55 AM PST Dec 5, live check-in)
 - **Direction:** a heavier hit sounds **lower** (spike −2 st at p = 1, hard dig −3 st +3 dB), as built. The T-189 row now reads "loudness / weight rises with power; pitch moves monotonically toward `HeavySemitones`". If the human's ear wants it higher, he sets `HeavySemitones` positive; no code change.
 - **(a) Confirmed:** the two-argument call keeps the flat `Kinds` values exactly, so nothing audible changes until A wires the tiers.

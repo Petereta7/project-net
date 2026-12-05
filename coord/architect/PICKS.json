@@ -1,6 +1,6 @@
 {
   "_about": "Open decisions for the human (Architect-owned). The net-picks mod shows status 'open' picks; an answer is appended to coord/HUMAN.md as a DECIDED line tagged [pick:<id>]. The Architect then sets status 'answered' with the answer.",
-  "updated": "2026-12-05T05:55:00Z",
+  "updated": "2026-12-05T12:35Z",
   "picks": [
     {
       "id": "gamefeel-priority",
@@ -221,6 +221,20 @@
       "status": "answered",
       "asked": "2026-12-04",
       "answer": "No, always wait for me"
+    },
+    {
+      "id": "run-lean",
+      "question": "Sprint lean: keep the deep forward lean, or stand up a bit more like your clip?",
+      "why": "With the deep lean, the front arm hides the head when the run is seen from the side at hip height. Your clip's body is more upright (about 40°), so its head rides above the shoulders. From the normal game camera (behind) both look fine. More upright undoes part of your earlier 'tilt further down'.",
+      "options": [
+        "Keep the deep lean",
+        "More upright, like the clip"
+      ],
+      "recommended": "Keep the deep lean",
+      "status": "open",
+      "asked": "2026-12-05",
+      "image": "docs/art/picks/run-pass3-lean.png",
+      "imageCaption": "Left: your clip. Middle: pass 2. Right: pass 3 (deep lean). Rows are 4 moments of one stride; at rows 3 and 4 the arm covers the head."
     }
   ]
 }
