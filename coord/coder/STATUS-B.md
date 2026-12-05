@@ -1667,3 +1667,29 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   **After the rebase** (A 6a0156a T-192 Config / ArmReach flip, C a287fac R-193 part 2): `default_hash --record` again → **a9923504**
   (inputs 3d46468f2270, same hash); `check_all --full` → **PASS: all 6 checks** (2836 passed = the plain count; fingerprint b7da6bdc0326).
 - **Next (B):** STANDBY (lane B empty); the AimTurn 0-branch delete if the Architect queues it.
+
+### R-194 part 1 — FIXED: SetterCall's set-touch row reads the side only on scenes clear of the net; the Windows scene was a net ball (Coder B)
+- **Pick:** CURRENT ORDER (12:15 AM Dec 5) B line: T-173 flip (done 90ef1a9) → **R-194 part 1** → STANDBY. No pending X-###.
+- **a. The failing scene on Windows** (`lune run tests/run SetterCall`, still red after the flip): `plan.landPos.X` **0.0315**, net X 0,
+  `sideSign` −1, `plan.netTime` **13.454** (the set meets the net), `traj.p0.X` −6.52. The spec read `0.0315 × −1 > 0` → "not ours",
+  expected 0 attacks; BotBrain gave 1.
+- **b. BotBrain's gate:** `assignTasks` (`src/shared/BotBrain.luau:4963`): `landSide = sign(plan.landPos.X)`, **but if `plan.netTime`**
+  it is `sign(traj.p0.X)` (the ball bounces back off the net), and `landSide ~= side` returns before any attack. So BotBrain has **one**
+  side read (grep: the only `landPos.X` side compare in `src`); the second read was the spec's, which ignored the net-ball case. No
+  double source in src, so no Q and no src change. Why it is platform-dependent: this set's landing is 0.03 stud from the net plane, so
+  whether it clips the net and where it lands move by an ulp of the drag path between Windows and Linux.
+- **c. Row fix (`tests/SetterCall.spec.luau`):** new `NET_X` 0 / `NET_CLEAR` 0.25. The attack-count check runs only when the scene is
+  clear: no `netTime` and `|landPos.X − NET_X| ≥ 0.25`, with that assert inside the branch; a scene on the line is counted
+  (`on the net line`), not read. The "set crossing the net untouched" sub-scene (landPos moved to ≥ 1 stud over) now also clears
+  `netTime` so BotBrain reads it as a clean crossing, and asserts its clearance. Every other expectation in the row is unchanged.
+- **d.** Windows, run alone: **PASS** (`kept 5 (crossing 5), replanned 2, their side 1, on the net line 2, other team 5`). In the
+  check_all slow shard the capture differs (`kept 4, replanned 4, their side 0, on the net line 0`), because the captured scenes depend
+  on what ran earlier in that process. That is also why my T-173 flip `--full` run saw it pass: the shard never captured the net scene.
+  So the earlier failure was not only the cache (part 2, C) but also the scene set depending on the process. A `their side ≥ 1` floor
+  I tried failed in the shard for that reason, so it is not in the row. CI runs on push.
+- **Hash:** a9923504 unchanged (tests only, no src change).
+- **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (202 s; affected 21 of 273 specs; 212 passed + 2586 cached + 38
+  unaffected = 2836); fingerprint e4b9084aa6f9. First run failed on the `their side` floor (above, removed). No Studio.
+  **After the rebase** (C's R-194 part 2 TestCache platform key, A's T-187 part 3): `check_all` → **PASS: all 6 checks** (155 s; affected
+  22 of 274); fingerprint f975d28d215c. Its default-hash WARN is for A's Config / TuneList edits in the rebase (unmeasured tree), not this change.
+- **Next (B):** STANDBY (lane B empty); the AimTurn 0-branch delete if the Architect queues it.

@@ -31,6 +31,10 @@ local expect = require("./expect")
 local T0 = 1000
 local POS_EPS = 0.05
 local SIDE = BotBrain.sideSign("A")
+-- R-194: the net plane, and how far a set's landing must be from it for a row to read its side. Nearer than this (or a set
+-- that meets the net) is a float boundary: the landing X and the net clip move by an ulp of libm `exp` between platforms.
+local NET_X = 0
+local NET_CLEAR = 0.25
 
 local function view(id: number, role: string, pos: Vector3): BotBrain.BotView
 	return {
@@ -422,7 +426,7 @@ return function(test)
 	test(
 		"assign (flag 1): at the set touch a call that holds is kept (no new task), a missed one is replanned; the other team's plan ignores the call",
 		flagOn(function()
-			local kept, replanned, readers, crossing = 0, 0, 0, 0
+			local kept, replanned, theirs, nearNet, readers, crossing = 0, 0, 0, 0, 0, 0
 			for _, c in capture() do
 				local prev = c.w.prev
 				if c.w.kind == "Set" and prev then
@@ -449,6 +453,11 @@ return function(test)
 									local s = BotBrain.sideSign(c.team)
 									w.plan.landPos =
 										Vector3.new(-s * math.max(math.abs(land.X), 1), land.Y, land.Z)
+									w.plan.netTime = nil -- a clean crossing: BotBrain reads the side from landPos alone
+									expect.truthy(
+										math.abs(w.plan.landPos.X - NET_X) >= NET_CLEAR,
+										"the crossing scene is clear of the net"
+									)
 									expect.equal(
 										BotBrain.assign(w, c.team, never)[id],
 										nil,
@@ -479,9 +488,18 @@ return function(test)
 								expect.equal(stale, nil, "a missed call is not kept")
 								-- a set that lands on our side is attacked from the real path; one that would cross the
 								-- net untouched is the other side's ball to the plan, with or without a call (flag 0 too)
-								local ours = c.w.plan.landPos.X * BotBrain.sideSign(c.team) > 0
-								if ours then
+								-- R-194: BotBrain's side read (assignTasks' landSide) is landPos.X, or the hit side (traj.p0)
+								-- for a set that meets the net. The count is checked only on scenes clear of the net, where
+								-- every platform agrees; a scene on the line is counted, not read.
+								local landX = c.w.plan.landPos.X
+								local clear = c.w.plan.netTime == nil and math.abs(landX - NET_X) >= NET_CLEAR
+								local ours = landX * BotBrain.sideSign(c.team) > 0
+								if not clear then
+									nearNet += 1
+								elseif ours then
 									replanned += 1
+								else
+									theirs += 1
 								end
 								local attackers = 0
 								for _, task in re do
@@ -494,7 +512,17 @@ return function(test)
 										)
 									end
 								end
-								expect.equal(attackers, if ours then 1 else 0, "one attack from the real set")
+								if clear then
+									expect.truthy(
+										math.abs(landX - NET_X) >= NET_CLEAR,
+										"a read scene is clear of the net"
+									)
+									expect.equal(
+										attackers,
+										if ours then 1 else 0,
+										"one attack from the real set"
+									)
+								end
 							elseif not mine then
 								-- the other team: the same plan without our calls in prev
 								readers += 1
@@ -512,7 +540,7 @@ return function(test)
 				end
 			end
 			print(
-				`    kept {kept} (set crossing the net untouched {crossing}), replanned {replanned}, other team {readers}`
+				`    kept {kept} (set crossing the net untouched {crossing}), replanned {replanned}, their side {theirs}, on the net line {nearNet}, other team {readers}`
 			)
 			expect.truthy(kept >= 3, `kept calls ({kept})`)
 			expect.truthy(crossing >= 1, `a kept call on a set that would cross the net ({crossing})`)
