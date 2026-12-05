@@ -17,8 +17,20 @@
 --     pin; the pin caps the rise by dropping the Root to the legs' reach, which would swallow a dip added before it, so
 --     the dip goes in after it and the pin re-solves the legs to the same ankles: the knees bend by the dip. Weight 0
 --     returns exactly pin(pose) (or `pose`): today's pose.
+--   * incomingSpeed(traj, t, fallback?) (R-201): the incoming speed is the server's own number, |velocityAt(old path,
+--     contact)| on the path the client draws, not a frame difference of the drawn ball (half a frame stale, inflated by any
+--     reconcile snap, nil across a freeze). One source for the pose and the touch sound (T-198 part 2 / T-189 part C).
+--   * slide(p, w, t, contactT, hold) / slidFeet(feet, s) (T-198 part 2, the human's "build both and show me"): SlideBack
+--     > 0 slides the whole body (the Root and the pinned feet together) back by up to SlideBack studs on a full spike
+--     (weight 1) only, easing back over the recoil (contact .. contact + Recover) and handed back with the foot pin over "@hold" (`hold` = the
+--     pin weight), so the shot still ends on the hold's own feet. SlideBack 0 (the default until he picks) = planted.
+
+local Trajectory = require("./Trajectory")
 
 local ReceiveRecoil = {}
+
+-- R-201: a contact time more than this past the incoming path's t0 is clamped (a stale path never extrapolates far).
+ReceiveRecoil.MAX_PATH_AGE = 10
 
 -- Config.Anim.ReceiveRecoil (live through Tune) plus the Incoming tier speeds. Angles in degrees, offsets in studs, times
 -- in seconds on the shot clock (relative to the contact key).
@@ -33,6 +45,7 @@ export type Params = {
 	RootBack: number, -- studs: the Root pushed back (+Z: the rig faces -Z)
 	RootDown: number, -- studs: the Root dips
 	Knees: number, -- deg: extra knee bend (Knees pitch -); under the foot pin the legs re-solve to the moved Root instead
+	SlideBack: number, -- studs: the cosmetic slide back on a full spike (0 = planted)
 }
 
 local function finite(x: number?): boolean
@@ -132,6 +145,51 @@ function ReceiveRecoil.apply<P>(
 		out = pin(add(out, { Root = { offset = Vector3.new(0, -dip, 0) } }))
 	end
 	return out
+end
+
+-- R-201: the speed (studs/s) of the ball arriving on `traj` (the incoming path) at contact time `t` (game time), with
+-- `t` clamped into [traj.t0, traj.t0 + MAX_PATH_AGE]; `fallback` (finite) when there is no path or no time; else nil.
+function ReceiveRecoil.incomingSpeed(traj: Trajectory.Trajectory?, t: number?, fallback: number?): number?
+	if traj and finite(t) and finite(traj.t0) then
+		local at = math.clamp(t :: number, traj.t0, traj.t0 + ReceiveRecoil.MAX_PATH_AGE)
+		local v = Trajectory.velocityAt(traj, at).Magnitude
+		if finite(v) then
+			return v
+		end
+	end
+	return if finite(fallback) then fallback else nil
+end
+
+-- T-198 part 2: the slide back (studs, >= 0) at shot time `t`: SlideBack on a full spike (w >= 1) only, smoothstep up
+-- from the contact key to contact + Recover (a slide decelerates over the whole recoil; over Peak it was a 0.2-stud
+-- shove a frame at 30 fps), times `hold` (the shot's foot-pin weight, so it hands back with the pin over "@hold").
+function ReceiveRecoil.slide(p: Params, w: number, t: number, contactT: number, hold: number): number
+	if not (p.SlideBack > 0) or not (w >= 1) or not (hold > 0) then
+		return 0
+	end
+	local s = t - contactT
+	if s <= 0 then
+		return 0
+	end
+	return p.SlideBack * smooth(s / math.max(p.Recover, 1e-6)) * math.min(hold, 1)
+end
+
+-- T-198 part 2: a foot pin (PoseMath.FeetReach) with both pinned ankles moved back (+Z) by `s`: the Root moves by the
+-- same (slideRoot), so the legs keep their shape and the whole body slides. s <= 0 returns `feet` itself.
+function ReceiveRecoil.slidFeet<F>(feet: F, s: number): F
+	if not (s > 0) then
+		return feet
+	end
+	local f: any = table.clone(feet :: any)
+	local d = Vector3.new(0, 0, s)
+	local left: Vector3, right: Vector3 = f.pin.Left, f.pin.Right
+	f.pin = { Left = left + d, Right = right + d }
+	return f :: F
+end
+
+-- T-198 part 2: the Root's share of a slide `s` (add it to the pose before the recoil and the pin).
+function ReceiveRecoil.slideRoot(s: number): { [string]: any }
+	return { Root = { offset = Vector3.new(0, 0, s) } }
 end
 
 return ReceiveRecoil

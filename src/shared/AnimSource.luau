@@ -16,7 +16,10 @@
 -- every rig, the viewer's own included, is animated as a remote character.
 
 local JumpMath = require("./JumpMath")
+local ReceiveRecoil = require("./ReceiveRecoil")
 local ReplayTrack = require("./ReplayTrack")
+local ReplayView = require("./ReplayView")
+local Trajectory = require("./Trajectory")
 
 local AnimSource = {}
 
@@ -69,6 +72,8 @@ export type TouchPayload = {
 	serverResolved: boolean?,
 	v0: Vector3,
 	spike: any, -- untrusted: BlockReveal.spikeFromPayload checks it
+	t0: number?, -- R-201: the new path's start = the server's contact time (game time)
+	incoming: number?, -- R-201 (replay index only): |velocityAt| of the previous recorded path at t0, studs/s
 }
 
 type AttrChange = { k: number, value: any }
@@ -147,6 +152,7 @@ function AnimSource.touchPayload(data: string?): TouchPayload?
 			serverResolved = if t.serverResolved == true then true else nil,
 			v0 = v0,
 			spike = spikeOf(t.spike),
+			t0 = num(t.t0),
 		}
 	end)
 	return if ok then result else nil
@@ -155,6 +161,7 @@ end
 function AnimSource.index(track: ReplayTrack.Track): Index
 	local attrs: { [number]: { [string]: { AttrChange } } } = {}
 	local touchesAt: { [number]: { TouchPayload } } = {}
+	local prevPath: Trajectory.Trajectory? = nil -- R-201: the path in effect before the event being read
 	for _, e in track.events do
 		local k = e.k or 1
 		if e.kind == "attr" and e.actor and e.name and WATCHED[e.name] then
@@ -166,10 +173,13 @@ function AnimSource.index(track: ReplayTrack.Track): Index
 		elseif e.kind == "trajectory" then
 			local p = AnimSource.touchPayload(e.data)
 			if p then
+				-- R-201: the incoming speed is the previous recorded path's at this touch's contact (the server's number)
+				p.incoming = ReceiveRecoil.incomingSpeed(prevPath, p.t0)
 				local list = touchesAt[k] or {}
 				touchesAt[k] = list
 				table.insert(list, p)
 			end
+			prevPath = ReplayView.trajFromData(e.data) -- nil for a cleared ball: the next touch has no incoming path
 		end
 	end
 	local actorOf: { [number]: number } = {}

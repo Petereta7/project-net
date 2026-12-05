@@ -308,6 +308,7 @@ add("Animation", "Anim.ReceiveRecoil.Trunk", 1, 0, 30, "Receive recoil: trunk ba
 add("Animation", "Anim.ReceiveRecoil.RootBack", 0.01, 0, 0.5, "Receive recoil: root back (studs)") -- T-198
 add("Animation", "Anim.ReceiveRecoil.RootDown", 0.01, 0, 0.3, "Receive recoil: root dip (studs)") -- T-198
 add("Animation", "Anim.ReceiveRecoil.Knees", 1, 0, 30, "Receive recoil: knee bend (deg)") -- T-198
+add("Animation", "Anim.ReceiveRecoil.SlideBack", 0.05, 0, 0.5, "Receive recoil: slide (studs)") -- T-198 pt 2
 add("Animation", "Anim.HeelPlantTime", 0.01)
 add("Animation", "Anim.ServeTossRefuseGrace", 0.05, 0.1, 1, "Refused toss: grace (s)") -- R-139
 add("Animation", "Anim.LookRate", 0.5)

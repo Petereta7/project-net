@@ -6790,3 +6790,43 @@ are uploaded (`StillpointFx:Active()` = `FxMath.texturesReady("Stillpoint")`, fa
 - **Scope / hash:** client cosmetic only (BotInterp, PoseMath and AnimSource additions are client-read; the sim never calls them). Default hash 1b08f2db is unchanged by reasoning; check_all's unmeasured-hash WARN names Config / TuneList from earlier commits, and this commit touches neither.
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (197 s, re-run after the last spec edit; affected 79 of 289 specs).
 - **Next (A):** T-198 rest (part 2) + the T-201 receive-ring Studio strip.
+
+### T-198 part 2a + R-201 FIXED (Coder A)
+- **Scope this commit:** the pieces of T-198 part 2 that live in lane A's own files. Under the 10:00 AM file rule, the receive **hit-stop** (C's claimed T-188 part C: "HitStop wiring every kind digger-only"), the **camera kick** and the **`touchSound` / grade-layer wiring** (both C's T-189 part C) stay with C. A doesn't edit FeedbackMath / HitStop / the camera controller / ContactFeedback while C's claim is open. The **horizontal micro-shake** rides on C's hold, so it waits for that commit. **For C:** the incoming speed for the Receive `touchSound` is `ReceiveRecoil.incomingSpeed(traj, contactT)`, the same number the pose uses (R-201's "one source"). Own receive: ActionController computes it in `fireReceive` (`incoming`); remote / bot: `incomingSpeed(<last frame's drawn path>, payload.t0)`.
+- **R-201 (one analytic incoming speed):**
+  - Pure `ReceiveRecoil.incomingSpeed(traj?, t?, fallback?)` = `|Trajectory.velocityAt(traj, clamp(t, t0, t0 + 10))|`. It returns the finite fallback when there is no path or time, else nil.
+  - BodyAnimator keeps `lastTraj = BallRenderer:GetTrajectory()`, read at the top of `step` before the freeze hold returns, so the first receive after a Stillpoint still has its path (class K: it never depends on the order of the OnClientEvent handlers). `lastBallSpeed` is gone.
+  - **Remote / bot receive (`onTrajectory`):** `incomingSpeed(lastTraj, payload.t0)`, the server's contact time.
+  - **Own receive:** `fireReceive` computes `incomingSpeed(old, at)` before `predictTouch` swaps the drawn path, using the prediction's own contact `at`. It sends the value as `PoseEvent:Fire("Receive", incoming)`; `PoseEvent` is now `Signal<string, number?>`. If it is missing, BodyAnimator falls back to `incomingSpeed(lastTraj, GameClock.now())`.
+  - **Replay:** `AnimSource.index` sets each touch payload's `incoming` from the previous recorded path at the touch's `t0` (new `t0` / `incoming` fields; a cleared ball resets the path). `replayFrame` passes `p.incoming or <the old k−2 → k−1 difference>`.
+- **T-198 part 2 SlideBack knob (the "build both" pair):** new `Anim.ReceiveRecoil.SlideBack` = **0** (default, planted), TuneList 0..0.5.
+  - It only applies at weight 1 (a full spike, incoming ≥ 90).
+  - `ReceiveRecoil.slide` moves the Root and the pinned ankles back together (`slidFeet` / `slideRoot`), so the legs keep their shape. The slide is a smoothstep from the contact key to contact + **Recover** (0.23 s), times the pin weight, so it hands back over "@hold" and the shot ends on the hold's own feet.
+  - I first eased it over Peak (0.07 s). That was a 0.2-stud jump in one frame at 30 fps (a shove, not a slide). Over Recover the worst step is ≤ 0.12.
+  - **Tuning note for the human's eye:** at 0.3 the feet go back 0.3 by 0.28 s, then come forward again over the hold segment (0.28 → 0.5). The real root never moved, so the cosmetic slide has to return. If that return reads as a shuffle, the alternative is a shorter SlideBack (0.15).
+- **Rows** (`tests/ReceiveRecoil.spec`, 8 → 13; `tests/AnimSource.spec` touches row):
+  - **9:** a falling ball (~70 studs/s) gives the same weight at 30 / 60 / 144 fps, equal to the server's `velocityAt` number. The old frame difference spread by more than 0.01 across those rates.
+  - **10:** a 1-stud snap on the frame before a 40-stud/s receive gives weight 0. The frame difference gave weight > 0 for the same case.
+  - **11:** the first receive after a 40-frame freeze gives weight 1 for a spike. Also the clamps (before t0, far past), and nil / NaN / inf → fallback / nil.
+  - **12:** SlideBack defaults to 0 and gives exactly today's pose. Weight 0.99 never slides. No slide at the contact key, with a NaN weight, or with pin weight 0.
+  - **13:** at SlideBack 0.3 and 30 / 60 / 144 fps, the Root's Z moves by exactly the slide. The pinned ankles sit ≤ 0.03 from the slid point. Soles are no lower than today's −0.03. The slide's step is ≤ 0.12 a frame, it peaks at 0.3 (≥ 98.5 % on frames), and the shot ends identical to the unslid pose.
+  - **8:** the source row is updated: no `lastBallSpeed`, `lastTraj` is read before the freeze return, and ActionController reads the speed before `predictTouch` and fires the event after.
+  - AnimSource: the block's incoming = `|velocityAt(set path, 10.6)|`; the first path and a receive after a cleared ball have none.
+- **Mutants: 7 of 7 killed:**
+  - m8 `onTrajectory` back to a frame-difference speed (row 8);
+  - m9 no clamp (row 11);
+  - m10 `slidFeet` not moving the feet (row 13);
+  - m11 the slide gate at `w > 0` (row 12);
+  - m12 no pin-weight factor (row 13: a 0.3 pop at the shot end);
+  - m13 AnimSource keeping the path across a cleared ball (AnimSource row);
+  - m14 `lastTraj` read after the freeze return (row 8).
+- **Studio: owed (next A session, with the T-201 receive-ring strip):**
+  - the SlideBack 0 | 0.3 side-by-side pair for the human (same strip both ways);
+  - the T-198 strips at ~40 / ~70 / a full spike, checking `NetAnimRecoilIn` against the ball's real speed;
+  - an R-201 look that a remote / bot receive's `NetAnimRecoilIn` matches the server's incoming speed.
+  - Not run this iteration (code-only unit).
+- **Scope / hash:** client presentation only. The sim never reads AnimSource / ReceiveRecoil / `Anim.ReceiveRecoil` (MatchSim only mentions ActionController in a comment). Default hash **1b08f2db unchanged by reasoning**. check_all's unmeasured-hash WARN names Config / TuneList (one new `Anim.*` key here).
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (579 s, full: Config changed, 289 of 289 specs; 2972 passed + 153 cached + 2 pending = 3127).
+- **Next (A):** a Studio session: SlideBack pair + T-198 receive strips + the T-201 ring strip (start with `sync_stamp --deep`) → T-181 part 4 + A-189 hold refit.
+- **Rebase onto C's T-188 part C (3c48e8a):** C's own-receive hold in `PoseEvent` read `lastBallSpeed`. It now reads the same R-201 number as the recoil (`ownIncoming` = ActionController's `incoming`, else `incomingSpeed(lastTraj, now)`), so the hold and the pose take one input. The remote hold already takes `playTouch`'s `incoming`, now analytic. Row 8 pins `ownIncoming` in both places. check_all was re-run after the rebase (below).
+- **Checks after the rebase:** `lune run tools/check_all` **PASS: all 7 checks** (544 s, full 289 of 289 specs; 2981 passed + 153 cached + 2 pending = 3136).

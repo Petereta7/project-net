@@ -20,6 +20,7 @@ local fs = require("@lune/fs")
 local Config = require("../src/shared/Config") :: any
 local PoseMath = require("../src/shared/PoseMath")
 local ReceiveRecoil = require("../src/shared/ReceiveRecoil")
+local Trajectory = require("../src/shared/Trajectory")
 local RigBalance = require("./RigBalance")
 local RigFK = require("./RigFK")
 local expect = require("./expect")
@@ -304,7 +305,7 @@ return function(test)
 			expect.truthy(
 				string.find(
 					flat,
-					"ReceiveRecoil.apply(pose,recoilParams(),recoilW,t,ReceiveRecoil.contactT(keys),PoseMath.addRaw,pin)",
+					"ReceiveRecoil.apply(pose,rp,recoilW,t,ReceiveRecoil.contactT(keys),PoseMath.addRaw,pin)",
 					1,
 					true
 				) ~= nil,
@@ -312,15 +313,241 @@ return function(test)
 			)
 			find("	elseif pin then\n		pose = pin(pose)\n	end")
 			find("		startOneShot(st, kind, nil, nil, frames)\n		setRecoil(st, incoming)")
-			find("setRecoil(st, lastBallSpeed) -- T-198: our predicted receive")
-			find("character and getState(character), lastBallSpeed)")
-			find("playTouch(p, replayState, nil, nil, incoming)")
+			-- R-201: one analytic incoming speed: remote / bot at the server's contact on the last frame's path, own from
+			-- ActionController (the prediction's contact), replay from the index; no frame-difference speed is left
+			find("local incoming = ReceiveRecoil.incomingSpeed(lastTraj, payload.t0)")
+			find("character and getState(character), incoming)")
+			find('local ownIncoming = if name == "Receive"')
+			find('if press.kind == "Receive" then ownIncoming or 0 else press.speed')
+			find("setRecoil(st, ownIncoming)")
+			find("ActionController.PoseEvent:Connect(function(name: string, incoming: number?)")
+			find("playTouch(p, replayState, nil, nil, p.incoming or incoming)")
+			expect.truthy(
+				string.find(src, "lastBallSpeed", 1, true) == nil,
+				"no frame-difference incoming speed"
+			)
+			-- lastTraj is read every frame before the freeze hold returns (the first receive after a freeze has a path)
+			expect.truthy(
+				find("lastTraj = BallRenderer:GetTrajectory()")
+					< find("local dt = PoseMath.animTick(GameClock.isFrozen(), now, lastAnimNow, frameDt)"),
+				"lastTraj before the freeze return"
+			)
+			local action = fs.readFile("src/client/Controllers/ActionController.luau")
+			local inc = string.find(action, "local incoming = ReceiveRecoil.incomingSpeed(old, at)", 1, true)
+			local pred =
+				string.find(action, "predictTouch(predicted, payload.clientTime, payload.kind, at)", 1, true)
+			local fire = string.find(action, 'ActionController.PoseEvent:Fire("Receive", incoming)', 1, true)
+			expect.truthy(
+				inc and pred and fire and inc < pred and pred < fire,
+				"own: read before the drawn path swaps"
+			)
+			-- T-198 part 2: the slide goes in with the pin, before the recoil
+			find("pinned = ReceiveRecoil.slidFeet(pinned, slide)")
+			find("pose = PoseMath.addRaw(pose, ReceiveRecoil.slideRoot(slide))")
 			local list = fs.readFile("src/shared/TuneList.luau")
 			for key in RR do
 				find(`Tune.get("Anim.ReceiveRecoil.{key}")`)
 				expect.truthy(
 					string.find(list, `"Anim.ReceiveRecoil.{key}"`, 1, true) ~= nil,
 					`TuneList has Anim.ReceiveRecoil.{key}`
+				)
+			end
+		end
+	)
+	-- R-201 rows: a ball falling at `vy0` with horizontal speed `vx` from t0 = 100 (game time).
+	local G = Config.Ball.Gravity
+	local function path(vx: number, vy0: number): Trajectory.Trajectory
+		return Trajectory.new(Vector3.new(0, 20, 0), Vector3.new(vx, vy0, 0), 100, nil, G, 0)
+	end
+	local function weightOf(v: number?): number
+		return ReceiveRecoil.weight(v, INC.SoftSpeed, INC.HardSpeed)
+	end
+	-- the old frame-difference speed: the drawn ball over the two frames before the contact frame (+ a snap on the last)
+	local function frameDiff(
+		traj: Trajectory.Trajectory,
+		contact: number,
+		fps: number,
+		snap: Vector3?
+	): number
+		local dt = 1 / fps
+		local a = Trajectory.positionAt(traj, contact - 2 * dt)
+		local b = Trajectory.positionAt(traj, contact - dt) + (snap or Vector3.zero)
+		return (b - a).Magnitude / dt
+	end
+
+	test(
+		"row 9 (R-201): a falling ball gives the same weight at 30 / 60 / 144 fps (the path's own speed)",
+		function()
+			local traj = path(50, -25) -- ~70 studs/s at contact: mid-band, where a stale speed moves the weight most
+			local contact = 100.3
+			local exact = Trajectory.velocityAt(traj, contact).Magnitude
+			expect.truthy(exact > 60 and exact < 80, `mid-band speed {exact}`)
+			local ws, old = {}, {}
+			for i, fps in { 30, 60, 144 } do
+				-- whatever frame the broadcast lands on, the drawn path is the same, so is its speed at the contact
+				ws[i] = weightOf(ReceiveRecoil.incomingSpeed(traj, contact))
+				old[i] = weightOf(frameDiff(traj, contact, fps))
+			end
+			expect.truthy(
+				math.abs(ws[1] - ws[3]) <= 0.01 and math.abs(ws[2] - ws[3]) <= 0.01,
+				"same weight at every rate"
+			)
+			expect.near(ws[1], weightOf(exact), 1e-12, "the server's number")
+			-- (the frame difference this replaces spread by more than the bar across rates)
+			expect.truthy(math.abs(old[1] - old[3]) > 0.01, `frame-difference spread {old[1]} vs {old[3]}`)
+		end
+	)
+
+	test(
+		"row 10 (R-201): a 1-stud drawn-ball snap on the frame before a 40-stud/s receive gives weight 0",
+		function()
+			local traj = path(40, 0)
+			local contact = 100.01
+			expect.equal(
+				weightOf(ReceiveRecoil.incomingSpeed(traj, contact)),
+				0,
+				"the path's speed: a soft ball"
+			)
+			-- the reconcile snap the frame difference saw as speed (> 0: the bug the row pins)
+			local snapped = frameDiff(traj, contact, 60, Vector3.new(1, 0, 0))
+			expect.truthy(weightOf(snapped) > 0, `frame difference with the snap: {snapped} studs/s`)
+		end
+	)
+
+	test(
+		"row 11 (R-201): the first receive after a freeze recoils; t clamped into the path; junk -> fallback / nil",
+		function()
+			local spike = path(100, -30)
+			-- a Stillpoint freeze: no animated frame (dt 0) for a while, the path stays drawn; lastTraj is read every frame, so
+			-- the receive on the first frame after it still has the path (the frame difference had nil: no recoil)
+			local frozenFrames = 40
+			local lastTraj: Trajectory.Trajectory? = nil
+			for _ = 1, frozenFrames do
+				lastTraj = spike -- step's read, before the freeze hold returns
+			end
+			local w = weightOf(ReceiveRecoil.incomingSpeed(lastTraj, 100.05))
+			expect.truthy(w > 0, `spike after a freeze: weight {w}`)
+			expect.equal(w, 1, "a spike is full")
+			-- clamps: before t0 -> t0's speed; far past -> t0 + MAX_PATH_AGE
+			expect.near(
+				ReceiveRecoil.incomingSpeed(spike, 90) :: number,
+				spike.v0.Magnitude,
+				1e-9,
+				"before t0"
+			)
+			local far = Trajectory.velocityAt(spike, 100 + ReceiveRecoil.MAX_PATH_AGE).Magnitude
+			expect.near(ReceiveRecoil.incomingSpeed(spike, 1e6) :: number, far, 1e-9, "far past t0")
+			-- no path / no time: the fallback when finite, else nil
+			expect.equal(ReceiveRecoil.incomingSpeed(nil, 100.05), nil)
+			expect.equal(ReceiveRecoil.incomingSpeed(nil, 100.05, 70), 70)
+			expect.equal(ReceiveRecoil.incomingSpeed(spike, nil, 70), 70)
+			expect.equal(ReceiveRecoil.incomingSpeed(spike, 0 / 0, 70), 70)
+			expect.equal(ReceiveRecoil.incomingSpeed(spike, 0 / 0, 0 / 0), nil)
+			expect.equal(ReceiveRecoil.incomingSpeed(nil, 1, math.huge), nil)
+		end
+	)
+
+	-- T-198 part 2: the SlideBack pair ("build both and show me")
+	local function slideParams(back: number): ReceiveRecoil.Params
+		local q = RigBalance.recoilParams()
+		q.SlideBack = back
+		return q
+	end
+	local function atSlide(t: number, w: number, back: number): PoseMath.Pose
+		return RigBalance.shotPose("Receive", FROM, HOLD, t, w, slideParams(back))
+	end
+	local function same(a: PoseMath.Pose, b: PoseMath.Pose): boolean
+		for j, jp in a do
+			local q = b[j]
+			if
+				not q
+				or q.pitch ~= jp.pitch
+				or q.roll ~= jp.roll
+				or q.yaw ~= jp.yaw
+				or q.offset ~= jp.offset
+			then
+				return false
+			end
+		end
+		return true
+	end
+
+	test(
+		"row 12 (T-198 part 2): SlideBack 0 is the default and exactly today's pose; under a full spike no slide",
+		function()
+			expect.equal(RR.SlideBack, 0, "planted until the human picks")
+			for f = 0, math.floor(DUR * 60) do
+				local t = f / 60
+				expect.truthy(same(atSlide(t, 1, 0), at(t, 1)), `SlideBack 0 at {t}`)
+				-- 0.99: not a full spike
+				expect.truthy(same(atSlide(t, 0.99, 0.3), at(t, 0.99)), `weight 0.99 at {t}`)
+			end
+			expect.equal(
+				ReceiveRecoil.slide(slideParams(0.3), 1, CONTACT, CONTACT, 1),
+				0,
+				"nothing at the contact key"
+			)
+			expect.equal(
+				ReceiveRecoil.slide(slideParams(0.3), 1, CONTACT + 1, CONTACT, 0),
+				0,
+				"handed back with the pin"
+			)
+			expect.equal(
+				ReceiveRecoil.slide(slideParams(0.3), 0 / 0, CONTACT + 1, CONTACT, 1),
+				0,
+				"NaN weight"
+			)
+			local feet = { pin = { Left = Vector3.one, Right = Vector3.zero }, Left = 1 }
+			expect.equal(ReceiveRecoil.slidFeet(feet, 0), feet, "no slide: the same pin")
+		end
+	)
+
+	test(
+		"row 13 (T-198 part 2): SlideBack 0.3 on a full spike: Root and feet slide back together, then hand back",
+		function()
+			local from = ankles(FROM)
+			expect.near(
+				ReceiveRecoil.slide(slideParams(0.3), 1, CONTACT + RR.Recover, CONTACT, 1),
+				0.3,
+				1e-9,
+				"full"
+			)
+			for _, fps in { 30, 60, 144 } do
+				local best, prevZ = 0, nil :: number?
+				for f = 0, math.floor(DUR * fps) do
+					local t = f / fps
+					local pw = PoseMath.pinWeight(SHOT.Keys, t, SHOT.Easing)
+					local s = ReceiveRecoil.slide(slideParams(0.3), 1, t, CONTACT, pw)
+					best = math.max(best, s)
+					local slid, planted = atSlide(t, 1, 0.3), at(t, 1)
+					-- the whole body moves: the Root's Z by the slide, the pinned ankles by the same
+					local dz = rootOffset(slid).Z - rootOffset(planted).Z
+					expect.near(dz, s, 1e-6, `{fps} fps t {t}: Root slide`)
+					if pw >= 1 then
+						local a = ankles(slid)
+						local d = math.max(
+							(a.Left - (from.Left + Vector3.new(0, 0, s))).Magnitude,
+							(a.Right - (from.Right + Vector3.new(0, 0, s))).Magnitude
+						)
+						expect.truthy(d <= 0.03, `{fps} fps t {t}: feet re-pinned {d} off the slid point`)
+					end
+					local sole = RigBalance.soleY(RigFK.fk(slid) :: any)
+					local today = RigBalance.soleY(RigFK.fk(planted) :: any)
+					expect.truthy(sole - today >= -0.03, `{fps} fps t {t}: sole {sole - today}`)
+					-- the slide's own motion is smooth: <= 0.12 studs a frame at 30 fps and up
+					if prevZ then
+						expect.truthy(
+							math.abs(dz - prevZ) <= 0.12,
+							`{fps} fps t {t}: slide step {dz - prevZ}`
+						)
+					end
+					prevZ = dz
+				end
+				-- the full slide is at contact + Recover, where the pin starts handing back: the frames get within 1.5 %
+				expect.truthy(best >= 0.3 * 0.985 and best <= 0.3, `{fps} fps: the slide peaks at {best}`)
+				expect.truthy(
+					same(atSlide(DUR, 1, 0.3), at(DUR, 1)),
+					`{fps} fps: the shot ends on the hold's feet`
 				)
 			end
 		end

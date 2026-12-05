@@ -6,6 +6,7 @@ local fs = require("@lune/fs")
 local AnimSource = require("../src/shared/AnimSource")
 local BlockReveal = require("../src/shared/BlockReveal")
 local ReplayTrack = require("../src/shared/ReplayTrack")
+local Trajectory = require("../src/shared/Trajectory")
 local expect = require("./expect")
 
 local DT = 1 / 60
@@ -238,10 +239,14 @@ return function(test)
 			toucher = -3,
 			requestTime = 10.19,
 		}
+		-- R-201: a receive recorded after the ball was cleared: no incoming path
+		local after = table.clone(set)
+		after.kind, after.t0 = "Receive", 10.8
 		local track = record({
 			{ k = 12, kind = "trajectory", data = ReplayTrack.encodeData(set) },
 			{ k = 37, kind = "trajectory", data = ReplayTrack.encodeData(block) },
 			{ k = 37, kind = "trajectory", data = "" }, -- a cleared ball: not a touch
+			{ k = 45, kind = "trajectory", data = ReplayTrack.encodeData(after) },
 			{ k = 50, kind = "trajectory", data = "{broken" },
 		})
 		local index = AnimSource.index(track)
@@ -257,6 +262,18 @@ return function(test)
 		expect.vecNear(s.v0, Vector3.new(-3, 20, 0), 1e-12)
 		local b = index.touchesAt[37][1]
 		expect.equal(b.serverResolved, true)
+		-- R-201: each touch's incoming speed is the previous recorded path's |velocityAt| at its t0 (the server's number):
+		-- the set (the first path) has none; the block's is the set path at 10.6; the receive after a cleared ball has none
+		expect.equal(s.incoming, nil, "the first path has no incoming path")
+		expect.near(s.t0 :: number, 10.2, 1e-12)
+		local setPath = Trajectory.new(set.p0, set.v0, set.t0, nil, set.gravity, set.drag)
+		expect.near(
+			b.incoming :: number,
+			Trajectory.velocityAt(setPath, 10.6).Magnitude,
+			1e-9,
+			"the block's incoming"
+		)
+		expect.equal(index.touchesAt[45][1].incoming, nil, "after a cleared ball")
 		local revealed = BlockReveal.spikeFromPayload(b.spike)
 		expect.truthy(revealed ~= nil, "the recorded spike passes BlockReveal")
 		expect.equal((revealed :: any).toucher, -3)

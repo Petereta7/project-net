@@ -81,6 +81,7 @@ local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local HitStop = require(ReplicatedStorage.Shared.HitStop)
 local PressAck = require(ReplicatedStorage.Shared.PressAck)
 local ReceiveRecoil = require(ReplicatedStorage.Shared.ReceiveRecoil)
+local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local FloorGuard = require(ReplicatedStorage.Shared.FloorGuard)
 local JointWriter = require(ReplicatedStorage.Shared.JointWriter)
 local JumpMath = require(ReplicatedStorage.Shared.JumpMath)
@@ -709,6 +710,7 @@ local function recoilParams(): ReceiveRecoil.Params
 		RootBack = Tune.get("Anim.ReceiveRecoil.RootBack"),
 		RootDown = Tune.get("Anim.ReceiveRecoil.RootDown"),
 		Knees = Tune.get("Anim.ReceiveRecoil.Knees"),
+		SlideBack = Tune.get("Anim.ReceiveRecoil.SlideBack"),
 	}
 end
 
@@ -1015,23 +1017,30 @@ function sampleOneShot(shot: OneShot, hold: Layer, now: number): Layer?
 			def.FastJointsScaleDelays
 		)
 	local pinned = shot.pin
+	local recoilW = shot.recoilW
+	local rp = if recoilW and recoilW > 0 then recoilParams() else nil
+	if pinned and rp and recoilW then
+		-- T-198 part 2: SlideBack > 0 slides the Root and the pinned feet back together on a full spike
+		local slide = ReceiveRecoil.slide(
+			rp,
+			recoilW,
+			t,
+			ReceiveRecoil.contactT(keys),
+			PoseMath.pinWeight(keys, t, def.Easing)
+		)
+		if slide > 0 then
+			pinned = ReceiveRecoil.slidFeet(pinned, slide)
+			pose = PoseMath.addRaw(pose, ReceiveRecoil.slideRoot(slide))
+		end
+	end
 	local pin = if pinned
 		then function(p: Pose): Pose
 			return PoseMath.pinFeet(p, pinned, PoseMath.pinWeight(keys, t, def.Easing)) -- T-181 part 3
 		end
 		else nil
-	local recoilW = shot.recoilW
-	if recoilW and recoilW > 0 then
+	if rp and recoilW then
 		-- T-198: the hard-ball recoil around the pin (planted feet stay; the knees take the Root's dip)
-		pose = ReceiveRecoil.apply(
-			pose,
-			recoilParams(),
-			recoilW,
-			t,
-			ReceiveRecoil.contactT(keys),
-			PoseMath.addRaw,
-			pin
-		)
+		pose = ReceiveRecoil.apply(pose, rp, recoilW, t, ReceiveRecoil.contactT(keys), PoseMath.addRaw, pin)
 	elseif pin then
 		pose = pin(pose)
 	end
@@ -1882,12 +1891,15 @@ local ownPress: { kind: string, grade: string?, speed: number }? = nil
 -- AnimSource:live-begin (the live world: which rigs exist, the local player's own hooks)
 local lastAnimNow: number? = nil -- R-138: localNow of the last animated frame
 local lastBallPos: Vector3? = nil -- T-161: the drawn ball on the last animated frame
-local lastBallSpeed: number? = nil -- T-198: the drawn ball's speed on the last animated frame (a receive's incoming)
+-- R-201: the path drawn on the last frame, read in step before this frame's broadcasts swap it (class K: never rely on
+-- the order of BallRenderer's and BodyAnimator's OnClientEvent handlers); a receive's incoming speed is velocityAt on it
+local lastTraj: Trajectory.Trajectory? = nil
 
 local function step(frameDt: number)
 	-- R-138: one time base. After a freeze, isFrozen() is false at the server's untilT while localNow() stays stopped
 	-- for one one-way latency; hold every body until the clock moves, and animate on localNow's own dt.
 	local now = GameClock.localNow()
+	lastTraj = BallRenderer:GetTrajectory() -- R-201: every frame, a freeze included (the receive after it has a path)
 	local dt = PoseMath.animTick(GameClock.isFrozen(), now, lastAnimNow, frameDt)
 	if dt == nil then
 		for _, st in states do
@@ -1901,7 +1913,6 @@ local function step(frameDt: number)
 	-- T-161: the drawn ball's velocity (frame difference on the animation clock) for the arm-reach prediction
 	local ballVel: Vector3? = if ballPos and lastBallPos and dt > 0 then (ballPos - lastBallPos) / dt else nil
 	lastBallPos = ballPos
-	lastBallSpeed = if ballVel then ballVel.Magnitude else nil
 	-- R-116: AnimStateBook keeps a character's one state while the character exists, dead or alive (a dead player's
 	-- state is kept, not stepped, until Player.Character moves to the respawned model); gone states are dropped once.
 	local present: { Model } = {}
@@ -1994,8 +2005,9 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 		v0 = payload.v0,
 		spike = payload.spike,
 	}
-	-- T-198: the old path's speed from the last animated frame (the new path isn't drawn yet)
-	playTouch(touch, liveState, player.UserId, character and getState(character), lastBallSpeed)
+	-- R-201: the server's incoming speed: the last frame's drawn path (the old one) at the server's contact time
+	local incoming = ReceiveRecoil.incomingSpeed(lastTraj, payload.t0)
+	playTouch(touch, liveState, player.UserId, character and getState(character), incoming)
 end
 -- AnimSource:live-end
 
@@ -2166,7 +2178,8 @@ local function replayFrame(r: Replay, k: number)
 	for _, rig in r.rigs do
 		rig.source:seek(k)
 	end
-	-- T-198: the replay ball's speed over the frame before this one (the incoming path), nil when unknown
+	-- T-198: the replay ball's speed over the frame before this one: the fallback when a touch has no recorded incoming
+	-- path (R-201: AnimSource.index sets `incoming` from the previous recorded path at the touch's t0)
 	local incoming: number? = nil
 	local before2 = track.frames[k - 2]
 	if prev and before2 and prev.gameT - before2.gameT > 1e-6 then
@@ -2174,7 +2187,7 @@ local function replayFrame(r: Replay, k: number)
 		incoming = if a and b then (b - a).Magnitude / (prev.gameT - before2.gameT) else nil
 	end
 	for _, p in r.index.touchesAt[k] or ({} :: { AnimSource.TouchPayload }) do
-		playTouch(p, replayState, nil, nil, incoming)
+		playTouch(p, replayState, nil, nil, p.incoming or incoming)
 	end
 	if dt <= 1e-6 then
 		return
@@ -2326,12 +2339,17 @@ function BodyAnimator:Start()
 	ActionController.TossRefused:Connect(function()
 		ownTossRefused = true
 	end)
-	ActionController.PoseEvent:Connect(function(name: string)
+	ActionController.PoseEvent:Connect(function(name: string, incoming: number?)
 		if name == "ServeToss" or name == "JumpServeToss" then
 			ownTossRefused = false -- a new toss: an older refusal is not about it
 		end
 		local character = player.Character
 		local st = character and getState(character)
+		-- R-201: our receive's incoming speed: ActionController's at the prediction's contact, else the drawn path now;
+		-- one number for the recoil and the hold (T-188 part C)
+		local ownIncoming = if name == "Receive"
+			then incoming or ReceiveRecoil.incomingSpeed(lastTraj, GameClock.now())
+			else nil
 		if st then
 			-- T-188 part C: our receive / set holds by our own graded press (TouchReport, fired just before this)
 			local press = ownPress
@@ -2340,7 +2358,7 @@ function BodyAnimator:Start()
 			if press and press.kind == (if name == "BackSet" then "Set" else name) then
 				local tier = FeedbackMath.impactTier(
 					press.kind,
-					if press.kind == "Receive" then lastBallSpeed or 0 else press.speed,
+					if press.kind == "Receive" then ownIncoming or 0 else press.speed,
 					press.grade,
 					true,
 					0
@@ -2349,7 +2367,7 @@ function BodyAnimator:Start()
 			end
 			startOneShot(st, name, nil, name == "Spike", frames) -- T-162: our swing holds only once its touch is sent
 			if name == "Receive" then
-				setRecoil(st, lastBallSpeed) -- T-198: our predicted receive: the drawn ball's speed at the press
+				setRecoil(st, ownIncoming) -- R-201
 			end
 		end
 		if name == "Spike" and spikeSendProbe then

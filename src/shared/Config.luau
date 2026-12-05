@@ -1630,6 +1630,10 @@ local Config = {
 			RootBack = 0.2,
 			RootDown = 0.1,
 			Knees = 12,
+			-- T-198 part 2 (human 8:55 AM PST Dec 5: "build both and show me and I'll pick") TUNE by eye: a cosmetic slide of up
+			-- to SlideBack studs on a full spike (weight 1) only; the Root and the pinned feet move back together, rising with
+			-- the recoil and handed back with the foot pin over "@hold". 0 = planted (the default until he picks; 0.3 = the other).
+			SlideBack = 0,
 		},
 		-- T-181 part 3 (MOTION_WEIGHT_BALANCE §3.3) TUNE: a grounded one-shot with PinFeet (Receive, Set, BackSet, Serve) started
 		-- from a planted hold keeps each ankle where it was at the shot's start (PoseMath.feetPin / pinFeet, legIK per leg), so the

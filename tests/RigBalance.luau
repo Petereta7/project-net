@@ -271,6 +271,7 @@ function RigBalance.recoilParams(): ReceiveRecoil.Params
 		RootBack = r.RootBack,
 		RootDown = r.RootDown,
 		Knees = r.Knees,
+		SlideBack = r.SlideBack,
 	}
 end
 
@@ -279,7 +280,8 @@ function RigBalance.shotPose(
 	from: PoseMath.Pose,
 	hold: PoseMath.Pose,
 	t: number,
-	recoilW: number?
+	recoilW: number?,
+	slideParams: ReceiveRecoil.Params? -- T-198 part 2: params with a SlideBack (default: Config's)
 ): PoseMath.Pose
 	local def = SHOTS[name]
 	local keys: { PoseMath.Key } = {}
@@ -289,26 +291,27 @@ function RigBalance.shotPose(
 	end
 	local p = PoseMath.sampleKeys(keys, t, def.Delays, def.Easing, def.Ends, def.Slerp)
 	local pin: ((PoseMath.Pose) -> PoseMath.Pose)? = nil
+	local params = slideParams or RigBalance.recoilParams()
 	if def.PinFeet then
 		-- T-181 part 3: as BodyAnimator, a PinFeet shot from a planted `from` keeps its ankles (eased out over "@hold")
 		local leg = RigFK.leg()
 		local feet = PoseMath.feetPin(from, Config.Anim.FootPin.Reach, leg.hipHalf, leg.thigh, leg.shin)
 		local pw = PoseMath.pinWeight(def.Keys, t, def.Easing)
+		-- T-198 part 2: as BodyAnimator, the slide moves the Root and the pinned feet back together
+		local slide = if recoilW
+			then ReceiveRecoil.slide(params, recoilW, t, ReceiveRecoil.contactT(def.Keys), pw)
+			else 0
+		if slide > 0 then
+			feet = ReceiveRecoil.slidFeet(feet, slide)
+			p = PoseMath.addRaw(p, ReceiveRecoil.slideRoot(slide))
+		end
 		pin = function(q: PoseMath.Pose): PoseMath.Pose
 			return PoseMath.pinFeet(q, feet, pw)
 		end
 	end
 	if recoilW and recoilW > 0 then
 		-- T-198: as BodyAnimator, the recoil around the pin
-		p = ReceiveRecoil.apply(
-			p,
-			RigBalance.recoilParams(),
-			recoilW,
-			t,
-			ReceiveRecoil.contactT(def.Keys),
-			PoseMath.addRaw,
-			pin
-		)
+		p = ReceiveRecoil.apply(p, params, recoilW, t, ReceiveRecoil.contactT(def.Keys), PoseMath.addRaw, pin)
 	elseif pin then
 		p = pin(p)
 	end

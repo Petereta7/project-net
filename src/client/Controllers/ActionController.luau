@@ -103,6 +103,7 @@ local TouchCallout = require(ReplicatedStorage.Shared.TouchCallout)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local ReceiveSeed = require(ReplicatedStorage.Shared.ReceiveSeed)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
+local ReceiveRecoil = require(ReplicatedStorage.Shared.ReceiveRecoil)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Zone = require(ReplicatedStorage.Shared.Zone)
@@ -134,7 +135,8 @@ export type TouchReport = {
 }
 ActionController.TouchReport = Signal.new() :: Signal.Signal<TouchReport>
 -- T-044: a local one-shot animation to play now (BodyAnimator).
-ActionController.PoseEvent = Signal.new() :: Signal.Signal<string>
+-- (name, incoming?): R-201: a Receive carries the ball's incoming speed at the prediction's contact (ReceiveRecoil)
+ActionController.PoseEvent = Signal.new() :: Signal.Signal<string, number?>
 -- T-162: our spike's touch request was just sent (the charge): BodyAnimator arms the swing's hit-stop.
 ActionController.SpikeContact = Signal.new() :: Signal.Signal<number>
 -- R-035: the server refused our serve toss (TouchRejected kind Toss / JumpToss); BodyAnimator ends the toss pose.
@@ -566,6 +568,9 @@ local function fireReceive(
 		predictGrade("Receive", old, root, clientTime, predictAt ~= nil)
 	)
 	local at = predictAt or payload.clientTime
+	-- R-201: the incoming speed at the exact contact of the prediction (the server's |velocityAt(old, contact)|), read
+	-- before predictTouch swaps the drawn path; the recoil pose (and T-189's sound) use this one number
+	local incoming = ReceiveRecoil.incomingSpeed(old, at)
 	if old and at > old.t0 then
 		local errorDeg =
 			ReceiveSeed.predict(receiveSeed, receiveCount, TouchMath.receiveMaxErrorDegrees(charge))
@@ -573,7 +578,7 @@ local function fireReceive(
 			TouchMath.buildReceive(old, at, root.CFrame.LookVector, payload.aim, charge, errorDeg, power)
 		predictTouch(predicted, payload.clientTime, payload.kind, at) -- R-171: keyed on the request time
 	end
-	ActionController.PoseEvent:Fire("Receive")
+	ActionController.PoseEvent:Fire("Receive", incoming)
 end
 
 -- Send the set request (the ball is known to be in the hitbox), predict it, play the set.
