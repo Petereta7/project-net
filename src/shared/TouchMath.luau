@@ -1575,12 +1575,14 @@ end
 
 -- T-165: the ball's distance from the shape's centre in units of its (inflated) reach: 0 = the centre, 1 = on the
 -- surface. A Box is measured per local axis and the largest wins (1 on every face, corners included); a Sphere by
--- its radius.
-function TouchMath.centreDistance(shape: Shape, p: Vector3, inflate: number): number
+-- its radius. T-203: `from` (default the shape's centre) moves the zero point (the Receive platform sweet spot); the
+-- units stay the shape's inflated half-extents / radius.
+function TouchMath.centreDistance(shape: Shape, p: Vector3, inflate: number, from: Vector3?): number
+	local origin = from or shape.centre
 	if shape.sphere then
-		return (p - shape.centre).Magnitude / math.max(shape.radius + inflate, 1e-6)
+		return (p - origin).Magnitude / math.max(shape.radius + inflate, 1e-6)
 	end
-	local q = shape.cframe:PointToObjectSpace(p)
+	local q = shape.cframe:PointToObjectSpace(p) - shape.cframe:PointToObjectSpace(origin)
 	local h = shape.size / 2 + Vector3.one * inflate
 	return math.max(
 		math.abs(q.X) / math.max(h.X, 1e-6),
@@ -1613,10 +1615,29 @@ function TouchMath.timingGrade(fraction: number?, mid: number, centre: number, l
 	return if leaving then "late" else "early"
 end
 
+-- T-203 item 1 (human pick, 10:40 AM PST Dec 5): the receive platform sweet spot (the forearm midpoint), the point a
+-- Receive grade is measured from: BallPhysicsEditor.RootOffset.Receive (root = contact - facing x Back - up x Down, so
+-- contact = root + facing x Back + up x Down; = ReceiveContact's Forward / Up, the spec pins both). Facing = the root's
+-- horizontal look, as the receive box; the Zone multiplier doesn't move it (the forearms don't grow).
+function TouchMath.receiveSweetSpot(root: CFrame): Vector3
+	local facing = TouchMath.flatUnit(root.LookVector) or Vector3.xAxis
+	local off = Config.BallPhysicsEditor.RootOffset.Receive
+	return root.Position + facing * off.Back + Vector3.yAxis * off.Down
+end
+
+-- T-203: where a kind's grade is centred: the Receive platform sweet spot, else the hitbox's own centre.
+function TouchMath.gradeCentre(kind: GradeKind, root: CFrame, shape: Shape): Vector3
+	if kind == "Receive" then
+		return TouchMath.receiveSweetSpot(root)
+	end
+	return shape.centre
+end
+
 -- T-165: grade a pressed touch the server accepted on the sweep `a` -> `b` (its body-relative serverBodySweep at the
 -- contact time; `mid` = sweepMid there) against `kind`'s hitbox of `root` grown by the kind's inflate + `tolerance`
 -- (the server passes Net.HitTolerance, so every accepted touch has a fraction). The ball at the contact instant is
--- a:Lerp(b, mid); it is leaving when the sweep's direction points away from the centre there.
+-- a:Lerp(b, mid); it is leaving when the sweep's direction points away from the grade centre there (gradeCentre: the
+-- Receive platform sweet spot, T-203; the hitbox centre for Set / Spike).
 function TouchMath.gradeTouch(
 	kind: GradeKind,
 	root: CFrame,
@@ -1630,8 +1651,9 @@ function TouchMath.gradeTouch(
 	local inflate = gradeInflate(kind, tolerance)
 	local fraction = TouchMath.segmentHitsShape(a, b, shape, inflate)
 	local p = a:Lerp(b, mid)
-	local leaving = (b - a):Dot(p - shape.centre) > 0
-	return TouchMath.timingGrade(fraction, mid, TouchMath.centreDistance(shape, p, inflate), leaving)
+	local centre = TouchMath.gradeCentre(kind, root, shape) -- T-203: Receive = the platform sweet spot
+	local leaving = (b - a):Dot(p - centre) > 0
+	return TouchMath.timingGrade(fraction, mid, TouchMath.centreDistance(shape, p, inflate, centre), leaving)
 end
 
 -- T-188 part C: the public bit behind the perfect marker (FeedbackMath.publicMarker). BallService sets `perfect = true` on

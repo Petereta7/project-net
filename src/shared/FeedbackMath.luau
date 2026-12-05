@@ -485,6 +485,25 @@ function FeedbackMath.mashGrade(grade: string?, at: number, lastAt: number?): st
 	return grade
 end
 
+-- T-203 item 3 (A-192): the server's anti-mash for the PUBLIC perfect bit only. `book` = each player's last graded
+-- touch time (server GameClock, the touch's own t), kept by BallService. Returns `grade` capped by mashGrade against
+-- `id`'s previous graded touch and records `t` as the new last one. nil `id` (a launch) or nil `grade` (a bot, an
+-- ungraded kind) neither caps nor records. The toucher's own grade and every gameplay rule never read this.
+export type MashBook = { [number]: number }
+function FeedbackMath.publicMash(book: MashBook, id: number?, grade: string?, t: number): string?
+	if id == nil or grade == nil then
+		return grade
+	end
+	local capped = FeedbackMath.mashGrade(grade, t, book[id])
+	book[id] = t
+	return capped
+end
+
+-- T-203 item 3: a player who left starts clean if they rejoin (BallService on PlayerRemoving).
+function FeedbackMath.forgetMash(book: MashBook, id: number)
+	book[id] = nil
+end
+
 -- T-188 part C: the server's echo `grade` of a press that anti-mash capped (`mashed`) is capped the same way.
 function FeedbackMath.mashEcho(grade: string?, mashed: boolean): string?
 	return if mashed and grade == "perfect" then "good" else grade

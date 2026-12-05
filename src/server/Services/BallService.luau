@@ -37,6 +37,7 @@ local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local Config = require(ReplicatedStorage.Shared.Config)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Court = require(ReplicatedStorage.Shared.Court)
+local FeedbackMath = require(ReplicatedStorage.Shared.FeedbackMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Signal = require(ReplicatedStorage.Shared.Signal)
 local TechniqueMath = require(ReplicatedStorage.Shared.TechniqueMath)
@@ -85,6 +86,9 @@ BallService.Broadcast = Signal.new() :: Signal.Signal<Types.BallTrajectoryPayloa
 
 local current: BallState? = nil
 local remote: RemoteEvent
+-- T-203 item 3 (A-192): each player's last graded touch time (GameClock, the touch's own t), for the public bit's
+-- anti-mash only (FeedbackMath.publicMash). Cleared on leave.
+local mashBook: FeedbackMath.MashBook = {}
 
 local function toPayload(state: BallState): Types.BallTrajectoryPayload
 	return {
@@ -109,8 +113,12 @@ end
 -- bot toucher or a toucher who left = the plain FireAllClients.
 local function broadcast(grade: TouchMath.TimingGrade?)
 	local payload = if current then toPayload(current) else nil
-	if payload then
-		payload.perfect = TouchMath.publicPerfect(payload.kind, grade) -- T-188 part C: public, after contact only
+	if payload and current then
+		-- T-188 part C: public, after contact only; T-203 item 3: from the anti-mash-capped grade (the toucher's own
+		-- copy below keeps the uncapped `grade`)
+		local publicGrade =
+			FeedbackMath.publicMash(mashBook, payload.toucher, grade, current.touchTime) :: any
+		payload.perfect = TouchMath.publicPerfect(payload.kind, publicGrade)
 	end
 	local owner = if payload
 			and grade
@@ -514,6 +522,9 @@ function BallService:Start()
 		if state then
 			remote:FireClient(player, toPayload(state))
 		end
+	end)
+	Players.PlayerRemoving:Connect(function(player: Player)
+		FeedbackMath.forgetMash(mashBook, player.UserId) -- T-203 item 3: a rejoin starts clean
 	end)
 	RunService.Heartbeat:Connect(PerfProbe.wrap("BallService.step", step))
 

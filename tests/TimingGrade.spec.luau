@@ -82,8 +82,10 @@ local function scan(kind: Kind, traj: Trajectory.Trajectory, label: string): (st
 	return pattern, perfect
 end
 
+-- T-203: the grade's centre (re-pinned): the Receive platform sweet spot, the hitbox centre for Set / Spike. The
+-- passes go through it.
 local function centreOf(kind: Kind): Vector3
-	return TouchMath.hitShape(kind, ROOT, 1).centre
+	return TouchMath.gradeCentre(kind, ROOT, TouchMath.hitShape(kind, ROOT, 1))
 end
 
 -- The passes: (kind, direction of travel). Front = toward the player (-X), above = falling (-Y), diagonal.
@@ -201,8 +203,8 @@ return function(test)
 				local grade = flippedGrade(
 					TouchMath.segmentHitsShape(a, b, shape, inflate),
 					mid,
-					TouchMath.centreDistance(shape, p, inflate),
-					(b - a):Dot(p - shape.centre) > 0
+					TouchMath.centreDistance(shape, p, inflate, centreOf(pass.kind)),
+					(b - a):Dot(p - centreOf(pass.kind)) > 0
 				)
 				if grade and LETTER[grade] ~= last then
 					last = LETTER[grade]
@@ -231,9 +233,12 @@ return function(test)
 						end
 						t += 1 / fps
 					end
-					-- the grid may skip a short run, never reorder: the runs are a subsequence of EGPGL with E first, L last
+					-- the grid may skip a short run, never reorder: the runs are a subsequence of EGPGL, L last. T-203: the
+					-- Receive sweet spot sits 1.4 forward, so a front pass enters the box already in the good band and its
+					-- early run is only the outside-at-the-press stretch (< one 30 fps frame); row 3's 240 Hz scan still
+					-- reads E first for every pass.
 					local label = `{pass.name} {fps} fps phase {phase}: {seen}`
-					expect.truthy(string.match(seen, "^E+G?P?G?L+$") ~= nil and #seen <= 5, label)
+					expect.truthy(string.match(seen, "^E*G?P?G?L+$") ~= nil and #seen <= 5, label)
 				end
 			end
 		end

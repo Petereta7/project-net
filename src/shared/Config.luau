@@ -1140,6 +1140,8 @@ local Config = {
 		-- T-165 part 1: the timing grade of a pressed touch (Receive / Set / Spike / Feint), sent to the toucher only with
 		-- the server's echo (TouchMath.timingGrade). Distances are the ball's distance from the hitbox centre at the
 		-- contact instant in units of the hitbox's reach (0 = centre, 1 = its surface + ball inflate + Net.HitTolerance).
+		-- T-203: a Receive is measured from the platform sweet spot (TouchMath.receiveSweetSpot = RootOffset.Receive),
+		-- in the same units, so PERFECT is where the ball meets the forearms.
 		-- Early = still outside the box at the press or far out and still coming in; late = far out and leaving.
 		Grade = {
 			PerfectCentre = 0.35, -- T-165, <= this from the centre = perfect (feel: the human tunes it)

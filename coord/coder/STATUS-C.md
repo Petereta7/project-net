@@ -1638,3 +1638,30 @@
   - **Not built:** "a kill" swell (README); the task only asks for the long-rally swell.
   - **Note:** the bed plays everywhere once uploaded, not only in matches. The client has no match-state hook here; the Crowd volume slider governs it.
 - **Next (C):** T-203.
+
+### T-203 part 1 (items 1 + 3) — DONE (Coder C)
+- **Split:** items 1 and 3 are in this commit. **Item 2** (draw-delay near a remote receiver, BallRenderer / BallTimebase) is part 2, my next iteration. It is netcode on its own (the 18-stud `RemoteDrawNear` blanket is why a teammate's receive near us draws on the real clock).
+- **Item 1: PERFECT on the platform sweet spot.**
+  - New `TouchMath.receiveSweetSpot(root)` = root + horizontal facing × `RootOffset.Receive.Back` (1.4) + up × `Down` (0.2). **`BallPhysicsEditor.RootOffset.Receive` matches** `Anim.ReceiveContact.Forward / Up`; a row pins them equal. Yaw only; the Zone multiplier doesn't move it.
+  - `TouchMath.gradeCentre(kind, root, shape)`: Receive → the sweet spot; Set / Spike → the hitbox centre as before.
+  - `centreDistance(shape, p, inflate, from?)`: the new optional `from` moves the zero point; the units stay the inflated half-extents.
+  - `gradeTouch` measures distance and "leaving" from `gradeCentre`. That one function is the server grade, `TouchCallout.predictGrade` and the ring (`ReceiveRing.perfectAt` calls predictGrade), so all three moved together. No code change in the ring.
+  - **What changed in numbers:** the sweet spot sits 0.32 from the box centre in box units (mostly the box's local Y). Before, a buffered press on a ball falling onto the forearms fired at the client box skin at 0.64 from the box centre: **good, never perfect**. Now it is ≈ 0.32 from the sweet spot: **PERFECT**.
+- **Item 3: the public perfect bit takes the mash cap (A-192).**
+  - New pure `FeedbackMath.publicMash(book, id, grade, t)`: `mashGrade` against that player's last graded touch, then it records `t`. No id (a launch) or no grade (a bot) neither caps nor records. `forgetMash(book, id)` clears the entry.
+  - `BallService.broadcast` builds `payload.perfect` from the capped grade on `current.touchTime` (the touch's own t, GameClock). The toucher's copy (`withGrade`) keeps the uncapped grade. `PlayerRemoving` → `forgetMash`, so a rejoin starts clean.
+- **Rows:** new `tests/PerfectPlatform.spec`, 6 rows:
+  1. sweet spot = RootOffset = ReceiveContact; yaw only; pitch ignored; the multiplier doesn't move it; Set keeps its box centre.
+  2. A ball through the sweet spot from 3 directions grades PERFECT there; client = server.
+  3. A buffered press (client skin, tolerance 0, interpolated entry) on a drop and a steep lob, at 30 / 60 / 144 fps × 3 phases: top-face entry, PERFECT, and the server agrees.
+  4. The ring's target is ≤ 0.5 stud from the sweet spot (straight / lob / spike).
+  5. publicMash: 0.24 s → no bit; 0.25 s → the bit (exact binary times); a first press; players independent; a good press counts; leave + rejoin clean; no id / no grade.
+  6. Wiring (source).
+- **Re-pinned:**
+  - `TimingGrade` rows 3 / 3b: the Receive passes go through `gradeCentre`. Row 3b's 30 fps grid may skip the early run on a front pass: the sweet spot is 1.4 forward, so the ball enters already in the good band. Row 3 at 240 Hz still reads EGPGL for every pass.
+  - `ReceiveRing` balls aim at the sweet spot. Its row 3 "ring closes on the PERFECT frame at 30 / 60 / 144" passes unchanged on them.
+- **Mutations: 4 of 4 killed (hand-run):** mash `<=` at the edge (row 5), the hip centre in `gradeTouch` (rows 3 + 4), the public bit from the uncapped grade (row 6), forget not called (row 6).
+- **Hash:** `TouchMath.timingGrade` / `gradeTouch` run on the server but only label a player's touch (bots get no grade; no ball builder reads a grade, T-165 row 6). The public bit is a broadcast flag. a1ba1027 is unchanged (check_all's gate line below).
+- **check_all:** CHECK_ALL_RESULT
+- **Owed (lane A, Studio):** the ring strip of three receives with the ring closing at the forearms; the human's look at PERFECT frequency on real receives (Feedback.Grade.PerfectCentre 0.35 is now measured from the forearms).
+- **Next (C):** T-203 part 2 (item 2), then T-197.

@@ -38,11 +38,12 @@ local T0 = 1000
 local ROOT = CFrame.lookAt(Vector3.new(-20, 3, 0), Vector3.new(-10, 3, 0)) -- side A, facing the net (+X)
 local G = Config.Ball.Gravity
 
+-- T-203 (re-pinned): the balls aim at the platform sweet spot, where a Receive is now graded from (was the box centre).
 local function centre(root: CFrame): Vector3
-	return TouchMath.hitShape("Receive", root, 1).centre
+	return TouchMath.receiveSweetSpot(root)
 end
 
--- A ball from `p0` that reaches the receive box centre `T` s after T0 under gravity `g` (no drag).
+-- A ball from `p0` that reaches the platform sweet spot `T` s after T0 under gravity `g` (no drag).
 local function through(p0: Vector3, T: number, g: number): Trajectory.Trajectory
 	local c = centre(ROOT)
 	local v0 = (c - p0) / T + Vector3.new(0, 0.5 * g * T, 0)
