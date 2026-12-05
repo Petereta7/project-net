@@ -993,3 +993,25 @@
   test_all 2816 passed + 175 cached + 1 unaffected + 2 pending = 2994. The default-hash WARN (Config / TuneList / Types since a2132c4c,
   other lanes) is not from this change. Studio: none needed.
 - **Next (C):** T-177 (after the human's key) → STANDBY.
+
+### STANDBY: Reconcile mutation rows — DONE (Coder C)
+- **Baseline:** origin/main 3b840326; default hash a9923504; predicted: tests only, no hash change. Lane C's queue is still empty (T-177
+  waits on the human's read-only key, HUMAN.md unchecked), and B's next items sit in the bot files, so handbook 04 standby. `tests/Reconcile.spec`
+  had no mutation notes; Reconcile is the client's drawn-ball blend (prediction -> server answer, R-072 / R-164 catch-up), so lane C.
+- **Sweep:** 41 hand-written mutants of `src/shared/Reconcile.luau` (tossCancelTarget, smoothstep clamp / shape, weight's duration gate,
+  blend / offsetFrom / offsetAt direction and shape, splitOffset normal / degenerate gate / normalisation / return order, sideAt gate / floor /
+  off-by-one / shape, splitOffsetAt wiring), first against Reconcile.spec (16 killed; it never covered tossCancelTarget or the R-164 split),
+  then against the 10 fast specs that reach it (Reconcile, BlockReveal, CornerCatchup, FreezeBodies, FreezePredict, FreezeRemoteBall,
+  ServeTossPredict, BlockResolve, AnimClockStall, AnimSource): **34 killed before**.
+- **Changed (tests only):** `tests/Reconcile.spec.luau` +4 `mutation:` rows: splitOffset with a zero / straight-up / NaN direction keeps the
+  whole offset in the plane with no NaN (kills "no NaN gate" and "no tiny gate"); a steep path with a 1e-4 horizontal part still splits (kills
+  the gate widened to 1e-2); sideAt with frames 0 / −1 / −4 is zero on every frame; splitOffsetAt draws the sideways part by frames even after
+  the along part is done (kills "drops side").
+- **Result:** **38 of 41 killed, 3 equivalent**, listed in the spec comment: the normal flipped (n and −n project the same), `m < 1e-6` vs
+  `<=` (no float32 vector hits exactly 1e-6), sideAt `frames <= 0` vs `< 0` (the formula already floors −inf to 0 for frame ≥ 1, and
+  BallRenderer counts frames from 1).
+- **Hash:** tests only; a9923504 unchanged.
+- **Checks:** `[check_all] PASS: all 7 checks (286 s; step 4 local; cache + affected 21 of 283 specs); fingerprint c682758f4979`. The
+  default-hash WARN (Config / TuneList / Types since a2132c4c, other lanes) and the TASKS-header size WARN are not from this change.
+  Studio: none needed.
+- **Next (C):** T-177 (after the human's key) → STANDBY.
