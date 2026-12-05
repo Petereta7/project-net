@@ -593,3 +593,11 @@
   - **No daily new Architect chat**: the U4 "fresh chat" habit is dropped, and the Architect stays in this chat.
 - **DECIDED (human, 7:55 PM PST Dec 4):** receive, set and spike all get a **0.40 s** press window: pressed early, the hitbox stays live 0.4 s; pressed with the ball already in the box, it hits at once → **T-179**. (Receive was 0.5 s; set and spike were 0.1 s.)
 - **DECIDED (human, 8:00 PM PST Dec 4), replaces the 0.40 line above:** the press window is **0.5 s** for receive, set and spike (T-179).
+
+## Animation and camera picks from the character-positioning research (Architect, 8:40 PM PST Dec 4). These are your calls; nothing changes until you answer.
+- [ ] **Camera shoulder offset** 1.5 → 2.0–2.5 studs? Your raised arm (spike, set, block) currently covers the crosshair; at 2.5 it clears it.
+- [ ] **Keep the camera framed when you look up for high sets?** Today the camera hits the floor and zooms in, and your feet leave the screen.
+- [ ] **Hitbox visuals:** only your own in matches, everyone's in practice? Today they're drawn on every player and cover silhouettes.
+- [ ] **Run bob vs floating foot:** with the new hip curve, the front foot lifts a little off the floor after each step, which you can see from your camera. Keep 0.2 (truer to the clip) or 0.35 (less float)? Decide when you see the capture.
+- [ ] **Idle with weight on one leg** (a more natural idle): yes or no?
+

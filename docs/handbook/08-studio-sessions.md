@@ -25,6 +25,17 @@
   - exact readouts.
 - Lag matrix for netcode rows: L0 (none), then the Network Simulator at L2 (and L3 for timing work).
 
+## Pose captures (any animation work; L13)
+
+Use the six-view protocol in [MOTION_STAGING_CAMERA §8](../research/library/MOTION_STAGING_CAMERA.md):
+- **Views:** our own camera at pitch −30 / 0 / +30, the opponent near and far, a teammate at the side, the diagonals, and a remote client.
+- **Setup:** black-filled silhouettes, with hitboxes, VFX and smear off, knobs read back.
+- **Pass when:**
+  - at least 3 limbs are clear of the torso;
+  - every opponent tell moves the far silhouette at least 1 stud;
+  - feet show no visible skate or floor sink in a foot trace.
+- Compare against a reference as labelled pairs (L7).
+
 ## After
 
 - Studio edits: **none.** Never edit scripts in Studio; edit `src/` and let Rojo sync. Nothing saved, **never published.**

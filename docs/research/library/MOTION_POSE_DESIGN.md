@@ -1,5 +1,29 @@
 # Motion and pose design: why our run reads less exaggerated, and pass 3
 
+> **Part 2: complete character-positioning research (Dec 4 evening, the human asked for complete research).** Three companion notes go with this one:
+> - [MOTION_WEIGHT_BALANCE.md](MOTION_WEIGHT_BALANCE.md): weight, balance, centre of mass and momentum.
+> - [MOTION_ROOT_FEET_SPACING.md](MOTION_ROOT_FEET_SPACING.md): hip height, foot placement, sliding, stride and spacing.
+> - [MOTION_STAGING_CAMERA.md](MOTION_STAGING_CAMERA.md): staging for our camera and for opponents.
+>
+> All their numbers come from offline models of our rig and camera, and none is verified in Studio yet.
+>
+> **Combined findings, most important first:**
+> 1. **The run's front foot skates.** The lowest sole is pinned to the floor every frame, so through each hold it slides about 6 studs at about 27 studs/s, faster than the body.
+> 2. **The run bobs about 12 % of body height.** The hips sink 0.63 stud through each hold; the clip's bob is under 3 %. A swinging straight leg also pops the hips up about 1 stud in the 33 ms snap.
+> 3. **From the gameplay camera (behind and above), front-to-back limb swing almost vanishes,** because only 17–29 % of the leg length shows. Sideways splay reads as much or more, so splay matters more than reach for our own view.
+> 4. **Landings push the feet 0.22 stud into the floor,** and every landing is the same size. Grounded one-shots (receive, set) slide the feet 0.10–0.15 stud.
+> 5. **No lean on starts, stops or turns,** and no drag on the arms.
+> 6. **Staging problems:**
+>    - the spike wind-up reads as a blob from behind;
+>    - the receive platform is hidden behind our own torso;
+>    - the block's arm gap is too narrow to read across the court;
+>    - other players may never see a quick spike's wind-up.
+>
+> **Resolved conflict:** pass 3 keeps the stronger start lean (−55) but eases the end of the hold to **−46** (the weight note), as the clip does. That and the new hip curve (Bob) together cut the bob.
+>
+> **Tasks:** T-180 (run pass 3, merged), T-181 (landings and grounded weight), T-182 (acceleration lean and drag), T-183 (staging fixes). The capture protocol is in handbook 08.
+
+
 Inputs: `coord/coder/captures/r191-1-clip-vs-ours-pass2.jpg` (read from 2× gridded crops), `docs/research/clips/runcycle-30fps.jpg`,
 `Config.Anim.Run` (pass-2 keys), `shared/RunCycle.luau`, STATUS-A R-191, ANIMATION_RESEARCH §8. The rig is **R15** (BodyAnimator
 skips non-R15 rigs). The run keys set knees and elbows to 0 to give the R6 look.

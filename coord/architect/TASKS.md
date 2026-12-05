@@ -151,6 +151,7 @@
 **7:55 PM PST Dec 4 (live):** human: the receive / set / spike press window is 0.40 s → **T-179** (C next, ahead of T-174).
 **8:00 PM PST Dec 4 (live):** human: make it **0.5 s** for all three → T-179 updated (receive stays 0.5; set and spike 0.1 → 0.5).
 **8:10 PM PST Dec 4 (live):** human: the run is less exaggerated than the clip → research `MOTION_POSE_DESIGN.md` → **T-180** run pass 3 (A first when back). Lesson L13: judge poses on silhouettes from three cameras.
+**8:40 PM PST Dec 4 (live):** the human asked for **complete** research → character positioning in 3 parts: weight and balance, root / feet / spacing, staging and camera (`docs/research/library/MOTION_*.md`). T-180 is extended (foot skate, bob, hop, splay); new **T-181** (landings and grounded weight), **T-182** (acceleration lean and drag), **T-183** (staging). Lane A order when back: R-193 / T-173 rows → T-180 → T-181 → T-182 → T-183 → T-178 → T-169.2.
 > - **A (when back):** R-193 / T-173 Studio rows → **T-180** → T-178 → T-169.2 …
 **5:07 AM PST Dec 4 (scheduled review, 13:07Z):** reviewed 836e628..2e2fcb7, coord only (no src / tests / .github change, so no CI run; last code CI green on 836e628). **B 203b082 (STATUS-B archive pass 1) accepted:** checked verbatim myself — `sort` of the old STATUS-B equals `sort` of (new STATUS-B + archive) with nothing lost; the only new lines are the archive header, the pointer line and B's own entry. Every archived review (R-153, R-157, R-165, R-168, R-172, R-175, R-176, R-184, R-185, R-186, R-192) is in `archive/REVIEWS-closed.md`. Claims match the queue: C 112f391 (T-173 part 2 readout re-run, B's logs predate `facingYaw`) and **B 2e2fcb7 (STANDBY rest re-face = my 4:59 AM nit) — yes, with one condition:** report the `Bot.AimTurn` 1 / MaxDeg 15 sim hash before and after. If it is unchanged, the MEASURED call stands. If it changes (anything reads a hitter's facing between rallies), re-run the MaxDeg 15 arm against the same rule (side-out / kill / dig SAME, whiffs ≤ +0.5 pt) before the flip, and C's readout names the sha its flag-1 logs ran on. BallRenderer spot-check (classes C / D / K): prediction exits (accepted, rejected by clientTime, os.clock timeout, practice toss, hide) all clear `pending`; reveal / dead-ball state is keyed to its track; the freeze hold is evaluated per frame from GameClock, not mirrored. No new R.
 **11:43 PM PST Dec 3 (live check-in):** **R-191 CLOSED** (A fc199aa): the run's live foot dip is fixed (min sole corner −0.557 → −0.000 over 6 241 frames; cause = the Root offset landing before the legs spread on blend-in). The run flag is still the human's call. **A-172 labelled lean pair delivered** (lean 10 = ~5° toward the ball; sent to the human with a recommendation). **Q-129 → A-177:** fix `footPlant` sole levelling for all grounded holds (root cause), not a wider guard; A, after T-169.2. **B: R-192 claim (00567d1, 06:06Z) passed 90 min with no commit or note**: no takeover; B posts progress on return.
@@ -1927,6 +1928,51 @@
     - mutations.
   - Studio before / after captures (dive → recover, hard landing). Flip to 1 if the pose_bench cost is in budget.
 
+### T-183 — Staging: poses read from our camera and for opponents (MOTION_STAGING_CAMERA §6–§8)   [lane A]
+- **Status:** OPEN, lane A, after T-182.
+- **Do (§7, all TUNE):**
+  - **SpikeCocked:** `LeftShoulder.roll` 35 (the off arm clears the head from behind), `LeftKnee` −55.
+  - **Block:** `Shoulders.roll` 18. The arm gap becomes 1.24 studs, readable at 30 studs.
+  - **BackSetExtend:** `Neck` 35, `Waist` 15.
+  - **ReceiveEnd:** Root offset (0, 0.05, −0.3), a visible up-and-forward push.
+  - **DiveContact:** `RightHip` −25. Check A-068's exception.
+  - **Remote spike:** when a remote swing arrives without its cock having been seen, start it from the `SpikeCocked` key, so opponents always see a wind-up (small code).
+- **Accept:** handbook 08 "Pose captures" (six views); a blind reader names all six actions from our camera and from the far opponent view.
+- **Not in this task:** the camera changes and the hitbox visuals belong to the human (HUMAN.md).
+
+### T-182 — Acceleration lean and drag (MOTION_WEIGHT_BALANCE §3.4–3.5)   [lane A]
+- **Status:** OPEN, lane A, after T-181.
+- **Do:**
+  - New `Anim.AccelLean = { PerAccel = 0.12, Max = 12, Bank = 0.08, Freq = 3, Damp = 0.5 }`. A second-order filter on the root's ground acceleration adds Root pitch (forward on a start, back on a stop) and roll into turns; on a stop the knees add −10.
+  - Drag from the same filter: shoulders pitch −k·a, wrists lag twice as much, and the neck compensates so the head stays steady.
+  - Visual only, with no gameplay or hash effect. **No new flag** (the ledger is at the cap): `Max = 0` turns it off.
+- **Rows:**
+  - filter step responses at 30 / 60 / 144 fps agree (L5);
+  - reset, death or teleport clears the filter state (L6);
+  - bots get the same layer.
+- **Studio:** a side 60 fps strip of a sprint start and a hard stop: ≥ 8° extra lean for about 0.15 s, one overshoot, settled within 0.4 s; the hands trail ≥ 10°.
+
+### T-181 — Landings and grounded weight (MOTION_WEIGHT_BALANCE §3.1–3.3, §3.7)   [lane A]
+- **Status:** OPEN, lane A, after T-180.
+- **Do:**
+  1. **Landing / BlockLanding:** Hips 55 → **70**, Knees −55 → **−75**, Root Y stays −0.5. The soles stop sinking (−0.22 → about −0.04).
+  2. **`Anim.LandScale = { RefVy = 73, Min = 0.4, Max = 1.3 }`:** scales the landing offset by impact speed, with spike landings ×1.25 and a QuadInOut recovery.
+  3. **Pin the feet in grounded one-shots** (Receive, Set, BackSet, Serve): `legIK` locks each sole at the shot's start.
+  4. **Weight onto the balls of the feet:**
+     - `Stance` Root pitch −14;
+     - `BlockReady` −8;
+     - the standing `Dip` Root −18 and Waist −20;
+     - `Approach` hips +10.
+- **Rows:**
+  - Balance.spec margins;
+  - landing sole height ≥ −0.05;
+  - a foot-drift row ≤ 0.03 stud during a receive;
+  - the scale clamps at Min / Max.
+- **Studio:**
+  - a strip of hop / block / spike landings, with root dips of about 0.2 / 0.5 / 0.65 stud;
+  - a side capture at the 0.08 key;
+  - a receive foot trace.
+
 ### T-180 — Run pass 3: exaggerate the sprint like the clip (human 8:10 PM PST Dec 4)   [lane A]
 - **Status:** OPEN, **lane A, first after it's back** (ahead of T-178). Research: `docs/research/library/MOTION_POSE_DESIGN.md` §1–§5.
 - **Why:** the human says ours is "a lot less exaggerated: the limbs are further out and he's tilted further down". The measured causes, most important first:
@@ -1943,7 +1989,17 @@
   - FrontAnkle −20 / −45; BackAnkle −50 / −50.
   - New key fields **`FrontArmOut` +20 / +25** and **`HipSplay` +12 / +12** (shoulder / hip roll) in `RunCycle.keyPose` and `KEY_FIELDS`, with rows. Add cos(roll) to `RunCycle.drop` if a roll goes over 15°.
   - Every value stays inside §8. Keep `HipExtendMin` at −40 unless the back leg can't reach flat; then −45 is allowed for the run only.
-- **Studio (8 · Studio sessions), three cameras:**
+- **Added by the complete research (8:40 PM; MOTION_ROOT_FEET_SPACING §4, MOTION_WEIGHT_BALANCE §3.6, MOTION_STAGING_CAMERA §7):**
+  - `End.Lean` **−46** instead of −53: the trunk rises as the hips sink, as in the clip.
+  - **`Bob` 0.2 / `BobEase` 2.** The hip curve is decoupled from the floor pin (`drop` stays only as a floor), so the front foot lifts after the snap instead of skating about 6 studs per hold. A floating front foot seen from the high camera is the human's call (try Bob 0.35).
+  - **Snap root:** lerp the two keys' heights, plus `SwingTuck` 90°, so the swinging foot clears the floor. This kills the +1 stud hop.
+  - **`RateExp` 0.5**, so the stride shortens below sprint speed.
+  - Splay, because sideways motion is what reads from behind: `HipSplay` **15** (add cos(roll) to `drop`), `FrontArmOut` **30**, and a Root roll of ±4° toward the stance leg.
+  - Tests:
+    - a head-Y trace peak-to-peak ≤ 6 % of height;
+    - a world-space foot trace: no planted foot moves more than 0.1 stud;
+    - no hop at the snap.
+- **Studio (8 · Studio sessions, pose captures; six views), plus three cameras:**
   - the clip's camera, eye at **hip height**, horizon through the hips;
   - the side view;
   - the gameplay camera.

@@ -16,6 +16,9 @@ When a fact here changes (Roblox ships something, a limit moves), the Architect 
 | [`DEBUGGING_AND_VALIDATION.md`](DEBUGGING_AND_VALIDATION.md) | Debugging procedure, bisecting with the sim hash, validation layers, test quality, statistics, determinism, netcode debugging, reviewing agent work | Dec 3 2026 |
 | [`VFX_ART.md`](VFX_ART.md) | 2D / anime effects art: smear types, slash shapes, three-phase timing, erosion, procedural drawing recipes, per-effect sheets, and verified Roblox flipbook specs (for T-170) | Dec 3 2026 |
 | [`MOTION_POSE_DESIGN.md`](MOTION_POSE_DESIGN.md) | Motion and pose design: why our run reads less exaggerated than the clip (measured), the principles (silhouette, line of action, splay, exaggeration budgets), run pass 3 values, and rules for every future pose (for T-180) | Dec 4 2026 |
+| [`MOTION_WEIGHT_BALANCE.md`](MOTION_WEIGHT_BALANCE.md) | Weight, balance, centre of mass and momentum in poses and motion; our build measured; landing, weight-shift and acceleration-lean changes (T-181, T-182) | Dec 4 2026 |
+| [`MOTION_ROOT_FEET_SPACING.md`](MOTION_ROOT_FEET_SPACING.md) | Hip height over time, foot contacts, sliding, stride versus speed, arcs and held-pose spacing; the run's foot skate and bob measured (T-180) | Dec 4 2026 |
+| [`MOTION_STAGING_CAMERA.md`](MOTION_STAGING_CAMERA.md) | Staging for our shift-lock camera and for opponents: silhouette size by distance, tells, per-pose fixes, the six-view capture protocol, camera options for the human (T-183) | Dec 4 2026 |
 | [`../RUN_CYCLE_CLIP.md`](../RUN_CYCLE_CLIP.md) | The human's running-animation clip: timing, poses, smear (T-168) | Dec 3 2026 |
 | [`../clips/`](../clips/) | Reference frames from the human's SPIKED clips (tap set, self-pass) | Dec 2–3 2026 |
 
