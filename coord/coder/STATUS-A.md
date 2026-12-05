@@ -6067,3 +6067,55 @@ are uploaded (`StillpointFx:Active()` = `FxMath.texturesReady("Stillpoint")`, fa
 - **Hash:** no code change. a9923504 is untouched.
 - **Next (A):** T-180 part 3 (the key fit above, then one re-capture session), or the T-194 uploads first if the human approves
   the folder.
+
+### T-180 part 3 — run key fit from part 2's gaps + Studio re-capture: hips and head bob in, head still hidden at f9 / f13 from the clip camera → Q-136 (Coder A)
+- **Keys (Config `Anim.Run`, all TUNE, `Anim.RunCycle` stays 0):** Start FrontHip 92 → **100**, BackHip −33 → **−38**, FrontShoulder 148 →
+  **122**, BackShoulder −44 → **−60**; End Lean −46 → **−42**, FrontHip 118 → **124**, BackHip −37 → **−40**, FrontShoulder 143 → **120**,
+  BackShoulder −46 → **−62**; **SwingTuck 130 → 140** (the lower hips left a 0.09-stud hop and a 1.0-stud, 3-touch slide at 130; §8 knee
+  max 145, TuneList max 140). Start.Lean stays −55: −50 put the run back over row 18 (3 touches, 1.0-stud slide). End.Lean −40 gave
+  5.7 % head bob, so I took −42 (4.7 %).
+- **New tool `tools/run_fit`** (`lune run tools/run_fit [Start.Field=v ...]`): offline T062 FK at the four compared frames, projected
+  through the clip camera's direction, printing head ÷ hip, width ÷ height and the forward hand top − the head centre, plus row 16's head
+  bob. Orthographic, so read its numbers as relative. Scratch scripts for rows 15 / 18 under any override were used for the fit and not committed.
+- **Rows (RunCycle.spec, 19 rows, all pass):** row 13 re-pinned to the part 3 keys. **New row 19:** the forward hand's top stays ≥ 0.2
+  stud below the head's centre through every hold, both steps (part 3: −0.31 worst; part 2's keys: +0.13), with part 2's keys
+  checked in-line through Tune. Mutations, each seen failing, then reverted: **m20** part 2's FrontShoulder 148 / 143 in Config → rows 13
+  and 19 fail; **m21** SwingTuck 130 → rows 15 (hop 0.0201 > 0.02) and 18 (0.71-stud slide) fail. 2 of 2 killed.
+- **Studio (one Play Solo on b978111 + the working tree, Rojo synced: stamp `b9781111…-20261205T114432Z` read back, Config Source shows
+  the part 3 values):** input lock ON for the session, OFF at the end (read back false). Server Tune `Anim.RunCycle` 1, reset after (read
+  back 0). Every Tune key I tried was reset (read back = Config). No Studio edits, nothing saved. Console: no errors. RootReport fell
+  back once after my server teleports (harness, as in part 2).
+  - **Knob read-back (server TuneDebug):** RunCycle 1, Start / End Lean −55 / −42, FrontHip 100 / 124, BackHip −38 / −40, FrontShoulder
+    122 / 120, BackShoulder −60 / −62, SwingTuck 140, SwingLift 100, Bob 0.2, BobEase 2, RateExp 0.5, HipSplay 14, FrontArmOut 25,
+    RootRoll 3, RunSmear 0.
+  - **Live trace (sprint 24.4 studs/s facing +X, 240 PreRender frames, 1.0–3.9 s):** feet cross every **16 frames** (one 15 / 17 pair) =
+    StepTime 0.267 held. **Head bob 0.228 stud = 4.4 %** (offline 4.7 %, bar 6 %). **Lowest sole +0.035** (never below). Touch frames
+    in the 0.05 band: L 5, R 6 over ~5.4 cycles, so **one frame per step**. **A-183's foot-lock call: no slide to lock.** Each touch is a
+    single frame, so the touch reads as a footfall and there's no foot-lock part.
+  - **Accept checks.** Same method for both rows: anchored copies at crossing +2 / +10 frames (f1 / f5 step B, f9 / f13 step A, as
+    part 2), the clip camera (eye at hip height, near side 78°, 6.5 studs, FOV 70). Head ÷ hip = image height of the head top over the
+    LowerTorso centre, both above the lowest foot point. Rays = 9 × 9 per camera-facing face, 2 faces. Part 2's keys were re-traced
+    through Tune in the same session. Note: part 2's own method read 1.62–2.01 for those same keys, so its numbers and these differ.
+
+    | check | f1 | f5 | f9 | f13 | clip / bar | result |
+    |---|---|---|---|---|---|---|
+    | head ÷ hip, part 3 | 2.18 | 2.65 | 2.43 | 3.11 | 2.1 / 2.9 / 2.7 / 2.7, ±10 % | **3 of 4** (+4 / −9 / −10.0 / **+15 %**) |
+    | head ÷ hip, part 2 keys | 2.15 | 2.47 | 2.36 | 2.79 | | 2 of 4 (−15 % f5, −13 % f9) |
+    | head rays of 162, part 3 (part 2) | 57 (52) | 58 (55) | **16 (4)** | **11 (3)** | head on the line of action | **FAIL at f9 / f13**: 4× better, still mostly hidden (Q-136) |
+    | UpperTorso rays, part 3 (part 2) | 75 (84) | 55 (64) | 95 (110) | 94 (105) | | the lower back arm covers a little more |
+    | width ÷ height, part 3 (part 2) | 1.01 (1.08) | 1.05 (1.08) | 1.69 (1.62) | 1.75 (1.64) | 1.84 / 1.88 / 2.27 / 2.12 | f9 / f13 wider, f1 / f5 still ~half |
+    | side view head ÷ hip, part 3 (part 2) | 2.17 (2.12) | 2.67 (2.47) | 2.32 (2.23) | 3.00 (2.67) | | |
+    | no sole below the floor | +0.035 | | | | ≥ 0 | pass |
+
+    The limb-clear check (≥ 3 of 4 limbs outside the torso) wasn't re-measured. Per the images, the back arm now trails further behind
+    (−60).
+  - **Head at f9 / f13:** no value of the arm or neck lifts it above 27 of 162 (table in Q-136). From a hip-height near-side camera,
+    the near upper arm sits between the lens and the face at a −55 lean. The fix is a design call: less Start lean (the clip's ~40°), an
+    arm across the body, or accept the gameplay view. **Asked in Q-136**, proposing to accept and offer the lean as a pick.
+- **Captures (`coord/coder/captures/`):** `t180-4-clip-p2-p3.jpg` (clip | part 2 | part 3 at f1 / f5 / f9 / f13, each labelled with its
+  numbers); `t180-5-side-gameplay-p3.jpg` (part 3 f9 side + gameplay camera: arms, legs and head all read clear from behind). Not sent
+  to the human yet: that waits for Q-136.
+- **Scope:** client pose only (`Anim.Run.*` + `tools/run_fit` + RunCycle.spec). `Anim.RunCycle` stays 0 and the sim never reads
+  `Anim.Run`, so the default hash **a9923504** is unchanged (by reasoning, as in part 1).
+- **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (667 s; Config changed → full: 2781 passed + 167 cached + 2 pending = 2950)`. WARN: default hash unmeasured (Config changed; reasoning above). Re-run after the rebase onto C's T-189 part 0 (my question renumbered Q-135 → Q-136, since C took Q-135): `PASS: all 7 checks (845 s; 2785 passed + 174 cached + 2 pending = 2961)`.
+- **Next (A):** the next lane A item while Q-136 is open (T-194 uploads still wait on the HUMAN.md folder approval).

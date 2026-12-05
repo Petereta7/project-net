@@ -1188,3 +1188,28 @@ delete tasks (or the decision) retag them.
 - **What's built:** `FeedbackMath.touchSound(kind, master, power, incoming, grade, jitter)`. Volume never falls with power (Spike: 0.6 below p 0.7, then linear to 1.0 at p 1). Pitch moves from 0 st at p 0.7 to `Tiers.Power.Spike.HeavySemitones` = **−2 st** at p 1, following GAMEFEEL_CAMERA_AUDIO_HAPTICS §3 ("−2 st at p = 1": lower = weightier). The hard dig goes −3 st with +3 dB (§3). The spec row checks that the pitch moves **monotonically toward HeavySemitones**, not that it rises.
 - **Proposed answer:** keep §3's direction (a heavier hit sounds lower). If the human's ear wants it higher, he can set `HeavySemitones` positive with no code change; the monotone row still holds.
 - **Also decided in code, please confirm:** (a) the old two-argument call `touchSound(kind, master)` keeps the flat `Kinds` values exactly, so ContactFeedback / PressAck don't change until A wires the tiers; (b) the random spread is the caller's draw `jitter` in −1..1 (clamped, NaN → 0), so the function stays pure; (c) "tap set +1 st" isn't built: a tap set has no own kind or flag at this call. A can pass it as a grade-like key, or I can add a `Tiers.Power.Set` ladder (+1 st at low power). Proposed: the ladder, in T-189 proper.
+### Q-136 — T-180 part 3: from the hip-height clip camera, the near forward arm still hides the head at f9 / f13 for any arm or neck value; less Start lean, accept the gameplay view, or something else? (Coder A, 2026-12-05 PST)
+- **Measured (Studio, live trace at 24.4 → anchored copies, the clip camera: eye at hip height, near side 78°, 6.5 studs, FOV 70; head rays
+  on its two camera-facing faces, of 162; the same method on part 2's keys through Tune for a fair baseline):**
+
+  | keys (all else part 3) | f1 | f5 | f9 | f13 |
+  |---|---|---|---|---|
+  | part 2 (FrontShoulder 148 / 143) | 52 | 55 | **4** | **3** |
+  | **part 3 (122 / 120, committed)** | 57 | 58 | **16** | **11** |
+  | FrontShoulder 105 / 103 | 57 | 58 | 25 | 19 |
+  | FrontShoulder 85 / 83, Neck 30 / 28 | 53 | 55 | 27 | 22 |
+  | Neck −6 / −8 | 52 | 53 | 9 | 6 |
+  | Neck 30 / 28 | 53 | 55 | 21 | 17 |
+  | Neck 50 / 48 | 48 | 49 | 22 | 18 |
+
+- **Why:** at Start.Lean −55 the head is only ~0.9 stud above the UpperTorso centre. From a camera at hip height on the near side, the
+  near upper arm (1 stud out from the midline, between the camera and the head) projects onto the face whatever its angle; 70 of 81
+  centre-face rays hit LeftUpperArm. The clip's trunk at f9 / f13 is ~40° (MOTION_POSE_DESIGN §1), so its head rides above its shoulders.
+- **Options:** (a) Start.Lean −55 → about −42 (the clip's f9 angle). This undoes part of the human's "tilted further down"; it needs the
+  foot rows re-fitted and the other bars re-measured. (b) The forward arm crosses toward the midline (FrontArmOut < 0), so it passes
+  behind the chest from the near side. That loses the arm splay that reads from behind. (c) Accept: from the gameplay camera (what
+  players see) the head, both arms and both legs read clear (`t180-5-side-gameplay-p3.jpg`); the hip-height clip camera stays a
+  fitting reference, not a bar for the head.
+- **Proposed answer:** (c) for this pass, and send the human the pair image (`t180-4-clip-p2-p3.jpg`) with (a) offered as a pick
+  ("more upright like the clip" vs "keep the deep lean"), since it trades against his earlier note. Until answered, A takes the next
+  lane A item.

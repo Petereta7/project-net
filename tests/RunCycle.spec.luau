@@ -30,6 +30,10 @@
 --   (m16) RunCycle.reach ignoring the Root's roll (pitch only): rows 5, 14, 17 and 18 fail.
 --   (m17) RunCycle.reach without hipHalf (both hips on the midline): rows 5, 14, 17 and 18 fail.
 --   (m18) RunCycle.rate without RateExp (ratio ^ 1): row 2 fails.
+-- T-180 part 3 (key fit from part 2's Studio pairs; tools/run_fit prints the offline silhouette numbers):
+--   (m20) part 2's FrontShoulder 148 / 143 back in Config: row 19 fails (hand top +0.13 from the head's centre) and
+--         row 13; the row also checks it in-line through Tune.
+--   (m21) part 2's SwingTuck 130 with part 3's lower hips: rows 15 (hop) and 18 fail.
 
 local Config = require("../src/shared/Config")
 local PoseMath = require("../src/shared/PoseMath")
@@ -399,7 +403,7 @@ return function(test)
 	end
 
 	test(
-		"T-180 row 13: pass 3 keys (MOTION_POSE_DESIGN §4 + the 8:40 PM additions) and their directions",
+		"T-180 row 13: pass 3 keys (MOTION_POSE_DESIGN §4 + the 8:40 PM additions; part 3 fit) and their directions",
 		function()
 			local p = RunCycle.defaults()
 			local want = {
@@ -407,10 +411,10 @@ return function(test)
 					Lean = -55,
 					Waist = -6,
 					Neck = 14,
-					FrontHip = 92,
-					BackHip = -33,
-					FrontShoulder = 148,
-					BackShoulder = -44,
+					FrontHip = 100,
+					BackHip = -38,
+					FrontShoulder = 122,
+					BackShoulder = -60,
 					BackArmCross = 20,
 					FrontAnkle = -20,
 					BackAnkle = -49,
@@ -420,13 +424,13 @@ return function(test)
 					RootRoll = 3,
 				},
 				End = {
-					Lean = -46,
+					Lean = -42,
 					Waist = -8,
 					Neck = 12,
-					FrontHip = 118,
-					BackHip = -37,
-					FrontShoulder = 143,
-					BackShoulder = -46,
+					FrontHip = 124,
+					BackHip = -40,
+					FrontShoulder = 120,
+					BackShoulder = -62,
 					BackArmCross = 22,
 					FrontAnkle = -45,
 					BackAnkle = -51,
@@ -612,6 +616,49 @@ return function(test)
 				expect.truthy(touches >= 1 and touches <= 2, `{side}: {touches} touches per cycle`)
 				expect.truthy(total <= 0.025, `{side}: {total * 1000} ms on the floor per cycle`)
 			end
+		end
+	)
+	test(
+		"T-180 part 3 row 19: the forward hand stays below the head through every hold (it hid the head at f9 / f13)",
+		function()
+			-- Part 2's clip-camera pairs: FrontShoulder 148 / 143 held the forward arm level at head height, so the near
+			-- forward arm covered the whole head at f9 / f13 (8 and 5 of 162 rays on it). Part 3 drops the hand to chest
+			-- height: its top stays HAND_CLEAR below the head's centre (the head is 1.2 tall) for the whole hold, both steps.
+			local HAND_CLEAR = 0.2
+			local function worst(p: RunCycle.Params): number
+				local w = RunCycle.transitionShare(p)
+				local top = -math.huge
+				for step = 0, 1 do
+					local hand = if step == 0 then "LeftHand" else "RightHand" -- step A: left arm forward
+					for i = 0, 100 do
+						local rig: any = RigFK.fk(
+							RunCycle.pose(step + w + (1 - w) * i / 100 * 0.999999, p, G),
+							false,
+							"T062"
+						)
+						local cf: CFrame = rig[hand].cf
+						local h = RigFK.size(hand, "T062") / 2
+						for _, x in { -1, 1 } do
+							for _, y in { -1, 1 } do
+								for _, z in { -1, 1 } do
+									local c = cf:PointToWorldSpace(Vector3.new(h.X * x, h.Y * y, h.Z * z))
+									top = math.max(top, c.Y - rig.Head.cf.Position.Y)
+								end
+							end
+						end
+					end
+				end
+				return top
+			end
+			local top = worst(RunCycle.defaults())
+			expect.truthy(top <= -HAND_CLEAR, `forward hand top {top} from the head's centre`)
+			-- part 2's keys put it back at head height (the row can tell)
+			withParams(
+				{ ["Anim.Run.Start.FrontShoulder"] = 148, ["Anim.Run.End.FrontShoulder"] = 143 },
+				function(p)
+					expect.truthy(worst(p) > -HAND_CLEAR, `part 2's arm {worst(p)}`)
+				end
+			)
 		end
 	)
 end

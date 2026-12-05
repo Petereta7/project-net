@@ -1504,17 +1504,17 @@ local Config = {
 			-- HipSplay 15, FrontArmOut 30, RootRoll 4) drift +-1..2.5 around it so no keyed joint stands still (rule 4).
 			Bob = 0.2, -- T-180 TUNE, studs the hips fall through a hold (0.15-0.35; 0.35 = less front-foot float, the human's call)
 			BobEase = 2, -- T-180 TUNE, the fall's exponent (2 = ease-in, ballistic)
-			SwingTuck = 130, -- T-180 TUNE, degrees the knees bend at mid-snap (research: 90; on these keys 90 leaves a ~0.17 stud hop, fitted 130 + SwingLift)
+			SwingTuck = 140, -- T-180 TUNE, degrees the knees bend at mid-snap (research: 90; pass 3 fitted 130; part 3's lower hips need 140, §8 knee max 145)
 			SwingLift = 100, -- T-180 TUNE, degrees the incoming thigh overshoots at mid-snap (a high knee; 0 = the hips hop)
 			RateExp = 0.5, -- T-180 TUNE, rate = (speed / SprintSpeed) ^ RateExp (1 = a fixed stride; 0.5 shortens it below sprint)
 			Start = { -- T-168 TUNE, step A's key at the start of its hold (clip f1 / f9); T-180 pass 3 values
 				Lean = -55, -- Root pitch: more tilt; the back leg reaches flat inside -40
 				Waist = -6, -- the chest curls over: a C-shaped line of action
 				Neck = 14, -- the head rides the line of action instead of perching on top
-				FrontHip = 92, -- front leg ~37° forward in the world: a wider spread, lower hips
-				BackHip = -33, -- back leg ~88° behind vertical (flat), inside HipExtendMin -40
-				FrontShoulder = 148, -- keeps the front arm ~85° forward after the extra trunk pitch
-				BackShoulder = -44, -- back arm ~105° behind, a little above horizontal like the clip
+				FrontHip = 100, -- front leg ~45° forward in the world (part 3: 92 -> 100): a longer stride, lower hips
+				BackHip = -38, -- back leg ~93° behind vertical (flat), inside HipExtendMin -40
+				FrontShoulder = 122, -- part 3: 148 -> 122, the hand at chest height so the arm no longer hides the head (part 2)
+				BackShoulder = -60, -- part 3: -44 -> -60, the back arm reaches further behind (a wider silhouette)
 				BackArmCross = 20, -- out, not in (R-191's -30): the arm clears the back and shows its full length
 				FrontAnkle = -20, -- stop levelling exactly: a heel-first front foot, less "boot"
 				BackAnkle = -49, -- a pointed foot extends the trailing leg's line (§8 floor -60)
@@ -1524,13 +1524,13 @@ local Config = {
 				RootRoll = 3, -- T-180: the trunk rolls toward the front (stance) leg
 			},
 			End = { -- T-168 TUNE, step A's key at the end of its hold (clip f6 / f13); T-180 pass 3 values
-				Lean = -46, -- the trunk rises as the hips sink (MOTION_WEIGHT_BALANCE §3.6), as in the clip
+				Lean = -42, -- the trunk rises as the hips sink (MOTION_WEIGHT_BALANCE §3.6), as in the clip (part 3: -46 -> -42, head on top)
 				Waist = -8,
 				Neck = 12,
-				FrontHip = 118, -- the front leg reaches on to ~72° forward (f5's ~61° and past)
-				BackHip = -37,
-				FrontShoulder = 143,
-				BackShoulder = -46,
+				FrontHip = 124, -- the front leg reaches on to ~82° forward (part 3: 118 -> 124, §8 max 130)
+				BackHip = -40,
+				FrontShoulder = 120,
+				BackShoulder = -62,
 				BackArmCross = 22,
 				FrontAnkle = -45, -- heel-first, still not levelled flat
 				BackAnkle = -51,
