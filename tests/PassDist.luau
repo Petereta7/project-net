@@ -28,7 +28,8 @@ function PassDist.distance(team: string, contact: Vector3): number
 end
 
 -- Splits { serve = Split, dig = Split } from decoded events (MatchRecord.decodeAll), in log order.
-function PassDist.collect(events: { any }): { [string]: Split }
+-- `only` (A-187, tests/TeamSplit): count only that team's passes (its letter in these events); nil = both teams.
+function PassDist.collect(events: { any }, only: string?): { [string]: Split }
 	local out: { [string]: Split } =
 		{ serve = { dists = {}, noSecond = 0 }, dig = { dists = {}, noSecond = 0 } }
 	local team: string? = nil -- the possession's team
@@ -37,7 +38,9 @@ function PassDist.collect(events: { any }): { [string]: Split }
 	local afterServe = false
 	local function close()
 		if pending then
-			out[pending].noSecond += 1
+			if only == nil or team == only then
+				out[pending].noSecond += 1
+			end
 			pending = nil
 		end
 	end
@@ -65,7 +68,7 @@ function PassDist.collect(events: { any }): { [string]: Split }
 						afterServe = false
 					elseif count == 2 and pending then
 						local c = vec(e.contact)
-						if c then
+						if c and (only == nil or e.team == only) then
 							table.insert(out[pending].dists, PassDist.distance(e.team, c))
 						end
 						pending = nil

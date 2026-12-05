@@ -1977,3 +1977,68 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (test_all 238 passed + 2819 cached + 2 pending = 3059). `default_hash
   --record` → 1b08f2db (tools/default_hash.txt in this commit). No Studio (bot ball-call choice only; no body / input change).
 - **Next (B):** A-187 one-team arm for `Bot.DiveSearch`, then R-069 fixes 2–4.
+
+### A-187 — `Bot.DiveSearch` FLIPPED to 1 on the one-team arm; new default hash **a1ba1027** (was 1b08f2db) (Coder B)
+- **Pick:** CURRENT ORDER B line, next item after A-188: A-187's one-team arm. Claim 6e03986. No pending X-###.
+- **BotParams:** `Bot.DiveSearch` was already a BotParam (TuneList group "Bots" feeds BotParams); a row now pins it (`TeamSplit.spec`).
+- **New tool:** `tests/TeamSplit` + `tools/team_split`: per-team numbers of a crossed `teamparams=` run. A team is its params
+  (`BotParams.encode`, "default" for `{}`), so the side-swapped halves pool per (seed, phase); a `swap` event moves the labels with the
+  bots. Per team: receiving side-out, first-ball side-out, dig (of the other team's attacks), kill, point share, set wins, in-system
+  dig / serve passes + PassDist medians; paired difference with a seed-clustered 95 % CI (`PhaseSweep.pairedDiff`). `PassDist.collect`
+  takes an optional team filter. `tests/TeamSplit.spec` 6 rows; **mutations 13 of 13 killed** (listed in the spec).
+- **Arm (A-187):** 60 × set × 4 phases, seeds 8500–8559, local, full logs; half 1 `{"A": {"Bot.DiveSearch": m}, "B": {}}`, half 2 the
+  same with A ↔ B, same seeds; `lune run tools/team_split <half1> <half2>`. 0 invariant fails in all 16 phase runs. Base = the 1b08f2db
+  code (HEAD 6e03986).
+
+  | search team vs default | dig | its receiving side-out | first-ball side-out | kill | point share | sets won | in-system dig passes | dig pass median |
+  |---|---|---|---|---|---|---|---|---|
+  | **mode 1** | 51.4 vs 47.0, **+4.4 [3.7, 5.0]** | 74.7 vs 66.8, **+7.9 [6.8, 8.9]** | +9.7 [8.3, 11.1] | +5.1 [4.4, 5.8] | **53.0 %** (+5.9 pts [5.1, 6.7]) | **77.5 %** (372 / 480) | 29.1 vs 36.6, −7.5 [−8.7, −6.4] | 14.87 vs 14.51 studs |
+  | mode 2 | 51.7 vs 46.9, +4.8 [4.2, 5.4] | 74.5 vs 66.0, +8.5 [7.5, 9.5] | +9.7 [8.3, 11.0] | +5.2 [4.5, 5.8] | 53.2 % (+6.4 [5.7, 7.1]) | 80.4 % | 29.5 vs 36.8, −7.2 | 14.86 vs 14.54 |
+
+  Serve passes: 100 % in system, median 2.01 for every team.
+  - **Flip rule (A-187):** the search team's dig rises ✓; its own receiving side-out doesn't drop (CI excludes 0, upward) ✓; its point
+    share / set wins don't drop ✓ → **flip mode 1**. Mode 2 doesn't beat mode 1: its point share is +6.4 vs +5.9 and its dig +4.8 vs
+    +4.4, with the CIs overlapping. It also adds the dive-vs-receive bid, so it's not taken.
+  - **Cost seen:** searched digs are harder balls: in-system dig passes −7.5 pts (median dig pass +0.36 studs). The receiving side-out
+    gain says the team still turns them into points more often. (Why the search team's *own* receiving side-out rises: its attacks
+    face the non-search defence in those rallies, and its extra digs give it more swings at the ball. The arm measures both together.)
+- **Code:** `src/shared/Config.luau` `Bot.DiveSearch = 1`, tag `FLAG B made:R-063 decide:A-187 rule:A-187 state:FLIPPED`, the arm's
+  numbers in the comment. TuneList row unchanged (0..2 step 1). The flag-0 branch (diveTask + windowDive) stays (the reach gates
+  still use `diveStart`; see the note below).
+- **Hash, state before / after:** before **1b08f2db**; `default_hash --record` → **a1ba1027** (p0: side-out 67.3, first-ball 43.8,
+  dig 52.9, kill 37.7, pass quality 0.832).
+  **Phase standard (mirror, 60 × set × 4, `--early-stop default`, vs `.cache/sweeps/r069f5on` = the 1b08f2db default):** stopped at
+  look 2 (20 sets): side-out DIFFERS −6.8 [RCI −13.6, −0.1], kill DIFFERS −8.4 [−11.5, −5.3], dig DIFFERS +8.1 [5.5, 10.8]; pass
+  quality −0.001 (spans 0); attacks +17.9 % (N4 WARN: longer rallies). This is the mirror effect Q-138 described: every extra dig is
+  the other team's lost side-out. A-187 decides on the one-team arm.
+- **Ledger:** Bot.DiveSearch MEASURED → FLIPPED (decide:A-187). Undecided flags 3 → **2 of 4** (Anim.RunCycle, Anim.RunSmear;
+  check_all: BUILT 2, MEASURED 0).
+- **Specs moved by the flip (default play changed). Each keeps its old-path assertion pinned with a `Bot.DiveSearch 0` override:**
+  - `DiveSearch.spec`: the default row reads 1.
+  - `BlockCover.spec` R-108 switch-0 + mutation rows and `SpikeCover.spec` R-110 switch-0 + mutation rows: windowDive is the only
+    dive that makes those log balls on the old path; the search plays them without it, so those rows run at DiveSearch 0.
+  - `StickyIntercept.spec`: the old-path wrapper (ReceiveIntercept 0 + AttackCoverWindow 0) adds DiveSearch 0. **New row:** on the
+    seed 8512 ball, the old path has no owner, but the search alone gives one owner with a dive, and so does the default. Mutation:
+    `diveSearch` returns nil → the row fails.
+  - `TapeRead.spec` audit row: at the default, side B's bot 104 dives the post-tape drop (it was unplayed), so the audit row pins
+    DiveSearch 0. A new `after` field (the first touch after the feint) shows the dive at the default and no touch on the old path.
+  - `TeamDefence.spec` pre-dive row (diveTask's 70 % timing) and `BotDriver.spec` commitCheck row (+ its take-off snapshot): on
+    the old dive path. At the default, the searched pre-dive at that take-off is the same with and without our block, so the
+    setup's "the block view changes the commit" has no case.
+  - `QuickCommit.spec` trade-off row (the flag is off by default): at the default, flag 1 still gets a block touch on the pin
+    (Block by 102), so the row runs at DiveSearch 0.
+  - `IntentDefence.spec` reach-gate row: the board's gate asks `diveStart`, so the probe reads the same path (DiveSearch 0).
+  - `MatchLog.spec` T-094 miss row (match6) and the R-070 regression + contrast recordings: `Bot.DiveSearch 0` added to the tune
+    lists "for the same reason" (the search digs those seeds' untouched balls).
+  - `PhaseSweep.spec` sameLog mutation: seed 3's first 4 rallies now open with jump serves only, so the floater toss change didn't
+    move play; the mutation now also raises `Serve.JumpTossApexY`.
+- **Note for the Architect (no play impact at the default):** `diveStart` (the old one-dive check) still gates reach in
+  `intentDefence` / `blockBoard` (the KILLED board path) and in the audits `auditReadCells` / `defenceCoverage`. It accepts deep
+  starts (X ≈ 38–46) that the search refuses (its start must be on court + 8). Found in IntentDefence's row: 15 of 28 diveStart-reached
+  cells have no searched dive. So at the default those two audits can count a deep cell as reachable that no bot will dive.
+  Proposal: a STANDBY item where the audits ask the search when `diveSearchMode() >= 1`, or else the T-160 item 5 cleanup of the
+  flag-0 branch.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (test_all 445 passed + 2638 cached + 2 pending = 3085; affected
+  full). `default_hash --record` → a1ba1027 (tools/default_hash.txt in this commit). No Studio (bot dive choice only; no body / input
+  change). Owed (lane A, low priority): a Play Solo look at a searched dive (pre-dive + dig dive) at the default.
+- **Next (B):** R-069 fixes 2–4 (one flag each; fix 3 on the board-0 path).

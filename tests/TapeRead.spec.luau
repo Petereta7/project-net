@@ -41,6 +41,7 @@ end
 
 type Run = {
 	received: string?, -- "Receive by <id> (B)" when side B played the ball after the tape
+	after: string?, -- A-187: the first touch after the feint, "<Kind> by <id> (<team>)" (the run doesn't stop on it)
 	tapeAt: number?,
 	taskAfter: { [string]: any }?, -- the defender's task after the first replan following the tape
 	stats: { [string]: number },
@@ -73,6 +74,9 @@ local function run(z: number, dz: number, record: boolean?, away: { number }?): 
 				out.taskAfter = if t then table.clone(t :: any) else {}
 			end
 			for _, line in s.log do
+				if out.after == nil and not string.find(line, "Feint by 1 (A)", 1, true) then
+					out.after = string.match(line, "(%a+ by %d+ %(%a%))")
+				end
 				local who = string.match(line, "Receive by (%d+) %(B%)")
 				if who then
 					out.received = who
@@ -181,9 +185,22 @@ return function(test)
 				-- R-110: unplayed needs no spike dive window either (a short lunge plays this post-tape drop)
 				-- T-141: with the bigger ball (radius 0.9375) bot 101 receives this drop; the row needs it unplayed, so
 				-- 101 stands in the deep corner (the defender 102 alone, as in A's X-010 scene)
-				local r = Tune.withOverrides({ ["Bot.AttackCoverWindow"] = 0 }, function()
+				-- A-187: and no dive search (Bot.DiveSearch 0): with it, side B's bot 104 dives the post-tape drop (checked
+				-- below), so it is no longer an unplayed tape ball
+				local r = Tune.withOverrides(
+					{ ["Bot.AttackCoverWindow"] = 0, ["Bot.DiveSearch"] = 0 },
+					function()
+						return run(-9, 1.5, true, { 101 })
+					end
+				)
+				local searched = Tune.withOverrides({ ["Bot.AttackCoverWindow"] = 0 }, function()
 					return run(-9, 1.5, true, { 101 })
 				end)
+				expect.truthy(
+					string.match(searched.after or "", "^Dive by %d+ %(B%)") ~= nil,
+					`A-187: a side B bot dives the post-tape drop ({searched.after})`
+				)
+				expect.equal(r.after, nil, "the old path: nobody touches it")
 				expect.equal(r.received, nil, "unplayed")
 				expect.equal(r.stats.missAuditTape, 1)
 				expect.equal(r.stats.missAuditSkipped, nil)

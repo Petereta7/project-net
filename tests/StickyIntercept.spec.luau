@@ -131,20 +131,26 @@ return function(test0)
 		"sticky: the covering pre-dive is kept, retimed to the real path, when the call finds no owner",
 		"sticky: a commit run that covers the path becomes a receive on the new path",
 		"not sticky: an intercept that doesn't cover the new path, a dive already pressed, a non-playing task",
+		"A-187: the dive search owns the seed 8512 ball with no previous task (the old path's 'no owner')",
 	})
 	-- R-063 fix 1: these worlds are built so the planner's exact intercept is out of reach (the case the sticky call
 	-- exists for). The box-aware receive reaches some of them, so the rows run on the old exact point
 	-- (Bot.ReceiveIntercept 0); with the box the sticky call still runs whenever no bot's box makes the ball.
 	-- R-110: the same for the spike's dive window (Bot.AttackCoverWindow 0): it finds a short lunge in some of them.
+	-- A-187: and for the dive search (Bot.DiveSearch 0, the default since A-187): it dives the seed 8512 ball with no
+	-- previous task at all (the row "A-187: the dive search owns ..." below), so the sticky call has nothing to do.
 	local function test(name: string, fn: () -> (), opts: any?)
 		test0(name, function()
 			local was = Tune.get("Bot.ReceiveIntercept")
 			local wasWindow = Tune.get("Bot.AttackCoverWindow")
+			local wasDive = Tune.get("Bot.DiveSearch")
 			Tune.set("Bot.ReceiveIntercept", 0)
 			Tune.set("Bot.AttackCoverWindow", 0)
+			Tune.set("Bot.DiveSearch", 0)
 			local ok, err = pcall(fn)
 			Tune.set("Bot.ReceiveIntercept", was)
 			Tune.set("Bot.AttackCoverWindow", wasWindow)
+			Tune.set("Bot.DiveSearch", wasDive)
 			if not ok then
 				error(err, 0)
 			end
@@ -165,6 +171,30 @@ return function(test0)
 			-- Without the bots' previous tasks (the old behaviour): nobody plays it.
 			local tasks = plan(world(traj, "Spike", SPIKED, bots(), nil))
 			expect.equal(#owners(tasks), 0, "no owner without prev")
+		end)
+	)
+
+	test0(
+		"A-187: the dive search owns the seed 8512 ball with no previous task (the old path's 'no owner')",
+		humanLimits(function()
+			local traj = spike()
+			local function ownersAt(params: { [string]: number }): { number }
+				return Tune.withOverrides(params, function()
+					return owners(plan(world(traj, "Spike", SPIKED, bots(), nil)))
+				end)
+			end
+			local old =
+				{ ["Bot.ReceiveIntercept"] = 0, ["Bot.AttackCoverWindow"] = 0, ["Bot.DiveSearch"] = 0 }
+			expect.equal(#ownersAt(old), 0, "the old path: nobody")
+			local search = table.clone(old)
+			search["Bot.DiveSearch"] = 1
+			local got = ownersAt(search)
+			expect.equal(#got, 1, "the search alone: one owner")
+			local t = Tune.withOverrides(search, function()
+				return plan(world(traj, "Spike", SPIKED, bots(), nil))
+			end)[got[1]]
+			expect.truthy(t.kind == "dive" or t.kind == "predive", `a dive ({t.kind})`)
+			expect.equal(#ownersAt({}), 1, "the default: one owner")
 		end)
 	)
 

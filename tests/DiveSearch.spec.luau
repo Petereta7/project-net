@@ -262,7 +262,7 @@ return function(test)
 		end
 	)
 
-	test("R-063 fix 3: Bot.DiveSearch modes and the TuneList row (0 .. 2, default 0)", function()
+	test("R-063 fix 3: Bot.DiveSearch modes and the TuneList row (0 .. 2, default 1 since A-187)", function()
 		local found = nil
 		for _, e in TuneList.Entries do
 			if e.path == "Bot.DiveSearch" then
@@ -273,7 +273,7 @@ return function(test)
 			found ~= nil and found.min == 0 and found.max == 2 and found.step == 1,
 			"TuneList Bot.DiveSearch 0 .. 2 step 1"
 		)
-		expect.equal(Config.Bot.DiveSearch, 0, "default off")
+		expect.equal(Config.Bot.DiveSearch, 1, "A-187: default mode 1 (the one-team arm)")
 		local was = Tune.get("Bot.DiveSearch")
 		for _, case in { { 0, 0 }, { 1, 1 }, { 2, 2 } } do
 			Tune.set("Bot.DiveSearch", case[1])

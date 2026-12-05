@@ -494,8 +494,10 @@ return function(test)
 			expect.equal(PhaseSweep.sameLog({ again[2] }, base).same, false)
 			-- Mutation: a change in play with the same header (a "flag 0" that isn't) -> differs at an event line.
 			local snap = Tune.snapshot()
+			-- (both serve styles' toss: A-187's default serves seed 3's first rallies with jump serves only)
 			local ok = Tune.set("Serve.FloaterTossHeight", Tune.get("Serve.FloaterTossHeight") + 0.5)
 			expect.truthy(ok)
+			expect.truthy(Tune.set("Serve.JumpTossApexY", Tune.get("Serve.JumpTossApexY") + 0.5))
 			local okRec, mutated = pcall(function()
 				return MatchRecord.record({ fps = 60, teamSize = 6, seed = 3 }, 4, "bbbbbbb").lines
 			end)

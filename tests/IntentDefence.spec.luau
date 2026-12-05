@@ -287,10 +287,20 @@ return function(test)
 							if not runs(s.w, b, o) then
 								local tEnd = o.traj.t0 + o.flight
 								local w2 = world(s.members)
-								local probe = BotBrain.preDive(
+								-- A-187: the gate asks diveStart (the old dive path), so the probe reads that path too
+								-- (Bot.DiveSearch 0); at the default, preDive runs the search
+								local probe = Tune.withOverrides(
+									{ ["Bot.DiveSearch"] = 0 },
+									BotBrain.preDive,
 									w2,
 									b,
-									{ cell = o.cell, p = 1, score = 0, traj = o.traj, flight = o.flight }
+									{
+										cell = o.cell,
+										p = 1,
+										score = 0,
+										traj = o.traj,
+										flight = o.flight,
+									}
 								)
 								expect.truthy(
 									probe ~= nil and (probe.diveAt :: number) <= tEnd,

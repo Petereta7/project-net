@@ -204,11 +204,15 @@ return function(test)
 		BotBrain.windowDive = function(): BotBrain.Task?
 			return nil
 		end
+		-- A-187 (Bot.DiveSearch 1, the default): the dive search plays these balls without windowDive, so the
+		-- mutation reads the flag-0 path, where windowDive is the only dive that makes them.
 		local ok, err = pcall(function()
-			for _, c in LOG_CASES do
-				local r, d = playLog(c)
-				expect.equal(r, "not_assigned", `{c.name}: {d}`)
-			end
+			Tune.withOverrides({ ["Bot.DiveSearch"] = 0 }, function()
+				for _, c in LOG_CASES do
+					local r, d = playLog(c)
+					expect.equal(r, "not_assigned", `{c.name}: {d}`)
+				end
+			end)
 		end)
 		BotBrain.windowDive = real
 		assert(ok, err)
@@ -219,7 +223,8 @@ return function(test)
 		function()
 			expect.equal(Tune.get("Bot.BlockCoverWindow"), 1, "on by default")
 			local ok, err = pcall(function()
-				Tune.withOverrides({ ["Bot.BlockCoverWindow"] = 0 }, function()
+				-- A-187: at the old hash's dive path (DiveSearch 0); the search plays them with no window dive at all
+				Tune.withOverrides({ ["Bot.BlockCoverWindow"] = 0, ["Bot.DiveSearch"] = 0 }, function()
 					for _, c in LOG_CASES do
 						local r, d = playLog(c)
 						expect.equal(r, "not_assigned", `{c.name}: {d}`)

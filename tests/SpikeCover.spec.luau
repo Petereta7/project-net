@@ -194,7 +194,8 @@ return function(test)
 		"R-110: Bot.AttackCoverWindow 0 (the old hash) = the log cases go unowned, as in the logs (T-141: the sharp crosses are received)",
 		function()
 			local ok, err = pcall(function()
-				Tune.withOverrides({ ["Bot.AttackCoverWindow"] = 0 }, function()
+				-- A-187: on the old dive path (DiveSearch 0); the search dives these without the window
+				Tune.withOverrides({ ["Bot.AttackCoverWindow"] = 0, ["Bot.DiveSearch"] = 0 }, function()
 					unowned("switch 0")
 				end)
 			end)
@@ -210,7 +211,9 @@ return function(test)
 				return nil
 			end
 			local ok, err = pcall(function()
-				unowned("mutation")
+				Tune.withOverrides({ ["Bot.DiveSearch"] = 0 }, function() -- A-187: the windowDive path
+					unowned("mutation")
+				end)
 			end)
 			BotBrain.windowDive = real
 			assert(ok, err)

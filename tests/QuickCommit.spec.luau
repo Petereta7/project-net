@@ -83,9 +83,11 @@ return function(test)
 	)
 
 	test("A-151: the trade-off: a decoy pulls the commit and the pin's block touch is lost", function()
-		local off = run("decoy0.3Medium", {})
+		-- A-187: the scene as written, on the old dive path (Bot.DiveSearch 0); at the default (search on), flag 1
+		-- still gets a block touch on the pin (Block by 102), so the trade-off has no case there
+		local off = run("decoy0.3Medium", { ["Bot.DiveSearch"] = 0 })
 		assert(blockTouch(off), `flag 0: the pin is block-touched ({off.after})`)
-		local on = run("decoy0.3Medium", ON)
+		local on = run("decoy0.3Medium", { ["Bot.QuickCommit"] = 1, ["Bot.DiveSearch"] = 0 })
 		local b = committed(on)
 		assert(b and b.tookOff and on.hitterTakeoff, "decoy0.3: a committed blocker took off")
 		assert(

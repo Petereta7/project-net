@@ -824,8 +824,11 @@ local Config = {
 		-- FLAG B made:R-110 decide:R-110 rule:none state:FLIPPED
 		AttackCoverWindow = 1, -- R-110 TUNE switch: 1 = on an attack ball (Spike / Feint), a bot with no receive and no diveTask dive tries BotBrain.windowDive too (R-108's shortest lunge anywhere in the low window): diveTask aims one dive (70 % of the lunge at the descent through 1.6), which on a fast spike would start before now, so a defender the read sent elsewhere (a T-090 commit) got no task at the spike's replan although a shorter lunge meets the ball; 0 = diveTask only on attacks (the old hash)
 		ReceiveFrontWait = 0.15, -- A-091 TUNE, s (0..0.3): with ReceiveFrontBias > 0, how long past the earliest makeable sample (ball behind the root) a receive may wait for one with the ball in front; none in time → the earliest. 0 = take the earliest makeable sample (as before R-101)
-		-- FLAG B made:R-063 decide:R-063 rule:R-063 state:MEASURED
-		DiveSearch = 0, -- R-063 fix 3 TUNE switch (discrete): 0 = diveTask's one dive (70 % of the lunge at the descent through 1.6, straight at the ball) + the R-108 / R-110 window dive, as before; 1 = BotBrain.diveSearch replaces them where a bot has no receive (the dig call and the lane pre-dive): 16 compass directions + the exact bearing x every lunge frame x ball samples in the dive box's band, the cheapest start (arrival + DivePenalty); 2 = 1, and a bot with a receive also bids its cheapest dive (the cheaper of the two is its bid)
+		-- A-187 one-team arm (teamparams search team vs default, side-swapped, 60 x set x 4, tools/team_split): mode 1 dig +4.4
+		-- [3.7, 5.0], its receiving side-out +7.9 [6.8, 8.9], point share 53.0 %, sets 77.5 %; mode 2 no better (+6.4 vs +5.9
+		-- point pts, CIs overlap). Flipped to 1 by A-187's rule.
+		-- FLAG B made:R-063 decide:A-187 rule:A-187 state:FLIPPED
+		DiveSearch = 1, -- R-063 fix 3 TUNE switch (discrete): 0 = diveTask's one dive (70 % of the lunge at the descent through 1.6, straight at the ball) + the R-108 / R-110 window dive (the old hash); 1 = BotBrain.diveSearch replaces them where a bot has no receive (the dig call and the lane pre-dive): 16 compass directions + the exact bearing x every lunge frame x ball samples in the dive box's band, the cheapest start (arrival + DivePenalty); 2 = 1, and a bot with a receive also bids its cheapest dive (the cheaper of the two is its bid)
 		-- R-069 fix 5 phase standard (flag 1 vs a9923504, 60 x set x 4): side-out +0.2 [-1.0, 1.4], kill -0.1, dig +0.1, all
 		-- SAME; flipped to 1 by A-188 (balance-neutral, and a re-planned ball keeps its owner instead of flickering between bots).
 		-- FLAG B made:R-069 decide:A-188 rule:R-069 state:FLIPPED

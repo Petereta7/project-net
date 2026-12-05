@@ -53,7 +53,13 @@ local function match6(): MatchRecord.Recording
 				difficulty = 1,
 				-- T-140: and at Ball.TimeScale 1 (the slower ball gives every bot more time; the row needs untouched balls);
 				-- A-155: and Bot.ChargedPeak 0 (the narrowed charged block moves this seed's rallies: no untouched ball in 12)
-				tune = { ["Bot.HumanLimits"] = 1, ["Ball.TimeScale"] = 1, ["Bot.ChargedPeak"] = 0 },
+				-- A-187: and Bot.DiveSearch 0 (the search digs this seed's untouched balls: none in 12)
+				tune = {
+					["Bot.HumanLimits"] = 1,
+					["Ball.TimeScale"] = 1,
+					["Bot.ChargedPeak"] = 0,
+					["Bot.DiveSearch"] = 0,
+				},
 			},
 			12,
 			"test"
@@ -84,6 +90,7 @@ local function recordR070(noSticky: boolean): MatchRecord.Recording
 				["Bot.AttackCoverWindow"] = 0, -- R-110: and without the spike dive window, for the same reason
 				["Dive.Distance"] = 14, -- T-129 / A-127: and with the old 14-stud dive, for the same reason
 				["Ball.TimeScale"] = 1, -- T-140: and with the TimeScale 1 ball, for the same reason
+				["Bot.DiveSearch"] = 0, -- A-187: and with the old dive path (no dive search), for the same reason
 			},
 		}, 7, "t")
 	end)

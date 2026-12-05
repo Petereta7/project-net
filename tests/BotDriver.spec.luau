@@ -403,8 +403,11 @@ local function takeoffSnap(): Snap
 	end
 	-- R-063 fix 1: the snapshot is seed 8500's first take-off under the receive planner these rows were written on
 	-- (Bot.ReceiveIntercept 0, the old exact point); the box-aware receive moves the rally to another moment
-	local was = Tune.get("Bot.ReceiveIntercept")
+	-- and the old dive path (A-187: Bot.DiveSearch 1, the default, digs seed 8500's early rallies on, so its first
+	-- take-off comes on another set)
+	local was, wasDive = Tune.get("Bot.ReceiveIntercept"), Tune.get("Bot.DiveSearch")
 	Tune.set("Bot.ReceiveIntercept", 0)
+	Tune.set("Bot.DiveSearch", 0)
 	local ok, err = pcall(function()
 		for _ = 1, 6 do
 			MatchSim.rally(sim)
@@ -414,6 +417,7 @@ local function takeoffSnap(): Snap
 		end
 	end)
 	Tune.set("Bot.ReceiveIntercept", was)
+	Tune.set("Bot.DiveSearch", wasDive)
 	if not ok then
 		error(err, 0)
 	end
@@ -1195,55 +1199,68 @@ return function(test)
 	test(
 		"commitCheck = commitDefence on the same world with our block view; press / stance cleared",
 		function()
-			local snap = takeoffSnap()
-			local a, bodies, log = checkRig(
-				snap,
-				{ key = 1, kind = "Set", possession = attackerOf(snap.team), airborne = true, delay = 0 }
-			)
-			-- one of ours already blocks in front of the hitter: the commit must plan around it
-			local blockerId: number? = nil
-			for id, b in bodies do
-				if blockerId == nil or id < blockerId then
-					blockerId = id
+			-- A-187: on the old dive path (DiveSearch 0). At the default the searched pre-dive is the same with and
+			-- without our block at this take-off, so the setup's "the block view changes the commit" has no case.
+			local wasDive = Tune.get("Bot.DiveSearch")
+			Tune.set("Bot.DiveSearch", 0)
+			local okRow, errRow = pcall(function()
+				local snap = takeoffSnap()
+				local a, bodies, log = checkRig(
+					snap,
+					{ key = 1, kind = "Set", possession = attackerOf(snap.team), airborne = true, delay = 0 }
+				)
+				-- one of ours already blocks in front of the hitter: the commit must plan around it
+				local blockerId: number? = nil
+				for id, b in bodies do
+					if blockerId == nil or id < blockerId then
+						blockerId = id
+					end
+					b.press = { kind = "Receive", from = 0, untilT = 1 }
+					b.stance = true
 				end
-				b.press = { kind = "Receive", from = 0, untilT = 1 }
-				b.stance = true
-			end
-			local bid = blockerId :: number
-			local side = bodies[bid].side
-			local goal = Vector3.new(side * 1, STAND, snap.hitter.pos.Z)
-			bodies[bid].task =
-				{ kind = "block", goal = goal, goalAt = 0, facing = BotBrain.netFacing(side), jumpCharge = 1 }
-			local blocking = { [bid] = { pos = goal, top = BotBrain.blockTop(1) } }
-			local expected = BotBrain.commitDefence(worldCopy(snap.w), snap.team, snap.hitter, blocking)
-			local unblocked = BotBrain.commitDefence(worldCopy(snap.w), snap.team, snap.hitter, {})
-			local function sig(t: { [number]: Task }): string
-				local o = {}
-				for id, task in t do
-					table.insert(o, `{id}:{task.kind}:{task.goal}`)
+				local bid = blockerId :: number
+				local side = bodies[bid].side
+				local goal = Vector3.new(side * 1, STAND, snap.hitter.pos.Z)
+				bodies[bid].task = {
+					kind = "block",
+					goal = goal,
+					goalAt = 0,
+					facing = BotBrain.netFacing(side),
+					jumpCharge = 1,
+				}
+				local blocking = { [bid] = { pos = goal, top = BotBrain.blockTop(1) } }
+				local expected = BotBrain.commitDefence(worldCopy(snap.w), snap.team, snap.hitter, blocking)
+				local unblocked = BotBrain.commitDefence(worldCopy(snap.w), snap.team, snap.hitter, {})
+				local function sig(t: { [number]: Task }): string
+					local o = {}
+					for id, task in t do
+						table.insert(o, `{id}:{task.kind}:{task.goal}`)
+					end
+					table.sort(o)
+					return table.concat(o, "|")
 				end
-				table.sort(o)
-				return table.concat(o, "|")
-			end
-			expect.truthy(sig(expected) ~= sig(unblocked), "setup: the block view changes the commit")
-			expect.truthy(count(expected) > 0, "setup: the commit retasks someone")
-			expect.equal(BotDriver.commitCheck(a, BotDriver.newCommitState(), snap.w.now), true)
-			for id, b in bodies do
-				local want = expected[id]
-				if want then
-					local got = b.task :: Task
-					expect.equal(got.kind, want.kind, `bot {id} kind`)
-					expect.vecNear(got.goal, want.goal, 1e-9, `bot {id} goal`)
-					expect.equal(b.press, nil, `bot {id} press cleared`)
-					expect.equal(b.stance, false, `bot {id} stance cleared`)
-					expect.equal(log.assigned[id], want.kind, `bot {id} assigned hook`)
-				else
-					expect.truthy(b.press ~= nil and b.stance, `bot {id} untouched`)
-					expect.equal(log.assigned[id], nil, `bot {id} no hook`)
+				expect.truthy(sig(expected) ~= sig(unblocked), "setup: the block view changes the commit")
+				expect.truthy(count(expected) > 0, "setup: the commit retasks someone")
+				expect.equal(BotDriver.commitCheck(a, BotDriver.newCommitState(), snap.w.now), true)
+				for id, b in bodies do
+					local want = expected[id]
+					if want then
+						local got = b.task :: Task
+						expect.equal(got.kind, want.kind, `bot {id} kind`)
+						expect.vecNear(got.goal, want.goal, 1e-9, `bot {id} goal`)
+						expect.equal(b.press, nil, `bot {id} press cleared`)
+						expect.equal(b.stance, false, `bot {id} stance cleared`)
+						expect.equal(log.assigned[id], want.kind, `bot {id} assigned hook`)
+					else
+						expect.truthy(b.press ~= nil and b.stance, `bot {id} untouched`)
+						expect.equal(log.assigned[id], nil, `bot {id} no hook`)
+					end
 				end
-			end
-			expect.equal(count(log.assigned), count(expected))
-			expect.equal(#log.reads, 1)
+				expect.equal(count(log.assigned), count(expected))
+				expect.equal(#log.reads, 1)
+			end)
+			Tune.set("Bot.DiveSearch", wasDive)
+			assert(okRow, errRow)
 		end
 	)
 

@@ -306,93 +306,100 @@ return function(test)
 
 	test(
 		"pre-dive: only when the run is too late and the dive's hit window covers the predicted arrival",
+		-- A-187: diveTask's pre-dive (70 % of the lunge at the low point) is the Bot.DiveSearch 0 path; the searched
+		-- pre-dive (the default) has its own rows in tests/DiveSearch.spec
 		function()
-			local contact = Vector3.new(-2, 12, 0)
-			local traj =
-				TouchMath.buildSpikeTo(contact, Vector3.new(30, 0, 10), 1, -1, 10) :: Trajectory.Trajectory
-			local flight = BallSim.plan(traj).landTime - traj.t0
-			local odd: BotTeam.LaneOdd =
-				{ cell = Vector3.new(30, 0, 10), p = 0.3, score = 0, traj = traj, flight = flight }
-			local low = Trajectory.timeAtHeight(traj, 1.6) :: number
-			local lowP = Trajectory.positionAt(traj, low)
-			local function w(now: number): BotBrain.World
-				return {
-					now = now,
-					dt = 1 / 60,
-					traj = traj,
-					plan = BallSim.plan(traj),
-					kind = "Set",
-					toucher = nil,
-					rally = {
-						possession = "A",
-						touches = 2,
-						lastToucher = nil,
-						lastWasBlock = false,
-						servingTeam = "A",
-						serveLive = false,
-					},
-					bots = {},
-					oneVsOne = false,
-					rng = BotBrain.rng(90),
-					difficulty = 1,
-				}
-			end
-			local function bot(d: number): BotBrain.BotView
-				-- d studs from the ball's low point, back along the ball's travel.
-				local back =
-					TouchMath.flatUnit(Vector3.new(contact.X - lowP.X, 0, contact.Z - lowP.Z)) :: Vector3
-				local p = Vector3.new(lowP.X, STAND, lowP.Z) + back * d
-				return {
-					id = 1,
-					team = "B",
-					side = 1,
-					pos = p,
-					facing = -Vector3.xAxis,
-					airborne = false,
-					busy = false,
-					stamina = 100,
-					role = "outside",
-					slot = 2,
-					position = 5,
-				}
-			end
-			local now = 9.7 -- the hitter's take-off, 0.3 s before the contact
-			local seen = { run = 0, dive = 0, none = 0 }
-			for d = 0, 30, 0.5 do
-				local task = BotBrain.preDive(w(now), bot(d), odd)
-				if task then
-					seen.dive += 1
-					expect.equal(task.kind, "predive")
-					local diveAt = task.diveAt :: number
-					expect.truthy(DiveMath.inHitWindow(low, diveAt), `d {d}: the window covers the arrival`)
-					expect.near(
-						diveAt + Tune.get("Dive.Duration") * 0.7,
-						low,
-						1e-9,
-						"box meets the ball at 70 %"
-					)
-				else
-					local tR = Trajectory.timeAtHeight(traj, STAND + 0.2) :: number
-					local pR = Trajectory.positionAt(traj, tR)
-					local b = bot(d)
-					local dist = Vector3.new(pR.X - b.pos.X, 0, pR.Z - b.pos.Z).Magnitude
-					if BotLimits.reaction() + dist / SPEED <= tR - 0.1 - now then
-						seen.run += 1
+			Tune.withOverrides({ ["Bot.DiveSearch"] = 0 }, function()
+				local contact = Vector3.new(-2, 12, 0)
+				local traj =
+					TouchMath.buildSpikeTo(contact, Vector3.new(30, 0, 10), 1, -1, 10) :: Trajectory.Trajectory
+				local flight = BallSim.plan(traj).landTime - traj.t0
+				local odd: BotTeam.LaneOdd =
+					{ cell = Vector3.new(30, 0, 10), p = 0.3, score = 0, traj = traj, flight = flight }
+				local low = Trajectory.timeAtHeight(traj, 1.6) :: number
+				local lowP = Trajectory.positionAt(traj, low)
+				local function w(now: number): BotBrain.World
+					return {
+						now = now,
+						dt = 1 / 60,
+						traj = traj,
+						plan = BallSim.plan(traj),
+						kind = "Set",
+						toucher = nil,
+						rally = {
+							possession = "A",
+							touches = 2,
+							lastToucher = nil,
+							lastWasBlock = false,
+							servingTeam = "A",
+							serveLive = false,
+						},
+						bots = {},
+						oneVsOne = false,
+						rng = BotBrain.rng(90),
+						difficulty = 1,
+					}
+				end
+				local function bot(d: number): BotBrain.BotView
+					-- d studs from the ball's low point, back along the ball's travel.
+					local back =
+						TouchMath.flatUnit(Vector3.new(contact.X - lowP.X, 0, contact.Z - lowP.Z)) :: Vector3
+					local p = Vector3.new(lowP.X, STAND, lowP.Z) + back * d
+					return {
+						id = 1,
+						team = "B",
+						side = 1,
+						pos = p,
+						facing = -Vector3.xAxis,
+						airborne = false,
+						busy = false,
+						stamina = 100,
+						role = "outside",
+						slot = 2,
+						position = 5,
+					}
+				end
+				local now = 9.7 -- the hitter's take-off, 0.3 s before the contact
+				local seen = { run = 0, dive = 0, none = 0 }
+				for d = 0, 30, 0.5 do
+					local task = BotBrain.preDive(w(now), bot(d), odd)
+					if task then
+						seen.dive += 1
+						expect.equal(task.kind, "predive")
+						local diveAt = task.diveAt :: number
+						expect.truthy(
+							DiveMath.inHitWindow(low, diveAt),
+							`d {d}: the window covers the arrival`
+						)
+						expect.near(
+							diveAt + Tune.get("Dive.Duration") * 0.7,
+							low,
+							1e-9,
+							"box meets the ball at 70 %"
+						)
 					else
-						seen.none += 1
+						local tR = Trajectory.timeAtHeight(traj, STAND + 0.2) :: number
+						local pR = Trajectory.positionAt(traj, tR)
+						local b = bot(d)
+						local dist = Vector3.new(pR.X - b.pos.X, 0, pR.Z - b.pos.Z).Magnitude
+						if BotLimits.reaction() + dist / SPEED <= tR - 0.1 - now then
+							seen.run += 1
+						else
+							seen.none += 1
+						end
 					end
 				end
-			end
-			expect.truthy(
-				seen.run > 0 and seen.dive > 0 and seen.none > 0,
-				`run {seen.run} dive {seen.dive} none {seen.none}`
-			)
-			-- A read below Bot.PreDiveMinP never pre-dives.
-			local unlikely = table.clone(odd)
-			unlikely.p = Tune.get("Bot.PreDiveMinP") / 2
-			for d = 0, 30, 0.5 do
-				expect.equal(BotBrain.preDive(w(now), bot(d), unlikely), nil)
-			end
+				expect.truthy(
+					seen.run > 0 and seen.dive > 0 and seen.none > 0,
+					`run {seen.run} dive {seen.dive} none {seen.none}`
+				)
+				-- A read below Bot.PreDiveMinP never pre-dives.
+				local unlikely = table.clone(odd)
+				unlikely.p = Tune.get("Bot.PreDiveMinP") / 2
+				for d = 0, 30, 0.5 do
+					expect.equal(BotBrain.preDive(w(now), bot(d), unlikely), nil)
+				end
+			end)
 		end
 	)
 
