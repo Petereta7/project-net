@@ -64,7 +64,7 @@ This pass **builds on what exists**:
   - an expanding crystalline **ripple** (billboard, 3 → 9.5 studs);
   - a **floor ripple** (5 → 14 studs);
   - **inward "time stopping" lines** converging on the hitter.
-- All of it **finishes before the map camera's 0.25 s tween ends**, so nothing covers the blue/red tiles.
+- It **ends 0.27 s after activation, 0.02 s after the map camera's 0.25 s tween** (corrected after Coder A's T-194 part 1 check; the first version of this line said "before"). Over those last 0.02 s the layers are at transparency ~0.8, so they don't hide the blue/red tiles. The recipe stays as it is. If Studio shows any tint over the tiles, shorten the ripple layers to 0.25 s in `recipe.json` and in Config together.
 - **Pick and release** (spec only, not previewed):
   - on the pick, a small floor ripple on the chosen cell (0.25 s, ice);
   - on the release, an outward ripple while the saturation tweens back over 0.15 s.
