@@ -212,6 +212,9 @@ return function(test)
 				end
 				return nil
 			end
+			function n.GetChildren(self: any): { any }
+				return table.clone(self.children)
+			end
 			function n.GetDescendants(self: any): { any }
 				local out = {}
 				local function rec(x: any)
@@ -413,6 +416,77 @@ return function(test)
 			g4:FindFirstChild("ServerScriptService").children = {}
 			local r4 = runSnippet(snippet, g4)
 			expect.truthy(string.find(r4, "missing root ServerScriptService/Server", 1, true), r4)
+		end
+	)
+
+	-- R-197 part 2 (A's 9:19 AM Dec 5 finding): Studio had two Shared.FxMath siblings, the current one and a stale T-194
+	-- copy. FindFirstChild returns one; Play may require the other. Every copy is compared and the count is a problem.
+	-- Mutations (run by hand on tests/RojoHeal.luau, each killed here): drop the `#list > 1` duplicate line -> the
+	-- identical-copies row reads SYNC OK; compare only list[1] -> the stale-second order reads only the duplicate line
+	-- (no stale copy 2/2); scan only FindFirstChild's root -> the duplicate-root row
+	-- misses both duplicate lines; drop the `duplicate root` line -> the duplicate-root row fails. 4 of 4 killed.
+	test(
+		"R-197 part 2: duplicate sibling scripts fail the deep check in both orders, every copy compared",
+		function()
+			local manifest = RojoHeal.buildManifest(ROOTS, FILES)
+			local snippet = RojoHeal.deepSnippet(ROOTS, manifest, "abc1234-20261205T000000Z")
+			local STALE = "local FxMath = {}\n-- T-194 copy\nreturn FxMath\n"
+			local CUR = FILES["src/shared/FxMath.luau"]
+			local function twoFx(first: string, second: string): any
+				local g = studioFrom(FILES)
+				local shared = g:FindFirstChild("ReplicatedStorage"):FindFirstChild("Shared")
+				local fx = shared:FindFirstChild("FxMath")
+				fx.Source = first
+				local twin = table.clone(fx)
+				twin.Source = second
+				twin.children = {}
+				table.insert(shared.children, twin)
+				return g
+			end
+			for _, order in { { CUR, STALE, 2 }, { STALE, CUR, 1 } } do
+				local r = runSnippet(snippet, twoFx(order[1], order[2]))
+				local tag = if order[3] == 2 then "stale second" else "stale first"
+				expect.truthy(string.find(r, "^SYNC FAIL 2 problem"), tag .. ": " .. r)
+				expect.truthy(
+					string.find(r, "\nduplicate ReplicatedStorage/Shared/FxMath x2", 1, true),
+					tag .. ": " .. r
+				)
+				expect.truthy(
+					string.find(
+						r,
+						`\nstale ReplicatedStorage/Shared/FxMath copy {order[3]}/2 studio `,
+						1,
+						true
+					),
+					tag .. ": " .. r
+				)
+				expect.equal(
+					string.find(r, "\nextra ", 1, true),
+					nil,
+					tag .. ": a manifest path is never extra"
+				)
+			end
+			-- two identical current copies: nothing is stale, but the duplicate alone fails
+			local same = runSnippet(snippet, twoFx(CUR, CUR))
+			expect.equal(
+				same,
+				"SYNC FAIL 1 problem(s), 7 scripts in the manifest\nduplicate ReplicatedStorage/Shared/FxMath x2"
+			)
+			-- a whole duplicate root folder (two ReplicatedStorage.Shared), the stale twin holding the old FxMath
+			local g, put = studioFrom(FILES)
+			local rs = g:FindFirstChild("ReplicatedStorage")
+			local first = rs:FindFirstChild("Shared")
+			rs.children = {}
+			put("ReplicatedStorage/Shared")
+			put("ReplicatedStorage/Shared/FxMath", STALE)
+			table.insert(rs.children, 1, first)
+			local r = runSnippet(snippet, g)
+			expect.truthy(string.find(r, "\nduplicate root ReplicatedStorage/Shared x2", 1, true), r)
+			expect.truthy(string.find(r, "\nduplicate ReplicatedStorage/Shared/FxMath x2", 1, true), r)
+			expect.truthy(
+				string.find(r, "\nstale ReplicatedStorage/Shared/FxMath copy 2/2 studio ", 1, true),
+				r
+			)
 		end
 	)
 

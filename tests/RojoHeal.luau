@@ -265,25 +265,34 @@ RojoHeal.DEEP_CHECK_FN = [[function(game, M, roots)
 		end
 		return inst
 	end
-	local lines, bad, want = {}, 0, {}
+	local lines, bad, want, copies = {}, 0, {}, {}
 	for _, e in M do
-		want[e[1] ] = true
-		local inst = find(e[1])
-		if inst == nil or not inst:IsA("LuaSourceContainer") then
-			bad += 1
-			table.insert(lines, "missing " .. e[1])
+		want[e[1] ] = e
+	end
+	-- R-197 part 2: scan every copy. Two same-named siblings (a root or any script / folder under it) are both walked,
+	-- because FindFirstChild returns only one of them and Play may require the other.
+	for _, rootPath in roots do
+		local segs, rootList = string.split(rootPath, "/"), {}
+		if #segs == 1 then
+			table.insert(rootList, find(rootPath))
 		else
-			local text = string.gsub(inst.Source, "\r", "")
-			local len, hash = #text, fnv(text)
-			if len ~= e[2] or hash ~= e[3] then
-				bad += 1
-				table.insert(lines, string.format("stale %s studio %d/%08x disk %d/%08x", e[1], len, hash, e[2], e[3]))
+			local parent = find(table.concat(segs, "/", 1, #segs - 1))
+			if parent then
+				for _, c in parent:GetChildren() do
+					if c.Name == segs[#segs] then
+						table.insert(rootList, c)
+					end
+				end
 			end
 		end
-	end
-	for _, rootPath in roots do
-		local root = find(rootPath)
-		if root then
+		if #rootList == 0 then
+			bad += 1
+			table.insert(lines, "missing root " .. rootPath)
+		elseif #rootList > 1 then
+			bad += 1
+			table.insert(lines, string.format("duplicate root %s x%d", rootPath, #rootList))
+		end
+		for _, root in rootList do
 			local all = root:GetDescendants()
 			table.insert(all, root)
 			for _, inst in all do
@@ -294,15 +303,42 @@ RojoHeal.DEEP_CHECK_FN = [[function(game, M, roots)
 						at = at.Parent
 					end
 					local path = table.concat(names, "/")
-					if not want[path] then
-						bad += 1
-						table.insert(lines, "extra " .. path)
-					end
+					copies[path] = copies[path] or {}
+					table.insert(copies[path], inst)
 				end
 			end
-		else
+		end
+	end
+	for path, list in copies do
+		if not want[path] then
+			for _ = 1, #list do
+				bad += 1
+				table.insert(lines, "extra " .. path)
+			end
+		end
+		if #list > 1 then
 			bad += 1
-			table.insert(lines, "missing root " .. rootPath)
+			table.insert(lines, string.format("duplicate %s x%d", path, #list))
+		end
+	end
+	for _, e in M do
+		local list = copies[e[1] ]
+		if list == nil then
+			bad += 1
+			table.insert(lines, "missing " .. e[1])
+		else
+			for i, inst in list do
+				local text = string.gsub(inst.Source, "\r", "")
+				local len, hash = #text, fnv(text)
+				if len ~= e[2] or hash ~= e[3] then
+					bad += 1
+					local which = if #list > 1 then string.format(" copy %d/%d", i, #list) else ""
+					table.insert(
+						lines,
+						string.format("stale %s%s studio %d/%08x disk %d/%08x", e[1], which, len, hash, e[2], e[3])
+					)
+				end
+			end
 		end
 	end
 	table.sort(lines)

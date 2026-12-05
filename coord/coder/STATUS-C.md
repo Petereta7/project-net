@@ -1354,3 +1354,21 @@
 - **Checks:** check_all PASS (all 7 checks, 985 s, full run: 261 of 287 specs reached; 2929 passed + 173 cached + 2 pending).
   `tests/run ReceiveRing` 6 of 6 PASS. The default-hash WARN is the Config edit (see Hash). Studio: owed (lane A).
 - **Next (C):** T-197 (load master-prompt) -> STANDBY.
+
+### R-197 part 2 — FIXED (Coder C)
+- **What:** `tools/sync_stamp --deep`'s Studio snippet (`tests/RojoHeal.luau` `DEEP_CHECK_FN`) now finds **duplicate siblings**, A's 9:19 AM case
+  (two `Shared.FxMath`, Play required the stale one, the old check said SYNC OK).
+  - The descendant scan runs first and records **every** script copy per path. Each sync root is looked up through its parent's
+    `GetChildren()`, so two same-named roots (two `ReplicatedStorage.Shared`) are both walked and give `duplicate root <path> xN`.
+  - A path seen more than once gives `duplicate <path> xN` (one problem), and **every** copy is compared with the manifest:
+    `stale <path> copy i/N studio len/hash disk len/hash`. A single copy keeps the part 1 line (`stale <path> studio …`).
+  - Manifest entries are now checked against the scan, not `FindFirstChild`; `missing` / `extra` / `missing root` read as before.
+- **Rows (`tests/RojoHeal.spec`, new row "R-197 part 2"):** current + stale FxMath siblings in **both orders** → `SYNC FAIL 2`, a
+  `duplicate … FxMath x2` line and `stale … copy 2/2` (resp. `1/2`), never `extra`; two identical current copies → exactly
+  `SYNC FAIL 1 … duplicate ReplicatedStorage/Shared/FxMath x2`; a duplicate `Shared` root whose twin holds the stale FxMath →
+  `duplicate root`, `duplicate … FxMath x2`, `stale … copy 2/2`. The fake tree got `GetChildren`. Part 1 rows unchanged and passing.
+- **Mutations (4 of 4 killed, by the new row):** drop the per-path count line (identical copies read OK); compare only `list[1]`
+  (stale-second order loses its stale line); scan only `FindFirstChild`'s root (duplicate-root row); drop the `duplicate root` line.
+- **Hash:** tools / tests only, no `src` change, 1b08f2db unchanged.
+- **Owed (lane A):** run `lune run tools/sync_stamp --deep` at the next Studio session start, after the human deletes the stale FxMath
+  (HUMAN.md 9:19): expect `SYNC OK n/n`; before the delete it should now print `duplicate ReplicatedStorage/Shared/FxMath x2`.
