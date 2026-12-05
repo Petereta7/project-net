@@ -309,6 +309,16 @@ add("Animation", "Anim.ReceiveRecoil.RootBack", 0.01, 0, 0.5, "Receive recoil: r
 add("Animation", "Anim.ReceiveRecoil.RootDown", 0.01, 0, 0.3, "Receive recoil: root dip (studs)") -- T-198
 add("Animation", "Anim.ReceiveRecoil.Knees", 1, 0, 30, "Receive recoil: knee bend (deg)") -- T-198
 add("Animation", "Anim.ReceiveRecoil.SlideBack", 0.05, 0, 0.5, "Receive recoil: slide (studs)") -- T-198 pt 2
+add("Animation", "Anim.ReceiveContact.LungeReach", 0.1, 0, 3, "Receive contact: lunge reach (studs)") -- T-202
+add("Animation", "Anim.ReceiveContact.HipShift", 0.05, 0, 1.5, "Receive contact: hip shift (studs)") -- T-202
+add("Animation", "Anim.ReceiveContact.MaxLean", 1, 0, 25, "Receive contact: spine lean (deg)") -- T-202
+add("Animation", "Anim.ReceiveContact.SlideMax", 0.05, 0, 0.6, "Receive contact: foot slide (studs)") -- T-202
+add("Animation", "Anim.ReceiveContact.CheatMax", 0.05, 0, 0.8, "Receive contact: ball cheat (studs)") -- T-202
+add("Animation", "Anim.ReceiveContact.HalfLife", 0.005, 0.01, 0.15, "Receive contact: spring half-life (s)") -- T-202
+add("Animation", "Anim.ReceiveContact.IkLead", 0.01, 0.1, 0.6, "Receive contact: IK lead (s)") -- T-202
+add("Animation", "Anim.ReceiveContact.IkFull", 0.01, 0, 0.3, "Receive contact: IK full before (s)") -- T-202
+add("Animation", "Anim.ReceiveContact.IkRelease", 0.01, 0.05, 0.5, "Receive contact: IK release (s)") -- T-202
+add("Animation", "Anim.ReceiveContact.DigBias", 1, 0, 15, "Receive contact: dig normal up (deg)") -- T-202
 add("Animation", "Anim.HeelPlantTime", 0.01)
 add("Animation", "Anim.ServeTossRefuseGrace", 0.05, 0.1, 1, "Refused toss: grace (s)") -- R-139
 add("Animation", "Anim.LookRate", 0.5)

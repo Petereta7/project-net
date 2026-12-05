@@ -97,6 +97,8 @@ return function(test)
 				or path == "Anim.Run.HipExtendMin"
 				-- T-194: the aligned viewers' ParticleEmitter ZOffset (toward the camera is negative)
 				or path == "Anim.Fx.AlignedZOffset"
+				-- T-202: the receive zones' heights are signed offsets from the root (the low zone is below the hips)
+				or path == "Anim.ReceiveContact.LowY"
 				-- T-189: the touch thump's pitch shifts are signed semitones (lower = weightier)
 				or (string.sub(path, 1, 15) == "Feedback.Tiers." and endsWith(path, "Semitones"))
 				-- T-189 part C: the crowd duck is a gain in dB (a cut is negative)

@@ -1707,6 +1707,49 @@ local Config = {
 			-- the recoil and handed back with the foot pin over "@hold". 0 = planted (the default until he picks; 0.3 = the other).
 			SlideBack = 0,
 		},
+		-- T-202 (human 10:40 AM PST Dec 5: "your arms should meet the ball in your hitbox rather than just reflecting off";
+		-- pick "lean to make up the distance, kind of like a lunge"; RECEIVE_CONTACT.md §4.2) TUNE: the receive-contact layer
+		-- (shared/ReceiveContact). The contact is predicted on the drawn path (closest approach to the platform sweet spot
+		-- Forward ahead / Up above the root, or the box-skin entry for buffered presses and bots), smoothed by a critically
+		-- damped spring; the needed reach goes to the lunge zone pose, then the hips, the spine lean, a small foot slide and
+		-- last a draw-only ball cheat. The platform IK aims the forearms (Proximal up from the wrists), on from tc - IkLead,
+		-- full by tc - IkFull, held to tc + one frame, out over IkRelease. Client presentation only: the hash doesn't move.
+		ReceiveContact = {
+			Forward = 1.4, -- = BallPhysicsEditor.RootOffset.Receive.Back
+			Up = 0.2, -- = BallPhysicsEditor.RootOffset.Receive.Down
+			Horizon = 1.2,
+			ScanStep = 1 / 60,
+			PredictRadius = 7,
+			HalfLife = 0.04,
+			MaxSpeed = 40,
+			Repick = 1.5,
+			Inertia = 0.15,
+			ZoneLead = 0.6,
+			LungeReach = 2.5,
+			HipShift = 1.0,
+			HipSpeed = 12,
+			SpineHeight = 1.6,
+			MaxLean = 15,
+			LeanLead = 0.4,
+			SlideMax = 0.4, -- human pick (10:40 AM): the feet may slide on the widest balls
+			LowY = -1.2,
+			WaistY = 0.2,
+			HighY = 1.8,
+			IkLead = 0.3,
+			IkFull = 0.1,
+			IkRelease = 0.2,
+			Rate = 360, -- 6 deg a 60-fps frame
+			LastRate = 720, -- 12 deg a 60-fps frame
+			LastWindow = 0.1,
+			FrameCap = 12,
+			Proximal = 0.25,
+			DigSpeed = 70,
+			DigBias = 7,
+			CheatMax = 0.5,
+			CheatFrames = 3,
+			SideFrames = 3,
+			AlongDecay = 0.85,
+		},
 		-- T-181 part 3 (MOTION_WEIGHT_BALANCE §3.3) TUNE: a grounded one-shot with PinFeet (Receive, Set, BackSet, Serve) started
 		-- from a planted hold keeps each ankle where it was at the shot's start (PoseMath.feetPin / pinFeet, legIK per leg), so the
 		-- keys' Root offsets shift the weight over still feet instead of sliding both along; the pin eases out over the last
