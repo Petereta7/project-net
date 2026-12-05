@@ -154,6 +154,7 @@
 **8:40 PM PST Dec 4 (live):** the human asked for **complete** research → character positioning in 3 parts: weight and balance, root / feet / spacing, staging and camera (`docs/research/library/MOTION_*.md`). T-180 is extended (foot skate, bob, hop, splay); new **T-181** (landings and grounded weight), **T-182** (acceleration lean and drag), **T-183** (staging). Lane A order when back: R-193 / T-173 rows → T-180 → T-181 → T-182 → T-183 → T-178 → T-169.2.
 **9:30 PM PST Dec 4 (live):** **complete per-animation research** (attack, ball control, defense / athletic; `docs/research/library/ANIM_*.md`) → **T-184 / T-185 / T-186** (A, after T-183). T-183's back-set change is held until T-181's foot pin, because of Balance.spec. **Architect owes** the ANIMATION_RESEARCH §2 / §10.x sheet rows for T-185. Lane A order: rows → T-180 → T-181 → T-182 → T-183 → T-184 → T-185 → T-186 → T-178 → T-169.2.
 **10:10 PM PST Dec 4 (live):** **complete game-feel research** (impact visuals, camera / audio / haptics, responsiveness; `docs/research/library/GAMEFEEL*.md`) → **T-187** (quick wins: serve sound, puff off the ball, unshaken aim, press acknowledgement, contact sync, failure feedback, grade display), **T-188** (impact recipe system), **T-189** (shake / FOV / sound tiers / haptics / settings). The human picks the priority, feel or poses first (HUMAN.md).
+**11:00 PM PST Dec 4 (live):** **VFX and SFX skills** built and tested (`docs/skills/`): T-191 loads them for the coders. The VFX checker found the run smear's `#8FA6CC` underlay under 3:1 contrast on mid sky, the horizon and the court line; fix that when the smear is refined (T-170.A, Architect art).
 **10:20 PM PST Dec 4 (live):** **T-190 coder-loop watchdog** (C next, ahead of T-174). The human's PC mods (master-band, coder-watch, net-picks, studio-link) are built; open questions now live in `coord/architect/PICKS.json` (the net-picks inbox), with preview images in `docs/art/picks/`.
 > - **C:** **T-190** → T-179 → T-174 part 1 → T-175 → T-176 → T-174 part 2 → T-177 (after the key).
 > - **A (when back):** R-193 / T-173 Studio rows → **T-180** → T-178 → T-169.2 …
@@ -1931,6 +1932,11 @@
     - a bounded joint jump on a pose switch;
     - mutations.
   - Studio before / after captures (dive → recover, hard landing). Flip to 1 if the pose_bench cost is in budget.
+
+### T-191 — Load the VFX and SFX skills in the coders' sessions (`docs/skills/`)   [lane C, small]
+- **Status:** OPEN, lane C, after T-190.
+- **Do:** copy `docs/skills/vfx-flipbook/` and `docs/skills/game-sfx/` to `.claude/skills/<name>/`, so every Claude Code session in the repo loads them. Add a `check_all` row checking that the copies match `docs/skills/` byte for byte; the Architect owns the source, and the copies are kept in sync. Lane A uses `vfx-flipbook` for T-170, T-188 and T-169.2, and `game-sfx` for T-189.
+- **Accept:** a session in the repo lists both skills, and the sync row fails when a copy drifts.
 
 ### T-190 — Coder-loop watchdog: dead or stuck coders restart by themselves (human 10:20 PM PST Dec 4)   [lane C; the human restarts the loops once]
 - **Status:** OPEN, **lane C next, ahead of T-174** (top priority: every lane was dead for about 12 h on Dec 4 and nobody noticed).
