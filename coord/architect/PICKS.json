@@ -1,6 +1,6 @@
 {
   "_about": "Open decisions for the human (Architect-owned). The net-picks mod shows status 'open' picks; an answer is appended to coord/HUMAN.md as a DECIDED line tagged [pick:<id>]. The Architect then sets status 'answered' with the answer.",
-  "updated": "2026-12-05T15:10Z",
+  "updated": "2026-12-05T15:35Z",
   "picks": [
     {
       "id": "gamefeel-priority",
@@ -264,6 +264,21 @@
       "status": "answered",
       "asked": "2026-12-05",
       "answer": "Yes, a small burst at release"
+    },
+    {
+      "id": "run-on",
+      "question": "New sprint (pass 4, upright like your clip): what next?",
+      "why": "Right column is the new sprint at your clip's lean. Head bob and footfalls pass. From the side at hip height, the front arm still covers the face in 2 of 4 frames, because it sits at face height; in your clip that arm is lower, at chest height. From the normal game camera (behind) everything reads clearly.",
+      "options": [
+        "Turn it on now",
+        "Lower the front arm first",
+        "Keep the old run for now"
+      ],
+      "recommended": "Lower the front arm first",
+      "status": "open",
+      "asked": "2026-12-05",
+      "image": "docs/art/picks/run-pass4-clip.png",
+      "imageCaption": "Left: your clip. Middle: pass 3 (deep lean). Right: pass 4 (your clip's lean). Rows are 4 moments of one stride."
     }
   ]
 }

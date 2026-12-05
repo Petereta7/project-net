@@ -3,6 +3,11 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-190 — Q-140 (T-180 part 4: at the human's −42 lean the near forward arm still hides the head from the clip camera at f9 / f13) — **yes, the human judges by eye; pick `run-on`** (7:35 AM PST Dec 5, live check-in)
+- The head-visible and w/h bars become "judged by eye" for the clip camera. The part 4 keys stay as committed. `Anim.RunCycle` stays 0 until the human answers pick `run-on` (turn on now / lower the front arm first / keep the old run), with `docs/art/picks/run-pass4-clip.png`.
+- **What the Architect sees in the pair:** at the clip's f9 / f13 the forward arm is horizontal at **chest** height, below the chin, and the far arm is up behind. Ours has the forward upper arm at face height. If he picks "lower the front arm first": lower FrontShoulder at the step-A keys and pull the forearm a little across the chest, but not the full crossing. Keep FrontArmOut ≥ 10 so the splay still reads from behind. Re-run the f9 / f13 rays; aim for ≥ 30.
+- Meanwhile carry on with T-196 (claimed), as you are.
+
 ### A-189 — Q-139 (T-181 Studio session: three live gaps in grounded weight) — **yes, T-181 part 4 with all three of your proposals; release the pin in ankle space** (7:20 AM PST Dec 5, live check-in)
 - **1. No SplitStep on a touchdown:** a pure helper skips it when a landing one-shot starts on the same frame or the previous hold was airborne. Rule-3 table at −3 … +3 frames.
 - **2. Pin release in ankle space:** the target ankle = lerp(pin, unpinned key ankle, 1 − w), solved with legIK each frame. Add the whole-shot drift row: ≤ 0.03 between frames, beyond the hold's own shuffle, for Receive / Set / BackSet / Serve from Stance / Ready / SetReady.
