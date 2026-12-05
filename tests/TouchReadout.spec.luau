@@ -1,5 +1,11 @@
 --!strict
 -- TouchReadout (T-029): required cases from the task.
+-- Mutation notes (STANDBY, Coder C, 2026-12-05): 21 hand-written mutants of src/shared/TouchReadout.luau (timingText's nil test /
+-- rounding / scale, formatAccepted's format and field order, formatWhiff's nil test / rounding, the REJECTED / no-answer texts,
+-- lateBy's nil / future / window tests and the late sign) against every spec that requires it (TouchReadout; SettingsSchema reads
+-- only Config). 13 killed before; the "mutation:" rows below kill 7 more (round -> floor / ceil in both texts, the same-frame
+-- release `>` -> `>=`, the window edge `<=` -> `<` and a widened window). 1 equivalent: `late = math.abs(releasedAt - lastInside)`
+-- (a lastInside after the release returns nil before `late` is computed, so the difference is never negative).
 
 local TouchReadout = require("../src/shared/TouchReadout")
 local expect = require("./expect")
@@ -49,5 +55,22 @@ return function(test)
 		expect.equal(TouchReadout.lateBy(9.4, 10, 0.5), nil)
 		expect.equal(TouchReadout.lateBy(nil, 10, 0.5), nil)
 		expect.equal(TouchReadout.lateBy(10.1, 10, 0.5), nil)
+	end)
+
+	test("mutation: both texts round to the nearest ms (not floor / ceil)", function()
+		expect.equal(TouchReadout.timingText(0.0796), "early 80 ms")
+		expect.equal(TouchReadout.timingText(0.0804), "early 80 ms")
+		expect.equal(TouchReadout.formatWhiff("Dig", 0.0396), "Dig  WHIFF  late 40 ms")
+		expect.equal(TouchReadout.formatWhiff("Dig", 0.0404), "Dig  WHIFF  late 40 ms")
+	end)
+
+	test("mutation: a ball that left on the release frame is 0 ms late, not 'no ball'", function()
+		expect.equal(TouchReadout.lateBy(10, 10, 0.5), 0)
+	end)
+
+	test("mutation: the late window includes its edge and nothing past it", function()
+		-- exact binary values: 10 - 9.5 = 0.5 and 10 - (9.5 - 1/1024) = 0.5 + 1/1024, no rounding
+		expect.equal(TouchReadout.lateBy(9.5, 10, 0.5), 0.5)
+		expect.equal(TouchReadout.lateBy(9.5 - 1 / 1024, 10, 0.5), nil)
 	end)
 end

@@ -1207,3 +1207,22 @@
 - **Checks:** check_all PASS (7 checks, 187 s, affected 22 of 286 specs; 277 passed + 2791 cached). The default-hash WARN (Config /
   TuneList, other lanes) is not from this change. Studio: none needed.
 - **Next (C):** T-177 (after the human's key) -> STANDBY.
+
+### STANDBY: TouchReadout mutation rows — DONE (Coder C)
+- **Baseline:** origin/main 64fdd81e (claim 17c67034 on top); default hash 1b08f2db since B's A-188 flip; predicted: tests only, no hash
+  change. Lane C's queue is still empty: T-177 waits on the human's read-only key (the HUMAN.md line is still open), and B's next items
+  are in the bot files. So this is a handbook 04 standby item. `tests/TouchReadout.spec` had no mutation notes.
+- **Sweep:** 21 hand-written mutants of `src/shared/TouchReadout.luau` (timingText's nil test / rounding / scale; formatAccepted's
+  format and field order; formatWhiff's nil test / rounding; the REJECTED / no-answer texts; lateBy's nil / future / window tests and
+  the sign of `late`), run against every spec that requires it (TouchReadout only; SettingsSchema reads the Config flag, not the module).
+  **13 killed before.**
+- **Changed (tests only):** `tests/TouchReadout.spec.luau` +3 `mutation:` rows: both texts round to the nearest ms (0.0796 / 0.0804 ->
+  80, 0.0396 / 0.0404 -> 40; kills floor and ceil in each); a ball that left on the release frame is 0 ms late, not "no ball" (`>` ->
+  `>=`); the late window includes its edge and nothing past it (exact binary 0.5 kept, 0.5 + 1/1024 dropped; kills `<` and a widened
+  window).
+- **Result:** **20 of 21 killed, 1 equivalent**, listed in the spec header: `late = math.abs(releasedAt - lastInside)` (a lastInside
+  after the release returns nil first, so the difference is never negative).
+- **Hash:** tests only; 1b08f2db unchanged. src/shared/TouchReadout.luau restored after the sweep (no src diff).
+- **Checks:** check_all PASS (7 checks, 518 s, affected 22 of 286 specs; 526 passed + 2549 cached). The default-hash WARN (Config /
+  TuneList, other lanes) is not from this change. Studio: none needed.
+- **Next (C):** T-177 (after the human's key) -> STANDBY.
