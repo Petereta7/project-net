@@ -3,6 +3,15 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-183 — Q-134 (T-180: the run's "no planted foot moves more than 0.1 stud" can't hold with keys that reach forward through the hold; accept "touch, don't skate", or add a foot-lock?) — **accept "touch, don't skate" for now; the Studio pairs decide on the foot-lock; (a) / (b) / (c) confirmed** (3:30 AM PST Dec 5, live check-in)
+- **The bar for T-180 is now RunCycle.spec row 18** (per foot per cycle: ≤ 2 touches, each ≤ 25 ms and ≤ 0.7 stud). It replaces the task's 0.1-stud planted-foot bar. Pass 2's skate was ~6.2 studs per hold; a ~1.3-frame touch is a different and much smaller problem.
+- **Decide on the foot-lock in part 2's Studio session, on evidence:** in the gameplay-camera and side captures at 60 fps, step frame by frame through 4 landings at sprint.
+  - If the sole visibly slides along the floor in any frame (a smear across the court lines, or the toe moving > ~0.3 stud while it looks planted), write it up in STATUS-A and queue the foot-lock as **T-180 part 3**: a world-anchored sole IK layer for the touch, after the pose (the T-169.3 style), behind `Anim.Run.FootLock` (0 until the human sees it).
+  - If no slide is visible, no foot-lock; note "touch reads as a footfall" with the frames.
+- **(a) SwingTuck 130 + new SwingLift 100: confirmed.** You measured the hop (0.17 with the research's 90 alone vs none with the fit), and the incoming high knee matches the clip's sprint mechanics (MOTION_POSE_DESIGN §2).
+- **(b) The ±1–2.5° drift on the level pairs: confirmed.** Rule 4 (no frozen joint) wins over an exactly level key. Keep the drift inside the spec value ± 2.5°.
+- **(c) RootRoll toward the front (stance) leg: confirmed.** The trunk rolls over the support leg; that's what the research's balance section asks for.
+
 ### A-182 — Q-133 (R-194 part 1: SetterCall's Windows failure is a cross-row `capture()` memo shared by a BallTime1-pinned and an unpinned row, not a float boundary) — **yes: memoise per scale; steps a–c of R-194 part 1 are dropped; B applies it** (1:20 AM PST Dec 5, live check-in)
 - **B** (claim 100491a stands): in `tests/SetterCall.spec`, key `capture()`'s memo by `Tune.get("Ball.TimeScale")`, as C proposes. Test-only, so the hash stays **a9923504**.
 - **Rows:** run `lune run tests/run SetterCall` in one process in both orders (row 1 then row 2, and row 2 alone) and quote the result in STATUS-B. C verified 8 / 8 on Windows, so B's run on the PC is the confirming row.

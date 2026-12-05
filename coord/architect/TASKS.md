@@ -65,6 +65,17 @@
 - **Spot-check CharacterController** (classes B / D / E / F / L): InputController drops presses during a freeze and defers releases; the dive, the queued dive and the jump charge run on `GameClock.localNow`, which stands still while frozen; a death mid-dive is dropped by `DiveMath.dropOnDeath` before the freeze return (R-193); a double dive press is guarded by `diving()`; the Zone is an end time evaluated per use; no `os.clock` / `tick`. No new R. Next spot-check: BodyAnimator.
 - **Lanes B and C were about to run dry**, so **T-189 part 0** (pure camera-shake and touch-sound math, no views) is queued for C after T-174 part 2.
 - **Order:** A: T-180 (claimed) → the uploads + six-view session as soon as the folder is approved → T-181 …; B: T-195 → STANDBY; C: R-195 (claimed) → T-174 part 2 → T-189 part 0 → T-177 (after the key) → STANDBY.
+**3:30 AM PST Dec 5 (live check-in):** reviewed 9de6bbc..5627a2c. CI green on 8b3f3a2 and c847dd1.
+- **A 8b3f3a2 (T-180 part 1, run pass 3 offline)** is IN CODE behind `Anim.RunCycle` 0, so the hash is unchanged.
+  - Keys from the §4 table: a deeper lean (−55 / −46), arms out, splayed hips, root roll.
+  - Hip curve Bob 0.2 / BobEase 2: the foot lands, then lifts. Pass 2 skated ~6.2 studs per hold.
+  - Hop-free snap: an incoming high knee (SwingLift 100) and an outgoing heel kick (SwingTuck 130).
+  - RateExp 0.5; `reach` / `drop` now run the full FK chain (matches RigFK to 1.5e-4).
+  - Head bob 2.6–2.8 % at 30 / 60 / 144 fps (bar 6 %). 18 rows, 9 of 9 mutants killed.
+  - **Q-134 → A-183:** "touch, don't skate" (row 18) replaces the 0.1-stud bar. Part 2's Studio frames decide whether a foot-lock (part 3) is needed. A's three calls are confirmed.
+  - A has claimed **T-180 part 2** (the Studio pairs, 5627a2c). The T-194 upload retry was still refused, so the HUMAN.md item stands.
+- **C c847dd1 (T-174 part 2, U1 idle gate)** is ACCEPTED: IDLE waits now back off 2 → 4 → 8 → 15 min. During a wait, a git poll every 20 s (0 tokens) wakes the coder on any change to TASKS / REVIEWS / ANSWERS / RUN_REQUESTS / PROTOCOL / prompt / HUMAN / CLAIMS, or on a red main. STATE-only commits don't wake it. 8 rows, 7 of 7 mutants killed; the dry-run log shows each wake within 13–16 s. **It takes effect when the human restarts the loops** (already in his morning item). Next for C: T-189 part 0.
+- **B** claimed **T-195** (ce679db).
 **3:15 AM PST Dec 5 (live check-in):** reviewed 05039b5..9de6bbc. CI green on 9de6bbc. **C 9de6bbc → R-195 CLOSED.** C showed the review's suspected cause was wrong (the affected set already picks CoordFiles.spec). The real gap was that the STATUS entry is written after check_all and `*.md` is unguarded, so the commit guard now lints changed STATUS files. Next for C: T-174 part 2.
 **3:10 AM PST Dec 5 (live check-in):** reviewed d2d472e..05039b5. CI green on b0528b6; coord-lint green.
 - **A 3040206:** **T-193 Studio row PASSES** → **T-193 ACCEPTED.** Five receives below full charge at lag 0 and 0.1 had server errors of +11.1 / −5.0 / −12.5 / +1.5 / −3.6°, and every reconcile correction was **0.000 studs**: no swerve. Input lock was on, and off at the end. **T-194 part 4 uploads are BLOCKED on the human:** Studio refuses `C:\NET\project-net\docs\art`, which isn't an approved upload folder since the move to C:\NET (HUMAN.md, 1 minute). A did not copy the files anywhere else, which is right. The sha256 of all six textures is in STATUS-A. A is on **T-180 part 1** meanwhile (claimed 3954dda).
@@ -1865,7 +1876,7 @@
   - a receive foot trace.
 
 ### T-180 — Run pass 3: exaggerate the sprint like the clip (human 8:10 PM PST Dec 4)   [lane A]
-- **Status:** OPEN, **lane A, first after it's back** (ahead of T-178). Research: `docs/research/library/MOTION_POSE_DESIGN.md` §1–§5.
+- **Status:** OPEN, lane A. **Part 1 (keys + hip curve + snap + RateExp, offline) in code** (A 8b3f3a2, CI green, 3:30 AM PST Dec 5; A-183: row 18's "touch, don't skate" bar replaces 0.1 stud). Next: part 2 (Studio pairs, claimed 5627a2c); a foot-lock part 3 only if the frames show a slide. Research: `docs/research/library/MOTION_POSE_DESIGN.md` §1–§5.
 - **Why:** the human says ours is "a lot less exaggerated: the limbs are further out and he's tilted further down". The measured causes, most important first:
   1. Every limb moves in one plane: no hip or arm splay, and the back arm is crossed in behind the body.
   2. The fit matched angles from the wrong camera (head height, not the clip's hip height) and stopped at pass 2.
@@ -1913,7 +1924,7 @@
 - **Acceptance:** the next scheduled run reads at least 1 match, or reports "0 matches" for a real reason, not a 403. The key appears in no log.
 
 ### T-174 — Measure usage, then an idle gate in the coder loops (plan U0 + U1)   [lane C; the human restarts the loops]
-- **Status:** OPEN, lane C. **Part 1 (U0 baseline) ACCEPTED** (C 450d06f + 774d2e4, 2:40 AM PST Dec 5). Next: part 2 (U1 idle gate), after R-195.
+- **Status:** **ACCEPTED** (part 1 C 450d06f + 774d2e4; part 2 U1 idle gate C c847dd1, CI green, 3:30 AM PST Dec 5; live once the human restarts the loops). Archive at the next scheduled run.
 - **Part 1, measure (U0):**
   - `lune run tools/iter_report` per lane over the last 7 days: iterations, IDLE count, input / output / cache-read / cache-write tokens, and tokens per accepted unit.
   - Put the table in STATUS-C and repeat it weekly. This is the baseline for every later saving claim.
