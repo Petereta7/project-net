@@ -10,6 +10,9 @@ local TestCache = require("./TestCache")
 local TestImpact = require("./TestImpact")
 local expect = require("./expect")
 
+-- the platform the key rows use (R-194 part 2)
+local P = "linux/x86_64"
+
 local function sha(s: string): string
 	return serde.hash("sha256", s)
 end
@@ -138,14 +141,49 @@ return function(test)
 		expect.equal(depText(back), depText(deps))
 		expect.equal(TestCache.decodeDeps("X.spec.luau > other", text), nil)
 		expect.equal(
-			TestCache.decodeDeps("X.spec.luau > t", (string.gsub(text, "testcache%-2", "testcache-0"))),
+			TestCache.decodeDeps("X.spec.luau > t", (string.gsub(text, "^# [^ ]+", "# testcache-0"))),
 			nil
 		)
 		expect.equal(
-			TestCache.decodeDeps("X.spec.luau > t", "# testcache-2 X.spec.luau > t\nno tab here\n"),
+			TestCache.decodeDeps("X.spec.luau > t", `# {TestCache.VERSION} X.spec.luau > t\nno tab here\n`),
 			nil
 		)
 	end)
+
+	-- R-194 part 2: a pass on one OS / arch never vouches for another. Mutation: drop `platform` from the key's parts
+	-- -> the first expect fails (windows and linux keys equal).
+	test(
+		"key (R-194): the platform is in the key; same platform, same key; testcache-3 drops older entries",
+		function()
+			local files = { ["a.luau"] = "return 1" }
+			local h = TestCache.hasher(fakeFs(files), sha)
+			local deps = { { kind = "file", path = "a.luau" } }
+			local win = TestCache.key("T", deps, h.hashOf, sha, "windows/x86_64")
+			local linux = TestCache.key("T", deps, h.hashOf, sha, "linux/x86_64")
+			expect.truthy(win ~= nil and linux ~= nil and win ~= linux, "windows vs linux: different keys")
+			expect.truthy(
+				TestCache.key("T", deps, h.hashOf, sha, "windows/aarch64") ~= win,
+				"the arch is in the key too"
+			)
+			expect.equal(
+				TestCache.key("T", deps, h.hashOf, sha, "windows/x86_64"),
+				win,
+				"same platform, same key"
+			)
+			expect.equal(TestCache.platform({ os = "windows", arch = "x86_64" }), "windows/x86_64")
+			expect.equal(TestCache.platform(process), `{process.os}/{process.arch}`)
+			expect.equal(
+				TestCache.VERSION,
+				"testcache-3",
+				"bumped with the key change: every old entry misses once"
+			)
+			expect.equal(
+				TestCache.decodeDeps("T", "# testcache-2 T\nfile\ta.luau\n"),
+				nil,
+				"a testcache-2 dep list is no entry"
+			)
+		end
+	)
 
 	test(
 		"key: same inputs -> same key; any dep's bytes, the id or the dep list change it; unreadable -> nil",
@@ -153,18 +191,21 @@ return function(test)
 			local files = { ["a.luau"] = "return 1", ["b.luau"] = "return 2" }
 			local h = TestCache.hasher(fakeFs(files), sha)
 			local deps = { { kind = "file", path = "a.luau" }, { kind = "file", path = "b.luau" } }
-			local k1 = TestCache.key("T", deps, h.hashOf, sha)
-			expect.equal(TestCache.key("T", deps, h.hashOf, sha), k1)
-			expect.truthy(TestCache.key("U", deps, h.hashOf, sha) ~= k1, "the id is in the key")
-			expect.truthy(TestCache.key("T", { deps[1] }, h.hashOf, sha) ~= k1, "the dep list is in the key")
+			local k1 = TestCache.key("T", deps, h.hashOf, sha, P)
+			expect.equal(TestCache.key("T", deps, h.hashOf, sha, P), k1)
+			expect.truthy(TestCache.key("U", deps, h.hashOf, sha, P) ~= k1, "the id is in the key")
+			expect.truthy(
+				TestCache.key("T", { deps[1] }, h.hashOf, sha, P) ~= k1,
+				"the dep list is in the key"
+			)
 			files["b.luau"] = "return -2"
 			local h2 = TestCache.hasher(fakeFs(files), sha)
-			expect.truthy(TestCache.key("T", deps, h2.hashOf, sha) ~= k1, "a changed byte changes the key")
+			expect.truthy(TestCache.key("T", deps, h2.hashOf, sha, P) ~= k1, "a changed byte changes the key")
 			files["b.luau"] = nil
 			local h3 = TestCache.hasher(fakeFs(files), sha)
-			local k3 = TestCache.key("T", deps, h3.hashOf, sha)
+			local k3 = TestCache.key("T", deps, h3.hashOf, sha, P)
 			expect.truthy(k3 ~= nil and k3 ~= k1, "a deleted file hashes as absent")
-			expect.equal(TestCache.key("T", { { kind = "weird", path = "a.luau" } }, h3.hashOf, sha), nil)
+			expect.equal(TestCache.key("T", { { kind = "weird", path = "a.luau" } }, h3.hashOf, sha, P), nil)
 		end
 	)
 
@@ -346,7 +387,7 @@ return function(test)
 		-- another id hashed to the same name (forced): decodeDeps refuses it
 		for p, c in files do
 			if string.find(p, "/deps/") then
-				files[p] = (string.gsub(c, "^# testcache%-2 T", "# testcache-2 Other"))
+				files[p] = (string.gsub(c, "^# ([^ ]+) T", "# %1 Other"))
 			end
 		end
 		expect.equal(st.entry("T"), nil)

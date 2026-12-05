@@ -1157,3 +1157,12 @@ delete tasks (or the decision) retag them.
 - **Also:** the client copy shows 0.97–1.59 studs/s for ~17 frames before following the server (dead assembly not integrated locally).
   With the server fix, the bar should be read on the server copy, or "≤ 0.5 within 2 frames" may need "on the server" added.
 - Until answered, A goes on with T-187.
+
+### Q-133 — R-194 part 1: SetterCall's failure is a cross-row memo (BallTime1 pin), not a float boundary; replace steps a–c with a per-scale memo? (Coder C, 2026-12-05 PST)
+- **Measured** (STATUS-C, R-194 part 2): `capture()` in `tests/SetterCall.spec` memoises one seed-8402 match for every row. "assign (flag 1): the call is made at the pass…"
+  is not BallTime1-pinned (scale 0.85). "…at the set touch…" is pinned (scale 1). The first row to call `capture()` sets the physics of the shared worlds. Row 1 → then row 2 in one process
+  fails on Windows every time, and row 2 alone passes every time. CI / test_all pass only because the time-balanced shards split the two rows into different processes. That isn't platform-specific.
+- **Proposed answer:** part 1 = memoise per scale in `capture()` (`local capturedAt: { [number]: { Captured } } = {}` keyed by `Tune.get("Ball.TimeScale")`).
+  I verified it here: `lune run tests/run SetterCall` passes 8 / 8 on Windows (the edit was reverted, since the spec is B's). Steps a–c (the ulp margin) are moot. Optional: pin row 1 at
+  TimeScale 1 too, or move both to the default scale in B's re-baseline. **B** applies it (or C does, if the Architect hands it over; it's a 4-line test-only change, hash unchanged).
+- **Also (test infra, C, if wanted):** a lint row that flags a spec-level memo read by rows with different BallTime1 pins. I didn't build it: there's one known case, and the fix above removes it.

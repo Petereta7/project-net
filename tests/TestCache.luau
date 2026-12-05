@@ -14,7 +14,8 @@
 --   A test that runs a process (`process.exec` / `spawn` / `create`), reads outside the repo, sees a file change under
 --   it mid-run, is marked `nocache`, or whose spec's closure holds an unlisted dynamic require, is never cached.
 --
--- The key = sha256 over (VERSION, the test's id, every dep's kind + path + content hash, sorted). Entries:
+-- The key = sha256 over (VERSION, the platform (process.os/process.arch, R-194), the test's id, every dep's kind + path +
+-- content hash, sorted). Entries:
 --   <dir>/deps/<sha(id)>.txt  the test's last recorded dep list (kind + path per line; no hashes)
 --   <dir>/ok/<key>            the test passed with exactly these inputs (its run time)
 -- Lookup: read the dep list, hash today's contents, look for ok/<key>. Equal keys mean the same files with the same
@@ -33,7 +34,9 @@ local TestCache = {}
 
 -- testcache-2 (T-125): entries written by --cache runs between T-124 and the Loader.override restore fix may miss
 -- recorded fs reads (Loader.spec cleared tests/run's recording @lune/fs for the specs after it); drop them all.
-TestCache.VERSION = "testcache-2"
+-- testcache-3 (R-194 part 2): the key gains the platform, so an entry vouches only for the OS / arch that passed it
+-- (the store is shared by every clone and process on a machine, and a WSL / VM run may point PNET_TESTCACHE at it).
+TestCache.VERSION = "testcache-3"
 
 TestCache.GLOBAL_DEPS = {
 	"tests/run.luau",
@@ -193,14 +196,21 @@ function TestCache.decodeDeps(id: string, text: string): { Dep }?
 	return list
 end
 
--- `hashOf(kind, path)` -> the content hash of one dep (nil = can't be read, so no key).
+-- The platform part of the key (R-194 part 2): `process.os .. "/" .. process.arch`, e.g. "windows/x86_64".
+function TestCache.platform(process: any): string
+	return `{process.os}/{process.arch}`
+end
+
+-- `hashOf(kind, path)` -> the content hash of one dep (nil = can't be read, so no key). `platform` = TestCache.platform:
+-- a pass on one OS / arch never vouches for another (R-194: float / libm results may differ between them).
 function TestCache.key(
 	id: string,
 	deps: { Dep },
 	hashOf: (kind: string, path: string) -> string?,
-	hash: Hash
+	hash: Hash,
+	platform: string
 ): string?
-	local parts = { TestCache.VERSION, id }
+	local parts = { TestCache.VERSION, platform, id }
 	for _, d in deps do
 		local h = hashOf(d.kind, d.path)
 		if h == nil then

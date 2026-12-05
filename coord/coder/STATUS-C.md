@@ -714,3 +714,32 @@
 - **Owed (lane A, Studio batch):** the R-193 row per A-181. Read the **server copy** after a reset on the 3rd lunge frame: ≤ 0.5 studs/s flat within 2 frames
   of Died. Log the client copy's ~17-frame lag, but it doesn't fail the row.
 - **Next (C):** T-191 → T-179 → T-193 → T-174 part 1.
+
+### R-194 part 2 — FIXED (Coder C)
+- **Key (2a):** `TestCache.key(id, deps, hashOf, hash, platform)`. The new `platform` (`TestCache.platform(process)` = `process.os .. "/" .. process.arch`)
+  goes in after VERSION. `VERSION` is now `"testcache-3"`, so every old entry misses once. `tests/run --cache` computes it once (`CacheState.platform`) and passes it to both key calls.
+- **Rows (2b, `tests/TestCache.spec`):** new row "key (R-194)": windows/x86_64 ≠ linux/x86_64, windows/aarch64 ≠ windows/x86_64, the same platform gives the same key,
+  `platform()` format, VERSION is testcache-3, and a testcache-2 dep list is no entry. The old key row passes a fixed `P`. The two rows that hard-coded
+  `testcache-2` are now version-agnostic. **Mutation:** drop `platform` from the key's parts → the new row FAILS (14 / 15); restored → 15 / 15.
+- **Cause (2c): it isn't the platform, the cache dir or a missing dep. It's in-process row order inside SetterCall.spec.** Measured on this PC (Windows):
+  - The `ok/` entry is a **genuine pass on this PC**. `.cache/test_all/slow-1-3.log` (my 00:44 check_all) shows `PASS assign (flag 1): at the set touch…`.
+    Its dep list was written 00:41 to `%LOCALAPPDATA%/ProjectNET/testcache` (no `PNET_TESTCACHE`; no tool shares the dir with the VM).
+  - `lune run tests/run SetterCall` and `--slow` both **fail** that row (`:497 expected 0, got 1`). The same row alone (`--select`) **passes**,
+    with any set of other specs loaded first (bisected down to the empty set). Running row 1 ("assign (flag 1): the call is made at the pass…") and then
+    the failing row in one process makes the failing row **fail**. This is deterministic on every repeat.
+  - **Mechanism:** `capture()` memoises **one** recorded match (seed 8402) for the whole spec in the file-level `captured`. Row 1 is **not** in the
+    spec's `BallTime1` pin list, so it records at the default `Ball.TimeScale` 0.85. The failing row **is** pinned, so it records at 1. The first row to call `capture()`
+    sets the physics for both. With instrumentation, the floater toss's gravity was 57.8 (= 80 × 0.85²) after row 1 and 80 when the row was alone.
+    The match diverges from the first serve press (`pressAt` 1.8707 vs 1.7646), and the scale-0.85 match has a set landing 0.03 studs from the net (`landX` 0.0315)
+    that the scale-1 row's assertion wasn't built for.
+  - **Why it's green elsewhere:** `tests/run --shard` is time-balanced per test. In test_all (the PC) and in CI (Linux), the two slow rows land in **different shard processes**, so the pinned row records
+    its own scale-1 match and passes. Only a run that puts both rows in one process fails, and that is platform-independent (B saw it on Windows because B ran the spec solo).
+    So the cache key was right (the same files gave the same pass). No key can see in-process order. The platform key is still worth having (libm / float differences between
+    OSes are real), but it doesn't explain this one. B's first-bad 3eaae2f (T-155) fits: that's when the scale-0.85 match started producing the near-net set.
+  - **Verified fix for part 1 (B's file, not committed by me):** memoise per scale, `capturedAt[Tune.get("Ball.TimeScale")]`. With it, `lune run tests/run SetterCall` passes 8 / 8 on Windows.
+    → **Q-133** (part 1's ulp-boundary steps a–c don't apply).
+- **Hash:** tests + coord only (no src, no Config); 177f502c unchanged.
+- **Checks:** `[check_all] PASS: all 6 checks (563 s; step 4 local; cache + affected full); fingerprint 1ec4280d026e`. test_all: 2836 passed + 0 cached
+  (every entry missed once, as testcache-3 should), SetterCall green in its shards. check_all also warns `default hash: 177f502c -> ?` for Config / TuneList changed since
+  a418e61a: that's A's 6a0156a3 (T-192, `Anim.*` client pose items, stated hash-neutral), not this commit. Left for A / the Architect to record. CI: `gh` isn't installed here.
+- **Next (C):** T-191 → T-179 → T-193 → T-174 part 1.

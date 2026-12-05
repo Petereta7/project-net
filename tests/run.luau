@@ -134,6 +134,7 @@ type CacheState = {
 	store: TestCache.Store,
 	hasher: TestCache.Hasher,
 	hash: TestCache.Hash,
+	platform: string, -- R-194 part 2: in every key
 	current: TestCache.Record?,
 }
 local cache: CacheState? = nil
@@ -151,6 +152,7 @@ if planPath and not countOnly then
 			store = TestCache.store(fs, dir, sha),
 			hasher = hasher,
 			hash = sha,
+			platform = TestCache.platform(process),
 			current = nil,
 		}
 		cache = state
@@ -360,7 +362,7 @@ for _, l in loaded do
 			local entry = c.store.entry(t.key)
 			local hit = false
 			if entry and not t.nocache and not isSmoke then
-				local k = TestCache.key(t.key, entry, c.hasher.hashOf, c.hash)
+				local k = TestCache.key(t.key, entry, c.hasher.hashOf, c.hash, c.platform)
 				hit = k ~= nil and c.store.hit(k)
 			end
 			local decision = TestCache.decide({
@@ -400,7 +402,7 @@ for _, l in loaded do
 			local why = r.nocache or (if l.loadRec.nocache then `load: {l.loadRec.nocache}` else nil)
 			if ok and why == nil and ps then
 				local deps = TestCache.deps(ps.files, ps.trees, l.loadRec, r)
-				local k = TestCache.key(t.key, deps, c.hasher.hashOf, c.hash)
+				local k = TestCache.key(t.key, deps, c.hasher.hashOf, c.hash, c.platform)
 				if k == nil then
 					why = "a dep can't be hashed"
 				elseif not c.store.save(t.key, deps, k, secs) then
