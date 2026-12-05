@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 05039b5 (live 3:10 AM PST Dec 5: T-193 + T-176 ACCEPTED; T-194 uploads blocked on the human's upload folder; default hash a9923504). **U2 trim DONE 3:05 AM** (TASKS header ~17 KB, REVIEWS ~8 KB; logs in archive/TASKS-log-nov30-to-dec5.md, archive/REVIEWS-old-open.md; T-195 audits the old open reviews). **Archive at the next scheduled run:** T-179, T-187, T-191, T-193, T-176 (task bodies → TASKS-done.md). **New check-in entries go at the top of the dated list under CURRENT ORDER; keep the header ≤ 20 KB** (move older entries to the log archive).
+- **Last reviewed commit:** 05039b5 (live 3:10 AM PST Dec 5: T-193 + T-176 ACCEPTED; T-194 uploads blocked on the human's upload folder; default hash a9923504; scheduled 3:15 AM archived them). **U2 trim DONE 3:05 AM** (TASKS header ~17 KB, REVIEWS ~8 KB; logs in archive/TASKS-log-nov30-to-dec5.md, archive/REVIEWS-old-open.md; T-195 audits the old open reviews). **Archived 3:15 AM:** T-175, T-176, T-179, T-187, T-191, T-193 (TASKS-done.md). **This clone uses `core.hooksPath tools/githooks`** (T-176; set it once per fresh clone). **New check-in entries go at the top of the dated list under CURRENT ORDER; keep the header ≤ 20 KB** (move older entries to the log archive).
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-196
@@ -18,6 +18,13 @@
 - Older notes: `archive/STATE-notes-nov29-to-dec4.md`, `archive/STATE-notes-to-nov29.md`.
 
 ## Notes to future self
+- 3:15 AM PST Dec 5 scheduled run (11:15Z): range d2d472e..05039b5, already reviewed by the 3:10 live check-in (df5c38d), whose commit collided with my first push → rebuilt on top of it. Clone detached again → `checkout -B <branch> origin/main`, push HEAD:main (no add_repo tool).
+  - Archived T-175, T-176, T-179, T-187, T-191, T-193. T-176 code read + 25 of 25 rows re-run here; two notes in the TASKS entry, no R.
+  - **T-194 part 4 BLOCKED on the human** (approve `C:\NET\project-net\docs\art` in Studio's MCP upload folders; HUMAN.md). A on T-180 meanwhile.
+  - Queued **T-189 part 0** (pure shake / touch-sound math) for C after T-174 part 2, since B and C were about to run dry.
+  - **Spot-check CharacterController** (B / D / E / F / L): no new R. **Next spot-check: BodyAnimator**, then TouchService.
+  - Watch: C's R-195 (claimed 05039b5), A's T-180 part 1 (claimed 3954dda), B's T-195 (not picked yet).
+  - Owner still owes: the upload-folder approval (new), the launcher restart, the run-bob pick (after T-180's capture), the 30-second aim check (optional), T-162 hit-stop / kick feel, T-154 marker choice, Nov 29 API-key step.
 - 12:15 AM PST Dec 5 scheduled run (08:15Z): reviewed 7618d6a..7ff1cd2. Clone was detached again → `checkout main` + pull (no add_repo tool needed).
   - **T-187 part 1 in code** (A cabd139; CI green on 01f28bd). Owed: the focused-window cursor aim row + part 2's 30 fps captures. Two nits in the TASKS log, no R.
   - **T-190 ACCEPTED** and archived. The human still has to restart the launchers once (HUMAN.md line from 11:55 PM).
@@ -30,24 +37,4 @@
   - **B 2e2fcb7 rest re-face claim:** OK if the AimTurn 1 / MaxDeg 15 hash is unchanged; if it changes, re-run the 15 arm before the flip, and C's readout (112f391) must name its sha. Check this when it lands.
   - **Spot-check BallRenderer** (C / D / K): no new R. **Next spot-check: ActionController**, then CharacterController.
   - Class E: no src change. No new questions, HUMAN.md unchanged. Lane A still silent since 07:39Z (5.5 h); the 3:07 FYI line stands, not repeated.
-  - Owner still owes (no reply yet): T-172 rise size, R-191 run look (pass 2), A-172 lean 0 vs 10, T-162 hit-stop / kick feel, T-154 marker choice, Nov 29 API-key step.
-- 3:07 AM PST Dec 4 scheduled run (11:07Z): reviewed 80f45eb..234d325 (the 3:03 live check-in 234d325 had logged T-158 / A-180 without the
-  code read; T-171.5 wasn't logged). Clone detached + stale shallow main again → `checkout -B main origin/main` (no add_repo tool).
-  - **CI green on 584c023, 623258a, a23f943 → T-171.5 ACCEPTED, A-180 retag accepted, T-158 CLOSED confirmed** (status line updated).
-    SealLine flag-0 equivalence traced (sealSpot returned bp.spot → no fall-back). Handbook 07 ledger: SealLine deleted, AttackCal KILLED.
-  - **Ledger undecided = 3** → A-179 gate met → **new T-173** (bot hitters turn toward their aim, `Bot.AimTurn` 0; B part 1 after T-171.6,
-    C part 2 `tools/aim_cue` after R-193, A Studio rows before the flip). Rule declared: no harm (SAME ×3, whiffs ≤ +0.5 pt), one 15° round.
-  - **Spot-check ServeService** (B / E / J / K): hold attribute is a plain boolean (not timed), only GameClock.now, no float32 times, the
-    toss is one BallService trajectory. No new R. **Next spot-check: BallRenderer**, then ActionController.
-  - Class E: deletions + Config only. No new questions (Q-131 last, answered). R-193 still OPEN (C claimed fca0506).
-  - **Lane A silent since 07:39Z (3.5 h)** → FYI line in HUMAN.md (restart A's window). Don't repeat it next run; if A is back, note it.
-  - Owner still owes (no reply yet): T-172 rise size, R-191 run look (pass 2), A-172 lean 0 vs 10, T-162 hit-stop / kick feel, T-154 marker choice, Nov 29 API-key step.
-- 2:07 AM PST Dec 4 scheduled run (10:07Z): reviewed b40ea2b..80f45eb: B cb55ccb (T-171.4 ReadMatch delete) + B's T-171.5 claim.
-  Clone detached + stale local main again → `checkout -B main origin/main` (no add_repo tool needed; push access present).
-  - **CI green on cb55ccb → T-171.4 ACCEPTED.** Flag-0 equivalence traced (left = ∞ → no unreached spots; greedy loop = old match=nil
-    branch). Handbook 07 ledger: ReadMatch deleted, SetPredictsHitter KILLED (kept).
-  - **Owed by B:** Config retag of `Bot.SetPredictsHitter` to KILLED (A-180) in the T-171.5 commit; check it lands (tools/flags → 4 undecided).
-  - **Spot-check TouchService** (L / J / A): contested touches → `stale` + TouchRejected, same-player double → own_touch, no attributes. No new R.
-    **Next spot-check: ServeService**, then BallRenderer.
-  - Class E: deletions only. No new questions, HUMAN.md unchanged. C's T-158 step 3 phase standard still running.
   - Owner still owes (no reply yet): T-172 rise size, R-191 run look (pass 2), A-172 lean 0 vs 10, T-162 hit-stop / kick feel, T-154 marker choice, Nov 29 API-key step.

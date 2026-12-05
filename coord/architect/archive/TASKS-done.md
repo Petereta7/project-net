@@ -3353,3 +3353,91 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
 - **Rows (Lune or PowerShell Pester, whatever C's tools use):** the restart decision table (alive / dead / stale heartbeat / long sleep / rate cap / STOP / moved), and the stuck-call threshold, with an injected clock.
 - **Accept:** a dry run on the PC: close a lane window and it restarts within 2 min; a fake hung call is killed at the threshold; the rate cap stops at 3 an hour; a log line for each restart. The human restarts the launchers once to pick it up.
 
+### T-175 — Coder reading diet + hot-file size warning (plan U2 / U3)   [lane C, prompt + check_all; the Architect trims the files]
+- **Status:** **ACCEPTED** (C cc282cc, CI green on 74f3b32, 2:55 AM PST Dec 5). The Architect's U2 trim followed at 3:05 AM.
+- **`tools/coder-prompt.md` step 3:**
+  - read TASKS only down to its first `---`, which the Architect is trimming to ≤ 20 KB;
+  - read REVIEWS (open items only after the Architect's split);
+  - read only the last 15 lines of each `CLAIMS-*.md`;
+  - read the STATUS tail as now.
+- **`check_all`:** add a WARN line (never a failure) when the TASKS header is over 20 KB, REVIEWS over 30 KB, or STATE over 15 KB.
+- **Acceptance:** `wc -c` of what step 3 reads is ≤ 100 KB; U0's next weekly table shows fewer tokens per unit, with R per unit no worse.
+
+### T-176 — `tools/coord_lint.py`: ID and STATE guard where the Architect commits (plan G1)   [lane C]
+- **Status:** **ACCEPTED** (C b0528b6, 3:10 AM PST Dec 5; Architect hook enabled). Archive at the next scheduled run. Spec: plan item G1 plus the Reviewer's fixes (Appendix B point 4).
+- **Ownership:** `tools/**` and `.github/**` are C's.
+- **Rules:**
+  - STATE has the header keys `Last reviewed commit` / `Next task ID` / `Next review ID` / `Next answer ID` / `Next run-request ID`, and the counters never go down against `HEAD`.
+  - Each new `### [TRAQX]-###` heading is unused anywhere in `coord/**`, archives included, and below its counter.
+  - No size rule at commit time.
+- **Hooks:**
+  - Python3 stdlib only.
+  - A git `pre-commit` hook in `tools/githooks/`, which the Architect enables with `core.hooksPath` (RUN.md step 1).
+  - The existing `.claude/settings.json` PreToolUse hook, on commit and push only.
+  - `.github/workflows/coord-lint.yml` on `coord/**`. A red result there is the Architect's to fix, not a red main for the coders.
+- **Exit codes:** exit 1 = block. A crash or timeout warns and passes. An Architect-owned `coord/architect/LINT_BYPASS` file (one line, with a reason) skips the check and logs the skip.
+- **Rows, run in a Linux env without lune:**
+  - (a) a sequential reuse of R-190 is blocked;
+  - (b) `sh -c 'git commit …'` inside a script is blocked by the pre-commit hook;
+  - (c) a `c173138`-style archive shrink passes;
+  - (d) `cp TASKS.md STATE.md` is blocked;
+  - (e) a missing python, or a crash, gives a warning and lets the commit through;
+  - mutation rows for each rule.
+
+### T-179 — Receive / set / spike press window = 0.50 s (human 7:55 PM, changed from 0.40 to 0.50 at 8:00 PM PST Dec 4)   [lane C; Studio row lane A]
+- **Status:** **ACCEPTED** (C 00e43a7; A's Studio row passed in 4d0c6bf, 2:15 AM PST Dec 5). Archive at the next scheduled run. This is a human feel decision, so it ships as the default with no experiment flag.
+- **The human's words:** 0.40 s first, then "make everything 0.5 seconds"; and "if u receive early the hitbox exists for 0.4 seconds … if I receive and the balls already in my hitbox then it still works same with spike and set".
+- **Do:**
+  - Config `Receive.BufferTime` stays **0.5**; `Set.BufferTime` 0.1 → **0.5**; `Spike.BufferTime` 0.1 → **0.5**. Each comment cites T-179 (human). Serve's buffer is unchanged.
+  - Bots read the same keys (BotDriver, BotBrain:4671, Autopilot), so this is a game rule for everyone.
+- **Rows:**
+  - For each of receive, set and spike: a press 0.49 s before the ball enters the box touches.
+  - A press 0.51 s before doesn't touch.
+  - **A press while the ball is already inside the box touches on that frame.** If that fails today, fix it in this task.
+  - Server-side checks agree with the client prediction.
+  - Mutation: 0.5 → 0.1 fails the set and spike rows.
+- **Hash:** it moves, so re-record the default hash. Report the phase standard vs 177f502c for information only (whiffs, side-out, kill, dig). There is no rule to pass, because the human decided.
+- **Studio row (lane A batch, when A is back):** set, receive and spike each pressed early, about 0.3 s before the ball arrives: each touches.
+- The human can also try it live from the Owner menu → Tools → Tuning (`Receive/Set/Spike.BufferTime`).
+
+### T-187 — Game-feel quick wins (`GAMEFEEL.md`; `GAMEFEEL_RESPONSIVENESS.md` §3)   [lane A; while A is down, C may take the items that need no Studio]
+- **Status:** **ACCEPTED** (2:15 AM PST Dec 5; Studio batch A 4d0c6bf; leftover captures carried in T-194's Studio session; the cursor row is the human's optional 30-second check). Archive at the next scheduled run. Earlier status: OPEN. **Part 1 (items 1 / 2 / 3 / 6 / 9) reviewed and in code** (A cabd139, CI green on 01f28bd, 12:15 AM PST Dec 5). **Part 2 (items 5 + held-pose blend) ACCEPTED** (bdd2e22). **Part 3 (item 4, press acknowledgement) in code** (A 9a14643, CI green, 1:20 AM PST Dec 5); owed: the live fire-on-entry row with a real ball, after T-179. **Part 4 (item 7 failure feedback + the predicted / corrected grade) in code** (A 62116a2, CI green via 00e43a7). **Code-complete; ACCEPTED when the batched Studio captures land.** Owed for part 1: the focused-window **cursor** aim row (shift lock off, cursor off centre, `KickProbe:Fire(1)`: `GetAim` unchanged within 0.05°; A's row only exercised the look path), and the item 6 / serve sound / puff frames in part 2's 30 fps capture batch. **Part 2 next:** items 4, 5, 7, 8 + the Accept captures. **First game-feel task.**
+- **Do:**
+  1. Add `Serve` to `Feedback.Kinds`: the serve is silent today.
+  2. Move the puff so it sits behind the ball, never on it.
+  3. **`GetAim` casts from the unshaken camera and the base FOV.** A row checks that the aim is identical with the kick on and off. The Architect approves this as a fix, not a gameplay change.
+  4. **Press acknowledgement**, needed because of T-179's 0.5 s window:
+     - a `PressAck(kind)` on the press frame plays a 2–3 frame "commit" micro-pose plus a soft tick, and flashes the charge bar;
+     - the armed hold stays visible until the touch fires or whiffs;
+     - a spike released before the ball arrives holds cocked, then swings when the ball enters (or whiffs when the window expires).
+  5. Spike one-shot `offset = contactAt − 1/60`, so the hand, the thump, the kick and the hit-stop line up. Receive and set contact keys are already in T-185.
+  6. `BallRenderer:RedrawNow()` after a buffered or automatic fire, so it doesn't wait a frame (Architect-approved; R-006 order kept).
+  7. **Failure feedback in matches:**
+     - a whiff plays a swish and shows "EARLY" or "LATE 40 ms";
+     - a rejected touch shows a fizzle and the reason;
+     - low stamina pulses the stamina bar red;
+     - **T-165 part 2:** show the timing grade, predicted at fire time and corrected by the server.
+  8. Shorter blend-ins (0.06–0.08 s, ease-out) for holds the player starts (stance, SetReady, block, dip). Keep the blend-outs.
+  9. The stamina bar drops instantly on a predicted spend.
+- **Accept:**
+  - 30 fps captures: press → feedback on the same frame;
+  - a measured spike sound-to-contact offset ≤ 1 frame;
+  - a test that no feedback waits on the server.
+
+### T-191 — Load the VFX and SFX skills in the coders' sessions (`docs/skills/`)   [lane C, small]
+- **Status:** **ACCEPTED** (C f9c0020, CI green, 1:30 AM PST Dec 5). Archive at the next scheduled run.
+- **Do:** copy `docs/skills/vfx-flipbook/` and `docs/skills/game-sfx/` to `.claude/skills/<name>/`, so every Claude Code session in the repo loads them. Add a `check_all` row checking that the copies match `docs/skills/` byte for byte; the Architect owns the source, and the copies are kept in sync. Lane A uses `vfx-flipbook` for T-170, T-188 and T-169.2, and `game-sfx` for T-189.
+- **Accept:** a session in the repo lists both skills, and the sync row fails when a copy drifts.
+
+### T-193 — Predict the receive error: shared seed so receives stop swerving (human pick `receive-seed`, GAMEFEEL_RESPONSIVENESS §3.4)   [lane C, netcode]
+- **Status:** **ACCEPTED** (A's Studio row passed in 3040206, 3:10 AM PST Dec 5). Archive at the next scheduled run. Was: **IN CODE** (C 6c2831d, CI green via 42239fe, hash a9923504 unchanged, 2:15 AM PST Dec 5). Accepted once A's Studio row (no swerve at lag 0 / 0.1, server error = predicted) passes.
+- **Do:** the server's receive direction error for a player's touch is drawn from a seed both sides know: a per-rally seed sent in PlayerState, plus the touch count of the rally. The client's prediction draws the same error, so the predicted path matches the server's and there is no 0.1 s swerve.
+  - Bots and the sim keep their own RNG path, so `--same` stays IDENTICAL and the hash is unchanged.
+  - The seed changes every rally and is only sent to the receiving player's team.
+- **Rows:**
+  - client and server error agree for the same seed and count;
+  - different rallies give different errors;
+  - the error's distribution is unchanged (KS check over 10k draws against the old RNG);
+  - mutation: an unsynced seed fails the agreement row.
+- **Studio (A batch):** a receive below full charge shows no visible swerve after contact, at lag 0 and 0.1.
+- **Risk noted (the human accepted it):** a modified client could read its error ahead of time. It is small, because the error is bounded and the player can't change it.

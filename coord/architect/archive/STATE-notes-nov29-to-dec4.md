@@ -934,4 +934,23 @@ Read-only history: grep it for an ID.
 - 11:40 PM LIVE: human runs all three on the PC while home; when away, PC runs B + C and the laptop runs A → **T-121 (C, first)** host files `coord/hosts/<lane>` + launcher/loop handover via wip branches (PROTOCOL row added). He can ask me in chat to switch A: I write `coord/hosts/A` = the target COMPUTERNAME (ask him for the names once).
 - 11:35 PM LIVE: human played live with a friend: a bot twitched in place → **R-117 major (B, after R-109)**. Asked to record every live match + frame-by-frame analysis → confirmed **T-120** (C server/tools/workflow, A Bug! button; HUMAN.md: key DataStore read perm + ROBLOX_LIVE_UNIVERSE_ID). He's moving **B and C to his desktop PC now** (laptop WIP pushed to wip/b-laptop, wip/c-laptop; TASKS tells them to apply). Coders silent since 9:42 PM (likely usage limit).
 - **Older notes (before 12 AM Nov 30)** moved verbatim to `coord/architect/archive/STATE-notes-to-nov29.md` (2:45 PM Nov 30, T-123).
-
+- 3:07 AM PST Dec 4 scheduled run (11:07Z): reviewed 80f45eb..234d325 (the 3:03 live check-in 234d325 had logged T-158 / A-180 without the
+  code read; T-171.5 wasn't logged). Clone detached + stale shallow main again → `checkout -B main origin/main` (no add_repo tool).
+  - **CI green on 584c023, 623258a, a23f943 → T-171.5 ACCEPTED, A-180 retag accepted, T-158 CLOSED confirmed** (status line updated).
+    SealLine flag-0 equivalence traced (sealSpot returned bp.spot → no fall-back). Handbook 07 ledger: SealLine deleted, AttackCal KILLED.
+  - **Ledger undecided = 3** → A-179 gate met → **new T-173** (bot hitters turn toward their aim, `Bot.AimTurn` 0; B part 1 after T-171.6,
+    C part 2 `tools/aim_cue` after R-193, A Studio rows before the flip). Rule declared: no harm (SAME ×3, whiffs ≤ +0.5 pt), one 15° round.
+  - **Spot-check ServeService** (B / E / J / K): hold attribute is a plain boolean (not timed), only GameClock.now, no float32 times, the
+    toss is one BallService trajectory. No new R. **Next spot-check: BallRenderer**, then ActionController.
+  - Class E: deletions + Config only. No new questions (Q-131 last, answered). R-193 still OPEN (C claimed fca0506).
+  - **Lane A silent since 07:39Z (3.5 h)** → FYI line in HUMAN.md (restart A's window). Don't repeat it next run; if A is back, note it.
+  - Owner still owes (no reply yet): T-172 rise size, R-191 run look (pass 2), A-172 lean 0 vs 10, T-162 hit-stop / kick feel, T-154 marker choice, Nov 29 API-key step.
+- 2:07 AM PST Dec 4 scheduled run (10:07Z): reviewed b40ea2b..80f45eb: B cb55ccb (T-171.4 ReadMatch delete) + B's T-171.5 claim.
+  Clone detached + stale local main again → `checkout -B main origin/main` (no add_repo tool needed; push access present).
+  - **CI green on cb55ccb → T-171.4 ACCEPTED.** Flag-0 equivalence traced (left = ∞ → no unreached spots; greedy loop = old match=nil
+    branch). Handbook 07 ledger: ReadMatch deleted, SetPredictsHitter KILLED (kept).
+  - **Owed by B:** Config retag of `Bot.SetPredictsHitter` to KILLED (A-180) in the T-171.5 commit; check it lands (tools/flags → 4 undecided).
+  - **Spot-check TouchService** (L / J / A): contested touches → `stale` + TouchRejected, same-player double → own_touch, no attributes. No new R.
+    **Next spot-check: ServeService**, then BallRenderer.
+  - Class E: deletions only. No new questions, HUMAN.md unchanged. C's T-158 step 3 phase standard still running.
+  - Owner still owes (no reply yet): T-172 rise size, R-191 run look (pass 2), A-172 lean 0 vs 10, T-162 hit-stop / kick feel, T-154 marker choice, Nov 29 API-key step.

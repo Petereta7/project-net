@@ -7,8 +7,8 @@ These are the mistakes we have made more than once and the rule that now prevent
 
 | # | Who | Mistake (seen in) | Rule now | Automatic check |
 |---|---|---|---|---|
-| L1 | Architect | The same R/T ID was issued twice (R-031, R-077, R-112, T-158, R-190) | Re-read STATE right after the pull, before writing any ID | T-176 `coord_lint` (owed) |
-| L2 | Architect | An edit script wrote TASKS into STATE (3a08d2e) | Re-read each file inside the script before editing it; assert STATE starts with `# Architect state` | T-176 header check (owed) |
+| L1 | Architect | The same R/T ID was issued twice (R-031, R-077, R-112, T-158, R-190) | Re-read STATE right after the pull, before writing any ID | T-176 `coord_lint` ✓ (pre-commit via `core.hooksPath`, CI coord-lint.yml) |
+| L2 | Architect | An edit script wrote TASKS into STATE (3a08d2e) | Re-read each file inside the script before editing it; assert STATE starts with `# Architect state` | T-176 header check ✓ |
 | L3 | Coder | A FLAG tag on the value line turned CI red (R-188, 92cb57d) | The `-- FLAG …` tag goes on its own line above the key | FlagLedger spec ✓ |
 | L4 | Coder | A clamp hid a wrong value instead of fixing it | Find the value's source; a clamp is never the fix ([06](06-debugging.md)) | none (review) |
 | L5 | Coder | Motion depended on frame rate (R-190: the dive lunge was 23.0 / 22.0 / 21.4 studs at 30 / 60 / 144 fps) | Drive motion by time, not frames; add 30 / 60 / 144 fps rows | fps rows in the spec ✓ |

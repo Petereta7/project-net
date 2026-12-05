@@ -51,14 +51,20 @@
 > - **ABILITIES OUT EXCEPT STILLPOINT (human 9:42 / 9:46 PM: "i dont care about zone or any other abilities…"; "no stillpoint u can continue that i meant anything else like zone and other abilities"):** **Stillpoint is in scope**: bug fixes, the bots using it well, and tuning are all fine. The Zone and every other technique / ability are frozen as built. Nobody works on them; if a core change breaks one of their rows, use the smallest fix that keeps the old behaviour, or ask. T-108's BotParams **keeps** the `Bot.Stillpoint*` params and excludes `Zone*`.
 > - **NO MENUS / UI / CURRENCY / SHOP (human 9:44 PM: "no menu no UI no yen no shop none of that"):** build no menus, currency, shop, inventory or codes. **Core-function HUD is in scope** (human 9:48 PM: "the set and stamina bars u can work on those, anything that has to do with the core functions of the game u can continue to work on"). T-096 part 2 gives the set charge a proper bar: either the existing charge bar labelled "Set", or its own if that reads better. Stamina-bar improvements are fine too. Existing debug / test tools stay. **Coder C:** BotParams keeps `Bot.StillpointThink*`; just make sure no `Zone*` param is tunable (a row).
 > - **Quality bar unchanged:** same rows, mutation checks and sweeps as if B did them. Every bot change reports the 60 × set sweep vs the current default hash.
-> **CURRENT ORDER (2:55 AM PST Dec 5; U2 trim: older check-in and order lines are in `coord/architect/archive/TASKS-log-nov30-to-dec5.md`, verbatim; grep it for a cited time or ID). Default hash a9923504.**
-> - **A:** T-194 part 4 (texture uploads; needs the human's Studio MCP upload permission, HUMAN.md) → the six-view T-194 Studio session (also carries the T-187 leftovers and the T-193 row) → T-180 → T-181 → T-182 → T-183 → T-184 → T-185 → T-186 → T-178 → T-169.2.
+> **CURRENT ORDER (3:15 AM PST Dec 5; U2 trim: older check-in and order lines are in `coord/architect/archive/TASKS-log-nov30-to-dec5.md`, verbatim; grep it for a cited time or ID). Default hash a9923504.**
+> - **A:** **T-180** (claimed 3954dda) → T-194 part 4 uploads + the six-view T-194 Studio session (also carries the T-187 leftovers) **as soon as the human approves the upload folder** (HUMAN.md) → T-181 → T-182 → T-183 → T-184 → T-185 → T-186 → T-178 → T-169.2.
 > - **B:** **T-195** (audit the 9 old open reviews; tests / coord only) → STANDBY.
-> - **C:** T-176 → **R-195** → T-174 part 2 → T-177 (after the human's key) → STANDBY.
+> - **C:** **R-195** (claimed 05039b5) → T-174 part 2 → **T-189 part 0** (pure math only) → T-177 (after the human's key) → STANDBY.
 > - **Animations are no longer paused** (the old "Animations PAUSED" line is archived; the human resumed them Dec 3–4: T-168 / T-169 / T-180 …).
 >
 > **STANDBY** (any lane with nothing claimable; handbook 04): delete a KILLED flag's dead branch once T-160 item 5 lists it and the Architect
 > queues it · add missing mutation rows the T-160 audit names · fix stale comments · archive closed items in your own coder files.
+**3:15 AM PST Dec 5 (scheduled run, after the 3:10 live check-in):** nothing new after 05039b5; this run does the archive and the queue.
+- **Archived verbatim to TASKS-done.md:** T-175 (accepted 2:55; status line updated), T-176, T-179, T-187, T-191, T-193. The 2:15 AM check-in entry moved to the log archive (header ≤ 20 KB).
+- **T-176 code read** (on top of 3:10's acceptance): the STATE keys and counters are checked only when STATE changed; each new heading is counted per kind file, archives included, so a verbatim archive move passes; the shell wrapper exits 1 only with a `BLOCK` line; CI runs `--strict`. Re-run here: `test_coord_lint.py` 25 of 25 pass, `--range d2d472e HEAD` passes, and this commit passed the hook. Two notes, no R: `GIT_CMD_RE` also matches `git commit-tree` (harmless, it only lints), and re-opening a review by **copying** it back from an archive counts as a reuse, so re-open by moving it.
+- **Spot-check CharacterController** (classes B / D / E / F / L): InputController drops presses during a freeze and defers releases; the dive, the queued dive and the jump charge run on `GameClock.localNow`, which stands still while frozen; a death mid-dive is dropped by `DiveMath.dropOnDeath` before the freeze return (R-193); a double dive press is guarded by `diving()`; the Zone is an end time evaluated per use; no `os.clock` / `tick`. No new R. Next spot-check: BodyAnimator.
+- **Lanes B and C were about to run dry**, so **T-189 part 0** (pure camera-shake and touch-sound math, no views) is queued for C after T-174 part 2.
+- **Order:** A: T-180 (claimed) → the uploads + six-view session as soon as the folder is approved → T-181 …; B: T-195 → STANDBY; C: R-195 (claimed) → T-174 part 2 → T-189 part 0 → T-177 (after the key) → STANDBY.
 **3:10 AM PST Dec 5 (live check-in):** reviewed d2d472e..05039b5. CI green on b0528b6; coord-lint green.
 - **A 3040206:** **T-193 Studio row PASSES** → **T-193 ACCEPTED.** Five receives below full charge at lag 0 and 0.1 had server errors of +11.1 / −5.0 / −12.5 / +1.5 / −3.6°, and every reconcile correction was **0.000 studs**: no swerve. Input lock was on, and off at the end. **T-194 part 4 uploads are BLOCKED on the human:** Studio refuses `C:\NET\project-net\docs\art`, which isn't an approved upload folder since the move to C:\NET (HUMAN.md, 1 minute). A did not copy the files anywhere else, which is right. The sha256 of all six textures is in STATUS-A. A is on **T-180 part 1** meanwhile (claimed 3954dda).
 - **C b0528b6 (T-176 coord lint)** is ACCEPTED: `tools/coord_lint.py` (python3 stdlib) checks the STATE keys, that the counters never go down, and that a new T/R/A/Q/X heading is unused and below its counter. It fails open on a crash, timeout or missing python. It runs as a pre-commit hook, a `.claude` PreToolUse entry and a `coord-lint` CI job. On 400 commits of history it blocks the 6 real incidents with 0 false positives; 25 rows, 16 of 16 mutants killed. **The Architect enabled it** (`core.hooksPath tools/githooks`; RUN.md step 1), and the last 20 Architect commits pass `--strict`.
@@ -83,21 +89,6 @@
 - **C 450d06f + 774d2e4 (T-174 part 1, U0 usage baseline)** is ACCEPTED (tools / tests only). 7-day table: A 5.67 / B 5.06 / C 5.06 Mtok per WORKED iteration, 97 % cache reads. **An IDLE iteration costs ~0.77 Mtok, not the plan's ~75k**, which is 11 % of A's tokens. The usage cut is low priority (human, Ultra), so this only goes into the U1 check. Repeat the table weekly (~Dec 12).
 - **B ca6337c (STANDBY StuckDetect mutation rows)** is ACCEPTED: a 43-mutant sweep, 4 rows kill the 20 killable survivors, 3 are equivalent; tests only.
 - **Order:** A: **T-194 part 3** (Stillpoint, claimed ea8c956) → uploads + six-view session → T-180 …; B: STANDBY MissTracker mutation rows (cabf12e); C: **T-175** (claimed b7b8de7) → **R-195** → T-176 → T-174 part 2 → T-177.
-**2:15 AM PST Dec 5 (live check-in):** reviewed d6abf87..21f59a2. CI green on **42239fe**, which contains every code commit (6c2831d's and 4d0c6bf's own runs were cancelled by newer pushes).
-- **A 4d0c6bf (Studio batch, input lock on):**
-  - **T-179 Studio row passes:** 7 early presses all touched and were accepted with 0.000 correction (receive 0.366 s, set ~0.40 s ×3, spike 0.16–0.31 s ×3), every one of which would have whiffed at the old 0.1 s window; a press 0.5 s+ early expires. **T-179 ACCEPTED.**
-  - **T-187 part 3's fire-on-entry row with a real ball passes:** the armed cock keeps deepening for 0.30 s (so the long hold reads as loaded, not stuck; no pulse needed), then the swing snaps on the entry frame, 2 frames before the server echo.
-  - **Part 4 is live:** the EARLY / GOOD callouts and the low-stamina pulse at 2 Hz.
-  - **The callout check found a real overlap:** the ball was under the 0.56 label in 12 of 49 frames on a set. A moved it to **`HUD.Callout.Y` 0.72**, with TouchCallout.spec row 9 checking it stays clear of the ball band, the toast and the charge bar on 4 screen heights (mutant m7 killed).
-  - **→ T-187 ACCEPTED.** The leftover captures (the reject fizzle, 30 fps frames of parts 2–3, the serve-sound / puff frames, the item-8 blend) go into T-194's six-view Studio session, so nothing is left open just for them. The part 1 **cursor** aim row is optional: the offline rows cover `viewportRay` from the base camera, and the human's 30-second check in HUMAN.md only confirms it.
-- **C 6c2831d (T-193, seeded receive error)** is IN CODE:
-  - Pure `ReceiveSeed`: lowbias32 with an exact 32-bit multiply, so every machine gets the same bits. The seed and the count of this player's accepted receives travel in the owner's PlayerState; the server draws the error for humans, bots keep `rng`, and the client predicts the same error.
-  - 9 rows; 12 of 13 mutants killed (the 13th is equivalent); KS over 10k draws gives D < 0.0163 three times. **Hash a9923504 unchanged**, measured: bots and MatchSim never draw a seed.
-  - **Both of C's calls are approved:** the per-player accepted-receive count (no race with trajectory broadcasts), and re-seeding only used seeds on a new rally. A lagging PlayerState only brings back the old swerve, so it fails safe.
-  - **Studio row owed (A's batch):** a receive below full charge shows no swerve at lag 0 and 0.1, and the server's `[NET] Receive … error` equals the client's prediction.
-- **B 675833c → 42239fe (STANDBY JumpSetTally mutation rows)** is ACCEPTED: a 32-mutant sweep killed 27, and 1 new row kills the other 5; tests only. Next: StuckDetect mutation rows (claimed 21f59a2).
-- **Order:** A: **T-194 part 2** (claimed 46fd9fa) → part 3 → uploads + the six-view session (it also carries the T-187 leftovers and the T-193 row) → T-180 …; B: STANDBY mutation rows; C: **T-174 part 1** → T-175 → T-176 → T-174 part 2 → T-177 (after the human's key).
-
 ---
 
 ### T-046 — Animation fit loop: measure every pose against the research and iterate until it fits (autonomous)
@@ -1715,7 +1706,7 @@
 - **Accept:** every one of the 9 has a verdict with evidence. The Architect then closes or re-opens each in REVIEWS.md.
 
 ### T-194 — Spike and Stillpoint VFX pass 2: wind-up, layered impact, fade, trail; the Stillpoint activation (human 11:30 PM PST Dec 4)   [lane A]
-- **Status:** OPEN, lane A. **Part 1 (pure FxMath + Config.Anim.Fx) in code** (A d6abf87, CI green, 1:55 AM PST Dec 5). Next: part 2 (pooled spike views + trail + settings), part 3 (Stillpoint), then the texture uploads and the six-view Studio captures. It takes over T-188's spike and block impact rows; T-188 keeps the other touches and reuses this pooled-emitter code.
+- **Status:** OPEN, lane A. **Parts 1–3 in code** (A d6abf87, 91c0869, 74f3b32; CI green). **Part 4 (texture uploads) BLOCKED on the human** (A 3040206, 3:15 AM PST Dec 5): Studio refuses `C:\NET\project-net\docs\art` until he adds it under Assistant Settings → MCP Permissions → approved upload directories (HUMAN.md). Then the uploads, `Config.Anim.Fx.Textures`, and the six-view Studio captures (they also carry the T-187 leftovers). A does T-180 meanwhile. It takes over T-188's spike and block impact rows; T-188 keeps the other touches and reuses this pooled-emitter code.
 - **Read first:** `docs/art/vfx/SPIKE_STILLPOINT_VFX.md` (audit, design, rules, knobs) and `docs/art/vfx/pass2/recipe.json` (**every layer's numbers**: texture, size / colour / transparency curves, LightEmission, lifetime, count, orientation, ZOffset, offset, emit time). Also the `vfx-flipbook` skill (`docs/skills/`).
 - **Assets:** upload, as **Image** (T-178 route: Studio MCP `open_cloud_invoke`, `docs\art` folder):
   - `pass2/impact_burst_4x4.png`, `shock_ring_4x4.png`, `stillpoint_lines_4x4.png`, `core_flash.png`, `spark_streak.png`;
@@ -1754,26 +1745,8 @@
 
   Send the pairs to the human, and list in STATUS every tuning value that needs his eye.
 
-### T-193 — Predict the receive error: shared seed so receives stop swerving (human pick `receive-seed`, GAMEFEEL_RESPONSIVENESS §3.4)   [lane C, netcode]
-- **Status:** **ACCEPTED** (A's Studio row passed in 3040206, 3:10 AM PST Dec 5). Archive at the next scheduled run. Was: **IN CODE** (C 6c2831d, CI green via 42239fe, hash a9923504 unchanged, 2:15 AM PST Dec 5). Accepted once A's Studio row (no swerve at lag 0 / 0.1, server error = predicted) passes.
-- **Do:** the server's receive direction error for a player's touch is drawn from a seed both sides know: a per-rally seed sent in PlayerState, plus the touch count of the rally. The client's prediction draws the same error, so the predicted path matches the server's and there is no 0.1 s swerve.
-  - Bots and the sim keep their own RNG path, so `--same` stays IDENTICAL and the hash is unchanged.
-  - The seed changes every rally and is only sent to the receiving player's team.
-- **Rows:**
-  - client and server error agree for the same seed and count;
-  - different rallies give different errors;
-  - the error's distribution is unchanged (KS check over 10k draws against the old RNG);
-  - mutation: an unsynced seed fails the agreement row.
-- **Studio (A batch):** a receive below full charge shows no visible swerve after contact, at lag 0 and 0.1.
-- **Risk noted (the human accepted it):** a modified client could read its error ahead of time. It is small, because the error is bounded and the player can't change it.
-
-### T-191 — Load the VFX and SFX skills in the coders' sessions (`docs/skills/`)   [lane C, small]
-- **Status:** **ACCEPTED** (C f9c0020, CI green, 1:30 AM PST Dec 5). Archive at the next scheduled run.
-- **Do:** copy `docs/skills/vfx-flipbook/` and `docs/skills/game-sfx/` to `.claude/skills/<name>/`, so every Claude Code session in the repo loads them. Add a `check_all` row checking that the copies match `docs/skills/` byte for byte; the Architect owns the source, and the copies are kept in sync. Lane A uses `vfx-flipbook` for T-170, T-188 and T-169.2, and `game-sfx` for T-189.
-- **Accept:** a session in the repo lists both skills, and the sync row fails when a copy drifts.
-
 ### T-189 — Camera, audio and haptics feel (`GAMEFEEL_CAMERA_AUDIO_HAPTICS.md` §3, §6)   [lane A; C may take the pure math]
-- **Status:** OPEN, after T-188. Needs T-187's unshaken-aim fix first.
+- **Status:** OPEN, after T-188 (T-187's unshaken-aim fix is in: T-187 ACCEPTED). **Part 0, lane C, may go now (3:15 AM PST Dec 5): the pure math only.** `shared/CameraMath.shake` (with a helper that applies the shake to the rendered camera CFrame and leaves the aim ray untouched), the `CameraFeel` Config table, and `shared/FeedbackMath.touchSound`, with the rows below (shake at 30 / 60 / 144 fps, the aim-identical row on the math side, volume / pitch rising with power, bounded ±0.5 semitone spread) and mutation rows. No views, no Sound or HapticEffect instances, no Settings tab, hash unchanged. A wires them up in T-189 proper.
 - **Camera:**
   - `CameraMath.shake(trauma, t)`: a 3-axis Perlin rotation with trauma²; rows at 30 / 60 / 144 fps.
   - A `CameraFeel` Config table holding the per-action trauma (receive, block, dive, serve, a kill nearby).
@@ -1806,30 +1779,6 @@
   - 30 fps captures of every recipe row, local and remote;
   - a frame check that the ball is never covered;
   - phone PerfProbe numbers within §5's budget.
-
-### T-187 — Game-feel quick wins (`GAMEFEEL.md`; `GAMEFEEL_RESPONSIVENESS.md` §3)   [lane A; while A is down, C may take the items that need no Studio]
-- **Status:** **ACCEPTED** (2:15 AM PST Dec 5; Studio batch A 4d0c6bf; leftover captures carried in T-194's Studio session; the cursor row is the human's optional 30-second check). Archive at the next scheduled run. Earlier status: OPEN. **Part 1 (items 1 / 2 / 3 / 6 / 9) reviewed and in code** (A cabd139, CI green on 01f28bd, 12:15 AM PST Dec 5). **Part 2 (items 5 + held-pose blend) ACCEPTED** (bdd2e22). **Part 3 (item 4, press acknowledgement) in code** (A 9a14643, CI green, 1:20 AM PST Dec 5); owed: the live fire-on-entry row with a real ball, after T-179. **Part 4 (item 7 failure feedback + the predicted / corrected grade) in code** (A 62116a2, CI green via 00e43a7). **Code-complete; ACCEPTED when the batched Studio captures land.** Owed for part 1: the focused-window **cursor** aim row (shift lock off, cursor off centre, `KickProbe:Fire(1)`: `GetAim` unchanged within 0.05°; A's row only exercised the look path), and the item 6 / serve sound / puff frames in part 2's 30 fps capture batch. **Part 2 next:** items 4, 5, 7, 8 + the Accept captures. **First game-feel task.**
-- **Do:**
-  1. Add `Serve` to `Feedback.Kinds`: the serve is silent today.
-  2. Move the puff so it sits behind the ball, never on it.
-  3. **`GetAim` casts from the unshaken camera and the base FOV.** A row checks that the aim is identical with the kick on and off. The Architect approves this as a fix, not a gameplay change.
-  4. **Press acknowledgement**, needed because of T-179's 0.5 s window:
-     - a `PressAck(kind)` on the press frame plays a 2–3 frame "commit" micro-pose plus a soft tick, and flashes the charge bar;
-     - the armed hold stays visible until the touch fires or whiffs;
-     - a spike released before the ball arrives holds cocked, then swings when the ball enters (or whiffs when the window expires).
-  5. Spike one-shot `offset = contactAt − 1/60`, so the hand, the thump, the kick and the hit-stop line up. Receive and set contact keys are already in T-185.
-  6. `BallRenderer:RedrawNow()` after a buffered or automatic fire, so it doesn't wait a frame (Architect-approved; R-006 order kept).
-  7. **Failure feedback in matches:**
-     - a whiff plays a swish and shows "EARLY" or "LATE 40 ms";
-     - a rejected touch shows a fizzle and the reason;
-     - low stamina pulses the stamina bar red;
-     - **T-165 part 2:** show the timing grade, predicted at fire time and corrected by the server.
-  8. Shorter blend-ins (0.06–0.08 s, ease-out) for holds the player starts (stance, SetReady, block, dip). Keep the blend-outs.
-  9. The stamina bar drops instantly on a predicted spend.
-- **Accept:**
-  - 30 fps captures: press → feedback on the same frame;
-  - a measured spike sound-to-contact offset ≤ 1 frame;
-  - a test that no feedback waits on the server.
 
 ### T-186 — Defense and athletic animation pass (`docs/research/library/ANIM_DEFENSE_ATHLETIC.md`)   [lane A]
 - **Status:** OPEN, lane A, after T-185. Visual only; items tagged GAMEPLAY there are not part of this task.
@@ -1949,22 +1898,6 @@
 - **Accept on silhouettes:** at least 3 of 4 limbs clear of the torso in each hold, hip height within 10 % of the clip's, and the head on the line of action. No foot below the floor (FloorGuard rows still pass). Report the knob values read back.
 - **Then:** send the human the pair image. Switching `Anim.RunCycle` on remains his call.
 
-### T-179 — Receive / set / spike press window = 0.50 s (human 7:55 PM, changed from 0.40 to 0.50 at 8:00 PM PST Dec 4)   [lane C; Studio row lane A]
-- **Status:** **ACCEPTED** (C 00e43a7; A's Studio row passed in 4d0c6bf, 2:15 AM PST Dec 5). Archive at the next scheduled run. This is a human feel decision, so it ships as the default with no experiment flag.
-- **The human's words:** 0.40 s first, then "make everything 0.5 seconds"; and "if u receive early the hitbox exists for 0.4 seconds … if I receive and the balls already in my hitbox then it still works same with spike and set".
-- **Do:**
-  - Config `Receive.BufferTime` stays **0.5**; `Set.BufferTime` 0.1 → **0.5**; `Spike.BufferTime` 0.1 → **0.5**. Each comment cites T-179 (human). Serve's buffer is unchanged.
-  - Bots read the same keys (BotDriver, BotBrain:4671, Autopilot), so this is a game rule for everyone.
-- **Rows:**
-  - For each of receive, set and spike: a press 0.49 s before the ball enters the box touches.
-  - A press 0.51 s before doesn't touch.
-  - **A press while the ball is already inside the box touches on that frame.** If that fails today, fix it in this task.
-  - Server-side checks agree with the client prediction.
-  - Mutation: 0.5 → 0.1 fails the set and spike rows.
-- **Hash:** it moves, so re-record the default hash. Report the phase standard vs 177f502c for information only (whiffs, side-out, kill, dig). There is no rule to pass, because the human decided.
-- **Studio row (lane A batch, when A is back):** set, receive and spike each pressed early, about 0.3 s before the ball arrives: each touches.
-- The human can also try it live from the Owner menu → Tools → Tuning (`Receive/Set/Spike.BufferTime`).
-
 ### T-178 — Assets through Studio MCP `open_cloud_invoke` (plan A1; docs/plans/TOOLING_AND_USAGE_PLAN.md)   [lane A]
 - **Status:** OPEN, **lane A, first thing after it is back** (after the R-193 / T-173 Studio rows). The human approves the upload folder once in Studio's MCP permissions.
 - **Do:**
@@ -1978,39 +1911,8 @@
 - **Do:** repoint `live-report.yml` to the new secret `ROBLOX_LIVE_READ_KEY` (`universe-datastores` objects read + list, live universe only). The existing `ROBLOX_API_KEY` stays as it is for engine tests.
 - **Acceptance:** the next scheduled run reads at least 1 match, or reports "0 matches" for a real reason, not a 403. The key appears in no log.
 
-### T-176 — `tools/coord_lint.py`: ID and STATE guard where the Architect commits (plan G1)   [lane C]
-- **Status:** **ACCEPTED** (C b0528b6, 3:10 AM PST Dec 5; Architect hook enabled). Archive at the next scheduled run. Spec: plan item G1 plus the Reviewer's fixes (Appendix B point 4).
-- **Ownership:** `tools/**` and `.github/**` are C's.
-- **Rules:**
-  - STATE has the header keys `Last reviewed commit` / `Next task ID` / `Next review ID` / `Next answer ID` / `Next run-request ID`, and the counters never go down against `HEAD`.
-  - Each new `### [TRAQX]-###` heading is unused anywhere in `coord/**`, archives included, and below its counter.
-  - No size rule at commit time.
-- **Hooks:**
-  - Python3 stdlib only.
-  - A git `pre-commit` hook in `tools/githooks/`, which the Architect enables with `core.hooksPath` (RUN.md step 1).
-  - The existing `.claude/settings.json` PreToolUse hook, on commit and push only.
-  - `.github/workflows/coord-lint.yml` on `coord/**`. A red result there is the Architect's to fix, not a red main for the coders.
-- **Exit codes:** exit 1 = block. A crash or timeout warns and passes. An Architect-owned `coord/architect/LINT_BYPASS` file (one line, with a reason) skips the check and logs the skip.
-- **Rows, run in a Linux env without lune:**
-  - (a) a sequential reuse of R-190 is blocked;
-  - (b) `sh -c 'git commit …'` inside a script is blocked by the pre-commit hook;
-  - (c) a `c173138`-style archive shrink passes;
-  - (d) `cp TASKS.md STATE.md` is blocked;
-  - (e) a missing python, or a crash, gives a warning and lets the commit through;
-  - mutation rows for each rule.
-
-### T-175 — Coder reading diet + hot-file size warning (plan U2 / U3)   [lane C, prompt + check_all; the Architect trims the files]
-- **Status:** OPEN, lane C, after T-174.
-- **`tools/coder-prompt.md` step 3:**
-  - read TASKS only down to its first `---`, which the Architect is trimming to ≤ 20 KB;
-  - read REVIEWS (open items only after the Architect's split);
-  - read only the last 15 lines of each `CLAIMS-*.md`;
-  - read the STATUS tail as now.
-- **`check_all`:** add a WARN line (never a failure) when the TASKS header is over 20 KB, REVIEWS over 30 KB, or STATE over 15 KB.
-- **Acceptance:** `wc -c` of what step 3 reads is ≤ 100 KB; U0's next weekly table shows fewer tokens per unit, with R per unit no worse.
-
 ### T-174 — Measure usage, then an idle gate in the coder loops (plan U0 + U1)   [lane C; the human restarts the loops]
-- **Status:** OPEN, **lane C next** (ahead of STANDBY).
+- **Status:** OPEN, lane C. **Part 1 (U0 baseline) ACCEPTED** (C 450d06f + 774d2e4, 2:40 AM PST Dec 5). Next: part 2 (U1 idle gate), after R-195.
 - **Part 1, measure (U0):**
   - `lune run tools/iter_report` per lane over the last 7 days: iterations, IDLE count, input / output / cache-read / cache-write tokens, and tokens per accepted unit.
   - Put the table in STATUS-C and repeat it weekly. This is the baseline for every later saving claim.
