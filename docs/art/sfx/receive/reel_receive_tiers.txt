@@ -1,0 +1,12 @@
+   0.30 s  --- Soft receive ---
+   0.70 s  Soft receive: receive_soft_v01.wav
+   1.86 s  Soft receive: receive_soft_v02.wav
+   2.97 s  Soft receive: receive_soft_v03.wav
+   4.86 s  --- Firm receive ---
+   5.26 s  Firm receive: receive_firm_v01.wav
+   6.42 s  Firm receive: receive_firm_v02.wav
+   7.58 s  Firm receive: receive_firm_v03.wav
+   9.52 s  --- Hard (spike) receive ---
+   9.92 s  Hard (spike) receive: receive_hard_v01.wav
+  11.10 s  Hard (spike) receive: receive_hard_v02.wav
+  12.34 s  Hard (spike) receive: receive_hard_v03.wav

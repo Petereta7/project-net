@@ -52,7 +52,7 @@
 > - **NO MENUS / UI / CURRENCY / SHOP (human 9:44 PM: "no menu no UI no yen no shop none of that"):** build no menus, currency, shop, inventory or codes. **Core-function HUD is in scope** (human 9:48 PM: "the set and stamina bars u can work on those, anything that has to do with the core functions of the game u can continue to work on"). T-096 part 2 gives the set charge a proper bar: either the existing charge bar labelled "Set", or its own if that reads better. Stamina-bar improvements are fine too. Existing debug / test tools stay. **Coder C:** BotParams keeps `Bot.StillpointThink*`; just make sure no `Zone*` param is tunable (a row).
 > - **Quality bar unchanged:** same rows, mutation checks and sweeps as if B did them. Every bot change reports the 60 × set sweep vs the current default hash.
 > **CURRENT ORDER (3:15 AM PST Dec 5; U2 trim: older check-in and order lines are in `coord/architect/archive/TASKS-log-nov30-to-dec5.md`, verbatim; grep it for a cited time or ID). Default hash **1b08f2db** (CallPrevOwner flip, 7:42 AM).**
-> - **A:** **T-188 part 1** (claimed 0e5840a) → **T-180 part 5: lower the front arm (human 7:46 AM)** + the owed T-196 Studio strips → **T-181 part 4 + A-186's hold refit** (A-189) → T-188 rest (per-touch colours) → **T-189** (shake on, synth sounds, no haptics) → T-182 → T-183 → T-184 → T-185 → T-186 → T-178 → T-169.2.
+> - **A:** **T-188 part 1** (claimed 0e5840a) → **T-180 part 5: lower the front arm (human 7:46 AM)** + the owed T-196 Studio strips → **T-198 receive kick (+ T-185's receive keys; human 8:35 AM)** → **T-181 part 4 + A-186's hold refit** (A-189) → T-188 rest (per-touch colours) → **T-189** (shake on, synth sounds, no haptics) → T-182 → T-183 → T-184 → T-185 → T-186 → T-178 → T-169.2.
 > - **B:** **A-188 flip `Bot.CallPrevOwner` 1** → **A-187 one-team arm for `Bot.DiveSearch`** → R-069 fixes 2–4 (one flag each; fix 3 on the board-0 path) → R-077 item 4 → STANDBY. Full text: `archive/REVIEWS-old-open.md`.
 > - **C:** **R-196** (hook paths, small) → **T-197** (load master-prompt) → STANDBY mutation rows → T-177 (after the human's key).
 > - **Animations are no longer paused** (the old "Animations PAUSED" line is archived; the human resumed them Dec 3–4: T-168 / T-169 / T-180 …).
@@ -65,6 +65,7 @@
 - **Spot-check CharacterController** (classes B / D / E / F / L): InputController drops presses during a freeze and defers releases; the dive, the queued dive and the jump charge run on `GameClock.localNow`, which stands still while frozen; a death mid-dive is dropped by `DiveMath.dropOnDeath` before the freeze return (R-193); a double dive press is guarded by `diving()`; the Zone is an end time evaluated per use; no `os.clock` / `tick`. No new R. Next spot-check: BodyAnimator.
 - **Lanes B and C were about to run dry**, so **T-189 part 0** (pure camera-shake and touch-sound math, no views) is queued for C after T-174 part 2.
 - **Order:** A: T-180 (claimed) → the uploads + six-view session as soon as the folder is approved → T-181 …; B: T-195 → STANDBY; C: R-195 (claimed) → T-174 part 2 → T-189 part 0 → T-177 (after the key) → STANDBY.
+**8:35 AM PST Dec 5 (live, human, via master-prompt):** receives with a kick and a satisfying sound → **T-198** (A, after T-180 part 5). The Architect made the placeholder receive sounds (`docs/art/sfx/receive/`, 3 tiers × 3 takes, all PASS, reel).
 **8:20 AM PST Dec 5 (live, human):** "develop a skill … called master prompt; do complete research on prompting" → research (4 parallel passes, `docs/research/library/PROMPTING.md` + `prompting/`) and the **`master-prompt` skill** (`docs/skills/master-prompt/`: SKILL.md, templates for 8 task types, agent-briefs, evidence, `lint_prompt.py`), tested by a fresh instance on 5 real requests. **T-197** (C) loads it for the coders. **R-196** (C): the hook paths break any session that `cd`s into a subfolder.
 **7:50 AM PST Dec 5 (live check-in):** reviewed d3d4b6d..17c6703. CI green on 64fdd81.
 - **B 64fdd81 (A-188)**: **`Bot.CallPrevOwner` FLIPPED → new default hash 1b08f2db** (phase standard vs a9923504 SAME). The flip-moved rows are pinned at flag 0, with default rows added; the ledger is updated in handbook 07. Next for B: **A-187 one-team DiveSearch arm**.
@@ -1715,6 +1716,36 @@
   3. For a STILL OWED item that a test can show, add a failing-today row **only if it is test-only and small**, marked pending (skipped with its ID), so the owed work has a ready check. Otherwise just describe it.
 - **Report:** a table in STATUS-B (ID, verdict, evidence, lane). R-038 and R-036 are lane-A topics (Stillpoint online feel; dive-end root pop): audit them from the code only, without Studio, and say what Studio row would confirm.
 - **Accept:** every one of the 9 has a verdict with evidence. The Architect then closes or re-opens each in REVIEWS.md.
+
+### T-198 — Receives with a kick: the body absorbs a hard ball, and a satisfying sound (human 8:35 AM PST Dec 5, via `master-prompt`)   [lane A]
+- **Status:** OPEN, lane A, after T-180 part 5. Client presentation only; the hash is unchanged.
+- **The human's words:** "give the receives more of a kick feeling like if it's a hard spike your arms recoil back with ur body and stuff and give it a satisfying sound".
+- **Goal:** a receive should show how hard the ball came in. A hard spike visibly drives the platform and the body back, then you recover. A soft ball stays calm. The sound matches the hit. Why: the receive is the most common touch, and today every receive looks and sounds the same, with the contact key landing 0.12 s late (ANIM_BALL_CONTROL §4).
+- **Observed context:**
+  - The Receive one-shot keys are `@from` → ReceiveContact 0.12 → ReceiveEnd 0.3 → `@hold` 0.5, with `PinFeet` (T-181).
+  - **T-185's receive items belong in this unit:** contact key 0.05, held to 0.10, plus the closed platform. Build the recoil on that timing.
+  - `FeedbackMath.touchSound` already has the Incoming tier (Receive / Dive: soft < 50, hard ≥ 90 studs/s, −3 st +3 dB) from T-189 part 0, but it isn't wired.
+  - Hit-stop exists for spike / block only (T-162); T-188 plans a 1-frame hold on receives.
+- **Do:**
+  1. **Pure `ReceiveRecoil.weight(incomingSpeed)`:** 0 below 50 studs/s, 1 at ≥ 90 (a spike), eased between. Use the server-confirmed incoming speed; for our own predicted receive use the drawn ball's speed at contact.
+  2. **A recoil layer** added from the contact key, × weight:
+     - the platform (shoulders / elbows) is driven back and up;
+     - the trunk rocks back;
+     - the Root is pushed back and dips;
+     - the knees absorb;
+     - then it eases back into ReceiveEnd.
+     - Starting values **[assumption, tune by eye]**: shoulders +30° back, trunk −10°, Root back 0.2 and down 0.1, knees +12° bend. Peak ~0.06 s after contact, recovered by 0.3 s.
+     - **Feet stay planted** (the pin holds). [assumption: no slide back; ask the human if he wants a small slide on the hardest spikes]
+  3. **Impact punctuation, scaled by the same weight:** a 1-frame hit-stop on a hard receive (2 frames at weight 1), and a camera kick on **your own** hard receive ≤ 0.5° (T-188's cap, rotation only, never the aim).
+  4. **Sound:** wire `touchSound(kind, master, power, incoming)` for Receive. The placeholder tiers are in `docs/art/sfx/receive/`: soft / firm / hard, 3 takes each, all `check_sfx` PASS, plus a listening reel. Upload them (approved folder), pick by tier (soft < 50, firm 50–90, hard ≥ 90), and use a no-repeat take with ±0.5 st jitter.
+  5. **Every viewer sees it** on remote players too: it shows the ball's speed, which they can already see, so no power leaks.
+- **Done when:**
+  - rows: weight curve (monotone, clamped, NaN → 0); the recoil at weight 0 is exactly today's pose; feet drift ≤ 0.03 through the shot; no joint pop > 12°/frame; Balance soles ≥ −0.05; 30 / 60 / 144 fps;
+  - Studio strips (side + gameplay camera) at incoming ~40 / ~70 / a full spike: the recoil clearly grows; the hit-stop and camera kick only at the hard end;
+  - the three sound tiers play by speed;
+  - `lune run tools/check_all` passes;
+  - report the tuning knobs for the human's eye and ear.
+- **Out of scope:** the touch timing, hitbox, ball path or server; the receive VFX colour (T-188); the perfect-pass grade effects.
 
 ### T-197 — Load the `master-prompt` skill in the coders' sessions (`docs/skills/master-prompt/`)   [lane C, small]
 - **Status:** OPEN, lane C, after R-196.
