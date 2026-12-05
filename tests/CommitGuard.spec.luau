@@ -124,6 +124,72 @@ return function(test)
 		expect.equal(d.allow, true)
 	end)
 
+	-- R-195: 450d06f's STATUS-C heading passed check_all (written after it; *.md isn't fingerprinted) and turned CI red.
+	-- Mutations: drop the STATUS check in decide, or the lane capture / `seen` / nil-file guard in statusProblems.
+	test(
+		"R-195: a changed STATUS file with a lint problem denies the commit, even with a matching pass",
+		function()
+			local good = table.concat({
+				"# Coder B status",
+				"## Seed (T-123 part 1)",
+				"### T-001 — DONE @ 0453ad1",
+				"## Entries",
+				"### T-195 — DONE (Coder B)",
+				"- x",
+			}, "\n")
+			local bad = good .. "\n### T-196 — DONE (Coder B): heading not ending with the lane\n"
+			local disk: { [string]: string } = {
+				["coord/coder/STATUS-B.md"] = bad,
+				["coord/coder/STATUS-C.md"] = (string.gsub(good, "Coder B", "Coder C")),
+				["coord/coder/STATUS.md"] = bad, -- not a lane file: never linted
+				["coord/coder/CLAIMS-B.md"] = bad,
+			}
+			local function readFile(p: string): string?
+				return disk[p]
+			end
+			local problems = CommitGuard.statusProblems({
+				"coord/coder/STATUS-C.md",
+				"coord\\coder\\STATUS-B.md",
+				"./coord/coder/STATUS-B.md", -- the same file twice: one problem
+				"coord/coder/STATUS.md",
+				"coord/coder/CLAIMS-B.md",
+				"coord/coder/STATUS-A.md", -- deleted (no file): nothing to lint
+				"src/shared/Config.luau",
+			}, readFile)
+			expect.equal(#problems, 1, table.concat(problems, "; "))
+			assert(string.find(problems[1], "^coord/coder/STATUS%-B%.md: "), problems[1])
+			-- the lane comes from the path: the clean C file linted as lane B fails
+			disk["coord/coder/STATUS-B.md"] = disk["coord/coder/STATUS-C.md"]
+			expect.equal(#CommitGuard.statusProblems({ "coord/coder/STATUS-B.md" }, readFile), 1)
+			expect.equal(#CommitGuard.statusProblems({ "coord/coder/STATUS-C.md" }, readFile), 0)
+
+			local fp = CommitGuard.fingerprint(files(TREE), h)
+			local function with(sp: { string }?, changed: { string }, command: string?): CommitGuard.Decision
+				return CommitGuard.decide({
+					command = command or "git commit -m x",
+					changed = changed,
+					current = fp,
+					pass = fp,
+					statusProblems = sp,
+				})
+			end
+			local d = with(problems, { "src/shared/Config.luau", "coord/coder/STATUS-B.md" })
+			expect.equal(d.allow, false)
+			assert(string.find(d.reason, CommitGuard.STATUS_DENY, 1, true), d.reason)
+			assert(string.find(d.reason, "STATUS-B.md", 1, true), d.reason)
+			-- a coord-only commit and a `check_all && git commit` are checked too
+			expect.equal(with(problems, { "coord/coder/STATUS-B.md" }).allow, false)
+			expect.equal(
+				with(problems, { "coord/coder/STATUS-B.md" }, "lune run tools/check_all && git commit -m x").allow,
+				false
+			)
+			-- not a commit: never denied; clean or absent problems: the old rules
+			expect.equal(with(problems, { "coord/coder/STATUS-B.md" }, "git status").allow, true)
+			expect.equal(with({}, { "coord/coder/STATUS-B.md" }).allow, true)
+			expect.equal(with(nil, { "src/shared/Config.luau", "coord/coder/STATUS-B.md" }).allow, true)
+		end
+	)
+
 	test("an edit after a pass is denied, with the check_all message", function()
 		local pass = CommitGuard.fingerprint(files(TREE), h)
 		local edited = table.clone(TREE)

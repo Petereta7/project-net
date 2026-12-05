@@ -161,6 +161,29 @@ return function(test)
 		expect.equal(picked(TestImpact.select(gone, { "src/shared/B.luau" })), "A.spec.luau B.spec.luau")
 	end)
 
+	-- R-195: CoordFiles.spec builds its STATUS path by interpolation; the folder before the hole (coord/coder/) is a read,
+	-- so a STATUS-only change selects it. Mutation: drop the scan.interps loop in TestImpact.module -> both checks fail.
+	test(
+		"R-195: an interpolated coord/coder/STATUS-{lane}.md path (CoordFiles.spec's form) is selected",
+		function()
+			local real = fs.readFile("tests/CoordFiles.spec.luau")
+			local form = "`coord/coder/STATUS-{lane}.md`"
+			assert(
+				string.find(real, form, 1, true),
+				"CoordFiles.spec no longer uses the interpolated form; update this row"
+			)
+			local scan = TestImpact.scan(real)
+			expect.truthy(table.find(scan.interps, "coord/coder/STATUS-"))
+			local g = graphOf(
+				fixture({
+					["tests/Coord.spec.luau"] = `local path = {form}\nreturn function(test) end\n`,
+				}),
+				{ "coord/coder/STATUS-A.md", "coord/coder/STATUS-B.md", "coord/coder/STATUS-C.md" }
+			)
+			expect.equal(picked(TestImpact.select(g, { "coord/coder/STATUS-B.md" })), "Coord.spec.luau")
+		end
+	)
+
 	test(
 		"path literals: a linted file, a read folder, an interpolated folder and a run tool are edges",
 		function()

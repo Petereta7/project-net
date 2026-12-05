@@ -5,11 +5,14 @@
 -- from the last fully checked tree. tests/CommitGuard.spec.luau holds the rows.
 --
 -- Guarded = the files the checks read: everything under src/ tests/ tools/ .github/ plus the root tool configs and
--- every root `*.project.json` (R-092), minus *.md. coord/**, docs/** and any *.md never need a check, so a coord / docs-only commit is always allowed.
+-- every root `*.project.json` (R-092), minus *.md. coord/**, docs/** and any *.md never need a check, so a coord / docs-only commit is
+-- allowed, except that a changed coord/coder/STATUS-<lane>.md must pass CoordFiles.lintStatus (R-195; statusProblems below).
 --
 -- The fingerprint is a hash of the guarded working-tree files' paths and exact bytes (tracked + untracked, not
 -- ignored). It doesn't depend on HEAD, so committing checked code leaves it unchanged (the STATUS commit right after
 -- is still allowed), while any edit (even whitespace) or a rebase that brings in others' code changes it.
+
+local CoordFiles = require("./CoordFiles")
 
 local CommitGuard = {}
 
@@ -324,12 +327,43 @@ export type DecideInput = {
 	changed: { string }, -- every path `git status` names (staged, unstaged, untracked)
 	current: string?, -- the guarded tree's fingerprint now
 	pass: string?, -- the fingerprint in .cache/checks/pass, nil if none
+	statusProblems: { string }?, -- R-195: CommitGuard.statusProblems for the changed STATUS files (nil = none)
 }
+
+-- R-195: a changed `coord/coder/STATUS-<lane>.md`. STATUS is written after check_all passes and *.md is not guarded,
+-- so the fingerprint can't see it; but CoordFiles.spec lints these files in CI's full suite (450d06f: CI red on a
+-- heading check_all never saw). The guard lints them itself at commit time, so that row can't fail only in CI.
+CommitGuard.STATUS_PATTERN = "^coord/coder/STATUS%-([ABC])%.md$"
+CommitGuard.STATUS_DENY = "STATUS lint (tests/CoordFiles.lintStatus, R-195)"
+
+-- Every lint problem in the changed STATUS files, as "<path>: <problem>" ({} = clean; a deleted file has none).
+function CommitGuard.statusProblems(changed: { string }, readFile: (path: string) -> string?): { string }
+	local out: { string } = {}
+	local seen: { [string]: boolean } = {}
+	for _, raw in changed do
+		local p = CommitGuard.normPath(raw)
+		local lane = string.match(p, CommitGuard.STATUS_PATTERN)
+		if lane and not seen[p] then
+			seen[p] = true
+			local text = readFile(p)
+			if text ~= nil then
+				for _, problem in CoordFiles.lintStatus(text, lane) do
+					table.insert(out, `{p}: {problem}`)
+				end
+			end
+		end
+	end
+	return out
+end
 
 function CommitGuard.decide(input: DecideInput): Decision
 	local info = CommitGuard.commitInfo(input.command)
 	if not info.commits then
 		return { allow = true, reason = "not a commit" }
+	end
+	local sp = input.statusProblems
+	if sp ~= nil and #sp > 0 then
+		return { allow = false, reason = `{CommitGuard.STATUS_DENY}: {table.concat(sp, "; ")}` }
 	end
 	if info.afterCheckAll then
 		return { allow = true, reason = "the commit runs only after tools/check_all passes" }

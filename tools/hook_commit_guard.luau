@@ -3,7 +3,8 @@
 -- if the tool call runs `git commit` while guarded code (src / tests / tools / .github / tool configs, not *.md)
 -- differs from the tree the last `lune run tools/check_all` passed, it exits 2 with the reason on stderr, which
 -- Claude Code turns into a refused tool call. Everything else (not a commit, coord / docs-only changes, a tree that
--- matches .cache/checks/pass, `lune run tools/check_all && git commit`) exits 0 at once. The logic is
+-- matches .cache/checks/pass, `lune run tools/check_all && git commit`) exits 0 at once. R-195: a commit with a changed
+-- coord/coder/STATUS-<lane>.md that fails CoordFiles.lintStatus is refused too (CI's CoordFiles.spec row lints it). The logic is
 -- tests/CommitGuard (pure); this file is only the IO.
 --
 -- Manual use (any shell, from the repo root):  echo '{"tool_input":{"command":"git commit -m x"}}' | lune run tools/hook_commit_guard
@@ -47,7 +48,16 @@ if CommitGuard.needsCheck(changed) then
 	end
 end
 
-local d = CommitGuard.decide({ command = command, changed = changed, current = current, pass = pass })
+-- R-195: STATUS files aren't in the fingerprint but CI lints them; lint the changed ones here.
+local statusProblems = CommitGuard.statusProblems(changed, deps.readFile)
+
+local d = CommitGuard.decide({
+	command = command,
+	changed = changed,
+	current = current,
+	pass = pass,
+	statusProblems = statusProblems,
+})
 if d.allow then
 	process.exit(0)
 end
