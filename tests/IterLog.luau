@@ -290,4 +290,140 @@ function IterLog.formatReport(rows: { Row }): string
 	return table.concat(lines, "\n")
 end
 
+-- T-174 part 1 (plan U0): the usage baseline. Records whose start (or end) falls in [since, until) (either bound
+-- may be nil = open), with the same iteration logged twice (an old and a new logs/ folder both read) kept once,
+-- keyed by lane + start + head_before.
+function IterLog.window(records: { Record }, since: number?, untilT: number?): { Record }
+	local out = {}
+	local seen: { [string]: boolean } = {}
+	for _, r in records do
+		local t = num(r.start) or num(r["end"])
+		if t and (since == nil or t >= since) and (untilT == nil or t < untilT) then
+			local key = `{r.lane}|{t}|{str(r.head_before) or ""}`
+			if not seen[key] then
+				seen[key] = true
+				table.insert(out, r)
+			end
+		end
+	end
+	return out
+end
+
+export type LaneTotals = {
+	lane: string,
+	iterations: number,
+	worked: number,
+	idle: number,
+	other: number,
+	errors: number, -- claude reported is_error (usage limit, API error): no LOOP_RESULT, counted in `other` too
+	withUsage: number, -- iterations whose record carries claude's usage (JSON output)
+	input: number,
+	output: number,
+	cacheRead: number,
+	cacheWrite: number,
+	total: number, -- input + output + cache read + cache write
+	cacheReadShare: number?, -- cacheRead / total
+	perWorked: number?, -- total / worked: tokens per unit of work (every token, the IDLE ones included)
+	idleTokens: number, -- tokens spent by IDLE iterations
+	costUsd: number?,
+}
+
+-- Per lane over the given records (call window() first), sorted by lane. `units` overrides the per-unit divisor
+-- for a lane (e.g. the Architect's accepted count); by default the unit is a WORKED iteration.
+function IterLog.laneTotals(records: { Record }, units: { [string]: number }?): { LaneTotals }
+	local byLane: { [string]: LaneTotals } = {}
+	local lanes = {}
+	for _, r in records do
+		local lane = if type(r.lane) == "string" then r.lane else "?"
+		local t = byLane[lane]
+		if not t then
+			t = {
+				lane = lane,
+				iterations = 0,
+				worked = 0,
+				idle = 0,
+				other = 0,
+				errors = 0,
+				withUsage = 0,
+				input = 0,
+				output = 0,
+				cacheRead = 0,
+				cacheWrite = 0,
+				total = 0,
+				idleTokens = 0,
+			}
+			byLane[lane] = t
+			table.insert(lanes, lane)
+		end
+		t.iterations += 1
+		if r.loop_result == "WORKED" then
+			t.worked += 1
+		elseif r.loop_result == "IDLE" then
+			t.idle += 1
+		else
+			t.other += 1
+		end
+		if r.is_error == true then
+			t.errors += 1
+		end
+		local i, o, cr, cw =
+			num(r.input_tokens), num(r.output_tokens), num(r.cache_read_tokens), num(r.cache_creation_tokens)
+		if i or o or cr or cw then
+			t.withUsage += 1
+		end
+		local sum = (i or 0) + (o or 0) + (cr or 0) + (cw or 0)
+		t.input += i or 0
+		t.output += o or 0
+		t.cacheRead += cr or 0
+		t.cacheWrite += cw or 0
+		t.total += sum
+		if r.loop_result == "IDLE" then
+			t.idleTokens += sum
+		end
+		local c = num(r.cost_usd)
+		if c then
+			t.costUsd = (t.costUsd or 0) + c
+		end
+	end
+	table.sort(lanes)
+	local rows = {}
+	for _, lane in lanes do
+		local t = byLane[lane]
+		if t.total > 0 then
+			t.cacheReadShare = t.cacheRead / t.total
+		end
+		local u = if units and units[lane] then units[lane] else t.worked
+		if u > 0 and t.withUsage > 0 then
+			t.perWorked = t.total / u
+		end
+		table.insert(rows, t)
+	end
+	return rows
+end
+
+local function mtok(v: number?): string
+	return if v then string.format("%.2f", v / 1e6) else "-"
+end
+
+function IterLog.formatLaneTotals(rows: { LaneTotals }): string
+	local lines = {
+		"| lane | iterations | WORKED | IDLE | other | of which errors | input | output | cache read | cache write | total Mtok | cache-read share | Mtok / unit | IDLE Mtok | cost $ |",
+		"|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+	}
+	for _, r in rows do
+		table.insert(
+			lines,
+			`| {r.lane} | {r.iterations} | {r.worked} | {r.idle} | {r.other} | {r.errors} | {r.input} | {r.output} | {r.cacheRead} | {r.cacheWrite} | {mtok(
+				r.total
+			)} | {cell(if r.cacheReadShare then r.cacheReadShare * 100 else nil, "%.1f %%")} | {mtok(
+				r.perWorked
+			)} | {mtok(r.idleTokens)} | {cell(r.costUsd, "%.2f")} |`
+		)
+	end
+	if #rows == 0 then
+		table.insert(lines, "(no iterations logged)")
+	end
+	return table.concat(lines, "\n")
+end
+
 return IterLog

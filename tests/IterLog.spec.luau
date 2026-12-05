@@ -188,4 +188,90 @@ return function(test)
 			expect.truthy(string.find(IterLog.formatReport({}), "no iterations", 1, true))
 		end
 	)
+
+	test(
+		"T-174 U0: window keeps [since, until) and drops a duplicate record; laneTotals sums tokens, share, per unit, IDLE, errors",
+		function()
+			local t0 = 1764460800
+			local function rec(
+				lane: string,
+				start: number,
+				result: string,
+				i: number?,
+				o: number?,
+				cr: number?,
+				cw: number?,
+				err: boolean?
+			)
+				return {
+					lane = lane,
+					start = start,
+					head_before = `h{start}`,
+					loop_result = result,
+					input_tokens = i,
+					output_tokens = o,
+					cache_read_tokens = cr,
+					cache_creation_tokens = cw,
+					is_error = err,
+					cost_usd = if i then 1 else nil,
+				}
+			end
+			local recs = {
+				rec("A", t0 - 1, "WORKED", 1, 1, 1, 1), -- before the window
+				rec("A", t0, "WORKED", 10, 100, 800, 90), -- 1000 tokens, on the lower bound: kept
+				rec("A", t0, "WORKED", 10, 100, 800, 90), -- the same iteration from a second logs/ folder
+				rec("A", t0 + 10, "IDLE", 5, 15, 170, 10), -- 200 tokens
+				rec("A", t0 + 20, "NONE", nil, nil, nil, nil, true), -- usage-limit error, no usage
+				rec("B", t0 + 30, "WORKED", 1, 2, 3, 4), -- 10 tokens
+				rec("B", t0 + 100, "WORKED", 1, 1, 1, 1), -- on the upper bound: dropped
+			}
+			local w = IterLog.window(recs, t0, t0 + 100)
+			expect.equal(#w, 4, "lower bound kept, upper bound and duplicate dropped")
+			expect.equal(#IterLog.window(recs, nil, nil), 6, "open bounds keep all but the duplicate")
+			local rows = IterLog.laneTotals(w)
+			expect.equal(#rows, 2)
+			local a, b = rows[1], rows[2]
+			expect.equal(a.lane, "A")
+			expect.equal(a.iterations, 3)
+			expect.equal(a.worked, 1)
+			expect.equal(a.idle, 1)
+			expect.equal(a.other, 1)
+			expect.equal(a.errors, 1)
+			expect.equal(a.withUsage, 2)
+			expect.equal(a.input, 15)
+			expect.equal(a.output, 115)
+			expect.equal(a.cacheRead, 970)
+			expect.equal(a.cacheWrite, 100)
+			expect.equal(a.total, 1200)
+			expect.near(a.cacheReadShare :: number, 970 / 1200)
+			expect.equal(a.perWorked, 1200, "every token (IDLE included) over the WORKED count")
+			expect.equal(a.idleTokens, 200)
+			expect.equal(a.costUsd, 2)
+			expect.equal(b.total, 10)
+			expect.equal(b.perWorked, 10)
+			expect.equal(b.costUsd, 1)
+			local u = IterLog.laneTotals(w, { A = 4 })
+			expect.equal(u[1].perWorked, 300, "--units overrides the divisor")
+			expect.equal(u[2].perWorked, 10, "other lanes keep WORKED")
+			local none = IterLog.laneTotals({ rec("C", t0, "IDLE", 1, 1, 1, 1) })
+			expect.equal(none[1].perWorked, nil, "no unit: no per-unit figure")
+			local noUsage = IterLog.laneTotals({ rec("C", t0, "WORKED") })
+			expect.equal(
+				noUsage[1].perWorked,
+				nil,
+				"no usage logged (pre-JSON loop): no per-unit figure, not 0"
+			)
+			local text = IterLog.formatLaneTotals(rows)
+			expect.truthy(
+				string.find(
+					text,
+					"| A | 3 | 1 | 1 | 1 | 1 | 15 | 115 | 970 | 100 | 0.00 | 80.8 % | 0.00 | 0.00 | 2.00 |",
+					1,
+					true
+				),
+				text
+			)
+			expect.truthy(string.find(IterLog.formatLaneTotals({}), "no iterations", 1, true))
+		end
+	)
 end

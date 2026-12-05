@@ -830,3 +830,28 @@
 - **Risk (accepted by the human, in the task):** a modified client can read its next error ahead of time; it is bounded and can't be changed.
 - **Checks:** `[check_all] PASS: all 7 checks (200 s; step 4 local; cache + affected full); fingerprint f584b07824b8` (232 passed + 2651 cached = 2883).
 - **Next (C):** T-174 part 1.
+
+### T-174 part 1 — DONE (Coder C): U0 usage baseline, `tools/iter_report --days 7`
+- **What:** `tests/IterLog` gains `window(records, since, until)`, which keeps `[since, until)` and logs each iteration only once even if it shows up in two `logs/` folders (key: lane + start + head_before). It also gains `laneTotals(records, units?)` and `formatLaneTotals`. `tools/iter_report` gains `--days N`, `--now <unix>` and `--units A=n,...`. The unit is a WORKED iteration unless `--units` gives a lane's accepted count. With `--days`, the daily table covers the window and is followed by the per-lane usage table. Without it, the output is the same as before.
+- **Command (weekly, same files):** the loops moved folders on Dec 4 (OneDrive → `C:\NET`), so the old logs have to be read too:
+  `lune run tools/iter_report --days 7 <OneDrive>/project-net/logs/iterations-A.jsonl <OneDrive>/project-net-b/logs/iterations-B.jsonl <OneDrive>/project-net-c/logs/iterations-C.jsonl C:/NET/project-net/logs/iterations-A.jsonl C:/NET/project-net-b/logs/iterations-B.jsonl C:/NET/project-net-c/logs/iterations-C.jsonl`
+- **Baseline: 7 days to 2026-12-05 02:22 PST** (Nov 28 02:22 → Dec 5; the first logged iteration is Nov 30, which was T-125's start):
+
+| lane | iterations | WORKED | IDLE | other | of which errors | input | output | cache read | cache write | total Mtok | cache-read share | Mtok / unit | IDLE Mtok | cost $ |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A | 271 | 118 | 99 | 54 | 53 | 14060 | 3782013 | 648237716 | 17574293 | 669.61 | 96.8 % | 5.67 | 76.13 | 411.38 |
+| B | 177 | 72 | 26 | 79 | 79 | 6636 | 1840239 | 355037299 | 7620441 | 364.50 | 97.4 % | 5.06 | 20.39 | 259.59 |
+| C | 144 | 60 | 9 | 75 | 74 | 5306 | 1534924 | 296693055 | 5532209 | 303.77 | 97.7 % | 5.06 | 5.48 | 222.05 |
+
+- **What the baseline shows:**
+  - **Unit = WORKED iteration**, not an accepted unit. Most WORKED iterations here were accepted, but nothing maps an iteration to an acceptance yet. Pass `--units` with the Architect's accepted counts for a stricter figure.
+  - **Tokens per unit are about 5–5.7 M**, and cache reads are 97 % of that. Output is about 0.5 %.
+  - **An IDLE iteration costs much more than the plan's estimate:** A's 99 IDLEs used 76 Mtok, about 0.77 M each, against the plan's ≈ 75k. IDLE is 11 % of A's tokens, 5.6 % of B's and 1.8 % of C's. U1's saving should be checked against these numbers.
+  - **"other" is almost all `is_error` iterations:** 1 turn, about 0 min, no usage logged. Most of them fall on Dec 1 and Dec 4, which matches the out-of-credits / usage-limit stretches. They cost no logged tokens. The rest of "other" is 1 STOP per lane.
+  - **The `cost $` column is claude's API-equivalent figure,** not what the plan actually bills.
+- **Rows (`tests/IterLog.spec`, +1 row):** the window keeps the lower bound and drops the upper bound and the duplicate; open bounds keep all but the duplicate. The row also checks the per-lane sums of input / output / cache read / cache write, the total, the share, per WORKED (IDLE tokens included), IDLE tokens, errors and cost. `--units` overrides only its lane. With no unit, or no usage logged, the per-unit figure is `nil`, not 0. The formatted line is pinned.
+- **Mutation sweep by hand (9):** all 9 killed: no dedupe, `>=` → `>` on since, `<` → `<=` on until, errors not counted, IDLE tokens not counted, `--units` ignored, the no-usage guard dropped (it survived at first, so I added the no-usage row), withUsage not counted, wrong share denominator.
+- **Hash:** this commit touches only tools / tests, so it can't move the hash. check_all's default-hash WARN is about Config / TuneList / Types edits from other lanes since a2132c4c (T-194 part 1's presentation keys), not this change.
+- **Checks:** `[check_all] PASS: all 7 checks (481 s; step 4 local; cache + affected 23 of 279 specs); fingerprint 95b357b41990` (1532 passed + 1366 cached = 2898).
+- **Repeat weekly:** next table due ~2026-12-12, using the same command.
+- **Next (C):** T-175 (reading diet + hot-file WARN) → T-176 → T-174 part 2 → T-177 (after the human's key).
