@@ -362,6 +362,16 @@ add("Animation", "Anim.Smear.FootTo", 1, 0, 180, "Run smear foot arc to (deg beh
 add("Animation", "Anim.Smear.StreakSpan", 1, 5, 90, "Run smear streak span (deg)") -- T-168.3
 add("Animation", "Anim.Smear.WidthHead", 0.01, 0.01, 1, "Run smear width head (studs)") -- T-168.3
 add("Animation", "Anim.Smear.WidthTail", 0.01, 0, 1, "Run smear width tail (studs)") -- T-168.3
+add("Animation", "Anim.Fx.Spike.BurstScale", 0.05, 0.5, 2, "Spike VFX size") -- T-194
+add("Animation", "Anim.Fx.Spike.Life", 0.01, 0.1, 0.32, "Spike VFX fade (s)") -- T-194
+add("Animation", "Anim.Fx.DistanceComp.Max", 0.1, 1, 3, "VFX far enlarge max") -- T-194
+add("Animation", "Anim.Fx.AlignedAngle", 5, 0, 90, "VFX aligned-viewer angle (deg)") -- T-194
+add("Animation", "Anim.Fx.Stillpoint.GrayTween", 0.01, 0, 0.5, "Stillpoint grey tween (s, 0 = snap)") -- T-194
+add("Animation", "Anim.Fx.Stillpoint.RippleScale", 0.05, 0.5, 2, "Stillpoint ripple size") -- T-194
+add("Animation", "Anim.Fx.Trail.Width", 0.05, 0.1, 1.8, "Spike trail width (studs)") -- T-194
+add("Animation", "Anim.Fx.Trail.Life", 0.01, 0.03, 0.4, "Spike trail life (s)") -- T-194
+add("Animation", "Anim.Fx.Trail.Window", 0.05, 0.1, 1.5, "Spike trail window (s)") -- T-194
+add("Animation", "Anim.Fx.Trail.MinSpeed", 1, 5, 75, "Spike trail min speed (studs/s)") -- T-194
 for _, which in { "Start", "End" } do
 	for _, field in
 		{

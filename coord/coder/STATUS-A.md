@@ -5691,3 +5691,41 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Hash:** Config / TuneList changed only for client presentation keys (`HUD.Callout*`, `HUD.LowPulse*`, `Feedback.Callout`,
   `Settings.Defaults.TouchCallouts`), which no sim input reads. Expected a9923504 unchanged; not re-measured (rule O2).
 - **Next:** T-194 (Spike / Stillpoint VFX pass 2). T-187 is code-complete; only Studio captures remain.
+
+### T-194 part 1 — DONE: pure shared/FxMath + Config.Anim.Fx (the pass 2 recipe), not wired yet (Coder A)
+- **Config `Anim.Fx`** (new, client presentation only): `Textures` (6 ids, "" until uploaded), `DistanceComp` {Ref 12, Max 2},
+  `AlignedAngle` 65, `AlignedZOffset` -8, `LowQuality` 3, `Spike` {BurstScale 1, Life 0.3, ChargeWriteRate 10, MaxAlive 15},
+  `Stillpoint` {GrayTween 0.15, RippleScale 1, PickLife 0.25, PickSize 6}, `Trail` {Width 0.9, Life 0.15, Window 0.6,
+  MinSpeed 25, LightEmission 0.5, pink -> violet -> clear}, and `Layers.Spike` (7) / `Layers.Stillpoint` (4): every number of
+  `docs/art/vfx/pass2/recipe.json` (colours as { t, r, g, b }), plus flags for the gates (OwnOnly, Flash, LowQuality, Comp,
+  Aligned, Fades, Scaled, Locked). Config.spec treats `Anim.Fx.Layers.*` / `Anim.Fx.Textures.*` like pose data (strings,
+  signed ZOffset / wind-up EmitAt) and allows the signed `AlignedZOffset`; FxMath.spec row 1 checks them instead.
+- **New pure `shared/FxMath`** (no Instances, no clock reads): `distanceComp` = clamp(dist / 12, 1, Max); `isAligned` (camera
+  look within AlignedAngle of v_out) + `zOffset` / `transparency` (the -8 / faster-fade variant only on layers that have it);
+  `sizeScale` (own wind-up 1.4 -> 2.8 with charge; **every other viewer RemoteSize at any charge**, R5; x BurstScale /
+  RippleScale; x distanceComp on Comp layers); `shows` / `plan` / `windupLayers` (ImpactEffects off -> nothing, Flash off -> no
+  cores, remotes -> no white impact core, quality <= 3 -> core + burst only, no wind-up); `due(plan, prev, now)` (each emit once,
+  any fps); `endTime` / `aliveAt` / `windupPeak` (budget); `lifetime` (Fades layers scale with Spike.Life, core keeps 3
+  frames); `anchorPos` (-v_out by Offset; floor layers at floorY + 0.05); `sparkDirs` (hollow cone 55-85 deg, 5 fanned
+  attachments, azimuths 72 deg apart); `sample`; `grayShare` (Quad Out over GrayTween, release mirrors it, 0 = old snap);
+  `trailOn` (window + speed gate); `chargeWriteDue` (<= 10 Hz); `texturesReady` (false until uploaded -> views keep the puff).
+- **TuneList:** Anim.Fx.Spike.BurstScale / Life (max 0.32 so the spike still ends by 0.35 s), DistanceComp.Max, AlignedAngle,
+  Stillpoint.GrayTween / RippleScale, Trail.Width / Life / Window / MinSpeed.
+- **Rows:** tests/FxMath.spec 12 rows: (1) Config = recipe.json layer by layer (read from the docs file, so a recipe edit
+  without a Config edit fails) + well-formed; (2) distance comp; (3) aligned test + variant; (4) sizes, no power leak at any
+  charge / distance; (5) gates; (6) due() at 30 / 60 / 144 fps: every emit once, never early, < 1 frame late, same set; spike
+  ends 0.33 s, burst / rings start at 0.03; (7) budget: own peak 9, wind-up 4 (<= 15); (8) Life; (9) anchors (the ball only
+  moves away from the burst); (10) spark cone; (11) grey tween; (12) trail / write rate / textures.
+- **Mutations m1-m7** (remote size reads the charge, due() `>=` double fire, aligned `>=`, no OwnOnly gate, Life not scaling,
+  filled spark cone, no lower distance clamp): **all 7 killed**.
+- **Note for the Architect (no Q, numbers as given):** the Stillpoint layers live 0.27 s, so at activation they end 0.02 s
+  after the map camera's `Techniques.Stillpoint.MapTween` 0.25 (the doc says they finish before it). At 0.25-0.27 they are at
+  transparency ~0.8, so I kept the recipe; row 6 checks <= 0.35 s. Shorten to 0.25 in recipe.json if you want it strict.
+- **Animation regression (rule 2):** nothing wired; no pose, timing or input change.
+- **Hash:** Config / TuneList changed only for `Anim.Fx.*` (client presentation; no sim input reads it). Expected a9923504
+  unchanged; not re-measured (rule O2).
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 7 checks (406 s; step 4 local; cache + affected full)`, test_all 2701 passed + 169 cached = 2870 (277 specs). Earlier runs failed stylua (spec formatting) and analyze (Luau inferred the layer arrays from their first element; both lists now cast `:: { any }`, FxMath.Layer is the type); fixed, re-run above.
+- **Next (T-194 part 2):** pooled spike views (wind-up at the hand, impact layers, sparks on fanned attachments, floor ring,
+  aligned variant, ImpactEffects / Flash effects settings + menu rows, clear on reset / death / rally end) + the BallRenderer
+  trail; part 3 Stillpoint (grey tween, activation, pick, release); then the texture uploads (Studio `open_cloud_invoke`) and
+  the six-view Studio captures.

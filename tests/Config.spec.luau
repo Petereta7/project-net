@@ -37,6 +37,10 @@ local function isPoseData(path: string): boolean
 		or (string.sub(path, 1, 14) == "Anim.OneShots." and not endsWith(path, ".Duration"))
 		or string.sub(path, 1, 16) == "Anim.ServeCarry." -- T-070: a signed position in the root's space
 		or string.sub(path, 1, 20) == "Anim.PressAck.Poses." -- T-187 item 4: signed joint deltas (sheet convention)
+		-- T-194: the VFX recipe (layer names / enums / signed ZOffset + wind-up EmitAt) and the texture ids ("" = not
+		-- uploaded); FxMath.spec row 1 checks them
+		or string.sub(path, 1, 15) == "Anim.Fx.Layers."
+		or string.sub(path, 1, 17) == "Anim.Fx.Textures."
 end
 
 return function(test)
@@ -83,6 +87,8 @@ return function(test)
 				or string.sub(path, 1, 13) == "Anim.Run.End."
 				-- T-168.S1: the run's hip-extension limit is a signed joint angle (-40 .. -30)
 				or path == "Anim.Run.HipExtendMin"
+				-- T-194: the aligned viewers' ParticleEmitter ZOffset (toward the camera is negative)
+				or path == "Anim.Fx.AlignedZOffset"
 				-- T-083: formation spots are signed side-relative coordinates (r < 0 = the team's left)
 				or string.sub(path, 1, 15) == "Bot.Formations."
 				-- T-132: the auto-position spots' r is signed the same way (fractions of the half width)
