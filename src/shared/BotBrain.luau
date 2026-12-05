@@ -1840,6 +1840,196 @@ function BotBrain.windowDive(w: World, b: BotView, traj: Trajectory.Trajectory, 
 	return nil
 end
 
+-- R-063 fix 3 (Bot.DiveSearch >= 0.5): the dive search. diveTask tries one dive (the descent through 1.6, 70 % of the
+-- lunge, straight at the ball from where the bot stands); a human can dive at a ball from any key direction at any
+-- moment of the lunge (human 1:30 / 1:40 PM Nov 28). This searches:
+--   * ball samples every DIVE_STEP from now until the floor / `untilT`, on our side (netPlayable), within the court
+--     + 8, with the centre inside the dive box's height band (windowDive's band: the lowered dive root, R-153);
+--   * DIVE_DIRS compass directions (the full circle, sideways along the net and back toward the baseline included)
+--     plus the exact flat bearing from the bot to that sample;
+--   * every lunge frame u = Duration x i / ceil(Duration x 60), i = 1 .. n (the box is live from the dive start).
+-- For each (sample, direction, u) the dive box at u (root = start + dir x lungeOffset(u); centre Dive.BoxForward ahead,
+-- Dive.BoxSide to the right; TouchMath.diveBox's layout) must hold the ball with WINDOW_MARGIN to spare (flat half
+-- extents minus the margin, no ball radius: windowDive's rule; the Sphere shape's flat circle at the sample's height).
+-- The start is the point of that valid region nearest the bot. It must be on the court + 8, the lunge (start and
+-- root at u) >= NET_CLEAR off the net on our side (BotDriver.lungeRoot would clamp it), the press after `now`, and
+-- the bot must reach the start by the press (reachW). Cost = arrival(start) + Bot.DivePenalty, as a receive's cost
+-- is its arrival at its root. Returns the cheapest option per direction slot (1 .. DIVE_DIRS = compass, DIVE_DIRS + 1
+-- = the bearing); ties keep the earliest sample, then the shortest lunge. Pure, no rng draw.
+export type DiveOption = {
+	slot: number,
+	dir: Vector3,
+	start: Vector3, -- flat (Y 0)
+	diveAt: number,
+	t: number, -- the ball sample the box meets
+	ball: Vector3,
+	into: number, -- u: s into the lunge at that sample
+	cost: number,
+}
+BotBrain.DIVE_DIRS = 16
+BotBrain.DIVE_STEP = 1 / 120
+function BotBrain.diveOptions(
+	w: World,
+	b: BotView,
+	traj: Trajectory.Trajectory,
+	untilT: number
+): { [number]: DiveOption }
+	local best: { [number]: DiveOption } = {}
+	local margin = BotBrain.WINDOW_MARGIN
+	local sphere = Tune.get("Dive.Shape") >= 0.5
+	local radius = Tune.get("Dive.Radius")
+	local ballR = Config.Ball.Diameter / 2
+	local halfL = Tune.get("Dive.BoxSize.Length") / 2 - margin
+	local halfW = Tune.get("Dive.BoxSize.Width") / 2 - margin
+	local halfH = if sphere then radius else Tune.get("Dive.BoxSize.Height") / 2
+	local boxY = BotBrain.diveY() - Tune.get("Dive.BoxDown")
+	local top, bottom = boxY + halfH + ballR - margin, boxY - halfH - ballR + margin
+	local fwd, side = Tune.get("Dive.BoxForward"), Tune.get("Dive.BoxSide")
+	local dur = Tune.get("Dive.Duration")
+	local frames = math.max(1, math.ceil(dur * 60 - 1e-9))
+	local floorY = BallSim.floorContactY()
+	local hl, hw = Court.halfLength() + 8, Court.halfWidth() + 8
+	local clear = BotBrain.NET_CLEAR
+	local penalty = Config.Bot.DivePenalty
+	local nDirs = BotBrain.DIVE_DIRS
+	local dirs: { Vector3 } = {}
+	for k = 0, nDirs - 1 do
+		local a = 2 * math.pi * k / nDirs
+		dirs[k + 1] = Vector3.new(math.cos(a), 0, math.sin(a))
+	end
+	local q = flat(b.pos)
+	local t = w.now
+	for _ = 1, 1200 do
+		t += BotBrain.DIVE_STEP
+		if t >= untilT then
+			break
+		end
+		local p = Trajectory.positionAt(traj, t)
+		if p.Y < floorY then
+			break
+		end
+		local rho = 0
+		if sphere then
+			local r = radius + ballR - margin
+			local dy = p.Y - boxY
+			rho = if r > math.abs(dy) then math.sqrt(r * r - dy * dy) else -1
+		end
+		if
+			p.Y <= top
+			and p.Y >= bottom
+			and rho >= 0
+			and BotBrain.netPlayable(p, b.side)
+			and math.abs(p.X) <= hl
+			and math.abs(p.Z) <= hw
+		then
+			local pf = flat(p)
+			dirs[nDirs + 1] = TouchMath.flatUnit(pf - q) :: any
+			for slot = 1, nDirs + 1 do
+				local d = dirs[slot]
+				if d then
+					local r = d:Cross(Vector3.yAxis)
+					for i = 1, frames do
+						local u = dur * i / frames
+						local lunge = DiveMath.lungeOffset(u)
+						-- the start whose box at u is centred on the ball, then moved toward the bot inside the box
+						local c0 = pf - d * (lunge + fwd) - r * side
+						local v = c0 - q
+						local start
+						if sphere then
+							local m = v.Magnitude
+							start = if m > rho then c0 - v * (rho / m) else q
+						else
+							local a = math.clamp(v:Dot(d), -halfL, halfL)
+							local l = math.clamp(v:Dot(r), -halfW, halfW)
+							start = c0 - d * a - r * l
+						end
+						local at = start + d * lunge
+						local diveAt = t - u
+						if
+							diveAt > w.now
+							and math.abs(start.X) <= hl
+							and math.abs(start.Z) <= hw
+							and start.X * b.side >= clear
+							and at.X * b.side >= clear
+						then
+							local cost = arrival(w, b, start) + penalty
+							local old = best[slot]
+							if
+								(old == nil or cost < old.cost - 1e-9)
+								and reachW(w, b, Vector3.new(start.X, BotBrain.STANDING_Y, start.Z), diveAt)
+							then
+								best[slot] = {
+									slot = slot,
+									dir = d,
+									start = start,
+									diveAt = diveAt,
+									t = t,
+									ball = p,
+									into = u,
+									cost = cost,
+								}
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	return best
+end
+
+-- R-063 fix 3: the cheapest of BotBrain.diveOptions (ties: the lower slot), or nil.
+function BotBrain.bestDive(options: { [number]: DiveOption }): DiveOption?
+	local pick: DiveOption? = nil
+	for slot = 1, BotBrain.DIVE_DIRS + 1 do
+		local o = options[slot]
+		if o and (pick == nil or o.cost < pick.cost - 1e-9) then
+			pick = o
+		end
+	end
+	return pick
+end
+
+-- R-063 fix 3: the searched dive as a task (diveTask's shape: run to the start by the press, face the dive, press
+-- with the difficulty's frame noise), and the option it came from (its cost). nil = no dive makes it.
+function BotBrain.diveSearch(
+	w: World,
+	b: BotView,
+	traj: Trajectory.Trajectory,
+	untilT: number
+): (Task?, DiveOption?)
+	local o = BotBrain.bestDive(BotBrain.diveOptions(w, b, traj, untilT))
+	if not o then
+		return nil, nil
+	end
+	return {
+		kind = "dive",
+		goal = Vector3.new(o.start.X, BotBrain.STANDING_Y, o.start.Z),
+		goalAt = o.diveAt,
+		facing = o.dir,
+		diveAt = o.diveAt + noise(w),
+		diveDir = o.dir,
+	},
+		o
+end
+
+-- R-063 fix 3: a searched dive's bid in the call: the old dive bid's cost (s to the press + Bot.DivePenalty, and the
+-- same number as its deadline: the search already checked the start is reachable). The option's own `cost` (arrival
+-- at the start + DivePenalty) only picks among dives; as a bid it undercut the other bots' running receives (a dive
+-- from where the bot stands costs ~ the reaction), so dives replaced good passes: first sweep, side-out -8.5 pts
+-- [-11.2, -5.9], pass quality 0.833 -> 0.591 (STATUS-B R-063 fix 3).
+function BotBrain.diveBidCost(o: DiveOption, now: number): number
+	return o.diveAt - now + Config.Bot.DivePenalty
+end
+
+-- R-063 fix 3: Bot.DiveSearch's mode: 0 = diveTask (+ windowDive) only; 1 = the search replaces them where a bot has
+-- no receive (the touch-1 / dig call and the lane pre-dive); 2 = 1, and a bot with a receive also bids its cheapest
+-- dive (the call takes whichever of the two costs less).
+function BotBrain.diveSearchMode(): number
+	local v = Tune.get("Bot.DiveSearch")
+	return if v >= 1.5 then 2 elseif v >= 0.5 then 1 else 0
+end
+
 local interceptFor: (
 	w: World,
 	b: BotView,
@@ -5407,15 +5597,33 @@ local function assignTasks(w: World, team: string, stillpointReady: (number) -> 
 	local bids: { BotTeam.Bid } = {}
 	local dives: { [number]: Task } = {}
 	local receives: { [number]: Intercept } = {}
+	local diveMode = BotBrain.diveSearchMode() -- R-063 fix 3
 	for _, b in candidates do
 		local ok = false
 		local ic = interceptFor(w, b, traj, untilT, side, target, tR, pR)
-		if ic then
+		if ic and diveMode == 2 then
+			-- R-063 fix 3 mode 2: the bot's cheapest dive bids against its own receive; the cheaper one is its bid
+			local d, o = BotBrain.diveSearch(w, b, traj, untilT)
+			local cost = if o then BotBrain.diveBidCost(o, w.now) else math.huge
+			if d and cost < ic.cost then
+				dives[b.id] = d
+				table.insert(bids, { id = b.id, role = b.role, cost = cost, deadline = cost })
+				ok = true
+			end
+		end
+		if ic and not ok then
 			receives[b.id] = ic
 			table.insert(bids, { id = b.id, role = b.role, cost = ic.cost, deadline = ic.t - 0.1 - w.now })
 			ok = true
 		end
-		if not ok then
+		if not ok and diveMode >= 1 then
+			local d, o = BotBrain.diveSearch(w, b, traj, untilT)
+			if d and o then
+				local cost = BotBrain.diveBidCost(o, w.now)
+				dives[b.id] = d
+				table.insert(bids, { id = b.id, role = b.role, cost = cost, deadline = cost })
+			end
+		elseif not ok then
 			local d = diveTask(w, b, traj, untilT)
 			if not d and BotBrain.coverWindow(w.kind) then
 				d = BotBrain.windowDive(w, b, traj, untilT) -- R-108 / R-110: the short low window of a rebound / spike
@@ -6015,7 +6223,9 @@ function BotBrain.preDive(w: World, b: BotView, o: BotTeam.LaneOdd): Task?
 	then
 		return nil
 	end
-	local dive = diveTask(w, b, o.traj, tEnd)
+	local dive = if BotBrain.diveSearchMode() >= 1
+		then (BotBrain.diveSearch(w, b, o.traj, tEnd))
+		else diveTask(w, b, o.traj, tEnd) -- R-063 fix 3
 	if dive then
 		dive.kind = "predive"
 		dive.defence = "predive"

@@ -1869,3 +1869,52 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   Decide whether R-069 fix 3 is fixed on the board-0 path or by turning `Bot.IntentBoard` on.
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (test_all: 151 passed + 2782 cached + 0 unaffected + 2 pending = the plain count 2935). No Studio.
 - **Next (B):** STANDBY.
+
+### R-063 fix 3 — IN CODE behind `Bot.DiveSearch` 0 (dive search + pass-distance metric); flip NOT taken: dig +7.9 but side-out −6.0 → Q-138 (Coder B)
+- **Pick:** CURRENT ORDER (3:40 AM Dec 5) B line: R-063 fix 3. Claim 265b694. No pending X-###.
+- **Code (`src/shared/BotBrain.luau`):**
+  - `BotBrain.diveOptions(w, b, traj, untilT)`, pure, no rng draw. It searches ball samples every 1/120 s in the dive box's height band
+    (windowDive's band, R-153's lowered root), on our side (`netPlayable`), court + 8. For each it tries **16 compass directions + the exact
+    bearing** to that sample, and **every lunge frame** u = Duration · i / 21 (the box is live from the dive start). The start is the point of
+    the box-valid region nearest the bot: the box at u centred on the ball, then slid toward the bot inside half extents minus `WINDOW_MARGIN`
+    (no ball radius, windowDive's rule; the Sphere shape gets its flat circle at that height). It must be on the court + 8, start and lunge
+    ≥ `NET_CLEAR` on our side (so `BotDriver.lungeRoot` never clamps it), press after now, `reachW` by the press. Keeps the cheapest per
+    direction slot by arrival(start) + DivePenalty; ties keep the earliest sample, then the shortest lunge.
+  - `bestDive`, `diveSearch` (a diveTask-shaped task + the option; the press noise is one draw, as diveTask), `diveSearchMode`, and
+    `diveBidCost(o, now)` = s to the press + DivePenalty (the old dive bid; cost = deadline as before).
+  - **`Bot.DiveSearch`** (Config FLAG B BUILT, TuneList 0..2 step 1): **0** = today (diveTask + windowDive); **1** = the search replaces
+    them where a bot has no receive (the touch-1 / dig call) and in the lane **pre-dive** (`preDive`); **2** = 1, plus a bot with a
+    receive also bids its cheapest dive when that bid is cheaper than its receive. The reach gates that ask `diveStart` (T-097 board /
+    commitDefence, 4 sites) are unchanged: the search is ~20× the work and those run many times per read.
+- **Rows (`tests/DiveSearch.spec.luau`, 7):** the dive table (a ball the 70 % diveTask misses, the search plans at another lunge moment; 50
+  studs off → none; more hang → a dive); a ball a short lunge reaches from where it stands → start = its spot, cost = reaction + penalty;
+  **8 direction rows** (left / right / forward / back / 4 diagonals at 16 studs, a run provably too short): best dir within 22.5° of the
+  bearing, the box holds, and that compass slot alone is feasible; **never a dive it can't make**: 432 paths × bot starts, every option's
+  box holds the ball by **TouchMath.diveSweepFraction (the server's shape, tolerance 0)**, press ≥ now + reaction, start and lunge ≥
+  NET_CLEAR; determinism + no draw; modes + TuneList row + mode-1 pre-dive; the bid cost row.
+  **Mutations (run, reverted):** fixed u = 70 % → 4 rows fail; bearing slot only → 2; start not slid to the bot → 1; no NET_CLEAR → 1;
+  sideways clamp dropped → 3; along clamp dropped → 3; no band top → 3; no reachW → 1. **Equivalent:** box width read as its length (the
+  margin leaves out the ball radius, so 2.25 still holds); noted in the spec.
+- **Pass-distance metric (the R-063 addendum):** new `tests/PassDist` + `tools/pass_dist` (pass = a possession's touch 1, Block not
+  counted; distance = the same team's touch 2 contact to `BotTeam.setterTarget`). `tests/PassDist.spec` 4 rows; mutants: Block counted,
+  no close on team change, afterServe never set → killed; 2 equivalent noted. **On the a9923504 default (60 × set, phase 0):** serve passes
+  2892, **median 2.01 studs, 100.0 % ≤ 8**; digs 3372, median 14.62, 37.3 % ≤ 8; 0 without a touch 2. So the Nov 28 "67 % of sets 13–24
+  studs off" is gone on the serve; dig passes are the out-of-system ones. Arm 1 (30 seeds): serve 2.01 / 100 %, dig 14.74 / 34.7 %.
+- **Sweeps (60 × set × 4 phases, `--early-stop default`, vs `.cache/sweeps/r063base` = a9923504 re-run here):**
+  - **Flag 0:** `--same r063base` (8 × 4) → **IDENTICAL**, re-run after the last code change too. `default_hash --record` → **a9923504**
+    unchanged (record refreshed).
+  - **First try (bid = the option's arrival cost):** dives outbid other bots' running receives (a dive from where the bot stands costs
+    ~the reaction). Mode 1: side-out −8.5 [−11.2, −5.9], pass quality 0.833 → 0.591; mode 2: pass quality 0.057. Fixed: the bid is the
+    old dive bid (`diveBidCost`), the arrival cost only picks among dives.
+  - **Mode 1 (30 seeds, stopped):** side-out 73.2 → 67.2, **−6.0 [−7.9, −4.2]**; first-ball side-out **−11.3 [−13.4, −9.2]**; **dig
+    +7.9 [6.7, 9.2]**; kill −8.6 [−10.0, −7.3]; pass quality +0.001 (CI spans 0). Attacks +19.5 % (N4 WARN: rallies run longer).
+    Pre-dives executed (phase 0): 3971 (dug 140) at default → 865 (dug 52).
+  - **Mode 2 (30 seeds, stopped):** side-out −5.6 [−7.4, −3.8], first-ball −10.6, dig +8.0, kill −8.1, pass quality +0.001. No better
+    than mode 1.
+  - **Reading:** both teams have the flag, so a better dig hurts the *receiving* side's first attack: kill −8.6 and first-ball side-out
+    −11 are the same digs seen from the other side. The A-076 rule as written ("flip only if dig / side-out don't drop") says **don't
+    flip**, so the default stays 0. **Q-138** asks for a one-team arm (teamparams A on / B off), which separates "our digs got better"
+    from "their attacks got worse".
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (test_all 2791 passed + 167 cached + 2 pending = 2960; affected full).
+  The default-hash WARN cleared by the `--record` above. No Studio (no body / input change; with the flag on, a Studio dive look is owed (lane A)).
+- **Next (B):** Q-138's one-team arm if the Architect wants it, else R-069 fixes 2–5.

@@ -1241,3 +1241,11 @@ delete tasks (or the decision) retag them.
      floating (+0.066) and drop it from the R-023 row.
 - **Meanwhile:** fix 1 and BlockReady are in; the row for Stance / Ready / SetReady stays `pending = "R-023 fix 2 (Q-137)"`.
   I move on to the T-181 Studio session.
+### Q-138 — R-063 fix 3: the dive search digs +7.9 pts but side-out drops 6 in the both-teams sweep; run a one-team arm before deciding? (Coder B, 2026-12-05 PST)
+- **Measured (STATUS-B R-063 fix 3, 30 seeds × 4 phases vs a9923504):** `Bot.DiveSearch 1`: dig +7.9 [6.7, 9.2], kill −8.6, side-out
+  −6.0 [−7.9, −4.2], first-ball side-out −11.3, pass quality unchanged; attacks +19.5 % (longer rallies). Mode 2 is the same within noise.
+- **Why it's ambiguous:** both teams search. Every extra dig by the serving team is a lost first-ball side-out for the receiving team, so
+  the rule "flip only if dig / side-out don't drop" can't pass for a pure defence gain in a mirror match.
+- **Proposed answer:** one arm with `--arg teamparams=` A `{"Bot.DiveSearch": 1}` / B `{}` (needs `Bot.DiveSearch` in BotParams, a
+  one-line add) on the same seeds. Flip if A's dig rises and A's own side-out (receiving) doesn't drop vs B; otherwise retag KILLED (kept).
+  Until then the default stays 0.
