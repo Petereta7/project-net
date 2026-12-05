@@ -8,6 +8,10 @@
 -- the grace) -> plays to the end; refused -> plays at grace - 1 frame, ends at grace + 1 frame, and the first ending
 -- frame is the first past release + grace; a refusal reason -> ends on its frame. Mutation (no exit) -> the refused
 -- rows red. Source row: BodyAnimator calls the helper for the local toss and blends from st.output.
+-- R-199: the grace is PoseMath.tossRefuseGrace(base, margin, rtt) = max(base, rtt + margin). Rows: an accepted toss at
+-- RTT 0.5 s (the hold clears one round trip after the send) plays on; a lost refusal at RTT 0.5 still ends on the first
+-- frame past release + grace (<= grace + 1 frame); the 0.3 s floor at RTT 0. Mutation (the fixed base grace) -> the
+-- RTT 0.5 accepted toss is cut.
 
 local fs = require("@lune/fs")
 
@@ -40,7 +44,8 @@ local function run(
 	shot: string,
 	exit: ExitFn,
 	holdOffAt: number?,
-	reasonAt: number?
+	reasonAt: number?,
+	grace: number?
 ): (number?, number)
 	local def = (Config.Anim.OneShots :: any)[shot]
 	local rel = releaseAt(shot)
@@ -49,7 +54,7 @@ local function run(
 		local t = n / fps
 		local holding = holdOffAt == nil or t < holdOffAt
 		local refused = reasonAt ~= nil and t >= reasonAt
-		if exit(t, rel, GRACE, holding, refused) then
+		if exit(t, rel, grace or GRACE, holding, refused) then
 			return n, frames
 		end
 	end
@@ -127,6 +132,54 @@ return function(test)
 		end
 	end)
 
+	test("R-199 tossRefuseGrace: max(base, rtt + margin), the 0.3 s floor at RTT 0", function()
+		local g = PoseMath.tossRefuseGrace
+		local M = Config.Anim.ServeTossRefuseMargin
+		expect.equal(M, 0.15, "Anim.ServeTossRefuseMargin = 0.15 s")
+		expect.equal(g(GRACE, M, 0), GRACE, "RTT 0 -> the 0.3 s floor")
+		expect.equal(g(GRACE, M, nil), GRACE, "no estimate -> the floor")
+		expect.equal(g(GRACE, M, -1), GRACE, "a negative estimate -> the floor")
+		expect.equal(g(GRACE, M, 0 / 0), GRACE, "NaN -> the floor")
+		expect.equal(g(GRACE, M, 0.15), GRACE, "RTT 0.15 -> still the floor (0.15 + 0.15 = 0.3)")
+		expect.near(g(GRACE, M, 0.5), 0.65, 1e-9, "RTT 0.5 -> 0.65")
+	end)
+
+	test(
+		"R-199 frame rows at RTT 0.5 (30 / 60 / 144 fps): accepted plays, lost refusal ends by grace + 1 frame",
+		function()
+			local M = Config.Anim.ServeTossRefuseMargin
+			local rtt = 0.5
+			local g = PoseMath.tossRefuseGrace(GRACE, M, rtt)
+			for _, shot in SHOTS do
+				local def = (Config.Anim.OneShots :: any)[shot]
+				local rel = releaseAt(shot)
+				for _, fps in { 30, 60, 144 } do
+					local tag = `{shot} fps={fps} rtt={rtt}`
+					local frame = 1 / fps
+					-- accepted: NetServeHold clears one round trip (+ a frame) after the send
+					local ended = run(fps, shot, PoseMath.tossRefusedExit, rtt + frame, nil, g)
+					expect.equal(ended, nil, `{tag}: accepted toss is not cut`)
+					-- mutation: the fixed base grace cuts that accepted toss
+					local cut = run(fps, shot, PoseMath.tossRefusedExit, rtt + frame, nil, GRACE)
+					expect.truthy(cut ~= nil, `{tag}: mutation (fixed 0.3 grace) cuts the accepted toss`)
+					-- lost refusal (no attribute change, no message): ends on the first frame past release + grace, or the
+					-- clip has already ended (JumpServeToss is 0.45 s long, shorter than release + 0.65)
+					ended = run(fps, shot, PoseMath.tossRefusedExit, nil, nil, g)
+					if rel + g < def.Duration then
+						expect.truthy(ended ~= nil, `{tag}: lost refusal ends`)
+						local te = (ended :: number) / fps
+						expect.truthy(
+							te > rel + g and te <= rel + g + frame + 1e-9,
+							`{tag}: ends by grace + 1 frame ({te})`
+						)
+					else
+						expect.equal(ended, nil, `{tag}: the clip ends first ({def.Duration} s)`)
+					end
+				end
+			end
+		end
+	)
+
 	test("source: BodyAnimator ends the local toss through the helper and blends from st.output", function()
 		local s = fs.readFile("src/client/Controllers/BodyAnimator.luau")
 		for _, line in
@@ -134,6 +187,10 @@ return function(test)
 				'if isLocal and tossShot and (tossShot.name == "ServeToss" or tossShot.name == "JumpServeToss") then',
 				"PoseMath.tossRefusedExit(",
 				'Tune.get("Anim.ServeTossRefuseGrace")',
+				"PoseMath.tossRefuseGrace(",
+				'Tune.get("Anim.ServeTossRefuseMargin")',
+				"ownRoundTrip()",
+				"Players.LocalPlayer:GetNetworkPing()",
 				"st.source:getAttribute(SERVE_HOLD_ATTRIBUTE) == true",
 				"st.holdFrom = st.output",
 			}

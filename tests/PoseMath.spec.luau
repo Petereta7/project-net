@@ -598,6 +598,15 @@ return function(test)
 			end
 			-- same frame as a client BlockPress -> once only
 			expect.equal(f("Block", true, me, me, 10, 10, D), false)
+			-- R-199: at RTT ~0.6 s the server echo arrives 0.3 s after our press -> no second BlockPress
+			expect.equal(D, 0.5, "Anim.OwnBlockDedupe = 0.5 s")
+			expect.equal(f("Block", true, me, me, 10 - 0.3, 10, D), false, "echo 0.3 s after the press")
+			-- mutation: the old 0.15 s dedupe plays it twice
+			expect.equal(
+				f("Block", true, me, me, 10 - 0.3, 10, 0.15),
+				true,
+				"mutation 0.15: double BlockPress"
+			)
 		end
 	)
 	test(

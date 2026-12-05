@@ -2360,6 +2360,14 @@ function PoseMath.tossRefusedExit(
 	return stillHolding and elapsed > releaseAt + grace
 end
 
+-- R-199: the toss-refusal fallback grace at the client's current round trip. The R-035 TossRefused message ends a
+-- refused toss at once; this grace only covers a lost message, so it must not cut an accepted toss whose
+-- NetServeHold clear is still in flight: max(base, rtt + margin). `rtt` = round trip in s (nil / negative / NaN = 0).
+function PoseMath.tossRefuseGrace(base: number, margin: number, rtt: number?): number
+	local trip = if rtt and rtt == rtt and rtt > 0 then rtt else 0
+	return math.max(base, trip + margin)
+end
+
 -- T-187 item 8 (GAMEFEEL_RESPONSIVENESS §3.6): seconds a new hold takes to blend in. The holds the local player starts
 -- with a press (Anim.PlayerHolds: stance, set ready, block, the jump dip) take Anim.PlayerHoldBlendIn (shorter, same
 -- QuadOut ease-out), so the press shows at once; other bodies' holds and every other hold keep Anim.BlendIn, the blend

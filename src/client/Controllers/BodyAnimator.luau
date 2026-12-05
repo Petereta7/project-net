@@ -108,6 +108,15 @@ local WRITE_EPSILON = 1e-3 -- CFrame.FuzzyEq tolerance: "the joint still holds w
 local SERVE_HOLD_ATTRIBUTE: AnimSource.AttrName = "NetServeHold" -- T-070: set by ServeService while the character holds the serve ball
 -- R-035: the server refused our serve toss (ActionController.TossRefused); the local toss pose ends on the next step.
 local ownTossRefused = false
+-- R-199: the local player's round trip in s for PoseMath.tossRefuseGrace. Player:GetNetworkPing's doc page gives no
+-- description (units / one-way vs round trip not stated); it is read as seconds and taken as ONE-WAY, so the round
+-- trip is 2x it: if it is really the round trip, the lost-message fallback only gets longer (safe side). 0 on error.
+local function ownRoundTrip(): number
+	local ok, ping = pcall(function()
+		return Players.LocalPlayer:GetNetworkPing()
+	end)
+	return if ok and type(ping) == "number" then 2 * ping else 0
+end
 
 type Pose = PoseMath.Pose
 -- add: applied on top of the result (Transform x add), e.g. sprint lean. rootPre (T-109 part 2): the Root joint's
@@ -1691,7 +1700,11 @@ local function stepCharacter(
 			PoseMath.tossRefusedExit(
 				(now - tossShot.start) * (tossShot.speed or 1),
 				releaseAt,
-				Tune.get("Anim.ServeTossRefuseGrace"),
+				PoseMath.tossRefuseGrace(
+					Tune.get("Anim.ServeTossRefuseGrace"),
+					Tune.get("Anim.ServeTossRefuseMargin"),
+					ownRoundTrip()
+				),
 				st.source:getAttribute(SERVE_HOLD_ATTRIBUTE) == true,
 				ownTossRefused -- R-035: the server's refusal ends it at once; the grace stays the fallback
 			)

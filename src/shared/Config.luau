@@ -1867,7 +1867,7 @@ local Config = {
 			ShoulderComp = 1, -- T-055 (tools/recharge_fit), degrees of shoulder pitch at the inhale peak (keeps the palms planted)
 			ElbowComp = -14, -- T-055 / T-075 (-13.5 -> -14 on T062; fit: the elbow straightens as the trunk lifts), degrees of elbow pitch at the inhale peak (keeps the palms planted)
 		},
-		OwnBlockDedupe = 0.15, -- R-061 TUNE, s: a server-resolved block plays our BlockPress unless one started this recently
+		OwnBlockDedupe = 0.5, -- R-061 / R-199 TUNE, s: a server-resolved block plays our BlockPress unless one started this recently (0.5: the echo arrives one one-way latency after our press; two real blocks by one player can't be 0.5 s apart)
 		OwnSpikeDedupe = 1, -- R-062 TUNE, s: a server-resolved block's payload plays our own Spike / Feint swing unless one started this recently (it played from our request)
 		BotVelocitySmooth = 0.08, -- T-088 TUNE, s: time constant of a bot's observed velocity (PoseMath.observedVelocity; its root is anchored)
 		BotRenderDelay = 1 / 30, -- T-091 TUNE, s: clients draw bot roots this far behind the newest replicated sample (BotInterp; ~one 30 Hz replication interval)
@@ -3011,6 +3011,9 @@ local Config = {
 		-- R-139 TUNE, s: a local serve toss one-shot still held (NetServeHold true) this long past its release key was refused
 		-- by the server: it ends and blends back to ServeHold. One round trip at 150 ms each way.
 		ServeTossRefuseGrace = 0.3,
+		-- R-199 TUNE, s: the grace is max(ServeTossRefuseGrace, rtt + this) (PoseMath.tossRefuseGrace), so a high-ping
+		-- accepted toss is not cut before its NetServeHold clear arrives.
+		ServeTossRefuseMargin = 0.15,
 		-- T-070: where the held serve ball is drawn (cosmetic), in the root's space (studs; Back < 0 = in front). On the left palm of the
 		-- ServeHold pose (tools/serve_fit: the ball rests on the hand).
 		ServeCarry = { Right = -0.79, Up = 0.67, Back = -1.06 },

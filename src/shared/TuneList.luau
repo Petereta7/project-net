@@ -331,6 +331,7 @@ add("Animation", "Anim.ReceiveContact.StepReach", 0.05, 0, 2, "Receive contact: 
 add("Animation", "Anim.ReceiveContact.PassRise", 0.25, 0, 8, "Receive contact: nominal pass rise (up : 1)") -- T-202
 add("Animation", "Anim.HeelPlantTime", 0.01)
 add("Animation", "Anim.ServeTossRefuseGrace", 0.05, 0.1, 1, "Refused toss: grace (s)") -- R-139
+add("Animation", "Anim.ServeTossRefuseMargin", 0.05, 0, 1, "Refused toss: margin over the round trip (s)") -- R-199
 add("Animation", "Anim.LookRate", 0.5)
 add("Animation", "Anim.Shuffle.SettleTime", 0.01, nil, nil, "Shuffle settle (s)") -- T-053
 add("Animation", "Anim.Shuffle.CycleLength", 0.2, nil, nil, "Shuffle cycle (studs)")
@@ -347,7 +348,7 @@ add("Animation", "Anim.Breath.Shrug", 0.01, 0, 0.3, "Breath shrug")
 add("Animation", "Anim.Breath.RootBob", 0.01, 0, 0.15, "Breath bob")
 add("Animation", "Anim.Breath.ShoulderComp", 0.5, -20, 20, "Breath shoulder comp")
 add("Animation", "Anim.Breath.ElbowComp", 0.5, -20, 20, "Breath elbow comp")
-add("Animation", "Anim.OwnBlockDedupe", 0.01, 0, 0.5, "Own resolved-block dedupe (s)") -- R-061
+add("Animation", "Anim.OwnBlockDedupe", 0.05, 0, 1, "Own resolved-block dedupe (s)") -- R-061
 add("Animation", "Anim.OwnSpikeDedupe", 0.05, 0, 2, "Own resolved-spike dedupe (s)") -- R-062
 add("Animation", "Anim.BotVelocitySmooth", 0.01, 0.01, 0.5, "Bot velocity smoothing (s)") -- T-088
 add("Animation", "Anim.BotRenderDelay", 0.005, 0, 0.2, "Bot render delay (s)") -- T-091
