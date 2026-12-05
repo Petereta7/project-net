@@ -1121,3 +1121,23 @@
 - **Hash:** tests only; a9923504 unchanged.
 - **Checks:** src/shared/BlockReveal.luau restored after the sweep (no src diff). check_all PASS (7 checks, 209 s, affected 22 of 285 specs; fast 242 passed + 2804 cached). The default-hash WARN (Config / TuneList since 265b6946, other lanes) is not from this change. Studio: none needed.
 - **Next (C):** T-177 (after the human's key) -> STANDBY.
+
+### STANDBY: NetNames mutation rows — DONE (Coder C)
+- **Baseline:** origin/main 89681fc5 (claim 6589281d); default hash a9923504; predicted: tests only, no hash change. Lane C's queue is
+  still empty (T-189 part 0 done; T-177 waits on the human's read-only key; B's next items are claimed and in the bot files), so
+  handbook 04 standby. `tests/NetNames.spec` had no mutation notes. NetNames is the pure half of Net (R-067: remote names, the
+  reliable / unreliable split, the unreliable payload size estimate), lane C networking.
+- **Sweep:** 28 hand-written mutants of `src/shared/NetNames.luau` (the Unreliable entry and two extra entries, isUnreliable,
+  className, TAG, each payloadBytes branch and size, the table header / key / value, the unknown-type fallback, a dropped and a
+  doubled name, the two `table.freeze`s), run against every spec that requires it: NetNames, AutoPositions, HeatMapFeed, Roles,
+  SetCallRules. **18 killed before.** Survivors: no nil branch, the whole buffer branch (dropped / no length header / no bytes), a
+  string key counted as a number, the unknown fallback 64 -> 0, a name dropped from `Names` (Net.luau would keep a getter for a
+  remote createRemotes never makes), and both freezes.
+- **Changed (tests only):** `tests/NetNames.spec.luau` +3 `mutation:` rows: every getter in Net.luau is a declared name and their
+  count equals `#Names`; payloadBytes of nil (2), a 10-byte / empty buffer (15 / 5), `{ abc = 1 }` (22), a nested string-keyed table,
+  and a function (64); `Names` and `Unreliable` are frozen.
+- **Result:** **27 of 28 killed, 1 equivalent** (isUnreliable as `Unreliable[name] ~= nil`: the frozen table holds only `true`),
+  listed in the spec header comment.
+- **Hash:** tests only; a9923504 unchanged.
+- **Checks:** src/shared/NetNames.luau restored after the sweep (no src diff). check_all PASS (7 checks, 233 s, affected 22 of 285 specs; fast 231 passed + 2818 cached). The default-hash WARN (Config / TuneList since 265b6946, other lanes) is not from this change. The first run failed at stylua on the new rows; formatted, re-run green. Studio: none needed.
+- **Next (C):** T-177 (after the human's key) -> STANDBY.
