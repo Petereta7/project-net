@@ -300,6 +300,14 @@ add("Animation", "Anim.LandScale.Min", 0.05, 0, 1, "Landing scale: min") -- T-18
 add("Animation", "Anim.LandScale.Max", 0.05, 1, 2, "Landing scale: max") -- T-181
 add("Animation", "Anim.LandScale.SpikeMul", 0.05, 1, 2, "Landing scale: spike x") -- T-181
 add("Animation", "Anim.FootPin.Reach", 0.01, 0.8, 1, "Foot pin: max leg reach") -- T-181
+add("Animation", "Anim.ReceiveRecoil.Peak", 0.01, 0.02, 0.2, "Receive recoil: peak after contact (s)") -- T-198
+add("Animation", "Anim.ReceiveRecoil.Recover", 0.01, 0.05, 0.4, "Receive recoil: gone after contact (s)") -- T-198
+add("Animation", "Anim.ReceiveRecoil.Shoulders", 1, 0, 60, "Receive recoil: platform back (deg)") -- T-198
+add("Animation", "Anim.ReceiveRecoil.Elbows", 1, 0, 45, "Receive recoil: forearms fold (deg)") -- T-198
+add("Animation", "Anim.ReceiveRecoil.Trunk", 1, 0, 30, "Receive recoil: trunk back (deg)") -- T-198
+add("Animation", "Anim.ReceiveRecoil.RootBack", 0.01, 0, 0.5, "Receive recoil: root back (studs)") -- T-198
+add("Animation", "Anim.ReceiveRecoil.RootDown", 0.01, 0, 0.3, "Receive recoil: root dip (studs)") -- T-198
+add("Animation", "Anim.ReceiveRecoil.Knees", 1, 0, 30, "Receive recoil: knee bend (deg)") -- T-198
 add("Animation", "Anim.HeelPlantTime", 0.01)
 add("Animation", "Anim.ServeTossRefuseGrace", 0.05, 0.1, 1, "Refused toss: grace (s)") -- R-139
 add("Animation", "Anim.LookRate", 0.5)

@@ -1578,6 +1578,22 @@ local Config = {
 		-- and arms scale; the legs are re-solved so the soles stay on the floor (PoseMath.landingKey). Root dip = 0.5 x scale:
 		-- a hop 0.2, a full block jump ~0.5, a full spike 0.65. Client pose only.
 		LandScale = { RefVy = 73, Min = 0.4, Max = 1.3, SpikeMul = 1.25 },
+		-- T-198 (human 8:35 AM PST Dec 5) TUNE by eye: the receive recoil (shared/ReceiveRecoil). Weight = smoothstep of the
+		-- incoming ball speed over Feedback.Tiers.Incoming SoftSpeed .. HardSpeed (50 .. 90 studs/s: a soft ball adds nothing, a
+		-- spike is full). On the Receive shot clock: 0 at the contact key, full at +Peak, gone at +Recover (ReceiveEnd 0.28).
+		-- The platform swings back (Shoulders pitch -) and folds up (Elbows +), the trunk rocks back (Waist +), the Root goes
+		-- back and down; added before the foot pin, so planted feet stay and the legs absorb. Shoulders 0 .. Knees 0 = off.
+		-- Peak 0.07 (not 0.06) keeps the recoil's own step under 12 deg a frame at 60 fps. Client pose only.
+		ReceiveRecoil = {
+			Peak = 0.07,
+			Recover = 0.23,
+			Shoulders = 30,
+			Elbows = 15,
+			Trunk = 10,
+			RootBack = 0.2,
+			RootDown = 0.1,
+			Knees = 12,
+		},
 		-- T-181 part 3 (MOTION_WEIGHT_BALANCE §3.3) TUNE: a grounded one-shot with PinFeet (Receive, Set, BackSet, Serve) started
 		-- from a planted hold keeps each ankle where it was at the shot's start (PoseMath.feetPin / pinFeet, legIK per leg), so the
 		-- keys' Root offsets shift the weight over still feet instead of sliding both along; the pin eases out over the last
@@ -1865,8 +1881,8 @@ local Config = {
 				Root = { pitch = -14, offset = Vector3.new(0, -0.4, 0) }, -- T-181 (MOTION_WEIGHT_BALANCE §3.7): -10 -> -14, weight onto the balls of the feet (COM 46 -> 55 % heel-to-toe)
 				Waist = { pitch = -18 },
 				Neck = { pitch = 20 },
-				Shoulders = { pitch = 53, roll = -10, yaw = 12 },
-				Elbows = { pitch = 21 },
+				Shoulders = { pitch = 53, roll = -30, yaw = -20 }, -- T-198 (T-185's receive items, ANIM_BALL_CONTROL §3): (53, -10, 12) -> closed platform, hands 2.53 -> 1.14 apart
+				Elbows = { pitch = 12 }, -- T-198: 21 -> 12 (straight arms on the platform)
 				Wrists = { pitch = -20 },
 				LeftHip = { pitch = 62, roll = 24, yaw = -5 }, -- T-046 pass 2: roll 14 -> 24 (stance width), same in ReceiveContact / ReceiveEnd. Pass 4 (R-017): yaw 10 -> -5 / -3 takes the roll's out-turn back (toe-out sheet 10)
 				RightHip = { pitch = 50, roll = 24, yaw = -3 },
@@ -1876,27 +1892,29 @@ local Config = {
 			},
 			-- Added x receive charge on top of Stance (§10.2 "elbows +21 -10 x c", §1 "arms drop 10° x charge").
 			StanceCharge = {
-				Shoulders = { pitch = -10 },
+				Shoulders = { pitch = -15 }, -- T-198 (ANIM_BALL_CONTROL §3): -10 -> -15, the platform drops ~0.6 stud at full charge
 				Elbows = { pitch = -10 },
 			},
+			-- T-198 (ANIM_BALL_CONTROL §3): contact +35 % (Root rise 0.20 -> 0.27, weight forward), the closed platform at 66 (not 71)
+			-- keeps the forearms in the receive slab once the body rises; platform 39 deg below horizontal.
 			ReceiveContact = {
-				Root = { pitch = -8, offset = Vector3.new(0, -0.2, -0.15) },
+				Root = { pitch = -10, offset = Vector3.new(0, -0.13, -0.2) },
 				Waist = { pitch = -12 },
-				Neck = { pitch = 15 },
-				Shoulders = { pitch = 71, roll = -10, yaw = 12 },
+				Neck = { pitch = 12 },
+				Shoulders = { pitch = 66, roll = -30, yaw = -20 },
 				Elbows = { pitch = 0 },
 				Wrists = { pitch = -20 },
-				LeftHip = { pitch = 45, roll = 24, yaw = -2 },
-				RightHip = { pitch = 33, roll = 24, yaw = -1 },
-				LeftKnee = { pitch = -33 },
-				RightKnee = { pitch = -30 },
+				LeftHip = { pitch = 40, roll = 24, yaw = -2 },
+				RightHip = { pitch = 30, roll = 24, yaw = -1 },
+				LeftKnee = { pitch = -28 },
+				RightKnee = { pitch = -26 },
 				Ankles = { pitch = -5 },
 			},
 			ReceiveEnd = {
 				Root = { pitch = -8, offset = Vector3.new(0, -0.08, -0.15) },
 				Waist = { pitch = -12 },
 				Neck = { pitch = 10 },
-				Shoulders = { pitch = 100, roll = -10, yaw = 12 },
+				Shoulders = { pitch = 100, roll = -20, yaw = -10 }, -- T-198 (ANIM_BALL_CONTROL §3): the platform opens a little after contact (-30 clips the head)
 				Elbows = { pitch = 5 },
 				Wrists = { pitch = -15 },
 				LeftHip = { pitch = 32, roll = 24, yaw = -2 },
@@ -2502,14 +2520,17 @@ local Config = {
 				Easing = "QuadOut",
 				FootPlant = false,
 				PinFeet = true, -- T-181 part 3: the soles stay where the shot started (Anim.FootPin)
+				-- T-198 (T-185's receive timing, ANIM_BALL_CONTROL §4): the shot starts on the touch, so the contact key lands at
+				-- 0.05 (was 0.12, 3.6 frames after the ball had gone) and holds to 0.10; the ReceiveRecoil layer peaks after it.
 				Keys = {
 					{ t = 0, pose = "@from" },
-					{ t = 0.12, pose = "ReceiveContact" },
-					{ t = 0.3, pose = "ReceiveEnd" },
+					{ t = 0.05, pose = "ReceiveContact", Easing = "Linear" }, -- T-198: a linear snap (16 deg a frame at 60 fps, not QuadOut 26)
+					{ t = 0.1, pose = "ReceiveContact" },
+					{ t = 0.28, pose = "ReceiveEnd" },
 					{ t = 0.5, pose = "@hold" },
 				},
-				Delays = { Shoulders = 0.03, Elbows = 0.03, Wrists = 0.03 }, -- legs lead, the platform follows
-				Ends = { Shoulders = 0.12, Elbows = 0.12, Wrists = 0.12 }, -- T-046: §10.2 the platform is at contact at 0.12
+				Delays = { Shoulders = 0.01, Elbows = 0.01, Wrists = 0.01 }, -- legs lead by 1/3 frame, the platform follows
+				Ends = { Shoulders = 0.05, Elbows = 0.05, Wrists = 0.05 }, -- T-198: the platform is at contact at 0.05
 			},
 			Set = {
 				Duration = 0.55,

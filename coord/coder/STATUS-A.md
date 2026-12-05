@@ -6726,3 +6726,32 @@ are uploaded (`StillpointFx:Active()` = `FxMath.texturesReady("Stillpoint")`, fa
   - Capture: `coord/coder/captures/runcycle-on-live.jpg` (side camera pinned to the root, mid-sprint: forward lean with the legs split; the translucent boxes are the hitbox visualizer).
   - Console: no script errors. One `RootReport ... fell back to the server root` line plus a respawn came from my first run going off the floor (a harness slip: the camera didn't follow, so I let it run too long). The asset-type line for 203785492 was there before. No Studio edits, nothing saved.
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (846 s; full run, 286 of 286 specs: 2908 passed + 183 cached + 2 pending = 3093). WARN: default hash unmeasured (Config changed; unchanged by reasoning, see above).
+
+### T-198 part 1 — receive kick pose: T-185's receive keys + the ReceiveRecoil layer by incoming speed, around the foot pin (Coder A)
+- **T-185's receive items (ANIM_BALL_CONTROL §3 / §4, as the research measured them):**
+  - `Stance` Shoulders (53, −10, 12) / Elbows 21 → **(53, −30, −20) / 12** (closed platform); `StanceCharge.Shoulders` −10 → **−15**.
+  - `ReceiveContact`: Root (−10; 0, −0.13, −0.2), Shoulders (66, −30, −20), Neck 12, hips 40 / 30, knees −28 / −26. `ReceiveEnd.Shoulders` (100, −20, −10).
+  - Receive keys 0 / **0.05** contact / **0.10** contact hold / **0.28** end / 0.50; Delays 0.01, Ends 0.05.
+  - **One deviation:** the contact segment eases **Linear** (key `Easing`). With the shot's QuadOut, the 0.05 s snap stepped the pinned legs 25.7° a frame at 60 fps (the T-181 smooth-legs row caps 20). Linear gives 16.0° (144 fps 9.4, 30 fps 25.7: a 1.5-frame snap at 30 fps is the research's "1.5 in").
+- **New `shared/ReceiveRecoil` (pure):**
+  - `weight(incoming)`: smoothstep over the touch-sound Incoming tier speeds (`Feedback.Tiers.Incoming` 50 / 90 studs/s, one source for the sound and the pose); nil / NaN / inf → 0.
+  - `envelope`: 0 at the contact key, full at +Peak, gone at +Recover, zero slope at all three.
+  - `delta`: Shoulders pitch −30 (the platform swings back toward the body), Elbows +15 (it folds up: "back and up"), Waist +10 (the trunk rocks back; the stance leans forward at −), Root +0.2 Z back and −0.1 down, Knees −12.
+  - `apply(…, pin?)`: **the dip has to go in after the foot pin.** The pin caps the rise by dropping the Root to the legs' reach, so a dip added before it was swallowed (Root −0.02, knees unchanged at the −16.3 reach cap). Now the turns and the push back go in before the pin, then the dip, and the pin re-solves the legs to the same ankles. At a full spike's peak: Root back 0.20 and down 0.125, knees bend +11.6 / +24°, feet stay planted. Unpinned receives (out of a run) get the whole delta at once.
+- **Knobs** (`Config.Anim.ReceiveRecoil`, all in TuneList under Animation, for the human's eye): Peak **0.07** (spec's ~0.06; 0.07 keeps the recoil's own step ≤ 12° a frame at 60 fps), Recover 0.23 (gone at the 0.28 ReceiveEnd key), Shoulders 30, Elbows 15, Trunk 10, RootBack 0.2, RootDown 0.1, Knees 12. All 0 = off.
+- **Incoming speed (BodyAnimator):** the drawn ball's frame-difference speed from the last animated frame (`lastBallSpeed`, the old path before the touch).
+  - Own receive: read on the PoseEvent.
+  - Remote players and bots: read on the trajectory broadcast.
+  - Replay: the replay ball over the frame before the touch.
+  - The server's incoming speed isn't in the broadcast payload, so every viewer uses the drawn ball. That's public, so no power leaks.
+  - Studio readouts: `NetAnimRecoilIn` / `NetAnimRecoilW`.
+- **Rows:**
+  - New `tests/ReceiveRecoil.spec` (8 rows): weight curve; envelope; weight 0 = today's pose on every frame; the peak's size and growth with weight (dip ≥ RootDown, knees ≥ +10°); ankle drift ≤ 0.03 while pinned and soles no lower than today's (within 0.03) at 30 / 60 / 144 fps; the recoil's own step ≤ 12° a frame and the whole shot ≤ 20° at 60 fps; T-185 keys; BodyAnimator wiring + Tune / TuneList for every knob.
+  - Mutations: 9 of 9 killed, 1 equivalent (listed in the spec header).
+  - `RigBalance.shotPose` takes an optional recoil weight, and a new **`ReceiveHard`** Balance timeline (full-spike recoil) passes on every frame, both mirror sides (not in KNOWN).
+  - Balance's pinWeight row is re-pinned to the new key times.
+- **Note on soles:** today's receive already tips a sole corner 0.12 below its start (FootPlant false keeps the sheet ankle pitch). The task's "soles ≥ −0.05" row is checked relative to today's pose for that reason. The hard receive sits 0.009 lower at worst.
+- **Not in this part (next):** the hit-stop (1–2 frames × grade, digger only), horizontal micro-shake, the backward camera kick ≤ 0.5°, the sound upload + `touchSound` wiring with grade layers, the SlideBack knob (both ways for the human), the crowd "ahh", and the Studio strips at ~40 / ~70 / a full spike. Studio still has the stale duplicate `Shared.FxMath` (HUMAN.md); it doesn't affect the receive rows.
+- **Scope / hash:** client pose only. The sim never reads `Anim.Poses` / `OneShots` / `ReceiveRecoil`, so the default hash 1b08f2db is unchanged by reasoning. check_all WARNs it is unmeasured (Config / TuneList changed).
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (211 s; full affected set: 224 passed + 2880 cached + 2 pending = 3106). WARN: default hash unmeasured (Config / TuneList changed; unchanged by reasoning, see above).
+- **Next (A):** T-198 part 2 (hit-stop, micro-shake, camera kick, sound tiers + grade layers, SlideBack both ways), then its Studio strips.

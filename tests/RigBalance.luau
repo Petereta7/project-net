@@ -17,6 +17,7 @@
 local Config = require("../src/shared/Config") :: any
 local PoseMath = require("../src/shared/PoseMath")
 local PoseMetrics = require("../src/shared/PoseMetrics")
+local ReceiveRecoil = require("../src/shared/ReceiveRecoil")
 local RigFK = require("./RigFK")
 
 local RigBalance = {}
@@ -255,8 +256,31 @@ local SHOTS = Config.Anim.OneShots
 
 -- A one-shot from Config at full weight, like BodyAnimator.sampleOneShot: "@from" / "@hold" = the given poses, then
 -- the feet as BodyAnimator writes a grounded shot (FootPlant true = planted, false = the sheet's ankle pitch kept and
--- the roll levelled; PinFeet = the ankles held where `from` has them, T-181 part 3).
-function RigBalance.shotPose(name: string, from: PoseMath.Pose, hold: PoseMath.Pose, t: number): PoseMath.Pose
+-- the roll levelled; PinFeet = the ankles held where `from` has them, T-181 part 3). T-198 `recoilW` (optional): the
+-- ReceiveRecoil layer at that weight, added before the pin as BodyAnimator does (Config's values, Incoming tier speeds).
+function RigBalance.recoilParams(): ReceiveRecoil.Params
+	local r, inc = Config.Anim.ReceiveRecoil, Config.Feedback.Tiers.Incoming
+	return {
+		SoftSpeed = inc.SoftSpeed,
+		HardSpeed = inc.HardSpeed,
+		Peak = r.Peak,
+		Recover = r.Recover,
+		Shoulders = r.Shoulders,
+		Elbows = r.Elbows,
+		Trunk = r.Trunk,
+		RootBack = r.RootBack,
+		RootDown = r.RootDown,
+		Knees = r.Knees,
+	}
+end
+
+function RigBalance.shotPose(
+	name: string,
+	from: PoseMath.Pose,
+	hold: PoseMath.Pose,
+	t: number,
+	recoilW: number?
+): PoseMath.Pose
 	local def = SHOTS[name]
 	local keys: { PoseMath.Key } = {}
 	for i, k in def.Keys do
@@ -264,11 +288,29 @@ function RigBalance.shotPose(name: string, from: PoseMath.Pose, hold: PoseMath.P
 		keys[i] = { t = k.t, pose = pose, easing = k.Easing }
 	end
 	local p = PoseMath.sampleKeys(keys, t, def.Delays, def.Easing, def.Ends, def.Slerp)
+	local pin: ((PoseMath.Pose) -> PoseMath.Pose)? = nil
 	if def.PinFeet then
 		-- T-181 part 3: as BodyAnimator, a PinFeet shot from a planted `from` keeps its ankles (eased out over "@hold")
 		local leg = RigFK.leg()
 		local feet = PoseMath.feetPin(from, Config.Anim.FootPin.Reach, leg.hipHalf, leg.thigh, leg.shin)
-		p = PoseMath.pinFeet(p, feet, PoseMath.pinWeight(def.Keys, t, def.Easing))
+		local pw = PoseMath.pinWeight(def.Keys, t, def.Easing)
+		pin = function(q: PoseMath.Pose): PoseMath.Pose
+			return PoseMath.pinFeet(q, feet, pw)
+		end
+	end
+	if recoilW and recoilW > 0 then
+		-- T-198: as BodyAnimator, the recoil around the pin
+		p = ReceiveRecoil.apply(
+			p,
+			RigBalance.recoilParams(),
+			recoilW,
+			t,
+			ReceiveRecoil.contactT(def.Keys),
+			PoseMath.addRaw,
+			pin
+		)
+	elseif pin then
+		p = pin(p)
 	end
 	return PoseMath.footPlant(p, def.FootPlant ~= true)
 end
@@ -368,6 +410,14 @@ function RigBalance.timelines(): { [string]: Timeline }
 		end, function(m: boolean)
 			return stanceAt(0, m)
 		end),
+		-- T-198: the same receive of a full spike (ReceiveRecoil weight 1)
+		ReceiveHard = {
+			name = "ReceiveHard",
+			duration = RigBalance.shotDuration("Receive"),
+			pose = function(t: number, mirror: boolean)
+				return RigBalance.shotPose("Receive", stanceAt(1, mirror), stanceAt(0, mirror), t, 1)
+			end,
+		},
 		Set = shot("Set", "Set", p("SetReady"), p("Ready")),
 		BackSet = shot("BackSet", "BackSet", p("SetReady"), p("Ready")),
 		-- one full breath
@@ -420,6 +470,7 @@ function RigBalance.checked(): { Window }
 		{ timeline = "ServeHold", from = 0, to = 0 },
 		{ timeline = "Stance", from = 0, to = 1 },
 		{ timeline = "Receive", from = 0, to = RigBalance.shotDuration("Receive") },
+		{ timeline = "ReceiveHard", from = 0, to = RigBalance.shotDuration("Receive") }, -- T-198
 		{ timeline = "Set", from = 0, to = RigBalance.shotDuration("Set") },
 		{ timeline = "BackSet", from = 0, to = RigBalance.shotDuration("BackSet") },
 		{ timeline = "Recharge", from = 0, to = 1 / Config.Anim.Breath.Rate },

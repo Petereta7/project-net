@@ -622,10 +622,10 @@ return function(test)
 	)
 
 	test("T-181 part 3: pinWeight is 1 until the last key, eases to 0 over the @hold segment", function()
-		local keys = Config.Anim.OneShots.Receive.Keys -- 0 @from, 0.12, 0.3, 0.5 @hold
+		local keys = Config.Anim.OneShots.Receive.Keys -- T-198: 0 @from, 0.05, 0.10, 0.28, 0.5 @hold
 		expect.equal(PoseMath.pinWeight(keys, 0, "QuadOut"), 1)
-		expect.equal(PoseMath.pinWeight(keys, 0.3, "QuadOut"), 1)
-		expect.near(PoseMath.pinWeight(keys, 0.4, "QuadOut"), 1 - PoseMath.ease("QuadOut", 0.5), 1e-9)
+		expect.equal(PoseMath.pinWeight(keys, 0.28, "QuadOut"), 1)
+		expect.near(PoseMath.pinWeight(keys, 0.39, "QuadOut"), 1 - PoseMath.ease("QuadOut", 0.5), 1e-9)
 		expect.equal(PoseMath.pinWeight(keys, 0.5, "QuadOut"), 0)
 		expect.equal(PoseMath.pinWeight(keys, 0.7, "QuadOut"), 0)
 		local prev = 1
