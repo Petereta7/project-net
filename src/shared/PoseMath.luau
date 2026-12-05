@@ -769,6 +769,9 @@ local function jointRotation(
 		math.rad((jp.yaw or 0) * yawSign)
 	)
 end
+-- T-180: jointRotation for pure callers that run their own short FK on plain numbers (RunCycle.reach): toCFrame's
+-- rotation, row major, side signs applied.
+PoseMath.jointRotation = jointRotation
 
 -- A-134: the ankle relative to the hip in the Root's own frame, H * ((0, -thigh, 0) + K * (0, -shin, 0)), for hip
 -- angles (hp, hr, hy) and knee angles (kp, kr) in radians with the side signs applied. K * (0, -shin, 0) is -shin x K's

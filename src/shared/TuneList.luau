@@ -349,6 +349,11 @@ add("Animation", "Anim.Run.SnapShare", 0.005, 0.01, 0.5, "Run snap share") -- T-
 add("Animation", "Anim.Run.SmoothShare", 0.05, 0.05, 0.95, "Run smooth share") -- T-168
 add("Animation", "Anim.Run.Lift", 0.01, -0.3, 0.5, "Run foot skim (studs)") -- T-168
 add("Animation", "Anim.Run.HipExtendMin", 1, -40, -30, "Run hip extension limit (deg)") -- T-168.S1
+add("Animation", "Anim.Run.Bob", 0.01, 0, 0.6, "Run hip fall per hold (studs)") -- T-180
+add("Animation", "Anim.Run.BobEase", 0.1, 0.5, 4, "Run hip fall ease (exponent)") -- T-180
+add("Animation", "Anim.Run.SwingTuck", 1, 0, 140, "Run snap knee tuck (deg)") -- T-180
+add("Animation", "Anim.Run.SwingLift", 1, 0, 120, "Run snap high knee (deg)") -- T-180
+add("Animation", "Anim.Run.RateExp", 0.05, 0.3, 1, "Run rate exponent") -- T-180
 add("Animation", "Anim.RunSmear", 1, 0, 1, "Run smear (1 = on)") -- T-168.3
 add("Animation", "Anim.Style.StepRate", 1, 0, 20, "Anime step rate (Hz, 0 = off)") -- T-169.1
 add("Animation", "Anim.Style.HoldDrift", 0.01, 0, 1, "Anime hold drift") -- T-169.1
@@ -388,6 +393,9 @@ for _, which in { "Start", "End" } do
 			"FrontAnkle",
 			"BackAnkle",
 			"Wrists",
+			"FrontArmOut", -- T-180
+			"HipSplay", -- T-180
+			"RootRoll", -- T-180
 		}
 	do
 		add("Animation", `Anim.Run.{which}.{field}`, 1, -180, 180, `Run {which} {field}`) -- T-168

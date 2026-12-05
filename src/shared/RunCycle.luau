@@ -8,10 +8,15 @@
 --   u < w : the transition, from the previous step's End key to this step's Start key (w = SnapShare, linear, when
 --           Stepped is 1: about 1 frame at 30 fps; w = SmoothShare with smoothstep when Stepped is 0);
 --   u >= w: the hold, drifting linearly from Start to End (every key joint moves, so no joint stands still).
--- The phase advances at rate / StepTime per second, rate = clamp(speed / SprintSpeed, MinRate, MaxRate): only the
--- accumulated time matters, so any frame rate gives the same pose at the same time.
--- The Root drops so the lowest sole corner reaches the floor (`drop`), plus Lift; the Root pivot sits level with the
--- hips (RigFK: Root a1 = hip a0 Y), so the lean doesn't move them.
+-- The phase advances at rate / StepTime per second, rate = clamp((speed / SprintSpeed) ^ RateExp, MinRate, MaxRate)
+-- (T-180: RateExp < 1 shortens the stride below sprint speed): only the accumulated time matters, so any frame rate
+-- gives the same pose at the same time.
+-- T-180 hip curve (MOTION_ROOT_FEET_SPACING §4): the Root is no longer pinned so a sole touches every frame. Through
+-- the hold the hips sit at the Start key's height (its lowest sole on Lift) minus Bob x s ^ BobEase (s = share of the
+-- hold gone), so the front foot lifts after the snap instead of skating; in the snap they lerp from the last hold's
+-- end height to the Start key's, while both knees tuck by SwingTuck x sin(pi t) so the swinging feet clear the floor
+-- (no +1 stud hop). `drop` stays a floor: no sole ever goes below Lift. The Root pivot sits level with the hips (RigFK:
+-- Root a1 = hip a0 Y), so the lean doesn't move them.
 --
 --     local p = RunCycle.params()                       -- Tune values
 --     phase = RunCycle.advance(phase, speed, dt, p)
@@ -36,6 +41,9 @@ export type Key = {
 	FrontAnkle: number,
 	BackAnkle: number,
 	Wrists: number,
+	FrontArmOut: number, -- T-180: the front arm's shoulder roll (+ = out, away from the body)
+	HipSplay: number, -- T-180: roll on both hips (+ = out: the legs open sideways, the read from behind)
+	RootRoll: number, -- T-180: the trunk's roll toward the front (stance) leg, degrees (+ = toward it)
 }
 
 export type Params = {
@@ -48,6 +56,11 @@ export type Params = {
 	smoothShare: number,
 	lift: number,
 	hipExtendMin: number, -- T-168.S1: the run's own hip-extension limit (degrees, -40 .. -30; §8 stops at -30)
+	rateExp: number, -- T-180: rate = (speed / sprint) ^ rateExp, clamped (1 = the stride stays the same length)
+	bob: number, -- T-180: studs the hips fall through a hold
+	bobEase: number, -- T-180: the fall's exponent (2 = ease-in, the ballistic fall)
+	swingTuck: number, -- T-180: degrees the knees bend at mid-snap (RunCycle.swing)
+	swingLift: number, -- T-180: degrees the incoming thigh overshoots at mid-snap (the high knee)
 	start: Key,
 	finish: Key,
 }
@@ -64,6 +77,9 @@ RunCycle.KEY_FIELDS = table.freeze({
 	"FrontAnkle",
 	"BackAnkle",
 	"Wrists",
+	"FrontArmOut",
+	"HipSplay",
+	"RootRoll",
 })
 
 local function readKey(get: (string) -> number, which: string): Key
@@ -87,6 +103,11 @@ function RunCycle.params(get: ((string) -> number)?): Params
 		smoothShare = g("Anim.Run.SmoothShare"),
 		lift = g("Anim.Run.Lift"),
 		hipExtendMin = g("Anim.Run.HipExtendMin"),
+		rateExp = g("Anim.Run.RateExp"),
+		bob = g("Anim.Run.Bob"),
+		bobEase = g("Anim.Run.BobEase"),
+		swingTuck = g("Anim.Run.SwingTuck"),
+		swingLift = g("Anim.Run.SwingLift"),
 		start = readKey(g, "Start"),
 		finish = readKey(g, "End"),
 	}
@@ -105,7 +126,8 @@ end
 
 -- Cycle rate (x the sprint rate) at ground speed `speed`.
 function RunCycle.rate(speed: number, p: Params): number
-	return math.clamp(speed / math.max(p.sprintSpeed, 1e-6), p.minRate, p.maxRate)
+	local ratio = math.max(speed, 0) / math.max(p.sprintSpeed, 1e-6)
+	return math.clamp(ratio ^ math.max(p.rateExp, 1e-3), p.minRate, p.maxRate)
 end
 
 -- Seconds per full cycle (two steps) at `speed`.
@@ -145,19 +167,21 @@ local function lerpKey(a: Key, b: Key, t: number): Key
 	return out :: Key
 end
 
--- Step A's pose for key values `k` (right leg / left arm forward), unclamped, no Root offset.
+-- Step A's pose for key values `k` (right leg / left arm forward), unclamped, no Root offset. T-180: the trunk rolls
+-- toward the front (right) leg (Root roll + tips the top toward -X, the left, so it's -RootRoll), both hips splay out,
+-- the front arm rolls out.
 function RunCycle.keyPose(k: Key): PoseMath.Pose
 	return {
-		Root = { pitch = k.Lean },
+		Root = { pitch = k.Lean, roll = -k.RootRoll },
 		Waist = { pitch = k.Waist },
 		Neck = { pitch = k.Neck },
-		RightHip = { pitch = k.FrontHip },
-		LeftHip = { pitch = k.BackHip },
+		RightHip = { pitch = k.FrontHip, roll = k.HipSplay },
+		LeftHip = { pitch = k.BackHip, roll = k.HipSplay },
 		RightKnee = { pitch = 0 },
 		LeftKnee = { pitch = 0 },
 		RightAnkle = { pitch = k.FrontAnkle },
 		LeftAnkle = { pitch = k.BackAnkle },
-		LeftShoulder = { pitch = k.FrontShoulder },
+		LeftShoulder = { pitch = k.FrontShoulder, roll = k.FrontArmOut },
 		RightShoulder = { pitch = k.BackShoulder, roll = k.BackArmCross },
 		LeftElbow = { pitch = 0 },
 		RightElbow = { pitch = 0 },
@@ -170,38 +194,137 @@ export type Leg = {
 	leg: number, -- hip -> ankle (thigh + shin), studs
 	sole: number, -- ankle -> sole, straight down the foot, studs
 	halfFoot: number, -- ankle -> toe tip / heel along the foot, studs
+	-- T-180: for the rolled / tucked legs
+	thigh: number, -- hip -> knee, studs
+	shin: number, -- knee -> ankle, studs
+	hipHalf: number, -- the hip joint's distance from the body's midline (Root pivot), studs
+	halfWidth: number, -- the foot part's half width, studs
 }
 
--- T-062 rig (tests/RigFK T062_JOINTS / T062_SIZES): thigh 0.8501 + shin 0.898, the ankle 0.1019 above the foot's
--- centre (foot 0.3 tall, 1 long); tests/RunCycle.spec checks these against RigFK.
-RunCycle.T062 = table.freeze({ leg = 1.7481, sole = 0.2519, halfFoot = 0.5 }) :: Leg
+-- T-062 rig (tests/RigFK T062_JOINTS / T062_SIZES): thigh 0.8217 (hip a1 0.4208 + knee a0 0.4009) + shin 0.9264 (knee
+-- a1 0.3792 + ankle a0 0.5472), the ankle 0.1019 above the foot's centre (foot 0.3 tall, 1 long, 1 wide), hips 0.5
+-- off the midline; tests/RunCycle.spec checks these against RigFK.
+RunCycle.T062 = table.freeze({
+	leg = 1.7481,
+	sole = 0.2519,
+	halfFoot = 0.5,
+	thigh = 0.8217,
+	shin = 0.9264,
+	hipHalf = 0.5,
+	halfWidth = 0.5,
+}) :: Leg
 
--- Studs the Root drops so the lowest sole corner reaches the floor. A straight leg at world angle a from vertical
--- (hip pitch + Root pitch) puts its ankle leg x cos a below the hips; its foot, at world pitch f = a + ankle pitch,
--- reaches sole x cos f + halfFoot x |sin f| further down (the heel or the toe). Standing (a = f = 0): leg + sole.
-function RunCycle.drop(pose: PoseMath.Pose, g: Leg): number
-	local lean = (pose.Root and pose.Root.pitch) or 0
-	local reach = -math.huge
-	for _, side in { "Left", "Right" } do
-		local hip, ankle = pose[side .. "Hip"], pose[side .. "Ankle"]
-		local a = math.rad(((hip and hip.pitch) or 0) + lean)
-		local f = a + math.rad((ankle and ankle.pitch) or 0)
-		reach =
-			math.max(reach, g.leg * math.cos(a) + g.sole * math.cos(f) + g.halfFoot * math.abs(math.sin(f)))
+local EMPTY_JOINT: PoseMath.JointPose = table.freeze({})
+
+-- T-180: studs one leg's lowest sole corner sits below the Root pivot (hip height), in the Root's parent frame
+-- (upright; r1x = the Root rotation's middle row), for that side's hip / knee / ankle JointPoses. The rig's own chain on
+-- plain numbers (A-134's reason: no CFrame per call): hip at (+-hipHalf, 0, 0), H, thigh, K, shin, A, then the foot's
+-- four sole corners (+-halfWidth, -sole, +-halfFoot).
+local function legDepth(
+	r10: number,
+	r11: number,
+	r12: number,
+	side: string,
+	hip: PoseMath.JointPose,
+	knee: PoseMath.JointPose,
+	ankle: PoseMath.JointPose,
+	g: Leg
+): number
+	local sx = if side == "Left" then -g.hipHalf else g.hipHalf
+	local h00, h01, h02, h10, h11, h12, h20, h21, h22 = PoseMath.jointRotation(side .. "Hip", hip)
+	local k00, k01, k02, k10, k11, k12, k20, k21, k22 = PoseMath.jointRotation(side .. "Knee", knee)
+	local a00, a01, a02, a10, a11, a12, a20, a21, a22 = PoseMath.jointRotation(side .. "Ankle", ankle)
+	-- M = H * K (the shin's frame), N = M * A (the foot's frame)
+	local m00, m01, m02 =
+		h00 * k00 + h01 * k10 + h02 * k20,
+		h00 * k01 + h01 * k11 + h02 * k21,
+		h00 * k02 + h01 * k12 + h02 * k22
+	local m10, m11, m12 =
+		h10 * k00 + h11 * k10 + h12 * k20,
+		h10 * k01 + h11 * k11 + h12 * k21,
+		h10 * k02 + h11 * k12 + h12 * k22
+	local m20, m21, m22 =
+		h20 * k00 + h21 * k10 + h22 * k20,
+		h20 * k01 + h21 * k11 + h22 * k21,
+		h20 * k02 + h21 * k12 + h22 * k22
+	local n00, n01, n02 =
+		m00 * a00 + m01 * a10 + m02 * a20,
+		m00 * a01 + m01 * a11 + m02 * a21,
+		m00 * a02 + m01 * a12 + m02 * a22
+	local n10, n11, n12 =
+		m10 * a00 + m11 * a10 + m12 * a20,
+		m10 * a01 + m11 * a11 + m12 * a21,
+		m10 * a02 + m11 * a12 + m12 * a22
+	local n20, n21, n22 =
+		m20 * a00 + m21 * a10 + m22 * a20,
+		m20 * a01 + m21 * a11 + m22 * a21,
+		m20 * a02 + m21 * a12 + m22 * a22
+	-- the ankle in the Root's frame: hip + H (0, -thigh, 0) + M (0, -shin, 0)
+	local ax = sx - h01 * g.thigh - m01 * g.shin
+	local ay = -h11 * g.thigh - m11 * g.shin
+	local az = -h21 * g.thigh - m21 * g.shin
+	local deepest = -math.huge
+	for _, cx in { -g.halfWidth, g.halfWidth } do
+		for _, cz in { -g.halfFoot, g.halfFoot } do
+			local x = ax + n00 * cx - n01 * g.sole + n02 * cz
+			local y = ay + n10 * cx - n11 * g.sole + n12 * cz
+			local z = az + n20 * cx - n21 * g.sole + n22 * cz
+			deepest = math.max(deepest, -(r10 * x + r11 * y + r12 * z))
+		end
 	end
-	return g.leg + g.sole - reach
+	return deepest
 end
 
--- T-168.2: the rig's leg for `drop`, from its measured parts: hip -> ankle (thigh + shin), the ankle joint's height
--- above the foot part's centre (`ankleAbove`), the foot part's height and length.
+-- T-180: studs from the Root pivot (hip height) down to the lowest sole corner of either foot, for `pose`'s Root / hip
+-- / knee / ankle rotations (offsets ignored). Standing: leg + sole.
+function RunCycle.reach(pose: PoseMath.Pose, g: Leg): number
+	local _, _, _, r10, r11, r12 = PoseMath.jointRotation("Root", pose.Root or EMPTY_JOINT)
+	local deepest = -math.huge
+	for _, side in { "Left", "Right" } do
+		deepest = math.max(
+			deepest,
+			legDepth(
+				r10,
+				r11,
+				r12,
+				side,
+				pose[side .. "Hip"] or EMPTY_JOINT,
+				pose[side .. "Knee"] or EMPTY_JOINT,
+				pose[side .. "Ankle"] or EMPTY_JOINT,
+				g
+			)
+		)
+	end
+	return deepest
+end
+
+-- Studs the Root drops so the lowest sole corner reaches the floor: standing reach minus this pose's (T-180: the full
+-- chain, so roll, splay and a tucked knee count; before, straight legs in pitch only).
+function RunCycle.drop(pose: PoseMath.Pose, g: Leg): number
+	return g.leg + g.sole - RunCycle.reach(pose, g)
+end
+
+-- T-168.2: the rig's leg for `drop`, from its measured parts: thigh (hip -> knee), shin (knee -> ankle), the ankle
+-- joint's height above the foot part's centre (`ankleAbove`), the foot part's height, length and (T-180) width, and
+-- the hip joint's distance off the midline (T-180; RunCycle.T062's when not given).
 function RunCycle.legOf(
 	thigh: number,
 	shin: number,
 	ankleAbove: number,
 	footHeight: number,
-	footLength: number
+	footLength: number,
+	footWidth: number?,
+	hipHalf: number?
 ): Leg
-	return { leg = thigh + shin, sole = ankleAbove + footHeight / 2, halfFoot = footLength / 2 }
+	return {
+		leg = thigh + shin,
+		sole = ankleAbove + footHeight / 2,
+		halfFoot = footLength / 2,
+		thigh = thigh,
+		shin = shin,
+		hipHalf = hipHalf or RunCycle.T062.hipHalf,
+		halfWidth = (footWidth or 2 * RunCycle.T062.halfWidth) / 2,
+	}
 end
 
 -- T-168.2: the run cycle replaces Roblox's run this frame: the flag is on (Anim.RunCycle), the character is on the
@@ -264,16 +387,56 @@ function RunCycle.clampRun(
 	return out, hits
 end
 
--- The pose at `phase`: step A's keys (mirrored for step B), clamped to §8 (hips: clampRun), the Root offset down by
--- drop - Lift.
+-- T-180: the hips' height (the Root offset's Y) for the hold's key pose `pose`: its lowest sole on Lift.
+local function restHeight(pose: PoseMath.Pose, p: Params, g: Leg): number
+	return p.lift - RunCycle.drop(pose, g)
+end
+
+-- T-180: the clamped key pose (step A) for key values `k`.
+local function clampedKey(k: Key, p: Params): PoseMath.Pose
+	return (RunCycle.clampRun(RunCycle.keyPose(k), p.hipExtendMin))
+end
+
+-- T-180: the hips' height at hold share `s` (0 .. 1), before the floor: the Start key's rest height minus Bob x s ^ BobEase.
+function RunCycle.holdHeight(s: number, startHeight: number, p: Params): number
+	return startHeight - p.bob * math.clamp(s, 0, 1) ^ math.max(p.bobEase, 1e-3)
+end
+
+-- T-180: one leg's curl at snap share `t` (0 .. 1), added to the lerped keys: (hip pitch, knee pitch, ankle pitch).
+-- A straight leg can't pass under the hips (leg + foot = standing height), and a forward thigh with a bent knee stands
+-- the shin up and reaches lower still, so the two legs curl differently (fitted offline: tests/RunCycle.spec row 15
+-- keeps every snap foot under the Start key's hip height, no hop):
+--   incoming (this step's front leg, swinging forward): a high knee, the thigh overshoots by SwingLift x sin(pi t)
+--     while the knee bends SwingTuck x sin(pi t), so the shin passes vertical only once the thigh is high;
+--   outgoing (swinging back): the heel kicks up at once, the knee bends SwingTuck x (1 - (1 - t)^8) x cos(pi t / 2),
+--     the toes lift by half the bend, and the thigh lags (0.3 x SwingLift x sin(pi t)) so the foot curls up before it
+--     sweeps under the hips (it grazes the floor ~2 ms instead of ~4).
+-- Knee flexion is negative pitch; every term is 0 at t = 0 and t = 1, so the keys are met exactly.
+function RunCycle.swing(t: number, incoming: boolean, p: Params): (number, number, number)
+	local s = math.sin(math.pi * math.clamp(t, 0, 1))
+	if incoming then
+		return p.swingLift * s, -p.swingTuck * s, 0
+	end
+	-- a fast rise with a bounded slope (8 x SwingTuck per snap at the start; sin ^ 0.25 was vertical there, a pop)
+	local tc = math.clamp(t, 0, 1)
+	local knee = -p.swingTuck * (1 - (1 - tc) ^ 8) * math.cos(math.pi * tc / 2)
+	return 0.3 * p.swingLift * s, knee, -0.5 * knee
+end
+
+-- The pose at `phase`: step A's keys (mirrored for step B), clamped to §8 (hips: clampRun), the Root offset from the
+-- T-180 hip curve (holdHeight in the hold, a lerp of the key heights in the snap, never a sole below Lift).
 -- `g` = the rig's leg (RunCycle.T062 offline; BodyAnimator reads its own rig).
 function RunCycle.pose(phase: number, p: Params, g: Leg): PoseMath.Pose
 	local step, u = RunCycle.stepOf(phase)
 	local w = RunCycle.transitionShare(p)
+	local startHeight = restHeight(clampedKey(p.start, p), p, g)
 	local pose: PoseMath.Pose
+	local y: number
 	if u >= w then
-		local k = RunCycle.keyPose(lerpKey(p.start, p.finish, (u - w) / (1 - w)))
+		local s = (u - w) / (1 - w)
+		local k = RunCycle.keyPose(lerpKey(p.start, p.finish, s))
 		pose = if step == 1 then PoseMath.mirror(k) else k
+		y = RunCycle.holdHeight(s, startHeight, p)
 	else
 		-- the previous step's End (the other side) -> this step's Start
 		local t = u / w
@@ -288,14 +451,31 @@ function RunCycle.pose(phase: number, p: Params, g: Leg): PoseMath.Pose
 			to = PoseMath.mirror(to)
 		end
 		pose = PoseMath.lerpPose(from, to, t)
+		-- the last hold's end height (its floor included; mirroring doesn't change a height) -> the Start key's
+		local endHeight =
+			math.max(RunCycle.holdHeight(1, startHeight, p), restHeight(clampedKey(p.finish, p), p, g))
+		-- rising early (ease-out): the curled feet clear the floor instead of grazing it through the snap
+		y = endHeight + (startHeight - endHeight) * (1 - (1 - t) ^ 5)
+		-- both legs pass vertical in the snap, so both curl (RunCycle.swing): no foot digs in under these hips
+		local incoming = if step == 0 then "Right" else "Left" -- this step's front leg
+		for _, side in { "Left", "Right" } do
+			local hipName, ankleName = side .. "Hip", side .. "Ankle"
+			local hip: PoseMath.JointPose = pose[hipName] or EMPTY_JOINT
+			local ankle: PoseMath.JointPose = pose[ankleName] or EMPTY_JOINT
+			local lift, knee, toes = RunCycle.swing(t, side == incoming, p)
+			pose[hipName] = { pitch = (hip.pitch or 0) + lift, roll = hip.roll, yaw = hip.yaw }
+			pose[side .. "Knee"] = { pitch = knee }
+			pose[ankleName] = { pitch = (ankle.pitch or 0) + toes, roll = ankle.roll, yaw = ankle.yaw }
+		end
 	end
 	local clamped = RunCycle.clampRun(pose, p.hipExtendMin)
+	y = math.max(y, restHeight(clamped, p, g)) -- the floor: no sole below Lift
 	local root: PoseMath.JointPose = clamped.Root or {}
 	clamped.Root = {
 		pitch = root.pitch,
 		yaw = root.yaw,
 		roll = root.roll,
-		offset = Vector3.new(0, p.lift - RunCycle.drop(clamped, g), 0),
+		offset = Vector3.new(0, y, 0),
 	}
 	return clamped
 end

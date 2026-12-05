@@ -1410,7 +1410,7 @@ local Config = {
 		-- Keys are joint degrees in the PoseMath sheet convention, fitted from the clip's image angles (±10°, camera low
 		-- front-left 3/4; refit in Studio, T-168.S1): the trunk leans on Root (its pivot is level with the hips, so the
 		-- lean doesn't move them), Front / Back = the leg or arm forward / behind in this step; limbs straight (elbows and
-		-- knees 0, the R6 look). Root drops so the lowest sole corner reaches the floor (RunCycle.drop) plus Lift.
+		-- knees 0, the R6 look). T-180: the hips follow Bob's curve; no sole goes below Lift (RunCycle.drop is the floor).
 		-- Clip gap: the back leg trails 75-80° behind vertical (35-40° hip extension at a 40° lean); §8 stops the hip at
 		-- -30, so the run alone may extend the hip to HipExtendMin (Architect ruling 3:39 PM PST Dec 3: run-only, down to
 		-- -40, Config; §8's global -30 stays). T-168.S1 Studio fit: BackHip Start -37; R-191 pass 2: -31 at a -50 lean (81°).
@@ -1432,31 +1432,48 @@ local Config = {
 			-- looking down): a deeper lean (-50) spreads the legs wider in the world inside §8 (the review's "Root
 			-- pitch before past -40"), the head sits ahead and low, and the back arm swings in behind the back
 			-- (BackArmCross) so it reads foreshortened like the clip's instead of a forward block.
-			Start = { -- T-168 TUNE, step A's key at the start of its hold (clip f1 / f9)
-				Lean = -50, -- Root pitch (R-191: torso ~50° forward of vertical, head ahead of the hips)
-				Waist = 0,
-				Neck = 24, -- the head tilts ~26° forward, ahead and low
-				FrontHip = 75, -- front leg 25° forward of vertical in the world (clip ~21° in the image at f1)
-				BackHip = -31, -- back leg 81° behind vertical (clip 70-80° in the image; past §8's -30 via HipExtendMin)
-				FrontShoulder = 130, -- front arm ~80° from hanging in the world, about horizontal
-				BackShoulder = -45, -- back arm ~95° behind hanging, about horizontal
-				BackArmCross = -30, -- R-191: the back arm swung in behind the back (shoulder roll)
-				FrontAnkle = -25, -- the front foot level (-(FrontHip + Lean)): it skims flat
-				BackAnkle = -20,
+			-- T-180 run pass 3 (MOTION_POSE_DESIGN §4 + MOTION_ROOT_FEET_SPACING §4 + MOTION_STAGING_CAMERA §7, the human's
+			-- "a lot less exaggerated": limbs further out, tilted further down): more lean and a C-curled chest with the head
+			-- on the line of action, a wider leg spread, the back arm out instead of crossed in, sideways splay (hips,
+			-- front arm, trunk roll toward the front leg) because sideways is what reads from behind, a pointed back foot
+			-- and a heel-first front foot. Pairs the spec keeps level (BackShoulder -45 / -45, BackAnkle -50 / -50,
+			-- HipSplay 15, FrontArmOut 30, RootRoll 4) drift +-1..2.5 around it so no keyed joint stands still (rule 4).
+			Bob = 0.2, -- T-180 TUNE, studs the hips fall through a hold (0.15-0.35; 0.35 = less front-foot float, the human's call)
+			BobEase = 2, -- T-180 TUNE, the fall's exponent (2 = ease-in, ballistic)
+			SwingTuck = 130, -- T-180 TUNE, degrees the knees bend at mid-snap (research: 90; on these keys 90 leaves a ~0.17 stud hop, fitted 130 + SwingLift)
+			SwingLift = 100, -- T-180 TUNE, degrees the incoming thigh overshoots at mid-snap (a high knee; 0 = the hips hop)
+			RateExp = 0.5, -- T-180 TUNE, rate = (speed / SprintSpeed) ^ RateExp (1 = a fixed stride; 0.5 shortens it below sprint)
+			Start = { -- T-168 TUNE, step A's key at the start of its hold (clip f1 / f9); T-180 pass 3 values
+				Lean = -55, -- Root pitch: more tilt; the back leg reaches flat inside -40
+				Waist = -6, -- the chest curls over: a C-shaped line of action
+				Neck = 14, -- the head rides the line of action instead of perching on top
+				FrontHip = 92, -- front leg ~37° forward in the world: a wider spread, lower hips
+				BackHip = -33, -- back leg ~88° behind vertical (flat), inside HipExtendMin -40
+				FrontShoulder = 148, -- keeps the front arm ~85° forward after the extra trunk pitch
+				BackShoulder = -44, -- back arm ~105° behind, a little above horizontal like the clip
+				BackArmCross = 20, -- out, not in (R-191's -30): the arm clears the back and shows its full length
+				FrontAnkle = -20, -- stop levelling exactly: a heel-first front foot, less "boot"
+				BackAnkle = -49, -- a pointed foot extends the trailing leg's line (§8 floor -60)
 				Wrists = 0,
+				FrontArmOut = 25, -- T-180: front shoulder roll out
+				HipSplay = 14, -- T-180: both hips roll out
+				RootRoll = 3, -- T-180: the trunk rolls toward the front (stance) leg
 			},
-			End = { -- T-168 TUNE, step A's key at the end of its hold (clip f6 / f13)
-				Lean = -48,
-				Waist = -3,
-				Neck = 22,
-				FrontHip = 105, -- front leg reaches to 57° forward (R-191: the clip's reaches on through the hold, 47-61° late)
-				BackHip = -35, -- back leg stays up, 83° behind (R-191: the clip's doesn't sink; it rises a little)
-				FrontShoulder = 125,
-				BackShoulder = -42,
-				BackArmCross = -28,
-				FrontAnkle = -57, -- still level at the end of the hold
-				BackAnkle = -15,
+			End = { -- T-168 TUNE, step A's key at the end of its hold (clip f6 / f13); T-180 pass 3 values
+				Lean = -46, -- the trunk rises as the hips sink (MOTION_WEIGHT_BALANCE §3.6), as in the clip
+				Waist = -8,
+				Neck = 12,
+				FrontHip = 118, -- the front leg reaches on to ~72° forward (f5's ~61° and past)
+				BackHip = -37,
+				FrontShoulder = 143,
+				BackShoulder = -46,
+				BackArmCross = 22,
+				FrontAnkle = -45, -- heel-first, still not levelled flat
+				BackAnkle = -51,
 				Wrists = 4,
+				FrontArmOut = 30,
+				HipSplay = 16,
+				RootRoll = 5,
 			},
 		},
 		-- T-168.3 run smear (shared/RunSmear; RUN_CYCLE_CLIP.md "Smear VFX"): while the run cycle plays (the Run hold),

@@ -1166,3 +1166,20 @@ delete tasks (or the decision) retag them.
   I verified it here: `lune run tests/run SetterCall` passes 8 / 8 on Windows (the edit was reverted, since the spec is B's). Steps a–c (the ulp margin) are moot. Optional: pin row 1 at
   TimeScale 1 too, or move both to the default scale in B's re-baseline. **B** applies it (or C does, if the Architect hands it over; it's a 4-line test-only change, hash unchanged).
 - **Also (test infra, C, if wanted):** a lint row that flags a spec-level memo read by rows with different BallTime1 pins. I didn't build it: there's one known case, and the fix above removes it.
+
+### Q-134 — T-180: the run's "no planted foot moves more than 0.1 stud" can't hold with keys that reach forward through the hold; accept "touch, don't skate", or add a contact foot-lock? (Coder A, 2026-12-05 PST)
+- **Measured (T-180 part 1, offline on T062, sprint 24.4, 2000 samples per step):** pass 2 pinned the front foot the whole hold
+  (~6.2 studs of skate per hold). Pass 3 with Bob 0.2 lands the front foot at the hold start and lifts it: each foot touches the
+  0.05 band **twice per cycle**: the landing, **21.0 ms / 0.645 stud**, and the old front foot's sweep back in the snap, **2.1 ms /
+  0.53 stud**. 23 ms per cycle in total, about 1.4 frames at 60 fps.
+- **Why 0.1 can't hold:** FrontHip goes 92 → 118 through the hold, so the front foot moves forward relative to the hips while the
+  body moves forward too. A foot on the floor at the hold start therefore leaves at ~27 studs/s. The hips would have to *rise*
+  after the landing (above the "+0.02 over hold start" bar) to lift it in under 4 ms.
+- **Proposed answer:** accept the "touch, don't skate" bar that RunCycle.spec row 18 pins (≤ 2 touches, ≤ 25 ms, ≤ 0.7 stud each per
+  foot per cycle). T-180's Studio part (the clip-camera pairs) shows whether the 1-frame touch reads at all. If it does, the fix is a
+  foot-lock IK in BodyAnimator for the ~20 ms touch (world-anchored sole, a T-169.3-style layer after the pose), not more key changes.
+- **Also decided in code, please confirm:** (a) **SwingTuck 130, plus a new `SwingLift` 100** (incoming thigh high knee) instead of
+  the research's 90 alone. With 90 and a straight sin(πt) tuck on both knees, a forward thigh with a bent knee stands the shin up
+  and reaches *lower*, which leaves a 0.17-stud hop. (b) The level pairs drift ±1–2.5° around the spec value (BackShoulder −44/−46,
+  BackAnkle −49/−51, HipSplay 14/16, FrontArmOut 25/30, RootRoll 3/5) so row 7 (rule 4, no still keyed field) still passes.
+  (c) The stance leg for RootRoll is the **front** leg (step A: the trunk rolls toward the right).

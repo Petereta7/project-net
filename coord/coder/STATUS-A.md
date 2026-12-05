@@ -5949,3 +5949,59 @@ are uploaded (`StillpointFx:Active()` = `FxMath.texturesReady("Stillpoint")`, fa
 - **Hash:** no code change (a9923504 untouched). **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (162 s; affected 6 of 282 specs)` (WARNs: default hash reminder, TASKS header / REVIEWS size, the Architect's U2).
 - **Next (A):** once the human approves the folder: the six uploads → `Config.Anim.Fx.Textures` → the six-view session (T-194 a–f +
   the T-187 leftovers). Meanwhile T-180 (run pass 3).
+
+### T-180 part 1 — DONE: run pass 3 keys + hip curve + hop-free snap + RateExp, offline (Coder A)
+- **Uploads still blocked:** first, I retried the T-194 upload (`impact_burst_4x4.png`). Studio still answers "not inside a directory
+  approved for uploads", so the HUMAN.md line stands. Next in lane A is T-180, claimed 3954dda.
+- **Keys (Config `Anim.Run`, every value TUNE, inside §8 and HipExtendMin -40):** the §4 table plus the 8:40 PM additions.
+  - Lean −55/−46 (End −46: the trunk rises as the hips sink), Waist −6/−8, Neck 14/12.
+  - FrontHip 92/118, BackHip −33/−37, FrontShoulder 148/143, BackArmCross **+20/+22** (out).
+  - FrontAnkle −20/−45 (heel-first), BackAnkle −49/−51.
+  - New key fields in `KEY_FIELDS` / `keyPose` / TuneList: **FrontArmOut 25/30** (front shoulder roll), **HipSplay 14/16** (both hips'
+    roll), **RootRoll 3/5** (trunk roll toward the front leg).
+  - Pairs the spec keeps level drift ±1–2.5° around its value, so row 7 (rule 4) still sees every keyed field move. Q-134 (b).
+- **Hip curve (MOTION_ROOT_FEET_SPACING §4):** new `Anim.Run.Bob` 0.2 and `BobEase` 2.
+  - Hold: hips = the Start key's rest height − Bob·s^BobEase. The front foot lands at the hold start and is 0.61 off the floor at
+    the hold end (pass 2 pinned it the whole hold, ~6.2 studs of skate).
+  - Snap: hips rise from the last hold's end height to the Start height on an ease-out (1 − (1 − t)^5), never above it.
+  - `drop` stays a floor everywhere: no sole below Lift.
+- **Hop-free snap (`RunCycle.swing`):** both legs pass vertical in the 33 ms snap, so both curl.
+  - The research's SwingTuck 90 with sin(πt) on both knees still hopped 0.17: a forward thigh with a bent knee stands the shin up
+    and reaches lower.
+  - Fitted offline instead (grid search on the T062 FK):
+    - the **incoming** leg takes a high knee: the thigh gets +SwingLift·sin(πt) (new `SwingLift` **100**) and the knee −SwingTuck·sin(πt);
+    - the **outgoing** leg kicks its heel up at once: the knee goes −SwingTuck·(1 − (1 − t)^8)·cos(πt/2), its slope bounded so
+      row 8's "no pop" holds; sin^0.25 popped 29° between samples. The thigh lags 0.3·SwingLift·sin(πt) and the toes lift half the bend;
+    - **SwingTuck 130**.
+  - Every term is 0 at t = 0 / 1, so the keys are met exactly. Q-134 (a).
+- **`RunCycle.reach` / `drop` generalised:** the full Root → hip → knee → ankle → four sole corners chain on plain numbers (no
+  CFrame per call), using the new export `PoseMath.jointRotation`. Roll, splay, root roll and tucked knees all count.
+  - `Leg` gains thigh / shin / hipHalf / halfWidth.
+  - `legOf` takes the foot width and hip offset; BodyAnimator reads `LeftHipRigAttachment` X and the foot's X size.
+  - Matches RigFK's sole to ≤ 1.5e-4 (row 17, 200 seeded poses).
+- **RateExp 0.5:** rate = (speed / Sprint)^0.5, clamped. A step takes 0.33 s at 16 studs/s and 0.267 s at sprint.
+- **Measured (offline, T062):**
+
+  | check | result | bar |
+  |---|---|---|
+  | head-Y peak-to-peak, sprint and 16 studs/s, 30 / 60 / 144 fps | sprint 2.6 % (60 fps) / 2.8 % (144) of 5.19 studs; all six pass | ≤ 6 % |
+  | snap hips above the Start height (both steps, stepped and smooth, 401 samples) | none (row 15) | ≤ +0.02 |
+  | straight legs, SwingTuck 0 / SwingLift 0 (control) | +0.5 stud and more | (the old hop) |
+  | foot touches per foot per cycle | 2: landing 21.0 ms / 0.645 stud, sweep graze 2.1 ms / 0.53 stud | task: **0.1 stud, NOT met** → Q-134 |
+
+- **Rows (RunCycle.spec, 18 rows):**
+  - Rewritten: row 2 (RateExp), row 5 (no sole below the floor or Lift; landing on the floor at the hold start; lifted at the hold
+    end), row 9 (+ the new leg parts) and row 12 (back arm out, front arm FrontArmOut). RunWire row 5 also checks the new `legOf` fields.
+  - New: row 13 (pinned keys; FK directions: trunk toward the front leg, both feet out with splay, both steps), row 14 (the Bob
+    curve, at 0.2 and 0.35), row 15 (no hop, with the straight-leg control), row 16 (head bob), row 17 (reach = FK), row 18 (touch
+    bounds).
+  - **Mutations m11–m19, 9 of 9 killed** (each listed in the spec header with the rows that failed).
+- **Scope:** client pose only, `Anim.RunCycle` stays 0 (the human's call after this pass), so the default hash **a9923504** is unchanged by
+  reasoning, not re-measured (O2): only `Anim.Run.*` keys changed, and nothing reads them outside RunCycle / BodyAnimator's Run hold (the sim never loads them). Rule 2: the run's own pose changes (rows above). The transitions in
+  and out of the Run hold are unchanged (RunWire rows pass); the Studio timeline goes with part 2.
+- **Not done (part 2, Studio):** the three-camera captures (clip camera at hip height, side, gameplay), clip | ours pairs at
+  f1 / f5 / f9 / f13, the filled-silhouette row, the knob read-back, then the pair image for the human.
+- **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (200 s; step 4 local; cache + affected full)`. The first run passed
+  in full (test_all 2797 passed + 135 cached = 2932) but was voided because I edited a comment while it ran, so I ran it again.
+  WARN: default hash unmeasured (see above).
+- **Next (A):** T-180 part 2 (the Studio pairs) in one Play session, or the T-194 uploads once the human approves the folder.

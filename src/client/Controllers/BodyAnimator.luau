@@ -311,13 +311,17 @@ end
 -- T-168.2: the rig's leg for RunCycle.drop (thigh / shin measured above; the left foot's ankle height and size),
 -- RunCycle.T062's foot when the rig has no foot part / attachment.
 local function runLegOf(character: Model, thigh: number, shin: number): RunCycle.Leg
+	-- T-180: the hip joint's distance off the midline (LowerTorso's hip attachment) for the rolled trunk
+	local lower = character:FindFirstChild("LowerTorso")
+	local hipAtt = lower and lower:FindFirstChild("LeftHipRigAttachment")
+	local hipHalf = if hipAtt and hipAtt:IsA("Attachment") then math.abs(hipAtt.Position.X) else nil
 	local foot = character:FindFirstChild("LeftFoot")
 	local ankle = foot and foot:FindFirstChild("LeftAnkleRigAttachment")
 	if foot and foot:IsA("BasePart") and ankle and ankle:IsA("Attachment") then
-		return RunCycle.legOf(thigh, shin, ankle.Position.Y, foot.Size.Y, foot.Size.Z)
+		return RunCycle.legOf(thigh, shin, ankle.Position.Y, foot.Size.Y, foot.Size.Z, foot.Size.X, hipHalf)
 	end
 	local g = RunCycle.T062
-	return { leg = thigh + shin, sole = g.sole, halfFoot = g.halfFoot }
+	return RunCycle.legOf(thigh, shin, g.sole - 0.15, 0.3, 2 * g.halfFoot, 2 * g.halfWidth, hipHalf)
 end
 
 -- T-168.2: Animate's getHeightScale (BotLocomotion's): HipHeight / 2 when the avatar auto-scales, else 1.

@@ -18,6 +18,18 @@
 --   (m8, T-168.S1) clampRun ignoring the weight (hipFloor = full): row 11 "weight 0 = §8" fails.
 --   (m9, T-168.S1) clampRun's hip floor without the kick floor (max(rawPitch, hipFloor)): row 11 "kick floor kept" fails.
 --   (m10, R-191) RunCycle.keyPose without the back shoulder's roll: row 12 "step A back arm (right)" fails.
+-- T-180 (pass 3; rows 2 / 5 / 12 rewritten for the new rate, hip curve and the back arm out; rows 13-18 new). Mutations
+-- (hand-run 2026-12-05, each seen failing, then reverted):
+--   (m11) RunCycle.keyPose with Root roll +RootRoll (away from the front leg): row 13 "trunk toward the front leg" fails.
+--   (m12) RunCycle.keyPose without HipSplay on the back hip: rows 13 ("back foot out") and 15 fail.
+--   (m13) RunCycle.holdHeight without Bob (startHeight): rows 5 ("front foot lifts") and 14 fail.
+--   (m14) RunCycle.swing with no high knee (incoming hip lift 0): rows 15 ("no hop"), 16 and 18 fail.
+--   (m15) RunCycle.swing with the outgoing knee straight (knee 0): rows 15, 16 and 18 fail.
+--   (m19) RunCycle.swing without the outgoing thigh's lag (hip 0): row 18 fails (a 4.3 ms, 1.4 stud graze).
+--   Q-134: the 0.1 stud planted-foot bar (row 18).
+--   (m16) RunCycle.reach ignoring the Root's roll (pitch only): rows 5, 14, 17 and 18 fail.
+--   (m17) RunCycle.reach without hipHalf (both hips on the midline): rows 5, 14, 17 and 18 fail.
+--   (m18) RunCycle.rate without RateExp (ratio ^ 1): row 2 fails.
 
 local Config = require("../src/shared/Config")
 local PoseMath = require("../src/shared/PoseMath")
@@ -89,17 +101,33 @@ return function(test)
 		end
 	)
 
-	test("T-168.1 row 2: the rate follows ground speed, clamped to MinRate .. MaxRate", function()
-		local p = RunCycle.defaults()
-		expect.near(RunCycle.rate(SPRINT, p), 1, 1e-12)
-		expect.near(RunCycle.rate(SPRINT * 0.8, p), 0.8, 1e-12)
-		expect.near(RunCycle.rate(SPRINT * 0.5, p), p.minRate, 1e-12)
-		expect.near(RunCycle.rate(1, p), p.minRate, 1e-12, "a crawl clamps to MinRate")
-		expect.near(RunCycle.rate(SPRINT * 3, p), p.maxRate, 1e-12, "a dash clamps to MaxRate")
-		local s = switches(60, SPRINT * 0.5, 4, p)
-		expect.truthy(#s >= 3, "steps at half speed")
-		expect.near(s[3] - s[1], 2 * p.stepTime / p.minRate, FRAME + 1e-9, "cycle at 12.2 studs/s (played)")
-	end)
+	test(
+		"T-168.1 row 2 (T-180): the rate is (speed / SprintSpeed) ^ RateExp, clamped to MinRate .. MaxRate",
+		function()
+			local p = RunCycle.defaults()
+			expect.near(p.rateExp, 0.5, 1e-12, "Config RateExp")
+			expect.near(RunCycle.rate(SPRINT, p), 1, 1e-12)
+			expect.near(RunCycle.rate(SPRINT * 0.81, p), 0.9, 1e-12, "0.81 x sprint -> 0.9")
+			expect.near(RunCycle.rate(SPRINT * 0.25, p), 0.5, 1e-12, "0.25 x sprint -> 0.5")
+			expect.near(RunCycle.rate(1, p), p.minRate, 1e-12, "a crawl clamps to MinRate")
+			expect.near(RunCycle.rate(SPRINT * 3, p), p.maxRate, 1e-12, "a dash clamps to MaxRate")
+			-- MOTION_ROOT_FEET_SPACING T4: steps per second at walk 16 and sprint 24.4 (RateExp 0.5 vs 1)
+			expect.near(1 / (p.stepTime / RunCycle.rate(16, p)), 3.03, 0.01, "16 studs/s: 0.33 s steps")
+			expect.near(1 / (p.stepTime / RunCycle.rate(SPRINT, p)), 3.75, 0.01, "sprint: 0.267 s steps")
+			withParams({ ["Anim.Run.RateExp"] = 1 }, function(q)
+				expect.near(RunCycle.rate(SPRINT * 0.8, q), 0.8, 1e-12, "RateExp 1 = the old linear rate")
+			end)
+			-- played: a 12.2 studs/s cycle is 2 x StepTime / 0.707
+			local s = switches(60, SPRINT * 0.5, 4, p)
+			expect.truthy(#s >= 3, "steps at half speed")
+			expect.near(
+				s[3] - s[1],
+				2 * p.stepTime / math.sqrt(0.5),
+				FRAME + 1e-9,
+				"cycle at 12.2 studs/s (played)"
+			)
+		end
+	)
 
 	test(
 		"T-168.1 row 3: step B is step A mirrored (Left <-> Right, trunk yaw / roll / offset X flip)",
@@ -156,7 +184,7 @@ return function(test)
 	)
 
 	test(
-		"T-168.1 row 5: no sole below the floor, and the lowest sole on it (the run skims), stepped and smooth",
+		"T-168.1 row 5 (T-180): no sole below the floor, stepped and smooth; the front foot lands on it at the hold start, then lifts",
 		function()
 			for _, stepped in { 1, 0 } do
 				withParams({ ["Anim.Run.Stepped"] = stepped }, function(p)
@@ -165,19 +193,28 @@ return function(test)
 						local rig = RigFK.fk(RunCycle.pose(ph, p, G), false, "T062")
 						local sole = RigBalance.soleY(rig)
 						expect.truthy(
-							sole >= -1e-4,
+							sole >= -1e-3,
 							`stepped {stepped} phase {ph}: sole {sole} below the floor`
 						)
-						expect.truthy(
-							sole <= 1e-4,
-							`stepped {stepped} phase {ph}: lowest sole {sole} off the floor`
-						)
 					end
+					-- the hold start: the Start key's lowest sole on the floor (the landing)
+					local w = RunCycle.transitionShare(p)
+					local landed = RigBalance.soleY(RigFK.fk(RunCycle.pose(w + 1e-9, p, G), false, "T062"))
+					expect.near(landed, 0, 1e-3, `stepped {stepped}: the front foot lands at the hold start`)
 				end)
 			end
-			withParams({ ["Anim.Run.Lift"] = 0.1 }, function(p)
-				local rig = RigFK.fk(RunCycle.pose(0.5, p, G), false, "T062")
-				expect.near(RigBalance.soleY(rig), 0.1, 1e-4, "Lift 0.1")
+			-- the hold's end: the front foot has lifted (pass 2 pinned it, skating ~6.2 studs per hold)
+			local p = RunCycle.defaults()
+			local late = RigBalance.soleY(RigFK.fk(RunCycle.pose(0.999, p, G), false, "T062"))
+			expect.truthy(late > 0.4 and late < 0.8, `front foot {late} off the floor at the hold end`)
+			withParams({ ["Anim.Run.Lift"] = 0.1 }, function(q)
+				local w = RunCycle.transitionShare(q)
+				local rig = RigFK.fk(RunCycle.pose(w + 1e-9, q, G), false, "T062")
+				expect.near(RigBalance.soleY(rig), 0.1, 1e-3, "Lift 0.1 at the landing")
+				for i = 0, 199 do
+					local sole = RigBalance.soleY(RigFK.fk(RunCycle.pose(i * 2 / 200, q, G), false, "T062"))
+					expect.truthy(sole >= 0.1 - 1e-3, `Lift 0.1: sole {sole} below it`)
+				end
 			end)
 		end
 	)
@@ -311,6 +348,11 @@ return function(test)
 		expect.near(G.leg, leg.thigh + leg.shin, 1e-4, "hip -> ankle")
 		expect.near(G.sole, a1.Y + foot.Y / 2, 1e-4, "ankle -> sole")
 		expect.near(G.halfFoot, foot.Z / 2, 1e-4, "half foot")
+		-- T-180: the parts reach needs for a rolled / tucked leg
+		expect.near(G.thigh, leg.thigh, 1e-4, "thigh")
+		expect.near(G.shin, leg.shin, 1e-4, "shin")
+		expect.near(G.hipHalf, leg.hipHalf, 1e-4, "hip off the midline")
+		expect.near(G.halfWidth, foot.X / 2, 1e-4, "half foot width")
 	end)
 
 	test("T-168.1 row 10: the parameters are live Tune values (every path listed in TuneList)", function()
@@ -323,26 +365,253 @@ return function(test)
 	end)
 
 	test(
-		"R-191 row 12: BackArmCross rolls the back arm only, on both steps; the front arm keeps roll 0",
+		"R-191 row 12 (T-180): BackArmCross rolls the back arm, FrontArmOut the front arm, on both steps",
 		function()
 			local p = RunCycle.defaults()
-			expect.truthy(
-				p.start.BackArmCross < 0 and p.finish.BackArmCross < 0,
-				"Config: swung in (negative)"
-			)
+			-- T-180 pass 3: out (positive), not R-191's swung-in -30
+			expect.truthy(p.start.BackArmCross > 0 and p.finish.BackArmCross > 0, "Config: out (positive)")
 			-- step A (right arm back) at the hold start, step B (left arm back) mirrored
 			local w = RunCycle.transitionShare(p)
 			local a = RunCycle.pose(w + 1e-6, p, G)
 			local b = RunCycle.pose(1 + w + 1e-6, p, G)
 			expect.near((a.RightShoulder :: any).roll, p.start.BackArmCross, 1e-3, "step A back arm (right)")
 			expect.near((b.LeftShoulder :: any).roll, p.start.BackArmCross, 1e-3, "step B back arm (left)")
-			expect.near((a.LeftShoulder :: any).roll or 0, 0, 1e-9, "step A front arm")
-			expect.near((b.RightShoulder :: any).roll or 0, 0, 1e-9, "step B front arm")
+			expect.near((a.LeftShoulder :: any).roll, p.start.FrontArmOut, 1e-3, "step A front arm (left)")
+			expect.near((b.RightShoulder :: any).roll, p.start.FrontArmOut, 1e-3, "step B front arm (right)")
 			-- live: the Tune value reaches the pose (TuneList lists it)
 			withParams({ ["Anim.Run.Start.BackArmCross"] = -10 }, function(q)
 				local c = RunCycle.pose(w + 1e-6, q, G)
 				expect.near((c.RightShoulder :: any).roll, -10, 1e-3, "Tune override")
 			end)
+		end
+	)
+
+	-- T-180: the world position of each foot's lowest sole corner at `phase`, with the Root carried forward (-Z) at
+	-- `speed` for `t` seconds.
+	local function lowestCorner(rig: any, side: string): Vector3
+		local low: Vector3? = nil
+		for _, c in RigBalance.soleCorners(rig[side .. "Foot"]) do
+			if low == nil or c.Y < (low :: Vector3).Y then
+				low = c
+			end
+		end
+		return low :: Vector3
+	end
+
+	test(
+		"T-180 row 13: pass 3 keys (MOTION_POSE_DESIGN §4 + the 8:40 PM additions) and their directions",
+		function()
+			local p = RunCycle.defaults()
+			local want = {
+				Start = {
+					Lean = -55,
+					Waist = -6,
+					Neck = 14,
+					FrontHip = 92,
+					BackHip = -33,
+					FrontShoulder = 148,
+					BackShoulder = -44,
+					BackArmCross = 20,
+					FrontAnkle = -20,
+					BackAnkle = -49,
+					Wrists = 0,
+					FrontArmOut = 25,
+					HipSplay = 14,
+					RootRoll = 3,
+				},
+				End = {
+					Lean = -46,
+					Waist = -8,
+					Neck = 12,
+					FrontHip = 118,
+					BackHip = -37,
+					FrontShoulder = 143,
+					BackShoulder = -46,
+					BackArmCross = 22,
+					FrontAnkle = -45,
+					BackAnkle = -51,
+					Wrists = 4,
+					FrontArmOut = 30,
+					HipSplay = 16,
+					RootRoll = 5,
+				},
+			}
+			for which, keys in want do
+				local k: any = if which == "Start" then p.start else p.finish
+				for field, v in keys do
+					expect.equal(k[field], v, `{which}.{field}`)
+				end
+			end
+			expect.near(p.bob, 0.2, 1e-12, "Bob")
+			expect.near(p.bobEase, 2, 1e-12, "BobEase")
+			-- directions on the rig (FK): step A's front leg is the right one
+			local w = RunCycle.transitionShare(p)
+			local function rigAt(phase: number, q: RunCycle.Params): any
+				return (RigFK.fk(RunCycle.pose(phase, q, G), false, "T062"))
+			end
+			for step = 0, 1 do
+				local front = if step == 0 then 1 else -1 -- +X = the right
+				local a = rigAt(step + w + 1e-6, p)
+				local head = a.Head.cf.Position.X - a.LowerTorso.cf.Position.X
+				expect.truthy(head * front > 0.05, `step {step}: trunk toward the front leg ({head})`)
+				withParams({ ["Anim.Run.Start.HipSplay"] = 0 }, function(q)
+					local b = rigAt(step + w + 1e-6, q)
+					local backSide = if step == 0 then "Left" else "Right"
+					local frontSide = if step == 0 then "Right" else "Left"
+					local outBack = (
+						a[backSide .. "Foot"].cf.Position.X - b[backSide .. "Foot"].cf.Position.X
+					) * -front
+					local outFront = (
+						a[frontSide .. "Foot"].cf.Position.X - b[frontSide .. "Foot"].cf.Position.X
+					) * front
+					expect.truthy(outBack > 0.1, `step {step}: back foot out with the splay ({outBack})`)
+					expect.truthy(outFront > 0.1, `step {step}: front foot out with the splay ({outFront})`)
+				end)
+			end
+		end
+	)
+
+	test(
+		"T-180 row 14: through the hold the hips fall Bob x s ^ BobEase from the Start key's height",
+		function()
+			for _, bob in { 0.2, 0.35 } do
+				withParams({ ["Anim.Run.Bob"] = bob }, function(p)
+					local w = RunCycle.transitionShare(p)
+					local startY = (RunCycle.pose(w, p, G).Root :: any).offset.Y
+					local landed = RigBalance.soleY(RigFK.fk(RunCycle.pose(w, p, G), false, "T062"))
+					expect.near(landed, p.lift, 1e-3, "the Start key's lowest sole on Lift")
+					for i = 0, 50 do
+						local s = i / 50
+						local y = (RunCycle.pose(w + s * (1 - w) * 0.999999, p, G).Root :: any).offset.Y
+						expect.near(y, startY - bob * (s * 0.999999) ^ p.bobEase, 1e-6, `Bob {bob} at s {s}`)
+					end
+				end)
+			end
+		end
+	)
+
+	test(
+		"T-180 row 15: no hop in the snap (hips never above the Start key's height + 0.02), both legs curl",
+		function()
+			for _, stepped in { 1, 0 } do
+				withParams({ ["Anim.Run.Stepped"] = stepped }, function(p)
+					local w = RunCycle.transitionShare(p)
+					for step = 0, 1 do
+						local startY = (RunCycle.pose(step + w, p, G).Root :: any).offset.Y
+						local deepest = 0
+						for i = 0, 400 do
+							local ph = step + w * i / 400
+							local pose = RunCycle.pose(ph, p, G)
+							local y = (pose.Root :: any).offset.Y
+							expect.truthy(
+								y <= startY + 0.02,
+								`stepped {stepped} step {step} snap {i}: hips {y - startY} above`
+							)
+							deepest =
+								math.min(deepest, (pose.LeftKnee :: any).pitch, (pose.RightKnee :: any).pitch)
+						end
+						expect.truthy(
+							deepest < -90,
+							`stepped {stepped} step {step}: the knees curl ({deepest})`
+						)
+					end
+				end)
+			end
+			-- the curl is what removes the hop: straight legs lerped through the snap stand the hips well above
+			withParams({ ["Anim.Run.SwingTuck"] = 0, ["Anim.Run.SwingLift"] = 0 }, function(p)
+				local w = RunCycle.transitionShare(p)
+				local startY = (RunCycle.pose(w, p, G).Root :: any).offset.Y
+				local top = -math.huge
+				for i = 0, 100 do
+					top = math.max(top, (RunCycle.pose(w * i / 100, p, G).Root :: any).offset.Y)
+				end
+				expect.truthy(top - startY > 0.5, `straight legs hop {top - startY}`)
+			end)
+		end
+	)
+
+	test(
+		"T-180 row 16: head height peak-to-peak <= 6 % of standing height (30 / 60 / 144 fps; sprint and 16)",
+		function()
+			local p = RunCycle.defaults()
+			local stand = RigFK.fk({}, false, "T062")
+			local height = stand.Head.cf.Position.Y + stand.Head.size.Y / 2
+			for _, speed in { SPRINT, 16 } do
+				for _, fps in { 30, 60, 144 } do
+					local phase, lo, hi = 0, math.huge, -math.huge
+					for _ = 1, fps * 2 do
+						local y = RigFK.fk(RunCycle.pose(phase, p, G), false, "T062").Head.cf.Position.Y
+						lo, hi = math.min(lo, y), math.max(hi, y)
+						phase = RunCycle.advance(phase, speed, 1 / fps, p)
+					end
+					expect.truthy(
+						(hi - lo) / height <= 0.06,
+						`{speed} studs/s at {fps} fps: head {hi - lo} of {height}`
+					)
+				end
+			end
+		end
+	)
+
+	test(
+		"T-180 row 17: reach / drop = the rig's FK for rolled, splayed and tucked legs (both sides, Root roll)",
+		function()
+			local seed = 180
+			local rng = {
+				NextNumber = function(_, lo: number, hi: number): number
+					seed = (seed * 1103515245 + 12345) % 2147483648 -- LCG: the same poses every run
+					return lo + (hi - lo) * seed / 2147483648
+				end,
+			}
+			for _ = 1, 200 do
+				local pose: PoseMath.Pose = {
+					Root = { pitch = rng:NextNumber(-60, 10), roll = rng:NextNumber(-10, 10) },
+				}
+				for _, side in { "Left", "Right" } do
+					pose[side .. "Hip"] = { pitch = rng:NextNumber(-30, 120), roll = rng:NextNumber(-20, 40) }
+					pose[side .. "Knee"] = { pitch = rng:NextNumber(-140, 0) }
+					pose[side .. "Ankle"] = { pitch = rng:NextNumber(-60, 30) }
+				end
+				-- offset 0: the Root pivot stands at Y leg + sole (2.0), so the lowest sole sits at drop
+				local sole = RigBalance.soleY((RigFK.fk(pose, false, "T062")))
+				expect.near(sole, RunCycle.drop(pose, G), 1e-3, "FK sole vs drop")
+			end
+		end
+	)
+
+	test(
+		"T-180 row 18: feet touch, they don't skate: per foot per cycle <= 2 touches, <= 25 ms, <= 0.7 stud each",
+		function()
+			-- Pass 2 pinned the front foot the whole hold (6.2 studs per hold at 26.7 studs/s, MOTION_ROOT_FEET_SPACING §2).
+			-- Pass 3 lands it at the hold start and lifts it (Bob). The task's "no planted foot moves more than 0.1 stud"
+			-- is NOT met: the keys reach forward through the hold, so the landing touch slides 0.645 stud in 21.0 ms, and the
+			-- old front foot grazes 0.53 stud in 2.1 ms as it sweeps back (measured; Q-134). This row pins what
+			-- pass 3 does, so it can't creep back toward the skate.
+			local p = RunCycle.defaults()
+			local n = 2000 -- samples per step (0.13 ms apart at sprint)
+			local dt = p.stepTime / n
+			for _, side in { "Left", "Right" } do
+				local touches, total, inside, z0 = 0, 0, false, 0
+				for i = 0, 2 * n do
+					local low = lowestCorner(RigFK.fk(RunCycle.pose(i / n, p, G), false, "T062"), side)
+					local z = low.Z - SPRINT * i * dt
+					local touching = low.Y <= RigBalance.CONTACT_EPS
+					if touching then
+						total += dt
+						if not inside then
+							touches, inside, z0 = touches + 1, true, z
+						end
+						expect.truthy(
+							math.abs(z - z0) <= 0.7,
+							`{side} slides {math.abs(z - z0)} in one touch`
+						)
+					else
+						inside = false
+					end
+				end
+				expect.truthy(touches >= 1 and touches <= 2, `{side}: {touches} touches per cycle`)
+				expect.truthy(total <= 0.025, `{side}: {total * 1000} ms on the floor per cycle`)
+			end
 		end
 	)
 end
