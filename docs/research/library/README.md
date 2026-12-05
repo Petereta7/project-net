@@ -28,6 +28,7 @@ When a fact here changes (Roblox ships something, a limit moves), the Architect 
 | [`GAMEFEEL_RESPONSIVENESS.md`](GAMEFEEL_RESPONSIVENESS.md) | Input-to-feedback trace per action, press acknowledgement, prediction gaps, buffering feel, failure feedback, measurement plan | Dec 4 2026 |
 | [`../RUN_CYCLE_CLIP.md`](../RUN_CYCLE_CLIP.md) | The human's running-animation clip: timing, poses, smear (T-168) | Dec 3 2026 |
 | [`../clips/`](../clips/) | Reference frames from the human's SPIKED clips (tap set, self-pass) | Dec 2–3 2026 |
+| [`PROMPTING.md`](PROMPTING.md) | Prompting Claude for excellent output from a short request: Anthropic's current guidance, agent and delegation prompts, the research literature (what helps on modern models, what's a myth), expansion templates; four full reports in `prompting/`; basis of the `master-prompt` skill | Dec 5 2026 |
 
 ## How claims are marked
 

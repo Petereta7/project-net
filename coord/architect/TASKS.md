@@ -54,7 +54,7 @@
 > **CURRENT ORDER (3:15 AM PST Dec 5; U2 trim: older check-in and order lines are in `coord/architect/archive/TASKS-log-nov30-to-dec5.md`, verbatim; grep it for a cited time or ID). Default hash **1b08f2db** (CallPrevOwner flip, 7:42 AM).**
 > - **A:** **T-188 part 1** (claimed 0e5840a) → **T-180 part 5: lower the front arm (human 7:46 AM)** + the owed T-196 Studio strips → **T-181 part 4 + A-186's hold refit** (A-189) → T-188 rest (per-touch colours) → **T-189** (shake on, synth sounds, no haptics) → T-182 → T-183 → T-184 → T-185 → T-186 → T-178 → T-169.2.
 > - **B:** **A-188 flip `Bot.CallPrevOwner` 1** → **A-187 one-team arm for `Bot.DiveSearch`** → R-069 fixes 2–4 (one flag each; fix 3 on the board-0 path) → R-077 item 4 → STANDBY. Full text: `archive/REVIEWS-old-open.md`.
-> - **C:** **T-189 part 0** (claimed d164044, pure math only) → **R-068 #3** (one-way delay > 0.25 s) → T-177 (after the human's key) → STANDBY.
+> - **C:** **R-196** (hook paths, small) → **T-197** (load master-prompt) → STANDBY mutation rows → T-177 (after the human's key).
 > - **Animations are no longer paused** (the old "Animations PAUSED" line is archived; the human resumed them Dec 3–4: T-168 / T-169 / T-180 …).
 >
 > **STANDBY** (any lane with nothing claimable; handbook 04): delete a KILLED flag's dead branch once T-160 item 5 lists it and the Architect
@@ -65,6 +65,7 @@
 - **Spot-check CharacterController** (classes B / D / E / F / L): InputController drops presses during a freeze and defers releases; the dive, the queued dive and the jump charge run on `GameClock.localNow`, which stands still while frozen; a death mid-dive is dropped by `DiveMath.dropOnDeath` before the freeze return (R-193); a double dive press is guarded by `diving()`; the Zone is an end time evaluated per use; no `os.clock` / `tick`. No new R. Next spot-check: BodyAnimator.
 - **Lanes B and C were about to run dry**, so **T-189 part 0** (pure camera-shake and touch-sound math, no views) is queued for C after T-174 part 2.
 - **Order:** A: T-180 (claimed) → the uploads + six-view session as soon as the folder is approved → T-181 …; B: T-195 → STANDBY; C: R-195 (claimed) → T-174 part 2 → T-189 part 0 → T-177 (after the key) → STANDBY.
+**8:20 AM PST Dec 5 (live, human):** "develop a skill … called master prompt; do complete research on prompting" → research (4 parallel passes, `docs/research/library/PROMPTING.md` + `prompting/`) and the **`master-prompt` skill** (`docs/skills/master-prompt/`: SKILL.md, templates for 8 task types, agent-briefs, evidence, `lint_prompt.py`), tested by a fresh instance on 5 real requests. **T-197** (C) loads it for the coders. **R-196** (C): the hook paths break any session that `cd`s into a subfolder.
 **7:50 AM PST Dec 5 (live check-in):** reviewed d3d4b6d..17c6703. CI green on 64fdd81.
 - **B 64fdd81 (A-188)**: **`Bot.CallPrevOwner` FLIPPED → new default hash 1b08f2db** (phase standard vs a9923504 SAME). The flip-moved rows are pinned at flag 0, with default rows added; the ledger is updated in handbook 07. Next for B: **A-187 one-team DiveSearch arm**.
 - **A 749721c (T-196)** is IN CODE. `FxMath.chargeScale` 0.8–1.15 reads the charge from the launch speed (no payload change), for every viewer. The Stillpoint release burst is 0.6×, once per activation, with no burst on a drop / cancel. Studio strips owed. A claimed **T-188 part 1** (0e5840a).
@@ -1714,6 +1715,11 @@
   3. For a STILL OWED item that a test can show, add a failing-today row **only if it is test-only and small**, marked pending (skipped with its ID), so the owed work has a ready check. Otherwise just describe it.
 - **Report:** a table in STATUS-B (ID, verdict, evidence, lane). R-038 and R-036 are lane-A topics (Stillpoint online feel; dive-end root pop): audit them from the code only, without Studio, and say what Studio row would confirm.
 - **Accept:** every one of the 9 has a verdict with evidence. The Architect then closes or re-opens each in REVIEWS.md.
+
+### T-197 — Load the `master-prompt` skill in the coders' sessions (`docs/skills/master-prompt/`)   [lane C, small]
+- **Status:** OPEN, lane C, after R-196.
+- **Do:** add `"master-prompt"` to `SkillSync.SKILLS`, copy `docs/skills/master-prompt/` to `.claude/skills/master-prompt/` (`lune run tools/skill_sync --fix`), and add the SkillSync row for it. The coders can then use it to write delegation briefs and to expand thin task text. It must never change a task's scope: the Architect's TASKS text wins.
+- **Accept:** a fresh session lists the skill; the sync row fails when the copy drifts.
 
 ### T-196 — Spike burst grows with charge; a small burst when Stillpoint releases the ball (human picks 7:10 AM PST Dec 5)   [lane A, small]
 - **Status:** OPEN, lane A, right after T-180 part 4.
