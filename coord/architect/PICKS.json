@@ -1,0 +1,204 @@
+{
+  "_about": "Open decisions for the human (Architect-owned). The net-picks mod shows status 'open' picks; an answer is appended to coord/HUMAN.md as a DECIDED line tagged [pick:<id>]. The Architect then sets status 'answered' with the answer.",
+  "updated": "2026-12-05T05:55:00Z",
+  "picks": [
+    {
+      "id": "gamefeel-priority",
+      "question": "Build the game-feel quick wins (T-187) before the run and pose passes?",
+      "why": "Mostly small changes you'd feel on every touch: serve sound, puff off the ball, instant press reaction, timing grade shown.",
+      "options": [
+        "Feel first (T-187)",
+        "Run fix first (T-180)"
+      ],
+      "recommended": "Feel first (T-187)",
+      "status": "open",
+      "asked": "2026-12-04"
+    },
+    {
+      "id": "run-cycle-on",
+      "question": "Switch on our new run cycle by default?",
+      "why": "It's built but off. T-180 will exaggerate it further.",
+      "options": [
+        "On now",
+        "After T-180's exaggeration pass",
+        "Keep off"
+      ],
+      "recommended": "After T-180's exaggeration pass",
+      "status": "open",
+      "asked": "2026-12-04"
+    },
+    {
+      "id": "idle-breath-rise",
+      "question": "How strong should the idle breath (rising from the legs) be?",
+      "why": "Today it's 0.2 studs, the clip's full amount.",
+      "options": [
+        "0.2 (clip)",
+        "0.1",
+        "0.05"
+      ],
+      "recommended": "0.1",
+      "status": "open",
+      "asked": "2026-12-04"
+    },
+    {
+      "id": "arm-reach",
+      "question": "Arms reach toward the ball before contact: switch on, and how much lean?",
+      "why": "Built but off. Lean 10 brings the spike hand closer to the ball.",
+      "options": [
+        "On, lean 10",
+        "On, lean 0",
+        "Keep off"
+      ],
+      "recommended": "On, lean 10",
+      "status": "open",
+      "asked": "2026-12-04"
+    },
+    {
+      "id": "camera-shoulder",
+      "question": "Move the camera a bit further right so your raised arm stops covering the crosshair?",
+      "why": "On spikes, sets and blocks your arm sits on the crosshair at 1.5 studs.",
+      "options": [
+        "2.5 studs",
+        "2.0 studs",
+        "Keep 1.5"
+      ],
+      "recommended": "2.5 studs",
+      "status": "open",
+      "asked": "2026-12-04"
+    },
+    {
+      "id": "camera-high-sets",
+      "question": "Keep the camera from zooming in when you look up at high sets?",
+      "why": "Today it hits the floor and pulls in; your feet leave the screen.",
+      "options": [
+        "Yes, keep it framed",
+        "No, leave it"
+      ],
+      "recommended": "Yes, keep it framed",
+      "status": "open",
+      "asked": "2026-12-04"
+    },
+    {
+      "id": "hitbox-visuals",
+      "question": "Hitbox outlines: only your own in matches?",
+      "why": "Drawn on every player today, they cover silhouettes.",
+      "options": [
+        "Own only in matches, everyone's in practice",
+        "Keep everyone's"
+      ],
+      "recommended": "Own only in matches, everyone's in practice",
+      "status": "open",
+      "asked": "2026-12-04"
+    },
+    {
+      "id": "spike-landing",
+      "question": "Spike landing feel?",
+      "why": "Real players hit their lowest point ~0.1 s after touchdown; SPIKED sinks slowly over ~0.4 s.",
+      "options": [
+        "Quick (real)",
+        "Slow sink (SPIKED-like)"
+      ],
+      "recommended": "Quick (real)",
+      "status": "open",
+      "asked": "2026-12-04"
+    },
+    {
+      "id": "spike-min-windup",
+      "question": "Give spikes a short minimum wind-up so opponents always see a tell?",
+      "why": "Gameplay: a very quick spike can hit before others see any wind-up.",
+      "options": [
+        "Yes, short minimum",
+        "No, keep instant"
+      ],
+      "recommended": "Yes, short minimum",
+      "status": "open",
+      "asked": "2026-12-04"
+    },
+    {
+      "id": "ball-stick",
+      "question": "Ball sticks to your hand for 1–2 frames on your own spike?",
+      "why": "Adds punch on your screen only; the ball is briefly drawn a little off from the server's.",
+      "options": [
+        "Yes",
+        "No"
+      ],
+      "recommended": "Yes",
+      "status": "open",
+      "asked": "2026-12-04"
+    },
+    {
+      "id": "receive-seed",
+      "question": "Let your screen predict the receive error so receives stop swerving after contact?",
+      "why": "Shares the random seed with your client; a cheater could read the error ahead of time (small risk).",
+      "options": [
+        "Yes",
+        "No"
+      ],
+      "recommended": "Yes",
+      "status": "open",
+      "asked": "2026-12-04"
+    },
+    {
+      "id": "impact-frames",
+      "question": "Anime white impact flashes on big spikes and blocks?",
+      "why": "Flashing-light safety: off by default, as an option.",
+      "options": [
+        "Off by default (option)",
+        "On by default",
+        "Never"
+      ],
+      "recommended": "Off by default (option)",
+      "status": "open",
+      "asked": "2026-12-04"
+    },
+    {
+      "id": "idle-fidgets",
+      "question": "Occasional idle fidgets (a small weight shift or stretch) when no ball is live?",
+      "why": "Makes waiting players look alive.",
+      "options": [
+        "Yes",
+        "No"
+      ],
+      "recommended": "Yes",
+      "status": "open",
+      "asked": "2026-12-04"
+    },
+    {
+      "id": "idle-one-leg",
+      "question": "Idle stance with weight on one leg?",
+      "why": "More natural, less symmetric idle.",
+      "options": [
+        "Yes",
+        "No"
+      ],
+      "recommended": "Yes",
+      "status": "open",
+      "asked": "2026-12-04"
+    },
+    {
+      "id": "run-bob",
+      "question": "Run: how much can the front foot lift off the floor after each step?",
+      "why": "Trade-off against the bob. Decide after seeing T-180's capture if you like.",
+      "options": [
+        "0.2 (truer to the clip)",
+        "0.35 (less float)",
+        "Decide after the capture"
+      ],
+      "recommended": "Decide after the capture",
+      "status": "open",
+      "asked": "2026-12-04"
+    },
+    {
+      "id": "owed-defaults",
+      "question": "If a pick goes unanswered for 3 days, it takes the recommended option?",
+      "why": "Keeps work moving when you're busy.",
+      "options": [
+        "Yes, after 3 days",
+        "No, always wait for me"
+      ],
+      "recommended": "Yes, after 3 days",
+      "status": "open",
+      "asked": "2026-12-04"
+    }
+  ]
+}
