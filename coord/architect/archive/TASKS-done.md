@@ -3441,3 +3441,17 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   - mutation: an unsynced seed fails the agreement row.
 - **Studio (A batch):** a receive below full charge shows no visible swerve after contact, at lag 0 and 0.1.
 - **Risk noted (the human accepted it):** a modified client could read its error ahead of time. It is small, because the error is bounded and the player can't change it.
+
+### T-196 — Spike burst grows with charge; a small burst when Stillpoint releases the ball (human picks 7:10 AM PST Dec 5)   [lane A, small]
+- **Status:** **ACCEPTED** (A 749721c code; Studio strips e107943, 9:10 AM PST Dec 5: burst ×1.15 at charge 1.00 vs ×0.91 at 0.33, live sizes exact; the Stillpoint release burst plays once at ×0.6; no effect covers the ball after +0.05 at 1.15×). Archive at the next scheduled run.
+- **Do:**
+  1. **`spike-impact-scale`:** new `Anim.Fx.Spike.ChargeScale` { Min 0.8, Max 1.15 }. The impact layers (core, burst, shock ring, sparks, floor ring) are × lerp(Min, Max, the server's contact charge) **for every viewer**. This is after contact, so R5 holds: the ball speed already shows the power. The wind-up rule is unchanged (own grows, remote fixed 2.1). Pure `FxMath.chargeScale` + rows: monotone, clamped, NaN → Min, and × distanceComp and BurstScale. Both in TuneList.
+  2. **`stillpoint-release-burst`:** when the freeze releases and the ball leaves toward the picked cell, play the spike burst + shock ring at the ball, scaled by new `Anim.Fx.Stillpoint.ReleaseBurstScale` 0.6. Spike colours. Once per freeze (`StillpointFxModel.freeze(false)` already returns true once), on the pooled SpikeFx rig. Not for the pick ripple. Rows: once per freeze, none after clearAll, ≤ 15 alive.
+  - **Don't edit `pass2/recipe.json`:** both are multipliers on existing layers, so FxMath.spec's recipe row stays as it is.
+- **Studio:** the side-20 and gameplay strips at charge 0.3 and 1.0 (the burst is visibly bigger at 1.0), and a Stillpoint release strip. Check that the ball is never covered after +0.05 at 1.15×.
+- **Accept:** rows + strips; hash unchanged (client presentation only).
+
+### T-197 — Load the `master-prompt` skill in the coders' sessions (`docs/skills/master-prompt/`)   [lane C, small]
+- **Status:** **ACCEPTED** (3:10 PM PST Dec 5): C 8cdef11, CI green. `.claude/skills/master-prompt` synced by `skill_sync --fix`; SkillSync pins 3 skills; a drifted copy fails (mutation seen). Archive at the next trim.
+- **Do:** add `"master-prompt"` to `SkillSync.SKILLS`, copy `docs/skills/master-prompt/` to `.claude/skills/master-prompt/` (`lune run tools/skill_sync --fix`), and add the SkillSync row for it. The coders can then use it to write delegation briefs and to expand thin task text. It must never change a task's scope: the Architect's TASKS text wins.
+- **Accept:** a fresh session lists the skill; the sync row fails when the copy drifts.

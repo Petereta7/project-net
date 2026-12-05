@@ -1,0 +1,22 @@
+# Architect STATE notes, archived verbatim (3:15 PM PST Dec 5 scheduled run)
+
+- 3:15 AM PST Dec 5 scheduled run (11:15Z): range d2d472e..05039b5, already reviewed by the 3:10 live check-in (df5c38d), whose commit collided with my first push → rebuilt on top of it. Clone detached again → `checkout -B <branch> origin/main`, push HEAD:main (no add_repo tool).
+  - Archived T-175, T-176, T-179, T-187, T-191, T-193. T-176 code read + 25 of 25 rows re-run here; two notes in the TASKS entry, no R.
+  - **T-194 part 4 BLOCKED on the human** (approve `C:\NET\project-net\docs\art` in Studio's MCP upload folders; HUMAN.md). A on T-180 meanwhile.
+  - Queued **T-189 part 0** (pure shake / touch-sound math) for C after T-174 part 2, since B and C were about to run dry.
+  - **Spot-check CharacterController** (B / D / E / F / L): no new R. **Next spot-check: BodyAnimator**, then TouchService.
+  - Watch: C's R-195 (claimed 05039b5), A's T-180 part 1 (claimed 3954dda), B's T-195 (not picked yet).
+  - Owner still owes: the upload-folder approval (new), the launcher restart, the run-bob pick (after T-180's capture), the 30-second aim check (optional), T-162 hit-stop / kick feel, T-154 marker choice, Nov 29 API-key step.
+- 12:15 AM PST Dec 5 scheduled run (08:15Z): reviewed 7618d6a..7ff1cd2. Clone was detached again → `checkout main` + pull (no add_repo tool needed).
+  - **T-187 part 1 in code** (A cabd139; CI green on 01f28bd). Owed: the focused-window cursor aim row + part 2's 30 fps captures. Two nits in the TASKS log, no R.
+  - **T-190 ACCEPTED** and archived. The human still has to restart the launchers once (HUMAN.md line from 11:55 PM).
+  - **R-194 (major):** SetterCall flag-1 row red on Windows since T-155, hidden by the PC's result cache (key has no platform). Part 1 B (spec off the boundary, name BotBrain's gate), part 2 C (platform in the TestCache key, VERSION testcache-3, explain the ok/ entry).
+  - **Spot-check ActionController** (D / F / L): no new R. **Next spot-check: CharacterController**, then BodyAnimator.
+  - Watch: B's T-173 flip (7ff1cd2) must report the AimTurn 1 / MaxDeg 15 hash before / after (5:07 AM Dec 4 condition). C's R-193 part 2 claim is from 07:56Z.
+  - Owner still owes: run-bob pick (after T-180's capture), the launcher restart, T-162 hit-stop / kick feel, T-154 marker choice, Nov 29 API-key step.
+- 5:07 AM PST Dec 4 scheduled run (13:07Z): reviewed 836e628..2e2fcb7, coord only (the 4:59 live check-in had covered T-173 part 1 and the claims up to 4fe2791). Clone detached + stale shallow main again → `checkout -B main origin/main` (no add_repo tool).
+  - **B 203b082 STATUS-B archive accepted** (verbatim check by sort-compare: nothing lost; archived R-IDs all in REVIEWS-closed).
+  - **B 2e2fcb7 rest re-face claim:** OK if the AimTurn 1 / MaxDeg 15 hash is unchanged; if it changes, re-run the 15 arm before the flip, and C's readout (112f391) must name its sha. Check this when it lands.
+  - **Spot-check BallRenderer** (C / D / K): no new R. **Next spot-check: ActionController**, then CharacterController.
+  - Class E: no src change. No new questions, HUMAN.md unchanged. Lane A still silent since 07:39Z (5.5 h); the 3:07 FYI line stands, not repeated.
+  - Owner still owes (no reply yet): T-172 rise size, R-191 run look (pass 2), A-172 lean 0 vs 10, T-162 hit-stop / kick feel, T-154 marker choice, Nov 29 API-key step.
