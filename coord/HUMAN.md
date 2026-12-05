@@ -620,3 +620,4 @@
 - **DECIDED (human, via the picks inbox, 2026-12-05 07:48Z) [pick:run-cycle-on]:** Switch on our new run cycle by default? → **After T-180's exaggeration pass**
 - **DECIDED (human, via the picks inbox, 2026-12-05 07:48Z) [pick:idle-breath-rise]:** How strong should the idle breath (rising from the legs) be? → **0.1**
 - **DECIDED (human, via the picks inbox, 2026-12-05 07:48Z) [pick:arm-reach]:** Arms reach toward the ball before contact: switch on, and how much lean? → **On, lean 10**
+- **DECIDED (human, via the picks inbox, 2026-12-05 07:49Z) [pick:camera-shoulder]:** Move the camera a bit further right so your raised arm stops covering the crosshair? → **Keep 1.5**
