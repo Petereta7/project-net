@@ -645,3 +645,7 @@
 - **DONE (human, 2026-12-05 ~14:10Z, screenshot in the Architect chat):** Studio → MCP Permissions → Open Cloud upload directories now lists `C:/NET/project-net/docs/art`. **Coder A: retry the T-194 uploads now.** Coder B checked: still working (a long run), not stuck.
 - **DECIDED (human, in the Architect chat, 2026-12-05 15:10Z) [pick:spike-impact-scale]:** Should a harder spike get a bigger impact burst? → **Yes, scale with charge**
 - **DECIDED (human, in the Architect chat, 2026-12-05 15:10Z) [pick:stillpoint-release-burst]:** When Stillpoint releases the ball, add a small impact burst? → **Yes, a small burst at release**
+- **DECIDED (human, in the Architect chat, 2026-12-05 15:20Z):** VFX for the other touches → **own colour per action**, smaller layered effects scaled to the touch. (Set gets mint, not gold: gold reads as the yellow ball.)
+- **DECIDED (human, same time):** hit sounds → **synth placeholders now** (game-sfx skill), real ones swapped in later after A/B listening.
+- **DECIDED (human, same time):** camera shake → **subtle, on by default**: own spikes, blocks and hard digs; lighter when a big spike lands near you; toggle in Settings. It never moves the aim.
+- **DECIDED (human, same time):** controller / phone vibration → **don't build it**.

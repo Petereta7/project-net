@@ -52,7 +52,7 @@
 > - **NO MENUS / UI / CURRENCY / SHOP (human 9:44 PM: "no menu no UI no yen no shop none of that"):** build no menus, currency, shop, inventory or codes. **Core-function HUD is in scope** (human 9:48 PM: "the set and stamina bars u can work on those, anything that has to do with the core functions of the game u can continue to work on"). T-096 part 2 gives the set charge a proper bar: either the existing charge bar labelled "Set", or its own if that reads better. Stamina-bar improvements are fine too. Existing debug / test tools stay. **Coder C:** BotParams keeps `Bot.StillpointThink*`; just make sure no `Zone*` param is tunable (a row).
 > - **Quality bar unchanged:** same rows, mutation checks and sweeps as if B did them. Every bot change reports the 60 × set sweep vs the current default hash.
 > **CURRENT ORDER (3:15 AM PST Dec 5; U2 trim: older check-in and order lines are in `coord/architect/archive/TASKS-log-nov30-to-dec5.md`, verbatim; grep it for a cited time or ID). Default hash a9923504.**
-> - **A:** the T-181 Studio session (claimed 0fa1bcb) → **T-194 part 4 uploads + the six-view T-194 Studio session** (folder approved 6:10 AM; also carries the T-187 leftovers) → **T-180 part 4: lean like the clip (human, 6:00 AM)** → **T-196** (burst by charge + Stillpoint release burst; human 7:10 AM) → A-186's hold refit → T-182 → T-183 → T-184 → T-185 → T-186 → T-178 → T-169.2.
+> - **A:** the T-181 Studio session (claimed 0fa1bcb) → **T-194 part 4 uploads + the six-view T-194 Studio session** (folder approved 6:10 AM; also carries the T-187 leftovers) → **T-180 part 4: lean like the clip (human, 6:00 AM)** → **T-196** (burst by charge + Stillpoint release burst; human 7:10 AM) → **T-188** (per-touch colours) → **T-189** (shake on, synth sounds, no haptics) → A-186's hold refit → T-182 → T-183 → T-184 → T-185 → T-186 → T-178 → T-169.2.
 > - **B:** **R-063 fix 3** (dive search, flag `Bot.DiveSearch`) → **R-069** fixes 2–5 (one flag each; fix 3 on the board-0 path) → R-077 item 4 → STANDBY. Full text: `archive/REVIEWS-old-open.md`.
 > - **C:** **T-189 part 0** (claimed d164044, pure math only) → **R-068 #3** (one-way delay > 0.25 s) → T-177 (after the human's key) → STANDBY.
 > - **Animations are no longer paused** (the old "Animations PAUSED" line is archived; the human resumed them Dec 3–4: T-168 / T-169 / T-180 …).
@@ -65,6 +65,7 @@
 - **Spot-check CharacterController** (classes B / D / E / F / L): InputController drops presses during a freeze and defers releases; the dive, the queued dive and the jump charge run on `GameClock.localNow`, which stands still while frozen; a death mid-dive is dropped by `DiveMath.dropOnDeath` before the freeze return (R-193); a double dive press is guarded by `diving()`; the Zone is an end time evaluated per use; no `os.clock` / `tick`. No new R. Next spot-check: BodyAnimator.
 - **Lanes B and C were about to run dry**, so **T-189 part 0** (pure camera-shake and touch-sound math, no views) is queued for C after T-174 part 2.
 - **Order:** A: T-180 (claimed) → the uploads + six-view session as soon as the folder is approved → T-181 …; B: T-195 → STANDBY; C: R-195 (claimed) → T-174 part 2 → T-189 part 0 → T-177 (after the key) → STANDBY.
+**7:20 AM PST Dec 5 (live, human):** four feel picks. (1) Every touch gets its own colour (T-188; set is mint, not gold). (2) Synth placeholder sounds now (the Architect makes them in `docs/art/sfx/`; T-189). (3) Camera shake is subtle and ON by default (T-189). (4) **No haptics.** A's order: T-180 part 4 → T-196 → **T-188 → T-189** → A-186 refit → T-182 …
 **7:10 AM PST Dec 5 (live, human):** yes to both picks → **T-196** (A, after T-180 part 4): the spike burst scales 0.8–1.15× with charge, and a 0.6× burst plays at the ball on the Stillpoint release.
 **7:05 AM PST Dec 5 (live check-in):** reviewed 36cc999..d1f6e5a.
 - **A d1f6e5a (T-194 six-view Studio session; input lock on; nothing saved)** is RUN, and checks a–f pass (T-194 status line). The before / after pairs show the layered impact plus the trail replacing the faint puff. A's two "for the human's eye" items are now **picks `spike-impact-scale` and `stillpoint-release-burst`**. Scaling the burst by charge *after* contact is allowed under R5: the ball speed already tells the opponent, so the burst reveals nothing new. Next for A: **T-180 part 4** (WIP in its stash).
@@ -1760,7 +1761,7 @@
   Send the pairs to the human, and list in STATUS every tuning value that needs his eye.
 
 ### T-189 — Camera, audio and haptics feel (`GAMEFEEL_CAMERA_AUDIO_HAPTICS.md` §3, §6)   [lane A; C may take the pure math]
-- **Status:** OPEN, after T-188 (T-187's unshaken-aim fix is in: T-187 ACCEPTED). **Part 0, lane C, may go now (3:15 AM PST Dec 5): the pure math only.** `shared/CameraMath.shake` (with a helper that applies the shake to the rendered camera CFrame and leaves the aim ray untouched), the `CameraFeel` Config table, and `shared/FeedbackMath.touchSound`, with the rows below (shake at 30 / 60 / 144 fps, the aim-identical row on the math side, volume / pitch rising with power, bounded ±0.5 semitone spread) and mutation rows. No views, no Sound or HapticEffect instances, no Settings tab, hash unchanged. A wires them up in T-189 proper.
+- **Status:** OPEN, lane A, after T-188 (T-187's unshaken-aim fix is in: T-187 ACCEPTED). Part 0 (pure math) ACCEPTED (C 4ffe1e7). **Part 0, lane C, may go now (3:15 AM PST Dec 5): the pure math only.** `shared/CameraMath.shake` (with a helper that applies the shake to the rendered camera CFrame and leaves the aim ray untouched), the `CameraFeel` Config table, and `shared/FeedbackMath.touchSound`, with the rows below (shake at 30 / 60 / 144 fps, the aim-identical row on the math side, volume / pitch rising with power, bounded ±0.5 semitone spread) and mutation rows. No views, no Sound or HapticEffect instances, no Settings tab, hash unchanged. A wires them up in T-189 proper.
 - **Camera:**
   - `CameraMath.shake(trauma, t)`: a 3-axis Perlin rotation with trauma²; rows at 30 / 60 / 144 fps.
   - A `CameraFeel` Config table holding the per-action trauma (receive, block, dive, serve, a kill nearby).
@@ -1769,16 +1770,30 @@
   - `FeedbackMath.touchSound(kind, power, incoming, grade)`: volume and pitch tiers plus a random ±0.5 semitone; rows that loudness / weight rises with power, pitch moves monotonically toward `HeavySemitones` (−2 st heavy spike, §3; A-184), and the spread is bounded.
   - Layered sounds per kind, wind-up and pass-by whooshes, the whistle, ambience, a crowd that grows with rally length.
   - SoundGroups (Effects / Crowd / UI), with the crowd ducked under impacts.
-  - The **assets** need the human (his ear, uploads; the Splice connector if he connects it). Until then, use tiers of the existing sound.
-- **Haptics:** a `HapticController` with Custom `HapticEffect` waveforms per action, a support gate, and off when the setting is off.
-- **Settings tab:** a screen-shake slider (migrating `CameraKick`), a Flash effects toggle, a Haptics toggle, an Audio section and ReducedMotion defaults. Comfort caps as in §4.
+  - **Assets (human 7:20 AM): synth placeholders now.** The Architect generates the placeholder set with the game-sfx skill into `docs/art/sfx/` (the approved upload folder), all `check_sfx` PASS, plus a manifest. A uploads them and wires them in. The human swaps in real sounds later, after A/B listening (the reel goes in HUMAN.md).
+- **Haptics: DROPPED** (human 7:20 AM PST Dec 5: "don't build it"). No HapticController and no setting.
+- **Settings tab:** a screen-shake slider (migrating `CameraKick`), a Flash effects toggle, an Audio section and ReducedMotion defaults. Comfort caps as in §4. **Shake default (human 7:20 AM): subtle and ON:** own spikes, blocks and hard digs, plus a lighter shake when a big spike lands within ~15 studs of you.
 - **Accept:**
   - the aim is identical with shake on and off;
   - a capture strip per action;
   - each value the human has to tune is listed in STATUS (by ear / eye / hand).
 
 ### T-188 — Impact recipe system (`GAMEFEEL_IMPACT_VFX.md` §3, §6)   [lane A]
-- **Status:** OPEN, after T-187. All visual, client only, hash unchanged.
+- **Status:** OPEN, lane A, **after T-196** (human 7:20 AM PST Dec 5). All visual, client only, hash unchanged.
+- **HUMAN DECIDED (7:20 AM PST Dec 5): every touch gets its own colour,** with smaller layered effects scaled to the touch.
+  - **Reuse the uploaded pass-2 sheets.** They are luminance-only with the dark rim baked in, so the colour comes from each layer's ColorSequence. No new textures, no recipe.json edit.
+  - **Palette** (hot core → inner → mid → outer; every sequence cools as it ages, like the spike):
+
+    | touch | hot core | inner | mid | outer |
+    |---|---|---|---|---|
+    | spike (unchanged) | #FFFFFF | #FFE0F4 | #FF5FC8 | #9B4DFF |
+    | block | #FFFFFF | #D8F8FF | #3FD0FF | #1E6BFF |
+    | receive / dig / dive | #FFFFFF | #FFE6CC | #FF9A3C | #D2452A |
+    | set | #FFFFFF | #DDFFF0 | #3FE0A0 | #129C6A |
+    | serve | #FFFFFF | #F2F6FF | #B9C8FF | #7487C8 |
+
+    **Set is mint, never gold:** gold reads as the yellow ball, which is why the spike went pink.
+  - **Sizes** come from the tier function (spike > block > serve > set > receive), with the new shapes and the Pass-2 rules for distance comp, aligned ZOffset, ball never covered, and ImpactEffects / Flash / low-quality gates.
 - **The tier function:** `FeedbackMath.impactTier(kind, speed, grade?, isLocal, dist)`, pure, with its values in `Config.Feedback.Impact`. Specs: the hierarchy (spike > block > serve > set > receive; perfect > good > late), remote ≤ local, and mutations.
 - **Effects:**
   - the burst flipbook (`VFX_ART` §4) plus streak sparks (`VelocityParallel`), drawn **behind the ball**; the old puff stays only as the low-memory fallback;

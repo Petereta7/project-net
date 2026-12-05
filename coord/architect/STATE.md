@@ -13,6 +13,7 @@
 ## Standing reminders (keep this file ≤ 15 KB: archive older notes to `archive/STATE-notes-*.md`)
 - Re-read STATE right after every pull before writing an ID; in any edit script, re-read each file before editing it, and assert STATE starts with `# Architect state`.
 - **`docs/art/vfx/pass2/recipe.json` is read by `tests/FxMath.spec`** (T-194): editing it alone turns CI red. Change it only together with a task that has A update `Config.Anim.Fx`.
+- **Architect owes (human 7:20 AM Dec 5): the synth placeholder SFX set** for T-189. Use the game-sfx skill (`docs/skills/game-sfx`, recipes in `references/volleyball_recipes.md`). Put it in `docs/art/sfx/` (an approved upload folder) with every file `check_sfx` PASS, a manifest (file → kind / tier / sha256) and a listening reel for the human. Do it in quiet check-ins, before A reaches T-189.
 - A check-in with nothing new makes no commit (U4). The tooling and usage plan is in `docs/plans/TOOLING_AND_USAGE_PLAN.md`.
 - **Human (8:20 PM Dec 4): "when I ask you to do research do complete research".** Cover every facet of the topic, not just the part asked about: principles, measurement against our build, how it applies to every relevant pose or system, sources, and concrete changes. Scope it first, then run parallel agents and synthesize.
 - Older notes: `archive/STATE-notes-nov29-to-dec4.md`, `archive/STATE-notes-to-nov29.md`.
