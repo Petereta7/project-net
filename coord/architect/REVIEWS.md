@@ -18,7 +18,7 @@
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
 ### R-194 — major (found by Coder B in 01f28bd; test infrastructure + bot lane; classes F / determinism) — SetterCall's flag-1 "assign" row fails on Windows since T-155, and the PC's check_all reports it green
-- **Status:** OPEN. **Part 2 ACCEPTED** (C c58fed7: platform in the TestCache key). **Part 1 steps a–d in code** (B e38cac3: net-ball scenes skipped, clearance asserted in-branch). **Owed: part 1b = A-182** (B): the per-scale `capture()` memo so the scene set no longer depends on row order, then the `their side ≥ 1` floor if it holds in both orders. Closes on that commit's green CI. (1:30 AM PST Dec 5)
+- **Status:** **CLOSED** (1:45 AM PST Dec 5): part 2 C c58fed7 (platform in the TestCache key), part 1 B e38cac3 (net-clear guard) + 0cf2205 (per-scale memo, A-182; order-independent in 3 runs), CI green on 00e43a7. Archive at the next scheduled run.
 - **Where:** `tests/SetterCall.spec.luau:497` ("one attack from the real set": expected 0, got 1 on Windows, passes on Linux CI; B's bisect: first bad
   = 3eaae2f, T-155 one ball); `tests/TestCache.luau` `TestCache.key` (line ~197): the key is VERSION + test id + dep hashes, with **no platform**.
 - **Problem:**
