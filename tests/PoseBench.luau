@@ -43,6 +43,7 @@ type Shot = {
 	start: number,
 	from: Layer,
 	mirror: boolean?,
+	pin: PoseMath.FeetReach?, -- T-181 part 3
 }
 
 local ANIM = Config.Anim
@@ -257,6 +258,9 @@ local function sampleOneShot(shot: Shot, hold: Layer, now: number): Layer?
 			fastSpeeds(def),
 			def.FastJointsScaleDelays
 		)
+	if shot.pin then
+		pose = PoseMath.pinFeet(pose, shot.pin, PoseMath.pinWeight(keys, t, def.Easing)) -- T-181 part 3
+	end
 	return { pose = pose, w = w }
 end
 
@@ -385,7 +389,19 @@ function PoseBench.stepPure(
 			ch.airStart = now
 		end
 		if seg.shot then
-			ch.oneShot = { name = seg.shot, def = ANIM.OneShots[seg.shot], start = now, from = ch.output }
+			local def = ANIM.OneShots[seg.shot]
+			local shot: Shot = { name = seg.shot, def = def, start = now, from = ch.output }
+			-- T-181 part 3: as BodyAnimator.startOneShot, a PinFeet shot from a planted hold pins the ankles
+			if def.PinFeet and not airborne and GROUNDED[ch.holdName] then
+				shot.pin = PoseMath.feetPin(
+					ch.output.pose,
+					Tune.get("Anim.FootPin.Reach"),
+					HIP_HALF_WIDTH,
+					THIGH,
+					SHIN
+				)
+			end
+			ch.oneShot = shot
 		end
 		if seg.additive then
 			ch.additive =
@@ -696,6 +712,10 @@ PoseBench.WRAPPED = {
 	"legIK",
 	"legVector",
 	"idleBreathLayer",
+	"feetPin",
+	"anklePoints",
+	"pinWeight",
+	"pinFeet",
 	"toCFrame",
 	"ease",
 }

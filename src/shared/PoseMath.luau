@@ -1271,6 +1271,141 @@ function PoseMath.landingKey(pose: Pose, s: number, thigh: number, shin: number)
 	return out
 end
 
+-- T-181 part 3 (MOTION_WEIGHT_BALANCE §3.3): where each ankle is, relative to the Root joint's pivot (HumanoidRootPart
+-- frame, X right, Y up, -Z forward), for `pose`. The hips sit `hipHalfWidth` either side of the pivot on the
+-- LowerTorso's X axis (R15: the hip attachments and the root attachment share their height), so a Root offset or turn
+-- carries them along; the legs hang from there (legVector, straight `thigh` / `shin` segments).
+export type FeetPin = { Left: Vector3, Right: Vector3 }
+function PoseMath.anklePoints(pose: Pose, hipHalfWidth: number, thigh: number, shin: number): FeetPin
+	local rootCF = PoseMath.toCFrame("Root", pose.Root or EMPTY_JOINT)
+	local rot = rootCF.Rotation
+	local out = {} :: any
+	for _, side in SIDES do
+		local hipX = if side == "Left" then -hipHalfWidth else hipHalfWidth
+		out[side] = rootCF * Vector3.new(hipX, 0, 0)
+			+ PoseMath.legVector(
+				side,
+				rot,
+				pose[SIDE_HIP[side]] or EMPTY_JOINT,
+				pose[SIDE_KNEE[side]] or EMPTY_JOINT,
+				thigh,
+				shin
+			)
+	end
+	return out :: FeetPin
+end
+
+-- T-181 part 3: the pin a grounded one-shot keeps (pinFeet): each ankle point of `pose` (the pose on screen at the
+-- shot's start) and how far each leg may reach: reach x (thigh + shin), or the leg's own hip-to-ankle length at the
+-- start when that is longer (a hold standing straighter than `reach` keeps its legs at frame 0: no knee pop). The rig's
+-- hip half width and thigh / shin lengths go with it (pinFeet solves on the same rig).
+export type FeetReach = {
+	pin: FeetPin,
+	Left: number,
+	Right: number,
+	hipHalfWidth: number,
+	thigh: number,
+	shin: number,
+}
+function PoseMath.feetPin(
+	pose: Pose,
+	reach: number,
+	hipHalfWidth: number,
+	thigh: number,
+	shin: number
+): FeetReach
+	local pin = PoseMath.anklePoints(pose, hipHalfWidth, thigh, shin)
+	local rootCF = PoseMath.toCFrame("Root", pose.Root or EMPTY_JOINT)
+	local len = (thigh + shin) * math.clamp(reach, 0.5, 1)
+	local out = { pin = pin, hipHalfWidth = hipHalfWidth, thigh = thigh, shin = shin } :: any
+	for _, side in SIDES do
+		local hipPos = rootCF * Vector3.new(if side == "Left" then -hipHalfWidth else hipHalfWidth, 0, 0)
+		out[side] = math.max(len, ((pin :: any)[side] - hipPos).Magnitude)
+	end
+	return out :: FeetReach
+end
+
+-- T-181 part 3: how much of the foot pin applies at shot time `t` for keys `keys` (the shot's own easing `easing`):
+-- 1 until the key before a final "@hold", then it eases to 0 with that last segment's easing, so the legs hand back
+-- to the hold's own feet on the shot's last frame (no pop when the shot ends). A shot that doesn't end on "@hold"
+-- keeps the pin to its end.
+function PoseMath.pinWeight(keys: { NamedKey }, t: number, easing: string?): number
+	local n = #keys
+	local last = keys[n]
+	if n < 2 or last.pose ~= "@hold" then
+		return 1
+	end
+	local t0 = keys[n - 1].t
+	if t <= t0 then
+		return 1
+	end
+	if t >= last.t then
+		return 0
+	end
+	return 1 - PoseMath.ease(last.Easing or easing, (t - t0) / math.max(last.t - t0, 1e-6))
+end
+
+-- T-181 part 3: `pose` (a sampled grounded one-shot) with each leg re-solved by legIK so its ankle sits at the pinned
+-- point (`feet`, feetPin of the pose on screen at the shot's start) blended by `w` (0 = the pose's own ankle, 1 = the pinned
+-- point). The Root's offsets and turns stay, so a Root Z offset becomes a real weight shift over still feet instead of
+-- sliding both feet along. Planted feet also cap how far the body can rise: when a point is further from its hip than
+-- its reach (feetPin: Anim.FootPin.Reach x (thigh + shin), < 1 keeps a knee bend), the Root drops just enough for both legs to
+-- reach it. Hip yaw and the knee's yaw / roll are kept; ankles are left to footPlant. w <= 0 returns `pose` itself.
+function PoseMath.pinFeet(pose: Pose, feet: FeetReach, w: number): Pose
+	if w <= 0 then
+		return pose
+	end
+	local hipHalfWidth, thigh, shin = feet.hipHalfWidth, feet.thigh, feet.shin
+	local rootJ: JointPose = pose.Root or EMPTY_JOINT
+	local rootCF = PoseMath.toCFrame("Root", rootJ)
+	local rot = rootCF.Rotation
+	local out = table.clone(pose)
+	-- the targets (pivot frame) and the Root drop that brings both within their reach
+	local pin = feet.pin
+	local targets = {} :: { [string]: Vector3 }
+	local drop = 0
+	for _, side in SIDES do
+		local hip: JointPose = pose[SIDE_HIP[side]] or EMPTY_JOINT
+		local knee: JointPose = pose[SIDE_KNEE[side]] or EMPTY_JOINT
+		local hipPos = rootCF * Vector3.new(if side == "Left" then -hipHalfWidth else hipHalfWidth, 0, 0)
+		local own = hipPos + PoseMath.legVector(side, rot, hip, knee, thigh, shin)
+		local target = own:Lerp((pin :: any)[side] :: Vector3, math.min(w, 1))
+		targets[side] = target
+		local v = target - hipPos
+		local flat = v.X * v.X + v.Z * v.Z
+		local reachLen = (feet :: any)[side] :: number
+		local need = if flat < reachLen * reachLen then -v.Y - math.sqrt(reachLen * reachLen - flat) else -v.Y
+		drop = math.max(drop, need)
+	end
+	if drop > 1e-6 then
+		local offset = rootJ.offset or Vector3.zero
+		out.Root = {
+			pitch = rootJ.pitch,
+			roll = rootJ.roll,
+			yaw = rootJ.yaw,
+			offset = offset - Vector3.new(0, drop, 0),
+		}
+		rootCF = rootCF - Vector3.new(0, drop, 0)
+	end
+	for _, side in SIDES do
+		local hipName, kneeName = SIDE_HIP[side], SIDE_KNEE[side]
+		local hip: JointPose = pose[hipName] or EMPTY_JOINT
+		local knee: JointPose = pose[kneeName] or EMPTY_JOINT
+		local hipPos = rootCF * Vector3.new(if side == "Left" then -hipHalfWidth else hipHalfWidth, 0, 0)
+		local target = targets[side] - hipPos
+		-- a straight knee has no length gradient (legIK would stall): start the solve from a bend
+		local seedHip, seedKnee = hip, knee
+		if (knee.pitch or 0) > -2 then
+			seedHip = { pitch = (hip.pitch or 0) + 10, roll = hip.roll, yaw = hip.yaw }
+			seedKnee = { pitch = -20 }
+		end
+		local pitch, roll, kneePitch = PoseMath.legIK(side, rot, seedHip, seedKnee, thigh, shin, target)
+		out[hipName] = { pitch = pitch, roll = roll, yaw = hip.yaw, offset = hip.offset }
+		out[kneeName] = { pitch = kneePitch, yaw = knee.yaw, roll = knee.roll, offset = knee.offset }
+	end
+	return out
+end
+
 -- T-045 §10.8: sprint lean weight 0..1 from the ground speed: 0 at walk speed or below, 1 at sprint speed or above.
 function PoseMath.sprintWeight(speed: number, walk: number, sprint: number): number
 	if sprint <= walk then

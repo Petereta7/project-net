@@ -1369,6 +1369,12 @@ local Config = {
 		-- and arms scale; the legs are re-solved so the soles stay on the floor (PoseMath.landingKey). Root dip = 0.5 x scale:
 		-- a hop 0.2, a full block jump ~0.5, a full spike 0.65. Client pose only.
 		LandScale = { RefVy = 73, Min = 0.4, Max = 1.3, SpikeMul = 1.25 },
+		-- T-181 part 3 (MOTION_WEIGHT_BALANCE §3.3) TUNE: a grounded one-shot with PinFeet (Receive, Set, BackSet, Serve) started
+		-- from a planted hold keeps each ankle where it was at the shot's start (PoseMath.feetPin / pinFeet, legIK per leg), so the
+		-- keys' Root offsets shift the weight over still feet instead of sliding both along; the pin eases out over the last
+		-- ("@hold") segment. Planted feet cap the rise: a leg reaches at most Reach x (thigh + shin) (0.99 = ~17 deg of knee
+		-- bend), and the Root drops for the rest (receive / set contact ~0.17-0.19 stud lower than the keys). Client pose only.
+		FootPin = { Reach = 0.99 },
 		ReadyMaxSpeed = 8, -- T-044, studs/s: the ready stance fades out linearly between 0 and this ground speed
 		ApproachSpeed = 12, -- §10.4, studs/s: moving at least this fast when the jump charge starts = approach variant
 		HeelPlantTime = 0.06, -- §10.4, s the approach's last-step heel plant (ankles +25) lasts at the start of the dip
@@ -2278,6 +2284,7 @@ local Config = {
 				Duration = 0.5,
 				Easing = "QuadOut",
 				FootPlant = false,
+				PinFeet = true, -- T-181 part 3: the soles stay where the shot started (Anim.FootPin)
 				Keys = {
 					{ t = 0, pose = "@from" },
 					{ t = 0.12, pose = "ReceiveContact" },
@@ -2291,6 +2298,7 @@ local Config = {
 				Duration = 0.55,
 				Easing = "QuadOut",
 				FootPlant = false,
+				PinFeet = true, -- T-181 part 3: the soles stay where the shot started (Anim.FootPin)
 				Keys = {
 					{ t = 0, pose = "@from" },
 					{ t = 0.12, pose = "SetExtend" },
@@ -2304,6 +2312,7 @@ local Config = {
 				Duration = 0.55,
 				Easing = "QuadOut",
 				FootPlant = false,
+				PinFeet = true, -- T-181 part 3: the soles stay where the shot started (Anim.FootPin)
 				Keys = {
 					{ t = 0, pose = "@from" },
 					{ t = 0.12, pose = "BackSetExtend" },
@@ -2488,6 +2497,7 @@ local Config = {
 				Duration = 0.533,
 				Easing = "QuadOut",
 				FootPlant = true,
+				PinFeet = true, -- T-181 part 3
 				Cocking = true,
 				Keys = {
 					{ t = 0, pose = "@from" },

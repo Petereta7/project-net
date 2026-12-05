@@ -114,6 +114,7 @@ type OneShotDef = {
 	Duration: number,
 	Easing: string?,
 	FootPlant: boolean?,
+	PinFeet: boolean?, -- T-181 part 3: the soles stay where the shot started (from a planted hold)
 	Additive: boolean?,
 	Cocking: boolean?,
 	Keys: { { t: number, pose: string, Easing: string? } }, -- T-181 part 2: Easing = this key's segment
@@ -142,6 +143,7 @@ type OneShot = {
 	dialScale: number?, -- R-034: x the Exaggerate dials for this play (1 when nil)
 	stop: HitStop.Stop?, -- T-162: this play's hit-stop (the contact pose held a few frames; shared/HitStop)
 	scaledKeys: { [string]: Pose }?, -- T-181 part 2: key name -> this play's pose (the landing scaled by its impact)
+	pin: PoseMath.FeetReach?, -- T-181 part 3: the ankles at the shot's start (PinFeet from a planted hold), nil = no pin
 }
 type CharState = {
 	character: Model,
@@ -620,6 +622,21 @@ local function startOneShot(st: CharState, name: string, offset: number?, ownSpi
 	if def.FitToAir and st.source:airborne() then
 		fitToAir(st, shot, def.FitToAir)
 	end
+	-- T-181 part 3: pin the feet only when the shot starts from a planted stance (a receive out of a run keeps its keys)
+	local holdName = st.holdName
+	if
+		def.PinFeet
+		and not st.source:airborne()
+		and (GROUNDED_HOLDS[holdName] == true or GROUNDED_HOLDS[string.sub(holdName, 7)] == true)
+	then
+		shot.pin = PoseMath.feetPin(
+			shot.from.pose,
+			Tune.get("Anim.FootPin.Reach"),
+			HIP_HALF_WIDTH,
+			st.thigh,
+			st.shin
+		)
+	end
 	if not ownSpike then
 		shot.stop = newStop(shot, nil) -- T-162
 	end
@@ -943,6 +960,9 @@ function sampleOneShot(shot: OneShot, hold: Layer, now: number): Layer?
 			fastSpeeds(def),
 			def.FastJointsScaleDelays
 		)
+	if shot.pin then
+		pose = PoseMath.pinFeet(pose, shot.pin, PoseMath.pinWeight(keys, t, def.Easing)) -- T-181 part 3
+	end
 	return { pose = pose, w = w, legW = legW }
 end
 
@@ -1441,6 +1461,9 @@ local function stepCharacter(
 		and (GROUNDED_HOLDS[name] == true or GROUNDED_HOLDS[string.sub(name, 7)] == true)
 	local footLevel = false -- T-046 pass 2: a grounded one-shot that keeps its sheet ankle pitch still levels the roll
 	local shot = st.oneShot
+	if shot and airborne and shot.pin then
+		shot.pin = nil -- T-181 part 3: a shot that leaves the floor lets go of the feet
+	end
 	if shot then
 		-- T-046 pass 2: a one-shot blends back into the hold as it will be written (feet planted), so the ankles don't
 		-- pop when a non-planting shot (Receive / Set) ends on a grounded hold.

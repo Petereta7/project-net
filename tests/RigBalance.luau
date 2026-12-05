@@ -255,7 +255,7 @@ local SHOTS = Config.Anim.OneShots
 
 -- A one-shot from Config at full weight, like BodyAnimator.sampleOneShot: "@from" / "@hold" = the given poses, then
 -- the feet as BodyAnimator writes a grounded shot (FootPlant true = planted, false = the sheet's ankle pitch kept and
--- the roll levelled).
+-- the roll levelled; PinFeet = the ankles held where `from` has them, T-181 part 3).
 function RigBalance.shotPose(name: string, from: PoseMath.Pose, hold: PoseMath.Pose, t: number): PoseMath.Pose
 	local def = SHOTS[name]
 	local keys: { PoseMath.Key } = {}
@@ -264,6 +264,12 @@ function RigBalance.shotPose(name: string, from: PoseMath.Pose, hold: PoseMath.P
 		keys[i] = { t = k.t, pose = pose, easing = k.Easing }
 	end
 	local p = PoseMath.sampleKeys(keys, t, def.Delays, def.Easing, def.Ends, def.Slerp)
+	if def.PinFeet then
+		-- T-181 part 3: as BodyAnimator, a PinFeet shot from a planted `from` keeps its ankles (eased out over "@hold")
+		local leg = RigFK.leg()
+		local feet = PoseMath.feetPin(from, Config.Anim.FootPin.Reach, leg.hipHalf, leg.thigh, leg.shin)
+		p = PoseMath.pinFeet(p, feet, PoseMath.pinWeight(def.Keys, t, def.Easing))
+	end
 	return PoseMath.footPlant(p, def.FootPlant ~= true)
 end
 

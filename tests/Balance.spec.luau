@@ -14,15 +14,11 @@ local expect = require("./expect")
 -- this tree. A listed timeline may not get worse (by more than TOLERANCE), and must still fail (a fix removes its line).
 -- Every other checked timeline must pass on every frame.
 local KNOWN: { [string]: { worst: number, why: string } } = {
-	Receive = {
-		worst = -0.904,
-		why = "the left sole floats 0.06-0.11 through contact; one foot carries the CoM",
-	},
+	-- T-181 part 3: Receive (was -0.904) and BackSet (was -0.591) balance on every frame since the foot pin (PinFeet).
 	Set = {
-		worst = -0.430,
+		worst = -0.315, -- T-181 part 3 (foot pin): was -0.430
 		why = "FootPlant false: heels up on the sheet ankle pitch, the body stays behind the toes",
 	},
-	BackSet = { worst = -0.591, why = "as Set (BackSetExtend's ankles -15)" },
 	Dive = { worst = -0.051, why = "the stand-up's last toe-off frames before the planted Ready" },
 }
 
@@ -474,4 +470,232 @@ return function(test)
 			expect.truthy(r.t >= recover, `{fmt(r)} fails with the exemption list`)
 		end
 	end)
+
+	-- T-181 part 3 (§3.3): grounded one-shots with PinFeet (Receive, Set, BackSet, Serve) keep each ankle where the
+	-- shot started (PoseMath.feetPin / pinFeet, as BodyAnimator and RigBalance.shotPose play them), so the keys' Root
+	-- offsets move the body over still feet. The research's row: drift <= 0.03 stud while the trunk moves.
+	local FP = Config.Anim.FootPin
+	local LEG = RigFK.leg()
+	local function stance(c: number): PoseMath.Pose
+		return PoseMath.footPlant(PoseMath.add(RigBalance.POSES.Stance, RigBalance.POSES.StanceCharge, c))
+	end
+	local function planted(name: string): PoseMath.Pose
+		return PoseMath.footPlant(RigBalance.POSES[name])
+	end
+	-- shot, from, hold (as RigBalance.timelines; Serve from the toss's top as ServeAnim.spec plays it)
+	local PINNED: { { name: string, from: PoseMath.Pose, hold: PoseMath.Pose } } = {
+		{ name = "Receive", from = stance(1), hold = stance(0) },
+		{ name = "Set", from = planted("SetReady"), hold = planted("Ready") },
+		{ name = "BackSet", from = planted("SetReady"), hold = planted("Ready") },
+		{ name = "Serve", from = planted("ServeHold"), hold = planted("ServeHold") },
+	}
+	-- the shot at t without the pin (the pre-part-3 sampler), and with `reach` (nil = Config's) / weight override
+	local function sampleRaw(name: string, from: PoseMath.Pose, hold: PoseMath.Pose, t: number): PoseMath.Pose
+		local def = Config.Anim.OneShots[name]
+		local keys: { PoseMath.Key } = {}
+		for i, k in def.Keys do
+			local pose = if k.pose == "@from"
+				then from
+				elseif k.pose == "@hold" then hold
+				else RigBalance.POSES[k.pose]
+			keys[i] = { t = k.t, pose = pose, easing = k.Easing }
+		end
+		return PoseMath.sampleKeys(keys, t, def.Delays, def.Easing, def.Ends, def.Slerp)
+	end
+	local function ankles(pose: PoseMath.Pose): PoseMath.FeetPin
+		return PoseMath.anklePoints(pose, LEG.hipHalf, LEG.thigh, LEG.shin)
+	end
+	local function drift(a: PoseMath.FeetPin, b: PoseMath.FeetPin): number
+		return math.max((a.Left - b.Left).Magnitude, (a.Right - b.Right).Magnitude)
+	end
+	-- worst ankle drift (pin fully on) and the Root's widest move, over the shot's 60 fps frames
+	local function pinRun(
+		c: { name: string, from: PoseMath.Pose, hold: PoseMath.Pose },
+		pinned: boolean
+	): (number, number)
+		local def = Config.Anim.OneShots[c.name]
+		local feet = PoseMath.feetPin(c.from, FP.Reach, LEG.hipHalf, LEG.thigh, LEG.shin)
+		local worst, rootMove = 0, 0
+		local r0 = (c.from.Root and c.from.Root.offset) or Vector3.zero
+		for f = 0, math.floor(RigBalance.shotDuration(c.name) * 60) do
+			local t = f / 60
+			local w = PoseMath.pinWeight(def.Keys, t, def.Easing)
+			if w >= 1 then
+				local pose = sampleRaw(c.name, c.from, c.hold, t)
+				if pinned then
+					pose = PoseMath.pinFeet(pose, feet, w)
+				end
+				worst = math.max(worst, drift(ankles(pose), feet.pin))
+				local r = (pose.Root and pose.Root.offset) or Vector3.zero
+				rootMove = math.max(rootMove, math.abs(r.Z - r0.Z))
+			end
+		end
+		return worst, rootMove
+	end
+
+	test(
+		"T-181 part 3: Receive / Set / BackSet / Serve have PinFeet; Anim.FootPin.Reach in 0.9 .. 1",
+		function()
+			for _, name in { "Receive", "Set", "BackSet", "Serve" } do
+				expect.equal(Config.Anim.OneShots[name].PinFeet, true, name)
+			end
+			for _, name in { "Spike", "Landing", "Takeoff", "ServeToss" } do
+				expect.truthy(Config.Anim.OneShots[name].PinFeet ~= true, `{name} is not pinned`)
+			end
+			expect.truthy(FP.Reach >= 0.9 and FP.Reach <= 1, `Reach {FP.Reach}`)
+		end
+	)
+
+	test(
+		"T-181 part 3: pinned ankles drift <= 0.03 while the Root moves; unpinned they slide (mutation)",
+		function()
+			for _, c in PINNED do
+				local pinned, rootMove = pinRun(c, true)
+				local free = pinRun(c, false)
+				expect.truthy(pinned <= 0.03, `{c.name}: pinned drift {pinned}`)
+				expect.truthy(
+					rootMove >= 0.1,
+					`{c.name}: the Root moves {rootMove} (>= 0.1, so the row means something)`
+				)
+				expect.truthy(free > 0.1, `{c.name}: without the pin the feet slide {free}`)
+			end
+		end
+	)
+
+	test(
+		"T-181 part 3: the pin starts on the from pose and hands back to the hold (no pop at either end)",
+		function()
+			for _, c in PINNED do
+				local def = Config.Anim.OneShots[c.name]
+				local dur = RigBalance.shotDuration(c.name)
+				local feet = PoseMath.feetPin(c.from, FP.Reach, LEG.hipHalf, LEG.thigh, LEG.shin)
+				local first = PoseMath.pinFeet(sampleRaw(c.name, c.from, c.hold, 0), feet, 1)
+				for _, j in { "LeftHip", "RightHip", "LeftKnee", "RightKnee" } do
+					expect.near(first[j].pitch or 0, c.from[j].pitch or 0, 0.05, `{c.name} {j} pitch at t 0`)
+					expect.near(first[j].roll or 0, c.from[j].roll or 0, 0.05, `{c.name} {j} roll at t 0`)
+				end
+				local r0 = (first.Root.offset or Vector3.zero)
+					- ((c.from.Root and c.from.Root.offset) or Vector3.zero)
+				expect.truthy(r0.Magnitude < 1e-4, `{c.name}: Root moved {r0.Magnitude} at t 0`)
+				expect.equal(
+					PoseMath.pinWeight(def.Keys, dur, def.Easing),
+					0,
+					`{c.name}: weight 0 at the end`
+				)
+				-- the last frame before the end is within one frame's ease of the hold
+				local last = RigBalance.shotPose(c.name, c.from, c.hold, dur - 1 / 60)
+				expect.truthy(
+					drift(ankles(last), ankles(c.hold)) < 0.03,
+					`{c.name}: last frame's ankles {drift(ankles(last), ankles(c.hold))} from the hold's`
+				)
+			end
+		end
+	)
+
+	test(
+		"T-181 part 3: planted feet cap the rise (legs at Reach, the Root drops; knees keep a bend)",
+		function()
+			local c = PINNED[1] -- Receive: ReceiveContact rises the Root 0.32 out of the full charge
+			local feet = PoseMath.feetPin(c.from, FP.Reach, LEG.hipHalf, LEG.thigh, LEG.shin)
+			local raw = sampleRaw(c.name, c.from, c.hold, 0.2)
+			local pose = PoseMath.pinFeet(raw, feet, 1)
+			local dropY = raw.Root.offset.Y - pose.Root.offset.Y
+			expect.truthy(dropY > 0.1 and dropY < 0.25, `Receive contact Root drop {dropY}`)
+			expect.near(pose.Root.offset.Z, raw.Root.offset.Z, 1e-9, "the Root's Z shift is kept")
+			for _, k in { "LeftKnee", "RightKnee" } do
+				expect.truthy((pose[k].pitch or 0) <= -10, `{k} {pose[k].pitch} keeps a bend`)
+			end
+			-- Reach 1 lets the legs straighten: a smaller drop
+			local straight =
+				PoseMath.pinFeet(raw, PoseMath.feetPin(c.from, 1, LEG.hipHalf, LEG.thigh, LEG.shin), 1)
+			expect.truthy(raw.Root.offset.Y - straight.Root.offset.Y < dropY, "Reach 1 drops less")
+			-- a start leg already longer than Reach (ServeHold's knees -6 / -12) keeps its length: no drop at frame 0
+			local s = PINNED[4]
+			local sFeet = PoseMath.feetPin(s.from, FP.Reach, LEG.hipHalf, LEG.thigh, LEG.shin)
+			expect.truthy(
+				sFeet.Right > (LEG.thigh + LEG.shin) * FP.Reach,
+				"ServeHold's right leg is past Reach"
+			)
+			local s0 = PoseMath.pinFeet(s.from, sFeet, 1)
+			expect.near(s0.Root.offset.Y, s.from.Root.offset.Y, 1e-4, "ServeHold: no Root drop at frame 0")
+		end
+	)
+
+	test("T-181 part 3: pinWeight is 1 until the last key, eases to 0 over the @hold segment", function()
+		local keys = Config.Anim.OneShots.Receive.Keys -- 0 @from, 0.12, 0.3, 0.5 @hold
+		expect.equal(PoseMath.pinWeight(keys, 0, "QuadOut"), 1)
+		expect.equal(PoseMath.pinWeight(keys, 0.3, "QuadOut"), 1)
+		expect.near(PoseMath.pinWeight(keys, 0.4, "QuadOut"), 1 - PoseMath.ease("QuadOut", 0.5), 1e-9)
+		expect.equal(PoseMath.pinWeight(keys, 0.5, "QuadOut"), 0)
+		expect.equal(PoseMath.pinWeight(keys, 0.7, "QuadOut"), 0)
+		local prev = 1
+		for f = 0, 30 do
+			local w = PoseMath.pinWeight(keys, f / 60, "QuadOut")
+			expect.truthy(w <= prev + 1e-12, `monotonic at frame {f}`)
+			prev = w
+		end
+		-- a key Easing on the last key wins; a shot that doesn't end on @hold keeps the pin; one key = 1
+		local eased = {
+			{ t = 0, pose = "@from" },
+			{ t = 0.1, pose = "X" },
+			{ t = 0.3, pose = "@hold", Easing = "Linear" },
+		}
+		expect.near(PoseMath.pinWeight(eased, 0.2, "QuadOut"), 0.5, 1e-9)
+		expect.equal(PoseMath.pinWeight({ { t = 0, pose = "@from" }, { t = 0.2, pose = "X" } }, 0.1, nil), 1)
+		expect.equal(PoseMath.pinWeight({ { t = 0, pose = "@hold" } }, 0, nil), 1)
+		-- w 0 is the pose itself
+		local raw = sampleRaw("Receive", stance(1), stance(0), 0.2)
+		local feet = PoseMath.feetPin(stance(1), FP.Reach, LEG.hipHalf, LEG.thigh, LEG.shin)
+		expect.equal(PoseMath.pinFeet(raw, feet, 0), raw)
+	end)
+
+	test(
+		"T-181 part 3: anklePoints follows the rig (RigFK ankle joints - the Root pivot), plain and turned",
+		function()
+			local rootPivot = RigFK.rootCFrame() * RigFK.rootC0()
+			for _, pose in
+				{
+					stance(1),
+					planted("SetReady"),
+					sampleRaw("BackSet", planted("SetReady"), planted("Ready"), 0.2),
+				}
+			do
+				local _, joints = RigFK.fk(pose)
+				local a = ankles(pose)
+				expect.vecNear(rootPivot:PointToObjectSpace(joints.LeftAnkle), a.Left, 2e-3, "left ankle")
+				expect.vecNear(rootPivot:PointToObjectSpace(joints.RightAnkle), a.Right, 2e-3, "right ankle")
+			end
+		end
+	)
+
+	test(
+		"T-181 part 3: the pinned legs move smoothly (the worst per-frame step shrinks with the frame time)",
+		function()
+			for _, c in PINNED do
+				local function worstStep(fps: number): number
+					local prev: PoseMath.Pose? = nil
+					local worst = 0
+					for f = 0, math.floor(RigBalance.shotDuration(c.name) * fps) do
+						local p = RigBalance.shotPose(c.name, c.from, c.hold, f / fps)
+						if prev then
+							for _, j in { "LeftHip", "RightHip", "LeftKnee", "RightKnee" } do
+								local a, b = p[j], (prev :: PoseMath.Pose)[j]
+								worst = math.max(
+									worst,
+									math.abs((a.pitch or 0) - (b.pitch or 0)),
+									math.abs((a.roll or 0) - (b.roll or 0))
+								)
+							end
+						end
+						prev = p
+					end
+					return worst
+				end
+				local s60, s144 = worstStep(60), worstStep(144)
+				-- a smooth curve: 60 / 144 = 0.42 of the step (+ the QuadOut first frame); a solver jitter would not shrink
+				expect.truthy(s144 <= 0.6 * s60, `{c.name}: 144 fps step {s144} vs 60 fps {s60}`)
+				expect.truthy(s60 <= 20, `{c.name}: 60 fps leg step {s60} deg`)
+			end
+		end
+	)
 end

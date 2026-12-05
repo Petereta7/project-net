@@ -6223,3 +6223,68 @@ are uploaded (`StillpointFx:Active()` = `FxMath.texturesReady("Stillpoint")`, fa
 
   WARN: default hash unmeasured (Config changed; reasoning above).
 - **Next (A):** T-181 part 3 (the grounded one-shot sole pin), then R-023 and the Studio session.
+
+### T-181 part 3 — DONE: the feet stay planted through grounded one-shots, the body shifts over them (Coder A)
+- **Scope of this part:** research item 3 (task Do 3). Next: R-023 fixes 1–2 (folded into T-181), then the one Studio session
+  (landing strip with `NetAnimLandScale`, side capture at the 0.08 key, receive foot trace). Studio was up in Edit this
+  iteration; the session is its own unit, so it is not run here.
+- **What changed:**
+  - `PinFeet = true` on the Receive, Set, BackSet and Serve one-shots.
+  - `BodyAnimator.startOneShot` pins only when the shot starts on the floor from a planted hold (`GROUNDED_HOLDS`). So a
+    receive out of a run keeps its keys and doesn't freeze a mid-stride foot. A pinned shot that leaves the floor drops its pin.
+  - New pure helpers in `PoseMath`:
+    - `anklePoints`: each ankle relative to the Root pivot. The hips sit ±hipHalf on the LowerTorso X axis; R15's hip and
+      root attachments share their height. A row checks it against RigFK's ankle joints within 2e-3.
+    - `feetPin`: the start ankles plus each leg's reach.
+    - `pinWeight`: 1 until the key before a final `@hold`, then it eases to 0 with that segment's easing.
+    - `pinFeet`: legIK per leg toward lerp(own ankle, pin, w). Hip yaw and knee yaw / roll are kept; the ankles are left to
+      footPlant.
+  - `sampleOneShot` applies the pin. `RigBalance.shotPose` and `PoseBench` do the same, so the Balance windows and the perf
+    bench measure what is drawn.
+- **One finding the spec didn't expect: planted feet can't follow the keys' rise.** Receive / Set / BackSet raise the Root
+  0.32 / 0.35 stud out of the crouch (ReceiveContact Root Y −0.08, SetExtend 0). From the start ankles that is out of reach:
+  the legs go straight and the feet still drift 0.15–0.18. So **`Anim.FootPin.Reach = 0.99`** (TuneList) caps each leg at
+  0.99 × (thigh + shin), about 17° of knee bend, and the Root drops just enough for both legs to reach.
+  - **Visible cost:** receive / set contact sits about **0.19 / 0.17 stud lower** than the keys (Root −0.27 vs −0.08 at the
+    Receive contact). Serve drops 0.016.
+  - A leg already longer than Reach at the start (ServeHold's right leg) keeps its own length, so there is no pop at frame 0.
+  - **Architect: say if you'd rather re-key the contact poses' Root Y instead of the drop.** Reach 1 halves the drop, but the
+    knees lock straight.
+- **Measured (T062 rig, 60 fps, pin fully on), before → after:**
+
+  | shot | ankle drift | Root Z move | Balance worst margin |
+  |---|---|---|---|
+  | Receive (Stance charge 1 → 0) | 0.226 → **0.000** | 0.15 | −0.883 → **+0.358** (passes) |
+  | Set (SetReady → Ready) | 0.220 → **0.000** | 0.10 | −0.430 → **−0.315** (still KNOWN: heels up) |
+  | BackSet | 0.249 → **0.000** | 0.15 | −0.591 → **+0.283** (passes) |
+  | Serve (ServeHold) | 0.130 → **0.000** | 0.12 | +0.526 → +0.496 |
+
+  - The hand-back over `@hold` still moves the feet when the hold's stance differs: SetReady → Ready is 0.385 apart. That
+    move was already there; the pin only eases it over the last segment.
+  - Leg motion per frame is larger than before, because the legs now do the work the sliding feet hid. Worst 60 fps steps:
+    Receive 9.2°, Set 18.5°, BackSet 19.0°, Serve 16.0° (unpinned 4.8 / 12.4 / 12.9 / 7.6). It is a smooth curve: the 144 fps
+    step is 0.49–0.55 of the 60 fps one, so it isn't solver jitter. Serve's step is its 2-frame snap-to-contact key.
+  - The legIK seed for a straight knee now triggers at knee > −2 (was −10, as in idleBreathLayer). At −10, ServeHold's −6 knee
+    converged 0.1° off the start pose (frame 0 pop).
+- **Rows (tests/Balance.spec):**
+  - flags on the four shots and not on Spike / Landing / Takeoff / ServeToss; Reach in 0.9 .. 1;
+  - drift ≤ 0.03 while the Root moves ≥ 0.1, and unpinned > 0.1 (the mutation half);
+  - frame 0 = the from pose (hips / knees within 0.05°, Root unmoved), weight 0 at the end, and the last frame's ankles
+    within 0.03 of the hold's;
+  - the reach cap: Receive contact drop in 0.1 .. 0.25, Root Z kept, knees ≤ −10, Reach 1 drops less, no frame-0 drop on
+    ServeHold;
+  - the pinWeight table (monotonic, key Easing, no `@hold` end, one key, w 0 is the pose itself);
+  - anklePoints vs RigFK;
+  - smoothness at 60 / 144 fps.
+  - Balance KNOWN: Receive and BackSet removed (they pass), Set −0.430 → −0.315.
+  - **Live mutants, 5 of 5 killed:** weight always 1; no reach drop; no start-length floor; lerp reversed; hip side flipped.
+- **Animation regression (rule 2):** no timing, input or state change. The shots start on the same frame and keep their keys
+  and Ends; only the legs and the Root Y under the pin change. The receive foot trace goes with the Studio session.
+- **Scope / hash:** client pose only (`Anim.FootPin`, `PinFeet` on `Anim.OneShots`, BodyAnimator). The sim never reads them,
+  so the default hash **a9923504** is unchanged (by reasoning).
+- **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (667 s; step 4 local; cache + affected full)`, test_all 2859 passed
+  + 135 cached + 2 pending = 2996. Earlier in this iteration, my Python edits wrote CRLF line endings, which broke AnimCheckpoint's
+  string-match mutation row. I converted the files back to LF before the run. WARN: default hash unmeasured (Config changed;
+  reasoning above).
+- **Next (A):** R-023 fixes 1–2 (shuffleFeetStep about the root; grounded holds' soles 0.00 ± 0.03, RigFK's pending row goes
+  live), then the T-181 Studio session.
