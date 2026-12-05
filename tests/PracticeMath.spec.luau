@@ -8,6 +8,7 @@ local Config = require("../src/shared/Config")
 local Court = require("../src/shared/Court")
 local PracticeMath = require("../src/shared/PracticeMath")
 local Trajectory = require("../src/shared/Trajectory")
+local Tune = require("../src/shared/Tune")
 local expect = require("./expect")
 
 local G = 80
@@ -279,4 +280,105 @@ return function(test)
 		-- an unknown attribute value starts the cycle like Off
 		expect.equal(PracticeMath.nextOpponents(PracticeMath.asOpponents("garbage")), "Dummies")
 	end)
+
+	-- Mutation sweep (STANDBY, Coder C, Dec 5): 72 hand-written mutants of src/shared/PracticeMath.luau run against
+	-- PracticeMath / AutoPositions / OwnerMenu / TimeScale specs. 50 killed before the rows below; they kill 13 more -> 63 killed.
+	-- Equivalent (9): isMode / isOpponents without the type() check (table.find of a non-string finds nothing);
+	-- nextOpponents without the % wrap (Opponents[6] is nil -> "Off" is the same step); label `friends > 1` as `>= 1` / `> 0`
+	-- (friends == 1 is caught first, humans is a count); nextHumanSlot `n >= 2` as `n >= 1` (the 2..1 loop is empty);
+	-- `n >= 1 and not taken[1]` as `n >= 0` and the overflow start `max(n, 1) + 1` as `n + 1` (differ only at n = 0;
+	-- AutoPositions passes the Bots N team size, 1 / 3 / 6, and lineup has no src caller); Block's
+	-- floorTarget(playerPos.X, playerPos.Z, ...) instead of laneZ (floorTarget clamps the same Z).
+
+	test(
+		"mutation: every lane / target Z is clamped to the crossing space, a Z inside it is kept exactly",
+		function()
+			local half = BallSim.crossingHalfWidth()
+			for _, sign in { 1, -1 } do
+				local outside = Vector3.new(-12, 3, sign * (half + 5))
+				local edge = sign * half
+				local receive = PracticeMath.launch("Receive", outside, constant(0)) -- angle 0, radius 0
+				expect.near(receive.target.Z, edge, 1e-4, `receive target z ({sign})`)
+				local set = PracticeMath.launch("Set", outside, constant(0.5))
+				expect.near(set.target.Z, edge, 1e-4, `set target z ({sign})`)
+				local spike = PracticeMath.launch("Spike", outside, constant(0.5))
+				expect.near(spike.p0.Z, edge, 1e-4, `spike setter z ({sign})`)
+				expect.near(spike.target.Z, edge, 1e-4, `spike apex z ({sign})`)
+				local block = PracticeMath.launch("Block", outside, constant(0.5))
+				expect.near(block.p0.Z, edge, 1e-4, `block spiker z ({sign})`)
+				expect.near(block.target.Z, edge, 1e-4, `block target z ({sign})`)
+				-- 1 stud inside the edge: no clamp (a half-width clamp would move it)
+				local inside = Vector3.new(-12, 3, sign * (half - 1))
+				expect.near(
+					PracticeMath.launch("Set", inside, constant(0.5)).target.Z,
+					sign * (half - 1),
+					1e-4,
+					`set inside ({sign})`
+				)
+				expect.near(
+					PracticeMath.launch("Spike", inside, constant(0.5)).p0.Z,
+					sign * (half - 1),
+					1e-4,
+					`spike inside ({sign})`
+				)
+			end
+		end
+	)
+
+	test("mutation: the machine's Z spans -MachineZRange .. +MachineZRange", function()
+		local range = Config.Practice.MachineZRange
+		local player = Vector3.new(-15, 3, 0)
+		expect.near(PracticeMath.launch("Receive", player, constant(0)).p0.Z, -range, 1e-4, "rand 0")
+		expect.near(PracticeMath.launch("Set", player, constant(0.75)).p0.Z, range / 2, 1e-4, "rand 0.75")
+		expect.near(PracticeMath.launch("Set", player, constant(0.5)).p0.Z, 0, 1e-4, "rand 0.5")
+	end)
+
+	test(
+		"mutation: the receive target is uniform over the disc (angle rand x 2 pi, radius sqrt(rand) x spread)",
+		function()
+			-- rand 0.25: angle pi / 2, radius 0.5 x ReceiveSpread, straight +Z of the player
+			local player = Vector3.new(-15, 3, 2)
+			local launch = PracticeMath.launch("Receive", player, constant(0.25))
+			expect.vecNear(
+				launch.target,
+				Vector3.new(-15, FLOOR_Y, 2 + 0.5 * Config.Practice.ReceiveSpread),
+				1e-4,
+				"rand 0.25"
+			)
+		end
+	)
+
+	test("mutation: Block's flight time uses the scaled ball speed (BlockSpeed x TimeScale)", function()
+		Tune.withOverrides({ ["Ball.TimeScale"] = 0.5 }, function()
+			local launch = PracticeMath.launch("Block", Vector3.new(-1.5, 3, -6), constant(0.5))
+			local distance = (launch.target - launch.p0).Magnitude
+			expect.near(
+				launch.flightTime,
+				distance / (Config.Practice.BlockSpeed * 0.5),
+				1e-9,
+				"TimeScale 0.5"
+			)
+		end)
+	end)
+
+	test("mutation: an unknown opponents value starts the key-4 cycle like Off", function()
+		expect.equal(PracticeMath.nextOpponents("garbage" :: any), "Dummies")
+	end)
+
+	test(
+		"mutation: nextHumanSlot on a team of 2 keeps the setter slot for last; overflow skips taken slots",
+		function()
+			expect.equal(PracticeMath.nextHumanSlot(2, {}), 2, "n 2: slot 2 first")
+			local two = PracticeMath.lineup(2, 2)
+			expect.equal(two.humans[1], 2, "lineup(2, 2) first")
+			expect.equal(two.humans[2], 1, "lineup(2, 2) second")
+			expect.equal(
+				PracticeMath.nextHumanSlot(1, { [1] = true, [2] = true }),
+				3,
+				"past a taken overflow slot"
+			)
+			local three = PracticeMath.lineup(3, 1)
+			expect.equal(table.concat(three.humans, ","), "1,2,3", "lineup(3, 1)")
+		end
+	)
 end

@@ -1045,3 +1045,21 @@
   test_all 299 passed + 2721 cached + 1 unaffected + 2 pending = 3023. The default-hash WARN (Config / TuneList / Types since a2132c4c,
   other lanes) and the TASKS-header size WARN are not from this change. Studio: none needed.
 - **Next (C):** T-177 (after the human's key) → STANDBY.
+
+### STANDBY: PracticeMath mutation rows — DONE (Coder C)
+- **Baseline:** origin/main 682753eb (claim 0e0af72c); default hash a9923504; predicted: tests only, no hash change. Lane C's queue is
+  still empty (T-177 waits on the human's read-only key; B's next items are in the bot files), so handbook 04 standby.
+  `tests/PracticeMath.spec` had no mutation notes. PracticeMath is the practice ball machine + practice lineup (player's own mechanics).
+- **Sweep:** 72 hand-written mutants of `src/shared/PracticeMath.luau` (feelKind, isMode / isOpponents, nextOpponents, botCount, label,
+  nextHumanSlot, lineup, asMode / asOpponents, clampLane, floorTarget, machineStart, spikeApexY, hasMachine, every launch branch), run
+  against every spec that requires it: PracticeMath, AutoPositions, OwnerMenu, TimeScale. **50 killed before.**
+- **Changed (tests only):** `tests/PracticeMath.spec.luau` +6 `mutation:` rows: every lane / target Z (Receive, Set, Spike setter + apex,
+  Block spiker + target) clamps to ±crossingHalfWidth from 5 studs outside on both sides and keeps a Z 1 stud inside exactly; the
+  machine Z spans -MachineZRange .. +MachineZRange (rand 0 / 0.5 / 0.75); the receive disc (rand 0.25 = angle pi/2, radius 0.5 x
+  spread, so straight +Z); Block's flight time uses BlockSpeed x TimeScale (at 0.5; the old Block row runs at TimeScale 1 where the
+  scaling is invisible); an unknown opponents value starts the key-4 cycle at Dummies; nextHumanSlot on a team of 2 takes slot 2 first,
+  and the overflow skips a taken slot (lineup(3, 1) = 1, 2, 3).
+- **Result:** **63 of 72 killed, 9 equivalent**, listed with reasons in the spec comment (the type() checks in isMode / isOpponents; the %
+  wrap in nextOpponents; `friends > 1` vs `>= 1` / `> 0`; `n >= 2` vs `n >= 1`; three that differ only at n = 0, which no caller
+  passes; Block's target Z, which floorTarget clamps anyway).
+- **Hash:** tests only; a9923504 unchanged.
