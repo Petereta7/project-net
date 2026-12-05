@@ -1364,6 +1364,11 @@ local Config = {
 		SpikeWindupFirst = 0.65,
 		SpikeWindupTime = 0.5,
 		LandMinAir = 0.2, -- T-044, s airborne before a touchdown plays the landing absorb (no dip on small steps)
+		-- T-181 part 2 (MOTION_WEIGHT_BALANCE §3.2) TUNE: the Landing / BlockLanding key scaled by the impact (PoseMath.landScale):
+		-- clamp(|vy| / RefVy x (SpikeMul after a spike), Min, Max), vy = the last airborne frame's (studs/s). The Root dip, trunk
+		-- and arms scale; the legs are re-solved so the soles stay on the floor (PoseMath.landingKey). Root dip = 0.5 x scale:
+		-- a hop 0.2, a full block jump ~0.5, a full spike 0.65. Client pose only.
+		LandScale = { RefVy = 73, Min = 0.4, Max = 1.3, SpikeMul = 1.25 },
 		ReadyMaxSpeed = 8, -- T-044, studs/s: the ready stance fades out linearly between 0 and this ground speed
 		ApproachSpeed = 12, -- §10.4, studs/s: moving at least this fast when the jump charge starts = approach variant
 		HeelPlantTime = 0.06, -- §10.4, s the approach's last-step heel plant (ankles +25) lasts at the start of the dip
@@ -2332,7 +2337,7 @@ local Config = {
 				Keys = {
 					{ t = 0, pose = "@from" },
 					{ t = 0.08, pose = "Landing" },
-					{ t = 0.35, pose = "@hold" },
+					{ t = 0.35, pose = "@hold", Easing = "QuadInOut" }, -- T-181 part 2: the rise out of the crouch takes effort
 				},
 				Delays = { Knees = 0.03, Hips = 0.05, Root = 0.05, Waist = 0.05 }, -- reverse chain: ankles first
 				-- T-046 pass 2: same first segment (key 0.08 + delay), the tail squeezed so nothing is cut off at 0.35
@@ -2359,7 +2364,7 @@ local Config = {
 				Keys = {
 					{ t = 0, pose = "@from" },
 					{ t = 0.08, pose = "BlockLanding" },
-					{ t = 0.35, pose = "@hold" },
+					{ t = 0.35, pose = "@hold", Easing = "QuadInOut" }, -- T-181 part 2: the rise out of the crouch takes effort
 				},
 				Delays = { Knees = 0.03, Hips = 0.05, Root = 0.05, Waist = 0.05 },
 				Ends = { Knees = 0.11, Hips = 0.13, Root = 0.13, Waist = 0.13 }, -- T-046 pass 2: as Landing

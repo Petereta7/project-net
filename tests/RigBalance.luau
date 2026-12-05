@@ -261,7 +261,7 @@ function RigBalance.shotPose(name: string, from: PoseMath.Pose, hold: PoseMath.P
 	local keys: { PoseMath.Key } = {}
 	for i, k in def.Keys do
 		local pose = if k.pose == "@from" then from elseif k.pose == "@hold" then hold else POSES[k.pose]
-		keys[i] = { t = k.t, pose = pose }
+		keys[i] = { t = k.t, pose = pose, easing = k.Easing }
 	end
 	local p = PoseMath.sampleKeys(keys, t, def.Delays, def.Easing, def.Ends, def.Slerp)
 	return PoseMath.footPlant(p, def.FootPlant ~= true)

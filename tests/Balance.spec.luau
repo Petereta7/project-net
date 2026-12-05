@@ -312,6 +312,122 @@ return function(test)
 		expect.truthy(app > 35, `old approach COM {app} %`)
 	end)
 
+	-- T-181 part 2 (§3.2): the landing key sized by the impact (PoseMath.landScale / landingKey, as BodyAnimator plays it).
+	local LS = Config.Anim.LandScale
+	local LEG = RigFK.leg(RigBalance.RIG)
+	local function landingAt(name: string, s: number): any
+		return PoseMath.landingKey(PoseMath.expand(P[name]), s, LEG.thigh, LEG.shin)
+	end
+	-- impact speeds of the strip's three landings: a low hop (a ~1.5 stud fall), a full standing block jump (13 studs,
+	-- g 196.2: ~71), a full running spike (14.8 studs: ~76)
+	local STRIP = {
+		{ label = "hop", vy = -22, spike = false, dip = 0.2 },
+		{ label = "block", vy = -73, spike = false, dip = 0.5 },
+		{ label = "spike", vy = -76, spike = true, dip = 0.65 },
+	}
+
+	test("T-181 part 2: landScale = clamp(|vy| / RefVy x SpikeMul after a spike, Min, Max)", function()
+		local cases = {
+			{ vy = 0, spike = false, want = LS.Min },
+			{ vy = -LS.RefVy * LS.Min, spike = false, want = LS.Min },
+			{ vy = -LS.RefVy * 0.7, spike = false, want = 0.7 },
+			{ vy = -LS.RefVy, spike = false, want = 1 },
+			{ vy = LS.RefVy, spike = false, want = 1 }, -- sign ignored
+			{ vy = -LS.RefVy, spike = true, want = LS.SpikeMul },
+			{ vy = -LS.RefVy * 0.2, spike = true, want = LS.Min }, -- a tiny spike hop still clamps at Min
+			{ vy = -500, spike = false, want = LS.Max },
+			{ vy = -500, spike = true, want = LS.Max }, -- the spike factor never passes Max
+		}
+		for _, c in cases do
+			expect.near(PoseMath.landScale(c.vy, c.spike, LS), c.want, 1e-9, `vy {c.vy} spike {c.spike}`)
+		end
+		-- Min above Max can't invert the clamp
+		expect.near(
+			PoseMath.landScale(-500, false, { RefVy = 73, Min = 1, Max = 0.5, SpikeMul = 1 }),
+			1,
+			1e-9
+		)
+	end)
+
+	test(
+		"T-181 part 2: the scaled landing keeps both soles on the floor and the feet apart (Min .. Max)",
+		function()
+			for _, name in { "Landing", "BlockLanding" } do
+				for _, s in { LS.Min, 0.7, 1, LS.SpikeMul, LS.Max } do
+					local key = landingAt(name, s)
+					local ok, msg = landingSolesOk(key)
+					expect.truthy(ok, `{name} at scale {s}: {msg}`)
+					local fr = RigBalance.check(planted(key))
+					expect.truthy((fr.margin or -1) > 0.2, `{name} at scale {s}: margin {fr.margin}`)
+					local gap = PoseMath.footSpacing(key, LEG.hipHalf, LEG.thigh, LEG.shin)
+					expect.truthy(gap >= 1.6, `{name} at scale {s}: feet {gap} apart`)
+					expect.near(key.Root.offset.Y, P[name].Root.offset.Y * s, 1e-6, `{name} Root dip at {s}`)
+					expect.near(key.Waist.pitch, P[name].Waist.pitch * s, 1e-6, `{name} Waist at {s}`)
+					-- every leg angle stays inside §8 (legIK clamps; a row so a deeper Max can't hide a limit stop)
+					for _, j in { "LeftHip", "RightHip", "LeftKnee", "RightKnee" } do
+						local lim = PoseMath.Limits[j].pitch :: PoseMath.Range
+						expect.truthy(
+							key[j].pitch > lim.min + 1 and key[j].pitch < lim.max - 1,
+							`{name} at {s}: {j} {key[j].pitch} at its limit`
+						)
+					end
+				end
+			end
+		end
+	)
+
+	test("T-181 part 2: the strip's root dips are ~0.2 / 0.5 / 0.65 (hop / block / spike)", function()
+		for _, c in STRIP do
+			local s = PoseMath.landScale(c.vy, c.spike, LS)
+			local dip = -landingAt("Landing", s).Root.offset.Y
+			expect.truthy(math.abs(dip - c.dip) <= 0.03, `{c.label}: scale {s}, dip {dip} (want ~{c.dip})`)
+		end
+	end)
+
+	test(
+		"T-181 part 2: the landing's recovery eases QuadInOut (key Easing), the drop keeps the shot's QuadOut",
+		function()
+			for _, name in { "Landing", "BlockLanding" } do
+				local keys = Config.Anim.OneShots[name].Keys
+				expect.equal(keys[#keys].Easing, "QuadInOut", `{name} recovery key`)
+				expect.equal(keys[2].Easing, nil, `{name} drop key`)
+			end
+			-- the sampler honours a key's easing over its own
+			local a, b = { Root = { pitch = 0 } }, { Root = { pitch = 10 } }
+			local keys =
+				{ { t = 0, pose = a }, { t = 1, pose = b }, { t = 2, pose = a, easing = "QuadInOut" } }
+			expect.near(
+				PoseMath.sampleKeys(keys, 0.5, nil, "QuadOut").Root.pitch :: number,
+				7.5,
+				1e-9,
+				"QuadOut drop"
+			)
+			-- QuadInOut at u 0.25 = 0.125 of the way back (QuadOut would be 0.4375)
+			expect.near(
+				PoseMath.sampleKeys(keys, 1.25, nil, "QuadOut").Root.pitch :: number,
+				8.75,
+				1e-9,
+				"QuadInOut rise"
+			)
+		end
+	)
+
+	test(
+		"T-181 part 2 mutation: a plain PoseMath.scale (no leg re-solve) floats or sinks the soles",
+		function()
+			for _, s in { LS.Min, LS.Max } do
+				local plain = PoseMath.scale(PoseMath.expand(P.Landing), s)
+				local ok, msg = landingSolesOk(plain)
+				expect.equal(ok, false, `plain scale {s} should miss the floor ({msg})`)
+			end
+			-- and without the spike factor the spike lands no deeper than a block
+			local noMul = table.clone(LS)
+			noMul.SpikeMul = 1
+			local spike = PoseMath.landScale(STRIP[3].vy, true, noMul)
+			expect.truthy(math.abs(0.5 * spike - STRIP[3].dip) > 0.03, `no SpikeMul: dip {0.5 * spike}`)
+		end
+	)
+
 	-- Mutations: each one shows the check (or the exemption list) is what decides.
 	test("Balance mutation: Ready with the body 1 stud forward over the toes fails", function()
 		local rows =

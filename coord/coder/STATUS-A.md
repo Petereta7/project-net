@@ -6168,3 +6168,58 @@ are uploaded (`StillpointFx:Active()` = `FxMath.texturesReady("Stillpoint")`, fa
   pending = 2964. The first run failed stylua (a blank line in the new helper), fixed. WARN: default hash unmeasured (Config changed;
   reasoning above).
 - **Next (A):** T-181 part 2 (`Anim.LandScale` + the grounded one-shot sole pin), then R-023 and the Studio session.
+
+### T-181 part 2 — DONE: landings sized by the impact, legs re-solved so the soles stay down, QuadInOut recovery (Coder A)
+- **Scope of this part:** research item 2 (task Do 2). Next: part 3, the sole pin in grounded one-shots (Receive / Set / BackSet / Serve,
+  `legIK` at the shot's start), then R-023 fixes 1–2, then the one Studio session (landing strip with the `NetAnimLandScale` readout,
+  side capture at the 0.08 key, receive foot trace). The T-194 upload folder is still not approved (HUMAN.md).
+- **`Config.Anim.LandScale = { RefVy = 73, Min = 0.4, Max = 1.3, SpikeMul = 1.25 }`** (four TuneList entries, live through Tune).
+  - `PoseMath.landScale(vy, spike, p)` = clamp(|vy| / RefVy × (SpikeMul if a spike started in this jump), Min, Max). The spike
+    factor is applied before the clamp, so a spike never lands past Max. A Min above Max can't invert the clamp.
+  - `PoseMath.landingKey(pose, s, thigh, shin)` scales every angle and offset of the Landing / BlockLanding key by s (Root dip,
+    trunk, arms). The spec's "scale the offset" on its own breaks the floor fit: a plain `PoseMath.scale` floats the soles at Min
+    and sinks them at Max (mutation row). So the legs are **re-solved by `legIK`**: each ankle stays where the s = 1 key (fitted
+    in part 1) puts it relative to the floor.
+  - Measured on the T062 rig with `footPlant`:
+
+    | scale | Root dip | hips / roll | knees | soles | margin (Landing / BlockLanding) |
+    |---|---|---|---|---|---|
+    | 0.4 (Min, hop) | 0.200 | 38.0 / 11.3 | −34.6 | −0.034 | 0.324 / 0.343 |
+    | 0.7 | 0.350 | 55.5 / 13.7 | −58.2 | −0.034 | 0.448 / 0.471 |
+    | 1.0 (block) | 0.500 | 70 / 17 | −75 | −0.034 | 0.556 / 0.571 |
+    | 1.25 | 0.625 | 81.4 / 20.8 | −86.6 | −0.034 | 0.637 / 0.635 |
+    | 1.3 (Max, spike) | 0.650 | 83.7 / 21.7 | −88.8 | −0.034 | 0.632 / 0.633 |
+
+  - **Impact speed:** BodyAnimator keeps `airVy`, the root's vertical speed on the last airborne frame, because the touchdown frame's
+    own speed is already near 0. "Spike" means a Spike / Feint one-shot started at or after this jump's `airSince`. The scaled key
+    is stored on the shot (`scaledKeys`), computed once per landing (one legIK pair), not per frame. Studio writes
+    `NetAnimLandScale` for the strip readout.
+  - **Expected strip** (from g 196.2 and the jump apexes): a low hop at about 22 studs/s → Min → dip 0.20; a full standing block jump
+    (13 studs, about 71–73) → about 1.0 → 0.49–0.50; a full running spike (14.8 studs, about 76) → 1.30 → 0.65. **A plain minimum
+    standing jump (7 studs, about 52 studs/s) lands at 0.71 → 0.36.** The Studio strip will read the real numbers.
+- **QuadInOut recovery:** a new optional per-key `Easing` on one-shot keys (`PoseMath.NamedKey.Easing` / `Key.easing`; `sampleJoint`
+  eases the segment ending on that key with it). Landing / BlockLanding's last key (0.35 `@hold`) now has `Easing = "QuadInOut"`;
+  the drop into the 0.08 key keeps the shot's QuadOut. `fitKeysToAir` keeps the field. The harnesses that copy the sampler
+  (`tests/PoseBench`, `RigBalance.shotPose`, LegSpread's `sampleShot`) pass the key easing as well, so they keep matching BodyAnimator.
+- **Rows (tests/Balance.spec):**
+  - the clamp table (Min, 0.7, 1, sign ignored, spike × 1.25, a tiny spike stays at Min, Max with and without spike, Min > Max);
+  - at scales Min / 0.7 / 1 / 1.25 / Max for both keys: soles within ±0.05, margin > 0.2, feet ≥ 1.6 apart, Root dip and Waist
+    = s × the key, every hip / knee pitch clear of its §8 limit;
+  - the strip: dips 0.2 / 0.5 / 0.65 ± 0.03 for hop / block / spike;
+  - the recovery key's Easing, plus a sampler row (QuadOut drop 7.5, QuadInOut rise 8.75);
+  - mutation rows: a plain scale misses the floor at Min and Max, and SpikeMul 1 lands the spike more than 0.03 off.
+  - **Live mutants, 5 of 5 killed:** no leg re-solve; no spike factor; key easing ignored; no Min > Max guard; the leg target's
+    sign flipped.
+- **Animation regression (rule 2):** the landing starts on the same frame (the edge logic is untouched) and still reaches its key at
+  0.08 + delays. Only the size of the key and the shape of the recovery (QuadOut → QuadInOut, same 0.35 end) change. The existing
+  Landing rows (AnimEdges, LegSpread, Balance windows, PoseBench) pass. The before / after timeline goes with the Studio strip.
+- **Scope / hash:** client pose only (`Anim.LandScale`, `Anim.OneShots.*Landing` keys, BodyAnimator). The sim never reads them, so
+  the default hash **a9923504** is unchanged (by reasoning).
+- **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (193 s; step 4 local; cache + affected full)`, test_all 342 passed +
+  2631 cached + 2 pending = 2975. The earlier runs in this iteration failed three times, each fixed:
+  - stylua formatting;
+  - luau-lsp: `PoseMath.PhaseKey` needed the optional `Easing` field too;
+  - AnimCheckpoint's lint: the new `airVy` field had to go in BodyAnimator's checkpoint list.
+
+  WARN: default hash unmeasured (Config changed; reasoning above).
+- **Next (A):** T-181 part 3 (the grounded one-shot sole pin), then R-023 and the Studio session.

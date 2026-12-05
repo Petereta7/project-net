@@ -30,7 +30,8 @@ export type JointPose = {
 
 export type Pose = { [string]: JointPose }
 
-export type Key = { t: number, pose: Pose }
+-- T-181 part 2: `easing` (optional) eases the segment that ends on this key instead of the sampler's easing.
+export type Key = { t: number, pose: Pose, easing: string? }
 
 export type Range = { min: number, max: number }
 export type Limit = { pitch: Range?, yaw: Range?, roll: Range? }
@@ -361,7 +362,8 @@ end
 -- T-076: a one-shot's named keys (Config OneShots .Keys) without the exaggerated keys whose dial weight is <= 0, so a dial
 -- at 0 samples straight from the key before to the key after (no hold on the unscaled copy). `weight(tune)` reads the dial.
 -- Returns `keys` itself when nothing is dropped.
-export type NamedKey = { t: number, pose: string }
+-- T-181 part 2: `Easing` (optional) = the segment ending on this key eases with it, not the shot's Easing (Key.easing).
+export type NamedKey = { t: number, pose: string, Easing: string? }
 function PoseMath.activeKeys(
 	keys: { NamedKey },
 	exaggerate: { [string]: { from: string, tune: string } }?,
@@ -402,7 +404,9 @@ function PoseMath.fitKeysToAir(
 	end
 	local out: { NamedKey } = {}
 	for i, k in keys do
-		out[i] = if k.t > contactT then { t = contactT + (k.t - contactT) * s, pose = k.pose } else k
+		out[i] = if k.t > contactT
+			then { t = contactT + (k.t - contactT) * s, pose = k.pose, Easing = k.Easing }
+			else k
 	end
 	return out, dial
 end
@@ -455,7 +459,7 @@ local function sampleJoint(
 		local k = keys[i]
 		if t < k.t then
 			local prev = keys[i - 1]
-			local u = PoseMath.ease(easing, (t - prev.t) / (k.t - prev.t))
+			local u = PoseMath.ease(k.easing or easing, (t - prev.t) / (k.t - prev.t))
 			if slerp then
 				return PoseMath.slerpJoint(name, prev.pose[name], k.pose[name], u, true)
 			end
@@ -1018,7 +1022,7 @@ function PoseMath.mirror(pose: Pose): Pose
 	return out
 end
 
-export type PhaseKey = { t: number, pose: string }
+export type PhaseKey = { t: number, pose: string, Easing: string? } -- T-181 part 2: as NamedKey
 export type DivePhases = {
 	Lunge: number,
 	PushOff: number,
@@ -1222,6 +1226,49 @@ function PoseMath.idleBreathLayer(
 		end
 	end
 	return delta
+end
+
+-- T-181 part 2 (MOTION_WEIGHT_BALANCE §3.2): the landing's size from the impact. Config.Anim.LandScale, read through Tune.
+export type LandScaleParams = { RefVy: number, Min: number, Max: number, SpikeMul: number }
+
+-- T-181 part 2: the landing key's scale for a touchdown at vertical speed `vy` (studs/s, the last airborne frame's; the
+-- sign is ignored): |vy| / RefVy, x SpikeMul when the jump had a spike, clamped to [Min, Max] (a spike at the top
+-- speed still stops at Max). A hop lands at Min, a full block jump near 1, a full spike at Max.
+function PoseMath.landScale(vy: number, spike: boolean, p: LandScaleParams): number
+	local s = math.abs(vy) / math.max(p.RefVy, 1e-3)
+	if spike then
+		s *= p.SpikeMul
+	end
+	return math.clamp(s, p.Min, math.max(p.Max, p.Min))
+end
+
+-- T-181 part 2: the landing key `pose` (expanded) at scale `s`. Every angle and offset is scaled by s (Root dip, trunk,
+-- arms; PoseMath.scale), except the legs: each leg is re-solved with legIK so its ankle sits where the s = 1 key puts it
+-- relative to the floor (the Root's s x dip moves the hip; the ankle stays). So a small landing straightens the legs and
+-- a big one folds them further, and the soles stay on the floor at every scale (the unscaled key is fitted to the floor,
+-- T-181 part 1). The hip's own move with the scaled Root pitch is left out (soles within 0.001 stud of the s = 1 key, 0.4 .. 1.3).
+-- `s` = 1 returns `pose` itself.
+function PoseMath.landingKey(pose: Pose, s: number, thigh: number, shin: number): Pose
+	if math.abs(s - 1) < 1e-6 then
+		return pose
+	end
+	local out = PoseMath.scale(pose, s)
+	local rootPose: JointPose = pose.Root or {}
+	local dipY = if rootPose.offset then rootPose.offset.Y else 0
+	local rot1 = PoseMath.toCFrame("Root", rootPose).Rotation
+	local rotS = PoseMath.toCFrame("Root", out.Root or {}).Rotation
+	-- the Root sits (s - 1) x dipY higher at scale s, so the ankle moves (1 - s) x dipY relative to the hip
+	local rise = Vector3.new(0, (1 - s) * dipY, 0)
+	for _, side in SIDES do
+		local hipName, kneeName = SIDE_HIP[side], SIDE_KNEE[side]
+		local hip: JointPose = pose[hipName] or {}
+		local knee: JointPose = pose[kneeName] or {}
+		local target = PoseMath.legVector(side, rot1, hip, knee, thigh, shin) + rise
+		local pitch, roll, kneePitch = PoseMath.legIK(side, rotS, hip, knee, thigh, shin, target)
+		out[hipName] = { pitch = pitch, roll = roll, yaw = hip.yaw }
+		out[kneeName] = { pitch = kneePitch, yaw = knee.yaw, roll = knee.roll }
+	end
+	return out
 end
 
 -- T-045 §10.8: sprint lean weight 0..1 from the ground speed: 0 at walk speed or below, 1 at sprint speed or above.

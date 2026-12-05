@@ -295,6 +295,10 @@ add("Animation", "Anim.SpikeArmSpeed", 0.1, 1, 3.5, "Spike arm speed") -- T-077,
 add("Animation", "Anim.SpikeWindupFirst", 0.05, 0, 1, "Spike wind-up at cock blend") -- T-078
 add("Animation", "Anim.SpikeWindupTime", 0.01, 0.15, 1.5, "Spike wind-up full (s)") -- T-078
 add("Animation", "Anim.LandMinAir", 0.01)
+add("Animation", "Anim.LandScale.RefVy", 1, 20, 150, "Landing scale: ref impact (studs/s)") -- T-181
+add("Animation", "Anim.LandScale.Min", 0.05, 0, 1, "Landing scale: min") -- T-181
+add("Animation", "Anim.LandScale.Max", 0.05, 1, 2, "Landing scale: max") -- T-181
+add("Animation", "Anim.LandScale.SpikeMul", 0.05, 1, 2, "Landing scale: spike x") -- T-181
 add("Animation", "Anim.HeelPlantTime", 0.01)
 add("Animation", "Anim.ServeTossRefuseGrace", 0.05, 0.1, 1, "Refused toss: grace (s)") -- R-139
 add("Animation", "Anim.LookRate", 0.5)

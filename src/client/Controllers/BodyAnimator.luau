@@ -116,7 +116,7 @@ type OneShotDef = {
 	FootPlant: boolean?,
 	Additive: boolean?,
 	Cocking: boolean?,
-	Keys: { { t: number, pose: string } },
+	Keys: { { t: number, pose: string, Easing: string? } }, -- T-181 part 2: Easing = this key's segment
 	Delays: { [string]: number }?,
 	Ends: { [string]: number }?,
 	Slerp: { [string]: boolean }?, -- R-018: joints rotated along the shortest arc
@@ -141,6 +141,7 @@ type OneShot = {
 	keys: { PoseMath.NamedKey }?, -- R-034: this play's keys when fitted to the air left (else def.Keys)
 	dialScale: number?, -- R-034: x the Exaggerate dials for this play (1 when nil)
 	stop: HitStop.Stop?, -- T-162: this play's hit-stop (the contact pose held a few frames; shared/HitStop)
+	scaledKeys: { [string]: Pose }?, -- T-181 part 2: key name -> this play's pose (the landing scaled by its impact)
 }
 type CharState = {
 	character: Model,
@@ -186,6 +187,7 @@ type CharState = {
 	takeoffY: number, -- R-034: root Y at the last take-off edge (groundY then)
 	lastBlockPressAt: number?, -- R-061: source:now() of the last BlockPress started on this character
 	lastSpikeAt: number?, -- R-062: source:now() of the last Spike / Feint one-shot started on this character
+	airVy: number, -- T-181 part 2: the root's vertical speed on the last airborne frame (the landing's impact)
 	readyConn: RBXScriptConnection?, -- R-116: the live state's NetAvatarReady hook, disconnected when the state is dropped
 	reachW: number, -- T-161: the arm-reach weight last applied (ArmReach.stepWeight)
 	reachMode: ArmReach.Mode?, -- T-161: the contact the arms reach for
@@ -463,6 +465,7 @@ local function newState(
 		flightPhase = PoseMath.breathPhaseOffset(character.Name .. "/flight"),
 		groundY = rootY,
 		takeoffY = rootY,
+		airVy = 0,
 		reachW = 0,
 		reachSolve = {},
 		runPhase = 0,
@@ -639,6 +642,16 @@ local function startOneShot(st: CharState, name: string, offset: number?, ownSpi
 	else
 		st.oneShot = shot
 	end
+end
+
+-- T-181 part 2: Config.Anim.LandScale through Tune (live-tunable).
+local function landScaleParams(): PoseMath.LandScaleParams
+	return {
+		RefVy = Tune.get("Anim.LandScale.RefVy"),
+		Min = Tune.get("Anim.LandScale.Min"),
+		Max = Tune.get("Anim.LandScale.Max"),
+		SpikeMul = Tune.get("Anim.LandScale.SpikeMul"),
+	}
 end
 
 -- R-016 / R-027: the take-off one-shot (BlockTakeoff for a standing jump at the net), once per jump.
@@ -851,7 +864,10 @@ local function keyLayer(key: string, shot: OneShot, hold: Layer): Layer
 	elseif key == "@zero" then
 		return { pose = {}, w = 1 }
 	end
-	local pose = if shot.mirror then mirrored(key) else POSES[key]
+	local pose = if shot.scaledKeys and shot.scaledKeys[key]
+		then shot.scaledKeys[key]
+		elseif shot.mirror then mirrored(key)
+		else POSES[key]
 	local scaled = if shot.def.Exaggerate then shot.def.Exaggerate[key] else nil
 	if scaled and pose then
 		local from = if shot.mirror then mirrored(scaled.from) else POSES[scaled.from]
@@ -893,7 +909,7 @@ function sampleOneShot(shot: OneShot, hold: Layer, now: number): Layer?
 				end
 			end
 		end
-		poseKeys[i] = { t = keys[i].t, pose = pose }
+		poseKeys[i] = { t = keys[i].t, pose = pose, easing = keys[i].Easing }
 	end
 	local w = layers[#layers].w
 	-- A-154: a key layer with a leg weight (@hold / @from on a Ready hold) blends it like `w`
@@ -905,7 +921,8 @@ function sampleOneShot(shot: OneShot, hold: Layer, now: number): Layer?
 	local legW = if hasLeg then last.legW or last.w else nil
 	for i = 2, #keys do
 		if t < keys[i].t then
-			local u = PoseMath.ease(def.Easing, (t - keys[i - 1].t) / (keys[i].t - keys[i - 1].t))
+			local u =
+				PoseMath.ease(keys[i].Easing or def.Easing, (t - keys[i - 1].t) / (keys[i].t - keys[i - 1].t))
 			local a, b = layers[i - 1], layers[i]
 			w = a.w + (b.w - a.w) * u
 			if hasLeg then
@@ -1245,6 +1262,20 @@ local function stepCharacter(
 		startTakeoff(st)
 	elseif edgeShot then
 		startOneShot(st, edgeShot)
+		local shot = st.oneShot
+		local pose = POSES[edgeShot]
+		if shot and shot.name == edgeShot and pose then
+			-- T-181 part 2: Landing / BlockLanding sized by the impact (a spike in this jump lands deeper)
+			local spiked = st.lastSpikeAt ~= nil and st.lastSpikeAt >= st.edge.airSince
+			local s = PoseMath.landScale(st.airVy, spiked, landScaleParams())
+			shot.scaledKeys = { [edgeShot] = PoseMath.landingKey(pose, s, st.thigh, st.shin) }
+			if isStudio then
+				st.character:SetAttribute("NetAnimLandScale", s) -- T-181 Studio landing strip readout only
+			end
+		end
+	end
+	if airborne then
+		st.airVy = velocity.Y
 	end
 
 	if isStudio then
@@ -1867,6 +1898,7 @@ local CHECKPOINT_FIELDS = {
 	"flightPhase",
 	"groundY",
 	"takeoffY",
+	"airVy", -- T-181 part 2: a number, copied by value
 	"lastBlockPressAt",
 	"lastSpikeAt",
 	"reachW",

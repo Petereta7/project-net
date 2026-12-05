@@ -234,12 +234,13 @@ local function sampleOneShot(shot: Shot, hold: Layer, now: number): Layer?
 				end
 			end
 		end
-		poseKeys[i] = { t = keys[i].t, pose = pose }
+		poseKeys[i] = { t = keys[i].t, pose = pose, easing = keys[i].Easing }
 	end
 	local w = layers[#layers].w
 	for i = 2, #keys do
 		if t < keys[i].t then
-			local u = PoseMath.ease(def.Easing, (t - keys[i - 1].t) / (keys[i].t - keys[i - 1].t))
+			local u =
+				PoseMath.ease(keys[i].Easing or def.Easing, (t - keys[i - 1].t) / (keys[i].t - keys[i - 1].t))
 			w = layers[i - 1].w + (layers[i].w - layers[i - 1].w) * u
 			break
 		end
