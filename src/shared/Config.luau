@@ -826,8 +826,10 @@ local Config = {
 		ReceiveFrontWait = 0.15, -- A-091 TUNE, s (0..0.3): with ReceiveFrontBias > 0, how long past the earliest makeable sample (ball behind the root) a receive may wait for one with the ball in front; none in time → the earliest. 0 = take the earliest makeable sample (as before R-101)
 		-- FLAG B made:R-063 decide:R-063 rule:R-063 state:MEASURED
 		DiveSearch = 0, -- R-063 fix 3 TUNE switch (discrete): 0 = diveTask's one dive (70 % of the lunge at the descent through 1.6, straight at the ball) + the R-108 / R-110 window dive, as before; 1 = BotBrain.diveSearch replaces them where a bot has no receive (the dig call and the lane pre-dive): 16 compass directions + the exact bearing x every lunge frame x ball samples in the dive box's band, the cheapest start (arrival + DivePenalty); 2 = 1, and a bot with a receive also bids its cheapest dive (the cheaper of the two is its bid)
-		-- FLAG B made:R-069 decide:R-069 rule:R-069 state:MEASURED
-		CallPrevOwner = 0, -- R-069 fix 5 TUNE switch: 1 = both team-plan ball calls (touch 1 / dig and the out-of-system touch 2) pass the ball's owner before this plan (BotBrain.prevOwnerOf: the bidder whose previous task played the ball) as BotTeam.call's prevOwner, so a re-plan on a new path keeps the owner unless it is late by more than Bot.HandOff (T-083's hysteresis, dead before: no caller passed it); 0 = no prevOwner (the old hash)
+		-- R-069 fix 5 phase standard (flag 1 vs a9923504, 60 x set x 4): side-out +0.2 [-1.0, 1.4], kill -0.1, dig +0.1, all
+		-- SAME; flipped to 1 by A-188 (balance-neutral, and a re-planned ball keeps its owner instead of flickering between bots).
+		-- FLAG B made:R-069 decide:A-188 rule:R-069 state:FLIPPED
+		CallPrevOwner = 1, -- R-069 fix 5 TUNE switch: 1 = both team-plan ball calls (touch 1 / dig and the out-of-system touch 2) pass the ball's owner before this plan (BotBrain.prevOwnerOf: the bidder whose previous task played the ball) as BotTeam.call's prevOwner, so a re-plan on a new path keeps the owner unless it is late by more than Bot.HandOff (T-083's hysteresis, dead before: no caller passed it); 0 = no prevOwner (the old hash)
 		-- FLAG B made:T-104 decide:T-104 rule:none state:FLIPPED
 		ReadRun = 1, -- T-104 part 1 (R-077 item 3) TUNE: 1 = the reader also models a running take-off from where the hitter can run in; 0 = standing only
 		-- FLAG B made:R-093 decide:R-093 rule:none state:FLIPPED

@@ -120,8 +120,10 @@ return function(test)
 		"R-069 fix 5: prevOwnerOf is nil at flag 0, with no w.prev, or when nobody owned the ball",
 		function()
 			local bids = { bid(1, 0.5), bid(2, 0.4) }
-			expect.equal(Config.Bot.CallPrevOwner, 0, "default off")
-			expect.equal(BotBrain.prevOwnerOf({ [1] = task("receive") }, bids, 1), nil, "flag 0")
+			expect.equal(Config.Bot.CallPrevOwner, 1, "default on (A-188 flip)")
+			Tune.withOverrides({ ["Bot.CallPrevOwner"] = 0 }, function()
+				expect.equal(BotBrain.prevOwnerOf({ [1] = task("receive") }, bids, 1), nil, "flag 0")
+			end)
 			Tune.withOverrides({ ["Bot.CallPrevOwner"] = 1 }, function()
 				expect.equal(BotBrain.prevOwnerOf(nil, bids, 1), nil, "no prev")
 				expect.equal(BotBrain.prevOwnerOf({}, bids, 1), nil, "no prev task")
@@ -183,8 +185,11 @@ return function(test)
 		function()
 			-- bot 2 stands farther, so bot 1 is the cheaper bid by more than Bot.CallTie
 			local FAR = -30
-			expect.equal(ownerOf(scene(nil, FAR)), 1, "no previous owner: the cheaper bot")
-			expect.equal(ownerOf(scene(2, FAR)), 1, "flag 0: the old owner is ignored (the old hash)")
+			Tune.withOverrides({ ["Bot.CallPrevOwner"] = 0 }, function()
+				expect.equal(ownerOf(scene(nil, FAR)), 1, "no previous owner: the cheaper bot")
+				expect.equal(ownerOf(scene(2, FAR)), 1, "flag 0: the old owner is ignored (the old hash)")
+			end)
+			expect.equal(ownerOf(scene(2, FAR)), 2, "default (flag 1 since A-188): the old owner keeps it")
 			Tune.withOverrides({ ["Bot.CallPrevOwner"] = 1 }, function()
 				expect.equal(ownerOf(scene(2, FAR)), 2, "flag 1: the old owner keeps it")
 				expect.equal(ownerOf(scene(1, FAR)), 1, "flag 1: the cheaper old owner keeps it")
@@ -197,8 +202,14 @@ return function(test)
 		"R-069 fix 5: live on the out-of-system touch-2 call too (the old setter keeps the set at flag 1)",
 		function()
 			local FAR = -30
-			expect.equal(ownerOf(scene(nil, FAR, true), "set"), 1, "no previous owner: the cheaper bot sets")
-			expect.equal(ownerOf(scene(2, FAR, true), "set"), 1, "flag 0: the old setter is ignored")
+			Tune.withOverrides({ ["Bot.CallPrevOwner"] = 0 }, function()
+				expect.equal(
+					ownerOf(scene(nil, FAR, true), "set"),
+					1,
+					"no previous owner: the cheaper bot sets"
+				)
+				expect.equal(ownerOf(scene(2, FAR, true), "set"), 1, "flag 0: the old setter is ignored")
+			end)
 			Tune.withOverrides({ ["Bot.CallPrevOwner"] = 1 }, function()
 				expect.equal(ownerOf(scene(2, FAR, true), "set"), 2, "flag 1: the old setter keeps the set")
 			end)
@@ -212,7 +223,7 @@ return function(test)
 		end)
 	end)
 
-	test("R-069 fix 5: Bot.CallPrevOwner TuneList row (0 .. 1 step 1, default 0)", function()
+	test("R-069 fix 5: Bot.CallPrevOwner TuneList row (0 .. 1 step 1, default 1 since A-188)", function()
 		local found = nil
 		for _, e in TuneList.Entries do
 			if e.path == "Bot.CallPrevOwner" then
@@ -223,6 +234,6 @@ return function(test)
 			found ~= nil and found.min == 0 and found.max == 1 and found.step == 1,
 			"TuneList Bot.CallPrevOwner 0 .. 1 step 1"
 		)
-		expect.equal(Config.Bot.CallPrevOwner, 0, "default off")
+		expect.equal(Config.Bot.CallPrevOwner, 1, "default on (A-188 flip)")
 	end)
 end

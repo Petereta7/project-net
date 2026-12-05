@@ -165,11 +165,20 @@ return function(test)
 				local r, d, who = play(c)
 				expect.equal(r, "played", `{c.name}: {d}`)
 				if received[c.name] then
-					expect.equal(d, "Receive", `{c.name}: a plain receive on the one ball`)
-					local r0, d0, who0 = Tune.withOverrides({ ["Bot.AttackCoverWindow"] = 0 }, play, c)
+					-- A-188 (Bot.CallPrevOwner 1, the default): defender 105, which owned the ball before the spike's
+					-- re-plan, keeps it and digs it with a dive; the plain receive by 106 below is CallPrevOwner 0.
+					expect.equal(d, "Dive", `{c.name}: the old owner keeps it (CallPrevOwner 1)`)
+					local rp, dp, whop = Tune.withOverrides({ ["Bot.CallPrevOwner"] = 0 }, play, c)
+					expect.equal(rp, "played", `{c.name} at CallPrevOwner 0: {dp}`)
+					expect.equal(dp, "Receive", `{c.name}: a plain receive on the one ball (CallPrevOwner 0)`)
+					local r0, d0, who0 = Tune.withOverrides(
+						{ ["Bot.AttackCoverWindow"] = 0, ["Bot.CallPrevOwner"] = 0 },
+						play,
+						c
+					)
 					expect.equal(r0, "played", `{c.name} at switch 0: {d0}`)
 					expect.equal(d0, "Receive", `{c.name} at switch 0`)
-					expect.equal(who0, who, `{c.name}: the same receiver at switch 0`)
+					expect.equal(who0, whop, `{c.name}: the same receiver at switch 0`)
 				else
 					expect.equal(d, "Dive", `{c.name}: no run makes it`)
 				end

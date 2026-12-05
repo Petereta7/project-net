@@ -304,8 +304,11 @@ return function(test)
 				local off = landOff(c)
 				-- T-153: a near-net dig (touched within the old 6-stud window, moving along the net) is not a live-style
 				-- pass; the old window opens on its touch, so it is left out of the mutation count
+				-- A-188 (Bot.CallPrevOwner 1 moved the match): a dig touched 6.05 off the net that lands 5.84 off is the same
+				-- near-net dig 0.05 past the edge (it moves 0.2 studs toward the net; the other live-style passes 9+), so a
+				-- live-style pass must also travel >= 2 studs toward the net
 				local from = math.abs(Trajectory.positionAt(c.w.traj, c.w.now).X)
-				if off >= 5 and off <= 6 and from > 6 then
+				if off >= 5 and off <= 6 and from > 6 and from - off >= 2 then
 					live += 1
 					-- mutation: the T-147 step 1 window plans no ape on a live-style pass
 					BotBrain._apeOldWindowForTests = true

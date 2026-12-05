@@ -280,10 +280,21 @@ return function(test0)
 		local pR = Trajectory.positionAt(traj, tR)
 		local views = bots({ [1] = Vector3.new(pR.X, STAND, pR.Z) })
 		local pd = predive()
+		Tune.withOverrides({ ["Bot.CallPrevOwner"] = 0 }, function()
+			local tasks = plan(world(traj, "Spike", SPIKED, views, { [2] = pd }))
+			expect.equal(tasks[1].kind, "receive", "flag 0: bot 1, on the spot, owns it")
+			expect.truthy(not rawequal(tasks[2], pd), "flag 0: bot 2 hands it off")
+			expect.equal(owners(tasks)[1], 1)
+		end)
+		-- A-188 (Bot.CallPrevOwner 1, the default): bot 2's pre-dive made it the ball's owner, and it still makes the
+		-- ball, so the call keeps it as the owner (T-083's hysteresis). It gets the call's fresh receive; the old
+		-- intercept object is still not kept.
 		local tasks = plan(world(traj, "Spike", SPIKED, views, { [2] = pd }))
-		expect.equal(tasks[1].kind, "receive", "bot 1, on the spot, owns it")
-		expect.truthy(not rawequal(tasks[2], pd), "bot 2 hands it off")
-		expect.equal(owners(tasks)[1], 1)
+		expect.equal(tasks[2].kind, "receive", "default: the old owner keeps the ball with a fresh receive")
+		expect.truthy(not rawequal(tasks[2], pd), "default: the old intercept is not kept")
+		expect.equal(tasks[1].kind, "base", "default: bot 1 doesn't take it")
+		expect.equal(#owners(tasks), 1)
+		expect.equal(owners(tasks)[1], 2)
 	end)
 
 	-- Block deflections: every new trajectory gets the full call (both drivers replan on every new path).

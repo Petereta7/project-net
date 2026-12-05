@@ -1949,3 +1949,31 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (test_all 2854 passed + 185 cached + 2 pending = 3041). `default_hash --record`
   → **a9923504** unchanged (record refreshed). No Studio (bot task choice only; no body / input change).
 - **Next (B):** the CallPrevOwner / DiveSearch decisions (ledger cap), then R-069 fix 3 (board-0 cell hand-down), fix 4, fix 2.
+
+### A-188 — `Bot.CallPrevOwner` FLIPPED to 1; new default hash **1b08f2db** (was a9923504) (Coder B)
+- **Pick:** CURRENT ORDER B line, first item (A-188, 7:20 AM Dec 5). Claim 905c0a7. No pending X-###.
+- **Code:** `src/shared/Config.luau` `Bot.CallPrevOwner = 1`, tag `FLAG B made:R-069 decide:A-188 rule:R-069 state:FLIPPED`, the phase
+  standard numbers in the comment. TuneList row unchanged (0..1 step 1). The 0 branch stays until a STANDBY delete (T-160 item 5 style).
+- **Hash, state before / after:** before **a9923504** (recorded at 1cda6fa1); after `default_hash
+  --record` → **1b08f2db** (p0: side-out 74.2, first-ball 56.5, dig 45.0, kill 45.2, pass quality 0.833; 2895 rallies, 6373 attacks).
+  1b08f2db is exactly phase 0 of R-069 fix 5's flag-1 sweep (`.cache/sweeps/r069f5on`: 1b08f2db / a5f1df5c / bffe03b3 / 6bf03093), so
+  that sweep is this default's phase standard vs a9923504 — no src change since 1cda6fa1 (only C's NetNames spec), rule 6(d): not re-run.
+  **Phase standard (60 × set × 4, vs a9923504):** side-out SAME +0.2 [−1.0, 1.4], kill SAME −0.1 [−1.7, 1.5], dig SAME +0.1 [−1.6, 1.8];
+  first-ball side-out 55.3 → 55.3, pass quality 0.832 → 0.832.
+- **Ledger row:** Bot.CallPrevOwner MEASURED → FLIPPED (decide:A-188). Undecided flags 4 → **3 of 4** (Anim.RunCycle, Anim.RunSmear,
+  Bot.DiveSearch), so one R-069 fix (2–4) flag fits under the cap.
+- **Specs moved by the flip (default play changed; every change keeps the flag-0 assertion pinned with an override):**
+  - `CallPrevOwner.spec`: default rows read 1; the flag-0 cases run under `CallPrevOwner 0`; the live assign row adds "default: the
+    old owner keeps it".
+  - `StickyIntercept.spec` "hand-off": the old rows under `CallPrevOwner 0`; at the default, bot 2 (its pre-dive owned the ball, it
+    still makes it) keeps the ball with a **fresh receive** (the old intercept object still isn't kept), bot 1 base, one owner = 2.
+  - `SpikeCover.spec` R-110 row: 8500-1295's sharp cross at the default is played by **105's dive** (the owner before the spike's
+    re-plan keeps it) — still played; the plain receive by 106 and the AttackCoverWindow 0 comparison now run at `CallPrevOwner 0`.
+  - `Crn.spec` isolation row: seed 38 → **41** (38 left only 5 same-server rallies of 12; seeds 38–46 probed: 41 = 7 same, 0 moved
+    with CRN, shared-rng mutation 8 of 9 differ).
+  - `Ape.spec` A-148 row: the new match's captures include a dig touched 6.05 off the net that lands 5.84 off (moves 0.2 studs toward
+    the net; T-153's near-net dig, 0.05 past the 6-stud edge), which the old window apes. The live-style filter adds "travels ≥ 2 studs
+    toward the net" (every other live pass travels 9+); 14 live passes, the old-window mutation apes none.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (test_all 238 passed + 2819 cached + 2 pending = 3059). `default_hash
+  --record` → 1b08f2db (tools/default_hash.txt in this commit). No Studio (bot ball-call choice only; no body / input change).
+- **Next (B):** A-187 one-team arm for `Bot.DiveSearch`, then R-069 fixes 2–4.
