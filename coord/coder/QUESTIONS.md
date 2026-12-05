@@ -1271,3 +1271,19 @@ delete tasks (or the decision) retag them.
   3. Re-solve the legs (legIK to the floor) on the landing's recovery frames as well as on the key. Add a row: soles ≥ −0.05 on
      every 60 fps frame of Landing / BlockLanding at scales 0.4 / 1 / 1.3.
 - **Meanwhile:** no code change. I keep A's queue: R-068 #3's lag-0.3 row and the R-023 captures go in the next Studio batch.
+
+### Q-140 — T-180 part 4: at the human's −42 lean the near forward arm still hides the head from the clip camera at f9 / f13; the bars aren't reachable with keys alone. Send the pair anyway and let the human judge? (Coder A, 2026-12-05 PST)
+- **Measured (STATUS-A "T-180 part 4", one Play Solo, the same clip camera as part 2 / 3):** with the part 4 keys (Start.Lean −42, hips
+  re-keyed to keep pass 3's world thigh angles), head rays are **62 / 64 / 13 / 8 of 162** at f1 / f5 / f9 / f13 (bar ≥ 40 at all four).
+  Head ÷ hip is within 10 % of the clip at **2 of 4** (f1 +11 %, f13 +20 %; bar ≥ 3). Width ÷ height is 0.89 / 0.94 / 1.43 / 1.55 vs the
+  clip's 1.84 / 1.88 / 2.27 / 2.12 (bar ±15 %, 0 of 4; this is the projected part-box extent, and part 3's table was a different
+  measure, so the two aren't comparable). Head bob 3.6 % and footfalls pass.
+- **Live knob scan at f9 / f13 (Tune, reset after):** FrontShoulder 95 / 93 → head 27 / 18; plus FrontArmOut 0 → **34 / 31** (best);
+  plus Neck 4 / 2 → 27 / 27 (worse). No arm or neck value I tried reaches 40. At f9 / f13 the forward arm is the one nearest this camera,
+  and its shoulder sits at the face's height, so the upper arm crosses the face in this view whatever the arm angle. The gameplay camera
+  (behind, `t180-7`) shows the head clearly.
+- **Proposed answer:** keep the part 4 keys as committed (the human's pick). Send `t180-6-clip-p3-p4.jpg` to the human as is, with the numbers.
+  Treat the head-visible and w/h bars as "judged by eye" for this camera. `Anim.RunCycle` stays 0 until the human says turn it on. If he
+  wants the head to show from that side, the closest key-only option is FrontShoulder 95 / 93 with FrontArmOut 0 (34 / 31 rays), which
+  costs some arm splay from behind. A real fix would change the shape: an arm across the body, or a camera further ahead.
+- **Meanwhile:** next lane A item (A-186's hold refit).

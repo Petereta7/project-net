@@ -85,7 +85,7 @@ return function(test)
 				-- T-168: the run cycle's Start / End keys are signed joint angles (pose data)
 				or string.sub(path, 1, 15) == "Anim.Run.Start."
 				or string.sub(path, 1, 13) == "Anim.Run.End."
-				-- T-168.S1: the run's hip-extension limit is a signed joint angle (-40 .. -30)
+				-- T-168.S1: the run's hip-extension limit is a signed joint angle (-45 .. -30, T-180 part 4)
 				or path == "Anim.Run.HipExtendMin"
 				-- T-194: the aligned viewers' ParticleEmitter ZOffset (toward the camera is negative)
 				or path == "Anim.Fx.AlignedZOffset"

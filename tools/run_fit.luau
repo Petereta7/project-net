@@ -68,7 +68,7 @@ Tune.withOverrides(over, function()
 	end)()))
 	print("frame  head/hip (clip)   w/h (clip)   fwd hand top - head centre   hipY   headTopY")
 	for _, f in CLIP do
-		local rig: any = RigFK.fk(RunCycle.pose(f.phase, p, G), false, "T062")
+		local rig: any = RigFK.fk(RunCycle.pose(f.phase, p, G), false, "T062", nil, nil, true)
 		local lowY, hiY, minU, maxU = math.huge, -math.huge, math.huge, -math.huge
 		for part, v in rig do
 			if part ~= "HumanoidRootPart" then
@@ -109,7 +109,7 @@ Tune.withOverrides(over, function()
 	-- RunCycle.spec row 16's measure: the head's height peak to peak over one cycle, % of standing height
 	local lo, hi = math.huge, -math.huge
 	for i = 0, 479 do
-		local rig: any = RigFK.fk(RunCycle.pose(i / 240, p, G), false, "T062")
+		local rig: any = RigFK.fk(RunCycle.pose(i / 240, p, G), false, "T062", nil, nil, true)
 		local y = rig.Head.cf.Position.Y
 		lo, hi = math.min(lo, y), math.max(hi, y)
 	end

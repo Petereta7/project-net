@@ -141,15 +141,20 @@ end
 -- (`cocking` = the spike's shoulder exception, `kickHip` = A-068's dive kick-hip exception, PoseMath.diveKickHip). The
 -- HumanoidRootPart stands upright at the origin facing -Z, feet on Y 0. `rigName` picks the rig (default T062).
 -- `rootPre` (T-109 part 2) pre-multiplies the Root joint's Transform, as BodyAnimator's layer.rootPre does.
+-- `preClamped` (T-180 part 4): the pose is already clamped the way BodyAnimator writes it (RunCycle.pose runs
+-- RunCycle.clampRun, whose run-only hip floor is below §8's -30), so it is drawn as is instead of re-clamped to §8.
 function RigFK.fk(
 	pose: PoseMath.Pose,
 	cocking: boolean?,
 	rigName: RigName?,
 	kickHip: string?,
-	rootPre: CFrame?
+	rootPre: CFrame?,
+	preClamped: boolean?
 ): (PoseMetrics.Rig, { [string]: Vector3 })
 	local rd = def(rigName)
-	pose = PoseMath.clampPose(pose, cocking, kickHip)
+	if not preClamped then
+		pose = PoseMath.clampPose(pose, cocking, kickHip)
+	end
 	local cfs: { [string]: CFrame } = { HumanoidRootPart = RigFK.rootCFrame(rigName) }
 	local joints: { [string]: Vector3 } = {}
 	for _, j in rd.joints do

@@ -353,7 +353,7 @@ add("Animation", "Anim.Run.MaxRate", 0.05, 1, 3, "Run fastest rate") -- T-168
 add("Animation", "Anim.Run.SnapShare", 0.005, 0.01, 0.5, "Run snap share") -- T-168
 add("Animation", "Anim.Run.SmoothShare", 0.05, 0.05, 0.95, "Run smooth share") -- T-168
 add("Animation", "Anim.Run.Lift", 0.01, -0.3, 0.5, "Run foot skim (studs)") -- T-168
-add("Animation", "Anim.Run.HipExtendMin", 1, -40, -30, "Run hip extension limit (deg)") -- T-168.S1
+add("Animation", "Anim.Run.HipExtendMin", 1, -45, -30, "Run hip extension limit (deg)") -- T-168.S1; T-180 part 4: -45
 add("Animation", "Anim.Run.Bob", 0.01, 0, 0.6, "Run hip fall per hold (studs)") -- T-180
 add("Animation", "Anim.Run.BobEase", 0.1, 0.5, 4, "Run hip fall ease (exponent)") -- T-180
 add("Animation", "Anim.Run.SwingTuck", 1, 0, 140, "Run snap knee tuck (deg)") -- T-180

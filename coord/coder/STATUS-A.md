@@ -6526,3 +6526,51 @@ are uploaded (`StillpointFx:Active()` = `FxMath.texturesReady("Stillpoint")`, fa
 - **Hash:** no code change, so a9923504 is untouched. The Config edit for the "before" pairs was local, reverted, and never committed.
 - **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (273 s; step 4 local; cache + affected 6 of 285 specs)` (WARN: the old default-hash reminder, since 265b6946; nothing here).
 - **Next (A):** T-180 part 4 (WIP in `stash@{0}`).
+
+### T-180 part 4 — keys for the human's "follow the clip" lean (−42) + Studio clip-camera session: head bob and footfalls pass, head still hidden at f9 / f13, head ÷ hip 2 of 4 → Q-140 (Coder A)
+- **Keys (Config `Anim.Run`, all TUNE, `Anim.RunCycle` stays 0):**
+  - Start: Lean −55 → **−42** (pick `run-lean`), FrontHip 100 → **87**, BackHip −38 → **−43**, FrontShoulder 122 → **114**.
+  - End: Lean −42 → **−36** (the trunk still rises 6° through the hold), FrontHip 124 → **118**, BackHip −40 → **−45**, FrontShoulder 120 → **112**.
+  - The hip keys are relative to the trunk, so a lighter lean alone swings both legs forward. The offline fit with the lean alone gave a front thigh ~58°, hips 0.2 stud lower and a 10 % head bob, and the back thigh stopped at the −40 floor. So the hips are re-keyed to keep pass 3's world thigh angles: front 45° at the hold start, back ≤ −78°. Shoulders were re-keyed the same way.
+- **Run hip floor −40 → −45** (`RunCycle.HIP_EXTEND_FLOOR`, `Anim.Run.HipExtendMin`, TuneList range −45 .. −30). T-180 allows this "for the run only" when the back leg can't reach flat. At −42 with −40 the back thigh trails at −72°; with −45 it trails at ≤ −78°. §8's global −30 is unchanged.
+- **Test helper:** `RigFK.fk(..., preClamped)` draws a RunCycle pose as BodyAnimator writes it (already clamped by `clampRun`), instead of re-clamping to §8's −30. RunCycle.spec and `tools/run_fit` use it. Before this, the FK rows saw a back hip at −30 that the live rig never shows. That mattered little at −55 and a lot at −42.
+- **Rows (RunCycle.spec, 20, all pass):** row 11 is re-pinned to the −45 floor; row 13 to the part 4 keys. **New row 20:** Start.Lean in −44 .. −40, a 4–10° rise through the hold, front thigh 45 ± 4° at the hold start, back thigh ≤ −78° (start) / ≤ −70° (end), and the front thigh reaches on > 20°.
+  - Rows 5 / 15 / 16 / 18 / 19 still pass at the new keys. Offline head bob is 2.8 %, and the forward hand top is ≤ −0.37 below the head centre (row 19).
+- **Mutations** (each seen failing, then reverted; 3 of 3 killed):
+  - **m22:** part 3's FrontHip 100 / 124 with the part 4 lean → rows 13, 15, 16, 18, 20 fail.
+  - **m23:** RigFK re-clamping a preClamped pose → row 20 fails.
+  - **m24:** `HIP_EXTEND_FLOOR` back at −40 → rows 6 and 11 fail.
+- **Studio (one Play Solo on d1f6e5a + this working tree, Rojo synced: stamp `d1f6e5a8…-20261205T150149Z` read back; Config Source shows Lean −42 / HipExtendMin −45):**
+  - Input lock was ON for the session and OFF at the end (read back false). Server Tune `Anim.RunCycle` 1, reset after (read back 0).
+  - Every scan key was reset; read back = Config: FrontShoulder 114 / 112, FrontArmOut 25 / 30, Neck 14 / 12.
+  - No Studio edits, nothing saved. Console: no errors. RootReport fell back once after my server teleports (harness, as in parts 2 / 3).
+  - **Harness note:** the spawn faces the court centre (−Z here), and the facing doesn't follow `Humanoid:Move` or the camera. My first trace (Move +Z) was a backwards run, so I discarded it. The trace used for every row runs along the facing direction (−Z).
+  - **Knob read-back (server TuneDebug):** RunCycle 1, Lean −42 / −36, FrontHip 87 / 118, BackHip −43 / −45, FrontShoulder 114 / 112, HipExtendMin −45, Bob 0.2, SwingTuck 140, RunSmear 0.
+  - **Live trace (sprint 24.40 studs/s, facing = running direction, 252 PreRender frames, 192 analysed from 1.0 s):**
+    - Feet cross every **16 frames** (15–17), so StepTime 0.267 holds.
+    - **Head bob 0.184 stud = 3.6 %** (bar ≤ 6 %; offline 2.8 %).
+    - Touches in the 0.05 band: **10 of 12 are 1 frame**. Two are 2 frames, where the foot moves 0.46 / 0.36 stud (one frame of body travel, 0.41 at sprint).
+    - **Lowest sole −0.015** (part 3 +0.035). That is a hair below the floor, so the live sole check (≥ 0) misses by 0.015. Offline row 5 holds ≥ −0.001 on the T062 rig, so the gap is live-only (HipHeight / rig scale); noted, not chased this iteration.
+  - **Clip-camera checks.** Method as part 3: anchored white copies of the live parts at crossing +2 / +10 (f1 / f5 = frames 150 / 158 on step B, f9 / f13 = 166 / 174 on step A). Clip camera: eye at hip height on the runner's near (left) side, 12° ahead of square, 6.5 studs, FOV 70. Head ÷ hip = image height of the head top over the LowerTorso centre, both from the lowest foot point. Rays = 9 × 9 on each of the two camera-facing faces. w/h = the extent of the projected part boxes (not part 3's measure, so don't compare that column with part 3).
+
+    | check | f1 | f5 | f9 | f13 | clip / bar | result |
+    |---|---|---|---|---|---|---|
+    | head rays of 162 (part 3) | 62 (57) | 64 (58) | **13** (16) | **8** (11) | ≥ 40 at all four | **FAIL at f9 / f13** |
+    | head ÷ hip (part 3) | 2.34 (2.18) | 2.79 (2.65) | 2.62 (2.43) | 3.24 (3.11) | 2.1 / 2.9 / 2.7 / 2.7, ±10 % at ≥ 3 | **2 of 4** (+11 / −4 / −3 / +20 %) |
+    | width ÷ height (box extent) | 0.89 | 0.94 | 1.43 | 1.55 | 1.84 / 1.88 / 2.27 / 2.12, ±15 % | **0 of 4** |
+    | UpperTorso rays of 162 | 93 | 80 | 99 | 99 | | |
+    | head bob | 3.6 % | | | | ≤ 6 % | pass |
+    | 1-frame touches | 10 of 12 | | | | 1 frame | 2 two-frame touches |
+
+  - **Live scan at f9 / f13 (Tune, reset after):**
+    - FrontShoulder 95 / 93 → head 27 / 18.
+    - The same plus FrontArmOut 0 → **34 / 31** (best).
+    - The same plus Neck 4 / 2 → 27 / 27.
+    - Nothing reaches 40. The forward arm is nearest this camera at f9 / f13, so it crosses the face whatever its angle. **Asked in Q-140**, proposing to send the pair and let the human judge by eye.
+- **Captures (`coord/coder/captures/`):**
+  - `t180-6-clip-p3-p4.jpg`: clip | part 3 | part 4 at f1 / f5 / f9 / f13, labelled with the numbers. This is the new pair.
+  - `t180-7-side-gameplay-p4.jpg`: part 4 f9 side and gameplay camera. From behind, the head, both arms out and the legs read clearly.
+  - Sent to the human: HUMAN.md line, with RunCycle still 0.
+- **Scope:** client pose only (`Anim.Run.*`, RunCycle's run floor, tests / tools). `Anim.RunCycle` stays 0 and the sim never reads `Anim.Run`, so the default hash **a9923504** is unchanged (by reasoning, as in parts 1–3).
+- **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (552 s; cache + affected full): 2882 passed + 173 cached + 2 pending = 3057`. WARN: default hash unmeasured (Config changed; reasoning above).
+- **Next (A):** A-186's hold refit (Stance / Ready / SetReady + the pinned shots) while Q-140 is open.

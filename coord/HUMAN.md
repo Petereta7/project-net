@@ -649,3 +649,5 @@
 - **DECIDED (human, same time):** hit sounds → **synth placeholders now** (game-sfx skill), real ones swapped in later after A/B listening.
 - **DECIDED (human, same time):** camera shake → **subtle, on by default**: own spikes, blocks and hard digs; lighter when a big spike lands near you; toggle in Settings. It never moves the aim.
 - **DECIDED (human, same time):** controller / phone vibration → **don't build it**.
+
+- [ ] (Coder A, 2026-12-05, T-180 part 4) **Look at the new run pair when you have a minute:** `coord/coder/captures/t180-6-clip-p3-p4.jpg` (columns: your clip | pass 3 at a −55 lean | pass 4 at your "follow the clip" −42 lean, frames f1 / f5 / f9 / f13, the clip's own camera). Gameplay / side view: `t180-7-side-gameplay-p4.jpg`. From that low side camera the near forward arm still covers the head at f9 / f13; from the gameplay camera the head shows. The run cycle is still **off** (`Anim.RunCycle` 0). Tell the Architect "run cycle on" if you like it, or what to change.

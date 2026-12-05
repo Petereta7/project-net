@@ -34,6 +34,12 @@
 --   (m20) part 2's FrontShoulder 148 / 143 back in Config: row 19 fails (hand top +0.13 from the head's centre) and
 --         row 13; the row also checks it in-line through Tune.
 --   (m21) part 2's SwingTuck 130 with part 3's lower hips: rows 15 (hop) and 18 fail.
+-- T-180 part 4 (pick run-lean "follow the clip": Start.Lean -42, hips re-keyed, the run's hip floor -40 -> -45; RunCycle
+-- poses are drawn with RigFK.fk(..., preClamped) so the FK rows see the run's own hip floor, not §8's -30):
+--   (m22) part 3's FrontHip 100 / 124 with part 4's lean: rows 13 (keys), 15 (hop), 16 (head bob), 18 (slide) and
+--         20 (front thigh) fail.
+--   (m23) RigFK.fk re-clamping a preClamped pose to §8: row 20 fails (back thigh -72°).
+--   (m24) RunCycle.HIP_EXTEND_FLOOR back at -40: rows 6 (LeftHip clamped) and 11 fail.
 
 local Config = require("../src/shared/Config")
 local PoseMath = require("../src/shared/PoseMath")
@@ -194,7 +200,7 @@ return function(test)
 				withParams({ ["Anim.Run.Stepped"] = stepped }, function(p)
 					for i = 0, 599 do
 						local ph = i * 2 / 600
-						local rig = RigFK.fk(RunCycle.pose(ph, p, G), false, "T062")
+						local rig = RigFK.fk(RunCycle.pose(ph, p, G), false, "T062", nil, nil, true)
 						local sole = RigBalance.soleY(rig)
 						expect.truthy(
 							sole >= -1e-3,
@@ -203,20 +209,24 @@ return function(test)
 					end
 					-- the hold start: the Start key's lowest sole on the floor (the landing)
 					local w = RunCycle.transitionShare(p)
-					local landed = RigBalance.soleY(RigFK.fk(RunCycle.pose(w + 1e-9, p, G), false, "T062"))
+					local landed = RigBalance.soleY(
+						RigFK.fk(RunCycle.pose(w + 1e-9, p, G), false, "T062", nil, nil, true)
+					)
 					expect.near(landed, 0, 1e-3, `stepped {stepped}: the front foot lands at the hold start`)
 				end)
 			end
 			-- the hold's end: the front foot has lifted (pass 2 pinned it, skating ~6.2 studs per hold)
 			local p = RunCycle.defaults()
-			local late = RigBalance.soleY(RigFK.fk(RunCycle.pose(0.999, p, G), false, "T062"))
+			local late = RigBalance.soleY(RigFK.fk(RunCycle.pose(0.999, p, G), false, "T062", nil, nil, true))
 			expect.truthy(late > 0.4 and late < 0.8, `front foot {late} off the floor at the hold end`)
 			withParams({ ["Anim.Run.Lift"] = 0.1 }, function(q)
 				local w = RunCycle.transitionShare(q)
-				local rig = RigFK.fk(RunCycle.pose(w + 1e-9, q, G), false, "T062")
+				local rig = RigFK.fk(RunCycle.pose(w + 1e-9, q, G), false, "T062", nil, nil, true)
 				expect.near(RigBalance.soleY(rig), 0.1, 1e-3, "Lift 0.1 at the landing")
 				for i = 0, 199 do
-					local sole = RigBalance.soleY(RigFK.fk(RunCycle.pose(i * 2 / 200, q, G), false, "T062"))
+					local sole = RigBalance.soleY(
+						RigFK.fk(RunCycle.pose(i * 2 / 200, q, G), false, "T062", nil, nil, true)
+					)
 					expect.truthy(sole >= 0.1 - 1e-3, `Lift 0.1: sole {sole} below it`)
 				end
 			end)
@@ -247,22 +257,22 @@ return function(test)
 	)
 
 	test(
-		"T-168.S1 row 11: the run's hips extend to HipExtendMin (never past -40); everything else keeps §8",
+		"T-168.S1 row 11: the run's hips extend to HipExtendMin (never past -45, T-180 part 4); everything else keeps §8",
 		function()
 			local p = RunCycle.defaults()
-			expect.equal(p.hipExtendMin, -40, "Config HipExtendMin")
+			expect.equal(p.hipExtendMin, -45, "Config HipExtendMin")
 			expect.truthy(
 				p.start.BackHip < -30 and p.start.BackHip >= p.hipExtendMin,
 				"BackHip Start past §8, inside the run's floor"
 			)
 			local pose: PoseMath.Pose = {
-				LeftHip = { pitch = -45, roll = 70 },
+				LeftHip = { pitch = -50, roll = 70 },
 				RightHip = { pitch = -35 },
 				LeftKnee = { pitch = 10 },
 				LeftShoulder = { pitch = -90 },
 			}
 			local out, hits = RunCycle.clampRun(pose, p.hipExtendMin)
-			expect.equal((out.LeftHip :: any).pitch, -40, "-45 stops at the run's -40")
+			expect.equal((out.LeftHip :: any).pitch, -45, "-50 stops at the run's -45")
 			expect.equal((out.LeftHip :: any).roll, 50, "the hip's roll keeps §8")
 			expect.equal((out.RightHip :: any).pitch, -35, "-35 passes")
 			expect.equal((out.LeftKnee :: any).pitch, 0, "knee keeps §8")
@@ -273,13 +283,13 @@ return function(test)
 				"LeftHip,LeftKnee,LeftShoulder",
 				"RightHip at -35 is not a clamp"
 			)
-			-- the knob never goes past the ruling's -40, nor tighter than §8
+			-- the knob never goes past the run's -45 (T-180 part 4; the ruling's -40 before), nor tighter than §8
 			local function hipAt(pitch: number, floor: number, weight: number?, kickHip: string?): number
 				return (
 					RunCycle.clampRun({ LeftHip = { pitch = pitch } }, floor, weight, nil, kickHip).LeftHip :: any
 				).pitch
 			end
-			expect.equal(hipAt(-50, -60), -40, "-60 knob floors at -40")
+			expect.equal(hipAt(-50, -60), -45, "-60 knob floors at -45")
 			expect.equal(hipAt(-50, -10), -30, "-10 knob is §8's -30")
 			-- blending out of the Run hold: the extra room scales with the weight (no pop back to -30)
 			expect.equal(hipAt(-50, -40, 0), -30, "weight 0 = §8")
@@ -403,17 +413,17 @@ return function(test)
 	end
 
 	test(
-		"T-180 row 13: pass 3 keys (MOTION_POSE_DESIGN §4 + the 8:40 PM additions; part 3 fit) and their directions",
+		"T-180 row 13: pass 3 keys (MOTION_POSE_DESIGN §4 + the 8:40 PM additions; part 3 / part 4 fit) and their directions",
 		function()
 			local p = RunCycle.defaults()
 			local want = {
 				Start = {
-					Lean = -55,
+					Lean = -42,
 					Waist = -6,
 					Neck = 14,
-					FrontHip = 100,
-					BackHip = -38,
-					FrontShoulder = 122,
+					FrontHip = 87,
+					BackHip = -43,
+					FrontShoulder = 114,
 					BackShoulder = -60,
 					BackArmCross = 20,
 					FrontAnkle = -20,
@@ -424,12 +434,12 @@ return function(test)
 					RootRoll = 3,
 				},
 				End = {
-					Lean = -42,
+					Lean = -36,
 					Waist = -8,
 					Neck = 12,
-					FrontHip = 124,
-					BackHip = -40,
-					FrontShoulder = 120,
+					FrontHip = 118,
+					BackHip = -45,
+					FrontShoulder = 112,
 					BackShoulder = -62,
 					BackArmCross = 22,
 					FrontAnkle = -45,
@@ -451,7 +461,7 @@ return function(test)
 			-- directions on the rig (FK): step A's front leg is the right one
 			local w = RunCycle.transitionShare(p)
 			local function rigAt(phase: number, q: RunCycle.Params): any
-				return (RigFK.fk(RunCycle.pose(phase, q, G), false, "T062"))
+				return (RigFK.fk(RunCycle.pose(phase, q, G), false, "T062", nil, nil, true))
 			end
 			for step = 0, 1 do
 				local front = if step == 0 then 1 else -1 -- +X = the right
@@ -482,7 +492,8 @@ return function(test)
 				withParams({ ["Anim.Run.Bob"] = bob }, function(p)
 					local w = RunCycle.transitionShare(p)
 					local startY = (RunCycle.pose(w, p, G).Root :: any).offset.Y
-					local landed = RigBalance.soleY(RigFK.fk(RunCycle.pose(w, p, G), false, "T062"))
+					local landed =
+						RigBalance.soleY(RigFK.fk(RunCycle.pose(w, p, G), false, "T062", nil, nil, true))
 					expect.near(landed, p.lift, 1e-3, "the Start key's lowest sole on Lift")
 					for i = 0, 50 do
 						local s = i / 50
@@ -544,7 +555,8 @@ return function(test)
 				for _, fps in { 30, 60, 144 } do
 					local phase, lo, hi = 0, math.huge, -math.huge
 					for _ = 1, fps * 2 do
-						local y = RigFK.fk(RunCycle.pose(phase, p, G), false, "T062").Head.cf.Position.Y
+						local y =
+							RigFK.fk(RunCycle.pose(phase, p, G), false, "T062", nil, nil, true).Head.cf.Position.Y
 						lo, hi = math.min(lo, y), math.max(hi, y)
 						phase = RunCycle.advance(phase, speed, 1 / fps, p)
 					end
@@ -597,7 +609,10 @@ return function(test)
 			for _, side in { "Left", "Right" } do
 				local touches, total, inside, z0 = 0, 0, false, 0
 				for i = 0, 2 * n do
-					local low = lowestCorner(RigFK.fk(RunCycle.pose(i / n, p, G), false, "T062"), side)
+					local low = lowestCorner(
+						RigFK.fk(RunCycle.pose(i / n, p, G), false, "T062", nil, nil, true),
+						side
+					)
 					local z = low.Z - SPRINT * i * dt
 					local touching = low.Y <= RigBalance.CONTACT_EPS
 					if touching then
@@ -634,7 +649,10 @@ return function(test)
 						local rig: any = RigFK.fk(
 							RunCycle.pose(step + w + (1 - w) * i / 100 * 0.999999, p, G),
 							false,
-							"T062"
+							"T062",
+							nil,
+							nil,
+							true
 						)
 						local cf: CFrame = rig[hand].cf
 						local h = RigFK.size(hand, "T062") / 2
@@ -659,6 +677,42 @@ return function(test)
 					expect.truthy(worst(p) > -HAND_CLEAR, `part 2's arm {worst(p)}`)
 				end
 			)
+		end
+	)
+
+	test(
+		"T-180 part 4 row 20: pick run-lean (follow the clip): a ~42° trunk that rises through the hold, the legs keep pass 3's world angles",
+		function()
+			-- Pick `run-lean` (human 6:00 AM PST Dec 5): "follow the clip" = more upright (the clip's f9 trunk ~40°). The
+			-- hip keys are relative to the trunk, so a lighter lean alone swings both legs forward (front thigh ~58°, the
+			-- hips 0.2 stud lower, head bob 10 %) and the back thigh stops at the run's hip floor; part 4 re-keys the hips
+			-- (and the floor -40 -> -45, which T-180 allows for the run only) so the thighs keep pass 3's world angles.
+			local p = RunCycle.defaults()
+			expect.truthy(
+				p.start.Lean >= -44 and p.start.Lean <= -40,
+				`Start.Lean {p.start.Lean} (about -42)`
+			)
+			local rise = p.finish.Lean - p.start.Lean
+			expect.truthy(rise >= 4 and rise <= 10, `the trunk rises {rise}° through the hold`)
+			local w = RunCycle.transitionShare(p)
+			-- world thigh angle from vertical by FK, + = forward (the rig runs toward -Z); step A: right leg forward
+			local function thighs(phase: number): (number, number)
+				local rig: any = RigFK.fk(RunCycle.pose(phase, p, G), false, "T062", nil, nil, true)
+				local function ang(side: string): number
+					local d = -(rig[side .. "UpperLeg"].cf.UpVector :: Vector3)
+					return math.deg(math.atan2(-d.Z, -d.Y))
+				end
+				return ang("Right"), ang("Left")
+			end
+			local f0, b0 = thighs(w + 1e-6)
+			local f1, b1 = thighs(0.999999)
+			expect.truthy(math.abs(f0 - 45) <= 4, `front thigh {f0}° at the hold start (pass 3: 44)`)
+			expect.truthy(
+				b0 <= -78,
+				`back thigh {b0}° at the hold start (pass 3: -85; the -40 floor gave -72)`
+			)
+			expect.truthy(f1 > f0 + 20, `the front thigh reaches on through the hold ({f0} -> {f1})`)
+			expect.truthy(b1 <= -70, `back thigh {b1}° at the hold end (pass 3: -73)`)
 		end
 	)
 end

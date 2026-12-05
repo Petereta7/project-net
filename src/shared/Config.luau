@@ -1496,6 +1496,8 @@ local Config = {
 		-- Clip gap: the back leg trails 75-80° behind vertical (35-40° hip extension at a 40° lean); §8 stops the hip at
 		-- -30, so the run alone may extend the hip to HipExtendMin (Architect ruling 3:39 PM PST Dec 3: run-only, down to
 		-- -40, Config; §8's global -30 stays). T-168.S1 Studio fit: BackHip Start -37; R-191 pass 2: -31 at a -50 lean (81°).
+		-- T-180 part 4 (pick run-lean, "follow the clip": Start.Lean -42): the back thigh can't trail flat at -40, so the run's
+		-- floor goes to -45 (T-180 allows it for the run only; RunCycle.HIP_EXTEND_FLOOR).
 		-- T-168.2: BodyAnimator plays the run cycle as the "Run" hold (full weight over Roblox's Animate run, players and
 		-- bots) while grounded at an Animate "Run" speed (LocomotionMath); the §10.8 sprint lean gives way to its own lean.
 		-- FLAG A made:T-168.2 decide:T-168.S1 rule:none state:BUILT
@@ -1509,7 +1511,7 @@ local Config = {
 			SnapShare = 0.125, -- T-168 TUNE, share of a step the snap into it takes (clip: 1 frame of 8)
 			SmoothShare = 0.5, -- T-168 TUNE, share of a step the transition takes when Stepped is 0
 			Lift = 0, -- T-168 TUNE, studs the lowest foot skims above the floor
-			HipExtendMin = -40, -- T-168.S1 TUNE, degrees: the run's own hip-extension limit (§8 hip pitch -30; -40 .. -30)
+			HipExtendMin = -45, -- T-168.S1 TUNE, degrees: the run's own hip limit (§8 hip pitch -30; -45 .. -30; T-180 part 4: -40 -> -45)
 			-- R-191 fit pass 2 (Studio, the clip's camera: near side, ~78° off the running line, above the shoulder,
 			-- looking down): a deeper lean (-50) spreads the legs wider in the world inside §8 (the review's "Root
 			-- pitch before past -40"), the head sits ahead and low, and the back arm swings in behind the back
@@ -1526,12 +1528,12 @@ local Config = {
 			SwingLift = 100, -- T-180 TUNE, degrees the incoming thigh overshoots at mid-snap (a high knee; 0 = the hips hop)
 			RateExp = 0.5, -- T-180 TUNE, rate = (speed / SprintSpeed) ^ RateExp (1 = a fixed stride; 0.5 shortens it below sprint)
 			Start = { -- T-168 TUNE, step A's key at the start of its hold (clip f1 / f9); T-180 pass 3 values
-				Lean = -55, -- Root pitch: more tilt; the back leg reaches flat inside -40
+				Lean = -42, -- Root pitch: part 4 (pick run-lean, follow the clip): -55 -> -42, the clip's f9 trunk ~40°
 				Waist = -6, -- the chest curls over: a C-shaped line of action
 				Neck = 14, -- the head rides the line of action instead of perching on top
-				FrontHip = 100, -- front leg ~45° forward in the world (part 3: 92 -> 100): a longer stride, lower hips
-				BackHip = -38, -- back leg ~93° behind vertical (flat), inside HipExtendMin -40
-				FrontShoulder = 122, -- part 3: 148 -> 122, the hand at chest height so the arm no longer hides the head (part 2)
+				FrontHip = 87, -- front leg ~45° forward in the world (part 3: 92 -> 100; part 4: -> 87, the same world angle at -42)
+				BackHip = -43, -- part 4: -38 -> -43, the back thigh ~80° behind vertical, inside HipExtendMin -45
+				FrontShoulder = 114, -- part 3: 148 -> 122, part 4: -> 114 (the same world arm angle at -42): the hand at chest height
 				BackShoulder = -60, -- part 3: -44 -> -60, the back arm reaches further behind (a wider silhouette)
 				BackArmCross = 20, -- out, not in (R-191's -30): the arm clears the back and shows its full length
 				FrontAnkle = -20, -- stop levelling exactly: a heel-first front foot, less "boot"
@@ -1542,12 +1544,12 @@ local Config = {
 				RootRoll = 3, -- T-180: the trunk rolls toward the front (stance) leg
 			},
 			End = { -- T-168 TUNE, step A's key at the end of its hold (clip f6 / f13); T-180 pass 3 values
-				Lean = -42, -- the trunk rises as the hips sink (MOTION_WEIGHT_BALANCE §3.6), as in the clip (part 3: -46 -> -42, head on top)
+				Lean = -36, -- the trunk rises as the hips sink (MOTION_WEIGHT_BALANCE §3.6), as in the clip (part 3: -42; part 4: -36)
 				Waist = -8,
 				Neck = 12,
-				FrontHip = 124, -- the front leg reaches on to ~82° forward (part 3: 118 -> 124, §8 max 130)
-				BackHip = -40,
-				FrontShoulder = 120,
+				FrontHip = 118, -- the front leg reaches on to ~82° forward (part 3: 124; part 4: 118 at the -36 lean)
+				BackHip = -45,
+				FrontShoulder = 112,
 				BackShoulder = -62,
 				BackArmCross = 22,
 				FrontAnkle = -45, -- heel-first, still not levelled flat

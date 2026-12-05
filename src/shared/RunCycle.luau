@@ -55,7 +55,7 @@ export type Params = {
 	snapShare: number,
 	smoothShare: number,
 	lift: number,
-	hipExtendMin: number, -- T-168.S1: the run's own hip-extension limit (degrees, -40 .. -30; §8 stops at -30)
+	hipExtendMin: number, -- T-168.S1: the run's own hip-extension limit (degrees, -45 .. -30 since T-180 part 4; §8 stops at -30)
 	rateExp: number, -- T-180: rate = (speed / sprint) ^ rateExp, clamped (1 = the stride stays the same length)
 	bob: number, -- T-180: studs the hips fall through a hold
 	bobEase: number, -- T-180: the fall's exponent (2 = ease-in, the ballistic fall)
@@ -352,11 +352,12 @@ function RunCycle.sprintLeanWeight(sprintW: number, runAmp: number): number
 end
 
 -- T-168.S1 (Architect ruling 3:39 PM PST Dec 3): the run's hips may extend past §8's -30 down to `hipExtendMin` (never
--- past -40), so the back leg trails as far as the clip's. `weight` (default 1) scales that extra room: BodyAnimator
--- passes 1 in the Run hold and its runAmp while the hold blends out, so a trailing hip eases back inside §8 instead of
--- popping. Every other joint and axis keeps §8; `cocking` / `kickHip` pass through to PoseMath.clampPose (a hip with
--- the dive's kick exception keeps whichever floor is lower). Returns the pose and the joints clamped, like clampPose.
-RunCycle.HIP_EXTEND_FLOOR = -40
+-- past HIP_EXTEND_FLOOR: -40, then -45 since T-180 part 4), so the back leg trails as far as the clip's. `weight`
+-- (default 1) scales that extra room: BodyAnimator passes 1 in the Run hold and its runAmp while the hold blends out,
+-- so a trailing hip eases back inside §8 instead of popping. Every other joint and axis keeps §8; `cocking` /
+-- `kickHip` pass through to PoseMath.clampPose (a hip with the dive's kick exception keeps whichever floor is lower).
+-- Returns the pose and the joints clamped, like clampPose.
+RunCycle.HIP_EXTEND_FLOOR = -45
 local HIP_SECTION8_MIN = (PoseMath.Limits.LeftHip.pitch :: PoseMath.Range).min :: number -- -30
 
 function RunCycle.clampRun(
