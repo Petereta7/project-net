@@ -151,6 +151,15 @@ type OneShot = {
 	pin: PoseMath.FeetReach?, -- T-181 part 3: the ankles at the shot's start (PinFeet from a planted hold), nil = no pin
 	recoilW: number?, -- T-198: the Receive recoil's weight (ReceiveRecoil.weight of the incoming ball speed), nil = none
 }
+-- T-202 part 2b: the receive body layer's inputs, kept between frames (held through the touch while it lets go).
+type RcBody = {
+	b: ReceiveContact.Budget,
+	zones: ReceiveContact.Zones,
+	bw: number, -- the body weight on the last predicted frame (the release starts from it)
+	base: PoseMath.FeetPin?, -- the ankles the layer plants from (the first layered frame's)
+	prev: ReceiveContact.BodyPrev?, -- last frame's shift and output (the HipSpeed / stepping-leg caps)
+}
+
 type CharState = {
 	character: Model,
 	humanoid: Humanoid,
@@ -205,6 +214,7 @@ type CharState = {
 	rc: ReceiveContact.FrameState, -- T-202 part 2a: the receive-contact prediction (spring, last tc / pc)
 	rcTarget: Vector3?, -- T-202 part 2a: where the forearm platform point goes (nil = T-161's hands-on-the-ball reach)
 	rcTc: number?, -- T-202 part 2a: the predicted contact time (drawn-path time) the step limit keys on
+	rcBody: RcBody?, -- T-202 part 2b: the body layer's inputs (budget, zones, weight, the planted ankles it steps from)
 	animator: Animator?, -- T-202 part 2a: the rig's Animator (EvaluationThrottled), found lazily
 	runPhase: number, -- T-168.2: run cycle phase 0..2 (step A, step B), 0 on entering the Run hold
 	runParams: RunCycle.Params?, -- T-168.2: this frame's run cycle parameters while RunCycle.active, else nil
@@ -1261,9 +1271,37 @@ local function throttled(st: CharState): boolean
 	return a ~= nil and a.EvaluationThrottled
 end
 
-local function clearRc(st: CharState)
+local function clearRc(st: CharState, keepBody: boolean?)
 	table.clear(st.rc)
 	st.rcTarget, st.rcTc = nil, nil
+	if not keepBody then
+		st.rcBody = nil
+	end
+end
+
+-- T-202 part 2b: the lunge / hips / zone body layer (ReceiveContact.body) on `pose` at weight `w` from the frame's budget;
+-- the ankles it plants from are the ones of the first layered frame (a later one-shot's pin keeps them). Before the
+-- spine lean and the platform solve, so the arms reach from the moved body.
+local function rcBodyLayer(st: CharState, pose: Pose, w: number, dt: number, rcP: ReceiveContact.Params): Pose
+	local body = st.rcBody
+	if body == nil then
+		return pose
+	end
+	local legs = {
+		hipHalfWidth = HIP_HALF_WIDTH,
+		thigh = st.thigh,
+		shin = st.shin,
+		reach = Tune.get("Anim.FootPin.Reach"),
+	}
+	if body.base == nil then
+		body.base = PoseMath.anklePoints(pose, HIP_HALF_WIDTH, st.thigh, st.shin)
+	end
+	local out, info = ReceiveContact.body(pose, body.b, body.zones, w, legs, body.base, rcP, body.prev, dt)
+	body.prev = if info then { shift = info.shift, pose = info.pose } else nil
+	if info == nil and not (w > 1e-4) then
+		st.rcBody = nil -- let go fully (the stepping leg has caught up)
+	end
+	return out
 end
 
 local function armReach(
@@ -1294,6 +1332,7 @@ local function armReach(
 		return t
 	end
 	local want = 0
+	local bodyW = 0 -- T-202 part 2b: the body layer's weight this frame
 	local hit = st.reachHit
 	if hit then
 		if hit.pos == nil then
@@ -1303,7 +1342,7 @@ local function armReach(
 		-- T-202: a receive touch with a platform target holds it at full weight to the touch + one frame, then lets go
 		-- over IkRelease (ReceiveContact.ikWeight); the target stays where the ball met the forearms
 		local rcHit = rcP ~= nil and hit.mode == "Receive" and st.rcTarget ~= nil
-		local life = if rcHit and rcP then dt + rcP.IkRelease else release
+		local life = if rcHit and rcP then dt + math.max(rcP.IkRelease, rcP.BodyRelease) else release
 		if since >= life or hit.pos == nil then
 			st.reachHit, hit = nil, nil
 			if rcHit then
@@ -1314,18 +1353,24 @@ local function armReach(
 				then hit.w0 * ReceiveContact.ikWeight(now, hit.at, dt, rcP)
 				else ArmReach.postWeight(hit.w0, since, release)
 			st.reachMode, st.reachBall = hit.mode, hit.pos
+			local body = st.rcBody
+			if rcHit and rcP and body then
+				-- T-202 part 2b: the lunge lets go over BodyRelease from the touch + one frame
+				bodyW = body.bw * ReceiveContact.bodyWeight(now, hit.at, dt, rcP)
+			end
 		end
 	end
 	if not hit then
 		local mode = ArmReach.modeForHold(holdBase)
 		if mode ~= "Receive" or not rcP or not path then
-			clearRc(st)
+			clearRc(st, true) -- T-202 part 2b: the body layer releases below
 		end
 		if mode == "Receive" and rcP and path then
 			-- T-202 part 2a: predict on the drawn path, spring pc, the platform on the ball's surface; weight = the IK
 			-- envelope x the reach gate. A throttled frame keeps last frame's weight and target.
 			if skip then
 				want = if st.rcTarget then st.reachW else 0
+				bodyW = if st.rcBody then (st.rcBody :: RcBody).bw else 0
 			else
 				local f = ReceiveContact.frame(
 					st.rc,
@@ -1339,6 +1384,16 @@ local function armReach(
 				if f then
 					want = f.w
 					st.reachMode, st.reachBall, st.rcTarget, st.rcTc = mode, f.pc, f.target, f.tc
+					local last = st.rcBody
+					local keep = last ~= nil
+					st.rcBody = {
+						b = f.b,
+						zones = f.zones,
+						bw = f.bw,
+						base = if keep and last then last.base else nil,
+						prev = if keep and last then last.prev else nil,
+					}
+					bodyW = f.bw
 				end
 			end
 		elseif mode and ballPos and ballVel then
@@ -1372,6 +1427,21 @@ local function armReach(
 		end
 	end
 	st.reachW = if hit then want else ArmReach.stepWeight(st.reachW, want, dt, release)
+	local lastBody = st.rcBody
+	if lastBody and bodyW <= 1e-4 and not hit then
+		-- T-202 part 2b: no contact ahead any more (a ball that passed, a hold change): the lunge lets go over
+		-- BodyRelease instead of snapping; never in the air (the layer plants the feet)
+		if rcP == nil or st.source:airborne() then
+			st.rcBody = nil -- in the air the layer (planted feet) lets go at once
+		else
+			lastBody.bw = if skip then lastBody.bw else ReceiveContact.releaseStep(lastBody.bw, dt, rcP)
+			bodyW = lastBody.bw
+		end
+	end
+	local held = st.rcBody
+	if rcP and held and (bodyW > 1e-4 or held.prev ~= nil) then
+		pose, torso = rcBodyLayer(st, pose, bodyW, dt, rcP), nil -- T-202 part 2b: the lunge / hips / zone trunk first
+	end
 	local w, mode, ball = st.reachW, st.reachMode, st.reachBall
 	if w <= 1e-3 or mode == nil or ball == nil then
 		table.clear(st.reachSolve)
@@ -1379,15 +1449,16 @@ local function armReach(
 	end
 	-- A-172 part 2: the body tips toward the ball first (Anim.Reach.Lean degrees x w; 0 = off), then the arms solve on it
 	local rcTarget = if rcP and mode == "Receive" then st.rcTarget else nil
-	local leaned = ArmReach.lean(
-		mode,
-		st.source:rootCFrame(),
-		pose,
-		rcTarget or ball,
-		rig,
-		Tune.get("Anim.Reach.Lean"),
-		w
-	)
+	local leanDeg = Tune.get("Anim.Reach.Lean")
+	local rcBody = st.rcBody
+	if rcTarget and rcP and rcBody then
+		-- T-202 part 2b: the spine leans by its budget share (up to MaxLean), not the fixed reach lean
+		local lr = ReceiveContact.leanReach(rcP)
+		local spine = rcBody.b.spine
+		local need = if lr > 0 then math.clamp(Vector3.new(spine.X, 0, spine.Z).Magnitude / lr, 0, 1) else 0
+		leanDeg = rcP.MaxLean * need
+	end
+	local leaned = ArmReach.lean(mode, st.source:rootCFrame(), pose, rcTarget or ball, rig, leanDeg, w)
 	if leaned ~= pose then
 		pose, torso = leaned, nil
 	end
@@ -2197,6 +2268,7 @@ local CHECKPOINT_FIELDS = {
 	"rc", -- T-202 part 2a: the receive-contact prediction state (mutated in place by ReceiveContact.frame: copied)
 	"rcTarget",
 	"rcTc",
+	"rcBody", -- T-202 part 2b: the body layer's inputs (base / shift set in place: copied)
 	"runPhase",
 	"runParams",
 	"runAmp",

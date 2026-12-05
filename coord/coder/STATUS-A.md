@@ -6911,3 +6911,55 @@ Both pure fixes in `ReceiveContact`, landed before T-202 part 2b wires the cheat
 - **Scope / hash:** client presentation only. Nothing in the sim reads `ReceiveContact`, so the default hash **a1ba1027 is unchanged by reasoning**. No Studio needed (pure, not wired).
 - **Next (A):** T-202 part 2b, starting with R-205 (budget per axis + coverage per face and on real contacts), then the zone keys / hips / lean.
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (1048 s, full: Config changed; 3010 passed + 182 cached + 2 pending = 3194). The hash WARN names Config / TuneList (only the new `Anim.ReceiveContact` keys from this commit) and TouchMath / Types (other lanes' earlier commits). This commit doesn't move the sim.
+
+### T-202 part 2b + R-205 — DONE (Coder A)
+The lunge / hips / zone body layer is built and wired; the budget is per axis. The touch, hitbox, server and sim are unchanged.
+- **R-205 (`ReceiveContact.budget`, per axis in the root's frame):**
+  - sideways: lunge 2.5 → hips 1.0 → lean 0.41 → **arms 0.3** → slide 0.4 → cheat;
+  - fore / aft: **step-in / sit-back 1.0** → hips 0.8 → lean 0.4 → arms 0.5 → cheat;
+  - up / down: zone 1.0 → hips 0.8 → lean 0.3 → arms 0.5 → cheat.
+  - The cheat vector is capped at CheatMax (vertical first). `miss` is the length of what's left. The new caps are in Config (StepReach in TuneList). `reachTotal` (the gate) is the side axis, now 5.11.
+  - Fore / aft goes to the hips (a step-in / sit-back shift, the feet re-pinned) and the budget lean's pitch, not to a separate key. The 3 × 3 zones stay height × side, as the spec asks.
+  - **Coverage per face** (row 4, 729 points, zero miss): **41 %** overall. Sides **0 %**: the ball's centre at the side skin is ≈ 5.5 out, past 5.11. Top 60 %, bottom 26 %, back of the length 0 %, front 52 %, interior 78 %.
+  - **Real-contact coverage (R-205 item 2) is not measured yet.** It's owed with the Studio session (Bots6 contacts).
+- **The body layer (`ReceiveContact.body`, BodyAnimator `rcBodyLayer`):** it runs before the spine lean and the platform solve, so the arms reach from the moved body.
+  - **Zone keys** (`Config.Anim.ReceiveContact.ZoneKeys`; Left / Centre authored, Right = `PoseMath.mirror`):
+    - side: Waist roll 30 (inside shoulder down) + yaw 12–15 toward the ball + the near hip turned out (yaw +35);
+    - low: a forward fold (Root −6..−8, Waist −8);
+    - high: sits up.
+    - The Root stays level: Root roll made legIK fail on the stepping leg. Waist yaw is kept under the roll because, on the forward-pitched Stance trunk, yaw lifts the inside shoulder (measured).
+  - **Hips:** shift = LungeHip 0.6 × the zone share + the hip share, down only (≤ DropMax 0.7), rate-limited to HipSpeed 12 studs/s.
+  - **Feet:**
+    - the near foot steps out StepOut 1.3 × the shift, lifted StepLift 0.2 mid-step, ≤ StepFlat 1.0 from its hip;
+    - the far foot stays planted, sliding (≤ SlideMax 0.4 with the budget's slide) only past a LegFlat 1.3 spread, after which the shift gives way;
+    - the drop eases off so a planted leg's hip stays ≥ spread × cot(FarAbduct 45°) above its ankle (§8 hip abduction 50°);
+    - legs reach ≤ LegReach 0.95 (bent knee);
+    - legs are re-solved by `PoseMath.pinFeet`, soles by `footPlant`. A bisection fallback backs off the drop or shortens the step if legIK can't land a foot.
+  - **Spine lean:** the budget's spine share × MaxLean 15 (it was the fixed `Anim.Reach.Lean` 10 for the receive platform).
+  - **Timing:** `bodyWeight` ramps from tc − ZoneLead 0.6 to full by tc − IkFull, held to tc + one frame, then out over BodyRelease 0.35. A touch holds and releases it from the touch.
+    - A ball that passes untouched now releases linearly over BodyRelease (`releaseStep`) instead of snapping.
+    - The layer keeps running at weight 0 until a step-limited leg has caught up. In the air it lets go at once.
+  - **Stepping leg:** its hip / knee turn ≤ FrameCap 12° a frame (it's in the air, so no visible slide).
+  - **Zone re-pick:** a goal jump > Repick blends the zones over Inertia 0.15 s (`frame` state).
+  - **Fix found on the way (part 2a behaviour):** after the closest approach, `frame` gated by the receding ball's miss, so the IK / body weight collapsed in ~2 frames on a passing ball. It now keeps the contact's own miss.
+- **Realised reach (row 24, 243 box points, the ball's centre at the touch, body + lean + platform solve):** the platform lands within 0.15 on **10 %** (arms alone 1 %), **21 %** with the 0.5 cheat. The mean gap is 3.26 → 1.95. Hips shift up to 1.54, the far foot slides up to 0.40, a full waist lunge drops the inside shoulder up to 18° (row 23).
+  - The legs' §8 abduction limit, not the budget, caps the lunge. **Q-146** gives the options for the human (shuffle-lunge far step / more slide / more cheat / Option B). Caps are unchanged, as R-205 asks.
+- **Rows (`ReceiveContact.spec`):** 4 rewritten (per axis + per-face coverage); 15 re-pinned (5.11); new 22–26:
+  - 22: off at w 0, the hip speed cap at 30 / 60 / 144, Right mirrors Left;
+  - 23: 135 full-weight poses; legs land ≤ 0.03 (R-023's sole tolerance), soles at the stance height, far slide ≤ 0.4, hips never rise, drop ≤ DropMax, toward the ball, inside shoulder lower, 15–35° on a full waist lunge;
+  - 24: realised reach vs arms only;
+  - 25: frame by frame at 30 / 60 / 144 on 3 passing balls: hips ≤ 12 studs/s (worst 7.3), Root / Waist / hips / knees ≤ 12° a frame (worst 12.0), released fully;
+  - 26: wiring order body → lean → solve, the touch hold / release, TuneList.
+  - Config.spec: `Anim.ReceiveContact.ZoneKeys.*` allowed signed (pose data).
+- **Mutants: 5 of 5 killed:**
+  - m18 no far-leg spread limit (rows 23–25);
+  - m19 Right not mirrored (22, 23);
+  - m20 no hip speed cap (22; row 25's balls never bind it, so 22 got a direct check);
+  - m21 no stepping-leg limit (25);
+  - m22 gate on the receding ball's miss (25).
+- **New knobs:**
+  - in TuneList: LungeHip, DropMax, StepOut, LegFlat, BodyRelease, StepReach;
+  - Config only: StepLift, StepFlat, FarAbduct, LegReach, the per-axis caps, ZoneKeys.
+- **Scope / hash:** client pose only. Nothing in the sim reads ReceiveContact / BodyAnimator / `Anim.ReceiveContact`, so the default hash **a1ba1027 is unchanged by reasoning** (check_all's WARN names Config / TuneList for the new `Anim.*` keys).
+- **Studio:** none in this commit. **Next (A):** the short Studio session for the human's with / without pair (`sync_stamp --deep`, input lock, left / centre / right × low / waist / high + one wide ball, side + gameplay camera, `Anim.ReceiveContact.On` 1 vs 0) + real-contact coverage from Bots6. Then part 2c.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (383 s, full: Config changed, 294 specs; 219 passed + 2978 cached + 2 pending = 3199). The first full run caught Config.spec's non-negative rule on the zone keys (allowed as pose data, as LowY / Run keys are). The hash WARN names Config / TuneList (new `Anim.*` keys) and TouchMath / Types (other lanes' earlier commits). This commit doesn't move the sim.

@@ -99,6 +99,8 @@ return function(test)
 				or path == "Anim.Fx.AlignedZOffset"
 				-- T-202: the receive zones' heights are signed offsets from the root (the low zone is below the hips)
 				or path == "Anim.ReceiveContact.LowY"
+				-- T-202 part 2b: the receive zone keys are delta poses (signed joint angles)
+				or string.sub(path, 1, 29) == "Anim.ReceiveContact.ZoneKeys."
 				-- T-189: the touch thump's pitch shifts are signed semitones (lower = weightier)
 				or (string.sub(path, 1, 15) == "Feedback.Tiers." and endsWith(path, "Semitones"))
 				-- T-189 part C: the crowd duck is a gain in dB (a cut is negative)

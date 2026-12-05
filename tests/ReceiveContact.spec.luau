@@ -72,6 +72,28 @@
 --   (m15) decay reads its argument as a frame count (AlongDecay ^ since, sideways over 3): row 14 fails.
 --   (m16) cheat full only at tc + CheatLead (the ease window one lead late): row 13 fails.
 --   (m17) cheat without the ease (full from tc - CheatLead): row 13 fails (0.5 midway).
+-- T-202 part 2b + R-205 (Coder A): row 4 is now the per-axis budget (each axis's layers in order within their caps,
+-- toward the ball, the cheat vector <= CheatMax, miss = what's left; zero-miss coverage printed per box face), row 15's
+-- whole budget is the sideways axis (+ ArmSide). The body layer (ReceiveContact.body):
+--  22. w 0 returns the pose itself; a full lunge asked for after a still body moves the hips <= HipSpeed x dt at
+--      30 / 60 / 144; the Right zone keys are the mirrored Left ones;
+--  23. at full weight over 135 contacts (side +-5.3, up +-1.8, fore / aft +-2.5): both legs land on their points (<=
+--      0.03, R-023's sole tolerance) with the soles at the stance height, the far foot slides <= SlideMax, the hips never
+--      rise and drop <= DropMax, go toward the ball with the near foot on the ball's side, the shoulders move toward the
+--      ball with the inside one lower, 15-35 deg on a full waist-height lunge;
+--  24. realised reach on 243 box points (ball centre at the touch; body layer + budget lean + the platform solve vs
+--      arms only): more of the box within 0.15, the mean gap down >= 30 %, almost never further (printed);
+--  25. frame by frame at 30 / 60 / 144 (3 passing balls, as BodyAnimator: release over BodyRelease when the prediction
+--      ends, the layer runs on until the stepping leg caught up): hips <= HipSpeed, Root / Waist / hips / knees <=
+--      FrameCap a frame, released to nothing inside the run;
+--  26. the wiring (source): body layer -> lean (by the budget's spine share) -> platform solve; the touch holds and
+--      releases it over BodyRelease; the new knobs are listed in TuneList.
+-- Mutations (each seen failing, then reverted; hand-run 2026-12-05):
+--   (m18) no far-leg spread limit (LegFlat ignored): rows 23, 24 and 25 fail.
+--   (m19) Right zone keys not mirrored: rows 22 and 23 fail.
+--   (m20) no hip speed cap: row 22 fails.
+--   (m21) no stepping-leg step limit: row 25 fails.
+--   (m22) after the closest approach the gate reads the receding ball's miss (not the kept contact's): row 25 fails.
 
 local ArmReach = require("../src/shared/ArmReach")
 local Config = require("../src/shared/Config") :: any
@@ -212,27 +234,28 @@ return function(test)
 		expect.vecNear(held.pos, s.pos, 0, "dt 0 holds")
 	end)
 
-	test("row 4: the reach budget over >= 405 points across the receive box", function()
+	test("row 4: the reach budget per axis over >= 405 points across the receive box (R-205)", function()
 		local box, size = TouchMath.receiveBox(ROOT, 1)
 		local sweet = ReceiveContact.sweetSpot(ROOT, P)
-		local points: { Vector3 } = {}
+		local points: { { pt: Vector3, face: string } } = {}
 		local h = size / 2 + Vector3.new(R, R, R)
-		-- the skin (the ball's centre at the touch of a buffered press / bot): 6 faces x 9 x 9
+		-- the skin (the ball's centre at the touch of a buffered press / bot): 6 faces x 9 x 9, named in the root's frame
+		-- (box local X = sideways, Y = the slab's thickness (top / bottom), Z = the tilted length (front / back))
 		local n = 9
 		for i = 0, n - 1 do
 			for j = 0, n - 1 do
-				local a, b = -1 + 2 * i / (n - 1), -1 + 2 * j / (n - 1)
-				for _, l in
+				local a, c = -1 + 2 * i / (n - 1), -1 + 2 * j / (n - 1)
+				for _, f in
 					{
-						Vector3.new(h.X, a * h.Y, b * h.Z),
-						Vector3.new(-h.X, a * h.Y, b * h.Z),
-						Vector3.new(a * h.X, h.Y, b * h.Z),
-						Vector3.new(a * h.X, -h.Y, b * h.Z),
-						Vector3.new(a * h.X, b * h.Y, h.Z),
-						Vector3.new(a * h.X, b * h.Y, -h.Z),
+						{ "sides", Vector3.new(h.X, a * h.Y, c * h.Z) },
+						{ "sides", Vector3.new(-h.X, a * h.Y, c * h.Z) },
+						{ "top", Vector3.new(a * h.X, h.Y, c * h.Z) },
+						{ "bottom", Vector3.new(a * h.X, -h.Y, c * h.Z) },
+						{ "length+", Vector3.new(a * h.X, c * h.Y, h.Z) },
+						{ "length-", Vector3.new(a * h.X, c * h.Y, -h.Z) },
 					}
 				do
-					table.insert(points, box * l)
+					table.insert(points, { pt = box * (f[2] :: Vector3), face = f[1] :: string })
 				end
 			end
 		end
@@ -241,62 +264,89 @@ return function(test)
 			for j = 0, 2 do
 				for k = 0, 8 do
 					local l = Vector3.new(-1 + i / 4, -1 + j, -1 + k / 4) * (size / 2)
-					table.insert(points, box * l)
+					table.insert(points, { pt = box * l, face = "interior" })
 				end
 			end
 		end
 		expect.truthy(#points >= 405, `{#points} points`)
-		local caps = { P.LungeReach, P.HipShift, ReceiveContact.leanReach(P), P.SlideMax, P.CheatMax }
-		local total = 0
-		for _, c in caps do
-			total += c
+		local caps = {
+			X = { P.LungeReach, P.HipShift, ReceiveContact.leanReach(P), P.ArmSide, P.SlideMax, P.CheatMax },
+			Z = { P.StepReach, P.ForeHips, P.ForeLean, P.ArmFore, 0, P.ForeCheat },
+			Y = { P.VertReach, P.VertHips, P.VertLean, P.ArmVert, 0, P.VertCheat },
+		}
+		local totals = {}
+		for axis, list in caps do
+			local t = 0
+			for _, c in list do
+				t += c
+			end
+			totals[axis] = t
 		end
+		local perFace: { [string]: { number } } = {}
 		local covered = 0
-		for _, pt in points do
+		for _, e in points do
+			local pt = e.pt
 			local d = ROOT:VectorToObjectSpace(pt - sweet)
 			local b = ReceiveContact.budget(d, P)
-			local shares = {
-				b.lunge.Magnitude,
-				b.hips.Magnitude,
-				b.spine.Magnitude,
-				b.slide.Magnitude,
-				b.cheat.Magnitude,
-			}
-			local reach = Vector3.new(d.X, 0, d.Z).Magnitude
-			local sum = b.miss
-			for i, s in shares do
-				expect.truthy(s <= caps[i] + 1e-6, `share {i} within its cap at {pt}`)
-				if i > 1 and s > 1e-9 then
-					expect.near(
-						shares[i - 1],
-						caps[i - 1],
-						1e-6,
-						`layer {i} only after layer {i - 1} is full at {pt}`
-					)
+			local layers = { b.lunge, b.hips, b.spine, b.arms, b.slide, b.cheat }
+			for axis, list in caps do
+				local want = math.abs((d :: any)[axis])
+				local sum = 0
+				for i, layer in layers do
+					local s = math.abs((layer :: any)[axis])
+					if i < 6 then -- the cheat is capped as a vector below
+						expect.truthy(s <= list[i] + 1e-6, `{axis} share {i} within its cap at {pt}`)
+						if i > 1 and s > 1e-9 then
+							expect.near(
+								math.abs((layers[i - 1] :: any)[axis]),
+								list[i - 1],
+								1e-6,
+								`{axis}: layer {i} only after layer {i - 1} is full at {pt}`
+							)
+						end
+						if s > 1e-9 then
+							expect.truthy(
+								math.sign((layer :: any)[axis]) == math.sign((d :: any)[axis]),
+								`{axis} share {i} points toward the ball`
+							)
+						end
+					end
+					sum += s
 				end
-				sum += s
+				expect.truthy(sum <= want + 1e-5, `{axis}: shares never exceed the reach at {pt}`)
 			end
-			expect.near(sum, reach, 1e-5, `shares + miss = reach at {pt}`)
 			expect.truthy(b.cheat.Magnitude <= P.CheatMax + 1e-9, "cheat <= CheatMax")
-			if reach <= total then
-				expect.near(b.miss, 0, 1e-6, `covered: no miss at {pt}`)
+			local layered = b.lunge + b.hips + b.spine + b.arms + b.slide + b.cheat
+			expect.near(b.miss, (d - layered).Magnitude, 1e-5, `shares + miss = reach at {pt}`)
+			local inside = math.abs(d.X) <= totals.X - P.CheatMax
+				and math.abs(d.Z) <= totals.Z - P.ForeCheat
+				and math.abs(d.Y) <= totals.Y - P.VertCheat
+			if inside then
+				expect.near(b.miss, 0, 1e-6, `covered before the cheat: no miss at {pt}`)
 			end
+			local f = perFace[e.face] or { 0, 0 }
+			perFace[e.face] = f
+			f[2] += 1
 			if b.miss <= 1e-6 then
 				covered += 1
+				f[1] += 1
 			end
+		end
+		local parts = {}
+		for _, face in { "sides", "top", "bottom", "length+", "length-", "interior" } do
+			local f = perFace[face]
+			table.insert(parts, string.format("%s %d/%d (%.0f %%)", face, f[1], f[2], 100 * f[1] / f[2]))
 		end
 		print(
 			string.format(
-				"[ReceiveContact] budget %.2f studs (lunge %.1f + hips %.1f + lean %.2f + slide %.1f + cheat %.1f): %d of %d box points covered (%.0f %%)",
-				total,
-				caps[1],
-				caps[2],
-				caps[3],
-				caps[4],
-				caps[5],
+				"[ReceiveContact] R-205 budget per axis: side %.2f, fore/aft %.2f, up/down %.2f studs: %d of %d box points covered (%.0f %%); %s",
+				totals.X,
+				totals.Z,
+				totals.Y,
 				covered,
 				#points,
-				100 * covered / #points
+				100 * covered / #points,
+				table.concat(parts, ", ")
 			)
 		)
 	end)
@@ -600,7 +650,12 @@ return function(test)
 		)
 		expect.truthy(flatDot(d, ROOT.LookVector) > 0, "along the facing")
 		local full = ReceiveContact.reachTotal(P)
-		expect.near(full, 2.5 + 1.0 + 1.6 * math.sin(math.rad(15)) + 0.4 + 0.5, 1e-6, "the whole budget")
+		expect.near(
+			full,
+			2.5 + 1.0 + 1.6 * math.sin(math.rad(15)) + 0.3 + 0.4 + 0.5,
+			1e-6,
+			"the whole budget (sideways, R-205)"
+		)
 		expect.equal(ReceiveContact.gate(0, P), 1, "0 miss")
 		expect.equal(ReceiveContact.gate(full, P), 1, "at the budget")
 		expect.equal(ReceiveContact.gate(P.PredictRadius, P), 0, "at PredictRadius")
@@ -942,4 +997,354 @@ return function(test)
 			end
 		end
 	)
+
+	-- T-202 part 2b: the body layer (ReceiveContact.body)
+	local LEGS = { hipHalfWidth = 0.5, thigh = 0.863, shin = 0.9725, reach = Config.Anim.FootPin.Reach }
+	local function bodyFor(
+		d: Vector3,
+		w: number
+	): (PoseMath.Pose, ReceiveContact.BodyInfo?, ReceiveContact.Budget)
+		local b = ReceiveContact.budget(d, P)
+		local out, info = ReceiveContact.body(STANCE, b, ReceiveContact.zonesFor(b, d, P), w, LEGS, nil, P)
+		return out, info, b
+	end
+	local function shoulders(pose: PoseMath.Pose): (Vector3, Vector3)
+		local t = ArmReach.torsoFrame(CFrame.new(), pose, RIG)
+		return ArmReach.shoulderPos("Left", t, RIG), ArmReach.shoulderPos("Right", t, RIG)
+	end
+
+	test("row 22: the body layer: off at w 0, the hips' speed cap, Right zones mirror Left", function()
+		local b = ReceiveContact.budget(Vector3.new(3, 0, 0), P)
+		local z = ReceiveContact.zonesFor(b, Vector3.new(3, 0, 0), P)
+		local out = ReceiveContact.body(STANCE, b, z, 0, LEGS, nil, P)
+		expect.equal(out, STANCE, "w 0: the pose itself")
+		-- the hips' speed cap: a full lunge asked for on a frame after a still body moves the hips <= HipSpeed x dt
+		local full = ReceiveContact.budget(Vector3.new(4.5, 0, 0), P)
+		local zf = ReceiveContact.zonesFor(full, Vector3.new(4.5, 0, 0), P)
+		local _, still = ReceiveContact.body(STANCE, full, zf, 1, LEGS, nil, P)
+		expect.truthy(
+			(still :: ReceiveContact.BodyInfo).shift.Magnitude > 0.5,
+			"a full lunge shifts the hips"
+		)
+		for _, fps in FPS do
+			local _, info = ReceiveContact.body(
+				STANCE,
+				full,
+				zf,
+				1,
+				LEGS,
+				nil,
+				P,
+				{ shift = Vector3.zero, pose = STANCE },
+				1 / fps
+			)
+			local moved = (info :: ReceiveContact.BodyInfo).shift.Magnitude
+			expect.truthy(moved <= P.HipSpeed / fps + 1e-6, `@{fps}: hips moved {moved} in one frame`)
+		end
+		for _, h in ReceiveContact.HEIGHTS do
+			local left = ReceiveContact.zoneDelta({ [h .. "Left"] = 1 }, P)
+			local right = ReceiveContact.zoneDelta({ [h .. "Right"] = 1 }, P)
+			local m = PoseMath.mirror(left)
+			for joint, jp in m do
+				local r = right[joint]
+				expect.truthy(r ~= nil, `{h}Right has {joint}`)
+				expect.near(r.roll or 0, jp.roll or 0, 1e-9, `{h}Right {joint} roll mirrored`)
+				expect.near(r.yaw or 0, jp.yaw or 0, 1e-9, `{h}Right {joint} yaw mirrored`)
+				expect.near(r.pitch or 0, jp.pitch or 0, 1e-9, `{h}Right {joint} pitch kept`)
+			end
+		end
+	end)
+
+	test(
+		"row 23: the body layer at full weight: planted far foot, the near foot steps, inside shoulder down",
+		function()
+			local base = PoseMath.anklePoints(STANCE, LEGS.hipHalfWidth, LEGS.thigh, LEGS.shin)
+			local l0, r0 = shoulders(STANCE)
+			local n, maxSlide, maxShift, maxTilt = 0, 0, 0, 0
+			for _, x in { -5.3, -4, -2.5, -1, 0, 1, 2.5, 4, 5.3 } do
+				for _, y in { -1.8, -0.9, 0, 0.9, 1.8 } do
+					for _, z in { -2.5, 0, 2.5 } do
+						local d = Vector3.new(x, y, z)
+						local out, info, b = bodyFor(d, 1)
+						local i = info :: ReceiveContact.BodyInfo
+						n += 1
+						local got = PoseMath.anklePoints(out, LEGS.hipHalfWidth, LEGS.thigh, LEGS.shin)
+						for _, side in { "Left", "Right" } do
+							local want = (i.feet :: any)[side] :: Vector3
+							expect.truthy(
+								((got :: any)[side] - want).Magnitude <= 0.03, -- R-023's sole tolerance
+								`{d} {side}: the leg reaches its planted point ({((got :: any)[side] - want).Magnitude})`
+							)
+							expect.near(
+								((got :: any)[side] :: Vector3).Y,
+								((base :: any)[side] :: Vector3).Y,
+								0.03,
+								`{d} {side}: the sole stays on the floor at w 1`
+							)
+							if side ~= i.near then
+								local move = (want - (base :: any)[side]) * Vector3.new(1, 0, 1)
+								expect.truthy(
+									move.Magnitude <= P.SlideMax + 1e-6,
+									`{d} {side}: the far foot slides <= SlideMax ({move.Magnitude})`
+								)
+								maxSlide = math.max(maxSlide, move.Magnitude)
+							end
+						end
+						expect.truthy(i.shift.Y <= 1e-9, `{d}: the hips never rise`)
+						expect.truthy(i.shift.Y >= -P.DropMax - 1e-9, `{d}: the drop <= DropMax`)
+						if math.abs(x) > 0.5 then
+							expect.truthy(
+								math.sign(i.shift.X) == math.sign(x),
+								`{d}: the hips go toward the ball`
+							)
+							expect.equal(
+								i.near,
+								if x > 0 then "Right" else "Left",
+								`{d}: the near foot is the ball's side`
+							)
+							local l, r = shoulders(out)
+							expect.truthy(
+								math.sign(((l + r) / 2 - (l0 + r0) / 2).X) == math.sign(x),
+								`{d}: the shoulders move toward the ball`
+							)
+							local inside, outside = if x > 0 then r else l, if x > 0 then l else r
+							local tilt = math.deg(
+								math.atan2(
+									outside.Y - inside.Y,
+									Vector3.new(r.X - l.X, 0, r.Z - l.Z).Magnitude
+								)
+							)
+							expect.truthy(tilt > 0, `{d}: the inside shoulder is the lower one ({tilt})`)
+							if math.abs(b.lunge.X) >= P.LungeReach - 1e-6 and math.abs(y) < 0.5 then
+								expect.truthy(
+									tilt >= 15 and tilt <= 35,
+									`{d}: a full lunge drops the inside shoulder 15-35 deg ({tilt})`
+								)
+								maxTilt = math.max(maxTilt, tilt)
+							end
+						end
+						maxShift = math.max(maxShift, i.shift.Magnitude)
+					end
+				end
+			end
+			print(
+				string.format(
+					"[ReceiveContact] row 23: %d poses; hips shift up to %.2f, far foot slide up to %.2f, full-lunge shoulder tilt up to %.0f deg",
+					n,
+					maxShift,
+					maxSlide,
+					maxTilt
+				)
+			)
+		end
+	)
+
+	test(
+		"row 24: the body layer moves the platform out to the ball (realised reach on the box points)",
+		function()
+			local box, size = TouchMath.receiveBox(ROOT, 1)
+			local sweet = ReceiveContact.sweetSpot(ROOT, P)
+			local h = size / 2 + Vector3.new(R, R, R)
+			local pts: { Vector3 } = {}
+			for i = 0, 8 do
+				for j = 0, 2 do
+					for k = 0, 8 do
+						local l = Vector3.new((-1 + i / 4) * h.X, (-1 + j) * h.Y, (-1 + k / 4) * h.Z)
+						table.insert(pts, box * l)
+					end
+				end
+			end
+			local vIn = Vector3.new(-30, -12, 0)
+			local armsOnly, withBody, withCheat, worse = 0, 0, 0, 0
+			local sumArms, sumBody = 0, 0
+			for _, pt in pts do
+				local d = ROOT:VectorToObjectSpace(pt - sweet)
+				local function gapFor(pose: PoseMath.Pose, lean: number): number
+					local leaned = ArmReach.lean("Receive", ROOT, pose, pt, RIG, lean, 1)
+					local torso = ArmReach.torsoFrame(ROOT, leaned, RIG)
+					local target = ReceiveContact.platform(
+						pt,
+						vIn,
+						ReceiveContact.passDir(ROOT, P),
+						R,
+						pt - ROOT.Position,
+						false,
+						P
+					)
+					local solved =
+						ArmReach.solvePlatform(torso, leaned, target, RIG, SOFT, P.Proximal, P.Passes)
+					local posed = leaned
+					for _, side in ArmReach.Arms.Receive do
+						local a = solved[side]
+						posed = ArmReach.apply(posed, side, a[1], a[2], a[3], a[4], 1)
+					end
+					return (ArmReach.platformPoint(torso, posed, RIG, P.Proximal) - target).Magnitude
+				end
+				local g0 = gapFor(STANCE, 0)
+				local b = ReceiveContact.budget(d, P)
+				local layered = ReceiveContact.body(
+					STANCE,
+					b,
+					ReceiveContact.zonesFor(b, d, P),
+					1,
+					LEGS,
+					nil,
+					P
+				) :: PoseMath.Pose
+				local lr = ReceiveContact.leanReach(P)
+				local need = math.clamp(Vector3.new(b.spine.X, 0, b.spine.Z).Magnitude / lr, 0, 1)
+				local g1 = gapFor(layered, P.MaxLean * need)
+				sumArms += g0
+				sumBody += g1
+				if g0 <= 0.15 then
+					armsOnly += 1
+				end
+				if g1 <= 0.15 then
+					withBody += 1
+				end
+				if g1 <= 0.15 + P.CheatMax then
+					withCheat += 1
+				end
+				if g1 > g0 + 0.15 then
+					worse += 1
+				end
+			end
+			print(
+				string.format(
+					"[ReceiveContact] row 24: %d box points (ball centre at the touch): platform within 0.15 arms only %d (%.0f %%), with the body layer %d (%.0f %%), + the 0.5 cheat %d (%.0f %%); mean gap %.2f -> %.2f",
+					#pts,
+					armsOnly,
+					100 * armsOnly / #pts,
+					withBody,
+					100 * withBody / #pts,
+					withCheat,
+					100 * withCheat / #pts,
+					sumArms / #pts,
+					sumBody / #pts
+				)
+			)
+			expect.truthy(
+				withBody > armsOnly * 1.5,
+				`the body layer reaches more of the box ({withBody} vs {armsOnly})`
+			)
+			expect.truthy(sumBody < sumArms * 0.7, "the mean gap shrinks by >= 30 %")
+			expect.truthy(worse <= #pts * 0.02, `the body layer seldom moves the platform away ({worse})`)
+		end
+	)
+
+	test(
+		"row 25: the body layer frame by frame at 30 / 60 / 144: hips <= HipSpeed, joints <= FrameCap a frame",
+		function()
+			local sweet = ReceiveContact.sweetSpot(ROOT, P)
+			local JOINTS = { "Root", "Waist", "LeftHip", "RightHip", "LeftKnee", "RightKnee" }
+			local worstJoint, worstSpeed = 0, 0
+			for _, fps in FPS do
+				local dt = 1 / fps
+				for _, aim in
+					{ Vector3.new(0, -0.5, 4.5), Vector3.new(0.5, -1.2, -3), Vector3.new(-1, 0.8, 2) }
+				do
+					local traj = pathThrough(sweet + aim, Vector3.new(-30, -12, 0))
+					local st: ReceiveContact.FrameState = {}
+					local prevBody: ReceiveContact.BodyPrev? = nil
+					local prevPose: PoseMath.Pose? = nil
+					local base: PoseMath.FeetPin? = nil
+					local last: { b: ReceiveContact.Budget, zones: ReceiveContact.Zones, bw: number }? = nil
+					local sawRelease = false
+					for i = 0, math.floor(1.2 * fps) do
+						local t = T0 + i * dt
+						local f = ReceiveContact.frame(st, traj, t, dt, ROOT, R, P)
+						-- as BodyAnimator: a prediction that ends (the ball passed) releases over BodyRelease
+						if f and f.bw > 1e-4 then
+							last = { b = f.b, zones = f.zones, bw = f.bw }
+						elseif last then
+							last.bw = ReceiveContact.releaseStep(last.bw, dt, P)
+						end
+						local w = if last then last.bw else 0
+						local pose = STANCE
+						local out: PoseMath.Pose? = nil
+						local info: ReceiveContact.BodyInfo? = nil
+						if last and (w > 1e-4 or prevBody ~= nil) then
+							base = base
+								or PoseMath.anklePoints(STANCE, LEGS.hipHalfWidth, LEGS.thigh, LEGS.shin)
+							out, info = ReceiveContact.body(
+								STANCE,
+								last.b,
+								last.zones,
+								w,
+								LEGS,
+								base,
+								P,
+								prevBody,
+								dt
+							)
+						end
+						if info then
+							local ii = info :: ReceiveContact.BodyInfo
+							if prevBody then
+								local v = (ii.shift - (prevBody :: ReceiveContact.BodyPrev).shift).Magnitude
+									/ dt
+								worstSpeed = math.max(worstSpeed, v)
+								expect.truthy(v <= P.HipSpeed + 1e-6, `{aim} @ {fps}: hips {v} studs/s`)
+							end
+							prevBody = { shift = ii.shift, pose = ii.pose }
+							pose = out :: PoseMath.Pose
+						else
+							if last and w <= 1e-4 then
+								sawRelease = true -- the layer let go fully (BodyAnimator drops rcBody here)
+								last = nil
+							end
+							prevBody = nil
+						end
+						if prevPose then
+							for _, j in JOINTS do
+								local a, c = (prevPose :: any)[j] or {}, (pose :: any)[j] or {}
+								for _, ax in { "pitch", "yaw", "roll" } do
+									local dd = math.abs((c[ax] or 0) - (a[ax] or 0))
+									worstJoint = math.max(worstJoint, dd)
+									expect.truthy(
+										dd <= P.FrameCap + 1e-6,
+										`{aim} @ {fps}: {j} {ax} moved {dd} deg in a frame`
+									)
+								end
+							end
+						end
+						prevPose = pose
+					end
+					expect.truthy(
+						sawRelease,
+						`{aim} @ {fps}: the passing ball's lunge released to 0 inside the run`
+					)
+				end
+			end
+			print(
+				string.format(
+					"[ReceiveContact] row 25: worst hip speed %.1f studs/s, worst joint step %.1f deg a frame (30 / 60 / 144)",
+					worstSpeed,
+					worstJoint
+				)
+			)
+		end
+	)
+
+	test("row 26: the body layer's wiring", function()
+		local src = fs.readFile("src/client/Controllers/BodyAnimator.luau")
+		local function at(needle: string): number
+			local i = string.find(src, needle, 1, true)
+			expect.truthy(i ~= nil, `has {needle}`)
+			return i :: number
+		end
+		local body = at("pose, torso = rcBodyLayer(st, pose, bodyW, dt, rcP), nil")
+		local lean = at(
+			"local leaned = ArmReach.lean(mode, st.source:rootCFrame(), pose, rcTarget or ball, rig, leanDeg, w)"
+		)
+		local solve = at("ArmReach.solvePlatform(t, pose, rcTarget")
+		expect.truthy(body < lean and lean < solve, "body layer, then the lean, then the platform solve")
+		at("ReceiveContact.body(pose, body.b, body.zones, w, legs, body.base, rcP, body.prev, dt)")
+		at("bodyW = body.bw * ReceiveContact.bodyWeight(now, hit.at, dt, rcP)")
+		at("leanDeg = rcP.MaxLean * need")
+		local list = fs.readFile("src/shared/TuneList.luau")
+		for _, k in { "LungeHip", "DropMax", "StepOut", "LegFlat", "BodyRelease", "StepReach" } do
+			expect.truthy(string.find(list, `"Anim.ReceiveContact.{k}"`, 1, true) ~= nil, `{k} listed`)
+		end
+	end)
 end

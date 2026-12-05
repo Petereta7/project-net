@@ -1339,3 +1339,24 @@ delete tasks (or the decision) retag them.
   - (b) **Close at our real approach speed** (the root's velocity toward the ball, capped at SprintSpeed) instead of always SprintSpeed. Standing or moving away → fixed from **≈ 14–18 studs** (with (a)). Cost: if we then sprint at a delayed ball, the delay drops faster than 0.5 s/s, so the drawn clock jumps forward by up to the delay (≈ 6 studs at 60 studs/s), the snap R-072 removed. Today only a dive does that.
   - (c) Inside our own reach (≈ 12–14 studs): nothing, by the rule. The receiver's fly-through stays there.
 - **Proposed answer:** (a) + (b), with the jump in (b) spread over 2 frames like R-164's sideways catch-up. Rows as in T-203: a remote receive 15 / 20 / 25 studs away at lag 0.1 draws ≤ 0.5 stud past the platform with us standing; in our reach the delay is 0 (0 frames off the real path); a sprint toward a delayed ball reaches 0 before our reach with ≤ 2 frames of catch-up. Until you answer, T-203 part 2 waits and C goes on with R-199.
+
+### Q-146 — T-202 part 2b / R-205: the built lunge reaches far less of the box than the per-axis budget; options for the human (Coder A, 2026-12-05 PST)
+- **Measured (offline, T062 rig, Stance, `tests/ReceiveContact.spec.luau` rows 4 and 24):**
+  - **The per-axis budget (R-205)** (side 5.11, fore / aft 3.00, up / down 2.90 studs) covers **41 %** of 729 box points at zero miss.
+    Per face: **sides 0 %** (the ball's centre at the side skin is 4.6 + 0.94 ≈ 5.5 studs out, past the 5.11 side budget), top 60 %,
+    bottom 26 %, the back of the tilted length 0 %, the front 52 %, the interior 78 %.
+  - **What the built body actually delivers** (body layer + budget lean + platform solve, 243 points of the box, the ball's centre at
+    the touch): the platform lands within 0.15 on **10 %** (arms alone: 1 %), **21 %** with the 0.5 cheat; the mean gap drops 3.26 → 1.95 studs.
+  - **Why the body falls short of the budget:** the legs. §8 hip abduction is 50°, so a planted far leg can spread ≈ 1.3 studs flat and the
+    stepping leg ≈ 1.0. The hips then move ≤ ~1.0–1.5 studs sideways (row 23: up to 1.54), not the budget's lunge 2.5 × 0.6 + hips 1.0.
+    The trunk tilt (Waist roll 30) adds ~0.5. The per-axis numbers in the research table were inferred (`[I]`), not measured on our rig.
+  - Real-contact coverage (R-205 item 2: Bots6 / `match_record` contacts) is **not measured yet**. It is owed with the Studio session.
+- **Options (none taken; the caps are unchanged, as R-205 asks):**
+  1. **A wider stance in the layer:** let the far foot follow with a short step too (a two-step shuffle-lunge), not only the 0.4 slide.
+     That roughly doubles the hip shift. It's a look change the human should see first.
+  2. **More slide** (SlideMax 0.4 → 0.6–0.8): +0.2–0.4 stud sideways, but the feet visibly skate.
+  3. **More cheat** (0.5 → 0.75): the ball is nudged further on the draw.
+  4. **Option B** (the touch fires at the closest approach inside the box, behind a measured flag): fixes the cause; gameplay + hash move.
+- **Proposed answer:** show the human the with / without screenshots of part 2b first, as built (the side balls will show a visible
+  gap), and let him pick 1–4 from the pictures. Option 1 is mine if he wants the lunge to close the gap without skating.
+- **Meanwhile:** the Studio session for the human's with / without pair, then part 2c.

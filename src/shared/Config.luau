@@ -1790,6 +1790,53 @@ local Config = {
 			PassRise = 3, -- T-202 TUNE: before the touch the pass is nominal: up 3 : 1 forward along the facing (~72 deg)
 			Passes = 5, -- T-202: forearm-point solve passes (each takes up the last one's platform-point miss; stops under 0.01). On the
 			-- 585-point Stance grid the 192 points the arms reach miss > 0.15 after 2 passes: 49, 3: 4, 4: 1, 5: 0 (most stop at 2-3)
+			-- R-205 TUNE: the reach budget per axis in the root's frame (receive-contact/animation_techniques.md §4 "Numbers for
+			-- our hitbox"). Sideways: LungeReach, HipShift, the lean (SpineHeight x sin MaxLean), ArmSide, SlideMax, CheatMax.
+			-- Fore / aft: StepReach (step-in / sit-back), ForeHips, ForeLean, ArmFore, ForeCheat. Up / down: VertReach (the
+			-- low / high zone), VertHips (knee + hip drop), VertLean, ArmVert (platform pitch), VertCheat. The cheat vector is
+			-- capped at CheatMax (vertical first) whatever the axes ask.
+			ArmSide = 0.3,
+			StepReach = 1.0,
+			ForeHips = 0.8,
+			ForeLean = 0.4,
+			ArmFore = 0.5,
+			ForeCheat = 0.3,
+			VertReach = 1.0,
+			VertHips = 0.8,
+			VertLean = 0.3,
+			ArmVert = 0.5,
+			VertCheat = 0.3,
+			-- T-202 part 2b TUNE (the body layer, ReceiveContact.body): the Root (hips) moves by LungeHip x the zone share +
+			-- the hip share, down only, at most DropMax; the near foot steps out StepOut x the hips' flat shift (lifted StepLift
+			-- mid-step); the far foot stays planted unless the far leg would spread wider than LegFlat (hip to ankle, flat),
+			-- then it slides (at most SlideMax with the budget's slide) and past that the shift gives way. The zone keys add
+			-- the trunk: side zones roll the inside shoulder down (Waist roll; the Root stays level so legIK keeps both feet) and
+			-- yaw toward the ball, low folds
+			-- forward, high sits up. Authored for Left / Centre; Right = PoseMath.mirror(Left). After the touch the layer lets
+			-- go over BodyRelease s. Client pose only: the hitbox and the hash don't move.
+			LungeHip = 0.6,
+			DropMax = 0.7,
+			StepOut = 1.3,
+			StepLift = 0.2,
+			LegFlat = 1.3,
+			BodyRelease = 0.35,
+			FarAbduct = 45, -- deg: a planted leg's hip stays >= its flat spread x cot(this) above its ankle (the drop gives way)
+			StepFlat = 1.0, -- studs: the near foot lands at most this far (flat) from its hip (§8 hip abduction 50 deg)
+			LegReach = 0.95, -- legs reach at most this x (thigh + shin) under the layer (a bent knee: no knee snap near straight)
+			ZoneKeys = {
+				-- the yaw stays under the roll: on a trunk pitched forward, Waist yaw lifts the inside shoulder (measured)
+				-- the near hip turns out (yaw +, toe toward the ball) so the stepping knee bends over the foot, not forward
+				LowLeft = {
+					Root = { pitch = -6 },
+					Waist = { pitch = -8, roll = 30, yaw = 8 },
+					LeftHip = { yaw = 35 },
+				},
+				WaistLeft = { Waist = { roll = 30, yaw = 12 }, LeftHip = { yaw = 35 } },
+				HighLeft = { Waist = { pitch = 6, roll = 18, yaw = 12 }, LeftHip = { yaw = 30 } },
+				LowCentre = { Root = { pitch = -8 }, Waist = { pitch = -8 } },
+				WaistCentre = {},
+				HighCentre = { Root = { pitch = 8 }, Waist = { pitch = 6 } },
+			},
 		},
 		-- T-181 part 3 (MOTION_WEIGHT_BALANCE §3.3) TUNE: a grounded one-shot with PinFeet (Receive, Set, BackSet, Serve) started
 		-- from a planted hold keeps each ankle where it was at the shot's start (PoseMath.feetPin / pinFeet, legIK per leg), so the

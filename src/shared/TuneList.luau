@@ -322,6 +322,12 @@ add("Animation", "Anim.ReceiveContact.IkFull", 0.01, 0, 0.3, "Receive contact: I
 add("Animation", "Anim.ReceiveContact.IkRelease", 0.01, 0.05, 0.5, "Receive contact: IK release (s)") -- T-202
 add("Animation", "Anim.ReceiveContact.DigBias", 1, 0, 15, "Receive contact: dig normal up (deg)") -- T-202
 add("Animation", "Anim.ReceiveContact.On", 1, 0, 1, "Receive contact: forearm platform (1 = on)") -- T-202
+add("Animation", "Anim.ReceiveContact.LungeHip", 0.05, 0, 1, "Receive contact: lunge share on the hips") -- T-202 2b
+add("Animation", "Anim.ReceiveContact.DropMax", 0.05, 0, 1.4, "Receive contact: hip drop max (studs)") -- T-202 2b
+add("Animation", "Anim.ReceiveContact.StepOut", 0.05, 1, 2, "Receive contact: near foot step x shift") -- T-202 2b
+add("Animation", "Anim.ReceiveContact.LegFlat", 0.05, 1, 1.8, "Receive contact: far leg spread (studs)") -- T-202 2b
+add("Animation", "Anim.ReceiveContact.BodyRelease", 0.01, 0.05, 0.8, "Receive contact: body release (s)") -- T-202 2b
+add("Animation", "Anim.ReceiveContact.StepReach", 0.05, 0, 2, "Receive contact: step-in / sit-back (studs)") -- R-205
 add("Animation", "Anim.ReceiveContact.PassRise", 0.25, 0, 8, "Receive contact: nominal pass rise (up : 1)") -- T-202
 add("Animation", "Anim.HeelPlantTime", 0.01)
 add("Animation", "Anim.ServeTossRefuseGrace", 0.05, 0.1, 1, "Refused toss: grace (s)") -- R-139

@@ -15,9 +15,15 @@
 --   * spring(state, goal, dt, p): `pc` smoothed by a critically damped spring (half-life HalfLife, speed capped at
 --     MaxSpeed); a goal that jumps more than Repick studs from the last goal flags a zone re-pick (`repicked`), which
 --     zoneBlend inertializes over Inertia s.
---   * budget(d, p): splits the needed horizontal reach `d` (studs, root-local, from the sweet spot to `pc`) in order
---     lunge (the zone pose, LungeReach) -> hips (HipShift) -> spine (LeanReach = SpineHeight x sin MaxLean) -> foot
---     slide (SlideMax) -> ball cheat (CheatMax); what's left is `miss` (the visible miss the research allows).
+--   * budget(d, p): splits the needed reach `d` (studs, root-local, from the sweet spot to `pc`) per axis (R-205):
+--     sideways lunge (LungeReach) -> hips (HipShift) -> spine (SpineHeight x sin MaxLean) -> arms (ArmSide) -> foot slide
+--     (SlideMax) -> cheat; fore / aft step-in / sit-back (StepReach) -> ForeHips -> ForeLean -> ArmFore -> cheat; up / down
+--     zone (VertReach) -> VertHips -> VertLean -> ArmVert -> cheat; the cheat vector capped at CheatMax (vertical first);
+--     what's left is `miss` (the visible miss the research allows).
+--   * body(pose, b, zones, w, legs, base, p) (T-202 part 2b): the zone keys' trunk (inside shoulder down, yaw toward the
+--     ball, low folds, high sits up) + the hips shifted by LungeHip x the zone share + the hip share (down only, <=
+--     DropMax), the near foot stepping out StepOut x the shift, the far foot planted (sliding <= SlideMax only past the
+--     LegFlat spread, then the shift gives way), legs re-solved by PoseMath.pinFeet, soles by footPlant.
 --   * zoneWeights(side, height): the 3 x 3 zone blend (low / waist / high x left / centre / right) by tent weights; the
 --     nine weights sum to 1. `side` in [-1, 1] (= the lunge share's X / LungeReach, right +), `height` = the contact's
 --     height above the root (studs) against LowY / WaistY / HighY.
@@ -40,6 +46,7 @@
 --     the along-path part is x AlongDecay per 60-fps frame (AlongDecay ^ (since x 60)). Seconds, not frames (R-206: the
 --     same look at 30 / 60 / 144 fps).
 
+local PoseMath = require("./PoseMath")
 local Trajectory = require("./Trajectory")
 
 local ReceiveContact = {}
@@ -83,6 +90,29 @@ export type Params = {
 	On: number, -- T-202 part 2a: 1 = the platform layer drives the Receive reach (0 = T-161's hands on the ball)
 	PassRise: number, -- T-202 part 2a: the nominal pass before the touch rises PassRise : 1 along the facing
 	Passes: number, -- T-202 part 2a: forearm-point solve passes (ArmReach.solvePlatform), stops under 0.01 studs
+	-- R-205: the per-axis budget (fore / aft and up / down; the sideways caps are the ones above)
+	ArmSide: number,
+	StepReach: number,
+	ForeHips: number,
+	ForeLean: number,
+	ArmFore: number,
+	ForeCheat: number,
+	VertReach: number,
+	VertHips: number,
+	VertLean: number,
+	ArmVert: number,
+	VertCheat: number,
+	-- T-202 part 2b: the body layer
+	LungeHip: number,
+	DropMax: number,
+	StepOut: number,
+	StepLift: number,
+	LegFlat: number,
+	BodyRelease: number,
+	LegReach: number,
+	StepFlat: number,
+	FarAbduct: number,
+	ZoneKeys: { [string]: any },
 }
 
 export type Contact = { tc: number, pc: Vector3, miss: number }
@@ -91,6 +121,7 @@ export type Budget = {
 	lunge: Vector3,
 	hips: Vector3,
 	spine: Vector3,
+	arms: Vector3,
 	slide: Vector3,
 	cheat: Vector3,
 	miss: number,
@@ -214,23 +245,63 @@ function ReceiveContact.leanReach(p: Params): number
 	return p.SpineHeight * math.sin(math.rad(p.MaxLean))
 end
 
--- Splits the horizontal reach `d` (root-local studs, Y ignored) across the layers, in order (see the header).
-function ReceiveContact.budget(d: Vector3, p: Params): Budget
-	local h = flat(d)
-	local len = h.Magnitude
-	local dir = if len > 1e-9 then h / len else Vector3.zero
-	local rest = len
-	local function take(cap: number): Vector3
-		local s = share(rest, cap)
-		rest -= s
-		return dir * s
+-- Caps `v` at `cap` with the vertical part first (the cheat's preference); returns the capped vector.
+local function capVertFirst(v: Vector3, cap: number): Vector3
+	cap = math.max(cap, 0)
+	if v.Magnitude <= cap then
+		return v
 	end
-	local lunge = take(p.LungeReach)
-	local hips = take(p.HipShift)
-	local spine = take(ReceiveContact.leanReach(p))
-	local slide = take(p.SlideMax)
-	local cheat = take(p.CheatMax)
-	return { lunge = lunge, hips = hips, spine = spine, slide = slide, cheat = cheat, miss = rest }
+	local vy = math.clamp(v.Y, -cap, cap)
+	local room = math.sqrt(math.max(cap * cap - vy * vy, 0))
+	local h = flat(v)
+	local hm = h.Magnitude
+	local hs = if hm > 1e-9 then h / hm * math.min(hm, room) else Vector3.zero
+	return Vector3.new(hs.X, vy, hs.Z)
+end
+
+-- R-205: the reach `d` (root-local studs from the sweet spot: X right, Y up, Z back) split per axis, each axis filling
+-- its own layers in order: sideways lunge -> hips -> lean -> arms -> slide -> cheat; fore / aft step-in / sit-back ->
+-- hips -> lean -> arms -> cheat; up / down zone -> hips -> lean -> arms -> cheat. Each layer's share is a root-local
+-- vector (signed per axis); the cheat vector is capped at CheatMax (vertical first) and what no layer takes is `miss`
+-- (the length of the rest).
+function ReceiveContact.budget(d: Vector3, p: Params): Budget
+	local caps: { [string]: { number } } = {
+		X = { p.LungeReach, p.HipShift, ReceiveContact.leanReach(p), p.ArmSide, p.SlideMax, p.CheatMax },
+		Z = { p.StepReach, p.ForeHips, p.ForeLean, p.ArmFore, 0, p.ForeCheat },
+		Y = { p.VertReach, p.VertHips, p.VertLean, p.ArmVert, 0, p.VertCheat },
+	}
+	local out = { {}, {}, {}, {}, {}, {} } :: { { [string]: number } }
+	local rest: { [string]: number } = { X = 0, Y = 0, Z = 0 }
+	for axis: string, list: { number } in caps do
+		local v = (d :: any)[axis] :: number
+		if not finite(v) then
+			v = 0
+		end
+		local sign = if v < 0 then -1 else 1
+		local left = math.abs(v)
+		for i, cap in list do
+			local s = share(left, cap)
+			left -= s
+			out[i][axis] = sign * s
+		end
+		rest[axis] = sign * left
+	end
+	local function vec(i: number): Vector3
+		local o = out[i]
+		return Vector3.new(o.X or 0, o.Y or 0, o.Z or 0)
+	end
+	local cheatWant = vec(6)
+	local cheat = capVertFirst(cheatWant, p.CheatMax)
+	local miss = Vector3.new(rest.X, rest.Y, rest.Z) + (cheatWant - cheat)
+	return {
+		lunge = vec(1),
+		hips = vec(2),
+		spine = vec(3),
+		arms = vec(4),
+		slide = vec(5),
+		cheat = cheat,
+		miss = miss.Magnitude,
+	}
 end
 
 local function tent(x: number, centre: number, lo: number, hi: number): number
@@ -369,17 +440,7 @@ function ReceiveContact.cheat(gap: Vector3, t: number, tc: number, p: Params): V
 	local ease = if p.CheatLead > 0
 		then math.clamp((t - (tc - p.CheatLead)) / p.CheatLead, 0, 1)
 		else (if t >= tc then 1 else 0)
-	local want = gap * ease
-	local cap = math.max(p.CheatMax, 0)
-	if want.Magnitude <= cap then
-		return want
-	end
-	local vy = math.clamp(want.Y, -cap, cap)
-	local room = math.sqrt(math.max(cap * cap - vy * vy, 0))
-	local h = flat(want)
-	local hm = h.Magnitude
-	local hs = if hm > 1e-9 then h / hm * math.min(hm, room) else Vector3.zero
-	return Vector3.new(hs.X, vy, hs.Z)
+	return capVertFirst(gap * ease, p.CheatMax)
 end
 
 -- The cheat `since` s after the touch: the part across `along` (the outgoing path) gone by SideTime s (linear), the
@@ -393,9 +454,292 @@ function ReceiveContact.decay(offset: Vector3, along: Vector3, since: number, p:
 	return a * (p.AlongDecay ^ (sec * 60)) + s * sk
 end
 
+-- T-202 part 2b: the body layer's weight: 0 until tc - ZoneLead, full by tc - IkFull, held to tc + one frame, then out
+-- over BodyRelease s.
+function ReceiveContact.bodyWeight(t: number, tc: number, frame: number, p: Params): number
+	local hold = tc + math.max(frame, 0)
+	if t <= hold then
+		return ReceiveContact.ramp(t, tc - p.ZoneLead, tc - p.IkFull)
+	end
+	if not (p.BodyRelease > 0) then
+		return 0
+	end
+	return 1 - smooth((t - hold) / p.BodyRelease)
+end
+
+-- The body weight one frame on once the prediction has ended without a touch (a ball that passed): down linearly over
+-- BodyRelease s, so the lunge never snaps back.
+function ReceiveContact.releaseStep(bw: number, dt: number, p: Params): number
+	if not (p.BodyRelease > 0) then
+		return 0
+	end
+	return math.max(0, bw - math.max(dt, 0) / p.BodyRelease)
+end
+
+-- The zones for a budget: side = the lunge's X share / LungeReach, height = the contact's height above the root.
+function ReceiveContact.zonesFor(b: Budget, d: Vector3, p: Params): Zones
+	local side = if p.LungeReach > 0 then b.lunge.X / p.LungeReach else 0
+	return ReceiveContact.zoneWeights(side, d.Y + p.Up, p)
+end
+
+type Pose = PoseMath.Pose
+
+-- The zone keys blended by `zones` (a delta pose; Right keys are the mirrored Left ones).
+function ReceiveContact.zoneDelta(zones: Zones, p: Params): Pose
+	local keys = p.ZoneKeys or {}
+	local out: Pose = {}
+	for name, wgt in zones do
+		if wgt > 1e-6 then
+			local key: Pose? = nil
+			if string.sub(name, -5) == "Right" then
+				local left = keys[string.sub(name, 1, -6) .. "Left"]
+				key = if left then PoseMath.mirror(PoseMath.expand(left)) else nil
+			else
+				local k = keys[name]
+				key = if k then PoseMath.expand(k) else nil
+			end
+			if key then
+				out = PoseMath.add(out, key, wgt)
+			end
+		end
+	end
+	return out
+end
+
+export type Legs = { hipHalfWidth: number, thigh: number, shin: number, reach: number }
+export type BodyInfo = {
+	shift: Vector3,
+	slide: number,
+	step: number,
+	near: string?,
+	feet: PoseMath.FeetPin,
+	pose: Pose,
+}
+export type BodyPrev = { shift: Vector3, pose: Pose } -- last frame's BodyInfo (shift, output pose)
+
+local SIDE_X = { Left = -1, Right = 1 }
+local BODY_FIT = 0.01 -- studs: a leg this close to its planted point has landed
+
+-- The body layer (see the header). `base` = the ankle points to plant from (the hold's, kept from the layer's first
+-- frame), nil = this pose's own. `prev` / `dt` (last frame's info) cap the hips at HipSpeed studs/s and the stepping
+-- leg at FrameCap deg a frame. w <= 0 returns `pose` itself, or, after a layered frame, `pose` with a leg still
+-- catching up step-limited (call it on until it returns nil info).
+function ReceiveContact.body(
+	pose: Pose,
+	b: Budget,
+	zones: Zones,
+	w: number,
+	legs: Legs,
+	base: PoseMath.FeetPin?,
+	p: Params,
+	prev: BodyPrev?,
+	dt: number?
+): (Pose, BodyInfo?)
+	local cap = math.max(p.FrameCap, 0)
+	local function limitLeg(out: Pose, side: string, from: Pose): boolean
+		local moved = false
+		for _, j in { side .. "Hip", side .. "Knee" } do
+			local a: PoseMath.JointPose = from[j] or {}
+			local c: PoseMath.JointPose = out[j] or {}
+			local function lim(x: number?, y: number?): number?
+				if x == nil then
+					return y
+				end
+				local v = math.clamp(y or 0, x - cap, x + cap)
+				if math.abs(v - (y or 0)) > 1e-6 then
+					moved = true
+				end
+				return v
+			end
+			out[j] =
+				{ pitch = lim(a.pitch, c.pitch), roll = lim(a.roll, c.roll), yaw = c.yaw, offset = c.offset }
+		end
+		return moved
+	end
+	if not (w > 1e-4) then
+		-- let go: done once neither leg is still catching up with the plain pose (a stepping leg is step-limited)
+		if prev == nil then
+			return pose, nil
+		end
+		local out = table.clone(pose)
+		local lagging = limitLeg(out, "Left", prev.pose)
+		lagging = limitLeg(out, "Right", prev.pose) or lagging
+		if not lagging then
+			return pose, nil
+		end
+		out = PoseMath.footPlant(out)
+		return out,
+			{
+				shift = Vector3.zero,
+				slide = 0,
+				step = 0,
+				near = nil,
+				feet = PoseMath.anklePoints(out, legs.hipHalfWidth, legs.thigh, legs.shin),
+				pose = out,
+			}
+	end
+	w = math.min(w, 1)
+	local hw, thigh, shin = legs.hipHalfWidth, legs.thigh, legs.shin
+	local feet0 = base or PoseMath.anklePoints(pose, hw, thigh, shin)
+	local posed = PoseMath.add(pose, ReceiveContact.zoneDelta(zones, p), w)
+	local rootJ: PoseMath.JointPose = posed.Root or {}
+	local offset0 = rootJ.offset or Vector3.zero
+	local want = b.lunge * p.LungeHip + b.hips
+	local shift = Vector3.new(want.X, math.clamp(want.Y, -math.max(p.DropMax, 0), 0), want.Z) * w
+	if prev and dt then
+		shift = ReceiveContact.rateLimit(prev.shift, shift, p.HipSpeed, dt) -- the hips move <= HipSpeed studs/s
+	end
+	local near: string? = if shift.X > 1e-4 then "Right" elseif shift.X < -1e-4 then "Left" else nil
+	local slideV = flat(b.slide) * w
+	local function hipAt(side: string, s: Vector3): Vector3
+		local cf = PoseMath.toCFrame(
+			"Root",
+			{ pitch = rootJ.pitch, yaw = rootJ.yaw, roll = rootJ.roll, offset = offset0 + s }
+		)
+		return cf * Vector3.new(SIDE_X[side] * hw, 0, 0)
+	end
+	-- the far foot (both when the shift is straight fore / aft) stays planted unless its leg would spread past LegFlat
+	local targets = {} :: { [string]: Vector3 }
+	local slid = 0
+	for _, side in { "Left", "Right" } do
+		if side ~= near then
+			local target = (feet0 :: any)[side] + slideV
+			local toHip = flat(hipAt(side, shift) - target)
+			local excess = toHip.Magnitude - math.max(p.LegFlat, 0)
+			if excess > 0 then
+				local u = toHip.Unit
+				local move = math.min(excess, math.max(p.SlideMax - slideV.Magnitude, 0))
+				target += u * move
+				-- past the slide the hips give way (pulled back toward the far foot)
+				shift -= u * (excess - move)
+			end
+			targets[side] = target
+			slid = math.max(slid, flat(target - (feet0 :: any)[side]).Magnitude)
+		end
+	end
+	local nearFrom: Vector3? = nil
+	local nearFull: Vector3? = nil
+	if near then
+		local from = (feet0 :: any)[near] :: Vector3
+		local target = from + flat(shift) * math.max(p.StepOut, 0)
+		-- the step never spreads the near leg past StepFlat (it lands inside the hip's abduction range)
+		local fromHip = flat(target - hipAt(near, shift))
+		local over = fromHip.Magnitude - math.max(p.StepFlat, 0)
+		if over > 0 then
+			target -= fromHip.Unit * over
+		end
+		nearFrom, nearFull = from, target
+	end
+	local lift = Vector3.yAxis * (math.max(p.StepLift, 0) * math.sin(math.pi * w))
+	local len = (thigh + shin) * math.clamp(math.min(legs.reach, p.LegReach), 0.5, 1)
+	local function solve(drop: number, k: number): (Pose, number, number)
+		if near then
+			targets[near] = (nearFrom :: Vector3):Lerp(nearFull :: Vector3, k) + lift
+		end
+		local o = table.clone(posed)
+		o.Root = {
+			pitch = rootJ.pitch,
+			yaw = rootJ.yaw,
+			roll = rootJ.roll,
+			offset = offset0 + Vector3.new(shift.X, drop, shift.Z),
+		}
+		o = PoseMath.pinFeet(o, {
+			pin = targets :: any,
+			Left = len,
+			Right = len,
+			hipHalfWidth = hw,
+			thigh = thigh,
+			shin = shin,
+		}, 1)
+		local got = PoseMath.anklePoints(o, hw, thigh, shin)
+		local farMiss, nearMiss = 0, 0
+		for _, side in { "Left", "Right" } do
+			local m = ((got :: any)[side] - (targets :: any)[side]).Magnitude
+			if side == near then
+				nearMiss = m
+			else
+				farMiss = math.max(farMiss, m)
+			end
+		end
+		return o, farMiss, nearMiss
+	end
+	-- a hip drop the legs can't fold under (legIK's limits) would lift a foot: the largest drop (bisection, 6 halvings)
+	-- the planted leg(s) land under (when no drop lands them either, the drop stays: raising the hips wouldn't help);
+	-- then, if the stepping leg can't land, the longest step it can (the same)
+	local drop = shift.Y
+	-- a planted leg spread wide needs hip height for its abduction (§8 hip roll <= 50): its hip stays at least
+	-- spread x cot(FarAbduct) above its ankle, so the drop eases off continuously as the spread grows
+	local cot = 1 / math.tan(math.rad(math.clamp(p.FarAbduct, 5, 85)))
+	for _, side in { "Left", "Right" } do
+		if side ~= near then
+			local hip = hipAt(side, Vector3.new(shift.X, 0, shift.Z))
+			local t = (targets :: any)[side] :: Vector3
+			local room = (hip.Y - t.Y) - flat(t - hip).Magnitude * cot
+			drop = math.max(drop, -math.max(room, 0))
+		end
+	end
+	local out, farMiss, nearMiss = solve(drop, 1)
+	if farMiss > BODY_FIT and drop < -1e-6 and select(2, solve(0, 1)) <= BODY_FIT then
+		local lo, hi = 0, 1 -- fractions of the drop: lo lands, hi doesn't
+		for _ = 1, 6 do
+			local mid = (lo + hi) / 2
+			local _, fm = solve(drop * mid, 1)
+			if fm <= BODY_FIT then
+				lo = mid
+			else
+				hi = mid
+			end
+		end
+		drop *= lo
+		out, farMiss, nearMiss = solve(drop, 1)
+	end
+	if near and nearMiss > BODY_FIT then
+		local lo, hi = 0, 1
+		for _ = 1, 6 do
+			local mid = (lo + hi) / 2
+			local _, _, nm = solve(drop, mid)
+			if nm <= BODY_FIT then
+				lo = mid
+			else
+				hi = mid
+			end
+		end
+		out = solve(drop, lo)
+	end
+	shift = Vector3.new(shift.X, drop, shift.Z)
+	local step = if near then flat((targets :: any)[near] - (nearFrom :: Vector3)).Magnitude else 0
+	if near and prev then
+		-- the stepping leg (in the air mid-step) turns at most FrameCap deg a frame: its knee would otherwise race as
+		-- the step starts
+		limitLeg(out, near, prev.pose)
+	end
+	out = PoseMath.footPlant(out)
+	return out, { shift = shift, slide = slid, step = step, near = near, feet = targets :: any, pose = out }
+end
+
 -- T-202 part 2a: the pre-contact platform layer, one character, one frame (BodyAnimator's Receive reach).
-export type FrameState = { spring: Spring?, tc: number?, pc: Vector3? }
-export type FrameOut = { w: number, target: Vector3, n: Vector3, tc: number, pc: Vector3, miss: number }
+-- Part 2b: + the per-axis budget `b` of the smoothed contact, its zones (a re-pick blends over Inertia s) and the body
+-- weight `bw` (bodyWeight x the reach gate).
+export type FrameState = {
+	spring: Spring?,
+	tc: number?,
+	pc: Vector3?,
+	miss: number?, -- part 2b: the kept contact's miss
+	zones: Zones?,
+	zFrom: Zones?,
+	zSince: number?,
+}
+export type FrameOut = {
+	w: number,
+	target: Vector3,
+	n: Vector3,
+	tc: number,
+	pc: Vector3,
+	miss: number,
+	bw: number,
+	b: Budget,
+	zones: Zones,
+}
 
 -- The nominal outgoing pass for the platform normal before the touch (the server's real path isn't known yet): up and
 -- forward along the root's facing, PassRise : 1.
@@ -405,9 +749,9 @@ function ReceiveContact.passDir(root: CFrame, p: Params): Vector3
 	return (f + Vector3.yAxis * math.max(p.PassRise, 0)).Unit
 end
 
--- The whole reach budget (studs): lunge + hips + spine + slide + cheat.
+-- The whole reach budget (studs) on its longest axis, sideways (R-205): lunge + hips + spine + arms + slide + cheat.
 function ReceiveContact.reachTotal(p: Params): number
-	return p.LungeReach + p.HipShift + ReceiveContact.leanReach(p) + p.SlideMax + p.CheatMax
+	return p.LungeReach + p.HipShift + ReceiveContact.leanReach(p) + p.ArmSide + p.SlideMax + p.CheatMax
 end
 
 -- 1 while the predicted miss is within the reach budget, fading to 0 at PredictRadius (a ball passing a body further
@@ -456,17 +800,19 @@ function ReceiveContact.frame(
 	local sweet = ReceiveContact.sweetSpot(root, p)
 	local c = ReceiveContact.predict(traj, t, sweet, p)
 	if c == nil then
-		state.spring, state.tc, state.pc = nil, nil, nil
+		state.spring, state.tc, state.pc, state.miss = nil, nil, nil, nil
+		state.zones, state.zFrom, state.zSince = nil, nil, nil
 		return nil
 	end
-	local tc, goal = c.tc, c.pc
+	local tc, goal, miss = c.tc, c.pc, c.miss
 	if tc - t <= 1e-4 then -- the ball is at or past its closest approach
 		if state.tc == nil or state.pc == nil then
 			return nil -- first seen already leaving: never reached for
 		end
-		tc, goal = state.tc :: number, state.pc :: Vector3
+		-- the kept contact, and its own miss (part 2b: not the receding ball's, which would gate the release away)
+		tc, goal, miss = state.tc :: number, state.pc :: Vector3, state.miss or miss
 	else
-		state.tc, state.pc = tc, goal
+		state.tc, state.pc, state.miss = tc, goal, miss
 	end
 	local sp = ReceiveContact.spring(state.spring, goal, dt, p)
 	state.spring = sp
@@ -480,8 +826,37 @@ function ReceiveContact.frame(
 		vIn.Magnitude >= p.DigSpeed,
 		p
 	)
-	local w = ReceiveContact.ikWeight(t, tc, dt, p) * ReceiveContact.gate(c.miss, p)
-	return { w = w, target = target, n = n, tc = tc, pc = sp.pos, miss = c.miss }
+	local gate = ReceiveContact.gate(miss, p)
+	local w = ReceiveContact.ikWeight(t, tc, dt, p) * gate
+	local d = root:VectorToObjectSpace(sp.pos - sweet)
+	local b = ReceiveContact.budget(d, p)
+	local goalZones = ReceiveContact.zonesFor(b, d, p)
+	if sp.repicked and state.zones then
+		state.zFrom, state.zSince = state.zones, 0
+	elseif state.zSince then
+		state.zSince = (state.zSince :: number) + math.max(dt, 0)
+	end
+	local zones = goalZones
+	if state.zFrom and state.zSince then
+		if (state.zSince :: number) >= p.Inertia then
+			state.zFrom, state.zSince = nil, nil
+		else
+			zones = ReceiveContact.zoneBlend(state.zFrom :: Zones, goalZones, state.zSince :: number, p)
+		end
+	end
+	state.zones = zones
+	local bw = ReceiveContact.bodyWeight(t, tc, dt, p) * gate
+	return {
+		w = w,
+		target = target,
+		n = n,
+		tc = tc,
+		pc = sp.pos,
+		miss = miss,
+		bw = bw,
+		b = b,
+		zones = zones,
+	}
 end
 
 return ReceiveContact
