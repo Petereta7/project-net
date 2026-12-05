@@ -56,7 +56,7 @@ return function(test)
 	test("the interface: inputs and the attribute list match the AttrName type", function()
 		expect.equal(
 			table.concat(AnimSource.INPUTS, ","),
-			"getAttribute,rootCFrame,velocity,airborne,now,hipHeight,trajectory"
+			"getAttribute,rootCFrame,velocity,airborne,now,hipHeight,launchVy,trajectory"
 		)
 		local src = fs.readFile("src/shared/AnimSource.luau")
 		local union = string.match(src, "export type AttrName = ([^\n]+)") :: string

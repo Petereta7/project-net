@@ -2077,6 +2077,11 @@ function PoseMath.stateTakeoff(started: boolean, airborne: boolean): boolean
 	return not (started and airborne)
 end
 
+-- R-198: the launch threshold for a practice bot's airborne edge. Its NetBotAir only turns true in BotService's
+-- take-off hook, and BotLocomotion puts that flag on the drawn root's timeline, so the edge is always a jump: no vy
+-- gate (the observed vy of a drawn root that has just started rising can still be under JumpMath.LAUNCH_VY).
+PoseMath.BOT_LAUNCH_VY = -math.huge
+
 function PoseMath.edgeTakeoff(started: boolean, vy: number, launchVy: number): boolean
 	return not started and vy > launchVy
 end

@@ -6755,3 +6755,38 @@ are uploaded (`StillpointFx:Active()` = `FxMath.texturesReady("Stillpoint")`, fa
 - **Scope / hash:** client pose only. The sim never reads `Anim.Poses` / `OneShots` / `ReceiveRecoil`, so the default hash 1b08f2db is unchanged by reasoning. check_all WARNs it is unmeasured (Config / TuneList changed).
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (211 s; full affected set: 224 passed + 2880 cached + 2 pending = 3106). WARN: default hash unmeasured (Config / TuneList changed; unchanged by reasoning, see above).
 - **Next (A):** T-198 part 2 (hit-stop, micro-shake, camera kick, sound tiers + grade layers, SlideBack both ways), then its Studio strips.
+
+### R-198 + R-200 — bot take-off one-shots now play: NetBotAir on the drawn root's timeline; Jumping / Died hooks disconnected on respawn (Coder A)
+- **Step 0 (Studio, confirmed the bug):** test spike Play Solo, Rojo stamp `7a0b7570…-20261205T175251Z` matched, and the 7 scripts in the path (BotInterp, Config, PoseMath, LocomotionMath, BotService, BodyAnimator, BotLocomotion) matched the disk hash. `BotDebug mode Bots6` with the human **spectating** (his character wasn't driven, so no input lock), `stillpoint never`. 40 s trace on the client: **17 bot airborne edges, 0 take-off one-shots** (`NetAnimTakeoffAt` never changed on any rig).
+- **Fix (the review's preferred path, plus one change):**
+  - `BotInterp.pushFlag / flagAt / newFlags` (pure): the flag is recorded next to the root samples (read on PreRender) and read back at `now − Anim.BotRenderDelay`.
+    - **A take-off is stamped at the previous root sample's time.** That is when the drawn root starts rising toward the first airborne sample (R-076's rest copy for a standing jump).
+    - **A landing is stamped at its receive time.** That is when the drawn root reaches the floor sample.
+    - Stamps never go backwards. 8 changes are kept.
+  - `BotLocomotion`: `rig.air` / `rig.airNow`, `BotLocomotion.airborne(character)`. Its own Animate jump / fall tracks use the drawn flag too.
+  - `BodyAnimator.liveSource.airborne` reads `BotLocomotion.airborne` first, before the raw attribute.
+  - **Also needed (not in the review):** even on the drawn timeline, the drawn root's first segment can rise slowly when the jump started late in its 30 Hz interval. At 144 fps the smoothed vy then stayed under `LAUNCH_VY` 1 for 2–5 frames, past the edge frame. That is the same miss in a smaller form.
+    - New `PoseMath.BOT_LAUNCH_VY = −math.huge`: no vy gate for a live bot, because `NetBotAir` only turns true in BotService's take-off hook, so the edge is always a jump.
+    - It goes through a new `AnimSource:launchVy()` input. The live source returns it for a tracked bot and `JumpMath.LAUNCH_VY` otherwise. The replay source returns `LAUNCH_VY`, because a replay's flag and root share one timeline. AnimSource.spec's interface row is updated.
+    - The review's fallback (`Anim.TakeoffLateWindow`) wasn't needed and wasn't built.
+- **R-200:**
+  - BodyAnimator keeps one `hookConn`. It is disconnected at the start of `hookCharacter` and on `CharacterRemoving`.
+  - HitboxEditorController's `Humanoid.Died` hook is handled the same way (`diedConn`, both the CharacterAdded and the startup path).
+  - No row (view connections), as the review says.
+  - Fact-check: `Workspace.PlayerCharacterDestroyBehavior` **is not a member** in this Studio build (indexing it errors), so it's not set here either way; the disconnect is correct regardless.
+- **Rows:** new `tests/BotAirTimeline.spec` (9 rows). It runs the client chain frame by frame (server 60 Hz, a 30 Hz root stream, a still bot sends nothing, latency 0.05; BotInterp push / pushFlag / sample → observedVelocity → jumpEdgeStep) over 16 jumps (standing / running × vy0 25 / 40 × 4 phases) at 30 / 60 / 144 fps.
+  - Exactly one Takeoff per jump, within ±1 frame of the drawn root leaving the floor. The −1 is at 30 fps, on the last floor frame.
+  - Landing within ±1 frame of the drawn root reaching the floor.
+  - pushFlag stamps, the clamp, the 8-change buffer, and the BOT_LAUNCH_VY / NaN edges.
+  - Mutation rows: the raw attribute loses ≥ 20 of 48 take-offs and lands early in ≥ 8 of 16; the player gate on the drawn flag is late at 144 fps.
+  - Manual mutants: **4 of 4 killed** (take-off stamped at receive time, flagAt = newest, bot gate = player gate, no clamp; the last was killed after adding a stamp check).
+- **Studio after the fix** (same session setup, synced; checked with source probes for all 5 edits):
+  - 45 s: **18 airborne edges → 18 take-off one-shots** (Takeoff 5, ApproachTakeoff 7, BlockTakeoff 6). Landing edges 20 → 20 Landing / BlockLanding.
+  - 45 s at 59 fps: the take-off started **0 or 1 frames** after the drawn root began rising (21 jumps).
+  - 40 s: in the 4 frames after a landing one-shot started, the drawn root dropped **0.00 in 21 of 21**. It was already on the floor, so the landing is no longer early.
+  - Console: no errors from the changed files. There were 42 errors at `SpikeFx:238` on spikes: that's the stale duplicate `Shared.FxMath` (HUMAN.md 9:19, still in Studio: `ReplicatedStorage.Shared.FxMath x2`). There was also 1 asset-type warning.
+  - The side capture of a block jump wasn't taken. The 6 BlockTakeoff stamps are the evidence.
+  - Play stopped; nothing edited or saved in Edit.
+- **Scope / hash:** client cosmetic only (BotInterp, PoseMath and AnimSource additions are client-read; the sim never calls them). Default hash 1b08f2db is unchanged by reasoning; check_all's unmeasured-hash WARN names Config / TuneList from earlier commits, and this commit touches neither.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (197 s, re-run after the last spec edit; affected 79 of 289 specs).
+- **Next (A):** T-198 rest (part 2) + the T-201 receive-ring Studio strip.

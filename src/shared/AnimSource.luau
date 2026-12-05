@@ -15,6 +15,7 @@
 -- The local player's own inputs (CharacterController, ActionController) are LiveSource-only by design: in a replay
 -- every rig, the viewer's own included, is animated as a remote character.
 
+local JumpMath = require("./JumpMath")
 local ReplayTrack = require("./ReplayTrack")
 
 local AnimSource = {}
@@ -43,6 +44,7 @@ AnimSource.INPUTS = table.freeze({
 	"airborne",
 	"now",
 	"hipHeight",
+	"launchVy",
 	"trajectory",
 }) :: { string }
 
@@ -54,6 +56,9 @@ export type AnimSource = {
 	airborne: (self: AnimSource) -> boolean,
 	now: (self: AnimSource) -> number, -- game time (GameClock.localNow live, the frame's gameT in a replay)
 	hipHeight: (self: AnimSource) -> number, -- the Humanoid's standing HipHeight (dive lift)
+	-- R-198: the vy an airborne edge must pass to start a take-off one-shot: JumpMath.LAUNCH_VY, or
+	-- PoseMath.BOT_LAUNCH_VY (no gate) for a live practice bot, whose airborne flag is on its drawn root's timeline.
+	launchVy: (self: AnimSource) -> number,
 }
 
 -- The fields of a BallTrajectory payload the animator reads (Types.BallTrajectoryPayload is a superset).
@@ -251,6 +256,10 @@ function AnimSource.replay(index: Index, actor: number, hipHeight: number): Repl
 	end
 	function s.hipHeight(_self: ReplaySource): number
 		return hipHeight
+	end
+	function s.launchVy(_self: ReplaySource): number
+		-- R-198: a replay's airborne flag and root share one timeline (the recorded frame), so the player gate stays
+		return JumpMath.LAUNCH_VY
 	end
 	return s :: ReplaySource
 end

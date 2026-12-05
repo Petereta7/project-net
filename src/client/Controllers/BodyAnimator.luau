@@ -365,6 +365,12 @@ local function liveSource(character: Model, humanoid: Humanoid, root: BasePart):
 		if character == player.Character then
 			return humanoid.FloorMaterial == Enum.Material.Air
 		end
+		-- R-198: a tracked practice bot's flag on its drawn root's timeline (BotLocomotion), not the raw attribute,
+		-- which arrives ~1/30 s ahead of the drawn root (no take-off, an early landing).
+		local drawnAir = BotLocomotion.airborne(character)
+		if drawnAir ~= nil then
+			return drawnAir
+		end
 		-- T-082: a practice bot's root is anchored (kinematic, BotService): its airborne flag is a rig attribute.
 		local botAir = character:GetAttribute("NetBotAir")
 		if botAir ~= nil then
@@ -376,6 +382,14 @@ local function liveSource(character: Model, humanoid: Humanoid, root: BasePart):
 	end
 	function s.now(_self): number
 		return GameClock.localNow()
+	end
+	function s.launchVy(_self): number
+		-- R-198: a tracked bot's flag only turns true in BotService's take-off hook and is on its drawn root's timeline
+		-- (BotLocomotion.airborne), so its airborne edge is always a jump, even while the observed vy is still catching up
+		if character ~= player.Character and BotLocomotion.airborne(character) ~= nil then
+			return PoseMath.BOT_LAUNCH_VY
+		end
+		return JumpMath.LAUNCH_VY
 	end
 	function s.hipHeight(_self): number
 		return humanoid.HipHeight
@@ -1323,7 +1337,7 @@ local function stepCharacter(
 		airborne,
 		now,
 		velocity.Y,
-		JumpMath.LAUNCH_VY,
+		st.source:launchVy(), -- R-198: no vy gate for a live bot's drawn airborne edge
 		Tune.get("Anim.LandMinAir")
 	)
 	if clearApproach then
@@ -2324,12 +2338,23 @@ function BodyAnimator:Start()
 	RunService.PreRender:Connect(PerfProbe.wrap("BodyAnimator.smear", drawSmears)) -- T-168.3
 	-- R-027: the local take-off one-shot starts on the Jumping state (the release frame), not 2-3 frames later when
 	-- FloorMaterial reads Air and the root is rising past LAUNCH_VY. Remote players keep the airborne-edge path.
+	-- R-200: one Jumping hook at a time; the old character's is dropped on respawn / CharacterRemoving, so a character
+	-- that is only parented to nil isn't kept alive by it.
+	local hookConn: RBXScriptConnection? = nil
+	local function unhook()
+		if hookConn then
+			hookConn:Disconnect()
+			hookConn = nil
+		end
+	end
 	local function hookCharacter(character: Model)
+		unhook()
 		local humanoid = character:WaitForChild("Humanoid", 10)
-		if not humanoid or not humanoid:IsA("Humanoid") then
+		if not humanoid or not humanoid:IsA("Humanoid") or player.Character ~= character then
 			return
 		end
-		humanoid.StateChanged:Connect(function(_, new: Enum.HumanoidStateType)
+		unhook()
+		hookConn = humanoid.StateChanged:Connect(function(_, new: Enum.HumanoidStateType)
 			if new ~= Enum.HumanoidStateType.Jumping or player.Character ~= character then
 				return
 			end
@@ -2352,6 +2377,7 @@ function BodyAnimator:Start()
 		end)
 	end
 	player.CharacterAdded:Connect(hookCharacter)
+	player.CharacterRemoving:Connect(unhook)
 	if player.Character then
 		task.spawn(hookCharacter, player.Character)
 	end

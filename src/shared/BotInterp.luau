@@ -12,9 +12,13 @@
 --   - R-076: a bot that stood still sends nothing, so its newest sample keeps an old receive time. When a sample
 --     arrives more than 2 intervals after the last one, a copy of the last pose is inserted one interval before it,
 --     so the first moving step spans one interval instead of being drawn almost whole on one frame.
+-- R-198: the bot's airborne flag (NetBotAir) is put on the same drawn timeline (pushFlag / flagAt), so the animator's
+-- take-off / landing edges meet the drawn root instead of arriving 1/30 s ahead of it.
 
 export type Sample = { t: number, cf: CFrame }
 export type Buffer = { samples: { Sample } }
+export type FlagEntry = { t: number, v: boolean }
+export type FlagBuffer = { entries: { FlagEntry } }
 
 local BotInterp = {}
 
@@ -74,6 +78,61 @@ function BotInterp.sample(buf: Buffer, renderT: number): CFrame?
 		end
 	end
 	return s[n].cf
+end
+
+-- R-198: flag changes kept. A bot jump flips NetBotAir twice in about a second, so 8 changes cover seconds, far past
+-- any render delay (TuneList max 0.2 s).
+local KEEP_FLAGS = 8
+
+function BotInterp.newFlags(): FlagBuffer
+	return { entries = {} }
+end
+
+-- R-198: record the airborne flag as read at receive time t (only changes are stored; the first value read covers every
+-- earlier time). `buf` is the same bot's root buffer, already given this frame's sample (if one arrived).
+-- When does the drawn root leave / reach the floor? sample() draws the segment between two replicated samples, so:
+--   - a take-off (false -> true) that came with a root sample is stamped at the PREVIOUS root sample's time: the drawn
+--     root starts rising there, on its way to the first airborne sample (R-076's rest copy is that previous sample for
+--     a standing jump);
+--   - a landing (true -> false) is stamped at its own receive time: the drawn root reaches the floor sample there.
+-- Stamps never go backwards (clamped to the last change).
+function BotInterp.pushFlag(flags: FlagBuffer, buf: Buffer, t: number, v: boolean)
+	local e = flags.entries
+	local last = e[#e]
+	if last == nil then
+		table.insert(e, { t = -math.huge, v = v })
+		return
+	end
+	if last.v == v then
+		return
+	end
+	local stamp = t
+	local s = buf.samples
+	local n = #s
+	if v and n >= 2 and s[n].t >= t then
+		stamp = s[n - 1].t
+	end
+	stamp = math.max(stamp, last.t)
+	table.insert(e, { t = stamp, v = v })
+	while #e > KEEP_FLAGS do
+		table.remove(e, 1)
+	end
+end
+
+-- R-198: the flag at render time renderT: the latest change at or before it (nil when nothing was recorded; before
+-- the oldest kept change, the oldest, as sample() holds the oldest sample).
+function BotInterp.flagAt(flags: FlagBuffer, renderT: number): boolean?
+	local e = flags.entries
+	local n = #e
+	if n == 0 then
+		return nil
+	end
+	for i = n, 1, -1 do
+		if e[i].t <= renderT then
+			return e[i].v
+		end
+	end
+	return e[1].v
 end
 
 return BotInterp

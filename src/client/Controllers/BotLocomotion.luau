@@ -24,6 +24,9 @@
 -- for frames that have no PreRender. The write is local only (the
 -- server owns the root), so touches, blocks and the Stillpoint map still use the server's positions. The velocity
 -- above is observed from the interpolated root.
+-- R-198: the rig's NetBotAir attribute is recorded on the same timeline (BotInterp.pushFlag: read on PreRender with the
+-- root samples) and read back at the drawn time (BotLocomotion.airborne), so BodyAnimator's take-off / landing edges
+-- and the Animate jump / fall tracks meet the drawn root instead of arriving ~1/30 s ahead of it.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -72,6 +75,8 @@ type Rig = {
 	interp: BotInterp.Buffer, -- T-091: replicated root samples
 	written: CFrame?, -- T-091: the root CFrame as read back after our last local write
 	drawnPos: Vector3?, -- T-091: the interpolated root position drawn this frame (the velocity reads it)
+	air: BotInterp.FlagBuffer, -- R-198: NetBotAir changes on the drawn timeline
+	airNow: boolean?, -- R-198: the flag at the drawn time (set by interpRig)
 }
 
 local rigs: { [Model]: Rig } = {}
@@ -144,6 +149,8 @@ local function setup(character: Model): Rig?
 		interp = BotInterp.new(),
 		written = nil,
 		drawnPos = nil,
+		air = BotInterp.newFlags(),
+		airNow = nil,
 	}
 	rigs[character] = rig
 	character:SetAttribute("NetBotLocoSource", source) -- Studio readout
@@ -203,7 +210,7 @@ local function stepRig(rig: Rig, dt: number)
 	rig.prevPos = pos
 	local v = rig.vel
 	local speed = Vector3.new(v.X, 0, v.Z).Magnitude
-	local airborne = rig.character:GetAttribute("NetBotAir") == true
+	local airborne = rig.airNow == true -- R-198: the drawn timeline's flag
 	local hs = heightScale(rig.humanoid)
 	local state = LocomotionMath.state(speed, airborne, v.Y, hs)
 	if state == "Idle" then
@@ -225,6 +232,8 @@ local function interpRig(rig: Rig, now: number, delay: number)
 	if rig.written == nil or cur ~= rig.written then
 		BotInterp.push(rig.interp, now, cur, Config.Net.MaxRootStep, math.max(delay, 1 / 30))
 	end
+	BotInterp.pushFlag(rig.air, rig.interp, now, rig.character:GetAttribute("NetBotAir") == true) -- R-198
+	rig.airNow = BotInterp.flagAt(rig.air, now - delay)
 	local cf = BotInterp.sample(rig.interp, now - delay)
 	if cf then
 		root.CFrame = cf
@@ -291,6 +300,12 @@ end
 function BotLocomotion.velocity(character: Model): Vector3?
 	local rig = rigs[character]
 	return if rig then rig.vel else nil
+end
+
+-- R-198: a bot's airborne flag at its drawn time (nil for anything that is not a tracked bot rig).
+function BotLocomotion.airborne(character: Model): boolean?
+	local rig = rigs[character]
+	return if rig then rig.airNow else nil
 end
 
 function BotLocomotion:Init() end

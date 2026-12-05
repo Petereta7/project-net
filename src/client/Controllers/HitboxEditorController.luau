@@ -927,30 +927,40 @@ function HitboxEditorController:Start()
 			ReplayCam.wheel(c, input.Position.Z)
 		end
 	end)
+	-- R-200: one Died hook at a time, dropped on CharacterRemoving, so an old character that is only parented to nil
+	-- isn't kept alive by it.
+	local diedConn: RBXScriptConnection? = nil
+	local function unhookDied()
+		if diedConn then
+			diedConn:Disconnect()
+			diedConn = nil
+		end
+	end
+	local function hookDied(humanoid: Humanoid)
+		unhookDied()
+		diedConn = humanoid.Died:Connect(function()
+			if open then
+				handle("died")
+			end
+		end)
+	end
 	player.CharacterRemoving:Connect(function()
+		unhookDied()
 		if open then
 			handle("died")
 		end
 	end)
 	player.CharacterAdded:Connect(function(character: Model)
 		local humanoid = character:WaitForChild("Humanoid", 10)
-		if humanoid and humanoid:IsA("Humanoid") then
-			humanoid.Died:Connect(function()
-				if open then
-					handle("died")
-				end
-			end)
+		if humanoid and humanoid:IsA("Humanoid") and player.Character == character then
+			hookDied(humanoid)
 		end
 	end)
 	local current = player.Character
 	if current then
 		local humanoid = current:FindFirstChildOfClass("Humanoid")
 		if humanoid then
-			humanoid.Died:Connect(function()
-				if open then
-					handle("died")
-				end
-			end)
+			hookDied(humanoid)
 		end
 	end
 	RunService.Heartbeat:Connect(PerfProbe.wrap("HitboxEditorController.heartbeat", function()
