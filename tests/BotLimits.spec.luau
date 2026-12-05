@@ -54,8 +54,8 @@ local PLAYER_KEYS: { [string]: number } = {
 	["Receive.LateGrace"] = 0.08, -- T-133 (players only)
 	["Serve.BufferTime"] = 0.1,
 	["Serve.TossLandBuffer"] = 0.12,
-	["Set.BufferTime"] = 0.1,
-	["Spike.BufferTime"] = 0.1,
+	["Set.BufferTime"] = 0.5, -- T-179 (human)
+	["Spike.BufferTime"] = 0.5, -- T-179 (human)
 }
 
 local function configAt(path: string): any

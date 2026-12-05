@@ -217,7 +217,7 @@ local Config = {
 		Shape = 0, -- T-111 part 1b TUNE (discrete): hit shape, 0 = Box (the BoxSize box), 1 = Sphere (Radius around the box centre; TouchMath.hitShape)
 		Radius = 4.6, -- T-111 part 1b TUNE, studs before the Zone multiplier: the Sphere's radius (used only when Shape = 1; default = half the box's largest side)
 		BufferTime = 0.5, -- GDD 3.4 / T-033 human: hitbox stays live 0.5 s after release (was 0.2); LMB released before
-		-- the ball is in the box arms the receive this long
+		-- the ball is in the box arms the receive this long. T-179 human: receive, set and spike all use 0.5 s
 		LateGrace = 0.08, -- T-133 human (players only, bots get none): a receive release up to this long after the ball left the box still receives (server: the rewound path in [t - this, t] touches the box)
 	},
 
@@ -234,7 +234,7 @@ local Config = {
 		},
 		Shape = 0, -- T-111 part 1b TUNE (discrete): hit shape, 0 = Box (the BoxSize box), 1 = Sphere (Radius around the box centre; TouchMath.hitShape)
 		Radius = 2.3, -- T-111 part 1b TUNE, studs before the Zone multiplier: the Sphere's radius (used only when Shape = 1; default = half the box's largest side)
-		BufferTime = 0.1, -- T-021 TUNE, s: F / R pressed before the ball is in the set hitbox stays armed this long
+		BufferTime = 0.5, -- T-179 human (was 0.1, T-021): F / R pressed before the ball is in the set hitbox stays armed this long (the receive window)
 		TravelTime = 1.1, -- GDD 3.5, seconds; T-096: only the legacy set (a request without `setCharge`: bots, old clients)
 		ShortDistance = 12.2, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 9); T-040 human: court 1.5x (was 6); T-018 TUNE, studs, set distance with the camera pitched fully up or down
 		LongDistance = 36.6, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 27); T-040 human: court 1.5x (was 18); T-018 TUNE, studs, set distance with a level camera
@@ -263,7 +263,7 @@ local Config = {
 			Height = 10, -- vertical (box local Y)
 			Depth = 10, -- along the facing (box local Z)
 		},
-		BufferTime = 0.1, -- T-021 TUNE, s: LMB released before the ball is in the spike hitbox stays armed this long
+		BufferTime = 0.5, -- T-179 human (was 0.1, T-021): LMB released before the ball is in the spike hitbox stays armed this long (the receive window)
 		TakeoffGrace = 0.15, -- T-052, s: a charge started at take-off (LMB held from the ground) isn't cancelled by the floor this early
 		MinSpeed = 60, -- GDD 3.6, studs/s at charge 0
 		MaxSpeed = 140, -- GDD 3.6, studs/s at charge 1

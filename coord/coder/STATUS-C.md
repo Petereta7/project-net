@@ -761,3 +761,35 @@
 - **Hash:** tools / tests / `.claude` / CI only, no src; check_all's `default hash: a9923504 -> ?` WARN is Config / TuneList from A's 9a146432 (T-187 part 3, client-only), not this commit.
 - **Checks:** `[check_all] PASS: all 7 checks (385 s; step 4 local; cache + affected full); fingerprint bb876833cd2d`; `[check_all] skill_sync ok (0.1 s): [skill_sync] ok: 2 skills, 23 files in .claude/skills match docs/skills`.
 - **Next (C):** T-179 → T-193 → T-174 part 1.
+
+### T-179 — DONE (Coder C)
+- **Pick:** CURRENT ORDER (1:20 AM Dec 5) C line: T-191 (done f9c0020) → **T-179**. No OPEN blocker / major R for C, no pending X-###.
+- **Config (human feel decision, default, no flag):** `Set.BufferTime` 0.1 → **0.5**, `Spike.BufferTime` 0.1 → **0.5**, `Receive.BufferTime` stays 0.5;
+  each comment cites T-179 (human). Serve's 0.1 is unchanged. InputLogic's R-098 comment updated (it still said "Set / Spike 0.1 s").
+  Players (ActionController's three arm sites) and bots (`BotDriver.bufferOf`, `BotBrain` 4671's Config read) use the same keys.
+- **Server:** it has no buffer of its own. TouchService tests the ball path at the sent clientTime (the entry time) against the hitbox, so a longer
+  client window needs no server change. The rows check that the server accepts every time the client sends.
+- **Rows (`tests/PressWindow.spec`, 14):** the real receive box / set box / spike sphere on a still root, a real `Trajectory` arc, drawn frames at
+  30 / 60 / 144 fps; armed path = `InputLogic.bufferStep`, press-inside path = `TouchMath.immediateFire`; server = `<kind>SweepHit` over
+  `serverSweepSegment(traj, clientTime)` with `Net.HitTolerance`.
+  - each kind: released **0.49 s** before entry → touches, clientTime = the entry (±2 ms), never before the release, **server accepts**;
+  - released **0.51 s** before → expires, no touch;
+  - released **with the ball already inside** → fires at the last drawn frame (never after the release), server accepts. This already worked
+    (R-130's `immediateFire`), so nothing needed fixing;
+  - defaults row (0.5 / 0.5 / 0.5, Serve 0.1); in-spec mutation row (a 0.1 buffer whiffs the 0.49 s row; passed straight in, because TuneList's live
+    range for a 0.5 default is [0.125, 1.5]); source row (the three arm sites read their own key).
+  - **Mutation by hand:** Config Set / Spike back to 0.1 → the defaults, Set 0.49 s and Spike 0.49 s rows fail (3 of 14), as the task asks.
+- **Specs re-pinned:** `BotLimits.spec` PLAYER_KEYS Set / Spike 0.1 → 0.5. `SetInput.spec` "too early / too late" row: its entry frame was 0.5 s
+  into the timeline (the too-early release fell before frame 0) and the late run stopped 30 frames after the release (shorter than the buffer), so
+  T = round((0.5 + BUFFER) × fps) and the late run lasts the buffer + 2 frames. The rules are the same; only the harness was too short.
+- **Hash:** the task expected it to move, but it **didn't**: `default_hash --record` → **a9923504** (new inputs c4561dfd9609, 60 × set, phase 0):
+  side-out 72.7, first-ball 56.4, dig 44.3, kill 46.1, pass quality 0.832, rallies 2892, attacks 6247. All the same as B's T-173 flip record.
+  Phase standard vs a9923504: identical. The likely reason: bots press at their planned contact instant (`task.pressAt`), so the ball is already
+  in the box within 0.1 s and a longer window never changes a bot touch. The 14 `wrong_press:early` misses (pressed 0.34–0.6 s before the
+  planned intercept) stay misses at 0.5, so the ball never entered the box at all. `tools/default_hash.txt` re-recorded (sha / key / manifest; same hash).
+- **Notes:** (1) The owner's live Tuning range for Set / Spike.BufferTime is now [0.125, 1.5] (TuneList scales the range from the default), so 0.1
+  can no longer be set live. (2) The Architect's T-187 part 3 watch item applies now: an early spike press holds the cock for up to 0.5 s and
+  then whiffs (A's Studio call).
+- **Studio:** owed (lane A): set, receive and spike each pressed about 0.3 s early → each touches.
+- **Checks:** `[check_all] PASS: all 7 checks (430 s; step 4 local; cache + affected full); fingerprint a18a3d0423f3`; affected = full (276 of 276 specs, Config changed; 2704 passed + 160 cached = 2864). CI: `gh` isn't installed here.
+- **Next (C):** T-193 → T-174 part 1.

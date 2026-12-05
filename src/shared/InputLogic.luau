@@ -243,7 +243,7 @@ function InputLogic.armSet(s: State, now: number, charge: number, back: boolean,
 end
 
 -- R-098: which armed buffers our own sent touch of `kind` clears. After our own Receive / Set / Spike / Feint / Dive is
--- sent, the drawn ball is that touch: an armed release of another kind (Receive 0.5 s, Set / Spike 0.1 s) would fire
+-- sent, the drawn ball is that touch: an armed release of another kind (Receive / Set / Spike 0.5 s, T-179) would fire
 -- into it once it crosses that box, and after Net.OwnRetouchGuard the server faults it DoubleTouch. So every armed
 -- buffer goes. A Block clears nothing (a touch after our own block is legal, R-086 exempts it), nor does a Serve (the
 -- serve hit isn't a touch on a live rally ball) or anything else; the serve toss buffer (armedServe) is never listed.

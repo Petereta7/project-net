@@ -106,7 +106,8 @@ end
 return function(test)
 	for _, fps in RATES do
 		local dt = 1 / fps
-		local T = math.round(30 * fps / 60)
+		-- T-179: the entry frame sits past one Set.BufferTime (0.5 s now), so the too-early release is on the timeline
+		local T = math.round((0.5 + BUFFER) * fps)
 		local enterAt = (T - 0.5) * dt -- mid-frame: the ball is first inside on frame T
 		test(
 			string.format("T-096 part 2 @%d fps: tap (1-frame press) x ball entry -3..+3 sets once", fps),
@@ -194,10 +195,11 @@ return function(test)
 				expect.equal(#e.expires, 1, "early release: one whiff")
 				-- released after the ball has left the box
 				local late = frameOf(enterAt + INSIDE + 0.02, dt) + 1
-				local l = run(fps, late + 30, enterAt, {
-					{ frame = T - 2, action = "SetForward", down = true },
-					{ frame = late, action = "SetForward", down = false },
-				})
+				local l =
+					run(fps, late + math.ceil(BUFFER * fps) + 2, enterAt, { -- T-179: past the 0.5 s buffer
+						{ frame = T - 2, action = "SetForward", down = true },
+						{ frame = late, action = "SetForward", down = false },
+					})
 				expect.equal(#l.fires, 0, "late release: no set")
 				expect.equal(#l.expires, 1, "late release: one whiff")
 			end
