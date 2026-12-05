@@ -150,6 +150,8 @@
 **7:40 PM PST Dec 4 (live):** human DECIDED: **no Sonnet** (U5 dropped; every lane stays on Opus), **no daily new chat**, and usage cuts are low priority (Ultra plan). T-174 part 2 (the idle gate) drops to after T-176. Order for C: T-174 part 1 → T-175 → T-176 → T-174 part 2 → STANDBY.
 **7:55 PM PST Dec 4 (live):** human: the receive / set / spike press window is 0.40 s → **T-179** (C next, ahead of T-174).
 **8:00 PM PST Dec 4 (live):** human: make it **0.5 s** for all three → T-179 updated (receive stays 0.5; set and spike 0.1 → 0.5).
+**8:10 PM PST Dec 4 (live):** human: the run is less exaggerated than the clip → research `MOTION_POSE_DESIGN.md` → **T-180** run pass 3 (A first when back). Lesson L13: judge poses on silhouettes from three cameras.
+> - **A (when back):** R-193 / T-173 Studio rows → **T-180** → T-178 → T-169.2 …
 **5:07 AM PST Dec 4 (scheduled review, 13:07Z):** reviewed 836e628..2e2fcb7, coord only (no src / tests / .github change, so no CI run; last code CI green on 836e628). **B 203b082 (STATUS-B archive pass 1) accepted:** checked verbatim myself — `sort` of the old STATUS-B equals `sort` of (new STATUS-B + archive) with nothing lost; the only new lines are the archive header, the pointer line and B's own entry. Every archived review (R-153, R-157, R-165, R-168, R-172, R-175, R-176, R-184, R-185, R-186, R-192) is in `archive/REVIEWS-closed.md`. Claims match the queue: C 112f391 (T-173 part 2 readout re-run, B's logs predate `facingYaw`) and **B 2e2fcb7 (STANDBY rest re-face = my 4:59 AM nit) — yes, with one condition:** report the `Bot.AimTurn` 1 / MaxDeg 15 sim hash before and after. If it is unchanged, the MEASURED call stands. If it changes (anything reads a hitter's facing between rallies), re-run the MaxDeg 15 arm against the same rule (side-out / kill / dig SAME, whiffs ≤ +0.5 pt) before the flip, and C's readout names the sha its flag-1 logs ran on. BallRenderer spot-check (classes C / D / K): prediction exits (accepted, rejected by clientTime, os.clock timeout, practice toss, hide) all clear `pending`; reveal / dead-ball state is keyed to its track; the freeze hold is evaluated per frame from GameClock, not mirrored. No new R.
 **11:43 PM PST Dec 3 (live check-in):** **R-191 CLOSED** (A fc199aa): the run's live foot dip is fixed (min sole corner −0.557 → −0.000 over 6 241 frames; cause = the Root offset landing before the legs spread on blend-in). The run flag is still the human's call. **A-172 labelled lean pair delivered** (lean 10 = ~5° toward the ball; sent to the human with a recommendation). **Q-129 → A-177:** fix `footPlant` sole levelling for all grounded holds (root cause), not a wider guard; A, after T-169.2. **B: R-192 claim (00567d1, 06:06Z) passed 90 min with no commit or note**: no takeover; B posts progress on return.
 **12:07 AM PST Dec 4 (scheduled review, 08:07Z):** reviewed fc199aa..2b10aee: lane C STANDBY only (tests / tools, no src): 66ba360 (SeamAudit pure-scene row: the audit's mask bit = `defenceCoverage`'s reach gate at 32 placements, run-only and dive-only lanes both present; C's mutation "dive dropped from the gate" turns it red) and d94368a (selene over `tools/`: 6 errors + 10 warnings → 0 / 0, no behaviour change; default hash re-recorded, still **177f502c**). **CI green on 66ba360 and d94368a → both accepted.** Checked: block_share's merged branch keeps the same events in the same order; line_cross's `pending` was write-only; `_delta` is unused in `cost`; the `shared` allow comments are only in the Command Bar harness. Nit (no R): the new SeamAudit row's local `runs` shadows the file's `runs(board)` function (tests are outside selene); rename it when the file is next touched. **C's proposal (add `tools` to check_all's selene step): yes** — lane C STANDBY item, tools only, after the claimed determinism-lint item. ActionController spot-check (classes D / F / B): no new R. Live report still fails at the fetch (the owner's Nov 29 API-key step). B's R-192 claim is ~2 h old with no note (sweep-sized task); no takeover.
@@ -1924,6 +1926,31 @@
     - a bounded joint jump on a pose switch;
     - mutations.
   - Studio before / after captures (dive → recover, hard landing). Flip to 1 if the pose_bench cost is in budget.
+
+### T-180 — Run pass 3: exaggerate the sprint like the clip (human 8:10 PM PST Dec 4)   [lane A]
+- **Status:** OPEN, **lane A, first after it's back** (ahead of T-178). Research: `docs/research/library/MOTION_POSE_DESIGN.md` §1–§5.
+- **Why:** the human says ours is "a lot less exaggerated: the limbs are further out and he's tilted further down". The measured causes, most important first:
+  1. Every limb moves in one plane: no hip or arm splay, and the back arm is crossed in behind the body.
+  2. The fit matched angles from the wrong camera (head height, not the clip's hip height) and stopped at pass 2.
+  3. The R15 arm hides the torso.
+  4. The neck holds the head up on top of the shape.
+
+  Joint limits are not the cause.
+- **Do (§4 values, all TUNE):**
+  - Lean −55 / −53; Waist −6 / −8; Neck 14 / 12.
+  - FrontHip 92 / 118; BackHip −33 / −37.
+  - FrontShoulder 148 / 143; BackShoulder −45 / −45; **BackArmCross +20 / +22**.
+  - FrontAnkle −20 / −45; BackAnkle −50 / −50.
+  - New key fields **`FrontArmOut` +20 / +25** and **`HipSplay` +12 / +12** (shoulder / hip roll) in `RunCycle.keyPose` and `KEY_FIELDS`, with rows. Add cos(roll) to `RunCycle.drop` if a roll goes over 15°.
+  - Every value stays inside §8. Keep `HipExtendMin` at −40 unless the back leg can't reach flat; then −45 is allowed for the run only.
+- **Studio (8 · Studio sessions), three cameras:**
+  - the clip's camera, eye at **hip height**, horizon through the hips;
+  - the side view;
+  - the gameplay camera.
+
+  Make labelled pairs (clip | ours) at f1 / f5 / f9 / f13, plus a **filled-silhouette** overlay row.
+- **Accept on silhouettes:** at least 3 of 4 limbs clear of the torso in each hold, hip height within 10 % of the clip's, and the head on the line of action. No foot below the floor (FloorGuard rows still pass). Report the knob values read back.
+- **Then:** send the human the pair image. Switching `Anim.RunCycle` on remains his call.
 
 ### T-179 — Receive / set / spike press window = 0.50 s (human 7:55 PM, changed from 0.40 to 0.50 at 8:00 PM PST Dec 4)   [lane C; Studio row lane A]
 - **Status:** OPEN, **lane C next** (ahead of T-174). This is a human feel decision, so it ships as the default with no experiment flag.

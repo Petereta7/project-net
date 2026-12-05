@@ -15,6 +15,7 @@ When a fact here changes (Roblox ships something, a limit moves), the Architect 
 | [`PLANNING_AND_ARCHITECTURE.md`](PLANNING_AND_ARCHITECTURE.md) | Feature planning, codebase architecture, order of operations, multi-agent coordination; task template and coder checklists | Dec 3 2026 |
 | [`DEBUGGING_AND_VALIDATION.md`](DEBUGGING_AND_VALIDATION.md) | Debugging procedure, bisecting with the sim hash, validation layers, test quality, statistics, determinism, netcode debugging, reviewing agent work | Dec 3 2026 |
 | [`VFX_ART.md`](VFX_ART.md) | 2D / anime effects art: smear types, slash shapes, three-phase timing, erosion, procedural drawing recipes, per-effect sheets, and verified Roblox flipbook specs (for T-170) | Dec 3 2026 |
+| [`MOTION_POSE_DESIGN.md`](MOTION_POSE_DESIGN.md) | Motion and pose design: why our run reads less exaggerated than the clip (measured), the principles (silhouette, line of action, splay, exaggeration budgets), run pass 3 values, and rules for every future pose (for T-180) | Dec 4 2026 |
 | [`../RUN_CYCLE_CLIP.md`](../RUN_CYCLE_CLIP.md) | The human's running-animation clip: timing, poses, smear (T-168) | Dec 3 2026 |
 | [`../clips/`](../clips/) | Reference frames from the human's SPIKED clips (tap set, self-pass) | Dec 2–3 2026 |
 
