@@ -96,6 +96,7 @@ local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
 local ClientSettings = require(script.Parent.Parent.ClientSettings)
 local ContactFeedback = require(script.Parent.ContactFeedback)
+local SpikeFx = require(script.Parent.SpikeFx)
 
 -- Placeholder look (not gameplay values).
 local BALL_COLOR = Color3.fromRGB(255, 220, 60)
@@ -403,6 +404,7 @@ local function hide()
 	ball.Parent = nil
 	marker.Parent = nil
 	shadow.Transparency = 1
+	SpikeFx:ClearAll("hidden") -- T-194 part 2: rally end / ball gone: impacts, wind-ups and the trail
 end
 
 -- R-062: draw `track` (a server-resolved block) from `drawnPos` via BlockReveal instead of snapping.
@@ -432,6 +434,7 @@ local function endPractice(reason: string) -- SelfToss.EndReason or "removed"
 	local wasDrawn = practice
 	practice, practiceHold, practiceCharacter = false, false, nil
 	print(`[NET] Practice ball removed ({reason})`)
+	SpikeFx:ClearAll("practice") -- T-194 part 2 (L6)
 	if not wasDrawn then
 		return
 	end
@@ -881,6 +884,7 @@ local function render()
 	ball.CFrame = CFrame.new(pos) * rotation
 
 	placeMarks(track, pos)
+	SpikeFx:BallFrame(ball, track, track.kind, pos) -- T-194 part 2: the speed-gated spike trail
 end
 
 -- T-187 item 6: how many local predictions have replaced the drawn path so far. ActionController compares it around
@@ -1042,7 +1046,7 @@ function BallRenderer:PracticeTouch(traj: Trajectory, kind: Types.TouchKind)
 	blend, reveal, revealFor, dead, deadFor = nil, nil, nil, nil, nil
 	predictSerial += 1
 	drawn = newTrack(traj, kind, Players.LocalPlayer.UserId)
-	ContactFeedback:Touch(kind, traj.p0, traj.v0)
+	ContactFeedback:Touch(kind, traj.p0, traj.v0, true)
 	print(string.format("[NET] %s (practice) at (%.2f, %.2f, %.2f)", kind, traj.p0.X, traj.p0.Y, traj.p0.Z))
 end
 
@@ -1128,6 +1132,9 @@ end
 -- T-087: hide (true) / show (false) the live ball for the replay.
 function BallRenderer:SetHidden(on: boolean)
 	hidden = on
+	if on then
+		SpikeFx:ClearAll("replay") -- T-194 part 2
+	end
 	applyHidden()
 end
 

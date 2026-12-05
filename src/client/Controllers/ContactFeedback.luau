@@ -22,6 +22,7 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local TouchCallout = require(ReplicatedStorage.Shared.TouchCallout)
 local Types = require(ReplicatedStorage.Shared.Types)
 local ClientSettings = require(script.Parent.Parent.ClientSettings)
+local SpikeFx = require(script.Parent.SpikeFx)
 
 -- Built-in client assets (ship with every Roblox install, no upload needed). action_jump_land is the most thump-like
 -- of content/sounds (action_falling, action_footsteps_plastic, action_get_up, action_jump, action_jump_land,
@@ -119,11 +120,19 @@ local muted = false
 
 function ContactFeedback:SetMuted(on: boolean)
 	muted = on
+	if on then
+		SpikeFx:ClearAll("replay") -- T-194 part 2: the live spike effects go with the live game
+	end
 end
 
-local function touchNow(kind: Types.TouchKind, pos: Vector3, vOut: Vector3?)
+-- T-194 part 2: a spike plays SpikeFx's layered impact instead of the puff once its textures are uploaded (own = the
+-- local player's spike: the hitter's screen); before that, and for every other kind, the puff as before.
+local function touchNow(kind: Types.TouchKind, pos: Vector3, vOut: Vector3?, own: boolean?)
 	local volume, pitch = FeedbackMath.touchSound(kind, master())
 	playSound(pos, volume, pitch)
+	if kind == "Spike" and SpikeFx:Impact(pos, vOut, own == true) then
+		return
+	end
 	playPuff(pos, kind, vOut)
 end
 
@@ -133,17 +142,18 @@ function ContactFeedback:ReplayTouch(kind: Types.TouchKind, pos: Vector3)
 end
 
 -- A touch at `pos` sending the ball off at `vOut` (the new path's v0): the kind's thump at `pos`, the puff behind the ball.
-function ContactFeedback:Touch(kind: Types.TouchKind, pos: Vector3, vOut: Vector3?)
+-- `own` = the local player's touch (T-194: the spike's own-screen layers).
+function ContactFeedback:Touch(kind: Types.TouchKind, pos: Vector3, vOut: Vector3?, own: boolean?)
 	if muted then
 		return
 	end
-	touchNow(kind, pos, vOut)
+	touchNow(kind, pos, vOut, own)
 end
 
 -- The local player's predicted touch (BallRenderer:Predict): play now, skip the server's echo of `clientTime`.
 function ContactFeedback:Predicted(kind: Types.TouchKind, pos: Vector3, clientTime: number, vOut: Vector3?)
 	FeedbackMath.remember(played, clientTime)
-	ContactFeedback:Touch(kind, pos, vOut)
+	ContactFeedback:Touch(kind, pos, vOut, true)
 end
 
 -- T-187 item 4: the soft press tick (PressAck: an armed touch press, acknowledged on its own frame) at `pos` (our
@@ -207,7 +217,12 @@ end
 
 local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 	if payload and FeedbackMath.shouldPlayTouch(payload, Players.LocalPlayer.UserId, played) then
-		ContactFeedback:Touch(payload.kind, payload.p0, payload.v0)
+		ContactFeedback:Touch(
+			payload.kind,
+			payload.p0,
+			payload.v0,
+			payload.toucher == Players.LocalPlayer.UserId
+		)
 	end
 end
 

@@ -1,0 +1,331 @@
+--!strict
+-- T-194 part 2 (Coder A): the pure bookkeeping behind the pooled spike VFX view (shared/SpikeFxModel, used by
+-- client/Controllers/SpikeFx). Client presentation only: the hash doesn't move.
+-- Rows:
+--   1. one spike on a rig: stepping from the contact at 30 / 60 / 144 fps fires every emit of the plan exactly once
+--      (the same set at every rate, never early, < 1 frame late), the t = 0 emits on the contact frame, and the rig
+--      is free once the last particle is dead (<= 0.35 s);
+--   2. the pool: overlapping spikes take free rigs first; a spike with every rig busy takes the OLDEST rig (and says
+--      so, so the view clears it); a freed rig is reused;
+--   3. wind-ups: start on the first charging frame (rig + core), the own size rewritten at <= ChargeWriteRate, a
+--      remote one never rewritten (R5: no power leak), the core re-emitted once its Lifetime is over, clear when the hold
+--      ends; a full pool gives "none" (never steals a live wind-up); sweep() clears the characters that left / died;
+--   4. the budget with the view's real rules: an own full-power spike + its wind-up never has more than
+--      Spike.MaxAlive particles alive at once at 30 / 60 / 144 fps (the wind-up cleared at the contact);
+--   5. the trail: a spike path starts its clock; the server's echo of the same spike (a new Spike path inside the
+--      window) keeps it; a non-spike path clears it; a spike after the window restarts it and clears the old one;
+--      on only inside Trail.Window and at >= Trail.MinSpeed;
+--   6. clearAll (practice reset, death, rally end, replay; L6): returns every live rig, wind-up and the trail, leaves
+--      nothing live, the whole wind-up pool free again and the next spike on rig 1;
+--   7. quality: SavedQualityLevel 0 (Automatic) / nil / NaN -> AutoQuality; 1..10 kept; out of range clamped;
+--   8. props: the own wind-up's size follows the charge (x1.4 .. x2.8), a remote one is x2.1 at any charge; the
+--      aligned variant swaps the burst's transparency + ZOffset -8 (a layer without it keeps its own); the burst's
+--      lifetime = Spike.Life;
+--   9. settings: ImpactEffects / FlashEffects default on and are graphics settings; ImpactEffects off = an empty plan
+--      and no wind-up layers; until the textures are uploaded the view is inactive (the puff stays).
+-- Mutations (each seen failing, then reverted; hand-run 2026-12-05):
+--   (m1) step() without remembering `last` (every emit fires again each frame): row 1 fails.
+--   (m2) contact() taking the NEWEST busy rig: row 2 fails.
+--   (m3) windup() stealing a live rig when the pool is empty: row 3 fails.
+--   (m4) windup() rewriting the remote size: row 3 fails.
+--   (m5) path() restarting the trail clock on the echo: row 5 fails.
+--   (m6) clearAll() not giving the wind-up rigs back to the pool: row 6 fails.
+
+local Config = require("../src/shared/Config")
+local FxMath = require("../src/shared/FxMath")
+local SettingsSchema = require("../src/shared/SettingsSchema")
+local SpikeFxModel = require("../src/shared/SpikeFxModel")
+local Tune = require("../src/shared/Tune")
+local expect = require("./expect")
+
+local FX = (Config.Anim :: any).Fx
+
+local OWN: FxMath.Viewer = { own = true, impact = true, flash = true, quality = 10 }
+local REMOTE: FxMath.Viewer = { own = false, impact = true, flash = true, quality = 10 }
+
+local function key(slot: number, e: FxMath.Emit): string
+	return `{slot}:{e.layer.Name}@{e.at}`
+end
+
+return function(test)
+	test("1. one spike on a rig: every emit once at 30 / 60 / 144 fps, rig freed at the end", function()
+		local plan = FxMath.plan("Spike", OWN)
+		local ends = FxMath.endTime(plan)
+		expect.truthy(ends <= 0.35 + 1e-9, `over by 0.35 s ({ends})`)
+		local sets: { string } = {}
+		for _, fps in { 30, 60, 144 } do
+			local m = SpikeFxModel.new(3, 12)
+			local t0 = 100.123
+			local slot = SpikeFxModel.contact(m, t0, plan)
+			expect.equal(slot, 1, "first rig")
+			local seen: { [string]: number } = {}
+			local first = SpikeFxModel.step(m, t0)
+			for _, f in first do
+				expect.equal(f.emit.at, 0, "only the t = 0 emits on the contact frame")
+			end
+			expect.equal(#first, 2, "core + sparks on the contact frame (own)")
+			for _, f in first do
+				seen[key(f.slot, f.emit)] = 0
+			end
+			local frame = 0
+			while SpikeFxModel.active(m) > 0 do
+				frame += 1
+				expect.truthy(frame < fps, "the rig is freed within a second")
+				local t = frame / fps
+				for _, f in SpikeFxModel.step(m, t0 + t) do
+					local k = key(f.slot, f.emit)
+					expect.equal(seen[k], nil, `{k} fired twice at {fps} fps`)
+					expect.truthy(t >= f.emit.at - 1e-9, `{k} early`)
+					expect.truthy(t - f.emit.at < 1 / fps + 1e-9, `{k} late by >= a frame`)
+					seen[k] = t
+				end
+			end
+			expect.truthy(frame / fps >= ends - 1e-9, "not freed before the last particle dies")
+			expect.truthy(frame / fps < ends + 1 / fps + 1e-9, "freed on the frame it ends")
+			local names = {}
+			for k in seen do
+				table.insert(names, k)
+			end
+			table.sort(names)
+			expect.equal(#names, #plan, `every emit of the plan at {fps} fps`)
+			table.insert(sets, table.concat(names, ","))
+		end
+		expect.equal(sets[1], sets[2], "30 = 60 fps")
+		expect.equal(sets[2], sets[3], "60 = 144 fps")
+	end)
+
+	test("2. the pool: free rigs first, then the oldest; freed rigs reused", function()
+		local plan = FxMath.plan("Spike", REMOTE)
+		local m = SpikeFxModel.new(3, 12)
+		local a, sa = SpikeFxModel.contact(m, 1.0, plan)
+		local b, sb = SpikeFxModel.contact(m, 1.1, plan)
+		local c, sc = SpikeFxModel.contact(m, 1.2, plan)
+		expect.equal(a, 1)
+		expect.equal(b, 2)
+		expect.equal(c, 3)
+		expect.truthy(not sa and not sb and not sc, "nothing stolen while rigs are free")
+		local d, sd = SpikeFxModel.contact(m, 1.25, plan)
+		expect.equal(d, 1, "the oldest rig (started 1.0)")
+		expect.equal(sd, true, "the view must clear it first")
+		local e, se = SpikeFxModel.contact(m, 1.3, plan)
+		expect.equal(e, 2, "then the next oldest (1.1), not the newest")
+		expect.equal(se, true)
+		SpikeFxModel.step(m, 1.3 + FxMath.endTime(plan) + 0.01) -- every rig's last particle is dead
+		expect.equal(SpikeFxModel.active(m), 0, "every rig done")
+		local f, sf = SpikeFxModel.contact(m, 3, plan)
+		expect.equal(f, 1, "a freed rig, lowest first")
+		expect.equal(sf, false, "a freed rig is not stolen")
+	end)
+
+	test(
+		"3. wind-ups: start, own writes <= ChargeWriteRate, no remote writes, core re-emit, clear, full pool, sweep",
+		function()
+			local m = SpikeFxModel.new(3, 2)
+			local core = FxMath.layer("Spike", "ChargeCore") :: FxMath.Layer
+			local a, slot = SpikeFxModel.windup(m, "own", true, true, 10)
+			expect.equal(a, "start")
+			expect.equal(slot, 1)
+			local writes, cores = 0, 0
+			for f = 1, 144 do -- one second at 144 fps
+				local act = SpikeFxModel.windup(m, "own", true, true, 10 + f / 144)
+				if act == "write" then
+					writes += 1
+				elseif act == "core" then
+					cores += 1
+				else
+					expect.equal(act, "none", "only write / core / none while held")
+				end
+			end
+			expect.truthy(
+				writes + cores <= FX.Spike.ChargeWriteRate + 1,
+				`<= ChargeWriteRate rewrites a second ({writes + cores})`
+			)
+			expect.truthy(
+				writes >= FX.Spike.ChargeWriteRate - 3,
+				`the size follows the charge ({writes} writes)`
+			)
+			expect.equal(
+				cores,
+				math.floor(1 / core.Lifetime + 1e-9),
+				"the core re-emitted every Lifetime while held"
+			)
+			local r, rslot = SpikeFxModel.windup(m, "remote", true, false, 10)
+			expect.equal(r, "start")
+			expect.equal(rslot, 2)
+			local remoteWrites = 0
+			for f = 1, 144 do
+				if SpikeFxModel.windup(m, "remote", true, false, 10 + f / 144) == "write" then
+					remoteWrites += 1
+				end
+			end
+			expect.equal(remoteWrites, 0, "a remote wind-up keeps RemoteSize (R5)")
+			local full, fslot = SpikeFxModel.windup(m, "third", true, false, 11)
+			expect.equal(full, "none", "pool full: no wind-up for the third hitter")
+			expect.equal(fslot, nil, "and no live rig taken")
+			expect.equal(m.windups.own.slot, 1, "the live ones keep their rigs")
+			local c, cslot = SpikeFxModel.windup(m, "own", false, true, 11.1)
+			expect.equal(c, "clear", "the hold ended")
+			expect.equal(cslot, 1)
+			expect.equal(SpikeFxModel.windup(m, "own", false, true, 11.2), "none", "cleared once")
+			local again, aslot = SpikeFxModel.windup(m, "third", true, false, 11.3)
+			expect.equal(again, "start", "the freed rig goes to the next hitter")
+			expect.equal(aslot, 1)
+			local swept = SpikeFxModel.sweep(m, { third = true })
+			expect.equal(#swept, 1, "the remote hitter left / died")
+			expect.equal(swept[1], 2)
+			expect.equal(m.windups.remote, nil)
+			expect.equal(m.windups.third.slot, 1, "the present one stays")
+		end
+	)
+
+	test("4. budget: own full-power spike + wind-up <= MaxAlive at 30 / 60 / 144 fps", function()
+		local windup = FxMath.windupPeak(OWN)
+		local plan = FxMath.plan("Spike", OWN)
+		for _, fps in { 30, 60, 144 } do
+			local m = SpikeFxModel.new(3, 12)
+			-- a 0.6 s charge: the lines' particles from the last Lifetime before the contact are still alive after it
+			-- only if not cleared; the view clears the wind-up at the contact (EndWindup), so it never overlaps.
+			local t0 = 0.6
+			local peak = 0
+			for f = 0, math.ceil(t0 * fps) - 1 do
+				local t = f / fps
+				SpikeFxModel.windup(m, "own", true, true, t)
+			end
+			SpikeFxModel.windup(m, "own", false, true, t0) -- the contact frame: the view's EndWindup
+			expect.equal(SpikeFxModel.active(m), 0, "the wind-up is cleared at the contact")
+			SpikeFxModel.contact(m, t0, plan)
+			local frame = 0
+			while frame <= fps do
+				local t = frame / fps
+				SpikeFxModel.step(m, t0 + t)
+				peak = math.max(peak, FxMath.aliveAt(plan, t))
+				frame += 1
+			end
+			expect.truthy(windup <= FX.Spike.MaxAlive, `wind-up {windup}`)
+			expect.truthy(peak <= FX.Spike.MaxAlive, `impact peak {peak} at {fps} fps`)
+		end
+	end)
+
+	test(
+		"5. trail: spike starts it, the echo keeps it, a non-spike path clears it, window + speed gate",
+		function()
+			local window = Tune.get("Anim.Fx.Trail.Window")
+			local minSpeed = Tune.get("Anim.Fx.Trail.MinSpeed")
+			local m = SpikeFxModel.new(3, 12)
+			expect.equal(SpikeFxModel.path(m, false, 0), false, "a serve: nothing to clear")
+			expect.truthy(not SpikeFxModel.trailOn(m, 0.1, 80), "no spike, no trail")
+			expect.equal(SpikeFxModel.path(m, true, 1), false, "our predicted spike: starts the clock")
+			expect.truthy(SpikeFxModel.trailOn(m, 1.05, 80), "on at speed")
+			expect.truthy(not SpikeFxModel.trailOn(m, 1.05, minSpeed - 1), "off below MinSpeed")
+			expect.equal(
+				SpikeFxModel.path(m, true, 1.12),
+				false,
+				"the server's echo 0.12 s later: same trail"
+			)
+			expect.equal(m.trailAt, 1, "the clock is the spike's")
+			expect.truthy(not SpikeFxModel.trailOn(m, 1 + window, 80), "off at the window's end")
+			expect.equal(SpikeFxModel.path(m, false, 1.3), true, "a dig: clear the trail now")
+			expect.truthy(not SpikeFxModel.trailOn(m, 1.31, 80), "and it stays off")
+			SpikeFxModel.path(m, true, 5)
+			expect.equal(
+				SpikeFxModel.path(m, true, 5 + window + 0.01),
+				true,
+				"a new spike after the window clears the old"
+			)
+			expect.equal(m.trailAt, 5 + window + 0.01, "and restarts the clock")
+		end
+	)
+
+	test("6. clearAll (reset / death / rally end / replay) leaves nothing live", function()
+		local m = SpikeFxModel.new(3, 3)
+		local plan = FxMath.plan("Spike", OWN)
+		SpikeFxModel.contact(m, 1, plan)
+		SpikeFxModel.contact(m, 1.1, plan)
+		SpikeFxModel.windup(m, "a", true, false, 1)
+		SpikeFxModel.windup(m, "b", true, true, 1)
+		SpikeFxModel.path(m, true, 1)
+		local cleared = SpikeFxModel.clearAll(m)
+		expect.equal(#cleared.impacts, 2, "both rigs")
+		expect.equal(#cleared.windups, 2, "both wind-ups")
+		expect.equal(cleared.trail, true, "the trail")
+		expect.equal(SpikeFxModel.active(m), 0, "nothing live")
+		expect.equal(m.trailAt, nil)
+		expect.equal(#m.freeWindups, 3, "the whole wind-up pool is free again")
+		expect.equal(#SpikeFxModel.step(m, 1.2), 0, "no emit after the clear")
+		expect.truthy(not SpikeFxModel.trailOn(m, 1.2, 80), "no trail after the clear")
+		local slot, stolen = SpikeFxModel.contact(m, 2, plan)
+		expect.equal(slot, 1, "the next spike on rig 1")
+		expect.equal(stolen, false)
+		local empty = SpikeFxModel.clearAll(SpikeFxModel.new(3, 3))
+		expect.equal(#empty.impacts + #empty.windups, 0, "a clear with nothing live")
+		expect.equal(empty.trail, false)
+	end)
+
+	test("7. quality: Automatic -> AutoQuality, 1..10 kept, out of range clamped", function()
+		expect.equal(SpikeFxModel.quality(0), FX.AutoQuality, "Automatic")
+		expect.equal(SpikeFxModel.quality(nil), FX.AutoQuality, "unreadable")
+		expect.equal(SpikeFxModel.quality(0 / 0), FX.AutoQuality, "NaN")
+		for q = 1, 10 do
+			expect.equal(SpikeFxModel.quality(q), q)
+		end
+		expect.equal(SpikeFxModel.quality(14), 10)
+		expect.truthy(FX.AutoQuality > FX.LowQuality, "Automatic plays the full recipe")
+	end)
+
+	test("8. props: own size follows the charge, remote fixed, aligned variant, lifetime", function()
+		local lines = FxMath.layer("Spike", "ChargeLines") :: FxMath.Layer
+		local p0 = SpikeFxModel.props(lines, { own = true, charge = 0, aligned = false })
+		local p1 = SpikeFxModel.props(lines, { own = true, charge = 1, aligned = false })
+		expect.near(p0.size[1][2], lines.Size[1][2] * 1.4, 1e-9, "own, charge 0")
+		expect.near(p1.size[1][2], lines.Size[1][2] * 2.8, 1e-9, "own, charge 1")
+		expect.near(p1.size[2][2], lines.Size[2][2] * 2.8, 1e-9, "every key scaled")
+		for _, c in { 0, 0.3, 1 } do
+			local r = SpikeFxModel.props(lines, { own = false, charge = c, aligned = false })
+			expect.near(r.size[1][2], lines.Size[1][2] * 2.1, 1e-9, `remote at charge {c}`)
+		end
+		local burst = FxMath.layer("Spike", "ImpactBurst") :: FxMath.Layer
+		local front = SpikeFxModel.props(burst, { own = false, dist = 12, aligned = false })
+		local behind = SpikeFxModel.props(burst, { own = true, dist = 12, aligned = true })
+		expect.equal(front.zOffset, burst.ZOffset, "front viewer: the layer's ZOffset")
+		expect.equal(behind.zOffset, FX.AlignedZOffset, "aligned viewer: -8")
+		expect.equal(behind.transparency, burst.TransparencyAligned, "aligned viewer: the faster fade")
+		expect.equal(front.transparency, burst.Transparency)
+		expect.near(front.lifetime, Tune.get("Anim.Fx.Spike.Life"), 1e-9, "burst lifetime = Spike.Life")
+		local floor = FxMath.layer("Spike", "FloorRing") :: FxMath.Layer
+		local fa = SpikeFxModel.props(floor, { own = true, dist = 30, aligned = true })
+		expect.equal(fa.zOffset, floor.ZOffset, "no aligned variant: keeps its ZOffset")
+		expect.equal(fa.transparency, floor.Transparency)
+		local far = SpikeFxModel.props(burst, { own = false, dist = 36, aligned = false })
+		expect.near(
+			far.size[1][2],
+			burst.Size[1][2] * FxMath.distanceComp(36),
+			1e-9,
+			"far viewer: distance comp"
+		)
+		expect.equal(#burst.Size, 3, "the recipe's keys untouched")
+		expect.equal(burst.Size[1][2], 6.4, "the recipe's keys untouched")
+	end)
+
+	test(
+		"9. settings: ImpactEffects / FlashEffects default on; off = nothing; inactive until uploaded",
+		function()
+			local d = Config.Settings.Defaults :: any
+			expect.equal(d.ImpactEffects, true)
+			expect.equal(d.FlashEffects, true)
+			local defaults = SettingsSchema.defaults() :: any
+			expect.equal(defaults.ImpactEffects, true, "in the schema (saved)")
+			expect.equal(defaults.FlashEffects, true)
+			local off = { own = true, impact = false, flash = true, quality = 10 }
+			expect.equal(#FxMath.plan("Spike", off), 0, "ImpactEffects off: no impact")
+			expect.equal(#FxMath.windupLayers(off), 0, "ImpactEffects off: no wind-up")
+			local noFlash = { own = true, impact = true, flash = false, quality = 10 }
+			for _, e in FxMath.plan("Spike", noFlash) do
+				expect.truthy(e.layer.Name ~= "ImpactCore", "Flash off: no white core")
+			end
+			expect.truthy(
+				not FxMath.texturesReady("Spike"),
+				"inactive until the textures are uploaded: the puff stays"
+			)
+		end
+	)
+end

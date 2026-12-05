@@ -5778,3 +5778,61 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 7 checks (549 s; step 4 local; cache + affected full)`, test_all
   2718 passed + 169 cached = 2887. (Its default-hash WARN is the generic "Config changed since a2132c4"; the only new key is the HUD one above.)
 - **Next:** T-194 part 2 (pooled spike views + trail), unless the Architect re-orders; the remaining T-187 captures go into the next batch.
+
+### T-194 part 2 — DONE (Coder A)
+Pooled spike views + trail + settings (client only, cosmetic). **Inactive until the textures are uploaded:** `SpikeFx:Active()` =
+`FxMath.texturesReady("Spike")` (false today, so ContactFeedback keeps the puff and the game looks exactly as before).
+- **Pure `shared/SpikeFxModel.luau`** (all the bookkeeping, Lune-tested):
+  - **Impact rigs:** `Spike.Pool` 3 rigs. `contact()` takes a free rig, or the oldest one (the view clears it first). `step()` hands out
+    this frame's emits through `FxMath.due` and frees the rig once the last particle is dead.
+  - **Wind-ups:** `Spike.WindupPool` 12, one per charging hitter, keyed by character. The model returns start / write / core / clear:
+    - The own size is rewritten at most `ChargeWriteRate` times a second; a remote wind-up is never rewritten (R5).
+    - The core is re-emitted every Lifetime while the hold lasts.
+    - A full pool means no wind-up for the extra hitter; it never steals a live one.
+    - `sweep()` clears the characters that left or died.
+  - **Trail clock:** a spike path starts it. The server's echo of the same spike inside the window keeps that clock. A non-spike path
+    clears it.
+  - **Other:** `clearAll()`, `quality()` (SavedQualityLevel 0 = Automatic → new `Fx.AutoQuality` 10), and `props()` (per-viewer
+    Size × sizeScale, the aligned Transparency + ZOffset, the Life-scaled lifetime).
+- **View `client/Controllers/SpikeFx.luau`:**
+  - **Pooling:** every Attachment, ParticleEmitter and the Trail are made in Init: 54 attachments / 51 emitters, confirmed in Studio.
+    A contact only moves attachments, sets Size / Transparency / ZOffset / Lifetime and calls `:Emit`.
+  - **Impact:** sparks use 5 fanned child attachments along `FxMath.sparkDirs` (EmissionDirection Front, lookAt). The rings face v_out;
+    the floor ring faces +Y.
+  - **Wind-up:** at `RightHand` for every Player character and `Workspace.NetBots` rig whose hold is SpikeCharge. The own hold is read
+    from `CharacterController:GetNetPose()`, resolved in Start to avoid a require cycle; everyone else's from NetPose / NetPoseCharge.
+    The own wind-up clears at the own contact (`EndWindup`).
+  - **Trail:** BallRenderer calls `SpikeFx:BallFrame(ball, track, kind, pos)` every drawn frame. Speed comes from the drawn position
+    delta. The width comes from the attachment gap (Trail.Width), with WidthScale 1 → 0 and the Config pink → violet → clear sequence.
+  - **Clears (L6):** BallRenderer `hide()` (rally end / ball gone), `endPractice`, `SetHidden(true)` and `ContactFeedback:SetMuted(true)`
+    (replay), and switching ImpactEffects off. Death clears through the wind-up sweep (Health 0 / no hand).
+  - **Hooks:** `ContactFeedback:Touch(kind, pos, vOut, own)` gained `own` (Predicted / PracticeTouch → true; a server payload →
+    `toucher == LocalPlayer.UserId`). Spikes go to `SpikeFx:Impact`; when it returns false (inactive), the puff plays as before. Replay
+    touches keep the puff.
+- **Settings (Graphics tab):** "Spike effects" `ImpactEffects` (on) and "Flash effects" `FlashEffects` (on), in Config.Settings.Defaults,
+  so they are saved via the schema.
+- **Tests:** `SpikeFxModel.spec` has 9 rows:
+  1. every emit once at 30 / 60 / 144 fps, the same set at each rate; the rig is freed on the frame the plan ends;
+  2. the pool steals the oldest rig;
+  3. wind-up start / writes / no remote writes / core re-emit / clear / full pool / sweep;
+  4. budget ≤ 15;
+  5. trail echo / clear / window / speed;
+  6. clearAll;
+  7. quality;
+  8. props;
+  9. settings + the inactive gate.
+
+  **Mutations 6 of 6 killed** (m1 `last` not kept, m2 newest rig stolen, m3 a live wind-up stolen, m4 a remote size rewritten, m5 the
+  echo restarting the trail, m6 clearAll not freeing the wind-up rigs), each reverted.
+- **Studio (smoke only, Play Solo, nothing driven, input lock not needed):** the client boots. `NetSpikeFx` folder + trail present,
+  54 attachments / 51 emitters (= 3 × 10 + 12 × 2 / 3 × 9 + 12 × 2). Console: no game-code errors (only the known `203785492` lines).
+  The real captures (six views, distances, frames, checks a–f) need the uploaded textures first.
+- **Hash:** the new Config keys are presentation only (`Anim.Fx.Spike.Pool / WindupPool`, `Anim.Fx.AutoQuality`,
+  `Settings.Defaults.ImpactEffects / FlashEffects`; read only by FxMath / SpikeFxModel / SpikeFx / the settings menu). a9923504 is
+  unchanged by reasoning; not re-measured (O2).
+- **Animation regression (rule 2):** no pose, timing or input change.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 7 checks (153 s; step 4 local; cache + affected full)`, test_all 227
+  passed + 2678 cached = 2905. The first run failed on HitStop.spec row 7, a source scan for the word "HitStop": my comment used the
+  word, so I reworded it; the module doesn't use HitStop.
+- **Next:** T-194 part 3 (Stillpoint: grey tween + sp layers + pick / release ripples), then the texture uploads (Studio MCP
+  `open_cloud_invoke`, T-178 route) and the six-view captures.

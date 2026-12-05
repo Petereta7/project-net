@@ -1135,6 +1135,8 @@ local Config = {
 			TouchReadout = true, -- T-042, = Debug.ShowTouchReadout (set below; shown only in practice)
 			FpsCounter = false, -- T-042, small top-left FPS label
 			ContactEffect = true, -- T-043, white air puff on every touch
+			ImpactEffects = true, -- T-194, the spike's wind-up, layered impact and trail (off = none of them; other touches keep the puff)
+			FlashEffects = true, -- T-194, the bright white core flashes of the spike / Stillpoint (photosensitivity; no full-screen flashes either way)
 			TouchCallouts = true, -- T-187 item 7, whiff EARLY / LATE, reject reason, timing grade + their sounds (matches and practice)
 			SoundVolume = 0.8, -- T-043, 0..1, multiplies every contact / bounce / net thump
 			CameraKick = true, -- T-162, the small camera kick on your own spike contact (Config.Camera.Kick)
@@ -2450,11 +2452,14 @@ local Config = {
 			AlignedAngle = 65, -- T-194 TUNE, degrees
 			AlignedZOffset = -8, -- T-194 TUNE (try -3 if a blocker / the net hides it, Studio check (b))
 			LowQuality = 3, -- T-194: at UserGameSettings.SavedQualityLevel <= this only the LowQuality layers play (core + burst)
+			AutoQuality = 10, -- T-194 part 2: the quality used when SavedQualityLevel is Automatic (0): the full recipe (budget <= 15)
 			Spike = {
 				BurstScale = 1, -- T-194 TUNE (0.8-1.3): every impact layer's size x this (the wind-up keeps its own)
 				Life = 0.3, -- T-194 TUNE, s: the burst's lifetime; the other Fades layers scale with it (<= 0.35 total)
 				ChargeWriteRate = 10, -- T-194, Hz: the own client rewrites the wind-up size from the charge at most this often
 				MaxAlive = 15, -- T-194 budget: particles alive per spike at any moment (pooled, :Emit only)
+				Pool = 3, -- T-194 part 2: impact rigs made in Init (a 4th overlapping spike takes the oldest rig's place)
+				WindupPool = 12, -- T-194 part 2: wind-up rigs made in Init (one per charging hitter; more charging at once = no wind-up)
 			},
 			Stillpoint = {
 				GrayTween = 0.15, -- T-194 TUNE, s: the freeze grade tweens in (and back out on the release) over this (was a snap)
