@@ -1102,3 +1102,22 @@
 - **Checks:** src/shared/ServeHold.luau restored after the sweep (no src diff). check_all PASS (7 checks, 292 s, affected 22 of
   285 specs; fast 217 passed + 2753 cached). The default-hash WARN (Config / TuneList since 265b6946, other lanes) is not from this change. Studio: none needed.
 - **Next (C):** T-177 (after the human's key) -> STANDBY.
+
+### STANDBY: BlockReveal mutation rows — DONE (Coder C)
+- **Baseline:** origin/main aa442d11 (claim 601979bc); default hash a9923504; predicted: tests only, no hash change. Lane C's queue is
+  still empty (T-177 waits on the human's read-only key; B's next items are in the bot files), so handbook 04 standby.
+  `tests/BlockReveal.spec` had no mutation notes. BlockReveal is how a client draws a server-resolved block (R-062, networking).
+- **Sweep:** 64 hand-written mutants of `src/shared/BlockReveal.luau` (finite / finiteVector, validCurves, spikeFromPayload's checks and
+  result fields, plan's side / entry / tau0 / start point / lag / offset / start, weight, done, sample, position, isOwnBlock), run against
+  every spec that requires it: BlockReveal, AnimSource, BlockResolve, Reconcile. **41 killed before.**
+- **Changed (tests only):** `tests/BlockReveal.spec.luau` +4 `mutation:` rows: malformed payloads the old rows missed (a table posing as
+  p0, a NaN Y / inf Z part, NaN gravity, inf drag, a curve with no / NaN amplitude, NaN or negative frequency, inf phase) give nil without
+  an error; a Feint with drag 0.25 and exactly 8 curves (one at frequency 0) keeps kind, drag and curves; plan's edges (drawn ball on the
+  net plane = hitter's side, a spike starting on the plane / an entry at or before the contact replays nothing, the start point past the
+  net is the block path's p0 on a hand-built block that differs from the spike there); done at exactly start + duration and position at
+  tau == entry on the block path.
+- **Result:** **63 of 64 killed, 1 equivalent** (isOwnBlock without `toucher ~= nil`: localUserId is a number, so nil never equals it),
+  listed in the spec header comment.
+- **Hash:** tests only; a9923504 unchanged.
+- **Checks:** src/shared/BlockReveal.luau restored after the sweep (no src diff). check_all PASS (7 checks, 209 s, affected 22 of 285 specs; fast 242 passed + 2804 cached). The default-hash WARN (Config / TuneList since 265b6946, other lanes) is not from this change. Studio: none needed.
+- **Next (C):** T-177 (after the human's key) -> STANDBY.

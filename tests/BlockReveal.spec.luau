@@ -5,6 +5,11 @@
 -- at y 11.5 (below the wipe band: a normal block, sent back) from X = -3.35 and enters the box 0.04 s after contact
 -- (entry X = -0.95). The server resolves it at contact + 0.066 (bot rewind); the payload reaches the client
 -- ~0.05 s later, so the reveal starts at contact + 0.116.
+-- Mutation sweep (STANDBY, Coder C): 64 hand-written mutants of src/shared/BlockReveal.luau (finite / finiteVector,
+-- validCurves, spikeFromPayload's checks and result, plan's side / entry / tau0 / start point, weight, done, sample,
+-- position, isOwnBlock) against every spec that requires it (BlockReveal, AnimSource, BlockResolve, Reconcile). 41 killed
+-- before; the `mutation:` rows below kill 22 more -> 63 of 64. Equivalent (1): isOwnBlock's `toucher ~= nil and` dropped
+-- (localUserId is a number, so a nil toucher never equals it).
 
 local BlockReveal = require("../src/shared/BlockReveal")
 local Config = require("../src/shared/Config")
@@ -256,5 +261,133 @@ return function(test)
 		expect.equal(BlockReveal.isOwnBlock("Spike", 77, me), false, "an incoming spike")
 		expect.equal(BlockReveal.isOwnBlock("Block", nil, me), false, "no toucher")
 		expect.equal(BlockReveal.isOwnBlock(nil, nil, me), false, "no ball drawn")
+	end)
+	test(
+		"mutation: spikeFromPayload checks every vector part and every curve field (NaN / inf / missing -> nil)",
+		function()
+			local NAN = 0 / 0
+			local function curve(amplitude: any, frequency: any, phase: any): { [string]: any }
+				return { amplitude = amplitude, frequency = frequency, phase = phase }
+			end
+			local rows: { { name: string, field: string, value: any } } = {
+				{ name = "p0 a table with X / Y / Z", field = "p0", value = { X = 1, Y = 2, Z = 3 } },
+				{ name = "p0 Y NaN", field = "p0", value = Vector3.new(0, NAN, 0) },
+				{ name = "v0 Z inf", field = "v0", value = Vector3.new(0, 0, math.huge) },
+				{ name = "gravity NaN", field = "gravity", value = NAN },
+				{ name = "drag inf", field = "drag", value = math.huge },
+				{ name = "curve amplitude missing", field = "curves", value = { curve(nil, 1, 0) } },
+				{
+					name = "curve amplitude NaN",
+					field = "curves",
+					value = { curve(Vector3.new(0, 0, NAN), 1, 0) },
+				},
+				{
+					name = "curve frequency NaN",
+					field = "curves",
+					value = { curve(Vector3.new(0, 0, 0.5), NAN, 0) },
+				},
+				{
+					name = "curve frequency -1",
+					field = "curves",
+					value = { curve(Vector3.new(0, 0, 0.5), -1, 0) },
+				},
+				{
+					name = "curve phase inf",
+					field = "curves",
+					value = { curve(Vector3.new(0, 0, 0.5), 1, math.huge) },
+				},
+			}
+			for _, row in rows do
+				local p = payload()
+				p[row.field] = row.value
+				local ok, result = pcall(BlockReveal.spikeFromPayload, p)
+				expect.truthy(ok, `{row.name}: no error`)
+				expect.equal(result, nil, row.name)
+			end
+		end
+	)
+
+	test(
+		"mutation: spikeFromPayload keeps kind, curves and drag; 8 curves and frequency 0 are fine",
+		function()
+			local p = payload()
+			p.kind = "Feint"
+			p.drag = 0.25
+			local list = {}
+			for i = 1, 8 do
+				table.insert(
+					list,
+					{ amplitude = Vector3.new(0, 0, 0.1), frequency = if i == 1 then 0 else 1, phase = 0 }
+				)
+			end
+			p.curves = list
+			local s = BlockReveal.spikeFromPayload(p)
+			expect.truthy(s, "8 curves (the cap), one at frequency 0")
+			local sp = s :: BlockReveal.Spike
+			expect.equal(sp.kind, "Feint", "kind kept")
+			expect.equal(sp.traj.drag, 0.25, "drag kept")
+			expect.equal(#(sp.traj.curves :: { any }), 8, "curves kept")
+		end
+	)
+
+	test(
+		"mutation: plan's side and entry edges (on the plane, entry at the contact, start point at the entry)",
+		function()
+			local s = spike()
+			-- a hand-built block path whose start is NOT where the spike is at the entry, so the start point shows
+			local entry = T0 + LEAD
+			local b = Trajectory.new(Vector3.new(ENTRY_X, 13, 2), Vector3.new(-30, 5, 0), entry, nil, 1e-3, 0)
+			local onPlane = Vector3.new(NET_X, 11.5, 0)
+			local r = BlockReveal.plan(onPlane, s, b, ARRIVE, NET_X, DURATION)
+			expect.truthy(r.viaSpike, "drawn ball exactly on the net plane counts as the hitter's side")
+			local fromPlane =
+				Trajectory.new(Vector3.new(NET_X, 11.5, 0), Vector3.new(SPEED, 0, 0), T0, nil, 1e-3, 0)
+			expect.truthy(
+				not BlockReveal.plan(Vector3.new(-1, 11.5, 0), fromPlane, b, ARRIVE, NET_X, DURATION).viaSpike,
+				"a spike that starts on the plane has no side: from the entry"
+			)
+			local atContact = Trajectory.new(b.p0, b.v0, T0, nil, 1e-3, 0)
+			expect.truthy(
+				not BlockReveal.plan(Vector3.new(-1, 11.5, 0), s, atContact, ARRIVE, NET_X, DURATION).viaSpike,
+				"entry == contact: nothing to replay"
+			)
+			local before = Trajectory.new(b.p0, b.v0, T0 - 0.01, nil, 1e-3, 0)
+			expect.truthy(
+				not BlockReveal.plan(Vector3.new(-1, 11.5, 0), s, before, ARRIVE, NET_X, DURATION).viaSpike,
+				"entry before the contact: nothing to replay"
+			)
+			local drawn = Vector3.new(1, 12, 0)
+			local past = BlockReveal.plan(drawn, s, b, ARRIVE, NET_X, DURATION)
+			expect.equal(past.tau0, entry, "past the net: tau0 = entry")
+			expect.vecNear(
+				past.offset,
+				drawn - b.p0,
+				1e-9,
+				"offset measured from the block path's start at the entry"
+			)
+			local first = BlockReveal.position(past, ARRIVE, blockAt(b))
+			expect.vecNear(first, drawn, 1e-9, "first frame = the drawn ball")
+		end
+	)
+
+	test("mutation: done at exactly the duration; position at tau == entry is on the block path", function()
+		local r: BlockReveal.Reveal = {
+			spike = spike(),
+			entry = 2,
+			start = 1,
+			tau0 = 1,
+			lag = 0,
+			offset = Vector3.zero,
+			duration = 0.25,
+			viaSpike = false,
+		}
+		expect.truthy(BlockReveal.done(r, 1.25), "done at start + duration")
+		expect.truthy(not BlockReveal.done(r, 1.125), "not done halfway")
+		local marker = Vector3.new(99, 0, 0)
+		local pos, tau = BlockReveal.position(r, 2, function(_tau: number): Vector3
+			return marker
+		end)
+		expect.equal(tau, 2, "tau = t once done")
+		expect.vecNear(pos, marker, 0, "tau == entry -> the block path, not the spike")
 	end)
 end
