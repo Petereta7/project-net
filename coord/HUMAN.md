@@ -600,4 +600,7 @@
 - [ ] **Hitbox visuals:** only your own in matches, everyone's in practice? Today they're drawn on every player and cover silhouettes.
 - [ ] **Run bob vs floating foot:** with the new hip curve, the front foot lifts a little off the floor after each step, which you can see from your camera. Keep 0.2 (truer to the clip) or 0.35 (less float)? Decide when you see the capture.
 - [ ] **Idle with weight on one leg** (a more natural idle): yes or no?
+- [ ] **Spike landing feel:** real players hit the lowest point about 0.1 s after touchdown; SPIKED sinks slowly over about 0.4 s. Which feel do you want? (ANIM_ATTACK)
+- [ ] **Minimum wind-up time for spikes** (gameplay): a very quick spike can hit before other players see any wind-up. Add a short minimum, so opponents always get a tell, or keep it instant?
+- [ ] **Idle fidgets:** an occasional small weight shift or stretch while waiting, only when no ball is live. Yes or no?
 

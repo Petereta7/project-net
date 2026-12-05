@@ -152,6 +152,7 @@
 **8:00 PM PST Dec 4 (live):** human: make it **0.5 s** for all three → T-179 updated (receive stays 0.5; set and spike 0.1 → 0.5).
 **8:10 PM PST Dec 4 (live):** human: the run is less exaggerated than the clip → research `MOTION_POSE_DESIGN.md` → **T-180** run pass 3 (A first when back). Lesson L13: judge poses on silhouettes from three cameras.
 **8:40 PM PST Dec 4 (live):** the human asked for **complete** research → character positioning in 3 parts: weight and balance, root / feet / spacing, staging and camera (`docs/research/library/MOTION_*.md`). T-180 is extended (foot skate, bob, hop, splay); new **T-181** (landings and grounded weight), **T-182** (acceleration lean and drag), **T-183** (staging). Lane A order when back: R-193 / T-173 rows → T-180 → T-181 → T-182 → T-183 → T-178 → T-169.2.
+**9:30 PM PST Dec 4 (live):** **complete per-animation research** (attack, ball control, defense / athletic; `docs/research/library/ANIM_*.md`) → **T-184 / T-185 / T-186** (A, after T-183). T-183's back-set change is held until T-181's foot pin, because of Balance.spec. **Architect owes** the ANIMATION_RESEARCH §2 / §10.x sheet rows for T-185. Lane A order: rows → T-180 → T-181 → T-182 → T-183 → T-184 → T-185 → T-186 → T-178 → T-169.2.
 > - **A (when back):** R-193 / T-173 Studio rows → **T-180** → T-178 → T-169.2 …
 **5:07 AM PST Dec 4 (scheduled review, 13:07Z):** reviewed 836e628..2e2fcb7, coord only (no src / tests / .github change, so no CI run; last code CI green on 836e628). **B 203b082 (STATUS-B archive pass 1) accepted:** checked verbatim myself — `sort` of the old STATUS-B equals `sort` of (new STATUS-B + archive) with nothing lost; the only new lines are the archive header, the pointer line and B's own entry. Every archived review (R-153, R-157, R-165, R-168, R-172, R-175, R-176, R-184, R-185, R-186, R-192) is in `archive/REVIEWS-closed.md`. Claims match the queue: C 112f391 (T-173 part 2 readout re-run, B's logs predate `facingYaw`) and **B 2e2fcb7 (STANDBY rest re-face = my 4:59 AM nit) — yes, with one condition:** report the `Bot.AimTurn` 1 / MaxDeg 15 sim hash before and after. If it is unchanged, the MEASURED call stands. If it changes (anything reads a hitter's facing between rallies), re-run the MaxDeg 15 arm against the same rule (side-out / kill / dig SAME, whiffs ≤ +0.5 pt) before the flip, and C's readout names the sha its flag-1 logs ran on. BallRenderer spot-check (classes C / D / K): prediction exits (accepted, rejected by clientTime, os.clock timeout, practice toss, hide) all clear `pending`; reveal / dead-ball state is keyed to its track; the freeze hold is evaluated per frame from GameClock, not mirrored. No new R.
 **11:43 PM PST Dec 3 (live check-in):** **R-191 CLOSED** (A fc199aa): the run's live foot dip is fixed (min sole corner −0.557 → −0.000 over 6 241 frames; cause = the Root offset landing before the legs spread on blend-in). The run flag is still the human's call. **A-172 labelled lean pair delivered** (lean 10 = ~5° toward the ball; sent to the human with a recommendation). **Q-129 → A-177:** fix `footPlant` sole levelling for all grounded holds (root cause), not a wider guard; A, after T-169.2. **B: R-192 claim (00567d1, 06:06Z) passed 90 min with no commit or note**: no takeover; B posts progress on return.
@@ -1928,12 +1929,50 @@
     - mutations.
   - Studio before / after captures (dive → recover, hard landing). Flip to 1 if the pose_bench cost is in budget.
 
+### T-186 — Defense and athletic animation pass (`docs/research/library/ANIM_DEFENSE_ATHLETIC.md`)   [lane A]
+- **Status:** OPEN, lane A, after T-185. Visual only; items tagged GAMEPLAY there are not part of this task.
+- **Block:**
+  - apex lean toward the net with a slight pike (Root −9, Hips +12, Knees −12, Wrists 20);
+  - the press 40 % harder with a recoil (Duration 0.22);
+  - a new `BlockFall` layer, so the ~20 frames in the air aren't frozen;
+  - `BlockReadyArmFloor` 0.6 with the hands at 85, so the "will block" tell survives moving along the net;
+  - the lean-reach additive (§2).
+- **Dive:** a `ContactHold` key; `RecoverTime` 0.4 (the get-up is a rushed 9 frames today); the dive goes into `HitStop.Shots`; the reach to 175 with a straighter kick; and `DiveLags` that are actually visible at 30 fps (§3).
+- **Sprint:** the lean starts at the Root (−4), and the sprint weight is filtered so it doesn't pop in 1–2 frames on Shift or landing (§5).
+- **Recharge:** the breath slows as stamina fills (§6).
+- **Not without the human's OK:** idle fidgets (HUMAN.md).
+- **Accept:** handbook 08 pose captures (six views) plus each test in the note.
+
+### T-185 — Ball-control animation pass (`docs/research/library/ANIM_BALL_CONTROL.md`)   [lane A]
+- **Status:** OPEN, lane A, after T-184. Visual only; there's no contact-time, hitbox or travel change.
+- **Contact keys land late:** the receive contact key moves to **0.05**, held to 0.10, and the set extension to **0.06**. Today they arrive 0.12 s after the ball has left (the serve already does this, A-044).
+- **The set window:** SetReady shoulders (130, 35, −60), elbows 80. The hands go above and in front of the forehead, 2.29 apart; today they're on the ears.
+- **The bump platform:** stance shoulders (53, −30, −20), so the hands are 1.14 apart, not 2.53.
+- **Float serve:** a new `ServeStop` key holds the "high five" before the arm drops.
+- **Split step:** 0.2 s, deeper and wider. Its cue is visual only; moving it to the opponent's contact is in §3.
+- **Not possible:** ready and stance depth are at their limit (the dive spec and Balance.spec); leave them.
+- **Architect owes:** the ANIMATION_RESEARCH §2 / §10.2 / §10.3 sheet rows (contact times, SetReady targets) and the `tools/pose_harness` targets (the C rows), before A starts.
+- **Accept:** the §6 capture tests (six views, hitboxes off) and every spec green.
+
+### T-184 — Attack animation pass (`docs/research/library/ANIM_ATTACK.md`)   [lane A]
+- **Status:** OPEN, lane A, after T-183. Visual only unless marked.
+- **Spike wind-up:**
+  - new `SpikeWindupFirstArm` **0.9** (small code), so the bow-and-arrow cock shows by about 0.13 s. Today it only completes at about 0.41 s, so a quick spike never shows it.
+  - `RightShoulder.roll` 125 (elbow up);
+  - `Waist.roll` −12.
+- **Contact pose:** `Waist.roll` +15 and `Root.pitch` −12, so the shoulder line tilts about 1.1 studs (it reads as a straight "I" today); the off arm gets roll 25.
+- **Feint, bugs from the code reading:** the contact key moves 0.20 → **0.10** (the hand trails the ball by 2–4 studs today); add the missing `Cocking` and `Slerp` (a 15° pop today).
+- **Takeoff:** hold the stretch to 0.18 s with the arms open in a V. `FlightFall` gets straighter legs.
+- **Jump serve:** use `ServePunch` / `ServeFollow` instead of the Spike / Feint keys; the toss gets a crouch then a rise. **Keep the 0.08 release key** (remote sync).
+- **Not in this task, the human's calls:** the spike landing timing, and a minimum cock time (gameplay).
+- **Accept:** handbook 08 pose captures, the §2 sequence strip at 30 fps, and FK rows for the feint contact.
+
 ### T-183 — Staging: poses read from our camera and for opponents (MOTION_STAGING_CAMERA §6–§8)   [lane A]
 - **Status:** OPEN, lane A, after T-182.
 - **Do (§7, all TUNE):**
   - **SpikeCocked:** `LeftShoulder.roll` 35 (the off arm clears the head from behind), `LeftKnee` −55.
   - **Block:** `Shoulders.roll` 18. The arm gap becomes 1.24 studs, readable at 30 studs.
-  - **BackSetExtend:** `Neck` 35, `Waist` 15.
+  - **BackSetExtend:** `Neck` 35, `Waist` 15. **Caution (ANIM_BALL_CONTROL §5):** on its own this makes BackSet's worst Balance.spec margin worse (−0.591 → −0.644). Land it only after T-181's foot pin (or T-115), or with a deliberate `KNOWN` update explained in STATUS.
   - **ReceiveEnd:** Root offset (0, 0.05, −0.3), a visible up-and-forward push.
   - **DiveContact:** `RightHip` −25. Check A-068's exception.
   - **Remote spike:** when a remote swing arrives without its cock having been seen, start it from the `SpikeCocked` key, so opponents always see a wind-up (small code).

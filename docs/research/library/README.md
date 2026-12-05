@@ -19,6 +19,9 @@ When a fact here changes (Roblox ships something, a limit moves), the Architect 
 | [`MOTION_WEIGHT_BALANCE.md`](MOTION_WEIGHT_BALANCE.md) | Weight, balance, centre of mass and momentum in poses and motion; our build measured; landing, weight-shift and acceleration-lean changes (T-181, T-182) | Dec 4 2026 |
 | [`MOTION_ROOT_FEET_SPACING.md`](MOTION_ROOT_FEET_SPACING.md) | Hip height over time, foot contacts, sliding, stride versus speed, arcs and held-pose spacing; the run's foot skate and bob measured (T-180) | Dec 4 2026 |
 | [`MOTION_STAGING_CAMERA.md`](MOTION_STAGING_CAMERA.md) | Staging for our shift-lock camera and for opponents: silhouette size by distance, tells, per-pose fixes, the six-view capture protocol, camera options for the human (T-183) | Dec 4 2026 |
+| [`ANIM_ATTACK.md`](ANIM_ATTACK.md) | Per-animation research: approach, takeoff, flight, spike (cock / contact / follow), feint, attack landing, jump serve; references, 30 fps sequence, per-pose changes (T-184) | Dec 4 2026 |
+| [`ANIM_BALL_CONTROL.md`](ANIM_BALL_CONTROL.md) | Per-animation research: ready, stance, split step, shuffle, receive / dig platform, front, back and jump set, float serve; contact-key timing and the set window (T-185) | Dec 4 2026 |
+| [`ANIM_DEFENSE_ATHLETIC.md`](ANIM_DEFENSE_ATHLETIC.md) | Per-animation research: block (ready / takeoff / press / landing / lateral), dive and pancake phases and get-up, idle and fidgets, sprint blending, recharge (T-186) | Dec 4 2026 |
 | [`../RUN_CYCLE_CLIP.md`](../RUN_CYCLE_CLIP.md) | The human's running-animation clip: timing, poses, smear (T-168) | Dec 3 2026 |
 | [`../clips/`](../clips/) | Reference frames from the human's SPIKED clips (tap set, self-pass) | Dec 2–3 2026 |
 
