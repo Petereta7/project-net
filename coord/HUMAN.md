@@ -592,3 +592,4 @@
   - **The human is on Ultra**, so usage cuts are low priority. Keep only the ones that also make the coders faster or prevent mistakes: T-174 part 1 (measure), T-175 (reading diet) and T-176 (lint).
   - **No daily new Architect chat**: the U4 "fresh chat" habit is dropped, and the Architect stays in this chat.
 - **DECIDED (human, 7:55 PM PST Dec 4):** receive, set and spike all get a **0.40 s** press window: pressed early, the hitbox stays live 0.4 s; pressed with the ball already in the box, it hits at once → **T-179**. (Receive was 0.5 s; set and spike were 0.1 s.)
+- **DECIDED (human, 8:00 PM PST Dec 4), replaces the 0.40 line above:** the press window is **0.5 s** for receive, set and spike (T-179).

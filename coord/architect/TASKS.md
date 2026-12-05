@@ -149,6 +149,7 @@
 > - **B:** STANDBY BotLatency rows → T-173 flip after A's rows.
 **7:40 PM PST Dec 4 (live):** human DECIDED: **no Sonnet** (U5 dropped; every lane stays on Opus), **no daily new chat**, and usage cuts are low priority (Ultra plan). T-174 part 2 (the idle gate) drops to after T-176. Order for C: T-174 part 1 → T-175 → T-176 → T-174 part 2 → STANDBY.
 **7:55 PM PST Dec 4 (live):** human: the receive / set / spike press window is 0.40 s → **T-179** (C next, ahead of T-174).
+**8:00 PM PST Dec 4 (live):** human: make it **0.5 s** for all three → T-179 updated (receive stays 0.5; set and spike 0.1 → 0.5).
 **5:07 AM PST Dec 4 (scheduled review, 13:07Z):** reviewed 836e628..2e2fcb7, coord only (no src / tests / .github change, so no CI run; last code CI green on 836e628). **B 203b082 (STATUS-B archive pass 1) accepted:** checked verbatim myself — `sort` of the old STATUS-B equals `sort` of (new STATUS-B + archive) with nothing lost; the only new lines are the archive header, the pointer line and B's own entry. Every archived review (R-153, R-157, R-165, R-168, R-172, R-175, R-176, R-184, R-185, R-186, R-192) is in `archive/REVIEWS-closed.md`. Claims match the queue: C 112f391 (T-173 part 2 readout re-run, B's logs predate `facingYaw`) and **B 2e2fcb7 (STANDBY rest re-face = my 4:59 AM nit) — yes, with one condition:** report the `Bot.AimTurn` 1 / MaxDeg 15 sim hash before and after. If it is unchanged, the MEASURED call stands. If it changes (anything reads a hitter's facing between rallies), re-run the MaxDeg 15 arm against the same rule (side-out / kill / dig SAME, whiffs ≤ +0.5 pt) before the flip, and C's readout names the sha its flag-1 logs ran on. BallRenderer spot-check (classes C / D / K): prediction exits (accepted, rejected by clientTime, os.clock timeout, practice toss, hide) all clear `pending`; reveal / dead-ball state is keyed to its track; the freeze hold is evaluated per frame from GameClock, not mirrored. No new R.
 **11:43 PM PST Dec 3 (live check-in):** **R-191 CLOSED** (A fc199aa): the run's live foot dip is fixed (min sole corner −0.557 → −0.000 over 6 241 frames; cause = the Root offset landing before the legs spread on blend-in). The run flag is still the human's call. **A-172 labelled lean pair delivered** (lean 10 = ~5° toward the ball; sent to the human with a recommendation). **Q-129 → A-177:** fix `footPlant` sole levelling for all grounded holds (root cause), not a wider guard; A, after T-169.2. **B: R-192 claim (00567d1, 06:06Z) passed 90 min with no commit or note**: no takeover; B posts progress on return.
 **12:07 AM PST Dec 4 (scheduled review, 08:07Z):** reviewed fc199aa..2b10aee: lane C STANDBY only (tests / tools, no src): 66ba360 (SeamAudit pure-scene row: the audit's mask bit = `defenceCoverage`'s reach gate at 32 placements, run-only and dive-only lanes both present; C's mutation "dive dropped from the gate" turns it red) and d94368a (selene over `tools/`: 6 errors + 10 warnings → 0 / 0, no behaviour change; default hash re-recorded, still **177f502c**). **CI green on 66ba360 and d94368a → both accepted.** Checked: block_share's merged branch keeps the same events in the same order; line_cross's `pending` was write-only; `_delta` is unused in `cost`; the `shared` allow comments are only in the Command Bar harness. Nit (no R): the new SeamAudit row's local `runs` shadows the file's `runs(board)` function (tests are outside selene); rename it when the file is next touched. **C's proposal (add `tools` to check_all's selene step): yes** — lane C STANDBY item, tools only, after the claimed determinism-lint item. ActionController spot-check (classes D / F / B): no new R. Live report still fails at the fetch (the owner's Nov 29 API-key step). B's R-192 claim is ~2 h old with no note (sweep-sized task); no takeover.
@@ -1924,18 +1925,18 @@
     - mutations.
   - Studio before / after captures (dive → recover, hard landing). Flip to 1 if the pose_bench cost is in budget.
 
-### T-179 — Receive / set / spike press window = 0.40 s (human 7:55 PM PST Dec 4)   [lane C; Studio row lane A]
+### T-179 — Receive / set / spike press window = 0.50 s (human 7:55 PM, changed from 0.40 to 0.50 at 8:00 PM PST Dec 4)   [lane C; Studio row lane A]
 - **Status:** OPEN, **lane C next** (ahead of T-174). This is a human feel decision, so it ships as the default with no experiment flag.
-- **The human's words:** "if u receive early the hitbox exists for 0.4 seconds … if I receive and the balls already in my hitbox then it still works same with spike and set".
+- **The human's words:** 0.40 s first, then "make everything 0.5 seconds"; and "if u receive early the hitbox exists for 0.4 seconds … if I receive and the balls already in my hitbox then it still works same with spike and set".
 - **Do:**
-  - Config `Receive.BufferTime` 0.5 → **0.4**, `Set.BufferTime` 0.1 → **0.4**, `Spike.BufferTime` 0.1 → **0.4**. Each comment cites T-179 (human). Serve's buffer is unchanged.
+  - Config `Receive.BufferTime` stays **0.5**; `Set.BufferTime` 0.1 → **0.5**; `Spike.BufferTime` 0.1 → **0.5**. Each comment cites T-179 (human). Serve's buffer is unchanged.
   - Bots read the same keys (BotDriver, BotBrain:4671, Autopilot), so this is a game rule for everyone.
 - **Rows:**
-  - For each of receive, set and spike: a press 0.39 s before the ball enters the box touches.
-  - A press 0.41 s before doesn't touch.
+  - For each of receive, set and spike: a press 0.49 s before the ball enters the box touches.
+  - A press 0.51 s before doesn't touch.
   - **A press while the ball is already inside the box touches on that frame.** If that fails today, fix it in this task.
   - Server-side checks agree with the client prediction.
-  - Mutation: 0.4 → 0.1 fails the set and spike rows.
+  - Mutation: 0.5 → 0.1 fails the set and spike rows.
 - **Hash:** it moves, so re-record the default hash. Report the phase standard vs 177f502c for information only (whiffs, side-out, kill, dig). There is no rule to pass, because the human decided.
 - **Studio row (lane A batch, when A is back):** set, receive and spike each pressed early, about 0.3 s before the ball arrives: each touches.
 - The human can also try it live from the Owner menu → Tools → Tuning (`Receive/Set/Spike.BufferTime`).
