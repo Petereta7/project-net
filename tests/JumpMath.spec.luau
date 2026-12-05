@@ -336,4 +336,182 @@ return function(test)
 		expect.equal(JumpMath.vyAfter(12, 0, G, W, C), 12)
 		expect.equal(JumpMath.vyAfter(12, 1, 0, W, C), 12)
 	end)
+
+	-- Mutation rows (STANDBY, handbook 04): a sweep of 96 hand-written mutants of src/shared/JumpMath.luau against every
+	-- fast spec that requires it (JumpMath, AimCommit, AttackProbe, BlockGlide, BotBrain, BotDriver, BotStillpoint, Flight,
+	-- RunAttack, SpikeArm, SpikeFit, StillpointAccuracy, StillpointBlock): 28 killed by the older rows, 42 by the rows
+	-- below, 26 equivalent (no input a caller can give tells them apart):
+	--   launchHeight: `c <= 0` gate dropped (c 0 gives target - 0 or target · 1 either way); `w <= 0` gate dropped (the
+	--   same for every target >= 0; no caller passes a negative apex); `>` -> `>=` at hw / (1 - c) (both branches give hw
+	--   there). airTime: `v0 > w` -> `>=` (both give w / (g(1 - c)) at v0 = w); the launch-height floor (negative only for
+	--   a negative target). floatFraction: `vy > -w` -> `>=` (inside gives min(1, 0) = 0 at vy = -w).
+	--   timeToLand: `vy <= 0` -> `< 0` and `h <= 0` -> `< 0` in the early return (the phase walk returns 0 too: tau 0 at
+	--   h 0, never back otherwise); phase 1 `>=` -> `>` and phase 2 `>` -> `>=` (a zero-length phase whose root is past it);
+	--   the dur floor (an active phase never has vy below its vEnd); tau `>= 0` -> `> 0`, `<= dur` -> `< dur` and no tau
+	--   floor (a crossing at a phase end is found at tau 0 of the next; with c > 0 a root that never climbs back in phase
+	--   2 has a negative discriminant in phase 3 too).
+	--   riseAfter / vyAfter (x2 each): `step <= 0` -> `< 0` (every phase lasts > 0 s; w 0 with vy 0 takes the full-g
+	--   branch since 0 > -0 is false); `dt <= 0` -> `< 0` (dt 0 gives 0 / vy either way); `g <= 0` -> `< 0` (g 0 walks the
+	--   phases with a = 0: no change, the same answer); no w floor (w < 0 leaves the inside band (-w, w) empty: full g).
+	--   carry: `accel <= 0` -> `< 0` (accel 0 makes stopIn infinite: hvel kept); `tau <= hold` -> `<` (d 0 gives the
+	--   same). steer: the tau floor (a negative tau never enters the loop); the exact snap to the target (equal up to
+	--   rounding).
+	local function vnear(a: Vector3, b: Vector3, tol: number, what: string)
+		expect.near(a.X, b.X, tol, what .. " X")
+		expect.near(a.Y, b.Y, tol, what .. " Y")
+		expect.near(a.Z, b.Z, tol, what .. " Z")
+	end
+
+	test("mutation: a cut past MAX_CUT is clamped to 0.99 in every function that takes c", function()
+		local w = 10
+		expect.near(JumpMath.windowFromTime(1, G, 2), G * 0.01 / 2, 1e-12, "windowFromTime")
+		expect.near(JumpMath.floatExtraHeight(G, w, 2), JumpMath.floatExtraHeight(G, w, 0.99), 1e-9, "extra")
+		expect.near(JumpMath.floatExtraHeight(G, w, 2), w * w / (2 * G) * 99, 1e-9, "extra value")
+		expect.near(JumpMath.launchHeight(70, G, w, 2), JumpMath.launchHeight(70, G, w, 0.99), 1e-9, "launch")
+		-- below hw / 0.01 = 25.5 the whole jump floats; an unclamped c 2 would put the edge at -0.25.
+		expect.near(JumpMath.launchHeight(10, G, w, 2), 10 * 0.01, 1e-12, "launch inside the window")
+		expect.near(JumpMath.airTime(70, G, w, 2), JumpMath.airTime(70, G, w, 0.99), 1e-9, "air")
+		expect.near(
+			JumpMath.floatFraction(0, W47, G, 2, DT),
+			JumpMath.floatFraction(0, W47, G, 0.99, DT),
+			1e-12,
+			"fraction"
+		)
+		expect.near(
+			JumpMath.floatFraction(-W47 + 0.01, W47, G, 2, DT),
+			JumpMath.floatFraction(-W47 + 0.01, W47, G, 0.99, DT),
+			1e-12,
+			"fraction inside"
+		)
+		expect.near(JumpMath.floatCancel(2, 0.5), 0.495, 1e-12, "cancel")
+		expect.near(
+			JumpMath.timeToLand(7, 0, G, W, 2),
+			JumpMath.timeToLand(7, 0, G, W, 0.99),
+			1e-9,
+			"timeToLand"
+		)
+		expect.near(
+			JumpMath.riseAfter(30, 0.4, G, W, 2),
+			JumpMath.riseAfter(30, 0.4, G, W, 0.99),
+			1e-9,
+			"rise"
+		)
+		expect.near(
+			JumpMath.vyAfter(30, 0.4, G, W, 2),
+			JumpMath.vyAfter(30, 0.4, G, W, 0.99),
+			1e-9,
+			"vyAfter"
+		)
+	end)
+
+	test("mutation: negative T / g / speed / hold / fraction are floored at 0", function()
+		expect.equal(JumpMath.windowFromTime(-1, G, C), 0)
+		expect.equal(JumpMath.windowFromTime(1, -G, C), 0)
+		expect.equal(JumpMath.floatCancel(C, -1), 0)
+		expect.equal(JumpMath.targetHeight(-1, false, Config.Jump), Config.Jump.MinHeight)
+		expect.equal(JumpMath.targetHeight(-1, true, Config.Jump), Config.Jump.RunMinHeight)
+		expect.equal(JumpMath.carryTotal(-10, 0.2, 50), 0)
+		expect.near(JumpMath.carryTotal(10, -0.1, 50), 1, 1e-12)
+	end)
+
+	test("mutation: no gravity (g <= 0) leaves each function's no-gravity answer, never inf / NaN", function()
+		expect.equal(JumpMath.floatExtraHeight(0, W, C), 0)
+		expect.equal(JumpMath.floatExtraHeight(-G, W, C), 0)
+		expect.equal(JumpMath.launchHeight(7, 0, W, C), 7)
+		expect.equal(JumpMath.launchHeight(7, -G, W, C), 7)
+		expect.equal(JumpMath.airTime(7, 0, W, C), 0)
+		expect.equal(JumpMath.floatFraction(0, W, -G, C, DT), 1)
+		expect.equal(JumpMath.floatFraction(W + 1, W, -G, C, DT), 0)
+		expect.equal(JumpMath.launchCorrection(1, 0, 5, 7, 0), 5)
+		expect.equal(JumpMath.timeToLand(1, 5, 0, W, C), 0)
+		expect.equal(JumpMath.riseAfter(5, 1, -G, W, C), 5)
+		expect.equal(JumpMath.riseAfter(10, -1, 0, W, C), 0)
+		expect.equal(JumpMath.vyAfter(5, 1, -G, W, C), 5)
+	end)
+
+	test("mutation: a non-positive dt counts the frame as inside / outside by |vy| < w alone", function()
+		expect.equal(JumpMath.floatFraction(0, W, G, C, 0), 1)
+		expect.equal(JumpMath.floatFraction(0, W, G, C, -DT), 1)
+		expect.equal(JumpMath.floatFraction(W, W, G, C, 0), 0)
+		expect.equal(JumpMath.floatFraction(W, W, 0, C, DT), 0)
+		expect.equal(JumpMath.floatFraction(-W, W, 0, C, DT), 0)
+		-- launchFloatFraction's catch-up step never runs gravity or time backwards.
+		expect.equal(JumpMath.launchFloatFraction(W + 0.1, W, -G, C, DT), 0)
+		expect.equal(JumpMath.launchFloatFraction(W + 0.1, W, G, C, -DT), 0)
+	end)
+
+	test(
+		"mutation: a vy exactly at the top of a window narrower than one frame floats the whole frame",
+		function()
+			-- 2w / (g(1 - c)) = 0.0002 s < dt: the inside branch would give ~0.012, the above branch gives 1.
+			expect.equal(JumpMath.floatFraction(0.01, 0.01, G, C, DT), 1)
+		end
+	)
+
+	test(
+		"mutation: a target between hw and hw / (1 - c) floats the whole jump: launch = target · (1 − c)",
+		function()
+			local hw = W * W / (2 * G)
+			local target = (hw + hw / (1 - C)) / 2
+			expect.near(JumpMath.launchHeight(target, G, W, C), target * (1 - C), 1e-12)
+		end
+	)
+
+	test("mutation: LAUNCH_VY is 1 stud/s (the R-012 launch gate)", function()
+		expect.equal(JumpMath.LAUNCH_VY, 1)
+	end)
+
+	test("mutation: timeToLand graze, never-back and a negative window", function()
+		-- g 2, c 0.5 -> a 1 inside a wide window: vy 2 from 2 studs below peaks exactly at the take-off height at t 2.
+		expect.equal(JumpMath.timeToLand(-2, 2, 2, 100, 0.5), 2)
+		-- 1 stud below, rising at 1 stud/s: never climbs back, so 0 (not the time spent looking).
+		expect.equal(JumpMath.timeToLand(-1, 1, G, W, C), 0)
+		-- w < 0 is w = 0: a plain parabola.
+		expect.near(JumpMath.timeToLand(1, 10, G, -5, C), (10 + math.sqrt(100 + 2 * G)) / G, 1e-12)
+		expect.near(JumpMath.riseAfter(30, 0.2, G, -5, C), 30 * 0.2 - G * 0.04 / 2, 1e-9)
+		expect.near(JumpMath.vyAfter(30, 0.2, G, -5, C), 30 - G * 0.2, 1e-9)
+	end)
+
+	test(
+		"mutation: carry is flat, from take-off, with floored hold, a stopped root and a bad accel",
+		function()
+			local v = Vector3.new(3, 10, 4)
+			local off, vel = JumpMath.carry(v, 0.1)
+			vnear(off, Vector3.new(0.3, 0, 0.4), 1e-12, "held offset")
+			vnear(vel, Vector3.new(3, 0, 4), 1e-12, "held velocity")
+			local offN = JumpMath.carry(v, -1)
+			vnear(offN, Vector3.zero, 1e-12, "negative tau")
+			local offA, velA = JumpMath.carry(v, 0.5, 0.1, -50)
+			vnear(offA, Vector3.new(1.5, 0, 2), 1e-12, "negative accel keeps hvel (offset)")
+			vnear(velA, Vector3.new(3, 0, 4), 1e-12, "negative accel keeps hvel (velocity)")
+			local offH, velH = JumpMath.carry(v, 0.1, -0.05, 20)
+			local off0, vel0 = JumpMath.carry(v, 0.1, 0, 20)
+			vnear(offH, off0, 1e-12, "negative hold = 0 (offset)")
+			vnear(velH, vel0, 1e-12, "negative hold = 0 (velocity)")
+			local offZ, velZ = JumpMath.carry(Vector3.new(0, 5, 0), 0.5, 0.1, 50)
+			-- expect.near lets NaN through, so compare exactly.
+			expect.truthy(offZ == Vector3.zero, "no flat speed: offset 0, not NaN")
+			expect.truthy(velZ == Vector3.zero, "no flat speed: velocity 0, not NaN")
+			expect.equal(JumpMath.carryTotal(0, 0.1, 0), math.huge)
+		end
+	)
+
+	test(
+		"mutation: steer starts a past segment now, ignores a bad accel and keeps the target flat",
+		function()
+			local v = Vector3.new(10, 0, 0)
+			local target = Vector3.new(0, 5, 10)
+			local offP, velP = JumpMath.steer(v, 0.5, { { at = -1, target = target } }, 50)
+			local off0, vel0 = JumpMath.steer(v, 0.5, { { at = 0, target = target } }, 50)
+			vnear(offP, off0, 1e-9, "past at = now (offset)")
+			vnear(velP, vel0, 1e-9, "past at = now (velocity)")
+			local offA, velA = JumpMath.steer(v, 0.5, { { at = 0, target = target } }, -50)
+			vnear(offA, Vector3.new(5, 0, 0), 1e-12, "negative accel keeps hvel (offset)")
+			vnear(velA, v, 1e-12, "negative accel keeps hvel (velocity)")
+			local offT, velT = JumpMath.steer(v, 2, { { at = 0, target = target } }, 50)
+			expect.equal(velT.Y, 0)
+			expect.equal(offT.Y, 0)
+			expect.near(velT.Z, 10, 1e-9)
+		end
+	)
 end

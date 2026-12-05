@@ -967,3 +967,29 @@
 - **Hash:** a9923504 unchanged by reasoning. No sim module requires HistoryStamp (TouchMath / TechniqueMath / Types only mention it in comments), and the new Config keys are read only by HistoryStamp. check_all's default-hash WARN (other lanes' Config / TuneList / Types since a2132c4c) is not from this.
 - **Studio row (owed, lane A batch):** Play Solo at `IncomingReplicationLag 0.3` (restore 0). Sprint and jump for 10 s, then read `RootReportDebug "stats"`: `delay` ≈ 0.3, `maxAge` ≈ 0.35, `dropReasons.too_old` ≤ 10 % of `received`, `fallbacks` 0, and no `fell back` line. Then receive 5 served balls with no reject. At lag 0.6 the one `one-way delay … past RootReportMaxAge` line appears.
 - **Next (C):** T-177 (after the human's key) → STANDBY.
+
+### STANDBY: JumpMath mutation rows — DONE (Coder C)
+- **Baseline:** origin/main 90d4dd6b (my claim); default hash a9923504; predicted: tests only, no hash change. Lane C's queue is
+  empty (T-177 waits on the human's read-only key; R-195 / R-068 #3 done), and B's next items (R-069 …) sit in the bot files, so handbook
+  04 standby: "add a missing mutation row". `tests/JumpMath.spec` had no mutation notes; JumpMath is the player's own jump (lane C).
+- **Sweep:** 96 hand-written mutants of `src/shared/JumpMath.luau` (MAX_CUT / clampCut, every `g` / `w` / `c` / `dt` gate and floor,
+  the hw / (1 − c) boundary, floatFraction branches and caps, launchFloatFraction catch-up, launchCorrection, floatCancel, isRunning,
+  targetHeight clamps, timeToLand phases / disc / tau bounds / never-back return, riseAfter / vyAfter phases and floors, rootAt floor,
+  carry / steer / carryTotal), first against JumpMath.spec, then the survivors against all 13 fast specs that require JumpMath
+  (JumpMath, AimCommit, AttackProbe, BlockGlide, BotBrain, BotDriver, BotStillpoint, Flight, RunAttack, SpikeArm, SpikeFit,
+  StillpointAccuracy, StillpointBlock), 60 s timeout per mutant (`steer t>nextAt` hangs). **28 killed before** (only 18 by JumpMath.spec;
+  carry / steer were pinned only by bot specs).
+- **Changed (tests only):** `tests/JumpMath.spec.luau` +10 `mutation:` rows: a cut past 0.99 is clamped in every function that takes c;
+  negative T / g / speed / hold / fraction / charge floored; g ≤ 0 gives each function's no-gravity answer (no inf / NaN); a dt ≤ 0
+  frame decided by |vy| < w; a vy at the top of a window narrower than one frame floats the whole frame; a target between hw and
+  hw / (1 − c) launches at target · (1 − c); LAUNCH_VY pinned 1; timeToLand graze (exact apex at the take-off height, t 2) / never back
+  (0) / negative window (= plain parabola); carry flat, from take-off, floored hold, a still root gives exact zero (not NaN; note
+  `expect.near` lets NaN through, so that row compares exactly), a negative accel keeps hvel; steer starts a past segment now, ignores
+  a negative accel and keeps the target flat.
+- **Result:** re-run **70 killed, 26 equivalent**, each listed with its reason in the spec comment (`<` / `<=` swaps at ties both branches
+  agree on, gates whose fall-through gives the same answer, floors no reachable input crosses, a w < 0 band that is already empty).
+- **Hash:** tests only; a9923504 unchanged.
+- **Checks:** `[check_all] PASS: all 7 checks (593 s; step 4 local; cache + affected 22 of 283 specs); fingerprint 0f46112f93bc`;
+  test_all 2816 passed + 175 cached + 1 unaffected + 2 pending = 2994. The default-hash WARN (Config / TuneList / Types since a2132c4c,
+  other lanes) is not from this change. Studio: none needed.
+- **Next (C):** T-177 (after the human's key) → STANDBY.
