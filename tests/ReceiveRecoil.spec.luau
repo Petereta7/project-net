@@ -662,7 +662,12 @@ return function(test)
 			expect.truthy(string.find(body, "incoming: number?", 1, true) ~= nil, "Predicted takes incoming")
 			local flat = string.gsub(body, "%s", "")
 			expect.truthy(
-				string.find(flat, "ContactFeedback:Touch(kind,pos,vOut,true,incoming,nil,stuff)", 1, true)
+				string.find(
+					flat,
+					"ContactFeedback:Touch(kind,pos,vOut,true,incoming,nil,stuff,serve)",
+					1,
+					true
+				)
 						~= nil
 					and string.find(flat, "ownCamera(kind,vOut,incoming,stuff,nil)", 1, true) ~= nil,
 				"Predicted hands that number to the sound and the camera"

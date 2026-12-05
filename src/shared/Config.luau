@@ -1475,12 +1475,37 @@ local Config = {
 			ServeFloat = { Ids = { "", "", "", "" }, Group = "Effects", Volume = 0.7 }, -- serve/serve_float_v01-04
 			Bounce = { Ids = { "", "", "", "" }, Group = "Effects", Volume = 0.7 }, -- bounce/bounce_v01-04
 			CrowdRoar = { Ids = { "", "" }, Group = "Crowd", Volume = 0.5, Positional = false }, -- crowd/crowd_roar_v01-02
+			-- T-199: the crowd that builds over a rally and the near-miss cues (RallyAudio). Loop = one looped Sound, not a pool.
+			CrowdBed = { Ids = { "" }, Group = "Crowd", Volume = 1, Positional = false, Loop = true }, -- crowd/crowd_bed (12 s loop)
+			CrowdSwell = { Ids = { "", "" }, Group = "Crowd", Volume = 0.5, Positional = false }, -- crowd/crowd_swell_v01-02
+			CrowdOhh = { Ids = { "", "" }, Group = "Crowd", Volume = 0.5, Positional = false }, -- crowd/crowd_ohh (not made yet)
+			TapePing = { Ids = { "", "" }, Group = "Effects", Volume = 0.5 }, -- net/tape_ping (not made yet; tape + antenna)
+			LetCord = { Ids = { "", "" }, Group = "Effects", Volume = 0.6 }, -- net/let_cord (not made yet; a serve on the tape)
 		},
 		-- Extra layers: SpikeSweetener volume Low at HeavyPower -> High at p = 1 (README 0.35 -> 0.65); a stuff block
 		-- also plays NetRattle x StuffRattle and CrowdRoar x StuffRoar.
 		SweetenerHigh = 0.65, -- T-189
 		StuffRattle = 0.4, -- T-189, README "net_rattle 0.4"
 		StuffRoar = 0.5, -- T-189, README "crowd_roar 0.5"
+		-- T-199: rally intensity (RallyAudio.touch): 0 at the serve, min(touches / FullTouches, 1) x (SpeedFloor + (1 -
+		-- SpeedFloor) x min(average outgoing speed / FullSpeed, 1)), never lower within a rally, capped at 1. Cosmetic only.
+		Rally = {
+			FullTouches = 8, -- T-199, touches after the serve to full intensity (the 8th touch sounds bigger than the 1st)
+			FullSpeed = 70, -- T-199, studs/s average outgoing speed for the full speed factor
+			SpeedFloor = 0.6, -- T-199, the speed factor of a rally of slow touches
+			SizeGrowth = 0.15, -- T-199, feedback size (touch volume, puff, Impact.scale) x (1 + this x intensity); cap 0.15
+			BedLow = 0.6, -- T-199, the crowd bed's gain at intensity 0 (1 at full)
+			BedTime = 1.5, -- T-199, s for the bed's gain to move 0 -> 1 (no jump at a new rally)
+			SwellAt = 0.75, -- T-199, intensity that starts the crowd swell (once per rally)
+		},
+		-- T-199: near-miss cues (RallyAudio.landing / antennaHit / pingPitch).
+		NearMiss = {
+			JustOut = 1, -- T-199, studs outside the line that still get the crowd "ohh"
+			PingSlow = 20, -- T-199, studs/s at or below which the ping is PingLow
+			PingFast = 100, -- T-199, studs/s at or above which the ping is PingHigh
+			PingLow = 0.8, -- T-199, ping PlaybackSpeed (Rocket League's crossbar ping: pitch follows speed)
+			PingHigh = 1.3, -- T-199
+		},
 	},
 
 	-- T-189 part C: the global flash limiter (WCAG 2.3.1 / XAG 118): at most MaxPerSecond flash starts in any 1 s

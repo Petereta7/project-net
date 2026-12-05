@@ -17,6 +17,12 @@
 -- landing near us adds a light shake (CameraMath.landTrauma). Incoming = the drawn ball's speed at the contact on the
 -- path it was on (ReceiveRecoil.incomingSpeed, R-204: the one function the pose and the hold use too; our own touch's
 -- comes from BallRenderer:Predict at the prediction's contact).
+--
+-- T-199: the rally builds (RallyAudio): every live touch after the serve raises the rally intensity (0 at the toss),
+-- which scales the touch's volume and puff (and Impact.scale for the views) by up to +15 %, raises the crowd bed
+-- (SfxPlayer:SetBed) and starts the crowd swell once per long rally. Near misses: the tape and an antenna hit ping
+-- with a pitch that follows the ball's speed, a serve on the tape adds the let cord, and a ball landing just out
+-- (RallyAudio.landing) gets the crowd's "ohh". Crowd sounds take the master volume on their group, not per sound.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -30,6 +36,7 @@ local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Signal = require(ReplicatedStorage.Shared.Signal)
 local ReceiveRecoil = require(ReplicatedStorage.Shared.ReceiveRecoil)
 local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
+local RallyAudio = require(ReplicatedStorage.Shared.RallyAudio)
 local FeedbackMath = require(ReplicatedStorage.Shared.FeedbackMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local TouchCallout = require(ReplicatedStorage.Shared.TouchCallout)
@@ -58,6 +65,7 @@ local ContactFeedback = {}
 -- of our touch (the graded layers; `layers.sparkle` false when it came later than Impact.EchoLate), "remote" = anyone
 -- else's touch (speed tier only, R5). `marker` = the public perfect sparkle's scale for this viewer
 -- (FeedbackMath.publicMarker), nil = none. Not fired while muted (the replay). ContactFeedback itself draws nothing new.
+-- T-199: `scale` = the rally's feedback size (RallyAudio.sizeScale, 1 .. 1.15) for the views to size by.
 export type Impact = {
 	stage: "predict" | "echo" | "remote",
 	kind: string,
@@ -66,8 +74,12 @@ export type Impact = {
 	tier: FeedbackMath.ImpactTier,
 	layers: FeedbackMath.Layers,
 	marker: number?,
+	scale: number,
 }
 ContactFeedback.Impact = Signal.new() :: Signal.Signal<Impact>
+
+local rally = RallyAudio.new() -- T-199: this rally's touches (the crowd that builds)
+local rallyScale = 1 -- T-199: RallyAudio.sizeScale of the rally's intensity
 
 -- The local viewer for a touch by `toucher` at `pos` (FeedbackMath.viewerOf by court side; no character = spectator).
 local function viewerAt(toucher: number?, pos: Vector3): FeedbackMath.Viewer
@@ -113,6 +125,7 @@ local function publish(
 		tier = tier,
 		layers = layers,
 		marker = FeedbackMath.publicMarker(kind, if perfect == true then "perfect" else nil, viewer),
+		scale = rallyScale,
 	})
 end
 
@@ -152,13 +165,15 @@ end
 
 -- T-187 item 2: the puff (and its particles) sit behind the ball, along -vOut (FeedbackMath.puffCentre), never on it.
 -- No vOut (the replay's recorded touches): away from the camera.
-local function playPuff(pos: Vector3, kind: string, vOut: Vector3?)
+-- T-199: `scale` = the rally's feedback size (1 for the replay).
+local function playPuff(pos: Vector3, kind: string, vOut: Vector3?, scale: number)
 	if not ClientSettings.get("ContactEffect") then
 		return
 	end
 	local camera = Workspace.CurrentCamera
 	local centre = FeedbackMath.puffCentre(pos, vOut, kind, if camera then camera.CFrame.LookVector else nil)
 	local from, to = FeedbackMath.puffSizes(kind)
+	from, to = from * scale, to * scale
 	local puff = puffs[nextPuff]
 	nextPuff = nextPuff % #puffs + 1
 	if puff.start < 0 then
@@ -250,10 +265,12 @@ local function touchSoundNow(
 	incoming: number?,
 	grade: string?,
 	stuff: boolean,
-	own: boolean
+	own: boolean,
+	scale: number
 )
 	local jitter = rng:NextNumber(-1, 1)
 	local volume, pitch = FeedbackMath.touchSound(kind, master(), power, incoming, grade, jitter)
+	volume = math.min(volume * scale, math.max(volume, 1)) -- T-199: bigger with the rally, never past full
 	local layers = SfxMath.contactLayers(kind, power, incoming, stuff, own)
 	if #layers == 0 then
 		playSound(pos, volume, pitch) -- a kind without a bank keeps the plain thump
@@ -264,7 +281,10 @@ local function touchSoundNow(
 			playBank(layer.bank, pos, volume, pitch)
 		else
 			local st = rng:NextNumber(-1, 1) * spread
-			SfxPlayer:Play(layer.bank, pos, (layer.volume or 0) * math.clamp(master(), 0, 1), 2 ^ (st / 12))
+			-- T-199: a Crowd layer (the stuff's roar) takes the master on its group (SfxMath.groupVolume), not twice
+			local bankSpec = (Config.Audio.Banks :: any)[layer.bank]
+			local m = if bankSpec and bankSpec.Group == "Crowd" then 1 else math.clamp(master(), 0, 1)
+			SfxPlayer:Play(layer.bank, pos, (layer.volume or 0) * m, 2 ^ (st / 12))
 		end
 	end
 	if SfxMath.ducks(kind, power, stuff) then
@@ -282,13 +302,14 @@ local function touchNow(
 	own: boolean?,
 	incoming: number?,
 	grade: string?,
-	stuff: boolean?
+	stuff: boolean?,
+	scale: number?
 )
-	touchSoundNow(kind, pos, powerOf(kind, vOut), incoming, grade, stuff == true, own == true)
+	touchSoundNow(kind, pos, powerOf(kind, vOut), incoming, grade, stuff == true, own == true, scale or 1)
 	if kind == "Spike" and SpikeFx:Impact(pos, vOut, own == true) then
 		return
 	end
-	playPuff(pos, kind, vOut)
+	playPuff(pos, kind, vOut, scale or 1)
 end
 
 -- T-087: a recorded touch played back by the replay (plays while muted).
@@ -296,9 +317,35 @@ function ContactFeedback:ReplayTouch(kind: Types.TouchKind, pos: Vector3)
 	touchNow(kind, pos)
 end
 
+-- T-199: a crowd sound (Crowd group: the master is on the group) at its bank's own volume.
+local function playCrowd(bank: string)
+	local spec = (Config.Audio.Banks :: any)[bank]
+	if spec then
+		SfxPlayer:Play(bank, nil, spec.Volume, 1)
+	end
+end
+
+-- T-199: a new rally (the serve toss): intensity 0, the bed eases back down.
+local function resetRally()
+	RallyAudio.reset(rally)
+	rallyScale = 1
+	SfxPlayer:SetBed(RallyAudio.bedGain(0))
+end
+
+-- T-199: one live touch: the rally's intensity, the bed, and the swell when it first gets loud.
+local function rallyTouch(vOut: Vector3?, serve: boolean)
+	local i, swell = RallyAudio.touch(rally, if vOut then vOut.Magnitude else nil, serve)
+	rallyScale = RallyAudio.sizeScale(i)
+	SfxPlayer:SetBed(RallyAudio.bedGain(i))
+	if swell then
+		playCrowd("CrowdSwell")
+	end
+end
+
 -- A touch at `pos` sending the ball off at `vOut` (the new path's v0): the kind's thump at `pos`, the puff behind the ball.
 -- `own` = the local player's touch (T-194: the spike's own-screen layers).
 -- T-189 part C: `incoming` (studs/s), `grade` and `stuff` tier the sound when the caller knows them.
+-- T-199: `serve` = the serve's own contact (RallyAudio.isServeTouch): the rally starts at 0 instead of counting it.
 function ContactFeedback:Touch(
 	kind: Types.TouchKind,
 	pos: Vector3,
@@ -306,12 +353,14 @@ function ContactFeedback:Touch(
 	own: boolean?,
 	incoming: number?,
 	grade: string?,
-	stuff: boolean?
+	stuff: boolean?,
+	serve: boolean?
 )
 	if muted then
 		return
 	end
-	touchNow(kind, pos, vOut, own, incoming, grade, stuff)
+	rallyTouch(vOut, serve == true)
+	touchNow(kind, pos, vOut, own, incoming, grade, stuff, rallyScale)
 	lastTouchKind, lastTouchPower, bouncedSince = kind, powerOf(kind, vOut), false
 end
 
@@ -348,7 +397,9 @@ function ContactFeedback:Predicted(
 )
 	FeedbackMath.remember(played, clientTime)
 	local stuff = stuffed(kind, Players.LocalPlayer.UserId, pos, vOut)
-	ContactFeedback:Touch(kind, pos, vOut, true, incoming, nil, stuff)
+	-- T-199: our own jump serve has no serve flag yet: the ball on a toss path makes it the serve
+	local serve = RallyAudio.isServeTouch(kind, nil, if ballPath then ballPath.kind else nil)
+	ContactFeedback:Touch(kind, pos, vOut, true, incoming, nil, stuff, serve)
 	ownCamera(kind, vOut, incoming, stuff, nil)
 	if not muted then
 		publish("predict", kind, pos, vOut, nil, "own", FeedbackMath.confirmLayers("predict"))
@@ -391,6 +442,9 @@ function ContactFeedback:Bounce(pos: Vector3, speed: number)
 	-- T-189 part C: the first floor bounce after a heavy spike within KillNearDistance of us: a light shake
 	if not bouncedSince then
 		bouncedSince = true
+		if RallyAudio.landing(pos) == "justOut" then
+			playCrowd("CrowdOhh") -- T-199: the crowd's "ohh" for a ball just out
+		end
 		local character = Players.LocalPlayer.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart")
 		if root and root:IsA("BasePart") then
@@ -420,17 +474,36 @@ function ContactFeedback:Breath(pos: Vector3)
 end
 
 -- The drawn ball hit the net or the tape. Sound only.
-function ContactFeedback:NetHit(pos: Vector3)
+-- T-199: `what` "tape" / "antenna" (the drawn ball crossed the net plane outside the crossing space; only a real hit
+-- on the pole, RallyAudio.antennaHit) ping at RallyAudio.pingPitch(`speed`, the ball's speed there); a serve on the
+-- tape also plays the let cord. "net" (or nil) = the net rattle as before.
+function ContactFeedback:NetHit(pos: Vector3, what: ("net" | "tape" | "antenna")?, speed: number?)
 	if muted then
 		return
 	end
-	playBank("NetRattle", pos, FB.NetVolume * math.clamp(master(), 0, 1), FB.NetPitch)
+	if what == "antenna" and not RallyAudio.antennaHit(pos) then
+		return
+	end
+	local volume = FB.NetVolume * math.clamp(master(), 0, 1)
+	if what == "tape" or what == "antenna" then
+		local ping = Config.Audio.Banks.TapePing
+		-- the ping's take, or (until it is uploaded) the built-in thump at the ping's pitch
+		playBank("TapePing", pos, ping.Volume * math.clamp(master(), 0, 1), RallyAudio.pingPitch(speed))
+		if what == "tape" and ballPath and ballPath.serve == true then
+			SfxPlayer:Play("LetCord", pos, Config.Audio.Banks.LetCord.Volume * math.clamp(master(), 0, 1), 1)
+		end
+		return
+	end
+	playBank("NetRattle", pos, volume, FB.NetPitch)
 end
 
 local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 	local before = ballPath
 	if payload then
 		ballPath = payload
+		if payload.kind == "Toss" or payload.kind == "JumpToss" then
+			resetRally() -- T-199: a serve toss starts a new rally
+		end
 	end
 	if payload and FeedbackMath.shouldPlayTouch(payload, Players.LocalPlayer.UserId, played) then
 		local mine = payload.toucher == Players.LocalPlayer.UserId
@@ -443,7 +516,8 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 			mine,
 			incoming,
 			if mine then payload.grade else nil,
-			stuff
+			stuff,
+			RallyAudio.isServeTouch(payload.kind, payload.serve, if before then before.kind else nil)
 		)
 		if mine then
 			-- an own touch with no prediction (a server-resolved block, a practice launch) moves our camera on its echo

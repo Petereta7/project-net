@@ -386,6 +386,7 @@ add("Animation", "Feedback.Impact.EchoLate", 0.01, 0, 0.5, "Perfect sparkle echo
 add("Animation", "Feedback.Impact.MashWindow", 0.01, 0, 1, "Anti-mash window (s)") -- T-188 part C
 add("Animation", "Audio.Duck.Hold", 0.01, 0, 0.5, "Crowd duck hold (s)") -- T-189 part C
 add("Animation", "Audio.Duck.Release", 0.01, 0, 0.5, "Crowd duck release (s)") -- T-189 part C
+add("Animation", "Audio.Rally.BedTime", 0.1, 0, 5, "Crowd bed rise time (s)") -- T-199
 add("Animation", "FlashLimit.MinGap", 0.01, 0.34, 2, "Flash min gap (s)") -- T-189 part C (never below the WCAG 0.34)
 add("Animation", "FlashLimit.ReducedMinGap", 0.05, 0.34, 3, "Reduced flash min gap (s)") -- T-189 part C
 add("Animation", "FlashLimit.ReducedIntensity", 0.05, 0, 1, "Reduced flash peak (x)") -- A-193

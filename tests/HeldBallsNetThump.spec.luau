@@ -88,7 +88,7 @@ local function thumpSourceOk(src: string): (boolean, string)
 	local _, hits = string.gsub(adv, "ContactFeedback:NetHit", "")
 	local _, guarded =
 		string.gsub(adv, "if audible and FeedbackMath%.playOnce%(netThump, %a+Time, t%.p0%) then", "")
-	if hits ~= 2 or guarded ~= 2 then
+	if hits ~= 3 or guarded ~= 3 then -- net, tape and (T-199) the antenna ping
 		return false, `advance: {hits} NetHit, {guarded} behind playOnce`
 	end
 	local render = between(src, "local function render()", "\nend\n")

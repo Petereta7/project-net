@@ -1592,3 +1592,49 @@
 - **check_all:** PASS. The first full run had one fail, the Loader JIT timing row (loader 16.5 ms vs the safe interpreter 29.1 ms) while ~13 lune processes were running. Loader passed alone twice and on the rerun; this change does not touch it.
 - **Owed (lane A):** none new. The receive strips (T-198 part 2b) already cover the sound / pose agreement by ear and eye.
 - **Next (C):** T-199.
+
+### T-199 — DONE (Coder C)
+- **What:** the crowd that builds over a rally and the near-miss cues. Client-only and cosmetic; nothing feeds gameplay.
+  - **Pure `RallyAudio`** (new, `src/shared`). It owns the rules below; Config is `Audio.Rally` / `Audio.NearMiss`, and `Audio.Rally.BedTime` is in TuneList.
+  - **Rally intensity:** 0 at the serve. Then `min(touches / FullTouches 8, 1) × (SpeedFloor 0.6 + 0.4 × min(avg outgoing speed / FullSpeed 70, 1))`, capped at 1.
+    - It is a running peak, so a slow set late in a long rally doesn't quieten the crowd.
+    - It resets at every serve toss (a `Toss` / `JumpToss` path) and at the serve's own contact (`isServeTouch`: the server's serve flag, a float `Serve`, or the ball on a toss path, which covers our own predicted jump serve).
+    - Live touches only: the replay's touches and muted touches don't count.
+  - **Size follows it:** `sizeScale = 1 + 0.15 × i`, with the +15 % cap enforced in code too. It scales:
+    - the touch's main volume (never above full);
+    - the puff's start and end size;
+    - a new `Impact.scale` field, so A's views (T-188 part A) can size by it. I didn't edit any view file.
+  - **Crowd:**
+    - `CrowdBed` is a `Loop` bank: one looped Sound in the Crowd group, always playing once uploaded. Its gain goes from `BedLow 0.6` at the serve to 1 at full intensity, eased by `RallyAudio.slew` (BedTime 1.5 s for 0 → 1), so a new rally never makes it jump.
+    - `CrowdSwell` plays once per rally, when the intensity first reaches `SwellAt 0.75` (the 6th touch at full speed).
+  - **Near-miss cues:**
+    - **Tape ping:** `BallRenderer.advance` now tells `ContactFeedback:NetHit` which event it was ("net" / "tape" / "antenna") and the ball's speed there. The tape and antenna play `TapePing` at `pingPitch` 0.8 → 1.3 over 20 → 100 studs/s. Until the ping is uploaded, the built-in thump plays at that pitch.
+    - **Antenna:** the ping plays only when the ball really hits the pole (`antennaHit`: within ball radius + half the antenna's thickness of the sideline, inside the antenna's height), not on a ball that passes wide of it.
+    - **Let cord:** a serve on the tape (`ballPath.serve`) also plays `LetCord`.
+    - **"Ohh":** the dead ball's first bounce after a touch is classified by `landing` (in / justOut = within `JustOut` 1 stud past the line on the worse axis / out). A just-out ball plays `CrowdOhh`.
+    - The net body keeps the rattle as before.
+  - **Banks added** (all ids "" until uploaded): CrowdBed, CrowdSwell (the files exist in `docs/art/sfx/crowd`), CrowdOhh, TapePing, LetCord. **The last three have no files yet.**
+  - **Fixed on the way:** the stuff's `CrowdRoar` layer took the master volume twice: once per sound in `touchSoundNow`, and again on the Crowd group (`SfxMath.groupVolume`). Crowd layers now take it on the group only.
+- **Rows:** `tests/RallyAudio.spec`, 9 rows:
+  - intensity curve: monotone over 14 mixed-speed touches, rises before full, capped, NaN speed handled;
+  - reset on a new rally;
+  - 8th touch > 1st, the size cap, bed gain;
+  - swell once per rally (on the SwellAt touch), again next rally, never in a short rally;
+  - `isServeTouch`;
+  - near-miss classifier (in / just out / out on each axis + the worse-axis corner);
+  - ping pitch (0.8 / 1.3 ends, monotone, nil / NaN);
+  - antenna hit vs wide / over;
+  - bed slew (no jump, no overshoot, the same at 30 / 60 / 144 fps).
+- **Mutations: 11 of 11 killed:** no running peak, no cap, serve counted, reset leaving touches, swell latch removed, size cap removed, JustOut ignored, X axis only, ping reversed, antenna ignoring Z, slew jumping to its target.
+- **Hash:** client + Config `Audio` / TuneList only. The sim reads no `Audio.*`, so a1ba1027 is unchanged (by reasoning).
+- **Source rows updated:**
+  - `HeldBallsNetThump` R-146: `advance` now has 3 NetHits (net, tape, antenna), all behind `playOnce`.
+  - `ReceiveRecoil` row 15: `Predicted`'s Touch call has the new `serve` argument.
+- **check_all:** PASS, all 7 checks (364 s, 235 run + 2950 cached).
+  - The first run hit the tool's 20-min time limit and was stopped.
+  - The second run failed only the two source rows above. Those rows are fixed, and the third run is the PASS.
+- **Owed:**
+  - **(lane A / the human):** make and upload `crowd_ohh`, `tape_ping`, `let_cord` (the game-sfx skill's synth), and upload crowd_bed / crowd_swell (T-189 part A). Then the Studio audio capture of a long rally and a just-out ball (T-199's A part), and the human's ear on the reel.
+  - **Not built:** "a kill" swell (README); the task only asks for the long-rally swell.
+  - **Note:** the bed plays everywhere once uploaded, not only in matches. The client has no match-state hook here; the Crowd volume slider governs it.
+- **Next (C):** T-203.

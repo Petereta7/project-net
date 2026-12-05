@@ -323,21 +323,27 @@ local function advance(track: Track, now: number, audible: boolean?): (Vector3, 
 		t = BallSim.netBounce(t, netTime)
 		p = BallSim.plan(t)
 		if audible and FeedbackMath.playOnce(netThump, netTime, t.p0) then -- R-146: once per hit
-			ContactFeedback:NetHit(t.p0)
+			ContactFeedback:NetHit(t.p0, "net")
 		end
 	end
 	local tapeTime = p.tapeTime
 	if tapeTime and now >= tapeTime then
+		local speed = Trajectory.velocityAt(t, tapeTime).Magnitude -- T-199: the ping's pitch
 		t = BallSim.tapeDeflect(t, tapeTime)
 		p = BallSim.plan(t)
 		if audible and FeedbackMath.playOnce(netThump, tapeTime, t.p0) then -- R-146
-			ContactFeedback:NetHit(t.p0)
+			ContactFeedback:NetHit(t.p0, "tape", speed)
 		end
 	end
 	local faultTime = p.faultTime
 	if faultTime and now >= faultTime then
+		local speed = Trajectory.velocityAt(t, faultTime).Magnitude -- T-199
 		t = BallSim.dropAt(t, faultTime)
 		p = BallSim.plan(t)
+		-- T-199: the antenna ping (ContactFeedback keeps it to a real hit on the pole)
+		if audible and FeedbackMath.playOnce(netThump, faultTime, t.p0) then
+			ContactFeedback:NetHit(t.p0, "antenna", speed)
+		end
 	end
 	track.traj, track.plan = t, p
 	local flying = now < p.landTime
