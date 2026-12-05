@@ -1268,3 +1268,36 @@
 - **Hash:** no src change; 1b08f2db unchanged. **Checks:** `python tools/test_coord_lint.py` 28 of 28 OK (115 s); check_all PASS
   (7 checks, 356 s). The default-hash WARN (Config / TuneList, other lanes) is not from this change. Studio: none needed.
 - **Next (C):** T-197 (load master-prompt) -> STANDBY -> T-177 (after the human's key).
+
+### R-197 — DONE (Coder C)
+- **Baseline:** origin/main 4c83d9c5; default hash 1b08f2db; predicted: tools / tests only, no hash change.
+- **Tool:** `lune run tools/sync_stamp --deep` writes a new stamp, then reads the `$path` roots from `default.project.json`
+  (Shared / Server / Client), walks every file under them and builds a manifest: Rojo instance path (`X.luau`, `.server` /
+  `.client` stripped, `init*.luau` = its folder) -> byte length + FNV-1a 32 hash of the text with CRs removed. Writes
+  `tmp/sync_manifest.json` (git-ignored) and the Studio snippet `tmp/sync_deep_check.luau`, and prints the snippet (summary on
+  stderr). The snippet (about 15 KB, 178 scripts today, the same count as A's hand check) runs in the Command Bar / MCP
+  `execute_luau` (Edit). It compares each script's `Source` (CRs removed) and prints and returns `SYNC OK n/n`, or
+  `SYNC FAIL k problem(s)` plus one sorted line per `stale <path> studio len/hash disk len/hash`, `missing <path>`,
+  `extra <path>` (a script under a synced root that isn't on disk) or `missing root`.
+- **Pure half (`tests/RojoHeal`):** `syncRoots`, `instancePath`, `normalize`, `fnv1a`, `collectFiles(fsLike, roots)`,
+  `buildManifest`, `DEEP_CHECK_FN` (the checker's source), `deepSnippet`. The tool calls these and nothing else.
+- **Rows (`tests/RojoHeal.spec`, 5 new):** the real project gives the 3 roots, and a nested `$path` counts. Rojo naming rows
+  (init / init.server / A/init / .client / .gitkeep / .txt / .json). FNV known vectors (`""`, `a`, `foobar`) and CRLF = LF. The
+  **real snippet is executed** in Lune against a fake Studio tree:
+  - SYNC OK 7/7 on a synced tree, and also with CRLF Sources;
+  - the Dec 5 case (stale FxMath, everything else current) gives 1 stale line;
+  - a same-length edit is caught by the hash;
+  - a script Rojo never made shows as missing, a leftover as extra, a leftover root script as extra, a gone root as missing root.
+  The real repo's manifest (through the tool's own `collectFiles`) has one entry per `.luau` file under every root, checked
+  per root, with no duplicate paths.
+- **Mutations:** 14 mutants over RojoHeal; **13 killed**, among them the R-197 one (skip a root), the walk skipping
+  subfolders, init keeping its name, no `.server` strip, each fnv multiplier (disk and snippet), normalize / the snippet's CR
+  strip removed, length-only compare, no extra / missing-root / missing count, and the root script left out of the extra scan.
+  **1 equivalent:** dropping `break` in buildManifest (the root dirs don't overlap).
+- **Docs (tools, mine):** `tools/rojo_reconnect.md` step 3b and `tools/coder-prompt.md` name the deep check. Handbook 08
+  already requires it (Architect).
+- **Hash:** no src change; 1b08f2db unchanged. Studio: **owed (lane A)**, the first live `--deep` run at A's next session
+  start (expect `SYNC OK 178/178`).
+- **Checks:** check_all PASS (7 checks, 429 s, affected 23 of 286 specs; 299 passed + 2797 cached). The default-hash WARN
+  (Config / TuneList, other lanes) is not from this change.
+- **Next (C):** T-201 (receive timing ring) -> T-197 -> STANDBY.

@@ -4,6 +4,8 @@
 -- and the watchdog never stops or restarts a Rojo.
 
 local fs = require("@lune/fs")
+local luau = require("@lune/luau")
+local serde = require("@lune/serde")
 
 local RojoHeal = require("./RojoHeal")
 local expect = require("./expect")
@@ -186,6 +188,289 @@ return function(test)
 					local bad = RojoHeal.escapedPathLiterals(fs.readFile("tools/" .. name))
 					expect.equal(#bad, 0, `tools/{name}: {table.concat(bad, " | ")}`)
 				end
+			end
+		end
+	)
+	-- R-197: the deep sync check --------------------------------------------------------------------------------------
+
+	local ROOTS = {
+		{ dir = "src/shared", path = "ReplicatedStorage/Shared" },
+		{ dir = "src/server", path = "ServerScriptService/Server" },
+		{ dir = "src/client", path = "StarterPlayer/StarterPlayerScripts/Client" },
+	}
+
+	-- A fake Studio tree: instances with Name / Parent / Source, FindFirstChild / GetDescendants / IsA, game:GetService.
+	local function fakeGame()
+		local game: any = { Name = "Game", children = {} }
+		local function node(parent: any, name: string, source: string?): any
+			local n: any = { Name = name, Parent = parent, children = {}, Source = source }
+			function n.FindFirstChild(self: any, nm: string): any
+				for _, c in self.children do
+					if c.Name == nm then
+						return c
+					end
+				end
+				return nil
+			end
+			function n.GetDescendants(self: any): { any }
+				local out = {}
+				local function rec(x: any)
+					for _, c in x.children do
+						table.insert(out, c)
+						rec(c)
+					end
+				end
+				rec(self)
+				return out
+			end
+			function n.IsA(self: any, cls: string): boolean
+				return cls == "LuaSourceContainer" and self.Source ~= nil
+			end
+			table.insert(parent.children, n)
+			return n
+		end
+		game.FindFirstChild = function(self: any, nm: string): any
+			for _, c in self.children do
+				if c.Name == nm then
+					return c
+				end
+			end
+			return nil
+		end
+		function game.GetService(self: any, nm: string): any
+			local s = self:FindFirstChild(nm)
+			if s == nil then
+				error("no service " .. nm)
+			end
+			return s
+		end
+		-- put(path, source?): makes every missing folder on the way; source nil = a Folder
+		local function put(path: string, source: string?): any
+			local segs = string.split(path, "/")
+			local at = game
+			for i, seg in segs do
+				local found = at:FindFirstChild(seg)
+				if found == nil or i == #segs then
+					found = found or node(at, seg, nil)
+				end
+				at = found
+			end
+			at.Source = source
+			return at
+		end
+		for _, svc in { "ReplicatedStorage", "ServerScriptService", "StarterPlayer" } do
+			node(game, svc, nil)
+		end
+		return game, put
+	end
+
+	local function runSnippet(snippet: string, game: any): string
+		local tail = RojoHeal.DEEP_TAIL
+		expect.equal(string.sub(snippet, -#tail), tail, "snippet ends with the call")
+		local body = string.sub(snippet, 1, #snippet - #tail) .. "return deepCheck, M, roots\n"
+		local deepCheck, M, roots = luau.load(body, { debugName = "deep_check" })()
+		return deepCheck(game, M, roots)
+	end
+
+	local FILES = {
+		["src/shared/FxMath.luau"] = "local FxMath = {}\nreturn FxMath\n",
+		["src/shared/Config.luau"] = "return { A = 1 } -- é\n",
+		["src/shared/.gitkeep"] = "",
+		["src/server/init.server.luau"] = "print('server')\n",
+		["src/server/Services/TouchService.luau"] = "return {}\n",
+		["src/client/init.client.luau"] = "print('client')\n",
+		["src/client/Controllers/Sub/init.luau"] = "return 1\n",
+		["src/client/Controllers/Sub/Leaf.luau"] = "return 2\n",
+	}
+
+	local function studioFrom(files: { [string]: string }): (any, any)
+		local game, put = fakeGame()
+		-- Rojo's mapping, written out by hand (not through instancePath) so the rows check it
+		put("ReplicatedStorage/Shared")
+		put("ReplicatedStorage/Shared/FxMath", files["src/shared/FxMath.luau"])
+		put("ReplicatedStorage/Shared/Config", files["src/shared/Config.luau"])
+		put("ServerScriptService/Server", files["src/server/init.server.luau"])
+		put("ServerScriptService/Server/Services")
+		put(
+			"ServerScriptService/Server/Services/TouchService",
+			files["src/server/Services/TouchService.luau"]
+		)
+		put("StarterPlayer/StarterPlayerScripts/Client", files["src/client/init.client.luau"])
+		put("StarterPlayer/StarterPlayerScripts/Client/Controllers")
+		put(
+			"StarterPlayer/StarterPlayerScripts/Client/Controllers/Sub",
+			files["src/client/Controllers/Sub/init.luau"]
+		)
+		put(
+			"StarterPlayer/StarterPlayerScripts/Client/Controllers/Sub/Leaf",
+			files["src/client/Controllers/Sub/Leaf.luau"]
+		)
+		return game, put
+	end
+
+	test("R-197: syncRoots reads every $path in default.project.json", function()
+		local roots = RojoHeal.syncRoots(serde.decode("json", fs.readFile("default.project.json")))
+		expect.equal(#roots, 3)
+		for i, r in ROOTS do
+			expect.equal(roots[i].dir, r.dir)
+			expect.equal(roots[i].path, r.path)
+		end
+		local nested = RojoHeal.syncRoots({
+			tree = { ["$className"] = "DataModel", A = { ["$path"] = "x", B = { ["$path"] = "y" } } },
+		})
+		expect.equal(#nested, 2, "a $path inside a $path node still counts")
+		expect.equal(nested[2].path, "A/B")
+	end)
+
+	test("R-197: instancePath follows Rojo's naming (init, .server, .client, non-scripts nil)", function()
+		local rows: { { any } } = {
+			{ "R", "FxMath.luau", "R/FxMath" },
+			{ "R", "init.server.luau", "R" },
+			{ "R", "init.client.luau", "R" },
+			{ "R", "init.luau", "R" },
+			{ "R", "A/init.luau", "R/A" },
+			{ "R", "A/B/Main.server.luau", "R/A/B/Main" },
+			{ "R", "Hud.client.luau", "R/Hud" },
+			{ "R", ".gitkeep", nil },
+			{ "R", "notes.txt", nil },
+			{ "R", "A/data.json", nil },
+		}
+		for _, row in rows do
+			expect.equal(RojoHeal.instancePath(row[1], row[2]), row[3], row[2])
+		end
+	end)
+
+	test("R-197: fnv1a known vectors; CRs don't change the compared text", function()
+		expect.equal(RojoHeal.fnv1a(""), 0x811c9dc5)
+		expect.equal(RojoHeal.fnv1a("a"), 0xe40c292c)
+		expect.equal(RojoHeal.fnv1a("foobar"), 0xbf9cf968)
+		expect.equal(RojoHeal.normalize("a\r\nb\r\n"), "a\nb\n")
+		expect.truthy(RojoHeal.fnv1a("return 1\n") ~= RojoHeal.fnv1a("return 2\n"), "one byte differs")
+	end)
+
+	test(
+		"R-197: deep snippet says SYNC OK on a synced tree and names stale / missing / extra scripts",
+		function()
+			local manifest = RojoHeal.buildManifest(ROOTS, FILES)
+			expect.equal(#manifest, 7, "7 scripts (the .gitkeep is not one)")
+			local snippet = RojoHeal.deepSnippet(ROOTS, manifest, "abc1234-20261205T000000Z")
+			expect.truthy(luau.compile(snippet), "the snippet compiles")
+
+			local game = studioFrom(FILES)
+			expect.equal(runSnippet(snippet, game), "SYNC OK 7/7")
+
+			-- CRLF in Studio still matches
+			local crlf = table.clone(FILES)
+			crlf["src/shared/Config.luau"] = "return { A = 1 } -- é\r\n"
+			expect.equal(runSnippet(snippet, (studioFrom(crlf))), "SYNC OK 7/7", "CRLF Source")
+
+			-- the Dec 5 case: Studio kept an old FxMath while everything else (stamp included) was current
+			local old = table.clone(FILES)
+			old["src/shared/FxMath.luau"] = "local FxMath = {}\n-- T-194 copy\nreturn FxMath\n"
+			local r = runSnippet(snippet, (studioFrom(old)))
+			expect.truthy(string.find(r, "^SYNC FAIL 1 problem"), r)
+			expect.truthy(string.find(r, "\nstale ReplicatedStorage/Shared/FxMath studio ", 1, true), r)
+
+			-- same length, other bytes: the hash catches it
+			local same = table.clone(FILES)
+			same["src/server/Services/TouchService.luau"] = "return {]\n"
+			local r2 = runSnippet(snippet, (studioFrom(same)))
+			expect.truthy(
+				string.find(r2, "stale ServerScriptService/Server/Services/TouchService", 1, true),
+				r2
+			)
+
+			-- a script Rojo never created, and one Rojo left behind
+			local g, put = studioFrom(FILES)
+			g:FindFirstChild("StarterPlayer")
+				:FindFirstChild("StarterPlayerScripts")
+				:FindFirstChild("Client")
+				:FindFirstChild("Controllers")
+				:FindFirstChild("Sub").Source =
+				nil
+			put("ReplicatedStorage/Shared/Gone", "return 0\n")
+			local r3 = runSnippet(snippet, g)
+			expect.truthy(string.find(r3, "^SYNC FAIL 2 problem"), r3)
+			expect.truthy(
+				string.find(
+					r3,
+					"\nmissing StarterPlayer/StarterPlayerScripts/Client/Controllers/Sub",
+					1,
+					true
+				),
+				r3
+			)
+			expect.truthy(string.find(r3, "\nextra ReplicatedStorage/Shared/Gone", 1, true), r3)
+
+			-- Studio's root is a script though disk has no init file (a stale leftover from an old layout)
+			local g5, put5 = studioFrom(FILES)
+			put5("ReplicatedStorage/Shared", "return {}\n")
+			local r5 = runSnippet(snippet, g5)
+			expect.truthy(string.find(r5, "\nextra ReplicatedStorage/Shared$"), r5)
+
+			-- a whole root gone
+			local g4 = studioFrom(FILES)
+			g4:FindFirstChild("ServerScriptService").children = {}
+			local r4 = runSnippet(snippet, g4)
+			expect.truthy(string.find(r4, "missing root ServerScriptService/Server", 1, true), r4)
+		end
+	)
+
+	test(
+		"R-197: the real manifest covers every script file under every synced root (a skipped folder fails)",
+		function()
+			local roots = RojoHeal.syncRoots(serde.decode("json", fs.readFile("default.project.json")))
+			local files: { [string]: string } = {}
+			local perRoot: { [string]: number } = {}
+			local function walk(dir: string, rootDir: string)
+				for _, name in fs.readDir(dir) do
+					local p = dir .. "/" .. name
+					if fs.isDir(p) then
+						walk(p, rootDir)
+					else
+						files[p] = fs.readFile(p)
+						if string.sub(name, -5) == ".luau" then
+							perRoot[rootDir] = (perRoot[rootDir] or 0) + 1
+						end
+					end
+				end
+			end
+			local total = 0
+			for _, r in roots do
+				walk(r.dir, r.dir)
+				total += perRoot[r.dir] or 0
+			end
+			-- the tool's own walk (RojoHeal.collectFiles) against this independent one
+			local manifest = RojoHeal.buildManifest(roots, RojoHeal.collectFiles(fs, roots))
+			expect.equal(#manifest, total, "one entry per .luau file")
+			expect.equal(#RojoHeal.buildManifest(roots, files), total)
+			for _, r in roots do
+				local n = 0
+				for _, e in manifest do
+					if string.sub(e.path, 1, #r.path + 1) == r.path .. "/" or e.path == r.path then
+						n += 1
+					end
+				end
+				expect.truthy(n > 0, `root {r.path} has entries`)
+				expect.equal(n, perRoot[r.dir], `root {r.path}`)
+			end
+			local seen = {}
+			for _, e in manifest do
+				expect.equal(seen[e.path], nil, `duplicate {e.path}`)
+				seen[e.path] = true
+			end
+			-- the tool builds through the same helpers
+			local tool = fs.readFile("tools/sync_stamp.luau")
+			for _, needle in
+				{
+					"RojoHeal.syncRoots(",
+					"RojoHeal.collectFiles(fs, roots)",
+					"RojoHeal.buildManifest(",
+					"RojoHeal.deepSnippet(",
+					'"--deep"',
+				}
+			do
+				expect.truthy(string.find(tool, needle, 1, true), `sync_stamp uses {needle}`)
 			end
 		end
 	)

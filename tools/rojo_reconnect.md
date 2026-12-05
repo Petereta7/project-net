@@ -10,6 +10,11 @@ plugin's Settings) only fires when a place opens. This routine brings it back wi
 3. **Check:** Studio MCP `execute_luau` (Edit), after `task.wait(3)`:
    `local m = game.ReplicatedStorage.Shared:FindFirstChild("SyncStamp") return m and m.Source or ""`
    then `lune run tools/sync_stamp --check "<that source>"` → `synced` = done. (Source, not `require`: Studio caches modules.)
+3b. **Deep check (R-197, every session):** `lune run tools/sync_stamp --deep` (writes a new stamp, then the manifest
+   `tmp/sync_manifest.json` and the snippet `tmp/sync_deep_check.luau`; prints the snippet). After `task.wait(3)`, run the
+   snippet's text through MCP `execute_luau` (Edit) → `SYNC OK n/n` = done. `SYNC FAIL` lists each `stale` / `missing` /
+   `extra` script by instance path: treat as stale (step 4), then re-run the snippet (no new `--deep` needed). A matching
+   stamp alone is not enough (Dec 5: Rojo missed `FxMath` while the stamp was current).
 4. **Stale / missing → click, from the PC shell** (`tools/rojo_click.ps1`; clicks only inside Studio's window, restores the cursor):
    1. `powershell -NoProfile -ExecutionPolicy Bypass -File tools\rojo_click.ps1 -Saved` (the remembered Connect point in
       `.cache/rojo-button.json`; refused if Studio's window size changed) → repeat step 3.

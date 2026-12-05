@@ -129,4 +129,208 @@ function RojoHeal.escapedPathLiterals(src: string): { string }
 	return found
 end
 
+-- R-197: the deep sync check. A current SyncStamp doesn't prove every script synced (Dec 5: Rojo missed FxMath while the
+-- stamp was current). tools/sync_stamp --deep builds a manifest of every synced script (Rojo instance path -> byte length
+-- + FNV-1a 32 hash of the text with CRs removed) and prints a Luau snippet for Studio's Command Bar / MCP execute_luau that
+-- compares each script's Source with it and prints `SYNC OK n/n` or `SYNC FAIL ...` plus one line per stale / missing /
+-- extra script.
+
+export type SyncRoot = { dir: string, path: string }
+export type ManifestEntry = { path: string, len: number, hash: number }
+
+-- Every `$path` folder in a Rojo project tree, with its instance path (`Service/Child/...`), sorted by path. Read from
+-- default.project.json so a new mapping can't be left out of the manifest.
+function RojoHeal.syncRoots(project: any): { SyncRoot }
+	local roots: { SyncRoot } = {}
+	local function walk(node: any, names: { string })
+		if type(node) ~= "table" then
+			return
+		end
+		if type(node["$path"]) == "string" and #names > 0 then
+			table.insert(roots, { dir = node["$path"], path = table.concat(names, "/") })
+		end
+		for key, child in node do
+			if type(key) == "string" and string.sub(key, 1, 1) ~= "$" then
+				local nextNames = table.clone(names)
+				table.insert(nextNames, key)
+				walk(child, nextNames)
+			end
+		end
+	end
+	walk(project.tree, {})
+	table.sort(roots, function(a, b)
+		return a.path < b.path
+	end)
+	return roots
+end
+
+-- The instance path Rojo gives `rel` (a path under a root's dir, `/`-separated), or nil when the file is not a script.
+-- `X.luau` / `X.server.luau` / `X.client.luau` -> `X`; `init*.luau` -> its folder (the root itself at the top).
+function RojoHeal.instancePath(rootPath: string, rel: string): string?
+	local parts = string.split(rel, "/")
+	local file = table.remove(parts) :: string
+	local name = string.match(file, "^(.+)%.server%.luau$")
+		or string.match(file, "^(.+)%.client%.luau$")
+		or string.match(file, "^(.+)%.luau$")
+	if name == nil then
+		return nil
+	end
+	if name ~= "init" then
+		table.insert(parts, name)
+	end
+	if #parts == 0 then
+		return rootPath
+	end
+	return rootPath .. "/" .. table.concat(parts, "/")
+end
+
+-- Source text as compared: CRs removed (a CRLF checkout or Studio's own newline handling must not read as stale).
+function RojoHeal.normalize(source: string): string
+	return (string.gsub(source, "\r", ""))
+end
+
+-- FNV-1a 32 over the bytes (the snippet runs the same arithmetic in Studio). h * 16777619 is split as
+-- (h << 24) + h * 403 so no product passes 2^53.
+function RojoHeal.fnv1a(s: string): number
+	local h = 2166136261
+	for i = 1, #s do
+		h = bit32.bxor(h, string.byte(s, i))
+		h = (bit32.lshift(h, 24) + h * 403) % 4294967296
+	end
+	return h
+end
+
+-- Every file under every root's dir (recursive), read through `fsLike` (@lune/fs: readDir / isDir / readFile).
+function RojoHeal.collectFiles(fsLike: any, roots: { SyncRoot }): { [string]: string }
+	local files: { [string]: string } = {}
+	local function walk(dir: string)
+		for _, name in fsLike.readDir(dir) do
+			local p = dir .. "/" .. name
+			if fsLike.isDir(p) then
+				walk(p)
+			else
+				files[p] = fsLike.readFile(p)
+			end
+		end
+	end
+	for _, root in roots do
+		walk(root.dir)
+	end
+	return files
+end
+
+-- files: { [diskPath] = content } where diskPath starts with a root's dir. Entries sorted by instance path.
+function RojoHeal.buildManifest(roots: { SyncRoot }, files: { [string]: string }): { ManifestEntry }
+	local out: { ManifestEntry } = {}
+	for diskPath, content in files do
+		for _, root in roots do
+			local prefix = root.dir .. "/"
+			if string.sub(diskPath, 1, #prefix) == prefix then
+				local path = RojoHeal.instancePath(root.path, string.sub(diskPath, #prefix + 1))
+				if path then
+					local text = RojoHeal.normalize(content)
+					table.insert(out, { path = path, len = #text, hash = RojoHeal.fnv1a(text) })
+				end
+				break
+			end
+		end
+	end
+	table.sort(out, function(a, b)
+		return a.path < b.path
+	end)
+	return out
+end
+
+-- The checker, as Luau source (an expression). Runs in Studio with plugin / Command Bar security (Source readable).
+-- deepCheck(game, M, roots) -> the report text. M = { { path, len, hash }, ... }; roots = the root instance paths.
+RojoHeal.DEEP_CHECK_FN = [[function(game, M, roots)
+	local function fnv(s)
+		local h = 2166136261
+		for i = 1, #s do
+			h = bit32.bxor(h, string.byte(s, i))
+			h = (bit32.lshift(h, 24) + h * 403) % 4294967296
+		end
+		return h
+	end
+	local function find(path)
+		local segs = string.split(path, "/")
+		local ok, inst = pcall(function()
+			return game:GetService(segs[1])
+		end)
+		if not ok then
+			return nil
+		end
+		for i = 2, #segs do
+			inst = inst and inst:FindFirstChild(segs[i])
+		end
+		return inst
+	end
+	local lines, bad, want = {}, 0, {}
+	for _, e in M do
+		want[e[1] ] = true
+		local inst = find(e[1])
+		if inst == nil or not inst:IsA("LuaSourceContainer") then
+			bad += 1
+			table.insert(lines, "missing " .. e[1])
+		else
+			local text = string.gsub(inst.Source, "\r", "")
+			local len, hash = #text, fnv(text)
+			if len ~= e[2] or hash ~= e[3] then
+				bad += 1
+				table.insert(lines, string.format("stale %s studio %d/%08x disk %d/%08x", e[1], len, hash, e[2], e[3]))
+			end
+		end
+	end
+	for _, rootPath in roots do
+		local root = find(rootPath)
+		if root then
+			local all = root:GetDescendants()
+			table.insert(all, root)
+			for _, inst in all do
+				if inst:IsA("LuaSourceContainer") then
+					local names, at = {}, inst
+					while at and at ~= game do
+						table.insert(names, 1, at.Name)
+						at = at.Parent
+					end
+					local path = table.concat(names, "/")
+					if not want[path] then
+						bad += 1
+						table.insert(lines, "extra " .. path)
+					end
+				end
+			end
+		else
+			bad += 1
+			table.insert(lines, "missing root " .. rootPath)
+		end
+	end
+	table.sort(lines)
+	if bad == 0 then
+		return string.format("SYNC OK %d/%d", #M, #M)
+	end
+	return string.format("SYNC FAIL %d problem(s), %d scripts in the manifest\n", bad, #M) .. table.concat(lines, "\n")
+end]]
+
+RojoHeal.DEEP_TAIL = "local r = deepCheck(game, M, roots)\nprint(r)\nreturn r\n"
+
+-- The Studio snippet: the manifest literal, the checker, then the call. `stamp` goes in a comment for the reader.
+function RojoHeal.deepSnippet(roots: { SyncRoot }, manifest: { ManifestEntry }, stamp: string?): string
+	local out = {
+		`-- R-197 deep sync check (tools/sync_stamp --deep), stamp {stamp or "?"}, {#manifest} scripts`,
+		"local M = {",
+	}
+	for _, e in manifest do
+		table.insert(out, string.format("\t{ %q, %d, %d },", e.path, e.len, e.hash))
+	end
+	table.insert(out, "}")
+	local rootList = {}
+	for _, r in roots do
+		table.insert(rootList, string.format("%q", r.path))
+	end
+	table.insert(out, "local roots = { " .. table.concat(rootList, ", ") .. " }")
+	table.insert(out, "local deepCheck = " .. RojoHeal.DEEP_CHECK_FN)
+	return table.concat(out, "\n") .. "\n" .. RojoHeal.DEEP_TAIL
+end
+
 return RojoHeal

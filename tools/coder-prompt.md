@@ -69,7 +69,8 @@ at the start of the iteration and before the push, never mid-edit. The keepalive
 ~2–4 s (look for `ROJO PANIC` in `logs\rojo.log`), but Studio's plugin then stays disconnected until someone clicks
 Connect (its Auto Reconnect only fires when a place opens).
 Rojo self-heal (T-145): before every Studio session, run `tools/rojo_reconnect.md` — `lune run tools/rojo_watchdog`,
-`lune run tools/sync_stamp`, compare Studio's `Shared.SyncStamp.Source` (`lune run tools/sync_stamp --check`), and when
+`lune run tools/sync_stamp`, compare Studio's `Shared.SyncStamp.Source` (`lune run tools/sync_stamp --check`), then the
+R-197 deep check (`lune run tools/sync_stamp --deep`, run the printed snippet in Studio: `SYNC OK n/n`), and when
 stale click Connect yourself with `tools\rojo_click.ps1` (`-Saved` first, else `-Capture`, look, `-Click -X -Y -Save`;
 only inside Studio's window; up to 3 tries). Only when all 3 fail, add ONE HUMAN.md line asking for Rojo → Connect —
 but only if there isn't already an unticked Rojo-connect line from an earlier iteration (one line per outage).
