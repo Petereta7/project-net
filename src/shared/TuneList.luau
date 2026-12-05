@@ -314,6 +314,8 @@ add("Animation", "Anim.ReceiveContact.HipShift", 0.05, 0, 1.5, "Receive contact:
 add("Animation", "Anim.ReceiveContact.MaxLean", 1, 0, 25, "Receive contact: spine lean (deg)") -- T-202
 add("Animation", "Anim.ReceiveContact.SlideMax", 0.05, 0, 0.6, "Receive contact: foot slide (studs)") -- T-202
 add("Animation", "Anim.ReceiveContact.CheatMax", 0.05, 0, 0.8, "Receive contact: ball cheat (studs)") -- T-202
+add("Animation", "Anim.ReceiveContact.CheatLead", 0.005, 0, 0.15, "Receive contact: cheat ease-in (s)") -- R-206
+add("Animation", "Anim.ReceiveContact.SideTime", 0.005, 0, 0.15, "Receive contact: side cheat out (s)") -- R-206
 add("Animation", "Anim.ReceiveContact.HalfLife", 0.005, 0.01, 0.15, "Receive contact: spring half-life (s)") -- T-202
 add("Animation", "Anim.ReceiveContact.IkLead", 0.01, 0.1, 0.6, "Receive contact: IK lead (s)") -- T-202
 add("Animation", "Anim.ReceiveContact.IkFull", 0.01, 0, 0.3, "Receive contact: IK full before (s)") -- T-202

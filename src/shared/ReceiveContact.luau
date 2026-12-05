@@ -10,7 +10,8 @@
 --   * predict(traj, now, sweet, p, entryT?): the predicted contact { tc, pc, miss } on the drawn path: the closest
 --     approach of the ball's centre to the sweet spot over [now, now + Horizon] (a scan then a golden-section refine),
 --     or, when `entryT` is given (a buffered press or a bot: the touch fires the moment the ball meets the box skin) and
---     earlier, that entry. nil when the closest approach is past PredictRadius.
+--     lies in [now, now + Horizon], that entry, early or late (R-207: the entry *is* the touch, even when the closest
+--     approach comes first, outside the box). nil when the closest approach is past PredictRadius (never for a given entry).
 --   * spring(state, goal, dt, p): `pc` smoothed by a critically damped spring (half-life HalfLife, speed capped at
 --     MaxSpeed); a goal that jumps more than Repick studs from the last goal flags a zone re-pick (`repicked`), which
 --     zoneBlend inertializes over Inertia s.
@@ -33,10 +34,11 @@
 --     on the body's side of the ball: a normal pointing back at the body (along -toBall) is flattened.
 --   * forearmPoint(lWrist, rWrist, lElbow, rElbow, proximal): the platform point, `proximal` studs up each forearm from
 --     the wrist, midway between the arms (the IK aims this, not the hands).
---   * cheat(gap, frame, p): the drawn ball's draw-only offset toward the platform `frame` frames into the cheat (eased
---     in over CheatFrames, capped at CheatMax with the vertical part first); a gap within the cap is closed fully on the
---     contact frame. decay(offset, along, frames, p): after the touch the sideways part is gone in SideFrames frames and
---     the along-path part decays by AlongDecay a frame.
+--   * cheat(gap, t, tc, p): the drawn ball's draw-only offset toward the platform at time t (eased in over the CheatLead s
+--     before tc, capped at CheatMax with the vertical part first); a gap within the cap is closed fully on the first frame
+--     at or after tc. decay(offset, along, since, p): `since` s after the touch the sideways part is gone by SideTime s and
+--     the along-path part is x AlongDecay per 60-fps frame (AlongDecay ^ (since x 60)). Seconds, not frames (R-206: the
+--     same look at 30 / 60 / 144 fps).
 
 local Trajectory = require("./Trajectory")
 
@@ -75,9 +77,9 @@ export type Params = {
 	DigSpeed: number, -- studs/s: an incoming ball at or above this is a dig
 	DigBias: number, -- deg the normal tips up on a dig
 	CheatMax: number, -- studs the drawn ball may be nudged
-	CheatFrames: number, -- frames the cheat eases in over
-	SideFrames: number, -- frames the sideways cheat is gone in after the touch
-	AlongDecay: number, -- per frame: the along-path cheat's decay after the touch
+	CheatLead: number, -- s before tc the cheat eases in over (R-206)
+	SideTime: number, -- s after the touch the sideways cheat is gone in (R-206)
+	AlongDecay: number, -- per 60-fps frame: the along-path cheat's decay after the touch (applied as ^ (s x 60))
 	On: number, -- T-202 part 2a: 1 = the platform layer drives the Receive reach (0 = T-161's hands on the ball)
 	PassRise: number, -- T-202 part 2a: the nominal pass before the touch rises PassRise : 1 along the facing
 	Passes: number, -- T-202 part 2a: forearm-point solve passes (ArmReach.solvePlatform), stops under 0.01 studs
@@ -164,7 +166,9 @@ function ReceiveContact.predict(
 		tc = now + bestI * step
 	end
 	local miss = dist(tc)
-	if entryT and finite(entryT) and entryT >= now and entryT < tc then
+	if entryT and finite(entryT) and entryT >= now and entryT <= now + p.Horizon then
+		-- R-207: a given box entry is the touch (a buffered press / a bot fires on it), whether it comes before or after
+		-- the closest approach; the ball is in the box then, so no PredictRadius test.
 		tc = entryT
 		miss = dist(tc)
 	elseif miss > p.PredictRadius then
@@ -360,9 +364,11 @@ function ReceiveContact.forearmPoint(
 	return (up(lWrist, lElbow) + up(rWrist, rElbow)) / 2
 end
 
--- The draw-only nudge `frame` frames into the cheat (frame >= CheatFrames = the contact frame) toward closing `gap`.
-function ReceiveContact.cheat(gap: Vector3, frame: number, p: Params): Vector3
-	local ease = if p.CheatFrames > 0 then math.clamp(frame / p.CheatFrames, 0, 1) else 1
+-- The draw-only nudge at time `t` toward closing `gap`: eased in over [tc - CheatLead, tc], full from tc on (R-206).
+function ReceiveContact.cheat(gap: Vector3, t: number, tc: number, p: Params): Vector3
+	local ease = if p.CheatLead > 0
+		then math.clamp((t - (tc - p.CheatLead)) / p.CheatLead, 0, 1)
+		else (if t >= tc then 1 else 0)
 	local want = gap * ease
 	local cap = math.max(p.CheatMax, 0)
 	if want.Magnitude <= cap then
@@ -376,14 +382,15 @@ function ReceiveContact.cheat(gap: Vector3, frame: number, p: Params): Vector3
 	return Vector3.new(hs.X, vy, hs.Z)
 end
 
--- The cheat `frames` frames after the touch: the part across `along` (the outgoing path) gone in SideFrames frames
--- (linear), the part along it x AlongDecay ^ frames.
-function ReceiveContact.decay(offset: Vector3, along: Vector3, frames: number, p: Params): Vector3
+-- The cheat `since` s after the touch: the part across `along` (the outgoing path) gone by SideTime s (linear), the
+-- part along it x AlongDecay per 60-fps frame (R-206: seconds, so 30 / 60 / 144 fps look the same).
+function ReceiveContact.decay(offset: Vector3, along: Vector3, since: number, p: Params): Vector3
 	local u = if along.Magnitude > 1e-9 then along.Unit else Vector3.zero
 	local a = u * offset:Dot(u)
 	local s = offset - a
-	local sk = if p.SideFrames > 0 then math.clamp(1 - frames / p.SideFrames, 0, 1) else 0
-	return a * (p.AlongDecay ^ math.max(frames, 0)) + s * sk
+	local sec = math.max(since, 0)
+	local sk = if p.SideTime > 0 then math.clamp(1 - sec / p.SideTime, 0, 1) else 0
+	return a * (p.AlongDecay ^ (sec * 60)) + s * sk
 end
 
 -- T-202 part 2a: the pre-contact platform layer, one character, one frame (BodyAnimator's Receive reach).

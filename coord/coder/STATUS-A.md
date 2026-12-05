@@ -6890,3 +6890,24 @@ are uploaded (`StillpointFx:Active()` = `FxMath.texturesReady("Stillpoint")`, fa
   - **Row 20:** a needle was pinned to the pre-stylua call layout.
 - The first check_all attempt was killed at my own 25-minute shell timeout while B's sims shared the CPU. It was re-run with a longer limit; that run is the result below.
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (663 s, full: Config changed, 293 of 293 specs; 458 passed + 2722 cached + 2 pending = 3182). The hash WARN names Config / TuneList (new `Anim.*` keys only) and TouchMath / Types (other lanes' earlier commits); this commit doesn't move the sim.
+
+### R-207 + R-206 — FIXED (Coder A)
+Both pure fixes in `ReceiveContact`, landed before T-202 part 2b wires the cheat, so no wiring is built on the old forms. `predict` is not yet called with an `entryT` in BodyAnimator, and `cheat` / `decay` are not called at all yet.
+- **R-207 (`predict`):** a given `entryT` that is finite and in `[now, now + Horizon]` is now the contact: `tc = entryT`, `miss = dist(entryT)`, whether it comes before or after the closest approach. There is no PredictRadius nil for it (the ball is in the box then). An entry outside the window is ignored as before.
+  - Row 2: "a later entry wins too" (`bestT + 0.05` → tc = `bestT + 0.05`). An entry past the horizon and one before `now` are ignored.
+  - New row 21 uses the server's own sweep (`TouchMath.receiveSweepFraction`, ball radius, tolerance 0, 0.1 ms steps). A deterministic search over near-flat balls (35–70 studs/s, −13…20° off the facing, 1.2–2.4 studs over the sweet spot) keeps the path with the largest gap whose closest approach is outside the box. Found: **35 studs/s, 20°, 2.4 up, 0.6 side, closest 2.47, entry 0.064 s after the closest approach**. This matches the Architect's 0.03–0.08 s range. Without the entry, tc is the earlier approach; with it, tc = the entry (±1e-9) and pc = the path at the entry, at 30 / 60 / 144 frame starts.
+- **R-206 (`cheat` / `decay` in seconds):**
+  - `cheat(gap, t, tc, p)`: ease = `clamp((t − (tc − CheatLead)) / CheatLead, 0, 1)`, full from tc. The same vertical-first cap.
+  - `decay(offset, along, since, p)`: sideways × `clamp(1 − since / SideTime, 0, 1)`, along-path × `AlongDecay ^ (since × 60)`.
+  - Config: `CheatLead 0.05` and `SideTime 0.05` replace `CheatFrames` / `SideFrames`. `AlongDecay 0.85` is now commented "per 60-fps frame". TuneList rows were added for CheatLead / SideTime (0..0.15 s).
+  - Row 13 at 30 / 60 / 144 (frame grid from T0, as row 2): nothing before tc − CheatLead; the first frame at or after tc leaves ≤ 0.1 of a 0.3-stud gap; the ease at the frame nearest tc − CheatLead / 2 is 0.5 ± one frame's share (exactly 0.5 off-grid); the cap rows are kept.
+  - Row 14 at 30 / 60 / 144: the sideways part is 0 on every frame from SideTime on; the along part at 0.1 s is 0.85^6 ± 1e-6; the nearest frame to 0.1 s is within half a frame of it.
+- **R-206 note (FrameCap 12):** unchanged. Row 19 still passes at 30 fps.
+- **Mutants: 4 of 4 killed:**
+  - m14 `entryT < tc` back: rows 2 and 21 fail.
+  - m15 decay reads its argument as frames: row 14 fails.
+  - m16 ease window one lead late: row 13 fails.
+  - m17 no ease: row 13 fails.
+- **Scope / hash:** client presentation only. Nothing in the sim reads `ReceiveContact`, so the default hash **a1ba1027 is unchanged by reasoning**. No Studio needed (pure, not wired).
+- **Next (A):** T-202 part 2b, starting with R-205 (budget per axis + coverage per face and on real contacts), then the zone keys / hips / lean.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (1048 s, full: Config changed; 3010 passed + 182 cached + 2 pending = 3194). The hash WARN names Config / TuneList (only the new `Anim.ReceiveContact` keys from this commit) and TouchMath / Types (other lanes' earlier commits). This commit doesn't move the sim.

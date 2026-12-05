@@ -1772,9 +1772,9 @@ local Config = {
 			DigSpeed = 70,
 			DigBias = 7,
 			CheatMax = 0.5,
-			CheatFrames = 3,
-			SideFrames = 3,
-			AlongDecay = 0.85,
+			CheatLead = 0.05, -- R-206 TUNE: s the cheat eases in over before tc (= 3 frames at 60 fps)
+			SideTime = 0.05, -- R-206 TUNE: s after the touch the sideways cheat is gone in (= 3 frames at 60 fps)
+			AlongDecay = 0.85, -- per 60-fps frame (decay applies AlongDecay ^ (s x 60))
 			-- T-202 part 2a: the platform layer drives ArmReach's Receive mode: the forearm point (not the hands) is solved onto
 			-- the ball's surface along the platform normal, weighted by the IK envelope and the reach gate (1 within the whole
 			-- budget, 0 by PredictRadius). 0 = T-161's hands-on-the-ball reach (the "before" of the human's pair).

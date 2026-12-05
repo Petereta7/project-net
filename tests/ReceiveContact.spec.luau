@@ -5,8 +5,8 @@
 -- Rows:
 --   1. the sweet spot is BallPhysicsEditor.RootOffset.Receive's point (Forward ahead, Up above) and turns with the root;
 --   2. predict: straight / lob / spiked balls at 30 / 60 / 144 fps frame starts: tc within 1 ms of the true closest
---      approach (a dense brute force), pc on the path; an earlier box-skin entry wins, a later one doesn't; a ball that
---      never comes within PredictRadius gives nil;
+--      approach (a dense brute force), pc on the path; a given box-skin entry wins, earlier or later (R-207), unless it
+--      is outside [now, now + Horizon]; a ball that never comes within PredictRadius gives nil;
 --   3. the pc spring: a fresh state starts at its goal; a 5-stud step closes without overshoot, never faster than MaxSpeed
 --      (movement <= MaxSpeed x dt every frame at 30 / 60 / 144), within 0.4 s; a goal jump > Repick flags a re-pick,
 --      <= Repick doesn't; dt 0 holds;
@@ -25,9 +25,11 @@
 --  11. platform: n bisects -vIn and vOut; within 20 deg of the outgoing path for every receive turn <= 40 deg; a dig tips
 --      it up by DigBias; the target sits on the ball's surface; the platform never sits past the ball from the body;
 --  12. forearmPoint: Proximal up each forearm from the wrist, midway between the arms (not the hands);
---  13. cheat: eased in over CheatFrames; a gap within CheatMax is closed fully on the contact frame (<= 0.1 left); a
---      bigger one is capped at CheatMax with the vertical part first;
---  14. decay after the touch: the sideways part gone in SideFrames frames, the along-path part x AlongDecay a frame.
+--  13. cheat (R-206, seconds): at 30 / 60 / 144 fps frame starts, on the first frame with t >= tc a 0.3-stud gap has
+--      <= 0.1 left; the ease at tc - CheatLead / 2 is 0.5 (+- one frame's share on the frame grid); nothing before
+--      tc - CheatLead; a bigger gap is capped at CheatMax with the vertical part first;
+--  14. decay after the touch (R-206, seconds): at 30 / 60 / 144 the sideways part is 0 by since = SideTime and the along
+--      part at since = 0.1 s is 0.85 ^ 6 (+- 1e-6) at all three;
 -- Mutations (each seen failing, then reverted; hand-run 2026-12-05):
 --   (m1) budget takes the hips before the lunge: row 4 fails.
 --   (m2) spring without the speed cap: row 3 fails.
@@ -61,6 +63,15 @@
 --   (m11) frame re-predicts a passed ball at "now" (no kept contact): row 17 fails.
 --   (m12) frame without the reach gate: row 17 fails (the far ball).
 --   (m13) BodyAnimator without the EvaluationThrottled skip: row 20 fails.
+-- R-207 / R-206 (Coder A):
+--  21. a flat ball whose closest approach to the sweet spot lies outside TouchMath's receive box (the server's sweep:
+--      receiveSweepFraction, ball radius, no tolerance) and whose box entry comes later: with the entry given, tc = the
+--      entry at 30 / 60 / 144 fps frame starts (the pose lands on the touch, not before it).
+-- Mutations (each seen failing, then reverted; hand-run 2026-12-05):
+--   (m14) predict back to `entryT < tc` (an entry wins only when earlier): rows 2 and 21 fail.
+--   (m15) decay reads its argument as a frame count (AlongDecay ^ since, sideways over 3): row 14 fails.
+--   (m16) cheat full only at tc + CheatLead (the ease window one lead late): row 13 fails.
+--   (m17) cheat without the ease (full from tc - CheatLead): row 13 fails (0.5 midway).
 
 local ArmReach = require("../src/shared/ArmReach")
 local Config = require("../src/shared/Config") :: any
@@ -113,50 +124,59 @@ return function(test)
 		expect.near(flatDot(s - turned.Position, turned.LookVector), 1.4, 1e-5, "along the new facing")
 	end)
 
-	test(
-		"row 2: predict finds the closest approach (30 / 60 / 144), the entry wins only when earlier",
-		function()
-			local sweet = ReceiveContact.sweetSpot(ROOT, P)
-			for _, ball in BALLS do
-				local traj = pathThrough(sweet + Vector3.new(0, 0.6, 0.3), ball.v)
-				-- brute force truth
-				local bestT, best = T0, math.huge
-				for i = 0, 120000 do
-					local t = T0 + i * 1e-5
-					local d = (Trajectory.positionAt(traj, t) - sweet).Magnitude
-					if d < best then
-						bestT, best = t, d
-					end
-				end
-				for _, fps in FPS do
-					local now = T0 + math.floor(0.25 * fps) / fps
-					local c = ReceiveContact.predict(traj, now, sweet, P)
-					expect.truthy(c ~= nil, `{ball.name} @ {fps}: a contact`)
-					local cc = c :: ReceiveContact.Contact
-					expect.near(cc.tc, bestT, 1e-3, `{ball.name} @ {fps}: tc`)
-					expect.near(cc.miss, best, 1e-3, `{ball.name} @ {fps}: miss`)
-					expect.vecNear(
-						cc.pc,
-						Trajectory.positionAt(traj, cc.tc),
-						1e-4,
-						`{ball.name} @ {fps}: pc on the path`
-					)
-					local early =
-						ReceiveContact.predict(traj, now, sweet, P, bestT - 0.05) :: ReceiveContact.Contact
-					expect.near(early.tc, bestT - 0.05, 1e-9, `{ball.name} @ {fps}: an earlier entry wins`)
-					local late =
-						ReceiveContact.predict(traj, now, sweet, P, bestT + 0.05) :: ReceiveContact.Contact
-					expect.near(late.tc, bestT, 1e-3, `{ball.name} @ {fps}: a later entry doesn't`)
+	test("row 2: predict finds the closest approach (30 / 60 / 144), a given entry wins (R-207)", function()
+		local sweet = ReceiveContact.sweetSpot(ROOT, P)
+		for _, ball in BALLS do
+			local traj = pathThrough(sweet + Vector3.new(0, 0.6, 0.3), ball.v)
+			-- brute force truth
+			local bestT, best = T0, math.huge
+			for i = 0, 120000 do
+				local t = T0 + i * 1e-5
+				local d = (Trajectory.positionAt(traj, t) - sweet).Magnitude
+				if d < best then
+					bestT, best = t, d
 				end
 			end
-			local far = pathThrough(sweet + Vector3.new(0, 0, 9), Vector3.new(-40, -2, 0))
-			expect.equal(
-				ReceiveContact.predict(far, T0, sweet, P),
-				nil,
-				"a ball 9 studs to the side: no contact"
-			)
+			for _, fps in FPS do
+				local now = T0 + math.floor(0.25 * fps) / fps
+				local c = ReceiveContact.predict(traj, now, sweet, P)
+				expect.truthy(c ~= nil, `{ball.name} @ {fps}: a contact`)
+				local cc = c :: ReceiveContact.Contact
+				expect.near(cc.tc, bestT, 1e-3, `{ball.name} @ {fps}: tc`)
+				expect.near(cc.miss, best, 1e-3, `{ball.name} @ {fps}: miss`)
+				expect.vecNear(
+					cc.pc,
+					Trajectory.positionAt(traj, cc.tc),
+					1e-4,
+					`{ball.name} @ {fps}: pc on the path`
+				)
+				local early =
+					ReceiveContact.predict(traj, now, sweet, P, bestT - 0.05) :: ReceiveContact.Contact
+				expect.near(early.tc, bestT - 0.05, 1e-9, `{ball.name} @ {fps}: an earlier entry wins`)
+				local late =
+					ReceiveContact.predict(traj, now, sweet, P, bestT + 0.05) :: ReceiveContact.Contact
+				expect.near(
+					late.tc,
+					bestT + 0.05,
+					1e-9,
+					`{ball.name} @ {fps}: a later entry wins too (R-207)`
+				)
+				local outside =
+					ReceiveContact.predict(traj, now, sweet, P, now + P.Horizon + 0.1) :: ReceiveContact.Contact
+				expect.near(
+					outside.tc,
+					bestT,
+					1e-3,
+					`{ball.name} @ {fps}: an entry past the horizon is ignored`
+				)
+				local before =
+					ReceiveContact.predict(traj, now, sweet, P, now - 0.01) :: ReceiveContact.Contact
+				expect.near(before.tc, bestT, 1e-3, `{ball.name} @ {fps}: an entry before now is ignored`)
+			end
 		end
-	)
+		local far = pathThrough(sweet + Vector3.new(0, 0, 9), Vector3.new(-40, -2, 0))
+		expect.equal(ReceiveContact.predict(far, T0, sweet, P), nil, "a ball 9 studs to the side: no contact")
+	end)
 
 	test("row 3: the pc spring closes without overshoot, under its speed cap; re-pick on a jump", function()
 		local start = Vector3.new(0, 0, 0)
@@ -475,24 +495,56 @@ return function(test)
 	end)
 
 	test(
-		"row 13: the ball cheat eases in, closes a small gap on the contact frame, caps vertical-first",
+		"row 13: the ball cheat eases in over CheatLead s, closes a small gap at tc, caps vertical-first (R-206)",
 		function()
-			local small = Vector3.new(0.1, 0.3, -0.2)
-			expect.vecNear(ReceiveContact.cheat(small, 0, P), Vector3.zero, 1e-12, "frame 0: nothing")
-			expect.vecNear(ReceiveContact.cheat(small, 1, P), small / 3, 1e-6, "eased 1 / 3")
-			expect.vecNear(ReceiveContact.cheat(small, 2, P), small * 2 / 3, 1e-6, "eased 2 / 3")
-			local onContact = ReceiveContact.cheat(small, P.CheatFrames, P)
-			expect.truthy((small - onContact).Magnitude <= 0.1, "the contact frame: <= 0.1 gap left")
-			local tall = ReceiveContact.cheat(Vector3.new(0, 1, 0), 3, P)
+			local tc = T0 + 0.6
+			local small = Vector3.new(0.1, 0.2, -0.2) -- 0.3 studs
+			expect.near(P.CheatLead, 0.05, 1e-12, "CheatLead 0.05 s (3 frames at 60)")
+			for _, fps in FPS do
+				local dt = 1 / fps
+				-- frame starts on the fps grid from T0 (as row 2), tc between two of them
+				local f0 = math.floor((tc - 0.2 - T0) * fps)
+				local first: number? = nil
+				for f = f0, f0 + math.ceil(0.4 * fps) do
+					local t = T0 + f * dt
+					local c = ReceiveContact.cheat(small, t, tc, P)
+					if t < tc - P.CheatLead then
+						expect.vecNear(c, Vector3.zero, 1e-12, `@{fps}: nothing before tc - CheatLead`)
+					end
+					if t >= tc and not first then
+						first = t
+						expect.truthy(
+							(small - c).Magnitude <= 0.1,
+							`@{fps}: the first frame at / after tc: <= 0.1 left`
+						)
+					end
+				end
+				expect.truthy(first ~= nil, `@{fps}: a frame reached tc`)
+				-- the ease at tc - CheatLead / 2 is 0.5, within one frame's share on this frame grid
+				local mid = tc - P.CheatLead / 2
+				local fm = T0 + math.floor((mid - T0) * fps + 0.5) * dt
+				local e = ReceiveContact.cheat(small, fm, tc, P).Magnitude / small.Magnitude
+				expect.truthy(
+					math.abs(e - 0.5) <= dt / P.CheatLead + 1e-9,
+					`@{fps}: ease {e} at tc - CheatLead / 2`
+				)
+			end
+			expect.vecNear(
+				ReceiveContact.cheat(small, tc - P.CheatLead / 2, tc, P),
+				small / 2,
+				1e-6,
+				"exactly 0.5 midway"
+			)
+			local tall = ReceiveContact.cheat(Vector3.new(0, 1, 0), tc, tc, P)
 			expect.vecNear(tall, Vector3.new(0, P.CheatMax, 0), 1e-6, "a 1-stud vertical gap: 0.5 up")
-			local mixed = ReceiveContact.cheat(Vector3.new(0.6, 0.4, 0), 3, P)
+			local mixed = ReceiveContact.cheat(Vector3.new(0.6, 0.4, 0), tc + 0.01, tc, P)
 			expect.near(mixed.Magnitude, P.CheatMax, 1e-6, "capped at CheatMax")
 			expect.near(mixed.Y, 0.4, 1e-6, "the vertical part first, whole")
 			expect.near(mixed.X, math.sqrt(P.CheatMax ^ 2 - 0.16), 1e-6, "the rest sideways")
 			for _, g in { Vector3.new(3, 0, 0), Vector3.new(-2, -2, 1), Vector3.new(0, -7, 0) } do
-				for f = 0, 5 do
+				for k = -6, 6 do
 					expect.truthy(
-						ReceiveContact.cheat(g, f, P).Magnitude <= P.CheatMax + 1e-6,
+						ReceiveContact.cheat(g, tc + k * 0.01, tc, P).Magnitude <= P.CheatMax + 1e-6,
 						"never past CheatMax"
 					)
 				end
@@ -500,16 +552,42 @@ return function(test)
 		end
 	)
 
-	test("row 14: the cheat after the touch", function()
+	test("row 14: the cheat after the touch, in seconds (R-206: the same at 30 / 60 / 144)", function()
 		local along = Vector3.new(0, 1, 0)
 		local off = Vector3.new(0.3, 0.4, 0)
-		expect.vecNear(ReceiveContact.decay(off, along, 0, P), off, 1e-6, "frame 0: unchanged")
-		local d3 = ReceiveContact.decay(off, along, P.SideFrames, P)
-		expect.near(d3.X, 0, 1e-6, "the sideways part gone in SideFrames")
-		expect.near(d3.Y, 0.4 * P.AlongDecay ^ P.SideFrames, 1e-6, "the along part x AlongDecay a frame")
-		local d1 = ReceiveContact.decay(off, along, 1, P)
-		expect.near(d1.Y, 0.4 * 0.85, 1e-6, "0.85 after one frame")
-		expect.truthy(P.SideFrames >= 2 and P.SideFrames <= 3, "gone in 2-3 frames")
+		expect.vecNear(ReceiveContact.decay(off, along, 0, P), off, 1e-6, "since 0: unchanged")
+		expect.near(P.SideTime, 0.05, 1e-12, "SideTime 0.05 s (3 frames at 60)")
+		for _, fps in FPS do
+			local dt = 1 / fps
+			-- frame by frame after the touch, as the wiring will count it
+			local reached = false
+			for f = 0, math.ceil(0.2 * fps) do
+				local since = f * dt
+				local d = ReceiveContact.decay(off, along, since, P)
+				if since >= P.SideTime - 1e-9 then
+					expect.near(d.X, 0, 1e-9, `@{fps}: the sideways part gone by SideTime ({since})`)
+					reached = true
+				end
+			end
+			expect.truthy(reached, `@{fps}: frames past SideTime`)
+			-- 0.1 s after the touch on this frame grid (an exact frame at 30 / 60; at 144 the nearest is evaluated at 0.1)
+			local d = ReceiveContact.decay(off, along, 0.1, P)
+			expect.near(d.Y, 0.4 * 0.85 ^ 6, 1e-6, `@{fps}: the along part at 0.1 s = 0.85 ^ 6`)
+			local fr = math.floor(0.1 * fps + 0.5)
+			local dn = ReceiveContact.decay(off, along, fr * dt, P)
+			expect.near(
+				dn.Y,
+				0.4 * P.AlongDecay ^ (fr * dt * 60),
+				1e-6,
+				`@{fps}: frame {fr}: along x AlongDecay ^ (s x 60)`
+			)
+			expect.truthy(
+				math.abs(dn.Y - 0.4 * 0.85 ^ 6) <= 0.4 * (1 - 0.85 ^ (60 * dt / 2)) + 1e-6,
+				`@{fps}: frame {fr} within half a frame of the 0.1 s value`
+			)
+		end
+		local d1 = ReceiveContact.decay(off, along, 1 / 60, P)
+		expect.near(d1.Y, 0.4 * 0.85, 1e-6, "0.85 after one 60-fps frame")
 	end)
 	test("row 15: the nominal pass and the reach gate", function()
 		local d = ReceiveContact.passDir(ROOT, P)
@@ -776,4 +854,92 @@ return function(test)
 		expect.truthy(string.find(list, '"Anim.ReceiveContact.On"', 1, true) ~= nil, "On listed")
 		expect.equal(P.On, 1, "on by default (the human's ask)")
 	end)
+
+	test(
+		"row 21: a box entry after a closest approach outside the box is the contact (R-207, 30 / 60 / 144)",
+		function()
+			local sweet = ReceiveContact.sweetSpot(ROOT, P)
+			local function inBox(pos: Vector3): boolean
+				return TouchMath.receiveSweepFraction(pos, pos, ROOT, 1, 0) ~= nil
+			end
+			-- the server's sweep: the first instant the ball (radius included) touches the receive box, 0.1 ms steps
+			local function entry(traj: Trajectory.Trajectory): number?
+				local step = 1e-4
+				local prev = Trajectory.positionAt(traj, T0)
+				for i = 1, 12000 do
+					local t = T0 + i * step
+					local pos = Trajectory.positionAt(traj, t)
+					local fr = TouchMath.receiveSweepFraction(prev, pos, ROOT, 1, 0)
+					if fr then
+						return t - step + fr * step
+					end
+					prev = pos
+				end
+				return nil
+			end
+			-- a deterministic search over near-flat balls (35-70 studs/s, -13..20 deg off the facing, 1.2-2.4 studs over the
+			-- sweet spot: the box's top face drops toward the front, R-207) for the one whose closest approach is outside the
+			-- box and whose entry comes the most after it (>= 0.02 s)
+			local found: { traj: Trajectory.Trajectory, entryT: number, closeT: number, what: string }? = nil
+			for _, speed in { 35, 45, 57, 70 } do
+				for _, yaw in { 5, 13, 20, -13 } do
+					for _, dy in { 1.2, 1.6, 2.0, 2.4 } do
+						for _, dz in { -0.6, 0, 0.6 } do
+							local dir = Vector3.new(-math.cos(math.rad(yaw)), -0.05, math.sin(math.rad(yaw)))
+							local traj = pathThrough(sweet + Vector3.new(0, dy, dz), dir.Unit * speed)
+							local c = ReceiveContact.predict(traj, T0 + 0.3, sweet, P)
+							local e = entry(traj)
+							if
+								c
+								and e
+								and e > T0 + 0.3
+								and e >= c.tc + 0.02
+								and not inBox(Trajectory.positionAt(traj, c.tc))
+								and (not found or e - c.tc > found.entryT - found.closeT)
+							then
+								found = {
+									traj = traj,
+									entryT = e,
+									closeT = c.tc,
+									what = `{speed} studs/s, {yaw} deg, {dy} up, {dz} side, closest {string.format(
+										"%.2f",
+										c.miss
+									)}`,
+								}
+							end
+						end
+					end
+				end
+			end
+			expect.truthy(
+				found ~= nil,
+				"a flat ball whose closest approach is outside the box, entering later"
+			)
+			local f = found :: { traj: Trajectory.Trajectory, entryT: number, closeT: number, what: string }
+			print(
+				`[ReceiveContact row 21] {f.what}: the closest approach comes {string.format(
+					"%.3f",
+					f.entryT - f.closeT
+				)} s before the box entry`
+			)
+			for _, fps in FPS do
+				local now = T0 + math.floor(0.3 * fps) / fps
+				local plain = ReceiveContact.predict(f.traj, now, sweet, P) :: ReceiveContact.Contact
+				expect.truthy(
+					plain.tc < f.entryT - 0.015,
+					`@{fps}: without the entry, tc is the earlier closest approach`
+				)
+				local c = ReceiveContact.predict(f.traj, now, sweet, P, f.entryT)
+				expect.truthy(c ~= nil, `@{fps}: a contact`)
+				local cc = c :: ReceiveContact.Contact
+				expect.near(cc.tc, f.entryT, 1e-9, `@{fps}: tc = the box entry`)
+				expect.vecNear(
+					cc.pc,
+					Trajectory.positionAt(f.traj, f.entryT),
+					1e-6,
+					`@{fps}: pc at the entry`
+				)
+			end
+		end
+	)
 end
