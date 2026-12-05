@@ -824,8 +824,10 @@ local Config = {
 		-- FLAG B made:R-110 decide:R-110 rule:none state:FLIPPED
 		AttackCoverWindow = 1, -- R-110 TUNE switch: 1 = on an attack ball (Spike / Feint), a bot with no receive and no diveTask dive tries BotBrain.windowDive too (R-108's shortest lunge anywhere in the low window): diveTask aims one dive (70 % of the lunge at the descent through 1.6), which on a fast spike would start before now, so a defender the read sent elsewhere (a T-090 commit) got no task at the spike's replan although a shorter lunge meets the ball; 0 = diveTask only on attacks (the old hash)
 		ReceiveFrontWait = 0.15, -- A-091 TUNE, s (0..0.3): with ReceiveFrontBias > 0, how long past the earliest makeable sample (ball behind the root) a receive may wait for one with the ball in front; none in time → the earliest. 0 = take the earliest makeable sample (as before R-101)
-		-- FLAG B made:R-063 decide:R-063 rule:R-063 state:BUILT
+		-- FLAG B made:R-063 decide:R-063 rule:R-063 state:MEASURED
 		DiveSearch = 0, -- R-063 fix 3 TUNE switch (discrete): 0 = diveTask's one dive (70 % of the lunge at the descent through 1.6, straight at the ball) + the R-108 / R-110 window dive, as before; 1 = BotBrain.diveSearch replaces them where a bot has no receive (the dig call and the lane pre-dive): 16 compass directions + the exact bearing x every lunge frame x ball samples in the dive box's band, the cheapest start (arrival + DivePenalty); 2 = 1, and a bot with a receive also bids its cheapest dive (the cheaper of the two is its bid)
+		-- FLAG B made:R-069 decide:R-069 rule:R-069 state:MEASURED
+		CallPrevOwner = 0, -- R-069 fix 5 TUNE switch: 1 = both team-plan ball calls (touch 1 / dig and the out-of-system touch 2) pass the ball's owner before this plan (BotBrain.prevOwnerOf: the bidder whose previous task played the ball) as BotTeam.call's prevOwner, so a re-plan on a new path keeps the owner unless it is late by more than Bot.HandOff (T-083's hysteresis, dead before: no caller passed it); 0 = no prevOwner (the old hash)
 		-- FLAG B made:T-104 decide:T-104 rule:none state:FLIPPED
 		ReadRun = 1, -- T-104 part 1 (R-077 item 3) TUNE: 1 = the reader also models a running take-off from where the hitter can run in; 0 = standing only
 		-- FLAG B made:R-093 decide:R-093 rule:none state:FLIPPED

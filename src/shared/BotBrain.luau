@@ -5095,6 +5095,27 @@ function BotBrain.stickyIntercept(
 	return best
 end
 
+-- R-069 fix 5 (Bot.CallPrevOwner 1): the ball's owner before this plan, for BotTeam.call's re-bid hysteresis (a
+-- previous owner keeps the ball unless it is late by more than Bot.HandOff). It is the bidder whose task before this
+-- plan (w.prev) played the ball (BotBrain.ownsBall; on touch 2 a "set" task too). A backup ("backup") never counts.
+-- Two such bidders (two commit runs): the cheaper bid, then the lower id. nil = flag 0, no w.prev, or none.
+function BotBrain.prevOwnerOf(prev: { [number]: Task }?, bids: { BotTeam.Bid }, touchNo: number): number?
+	if prev == nil or Tune.get("Bot.CallPrevOwner") < 0.5 then
+		return nil
+	end
+	local best: BotTeam.Bid? = nil
+	for _, b in bids do
+		local old = prev[b.id]
+		if old and (BotBrain.ownsBall(old) or (touchNo == 2 and old.kind == "set")) then
+			local p = best
+			if p == nil or b.cost < p.cost or (b.cost == p.cost and b.id < p.id) then
+				best = b
+			end
+		end
+	end
+	return if best then best.id else nil
+end
+
 -- A bot's receive intercept for the team plan, cost = arrival (reaction + travel + the empty-sprint penalty).
 -- Bot.ReceiveIntercept 1 = the box-aware earliest sample (BotBrain.receiveIntercept); 0 = the old exact point: the
 -- root under the ball's descent (tR, pR) through standing height + 0.2.
@@ -5357,7 +5378,7 @@ local function assignTasks(w: World, team: string, stillpointReady: (number) -> 
 						)
 					end
 				end
-				local owner = BotTeam.call(bids, 2)
+				local owner = BotTeam.call(bids, 2, BotBrain.prevOwnerOf(w.prev, bids, 2)) -- R-069 fix 5
 				for _, b in candidates do
 					if owner and b.id == owner.id then
 						who = b
@@ -5635,7 +5656,7 @@ local function assignTasks(w: World, team: string, stillpointReady: (number) -> 
 			end
 		end
 	end
-	local owner = BotTeam.call(bids, touchNo)
+	local owner = BotTeam.call(bids, touchNo, BotBrain.prevOwnerOf(w.prev, bids, touchNo)) -- R-069 fix 5
 	if not owner and not BotBrain._noStickyForTests then
 		BotBrain.stickyIntercept(w, candidates, tR, pR, target, tasks)
 	end

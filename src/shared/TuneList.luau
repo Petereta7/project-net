@@ -516,6 +516,7 @@ add("Bots", "Bot.BlockCoverWindow", 1, 0, 1, "Bot cover: dive window on a block 
 add("Bots", "Bot.AttackCoverWindow", 1, 0, 1, "Bot defence: dive window on a spike / feint (0 off)") -- R-110
 add("Bots", "Bot.ReceiveFrontWait", 0.01, 0, 0.3, "Bot receive: front-sample wait (s; 0 = earliest)") -- A-091
 add("Bots", "Bot.DiveSearch", 1, 0, 2, "Bot dive search (0 off, 1 = no-receive dives, 2 = + vs receive)") -- R-063 fix 3
+add("Bots", "Bot.CallPrevOwner", 1, 0, 1, "Bot ball call keeps the previous owner (0 off, 1 on)") -- R-069 fix 5
 add("Bots", "Bot.ReadRun", 1, 0, 1, "Bot reads running hitters (0 off)") -- T-104 part 1
 add("Bots", "Bot.ReadRunGate", 1, 0, 1, "Bot read uses the hitter's run / stand gate (0 off)") -- R-093
 add("Bots", "Bot.RunKindVisible", 1, 0, 1, "Bot run / stand picked on the visible canonical grid (0 off)") -- R-109

@@ -1918,3 +1918,34 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (test_all 2791 passed + 167 cached + 2 pending = 2960; affected full).
   The default-hash WARN cleared by the `--record` above. No Studio (no body / input change; with the flag on, a Studio dive look is owed (lane A)).
 - **Next (B):** Q-138's one-team arm if the Architect wants it, else R-069 fixes 2–5.
+
+### R-069 fix 5 — IN CODE behind `Bot.CallPrevOwner` 0 (prevOwner in both `BotTeam.call` sites); sweep: SAME on side-out / kill / dig (Coder B)
+- **Pick:** REVIEWS R-069 (lane B, after R-063), fix 5 first: the smallest of the four, and it makes T-083's hysteresis live. Claim in
+  CLAIMS-B (06:02). Fixes 2–4 next, one flag each (see the ledger note below).
+- **Code (`src/shared/BotBrain.luau`):** `BotBrain.prevOwnerOf(prev, bids, touchNo)`, pure: the bidder whose task before this plan
+  (`w.prev`) played the ball (`BotBrain.ownsBall`: receive / free / dive / predive / commit run; on touch 2 a `set` task too; a backup or
+  a base / read spot never); two such bidders → the cheaper bid, then the lower id; nil at flag 0, with no `w.prev`, or when nobody owned
+  it. Both team-plan calls pass it: the touch-1 / dig call (`BotTeam.call(bids, touchNo, …)`) and the out-of-system touch-2 call. Before
+  this, no BotBrain caller passed `prevOwner`, so the "keep the owner unless late by more than `Bot.HandOff`" rule only ran in BotTeam.spec.
+- **`Bot.CallPrevOwner`** (Config FLAG B made:R-069 state:MEASURED, TuneList 0..1 step 1, default 0).
+- **Rows (`tests/CallPrevOwner.spec.luau`, 7):** prevOwnerOf nil cases; which task kinds own the ball (set only on touch 2); a non-bidder is
+  never picked + the two-owner order / tie; **live through `BotBrain.assign`**: a re-plan where the old owner isn't the cheapest beyond
+  `Bot.CallTie` → flag 0 gives the ball to the cheaper bot, flag 1 keeps the old owner; the same on the out-of-system touch-2 set; an old
+  owner that can't make the ball (later than its deadline + HandOff) hands off even at flag 1; the TuneList row.
+  **Mutations (run this iteration, reverted, 8 of 8 killed):** touch-1 site without prevOwner → 1 row; touch-2 site → 1; prevOwnerOf
+  always nil → 4; ownsBall test dropped → 4; set clause on every touch → 1; id tie break reversed → 1; cost order reversed → 1; flag
+  test dropped → 3.
+- **Sweeps (60 × set × 4 phases, seeds 8500–8559, crn 0, `--early-stop default`, vs `.cache/sweeps/r063base` = a9923504):**
+  - **Flag 0:** `--same r063base` (8 × 4 = 32 sets) → **IDENTICAL** (Config hash moved, play didn't). `default_hash --record` → see Checks.
+  - **Flag 1 (sweep line):** verdict at look 6 of 6: side-out **SAME** (+0.2, CI [−1.0, 1.4]), kill **SAME** (−0.1, RCI [−1.7, 1.5]),
+    dig **SAME** (+0.1, RCI [−1.6, 1.8]). Plain paired CIs: side-out 72.6 → 72.8 [−0.7, 1.2], first-ball side-out 55.3 → 55.3
+    [−1.3, 1.2], dig 45.4 → 45.3 [−1.0, 0.8], kill 45.3 → 45.4 [−0.9, 1.0], pass quality 0.832 → 0.832. Denominators +0.4..+0.7 %.
+  - **Reading:** the hysteresis changes who plays a re-planned ball, not whether it's played: balance-neutral. R-069 gave no flip rule.
+    My proposal: **flip to 1** (it's the behaviour T-083 designed, live at last; no metric drops). Not flipped here: the Architect
+    decides (decide:R-069).
+- **Ledger:** undecided flags are now **4 of 4 (cap)**: Anim.RunCycle, Anim.RunSmear (A), Bot.DiveSearch (re-tagged BUILT → MEASURED:
+  it was measured in R-063 fix 3, Q-138 open), Bot.CallPrevOwner. R-069 fixes 2–4 each need a flag, so the next one goes over the cap
+  (a warning, not a failure) unless CallPrevOwner / DiveSearch are decided first. Asking for the CallPrevOwner decision is the cheapest way out.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (test_all 2854 passed + 185 cached + 2 pending = 3041). `default_hash --record`
+  → **a9923504** unchanged (record refreshed). No Studio (bot task choice only; no body / input change).
+- **Next (B):** the CallPrevOwner / DiveSearch decisions (ledger cap), then R-069 fix 3 (board-0 cell hand-down), fix 4, fix 2.
