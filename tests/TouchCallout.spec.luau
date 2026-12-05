@@ -22,6 +22,10 @@
 --      handler (no task. / wait( / remote calls), the echo / reject only correct; ActionController predicts the grade
 --      in fireReceive (late grace) / fireSet / fireSpike (not on a fault) and the whiff side in reportWhiff; HUD pulse;
 --      ContactFeedback's callout sound honours the replay mute; setting + menu row + TuneList.
+--   9. placement (T-187 Studio row, Dec 5): at 0.56 the ball clipped the text on a set and a spike (ball measured at
+--      48-55 % of the screen height through the callout's life, 1408 x 564 viewport). The popped text stays below 0.56 +
+--      a margin, the settled text clears the toast (Toast.luau, 0.62, 30 px) and the popped text stays above the charge
+--      bar, on 360 / 564 / 720 / 1080 px tall screens.
 -- Mutations (each seen failing, then reverted; hand-run 2026-12-05):
 --   (m1) whiffSide with the dot sign flipped: row 1 fails.
 --   (m2) rejectText without the spelled-out fallback (unknown -> nil): row 2 fails.
@@ -29,6 +33,7 @@
 --   (m4) onEcho showing the server grade even when it equals the prediction: row 5 fails.
 --   (m5) lowPulse ignoring the SpikeCost threshold: row 7 fails.
 --   (m6) the controller's onReport not showing the predicted grade (waiting for the echo): row 8 fails.
+--   (m7) HUD.Callout.Y back to 0.56: row 9 fails (ball band).
 
 local fs = require("@lune/fs")
 
@@ -368,5 +373,25 @@ return function(test)
 		local menu = read("src/client/Controllers/SettingsMenuController.luau")
 		expect.truthy(contains(menu, '"TouchCallouts")') ~= nil, "menu row")
 		expect.truthy(Tune.isListed("HUD.CalloutLife") and Tune.isListed("HUD.LowPulseRate"), "TuneList")
+	end)
+	test("T-187 item 7 row 9: the callout sits clear of the ball, the toast and the bars", function()
+		local C = Config.HUD.Callout
+		local HUD = Config.HUD
+		-- the lowest ball edge seen under a callout in the Studio row (set and spike), as a fraction of the height
+		local BALL_LOW = 0.552
+		local toast = read("src/client/Toast.luau")
+		expect.truthy(contains(toast, "UDim2.fromScale(0.5, 0.62)") ~= nil, "toast line at 0.62")
+		expect.truthy(contains(toast, "UDim2.fromOffset(0, 30)") ~= nil, "toast 30 px tall")
+		local ctl = read("src/client/Controllers/TouchCalloutController.luau")
+		expect.truthy(contains(ctl, "label.AnchorPoint = Vector2.new(0.5, 0.5)") ~= nil, "centred on C.Y")
+		expect.truthy(contains(ctl, "label.Position = UDim2.fromScale(0.5, C.Y)") ~= nil, "placed at C.Y")
+		for _, h in { 360, 564, 720, 1080 } do
+			local centre = C.Y * h
+			local half, popped = C.Height / 2, C.Height * C.PopScale / 2
+			expect.truthy(centre - popped >= (BALL_LOW + 0.02) * h, `{h} px: popped text below the ball band`)
+			expect.truthy(centre - half >= 0.62 * h + 15, `{h} px: settled text below the toast`)
+			local chargeTop = h - HUD.BottomOffset - HUD.StaminaHeight - HUD.ChargeGap - HUD.ChargeHeight
+			expect.truthy(centre + popped <= chargeTop - 4, `{h} px: popped text above the charge bar`)
+		end
 	end)
 end

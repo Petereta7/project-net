@@ -1003,7 +1003,9 @@ local Config = {
 			PopTime = 0.08, -- T-187 item 7, s the text scales from PopScale to 1 (ease-out)
 			PopScale = 1.35, -- T-187 item 7, text scale on the show frame
 			FadeTime = 0.25, -- T-187 item 7, s: the last part of CalloutLife fades out
-			Y = 0.56, -- T-187 item 7, fraction of the screen height (below the aim point, above the toast line at 0.62)
+			-- T-187 Studio row (Coder A, Dec 5): at 0.56 the ball clipped the text top on a set and a spike (ball measured
+			-- at 48-55 % of the screen height through the callout's life), so it sits below the toast line (0.62) now.
+			Y = 0.72, -- T-187 item 7, fraction of the screen height (was 0.56; TouchCallout.spec row 9 pins the clearances)
 			Width = 360, -- T-187 item 7, px
 			Height = 34, -- T-187 item 7, px (text size = height - 6)
 			Colours = {

@@ -5729,3 +5729,52 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   aligned variant, ImpactEffects / Flash effects settings + menu rows, clear on reset / death / rally end) + the BallRenderer
   trail; part 3 Stillpoint (grey tween, activation, pick, release); then the texture uploads (Studio `open_cloud_invoke`) and
   the six-view Studio captures.
+
+### T-179 Studio row + T-187 batched Studio rows (part 3 fire-on-entry, part 4 callouts) + callout moved to 0.72 — DONE (Coder A)
+- **Session:** one Play session on d6abf87 (Rojo synced: `FxMath` / `TouchCallout` present in Edit, Config source shows the T-179 0.5
+  buffers), place "test spike", practice Off, role Player. **Input lock ON** for the whole session except the ~0.5 s cursor row below
+  (lock off on purpose, the cursor path is skipped while locked; relocked right after), **OFF read back** at the end. Character moved
+  client-side, actions only through `InputInject`, balls through `BallDebugLaunch`. Nothing edited or saved in Studio.
+- **T-179 Studio row (each pressed early, each touches), client numbers from the console's `buffered` lines, all reconciled 0.000 studs:**
+
+  | touch | release before entry | result |
+  |---|---|---|
+  | Receive (stance held, LMB release) | 0.366 s | Receive accepted, grade good |
+  | Set forward (F release), 3 runs | 0.397 / 0.399 / 0.398 s | Set accepted ×3, grade good |
+  | Spike (tap jump, LMB down at +0.11, release at +0.13), 3 runs | 0.164 / 0.291 / 0.314 s | Spike accepted ×3 (grade early, the ball came in high) |
+  | Receive, released 0.5 s+ before the ball | window ran out | `Receive buffer expired after 0.500 s (whiff)` |
+
+  Every one of the 7 armed touches would have whiffed at the old 0.1 s set / spike window. **T-179's Studio row passes.**
+- **T-187 part 3, owed fire-on-entry row with a real ball: passes.** Spike released 0.314 s before entry, right upper-arm angle traced
+  every frame: after the release the cocked hold keeps loading (+0.8 … +1.7°/frame for 0.30 s, never still), then **the swing snaps
+  on the entry frame** (+0.317 s: 134° → 20° in one frame, then 3 still frames = the T-162 hit-stop), ~2 frames before the server's
+  echo (+0.348 s). **T-179 watch item (long armed hold reads as stuck?):** no. The cock keeps deepening while armed, so it reads as
+  "loaded"; no pulse added.
+- **T-187 part 4 rows:**
+  - Whiff (receive released ~0.6 s before the ball): `EARLY` callout shown at the window end (+0.501 s), readout line
+    "Receive WHIFF no ball".
+  - Graded callouts: `GOOD` on the set, `EARLY` on the high spike.
+  - Low-stamina pulse (stamina set to 5 by `PlayerStateDebug`): the red fill's R channel 178 → 120 → 178 in ~0.27 s (= the 2 Hz
+    pulse), then steady R 90 as soon as regen passed `SpikeCost` 10 (fill 0.142).
+  - **The Architect's check (callout at 0.56 covering the ball on a high set): it did.** Ball screen position measured every frame
+    while the callout was up (`WorldToViewportPoint` vs the label's TextBounds): set: 12 of 49 frames overlapped by up to 4 px
+    (ball 48–54 % of the height, the camera keeps it framed near the centre; text 52.7–59.3 %); spike: ball falls 30 → 53.3 %
+    (+0.9 % radius). **Fix (A's call): `HUD.Callout.Y` 0.56 → 0.72**, below the toast line (0.62, 30 px). New **TouchCallout.spec
+    row 9**: on 360 / 564 / 720 / 1080 px screens the popped text stays ≥ 2 % below the measured ball band (55.2 %), the settled
+    text clears the toast (both read from Toast.luau / the controller's source), the popped text stays ≥ 4 px above the charge bar.
+    Mutation m7 (Y back to 0.56) fails row 9; reverted. (At 360 px the *popped* text touches the toast's bottom edge for the
+    0.08 s pop only if a toast is up at the same time; the settled text clears it.)
+- **Not done / still owed:**
+  - **Part 1 focused-window cursor aim row: can't run from MCP.** The Studio window isn't focused, so `GetMouseLocation` reads
+    (−1, −1) and `MouseBehavior` is LockCenter, so `GetAim` never takes the cursor path. The look path re-read: `KickProbe:Fire(1)`
+    turned the drawn camera 1.11° and the raw-camera cursor ray 0.98°, `GetAim` moved 0.00000°. The cursor row needs a focused
+    window with shift lock off → HUMAN.md line (30-s check), unless the Architect accepts the offline rows.
+  - Reject-fizzle capture (a server reject needs a touch the client thinks is legal; no debug path forces one), the 30 fps
+    captures of parts 2–3, the serve-sound / puff frames and the item-8 blend-in visual: next batched session.
+- **Console:** no errors from game code. One `RootReport … fell back to the server root` line from teleporting the character
+  (expected), one `ContentId 203785492 … type does not match` (pre-existing asset warning, three times at start).
+- **Hash:** only `HUD.Callout.Y` (client presentation, read by TouchCalloutController alone) → a9923504 unchanged; not re-measured (O2).
+- **Animation regression (rule 2):** no pose, timing or input change.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 7 checks (549 s; step 4 local; cache + affected full)`, test_all
+  2718 passed + 169 cached = 2887. (Its default-hash WARN is the generic "Config changed since a2132c4"; the only new key is the HUD one above.)
+- **Next:** T-194 part 2 (pooled spike views + trail), unless the Architect re-orders; the remaining T-187 captures go into the next batch.
