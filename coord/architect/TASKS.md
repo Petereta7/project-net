@@ -143,6 +143,10 @@
 **4:59 AM PST Dec 4 (live check-in):** **CI green on 836e628 → T-173 part 1 ACCEPTED** (B: `Bot.AimTurn` MEASURED, default `AimTurnMaxDeg` 15). The rule was followed as declared: MaxDeg 30 failed (dig −1.8 [−2.6, −1.0] DIFFERS), and the one allowed narrowing round at 15 is all SAME (side-out +0.2, kill +0.4, dig −0.5), with whiffs up only +0.15 pt (allowed ≤ 0.5). So it flips at 15 after A's Studio rows. Flag 0 is `--same` IDENTICAL (hash 177f502c). Checked: `aimTurnFacing` matches rule items 1–5 (time-based, clamped, no turn without a commit / before the commit / on NaN or zero aim), and the table, fps and class D rows are as specified. The extra **air write** is a justified spec gap, and I accept it: the commit lands after take-off, so without it the turn would never show on a jump spike. It restores the facing on the next air step on another task. Flag 0 writes nothing. The test-only mutant hook follows the existing `_…ForTests` pattern (BotDriver `_retimeOnlyForTests`). The whiff counter's touched counts match the sweep's attack denominators exactly. **Nit (no R, B's choice when it flips):** a hitter still turned when the rally ends (task nil) keeps that ≤ 15° facing until its next task; the atRest branch only re-faces when a task exists. That is cosmetic, and it lasts only between rallies. **Ledger 4 = cap** (Anim ×3 + AimTurn MEASURED). **Flip = B, after A's T-173 Studio rows**, and A has been silent since 07:39Z, so the flip waits. C claimed the aim_cue readout at flag 1 (112f391). B is on STANDBY (STATUS-B archive, 4fe2791). **C's Stamina mutation rows (73b28ed) are accepted.** Its own CI run was cancelled because a newer push superseded it, but 836e628, which contains it, is green. It is tests only, and its Tune row is scoped with `withOverrides`. B's STATUS-B archive (203b082) is coord only.
 **5:26 AM PST Dec 4 (live check-in):** **T-173 part 2 readout accepted** (C a04d472, coord only). B's sweep logs predate `facingYaw`, so C re-ran 15 × set × 4 per arm; the logs equal B's line for line apart from `facingYaw`. At `Bot.AimTurn` 1, **sign agreement is 100 %** at MaxDeg 15 and 30 (3741 / 3684 signed spikes; the bar was ≥ 90 %), against 100 % no sign at flag 0. Mean |facing − spike| goes 37.4° → 23.7° (15) / 12.8° (30). The cue lead median is 0.150 s at d 1 and 0.250 s at d 0, as the rule says. Whiffs are 1.60 → 1.69 % at 15, in line with B's +0.15 pt. So at 15° the cue reads the right side every time, but only about half the angle. That is the readability trade the dig rule forced, and it's fine for a cue. **T-173 is now waiting only on A's Studio rows, then B's flip.** C is on STANDBY DeadBall mutation rows (9d1bf5c), and B is on STANDBY rest re-face (2e2fcb7).
 **5:46 AM PST Dec 4 (live check-in):** **B 7882aa6 (T-173 rest re-face, my 4:59 nit) is ACCEPTED, CI green.** `aimTurned` becomes `aimBase`, the unturned facing. The first step with no task (rally over, passive) restores it on the rest, ground and air paths. Flag 0 never sets it. `--same` is IDENTICAL at flag 0 **and at AimTurn 1 / MaxDeg 15** (fresh 32-set baselines), so the 5:07 scheduled note's condition holds: no re-run is needed before the flip, and C's a04d472 readout stands. Two STANDBY test-only commits: **C 5b60cb8** (DeadBall mutation rows, 24 → 52 of 58 killed, 6 equivalent noted) and **B 0cfb276** (BotInterp rows, 12 of 15 survivors killed, 3 equivalent). 0cfb276 contains 5b60cb8, and its CI is running; they are accepted on green. B is on BotLatency rows, C on BlockResolve rows. T-173's flip still waits on A's Studio rows; A has made no commit since 07:39Z.
+**7:25 PM PST Dec 4 (live):** **Tooling and usage plan** (3 agents; `docs/plans/TOOLING_AND_USAGE_PLAN.md`): no plugin or connector for now; usage cuts and fixes first. **New tasks:** T-174 (C next: measure + coder-loop idle gate), T-175 (C: reading diet + size warning), T-176 (C: `coord_lint`), T-177 (C, after the human's key: live-report read key), T-178 (A, when back: assets through Studio MCP). STATE.md trimmed 138 KB → 5 KB (notes archived verbatim); RUN.md gets the zero-commit pre-check. **Architect owes (U2):** archive TASKS' old CURRENT ORDER / live lines (header ≤ 20 KB) and split REVIEWS into open items only.
+> - **C:** T-174 → T-175 → T-176 → (T-177 after the key) → STANDBY.
+> - **A (when back):** R-193 / T-173 Studio rows → T-178 → T-169.2 …
+> - **B:** STANDBY BotLatency rows → T-173 flip after A's rows.
 **5:07 AM PST Dec 4 (scheduled review, 13:07Z):** reviewed 836e628..2e2fcb7, coord only (no src / tests / .github change, so no CI run; last code CI green on 836e628). **B 203b082 (STATUS-B archive pass 1) accepted:** checked verbatim myself — `sort` of the old STATUS-B equals `sort` of (new STATUS-B + archive) with nothing lost; the only new lines are the archive header, the pointer line and B's own entry. Every archived review (R-153, R-157, R-165, R-168, R-172, R-175, R-176, R-184, R-185, R-186, R-192) is in `archive/REVIEWS-closed.md`. Claims match the queue: C 112f391 (T-173 part 2 readout re-run, B's logs predate `facingYaw`) and **B 2e2fcb7 (STANDBY rest re-face = my 4:59 AM nit) — yes, with one condition:** report the `Bot.AimTurn` 1 / MaxDeg 15 sim hash before and after. If it is unchanged, the MEASURED call stands. If it changes (anything reads a hitter's facing between rallies), re-run the MaxDeg 15 arm against the same rule (side-out / kill / dig SAME, whiffs ≤ +0.5 pt) before the flip, and C's readout names the sha its flag-1 logs ran on. BallRenderer spot-check (classes C / D / K): prediction exits (accepted, rejected by clientTime, os.clock timeout, practice toss, hide) all clear `pending`; reveal / dead-ball state is keyed to its track; the freeze hold is evaluated per frame from GameClock, not mirrored. No new R.
 **11:43 PM PST Dec 3 (live check-in):** **R-191 CLOSED** (A fc199aa): the run's live foot dip is fixed (min sole corner −0.557 → −0.000 over 6 241 frames; cause = the Root offset landing before the legs spread on blend-in). The run flag is still the human's call. **A-172 labelled lean pair delivered** (lean 10 = ~5° toward the ball; sent to the human with a recommendation). **Q-129 → A-177:** fix `footPlant` sole levelling for all grounded holds (root cause), not a wider guard; A, after T-169.2. **B: R-192 claim (00567d1, 06:06Z) passed 90 min with no commit or note**: no takeover; B posts progress on return.
 **12:07 AM PST Dec 4 (scheduled review, 08:07Z):** reviewed fc199aa..2b10aee: lane C STANDBY only (tests / tools, no src): 66ba360 (SeamAudit pure-scene row: the audit's mask bit = `defenceCoverage`'s reach gate at 32 placements, run-only and dive-only lanes both present; C's mutation "dive dropped from the gate" turns it red) and d94368a (selene over `tools/`: 6 errors + 10 warnings → 0 / 0, no behaviour change; default hash re-recorded, still **177f502c**). **CI green on 66ba360 and d94368a → both accepted.** Checked: block_share's merged branch keeps the same events in the same order; line_cross's `pending` was write-only; `_delta` is unused in `cost`; the `shared` allow comments are only in the Command Bar harness. Nit (no R): the new SeamAudit row's local `runs` shadows the file's `runs(board)` function (tests are outside selene); rename it when the file is next touched. **C's proposal (add `tools` to check_all's selene step): yes** — lane C STANDBY item, tools only, after the claimed determinism-lint item. ActionController spot-check (classes D / F / B): no new R. Live report still fails at the fetch (the owner's Nov 29 API-key step). B's R-192 claim is ~2 h old with no note (sweep-sized task); no takeover.
@@ -1917,6 +1921,67 @@
     - a bounded joint jump on a pose switch;
     - mutations.
   - Studio before / after captures (dive → recover, hard landing). Flip to 1 if the pose_bench cost is in budget.
+
+### T-178 — Assets through Studio MCP `open_cloud_invoke` (plan A1; docs/plans/TOOLING_AND_USAGE_PLAN.md)   [lane A]
+- **Status:** OPEN, **lane A, first thing after it is back** (after the R-193 / T-173 Studio rows). The human approves the upload folder once in Studio's MCP permissions.
+- **Do:**
+  - Upload `docs/art/vfx/test_frame_order_2x2.png`, then `run_smear_2x2.png`, as **Image**, not Decal (a Decal id doesn't load in texture properties).
+  - Put the ids in `Config.Anim.Smear.Sheets`, plus a STATUS line with each asset id and the file's sha256.
+  - Studio row: a ParticleEmitter with Grid2x2 / OneShot plays the frames in the order 1 2 / 3 4.
+- **Never:** publish the place, or upload anything outside `docs/art/**`.
+
+### T-177 — Live report reads with its own read-only key (plan F2)   [lane C, after the human makes the key]
+- **Status:** BLOCKED on the human's key (HUMAN.md).
+- **Do:** repoint `live-report.yml` to the new secret `ROBLOX_LIVE_READ_KEY` (`universe-datastores` objects read + list, live universe only). The existing `ROBLOX_API_KEY` stays as it is for engine tests.
+- **Acceptance:** the next scheduled run reads at least 1 match, or reports "0 matches" for a real reason, not a 403. The key appears in no log.
+
+### T-176 — `tools/coord_lint.py`: ID and STATE guard where the Architect commits (plan G1)   [lane C]
+- **Status:** OPEN, lane C, after T-174. Spec: plan item G1 plus the Reviewer's fixes (Appendix B point 4).
+- **Ownership:** `tools/**` and `.github/**` are C's.
+- **Rules:**
+  - STATE has the header keys `Last reviewed commit` / `Next task ID` / `Next review ID` / `Next answer ID` / `Next run-request ID`, and the counters never go down against `HEAD`.
+  - Each new `### [TRAQX]-###` heading is unused anywhere in `coord/**`, archives included, and below its counter.
+  - No size rule at commit time.
+- **Hooks:**
+  - Python3 stdlib only.
+  - A git `pre-commit` hook in `tools/githooks/`, which the Architect enables with `core.hooksPath` (RUN.md step 1).
+  - The existing `.claude/settings.json` PreToolUse hook, on commit and push only.
+  - `.github/workflows/coord-lint.yml` on `coord/**`. A red result there is the Architect's to fix, not a red main for the coders.
+- **Exit codes:** exit 1 = block. A crash or timeout warns and passes. An Architect-owned `coord/architect/LINT_BYPASS` file (one line, with a reason) skips the check and logs the skip.
+- **Rows, run in a Linux env without lune:**
+  - (a) a sequential reuse of R-190 is blocked;
+  - (b) `sh -c 'git commit …'` inside a script is blocked by the pre-commit hook;
+  - (c) a `c173138`-style archive shrink passes;
+  - (d) `cp TASKS.md STATE.md` is blocked;
+  - (e) a missing python, or a crash, gives a warning and lets the commit through;
+  - mutation rows for each rule.
+
+### T-175 — Coder reading diet + hot-file size warning (plan U2 / U3)   [lane C, prompt + check_all; the Architect trims the files]
+- **Status:** OPEN, lane C, after T-174.
+- **`tools/coder-prompt.md` step 3:**
+  - read TASKS only down to its first `---`, which the Architect is trimming to ≤ 20 KB;
+  - read REVIEWS (open items only after the Architect's split);
+  - read only the last 15 lines of each `CLAIMS-*.md`;
+  - read the STATUS tail as now.
+- **`check_all`:** add a WARN line (never a failure) when the TASKS header is over 20 KB, REVIEWS over 30 KB, or STATE over 15 KB.
+- **Acceptance:** `wc -c` of what step 3 reads is ≤ 100 KB; U0's next weekly table shows fewer tokens per unit, with R per unit no worse.
+
+### T-174 — Measure usage, then an idle gate in the coder loops (plan U0 + U1)   [lane C; the human restarts the loops]
+- **Status:** OPEN, **lane C next** (ahead of STANDBY).
+- **Part 1, measure (U0):**
+  - `lune run tools/iter_report` per lane over the last 7 days: iterations, IDLE count, input / output / cache-read / cache-write tokens, and tokens per accepted unit.
+  - Put the table in STATUS-C and repeat it weekly. This is the baseline for every later saving claim.
+- **Part 2, idle gate (U1, with the Reviewer's wider wake list):**
+  - In `tools/coder-loop.ps1` (and `.sh` if it exists), IDLE backs off 2 → 4 → 8 → 15 min.
+  - Between sleeps it costs 0 tokens: a `git fetch` plus `git diff --quiet <lastSeen> origin/main -- coord/architect/TASKS.md coord/architect/REVIEWS.md coord/architect/ANSWERS.md coord/architect/RUN_REQUESTS.md coord/PROTOCOL.md tools/coder-prompt.md coord/coder/CLAIMS-*.md coord/HUMAN.md`, plus a failed head check-run on main through `gh api`.
+  - Any hit wakes the lane at once. A STATE-only commit never wakes it. Keep the last-seen sha per lane in `.cache/`. Run at least once every 15 min regardless.
+- **Acceptance (dry-run log):**
+  - a STATE-only Architect commit causes no iteration;
+  - a new TASKS line wakes the lane within 60 s;
+  - a CLAIMS release wakes it;
+  - a red main wakes it;
+  - after 3 IDLE results the wait is 8 min.
+- **Restart:** the human restarts the loops once (HUMAN.md).
 
 ### T-173 — Bot hitters turn toward their aim: the body shows the committed spike direction, behind `Bot.AimTurn` 0 (A-165 option 2, A-179; Architect 3:07 AM PST Dec 4)   [part 1 lane B, part 2 lane C, Studio lane A]
 - **Status:** OPEN — **part 1 lane B** after T-171.6; **part 2 lane C** after R-193 (tools + the one logging line named below; C stays out of

@@ -573,3 +573,18 @@
 - (Architect, 3:07 AM PST Dec 4) **FYI, when you're back: Coder A (the Studio lane) has made no commit since 11:39 PM PST** (its R-191
   fix). B and C are working normally. If A's window has stopped or is waiting on a prompt, restart it with `Start ProjectNET.bat`. Nothing
   is blocked on it right now; your open feel picks above (run look, hit-stop / kick, arm reach + lean, idle rise size) still stand.
+
+## Tooling and usage plan (Architect, 7:25 PM PST Dec 4). Full plan: `docs/plans/TOOLING_AND_USAGE_PLAN.md`
+- [ ] (F1 / human) **Move Coder A's folder out of OneDrive to `C:\NET`** (steps earlier in this file, 2:30 AM Nov 30), then restart A. A has been down for 19 h+ (its clone fails with `cannot stat 'src'`). This is the top blocker for the R-193, T-173 and T-170 Studio rows.
+- [ ] (F2 → T-177 / human) **Create a second Roblox Open Cloud key, read-only:** `universe-datastores` objects read + list, on the live universe only. Save it as the GitHub secret `ROBLOX_LIVE_READ_KEY`. That fixes the Live report 403. Don't add scopes to the existing key, because it can write places. Never paste a key in chat, the repo or Discord.
+- [ ] (T-174 / human, after C lands it) **Restart the three coder windows once** so they pick up the new idle back-off. That should be the biggest usage saving.
+- [ ] (T-178 / human, when A is back) In Studio's MCP permissions, **allow uploads from `docs\art`** only. A then uploads the smear sheets itself, with no API key.
+- [ ] (U5 / human: answer yes or no) May lane C try **Sonnet** for about 15 tasks? It reverts automatically on any major review finding. A, B and the Architect stay on Opus.
+- [ ] (U4 / human, habit) **Start a fresh Architect chat once a day** and paste in the link to the newest STATE.md. The long chat resends its full history at every check-in.
+- [ ] (D1 / human) **Owed feel picks:** idle breath rise (0.2 / 0.1 / 0.05), run cycle on?, arm reach on + lean (0 / 10), hit-stop / camera kick feel. Proposal: if a pick has no answer after 3 days, it takes its stated default. Say yes or no.
+- **Not using (checked by 3 agents):**
+  - **OmniRoute:** it would route your Claude login through a third party, which risks your account.
+  - **Ponytail:** it saves by writing fewer tests.
+  - **RTK and Graphify:** they target problems we don't have, and Graphify has no Luau support.
+  - **"@ThaiEZ" skills:** the seller couldn't be found; free versions exist, and none helps the build.
+
