@@ -7,7 +7,7 @@ local SkillSync = {}
 
 SkillSync.SOURCE = "docs/skills"
 SkillSync.COPY = ".claude/skills"
-SkillSync.SKILLS = { "vfx-flipbook", "game-sfx" }
+SkillSync.SKILLS = { "vfx-flipbook", "game-sfx", "master-prompt" } -- T-197: master-prompt (delegation briefs; never changes a task's scope)
 
 -- relative path ("scripts/make_sheet.py", always "/") -> file bytes
 export type Tree = { [string]: string }

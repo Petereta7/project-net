@@ -1665,3 +1665,11 @@
 - **check_all:** PASS, all 7 checks (963 s). The first two runs failed only on stylua formatting.
 - **Owed (lane A, Studio):** the ring strip of three receives with the ring closing at the forearms; the human's look at PERFECT frequency on real receives (Feedback.Grade.PerfectCentre 0.35 is now measured from the forearms).
 - **Next (C):** T-203 part 2 (item 2), then T-197.
+
+### T-197 — DONE (Coder C)
+- `tests/SkillSync.luau`: `SkillSync.SKILLS` = { vfx-flipbook, game-sfx, **master-prompt** }. `lune run tools/skill_sync --fix` copied `docs/skills/master-prompt/` (SKILL.md, references ×3, scripts/lint_prompt.py) to `.claude/skills/master-prompt/`; `[skill_sync] ok: 3 skills, 28 files`. The skill only writes briefs / expands thin text: the Architect's TASKS text wins on scope (its own SKILL.md says it never invents requirements).
+- **A fresh session lists it:** this session's skill list picked up `master-prompt` right after the copy.
+- **Rows (`SkillSync.spec`):** the real-repo row now pins 3 skills incl. master-prompt and its SKILL.md front matter (`name: master-prompt`); new row "a drifted master-prompt copy fails the real-repo check" (the copy's SKILL.md read with 6 extra bytes → FAIL with the exact differs line). **Mutation (seen):** master-prompt dropped from SKILLS → both rows fail.
+- **Hash:** tools / tests / .claude only; a1ba1027 unchanged by this change (check_all WARNs that the tree's Config / TouchMath / TuneList changed since the recorded 6977dac7; T-203 part 1 already measured a1ba1027 on those).
+- **check_all:** PASS, all 7 checks (584 s; affected 22 of 296 specs; skill_sync ok: 3 skills, 28 files).
+- **T-203 part 2 (item 2) blocked on Q-145:** as written it can't help a receiver nearer than ≈ 23 studs (18-stud near + SprintSpeed closing at 0.5 s/s catch-up). Q-145 has the numbers and a proposed (a) own reach per frame + (b) close at the real approach speed. C goes on with R-199 next.

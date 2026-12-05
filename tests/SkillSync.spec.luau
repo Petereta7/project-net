@@ -129,8 +129,36 @@ return function(test)
 			readDir = fs.readDir,
 			readFile = fs.readFile,
 		}
-		expect.equal(#SkillSync.SKILLS, 2, "two skills (vfx-flipbook, game-sfx)")
+		expect.equal(#SkillSync.SKILLS, 3, "three skills (vfx-flipbook, game-sfx, master-prompt)")
+		expect.truthy(table.find(SkillSync.SKILLS, "master-prompt") ~= nil, "T-197: master-prompt is synced")
 		local lines, ok = SkillSync.check(deps)
 		expect.equal(ok, true, table.concat(lines, "\n"))
+		-- T-197: the copy has the skill's front matter, so a fresh session lists it
+		local skillMd = fs.readFile(".claude/skills/master-prompt/SKILL.md")
+		expect.truthy(
+			string.find(skillMd, "^%-%-%-\r?\nname: master%-prompt") ~= nil,
+			"master-prompt front matter"
+		)
+	end)
+
+	test("T-197: a drifted master-prompt copy fails the real-repo check", function()
+		local fs = require("@lune/fs")
+		local copyPath = ".claude/skills/master-prompt/SKILL.md"
+		local deps: SkillSync.Deps = {
+			isDir = fs.isDir,
+			isFile = fs.isFile,
+			readDir = fs.readDir,
+			readFile = function(p: string): string
+				local b = fs.readFile(p)
+				return if p == copyPath then b .. "drift\n" else b
+			end,
+		}
+		local lines, ok = SkillSync.check(deps)
+		expect.equal(ok, false, "a drifted master-prompt copy passes")
+		local size = #fs.readFile(copyPath)
+		local want =
+			`[skill_sync]   master-prompt: SKILL.md differs ({size} bytes in the source, {size + 6} in the copy)`
+		expect.truthy(table.find(lines, want) ~= nil, table.concat(lines, "\n"))
+		-- Mutation (T-197, seen): drop "master-prompt" from SkillSync.SKILLS -> the drift isn't read and ok is true.
 	end)
 end
