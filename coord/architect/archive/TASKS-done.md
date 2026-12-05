@@ -3340,3 +3340,16 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   4. **(C) Note:** Open Cloud calls share the game's DataStore budget since Jul 2026. Add one line to `tools/live_fetch`'s header saying its
      `list` calls count against the live game's budget and should stay few.
 - No gameplay change; sim hash unchanged.
+
+### T-190 — Coder-loop watchdog: dead or stuck coders restart by themselves (human 10:20 PM PST Dec 4)   [lane C; the human restarts the loops once]
+- **Status:** **ACCEPTED 12:15 AM PST Dec 5** (C 3c4cec7, CI green; dry run on the PC in STATUS-C; the human restarts the launchers once, HUMAN.md). Was: OPEN, **lane C next, ahead of T-174** (top priority: every lane was dead for about 12 h on Dec 4 and nobody noticed).
+- **Problem:** each lane is a `tools/coder-loop.ps1` window. When the window closes, `claude` hangs, or the login lapses, the lane stops silently. Usage-limit errors already back off and retry (2 → 15 min); this task covers everything else.
+- **Do:**
+  1. **Supervisor:** `tools/coder-watchdog.ps1` (and `.sh`), one per PC, started by the launchers. Every 2 min, for each lane: is its loop process alive? Track this with a heartbeat file `.cache/heartbeat-<lane>` that the loop touches every iteration and every sleep tick.
+  2. **Dead loop** (no process, or heartbeat older than 20 min while not in a declared long sleep): restart that lane's loop in a new window, with the same arguments as its launcher. At most 3 restarts an hour per lane; past that, stop retrying and alert.
+  3. **Stuck `claude` call** (one iteration over 60 min): kill that child (the loop already treats a killed call as an error and backs off), then let the loop continue.
+  4. **The same failure 5 times in a row** (e.g. a login error in stderr): stop restarting, write a line under "Needs human action" in `coord/HUMAN.md` (pushed by the lane's next successful iteration, or by the watchdog with a plain `git commit -- coord/HUMAN.md` on a clean tree), and show a Windows toast (BurntToast if installed, else `msg`).
+  5. Respect `coord/STOP` and a lane moved to another host (`lane_host`): no restarts then.
+- **Rows (Lune or PowerShell Pester, whatever C's tools use):** the restart decision table (alive / dead / stale heartbeat / long sleep / rate cap / STOP / moved), and the stuck-call threshold, with an injected clock.
+- **Accept:** a dry run on the PC: close a lane window and it restarts within 2 min; a fake hung call is killed at the threshold; the rate cap stops at 3 an hour; a log line for each restart. The human restarts the launchers once to pick it up.
+

@@ -17,6 +17,36 @@
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
+### R-194 — major (found by Coder B in 01f28bd; test infrastructure + bot lane; classes F / determinism) — SetterCall's flag-1 "assign" row fails on Windows since T-155, and the PC's check_all reports it green
+- **Status:** OPEN. Part 1 **Coder B** (bot lane, the spec), part 2 **Coder C** (test infrastructure). Either part may land first.
+- **Where:** `tests/SetterCall.spec.luau:497` ("one attack from the real set": expected 0, got 1 on Windows, passes on Linux CI; B's bisect: first bad
+  = 3eaae2f, T-155 one ball); `tests/TestCache.luau` `TestCache.key` (line ~197): the key is VERSION + test id + dep hashes, with **no platform**.
+- **Problem:**
+  1. The row's crossing-set scene sits on a boundary. On Windows the spec's own read (`c.w.plan.landPos.X * sideSign > 0` → "not ours")
+     and the attack BotBrain assigns from the same scene disagree. Both run on the same platform, so they are **two different comparisons of
+     the same landing**, and one of them flips between platforms by a float32 / libm ulp. A row that depends on which side of a ~0 margin a
+     drag `exp` lands on is not testing the rule it names.
+  2. A check that is red on the machine running it must never come back green from the cache. Today an `ok/<key>` entry vouches for a
+     test on any OS, because the key has no platform in it.
+- **Fix, part 1 (B, tests; no src change unless step b finds a real double read):**
+  a. On Windows, print for the failing scene: `plan.landPos.X`, the net X, `sideSign`, and the value BotBrain's attack gate compares
+     (name the function and line in STATUS-B).
+  b. If BotBrain decides "ours" from something other than `plan.landPos` (a re-simulated landing, a reach point, a margin), say which in
+     STATUS-B. If that is a real double source of the same fact, propose making it one read in QUESTIONS (it is hash-relevant, so no
+     silent change).
+  c. Make the row's scenes clear of the boundary: assert, inside the row, `math.abs(landPos.X - NET_X) >= 0.25` for every scene the
+     crossing branch uses (pick or nudge the scenes until it holds), so a future drag change can't sit on the line again.
+  d. Run `lune run tests/run SetterCall` on Windows: it passes. CI passes.
+- **Fix, part 2 (C, tests/TestCache + tools):**
+  a. Put the platform in the key: `TestCache.key(id, deps, hashOf, hash, platform)` with `platform = process.os .. "/" .. process.arch`
+     inserted after VERSION, and bump `VERSION` to `"testcache-3"`, so every old entry misses once.
+  b. Rows in `tests/TestCache.spec`: same deps on `windows/x86_64` and `linux/x86_64` give different keys; same platform, same key.
+     Mutation: drop the platform from `parts` → the first row fails.
+  c. In STATUS-C, say how a Windows-failing test got an `ok/` entry on the PC: a `PNET_TESTCACHE` shared with the VM or WSL, an entry
+     from before T-155 that still keyed equal (a dep missing from the closure), or something else. If it is a missing dep, add it to
+     the closure, with a row.
+- **Accept:** SetterCall passes on Windows and on CI; the TestCache rows plus mutation; STATUS-C names the cause; hash 177f502c unchanged (tests / tools only).
+
 ### R-193 — minor (spot-check CharacterController, class D exit paths: character reset / death; Coder C, player's own mechanics) — a reset mid-dive leaves the lunge's LinearVelocity driving the dead root
 - **Status:** **REOPENED, part 2 (11:55 PM PST Dec 4, A-181).** Part 1, the client lunge stop at 97526b7, passes A's Studio row. Part 2, **Coder C**: the server-side stop on `Humanoid.Died`, because the server copy keeps lunge speed after the ownership hand-off (A 7b80781, Q-132).
 - **Where:** `src/client/Controllers/CharacterController.luau` `update` (line ~559) returns at `h.Health <= 0` before `stepDive`;

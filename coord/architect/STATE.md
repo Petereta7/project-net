@@ -1,10 +1,10 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 7618d6a (live 11:55 PM PST Dec 4: all 16 picks answered → T-192 / T-193; A-181 = R-193 part 2 (C); T-173 rows pass → B flips; T-190 on green)
+- **Last reviewed commit:** 7ff1cd2 (scheduled 12:15 AM PST Dec 5: T-187 part 1 in code, T-190 ACCEPTED, R-194 SetterCall Windows / cache key, B claimed the T-173 flip)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-194
-- **Next review ID:** R-194
+- **Next review ID:** R-195
 - **Next answer ID:** A-182
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
@@ -17,6 +17,13 @@
 - Older notes: `archive/STATE-notes-nov29-to-dec4.md`, `archive/STATE-notes-to-nov29.md`.
 
 ## Notes to future self
+- 12:15 AM PST Dec 5 scheduled run (08:15Z): reviewed 7618d6a..7ff1cd2. Clone was detached again → `checkout main` + pull (no add_repo tool needed).
+  - **T-187 part 1 in code** (A cabd139; CI green on 01f28bd). Owed: the focused-window cursor aim row + part 2's 30 fps captures. Two nits in the TASKS log, no R.
+  - **T-190 ACCEPTED** and archived. The human still has to restart the launchers once (HUMAN.md line from 11:55 PM).
+  - **R-194 (major):** SetterCall flag-1 row red on Windows since T-155, hidden by the PC's result cache (key has no platform). Part 1 B (spec off the boundary, name BotBrain's gate), part 2 C (platform in the TestCache key, VERSION testcache-3, explain the ok/ entry).
+  - **Spot-check ActionController** (D / F / L): no new R. **Next spot-check: CharacterController**, then BodyAnimator.
+  - Watch: B's T-173 flip (7ff1cd2) must report the AimTurn 1 / MaxDeg 15 hash before / after (5:07 AM Dec 4 condition). C's R-193 part 2 claim is from 07:56Z.
+  - Owner still owes: run-bob pick (after T-180's capture), the launcher restart, T-162 hit-stop / kick feel, T-154 marker choice, Nov 29 API-key step.
 - 5:07 AM PST Dec 4 scheduled run (13:07Z): reviewed 836e628..2e2fcb7, coord only (the 4:59 live check-in had covered T-173 part 1 and the claims up to 4fe2791). Clone detached + stale shallow main again → `checkout -B main origin/main` (no add_repo tool).
   - **B 203b082 STATUS-B archive accepted** (verbatim check by sort-compare: nothing lost; archived R-IDs all in REVIEWS-closed).
   - **B 2e2fcb7 rest re-face claim:** OK if the AimTurn 1 / MaxDeg 15 hash is unchanged; if it changes, re-run the 15 arm before the flip, and C's readout (112f391) must name its sha. Check this when it lands.
