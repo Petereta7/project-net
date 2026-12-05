@@ -1,0 +1,19 @@
+[
+ {
+  "file": "docs/art/sfx/ui/ui_pop.wav",
+  "ogg": "docs/art/sfx/ui/ui_pop.ogg",
+  "preset": "pop",
+  "variant": 1,
+  "seed": 14920000,
+  "category": "oneshot",
+  "params": {},
+  "duration_s": 0.09,
+  "integrated_lufs": -Infinity,
+  "momentary_max_lufs": -20.39,
+  "sample_peak_dbfs": -2.06,
+  "true_peak_dbtp": -2.05,
+  "gain_db": -1.2328108868048582,
+  "peak_limited": true,
+  "limited": false
+ }
+]

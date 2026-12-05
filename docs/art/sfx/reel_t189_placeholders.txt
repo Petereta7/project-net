@@ -1,0 +1,80 @@
+   0.30 s  --- Spike light (p < 0.7) ---
+   0.70 s  Spike light (p < 0.7): spike_light_v01.wav
+   1.76 s  Spike light (p < 0.7): spike_light_v02.wav
+   2.86 s  Spike light (p < 0.7): spike_light_v03.wav
+   3.92 s  Spike light (p < 0.7): spike_light_v04.wav
+   5.79 s  --- Spike heavy (p >= 0.7) ---
+   6.19 s  Spike heavy (p >= 0.7): spike_heavy_v01.wav
+   7.35 s  Spike heavy (p >= 0.7): spike_heavy_v02.wav
+   8.50 s  Spike heavy (p >= 0.7): spike_heavy_v03.wav
+   9.65 s  Spike heavy (p >= 0.7): spike_heavy_v04.wav
+  11.56 s  --- Spike sub thump (own heavy only) ---
+  11.96 s  Spike sub thump (own heavy only): spike_sub_v01.wav
+  13.51 s  Spike sub thump (own heavy only): spike_sub_v02.wav
+  15.81 s  --- Spike sweetener (p >= 0.7) ---
+  16.21 s  Spike sweetener (p >= 0.7): spike_sweetener_v01.wav
+  17.96 s  Spike sweetener (p >= 0.7): spike_sweetener_v02.wav
+  20.46 s  --- Spike wind-up ---
+  20.86 s  Spike wind-up: windup_v01.wav
+  21.99 s  Spike wind-up: windup_v02.wav
+  23.91 s  --- Pass-by ---
+  24.31 s  Pass-by: passby_v01.wav
+  25.27 s  Pass-by: passby_v02.wav
+  26.22 s  Pass-by: passby_v03.wav
+  27.17 s  Pass-by: passby_v04.wav
+  28.95 s  --- Set ---
+  29.35 s  Set: set_clean_v01.wav
+  30.30 s  Set: set_clean_v02.wav
+  31.28 s  Set: set_clean_v03.wav
+  32.25 s  Set: set_clean_v04.wav
+  34.02 s  --- Dig ---
+  34.42 s  Dig: dig_v01.wav
+  35.66 s  Dig: dig_v02.wav
+  36.93 s  Dig: dig_v03.wav
+  38.11 s  Dig: dig_v04.wav
+  40.07 s  --- Block touch ---
+  40.47 s  Block touch: block_touch_v01.wav
+  41.55 s  Block touch: block_touch_v02.wav
+  42.61 s  Block touch: block_touch_v03.wav
+  43.68 s  Block touch: block_touch_v04.wav
+  45.54 s  --- Block stuff ---
+  45.94 s  Block stuff: block_stuff_v01.wav
+  47.04 s  Block stuff: block_stuff_v02.wav
+  48.14 s  Block stuff: block_stuff_v03.wav
+  49.23 s  Block stuff: block_stuff_v04.wav
+  51.12 s  --- Serve toss ---
+  51.52 s  Serve toss: serve_toss_v01.wav
+  52.52 s  Serve toss: serve_toss_v02.wav
+  54.33 s  --- Float serve ---
+  54.73 s  Float serve: serve_float_v01.wav
+  55.80 s  Float serve: serve_float_v02.wav
+  56.83 s  Float serve: serve_float_v03.wav
+  57.92 s  Float serve: serve_float_v04.wav
+  59.76 s  --- Floor bounce ---
+  60.16 s  Floor bounce: bounce_v01.wav
+  61.53 s  Floor bounce: bounce_v02.wav
+  62.83 s  Floor bounce: bounce_v03.wav
+  64.19 s  Floor bounce: bounce_v04.wav
+  66.41 s  --- Dive landing ---
+  66.81 s  Dive landing: dive_land_v01.wav
+  67.99 s  Dive landing: dive_land_v02.wav
+  69.11 s  Dive landing: dive_land_v03.wav
+  70.28 s  Dive landing: dive_land_v04.wav
+  72.26 s  --- Net ---
+  72.66 s  Net: net_rattle_v01.wav
+  73.78 s  Net: net_rattle_v02.wav
+  74.89 s  Net: net_rattle_v03.wav
+  76.81 s  --- Whistle short / long / double ---
+  77.21 s  Whistle short / long / double: whistle_double.wav
+  78.48 s  Whistle short / long / double: whistle_long.wav
+  80.15 s  Whistle short / long / double: whistle_short.wav
+  82.01 s  --- Crowd swell ---
+  82.41 s  Crowd swell: crowd_swell_v01.wav
+  87.17 s  Crowd swell: crowd_swell_v02.wav
+  92.55 s  --- Crowd roar (stuff) ---
+  92.95 s  Crowd roar (stuff): crowd_roar_v01.wav
+  96.15 s  Crowd roar (stuff): crowd_roar_v02.wav
+ 100.09 s  --- UI tick / confirm / pop ---
+ 100.49 s  UI tick / confirm / pop: ui_confirm.wav
+ 101.38 s  UI tick / confirm / pop: ui_pop.wav
+ 102.17 s  UI tick / confirm / pop: ui_tick.wav

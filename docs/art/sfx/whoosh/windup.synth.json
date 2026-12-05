@@ -1,0 +1,50 @@
+[
+ {
+  "file": "docs/art/sfx/whoosh/windup_v01.wav",
+  "ogg": "docs/art/sfx/whoosh/windup_v01.ogg",
+  "preset": "windup",
+  "variant": 1,
+  "seed": 14300000,
+  "category": "oneshot",
+  "params": {
+   "dur": 0.526,
+   "lo": 193.883,
+   "hi": 1493.656,
+   "peak_at": 0.905,
+   "bw_oct": 1.0,
+   "shape": "windup"
+  },
+  "duration_s": 0.43,
+  "integrated_lufs": -18.0,
+  "momentary_max_lufs": -18.0,
+  "sample_peak_dbfs": -3.54,
+  "true_peak_dbtp": -3.48,
+  "gain_db": -1.696650108187491,
+  "peak_limited": false,
+  "limited": false
+ },
+ {
+  "file": "docs/art/sfx/whoosh/windup_v02.wav",
+  "ogg": "docs/art/sfx/whoosh/windup_v02.ogg",
+  "preset": "windup",
+  "variant": 2,
+  "seed": 14300001,
+  "category": "oneshot",
+  "params": {
+   "dur": 0.527,
+   "lo": 194.557,
+   "hi": 1486.596,
+   "peak_at": 0.902,
+   "bw_oct": 1.0,
+   "shape": "windup"
+  },
+  "duration_s": 0.42,
+  "integrated_lufs": -18.0,
+  "momentary_max_lufs": -18.0,
+  "sample_peak_dbfs": -2.3,
+  "true_peak_dbtp": -2.27,
+  "gain_db": -1.7596117486947378,
+  "peak_limited": false,
+  "limited": false
+ }
+]

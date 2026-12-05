@@ -1,0 +1,21 @@
+[
+ {
+  "file": "docs/art/sfx/whistle/whistle_short.wav",
+  "ogg": "docs/art/sfx/whistle/whistle_short.ogg",
+  "preset": "whistle",
+  "variant": 1,
+  "seed": 14500000,
+  "category": "oneshot",
+  "params": {
+   "pattern": "short"
+  },
+  "duration_s": 0.36,
+  "integrated_lufs": -Infinity,
+  "momentary_max_lufs": -18.0,
+  "sample_peak_dbfs": -15.1,
+  "true_peak_dbtp": -15.1,
+  "gain_db": -17.211262565492078,
+  "peak_limited": false,
+  "limited": false
+ }
+]

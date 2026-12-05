@@ -1,0 +1,102 @@
+[
+ {
+  "file": "docs/art/sfx/dig/dig_v01.wav",
+  "ogg": "docs/art/sfx/dig/dig_v01.ogg",
+  "preset": "dig",
+  "variant": 1,
+  "seed": 13500000,
+  "category": "oneshot",
+  "params": {
+   "pitch": 121.882,
+   "hardness": 0.495,
+   "decay_ms": 70.651,
+   "drop": 0.306,
+   "room": 0.435,
+   "slap": 0.624,
+   "tail_db": -24
+  },
+  "duration_s": 0.53,
+  "integrated_lufs": -20.49,
+  "momentary_max_lufs": -18.0,
+  "sample_peak_dbfs": -4.17,
+  "true_peak_dbtp": -4.16,
+  "gain_db": -5.598217640982718,
+  "peak_limited": false,
+  "limited": false
+ },
+ {
+  "file": "docs/art/sfx/dig/dig_v02.wav",
+  "ogg": "docs/art/sfx/dig/dig_v02.ogg",
+  "preset": "dig",
+  "variant": 2,
+  "seed": 13500001,
+  "category": "oneshot",
+  "params": {
+   "pitch": 124.247,
+   "hardness": 0.485,
+   "decay_ms": 75.043,
+   "drop": 0.388,
+   "room": 0.526,
+   "slap": 0.659,
+   "tail_db": -24
+  },
+  "duration_s": 0.58,
+  "integrated_lufs": -20.48,
+  "momentary_max_lufs": -18.0,
+  "sample_peak_dbfs": -5.28,
+  "true_peak_dbtp": -5.27,
+  "gain_db": -5.767133393984475,
+  "peak_limited": false,
+  "limited": false
+ },
+ {
+  "file": "docs/art/sfx/dig/dig_v03.wav",
+  "ogg": "docs/art/sfx/dig/dig_v03.ogg",
+  "preset": "dig",
+  "variant": 3,
+  "seed": 13500002,
+  "category": "oneshot",
+  "params": {
+   "pitch": 115.45,
+   "hardness": 0.455,
+   "decay_ms": 62.768,
+   "drop": 0.404,
+   "room": 0.515,
+   "slap": 0.619,
+   "tail_db": -24
+  },
+  "duration_s": 0.47,
+  "integrated_lufs": -18.0,
+  "momentary_max_lufs": -18.0,
+  "sample_peak_dbfs": -3.03,
+  "true_peak_dbtp": -3.02,
+  "gain_db": -3.9779139143547138,
+  "peak_limited": false,
+  "limited": false
+ },
+ {
+  "file": "docs/art/sfx/dig/dig_v04.wav",
+  "ogg": "docs/art/sfx/dig/dig_v04.ogg",
+  "preset": "dig",
+  "variant": 4,
+  "seed": 13500003,
+  "category": "oneshot",
+  "params": {
+   "pitch": 117.473,
+   "hardness": 0.41,
+   "decay_ms": 63.918,
+   "drop": 0.406,
+   "room": 0.427,
+   "slap": 0.679,
+   "tail_db": -24
+  },
+  "duration_s": 0.46,
+  "integrated_lufs": -18.0,
+  "momentary_max_lufs": -18.0,
+  "sample_peak_dbfs": -2.42,
+  "true_peak_dbtp": -2.41,
+  "gain_db": -3.426119084853484,
+  "peak_limited": false,
+  "limited": false
+ }
+]

@@ -1,0 +1,2086 @@
+{
+ "set": "T-189 placeholder SFX (Architect, 2026-12-05; receive tier set 2026-12-05 08:35 for T-198)",
+ "licence": "Own procedural synthesis (docs/skills/game-sfx/scripts/synth_sfx.py, seeded); no third-party audio. Owned by the project.",
+ "author": "Project NET Architect (Claude) via synth_sfx.py",
+ "master_format": "WAV 16-bit PCM, 48 kHz, mono; -18 LUFS momentary-max (one-shots) / integrated (loop), true peak <= -2 dBTP",
+ "upload": "Upload the .wav (lossless). Private; grant only our experience. Paste ids into Config and into roblox_asset_id here.",
+ "placeholder_note": "Crowd files are placeholders only (synthetic walla); contact hits and the whistle should be A/B'd against CC0 / own Foley before release.",
+ "files": [
+  {
+   "file": "block/block_stuff_v01.wav",
+   "ogg": "block/block_stuff_v01.ogg",
+   "kind": "Block",
+   "tier": "stuff",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "a stuff block",
+   "config_rec": "Vol 0.85 (+ net_rattle 0.4 + crowd_roar 0.5)",
+   "sha256_wav": "24e0cab6eee8727e41643102db2054a4c219cd864cd9e7426fff939ce147e5a4",
+   "sha256_ogg": "26d022dfdbfdfa5114b9a7ac01a4226f0866fb193bf1f31c6c98f909fbf2ad39",
+   "duration_s": 0.4,
+   "momentary_max_lufs": -18.36,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "synth": {
+    "preset": "block",
+    "seed": 13700000,
+    "params": {
+     "pitch": 145.525,
+     "hardness": 0.854,
+     "decay_ms": 37.927,
+     "drop": 0.253,
+     "room": 0.603,
+     "slap": 0.967,
+     "tail_db": -24,
+     "gap_ms": 29.703
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "block/block_stuff_v02.wav",
+   "ogg": "block/block_stuff_v02.ogg",
+   "kind": "Block",
+   "tier": "stuff",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "a stuff block",
+   "config_rec": "Vol 0.85 (+ net_rattle 0.4 + crowd_roar 0.5)",
+   "sha256_wav": "c9b322d6d8a166d6c173624b9585dfb724896383ff7e093ea339eb15915b09fe",
+   "sha256_ogg": "f90318e7d128116758f41f4a1d6a4267584ea684583261b3f722f92453db9c86",
+   "duration_s": 0.4,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -18.0,
+   "true_peak_dbtp": -3.21,
+   "synth": {
+    "preset": "block",
+    "seed": 13700001,
+    "params": {
+     "pitch": 145.369,
+     "hardness": 0.871,
+     "decay_ms": 37.042,
+     "drop": 0.308,
+     "room": 0.585,
+     "slap": 0.907,
+     "tail_db": -24,
+     "gap_ms": 26.929
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "block/block_stuff_v03.wav",
+   "ogg": "block/block_stuff_v03.ogg",
+   "kind": "Block",
+   "tier": "stuff",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "a stuff block",
+   "config_rec": "Vol 0.85 (+ net_rattle 0.4 + crowd_roar 0.5)",
+   "sha256_wav": "690492cced82ad3c987fb1bd700eded6f56ad541a7b6556f542a7287faa63b08",
+   "sha256_ogg": "834bc9205725d0b1f8f89d7e6664b5eab601f99dbe5631a8b371c27c5112dfd7",
+   "duration_s": 0.39,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -3.35,
+   "synth": {
+    "preset": "block",
+    "seed": 13700002,
+    "params": {
+     "pitch": 141.966,
+     "hardness": 0.898,
+     "decay_ms": 36.267,
+     "drop": 0.321,
+     "room": 0.57,
+     "slap": 1.0,
+     "tail_db": -24,
+     "gap_ms": 26.628
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "block/block_stuff_v04.wav",
+   "ogg": "block/block_stuff_v04.ogg",
+   "kind": "Block",
+   "tier": "stuff",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "a stuff block",
+   "config_rec": "Vol 0.85 (+ net_rattle 0.4 + crowd_roar 0.5)",
+   "sha256_wav": "636a5e2ad28ff1aa655d6e318c1734d74442f4d097c46f20cc340cef0a9ccf4e",
+   "sha256_ogg": "500365fe7244a842d291a8e1326ed486200ed4139ec7370bf3442c6ee4937686",
+   "duration_s": 0.39,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -3.05,
+   "synth": {
+    "preset": "block",
+    "seed": 13700003,
+    "params": {
+     "pitch": 146.795,
+     "hardness": 0.847,
+     "decay_ms": 41.271,
+     "drop": 0.273,
+     "room": 0.565,
+     "slap": 0.904,
+     "tail_db": -24,
+     "gap_ms": 32.043
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "block/block_touch_v01.wav",
+   "ogg": "block/block_touch_v01.ogg",
+   "kind": "Block",
+   "tier": "touch",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "a block touch that is not a stuff",
+   "config_rec": "Vol 0.6",
+   "sha256_wav": "b3862f6cb79dca22694712f57c5f1ff5aac6e05efae1125a3fd68f10bd5d76d5",
+   "sha256_ogg": "9c370361c7d3cb8b553c0bdf20a32fea3470df7ebd035c4dd98f084191885448",
+   "duration_s": 0.38,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -3.31,
+   "synth": {
+    "preset": "block",
+    "seed": 13600000,
+    "params": {
+     "pitch": 136.152,
+     "hardness": 0.627,
+     "decay_ms": 36.247,
+     "drop": 0.353,
+     "room": 0.519,
+     "slap": 0.923,
+     "tail_db": -24,
+     "gap_ms": 34.21
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "block/block_touch_v02.wav",
+   "ogg": "block/block_touch_v02.ogg",
+   "kind": "Block",
+   "tier": "touch",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "a block touch that is not a stuff",
+   "config_rec": "Vol 0.6",
+   "sha256_wav": "2d6d6ce4d6f5744ff226899df3c84258397a32565143263c67c23f5987b6c776",
+   "sha256_ogg": "54bcdd1cc577d4c1ddb42835033f698409d0ac829f03c300d3779a5396c60d67",
+   "duration_s": 0.36,
+   "momentary_max_lufs": -18.68,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "synth": {
+    "preset": "block",
+    "seed": 13600001,
+    "params": {
+     "pitch": 139.884,
+     "hardness": 0.611,
+     "decay_ms": 34.39,
+     "drop": 0.274,
+     "room": 0.492,
+     "slap": 0.915,
+     "tail_db": -24,
+     "gap_ms": 31.489
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "block/block_touch_v03.wav",
+   "ogg": "block/block_touch_v03.ogg",
+   "kind": "Block",
+   "tier": "touch",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "a block touch that is not a stuff",
+   "config_rec": "Vol 0.6",
+   "sha256_wav": "11d328a3686b50eee9882eedf0459ae7416424648f9776d3d6149301b1c8cb58",
+   "sha256_ogg": "4dc96f5ef869d0577055915e090d9b369d616f0ec346cca5f5cd9275f05ef22f",
+   "duration_s": 0.37,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -3.72,
+   "synth": {
+    "preset": "block",
+    "seed": 13600002,
+    "params": {
+     "pitch": 138.554,
+     "hardness": 0.7,
+     "decay_ms": 35.796,
+     "drop": 0.326,
+     "room": 0.531,
+     "slap": 0.795,
+     "tail_db": -24,
+     "gap_ms": 27.026
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "block/block_touch_v04.wav",
+   "ogg": "block/block_touch_v04.ogg",
+   "kind": "Block",
+   "tier": "touch",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "a block touch that is not a stuff",
+   "config_rec": "Vol 0.6",
+   "sha256_wav": "821fb11d83d53f14ac13a89d6ba05b08a4b1c505cc7731ec9a97124d817e3a42",
+   "sha256_ogg": "c6c37b46ac5b2bc54fa3ece33d72f5ec6266bb45a243f4df573711099d1a0d0e",
+   "duration_s": 0.36,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.81,
+   "synth": {
+    "preset": "block",
+    "seed": 13600003,
+    "params": {
+     "pitch": 133.826,
+     "hardness": 0.613,
+     "decay_ms": 37.516,
+     "drop": 0.344,
+     "room": 0.508,
+     "slap": 0.864,
+     "tail_db": -24,
+     "gap_ms": 31.044
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "bounce/bounce_v01.wav",
+   "ogg": "bounce/bounce_v01.ogg",
+   "kind": "Bounce",
+   "tier": "all",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "ball on the floor",
+   "config_rec": "existing Bounce speed scaling, MaxVolume 0.7",
+   "sha256_wav": "e3fd57a9e202cbd4d06efe2b3eeff26264e8ec067805b4c083a69a51e9e1790f",
+   "sha256_ogg": "cfe3c130d4d37f0b39d864bb332c385607376fe6dd617d004ab9f6d8c5cd0512",
+   "duration_s": 0.67,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -20.29,
+   "true_peak_dbtp": -4.94,
+   "synth": {
+    "preset": "bounce",
+    "seed": 14000000,
+    "params": {
+     "pitch": 102.67,
+     "hardness": 0.58,
+     "decay_ms": 88.268,
+     "drop": 0.226,
+     "room": 0.818,
+     "slap": 0.525,
+     "tail_db": -20
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "bounce/bounce_v02.wav",
+   "ogg": "bounce/bounce_v02.ogg",
+   "kind": "Bounce",
+   "tier": "all",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "ball on the floor",
+   "config_rec": "existing Bounce speed scaling, MaxVolume 0.7",
+   "sha256_wav": "032b9e859de784931a40a6581a3fb943430787f871399840e0589459f4663584",
+   "sha256_ogg": "5d04baffdfef41ec435e25ead071c0ec11563af6703a12c035c8d5cdba59df8f",
+   "duration_s": 0.6,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -20.51,
+   "true_peak_dbtp": -4.27,
+   "synth": {
+    "preset": "bounce",
+    "seed": 14000001,
+    "params": {
+     "pitch": 108.827,
+     "hardness": 0.551,
+     "decay_ms": 80.103,
+     "drop": 0.171,
+     "room": 0.783,
+     "slap": 0.562,
+     "tail_db": -20
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "bounce/bounce_v03.wav",
+   "ogg": "bounce/bounce_v03.ogg",
+   "kind": "Bounce",
+   "tier": "all",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "ball on the floor",
+   "config_rec": "existing Bounce speed scaling, MaxVolume 0.7",
+   "sha256_wav": "4d5a782b337d942a1d8d708b56ced3d4d29aaee31938f646ddbde4b0fdaed1bf",
+   "sha256_ogg": "9b1e5c94e74b9e1aa8b161d3cc9613bd3f7976810fe1ae638cf3fb34a84d298a",
+   "duration_s": 0.66,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -20.27,
+   "true_peak_dbtp": -5.24,
+   "synth": {
+    "preset": "bounce",
+    "seed": 14000002,
+    "params": {
+     "pitch": 107.906,
+     "hardness": 0.621,
+     "decay_ms": 86.152,
+     "drop": 0.223,
+     "room": 0.781,
+     "slap": 0.614,
+     "tail_db": -20
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "bounce/bounce_v04.wav",
+   "ogg": "bounce/bounce_v04.ogg",
+   "kind": "Bounce",
+   "tier": "all",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "ball on the floor",
+   "config_rec": "existing Bounce speed scaling, MaxVolume 0.7",
+   "sha256_wav": "6868273b7587e74ddfeabfc6800251e8fcbca310d12e111c92c14b51c2735081",
+   "sha256_ogg": "653ffce02095ac098e3e13cc32da038e2a499c3f1e02333374765cbffcbd3cfe",
+   "duration_s": 0.72,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -20.08,
+   "true_peak_dbtp": -6.02,
+   "synth": {
+    "preset": "bounce",
+    "seed": 14000003,
+    "params": {
+     "pitch": 106.72,
+     "hardness": 0.592,
+     "decay_ms": 93.932,
+     "drop": 0.152,
+     "room": 0.677,
+     "slap": 0.624,
+     "tail_db": -20
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "crowd/crowd_bed.wav",
+   "ogg": "crowd/crowd_bed.ogg",
+   "kind": "Crowd",
+   "tier": "bed",
+   "role": "loop",
+   "check_profile": "loop",
+   "when": "always on in matches",
+   "config_rec": "Crowd group Vol 0.25, ducked by Effects",
+   "sha256_wav": "b01bfc9ab91af2dfef42c39c4c74910f8aaf52302276b6d3b388b9749c57892d",
+   "sha256_ogg": "f2b7809d5e25949bc82103cbea0162139d0c01a917d55737b1d6c44aa85e17c0",
+   "duration_s": 12.0,
+   "momentary_max_lufs": -16.59,
+   "integrated_lufs": -18.0,
+   "true_peak_dbtp": -4.37,
+   "synth": {
+    "preset": "crowd-bed",
+    "seed": 14600000,
+    "params": {
+     "dur": 12.0
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "crowd/crowd_roar_v01.wav",
+   "ogg": "crowd/crowd_roar_v01.ogg",
+   "kind": "Crowd",
+   "tier": "roar",
+   "role": "event",
+   "check_profile": "whoosh",
+   "when": "a stuff block (T-189 case study)",
+   "config_rec": "Crowd Vol 0.5",
+   "sha256_wav": "f9a3c35e52429aaf5a6ccfeb67a4bcdc8fff667771c4e1d2d25a62606a35a5ce",
+   "sha256_ogg": "7e4ceb7457418dc371ece0f8d2769a29301ad237db76d60334b2b307324371c2",
+   "duration_s": 2.5,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -20.88,
+   "true_peak_dbtp": -6.42,
+   "synth": {
+    "preset": "crowd-swell",
+    "seed": 14800000,
+    "params": {
+     "dur": 2.499,
+     "excite": 1.0,
+     "voices": 48,
+     "swell": true
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "crowd/crowd_roar_v02.wav",
+   "ogg": "crowd/crowd_roar_v02.ogg",
+   "kind": "Crowd",
+   "tier": "roar",
+   "role": "event",
+   "check_profile": "whoosh",
+   "when": "a stuff block (T-189 case study)",
+   "config_rec": "Crowd Vol 0.5",
+   "sha256_wav": "746412da92411b7427cc25dfd6de20bd183c5d38782ac28a6240c8ba5df93fd3",
+   "sha256_ogg": "df0dd7ee6322ed38b1b3380b8c703d67ed5d1751ad359b48c82120ebba8e96f8",
+   "duration_s": 2.44,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -20.85,
+   "true_peak_dbtp": -6.96,
+   "synth": {
+    "preset": "crowd-swell",
+    "seed": 14800001,
+    "params": {
+     "dur": 2.457,
+     "excite": 1.0,
+     "voices": 48,
+     "swell": true
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "crowd/crowd_swell_v01.wav",
+   "ogg": "crowd/crowd_swell_v01.ogg",
+   "kind": "Crowd",
+   "tier": "swell",
+   "role": "event",
+   "check_profile": "whoosh",
+   "when": "a kill / a long rally",
+   "config_rec": "Crowd Vol 0.5, grows with rally length",
+   "sha256_wav": "5f135095de2996a31e73a67e9ba1192cf067d819419198613ba1755e5a8d573d",
+   "sha256_ogg": "d47f816d824f60bdc4a7ff93bddfbd3e858247b62ef939a7c1847495d4643f2b",
+   "duration_s": 4.06,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -21.62,
+   "true_peak_dbtp": -6.52,
+   "synth": {
+    "preset": "crowd-swell",
+    "seed": 14700000,
+    "params": {
+     "dur": 4.063,
+     "excite": 0.8,
+     "voices": 48,
+     "swell": true
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "crowd/crowd_swell_v02.wav",
+   "ogg": "crowd/crowd_swell_v02.ogg",
+   "kind": "Crowd",
+   "tier": "swell",
+   "role": "event",
+   "check_profile": "whoosh",
+   "when": "a kill / a long rally",
+   "config_rec": "Crowd Vol 0.5, grows with rally length",
+   "sha256_wav": "9670bcd6d7845fb9c8c68cd1d4efc670fc13d3b494fedf26ac647d38f314803c",
+   "sha256_ogg": "d0db63c4d32c7f1481c938fa215c6db2bb0262a2fab5563c862098e9462e4da4",
+   "duration_s": 3.88,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -21.56,
+   "true_peak_dbtp": -5.14,
+   "synth": {
+    "preset": "crowd-swell",
+    "seed": 14700001,
+    "params": {
+     "dur": 3.888,
+     "excite": 0.8,
+     "voices": 48,
+     "swell": true
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "dig/dig_v01.wav",
+   "ogg": "dig/dig_v01.ogg",
+   "kind": "Dig",
+   "tier": "hard",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "hard incoming dig (T-198 kick)",
+   "config_rec": "Vol 0.75, -3 st",
+   "sha256_wav": "36e9bcd3e56896cb2dc8d1e2aad9ed23443c9c04693aec757b79c3bfa4be120a",
+   "sha256_ogg": "b6a9ad2bab5ba43fdbd97bf7f475ae3fb2f4c1742c9611801539d2d587fbacdf",
+   "duration_s": 0.53,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -20.49,
+   "true_peak_dbtp": -4.16,
+   "synth": {
+    "preset": "dig",
+    "seed": 13500000,
+    "params": {
+     "pitch": 121.882,
+     "hardness": 0.495,
+     "decay_ms": 70.651,
+     "drop": 0.306,
+     "room": 0.435,
+     "slap": 0.624,
+     "tail_db": -24
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "dig/dig_v02.wav",
+   "ogg": "dig/dig_v02.ogg",
+   "kind": "Dig",
+   "tier": "hard",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "hard incoming dig (T-198 kick)",
+   "config_rec": "Vol 0.75, -3 st",
+   "sha256_wav": "1e81b50bbef61b485aca0df766551fa8f208ce4cb683d205675a53282b3b0e68",
+   "sha256_ogg": "2dadca6263c650fe667671b6b54f6f46269e30bcc7b21f10e4e7ca950031eb2f",
+   "duration_s": 0.58,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -20.48,
+   "true_peak_dbtp": -5.27,
+   "synth": {
+    "preset": "dig",
+    "seed": 13500001,
+    "params": {
+     "pitch": 124.247,
+     "hardness": 0.485,
+     "decay_ms": 75.043,
+     "drop": 0.388,
+     "room": 0.526,
+     "slap": 0.659,
+     "tail_db": -24
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "dig/dig_v03.wav",
+   "ogg": "dig/dig_v03.ogg",
+   "kind": "Dig",
+   "tier": "hard",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "hard incoming dig (T-198 kick)",
+   "config_rec": "Vol 0.75, -3 st",
+   "sha256_wav": "c651ad6d7c70149894d04dd2d0780c5ed984f23111870db9370c9efa8e4ad3b0",
+   "sha256_ogg": "90fcf9dbeb0c72220f336e0eff6434751a508310cc5475388a76314fa2d4b2f8",
+   "duration_s": 0.47,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -18.0,
+   "true_peak_dbtp": -3.02,
+   "synth": {
+    "preset": "dig",
+    "seed": 13500002,
+    "params": {
+     "pitch": 115.45,
+     "hardness": 0.455,
+     "decay_ms": 62.768,
+     "drop": 0.404,
+     "room": 0.515,
+     "slap": 0.619,
+     "tail_db": -24
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "dig/dig_v04.wav",
+   "ogg": "dig/dig_v04.ogg",
+   "kind": "Dig",
+   "tier": "hard",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "hard incoming dig (T-198 kick)",
+   "config_rec": "Vol 0.75, -3 st",
+   "sha256_wav": "ea35dec45f6c554e82783bfc7249d192ee571808f034aedcc513644dd85eafa7",
+   "sha256_ogg": "2e99982e91e0384842c0e482c1348bb86999ed1dae64d7b0ce3312c4acc51430",
+   "duration_s": 0.46,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -18.0,
+   "true_peak_dbtp": -2.41,
+   "synth": {
+    "preset": "dig",
+    "seed": 13500003,
+    "params": {
+     "pitch": 117.473,
+     "hardness": 0.41,
+     "decay_ms": 63.918,
+     "drop": 0.406,
+     "room": 0.427,
+     "slap": 0.679,
+     "tail_db": -24
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "dive/dive_land_v01.wav",
+   "ogg": "dive/dive_land_v01.ogg",
+   "kind": "Dive",
+   "tier": "land",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "dive / pancake landing frame",
+   "config_rec": "Vol 0.5",
+   "sha256_wav": "ac75f7c86a178b99677fa2dc53c56304e91f19ef796567808b216f65dfbc3ced",
+   "sha256_ogg": "6a98c5adb1945f7823447698a79d0ae363111ad1562988bc663119505ca9967d",
+   "duration_s": 0.48,
+   "momentary_max_lufs": -18.26,
+   "integrated_lufs": -18.26,
+   "true_peak_dbtp": -2.05,
+   "synth": {
+    "preset": "dive-land",
+    "seed": 14100000,
+    "params": {
+     "pitch": 67.421,
+     "hardness": 0.334,
+     "decay_ms": 65.457,
+     "drop": 0.116,
+     "room": 0.474,
+     "slap": 0.275,
+     "tail_db": -26
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "dive/dive_land_v02.wav",
+   "ogg": "dive/dive_land_v02.ogg",
+   "kind": "Dive",
+   "tier": "land",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "dive / pancake landing frame",
+   "config_rec": "Vol 0.5",
+   "sha256_wav": "4c7a8ca2ae74230472c3d1970fcd15f4758e7a0bdd70e1fe1f384496ac41f224",
+   "sha256_ogg": "16d1342f078c6a770fe0ef4e0eeb556461d3b9506ec3caa12e7f5279b4c65bc9",
+   "duration_s": 0.42,
+   "momentary_max_lufs": -18.81,
+   "integrated_lufs": -18.81,
+   "true_peak_dbtp": -2.05,
+   "synth": {
+    "preset": "dive-land",
+    "seed": 14100001,
+    "params": {
+     "pitch": 68.257,
+     "hardness": 0.347,
+     "decay_ms": 58.878,
+     "drop": 0.075,
+     "room": 0.521,
+     "slap": 0.279,
+     "tail_db": -26
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "dive/dive_land_v03.wav",
+   "ogg": "dive/dive_land_v03.ogg",
+   "kind": "Dive",
+   "tier": "land",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "dive / pancake landing frame",
+   "config_rec": "Vol 0.5",
+   "sha256_wav": "6493f756957f35646c0828a6b98dff5051dfb9a9bafb31a83aa1e1ae1fac7f28",
+   "sha256_ogg": "08ce8d0c9bf74077b51270c9cfed627504a553010e5239bc46a41c6a4d5a1497",
+   "duration_s": 0.48,
+   "momentary_max_lufs": -18.23,
+   "integrated_lufs": -18.23,
+   "true_peak_dbtp": -2.05,
+   "synth": {
+    "preset": "dive-land",
+    "seed": 14100002,
+    "params": {
+     "pitch": 71.118,
+     "hardness": 0.338,
+     "decay_ms": 64.348,
+     "drop": 0.082,
+     "room": 0.437,
+     "slap": 0.321,
+     "tail_db": -26
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "dive/dive_land_v04.wav",
+   "ogg": "dive/dive_land_v04.ogg",
+   "kind": "Dive",
+   "tier": "land",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "dive / pancake landing frame",
+   "config_rec": "Vol 0.5",
+   "sha256_wav": "c8e140bbc004ac170b5cca0ba06cc8ca588d0a6f6957081e44f07c3ed67c3af9",
+   "sha256_ogg": "e255c11ebc4f329b73049846db72f7ebbf91957ceb0d28d16b70754f1c4ffae4",
+   "duration_s": 0.48,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -18.0,
+   "true_peak_dbtp": -2.3,
+   "synth": {
+    "preset": "dive-land",
+    "seed": 14100003,
+    "params": {
+     "pitch": 68.437,
+     "hardness": 0.259,
+     "decay_ms": 65.903,
+     "drop": 0.1,
+     "room": 0.504,
+     "slap": 0.343,
+     "tail_db": -26
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "net/net_rattle_v01.wav",
+   "ogg": "net/net_rattle_v01.ogg",
+   "kind": "Net",
+   "tier": "all",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "ball into the net / a stuff",
+   "config_rec": "Vol 0.5 (existing NetVolume); 0.4 under a stuff",
+   "sha256_wav": "f8009f749a0bae111b5d25cb2cf90a23453ac3a4d1e7e26926ca83016ba42470",
+   "sha256_ogg": "d234e0f9cfd773036d97ae1431f299208e3990229435c83cb11c38266da40414",
+   "duration_s": 0.42,
+   "momentary_max_lufs": -18.09,
+   "integrated_lufs": -18.09,
+   "true_peak_dbtp": -2.05,
+   "synth": {
+    "preset": "net",
+    "seed": 14200000,
+    "params": {
+     "pitch": 97.975,
+     "hardness": 0.299,
+     "decay_ms": 54.971,
+     "drop": 0.108,
+     "room": 0.325,
+     "slap": 0.345,
+     "tail_db": -26
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "net/net_rattle_v02.wav",
+   "ogg": "net/net_rattle_v02.ogg",
+   "kind": "Net",
+   "tier": "all",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "ball into the net / a stuff",
+   "config_rec": "Vol 0.5 (existing NetVolume); 0.4 under a stuff",
+   "sha256_wav": "a449ab934647d2abda847058a85d0904b8fdfdb75200d48256106f50fd996c14",
+   "sha256_ogg": "51f7d648acd0b47e17410ff50c88ecec6ae1168fa5823d1645985673f8adaf26",
+   "duration_s": 0.41,
+   "momentary_max_lufs": -19.53,
+   "integrated_lufs": -19.53,
+   "true_peak_dbtp": -2.05,
+   "synth": {
+    "preset": "net",
+    "seed": 14200001,
+    "params": {
+     "pitch": 94.941,
+     "hardness": 0.258,
+     "decay_ms": 48.459,
+     "drop": 0.067,
+     "room": 0.404,
+     "slap": 0.414,
+     "tail_db": -26
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "net/net_rattle_v03.wav",
+   "ogg": "net/net_rattle_v03.ogg",
+   "kind": "Net",
+   "tier": "all",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "ball into the net / a stuff",
+   "config_rec": "Vol 0.5 (existing NetVolume); 0.4 under a stuff",
+   "sha256_wav": "48e7bdc65332bc88170dd5c9880c7ef554ae72cb5a7d3676eb90f28d81c5d2b4",
+   "sha256_ogg": "b81f0c7d9ca92f46a957870ae6f86ec8ec070873146568ec8a26c6de67210aa7",
+   "duration_s": 0.41,
+   "momentary_max_lufs": -18.93,
+   "integrated_lufs": -18.93,
+   "true_peak_dbtp": -2.05,
+   "synth": {
+    "preset": "net",
+    "seed": 14200002,
+    "params": {
+     "pitch": 98.039,
+     "hardness": 0.328,
+     "decay_ms": 53.438,
+     "drop": 0.147,
+     "room": 0.412,
+     "slap": 0.46,
+     "tail_db": -26
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "receive/receive_firm_v01.wav",
+   "ogg": "receive/receive_firm_v01.ogg",
+   "kind": "Receive",
+   "tier": "firm",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "incoming 50-90 studs/s",
+   "config_rec": "Vol 0.6, pitch 0.95",
+   "sha256_wav": "fef2981f15e0a791165af8e7e0aafbd1eb5b52bf31e86cbcf0cc923f8602c7e0",
+   "sha256_ogg": "bbf95a327133f9c7c4801badf8e7b85323762cb93395f735c035d5ed7e22cf11",
+   "duration_s": 0.46,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -18.0,
+   "true_peak_dbtp": -2.69,
+   "synth": {
+    "preset": "receive",
+    "seed": 12000,
+    "params": {
+     "pitch": 141.522,
+     "hardness": 0.532,
+     "decay_ms": 66.28,
+     "drop": 0.208,
+     "room": 0.453,
+     "slap": 0.521,
+     "tail_db": -26
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "receive/receive_firm_v02.wav",
+   "ogg": "receive/receive_firm_v02.ogg",
+   "kind": "Receive",
+   "tier": "firm",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "incoming 50-90 studs/s",
+   "config_rec": "Vol 0.6, pitch 0.95",
+   "sha256_wav": "7d3e6119f6f332e160f7ab7d2c2c1c7317d2a17849173af68d3220c22d668bee",
+   "sha256_ogg": "e04bdbc9051e2d892615ea6a419c3beb49050717a29eea2e430d4f12b6fff8b4",
+   "duration_s": 0.46,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -18.0,
+   "true_peak_dbtp": -3.44,
+   "synth": {
+    "preset": "receive",
+    "seed": 12001,
+    "params": {
+     "pitch": 138.407,
+     "hardness": 0.497,
+     "decay_ms": 63.245,
+     "drop": 0.226,
+     "room": 0.397,
+     "slap": 0.607,
+     "tail_db": -26
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "receive/receive_firm_v03.wav",
+   "ogg": "receive/receive_firm_v03.ogg",
+   "kind": "Receive",
+   "tier": "firm",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "incoming 50-90 studs/s",
+   "config_rec": "Vol 0.6, pitch 0.95",
+   "sha256_wav": "e371880908ea55db6e380a527d5d417b72b0632aa32625becba9d69b8bc98124",
+   "sha256_ogg": "b80e53ee446e3a593eb26358cb39e39cdb6b188d678a426ada7e180640818e4d",
+   "duration_s": 0.44,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -18.0,
+   "true_peak_dbtp": -3.8,
+   "synth": {
+    "preset": "receive",
+    "seed": 12002,
+    "params": {
+     "pitch": 134.526,
+     "hardness": 0.515,
+     "decay_ms": 60.311,
+     "drop": 0.19,
+     "room": 0.496,
+     "slap": 0.517,
+     "tail_db": -26
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "receive/receive_hard_v01.wav",
+   "ogg": "receive/receive_hard_v01.ogg",
+   "kind": "Receive",
+   "tier": "hard",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "incoming >= 90 studs/s (a spike)",
+   "config_rec": "Vol 0.8, pitch 0.9",
+   "sha256_wav": "16e2f71706576a90d72eb950bef9b477d14f773218fb11ac2d04f149f98724e6",
+   "sha256_ogg": "6668cfae4f532142f1803e790aec277d8bb44d8712f3b95be1b952ea3bfcb4c7",
+   "duration_s": 0.47,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -18.0,
+   "true_peak_dbtp": -4.03,
+   "synth": {
+    "preset": "dig",
+    "seed": 13000,
+    "params": {
+     "pitch": 118.355,
+     "hardness": 0.494,
+     "decay_ms": 63.477,
+     "drop": 0.339,
+     "room": 0.505,
+     "slap": 0.609,
+     "tail_db": -24
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "receive/receive_hard_v02.wav",
+   "ogg": "receive/receive_hard_v02.ogg",
+   "kind": "Receive",
+   "tier": "hard",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "incoming >= 90 studs/s (a spike)",
+   "config_rec": "Vol 0.8, pitch 0.9",
+   "sha256_wav": "06f20b26f3a4cea0a78330057aa98253bf6f806c1badfb296fa74a72ef641111",
+   "sha256_ogg": "39b80b6e9ed80113da907308d5ba17f3c039795ab0d14d1facb272712e1f4d4f",
+   "duration_s": 0.54,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -20.64,
+   "true_peak_dbtp": -2.38,
+   "synth": {
+    "preset": "dig",
+    "seed": 13001,
+    "params": {
+     "pitch": 116.253,
+     "hardness": 0.449,
+     "decay_ms": 77.224,
+     "drop": 0.383,
+     "room": 0.44,
+     "slap": 0.53,
+     "tail_db": -24
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "receive/receive_hard_v03.wav",
+   "ogg": "receive/receive_hard_v03.ogg",
+   "kind": "Receive",
+   "tier": "hard",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "incoming >= 90 studs/s (a spike)",
+   "config_rec": "Vol 0.8, pitch 0.9",
+   "sha256_wav": "47cc434f484a0fe4b8908fb297ecc8fecd8eb328f7c36d9166779c52da195909",
+   "sha256_ogg": "c4a54c049a07fe571bce6122276781faf32b1795823c14e9ec2c32268c03e7b2",
+   "duration_s": 0.46,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -18.0,
+   "true_peak_dbtp": -2.97,
+   "synth": {
+    "preset": "dig",
+    "seed": 13002,
+    "params": {
+     "pitch": 119.5,
+     "hardness": 0.478,
+     "decay_ms": 65.596,
+     "drop": 0.406,
+     "room": 0.484,
+     "slap": 0.538,
+     "tail_db": -24
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "receive/receive_soft_v01.wav",
+   "ogg": "receive/receive_soft_v01.ogg",
+   "kind": "Receive",
+   "tier": "soft",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "incoming < 50 studs/s",
+   "config_rec": "Vol 0.45, pitch 1.0",
+   "sha256_wav": "3ace833a88c1fa604b09229aeeee4f835e244bc8ff69ae34cf644568bb4ee175",
+   "sha256_ogg": "35d60968194d2f7b7de4fcfa103f96d449ab4f889039e7be613244083ee4f4dd",
+   "duration_s": 0.46,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -18.0,
+   "true_peak_dbtp": -3.79,
+   "synth": {
+    "preset": "receive",
+    "seed": 11000,
+    "params": {
+     "pitch": 151.658,
+     "hardness": 0.309,
+     "decay_ms": 60.828,
+     "drop": 0.264,
+     "room": 0.355,
+     "slap": 0.476,
+     "tail_db": -26
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "receive/receive_soft_v02.wav",
+   "ogg": "receive/receive_soft_v02.ogg",
+   "kind": "Receive",
+   "tier": "soft",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "incoming < 50 studs/s",
+   "config_rec": "Vol 0.45, pitch 1.0",
+   "sha256_wav": "93e34a22d4a66026a40bff468b7a2382211955d1ba0899ca7efdb298c20c4133",
+   "sha256_ogg": "3737c500b3ac52842135a8884dc2506c0bed5cceea04f30d28444ebc48e54181",
+   "duration_s": 0.41,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -18.0,
+   "true_peak_dbtp": -3.27,
+   "synth": {
+    "preset": "receive",
+    "seed": 11001,
+    "params": {
+     "pitch": 155.185,
+     "hardness": 0.38,
+     "decay_ms": 54.336,
+     "drop": 0.291,
+     "room": 0.364,
+     "slap": 0.512,
+     "tail_db": -26
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "receive/receive_soft_v03.wav",
+   "ogg": "receive/receive_soft_v03.ogg",
+   "kind": "Receive",
+   "tier": "soft",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "incoming < 50 studs/s",
+   "config_rec": "Vol 0.45, pitch 1.0",
+   "sha256_wav": "edf8eb99cc7701147ea07002ba9f5a5c290101c429c77294155abc18ecd55865",
+   "sha256_ogg": "f1336911d16bd1d317c9d10d8a8c0646ef145ac904de256fc59215e4de46ce3a",
+   "duration_s": 0.39,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -3.22,
+   "synth": {
+    "preset": "receive",
+    "seed": 11002,
+    "params": {
+     "pitch": 150.673,
+     "hardness": 0.362,
+     "decay_ms": 50.212,
+     "drop": 0.28,
+     "room": 0.367,
+     "slap": 0.599,
+     "tail_db": -26
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "serve/serve_float_v01.wav",
+   "ogg": "serve/serve_float_v01.ogg",
+   "kind": "Serve",
+   "tier": "float",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "float serve contact",
+   "config_rec": "Vol 0.7 (jump serve: spike_* at x0.8)",
+   "sha256_wav": "e56c0fa07ac7b2e5ec97313eb15594158599ecbd2f9bdd415eb07b77722fdff4",
+   "sha256_ogg": "90c3467d4187938c73a8818363190ca7e9086e782b1c5c4a9293230a0ad7ac78",
+   "duration_s": 0.37,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.09,
+   "synth": {
+    "preset": "serve-hit",
+    "seed": 13900000,
+    "params": {
+     "pitch": 193.089,
+     "hardness": 0.707,
+     "decay_ms": 29.993,
+     "drop": 0.364,
+     "room": 0.544,
+     "slap": 0.835,
+     "tail_db": -24
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "serve/serve_float_v02.wav",
+   "ogg": "serve/serve_float_v02.ogg",
+   "kind": "Serve",
+   "tier": "float",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "float serve contact",
+   "config_rec": "Vol 0.7 (jump serve: spike_* at x0.8)",
+   "sha256_wav": "eaa38e693a298ace50ca5b95ff01e5e0202571f6a6d37bf48829070f393cf0e4",
+   "sha256_ogg": "131537203c247e5a06827adeceb59d688878837e55bb95c5e43b33c3e87eb102",
+   "duration_s": 0.33,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.09,
+   "synth": {
+    "preset": "serve-hit",
+    "seed": 13900001,
+    "params": {
+     "pitch": 183.724,
+     "hardness": 0.754,
+     "decay_ms": 35.757,
+     "drop": 0.379,
+     "room": 0.477,
+     "slap": 0.795,
+     "tail_db": -24
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "serve/serve_float_v03.wav",
+   "ogg": "serve/serve_float_v03.ogg",
+   "kind": "Serve",
+   "tier": "float",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "float serve contact",
+   "config_rec": "Vol 0.7 (jump serve: spike_* at x0.8)",
+   "sha256_wav": "77bccf54f7cc97185362c7ae2a59c968ae5f9215a6546b325108cca72fd5ecb5",
+   "sha256_ogg": "5875c41b2f9c369a732b779a6dec34d0efe50d3cc6e15a90bfc237379db45eac",
+   "duration_s": 0.39,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -4.23,
+   "synth": {
+    "preset": "serve-hit",
+    "seed": 13900002,
+    "params": {
+     "pitch": 183.305,
+     "hardness": 0.741,
+     "decay_ms": 37.594,
+     "drop": 0.339,
+     "room": 0.619,
+     "slap": 0.841,
+     "tail_db": -24
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "serve/serve_float_v04.wav",
+   "ogg": "serve/serve_float_v04.ogg",
+   "kind": "Serve",
+   "tier": "float",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "float serve contact",
+   "config_rec": "Vol 0.7 (jump serve: spike_* at x0.8)",
+   "sha256_wav": "3bb42012592e213db8cc43d65f6402e12ef4694f691338e55369b7a40befce3b",
+   "sha256_ogg": "8b509f92e4fddef1f9679aa9f9c9239cebebeddead6b4b73ef4e8781e8e685bf",
+   "duration_s": 0.35,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.35,
+   "synth": {
+    "preset": "serve-hit",
+    "seed": 13900003,
+    "params": {
+     "pitch": 187.586,
+     "hardness": 0.733,
+     "decay_ms": 30.207,
+     "drop": 0.312,
+     "room": 0.507,
+     "slap": 0.867,
+     "tail_db": -24
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "serve/serve_toss_v01.wav",
+   "ogg": "serve/serve_toss_v01.ogg",
+   "kind": "Serve",
+   "tier": "toss",
+   "role": "whoosh",
+   "check_profile": "whoosh",
+   "when": "the toss release",
+   "config_rec": "Vol 0.3",
+   "sha256_wav": "228c594822781ccf1b64444e609a2bbc3e6af7ccff9963a90f733673af84560f",
+   "sha256_ogg": "379519819ced3f8aa79447cd918417c49532f124b63519b908029babd66499fe",
+   "duration_s": 0.3,
+   "momentary_max_lufs": -18.13,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.23,
+   "synth": {
+    "preset": "serve-toss",
+    "seed": 13800000,
+    "params": {
+     "dur": 0.329,
+     "lo": 230.492,
+     "hi": 1330.833,
+     "peak_at": 0.373,
+     "bw_oct": 0.8,
+     "shape": "toss"
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "serve/serve_toss_v02.wav",
+   "ogg": "serve/serve_toss_v02.ogg",
+   "kind": "Serve",
+   "tier": "toss",
+   "role": "whoosh",
+   "check_profile": "whoosh",
+   "when": "the toss release",
+   "config_rec": "Vol 0.3",
+   "sha256_wav": "374be7133af1957d50b5efbd6c7b4cc9025be1322615119561d218771889345f",
+   "sha256_ogg": "b51349bb324267aa99ac591506446bd08f826baf14d696f6cc857dffd8cde5a2",
+   "duration_s": 0.31,
+   "momentary_max_lufs": -18.11,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.17,
+   "synth": {
+    "preset": "serve-toss",
+    "seed": 13800001,
+    "params": {
+     "dur": 0.334,
+     "lo": 229.718,
+     "hi": 1363.71,
+     "peak_at": 0.355,
+     "bw_oct": 0.8,
+     "shape": "toss"
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "set/set_clean_v01.wav",
+   "ogg": "set/set_clean_v01.ogg",
+   "kind": "Set",
+   "tier": "all",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "every set",
+   "config_rec": "Vol 0.45; tap +1 st, perfect +2 st",
+   "sha256_wav": "b417c27c3af684ff2243f5ece4215da4a1656988b794143dcbb7c47d826b780a",
+   "sha256_ogg": "a9ef49dbbf6ac384bfcca92576ed524ba64b67b3d307ffe57e600871fe1599e9",
+   "duration_s": 0.25,
+   "momentary_max_lufs": -19.34,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "synth": {
+    "preset": "set",
+    "seed": 13400000,
+    "params": {
+     "pitch": 269.458,
+     "hardness": 0.267,
+     "decay_ms": 27.072,
+     "drop": 0.204,
+     "room": 0.225,
+     "slap": 0.425,
+     "tail_db": -30,
+     "gap_ms": 26.494
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "set/set_clean_v02.wav",
+   "ogg": "set/set_clean_v02.ogg",
+   "kind": "Set",
+   "tier": "all",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "every set",
+   "config_rec": "Vol 0.45; tap +1 st, perfect +2 st",
+   "sha256_wav": "7ca8a60ef56691072380da3a6cc3cc96e745c142278f6c006560c9201139b3a3",
+   "sha256_ogg": "6e21becf64798909f92d91432fa674fc3bc1e9288c82a57bbebb3b34d3cb0f59",
+   "duration_s": 0.28,
+   "momentary_max_lufs": -19.62,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "synth": {
+    "preset": "set",
+    "seed": 13400001,
+    "params": {
+     "pitch": 263.594,
+     "hardness": 0.32,
+     "decay_ms": 28.355,
+     "drop": 0.164,
+     "room": 0.343,
+     "slap": 0.303,
+     "tail_db": -30,
+     "gap_ms": 25.111
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "set/set_clean_v03.wav",
+   "ogg": "set/set_clean_v03.ogg",
+   "kind": "Set",
+   "tier": "all",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "every set",
+   "config_rec": "Vol 0.45; tap +1 st, perfect +2 st",
+   "sha256_wav": "3a0dc1106782b8920d65f8e3a14ab9646a79d382e240eb66c5c07e8b83095cac",
+   "sha256_ogg": "7b735b9f1e3fed7f7dcbde9e2ff8493aa1cf3a8f3978047bf3ae743ccdc3d8ea",
+   "duration_s": 0.27,
+   "momentary_max_lufs": -19.76,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "synth": {
+    "preset": "set",
+    "seed": 13400002,
+    "params": {
+     "pitch": 261.807,
+     "hardness": 0.261,
+     "decay_ms": 29.1,
+     "drop": 0.159,
+     "room": 0.299,
+     "slap": 0.414,
+     "tail_db": -30,
+     "gap_ms": 22.479
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "set/set_clean_v04.wav",
+   "ogg": "set/set_clean_v04.ogg",
+   "kind": "Set",
+   "tier": "all",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "every set",
+   "config_rec": "Vol 0.45; tap +1 st, perfect +2 st",
+   "sha256_wav": "ac627215cba9dcc6f50f2e7044a7792f68f164b152dc1dfe41e1d93a64519fa6",
+   "sha256_ogg": "08f75ec1a2c09116a4854796cfe3be1a73cef116e5297b75560a4eb2b955d48b",
+   "duration_s": 0.27,
+   "momentary_max_lufs": -18.78,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "synth": {
+    "preset": "set",
+    "seed": 13400003,
+    "params": {
+     "pitch": 269.425,
+     "hardness": 0.251,
+     "decay_ms": 26.782,
+     "drop": 0.167,
+     "room": 0.329,
+     "slap": 0.379,
+     "tail_db": -30,
+     "gap_ms": 20.794
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "spike/spike_heavy_v01.wav",
+   "ogg": "spike/spike_heavy_v01.ogg",
+   "kind": "Spike",
+   "tier": "p >= 0.7",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "spike contact, power 0.7 and up",
+   "config_rec": "Vol 0.6 + 0.4p, -2 st at p = 1",
+   "sha256_wav": "218069554676c8f8337da7487d831c06fb1e5ff0060f3953969db218b78e55df",
+   "sha256_ogg": "57c914f8d03ce44ad503c70552445dd1821a8e42b0115e55edf7b92a68fffeca",
+   "duration_s": 0.46,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -18.0,
+   "true_peak_dbtp": -3.72,
+   "synth": {
+    "preset": "spike",
+    "seed": 13100000,
+    "params": {
+     "pitch": 170.198,
+     "hardness": 0.908,
+     "decay_ms": 39.91,
+     "drop": 0.523,
+     "room": 0.694,
+     "slap": 0.977,
+     "tail_db": -22
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "spike/spike_heavy_v02.wav",
+   "ogg": "spike/spike_heavy_v02.ogg",
+   "kind": "Spike",
+   "tier": "p >= 0.7",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "spike contact, power 0.7 and up",
+   "config_rec": "Vol 0.6 + 0.4p, -2 st at p = 1",
+   "sha256_wav": "fe0abc8737e77215bb538760b35692bd539ac37dedeaa08d3a1a3b28bab9dd5e",
+   "sha256_ogg": "0c3b975bbcd1c3b8bf0d440372abbfa9e7e3cabd63b5d7afb0fe3a7b67e6b980",
+   "duration_s": 0.45,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -18.0,
+   "true_peak_dbtp": -3.23,
+   "synth": {
+    "preset": "spike",
+    "seed": 13100001,
+    "params": {
+     "pitch": 171.026,
+     "hardness": 0.987,
+     "decay_ms": 46.971,
+     "drop": 0.517,
+     "room": 0.728,
+     "slap": 0.981,
+     "tail_db": -22
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "spike/spike_heavy_v03.wav",
+   "ogg": "spike/spike_heavy_v03.ogg",
+   "kind": "Spike",
+   "tier": "p >= 0.7",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "spike contact, power 0.7 and up",
+   "config_rec": "Vol 0.6 + 0.4p, -2 st at p = 1",
+   "sha256_wav": "89cf734faa73d557ac7fb89eda5f104606d761fab41d58fc793ecad0dd7adefe",
+   "sha256_ogg": "9fd79d2eb5fb40e7908e647bad321fc6f019c6eee9d03bce3aee29953bebee59",
+   "duration_s": 0.45,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -18.0,
+   "true_peak_dbtp": -3.11,
+   "synth": {
+    "preset": "spike",
+    "seed": 13100002,
+    "params": {
+     "pitch": 163.478,
+     "hardness": 0.916,
+     "decay_ms": 38.776,
+     "drop": 0.455,
+     "room": 0.719,
+     "slap": 0.957,
+     "tail_db": -22
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "spike/spike_heavy_v04.wav",
+   "ogg": "spike/spike_heavy_v04.ogg",
+   "kind": "Spike",
+   "tier": "p >= 0.7",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "spike contact, power 0.7 and up",
+   "config_rec": "Vol 0.6 + 0.4p, -2 st at p = 1",
+   "sha256_wav": "4f15af35bc34c5f1f7664453806a9eaf7d3449a52f882f80f9c9fbf2389672f5",
+   "sha256_ogg": "46375d1e793f7a8b244b7f03acc5491a61c92e4069c36efe209caf2824434157",
+   "duration_s": 0.41,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -18.0,
+   "true_peak_dbtp": -2.59,
+   "synth": {
+    "preset": "spike",
+    "seed": 13100003,
+    "params": {
+     "pitch": 169.697,
+     "hardness": 0.953,
+     "decay_ms": 44.317,
+     "drop": 0.484,
+     "room": 0.59,
+     "slap": 0.931,
+     "tail_db": -22
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "spike/spike_light_v01.wav",
+   "ogg": "spike/spike_light_v01.ogg",
+   "kind": "Spike",
+   "tier": "p < 0.7",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "spike contact, power below 0.7",
+   "config_rec": "Vol 0.6 + 0.4p",
+   "sha256_wav": "8816bee8e7a2faf310bf7062dfb1891a89e7932fe7bd07d441064a03a3aedf32",
+   "sha256_ogg": "a8479722ecc15b67b47f81fd431ba47403eca51a1475592e383c322c902c5111",
+   "duration_s": 0.36,
+   "momentary_max_lufs": -18.78,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "synth": {
+    "preset": "spike",
+    "seed": 13000000,
+    "params": {
+     "pitch": 190.261,
+     "hardness": 0.82,
+     "decay_ms": 45.258,
+     "drop": 0.557,
+     "room": 0.438,
+     "slap": 0.906,
+     "tail_db": -22
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "spike/spike_light_v02.wav",
+   "ogg": "spike/spike_light_v02.ogg",
+   "kind": "Spike",
+   "tier": "p < 0.7",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "spike contact, power below 0.7",
+   "config_rec": "Vol 0.6 + 0.4p",
+   "sha256_wav": "d40465cbef202bb3f933e8570092713e42f344a3ee31c7bbdf8748c125b20f8f",
+   "sha256_ogg": "5e3b38a285bb542abe41e72fa7e81cacf0e08156575eed15d26a68110e4b2675",
+   "duration_s": 0.4,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -3.1,
+   "synth": {
+    "preset": "spike",
+    "seed": 13000001,
+    "params": {
+     "pitch": 180.423,
+     "hardness": 0.876,
+     "decay_ms": 45.423,
+     "drop": 0.468,
+     "room": 0.563,
+     "slap": 0.902,
+     "tail_db": -22
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "spike/spike_light_v03.wav",
+   "ogg": "spike/spike_light_v03.ogg",
+   "kind": "Spike",
+   "tier": "p < 0.7",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "spike contact, power below 0.7",
+   "config_rec": "Vol 0.6 + 0.4p",
+   "sha256_wav": "619555c1c1df9598f5161c086b49c1ad71277a82a5a1212709b34e1864c265c1",
+   "sha256_ogg": "7b4351a6f4afc938287f0a0e294c9f6e51c2e56b8114fb6b5096fa9d34a1d847",
+   "duration_s": 0.36,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.95,
+   "synth": {
+    "preset": "spike",
+    "seed": 13000002,
+    "params": {
+     "pitch": 188.154,
+     "hardness": 0.839,
+     "decay_ms": 42.407,
+     "drop": 0.444,
+     "room": 0.525,
+     "slap": 0.808,
+     "tail_db": -22
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "spike/spike_light_v04.wav",
+   "ogg": "spike/spike_light_v04.ogg",
+   "kind": "Spike",
+   "tier": "p < 0.7",
+   "role": "contact",
+   "check_profile": "oneshot",
+   "when": "spike contact, power below 0.7",
+   "config_rec": "Vol 0.6 + 0.4p",
+   "sha256_wav": "10ef2be48253729b6cd7f67d2d6e945a047121705dbca5a982ac7c489581d40b",
+   "sha256_ogg": "3861e4c9101939c20a9d74e3767de494d88e5aa2da638983453c92f22b60fb55",
+   "duration_s": 0.37,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.03,
+   "synth": {
+    "preset": "spike",
+    "seed": 13000003,
+    "params": {
+     "pitch": 181.758,
+     "hardness": 0.818,
+     "decay_ms": 41.684,
+     "drop": 0.46,
+     "room": 0.452,
+     "slap": 0.884,
+     "tail_db": -22
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "spike/spike_sub_v01.wav",
+   "ogg": "spike/spike_sub_v01.ogg",
+   "kind": "Spike",
+   "tier": "own heavy",
+   "role": "layer: sub thump",
+   "check_profile": "oneshot",
+   "when": "the hitter's own spike at p >= 0.7 only",
+   "config_rec": "Vol 0.5, non-positional",
+   "sha256_wav": "d62825a0a265d8869c271f573cb3fc8a2150a7c6f52720045d86b05142e08b7a",
+   "sha256_ogg": "814c18f16fcb6b8f7a51cfe581b0db7e93ad4ba8b1c285d6a3d0b020b0d5d35e",
+   "duration_s": 0.84,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -21.67,
+   "true_peak_dbtp": -2.32,
+   "synth": {
+    "preset": "impact",
+    "seed": 13200000,
+    "params": {
+     "pitch": 71.434,
+     "hardness": 0.161,
+     "decay_ms": 125.829,
+     "drop": 0.422,
+     "room": 0.233,
+     "slap": 0.127,
+     "tail_db": -30.0,
+     "sub_db": 0.0
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "spike/spike_sub_v02.wav",
+   "ogg": "spike/spike_sub_v02.ogg",
+   "kind": "Spike",
+   "tier": "own heavy",
+   "role": "layer: sub thump",
+   "check_profile": "oneshot",
+   "when": "the hitter's own spike at p >= 0.7 only",
+   "config_rec": "Vol 0.5, non-positional",
+   "sha256_wav": "8422a317b4c30d3253747d30022246bc307bdef4950fcd4261e4de20a21f5726",
+   "sha256_ogg": "983fffe67c12b2be630f5d0a42b9a5f7b3d58f3638b109d2278e01d85952e83b",
+   "duration_s": 0.8,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -22.05,
+   "true_peak_dbtp": -2.9,
+   "synth": {
+    "preset": "impact",
+    "seed": 13200001,
+    "params": {
+     "pitch": 70.463,
+     "hardness": 0.136,
+     "decay_ms": 119.825,
+     "drop": 0.377,
+     "room": 0.222,
+     "slap": 0.031,
+     "tail_db": -30.0,
+     "sub_db": 0.0
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "spike/spike_sweetener_v01.wav",
+   "ogg": "spike/spike_sweetener_v01.ogg",
+   "kind": "Spike",
+   "tier": "p >= 0.7",
+   "role": "layer: sweetener",
+   "check_profile": "oneshot",
+   "when": "every viewer, p >= 0.7 only (NHL case study)",
+   "config_rec": "Vol 0.35 + 0.3(p - 0.7)/0.3",
+   "sha256_wav": "6693479c85e17f499763253554ece9722305f753efa13a460571b30e4aab7110",
+   "sha256_ogg": "ff97566a97952f5e5c56f8a7affdc9a5a7376345d83db05d97398bb4f76163db",
+   "duration_s": 1.04,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -22.23,
+   "true_peak_dbtp": -5.3,
+   "synth": {
+    "preset": "impact",
+    "seed": 13300000,
+    "params": {
+     "pitch": 91.266,
+     "hardness": 0.473,
+     "decay_ms": 143.647,
+     "drop": 0.356,
+     "room": 0.872,
+     "slap": 0.398,
+     "tail_db": -14.0
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "spike/spike_sweetener_v02.wav",
+   "ogg": "spike/spike_sweetener_v02.ogg",
+   "kind": "Spike",
+   "tier": "p >= 0.7",
+   "role": "layer: sweetener",
+   "check_profile": "oneshot",
+   "when": "every viewer, p >= 0.7 only (NHL case study)",
+   "config_rec": "Vol 0.35 + 0.3(p - 0.7)/0.3",
+   "sha256_wav": "cd6533a9a5c1fb2bfb839e810bcb1f358f199109a7180827805e11afdb635a24",
+   "sha256_ogg": "13e45d37bd70e1ae55f0d8f166c89c168ef740a3e7cfcb01d09cb034d0a5c0a1",
+   "duration_s": 1.01,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -21.59,
+   "true_peak_dbtp": -3.88,
+   "synth": {
+    "preset": "impact",
+    "seed": 13300001,
+    "params": {
+     "pitch": 87.948,
+     "hardness": 0.546,
+     "decay_ms": 153.145,
+     "drop": 0.29,
+     "room": 0.836,
+     "slap": 0.347,
+     "tail_db": -14.0
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "ui/ui_confirm.wav",
+   "ogg": "ui/ui_confirm.ogg",
+   "kind": "UI",
+   "tier": "confirm",
+   "role": "ui",
+   "check_profile": "ui",
+   "when": "confirm",
+   "config_rec": "UI group Vol 0.5",
+   "sha256_wav": "afa7a083b2fd7b93dbb28f27df6b54f64129c32a23fa14e99bb04a8de383f188",
+   "sha256_ogg": "3d74ebf142f696f4481b38552dd20285302954014a950a28e28aa7624986e2a6",
+   "duration_s": 0.19,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.98,
+   "synth": {
+    "preset": "ui-confirm",
+    "seed": 14910000,
+    "params": {}
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "ui/ui_pop.wav",
+   "ogg": "ui/ui_pop.ogg",
+   "kind": "UI",
+   "tier": "pop",
+   "role": "ui",
+   "check_profile": "ui",
+   "when": "grade text pop",
+   "config_rec": "UI group Vol 0.5",
+   "sha256_wav": "4b4b7552ec301935c50a917b8ccd049f560e244a73b7004f8b82430663fcb5e9",
+   "sha256_ogg": "498d93a506321d343ec04ac18e6f8b35a57e0d3c389b0e937e635e2960249fb3",
+   "duration_s": 0.09,
+   "momentary_max_lufs": -20.39,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "synth": {
+    "preset": "pop",
+    "seed": 14920000,
+    "params": {}
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "ui/ui_tick.wav",
+   "ogg": "ui/ui_tick.ogg",
+   "kind": "UI",
+   "tier": "tick",
+   "role": "ui",
+   "check_profile": "ui",
+   "when": "hover / select",
+   "config_rec": "UI group Vol 0.5",
+   "sha256_wav": "5d3f1d5ca5feadfad53dc9d54b380d3ea84afabe208f2a3556b8a0a32face029",
+   "sha256_ogg": "896d72c5f626cfc67b0b2b4977926eeb4fd980f61479e92ddd3f5830d25f5937",
+   "duration_s": 0.03,
+   "momentary_max_lufs": -25.69,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "synth": {
+    "preset": "ui-tick",
+    "seed": 14900000,
+    "params": {}
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "whistle/whistle_double.wav",
+   "ogg": "whistle/whistle_double.ogg",
+   "kind": "Whistle",
+   "tier": "double",
+   "role": "rule",
+   "check_profile": "whoosh",
+   "when": "a fault",
+   "config_rec": "Vol 0.5, non-positional, Effects group",
+   "sha256_wav": "9a9006d55e9e18615230016591d021639467bbc0aa0febd25f902b97eb745d64",
+   "sha256_ogg": "6ac735d589b5b1e1622ce29e67a766210eba1fc730677b19eb78d310a4417346",
+   "duration_s": 0.57,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -18.12,
+   "true_peak_dbtp": -13.9,
+   "synth": {
+    "preset": "whistle",
+    "seed": 14520000,
+    "params": {
+     "pattern": "double"
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "whistle/whistle_long.wav",
+   "ogg": "whistle/whistle_long.ogg",
+   "kind": "Whistle",
+   "tier": "long",
+   "role": "rule",
+   "check_profile": "whoosh",
+   "when": "rally end",
+   "config_rec": "Vol 0.5, non-positional, Effects group",
+   "sha256_wav": "e30c170b803a6c766fda425fd5a92c5abbf7b23c1b6efd2ecf44581bfd51dd7e",
+   "sha256_ogg": "7833405ffa125036e8b0098f628e2f2f185f5f1157bf7377f755770defd7dfd6",
+   "duration_s": 0.96,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -18.05,
+   "true_peak_dbtp": -15.99,
+   "synth": {
+    "preset": "whistle",
+    "seed": 14510000,
+    "params": {
+     "pattern": "long"
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "whistle/whistle_short.wav",
+   "ogg": "whistle/whistle_short.ogg",
+   "kind": "Whistle",
+   "tier": "short",
+   "role": "rule",
+   "check_profile": "whoosh",
+   "when": "serve permission",
+   "config_rec": "Vol 0.5, non-positional, Effects group",
+   "sha256_wav": "b47aa7a000f1b370e0c3b64b6e40608e81a170eae02f3562ac1234da92159213",
+   "sha256_ogg": "dd071e280d5ecf08b6080fdc6b255b7f4f4c652f542ec242ab60792766bf3908",
+   "duration_s": 0.36,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -15.1,
+   "synth": {
+    "preset": "whistle",
+    "seed": 14500000,
+    "params": {
+     "pattern": "short"
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "whoosh/passby_v01.wav",
+   "ogg": "whoosh/passby_v01.ogg",
+   "kind": "PassBy",
+   "tier": "all",
+   "role": "whoosh",
+   "check_profile": "whoosh",
+   "when": "an incoming spike within 6 studs",
+   "config_rec": "Vol 0.5, opponent only, PeakOffset from the file",
+   "sha256_wav": "406eae7c80de77b89b44945980ca71a2e53b9c3fd4b66b1aee5a48d29de5c635",
+   "sha256_ogg": "74591ebc840a98cabaa4997e9f8056cc6087912907b452443b7909e4e5da70aa",
+   "duration_s": 0.25,
+   "momentary_max_lufs": -18.14,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.18,
+   "synth": {
+    "preset": "passby",
+    "seed": 14400000,
+    "params": {
+     "dur": 0.29,
+     "lo": 521.281,
+     "hi": 3267.573,
+     "peak_at": 0.486,
+     "bw_oct": 0.7,
+     "doppler": 0.6
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "whoosh/passby_v02.wav",
+   "ogg": "whoosh/passby_v02.ogg",
+   "kind": "PassBy",
+   "tier": "all",
+   "role": "whoosh",
+   "check_profile": "whoosh",
+   "when": "an incoming spike within 6 studs",
+   "config_rec": "Vol 0.5, opponent only, PeakOffset from the file",
+   "sha256_wav": "742bdae61210ae34528039ed5d973f7efe12f68f35bce340442b8ad1ae5624e8",
+   "sha256_ogg": "a7219400094eaa44d9768313c30a3889263088a2fc7d17c7ed0563fa8e6548f1",
+   "duration_s": 0.25,
+   "momentary_max_lufs": -18.15,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.15,
+   "synth": {
+    "preset": "passby",
+    "seed": 14400001,
+    "params": {
+     "dur": 0.269,
+     "lo": 490.193,
+     "hi": 2906.712,
+     "peak_at": 0.418,
+     "bw_oct": 0.7,
+     "doppler": 0.6
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "whoosh/passby_v03.wav",
+   "ogg": "whoosh/passby_v03.ogg",
+   "kind": "PassBy",
+   "tier": "all",
+   "role": "whoosh",
+   "check_profile": "whoosh",
+   "when": "an incoming spike within 6 studs",
+   "config_rec": "Vol 0.5, opponent only, PeakOffset from the file",
+   "sha256_wav": "ec1b447f64ad3e29acc007d89353e52b58555ba3ab9168c59eaf2a134f7119d8",
+   "sha256_ogg": "18ddbc12fc5a88d18336845ccaa2de12c453e14e8367214a89af9dd2a5f11579",
+   "duration_s": 0.25,
+   "momentary_max_lufs": -18.11,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.18,
+   "synth": {
+    "preset": "passby",
+    "seed": 14400002,
+    "params": {
+     "dur": 0.277,
+     "lo": 526.173,
+     "hi": 3369.919,
+     "peak_at": 0.463,
+     "bw_oct": 0.7,
+     "doppler": 0.6
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "whoosh/passby_v04.wav",
+   "ogg": "whoosh/passby_v04.ogg",
+   "kind": "PassBy",
+   "tier": "all",
+   "role": "whoosh",
+   "check_profile": "whoosh",
+   "when": "an incoming spike within 6 studs",
+   "config_rec": "Vol 0.5, opponent only, PeakOffset from the file",
+   "sha256_wav": "6bce1e6e62817553707a505e0e7ad8dad223c42ca64dc17b347691c87d568ddd",
+   "sha256_ogg": "dd4ca27ca824a605b288ee70ac5c62be69409c6e7f409e5f48c173adcb3d8ed1",
+   "duration_s": 0.28,
+   "momentary_max_lufs": -18.13,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.09,
+   "synth": {
+    "preset": "passby",
+    "seed": 14400003,
+    "params": {
+     "dur": 0.302,
+     "lo": 548.036,
+     "hi": 3385.281,
+     "peak_at": 0.435,
+     "bw_oct": 0.7,
+     "doppler": 0.6
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "whoosh/windup_v01.wav",
+   "ogg": "whoosh/windup_v01.ogg",
+   "kind": "Spike",
+   "tier": "charge",
+   "role": "whoosh",
+   "check_profile": "whoosh",
+   "when": "starts at charge start; peak at release",
+   "config_rec": "Vol 0.1-0.35 and PlaybackSpeed 0.9-1.2 with charge",
+   "sha256_wav": "ce7f703407d0ee4d18666549974d9c0ce81abc8ae176a6e319269d40a58a3b6a",
+   "sha256_ogg": "e4be5ab698f9449d8e3cc11d061ea7ee7091bf1bacf9cdb7cc795b4e52df5fa2",
+   "duration_s": 0.43,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -18.0,
+   "true_peak_dbtp": -3.48,
+   "synth": {
+    "preset": "windup",
+    "seed": 14300000,
+    "params": {
+     "dur": 0.526,
+     "lo": 193.883,
+     "hi": 1493.656,
+     "peak_at": 0.905,
+     "bw_oct": 1.0,
+     "shape": "windup"
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "whoosh/windup_v02.wav",
+   "ogg": "whoosh/windup_v02.ogg",
+   "kind": "Spike",
+   "tier": "charge",
+   "role": "whoosh",
+   "check_profile": "whoosh",
+   "when": "starts at charge start; peak at release",
+   "config_rec": "Vol 0.1-0.35 and PlaybackSpeed 0.9-1.2 with charge",
+   "sha256_wav": "1ed3bb47b69c5de5b6e686f75c7a328aa998308ace941b66c666bc6b302a6dd3",
+   "sha256_ogg": "4ad81d6db48b94fe14dab0c5a605d4189d3fe61922809d70e0085d48814858b4",
+   "duration_s": 0.42,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -18.0,
+   "true_peak_dbtp": -2.27,
+   "synth": {
+    "preset": "windup",
+    "seed": 14300001,
+    "params": {
+     "dur": 0.527,
+     "lo": 194.557,
+     "hi": 1486.596,
+     "peak_at": 0.902,
+     "bw_oct": 1.0,
+     "shape": "windup"
+    }
+   },
+   "roblox_asset_id": null
+  }
+ ]
+}

@@ -1,0 +1,50 @@
+[
+ {
+  "file": "docs/art/sfx/serve/serve_toss_v01.wav",
+  "ogg": "docs/art/sfx/serve/serve_toss_v01.ogg",
+  "preset": "serve-toss",
+  "variant": 1,
+  "seed": 13800000,
+  "category": "oneshot",
+  "params": {
+   "dur": 0.329,
+   "lo": 230.492,
+   "hi": 1330.833,
+   "peak_at": 0.373,
+   "bw_oct": 0.8,
+   "shape": "toss"
+  },
+  "duration_s": 0.3,
+  "integrated_lufs": -Infinity,
+  "momentary_max_lufs": -18.13,
+  "sample_peak_dbfs": -2.3,
+  "true_peak_dbtp": -2.23,
+  "gain_db": 8.144327755962163,
+  "peak_limited": false,
+  "limited": true
+ },
+ {
+  "file": "docs/art/sfx/serve/serve_toss_v02.wav",
+  "ogg": "docs/art/sfx/serve/serve_toss_v02.ogg",
+  "preset": "serve-toss",
+  "variant": 2,
+  "seed": 13800001,
+  "category": "oneshot",
+  "params": {
+   "dur": 0.334,
+   "lo": 229.718,
+   "hi": 1363.71,
+   "peak_at": 0.355,
+   "bw_oct": 0.8,
+   "shape": "toss"
+  },
+  "duration_s": 0.31,
+  "integrated_lufs": -Infinity,
+  "momentary_max_lufs": -18.11,
+  "sample_peak_dbfs": -2.3,
+  "true_peak_dbtp": -2.17,
+  "gain_db": 5.474930318930085,
+  "peak_limited": false,
+  "limited": true
+ }
+]

@@ -1,0 +1,21 @@
+[
+ {
+  "file": "docs/art/sfx/whistle/whistle_double.wav",
+  "ogg": "docs/art/sfx/whistle/whistle_double.ogg",
+  "preset": "whistle",
+  "variant": 1,
+  "seed": 14520000,
+  "category": "oneshot",
+  "params": {
+   "pattern": "double"
+  },
+  "duration_s": 0.57,
+  "integrated_lufs": -18.12,
+  "momentary_max_lufs": -18.0,
+  "sample_peak_dbfs": -14.0,
+  "true_peak_dbtp": -13.9,
+  "gain_db": -16.143570926742687,
+  "peak_limited": false,
+  "limited": false
+ }
+]

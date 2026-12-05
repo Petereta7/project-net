@@ -1,0 +1,98 @@
+[
+ {
+  "file": "docs/art/sfx/whoosh/passby_v01.wav",
+  "ogg": "docs/art/sfx/whoosh/passby_v01.ogg",
+  "preset": "passby",
+  "variant": 1,
+  "seed": 14400000,
+  "category": "oneshot",
+  "params": {
+   "dur": 0.29,
+   "lo": 521.281,
+   "hi": 3267.573,
+   "peak_at": 0.486,
+   "bw_oct": 0.7,
+   "doppler": 0.6
+  },
+  "duration_s": 0.25,
+  "integrated_lufs": -Infinity,
+  "momentary_max_lufs": -18.14,
+  "sample_peak_dbfs": -2.3,
+  "true_peak_dbtp": -2.18,
+  "gain_db": 2.4272460116224686,
+  "peak_limited": false,
+  "limited": true
+ },
+ {
+  "file": "docs/art/sfx/whoosh/passby_v02.wav",
+  "ogg": "docs/art/sfx/whoosh/passby_v02.ogg",
+  "preset": "passby",
+  "variant": 2,
+  "seed": 14400001,
+  "category": "oneshot",
+  "params": {
+   "dur": 0.269,
+   "lo": 490.193,
+   "hi": 2906.712,
+   "peak_at": 0.418,
+   "bw_oct": 0.7,
+   "doppler": 0.6
+  },
+  "duration_s": 0.25,
+  "integrated_lufs": -Infinity,
+  "momentary_max_lufs": -18.15,
+  "sample_peak_dbfs": -2.3,
+  "true_peak_dbtp": -2.15,
+  "gain_db": 3.9092324048502967,
+  "peak_limited": false,
+  "limited": true
+ },
+ {
+  "file": "docs/art/sfx/whoosh/passby_v03.wav",
+  "ogg": "docs/art/sfx/whoosh/passby_v03.ogg",
+  "preset": "passby",
+  "variant": 3,
+  "seed": 14400002,
+  "category": "oneshot",
+  "params": {
+   "dur": 0.277,
+   "lo": 526.173,
+   "hi": 3369.919,
+   "peak_at": 0.463,
+   "bw_oct": 0.7,
+   "doppler": 0.6
+  },
+  "duration_s": 0.25,
+  "integrated_lufs": -Infinity,
+  "momentary_max_lufs": -18.11,
+  "sample_peak_dbfs": -2.6,
+  "true_peak_dbtp": -2.18,
+  "gain_db": 0.60984441145769,
+  "peak_limited": false,
+  "limited": true
+ },
+ {
+  "file": "docs/art/sfx/whoosh/passby_v04.wav",
+  "ogg": "docs/art/sfx/whoosh/passby_v04.ogg",
+  "preset": "passby",
+  "variant": 4,
+  "seed": 14400003,
+  "category": "oneshot",
+  "params": {
+   "dur": 0.302,
+   "lo": 548.036,
+   "hi": 3385.281,
+   "peak_at": 0.435,
+   "bw_oct": 0.7,
+   "doppler": 0.6
+  },
+  "duration_s": 0.28,
+  "integrated_lufs": -Infinity,
+  "momentary_max_lufs": -18.13,
+  "sample_peak_dbfs": -2.3,
+  "true_peak_dbtp": -2.09,
+  "gain_db": 0.4854338170321313,
+  "peak_limited": false,
+  "limited": true
+ }
+]

@@ -1,0 +1,46 @@
+[
+ {
+  "file": "docs/art/sfx/crowd/crowd_roar_v01.wav",
+  "ogg": "docs/art/sfx/crowd/crowd_roar_v01.ogg",
+  "preset": "crowd-swell",
+  "variant": 1,
+  "seed": 14800000,
+  "category": "oneshot",
+  "params": {
+   "dur": 2.499,
+   "excite": 1.0,
+   "voices": 48,
+   "swell": true
+  },
+  "duration_s": 2.5,
+  "integrated_lufs": -20.88,
+  "momentary_max_lufs": -18.0,
+  "sample_peak_dbfs": -6.43,
+  "true_peak_dbtp": -6.42,
+  "gain_db": -7.541392125500979,
+  "peak_limited": false,
+  "limited": false
+ },
+ {
+  "file": "docs/art/sfx/crowd/crowd_roar_v02.wav",
+  "ogg": "docs/art/sfx/crowd/crowd_roar_v02.ogg",
+  "preset": "crowd-swell",
+  "variant": 2,
+  "seed": 14800001,
+  "category": "oneshot",
+  "params": {
+   "dur": 2.457,
+   "excite": 1.0,
+   "voices": 48,
+   "swell": true
+  },
+  "duration_s": 2.44,
+  "integrated_lufs": -20.85,
+  "momentary_max_lufs": -18.0,
+  "sample_peak_dbfs": -7.0,
+  "true_peak_dbtp": -6.96,
+  "gain_db": -6.149574799973472,
+  "peak_limited": false,
+  "limited": false
+ }
+]

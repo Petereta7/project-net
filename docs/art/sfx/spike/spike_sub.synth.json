@@ -1,0 +1,54 @@
+[
+ {
+  "file": "docs/art/sfx/spike/spike_sub_v01.wav",
+  "ogg": "docs/art/sfx/spike/spike_sub_v01.ogg",
+  "preset": "impact",
+  "variant": 1,
+  "seed": 13200000,
+  "category": "oneshot",
+  "params": {
+   "pitch": 71.434,
+   "hardness": 0.161,
+   "decay_ms": 125.829,
+   "drop": 0.422,
+   "room": 0.233,
+   "slap": 0.127,
+   "tail_db": -30.0,
+   "sub_db": 0.0
+  },
+  "duration_s": 0.84,
+  "integrated_lufs": -21.67,
+  "momentary_max_lufs": -18.0,
+  "sample_peak_dbfs": -2.32,
+  "true_peak_dbtp": -2.32,
+  "gain_db": -7.1191929326011465,
+  "peak_limited": false,
+  "limited": false
+ },
+ {
+  "file": "docs/art/sfx/spike/spike_sub_v02.wav",
+  "ogg": "docs/art/sfx/spike/spike_sub_v02.ogg",
+  "preset": "impact",
+  "variant": 2,
+  "seed": 13200001,
+  "category": "oneshot",
+  "params": {
+   "pitch": 70.463,
+   "hardness": 0.136,
+   "decay_ms": 119.825,
+   "drop": 0.377,
+   "room": 0.222,
+   "slap": 0.031,
+   "tail_db": -30.0,
+   "sub_db": 0.0
+  },
+  "duration_s": 0.8,
+  "integrated_lufs": -22.05,
+  "momentary_max_lufs": -18.0,
+  "sample_peak_dbfs": -2.9,
+  "true_peak_dbtp": -2.9,
+  "gain_db": -7.736468707491703,
+  "peak_limited": false,
+  "limited": false
+ }
+]

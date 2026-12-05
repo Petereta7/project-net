@@ -1,0 +1,19 @@
+[
+ {
+  "file": "docs/art/sfx/ui/ui_confirm.wav",
+  "ogg": "docs/art/sfx/ui/ui_confirm.ogg",
+  "preset": "ui-confirm",
+  "variant": 1,
+  "seed": 14910000,
+  "category": "oneshot",
+  "params": {},
+  "duration_s": 0.19,
+  "integrated_lufs": -Infinity,
+  "momentary_max_lufs": -18.0,
+  "sample_peak_dbfs": -2.98,
+  "true_peak_dbtp": -2.98,
+  "gain_db": -1.9864110082764945,
+  "peak_limited": false,
+  "limited": false
+ }
+]

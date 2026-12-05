@@ -1,0 +1,21 @@
+[
+ {
+  "file": "docs/art/sfx/crowd/crowd_bed.wav",
+  "ogg": "docs/art/sfx/crowd/crowd_bed.ogg",
+  "preset": "crowd-bed",
+  "variant": 1,
+  "seed": 14600000,
+  "category": "bed",
+  "params": {
+   "dur": 12.0
+  },
+  "duration_s": 12.0,
+  "integrated_lufs": -18.0,
+  "momentary_max_lufs": -16.59,
+  "sample_peak_dbfs": -4.37,
+  "true_peak_dbtp": -4.37,
+  "gain_db": -5.762191330617762,
+  "peak_limited": false,
+  "limited": false
+ }
+]

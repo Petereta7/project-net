@@ -1,0 +1,19 @@
+[
+ {
+  "file": "docs/art/sfx/ui/ui_tick.wav",
+  "ogg": "docs/art/sfx/ui/ui_tick.ogg",
+  "preset": "ui-tick",
+  "variant": 1,
+  "seed": 14900000,
+  "category": "oneshot",
+  "params": {},
+  "duration_s": 0.03,
+  "integrated_lufs": -Infinity,
+  "momentary_max_lufs": -25.69,
+  "sample_peak_dbfs": -2.06,
+  "true_peak_dbtp": -2.05,
+  "gain_db": -1.6751662962516507,
+  "peak_limited": true,
+  "limited": false
+ }
+]

@@ -1,0 +1,102 @@
+[
+ {
+  "file": "docs/art/sfx/spike/spike_light_v01.wav",
+  "ogg": "docs/art/sfx/spike/spike_light_v01.ogg",
+  "preset": "spike",
+  "variant": 1,
+  "seed": 13000000,
+  "category": "oneshot",
+  "params": {
+   "pitch": 190.261,
+   "hardness": 0.82,
+   "decay_ms": 45.258,
+   "drop": 0.557,
+   "room": 0.438,
+   "slap": 0.906,
+   "tail_db": -22
+  },
+  "duration_s": 0.36,
+  "integrated_lufs": -Infinity,
+  "momentary_max_lufs": -18.78,
+  "sample_peak_dbfs": -2.17,
+  "true_peak_dbtp": -2.05,
+  "gain_db": -3.5610855181825283,
+  "peak_limited": true,
+  "limited": false
+ },
+ {
+  "file": "docs/art/sfx/spike/spike_light_v02.wav",
+  "ogg": "docs/art/sfx/spike/spike_light_v02.ogg",
+  "preset": "spike",
+  "variant": 2,
+  "seed": 13000001,
+  "category": "oneshot",
+  "params": {
+   "pitch": 180.423,
+   "hardness": 0.876,
+   "decay_ms": 45.423,
+   "drop": 0.468,
+   "room": 0.563,
+   "slap": 0.902,
+   "tail_db": -22
+  },
+  "duration_s": 0.4,
+  "integrated_lufs": -Infinity,
+  "momentary_max_lufs": -18.0,
+  "sample_peak_dbfs": -3.12,
+  "true_peak_dbtp": -3.1,
+  "gain_db": -3.3340448078542604,
+  "peak_limited": false,
+  "limited": false
+ },
+ {
+  "file": "docs/art/sfx/spike/spike_light_v03.wav",
+  "ogg": "docs/art/sfx/spike/spike_light_v03.ogg",
+  "preset": "spike",
+  "variant": 3,
+  "seed": 13000002,
+  "category": "oneshot",
+  "params": {
+   "pitch": 188.154,
+   "hardness": 0.839,
+   "decay_ms": 42.407,
+   "drop": 0.444,
+   "room": 0.525,
+   "slap": 0.808,
+   "tail_db": -22
+  },
+  "duration_s": 0.36,
+  "integrated_lufs": -Infinity,
+  "momentary_max_lufs": -18.0,
+  "sample_peak_dbfs": -3.11,
+  "true_peak_dbtp": -2.95,
+  "gain_db": -4.326274419418699,
+  "peak_limited": false,
+  "limited": false
+ },
+ {
+  "file": "docs/art/sfx/spike/spike_light_v04.wav",
+  "ogg": "docs/art/sfx/spike/spike_light_v04.ogg",
+  "preset": "spike",
+  "variant": 4,
+  "seed": 13000003,
+  "category": "oneshot",
+  "params": {
+   "pitch": 181.758,
+   "hardness": 0.818,
+   "decay_ms": 41.684,
+   "drop": 0.46,
+   "room": 0.452,
+   "slap": 0.884,
+   "tail_db": -22
+  },
+  "duration_s": 0.37,
+  "integrated_lufs": -Infinity,
+  "momentary_max_lufs": -18.0,
+  "sample_peak_dbfs": -2.54,
+  "true_peak_dbtp": -2.03,
+  "gain_db": -3.274763398375949,
+  "peak_limited": false,
+  "limited": false
+ }
+]
