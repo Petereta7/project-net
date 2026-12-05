@@ -625,3 +625,4 @@
 - **DECIDED (human, via the picks inbox, 2026-12-05 07:49Z) [pick:hitbox-visuals]:** Hitbox outlines: only your own in matches? → **Own only in matches, everyone's in practice**
 - **DECIDED (human, via the picks inbox, 2026-12-05 07:49Z) [pick:spike-landing]:** Spike landing feel? → **Slow sink (SPIKED-like)**
 - **DECIDED (human, via the picks inbox, 2026-12-05 07:50Z) [pick:spike-min-windup]:** Give spikes a short minimum wind-up so opponents always see a tell? → **No, keep instant**
+- **DECIDED (human, via the picks inbox, 2026-12-05 07:50Z) [pick:ball-stick]:** Ball sticks to your hand for 1–2 frames on your own spike? → **Yes**
