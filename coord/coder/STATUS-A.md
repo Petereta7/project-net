@@ -6322,3 +6322,80 @@ are uploaded (`StillpointFx:Active()` = `FxMath.texturesReady("Stillpoint")`, fa
   passed + 134 cached + 2 pending = 2998. The 2 pending rows are R-036 and R-023 (Q-137).
 - **Studio:** none this iteration. The R-023 Pass (turning slide ≤ 0.15, hold soles, R-020 captures) goes into the T-181
   Studio session, which is next for A.
+
+### T-181 Studio session — landing strip PASS (dip = 0.5 × scale live, with a capture), receive foot trace FAILS in the pin release (≤ 0.15 slide), R-023 turning slide PASS (≤ 0.085), three gaps → Q-139 (Coder A)
+- **Session:** one Play Solo on test spike (PlaceId 88471203703459), base 0fa1bcb (the claim; code = 78061c9). Rojo synced:
+  `0fa1bcbd…-20261205T135201Z` matched Studio's `Shared.SyncStamp`.
+  - Input lock **ON** for the whole session (read back true). The character moved only by InputInject, `Humanoid:Move` at
+    Input priority + `CameraLook` (the Autopilot path), server root placement, and the Studio `NetAnimShot` / `NetAnimForce`
+    attributes.
+  - At the end: lock **OFF** (read back false), forced attributes cleared, injected keys released, render binds removed,
+    the gallery destroyed, GUIs / camera restored, Play stopped. No code change, no Studio edits, nothing saved.
+  - **Harness notes:**
+    - The character respawned twice: once after my client root-drive, once after a turning walk left the floor. The
+      respawns left my stale-character render binds spamming `LeftFoot is not a valid member` (AssistantCommand only).
+      That truncated the console, so I can't vouch for game errors before the tail. The tail had no game error.
+    - The spawn stands on `Court.OutFloor` at Y −0.05; every other spot used is `Court.Floor` at 0.000. Sole numbers below
+      are corrected to the floor under the foot (raycast).
+    - The rig's joints are AnimationConstraints. Ankles were read from `Attachment1.WorldPosition` (= foot CFrame × C1,
+      checked).
+- **Landing strip (T-181 parts 1–2):** one landing of each kind. `NetAnimLandScale` was read back. Root dip = the
+  LowerTorso `Root` Transform Y at its trough.
+
+  | landing | how | impact vy | scale | root dip (trough) | trough time | soles at the trough | soles worst after +3 fr |
+  |---|---|---|---|---|---|---|---|
+  | hop | Jump tap, off the net | −46.7 | 0.596 | **0.298** | +8 fr, 0.134 s | −0.038 | −0.048 (+13 fr) |
+  | block | BumpStance held at the net, released on the way down | −63.7 | 0.828 / 0.839 | **0.414 / 0.420** | +8 fr, 0.134 s | −0.042 | **−0.052** (+13) |
+  | spike | full-charge jump + `Spike` one-shot at the apex | −63.7 / −63.0 | 1.035 / 1.049 | **0.518 / 0.524** | +8 fr, 0.131 s | −0.043 | **−0.068** (+14) |
+
+  - **Dip = 0.5 × scale on every landing** (0.298 / 0.596, 0.414 / 0.828, 0.518 / 1.035), as part 2 designed. The task's
+    "~0.2 / 0.5 / 0.65" are the clamp ends (scale 0.4 / 1 / 1.3). A live hop can't reach them: the lightest Jump tap still
+    launches to a 7.5-stud apex, which gives scale 0.59. The most I could reach was a standing full jump + spike, scale
+    1.05. An approach run-up wasn't possible: under the lock, the control module's `Move` overrode mine at Heartbeat.
+  - **Timing (rule 2):** the dip starts at +4 frames and bottoms at +8. That is the Landing def's `Delays.Root` 0.05 + the
+    0.08 key (the T-046 reverse chain, ankles first), as designed. There was no gap: the one-shot starts on the touchdown frame.
+  - **Physics, not the pose:** at touchdown the root itself sinks 0.26–0.33 below rest for 1–2 frames (Humanoid landing),
+    so the soles read −0.15 … −0.19 there with Root = 0.000. This was there before T-181 and isn't the animator.
+  - **Recovery gap (→ Q-139 item 3):** the key is fine (−0.038 … −0.043), but the blend back to the hold dips the soles to
+    −0.052 (block) and −0.068 (spike) at about 0.22 s. That is the "landing sole height ≥ −0.05" row, missed by up to 0.018.
+  - **Block held through the touchdown (→ Q-139 item 1):** the hold switches Block → Stance on the landing frame and starts
+    the additive SplitStep over BlockLanding. Root +0.045 / +0.140 / +0.126 at +1…+3, then it sinks to the Stance.
+- **Side capture at the 0.08 key:** `coord/coder/captures/t181-landing-strip-side-stand-hop-block-spike.jpg`. It shows anchored
+  white copies of the live parts, taken on the trough frame (+9 render frames = the 0.08 key after the Root delay). From
+  left to right: standing / hop / block / spike, side view, eye at 1.6, FOV 40. The crouch deepens left to right, and all
+  soles sit on the floor line.
+  - The forced `NetAnimForce = "Landing"` pose (the raw, unscaled key) puts the soles at −0.106. No game path plays it: every
+    touchdown uses the legIK-solved `landingKey`. Only the forced-pose harness can show it.
+- **Receive foot trace (T-181 part 3; row: drift ≤ 0.03):** the one-shot was started by `NetAnimShot` from each grounded
+  hold. Ankle world points were taken each render frame, and the HRP didn't move (0.0000).
+
+  | shot ↓ / hold → | Stance (h / v) | Ready | SetReady |
+  |---|---|---|---|
+  | Receive | 0.020 / 0.046 | 0.112 / 0.010 | 0.153 / 0.046 |
+  | Set | 0.106 / 0.023 | 0.064 / 0.018 | 0.030 / 0.025 |
+  | BackSet | 0.125 / 0.028 | 0.053 / 0.019 | 0.051 / 0.028 |
+  | Serve | 0.139 / 0.026 | 0.097 / 0.044 | 0.094 / 0.030 |
+
+  - **The pin itself is exact.** Frame by frame (Receive from Stance), the drift is 0.000 from the press through the contact
+    and the hold, while the Root moves 0.15 forward and rises 0.15. All of the drift falls in the pin's **ease-out** (0.33 →
+    0.48 s, Serve 0.22 → 0.50). After it the ankles land back on the start point (end drift 0.000 in all 12).
+  - **Verdict: FAIL** against "≤ 0.03 during a receive" (worst 0.153). Balance.spec checks with the pin fully on, so it
+    misses the release. Fix → Q-139 item 2.
+  - An Idle hold isn't in `GROUNDED_HOLDS`, so a shot from Idle doesn't pin (by design). Idle-start traces moved 0.07–0.14.
+- **R-023 Pass (fix 1, turning shuffle; bar ≤ 0.15):** BumpStance (Stance) and forced Ready. `Humanoid:Move` along the
+  camera at 9.6 studs/s, turning 180°/s through `CameraLook` (192–195° turned in 1.4 s). A foot counts as planted while its
+  ankle's horizontal world speed is < 2 studs/s for ≥ 3 frames; the slide is the widest move inside one such run.
+  - Stance: one planted run, **0.085**. Ready: two runs, **0.039**. **PASS.**
+  - The sample is small. At 9.6 studs/s the live shuffle plants each foot for only short windows: 6–9 % of foot-frames
+    while turning, 20–33 % on a straight line (Stance; planted windows at 0–1 studs/s). So the 5e-7 offline sweep is the
+    stronger evidence. A BlockReady turning run walked off the floor (respawn), so there's no BlockReady number.
+- **Hold soles (R-023 fix 2, floor-corrected; bar 0.00 ± 0.03):** Idle 0.000; **BlockReady +0.002 / +0.002 PASS** (offline
+  +0.002). Stance +0.024 / −0.071 (the left / right stagger), Ready +0.116 / +0.116, SetReady −0.074 / −0.028, all at the spawn's
+  −0.05 floor, i.e. Stance −0.026 / −0.121 and the others as Q-137 describes. Those three stay pending on Q-137, as listed.
+- **Not run this session (still owed, next A batch):** R-068 #3's lag-0.3 root-report row, the R-020 captures for R-023, and
+  the T-181 drift row again after Q-139.
+- **Checks:** no code change (coord + one capture). `lune run tools/check_all` → `PASS: all 7 checks (54 s; step 4 local; cache +
+  affected 6 of 285 specs)`. WARN: default hash unmeasured since 265b6946 (earlier client-only Config / TuneList edits; nothing here).
+- **Hash:** no code change; a9923504 is untouched.
+- **Next (A):** Q-139's fixes as T-181 part 4 if the Architect agrees. Otherwise T-182, with the owed rows in the next Studio
+  batch.

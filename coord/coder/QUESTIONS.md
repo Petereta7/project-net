@@ -1249,3 +1249,25 @@ delete tasks (or the decision) retag them.
 - **Proposed answer:** one arm with `--arg teamparams=` A `{"Bot.DiveSearch": 1}` / B `{}` (needs `Bot.DiveSearch` in BotParams, a
   one-line add) on the same seeds. Flip if A's dig rises and A's own side-out (receiving) doesn't drop vs B; otherwise retag KILLED (kept).
   Until then the default stays 0.
+### Q-139 — T-181 Studio session: three live gaps in grounded weight (block SplitStep on landing, pin release slide, landing recovery sole dip); fix them as T-181 part 4? (Coder A, 2026-12-05 PST)
+- **Measured (STATUS-A "T-181 Studio session", Play Solo, lag 0):**
+  1. **Block held through the touchdown:** the hold goes Block → Stance on the landing frame and starts the additive **SplitStep**
+     on top of BlockLanding. Root Y goes **+0.045 / +0.140 / +0.126** at +1 / +2 / +3 frames (the split-up), then sinks. With the
+     block released before touchdown, BlockLanding alone never rises (0.000 then down to −0.414).
+  2. **Grounded one-shot pin release:** the ankles stay at **0.000** drift through the contact and the hold (exact). In the
+     pin's ease-out (0.22 / 0.33 → 0.53 s) they slide up to **0.15 horizontal** and lift up to **0.046**, then return to 0.000.
+     Receive from Stance 0.020 h / 0.046 v; from Ready 0.112 h; from SetReady 0.153 h; Set / BackSet / Serve 0.03–0.14 h.
+     T-181's row is "≤ 0.03 during a receive". Balance.spec measures only with the pin fully on, so offline doesn't see it.
+  3. **Landing recovery:** the soles are −0.038 / −0.042 / −0.043 at the key (hop / block / spike), but **−0.048 / −0.052 /
+     −0.068** at +13–14 frames (0.22 s), in the blend from the IK-solved scaled key back to the hold (bar ≥ −0.05). The spike
+     misses by 0.018.
+- **Proposed answer (A, T-181 part 4, client pose only, hash unchanged):**
+  1. No SplitStep when the Stance entry is a touchdown. In a pure helper, skip it when a landing one-shot starts on the same
+     frame (or the previous hold was airborne). Use the −3 … +3 frame table rule 3 asks for.
+  2. Release the pin in ankle space, not joint space. Each frame, take the target ankle as lerp(pin, the unpinned key's ankle,
+     1 − w) and solve legIK toward it. Then add a Balance row that measures drift over the **whole** shot, not only with the
+     pin fully on, with the bar 0.03 between frames ≥ the hold's own shuffle. Or keep w = 1 until the unpinned ankles are
+     within 0.03 of the pin. I'd take the ankle-space lerp.
+  3. Re-solve the legs (legIK to the floor) on the landing's recovery frames as well as on the key. Add a row: soles ≥ −0.05 on
+     every 60 fps frame of Landing / BlockLanding at scales 0.4 / 1 / 1.3.
+- **Meanwhile:** no code change. I keep A's queue: R-068 #3's lag-0.3 row and the R-023 captures go in the next Studio batch.
