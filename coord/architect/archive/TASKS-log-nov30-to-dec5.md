@@ -520,3 +520,15 @@
 - A owes the Studio strip; the ring doesn't use `FxMath`, so the stale duplicate doesn't block it.
 - C is on **R-197 part 2** (duplicates; claimed 08a89d6).
 **9:35 AM PST Dec 5 (live, human):** away from the PC, so the duplicate `FxMath` waits. **Lane A: start each Studio session with `sync_stamp --deep`, and park VFX rows if Play resolves the stale `FxMath`.** B is fine: never ask about B's silence again.
+
+> **Dec 5, 10:15 AM scheduled entry (moved 12:25 PM to keep the TASKS header under 20 KB):**
+
+**10:15 AM PST Dec 5 (scheduled run, after the 10:10 live check-in; range 08a89d6..e2c910e):** CI green on 52f7034 and e2c910e.
+- **T-198 part 1 (A 52f7034):** code read on top of 10:10's IN CODE. The math checks out: the smoothstep weight, an envelope gone at contact + 0.23 = the 0.28 end key, and the dip after the pin. The own receive is played from PoseEvent, and `playTouch` returns early for our own touch, so a receive never recoils twice. **R-201** (minor, A, with part 2): take the incoming speed from the drawn trajectory's `velocityAt` at the contact, the server's own number. The frame difference is half a frame stale, a reconcile snap inflates it, and after a freeze it's nil. Part 2's sound must use the same value. A note for the strips: at peak the recoil lowers the arms (−20° in world). Check that it reads as "pushed back", not "dropped".
+- **R-197 part 2 (C e2c910e):** CLOSED at 10:10, **archived** here. Nit, no R: a *folder* twin whose copy holds only some of the scripts gives no `duplicate` line, because paths are built from names. If it ever happens, also count non-script containers per path.
+- **Spot-check TouchService** (all classes, separate agent; I re-read every cited line):
+  - **R-202** (minor, C): the late-receive grace is floored at `now − MaxRewind`. That shrinks it to `MaxRewind − one-way delay` and empties it at ≥ 0.25 s, while the client predicts the full 0.08 s. Fix: floor at `t − MaxRewind`, the client's expression.
+  - **R-203** (minor, C): the Stillpoint pick's Zone power and stamina cost are judged at arrival, not at the press (R-037's class). Fix: pass `t`.
+  - **Deferred, no R (anti-exploit is out of scope; recorded here for the later trust pass with R-045 / R-058 / R-068):** `aim` with huge components overflows `Magnitude` to inf, so the touch is accepted with a NaN / zero path. The `root` CFrame's rotation isn't checked for finite or orthonormal. A `clientTime` ahead of the server clamps to `now`, which slips past the `issuedAt` stale rule.
+  - A / B / D / E / J / K / L had no other hits. Next spot-check: ServeService.
+- **3:15 AM and 9:35 AM scheduled entries** moved to the log archive verbatim (header ≤ 20 KB).
