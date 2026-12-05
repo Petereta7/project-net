@@ -1,6 +1,6 @@
 {
   "_about": "Open decisions for the human (Architect-owned). The net-picks mod shows status 'open' picks; an answer is appended to coord/HUMAN.md as a DECIDED line tagged [pick:<id>]. The Architect then sets status 'answered' with the answer.",
-  "updated": "2026-12-05T15:47Z",
+  "updated": "2026-12-05T16:55Z",
   "picks": [
     {
       "id": "gamefeel-priority",
@@ -280,6 +280,30 @@
       "image": "docs/art/picks/run-pass4-clip.png",
       "imageCaption": "Left: your clip. Middle: pass 3 (deep lean). Right: pass 4 (your clip's lean). Rows are 4 moments of one stride.",
       "answer": "Lower the front arm first"
+    },
+    {
+      "id": "perfect-gameplay-edge",
+      "question": "Should a PERFECT touch also give a small gameplay edge (a cleaner set, a more on-target dig)?",
+      "why": "Every game in the research pairs the 'perfect' look with a real reward (Street Fighter, Sekiro, Mario RPG). FIFA removed a timed-shot bonus that was too big. A small edge, tuned in the sim, keeps the perfect feedback meaningful.",
+      "options": [
+        "Yes, a small edge",
+        "No, looks only"
+      ],
+      "recommended": "Yes, a small edge",
+      "status": "open",
+      "asked": "2026-12-05"
+    },
+    {
+      "id": "receive-assist-ring",
+      "question": "Add an optional ring on the incoming ball that shrinks to show the perfect receive moment?",
+      "why": "Super Mega Baseball and Mario RPG use a timing helper that fades once you're consistent. It would be a setting, off by default, and auto-hides after a streak of good touches.",
+      "options": [
+        "Yes, optional (off by default)",
+        "No"
+      ],
+      "recommended": "Yes, optional (off by default)",
+      "status": "open",
+      "asked": "2026-12-05"
     }
   ]
 }

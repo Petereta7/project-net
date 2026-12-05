@@ -52,7 +52,7 @@
 > - **NO MENUS / UI / CURRENCY / SHOP (human 9:44 PM: "no menu no UI no yen no shop none of that"):** build no menus, currency, shop, inventory or codes. **Core-function HUD is in scope** (human 9:48 PM: "the set and stamina bars u can work on those, anything that has to do with the core functions of the game u can continue to work on"). T-096 part 2 gives the set charge a proper bar: either the existing charge bar labelled "Set", or its own if that reads better. Stamina-bar improvements are fine too. Existing debug / test tools stay. **Coder C:** BotParams keeps `Bot.StillpointThink*`; just make sure no `Zone*` param is tunable (a row).
 > - **Quality bar unchanged:** same rows, mutation checks and sweeps as if B did them. Every bot change reports the 60 × set sweep vs the current default hash.
 > **CURRENT ORDER (3:15 AM PST Dec 5; U2 trim: older check-in and order lines are in `coord/architect/archive/TASKS-log-nov30-to-dec5.md`, verbatim; grep it for a cited time or ID). Default hash **1b08f2db** (CallPrevOwner flip, 7:42 AM).**
-> - **A:** **T-188 part 1** (claimed 0e5840a) → **T-180 part 5: lower the front arm (human 7:46 AM)** + the owed T-196 Studio strips → **T-198 receive kick (+ T-185's receive keys; human 8:35 AM)** → **T-181 part 4 + A-186's hold refit** (A-189) → T-188 rest (per-touch colours) → **T-189** (shake on, synth sounds, no haptics) → T-182 → T-183 → T-184 → T-185 → T-186 → T-178 → T-169.2.
+> - **A:** **T-188 part 1** (claimed 0e5840a) → **T-180 part 5: lower the front arm (human 7:46 AM)** + the owed T-196 Studio strips → **T-198 receive kick (+ T-185's receive keys; human 8:35 AM)** → **T-181 part 4 + A-186's hold refit** (A-189) → T-188 rest (per-touch colours) → **T-189** (shake on, synth sounds, no haptics, + case-study audio / accessibility) → **T-199** (near-miss + rally crowd) → T-182 → T-183 → T-184 → T-185 → T-186 → T-178 → T-169.2 → T-200 (later).
 > - **B:** **A-188 flip `Bot.CallPrevOwner` 1** → **A-187 one-team arm for `Bot.DiveSearch`** → R-069 fixes 2–4 (one flag each; fix 3 on the board-0 path) → R-077 item 4 → STANDBY. Full text: `archive/REVIEWS-old-open.md`.
 > - **C:** **R-196** (hook paths, small) → **T-197** (load master-prompt) → STANDBY mutation rows → T-177 (after the human's key).
 > - **Animations are no longer paused** (the old "Animations PAUSED" line is archived; the human resumed them Dec 3–4: T-168 / T-169 / T-180 …).
@@ -65,6 +65,7 @@
 - **Spot-check CharacterController** (classes B / D / E / F / L): InputController drops presses during a freeze and defers releases; the dive, the queued dive and the jump charge run on `GameClock.localNow`, which stands still while frozen; a death mid-dive is dropped by `DiveMath.dropOnDeath` before the freeze return (R-193); a double dive press is guarded by `diving()`; the Zone is an end time evaluated per use; no `os.clock` / `tick`. No new R. Next spot-check: BodyAnimator.
 - **Lanes B and C were about to run dry**, so **T-189 part 0** (pure camera-shake and touch-sound math, no views) is queued for C after T-174 part 2.
 - **Order:** A: T-180 (claimed) → the uploads + six-view session as soon as the folder is approved → T-181 …; B: T-195 → STANDBY; C: R-195 (claimed) → T-174 part 2 → T-189 part 0 → T-177 (after the key) → STANDBY.
+**8:55 AM PST Dec 5 (live, human):** contact-impact case studies (`GAMEFEEL_CASE_STUDIES.md`) → human: **queue all 13**, stuff block = **spiker freezes longer**, **public perfect sparkle = yes**, dig slide = **build both and show me**. Folded into T-198 / T-188 / T-189 / T-186 / T-185; new **T-199** (near-miss + rally crowd) and **T-200** (dead-ball spectacle, later).
 **8:35 AM PST Dec 5 (live, human, via master-prompt):** receives with a kick and a satisfying sound → **T-198** (A, after T-180 part 5). The Architect made the placeholder receive sounds (`docs/art/sfx/receive/`, 3 tiers × 3 takes, all PASS, reel).
 **8:20 AM PST Dec 5 (live, human):** "develop a skill … called master prompt; do complete research on prompting" → research (4 parallel passes, `docs/research/library/PROMPTING.md` + `prompting/`) and the **`master-prompt` skill** (`docs/skills/master-prompt/`: SKILL.md, templates for 8 task types, agent-briefs, evidence, `lint_prompt.py`), tested by a fresh instance on 5 real requests. **T-197** (C) loads it for the coders. **R-196** (C): the hook paths break any session that `cd`s into a subfolder.
 **7:50 AM PST Dec 5 (live check-in):** reviewed d3d4b6d..17c6703. CI green on 64fdd81.
@@ -1717,8 +1718,37 @@
 - **Report:** a table in STATUS-B (ID, verdict, evidence, lane). R-038 and R-036 are lane-A topics (Stillpoint online feel; dive-end root pop): audit them from the code only, without Studio, and say what Studio row would confirm.
 - **Accept:** every one of the 9 has a verdict with evidence. The Architect then closes or re-opens each in REVIEWS.md.
 
+### T-199 — Near-miss cues and a crowd that builds over the rally (`docs/research/library/GAMEFEEL_CASE_STUDIES.md` §3.5, rec. 10; human 8:55 AM PST Dec 5)   [lane A, after T-189]
+- **Status:** OPEN, lane A, after T-189 (it needs the crowd bed and the SoundGroups). Client-only, cosmetic; the hash is unchanged.
+- **Do:**
+  1. **Rally intensity**, a pure client value from touch count and average ball speed (0 at the serve, rising each touch, capped). It never feeds gameplay.
+  2. **Crowd intensity and feedback size follow it**, so the 8th touch sounds bigger than the 1st (Knockout City's Overcharge; FIFA audio's troughs and peaks). Cap the size growth at +15 %.
+  3. **Near-miss cues:**
+     - a net-tape / antenna "ping" whose pitch follows ball speed (0.8 → 1.3; Rocket League's crossbar ping);
+     - a crowd "ohh" when the ball lands just out (within ~1 stud of the line);
+     - a let-cord sound on a serve that clips the tape.
+- **Done when:** rows for the intensity curve (monotone, capped, reset on a new rally) and the near-miss classifier (in / just out / out); Studio audio capture of a long rally and of a just-out ball; the human's ear on the reel.
+
+### T-200 — Dead-ball spectacle: match-point finish and joust replay (`docs/research/library/GAMEFEEL_CASE_STUDIES.md` rec. 13; human 8:55 AM PST Dec 5)   [lane A, later]
+- **Status:** OPEN, **later**: after the rally loop and T-188 / T-189 are final.
+- **Do:**
+  - **Match / set point kill:** after the ball is dead, a 0.4 s camera push to the landing spot, a team-colour vignette ≤ 20 % of the screen and one unique sting.
+  - **Joust in the replay:** 0.35× time for 0.4 s around a joust.
+  - Both are **never during live play**, skippable, and behind the Screen-effects slider.
+
 ### T-198 — Receives with a kick: the body absorbs a hard ball, and a satisfying sound (human 8:35 AM PST Dec 5, via `master-prompt`)   [lane A]
 - **Status:** OPEN, lane A, after T-180 part 5. Client presentation only; the hash is unchanged.
+- **Case-study additions (human 8:55 AM PST Dec 5, `docs/research/library/GAMEFEEL_CASE_STUDIES.md` §3.2; queue-all pick):**
+  - **Digger-only hit-stop:** 0 on a soft receive, 1–2 frames on a hard dig, × the grade multiplier g (perfect 1.5 / good 1.0 / late 0.7). The spiker gets no hold from the dig.
+  - **Horizontal micro-shake** on the hold (Sakurai: grounded contacts shake horizontally): ~0.15 studs × g on frame 1, decaying over the hold. Visual only; the hitbox never moves.
+  - **The camera kick points backward**, toward the receiver (the ball pushes you), ≤ 0.5°.
+  - **Grade layers (Sekiro deflect vs block):**
+    - perfect dig: a bright "ping" layer +4–6 semitones at −6 dB under the thump, 3–4 sparks and a flat shockwave ring;
+    - good: the warm thud;
+    - late: the thump low-passed (~2 kHz) and −3 dB, a small ring, no "bad" sound.
+  - **VFX shape:** a puff that spreads sideways off the forearms (not a burst out of the ball), in T-188's receive colour.
+  - **Crowd:** an "ahh" on a hard dig that keeps the rally alive (via T-189's crowd).
+  - **Dig slide: build both and show the human (human: "build both and show me and I'll pick").** New knob `Anim.ReceiveRecoil.SlideBack`: 0 = planted, 0.3 = a cosmetic slide of up to 0.3 studs on full-power spikes only, feet re-pinned after. Capture the same Studio strip both ways and send a side-by-side pair; the default stays 0 until he picks.
 - **The human's words:** "give the receives more of a kick feeling like if it's a hard spike your arms recoil back with ur body and stuff and give it a satisfying sound".
 - **Goal:** a receive should show how hard the ball came in. A hard spike visibly drives the platform and the body back, then you recover. A soft ball stays calm. The sound matches the hit. Why: the receive is the most common touch, and today every receive looks and sounds the same, with the contact key landing 0.12 s late (ANIM_BALL_CONTROL §4).
 - **Observed context:**
@@ -1803,6 +1833,20 @@
 
 ### T-189 — Camera, audio and haptics feel (`GAMEFEEL_CAMERA_AUDIO_HAPTICS.md` §3, §6)   [lane A; C may take the pure math]
 - **Status:** OPEN, lane A, after T-188 (T-187's unshaken-aim fix is in: T-187 ACCEPTED). Part 0 (pure math) ACCEPTED (C 4ffe1e7). **Part 0, lane C, may go now (3:15 AM PST Dec 5): the pure math only.** `shared/CameraMath.shake` (with a helper that applies the shake to the rendered camera CFrame and leaves the aim ray untouched), the `CameraFeel` Config table, and `shared/FeedbackMath.touchSound`, with the rows below (shake at 30 / 60 / 144 fps, the aim-identical row on the math side, volume / pitch rising with power, bounded ±0.5 semitone spread) and mutation rows. No views, no Sound or HapticEffect instances, no Settings tab, hash unchanged. A wires them up in T-189 proper.
+- **Case-study additions (human 8:55 AM PST Dec 5, `docs/research/library/GAMEFEEL_CASE_STUDIES.md` §3–4; queue-all pick):**
+  - **Layered contact audio wired through `touchSound` tiers:**
+    - spike: sub thump 60–90 Hz + palm slap + high crack, volume 0.6 + 0.4p, ±3 % pitch jitter, plus a **sweetener layer only at p ≥ 0.7** (NHL);
+    - receive: volume 0.45 → 0.8 and pitch 1.0 → 0.9 over soft → hard incoming;
+    - block stuff: a hard slap + short ring + crowd roar;
+    - set: a short high clean tick (perfect +2 st).
+    - The Architect makes the placeholders (receive done; the rest in quiet check-ins).
+  - **Crowd ducking:** −4 to −6 dB for 150–250 ms under a heavy spike or a stuff block (Rocket League's mix approach; the ball isn't made louder).
+  - **Camera:** never zoom in (FIFA's lesson); the FOV only widens, ≤ 0.25 s. Directional kicks: own stuff 0.8° pitch pushed back toward your own court; own hard dig per T-198. Optional 0.3° nudge along the ball's travel on your own spike.
+  - **Accessibility (needed before more flashes land):**
+    - a 0–100 % "Screen effects" slider replacing the on/off `CameraKick`;
+    - a "Reduce flashing" option;
+    - a **global limiter of ≤ 3 flash starts per second**, with impact frames ≥ 0.34 s apart (WCAG 2.3.1 / XAG 118);
+    - separate effects / crowd / UI audio sliders.
 - **Camera:**
   - `CameraMath.shake(trauma, t)`: a 3-axis Perlin rotation with trauma²; rows at 30 / 60 / 144 fps.
   - A `CameraFeel` Config table holding the per-action trauma (receive, block, dive, serve, a kill nearby).
@@ -1821,6 +1865,17 @@
 
 ### T-188 — Impact recipe system (`GAMEFEEL_IMPACT_VFX.md` §3, §6)   [lane A]
 - **Status:** OPEN, lane A, **after T-196** (human 7:20 AM PST Dec 5). All visual, client only, hash unchanged.
+- **Case-study additions (human 8:55 AM PST Dec 5, `docs/research/library/GAMEFEEL_CASE_STUDIES.md` §3–4; queue-all pick):**
+  - **Hit-stop by power × grade, body only, capped:** spike `floor((2 + 3·p) × g)` frames, cap 6, with g = perfect 1.5 / good 1.0 / late 0.7. Set: 0–1 (perfect only). Receive: per T-198. **Remote viewers see the hold × 0.5, teammates × 0.75** (Smash's player-count factor). Never the ball or the sim.
+  - **Stuff block: both bodies freeze, the spiker longer (human pick):** blocker 3 frames, spiker 5. Soft block touch: blocker 1–2, spiker 0. Joust (simultaneous hands): both 4.
+  - **Grade layers on every touch:** perfect gets one exclusive layer that good never has (spike: 6–8 sparks + "ping" crack; dig: per T-198; set: a 4-point mint glint on the ball). Good uses a *different* timbre or shape, not the perfect one at lower volume. Late removes layers, never adds a "bad" one; off-timing callouts stay neutral (no red).
+  - **Two-layer confirmation:** a neutral predicted thump + burst on the input frame; the grade colour, callout and perfect layer on the server echo; if the echo arrives later than 150 ms, skip the sparkle and keep the callout.
+  - **Public perfect marker (human pick: yes):** teammates and spectators see one tiny silent sparkle, at remote scale, after a PERFECT dig or set. It shows after contact only, so it reveals nothing early. The grade text stays private.
+  - **Per-touch shapes:** the receive puff spreads sideways off the forearms; a stuff block gets a flat shockwave in the **net plane** at the hands (~1.5× the spike puff, 0.15 s, stuff only).
+  - **Power after contact:** a heavier trail plus crackle at p ≥ 0.85 (no yellow; nothing before contact).
+  - **Perfect-spike impact frame:** a 1-frame high-contrast rim on the hitter's **own body only**, never full screen. Behind the Flash setting (rename it "Hit flashes") and the global flash limiter (T-189).
+  - **Anti-mash:** a second graded press within 0.25 s of the previous one caps at "good" (check against `OwnRetouchGuard` 0.15 s).
+  - **Sakurai micro-touches inside the spike hold:** the hitting arm drifts very slightly along the hit; never the ball.
 - **HUMAN DECIDED (7:20 AM PST Dec 5): every touch gets its own colour,** with smaller layered effects scaled to the touch.
   - **Reuse the uploaded pass-2 sheets.** They are luminance-only with the dark rim baked in, so the colour comes from each layer's ColorSequence. No new textures, no recipe.json edit.
   - **Palette** (hot core → inner → mid → outer; every sequence cools as it ages, like the spike):
@@ -1852,6 +1907,7 @@
 
 ### T-186 — Defense and athletic animation pass (`docs/research/library/ANIM_DEFENSE_ATHLETIC.md`)   [lane A]
 - **Status:** OPEN, lane A, after T-185. Visual only; items tagged GAMEPLAY there are not part of this task.
+- **Case-study addition (human 8:55 AM PST Dec 5, `docs/research/library/GAMEFEEL_CASE_STUDIES.md` §3.3):** on a stuff block **the spiker reacts too**: a cosmetic recoil on landing, paired with T-188's 5-frame spiker hold. The blocker's press + recoil as planned.
 - **Block:**
   - apex lean toward the net with a slight pike (Root −9, Hips +12, Knees −12, Wrists 20);
   - the press 40 % harder with a recoil (Duration 0.22);
@@ -1866,6 +1922,7 @@
 
 ### T-185 — Ball-control animation pass (`docs/research/library/ANIM_BALL_CONTROL.md`)   [lane A]
 - **Status:** OPEN, lane A, after T-184. Visual only; there's no contact-time, hitbox or travel change.
+- **Case-study addition (human 8:55 AM PST Dec 5, `docs/research/library/GAMEFEEL_CASE_STUDIES.md` §3.4; the receive keys moved into T-198):** **snap the set's hands to the contact moment** (Hi-Fi Rush beat interpolation). Re-time the approach so the contact pose lands on the touch, within 0.75×–1.33× speed, so a slightly off press still looks clean and the grade says it was off. Pairs with the contact key at 0.06.
 - **Contact keys land late:** the receive contact key moves to **0.05**, held to 0.10, and the set extension to **0.06**. Today they arrive 0.12 s after the ball has left (the serve already does this, A-044).
 - **The set window:** SetReady shoulders (130, 35, −60), elbows 80. The hands go above and in front of the forehead, 2.29 apart; today they're on the ears.
 - **The bump platform:** stance shoulders (53, −30, −20), so the hands are 1.14 apart, not 2.53.
