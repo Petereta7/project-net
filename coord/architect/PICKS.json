@@ -25,10 +25,11 @@
         "Keep off"
       ],
       "recommended": "After T-180's exaggeration pass",
-      "status": "open",
+      "status": "answered",
       "asked": "2026-12-04",
       "image": "docs/art/picks/run-pass2.png",
-      "imageCaption": "The clip (left) vs our run, fit pass 2 (right). T-180 will exaggerate ours further."
+      "imageCaption": "The clip (left) vs our run, fit pass 2 (right). T-180 will exaggerate ours further.",
+      "answer": "After T-180's exaggeration pass"
     },
     {
       "id": "idle-breath-rise",
