@@ -127,12 +127,15 @@ local function sameTasks(a: { [number]: any }, b: { [number]: any }, what: strin
 end
 
 -- Worlds captured from one flag-1 match (seed 8402, difficulty 1): every assign call's world (deep-copied before the
--- plan) and its tasks, in order.
+-- plan) and its tasks, in order. Memoised per Ball.TimeScale (A-182 / R-194): a BallTime1-pinned row and an unpinned
+-- row play different matches, so a shared memo made a row's scenes depend on which row ran first in the process.
 type Captured = { team: string, w: BotBrain.World, tasks: { [number]: BotBrain.Task } }
-local captured: { Captured }? = nil
+local captured: { [number]: { Captured } } = {}
 local function capture(): { Captured }
-	if captured then
-		return captured
+	local scale = Tune.get("Ball.TimeScale")
+	local memo = captured[scale]
+	if memo then
+		return memo
 	end
 	local out: { Captured } = {}
 	local assign = BotBrain.assign
@@ -151,7 +154,7 @@ local function capture(): { Captured }
 	if not ok then
 		error(err, 0)
 	end
-	captured = out
+	captured[scale] = out
 	return out
 end
 

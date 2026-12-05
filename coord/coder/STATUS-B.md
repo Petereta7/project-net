@@ -1693,3 +1693,24 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   **After the rebase** (C's R-194 part 2 TestCache platform key, A's T-187 part 3): `check_all` → **PASS: all 6 checks** (155 s; affected
   22 of 274); fingerprint f975d28d215c. Its default-hash WARN is for A's Config / TuneList edits in the rebase (unmeasured tree), not this change.
 - **Next (B):** STANDBY (lane B empty); the AimTurn 0-branch delete if the Architect queues it.
+
+### R-194 part 1 (A-182) — FIXED: SetterCall's `capture()` memo is keyed by `Ball.TimeScale` (Coder B)
+- **Pick:** CURRENT ORDER (1:20 AM Dec 5) B line: **R-194 part 1** (claim 100491a; per A-182) → STANDBY. My e38cac3c landed after A-182 but
+  did not apply it; this commit does. No pending X-###.
+- **Change (`tests/SetterCall.spec.luau`, tests only):** `captured` is now `{ [scale]: { Captured } }`; `capture()` reads
+  `Tune.get("Ball.TimeScale")` and memoises the seed-8402 flag-1 match per scale. Row 1 ("the call is made at the pass", unpinned) and
+  row 2 ("at the set touch", BallTime1-pinned) each get their own scale's match, so they no longer depend on which ran first. e38cac3c's
+  net-clear guard stays in place as a defence.
+- **Rows (Windows, one process each):**
+  - whole spec (row 1 then row 2): **8 passed, 0 failed**; row 2 prints `kept 4 (set crossing the net untouched 4), replanned 4, their side 0, on the net line 0, other team 4`
+  - row 2 alone (`--select`): **PASS**, same line (kept 4 / replanned 4 / net line 0)
+  - rows 1 + 2 (`--select`): **PASS**, same line
+  - **contrast (old shared memo, stashed):** rows 1 + 2 → row 2 prints `kept 5 (… 5), replanned 2, their side 1, on the net line 2, other team 5`:
+    it was reading row 1's default-scale scenes, which include the 0.03-stud net ball (e38cac3c's scene). This is the cross-row read C found.
+- **Grep (A-182):** every one of the 34 specs that use BallTime1 was scanned for a top-level local written from inside a function
+  (`x = …`, `x[k] = …`, `table.insert(x, …)`). **2 hits:** SetterCall `captured` (fixed here) and BallPhysicsEdit `entryOf` (a TuneList
+  path → entry lookup filled once at load, independent of the scale, so it is not a memo). **Count of scale-dependent memos: 1, fixed.**
+- **Hash:** a9923504 unchanged (tests only, no src change).
+- **Checks:** `lune run tools/check_all` → **PASS: all 7 checks** (284 s; affected 21 of 275 specs; 228 passed + 2622 cached = 2850);
+  fingerprint f35df8237b42. Its default-hash WARN is for other lanes' Config / TuneList edits since d0dff5a9, not this change. No Studio.
+- **Next (B):** STANDBY (lane B empty). R-194 closes when this is green (part 2's cache key is already in, c58fed7).
