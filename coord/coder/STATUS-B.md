@@ -1778,3 +1778,29 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   2901); fingerprint 4e8cc8d5681c. Its default-hash WARN is for other lanes' Config / TuneList / Types edits since a2132c4c, not this
   change. No Studio.
 - **Next (B):** STANDBY (lane B empty).
+
+### STANDBY MissTracker mutation rows — DONE: 65-mutant sweep, 2 new rows kill all 25 survivors, 0 equivalent (Coder B)
+- **Pick:** CURRENT ORDER (2:15 AM Dec 5) B line: STANDBY mutation rows (StuckDetect rows done in ca6337c). Handbook 04's standby
+  "add a missing mutation row": `tests/MissTracker.spec` had no mutation notes, and MissTracker is the T-094 missed-ball audit
+  bookkeeping MatchSim and BotService share (bot defence, lane B). Claim cabf12e. No pending X-###.
+- **Sweep:** 65 line-targeted mutants over `src/shared/MissTracker.luau` (copyTask's 6 fields; defenders' team filter / audited
+  filter / id / pos / speed / delay; start's version / team / hitter / kind / defenders / seen / copy / copy time / press list;
+  retape's pick guard / version / defenders / keep-or-wipe tasks and presses / new lists; noteTask's seen test / seen write / time /
+  list check; notePress's Receive / Dive filter / list check / answer kind / open "missed" / result needed / time / default result;
+  finish's version and pick checks, lateness clamp and add, the defenders' id / pos / speed, the landing time, tasks / presses /
+  frame handed on, all 11 fields; line's detail and format) vs its fast requirers (MissTracker, TapeRead; MatchSim / EngineParity
+  feed it on the slow tier): **40 killed, 25 survived**.
+- **Rows (`tests/MissTracker.spec.luau`, 2 `mutation:` rows, fast):** (1) the task copy keeps kind / goal / defence; the
+  defenders' pos is the view's root; a repeated task table records once at its first time; an answer closes only an open
+  "missed" press of its own kind (another kind, an already-answered press, or a second press with no answer = a new row); a press by
+  a non-defender raises nothing; retape keeps the tasks / presses noted before the tape. (2) finish vs `BotTeam.missAudit` called by
+  hand on the same record, every field equal, in 4 scenes: late_start by 0.75, late_start by 0.05 (> one 60 Hz frame, < one 10 Hz
+  frame), wrong_press early with by < 0, unreachable (closest bot 5, studs > 1).
+- **After: 65 of 65 killed**, 0 equivalent. Sweep driver was a throwaway script outside the repo (string-replace per mutant, run
+  both specs, restore).
+- **Hash:** a9923504 unchanged for this change (tests only, no src change).
+- **Checks:** `lune run tools/check_all` → **PASS: all 7 checks** (105 s; affected 21 of 280 specs; 109 passed + 2804 cached =
+  2913); fingerprint ab802475a7d2. Its default-hash WARN is for other lanes' Config / TuneList / Types edits since a2132c4c, not this
+  change. The first run, before pulling 774d2e4, failed only at CoordFiles on STATUS-C's T-174 heading (C fixed it in 774d2e4). No
+  Studio.
+- **Next (B):** STANDBY (lane B empty).

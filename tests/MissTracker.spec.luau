@@ -4,6 +4,7 @@
 
 local BallSim = require("../src/shared/BallSim")
 local BotBrain = require("../src/shared/BotBrain")
+local BotTeam = require("../src/shared/BotTeam")
 local Config = require("../src/shared/Config")
 local MissTracker = require("../src/shared/MissTracker")
 local Trajectory = require("../src/shared/Trajectory")
@@ -146,4 +147,125 @@ return function(test)
 			"[NET] Missed reachable ball: Bot A2 not_assigned:dropped slack 0.338"
 		)
 	end)
+
+	-- Mutation rows (STANDBY, Coder B): a 65-mutant sweep over src/shared/MissTracker.luau against this spec and
+	-- TapeRead (its fast requirers; MatchSim / EngineParity / BallService / BotService feed it) left 25 survivors. The
+	-- two rows below kill all 25: the task copy's fields, the defenders' pos, retape keeping what was noted, noteTask's
+	-- seen write and time, notePress's answer rule (same kind, an open "missed" row, a result) and a non-defender, and
+	-- every argument and field finish hands to / takes from BotTeam.missAudit.
+
+	test(
+		"mutation: the task copy keeps every field; a repeated task / a press by a non-defender adds nothing; retape keeps the lists",
+		function()
+			local traj, _, land = lob()
+			local defs = MissTracker.defenders(views(), "A", 0.25)
+			expect.equal(defs[1].pos, Vector3.new(-30, STAND, 6))
+			expect.equal(defs[3].pos, Vector3.new(-20, STAND, -10))
+			local commit = { kind = "base", goal = land, defence = "commit" }
+			local a = MissTracker.start(traj, "A", -2, "Spike", defs, { [-1] = commit }, 1)
+			local c = a.tasks[-1][1]
+			expect.equal(c.kind, "base")
+			expect.equal(c.goal, land)
+			expect.equal(c.defence, "commit")
+			expect.equal(c.pressKind, nil)
+			local dive = { kind = "dive", goal = land, diveAt = 1.8 }
+			MissTracker.noteTask(a, -1, dive, 1.25)
+			MissTracker.noteTask(a, -1, dive, 1.3) -- the same table again: still one copy, at its first time
+			expect.equal(#a.tasks[-1], 2)
+			expect.equal(a.tasks[-1][2].kind, "dive")
+			expect.equal(a.tasks[-1][2].at, 1.25)
+			-- notePress: an answer only closes an open "missed" press of its own kind; a press with no answer is a new row.
+			MissTracker.notePress(a, -1, "Receive", 1.4)
+			MissTracker.notePress(a, -1, "Dive", 1.45, "ok") -- other kind: a new row, the Receive stays missed
+			expect.equal(#a.presses[-1], 2)
+			expect.equal(a.presses[-1][1].result, "missed")
+			expect.equal(a.presses[-1][2].t, 1.45)
+			MissTracker.notePress(a, -1, "Dive", 1.5, "stale") -- last Dive is "ok", not open: a new row
+			expect.equal(#a.presses[-1], 3)
+			expect.equal(a.presses[-1][2].result, "ok")
+			MissTracker.notePress(a, -3, "Dive", 1.55)
+			MissTracker.notePress(a, -3, "Dive", 1.6) -- a second press (no answer) with one still open: a new row
+			expect.equal(#a.presses[-3], 2)
+			expect.equal(a.presses[-3][1].result, "missed")
+			expect.equal(a.presses[-3][2].t, 1.6)
+			MissTracker.notePress(a, 99, "Receive", 1.7) -- not a defender: no error, nothing kept
+			expect.equal(a.presses[99], nil)
+			-- retape: a defender still in the post-tape set keeps what was noted before the tape.
+			MissTracker.retape(a, {}, defs)
+			expect.equal(#a.tasks[-1], 2)
+			expect.equal(#a.presses[-1], 3)
+			expect.equal(#a.presses[-3], 2)
+		end
+	)
+
+	-- finish against BotTeam.missAudit called by hand on the same record (seenLate 0): every field equal, in four
+	-- scenes that exercise by / detail / studs / an unreachable closest bot.
+	local function same(f: MissTracker.Fields?, m: BotTeam.Miss, why: string)
+		local g = f :: MissTracker.Fields
+		expect.equal(g.bot, m.bot, why .. " bot")
+		expect.equal(g.reachable, m.reachable, why .. " reachable")
+		expect.equal(g.reason, m.reason, why .. " reason")
+		expect.near(g.slack, m.slack, 1e-12)
+		expect.near(g.studs, m.studs, 1e-12)
+		expect.equal(g.by, m.by, why .. " by")
+		expect.equal(g.detail, m.detail, why .. " detail")
+	end
+
+	test(
+		"mutation: finish hands missAudit the defenders, landing, tasks, presses and frame unchanged",
+		function()
+			local traj, landTime, land = lob()
+			local defs = MissTracker.defenders(views(), "A", 0.25)
+			local function direct(a: MissTracker.Audit): BotTeam.Miss
+				return BotTeam.missAudit(
+					traj,
+					{ t = landTime, pos = land },
+					a.defenders,
+					a.tasks,
+					a.presses,
+					FRAME
+				)
+			end
+			-- 1. A receive handed out 0.75 s after -1's on-time start: late_start, by 0.75.
+			local a = MissTracker.start(traj, "A", -2, "Spike", defs, {}, 0)
+			MissTracker.noteTask(a, -1, { kind = "receive", goal = land, pressKind = "Receive" }, 1)
+			local f = MissTracker.finish(a, traj, traj, landTime, land, 0, FRAME)
+			local m = direct(a)
+			expect.equal(m.reason, "late_start")
+			expect.equal(m.bot, -1)
+			expect.near(m.by :: number, 0.75, 1e-9)
+			same(f, m, "late")
+			-- 2. 0.05 s late: more than one 60 Hz frame (late_start), less than a 10 Hz one.
+			local b = MissTracker.start(traj, "A", -2, "Spike", defs, {}, 0)
+			MissTracker.noteTask(b, -1, { kind = "receive", goal = land, pressKind = "Receive" }, 0.3)
+			f = MissTracker.finish(b, traj, traj, landTime, land, 0, FRAME)
+			m = direct(b)
+			expect.equal(m.reason, "late_start")
+			expect.near(m.by :: number, 0.05, 1e-9)
+			same(f, m, "one frame")
+			-- 3. On time, pressed early and missed: wrong_press early, by = press - intercept (< 0).
+			local c = MissTracker.start(traj, "A", -2, "Spike", defs, {}, 0)
+			MissTracker.noteTask(c, -1, { kind = "receive", goal = land, pressKind = "Receive" }, 0.25)
+			MissTracker.notePress(c, -1, "Receive", 0.5)
+			f = MissTracker.finish(c, traj, traj, landTime, land, 0, FRAME)
+			m = direct(c)
+			expect.equal(m.reason, "wrong_press")
+			expect.equal(m.detail, "early")
+			expect.truthy((m.by :: number) < 0, "pressed before the intercept")
+			same(f, m, "early")
+			-- 4. Nobody can reach it: unreachable, the closest bot and how many studs short.
+			local slow = {
+				{ id = 4, pos = Vector3.new(-2, STAND, 35), speed = 1, delay = 0.25 },
+				{ id = 5, pos = Vector3.new(-45, STAND, -30), speed = 1.5, delay = 0.25 },
+			}
+			local d = MissTracker.start(traj, "A", -2, "Spike", slow, {}, 0)
+			f = MissTracker.finish(d, traj, traj, landTime, land, 0, FRAME)
+			m = direct(d)
+			expect.equal(m.reachable, false)
+			expect.equal(m.reason, "unreachable")
+			expect.equal(m.bot, 5)
+			expect.truthy(m.studs > 1, "studs short")
+			same(f, m, "unreachable")
+		end
+	)
 end
