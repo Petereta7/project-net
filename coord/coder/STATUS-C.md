@@ -1087,3 +1087,18 @@
   specs; fast 219 passed + 2749 cached). The default-hash WARN (Config / TuneList since 265b6946, other lanes) is not from this change.
   Studio: none needed.
 - **Next (C):** T-177 (after the human's key) -> STANDBY.
+
+### STANDBY: ServeHold mutation rows — DONE (Coder C)
+- **Baseline:** origin/main 36cc999a (claim 7394e6d0); default hash a9923504; predicted: tests only, no hash change. Lane C's queue is
+  still empty (T-177 waits on the human's read-only key; B's next items are in the bot files), so handbook 04 standby.
+  `tests/ServeHold.spec` had no mutation notes. ServeHold is ServeService's one-serve-ball holder state (R-059).
+- **Sweep:** 24 hand-written mutants of `src/shared/ServeHold.luau` (holders, take's guard / clear / result, give's filter / clear /
+  set / live / result, clearAll's clears / live / result / order, remove's take / stamp / live owner / result, new's live, plus give
+  clearing the stamps and remove clearing every stamp), run against `tests/ServeHold.spec`, the only spec that requires it. **22 killed before.**
+- **Changed (tests only):** `tests/ServeHold.spec.luau` +2 `mutation:` rows: `new()` starts with no holder, no toss stamp and no live
+  toss; `give` keeps every `lastToss` stamp (ServeService's toss rate limit, `TOSS_MIN_INTERVAL`, must survive a ball hand-off).
+- **Result:** **24 of 24 killed**, no equivalent mutants (listed in the spec header comment).
+- **Hash:** tests only; a9923504 unchanged.
+- **Checks:** src/shared/ServeHold.luau restored after the sweep (no src diff). check_all PASS (7 checks, 292 s, affected 22 of
+  285 specs; fast 217 passed + 2753 cached). The default-hash WARN (Config / TuneList since 265b6946, other lanes) is not from this change. Studio: none needed.
+- **Next (C):** T-177 (after the human's key) -> STANDBY.

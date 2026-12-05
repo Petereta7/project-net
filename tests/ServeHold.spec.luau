@@ -1,6 +1,9 @@
 --!strict
 -- R-059: one serve ball. ServeHold is ServeService's holder state; these rows follow the call order ServeService /
 -- BotService use (GiveBall = give, the Bots setMode / rally reset = clearAll then give, Actors.BotRemoving = remove).
+-- Mutation sweep (STANDBY, Coder C): 24 hand-written mutants of src/shared/ServeHold.luau (holders, take, give, clearAll,
+-- remove, new) against this spec, the only one that requires it. 22 killed before; the two `mutation:` rows below kill the
+-- other two (new() starting with a live toss; give() wiping the toss rate-limit stamps) -> 24 of 24, none equivalent.
 
 local ServeHold = require("../src/shared/ServeHold")
 local expect = require("./expect")
@@ -90,4 +93,24 @@ return function(test)
 		expect.equal(ServeHold.take(s, "A"), true)
 		expect.equal(ServeHold.take(s, "A"), false)
 	end)
+
+	test("mutation: new() starts empty (no holder, no toss stamp, no live toss)", function()
+		local s = ServeHold.new() :: ServeHold.State<string>
+		expect.equal(#ServeHold.holders(s), 0)
+		expect.equal(next(s.lastToss), nil)
+		expect.equal(s.live, nil)
+	end)
+
+	test(
+		"mutation: give keeps every toss stamp (a ball hand-off doesn't reset the toss rate limit)",
+		function()
+			local s = ServeHold.new() :: ServeHold.State<string>
+			s.lastToss.A = 3
+			s.lastToss.B = 4
+			ServeHold.give(s, "A")
+			ServeHold.give(s, "B")
+			expect.equal(s.lastToss.A, 3)
+			expect.equal(s.lastToss.B, 4)
+		end
+	)
 end
