@@ -859,9 +859,10 @@ local Config = {
 		-- (bar: no harm). 0 = the task's facing, bit for bit.
 		-- T-173 phase standard (flag 1 vs 177f502c, 60 x set x 4): MaxDeg 30 dig -1.8 [-2.6, -1.0] DIFFERS (side-out +0.8,
 		-- kill +0.6 SAME); the narrowing round at MaxDeg 15: side-out +0.2 [-0.7, 1.1], kill +0.4 [-0.4, 1.2], dig -0.5
-		-- [-1.2, 0.3], all SAME; whiff 1.76 -> 1.91 %. Passes the rule -> flips (at 15) once lane A's Studio rows pass.
-		-- FLAG B made:T-173 decide:T-173 rule:T-173 state:MEASURED
-		AimTurn = 0, -- T-173 TUNE (0 / 1)
+		-- [-1.2, 0.3], all SAME; whiff 1.76 -> 1.91 %. Passes the rule -> flipped to 1 (at 15) after lane A's Studio rows
+		-- passed (7b80781: lag 0 turns 0.07-0.20 s before contact, lag 0.1 no snap; the 2-client row is the human's).
+		-- FLAG B made:T-173 decide:T-173 rule:T-173 state:FLIPPED
+		AimTurn = 1, -- T-173 TUNE (0 / 1)
 		AimTurnMaxDeg = 15, -- T-173 TUNE, deg: the largest turn toward the aim (30 measured: dig DIFFERS)
 		AimTurnRate = 300, -- T-173 TUNE, deg/s: the turn speed from the commit (30 deg in 0.1 s)
 		AimTop = 12, -- T-090 TUNE: the attacker draws among this many most open cells (covered ones rejected; T-083 scanned 12)

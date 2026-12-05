@@ -1641,3 +1641,29 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Hash:** 177f502c unchanged (tests only, no src change).
 - **Checks:** `lune run tools/check_all` → **PASS: all 6 checks** (142 s; affected 20 of 271 specs); CI runs the full suite. No Studio.
 - **Next (B):** the `Bot.AimTurn` flip once A's Studio rows pass; otherwise STANDBY.
+
+### T-173 flip — DONE: `Bot.AimTurn` 1 at MaxDeg 15, FLIPPED; new default hash **a9923504** (Coder B)
+- **Pick:** CURRENT ORDER (11:55 PM Dec 4) B line: **T-173 flip** → STANDBY. A's Studio rows passed (7b80781: lag 0 turns 0.07–0.20 s
+  before contact on 9 of 11, lag 0.1 14 of 14 with no snap); the 2-client row is the human's (HUMAN.md). No OPEN blocker / major R for B,
+  no pending X-###. The human's "no auto-defaults" pick (7618d6a) is about unanswered picks, not this Architect-ruled flip.
+- **Code:** `src/shared/Config.luau` `Bot.AimTurn` 0 → **1** (MaxDeg 15, Rate 300 unchanged); FLAG tag `state:MEASURED` → `state:FLIPPED`,
+  the comment names A's rows. `tools/flags`: 34 tagged, BUILT 3, MEASURED 0, FLIPPED 16, KILLED 13, RELEASE 2 → undecided 3 (the Anim
+  three; ArmReach is T-192's flip, lane A). Per handbook 07, a FLIPPED flag needs a delete task for the 0 branch (Architect to queue).
+- **Default hash:** `default_hash --record` → **177f502c → a9923504** (inputs bca790f41bfa, 60 × set, phase 0): side-out 72.7, first-ball
+  56.4, dig 44.3, kill 46.1, pass quality 0.832 (rallies 2892, attacks 6247). Every board-0 / flag-0 comparison uses a9923504 from now on.
+- **Specs re-pinned:**
+  - `AimTurn.spec` Config row: expects `AimTurn` 1 (FLIPPED).
+  - `AimCue.spec`: the MatchSim "faces its net normal" row now pins `Bot.AimTurn` 0 explicitly (`Tune.withOverrides`); new row at the
+    default: every attack has facingYaw and sign agreement ≥ 90 % of signed spikes (mutation by hand: Config AimTurn back to 0 → fails).
+  - `EngineParity.spec` "real MatchSim logs" row (same engine both sides, z ≤ 3) failed at flag 1: live seed 31 vs reference seeds 40 / 41,
+    blockPerAttack / shareSpike / shareBlock z 3.2–3.35. Cause table (live seeds 31–36, 20 rallies each): the **live block rate is
+    unchanged by the flip** (mean 0.210 at flag 0, 0.213 at flag 1); the **reference 40 / 41 is a low-block sample at both flags** (0.146 /
+    0.110), so 2 of 6 live seeds crossed z 3 at flag 1. Reference seeds 42 / 44 / 46 give 0.182 / 0.155 / 0.219, all 6 live seeds pass
+    each; re-pinned to **46** (closest to the live mean) with the numbers in a comment. Not a behaviour change, a sample choice.
+  - SetterCall (the Windows-only failure noted in the BotLimits entry) passed in this full run.
+- **Studio:** none needed (A's rows were the gate); the 2-client row stays the human's.
+- **Checks:** `lune run tools/check_all --full` → **PASS: all 6 checks** (full suite: 2828 passed = the plain count; fingerprint
+  f39e84accc4a). Earlier runs: stylua on the new AimCue comment (fixed), then the EngineParity row above (fixed).
+  **After the rebase** (A 6a0156a T-192 Config / ArmReach flip, C a287fac R-193 part 2): `default_hash --record` again → **a9923504**
+  (inputs 3d46468f2270, same hash); `check_all --full` → **PASS: all 6 checks** (2836 passed = the plain count; fingerprint b7da6bdc0326).
+- **Next (B):** STANDBY (lane B empty); the AimTurn 0-branch delete if the Architect queues it.

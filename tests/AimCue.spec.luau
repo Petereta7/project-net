@@ -8,6 +8,7 @@ local AttackProbe = require("../src/shared/AttackProbe")
 local BotBrain = require("../src/shared/BotBrain")
 local MatchLog = require("../src/shared/MatchLog")
 local MatchSim = require("./MatchSim")
+local Tune = require("../src/shared/Tune")
 local expect = require("./expect")
 
 -- A flat direction `deg` degrees from the side's net normal, positive toward the side where n:Cross(d).Y > 0 (the
@@ -186,9 +187,9 @@ return function(test)
 		expect.truthy(string.find(lines[2], "-", 1, true) ~= nil)
 	end)
 
-	test(
-		"MatchSim's attack events carry facingYaw; at Bot.AimTurn 0 every bot hitter faces its net normal",
-		function()
+	-- 12 rallies of MatchSim at seed 8500 under `map` -> the AimCue summary over every bot attack (each one has facingYaw).
+	local function simCue(map: { [string]: number })
+		return Tune.withOverrides(map, function()
 			local sim = MatchSim.new({ fps = 60, teamSize = 6, seed = 8500, record = true })
 			local events: { any } = {}
 			local attacks = 0
@@ -204,10 +205,26 @@ return function(test)
 				end
 			end
 			expect.truthy(attacks > 0, "12 rallies give at least one attack")
-			local r = AimCue.summarise(AimCue.records(events)).all
+			return AimCue.summarise(AimCue.records(events)).all
+		end)
+	end
+
+	test(
+		"MatchSim's attack events carry facingYaw; at Bot.AimTurn 0 every bot hitter faces its net normal",
+		function()
+			local r = simCue({ ["Bot.AimTurn"] = 0 })
 			expect.equal(r.withFacing, r.n)
 			expect.equal(r.agree, 0)
 			expect.equal(r.noSign, r.signed)
 		end
 	)
+
+	-- T-173 flip: the default (Bot.AimTurn 1) turns every committed bot spike's body to the spike's side (C's readout:
+	-- 100 % sign agreement over 3741 signed spikes at MaxDeg 15). Mutation (by hand): Config AimTurn back to 0 -> fails.
+	test("at the default (Bot.AimTurn 1) bot hitters face the side they spike to", function()
+		local r = simCue({})
+		expect.equal(r.withFacing, r.n)
+		expect.truthy(r.signed > 0, "at least one signed spike")
+		expect.truthy(r.agree >= 0.9 * r.signed, `sign agreement {r.agree} / {r.signed} below 90 %`)
+	end)
 end

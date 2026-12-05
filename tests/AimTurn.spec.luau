@@ -133,9 +133,9 @@ end
 
 return function(test)
 	test(
-		"T-173: Config / TuneList (flag 0 MEASURED, MaxDeg 15 after the narrowing round, Rate 300)",
+		"T-173: Config / TuneList (flag 1 FLIPPED, MaxDeg 15 after the narrowing round, Rate 300)",
 		function()
-			expect.equal(Config.Bot.AimTurn, 0)
+			expect.equal(Config.Bot.AimTurn, 1)
 			expect.equal(Config.Bot.AimTurnMaxDeg, 15)
 			expect.equal(Config.Bot.AimTurnRate, 300)
 			for _, k in { "Bot.AimTurn", "Bot.AimTurnMaxDeg", "Bot.AimTurnRate" } do
