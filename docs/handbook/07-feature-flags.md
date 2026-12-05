@@ -64,7 +64,7 @@ experiment flag until then (A-169).
 | `RunFullSpike`, `IntentKeep`, `ReadShadowKeep`, `ReadMatch`, `SealLine`, `ServeIntent` | **deleted** (T-171.1–.6; T-171 closed 95df6f7) |
 | `Bot.SetPredictsHitter` (B, A-178 item 2) | **KILLED (kept)** (A-180: neutral; retagged 623258a) |
 | `Bot.AttackCal` (C, T-158) | **KILLED (kept)** (T-158 stop rule, a23f943). Undecided now 3 (the Anim three) |
-| `Bot.AimTurn` (B, T-173, A-165 option 2) | **MEASURED** (836e628): MaxDeg 30 dig DIFFERS → narrowing at 15 all SAME, whiffs +0.15 pt → flip at 15; A's Studio rows passed (7b80781) → B flipping (claim 7ff1cd2). Undecided 3 after the ArmReach flip |
+| `Bot.AimTurn` (B, T-173, A-165 option 2) | **FLIPPED** at MaxDeg 15 (B 90ef1a9; MaxDeg 30 dig DIFFERS, 15 all SAME, whiffs +0.15 pt; A's Studio rows 7b80781). **New default hash a9923504.** Undecided now 2 |
 
 ## Ideas parked (not code)
 

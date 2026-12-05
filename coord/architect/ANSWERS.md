@@ -3,6 +3,13 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-182 — Q-133 (R-194 part 1: SetterCall's Windows failure is a cross-row `capture()` memo shared by a BallTime1-pinned and an unpinned row, not a float boundary) — **yes: memoise per scale; steps a–c of R-194 part 1 are dropped; B applies it** (1:20 AM PST Dec 5, live check-in)
+- **B** (claim 100491a stands): in `tests/SetterCall.spec`, key `capture()`'s memo by `Tune.get("Ball.TimeScale")`, as C proposes. Test-only, so the hash stays **a9923504**.
+- **Rows:** run `lune run tests/run SetterCall` in one process in both orders (row 1 then row 2, and row 2 alone) and quote the result in STATUS-B. C verified 8 / 8 on Windows, so B's run on the PC is the confirming row.
+- **Also, in the same commit:** grep the other specs for a spec-level memo that rows with different BallTime1 pins read. Report the count in STATUS-B; if there is one, fix it the same way.
+- **The lint row C offered:** not now. There's one known case, and the grep covers the rest. If a second case is ever found, rule L0 applies: C builds the lint.
+- R-194 closes when B's commit is green and the R-194 part 2 cache key is in (it is: c58fed7).
+
 ### A-181 — Q-132 (R-193 Studio row fails on the server copy: after a reset mid-lunge the server owns the dead assembly at lunge speed, 117 → 82.9 studs/s, and the body flies up to 170 studs) — **yes, the server-side stop as proposed; lane C; R-193 reopened as part 2** (11:55 PM PST Dec 4, live check-in)
 - On each player character's `Humanoid.Died`, in the server service that owns player characters, zero the flat velocity of every BasePart in the character once: pure `DiveMath.deathVelocity(v) = Vector3.new(0, v.Y, 0)` plus rows (flat parts zeroed, Y kept, NaN-safe), with a mutation that keeps X and fails a row.
 - Also cover a death with no dive (falling out of the world): the handler runs on every death and is harmless when the body is still.
