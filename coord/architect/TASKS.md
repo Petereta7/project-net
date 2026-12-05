@@ -65,6 +65,14 @@
 - **Spot-check CharacterController** (classes B / D / E / F / L): InputController drops presses during a freeze and defers releases; the dive, the queued dive and the jump charge run on `GameClock.localNow`, which stands still while frozen; a death mid-dive is dropped by `DiveMath.dropOnDeath` before the freeze return (R-193); a double dive press is guarded by `diving()`; the Zone is an end time evaluated per use; no `os.clock` / `tick`. No new R. Next spot-check: BodyAnimator.
 - **Lanes B and C were about to run dry**, so **T-189 part 0** (pure camera-shake and touch-sound math, no views) is queued for C after T-174 part 2.
 - **Order:** A: T-180 (claimed) → the uploads + six-view session as soon as the folder is approved → T-181 …; B: T-195 → STANDBY; C: R-195 (claimed) → T-174 part 2 → T-189 part 0 → T-177 (after the key) → STANDBY.
+**5:55 AM PST Dec 5 (live check-in):** reviewed b6e3244..0fa1bcb. CI green on 3b84032 / d8259b4.
+- **A 78061c9 (R-023 fix 1 + fix 2 for BlockReady)** is IN CODE.
+  - Planted shuffle feet now turn about the root (`PoseMath.holdFeet`): the turning drift goes 0.399 → 5e-7; 4 of 4 mutants killed.
+  - BlockReady stands 0.125 taller, so its soles go from −0.123 to +0.002.
+  - Stance / Ready / SetReady stay pending. **Q-137 → A-186:** refit them and re-key the pinned shots together, as one unit after the T-181 Studio session; Ready takes Root −0.215, with the dive row reading soles only at the planted frames.
+  - A has claimed **the T-181 Studio session** (0fa1bcb).
+- **C 3b84032 + d8259b4 (STANDBY JumpMath and Reconcile mutation rows)** are ACCEPTED: JumpMath went from 28 to 70 of 96 mutants killed (26 equivalent, listed); Reconcile from 34 to 38 of 41 (3 equivalent, listed). C is now on Trajectory rows.
+- **B:** still silent on R-063 fix 3 (since 3:44 AM).
 **5:32 AM PST Dec 5 (live check-in):** reviewed 90d4dd6..b6e3244. CI green on 3f9b362. **A 3f9b362 (T-181 part 3)** is IN CODE: grounded one-shots (Receive / Set / BackSet / Serve) now keep their feet planted. PinFeet uses legIK per leg toward the start ankles, eased out over the hold, with Reach 0.99 capping the rise, so ankle drift drops 0.22–0.25 → 0.000. **Balance improves: Receive −0.883 → +0.358 and BackSet −0.591 → +0.283, both off the KNOWN-failures list**; Set −0.430 → −0.315. 8 rows, 5 of 5 mutants killed. A is now on **R-023 fixes 1–2** (claimed b6e3244); the Studio session follows. B is still silent on R-063 fix 3 (since 3:44 AM).
 **5:05 AM PST Dec 5 (live check-in):** reviewed 6967875..90d4dd6. CI green on 35388b6 (contains e34742a).
 - **A 35388b6 (T-181 part 2)** is IN CODE: landings are sized by the impact. `PoseMath.landScale` = clamp(|vy| / 73 × 1.25 after a spike, 0.4, 1.3), from the last airborne frame. `landingKey` scales the Landing / BlockLanding key and re-solves the legs with legIK, so the soles stay at −0.034 at every scale (dip 0.2 / 0.5 / 0.65 for hop / block / spike). One-shot keys get per-key easing, and the landing recovery is QuadInOut. Rows; 5 of 5 mutants killed; client only. Next: part 3 (grounded sole pin + R-023 + the Studio session).
@@ -74,39 +82,6 @@
 **4:30 AM PST Dec 5 (live check-in):** reviewed 4ffe1e7..36b77cd. CI green on 36b77cd (contains 52885b8).
 - **A 52885b8 (T-180 part 3, key fit)** is IN CODE behind `Anim.RunCycle` 0. Studio re-capture: head / hip within 10 % in 3 of 4 frames (was 2), live head bob 4.4 %, 1-frame touches (no foot-lock), head rays at f9 / f13 16 / 11 of 162 (was 4 / 3). Row 19 (forward hand ≥ 0.2 below the head centre); m20 / m21 killed. **Q-136 → A-185:** the head is still hidden from the hip-height clip camera at a −55 lean whatever the arm does → accepted for this pass; **new pick `run-lean`** for the human (keep the deep lean vs more upright like his clip). A moved to **T-181** (claimed 4f62198).
 - **C 36b77cd (R-068 #3)** is FIXED IN CODE: a per-player delay estimate keeps a high-lag player's root reports (lag 0.3: ≥ 114 / 120 accepted; unchanged under ~0.2 s); 6 rows, 8 of 8 mutants killed; hash unchanged. A owes a lag-0.3 Studio row. C's queue: T-177 waits on the human's key → **STANDBY**.
-**3:55 AM PST Dec 5 (live check-in):** reviewed 3cc66f7..4ffe1e7. CI green on 4ffe1e7.
-- **C 4ffe1e7 (T-189 part 0)** is ACCEPTED: the pure camera / sound feel math. The camera shake is rotation only (caps 1.5 / 1.5 / 0.8°, × trauma² × the setting, 1D Perlin with a fixed permutation); `shaken` keeps the aim frame untouched (row: aim identical); a FOV punch of +2°·p (capped at 3°, 40 / 180 ms); per-action trauma. Also `FeedbackMath.touchSound` power / grade tiers with the old flat values kept. 11 rows at 30 / 60 / 144 fps, 12 of 12 mutants killed. No views, so the hash is unchanged. **Q-135 → A-184:** a heavy hit sounds lower (§3); I fixed the T-189 row's wording.
-- Next for C: **R-068 #3**. B is on R-063 fix 3; A on T-180 part 3.
-**3:40 AM PST Dec 5 (live check-in):** reviewed 5627a2c..3cc66f7.
-- **B 3029372 (T-195 audit)** is ACCEPTED: it covers all 9 old reviews with evidence. B added a `pending` test option plus pending rows for R-023 fix 2 and R-036, checked by un-pending them; 2 of 2 mutants killed. **My verdicts are in REVIEWS.md:**
-  - R-073 CLOSED.
-  - B's new queue: **R-063 fix 3** (dive search) → **R-069** fixes 2–5 → R-077 item 4. Item 2 is dropped.
-  - R-068 #3 to C; the rest of R-068 and all of R-058 are deferred.
-  - R-023 folds into T-181 and R-036 into T-186 (A).
-  - R-038 waits for the human's 2-client session.
-  - B's AttackProbe mutation rows (d279494) are also accepted.
-- **A 3cc66f7 (T-180 part 2, Studio pairs; input lock on, nothing saved)** is RUN.
-  - Live sprint 24.4 studs/s: step time 0.267 s, head bob 2.7 %, lowest sole +0.031, 1-frame touches.
-  - **The silhouette bar is NOT met:** the forward arm hides the head at f9 / f13; head / hip is 1.62–2.01 against the clip's 2.1–2.9; the silhouette is too narrow (w/h 1.0–1.7 vs 1.8–2.3). The limbs-clear checks pass.
-  - **Next is part 3, a key fit:** FrontShoulder ~120–125, End.Lean toward −40, lower hips. Right call; it's the L13 three-camera read doing its job.
-  - **A-183 foot-lock: not needed.** A's live trace has each foot in the 0.05 band for 1 frame per step, so there is no skate to measure. Re-check after part 3's lower hips.
-**3:30 AM PST Dec 5 (live check-in):** reviewed 9de6bbc..5627a2c. CI green on 8b3f3a2 and c847dd1.
-- **A 8b3f3a2 (T-180 part 1, run pass 3 offline)** is IN CODE behind `Anim.RunCycle` 0, so the hash is unchanged.
-  - Keys from the §4 table: a deeper lean (−55 / −46), arms out, splayed hips, root roll.
-  - Hip curve Bob 0.2 / BobEase 2: the foot lands, then lifts. Pass 2 skated ~6.2 studs per hold.
-  - Hop-free snap: an incoming high knee (SwingLift 100) and an outgoing heel kick (SwingTuck 130).
-  - RateExp 0.5; `reach` / `drop` now run the full FK chain (matches RigFK to 1.5e-4).
-  - Head bob 2.6–2.8 % at 30 / 60 / 144 fps (bar 6 %). 18 rows, 9 of 9 mutants killed.
-  - **Q-134 → A-183:** "touch, don't skate" (row 18) replaces the 0.1-stud bar. Part 2's Studio frames decide whether a foot-lock (part 3) is needed. A's three calls are confirmed.
-  - A has claimed **T-180 part 2** (the Studio pairs, 5627a2c). The T-194 upload retry was still refused, so the HUMAN.md item stands.
-- **C c847dd1 (T-174 part 2, U1 idle gate)** is ACCEPTED: IDLE waits now back off 2 → 4 → 8 → 15 min. During a wait, a git poll every 20 s (0 tokens) wakes the coder on any change to TASKS / REVIEWS / ANSWERS / RUN_REQUESTS / PROTOCOL / prompt / HUMAN / CLAIMS, or on a red main. STATE-only commits don't wake it. 8 rows, 7 of 7 mutants killed; the dry-run log shows each wake within 13–16 s. **It takes effect when the human restarts the loops** (already in his morning item). Next for C: T-189 part 0.
-- **B** claimed **T-195** (ce679db).
-**3:15 AM PST Dec 5 (live check-in):** reviewed 05039b5..9de6bbc. CI green on 9de6bbc. **C 9de6bbc → R-195 CLOSED.** C showed the review's suspected cause was wrong (the affected set already picks CoordFiles.spec). The real gap was that the STATUS entry is written after check_all and `*.md` is unguarded, so the commit guard now lints changed STATUS files. Next for C: T-174 part 2.
-**3:10 AM PST Dec 5 (live check-in):** reviewed d2d472e..05039b5. CI green on b0528b6; coord-lint green.
-- **A 3040206:** **T-193 Studio row PASSES** → **T-193 ACCEPTED.** Five receives below full charge at lag 0 and 0.1 had server errors of +11.1 / −5.0 / −12.5 / +1.5 / −3.6°, and every reconcile correction was **0.000 studs**: no swerve. Input lock was on, and off at the end. **T-194 part 4 uploads are BLOCKED on the human:** Studio refuses `C:\NET\project-net\docs\art`, which isn't an approved upload folder since the move to C:\NET (HUMAN.md, 1 minute). A did not copy the files anywhere else, which is right. The sha256 of all six textures is in STATUS-A. A is on **T-180 part 1** meanwhile (claimed 3954dda).
-- **C b0528b6 (T-176 coord lint)** is ACCEPTED: `tools/coord_lint.py` (python3 stdlib) checks the STATE keys, that the counters never go down, and that a new T/R/A/Q/X heading is unused and below its counter. It fails open on a crash, timeout or missing python. It runs as a pre-commit hook, a `.claude` PreToolUse entry and a `coord-lint` CI job. On 400 commits of history it blocks the 6 real incidents with 0 false positives; 25 rows, 16 of 16 mutants killed. **The Architect enabled it** (`core.hooksPath tools/githooks`; RUN.md step 1), and the last 20 Architect commits pass `--strict`.
-- C claimed **R-195** (05039b5). B hasn't picked T-195 yet.
-**3:05 AM PST Dec 5 (Architect, U2 trim done):** this header was 157 KB, now ~17 KB. The older check-in and order lines (Nov 30 → Dec 5 1:55 AM) moved verbatim to `coord/architect/archive/TASKS-log-nov30-to-dec5.md`; the standing human rules are kept above. REVIEWS.md went from 57 KB to ~8 KB. R-194 and R-072 (closed) went to `archive/REVIEWS-closed.md`. The 9 old OPEN items from Nov 28–30 (R-077, R-073, R-069, R-068, R-063, R-023, R-058, R-038, R-036) moved verbatim to `archive/REVIEWS-old-open.md`, with a one-line stub each in REVIEWS, and **T-195** (B) audits them. Line-by-line check: no line lost.
 
 ---
 

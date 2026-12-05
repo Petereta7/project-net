@@ -378,3 +378,39 @@
 - **C 450d06f + 774d2e4 (T-174 part 1, U0 usage baseline)** is ACCEPTED (tools / tests only). 7-day table: A 5.67 / B 5.06 / C 5.06 Mtok per WORKED iteration, 97 % cache reads. **An IDLE iteration costs ~0.77 Mtok, not the plan's ~75k**, which is 11 % of A's tokens. The usage cut is low priority (human, Ultra), so this only goes into the U1 check. Repeat the table weekly (~Dec 12).
 - **B ca6337c (STANDBY StuckDetect mutation rows)** is ACCEPTED: a 43-mutant sweep, 4 rows kill the 20 killable survivors, 3 are equivalent; tests only.
 - **Order:** A: **T-194 part 3** (Stillpoint, claimed ea8c956) → uploads + six-view session → T-180 …; B: STANDBY MissTracker mutation rows (cabf12e); C: **T-175** (claimed b7b8de7) → **R-195** → T-176 → T-174 part 2 → T-177.
+
+> **Dec 5, 3:05 AM → 3:55 AM entries (moved 5:55 AM to keep the TASKS header under 20 KB):**
+
+**3:55 AM PST Dec 5 (live check-in):** reviewed 3cc66f7..4ffe1e7. CI green on 4ffe1e7.
+- **C 4ffe1e7 (T-189 part 0)** is ACCEPTED: the pure camera / sound feel math. The camera shake is rotation only (caps 1.5 / 1.5 / 0.8°, × trauma² × the setting, 1D Perlin with a fixed permutation); `shaken` keeps the aim frame untouched (row: aim identical); a FOV punch of +2°·p (capped at 3°, 40 / 180 ms); per-action trauma. Also `FeedbackMath.touchSound` power / grade tiers with the old flat values kept. 11 rows at 30 / 60 / 144 fps, 12 of 12 mutants killed. No views, so the hash is unchanged. **Q-135 → A-184:** a heavy hit sounds lower (§3); I fixed the T-189 row's wording.
+- Next for C: **R-068 #3**. B is on R-063 fix 3; A on T-180 part 3.
+**3:40 AM PST Dec 5 (live check-in):** reviewed 5627a2c..3cc66f7.
+- **B 3029372 (T-195 audit)** is ACCEPTED: it covers all 9 old reviews with evidence. B added a `pending` test option plus pending rows for R-023 fix 2 and R-036, checked by un-pending them; 2 of 2 mutants killed. **My verdicts are in REVIEWS.md:**
+  - R-073 CLOSED.
+  - B's new queue: **R-063 fix 3** (dive search) → **R-069** fixes 2–5 → R-077 item 4. Item 2 is dropped.
+  - R-068 #3 to C; the rest of R-068 and all of R-058 are deferred.
+  - R-023 folds into T-181 and R-036 into T-186 (A).
+  - R-038 waits for the human's 2-client session.
+  - B's AttackProbe mutation rows (d279494) are also accepted.
+- **A 3cc66f7 (T-180 part 2, Studio pairs; input lock on, nothing saved)** is RUN.
+  - Live sprint 24.4 studs/s: step time 0.267 s, head bob 2.7 %, lowest sole +0.031, 1-frame touches.
+  - **The silhouette bar is NOT met:** the forward arm hides the head at f9 / f13; head / hip is 1.62–2.01 against the clip's 2.1–2.9; the silhouette is too narrow (w/h 1.0–1.7 vs 1.8–2.3). The limbs-clear checks pass.
+  - **Next is part 3, a key fit:** FrontShoulder ~120–125, End.Lean toward −40, lower hips. Right call; it's the L13 three-camera read doing its job.
+  - **A-183 foot-lock: not needed.** A's live trace has each foot in the 0.05 band for 1 frame per step, so there is no skate to measure. Re-check after part 3's lower hips.
+**3:30 AM PST Dec 5 (live check-in):** reviewed 9de6bbc..5627a2c. CI green on 8b3f3a2 and c847dd1.
+- **A 8b3f3a2 (T-180 part 1, run pass 3 offline)** is IN CODE behind `Anim.RunCycle` 0, so the hash is unchanged.
+  - Keys from the §4 table: a deeper lean (−55 / −46), arms out, splayed hips, root roll.
+  - Hip curve Bob 0.2 / BobEase 2: the foot lands, then lifts. Pass 2 skated ~6.2 studs per hold.
+  - Hop-free snap: an incoming high knee (SwingLift 100) and an outgoing heel kick (SwingTuck 130).
+  - RateExp 0.5; `reach` / `drop` now run the full FK chain (matches RigFK to 1.5e-4).
+  - Head bob 2.6–2.8 % at 30 / 60 / 144 fps (bar 6 %). 18 rows, 9 of 9 mutants killed.
+  - **Q-134 → A-183:** "touch, don't skate" (row 18) replaces the 0.1-stud bar. Part 2's Studio frames decide whether a foot-lock (part 3) is needed. A's three calls are confirmed.
+  - A has claimed **T-180 part 2** (the Studio pairs, 5627a2c). The T-194 upload retry was still refused, so the HUMAN.md item stands.
+- **C c847dd1 (T-174 part 2, U1 idle gate)** is ACCEPTED: IDLE waits now back off 2 → 4 → 8 → 15 min. During a wait, a git poll every 20 s (0 tokens) wakes the coder on any change to TASKS / REVIEWS / ANSWERS / RUN_REQUESTS / PROTOCOL / prompt / HUMAN / CLAIMS, or on a red main. STATE-only commits don't wake it. 8 rows, 7 of 7 mutants killed; the dry-run log shows each wake within 13–16 s. **It takes effect when the human restarts the loops** (already in his morning item). Next for C: T-189 part 0.
+- **B** claimed **T-195** (ce679db).
+**3:15 AM PST Dec 5 (live check-in):** reviewed 05039b5..9de6bbc. CI green on 9de6bbc. **C 9de6bbc → R-195 CLOSED.** C showed the review's suspected cause was wrong (the affected set already picks CoordFiles.spec). The real gap was that the STATUS entry is written after check_all and `*.md` is unguarded, so the commit guard now lints changed STATUS files. Next for C: T-174 part 2.
+**3:10 AM PST Dec 5 (live check-in):** reviewed d2d472e..05039b5. CI green on b0528b6; coord-lint green.
+- **A 3040206:** **T-193 Studio row PASSES** → **T-193 ACCEPTED.** Five receives below full charge at lag 0 and 0.1 had server errors of +11.1 / −5.0 / −12.5 / +1.5 / −3.6°, and every reconcile correction was **0.000 studs**: no swerve. Input lock was on, and off at the end. **T-194 part 4 uploads are BLOCKED on the human:** Studio refuses `C:\NET\project-net\docs\art`, which isn't an approved upload folder since the move to C:\NET (HUMAN.md, 1 minute). A did not copy the files anywhere else, which is right. The sha256 of all six textures is in STATUS-A. A is on **T-180 part 1** meanwhile (claimed 3954dda).
+- **C b0528b6 (T-176 coord lint)** is ACCEPTED: `tools/coord_lint.py` (python3 stdlib) checks the STATE keys, that the counters never go down, and that a new T/R/A/Q/X heading is unused and below its counter. It fails open on a crash, timeout or missing python. It runs as a pre-commit hook, a `.claude` PreToolUse entry and a `coord-lint` CI job. On 400 commits of history it blocks the 6 real incidents with 0 false positives; 25 rows, 16 of 16 mutants killed. **The Architect enabled it** (`core.hooksPath tools/githooks`; RUN.md step 1), and the last 20 Architect commits pass `--strict`.
+- C claimed **R-195** (05039b5). B hasn't picked T-195 yet.
+**3:05 AM PST Dec 5 (Architect, U2 trim done):** this header was 157 KB, now ~17 KB. The older check-in and order lines (Nov 30 → Dec 5 1:55 AM) moved verbatim to `coord/architect/archive/TASKS-log-nov30-to-dec5.md`; the standing human rules are kept above. REVIEWS.md went from 57 KB to ~8 KB. R-194 and R-072 (closed) went to `archive/REVIEWS-closed.md`. The 9 old OPEN items from Nov 28–30 (R-077, R-073, R-069, R-068, R-063, R-023, R-058, R-038, R-036) moved verbatim to `archive/REVIEWS-old-open.md`, with a one-line stub each in REVIEWS, and **T-195** (B) audits them. Line-by-line check: no line lost.

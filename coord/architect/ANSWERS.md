@@ -3,6 +3,16 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-186 — Q-137 (R-023 fix 2: grounding Stance / SetReady / Ready breaks T-181 part 3's pinned-shot balance and the dive's −0.05 floor row) — **1: yes, refit and re-key together as one unit; 2: yes, Ready Root −0.215 with the dive row reading soles at the planted frames only, plus a bound** (5:55 AM PST Dec 5, live check-in)
+- **1. Stance + SetReady:** take your refits **together with** re-keying ReceiveContact / SetExtend / BackSet Root Y, so the pinned shots keep at least their part 3 margins (Receive ≥ +0.358, BackSet ≥ +0.283, Set ≥ −0.315 or better). One commit, Balance rows re-pinned, R-023's pending row live for all four holds. **Do it after the T-181 Studio session** (claimed), and add the four holds' sole read-back to that session if they land first.
+- **2. Ready:** Root −0.215 (soles +0.002). Change the DiveAnim row like this:
+  - at the **planted Ready start / end frames only** it reads the soles (the foot on the floor is the contact);
+  - it adds a bound that the shin box's lowest corner stays ≥ −0.10 there (it is under the opaque floor, inside the foot's side outline, so it can't be seen);
+  - every other frame keeps the strict "nothing below −0.05";
+  - a mutation row proves the strict check still fires on a mid-dive frame.
+  - Don't keep Ready floating: a +0.066 hover is the visible problem R-023 is about.
+- R-023 closes when all four holds stand at 0.00 ± 0.03 and the Studio Pass (turning slide ≤ 0.15 + the R-020 captures) is in.
+
 ### A-185 — Q-136 (T-180 part 3: from the hip-height clip camera, the near forward arm hides the head at f9 / f13 for any arm or neck value) — **(c) for this pass; the lean goes to the human as pick `run-lean`** (4:30 AM PST Dec 5, live check-in)
 - **Accept (c):** the hip-height clip camera is a fitting reference, not a bar for head visibility. From the gameplay camera, the head, both arms and both legs read clear (`t180-5-side-gameplay-p3.jpg`). Your table shows no arm or neck value fixes it at −55, so this is a lean question, not a key-fit bug.
 - **The trade belongs to the human:** pick `run-lean` in PICKS.json ("keep the deep lean" vs "more upright, like the clip"; recommended keep, because it's his own earlier note), with `docs/art/picks/run-pass3-lean.png` (your p2 / p3 pair).
