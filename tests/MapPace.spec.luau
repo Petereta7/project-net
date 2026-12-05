@@ -2,6 +2,14 @@
 -- R-182: MapPace, the per-frame CPU budget for a bot's Stillpoint map (BotService:OnFreeze). Fake clocks: the cpu clock
 -- moves by each cell's cost, the real clock by one frame per yield, in the order BotService drives it (wait one frame
 -- after the accept -> resume -> tick before each cell -> on true wait a frame -> resume).
+-- Mutation sweep (STANDBY, Coder C, Dec 5): 50 hand-written mutants of src/shared/MapPace.luau (budget's frames-left floor /
+-- last-frame / no-cost / base / spread, new's start fields, phase's total / phaseCalls / phaseCpu / resets, resume's cost
+-- estimate / remaining / time left / frame count, tick's budget edge / from / unit count / cost / spent / done / return) vs
+-- every spec that requires it (MapPace, ClockLint): 33 killed before; the `mutation:` rows below kill 13 more. Equivalent (4):
+-- new's `budget = base` -> 0 and `phaseCpu = -math.huge` -> 0 (resume always runs first and sets the budget; os.clock never
+-- goes below 0, so max(frameStart, 0) = frameStart); phase without `lastCost = 0` (lastCost is read only once count > 0, and
+-- every yield that adds to count writes it first); resume's `count > 0` -> `>= 0` (0 / 0 is NaN, and math.max(base, NaN) =
+-- base, the no-cost answer).
 
 local fs = require("@lune/fs")
 local Config = require("../src/shared/Config")
@@ -260,6 +268,87 @@ return function(test)
 				expect.equal(paced.covered, plain.covered)
 				expect.equal(yields, if level >= 1 then open else 0)
 			end
+		end
+	)
+
+	test(
+		"mutation: frames left counts a whole frame a float division lands just under (0.3 / 0.1 = 2.9999...)",
+		function()
+			expect.near(MapPace.budget(300, 1e-3, 0.3, 0.1, 0), 0.1, 1e-12) -- 0.3 s of work over 3 frames, not 2
+		end
+	)
+
+	test("mutation: the budget is used up at exactly its edge; frames counts every resume", function()
+		local p = MapPace.new(10, 0.125, 0.25, 100)
+		expect.equal(p.frames, 0)
+		MapPace.resume(p, 0, 0)
+		expect.equal(p.frames, 1)
+		expect.equal(MapPace.tick(p, 0), false)
+		expect.equal(MapPace.tick(p, 0.125), true) -- 0.125 s spent of 0.125: yield
+		MapPace.resume(p, 0.125, 0.25)
+		expect.equal(p.frames, 2)
+	end)
+
+	test(
+		"mutation: the cost is the slower of the phase average and the last frame; remaining = total - done",
+		function()
+			-- exact binary clocks: frame 0.125 s, deadline 125 s -> 1000 / 999 / 998 frames left at real 0 / 0.125 / 0.25
+			local p = MapPace.new(1000, 1e-4, 0.125, 125)
+			MapPace.resume(p, 0, 0)
+			expect.equal(p.budget, 1e-4) -- nothing measured yet: the base
+			expect.equal(MapPace.tick(p, 0), false)
+			expect.equal(MapPace.tick(p, 0.002), true) -- frame 1: one dear cell, 2 ms
+			expect.near(p.lastCost, 0.002, 1e-15)
+			MapPace.resume(p, 0.002, 0.125)
+			expect.near(p.budget, 999 * 0.002 / 999, 1e-15)
+			for _, cpu in { 0.002, 0.0025, 0.003, 0.0035 } do
+				expect.equal(MapPace.tick(p, cpu), false)
+			end
+			expect.equal(MapPace.tick(p, 0.004), true) -- frame 2: five cheap cells, 0.4 ms each
+			expect.equal(p.done, 6)
+			expect.equal(p.count, 6)
+			expect.near(p.spent, 0.004, 1e-15)
+			expect.near(p.lastCost, 0.0004, 1e-15)
+			MapPace.resume(p, 0.004, 0.25)
+			-- the average (4 ms / 6 cells) beats the last frame (0.4 ms), over the 994 cells not done and 998 frames left
+			expect.near(p.budget, 994 * (0.004 / 6) / 998, 1e-15)
+		end
+	)
+
+	test(
+		"mutation: a phase counts only its own cells, from its own start; a yield on its first tick adds nothing",
+		function()
+			local p = MapPace.new(100, 0.004, 1 / 60, 10)
+			MapPace.resume(p, 0, 0)
+			expect.equal(MapPace.tick(p, 0), false)
+			expect.equal(MapPace.tick(p, 0.005), true) -- map frame: 1 cell, 5 ms
+			MapPace.resume(p, 0.005, 1 / 60)
+			expect.equal(p.count, 1)
+			for _, cpu in { 0.005, 0.0055, 0.006 } do
+				expect.equal(MapPace.tick(p, cpu), false) -- 3 map cells, the last one ends at 6.5 ms
+			end
+			MapPace.phase(p, 50, 0.0065)
+			expect.equal(p.total, p.calls + 50) -- the ticks so far (5) + the pick's cells, not done (1) + 50
+			expect.equal(p.count, 0)
+			expect.equal(p.spent, 0)
+			expect.equal(MapPace.tick(p, 0.0065), false)
+			expect.equal(MapPace.tick(p, 0.007), false)
+			expect.equal(MapPace.tick(p, 0.0095), true) -- 4.5 ms in this frame: yield
+			-- this frame held 3 map cells and 2 pick cells; only the pick's count, priced from the phase start
+			expect.equal(p.count, 2)
+			expect.near(p.spent, 0.003, 1e-15)
+			expect.near(p.lastCost, 0.0015, 1e-15)
+			expect.equal(p.done, 7)
+
+			-- the phase begins in a frame already spent: the first tick yields with none of its cells done
+			local q = MapPace.new(100, 0.004, 1 / 60, 10)
+			MapPace.resume(q, 0, 0)
+			expect.equal(MapPace.tick(q, 0), false)
+			MapPace.phase(q, 20, 0.003)
+			expect.equal(MapPace.tick(q, 0.005), true)
+			expect.equal(q.count, 0)
+			expect.equal(q.spent, 0)
+			expect.equal(q.lastCost, 0)
 		end
 	)
 end

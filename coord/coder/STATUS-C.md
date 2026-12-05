@@ -1185,3 +1185,25 @@
 - **Hash:** tests only; a9923504 unchanged. src/shared/ControlsPath.luau was restored after the sweep (no src diff).
 - **Checks:** check_all PASS (7 checks, 202 s, affected 22 of 286 specs; 277 passed + 2787 cached). The default-hash WARN (Config / TuneList, other lanes) is not from this change. Studio: none needed.
 - **Next (C):** T-177 (after the human's key) -> STANDBY.
+
+### STANDBY: MapPace mutation rows — DONE (Coder C)
+- **Baseline:** origin/main 06114931 (claim below it); default hash a9923504; predicted: tests only, no hash change. Lane C's queue is
+  still empty: T-177 waits on the human's read-only key (the HUMAN.md line is still open), and B's next items are in the bot files. So
+  this is a handbook 04 standby item. `tests/MapPace.spec` had no mutation notes. MapPace is the R-182 per-frame CPU budget for a bot's
+  Stillpoint map and pick (Stillpoint is in scope); the spec and module are not bot-brain files, and BotService is untouched.
+- **Sweep:** 50 hand-written mutants of `src/shared/MapPace.luau` (budget's frames-left floor epsilon / last-frame edge / no-cost /
+  base / spread; new's start fields; phase's total / phaseCalls / phaseCpu / resets; resume's cost estimate / remaining / time left /
+  frame count; tick's budget edge / from / unit count / cost / spent / done / return), run against every spec that requires it
+  (MapPace, ClockLint). **33 killed before.**
+- **Changed (tests only):** `tests/MapPace.spec.luau` +4 `mutation:` rows: frames left counts the whole frame a float division lands
+  just under (0.3 / 0.1); the budget is used up at exactly its edge and `frames` counts every resume (BotService logs it); the cost is the
+  slower of the phase average and the last frame, over remaining = total - done and the frames left from real now (exact binary
+  clocks, so the budget is pinned to 1e-15); a phase counts only its own cells priced from its own start (a frame holding 3 map + 2 pick
+  cells), its total is ticks so far + units, its count / spent start at 0, and a yield on its first tick adds nothing.
+- **Result:** **46 of 50 killed, 4 equivalent**, listed in the spec header: new's `budget = base` -> 0 and `phaseCpu = -math.huge` -> 0
+  (resume always runs first; os.clock never goes below 0); phase without `lastCost = 0` (read only once count > 0, and every yield that
+  adds to count writes it first); resume's `count > 0` -> `>= 0` (0 / 0 is NaN and math.max(base, NaN) = base, the no-cost answer).
+- **Hash:** tests only; a9923504 unchanged. src/shared/MapPace.luau restored after the sweep (no src diff).
+- **Checks:** check_all PASS (7 checks, 187 s, affected 22 of 286 specs; 277 passed + 2791 cached). The default-hash WARN (Config /
+  TuneList, other lanes) is not from this change. Studio: none needed.
+- **Next (C):** T-177 (after the human's key) -> STANDBY.
