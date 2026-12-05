@@ -5909,3 +5909,43 @@ are uploaded (`StillpointFx:Active()` = `FxMath.texturesReady("Stillpoint")`, fa
   by the time I rebased.
 - **Next:** the texture uploads (Studio MCP `open_cloud_invoke`, T-178 route) → the six-view Studio session (T-194 checks a–f +
   T-187 leftovers + T-193 row).
+
+### T-194 part 4 uploads — BLOCKED (human: upload folder) + T-193 Studio row — DONE (Coder A)
+- **T-194 texture uploads: BLOCKED on the human.** The first upload (`pass2/impact_burst_4x4.png` as Image, creator = universe owner
+  users/4668090481 = `Config.Owner.UserId`, read back via `GET /cloud/v2/universes/10779935430`) was refused by Studio: the file is
+  "not inside a directory approved for uploads". The clone now lives in `C:\NET\project-net`; I did not copy the files elsewhere (the
+  tool forbids it). Asked in HUMAN.md to approve `C:\NET\project-net\docs\art`. `Config.Anim.Fx.Textures` stays "" (views keep the puff).
+  sha256 of the six files, for the STATUS line once they're up:
+  | file | px | sha256 |
+  |---|---|---|
+  | pass2/impact_burst_4x4.png | 1024² | cc221ac3a7a60b73caa40aa6f4f0b819ec91d72149b41097427c390bb3101fd1 |
+  | pass2/shock_ring_4x4.png | 1024² | 889c34f7b2969834bcf10718e3c0d94a3196255e8c9d7b4c3eec829350fed560 |
+  | pass2/stillpoint_lines_4x4.png | 1024² | fb70c761b33c301f8c8fb17890515196ff34c9de18643812c6d99d974ea44abc |
+  | pass2/core_flash.png | 256² | 41113a44f2254c9f62414d4b7c539d02100a89bd83e02d539a0ecf146a546c6a |
+  | pass2/spark_streak.png | 256² | 8c866a3508055e18cbe04dfdef48e8252f0c121fc1acc3ac738f0a305e7e76b5 |
+  | run_smear_2x2_v3.png | 1024² | 1bb75c028eec25bd01c56634521a474913e282cfa858b607aab10a8382e7c492 |
+- **T-193 Studio row (taken from the six-view batch, since it needs no textures): PASSES.**
+  - Session: one Play Solo on 74f3b32a (Rojo synced: `ReceiveSeed`, `StillpointFxModel`, `StillpointFx` present in Edit), place "test
+    spike", role Player, practice Off (PracticeDebug). **Input lock ON** for the whole session (read back true); the character was placed
+    client-side at (−10, 3, 0) facing the net, actions only through `InputInject` (BumpStance held, PrimaryHit press / release for a
+    short charge), balls through `BallDebugLaunch` p0 (8, 8, 0) v0 (−16.3, 23.7, 1.2) (the A-172 launch). Nothing edited or saved.
+  - Every receive below full charge, server `[NET] Receive … error` vs the client's reconcile:
+
+    | lag (both sides) | charge | server error | rewind | reconcile correction | reply after |
+    |---|---|---|---|---|---|
+    | 0 | 0.47 | +11.1° | 0.034 s | **0.000 studs** | 0.065 s |
+    | 0 | 0.24 | −5.0° | 0.033 s | **0.000 studs** | 0.066 s |
+    | 0.1 | 0.29 | −12.5° | 0.133 s | **0.000 studs** | 0.248 s |
+    | 0.1 | 0.62 | +1.5° | 0.134 s | **0.000 studs** | 0.266 s |
+    | 0.1 | 0.14 | −3.6° | 0.149 s | **0.000 studs** | 0.266 s |
+
+    A non-zero error and a 0.000 correction means the client's drawn path already carried the server's error (same seed, same count),
+    so there is no swerve after contact at either lag. One extra launch at lag 0.1 didn't touch: my harness saw the ball late and the
+    release came 0.5 s+ before entry (`Receive buffer expired after 0.502 s (whiff)`), a timing slip of the harness, not of the game;
+    re-armed with a position gate and the next three touched.
+  - The known `RootReport … fell back to the server root after 6 bad reports` line comes from my client-side teleport at the start
+    (root offset at every touch 0.00).
+  - Cleanup read back: lag 0 on both sides, BumpStance released, **input lock OFF** (read back false), Play stopped.
+- **Hash:** no code change (a9923504 untouched). **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (162 s; affected 6 of 282 specs)` (WARNs: default hash reminder, TASKS header / REVIEWS size, the Architect's U2).
+- **Next (A):** once the human approves the folder: the six uploads → `Config.Anim.Fx.Textures` → the six-view session (T-194 a–f +
+  the T-187 leftovers). Meanwhile T-180 (run pass 3).
