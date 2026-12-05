@@ -25,7 +25,9 @@
       ],
       "recommended": "After T-180's exaggeration pass",
       "status": "open",
-      "asked": "2026-12-04"
+      "asked": "2026-12-04",
+      "image": "docs/art/picks/run-pass2.png",
+      "imageCaption": "The clip (left) vs our run, fit pass 2 (right). T-180 will exaggerate ours further."
     },
     {
       "id": "idle-breath-rise",
@@ -51,7 +53,9 @@
       ],
       "recommended": "On, lean 10",
       "status": "open",
-      "asked": "2026-12-04"
+      "asked": "2026-12-04",
+      "image": "docs/art/picks/arm-reach.png",
+      "imageCaption": "Arm reach at contact: lean 0 vs lean 10."
     },
     {
       "id": "camera-shoulder",
@@ -186,7 +190,9 @@
       ],
       "recommended": "Decide after the capture",
       "status": "open",
-      "asked": "2026-12-04"
+      "asked": "2026-12-04",
+      "image": "docs/art/picks/run-pass2.png",
+      "imageCaption": "Our run today (right): note the hips sinking through each held pose. The pass-3 capture will replace this."
     },
     {
       "id": "owed-defaults",
