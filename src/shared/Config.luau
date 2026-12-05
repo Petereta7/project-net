@@ -833,6 +833,11 @@ local Config = {
 		-- SAME; flipped to 1 by A-188 (balance-neutral, and a re-planned ball keeps its owner instead of flickering between bots).
 		-- FLAG B made:R-069 decide:A-188 rule:R-069 state:FLIPPED
 		CallPrevOwner = 1, -- R-069 fix 5 TUNE switch: 1 = both team-plan ball calls (touch 1 / dig and the out-of-system touch 2) pass the ball's owner before this plan (BotBrain.prevOwnerOf: the bidder whose previous task played the ball) as BotTeam.call's prevOwner, so a re-plan on a new path keeps the owner unless it is late by more than Bot.HandOff (T-083's hysteresis, dead before: no caller passed it); 0 = no prevOwner (the old hash)
+		-- R-069 fix 3 one-team arm (A-187's rule; teamparams match team vs default, side-swapped, 60 x set x 4): dig -9.6
+		-- [-10.3, -8.9], its receiving side-out -15.8 [-16.9, -14.7], point share 44.2 %, sets 5.8 %; 868 of its dig passes get
+		-- no touch 2 (default 1). Fails the rule: stays 0.
+		-- FLAG B made:R-069 decide:R-069 rule:A-187 state:MEASURED
+		CommitMatch = 0, -- R-069 fix 3 TUNE switch (board 0 only, Bot.IntentBoard 0): 1 = at the hitter's take-off commitDefence matches the read cells (p >= CommitMinP) to the non-blockers with BotBrain.matchCells: a pair only where the member makes the cell (a run by its receive time - 0.1, or a pre-dive), the most read mass covered, then the earliest latest arrival; a cell nobody makes stays unfilled and its nearest member is free for the next cell; 0 = each cell's nearest member takes it if still free, reachable or not (a cell whose nearest member is taken is dropped: the old hash)
 		-- FLAG B made:T-104 decide:T-104 rule:none state:FLIPPED
 		ReadRun = 1, -- T-104 part 1 (R-077 item 3) TUNE: 1 = the reader also models a running take-off from where the hitter can run in; 0 = standing only
 		-- FLAG B made:R-093 decide:R-093 rule:none state:FLIPPED

@@ -1324,3 +1324,9 @@ delete tasks (or the decision) retag them.
   start per second** (≥ 1 s apart) instead of 3 / s (≥ 0.34 s); "Hit flashes" (FlashEffects) off still means none at all.
   **Proposed answer:** keep that. Alternative: also dim every flash (e.g. ×0.5) in the views (part A).
 - **Meanwhile:** part C is done with the proposals; part A wires `FlashGate.tryStart()` into the flash views.
+
+### Q-144 — R-069 fix 3: `Bot.CommitMatch` loses the one-team arm badly (dig −9.6, receiving side-out −15.8, point share 44.2 %). Kill it, or try one run-only variant? (Coder B, 2026-12-05 PST)
+- **Measured:** STATUS-B "R-069 fix 3". A matched team commits every member it can, pre-dives included, and 868 of its dig passes get
+  no touch 2 (default 1): its pre-divers are on the floor.
+- **Proposed answer:** one follow-up unit (b): the match uses run pairs only, and a pre-dive stays with each cell's nearest member as
+  at flag 0. Measure it on the same arm with A-187's rule. If it fails too, mark `Bot.CommitMatch` KILLED. Meanwhile B goes on to fix 4.

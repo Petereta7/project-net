@@ -2042,3 +2042,45 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   full). `default_hash --record` → a1ba1027 (tools/default_hash.txt in this commit). No Studio (bot dive choice only; no body / input
   change). Owed (lane A, low priority): a Play Solo look at a searched dive (pre-dive + dig dive) at the default.
 - **Next (B):** R-069 fixes 2–4 (one flag each; fix 3 on the board-0 path).
+
+### R-069 fix 3 — IN CODE behind `Bot.CommitMatch` 0 (board-0 commit cells matched to members); one-team arm FAILS A-187's rule: stays 0 (Coder B)
+- **Pick:** CURRENT ORDER (3:15 AM Dec 5) B line, first item: R-069 fixes 2–4, fix 3 first ("on the board-0 path"). No pending X-###.
+  **Claim:** the line is in CLAIMS-B in this commit, not as its own commit: the T-113 commit guard refuses any commit while src is
+  unchecked, and the sweeps were already reading `src/`, so I couldn't stash. R-069 is lane B only, so nobody else could take it.
+- **Code (`src/shared/BotBrain.luau`):** pure `BotBrain.matchCells(mass, cost, n)` → member → cell. It looks only at the pairs a member
+  makes; an unreachable cell stays unfilled. The order: most read mass covered, then the earliest latest arrival (min-max, part 9b's
+  rule; the 9b code itself was deleted in T-171), then the least total arrival, then the first match in a fixed search order. It is a
+  DFS with a mass bound. In `commitDefence` (board 0 only, `Bot.CommitMatch` 1) the cells are the read cells with p ≥ CommitMinP.
+  A pair counts where `reachW` gets the member there by the receive time − 0.1, or (bots only) `preDive` finds a dive. Pre-dives are
+  cached, so the task loop uses the same dive the match saw. The cost is `arrival`. Flag 0 and board 1 run the old code unchanged.
+- **`Bot.CommitMatch`** (Config `FLAG B made:R-069 decide:R-069 rule:A-187 state:MEASURED`, TuneList 0..1 step 1, default 0).
+- **Rows (`tests/CommitMatch.spec.luau`, 7):** matchCells fills both cells where the greedy nearest order drops one; an unreachable
+  cell stays unfilled and its nearest member takes the next one; the order (mass > min-max > total > search order, deterministic,
+  more members than cells); perf (12 cells × 5 members through `Timing.budgetOk`, nocache); **live commitDefence** (2 pins × 5
+  defender layouts, incl. a stranded corner defender): at flag 1 every claim is a cell its member makes, no two members share a cell,
+  the covered mass is ≥ flag 0's reachable mass, and at least one scene gains a cell; flag 0 keeps the nearest-owner partition;
+  board 1 ignores the knob; the TuneList row. **Mutations 10 of 10 killed** (listed in the spec header: flag test, board test, reach
+  gate, min-max, total, mass, used-mark, pre-dive cache, unfilled branch, mass bound → perf row).
+- **Flag 0:** `default_hash` on the flag-0 tree (before the Config comment edit) → **a1ba1027**, the recorded default; play unchanged.
+  `--record` was re-run on the committed tree (see Checks).
+- **One-team arm (A-187's rule: the match team's dig rises, and its receiving side-out and point share don't drop):** 60 × set × 4
+  phases, seeds 8500–8559; teamparams A `{"Bot.CommitMatch": 1}` / B `{}`, then swapped, on the same seeds; `tools/team_split`;
+  0 invariant fails in 8 of 8 phase runs.
+
+  | match team vs default | dig | receiving side-out | first-ball | kill | point share | sets | in-system dig passes | dig pass median | dig passes with no touch 2 |
+  |---|---|---|---|---|---|---|---|---|---|
+  | CommitMatch 1 | 39.7 vs 49.3, **−9.6 [−10.3, −8.9]** | 64.7 vs 80.6, **−15.8 [−16.9, −14.7]** | −15.5 | −10.8 | **44.2 %** (−11.5 pts) | 5.8 % (28 / 480) | 39.7 vs 24.3, +15.4 | 14.61 vs 14.91 | **868** vs 1 |
+
+  **The rule fails on all three counts, so the flag stays 0 (MEASURED).** The mirror phase standard isn't run: the flag isn't flipped.
+- **Why it loses (my reading, not measured):** the match commits *every* member it can, and pre-dives count as reachable. So bots
+  pre-dive onto 5–10 % cells that flag 0 never gave them. Pre-divers are down on the floor when the real ball comes, and 868 dig passes
+  then had nobody to play touch 2 (flag 0: 1). The matched team's in-system dig share rises (+15.4) but it gets fewer digs.
+  **Proposal (Q-144, decide:R-069):** (a) KILLED as built; or (b) one variant, a follow-up unit: the match uses run
+  pairs only, and pre-dives stay with each cell's nearest member as at flag 0 (or need p ≥ a higher bar), measured on the same arm.
+  I'd try (b) once before killing it.
+- **Ledger:** undecided flags 1 → **2 of 4** (Anim.RunSmear, Bot.CommitMatch; RunCycle is FLIPPED); check_all reads BUILT 1,
+  MEASURED 1.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (test_all 270 passed + 2878 cached + 2 pending = 3150; re-run on the final tree: PASS). `default_hash --record` on this tree → **a1ba1027** (sha line moved to 6977dac7, tools/default_hash.txt in this commit). No Studio
+  (bot commit choice only, and the flag is off).
+- **Next (B):** fix 4 (keep committed cover through the dig) and fix 2 (reflex press), one flag each, unless the Architect wants (b)
+  first. Then R-077 item 4 and T-204.

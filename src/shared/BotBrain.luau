@@ -6425,6 +6425,63 @@ function BotBrain.boardCoverSpot(visible: BotTeam.VisibleAttack): Vector3?
 	)
 end
 
+-- R-069 fix 3, pure: match read cells to members. `mass[i]` = cell i's read odds (in the read's order); `cost[i][j]` =
+-- member j's arrival at cell i, nil where member j can't make it; `n` = the member count. Returns member -> cell over
+-- the pairs only (each member at most one cell, each cell at most one member). The pick, in order: the most read mass
+-- covered; then the earliest latest arrival (min-max, T-090 part 9b's matcher); then the least total arrival; then the
+-- first in a fixed search order (cells in read order, a cell tries its members in index order before staying unfilled),
+-- so the same input gives the same match. A cell nobody makes stays unfilled; so may a member.
+function BotBrain.matchCells(
+	mass: { number },
+	cost: { { [number]: number } },
+	n: number
+): { [number]: number }
+	local k = #mass
+	local rest: { number } = table.create(k + 1, 0)
+	for i = k, 1, -1 do
+		rest[i] = rest[i + 1] + mass[i]
+	end
+	local EPS = 1e-9
+	local best: { [number]: number } = {}
+	local bestMass, bestMax, bestSum = -1, math.huge, math.huge
+	local cur: { [number]: number } = {}
+	local used: { [number]: boolean } = {}
+	local function better(m: number, mx: number, s: number): boolean
+		if math.abs(m - bestMass) > EPS then
+			return m > bestMass
+		end
+		if math.abs(mx - bestMax) > EPS then
+			return mx < bestMax
+		end
+		return s < bestSum - EPS
+	end
+	local function go(i: number, m: number, mx: number, s: number)
+		if m + rest[i] < bestMass - EPS then
+			return -- can't reach the best mass any more
+		end
+		if i > k then
+			if better(m, mx, s) then
+				bestMass, bestMax, bestSum = m, mx, s
+				best = table.clone(cur)
+			end
+			return
+		end
+		for j = 1, n do
+			local c = cost[i][j]
+			if c and not used[j] then
+				used[j] = true
+				cur[j] = i
+				go(i + 1, m + mass[i], math.max(mx, c), s + c)
+				cur[j] = nil
+				used[j] = false
+			end
+		end
+		go(i + 1, m, mx, s)
+	end
+	go(1, 0, -math.huge, 0)
+	return best
+end
+
 -- T-090 spec 2: at the hitter's take-off each of `team`'s non-blockers reads the open lanes (BotTeam.laneOdds on the
 -- VisibleAttack: the predicted contact, the speed the visible jump timing gives, our block) and commits toward the most
 -- likely cell of its own area (the cells it reaches first): it runs to the cell's receive point if it gets there in
@@ -6526,7 +6583,45 @@ function BotBrain.commitDefence(
 			end
 		end
 	end
-	for _, o in (if board then {} else odds) :: { BotTeam.LaneOdd } do
+	-- R-069 fix 3 (board 0, Bot.CommitMatch 1): the cells go to the members by BotBrain.matchCells (most read mass
+	-- covered, then the earliest latest arrival), a pair only where the member makes the cell (a run by its receive
+	-- time - 0.1, or a pre-dive); an unreachable cell stays unfilled. 0 = each cell's nearest member, if still free.
+	local matched = not board and Tune.get("Bot.CommitMatch") >= 0.5
+	local dives: { [number]: { [BotTeam.LaneOdd]: Task } } = {}
+	if matched then
+		local cells: { BotTeam.LaneOdd } = {}
+		for _, o in odds do
+			if o.p < Config.Bot.CommitMinP then
+				break
+			end
+			local tR = Trajectory.timeAtHeight(o.traj, yR) or (o.traj.t0 + o.flight)
+			points[o] = { t = tR, p = Trajectory.positionAt(o.traj, tR) }
+			table.insert(cells, o)
+		end
+		local mass: { number } = {}
+		local cost: { { [number]: number } } = {}
+		for i, o in cells do
+			mass[i] = o.p
+			cost[i] = {}
+			local at = points[o]
+			local goal = Vector3.new(at.p.X, BotBrain.STANDING_Y, at.p.Z)
+			for j, b in members do
+				local runs = reachW(w, b, goal, at.t - 0.1)
+				local dive = if runs or b.human then nil else BotBrain.preDive(w, b, o)
+				if dive then
+					dives[b.id] = dives[b.id] or {}
+					dives[b.id][o] = dive
+				end
+				if runs or dive then
+					cost[i][j] = arrival(w, b, goal)
+				end
+			end
+		end
+		for j, i in BotBrain.matchCells(mass, cost, #members) do
+			chosen[members[j].id] = cells[i]
+		end
+	end
+	for _, o in (if board or matched then {} else odds) :: { BotTeam.LaneOdd } do
 		if o.p < Config.Bot.CommitMinP then
 			break
 		end
@@ -6571,7 +6666,10 @@ function BotBrain.commitDefence(
 		elseif o then
 			local at = points[o]
 			local goal = Vector3.new(at.p.X, BotBrain.STANDING_Y, at.p.Z)
-			local dive = if ownerOnly and not owns(b, o) then nil else BotBrain.preDive(w, b, o)
+			local dive = if matched
+				then (dives[b.id] or {})[o]
+				elseif ownerOnly and not owns(b, o) then nil
+				else BotBrain.preDive(w, b, o)
 			if dive then
 				tasks[b.id] = dive
 			else
