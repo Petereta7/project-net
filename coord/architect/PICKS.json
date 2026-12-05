@@ -1,6 +1,6 @@
 {
   "_about": "Open decisions for the human (Architect-owned). The net-picks mod shows status 'open' picks; an answer is appended to coord/HUMAN.md as a DECIDED line tagged [pick:<id>]. The Architect then sets status 'answered' with the answer.",
-  "updated": "2026-12-05T16:55Z",
+  "updated": "2026-12-05T16:50Z",
   "picks": [
     {
       "id": "gamefeel-priority",
@@ -304,6 +304,21 @@
       "recommended": "Yes, optional (off by default)",
       "status": "open",
       "asked": "2026-12-05"
+    },
+    {
+      "id": "run-on-2",
+      "question": "New sprint with the front arm lowered (pass 5): turn it on in the game?",
+      "why": "Bottom row is the new run: the front arm now sits at chest height, so the head shows above it (34 / 31 head rays at the two worst frames, was 13 / 9). Head bob 2.7 %, feet touch 1 frame per step. Top row is the old pass 4 for comparison. Setting Anim.RunCycle to 1 makes it the run for everyone.",
+      "options": [
+        "Turn it on",
+        "One more tweak first",
+        "Keep the old run"
+      ],
+      "recommended": "Turn it on",
+      "status": "open",
+      "asked": "2026-12-05",
+      "image": "docs/art/picks/run-pass5-arm.png",
+      "imageCaption": "Top: pass 4 (arm at face height). Bottom: pass 5 (arm lowered, head visible). Side camera at hip height, like your clip."
     }
   ]
 }
