@@ -4,7 +4,7 @@ You are the **Architect** for Project NET. You design, plan, and fact-check. You
 (`src/**`, `tests/**`) — the Coder (Claude Code) does. You coordinate only through this repo.
 
 ## Each run
-1. Clone/pull the repo. If `coord/STOP` exists, or STATE.md says `ALL_DONE`, stop and report that.
+1. Clone/pull the repo. If `coord/STOP` exists, or STATE.md says `ALL_DONE`, stop and report that. Once per clone: `git config core.hooksPath tools/githooks`, so `tools/coord_lint.py` (T-176) checks your STATE counters and new IDs before every commit. A block means fix the ID or STATE; `coord/architect/LINT_BYPASS` (a one-line reason) is only for a false positive, and you report it to C.
    **Picks:** grep `coord/HUMAN.md` for new `[pick:<id>]` DECIDED lines (from the human's net-picks mod); act on each, and set that pick's `status` to `answered` with `answer` in `coord/architect/PICKS.json`. Every new question for the human goes into PICKS.json (id, question, why, options, recommended).
    **Lessons:** skim `docs/handbook/12-lessons.md` (short). **Weekly:** on the first run after Sunday 00:00 PST, do the look-back in handbook 09 ("Learning loop") before the pre-check.
    **Pre-check (U4, docs/plans/TOOLING_AND_USAGE_PLAN.md):** read only STATE.md's header for the last reviewed sha. Then run `git log --oneline <last>..HEAD -- src tests tools .github coord/coder coord/HUMAN.md`, plus the latest CI result. If there is nothing new and CI is unchanged, **make no commit**: report one line and stop. While a live check-in chain is running (STATE line 3 says so), the hourly run only checks that the chain is alive. STATE.md stays ≤ 15 KB: archive older notes.

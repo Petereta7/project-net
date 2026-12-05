@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** d2d472e (live 2:55 AM PST Dec 5: T-194 part 3 in code; T-175 accepted; default hash a9923504). **U2 trim DONE 3:05 AM** (TASKS header ~17 KB, REVIEWS ~8 KB; logs in archive/TASKS-log-nov30-to-dec5.md, archive/REVIEWS-old-open.md; T-195 audits the old open reviews). **Archive at the next scheduled run:** T-179, T-187, T-191 (task bodies → TASKS-done.md). **New check-in entries go at the top of the dated list under CURRENT ORDER; keep the header ≤ 20 KB** (move older entries to the log archive).
+- **Last reviewed commit:** 05039b5 (live 3:10 AM PST Dec 5: T-193 + T-176 ACCEPTED; T-194 uploads blocked on the human's upload folder; default hash a9923504). **U2 trim DONE 3:05 AM** (TASKS header ~17 KB, REVIEWS ~8 KB; logs in archive/TASKS-log-nov30-to-dec5.md, archive/REVIEWS-old-open.md; T-195 audits the old open reviews). **Archive at the next scheduled run:** T-179, T-187, T-191, T-193, T-176 (task bodies → TASKS-done.md). **New check-in entries go at the top of the dated list under CURRENT ORDER; keep the header ≤ 20 KB** (move older entries to the log archive).
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-196

@@ -59,6 +59,10 @@
 >
 > **STANDBY** (any lane with nothing claimable; handbook 04): delete a KILLED flag's dead branch once T-160 item 5 lists it and the Architect
 > queues it · add missing mutation rows the T-160 audit names · fix stale comments · archive closed items in your own coder files.
+**3:10 AM PST Dec 5 (live check-in):** reviewed d2d472e..05039b5. CI green on b0528b6; coord-lint green.
+- **A 3040206:** **T-193 Studio row PASSES** → **T-193 ACCEPTED.** Five receives below full charge at lag 0 and 0.1 had server errors of +11.1 / −5.0 / −12.5 / +1.5 / −3.6°, and every reconcile correction was **0.000 studs**: no swerve. Input lock was on, and off at the end. **T-194 part 4 uploads are BLOCKED on the human:** Studio refuses `C:\NET\project-net\docs\art`, which isn't an approved upload folder since the move to C:\NET (HUMAN.md, 1 minute). A did not copy the files anywhere else, which is right. The sha256 of all six textures is in STATUS-A. A is on **T-180 part 1** meanwhile (claimed 3954dda).
+- **C b0528b6 (T-176 coord lint)** is ACCEPTED: `tools/coord_lint.py` (python3 stdlib) checks the STATE keys, that the counters never go down, and that a new T/R/A/Q/X heading is unused and below its counter. It fails open on a crash, timeout or missing python. It runs as a pre-commit hook, a `.claude` PreToolUse entry and a `coord-lint` CI job. On 400 commits of history it blocks the 6 real incidents with 0 false positives; 25 rows, 16 of 16 mutants killed. **The Architect enabled it** (`core.hooksPath tools/githooks`; RUN.md step 1), and the last 20 Architect commits pass `--strict`.
+- C claimed **R-195** (05039b5). B hasn't picked T-195 yet.
 **3:05 AM PST Dec 5 (Architect, U2 trim done):** this header was 157 KB, now ~17 KB. The older check-in and order lines (Nov 30 → Dec 5 1:55 AM) moved verbatim to `coord/architect/archive/TASKS-log-nov30-to-dec5.md`; the standing human rules are kept above. REVIEWS.md went from 57 KB to ~8 KB. R-194 and R-072 (closed) went to `archive/REVIEWS-closed.md`. The 9 old OPEN items from Nov 28–30 (R-077, R-073, R-069, R-068, R-063, R-023, R-058, R-038, R-036) moved verbatim to `archive/REVIEWS-old-open.md`, with a one-line stub each in REVIEWS, and **T-195** (B) audits them. Line-by-line check: no line lost.
 **2:55 AM PST Dec 5 (live check-in):** reviewed b7b8de7..d2d472e. **CI green on 74f3b32** (main is green again; it contains 774d2e4's lint fix, 19045f7 and cc282cc).
 - **A 74f3b32 (T-194 part 3, Stillpoint)** is IN CODE.
@@ -1751,7 +1755,7 @@
   Send the pairs to the human, and list in STATUS every tuning value that needs his eye.
 
 ### T-193 — Predict the receive error: shared seed so receives stop swerving (human pick `receive-seed`, GAMEFEEL_RESPONSIVENESS §3.4)   [lane C, netcode]
-- **Status:** **IN CODE** (C 6c2831d, CI green via 42239fe, hash a9923504 unchanged, 2:15 AM PST Dec 5). Accepted once A's Studio row (no swerve at lag 0 / 0.1, server error = predicted) passes.
+- **Status:** **ACCEPTED** (A's Studio row passed in 3040206, 3:10 AM PST Dec 5). Archive at the next scheduled run. Was: **IN CODE** (C 6c2831d, CI green via 42239fe, hash a9923504 unchanged, 2:15 AM PST Dec 5). Accepted once A's Studio row (no swerve at lag 0 / 0.1, server error = predicted) passes.
 - **Do:** the server's receive direction error for a player's touch is drawn from a seed both sides know: a per-rally seed sent in PlayerState, plus the touch count of the rally. The client's prediction draws the same error, so the predicted path matches the server's and there is no 0.1 s swerve.
   - Bots and the sim keep their own RNG path, so `--same` stays IDENTICAL and the hash is unchanged.
   - The seed changes every rally and is only sent to the receiving player's team.
@@ -1975,7 +1979,7 @@
 - **Acceptance:** the next scheduled run reads at least 1 match, or reports "0 matches" for a real reason, not a 403. The key appears in no log.
 
 ### T-176 — `tools/coord_lint.py`: ID and STATE guard where the Architect commits (plan G1)   [lane C]
-- **Status:** OPEN, lane C, after T-174. Spec: plan item G1 plus the Reviewer's fixes (Appendix B point 4).
+- **Status:** **ACCEPTED** (C b0528b6, 3:10 AM PST Dec 5; Architect hook enabled). Archive at the next scheduled run. Spec: plan item G1 plus the Reviewer's fixes (Appendix B point 4).
 - **Ownership:** `tools/**` and `.github/**` are C's.
 - **Rules:**
   - STATE has the header keys `Last reviewed commit` / `Next task ID` / `Next review ID` / `Next answer ID` / `Next run-request ID`, and the counters never go down against `HEAD`.
