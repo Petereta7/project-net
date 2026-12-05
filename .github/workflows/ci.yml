@@ -58,6 +58,8 @@ jobs:
         if: failure()
         shell: bash
         run: lune run tools/ci_failures .cache/ci-tests.log "fast tier" >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Skill copies match docs/skills (T-191)
+        run: lune run tools/skill_sync
       - name: Rojo build
         run: rojo build default.project.json -o build.rbxl
       - name: Type check (luau-lsp)

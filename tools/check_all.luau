@@ -1,5 +1,6 @@
 --!strict
 -- T-113: every pre-commit check from CLAUDE.md, in order, then the commit guard's pass file.
+--   (T-191: after analyze, tools/skill_sync: the .claude/skills copies match docs/skills byte for byte, tests/SkillSync.)
 --   1. stylua --check src tests   2. selene src   2b. tools/compile_gate (T-138: every src module compiles with Lune
 --      and has 10 top-level locals of headroom under Luau's 200-local limit, A-129)   3. tools/analyze.sh (luau-lsp, as CI)
 --   4. lune run tools/test_all --cache <plan> (T-123 part 2 + amendment): the whole suite in parallel, minus the tests
@@ -84,6 +85,7 @@ local STEPS: { Step } = {
 	{ name = "selene", program = "selene", args = { "src" }, lines = 3 },
 	{ name = "compile_gate", program = "lune", args = { "run", "tools/compile_gate" }, lines = 3 },
 	{ name = "analyze", program = bashPath(), args = { "tools/analyze.sh" }, lines = 2 },
+	{ name = "skill_sync", program = "lune", args = { "run", "tools/skill_sync" }, lines = 2 },
 	{ name = "test_all", program = "lune", args = { "run", "tools/test_all" }, lines = 0 },
 	{
 		name = "rojo",

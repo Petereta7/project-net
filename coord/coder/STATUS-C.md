@@ -743,3 +743,21 @@
   (every entry missed once, as testcache-3 should), SetterCall green in its shards. check_all also warns `default hash: 177f502c -> ?` for Config / TuneList changed since
   a418e61a: that's A's 6a0156a3 (T-192, `Anim.*` client pose items, stated hash-neutral), not this commit. Left for A / the Architect to record. CI: `gh` isn't installed here.
 - **Next (C):** T-191 → T-179 → T-193 → T-174 part 1.
+
+### T-191 — DONE (Coder C)
+- **Copies:** `docs/skills/vfx-flipbook/` and `docs/skills/game-sfx/` copied verbatim to `.claude/skills/<name>/` (23 files), plus
+  `.claude/skills/.gitignore` (`__pycache__/`, `*.pyc`, same as `docs/skills/.gitignore`, so running the scripts from the copy adds nothing to git).
+- **Sync check:** pure `tests/SkillSync` (walk through injected fs deps, byte compare, Python caches skipped) + `tools/skill_sync` (exit 1 on any
+  difference; `--fix` replaces each copy with its source, deleting files only in the copy). It is a **check_all step** (after analyze; check_all now has 7 steps)
+  and a **CI step** in `checks` ("Skill copies match docs/skills"). Note: CI's `paths-ignore` skips docs-only pushes, so an Architect edit to `docs/skills`
+  is caught by the next coder's check_all (or the next code push's CI); the fix is `lune run tools/skill_sync --fix` in that coder's commit.
+- **Rows (`tests/SkillSync.spec`, 3):** exact copy passes and the walk skips `__pycache__/` + `*.pyc`; a same-size one-byte change, a missing file, an extra file,
+  a missing copy and a missing source each fail with their line; the real repo copies match. **Mutations (6, all killed):** drop the `.pyc` test, drop the
+  `__pycache__` part test (needed a non-.pyc file in the fixture's cache dir — added), compare sizes not bytes, treat a missing copy file as equal, drop the
+  copy-side loop, skip the missing-copy branch.
+- **Accept:** drift on the real tree: one appended line in `.claude/skills/game-sfx/SKILL.md` → `[skill_sync] FAIL … SKILL.md differs (10537 bytes in the source, 10539 in the copy)`, exit 1; restored → ok.
+  A fresh headless session in this repo (`claude -p`, no tools) lists `game-sfx` and `vfx-flipbook`. (It also warned this clone's workspace isn't trusted yet, so
+  `.claude/settings.json` allow rules are ignored for `claude -p` here; the coder loop's own sessions are unaffected.)
+- **Hash:** tools / tests / `.claude` / CI only, no src; check_all's `default hash: a9923504 -> ?` WARN is Config / TuneList from A's 9a146432 (T-187 part 3, client-only), not this commit.
+- **Checks:** `[check_all] PASS: all 7 checks (385 s; step 4 local; cache + affected full); fingerprint bb876833cd2d`; `[check_all] skill_sync ok (0.1 s): [skill_sync] ok: 2 skills, 23 files in .claude/skills match docs/skills`.
+- **Next (C):** T-179 → T-193 → T-174 part 1.
