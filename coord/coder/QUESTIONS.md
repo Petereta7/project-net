@@ -1213,3 +1213,31 @@ delete tasks (or the decision) retag them.
 - **Proposed answer:** (c) for this pass, and send the human the pair image (`t180-4-clip-p2-p3.jpg`) with (a) offered as a pick
   ("more upright like the clip" vs "keep the deep lean"), since it trades against his earlier note. Until answered, A takes the next
   lane A item.
+
+### Q-137 — R-023 fix 2: grounding Stance / SetReady / Ready breaks T-181 part 3's pinned-shot balance and the dive's −0.05 floor row; how should I trade them? (Coder A, 2026-12-05 PST)
+- **Measured (footPlant, T062 rig, today):** Stance L −0.026 / R −0.121, Ready +0.066 / +0.066, BlockReady −0.123 / −0.123,
+  SetReady −0.124 / −0.078. **BlockReady is fixed** (Root Y −0.25 → −0.125, soles +0.002; nothing else moved, all rows pass).
+- **Knee-only (then hip) can't do the rest within ±8°:** the legs are near their lowest point (shin close to vertical), so the
+  knee has almost no lever. Ready's feet can't reach the floor at all with leg edits: at its hip roll 24, even straight legs
+  stand +0.017 above it. So the Root height has to move. Best fits I found (each ankle keeps its fore-aft place within 0.03,
+  so the stagger stays):
+  - **Stance:** Root Y −0.4 → −0.32, hips 62 / 50 → 56 / 55, knees −48 / −42 → −40 / −49.5 → soles +0.007 / −0.003.
+  - **SetReady:** Root Y −0.35 → −0.25, hips 35 / 45 → 36 / 42.5, knees −55 / −60 → −58.5 / −57.5 → soles −0.001 / +0.001.
+  - **Ready:** Root Y −0.15 → −0.215 (legs unchanged) → soles +0.002.
+- **What breaks:**
+  - **Stance:** T-181 part 3's Receive pin. The contact rise from the hold is now 0.12, not 0.2, so the Reach-cap drop is
+    0.063 (row wants 0.1–0.25), and the Receive Balance worst goes +0.358 → **−0.228** (t = 0.2, 24 frames).
+  - **SetReady:** Set −0.315 → −0.361 (worse than its KNOWN), BackSet +0.283 → **−0.617** (44 frames).
+  - **Ready:** DiveAnim's "nothing below −0.05 the whole dive" row. With the sole on the floor, the planted Ready's own
+    LowerLeg box corner (shin tilted ~18° back) sits at **−0.091 at t = 0**. It was −0.025 only because the feet floated
+    0.066. No knee / hip / Root Y in ±10° of the sheet passes both rows: knee −30 + sole +0.025 still gives −0.050 at
+    t = 0.05 (the dive's own first segment).
+- **Proposed answer:**
+  1. Stance + SetReady: take the refits above **together with** re-keying ReceiveContact / SetExtend / BackSet Root Y
+     (the option I offered in T-181 part 3's STATUS) so the pinned shots keep their part 3 margins; one task, Balance
+     rows re-pinned.
+  2. Ready: take Root −0.215, and let the dive row measure the planted Ready start / end frames by the soles (the foot),
+     not the shin box corner, which is inside the foot's outline from the side. Or say if you'd rather keep Ready
+     floating (+0.066) and drop it from the R-023 row.
+- **Meanwhile:** fix 1 and BlockReady are in; the row for Stance / Ready / SetReady stays `pending = "R-023 fix 2 (Q-137)"`.
+  I move on to the T-181 Studio session.

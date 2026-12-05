@@ -6288,3 +6288,37 @@ are uploaded (`StillpointFx:Active()` = `FxMath.texturesReady("Stillpoint")`, fa
   reasoning above).
 - **Next (A):** R-023 fixes 1–2 (shuffleFeetStep about the root; grounded holds' soles 0.00 ± 0.03, RigFK's pending row goes
   live), then the T-181 Studio session.
+
+### R-023 fix 1 FIXED, fix 2 PARTLY (BlockReady; Stance / Ready / SetReady on Q-137): planted shuffle feet turn about the root (Coder A)
+- **Fix 1 (folded into T-181):** `PoseMath.shuffleFeetStep` takes an optional 11th argument `holdFeet`. New
+  `PoseMath.holdFeet(pose, hipHalf, thigh, shin)` gives each hold foot's ground-frame offset from the root: `anklePoints`
+  mapped (−Z, X). A planted foot now turns about the root, `pos' = R(δ)·(h + pos) − h − move`. Without `holdFeet`, h = 0,
+  which is the old behaviour.
+  - BodyAnimator's `shuffleLegs` passes it every frame, and `PoseBench` does the same.
+- **Fix 1 rows (PoseMath.spec):**
+  - The review's pure value: h = (0, −0.5), δ = 0.39 → (0.1901, 0.0375) ±1e-3.
+  - `holdFeet` = anklePoints (−Z, X).
+  - The sweep: Ready, 9.6 studs/s forward, turning left at 180°/s, 60 fps, 1 s, every stance of both feet. Each planted
+    foot's world point stays at its strike point within **5e-7** (bar 0.01). Mutation half: without `holdFeet` it drifts
+    **0.399**.
+  - **Live mutants, 4 of 4 killed:** `− h` dropped; `h + q` → `q`; rotation sense flipped; holdFeet's −Z sign flipped.
+- **Fix 2, BlockReady only:** Root Y −0.25 → **−0.125**, so the soles go from −0.123 to **+0.002** (they stood in the floor).
+  No joint changed. The RigFK row is live for BlockReady.
+- **Stance / Ready / SetReady stay `pending = "R-023 fix 2 (Q-137)"`.** I fitted all three, but each breaks a row:
+  - **Stance** (Root −0.32, hips 56 / 55, knees −40 / −49.5; the stagger is kept as ankle fore-aft within 0.03) breaks T-181
+    part 3's Receive pin: drop 0.063 (row 0.1–0.25), Balance +0.358 → −0.228.
+  - **SetReady** (Root −0.25 plus legs within 3.5°): BackSet +0.283 → −0.617, and Set is worse than its KNOWN.
+  - **Ready** (Root −0.215): the dive row "nothing below −0.05", because the grounded Ready's own shin box corner is at
+    −0.091.
+  - Knee-only fits need 15–35°. Ready can't be grounded by its legs at all (straight legs stand +0.017).
+  - Numbers and a proposed answer are in **Q-137**.
+- **A-139 mutation row:** with the Stance refit, the strike pull-in mutation no longer slid on the Stance diagonal (0.028);
+  it slides 0.19 on Stance forward. The row now takes the worse of both directions, so it holds either way.
+- **Animation regression (rule 2):** no timing, input or state change. The shuffle's cadence and strikes are unchanged. Only
+  a turning planted foot's position changes, and only by the R(δ)h − h term. BlockReady stands 0.125 taller.
+- **Scope / hash:** client pose only (BodyAnimator, PoseMath shuffle, `Anim.Poses.BlockReady`). The sim never reads them,
+  so default hash **a9923504** is unchanged (by reasoning). check_all WARN: hash unmeasured, because Config changed.
+- **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (548 s; step 4 local; cache + affected full)`, test_all 2862
+  passed + 134 cached + 2 pending = 2998. The 2 pending rows are R-036 and R-023 (Q-137).
+- **Studio:** none this iteration. The R-023 Pass (turning slide ≤ 0.15, hold soles, R-020 captures) goes into the T-181
+  Studio session, which is next for A.

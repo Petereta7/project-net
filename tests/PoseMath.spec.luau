@@ -1104,6 +1104,76 @@ return function(test)
 		end
 	)
 
+	-- R-023 fix 1: a planted foot turns about the root, not about the hold's foot. (a) The review's pure value: the hold's
+	-- left foot h = (0, -0.5), planted at its own point, the body turns left 0.39 rad without moving -> (0.1901, 0.0375).
+	-- (b) The sweep: Ready hold, 9.6 studs/s forward while turning left at 180 deg/s, 60 fps, one second (every stance
+	-- phase of both feet): each planted foot's world point (root + the body's yaw applied to h + pos) stays within 0.01.
+	-- Mutation half: without holdFeet (the pre-R-023 turn about the hold's foot) the same sweep slides > 0.1.
+	test("R-023 fix 1: shuffleFeetStep turns a planted foot about the root (holdFeet)", function()
+		local h = { Left = Vector2.new(0, -0.5), Right = Vector2.new(0, 0.5) }
+		local planted = { Left = { stance = true, pos = Vector2.zero, from = Vector2.zero, u = 0.05 } } :: any
+		planted.Right = { stance = false, pos = Vector2.zero, from = Vector2.zero, u = 0.55 }
+		local out = PoseMath.shuffleFeetStep(planted, 0.3, 1, 0, 0, 0, 0.39, 1.8, SHUFFLE, nil, h)
+		expect.equal(out.Left.stance, true)
+		expect.near(out.Left.pos.X, 0.1901, 1e-3, "pos' X")
+		expect.near(out.Left.pos.Y, 0.0375, 1e-3, "pos' Y")
+		-- holdFeet comes from the hold (anklePoints mapped to X fwd / Y right): Ready's feet sit either side of the root
+		local hold = PoseMath.expand(Config.Anim.Poses.Ready)
+		local hf = PoseMath.holdFeet(hold, LEG.hipHalf, THIGH, SHIN)
+		local a = PoseMath.anklePoints(hold, LEG.hipHalf, THIGH, SHIN)
+		expect.near(hf.Left.X, -a.Left.Z, 1e-9, "fwd = -Z")
+		expect.near(hf.Right.Y, a.Right.X, 1e-9, "right = X")
+		expect.truthy(hf.Left.Y < -0.5 and hf.Right.Y > 0.5, "feet outside the hips")
+		-- the body-frame turn the shuffle uses (a world point turns right when the body turns left), inverted for world
+		local function toWorld(yaw: number, v: Vector2): Vector2
+			local c, s2 = math.cos(-yaw), math.sin(-yaw)
+			return Vector2.new(v.X * c - v.Y * s2, v.Y * c + v.X * s2)
+		end
+		local function sweep(withHold: boolean): number
+			local width = PoseMath.footSpacing(hold, LEG.hipHalf, THIGH, SHIN)
+			local dt, speed, rate = 1 / 60, 9.6, math.pi
+			local feet, phase, yaw, root = nil, 0, 0, Vector2.zero
+			local anchor: { [string]: Vector2? } = {}
+			local worst, plantedFrames = 0, 0
+			for _ = 1, 60 do
+				phase = PoseMath.shufflePhase(phase, speed, dt, SHUFFLE.CycleLength)
+				yaw += rate * dt
+				local step = speed * dt
+				root += toWorld(yaw, Vector2.new(step, 0))
+				feet = PoseMath.shuffleFeetStep(
+					feet,
+					phase,
+					1,
+					0,
+					step,
+					0,
+					rate * dt,
+					width,
+					SHUFFLE,
+					nil,
+					if withHold then hf else nil
+				)
+				for _, side in { "Left", "Right" } do
+					local f = (feet :: any)[side]
+					local world = root + toWorld(yaw, hf[side] + f.pos)
+					local at = anchor[side]
+					if f.stance and at then
+						worst = math.max(worst, (world - at).Magnitude)
+						plantedFrames += 1
+					end
+					anchor[side] = if f.stance then (at or world) else nil
+				end
+			end
+			expect.truthy(plantedFrames >= 20, `planted frames {plantedFrames}`)
+			return worst
+		end
+		local fixed = sweep(true)
+		expect.truthy(fixed <= 0.01, `planted foot world drift over a stance {fixed}`)
+		local old = sweep(false)
+		expect.truthy(old > 0.1, `mutation (no holdFeet): drift over a stance {old}`)
+		print(`[R-023 fix 1] Ready, 9.6 fwd + 180 deg/s left: planted drift {fixed} (without holdFeet {old})`)
+	end)
+
 	test("T-053 shuffle: speed 0 -> zero offsets; weight ramps and settles without a pop", function()
 		local w = PoseMath.shuffleWeight(0, SHUFFLE.FadeSpeed)
 		expect.equal(w, 0)
@@ -1176,22 +1246,29 @@ return function(test)
 			local function worstDiag(cases: { { any } }): number
 				local worst = 0
 				for _, c in cases do
-					local frames = runShuffle(c[1], c[2], c[2], 9.6, 240, { noReach = c[3] })
+					local frames = runShuffle(c[1], c[2], c[3], 9.6, 240, { noReach = c[4] })
 					worst = math.max(worst, (shuffleStats(frames)))
 				end
 				return worst
 			end
 			-- no reach argument at all (the pre-A-139 feet)
-			local none = worstDiag({ { "Stance", 0.7071, true }, { "Ready", 0.7071, true } })
+			local none = worstDiag({ { "Stance", 0.7071, 0.7071, true }, { "Ready", 0.7071, 0.7071, true } })
 			expect.truthy(none > 0.15, `no reach: diagonal slide {none}`)
-			-- each half alone: the early lift fixes Ready diag / Stance backdiag, the strike pull-in Stance diag
-			for _, m in { { "SHUFFLE_REACH", "Ready", 0.7071 }, { "SHUFFLE_STRIKE_REACH", "Stance", 0.7071 } } do
+			-- each half alone: the early lift fixes Ready diag / Stance back, the strike pull-in Stance diag and forward (R-023
+			-- fix 2 / Q-137: with the soles refit, Stance reaches its diagonal strike and its forward run slides 0.19 instead)
+			for _, m in
+				{ { "SHUFFLE_REACH", "Ready", 0.7071, 0.7071 }, { "SHUFFLE_STRIKE_REACH", "Stance", 1, 0 } }
+			do
 				local saved = (PoseMath :: any)[m[1]];
 				(PoseMath :: any)[m[1]] = 100
-				local ok, worst = pcall(worstDiag, { { m[2], m[3], false } });
+				local cases = { { m[2], m[3], m[4], false } }
+				if m[1] == "SHUFFLE_STRIKE_REACH" then
+					table.insert(cases, { m[2], 0.7071, 0.7071, false })
+				end
+				local ok, worst = pcall(worstDiag, cases);
 				(PoseMath :: any)[m[1]] = saved
 				expect.truthy(ok, tostring(worst))
-				expect.truthy(worst > 0.15, `{m[1]} off: {m[2]} diagonal slide {worst}`)
+				expect.truthy(worst > 0.15, `{m[1]} off: {m[2]} slide {worst}`)
 			end
 		end
 	)

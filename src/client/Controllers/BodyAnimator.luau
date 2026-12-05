@@ -1044,7 +1044,9 @@ local function shuffleLegs(
 		width,
 		params,
 		-- A-139: a planted foot lifts early / a strike lands inside the leg's reach (no slide on the diagonals)
-		{ hold = hold.pose, thigh = st.thigh, shin = st.shin, weight = st.shuffleW }
+		{ hold = hold.pose, thigh = st.thigh, shin = st.shin, weight = st.shuffleW },
+		-- R-023 fix 1: a planted foot turns about the root (the hold's foot offset turns with the body)
+		PoseMath.holdFeet(hold.pose, HIP_HALF_WIDTH, st.thigh, st.shin)
 	)
 	if isStudio then
 		-- R-020 measurement aid (Studio only): which feet are planted this frame (1 = left, 2 = right, 3 = both)

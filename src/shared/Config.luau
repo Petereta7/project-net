@@ -1952,7 +1952,7 @@ local Config = {
 			-- §10.6 block: ready at the net (grounded hold near the net), take-off variant, contact press (additive), landing
 			-- with the arms tucked in front.
 			BlockReady = {
-				Root = { pitch = -8, offset = Vector3.new(0, -0.25, 0) }, -- T-181 §3.7: -5 -> -8 (COM 50 -> 61 %)
+				Root = { pitch = -8, offset = Vector3.new(0, -0.125, 0) }, -- T-181 §3.7: -5 -> -8 (COM 50 -> 61 %). R-023 fix 2: Y -0.25 -> -0.125, soles -0.123 -> 0.00 (they stood in the floor)
 				Waist = { pitch = -5 },
 				Neck = { pitch = 15 },
 				Shoulders = { pitch = 75, roll = 10 },

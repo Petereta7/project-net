@@ -314,7 +314,8 @@ local function shuffleLegs(ch: Char, hold: Layer, holdBase: string, seg: Segment
 		0.002,
 		width,
 		params,
-		{ hold = hold.pose, thigh = THIGH, shin = SHIN, weight = ch.shuffleW } -- A-139, as BodyAnimator
+		{ hold = hold.pose, thigh = THIGH, shin = SHIN, weight = ch.shuffleW }, -- A-139, as BodyAnimator
+		PoseMath.holdFeet(hold.pose, HIP_HALF_WIDTH, THIGH, SHIN) -- R-023 fix 1, as BodyAnimator
 	)
 	local delta = PoseMath.shuffle(
 		hold.pose,

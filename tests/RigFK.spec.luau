@@ -32,19 +32,24 @@ return function(test)
 		expect.near(RigFK.rootCFrame("Classic").Position.Y, 3.15, 1e-6, "classic root")
 	end)
 
-	-- T-195 (R-023 fix 2, owed): every grounded hold as BodyAnimator writes it (PoseMath.footPlant) stands with both soles
-	-- at 0.00 +- 0.03. Idle is pinned in IdleBreath.spec. Today (d2794940): Stance L +0.012 / R -0.097, Ready +0.066 / +0.066,
-	-- BlockReady -0.113 / -0.113, SetReady -0.124 / -0.078. Drop `pending` in the commit that refits the holds.
-	test(
-		"R-023 fix 2: grounded holds (Stance, Ready, BlockReady, SetReady) have both soles at 0.00 +- 0.03",
-		function()
-			for _, name in { "Stance", "Ready", "BlockReady", "SetReady" } do
+	-- R-023 fix 2: every grounded hold as BodyAnimator writes it (PoseMath.footPlant) stands with both soles at 0.00 +- 0.03.
+	-- Idle is pinned in IdleBreath.spec. BlockReady is refit (Root Y -0.25 -> -0.125: soles -0.123 -> +0.002) and live.
+	-- Stance (L -0.026 / R -0.121), Ready (+0.066) and SetReady (-0.124 / -0.078) stay pending on Q-137: their refit
+	-- breaks T-181 part 3's pinned-shot Balance rows (Stance / SetReady) and the dive's -0.05 floor row (Ready).
+	local function solesRow(names: { string })
+		return function()
+			for _, name in names do
 				local l, r = soles(RigFK.fk(PoseMath.footPlant(PoseMath.expand(Config.Anim.Poses[name]))))
 				expect.near(l, 0, 0.03, `{name} left sole`)
 				expect.near(r, 0, 0.03, `{name} right sole`)
 			end
-		end,
-		{ pending = "R-023 fix 2" }
+		end
+	end
+	test("R-023 fix 2: BlockReady has both soles at 0.00 +- 0.03", solesRow({ "BlockReady" }))
+	test(
+		"R-023 fix 2: grounded holds (Stance, Ready, SetReady) have both soles at 0.00 +- 0.03",
+		solesRow({ "Stance", "Ready", "SetReady" }),
+		{ pending = "R-023 fix 2 (Q-137)" }
 	)
 
 	test("T062 rest pose: soles on the floor, head top 5.187 (Head part top - floor)", function()

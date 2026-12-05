@@ -1634,6 +1634,14 @@ local function smoothstep(t: number): number
 	return t * t * (3 - 2 * t)
 end
 
+-- R-023 fix 1: where `pose` puts each foot on the floor plane, relative to the Root pivot, in the shuffle's ground frame
+-- (X forward, Y right): anklePoints mapped (-z, x). shuffleFeetStep turns a planted foot about the root with it.
+export type HoldFeet = { Left: Vector2, Right: Vector2 }
+function PoseMath.holdFeet(pose: Pose, hipHalfWidth: number, thigh: number, shin: number): HoldFeet
+	local a = PoseMath.anklePoints(pose, hipHalfWidth, thigh, shin)
+	return { Left = Vector2.new(-a.Left.Z, a.Left.X), Right = Vector2.new(-a.Right.Z, a.Right.X) }
+end
+
 -- R-020: one frame of the shuffle feet. `phase` = the shuffle phase after this frame; (moveFwd, moveRight) = how far
 -- the body moved this frame in its own ground frame; `yawDelta` = radians it turned left. A planted foot stays on its
 -- world point (moved back by the body's travel, turned against its yaw); a swinging foot eases from its lift-off point
@@ -1644,6 +1652,7 @@ end
 -- (a strike just past the reach is coming back in, so it stays planted) lifts into its swing early,
 -- from its last in-reach point, instead of legIK straightening the leg and snapping the foot toward the body. The early
 -- swing runs to the same next strike, so the cadence is unchanged. nil = no reach check (the pre-A-139 feet).
+-- R-023 fix 1: `holdFeet` (PoseMath.holdFeet of the hold) turns a planted foot about the root, not about the hold's foot.
 export type ShuffleReach = { hold: Pose, thigh: number, shin: number, weight: number }
 
 PoseMath.SHUFFLE_REACH = 0.98 -- a planted point moving away past this share of the leg lifts early
@@ -1675,7 +1684,8 @@ function PoseMath.shuffleFeetStep(
 	yawDelta: number,
 	width: number,
 	p: ShuffleParams,
-	reach: ShuffleReach?
+	reach: ShuffleReach?,
+	holdFeet: HoldFeet?
 ): ShuffleFeet
 	local share = PoseMath.shuffleStance(right, p)
 	local dir = Vector2.new(forward, right)
@@ -1715,9 +1725,13 @@ function PoseMath.shuffleFeetStep(
 		if u < share and not early then
 			local pos: Vector2, from = strike, strike
 			if prev and prev.stance then
-				-- the body turned left by yawDelta: a world point turns right in the body frame (X fwd, Y right)
+				-- the body turned left by yawDelta: a world point turns right in the body frame (X fwd, Y right).
+				-- R-023 fix 1: it turns about the root, so the hold's own foot offset h turns too:
+				-- pos' = R(h + pos) - h - move (h = 0 without holdFeet: the pre-R-023 turn about the hold's foot)
 				local q = prev.pos
-				local turned = Vector2.new(q.X * cosY - q.Y * sinY, q.Y * cosY + q.X * sinY)
+				local h = if holdFeet then (holdFeet :: any)[side] :: Vector2 else Vector2.zero
+				local hq = h + q
+				local turned = Vector2.new(hq.X * cosY - hq.Y * sinY, hq.Y * cosY + hq.X * sinY) - h
 				pos, from = turned - Vector2.new(moveFwd, moveRight), prev.from
 				if reach then
 					local tx, tz = bx + pos.Y * w, bz - pos.X * w
