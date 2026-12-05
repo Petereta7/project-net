@@ -487,3 +487,18 @@
 - **B / C:** no commit since 7:54 (B is on the A-187 one-team sweep; C on PerfMinute rows). The watchdog is running since the 6:17 restart.
 **8:55 AM PST Dec 5 (live, human):** contact-impact case studies (`GAMEFEEL_CASE_STUDIES.md`) → human: **queue all 13**, stuff block = **spiker freezes longer**, **public perfect sparkle = yes**, dig slide = **build both and show me**. Folded into T-198 / T-188 / T-189 / T-186 / T-185; new **T-199** (near-miss + rally crowd) and **T-200** (dead-ball spectacle, later).
 **8:35 AM PST Dec 5 (live, human, via master-prompt):** receives with a kick and a satisfying sound → **T-198** (A, after T-180 part 5). The Architect made the placeholder receive sounds (`docs/art/sfx/receive/`, 3 tiers × 3 takes, all PASS, reel).
+
+> **Dec 5, 9:05 AM → 9:30 AM entries (moved 10:55 AM to keep the TASKS header under 20 KB):**
+
+**9:30 AM PST Dec 5 (live check-in):** reviewed e107943..194f27b. CI green on e0f94d2 and 7252961.
+- **A e0f94d2: `Anim.RunCycle` FLIPPED to 1** (the human's pick): the new sprint is on. Live look: the run gate is on for 100 / 102 frames at 24.4 studs/s, torso lean 44–47°. **Found in Studio:** two `Shared.FxMath` scripts, the current one plus a stale 11,710-byte leftover that `require` picks in Play. MCP's delete was refused → **HUMAN.md: delete the stale one in Explorer** (or stop Rojo, delete `ReplicatedStorage.Shared`, reconnect). Until then, spike / Stillpoint VFX in Play Solo may run on old code. A has claimed **T-198 part 1** (194f27b).
+- **C:** R-196 CLOSED (hooks anchored to the project dir, fail open); R-197 IN CODE (`sync_stamp --deep`); C claimed **T-201** (receive timing ring).
+- **B:** no commit since the 7:53 claim of A-187 (1.6 h). It's a long one-team sweep, but the human is asked to glance at B's window.
+**9:10 AM PST Dec 5 (live check-in):** reviewed c88a2c8..e107943. CI green on d673d86 (e107943 is coord only).
+- **A e107943 (T-196 Studio strips)** → **T-196 ACCEPTED**: the burst is visibly bigger at full charge, the release burst plays once, and the ball is clear from +0.066 (side) / +0.117 (gameplay; before that it's the hitter's own body, raycast-confirmed). **A also found a stale Rojo sync** (`FxMath` was the old copy while the stamp was current) → **R-197** (C: `sync_stamp --deep`), and handbook 08 now requires a full script check at the start of every Studio session.
+- **C d673d86 (STANDBY PerfMinute mutation rows)** is ACCEPTED (37 → 42+ killed with 5 rows). C claimed **R-196** (bb885a0).
+- **B:** no commit since 7:53 (on the A-187 one-team arm). Check again at 9:30.
+**9:05 AM PST Dec 5 (live, human):** three picks.
+- `run-on-2` → **turn the new sprint on**: A flips `Anim.RunCycle` 1 first (FLIPPED tag; the hash is unchanged since the sim never reads it; one Studio look at the live run).
+- `perfect-gameplay-edge` → **no: every grade plays the same**, and PERFECT stays looks and sound only. This overrides `GAMEFEEL_CASE_STUDIES.md` §5 Q2 and the P9 suggestion; no coder adds a gameplay bonus for a grade.
+- `receive-assist-ring` → **yes, ON by default** → **T-201** (C).

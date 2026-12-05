@@ -51,14 +51,20 @@
 > - **ABILITIES OUT EXCEPT STILLPOINT (human 9:42 / 9:46 PM: "i dont care about zone or any other abilities…"; "no stillpoint u can continue that i meant anything else like zone and other abilities"):** **Stillpoint is in scope**: bug fixes, the bots using it well, and tuning are all fine. The Zone and every other technique / ability are frozen as built. Nobody works on them; if a core change breaks one of their rows, use the smallest fix that keeps the old behaviour, or ask. T-108's BotParams **keeps** the `Bot.Stillpoint*` params and excludes `Zone*`.
 > - **NO MENUS / UI / CURRENCY / SHOP (human 9:44 PM: "no menu no UI no yen no shop none of that"):** build no menus, currency, shop, inventory or codes. **Core-function HUD is in scope** (human 9:48 PM: "the set and stamina bars u can work on those, anything that has to do with the core functions of the game u can continue to work on"). T-096 part 2 gives the set charge a proper bar: either the existing charge bar labelled "Set", or its own if that reads better. Stamina-bar improvements are fine too. Existing debug / test tools stay. **Coder C:** BotParams keeps `Bot.StillpointThink*`; just make sure no `Zone*` param is tunable (a row).
 > - **Quality bar unchanged:** same rows, mutation checks and sweeps as if B did them. Every bot change reports the 60 × set sweep vs the current default hash.
-> **CURRENT ORDER (3:15 AM PST Dec 5; U2 trim: older check-in and order lines are in `coord/architect/archive/TASKS-log-nov30-to-dec5.md`, verbatim; grep it for a cited time or ID). Default hash **1b08f2db** (CallPrevOwner flip, 7:42 AM).**
-> - **A:** **R-198 step 0 + R-200** (claimed 7a0b757; 2-min Studio look at bot take-offs; fix if confirmed; start the session with `sync_stamp --deep`: expect `duplicate ReplicatedStorage/Shared/FxMath x2` until the human deletes the twin) → **T-202 receive contact: lunge / lean + forearm IK, contact pose on time (human 10:40 AM)** → **T-198 part 2** (hit-stop, shake, camera kick, sound tiers + grade layers, SlideBack pair; **R-201 rides along**: one analytic incoming speed for pose and sound) + the **T-201 Studio strip** → **T-181 part 4 + A-186's hold refit** (A-189) → **T-188 part A** (views: shapes, colours, rim flash, Studio; after C's T-188 part C) → **T-189 part A** (uploads + Studio strips; after C's T-189 part C) → T-182 → T-183 → T-184 → T-185 → T-186 → T-178 → T-169.2 → T-199 Studio audio capture → T-200 (later).
-> - **B:** **A-187 one-team arm for `Bot.DiveSearch`** (claimed 6e03986) → R-069 fixes 2–4 (one flag each; fix 3 on the board-0 path) → R-077 item 4 → STANDBY. Full text: `archive/REVIEWS-old-open.md`.
-> - **C (human 10:00 AM: "yes", C takes A's non-Studio work):** **T-188 part C** (logic + hit-stop wiring) → **T-189 part C** (sound / camera / settings wiring) → **T-199** (all of it, except A's Studio capture) → **T-203** (PERFECT + ring on the forearms; nearby remote receivers drawn behind) → **T-197** (load master-prompt) → **R-199** (latency windows) → **R-202** (late-receive floor) → **R-203** (Stillpoint Zone at the press) → STANDBY → T-177 (after the human's key).
+> **CURRENT ORDER (3:15 AM PST Dec 5; U2 trim: older check-in and order lines are in `coord/architect/archive/TASKS-log-nov30-to-dec5.md`, verbatim; grep it for a cited time or ID). Default hash **a1ba1027** (DiveSearch flip, B eac317f, 10:45 AM; was 1b08f2db).**
+> - **A:** **T-202 receive contact: lunge / lean + forearm IK, contact pose on time (human 10:40 AM)** (code first; T-202 changes the receive pose, so the human's pairs are shot after it) → **one Studio session** (start with `sync_stamp --deep`: expect `duplicate ReplicatedStorage/Shared/FxMath x2` until the human deletes the twin): T-202's zone strips + **T-198 part 2b** (the SlideBack 0 | 0.3 pair for the human, receive strips at ~40 / ~70 / a full spike, R-201's remote `NetAnimRecoilIn` look; the micro-shake rides C's hold) + the **T-201 ring strip** + **T-188 part C's owed rows** (lag 0.1, the 2-client marker row, hold strips) → **T-181 part 4 + A-186's hold refit** (A-189) → **T-188 part A** (views: shapes, colours, rim flash, Studio; after C's T-188 part C) → **T-189 part A** (uploads + Studio strips; after C's T-189 part C) → T-182 → T-183 → T-184 → T-185 → T-186 → T-178 → T-169.2 → T-199 Studio audio capture → T-200 (later).
+> - **B:** R-069 fixes 2–4 (one flag each; fix 3 on the board-0 path) → R-077 item 4 → **T-204** (the reach audits ask the dive search at the default; your A-187 note) → STANDBY. Full text: `archive/REVIEWS-old-open.md`.
+> - **C (human 10:00 AM: "yes", C takes A's non-Studio work):** **T-189 part C** (claimed 97f142f; sound / camera / settings wiring; the receive `touchSound` takes `ReceiveRecoil.incomingSpeed`, R-201) → **T-199** (all of it, except A's Studio capture) → **T-203** (PERFECT + ring on the forearms; nearby remote receivers drawn behind; + A-192: the public perfect bit takes the mash cap) → **T-197** (load master-prompt) → **R-199** (latency windows) → **R-202** (late-receive floor) → **R-203** (Stillpoint Zone at the press) → STANDBY → T-177 (after the human's key).
 > - **Animations are no longer paused** (the old "Animations PAUSED" line is archived; the human resumed them Dec 3–4: T-168 / T-169 / T-180 …).
 >
 > **STANDBY** (any lane with nothing claimable; handbook 04): delete a KILLED flag's dead branch once T-160 item 5 lists it and the Architect
 > queues it · add missing mutation rows the T-160 audit names · fix stale comments · archive closed items in your own coder files.
+**10:55 AM PST Dec 5 (live check-in):** reviewed f77301e..97f142f. CI green on a58b0f6, 3c48e8a, eac317f and 6d77c35.
+- **A a58b0f6 (R-198 + R-200)** → both **CLOSED**. Studio Bots6 before: 17 drawn-root rises, 0 take-off one-shots; after: 18 → 18, 0–1 frame after the rise. `NetBotAir` now lives on the drawn root's timeline.
+- **A 6d77c35 (T-198 part 2a + R-201)** → **R-201 CLOSED**; part 2a IN CODE. One analytic incoming speed for pose, hold and (next) sound. `Anim.ReceiveRecoil.SlideBack` knob, default 0 (planted), slides Root + pinned feet together over Recover (≤ 0.12 a frame). A's tuning note for the pair: at 0.3 the feet come forward again over the hold; 0.15 is the fallback if that reads as a shuffle. Studio pair owed, after T-202 (T-202 landed after this commit; it comes first, see the A line).
+- **C 3c48e8a (T-188 part C)** → IN CODE: `holdFrames`, `blockHolds`, anti-mash, `confirmLayers`, the server's public perfect bit, per-touch holds in BodyAnimator, `ContactFeedback.Impact` for part A's views. 10 of 10 mutants killed. **A-192** answers Q-142 (callout stays on the input frame; the mash cap goes on the public bit, T-203 item 3). **A-191** answers A's Q-141 (Feint = Set rows in Spike colours).
+- **B eac317f (A-187)** → **`Bot.DiveSearch` FLIPPED to 1; default hash a1ba1027.** One-team arm, 60 × set × 4 phases, seeds 8500–8559: the search team digs +4.4 [3.7, 5.0], its receiving side-out +7.9 [6.8, 8.9], point share 53.0 %, sets won 77.5 %; in-system dig passes −7.5 (harder balls). All three flip rules pass. New tool `tools/team_split` (13 of 13 mutants). B's note (deep `diveStart` cells counted reachable by the audits) → **T-204** (B, before STANDBY). Ledger: no bot flag is undecided now. B's "2 of 4 (RunCycle, RunSmear)" is stale: RunCycle was FLIPPED at e0f94d2, so the only BUILT flag left is `Anim.RunSmear` (T-168.S1). Handbook 07 updated.
+- **9:05 → 9:30 AM entries** moved to the log archive verbatim (header ≤ 20 KB).
 **10:15 AM PST Dec 5 (scheduled run, after the 10:10 live check-in; range 08a89d6..e2c910e):** CI green on 52f7034 and e2c910e.
 - **T-198 part 1 (A 52f7034):** code read on top of 10:10's IN CODE. The math checks out: the smoothstep weight, an envelope gone at contact + 0.23 = the 0.28 end key, and the dip after the pin. The own receive is played from PoseEvent, and `playTouch` returns early for our own touch, so a receive never recoils twice. **R-201** (minor, A, with part 2): take the incoming speed from the drawn trajectory's `velocityAt` at the contact, the server's own number. The frame difference is half a frame stale, a reconcile snap inflates it, and after a freeze it's nil. Part 2's sound must use the same value. A note for the strips: at peak the recoil lowers the arms (−20° in world). Check that it reads as "pushed back", not "dropped".
 - **R-197 part 2 (C e2c910e):** CLOSED at 10:10, **archived** here. Nit, no R: a *folder* twin whose copy holds only some of the scripts gives no `duplicate` line, because paths are built from names. If it ever happens, also count non-script containers per path.
@@ -93,19 +99,6 @@
 - A owes the Studio strip; the ring doesn't use `FxMath`, so the stale duplicate doesn't block it.
 - C is on **R-197 part 2** (duplicates; claimed 08a89d6).
 **9:35 AM PST Dec 5 (live, human):** away from the PC, so the duplicate `FxMath` waits. **Lane A: start each Studio session with `sync_stamp --deep`, and park VFX rows if Play resolves the stale `FxMath`.** B is fine: never ask about B's silence again.
-**9:30 AM PST Dec 5 (live check-in):** reviewed e107943..194f27b. CI green on e0f94d2 and 7252961.
-- **A e0f94d2: `Anim.RunCycle` FLIPPED to 1** (the human's pick): the new sprint is on. Live look: the run gate is on for 100 / 102 frames at 24.4 studs/s, torso lean 44–47°. **Found in Studio:** two `Shared.FxMath` scripts, the current one plus a stale 11,710-byte leftover that `require` picks in Play. MCP's delete was refused → **HUMAN.md: delete the stale one in Explorer** (or stop Rojo, delete `ReplicatedStorage.Shared`, reconnect). Until then, spike / Stillpoint VFX in Play Solo may run on old code. A has claimed **T-198 part 1** (194f27b).
-- **C:** R-196 CLOSED (hooks anchored to the project dir, fail open); R-197 IN CODE (`sync_stamp --deep`); C claimed **T-201** (receive timing ring).
-- **B:** no commit since the 7:53 claim of A-187 (1.6 h). It's a long one-team sweep, but the human is asked to glance at B's window.
-**9:10 AM PST Dec 5 (live check-in):** reviewed c88a2c8..e107943. CI green on d673d86 (e107943 is coord only).
-- **A e107943 (T-196 Studio strips)** → **T-196 ACCEPTED**: the burst is visibly bigger at full charge, the release burst plays once, and the ball is clear from +0.066 (side) / +0.117 (gameplay; before that it's the hitter's own body, raycast-confirmed). **A also found a stale Rojo sync** (`FxMath` was the old copy while the stamp was current) → **R-197** (C: `sync_stamp --deep`), and handbook 08 now requires a full script check at the start of every Studio session.
-- **C d673d86 (STANDBY PerfMinute mutation rows)** is ACCEPTED (37 → 42+ killed with 5 rows). C claimed **R-196** (bb885a0).
-- **B:** no commit since 7:53 (on the A-187 one-team arm). Check again at 9:30.
-**9:05 AM PST Dec 5 (live, human):** three picks.
-- `run-on-2` → **turn the new sprint on**: A flips `Anim.RunCycle` 1 first (FLIPPED tag; the hash is unchanged since the sim never reads it; one Studio look at the live run).
-- `perfect-gameplay-edge` → **no: every grade plays the same**, and PERFECT stays looks and sound only. This overrides `GAMEFEEL_CASE_STUDIES.md` §5 Q2 and the P9 suggestion; no coder adds a gameplay bonus for a grade.
-- `receive-assist-ring` → **yes, ON by default** → **T-201** (C).
-
 ---
 
 ### T-046 — Animation fit loop: measure every pose against the research and iterate until it fits (autonomous)
@@ -1722,6 +1715,15 @@
 - **Report:** a table in STATUS-B (ID, verdict, evidence, lane). R-038 and R-036 are lane-A topics (Stillpoint online feel; dive-end root pop): audit them from the code only, without Studio, and say what Studio row would confirm.
 - **Accept:** every one of the 9 has a verdict with evidence. The Architect then closes or re-opens each in REVIEWS.md.
 
+### T-204 — The reach audits ask the dive search at the default (Coder B's A-187 note, 10:55 AM PST Dec 5)   [lane B]
+- **Status:** OPEN, lane B, after R-077 item 4. Audits / tools only; no play change.
+- **Why:** with `Bot.DiveSearch` 1 (A-187), `diveStart` still decides "reachable by a dive" in `auditReadCells` / `defenceCoverage` (and in the KILLED board path's `intentDefence` / `blockBoard` gate). It accepts deep starts (X ≈ 38–46) that the search refuses (its start must be on court + 8). In IntentDefence's row, 15 of 28 diveStart-reached cells have no searched dive. So the audits can call a deep cell covered that no bot will dive.
+- **Do:**
+  1. When `diveSearchMode() >= 1`, the audits count a cell dive-reachable only if the search returns a dive for it. Mode 0 keeps `diveStart` (the flag stays a switch until T-160 item 5 cleans up its dead branch).
+  2. Leave the KILLED board path alone unless the same helper serves both; say which in STATUS.
+- **Rows:** a deep cell (X ≈ 40) that `diveStart` accepts and the search refuses: unreachable at the default, reachable at DiveSearch 0. The audit counts on one recorded log before / after, with the difference explained. Mutation: the mode check inverted fails.
+- **Hash:** expected unchanged (audits are not read by play); confirm with `default_hash` (a1ba1027).
+
 ### T-202 — The forearms meet the ball everywhere in the receive box: lunge / lean zone poses, platform IK on the forearms, the contact pose on time (human 10:40 AM PST Dec 5, via master-prompt; `docs/research/library/RECEIVE_CONTACT.md`)   [lane A]
 - **Status:** OPEN, **lane A, right after R-198 / R-200** (before T-198 part 2, which builds on it). Client presentation only: the hitbox, the touch timing, the server and the sim are unchanged, so the hash is unchanged.
 - **The human's words:** "when receiving the ball your arms should meet the ball in your hitbox rather than just reflecting off… have it synergize with our other animations and the recoil of a spike". **His picks (10:40 AM):**
@@ -1781,6 +1783,8 @@
      - Rows: the grade table re-pinned, a buffered top-face entry at the sweet spot grades PERFECT, the ring's closing frame matches the predicted grade at 30 / 60 / 144 fps; mutation: the hip centre fails.
   2. **Nearby remote receivers:** today the drawn ball has no BallTimebase delay when a teammate or bot within 18 studs receives, so it flies ~6 studs *through* them for the network lateness and is dragged back. Apply the behind-real-time draw near a remote receiver too (the R-072 rule, with the local player's own reach still exempt), so their forearms meet the drawn ball.
      - Rows: a remote receive at lag 0.1 never draws the ball more than 0.5 stud past the receiver's platform; the local hit tests are unchanged (0 frames off the real path in our own reach).
+  3. **The public perfect bit takes the mash cap (A-192, 10:55 AM PST Dec 5).** The server applies `FeedbackMath.mashGrade` to `TouchMath.publicPerfect`'s input only, with a per-player last graded press time kept server-side on `GameClock` and the touch's own `t`. The toucher's own grade and every gameplay rule are unchanged. Clear the per-player entry on leave.
+     - Rows: perfect 0.24 s after the last graded press → no public bit; 0.25 s → the bit; a first press has no previous; a player who left and rejoined starts clean. Mutation: `<=` at the edge fails.
 - **Hash:** grades and drawing are client / cosmetic, except `TouchMath.timingGrade` on the server, which only labels. State it.
 
 ### T-201 — Receive timing ring: a ring on the incoming ball that shrinks to the perfect moment (human pick `receive-assist-ring`: ON by default, 9:05 AM PST Dec 5)   [lane C, view + Studio row by A]
@@ -1820,7 +1824,7 @@
   - Both are **never during live play**, skippable, and behind the Screen-effects slider.
 
 ### T-198 — Receives with a kick: the body absorbs a hard ball, and a satisfying sound (human 8:35 AM PST Dec 5, via `master-prompt`)   [lane A]
-- **Status:** OPEN, lane A, after T-180 part 5. Client presentation only; the hash is unchanged.
+- **Status:** OPEN, lane A. **Part 1 IN CODE** (52f7034). **Part 2a IN CODE** (6d77c35: R-201 analytic incoming speed + the `SlideBack` knob, default 0). **Part 2b** = the Studio pair + strips, shot after T-202. The hit-stop is C's (T-188 part C, in code); the sound tiers and camera kick are C's (T-189 part C). Client presentation only; the hash is unchanged.
 - **Case-study additions (human 8:55 AM PST Dec 5, `docs/research/library/GAMEFEEL_CASE_STUDIES.md` §3.2; queue-all pick):**
   - **Digger-only hit-stop:** 0 on a soft receive, 1–2 frames on a hard dig, × the grade multiplier g (perfect 1.5 / good 1.0 / late 0.7). The spiker gets no hold from the dig.
   - **Horizontal micro-shake** on the hold (Sakurai: grounded contacts shake horizontally): ~0.15 studs × g on frame 1, decaying over the hold. Visual only; the hitbox never moves.
@@ -1957,7 +1961,7 @@
   - each value the human has to tune is listed in STATUS (by ear / eye / hand).
 
 ### T-188 — Impact recipe system (`GAMEFEEL_IMPACT_VFX.md` §3, §6)   [lane A]
-- **Status:** OPEN, lane A, **after T-196** (human 7:20 AM PST Dec 5). All visual, client only, hash unchanged.
+- **Status:** OPEN. **Part C IN CODE** (C 3c48e8a, 10:55 AM PST Dec 5; A-191, A-192). **Part A** (views + Studio) next in lane A's order. All visual, client only, hash unchanged.
 - **SPLIT (human 10:00 AM PST Dec 5: "yes", move A's non-Studio work to C):**
   - **Part C (Coder C, first):**
     - all the logic: `FeedbackMath.impactTier` rows with power × grade hold (`floor((2+3p)·g)`, cap 6) and remote × 0.5 / teammate × 0.75;
