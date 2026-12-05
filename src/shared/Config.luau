@@ -2539,14 +2539,15 @@ local Config = {
 		-- pure rules are in shared/FxMath (timings, per-viewer sizes, the aligned-viewer ZOffset, quality / setting gates,
 		-- the particle budget); the pooled emitters come in T-194's next parts.
 		Fx = {
-			-- T-194: uploaded Image asset ids ("rbxassetid://..."), "" until uploaded: then the views keep today's puff.
+			-- T-194: uploaded Image asset ids ("rbxassetid://..."; "" = not uploaded: the views keep today's puff). Uploaded
+			-- 2026-12-05 (part 4) as Image by the universe owner; sha256 of each file in STATUS-A.
 			Textures = {
-				ImpactBurst = "", -- pass2/impact_burst_4x4.png (Grid4x4)
-				ShockRing = "", -- pass2/shock_ring_4x4.png (Grid4x4)
-				StillpointLines = "", -- pass2/stillpoint_lines_4x4.png (Grid4x4)
-				CoreFlash = "", -- pass2/core_flash.png
-				SparkStreak = "", -- pass2/spark_streak.png
-				RunSmear = "", -- run_smear_2x2_v3.png (T-170 replaces the old sheet)
+				ImpactBurst = "rbxassetid://92833641345997", -- pass2/impact_burst_4x4.png (Grid4x4)
+				ShockRing = "rbxassetid://94097090479603", -- pass2/shock_ring_4x4.png (Grid4x4)
+				StillpointLines = "rbxassetid://123083788277367", -- pass2/stillpoint_lines_4x4.png (Grid4x4)
+				CoreFlash = "rbxassetid://122477505128980", -- pass2/core_flash.png
+				SparkStreak = "rbxassetid://103169340192981", -- pass2/spark_streak.png
+				RunSmear = "rbxassetid://93787865984192", -- run_smear_2x2_v3.png (T-170 replaces the old sheet)
 			},
 			-- T-194 per-viewer distance compensation: sizes x clamp(|camera - effect| / Ref, 1, Max) (FxMath.distanceComp)
 			DistanceComp = { Ref = 12, Max = 2 }, -- T-194 TUNE (Max 2.0: an opponent at 20-40 studs still sees >= 164 px)

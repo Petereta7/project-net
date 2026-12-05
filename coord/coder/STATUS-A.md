@@ -6399,3 +6399,34 @@ are uploaded (`StillpointFx:Active()` = `FxMath.texturesReady("Stillpoint")`, fa
 - **Hash:** no code change; a9923504 is untouched.
 - **Next (A):** Q-139's fixes as T-181 part 4 if the Architect agrees. Otherwise T-182, with the owed rows in the next Studio
   batch.
+
+### T-194 part 4 — DONE: the six textures uploaded, `Config.Anim.Fx.Textures` set, the views play them (Coder A)
+- **Uploads (approved folder `C:/NET/project-net/docs/art`, as Image, creator = universe owner users/4668090481).** Each one was read
+  back with `GET /assets/v1/assets/<id>`: state Active, moderation **Approved**, revision 1 (14:16:57–14:17:17Z Dec 5).
+  The previous A run uploaded them but stopped before committing. I re-verified every id and re-hashed every file, and the hashes
+  match the ones listed in the BLOCKED entry above:
+
+  | key | file (docs/art/vfx/) | asset id | sha256 |
+  |---|---|---|---|
+  | ImpactBurst | pass2/impact_burst_4x4.png | 92833641345997 | cc221ac3…3101fd1 |
+  | ShockRing | pass2/shock_ring_4x4.png | 94097090479603 | 889c34f7…350fed560 |
+  | StillpointLines | pass2/stillpoint_lines_4x4.png | 123083788277367 | fb70c761…ea44abc |
+  | CoreFlash | pass2/core_flash.png | 122477505128980 | 41113a44…46a546c6a |
+  | SparkStreak | pass2/spark_streak.png | 103169340192981 | 8c866a35…e7e76b5 |
+  | RunSmear | run_smear_2x2_v3.png | 93787865984192 | 1bb75c02…382e7c492 |
+
+- **Code:** only `Config.Anim.Fx.Textures`, with the six ids. The rows that pinned "not uploaded yet" now pin "uploaded"
+  (FxMath row 12, SpikeFxModel row 9, StillpointFxModel row 6). A new row checks that every `Textures` entry is an `rbxassetid://<digits>`.
+  `RunSmear` is only stored: `RunSmearView` doesn't read it yet (that's T-170's job).
+- **Studio row (test spike, Rojo synced, Edit + one Play Solo; nothing edited or saved; the human's character wasn't driven, so the lock wasn't needed):**
+  - Edit: `ContentProvider:PreloadAsync` on all six ids → **Success** ×6. The synced Config carries the ids.
+  - Play client: `FxMath.texturesReady` Spike = **true**, Stillpoint = **true**. The pooled emitters built in Init carry the uploaded
+    textures: ImpactBurst ×3, ImpactCore ×3, ShockRing ×3, FloorRing ×3, Sparks ×15, ChargeCore ×12, ChargeLines ×12, and
+    SpCore / SpFloor / SpLines / SpPick / SpRipple ×1 each. So the views play the textures now, not the puff.
+  - Console: no errors from the uploaded textures. `rbxassetid://203785492 … Asset type does not match` ×3 comes from outside `src`
+    (it isn't referenced in the repo): it's from the place, and it was already there before this change.
+- **Not in this part:** the six-view capture session (a–f + before/after pairs + the T-187 leftovers) is next in lane A. It needs
+  textures, which are now live.
+- **Hash:** client-only Config (cosmetic textures), so the sim is unaffected and a9923504 holds. check_all still shows the old WARN.
+- **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (731 s; affected full: 285 of 285 specs)`. WARN: the default hash is still unmeasured since 265b6946 (that is older client-only Config / TuneList edits; this change is a client-only texture)...
+- **Next (A):** the T-194 six-view Studio session, then T-180 part 4 (WIP stashed as `stash@{0}` in this clone).

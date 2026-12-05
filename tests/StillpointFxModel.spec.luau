@@ -231,7 +231,11 @@ return function(test)
 			1e-9,
 			"0.02 s after the map tween"
 		)
-		expect.equal(FxMath.texturesReady("Stillpoint"), false, "inactive until the textures are uploaded")
+		expect.equal(
+			FxMath.texturesReady("Stillpoint"),
+			true,
+			"T-194 part 4: textures uploaded, the view is active"
+		)
 	end)
 
 	test("7. the pick and release ripples", function()

@@ -25,7 +25,7 @@
 --  11. sample / grayShare: key lists interpolate; the grey tweens in over GrayTween (Quad Out, monotone, 0 = snap),
 --      out mirrors in; frame-rate independent;
 --  12. trailOn: only after a spike, inside the window, at speed; chargeWriteDue <= ChargeWriteRate writes a second at
---      144 fps; texturesReady false until every texture of a kind is uploaded (the views keep today's puff).
+--      144 fps; texturesReady false until every texture of a kind is uploaded (the views keep today's puff); all uploaded in part 4.
 -- Mutations (each seen failing, then reverted; hand-run 2026-12-05):
 --   (m1) sizeScale using the charge for remote viewers (power leak): row 4 fails.
 --   (m2) due() with `e.at >= prev` (an emit on a frame boundary fires twice): row 6 fails.
@@ -582,8 +582,15 @@ return function(test)
 			end
 		end
 		expect.truthy(writes <= 5, `<= 5 writes over the 0.4 s wind-up at 144 fps ({writes})`)
-		expect.truthy(not FxMath.texturesReady("Spike"), "not uploaded yet: the views keep the puff")
-		expect.truthy(not FxMath.texturesReady("Stillpoint"), "not uploaded yet")
+		-- T-194 part 4: all six textures are uploaded (Config.Anim.Fx.Textures), so both kinds play the pass-2 layers
+		expect.truthy(FxMath.texturesReady("Spike"), "uploaded: the spike views play the textures")
+		expect.truthy(FxMath.texturesReady("Stillpoint"), "uploaded: the Stillpoint views play the textures")
 		expect.truthy(not FxMath.texturesReady("Dive"), "unknown kind")
+		for key, id in FX.Textures do
+			expect.truthy(
+				type(id) == "string" and string.match(id, "^rbxassetid://%d+$") ~= nil,
+				`Textures.{key} is an rbxassetid ({tostring(id)})`
+			)
+		end
 	end)
 end

@@ -307,7 +307,7 @@ return function(test)
 	end)
 
 	test(
-		"9. settings: ImpactEffects / FlashEffects default on; off = nothing; inactive until uploaded",
+		"9. settings: ImpactEffects / FlashEffects default on; off = nothing; active once uploaded",
 		function()
 			local d = Config.Settings.Defaults :: any
 			expect.equal(d.ImpactEffects, true)
@@ -323,8 +323,8 @@ return function(test)
 				expect.truthy(e.layer.Name ~= "ImpactCore", "Flash off: no white core")
 			end
 			expect.truthy(
-				not FxMath.texturesReady("Spike"),
-				"inactive until the textures are uploaded: the puff stays"
+				FxMath.texturesReady("Spike"),
+				"T-194 part 4: textures uploaded, the view is active"
 			)
 		end
 	)
