@@ -11,8 +11,9 @@
         "Run fix first (T-180)"
       ],
       "recommended": "Feel first (T-187)",
-      "status": "open",
-      "asked": "2026-12-04"
+      "status": "answered",
+      "asked": "2026-12-04",
+      "answer": "Both; order the Architect's call → T-187 first"
     },
     {
       "id": "run-cycle-on",

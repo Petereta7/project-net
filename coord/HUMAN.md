@@ -610,4 +610,5 @@
 - [ ] **Stop receives swerving:** today the server adds a random direction error your screen can't predict, so the ball bends after you touch it. Sharing the random seed lets your screen predict it. Recommendation: yes, though a cheater could read the error ahead of time. It's a small risk.
 - [ ] **Anime white "impact frames"** on big spikes and blocks: on or off by default? Recommendation: off by default, as an option (flashing-light safety).
 - [ ] **Sounds:** new impact sounds need your ear and an upload. Connect Splice (or pick sounds) when you want that step.
+- **DECIDED (human, 11:35 PM PST Dec 4) [pick:gamefeel-priority]:** do both; the order doesn't matter → Architect's pick: **T-187 (game-feel quick wins) first**, then T-180 onward.
 
