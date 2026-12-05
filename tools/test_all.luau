@@ -95,11 +95,12 @@ for _, r in results do
 	local s = r.summary
 	local line = if s
 		then string.format(
-			"%d passed, %d failed, %d not run%s (%d spec files)",
+			"%d passed, %d failed, %d not run%s%s (%d spec files)",
 			s.passed,
 			s.failed,
 			s.notRun,
 			if cachePlan then string.format(", %d cached, %d unaffected", s.cached, s.unaffected) else "",
+			if s.pending > 0 then string.format(", %d pending", s.pending) else "",
 			s.files
 		)
 		else "no summary line"
@@ -118,19 +119,23 @@ end
 
 local ok, why = TestAll.judge(results, count, countCode, select ~= nil or cachePlan ~= nil)
 if ok then
-	local passed, cached, unaffected = 0, 0, 0
+	local passed, cached, unaffected, pending = 0, 0, 0, 0
 	for _, r in results do
 		local s = r.summary :: TestAll.Summary
 		passed += s.passed
 		cached += s.cached
 		unaffected += s.unaffected
+		pending += s.pending
 	end
+	local pendingNote = if pending > 0 then ` + {pending} pending` else ""
 	if cachePlan then
 		print(
-			`test_all: PASS  {passed} passed + {cached} cached + {unaffected} unaffected = the plain count ({passed + cached + unaffected})`
+			`test_all: PASS  {passed} passed + {cached} cached + {unaffected} unaffected{pendingNote} = the plain count ({passed + cached + unaffected + pending})`
 		)
 	else
-		print(`test_all: PASS  {passed} passed = the {if select then "selected" else "plain"} count`)
+		print(
+			`test_all: PASS  {passed} passed{pendingNote} = the {if select then "selected" else "plain"} count`
+		)
 	end
 	process.exit(0)
 end

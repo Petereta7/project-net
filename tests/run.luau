@@ -19,6 +19,8 @@
 --                                         `cached` / `unaffected` tests count in the summary line; CI and --full never
 --                                         pass a plan. A test registered with `{ nocache = true }` (wall-clock budget
 --                                         rows) always runs.
+--     A test registered with `{ pending = "R-023 fix 2" }` (T-195) is the ready check for owed work: it is counted and
+--     listed as PENDING with its ID, never run. Remove the option in the commit that does the owed work.
 --
 -- Discovers every `tests/*.spec.luau`, runs it, prints PASS/FAIL per test and exits 1 on any failure.
 --
@@ -53,7 +55,7 @@ local TestCache = require("./TestCache")
 local serde = require("@lune/serde")
 
 type TestFn = () -> ()
-type TestOpts = { slow: boolean?, nocache: boolean? }
+type TestOpts = { slow: boolean?, nocache: boolean?, pending: string? }
 type Spec = ((name: string, fn: TestFn, opts: TestOpts?) -> ()) -> ()
 
 -- Flags go anywhere in the args; the first non-flag arg is the file-name substring filter.
@@ -184,7 +186,7 @@ for _, entry in fs.readDir(TESTS_DIR) do
 end
 table.sort(specFiles)
 
-local passed, failed, skipped = 0, 0, 0
+local passed, failed, skipped, pendingCount = 0, 0, 0, 0
 local cachedCount, unaffectedCount = 0, 0
 local registered = 0 -- every test the spec files register, in every tier (--count prints it)
 local failures: { string } = {}
@@ -199,7 +201,7 @@ local function fail(line: string, shown: string)
 	print(shown)
 end
 
-type Test = { name: string, fn: TestFn, slow: boolean, nocache: boolean, key: string }
+type Test = { name: string, fn: TestFn, slow: boolean, nocache: boolean, pending: string?, key: string }
 type Loaded = {
 	file: string,
 	tests: { Test },
@@ -226,6 +228,12 @@ for _, file in specFiles do
 		spec(function(name: string, fn: TestFn, opts: TestOpts?)
 			assert(type(name) == "string" and type(fn) == "function", "test(name, fn, opts?)")
 			assert(opts == nil or type(opts) == "table", `test "{name}": opts must be a table`)
+			local pendingId = if opts then opts.pending else nil
+			assert(
+				pendingId == nil
+					or (type(pendingId) == "string" and string.match(pendingId, "^[RT]%-%d%d%d") ~= nil),
+				`test "{name}": pending must name the owed review / task ("R-### ..." or "T-### ...")`
+			)
 			-- A repeated name in one file gets " #2", " #3" in its key, so every test has its own shard.
 			local key = ShardPlan.key(file, name)
 			seen[key] = (seen[key] or 0) + 1
@@ -237,6 +245,7 @@ for _, file in specFiles do
 				fn = fn,
 				slow = opts ~= nil and opts.slow == true,
 				nocache = opts ~= nil and opts.nocache == true,
+				pending = pendingId,
 				key = key,
 			})
 		end)
@@ -350,6 +359,12 @@ for _, l in loaded do
 	for _, t in tests do
 		if not inTier(t) or (shardOf ~= nil and shardOf[t.key] ~= shardK) then
 			skipped += 1
+			continue
+		end
+		if t.pending then
+			-- T-195: a ready check for owed work, listed with its ID and never run
+			pendingCount += 1
+			print(`  PENDING  {t.name} ({t.pending})`)
 			continue
 		end
 		-- --cache: skip a test whose recorded inputs are unchanged, or one never recorded that the change doesn't reach
@@ -474,6 +489,7 @@ if showTimes then
 end
 
 local skippedNote = (if skipped > 0 then `, {skipped} not run` else "")
+	.. (if pendingCount > 0 then `, {pendingCount} pending` else "")
 	.. (if cache then `, {cachedCount} cached, {unaffectedCount} unaffected` else "")
 print(
 	string.format(

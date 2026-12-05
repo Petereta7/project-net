@@ -16,6 +16,9 @@
 -- the shared result cache vouches for ("cached") and the never-recorded ones the change doesn't reach ("unaffected").
 -- The coverage rule then reads passed + cached + unaffected = the plain count: every registered test is accounted for
 -- exactly once. The count process loads the whole suite (no plan, no selection).
+--
+-- T-195: a test registered `{ pending = "R-### ..." }` (a ready check for owed work) is listed, never run. Its process
+-- reports it as "N pending", and the coverage rule counts it as accounted for (passed + cached + unaffected + pending).
 
 local TestAll = {}
 
@@ -27,6 +30,7 @@ export type Summary = {
 	notRun: number,
 	cached: number,
 	unaffected: number,
+	pending: number,
 }
 export type Count = { files: number, registered: number, failedToLoad: number }
 export type Result = { name: string, code: number, summary: Summary?, secs: number }
@@ -78,6 +82,7 @@ function TestAll.parseSummary(out: string): Summary?
 	local notRun = string.match(rest, "^, (%d+) not run")
 	local cached = string.match(rest, ", (%d+) cached")
 	local unaffected = string.match(rest, ", (%d+) unaffected")
+	local pending = string.match(rest, ", (%d+) pending")
 	return {
 		files = tonumber(files) :: number,
 		passed = tonumber(passed) :: number,
@@ -85,6 +90,7 @@ function TestAll.parseSummary(out: string): Summary?
 		notRun = tonumber(notRun or "0") :: number,
 		cached = tonumber(cached or "0") :: number,
 		unaffected = tonumber(unaffected or "0") :: number,
+		pending = tonumber(pending or "0") :: number,
 	}
 end
 
@@ -118,7 +124,7 @@ function TestAll.judge(
 	elseif countCode ~= 0 or count.failedToLoad > 0 then
 		table.insert(why, `count: {count.failedToLoad} spec file(s) failed to load (exit {countCode})`)
 	end
-	local sumPassed = 0 -- passed, or vouched for by the cache plan (cached / unaffected)
+	local sumPassed = 0 -- passed, or vouched for by the cache plan (cached / unaffected), or pending (T-195)
 	local sumRan = 0
 	for _, r in results do
 		local s = r.summary
@@ -126,7 +132,7 @@ function TestAll.judge(
 			table.insert(why, `{r.name}: no "[tests]" summary line (exit {r.code}): crashed?`)
 			continue
 		end
-		sumPassed += s.passed + s.cached + s.unaffected
+		sumPassed += s.passed + s.cached + s.unaffected + s.pending
 		sumRan += s.passed + s.failed
 		if r.code ~= 0 or s.failed > 0 then
 			table.insert(why, `{r.name}: {s.failed} failed (exit {r.code})`)
@@ -134,7 +140,7 @@ function TestAll.judge(
 		if s.passed + s.failed == 0 and not selected then
 			table.insert(why, `{r.name}: ran 0 tests`)
 		end
-		local sees = s.passed + s.failed + s.notRun + s.cached + s.unaffected
+		local sees = s.passed + s.failed + s.notRun + s.cached + s.unaffected + s.pending
 		if count ~= nil and sees ~= count.registered then
 			table.insert(why, `{r.name}: sees {sees} tests, the plain count is {count.registered}`)
 		end

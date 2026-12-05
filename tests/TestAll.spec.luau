@@ -10,7 +10,8 @@ local function sum(
 	failed: number,
 	notRun: number,
 	cached: number?,
-	unaffected: number?
+	unaffected: number?,
+	pending: number?
 ): TestAll.Summary
 	return {
 		files = 93,
@@ -19,6 +20,7 @@ local function sum(
 		notRun = notRun,
 		cached = cached or 0,
 		unaffected = unaffected or 0,
+		pending = pending or 0,
 	}
 end
 
@@ -61,6 +63,33 @@ return function(test)
 		expect.equal(all.notRun, 0)
 		expect.equal(TestAll.parseSummary("thread 'main' panicked"), nil)
 	end)
+
+	test(
+		"T-195: parseSummary reads 'pending'; judge counts pending rows as accounted for, not as dropped",
+		function()
+			local s = TestAll.parseSummary(
+				"[tests] 93 spec file(s), 68 passed, 0 failed, 30 not run, 2 pending, tier fast, 3.0 s\n"
+			)
+			assert(s)
+			expect.equal(s.passed, 68)
+			expect.equal(s.notRun, 30)
+			expect.equal(s.pending, 2)
+			local none =
+				TestAll.parseSummary("[tests] 93 spec file(s), 12 passed, 0 failed, tier all, 3.0 s\n")
+			assert(none)
+			expect.equal(none.pending, 0)
+			-- two of the 70 fast tests are pending: listed by the fast process, not run, not dropped
+			local run = clean()
+			run[1].summary = sum(68, 0, 30, 0, 0, 2)
+			local ok, why = TestAll.judge(run, COUNT, 0)
+			expect.truthy(ok, table.concat(why, "; "))
+			-- the mutation: a pending row the processes don't report is a dropped test
+			run[1].summary = sum(68, 0, 30)
+			ok, why = TestAll.judge(run, COUNT, 0)
+			expect.equal(ok, false)
+			expect.truthy(hasReason(why, "coverage: the processes passed 98 tests, the plain count is 100"))
+		end
+	)
 
 	test("parseCount reads the --count line", function()
 		local c = TestAll.parseCount("\n[tests] 93 spec file(s), 1087 registered, 0 failed to load\n")

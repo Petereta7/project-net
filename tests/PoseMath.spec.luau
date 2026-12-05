@@ -23,6 +23,17 @@ local function diveKick(name: string, mirror: boolean): string?
 end
 
 return function(test)
+	-- T-195 (R-036, owed): the dive lift follows the root's real height (how far it sits below standing), so the Dive ->
+	-- Idle hand-off has no 0.27-stud pop. PoseMath.rootLift doesn't exist yet (BodyAnimator's diveLift is a constant).
+	-- The review's table: floor 0, standingHip 2.0, halfRoot 1.0, maxLift 0.8. Drop `pending` with the fix.
+	test("R-036 rootLift: clamp(floor + standingHip + halfRoot - rootY, 0, maxLift)", function()
+		local rootLift = (PoseMath :: any).rootLift
+		expect.equal(type(rootLift), "function")
+		for _, row in { { 2.2, 0.8 }, { 2.474, 0.526 }, { 2.9, 0.1 }, { 3.0, 0 }, { 5.0, 0 }, { 1.9, 0.8 } } do
+			expect.near(rootLift(row[1], 0, 2.0, 1.0, 0.8), row[2], 1e-9, `rootY {row[1]}`)
+		end
+	end, { pending = "R-036" })
+
 	test("lerpPose endpoints and midpoint (missing joint = 0, offsets too)", function()
 		local a = { Waist = { pitch = -20 }, Root = { offset = Vector3.new(0, -0.4, 0) } }
 		local b = { Waist = { pitch = 10, yaw = 30 }, RightKnee = { pitch = -60 } }
