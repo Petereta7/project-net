@@ -154,6 +154,7 @@
 **8:40 PM PST Dec 4 (live):** the human asked for **complete** research → character positioning in 3 parts: weight and balance, root / feet / spacing, staging and camera (`docs/research/library/MOTION_*.md`). T-180 is extended (foot skate, bob, hop, splay); new **T-181** (landings and grounded weight), **T-182** (acceleration lean and drag), **T-183** (staging). Lane A order when back: R-193 / T-173 rows → T-180 → T-181 → T-182 → T-183 → T-178 → T-169.2.
 **9:30 PM PST Dec 4 (live):** **complete per-animation research** (attack, ball control, defense / athletic; `docs/research/library/ANIM_*.md`) → **T-184 / T-185 / T-186** (A, after T-183). T-183's back-set change is held until T-181's foot pin, because of Balance.spec. **Architect owes** the ANIMATION_RESEARCH §2 / §10.x sheet rows for T-185. Lane A order: rows → T-180 → T-181 → T-182 → T-183 → T-184 → T-185 → T-186 → T-178 → T-169.2.
 **10:10 PM PST Dec 4 (live):** **complete game-feel research** (impact visuals, camera / audio / haptics, responsiveness; `docs/research/library/GAMEFEEL*.md`) → **T-187** (quick wins: serve sound, puff off the ball, unshaken aim, press acknowledgement, contact sync, failure feedback, grade display), **T-188** (impact recipe system), **T-189** (shake / FOV / sound tiers / haptics / settings). The human picks the priority, feel or poses first (HUMAN.md).
+**12:45 AM PST Dec 5 (live):** human: make the ability (Stillpoint) and the spikes flashier but tasteful → audit + design + art + 2D multi-view preview by the Architect (`docs/art/vfx/SPIKE_STILLPOINT_VFX.md`, `docs/art/vfx/pass2/`) → **T-194** (A, right after T-187). Lane A: T-187 → **T-194** → T-192 Config items → T-180 …
 **11:55 PM PST Dec 4 (live check-in):** the human answered all **16 picks** in his new inbox → **T-192** (apply them: idle breath 0.1, **ArmReach on with lean 10 = flip**, camera framed on high sets, own hitbox only in matches, slow-sink spike landing, no minimum wind-up, fidgets, one-leg idle, ball stick, impact flashes off by default, run bob after the capture; no auto-defaults ever) and **T-193** (C: seeded receive error). Coder commits:
 - **A 7b80781 (R-193 + T-173 Studio rows):** the T-173 rows **pass**: lag 0 has 9 of 11 turned 0.07–0.20 s before contact; lag 0.1 has 14 of 14 with no snap. → **B may flip `Bot.AimTurn` 1 now** (T-173 flip commit); the 2-client row is the human's (HUMAN.md). R-193's client half passes, but the server copy keeps lunge speed → **A-181: R-193 part 2 = server Died stop, lane C**. A is on T-187.
 - **C 3c4cec7, T-190 watchdog:** in code; CI running; accepted on green. The human must restart the launchers once for the watchdog to start (HUMAN.md).
@@ -1956,6 +1957,46 @@
 - **Into T-180:** capture the run at Bob **0.2 and 0.35**; the human picks after seeing both (pick `run-bob` stays pending for the capture). The run cycle switches on after T-180 (pick `run-cycle-on`).
 - **T-193, lane C:** the seeded receive error.
 - **Process:** the human answered "No" to auto-defaults, so a pick never takes its default on its own; it waits for him.
+
+### T-194 — Spike and Stillpoint VFX pass 2: wind-up, layered impact, fade, trail; the Stillpoint activation (human 11:30 PM PST Dec 4)   [lane A]
+- **Status:** OPEN, **lane A, right after T-187**. It takes over T-188's spike and block impact rows; T-188 keeps the other touches and reuses this pooled-emitter code.
+- **Read first:** `docs/art/vfx/SPIKE_STILLPOINT_VFX.md` (audit, design, rules, knobs) and `docs/art/vfx/pass2/recipe.json` (**every layer's numbers**: texture, size / colour / transparency curves, LightEmission, lifetime, count, orientation, ZOffset, offset, emit time). Also the `vfx-flipbook` skill (`docs/skills/`).
+- **Assets:** upload, as **Image** (T-178 route: Studio MCP `open_cloud_invoke`, `docs\art` folder):
+  - `pass2/impact_burst_4x4.png`, `shock_ring_4x4.png`, `stillpoint_lines_4x4.png`, `core_flash.png`, `spark_streak.png`;
+  - `docs/art/vfx/run_smear_2x2_v3.png` (it replaces the old sheet for T-170).
+
+  Put the ids in `Config.Anim.Fx.Textures`. Until they are uploaded, the code falls back to today's puff (same behaviour).
+- **Build** (client only, cosmetic, hash unchanged):
+  1. **Pooled emitters made in Init** (no Instance per contact), in `ContactFeedback` or a new `SpikeFx` / `StillpointFx` view, with pure maths in `shared/FxMath.luau`: the layer timings, the per-viewer distance compensation `clamp(dist / 12, 1, Max)`, the aligned-viewer test (camera forward within `AlignedAngle` of the ball's direction → the ZOffset −8 variant) and the remote fixed charge size.
+  2. **Spike:**
+     - the wind-up (`charge_lines` + `charge_core` at the hitting hand while SpikeCharge holds, own size from the charge, remote fixed 2.1, `Clear()` at contact);
+     - the impact at contact: core (own screen only, 3 frames), then at t = 0.03 the burst + shock ring (VelocityPerpendicular) + 5 sparks on fanned child attachments + the floor ring;
+     - all timed under the existing 3-frame HitStop;
+     - **the trail:** a speed-gated Trail on the drawn ball for 0.6 s after a spike (`Trail.Width` 0.9 → 0, `Life` 0.15, the pink → violet → clear sequence, LightEmission 0.5), cleared on a new path, practice reset or replay (BallRenderer).
+  3. **Stillpoint:**
+     - on activation (FreezeController's freeze, including the hitter's predicted one), **tween the grey grade over `Stillpoint.GrayTween` 0.15 s** instead of snapping, and play `sp_core`, `sp_ripple`, `sp_floor` and `sp_lines`. Everything ends before the map tween does;
+     - on the pick, a small floor ripple on the chosen cell;
+     - on the release, an outward ripple while the saturation tweens back.
+  4. **Settings:** behind `ImpactEffects` (on); the core flashes behind `Flash effects` (on; full-screen impact frames stay out). At `SavedQualityLevel` ≤ 3: core + burst only.
+- **Rows:**
+  - FxMath timing, distance compensation, the aligned test, remote charge size (no power leak), budget counts (≤ 15 particles alive per spike);
+  - mutations;
+  - reset, death and rally end clear every emitter and the trail (L6);
+  - 30 / 60 / 144 fps give the same timings (L5).
+- **Studio verification (handbook 08 pose / VFX captures, six views), at 1080p:**
+  - front (opponent), side, top-down, behind, the gameplay camera, and 2 clients;
+  - distances 8 / 20 / 40;
+  - frames at t = −0.2, 0, 0.05, 0.12, 0.22, 0.35;
+  - for a full-power spike, a 0.3-charge spike, and a Stillpoint activation + pick + release.
+- **Checks to make in Studio, and report:**
+  - (a) the ball is never covered after t = 0.05;
+  - (b) the ZOffset −8 variant isn't hidden by a blocker or the net (if it is, try −3 and say so);
+  - (c) HDR / bloom doesn't wash out the sky (lower the LightEmission if it does);
+  - (d) the texture direction under VelocityParallel / VelocityPerpendicular is right;
+  - (e) PerfProbe on the low-end preset: under 0.5 ms a frame for the effects;
+  - (f) labelled before/after pairs against today's puff (L7).
+
+  Send the pairs to the human, and list in STATUS every tuning value that needs his eye.
 
 ### T-193 — Predict the receive error: shared seed so receives stop swerving (human pick `receive-seed`, GAMEFEEL_RESPONSIVENESS §3.4)   [lane C, netcode]
 - **Status:** OPEN, lane C, after T-190 / T-191 / T-179.
