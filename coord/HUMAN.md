@@ -622,3 +622,4 @@
 - **DECIDED (human, via the picks inbox, 2026-12-05 07:48Z) [pick:arm-reach]:** Arms reach toward the ball before contact: switch on, and how much lean? → **On, lean 10**
 - **DECIDED (human, via the picks inbox, 2026-12-05 07:49Z) [pick:camera-shoulder]:** Move the camera a bit further right so your raised arm stops covering the crosshair? → **Keep 1.5**
 - **DECIDED (human, via the picks inbox, 2026-12-05 07:49Z) [pick:camera-high-sets]:** Keep the camera from zooming in when you look up at high sets? → **Yes, keep it framed**
+- **DECIDED (human, via the picks inbox, 2026-12-05 07:49Z) [pick:hitbox-visuals]:** Hitbox outlines: only your own in matches? → **Own only in matches, everyone's in practice**
