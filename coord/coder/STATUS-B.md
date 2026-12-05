@@ -1734,3 +1734,21 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   fingerprint 7f69524f1bb9. First run failed stylua (line wrap in the new row; `stylua` fixed it). Its default-hash WARN is for
   other lanes' Config / TuneList edits since d0dff5a9, not this change. No Studio.
 - **Next (B):** STANDBY (lane B empty).
+
+### STANDBY JumpSetTally mutation rows — DONE: 32-mutant sweep, 1 new row kills all 5 survivors (Coder B)
+- **Pick:** CURRENT ORDER (1:45 AM Dec 5) B line: STANDBY (SetCall rows done in 675833c, accepted dc7c648). Lane B has nothing
+  claimable, so handbook 04's standby "add a missing mutation row": `tests/JumpSetTally.spec` had no mutation notes, and JumpSetTally is
+  the bot setter's jump-set tally (R-165). Claim 847d02e. No pending X-###.
+- **Sweep:** 32 line-targeted mutants over `src/shared/JumpSetTally.luau` (close's counts / reasons / lost rule / outcome default,
+  addWhy's sum, plan's same-ball test / outcome carry / candidate threshold / why clone, contact's air / executed / outcome guard / outcome
+  order, counts' clones and open-ball adds, line's sort / empty brackets / separator) vs the only spec that requires it
+  (JumpSetTally; the tally is recording only, so no sim spec reads it): **27 killed, 5 survived**: addWhy `n` for
+  `(into[k] or 0) + n`, plan `why or {}` (no clone), contact without `e.picked` (an unpicked plan's set contact became the outcome a later
+  same-ball replan's pick inherited), counts' `lost` not cloned, line without `table.sort`.
+- **Row (`tests/JumpSetTally.spec.luau`, 1 `mutation:` row):** reasons sum over 3 passes (drift 1 + 3 + 4 = 8) and the tally keeps a copy
+  when the caller rewrites its `why` table; a set contact before any pick decides nothing (the replan's pick closes as `none`);
+  writing into `counts().lost` changes nothing; 11 reasons print sorted by name. **After: 32 of 32 killed**, 0 equivalent.
+- **Hash:** a9923504 unchanged (tests only, no src change).
+- **Checks:** `lune run tools/check_all` → **PASS: all 7 checks** (170 s; affected 22 of 277 specs; 232 passed + 2643 cached = 2875);
+  fingerprint 1086c49e48b0. Its default-hash WARN is for other lanes' Config / TuneList edits since a2132c4c, not this change. No Studio.
+- **Next (B):** STANDBY (lane B empty).

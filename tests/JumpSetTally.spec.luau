@@ -126,6 +126,59 @@ return function(test)
 		end
 	)
 
+	-- mutation: STANDBY sweep (Coder B, Dec 5): 32 line-targeted mutants over src/shared/JumpSetTally.luau; 27 killed by the rows
+	-- above, these 5 survived and this row kills each: addWhy's sum (`n` for `(into[k] or 0) + n`), plan's `why` clone
+	-- (`why or {}`), contact's `e.picked` test (an unpicked plan's contact becomes the outcome a later replan's pick inherits),
+	-- counts' `lost` clone, and line's `table.sort` (the reasons in hash order).
+	test(
+		"mutation: reasons sum over passes, the tally owns its tables, a contact before the pick decides nothing, sorted line",
+		function()
+			local t = JumpSetTally.new()
+			local why = { drift = 1, reach = 2 }
+			JumpSetTally.plan(t, "A", {}, true, 1, false, why)
+			why.drift, why.time = 50, 7 -- the caller reuses its table: the tally kept a copy
+			JumpSetTally.plan(t, "A", {}, true, 1, false, { drift = 3 }) -- closes the first pass
+			JumpSetTally.plan(t, "A", {}, true, 1, false, { drift = 4, reach = 1 }) -- closes the second
+			same(
+				JumpSetTally.counts(t, "A").why,
+				{ drift = 8, reach = 3 },
+				"reasons summed over 3 passes, the copy kept"
+			)
+
+			local u = JumpSetTally.new()
+			local k = {}
+			JumpSetTally.plan(u, "A", k, true, 1, false, nil)
+			JumpSetTally.contact(u, "A", false, false) -- the set contact, before any pick: decides nothing
+			JumpSetTally.plan(u, "A", k, true, 1, true, nil) -- a replan after the contact picks a jump
+			JumpSetTally.plan(u, "A", {}, true, 0, false, nil) -- closes it with no contact after the pick
+			local lost = JumpSetTally.counts(u, "A").lost
+			same(lost, { none = 1 }, "no set contact after the pick: none")
+			lost.none, lost.task = 99, 1 -- the caller writes into what counts returned
+			same(JumpSetTally.counts(u, "A").lost, { none = 1 }, "counts' lost is a copy")
+
+			local s = JumpSetTally.new()
+			JumpSetTally.plan(s, "A", {}, true, 1, false, {
+				value = 1,
+				time = 2,
+				stamina = 3,
+				reach = 4,
+				passOff = 5,
+				net = 6,
+				move = 7,
+				lower = 8,
+				later = 9,
+				higher = 10,
+				drift = 11,
+			})
+			expect.equal(
+				JumpSetTally.line(s, { "A" }),
+				"A planned 1 in 1 cand 1 picked 0 exec 0 air 0/0 (no: drift 11, higher 10, later 9, lower 8, move 7, net 6,"
+					.. " passOff 5, reach 4, stamina 3, time 2, value 1)",
+				"the reasons sorted by name"
+			)
+		end
+	)
+
 	test("jumpSetPick why: each jump counted under its first failing rule, same pick", function()
 		local dummy = {} :: any
 		local stand: BotBrain.SetPick = { t = 1.0, y = 4.6, drift = 4, value = 0.2, passOff = 4 }
