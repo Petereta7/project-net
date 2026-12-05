@@ -2,6 +2,7 @@
 
 > These were still marked OPEN in REVIEWS.md but have had no work for 5+ days. **T-195** (B, STANDBY) audits each one against the code
 > and reports done / still owed / obsolete. The Architect then closes or re-opens each one in REVIEWS.md. Grep for an ID; don't read it whole.
+> **T-195 verdicts (B 3029372, Architect 3:40 AM PST Dec 5):** R-073 CLOSED (moved to REVIEWS-closed.md). The rest stay here as the full text of the items REVIEWS.md lists as still owed or deferred.
 
 ### R-077 — minor (R-075 @ 5eb4d71, Coder B) — the visible-state read is late on hurried (tap-jump) hitters, and the readers don't use the window yet
 - **Status:** OPEN — **Coder B, with T-100** (read quality is T-100's job; no churn before the T-099 part 1 baseline). Item 3 goes with
@@ -32,44 +33,6 @@
   code, plus the non-vacuous check); `readSpread`; the `blockWindow` span (k = floor(0.133 / (1/30) + 1e-6) = 4 at d = 0, 1 at d = 1);
   the predicted speed from the assumed jump's air time; humans and bots read the same way; the `phaseboth` removal.
   Cleanup some time: the 0.6 / +4 / 0.02 literals copy `planAttack`'s court bounds; move both copies to shared named locals together.
-
-### R-073 — major (Q-023, found by Coder A in the A-056 lag row; classes A time base / G latency) — at 0.1 s lag a human can't block a bot spike from deep: the entry falls in a window neither side checks
-- **Status:** **Fix 4 Studio rows ✅ 1:12 PM PST Nov 28** (A, 2e3c704): lag 0.2 25 / 25 blocked **at the entry** (was 5 / 17, and those were deeper on the path), lag 0.1 10 / 10, lag 0 2 / 2, late-jump control 0 / 3. The rewind of 0.228–0.247 s sits just under MaxRewind, matching A-064's budget. These rows stand once R-079's facing re-check confirms the human faced the net (STATUS says facing +X; A claimed R-079 at 1:08). The `no_ball` race → R-080. - **Status:** **FIXED in code 10:02 AM PST Nov 28** (B, f414190):
-  - the continuous resolve walks each blocker up to its own coverage (bot: newest sample; human: newest fresh report, held while a stamped block is unconfirmed), capped at the net-range exit / net event / contact + MaxRewind;
-  - the earliest entry wins only once it is definitive; a late hit is applied at the entry and broadcast as a late server-resolved Block;
-  - stamped airborne / blockHeld flags (true only if the server agrees within ±MaxRewind);
-  - human hitters too; no double block (`blockSuperseded` for bots);
-  - 14 rows, incl. the Q-023 case and lag 0.1.
-  - **The 3 deviations are accepted:** no spike payload on late blocks (R-072's catch-up path), a bot's coverage = the newest sample, MatchSim unchanged.
-  - **Studio ✅ 10:35 AM** (A, 0eb23f4): lag 0 10 / 10, lag 0.1 10 / 10 (was 0 / 2), Bots6 0 rejections. Lag 0.2: 5 / 17. Reports arrive 0.217 s old, over `RootReportFresh` 0.2 → Q-027 → **A-064: fix 4 (B, small, after T-095 + R-077): Fresh = MaxRewind; never resolve an uncovered entry on the stale server root.** → **Fix 4 DONE 12:17 PM Nov 28** (B, 6c822cc): Fresh is derived from MaxRewind; `BlockResolve.coverage` → (final, tested), so the span a stream never reached is passed over untested (no false wipes); fallback players keep the server sample. Lag-0.2 rows a–d plus a mutation row. B notes that lag-0.2 deep blocks may now often succeed (the reports are used up to 0.25 s). **A: re-run the lag 0.2 row once (light).** CLOSED otherwise.
-- **Evidence (Studio, f9a9405):**
-  - The bot's spike reaches the human's box at contact + 0.085–0.09 s.
-  - T-089's server resolve covers [contact, server receipt] = contact + 0.06–0.08 s.
-  - At lag 0.1 the client gets the path at contact + 0.18–0.22 s, and the client blocks only against the drawn ball.
-  - So an entry in (server receipt, client receipt] is checked by nobody. At lag 0.1 that gap is ~0.12 s and covers almost every
-    human block of a deep bot spike. At lag 0 it is ~0.03 s.
-- **Fix (A-058: Coder A's proposal, the server option):**
-  1. **Continuous server resolve.** While a Spike / Feint path is live and unresolved, every Heartbeat run BlockResolve over
-     [last resolved end, the newest time each opposing blocker's stamped history covers]:
-     - for a human, its newest accepted RootReport clientTime;
-     - for a bot, now.
-     Stop at the path's first exit from the net range, a net event, or `MaxRewind` after contact. A block found late is applied at its
-     entry time, exactly like T-089's (BlockReveal on clients). A later client request for the same entry → `already_blocked`
-     (`lateRequestBlocked`), as today.
-  2. **The block flag must be on the same clock as the root.** Today the human's `blockHeld` / airborne flags are the server's (they arrive
-     ~L late), so at lag 0.1 the stamped root can be in the path while the server's flag still says "not blocking". So **R-068 item 4
-     moves here**: `airborne` and `blockHeld` ride in each RootReport under its clientTime, accepted only if they agree with the server's
-     own flags within ±(d + ε) (d = the per-player delay estimate; until R-068 lands, a fixed `Net.MaxRewind`).
-  3. Generalise it: the same continuous resolve for **human hitters' paths** against bot and human blockers, not just bot spikes.
-- **Tests (pure BlockResolve / HistoryStamp rows):**
-  - a 0.10 s entry with a 0.065 s bot receipt and reports 0.02 s behind → blocked by the server, on the right frame;
-  - an entry after the net-range exit → not blocked;
-  - a client request arriving later for the same entry → no double block;
-  - `blockHeld` in the report but the server flag false within the tolerance → block counts; a flag forged beyond the tolerance →
-    refused;
-  - a human hitter's path into a bot block resolved the same way.
-- **Pass (Coder A):** the A-056 lag 0.1 row re-run (target: post-commit running blocks on the path are blocked at lag 0.1 the same as at
-  lag 0), and a lag 0.2 spot check.
 
 ### R-069 — major (independent game-AI review 3:45 PM, verified in the code; classes D / F) — the bot planner and the bot body use different movement models, there is no reflex press, and commitDefence drops cells
 - **8:15 AM addendum (A-062):** the reflex layer also covers a **visibly missed owner touch**. When the owner's touch hasn't happened by the owner's contact + 2 × VirtualLatency + 1 frame, the backup (or nearest cover) may start a **dive** toward where the ball will be (the R-063 dive search), not a stand-still press. Row: `ownersMiss` → backups save some balls (today 0 / 42).

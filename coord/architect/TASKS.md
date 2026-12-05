@@ -53,8 +53,8 @@
 > - **Quality bar unchanged:** same rows, mutation checks and sweeps as if B did them. Every bot change reports the 60 × set sweep vs the current default hash.
 > **CURRENT ORDER (3:15 AM PST Dec 5; U2 trim: older check-in and order lines are in `coord/architect/archive/TASKS-log-nov30-to-dec5.md`, verbatim; grep it for a cited time or ID). Default hash a9923504.**
 > - **A:** **T-180** (claimed 3954dda) → T-194 part 4 uploads + the six-view T-194 Studio session (also carries the T-187 leftovers) **as soon as the human approves the upload folder** (HUMAN.md) → T-181 → T-182 → T-183 → T-184 → T-185 → T-186 → T-178 → T-169.2.
-> - **B:** **T-195** (audit the 9 old open reviews; tests / coord only) → STANDBY.
-> - **C:** **R-195** (claimed 05039b5) → T-174 part 2 → **T-189 part 0** (pure math only) → T-177 (after the human's key) → STANDBY.
+> - **B:** **R-063 fix 3** (dive search, flag `Bot.DiveSearch`) → **R-069** fixes 2–5 (one flag each; fix 3 on the board-0 path) → R-077 item 4 → STANDBY. Full text: `archive/REVIEWS-old-open.md`.
+> - **C:** **T-189 part 0** (claimed d164044, pure math only) → **R-068 #3** (one-way delay > 0.25 s) → T-177 (after the human's key) → STANDBY.
 > - **Animations are no longer paused** (the old "Animations PAUSED" line is archived; the human resumed them Dec 3–4: T-168 / T-169 / T-180 …).
 >
 > **STANDBY** (any lane with nothing claimable; handbook 04): delete a KILLED flag's dead branch once T-160 item 5 lists it and the Architect
@@ -65,6 +65,19 @@
 - **Spot-check CharacterController** (classes B / D / E / F / L): InputController drops presses during a freeze and defers releases; the dive, the queued dive and the jump charge run on `GameClock.localNow`, which stands still while frozen; a death mid-dive is dropped by `DiveMath.dropOnDeath` before the freeze return (R-193); a double dive press is guarded by `diving()`; the Zone is an end time evaluated per use; no `os.clock` / `tick`. No new R. Next spot-check: BodyAnimator.
 - **Lanes B and C were about to run dry**, so **T-189 part 0** (pure camera-shake and touch-sound math, no views) is queued for C after T-174 part 2.
 - **Order:** A: T-180 (claimed) → the uploads + six-view session as soon as the folder is approved → T-181 …; B: T-195 → STANDBY; C: R-195 (claimed) → T-174 part 2 → T-189 part 0 → T-177 (after the key) → STANDBY.
+**3:40 AM PST Dec 5 (live check-in):** reviewed 5627a2c..3cc66f7.
+- **B 3029372 (T-195 audit)** is ACCEPTED: it covers all 9 old reviews with evidence. B added a `pending` test option plus pending rows for R-023 fix 2 and R-036, checked by un-pending them; 2 of 2 mutants killed. **My verdicts are in REVIEWS.md:**
+  - R-073 CLOSED.
+  - B's new queue: **R-063 fix 3** (dive search) → **R-069** fixes 2–5 → R-077 item 4. Item 2 is dropped.
+  - R-068 #3 to C; the rest of R-068 and all of R-058 are deferred.
+  - R-023 folds into T-181 and R-036 into T-186 (A).
+  - R-038 waits for the human's 2-client session.
+  - B's AttackProbe mutation rows (d279494) are also accepted.
+- **A 3cc66f7 (T-180 part 2, Studio pairs; input lock on, nothing saved)** is RUN.
+  - Live sprint 24.4 studs/s: step time 0.267 s, head bob 2.7 %, lowest sole +0.031, 1-frame touches.
+  - **The silhouette bar is NOT met:** the forward arm hides the head at f9 / f13; head / hip is 1.62–2.01 against the clip's 2.1–2.9; the silhouette is too narrow (w/h 1.0–1.7 vs 1.8–2.3). The limbs-clear checks pass.
+  - **Next is part 3, a key fit:** FrontShoulder ~120–125, End.Lean toward −40, lower hips. Right call; it's the L13 three-camera read doing its job.
+  - **A-183 foot-lock: not needed.** A's live trace has each foot in the 0.05 band for 1 frame per step, so there is no skate to measure. Re-check after part 3's lower hips.
 **3:30 AM PST Dec 5 (live check-in):** reviewed 9de6bbc..5627a2c. CI green on 8b3f3a2 and c847dd1.
 - **A 8b3f3a2 (T-180 part 1, run pass 3 offline)** is IN CODE behind `Anim.RunCycle` 0, so the hash is unchanged.
   - Keys from the §4 table: a deeper lean (−55 / −46), arms out, splayed hips, root roll.

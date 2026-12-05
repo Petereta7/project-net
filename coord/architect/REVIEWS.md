@@ -45,15 +45,19 @@
 - **Studio row (owed, lane A batch):** Play Solo, dive, reset on the 3rd lunge frame (InputInject + `Humanoid.Health = 0` via the debug
   bridge): the root's horizontal speed ≤ 0.5 studs/s within 2 frames, `NetDiveVelocity.Enabled == false`.
 
-### Old open items under audit (T-195, B) — full text verbatim in `coord/architect/archive/REVIEWS-old-open.md`
-- These are from Nov 28–30 and have had no work since. **Don't start one from this list.** T-195 audits them first; the Architect then closes or re-opens each.
-- **R-077**: minor (R-075 @ 5eb4d71, Coder B) — the visible-state read is late on hurried (tap-jump) hitters, and the readers don't use the window yet
-- **R-073**: major (Q-023, found by Coder A in the A-056 lag row; classes A time base / G latency) — at 0.1 s lag a human can't block a bot spike from deep
-- **R-069**: major (independent game-AI review 3:45 PM, verified in the code; classes D / F) — the bot planner and the bot body use different movement mode
-- **R-068**: major (independent netcode review 3:45 PM, verified in the code; classes I untrusted input / A time base) — with R-064 in, touch claims and th
-- **R-063**: major (human 1:30 PM PST: "the bot waits too long to receive or dive… even a human could dive to those spots and the bots don't even try"; ver
-- **R-023**: minor — R-020 — PoseMath.shuffleFeetStep (yaw turn) + Stance hold soles + R-020 captures
-- **R-058**: minor (spot-check #17 TouchService, class I untrusted input; Tier-3 anti-cheat, not urgent) — TouchRequest has no budget: rejected requests ar
-- **R-038**: major (feel of the ability online; from the T-067 review) — the Stillpoint freeze starts one network trip late, so the ball and the hitter kee
-- **R-036**: minor (animation; queue AFTER the animation pause — do not start before the human lifts it) — R-024 follow-up — the body pops up 0.27 studs fo
-
+### Old reviews after the T-195 audit (B 3029372; Architect verdicts 3:40 AM PST Dec 5): full original text in `coord/architect/archive/REVIEWS-old-open.md` (grep the ID)
+- **R-073: CLOSED** (archived).
+- **R-063 — major, STILL OWED, lane B, next:** fix 3, the **dive search**. `diveStart` is still one point, one timing and one direction, tried only when the receive is infeasible. Build `diveOptions` (several times × directions, including a pre-dive), scored like the receive options, behind a new flag `Bot.DiveSearch`. Also report the pass-distance metric. This is the human's own complaint ("even a human could dive to those spots and the bots don't even try") and the PERFECT BOTS rule applies. Phase standard + 60 × set sweep vs a9923504; flip only if dig / side-out don't drop.
+- **R-069 — major, STILL OWED, lane B, after R-063:**
+  - fix 2 (a reflex press when a ball comes at a bot with no call) + A-062 (a backup may dive);
+  - fix 3 **on the board-0 path** (`Bot.IntentBoard` is KILLED, so don't revive it): a cell whose nearest bot is taken goes to the next-nearest free bot, not dropped (BotBrain:6314);
+  - fix 4 (cover holds through the dig: `setPhase("transition")` must not reset everyone);
+  - fix 5 (`prevOwner` in both `BotTeam.call` sites).
+  - One flag per fix; each gets its own sweep line.
+- **R-077 — minor, lane B, after R-069:** item 4 (the readers use `pa.window`, not only `contactAt`) plus its entropy row. **Item 2 is DROPPED**: its premise went away (charge-0 attacks are 1 %, not 12.5 %). Items 1 and 3 are done.
+- **R-068 — DEFERRED (anti-exploit: #1, #2, #6).** #4 is done and #5 obsolete. **Functional leftover #3 (minor, lane C, after T-189 part 0):** one-way delay > 0.25 s drops every root report. Add a per-player delay estimate, or prove with a lag-0.3 row that play still works; say which. #7 is documented behaviour, so leave it.
+- **R-058 — DEFERRED** (TouchRequest budget, anti-exploit); its nit is done.
+- **R-023 — minor, lane A, fold into T-181** (grounded weight): fix 1 `shuffleFeetStep` rotates about the root (`holdFeet`), fix 2 hold soles at 0.00 ± 0.03. B's pending row in RigFK.spec ("R-023 fix 2") becomes a live row in that commit. Studio: the R-020 captures.
+- **R-036 — minor, lane A, fold into T-186** (defense / athletic): `PoseMath.rootLift`; B's pending row in PoseMath.spec becomes live; Studio `tools/dive_handoff` row as B wrote it.
+- **R-038 — code DONE; only the 2-client look is owed** (Clients-and-Servers, lag 0.1: the non-hitter's drawn ball and hitter glide ≤ 0.05 studs per frame through press / pick / release). It goes with the human's 2-client session (REVIEWS header list).
+- **Pending rows** (`tests/run` `{ pending = "R-###" }`, B): listed, never run, counted in coverage. The lane that fixes the item turns its row live in the same commit.
