@@ -1,6 +1,6 @@
 ---
 name: master-prompt
-description: Turns a short or vague request into a complete, high-quality brief for Claude (or for another agent), then either carries it out or hands back the prompt. Use it whenever the user types /master-prompt, says "master prompt", "make this a better prompt", "improve / expand / rewrite my prompt", "write a prompt for the coder / agent / subagent", or gives a one-line task that will clearly need a fuller spec to come out well (a bug fix, a feature, research, a design or VFX pass, writing, data work, a plan). Also use it when writing a delegation brief for a subagent. It adds only what the model can't see (goal and why, the user's facts verbatim, scope, a pass/fail definition of done, the output format) and never invents requirements.
+description: Turns a short or vague request into a complete, high-quality prompt (a full spec) for Claude (or for another agent), then either carries it out or hands back the prompt. Use it whenever the user types /master-prompt, says "master prompt", "make this a better prompt", "improve / expand / rewrite my prompt", "write a prompt for the coder / agent / subagent", or gives a one-line task that will clearly need a fuller spec to come out well (a bug fix, a feature, research, a design or VFX pass, writing, data work, a plan). Also use it when writing a delegation brief for a subagent. It adds only what the model can't see (goal and why, the user's facts verbatim, scope, a pass/fail definition of done, the output format) and never invents requirements.
 argument-hint: "[short request]  (add 'prompt only' to get the prompt without running it)"
 ---
 
@@ -16,7 +16,9 @@ nothing else.
 
 ## Two modes
 
-- **Run** (default when the user gives a task): build the brief, show it compactly, then do the work against it.
+- **Run** (default when the user gives a task): build the full prompt (call it "the prompt" or "the plan", never "a
+  brief": users read "brief" as "short"), show it, then do the work against it **in full**. The expansion never shrinks
+  the job: research means complete research, a build means the complete build.
   If a blocking question exists (see "Ask or assume"), ask it first and stop.
 - **Prompt only** (the user says "prompt only", "just the prompt", "write a prompt for…", or the prompt is for another
   agent, a coder lane or a subagent): output the finished prompt in one code block, then the assumptions list.
@@ -35,7 +37,7 @@ The request is: $ARGUMENTS
    Context and point at it rather than writing a parallel spec. Facts you only remember (limits, prices, API behaviour)
    are assumptions until checked: label them.
 3. **Copy the user's facts verbatim**: names, numbers, files, quotes, tone words, deadlines. Keep the original request
-   sentence in the brief; add around it, don't paraphrase it.
+   sentence in the prompt; add around it, don't paraphrase it.
 4. **Fill the slots** below. Each line must trace to one of: *the user*, *observed context* (say where), a *labelled
    assumption*, or the *quality bar*. Delete any line with no origin.
 5. **Set the quality bar**: concrete acceptance criteria plus one check that comes back pass / fail, and the evidence to
@@ -109,7 +111,7 @@ For research, writing and plans, the Format slot (the deliverable's shape and ho
 
 ## Output
 
-**Run mode:** a compact brief (the filled slots, ≤ ~15 lines), then "Assumptions: …", then do the work. At the end,
+**Run mode:** the full prompt (the filled slots), then "Assumptions: …", then do the work in full. At the end,
 report against the done-criteria: what passed, with evidence, and what was not checked and why.
 
 **Prompt-only mode:**
