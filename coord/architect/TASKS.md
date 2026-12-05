@@ -154,10 +154,15 @@
 **8:40 PM PST Dec 4 (live):** the human asked for **complete** research → character positioning in 3 parts: weight and balance, root / feet / spacing, staging and camera (`docs/research/library/MOTION_*.md`). T-180 is extended (foot skate, bob, hop, splay); new **T-181** (landings and grounded weight), **T-182** (acceleration lean and drag), **T-183** (staging). Lane A order when back: R-193 / T-173 rows → T-180 → T-181 → T-182 → T-183 → T-178 → T-169.2.
 **9:30 PM PST Dec 4 (live):** **complete per-animation research** (attack, ball control, defense / athletic; `docs/research/library/ANIM_*.md`) → **T-184 / T-185 / T-186** (A, after T-183). T-183's back-set change is held until T-181's foot pin, because of Balance.spec. **Architect owes** the ANIMATION_RESEARCH §2 / §10.x sheet rows for T-185. Lane A order: rows → T-180 → T-181 → T-182 → T-183 → T-184 → T-185 → T-186 → T-178 → T-169.2.
 **10:10 PM PST Dec 4 (live):** **complete game-feel research** (impact visuals, camera / audio / haptics, responsiveness; `docs/research/library/GAMEFEEL*.md`) → **T-187** (quick wins: serve sound, puff off the ball, unshaken aim, press acknowledgement, contact sync, failure feedback, grade display), **T-188** (impact recipe system), **T-189** (shake / FOV / sound tiers / haptics / settings). The human picks the priority, feel or poses first (HUMAN.md).
-**11:35 PM PST Dec 4 (live):** the coders restarted from fresh clones in `C:\NET` (out of OneDrive). Human: "do both, order doesn't matter" → **lane A order: R-193 / T-173 Studio rows → T-187 (feel quick wins) → T-180 → T-181 → T-182 → T-183 → T-184 → T-185 → T-186 → T-178 → T-169.2.** Lane C: T-190 → T-191 → T-179 → T-174 part 1 → T-175 → T-176.
+**11:55 PM PST Dec 4 (live check-in):** the human answered all **16 picks** in his new inbox → **T-192** (apply them: idle breath 0.1, **ArmReach on with lean 10 = flip**, camera framed on high sets, own hitbox only in matches, slow-sink spike landing, no minimum wind-up, fidgets, one-leg idle, ball stick, impact flashes off by default, run bob after the capture; no auto-defaults ever) and **T-193** (C: seeded receive error). Coder commits:
+- **A 7b80781 (R-193 + T-173 Studio rows):** the T-173 rows **pass**: lag 0 has 9 of 11 turned 0.07–0.20 s before contact; lag 0.1 has 14 of 14 with no snap. → **B may flip `Bot.AimTurn` 1 now** (T-173 flip commit); the 2-client row is the human's (HUMAN.md). R-193's client half passes, but the server copy keeps lunge speed → **A-181: R-193 part 2 = server Died stop, lane C**. A is on T-187.
+- **C 3c4cec7, T-190 watchdog:** in code; CI running; accepted on green. The human must restart the launchers once for the watchdog to start (HUMAN.md).
+- **B 09d89ea, BotLatency rows:** CI green → accepted.
+ the coders restarted from fresh clones in `C:\NET` (out of OneDrive). Human: "do both, order doesn't matter" → **lane A order: R-193 / T-173 Studio rows → T-187 (feel quick wins) → T-180 → T-181 → T-182 → T-183 → T-184 → T-185 → T-186 → T-178 → T-169.2.** Lane C: T-190 → T-191 → T-179 → T-174 part 1 → T-175 → T-176.
 **11:00 PM PST Dec 4 (live):** **VFX and SFX skills** built and tested (`docs/skills/`): T-191 loads them for the coders. The VFX checker found the run smear's `#8FA6CC` underlay under 3:1 contrast on mid sky, the horizon and the court line; fix that when the smear is refined (T-170.A, Architect art).
 **10:20 PM PST Dec 4 (live):** **T-190 coder-loop watchdog** (C next, ahead of T-174). The human's PC mods (master-band, coder-watch, net-picks, studio-link) are built; open questions now live in `coord/architect/PICKS.json` (the net-picks inbox), with preview images in `docs/art/picks/`.
 > - **C:** **T-190** → T-179 → T-174 part 1 → T-175 → T-176 → T-174 part 2 → T-177 (after the key).
+> - **Now (11:55 PM):** C: T-190 (on green) → **R-193 part 2** → T-191 → T-179 → T-193 → T-174 part 1 …; B: **T-173 flip** → STANDBY; A: T-187 → T-192 Config items → T-180 …
 > - **A (when back):** R-193 / T-173 Studio rows → **T-180** → T-178 → T-169.2 …
 **5:07 AM PST Dec 4 (scheduled review, 13:07Z):** reviewed 836e628..2e2fcb7, coord only (no src / tests / .github change, so no CI run; last code CI green on 836e628). **B 203b082 (STATUS-B archive pass 1) accepted:** checked verbatim myself — `sort` of the old STATUS-B equals `sort` of (new STATUS-B + archive) with nothing lost; the only new lines are the archive header, the pointer line and B's own entry. Every archived review (R-153, R-157, R-165, R-168, R-172, R-175, R-176, R-184, R-185, R-186, R-192) is in `archive/REVIEWS-closed.md`. Claims match the queue: C 112f391 (T-173 part 2 readout re-run, B's logs predate `facingYaw`) and **B 2e2fcb7 (STANDBY rest re-face = my 4:59 AM nit) — yes, with one condition:** report the `Bot.AimTurn` 1 / MaxDeg 15 sim hash before and after. If it is unchanged, the MEASURED call stands. If it changes (anything reads a hitter's facing between rallies), re-run the MaxDeg 15 arm against the same rule (side-out / kill / dig SAME, whiffs ≤ +0.5 pt) before the flip, and C's readout names the sha its flag-1 logs ran on. BallRenderer spot-check (classes C / D / K): prediction exits (accepted, rejected by clientTime, os.clock timeout, practice toss, hide) all clear `pending`; reveal / dead-ball state is keyed to its track; the freeze hold is evaluated per frame from GameClock, not mirrored. No new R.
 **11:43 PM PST Dec 3 (live check-in):** **R-191 CLOSED** (A fc199aa): the run's live foot dip is fixed (min sole corner −0.557 → −0.000 over 6 241 frames; cause = the Root offset landing before the legs spread on blend-in). The run flag is still the human's call. **A-172 labelled lean pair delivered** (lean 10 = ~5° toward the ball; sent to the human with a recommendation). **Q-129 → A-177:** fix `footPlant` sole levelling for all grounded holds (root cause), not a wider guard; A, after T-169.2. **B: R-192 claim (00567d1, 06:06Z) passed 90 min with no commit or note**: no takeover; B posts progress on return.
@@ -1933,6 +1938,35 @@
     - a bounded joint jump on a pose switch;
     - mutations.
   - Studio before / after captures (dive → recover, hard landing). Flip to 1 if the pose_bench cost is in budget.
+
+### T-192 — Apply the human's picks of 11:50 PM PST Dec 4 (`coord/architect/PICKS.json`, answered)   [lane A unless marked]
+- **Status:** OPEN. Each item is small. Fold it into the named task when that task runs, or do it alone in a STANDBY slot.
+- **Now (A, one Config commit plus rows; flags handbook 07):**
+  - `Anim.IdleBreath.LegRise` **0.1**.
+  - `Anim.ArmReach` **1** with `Anim.Reach.Lean` **10**: this **flips the flag** (FLIPPED, `decide:` the human, pick `arm-reach`), which frees a ledger slot.
+- **Camera (A, its own small task, after T-187):**
+  - keep `ShoulderRight` 1.5 (no change);
+  - **keep the camera framed on high sets:** decouple the orbit from the aim above +20° of pitch, so the aim keeps pitching while the camera stays ≥ 2 studs high and ≥ 9 back (MOTION_STAGING_CAMERA §9). Rows: identical aim; framing at +30° and +45°.
+- **Hitbox visuals (A, small):** only your own in matches, everyone's in practice.
+- **Into T-184:** spike landing = **slow sink, SPIKED-like** (about 0.4 s to the low point, ANIM_ATTACK §3's option). **No minimum wind-up**: spikes stay instant, and the remote-spike "start from the cocked key" visual stays.
+- **Into T-186:** **idle fidgets yes** (`Anim.IdleFidget`, only while no ball is live) and **idle with weight on one leg, yes**.
+- **Into T-188:** the **ball sticks 1–2 frames to the hitter's own hand** on their spike (G1, hitter's screen only, then `ReconcileTime` catches it up), and **anime impact flashes off by default**, as a Flash-effects option.
+- **Into T-180:** capture the run at Bob **0.2 and 0.35**; the human picks after seeing both (pick `run-bob` stays pending for the capture). The run cycle switches on after T-180 (pick `run-cycle-on`).
+- **T-193, lane C:** the seeded receive error.
+- **Process:** the human answered "No" to auto-defaults, so a pick never takes its default on its own; it waits for him.
+
+### T-193 — Predict the receive error: shared seed so receives stop swerving (human pick `receive-seed`, GAMEFEEL_RESPONSIVENESS §3.4)   [lane C, netcode]
+- **Status:** OPEN, lane C, after T-190 / T-191 / T-179.
+- **Do:** the server's receive direction error for a player's touch is drawn from a seed both sides know: a per-rally seed sent in PlayerState, plus the touch count of the rally. The client's prediction draws the same error, so the predicted path matches the server's and there is no 0.1 s swerve.
+  - Bots and the sim keep their own RNG path, so `--same` stays IDENTICAL and the hash is unchanged.
+  - The seed changes every rally and is only sent to the receiving player's team.
+- **Rows:**
+  - client and server error agree for the same seed and count;
+  - different rallies give different errors;
+  - the error's distribution is unchanged (KS check over 10k draws against the old RNG);
+  - mutation: an unsynced seed fails the agreement row.
+- **Studio (A batch):** a receive below full charge shows no visible swerve after contact, at lag 0 and 0.1.
+- **Risk noted (the human accepted it):** a modified client could read its error ahead of time. It is small, because the error is bounded and the player can't change it.
 
 ### T-191 — Load the VFX and SFX skills in the coders' sessions (`docs/skills/`)   [lane C, small]
 - **Status:** OPEN, lane C, after T-190.

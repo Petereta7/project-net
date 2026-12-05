@@ -634,3 +634,5 @@
 - **DECIDED (human, via the picks inbox, 2026-12-05 07:50Z) [pick:idle-one-leg]:** Idle stance with weight on one leg? → **Yes**
 - **DECIDED (human, via the picks inbox, 2026-12-05 07:51Z) [pick:run-bob]:** Run: how much can the front foot lift off the floor after each step? → **Decide after the capture**
 - **DECIDED (human, via the picks inbox, 2026-12-05 07:51Z) [pick:owed-defaults]:** If a pick goes unanswered for 3 days, it takes the recommended option? → **No, always wait for me**
+- [ ] (T-190 / Architect, 11:55 PM PST Dec 4) **In the morning:** close the three coder windows and start them again with the `Start ProjectNET` shortcuts in `C:\NET\project-net`. That starts the new watchdog, which restarts a dead coder by itself. (Tonight's loops run without it.)
+

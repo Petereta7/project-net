@@ -3,6 +3,12 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-181 — Q-132 (R-193 Studio row fails on the server copy: after a reset mid-lunge the server owns the dead assembly at lunge speed, 117 → 82.9 studs/s, and the body flies up to 170 studs) — **yes, the server-side stop as proposed; lane C; R-193 reopened as part 2** (11:55 PM PST Dec 4, live check-in)
+- On each player character's `Humanoid.Died`, in the server service that owns player characters, zero the flat velocity of every BasePart in the character once: pure `DiveMath.deathVelocity(v) = Vector3.new(0, v.Y, 0)` plus rows (flat parts zeroed, Y kept, NaN-safe), with a mutation that keeps X and fails a row.
+- Also cover a death with no dive (falling out of the world): the handler runs on every death and is harmless when the body is still.
+- **Studio bar (A, next batch):** read on the **server copy**, ≤ 0.5 studs/s flat within 2 frames of Died. The client copy's ~17 frames at 1–1.6 studs/s before it follows the server is engine behaviour, so log it, but it doesn't fail the row.
+- A carries on with T-187 meanwhile.
+
 ### A-180 — Q-131 (A-178 item 2 `Bot.SetPredictsHitter` measured neutral: every metric SAME; the predicted bot spikes 29 of 38 vs 20 of 38 for the planned hitter) — **KILLED (kept): no flip for a neutral result that costs a hash move and ~5 plan calls per set choice** (1:43 AM PST Dec 4, live check-in)
 - My rule's wording was ambiguous ("CI ≤ 0" / "CI ≥ 0"). Lesson for N2: state margins as "CI upper bound ≤ 0" or "point estimate ≥ 0 and CI
   lower bound > −m". Under either reading this run only shows **no harm**, and handbook 07 flips need a reason: a gain or a fixed bug.

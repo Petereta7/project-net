@@ -41,8 +41,9 @@
         "0.05"
       ],
       "recommended": "0.1",
-      "status": "open",
-      "asked": "2026-12-04"
+      "status": "answered",
+      "asked": "2026-12-04",
+      "answer": "0.1"
     },
     {
       "id": "arm-reach",
@@ -54,10 +55,11 @@
         "Keep off"
       ],
       "recommended": "On, lean 10",
-      "status": "open",
+      "status": "answered",
       "asked": "2026-12-04",
       "image": "docs/art/picks/arm-reach.png",
-      "imageCaption": "Arm reach at contact: lean 0 vs lean 10."
+      "imageCaption": "Arm reach at contact: lean 0 vs lean 10.",
+      "answer": "On, lean 10"
     },
     {
       "id": "camera-shoulder",
@@ -69,8 +71,9 @@
         "Keep 1.5"
       ],
       "recommended": "2.5 studs",
-      "status": "open",
-      "asked": "2026-12-04"
+      "status": "answered",
+      "asked": "2026-12-04",
+      "answer": "Keep 1.5"
     },
     {
       "id": "camera-high-sets",
@@ -81,8 +84,9 @@
         "No, leave it"
       ],
       "recommended": "Yes, keep it framed",
-      "status": "open",
-      "asked": "2026-12-04"
+      "status": "answered",
+      "asked": "2026-12-04",
+      "answer": "Yes, keep it framed"
     },
     {
       "id": "hitbox-visuals",
@@ -93,8 +97,9 @@
         "Keep everyone's"
       ],
       "recommended": "Own only in matches, everyone's in practice",
-      "status": "open",
-      "asked": "2026-12-04"
+      "status": "answered",
+      "asked": "2026-12-04",
+      "answer": "Own only in matches, everyone's in practice"
     },
     {
       "id": "spike-landing",
@@ -105,8 +110,9 @@
         "Slow sink (SPIKED-like)"
       ],
       "recommended": "Quick (real)",
-      "status": "open",
-      "asked": "2026-12-04"
+      "status": "answered",
+      "asked": "2026-12-04",
+      "answer": "Slow sink (SPIKED-like)"
     },
     {
       "id": "spike-min-windup",
@@ -117,8 +123,9 @@
         "No, keep instant"
       ],
       "recommended": "Yes, short minimum",
-      "status": "open",
-      "asked": "2026-12-04"
+      "status": "answered",
+      "asked": "2026-12-04",
+      "answer": "No, keep instant"
     },
     {
       "id": "ball-stick",
@@ -129,8 +136,9 @@
         "No"
       ],
       "recommended": "Yes",
-      "status": "open",
-      "asked": "2026-12-04"
+      "status": "answered",
+      "asked": "2026-12-04",
+      "answer": "Yes"
     },
     {
       "id": "receive-seed",
@@ -141,8 +149,9 @@
         "No"
       ],
       "recommended": "Yes",
-      "status": "open",
-      "asked": "2026-12-04"
+      "status": "answered",
+      "asked": "2026-12-04",
+      "answer": "Yes"
     },
     {
       "id": "impact-frames",
@@ -154,8 +163,9 @@
         "Never"
       ],
       "recommended": "Off by default (option)",
-      "status": "open",
-      "asked": "2026-12-04"
+      "status": "answered",
+      "asked": "2026-12-04",
+      "answer": "Off by default (option)"
     },
     {
       "id": "idle-fidgets",
@@ -166,8 +176,9 @@
         "No"
       ],
       "recommended": "Yes",
-      "status": "open",
-      "asked": "2026-12-04"
+      "status": "answered",
+      "asked": "2026-12-04",
+      "answer": "Yes"
     },
     {
       "id": "idle-one-leg",
@@ -178,8 +189,9 @@
         "No"
       ],
       "recommended": "Yes",
-      "status": "open",
-      "asked": "2026-12-04"
+      "status": "answered",
+      "asked": "2026-12-04",
+      "answer": "Yes"
     },
     {
       "id": "run-bob",
@@ -191,10 +203,11 @@
         "Decide after the capture"
       ],
       "recommended": "Decide after the capture",
-      "status": "open",
+      "status": "answered",
       "asked": "2026-12-04",
       "image": "docs/art/picks/run-pass2.png",
-      "imageCaption": "Our run today (right): note the hips sinking through each held pose. The pass-3 capture will replace this."
+      "imageCaption": "Our run today (right): note the hips sinking through each held pose. The pass-3 capture will replace this.",
+      "answer": "Decide after the capture"
     },
     {
       "id": "owed-defaults",
@@ -205,8 +218,9 @@
         "No, always wait for me"
       ],
       "recommended": "Yes, after 3 days",
-      "status": "open",
-      "asked": "2026-12-04"
+      "status": "answered",
+      "asked": "2026-12-04",
+      "answer": "No, always wait for me"
     }
   ]
 }
