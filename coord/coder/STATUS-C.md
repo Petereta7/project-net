@@ -1301,3 +1301,56 @@
 - **Checks:** check_all PASS (7 checks, 429 s, affected 23 of 286 specs; 299 passed + 2797 cached). The default-hash WARN
   (Config / TuneList, other lanes) is not from this change.
 - **Next (C):** T-201 (receive timing ring) -> T-197 -> STANDBY.
+
+### T-201 — DONE (Coder C)
+- **Baseline:** origin/main 0ea1d013 (claim); default hash 1b08f2db; predicted: client-only cosmetic + one Config / Settings
+  default, no ball / touch / bot code read it, no hash change.
+- **Pure `src/shared/ReceiveRing.luau`:**
+  - `mine(startPos, rootPos, toucher, me)`: the drawn path starts on the other half from our root and we didn't touch it
+    (an opponent's touch, a bot's, a launch). Teammates' passes start on our half, so they never qualify.
+  - `window(traj, root, mult, now, landTime)`: the first PERFECT run (enter, exit) against **our own** receive box.
+    PERFECT = `TouchCallout.predictGrade("Receive", ...)`, the server's own rule (serverSweepSegment + gradeTouch +
+    Net.HitTolerance). The scan samples every `ScanStep` (1/120 s) from now − (MaxWindow + Fade) to now + Lead, follows
+    the exit past the horizon, and bisects both edges to 1e-4 s. A sample farther than the inflated box's bounding sphere
+    (+1 stud) skips the full grade; this only skips work. nil = the ball never reaches our perfect zone (not ours,
+    not in line, already past, or after the landing). This test also does the "nearest / assigned receiver" job: only the
+    player whose own box the ball crosses gets a ring.
+  - `target` = enter + Aim × (exit − enter). **Aim = 0.5, the middle of the perfect window** (Config). The task says
+    "reaches the perfect zone"; I aim at the middle so a ±1-frame press around the close is still PERFECT. `Aim = 0` gives
+    the entry instant if the Architect / human prefer that.
+  - `look(remaining, lead)`: hidden while remaining > lead; size = lerp(StartSize 7, EndSize 2.6 studs, 1 − remaining / lead);
+    EndSize at the target; then a 0.1 s fade at EndSize; nil after. `leadFor(target, t0)` = min(Lead 0.6, flight before the
+    target), so a spike shorter than 0.6 s still starts at full size at the contact.
+- **View `src/client/Controllers/ReceiveRingController.luau`:** one pooled BillboardGui (AlwaysOnTop, LightInfluence 0) on an
+  invisible anchor part (CanQuery / CanCollide / CanTouch off). Inside it, a transparent Frame with UICorner 0.5 and a
+  2 px UIStroke in T-188's receive orange #FF9A3C, so the centre stays clear. EndSize 2.6 is more than the 1.875-stud
+  ball, and a row pins ≥ 1.2 × the diameter. Timing uses the drawn clock (`BallRenderer:GetBallTimes`) and the ring sits on the
+  drawn ball. Hidden when: setting off, a replay is open, no ball in flight (rally end / dead ball), our own touch,
+  after our whiff (until the drawn path changes), no live character. The target is cached while the path, the Zone
+  multiplier and our root (0.1 stud / facing) stay the same; a nil answer is never cached. `ActionController:GetHitboxMult()`
+  is new (the Zone multiplier the hit tests use).
+- **Setting:** `ReceiveRing` = **true** by default (Config.Settings.Defaults). Graphics tab row 14, "Receive timing ring";
+  the note moved to row 15. No streak auto-hide yet (as asked).
+- **Rows (`tests/ReceiveRing.spec`, 6):** look table (lead, lerp, fade, NaN, never grows, clear centre); mine (own touch,
+  teammate pass, opponent / bot, launch, mirrored side); **(slow)** straight / lob / spike × 30 / 60 / 144 fps × 2 phases:
+  the target grades PERFECT, it stays the same on every frame, the ring appears within a frame of its lead out and near
+  full size, it never grows, it closes on the first frame at or after the target, that frame (or the one before) grades PERFECT,
+  it's gone after the fade, and the window edges match the unfiltered rule with no earlier perfect run at 1/480 s; not ours (root 9
+  studs aside), already past, after the landing → nothing; an off-centre pass near the perfect band's Z edge: the
+  window edges match the unfiltered rule; wiring (setting default, menu row, hide rules, drawn clock, no remotes / waits).
+- **Mutations (4, all killed):** (m1) the lead-time sign flipped in look: rows 1 and 3 fail; (m2) target past the window:
+  row 3; (m3) mine without the side test: row 2; (m4) the scan's near bound × 0.2: row 4b. Rows 3 / 4 alone missed m4, so I
+  added 4b.
+- **Cost note:** in Lune one uncached `target` is about 1–2 ms (Lune's Vector3 is a userdata). In game it runs only while a
+  ball is in flight toward us, and only when the cache misses (we moved more than 0.1 stud). `PerfProbe` label
+  `ReceiveRingController.render`, so A can read it in the strip session.
+- **Standing rules:** no gameplay timing added (Lead / Fade are cosmetic, client-only; not in TuneList). No input decision
+  changed (rule 3); the ring reads input only to hide after a whiff. No remote and nothing networked: rule 5's lag row is part
+  of A's strip (the drawn clock follows BallTimebase).
+- **Hash:** not re-measured (check_all's Config WARN). The new keys are `HUD.ReceiveRing` and `Settings.Defaults.ReceiveRing`;
+  only ReceiveRing / its controller / the menu read them, never the sim, so no hash change is expected.
+- **Owed (lane A, Studio):** a gameplay-camera strip of three receives (soft, mid, spike) showing the ring close on the
+  touch frame; also check the ring never covers the ball, and read the `ReceiveRingController.render` PerfProbe line.
+- **Checks:** check_all PASS (all 7 checks, 985 s, full run: 261 of 287 specs reached; 2929 passed + 173 cached + 2 pending).
+  `tests/run ReceiveRing` 6 of 6 PASS. The default-hash WARN is the Config edit (see Hash). Studio: owed (lane A).
+- **Next (C):** T-197 (load master-prompt) -> STANDBY.

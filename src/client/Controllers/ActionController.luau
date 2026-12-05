@@ -1484,6 +1484,12 @@ function ActionController:IsSetArmed(): boolean
 	return st.armedSet ~= nil or st.setCharging
 end
 
+-- T-201: the Zone hitbox multiplier our hit tests use right now (1, or Zone.HitboxMultiplier while Zone is active);
+-- ReceiveRingController grades the perfect zone with it.
+function ActionController:GetHitboxMult(): number
+	return hitboxMult()
+end
+
 -- T-021: is a receive release armed right now (HitboxVisualizer pulses the receive box while it is)?
 function ActionController:IsReceiveArmed(): boolean
 	return armedReceive ~= nil

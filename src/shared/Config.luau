@@ -1025,6 +1025,24 @@ local Config = {
 				Off = { R = 255, G = 180, B = 90 }, -- T-187 item 7 / T-165, grade EARLY / LATE (accepted but off-centre)
 			},
 		},
+		-- T-201 receive timing ring (client-only, cosmetic; shared/ReceiveRing). A thin ring around the incoming ball, only on
+		-- the local player's screen and only for a ball from the other half that crosses their own receive box's PERFECT zone
+		-- (TouchCallout.predictGrade = the server's grade rule). It shrinks from StartSize to EndSize over Lead s and is
+		-- exactly EndSize at the perfect moment (Aim into the perfect window), then fades over Fade s. Sizes are the ring's
+		-- outer diameter in studs; the centre stays clear (EndSize > Ball.Diameter, ReceiveRing.spec pins it).
+		ReceiveRing = {
+			Lead = 0.6, -- T-201, s before the perfect moment the ring appears at StartSize
+			Fade = 0.1, -- T-201, s after the perfect moment it fades out at EndSize
+			Aim = 0.5, -- T-201, where in the perfect window the ring closes (0 = its first perfect instant, 0.5 = its middle)
+			StartSize = 7, -- T-201, studs (outer diameter at Lead s out)
+			EndSize = 2.6, -- T-201, studs (outer diameter at the perfect moment; the 1.875-stud ball fits inside)
+			Stroke = 2, -- T-201, px ring line thickness (thin)
+			Transparency = 0.15, -- T-201, the ring's line at full strength
+			ScanStep = 1 / 120, -- T-201, s between the perfect-window samples (edges then bisected to EdgeTolerance)
+			EdgeTolerance = 1e-4, -- T-201, s
+			MaxWindow = 0.6, -- T-201, s: the longest perfect window scanned (looks back MaxWindow + Fade, so a ring already closing keeps its target)
+			Colour = { R = 255, G = 154, B = 60 }, -- T-201, T-188's receive orange (Fx Receive Mid #FF9A3C)
+		},
 	},
 
 	-- T-028 aim camera (all TUNE). Mouse-locked over-the-shoulder camera; angles in degrees, distances in studs.
@@ -1397,6 +1415,7 @@ local Config = {
 			TouchCallouts = true, -- T-187 item 7, whiff EARLY / LATE, reject reason, timing grade + their sounds (matches and practice)
 			SoundVolume = 0.8, -- T-043, 0..1, multiplies every contact / bounce / net thump
 			CameraKick = true, -- T-162, the small camera kick on your own spike contact (Config.Camera.Kick)
+			ReceiveRing = true, -- T-201, the receive timing ring on your own incoming ball (human pick: ON by default)
 			HeatMapBetweenRallies = false, -- T-099 part 2: show the team heat map after each point we concede (hidden at the next serve); never forced on
 		},
 		-- T-041: numeric settings -> { min = , max = , step = } clamp range (SettingsSchema.sanitize); step is the slider's.

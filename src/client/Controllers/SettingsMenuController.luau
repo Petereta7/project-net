@@ -14,7 +14,7 @@
 --     applies live and SettingsSyncController saves.
 --   - Camera (T-042): Shift lock (pill toggle, mirrors Left Ctrl), Mouse sensitivity / Field of view / Start zoom
 --     (sliders: click or drag the track, value snapped to the Config.Settings.Ranges step), Invert Y.
---   - Graphics (T-042): Shadows, Post effects, Ball shadow, Landing marker, Hitbox visuals, Touch readout (practice),
+--   - Graphics (T-042): Shadows, Post effects, Ball shadow, Landing marker, Hitbox visuals, Touch readout (practice), Receive timing ring (T-201),
 --     FPS counter (pill toggles) + a note that Roblox's Graphics Quality lives in the Roblox menu.
 --   - Every option is a ClientSettings key: set -> applied live by its reader + saved (SettingsSyncController); the
 --     widgets follow ClientSettings.Changed (server load, Ctrl toggle, reset).
@@ -90,6 +90,7 @@ local GRAPHICS_KEYS = {
 	"FlashEffects",
 	"SoundVolume",
 	"TouchCallouts",
+	"ReceiveRing",
 	"HeatMapBetweenRallies",
 }
 
@@ -562,7 +563,8 @@ local function buildGraphics(parent: Instance)
 	toggleRow(graphics, 11, "Timing / miss callouts", "TouchCallouts") -- T-187 item 7
 	toggleRow(graphics, 12, "Spike effects", "ImpactEffects") -- T-194
 	toggleRow(graphics, 13, "Flash effects", "FlashEffects") -- T-194
-	note(graphics, 14, "Roblox's own Graphics Quality is in the Roblox menu (Esc -> Settings).")
+	toggleRow(graphics, 14, "Receive timing ring", "ReceiveRing") -- T-201 (Assist; default ON)
+	note(graphics, 15, "Roblox's own Graphics Quality is in the Roblox menu (Esc -> Settings).")
 end
 
 local function build()
