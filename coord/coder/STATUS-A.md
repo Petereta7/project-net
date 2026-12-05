@@ -5568,3 +5568,24 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   rojo ok. The first run failed TuneApply's plain-number scan (`SpikeContactLead = 1 / 120` is an expression) → `0.00833`.
 - **Hash:** Config / TuneList changed for client-only animation keys (`Anim.PlayerHoldBlendIn`, `PlayerHolds`, `SpikeContactLead`);
   no sim input reads them, so I expect 177f502c unchanged. Not re-measured (rule O2).
+
+### T-192 Config items — DONE: idle breath LegRise 0.1, arm reach on (FLIPPED) with Lean 10 (Coder A)
+- **Picks applied (11:50 PM Dec 4, `PICKS.json`):** `Anim.IdleBreath.LegRise` 0.2 → **0.1**; `Anim.ArmReach` 0 → **1** with
+  `Anim.Reach.Lean` 0 → **10**. The ArmReach tag is now `-- FLAG A made:T-161 decide:T-192 rule:none state:FLIPPED` (the tag's `decide:`
+  must be a unit ID, so it names T-192, the task that applies the human's `arm-reach` pick; the Config comment says so). `tools/flags`:
+  34 tagged, **BUILT 2, MEASURED 1** (undecided 3, one slot freed), FLIPPED 16. Per handbook 07 a FLIPPED flag wants a delete task for the
+  0 branch: the BodyAnimator `Tune.get("Anim.ArmReach") >= 0.5` gate. Your call whether it stays as a player-facing toggle (RELEASE) or goes.
+- **Rows:**
+  - tests/IdleBreath: config row → 0.1. The clip rows (head + shoulders +0.20, hand span +0.65) now run at an explicit `CLIP` param set
+    (LegRise 0.2), so the clip fit stays tested. New **T-192 default row:** head top +0.10 ± 0.01 on the T062 rig, shoulders with it,
+    seam ≤ 0.005 every frame, feet ≤ 0.01. The half-amp Ready row now scales with `IB.LegRise`. Mutation: LegRise back to 0.2 → the
+    config row and the new default row fail (hand-run, reverted).
+  - tests/ArmReach: row 8 expects `Anim.ArmReach` 1; row 11 expects `Reach.Lean` 10. The lean rows still pass explicit 0 / 10 params,
+    and the m4 gate source row is unchanged.
+  - tests/FlagLedger: unchanged. It parses a fixed fixture, not the live Config.
+- **Studio:** none for this item. The look was decided from the T-161 / A-172 captures (lean 0 vs 10 pair). The live arm reach + lean
+  playing by default goes into my next batched Play session (T-187 part 1's owed cursor aim row is in that session too).
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 6 checks (588 s; step 4 local; cache + affected full)`; rojo ok;
+  flags 34 tagged.
+- **Hash:** check_all warns `177f502c -> ?` (Config changed). Only BodyAnimator / PoseMath / ArmReach (client pose) read
+  `Anim.IdleBreath` / `Anim.ArmReach` / `Anim.Reach`, so no sim input changed and I expect 177f502c unchanged. Not re-measured (rule O2).

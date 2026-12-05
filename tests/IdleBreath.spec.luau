@@ -3,7 +3,7 @@
 -- the head and shoulders rise the clip's ~0.2 (A-158), chest pitch 2, shrug 0, Neck -1 keeps the head level, the arms
 -- flare out 12 deg and back (hand span +0.65, A-158), trailing the rise peak by 0.24 s, on a legs-apart Idle base pose
 -- (Poses.Idle: foot centres 1.6 +- 0.1, toe-out <= 10, soles 0.00 +- 0.03). T-172 (human pick (c)): the rise comes from
--- the legs (LegRise 0.2: knees / hips give at the exhale bottom, straight at the inhale peak, feet planted by leg IK),
+-- the legs (LegRise, the clip's 0.2 until T-192's pick of 0.1: knees / hips give at the exhale bottom, straight at the inhale peak, feet planted by leg IK),
 -- WaistRise 0, so the R15 waist seam never opens. Tested: the breath curve at the config params (rate from the stamina
 -- fraction, a phase that only advances, inhale peak at Inhale), the rise / flare / seam / feet on the live T062 rig
 -- (tests/RigFK after PoseMath.footPlant), the Waist-rise contrast (the seam opens), and the half-amplitude layer on
@@ -39,6 +39,10 @@ local MECH: PoseMath.IdleBreathParams = {
 	ArmLag = 0.18,
 }
 local MECH_RATE = 0.73
+-- T-192: the default LegRise is the human's 0.1 (11:50 PM Dec 4). The clip's 0.2 rows (head +0.20, shoulders with it,
+-- hand span) keep running at the clip value, explicitly.
+local CLIP: PoseMath.IdleBreathParams = table.clone(PARAMS)
+CLIP.LegRise = 0.2
 -- T-172 contrast: the A-158 rise from the Waist (WaistRise 0.2, legs straight). Same head rise, but the R15 waist seam
 -- opens as tall as the rise (A-158 Studio: 0.199 at the peak), which is why T-172 moved it to the legs.
 local WAIST: PoseMath.IdleBreathParams = table.clone(PARAMS)
@@ -92,7 +96,7 @@ return function(test)
 		expect.equal(IB.Rate, 0.75)
 		expect.equal(IB.TiredRate, 1.1)
 		expect.equal(IB.Inhale, 0.4)
-		expect.equal(IB.LegRise, 0.2) -- T-172: the rise from the legs
+		expect.equal(IB.LegRise, 0.1) -- T-172: the rise from the legs; T-192: the human's 0.1 (was the clip's 0.2)
 		expect.equal(IB.ArmFlare, 12)
 		expect.equal(IB.ArmLag, 0.18)
 		expect.near(IB.ArmLag / IB.Rate, 0.24, 1e-9) -- the clip's 0.24 s at full stamina
@@ -260,15 +264,27 @@ return function(test)
 	end
 
 	test(
-		"T-172 default on the T062 rig (rise from the legs): head + shoulders +0.20, seam shut every frame, feet still, hands +0.65",
+		"T-172 clip LegRise 0.2 on the T062 rig (rise from the legs): head + shoulders +0.20, seam shut every frame, feet still, hands +0.65",
 		function()
 			-- the head top rises the clip's 0.20 (T062: 0.199) and the torso's shoulders with it (the UpperArm centres
 			-- rise more: the flare lifts them)
-			local headRise, shoulderRise, span, seam, feet = rigBreath(PARAMS)
+			local headRise, shoulderRise, span, seam, feet = rigBreath(CLIP)
 			expect.near(headRise, 0.2, 0.02, "head rise")
 			expect.near(shoulderRise, headRise, SHOULDER_TOL, "shoulders rise with the head")
 			-- 12 deg of shoulder roll: hand span +0.65 +- 0.05 stud (the clip's +13 % of the height)
 			expect.near(span, 0.65, 0.05, "hand span change")
+			expect.truthy(seam <= SEAM_MAX, `waist seam gap {seam}`)
+			expect.truthy(feet <= FEET_MAX, `foot moved {feet}`)
+		end
+	)
+
+	test(
+		"T-192 default (LegRise 0.1) on the T062 rig: head + shoulders +0.10, seam shut every frame, feet still",
+		function()
+			-- MUTATION (T-192): LegRise left at the clip's 0.2 -> head rise 0.2, outside 0.10 +- 0.01 (and the config row fails)
+			local headRise, shoulderRise, _, seam, feet = rigBreath(PARAMS)
+			expect.near(headRise, 0.1, 0.01, "head rise")
+			expect.near(shoulderRise, headRise, SHOULDER_TOL, "shoulders rise with the head")
 			expect.truthy(seam <= SEAM_MAX, `waist seam gap {seam}`)
 			expect.truthy(feet <= FEET_MAX, `foot moved {feet}`)
 		end
@@ -347,7 +363,7 @@ return function(test)
 			for _, case in { { IDLE, 1 }, { READY, 0.5 } } do
 				local hold, amp = case[1] :: PoseMath.Pose, case[2] :: number
 				local headRise, _, _, seam, feet = rigBreath(PARAMS, hold, amp)
-				expect.near(headRise, 0.2 * amp, 0.02 * amp + 0.01, "head rise")
+				expect.near(headRise, IB.LegRise * amp, 0.1 * IB.LegRise * amp + 0.01, "head rise")
 				expect.truthy(feet <= FEET_MAX, `foot moved {feet} (amp {amp})`)
 				expect.truthy(seam <= SEAM_MAX, `waist seam gap {seam} (amp {amp})`)
 			end

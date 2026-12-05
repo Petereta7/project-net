@@ -1274,7 +1274,7 @@ local Config = {
 			WaistRise = 0, -- T-059 TUNE (T-172: 0, the rise is LegRise; any Waist rise opens the R15 waist seam as tall as itself), studs the upper body rises at the Waist at the inhale peak
 			NeckLift = -1, -- T-059 TUNE, degrees of neck pitch at the inhale peak (keeps the head level)
 			Shrug = 0, -- T-059 TUNE (A-158: 0, the shoulders ride the Waist rise with the head), studs both shoulders rise at the inhale peak
-			LegRise = 0.2, -- T-172 TUNE (was T-059's RootDip, the same mechanism), studs the legs lift the body from the exhale bottom to the inhale peak (standing Idle height at the peak), feet planted by leg IK. 0.2 = the clip's head rise; it takes ~55 deg of knee at the bottom on the T062 leg
+			LegRise = 0.1, -- T-172 TUNE (was T-059's RootDip, the same mechanism; T-192: 0.1, the human's pick of 11:50 PM Dec 4, was the clip's 0.2), studs the legs lift the body from the exhale bottom to the inhale peak (standing Idle height at the peak), feet planted by leg IK. The head top rises about as much (0.2 took ~55 deg of knee at the bottom on the T062 leg)
 			ArmFlare = 12, -- T-059 TUNE (A-158), degrees of shoulder roll outward at the arm peak (clip: hand span +13 % of the height, ~0.65 stud)
 			ArmLag = 0.18, -- T-059 TUNE, share of a breath the arm flare peaks after the upper body's rise peak (the arms trail the chest): 0.24 s at Rate 0.75
 		},
@@ -1293,9 +1293,10 @@ local Config = {
 		-- T-161 hands meet the ball (shared/ArmReach): for the last Reach.Lead s before a predicted contact (the drawn ball's
 		-- closest pass within Reach.PredictRadius of the shoulders, while a SetReady / Stance / Block / SpikeCharge hold waits
 		-- for it) the reaching arm(s) blend toward the ball by our own arm IK, then let go over Reach.Release s after the touch.
-		-- Cosmetic, client pose only (hitboxes and the sim hash unchanged). ArmReach 0 = off until the Studio captures pass.
-		-- FLAG A made:T-161 decide:T-161.D rule:none state:BUILT
-		ArmReach = 0, -- T-161 TUNE (discrete): 1 = the arm-reach layer on
+		-- Cosmetic, client pose only (hitboxes and the sim hash unchanged). T-192: on (the human's pick `arm-reach`, 11:50 PM
+		-- Dec 4, after the T-161 / A-172 captures), with Reach.Lean 10.
+		-- FLAG A made:T-161 decide:T-192 rule:none state:FLIPPED
+		ArmReach = 1, -- T-161 TUNE (discrete): 1 = the arm-reach layer on
 		Reach = {
 			Lead = 0.1, -- T-161 TUNE, s before the predicted contact the reach starts (research: 80-120 ms)
 			Release = 0.15, -- T-161 TUNE, s after the touch (or after the ball passes untouched) the arms let go
@@ -1307,9 +1308,9 @@ local Config = {
 			-- Live (T-161 captures) the touch fires 2-5.5 studs from the nearer shoulder. tests/ArmReach row 9 runs that table:
 			-- Slack 1.5 (A-172's first guess) leaves a spike touch at 4.8 studs at weight 0.93; 2.0 gives >= 0.97 on every row.
 			Slack = 2, -- A-172 TUNE, studs
-			-- A-172 part 2: the Waist tips up to this many degrees toward the ball, weighted like the arm (0 = off; the human's
-			-- look decides). Cosmetic: the ball and the hitbox never move.
-			Lean = 0, -- A-172 TUNE, degrees (max 10)
+			-- A-172 part 2: the Waist tips up to this many degrees toward the ball, weighted like the arm (0 = off; T-192: 10,
+			-- the human's pick with arm-reach). Cosmetic: the ball and the hitbox never move.
+			Lean = 10, -- A-172 TUNE, degrees (max 10)
 			-- studs around the ball centre per contact: Side = each hand out along the torso's right, Down = below the ball,
 			-- Back = toward the body. First guesses at Ball.Diameter 1.875 on the T062 rig, whose 2-stud torso keeps the sheet
 			-- hands 2.4 (Receive) to 4.1 (Set) studs apart and §8 (shoulder roll >= -40) can't bring them to the midline;

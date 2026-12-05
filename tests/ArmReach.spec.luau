@@ -300,9 +300,10 @@ return function(test)
 	)
 
 	test(
-		"T-161 row 8: BodyAnimator runs the reach layer only behind Anim.ArmReach (default 0) (m4)",
+		"T-161 row 8: BodyAnimator runs the reach layer only behind Anim.ArmReach (T-192: default 1) (m4)",
 		function()
-			expect.equal(Config.Anim.ArmReach, 0, "off until the Studio captures pass")
+			-- T-192: the human's pick `arm-reach` (11:50 PM Dec 4) flips the layer on, with the A-172 lean at its max 10
+			expect.equal(Config.Anim.ArmReach, 1, "on (the human's pick, T-192)")
 			local src = fs.readFile("src/client/Controllers/BodyAnimator.luau")
 			expect.truthy(
 				string.find(src, "require(ReplicatedStorage.Shared.ArmReach)", 1, true) ~= nil,
@@ -526,9 +527,9 @@ return function(test)
 	)
 
 	test(
-		"A-172 row 11: the lean knob (default 0; tips the Waist <= Lean x w toward the ball, inside §8) (m6: sign)",
+		"A-172 row 11: the lean knob (T-192: default 10, the human's pick; tips the Waist <= Lean x w toward the ball, inside §8) (m6: sign)",
 		function()
-			expect.equal(REACH.Lean, 0, "default off: the human's look decides")
+			expect.equal(REACH.Lean, 10, "T-192: the human's pick with arm-reach")
 			local root = RigFK.rootCFrame("T062")
 			for _, c in
 				{
