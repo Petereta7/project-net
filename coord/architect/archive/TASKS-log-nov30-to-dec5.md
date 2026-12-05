@@ -426,3 +426,34 @@
 **4:30 AM PST Dec 5 (live check-in):** reviewed 4ffe1e7..36b77cd. CI green on 36b77cd (contains 52885b8).
 - **A 52885b8 (T-180 part 3, key fit)** is IN CODE behind `Anim.RunCycle` 0. Studio re-capture: head / hip within 10 % in 3 of 4 frames (was 2), live head bob 4.4 %, 1-frame touches (no foot-lock), head rays at f9 / f13 16 / 11 of 162 (was 4 / 3). Row 19 (forward hand ≥ 0.2 below the head centre); m20 / m21 killed. **Q-136 → A-185:** the head is still hidden from the hip-height clip camera at a −55 lean whatever the arm does → accepted for this pass; **new pick `run-lean`** for the human (keep the deep lean vs more upright like his clip). A moved to **T-181** (claimed 4f62198).
 - **C 36b77cd (R-068 #3)** is FIXED IN CODE: a per-player delay estimate keeps a high-lag player's root reports (lag 0.3: ≥ 114 / 120 accepted; unchanged under ~0.2 s); 6 rows, 8 of 8 mutants killed; hash unchanged. A owes a lag-0.3 Studio row. C's queue: T-177 waits on the human's key → **STANDBY**.
+
+> **Dec 5, 5:55 AM → 7:35 AM entries (moved 9:10 AM to keep the TASKS header under 20 KB):**
+
+**7:35 AM PST Dec 5 (live check-in):** reviewed b334192..d3d4b6d. CI: 34c5d30 running (contains 4c12d75).
+- **A 4c12d75 (T-180 part 4, the clip's lean)** is IN CODE behind `Anim.RunCycle` 0. Start.Lean −42 / End −36, with the hips re-keyed to keep pass 3's world thigh angles; new row 20; 3 of 3 mutants killed. Studio: head bob 3.6 %, 10 / 12 one-frame touches. The head is still hidden at f9 / f13 (13 / 8 rays), and head ÷ hip matches at 2 of 4 → **Q-140 → A-190: the human judges by eye (pick `run-on`).** A is on **T-196** (claimed 8b6ba88).
+- **B** claimed the A-188 flip (905c0a7). **C 34c5d30 (STANDBY Signal mutation rows)**: 25 of 27 killed; accept on green.
+**7:20 AM PST Dec 5 (live check-in):** reviewed d1f6e5a..b334192. Several commits made before the 6:17 restart were only pushed after it. **B was alive the whole time.** CI green on 1cda6fa; b334192 is running.
+- **B 31efbe5 (R-063 fix 3, dive search)** is IN CODE behind `Bot.DiveSearch` 0. `diveOptions` tries 16 directions plus the exact bearing × every lunge frame × ball samples; 7 rows, 8 mutants killed; flag 0 IDENTICAL. Pass-distance metric: serve passes median 2.01 studs. Mirror sweep: dig +7.9 but side-out −6.0 → **Q-138 → A-187: one-team arm**.
+- **B 1cda6fa (R-069 fix 5)** is IN CODE behind `Bot.CallPrevOwner` 0, measured SAME on side-out / kill / dig → **A-188: flip it.**
+- **A b8c5eb2 (T-181 Studio session)** is RUN. The landing dip is 0.5 × scale live (hop 0.298, block 0.414, spike 0.518). It found three live gaps (block SplitStep on touchdown; pin release slides ≤ 0.15; landing recovery sole −0.068) → **Q-139 → A-189: T-181 part 4, bundled with A-186's refit.**
+- **C b68abf2 / 89681fc / b334192 (STANDBY Trajectory / BlockReveal / NetNames mutation rows)** are ACCEPTED on green.
+**7:20 AM PST Dec 5 (live, human):** four feel picks. (1) Every touch gets its own colour (T-188; set is mint, not gold). (2) Synth placeholder sounds now (the Architect makes them in `docs/art/sfx/`; T-189). (3) Camera shake is subtle and ON by default (T-189). (4) **No haptics.** A's order: T-180 part 4 → T-196 → **T-188 → T-189** → A-186 refit → T-182 …
+**7:10 AM PST Dec 5 (live, human):** yes to both picks → **T-196** (A, after T-180 part 4): the spike burst scales 0.8–1.15× with charge, and a 0.6× burst plays at the ball on the Stillpoint release.
+**7:05 AM PST Dec 5 (live check-in):** reviewed 36cc999..d1f6e5a.
+- **A d1f6e5a (T-194 six-view Studio session; input lock on; nothing saved)** is RUN, and checks a–f pass (T-194 status line). The before / after pairs show the layered impact plus the trail replacing the faint puff. A's two "for the human's eye" items are now **picks `spike-impact-scale` and `stillpoint-release-burst`**. Scaling the burst by charge *after* contact is allowed under R5: the ball speed already tells the opponent, so the burst reveals nothing new. Next for A: **T-180 part 4** (WIP in its stash).
+- **C aa442d1 (STANDBY ServeHold mutation rows)** is ACCEPTED: 24 of 24 killed.
+- **B:** no commit since the 6:17 restart.
+**6:45 AM PST Dec 5 (live check-in):** reviewed 0fa1bcb..36cc999. CI green on 36cc999. The human restarted all three loops at ~6:17 AM.
+- **A 776f2f3 (T-194 part 4)** is IN CODE: the six pass-2 textures are uploaded (Approved, owner 4668090481, sha256 matching STATUS) and in `Config.Anim.Fx.Textures`. Studio: PreloadAsync Success ×6, and `texturesReady` is true for Spike and Stillpoint, **so the new spike / Stillpoint VFX now play instead of the puff.** A has claimed **the T-194 six-view Studio session** (1a6d842).
+- **C d8b542f + 36cc999 (STANDBY PracticeMath and BallTimebase mutation rows)** are ACCEPTED: PracticeMath 50 → 63 of 72 killed (9 equivalent); BallTimebase 31 → 45 of 49 (4 equivalent). Nit: cc0f457 was a STATUS-only bookkeeping commit; fold such lines into the code commit (T-123 rule).
+- **B:** no commit since the restart; R-063 fix 3 is a long sweep.
+**6:10 AM PST Dec 5 (live, human):** the upload folder `C:/NET/project-net/docs/art` is approved in Studio → **A: do T-194 part 4 (uploads → `Config.Anim.Fx.Textures` → the six-view session) right after the T-181 Studio session, before T-180 part 4.** B's window was checked: it's still working on R-063 fix 3.
+**6:00 AM PST Dec 5 (live, human):** pick `run-lean` → **"Follow the clip"** → **T-180 part 4** (Start.Lean about −42, re-fit, clip-camera Studio pass), A next after the T-181 Studio session.
+**5:55 AM PST Dec 5 (live check-in):** reviewed b6e3244..0fa1bcb. CI green on 3b84032 / d8259b4.
+- **A 78061c9 (R-023 fix 1 + fix 2 for BlockReady)** is IN CODE.
+  - Planted shuffle feet now turn about the root (`PoseMath.holdFeet`): the turning drift goes 0.399 → 5e-7; 4 of 4 mutants killed.
+  - BlockReady stands 0.125 taller, so its soles go from −0.123 to +0.002.
+  - Stance / Ready / SetReady stay pending. **Q-137 → A-186:** refit them and re-key the pinned shots together, as one unit after the T-181 Studio session; Ready takes Root −0.215, with the dive row reading soles only at the planted frames.
+  - A has claimed **the T-181 Studio session** (0fa1bcb).
+- **C 3b84032 + d8259b4 (STANDBY JumpMath and Reconcile mutation rows)** are ACCEPTED: JumpMath went from 28 to 70 of 96 mutants killed (26 equivalent, listed); Reconcile from 34 to 38 of 41 (3 equivalent, listed). C is now on Trajectory rows.
+- **B:** still silent on R-063 fix 3 (since 3:44 AM).

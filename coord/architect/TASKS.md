@@ -52,9 +52,9 @@
 > - **NO MENUS / UI / CURRENCY / SHOP (human 9:44 PM: "no menu no UI no yen no shop none of that"):** build no menus, currency, shop, inventory or codes. **Core-function HUD is in scope** (human 9:48 PM: "the set and stamina bars u can work on those, anything that has to do with the core functions of the game u can continue to work on"). T-096 part 2 gives the set charge a proper bar: either the existing charge bar labelled "Set", or its own if that reads better. Stamina-bar improvements are fine too. Existing debug / test tools stay. **Coder C:** BotParams keeps `Bot.StillpointThink*`; just make sure no `Zone*` param is tunable (a row).
 > - **Quality bar unchanged:** same rows, mutation checks and sweeps as if B did them. Every bot change reports the 60 × set sweep vs the current default hash.
 > **CURRENT ORDER (3:15 AM PST Dec 5; U2 trim: older check-in and order lines are in `coord/architect/archive/TASKS-log-nov30-to-dec5.md`, verbatim; grep it for a cited time or ID). Default hash **1b08f2db** (CallPrevOwner flip, 7:42 AM).**
-> - **A:** **`Anim.RunCycle` flip to 1 (human pick `run-on-2`, small, do first)** → the owed T-196 Studio strips → **T-198 receive kick (+ T-185's receive keys; human 8:35 AM)** → **T-181 part 4 + A-186's hold refit** (A-189) → T-188 rest (per-touch colours) → **T-189** (shake on, synth sounds, no haptics, + case-study audio / accessibility) → **T-199** (near-miss + rally crowd) → T-182 → T-183 → T-184 → T-185 → T-186 → T-178 → T-169.2 → T-200 (later).
+> - **A:** **`Anim.RunCycle` flip to 1 (human pick `run-on-2`, small, do first)** → **T-198 receive kick (+ T-185's receive keys; human 8:35 AM)** → **T-181 part 4 + A-186's hold refit** (A-189) → T-188 rest (per-touch colours) → **T-189** (shake on, synth sounds, no haptics, + case-study audio / accessibility) → **T-199** (near-miss + rally crowd) → T-182 → T-183 → T-184 → T-185 → T-186 → T-178 → T-169.2 → T-200 (later).
 > - **B:** **A-188 flip `Bot.CallPrevOwner` 1** → **A-187 one-team arm for `Bot.DiveSearch`** → R-069 fixes 2–4 (one flag each; fix 3 on the board-0 path) → R-077 item 4 → STANDBY. Full text: `archive/REVIEWS-old-open.md`.
-> - **C:** **R-196** (hook paths, small) → **T-201** (receive timing ring, ON by default; human pick) → **T-197** (load master-prompt) → STANDBY mutation rows → T-177 (after the human's key).
+> - **C:** **R-196** (hook paths, small) → **R-197** (sync check `--deep`, small) → **T-201** (receive timing ring, ON by default; human pick) → **T-197** (load master-prompt) → STANDBY mutation rows → T-177 (after the human's key).
 > - **Animations are no longer paused** (the old "Animations PAUSED" line is archived; the human resumed them Dec 3–4: T-168 / T-169 / T-180 …).
 >
 > **STANDBY** (any lane with nothing claimable; handbook 04): delete a KILLED flag's dead branch once T-160 item 5 lists it and the Architect
@@ -65,6 +65,10 @@
 - **Spot-check CharacterController** (classes B / D / E / F / L): InputController drops presses during a freeze and defers releases; the dive, the queued dive and the jump charge run on `GameClock.localNow`, which stands still while frozen; a death mid-dive is dropped by `DiveMath.dropOnDeath` before the freeze return (R-193); a double dive press is guarded by `diving()`; the Zone is an end time evaluated per use; no `os.clock` / `tick`. No new R. Next spot-check: BodyAnimator.
 - **Lanes B and C were about to run dry**, so **T-189 part 0** (pure camera-shake and touch-sound math, no views) is queued for C after T-174 part 2.
 - **Order:** A: T-180 (claimed) → the uploads + six-view session as soon as the folder is approved → T-181 …; B: T-195 → STANDBY; C: R-195 (claimed) → T-174 part 2 → T-189 part 0 → T-177 (after the key) → STANDBY.
+**9:10 AM PST Dec 5 (live check-in):** reviewed c88a2c8..e107943. CI green on d673d86 (e107943 is coord only).
+- **A e107943 (T-196 Studio strips)** → **T-196 ACCEPTED**: the burst is visibly bigger at full charge, the release burst plays once, and the ball is clear from +0.066 (side) / +0.117 (gameplay; before that it's the hitter's own body, raycast-confirmed). **A also found a stale Rojo sync** (`FxMath` was the old copy while the stamp was current) → **R-197** (C: `sync_stamp --deep`), and handbook 08 now requires a full script check at the start of every Studio session.
+- **C d673d86 (STANDBY PerfMinute mutation rows)** is ACCEPTED (37 → 42+ killed with 5 rows). C claimed **R-196** (bb885a0).
+- **B:** no commit since 7:53 (on the A-187 one-team arm). Check again at 9:30.
 **9:05 AM PST Dec 5 (live, human):** three picks.
 - `run-on-2` → **turn the new sprint on**: A flips `Anim.RunCycle` 1 first (FLIPPED tag; the hash is unchanged since the sim never reads it; one Studio look at the live run).
 - `perfect-gameplay-edge` → **no: every grade plays the same**, and PERFECT stays looks and sound only. This overrides `GAMEFEEL_CASE_STUDIES.md` §5 Q2 and the P9 suggestion; no coder adds a gameplay bonus for a grade.
@@ -81,34 +85,6 @@
 - **A 749721c (T-196)** is IN CODE. `FxMath.chargeScale` 0.8–1.15 reads the charge from the launch speed (no payload change), for every viewer. The Stillpoint release burst is 0.6×, once per activation, with no burst on a drop / cancel. Studio strips owed. A claimed **T-188 part 1** (0e5840a).
 - **Human, pick `run-on`: "Lower the front arm first"** → **T-180 part 5** (A, next after T-188 part 1).
 - **C 34c5d30 / 0611493 / 279b3d6 (STANDBY Signal / ControlsPath / MapPace mutation rows)** are ACCEPTED on green.
-**7:35 AM PST Dec 5 (live check-in):** reviewed b334192..d3d4b6d. CI: 34c5d30 running (contains 4c12d75).
-- **A 4c12d75 (T-180 part 4, the clip's lean)** is IN CODE behind `Anim.RunCycle` 0. Start.Lean −42 / End −36, with the hips re-keyed to keep pass 3's world thigh angles; new row 20; 3 of 3 mutants killed. Studio: head bob 3.6 %, 10 / 12 one-frame touches. The head is still hidden at f9 / f13 (13 / 8 rays), and head ÷ hip matches at 2 of 4 → **Q-140 → A-190: the human judges by eye (pick `run-on`).** A is on **T-196** (claimed 8b6ba88).
-- **B** claimed the A-188 flip (905c0a7). **C 34c5d30 (STANDBY Signal mutation rows)**: 25 of 27 killed; accept on green.
-**7:20 AM PST Dec 5 (live check-in):** reviewed d1f6e5a..b334192. Several commits made before the 6:17 restart were only pushed after it. **B was alive the whole time.** CI green on 1cda6fa; b334192 is running.
-- **B 31efbe5 (R-063 fix 3, dive search)** is IN CODE behind `Bot.DiveSearch` 0. `diveOptions` tries 16 directions plus the exact bearing × every lunge frame × ball samples; 7 rows, 8 mutants killed; flag 0 IDENTICAL. Pass-distance metric: serve passes median 2.01 studs. Mirror sweep: dig +7.9 but side-out −6.0 → **Q-138 → A-187: one-team arm**.
-- **B 1cda6fa (R-069 fix 5)** is IN CODE behind `Bot.CallPrevOwner` 0, measured SAME on side-out / kill / dig → **A-188: flip it.**
-- **A b8c5eb2 (T-181 Studio session)** is RUN. The landing dip is 0.5 × scale live (hop 0.298, block 0.414, spike 0.518). It found three live gaps (block SplitStep on touchdown; pin release slides ≤ 0.15; landing recovery sole −0.068) → **Q-139 → A-189: T-181 part 4, bundled with A-186's refit.**
-- **C b68abf2 / 89681fc / b334192 (STANDBY Trajectory / BlockReveal / NetNames mutation rows)** are ACCEPTED on green.
-**7:20 AM PST Dec 5 (live, human):** four feel picks. (1) Every touch gets its own colour (T-188; set is mint, not gold). (2) Synth placeholder sounds now (the Architect makes them in `docs/art/sfx/`; T-189). (3) Camera shake is subtle and ON by default (T-189). (4) **No haptics.** A's order: T-180 part 4 → T-196 → **T-188 → T-189** → A-186 refit → T-182 …
-**7:10 AM PST Dec 5 (live, human):** yes to both picks → **T-196** (A, after T-180 part 4): the spike burst scales 0.8–1.15× with charge, and a 0.6× burst plays at the ball on the Stillpoint release.
-**7:05 AM PST Dec 5 (live check-in):** reviewed 36cc999..d1f6e5a.
-- **A d1f6e5a (T-194 six-view Studio session; input lock on; nothing saved)** is RUN, and checks a–f pass (T-194 status line). The before / after pairs show the layered impact plus the trail replacing the faint puff. A's two "for the human's eye" items are now **picks `spike-impact-scale` and `stillpoint-release-burst`**. Scaling the burst by charge *after* contact is allowed under R5: the ball speed already tells the opponent, so the burst reveals nothing new. Next for A: **T-180 part 4** (WIP in its stash).
-- **C aa442d1 (STANDBY ServeHold mutation rows)** is ACCEPTED: 24 of 24 killed.
-- **B:** no commit since the 6:17 restart.
-**6:45 AM PST Dec 5 (live check-in):** reviewed 0fa1bcb..36cc999. CI green on 36cc999. The human restarted all three loops at ~6:17 AM.
-- **A 776f2f3 (T-194 part 4)** is IN CODE: the six pass-2 textures are uploaded (Approved, owner 4668090481, sha256 matching STATUS) and in `Config.Anim.Fx.Textures`. Studio: PreloadAsync Success ×6, and `texturesReady` is true for Spike and Stillpoint, **so the new spike / Stillpoint VFX now play instead of the puff.** A has claimed **the T-194 six-view Studio session** (1a6d842).
-- **C d8b542f + 36cc999 (STANDBY PracticeMath and BallTimebase mutation rows)** are ACCEPTED: PracticeMath 50 → 63 of 72 killed (9 equivalent); BallTimebase 31 → 45 of 49 (4 equivalent). Nit: cc0f457 was a STATUS-only bookkeeping commit; fold such lines into the code commit (T-123 rule).
-- **B:** no commit since the restart; R-063 fix 3 is a long sweep.
-**6:10 AM PST Dec 5 (live, human):** the upload folder `C:/NET/project-net/docs/art` is approved in Studio → **A: do T-194 part 4 (uploads → `Config.Anim.Fx.Textures` → the six-view session) right after the T-181 Studio session, before T-180 part 4.** B's window was checked: it's still working on R-063 fix 3.
-**6:00 AM PST Dec 5 (live, human):** pick `run-lean` → **"Follow the clip"** → **T-180 part 4** (Start.Lean about −42, re-fit, clip-camera Studio pass), A next after the T-181 Studio session.
-**5:55 AM PST Dec 5 (live check-in):** reviewed b6e3244..0fa1bcb. CI green on 3b84032 / d8259b4.
-- **A 78061c9 (R-023 fix 1 + fix 2 for BlockReady)** is IN CODE.
-  - Planted shuffle feet now turn about the root (`PoseMath.holdFeet`): the turning drift goes 0.399 → 5e-7; 4 of 4 mutants killed.
-  - BlockReady stands 0.125 taller, so its soles go from −0.123 to +0.002.
-  - Stance / Ready / SetReady stay pending. **Q-137 → A-186:** refit them and re-key the pinned shots together, as one unit after the T-181 Studio session; Ready takes Root −0.215, with the dive row reading soles only at the planted frames.
-  - A has claimed **the T-181 Studio session** (0fa1bcb).
-- **C 3b84032 + d8259b4 (STANDBY JumpMath and Reconcile mutation rows)** are ACCEPTED: JumpMath went from 28 to 70 of 96 mutants killed (26 equivalent, listed); Reconcile from 34 to 38 of 41 (3 equivalent, listed). C is now on Trajectory rows.
-- **B:** still silent on R-063 fix 3 (since 3:44 AM).
 
 ---
 
@@ -1808,7 +1784,7 @@
 - **Accept:** a fresh session lists the skill; the sync row fails when the copy drifts.
 
 ### T-196 — Spike burst grows with charge; a small burst when Stillpoint releases the ball (human picks 7:10 AM PST Dec 5)   [lane A, small]
-- **Status:** OPEN, lane A, right after T-180 part 4.
+- **Status:** **ACCEPTED** (A 749721c code; Studio strips e107943, 9:10 AM PST Dec 5: burst ×1.15 at charge 1.00 vs ×0.91 at 0.33, live sizes exact; the Stillpoint release burst plays once at ×0.6; no effect covers the ball after +0.05 at 1.15×). Archive at the next scheduled run.
 - **Do:**
   1. **`spike-impact-scale`:** new `Anim.Fx.Spike.ChargeScale` { Min 0.8, Max 1.15 }. The impact layers (core, burst, shock ring, sparks, floor ring) are × lerp(Min, Max, the server's contact charge) **for every viewer**. This is after contact, so R5 holds: the ball speed already shows the power. The wind-up rule is unchanged (own grows, remote fixed 2.1). Pure `FxMath.chargeScale` + rows: monotone, clamped, NaN → Min, and × distanceComp and BurstScale. Both in TuneList.
   2. **`stillpoint-release-burst`:** when the freeze releases and the ball leaves toward the picked cell, play the spike burst + shock ring at the ball, scaled by new `Anim.Fx.Stillpoint.ReleaseBurstScale` 0.6. Spike colours. Once per freeze (`StillpointFxModel.freeze(false)` already returns true once), on the pooled SpikeFx rig. Not for the pick ripple. Rows: once per freeze, none after clearAll, ≤ 15 alive.

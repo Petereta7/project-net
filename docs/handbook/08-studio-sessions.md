@@ -8,6 +8,7 @@
    - the watchdog reports `ok`;
    - Studio's `Shared.SyncStamp` matches HEAD's stamp file;
    - `git diff <stamp sha>..HEAD -- src default.project.json` is empty.
+   - **Every synced script's Source matches its file on disk** (length or hash, all ~178 under shared / server / client). The stamp alone is not enough: on Dec 5 Rojo missed one file (`FxMath`) while the stamp was current (A e107943). Use `tools/sync_stamp --deep` once R-197 lands; until then, A's Source-length comparison snippet.
 3. **Plugin disconnected?** Run `tools/rojo_click.ps1 -Saved` (it clicks only inside Studio's window).
    - If the session's permission layer refuses it, **don't work around it** (no MCP mouse input).
    - Park the rows, write one `coord/HUMAN.md` line ("Rojo → Connect"), and do offline work.
