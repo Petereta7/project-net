@@ -1,6 +1,16 @@
 --!strict
 -- T-139 part 2: src/shared/PerfMinute (the per-minute perf line of the live recording), its server / client wiring, the
 -- headless recorder's perf=1 option and live_report's Perf section.
+-- Mutation notes (STANDBY, Coder C, 2026-12-05): 54 hand-written mutants of src/shared/PerfMinute.luau (round / ms scale;
+-- addStep's NaN / negative / inf guards, max, sample cap, n; serverStats' percentiles, rounding and reset; addFrame's guards,
+-- spike edge, worst; clientStep's ms scale, dt guards, due edge and reset; clientReport's rounding and reset; validReport's
+-- finite / whole tests, caps, spikes <= frames and rounding; allow's gap edge and window; forget; perfEvent's seconds and key)
+-- against every spec that requires it (PerfMinute; MatchRecord / LiveReport reach it only through this spec's rows).
+-- 37 killed before; the "mutation:" rows below kill 12 more (ms -> 0.1 ms; a 0 ms step / frame counts; an inf frame is
+-- ignored; clientStep's negative / inf dt guards and its `>=` due edge; client and server worst rounding; server mem
+-- rounding; worst's own cap; the userId string key). 5 equivalent: addStep / addFrame `> max` -> `>=` (the same value is
+-- kept), clientStep `dt > 0` -> `>= 0` (adds 0), clientStep without `dt == dt` (NaN > 0 is already false), and
+-- validReport's spikes cap -> math.huge (spikes <= frames <= PerfMaxFrames).
 
 local fs = require("@lune/fs")
 local Config = require("../src/shared/Config")
@@ -380,4 +390,69 @@ return function(test)
 		local empty = LiveReport.analyse("m2", lines[1], nil)
 		expect.equal(#LiveReport.perfLines(empty.perf), 0)
 	end)
+
+	test("mutation: every ms value rounds to 0.01 ms (not 0.1)", function()
+		local t = PerfMinute.newServer()
+		PerfMinute.addStep(t, 16.674, R)
+		expect.equal(PerfMinute.serverStats(t).max, 16.67)
+		local got = PerfMinute.validReport({ perf = { frames = 1, spikes = 0, worst = 16.674, mem = 1 } }, R)
+		expect.equal((got :: PerfMinute.Report).worst, 16.67)
+		local c = PerfMinute.newClient()
+		PerfMinute.addFrame(c, 16.674, R)
+		expect.equal(PerfMinute.clientReport(c, 1).perf.worst, 16.67)
+		-- memory to 0.1 MB on the server too (not only in the client's own report)
+		local m = PerfMinute.validReport({ perf = { frames = 1, spikes = 0, worst = 1, mem = 812.345 } }, R)
+		expect.equal((m :: PerfMinute.Report).mem, 812.3)
+	end)
+
+	test(
+		"mutation: worst and mem are accepted up to their own caps (PerfMaxFrameMs / PerfMaxMemoryMb)",
+		function()
+			expect.truthy(R.PerfMaxFrameMs > R.PerfMaxMemoryMb, "the caps differ, so a swapped cap shows")
+			local w = PerfMinute.validReport(
+				{ perf = { frames = 1, spikes = 1, worst = R.PerfMaxFrameMs, mem = R.PerfMaxMemoryMb } },
+				R
+			)
+			expect.truthy(w ~= nil, "both at their caps")
+		end
+	)
+
+	test("mutation: perfEvent keys players by the userId string (JSON object, not an array)", function()
+		local r = { frames = 1, spikes = 0, worst = 1, mem = 1 }
+		local ev = PerfMinute.perfEvent({ n = 0, p50 = 0, p99 = 0, max = 0 }, { [1] = r, [123] = r }, 60)
+		expect.equal(ev.players["1"], r)
+		expect.equal(ev.players["123"], r)
+		expect.equal(ev.players[1], nil)
+	end)
+
+	test("mutation: a 0 ms step / frame counts (only negative, NaN or inf ones are ignored)", function()
+		local t = PerfMinute.newServer()
+		PerfMinute.addStep(t, 0, R)
+		expect.equal(PerfMinute.serverStats(t).n, 1)
+		local c = PerfMinute.newClient()
+		PerfMinute.addFrame(c, 0, R)
+		PerfMinute.addFrame(c, math.huge, R)
+		expect.equal(`{c.frames} {c.spikes} {c.worst}`, "1 0 0")
+	end)
+
+	test(
+		"mutation: clientStep - a frame of exactly PerfSeconds is due; NaN / inf / negative dt never move the period",
+		function()
+			local P = R.PerfSeconds
+			local c = PerfMinute.newClient()
+			expect.truthy(PerfMinute.clientStep(c, P, R), "exactly PerfSeconds is due")
+			expect.equal(c.elapsed, 0)
+			-- an inf frame is not counted and doesn't make a report due
+			expect.truthy(not PerfMinute.clientStep(c, math.huge, R), "inf dt: not due")
+			expect.equal(`{c.frames} {c.elapsed}`, "1 0")
+			-- a NaN frame doesn't poison the sum: the period still ends on time
+			expect.truthy(not PerfMinute.clientStep(c, 0 / 0, R), "NaN dt: not due")
+			expect.truthy(not PerfMinute.clientStep(c, P - 1, R))
+			expect.truthy(PerfMinute.clientStep(c, 1, R), "due after NaN")
+			-- a negative frame doesn't take time back
+			expect.truthy(not PerfMinute.clientStep(c, P - 1, R))
+			expect.truthy(not PerfMinute.clientStep(c, -10, R), "negative dt: not due")
+			expect.truthy(PerfMinute.clientStep(c, 1, R), "due after a negative dt")
+		end
+	)
 end

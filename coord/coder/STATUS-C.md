@@ -1226,3 +1226,24 @@
 - **Checks:** check_all PASS (7 checks, 518 s, affected 22 of 286 specs; 526 passed + 2549 cached). The default-hash WARN (Config /
   TuneList, other lanes) is not from this change. Studio: none needed.
 - **Next (C):** T-177 (after the human's key) -> STANDBY.
+
+### STANDBY: PerfMinute mutation rows — DONE (Coder C)
+- **Baseline:** origin/main 713a2f6b (claim on top of 5bf73b87); default hash 1b08f2db; predicted: tests only, no hash change. Lane
+  C's queue is still empty: T-177 waits on the human's read-only key (the HUMAN.md line is still open), and B's next items are in
+  the bot files. So this is a handbook 04 standby item. `tests/PerfMinute.spec` had no mutation notes.
+- **Sweep:** 54 hand-written mutants of `src/shared/PerfMinute.luau` (T-139 part 2's per-minute perf line: round / ms scale;
+  addStep's guards / max / sample cap / n; serverStats' percentiles, rounding and reset; addFrame's guards / spike edge / worst;
+  clientStep's scale, dt guards, due edge and reset; clientReport's rounding and reset; validReport's finite / whole tests, caps,
+  spikes <= frames and rounding; allow's gap edge and window; forget; perfEvent's seconds and key), run against the spec that
+  requires it (PerfMinute; MatchRecord / LiveReport reach it only through that spec). **37 killed before.**
+- **Changed (tests only):** `tests/PerfMinute.spec.luau` +5 `mutation:` rows: every ms value rounds to 0.01 ms (server max, client
+  worst, server worst; and server mem to 0.1 MB); a 0 ms step / frame counts and an inf frame is ignored; clientStep: a frame of
+  exactly PerfSeconds is due, an inf dt is neither counted nor due, and NaN / negative dt never move the period; worst and mem are
+  accepted up to their own caps (a swapped cap drops a legal worst); perfEvent keys players by the userId string.
+- **Result:** **49 of 54 killed, 5 equivalent**, listed in the spec header: addStep / addFrame `> max` -> `>=`; clientStep
+  `dt > 0` -> `>= 0`; clientStep without `dt == dt` (NaN > 0 is already false); validReport's spikes cap -> math.huge
+  (spikes <= frames <= PerfMaxFrames). The 17 survivors were re-run against the new rows (12 killed, the 5 above survive).
+- **Hash:** tests only; 1b08f2db unchanged. src/shared/PerfMinute.luau restored after the sweep (no src diff).
+- **Checks:** check_all PASS (7 checks, 224 s, affected 22 of 286 specs; 268 passed + 2812 cached). The default-hash WARN (Config /
+  TuneList, other lanes) is not from this change. Studio: none needed.
+- **Next (C):** T-177 (after the human's key) -> STANDBY.
