@@ -1,6 +1,6 @@
 {
   "_about": "Open decisions for the human (Architect-owned). The net-picks mod shows status 'open' picks; an answer is appended to coord/HUMAN.md as a DECIDED line tagged [pick:<id>]. The Architect then sets status 'answered' with the answer.",
-  "updated": "2026-12-05T16:50Z",
+  "updated": "2026-12-05T17:05Z",
   "picks": [
     {
       "id": "gamefeel-priority",
@@ -290,8 +290,9 @@
         "No, looks only"
       ],
       "recommended": "Yes, a small edge",
-      "status": "open",
-      "asked": "2026-12-05"
+      "status": "answered",
+      "asked": "2026-12-05",
+      "answer": "No, looks only"
     },
     {
       "id": "receive-assist-ring",
@@ -302,8 +303,9 @@
         "No"
       ],
       "recommended": "Yes, optional (off by default)",
-      "status": "open",
-      "asked": "2026-12-05"
+      "status": "answered",
+      "asked": "2026-12-05",
+      "answer": "Yes, ON by default (human: \"I want to see what it looks like\")"
     },
     {
       "id": "run-on-2",
@@ -315,10 +317,11 @@
         "Keep the old run"
       ],
       "recommended": "Turn it on",
-      "status": "open",
+      "status": "answered",
       "asked": "2026-12-05",
       "image": "docs/art/picks/run-pass5-arm.png",
-      "imageCaption": "Top: pass 4 (arm at face height). Bottom: pass 5 (arm lowered, head visible). Side camera at hip height, like your clip."
+      "imageCaption": "Top: pass 4 (arm at face height). Bottom: pass 5 (arm lowered, head visible). Side camera at hip height, like your clip.",
+      "answer": "Turn it on"
     }
   ]
 }

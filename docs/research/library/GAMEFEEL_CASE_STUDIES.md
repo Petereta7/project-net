@@ -235,7 +235,7 @@ tuned by eye. p = power 0..1; g = grade multiplier; v_in = incoming ball speed.
   (SF6's colour language; the Evo Moment 37 lesson) argues for a minimal *public* perfect marker: one small sparkle, no
   sound, at remote scale, so teammates and spectators see a perfect dig or set. It reveals quality *after* contact, not
   power before it. Recommended: yes, minimal.
-- **Q2: should a perfect touch also give a gameplay edge?** Every successful game pairs the cosmetic perfect with a real
+- **Q2 — DECIDED by the human (9:05 AM Dec 5): no. Every grade plays the same; PERFECT is looks and sound only.** Original question: **should a perfect touch also give a gameplay edge?** Every successful game pairs the cosmetic perfect with a real
   delta (SF6's free punish, Sekiro's posture, Super Mario RPG's ×2). FIFA's removal shows the danger of a *big* one. This
   is a GDD decision, not a feel one. Recommended: a small edge (a cleaner set, a more on-target dig), tuned by the sim.
 - **Q3: optional receive assist ring.** Super Mega Baseball's shrinking focal ring and Super Mario RPG's fading "!"

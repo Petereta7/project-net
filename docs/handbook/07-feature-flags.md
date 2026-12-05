@@ -36,7 +36,7 @@ experiment flag until then (A-169).
 | Flag | State |
 |---|---|
 | `Anim.ArmReach` | **FLIPPED** (6a0156a, the human's pick `arm-reach`: on, lean 10) |
-| `Anim.RunCycle` | BUILT; the human's pick: switch on after T-180's exaggeration pass |
+| `Anim.RunCycle` | **FLIP ORDERED** (human pick `run-on-2`, 9:05 AM Dec 5, after T-180 pass 5); A commits it, then the row reads FLIPPED |
 | `Bot.TakeoffJumpRead` | BUILT, 0, decided by the A-164 step 4 phase standard (A-161, A-165) |
 | `Bot.BlockWipeAware` | BUILT, 0, decided by the A-164 step 4 phase standard |
 | `Bot.DirectionRead` | BUILT, 0, decided by the A-164 step 4 phase standard (A-165; kill rose +5.7 / +12.4 in e8dfcb0's read_cause) |

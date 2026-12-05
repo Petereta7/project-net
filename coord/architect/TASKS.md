@@ -52,9 +52,9 @@
 > - **NO MENUS / UI / CURRENCY / SHOP (human 9:44 PM: "no menu no UI no yen no shop none of that"):** build no menus, currency, shop, inventory or codes. **Core-function HUD is in scope** (human 9:48 PM: "the set and stamina bars u can work on those, anything that has to do with the core functions of the game u can continue to work on"). T-096 part 2 gives the set charge a proper bar: either the existing charge bar labelled "Set", or its own if that reads better. Stamina-bar improvements are fine too. Existing debug / test tools stay. **Coder C:** BotParams keeps `Bot.StillpointThink*`; just make sure no `Zone*` param is tunable (a row).
 > - **Quality bar unchanged:** same rows, mutation checks and sweeps as if B did them. Every bot change reports the 60 × set sweep vs the current default hash.
 > **CURRENT ORDER (3:15 AM PST Dec 5; U2 trim: older check-in and order lines are in `coord/architect/archive/TASKS-log-nov30-to-dec5.md`, verbatim; grep it for a cited time or ID). Default hash **1b08f2db** (CallPrevOwner flip, 7:42 AM).**
-> - **A:** **T-188 part 1** (claimed 0e5840a) → **T-180 part 5: lower the front arm (human 7:46 AM)** + the owed T-196 Studio strips → **T-198 receive kick (+ T-185's receive keys; human 8:35 AM)** → **T-181 part 4 + A-186's hold refit** (A-189) → T-188 rest (per-touch colours) → **T-189** (shake on, synth sounds, no haptics, + case-study audio / accessibility) → **T-199** (near-miss + rally crowd) → T-182 → T-183 → T-184 → T-185 → T-186 → T-178 → T-169.2 → T-200 (later).
+> - **A:** **`Anim.RunCycle` flip to 1 (human pick `run-on-2`, small, do first)** → the owed T-196 Studio strips → **T-198 receive kick (+ T-185's receive keys; human 8:35 AM)** → **T-181 part 4 + A-186's hold refit** (A-189) → T-188 rest (per-touch colours) → **T-189** (shake on, synth sounds, no haptics, + case-study audio / accessibility) → **T-199** (near-miss + rally crowd) → T-182 → T-183 → T-184 → T-185 → T-186 → T-178 → T-169.2 → T-200 (later).
 > - **B:** **A-188 flip `Bot.CallPrevOwner` 1** → **A-187 one-team arm for `Bot.DiveSearch`** → R-069 fixes 2–4 (one flag each; fix 3 on the board-0 path) → R-077 item 4 → STANDBY. Full text: `archive/REVIEWS-old-open.md`.
-> - **C:** **R-196** (hook paths, small) → **T-197** (load master-prompt) → STANDBY mutation rows → T-177 (after the human's key).
+> - **C:** **R-196** (hook paths, small) → **T-201** (receive timing ring, ON by default; human pick) → **T-197** (load master-prompt) → STANDBY mutation rows → T-177 (after the human's key).
 > - **Animations are no longer paused** (the old "Animations PAUSED" line is archived; the human resumed them Dec 3–4: T-168 / T-169 / T-180 …).
 >
 > **STANDBY** (any lane with nothing claimable; handbook 04): delete a KILLED flag's dead branch once T-160 item 5 lists it and the Architect
@@ -65,6 +65,10 @@
 - **Spot-check CharacterController** (classes B / D / E / F / L): InputController drops presses during a freeze and defers releases; the dive, the queued dive and the jump charge run on `GameClock.localNow`, which stands still while frozen; a death mid-dive is dropped by `DiveMath.dropOnDeath` before the freeze return (R-193); a double dive press is guarded by `diving()`; the Zone is an end time evaluated per use; no `os.clock` / `tick`. No new R. Next spot-check: BodyAnimator.
 - **Lanes B and C were about to run dry**, so **T-189 part 0** (pure camera-shake and touch-sound math, no views) is queued for C after T-174 part 2.
 - **Order:** A: T-180 (claimed) → the uploads + six-view session as soon as the folder is approved → T-181 …; B: T-195 → STANDBY; C: R-195 (claimed) → T-174 part 2 → T-189 part 0 → T-177 (after the key) → STANDBY.
+**9:05 AM PST Dec 5 (live, human):** three picks.
+- `run-on-2` → **turn the new sprint on**: A flips `Anim.RunCycle` 1 first (FLIPPED tag; the hash is unchanged since the sim never reads it; one Studio look at the live run).
+- `perfect-gameplay-edge` → **no: every grade plays the same**, and PERFECT stays looks and sound only. This overrides `GAMEFEEL_CASE_STUDIES.md` §5 Q2 and the P9 suggestion; no coder adds a gameplay bonus for a grade.
+- `receive-assist-ring` → **yes, ON by default** → **T-201** (C).
 **8:50 AM PST Dec 5 (live check-in):** reviewed 3df7c0d..782376e. CI green on 782376e and e1bb92a.
 - **A e1bb92a (T-188 part 1)** is IN CODE: pure `FeedbackMath.impactTier(kind, speed, grade?, isLocal, dist, teammate?)` plus the `Config.Feedback.Impact` rows (hold frames, size, sparks, life, alpha, own flash, both-hold, shape flags). It matches the case-study shape. The 8:55 additions (power × grade hold, spiker-longer stuff, public perfect sparkle) refine these rows.
 - **A 782376e (T-180 part 5, front arm lowered)** is IN CODE behind `Anim.RunCycle` 0: FrontShoulder 72 / 54, new FrontElbow / FrontArmIn keys, FrontArmOut 10 / 12. Head rays at f9 / f13 went 13 / 9 → **34 / 31** (the bar was ≥ 30). Bob 2.7 %, 1-frame touches; new row 21, 3 of 3 mutants killed. **Pick `run-on-2` to the human** with the pair image. T-196 Studio strips are still owed.
@@ -1721,6 +1725,23 @@
   3. For a STILL OWED item that a test can show, add a failing-today row **only if it is test-only and small**, marked pending (skipped with its ID), so the owed work has a ready check. Otherwise just describe it.
 - **Report:** a table in STATUS-B (ID, verdict, evidence, lane). R-038 and R-036 are lane-A topics (Stillpoint online feel; dive-end root pop): audit them from the code only, without Studio, and say what Studio row would confirm.
 - **Accept:** every one of the 9 has a verdict with evidence. The Architect then closes or re-opens each in REVIEWS.md.
+
+### T-201 — Receive timing ring: a ring on the incoming ball that shrinks to the perfect moment (human pick `receive-assist-ring`: ON by default, 9:05 AM PST Dec 5)   [lane C, view + Studio row by A]
+- **Status:** OPEN, **lane C next** after R-196 (C may build the client view; A takes the Studio row in its next batch). Client-only, cosmetic; the hash is unchanged.
+- **Why:** the research (`GAMEFEEL_CASE_STUDIES.md` §5 Q3; Super Mega Baseball's shrinking focal ring, Super Mario RPG's timing "!") shows a timing helper teaches the window. The human wants it **on by default** to see how it looks.
+- **Who sees it:** only the local player, and only on a ball **they** are about to receive: their team's side, and they're the nearest / assigned receiver (reuse the landing-marker logic). Never on opponents' screens and never before the opponent's contact. It starts after the ball leaves the attacker, so it reveals nothing R5 protects.
+- **Do:**
+  1. **Pure `ReceiveRing`:**
+     - from the drawn trajectory and the player's receive box, compute the time until the ball reaches the **perfect zone** (the same rule the server's PERFECT grade uses);
+     - ring radius = lerp(start, end, 1 − t / lead), with lead about 0.6 s; full size → the perfect size exactly at the perfect moment, then a 0.1 s fade;
+     - rows at 30 / 60 / 144 fps: the ring closes on the same frame the predicted grade would be PERFECT, within one frame, for straight / lob / spiked balls;
+     - nothing when the ball isn't yours or is already past.
+  2. **View:** one pooled ring (a flat billboard or SurfaceGui circle) around the ball, thin, in T-188's receive orange. It must never cover the ball (a ring with a clear centre). Hide it on a whiff, a touch, a rally end or a replay.
+  3. **Setting:** "Receive timing ring" in the Graphics / Assist tab, **default ON** (the human's pick). No auto-hide streak for now, so he can see it every time; the streak auto-hide is a later option.
+- **Done when:**
+  - the rows pass, plus a mutation row (a lead-time sign flip fails it);
+  - a Studio strip (gameplay camera) of three receives (soft, mid, spike) shows the ring closing on the touch frame;
+  - `lune run tools/check_all` passes.
 
 ### T-199 — Near-miss cues and a crowd that builds over the rally (`docs/research/library/GAMEFEEL_CASE_STUDIES.md` §3.5, rec. 10; human 8:55 AM PST Dec 5)   [lane A, after T-189]
 - **Status:** OPEN, lane A, after T-189 (it needs the crowd bed and the SoundGroups). Client-only, cosmetic; the hash is unchanged.
