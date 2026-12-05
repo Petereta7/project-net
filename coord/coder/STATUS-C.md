@@ -1141,3 +1141,28 @@
 - **Hash:** tests only; a9923504 unchanged.
 - **Checks:** src/shared/NetNames.luau restored after the sweep (no src diff). check_all PASS (7 checks, 233 s, affected 22 of 285 specs; fast 231 passed + 2818 cached). The default-hash WARN (Config / TuneList since 265b6946, other lanes) is not from this change. The first run failed at stylua on the new rows; formatted, re-run green. Studio: none needed.
 - **Next (C):** T-177 (after the human's key) -> STANDBY.
+
+### STANDBY: Signal mutation rows — DONE (Coder C)
+- **Baseline:** origin/main 96e5e2dc (claim 210594d7); default hash a9923504; predicted: tests only, no hash change. Lane C's queue is
+  empty (R-068 #3 and T-189 part 0 done; T-177 waits on the human's read-only key, HUMAN.md line still open; B's next items are
+  claimed and in the bot files), so handbook 04 standby. `tests/Signal.spec` had no mutation notes. Signal is the shared synchronous
+  event every client controller wires through (R-156 / R-159).
+- **Sweep:** 27 hand-written mutants of `src/shared/Signal.luau` (the traceback helper's string test and level, remove's
+  `table.remove` / guard / Connected, Connect's start state / no-op Disconnect / insert order, Once's disconnect / order / args /
+  returned connection, Fire's snapshot / Connected check / args / xpcall / first-error / warn / raise / error level / wrapping,
+  DisconnectAll's no-op / no clone / list-only clear, a shared handler list), run against every spec that requires it: Signal,
+  UnfreezeOrder. **19 killed before.**
+- **Changed (tests only):** `tests/Signal.spec.luau` +5 `mutation:` rows: Once passes its arguments and runs once when its handler
+  re-fires the signal (bounded to one re-fire, so a broken Once fails instead of recursing); a Once whose handler errors is still
+  disconnected; DisconnectAll clears Connected on Connect and Once connections and, from inside a Fire, skips the later handlers;
+  the first string error is re-raised unprefixed (level 0) and its traceback starts at the handler (level 2); errors after the first
+  are each warned (`Signal handler error: …`) and a lone error warns nothing. The warn row loads Signal.luau's source through
+  `@lune/luau` with its own `warn` (the module's global can't be replaced from a spec).
+- **Result:** **25 of 27 killed, 2 equivalent** (`remove` without `table.remove`, and `if index` as `if not index`: both only keep a
+  dead handler in the list that Fire skips; memory only, and Lune has no full collectgarbage to see it), listed in the spec header.
+- **Hash:** tests only; a9923504 unchanged.
+- **Checks:** src/shared/Signal.luau restored after the sweep (no src diff). The first sweep run hung on the Disconnect-no-op mutant
+  (the unbounded re-fire recursed with ever-growing tracebacks); I stopped it, put the line back by hand (git diff clean), bounded the
+  row and added a 30 s per-run timeout to the sweep. An orphaned `lune run tests/run Signal` from that stopped run may have outlived
+  it; I could not list processes to confirm. check_all PASS (7 checks, 208 s, affected 21 of 286 specs; 243 passed + 2818 cached). The default-hash WARN (Config, other lanes) is not from this change. Studio: none needed.
+- **Next (C):** T-177 (after the human's key) -> STANDBY.
