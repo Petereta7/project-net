@@ -17,6 +17,16 @@
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
+### R-195 — minor (found by the Architect: CI red on 450d06f; test infrastructure, lane C; class F) — check_all's affected set misses `CoordFiles.spec` when a STATUS file changes, so a STATUS lint failure only shows up in CI
+- **Status:** OPEN, **Coder C**, next after T-175 (small). (2:40 AM PST Dec 5)
+- **What happened:** C's 450d06f changed only `coord/coder/STATUS-C.md` plus tools / tests. check_all passed locally (affected 23 of 279), but CI's full suite failed `CoordFiles.spec:179` ("the repo's STATUS-<lane>.md files pass the lint": a heading not ending in `(Coder C)`). C fixed the heading in 774d2e4 within minutes, so main was red for about 10 minutes.
+- **Cause (likely, confirm it):** `TestImpact`'s header says coord/** changes "select a spec that reads them (tests/CoordFiles)". But that row builds its path by interpolation (`` `coord/coder/STATUS-{lane}.md` ``), and the scanner reads only literal paths, so a STATUS edit selects nothing.
+- **Fix (C, tests / tools only):** make a STATUS edit select `CoordFiles.spec`. Either name the three paths as plain literals in that row, or have `TestImpact.scan` treat an interpolated literal under `coord/` as a read of its folder. Pick one and say which in STATUS-C.
+  - **Row:** a selection for a change to only `coord/coder/STATUS-B.md` includes `CoordFiles.spec`.
+  - **Mutation:** the row fails if the interpolated form comes back.
+  - Also grep the other specs for interpolated `fs.readFile` / `fs.isFile` paths and list any that the graph can't see.
+- **Rule L0:** every coder commit touches a STATUS file, so this gap is hit every time; one CI-only failure is enough to close it.
+
 ### R-194 — major (found by Coder B in 01f28bd; test infrastructure + bot lane; classes F / determinism) — SetterCall's flag-1 "assign" row fails on Windows since T-155, and the PC's check_all reports it green
 - **Status:** **CLOSED** (1:45 AM PST Dec 5): part 2 C c58fed7 (platform in the TestCache key), part 1 B e38cac3 (net-clear guard) + 0cf2205 (per-scale memo, A-182; order-independent in 3 runs), CI green on 00e43a7. Archive at the next scheduled run.
 - **Where:** `tests/SetterCall.spec.luau:497` ("one attack from the real set": expected 0, got 1 on Windows, passes on Linux CI; B's bisect: first bad
