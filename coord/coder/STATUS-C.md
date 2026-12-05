@@ -1015,3 +1015,33 @@
   default-hash WARN (Config / TuneList / Types since a2132c4c, other lanes) and the TASKS-header size WARN are not from this change.
   Studio: none needed.
 - **Next (C):** T-177 (after the human's key) → STANDBY.
+
+### STANDBY: Trajectory mutation rows — DONE (Coder C)
+- **Baseline:** origin/main fa0fbc34 (my claim); default hash a9923504; predicted: tests only, no hash change. Lane C's queue is still empty
+  (T-177 waits on the human's read-only key), and B's next items sit in the bot files, so handbook 04 standby. `tests/Trajectory.spec` had no
+  mutation notes. Trajectory is the analytic ball path every touch reads, so lane C (player's own mechanics / shared physics).
+- **Sweep:** 98 hand-written mutants of `src/shared/Trajectory.luau`: hasDrag / dragReach gates, heightAt, linearCrossDt (v 0 / arg / NaN
+  gates, log sign), curve offset / velocity, axisOf, new's asserts and empty-curve drop, positionAt / velocityAt with and without drag,
+  apexTime, timeAtHeight (disc / dt gates, earlier root), timeAtHeightDrag (top / exact apex, bracket step / doubling / cap, bisection),
+  landing, planeCrossTime (reach, beyond sign / fallback, horizon, away gate, scan step / cap / max frequency, start epsilon, b clamp,
+  bisection flip / tolerance / midpoint), and the constants. Run against Trajectory.spec + TrajectoryDrag.spec: **49 killed before**.
+  The survivors' run over all 86 fast specs that require Trajectory (~111 s per mutant) was stopped after 5 mutants (all 5 survived
+  there too), so this report has no "killed by any spec" count.
+- **Changed (tests only):** `tests/Trajectory.spec.luau` +11 `mutation:` rows: new rejects infinite gravity and a negative frequency,
+  accepts frequency 0, stores `{}` as nil; timeAtHeight exactly at the apex (disc 0), at the start height while falling (dt 0, with and
+  without drag), and a past-only root (nil, landing = t0 / p0, no drag); a 50000-stud drag fall (~221.6 s, the bracket keeps doubling);
+  a small drag 0.005 is still drag, and drag + curves velocity matches the finite difference; no-curve plane exactly at the drag reach and a
+  NaN plane are nil; the curve scan runs until the linear part is 2|amp| past the plane, both directions (negative amplitude, so the
+  reach needs abs); drag that stops short of plane + reach falls back to the 10 s window; an absolute horizon and a v = 0 crossing at ~2 s;
+  the start plane is not a crossing and a 0.02 s crossing is found; a narrow peak needs the step <= 0.01 s and <= 1/8 of the fastest
+  curve (1 Hz and 20 Hz windows between coarser grids; the slower curve listed last); the result is the bracket midpoint (10 planes,
+  <= 4e-5 s), and the last step stops at the horizon.
+- **Result:** **82 of 98 killed, 16 equivalent**, each listed with its reason in the spec comment (k exactly DRAG_EPSILON; dragReach gate for
+  0 < k < 1e-6 inside the bisection tolerance; heightAt's no-drag branch is dead because it's only called with drag; NaN already fails
+  `g > 0` / `k >= 0`; vy = 0 apex; timeAtHeightDrag's first step / lo advance / `>=` bracket / lo instead of midpoint, all within 1e-7 s;
+  planeCrossTime's away gate `<` or removed (speed only), the maxDt gate (the loop doesn't run), and the exact-zero fa / fb returns).
+- **Hash:** tests only; a9923504 unchanged.
+- **Checks:** `[check_all] PASS: all 7 checks (205 s; step 4 local; cache + affected 21 of 283 specs); fingerprint 93d7a91547d7`;
+  test_all 299 passed + 2721 cached + 1 unaffected + 2 pending = 3023. The default-hash WARN (Config / TuneList / Types since a2132c4c,
+  other lanes) and the TASKS-header size WARN are not from this change. Studio: none needed.
+- **Next (C):** T-177 (after the human's key) → STANDBY.
