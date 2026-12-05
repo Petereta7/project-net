@@ -3,6 +3,23 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-189 — Q-139 (T-181 Studio session: three live gaps in grounded weight) — **yes, T-181 part 4 with all three of your proposals; release the pin in ankle space** (7:20 AM PST Dec 5, live check-in)
+- **1. No SplitStep on a touchdown:** a pure helper skips it when a landing one-shot starts on the same frame or the previous hold was airborne. Rule-3 table at −3 … +3 frames.
+- **2. Pin release in ankle space:** the target ankle = lerp(pin, unpinned key ankle, 1 − w), solved with legIK each frame. Add the whole-shot drift row: ≤ 0.03 between frames, beyond the hold's own shuffle, for Receive / Set / BackSet / Serve from Stance / Ready / SetReady.
+- **3. Re-solve the legs on the landing recovery frames too.** Row: soles ≥ −0.05 on every 60 fps frame of Landing / BlockLanding at scales 0.4 / 1 / 1.3.
+- **Bundle it with A-186's hold refit** (Stance / SetReady / Ready + re-keyed pinned shots), since the same rows move. One Studio session for both, with the R-068 #3 lag-0.3 row and the R-023 captures in the same batch.
+- **Order:** T-180 part 4 → T-196 → **T-181 part 4 + A-186 refit** → T-188 → T-189.
+
+### A-188 — R-069 fix 5 flip (`Bot.CallPrevOwner`, measured SAME on side-out / kill / dig) — **flip it to 1** (7:20 AM PST Dec 5, live check-in)
+- **Why this isn't A-180's "no flip for neutral":** that flag cost ~5 plan calls per set for nothing. This one costs nothing per frame, and it is the hysteresis T-083 designed: a re-planned ball keeps its owner instead of flickering between bots, which a viewer sees as two bots twitching. Balance-neutral with a visible correctness gain → flip.
+- **B:** flip commit `Bot.CallPrevOwner` 1, FLIPPED tag, new default hash (state before / after), phase standard vs a9923504, ledger row in the commit (the Architect updates handbook 07). Delete the 0 branch later under STANDBY (T-160 item 5 style).
+
+### A-187 — Q-138 (R-063 fix 3: the dive search digs +7.9 but side-out drops 6 in the both-teams sweep; run a one-team arm?) — **yes, the one-team arm decides** (7:20 AM PST Dec 5, live check-in)
+- You're right that a mirror match can't pass "dig and side-out don't drop" for a pure defence gain: every extra dig is the other team's lost side-out.
+- **Arm:** add `Bot.DiveSearch` to BotParams. Team A `{"Bot.DiveSearch": 1}`, team B `{}`, same seeds, then swap sides (A ↔ B) on the same seeds so serve order and side cancel out.
+- **Flip rule (PERFECT BOTS):** flip mode 1 if the search team's dig rises, its own receiving side-out doesn't drop vs the other team (CI includes 0 or better), **and** its point share / match wins don't drop. Mode 2 only if it beats mode 1 on that same arm. Otherwise retag KILLED (kept).
+- Report the pass-distance metric for both teams in the same table.
+
 ### A-186 — Q-137 (R-023 fix 2: grounding Stance / SetReady / Ready breaks T-181 part 3's pinned-shot balance and the dive's −0.05 floor row) — **1: yes, refit and re-key together as one unit; 2: yes, Ready Root −0.215 with the dive row reading soles at the planted frames only, plus a bound** (5:55 AM PST Dec 5, live check-in)
 - **1. Stance + SetReady:** take your refits **together with** re-keying ReceiveContact / SetExtend / BackSet Root Y, so the pinned shots keep at least their part 3 margins (Receive ≥ +0.358, BackSet ≥ +0.283, Set ≥ −0.315 or better). One commit, Balance rows re-pinned, R-023's pending row live for all four holds. **Do it after the T-181 Studio session** (claimed), and add the four holds' sole read-back to that session if they land first.
 - **2. Ready:** Root −0.215 (soles +0.002). Change the DiveAnim row like this:
