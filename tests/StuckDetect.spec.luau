@@ -218,6 +218,224 @@ return function(test)
 		end
 	)
 
+	-- Mutation rows (STANDBY, Coder B): a 43-mutant sweep over src/shared/StuckDetect.luau against this spec (its only
+	-- requirer; tests/StuckSim and tools/stuck_detect feed it) left 23 survivors on the fast tier. The four rows below kill 20.
+	-- The 3 left are equivalent: classify's `(px ~= 0 or pz ~= 0) and` guard (the dot with the zero vector is 0, never < 0);
+	-- reset's close() (the next push always finds the window uncovered and closes it); the compaction threshold 256 (any
+	-- threshold gives the same events: housekeeping only).
+	local function sample(t: number, gd: number, goalAt: number?): StuckDetect.Sample
+		return {
+			t = t,
+			x = 0,
+			z = 0,
+			far = gd > StuckDetect.GOAL_FAR,
+			goal = Vector3.new(gd, 0, 0),
+			gd = gd,
+			goalAt = goalAt,
+		}
+	end
+
+	test(
+		"mutation: onSchedule's speed (GOAL_FAR slack, time left, strict <); a near-goal sample anywhere in the window",
+		function()
+			-- need = (gd - GOAL_FAR) / (goalAt - t) < NET_MAX / WINDOW (0.5)
+			expect.truthy(
+				StuckDetect.onSchedule(sample(0, 10, 19.5)),
+				"9 / 19.5 = 0.46: the GOAL_FAR slack counts"
+			)
+			expect.truthy(
+				not StuckDetect.onSchedule(sample(100, 10, 110)),
+				"9 / 10 s left = 0.9: time left, not goalAt"
+			)
+			expect.truthy(not StuckDetect.onSchedule(sample(0, 2, 2)), "1 / 2 = 0.5 exactly: not < 0.5")
+			expect.truthy(StuckDetect.onSchedule(sample(0, 2, 2.1)), "1 / 2.1: on schedule")
+			-- a still body, goal 0.9 (near) or 1.2 (far) studs away: an event needs every sample in the window far
+			local function opensAt(near: (f: number) -> boolean): number?
+				local d = feed(150, function()
+					return Vector3.zero
+				end, function(f)
+					return Vector3.new(if near(f) then 0.9 else 1.2, 0, 0)
+				end)
+				local e = d.events[1]
+				return if e then e.at else nil
+			end
+			local a1 = opensAt(function(f)
+				return f < 30
+			end)
+			expect.truthy(
+				a1 ~= nil and math.abs(a1 - 90 * DT) < 1e-6,
+				`near at the window's start: opens at frame 90 ({a1})`
+			)
+			local a2 = opensAt(function(f)
+				return f >= 30 and f < 40
+			end)
+			expect.truthy(
+				a2 ~= nil and math.abs(a2 - 100 * DT) < 1e-6,
+				`near in the window's middle: opens at frame 100 ({a2})`
+			)
+		end
+	)
+
+	test(
+		"mutation: twitch by path or by reversals; the path bound follows the sample rate; a turnaround needs the path",
+		function()
+			local function kinds(d: StuckDetect.Detector): string
+				local k = {}
+				for _, e in d.events do
+					table.insert(k, `{e.kind}:{e.reversals}`)
+				end
+				return table.concat(k, ",")
+			end
+			-- 0.01-stud wiggle every frame, far goal: path 0.6 < 2 but ~59 reversals -> twitch
+			local d1 = feed(61, function(f)
+				return Vector3.new(if f % 2 == 0 then 0 else 0.01, 0, 0)
+			end, function()
+				return FAR
+			end)
+			expect.equal(d1.events[1] and d1.events[1].kind, "twitch", "tiny wiggle: twitch by reversals")
+			-- exactly MIN_REVERSALS (4) reversals, path 0.05: twitch on the first covered window
+			local d2 = feed(61, function(f)
+				return Vector3.new(
+					if f >= 10 and f <= 14 and f % 2 == 0 then 0.01 elseif f > 14 then 0.01 else 0,
+					0,
+					0
+				)
+			end, function()
+				return FAR
+			end)
+			expect.equal(kinds(d2), "twitch:4", "4 reversals")
+			-- 10 Hz, a sideways creep of 0.035 stud a sample: net 0.35 < NET_MAX, path 0.35 > 2 x 10 / 60 = 0.333, 0 reversals
+			local d3 = StuckDetect.new()
+			for k = 0, 10 do
+				StuckDetect.push(
+					d3,
+					1,
+					k / 10,
+					Vector3.new(0, 0, 0.035 * k),
+					Vector3.new(10, 0, 0),
+					true,
+					nil
+				)
+			end
+			expect.equal(kinds(d3), "twitch:0", "10 Hz creep: twitch by path at hz 10")
+			-- 60 Hz out 1.2 and back (path 2.4 > 2, 1 reversal), the goal 30 studs away and stable: twitch by path
+			local function outBack(g: number): Vector3
+				return Vector3.new(if g <= 30 then g * 0.04 else (60 - g) * 0.04, 0, 0)
+			end
+			local d4 = feed(61, outBack, function()
+				return FAR
+			end)
+			expect.equal(kinds(d4), "twitch:1", "out and back: twitch by path")
+			-- the same with a 60-frame freeze at the turn: frozen frames add no samples, so the rate stays 60 Hz
+			local function g(f: number): number
+				return if f <= 30 then f elseif f <= 90 then 30 else f - 60
+			end
+			local d5 = feed(
+				121,
+				function(f)
+					return outBack(g(f))
+				end,
+				function()
+					return FAR
+				end,
+				nil,
+				function(f)
+					return g(f) * DT
+				end
+			)
+			expect.equal(kinds(d5), "twitch:1", "out and back across a freeze")
+			-- one re-plan at the turn (the goal flips sides): a turnaround, path 2.4 > 2
+			local d6 = feed(61, outBack, function(f)
+				return if f <= 30 then FAR else -FAR
+			end)
+			expect.equal(kinds(d6), "turnaround:1", "re-plan at the turn")
+		end
+	)
+
+	test(
+		"mutation: goal drift (from the window's first goal, jumps > GOAL_FAR, toward / away) and the net bound",
+		function()
+			local still = function()
+				return Vector3.zero
+			end
+			-- a goal sliding 3 studs sideways over 1 s (0.05 a frame) is a re-plan, not a stable goal: no event
+			local d1 = feed(61, still, function(f)
+				return Vector3.new(10, 0, 0.05 * f)
+			end)
+			expect.equal(#d1.events, 0, "a sliding goal")
+			-- the goal stepping 0.8 stud every 10 frames: no step > GOAL_FAR, so no flapping plan: no event
+			local d2 = feed(61, still, function(f)
+				return Vector3.new(10, 0, 0.8 * (f // 10))
+			end)
+			expect.equal(#d2.events, 0, "0.8-stud goal steps")
+			-- the goal drifts 0.8 stud closer over the window (goal stable, distance shrank >= NET_MAX): no event;
+			-- 0.8 stud away: stuck
+			local d3 = feed(61, still, function(f)
+				return Vector3.new(10 - 0.8 * f / 60, 0, 0)
+			end)
+			expect.equal(#d3.events, 0, "goal drifting closer")
+			local d4 = feed(61, still, function(f)
+				return Vector3.new(10 + 0.8 * f / 60, 0, 0)
+			end)
+			expect.equal(StuckDetect.counts(d4).stuck, 1, "goal drifting away")
+			-- a body creeping 0.7 stud a second sideways: net 0.7 >= NET_MAX in every window: no event
+			local d5 = feed(181, function(f)
+				return Vector3.new(0, 0, 0.7 * f / 60)
+			end, function()
+				return Vector3.new(10, 0, 0)
+			end)
+			expect.equal(#d5.events, 0, "sideways creep 0.7 stud/s")
+		end
+	)
+
+	test(
+		"mutation: episodes: a reset restarts the window, 6 s stuck is one episode, stuck -> twitch upgrades it",
+		function()
+			-- stuck, one dead frame at frame 30, stuck again: the window restarts at frame 31 and opens at frame 91
+			local d1 = feed(150, function()
+				return Vector3.zero
+			end, function()
+				return FAR
+			end, function(f)
+				return f ~= 30
+			end)
+			local e1 = d1.events[1]
+			expect.truthy(
+				e1 ~= nil and math.abs(e1.at - 91 * DT) < 1e-6,
+				`opens at frame 91 ({e1 and e1.at})`
+			)
+			expect.truthy(
+				e1 ~= nil and math.abs(e1.from - 31 * DT) < 1e-6,
+				`from frame 31 ({e1 and e1.from})`
+			)
+			-- 6 s stuck at 60 Hz (past the 256-sample compaction): one episode to the end
+			local d2 = feed(361, function()
+				return Vector3.zero
+			end, function()
+				return FAR
+			end)
+			expect.equal(#d2.events, 1, "6 s stuck: one episode")
+			expect.truthy(
+				math.abs(d2.events[1].untilT - 360 * DT) < 1e-6,
+				`to the last frame ({d2.events[1].untilT})`
+			)
+			-- stuck 1.5 s, then a +-0.27 frame-rate oscillation 1.5 s: one episode, upgraded to twitch, reversals kept
+			local d3 = feed(180, function(f)
+				return Vector3.new(if f >= 90 and f % 2 == 1 then 0.27 else 0, 0, 0)
+			end, function()
+				return FAR
+			end)
+			expect.equal(#d3.events, 1, "one failure episode")
+			local e3 = d3.events[1]
+			expect.equal(e3.kind, "twitch", "upgraded")
+			expect.truthy(e3.reversals >= 50, `reversals {e3.reversals}`)
+			expect.truthy(
+				math.abs(e3.at - 60 * DT) < 1e-6 and math.abs(e3.from) < 1e-6,
+				`at 1 s from 0 ({e3.at}, {e3.from})`
+			)
+		end
+	)
+
 	test("R-117: the sim hook finds a twitch planted in a real match (goal flips every frame)", function()
 		local sim = MatchSim.new({ fps = 60, teamSize = 6, seed = 8500, practice = false, difficulty = 1 })
 		local d = StuckDetect.new()

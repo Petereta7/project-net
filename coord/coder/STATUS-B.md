@@ -1752,3 +1752,29 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Checks:** `lune run tools/check_all` → **PASS: all 7 checks** (170 s; affected 22 of 277 specs; 232 passed + 2643 cached = 2875);
   fingerprint 1086c49e48b0. Its default-hash WARN is for other lanes' Config / TuneList edits since a2132c4c, not this change. No Studio.
 - **Next (B):** STANDBY (lane B empty).
+
+### STANDBY StuckDetect mutation rows — DONE: 43-mutant sweep, 4 new rows kill all 20 killable survivors, 3 equivalent (Coder B)
+- **Pick:** CURRENT ORDER (1:55 AM Dec 5) B line: STANDBY (JumpSetTally rows done in 42239fe). Lane B has nothing claimable, so
+  handbook 04's standby "add a missing mutation row": `tests/StuckDetect.spec` had no mutation notes, and StuckDetect is the bot
+  twitch / stuck detector (R-117 / R-125). Claim 21f59a2. No pending X-###.
+- **Sweep:** 43 line-targeted mutants over `src/shared/StuckDetect.luau` (twitchPath's rate scale, onSchedule's nil / slack / time
+  left / strict `<`, classify's first / middle far checks, path sum, reversal step floor / dot sign / carry, goalMove's max / origin,
+  the goal-jump bound, the net bound, hz, the stable-goal bound, shrink, the schedule exemption, the twitch / turnaround tests, reset,
+  the live / goal gate, the equal-time skip, far, trim, compaction, the coverage test, the episode merge / upgrade / reversals /
+  untilT, from, counts) vs the only spec that requires it (StuckDetect; StuckSim and tools/stuck_detect feed it): **20 killed,
+  23 survived** on the fast tier.
+- **Rows (`tests/StuckDetect.spec.luau`, 4 `mutation:` rows, all fast):** (1) `onSchedule` at 9 / 19.5, 9 over 10 s left at t 100,
+  exactly 0.5 and 1 / 2.1; a near-goal sample at the window's start (opens frame 90) and middle (opens frame 100). (2) twitch by
+  reversals only (0.01 wiggle; exactly 4 reversals), by path only at 10 Hz (0.35 creep > 0.333) and at 60 Hz (out 1.2 and back), the
+  same across a 60-frame freeze (equal-time frames add no samples), and a re-plan at the turn = `turnaround:1`. (3) a goal sliding
+  3 studs or stepping 0.8 stud = no event, a goal drifting 0.8 closer = no event / away = stuck, a 0.7 stud/s sideways creep = no
+  event. (4) a dead frame restarts the window (opens frame 91, from frame 31), 6 s stuck past the 256-sample compaction = one episode
+  to the last frame, stuck → oscillation = one episode upgraded to twitch with its reversals and `from` 0.
+- **After: 40 of 43 killed**; the 3 left are **equivalent** (notes in the spec): classify's `(px ~= 0 or pz ~= 0)` guard (a dot with
+  the zero vector is never < 0), reset's `close()` (the next push always finds the window uncovered and closes it), and the
+  compaction threshold 256 (housekeeping; same events at any threshold).
+- **Hash:** a9923504 unchanged (tests only, no src change).
+- **Checks:** `lune run tools/check_all` → **PASS: all 7 checks** (522 s; affected 21 of 279 specs; 1856 passed + 1045 cached =
+  2901); fingerprint 4e8cc8d5681c. Its default-hash WARN is for other lanes' Config / TuneList / Types edits since a2132c4c, not this
+  change. No Studio.
+- **Next (B):** STANDBY (lane B empty).
