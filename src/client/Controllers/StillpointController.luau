@@ -10,11 +10,12 @@
 --     F frames (worst frame W ms)`. A map still computing when the freeze ends is dropped.
 --   * tiles (StillpointMath.mergeTiles) as flat parts on the floor in Workspace.NetStillpointMap (local only): blue
 --     covered / red open, Stillpoint.TileTransparency; a white tile under the cursor; the gray ColorCorrection is
---     eased to saturation -Stillpoint.MapGray for us so the colours still read (everyone else stays at -1).
+--     at saturation -Stillpoint.MapGray for us so the colours still read (everyone else -1): FreezeController owns
+--     the grade and its tween since T-194 part 3.
 --   * CameraController:SetMapView (at once, before the map is computed): a top-down view over the opponent's half (net at the left of the screen) from
 --     Stillpoint.MapHeight, tween Stillpoint.MapTween, cursor free; a countdown ring (shrinks to the untilT).
 --   * LMB on a drawn cell -> Net.StillpointPick { target = cell centre }, `[NET] Stillpoint pick sent (x, z)`. Clicks
---     outside the drawn cells are ignored. The map stays until the unfreeze. R-041: the server answers every pick
+--     outside the drawn cells are ignored. T-194 part 3: the send plays StillpointFx's ice ripple on the cell. The map stays until the unfreeze. R-041: the server answers every pick
 --     (TechniqueResult kind = "pick"); a reject flashes the cell red with the reason under the ring and allows another
 --     click, as does no answer within Ball.PredictionTimeout (StillpointMath pick state).
 --   * A-043 / R-041 / R-042 rules live in StillpointMath.defendersFromPayload (one helper for the client and bots).
@@ -25,7 +26,6 @@
 -- returns the last map { cells, blue, red, ms, side, contact } and StillpointCellAt (BindableFunction (x, z) ->
 -- "blue" | "red" | "none") the colour of the cell under a floor point.
 
-local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -43,9 +43,9 @@ local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
 local CameraController = require(script.Parent.CameraController)
 local InputController = require(script.Parent.InputController)
+local StillpointFx = require(script.Parent.StillpointFx)
 
 local MAP_FOLDER = "NetStillpointMap"
-local GRAY_EFFECT = "NetFreezeGray"
 local BLUE = Color3.fromRGB(40, 110, 255)
 local RED = Color3.fromRGB(235, 45, 45)
 local CURSOR_COLOR = Color3.fromRGB(255, 255, 255)
@@ -209,10 +209,6 @@ local function render()
 	if not state then
 		return
 	end
-	local effect = Lighting:FindFirstChild(GRAY_EFFECT)
-	if effect and effect:IsA("ColorCorrectionEffect") then
-		effect.Saturation = -Config.Techniques.Stillpoint.MapGray
-	end
 	local left = math.max(0, state.payload.untilT - GameClock.realNow())
 	local total = math.max(1e-3, Tune.get("Techniques.Stillpoint.FreezeTime"))
 	local size = RING_SIZE * math.clamp(left / total, 0, 1)
@@ -259,6 +255,7 @@ local function onClick(input: InputObject, _processed: boolean)
 	state.note.Text = ""
 	local payload: Types.StillpointPickPayload = { target = cell }
 	Net.StillpointPick():FireServer(payload)
+	StillpointFx:Pick(cell) -- T-194 part 3
 	print(string.format("[NET] Stillpoint pick sent (%.2f, %.2f)", cell.X, cell.Z))
 end
 

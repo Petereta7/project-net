@@ -5836,3 +5836,76 @@ Pooled spike views + trail + settings (client only, cosmetic). **Inactive until 
   word, so I reworded it; the module doesn't use HitStop.
 - **Next:** T-194 part 3 (Stillpoint: grey tween + sp layers + pick / release ripples), then the texture uploads (Studio MCP
   `open_cloud_invoke`, T-178 route) and the six-view captures.
+
+### T-194 part 3 — DONE (Coder A)
+Stillpoint VFX (client only, cosmetic). **The grey tween is live now.** The particles stay off until the Stillpoint textures
+are uploaded (`StillpointFx:Active()` = `FxMath.texturesReady("Stillpoint")`, false today).
+- **Pure `shared/StillpointFxModel.luau`:**
+  - **Grade:** `grayIn` / `grayOut` / `grayHitter` / `grayValues`. It tweens over `Anim.Fx.Stillpoint.GrayTween` (FxMath.grayShare,
+    Quad Out) in real time. A release during the tween-in, or a re-freeze during the tween-out, starts from the share shown at that
+    moment, so the grade never jumps. The target is −1 / −0.08 for everyone and −`MapGray` for the hitter. The model also says when
+    the effect is no longer needed (the tween-out has finished).
+  - **Activation:** once per freeze (`activate`). The first signal plays; any later one in the same freeze is ignored. A signal whose
+    thaw never came stops blocking after FreezeTime + PredictionTimeout.
+  - **Release:** `freeze(false)` returns true once, and only when an activation played for that freeze. `clearAll` forgets it.
+  - **Layers per viewer:** come through FxMath.shows.
+  - **Pick ripple:** `pickLayer` is SpFloor's flat ice ripple, scaled so it ends at `PickSize` (6) over `PickLife` (0.25).
+  - **Release ripple:** `releaseLayer` is the recipe's SpRipple layer itself. FxMath finds RippleScale layers by identity, and my
+    first draft used a copy that lost RippleScale (caught by row 7), so the release plays on the activation's pooled SpRipple emitter.
+- **View `client/Controllers/StillpointFx.luau`:**
+  - **Pooling:** 5 attachments + 5 emitters are made in Init (SpCore / SpRipple / SpFloor / SpLines / SpPick); the floor layers'
+    attachments look +Y.
+  - **Activation** at the hitter's torso. It fires from FreezeController:Predict at the press (own) or from Net.Freeze active (a
+    player or a NetBots rig by NetBotId).
+  - **Release** at the same place on GameClock.Changed(false).
+  - **Pick:** StillpointController plays the ripple at the send (the press-ack rule). A rejected pick still shows the red flash on
+    top. This is my call, listed below.
+  - **Clears:** wherever SpikeFx is cleared (BallRenderer hide / endPractice / SetHidden, ContactFeedback:SetMuted), plus our own
+    CharacterRemoving while our Stillpoint plays, plus switching ImpactEffects off.
+- **FreezeController:**
+  - The snap is gone. `writeGray()` runs every Heartbeat and on freeze / unfreeze. It makes the effect on demand and removes it when
+    the tween-out ends.
+  - `ownFreeze` (set by the prediction, or by Net.Freeze naming us) picks the −MapGray target from the start. It used to wait for the
+    map to finish drawing.
+  - **StillpointController no longer writes Saturation**, so the grade has a single owner.
+- **TuneList:** `Anim.Fx.Stillpoint.PickLife` [0.1, 0.5] and `PickSize` [2, 14].
+- **Tests:** `StillpointFxModel.spec`, 8 rows:
+  1. tween in / out at 30 / 60 / 144 fps;
+  2. mid-tween release / re-freeze, and the GrayTween 0 snap;
+  3. hitter target;
+  4. once per freeze, plus stale;
+  5. release ripple once, none after clearAll;
+  6. layers per viewer, ≤ 4 alive, ends 0.27 s (0.02 s after MapTween), inactive gate;
+  7. pick / release layers and their knobs;
+  8. source wiring.
+
+  **Mutations: 6 of 6 killed** (m1 grayIn from 0, m2 no dedupe, m3 playedAt kept, m4 hitter ignored, m5 pick not scaled, m6 effect
+  dropped on the first frozen frame). FreezePredict.spec's source scan wants the literal
+  `FreezePredict.onFreeze(predict, payload.hitterId == player.UserId)`, so I kept that literal.
+- **Studio (Play Solo, nothing of the human's driven, input lock not needed):**
+  - The client boots with 5 `NetStillpointFx*` attachments (orientations right) and no stray `NetFreezeGray`.
+  - **Grade row:** I froze the server clock for 1.0 s from the Server context (`GameClock.freeze` / `unfreeze`) and sampled the
+    client's effect every Heartbeat:
+    - in: 0 → −0.20 → −0.55 → −0.79 → −0.95 → −1.00 / −0.080 over about 0.167 s (Quad Out; the first frame reads ≈0 because the
+      client realNow steps a frame late);
+    - held for the freeze;
+    - out: −0.98 → −0.42 → −0.04 → removed, in 0.15 s.
+  - Console: no game-code errors (only the known `203785492` lines). Play stopped.
+  - **Not driven:** a real Stillpoint (it needs a spike contact) with the hitter's −0.7, and the particles (no textures). Both go into
+    the six-view session after the uploads.
+- **Values for the human's eye** (by eye, in that session):
+  - GrayTween 0.15;
+  - RippleScale 1;
+  - PickSize 6 / PickLife 0.25;
+  - pick ripple at the send rather than at the accept;
+  - release ripple = the activation's SpRipple at the hitter;
+  - whether the 0.02 s ripple overlap tints the tiles (if it does, the design doc says shorten to 0.25 s in recipe + Config).
+- **Hash:** presentation keys only (TuneList's two Anim.Fx entries are read only by StillpointFxModel), so a9923504 is unchanged by
+  reasoning; not re-measured (O2).
+- **Animation regression (rule 2):** no pose, timing or input change. The freeze's anchor and paused tracks are untouched; only the
+  ColorCorrection values change over time.
+- **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (153 s)`, test_all 361 passed + 2560 cached = 2921. The first run
+  was red for two reasons: the FreezePredict literal above (fixed), and C's STATUS-C heading, which C had already fixed in 774d2e4
+  by the time I rebased.
+- **Next:** the texture uploads (Studio MCP `open_cloud_invoke`, T-178 route) → the six-view Studio session (T-194 checks a–f +
+  T-187 leftovers + T-193 row).

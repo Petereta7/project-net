@@ -368,6 +368,8 @@ add("Animation", "Anim.Fx.DistanceComp.Max", 0.1, 1, 3, "VFX far enlarge max") -
 add("Animation", "Anim.Fx.AlignedAngle", 5, 0, 90, "VFX aligned-viewer angle (deg)") -- T-194
 add("Animation", "Anim.Fx.Stillpoint.GrayTween", 0.01, 0, 0.5, "Stillpoint grey tween (s, 0 = snap)") -- T-194
 add("Animation", "Anim.Fx.Stillpoint.RippleScale", 0.05, 0.5, 2, "Stillpoint ripple size") -- T-194
+add("Animation", "Anim.Fx.Stillpoint.PickLife", 0.01, 0.1, 0.5, "Stillpoint pick ripple life (s)") -- T-194 part 3
+add("Animation", "Anim.Fx.Stillpoint.PickSize", 0.5, 2, 14, "Stillpoint pick ripple size (studs)") -- T-194 part 3
 add("Animation", "Anim.Fx.Trail.Width", 0.05, 0.1, 1.8, "Spike trail width (studs)") -- T-194
 add("Animation", "Anim.Fx.Trail.Life", 0.01, 0.03, 0.4, "Spike trail life (s)") -- T-194
 add("Animation", "Anim.Fx.Trail.Window", 0.05, 0.1, 1.5, "Spike trail window (s)") -- T-194

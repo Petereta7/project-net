@@ -97,6 +97,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local ClientSettings = require(script.Parent.Parent.ClientSettings)
 local ContactFeedback = require(script.Parent.ContactFeedback)
 local SpikeFx = require(script.Parent.SpikeFx)
+local StillpointFx = require(script.Parent.StillpointFx)
 
 -- Placeholder look (not gameplay values).
 local BALL_COLOR = Color3.fromRGB(255, 220, 60)
@@ -405,6 +406,7 @@ local function hide()
 	marker.Parent = nil
 	shadow.Transparency = 1
 	SpikeFx:ClearAll("hidden") -- T-194 part 2: rally end / ball gone: impacts, wind-ups and the trail
+	StillpointFx:ClearAll("hidden") -- T-194 part 3
 end
 
 -- R-062: draw `track` (a server-resolved block) from `drawnPos` via BlockReveal instead of snapping.
@@ -435,6 +437,7 @@ local function endPractice(reason: string) -- SelfToss.EndReason or "removed"
 	practice, practiceHold, practiceCharacter = false, false, nil
 	print(`[NET] Practice ball removed ({reason})`)
 	SpikeFx:ClearAll("practice") -- T-194 part 2 (L6)
+	StillpointFx:ClearAll("practice") -- T-194 part 3
 	if not wasDrawn then
 		return
 	end
@@ -1134,6 +1137,7 @@ function BallRenderer:SetHidden(on: boolean)
 	hidden = on
 	if on then
 		SpikeFx:ClearAll("replay") -- T-194 part 2
+		StillpointFx:ClearAll("replay") -- T-194 part 3
 	end
 	applyHidden()
 end

@@ -23,6 +23,7 @@ local TouchCallout = require(ReplicatedStorage.Shared.TouchCallout)
 local Types = require(ReplicatedStorage.Shared.Types)
 local ClientSettings = require(script.Parent.Parent.ClientSettings)
 local SpikeFx = require(script.Parent.SpikeFx)
+local StillpointFx = require(script.Parent.StillpointFx)
 
 -- Built-in client assets (ship with every Roblox install, no upload needed). action_jump_land is the most thump-like
 -- of content/sounds (action_falling, action_footsteps_plastic, action_get_up, action_jump, action_jump_land,
@@ -122,6 +123,7 @@ function ContactFeedback:SetMuted(on: boolean)
 	muted = on
 	if on then
 		SpikeFx:ClearAll("replay") -- T-194 part 2: the live spike effects go with the live game
+		StillpointFx:ClearAll("replay") -- T-194 part 3
 	end
 end
 

@@ -23,6 +23,12 @@
 -- R-038 slice 3 (fix 3): every other player's character blends into the place the server holds it at (FreezeBodies)
 -- over Stillpoint.BodyBlendTime instead of snapping when the server's anchor replicates (the hitter's anchor is his
 -- root at the press, about d x his speed behind where this client drew him). Bots aren't anchored: they stop with game time.
+--
+-- T-194 part 3: the grey grade tweens in over Anim.Fx.Stillpoint.GrayTween (real time; it was a snap) and back out on the
+-- unfreeze (StillpointFxModel gray: a release mid-tween starts from the share shown). The effect stays in Lighting until
+-- the tween-out ends. Target: saturation -1 / brightness -0.08 for everyone, -Stillpoint.MapGray for the hitter (here,
+-- from the press or from Net.Freeze naming us; StillpointController no longer writes it). A successful prediction also
+-- plays the hitter's StillpointFx activation at the press.
 
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
@@ -36,12 +42,12 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local FreezeBodies = require(ReplicatedStorage.Shared.FreezeBodies)
 local FreezePredict = require(ReplicatedStorage.Shared.FreezePredict)
 local Net = require(ReplicatedStorage.Shared.Net)
+local StillpointFxModel = require(ReplicatedStorage.Shared.StillpointFxModel)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Tune = require(ReplicatedStorage.Shared.Tune)
+local StillpointFx = require(script.Parent.StillpointFx)
 
 local EFFECT_NAME = "NetFreezeGray"
-local SATURATION = -1
-local BRIGHTNESS = -0.08
 
 local FreezeController = {}
 
@@ -56,6 +62,33 @@ local lastFree: { root: BasePart?, velocity: Vector3, angular: Vector3 } =
 	{ root = nil, velocity = Vector3.zero, angular = Vector3.zero }
 local pausedTracks: { [AnimationTrack]: number } = {}
 local effect: ColorCorrectionEffect? = nil
+local gray = StillpointFxModel.newGray() -- T-194 part 3: the grade's tween in / out
+local ownFreeze = false -- T-194 part 3: we are this freeze's hitter (predicted at the press, or named by Net.Freeze)
+
+-- T-194 part 3: the grade at real time `now`; the effect goes once the tween-out is over.
+local function writeGray()
+	local now = GameClock.realNow()
+	local saturation, brightness, needed = StillpointFxModel.grayValues(gray, now)
+	local e = effect
+	if not needed then
+		if e then
+			e:Destroy()
+			effect = nil
+		end
+		return
+	end
+	if not e then
+		local made = Instance.new("ColorCorrectionEffect")
+		made.Name = EFFECT_NAME
+		made.Parent = Lighting
+		effect = made
+		e = made
+	end
+	if e then
+		e.Saturation = saturation
+		e.Brightness = brightness
+	end
+end
 
 local function ownRoot(): BasePart?
 	local character = player.Character
@@ -97,14 +130,8 @@ local function resumeTracks()
 end
 
 local function onFreeze()
-	if not effect then
-		local e = Instance.new("ColorCorrectionEffect")
-		e.Name = EFFECT_NAME
-		e.Saturation = SATURATION
-		e.Brightness = BRIGHTNESS
-		e.Parent = Lighting
-		effect = e
-	end
+	StillpointFxModel.grayIn(gray, GameClock.realNow(), ownFreeze or GameClock.isPredicted())
+	writeGray()
 	local root = ownRoot()
 	if root and not heldRoot then
 		local fresh = lastFree.root == root
@@ -119,10 +146,9 @@ local function onFreeze()
 end
 
 local function onUnfreeze()
-	if effect then
-		effect:Destroy()
-		effect = nil
-	end
+	ownFreeze = false
+	StillpointFxModel.grayOut(gray, GameClock.realNow()) -- T-194 part 3: tweens back (writeGray removes the effect)
+	writeGray()
 	local h = heldRoot
 	heldRoot = nil
 	if h and h.root.Parent then
@@ -236,6 +262,9 @@ function FreezeController:Predict(clientTime: number, facts: FreezePredict.Facts
 		return false
 	end
 	FreezePredict.start(predict, clientTime, real)
+	ownFreeze = true
+	StillpointFxModel.grayHitter(gray, true)
+	StillpointFx:Activate(player.Character, true) -- T-194 part 3: the activation at the press, with the grey
 	return true
 end
 
@@ -266,6 +295,10 @@ function FreezeController:Start()
 			freezeSignal = payload.active == true -- R-151
 		end
 		if type(payload) == "table" and payload.active == true then
+			if payload.hitterId == player.UserId then
+				ownFreeze = true -- T-194 part 3: our map's lighter grey
+				StillpointFxModel.grayHitter(gray, true)
+			end
 			act(FreezePredict.onFreeze(predict, payload.hitterId == player.UserId), "freeze")
 		end
 	end)
@@ -293,6 +326,7 @@ function FreezeController:Start()
 			"timeout"
 		)
 		blendBodies()
+		writeGray() -- T-194 part 3: the grade's tween (real time: it runs through the freeze)
 		local root = ownRoot()
 		if root and not root.Anchored then
 			lastFree.root = root
