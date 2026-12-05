@@ -1247,3 +1247,24 @@
 - **Checks:** check_all PASS (7 checks, 224 s, affected 22 of 286 specs; 268 passed + 2812 cached). The default-hash WARN (Config /
   TuneList, other lanes) is not from this change. Studio: none needed.
 - **Next (C):** T-177 (after the human's key) -> STANDBY.
+
+### R-196 — DONE (Coder C)
+- **Baseline:** origin/main d673d869; default hash 1b08f2db; predicted: tools / .claude / CI paths only, no hash change.
+- **Fix (`.claude/settings.json`):** both PreToolUse commands now find the project as
+  `d="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}"`, check the script exists under `$d`, `cd "$d"` and run
+  it (`lune run tools/hook_commit_guard` / `sh tools/githooks/claude-coord-lint.sh`), so the guard's relative `.cache/checks/pass`
+  and `git status` read the root too. A missing script, or no project dir at all, prints `hook: WARN ... skipped` and exits 0 (fail
+  open, never exit 2). On this PC (Windows, Git Bash) `$CLAUDE_PROJECT_DIR` is set only inside hooks; the commands work with it
+  unset (git fallback), as `C:\NET\...` (backslashes; Git Bash `cd` takes it) and as `C:/NET/...`. Quotes cover spaces. This
+  session ran its own Bash calls from `tools/githooks` after the edit without a block.
+- **Rows (`tools/test_coord_lint.py` class HookCommands, python3 + git + sh, no lune):** reads the real settings.json; static check
+  (both hooks present, each anchored to `${CLAUDE_PROJECT_DIR` with the git fallback); then runs each command with `sh -c` in a
+  scratch repo (fake `lune` on PATH reports whether it ran at the root) in three set-ups: var unset + cwd `coord/coder`, var set +
+  cwd `coord/coder`, var set + cwd outside the repo. Each: a non-commit passes and the guard runs at the root; a commit over a
+  reused ID still exits 2 with BLOCK; with the scripts deleted both commands WARN + exit 0; outside any repo with no var, WARN + 0.
+- **Mutations:** 5 hook mutants, all killed by behaviour (static check off): `d=.` (pre-R-196), no git fallback, env var ignored,
+  no `cd "$d"`, missing script exits 2; plus the literal pre-R-196 commands fail the row. `.github/workflows/coord-lint.yml` now
+  also triggers on `.claude/settings.json`, so CI's selftest job runs these rows on a settings edit.
+- **Hash:** no src change; 1b08f2db unchanged. **Checks:** `python tools/test_coord_lint.py` 28 of 28 OK (115 s); check_all PASS
+  (7 checks, 356 s). The default-hash WARN (Config / TuneList, other lanes) is not from this change. Studio: none needed.
+- **Next (C):** T-197 (load master-prompt) -> STANDBY -> T-177 (after the human's key).

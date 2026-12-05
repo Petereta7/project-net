@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""T-176 rows for tools/coord_lint.py and tools/githooks (python3 stdlib + git + sh; no lune).
+"""T-176 rows (+ R-196 hook-command rows) for tools/coord_lint.py and tools/githooks (python3 stdlib + git + sh; no lune).
 
 Run: python3 tools/test_coord_lint.py [-v]
 Rows (a)-(e) are TASKS T-176's; the rest pin each rule and the fail-open paths. MUTANTS re-runs a row against a mutated
@@ -490,6 +490,122 @@ class RealHistory(unittest.TestCase):
         rc, err = self.lint_commit("3a08d2ea")
         self.assertEqual(rc, 1, err)
         self.assertIn("header is missing", err)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# R-196: the .claude PreToolUse hook commands must not depend on the session's cwd. A session that `cd`s into a
+# subfolder had every Bash call refused (`sh: cannot open tools/githooks/claude-coord-lint.sh`, exit 2 = block).
+# The commands find the project as $CLAUDE_PROJECT_DIR, else `git rev-parse --show-toplevel`, cd there, and fail
+# OPEN (WARN, exit 0) when the script is missing. These rows read the real .claude/settings.json and run its commands
+# with `sh -c` from a subfolder of a scratch repo; HOOK_MUTANTS edit the commands and expect a row to fail.
+
+SETTINGS = os.path.join(ROOT, ".claude", "settings.json")
+NOT_COMMIT = json.dumps({"tool_input": {"command": "git status"}})
+BAD_COMMIT = json.dumps({"tool_input": {"command": 'git add -A && git commit -m "x"'}})
+FAKE_LUNE = (
+    "#!/bin/sh\n"
+    'if [ -f tools/hook_commit_guard.luau ]; then echo "fake-lune at root: $*" >&2; else echo "fake-lune not at root" >&2; fi\n'
+)
+
+
+def hook_commands(path=SETTINGS):
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    return [
+        h["command"]
+        for entry in data["hooks"]["PreToolUse"]
+        for h in entry["hooks"]
+        if h.get("type") == "command"
+    ]
+
+
+def run_hook(cmd, cwd, stdin, env):
+    r = subprocess.run(["sh", "-c", cmd], cwd=cwd, capture_output=True, text=True, env=env, input=stdin)
+    return r.returncode, r.stderr
+
+
+def row_hooks_anchored(cmds, static=True):
+    guard = [c for c in cmds if "hook_commit_guard" in c]
+    lint = [c for c in cmds if "claude-coord-lint.sh" in c]
+    check(len(guard) == 1 and len(lint) == 1, f"settings.json has the commit guard and the coord lint hooks: {cmds}")
+    for cmd in cmds if static else ():
+        check("${CLAUDE_PROJECT_DIR" in cmd, f"hook command is anchored to $CLAUDE_PROJECT_DIR: {cmd}")
+        check("git rev-parse --show-toplevel" in cmd, f"hook command falls back to the git top level: {cmd}")
+    c = Ctx(hooks=False)
+    bin_dir = tempfile.mkdtemp(prefix="coord_lint_bin_")
+    outside = tempfile.mkdtemp(prefix="coord_lint_outside_")
+    try:
+        with open(os.path.join(bin_dir, "lune"), "w", encoding="utf-8", newline="\n") as f:
+            f.write(FAKE_LUNE)
+        os.chmod(os.path.join(bin_dir, "lune"), 0o755)
+        c.write("tools/hook_commit_guard.luau", "-- stand-in; fake lune only checks that it exists\n")
+        sub = c.path("coord/coder")
+        base = dict(os.environ)
+        base.pop("CLAUDE_PROJECT_DIR", None)
+        base["PATH"] = bin_dir + os.pathsep + base.get("PATH", "")
+        base["COORD_LINT_PYTHONS"] = os.path.basename(sys.executable)
+        variants = (
+            ("no CLAUDE_PROJECT_DIR, cwd = subfolder", sub, base),
+            ("CLAUDE_PROJECT_DIR set, cwd = subfolder", sub, dict(base, CLAUDE_PROJECT_DIR=c.dir)),
+            ("CLAUDE_PROJECT_DIR set, cwd outside the repo", outside, dict(base, CLAUDE_PROJECT_DIR=c.dir)),
+        )
+        for name, cwd, env in variants:
+            rc, err = run_hook(guard[0], cwd, NOT_COMMIT, env)
+            check(rc == 0 and "fake-lune at root: run tools/hook_commit_guard" in err, f"{name}: guard runs at the root, got {rc}: {err}")
+            rc, err = run_hook(lint[0], cwd, NOT_COMMIT, env)
+            check(rc == 0, f"{name}: a non-commit command passes the coord lint hook, got {rc}: {err}")
+        c.append("coord/architect/REVIEWS.md", "\n### R-008 — dup\n")
+        for name, cwd, env in variants:
+            rc, err = run_hook(lint[0], cwd, BAD_COMMIT, env)
+            check(rc == 2 and "BLOCK" in err, f"{name}: a commit over a reused ID still blocks, got {rc}: {err}")
+        # A missing script fails open: WARN + exit 0, never exit 2 (which would refuse every Bash call).
+        os.remove(c.path("tools/githooks/claude-coord-lint.sh"))
+        os.remove(c.path("tools/hook_commit_guard.luau"))
+        for name, cwd, env in variants:
+            for cmd in cmds:
+                rc, err = run_hook(cmd, cwd, BAD_COMMIT, env)
+                check(rc == 0 and "WARN" in err, f"{name}: a missing hook script passes with a WARN, got {rc}: {err}")
+        # Outside any repo with no CLAUDE_PROJECT_DIR there is nothing to anchor to: also WARN + exit 0.
+        for cmd in cmds:
+            rc, err = run_hook(cmd, outside, NOT_COMMIT, base)
+            check(rc == 0 and "WARN" in err, f"no project dir at all passes with a WARN, got {rc}: {err}")
+    finally:
+        c.close()
+        shutil.rmtree(bin_dir, ignore_errors=True)
+        shutil.rmtree(outside, ignore_errors=True)
+
+
+# (name, old, new): applied to every hook command that contains `old`; at least one must.
+HOOK_MUTANTS = [
+    ("cwd-relative again (pre-R-196)", 'd="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}"; ', 'd=.; '),
+    ("no git fallback", "${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}", "$CLAUDE_PROJECT_DIR"),
+    ("env var ignored", "${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}", "$(git rev-parse --show-toplevel 2>/dev/null)"),
+    ("no cd to the root", 'cd "$d" && ', ""),
+    ("missing script blocks", "; fi", "; exit 2; fi"),
+]
+
+
+class HookCommands(unittest.TestCase):
+    def test_settings_hooks_anchored(self):
+        row_hooks_anchored(hook_commands())
+
+    def test_every_hook_mutant_is_killed(self):
+        cmds = hook_commands()
+        survivors = []
+        for name, old, new in HOOK_MUTANTS:
+            self.assertTrue(any(old in c for c in cmds), f"hook mutant {name!r}: anchor not found")
+            try:
+                # static=False: each mutant must be caught by what the commands do, not by their text
+                row_hooks_anchored([c.replace(old, new) for c in cmds], static=False)
+                survivors.append(name)
+            except AssertionError:
+                pass
+        self.assertEqual(survivors, [], f"hook mutants not killed: {survivors}")
+
+    def test_pre_r196_commands_fail(self):
+        old = ["lune run tools/hook_commit_guard", "sh tools/githooks/claude-coord-lint.sh"]
+        with self.assertRaises(AssertionError):
+            row_hooks_anchored(old, static=False)
 
 
 if __name__ == "__main__":

@@ -50,12 +50,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "lune run tools/hook_commit_guard",
+            "command": "d=\"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}\"; if [ -n \"$d\" ] && [ -f \"$d/tools/hook_commit_guard.luau\" ]; then cd \"$d\" && lune run tools/hook_commit_guard; else echo \"hook: WARN tools/hook_commit_guard.luau not found under '$d', so the commit guard is skipped\" >&2; fi",
             "timeout": 60
           },
           {
             "type": "command",
-            "command": "sh tools/githooks/claude-coord-lint.sh",
+            "command": "d=\"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}\"; if [ -n \"$d\" ] && [ -f \"$d/tools/githooks/claude-coord-lint.sh\" ]; then cd \"$d\" && sh tools/githooks/claude-coord-lint.sh; else echo \"hook: WARN tools/githooks/claude-coord-lint.sh not found under '$d', so the coord lint is skipped\" >&2; fi",
             "timeout": 90
           }
         ]

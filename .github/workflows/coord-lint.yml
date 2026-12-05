@@ -2,7 +2,7 @@ name: coord-lint
 # T-176 (plan G1): the coord ID / STATE guard on every push that touches coord/** (or the lint itself). It checks each
 # pushed commit against its parent with tools/coord_lint.py (python3 stdlib, no lune). A red `lint` job is the
 # Architect's to fix (IDs / STATE), not a red main for the coders. The `selftest` job runs the lint's own rows; red
-# there is Coder C's.
+# there is Coder C's. R-196: it also runs the .claude hook-command rows, so a settings.json edit triggers it.
 on:
   push:
     branches: [main]
@@ -11,6 +11,7 @@ on:
       - "tools/coord_lint.py"
       - "tools/test_coord_lint.py"
       - "tools/githooks/**"
+      - ".claude/settings.json"
       - ".github/workflows/coord-lint.yml"
   pull_request:
     paths:
@@ -18,6 +19,7 @@ on:
       - "tools/coord_lint.py"
       - "tools/test_coord_lint.py"
       - "tools/githooks/**"
+      - ".claude/settings.json"
 jobs:
   lint:
     runs-on: ubuntu-latest
