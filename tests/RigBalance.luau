@@ -6,7 +6,7 @@
 --   * Support polygon: the convex hull, in the floor plane (X, Z), of the bottom-face corners of every Foot part that are
 --     within CONTACT_EPS of the floor.
 --   * Floor: FK Y 0 (the rig hangs from the HumanoidRootPart at HipHeight, as the Humanoid holds it), and a corner
---     below it is sunk, which still carries weight. Today's planted soles sit -0.22 .. +0.13 off Y 0 (Landing sinks,
+--     below it is sunk, which still carries weight. T-110's planted soles sat -0.22 .. +0.13 off Y 0 (Landing sank until T-181,
 --     ReceiveEnd floats); a rig that floats above Y 0 rests on its lowest sole instead. The offset is reported per row
 --     (`soleY`), never silently absorbed: a frame whose lowest sole is more than FLOOR_TOL above Y 0 is airborne and
 --     skipped with that reason (the dive's prone frames, the take-off's last ones).
@@ -22,7 +22,7 @@ local RigFK = require("./RigFK")
 local RigBalance = {}
 
 RigBalance.CONTACT_EPS = 0.05 -- studs: a sole corner this close to the floor carries weight
-RigBalance.FLOOR_TOL = 0.25 -- studs: a grounded pose's lowest sole may sit this far off FK Y 0 (today: -0.22 .. +0.13)
+RigBalance.FLOOR_TOL = 0.25 -- studs: a grounded pose's lowest sole may sit this far off FK Y 0 (T-110: -0.22 .. +0.13; T-181 lifted Landing to -0.03)
 RigBalance.TOLERANCE = 0.02 -- studs: numeric tolerance of the margin
 RigBalance.FPS = 60
 RigBalance.RIG = "T062" :: RigFK.RigName -- the rig players spawn with
@@ -96,6 +96,19 @@ function RigBalance.soleY(rig: PoseMetrics.Rig): number
 	return y
 end
 
+-- T-181 (MOTION_WEIGHT_BALANCE §2's "COM %"): where the CoM falls between the heel edge (0) and the toe edge (100) of
+-- both feet's sole corners, along the rig's forward (-Z). Above 50 = weight toward the balls of the feet.
+function RigBalance.comPercent(rig: PoseMetrics.Rig): number
+	local c = RigBalance.com(rig)
+	local front, back = math.huge, -math.huge
+	for _, foot in { "LeftFoot", "RightFoot" } do
+		for _, p in RigBalance.soleCorners(rig[foot]) do
+			front = math.min(front, p.Z)
+			back = math.max(back, p.Z)
+		end
+	end
+	return (back - c.Z) / (back - front) * 100
+end
 -- Andrew's monotone chain on (X, Z); returns the hull counter-clockwise, collinear points dropped.
 function RigBalance.hull(points: { Vector2 }): { Vector2 }
 	local pts = table.clone(points)

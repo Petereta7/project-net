@@ -1634,7 +1634,7 @@ local Config = {
 			},
 			-- §10.2 forearm pass: stance (hold), contact (0.12), end of follow-through (0.30).
 			Stance = {
-				Root = { pitch = -10, offset = Vector3.new(0, -0.4, 0) },
+				Root = { pitch = -14, offset = Vector3.new(0, -0.4, 0) }, -- T-181 (MOTION_WEIGHT_BALANCE §3.7): -10 -> -14, weight onto the balls of the feet (COM 46 -> 55 % heel-to-toe)
 				Waist = { pitch = -18 },
 				Neck = { pitch = 20 },
 				Shoulders = { pitch = 53, roll = -10, yaw = 12 },
@@ -1731,8 +1731,8 @@ local Config = {
 			},
 			-- §10.4 jump: full dip (scaled DipMinScale..1 by charge), take-off, airborne neutral, landing absorb.
 			Dip = {
-				Root = { pitch = -10, offset = Vector3.new(0, -0.93, 0) },
-				Waist = { pitch = -15 },
+				Root = { pitch = -18, offset = Vector3.new(0, -0.83, 0) }, -- T-181 §3.7: pitch -10 -> -18 (COM 20 -> 42 %, was heel-heavy); offset -0.93 -> -0.83 keeps the soles at -0.09 (the pitch alone sank them to -0.19)
+				Waist = { pitch = -20 }, -- T-181: -15 -> -20
 				Neck = { pitch = 25 },
 				Shoulders = { pitch = -65, roll = 20 },
 				Elbows = { pitch = 10 },
@@ -1744,9 +1744,11 @@ local Config = {
 			},
 			-- Added on top of the dip when the charge started at approach speed (§10.4 approach variant).
 			Approach = {
-				Root = { yaw = -20 },
-				LeftHip = { pitch = 15 },
-				RightHip = { pitch = -5 },
+				-- T-181 §3.7: pitch +6 hands back most of the standing Dip's new -18 lean (this adds onto the scaled Dip), so the
+				-- approach plant stays a braking plant behind the body: heel-to-toe COM 24.5 / 26.6 / 34.0 % at dip depth min / mid / full
+				Root = { pitch = 6, yaw = -20 },
+				LeftHip = { pitch = 25 }, -- T-181 §3.7: both hips +10 (15 -> 25, -5 -> 5), the plant lands ahead
+				RightHip = { pitch = 5 },
 				Shoulders = { roll = 10 },
 			},
 			Takeoff = {
@@ -1792,8 +1794,8 @@ local Config = {
 				Neck = { pitch = 10 },
 				Shoulders = { pitch = 45 },
 				Elbows = { pitch = 30 },
-				Hips = { pitch = 55, roll = 13 }, -- T-056: roll 12 -> 12.5 (feet 1.61, was 1.59); T-075: 13 on the T062 leg (1.586 -> 1.6+)
-				Knees = { pitch = -55 },
+				Hips = { pitch = 70, roll = 17 }, -- T-056: roll 12 -> 12.5 (feet 1.61, was 1.59); T-075: 13 on the T062 leg (1.586 -> 1.6+); T-181 §3.1: pitch 55 -> 70, roll 13 -> 17 (the deeper thigh pulled the feet in to 1.48; 17 gives 1.62)
+				Knees = { pitch = -75 }, -- T-181 §3.1: -55 -> -75, the legs fold as far as Root -0.5 drops (soles -0.22 -> -0.04)
 				Ankles = { pitch = 20 },
 			},
 			-- §10.1 split step (additive, entering bump stance): hop up, then drop below the stance.
@@ -1939,7 +1941,7 @@ local Config = {
 			-- §10.6 block: ready at the net (grounded hold near the net), take-off variant, contact press (additive), landing
 			-- with the arms tucked in front.
 			BlockReady = {
-				Root = { pitch = -5, offset = Vector3.new(0, -0.25, 0) },
+				Root = { pitch = -8, offset = Vector3.new(0, -0.25, 0) }, -- T-181 §3.7: -5 -> -8 (COM 50 -> 61 %)
 				Waist = { pitch = -5 },
 				Neck = { pitch = 15 },
 				Shoulders = { pitch = 75, roll = 10 },
@@ -1968,8 +1970,8 @@ local Config = {
 				Neck = { pitch = 10 },
 				Shoulders = { pitch = 75 }, -- T-046: 60 measured 30 world (target 60, tucked in front)
 				Elbows = { pitch = 80 }, -- T-046: 100 measured included 80 (target 100)
-				Hips = { pitch = 55, roll = 13 }, -- T-056: as Landing
-				Knees = { pitch = -55 },
+				Hips = { pitch = 70, roll = 17 }, -- T-056: as Landing (T-181: 70 / roll 17)
+				Knees = { pitch = -75 }, -- T-181: as Landing
 				Ankles = { pitch = 20 },
 			},
 			-- T-106 §10.7c pancake dive (the human's reference clip), written for the default right reach: reach arm and kick

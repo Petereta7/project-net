@@ -6119,3 +6119,52 @@ are uploaded (`StillpointFx:Active()` = `FxMath.texturesReady("Stillpoint")`, fa
   `Anim.Run`, so the default hash **a9923504** is unchanged (by reasoning, as in part 1).
 - **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (667 s; Config changed → full: 2781 passed + 167 cached + 2 pending = 2950)`. WARN: default hash unmeasured (Config changed; reasoning above). Re-run after the rebase onto C's T-189 part 0 (my question renumbered Q-135 → Q-136, since C took Q-135): `PASS: all 7 checks (845 s; 2785 passed + 174 cached + 2 pending = 2961)`.
 - **Next (A):** the next lane A item while Q-136 is open (T-194 uploads still wait on the HUMAN.md folder approval).
+
+### T-181 part 1 — DONE: landing depth + weight onto the balls of the feet, pose fit offline (Coder A)
+- **Scope of this part:** research items 1 and 7 (task Do 1 and 4), pose values only. Next parts: 2 `Anim.LandScale` (impact-scaled
+  landing, spike ×1.25, QuadInOut recovery) + 3 the sole pin in grounded one-shots (`legIK` at the shot's start), then R-023 fixes 1–2
+  (folded in), then one Studio session (landing strip, side capture at the 0.08 key, receive foot trace). The T-194 upload was retried
+  first and is still refused ("not inside a directory approved for uploads"), so the HUMAN.md item stands. T-180 waits on Q-136.
+- **Changes (`Config.Anim.Poses`, all measured on the T062 rig with `footPlant`, as BodyAnimator writes them):**
+
+  | pose | change | soles (L / R) before → after | heel-to-toe COM % before → after | margin |
+  |---|---|---|---|---|
+  | Landing | Hips 55 → **70**, roll 13 → **17**; Knees −55 → **−75**; Root −0.5 kept | −0.221 → **−0.034** | 46.1 → 45.5 | 0.530 → 0.556 |
+  | BlockLanding | as Landing | −0.221 → **−0.034** | 47.5 → 46.7 | 0.545 → 0.571 |
+  | Stance | Root pitch −10 → **−14** | +0.012 / −0.097 → −0.026 / −0.121 | 45.7 → **54.7** | 0.557 → 0.522 |
+  | BlockReady | Root pitch −5 → **−8** | −0.113 → −0.123 | 50.4 → **60.9** | 0.529 → 0.415 |
+  | Dip (standing) | Root pitch −10 → **−18**, Waist −15 → **−20**, Root Y −0.93 → **−0.83** | −0.094 → −0.092 | 20.0 → **41.6** | 0.240 → 0.491 |
+  | Approach (added raw on the scaled Dip) | hips **+10** (15 → 25, −5 → 5), new Root pitch **+6** | | full depth 35.8 → **34.0** (min / mid 24.5 / 26.6) | exempt (momentum) |
+
+  - **Two deviations from the spec's numbers, both measured:**
+    - **Landing roll 13 → 17:** at hips 70 the feet came in to 1.48 apart, so LegSpread's "Landing spacing ≥ 1.6" row failed. Roll 17
+      gives 1.62.
+    - **Dip Root Y −0.93 → −0.83 and Approach Root pitch +6:** the −18 pitch alone sank the dip's soles to −0.19. The approach charge
+      shares the Dip (`addRaw(dipPose(Dip, depth), Approach)`), so the new lean pushed the approach plant forward to 41 %, the opposite
+      of the research's braking plant (≤ 35 %). The research's 30 % was measured on the old Dip. A full cancel (+8 / +5 / −0.1) overshoots
+      at shallow depth (20 %, a sole at −0.125), so I used a partial +6 (scan of 0–6 × hips +10 / +15 in my probe). With +6 every depth
+      sits at 24.5–34 %.
+  - The COM % numbers come from my measure (both feet's sole corners along −Z). It reads Ready 76 and Dip 20 against the research's 77 / 21.
+    For the approach, the research table says 55 and mine says 36: a different method, so only my before / after pairs compare.
+  - **Not in this part:** the grounded holds' soles (Stance R −0.12, BlockReady −0.12, SetReady −0.12 / −0.08, Ready +0.07) are R-023 fix 2's.
+    A knee-only refit needs big moves: BlockReady −40 → −60, and Ready can't reach 0 by knee at all (its minimum is +0.037 at −24). So
+    that fix will move the hold's Root Y / hip as well. RigFK's pending row stays pending until then.
+- **Rows (tests/Balance.spec, helper `RigBalance.comPercent`):**
+  - Landing / BlockLanding soles within ±0.05;
+  - COM % Stance ≥ 52, BlockReady ≥ 58, Dip ≥ 38;
+  - Dip soles ≥ −0.1;
+  - the approach dip at depth min / mid / full in 20..35 %;
+  - Stance / BlockReady / Dip margin > 0.2;
+  - a mutation row with every pre-T-181 value: each fails its bar.
+  - **Live mutations on Config:** Landing Knees back to −55 → the landing row fails; Approach without the +6 pitch → the COM row fails.
+    2 of 2 killed.
+  - Existing rows still pass: Balance (margins > 0.1 for Landing / BlockLanding / Stance / BlockReady), LegSpread (Landing / BlockLanding
+    spacing ≥ 1.6), PoseMath, PoseMetrics, RigFK, PoseBench.
+- **Animation regression (rule 2):** no timing, input or state change; only the shape of the held keys. The Landing / BlockLanding
+  one-shots keep their keys (0.08) and Ends. Studio rows (landing strip, side capture at the 0.08 key) come with part 3's session.
+- **Scope / hash:** `Anim.Poses` is read only by client views (BodyAnimator, hitbox editor), so the default hash **a9923504** is unchanged
+  (by reasoning; the sim never reads `Anim.Poses`).
+- **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (750 s; cache + affected full)`, test_all 2795 passed + 167 cached + 2
+  pending = 2964. The first run failed stylua (a blank line in the new helper), fixed. WARN: default hash unmeasured (Config changed;
+  reasoning above).
+- **Next (A):** T-181 part 2 (`Anim.LandScale` + the grounded one-shot sole pin), then R-023 and the Studio session.

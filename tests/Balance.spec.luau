@@ -220,6 +220,98 @@ return function(test)
 		end
 	end)
 
+	-- T-181 (MOTION_WEIGHT_BALANCE §3.1 / §3.7): the landing keys keep the soles on the floor, and the ready / dip holds put
+	-- the weight toward the balls of the feet. Measured on the T062 rig as BodyAnimator writes the pose (footPlant).
+	local function planted(def: PoseMath.Pose): any
+		return RigFK.fk(PoseMath.footPlant(PoseMath.expand(def)), nil, RigBalance.RIG)
+	end
+	local function lowSoles(rig: any): (number, number)
+		local l, r = rig.LeftFoot, rig.RightFoot
+		return l.cf.Position.Y - l.size.Y / 2, r.cf.Position.Y - r.size.Y / 2
+	end
+	local function with(def: any, joints: any): any
+		local out = table.clone(def)
+		for k, v in joints do
+			out[k] = v
+		end
+		return out
+	end
+	local P = Config.Anim.Poses
+	-- as BodyAnimator builds the approach charge: the Dip scaled to `depth` (PoseMath.dipPose), then Approach added raw
+	local function approachDip(dip: any, approach: any, depth: number): any
+		return RigFK.fk(
+			PoseMath.footPlant(
+				PoseMath.addRaw(PoseMath.dipPose(PoseMath.expand(dip), depth), PoseMath.expand(approach))
+			),
+			nil,
+			RigBalance.RIG
+		)
+	end
+	-- the bar each pose must meet (old values in the mutation rows below fail it)
+	local function landingSolesOk(def: any): (boolean, string)
+		local l, r = lowSoles(planted(def))
+		return l >= -0.05 and r >= -0.05 and l <= 0.05 and r <= 0.05, `soles {l} / {r}`
+	end
+	local DEPTHS = { Config.Anim.DipMinScale, (Config.Anim.DipMinScale + 1) / 2, 1 }
+	local COM_BARS = {
+		{ name = "Stance", min = 52 }, -- 45.7 % before T-181
+		{ name = "BlockReady", min = 58 }, -- 50.4 %
+		{ name = "Dip", min = 38 }, -- 20.0 % (heel-heavy)
+	}
+
+	test("T-181: Landing / BlockLanding keys put both soles within 0.05 of the floor (were -0.22)", function()
+		for _, name in { "Landing", "BlockLanding" } do
+			local ok, msg = landingSolesOk(P[name])
+			expect.truthy(ok, `{name} {msg}`)
+		end
+	end)
+
+	test("T-181: weight on the balls of the feet (COM % heel-to-toe), the dip's soles stay up", function()
+		for _, bar in COM_BARS do
+			local pct = RigBalance.comPercent(planted(P[bar.name]))
+			expect.truthy(pct >= bar.min, `{bar.name} COM {pct} % < {bar.min} %`)
+		end
+		local dipL, dipR = lowSoles(planted(P.Dip))
+		expect.truthy(math.min(dipL, dipR) >= -0.1, `Dip soles {dipL} / {dipR}`)
+		for _, depth in DEPTHS do
+			local app = RigBalance.comPercent(approachDip(P.Dip, P.Approach, depth))
+			expect.truthy(
+				app <= 35 and app >= 20,
+				`approach dip depth {depth}: COM {app} % outside 20..35 (a braking plant)`
+			)
+		end
+		-- the margins of these holds stay real (the landing settle is in the margin row above)
+		for _, name in { "Stance", "BlockReady", "Dip" } do
+			local fr = RigBalance.check(planted(P[name]))
+			expect.truthy((fr.margin or -1) > 0.2, `{name} margin {fr.margin}`)
+		end
+	end)
+
+	test("T-181 mutation: the pre-T-181 values fail the landing and balls-of-feet rows", function()
+		for _, name in { "Landing", "BlockLanding" } do
+			local old = with(P[name], { Hips = { pitch = 55, roll = 13 }, Knees = { pitch = -55 } })
+			expect.equal((landingSolesOk(old)), false, `{name} at 55 / -55 should sink`)
+		end
+		local olds = {
+			Stance = with(P.Stance, { Root = with(P.Stance.Root, { pitch = -10 }) }),
+			BlockReady = with(P.BlockReady, { Root = with(P.BlockReady.Root, { pitch = -5 }) }),
+			Dip = with(P.Dip, { Root = with(P.Dip.Root, { pitch = -10 }), Waist = { pitch = -15 } }),
+		}
+		for _, bar in COM_BARS do
+			local pct = RigBalance.comPercent(planted(olds[bar.name]))
+			expect.truthy(pct < bar.min, `old {bar.name} COM {pct} % should be under {bar.min} %`)
+		end
+		-- the dip's pitch without the offset lift sinks the soles
+		local sunk = with(P.Dip, { Root = with(P.Dip.Root, { offset = Vector3.new(0, -0.93, 0) }) })
+		local l = lowSoles(planted(sunk))
+		expect.truthy(l < -0.1, `Dip at offset -0.93: sole {l}`)
+		-- the old Approach (hips 15 / -5, no pitch) on the new Dip leans the plant forward past 35 % at full depth
+		local oldApp =
+			with(P.Approach, { Root = { yaw = -20 }, LeftHip = { pitch = 15 }, RightHip = { pitch = -5 } })
+		local app = RigBalance.comPercent(approachDip(P.Dip, oldApp, 1))
+		expect.truthy(app > 35, `old approach COM {app} %`)
+	end)
+
 	-- Mutations: each one shows the check (or the exemption list) is what decides.
 	test("Balance mutation: Ready with the body 1 stud forward over the toes fails", function()
 		local rows =
