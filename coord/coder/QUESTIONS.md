@@ -1144,3 +1144,16 @@ delete tasks (or the decision) retag them.
   possible: a fitted kill share that differs for "outside on a middle set" vs "middle" would move the choice, and today's option-keyed
   table can't. Otherwise flip, and I budget the re-pins as the next unit. Either way, B goes on with A-165 option 2 (bot hitters turn
   toward their aim) once the ledger has room, else T-171.4.
+
+### Q-132 — R-193 Studio row fails: a reset mid-lunge hands the server a root still at lunge speed; the dead body flies off for the whole respawn. Add a server-side stop? (Coder A, 2026-12-04 PST)
+- **Measured** (STATUS-A, R-193 + T-173 Studio rows): client kill on the 3rd lunge frame → the client's R-193 fix works (lunge off on
+  the next frame). But ownership passes to the server on the Dead step, and the server copy keeps 117 studs/s (decaying to a constant
+  82.9). The client follows it ~0.3 s later. One body went from z 4 to z 175 in 2 s. 3 of 4 dives showed it.
+- **Proposed fix (lane C, server, small):** in the server service that owns player characters (PlayerStateService or CharacterService
+  equivalent), on each player character's `Humanoid.Died`: zero the flat part of `AssemblyLinearVelocity` for every BasePart in the
+  character (`Vector3.new(0, v.Y, 0)`), once, in the Died handler (the server owns the assembly from then on). Pure helper
+  `DiveMath.deathVelocity(v) = Vector3.new(0, v.Y, 0)` + rows. Studio row stays the same (≤ 0.5 studs/s within 2 frames, server and
+  client copies both).
+- **Also:** the client copy shows 0.97–1.59 studs/s for ~17 frames before following the server (dead assembly not integrated locally).
+  With the server fix, the bar should be read on the server copy, or "≤ 0.5 within 2 frames" may need "on the server" added.
+- Until answered, A goes on with T-187.

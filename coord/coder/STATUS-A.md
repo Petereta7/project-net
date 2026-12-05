@@ -5440,3 +5440,55 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   re-run there on the rebased tree (below).
 - **Checks after the rebase (worktree):** `[check_all] PASS: all 6 checks (562 s; step 4 local; cache + affected 47 of 268 specs)`, test_all
   640 passed + 2135 cached = 2775. Hash WARN = C's Config / TuneList (T-158 step 2, its `--same` IDENTICAL 177f502c); none from this commit.
+
+### R-193 + T-173 Studio rows: R-193 row FAILS on the server copy (the dead root keeps the lunge speed, 117 → 83 studs/s, for the whole respawn; client half passes) → Q-132; T-173 rows PASS at lag 0 and 0.1 (turn starts 0.07–0.20 s before contact, never faster than 300 °/s); 2-client row to the human (Coder A)
+- **Session:** one Play Solo on test spike (PlaceId 88471203703459), base **75369336** (claim commit; code = 15e935bb). Clone now in
+  `C:\NET\project-net` (out of OneDrive; checkout works again). Rojo 7.7.1 already serving; `lune run tools/sync_stamp` →
+  `75369336…-20261205T073209Z`, Studio's `Shared.SyncStamp` matched on the first Edit read. Input lock **ON** (read back true) for the
+  whole session, the character moved only by client root placement and `InputInject("Dive")`. **Lock OFF** at the end (read back false),
+  `IncomingReplicationLag` 0 on both sides (read back), `Bot.AimTurn` reset (read back 0; MaxDeg 15 / Rate 300 untouched), `stillpoint
+  auto`, probes disconnected, gallery copies destroyed, GUIs and camera restored, Play stopped. Nothing edited or saved in Edit; no code
+  change. Console: no errors in the visible tail.
+- **R-193 row** (root at (−28, 3, 0), dive, `Humanoid.Health = 0` on the client on the 3rd PostSimulation frame of the lunge; that is the
+  Esc → Reset path, which is client-side). 4 dives, all at 60 fps physics:
+
+  | frame after the kill | `NetDiveVelocity.Enabled` | client root flat speed | server root flat speed |
+  |---|---|---|---|
+  | +1 (f4) | **false** | 0.97 / 1.01 / 1.59 / 1.09 | 117.0 (owner = server, hp 0) |
+  | +2 … +17 | false | same constant (dead, not integrated locally) | 117 → 103 → 92 → 83 |
+  | ~+25 onward | false | **follows the server: 78–117** in 3 of 4 dives | **82.9 constant**, z 4 → **175** in 2 s |
+
+  - **Client half passes:** R-193's fix fires on the next frame (lunge off, `endLunge` zeroes the client velocity).
+  - **The row fails:** horizontal speed is 0.97–1.59 for the first ~17 frames (bar ≤ 0.5), and after ~0.3–0.45 s the client copy
+    takes the server's state: the dead body flies off in the lunge direction for the whole RespawnTime (one dive: z 4.3 → 175).
+  - **Cause (server trace, Heartbeat, `GetNetworkOwner`):** the Dead state replicates from the owning client and ownership goes to the
+    server **in the same step**. The server's copy still has the last replicated lunge velocity (117 studs/s), so the server simulates it
+    on. The client's zeroing on f4 happens after it has lost ownership, so it never reaches the server. Nothing on the server ends the
+    slide (no server-side Died / HealthChanged handler for player characters; `grep` finds none outside TechniqueService).
+  - **Control:** standing kill (no dive): flat speed 0.00 every frame. A **server-side** kill (`Health = 0` on the server at its 3rd
+    high-speed frame) lands ~8 client frames late, after the lunge already ended, so it rests at 0. It is not a mid-lunge test.
+  - → **Q-132** (proposed fix, server side, lane C).
+- **T-173 rows** (`BotDebug mode Bots6`, human spectating, `stillpoint never`, `Bot.AimTurn` 1 via TuneDebug, MaxDeg 15 / Rate 300).
+  Client RenderStepped trace of every bot's root yaw against its net normal, each window keyed to the `NetAnimLastShot` = Spike one-shot
+  (= the drawn contact). **Studio drew at 15.0 fps** (background throttle; max frame 69 ms). The turn is time-based, so this is the
+  low-fps case; the earlier part of the lag-0 run ran at 60 fps.
+
+  | run | spikes | turned | turn start before contact | yaw at contact | max yaw step (deg per 1/60 s) |
+  |---|---|---|---|---|---|
+  | lag 0 | 11 | 9 | 0.069–0.199 s | ±15.0 (the cap) | 2.44–5.08 (rate = 5.0) |
+  | lag 0.1 | 14 | 14 | 0.065–0.135 s | ±15.0 | 1.87–3.76 |
+
+  - **The turn starts before contact and doesn't snap:** at 60 fps, e.g. Bot2 −0.12 s: 0 → −2.2 → −5.2 → −9.2 → −14.2 → −15.0 and holds
+    through contact and +0.2 s. At 15 fps it steps ≈ 12.6° a frame, which is the 300 °/s rate at 67 ms frames, not a snap.
+  - **2 of 11 did not turn** (yaw 0.0 the whole window): both early in the run, when spikes and jump serves share the one-shot label
+    (`Spike (jump serve)` plays `Spike`). By the rule, a jump serve has no commit and doesn't turn. I didn't tag serves in this trace, so
+    that explanation is likely but not proved.
+  - **Lag 0.1 (class G):** facing and the contact one-shot arrive through the same replication, so the turn stays ahead of the drawn
+    contact (0.065–0.135 s) and no frame jumps past the rate. No snap at the contact.
+  - **Captures (5 hitters frozen at contact,** anchored local copies moved off court; far side mirrored, red lines = net normal, yaws
+    0.0 / −15.0 / +15.0 / −15.0 / +15.0): `coord/coder/captures/t173-aimturn1-5-spikes-at-contact-topdown.jpg`,
+    `…/t173-aimturn1-spikes-at-contact-close.jpg`. At 15° and top-down distance the turn is subtle in a still; the traces above are
+    the measurement.
+  - **2 players (class H):** not run (MCP drives one client). → HUMAN.md (one line).
+- **Checks:** no code changed (captures + coord only). `lune run tools/check_all` → `[check_all] PASS: all 6 checks (211 s; step 4 local; cache + affected 6 of 271 specs)`, test_all 255 passed + 2543 cached + 4 unaffected = 2802; rojo ok. Default hash 177f502c (no sim input touched).
+- **Next for A:** per the 11:35 PM decision, T-187 (game-feel quick wins), then T-180 … unless the Architect wants Q-132 taken by A.

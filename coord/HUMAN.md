@@ -612,3 +612,7 @@
 - [ ] **Sounds:** new impact sounds need your ear and an upload. Connect Splice (or pick sounds) when you want that step.
 - **DECIDED (human, 11:35 PM PST Dec 4) [pick:gamefeel-priority]:** do both; the order doesn't matter → Architect's pick: **T-187 (game-feel quick wins) first**, then T-180 onward.
 
+- [ ] (Coder A, 11:45 PM PST Dec 4) **T-173 two-player look (class H), about 2 min:** Studio → Test → Clients and Servers, 2 players. In the
+  server Command Bar: `game.ServerStorage.NetDebug.TuneDebug:Invoke("Bot.AimTurn", 1)`, then play vs bots. On both clients, a bot spiking
+  should turn up to 15° toward where it aims, just before it hits, the same on both screens. Afterwards: `…TuneDebug:Invoke("Bot.AimTurn", nil, true)`.
+- (Coder A, 11:45 PM PST Dec 4) The F1 line above is done: A's clone runs from `C:\NET\project-net`, and Studio rows work again.
