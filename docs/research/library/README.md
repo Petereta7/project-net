@@ -29,6 +29,7 @@ When a fact here changes (Roblox ships something, a limit moves), the Architect 
 | [`../RUN_CYCLE_CLIP.md`](../RUN_CYCLE_CLIP.md) | The human's running-animation clip: timing, poses, smear (T-168) | Dec 3 2026 |
 | [`../clips/`](../clips/) | Reference frames from the human's SPIKED clips (tap set, self-pass) | Dec 2–3 2026 |
 | [`PROMPTING.md`](PROMPTING.md) | Prompting Claude for excellent output from a short request: Anthropic's current guidance, agent and delegation prompts, the research literature (what helps on modern models, what's a myth), expansion templates; four full reports in `prompting/`; basis of the `master-prompt` skill | Dec 5 2026 |
+| [`GAMEFEEL_CASE_STUDIES.md`](GAMEFEEL_CASE_STUDIES.md) | How ~50 games make a contact feel (net sports, fighting / action, ball sports), cross-checked against our build, with per-contact recipes for spike / receive / block / set and 13 ranked, task-mapped recommendations; four full reports in `gamefeel-cases/` | Dec 5 2026 |
 
 ## How claims are marked
 

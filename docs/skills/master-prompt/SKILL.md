@@ -18,7 +18,9 @@ nothing else.
 
 - **Run** (default when the user gives a task): build the full prompt (call it "the prompt" or "the plan", never "a
   brief": users read "brief" as "short"), show it, then do the work against it **in full**. The expansion never shrinks
-  the job: research means complete research, a build means the complete build.
+  the job: research means complete research, a build means the complete build. Show the prompt **unabridged**, never a summary
+  of it. Use the maximum resources the task allows: parallel agents for research, every facet covered, verification
+  run rather than skipped.
   If a blocking question exists (see "Ask or assume"), ask it first and stop.
 - **Prompt only** (the user says "prompt only", "just the prompt", "write a prompt for…", or the prompt is for another
   agent, a coder lane or a subagent): output the finished prompt in one code block, then the assumptions list.
