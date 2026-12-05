@@ -13,6 +13,7 @@ local Rules = require("../src/shared/Rules")
 local Stamina = require("../src/shared/Stamina")
 local TouchMath = require("../src/shared/TouchMath")
 local Trajectory = require("../src/shared/Trajectory")
+local Tune = require("../src/shared/Tune")
 local expect = require("./expect")
 
 local T0 = 500
@@ -24,6 +25,7 @@ local START_X = ENTRY_X - SPEED * LEAD
 local T1 = T0 + 0.066 -- the server's now on acceptance (bot rewind)
 local BOX_TOP_Y = 12.7
 local ROOT_Y = BOX_TOP_Y - Config.Block.BoxUp - Config.Block.Height / 2
+local MAX_REWIND = Config.Net.MaxRewind
 
 local function spike(z: number?): Trajectory.Trajectory
 	return Trajectory.new(Vector3.new(START_X, 11.5, z or 0), Vector3.new(SPEED, 0, 0), T0, nil, 1e-3, 0)
@@ -41,6 +43,7 @@ type Opts = {
 	landAt: number?, -- airborne until this game time (nil = the whole window)
 	mult: number?,
 	rootAt: ((t: number) -> CFrame?)?,
+	leanAt: ((t: number) -> number)?,
 }
 
 local function blocker(o: Opts): BlockResolve.Blocker
@@ -59,6 +62,7 @@ local function blocker(o: Opts): BlockResolve.Blocker
 		hitboxMult = function(_t: number): number
 			return o.mult or 1
 		end,
+		leanAt = o.leanAt,
 	}
 end
 
@@ -402,4 +406,355 @@ return function(test)
 			)
 		end
 	)
+
+	-- Mutation rows (STANDBY, handbook 04): a sweep of hand-written mutants of src/shared/BlockResolve.luau against every
+	-- spec that requires it (this file, ContinuousResolve, FeintBlockerTime, Hitboxes, LeanHistory, StillpointBlock,
+	-- BlockReveal, Stamina): 126 mutants, 68 killed by the older rows, 47 more by the rows below, 11 equivalent (no
+	-- reachable state tells them apart):
+	--   * firstEntry's last sample `t1` vs `t0 + dt * n` (equal to the ulp; no case found in 2000 random windows);
+	--   * blockIncoming on velocityAt(tb) vs velocityAt(entry) (a ballistic path's X velocity never changes sign);
+	--   * reach()'s min(90, |LeanAngle|) (TuneList keeps LeanAngle in [0, 45]);
+	--   * netExit `t < tEnd` vs `<=` (both return tEnd) and `> reach` vs `>= reach` (a float tie);
+	--   * coverage's min(stream, final) vs stream (final >= stream always);
+	--   * advance: re-walking a blocker that already has an entry (it starts on its own entry: fraction 0, the same t),
+	--     `to > from` vs `>=` (to == from walks nothing), the `progress = from` else-branch and the walkedTo
+	--     `or p.from` vs `or math.huge` (every reader, TouchService included, falls back to p.from), and counting blockers
+	--     that have an entry in walkedTo (their progress is their entry time >= the best one's, so the decision is the same).
+
+	-- A blocker that runs at the net: root X 3.2 - 20 (t - T0) (at X = 1 at T0 + 0.11, off the 1/60 grid), the ball at
+	-- +5 studs/s, so the gap closes at 25 studs/s and the body-relative entry is exactly T0 + 0.11.
+	local RUN_ENTRY = T0 + 0.11
+	local function runner(id: number?): BlockResolve.Blocker
+		return blocker({
+			id = id,
+			rootAt = function(t: number): CFrame?
+				local p = Vector3.new(3.2 - 20 * (t - T0), ROOT_Y, 0)
+				return CFrame.lookAt(p, p - Vector3.xAxis)
+			end,
+		})
+	end
+	local function slowBall(): Trajectory.Trajectory
+		return Trajectory.new(Vector3.new(ENTRY_X - 0.55, 11.5, 0), Vector3.new(5, 0, 0), T0, nil, 1e-3, 0)
+	end
+	local function hooksAt(zone: { power: number, hitbox: number }?, seen: { number }?): BlockResolve.Hooks
+		return {
+			zone = function(_id: number, t: number)
+				if seen then
+					table.insert(seen, t)
+				end
+				return zone
+			end,
+			spend = function(_id: number, _cost: number, _t: number): number
+				return 1
+			end,
+			addTouch = function(_id: number) end,
+		}
+	end
+
+	test(
+		"mutation: a moving blocker is swept body-relative step by step (entry exactly when the gap closes)",
+		function()
+			local hit = BlockResolve.resolve(slowBall(), T0, T0 + 0.2, { runner() }, STEP) :: BlockResolve.Hit
+			expect.truthy(hit, "blocked")
+			-- the world segment against the step's end box (no body motion) enters a step early; a body motion applied to
+			-- both ends, or measured from the first root, moves it too
+			expect.near(hit.t, RUN_ENTRY, 1e-4, "body-relative entry")
+			-- and the Block is built on the root at the entry, not near it
+			local a =
+				BlockResolve.applyHit(slowBall(), "Spike", hit, { runner() }, hooksAt(nil)) :: BlockResolve.Applied
+			expect.near(a.root.Position.X, 3.2 - 20 * (hit.t - T0), 1e-5, "root at the entry time (float32)")
+		end
+	)
+
+	test("mutation: the root at the entry decides net range, not the step's end roots", function()
+		-- one step [T0, T1]: in net range at both ends, 6 studs out (past MaxNetDistance 4) in between
+		local near, far = rootB(), CFrame.lookAt(Vector3.new(6, ROOT_Y, 0), Vector3.new(5, ROOT_Y, 0))
+		local b = blocker({
+			rootAt = function(t: number): CFrame?
+				return if t > T0 and t < T1 then far else near
+			end,
+		})
+		expect.equal(BlockResolve.resolve(spike(), T0, T1, { b }, 1), nil, "out of net range at the entry")
+	end)
+
+	test("mutation: the sample grid is n = ceil(window / step) equal steps (resolve and advance)", function()
+		local W = 2.5 * STEP -- n = 3
+		local function recorder(): (BlockResolve.Blocker, { number })
+			local times: { number } = {}
+			local b = blocker({
+				held = false,
+				rootAt = function(t: number): CFrame?
+					table.insert(times, t)
+					return rootB()
+				end,
+			})
+			return b, times
+		end
+		local b, times = recorder()
+		-- the ball passes 20 studs to the side: no entry, so only the grid is sampled
+		expect.equal(BlockResolve.resolve(spike(20), T0, T0 + W, { b }, STEP), nil, "no block")
+		expect.equal(#times, 4, "4 samples (3 steps)")
+		for i, t in times do
+			expect.near(t, T0 + W * (i - 1) / 3, 1e-12, `resolve sample {i}`)
+		end
+		local b2, times2 = recorder()
+		local p = BlockResolve.newPending(spike(20), "Spike", T0, T0, 1, MAX_REWIND, STEP)
+		BlockResolve.advance(p, { b2 }, function(_id: number): (number, number?)
+			return T0 + W, nil
+		end, STEP)
+		expect.equal(#times2, 4, "advance: 4 samples")
+		for i, t in times2 do
+			expect.near(t, T0 + W * (i - 1) / 3, 1e-12, `advance sample {i}`)
+		end
+	end)
+
+	test("mutation: the hit's fraction is the entry's place along its step", function()
+		local hit = BlockResolve.resolve(spike(), T0, T1, { blocker({}) }, 1) :: BlockResolve.Hit
+		expect.near(hit.fraction, LEAD / (T1 - T0), 1e-4, "one step [T0, T1]: fraction = 0.04 / 0.066")
+	end)
+
+	test(
+		"mutation: an empty window or a non-positive step resolves nothing, even with the ball in the box",
+		function()
+			-- the ball sits in the box at T0 (centre X 0.4, inside the -0.95 entry plane)
+			local inBox =
+				Trajectory.new(Vector3.new(0.4, 11.5, 0), Vector3.new(SPEED, 0, 0), T0, nil, 1e-3, 0)
+			expect.equal(BlockResolve.resolve(inBox, T0, T0, { blocker({}) }, STEP), nil, "t1 == t0")
+			expect.equal(BlockResolve.resolve(spike(), T0, T1, { blocker({}) }, -1), nil, "step -1")
+			-- advance: coverage final past `from` but tested == from (fix 4) tests nothing, so no entry at `from`
+			local p = BlockResolve.newPending(inBox, "Spike", T0, T0, 1, MAX_REWIND, STEP)
+			local hit = BlockResolve.advance(p, { blocker({}) }, function(_id: number): (number, number?)
+				return T0 + 0.05, T0
+			end, STEP)
+			expect.equal(hit, nil, "nothing tested")
+			expect.equal(p.entries[7], nil, "no entry")
+			expect.near(p.progress[7], T0 + 0.05, 1e-12, "walked (untested) to final")
+		end
+	)
+
+	test(
+		"mutation: an equal-time tie goes to the lower |id| in either list order (resolve and advance)",
+		function()
+			for _, ids in { { 3, -5 }, { -5, 3 } } do
+				local list = { blocker({ id = ids[1], z = 1 }), blocker({ id = ids[2], z = -1 }) }
+				local hit = BlockResolve.resolve(spike(), T0, T1, list, STEP) :: BlockResolve.Hit
+				expect.equal(hit.id, 3, `resolve {ids[1]}, {ids[2]}`)
+				local p = BlockResolve.newPending(spike(), "Spike", T0, T0, 1, MAX_REWIND, STEP)
+				local h2 = BlockResolve.advance(p, list, function(_id: number): (number, number?)
+					return T0 + 0.1, nil
+				end, STEP) :: BlockResolve.Hit
+				expect.equal(h2.id, 3, `advance {ids[1]}, {ids[2]}`)
+				expect.near(p.progress[3], h2.t, 1e-12, "progress stops at the entry")
+			end
+		end
+	)
+
+	test("mutation: an entry is definitive when the others are walked exactly up to it", function()
+		local tA = (
+			BlockResolve.resolve(spike(), T0, T0 + 0.1, { blocker({ id = 7 }) }, STEP) :: BlockResolve.Hit
+		).t
+		local p = BlockResolve.newPending(spike(), "Spike", T0, T0, 1, MAX_REWIND, STEP)
+		local idle = blocker({ id = 8, held = false, z = 1 })
+		local hit = BlockResolve.advance(
+			p,
+			{ blocker({ id = 7 }), idle },
+			function(id: number): (number, number?)
+				return if id == 7 then T0 + 0.1 else tA, nil
+			end,
+			STEP
+		)
+		expect.equal(hit and hit.id, 7, "decided on the frame the other blocker reaches the entry")
+		expect.equal(hit and hit.t, tA, "at the entry")
+	end)
+
+	test("mutation: advance never tests past the cap, whatever the coverage says", function()
+		-- 4 studs/s from 1.2 studs before the entry plane: the entry is at T0 + 0.3, past the cap T0 + MaxRewind
+		local slow =
+			Trajectory.new(Vector3.new(ENTRY_X - 1.2, 11.5, 0), Vector3.new(4, 0, 0), T0, nil, 1e-3, 0)
+		local p = BlockResolve.newPending(slow, "Spike", T0, T0, 1, MAX_REWIND, STEP)
+		expect.near(p.cap, T0 + MAX_REWIND, 1e-9, "cap")
+		local hit = BlockResolve.advance(p, { blocker({}) }, function(_id: number): (number, number?)
+			return T0 + 1, T0 + 1
+		end, STEP)
+		expect.equal(hit, nil, "the entry after the cap is not resolved")
+		expect.truthy(p.done, "done")
+		expect.near(p.progress[7], p.cap, 1e-12, "walked to the cap")
+	end)
+
+	test(
+		"mutation: newPending keeps `from` (a Stillpoint freeze after contact) apart from the contact",
+		function()
+			local slow =
+				Trajectory.new(Vector3.new(ENTRY_X - 1.2, 11.5, 0), Vector3.new(4, 0, 0), T0, nil, 1e-3, 0)
+			local from = T0 + 0.05
+			local p = BlockResolve.newPending(slow, "Spike", T0, from, 1, MAX_REWIND, STEP)
+			expect.equal(p.from, from, "from")
+			expect.near(p.cap, T0 + MAX_REWIND, 1e-9, "cap = contact + MaxRewind, not from + MaxRewind")
+			expect.equal(p.done, false, "open")
+			-- from == cap: nothing left to watch
+			local q = BlockResolve.newPending(slow, "Spike", T0, T0 + MAX_REWIND, 1, MAX_REWIND, STEP)
+			expect.near(q.cap, q.from, 1e-12, "cap == from")
+			expect.equal(q.done, true, "done at once")
+			-- the net-range exit is sampled from `from` on the step grid
+			local fast = Trajectory.new(Vector3.new(-3, 11.5, 0), Vector3.new(140, 0, 0), T0, nil, 1e-3, 0)
+			local f2 = T0 + STEP / 2
+			local r = BlockResolve.newPending(fast, "Spike", T0, f2, 1, MAX_REWIND, STEP)
+			expect.truthy(r.cap < T0 + MAX_REWIND, "the exit caps it")
+			local k = (r.cap - f2) / STEP
+			expect.near(k, math.round(k), 1e-6, "cap on from's grid")
+		end
+	)
+
+	test("mutation: windowEnd stops at the landing, the tape and the antenna", function()
+		local drop = Trajectory.new(Vector3.new(-5, 3, 0), Vector3.zero, T0, nil, 80, 0)
+		local dp = BallSim.plan(drop)
+		expect.truthy(dp.netTime == nil and dp.tapeTime == nil and dp.faultTime == nil, "no net event")
+		expect.near(BlockResolve.windowEnd(drop, T0 + 10), dp.landTime, 1e-12, "landing")
+		-- crossing the net plane 0.4 above the net top (inside the ball radius): the tape
+		local tape = Trajectory.new(Vector3.new(-3, 10.8, 0), Vector3.new(SPEED, 0, 0), T0, nil, 1e-3, 0)
+		local tp = BallSim.plan(tape)
+		expect.truthy(tp.tapeTime ~= nil and tp.netTime == nil and tp.faultTime == nil, "a tape path")
+		expect.near(BlockResolve.windowEnd(tape, T0 + 1), tp.tapeTime :: number, 1e-12, "tape")
+		-- crossing outside the antenna
+		local wide = Trajectory.new(Vector3.new(-3, 11.5, 30), Vector3.new(SPEED, 0, 0), T0, nil, 1e-3, 0)
+		local wp = BallSim.plan(wide)
+		expect.truthy(wp.faultTime ~= nil and wp.netTime == nil and wp.tapeTime == nil, "an antenna path")
+		expect.near(BlockResolve.windowEnd(wide, T0 + 1), wp.faultTime :: number, 1e-12, "antenna")
+	end)
+
+	test("mutation: a lean change inside the step uses the box held at the entry", function()
+		-- z -4.5 at y 11.5: only the box leaned +1 (its top rolled toward the blocker's right, -Z here) reaches the ball
+		local function leanFrom(tPress: number): BlockResolve.Blocker
+			return blocker({
+				leanAt = function(t: number): number
+					return if t >= tPress then 1 else 0
+				end,
+			})
+		end
+		-- pressed at +0.03, before the +0.04 entry: one step [T0, T1] still blocks (the lean at the step's end)
+		local hit = BlockResolve.resolve(spike(-4.5), T0, T1, { leanFrom(T0 + 0.03) }, 1)
+		expect.truthy(hit, "leaned at the entry")
+		expect.near((hit :: BlockResolve.Hit).t, T0 + LEAD, 1e-4, "at the entry")
+		-- a diagonal path at y 13.2 enters the upright box at fraction 0.466 of the step and the box leaned -1 at 0.507
+		local DT = 0.1
+		local diag =
+			Trajectory.new(Vector3.new(-3, 13.2, 6), Vector3.new(4 / DT, 0, -8 / DT), T0, nil, 1e-3, 0)
+		local function leaning(f: (x: number) -> number): BlockResolve.Blocker
+			return blocker({
+				leanAt = function(t: number): number
+					return f((t - T0) / DT)
+				end,
+			})
+		end
+		-- -1 only from 0.6 on: the end-of-step box (-1) is entered at 0.507, upright there -> re-swept upright -> 0.466,
+		-- upright there too -> blocked at 0.466
+		local late = leaning(function(x: number): number
+			return if x >= 0.6 then -1 else 0
+		end)
+		local h1 = BlockResolve.resolve(diag, T0, T0 + DT, { late }, 1)
+		expect.truthy(h1, "re-swept with the entry's side")
+		expect.near((h1 :: BlockResolve.Hit).t, T0 + DT * 0.4656, 1e-3, "at the upright entry")
+		-- also -1 on [0.44, 0.49): the re-swept entry (0.466) is leaned again -> no entry in this step
+		local flicker = leaning(function(x: number): number
+			return if x >= 0.6 or (x >= 0.44 and x < 0.49) then -1 else 0
+		end)
+		expect.equal(
+			BlockResolve.resolve(diag, T0, T0 + DT, { flicker }, 1),
+			nil,
+			"side changed again at the new entry"
+		)
+	end)
+
+	test(
+		"mutation: applyHit reads the Zone at the entry, builds with its hitbox, keeps the kind and the wipe",
+		function()
+			-- 0.2 inside the 1-stud wipe band of the x1 box, 0.31 under the band of the x1.15 box
+			local y = BOX_TOP_Y - Config.Spike.WipeBandHeight + 0.2
+			local high =
+				Trajectory.new(Vector3.new(START_X, y, 0), Vector3.new(SPEED, 0, 0), T0, nil, 1e-3, 0)
+			local a =
+				BlockResolve.apply(high, "Spike", T0, T1, { blocker({}) }, STEP, hooksAt(nil)) :: BlockResolve.Applied
+			expect.equal(a.wipe, true, "a Spike in the band is wiped")
+			local f =
+				BlockResolve.apply(high, "Feint", T0, T1, { blocker({}) }, STEP, hooksAt(nil)) :: BlockResolve.Applied
+			expect.equal(f.wipe, false, "a Feint is never wiped")
+			local seen: { number } = {}
+			local z = BlockResolve.apply(
+				high,
+				"Spike",
+				T0,
+				T1,
+				{ blocker({ mult = 1.15 }) },
+				STEP,
+				hooksAt({ power = 1, hitbox = 1.15 }, seen)
+			) :: BlockResolve.Applied
+			expect.equal(z.wipe, false, "the Zone box is taller: below its band")
+			expect.equal(#seen, 1, "one Zone read")
+			expect.equal(seen[1], z.hit.t, "at the entry time")
+		end
+	)
+
+	test("mutation: reach() pinned for an upright and two leaned boxes", function()
+		local m = Config.Zone.HitboxMultiplier * Config.Techniques.WideGuardHitboxMultiplier
+		local base = Config.Block.MaxNetDistance + Config.Ball.Diameter / 2
+		local s45 = math.sqrt(0.5)
+		local rows: { { any } } = {
+			-- upright 6 x 8 (half 3 x 4 -> half-diagonal 5 m), pushed 1 forward
+			{
+				{
+					["Block.LeanAngle"] = 0,
+					["Block.BoxUp"] = 0,
+					["Block.BoxSide"] = 0,
+					["Block.BoxForward"] = 1,
+					["Block.Width"] = 6,
+					["Block.Depth"] = 8,
+				},
+				base + 1 + 5 * m,
+				"upright",
+			},
+			-- leaned 45, a flat box (height 0.5): the upright half-width 3 m is wider than the leaned 1.625 sqrt(2) m
+			{
+				{
+					["Block.LeanAngle"] = 45,
+					["Block.BoxUp"] = 0,
+					["Block.BoxSide"] = 0,
+					["Block.BoxForward"] = 0,
+					["Block.Width"] = 6,
+					["Block.Height"] = 0.5,
+					["Block.Depth"] = 8,
+				},
+				base + math.sqrt((3 * m) ^ 2 + (4 * m) ^ 2),
+				"flat box: the upright width",
+			},
+			-- leaned 45, BoxUp 2, 6 x 6: across = 2 sin45 + (3 cos45 + 3 sin45) m
+			{
+				{
+					["Block.LeanAngle"] = 45,
+					["Block.BoxUp"] = 2,
+					["Block.BoxSide"] = 0,
+					["Block.BoxForward"] = 0,
+					["Block.Width"] = 6,
+					["Block.Height"] = 6,
+					["Block.Depth"] = 8,
+				},
+				base + math.sqrt((2 * s45 + 6 * s45 * m) ^ 2 + (4 * m) ^ 2),
+				"leaned box raised by BoxUp",
+			},
+		}
+		for _, r in rows do
+			expect.near(Tune.withOverrides(r[1], BlockResolve.reach), r[2], 1e-9, r[3])
+		end
+	end)
+
+	test("mutation: lateRequestBlocked needs a toucher and accepts the toucher itself on any side", function()
+		expect.equal(
+			BlockResolve.lateRequestBlocked("Block", true, nil, -14, 1, 1),
+			false,
+			"no toucher, same side"
+		)
+		expect.truthy(
+			BlockResolve.lateRequestBlocked("Block", true, -12, -12, nil, 1),
+			"the toucher, side unknown"
+		)
+	end)
 end
