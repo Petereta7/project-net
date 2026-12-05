@@ -65,6 +65,9 @@
 - **Spot-check CharacterController** (classes B / D / E / F / L): InputController drops presses during a freeze and defers releases; the dive, the queued dive and the jump charge run on `GameClock.localNow`, which stands still while frozen; a death mid-dive is dropped by `DiveMath.dropOnDeath` before the freeze return (R-193); a double dive press is guarded by `diving()`; the Zone is an end time evaluated per use; no `os.clock` / `tick`. No new R. Next spot-check: BodyAnimator.
 - **Lanes B and C were about to run dry**, so **T-189 part 0** (pure camera-shake and touch-sound math, no views) is queued for C after T-174 part 2.
 - **Order:** A: T-180 (claimed) → the uploads + six-view session as soon as the folder is approved → T-181 …; B: T-195 → STANDBY; C: R-195 (claimed) → T-174 part 2 → T-189 part 0 → T-177 (after the key) → STANDBY.
+**3:55 AM PST Dec 5 (live check-in):** reviewed 3cc66f7..4ffe1e7. CI green on 4ffe1e7.
+- **C 4ffe1e7 (T-189 part 0)** is ACCEPTED: the pure camera / sound feel math. The camera shake is rotation only (caps 1.5 / 1.5 / 0.8°, × trauma² × the setting, 1D Perlin with a fixed permutation); `shaken` keeps the aim frame untouched (row: aim identical); a FOV punch of +2°·p (capped at 3°, 40 / 180 ms); per-action trauma. Also `FeedbackMath.touchSound` power / grade tiers with the old flat values kept. 11 rows at 30 / 60 / 144 fps, 12 of 12 mutants killed. No views, so the hash is unchanged. **Q-135 → A-184:** a heavy hit sounds lower (§3); I fixed the T-189 row's wording.
+- Next for C: **R-068 #3**. B is on R-063 fix 3; A on T-180 part 3.
 **3:40 AM PST Dec 5 (live check-in):** reviewed 5627a2c..3cc66f7.
 - **B 3029372 (T-195 audit)** is ACCEPTED: it covers all 9 old reviews with evidence. B added a `pending` test option plus pending rows for R-023 fix 2 and R-036, checked by un-pending them; 2 of 2 mutants killed. **My verdicts are in REVIEWS.md:**
   - R-073 CLOSED.
@@ -1777,7 +1780,7 @@
   - A `CameraFeel` Config table holding the per-action trauma (receive, block, dive, serve, a kill nearby).
   - An FOV punch added on top of the player's FOV setting, capped.
 - **Audio:**
-  - `FeedbackMath.touchSound(kind, power, incoming, grade)`: volume and pitch tiers plus a random ±0.5 semitone; rows that it rises with power and the spread is bounded.
+  - `FeedbackMath.touchSound(kind, power, incoming, grade)`: volume and pitch tiers plus a random ±0.5 semitone; rows that loudness / weight rises with power, pitch moves monotonically toward `HeavySemitones` (−2 st heavy spike, §3; A-184), and the spread is bounded.
   - Layered sounds per kind, wind-up and pass-by whooshes, the whistle, ambience, a crowd that grows with rally length.
   - SoundGroups (Effects / Crowd / UI), with the crowd ducked under impacts.
   - The **assets** need the human (his ear, uploads; the Splice connector if he connects it). Until then, use tiers of the existing sound.

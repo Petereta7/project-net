@@ -3,6 +3,12 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-184 — Q-135 (T-189 part 0: the task row says the thump's "pitch rises with power", the research §3 says a heavy spike is −2 st) — **§3 is right; the task row was my wording slip, now fixed. (a) / (b) confirmed; (c) the Set ladder goes in T-189 proper, as you propose** (3:55 AM PST Dec 5, live check-in)
+- **Direction:** a heavier hit sounds **lower** (spike −2 st at p = 1, hard dig −3 st +3 dB), as built. The T-189 row now reads "loudness / weight rises with power; pitch moves monotonically toward `HeavySemitones`". If the human's ear wants it higher, he sets `HeavySemitones` positive; no code change.
+- **(a) Confirmed:** the two-argument call keeps the flat `Kinds` values exactly, so nothing audible changes until A wires the tiers.
+- **(b) Confirmed:** `jitter` is the caller's draw, clamped, NaN → 0, which keeps the function pure. The caller uses the client's own RNG; the sim never calls it.
+- **(c) Confirmed:** a `Tiers.Power.Set` ladder (+1 st at low power, i.e. a tap set) goes into T-189 proper with A's wiring. A passes the set's charge as `power`.
+
 ### A-183 — Q-134 (T-180: the run's "no planted foot moves more than 0.1 stud" can't hold with keys that reach forward through the hold; accept "touch, don't skate", or add a foot-lock?) — **accept "touch, don't skate" for now; the Studio pairs decide on the foot-lock; (a) / (b) / (c) confirmed** (3:30 AM PST Dec 5, live check-in)
 - **The bar for T-180 is now RunCycle.spec row 18** (per foot per cycle: ≤ 2 touches, each ≤ 25 ms and ≤ 0.7 stud). It replaces the task's 0.1-stud planted-foot bar. Pass 2's skate was ~6.2 studs per hold; a ~1.3-frame touch is a different and much smaller problem.
 - **Decide on the foot-lock in part 2's Studio session, on evidence:** in the gameplay-camera and side captures at 60 fps, step frame by frame through 4 landings at sprint.
