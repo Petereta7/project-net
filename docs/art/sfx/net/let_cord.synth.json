@@ -1,0 +1,52 @@
+[
+ {
+  "file": "docs/art/sfx/net/let_cord_v01.wav",
+  "ogg": "docs/art/sfx/net/let_cord_v01.ogg",
+  "preset": "net",
+  "variant": 1,
+  "seed": 15100000,
+  "category": "oneshot",
+  "params": {
+   "pitch": 147.113,
+   "hardness": 0.57,
+   "decay_ms": 41.277,
+   "drop": 0.079,
+   "room": 0.431,
+   "slap": 0.674,
+   "tail_db": -26
+  },
+  "duration_s": 0.41,
+  "integrated_lufs": -18.0,
+  "momentary_max_lufs": -18.0,
+  "sample_peak_dbfs": -2.65,
+  "true_peak_dbtp": -2.65,
+  "gain_db": -4.062901306468179,
+  "peak_limited": false,
+  "limited": false
+ },
+ {
+  "file": "docs/art/sfx/net/let_cord_v02.wav",
+  "ogg": "docs/art/sfx/net/let_cord_v02.ogg",
+  "preset": "net",
+  "variant": 2,
+  "seed": 15100001,
+  "category": "oneshot",
+  "params": {
+   "pitch": 144.836,
+   "hardness": 0.576,
+   "decay_ms": 48.692,
+   "drop": 0.158,
+   "room": 0.417,
+   "slap": 0.581,
+   "tail_db": -26
+  },
+  "duration_s": 0.41,
+  "integrated_lufs": -18.88,
+  "momentary_max_lufs": -18.88,
+  "sample_peak_dbfs": -2.06,
+  "true_peak_dbtp": -2.05,
+  "gain_db": -3.2407812681304398,
+  "peak_limited": true,
+  "limited": false
+ }
+]

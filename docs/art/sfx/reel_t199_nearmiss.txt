@@ -1,0 +1,9 @@
+   0.30 s  --- Tape ping ---
+   0.70 s  Tape ping: tape_ping_v01.wav
+   1.88 s  Tape ping: tape_ping_v02.wav
+   3.81 s  --- Let cord ---
+   4.21 s  Let cord: let_cord_v01.wav
+   5.33 s  Let cord: let_cord_v02.wav
+   7.24 s  --- Crowd ohh ---
+   7.64 s  Crowd ohh: crowd_ohh_v01.wav
+   9.89 s  Crowd ohh: crowd_ohh_v02.wav

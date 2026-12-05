@@ -532,3 +532,10 @@
   - **Deferred, no R (anti-exploit is out of scope; recorded here for the later trust pass with R-045 / R-058 / R-068):** `aim` with huge components overflows `Magnitude` to inf, so the touch is accepted with a NaN / zero path. The `root` CFrame's rotation isn't checked for finite or orthonormal. A `clientTime` ahead of the server clamps to `now`, which slips past the `issuedAt` stale rule.
   - A / B / D / E / J / K / L had no other hits. Next spot-check: ServeService.
 - **3:15 AM and 9:35 AM scheduled entries** moved to the log archive verbatim (header ≤ 20 KB).
+
+> **Dec 5, 10:40 AM entry (moved 1:30 PM to keep the TASKS header under 20 KB; its picks are in T-202 / T-203):**
+
+**10:40 AM PST Dec 5 (live, human, via master-prompt):** receive contact research (`docs/research/library/RECEIVE_CONTACT.md`; three reports + measurements). Measured cause: a hip-centred box fires up to 5.5 studs out while the forearms reach ~1.4; the contact pose lands 4 frames late; the IK aims the hands.
+- **Human picks:** route = **"the player should lean to make up the distance, kind of like a lunge"** (cosmetic); the **foot slide is allowed** on the widest balls; **PERFECT and the ring re-centre on the forearms**.
+- New **T-202** (A, after R-198: lunge / lean zone poses + forearm IK + contact pose on time + recoil after the IK).
+- New **T-203** (C: PERFECT / ring re-centre + nearby remote receivers drawn behind real time).

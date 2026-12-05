@@ -41,6 +41,9 @@ The crowd files are placeholders only. Synthetic walla doesn't pass for a real c
 | `crowd/crowd_bed` (12 s loop) | Crowd bed | always on in matches | Crowd group Vol 0.25, ducked by Effects |
 | `crowd/crowd_swell_v01–02` | Crowd swell | a kill, or a long rally (grows with rally length) | Crowd Vol 0.5 |
 | `crowd/crowd_roar_v01–02` | Crowd roar | a stuff block | Crowd Vol 0.5 |
+| `net/tape_ping_v01–02` | Net · tape (T-199) | the ball clips the net tape, or really hits an antenna | Vol 0.5; PlaybackSpeed 0.8 → 1.3 over 20 → 100 studs/s (`RallyAudio.pingPitch`) |
+| `net/let_cord_v01–02` | Net · let cord (T-199) | a serve that clips the tape, layered with `tape_ping` | Vol 0.6 |
+| `crowd/crowd_ohh_v01–02` | Crowd ohh (T-199) | a dead ball landing within 1 stud out | Crowd Vol 0.5, non-positional |
 | `ui/ui_{tick,confirm,pop}` | UI | hover / confirm / grade text | UI group Vol 0.5 |
 
 Every take gets a random ±0.5 semitone pitch on every play (`PlaybackSpeed = 2^(st/12)`). Never play the same take twice in a
@@ -72,6 +75,9 @@ python3 $S/synth_sfx.py whistle   --name whistle_double --variants 1 --seed 1452
 python3 $S/synth_sfx.py crowd-bed   --name crowd_bed --variants 1 --seed 14600 --dur 12 --out $O/crowd/
 python3 $S/synth_sfx.py crowd-swell --name crowd_swell --variants 2 --seed 14700 --out $O/crowd/
 python3 $S/synth_sfx.py crowd-swell --name crowd_roar --variants 2 --seed 14800 --dur 2.5 --excite 1.0 --out $O/crowd/
+python3 $S/synth_sfx.py impact      --name tape_ping --variants 2 --seed 15000 --pitch 620 --hardness 0.9 --decay 60 --drop 0.05 --room 0.3 --slap 0.5 --tail-db -28 --out $O/net/
+python3 $S/synth_sfx.py net         --name let_cord --variants 2 --seed 15100 --pitch 150 --hardness 0.55 --decay 45 --room 0.45 --slap 0.6 --out $O/net/
+python3 $S/synth_sfx.py crowd-swell --name crowd_ohh --variants 2 --seed 15200 --dur 1.6 --excite 0.55 --out $O/crowd/
 python3 $S/synth_sfx.py ui-tick    --name ui_tick --variants 1 --seed 14900 --out $O/ui/
 python3 $S/synth_sfx.py ui-confirm --name ui_confirm --variants 1 --seed 14910 --out $O/ui/
 python3 $S/synth_sfx.py pop        --name ui_pop --variants 1 --seed 14920 --out $O/ui/

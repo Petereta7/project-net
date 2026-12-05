@@ -399,6 +399,60 @@
    "roblox_asset_id": null
   },
   {
+   "file": "crowd/crowd_ohh_v01.wav",
+   "ogg": "crowd/crowd_ohh_v01.ogg",
+   "kind": "Crowd",
+   "tier": "ohh",
+   "role": "event",
+   "check_profile": "oneshot",
+   "when": "a dead ball landing within 1 stud out (T-199 near miss)",
+   "config_rec": "Crowd Vol 0.5, non-positional (Config.Audio.Banks.CrowdOhh)",
+   "sha256_wav": "601cd3d27552586a9a27efccac72705bd788cfe3bd57a4a12ba3629736022d00",
+   "sha256_ogg": "a2471253468aa2749620424120e08f60d2078017a9e5a09b4fd76df993529ed3",
+   "duration_s": 1.55,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -20.11,
+   "true_peak_dbtp": -5.29,
+   "synth": {
+    "preset": "crowd-swell",
+    "seed": 15200000,
+    "params": {
+     "dur": 1.559,
+     "excite": 0.55,
+     "voices": 48,
+     "swell": true
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "crowd/crowd_ohh_v02.wav",
+   "ogg": "crowd/crowd_ohh_v02.ogg",
+   "kind": "Crowd",
+   "tier": "ohh",
+   "role": "event",
+   "check_profile": "oneshot",
+   "when": "a dead ball landing within 1 stud out (T-199 near miss)",
+   "config_rec": "Crowd Vol 0.5, non-positional (Config.Audio.Banks.CrowdOhh)",
+   "sha256_wav": "7a97aeee015d498ff498251f827b0cc3fc8648052d0861851844a02211d059da",
+   "sha256_ogg": "d8d597462381e6ca99ec9b7a1ca9299771f53e5b4811cd63fc90948ff23ebd56",
+   "duration_s": 1.53,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -19.83,
+   "true_peak_dbtp": -6.26,
+   "synth": {
+    "preset": "crowd-swell",
+    "seed": 15200001,
+    "params": {
+     "dur": 1.54,
+     "excite": 0.55,
+     "voices": 48,
+     "swell": true
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
    "file": "crowd/crowd_roar_v01.wav",
    "ogg": "crowd/crowd_roar_v01.ogg",
    "kind": "Crowd",
@@ -747,6 +801,66 @@
    "roblox_asset_id": null
   },
   {
+   "file": "net/let_cord_v01.wav",
+   "ogg": "net/let_cord_v01.ogg",
+   "kind": "Net",
+   "tier": "let cord",
+   "role": "near miss",
+   "check_profile": "oneshot",
+   "when": "a serve on the tape (T-199)",
+   "config_rec": "Vol 0.6, with tape_ping",
+   "sha256_wav": "9d98d40b06777f879b6c52fbb57798423a7d2db252a66c9769cc1f33da82fb7a",
+   "sha256_ogg": "49e3e8269446e50d0203847c007896c94b61761867fdb19f5b46c7fbbd373547",
+   "duration_s": 0.41,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -18.0,
+   "true_peak_dbtp": -2.65,
+   "synth": {
+    "preset": "net",
+    "seed": 15100000,
+    "params": {
+     "pitch": 147.113,
+     "hardness": 0.57,
+     "decay_ms": 41.277,
+     "drop": 0.079,
+     "room": 0.431,
+     "slap": 0.674,
+     "tail_db": -26
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "net/let_cord_v02.wav",
+   "ogg": "net/let_cord_v02.ogg",
+   "kind": "Net",
+   "tier": "let cord",
+   "role": "near miss",
+   "check_profile": "oneshot",
+   "when": "a serve on the tape (T-199)",
+   "config_rec": "Vol 0.6, with tape_ping",
+   "sha256_wav": "9df65fc9b5d060036cb78715df28b2d3d3a1ef82d58e7b959657c90feb3fa9ce",
+   "sha256_ogg": "62321b725a37faf68b653a5cbb03937880b98caf224c889be9a5acd9edbbc3ad",
+   "duration_s": 0.41,
+   "momentary_max_lufs": -18.88,
+   "integrated_lufs": -18.88,
+   "true_peak_dbtp": -2.05,
+   "synth": {
+    "preset": "net",
+    "seed": 15100001,
+    "params": {
+     "pitch": 144.836,
+     "hardness": 0.576,
+     "decay_ms": 48.692,
+     "drop": 0.158,
+     "room": 0.417,
+     "slap": 0.581,
+     "tail_db": -26
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
    "file": "net/net_rattle_v01.wav",
    "ogg": "net/net_rattle_v01.ogg",
    "kind": "Net",
@@ -832,6 +946,66 @@
      "room": 0.412,
      "slap": 0.46,
      "tail_db": -26
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "net/tape_ping_v01.wav",
+   "ogg": "net/tape_ping_v01.ogg",
+   "kind": "Net",
+   "tier": "tape",
+   "role": "near miss",
+   "check_profile": "oneshot",
+   "when": "the ball clips the net tape or hits the antenna (T-199)",
+   "config_rec": "Vol 0.5, PlaybackSpeed 0.8 -> 1.3 over 20 -> 100 studs/s (RallyAudio.pingPitch)",
+   "sha256_wav": "11cfd3d0be005225a13977785da6a7d5219d3d15da9d92e6883efaeb43d19329",
+   "sha256_ogg": "cd8dd1b944331652f37e8014b5918da2b515006a69aed4573e239e18be9ba5ca",
+   "duration_s": 0.48,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -18.0,
+   "true_peak_dbtp": -6.73,
+   "synth": {
+    "preset": "impact",
+    "seed": 15000000,
+    "params": {
+     "pitch": 610.518,
+     "hardness": 0.882,
+     "decay_ms": 59.945,
+     "drop": 0.087,
+     "room": 0.26,
+     "slap": 0.526,
+     "tail_db": -28.0
+    }
+   },
+   "roblox_asset_id": null
+  },
+  {
+   "file": "net/tape_ping_v02.wav",
+   "ogg": "net/tape_ping_v02.ogg",
+   "kind": "Net",
+   "tier": "tape",
+   "role": "near miss",
+   "check_profile": "oneshot",
+   "when": "the ball clips the net tape or hits the antenna (T-199)",
+   "config_rec": "Vol 0.5, PlaybackSpeed 0.8 -> 1.3 over 20 -> 100 studs/s (RallyAudio.pingPitch)",
+   "sha256_wav": "c19b1d75bd53b7228dfbfbde8a43b52d3e1e2afc41880301478533b8ca601df2",
+   "sha256_ogg": "9e79b6219c5f5436c462bfa27861d09479b1785ac4feef7f46be38429e5b9e23",
+   "duration_s": 0.44,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": -18.0,
+   "true_peak_dbtp": -5.79,
+   "synth": {
+    "preset": "impact",
+    "seed": 15000001,
+    "params": {
+     "pitch": 596.476,
+     "hardness": 0.925,
+     "decay_ms": 56.397,
+     "drop": 0.085,
+     "room": 0.305,
+     "slap": 0.496,
+     "tail_db": -28.0
     }
    },
    "roblox_asset_id": null
