@@ -703,7 +703,7 @@ return function(test)
 			expect.truthy(
 				string.find(
 					client,
-					"TouchMath.buildReceive(old, at, root.CFrame.LookVector, payload.aim, charge, 0, power)",
+					"TouchMath.buildReceive(old, at, root.CFrame.LookVector, payload.aim, charge, errorDeg, power)",
 					1,
 					true
 				) ~= nil,

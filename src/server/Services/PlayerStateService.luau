@@ -51,6 +51,7 @@ local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local Net = require(ReplicatedStorage.Shared.Net)
+local ReceiveSeed = require(ReplicatedStorage.Shared.ReceiveSeed)
 local PoseMath = require(ReplicatedStorage.Shared.PoseMath)
 local Stamina = require(ReplicatedStorage.Shared.Stamina)
 local Tune = require(ReplicatedStorage.Shared.Tune)
@@ -95,6 +96,7 @@ type PlayerState = {
 	stateConn: RBXScriptConnection?,
 	diedConn: RBXScriptConnection?, -- R-193 part 2: the current character's Humanoid.Died
 	lastSent: Types.PlayerStatePayload?,
+	receive: ReceiveSeed.State, -- T-193: this rally's receive-error seed + accepted receives (sent to the owner only)
 }
 
 local PlayerStateService = {}
@@ -103,6 +105,11 @@ local states: { [Actor]: PlayerState } = {}
 local remote: RemoteEvent
 local rejectedRemote: RemoteEvent -- R-040: Net.ActionRejected (a refused dive)
 local sendAccumulator = 0
+local seedRng = Random.new() -- T-193: live-game receive seeds (the offline sim never reads them)
+
+local function nextInteger(lo: number, hi: number): number
+	return seedRng:NextInteger(lo, hi)
+end
 
 local function now(): number
 	return GameClock.now()
@@ -192,6 +199,7 @@ local function add(player: Actor)
 		stateConn = nil,
 		diedConn = nil,
 		lastSent = nil,
+		receive = ReceiveSeed.new(nextInteger),
 	}
 	states[player] = state
 	local real = Actors.asPlayer(player)
@@ -351,6 +359,8 @@ local function toPayload(state: PlayerState, t: number): Types.PlayerStatePayloa
 		sprinting = state.sprinting,
 		at = t, -- R-040: not compared by samePayload (a payload is still only sent when a value changed)
 		lastSpendAt = state.stamina.lastSpendTime, -- R-060: the client's regen waits RegenDelay after server-only spends
+		receiveSeed = state.receive.seed, -- T-193
+		receiveCount = state.receive.count, -- T-193
 	}
 end
 
@@ -365,6 +375,8 @@ local function samePayload(
 		and a.zoneActive == b.zoneActive
 		and a.zoneUntil == b.zoneUntil
 		and a.sprinting == b.sprinting
+		and a.receiveSeed == b.receiveSeed
+		and a.receiveCount == b.receiveCount
 		and not Stamina.lastSpendSends(a.lastSpendAt, b.lastSpendAt, continuous)
 end
 
@@ -531,6 +543,24 @@ function PlayerStateService:AddTouch(player: Actor)
 	local state = states[player]
 	if state then
 		Zone.addTouch(state.zone, now())
+	end
+end
+
+-- T-193: a human's receive error for the receive being accepted now: drawn from (seed, count) exactly as the client
+-- predicted it (ReceiveSeed.errorDeg), then the count moves on (re-sent on the next send tick). Bots never call this.
+function PlayerStateService:DrawReceiveError(player: Actor, maxError: number): number
+	local state = states[player]
+	if not state then
+		return 0
+	end
+	return ReceiveSeed.draw(state.receive, maxError)
+end
+
+-- T-193: a new rally (BlockResolve.creditsReset): every player whose seed drew a receive gets a fresh one
+-- (ReceiveSeed.newRally keeps an unused seed, so a re-seed can't race a receive). Sent on the next send tick.
+function PlayerStateService:NewRallySeeds()
+	for _, state in states do
+		ReceiveSeed.newRally(state.receive, nextInteger)
 	end
 end
 

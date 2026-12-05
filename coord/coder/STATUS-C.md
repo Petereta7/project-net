@@ -793,3 +793,40 @@
 - **Studio:** owed (lane A): set, receive and spike each pressed about 0.3 s early → each touches.
 - **Checks:** `[check_all] PASS: all 7 checks (430 s; step 4 local; cache + affected full); fingerprint a18a3d0423f3`; affected = full (276 of 276 specs, Config changed; 2704 passed + 160 cached = 2864). CI: `gh` isn't installed here.
 - **Next (C):** T-193 → T-174 part 1.
+
+### T-193 — DONE (Coder C)
+- **Pick:** CURRENT ORDER (1:45 AM Dec 5) C line: **T-193** → T-174 part 1. No OPEN blocker / major R for C, no pending X-###.
+- **What:** a human's receive yaw error is now drawn from a seed the client already holds, so the predicted receive equals the server's (no ~0.1 s swerve).
+  - New pure `src/shared/ReceiveSeed.luau`: `errorDeg(seed, count, max) = (2u − 1) × max`, u = lowbias32(lowbias32(seed) + (count + 1) × golden) / 2³²
+    (32-bit multiply done exactly in 16-bit halves, so every machine gets the same bits). `new / draw / newRally / predict / validSeed / validCount`.
+  - **Server:** `PlayerStateService` keeps one `ReceiveSeed.State` per player (`Random.new()` seed). `PlayerState` payload gains `receiveSeed` +
+    `receiveCount` (owner only; `samePayload` compares both, so a change is sent next tick). `TouchService.receive`: humans →
+    `PlayerStateService:DrawReceiveError` (draw, then count + 1); **bots keep `rng:NextNumber()`**. TouchService's existing new-rally hook
+    (`BlockResolve.creditsReset`) calls `NewRallySeeds`.
+  - **Client:** ActionController keeps the payload fields; the prediction is `buildReceive(..., charge, errorDeg, power)` with
+    `errorDeg = ReceiveSeed.predict(seed, count, receiveMaxErrorDegrees(charge))` (bad / missing fields → 0, the old behaviour).
+- **Two calls I made (say if you want them changed):**
+  1. **"Touch count" = this player's accepted receives in the rally**, sent with the seed, not the rally-wide touch count. The client doesn't track the
+     rally-wide count, and it would race with trajectory broadcasts. This count only changes on the server's accept and reaches the client ≤ 0.1 s later.
+     A player's next receive is always much later than that, because other touches come in between.
+  2. **The seed is per player, not per team**, because PlayerState already goes only to its owner, so it reaches less than "the receiving team".
+     **A new rally re-seeds only the seeds that were used.** An unused seed is kept, so a serve that hits the tape (new rally per creditsReset) can't
+     re-seed just before the first receive.
+- **Rows (`tests/ReceiveSeed.spec`, 9):** client and server agree, both error bits and the built path (50 rallies × 3 receives × 3 charges). The
+  in-spec mutation row shows an unsynced seed / stale count fails agreement. A second receive in the rally draws a new error. Different rallies
+  give different errors (500 rallies, 0 equal), and an unused seed survives the new rally. **KS over 10k draws vs the old law** (Lune has no
+  `Random`, so the reference is its exact distribution, uniform on [−max, max]). D: fresh seeds 0.0105, consecutive seeds 0.0143, one seed /
+  counts 0.0062, all < crit 0.0163 (α 0.01). A side check over 40 more 10k blocks gave D median ≈ 0.008, as a true uniform should. Other rows:
+  the max scaling (charge 1 → 0); mul32 exact vs a slow reference; untrusted payload → 0; source (client / server / payload / re-seed wiring,
+  MatchSim never reads ReceiveSeed). TouchMath.spec T-153 source row re-pinned to the client's `errorDeg` argument.
+- **Mutation sweep by hand (13):** 12 killed: count not bumped, newRally keeps a used seed, newRally re-seeds an unused one, unit drops the
+  count, plain `(a × b) % 2³²`, one-sided error, fraction / negative seed accepted, client error 0 (first survived, then the source row gained
+  the build line), server rng for humans, count change not sent. 1 is equivalent: dropping only the NaN check, because `NaN % 1 ~= 0` already
+  refuses NaN.
+- **Hash:** `default_hash` → **a9923504 unchanged** (inputs d2d59e5a82b3, 60 × set; side-out 72.7, first-ball 56.4, dig 44.3, kill 46.1, pass 0.832).
+  Bots and the sim never draw a seed.
+- **Studio:** owed (lane A, batch): a receive below full charge shows no visible swerve after contact at lag 0 and 0.1, with the `[NET] Receive …
+  error` log value equal to the client's predicted error.
+- **Risk (accepted by the human, in the task):** a modified client can read its next error ahead of time; it is bounded and can't be changed.
+- **Checks:** `[check_all] PASS: all 7 checks (200 s; step 4 local; cache + affected full); fingerprint f584b07824b8` (232 passed + 2651 cached = 2883).
+- **Next (C):** T-174 part 1.

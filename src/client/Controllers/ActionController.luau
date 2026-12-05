@@ -13,7 +13,8 @@
 -- cancels a charge.
 -- Net.TouchRejected logs "[NET] Touch rejected <kind>: <reason>".
 -- T-017: in the same frame as the request, the predicted receive (TouchMath.buildReceive on the drawn trajectory,
--- the sent charge (T-033: scales the distance), error 0, power guessed from the last PlayerState via
+-- the sent charge (T-033: scales the distance), the error drawn from the rally seed in PlayerState (T-193,
+-- ReceiveSeed.errorDeg: the same draw the server makes; 0 until a seed arrives), power guessed from the last PlayerState via
 -- TouchMath.predictTouchPower) goes to BallRenderer:Predict,
 -- which draws it at once and reconciles with the server's answer.
 -- T-018 Set (GDD 3.5): pressing SetForward (F) / SetBackward (R), on the ground or in the air, with the drawn ball inside
@@ -99,6 +100,7 @@ local TechniqueMath = require(ReplicatedStorage.Shared.TechniqueMath)
 local PressAck = require(ReplicatedStorage.Shared.PressAck)
 local TouchCallout = require(ReplicatedStorage.Shared.TouchCallout)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
+local ReceiveSeed = require(ReplicatedStorage.Shared.ReceiveSeed)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -172,6 +174,9 @@ local flagFlush: () -> () = function() end
 -- R-037: the server's Zone end (game time, nil = inactive) from PlayerState; judged per use against GameClock.now() so
 -- the expiry edge matches the server's check at the judged time instead of lagging a one-way trip.
 local zoneUntil: number? = nil
+-- T-193: the rally's receive-error seed and this player's accepted receives so far (last PlayerState, untrusted shape)
+local receiveSeed: unknown = nil
+local receiveCount: unknown = nil
 local function zoneActive(): boolean
 	return Zone.activeAt(zoneUntil, GameClock.now())
 end
@@ -547,8 +552,10 @@ local function fireReceive(
 	)
 	local at = predictAt or payload.clientTime
 	if old and at > old.t0 then
+		local errorDeg =
+			ReceiveSeed.predict(receiveSeed, receiveCount, TouchMath.receiveMaxErrorDegrees(charge))
 		local predicted =
-			TouchMath.buildReceive(old, at, root.CFrame.LookVector, payload.aim, charge, 0, power)
+			TouchMath.buildReceive(old, at, root.CFrame.LookVector, payload.aim, charge, errorDeg, power)
 		predictTouch(predicted, payload.clientTime, payload.kind, at) -- R-171: keyed on the request time
 	end
 	ActionController.PoseEvent:Fire("Receive")
@@ -1649,6 +1656,8 @@ function ActionController:Start()
 	Net.PlayerState().OnClientEvent:Connect(function(payload: Types.PlayerStatePayload)
 		zoneUntil = if type(payload.zoneUntil) == "number" then payload.zoneUntil else nil
 		stamina = payload.stamina
+		receiveSeed = payload.receiveSeed -- T-193 (validated per use by ReceiveSeed.predict)
+		receiveCount = payload.receiveCount
 	end)
 
 	InputController.Changed:Connect(function(action, isDown, tag)

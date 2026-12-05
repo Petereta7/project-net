@@ -125,6 +125,11 @@ export type PlayerStatePayload = {
 	sprinting: boolean, -- server's view; forced false when stamina hits 0 (T-009)
 	at: number?, -- R-040: game time of `stamina` (the send tick); the client predicts from here (Stamina.predict)
 	lastSpendAt: number?, -- R-060: game time of the server's last spend; client regen starts RegenDelay after it
+	-- T-193: this rally's receive-error seed and the owner's accepted receives so far this rally; the client predicts
+	-- its receive error with ReceiveSeed.errorDeg(receiveSeed, receiveCount, max). Owner only. Untrusted shape on the
+	-- client (ReceiveSeed.validSeed / validCount).
+	receiveSeed: number?,
+	receiveCount: number?,
 }
 
 -- Client -> server, sent only when a field changes (T-009). Untrusted: the server type-checks every field.

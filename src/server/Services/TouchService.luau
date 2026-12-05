@@ -33,7 +33,8 @@
 --                  is retried back through [t - Receive.LateGrace, t) (TouchMath.lateContactTime, the body at t); a
 --                  touch there receives with the contact at that time (log "[NET] Receive late grace ...").
 -- On success: power = SpendForTouch(ReceiveCost) x Zone power (A-009), AddTouch, yaw = rewound facing, pitch from
--- aim, error drawn in +-TouchMath.receiveMaxErrorDegrees(charge), distance x receiveChargeFactor(charge) (T-033, the
+-- aim, error drawn in +-TouchMath.receiveMaxErrorDegrees(charge) (T-193: a human's from its rally seed,
+-- PlayerStateService:DrawReceiveError = the client's prediction; a bot's from the server RNG), distance x receiveChargeFactor(charge) (T-033, the
 -- client's charge clamped 0..1), new trajectory from the *rewound contact* (R-003:
 -- p0 = old trajectory at t, t0 = t; clients evaluate it at the current time, so there is no backwards jump),
 -- BallService:SetTrajectory(traj, "Receive", userId), and a "[NET] Receive by <name> charge ..." log line.
@@ -668,7 +669,11 @@ local function receive(player: Actor, request: Request, t: number): string
 		* (if zone then zone.power else 1)
 	PlayerStateService:AddTouch(player)
 	local maxError = TouchMath.receiveMaxErrorDegrees(request.charge)
-	local errorDeg = (rng:NextNumber() * 2 - 1) * maxError
+	-- T-193: a human's error comes from the rally seed its client already holds (the prediction draws the same);
+	-- bots keep the server RNG (no seed, no PlayerState to predict from).
+	local errorDeg = if Actors.isBot(player)
+		then (rng:NextNumber() * 2 - 1) * maxError
+		else PlayerStateService:DrawReceiveError(player, maxError)
 	local pitch = TouchMath.pitchDegrees(request.aim)
 	-- R-003: contact = the ball at the rewound time t (t < landTime, so never below the floor). The new path starts
 	-- there at t0 = t; clients evaluate it at the current time, as if the hit happened at t. T-017: the same shared
@@ -1701,6 +1706,7 @@ function TouchService:Start()
 		if BlockResolve.creditsReset(toucher, isServe) then -- R-080: a new rally
 			table.clear(credits)
 			table.clear(creditsLogged)
+			PlayerStateService:NewRallySeeds() -- T-193
 		end
 	end)
 	RunService.Heartbeat:Connect(PerfProbe.wrap("TouchService.record", record))
