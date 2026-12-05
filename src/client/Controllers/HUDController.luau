@@ -6,8 +6,8 @@
 -- the last Net.PlayerState payload, CharacterController:GetJumpCharge and ActionController:GetCharge. Layout numbers in
 -- Config.HUD; the maths in HUDMath (tested).
 --
--- * Stamina bar (bottom centre): shown value eases toward the predicted stamina (R-040: CharacterController:GetPredictedStamina,
---   the last payload stepped between payloads) / Stamina.Max (HUD.Smoothing). Red while stamina <
+-- * Stamina bar (bottom centre): shows the predicted stamina (R-040: CharacterController:GetPredictedStamina, the last
+--   payload stepped between payloads) / Stamina.Max; T-187 item 9: a spend drops at once, regen eases (HUD.Smoothing). Red while stamina <
 --   Stamina.SpikeCost. A white "ghost" segment shows stamina spent in the last HUD.GhostTime
 --   (HUDMath.ghostTop). Rounded number on the right.
 -- * Charge bar (above stamina): visible while a charge runs (Spike/Feint > Receive > Jump), label on the right; stays
@@ -258,7 +258,7 @@ local function update(dt: number)
 	-- R-040: the bar shows the stamina predicted between payloads (the dive's canAfford uses the same figure).
 	local predicted = CharacterController:GetPredictedStamina()
 	local target = HUDMath.fill(predicted, Config.Stamina.Max)
-	shownStamina = HUDMath.ease(shownStamina, target, dt, HUD.Smoothing)
+	shownStamina = HUDMath.staminaShown(shownStamina, target, dt, HUD.Smoothing) -- T-187 item 9: spends drop at once
 	writeFill(staminaBar.fill, shownStamina)
 	local low = HUDMath.staminaColourState(predicted) == "low"
 	-- T-027: the fill is usually red already when a touch is weak, so the flash tints the whole bar background.

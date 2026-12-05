@@ -23,7 +23,7 @@ export type Played = {
 
 type SoundSpec = { Volume: number, Pitch: number }
 
--- Volume (already x master) and pitch of one touch kind's thump. Unknown kinds (e.g. "Serve") -> 0 volume.
+-- Volume (already x master) and pitch of one touch kind's thump. Unknown kinds (e.g. "Toss") -> 0 volume.
 function FeedbackMath.touchSound(kind: string, master: number): (number, number)
 	local spec = (Config.Feedback.Kinds :: any)[kind] :: SoundSpec?
 	if not spec then
@@ -48,6 +48,25 @@ function FeedbackMath.puffSizes(kind: string): (number, number)
 	local f = Config.Feedback
 	local scale = if kind == "Spike" then f.SpikePuffScale else 1
 	return f.PuffStartSize * scale, f.PuffEndSize * scale
+end
+
+-- T-187 item 2: where the puff of a touch at `contact` goes. Behind the ball, never on it: along -vOut (the ball's
+-- outgoing velocity) by the ball's radius + the puff's END radius + Feedback.PuffBehindGap, so even the fully grown
+-- puff stays clear of the ball at the contact, and the ball only moves away from it. A ball leaving at (almost) no speed
+-- has no "behind": then `fallback` (unit, e.g. the camera look = away from the viewer) gives the direction; with no
+-- fallback either, straight down.
+function FeedbackMath.puffCentre(contact: Vector3, vOut: Vector3?, kind: string, fallback: Vector3?): Vector3
+	local _, to = FeedbackMath.puffSizes(kind)
+	local gap = Config.Ball.Diameter / 2 + to / 2 + Config.Feedback.PuffBehindGap
+	local dir: Vector3
+	if vOut and vOut.Magnitude > 1e-3 then
+		dir = -vOut.Unit
+	elseif fallback and fallback.Magnitude > 1e-3 then
+		dir = fallback.Unit
+	else
+		dir = Vector3.new(0, -1, 0)
+	end
+	return contact + dir * gap
 end
 
 function FeedbackMath.newPlayed(): Played

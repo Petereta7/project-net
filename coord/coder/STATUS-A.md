@@ -5492,3 +5492,45 @@ a harness `Humanoid:Move` bound at `RenderPriority.Input + 1`, and client root p
   - **2 players (class H):** not run (MCP drives one client). → HUMAN.md (one line).
 - **Checks:** no code changed (captures + coord only). `lune run tools/check_all` → `[check_all] PASS: all 6 checks (211 s; step 4 local; cache + affected 6 of 271 specs)`, test_all 255 passed + 2543 cached + 4 unaffected = 2802; rojo ok. Default hash 177f502c (no sim input touched).
 - **Next for A:** per the 11:35 PM decision, T-187 (game-feel quick wins), then T-180 … unless the Architect wants Q-132 taken by A.
+
+### T-187 part 1 — DONE: serve sound, puff behind the ball, aim from the unshaken camera, redraw on the fire's frame, instant stamina spend (items 1 / 2 / 3 / 6 / 9) (Coder A)
+- **1. Serve sound:** `Feedback.Kinds.Serve = { Volume 0.7, Pitch 1.06 }` (a clean pop ~+1 semitone). The float serve's thump now plays (it was
+  silent: `touchSound` returned 0). Jump serves were already audible (their contact is a `Spike`). The FeedbackMath kind table now has a Serve row.
+- **2. Puff behind the ball:** new pure `FeedbackMath.puffCentre(contact, vOut, kind, fallback)`. The puff and its particles are centred along
+  **−v_out** (VFX doc §3: "offset along −v_out") at ball radius + the puff's **end** radius + `Feedback.PuffBehindGap` 0.1. So even the
+  grown puff (spike: 3.9) clears the ball at the contact, and the ball only moves away from it. `ContactFeedback:Touch / Predicted` take the
+  new path's `v0` (BallRenderer prediction, practice touch, and remote broadcasts pass `payload.v0`). The replay records no velocity, so its touches use the
+  fallback: away from the camera. The thump stays at the contact point.
+  - Note: when a spike leaves straight away from the camera, −v_out points at the viewer. The puff then sits in front of the ball but doesn't touch it.
+    T-188's flipbook burst (with `ZOffset` < 0) replaces this fallback look.
+- **3. Unshaken aim:** `CameraController` keeps the frame it wrote and the same frame **before the kick**. `GetAim`'s cursor ray is now
+  `CameraMath.viewportRay(CameraMath.aimFrame(camera.CFrame, written, kickFree), <FieldOfView setting>, ViewportSize, mouse)` instead of
+  `camera:ViewportPointToRay`. While the camera still shows our write, the kick-free frame is used. If anything else moved the camera (Roblox's camera,
+  map, replay, override), the camera is used as is. The base FOV comes from the setting, so a future FOV punch (T-189) can't bend the aim. New Studio-only
+  debug `NetDebugClient.KickProbe:Fire(charge)`.
+- **6. Redraw on the fire's frame:** `BallRenderer:PredictSerial()` counts local predictions (Predict / PredictToss / PredictFaultDrop /
+  PracticeTouch). `ActionController.stepBuffers` (bound after the renderer, R-006) compares it around the buffers and calls `BallRenderer:RedrawNow()` when
+  a buffered or automatic fire changed the path. That re-places the ball, the marker and the shadow on the new path at this frame's draw clock, and sets `drawTime`
+  so the next frame's swept segment starts on the new path. It is skipped during a blend, a reveal, a freeze hold, after the landing, or when the ball is hidden. Render's own bookkeeping
+  is unchanged: the marker / shadow code moved into `placeMarks` with no behaviour change.
+- **9. Stamina bar:** `HUDMath.staminaShown`: a spend (target below what is shown) drops at once; only regen eases (`HUD.Smoothing`). The
+  ghost segment still marks what was spent.
+- **Rows (+ mutations, all killed):** FeedbackMath: Serve volume / pitch; puff behind (along −v_out) and no overlap with the ball at t = 0…0.18 s for
+  7 kinds × 3 velocities, fully grown; fallback away from the camera / below, distance. CameraMath: `viewportRay` centre = look, top edge = fov / 2,
+  right edge × aspect, zero viewport; **aim identical with the kick on and off** (kick ages 0 / 0.03 / 0.08, and a control showing that a different FOV
+  would bend it); `aimFrame` switch. HUDMath: spend drops at once (60 / 240 fps), regen eases. Mutants: aimFrame → current; no aspect;
+  ease always; +v_out; start radius → each fails its row.
+- **Studio (Play, nothing driven, input lock not needed: no character input):**
+  - `viewportRay` vs `Camera:ViewportPointToRay` on the live camera (1408 × 564, FOV 70) at 6 pixels (centre, corners, 3 inside): max **0.02°**
+    (float32 acos noise; 5 of 6 were 0.00000).
+  - Kick row (`KickProbe:Fire(1)`, 12 frames over 0.2 s): the camera look moved up to **0.885°** and `AimProbe` (= GetAim) **0.00000°**.
+    The window had no focus, so the mouse was LockCenter at (−1, −1). GetAim therefore took the look path (yaw / pitch, already kick-free), **not the cursor ray**.
+    The cursor path is covered by the formula row above plus the offline aim rows. A focused-window cursor row (shift lock off, mouse off centre) is still owed
+    and goes in the batched session with part 2.
+  - Item 6 (one frame sooner) and the serve sound / puff placement are not captured yet: they go to part 2's 30 fps capture batch ("press → feedback on the same frame").
+- **Not in this part (part 2+):** 4 press acknowledgement, 5 spike one-shot offset, 7 failure feedback + T-165 grade, 8 shorter blend-ins.
+- **Checks:** `lune run tools/check_all` → `PASS: all 6 checks (149 s; cache + affected full)`, test_all 478 passed + 2333 cached = 2811; rojo ok. The first run failed 3 source-reading
+  rows (HitterReset / ServeFaultPredict key on `local function stepBuffers()`; LateReceivePredict keys on the `Predicted(` call). Fixed by keeping
+  `stepBuffers` and binding a new wrapper `stepBuffersAndRedraw`; the LateReceivePredict row's string gained `, traj.v0` (same intent: the request time is remembered).
+- **Hash:** check_all warns `177f502c -> ?` because `Config.luau` changed. The change is `Feedback.Kinds.Serve` + `Feedback.PuffBehindGap`, which only the
+  client's ContactFeedback reads (no sim input), so I expect the hash to stay the same. It is **not re-measured** (rule O2).

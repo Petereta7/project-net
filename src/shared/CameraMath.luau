@@ -182,6 +182,37 @@ function CameraMath.gameplayAim(
 	return cursorRay
 end
 
+-- T-187 item 3: the camera frame the aim is read from. `written` is the CFrame the aim camera last wrote and `kickFree`
+-- the same frame before the T-162 kick (and any later shake) was applied. While the camera still shows that write
+-- (`current == written`), aim from the kick-free frame; if anything else moved the camera since (Roblox's camera, the
+-- map, the replay), there is no shake of ours on it: aim from `current`.
+function CameraMath.aimFrame(current: CFrame, written: CFrame?, kickFree: CFrame?): CFrame
+	if written ~= nil and kickFree ~= nil and current == written then
+		return kickFree
+	end
+	return current
+end
+
+-- T-187 item 3: unit direction of the ray from camera frame `frame` through viewport pixel (x, y) of a `viewport`-sized
+-- view (pixels from the top-left, as Camera:ViewportPointToRay takes them) at vertical field of view `fovDeg`. The
+-- same ray as ViewportPointToRay on a camera at `frame` with that FieldOfView, so GetAim can cast it from the unshaken
+-- frame and the base FOV (a kick, shake or FOV punch never bends the aim).
+function CameraMath.viewportRay(
+	frame: CFrame,
+	fovDeg: number,
+	viewport: Vector2,
+	x: number,
+	y: number
+): Vector3
+	if viewport.X <= 0 or viewport.Y <= 0 then
+		return frame.LookVector
+	end
+	local tanHalf = math.tan(math.rad(fovDeg) / 2)
+	local nx = (2 * x / viewport.X - 1) * tanHalf * viewport.X / viewport.Y
+	local ny = (1 - 2 * y / viewport.Y) * tanHalf
+	return frame:VectorToWorldSpace(Vector3.new(nx, ny, -1)).Unit
+end
+
 -- T-139 static read: true when both lists hold the same items in the same order (CameraController writes its
 -- ray filter only when the excluded list changes).
 function CameraMath.sameList(a: { any }, b: { any }): boolean

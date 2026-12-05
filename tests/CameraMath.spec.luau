@@ -75,4 +75,53 @@ return function(test)
 		expect.near(pitchInverted, 2.7, EPS, "inverted: mouse down looks up")
 		expect.near(yi, y1, EPS, "invert leaves yaw alone")
 	end)
+	-- T-187 item 3. Mutation notes: aimFrame returning `current` -> the kick-on row differs from kick-off; viewportRay
+	-- without the aspect factor -> the corner row fails; ignoring `fovDeg` -> the FOV-punch row fails.
+	test(
+		"T-187: viewportRay = the pinhole ray (centre = look; edges at the vertical FOV, aspect-scaled)",
+		function()
+			local frame = CFrame.new(1, 2, 3) * CameraMath.rotation(30, -10)
+			local vp = Vector2.new(1600, 900)
+			expect.vecNear(CameraMath.viewportRay(frame, 70, vp, 800, 450), frame.LookVector, 1e-6, "centre")
+			local top = frame:VectorToObjectSpace(CameraMath.viewportRay(frame, 70, vp, 800, 0))
+			expect.near(math.deg(math.atan2(top.Y, -top.Z)), 35, 1e-4, "top edge = fov / 2")
+			local right = frame:VectorToObjectSpace(CameraMath.viewportRay(frame, 70, vp, 1600, 450))
+			expect.near(right.X / -right.Z, math.tan(math.rad(35)) * 1600 / 900, 1e-6, "right edge x aspect")
+			expect.vecNear(
+				CameraMath.viewportRay(frame, 70, Vector2.zero, 5, 5),
+				frame.LookVector,
+				1e-9,
+				"no viewport"
+			)
+		end
+	)
+
+	test("T-187: the cursor aim is identical with the spike kick on and off", function()
+		local unshaken = CFrame.new(0, 10, 20) * CameraMath.rotation(15, -12)
+		local vp = Vector2.new(1280, 720)
+		local off =
+			CameraMath.viewportRay(CameraMath.aimFrame(unshaken, unshaken, unshaken), 70, vp, 900, 200)
+		for _, age in { 0, 0.03, 0.08 } do
+			local kicked = unshaken * CameraMath.kick(age, 1, true)
+			if age == 0 then
+				expect.truthy(kicked ~= unshaken, "the kick moves the camera")
+			end
+			local on = CameraMath.viewportRay(CameraMath.aimFrame(kicked, kicked, unshaken), 70, vp, 900, 200)
+			expect.vecNear(on, off, 1e-9, `kick age {age}`)
+		end
+		-- an FOV punch changes the camera's FieldOfView; GetAim passes the base FOV (the setting), so the aim holds
+		expect.truthy(
+			(CameraMath.viewportRay(unshaken, 85, vp, 900, 200) - off).Magnitude > 1e-3,
+			"a different FOV would bend it (control)"
+		)
+	end)
+
+	test("T-187: aimFrame uses the camera as is once something else moved it", function()
+		local ours = CFrame.new(0, 5, 0)
+		local free = CFrame.new(0, 5, 0) * CFrame.Angles(0.1, 0, 0)
+		local other = CFrame.new(9, 9, 9)
+		expect.equal(CameraMath.aimFrame(other, ours, free), other, "the map / replay / Roblox camera")
+		expect.equal(CameraMath.aimFrame(ours, nil, nil), ours, "nothing written yet")
+		expect.equal(CameraMath.aimFrame(ours, ours, free), free, "our write: the kick-free frame")
+	end)
 end

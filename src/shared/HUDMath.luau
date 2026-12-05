@@ -22,6 +22,15 @@ function HUDMath.ease(shown: number, target: number, dt: number, rate: number): 
 	return shown + (target - shown) * (1 - math.exp(-rate * dt))
 end
 
+-- T-187 item 9: the stamina bar's shown fraction. A spend (target below what is shown) drops at once, on the frame the
+-- predicted stamina falls (the ghost segment marks what was lost); only regen (target above) eases, like ease().
+function HUDMath.staminaShown(shown: number, target: number, dt: number, rate: number): number
+	if target <= shown then
+		return target
+	end
+	return HUDMath.ease(shown, target, dt, rate)
+end
+
 -- Which charge the charge bar shows. `jump` is the jump charge while the jump key is held (nil otherwise);
 -- `actionKind` / `actionCharge` come from ActionController:GetCharge ("Receive" | "Spike" | "Feint" | "Set" | nil).
 -- Priority: Spike/Feint > Receive > Set > Jump.

@@ -19,6 +19,7 @@ return function(test)
 			{ "Feint", 0.4, 1.2 },
 			{ "Block", 0.8, 0.9 },
 			{ "Dive", 0.6, 1.0 },
+			{ "Serve", 0.7, 1.06 }, -- T-187 item 1: the float serve is no longer silent
 		}
 		for _, c in cases do
 			local v, p = FeedbackMath.touchSound(c[1], 1)
@@ -29,7 +30,7 @@ return function(test)
 		expect.near(v, 0.72, 1e-9, "Spike at master 0.8")
 		expect.equal((FeedbackMath.touchSound("Receive", 0)), 0, "master 0 = silent")
 		expect.near((FeedbackMath.touchSound("Receive", 5)), 0.6, 1e-9, "master clamped to 1")
-		expect.equal((FeedbackMath.touchSound("Serve", 1)), 0, "unknown kind = silent")
+		expect.equal((FeedbackMath.touchSound("Toss", 1)), 0, "unknown kind = silent")
 	end)
 
 	test("bounce volume: silent at <= 4, linear to the 0.7 cap at 20", function()
@@ -49,6 +50,50 @@ return function(test)
 		expect.near(a, 1.04, 1e-9, "spike start")
 		expect.near(b, 3.9, 1e-9, "spike end")
 	end)
+
+	-- T-187 item 2. Mutation notes: centre at the contact (old behaviour) -> the overlap rows fail; +vOut instead of -vOut
+	-- -> the "behind" row fails; the START radius in place of the end radius -> the fallback row's distance check fails.
+	test(
+		"T-187: the puff sits behind the ball (along -vOut) and never covers it, even fully grown",
+		function()
+			local ballR = Config.Ball.Diameter / 2
+			local contact = Vector3.new(3, 9, -4)
+			for _, kind in { "Receive", "Set", "Spike", "Serve", "Block", "Dive", "Feint" } do
+				local _, to = FeedbackMath.puffSizes(kind)
+				for _, v in { Vector3.new(0, 30, 10), Vector3.new(40, -25, 0), Vector3.new(-3, 12, -60) } do
+					local c = FeedbackMath.puffCentre(contact, v, kind, nil)
+					expect.truthy((c - contact):Dot(v) < 0, `{kind}: behind the ball`)
+					expect.near((c - contact).Unit:Dot(-v.Unit), 1, 1e-5, `{kind}: on the -vOut line`)
+					-- the grown puff (end radius) clears the ball at the contact and every later sample (the ball leaves)
+					for i = 0, 18 do
+						local t = i / 100
+						local ball = contact + v * t + Vector3.new(0, -0.5 * Config.Ball.Gravity * t * t, 0)
+						local gap = (ball - c).Magnitude - ballR - to / 2
+						expect.truthy(gap > 0, `{kind} t {t}: puff overlaps the ball by {-gap}`)
+					end
+				end
+			end
+		end
+	)
+
+	test(
+		"T-187: a ball leaving at no speed puts the puff away from the viewer (fallback), else below",
+		function()
+			local contact = Vector3.new(0, 8, 0)
+			local look = Vector3.new(0, 0, -1)
+			local c = FeedbackMath.puffCentre(contact, Vector3.zero, "Set", look)
+			expect.truthy((c - contact):Dot(look) > 0, "away from the camera")
+			c = FeedbackMath.puffCentre(contact, nil, "Set", nil)
+			expect.truthy(c.Y < contact.Y, "no direction at all: below")
+			local _, to = FeedbackMath.puffSizes("Set")
+			expect.near(
+				(c - contact).Magnitude,
+				Config.Ball.Diameter / 2 + to / 2 + Config.Feedback.PuffBehindGap,
+				1e-5,
+				"distance"
+			)
+		end
+	)
 
 	test("dedupe: the hitter's predicted touch suppresses its echo once; others play", function()
 		local played = FeedbackMath.newPlayed()

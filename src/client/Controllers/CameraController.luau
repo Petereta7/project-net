@@ -86,6 +86,8 @@ local turnHeldBy: { [string]: boolean } = {}
 local overrideOffset: Vector3? = nil
 local kickAt: number? = nil -- T-162: os.clock() of our last spike contact (CameraController:Kick)
 local kickCharge = 0 -- T-162: that spike's charge
+local writtenFrame: CFrame? = nil -- T-187 item 3: the CFrame the aim camera last wrote (kick included)
+local kickFreeFrame: CFrame? = nil -- T-187 item 3: that frame before the kick (GetAim casts from it)
 -- T-068: Stillpoint map view: the camera tweens from `from` to `to` over `tween` s (os.clock), cursor free; nil = normal.
 type MapView = { from: CFrame, to: CFrame, start: number, tween: number }
 local mapView: MapView? = nil
@@ -303,6 +305,7 @@ local function step(dt: number)
 			normal = back.from:Lerp(normal, a * a * (3 - 2 * a))
 		end
 	end
+	local unshaken = normal -- T-187 item 3: GetAim's frame (no kick)
 	-- T-162: our spike's camera kick, rotation only (the position and the aim angles are untouched)
 	local kicked = kickAt
 	if kicked then
@@ -314,6 +317,7 @@ local function step(dt: number)
 		end
 	end
 	camera.CFrame = normal
+	writtenFrame, kickFreeFrame = camera.CFrame, unshaken
 	camera.Focus = CFrame.new(focus)
 end
 
@@ -428,6 +432,8 @@ end
 -- T-039: unit direction touches aim along. Shift lock on: the camera look (crosshair at the centre). Shift lock off:
 -- the ray through the mouse cursor (see the header on coordinates).
 -- T-117: while locked, the harness look (CameraMath.gameplayAim).
+-- T-187 item 3: the cursor ray is cast from the unshaken camera (CameraMath.aimFrame: the frame before the spike kick)
+-- at the base FOV (the FieldOfView setting), so a kick, shake or FOV punch never bends the aim.
 function CameraController:GetAim(): Vector3
 	local camera = Workspace.CurrentCamera
 	local locked = InputController:IsInputLocked()
@@ -435,7 +441,14 @@ function CameraController:GetAim(): Vector3
 	local cursorRay: Vector3? = nil
 	if camera and not locked and not shiftLock and CAM.LockMouse then
 		local mouse = UserInputService:GetMouseLocation()
-		cursorRay = camera:ViewportPointToRay(mouse.X, mouse.Y).Direction.Unit
+		local fov = ClientSettings.get("FieldOfView")
+		cursorRay = CameraMath.viewportRay(
+			CameraMath.aimFrame(camera.CFrame, writtenFrame, kickFreeFrame),
+			if type(fov) == "number" then fov else camera.FieldOfView,
+			camera.ViewportSize,
+			mouse.X,
+			mouse.Y
+		)
 	end
 	return CameraMath.gameplayAim(
 		locked,
@@ -588,6 +601,15 @@ function CameraController:Start()
 			return CameraController:GetAim()
 		end
 		probe.Parent = folder
+		-- T-187 item 3: KickProbe:Fire(charge) starts the spike camera kick, so a Studio row can read AimProbe kicked.
+		local kickProbe = Instance.new("BindableEvent")
+		kickProbe.Name = "KickProbe"
+		kickProbe.Event:Connect(function(charge: unknown)
+			if type(charge) == "number" then
+				CameraController:Kick(charge)
+			end
+		end)
+		kickProbe.Parent = folder
 	end
 end
 

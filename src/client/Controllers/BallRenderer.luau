@@ -156,6 +156,7 @@ local shadow: Part -- T-030: parented once; hidden with Transparency 1
 local authoritative: Track? = nil -- the server's latest path (locally advanced through net bounces etc.)
 local drawn: Track? = nil -- what is drawn: `authoritative`, or a local prediction while `pending`
 local pending: Pending? = nil
+local predictSerial = 0 -- T-187 item 6: +1 each time a local prediction replaces the drawn path (BallRenderer:PredictSerial)
 local blend: Blend? = nil
 local inFlight = false
 -- T-021: where the ball was drawn on the previous frame while in flight (nil if it wasn't), for swept hit tests.
@@ -729,6 +730,28 @@ local function checkPractice()
 	end
 end
 
+-- The landing marker (in flight) and the ball's shadow for the ball drawn at `pos` on `track`.
+local function placeMarks(track: Track, pos: Vector3)
+	if inFlight and ClientSettings.get("LandingMarker") then
+		local landPos = track.plan.landPos
+		local floorPoint = Vector3.new(landPos.X, Court.FLOOR_Y + MARKER_LIFT, landPos.Z)
+		marker.CFrame = CFrame.new(floorPoint) * CFrame.Angles(0, 0, math.pi / 2)
+		marker.Parent = Workspace
+	else
+		marker.Parent = nil
+	end
+
+	if ball.Parent ~= nil and ClientSettings.get("BallShadow") then
+		local diameter, transparency = BallSim.shadow(pos.Y - BallSim.floorContactY())
+		shadow.Size = Vector3.new(SHADOW_THICKNESS, diameter, diameter)
+		shadow.CFrame = CFrame.new(pos.X, Court.FLOOR_Y + SHADOW_LIFT, pos.Z)
+			* CFrame.Angles(0, 0, math.pi / 2)
+		shadow.Transparency = transparency
+	else
+		shadow.Transparency = 1
+	end
+end
+
 local function render()
 	checkPractice()
 	renderHeldBalls()
@@ -857,24 +880,34 @@ local function render()
 	end
 	ball.CFrame = CFrame.new(pos) * rotation
 
-	if inFlight and ClientSettings.get("LandingMarker") then
-		local landPos = track.plan.landPos
-		local floorPoint = Vector3.new(landPos.X, Court.FLOOR_Y + MARKER_LIFT, landPos.Z)
-		marker.CFrame = CFrame.new(floorPoint) * CFrame.Angles(0, 0, math.pi / 2)
-		marker.Parent = Workspace
-	else
-		marker.Parent = nil
-	end
+	placeMarks(track, pos)
+end
 
-	if ball.Parent ~= nil and ClientSettings.get("BallShadow") then
-		local diameter, transparency = BallSim.shadow(pos.Y - BallSim.floorContactY())
-		shadow.Size = Vector3.new(SHADOW_THICKNESS, diameter, diameter)
-		shadow.CFrame = CFrame.new(pos.X, Court.FLOOR_Y + SHADOW_LIFT, pos.Z)
-			* CFrame.Angles(0, 0, math.pi / 2)
-		shadow.Transparency = transparency
-	else
-		shadow.Transparency = 1
+-- T-187 item 6: how many local predictions have replaced the drawn path so far. ActionController compares it around
+-- its RenderStep buffers and calls RedrawNow when a buffered / automatic fire changed the path after this frame's draw.
+function BallRenderer:PredictSerial(): number
+	return predictSerial
+end
+
+-- T-187 item 6: re-place the ball (and its marker / shadow) on the drawn path at this frame's draw clock, so a fire
+-- from ActionController's RenderStep buffers (bound after this renderer, R-006) shows on its own frame, not the next.
+-- Only the drawn part moves; the frame's hit-test bookkeeping keeps the R-006 order (drawTime follows the drawn ball,
+-- so the next frame's swept segment starts on the new path). Skipped during a reveal, a blend, a freeze hold or once
+-- the path has landed (render's dead ball handles that).
+function BallRenderer:RedrawNow()
+	local track = drawn
+	if not track or ball.Parent == nil or blend or reveal or holdShown or GameClock.isFrozen() then
+		return
 	end
+	local now = drawClock(GameClock.now())
+	local pos, flying = drawAt(track, now)
+	if not flying then
+		return
+	end
+	ball.CFrame = CFrame.new(pos)
+	drawTime = now
+	inFlight = true
+	placeMarks(track, pos)
 end
 
 -- T-015: where the ball is drawn this frame while it is in flight (nil when hidden or landed). Used by
@@ -1007,8 +1040,9 @@ function BallRenderer:PracticeTouch(traj: Trajectory, kind: Types.TouchKind)
 		return
 	end
 	blend, reveal, revealFor, dead, deadFor = nil, nil, nil, nil, nil
+	predictSerial += 1
 	drawn = newTrack(traj, kind, Players.LocalPlayer.UserId)
-	ContactFeedback:Touch(kind, traj.p0)
+	ContactFeedback:Touch(kind, traj.p0, traj.v0)
 	print(string.format("[NET] %s (practice) at (%.2f, %.2f, %.2f)", kind, traj.p0.X, traj.p0.Y, traj.p0.Z))
 end
 
@@ -1024,9 +1058,10 @@ function BallRenderer:Predict(traj: Trajectory, clientTime: number, kind: Types.
 	if freezeHold and FreezePredict.isEndPath(traj.t0, holdAt) then
 		holdEndSeen = true -- R-038 slice 5: our own touch after the freeze is drawn at once, not held
 	end
+	predictSerial += 1
 	drawn = newTrack(traj, kind, Players.LocalPlayer.UserId)
 	pending = { clientTime = clientTime, startAt = startAt or clientTime, kind = kind, sentAt = os.clock() }
-	ContactFeedback:Predicted(kind, traj.p0, clientTime) -- T-043: thump + puff at the predicted contact, now
+	ContactFeedback:Predicted(kind, traj.p0, clientTime, traj.v0) -- T-043: thump + puff at the predicted contact, now
 	print(
 		string.format(
 			"[NET] Predicted %s at clientTime %.3f (frame clock %.4f)",
@@ -1048,6 +1083,7 @@ function BallRenderer:PredictFaultDrop(traj: Trajectory, clientTime: number)
 	end
 	blend = nil
 	drawDelay = 0
+	predictSerial += 1
 	drawn = newTrack(traj, "Toss", nil)
 	local sentAt = os.clock()
 	pending = { clientTime = clientTime, startAt = clientTime, kind = "Toss", sentAt = sentAt }
@@ -1075,6 +1111,7 @@ function BallRenderer:PredictToss(traj: Trajectory, clientTime: number, kind: Ty
 	reveal, revealFor = nil, nil
 	dead, deadFor = nil, nil
 	drawDelay = 0
+	predictSerial += 1
 	drawn = newTrack(traj, kind, Players.LocalPlayer.UserId)
 	local sentAt = os.clock()
 	pending = { clientTime = clientTime, startAt = clientTime, kind = kind, sentAt = sentAt }

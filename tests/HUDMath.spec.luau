@@ -19,6 +19,21 @@ return function(test)
 		expect.equal(HUDMath.ease(0.4, 0.4, 0.1, 12), 0.4)
 	end)
 
+	-- Mutation notes: staminaShown = ease (old behaviour) -> the "drops at once" row fails; instant on regen too -> the
+	-- "regen eases" row fails.
+	test("T-187 item 9: the stamina bar drops at once on a spend and eases only on regen", function()
+		expect.equal(HUDMath.staminaShown(0.8, 0.55, 1 / 60, 12), 0.55, "a spend drops at once")
+		expect.equal(HUDMath.staminaShown(0.8, 0.55, 1 / 240, 12), 0.55, "at any frame rate")
+		expect.near(
+			HUDMath.staminaShown(0.5, 1, 1 / 60, 12),
+			HUDMath.ease(0.5, 1, 1 / 60, 12),
+			1e-12,
+			"regen eases"
+		)
+		expect.truthy(HUDMath.staminaShown(0.5, 1, 1 / 60, 12) < 0.6, "regen is not instant")
+		expect.equal(HUDMath.staminaShown(0.4, 0.4, 0.1, 12), 0.4, "steady")
+	end)
+
 	test("T-096 part 2: pickCharge shows the set charge, below Receive, above Jump", function()
 		local label, f = HUDMath.pickCharge(0.5, "Set", 0.75)
 		expect.equal(label, "Set")

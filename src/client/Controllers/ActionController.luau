@@ -1296,6 +1296,16 @@ local function stepBuffers()
 	end
 end
 
+-- T-187 item 6: a buffered or automatic fire above replaced the drawn path after BallRenderer drew this frame: redraw
+-- the ball now, so the touch shows on its own frame (16.7 ms sooner at 60 fps). The R-006 order is kept.
+local function stepBuffersAndRedraw()
+	local serial = BallRenderer:PredictSerial()
+	stepBuffers()
+	if BallRenderer:PredictSerial() ~= serial then
+		BallRenderer:RedrawNow()
+	end
+end
+
 -- T-049: is RMB held from a jump-toss press (CharacterController: not a bump stance)?
 function ActionController:IsTossRmbHeld(): boolean
 	return st.tossRmbHeld
@@ -1565,7 +1575,7 @@ function ActionController:Start()
 	RunService:BindToRenderStep(
 		"NetActionBuffers",
 		BallRenderer.RenderPriority + 1,
-		PerfProbe.wrap("ActionController.stepBuffers", stepBuffers)
+		PerfProbe.wrap("ActionController.stepBuffers", stepBuffersAndRedraw)
 	)
 
 	player.CharacterAdded:Connect(function()

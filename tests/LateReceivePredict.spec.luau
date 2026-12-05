@@ -413,7 +413,12 @@ return function(test)
 				"pending keeps both times"
 			)
 			expect.truthy(
-				string.find(renderer, "ContactFeedback:Predicted(kind, traj.p0, clientTime)", 1, true) ~= nil,
+				string.find(
+					renderer,
+					"ContactFeedback:Predicted(kind, traj.p0, clientTime, traj.v0)",
+					1,
+					true
+				) ~= nil,
 				"feedback remembers the request time"
 			)
 			expect.truthy(

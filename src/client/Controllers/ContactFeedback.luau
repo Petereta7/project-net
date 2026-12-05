@@ -62,10 +62,14 @@ local function playSound(pos: Vector3, volume: number, pitch: number)
 	sound:Play()
 end
 
-local function playPuff(pos: Vector3, kind: string)
+-- T-187 item 2: the puff (and its particles) sit behind the ball, along -vOut (FeedbackMath.puffCentre), never on it.
+-- No vOut (the replay's recorded touches): away from the camera.
+local function playPuff(pos: Vector3, kind: string, vOut: Vector3?)
 	if not ClientSettings.get("ContactEffect") then
 		return
 	end
+	local camera = Workspace.CurrentCamera
+	local centre = FeedbackMath.puffCentre(pos, vOut, kind, if camera then camera.CFrame.LookVector else nil)
 	local from, to = FeedbackMath.puffSizes(kind)
 	local puff = puffs[nextPuff]
 	nextPuff = nextPuff % #puffs + 1
@@ -74,10 +78,10 @@ local function playPuff(pos: Vector3, kind: string)
 	end
 	puff.start, puff.from, puff.to = os.clock(), from, to
 	puff.part.Size = Vector3.one * from
-	puff.part.CFrame = CFrame.new(pos)
+	puff.part.CFrame = CFrame.new(centre)
 	puff.part.Transparency = FB.PuffStartTransparency
 	if FB.ParticlesOn then
-		emitterAttachment.WorldPosition = pos
+		emitterAttachment.WorldPosition = centre
 		emitter:Emit(FB.ParticleCount)
 	end
 end
@@ -115,10 +119,10 @@ function ContactFeedback:SetMuted(on: boolean)
 	muted = on
 end
 
-local function touchNow(kind: Types.TouchKind, pos: Vector3)
+local function touchNow(kind: Types.TouchKind, pos: Vector3, vOut: Vector3?)
 	local volume, pitch = FeedbackMath.touchSound(kind, master())
 	playSound(pos, volume, pitch)
-	playPuff(pos, kind)
+	playPuff(pos, kind, vOut)
 end
 
 -- T-087: a recorded touch played back by the replay (plays while muted).
@@ -126,20 +130,18 @@ function ContactFeedback:ReplayTouch(kind: Types.TouchKind, pos: Vector3)
 	touchNow(kind, pos)
 end
 
--- A touch at `pos`: puff + the kind's thump.
-function ContactFeedback:Touch(kind: Types.TouchKind, pos: Vector3)
+-- A touch at `pos` sending the ball off at `vOut` (the new path's v0): the kind's thump at `pos`, the puff behind the ball.
+function ContactFeedback:Touch(kind: Types.TouchKind, pos: Vector3, vOut: Vector3?)
 	if muted then
 		return
 	end
-	local volume, pitch = FeedbackMath.touchSound(kind, master())
-	playSound(pos, volume, pitch)
-	playPuff(pos, kind)
+	touchNow(kind, pos, vOut)
 end
 
 -- The local player's predicted touch (BallRenderer:Predict): play now, skip the server's echo of `clientTime`.
-function ContactFeedback:Predicted(kind: Types.TouchKind, pos: Vector3, clientTime: number)
+function ContactFeedback:Predicted(kind: Types.TouchKind, pos: Vector3, clientTime: number, vOut: Vector3?)
 	FeedbackMath.remember(played, clientTime)
-	ContactFeedback:Touch(kind, pos)
+	ContactFeedback:Touch(kind, pos, vOut)
 end
 
 -- A floor bounce of the dead ball with vertical impact speed `speed` (studs/s). Sound only.
@@ -176,7 +178,7 @@ end
 
 local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 	if payload and FeedbackMath.shouldPlayTouch(payload, Players.LocalPlayer.UserId, played) then
-		ContactFeedback:Touch(payload.kind, payload.p0)
+		ContactFeedback:Touch(payload.kind, payload.p0, payload.v0)
 	end
 end
 

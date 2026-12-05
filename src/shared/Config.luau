@@ -1034,6 +1034,7 @@ local Config = {
 			Feint = { Volume = 0.4, Pitch = 1.2 }, -- T-043
 			Block = { Volume = 0.8, Pitch = 0.9 }, -- T-043
 			Dive = { Volume = 0.6, Pitch = 1.0 }, -- T-043
+			Serve = { Volume = 0.7, Pitch = 1.06 }, -- T-187 item 1: the float serve was silent (no entry); a clean pop ~+1 semitone (GAMEFEEL_CAMERA_AUDIO_HAPTICS §3)
 		},
 		Bounce = {
 			MinSpeed = 4, -- T-043, studs/s vertical impact speed at or below which a floor bounce is silent
@@ -1056,6 +1057,7 @@ local Config = {
 		PuffStartTransparency = 0.7, -- T-043, fades to 1
 		PuffTime = 0.18, -- T-043, s (Quad Out)
 		SpikePuffScale = 1.3, -- T-043, spike puff sizes x this
+		PuffBehindGap = 0.1, -- T-187 item 2, studs: the puff's centre sits behind the ball (along -v_out) by ball radius + the puff's end radius + this, so the grown puff never covers the ball (FeedbackMath.puffCentre)
 		ParticlesOn = true, -- T-043, a few soft smoke particles with the puff
 		ParticleCount = 5, -- T-043, Emit(n) once per touch
 		ParticleStartTransparency = 0.6, -- T-043, fades to 1
