@@ -78,6 +78,9 @@ export type Params = {
 	CheatFrames: number, -- frames the cheat eases in over
 	SideFrames: number, -- frames the sideways cheat is gone in after the touch
 	AlongDecay: number, -- per frame: the along-path cheat's decay after the touch
+	On: number, -- T-202 part 2a: 1 = the platform layer drives the Receive reach (0 = T-161's hands on the ball)
+	PassRise: number, -- T-202 part 2a: the nominal pass before the touch rises PassRise : 1 along the facing
+	Passes: number, -- T-202 part 2a: forearm-point solve passes (ArmReach.solvePlatform), stops under 0.01 studs
 }
 
 export type Contact = { tc: number, pc: Vector3, miss: number }
@@ -381,6 +384,97 @@ function ReceiveContact.decay(offset: Vector3, along: Vector3, frames: number, p
 	local s = offset - a
 	local sk = if p.SideFrames > 0 then math.clamp(1 - frames / p.SideFrames, 0, 1) else 0
 	return a * (p.AlongDecay ^ math.max(frames, 0)) + s * sk
+end
+
+-- T-202 part 2a: the pre-contact platform layer, one character, one frame (BodyAnimator's Receive reach).
+export type FrameState = { spring: Spring?, tc: number?, pc: Vector3? }
+export type FrameOut = { w: number, target: Vector3, n: Vector3, tc: number, pc: Vector3, miss: number }
+
+-- The nominal outgoing pass for the platform normal before the touch (the server's real path isn't known yet): up and
+-- forward along the root's facing, PassRise : 1.
+function ReceiveContact.passDir(root: CFrame, p: Params): Vector3
+	local look = flat(root.LookVector)
+	local f = if look.Magnitude > 1e-6 then look.Unit else Vector3.new(0, 0, -1)
+	return (f + Vector3.yAxis * math.max(p.PassRise, 0)).Unit
+end
+
+-- The whole reach budget (studs): lunge + hips + spine + slide + cheat.
+function ReceiveContact.reachTotal(p: Params): number
+	return p.LungeReach + p.HipShift + ReceiveContact.leanReach(p) + p.SlideMax + p.CheatMax
+end
+
+-- 1 while the predicted miss is within the reach budget, fading to 0 at PredictRadius (a ball passing a body further
+-- than it can reach gets no platform).
+function ReceiveContact.gate(miss: number, p: Params): number
+	local full = ReceiveContact.reachTotal(p)
+	if not finite(miss) then
+		return 0
+	end
+	if miss <= full then
+		return 1
+	end
+	if p.PredictRadius <= full then
+		return 0
+	end
+	return 1 - smooth((miss - full) / (p.PredictRadius - full))
+end
+
+-- Each of `next`'s angles moved at most `cap` degrees from `prev`'s (nil prev: `next` as is).
+function ReceiveContact.limitAngles(prev: { number }?, next: { number }, cap: number): { number }
+	if not prev then
+		return table.clone(next)
+	end
+	local out = table.create(#next)
+	for i, v in next do
+		local a = prev[i]
+		out[i] = if a == nil then v else math.clamp(v, a - cap, a + cap)
+	end
+	return out
+end
+
+-- One frame of the pre-contact layer on the drawn path `traj` at its time `t` (the drawn ball's server time): predict,
+-- spring pc, place the platform on the smoothed ball along the platform normal, weight it by the IK envelope x the
+-- reach gate. Once the closest approach is behind (the scan's best is its first sample), the last contact time and
+-- point are kept, so a ball that passes untouched lets go after tc + one frame like a touched one. nil = no contact
+-- ahead (the state is cleared).
+function ReceiveContact.frame(
+	state: FrameState,
+	traj: Trajectory.Trajectory,
+	t: number,
+	dt: number,
+	root: CFrame,
+	radius: number,
+	p: Params
+): FrameOut?
+	local sweet = ReceiveContact.sweetSpot(root, p)
+	local c = ReceiveContact.predict(traj, t, sweet, p)
+	if c == nil then
+		state.spring, state.tc, state.pc = nil, nil, nil
+		return nil
+	end
+	local tc, goal = c.tc, c.pc
+	if tc - t <= 1e-4 then -- the ball is at or past its closest approach
+		if state.tc == nil or state.pc == nil then
+			return nil -- first seen already leaving: never reached for
+		end
+		tc, goal = state.tc :: number, state.pc :: Vector3
+	else
+		state.tc, state.pc = tc, goal
+	end
+	local sp = ReceiveContact.spring(state.spring, goal, dt, p)
+	state.spring = sp
+	local vIn = Trajectory.velocityAt(traj, tc)
+	local target, n = ReceiveContact.platform(
+		sp.pos,
+		vIn,
+		ReceiveContact.passDir(root, p),
+		radius,
+		sp.pos - root.Position,
+		vIn.Magnitude >= p.DigSpeed,
+		p
+	)
+	local w = ReceiveContact.ikWeight(t, tc, dt, p) * ReceiveContact.gate(c.miss, p)
+	return { w = w, target = target, n = n, tc = tc, pc = sp.pos, miss = c.miss }
 end
 
 return ReceiveContact

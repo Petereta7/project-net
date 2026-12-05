@@ -16,6 +16,7 @@
 -- research's "clamp the reach and let it visibly miss").
 
 local PoseMath = require("./PoseMath")
+local ReceiveContact = require("./ReceiveContact")
 
 local ArmReach = {}
 
@@ -577,6 +578,68 @@ function ArmReach.apply(
 	}
 	out[eName] = { pitch = ep + (elbow - ep) * w, roll = e.roll, yaw = e.yaw, offset = e.offset }
 	return out
+end
+
+-- T-202 part 2a: the elbow and wrist joints' world positions for the pose's arm on `side`.
+function ArmReach.jointPos(side: Side, torsoCF: CFrame, pose: Pose, rig: ArmRig): (Vector3, Vector3)
+	local s, e, w = rig.shoulder[side], rig.elbow[side], rig.wrist[side]
+	local upper = torsoCF
+		* CFrame.new(s.a0)
+		* PoseMath.toCFrame(SHOULDER[side], pose[SHOULDER[side]] or EMPTY)
+		* CFrame.new(-s.a1)
+	local elbowAt = upper * CFrame.new(e.a0)
+	local lower = elbowAt * PoseMath.toCFrame(ELBOW[side], pose[ELBOW[side]] or EMPTY) * CFrame.new(-e.a1)
+	return elbowAt.Position, (lower * CFrame.new(w.a0)).Position
+end
+
+-- T-202 part 2a: the pose's forearm platform point (ReceiveContact.forearmPoint: `proximal` studs up each forearm from
+-- the wrist, midway between the arms).
+function ArmReach.platformPoint(torsoCF: CFrame, pose: Pose, rig: ArmRig, proximal: number): Vector3
+	local le, lw = ArmReach.jointPos("Left", torsoCF, pose, rig)
+	local re, rw = ArmReach.jointPos("Right", torsoCF, pose, rig)
+	return ReceiveContact.forearmPoint(lw, rw, le, re, proximal)
+end
+
+-- T-202 part 2a: both arms solved so the forearm platform point (not the hands) lands on `target`. Each hand aims at
+-- the target plus its own offset from the platform point (the arms keep their spacing and their straight elbows);
+-- each further pass moves both hand targets by what the platform point still misses. Returns the solved angles per
+-- side ({ pitch, roll, yaw, elbow }) and the platform point's miss (studs) after the last pass.
+function ArmReach.solvePlatform(
+	torsoCF: CFrame,
+	pose: Pose,
+	target: Vector3,
+	rig: ArmRig,
+	soft: number,
+	proximal: number,
+	passes: number,
+	start: { [Side]: { number } }?
+): ({ [Side]: { number } }, number)
+	local fp = ArmReach.platformPoint(torsoCF, pose, rig, proximal)
+	local aim: { [Side]: Vector3 } = {}
+	for _, side in BOTH do
+		aim[side] = ArmReach.handPos(side, torsoCF, pose, rig) + (target - fp)
+	end
+	local solved: { [Side]: { number } } = {}
+	local warm = start
+	local miss = (target - fp).Magnitude
+	for _ = 1, math.max(1, math.floor(passes)) do
+		local out = pose
+		for _, side in BOTH do
+			local a, b, y, e = ArmReach.solve(side, torsoCF, pose, aim[side], rig, soft, warm and warm[side])
+			solved[side] = { a, b, y, e }
+			out = ArmReach.apply(out, side, a, b, y, e, 1)
+		end
+		local gap = target - ArmReach.platformPoint(torsoCF, out, rig, proximal)
+		miss = gap.Magnitude
+		if miss < 0.01 then
+			break
+		end
+		for _, side in BOTH do
+			aim[side] += gap
+		end
+		warm = solved
+	end
+	return solved, miss
 end
 
 -- Test readout: the Levenberg-Marquardt steps the last ArmReach.solve took.

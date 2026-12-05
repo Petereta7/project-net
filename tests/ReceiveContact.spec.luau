@@ -37,8 +37,35 @@
 --   (m6) platform without the body-side clamp: row 11 fails.
 --   (m7) the dig bias tipping down: row 11 fails.
 --   (m8) predict ignores the entry time: row 2 fails.
+-- T-202 part 2a (the wiring's pure pieces; ArmReach.solvePlatform, ReceiveContact.frame / gate / passDir / limitAngles):
+--  15. passDir: unit, along the facing, rising atan(PassRise); gate: 1 within the whole budget, 0 at PredictRadius and
+--      past it, never rising with the miss, 0 for NaN / inf;
+--  16. limitAngles: every angle within cap of the last frame's, a nil last frame passes the solve through, a held target
+--      is reached;
+--  17. frame on a drawn path at 30 / 60 / 144 fps: weight 0 before tc - IkLead, 1 from tc - IkFull through tc + one
+--      frame, 0 by tc + frame + IkRelease even though the ball passes untouched (the contact is kept, not re-predicted at
+--      "now"); the target sits on the smoothed ball's surface (radius along -n); a ball first seen already leaving and a
+--      ball past PredictRadius give nil;
+--  18. the forearm platform on >= 405 contact points round the sweet spot (a 13 x 9 x 5 grid, Stance pose, T062 rig):
+--      wherever the arms can put the platform point on the target (a 6-pass solve's miss <= 0.05) the wired Passes (5) solve
+--      lands it within 0.15 stud; the platform point, not the hands, is what lands; coverage is printed;
+--  19. on time at 30 / 60 / 144 fps: 27 balls through the reachable grid, driven frame by frame as BodyAnimator does
+--      (frame -> solvePlatform warm-started -> limitAngles by stepLimit -> apply at w): on the contact frame the platform
+--      point is within 0.15 of the target at weight 1, and no arm angle moved more than FrameCap in a frame;
+--  20. the wiring (source): BodyAnimator runs the receive layer from the drawn path at the drawn ball's server time
+--      (GetBallTimes), skips it on EvaluationThrottled, solves the platform before applying the arms, keeps the target
+--      through the touch, the replay passes no path, and Anim.ReceiveContact.On is listed in TuneList.
+-- Mutations (each seen failing, then reverted; hand-run 2026-12-05):
+--   (m9) solvePlatform aims the hands at the target (no platform offset): rows 18 and 19 fail.
+--   (m10) limitAngles uncapped: row 16 fails.
+--   (m11) frame re-predicts a passed ball at "now" (no kept contact): row 17 fails.
+--   (m12) frame without the reach gate: row 17 fails (the far ball).
+--   (m13) BodyAnimator without the EvaluationThrottled skip: row 20 fails.
 
+local ArmReach = require("../src/shared/ArmReach")
 local Config = require("../src/shared/Config") :: any
+local PoseMath = require("../src/shared/PoseMath")
+local fs = require("@lune/fs")
 local ReceiveContact = require("../src/shared/ReceiveContact")
 local TouchMath = require("../src/shared/TouchMath")
 local Trajectory = require("../src/shared/Trajectory")
@@ -483,5 +510,270 @@ return function(test)
 		local d1 = ReceiveContact.decay(off, along, 1, P)
 		expect.near(d1.Y, 0.4 * 0.85, 1e-6, "0.85 after one frame")
 		expect.truthy(P.SideFrames >= 2 and P.SideFrames <= 3, "gone in 2-3 frames")
+	end)
+	test("row 15: the nominal pass and the reach gate", function()
+		local d = ReceiveContact.passDir(ROOT, P)
+		expect.near(d.Magnitude, 1, 1e-6, "unit")
+		expect.near(
+			math.deg(math.atan2(d.Y, Vector3.new(d.X, 0, d.Z).Magnitude)),
+			math.deg(math.atan(P.PassRise)),
+			1e-4,
+			"rise"
+		)
+		expect.truthy(flatDot(d, ROOT.LookVector) > 0, "along the facing")
+		local full = ReceiveContact.reachTotal(P)
+		expect.near(full, 2.5 + 1.0 + 1.6 * math.sin(math.rad(15)) + 0.4 + 0.5, 1e-6, "the whole budget")
+		expect.equal(ReceiveContact.gate(0, P), 1, "0 miss")
+		expect.equal(ReceiveContact.gate(full, P), 1, "at the budget")
+		expect.equal(ReceiveContact.gate(P.PredictRadius, P), 0, "at PredictRadius")
+		expect.equal(ReceiveContact.gate(P.PredictRadius + 3, P), 0, "past it")
+		expect.equal(ReceiveContact.gate(0 / 0, P), 0, "NaN")
+		expect.equal(ReceiveContact.gate(math.huge, P), 0, "inf")
+		local last = 1
+		for i = 0, 100 do
+			local g = ReceiveContact.gate(full + (P.PredictRadius - full) * i / 100, P)
+			expect.truthy(g <= last + 1e-12 and g >= 0, "never rising with the miss")
+			last = g
+		end
+	end)
+
+	test("row 16: limitAngles", function()
+		local prev = { 10, -20, 5, 30 }
+		local want = { 40, -60, 5.5, 0 }
+		local out = ReceiveContact.limitAngles(prev, want, 6)
+		for i = 1, 4 do
+			expect.truthy(math.abs(out[i] - prev[i]) <= 6 + 1e-9, `angle {i} within the cap`)
+		end
+		expect.near(out[3], 5.5, 1e-9, "a small step taken whole")
+		local free = ReceiveContact.limitAngles(nil, want, 6)
+		expect.truthy(free ~= want and free[1] == 40 and free[2] == -60, "no last frame: the solve as is")
+		local cur = prev
+		for _ = 1, 10 do
+			cur = ReceiveContact.limitAngles(cur, want, 6)
+		end
+		for i = 1, 4 do
+			expect.near(cur[i], want[i], 1e-9, `angle {i}: a held target is reached`)
+		end
+	end)
+
+	test("row 17: frame on a drawn path at 30 / 60 / 144", function()
+		local sweet = ReceiveContact.sweetSpot(ROOT, P)
+		for _, ball in BALLS do
+			local at = sweet + Vector3.new(0, 0.6, 0.5)
+			local traj = pathThrough(at, ball.v)
+			local truth = ReceiveContact.predict(traj, T0, sweet, P) :: ReceiveContact.Contact
+			local tc = truth.tc
+			for _, fps in FPS do
+				local dt = 1 / fps
+				local st: ReceiveContact.FrameState = {}
+				local seen = false
+				local tcSeen: number? = nil
+				for i = 0, math.ceil((0.6 + 0.6) * fps) do
+					local t = T0 + i * dt
+					local f = ReceiveContact.frame(st, traj, t, dt, ROOT, R, P)
+					local w = if f then f.w else 0
+					if t < tc - P.IkLead - 1e-9 then
+						expect.truthy(w <= 1e-9, `{ball.name} @ {fps}: 0 before tc - IkLead ({t - tc})`)
+					elseif t >= tc - P.IkFull + 1e-9 and t <= tc + dt then
+						expect.near(
+							w,
+							1,
+							1e-6,
+							`{ball.name} @ {fps}: full from tc - IkFull to tc + frame ({t - tc})`
+						)
+					elseif t >= tc + dt + P.IkRelease - 1e-9 then
+						expect.truthy(w <= 1e-6, `{ball.name} @ {fps}: let go after the release ({t - tc})`)
+					end
+					if f then
+						seen = true
+						tcSeen = f.tc
+						expect.near(
+							(f.pc - f.target).Magnitude,
+							R,
+							1e-6,
+							`{ball.name} @ {fps}: on the surface`
+						)
+						expect.vecNear(f.target, f.pc - f.n * R, 1e-6, `{ball.name} @ {fps}: along -n`)
+					end
+				end
+				expect.truthy(seen, `{ball.name} @ {fps}: a contact`)
+				expect.near(tcSeen :: number, tc, 1e-3, `{ball.name} @ {fps}: the kept tc`)
+			end
+			-- first seen already leaving
+			local late: ReceiveContact.FrameState = {}
+			expect.equal(
+				ReceiveContact.frame(late, traj, tc + 0.05, 1 / 60, ROOT, R, P),
+				nil,
+				`{ball.name}: leaving`
+			)
+		end
+		-- a ball past the whole budget but inside PredictRadius: gated down; past PredictRadius: nil
+		local mid = pathThrough(sweet + Vector3.new(0, 0, 6.2), Vector3.new(-40, -2, 0))
+		local st: ReceiveContact.FrameState = {}
+		local peak = 0
+		for i = 0, 72 do
+			local f = ReceiveContact.frame(st, mid, T0 + i / 60, 1 / 60, ROOT, R, P)
+			peak = math.max(peak, if f then f.w else 0)
+		end
+		expect.truthy(peak < 0.5, `6.2 studs to the side: gated (peak {peak})`)
+		local far = pathThrough(sweet + Vector3.new(0, 0, 9), Vector3.new(-40, -2, 0))
+		expect.equal(ReceiveContact.frame({}, far, T0, 1 / 60, ROOT, R, P), nil, "9 studs: nil")
+	end)
+
+	local STANCE = PoseMath.expand(Config.Anim.Poses.Stance)
+	local RIG = ArmReach.T062
+	local SOFT = Config.Anim.Reach.Soft
+	local function grid(): { Vector3 }
+		local out = {}
+		local sweet = ReceiveContact.sweetSpot(ROOT, P)
+		for i = 0, 12 do
+			for j = 0, 8 do
+				for k = 0, 4 do
+					local side = -1.5 + i * 0.25
+					local up = -1 + j * 0.25
+					local fwd = -0.6 + k * 0.35
+					out[#out + 1] = sweet + Vector3.new(fwd, up, side)
+				end
+			end
+		end
+		return out
+	end
+	local TORSO = ArmReach.torsoFrame(ROOT, STANCE, RIG)
+	local function posed(solved: { [string]: { number } }, w: number): PoseMath.Pose
+		local pose = STANCE
+		for _, side in ArmReach.Arms.Receive do
+			local a = solved[side]
+			pose = ArmReach.apply(pose, side, a[1], a[2], a[3], a[4], w)
+		end
+		return pose
+	end
+
+	test("row 18: the forearm platform lands on >= 405 contact points wherever the arms reach", function()
+		local pts = grid()
+		expect.truthy(#pts >= 405, `{#pts} points`)
+		local covered, landed, handGap = 0, 0, 0
+		local reachable: { Vector3 } = {}
+		for _, target in pts do
+			local _, best = ArmReach.solvePlatform(TORSO, STANCE, target, RIG, SOFT, P.Proximal, 6)
+			if best <= 0.05 then
+				covered += 1
+				table.insert(reachable, target)
+				local solved = ArmReach.solvePlatform(TORSO, STANCE, target, RIG, SOFT, P.Proximal, P.Passes)
+				local pose = posed(solved, 1)
+				local fp = ArmReach.platformPoint(TORSO, pose, RIG, P.Proximal)
+				local gap = (fp - target).Magnitude
+				expect.truthy(gap <= 0.15, `platform point {gap} from {target}`)
+				if gap <= 0.15 then
+					landed += 1
+				end
+				local hands = (
+					ArmReach.handPos("Left", TORSO, pose, RIG) + ArmReach.handPos("Right", TORSO, pose, RIG)
+				) / 2
+				handGap += (hands - target).Magnitude
+			end
+		end
+		print(
+			`[ReceiveContact] row 18: the arms put the platform on {covered} of {#pts} grid points; {landed} within 0.15 with {P.Passes} passes`
+		)
+		expect.truthy(covered >= 40, `the arms alone cover a real patch ({covered})`)
+		expect.truthy(
+			handGap / covered >= 0.3,
+			`the hands sit off the target (mean {handGap / covered}): the forearms land`
+		)
+	end)
+
+	test("row 19: on the contact frame at 30 / 60 / 144 (frame-driven, step-limited)", function()
+		local sweet = ReceiveContact.sweetSpot(ROOT, P)
+		local picks: { Vector3 } = {}
+		for _, side in { -0.5, 0, 0.5 } do
+			for _, up in { -0.5, -0.25, 0 } do
+				for _, fwd in { -0.25, 0.1, 0.45 } do
+					picks[#picks + 1] = sweet + Vector3.new(fwd, up, side)
+				end
+			end
+		end
+		local checked = 0
+		for _, fps in FPS do
+			local dt = 1 / fps
+			for _, aim in picks do
+				local _, best = ArmReach.solvePlatform(
+					TORSO,
+					STANCE,
+					aim - Vector3.new(0, R, 0),
+					RIG,
+					SOFT,
+					P.Proximal,
+					6
+				)
+				if best <= 0.05 then
+					local traj = pathThrough(aim, Vector3.new(-30, -12, 0))
+					local st: ReceiveContact.FrameState = {}
+					local prev: { [string]: { number } } = {}
+					local tc = (ReceiveContact.predict(traj, T0, sweet, P) :: ReceiveContact.Contact).tc
+					local n = math.floor((tc - T0) * fps + 1e-9)
+					for i = 0, n do
+						local t = T0 + i * dt
+						local f = ReceiveContact.frame(st, traj, t, dt, ROOT, R, P)
+						if f and f.w > 1e-3 then
+							local solved = ArmReach.solvePlatform(
+								TORSO,
+								STANCE,
+								f.target,
+								RIG,
+								SOFT,
+								P.Proximal,
+								P.Passes,
+								prev
+							)
+							local cap = ReceiveContact.stepLimit(dt, t, f.tc, P)
+							for _, side in ArmReach.Arms.Receive do
+								local lim = ReceiveContact.limitAngles(prev[side], solved[side], cap)
+								if prev[side] then
+									for j = 1, 4 do
+										expect.truthy(
+											math.abs(lim[j] - prev[side][j]) <= P.FrameCap + 1e-9,
+											"<= FrameCap a frame"
+										)
+									end
+								end
+								prev[side] = lim
+							end
+							if i == n then
+								expect.near(f.w, 1, 1e-6, `@ {fps}: full weight on the contact frame`)
+								local fp = ArmReach.platformPoint(TORSO, posed(prev, f.w), RIG, P.Proximal)
+								local gap = (fp - f.target).Magnitude
+								expect.truthy(gap <= 0.15, `@ {fps} {aim - sweet}: contact-frame gap {gap}`)
+								checked += 1
+							end
+						end
+					end
+				end
+			end
+		end
+		expect.truthy(checked >= 30, `{checked} contact frames checked`)
+	end)
+
+	test("row 20: the wiring", function()
+		local src = fs.readFile("src/client/Controllers/BodyAnimator.luau")
+		local function has(needle: string, why: string)
+			expect.truthy(string.find(src, needle, 1, true) ~= nil, why)
+		end
+		has("BallRenderer:GetBallTimes()", "the drawn ball's server time")
+		has("{ traj = lastTraj, t = drawT }", "the drawn path")
+		has("a.EvaluationThrottled", "the throttle skip")
+		has("local f = ReceiveContact.frame(", "frame on the drawn path")
+		has("path.traj,", "... on the drawn path")
+		has("path.t,", "... at the drawn ball's time")
+		has("ArmReach.solvePlatform(t, pose, rcTarget", "the platform solve")
+		has("ReceiveContact.limitAngles(prev[side], solved[side], cap)", "the step limit")
+		has("hit.w0 * ReceiveContact.ikWeight(now, hit.at, dt, rcP)", "held through the touch + one frame")
+		has("stepCharacter(rig.st, false, f.gameT, dt, ball, ballVel)", "the replay passes no path")
+		local s1 = string.find(src, "ArmReach.solvePlatform(t, pose, rcTarget", 1, true) :: number
+		local s2 =
+			string.find(src, "pose = ArmReach.apply(pose, side, a[1], a[2], a[3], a[4], w)", 1, true) :: number
+		expect.truthy(s1 < s2, "solve, then apply")
+		local list = fs.readFile("src/shared/TuneList.luau")
+		expect.truthy(string.find(list, '"Anim.ReceiveContact.On"', 1, true) ~= nil, "On listed")
+		expect.equal(P.On, 1, "on by default (the human's ask)")
 	end)
 end

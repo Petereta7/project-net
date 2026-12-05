@@ -1750,6 +1750,14 @@ local Config = {
 			CheatFrames = 3,
 			SideFrames = 3,
 			AlongDecay = 0.85,
+			-- T-202 part 2a: the platform layer drives ArmReach's Receive mode: the forearm point (not the hands) is solved onto
+			-- the ball's surface along the platform normal, weighted by the IK envelope and the reach gate (1 within the whole
+			-- budget, 0 by PredictRadius). 0 = T-161's hands-on-the-ball reach (the "before" of the human's pair).
+			-- FLAG A made:T-202 decide:T-202 rule:none state:RELEASE
+			On = 1, -- T-202 TUNE (discrete)
+			PassRise = 3, -- T-202 TUNE: before the touch the pass is nominal: up 3 : 1 forward along the facing (~72 deg)
+			Passes = 5, -- T-202: forearm-point solve passes (each takes up the last one's platform-point miss; stops under 0.01). On the
+			-- 585-point Stance grid the 192 points the arms reach miss > 0.15 after 2 passes: 49, 3: 4, 4: 1, 5: 0 (most stop at 2-3)
 		},
 		-- T-181 part 3 (MOTION_WEIGHT_BALANCE §3.3) TUNE: a grounded one-shot with PinFeet (Receive, Set, BackSet, Serve) started
 		-- from a planted hold keeps each ankle where it was at the shot's start (PoseMath.feetPin / pinFeet, legIK per leg), so the

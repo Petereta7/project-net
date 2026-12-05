@@ -80,6 +80,7 @@ local FeedbackMath = require(ReplicatedStorage.Shared.FeedbackMath)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local HitStop = require(ReplicatedStorage.Shared.HitStop)
 local PressAck = require(ReplicatedStorage.Shared.PressAck)
+local ReceiveContact = require(ReplicatedStorage.Shared.ReceiveContact)
 local ReceiveRecoil = require(ReplicatedStorage.Shared.ReceiveRecoil)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local FloorGuard = require(ReplicatedStorage.Shared.FloorGuard)
@@ -201,6 +202,10 @@ type CharState = {
 	reachBall: Vector3?, -- T-161: where the ball meets the hands (predicted, then the touch point)
 	reachHit: ReachHit?, -- T-161: the contact one-shot that started (the post-contact release)
 	reachSolve: { [string]: { number } }, -- T-161: last frame's solved arm angles per side (the solve's warm start)
+	rc: ReceiveContact.FrameState, -- T-202 part 2a: the receive-contact prediction (spring, last tc / pc)
+	rcTarget: Vector3?, -- T-202 part 2a: where the forearm platform point goes (nil = T-161's hands-on-the-ball reach)
+	rcTc: number?, -- T-202 part 2a: the predicted contact time (drawn-path time) the step limit keys on
+	animator: Animator?, -- T-202 part 2a: the rig's Animator (EvaluationThrottled), found lazily
 	runPhase: number, -- T-168.2: run cycle phase 0..2 (step A, step B), 0 on entering the Run hold
 	runParams: RunCycle.Params?, -- T-168.2: this frame's run cycle parameters while RunCycle.active, else nil
 	runAmp: number, -- T-168.2: settles to 1 in the Run hold, 0 elsewhere (the sprint lean gives way by it)
@@ -215,6 +220,8 @@ type CharState = {
 }
 -- T-161: a contact one-shot started at `at` with the reach weight at `w0`; `pos` = the drawn ball on the first frame after.
 type ReachHit = { at: number, mode: ArmReach.Mode, w0: number, pos: Vector3? }
+-- T-202 part 2a: the drawn ball's path and the time on it the ball is drawn at this frame (live only; nil in a replay)
+type DrawnPath = { traj: Trajectory.Trajectory, t: number }
 
 local NONE: Layer = table.freeze({ pose = table.freeze({}) :: Pose, w = 0 })
 
@@ -489,6 +496,7 @@ local function newState(
 		airVy = 0,
 		reachW = 0,
 		reachSolve = {},
+		rc = {},
 		runPhase = 0,
 		runParams = nil,
 		runAmp = 0,
@@ -1214,6 +1222,50 @@ end
 -- Not modelled (cosmetic, captures judge it): the block lean's rootPre and the sprint lean add.
 local REACH = ANIM.Reach
 local BALL_RADIUS = Config.Ball.Diameter / 2 -- A-172: the reach sphere's ball term
+
+-- T-202 part 2a: Config.Anim.ReceiveContact through Tune (listed keys live, the rest Config), nil at On 0. Built once per
+-- animation time (every character of a frame shares it).
+local RC_KEYS: { string } = {}
+for k in ANIM.ReceiveContact :: any do
+	table.insert(RC_KEYS, k)
+end
+local rcMemo: ReceiveContact.Params? = nil
+local rcMemoAt: number? = nil
+local function rcParams(now: number): ReceiveContact.Params?
+	if rcMemoAt == now then
+		return rcMemo
+	end
+	rcMemoAt = now
+	if not (Tune.get("Anim.ReceiveContact.On") >= 0.5) then
+		rcMemo = nil
+		return nil
+	end
+	local p: any = {}
+	for _, k in RC_KEYS do
+		local path = "Anim.ReceiveContact." .. k
+		p[k] = if Tune.isListed(path) then Tune.get(path) else (ANIM.ReceiveContact :: any)[k]
+	end
+	rcMemo = p
+	return p
+end
+
+-- T-202 item 12: the Animator skipped evaluating this rig this frame (a far / throttled character): the receive layer
+-- keeps last frame's prediction and solve instead of fighting a stale pose.
+local function throttled(st: CharState): boolean
+	local a = st.animator
+	if a == nil or a.Parent == nil then
+		local h = st.character:FindFirstChildOfClass("Humanoid")
+		a = if h then h:FindFirstChildOfClass("Animator") else nil
+		st.animator = a
+	end
+	return a ~= nil and a.EvaluationThrottled
+end
+
+local function clearRc(st: CharState)
+	table.clear(st.rc)
+	st.rcTarget, st.rcTc = nil, nil
+end
+
 local function armReach(
 	st: CharState,
 	pose: Pose,
@@ -1221,14 +1273,19 @@ local function armReach(
 	now: number,
 	dt: number,
 	ballPos: Vector3?,
-	ballVel: Vector3?
+	ballVel: Vector3?,
+	path: DrawnPath?
 ): Pose
 	if not (Tune.get("Anim.ArmReach") >= 0.5) then
 		st.reachW, st.reachHit = 0, nil
 		table.clear(st.reachSolve)
+		clearRc(st)
 		return pose
 	end
 	local lead, release = Tune.get("Anim.Reach.Lead"), Tune.get("Anim.Reach.Release")
+	-- T-202 part 2a: the forearm platform drives the Receive reach (live paths only; a replay keeps T-161's reach)
+	local rcP = rcParams(now)
+	local skip = rcP ~= nil and throttled(st)
 	local rig = ArmReach.T062
 	local torso: CFrame? = nil
 	local function torsoCF(): CFrame
@@ -1243,16 +1300,48 @@ local function armReach(
 			hit.pos = ballPos or st.reachBall
 		end
 		local since = now - hit.at
-		if since >= release or hit.pos == nil then
+		-- T-202: a receive touch with a platform target holds it at full weight to the touch + one frame, then lets go
+		-- over IkRelease (ReceiveContact.ikWeight); the target stays where the ball met the forearms
+		local rcHit = rcP ~= nil and hit.mode == "Receive" and st.rcTarget ~= nil
+		local life = if rcHit and rcP then dt + rcP.IkRelease else release
+		if since >= life or hit.pos == nil then
 			st.reachHit, hit = nil, nil
+			if rcHit then
+				clearRc(st)
+			end
 		else
-			want = ArmReach.postWeight(hit.w0, since, release)
+			want = if rcHit and rcP
+				then hit.w0 * ReceiveContact.ikWeight(now, hit.at, dt, rcP)
+				else ArmReach.postWeight(hit.w0, since, release)
 			st.reachMode, st.reachBall = hit.mode, hit.pos
 		end
 	end
 	if not hit then
 		local mode = ArmReach.modeForHold(holdBase)
-		if mode and ballPos and ballVel then
+		if mode ~= "Receive" or not rcP or not path then
+			clearRc(st)
+		end
+		if mode == "Receive" and rcP and path then
+			-- T-202 part 2a: predict on the drawn path, spring pc, the platform on the ball's surface; weight = the IK
+			-- envelope x the reach gate. A throttled frame keeps last frame's weight and target.
+			if skip then
+				want = if st.rcTarget then st.reachW else 0
+			else
+				local f = ReceiveContact.frame(
+					st.rc,
+					path.traj,
+					path.t,
+					dt,
+					st.source:rootCFrame(),
+					BALL_RADIUS,
+					rcP
+				)
+				if f then
+					want = f.w
+					st.reachMode, st.reachBall, st.rcTarget, st.rcTc = mode, f.pc, f.target, f.tc
+				end
+			end
+		elseif mode and ballPos and ballVel then
 			local t = torsoCF()
 			local center = (ArmReach.shoulderPos("Left", t, rig) + ArmReach.shoulderPos("Right", t, rig)) / 2
 			-- A-172: keyed on the first entry into the arms' reach spheres (the touch fires at the hitbox edge), else
@@ -1289,12 +1378,43 @@ local function armReach(
 		return pose
 	end
 	-- A-172 part 2: the body tips toward the ball first (Anim.Reach.Lean degrees x w; 0 = off), then the arms solve on it
-	local leaned =
-		ArmReach.lean(mode, st.source:rootCFrame(), pose, ball, rig, Tune.get("Anim.Reach.Lean"), w)
+	local rcTarget = if rcP and mode == "Receive" then st.rcTarget else nil
+	local leaned = ArmReach.lean(
+		mode,
+		st.source:rootCFrame(),
+		pose,
+		rcTarget or ball,
+		rig,
+		Tune.get("Anim.Reach.Lean"),
+		w
+	)
 	if leaned ~= pose then
 		pose, torso = leaned, nil
 	end
 	local t = torsoCF()
+	if rcTarget and rcP then
+		-- T-202 part 2a: both forearms onto the platform target (ArmReach.solvePlatform), each angle moved at most
+		-- ReceiveContact.stepLimit a frame (6 deg at 60 fps, 12 in the last 0.1 s before tc); a throttled frame reuses
+		-- last frame's solve
+		local prev = st.reachSolve
+		local solved: { [string]: { number } }
+		if skip and prev.Left and prev.Right then
+			solved = prev
+		else
+			solved =
+				ArmReach.solvePlatform(t, pose, rcTarget, rig, REACH.Soft, rcP.Proximal, rcP.Passes, prev)
+			local cap = ReceiveContact.stepLimit(dt, if path then path.t else now, st.rcTc or math.huge, rcP)
+			for _, side in ArmReach.Arms.Receive do
+				solved[side] = ReceiveContact.limitAngles(prev[side], solved[side], cap)
+			end
+		end
+		for _, side in ArmReach.Arms.Receive do
+			local a = solved[side]
+			st.reachSolve[side] = a
+			pose = ArmReach.apply(pose, side, a[1], a[2], a[3], a[4], w)
+		end
+		return pose
+	end
 	local targets = ArmReach.targets(mode, ball, t, (REACH.Offsets :: any)[mode])
 	for _, side in ArmReach.Arms[mode] do
 		local a, b, y, e = ArmReach.solve(side, t, pose, targets[side], rig, REACH.Soft, st.reachSolve[side])
@@ -1339,7 +1459,8 @@ local function stepCharacter(
 	now: number,
 	dt: number,
 	ballPos: Vector3?,
-	ballVel: Vector3?
+	ballVel: Vector3?,
+	path: DrawnPath?
 )
 	local airborne = st.source:airborne()
 	local velocity = st.source:velocity()
@@ -1652,7 +1773,7 @@ local function stepCharacter(
 	pose = if runHip > 0
 		then RunCycle.clampRun(pose, Tune.get("Anim.Run.HipExtendMin"), runHip, cocking, kickHip)
 		else PoseMath.clampPose(pose, cocking, kickHip)
-	pose = armReach(st, pose, holdBase, now, dt, ballPos, ballVel) -- T-161 (off at Anim.ArmReach 0)
+	pose = armReach(st, pose, holdBase, now, dt, ballPos, ballVel, path) -- T-161 (off at Anim.ArmReach 0); T-202 path
 
 	-- §11 rule 5: head on the ball.
 	local neck: PoseMath.JointPose = pose.Neck or EMPTY
@@ -1913,6 +2034,9 @@ local function step(frameDt: number)
 	-- T-161: the drawn ball's velocity (frame difference on the animation clock) for the arm-reach prediction
 	local ballVel: Vector3? = if ballPos and lastBallPos and dt > 0 then (ballPos - lastBallPos) / dt else nil
 	lastBallPos = ballPos
+	-- T-202 part 2a: the drawn path and the server time the ball is drawn at (the receive-contact prediction's clock)
+	local _, drawT = BallRenderer:GetBallTimes()
+	local path: DrawnPath? = if lastTraj and drawT then { traj = lastTraj, t = drawT } else nil
 	-- R-116: AnimStateBook keeps a character's one state while the character exists, dead or alive (a dead player's
 	-- state is kept, not stepped, until Player.Character moves to the respawned model); gone states are dropped once.
 	local present: { Model } = {}
@@ -1949,7 +2073,7 @@ local function step(frameDt: number)
 		st.smearKind = "none"
 	end
 	for _, character in live do
-		stepCharacter(states[character], character == localCharacter, now, dt, ballPos, ballVel)
+		stepCharacter(states[character], character == localCharacter, now, dt, ballPos, ballVel, path)
 	end
 end
 
@@ -2025,7 +2149,7 @@ type ReplayRig = {
 -- pose identity: a restored state simply misses it once, so it is shared, not copied.
 -- AnimCheckpoint:fields-begin
 -- R-191: floorChain is built from the joints once per rig and only read, so it is shared like them.
--- shared (instance refs / the source, never copied): character humanoid root source joints readyConn holdMemo smearView floorChain
+-- shared (instance refs / the source, never copied): character humanoid root source joints readyConn holdMemo smearView floorChain animator
 local CHECKPOINT_FIELDS = {
 	"written",
 	"animBase",
@@ -2070,6 +2194,9 @@ local CHECKPOINT_FIELDS = {
 	"reachBall",
 	"reachHit",
 	"reachSolve",
+	"rc", -- T-202 part 2a: the receive-contact prediction state (mutated in place by ReceiveContact.frame: copied)
+	"rcTarget",
+	"rcTc",
 	"runPhase",
 	"runParams",
 	"runAmp",
