@@ -6,10 +6,10 @@ set -u
 cd "$(dirname "$0")/.."
 
 WORK_SLEEP=${WORK_SLEEP:-20}      # seconds to wait after an iteration that did work
-IDLE_SLEEP=${IDLE_SLEEP:-120}     # seconds to wait when nothing to do (wakes early on a new Architect commit)
+IDLE_STEPS=(120 240 480 900)      # T-174: wait after the 1st / 2nd / 3rd / 4th+ IDLE in a row (tests/IdleGate STEPS)
 ERROR_MIN=${ERROR_MIN:-120}       # error / usage-limit backoff: 120 -> 240 -> 480 -> 900 max, reset by WORKED / IDLE
 ERROR_MAX=${ERROR_MAX:-900}
-POLL_EVERY=${POLL_EVERY:-20}      # during an idle wait: git fetch this often
+POLL_EVERY=${POLL_EVERY:-20}      # during an idle wait: run the idle gate this often (tests/IdleGate PollEvery)
 MAX_ITER=${MAX_ITER:-500}
 LOG=coord/coder/loop.log
 LANE=${LANE:-A}                    # T-125: names logs/iterations-<lane>.jsonl
@@ -40,9 +40,13 @@ trap 'beat exit; rm -f "$LOCK"' EXIT
 beat start
 
 log() { echo "$1" | tee -a "$LOG"; }
-architect_time() { git fetch -q origin 2>/dev/null; git log -1 --format=%ct --grep='^architect' origin/main 2>/dev/null || echo 0; }
-# wait_loop <why> <seconds> [since]: sleeps; returns early on coord/STOP or (with since) a newer Architect commit.
+# T-174 part 2 (U1): tools/idle_gate (tests/IdleGate). mark = this iteration's last-seen origin/main; poll = wake on a
+# watched coord file change or a red main head (0 tokens). A STATE-only commit never wakes the lane.
+gate() { lune run tools/idle_gate "$1" "$LANE" 2>/dev/null | tr -d '\r'; }
+# wait_loop <why> <seconds> [gate]: sleeps; returns early on coord/STOP or (with gate) when the idle gate says wake
+# (sets woken=1).
 wait_loop() {
+  woken=0
   log "-> wait $2 s ($1)"
   local end=$((SECONDS + $2)) next=$((SECONDS + POLL_EVERY)) wake=$(($(date +%s) + $2)) tick=0
   beat sleep "until=$wake"
@@ -51,17 +55,20 @@ wait_loop() {
     [ -f coord/STOP ] && return
     if [ -n "${3:-}" ] && [ "$SECONDS" -ge "$next" ]; then
       next=$((SECONDS + POLL_EVERY))
-      if [ "$(architect_time)" -gt "$3" ] 2>/dev/null; then log "-> new Architect commit - skipping the rest of the wait"; return; fi
+      local answer; answer=$(gate poll)
+      case "$answer" in wake\ *) log "-> $answer - skipping the rest of the wait"; woken=1; return ;; esac
     fi
     sleep 1
   done
 }
 
 error_streak=0
+idle_streak=0
 for ((i = 1; i <= MAX_ITER; i++)); do
   if [ -f coord/STOP ]; then echo "coord/STOP found - exiting."; exit 0; fi
   log "=== iteration $i  $(date) ==="
   iter_start=$(date +%s)
+  marked=$(gate mark); case "$marked" in marked\ *) ;; *) log "-> idle gate: $marked" ;; esac
 
   head_before=$(git rev-parse --short HEAD 2>/dev/null)
   # T-190: claude in the background so the heartbeat keeps ticking (the watchdog kills a call stuck over 60 min)
@@ -83,13 +90,16 @@ for ((i = 1; i <= MAX_ITER; i++)); do
   echo "-> ${result:-no LOOP_RESULT (error or usage limit?)}"
 
   if [ -z "$result" ] && printf '%s' "$out" | grep -qiE "max[ _]turns"; then
-    echo "-> hit the turn limit; continuing the same task next iteration"; error_streak=0; fail_sig=""; fail_run=0; wait_loop "turn limit" "$WORK_SLEEP"; continue
+    echo "-> hit the turn limit; continuing the same task next iteration"; error_streak=0; idle_streak=0; fail_sig=""; fail_run=0; wait_loop "turn limit" "$WORK_SLEEP"; continue
   fi
   case "$result" in
     *STOP*)   exit 0 ;;
-    *WORKED*) error_streak=0; fail_sig=""; fail_run=0; wait_loop worked "$WORK_SLEEP" ;;
-    *IDLE*)   error_streak=0; fail_sig=""; fail_run=0; wait_loop idle "$IDLE_SLEEP" "$iter_start" ;;
-    *)        tail -5 "$LOG"
+    *WORKED*) error_streak=0; idle_streak=0; fail_sig=""; fail_run=0; wait_loop worked "$WORK_SLEEP" ;;
+    *IDLE*)   error_streak=0; fail_sig=""; fail_run=0; idle_streak=$((idle_streak + 1))
+              k=$((idle_streak < ${#IDLE_STEPS[@]} ? idle_streak : ${#IDLE_STEPS[@]}))
+              wait_loop "idle #$idle_streak" "${IDLE_STEPS[$((k - 1))]}" gate
+              [ "$woken" = 1 ] && idle_streak=0 ;;
+    *)        idle_streak=0; tail -5 "$LOG"
               tmp=$(mktemp); printf '%s' "$out" > "$tmp"
               sig=$(lune run tools/coder_watchdog sig "$tmp" 2>/dev/null | tr -d '\r\n=' ); rm -f "$tmp"
               [ -n "$sig" ] || sig="unknown (signature tool failed)"

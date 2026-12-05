@@ -13,6 +13,11 @@
 # which restarts a dead / stale loop and kills a stuck claude call. Dry runs write it only with -Beat <path>;
 # -FakeClaude <s> (dry runs) stands in for claude with a job that sleeps that long, e.g. the stuck-call dry run:
 #   powershell -File tools\coder-loop.ps1 -Lane C -DryRun -FakeClaude 600 -MaxIter 1 -Beat .cache\heartbeat-C
+# T-174 part 2 (U1 idle gate, tests\IdleGate.luau): IDLE waits 2 -> 4 -> 8 -> 15 min ($IdleSteps; reset by WORKED / error /
+# wake). Each iteration start marks origin/main as the lane's last-seen sha (.cache\idlegate-<lane>); every $PollEvery s of an
+# idle wait `lune run tools/idle_gate poll` (git fetch + diff + a red-main check, 0 tokens) wakes the lane at once when a
+# watched coord file changed or main's head check run failed. A STATE-only commit never wakes it. Dry runs use the gate only
+# with -GateArgs, e.g. against a scratch clone:  -DryRun -GateArgs "--repo C:	mp\clone --state C:	mp\gate-C --no-red"
 param(
     [ValidateSet("A", "B", "C")][string]$Lane = "A",
     [string]$PromptFile = "tools\coder-prompt.md",
@@ -22,7 +27,8 @@ param(
     [switch]$DryRun,          # no claude call, no lock: a missing prompt -> error, otherwise IDLE
     [switch]$NoHostWatch,     # T-121: don't watch coord/hosts/<lane> (dry runs never watch)
     [string]$Beat = "",       # T-190: heartbeat file (default .cache\heartbeat-<lane>; dry runs: none unless given)
-    [int]$FakeClaude = 0      # T-190: dry runs only: a fake claude call that sleeps this many seconds
+    [int]$FakeClaude = 0,     # T-190: dry runs only: a fake claude call that sleeps this many seconds
+    [string]$GateArgs = ""    # T-174: extra tools/idle_gate options; a dry run uses the gate only when this is set
 )
 Set-Location (Join-Path $PSScriptRoot "..")
 . (Join-Path $PSScriptRoot "lane-host.ps1")
@@ -31,10 +37,11 @@ $script:NextHostCheck = [datetime]::MinValue
 $script:MovedTo = ""
 
 $WorkSleep      = 20
-$IdleSleep      = 120
+$IdleSteps      = @(120, 240, 480, 900)  # T-174: the wait after the 1st / 2nd / 3rd / 4th+ IDLE in a row (tests\IdleGate STEPS)
 $ErrorSleepMin  = 120                  # error backoff: 120 -> 240 -> 480 -> 900 max, reset by WORKED / IDLE
 $ErrorSleepMax  = 900
-$PollEvery      = 20                   # during an idle wait: git fetch this often, wake early on a new Architect commit
+$PollEvery      = 20                   # during an idle wait: run the idle gate this often (tests\IdleGate PollEvery)
+$UseGate        = (-not $DryRun) -or [bool]$GateArgs
 if ($Lane -eq "B" -or $Lane -eq "C") {
     # B and C: the same no-Studio rules; C also stays out of the bot-brain files (PROTOCOL.md "Third Coder").
     $l = $Lane.ToLower()
@@ -176,16 +183,17 @@ function Get-IterResult([string]$raw, [long]$start, [string]$headBefore) {
     if ($text) { return $text } else { return $raw }
 }
 
-# Unix time of the newest Architect commit on origin/main (0 if none / fetch failed).
-function Get-ArchitectTime {
-    git fetch -q origin 2>$null | Out-Null
-    $t = (git log -1 --format=%ct --grep="^architect" origin/main 2>$null | Out-String).Trim()
-    $n = 0; [void][long]::TryParse($t, [ref]$n); return $n
+# T-174: runs tools/idle_gate <cmd> for this lane; returns its one-line answer ("" when lune itself failed).
+function Invoke-Gate([string]$cmd) {
+    $extra = @()
+    if ($GateArgs) { $extra = $GateArgs -split " " | Where-Object { $_ } }
+    try { return (& lune run tools/idle_gate $cmd $Lane @extra 2>$null | Out-String).Trim() } catch { return "" }
 }
 
-# Sleeps $seconds (scaled). Returns early on coord\STOP, or (when $wakeOnArchitect) when an Architect commit newer
-# than $since lands on origin/main.
-function Wait-Loop([string]$why, [double]$seconds, [bool]$wakeOnArchitect, [long]$since) {
+# Sleeps $seconds (scaled). Returns early on coord\STOP or a lane move, or (when $gate) when the idle gate says wake;
+# $script:Woken tells the caller which.
+function Wait-Loop([string]$why, [double]$seconds, [bool]$gate) {
+    $script:Woken = $false
     $total = [math]::Max(0, $seconds * $WaitScale)
     Write-Log "-> wait $([math]::Round($seconds)) s ($why)$(if ($WaitScale -ne 1) { " x$WaitScale" })"
     $deadline = (Get-Date).AddSeconds($total)
@@ -194,9 +202,14 @@ function Wait-Loop([string]$why, [double]$seconds, [bool]$wakeOnArchitect, [long
     while ((Get-Date) -lt $deadline) {
         if (Test-Path "coord\STOP") { return }
         if (Test-HostMove $false) { return }
-        if ($wakeOnArchitect -and -not $DryRun -and (Get-Date) -ge $nextPoll) {
+        if ($gate -and $UseGate -and (Get-Date) -ge $nextPoll) {
             $nextPoll = (Get-Date).AddSeconds($PollEvery * $WaitScale)
-            if ((Get-ArchitectTime) -gt $since) { Write-Log "-> new Architect commit - skipping the rest of the wait"; return }
+            $answer = Invoke-Gate "poll"
+            if ($answer -like "wake *") {
+                Write-Log "-> $answer - skipping the rest of the wait"
+                $script:Woken = $true
+                return
+            }
         }
         Write-Beat "" @{} $false
         Start-Sleep -Milliseconds ([math]::Min(1000, [math]::Max(10, ($deadline - (Get-Date)).TotalMilliseconds)))
@@ -219,6 +232,7 @@ if (-not $DryRun) {
 Write-Beat "start"
 
 $errorStreak = 0
+$idleStreak = 0
 try {
 for ($i = 1; $i -le $MaxIter; $i++) {
     $host.UI.RawUI.WindowTitle = $Title   # claude renames the window; put the name back every iteration
@@ -226,6 +240,7 @@ for ($i = 1; $i -le $MaxIter; $i++) {
     if (Test-HostMove $true) { Exit-Moved }
     Write-Log "=== iteration $i  (lane $Lane)  $(Get-Date) ==="
     $iterStart = [DateTimeOffset]::Now.ToUnixTimeSeconds()
+    if ($UseGate) { $marked = Invoke-Gate "mark"; if ($marked -notlike "marked *") { Write-Log "-> idle gate: $marked" } }
 
     Write-Beat "start"
     if (-not (Test-Path $PromptFile)) {
@@ -251,20 +266,29 @@ for ($i = 1; $i -le $MaxIter; $i++) {
     if (-not $result -and $out -match "max[ _]turns") {
         Write-Host "-> hit the turn limit; continuing the same task next iteration"
         $errorStreak = 0
+        $idleStreak = 0
         Reset-Failure
-        Wait-Loop "turn limit" $WorkSleep $false 0
+        Wait-Loop "turn limit" $WorkSleep $false
         continue
     }
     if     ($result -like "*STOP*")   { exit 0 }
-    elseif ($result -like "*WORKED*") { $errorStreak = 0; Reset-Failure; Wait-Loop "worked" $WorkSleep $false 0 }
-    elseif ($result -like "*IDLE*")   { $errorStreak = 0; Reset-Failure; Wait-Loop "idle" $IdleSleep $true $iterStart }
+    elseif ($result -like "*WORKED*") { $errorStreak = 0; $idleStreak = 0; Reset-Failure; Wait-Loop "worked" $WorkSleep $false }
+    elseif ($result -like "*IDLE*") {
+        $errorStreak = 0
+        Reset-Failure
+        $idleStreak++
+        $wait = $IdleSteps[[math]::Min($idleStreak, $IdleSteps.Count) - 1]
+        Wait-Loop "idle #$idleStreak" $wait $true
+        if ($script:Woken) { $idleStreak = 0 }
+    }
     else {
+        $idleStreak = 0
         Get-Content $Log -Tail 5
         Update-Failure $out
         if ($script:FailRun -gt 1) { Write-Host "-> same failure $($script:FailRun) times in a row: $($script:FailSig)" }
         $wait = [math]::Min($ErrorSleepMax, $ErrorSleepMin * [math]::Pow(2, $errorStreak))
         $errorStreak++
-        Wait-Loop "error #$errorStreak, backoff" $wait $false 0
+        Wait-Loop "error #$errorStreak, backoff" $wait $false
     }
 }
 } finally {
