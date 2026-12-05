@@ -1714,3 +1714,23 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Checks:** `lune run tools/check_all` → **PASS: all 7 checks** (284 s; affected 21 of 275 specs; 228 passed + 2622 cached = 2850);
   fingerprint f35df8237b42. Its default-hash WARN is for other lanes' Config / TuneList edits since d0dff5a9, not this change. No Studio.
 - **Next (B):** STANDBY (lane B empty). R-194 closes when this is green (part 2's cache key is already in, c58fed7).
+
+### STANDBY SetCall mutation rows — DONE: 25-mutant sweep, 2 new rows kill 3 survivors, 2 equivalent (Coder B)
+- **Pick:** CURRENT ORDER (1:30 AM Dec 5) B line: A-182 (R-194 part 1b, done in 0cf2205f) → STANDBY. Lane B has nothing claimable, so
+  handbook 04's standby "add a missing mutation row": `tests/SetCall.spec` had no mutation notes, and SetCall is the bot setter's call
+  maths (T-136 part 2). Claim a7675f5. No pending X-###.
+- **R-194 part 1b floor (A-182):** with the per-scale memo in, row 2 prints `their side 0` in every order (whole spec, row 2 alone,
+  rows 1 + 2), so no clear scene lands on their side at the pinned scale. Per A-182 the `their side ≥ 1` floor stays out.
+- **Sweep:** 25 line-targeted mutants over `src/shared/SetCall.luau` (valid's three names, depth's Quick test / swap, maxLateral's
+  sign / inset, target's side / clamp / X / Y, each ORDER list's order and length, order's unknown-tempo fall-back, note's compare /
+  nil / "no set" / arrow, TEMPOS length and order) vs the specs that require it (SetCall, SetCallRules): **20 killed, 5 survived**
+  (target Y = `callerPos.Y`, TEMPOS without High, TEMPOS reversed, `or { tempo }` → `or {}` / `or ORDER.Medium`).
+- **Rows (`tests/SetCall.spec.luau`, 2 `mutation:` rows):** target's Y is `BotTeam.STANDING_Y` for a caller at Y −2 / 0 / 3 / 7.5 / 14
+  (a jumping caller doesn't lift the target); TEMPOS is exactly `Quick,Medium,High`, each valid, and each `order()` holds every tempo
+  once. After: **23 of 25 killed**; the 2 left are **equivalent** (order's fall-back for an unknown tempo is never reached: BotBrain's
+  call plan and BotService's world call both check `SetCall.valid` first). Notes in the spec.
+- **Hash:** a9923504 unchanged (tests only, no src change).
+- **Checks:** `lune run tools/check_all` → **PASS: all 7 checks** (199 s; affected 22 of 275 specs; 237 passed + 2615 cached = 2852);
+  fingerprint 7f69524f1bb9. First run failed stylua (line wrap in the new row; `stylua` fixed it). Its default-hash WARN is for
+  other lanes' Config / TuneList edits since d0dff5a9, not this change. No Studio.
+- **Next (B):** STANDBY (lane B empty).

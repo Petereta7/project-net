@@ -197,6 +197,34 @@ return function(test)
 		expect.equal(SetCall.note("High", nil), "Called High → no set", "no tempo reached")
 	end)
 
+	-- Mutation notes (STANDBY sweep, Coder B, Dec 5): 25 line-targeted mutants over src/shared/SetCall.luau vs the specs that
+	-- require it (SetCall, SetCallRules): 20 killed, 5 survived. The two rows below kill 3: target's Y from the caller's own
+	-- height, and TEMPOS shortened / reordered (the rows above loop over TEMPOS, so a shorter list only shrinks them).
+	-- 2 equivalent: order()'s fall-back for an unknown tempo (`or { tempo }` -> `or {}` / `or ORDER.Medium`) is never
+	-- reached, because every caller checks SetCall.valid first (BotBrain's call plan, BotService's world call).
+	test("mutation: target's Y is the standing root height, whatever the caller's own height", function()
+		for _, y in { -2, 0, 3, 7.5, 14 } do -- below the floor .. a jumping caller at its apex
+			for _, tempo in SetCall.TEMPOS do
+				local t = SetCall.target(1, Vector3.new(9, y, 4), tempo)
+				expect.equal(t.Y, BotTeam.STANDING_Y, `{tempo} caller Y {y}`)
+			end
+		end
+	end)
+
+	test("mutation: TEMPOS is exactly Quick, Medium, High; every order is a permutation of it", function()
+		expect.equal(table.concat(SetCall.TEMPOS, ","), "Quick,Medium,High", "the three tempos, slowest last")
+		for _, tempo in SetCall.TEMPOS do
+			expect.truthy(SetCall.valid(tempo), `{tempo} valid`)
+			local sorted = table.clone(SetCall.order(tempo))
+			table.sort(sorted)
+			expect.equal(
+				table.concat(sorted, ","),
+				"High,Medium,Quick",
+				`{tempo}: order holds each tempo once`
+			)
+		end
+	end)
+
 	for _, flag in { 0, 1 } do
 		test(
 			`assign (Bot.SetByTempo {flag}): the bot setter sets the called tempo (or the first feasible fall-back) to the called spot within {SPOT_EPS} studs`,
