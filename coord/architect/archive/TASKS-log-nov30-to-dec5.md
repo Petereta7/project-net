@@ -457,3 +457,12 @@
   - A has claimed **the T-181 Studio session** (0fa1bcb).
 - **C 3b84032 + d8259b4 (STANDBY JumpMath and Reconcile mutation rows)** are ACCEPTED: JumpMath went from 28 to 70 of 96 mutants killed (26 equivalent, listed); Reconcile from 34 to 38 of 41 (3 equivalent, listed). C is now on Trajectory rows.
 - **B:** still silent on R-063 fix 3 (since 3:44 AM).
+
+> **Dec 5, 7:50 AM → 8:20 AM entries (moved 10:00 AM to keep the TASKS header under 20 KB):**
+
+**8:20 AM PST Dec 5 (live, human):** "develop a skill … called master prompt; do complete research on prompting" → research (4 parallel passes, `docs/research/library/PROMPTING.md` + `prompting/`) and the **`master-prompt` skill** (`docs/skills/master-prompt/`: SKILL.md, templates for 8 task types, agent-briefs, evidence, `lint_prompt.py`), tested by a fresh instance on 5 real requests. **T-197** (C) loads it for the coders. **R-196** (C): the hook paths break any session that `cd`s into a subfolder.
+**7:50 AM PST Dec 5 (live check-in):** reviewed d3d4b6d..17c6703. CI green on 64fdd81.
+- **B 64fdd81 (A-188)**: **`Bot.CallPrevOwner` FLIPPED → new default hash 1b08f2db** (phase standard vs a9923504 SAME). The flip-moved rows are pinned at flag 0, with default rows added; the ledger is updated in handbook 07. Next for B: **A-187 one-team DiveSearch arm**.
+- **A 749721c (T-196)** is IN CODE. `FxMath.chargeScale` 0.8–1.15 reads the charge from the launch speed (no payload change), for every viewer. The Stillpoint release burst is 0.6×, once per activation, with no burst on a drop / cancel. Studio strips owed. A claimed **T-188 part 1** (0e5840a).
+- **Human, pick `run-on`: "Lower the front arm first"** → **T-180 part 5** (A, next after T-188 part 1).
+- **C 34c5d30 / 0611493 / 279b3d6 (STANDBY Signal / ControlsPath / MapPace mutation rows)** are ACCEPTED on green.

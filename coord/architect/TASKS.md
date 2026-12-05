@@ -52,9 +52,9 @@
 > - **NO MENUS / UI / CURRENCY / SHOP (human 9:44 PM: "no menu no UI no yen no shop none of that"):** build no menus, currency, shop, inventory or codes. **Core-function HUD is in scope** (human 9:48 PM: "the set and stamina bars u can work on those, anything that has to do with the core functions of the game u can continue to work on"). T-096 part 2 gives the set charge a proper bar: either the existing charge bar labelled "Set", or its own if that reads better. Stamina-bar improvements are fine too. Existing debug / test tools stay. **Coder C:** BotParams keeps `Bot.StillpointThink*`; just make sure no `Zone*` param is tunable (a row).
 > - **Quality bar unchanged:** same rows, mutation checks and sweeps as if B did them. Every bot change reports the 60 × set sweep vs the current default hash.
 > **CURRENT ORDER (3:15 AM PST Dec 5; U2 trim: older check-in and order lines are in `coord/architect/archive/TASKS-log-nov30-to-dec5.md`, verbatim; grep it for a cited time or ID). Default hash **1b08f2db** (CallPrevOwner flip, 7:42 AM).**
-> - **A:** **T-198 part 1** (claimed 194f27b; receive kick + T-185's receive keys; human 8:35 AM) → **R-198 step 0** (2-min Studio look at bot take-offs; fix if confirmed; R-200 rides along) → T-198 rest → **T-181 part 4 + A-186's hold refit** (A-189) → T-188 rest (per-touch colours) → **T-189** (shake on, synth sounds, no haptics, + case-study audio / accessibility) → **T-199** (near-miss + rally crowd) → T-182 → T-183 → T-184 → T-185 → T-186 → T-178 → T-169.2 → T-200 (later).
-> - **B:** **A-188 flip `Bot.CallPrevOwner` 1** → **A-187 one-team arm for `Bot.DiveSearch`** → R-069 fixes 2–4 (one flag each; fix 3 on the board-0 path) → R-077 item 4 → STANDBY. Full text: `archive/REVIEWS-old-open.md`.
-> - **C:** **T-201** (claimed 0ea1d01; receive timing ring, ON by default; human pick) → **R-197 part 2** (duplicate scripts in the `--deep` check, small) → **T-197** (load master-prompt) → **R-199** (latency windows, small) → STANDBY mutation rows → T-177 (after the human's key).
+> - **A:** **T-198 part 1** (claimed 194f27b; receive kick + T-185's receive keys; human 8:35 AM) → **R-198 step 0** (2-min Studio look at bot take-offs; fix if confirmed; R-200 rides along) → T-198 rest + the **T-201 Studio strip** → **T-181 part 4 + A-186's hold refit** (A-189) → **T-188 part A** (views: shapes, colours, rim flash, Studio; after C's T-188 part C) → **T-189 part A** (uploads + Studio strips; after C's T-189 part C) → T-182 → T-183 → T-184 → T-185 → T-186 → T-178 → T-169.2 → T-199 Studio audio capture → T-200 (later).
+> - **B:** **A-187 one-team arm for `Bot.DiveSearch`** (claimed 6e03986) → R-069 fixes 2–4 (one flag each; fix 3 on the board-0 path) → R-077 item 4 → STANDBY. Full text: `archive/REVIEWS-old-open.md`.
+> - **C (human 10:00 AM: "yes", C takes A's non-Studio work):** **R-197 part 2** (claimed 08a89d6) → **T-188 part C** (logic + hit-stop wiring) → **T-189 part C** (sound / camera / settings wiring) → **T-199** (all of it, except A's Studio capture) → **T-197** (load master-prompt) → **R-199** (latency windows) → STANDBY → T-177 (after the human's key).
 > - **Animations are no longer paused** (the old "Animations PAUSED" line is archived; the human resumed them Dec 3–4: T-168 / T-169 / T-180 …).
 >
 > **STANDBY** (any lane with nothing claimable; handbook 04): delete a KILLED flag's dead branch once T-160 item 5 lists it and the Architect
@@ -71,6 +71,12 @@
 - **A e0f94d2 (`Anim.RunCycle` 1, FLIPPED)** is accepted: the run gate was on 100 of 102 frames at 24.4 studs/s, lean 44–47°, capture sent, hash unchanged (client only). **The human must delete the stale FxMath in Studio** (HUMAN.md 9:19). Until he does, every FxMath / SpikeFx Studio row is unreliable.
 - **Spot-check BodyAnimator** (all classes, by a separate agent; I checked the cited lines): **R-198** (major, plausible: bots skip the take-off pose because `NetBotAir` is read ahead of the drawn root; A confirms in Studio first), **R-199** (minor: the toss timeout and the own-block dedupe are shorter than a high-ping round trip; C), **R-200** (minor: the StateChanged hook leaks per respawn; A, rides along). Next spot-check: TouchService.
 - **T-189 assets: the full placeholder SFX set is done** (`docs/art/sfx/`: spike light / heavy / sub / sweetener, set, dig, block touch / stuff, serve toss / float, bounce, dive, net, wind-up, pass-by, whistle ×3, crowd bed / swell / roar, UI ×3). 71 takes, all `check_sfx` PASS (WAV + OGG), with `manifest.json` (kind / tier / when / Config rec / sha256 / synth seed), a README with the wiring table, and the reel `reel_t189_placeholders.ogg` (103 s). A uploads the WAVs in T-189 (and the receive / dig ones in T-198).
+**10:00 AM PST Dec 5 (live, human): "yes": move A's non-Studio work to C.**
+- **T-188** and **T-189** are split into part C (logic, wiring, settings, rows; C, first) and part A (views, uploads, Studio; A, after).
+- **T-199** moves to C entirely (A only does the Studio audio capture).
+- New orders are in the A / B / C lines above.
+- **File rule while both lanes are in these tasks:** C doesn't edit the VFX view files or BodyAnimator, and A doesn't edit FeedbackMath / HitStop / the camera controller / the settings files without first checking C's open claim. Check CLAIMS-*.md before touching a shared file.
+- Expected saving on A's critical path: about 6–8 h.
 **9:50 AM PST Dec 5 (live check-in):** reviewed 3fb4e8d..08a89d6. CI green on 820e4e2. **C 820e4e2 (T-201, receive timing ring)** is IN CODE.
 - Pure `ReceiveRing`: the PERFECT window is found by the server's own rule (`TouchCallout.predictGrade`), scanned every 1/120 s with bisected edges. The ring shrinks 7 → 2.6 studs over min(0.6 s, flight), then a 0.1 s fade.
 - `ReceiveRingController`: one pooled clear-centre ring in receive orange, hidden on replay / whiff / own touch.
@@ -96,12 +102,6 @@
 - **B / C:** no commit since 7:54 (B is on the A-187 one-team sweep; C on PerfMinute rows). The watchdog is running since the 6:17 restart.
 **8:55 AM PST Dec 5 (live, human):** contact-impact case studies (`GAMEFEEL_CASE_STUDIES.md`) → human: **queue all 13**, stuff block = **spiker freezes longer**, **public perfect sparkle = yes**, dig slide = **build both and show me**. Folded into T-198 / T-188 / T-189 / T-186 / T-185; new **T-199** (near-miss + rally crowd) and **T-200** (dead-ball spectacle, later).
 **8:35 AM PST Dec 5 (live, human, via master-prompt):** receives with a kick and a satisfying sound → **T-198** (A, after T-180 part 5). The Architect made the placeholder receive sounds (`docs/art/sfx/receive/`, 3 tiers × 3 takes, all PASS, reel).
-**8:20 AM PST Dec 5 (live, human):** "develop a skill … called master prompt; do complete research on prompting" → research (4 parallel passes, `docs/research/library/PROMPTING.md` + `prompting/`) and the **`master-prompt` skill** (`docs/skills/master-prompt/`: SKILL.md, templates for 8 task types, agent-briefs, evidence, `lint_prompt.py`), tested by a fresh instance on 5 real requests. **T-197** (C) loads it for the coders. **R-196** (C): the hook paths break any session that `cd`s into a subfolder.
-**7:50 AM PST Dec 5 (live check-in):** reviewed d3d4b6d..17c6703. CI green on 64fdd81.
-- **B 64fdd81 (A-188)**: **`Bot.CallPrevOwner` FLIPPED → new default hash 1b08f2db** (phase standard vs a9923504 SAME). The flip-moved rows are pinned at flag 0, with default rows added; the ledger is updated in handbook 07. Next for B: **A-187 one-team DiveSearch arm**.
-- **A 749721c (T-196)** is IN CODE. `FxMath.chargeScale` 0.8–1.15 reads the charge from the launch speed (no payload change), for every viewer. The Stillpoint release burst is 0.6×, once per activation, with no burst on a drop / cancel. Studio strips owed. A claimed **T-188 part 1** (0e5840a).
-- **Human, pick `run-on`: "Lower the front arm first"** → **T-180 part 5** (A, next after T-188 part 1).
-- **C 34c5d30 / 0611493 / 279b3d6 (STANDBY Signal / ControlsPath / MapPace mutation rows)** are ACCEPTED on green.
 
 ---
 
@@ -1738,6 +1738,7 @@
 
 ### T-199 — Near-miss cues and a crowd that builds over the rally (`docs/research/library/GAMEFEEL_CASE_STUDIES.md` §3.5, rec. 10; human 8:55 AM PST Dec 5)   [lane A, after T-189]
 - **Status:** OPEN, lane A, after T-189 (it needs the crowd bed and the SoundGroups). Client-only, cosmetic; the hash is unchanged.
+- **MOVED to Coder C (human 10:00 AM PST Dec 5: "yes"):** C builds all of it after T-189 part C. A only does the Studio audio capture of a long rally and a just-out ball, in a later batch.
 - **Do:**
   1. **Rally intensity**, a pure client value from touch count and average ball speed (0 at the serve, rising each touch, capped). It never feeds gameplay.
   2. **Crowd intensity and feedback size follow it**, so the 8th touch sounds bigger than the 1st (Knockout City's Overcharge; FIFA audio's troughs and peaks). Cap the size growth at +15 %.
@@ -1851,6 +1852,16 @@
 
 ### T-189 — Camera, audio and haptics feel (`GAMEFEEL_CAMERA_AUDIO_HAPTICS.md` §3, §6)   [lane A; C may take the pure math]
 - **Status:** OPEN, lane A, after T-188 (T-187's unshaken-aim fix is in: T-187 ACCEPTED). Part 0 (pure math) ACCEPTED (C 4ffe1e7). **Part 0, lane C, may go now (3:15 AM PST Dec 5): the pure math only.** `shared/CameraMath.shake` (with a helper that applies the shake to the rendered camera CFrame and leaves the aim ray untouched), the `CameraFeel` Config table, and `shared/FeedbackMath.touchSound`, with the rows below (shake at 30 / 60 / 144 fps, the aim-identical row on the math side, volume / pitch rising with power, bounded ±0.5 semitone spread) and mutation rows. No views, no Sound or HapticEffect instances, no Settings tab, hash unchanged. A wires them up in T-189 proper.
+- **SPLIT (human 10:00 AM PST Dec 5: "yes", move A's non-Studio work to C):**
+  - **Part C (Coder C):**
+    - the `touchSound` tier wiring in ContactFeedback (power / incoming / grade / jitter), SoundGroups (Effects / Crowd / UI) with crowd ducking (−4 to −6 dB for 150–250 ms under a heavy spike or stuff), and a pooled no-repeat SfxPlayer (`sound_spec.py --helper` as the template);
+    - the camera wiring: `CameraMath.shake` / `fovPunch` / `actionTrauma` into the camera controller, with an aim-identical row, the directional kicks (own stuff 0.8° back; own hard dig per T-198) and never zooming in;
+    - the settings: a 0–100 % "Screen effects" slider replacing `CameraKick`, "Reduce flashing", the global ≤ 3 flash starts / s limiter, and effects / crowd / UI volume sliders;
+    - every row, with placeholder ids until A uploads. Leave the BodyAnimator and VFX views alone.
+  - **Part A (Coder A, after part C lands):**
+    - upload the placeholder set (`docs/art/sfx/`, approved folder) and paste the ids;
+    - the Studio capture strips and listening notes;
+    - one Studio pass that the aim stays identical with shake on.
 - **Case-study additions (human 8:55 AM PST Dec 5, `docs/research/library/GAMEFEEL_CASE_STUDIES.md` §3–4; queue-all pick):**
   - **Layered contact audio wired through `touchSound` tiers:**
     - spike: sub thump 60–90 Hz + palm slap + high crack, volume 0.6 + 0.4p, ±3 % pitch jitter, plus a **sweetener layer only at p ≥ 0.7** (NHL);
@@ -1883,6 +1894,21 @@
 
 ### T-188 — Impact recipe system (`GAMEFEEL_IMPACT_VFX.md` §3, §6)   [lane A]
 - **Status:** OPEN, lane A, **after T-196** (human 7:20 AM PST Dec 5). All visual, client only, hash unchanged.
+- **SPLIT (human 10:00 AM PST Dec 5: "yes", move A's non-Studio work to C):**
+  - **Part C (Coder C, first):**
+    - all the logic: `FeedbackMath.impactTier` rows with power × grade hold (`floor((2+3p)·g)`, cap 6) and remote × 0.5 / teammate × 0.75;
+    - stuff block: blocker 3, spiker 5; the joust;
+    - the HitStop wiring for every kind, digger-only;
+    - the two-layer confirmation (neutral on predict, graded on echo, skip the sparkle when the echo is later than 150 ms);
+    - anti-mash (second graded press within 0.25 s caps at good);
+    - the public perfect marker *decision* (who sees what, at what scale) as a pure function, plus every row.
+    - C changes no VFX view file (SpikeFx / StillpointFx / ContactFeedback's emitter code). C exposes what the views need, e.g. `ContactFeedback:Touch` gets a resolved tier table.
+  - **Part A (Coder A, after part C lands):** the views:
+    - the per-touch colours on the pass-2 sheets;
+    - the sideways receive puff, the net-plane stuff shockwave, the perfect glint / sparks / ring, the public sparkle view;
+    - the heavier trail at p ≥ 0.85;
+    - the 1-frame rim flash;
+    - plus every Studio strip.
 - **Case-study additions (human 8:55 AM PST Dec 5, `docs/research/library/GAMEFEEL_CASE_STUDIES.md` §3–4; queue-all pick):**
   - **Hit-stop by power × grade, body only, capped:** spike `floor((2 + 3·p) × g)` frames, cap 6, with g = perfect 1.5 / good 1.0 / late 0.7. Set: 0–1 (perfect only). Receive: per T-198. **Remote viewers see the hold × 0.5, teammates × 0.75** (Smash's player-count factor). Never the ball or the sim.
   - **Stuff block: both bodies freeze, the spiker longer (human pick):** blocker 3 frames, spiker 5. Soft block touch: blocker 1–2, spiker 0. Joust (simultaneous hands): both 4.
