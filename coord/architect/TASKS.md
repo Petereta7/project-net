@@ -71,6 +71,14 @@
 - **A e0f94d2 (`Anim.RunCycle` 1, FLIPPED)** is accepted: the run gate was on 100 of 102 frames at 24.4 studs/s, lean 44–47°, capture sent, hash unchanged (client only). **The human must delete the stale FxMath in Studio** (HUMAN.md 9:19). Until he does, every FxMath / SpikeFx Studio row is unreliable.
 - **Spot-check BodyAnimator** (all classes, by a separate agent; I checked the cited lines): **R-198** (major, plausible: bots skip the take-off pose because `NetBotAir` is read ahead of the drawn root; A confirms in Studio first), **R-199** (minor: the toss timeout and the own-block dedupe are shorter than a high-ping round trip; C), **R-200** (minor: the StateChanged hook leaks per respawn; A, rides along). Next spot-check: TouchService.
 - **T-189 assets: the full placeholder SFX set is done** (`docs/art/sfx/`: spike light / heavy / sub / sweetener, set, dig, block touch / stuff, serve toss / float, bounce, dive, net, wind-up, pass-by, whistle ×3, crowd bed / swell / roar, UI ×3). 71 takes, all `check_sfx` PASS (WAV + OGG), with `manifest.json` (kind / tier / when / Config rec / sha256 / synth seed), a README with the wiring table, and the reel `reel_t189_placeholders.ogg` (103 s). A uploads the WAVs in T-189 (and the receive / dig ones in T-198).
+**10:10 AM PST Dec 5 (live check-in):** reviewed 08a89d6..7a0b757. CI green on e2c910e and 52f7034.
+- **A 52f7034 (T-198 part 1, receive kick pose)** is IN CODE.
+  - T-185's receive keys are in: closed platform, contact at 0.05 held to 0.10, end 0.28.
+  - Pure `ReceiveRecoil`: the weight is a smoothstep of the incoming speed over 50..90; the envelope peaks at +0.07 and is gone by +0.23. The platform goes back and the trunk folds back; the Root moves back 0.2 and dips *after* the foot pin, so the knees bend +12..24 with the feet planted.
+  - Incoming = the drawn ball speed for own / remote / replay.
+  - 8 rows, 9 of 9 mutants killed; the ReceiveHard Balance timeline passes; client pose only.
+  - Next for A: **R-198 + R-200** (claimed 7a0b757), then T-198 rest (hit-stop, sound tiers, grade layers, the slide pair for the human) + the T-201 strip.
+- **C e2c910e (R-197 part 2)** → **R-197 CLOSED.** `sync_stamp --deep` now finds duplicate siblings (twin roots included) and compares every copy, so it would have caught the stale `FxMath` twin. C next: **T-188 part C**.
 **10:00 AM PST Dec 5 (live, human): "yes": move A's non-Studio work to C.**
 - **T-188** and **T-189** are split into part C (logic, wiring, settings, rows; C, first) and part A (views, uploads, Studio; A, after).
 - **T-199** moves to C entirely (A only does the Studio audio capture).
