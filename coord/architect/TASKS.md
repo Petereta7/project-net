@@ -52,9 +52,9 @@
 > - **NO MENUS / UI / CURRENCY / SHOP (human 9:44 PM: "no menu no UI no yen no shop none of that"):** build no menus, currency, shop, inventory or codes. **Core-function HUD is in scope** (human 9:48 PM: "the set and stamina bars u can work on those, anything that has to do with the core functions of the game u can continue to work on"). T-096 part 2 gives the set charge a proper bar: either the existing charge bar labelled "Set", or its own if that reads better. Stamina-bar improvements are fine too. Existing debug / test tools stay. **Coder C:** BotParams keeps `Bot.StillpointThink*`; just make sure no `Zone*` param is tunable (a row).
 > - **Quality bar unchanged:** same rows, mutation checks and sweeps as if B did them. Every bot change reports the 60 × set sweep vs the current default hash.
 > **CURRENT ORDER (3:15 AM PST Dec 5; U2 trim: older check-in and order lines are in `coord/architect/archive/TASKS-log-nov30-to-dec5.md`, verbatim; grep it for a cited time or ID). Default hash **1b08f2db** (CallPrevOwner flip, 7:42 AM).**
-> - **A:** **R-198 step 0 + R-200** (claimed 7a0b757; 2-min Studio look at bot take-offs; fix if confirmed; start the session with `sync_stamp --deep`: expect `duplicate ReplicatedStorage/Shared/FxMath x2` until the human deletes the twin) → **T-198 part 2** (hit-stop, shake, camera kick, sound tiers + grade layers, SlideBack pair; **R-201 rides along**: one analytic incoming speed for pose and sound) + the **T-201 Studio strip** → **T-181 part 4 + A-186's hold refit** (A-189) → **T-188 part A** (views: shapes, colours, rim flash, Studio; after C's T-188 part C) → **T-189 part A** (uploads + Studio strips; after C's T-189 part C) → T-182 → T-183 → T-184 → T-185 → T-186 → T-178 → T-169.2 → T-199 Studio audio capture → T-200 (later).
+> - **A:** **R-198 step 0 + R-200** (claimed 7a0b757; 2-min Studio look at bot take-offs; fix if confirmed; start the session with `sync_stamp --deep`: expect `duplicate ReplicatedStorage/Shared/FxMath x2` until the human deletes the twin) → **T-202 receive contact: lunge / lean + forearm IK, contact pose on time (human 10:40 AM)** → **T-198 part 2** (hit-stop, shake, camera kick, sound tiers + grade layers, SlideBack pair; **R-201 rides along**: one analytic incoming speed for pose and sound) + the **T-201 Studio strip** → **T-181 part 4 + A-186's hold refit** (A-189) → **T-188 part A** (views: shapes, colours, rim flash, Studio; after C's T-188 part C) → **T-189 part A** (uploads + Studio strips; after C's T-189 part C) → T-182 → T-183 → T-184 → T-185 → T-186 → T-178 → T-169.2 → T-199 Studio audio capture → T-200 (later).
 > - **B:** **A-187 one-team arm for `Bot.DiveSearch`** (claimed 6e03986) → R-069 fixes 2–4 (one flag each; fix 3 on the board-0 path) → R-077 item 4 → STANDBY. Full text: `archive/REVIEWS-old-open.md`.
-> - **C (human 10:00 AM: "yes", C takes A's non-Studio work):** **T-188 part C** (logic + hit-stop wiring) → **T-189 part C** (sound / camera / settings wiring) → **T-199** (all of it, except A's Studio capture) → **T-197** (load master-prompt) → **R-199** (latency windows) → **R-202** (late-receive floor) → **R-203** (Stillpoint Zone at the press) → STANDBY → T-177 (after the human's key).
+> - **C (human 10:00 AM: "yes", C takes A's non-Studio work):** **T-188 part C** (logic + hit-stop wiring) → **T-189 part C** (sound / camera / settings wiring) → **T-199** (all of it, except A's Studio capture) → **T-203** (PERFECT + ring on the forearms; nearby remote receivers drawn behind) → **T-197** (load master-prompt) → **R-199** (latency windows) → **R-202** (late-receive floor) → **R-203** (Stillpoint Zone at the press) → STANDBY → T-177 (after the human's key).
 > - **Animations are no longer paused** (the old "Animations PAUSED" line is archived; the human resumed them Dec 3–4: T-168 / T-169 / T-180 …).
 >
 > **STANDBY** (any lane with nothing claimable; handbook 04): delete a KILLED flag's dead branch once T-160 item 5 lists it and the Architect
@@ -68,6 +68,10 @@
   - **Deferred, no R (anti-exploit is out of scope; recorded here for the later trust pass with R-045 / R-058 / R-068):** `aim` with huge components overflows `Magnitude` to inf, so the touch is accepted with a NaN / zero path. The `root` CFrame's rotation isn't checked for finite or orthonormal. A `clientTime` ahead of the server clamps to `now`, which slips past the `issuedAt` stale rule.
   - A / B / D / E / J / K / L had no other hits. Next spot-check: ServeService.
 - **3:15 AM and 9:35 AM scheduled entries** moved to the log archive verbatim (header ≤ 20 KB).
+**10:40 AM PST Dec 5 (live, human, via master-prompt):** receive contact research (`docs/research/library/RECEIVE_CONTACT.md`; three reports + measurements). Measured cause: a hip-centred box fires up to 5.5 studs out while the forearms reach ~1.4; the contact pose lands 4 frames late; the IK aims the hands.
+- **Human picks:** route = **"the player should lean to make up the distance, kind of like a lunge"** (cosmetic); the **foot slide is allowed** on the widest balls; **PERFECT and the ring re-centre on the forearms**.
+- New **T-202** (A, after R-198: lunge / lean zone poses + forearm IK + contact pose on time + recoil after the IK).
+- New **T-203** (C: PERFECT / ring re-centre + nearby remote receivers drawn behind real time).
 **10:10 AM PST Dec 5 (live check-in):** reviewed 08a89d6..7a0b757. CI green on e2c910e and 52f7034.
 - **A 52f7034 (T-198 part 1, receive kick pose)** is IN CODE.
   - T-185's receive keys are in: closed platform, contact at 0.05 held to 0.10, end 0.28.
@@ -101,12 +105,6 @@
 - `run-on-2` → **turn the new sprint on**: A flips `Anim.RunCycle` 1 first (FLIPPED tag; the hash is unchanged since the sim never reads it; one Studio look at the live run).
 - `perfect-gameplay-edge` → **no: every grade plays the same**, and PERFECT stays looks and sound only. This overrides `GAMEFEEL_CASE_STUDIES.md` §5 Q2 and the P9 suggestion; no coder adds a gameplay bonus for a grade.
 - `receive-assist-ring` → **yes, ON by default** → **T-201** (C).
-**8:50 AM PST Dec 5 (live check-in):** reviewed 3df7c0d..782376e. CI green on 782376e and e1bb92a.
-- **A e1bb92a (T-188 part 1)** is IN CODE: pure `FeedbackMath.impactTier(kind, speed, grade?, isLocal, dist, teammate?)` plus the `Config.Feedback.Impact` rows (hold frames, size, sparks, life, alpha, own flash, both-hold, shape flags). It matches the case-study shape. The 8:55 additions (power × grade hold, spiker-longer stuff, public perfect sparkle) refine these rows.
-- **A 782376e (T-180 part 5, front arm lowered)** is IN CODE behind `Anim.RunCycle` 0: FrontShoulder 72 / 54, new FrontElbow / FrontArmIn keys, FrontArmOut 10 / 12. Head rays at f9 / f13 went 13 / 9 → **34 / 31** (the bar was ≥ 30). Bob 2.7 %, 1-frame touches; new row 21, 3 of 3 mutants killed. **Pick `run-on-2` to the human** with the pair image. T-196 Studio strips are still owed.
-- **B / C:** no commit since 7:54 (B is on the A-187 one-team sweep; C on PerfMinute rows). The watchdog is running since the 6:17 restart.
-**8:55 AM PST Dec 5 (live, human):** contact-impact case studies (`GAMEFEEL_CASE_STUDIES.md`) → human: **queue all 13**, stuff block = **spiker freezes longer**, **public perfect sparkle = yes**, dig slide = **build both and show me**. Folded into T-198 / T-188 / T-189 / T-186 / T-185; new **T-199** (near-miss + rally crowd) and **T-200** (dead-ball spectacle, later).
-**8:35 AM PST Dec 5 (live, human, via master-prompt):** receives with a kick and a satisfying sound → **T-198** (A, after T-180 part 5). The Architect made the placeholder receive sounds (`docs/art/sfx/receive/`, 3 tiers × 3 takes, all PASS, reel).
 
 ---
 
@@ -1723,6 +1721,67 @@
   3. For a STILL OWED item that a test can show, add a failing-today row **only if it is test-only and small**, marked pending (skipped with its ID), so the owed work has a ready check. Otherwise just describe it.
 - **Report:** a table in STATUS-B (ID, verdict, evidence, lane). R-038 and R-036 are lane-A topics (Stillpoint online feel; dive-end root pop): audit them from the code only, without Studio, and say what Studio row would confirm.
 - **Accept:** every one of the 9 has a verdict with evidence. The Architect then closes or re-opens each in REVIEWS.md.
+
+### T-202 — The forearms meet the ball everywhere in the receive box: lunge / lean zone poses, platform IK on the forearms, the contact pose on time (human 10:40 AM PST Dec 5, via master-prompt; `docs/research/library/RECEIVE_CONTACT.md`)   [lane A]
+- **Status:** OPEN, **lane A, right after R-198 / R-200** (before T-198 part 2, which builds on it). Client presentation only: the hitbox, the touch timing, the server and the sim are unchanged, so the hash is unchanged.
+- **The human's words:** "when receiving the ball your arms should meet the ball in your hitbox rather than just reflecting off… have it synergize with our other animations and the recoil of a spike". **His picks (10:40 AM):**
+  - route: "The player should **lean to make up the distance, kind of like a lunge**" (cosmetic route A: the body makes up the distance; no gameplay change);
+  - the feet may slide on the widest balls;
+  - PERFECT and the ring re-centre on the forearms (that's T-203, lane C).
+- **Why (measured, `docs/research/library/RECEIVE_CONTACT.md` §1):**
+  - the touch fires on the skin of a hip-centred box up to **5.5 studs** to the side, while the forearm platform reaches only **1.15–1.43 studs** from the shoulder (arms alone: ~1 % of the box);
+  - the Receive contact pose lands **~4 frames after** the ball turned (2.5–2.7 studs away by then);
+  - `ArmReach` aims the **hands** (1.0 under, 0.9 beside the ball), not the forearms, and nothing aims the platform.
+- **Do** (the `docs/research/library/RECEIVE_CONTACT.md` §4.2 layers, all TUNE, all in BodyAnimator's PreSimulation write, our Luau IK, not IKControl):
+  1. **Predict the contact** each frame from the drawn path: `tc`, plus `pc` = the closest approach to the platform sweet spot, or the box-skin entry for buffered presses and bots.
+     - Smooth `pc` with a critically damped spring: half-life 40 ms, speed cap 40 studs/s.
+     - On a jump > 1.5 studs, re-pick the zone with a 0.15 s inertialization.
+  2. **Zone poses, 3 × 3** (low / waist / high × left / centre / right), as new pose keys and a 2D blend by `pc`, from commit or `tc − 0.6`:
+     - **low:** collapse; knees ~90–110°; platform parallel to the floor;
+     - **waist:** the standard platform; elbow ~172°, upper arm 51–75°, trunk ~20°, knee 147–155°;
+     - **high:** a chest shrug / tilt, and a firm-hands overhead-dig variant at face height;
+     - **sides: a lunge** (the human's ask): a long lateral step with the near knee bent and the far leg extended, the **inside shoulder dropped 15–30°**, the trunk yawed 20–45° toward the ball and leaning toward it. Authored reach up to ~2.5 studs.
+  3. **Root / hips:** shift up to 1.0 stud toward `pc` (≤ 12 studs/s), with the feet re-pinned by legIK. On the widest balls the **feet may slide up to 0.4 stud** (human pick), the slide easing in with the lunge.
+  4. **Spine:** lean toward the ball up to 15° (ArmReach's Lean is 10 today), from `tc − 0.4`.
+  5. **Platform IK** (ArmReach's Receive mode, retargeted):
+     - **target:** the forearm point ≈ 0.25 stud proximal to the wrists, midway between the arms, placed on the ball's surface along the platform normal `n = normalize(normalize(−v_in) + normalize(v_target))`, biased up 5–10° on digs and clamped so the ball stays on our side;
+     - **timing:** from `tc − 0.30`, full by `tc − 0.10`, held at full weight until `tc + 1` frame, then a 0.20 s blend out;
+     - **limits:** ≤ 6°/frame, 12° in the last 0.1 s; soften from 0.95 of the straight arm;
+     - the arms stay straight; the reach comes from the lunge, the hips and the spine.
+  6. **Contact pose on time:** the Receive one-shot's contact key lands **at** the predicted contact (start the drive before contact, T-185 §4), not +0.05 s after the touch. The touch itself is unchanged.
+  7. **Last-resort ball cheat** (draw-only, on every client's drawn ball), only for what the lunge + hips + spine + slide leave:
+     - ease in over 3 frames, cap 0.5 stud, vertical preferred;
+     - zero gap (≤ 0.1) on the contact frame; the turn within 1 frame;
+     - sideways error gone in 2–3 frames; the along-path error decays at ~0.85 per frame;
+     - `ReconcileTime 0.1` as the fallback.
+  8. **Recoil after the IK** (T-198's `ReceiveRecoil`, re-timed): onset `tc + 1` frame, peak **+50 ms** (today +0.07 s / 0.12 on the shot clock), decay 150–200 ms, scaled by incoming speed, as an additive on top of the solved pose. The arms never leave the ball before contact.
+  9. **Hit-stop** stays at the human's pick (hard digs only, 1–2 frames, pose only). It's added in T-198 part 2.
+  10. **Dive contacts:** the dive's forearm reaches the ball by the same platform IK at the touch.
+  11. **Bots and remote players** get the same layer from their drawn ball; never roll back a contact that has already been shown.
+  12. **Performance:** skip the procedural layers on frames where `Animator.EvaluationThrottled` is true. PerfProbe target ≤ 0.05 ms per active character on mobile.
+- **Rows (new `ReceiveContact.spec`):**
+  - a grid of ≥ 405 contact points across the box (the 18-zone table + a dense grid; `receive-contact/measure/` has the geometry scripts) at 30 / 60 / 144 fps;
+  - on the contact frame the drawn ball surface is **≤ 0.15 stud from the platform zone** wherever the reach budget covers it, and the cheat is ≤ 0.5;
+  - the platform normal is within 20° of the outgoing path;
+  - no joint moves > 12°/frame; the feet stay pinned except the allowed slide (≤ 0.4); Balance soles ≥ −0.05;
+  - the contact pose lands on the contact frame ±1;
+  - **mutations:** the IK on the hands, the contact key back at +0.05, the recoil before the IK, no cheat. Each fails a row.
+- **Studio:**
+  - `sync_stamp --deep` first;
+  - side and gameplay strips for the 9 zones, frames −2 … +3 around contact, own and remote;
+  - a **before / after pair for the human** on the same balls.
+
+### T-203 — Re-centre PERFECT and the receive ring on the forearms; stop nearby remote receivers' balls flying through them (human 10:40 AM PST Dec 5; `docs/research/library/RECEIVE_CONTACT.md` §4.2 items 10–11)   [lane C]
+- **Status:** OPEN, lane C, after T-188 part C.
+- **Do:**
+  1. **PERFECT on the platform sweet spot, not the hip centre** (human pick). Grades are looks and sound only now (9:05 AM), so this is cosmetic.
+     - The sweet spot is the forearm midpoint, ≈ 1.4 studs ahead of and 0.2 above the root, rotated with the root. Use `BallPhysicsEditor.RootOffset.Receive` if it matches; say so if it doesn't.
+     - Re-centre the same way in `TouchMath.timingGrade` / `gradeTouch`, the client's `TouchCallout.predictGrade`, and the T-201 `ReceiveRing`, so the ring closes where the ball meets the forearms.
+     - A well-timed buffered press must be able to grade PERFECT.
+     - Rows: the grade table re-pinned, a buffered top-face entry at the sweet spot grades PERFECT, the ring's closing frame matches the predicted grade at 30 / 60 / 144 fps; mutation: the hip centre fails.
+  2. **Nearby remote receivers:** today the drawn ball has no BallTimebase delay when a teammate or bot within 18 studs receives, so it flies ~6 studs *through* them for the network lateness and is dragged back. Apply the behind-real-time draw near a remote receiver too (the R-072 rule, with the local player's own reach still exempt), so their forearms meet the drawn ball.
+     - Rows: a remote receive at lag 0.1 never draws the ball more than 0.5 stud past the receiver's platform; the local hit tests are unchanged (0 frames off the real path in our own reach).
+- **Hash:** grades and drawing are client / cosmetic, except `TouchMath.timingGrade` on the server, which only labels. State it.
 
 ### T-201 — Receive timing ring: a ring on the incoming ball that shrinks to the perfect moment (human pick `receive-assist-ring`: ON by default, 9:05 AM PST Dec 5)   [lane C, view + Studio row by A]
 - **Status:** OPEN, **lane C next** after R-196 (C may build the client view; A takes the Studio row in its next batch). Client-only, cosmetic; the hash is unchanged.

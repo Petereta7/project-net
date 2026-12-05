@@ -215,6 +215,7 @@ Studio). A fixes what you see without touching gameplay. B fixes the cause but c
 
 ## 5. Questions for the human
 
+- **DECIDED (human, 10:40 AM): route A, as a lunge** ("the player should lean to make up the distance kind of like a lunge"); the **foot slide is allowed**; **PERFECT and the ring re-centre on the forearms**. Tasks: T-202 (A), T-203 (C). B is not planned.
 - **Q1: A, or A then B?** Recommended: A now; B later as a flagged, measured experiment.
 - **Q2: on the widest balls, may the feet slide a little** (≤ 0.4 stud) so the platform truly reaches, or should the
   ball cheat do the rest? This is the same question as the dig-slide pair in T-198; recommended: build both and show
