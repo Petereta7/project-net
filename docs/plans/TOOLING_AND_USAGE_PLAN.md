@@ -17,6 +17,14 @@ The Architect wrote the summary below. Appendix A is the Planner's v2, Appendix 
 
 ## Final order
 
+> **Human decisions, 7:40 PM PST Dec 4:**
+> - **No Sonnet:** U5 is dropped; every lane stays on Opus.
+> - **Ultra plan:** usage savings are low priority, so the idle gate (U1) moves after G1.
+> - **No daily new chat:** U4's fresh-chat habit is dropped.
+>
+> Everything else stands.
+
+
 | # | Item | Owner | Notes |
 |---|---|---|---|
 | 1 | **F1** Move Coder A's clone out of OneDrive (`C:\NET`, HUMAN.md steps) and restart A | Human | This is the top blocker: A has been down for 19 h+. |

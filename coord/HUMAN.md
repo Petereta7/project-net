@@ -587,4 +587,8 @@
   - **Ponytail:** it saves by writing fewer tests.
   - **RTK and Graphify:** they target problems we don't have, and Graphify has no Luau support.
   - **"@ThaiEZ" skills:** the seller couldn't be found; free versions exist, and none helps the build.
+- **DECIDED (human, 7:40 PM PST Dec 4):**
+  - **No Sonnet**: every lane stays on Opus, so U5 is dropped.
+  - **The human is on Ultra**, so usage cuts are low priority. Keep only the ones that also make the coders faster or prevent mistakes: T-174 part 1 (measure), T-175 (reading diet) and T-176 (lint).
+  - **No daily new Architect chat**: the U4 "fresh chat" habit is dropped, and the Architect stays in this chat.
 
