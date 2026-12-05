@@ -386,6 +386,7 @@ add("Animation", "Audio.Duck.Hold", 0.01, 0, 0.5, "Crowd duck hold (s)") -- T-18
 add("Animation", "Audio.Duck.Release", 0.01, 0, 0.5, "Crowd duck release (s)") -- T-189 part C
 add("Animation", "FlashLimit.MinGap", 0.01, 0.34, 2, "Flash min gap (s)") -- T-189 part C (never below the WCAG 0.34)
 add("Animation", "FlashLimit.ReducedMinGap", 0.05, 0.34, 3, "Reduced flash min gap (s)") -- T-189 part C
+add("Animation", "FlashLimit.ReducedIntensity", 0.05, 0, 1, "Reduced flash peak (x)") -- A-193
 add("Animation", "CameraFeel.Push.Decay", 0.01, 0.04, 0.45, "Push kick decay (s)") -- T-189 part C
 add("Animation", "Anim.RunCycle", 1, 0, 1, "Run cycle (1 = ours, 0 = Roblox run)") -- T-168.2
 add("Animation", "Anim.Run.Stepped", 1, 0, 1, "Run stepped (1 = hold + snap)") -- T-168

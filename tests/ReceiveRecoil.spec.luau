@@ -18,6 +18,8 @@
 local fs = require("@lune/fs")
 
 local Config = require("../src/shared/Config") :: any
+local CameraMath = require("../src/shared/CameraMath")
+local FeedbackMath = require("../src/shared/FeedbackMath")
 local PoseMath = require("../src/shared/PoseMath")
 local ReceiveRecoil = require("../src/shared/ReceiveRecoil")
 local Trajectory = require("../src/shared/Trajectory")
@@ -550,6 +552,127 @@ return function(test)
 					`{fps} fps: the shot ends on the hold's feet`
 				)
 			end
+		end
+	)
+	-- R-204 rows. Mutation notes: GameClock.now() back in ContactFeedback:Predicted -> row 15 (source); the Predict read
+	-- after `drawn = newTrack` (the new path) -> row 15; FeedbackMath.incomingSpeed restored -> row 15; no clamp to t0 ->
+	-- row 14 'before t0'; v0 instead of the velocity at t -> row 15 'crosses 90'; Predicted passing nil to Touch -> row 15.
+	test(
+		"row 14 (R-204): ex-FeedbackMath cases on ReceiveRecoil.incomingSpeed (gravity, drag, clamps, malformed)",
+		function()
+			local path = Trajectory.new(Vector3.new(0, 10, 0), Vector3.new(30, 0, 40), 100, nil, G, 0)
+			expect.near(ReceiveRecoil.incomingSpeed(path, 100) :: number, 50, 1e-9, "at t0")
+			expect.near(
+				ReceiveRecoil.incomingSpeed(path, 100.5) :: number,
+				math.sqrt(50 * 50 + (G * 0.5) ^ 2),
+				1e-4,
+				"gravity adds to it"
+			)
+			expect.near(ReceiveRecoil.incomingSpeed(path, 90) :: number, 50, 1e-9, "before t0 -> t0")
+			expect.near(
+				ReceiveRecoil.incomingSpeed(path, 1e6) :: number,
+				math.sqrt(50 * 50 + (G * ReceiveRecoil.MAX_PATH_AGE) ^ 2),
+				1e-3, -- Vector3 is float32
+				"a stale path reads MAX_PATH_AGE s at most"
+			)
+			local dragged = Trajectory.new(Vector3.new(0, 10, 0), Vector3.new(30, 0, 40), 100, nil, G, 0.5)
+			expect.truthy(
+				(ReceiveRecoil.incomingSpeed(dragged, 100.5) :: number)
+					< ReceiveRecoil.incomingSpeed(path, 100.5) :: number,
+				"drag slows it"
+			)
+			expect.equal(
+				ReceiveRecoil.incomingSpeed({ v0 = Vector3.one } :: any, 100),
+				nil,
+				"no t0: malformed"
+			)
+			expect.equal(ReceiveRecoil.incomingSpeed(path, 0 / 0), nil, "NaN time")
+		end
+	)
+
+	test(
+		"row 15 (R-204): a late receive 0.05 s before now across 90 studs/s: sound, camera push and recoil read one number",
+		function()
+			-- a ball whose speed crosses HardSpeed (90) between the contact tau and now = tau + 0.05
+			local traj = Trajectory.new(Vector3.new(0, 20, 0), Vector3.new(80, 0, 0), 100, nil, G, 0)
+			local tau = 100 + math.sqrt(INC.HardSpeed ^ 2 - 80 ^ 2) / G - 0.025
+			local now = tau + 0.05
+			local atContact = ReceiveRecoil.incomingSpeed(traj, tau) :: number
+			local atNow = ReceiveRecoil.incomingSpeed(traj, now) :: number
+			expect.truthy(
+				atContact < INC.HardSpeed and atNow >= INC.HardSpeed,
+				`crosses 90: {atContact} -> {atNow}`
+			)
+			-- the one number: BallRenderer:Predict reads it at startAt (= tau) on the pre-swap path, ActionController at
+			-- `at` (= predictAt = tau) on the same path
+			local incoming = ReceiveRecoil.incomingSpeed(traj, tau) :: number
+			local weight = ReceiveRecoil.weight(incoming, INC.SoftSpeed, INC.HardSpeed)
+			local push = CameraMath.pushDegrees("Receive", incoming, false)
+			local _, pitch = FeedbackMath.touchSound("Receive", 1, 0.5, incoming, nil, 0)
+			local _, pitchHard = FeedbackMath.touchSound("Receive", 1, 0.5, INC.HardSpeed, nil, 0)
+			local u = (incoming - INC.SoftSpeed) / (INC.HardSpeed - INC.SoftSpeed)
+			expect.truthy(weight < 1, `recoil below full: {weight}`)
+			expect.near(
+				push,
+				Config.CameraFeel.Push.DigDeg * weight,
+				1e-12,
+				"camera push = DigDeg x the recoil weight"
+			)
+			expect.near(
+				pitch,
+				Config.Feedback.Kinds.Receive.Pitch * 2 ^ (INC.HardSemitones * u / 12),
+				1e-9,
+				"sound tier from the same incoming"
+			)
+			expect.truthy(pitch > pitchHard, "sound below the hard thud (now's number would give it)")
+			-- now's number (the old Predicted read) says hard everywhere: the split the row pins
+			expect.equal(ReceiveRecoil.weight(atNow, INC.SoftSpeed, INC.HardSpeed), 1, "now: full recoil")
+			expect.equal(
+				CameraMath.pushDegrees("Receive", atNow, false),
+				Config.CameraFeel.Push.DigDeg,
+				"now: full push"
+			)
+
+			-- source: the own touch's sound / camera take Predict's number; no second incomingSpeed anywhere
+			local br = fs.readFile("src/client/Controllers/BallRenderer.luau")
+			local cf = fs.readFile("src/client/Controllers/ContactFeedback.luau")
+			local fm = fs.readFile("src/shared/FeedbackMath.luau")
+			local read = string.find(
+				br,
+				"ReceiveRecoil.incomingSpeed(if before then before.traj else nil, startAt or clientTime)",
+				1,
+				true
+			)
+			local swap =
+				string.find(br, "drawn = newTrack(traj, kind, Players.LocalPlayer.UserId)", read or 1, true)
+			local pass = string.find(
+				br,
+				"ContactFeedback:Predicted(kind, traj.p0, clientTime, traj.v0, incoming)",
+				1,
+				true
+			)
+			expect.truthy(
+				read and swap and pass and read < swap and swap < pass,
+				"Predict: read before the swap, passed on"
+			)
+			local a = string.find(cf, "function ContactFeedback:Predicted(", 1, true) :: number
+			local b = string.find(cf, "function ContactFeedback:PressTick(", 1, true) :: number
+			local body = string.sub(cf, a, b)
+			expect.truthy(string.find(body, "GameClock.now()", 1, true) == nil, "Predicted reads no clock")
+			expect.truthy(string.find(body, "incoming: number?", 1, true) ~= nil, "Predicted takes incoming")
+			local flat = string.gsub(body, "%s", "")
+			expect.truthy(
+				string.find(flat, "ContactFeedback:Touch(kind,pos,vOut,true,incoming,nil,stuff)", 1, true)
+						~= nil
+					and string.find(flat, "ownCamera(kind,vOut,incoming,stuff,nil)", 1, true) ~= nil,
+				"Predicted hands that number to the sound and the camera"
+			)
+			expect.truthy(
+				string.find(cf, "ReceiveRecoil.incomingSpeed(before, payload.t0)", 1, true) ~= nil,
+				"remote: the same function at the server's contact"
+			)
+			expect.truthy(string.find(fm, "incomingSpeed", 1, true) == nil, "no FeedbackMath.incomingSpeed")
+			expect.truthy(string.find(cf, "FeedbackMath.incomingSpeed", 1, true) == nil, "no caller of it")
 		end
 	)
 end

@@ -415,7 +415,7 @@ return function(test)
 			expect.truthy(
 				string.find(
 					renderer,
-					"ContactFeedback:Predicted(kind, traj.p0, clientTime, traj.v0)",
+					"ContactFeedback:Predicted(kind, traj.p0, clientTime, traj.v0, incoming)",
 					1,
 					true
 				) ~= nil,

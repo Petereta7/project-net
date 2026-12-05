@@ -4,6 +4,8 @@
 -- 'refused is not recorded' row); `reduced` ignored -> the Reduce row. The 3-per-second count is a backstop: with
 -- MinGap >= 0.34 (TuneList's floor) three gaps already take > 1 s, so its mutants are equivalent today.
 
+local fs = require("@lune/fs")
+
 local Config = require("../src/shared/Config")
 local FlashLimit = require("../src/shared/FlashLimit")
 local expect = require("./expect")
@@ -89,5 +91,16 @@ return function(test)
 		expect.equal(FlashLimit.allow(s, 50), true)
 		expect.equal(FlashLimit.allow(s, 3), true, "a clock reset does not refuse forever")
 		expect.equal(#s.starts, 1, "the old starts are gone")
+	end)
+
+	-- A-193 item 2. Mutation notes: intensity(false) returning ReducedIntensity -> 'off: 1'; the reduced branch returning 1
+	-- -> 'on: half'.
+	test("A-193: Reduce flashing halves each flash's peak; off = 1; Tune-listed", function()
+		expect.equal(Config.FlashLimit.ReducedIntensity, 0.5, "the A-193 value")
+		expect.equal(FlashLimit.intensity(false), 1, "off: 1")
+		expect.equal(FlashLimit.intensity(nil), 1, "nil: 1")
+		expect.equal(FlashLimit.intensity(true), 0.5, "on: half")
+		local list = fs.readFile("src/shared/TuneList.luau")
+		expect.truthy(string.find(list, '"FlashLimit.ReducedIntensity"', 1, true) ~= nil, "TuneList has it")
 	end)
 end

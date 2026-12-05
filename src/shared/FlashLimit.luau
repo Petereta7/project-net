@@ -45,4 +45,13 @@ function FlashLimit.allow(state: State, now: number, reduced: boolean?): boolean
 	return true
 end
 
+-- A-193: the multiplier on each flash's peak (brightness / opacity): FlashLimit.ReducedIntensity with Reduce flashing
+-- on, 1 with it off. The views (SpikeFx / StillpointFx / the rim flash, T-189 part A) scale their peak by it.
+function FlashLimit.intensity(reduced: boolean?): number
+	if not reduced then
+		return 1
+	end
+	return math.clamp(Tune.get("FlashLimit.ReducedIntensity"), 0, 1)
+end
+
 return FlashLimit

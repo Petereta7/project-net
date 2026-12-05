@@ -1557,3 +1557,38 @@
   - A Studio pass: aim identical with shake on, capture strips per action, a listening pass, and the settings migration with a real
     saved `CameraKick = false`.
 - **Next (C):** T-199.
+
+### R-204 + A-193 item 2 — DONE (Coder C)
+- **What (R-204):** one incoming speed, and our own receive reads it at the prediction's contact.
+  - `FeedbackMath.incomingSpeed` is deleted (and its now-unused `Trajectory` require). ContactFeedback's remote / bot path calls
+    `ReceiveRecoil.incomingSpeed(before, payload.t0)`.
+  - **Own touch, my pick: option 1.** `BallRenderer:Predict` reads `ReceiveRecoil.incomingSpeed(drawn path before the swap,
+    startAt or clientTime)` and passes it as a new 5th argument to `ContactFeedback:Predicted`. The path and the time are the same ones
+    ActionController uses for the recoil pose (`old` = `GetTrajectory()`, `at` = `predictAt or clientTime` = Predict's `startAt`).
+    Nothing changes the drawn path between that read and the call. So the sound tier, the camera push (`ownCamera`) and the recoil weight
+    all get the same number. `Predicted` no longer reads `GameClock.now()`. Set / Spike predictions read at `clientTime` (≈ the old
+    `now`).
+  - The old FeedbackMath row's cases (at t0, gravity adds, before t0 → t0, stale path → MAX_PATH_AGE, drag slows, malformed, NaN time)
+    are now `ReceiveRecoil.spec` row 14. Not moved: FeedbackMath's own checks for "gravity 0" / "no drag field". ReceiveRecoil takes a
+    typed `Trajectory`, and `BallTrajectoryPayload` always has `gravity` and `drag`.
+- **What (A-193 item 2):** `Config.FlashLimit.ReducedIntensity = 0.5` (TuneList, 0..1) + pure `FlashLimit.intensity(reduced)`: 1 when
+  off, the Tune value when on. A applies it in SpikeFx / StillpointFx / the rim flash with `FlashGate.tryStart()` (T-189 part A).
+- **Rows:**
+  - ReceiveRecoil row 15: a late receive with the contact tau 0.05 s before now, and speed 89.1 → 90.9 across those times. The recoil
+    weight, `CameraMath.pushDegrees` (= DigDeg × weight) and the `touchSound` pitch all come from the contact number. The `now` number
+    gives a full recoil / push, which is the split this row pins.
+  - Source rows: Predict reads before `drawn = newTrack` and passes the value on; `Predicted` reads no clock and hands `incoming` to
+    Touch and ownCamera; the remote path uses the same function; no `incomingSpeed` is left in FeedbackMath or its callers.
+  - FlashLimit: A-193 row (0.5, off 1, nil 1, TuneList).
+- **Mutations: 8 of 8 killed:**
+  - M1 `GameClock.now()` back in `Predicted`
+  - M2 Predict read after the swap
+  - M3 / M4 intensity off ↔ on
+  - M5 no t0 clamp
+  - M6 v0 instead of `velocityAt`
+  - M7 `Predicted` passing nil to Touch: survived the first time; the hand-off row was added and now kills it
+- **Also:** `LateReceivePredict` R-171 row 2 now looks for the new 5-argument `Predicted` call (still keyed on `clientTime`).
+- **Hash:** client + Config / TuneList only. Nothing the sim reads changed, so a1ba1027 is unchanged (by reasoning).
+- **check_all:** PASS. The first full run had one fail, the Loader JIT timing row (loader 16.5 ms vs the safe interpreter 29.1 ms) while ~13 lune processes were running. Loader passed alone twice and on the rerun; this change does not touch it.
+- **Owed (lane A):** none new. The receive strips (T-198 part 2b) already cover the sound / pose agreement by ear and eye.
+- **Next (C):** T-199.

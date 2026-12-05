@@ -15,7 +15,8 @@
 -- the main layer falls back to the built-in thump until its takes are uploaded. A heavy spike or a stuff ducks the
 -- crowd. Our own touch drives the camera (CameraController:Impact: shake, FOV punch, push kick), and a heavy spike
 -- landing near us adds a light shake (CameraMath.landTrauma). Incoming = the drawn ball's speed at the contact on the
--- path it was on (FeedbackMath.incomingSpeed).
+-- path it was on (ReceiveRecoil.incomingSpeed, R-204: the one function the pose and the hold use too; our own touch's
+-- comes from BallRenderer:Predict at the prediction's contact).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -27,6 +28,7 @@ local CameraMath = require(ReplicatedStorage.Shared.CameraMath)
 local Court = require(ReplicatedStorage.Shared.Court)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Signal = require(ReplicatedStorage.Shared.Signal)
+local ReceiveRecoil = require(ReplicatedStorage.Shared.ReceiveRecoil)
 local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local FeedbackMath = require(ReplicatedStorage.Shared.FeedbackMath)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -335,9 +337,16 @@ function ContactFeedback:MarkMashed(clientTime: number)
 end
 
 -- T-188 part C: the input frame's layer is neutral (no grade yet: FeedbackMath.confirmLayers "predict").
-function ContactFeedback:Predicted(kind: Types.TouchKind, pos: Vector3, clientTime: number, vOut: Vector3?)
+-- R-204: `incoming` = the ball's speed at the prediction's contact (BallRenderer:Predict: ReceiveRecoil.incomingSpeed of
+-- the path drawn before the swap at startAt, the same number ActionController gives the recoil pose and the hold).
+function ContactFeedback:Predicted(
+	kind: Types.TouchKind,
+	pos: Vector3,
+	clientTime: number,
+	vOut: Vector3?,
+	incoming: number?
+)
 	FeedbackMath.remember(played, clientTime)
-	local incoming = FeedbackMath.incomingSpeed(ballPath, GameClock.now())
 	local stuff = stuffed(kind, Players.LocalPlayer.UserId, pos, vOut)
 	ContactFeedback:Touch(kind, pos, vOut, true, incoming, nil, stuff)
 	ownCamera(kind, vOut, incoming, stuff, nil)
@@ -425,7 +434,7 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 	end
 	if payload and FeedbackMath.shouldPlayTouch(payload, Players.LocalPlayer.UserId, played) then
 		local mine = payload.toucher == Players.LocalPlayer.UserId
-		local incoming = FeedbackMath.incomingSpeed(before, payload.t0)
+		local incoming = ReceiveRecoil.incomingSpeed(before, payload.t0)
 		local stuff = stuffed(payload.kind, payload.toucher, payload.p0, payload.v0)
 		ContactFeedback:Touch(
 			payload.kind,

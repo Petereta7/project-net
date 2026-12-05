@@ -755,48 +755,5 @@ return function(test)
 		expect.equal(FeedbackMath.viewerOf(nil, ME, "A", "A"), "teammate", "no toucher id")
 	end)
 
-	-- T-189 part C. Mutation notes: no clamp to t0 -> the 'before t0' row; horizon dropped -> the stale row; v0 instead of
-	-- the velocity at t -> the gravity row.
-	test(
-		"T-189 C: incomingSpeed = |velocity| on the path at the contact, clamped into [t0, t0 + 10]",
-		function()
-			local g = Config.Ball.Gravity
-			local path =
-				{ p0 = Vector3.new(0, 10, 0), v0 = Vector3.new(30, 0, 40), t0 = 100, gravity = g, drag = 0 }
-			expect.near(FeedbackMath.incomingSpeed(path, 100) :: number, 50, 1e-9, "at t0")
-			expect.near(
-				FeedbackMath.incomingSpeed(path, 100.5) :: number,
-				math.sqrt(50 * 50 + (g * 0.5) ^ 2),
-				1e-6,
-				"gravity adds to it"
-			)
-			expect.near(FeedbackMath.incomingSpeed(path, 90) :: number, 50, 1e-9, "before t0 -> t0")
-			expect.near(
-				FeedbackMath.incomingSpeed(path, 1e6) :: number,
-				math.sqrt(50 * 50 + (g * 10) ^ 2),
-				1e-3, -- Vector3 is float32
-				"a stale path reads 10 s at most"
-			)
-			local dragged = table.clone(path)
-			dragged.drag = 0.5
-			expect.truthy(
-				(FeedbackMath.incomingSpeed(dragged, 100.5) :: number)
-					< FeedbackMath.incomingSpeed(path, 100.5) :: number,
-				"drag slows it"
-			)
-			expect.equal(FeedbackMath.incomingSpeed(nil, 100), nil, "no path")
-			expect.equal(FeedbackMath.incomingSpeed({ v0 = 3 }, 100), nil, "malformed")
-			expect.equal(
-				FeedbackMath.incomingSpeed({ v0 = Vector3.one, t0 = 0, gravity = 0, drag = 0 }, 1),
-				nil,
-				"g 0"
-			)
-			expect.equal(
-				FeedbackMath.incomingSpeed({ v0 = Vector3.one, t0 = 0, gravity = 9 }, 1),
-				nil,
-				"no drag field"
-			)
-			expect.equal(FeedbackMath.incomingSpeed(path, 0 / 0), nil, "NaN time")
-		end
-	)
+	-- (R-204: the T-189 C incomingSpeed row moved to ReceiveRecoil.spec row 14: one incoming speed, ReceiveRecoil's.)
 end

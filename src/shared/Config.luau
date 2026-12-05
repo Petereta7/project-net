@@ -1491,6 +1491,7 @@ local Config = {
 		MinGap = 0.34, -- T-189, s between impact frames
 		ReducedMaxPerSecond = 1, -- T-189, with Reduce flashing on
 		ReducedMinGap = 1, -- T-189, s, with Reduce flashing on
+		ReducedIntensity = 0.5, -- A-193, x each flash's peak (brightness / opacity) with Reduce flashing on
 	},
 
 	-- T-039: per-player client settings (ClientSettings); T-041 adds saving + the settings menu.

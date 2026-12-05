@@ -88,6 +88,7 @@ local FeedbackMath = require(ReplicatedStorage.Shared.FeedbackMath)
 local FreezePredict = require(ReplicatedStorage.Shared.FreezePredict)
 local HeldBalls = require(ReplicatedStorage.Shared.HeldBalls)
 local Net = require(ReplicatedStorage.Shared.Net)
+local ReceiveRecoil = require(ReplicatedStorage.Shared.ReceiveRecoil)
 local Reconcile = require(ReplicatedStorage.Shared.Reconcile)
 local SelfToss = require(ReplicatedStorage.Shared.SelfToss)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
@@ -1074,9 +1075,13 @@ function BallRenderer:Predict(traj: Trajectory, clientTime: number, kind: Types.
 		holdEndSeen = true -- R-038 slice 5: our own touch after the freeze is drawn at once, not held
 	end
 	predictSerial += 1
+	-- R-204: the incoming speed at the prediction's contact on the path drawn until now (the same path and time as
+	-- ActionController's recoil `incoming`: one number for the pose, the hold, the sound and the camera push)
+	local before = drawn
+	local incoming = ReceiveRecoil.incomingSpeed(if before then before.traj else nil, startAt or clientTime)
 	drawn = newTrack(traj, kind, Players.LocalPlayer.UserId)
 	pending = { clientTime = clientTime, startAt = startAt or clientTime, kind = kind, sentAt = os.clock() }
-	ContactFeedback:Predicted(kind, traj.p0, clientTime, traj.v0) -- T-043: thump + puff at the predicted contact, now
+	ContactFeedback:Predicted(kind, traj.p0, clientTime, traj.v0, incoming) -- T-043: thump + puff at the contact, now
 	print(
 		string.format(
 			"[NET] Predicted %s at clientTime %.3f (frame clock %.4f)",
