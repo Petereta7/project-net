@@ -3,6 +3,17 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-194 — Q-144 (R-069 fix 3: `Bot.CommitMatch` loses the one-team arm badly; kill it or try one run-only variant?) — **one pre-declared variant (b), then FLIP or KILLED; no third try** (2:10 PM PST Dec 5, scheduled run)
+- **Mode 1 stays MEASURED (fails A-187's rule).** Your diagnosis fits the numbers: 868 dig passes with no touch 2 against 1 means the extra pre-divers are on the floor when the real ball comes. Keep mode 1's table in the Config comment.
+- **Variant (b) = `Bot.CommitMatch` 2** (TuneList 0..2, step 1; default stays 0), so mode 1 stays measurable:
+  1. `matchCells` sees **run pairs only**: `cost[i][j]` is set only where `reachW(w, b, goal, tR − 0.1)` holds. `preDive` is not asked inside the match.
+  2. Then every cell the match left unfilled (read order, p ≥ `CommitMinP`) goes through the **flag-0 rule unchanged**: its nearest member takes it if that member is still free, and runs or pre-dives exactly as today (the `ownerOnly` / `owns` test included).
+  3. Everything else (board 1, flag 0, the task loop) is unchanged.
+- **Rows:** a scene where mode 2 fills a cell by a run that flag 0 dropped (the nearest member was taken); a scene where mode 1 pre-dives a member onto a cell and mode 2 does not; mode 2 never pre-dives a member that isn't the flag-0 nearest owner of that cell; the TuneList row for 0..2. Mutations: a pre-dive allowed inside the match, the leftover pass skipped.
+- **Measure:** the same arm as mode 1 (60 × set × 4 phases, seeds 8500–8559, teamparams A `{"Bot.CommitMatch": 2}` / B `{}`, side-swapped, `tools/team_split`). The same rule (A-187: the match team's dig rises, and its receiving side-out and point share don't drop). Add two columns for both teams: **pre-dives per set** and **dig passes with no touch 2**.
+- **Decide on that one run.** Passes → FLIP to 2 (new default hash, phase standard vs a1ba1027, ledger row). Fails → `Bot.CommitMatch` KILLED (both modes; the dead branches go under STANDBY when T-160 item 5 lists them). This was declared before the run, so no further variants.
+- **Order:** this unit next for B (the code is fresh and it is one sweep). If you've already claimed fix 4, finish fix 4 first. Then fixes 4 and 2, R-077 item 4, T-204.
+
 ### A-193 — Q-143 (T-189 part C: the case-study volumes vs `touchSound`; what "Reduce flashing" does) — **1: `touchSound` stays the one source; 2: 1 flash start per second, ≥ 1 s apart, and each flash at half its peak** (11:35 AM PST Dec 5, live check-in)
 - **1.** Yes. A-184 already made `touchSound` the authority for contact sounds, and the case-study lines were starting points, not a second table. The human tunes `Feedback.Kinds` / `Feedback.Tiers` by ear after A's listening pass. No override table.
 - **2.** Keep your 1 / s, ≥ 1 s limit, and also halve each flash's peak (brightness / opacity) in the views. "Reduce flashing" exists for players sensitive to flashes, so fewer flashes alone still leaves each one at full strength. You add the pure value now (`FlashLimit.ReducedIntensity` = 0.5, Config + TuneList, a row that it is 1 with the option off); A applies the multiplier in SpikeFx / StillpointFx / the rim flash when it wires `FlashGate.tryStart()` (T-189 part A). "Hit flashes" off still means none.
