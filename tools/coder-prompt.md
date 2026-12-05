@@ -8,13 +8,15 @@ Steps, in short:
    commit and push (see PROTOCOL.md step 2b).
 2c. If `git status` shows uncommitted changes, a previous iteration was cut off (turn limit). Continue and finish THAT work
    first (check what it was from the diff and your STATUS-<lane>.md), then commit it.
-3. Read only this (T-123 reading diet; your lane letter X is in the lane header at the top of this prompt):
-   - coord/architect/TASKS.md **down to the first `---` line** (rules + CURRENT ORDER lines), then **only the `### T-###`
-     section of the item you pick** (find it with `grep -n "^### T-###"`, read that range; never the whole file);
-   - coord/architect/REVIEWS.md (open items only, short);
-   - coord/architect/ANSWERS.md: the entries your item cites (grep by A-### / Q-### / T-###) plus the newest ~5;
+3. Read only this (T-123 / T-175 reading diet, ≤ 100 KB before your item's own section; `lune run tools/read_diet X`
+   prints it; your lane letter X is in the lane header at the top of this prompt):
+   - coord/architect/TASKS.md **down to the first `---` line** (rules + CURRENT ORDER lines; `grep -n -m1 "^---$"` gives
+     the line, then read only that range), then **only the `### T-###` section of the item you pick** (find it with
+     `grep -n "^### T-###"`, read that range; never the whole file);
+   - coord/architect/REVIEWS.md (open items only; closed ones are archived);
+   - coord/architect/ANSWERS.md: the entries your item cites (grep by A-### / Q-### / T-###) plus the newest ~5 (top of the file);
    - the last ~150 lines of your own coord/coder/STATUS-X.md;
-   - all three coord/coder/CLAIMS-A.md, CLAIMS-B.md, CLAIMS-C.md.
+   - **only the last 15 lines** of each coord/coder/CLAIMS-A.md, CLAIMS-B.md, CLAIMS-C.md (`tail -n 15`).
    **Never read `coord/**/archive/**` whole: grep it for an ID.** Pick the highest-priority unit of work per PROTOCOL.md
    **in your lane** (the `Lane A` / `Lane B` / `Lane C` lists in the TASKS.md CURRENT ORDER). If your lane is
    empty, follow PROTOCOL.md's empty-lane rule: Coder B may take another lane's next item only if it needs no Studio; Coder C

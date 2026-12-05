@@ -17,7 +17,8 @@
 -- T-160: before the steps it prints `[check_all] default hash: <recorded> -> <now>` (tests/DefaultHash via `tools/default_hash --check`:
 -- the record in tools/default_hash.txt vs the sim baseline cache, no sim run; WARN when they differ or this tree is unmeasured) and
 -- the flag ledger line (tests/FlagLedger; WARN above 4 undecided flags, on malformed / missing tags). Warnings only:
--- they are repeated next to the result and never fail the check.
+-- they are repeated next to the result and never fail the check. T-175: then the coord size line (tests/ReadDiet; WARN
+-- when the TASKS header > 20 KB, REVIEWS > 30 KB or STATE > 15 KB), also a warning only.
 --
 -- Usage (repo root): lune run tools/check_all [--full] [--host[=<vm>]]
 --   --full  T-123 part 2: step 4 runs the whole suite with no cache (before a release, after a big rebase, or when
@@ -39,6 +40,7 @@ local ImpactIO = require("./ImpactIO")
 local TestImpact = require("../tests/TestImpact")
 local TestCache = require("../tests/TestCache")
 local FlagLedger = require("../tests/FlagLedger")
+local ReadDiet = require("../tests/ReadDiet")
 
 local opts, argErr = CheckHost.parseArgs(process.args)
 if opts == nil then
@@ -163,6 +165,27 @@ do
 		gateLines(lines, warn)
 	else
 		print(`[check_all] flags: ledger error ({lines}); tell Coder C (tests/FlagLedger)`)
+	end
+end
+do
+	-- T-175 (plan U3): the Architect's hot files the coders read every iteration; WARN above 20 / 30 / 15 KB
+	local ok, lines, warn = pcall(function(): ({ string }, boolean)
+		local function size(path: string): number
+			return if fs.isFile(path) then #fs.readFile(path) else 0
+		end
+		local tasks = if fs.isFile("coord/architect/TASKS.md")
+			then fs.readFile("coord/architect/TASKS.md")
+			else ""
+		return ReadDiet.sizeLines({
+			tasksHeader = #ReadDiet.tasksHeader(tasks),
+			reviews = size("coord/architect/REVIEWS.md"),
+			state = size("coord/architect/STATE.md"),
+		})
+	end)
+	if ok then
+		gateLines(lines, warn)
+	else
+		print(`[check_all] coord sizes: error ({lines}); tell Coder C (tests/ReadDiet)`)
 	end
 end
 
