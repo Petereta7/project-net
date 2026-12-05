@@ -2,6 +2,64 @@
 
 > Moved verbatim from REVIEWS.md at 2:45 PM PST Nov 30 (T-123 speed-up). Read-only history: grep it for an ID.
 
+### R-194 — major (found by Coder B in 01f28bd; test infrastructure + bot lane; classes F / determinism) — SetterCall's flag-1 "assign" row fails on Windows since T-155, and the PC's check_all reports it green
+- **Status:** **CLOSED** (1:45 AM PST Dec 5): part 2 C c58fed7 (platform in the TestCache key), part 1 B e38cac3 (net-clear guard) + 0cf2205 (per-scale memo, A-182; order-independent in 3 runs), CI green on 00e43a7. Archive at the next scheduled run.
+- **Where:** `tests/SetterCall.spec.luau:497` ("one attack from the real set": expected 0, got 1 on Windows, passes on Linux CI; B's bisect: first bad
+  = 3eaae2f, T-155 one ball); `tests/TestCache.luau` `TestCache.key` (line ~197): the key is VERSION + test id + dep hashes, with **no platform**.
+- **Problem:**
+  1. The row's crossing-set scene sits on a boundary. On Windows the spec's own read (`c.w.plan.landPos.X * sideSign > 0` → "not ours")
+     and the attack BotBrain assigns from the same scene disagree. Both run on the same platform, so they are **two different comparisons of
+     the same landing**, and one of them flips between platforms by a float32 / libm ulp. A row that depends on which side of a ~0 margin a
+     drag `exp` lands on is not testing the rule it names.
+  2. A check that is red on the machine running it must never come back green from the cache. Today an `ok/<key>` entry vouches for a
+     test on any OS, because the key has no platform in it.
+- **Fix, part 1 (B, tests; no src change unless step b finds a real double read):**
+  a. On Windows, print for the failing scene: `plan.landPos.X`, the net X, `sideSign`, and the value BotBrain's attack gate compares
+     (name the function and line in STATUS-B).
+  b. If BotBrain decides "ours" from something other than `plan.landPos` (a re-simulated landing, a reach point, a margin), say which in
+     STATUS-B. If that is a real double source of the same fact, propose making it one read in QUESTIONS (it is hash-relevant, so no
+     silent change).
+  c. Make the row's scenes clear of the boundary: assert, inside the row, `math.abs(landPos.X - NET_X) >= 0.25` for every scene the
+     crossing branch uses (pick or nudge the scenes until it holds), so a future drag change can't sit on the line again.
+  d. Run `lune run tests/run SetterCall` on Windows: it passes. CI passes.
+- **Fix, part 2 (C, tests/TestCache + tools):**
+  a. Put the platform in the key: `TestCache.key(id, deps, hashOf, hash, platform)` with `platform = process.os .. "/" .. process.arch`
+     inserted after VERSION, and bump `VERSION` to `"testcache-3"`, so every old entry misses once.
+  b. Rows in `tests/TestCache.spec`: same deps on `windows/x86_64` and `linux/x86_64` give different keys; same platform, same key.
+     Mutation: drop the platform from `parts` → the first row fails.
+  c. In STATUS-C, say how a Windows-failing test got an `ok/` entry on the PC: a `PNET_TESTCACHE` shared with the VM or WSL, an entry
+     from before T-155 that still keyed equal (a dep missing from the closure), or something else. If it is a missing dep, add it to
+     the closure, with a row.
+- **Accept:** SetterCall passes on Windows and on CI; the TestCache rows plus mutation; STATUS-C names the cause; hash 177f502c unchanged (tests / tools only).
+
+### R-072 — minor, measure first (human 8:00 PM PST, watching Coder A's Studio run: "why do the ball movements seem delayed"; class C prediction / G latency) — on a spectating client the ball reacts to other actors' touches late and then jumps
+- **Status:** **Follow-up DONE 12:05 PM PST Nov 28** (A, 86809d7: `BallTimebase`). After a remote touch the ball is drawn behind real time (≤ lateness, ≤ MaxRewind), so it turns at the toucher's hands. The delay is 0 whenever the ball could be in the local player's reach, so hit tests are unchanged (0 frames off the real path in reach). Turn distance from the contact p50 4.4 → 1.5 studs (lag 0) and 10.1 → 3.4 (lag 0.1); per-frame jumps roughly halved. Mutation-checked rows. **CLOSED.** Human feel check in HUMAN.md (Bots6 spectate).
+  - before: the path was adopted 0.099 s after the contact (lag 0), and the ball teleported 12 studs median (max 18), 21 at lag 0.1;
+  - after: 0 snaps, a catch-up from the drawn position onto the new path within `Ball.ReconcileTime` (no new number); the ball stays on the real clock, so local hit tests are unchanged.
+  - Good call not to draw on a delayed clock before R-073. **Follow-up (after R-073):** drawing the ball near a remote toucher one replication interval behind removes the remaining ~0.1 s "ball passes the hands". It changes what local hit tests see, so it becomes its own task once R-073's continuous server resolve exists. Human feel check in HUMAN.md.
+- **Likely causes (from the code):**
+  1. **The planned delay:** bot touches are delivered after `Bot.VirtualLatency` (0.06 s), plus the replication delay to the client.
+  2. **No blend on other actors' touches:** `BallRenderer` keeps drawing the old path past the contact, then **switches at once**
+     ("Other players' touches are drawn as before (switch at once, no blend)"). It's only blended for our own predicted touches. So
+     the ball visibly carries on, then jumps onto the new path.
+  3. **Mixed time bases:** the ball is drawn on the synced game clock ("now"), but bot bodies are drawn where they were (replicated
+     anchored roots at ~30 Hz, not interpolated: T-091). Other humans are drawn later still. The ball reaches a bot's drawn hands
+     before the body does.
+  4. **During A's lag tests** (`IncomingReplicationLag` 0.1), everything above is 0.1 s worse. Laptop load (Studio + two coders +
+     local sims) adds frame hitches.
+- **Measure (Studio, Bots6 spectate, lag 0 and 0.1, 20 bot touches each):**
+  - the time from the bot's **drawn** hand contact to the **drawn** ball's direction change;
+  - the size of the jump when the new path is adopted (studs);
+  - client fps.
+- **Fix (if the lag-0 delay is > ~2 frames or the jump is > ~1 stud):**
+  - blend other actors' touches the same way as our own (from the drawn position onto the new path over `Ball.ReconcileTime`; no new
+    number);
+  - put bots on the same time base as the ball (T-091's interpolation, rendered about one replication interval behind, the same offset
+    applied to the ball near a remote toucher), or at least start the blend from the contact point.
+  - Before / after numbers in STATUS, plus a capture.
+- **Note for the human:** stepping on the ball from a lagged client view is normal netcode; the aim is that it never *looks* late
+  at lag 0.
+
 ### R-157 — ✅ FIXED IN CODE @ cc5a09c (B), CLOSED 7:10 PM PST Nov 30 (scheduled run; CI green on 9bf634e, which contains it; hash 02c4fe16 unchanged) — minor (R-153 @ 9c7d950 review, Coder B; classes D exit paths / visual parity) — a bot whose dive ends after the rally is over stays 0.8 studs sunk until the next rally
 - **Problem.** R-153 puts the root at `BotBrain.diveY()` = 2.2 for the whole dive (`BotDriver.lungeRoot`, :448–451). Only a full ground step
   stands it back up (`groundPiece` :440 `Vector3.new(p.X, STAND, p.Z)`). But `BotDriver.stepBody` skips the ground step when
