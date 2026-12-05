@@ -17,6 +17,52 @@
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
+### R-201 — minor (T-198 part 1 review, 10:15 AM PST Dec 5 scheduled run; class F frame rate + K replication / one source; Coder A, rides with T-198 part 2) — the receive recoil's incoming speed is a frame difference of the drawn ball, not the trajectory's own speed at contact
+- **Status:** OPEN, **Coder A**, in the T-198 part 2 commit (part 2 wires `touchSound(…, incoming)`, which must take the same number).
+- **Where:** `src/client/Controllers/BodyAnimator.luau`: `step` sets `lastBallSpeed = ballVel.Magnitude` (the frame difference `(ballPos − lastBallPos) / dt`); `onTrajectory` and the own `PoseEvent "Receive"` pass it to `setRecoil`; `replayFrame` differences frames k−2 → k−1.
+- **Problem:**
+  1. **Not the server's number.** The server's incoming speed is `|Trajectory.velocityAt(old, contactT)|`. The client draws that same path, so it can compute the exact value. Part 2 tiers the sound from the incoming speed, and if the pose and the sound use different inputs, a ball near 50 or 90 can sound hard and look soft. The coder's "one source for the sound and the pose" covers the 50 / 90 thresholds, not the input speed.
+  2. **Fragile.** A chord over one frame is half a frame stale. On a falling ball that is about g·dt/2: ~3 studs/s at 30 fps out of a 40-stud/s band. Any one-frame jump in the drawn ball inflates it: a reconcile / blend correction, a draw-delay change, or `dt` and the ball's clock disagreeing by a millisecond at 144 fps (~14 %). Any of these gives a soft ball a spurious hard recoil. `dt = 0` (a freeze) gives nil, so the recoil is silently lost on the first receive after a Stillpoint.
+- **Fix:**
+  - In `step`, keep `lastTraj = BallRenderer:GetTrajectory()`: the path being drawn on the last animated frame, read before this frame's broadcasts swap it (class K: never rely on the order of BallRenderer's and BodyAnimator's `OnClientEvent` handlers).
+  - **Remote / bot receive (`onTrajectory`):** `incoming = |Trajectory.velocityAt(lastTraj, payload.t0)|`. `payload.t0` is the server's contact time. Clamp `t0` into `[lastTraj.t0, lastTraj.t0 + 10]`; nil if there is no `lastTraj`.
+  - **Own receive (`PoseEvent`):** the same with `t = GameClock.now()` on `lastTraj`. Better still, have ActionController pass the `at` it already has (`fireReceive`: `old`, `at`) as an argument on the PoseEvent, so the pose uses the exact contact of the prediction.
+  - **Replay:** `velocityAt` of the recorded incoming path at the touch's game time, if the track has it; otherwise keep the k−2 → k−1 difference.
+  - Put the choice in a pure helper (`ReceiveRecoil.incomingSpeed(traj?, t, fallback?)`, finite or nil). Feed the same value to the T-198 part 2 `touchSound` call.
+- **Rows:**
+  - A falling ball at 30 / 60 / 144 fps gives the same weight within 0.01.
+  - A drawn-ball snap of 1 stud on the frame before a 40-stud/s receive gives weight 0 (with the frame-difference version, it gave > 0).
+  - The first receive after a freeze has a weight > 0 for a spike.
+  - Mutation: going back to `lastBallSpeed` fails the snap row.
+- **Note on the arc (no R, for the strips):** at peak, the recoil lowers the arms toward the body (Shoulders −30, Trunk +10, so −20° in world) and folds the elbows (+15). The spec said "back and up". The side strip at a full spike should show whether the platform reads as pushed back. If it reads as dropped, flip the shoulder sign or swap the share between Shoulders and Elbows. It's a tuning knob for the human's eye, not a defect.
+
+### R-202 — minor (spot-check TouchService, class A time base + G latency; Coder C, networking) — a late receive's grace window is floored at the arrival time, so high-ping players lose the grace their client predicted
+- **Status:** OPEN, **Coder C**, after R-199 (same latency theme).
+- **Where:** `src/server/Services/TouchService.luau` ~643–646 calls `TouchMath.lateReceiveContact(traj, t, math.max(traj.t0, now() − Config.Net.MaxRewind), grace, …)`. The client's prediction (`TouchMath` ~1803) uses `math.max(traj.t0, releaseT − Config.Net.MaxRewind)`.
+- **Problem:** `t` is already clamped to `[now − MaxRewind, now]`, so the scan is `[max(t − LateGrace, now − MaxRewind), t)`. With a one-way delay `d`, it shrinks to `MaxRewind − d`. At d = 0.2 s that is 0.05 s instead of 0.08 s. At d ≥ 0.25 s it is empty: no late receive at all. The client predicts the full 0.08 s, so a release 0.06 s late is drawn as a pass, refused `out_of_range`, and snaps back. This hits anyone with a one-way delay over MaxRewind − LateGrace = 0.17 s. The two sides of R-169's "the same `lateReceiveContact`" disagree on the floor.
+- **Fix (Architect decision, no new Config):**
+  - The grace is the server's own number, so the scan may go back `LateGrace` past the clamped `t`: the server floor becomes `math.max(traj.t0, t − Config.Net.MaxRewind)`, the same expression as the client's.
+  - The deepest rewind is then MaxRewind + LateGrace = 0.33 s, inside the 1 s root history. `rootsBack` must return nil (→ `out_of_range`) rather than extrapolate if a sample is missing.
+  - Update the comment at ~640 ("the clamps on t stay": they do; only the scan floor moves).
+- **Rows (TouchMath / TouchService spec):**
+  - Release 0.06 s after the ball left the box, one-way delay 0 / 0.1 / 0.2 / 0.3 s (t clamped at 0.25): the server accepts all four, at the same contact τ as the client's `lateReceiveContact`.
+  - 0.09 s late is refused at every delay.
+  - Mutation: putting `now() − MaxRewind` back fails the 0.2 / 0.3 rows.
+- **Studio (A, batched):** the T-133 late-grace row at `IncomingReplicationLag 0.1`, plus one at 0.2 (restore 0 after).
+
+### R-203 — minor (spot-check TouchService, class A time base; Coder C, small; Stillpoint is in scope, the Zone stays frozen as built) — the Stillpoint pick takes its Zone power and its stamina cost at arrival / unfreeze time, not at the press
+- **Status:** OPEN, **Coder C**, after R-202.
+- **Where:**
+  - `TouchService:StillpointPower(player)` (~1640) calls `PlayerStateService:GetZoneMultipliers(player)` with no `t`, so it uses `now()` (PlayerStateService ~531). `TechniqueService` ~433 calls it in `startFreeze`, at arrival.
+  - `TouchService:StillpointSpike` (~1599) calls `SpendForTouch(player, Config.Stamina.SpikeCost)` with no `zoneT`.
+  - A normal `spike()` passes `t` to both (~1148). R-037 made that the rule.
+- **Problem:** the Zone ends 0.1 s after the press and the request arrives 0.15 s later, so the pick gets power 1.0 and a non-Zone cost. A plain spike pressed at the same instant gets the Zone power. Small, but it is exactly R-037's class.
+- **Fix:**
+  - `function TouchService:StillpointPower(player: Actor, t: number): number` → `GetZoneMultipliers(player, t)`; TechniqueService passes `gameT` (the rewound press / contact time it already has).
+  - In `StillpointSpike`, `SpendForTouch(player, Config.Stamina.SpikeCost, t)`.
+  - No Zone code changes: only the time argument, which already exists.
+- **Rows:** a Zone ending between the press and the arrival → the pick's power = Zone power and the cost = the Zone cost; ending before the press → 1.0. Mutation: dropping `t` fails the first row. The sim's default hash should be unchanged (bots have no Zone, and the sim doesn't rewind); report it.
+
 ### R-198 — major, plausible (spot-check BodyAnimator, class K replication order + the timing audit; Coder A, animation) — practice bots never play the take-off one-shot: `NetBotAir` is read on arrival, but the bot's root is drawn 1/30 s behind
 - **Status:** OPEN, **Coder A**, right after T-198 part 1 (claimed), small: a Studio look first, then a pure fix. (9:30 AM PST Dec 5)
 - **Where:**
@@ -48,12 +94,6 @@
 - **Where:** `BodyAnimator.luau` ~2262–2289. `hookCharacter` connects `humanoid.StateChanged` on every `CharacterAdded` and never disconnects it.
 - **Problem:** the behaviour is safe, because the handler returns when `player.Character ~= character`. But the project doesn't set `Workspace.PlayerCharacterDestroyBehavior`, so an old character that is only parented to nil rather than destroyed keeps its Humanoid and Model alive through this connection. That leaks one character per respawn. **Check the property's exact default on create.roblox.com when you fix this;** the fix is correct either way. `HitboxEditorController` ~938 / ~949 has the same pattern with `Humanoid.Died`. Fix it there too in the same commit.
 - **Fix:** keep `local hookConn: RBXScriptConnection?` at module level. At the top of `hookCharacter`, disconnect any previous `hookConn` before `hookConn = humanoid.StateChanged:Connect(...)`. Also add `player.CharacterRemoving:Connect(function() if hookConn then hookConn:Disconnect(); hookConn = nil end end)`. No row is needed (it's a view connection). Mention it in STATUS.
-
-### R-197 — minor (found by Coder A in e107943, the T-196 Studio session; tools, lane C; class F, test validity) — a matching `SyncStamp` doesn't prove every script synced: Rojo missed one file and a Studio row ran on stale code
-- **Status:** **CLOSED** (10:10 AM PST Dec 5): part 1 C ffd65f3 + part 2 C e2c910e (duplicates, twin roots, every copy compared), CI green on e2c910e. Archive at the next scheduled run.
-- **What happened:** Studio's `Shared.FxMath` was the T-194 copy (11,710 bytes, without `chargeScale` / `contactCharge`), while disk had 13,794 bytes. `SyncStamp`, `Config` and `SpikeFx` were current, so the T-145 stamp check passed. A's first Play threw `SpikeFx:238` (a nil call). A noticed, re-synced, compared every script (178, 0 differ) and redid the session. A Studio row that didn't exercise the stale file would have passed on stale code without anyone knowing.
-- **Fix (C, tools / tests):** `tools/sync_stamp --deep`. It writes a manifest of every synced script (path → byte length + a cheap hash) at build time, and prints a Luau snippet for Studio's Command Bar / MCP `execute_luau` that compares each script's `Source` with the manifest and prints `SYNC OK n/n` or the list of mismatches. Pure manifest builder + rows: a changed file shows up as a mismatch; a mutation that skips one folder is killed.
-- **Process (done here):** handbook 08 step 2 now requires the deep check at the start of every Studio session. A uses its own Source-length snippet until the tool lands.
 
 ### R-193 — minor (spot-check CharacterController, class D exit paths: character reset / death; Coder C, player's own mechanics) — a reset mid-dive leaves the lunge's LinearVelocity driving the dead root
 - **Status:** **REOPENED, part 2 (11:55 PM PST Dec 4, A-181).** Part 1, the client lunge stop at 97526b7, passes A's Studio row. Part 2, **Coder C**: the server-side stop on `Humanoid.Died`, because the server copy keeps lunge speed after the ownership hand-off (A 7b80781, Q-132).

@@ -3988,3 +3988,9 @@
   - **Mutation:** the row fails if the interpolated form comes back.
   - Also grep the other specs for interpolated `fs.readFile` / `fs.isFile` paths and list any that the graph can't see.
 - **Rule L0:** every coder commit touches a STATUS file, so this gap is hit every time; one CI-only failure is enough to close it.
+
+### R-197 — minor (found by Coder A in e107943, the T-196 Studio session; tools, lane C; class F, test validity) — a matching `SyncStamp` doesn't prove every script synced: Rojo missed one file and a Studio row ran on stale code
+- **Status:** **CLOSED** (10:10 AM PST Dec 5): part 1 C ffd65f3 + part 2 C e2c910e (duplicates, twin roots, every copy compared), CI green on e2c910e. Archive at the next scheduled run.
+- **What happened:** Studio's `Shared.FxMath` was the T-194 copy (11,710 bytes, without `chargeScale` / `contactCharge`), while disk had 13,794 bytes. `SyncStamp`, `Config` and `SpikeFx` were current, so the T-145 stamp check passed. A's first Play threw `SpikeFx:238` (a nil call). A noticed, re-synced, compared every script (178, 0 differ) and redid the session. A Studio row that didn't exercise the stale file would have passed on stale code without anyone knowing.
+- **Fix (C, tools / tests):** `tools/sync_stamp --deep`. It writes a manifest of every synced script (path → byte length + a cheap hash) at build time, and prints a Luau snippet for Studio's Command Bar / MCP `execute_luau` that compares each script's `Source` with the manifest and prints `SYNC OK n/n` or the list of mismatches. Pure manifest builder + rows: a changed file shows up as a mismatch; a mutation that skips one folder is killed.
+- **Process (done here):** handbook 08 step 2 now requires the deep check at the start of every Studio session. A uses its own Source-length snippet until the tool lands.
