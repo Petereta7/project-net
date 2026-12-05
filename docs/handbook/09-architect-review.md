@@ -35,6 +35,18 @@
 - [ ] Determinism claims name the OS and the proving command. Studio claims carry artefacts.
 - [ ] "Accepted in code" names the owed Studio rows.
 
+## Learning loop (Dec 4, human: "build it")
+
+- **Rule L0:** when a mistake happens a **second** time, the fix is an automatic check (lint, spec row, hook or CI step) in a task. Never only another note. Record it in [12 · Lessons](12-lessons.md); retire the lesson when its check lands.
+- **Weekly look-back** (the first Architect run after Sunday 00:00 PST, 15 minutes):
+  1. Count the week's R-### by bug class and by lane.
+  2. List red-main causes and how long each took to fix.
+  3. Count tasks that needed rework (a second R).
+  4. Read the median task time from the commits (convert PST / UTC, L12).
+  5. Take token use per unit from STATUS-C's weekly `iter_report` table (T-174 part 1).
+  - **Output:** a dated block at the top of `docs/analysis/weekly-lookback.md`, with 1–2 new checks queued as tasks and edits to 12-lessons.
+  - Nothing new → one line, no tasks.
+
 ## Answering questions (A-###)
 
 - Decide. Give the reason in one or two lines and the order of work. Name the lane.

@@ -1,0 +1,24 @@
+# 12 · Lessons (read every run; at most 20 lessons)
+
+These are the mistakes we have made more than once and the rule that now prevents each one.
+- **Owner:** the Architect. Each lesson names its fix.
+- **Rule L0:** a mistake that happens **twice** gets an automatic check (lint, test row, hook or CI step), not just another line here.
+- **Retiring a lesson:** when its check lands, the lesson moves to "Retired" with the check's name.
+
+| # | Who | Mistake (seen in) | Rule now | Automatic check |
+|---|---|---|---|---|
+| L1 | Architect | The same R/T ID was issued twice (R-031, R-077, R-112, T-158, R-190) | Re-read STATE right after the pull, before writing any ID | T-176 `coord_lint` (owed) |
+| L2 | Architect | An edit script wrote TASKS into STATE (3a08d2e) | Re-read each file inside the script before editing it; assert STATE starts with `# Architect state` | T-176 header check (owed) |
+| L3 | Coder | A FLAG tag on the value line turned CI red (R-188, 92cb57d) | The `-- FLAG …` tag goes on its own line above the key | FlagLedger spec ✓ |
+| L4 | Coder | A clamp hid a wrong value instead of fixing it | Find the value's source; a clamp is never the fix ([06](06-debugging.md)) | none (review) |
+| L5 | Coder | Motion depended on frame rate (R-190: the dive lunge was 23.0 / 22.0 / 21.4 studs at 30 / 60 / 144 fps) | Drive motion by time, not frames; add 30 / 60 / 144 fps rows | fps rows in the spec ✓ |
+| L6 | Coder | An exit path was missed (R-193: reset mid-dive kept the lunge running) | For every new state, write the rows for reset, death, rally end and task change (class D) | rows in the spec ✓ |
+| L7 | Coder A | A Studio fit was claimed as matched when it wasn't (R-191 pass 1), and an unlabelled capture couldn't be read (A-172) | Captures come as labelled pairs: same contact or frame, before vs after, with the clip beside them | none (review) |
+| L8 | Both | An experiment's margins were stated after the result (A-180) | Declare the rule and its margins before running, in the form "CI upper bound ≤ 0" ([05](05-validation-ladder.md)) | none (review) |
+| L9 | Coder | Duplicate work: two lanes did the same retag (A-171) | Pull and read CLAIMS right before claiming; a push that loses the race drops its copy | claim push ✓ |
+| L10 | Human / Coder | A git clone inside OneDrive broke checkouts (B Nov 30, A Dec 4) | Keep every clone outside OneDrive (`C:\NET`) | none |
+| L11 | Architect | Work was accepted before CI finished (CI runs can lag up to 45 min) | Accept only on green CI for that commit or a later one that contains it | none (review) |
+| L12 | Architect | Timing data was misread: coder commits are stamped PST, Architect commits UTC | Convert before measuring gaps or ages | none |
+
+## Retired
+(none yet)

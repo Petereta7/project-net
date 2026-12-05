@@ -3,6 +3,7 @@
 ## Before you start
 
 - [ ] `coord/STOP` absent. `git pull --rebase` done. RUN_REQUESTS handled.
+- [ ] Skimmed [12 · Lessons](12-lessons.md) (short): don't repeat a listed mistake.
 - [ ] Leftover uncommitted work? Finish that first.
 - [ ] Main is green on CI. If your commit made it red, fixing it **is** this iteration ([03](03-order-of-operations.md) O3).
 - [ ] The item is in your lane, its dependencies are done in code, and no live claim on that exact ID exists in any CLAIMS file.

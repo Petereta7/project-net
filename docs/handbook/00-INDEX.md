@@ -24,6 +24,7 @@ That keeps Claude Code context small.
 | 09 | [Architect review and check-ins](09-architect-review.md) | Architect: every review and every check-in |
 | 10 | [Human touchpoints](10-human-touchpoints.md) | Anything only the human can do or decide |
 | 11 | [Architecture rules for the codebase](11-architecture-rules.md) | Designing a module, a refactor, anything touching shared / sim code |
+| 12 | [Lessons](12-lessons.md) | **Every run** (all agents): the repeated mistakes and their fixes, at most 20 lines |
 
 ## Other references
 
