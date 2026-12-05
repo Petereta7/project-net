@@ -109,6 +109,9 @@ end
 -- bot toucher or a toucher who left = the plain FireAllClients.
 local function broadcast(grade: TouchMath.TimingGrade?)
 	local payload = if current then toPayload(current) else nil
+	if payload then
+		payload.perfect = TouchMath.publicPerfect(payload.kind, grade) -- T-188 part C: public, after contact only
+	end
 	local owner = if payload
 			and grade
 			and payload.toucher

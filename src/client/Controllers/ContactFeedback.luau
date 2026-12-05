@@ -16,6 +16,9 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Court = require(ReplicatedStorage.Shared.Court)
+local GameClock = require(ReplicatedStorage.Shared.GameClock)
+local Signal = require(ReplicatedStorage.Shared.Signal)
 local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local FeedbackMath = require(ReplicatedStorage.Shared.FeedbackMath)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -36,6 +39,69 @@ local FB = Config.Feedback
 type Puff = { part: Part, start: number, from: number, to: number }
 
 local ContactFeedback = {}
+
+-- T-188 part C: one resolved touch impact for the views (part A: the per-touch colours, shapes, perfect layer, public
+-- sparkle). `stage` "predict" = our own input frame (neutral: FeedbackMath.confirmLayers), "echo" = the server's echo
+-- of our touch (the graded layers; `layers.sparkle` false when it came later than Impact.EchoLate), "remote" = anyone
+-- else's touch (speed tier only, R5). `marker` = the public perfect sparkle's scale for this viewer
+-- (FeedbackMath.publicMarker), nil = none. Not fired while muted (the replay). ContactFeedback itself draws nothing new.
+export type Impact = {
+	stage: "predict" | "echo" | "remote",
+	kind: string,
+	pos: Vector3,
+	vOut: Vector3?,
+	tier: FeedbackMath.ImpactTier,
+	layers: FeedbackMath.Layers,
+	marker: number?,
+}
+ContactFeedback.Impact = Signal.new() :: Signal.Signal<Impact>
+
+-- The local viewer for a touch by `toucher` at `pos` (FeedbackMath.viewerOf by court side; no character = spectator).
+local function viewerAt(toucher: number?, pos: Vector3): FeedbackMath.Viewer
+	local character = Players.LocalPlayer.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local mySide = if root and root:IsA("BasePart") then Court.sideOf(root.Position) else nil
+	return FeedbackMath.viewerOf(toucher, Players.LocalPlayer.UserId, Court.sideOf(pos), mySide)
+end
+
+local function cameraDistance(pos: Vector3): number
+	local camera = Workspace.CurrentCamera
+	return if camera then (camera.CFrame.Position - pos).Magnitude else 0
+end
+
+-- T-188 part C: resolve and publish one impact (`grade` = our own graded press / echo; nil for anyone else's).
+local function publish(
+	stage: "predict" | "echo" | "remote",
+	kind: string,
+	pos: Vector3,
+	vOut: Vector3?,
+	grade: string?,
+	viewer: FeedbackMath.Viewer,
+	layers: FeedbackMath.Layers,
+	perfect: boolean?
+)
+	local speed = if vOut then vOut.Magnitude else 0
+	local tier = FeedbackMath.impactTier(
+		kind,
+		speed,
+		grade,
+		viewer == "own",
+		cameraDistance(pos),
+		viewer == "teammate"
+	)
+	if tier == nil then
+		return
+	end
+	ContactFeedback.Impact:Fire({
+		stage = stage,
+		kind = kind,
+		pos = pos,
+		vOut = vOut,
+		tier = tier,
+		layers = layers,
+		marker = FeedbackMath.publicMarker(kind, if perfect == true then "perfect" else nil, viewer),
+	})
+end
 
 local folder: Folder
 local sounds: { Sound } = {}
@@ -153,9 +219,25 @@ function ContactFeedback:Touch(kind: Types.TouchKind, pos: Vector3, vOut: Vector
 end
 
 -- The local player's predicted touch (BallRenderer:Predict): play now, skip the server's echo of `clientTime`.
+-- T-188 part C: our presses that anti-mash capped (ActionController), by request time: their echo is capped too.
+local mashed: { [number]: boolean } = {}
+
+function ContactFeedback:MarkMashed(clientTime: number)
+	for t in mashed do
+		if clientTime - t > Config.Ball.PredictionTimeout then
+			mashed[t] = nil
+		end
+	end
+	mashed[clientTime] = true
+end
+
+-- T-188 part C: the input frame's layer is neutral (no grade yet: FeedbackMath.confirmLayers "predict").
 function ContactFeedback:Predicted(kind: Types.TouchKind, pos: Vector3, clientTime: number, vOut: Vector3?)
 	FeedbackMath.remember(played, clientTime)
 	ContactFeedback:Touch(kind, pos, vOut, true)
+	if not muted then
+		publish("predict", kind, pos, vOut, nil, "own", FeedbackMath.confirmLayers("predict"))
+	end
 end
 
 -- T-187 item 4: the soft press tick (PressAck: an armed touch press, acknowledged on its own frame) at `pos` (our
@@ -224,6 +306,40 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 			payload.p0,
 			payload.v0,
 			payload.toucher == Players.LocalPlayer.UserId
+		)
+		if not muted then
+			local viewer = viewerAt(payload.toucher, payload.p0)
+			local own = viewer == "own"
+			-- an own touch with no prediction (a practice launch, a server-resolved block) plays whole on its echo
+			publish(
+				if own then "echo" else "remote",
+				payload.kind,
+				payload.p0,
+				payload.v0,
+				if own then payload.grade else nil,
+				viewer,
+				if own then FeedbackMath.confirmLayers("echo", 0) else FeedbackMath.confirmLayers("predict"),
+				payload.perfect
+			)
+		end
+	elseif
+		payload
+		and not muted
+		and payload.toucher == Players.LocalPlayer.UserId
+		and payload.requestTime ~= nil
+	then
+		-- T-188 part C: the echo of our predicted touch: the graded layers, the sparkle only if it came back in time
+		local requestTime = payload.requestTime :: number
+		local grade = FeedbackMath.mashEcho(payload.grade, mashed[requestTime] == true)
+		mashed[requestTime] = nil
+		publish(
+			"echo",
+			payload.kind,
+			payload.p0,
+			payload.v0,
+			grade,
+			"own",
+			FeedbackMath.confirmLayers("echo", GameClock.now() - requestTime) -- the clock touch requests are stamped on
 		)
 	end
 end

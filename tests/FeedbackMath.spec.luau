@@ -5,6 +5,7 @@ local BallSim = require("../src/shared/BallSim")
 local Config = require("../src/shared/Config")
 local DeadBall = require("../src/shared/DeadBall")
 local FeedbackMath = require("../src/shared/FeedbackMath")
+local TouchMath = require("../src/shared/TouchMath")
 local expect = require("./expect")
 
 local ME = 111
@@ -300,7 +301,7 @@ return function(test)
 		end
 		expect.near(tops[1].size, 4, 1e-9, "spike perfect 4 studs")
 		expect.equal(tops[1].sparks, 8, "spike perfect 8 sparks")
-		expect.equal(tops[1].holdFrames, 4, "spike perfect HS 4")
+		expect.equal(tops[1].holdFrames, 3, "spike perfect at p 0: floor(2 x 1.5) = 3 (T-188 part C)")
 	end)
 
 	test("T-188: only spike perfect and block stuff are white, only the own touch flashes", function()
@@ -533,4 +534,224 @@ return function(test)
 			expect.equal(keys[1][2], 255, "the input keys are not changed")
 		end
 	)
+	-- T-188 part C (GAMEFEEL_CASE_STUDIES §3): the hold by power x grade, per viewer; the block outcomes; anti-mash; the
+	-- two-layer confirmation; the public perfect marker. Mutation notes (each seen failing, then reverted; 2026-12-05):
+	--   (c1) the spike hold without Hold.Cap: the p 1 perfect row gets 7.
+	--   (c2) baseHold ignoring g (g = 1 always): the perfect / late columns fail.
+	--   (c3) viewerScale with Remote and Teammate swapped: the viewer row fails (teammate 3, remote 4).
+	--   (c4) mashGrade with `<=` MashWindow: the 0.25 s row caps.
+	--   (c5) confirmLayers with `<` EchoLate: the 0.15 s row loses the sparkle.
+	--   (c6) publicMarker shown to "remote": the opponent row fails.
+	--   (c7) blockOutcome without the facing check (any downward ball = stuff): the "down, back over the blocker" row fails.
+	--   (c8) the receive hold without the incoming weight (w = 1): the incoming 40 row holds.
+	test("T-188 part C: spike hold = floor((2 + 3p) x g), cap 6; early = late", function()
+		-- speed -> p: 60 -> 0, 100 -> 0.5, 140 -> 1 (Spike.MinSpeed .. MaxSpeed)
+		local rows = {
+			{ 60, { perfect = 3, good = 2, late = 1 } },
+			{ 100, { perfect = 5, good = 3, late = 2 } },
+			{ 140, { perfect = 6, good = 5, late = 3 } },
+		}
+		for _, r in rows do
+			for grade, want in r[2] :: { [string]: number } do
+				expect.equal(
+					FeedbackMath.holdFrames("Spike", grade, r[1], "own"),
+					want,
+					`spike {r[1]} {grade}`
+				)
+			end
+			expect.equal(
+				FeedbackMath.holdFrames("Spike", "early", r[1], "own"),
+				(r[2] :: any).late,
+				`spike {r[1]} early = late`
+			)
+		end
+		expect.near(FeedbackMath.spikePower(0 / 0), 0, 1e-9, "NaN speed -> p 0")
+		expect.near(FeedbackMath.spikePower(500), 1, 1e-9, "clamped at 1")
+		local own = FeedbackMath.impactTier("Spike", 140, "perfect", true, 0) :: FeedbackMath.ImpactTier
+		expect.equal(own.holdFrames, 6, "impactTier carries the hold")
+	end)
+
+	test(
+		"T-188 part C: the viewer's factor (own 1, teammate x0.75, remote / spectator x0.5, rounded down)",
+		function()
+			expect.equal(FeedbackMath.holdFrames("Spike", "perfect", 140, "own"), 6, "own 6")
+			expect.equal(
+				FeedbackMath.holdFrames("Spike", "perfect", 140, "teammate"),
+				4,
+				"teammate floor(4.5)"
+			)
+			expect.equal(FeedbackMath.holdFrames("Spike", "perfect", 140, "remote"), 3, "remote 3")
+			expect.equal(
+				FeedbackMath.holdFrames("Spike", "perfect", 140, "spectator"),
+				3,
+				"spectator = remote"
+			)
+			local mate =
+				FeedbackMath.impactTier("Spike", 140, nil, false, 10, true) :: FeedbackMath.ImpactTier
+			local other = FeedbackMath.impactTier("Spike", 140, nil, false, 10) :: FeedbackMath.ImpactTier
+			expect.equal(mate.holdFrames, 4, "impactTier teammate (perfect by speed)")
+			expect.equal(other.holdFrames, 3, "impactTier remote")
+			for _, kind in { "Spike", "Set", "Receive", "Dig", "Dive", "Serve", "Block" } do
+				for _, v in { 0, 50, 70, 90, 115, 140 } do
+					for _, g in { "perfect", "good", "late" } do
+						local o = FeedbackMath.holdFrames(kind, g, v, "own")
+						local t = FeedbackMath.holdFrames(kind, g, v, "teammate")
+						local r = FeedbackMath.holdFrames(kind, g, v, "remote")
+						expect.truthy(
+							o >= t and t >= r and r >= 0 and o <= 6,
+							`{kind} {g} {v}: own >= mate >= remote`
+						)
+					end
+				end
+			end
+		end
+	)
+
+	test(
+		"T-188 part C: set holds only on perfect; receive / dig / dive by incoming weight x g (digger only)",
+		function()
+			expect.equal(FeedbackMath.holdFrames("Set", "perfect", 50, "own"), 1, "set perfect 1")
+			expect.equal(FeedbackMath.holdFrames("Set", "good", 63, "own"), 0, "set good 0")
+			expect.equal(FeedbackMath.holdFrames("Set", "late", 63, "own"), 0, "set late 0")
+			expect.equal(
+				FeedbackMath.holdFrames("Set", "perfect", 50, "teammate"),
+				0,
+				"a teammate's set: floor(0.75)"
+			)
+			for _, kind in { "Receive", "Dig", "Dive" } do
+				for _, g in { "perfect", "good", "late" } do
+					expect.equal(
+						FeedbackMath.holdFrames(kind, g, 40, "own"),
+						0,
+						`{kind} {g}: soft ball, no hold`
+					)
+					expect.equal(
+						FeedbackMath.holdFrames(kind, g, 0 / 0, "own"),
+						0,
+						`{kind} {g}: NaN, no hold`
+					)
+				end
+				expect.equal(FeedbackMath.holdFrames(kind, "perfect", 90, "own"), 3, `{kind} hard perfect`)
+				expect.equal(FeedbackMath.holdFrames(kind, "good", 90, "own"), 2, `{kind} hard good`)
+				expect.equal(FeedbackMath.holdFrames(kind, "late", 90, "own"), 1, `{kind} hard late`)
+				expect.equal(FeedbackMath.holdFrames(kind, "good", 70, "own"), 1, `{kind} 70 good (w 0.5)`)
+				expect.equal(FeedbackMath.holdFrames(kind, "late", 70, "own"), 0, `{kind} 70 late`)
+			end
+			local mine = FeedbackMath.impactTier("Receive", 95, "perfect", true, 0) :: FeedbackMath.ImpactTier
+			expect.equal(mine.holdFrames, 3, "impactTier receive")
+			expect.equal(mine.spikerHold, 0, "no spiker hold from a dig")
+		end
+	)
+
+	test("T-188 part C: block holds stuff 3 / 5, soft 2 / 0, joust 4 / 4, per body's viewer", function()
+		local function both(o: string, bv: string, sv: string): string
+			local b, s = FeedbackMath.blockHolds(o, bv, sv)
+			return `{b}/{s}`
+		end
+		expect.equal(both("stuff", "own", "own"), "3/5", "stuff")
+		expect.equal(both("soft", "own", "own"), "2/0", "soft")
+		expect.equal(both("joust", "own", "own"), "4/4", "joust")
+		expect.equal(both("stuff", "remote", "teammate"), "1/3", "stuff seen from the spiker's teammate")
+		expect.equal(both("nope", "own", "own"), "2/0", "unknown -> soft")
+		local t = FeedbackMath.impactTier("Block", 0, "stuff", true, 0) :: FeedbackMath.ImpactTier
+		expect.equal(t.holdFrames, 3, "impactTier stuff: blocker 3")
+		expect.equal(t.spikerHold, 2, "impactTier stuff: the spiker (an opponent) floor(5 x 0.5)")
+		local look = Vector3.new(1, 0, 0)
+		expect.equal(
+			FeedbackMath.blockOutcome(Vector3.new(20, -30, 2), look, nil),
+			"stuff",
+			"down onto the hitter"
+		)
+		expect.equal(FeedbackMath.blockOutcome(Vector3.new(20, 5, 0), look, nil), "soft", "up: soft")
+		expect.equal(
+			FeedbackMath.blockOutcome(Vector3.new(-5, -10, 0), look, nil),
+			"soft",
+			"down, back over the blocker"
+		)
+		expect.equal(FeedbackMath.blockOutcome(Vector3.new(20, 5, 0), look, true), "joust", "joust flag")
+	end)
+
+	test("T-188 part C: anti-mash caps a perfect within 0.25 s of the last graded press at good", function()
+		expect.equal(FeedbackMath.mashGrade("perfect", 10.1, 10), "good", "0.1 s: capped")
+		expect.equal(FeedbackMath.mashGrade("perfect", 10.249, 10), "good", "0.249 s: capped")
+		expect.equal(FeedbackMath.mashGrade("perfect", 10.25, 10), "perfect", "0.25 s: free")
+		expect.equal(FeedbackMath.mashGrade("perfect", 10, nil), "perfect", "first press")
+		expect.equal(FeedbackMath.mashGrade("late", 10.1, 10), "late", "only a perfect is capped")
+		expect.equal(FeedbackMath.mashGrade(nil, 10.1, 10), nil, "no grade stays none")
+		expect.equal(
+			FeedbackMath.mashGrade("perfect", 9.9, 10),
+			"perfect",
+			"an older press than the last: not capped"
+		)
+		expect.truthy(
+			Config.Feedback.Impact.MashWindow > Config.Net.OwnRetouchGuard,
+			"the window covers the 0.15 s double press"
+		)
+		expect.equal(FeedbackMath.mashEcho("perfect", true), "good", "a mashed press's echo")
+		expect.equal(FeedbackMath.mashEcho("perfect", false), "perfect", "an unmashed echo")
+		expect.equal(FeedbackMath.mashEcho("late", true), "late", "late stays")
+	end)
+
+	test(
+		"T-188 part C: two-layer confirmation: neutral on predict, graded on echo, no sparkle past 150 ms",
+		function()
+			local p = FeedbackMath.confirmLayers("predict")
+			expect.truthy(
+				p.thump and p.burst and not p.grade and not p.callout and not p.sparkle,
+				"predict: neutral"
+			)
+			local e = FeedbackMath.confirmLayers("echo", 0.15)
+			expect.truthy(
+				not e.thump and not e.burst and e.grade and e.callout and e.sparkle,
+				"echo at 150 ms: all"
+			)
+			local late = FeedbackMath.confirmLayers("echo", 0.1501)
+			expect.truthy(
+				late.grade and late.callout and not late.sparkle,
+				"echo past 150 ms: no sparkle, callout kept"
+			)
+			expect.truthy(not FeedbackMath.confirmLayers("echo", nil).sparkle, "unknown delay: no sparkle")
+			expect.truthy(not FeedbackMath.confirmLayers("echo", 0 / 0).sparkle, "NaN delay: no sparkle")
+		end
+	)
+
+	test(
+		"T-188 part C: the public perfect marker: teammates and spectators, perfect dig / set only",
+		function()
+			expect.near(
+				FeedbackMath.publicMarker("Set", "perfect", "teammate") :: number,
+				0.6,
+				1e-9,
+				"teammate"
+			)
+			expect.near(
+				FeedbackMath.publicMarker("Receive", "perfect", "spectator") :: number,
+				0.6,
+				1e-9,
+				"spectator"
+			)
+			expect.near(FeedbackMath.publicMarker("Dig", "perfect", "teammate") :: number, 0.6, 1e-9, "a dig")
+			expect.equal(FeedbackMath.publicMarker("Set", "perfect", "remote"), nil, "an opponent sees none")
+			expect.equal(
+				FeedbackMath.publicMarker("Set", "perfect", "own"),
+				nil,
+				"the toucher has its own layer"
+			)
+			expect.equal(FeedbackMath.publicMarker("Set", "good", "teammate"), nil, "good: none")
+			expect.equal(FeedbackMath.publicMarker("Spike", "perfect", "teammate"), nil, "a spike: none")
+			expect.equal(TouchMath.publicPerfect("Receive", "perfect"), true, "server bit: receive perfect")
+			expect.equal(TouchMath.publicPerfect("Set", "perfect"), true, "server bit: set perfect")
+			expect.equal(TouchMath.publicPerfect("Spike", "perfect"), nil, "server bit: no spike")
+			expect.equal(TouchMath.publicPerfect("Set", "good"), nil, "server bit: no good")
+			expect.equal(TouchMath.publicPerfect("Set", nil), nil, "server bit: no grade")
+		end
+	)
+
+	test("T-188 part C: viewerOf by court side", function()
+		expect.equal(FeedbackMath.viewerOf(ME, ME, "A", "B"), "own", "own")
+		expect.equal(FeedbackMath.viewerOf(OTHER, ME, "A", "A"), "teammate", "same side")
+		expect.equal(FeedbackMath.viewerOf(OTHER, ME, "A", "B"), "remote", "other side")
+		expect.equal(FeedbackMath.viewerOf(OTHER, ME, "A", nil), "spectator", "no side of our own")
+		expect.equal(FeedbackMath.viewerOf(nil, ME, "A", "A"), "teammate", "no toucher id")
+	end)
 end

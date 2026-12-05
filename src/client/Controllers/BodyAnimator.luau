@@ -75,6 +75,8 @@ local Avatar = require(ReplicatedStorage.Shared.Avatar)
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
 local BlockReveal = require(ReplicatedStorage.Shared.BlockReveal)
 local Config = require(ReplicatedStorage.Shared.Config)
+local Court = require(ReplicatedStorage.Shared.Court)
+local FeedbackMath = require(ReplicatedStorage.Shared.FeedbackMath)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local HitStop = require(ReplicatedStorage.Shared.HitStop)
 local PressAck = require(ReplicatedStorage.Shared.PressAck)
@@ -615,20 +617,24 @@ local function clockRate(shot: OneShot): number
 end
 
 -- T-162: a hit-stop for this shot at shot clock `at` (nil when the shot doesn't hold or Anim.HitStopFrames is 0).
-local function newStop(shot: OneShot, at: number?): HitStop.Stop?
-	if not HitStop.holdsOn(shot.name) then
+-- T-188 part C: `frames` = the touch's own hold (FeedbackMath power x grade, per viewer), any shot; nil = the T-162
+-- default (Anim.HitStopFrames on a Spike / BlockPress). `ground` = the shot started on the floor (no touchdown cut).
+local function newStop(shot: OneShot, at: number?, frames: number?, ground: boolean?): HitStop.Stop?
+	if frames == nil and not HitStop.holdsOn(shot.name) then
 		return nil
 	end
 	return HitStop.new(
 		at or HitStop.contactAt(shot.def, fastSpeeds(shot.def)),
-		Tune.get("Anim.HitStopFrames")
+		frames or Tune.get("Anim.HitStopFrames"),
+		ground
 	)
 end
 
 -- `offset` (s, live time) starts the shot that far in (T-070: a remote toss shows its release key at once).
 -- T-162 `ownSpike`: the local player's swing, played at the release; its hit-stop is armed only when the touch is really
 -- sent (ActionController.SpikeContact), so a buffered swing that whiffs never holds.
-local function startOneShot(st: CharState, name: string, offset: number?, ownSpike: boolean?)
+-- T-188 part C `frames`: the touch's hold (newStop), nil = the T-162 default.
+local function startOneShot(st: CharState, name: string, offset: number?, ownSpike: boolean?, frames: number?)
 	local def = (ANIM.OneShots :: any)[name] :: OneShotDef?
 	if not def then
 		return
@@ -654,7 +660,9 @@ local function startOneShot(st: CharState, name: string, offset: number?, ownSpi
 		)
 	end
 	if not ownSpike then
-		shot.stop = newStop(shot, nil) -- T-162
+		-- T-162 / T-188 part C: a receive / set held from the floor isn't cut by "touchdown" (the T-162 shots keep the rule)
+		local ground = frames ~= nil and not HitStop.holdsOn(name) and not st.source:airborne()
+		shot.stop = newStop(shot, nil, frames, ground)
 	end
 	if isStudio then
 		st.character:SetAttribute("NetAnimLastShot", name) -- R-029 timing readout only
@@ -1741,6 +1749,30 @@ local NOBODY = math.huge -- "no local player" for the PoseMath own-touch rules (
 -- Plays a touch broadcast's one-shots. `resolve` = toucher UserId (negative for a bot) -> its CharState; `own` = the
 -- local player's UserId on the live path (our own contacts already played from PoseEvent) with its state, nil in a
 -- replay (the viewer's own recorded contacts play from their broadcast like everyone's).
+-- T-188 part C: who the local viewer is for `toucher`'s body (FeedbackMath.viewerOf by court side; no own rig = a
+-- spectator, as in a replay).
+local function viewerFor(
+	toucher: number,
+	own: number?,
+	st: CharState,
+	ownState: CharState?
+): FeedbackMath.Viewer
+	local mySide = if ownState then Court.sideOf(ownState.source:rootCFrame().Position) else nil
+	return FeedbackMath.viewerOf(
+		toucher,
+		own or NOBODY,
+		Court.sideOf(st.source:rootCFrame().Position),
+		mySide
+	)
+end
+
+-- T-188 part C: the body hold `viewer` sees for a `kind` touch at public speed `speed` (no grade: R5); 0 for a kind
+-- impactTier doesn't know.
+local function touchHold(kind: string, speed: number, viewer: FeedbackMath.Viewer): number
+	local tier = FeedbackMath.impactTier(kind, speed, nil, viewer == "own", 0, viewer == "teammate")
+	return if tier then tier.holdFrames else 0
+end
+
 local function playTouch(
 	payload: AnimSource.TouchPayload,
 	resolve: (userId: number) -> CharState?,
@@ -1755,10 +1787,18 @@ local function playTouch(
 	-- R-062: a server-resolved Block carries the spike it stopped; play the hitter's swing from it (no Spike broadcast
 	-- ever played it), first, then the blocker's BlockPress below. Same rule as a Spike broadcast (no offset); our own
 	-- swing only if it didn't already play.
+	-- T-188 part C: a block's outcome (stuff / soft) from the ball's new path and the blocker's facing (public)
+	local blocker = if payload.kind == "Block" then resolve(toucher) else nil
+	local outcome = if blocker
+		then FeedbackMath.blockOutcome(payload.v0, blocker.source:rootCFrame().LookVector, nil)
+		else "soft"
 	if payload.kind == "Block" and payload.serverResolved == true then
 		local spike = BlockReveal.spikeFromPayload(payload.spike)
 		local hitter = spike and resolve(spike.toucher)
 		if spike and hitter then
+			-- T-188 part C: the spiker's hold is the block's (stuff 5, soft 0, x the viewer), not the spike's own
+			local _, spikerFrames =
+				FeedbackMath.blockHolds(outcome, "remote", viewerFor(spike.toucher, own, hitter, ownState))
 			local shot = PoseMath.resolvedSpikeShot(
 				spike.kind,
 				spike.toucher,
@@ -1768,7 +1808,7 @@ local function playTouch(
 				Tune.get("Anim.OwnSpikeDedupe")
 			)
 			if shot then
-				startOneShot(hitter, shot)
+				startOneShot(hitter, shot, nil, nil, spikerFrames)
 			end
 		end
 	end
@@ -1786,7 +1826,13 @@ local function playTouch(
 				Tune.get("Anim.OwnBlockDedupe")
 			)
 		then
-			startOneShot(ownState, "BlockPress")
+			startOneShot(
+				ownState,
+				"BlockPress",
+				nil,
+				nil,
+				(FeedbackMath.blockHolds(outcome, "own", "remote"))
+			)
 		end
 		return
 	end
@@ -1808,18 +1854,30 @@ local function playTouch(
 			PoseMath.shotOffset(release, def.Duration, Tune.get(`Anim.OneShots.{serveShot}.Duration`))
 		startOneShot(st, serveShot, offset)
 	elseif kind == "Receive" or kind == "Spike" or kind == "Feint" then
-		startOneShot(st, kind)
+		-- T-188 part C: the toucher's hold by power (a spike's outgoing speed) / incoming weight (a receive: the digger
+		-- only, the spiker gets nothing from the dig), x the viewer. A feint keeps T-162's no-hold (a soft tip).
+		local viewer = viewerFor(toucher, own, st, ownState)
+		local frames = if kind == "Spike"
+			then touchHold(kind, payload.v0.Magnitude, viewer)
+			elseif kind == "Receive" then touchHold(kind, incoming or 0, viewer)
+			else nil
+		startOneShot(st, kind, nil, nil, frames)
 		setRecoil(st, incoming) -- T-198 (a Receive only)
 	elseif kind == "Block" then
-		startOneShot(st, "BlockPress")
+		local blockerFrames =
+			FeedbackMath.blockHolds(outcome, viewerFor(toucher, own, st, ownState), "remote")
+		startOneShot(st, "BlockPress", nil, nil, blockerFrames)
 	elseif kind == "Set" then
 		local flat = Vector3.new(payload.v0.X, 0, payload.v0.Z)
 		local back = flat:Dot(st.source:rootCFrame().LookVector) < 0
-		startOneShot(st, if back then "BackSet" else "Set")
+		local frames = touchHold(kind, payload.v0.Magnitude, viewerFor(toucher, own, st, ownState))
+		startOneShot(st, if back then "BackSet" else "Set", nil, nil, frames)
 	end
 end
 
 local spikeSendProbe = false -- T-187 Studio row (SpikeSendProbe), Studio only
+-- T-188 part C: our last receive / set press (ActionController.TouchReport), taken by the PoseEvent that plays it
+local ownPress: { kind: string, grade: string?, speed: number }? = nil
 
 -- AnimSource:live-begin (the live world: which rigs exist, the local player's own hooks)
 local lastAnimNow: number? = nil -- R-138: localNow of the last animated frame
@@ -2275,7 +2333,21 @@ function BodyAnimator:Start()
 		local character = player.Character
 		local st = character and getState(character)
 		if st then
-			startOneShot(st, name, nil, name == "Spike") -- T-162: our swing holds only once its touch is sent
+			-- T-188 part C: our receive / set holds by our own graded press (TouchReport, fired just before this)
+			local press = ownPress
+			ownPress = nil
+			local frames = nil
+			if press and press.kind == (if name == "BackSet" then "Set" else name) then
+				local tier = FeedbackMath.impactTier(
+					press.kind,
+					if press.kind == "Receive" then lastBallSpeed or 0 else press.speed,
+					press.grade,
+					true,
+					0
+				)
+				frames = if tier then tier.holdFrames else nil
+			end
+			startOneShot(st, name, nil, name == "Spike", frames) -- T-162: our swing holds only once its touch is sent
 			if name == "Receive" then
 				setRecoil(st, lastBallSpeed) -- T-198: our predicted receive: the drawn ball's speed at the press
 			end
@@ -2310,6 +2382,38 @@ function BodyAnimator:Start()
 		local st = character and getState(character)
 		if st then
 			st.pressAck = { kind = kind, at = st.source:now() }
+		end
+	end)
+	-- T-188 part C: our graded press. A spike's hold (armed by SpikeContact just before) takes its power x grade; a
+	-- receive / set press is kept for the PoseEvent that starts its shot right after.
+	ActionController.TouchReport:Connect(function(report: ActionController.TouchReport)
+		if report.outcome ~= "request" then
+			return
+		end
+		local character = player.Character
+		local st = character and getState(character)
+		if not st then
+			return
+		end
+		if report.kind == "Spike" then
+			local shot = st.oneShot
+			if shot and shot.name == "Spike" and shot.stop then
+				local speed = (
+					Config.Spike.MinSpeed
+					+ (Config.Spike.MaxSpeed - Config.Spike.MinSpeed) * report.charge
+				) * report.power
+				local tier = FeedbackMath.impactTier("Spike", speed, report.grade, true, 0)
+				if tier then
+					shot.stop = HitStop.resize(shot.stop, tier.holdFrames)
+				end
+			end
+		elseif report.kind == "Receive" or report.kind == "Set" then
+			local speed = Config.Set.MinSpeed + (Config.Set.MaxSpeed - Config.Set.MinSpeed) * report.charge
+			ownPress = {
+				kind = report.kind :: string,
+				grade = report.grade :: string?,
+				speed = speed * report.power,
+			}
 		end
 	end)
 	ActionController.SpikeContact:Connect(function()

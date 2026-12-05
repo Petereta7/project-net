@@ -17,6 +17,7 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
+local FeedbackMath = require(ReplicatedStorage.Shared.FeedbackMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local TouchCallout = require(ReplicatedStorage.Shared.TouchCallout)
@@ -79,6 +80,8 @@ local function render()
 	label.TextStrokeTransparency = 0.4 + 0.6 * transparency
 end
 
+local mashed: { [number]: boolean? } = {} -- T-188 part C: request times whose press anti-mash capped
+
 local function onReport(report: ActionController.TouchReport)
 	if report.outcome == "whiff" then
 		show(TouchCallout.whiff(report.late, report.side))
@@ -90,6 +93,12 @@ local function onReport(report: ActionController.TouchReport)
 	end
 	TouchCallout.expire(pending, clientTime, Config.Ball.PredictionTimeout)
 	TouchCallout.remember(pending, clientTime, report.grade)
+	for t in mashed do
+		if clientTime - t > Config.Ball.PredictionTimeout then
+			mashed[t] = nil -- its echo is lost (as TouchCallout.expire)
+		end
+	end
+	mashed[clientTime] = report.mashed -- T-188 part C: this press's echo is capped too
 	if report.grade then
 		show(TouchCallout.graded(report.grade))
 	end
@@ -99,7 +108,14 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 	if payload == nil or payload.toucher ~= Players.LocalPlayer.UserId then
 		return
 	end
-	show(TouchCallout.onEcho(pending, payload.requestTime, payload.grade))
+	local requestTime = payload.requestTime
+	local grade: any = payload.grade
+	if requestTime ~= nil then
+		-- T-188 part C: a mashed press stays capped at good when the server's grade comes back perfect
+		grade = FeedbackMath.mashEcho(grade, mashed[requestTime] == true)
+		mashed[requestTime] = nil
+	end
+	show(TouchCallout.onEcho(pending, requestTime, grade))
 end
 
 local function onRejected(payload: Types.TouchRejectedPayload)

@@ -14,6 +14,7 @@
 -- prediction time, so its echo (same toucher + requestTime) is skipped; everyone else's touch plays when the broadcast arrives.
 
 local Config = require("./Config")
+local Tune = require("./Tune")
 
 local FeedbackMath = {}
 
@@ -207,7 +208,8 @@ export type ImpactTier = {
 	kind: string, -- the row table used (Feint -> Set, Dig -> Receive)
 	tier: string, -- the row's name ("perfect" / "good" / "late" / "stuff" / "soft" / "float" / "hard")
 	visible: boolean, -- false = culled (R4)
-	holdFrames: number, -- body hold frames at 60 fps
+	holdFrames: number, -- T-188 part C: the toucher's body hold this viewer sees, frames at 60 fps (holdFrames)
+	spikerHold: number, -- T-188 part C: a Block's spiker hold seen by a viewer who is not the spiker (blockHolds with "remote"; the spiker's own screen calls blockHolds(outcome, _, "own")); 0 for other kinds
 	size: number, -- studs
 	sparks: number,
 	life: number, -- s
@@ -302,11 +304,20 @@ function FeedbackMath.impactTier(
 		size = math.min(row.Size, math.max(size, floor))
 	end
 	local flash = isLocal and (row.FlashFrames or 0) > 0
+	-- T-188 part C: the holds by power x grade (the rows' HoldFrames were part 1's flat proposal); a block's by outcome
+	local viewer: Viewer = if isLocal then "own" elseif teammate then "teammate" else "remote"
+	local hold, spikerHold
+	if rowsName == "Block" then
+		hold, spikerHold = FeedbackMath.blockHolds(tier, viewer, "remote")
+	else
+		hold, spikerHold = FeedbackMath.holdFrames(kind, tier, v, viewer), 0
+	end
 	return {
 		kind = rowsName,
 		tier = tier,
 		visible = isLocal or d <= imp.CullDistance,
-		holdFrames = row.HoldFrames,
+		holdFrames = hold,
+		spikerHold = spikerHold,
 		size = size,
 		sparks = if isLocal then row.Sparks else math.floor(row.Sparks * imp.RemoteSparks),
 		life = row.Life,
@@ -348,6 +359,169 @@ function FeedbackMath.impactColors(keys: { { number } }, palette: string, white:
 		out[i] = copy
 	end
 	return out
+end
+
+-- T-188 part C (GAMEFEEL_CASE_STUDIES §3; Config.Feedback.Impact.Hold): who is watching a touch. "own" = the toucher's own
+-- screen, "teammate" = a player on the toucher's side, "remote" = an opponent, "spectator" = a viewer on no side (holds
+-- at the remote scale; sees the public perfect marker like a teammate).
+-- (A plain string: Luau widens the literals through the callers' locals.)
+export type Viewer = string -- "own" | "teammate" | "remote" | "spectator"
+export type BlockOutcome = "stuff" | "soft" | "joust"
+
+local function finiteOr(x: number?, default: number): number
+	if x == nil or x ~= x or x == math.huge or x == -math.huge then
+		return default
+	end
+	return x
+end
+
+-- The spike's power 0..1 from its outgoing speed (studs/s): 0 at Spike.MinSpeed, 1 at Spike.MaxSpeed. NaN -> 0.
+function FeedbackMath.spikePower(speed: number): number
+	local lo, hi = Config.Spike.MinSpeed, Config.Spike.MaxSpeed
+	return math.clamp((finiteOr(speed, lo) - lo) / (hi - lo), 0, 1)
+end
+
+-- Who the local viewer is for a touch by `toucher`: "own" when it is `localId`; else by court side (public: the toucher's
+-- touch point `touchSide` vs our own root's `mySide`, Court.sideOf): the same side = "teammate", the other = "remote",
+-- no side of our own (no character / spectating) = "spectator".
+function FeedbackMath.viewerOf(toucher: number?, localId: number, touchSide: string?, mySide: string?): Viewer
+	if toucher ~= nil and toucher == localId then
+		return "own"
+	elseif mySide == nil then
+		return "spectator"
+	end
+	return if touchSide == mySide then "teammate" else "remote"
+end
+
+-- The viewer's factor on a hold (own 1, teammate Hold.Teammate, remote Hold.Remote).
+local function viewerScale(viewer: Viewer): number
+	return if viewer == "own"
+		then 1
+		elseif viewer == "teammate" then Tune.get("Feedback.Impact.Hold.Teammate")
+		else Tune.get("Feedback.Impact.Hold.Remote")
+end
+
+-- T-188 part C: the toucher's body hold, frames at 60 fps (the animator turns them into seconds), before the viewer's
+-- factor is applied by holdFrames. `tier` = impactTier's row name (perfect / good / late, early counts as late; a remote
+-- viewer's tier comes from the public speed). `speed` = the outgoing speed for Spike, the incoming one for Receive / Dig /
+-- Dive. Block -> its soft blocker hold (blockHolds has the outcomes); unknown kinds -> 0.
+local function baseHold(kind: string, tier: string, speed: number): number
+	local imp = Config.Feedback.Impact
+	local gradeName = if tier == "early" then "late" else tier
+	local g = if (imp.Hold.Grade :: any)[gradeName] ~= nil
+		then Tune.get(`Feedback.Impact.Hold.Grade.{gradeName}`)
+		else nil
+	local cap = Tune.get("Feedback.Impact.Hold.Cap")
+	if kind == "Spike" then
+		local p = FeedbackMath.spikePower(speed)
+		local base, gain = Tune.get("Feedback.Impact.Hold.Base"), Tune.get("Feedback.Impact.Hold.PowerGain")
+		return math.min(math.floor((base + gain * p) * (g or 1) + 1e-9), cap)
+	elseif kind == "Set" or kind == "Feint" then
+		return if tier == "perfect" then Tune.get("Feedback.Impact.Hold.SetPerfect") else 0
+	elseif kind == "Receive" or kind == "Dig" or kind == "Dive" then
+		local inc = Config.Feedback.Tiers.Incoming
+		local s, hard = inc.SoftSpeed, inc.HardSpeed
+		local v = finiteOr(speed, 0)
+		local u = math.clamp((v - s) / math.max(hard - s, 1e-6), 0, 1)
+		local w = u * u * (3 - 2 * u) -- ReceiveRecoil.weight's smoothstep (the recoil and the hold grow together)
+		return math.min(math.floor(Tune.get("Feedback.Impact.Hold.Receive") * w * (g or 1) + 1e-9), cap)
+	elseif kind == "Block" then
+		return Tune.get("Feedback.Impact.Hold.Block.soft.Blocker")
+	elseif kind == "Serve" then
+		local row = ((imp.Rows :: any).Serve :: any)[tier]
+		return if row then math.min(row.HoldFrames, cap) else 0
+	end
+	return 0
+end
+
+-- T-188 part C: the frames `viewer` sees the toucher's body hold for a touch: baseHold x the viewer's factor, rounded
+-- down (a 3-frame hold is 1 frame remotely, 2 for a teammate), never negative, never above Hold.Cap (baseHold).
+function FeedbackMath.holdFrames(kind: string, tier: string, speed: number, viewer: Viewer): number
+	local f = baseHold(kind, tier, speed) * viewerScale(viewer)
+	return math.max(math.floor(f + 1e-9), 0) -- baseHold caps; every factor is <= 1
+end
+
+-- T-188 part C: a block's two holds for `viewer` (blocker frames, spiker frames): stuff 3 / 5 (the spiker longer), soft
+-- 2 / 0, joust 4 / 4, each x the viewer's factor for that body (`blockerViewer` / `spikerViewer`: a body's own screen
+-- sees it whole). Unknown outcome -> soft.
+function FeedbackMath.blockHolds(
+	outcome: string,
+	blockerViewer: Viewer,
+	spikerViewer: Viewer
+): (number, number)
+	local name = if (Config.Feedback.Impact.Hold.Block :: any)[outcome] ~= nil then outcome else "soft"
+	local blocker = Tune.get(`Feedback.Impact.Hold.Block.{name}.Blocker`)
+	local spiker = Tune.get(`Feedback.Impact.Hold.Block.{name}.Spiker`)
+	return math.floor(blocker * viewerScale(blockerViewer) + 1e-9),
+		math.floor(spiker * viewerScale(spikerViewer) + 1e-9)
+end
+
+-- T-188 part C: is a block a stuff (the ball sent down onto the hitter's side) or a soft touch? `vOut` = the ball's new
+-- velocity, `blockerLook` = the blocker's facing (toward the net and the hitter). `joust` = both hands met it at once
+-- (no source yet: BlockResolve has no joust outcome; the caller passes nil). Pure, public (every viewer agrees).
+function FeedbackMath.blockOutcome(vOut: Vector3, blockerLook: Vector3, joust: boolean?): BlockOutcome
+	if joust then
+		return "joust"
+	end
+	local flat = Vector3.new(vOut.X, 0, vOut.Z)
+	local look = Vector3.new(blockerLook.X, 0, blockerLook.Z)
+	if vOut.Y < 0 and flat:Dot(look) > 0 then
+		return "stuff"
+	end
+	return "soft"
+end
+
+-- T-188 part C: anti-mash. A graded press at `at` less than Impact.MashWindow s after the previous graded press
+-- (`lastAt`, nil = none) shows at most "good": a "perfect" becomes "good", anything else is kept. Feedback only.
+function FeedbackMath.mashGrade(grade: string?, at: number, lastAt: number?): string?
+	if
+		grade == "perfect"
+		and lastAt ~= nil
+		and at - lastAt < Tune.get("Feedback.Impact.MashWindow")
+		and at >= lastAt
+	then
+		return "good"
+	end
+	return grade
+end
+
+-- T-188 part C: the server's echo `grade` of a press that anti-mash capped (`mashed`) is capped the same way.
+function FeedbackMath.mashEcho(grade: string?, mashed: boolean): string?
+	return if mashed and grade == "perfect" then "good" else grade
+end
+
+-- T-188 part C: the two-layer confirmation. "predict" = our input frame: the neutral thump + burst, nothing graded.
+-- "echo" = the server's echo of our touch `echoDelay` s after the press: the grade colour and the callout, plus the
+-- perfect layer (sparkle) unless the echo came later than Impact.EchoLate (a late sparkle reads as a second touch).
+export type Layers = { thump: boolean, burst: boolean, grade: boolean, callout: boolean, sparkle: boolean }
+function FeedbackMath.confirmLayers(stage: "predict" | "echo", echoDelay: number?): Layers
+	if stage == "predict" then
+		return { thump = true, burst = true, grade = false, callout = false, sparkle = false }
+	end
+	local d = finiteOr(echoDelay, math.huge)
+	return {
+		thump = false,
+		burst = false,
+		grade = true,
+		callout = true,
+		sparkle = d <= Tune.get("Feedback.Impact.EchoLate"),
+	}
+end
+
+-- T-188 part C: the public perfect marker. After a PERFECT touch of an Impact.Marker kind (a dig or a set), the toucher's
+-- teammates and spectators (`viewer` "teammate" / "spectator") see one tiny
+-- silent sparkle at Impact.MarkerScale; the toucher (its own perfect layer is richer) and opponents see none. Returns
+-- the sparkle's scale or nil. The grade text stays private (TouchCallout); this is shown after contact only.
+function FeedbackMath.publicMarker(kind: string, grade: string?, viewer: Viewer): number?
+	local imp = Config.Feedback.Impact
+	if
+		grade ~= "perfect"
+		or (imp.Marker :: any)[kind] ~= true
+		or (viewer ~= "teammate" and viewer ~= "spectator")
+	then
+		return nil
+	end
+	return imp.MarkerScale
 end
 
 return FeedbackMath

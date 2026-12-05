@@ -311,7 +311,7 @@ return function(test)
 				"BodyAnimator passes the pin to ReceiveRecoil.apply"
 			)
 			find("	elseif pin then\n		pose = pin(pose)\n	end")
-			find("		startOneShot(st, kind)\n		setRecoil(st, incoming)")
+			find("		startOneShot(st, kind, nil, nil, frames)\n		setRecoil(st, incoming)")
 			find("setRecoil(st, lastBallSpeed) -- T-198: our predicted receive")
 			find("character and getState(character), lastBallSpeed)")
 			find("playTouch(p, replayState, nil, nil, incoming)")

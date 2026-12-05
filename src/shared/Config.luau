@@ -1350,6 +1350,40 @@ local Config = {
 					Outer = { 116, 135, 200 },
 				}, -- T-188 #F2F6FF #B9C8FF #7487C8
 			},
+			-- T-188 part C (GAMEFEEL_CASE_STUDIES §3; FeedbackMath.holdFrames / blockHolds): the body hit-stop by power x
+			-- grade, at 60 fps, body only (never the ball or the sim). Spike: floor((Base + PowerGain x p) x g), capped at
+			-- Cap, p = the spike's power 0..1 (its speed over Spike.MinSpeed..MaxSpeed), g = Grade[tier]. Set: SetPerfect
+			-- frames on a perfect set, else 0. Receive / Dig / Dive (digger only, T-198): floor(Receive x w x g), w = the
+			-- incoming weight (ReceiveRecoil.weight over Tiers.Incoming: 0 at a soft ball, 1 at a hard one). Serve: its
+			-- row's HoldFrames. Another player's hold x Remote, a teammate's x Teammate (Smash's player-count factor),
+			-- rounded down. Block: per outcome, the blocker's and the spiker's frames (the human's pick: the spiker longer).
+			Hold = {
+				Base = 2, -- T-188 part C, §3 "floor((2 + 3p) x g)"
+				PowerGain = 3, -- T-188 part C
+				Cap = 6, -- T-188 part C, frames
+				Grade = { perfect = 1.5, good = 1, late = 0.7 }, -- T-188 part C, g (early counts as late)
+				SetPerfect = 1, -- T-188 part C, "Set: 0-1 (perfect only)"
+				Receive = 2, -- T-188 part C / T-198, frames at incoming weight 1 and g 1 ("1-2 frames on a hard dig")
+				Remote = 0.5, -- T-188 part C, x an opponent's / spectated player's hold
+				Teammate = 0.75, -- T-188 part C, x a teammate's hold
+				Block = {
+					stuff = { Blocker = 3, Spiker = 5 }, -- T-188 part C (human pick: both freeze, the spiker longer)
+					soft = { Blocker = 2, Spiker = 0 }, -- T-188 part C, "soft block touch: blocker 1-2, spiker 0"
+					joust = { Blocker = 4, Spiker = 4 }, -- T-188 part C, simultaneous hands: both 4
+				},
+			},
+			-- T-188 part C: the two-layer confirmation (FeedbackMath.confirmLayers): the neutral thump + burst on the
+			-- input frame; the grade colour, callout and perfect layer on the server echo, without the sparkle when the
+			-- echo comes more than EchoLate s after the press.
+			EchoLate = 0.15, -- T-188 part C, s
+			-- T-188 part C: anti-mash (FeedbackMath.mashGrade): a graded press less than MashWindow s after the previous
+			-- graded press shows at most "good" (feedback only; the server's ball never reads a grade).
+			MashWindow = 0.25, -- T-188 part C, s (> Net.OwnRetouchGuard 0.15: a double press the server refuses is also capped)
+			-- T-188 part C: the public perfect marker (FeedbackMath.publicMarker): after a PERFECT touch of a Marker kind,
+			-- teammates and spectators see one tiny silent sparkle at MarkerScale (the remote scale); opponents see nothing
+			-- and the grade text stays private. After contact only, so it reveals nothing early.
+			Marker = { Receive = true, Dig = true, Dive = true, Set = true }, -- T-188 part C ("a PERFECT dig or set")
+			MarkerScale = 0.6, -- T-188 part C, x the toucher's own size (= Remote)
 		},
 	},
 

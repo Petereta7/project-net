@@ -7,7 +7,8 @@
 --   at   = the shot's own clock (def seconds, as its keys) when the hitting hand reaches the contact key (contactAt);
 --   len  = the hold, real seconds (Anim.HitStopFrames / HitStop.FrameRate: the same length at any frame rate);
 --   cut  = real seconds after the shot's start when a touchdown ended the hold early (nil = not cut);
---   wrote = the contact pose has been written (the frames after it keep the joints: BodyAnimator's holdJoints).
+--   wrote = the contact pose has been written (the frames after it keep the joints: BodyAnimator's holdJoints);
+--   ground = T-188 part C: the shot started on the floor (a receive, a standing set): no touchdown cuts its hold.
 -- The shot's clock is warp(elapsed): it runs to `at`, stands there through the hold, then runs on from `at`, so the
 -- follow-through starts exactly where the hold left it (no pop, no skipped keys) and finishes len s later.
 --
@@ -20,7 +21,7 @@ local PoseMath = require("./PoseMath")
 
 local HitStop = {}
 
-export type Stop = { at: number, len: number, cut: number?, wrote: boolean? }
+export type Stop = { at: number, len: number, cut: number?, wrote: boolean?, ground: boolean? }
 export type Action = "run" | "write" | "hold"
 
 -- Real seconds of a hold of `frames` frames at Anim.HitStop.FrameRate (0 or less = no hold).
@@ -55,12 +56,27 @@ function HitStop.contactAt(def: any, speeds: { [string]: number }?): number
 	return latest
 end
 
--- A stop at shot clock `at` for `frames` frames; nil when frames <= 0 (hit-stop off).
-function HitStop.new(at: number, frames: number): Stop?
+-- A stop at shot clock `at` for `frames` frames; nil when frames <= 0 (hit-stop off). `ground` (T-188 part C): a shot
+-- played from the floor, whose hold no touchdown cuts.
+function HitStop.new(at: number, frames: number, ground: boolean?): Stop?
 	if frames <= 0 then
 		return nil
 	end
-	return { at = at, len = HitStop.length(frames) }
+	return { at = at, len = HitStop.length(frames), ground = if ground then true else nil }
+end
+
+-- T-188 part C: a stop's hold set to `frames` (the touch's power x grade, known a moment after the stop was armed). The
+-- hold only shrinks or grows before it is written; one already written keeps its length. Returns the stop, or nil when
+-- frames <= 0 and nothing was written yet (no hold).
+function HitStop.resize(stop: Stop?, frames: number): Stop?
+	if stop == nil or stop.wrote then
+		return stop
+	end
+	if frames <= 0 then
+		return nil
+	end
+	stop.len = HitStop.length(frames)
+	return stop
 end
 
 -- Real elapsed seconds since the shot started -> real seconds of the shot's clock with the hold taken out. `k` = the
@@ -101,7 +117,7 @@ function HitStop.frame(stop: Stop?, e: number, k: number, airborne: boolean): Ac
 	if stop == nil or not HitStop.holding(e, stop, k) then
 		return "run"
 	end
-	if not airborne then
+	if not airborne and not stop.ground then
 		stop.cut = e
 		return "run"
 	end

@@ -58,6 +58,10 @@ export type BallTrajectoryPayload = {
 	-- serve's spike included): how well the press was timed (TouchMath.timingGrade). Every other client, the replay
 	-- recorder and a spike the server blocked on its rewound path (R-062) get none. Feedback only.
 	grade: ("early" | "good" | "perfect" | "late")?,
+	-- T-188 part C: true on every client's copy when the toucher's Receive / Set was graded perfect
+	-- (FeedbackMath.publicPerfect): teammates and spectators draw the tiny public marker after the contact. nil
+	-- otherwise. Untrusted on the client: anything but `true` is false.
+	perfect: boolean?,
 }
 
 -- R-062: the spike / feint a server-resolved block stopped (fields as in BallTrajectoryPayload).

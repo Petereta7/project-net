@@ -310,7 +310,7 @@ return function(test)
 		expect.truthy(string.find(after, "holdJoints(st)", 1, true) ~= nil, "holds the written joints")
 		-- the stop goes on Spike / BlockPress at their start, but our own swing waits for its touch
 		at("if not ownSpike then")
-		at('startOneShot(st, name, nil, name == "Spike")')
+		at('startOneShot(st, name, nil, name == "Spike", frames)') -- T-188 part C: + the own press's hold
 		at("ActionController.SpikeContact:Connect(")
 		at('Tune.get("Anim.HitStopFrames")')
 		local ac = fs.readFile("src/client/Controllers/ActionController.luau")
@@ -329,5 +329,23 @@ return function(test)
 			(send :: number) < (feintGate :: number) and (feintGate :: number) < (signal :: number),
 			"order"
 		)
+	end)
+	-- T-188 part C. Mutations (seen failing, then reverted; 2026-12-05): (g1) HitStop.frame ignoring `ground` (a
+	-- touchdown always cuts): the grounded row gets "run" on frame 1; (g2) HitStop.resize resizing a written stop: the
+	-- "written keeps its length" row fails.
+	test("T-188 part C: a grounded hold isn't cut by the floor; resize before the write only", function()
+		local g = HitStop.new(0.1, 3, true) :: HitStop.Stop
+		expect.equal(HitStop.frame(g, 0.1, 1, false), "write", "grounded: the hold starts on the floor")
+		expect.equal(HitStop.frame(g, 0.12, 1, false), "hold", "grounded: still held")
+		expect.equal(HitStop.frame(g, 0.1 + 3 / 60 + 1e-6, 1, false), "run", "ends after 3 frames")
+		local air = HitStop.new(0.1, 3) :: HitStop.Stop
+		expect.equal(HitStop.frame(air, 0.1, 1, false), "run", "T-162: a touchdown still cuts an air hold")
+		local r = HitStop.new(0.1, 3) :: HitStop.Stop
+		local r2 = HitStop.resize(r, 6) :: HitStop.Stop
+		expect.near(r2.len, 6 / 60, 1e-9, "resized before the write")
+		expect.equal(HitStop.resize(HitStop.new(0.1, 3), 0), nil, "resize to 0: no hold")
+		HitStop.frame(r2, 0.1, 1, true)
+		expect.near((HitStop.resize(r2, 1) :: HitStop.Stop).len, 6 / 60, 1e-9, "written keeps its length")
+		expect.equal(HitStop.resize(nil, 4), nil, "nil stays nil")
 	end)
 end

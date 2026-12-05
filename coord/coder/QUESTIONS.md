@@ -1295,3 +1295,20 @@ delete tasks (or the decision) retag them.
   ever names it) uses the Receive rows and colours; Dive uses its own two rows in the Receive colours.
 - **Proposed answer:** keep that. Alternative: Feint in the Set's mint as well (reads "a soft touch"); a one-line table change.
 - **Meanwhile:** part 2 (the views) goes on with the proposal.
+
+### Q-142 — T-188 part C: the grade callout still shows on the input frame (T-187 item 7); the case study puts it on the echo. Keep it? (Coder C, 2026-12-05 PST)
+- **The clash:** T-188's "two-layer confirmation" says the grade colour, the callout and the perfect layer come on the server echo,
+  with only a neutral thump + burst on the input frame. T-187 item 7 (accepted) shows the predicted grade text + blip on the fire
+  frame and corrects it on the echo (`TouchCalloutController`).
+- **What part C did:** the decision is pure (`FeedbackMath.confirmLayers`). `ContactFeedback.Impact` sends it to the views: stage
+  "predict" = neutral, "echo" = graded, and no sparkle when the echo is more than `Feedback.Impact.EchoLate` (0.15 s) late. The
+  callout's text timing is unchanged.
+- **Proposed answer:** keep the callout on the input frame (it is already corrected on the echo, and it feels responsive). Apply the
+  two layers only to the visual effects (colour, perfect layer, sparkle). The other way round is a small change in
+  `TouchCalloutController.onReport` (show nothing there, show `TouchCallout.graded` on the echo).
+- **Also noted, no answer needed:** (1) nothing produces a **joust** yet (BlockResolve has no "simultaneous hands" outcome), so
+  `blockOutcome` takes a `joust` flag and every caller passes nil. (2) The 5-frame spiker hold on a stuff only reaches swings that
+  start from the block broadcast (remote hitters, R-062). Our own swing has already finished its hold before the block comes back,
+  so we see our own spike's power x grade hold, not 5 frames. (3) Anti-mash is client-side only. The server's public `perfect` bit
+  (the marker) still comes from the uncapped grade, so a mashed perfect can still show a teammate's sparkle.
+- **Meanwhile:** T-189 part C.

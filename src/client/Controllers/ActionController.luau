@@ -97,6 +97,7 @@ local SelfToss = require(ReplicatedStorage.Shared.SelfToss)
 local Signal = require(ReplicatedStorage.Shared.Signal)
 local TouchReadout = require(ReplicatedStorage.Shared.TouchReadout)
 local TechniqueMath = require(ReplicatedStorage.Shared.TechniqueMath)
+local FeedbackMath = require(ReplicatedStorage.Shared.FeedbackMath)
 local PressAck = require(ReplicatedStorage.Shared.PressAck)
 local TouchCallout = require(ReplicatedStorage.Shared.TouchCallout)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
@@ -127,6 +128,9 @@ export type TouchReport = {
 	-- touch's timing grade predicted on the fire frame (TouchCallout.predictGrade; nil = a kind with no grade).
 	side: ("early" | "late")?,
 	grade: TouchMath.TimingGrade?,
+	-- T-188 part C: the grade was capped by anti-mash (FeedbackMath.mashGrade: a perfect less than Impact.MashWindow s
+	-- after the previous graded press shows as good); the callout caps the server's echo of this press the same way.
+	mashed: boolean?,
 }
 ActionController.TouchReport = Signal.new() :: Signal.Signal<TouchReport>
 -- T-044: a local one-shot animation to play now (BodyAnimator).
@@ -139,6 +143,8 @@ ActionController.TossRefused = Signal.new() :: Signal.Signal<()>
 -- charge; nil for the serve): BodyAnimator adds the micro-pose, HUDController flashes the charge bar.
 ActionController.PressAck = Signal.new() :: Signal.Signal<string, boolean, number?>
 
+local lastGradedAt: number? = nil -- T-188 part C: the clientTime of our last graded press (anti-mash)
+
 local function reportRequest(
 	kind: string,
 	charge: number,
@@ -147,6 +153,14 @@ local function reportRequest(
 	clientTime: number,
 	grade: TouchMath.TimingGrade?
 )
+	-- T-188 part C: anti-mash on the graded presses (feedback only; the server's ball never reads a grade)
+	local capped: any = FeedbackMath.mashGrade(grade, clientTime, lastGradedAt)
+	if grade ~= nil then
+		lastGradedAt = clientTime
+	end
+	if capped ~= grade then
+		ContactFeedback:MarkMashed(clientTime) -- its echo's graded layers stay capped too
+	end
 	ActionController.TouchReport:Fire({
 		outcome = "request",
 		kind = kind,
@@ -154,7 +168,8 @@ local function reportRequest(
 		power = power,
 		timing = timing,
 		clientTime = clientTime,
-		grade = grade,
+		grade = capped,
+		mashed = if capped ~= grade then true else nil,
 	})
 end
 

@@ -1634,6 +1634,16 @@ function TouchMath.gradeTouch(
 	return TouchMath.timingGrade(fraction, mid, TouchMath.centreDistance(shape, p, inflate), leaving)
 end
 
+-- T-188 part C: the public bit behind the perfect marker (FeedbackMath.publicMarker). BallService sets `perfect = true` on
+-- every client's copy of a touch's broadcast when this is true (the toucher's grade is perfect and its kind is a
+-- Feedback.Impact.Marker kind); the grade itself stays on the toucher's copy only. nil otherwise (payload unchanged).
+function TouchMath.publicPerfect(kind: string, grade: TimingGrade?): true?
+	if grade == "perfect" and (Config.Feedback.Impact.Marker :: any)[kind] == true then
+		return true
+	end
+	return nil
+end
+
 -- T-165: the toucher's copy of a broadcast payload: the same fields plus `grade`. The shared payload (every other
 -- client, the replay recorder) is never written.
 function TouchMath.withGrade<T>(payload: T, grade: TimingGrade): T

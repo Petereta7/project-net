@@ -1372,3 +1372,82 @@
 - **Hash:** tools / tests only, no `src` change, 1b08f2db unchanged.
 - **Owed (lane A):** run `lune run tools/sync_stamp --deep` at the next Studio session start, after the human deletes the stale FxMath
   (HUMAN.md 9:19): expect `SYNC OK n/n`; before the delete it should now print `duplicate ReplicatedStorage/Shared/FxMath x2`.
+
+### T-188 part C — DONE (Coder C)
+- **What:** the logic and the hit-stop wiring for T-188. No VFX view file was changed (SpikeFx / StillpointFx / the emitter code).
+  Part A's views read `ContactFeedback.Impact`.
+- **Pure, `src/shared/FeedbackMath.luau`.** Values are in `Config.Feedback.Impact.Hold` / `EchoLate` / `MashWindow` / `Marker` /
+  `MarkerScale`, and every hold, window and factor is in TuneList (standing rule 1).
+  - **`holdFrames(kind, tier, speed, viewer)`**, the toucher's hold in frames at 60 fps:
+    - Spike: `floor((2 + 3p) × g)`, cap 6. p = (speed − 60) / 80; g = perfect 1.5 / good 1 / late 0.7; early counts as late.
+    - Set / Feint: 1 on perfect, else 0.
+    - Receive / Dig / Dive, digger only: `floor(2 × w × g)`, where w is ReceiveRecoil's incoming smoothstep (50 → 90). So 0 on a soft
+      ball, 1–3 on a hard one.
+    - Serve: its row.
+    - Then × the viewer, rounded down: own 1, teammate 0.75, remote / spectator 0.5.
+    - `impactTier` now carries this hold as `holdFrames` (part 1's flat HoldFrames are no longer read for the hold), plus `spikerHold`
+      for a Block.
+  - **`blockHolds(outcome, blockerViewer, spikerViewer)`:** stuff 3 / 5, soft 2 / 0, joust 4 / 4.
+  - **`blockOutcome(vOut, blockerLook, joust?)`:** "stuff" when the ball goes down and toward the hitter's side (public); else "soft".
+  - **`mashGrade(grade, at, lastAt)` / `mashEcho`:** a perfect less than 0.25 s after the last graded press shows "good".
+  - **`confirmLayers("predict" | "echo", echoDelay)`:** neutral on predict; graded + callout on the echo, with the sparkle only when the
+    echo arrives within 0.15 s.
+  - **`publicMarker(kind, grade, viewer)`:** after a PERFECT Receive / Dig / Dive / Set, teammates and spectators get a scale of 0.6;
+    opponents and the toucher get nil.
+  - **`viewerOf`:** who you are to the toucher, from court side: own / teammate / remote; a viewer with no side is a spectator.
+- **The public perfect bit (networked, server → client):**
+  - `TouchMath.publicPerfect(kind, grade)` sets `payload.perfect = true` on **every** client's copy of a broadcast when the toucher's
+    Receive / Set was graded perfect (`BallService.broadcast`).
+  - The grade itself stays on the toucher's copy.
+  - Clients read only `== true`. No new remote and no client → server path.
+- **Wiring:**
+  - **`shared/HitStop`:** `new(at, frames, ground?)`. A grounded receive / set hold is not cut by the touchdown rule; T-162's Spike /
+    BlockPress keep the old rule. `resize(stop, frames)` resizes a stop before its write only.
+  - **BodyAnimator, remote touches (`playTouch`):**
+    - Spike holds by outgoing speed and Receive by incoming speed, each × the viewer.
+    - Set holds only at perfect speed, so a remote set rounds to 0.
+    - Block: the blocker's hold by outcome; on a server-resolved block the spiker's swing gets the block's spiker hold (stuff 5 ×
+      viewer, soft 0).
+    - Feint keeps T-162's no-hold.
+  - **BodyAnimator, own touches:**
+    - Our spike's hold (armed by SpikeContact) is resized from `TouchReport`'s charge × power × the predicted, mash-capped grade.
+    - Our receive / set take their hold from the press's grade on the PoseEvent that plays them.
+    - Our server-resolved BlockPress uses the outcome.
+  - **ActionController.reportRequest:** applies anti-mash and adds `report.mashed`.
+  - **TouchCalloutController:** caps the server echo of a mashed press.
+  - **`ContactFeedback.Impact` (new Signal):** `{ stage, kind, pos, vOut, tier, layers, marker }` for "predict" (our input frame,
+    neutral), "echo" (our echo, graded, the sparkle gated by its delay, mash-capped via `ContactFeedback:MarkMashed`) and "remote".
+    Not fired while muted.
+- **Rows:**
+  - `tests/FeedbackMath.spec`: 8 new rows (spike table at p 0 / 0.5 / 1 × grades, viewer factors + own ≥ teammate ≥ remote sweep, set /
+    receive / dig / dive by weight, block holds + outcome, anti-mash edges 0.249 / 0.25, echo 0.15 / 0.1501 / NaN, marker per viewer +
+    the server bit, viewerOf).
+  - One part 1 row updated: spike perfect at speed 0 is now 3 frames (it was the flat 4).
+  - `tests/HitStop.spec`: grounded hold / resize row; the row 8 wiring needle now includes `frames`.
+- **Mutations (10 of 10 killed):**
+  - c1: drop the cap.
+  - c2: g = 1.
+  - c3: teammate / remote swapped.
+  - c4: mash `<=`.
+  - c5: echo `<`.
+  - c6: marker shown to remote.
+  - c7: stuff without the facing check.
+  - c8: receive w = 1.
+  - g1: ground ignored.
+  - g2: resize after the write.
+  - One more mutant, an outer cap in holdFrames, survived. It was redundant (equivalent), so that clamp was removed.
+- **Standing rules:**
+  - Rule 3: the own-press decisions are in pure helpers (mashGrade edges tested). The hold starts at the same contact key as T-162, so
+    pose timing is unchanged.
+  - Rule 5: the `perfect` field is server-set, client-read `== true`. No new remote, so no rate limit is needed.
+  - Owed (lane A, Studio): the lag 0.1 row and a 2-client row (a teammate sees the marker field, an opponent sees none), plus the hold
+    strips.
+- **Hash:** sim untouched; no hold is read by BallSim / MatchSim. 1b08f2db is expected to be unchanged (check_all's Config WARN only).
+- **Owed (lane A):** T-188 part A views (they subscribe to `ContactFeedback.Impact`), every Studio strip, and the rule 5 rows above.
+- **Question:** Q-142 asks whether the callout stays on the input frame (proposed: yes). It also notes: no joust source yet; our own
+  spike sees its own hold, not the 5-frame stuff hold; anti-mash is client-only.
+- **Next (C):** T-189 part C.
+- **Checks:** check_all PASS (all 7 checks, 255 s; test_all 396 passed + 2724 cached + 2 pending = 3122). The first run failed 2 rows:
+  ClockLint (ContactFeedback read `GetServerTimeNow`; now `GameClock.now()`, the clock touch requests are stamped on) and the
+  ReceiveRecoil row 8 wiring needle (now `startOneShot(st, kind, nil, nil, frames)`). Both were fixed. The default-hash WARN
+  (Config / TouchMath / TuneList / Types edited) is not re-measured; none of the new values or the `perfect` field is read by the sim.

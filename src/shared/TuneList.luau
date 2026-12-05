@@ -353,6 +353,24 @@ add("Animation", "Anim.Reach.Release", 0.01, 0.02, 0.5, "Hand reach release (s)"
 add("Animation", "Anim.Reach.Slack", 0.1, 0, 4, "Hand reach sphere slack (studs)") -- A-172
 add("Animation", "Anim.Reach.Lean", 1, 0, 10, "Lean toward the ball (deg)") -- A-172
 add("Animation", "Anim.HitStopFrames", 1, 0, 8, "Hit-stop frames (0 = off)") -- T-162
+add("Animation", "Feedback.Impact.Hold.Base", 0.5, 0, 6, "Spike hold base (frames)") -- T-188 part C
+add("Animation", "Feedback.Impact.Hold.PowerGain", 0.5, 0, 6, "Spike hold per power (frames)") -- T-188 part C
+add("Animation", "Feedback.Impact.Hold.Cap", 1, 0, 10, "Hold cap (frames)") -- T-188 part C
+add("Animation", "Feedback.Impact.Hold.Grade.perfect", 0.05, 0, 3, "Hold x perfect") -- T-188 part C
+add("Animation", "Feedback.Impact.Hold.Grade.good", 0.05, 0, 3, "Hold x good") -- T-188 part C
+add("Animation", "Feedback.Impact.Hold.Grade.late", 0.05, 0, 3, "Hold x late") -- T-188 part C
+add("Animation", "Feedback.Impact.Hold.SetPerfect", 1, 0, 4, "Perfect set hold (frames)") -- T-188 part C
+add("Animation", "Feedback.Impact.Hold.Receive", 0.5, 0, 6, "Hard receive hold (frames)") -- T-188 part C
+add("Animation", "Feedback.Impact.Hold.Teammate", 0.05, 0, 1, "Hold x teammate viewer") -- T-188 part C
+add("Animation", "Feedback.Impact.Hold.Remote", 0.05, 0, 1, "Hold x remote viewer") -- T-188 part C
+add("Animation", "Feedback.Impact.Hold.Block.stuff.Blocker", 1, 0, 8, "Stuff hold: blocker (frames)") -- T-188 part C
+add("Animation", "Feedback.Impact.Hold.Block.stuff.Spiker", 1, 0, 8, "Stuff hold: spiker (frames)") -- T-188 part C
+add("Animation", "Feedback.Impact.Hold.Block.soft.Blocker", 1, 0, 8, "Soft block hold: blocker (frames)") -- T-188 part C
+add("Animation", "Feedback.Impact.Hold.Block.soft.Spiker", 1, 0, 8, "Soft block hold: spiker (frames)") -- T-188 part C
+add("Animation", "Feedback.Impact.Hold.Block.joust.Blocker", 1, 0, 8, "Joust hold: blocker (frames)") -- T-188 part C
+add("Animation", "Feedback.Impact.Hold.Block.joust.Spiker", 1, 0, 8, "Joust hold: spiker (frames)") -- T-188 part C
+add("Animation", "Feedback.Impact.EchoLate", 0.01, 0, 0.5, "Perfect sparkle echo limit (s)") -- T-188 part C
+add("Animation", "Feedback.Impact.MashWindow", 0.01, 0, 1, "Anti-mash window (s)") -- T-188 part C
 add("Animation", "Anim.RunCycle", 1, 0, 1, "Run cycle (1 = ours, 0 = Roblox run)") -- T-168.2
 add("Animation", "Anim.Run.Stepped", 1, 0, 1, "Run stepped (1 = hold + snap)") -- T-168
 add("Animation", "Anim.Run.StepTime", 0.005, 0.1, 0.6, "Run step time (s)") -- T-168
