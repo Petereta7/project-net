@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 56df975 (live 6:55 PM PST Dec 4. The human upgraded his plan, so the **live check-in chain is restarted**. No coder commits since C's 7:31 AM claim (BlockResolve rows); the coders run on the human's PC. The hourly run at 02:06Z failed on the usage limit.)
+- **Last reviewed commit:** 56df975 (7:36 PM PST Dec 4: **the live check-in chain is cancelled at the human's request**, because the coders are down with the PC asleep or off. No coder commits since 7:31 AM Dec 4. The hourly scheduled review still runs. The human plans to link his PC to the Architect session.)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-179
