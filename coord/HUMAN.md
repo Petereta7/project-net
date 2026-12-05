@@ -604,3 +604,10 @@
 - [ ] **Minimum wind-up time for spikes** (gameplay): a very quick spike can hit before other players see any wind-up. Add a short minimum, so opponents always get a tell, or keep it instant?
 - [ ] **Idle fidgets:** an occasional small weight shift or stretch while waiting, only when no ball is live. Yes or no?
 
+## Game-feel picks (Architect, 10:10 PM PST Dec 4; research in `docs/research/library/GAMEFEEL.md`)
+- [ ] **Priority:** game-feel quick wins (T-187) before the run and pose passes, or after the run fix (T-180)? Recommendation: T-187 first. It's mostly small and you'll feel it on every touch.
+- [ ] **Ball "sticks" to your hand 1–2 frames on your own spike** (your screen only, then catches up): yes or no? It adds punch, but the ball is briefly drawn a little off from where the server has it.
+- [ ] **Stop receives swerving:** today the server adds a random direction error your screen can't predict, so the ball bends after you touch it. Sharing the random seed lets your screen predict it. Recommendation: yes, though a cheater could read the error ahead of time. It's a small risk.
+- [ ] **Anime white "impact frames"** on big spikes and blocks: on or off by default? Recommendation: off by default, as an option (flashing-light safety).
+- [ ] **Sounds:** new impact sounds need your ear and an upload. Connect Splice (or pick sounds) when you want that step.
+

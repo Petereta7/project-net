@@ -22,6 +22,10 @@ When a fact here changes (Roblox ships something, a limit moves), the Architect 
 | [`ANIM_ATTACK.md`](ANIM_ATTACK.md) | Per-animation research: approach, takeoff, flight, spike (cock / contact / follow), feint, attack landing, jump serve; references, 30 fps sequence, per-pose changes (T-184) | Dec 4 2026 |
 | [`ANIM_BALL_CONTROL.md`](ANIM_BALL_CONTROL.md) | Per-animation research: ready, stance, split step, shuffle, receive / dig platform, front, back and jump set, float serve; contact-key timing and the set window (T-185) | Dec 4 2026 |
 | [`ANIM_DEFENSE_ATHLETIC.md`](ANIM_DEFENSE_ATHLETIC.md) | Per-animation research: block (ready / takeoff / press / landing / lateral), dive and pancake phases and get-up, idle and fidgets, sprint blending, recharge (T-186) | Dec 4 2026 |
+| [`GAMEFEEL.md`](GAMEFEEL.md) | **Start here for game feel:** synthesis of the three notes below, what's wrong today, task order T-187 / T-188 / T-189 | Dec 4 2026 |
+| [`GAMEFEEL_IMPACT_VFX.md`](GAMEFEEL_IMPACT_VFX.md) | Impact visuals: hit-stop, impact frames, bursts, ball squash and trail, flash, tier recipes per touch, readability rules, mobile budget | Dec 4 2026 |
+| [`GAMEFEEL_CAMERA_AUDIO_HAPTICS.md`](GAMEFEEL_CAMERA_AUDIO_HAPTICS.md) | Screen shake (trauma), FOV punch, impact sound layering, haptics (HapticEffect), comfort and accessibility settings, per-viewer recipes | Dec 4 2026 |
+| [`GAMEFEEL_RESPONSIVENESS.md`](GAMEFEEL_RESPONSIVENESS.md) | Input-to-feedback trace per action, press acknowledgement, prediction gaps, buffering feel, failure feedback, measurement plan | Dec 4 2026 |
 | [`../RUN_CYCLE_CLIP.md`](../RUN_CYCLE_CLIP.md) | The human's running-animation clip: timing, poses, smear (T-168) | Dec 3 2026 |
 | [`../clips/`](../clips/) | Reference frames from the human's SPIKED clips (tap set, self-pass) | Dec 2–3 2026 |
 

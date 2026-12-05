@@ -153,6 +153,7 @@
 **8:10 PM PST Dec 4 (live):** human: the run is less exaggerated than the clip → research `MOTION_POSE_DESIGN.md` → **T-180** run pass 3 (A first when back). Lesson L13: judge poses on silhouettes from three cameras.
 **8:40 PM PST Dec 4 (live):** the human asked for **complete** research → character positioning in 3 parts: weight and balance, root / feet / spacing, staging and camera (`docs/research/library/MOTION_*.md`). T-180 is extended (foot skate, bob, hop, splay); new **T-181** (landings and grounded weight), **T-182** (acceleration lean and drag), **T-183** (staging). Lane A order when back: R-193 / T-173 rows → T-180 → T-181 → T-182 → T-183 → T-178 → T-169.2.
 **9:30 PM PST Dec 4 (live):** **complete per-animation research** (attack, ball control, defense / athletic; `docs/research/library/ANIM_*.md`) → **T-184 / T-185 / T-186** (A, after T-183). T-183's back-set change is held until T-181's foot pin, because of Balance.spec. **Architect owes** the ANIMATION_RESEARCH §2 / §10.x sheet rows for T-185. Lane A order: rows → T-180 → T-181 → T-182 → T-183 → T-184 → T-185 → T-186 → T-178 → T-169.2.
+**10:10 PM PST Dec 4 (live):** **complete game-feel research** (impact visuals, camera / audio / haptics, responsiveness; `docs/research/library/GAMEFEEL*.md`) → **T-187** (quick wins: serve sound, puff off the ball, unshaken aim, press acknowledgement, contact sync, failure feedback, grade display), **T-188** (impact recipe system), **T-189** (shake / FOV / sound tiers / haptics / settings). The human picks the priority, feel or poses first (HUMAN.md).
 > - **A (when back):** R-193 / T-173 Studio rows → **T-180** → T-178 → T-169.2 …
 **5:07 AM PST Dec 4 (scheduled review, 13:07Z):** reviewed 836e628..2e2fcb7, coord only (no src / tests / .github change, so no CI run; last code CI green on 836e628). **B 203b082 (STATUS-B archive pass 1) accepted:** checked verbatim myself — `sort` of the old STATUS-B equals `sort` of (new STATUS-B + archive) with nothing lost; the only new lines are the archive header, the pointer line and B's own entry. Every archived review (R-153, R-157, R-165, R-168, R-172, R-175, R-176, R-184, R-185, R-186, R-192) is in `archive/REVIEWS-closed.md`. Claims match the queue: C 112f391 (T-173 part 2 readout re-run, B's logs predate `facingYaw`) and **B 2e2fcb7 (STANDBY rest re-face = my 4:59 AM nit) — yes, with one condition:** report the `Bot.AimTurn` 1 / MaxDeg 15 sim hash before and after. If it is unchanged, the MEASURED call stands. If it changes (anything reads a hitter's facing between rallies), re-run the MaxDeg 15 arm against the same rule (side-out / kill / dig SAME, whiffs ≤ +0.5 pt) before the flip, and C's readout names the sha its flag-1 logs ran on. BallRenderer spot-check (classes C / D / K): prediction exits (accepted, rejected by clientTime, os.clock timeout, practice toss, hide) all clear `pending`; reveal / dead-ball state is keyed to its track; the freeze hold is evaluated per frame from GameClock, not mirrored. No new R.
 **11:43 PM PST Dec 3 (live check-in):** **R-191 CLOSED** (A fc199aa): the run's live foot dip is fixed (min sole corner −0.557 → −0.000 over 6 241 frames; cause = the Root offset landing before the legs spread on blend-in). The run flag is still the human's call. **A-172 labelled lean pair delivered** (lean 10 = ~5° toward the ball; sent to the human with a recommendation). **Q-129 → A-177:** fix `footPlant` sole levelling for all grounded holds (root cause), not a wider guard; A, after T-169.2. **B: R-192 claim (00567d1, 06:06Z) passed 90 min with no commit or note**: no takeover; B posts progress on return.
@@ -1928,6 +1929,65 @@
     - a bounded joint jump on a pose switch;
     - mutations.
   - Studio before / after captures (dive → recover, hard landing). Flip to 1 if the pose_bench cost is in budget.
+
+### T-189 — Camera, audio and haptics feel (`GAMEFEEL_CAMERA_AUDIO_HAPTICS.md` §3, §6)   [lane A; C may take the pure math]
+- **Status:** OPEN, after T-188. Needs T-187's unshaken-aim fix first.
+- **Camera:**
+  - `CameraMath.shake(trauma, t)`: a 3-axis Perlin rotation with trauma²; rows at 30 / 60 / 144 fps.
+  - A `CameraFeel` Config table holding the per-action trauma (receive, block, dive, serve, a kill nearby).
+  - An FOV punch added on top of the player's FOV setting, capped.
+- **Audio:**
+  - `FeedbackMath.touchSound(kind, power, incoming, grade)`: volume and pitch tiers plus a random ±0.5 semitone; rows that it rises with power and the spread is bounded.
+  - Layered sounds per kind, wind-up and pass-by whooshes, the whistle, ambience, a crowd that grows with rally length.
+  - SoundGroups (Effects / Crowd / UI), with the crowd ducked under impacts.
+  - The **assets** need the human (his ear, uploads; the Splice connector if he connects it). Until then, use tiers of the existing sound.
+- **Haptics:** a `HapticController` with Custom `HapticEffect` waveforms per action, a support gate, and off when the setting is off.
+- **Settings tab:** a screen-shake slider (migrating `CameraKick`), a Flash effects toggle, a Haptics toggle, an Audio section and ReducedMotion defaults. Comfort caps as in §4.
+- **Accept:**
+  - the aim is identical with shake on and off;
+  - a capture strip per action;
+  - each value the human has to tune is listed in STATUS (by ear / eye / hand).
+
+### T-188 — Impact recipe system (`GAMEFEEL_IMPACT_VFX.md` §3, §6)   [lane A]
+- **Status:** OPEN, after T-187. All visual, client only, hash unchanged.
+- **The tier function:** `FeedbackMath.impactTier(kind, speed, grade?, isLocal, dist)`, pure, with its values in `Config.Feedback.Impact`. Specs: the hierarchy (spike > block > serve > set > receive; perfect > good > late), remote ≤ local, and mutations.
+- **Effects:**
+  - the burst flipbook (`VFX_ART` §4) plus streak sparks (`VelocityParallel`), drawn **behind the ball**; the old puff stays only as the low-memory fallback;
+  - **ball squash**, which needs a mesh ball because a `Shape = Ball` Part stays uniform;
+  - a speed-gated trail, cleared on hide, new path, practice reset and replay, with the spike tint;
+  - **hit-stop by tier:** dive added, a 1-frame hold on set and receive, both players hold on a stuff block, plus a vertical micro-shake;
+  - a flash on our own character (a Highlight, ≤ 8 % lift);
+  - a small camera kick on our own stuff block and on a hard perfect receive (≤ 0.5°);
+  - remote effects scaled down;
+  - an `ImpactEffects` setting.
+- **Accept:**
+  - 30 fps captures of every recipe row, local and remote;
+  - a frame check that the ball is never covered;
+  - phone PerfProbe numbers within §5's budget.
+
+### T-187 — Game-feel quick wins (`GAMEFEEL.md`; `GAMEFEEL_RESPONSIVENESS.md` §3)   [lane A; while A is down, C may take the items that need no Studio]
+- **Status:** OPEN. **First game-feel task.** Ahead of T-180 if the human wants feel first; otherwise right after T-180.
+- **Do:**
+  1. Add `Serve` to `Feedback.Kinds`: the serve is silent today.
+  2. Move the puff so it sits behind the ball, never on it.
+  3. **`GetAim` casts from the unshaken camera and the base FOV.** A row checks that the aim is identical with the kick on and off. The Architect approves this as a fix, not a gameplay change.
+  4. **Press acknowledgement**, needed because of T-179's 0.5 s window:
+     - a `PressAck(kind)` on the press frame plays a 2–3 frame "commit" micro-pose plus a soft tick, and flashes the charge bar;
+     - the armed hold stays visible until the touch fires or whiffs;
+     - a spike released before the ball arrives holds cocked, then swings when the ball enters (or whiffs when the window expires).
+  5. Spike one-shot `offset = contactAt − 1/60`, so the hand, the thump, the kick and the hit-stop line up. Receive and set contact keys are already in T-185.
+  6. `BallRenderer:RedrawNow()` after a buffered or automatic fire, so it doesn't wait a frame (Architect-approved; R-006 order kept).
+  7. **Failure feedback in matches:**
+     - a whiff plays a swish and shows "EARLY" or "LATE 40 ms";
+     - a rejected touch shows a fizzle and the reason;
+     - low stamina pulses the stamina bar red;
+     - **T-165 part 2:** show the timing grade, predicted at fire time and corrected by the server.
+  8. Shorter blend-ins (0.06–0.08 s, ease-out) for holds the player starts (stance, SetReady, block, dip). Keep the blend-outs.
+  9. The stamina bar drops instantly on a predicted spend.
+- **Accept:**
+  - 30 fps captures: press → feedback on the same frame;
+  - a measured spike sound-to-contact offset ≤ 1 frame;
+  - a test that no feedback waits on the server.
 
 ### T-186 — Defense and athletic animation pass (`docs/research/library/ANIM_DEFENSE_ATHLETIC.md`)   [lane A]
 - **Status:** OPEN, lane A, after T-185. Visual only; items tagged GAMEPLAY there are not part of this task.
