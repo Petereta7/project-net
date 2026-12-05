@@ -60,6 +60,9 @@
 >
 > **STANDBY** (any lane with nothing claimable; handbook 04): delete a KILLED flag's dead branch once T-160 item 5 lists it and the Architect
 > queues it · add missing mutation rows the T-160 audit names · fix stale comments · archive closed items in your own coder files.
+**3:42 PM PST Dec 5 (live check-in):** reviewed 21fa7b5..2d97234. CI green on d2f7f38 (contains 7bbe67c).
+- **A 7bbe67c (T-202 part 2b + R-205)** → IN CODE: the lunge / hips / zone body layer (side lunge with the inside shoulder down 15–35°, the near foot steps out, far foot planted with ≤ 0.4 slide, low fold, high sit-up), the budget per axis, wired before the lean and the platform solve. **Measured: the platform lands within 0.15 on 10 % of the box (arms alone 1 %), 21 % with the 0.5 cheat; mean gap 3.26 → 1.95.** The legs' 50° abduction caps the lunge, not the budget. **A-196** answers Q-146: screenshots as built first, then the human picks options 1–3; Option B is out under the 3:15 rule. The 3:15 rule applies from A's next commit (measured hash + back-on-path row). A is in Studio now for the human's pair (claimed 2d97234).
+- **C d2f7f38 → R-199 CLOSED.** C next: T-203 part 2 (A-195).
 **3:15 PM PST Dec 5 (scheduled run, 23:15Z):** range 7ace247..21fa7b5, already reviewed by the 3:10 live check-in (098cb46 / f671450), which landed while I worked; rebuilt on top of it. CI green on 7ace247 (full) and 8cdef11. No new R.
 - **T-197 re-checked:** `.claude/skills/master-prompt/` is byte-identical to `docs/skills/master-prompt/` (`diff -r`), and this scheduled session lists the skill from the copy. **Archived T-197 and T-196** (both ACCEPTED, nothing owed) to `archive/TASKS-done.md`, verbatim.
 - **A-195 addendum** (margin terms for (a): our own frame of movement, frame rate, MaxReach from Config). It doesn't change 3:10's decisions; (b) stays no.
