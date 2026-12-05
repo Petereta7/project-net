@@ -313,4 +313,59 @@ return function(test)
 			expect.truthy(reach + 150 / 30 <= NEAR, `{name} reach {reach} + 5 > RemoteDrawNear {NEAR}`)
 		end
 	end)
+
+	-- Mutation sweep (STANDBY, Coder C, Dec 5): 49 hand-written mutants of src/shared/BallTimebase.luau run against
+	-- BallTimebase / FreezeRemoteBall / ServeTossPredict (every spec that reaches it); 31 killed before, 45 with the
+	-- rows below. Equivalent (4): behindFree's `maxBack <= 0` guard as `< 0` (at maxBack 0 the loop samples at = 0
+	-- once and returns 0 either way); behindFree returning maxBack instead of ok at the end (ok = at = maxBack there);
+	-- step's `delay >= limit` as `>` (at delay == limit both return delay); step's `delay < want` as `<=` (at
+	-- delay == want both return want).
+	local function line(x0: number, v: number): (s: number) -> Vector3
+		return function(s: number): Vector3
+			return Vector3.new(x0 + v * s, 0, 0)
+		end
+	end
+
+	test(
+		"mutation: ahead samples the horizon itself and nothing past it; the close margin is closeSpeed x s",
+		function()
+			-- near 2, step 0.25, horizon 1: in reach first at s = 1 exactly (gap 10 x (1 - s))
+			expect.equal(BallTimebase.ahead(line(12, -10), Vector3.zero, 2, 0, 1, 0.25), 1)
+			-- in reach first at s = 1.25: past the horizon -> math.huge
+			expect.equal(BallTimebase.ahead(line(14.5, -10), Vector3.zero, 2, 0, 1, 0.25), math.huge)
+			-- a still ball 10 studs out of reach, the root closing at 10: s = 1 exactly, not one step early
+			expect.equal(BallTimebase.ahead(line(12, 0), Vector3.zero, 2, 10, 2, 0.25), 1)
+		end
+	)
+
+	test(
+		"mutation: behindFree starts one step back, stops at a gap of exactly 0, samples every step",
+		function()
+			-- 12 studs out flying +X at 40: 0.25 s back it is exactly at near (gap 0) -> that sample is in reach
+			expect.equal(BallTimebase.behindFree(line(12, 40), Vector3.zero, 2, 0.5, 0.25), 0)
+			-- in reach now but not behind: now is ahead's job, the stretch behind is free
+			expect.equal(BallTimebase.behindFree(line(0, 40), Vector3.zero, 2, 0.5, 0.25), 0.5)
+			-- 30 studs out at 40: back 0.25 / 0.5 free (20 / 10 studs), 0.75 in reach -> 0.5
+			expect.equal(BallTimebase.behindFree(line(30, 40), Vector3.zero, 2, 1, 0.25), 0.5)
+			-- negative maxBack -> 0, with or without a root
+			expect.equal(BallTimebase.behindFree(line(100, 0), Vector3.zero, 2, -0.1, 0.25), 0)
+			expect.equal(BallTimebase.behindFree(line(100, 0), nil, 2, -0.1, 0.25), 0)
+		end
+	)
+
+	test(
+		"mutation: limit / adopt / step never go negative and step grows only toward min(target, limit)",
+		function()
+			expect.equal(BallTimebase.limit(0.1, RATE, -0.05), 0)
+			expect.equal(BallTimebase.limit(-1, RATE, 1), 0)
+			expect.equal(BallTimebase.adopt(0.1, -0.2, MAX), 0)
+			expect.equal(BallTimebase.step(0.1, -0.2, 0.1, GROW, 1 / 60), 0)
+			-- the regrowth stops at the limit even when the target is above it
+			expect.equal(BallTimebase.step(0.095, 0.1, 0.25, 0.5, 1 / 60), 0.1)
+			-- a negative dt (or grow) never shrinks the delay
+			expect.equal(BallTimebase.step(0.05, 0.2, 0.1, 0.5, -1 / 60), 0.05)
+			-- a negative delay at or above min(target, limit) comes back as 0
+			expect.equal(BallTimebase.step(-0.1, 0.2, -0.2, GROW, 1 / 60), 0)
+		end
+	)
 end

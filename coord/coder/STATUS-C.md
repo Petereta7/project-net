@@ -1067,3 +1067,23 @@
   and src restored before commit (no src diff in d8b542fb). check_all PASS (7 checks, affected 22 of 285 specs; 128 passed + 2909
   cached). The default-hash WARN (Config / TuneList since 265b6946, other lanes) is not from this change. Studio: none needed.
 - **Next (C):** T-177 (after the human's key) -> STANDBY.
+
+### STANDBY: BallTimebase mutation rows — DONE (Coder C)
+- **Baseline:** origin/main cc0f4578 (claim 79033fce); default hash a9923504; predicted: tests only, no hash change. Lane C's queue is
+  still empty (T-177 waits on the human's read-only key; B's next items are in the bot files), so handbook 04 standby.
+  `tests/BallTimebase.spec` had no mutation notes. BallTimebase is the client's remote-touch draw delay (R-072 / A-064, networking).
+- **Sweep:** 49 hand-written mutants of `src/shared/BallTimebase.luau` (cap's guards / clamp, ahead's nil root / horizon / near / NaN /
+  close margin / start, behindFree's guards / floor / start / cap / direction / near / NaN / boundary / step, limit, adopt, step's floor /
+  drop / want / grow / tail), run against every spec that reaches it: BallTimebase, FreezeRemoteBall, ServeTossPredict. **31 killed before.**
+- **Changed (tests only):** `tests/BallTimebase.spec.luau` +3 `mutation:` rows on hand-built straight paths (near 2, step 0.25, exact in
+  floating point): ahead samples the horizon itself (in reach at s = 1 exactly -> 1) and nothing past it (s = 1.25 -> math.huge), and the
+  close margin is closeSpeed x s (s = 1, not one step early); behindFree treats a gap of exactly 0 as in reach, starts one step back (in
+  reach now but free behind -> maxBack), samples every step (0.5, not 0.25), and a negative maxBack gives 0 with or without a root; limit /
+  adopt / step never go negative, step's regrowth stops at the limit when the target is above it, a negative dt never shrinks the delay.
+- **Result:** **45 of 49 killed, 4 equivalent**, listed with reasons in the spec comment (behindFree's `maxBack <= 0` as `< 0`; its end
+  returning maxBack instead of ok; step's `>=` as `>` and `<` as `<=`, which return the same value at the equal point).
+- **Hash:** tests only; a9923504 unchanged.
+- **Checks:** src/shared/BallTimebase.luau restored after the sweep (no src diff). check_all PASS (7 checks, 302 s, affected 22 of 285
+  specs; fast 219 passed + 2749 cached). The default-hash WARN (Config / TuneList since 265b6946, other lanes) is not from this change.
+  Studio: none needed.
+- **Next (C):** T-177 (after the human's key) -> STANDBY.
