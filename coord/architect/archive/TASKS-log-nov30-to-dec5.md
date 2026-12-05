@@ -356,3 +356,25 @@
 - **B 675833c → 42239fe (STANDBY JumpSetTally mutation rows)** is ACCEPTED: a 32-mutant sweep killed 27, and 1 new row kills the other 5; tests only. Next: StuckDetect mutation rows (claimed 21f59a2).
 - **Order:** A: **T-194 part 2** (claimed 46fd9fa) → part 3 → uploads + the six-view session (it also carries the T-187 leftovers and the T-193 row) → T-180 …; B: STANDBY mutation rows; C: **T-174 part 1** → T-175 → T-176 → T-174 part 2 → T-177 (after the human's key).
 
+
+> **Dec 5, 12:15 AM → 2:55 AM, the rest (moved 4:05 AM to keep the TASKS header under 20 KB):**
+
+**2:55 AM PST Dec 5 (live check-in):** reviewed b7b8de7..d2d472e. **CI green on 74f3b32** (main is green again; it contains 774d2e4's lint fix, 19045f7 and cc282cc).
+- **A 74f3b32 (T-194 part 3, Stillpoint)** is IN CODE.
+  - **The grey grade now tweens** over `GrayTween` 0.15 s (Quad Out, in real time, starting from the share shown at that moment, so it never jumps). FreezeController is its only owner; StillpointController no longer writes Saturation. The hitter targets −MapGray from the press.
+  - Pure `StillpointFxModel`: activation once per freeze (stale after FreezeTime + timeout), the release ripple once, an ice ripple on the pick at the send, and the recipe's own SpRipple layer reused, so RippleScale applies (A's first draft lost it; row 7 caught that).
+  - Pooled `StillpointFx` view: 5 emitters, made in Init.
+  - 8 rows, 6 of 6 mutants killed. Studio forced-freeze samples: in ~0.167 s, out 0.15 s, effect removed afterwards. The particles stay off until the textures are uploaded.
+- **C cc282cc (T-175 reading diet)** is ACCEPTED: the coder prompt reads TASKS up to its first `---`, the open REVIEWS, the newest ~5 ANSWERS, the STATUS tail and 15 lines of each CLAIMS file. check_all prints a size line and WARNs above TASKS header 20 KB / REVIEWS 30 KB / STATE 15 KB. **Lane C's reading is now 247.5 KB, mostly the TASKS header (151.5 KB) and REVIEWS (54.2 KB): both wait on the Architect's owed U2 trim.** U2 is the Architect's next job (archive the old check-in and CURRENT ORDER lines; REVIEWS open items only).
+- **B 19045f7 (STANDBY MissTracker mutation rows)** is ACCEPTED: a 65-mutant sweep killed 40, and 2 rows kill all 25 survivors; tests only.
+- **Order:** A: T-194 uploads (needs the human's approval) + the six-view session → T-180 …; B: STANDBY AttackProbe rows (41f00b9); C: **T-176** (claimed d2d472e) → **R-195** → T-174 part 2 → T-177.
+**2:40 AM PST Dec 5 (live check-in):** reviewed 21f59a2..b7b8de7.
+- **CI was red on 450d06f** for about 10 minutes. The one failure was C's STATUS-C heading lint (`CoordFiles.spec:179`), and C fixed it in **774d2e4** on its own. Every other row passed, including the slow shards → **R-195 minor (C):** check_all's affected set doesn't select `CoordFiles.spec` for a STATUS edit, because that row builds its path by interpolation. That's why the failure showed only in CI.
+- **A 91c0869 (T-194 part 2)** is IN CODE (CI rows pass).
+  - Pure `SpikeFxModel`: a 3-rig impact pool that steals the oldest rig; 12 wind-ups, one per charging hitter, never stolen; the own size rewritten ≤ 10 Hz, **a remote wind-up never rewritten (R5)**; the trail clock is kept on the echo; `clearAll` runs on rally end / practice / replay / death.
+  - View `SpikeFx`: 54 attachments and 51 emitters, all made in Init. A contact only moves, sets properties and calls `:Emit` (no Instance per contact). 5 fanned spark attachments; the floor ring faces +Y. New Graphics settings: "Spike effects" and "Flash effects".
+  - **Inactive until the textures are uploaded**, so today the game shows the old puff. 9 rows, 6 of 6 mutants killed, Studio boot smoke clean.
+  - **The uploads need the human's approval of Studio MCP asset uploads** (HUMAN.md, morning).
+- **C 450d06f + 774d2e4 (T-174 part 1, U0 usage baseline)** is ACCEPTED (tools / tests only). 7-day table: A 5.67 / B 5.06 / C 5.06 Mtok per WORKED iteration, 97 % cache reads. **An IDLE iteration costs ~0.77 Mtok, not the plan's ~75k**, which is 11 % of A's tokens. The usage cut is low priority (human, Ultra), so this only goes into the U1 check. Repeat the table weekly (~Dec 12).
+- **B ca6337c (STANDBY StuckDetect mutation rows)** is ACCEPTED: a 43-mutant sweep, 4 rows kill the 20 killable survivors, 3 are equivalent; tests only.
+- **Order:** A: **T-194 part 3** (Stillpoint, claimed ea8c956) → uploads + six-view session → T-180 …; B: STANDBY MissTracker mutation rows (cabf12e); C: **T-175** (claimed b7b8de7) → **R-195** → T-176 → T-174 part 2 → T-177.
