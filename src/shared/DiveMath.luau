@@ -165,6 +165,16 @@ function DiveMath.dropOnDeath(health: number, diving: boolean): boolean
 	return diving and health <= 0
 end
 
+-- R-193 part 2 (A-181): on Humanoid.Died the server owns the dead assembly, which still carries the lunge's flat speed.
+-- Keep only the vertical part so the body falls instead of flying on; a non-finite Y (NaN / inf) becomes 0.
+function DiveMath.deathVelocity(v: Vector3): Vector3
+	local y = v.Y
+	if y ~= y or y == math.huge or y == -math.huge then
+		y = 0
+	end
+	return Vector3.new(0, y, 0)
+end
+
 -- Horizontal unit dive direction: the move direction, else the facing `look`, else +X.
 function DiveMath.direction(moveDir: Vector3, look: Vector3): Vector3
 	return TouchMath.flatUnit(moveDir) or TouchMath.flatUnit(look) or Vector3.xAxis

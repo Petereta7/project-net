@@ -699,3 +699,18 @@
 - **Checks:** `[check_all] PASS: all 6 checks (124 s; step 4 local; cache + affected 23 of 272 specs); fingerprint 91c5d38ddff9`;
   test_all 257 passed + 2559 cached = 2816 (first run). CI: `gh` not installed here. Studio: none needed.
 - **Next (C):** T-179 (press window 0.5 s), then T-174 part 1.
+
+### R-193 part 2 — FIXED (Coder C)
+- **Fix (A-181):** pure `DiveMath.deathVelocity(v)` = `Vector3.new(0, v.Y, 0)`, with a non-finite Y (NaN / ±inf) becoming 0. `PlayerStateService.watchCharacter`
+  connects `humanoid.Died:Once` for each player character (state `diedConn`; it is disconnected on the next character and in `remove`). On death,
+  `stopDeadBody` writes `deathVelocity` to every unanchored BasePart's `AssemblyLinearVelocity` once. It runs on every death: on a still body
+  (falling out of the world, no dive) the write is harmless. Bots have no player character, so nothing changes for them.
+- **Rows (`tests/Dive.spec`):** "deathVelocity zeroes the flat part, keeps Y, NaN-safe": 117 / −3 / 82.9 → (0, −3, 0); −X rising; zero; NaN Y, NaN flat,
+  +inf / −inf Y. These are exact per-component checks; `vecNear` would let a NaN through. Plus a source row that checks the Died hook, the
+  deathVelocity write and the `remove()` disconnect. **Mutants, all 6 killed:** X kept; guard removed; NaN-only guard (the inf rows); Y dropped; hook
+  call removed; `remove()` disconnect removed.
+- **Hash:** `lune run tools/default_hash --record` → **177f502c**, unchanged (inputs e925f9dfabee, HEAD a418e61a).
+- **Checks:** `[check_all] PASS: all 6 checks (401 s; step 4 local; cache + affected 131 of 272 specs); fingerprint 9200f779f0de`. CI: `gh` isn't installed here.
+- **Owed (lane A, Studio batch):** the R-193 row per A-181. Read the **server copy** after a reset on the 3rd lunge frame: ≤ 0.5 studs/s flat within 2 frames
+  of Died. Log the client copy's ~17-frame lag, but it doesn't fail the row.
+- **Next (C):** T-191 → T-179 → T-193 → T-174 part 1.

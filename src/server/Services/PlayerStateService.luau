@@ -93,6 +93,7 @@ type PlayerState = {
 	paidCharge: number, -- charge actually paid for the current airtime (T-012: reduced to what was affordable)
 	characterConn: RBXScriptConnection?,
 	stateConn: RBXScriptConnection?,
+	diedConn: RBXScriptConnection?, -- R-193 part 2: the current character's Humanoid.Died
 	lastSent: Types.PlayerStatePayload?,
 }
 
@@ -134,16 +135,34 @@ local function onHumanoidState(state: PlayerState, old: Enum.HumanoidStateType, 
 	state.paidCharge = Stamina.spendForJump(state.stamina, pending or 0, t, costMultiplier(state, t))
 end
 
+-- R-193 part 2 (A-181): when a player's character dies the server takes ownership of the dead assembly, which still
+-- carries the lunge's flat speed (measured 117 -> 82.9 studs/s, the body flew 170 studs during the respawn). Zero the
+-- flat velocity of every part once; vertical is kept so it still falls. Runs on every death (harmless on a still body).
+local function stopDeadBody(character: Model)
+	for _, part in character:GetDescendants() do
+		if part:IsA("BasePart") and not part.Anchored then
+			part.AssemblyLinearVelocity = DiveMath.deathVelocity(part.AssemblyLinearVelocity)
+		end
+	end
+end
+
 local function watchCharacter(state: PlayerState, character: Model)
 	if state.stateConn then
 		state.stateConn:Disconnect()
 		state.stateConn = nil
+	end
+	if state.diedConn then
+		state.diedConn:Disconnect()
+		state.diedConn = nil
 	end
 	state.jumpPaid = false
 	local humanoid = character:WaitForChild("Humanoid", 10)
 	if humanoid and humanoid:IsA("Humanoid") and character.Parent then
 		state.stateConn = humanoid.StateChanged:Connect(function(old, new)
 			onHumanoidState(state, old, new)
+		end)
+		state.diedConn = humanoid.Died:Once(function()
+			stopDeadBody(character)
 		end)
 	end
 end
@@ -171,6 +190,7 @@ local function add(player: Actor)
 		paidCharge = 0,
 		characterConn = nil,
 		stateConn = nil,
+		diedConn = nil,
 		lastSent = nil,
 	}
 	states[player] = state
@@ -196,6 +216,9 @@ local function remove(player: Actor)
 	end
 	if state.stateConn then
 		state.stateConn:Disconnect()
+	end
+	if state.diedConn then
+		state.diedConn:Disconnect()
 	end
 end
 

@@ -162,6 +162,53 @@ return function(test)
 		expect.equal(DiveMath.dropOnDeath(100, false), false, "alive, not diving")
 	end)
 
+	-- Mutation (seen, restored): deathVelocity keeping v.X -> the "flat zeroed" row fails; returning v.Y unguarded ->
+	-- the NaN / inf rows fail.
+	test("R-193 part 2: deathVelocity zeroes the flat part, keeps Y, NaN-safe", function()
+		-- Exact component checks (not vecNear: a NaN component compares false against any tolerance and would pass).
+		local function same(v: Vector3, x: number, y: number, z: number, what: string)
+			expect.equal(v.X, x, what .. " X")
+			expect.equal(v.Y, y, what .. " Y")
+			expect.equal(v.Z, z, what .. " Z")
+		end
+		same(DiveMath.deathVelocity(Vector3.new(117, -3, 82.9)), 0, -3, 0, "flat zeroed, Y kept")
+		same(DiveMath.deathVelocity(Vector3.new(-40, 12.5, 0)), 0, 12.5, 0, "rising, -X")
+		same(DiveMath.deathVelocity(Vector3.zero), 0, 0, 0, "still body (fall-out death, no dive)")
+		same(DiveMath.deathVelocity(Vector3.new(5, 0 / 0, 5)), 0, 0, 0, "NaN Y -> 0")
+		same(DiveMath.deathVelocity(Vector3.new(0 / 0, 4, 0 / 0)), 0, 4, 0, "NaN flat -> 0")
+		same(DiveMath.deathVelocity(Vector3.new(1, math.huge, 1)), 0, 0, 0, "inf Y -> 0")
+		same(DiveMath.deathVelocity(Vector3.new(1, -math.huge, 1)), 0, 0, 0, "-inf Y -> 0")
+	end)
+
+	-- Mutation (seen, restored): dropping the Died hook, the deathVelocity write or the remove() disconnect -> this row fails.
+	test(
+		"R-193 part 2: the server zeroes a dead character's flat velocity on Humanoid.Died (source rows)",
+		function()
+			local fs = require("@lune/fs")
+			local src = fs.readFile("src/server/Services/PlayerStateService.luau")
+			expect.truthy(
+				string.find(src, "state.diedConn = humanoid.Died:Once(function()", 1, true),
+				"Died hook per character"
+			)
+			expect.truthy(string.find(src, "stopDeadBody(character)", 1, true), "the hook stops the body")
+			expect.truthy(
+				string.find(
+					src,
+					"part.AssemblyLinearVelocity = DiveMath.deathVelocity(part.AssemblyLinearVelocity)",
+					1,
+					true
+				),
+				"every part's velocity goes through deathVelocity"
+			)
+			local _, removeAt = string.find(src, "local function remove(player: Actor)", 1, true)
+			expect.truthy(removeAt, "remove() found")
+			expect.truthy(
+				string.find(src, "state.diedConn:Disconnect()", removeAt, true),
+				"remove() disconnects the hook"
+			)
+		end
+	)
+
 	test("dive box hugs the floor ahead of the root", function()
 		local root = CFrame.lookAt(Vector3.new(-20, 3, 6), Vector3.new(-20, 3, 7)) -- facing +Z
 		local box, size = TouchMath.diveBox(root, 1)
