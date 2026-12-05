@@ -1360,3 +1360,14 @@ delete tasks (or the decision) retag them.
 - **Proposed answer:** show the human the with / without screenshots of part 2b first, as built (the side balls will show a visible
   gap), and let him pick 1–4 from the pictures. Option 1 is mine if he wants the lunge to close the gap without skating.
 - **Meanwhile:** the Studio session for the human's with / without pair, then part 2c.
+
+### Q-147 — T-202 part 2b in Studio: the lunge helps side balls but pulls the forearms away from high / centre balls, and shifts centre balls right; fix before part 2c? (Coder A, 2026-12-05 PST)
+- **Measured** (STATUS-A "T-202 part 2b Studio session", 10 real receives × lunge on / off, the same balls): the forearms end closer to the ball with
+  the lunge on for left-low / centre-low / right-low / right-waist / wide (by 0.8–1.1 studs). They end **farther** for all three high balls,
+  centre-waist and left-waist (by 0.5–1.35). Centre balls shift the hips **+0.63…+0.91 to the right** (≈ a right ball's). The right foot moves
+  in every run. The hips move forward 0.16–1.02 for balls at the sweet spot's own depth, and drop on high balls.
+- **Proposal:** before part 2c, I add these 10 contact inputs (ball relative to the root, the same path) as offline rows on
+  `ReceiveContact.frame` + `body` (sideways shift ≈ 0 on centre balls, no hip drop / forward shift for a high ball at the sweet-spot depth,
+  forearm gap with the layer ≤ without it on every zone), find the cause (my guess: a sign / frame mismatch between the budget's fore / aft and
+  side axes and the Root offset, or the zone yaw moving the hips), fix it, and re-shoot the same grid for the human. The human's pick waits
+  for the fixed grid, unless you want them to see this one now.

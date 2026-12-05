@@ -6963,3 +6963,64 @@ The lunge / hips / zone body layer is built and wired; the budget is per axis. T
 - **Scope / hash:** client pose only. Nothing in the sim reads ReceiveContact / BodyAnimator / `Anim.ReceiveContact`, so the default hash **a1ba1027 is unchanged by reasoning** (check_all's WARN names Config / TuneList for the new `Anim.*` keys).
 - **Studio:** none in this commit. **Next (A):** the short Studio session for the human's with / without pair (`sync_stamp --deep`, input lock, left / centre / right × low / waist / high + one wide ball, side + gameplay camera, `Anim.ReceiveContact.On` 1 vs 0) + real-contact coverage from Bots6. Then part 2c.
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (383 s, full: Config changed, 294 specs; 219 passed + 2978 cached + 2 pending = 3199). The first full run caught Config.spec's non-negative rule on the zone keys (allowed as pose data, as LowY / Run keys are). The hash WARN names Config / TuneList (new `Anim.*` keys) and TouchMath / Types (other lanes' earlier commits). This commit doesn't move the sim.
+
+### T-202 part 2b Studio session: the human's with / without lunge pair (10 receives × lunge on / off × side + gameplay camera); side lunges read, but high / centre balls end farther from the forearms with the lunge on, and centre balls shift the hips right → Q-147 (Coder A)
+- **Session:** one Play Solo on test spike (PlaceId 88471203703459), base 2d97234c (the claim; code = 7bbe67c8). Rojo serving.
+  `tools/sync_stamp --deep` in Edit gave **2 problems, both the known `FxMath` twin**: `duplicate ReplicatedStorage/Shared/FxMath x2`
+  and one copy stale (studio 11710 B, disk 13794 B). Every other script was current (185 of 187 OK). No VFX row in this session, so nothing was parked.
+  - Practice Off (PracticeDebug), role Player (RoleDebug). **Input lock ON** for the whole session (read back true) and **OFF** at the end
+    (read back false). The character was placed client-side at (−10, 3, 0) facing the net (+X; its right = +Z). It was driven only by
+    `InputInject`: BumpStance held, PrimaryHit pressed when the drawn ball was < 6 studs from its target and released when the ball reached
+    the target (≤ 0.35 stud or the closest frame), so each touch fires at the zone point and not at box entry.
+  - Balls: `BallDebugLaunch` (Serve feel, g 60.7, drag 0.17) from (8, 8, z/2), v0 solved with `Trajectory` so the centre passes
+    root + (1.4 fwd, y, z) at 1.0 s. Heights y −1.2 / +0.2 / +1.8 (Config LowY / WaistY / HighY). Sides z −2.5 / 0 / +2.5. The same launch was
+    used for On 1 and On 0. `Anim.ReceiveContact.On` was set through the server `TuneDebug` and **reset after (read back 1 on the server and the client)**.
+  - Every touch: `Receive by Peter3ta`, reconcile **0.000 studs**, server contact = the target within 0.15 stud, except:
+    - **left-high** fired at box entry, (−9.17, 3.54, −2.54) instead of y 4.8, both runs (`Receive buffered: ball entered 0.033 s after release`);
+    - **wide ball:** at side **4.5**, the ball never entered the box (`Receive buffer expired … (whiff)` ×2, landed IN at z 4.63), so I used side
+      **3.8**, which touched (late grace 0.02 s) in both runs.
+  - Captures: each run's every BasePart CFrame + the drawn ball were recorded at RenderStepped (Last + 5), which is what's on screen. The contact
+    frame is the frame with the drawn ball closest to its target. An anchored copy of the rig at that frame + a marker ball (yellow) + a forearm-mid dot
+    (red, the mean of the two LowerArms) were played back through the side camera (10.5 studs on the ball's side, level) and an emulated
+    gameplay camera (Config.Camera: 12 back, focus +2, 1.5 right, 10° down), in one `video_capture` (1408×560, 757 frames). I cut the frames
+    offline with cv2 from an on-screen binary index (40 of 40 segments decoded). The parked live character shows small in the background of the
+    right-side views (−30, 3, −40).
+  - Nothing edited or saved in Studio. Console: no game-code errors (the place's own `rbxassetid://203785492` ×3 and one RootReport fallback
+    from the teleport, as before; one error from my own probe, a `Shape` read on Terrain).
+- **Files (`coord/coder/captures/`):** `t202-lunge-<zone>.jpg` for each zone (centre / left / right × high / waist / low and `wide-right-waist`;
+  4 tiles: side ON | side OFF | game ON | game OFF), and the grid `t202-lunge-grid.jpg` (10 rows, captioned: the ball nudge (cheat) and the
+  on-time contact key come in part 2c). **The grid is in `coord/coder/` because `docs/**` is the Architect's.** Please copy it to
+  `docs/art/picks/receive-lunge.png` for the pick.
+- **Numbers at the contact frame** (ball radius 0.938; "gap" = ball centre → forearm mid, so ~0.94 would be the ball resting on the forearms;
+  hips = LowerTorso centre moved since the run's first frame, world: fwd / down / side (+ = right); with the lunge OFF it is 0.00 everywhere):
+
+  | zone | gap ON | gap OFF | hips ON (fwd, down, side) | shoulders L−R ON / OFF |
+  |---|---|---|---|---|
+  | left-low | **0.35** | 1.33 | 1.02, −0.29, −0.69 | 0.47 / 0.41 |
+  | left-waist | 1.38 | 0.91 | 0.71, −0.32, −0.72 | 0.39 / 0.21 |
+  | left-high | 2.75 | 1.40 | 0.35, −0.12, −0.76 | 0.18 / 0.28 |
+  | centre-low | **0.13** | 0.91 | 0.62, −0.30, **+0.63** | 0.07 / −0.27 |
+  | centre-waist | 1.34 | 0.63 | 0.49, −0.34, **+0.76** | 0.09 / −0.12 |
+  | centre-high | 2.69 | 1.69 | 0.29, −0.29, **+0.91** | 0.14 / −0.77 |
+  | right-low | **1.48** | 2.65 | 0.48, −0.31, +0.76 | 0.28 / −0.41 |
+  | right-waist | **1.38** | 2.29 | 0.35, −0.33, +0.87 | 0.20 / 0.16 |
+  | right-high | 2.52 | 2.60 | 0.16, −0.29, +1.00 | 0.21 / 0.12 |
+  | wide-right-waist (3.8) | **2.58** | 3.62 | 0.37, −0.29, +0.86 | 0.26 / 0.15 |
+
+  - **What the frames show:** with the lunge on, the body visibly moves toward side balls (right-waist / right-low / wide: the trunk drops and
+    shifts right under the ball, the forearms come ~1 stud closer; left-low: the forearms meet the ball). Low balls fold forward.
+  - **Not as intended (→ Q-147):**
+    1. **Centre balls shift the hips 0.63–0.91 to the right**, about as much as a right ball (+0.76–1.00). A centre ball should shift ~0 sideways.
+       Left balls get −0.69…−0.76, so it looks like a right-hand bias. The right foot moves 0.70–1.31 (its part centre) in **every** On run,
+       left balls included; the left foot 0.00–0.45.
+    2. **High balls (all three), centre-waist and left-waist end farther from the forearms with the lunge on** (by 0.5–1.35 studs): the hips
+       still drop 0.12–0.34 on high balls ("down only") and the trunk pitches forward, so the arms go down and away from a ball at chest height.
+    3. The hips move **forward 0.16–1.02** for balls at the sweet spot's own depth (fore / aft offset 0).
+  - Caveat: "hips" is the LowerTorso part's centre, so trunk rotation moves it too. It isn't the Root offset itself. Not diagnosed: no code
+    changed in this session.
+- **Not done:** R-205 item 2's real-contact coverage from a Bots6 recording (max / p95 miss on real receive / dig contacts). It stays owed and
+  goes with part 2c's Studio session.
+- **Hash:** no code changed. `lune run tools/default_hash` on this tree → **a1ba1027** (inputs fc6088477f3c, HEAD 2d97234c), unchanged.
+- **Next (A):** Q-147 (my proposal: diagnose items 1–3 offline in `ReceiveContact.body` / BodyAnimator with these 10 contact inputs as rows
+  first, then part 2c).
+- **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (86 s; step 4 local; cache + affected 7 of 296 specs)`, test_all 230 passed + 2979 cached + 4 unaffected + 2 pending = 3215. No code in this commit (captures + coord files).
