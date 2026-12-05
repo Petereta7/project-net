@@ -1063,3 +1063,7 @@
   wrap in nextOpponents; `friends > 1` vs `>= 1` / `> 0`; `n >= 2` vs `n >= 1`; three that differ only at n = 0, which no caller
   passes; Block's target Z, which floorTarget clamps anyway).
 - **Hash:** tests only; a9923504 unchanged.
+- **Checks:** the interrupted sweep had left the last mutant (clampLane returns z) in src; it was confirmed killed by the clamp row
+  and src restored before commit (no src diff in d8b542fb). check_all PASS (7 checks, affected 22 of 285 specs; 128 passed + 2909
+  cached). The default-hash WARN (Config / TuneList since 265b6946, other lanes) is not from this change. Studio: none needed.
+- **Next (C):** T-177 (after the human's key) -> STANDBY.
