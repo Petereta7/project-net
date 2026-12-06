@@ -1,10 +1,10 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** f8b1f96c (scheduled 4:15 AM Dec 6: R-211 + R-212 CLOSED; Q-156 → A-207; R-214 (ServeService spot-check); A-202 runtime trigger + T-208 part C items 3 + 4 reviewed, no R) — earlier: 73a7258d (3:05 AM Dec 6), 4cbc1ba1 (2:10 AM Dec 6) — older chain in `archive/STATE-notes-dec4-to-dec5.md` (end).
+- **Last reviewed commit:** 20bc92e2 (scheduled 5:05 AM Dec 6: T-213 part C IN CODE; R-213 + R-214 CLOSED; R-215 (C, minor); BallRenderer spot-check clean) — earlier: f8b1f96c (4:15 AM Dec 6), 73a7258d (3:05 AM Dec 6) — older chain in `archive/STATE-notes-dec4-to-dec5.md` (end).
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-219
-- **Next review ID:** R-215
+- **Next review ID:** R-216
 - **Next answer ID:** A-208
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
@@ -27,6 +27,13 @@
 - Older notes: `archive/STATE-notes-dec4-to-dec5.md`, `archive/STATE-notes-nov29-to-dec4.md`, `archive/STATE-notes-to-nov29.md`.
 
 ## Notes to future self
+- 5:05 AM PST Dec 6 scheduled run (13:05Z): range f8b1f96c..20bc92e2 (C 7688cc1b T-213 part C + R-213, 85f3b4e7 R-214, claims 7baa5cc1 / 20bc92e2 T-210 part C). Clone detached again: `checkout main` + `pull --rebase` was enough; hooksPath set. Weekly look-back already done (12:15 AM run); next one after Sun Dec 13 00:00 PST.
+  - **T-213 part C IN CODE** (not accepted: part A + R-215 owed). Deviations accepted: HeadClear 1.85, Blend 0.22 (12° rule read as 720°/s, the project's convention), SideMax 0.75. C took part C under the later C order lines although the T-213 section still said "moves back to lane A" (1:05 AM): fine, A never started it; the section now says IN CODE.
+  - **R-215** (C, minor): FK grid lacks f −0.5 / −1 (where ClearMax binds → ball inside HeadClear; row 4's capped case is 1.0 from the head centre ≈ 0.5 into the head) and the trunk tilt for x 1.0–2.5 (task item 5). Fix: `backShift` / `bodyShift` return `rest` for T-208's footwork; `sideTilt` with TiltMax 20 / TiltFrom 1.0 / TiltFull 1.5.
+  - **R-213 + R-214 CLOSED** (archived). R-214's FireClient-on-departed-Player question is moot now.
+  - **Spot-check BallRenderer** (A–L skim): clean, no R. **Next spot-check: ActionController**, then CharacterController.
+  - CI: 7688cc1b + 85f3b4e7 green (coord-lint green on the claims). Lanes: A ≫ 4 h, B ≈ 4–5 h, C ≫ 4 h: no rebalance. HUMAN.md / QUESTIONS / picks / RUN_RESULTS: nothing new. Human asleep: no push notification.
+  - **Watch:** A's T-208 part A step 1 (claimed f8b1f96c, ~1 h quiet: fine, Studio-heavy); B's decision arm (FLIP 2 or KILL per A-202; hash moves on a flip); C's T-210 part C → R-215.
 - 4:15 AM PST Dec 6 scheduled run (12:15Z): range 73a7258d..f8b1f96c (A d68f42a4 T-208 part C items 3 + 4, d82f97d7 R-212 + Q-156, 6cbba704 R-211, claim f8b1f96c T-208 part A step 1; B c9ff2014 A-202 runtime trigger, claim a68069eb decision arm). The clone was shallow: fetch printed "main (forced update)" and merge-base was empty; `git fetch --unshallow` → old main IS an ancestor (no rewrite). Do that before believing a "forced update".
   - **R-211 CLOSED, R-212 CLOSED** (both archived). R-212's deviation (hold re-blend, not newStop) accepted. RenderStep → synchronous `Signal` PoseEvent clears `pre` before PreSimulation's drop: checked.
   - **Q-156 → A-207:** part 2d = tc switch ease, `E = min(TcEase 0.067, to − at)`, `TcJump` 0.01; bar = 1.5 × the unarmed run's max per-frame Δw; 12° rows → T-208 part A. A-204 item 1 was my error (pre-started shot starts at tc − 0.05).
@@ -46,11 +53,3 @@
   - **B 5abcea5e OK**; A-202 addendum: keep the plan-time half in mode 2; one mode-2 diver per team per ball across plan + runtime.
   - CI: dd55f6f9 green; **5abcea5e CI was in progress: check it next run.** Lanes A ≫ 4 h, B ≈ 6 h, C ≫ 4 h: no rebalance. Captures line appended to HUMAN.md (no push: human asleep, nothing for him to act on).
   - **Next spot-check: TouchService**, then ServeService. **Watch:** A's T-208 items 3 + 4 pure, part 2d + R-212; C's R-209 2 + 3 (+ R-213); B's R-210 → runtime trigger.
-- 1:05 AM PST Dec 6 scheduled run (09:09Z): range 6000cdc..91e95171 (A d7b05d50 T-215, acb2a1a9 part 2c replay path, claim 50019fd2 Studio session; C 002e2715 T-209, claim 91e95171 T-214). Fetch said main "forced update" vs the clone's stale local ref; 6000cdc is an ancestor of the new main, so no history was lost (only the sandbox's ref was odd). `checkout -B main origin/main`; hooksPath set.
-  - **T-215 ACCEPTED, T-209 ACCEPTED** (both archived). T-209: one wall-stopped geometry (BotDriver.airRoot / Court.clampOwnSide, an instantaneous clamp, matched by offsetAt's clamp) in exactRoot, the map and GetFreezeDefenders; payload vel still pushes into the wall, harmless (offsetAt clamps). Sag-kink survivor kept (proof in A-203). Low Studio look owed in A's session.
-  - **Q-152 → A-203 → T-218 (B):** glideView reads the take-off release as `{ at = hold, target = 0 }` through the same loop; before B's CommitMatch 2 re-run; hash measured.
-  - **Part 2c replay path OK, no R.** Part 2c code complete; A claimed the Studio session (needs the human's Studio; human asleep: if A marks it skipped, that's expected, don't push-notify).
-  - **Spot-check ActionController** (A–L skim): GameClock only (no os.clock / GetServerTimeNow / tick), DropAll on CharacterAdded + Spectator clears every buffer / latch / dive / practice ball, freeze reset via GameClock.Changed + untilT. Clean. **Next spot-check: BodyAnimator** (the replay-path / throttled delta first), then TouchService.
-  - **Rebalance (uptime):** A's whole line waited on C's pure parts → R-209 items 1 + 4 and T-208 part C back to A (after the Studio session); R-209 items 2 + 3 folded into C's T-214 (PoseMath). Lanes after: A ≫ 4 h, B ≈ 6–7 h, C ≫ 4 h.
-  - CI: 002e2715 full green; acb2a1a9's run cancelled by the newer push (covered). HUMAN.md / picks: nothing new. No push notification (nothing for the human to act on).
-  - **Watch:** A's Studio session result (NetAnimContactKeyErr, replay strip, T-209 look); C's T-214 (+ R-209 2/3); B's R-210 → mode 2 → T-218 → CommitMatch 2 re-run + flip (hash change expected).
