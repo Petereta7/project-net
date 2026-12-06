@@ -1627,3 +1627,20 @@ delete tasks (or the decision) retag them.
   I'll re-measure after the fix.
 - **Meanwhile:** `Rigid` stays 0, so nothing ships. Next I do step 2's other items (the Waist tilt, the A-206 shape / PoseGuard / 12° rows),
   unless you answer first.
+
+## Q-162 — T-224: a spot-locked human plays the role of the slot he swaps into, not "the outside" (Coder C)
+- **What I built (T-224 item 2, the swap):** before every serve the locked player takes the **lineup slot** standing on his spot this
+  rotation, and that slot's player takes his old slot (`AutoPositions.assign`; a bot's slot is refilled by a Mate as with the old role
+  lock). The slot is the one source of truth for the serve, the front / back row and the bots' start formation, so all of those stay
+  right with no change in BotBrain / BotTeam / MatchSim, and nobody stands on top of anybody.
+- **The side effect vs item 5:** the role a slot plays is `BotTeam.roleFor(slot)`, so a human locked on front-left (real 4) plays the
+  role of whichever slot is in position 4 that rotation: opposite, outside, middle, **setter**, outside, middle over the six. Item 5
+  says "a human locked front-left is the outside's attack option for the bots' setter". In the rotation where he holds slot 1 the
+  bots treat him as the setter.
+- **Why not the other way (keep his slot, move only the body):** then every bot reading `BotTeam.courtPosition(slot)` (front row,
+  blockers, `BotBrain.startSpots`) would put the swapped Mate's formation spot on top of the human. That needs a position override in
+  B's files.
+- **Proposed answer:** keep the slot swap. For the role, B adds a hook in `BotTeam.roleFor` / `attackOption`: a human slot whose
+  player is spot-locked reads the role of his spot (front-left / back-left = outside, front-middle / back-middle = middle,
+  front-right / back-right = opposite), and the setter slot then goes to the Mate that was swapped out. I can provide a pure
+  `AutoPositions.spotRole(spot)` for it. Until then a human locked on a spot can be the "setter" one rotation in six.

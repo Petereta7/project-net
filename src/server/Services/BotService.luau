@@ -711,8 +711,8 @@ local function reconcileRoster(): boolean
 	if not f or teamSize == 0 then
 		return false
 	end
-	-- T-132: the humans' slots honour the owner's role locks (AutoPositions.assign: a locked player takes a slot of its
-	-- position family, the libero the back-row middle of this rotation; the unlocked keep theirs or take R-056's next)
+	-- T-224: the humans' slots honour the owner's spot locks (AutoPositions.assign: a locked player takes the slot on its
+	-- spot this rotation, the player of that slot takes the one it left; the unlocked keep theirs or take R-056's next)
 	local list: { AutoPositions.Human } = {}
 	for _, e in humans do
 		table.insert(
@@ -730,7 +730,7 @@ local function reconcileRoster(): boolean
 			print(
 				`[NET] Bots: {e.player.Name} plays {humansName()} slot {slot}{if e.slot > 0
 					then ` (was {e.slot})`
-					else ""}{if lock then ` (role lock {lock})` else ""}`
+					else ""}{if lock then ` (spot lock {lock})` else ""}`
 			)
 			e.slot = slot
 			changed = true

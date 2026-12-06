@@ -6,8 +6,9 @@
 -- respawns. Net.OwnerCommand { kind = "role", userId, role } from the owner sets it.
 -- T-120 part A: Net.OwnerCommand { kind = "mark", note? } from the owner marks the moment in the match recording
 -- (the Bug! button); at most one mark per Config.Roles.MarkInterval per sender (markAllowed).
--- T-132: Net.OwnerCommand { kind = "rolelock", userId, role } from the owner locks a player's position role (role
--- "S" | "OH" | "MB" | "OPP" | "L", or "none" to unlock); shared/AutoPositions says what a lock does.
+-- T-224 (was T-132's role lock, replaced): Net.OwnerCommand { kind = "spotlock", userId, spot } from the owner locks a
+-- player to a court spot (spot 1..6 in the owner's court-picker numbering, SPOT_TO_REAL, or "none" to unlock);
+-- shared/AutoPositions says what a lock does.
 --
 -- The role is what the owner chose. Whether the player is *spectating now* (parked beside the court, every touch /
 -- action / serve / technique refused with `spectator`) also depends on the Bots match:
@@ -28,15 +29,39 @@ export type Role = "Player" | "Spectator"
 
 export type RoleCommand = { kind: "role", userId: number, role: Role }
 export type MarkCommand = { kind: "mark", note: string? }
-export type LockRole = "S" | "OH" | "MB" | "OPP" | "L"
-export type LockCommand = { kind: "rolelock", userId: number, role: LockRole? } -- role nil = unlock ("none" on the wire)
+-- T-224: a spot lock is the picker's number 1..6 (top row = the front row at the net, left to right as the team faces
+-- the net; bottom row = the back row).
+export type SpotLock = number
+export type LockCommand = { kind: "spotlock", userId: number, spot: SpotLock? } -- spot nil = unlock ("none" on the wire)
 export type Command = RoleCommand | MarkCommand | LockCommand
 
--- T-132: the lockable roles (= AutoPositions.ROLES, plain strings here so RoleRules stays dependency-free) and the
--- wire word for "unlock".
-RoleRules.LOCK_ROLES = { "S", "OH", "MB", "OPP", "L" }
-RoleRules.UNLOCK = "none"
-RoleRules.LOCK_ATTRIBUTE = "NetRoleLock" -- Player attribute: the locked role, nil = none (server-set only)
+-- T-224: the picker's spot k (1..6) -> the real rotation position (Config.Match.Spots): 1 front-left = 4, 2
+-- front-middle = 3, 3 front-right = 2, 4 back-left = 5, 5 back-middle = 6, 6 back-right = 1 (the server's spot).
+RoleRules.SPOT_TO_REAL = table.freeze({ 4, 3, 2, 5, 6, 1 })
+RoleRules.UNLOCK = "none" -- the wire word for "unlock"
+RoleRules.LOCK_ATTRIBUTE = "NetSpotLock" -- Player attribute: the locked spot 1..6, nil = none (server-set only)
+
+-- Is `value` a spot lock (an integer 1..6)?
+function RoleRules.isSpot(value: unknown): boolean
+	return type(value) == "number" and value == value and value % 1 == 0 and value >= 1 and value <= 6
+end
+
+-- T-224: one player per spot. `locks` = userId -> spot (the server's table), `present` = the userIds in the server now.
+-- The present player other than `userId` already locked on `spot`, or nil (a lock kept for a player who left blocks
+-- nobody; AutoPositions.assign drops a duplicate if he rejoins).
+function RoleRules.spotHolder(
+	locks: { [number]: SpotLock },
+	present: { number },
+	userId: number,
+	spot: SpotLock
+): number?
+	for _, id in present do
+		if id ~= userId and locks[id] == spot then
+			return id
+		end
+	end
+	return nil
+end
 
 -- The longest Bug! note, in UTF-8 characters (T-120 part A).
 RoleRules.MARK_NOTE_MAX = 80
@@ -53,9 +78,9 @@ end
 local KEYS: { [string]: { [string]: boolean } } = {
 	role = { kind = true, userId = true, role = true },
 	mark = { kind = true, note = true },
-	rolelock = { kind = true, userId = true, role = true },
+	spotlock = { kind = true, userId = true, spot = true },
 }
-local ANY_KEY = { kind = true, userId = true, role = true, note = true }
+local ANY_KEY = { kind = true, userId = true, role = true, note = true, spot = true }
 
 -- A Bug! note: nil (or "") = no note; else valid UTF-8, 1..MARK_NOTE_MAX characters, no control characters.
 function RoleRules.parseNote(note: unknown): (boolean, string?)
@@ -74,7 +99,7 @@ end
 
 -- An OwnerCommand payload: the command, or nil and why it was dropped. Exactly { kind = "role", userId, role } (userId
 -- a finite integer, role "Player" | "Spectator"), { kind = "mark", note? } (note: parseNote) or T-132's { kind =
--- "rolelock", userId, role } (role one of LOCK_ROLES or "none"). Anything else (extra keys, other kinds, a metatable)
+-- "spotlock", userId, spot } (spot an integer 1..6 or "none", T-224). Anything else (extra keys, other kinds, a metatable)
 -- is refused.
 function RoleRules.parseCommand(payload: unknown): (Command?, string?)
 	if type(payload) ~= "table" then
@@ -110,14 +135,14 @@ function RoleRules.parseCommand(payload: unknown): (Command?, string?)
 	if type(id) ~= "number" or id ~= id or math.abs(id) == math.huge or id ~= math.floor(id) then
 		return nil, "user_id"
 	end
-	if kind == "rolelock" then
-		if p.role == RoleRules.UNLOCK then
-			return { kind = "rolelock", userId = id, role = nil } :: LockCommand, nil
+	if kind == "spotlock" then
+		if p.spot == RoleRules.UNLOCK then
+			return { kind = "spotlock", userId = id, spot = nil } :: LockCommand, nil
 		end
-		if type(p.role) ~= "string" or not table.find(RoleRules.LOCK_ROLES, p.role :: string) then
-			return nil, "role"
+		if not RoleRules.isSpot(p.spot) then
+			return nil, "spot"
 		end
-		return { kind = "rolelock", userId = id, role = p.role :: LockRole } :: LockCommand, nil
+		return { kind = "spotlock", userId = id, spot = p.spot :: number } :: LockCommand, nil
 	end
 	if not RoleRules.isRole(p.role) then
 		return nil, "role"

@@ -44,9 +44,13 @@ OwnerWindowLayout.REFERENCE_HEIGHT = 900 -- scale 1 at a 900 px tall viewport
 OwnerWindowLayout.NARROW_BELOW = 720 -- px viewport width
 OwnerWindowLayout.MARGIN = 8 -- px kept free around the window on screen
 OwnerWindowLayout.SIDEBAR_WIDTH = 128
-OwnerWindowLayout.ROW_HEIGHT = 96 -- one People row: name + Player / Spectator (48), then the T-132 role-lock line (48)
-OwnerWindowLayout.LOCK_SEGMENTS = 6 -- T-132: Auto / S / OH / MB / OPP / L (OwnerMenuModel.LOCKS)
-OwnerWindowLayout.LOCK_LABEL_WIDTH = 72 -- the "Role lock" label in front of the segments
+-- one People row: name + Player / Spectator (48), then T-224's court picker: the "net" strip (16) over two rows of
+-- spot buttons (40 + 4 + 40) and 8 px below
+OwnerWindowLayout.ROW_HEIGHT = 156
+OwnerWindowLayout.SPOT_BUTTONS = 6 -- T-224: 1 2 3 (front row) over 4 5 6 (back row) (OwnerMenuModel.SPOTS)
+OwnerWindowLayout.LOCK_LABEL_WIDTH = 72 -- the "Spot lock" label and the None button, left of the court
+OwnerWindowLayout.COURT_MAX_WIDTH = 216 -- the court picker's widest (3 buttons of ~69 px); narrower windows shrink it
+OwnerWindowLayout.NET_HEIGHT = 16 -- the "net" strip over the court's top row
 OwnerWindowLayout.TOOL_TILES = 5 -- the Tools tab's tiles (OwnerMenuModel.TOOLS; T-135 added Ball physics)
 OwnerWindowLayout.TOGGLE_WIDTH = 96 -- one half of a People row's Player / Spectator toggle
 OwnerWindowLayout.SCROLLBAR = 6
@@ -184,7 +188,9 @@ function OwnerWindowLayout.compute(viewportW: number, viewportH: number): Layout
 end
 
 -- One People row's items, relative to the row (width = the list's width): name, @username, the two toggle halves, and
--- (T-132) a second line: the "Role lock" label and the 6 lock segments Lock1 .. Lock6 (OwnerMenuModel.LOCKS order).
+-- (T-224) the court picker under them: on the left the "Spot lock" label (SpotLabel), the "6 serves" hint (SpotHint)
+-- and the None button (SpotNone); on the right the "net" strip (NetLabel) over Spot1 Spot2 Spot3 (front row) and Spot4
+-- Spot5 Spot6 (back row).
 function OwnerWindowLayout.personRow(listW: number): { Item }
 	local CH = OwnerWindowLayout.CONTROL_HEIGHT
 	local tw = OwnerWindowLayout.TOGGLE_WIDTH
@@ -197,15 +203,24 @@ function OwnerWindowLayout.personRow(listW: number): { Item }
 		{ name = "Player", kind = "control", rect = rect(right - 2 * tw, top, tw, CH) },
 		{ name = "Spectator", kind = "control", rect = rect(right - tw, top, tw, CH) },
 	}
-	local lockTop = 48 + top
 	local lw = OwnerWindowLayout.LOCK_LABEL_WIDTH
+	local netH = OwnerWindowLayout.NET_HEIGHT
+	local frontTop = 48 + netH
+	local backTop = frontTop + CH + 4
+	local cx = 8 + lw
+	local cw = math.min(right - cx, OwnerWindowLayout.COURT_MAX_WIDTH)
+	table.insert(items, { name = "SpotHint", kind = "label", rect = rect(8, 48, lw - 8, netH) })
+	table.insert(items, { name = "NetLabel", kind = "label", rect = rect(cx, 48, cw, netH) })
 	table.insert(items, {
-		name = "LockLabel",
+		name = "SpotLabel",
 		kind = "label",
-		rect = rect(8, lockTop + (CH - 18) / 2, lw - 8, 18),
+		rect = rect(8, frontTop + (CH - 18) / 2, lw - 8, 18),
 	})
-	for i, r in OwnerWindowLayout.row(8 + lw, lockTop, right - 8 - lw, CH, OwnerWindowLayout.LOCK_SEGMENTS, 4) do
-		table.insert(items, { name = `Lock{i}`, kind = "control", rect = r })
+	table.insert(items, { name = "SpotNone", kind = "control", rect = rect(8, backTop, lw - 8, CH) })
+	for row, y in { frontTop, backTop } do
+		for i, r in OwnerWindowLayout.row(cx, y, cw, CH, 3, 4) do
+			table.insert(items, { name = `Spot{(row - 1) * 3 + i}`, kind = "control", rect = r })
+		end
 	end
 	return items
 end

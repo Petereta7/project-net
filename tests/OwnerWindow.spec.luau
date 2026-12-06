@@ -318,15 +318,42 @@ return function(test)
 					h = OwnerWindowLayout.ROW_HEIGHT,
 				}, l.scale)
 				expect.equal(#rowBad, 0, `{tag} People row: {table.concat(rowBad, "; ")}`)
-				-- T-132: the role-lock line has its 6 segments, each wide enough for "OPP" / "Auto"
-				local locks = 0
+				-- T-224: the court picker: 6 spot buttons + None, each wide enough for "None"; 1 2 3 on one line under the
+				-- net strip, 4 5 6 on the line below, left to right
+				local spots: { [number]: any } = {}
+				local none, net = nil, nil
 				for _, item in row do
-					if string.match(item.name, "^Lock%d$") then
-						locks += 1
-						expect.truthy(item.rect.w >= 36, `{tag} {item.name} {item.rect.w} px wide`)
+					local k = tonumber(string.match(item.name, "^Spot(%d)$"))
+					if k then
+						spots[k] = item.rect
+					elseif item.name == "SpotNone" then
+						none = item.rect
+					elseif item.name == "NetLabel" then
+						net = item.rect
+					end
+					if k or item.name == "SpotNone" then
+						expect.truthy(item.rect.w >= 48, `{tag} {item.name} {item.rect.w} px wide`)
 					end
 				end
-				expect.equal(locks, OwnerWindowLayout.LOCK_SEGMENTS, `{tag} lock segments`)
+				expect.truthy(none ~= nil and net ~= nil, `{tag} None + net`)
+				for k = 1, OwnerWindowLayout.SPOT_BUTTONS do
+					local r = spots[k]
+					expect.truthy(r ~= nil, `{tag} Spot{k}`)
+					local back = k > 3
+					expect.equal(r.y > net.y + net.h - 1, true, `{tag} Spot{k} under the net`)
+					if back then
+						expect.truthy(
+							r.y > spots[k - 3].y and r.x == spots[k - 3].x,
+							`{tag} Spot{k} under Spot{k - 3}`
+						)
+					end
+					if k % 3 ~= 1 then
+						expect.truthy(
+							r.x > spots[k - 1].x and r.y == spots[k - 1].y,
+							`{tag} Spot{k} right of Spot{k - 1}`
+						)
+					end
+				end
 				-- the segmented rows: 5 bots and 6 drills in one line each, every segment >= 48 px wide
 				local segs = 0
 				for _, item in l.tabs.Match do

@@ -1,5 +1,5 @@
 --!strict
--- AutoPositions (T-132, GDD 3.13): auto positions 1-6 before every serve and the owner's role lock. Pure: no Instance
+-- AutoPositions (T-132, GDD 3.13): auto positions 1-6 before every serve and the owner's spot lock (T-224). Pure: no Instance
 -- access, so the Lune rows run it; BotService / RoleService apply its answers.
 --
 -- Spots: court position p (1..6) of a team on side `side` (-1 = A, +1 = B) stands at Config.Match.Spots[p], fractions
@@ -9,12 +9,15 @@
 -- BotTeam.courtPosition (a side-out rotates the team clockwise: the next slot serves). Teams under 6 have no 1-6
 -- table: every slot stands on its BotBrain.baseSpot (the spot that size has always used); the server still serves.
 --
--- Roles (lineup 5-1, BotTeam.LINEUP): slot 1 setter, 2 / 5 outside, 3 / 6 middle, 4 opposite. A role lock (owner,
--- People tab; server-lifetime, by userId, so it survives rallies, sets, the side swap and a rejoin) keeps a player in its
--- position family: S -> slot 1, OH -> 2 / 5, MB -> 3 / 6, OPP -> 4, L (libero) -> the middle slot that is in the back
--- row at the current rotation (it replaces the back-row middle; a bot middle plays the front-row one). Teams under 6:
--- S -> the setter slot, OH / OPP -> a "hitter" slot, MB / L -> a "def" slot (BotTeam.roleFor). Unlocked players and the
--- bots fill the rest (assign).
+-- Spot lock (T-224, replaces T-132's role lock): the owner locks a player to a court spot, numbered as the owner's
+-- picker draws it (1 2 3 = the front row at the net, left / middle / right as the team faces the net; 4 5 6 = the back
+-- row), RoleRules.SPOT_TO_REAL maps it to the real position (1 -> 4, 2 -> 3, 3 -> 2, 4 -> 5, 5 -> 6, 6 -> 1). Server
+-- lifetime, by userId (survives rallies, sets, the side swap and a rejoin). Before every serve the locked player takes
+-- the lineup slot standing on his spot this rotation, and the player of that slot takes his old slot (a swap: six spots
+-- filled, every other slot kept; a bot's slot is refilled by a Mate). So he stands on his spot every rally, serves every
+-- time his team serves when locked on 6 (real 1) and never otherwise, and plays the role of the slot he swapped into.
+-- Teams under 6 have no 1-6 table: a lock there does nothing. Two present players on one spot are refused by RoleService
+-- (RoleRules.spotHolder); here the second in join order plays unlocked.
 
 local BotBrain = require("./BotBrain")
 local BotTeam = require("./BotTeam")
@@ -25,21 +28,24 @@ local RoleRules = require("./RoleRules")
 
 local AutoPositions = {}
 
-export type Role = RoleRules.LockRole
+export type Spot = RoleRules.SpotLock
 
-AutoPositions.ROLES = (RoleRules.LOCK_ROLES :: any) :: { Role }
 AutoPositions.NONE = RoleRules.UNLOCK -- the owner command's "unlock"
 AutoPositions.ATTRIBUTE = RoleRules.LOCK_ATTRIBUTE
 
-function AutoPositions.isRole(value: unknown): boolean
-	return type(value) == "string" and table.find(AutoPositions.ROLES, value :: any) ~= nil
+-- T-224: the real rotation position (1..6) of the picker's spot `spot` (1..6).
+function AutoPositions.realOf(spot: Spot): number
+	local real = RoleRules.SPOT_TO_REAL[spot]
+	assert(real, `AutoPositions.realOf: no spot {spot}`)
+	return real
 end
 
--- The lineup role name (BotTeam.roleFor) a locked role lines up as, for a team of `teamSize`.
-local FAMILY6: { [Role]: string } =
-	{ S = "setter", OH = "outside", MB = "middle", OPP = "opposite", L = "middle" }
-local FAMILY_SMALL: { [Role]: string } =
-	{ S = "setter", OH = "hitter", OPP = "hitter", MB = "def", L = "def" }
+-- T-224: the picker's spot (1..6) of real rotation position `real` (the inverse of realOf).
+function AutoPositions.spotOf(real: number): Spot
+	local spot = table.find(RoleRules.SPOT_TO_REAL, real)
+	assert(spot, `AutoPositions.spotOf: no position {real}`)
+	return spot
+end
 
 -- Court position of lineup slot `slot` (1..n) while slot `serverSlot` is in position 1 (BotTeam.courtPosition).
 function AutoPositions.position(slot: number, serverSlot: number, teamSize: number): number
@@ -91,91 +97,43 @@ function AutoPositions.slotSpot(
 	return Vector3.new(b.X, BotTeam.STANDING_Y, b.Z)
 end
 
--- The lineup slots a locked role may take, in preference order. The libero's is the middle in the back row now.
-function AutoPositions.familySlots(role: Role, teamSize: number, serverSlot: number): { number }
-	local out: { number } = {}
-	if teamSize == 6 then
-		local want = FAMILY6[role]
-		for slot = 1, 6 do
-			if BotTeam.roleFor(slot, 6) == want then
-				local back = not BotTeam.isFront(AutoPositions.position(slot, serverSlot, 6))
-				if role ~= "L" or back then
-					table.insert(out, slot)
-				end
-			end
-		end
-		return out
+-- T-224: the lineup slot a player locked on `spot` takes while slot `serverSlot` is in position 1: the slot standing on
+-- the spot's real position. nil for teams under 6 (no 1-6 table) or no lock.
+function AutoPositions.lockedSlot(spot: Spot?, teamSize: number, serverSlot: number): number?
+	if spot == nil or teamSize ~= 6 or not RoleRules.isSpot(spot) then
+		return nil
 	end
-	local want = FAMILY_SMALL[role]
-	for slot = 1, teamSize do
-		if BotTeam.roleFor(slot, teamSize) == want then
-			table.insert(out, slot)
-		end
-	end
-	return out
+	return AutoPositions.slotAt(AutoPositions.realOf(spot), serverSlot, 6)
 end
 
-export type Human = { id: number, slot: number, lock: Role? }
-
--- The locks whose 6v6 family is one slot: placed first.
-local SINGLE: { [Role]: boolean } = { L = true, S = true, OPP = true }
+export type Human = { id: number, slot: number, lock: Spot? }
 
 -- The humans' lineup slots for this rally (ids -> slot), `humans` in join order with their current slot (0 = none
--- yet) and lock. Locked players first: the one-slot families (L, S, OPP) before OH / MB, so the libero always gets the
--- back-row middle (the locked MB moves to the other middle), each pass in join order. A locked player keeps its slot
--- when it is in its family and free, else the first free family slot no other human holds now (else any free one: its
--- holder is bumped); a lock with no free family slot (two setters locked) is treated as unlocked. Then the unlocked: keep the current slot when it is free, else (R-163) the slot the lock that took it
--- left, when that is free and on the team (a libero swapping middles hands the bumped middle the other middle: it stays
--- in its family and in the front row), else PracticeMath.nextHumanSlot (2, 3, ..., n, 1, then past n). Stable: called
--- every rally start, it moves nobody whose slot is still right. `opts.vacated = false` drops the R-163 preference (the
--- mutation row only).
+-- yet) and spot lock. Locked players first, in join order: each takes lockedSlot (a second lock on a spot already taken,
+-- or a lock in a team under 6, plays unlocked). Then the unlocked: keep the current slot when it is free, else (R-163,
+-- the swap) the slot the lock that took it left, when that is free and on the team, else PracticeMath.nextHumanSlot (2,
+-- 3, ..., n, 1, then past n). Stable: called every rally start, it moves nobody whose slot is still right.
+-- `opts.vacated = false` drops the swap preference, `opts.locks = false` ignores every lock (the mutation rows only).
 function AutoPositions.assign(
 	humans: { Human },
 	teamSize: number,
 	serverSlot: number,
-	opts: { vacated: boolean? }?
+	opts: { vacated: boolean?, locks: boolean? }?
 ): { [number]: number }
 	local out: { [number]: number } = {}
 	local taken: { [number]: boolean } = {}
 	local open: { Human } = {}
-	local held: { [number]: boolean } = {}
-	local vacated: { [number]: number } = {} -- R-163: a locked human's new slot -> the slot it left
+	local vacated: { [number]: number } = {} -- a locked human's new slot -> the slot it left
 	local useVacated = not (opts and opts.vacated == false)
+	local useLocks = not (opts and opts.locks == false)
 	for _, h in humans do
-		if h.slot > 0 then
-			held[h.slot] = true
-		end
-	end
-	local ordered: { Human } = {}
-	for pass = 1, 2 do
-		for _, h in humans do
-			local single = h.lock ~= nil and SINGLE[h.lock :: Role]
-			if (pass == 1) == (single == true) then
-				table.insert(ordered, h)
+		local slot = if useLocks then AutoPositions.lockedSlot(h.lock, teamSize, serverSlot) else nil
+		if slot and not taken[slot] then
+			out[h.id], taken[slot] = slot, true
+			if h.slot > 0 and h.slot ~= slot then
+				vacated[slot] = h.slot
 			end
-		end
-	end
-	for _, h in ordered do
-		local placed = false
-		if h.lock then
-			local family = AutoPositions.familySlots(h.lock, teamSize, serverSlot)
-			if table.find(family, h.slot) and not taken[h.slot] then
-				out[h.id], taken[h.slot], placed = h.slot, true, true
-			else
-				-- a free family slot nobody holds now first (bump nobody it needn't), else any free one
-				for pass = 1, 2 do
-					for _, slot in family do
-						if not placed and not taken[slot] and (pass == 2 or not held[slot]) then
-							out[h.id], taken[slot], placed = slot, true, true
-							if h.slot > 0 then
-								vacated[slot] = h.slot
-							end
-						end
-					end
-				end
-			end
-		end
-		if not placed then
+		else
 			table.insert(open, h)
 		end
 	end
@@ -288,9 +246,9 @@ function AutoPositions.fadeTransparency(elapsed: number, fadeTime: number): numb
 	return math.clamp(elapsed / fadeTime, 0, 1)
 end
 
--- A NetRoleLock attribute value as a lock (anything that isn't a role = none).
-function AutoPositions.lockOf(value: unknown): Role?
-	return if AutoPositions.isRole(value) then value :: Role else nil
+-- A NetSpotLock attribute value as a lock (anything that isn't an integer 1..6 = none).
+function AutoPositions.lockOf(value: unknown): Spot?
+	return if RoleRules.isSpot(value) then value :: number else nil
 end
 
 return AutoPositions

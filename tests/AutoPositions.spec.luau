@@ -1,14 +1,16 @@
 --!strict
--- AutoPositions (T-132 slice 1, server part): auto positions 1-6 and the owner's role lock.
+-- AutoPositions (T-132 slice 1, server part): auto positions 1-6 and the owner's spot lock (T-224, replaced the role lock).
 --   * the spot table for both sides (side B = side A turned about the centre; back row 1 / 6 / 5 right to left, front
 --     row 2 / 3 / 4), the serving team's spot 1 behind its baseline, teams under 6 on their base spots;
 --   * rotation: position <-> slot are inverses; a side-out moves every player one place clockwise (2 -> 1, 1 -> 6);
---   * the position families (S 1, OH 2 / 5, MB 3 / 6, OPP 4, L = the back-row middle of this rotation; small teams);
---   * assign: with no lock = R-056's lineup (PracticeMath.lineup); a lock survives 12 rotations and the set swap
---     (SideSwap.exchange) in its family; the libero always in the back row; stable (a second call moves nobody);
---     two setters locked -> the second plays unlocked; more humans than slots; mutation (lock ignored -> caught);
---   * the owner's rolelock command: good / malformed payloads (RoleRules.parseCommand); source wiring (RoleService
---     owner-only path, lock kept by UserId across a leave, BotService's roster through AutoPositions.assign).
+--   * T-224: the picker's spot -> real position map (1 2 3 front row left to right, 4 5 6 back row; 6 = real 1) + the
+--     reversed-map mutant; assign: no lock = R-056's lineup; a lock on each of the six spots x 6 rotations stands on its
+--     spot, six distinct spots filled, the others' slots kept (the one it bumps takes its old slot); a lock on 6 serves
+--     every time, any other never; two locks both hold; the same spot twice -> the second plays unlocked (and
+--     RoleRules.spotHolder refuses it); teams under 6 ignore it; stable; mutants (no swap -> two on one spot; lock
+--     ignored -> off its spot);
+--   * the owner's spotlock command: good / malformed payloads (RoleRules.parseCommand); source wiring (RoleService
+--     owner-only path, spot_taken refusal, lock kept by UserId across a leave, BotService's roster through assign).
 
 local fs = require("@lune/fs")
 
@@ -34,13 +36,33 @@ local function stripComments(src: string): string
 	return (src:gsub("%-%-[^\n]*", ""))
 end
 
--- assign with the lock dropped (the mutation: a lock that does nothing)
-local function assignNoLock(humans: { AutoPositions.Human }, n: number, s: number): { [number]: number }
-	local copy = {}
-	for _, h in humans do
-		table.insert(copy, { id = h.id, slot = h.slot, lock = nil })
+-- The real position each lineup slot 1..6 stands on (humans from `slots`, Mates in the rest). `ghost` = the no-swap
+-- mutant: that human is moved to `spot`'s real position but keeps its slot, so the slot's other body is not moved.
+local function standing(
+	slots: { [number]: number },
+	s: number,
+	ghost: { id: number, spot: number }?
+): { number }
+	local out: { number } = {}
+	for slot = 1, 6 do
+		table.insert(out, AutoPositions.position(slot, s, 6))
 	end
-	return AutoPositions.assign(copy, n, s)
+	if ghost then
+		table.insert(out, AutoPositions.realOf(ghost.spot)) -- the human on its spot ...
+		out[slots[ghost.id]] = AutoPositions.position(slots[ghost.id], s, 6) -- ... and its slot still filled by a Mate
+	end
+	return out
+end
+
+local function distinct(list: { number }): boolean
+	local seen: { [number]: boolean } = {}
+	for _, v in list do
+		if seen[v] then
+			return false
+		end
+		seen[v] = true
+	end
+	return true
 end
 
 return function(test)
@@ -140,39 +162,56 @@ return function(test)
 		end
 	)
 
-	test("T-132: position families (S / OH / MB / OPP / L) for 6v6 and smaller teams", function()
-		for s = 1, 6 do
-			expect.equal(table.concat(AutoPositions.familySlots("S", 6, s), ","), "1", "S")
-			expect.equal(table.concat(AutoPositions.familySlots("OH", 6, s), ","), "2,5", "OH")
-			expect.equal(table.concat(AutoPositions.familySlots("MB", 6, s), ","), "3,6", "MB")
-			expect.equal(table.concat(AutoPositions.familySlots("OPP", 6, s), ","), "4", "OPP")
-			local l = AutoPositions.familySlots("L", 6, s)
-			expect.equal(#l, 1, `s {s}: exactly one back-row middle`)
-			expect.truthy(l[1] == 3 or l[1] == 6, "a middle slot")
-			expect.equal(
-				BotTeam.isFront(AutoPositions.position(l[1], s, 6)),
-				false,
-				`s {s}: the libero is back row`
-			)
+	test(
+		"T-224: the picker's spots -> real positions (1 2 3 front row left to right at the net, 4 5 6 back row)",
+		function()
+			local want = { 4, 3, 2, 5, 6, 1 }
+			local S = Config.Match.Spots
+			-- the map's meaning, checked against the spot table: rows by depth, left to right by r (+ = the team's right)
+			local function means(map: { number }): boolean
+				for k = 1, 6 do
+					local front = k <= 3
+					if BotTeam.isFront(map[k]) ~= front then
+						return false
+					end
+				end
+				for _, row in { { 1, 2, 3 }, { 4, 5, 6 } } do
+					if not (S[map[row[1]]].r < S[map[row[2]]].r and S[map[row[2]]].r < S[map[row[3]]].r) then
+						return false
+					end
+				end
+				return map[6] == 1 -- the server's spot is the picker's 6 (back-right)
+			end
+			for k = 1, 6 do
+				expect.equal(AutoPositions.realOf(k), want[k], `spot {k}`)
+				expect.equal(AutoPositions.spotOf(want[k]), k, `inverse {k}`)
+				expect.equal(RoleRules.SPOT_TO_REAL[k], want[k], "one map")
+			end
+			expect.truthy(means(RoleRules.SPOT_TO_REAL :: any), "the map reads as the human's drawing")
+			-- mutant: the label map reversed -> the meaning row fails
+			local reversed = {}
+			for k = 1, 6 do
+				reversed[k] = want[7 - k]
+			end
+			expect.truthy(not means(reversed), "mutation (reversed map) caught")
+			-- lockedSlot: the slot on the spot this rotation; nil for no lock, junk, teams under 6
+			for s = 1, 6 do
+				for k = 1, 6 do
+					local slot = AutoPositions.lockedSlot(k, 6, s) :: number
+					expect.equal(AutoPositions.position(slot, s, 6), want[k], `s {s} spot {k}`)
+				end
+			end
+			expect.equal(AutoPositions.lockedSlot(nil, 6, 1), nil, "no lock")
+			expect.equal(AutoPositions.lockedSlot(7, 6, 1), nil, "spot 7")
+			expect.equal(AutoPositions.lockedSlot(2.5, 6, 1), nil, "spot 2.5")
+			for n = 1, 5 do
+				expect.equal(AutoPositions.lockedSlot(1, n, 1), nil, `{n}v{n}: no 1-6 table`)
+			end
 		end
-		expect.equal(table.concat(AutoPositions.familySlots("S", 3, 1), ","), "1", "3v3 S")
-		expect.equal(
-			table.concat(AutoPositions.familySlots("OH", 3, 1), ","),
-			"2",
-			"3v3 OH = the hitter slot"
-		)
-		expect.equal(
-			table.concat(AutoPositions.familySlots("OPP", 5, 1), ","),
-			"2,5",
-			"5v5 OPP = the hitter slots"
-		)
-		expect.equal(table.concat(AutoPositions.familySlots("MB", 5, 1), ","), "3,4", "5v5 MB = def")
-		expect.equal(table.concat(AutoPositions.familySlots("L", 4, 2), ","), "3,4", "4v4 L = def")
-		expect.equal(#AutoPositions.familySlots("MB", 1, 1), 0, "1v1 has no MB slot")
-	end)
+	)
 
 	test(
-		"T-132: assign — no lock = R-056's lineup; locks hold through 12 rotations and the set swap + mutation",
+		"T-224: assign — a lock on each spot x 6 rotations holds its spot, six spots filled, the others kept + mutants",
 		function()
 			-- no lock: the same slots PracticeMath.lineup gives, for every team size and 0..n+1 humans
 			for n = 1, 6 do
@@ -188,113 +227,136 @@ return function(test)
 					end
 				end
 			end
-			-- 3 humans in 6v6: A locked OH (first join, unlocked default would be slot 2 -> keeps it), B locked S, C
-			-- locked L; plus D unlocked. Play 12 side-outs; between sets 1 and 2 the swap exchanges serverIdx.
-			local humans: { AutoPositions.Human } = {
-				{ id = 10, slot = 0, lock = "MB" },
-				{ id = 11, slot = 0, lock = "S" },
-				{ id = 12, slot = 0, lock = "L" },
-				{ id = 13, slot = 0, lock = nil },
-			}
-			local serverIdx = { A = 1, B = 4 }
-			local team = "A"
-			local mutantCaught = false
-			local mutant: { AutoPositions.Human } = {}
-			for _, h in humans do
-				table.insert(mutant, table.clone(h))
-			end
-			for step = 0, 12 do
-				if step == 6 then
-					serverIdx = SideSwap.exchange(serverIdx) -- the set swap: the humans' rotation moves to side B
-					team = "B"
-				end
-				local s = serverIdx[team]
-				local got = AutoPositions.assign(humans, 6, s)
-				local used: { [number]: boolean } = {}
-				for _, h in humans do
-					local slot = got[h.id]
-					expect.truthy(slot ~= nil and not used[slot], `step {step}: {h.id} has its own slot`)
-					used[slot] = true
-					if h.lock then
-						expect.truthy(
-							table.find(AutoPositions.familySlots(h.lock, 6, s), slot) ~= nil,
-							`step {step}: {h.id} locked {h.lock} in slot {slot}`
-						)
+			local ghostCaught, ignoreCaught = false, false
+			for spot = 1, 6 do
+				for _, withMate in { false, true } do
+					-- H (id 1) locked on `spot`; U (id 2) an unlocked human who joined first (slot 2) when withMate.
+					-- 6 side-outs for the humans' team, then the set swap (SideSwap.exchange) and 6 more.
+					local hs: { AutoPositions.Human } = {}
+					if withMate then
+						table.insert(hs, { id = 2, slot = 2, lock = nil })
 					end
-					h.slot = slot
+					table.insert(hs, { id = 1, slot = 0, lock = spot })
+					local serverIdx = { A = 1, B = 4 }
+					local team = "A"
+					for step = 0, 12 do
+						if step == 6 then
+							serverIdx = SideSwap.exchange(serverIdx)
+							team = "B"
+						end
+						local s = serverIdx[team]
+						local before: { [number]: number } = {}
+						for _, h in hs do
+							before[h.id] = h.slot
+						end
+						local got = AutoPositions.assign(hs, 6, s)
+						local tag = `spot {spot} mate {withMate} step {step}`
+						expect.equal(
+							AutoPositions.position(got[1], s, 6),
+							AutoPositions.realOf(spot),
+							`{tag}: on his spot`
+						)
+						expect.truthy(distinct(standing(got, s)), `{tag}: six distinct spots`)
+						expect.equal(
+							AutoPositions.isServer(got[1], s, 6, true),
+							spot == 6,
+							`{tag}: serves only when locked on 6`
+						)
+						if withMate then
+							expect.truthy(got[2] ~= got[1], `{tag}: own slots`)
+							-- the others' order: U keeps its slot unless H took it, then U takes the slot H left
+							if before[2] == got[1] and before[1] > 0 then
+								expect.equal(
+									got[2],
+									before[1],
+									`{tag}: the bumped one takes H's old slot (the swap)`
+								)
+							elseif before[2] == got[1] then
+								-- H's first rally (no old slot): the bumped one takes R-056's next free slot
+								expect.equal(
+									got[2],
+									PracticeMath.nextHumanSlot(6, { [got[1]] = true }),
+									`{tag}: bumped by a joiner`
+								)
+							else
+								expect.equal(got[2], before[2], `{tag}: U kept its slot`)
+							end
+						end
+						-- stable: the same call again moves nobody
+						for _, h in hs do
+							h.slot = got[h.id]
+						end
+						local again = AutoPositions.assign(hs, 6, s)
+						for _, h in hs do
+							expect.equal(again[h.id], h.slot, `{tag}: stable {h.id}`)
+						end
+						-- mutant 1, no swap: H stands on its spot without taking that slot -> two bodies on one spot
+						if
+							before[1] > 0
+							and AutoPositions.position(before[1], s, 6) ~= AutoPositions.realOf(spot)
+							and not distinct(standing(before, s, { id = 1, spot = spot }))
+						then
+							ghostCaught = true
+						end
+						-- mutant 2, the lock ignored -> H off its spot somewhere
+						local m = AutoPositions.assign(hs, 6, s % 6 + 1, { locks = false })
+						if AutoPositions.position(m[1], s % 6 + 1, 6) ~= AutoPositions.realOf(spot) then
+							ignoreCaught = true
+						end
+						serverIdx[team] = s % 6 + 1 -- a side-out for the humans' team
+					end
 				end
-				expect.equal(BotTeam.roleFor(got[11], 6), "setter", "the locked setter sets")
-				expect.equal(
-					BotTeam.isFront(AutoPositions.position(got[12], s, 6)),
-					false,
-					`step {step}: libero back row`
-				)
-				expect.truthy(
-					got[10] ~= got[12] and BotTeam.roleFor(got[10], 6) == "middle",
-					"MB and L share the middles"
-				)
-				-- stable: the same call again moves nobody
-				local again = AutoPositions.assign(humans, 6, s)
-				for _, h in humans do
-					expect.equal(again[h.id], h.slot, `step {step}: stable {h.id}`)
-				end
-				-- mutation: the lock ignored (the mutant keeps its own slots from rally to rally) -> the libero ends in
-				-- the front row or the setter off slot 1 somewhere
-				local m = assignNoLock(mutant, 6, s)
-				for _, h in mutant do
-					h.slot = m[h.id]
-				end
-				if
-					BotTeam.isFront(AutoPositions.position(m[12], s, 6))
-					or BotTeam.roleFor(m[11], 6) ~= "setter"
-				then
-					mutantCaught = true
-				end
-				serverIdx[team] = s % 6 + 1 -- a side-out for the humans' team
 			end
-			expect.truthy(mutantCaught, "mutation (lock ignored) caught")
-			-- the fresh mutant start: S and L locks ignored -> human 11 takes slot 3, not the setter's
-			local fresh = assignNoLock({
-				{ id = 1, slot = 0, lock = "OH" },
-				{ id = 2, slot = 0, lock = "S" },
-			}, 6, 1)
-			expect.truthy(BotTeam.roleFor(fresh[2], 6) ~= "setter", "mutant: the S lock does nothing")
+			expect.truthy(ghostCaught, "mutation (no swap: two on one spot) caught")
+			expect.truthy(ignoreCaught, "mutation (lock ignored) caught")
 		end
 	)
 
 	test(
-		"T-132: assign — conflicts, a locked joiner bumps nobody it needn't, more humans than slots",
+		"T-224: assign — two locks hold, the same spot twice, teams under 6, more humans than slots",
 		function()
-			-- two setters locked: the first (join order) sets, the second plays unlocked (R-056 order: slot 2)
+			-- two locks on different spots (1 front-left, 6 back-right) both hold through 6 rotations
+			local hs: { AutoPositions.Human } = {
+				{ id = 1, slot = 0, lock = 1 },
+				{ id = 2, slot = 0, lock = 6 },
+			}
+			for s = 1, 6 do
+				local got = AutoPositions.assign(hs, 6, s)
+				expect.equal(AutoPositions.position(got[1], s, 6), 4, `s {s}: 1 on front-left`)
+				expect.equal(AutoPositions.position(got[2], s, 6), 1, `s {s}: 6 on back-right`)
+				expect.truthy(AutoPositions.isServer(got[2], s, 6, true), `s {s}: 6 serves`)
+				expect.truthy(not AutoPositions.isServer(got[1], s, 6, true), `s {s}: 1 never serves`)
+				for _, h in hs do
+					h.slot = got[h.id]
+				end
+			end
+			-- the same spot twice (a rejoin past the server's refusal): the first in join order holds it, the second
+			-- plays unlocked (R-056's next slot)
 			local got = AutoPositions.assign({
-				{ id = 1, slot = 0, lock = "S" },
-				{ id = 2, slot = 0, lock = "S" },
+				{ id = 1, slot = 0, lock = 3 },
+				{ id = 2, slot = 0, lock = 3 },
 			}, 6, 1)
-			expect.equal(got[1], 1, "first S")
-			expect.equal(got[2], 2, "second S unlocked")
-			-- an unlocked player already in slot 2; a joiner locked OH takes the other OH slot (5), nobody moves
-			got = AutoPositions.assign({
-				{ id = 1, slot = 2, lock = nil },
-				{ id = 2, slot = 0, lock = "OH" },
-			}, 6, 1)
-			expect.equal(got[1], 2, "unlocked keeps 2")
-			expect.equal(got[2], 5, "locked OH takes 5")
-			-- both OH slots held by unlocked players; a new OH lock wins its family (locks go first), the bumped one moves
-			got = AutoPositions.assign({
-				{ id = 1, slot = 2, lock = nil },
-				{ id = 2, slot = 5, lock = nil },
-				{ id = 3, slot = 0, lock = "OH" },
-			}, 6, 1)
-			expect.equal(got[3], 2, "the lock takes the first free OH slot")
-			expect.equal(got[2], 5, "the other unlocked keeps 5")
-			expect.equal(got[1], 3, "the bumped one takes R-056's next (3)")
-			-- a lock set on someone already in its family keeps the slot
-			got = AutoPositions.assign({ { id = 1, slot = 5, lock = "OH" } }, 6, 3)
-			expect.equal(got[1], 5, "already in the family")
-			-- 8 humans in 6v6 (2 past the team, R-056): slots 1..8 each once, the locks in family
+			expect.equal(AutoPositions.position(got[1], 1, 6), 2, "first on front-right")
+			expect.truthy(got[2] ~= got[1], "the second elsewhere")
+			-- the server's refusal: one present player per spot
+			local locks = { [1] = 3, [5] = 4 }
+			expect.equal(RoleRules.spotHolder(locks, { 1, 2 }, 2, 3), 1, "spot 3 is user 1's")
+			expect.equal(RoleRules.spotHolder(locks, { 1, 2 }, 1, 3), nil, "re-locking your own spot")
+			expect.equal(
+				RoleRules.spotHolder(locks, { 1, 2 }, 2, 4),
+				nil,
+				"a lock of a player who left blocks nobody"
+			)
+			expect.equal(RoleRules.spotHolder(locks, { 1, 2 }, 2, 5), nil, "a free spot")
+			-- teams under 6: a lock does nothing (R-056's lineup)
+			for n = 1, 5 do
+				local small = AutoPositions.assign({ { id = 1, slot = 0, lock = 2 } }, n, 1)
+				expect.equal(small[1], PracticeMath.lineup(1, n).humans[1], `{n}v{n}: lock ignored`)
+			end
+			-- 8 humans in 6v6 (2 past the team, R-056): slots 1..8 each once, the lock on its spot
 			local list: { AutoPositions.Human } = {}
 			for i = 1, 8 do
-				table.insert(list, { id = i, slot = 0, lock = if i == 8 then "OPP" else nil })
+				table.insert(list, { id = i, slot = 0, lock = if i == 8 then 2 else nil })
 			end
 			got = AutoPositions.assign(list, 6, 1)
 			local used: { [number]: boolean } = {}
@@ -302,53 +364,58 @@ return function(test)
 				expect.truthy(not used[got[i]], "own slot")
 				used[got[i]] = true
 			end
-			expect.equal(got[8], 4, "the locked OPP took 4 first")
+			expect.equal(AutoPositions.position(got[8], 1, 6), 3, "the locked one on front-middle")
 			for slot = 1, 8 do
 				expect.truthy(used[slot], `slot {slot} used`)
 			end
 		end
 	)
 
-	test("T-132: the owner's rolelock command — exactly { kind = 'rolelock', userId, role }", function()
-		for _, role in { "S", "OH", "MB", "OPP", "L" } do
-			local c: any, why = RoleRules.parseCommand({ kind = "rolelock", userId = 42, role = role })
-			expect.equal(why, nil, role)
-			expect.equal(c.kind, "rolelock")
+	test("T-224: the owner's spotlock command — exactly { kind = 'spotlock', userId, spot }", function()
+		for spot = 1, 6 do
+			local c: any, why = RoleRules.parseCommand({ kind = "spotlock", userId = 42, spot = spot })
+			expect.equal(why, nil, `spot {spot}`)
+			expect.equal(c.kind, "spotlock")
 			expect.equal(c.userId, 42)
-			expect.equal(c.role, role)
-			expect.truthy(AutoPositions.isRole(role), "the same role list")
+			expect.equal(c.spot, spot)
 		end
-		local c: any = RoleRules.parseCommand({ kind = "rolelock", userId = 42, role = "none" })
-		expect.equal(c.kind, "rolelock", "unlock")
-		expect.equal(c.role, nil, "none -> nil")
-		expect.equal(#AutoPositions.ROLES, #RoleRules.LOCK_ROLES, "one role list")
+		local c: any = RoleRules.parseCommand({ kind = "spotlock", userId = 42, spot = "none" })
+		expect.equal(c.kind, "spotlock", "unlock")
+		expect.equal(c.spot, nil, "none -> nil")
 		local bad: { { any } } = {
-			{ { kind = "rolelock", userId = 1, role = "oh" }, "role" },
-			{ { kind = "rolelock", userId = 1, role = "Libero" }, "role" },
-			{ { kind = "rolelock", userId = 1, role = "Player" }, "role" },
-			{ { kind = "rolelock", userId = 1, role = 3 }, "role" },
-			{ { kind = "rolelock", userId = 1 }, "role" },
-			{ { kind = "rolelock", userId = 1.5, role = "S" }, "user_id" },
-			{ { kind = "rolelock", userId = 0 / 0, role = "S" }, "user_id" },
-			{ { kind = "rolelock", userId = "1", role = "S" }, "user_id" },
-			{ { kind = "rolelock", role = "S" }, "user_id" },
-			{ { kind = "rolelock", userId = 1, role = "S", note = "x" }, "extra_key" },
-			{ { kind = "rolelock", userId = 1, role = "S", lock = true }, "extra_key" },
-			{ setmetatable({ kind = "rolelock", userId = 1, role = "S" }, {}), "metatable" },
-			{ { kind = "RoleLock", userId = 1, role = "S" }, "kind" },
+			{ { kind = "spotlock", userId = 1, spot = 0 }, "spot" },
+			{ { kind = "spotlock", userId = 1, spot = 7 }, "spot" },
+			{ { kind = "spotlock", userId = 1, spot = 2.5 }, "spot" },
+			{ { kind = "spotlock", userId = 1, spot = 0 / 0 }, "spot" },
+			{ { kind = "spotlock", userId = 1, spot = math.huge }, "spot" },
+			{ { kind = "spotlock", userId = 1, spot = "1" }, "spot" },
+			{ { kind = "spotlock", userId = 1, spot = "OH" }, "spot" },
+			{ { kind = "spotlock", userId = 1 }, "spot" },
+			{ { kind = "spotlock", userId = 1.5, spot = 1 }, "user_id" },
+			{ { kind = "spotlock", userId = 0 / 0, spot = 1 }, "user_id" },
+			{ { kind = "spotlock", userId = "1", spot = 1 }, "user_id" },
+			{ { kind = "spotlock", spot = 1 }, "user_id" },
+			{ { kind = "spotlock", userId = 1, spot = 1, note = "x" }, "extra_key" },
+			{ { kind = "spotlock", userId = 1, spot = 1, role = "S" }, "extra_key" },
+			{ { kind = "spotlock", userId = 1, spot = 1, lock = true }, "extra_key" },
+			{ setmetatable({ kind = "spotlock", userId = 1, spot = 1 }, {}), "metatable" },
+			{ { kind = "rolelock", userId = 1, role = "S" }, "kind" }, -- T-132's role lock is gone
+			{ { kind = "role", userId = 1, role = "Player", spot = 1 }, "extra_key" },
 		}
 		for i, case in bad do
 			local cmd, reason = RoleRules.parseCommand(case[1])
 			expect.equal(cmd, nil, `bad {i}`)
 			expect.equal(reason, case[2], `bad {i}`)
 		end
-		expect.equal(AutoPositions.lockOf("MB"), "MB", "attribute")
+		expect.equal(AutoPositions.lockOf(4), 4, "attribute")
 		expect.equal(AutoPositions.lockOf(nil), nil, "attribute nil")
-		expect.equal(AutoPositions.lockOf("none"), nil, "attribute junk")
+		expect.equal(AutoPositions.lockOf("MB"), nil, "attribute junk (an old role lock)")
+		expect.equal(AutoPositions.lockOf(9), nil, "attribute out of range")
+		expect.equal(RoleRules.LOCK_ATTRIBUTE, "NetSpotLock", "the attribute name")
 	end)
 
 	test(
-		"T-132: source wiring — owner-only path, lock kept across a leave, roster through assign",
+		"T-132 / T-224: source wiring — owner-only path, spot_taken, lock kept across a leave, roster through assign",
 		function()
 			local role = stripComments(fs.readFile("src/server/Services/RoleService.luau"))
 			local cmd = role:match("local function onCommand%(.-\nend\n") or ""
@@ -358,6 +425,14 @@ return function(test)
 				ownerAt ~= nil and lockAt ~= nil and ownerAt < lockAt,
 				"the owner check comes before SetLock"
 			)
+			local setLock = role:match("function RoleService:SetLock%(.-\nend\n") or ""
+			local holderAt = setLock:find("RoleRules.spotHolder", 1, true)
+			local writeAt = setLock:find("locks[userId] = spot", 1, true)
+			expect.truthy(
+				holderAt ~= nil and writeAt ~= nil and holderAt < writeAt,
+				"T-224: one player per spot, checked before the lock is written"
+			)
+			expect.equal(role:find("rolelock", 1, true), nil, "T-224: no role-lock path left")
 			local leave = role:match("PlayerRemoving:Connect%(function.-\n\tend%)") or ""
 			expect.truthy(#leave > 0, "found the leave handler")
 			expect.equal(leave:find("locks", 1, true), nil, "a leave keeps the lock (server lifetime)")
@@ -375,67 +450,55 @@ return function(test)
 	)
 
 	test(
-		"R-163: a human bumped by a lock takes the slot the lock left (libero swapping middles) + mutation",
+		"R-163 / T-224: a human bumped by a lock takes the slot the lock left (the swap) + mutation",
 		function()
-			-- P unlocked slot 2, Q unlocked slot 3, R locked L (joins with slot 0); 6 side-outs from serverSlot 1
-			local function run(opts: { vacated: boolean? }?): (boolean, boolean, { number })
+			-- P unlocked slot 2, Q unlocked slot 3, R locked on spot 5 (back-middle, real 6; joins with slot 0); 6 side-outs
+			local function run(opts: { vacated: boolean? }?): (boolean, { number })
 				local hs: { AutoPositions.Human } = {
 					{ id = 1, slot = 2, lock = nil }, -- P
 					{ id = 2, slot = 3, lock = nil }, -- Q
-					{ id = 3, slot = 0, lock = "L" }, -- R
+					{ id = 3, slot = 0, lock = 5 }, -- R
 				}
-				local ok, pStill = true, true
+				local swapped = true
 				local qSlots: { number } = {}
 				local s = 1
 				for step = 0, 6 do
+					local before = { hs[1].slot, hs[2].slot, hs[3].slot }
 					local got = AutoPositions.assign(hs, 6, s, opts)
-					for _, h in hs do
+					for i, h in hs do
 						h.slot = got[h.id]
+						-- whoever R bumped takes R's old slot (when R had one), everyone else keeps theirs
+						if
+							i < 3
+							and before[i] ~= got[h.id]
+							and not (before[i] == got[3] and got[h.id] == before[3])
+						then
+							swapped = false
+						end
 					end
 					table.insert(qSlots, got[2])
-					local qMiddle = BotTeam.roleFor(got[2], 6) == "middle"
-					local qFront = BotTeam.isFront(AutoPositions.position(got[2], s, 6))
-					local rBack = not BotTeam.isFront(AutoPositions.position(got[3], s, 6))
-					if not (qMiddle and qFront and rBack) then
-						ok = false
-					end
-					if got[1] ~= 2 then
-						pStill = false
-					end
-					-- stable: a second call at the same rotation moves nobody
-					local again = AutoPositions.assign(hs, 6, s, opts)
-					for _, h in hs do
-						expect.equal(again[h.id], h.slot, `step {step}: stable {h.id}`)
-					end
+					expect.equal(AutoPositions.position(got[3], s, 6), 6, `step {step}: R on back-middle`)
 					s = s % 6 + 1
 				end
-				return ok, pStill, qSlots
+				return swapped, qSlots
 			end
-			local ok, pStill, qSlots = run(nil)
+			local ok, qSlots = run(nil)
 			expect.truthy(
 				ok,
-				`Q always a front-row middle while R is the back-row one (Q slots {table.concat(qSlots, ",")})`
+				`a bumped human takes the lock's old slot (Q slots {table.concat(qSlots, ",")})`
 			)
-			expect.truthy(pStill, "P never moves")
-			-- the hand trace's step: serverSlot 3 -> R takes 3, Q gets 6 (the slot R left), not 4
-			expect.equal(qSlots[3], 6, "serverSlot 3: Q takes the front-row middle R left")
-			-- mutation: no vacated preference -> Q drifts to R-056's next slot (4, the opposite) and stays out of family
-			local mOk, _, mSlots = run({ vacated = false })
+			local mOk = run({ vacated = false })
 			expect.truthy(not mOk, "mutation (no vacated preference) caught")
-			expect.truthy(
-				table.find(mSlots, 4) ~= nil,
-				`mutant Q ends in slot 4 ({table.concat(mSlots, ",")})`
-			)
 			-- a joiner (slot 0) is never handed the slot a lock left for the bumped one
 			local got = AutoPositions.assign({
 				{ id = 1, slot = 2, lock = nil },
 				{ id = 2, slot = 4, lock = nil },
 				{ id = 3, slot = 5, lock = nil },
 				{ id = 4, slot = 0, lock = nil }, -- joiner: nextHumanSlot would give 3
-				{ id = 5, slot = 3, lock = "S" }, -- the S lock in slot 3 moves to 1, leaving 3
+				{ id = 5, slot = 3, lock = 6 }, -- locked on 6 (real 1 = slot 1 at serverSlot 1): leaves 3
 				{ id = 6, slot = 1, lock = nil }, -- bumped from 1 -> takes 3
 			}, 6, 1)
-			expect.equal(got[5], 1, "the S lock takes slot 1")
+			expect.equal(got[5], 1, "the lock takes slot 1")
 			expect.equal(got[6], 3, "the bumped holder takes the slot the lock left")
 			expect.equal(got[4], 6, "the joiner takes the next free one")
 		end

@@ -284,10 +284,10 @@ export type OwnerCommandPayload =
 		note: string?,
 	}
 	| {
-		-- T-132: the owner locks a player's position role; "none" unlocks (RoleRules.parseCommand)
-		kind: "rolelock",
+		-- T-224: the owner locks a player to a court spot 1..6 (RoleRules.SPOT_TO_REAL); "none" unlocks (RoleRules.parseCommand)
+		kind: "spotlock",
 		userId: number,
-		role: "S" | "OH" | "MB" | "OPP" | "L" | "none",
+		spot: number | "none",
 	}
 
 export type OwnerMarkReply = {

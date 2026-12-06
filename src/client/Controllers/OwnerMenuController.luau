@@ -12,9 +12,11 @@
 --   1. People: a search box (display name or @username), one row per player (display name + @username, the owner
 --      marked) with a Player / Spectator toggle -> OwnerCommand { kind = "role", userId, role }; a count line
 --      ("3 players · 1 spectating"). Live on join / leave / NetRole.
---      T-132: each row's second line "Role lock" with Auto / S / OH / MB / OPP / L segments -> OwnerCommand { kind =
---      "rolelock", userId, role } ("none" for Auto); the server's NetRoleLock is highlighted, live on its change. The
---      lock holds for the server's lifetime (rejoins too); AutoPositions uses it at the next rally start.
+--      T-224 (replaces T-132's role lock): under each row a court picker drawn like the human's sketch ("net" over
+--      1 2 3, then 4 5 6) and a None button -> OwnerCommand { kind = "spotlock", userId, spot } ("none" for None); the
+--      server's NetSpotLock is highlighted, live on its change. A spot another player holds is refused here with a toast
+--      (and by the server). Spot 6 (the serving spot) shows its tooltip as a toast on hover. The lock holds for the
+--      server's lifetime (rejoins too); AutoPositions puts the player on his spot at every rally start.
 --   2. Match: Bots (Off / Dummies / 1 / 3 / 6: Net.PracticeDummies) and Drills (Net.PracticeCommand) as segmented rows,
 --      the server's values (Workspace NetPracticeOpponents / NetPracticeMode) highlighted; a status line.
 --   3. Tools: Tuning, Hitbox editor, Ball physics (T-135), Heat map, Replay tiles; the camera tools close the window.
@@ -36,7 +38,7 @@
 --   ("open") / ("close") -> open
 --   ("tab", name) -> selected (bad name: false) ; ("search", text) -> rows shown
 --   ("role", userId, role) -> sent (the People toggle's handler)
---   ("rolelock", userId, lock) -> sent (T-132: a role-lock segment's handler; lock "none" | "S" | "OH" | "MB" | "OPP" | "L")
+--   ("spotlock", userId, lock) -> sent (T-224: a court-picker button's handler; lock "1" .. "6" | "none")
 --   ("opponents", mode) / ("drill", mode) / ("tool", name) -> sent / done (the buttons' handlers)
 --   ("mark", note?) -> sent (the Bug! button's handler; false while the cooldown runs)
 -- The harness drives the menu only through this bridge while the test input lock is on (the lock banner swallows clicks).
@@ -268,7 +270,22 @@ local function sendRole(userId: unknown, role: unknown): boolean
 end
 
 -- A Match segment: the explicit value to PracticeController, then the toast follows the server's attribute.
--- T-132: a role-lock segment: OwnerCommand { kind = "rolelock", userId, role }, then the toast follows NetRoleLock.
+-- T-224: every player's spot lock as People rows (for the one-player-per-spot check).
+local function lockRows(): { OwnerMenuModel.PersonRow }
+	local list: { OwnerMenuModel.PersonIn } = {}
+	for _, p in Players:GetPlayers() do
+		table.insert(list, {
+			userId = p.UserId,
+			name = p.DisplayName,
+			role = nil,
+			lock = p:GetAttribute(OwnerMenuModel.LOCK_ATTRIBUTE),
+		})
+	end
+	return OwnerMenuModel.people(list, nil)
+end
+
+-- T-224: a court-picker button: OwnerCommand { kind = "spotlock", userId, spot }, then the toast follows NetSpotLock.
+-- A spot another player holds is refused here (the server refuses it too).
 local function sendLock(userId: unknown, lock: unknown): boolean
 	if not isOwner() then
 		showToast(OwnerMenuModel.refusedText("not_owner"))
@@ -284,14 +301,20 @@ local function sendLock(userId: unknown, lock: unknown): boolean
 		showToast(OwnerMenuModel.refusedText("no_player"))
 		return false
 	end
+	local want = OwnerMenuModel.lockOf(payload.spot)
+	local holder = OwnerMenuModel.spotHolder(lockRows(), payload.userId, want)
+	if holder then
+		showToast(OwnerMenuModel.spotTakenText(want, holder.name))
+		return false
+	end
 	local remote = commandRemote()
 	if not remote then
 		showToast(OwnerMenuModel.refusedText("no_remote"))
 		return false
 	end
 	remote:FireServer(payload)
-	local pending = OwnerMenuModel.pending("rolelock", payload.role, GameClock.realNow(), target.DisplayName)
-	track(`rolelock:{payload.userId}`, pending, function(): unknown
+	local pending = OwnerMenuModel.pending("spotlock", want, GameClock.realNow(), target.DisplayName)
+	track(`spotlock:{payload.userId}`, pending, function(): unknown
 		return target:GetAttribute(OwnerMenuModel.LOCK_ATTRIBUTE)
 	end)
 	return true
@@ -554,25 +577,50 @@ local function renderPeople()
 			half.Active = hasRemote
 			half.AutoButtonColor = hasRemote
 		end
-		-- T-132: the role-lock line
+		-- T-224: the court picker ("net" over 1 2 3, then 4 5 6) and None
 		place(
-			label("Role lock", line, {
-				Name = "LockLabel",
+			label("Spot lock", line, {
+				Name = "SpotLabel",
 				TextSize = 12,
 				TextColor3 = COLOR_DIM,
 			}),
-			itemRect(items, "LockLabel")
+			itemRect(items, "SpotLabel")
 		)
-		for k, choice in OwnerMenuModel.LOCKS do
+		place(
+			label("6 serves", line, {
+				Name = "SpotHint",
+				TextSize = 11,
+				TextColor3 = COLOR_DIM,
+			}),
+			itemRect(items, "SpotHint")
+		)
+		place(
+			label("net", line, {
+				Name = "NetLabel",
+				TextSize = 11,
+				TextColor3 = COLOR_TEXT,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				BackgroundColor3 = COLOR_BUTTON,
+				BackgroundTransparency = 0.2,
+			}),
+			itemRect(items, "NetLabel")
+		)
+		for k, choice in OwnerMenuModel.SPOTS do
 			local seg = button(choice.label, UDim2.fromOffset(0, 0), line, function()
 				sendLock(row.userId, choice.value)
 			end)
-			seg.Name = `Lock{choice.value}`
-			place(seg, itemRect(items, `Lock{k}`))
-			seg.TextSize = 12
+			local itemName = if choice.value == "none" then "SpotNone" else `Spot{k}`
+			seg.Name = itemName
+			place(seg, itemRect(items, itemName))
+			seg.TextSize = 13
 			seg.BackgroundColor3 = if row.lock == choice.value then COLOR_ACCENT else COLOR_BUTTON
 			seg.Active = hasRemote
 			seg.AutoButtonColor = hasRemote
+			if choice.value == "6" then
+				seg.MouseEnter:Connect(function()
+					showToast(OwnerMenuModel.SPOT6_TIP)
+				end)
+			end
 		end
 	end
 end
@@ -954,9 +1002,9 @@ local function watchRole(p: Player)
 			renderPeople()
 			check(`role:{p.UserId}`, nil)
 		end),
-		p:GetAttributeChangedSignal(OwnerMenuModel.LOCK_ATTRIBUTE):Connect(function() -- T-132
+		p:GetAttributeChangedSignal(OwnerMenuModel.LOCK_ATTRIBUTE):Connect(function() -- T-224
 			renderPeople()
-			check(`rolelock:{p.UserId}`, nil)
+			check(`spotlock:{p.UserId}`, nil)
 		end),
 	}
 end
@@ -986,7 +1034,7 @@ local function bridge()
 			return #OwnerMenuModel.filterPeople(peopleRows(), session.search)
 		elseif command == "role" then
 			return sendRole(a, b)
-		elseif command == "rolelock" then
+		elseif command == "spotlock" then
 			return sendLock(a, b)
 		elseif command == "opponents" then
 			return sendPractice("opponents", a)
@@ -1036,7 +1084,7 @@ local function bridge()
 			}
 		end
 		error(
-			'OwnerMenuDebug("state" | "open" | "close" | "tab", name | "search", text | "role", userId, role | "rolelock", userId, lock | "opponents", m | "drill", m | "tool", name | "mark", note?)'
+			'OwnerMenuDebug("state" | "open" | "close" | "tab", name | "search", text | "role", userId, role | "spotlock", userId, lock | "opponents", m | "drill", m | "tool", name | "mark", note?)'
 		)
 	end
 	fn.Parent = folder

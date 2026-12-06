@@ -8,8 +8,10 @@
 --   Player attribute NetRole: "Player" | "Spectator" (missing / anything else = "Player").
 --   RemoteEvent OwnerCommand (client -> server): { kind = "role", userId = number, role = "Player" | "Spectator" }.
 --   T-120 part A, the Bug! button: { kind = "mark", note = string? } (server -> owner: { kind = "marked", recorded }).
---   T-132 role lock (People row's second line): { kind = "rolelock", userId = number, role = "S" | "OH" | "MB" | "OPP"
---     | "L" | "none" }; Player attribute NetRoleLock = the locked role (nil = none), server-set (RoleRules / RoleService).
+--   T-224 spot lock (People row's court picker, replaces T-132's role lock): { kind = "spotlock", userId = number, spot
+--     = 1..6 | "none" }; Player attribute NetSpotLock = the locked spot (nil = none), server-set (RoleRules / RoleService).
+
+local RoleRules = require("./RoleRules")
 
 local OwnerMenuModel = {}
 
@@ -18,11 +20,12 @@ export type Role = "Player" | "Spectator"
 export type Choice = { value: string, label: string }
 
 -- `username` (T-122): the Roblox account name, shown as "@username" and searched; nil = the display name only.
--- `lock` (T-132): the raw NetRoleLock attribute.
+-- `lock` (T-224): the raw NetSpotLock attribute.
 export type PersonIn = { userId: number, name: string, username: string?, role: unknown, lock: unknown? }
 
--- T-132: a position-role lock, or "none" (no lock: AutoPositions fills the player in like anyone else).
-export type Lock = "none" | "S" | "OH" | "MB" | "OPP" | "L"
+-- T-224: a spot lock as the picker's text "1" .. "6", or "none" (no lock: AutoPositions fills the player in like anyone
+-- else).
+export type Lock = string
 
 export type PersonRow = {
 	userId: number,
@@ -34,7 +37,7 @@ export type PersonRow = {
 	label: string,
 	-- the role a click asks for
 	next: Role,
-	-- T-132: the server's role lock ("none" when unlocked or an unknown value)
+	-- T-224: the server's spot lock ("1" .. "6"; "none" when unlocked or an unknown value)
 	lock: Lock,
 }
 
@@ -42,8 +45,8 @@ export type RoleCommand = { kind: "role", userId: number, role: Role }
 
 export type MarkCommand = { kind: "mark", note: string? }
 
--- T-132: the wire form RoleRules.parseCommand takes ("none" = unlock).
-export type LockCommand = { kind: "rolelock", userId: number, role: Lock }
+-- T-224: the wire form RoleRules.parseCommand takes (spot 1..6, "none" = unlock).
+export type LockCommand = { kind: "spotlock", userId: number, spot: number | "none" }
 
 -- T-120 part A: the longest Bug! note the server takes (RoleRules.MARK_NOTE_MAX), in UTF-8 characters.
 OwnerMenuModel.MARK_NOTE_MAX = 80
@@ -54,7 +57,7 @@ OwnerMenuModel.MARK_TOO_SOON = "Not marked — too soon after the last mark"
 
 OwnerMenuModel.OWNER_ATTRIBUTE = "NetOwnerUserId"
 OwnerMenuModel.ROLE_ATTRIBUTE = "NetRole"
-OwnerMenuModel.LOCK_ATTRIBUTE = "NetRoleLock" -- T-132 (= RoleRules.LOCK_ATTRIBUTE)
+OwnerMenuModel.LOCK_ATTRIBUTE = RoleRules.LOCK_ATTRIBUTE -- T-224: "NetSpotLock"
 OwnerMenuModel.COMMAND_REMOTE = "OwnerCommand"
 
 OwnerMenuModel.SPECTATOR_BANNER = "SPECTATING — WASD / Q / E, hold right mouse to look"
@@ -77,25 +80,37 @@ OwnerMenuModel.DRILLS = table.freeze({
 	{ value = "Off", label = "Off" },
 } :: { Choice })
 
--- T-132: the People row's role-lock segments, in this order ("Auto" = no lock, the server's "none"). The values are
--- RoleRules.LOCK_ROLES plus its UNLOCK word (a spec row keeps them equal).
-OwnerMenuModel.LOCKS = table.freeze({
-	{ value = "none", label = "Auto" },
-	{ value = "S", label = "S" },
-	{ value = "OH", label = "OH" },
-	{ value = "MB", label = "MB" },
-	{ value = "OPP", label = "OPP" },
-	{ value = "L", label = "L" },
+-- T-224: the People row's court picker, drawn like the human's sketch: 1 2 3 on the top row (the front row, at the net),
+-- 4 5 6 on the bottom row (the back row), left to right as the team faces the net; then "None" (the server's "none").
+OwnerMenuModel.SPOTS = table.freeze({
+	{ value = "1", label = "1" },
+	{ value = "2", label = "2" },
+	{ value = "3", label = "3" },
+	{ value = "4", label = "4" },
+	{ value = "5", label = "5" },
+	{ value = "6", label = "6" },
+	{ value = "none", label = "None" },
 } :: { Choice })
 
--- The words a toast uses for a lock.
-local LOCK_WORDS: { [string]: string } = {
-	S = "setter",
-	OH = "outside",
-	MB = "middle",
-	OPP = "opposite",
-	L = "libero",
-}
+-- The words a toast uses for a spot (picker numbering; the real position is RoleRules.SPOT_TO_REAL).
+OwnerMenuModel.SPOT_WORDS = table.freeze({
+	"front-left",
+	"front-middle",
+	"front-right",
+	"back-left",
+	"back-middle",
+	"back-right",
+} :: { string })
+
+-- Spot 6's tooltip: it is the real position 1, the serving spot.
+OwnerMenuModel.SPOT6_TIP =
+	"Spot 6 serves every time your team serves; a player locked on any other spot never serves"
+
+-- The picker spot's real rotation position (Config.Match.Spots), from the one map RoleRules keeps.
+function OwnerMenuModel.realSpot(lock: Lock): number?
+	local k = tonumber(lock)
+	return if k then RoleRules.SPOT_TO_REAL[k] else nil
+end
 
 OwnerMenuModel.TOOLS = table.freeze({
 	{ value = "Tuning", label = "Tuning" },
@@ -125,10 +140,10 @@ function OwnerMenuModel.role(raw: unknown): Role
 	return role
 end
 
--- T-132: a NetRoleLock attribute value as a Lock; nil or anything that isn't a lockable role reads "none".
+-- T-224: a NetSpotLock attribute value as a Lock; nil or anything that isn't an integer 1..6 reads "none".
 function OwnerMenuModel.lockOf(raw: unknown): Lock
-	if type(raw) == "string" and LOCK_WORDS[raw] then
-		return raw :: Lock
+	if RoleRules.isSpot(raw) then
+		return tostring(raw)
 	end
 	return "none"
 end
@@ -193,15 +208,37 @@ function OwnerMenuModel.roleCommand(userId: unknown, role: unknown): RoleCommand
 	return { kind = "role", userId = userId, role = role :: Role }
 end
 
--- T-132: the OwnerCommand payload for one role-lock segment (nil for a bad user id / lock: nothing is sent).
+-- T-224: the OwnerCommand payload for one court-picker button (nil for a bad user id / spot: nothing is sent).
 function OwnerMenuModel.lockCommand(userId: unknown, lock: unknown): LockCommand?
 	if type(userId) ~= "number" or userId ~= userId or userId % 1 ~= 0 then
 		return nil
 	end
-	if not OwnerMenuModel.isChoice(OwnerMenuModel.LOCKS, lock) then
+	if not OwnerMenuModel.isChoice(OwnerMenuModel.SPOTS, lock) then
 		return nil
 	end
-	return { kind = "rolelock", userId = userId, role = lock :: Lock }
+	local spot: number | "none" = if lock == "none" then "none" else tonumber(lock) :: number
+	return { kind = "spotlock", userId = userId, spot = spot }
+end
+
+-- T-224: one player per spot. The row (other than `userId`'s) already locked on `lock`, or nil ("none" is never taken).
+-- The client refuses at once with a toast; the server checks again (RoleService, `spot_taken`).
+function OwnerMenuModel.spotHolder(rows: { PersonRow }, userId: number, lock: Lock): PersonRow?
+	if lock == "none" then
+		return nil
+	end
+	for _, row in rows do
+		if row.userId ~= userId and row.lock == lock then
+			return row
+		end
+	end
+	return nil
+end
+
+-- The toast for a refused spot: "Refused — spot 2 (front-middle) is Bo's".
+function OwnerMenuModel.spotTakenText(lock: Lock, holder: string): string
+	local k = tonumber(lock)
+	local word = if k then OwnerMenuModel.SPOT_WORDS[k] else nil
+	return `Refused — spot {lock}{if word then ` ({word})` else ""} is {holder}'s`
 end
 
 -- T-120 part A: the Bug! button's payload from the note box's text. Control characters become spaces, the ends are
@@ -386,17 +423,17 @@ function OwnerMenuModel.matchStatus(opponents: unknown, drill: unknown): string
 	return `{opponentText(opponents)} · {drillText(drill)}`
 end
 
-export type ActionKind = "role" | "rolelock" | "opponents" | "drill"
+export type ActionKind = "role" | "spotlock" | "opponents" | "drill"
 
--- What a click sets, in words: "Ana: Spectator", "Ana: locked outside", "Ana: no role lock", "6 bots", "serve drill".
+-- What a click sets, in words: "Ana: Spectator", "Ana: spot 1 (front-left)", "Ana: no spot lock", "6 bots", "serve drill".
 function OwnerMenuModel.choiceText(kind: ActionKind, value: unknown, name: string?): string
 	if kind == "role" then
 		return `{name or "?"}: {OwnerMenuModel.role(value)}`
-	elseif kind == "rolelock" then
-		local lock = OwnerMenuModel.lockOf(value)
+	elseif kind == "spotlock" then
+		local lock = OwnerMenuModel.lockOf(tonumber(value) or value)
 		return if lock == "none"
-			then `{name or "?"}: no role lock`
-			else `{name or "?"}: locked {LOCK_WORDS[lock]}`
+			then `{name or "?"}: no spot lock`
+			else `{name or "?"}: spot {lock} ({OwnerMenuModel.SPOT_WORDS[tonumber(lock) :: number]})`
 	elseif kind == "opponents" then
 		return opponentText(value)
 	end
@@ -441,7 +478,7 @@ end
 
 -- Settle a sent click against the server's value now: ("done", text) once it holds the value asked for, ("refused",
 -- text) once `timeout` real seconds passed without it, nil while still waiting. A role's missing attribute reads Player;
--- a role lock's missing attribute reads "none" (T-132).
+-- a spot lock's missing attribute reads "none" (T-224; the attribute is a number, the Lock its text).
 function OwnerMenuModel.settle(
 	p: Pending,
 	observed: unknown,
@@ -450,7 +487,7 @@ function OwnerMenuModel.settle(
 ): (string?, string?)
 	local value: unknown = if p.kind == "role"
 		then OwnerMenuModel.role(observed)
-		elseif p.kind == "rolelock" then OwnerMenuModel.lockOf(observed)
+		elseif p.kind == "spotlock" then OwnerMenuModel.lockOf(observed)
 		else observed
 	if value == p.want then
 		return "done", OwnerMenuModel.doneText(p.kind, p.want, p.name)

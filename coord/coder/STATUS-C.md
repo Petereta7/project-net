@@ -1693,3 +1693,57 @@
   same-value row fails; the controller's press `ClientSettings.set("HitboxButton", true)` → the same row fails; the touch lift
   dropped → the phone row fails.
 - **Hash:** client UI only (HUDMath, Config.HUD, a new client controller); the check_all gate's default hash line below.
+
+### T-224 — DONE: lock a player to a court spot 1–6 (a clickable court in the People tab), not a role; he stands on it every rally (Coder C)
+- **Owner window (People tab):** each row's T-132 "Role lock" line is replaced by a court picker drawn like the human's sketch: a "net"
+  strip over the buttons **1 2 3** (front row, left / middle / right as the team faces the net), **4 5 6** under them (back row), and a
+  **None** button on the left under the "Spot lock" label (a dim "6 serves" hint above it; hovering 6 toasts "Spot 6 serves every time
+  your team serves; a player locked on any other spot never serves"). The server's lock is highlighted, live on `NetSpotLock`. Row height
+  96 → 156 (`OwnerWindowLayout.personRow`: SpotLabel / SpotHint / SpotNone / NetLabel / Spot1..6; court ≤ 216 px wide, every button
+  ≥ 48 px wide and 40 tall, the T-122 no-overlap / min-size rules pass at every window form).
+- **Map (one table, `RoleRules.SPOT_TO_REAL` = { 4, 3, 2, 5, 6, 1 }):** 1 front-left = real 4, 2 front-middle = 3, 3 front-right = 2,
+  4 back-left = 5, 5 back-middle = 6, 6 back-right = 1 (the serve spot). The UI shows only his numbers.
+- **Wire / server:** `OwnerCommand { kind = "spotlock", userId, spot }` (spot an integer 1..6 or "none"; same owner-only path,
+  CommandInterval rate and malformed refusals as before: `RoleRules.parseCommand`). `RoleService:SetLock` keeps the lock by UserId for
+  the server's lifetime (a rejoin gets `NetSpotLock` back). **One player per spot:** a spot another present player holds is refused
+  (`[NET] spot_taken …`, nothing changes, so the owner's toast reads "Refused — the server kept …"); the client refuses first with
+  "Refused — spot 1 (front-left) is Ana's" and sends nothing (`OwnerMenuModel.spotHolder`). A lock kept for a player who left blocks
+  nobody; if he rejoins onto a taken spot, `assign` gives the spot to the first in join order and plays the second unlocked.
+- **Placement (`AutoPositions.assign`, called by BotService's roster at every rally start, after the side-out rotation):** the locked
+  player takes the lineup slot standing on his spot this rotation (`AutoPositions.lockedSlot`); that slot's player takes his old slot
+  (the swap: R-163's vacated preference for a human; for a bot, the slot's Mate is refilled in the old slot as the role lock did). Six
+  spots stay filled, every other slot is kept, the rotation continues for everyone else, and `autoPlace` puts him on his spot. Because
+  the slot moves, the serve, front / back row and bots' start formation all follow with no change in BotBrain / BotTeam / MatchSim:
+  **locked on 6 he serves every time his team serves; on any other spot he never serves.** Teams under 6 (no 1-6 table): a lock does
+  nothing.
+- **Role lock removed (item 4):** nothing else read `RoleRules.LOCK_ROLES` / `NetRoleLock` / `AutoPositions.familySlots` (only
+  AutoPositions, RoleService, BotService's roster and the owner menu), so the role lock is deleted with its rows: the wire kind
+  `rolelock` is now refused (`kind`), the families / libero / "two setters" rows are replaced by the spot rows. **The libero went with
+  it:** the libero existed only as the L role lock (no bot libero), so "the libero skips a spot-locked player" has nothing left to apply to.
+- **Item 5 (open, Q-162):** the locked player plays the role of the slot he swapped into (`BotTeam.roleFor(slot)`); locked on
+  front-left that is opposite / outside / middle / setter / outside / middle over the six rotations, so one rotation in six the bots
+  treat him as the setter. Making him "the outside" for the bots' setter needs a role hook in B's files: proposed in Q-162.
+- **Rows:** `AutoPositions.spec` 4 new / rewritten: the map (each spot's real position, front / back row and left-to-right read
+  against `Config.Match.Spots`, 6 = real 1; `lockedSlot` for every spot × rotation, nil for no lock / junk / teams under 6); a lock on
+  each of the six spots × 13 rallies (6 side-outs, the set swap, 6 more), alone and with an unlocked human: on his spot every rally, six
+  distinct spots, serves only on 6, the human he bumps takes his old slot (a joiner's first bump: R-056's next), everyone else keeps
+  theirs, a second call moves nobody; two locks (1 and 6) both hold for 6 rotations, 6 serves and 1 never does; the same spot twice →
+  the second plays unlocked + `RoleRules.spotHolder` (taken / own / a left player's / free); teams 1–5 ignore it; 8 humans in 6v6; the
+  spotlock command (6 good, 18 malformed incl. a text "1", 2.5, NaN, extra keys, the old `rolelock`); source rows (owner check before
+  SetLock, spotHolder before the lock is written, no `rolelock` left); R-163's swap row redone with a spot lock. `OwnerMenu.spec` 3
+  (picker values 1..6 + None, the label ↔ real spot map 4 3 2 5 6 1, payloads parse, labels refused; rows read `NetSpotLock`, one
+  player per spot, toasts settle; controller wiring incl. the refusal before `FireServer`). `OwnerWindow.spec`: the picker's 7
+  buttons, 1 2 3 under the net and 4 5 6 under them, left to right.
+- **Mutations (3 run, 3 killed):** the label map reversed (`{ 1, 6, 5, 2, 3, 4 }`) → the map row + 3 assign rows + the OwnerMenu map
+  row fail; no swap (the vacated slot not recorded: a bumped human isn't moved to the locked one's slot, the "two on one spot"
+  check in the spec's no-swap ghost too) → the 6-spot row and the R-163 row fail; the lock ignored (`lockedSlot` skipped) → 3 rows fail.
+- **Studio (owed, lane A batch, then the human):** Bots 6, lock yourself on 1 (front-left), play 6 rotations: you start front-left
+  every rally; lock 6: you serve each time your team serves; a second player on your spot gets the refusal toast.
+- **Hash:** unchanged by this task: `default_hash: 0cb276b9` before the rebase (Types.luau, a sim input, changed only in the
+  OwnerCommand type; 60 × set, inputs a069c1bf6dac). Rebased on B's T-222 + T-225 (78125859, which moved it to 66d7af2e): the merged
+  tree measures **66d7af2e** (inputs 9f8d2fbd0db0) = B's; rebased again on A's T-208 step 2 (bf79cdca): **66d7af2e** (inputs
+  b5579e39ed93), recorded in `tools/default_hash.txt`. The sim locks nobody.
+- **Checks:** `[check_all] PASS: all 7 checks (916 s; step 4 local; cache + affected full)`; after the rebase onto B's tuning: `[check_all] PASS: all 7 checks (712 s; step 4 local; cache + affected full)`; after the rebase onto A's
+  bf79cdca: `[check_all] PASS: all 7 checks (934 s; step 4 local; cache + affected full)`. The first run caught a stylua layout and a
+  luau-lsp `number?` into the locks table (cast; nil clears it).
+  **Next (C):** T-226 once B's T-222 + T-225 commit lands; else A-210 + R-219.

@@ -17,9 +17,11 @@
 --     writes the `mark` event; the owner gets OwnerCommand:FireClient { kind = "marked", recorded } for the toast.
 --     R-120: the server's spacing is MarkInterval - Net.MaxRewind (jitter between the two real clocks), and a refused
 --     mark (that spacing, or the CommandInterval drop) is answered { kind = "marked", recorded = false, reason = "rate_limited" }.
---   Net.OwnerCommand { kind = "rolelock", userId, role } (T-132): owner only; role "S" | "OH" | "MB" | "OPP" | "L" or
---     "none". The lock is kept by UserId for the server's lifetime (a rejoin has it again; NetRoleLock attribute);
---     BotService gives the player a slot of that position family at the next rally start (AutoPositions.assign).
+--   Net.OwnerCommand { kind = "spotlock", userId, spot } (T-224, was T-132's role lock): owner only; spot 1..6 (the
+--     owner's court picker, RoleRules.SPOT_TO_REAL) or "none". The lock is kept by UserId for the server's lifetime (a
+--     rejoin has it again; NetSpotLock attribute); BotService puts the player on that spot at every rally start
+--     (AutoPositions.assign). A spot another present player holds is refused (`[NET] spot_taken`, the attribute keeps
+--     its value, so the owner's toast says what the server kept).
 --   Exits: respawn (CharacterAdded) re-parks a parked player's new character; leaving forgets it.
 --
 -- Owner: OwnerService:IsOwner (T-118 part C, T-122 part 1: Config.Owner.UserId (Peter3ta), or the DebugGate-only SetOwner stand-in).
@@ -28,7 +30,7 @@
 -- Debug bridge (DebugGate): ServerStorage.NetDebug.RoleDebug (BindableFunction (op, a?, b?) -> any):
 --   "set", userId, role     set the role as the owner's menu would (no owner check)
 --   "list"                  { { userId, name, role, parked, holdsSlot, lock } } in join order
---   "lock", userId, role    T-132: lock a role ("S" | "OH" | "MB" | "OPP" | "L", "none" = unlock) as the owner would
+--   "lock", userId, spot    T-224: lock a spot (1..6, "none" = unlock) as the owner would; returns the lock now
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -188,34 +190,40 @@ function RoleService:SetRole(player: Player, role: RoleRules.Role, by: string)
 	end
 end
 
--- T-132: the owner's role locks, by UserId, for the server's lifetime (kept when the player leaves, so a rejoin in
--- the same server has it again). Mirrored on the player as the NetRoleLock attribute (nil = none) for the owner
+-- T-224: the owner's spot locks, by UserId, for the server's lifetime (kept when the player leaves, so a rejoin in
+-- the same server has it again). Mirrored on the player as the NetSpotLock attribute (nil = none) for the owner
 -- window; BotService reads LockOf at every rally start (AutoPositions.assign).
-local locks: { [number]: RoleRules.LockRole } = {}
+local locks: { [number]: RoleRules.SpotLock } = {}
 
--- Fired after a lock changes: (userId, role or nil).
-RoleService.LockChanged = Signal.new() :: Signal.Signal<number, RoleRules.LockRole?>
-
-function RoleService:LockOf(userId: number): RoleRules.LockRole?
+function RoleService:LockOf(userId: number): RoleRules.SpotLock?
 	return locks[userId]
 end
 
-function RoleService:SetLock(userId: number, role: RoleRules.LockRole?, by: string)
-	local changed = locks[userId] ~= role
-	if role then
-		locks[userId] = role
-	else
-		locks[userId] = nil
-	end
+-- Set (spot) or clear (nil) a player's spot lock. Refused (false, nothing changes) when another player in the server
+-- holds that spot: one player per spot (RoleRules.spotHolder).
+function RoleService:SetLock(userId: number, spot: RoleRules.SpotLock?, by: string): boolean
 	local player = Players:GetPlayerByUserId(userId)
+	local name = if player then player.Name else tostring(userId)
+	if spot then
+		local present: { number } = {}
+		for _, p in Players:GetPlayers() do
+			table.insert(present, p.UserId)
+		end
+		local holder = RoleRules.spotHolder(locks, present, userId, spot)
+		if holder then
+			print(`[NET] spot_taken Spot lock: {name} -> {spot} refused, user {holder} holds it ({by})`)
+			return false
+		end
+	end
+	local changed = locks[userId] ~= spot
+	locks[userId] = spot :: any -- nil clears it
 	if player then
-		player:SetAttribute(RoleRules.LOCK_ATTRIBUTE, role)
+		player:SetAttribute(RoleRules.LOCK_ATTRIBUTE, spot)
 	end
 	if changed then
-		local name = if player then player.Name else tostring(userId)
-		print(`[NET] Role lock: {name} -> {role or "none"} ({by})`)
-		RoleService.LockChanged:Fire(userId, role)
+		print(`[NET] Spot lock: {name} -> {spot or "none"} ({by})`)
 	end
+	return true
 end
 
 -- R-120: a refused mark is answered, so the owner's toast says it wasn't saved.
@@ -265,8 +273,8 @@ local function onCommand(player: Player, payload: unknown)
 		print(`[NET] bad_payload OwnerCommand from {player.Name} (no_player {command.userId})`)
 		return
 	end
-	if command.kind == "rolelock" then
-		RoleService:SetLock(target.UserId, command.role, `owner {player.Name}`)
+	if command.kind == "spotlock" then
+		RoleService:SetLock(target.UserId, command.spot, `owner {player.Name}`)
 		return
 	end
 	RoleService:SetRole(target, command.role, `owner {player.Name}`)
@@ -279,7 +287,7 @@ local function onJoin(player: Player)
 	if player:GetAttribute(RoleRules.ATTRIBUTE) == nil then
 		player:SetAttribute(RoleRules.ATTRIBUTE, RoleRules.PLAYER) -- new arrivals start as Player
 	end
-	player:SetAttribute(RoleRules.LOCK_ATTRIBUTE, locks[player.UserId]) -- T-132: a rejoin keeps its lock
+	player:SetAttribute(RoleRules.LOCK_ATTRIBUTE, locks[player.UserId]) -- T-224: a rejoin keeps its lock
 	player.CharacterAdded:Connect(function(character: Model)
 		if parked[player] then
 			-- a parked spectator respawns parked: wait for the new root, then stand it at its spot again
@@ -307,9 +315,9 @@ local function debugBridge()
 			RoleService:SetRole(player, b, "RoleDebug")
 			return RoleService:IsSpectating(player)
 		elseif op == "lock" then
-			-- T-132: "lock", userId, role | "none" (as the owner's command; the player may be offline: a rejoin keeps it)
+			-- T-224: "lock", userId, spot | "none" (as the owner's command; the player may be offline: a rejoin keeps it)
 			assert(type(a) == "number", `RoleDebug lock: userId {a}`)
-			assert(b == RoleRules.UNLOCK or table.find(RoleRules.LOCK_ROLES, b), `RoleDebug lock: role {b}`)
+			assert(b == RoleRules.UNLOCK or RoleRules.isSpot(b), `RoleDebug lock: spot {b}`)
 			RoleService:SetLock(a, if b == RoleRules.UNLOCK then nil else b, "RoleDebug")
 			return RoleService:LockOf(a)
 		elseif op == "list" then
