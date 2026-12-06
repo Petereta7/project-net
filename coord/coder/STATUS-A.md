@@ -7138,3 +7138,68 @@ The lunge / hips / zone body layer is built and wired; the budget is per axis. T
   high balls).
 - **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (976 s; step 4 local; cache + affected full)`; test_all 1416 passed +
   1803 cached + 2 pending = 3221. (A first run was cut by the shell's 10-min background limit, not a failure; re-run in full.)
+
+### T-202 lunge2 re-shoot (4:45 PM order): the human's corrected with / without pictures on T-205 + A-197 (fa59bf8b), ShiftLock off, balls in the live root's frame (Coder A)
+- **Session:** one Play Solo on test spike (PlaceId 88471203703459), code = fa59bf8b (claim e76c51a). Rojo serving. `tools/sync_stamp --deep` in
+  Edit: **SYNC FAIL 2, both the known FxMath twin** (`duplicate ReplicatedStorage/Shared/FxMath x2`, copy 2/2 stale 11710 vs 13794 B); the
+  other 185 scripts current (SyncStamp, ReceiveContact, BodyAnimator, Config included).
+  - Practice Off (PracticeDebug), role Player. **Input lock ON** (read back true) for the whole session, **OFF** at the end (read back false;
+    console `Input lock OFF (T-107)`). **ShiftLock OFF** through the client `SettingsDebug("set","ShiftLock",false)` for the session, **back to
+    true** at the end (read back true; Settings DataStore is session-only in Studio, so nothing was saved).
+  - Character placed client-side at (−10, 3, 0) facing +X, driven only by `InputInject` (BumpStance held; PrimaryHit pressed when the drawn ball
+    was < 6 studs from its aim, released at ≤ 0.6 stud or the closest frame). **The aim point is read from the live root at launch** (server:
+    `HumanoidRootPart.CFrame` when it calls `BallDebugLaunch`; client: the root's CFrame on the ball's first moving frame): root +
+    (side, y, 1.4 forward), side −2.5 / 0 / +2.5 / 3.8, y LowY −1.2 / WaistY 0.2 / HighY 1.8; Serve feel from root + (side/2, 5, 18 fwd),
+    v0 solved through `Trajectory` to pass the aim at 1.0 s.
+  - **Root LookVector logged: (1.000, 0.000, 0.000) at every launch (server) and at every contact (client), all 22 runs**; the root never
+    moved (0.00 studs from its first frame to the contact). So the 4:05 framing fault (ShiftLock turning the root) is gone.
+  - `Anim.ReceiveContact.On` 1 / 0 via the server `TuneDebug`; **reset to 1, read back 1 on the server and the client**. My first batch flipped
+    the flag right after the 10th / 20th launch, so the wide ball's pair was swapped; I re-ran the wide pair with the flag held until after the
+    touch (second try recorded its OFF run late, so I re-ran OFF once more). The grid uses only the clean wide runs.
+  - Every touch: `Receive by Peter3ta`, **reconcile 0.000 studs**, root offset 0.00 (one 0.07). High balls fire at box entry (y 4.33 vs the aim's
+    4.80, `Receive buffered: ball entered 0.026–0.030 s after release`), as in the 4:05 session: that is part 2c's box-entry contact.
+  - Captures: each run's BasePart CFrames + the drawn ball at RenderStep (Last + 5). Contact frame = drawn ball closest to its aim. Played back
+    on an anchored copy of the rig with a yellow ball marker and a red forearm-mid dot, through the side camera (10.5 studs on the ball's side,
+    level), the emulated gameplay camera (Config.Camera: 12 back, focus +2, 1.5 right, 10° down) and **a new top view of the feet** (8.5 studs
+    above the floor, forward = up, upper body hidden, cyan lines = the root's forward / sideways axes on the floor). One `video_capture`
+    (1408 × 560, 880 frames, 58 of 60 segments) + one tail capture for the last 4 (177 frames); cut offline by the on-screen binary index.
+  - Nothing edited or saved in Studio. Console: no game-code errors (the place's own `rbxassetid://203785492` ×3 and the teleport's RootReport
+    fallback, as before; the rest are my own harness probes: a `CFrame` read and a wrong-signature client `TuneDebug` call).
+- **Files (`coord/coder/captures/`):** `t202-lunge2-<zone>.jpg` per zone (6 tiles: side ON | OFF, game ON | OFF, top ON | OFF) and the grid
+  `t202-lunge2-grid.jpg` (10 rows, captioned). **Architect: please send the grid to the human and copy it to `docs/art/picks/receive-lunge.png`**
+  (replaces the superseded 4:05 grid; `docs/**` is yours).
+- **Numbers at the contact frame** (root frame; gap = ball centre → forearm mid, 0.94 = resting on the forearms; hips = LowerTorso moved since
+  the run's first frame, + = right / up; yaw = UpperTorso look vs the root's; ankle dZ = |left − right foot| along the root's look, Stance 0.20):
+
+  | zone | gap ON | gap OFF | hips X / Y ON | chest yaw ON | ankle dZ ON |
+  |---|---|---|---|---|---|
+  | left-low | **0.25** | 1.82 | −1.06 / −0.39 | 0.0 | 0.01 |
+  | centre-low | 0.31 | 0.25 | 0.00 / −0.18 | 0.0 | 0.20 (Stance) |
+  | right-low | **0.23** | 1.69 | +1.06 / −0.35 | 0.0 | 0.06 |
+  | left-waist | **1.08** | 1.46 | −0.98 / −0.34 | 0.0 | 0.03 |
+  | centre-waist | 1.51 | **1.03** | 0.00 / +0.03 | 0.0 | 0.20 (Stance) |
+  | right-waist | 1.48 | 1.46 | +0.99 / −0.28 | 0.0 | 0.00 |
+  | left-high | 2.13 | **1.79** | −0.75 / −0.22 | 0.0 | 0.00 |
+  | centre-high | 2.68 | **1.03** | 0.00 / −0.08 | 0.0 | 0.20 (Stance) |
+  | right-high | 2.19 | **1.79** | +0.75 / −0.28 | 0.0 | 0.00 |
+  | wide-right-waist (3.8) | **1.38** | 2.72 | +0.94 / −0.20 | 0.0 * | 0.00 * |
+
+  \* from the first (swapped-label) ON run of the same ball (gap 1.32, hips +0.94 / −0.24); the clean re-run's yaw / feet weren't re-read
+  before Play stopped. With the lunge OFF, hips / feet are 0.00 everywhere (±0.05).
+- **What's fixed, live (vs the 4:05 grid):** chest square to the root on every ball (0.0°, was ±13 offline / visibly turned live); **centre
+  balls shift the hips 0.00 sideways** (were +0.63…+0.91); left mirrors right (−1.06 / +1.06, −0.98 / +0.99, −0.75 / +0.75); side lunges are
+  square, both feet on the sideways line (ankle dZ ≤ 0.06; top view); the right foot no longer steps on left / centre balls; high balls drop
+  0.22–0.28 (were up to 0.34) and the sideways shift there is ±0.75. Low balls and the wide ball now land on or near the forearms.
+- **Still not as intended (for the human / Architect; no code changed):**
+  1. **High balls (all three) and centre-waist end farther from the forearms with the layer on** (2.1–2.7 vs 1.0–1.8; centre-waist 1.51 vs
+     1.03), and right-waist is no better (1.48 vs 1.46). The frames show the forearms still converging at the contact frame (gap falls
+     ~0.6 stud a frame to its minimum exactly there) and, on high balls, the platform held low while the ball is above the head. This matches
+     T-205's note: at the predicted contact a descending "high" ball carries only ~0.16 High weight, and the real touch fires at box entry
+     ~0.5 stud above. The fix is part 2c (box-entry contact + the contact key on time), A's next item.
+  2. Offline row 28 had centre-waist 0.94 and highs 0.73–0.87 on the layer; live they are worse. The difference is timing (live contact
+     frame vs the offline drive's predicted tc), so part 2c's rows should measure at the real touch frame, as T-206 does.
+- **Hash:** no code changed. `lune run tools/default_hash` → **a1ba1027 measured** (inputs f598d116da56, HEAD e76c51a5).
+- **Next (A):** T-202 part 2c (box-entry contact for high balls, contact key on time, recoil re-time, cheat, replay), with a live-frame row for
+  items 1–2 above; then its Studio session.
+- **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (798 s; step 4 local; cache + affected 6 of 298 specs)`; test_all 734 passed +
+  2499 cached + 5 unaffected + 2 pending = 3240. No code in this commit (captures + coord files).
