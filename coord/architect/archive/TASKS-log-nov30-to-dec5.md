@@ -729,3 +729,6 @@
 <!-- moved verbatim from the TASKS header, 9:58 AM PST Dec 6 (header size) -->
 **8:47 AM PST Dec 6 (scheduled check-in):** reviewed 647e46b..1cb268f. CI green on e88f9e0. **C e88f9e0 (R-217)** → **CLOSED**: death drops every ActionState flag on the server (and a dead character's messages act on nothing), the client drops once per character, `releaseJump` refuses a dead humanoid; 6 rows, 4 / 4 mutants, hash 5afd20dc unchanged; Studio row in A's batch. C on T-219 (claimed). A on T-208 part A step 2; B on the CommitMatch 2 re-run. No rebalance.
 **8:58 AM PST Dec 6 (live, human requests via master prompt + 2 AskUserQuestion rounds):** court-spot lock 1–6 (top row = net, stays every rally) → **T-224** (C, after T-221); the set box 4.4 / 4.9 / up 2.3 and a stronger full set (45° from our baseline → their back middle, physics unchanged, ≈ 99 studs/s) → **T-225** (B, in the T-222 commit); the called Quick crossing before the marker + "ball at the top of my hitbox" → added to **T-223**. A full spike from the baseline: question pending with the human (≈ 240 studs/s needed with today's spike physics). C delivered T-219 (296f8da, CI pending).
+
+<!-- moved verbatim from the TASKS header, 10:15 AM PST Dec 6 (header size) -->
+
