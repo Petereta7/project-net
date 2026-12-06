@@ -844,9 +844,12 @@ local Config = {
 		CommitMatch = 0, -- R-069 fix 3 TUNE switch (board 0 only, Bot.IntentBoard 0): 1 = at the hitter's take-off commitDefence matches the read cells (p >= CommitMinP) to the non-blockers with BotBrain.matchCells: a pair only where the member makes the cell (a run by its receive time - 0.1, or a pre-dive), the most read mass covered, then the earliest latest arrival; a cell nobody makes stays unfilled and its nearest member is free for the next cell; 2 (A-194 variant (b)) = the same match over run pairs only (no pre-dive inside it), then each cell it left unfilled (read order) goes to its nearest member if still free, which runs or pre-dives as at 0; 0 = each cell's nearest member takes it if still free, reachable or not (a cell whose nearest member is taken is dropped: the old hash)
 		-- R-069 fix 4 one-team arm (A-187's rule; teamparams hold team vs default, side-swapped, 60 x set x 4): dig +0.2
 		-- [-0.5, 0.9], its receiving side-out +0.7 [-0.5, 1.8], first-ball +1.2 [0.0, 2.3], point share 50.3 %, sets 52.7 %:
-		-- neutral (no clear dig rise); stays 0 until decided (Q-149).
-		-- FLAG B made:R-069 decide:R-069 rule:A-187 state:MEASURED
-		CoverHold = 0, -- R-069 fix 4 TUNE switch: 1 = at a ball landing on our side for touch 1 (the dig plan), a 6v6 member the plan leaves on its transition spot whose task before the plan was a take-off commit run (defence "commit" / "tip") keeps that run (BotBrain.holdCover); transition comes with the touch-2 plan after the dig; a pre-dive is never held; 0 = every non-owner / non-backup goes to its transition spot at the dig plan (the old hash)
+		-- neutral (no clear dig rise). FLIPPED to 1 by A-199 (as A-188: nothing measured drops, and it fixes a visible
+		-- behaviour: cover committed at the hitter's take-off no longer walks off before the dig).
+		-- Phase standard at 1 vs a1ba1027 (mirror, 60 x set x 4, --early-stop default): side-out SAME +0.0 [-1.4, 1.4],
+		-- kill SAME +0.6 [-0.8, 1.9], dig SAME -0.2 [-1.9, 1.4]; first-ball +1.0 [-0.2, 2.1]; 0 invariant fails; hash 5afd20dc.
+		-- FLAG B made:R-069 decide:A-199 rule:A-187 state:FLIPPED
+		CoverHold = 1, -- R-069 fix 4 TUNE switch: 1 = at a ball landing on our side for touch 1 (the dig plan), a 6v6 member the plan leaves on its transition spot whose task before the plan was a take-off commit run (defence "commit" / "tip") keeps that run (BotBrain.holdCover); transition comes with the touch-2 plan after the dig; a pre-dive is never held; 0 = every non-owner / non-backup goes to its transition spot at the dig plan (the old hash)
 		-- FLAG B made:T-104 decide:T-104 rule:none state:FLIPPED
 		ReadRun = 1, -- T-104 part 1 (R-077 item 3) TUNE: 1 = the reader also models a running take-off from where the hitter can run in; 0 = standing only
 		-- FLAG B made:R-093 decide:R-093 rule:none state:FLIPPED

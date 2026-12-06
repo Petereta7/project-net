@@ -2160,3 +2160,36 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   checks** (3075 passed + 184 cached + 2 pending = 3261). No Studio (bot
   commit choice only, flag off).
 - **Next (B):** fix 2 (reflex press + A-062 backup dive), its own flag; then R-077 item 4, T-204.
+
+### A-199 — `Bot.CoverHold` FLIPPED to 1; new default hash **5afd20dc** (was a1ba1027) (Coder B)
+- **Pick:** A-199 (the answer to Q-149), named on the CURRENT ORDER B line (9:20 PM). Claim dc8fa0e8. No pending X-###.
+- **Code:** `src/shared/Config.luau` `Bot.CoverHold = 1`, tag `FLAG B made:R-069 decide:A-199 rule:A-187 state:FLIPPED`, the phase
+  standard numbers in the comment. TuneList row unchanged (0..1 step 1). The flag-0 branch stays for the T-160 item 5 cleanup.
+- **Hash, before / after:** before **a1ba1027**; `default_hash --record` → **5afd20dc** (inputs 3d8466983c84 before the comment edit;
+  re-recorded after it, tools/default_hash.txt in this commit). p0: side-out 68.8, first-ball 47.4, dig 51.5, kill 40.2, pass quality
+  0.832.
+- **Phase standard (mirror, 60 × set × 4, seeds 8500–8559, `--early-stop default`, `--metrics-only`):** baseline = the default at
+  dc8fa0e8 in a scratch worktree (`.cache/sweeps/a199base`: a1ba1027 / 09d2bd1a / 2a68c104 / dc8e5881); flag 1 by `--params`
+  (`.cache/sweeps/a199on`: **5afd20dc** / 3e870cb2 / cb0dc2d7 / 3e91b3e0; phase 0 = the recorded default hash). Ran all 6 looks:
+
+  | metric | a1ba1027 → flag 1 | diff, 95 % CI (60 seeds) | verdict |
+  |---|---|---|---|
+  | side-out | 67.5 → 67.5 | +0.0 [−1.1, 1.1] | SAME within ±1.5 (look 6, final CI [−1.4, 1.4]) |
+  | kill | 38.1 → 38.8 | +0.7 [−0.0, 1.4] | SAME within ±2 (look 4, RCI [−0.8, 1.9]) |
+  | dig | 52.4 → 52.2 | −0.2 [−0.9, 0.5] | SAME within ±2 (look 3, RCI [−1.9, 1.4]) |
+  | first-ball side-out | 44.7 → 45.6 | +1.0 [−0.2, 2.1] | not declared |
+  | pass quality | 0.832 → 0.832 | −0.000 [−0.001, 0.001] | not declared |
+
+  Attacks −1.5 %, rallies +0.1 % (N4: under 5 %). **0 invariant fails, 0 failed workers** in all 8 phase runs. The phase spread grew
+  (side-out 0.4 → 2.4, first-ball 1.4 → 3.1), with the mean unchanged.
+- **Ledger row:** Bot.CoverHold MEASURED → FLIPPED (decide:A-199). check_all: BUILT 1, MEASURED 1 → undecided **2 of 4** (Anim.RunSmear,
+  Bot.CommitMatch, which waits on T-209 per A-201).
+- **Specs moved by the flip:** only `CoverHold.spec`'s TuneList row (default reads 1). No other row changed in the full suite; the
+  hash is pinned only in tools/default_hash.txt.
+- **Checks:** after the rebase onto 3106ced4 (A's T-202 part 2c item 6 + C's rows came in): `lune run tools/check_all --full` **PASS:
+  all 7 checks** (test_all 3265 passed + 2 pending; default hash 5afd20dc → 5afd20dc). A second rebase (onto 82321bc1) brought in A's T-202 part 2c item 7
+  (Config; conflict in tools/default_hash.txt only), so after it: `default_hash --record` → **5afd20dc** again (inputs f937e62980ec)
+  and `check_all` **PASS: all 7 checks** (3084 passed + 184 cached + 2 pending = 3270). No Studio (bot task choice only). Owed (lane A,
+  low priority, with the next Bots6 session): a look that committed cover stays put until the dig touch.
+- **Next (B):** R-069 fix 2 (reflex press + A-062 backup dive), its own flag; the CommitMatch 2 flip after C's T-209; then R-077
+  item 4, T-204, the SHARED POOL.

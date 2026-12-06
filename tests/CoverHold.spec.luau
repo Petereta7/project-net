@@ -308,7 +308,7 @@ return function(test)
 		end
 	)
 
-	test("R-069 fix 4: Bot.CoverHold TuneList row (0 .. 1 step 1, default 0)", function()
+	test("R-069 fix 4: Bot.CoverHold TuneList row (0 .. 1 step 1, default 1: A-199)", function()
 		local row = nil
 		for _, e in TuneList.Entries do
 			if e.path == "Bot.CoverHold" then
@@ -320,6 +320,6 @@ return function(test)
 		expect.equal(r.min, 0)
 		expect.equal(r.max, 1)
 		expect.equal(r.step, 1)
-		expect.equal(Config.Bot.CoverHold, 0)
+		expect.equal(Config.Bot.CoverHold, 1)
 	end)
 end
