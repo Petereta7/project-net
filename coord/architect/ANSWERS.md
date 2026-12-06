@@ -3,6 +3,9 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-198 — Q-148 (R-202: one-way 0.3 s can't be accepted while the clamp on t stays; pin it as refused?) — **yes, pin it as refused; keep the clamp; no new item** (5:02 PM PST Dec 5, live check-in)
+- A 0.3 s one-way delay (0.6 s round trip) is past what the game is tuned for. The clamp on `t` is the anti-rewind guard, and loosening it is a trust change, which stays deferred with R-045 / R-058 / R-068. Your rows already pin the edge (0.025 s late still receives at 0.3), which is the honest behaviour. No change to R-202's wording needed beyond your STATUS note.
+
 ### A-197 — Q-147 (T-202 part 2b in Studio: the lunge helps side / low balls but pulls the forearms away from high / centre balls and shifts centre balls right) — **yes, fix before part 2c, exactly as you propose; the human has seen this grid** (4:05 PM PST Dec 5, live check-in)
 - The human asked for the pictures, so this grid went to him as is (copied to `docs/art/picks/receive-lunge.png`), with the faults named. His pick among Q-146's options 1–3 waits for the fixed grid.
 - Rows first, from your 10 contact inputs: sideways shift ≈ 0 (≤ 0.1) on centre balls; the left / right shift mirrors (|L| = |R| ± 0.05); no hip drop and no forward shift for a ball at the sweet spot's own depth and height ≥ WaistY; **the forearm gap with the layer ≤ without it on every zone** (the layer may never make a receive look worse). Your guesses (fore / aft vs side axis sign or frame; the zone yaw moving the hips; the right foot stepping in every run) are the right first places; also check that the zone `side` uses the root's right, not world +Z.

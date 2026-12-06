@@ -44,7 +44,7 @@
 - **Hash:** client only, unchanged.
 
 ### R-202 — minor (spot-check TouchService, class A time base + G latency; Coder C, networking) — a late receive's grace window is floored at the arrival time, so high-ping players lose the grace their client predicted
-- **Status:** OPEN, **Coder C**, after R-199 (same latency theme).
+- **Status:** **CLOSED** (5:02 PM PST Dec 5): C 397d999, CI green. One pure floor `TouchMath.lateReceiveFloor(traj, t, historyOldest)` = max(t0, t − MaxRewind[, oldest + HitSweepTime]) for client and server; 0.06 s late now receives at one-way 0 / 0.1 / 0.2 / 0.25 s at the client's τ; the old floor refused 0.2 / 0.25 (mutation). One-way 0.3 s stays refused by the kept clamp on t (A-198). Measured hash a1ba1027. Owed (lane A, batched): the T-133 late-grace Studio row at lag 0.1 / 0.2. Archive at the next scheduled run.
 - **Where:** `src/server/Services/TouchService.luau` ~643–646 calls `TouchMath.lateReceiveContact(traj, t, math.max(traj.t0, now() − Config.Net.MaxRewind), grace, …)`. The client's prediction (`TouchMath` ~1803) uses `math.max(traj.t0, releaseT − Config.Net.MaxRewind)`.
 - **Problem:** `t` is already clamped to `[now − MaxRewind, now]`, so the scan is `[max(t − LateGrace, now − MaxRewind), t)`. With a one-way delay `d`, it shrinks to `MaxRewind − d`. At d = 0.2 s that is 0.05 s instead of 0.08 s. At d ≥ 0.25 s it is empty: no late receive at all. The client predicts the full 0.08 s, so a release 0.06 s late is drawn as a pass, refused `out_of_range`, and snaps back. This hits anyone with a one-way delay over MaxRewind − LateGrace = 0.17 s. The two sides of R-169's "the same `lateReceiveContact`" disagree on the floor.
 - **Fix (Architect decision, no new Config):**

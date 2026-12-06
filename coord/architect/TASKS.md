@@ -60,6 +60,7 @@
 >
 > **STANDBY** (any lane with nothing claimable; handbook 04): delete a KILLED flag's dead branch once T-160 item 5 lists it and the Architect
 > queues it · add missing mutation rows the T-160 audit names · fix stale comments · archive closed items in your own coder files.
+**5:02 PM PST Dec 5 (live check-in):** reviewed 82326a0..46f02fe. CI green on 397d999. **C 397d999 → R-202 CLOSED** (one late-receive floor for client and server; 0.06 s late receives at one-way up to 0.25 s; measured hash a1ba1027). **A-198** answers Q-148 (keep the clamp; 0.3 s one-way stays refused). C next: R-203 (claimed 46f02fe). A: no commit yet since the 4:45 re-shoot order (in Studio or finishing a safe point). B: nothing new.
 **4:45 PM PST Dec 5 (live, human): "Send pictures with the fixed receives."** No corrected pictures exist yet (the 4:05 grid was mis-framed; the fix so far is offline rows). **Coder A, now, before finishing T-205:** commit or stash T-205 work at a safe point (nothing half-done in `src` on main), then one short Studio session:
 - `sync_stamp --deep`, input lock on (rule 8), and **ShiftLock off** for the test (or the camera turned to the root's look) so the root can't turn; log the root's LookVector at every contact and aim every ball in the **live root's frame** (read the root at launch).
 - The same 10 balls (left / centre / right × low / waist / high + wide right 3.8), lunge on / off, side + gameplay camera + **a top view of the feet**, the contact frame, the same markers.
