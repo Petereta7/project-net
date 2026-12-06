@@ -12,6 +12,12 @@
 --     or, when `entryT` is given (a buffered press or a bot: the touch fires the moment the ball meets the box skin) and
 --     lies in [now, now + Horizon], that entry, early or late (R-207: the entry *is* the touch, even when the closest
 --     approach comes first, outside the box). nil when the closest approach is past PredictRadius (never for a given entry).
+--   * entryTime(traj, now, root, mult, window, step) (T-202 part 2c): the first instant in [now, now + window] the drawn
+--     ball (radius included, no tolerance: the client's own buffered-press test, ActionController receiveBoxFraction)
+--     touches the receive box of a root at `root` (TouchMath.receiveSweepFraction over `step`-s chords, the time
+--     interpolated by the chord's fraction as stepBuffers does), or nil. BodyAnimator hands it to `frame` as `entryT` for
+--     our own armed receive (window = min(Horizon, the arm's time left)): that press fires at the entry, not the closest
+--     approach. Bots and remote players keep the closest approach until T-207 (6:17 PM PST Dec 5 correction).
 --   * spring(state, goal, dt, p): `pc` smoothed by a critically damped spring (half-life HalfLife, speed capped at
 --     MaxSpeed); a goal that jumps more than Repick studs from the last goal flags a zone re-pick (`repicked`), which
 --     zoneBlend inertializes over Inertia s.
@@ -47,6 +53,7 @@
 --     same look at 30 / 60 / 144 fps).
 
 local PoseMath = require("./PoseMath")
+local TouchMath = require("./TouchMath")
 local Trajectory = require("./Trajectory")
 
 local ReceiveContact = {}
@@ -152,6 +159,37 @@ function ReceiveContact.sweetSpot(root: CFrame, p: Params): Vector3
 	local look = flat(root.LookVector)
 	local facing = if look.Magnitude > 1e-6 then look.Unit else Vector3.new(0, 0, -1)
 	return root.Position + facing * p.Forward + Vector3.yAxis * p.Up
+end
+
+-- T-202 part 2c: the drawn ball's first touch of the receive box in [now, now + window] (see the header), or nil.
+function ReceiveContact.entryTime(
+	traj: Trajectory.Trajectory,
+	now: number,
+	root: CFrame,
+	mult: number,
+	window: number,
+	step: number
+): number?
+	if not (finite(now) and finite(window) and window >= 0) then
+		return nil
+	end
+	step = math.max(if finite(step) then step else 0, 1e-3)
+	local prev = Trajectory.positionAt(traj, now)
+	if TouchMath.receiveSweepFraction(prev, prev, root, mult, 0) ~= nil then
+		return now -- already touching: the armed press fires this frame
+	end
+	local n = math.max(1, math.ceil(window / step))
+	local a = now
+	for i = 1, n do
+		local b = math.min(now + i * step, now + window)
+		local pos = Trajectory.positionAt(traj, b)
+		local fr = TouchMath.receiveSweepFraction(prev, pos, root, mult, 0)
+		if fr then
+			return a + (b - a) * fr
+		end
+		prev, a = pos, b
+	end
+	return nil
 end
 
 -- The predicted contact (see the header).
@@ -839,7 +877,8 @@ end
 -- spring pc, place the platform on the smoothed ball along the platform normal, weight it by the IK envelope x the
 -- reach gate. Once the closest approach is behind (the scan's best is its first sample), the last contact time and
 -- point are kept, so a ball that passes untouched lets go after tc + one frame like a touched one. nil = no contact
--- ahead (the state is cleared).
+-- ahead (the state is cleared). `entryT` (T-202 part 2c) = our own armed press's box entry (entryTime): the contact is
+-- that entry (predict's R-207 rule), so the pose lands on the touch the press will fire.
 function ReceiveContact.frame(
 	state: FrameState,
 	traj: Trajectory.Trajectory,
@@ -847,10 +886,11 @@ function ReceiveContact.frame(
 	dt: number,
 	root: CFrame,
 	radius: number,
-	p: Params
+	p: Params,
+	entryT: number?
 ): FrameOut?
 	local sweet = ReceiveContact.sweetSpot(root, p)
-	local c = ReceiveContact.predict(traj, t, sweet, p)
+	local c = ReceiveContact.predict(traj, t, sweet, p, entryT)
 	if c == nil then
 		state.spring, state.tc, state.pc, state.miss = nil, nil, nil, nil
 		state.zones, state.zFrom, state.zSince = nil, nil, nil

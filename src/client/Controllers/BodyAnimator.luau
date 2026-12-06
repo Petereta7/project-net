@@ -241,6 +241,8 @@ type CharState = {
 type ReachHit = { at: number, mode: ArmReach.Mode, w0: number, pos: Vector3? }
 -- T-202 part 2a: the drawn ball's path and the time on it the ball is drawn at this frame (live only; nil in a replay)
 type DrawnPath = { traj: Trajectory.Trajectory, t: number }
+-- T-202 part 2c: the local player's armed receive release: the seconds it still waits and the hitbox multiplier
+type ArmedEntry = { left: number, mult: number }
 
 local NONE: Layer = table.freeze({ pose = table.freeze({}) :: Pose, w = 0 })
 
@@ -1321,7 +1323,8 @@ local function armReach(
 	dt: number,
 	ballPos: Vector3?,
 	ballVel: Vector3?,
-	path: DrawnPath?
+	path: DrawnPath?,
+	armed: ArmedEntry?
 ): Pose
 	if not (Tune.get("Anim.ArmReach") >= 0.5) then
 		st.reachW, st.reachHit = 0, nil
@@ -1381,6 +1384,17 @@ local function armReach(
 				want = if st.rcTarget then st.reachW else 0
 				bodyW = if st.rcBody then (st.rcBody :: RcBody).bw else 0
 			else
+				-- T-202 part 2c: an armed press's box entry is the contact (own press only; bots / remote: T-207)
+				local entryT = if armed
+					then ReceiveContact.entryTime(
+						path.traj,
+						path.t,
+						st.source:rootCFrame(),
+						armed.mult,
+						math.min(rcP.Horizon, armed.left),
+						rcP.ScanStep
+					)
+					else nil
 				local f = ReceiveContact.frame(
 					st.rc,
 					path.traj,
@@ -1388,7 +1402,8 @@ local function armReach(
 					dt,
 					st.source:rootCFrame(),
 					BALL_RADIUS,
-					rcP
+					rcP,
+					entryT
 				)
 				if f then
 					want = f.w
@@ -1857,7 +1872,13 @@ local function stepCharacter(
 	pose = if runHip > 0
 		then RunCycle.clampRun(pose, Tune.get("Anim.Run.HipExtendMin"), runHip, cocking, kickHip)
 		else PoseMath.clampPose(pose, cocking, kickHip)
-	pose = armReach(st, pose, holdBase, now, dt, ballPos, ballVel, path) -- T-161 (off at Anim.ArmReach 0); T-202 path
+	-- T-202 part 2c: our own armed receive fires at the box entry (ActionController stepBuffers), so the pose aims there
+	local armed: ArmedEntry? = nil
+	if isLocal then
+		local left = ActionController:GetArmedReceiveLeft()
+		armed = if left then { left = left, mult = ActionController:GetHitboxMult() } else nil
+	end
+	pose = armReach(st, pose, holdBase, now, dt, ballPos, ballVel, path, armed) -- T-161 (off at Anim.ArmReach 0); T-202 path
 
 	-- §11 rule 5: head on the ball.
 	local neck: PoseMath.JointPose = pose.Neck or EMPTY

@@ -1515,6 +1515,16 @@ function ActionController:IsReceiveArmed(): boolean
 	return armedReceive ~= nil
 end
 
+-- T-202 part 2c: the seconds our armed receive release still waits for the ball (Receive.BufferTime from the release),
+-- nil when none is armed. BodyAnimator aims the receive pose at the box entry inside that window: the press fires there.
+function ActionController:GetArmedReceiveLeft(): number?
+	local r = armedReceive
+	if not r then
+		return nil
+	end
+	return math.max(r.expires - GameClock.localNow(), 0)
+end
+
 -- T-025: the running receive / spike charge for the HUD: ("Spike" | "Feint", charge) while a spike charge runs (a
 -- feint once RMB converted it), ("Receive", charge) while a receive charge runs, else (nil, 0).
 function ActionController:GetCharge(): (string?, number)

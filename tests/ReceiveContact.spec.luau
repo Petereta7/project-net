@@ -115,6 +115,17 @@
 --   (m26) the near foot steps at its own depth (not the far foot's): row 28 fails (a side lunge staggered 0.20-0.21).
 --   (m27) no High-zone cap (`if false`): rows 27 and 28 fail (high-zone hips drop, arms past 90 deg).
 --   (m28) the LegFlat spread from the real ankle depth (not the mean): rows 24 and 27 fail (high mirror -0.78 / +0.73).
+-- T-202 part 2c, box entry for the own armed press (6:17 PM PST Dec 5 correction; Coder A):
+--  29. the 10 Studio balls with a receive armed before they arrive, frame by frame at 30 / 60 / 144: the touch fires on
+--      the first frame whose drawn move touches the box (the client's own test); on the frame before, the layer's tc is
+--      that touch within a frame; on the touch frame the platform -> ball gap with the entry is never wider than with
+--      the closest approach for the 9 in-budget balls (+0.02) and >= 0.1 narrower on >= 24 of 27; the wide 3.8 ball
+--      is printed, not gated (at the entry it is ~0.7 higher, where the High share trades sideways reach for height).
+--  30. entryTime vs a 0.1 ms sweep (within 2 ms) on the 10 balls at 30 / 60 / 144; none past the arm's window; `now`
+--      when already in the box; nil on NaN / a negative window; the wiring reads the arm for the local player only.
+-- Mutations (each seen failing, then reverted; hand-run 2026-12-05):
+--   (m29) entryTime returns the chord's end (no fraction): rows 29 and 30 fail.
+--   (m30) frame drops entryT (predict without it): row 29 fails (tc 0.017-0.019 s off the touch on 17 ball-fps pairs).
 
 local ArmReach = require("../src/shared/ArmReach")
 local Config = require("../src/shared/Config") :: any
@@ -1664,6 +1675,218 @@ return function(test)
 					.. table.concat(hiLines, "; ")
 			)
 			expect.truthy(#bad == 0, `{#bad} failed: ` .. table.concat(bad, "; "))
+		end
+	)
+
+	-- T-202 part 2c (6:17 PM PST Dec 5: the own buffered press fires at the box entry, ActionController stepBuffers):
+	-- the 10 Studio balls with a press armed before the ball arrives, frame by frame at 30 / 60 / 144. The touch fires on
+	-- the first frame whose drawn move touches the receive box (receiveSweepFraction, no tolerance: the client's own
+	-- test); the gap is measured on that frame (the live grid's contact frame), with entryT from entryTime vs the
+	-- closest approach.
+	type TouchDrive = { gap: number, tcErr: number, lead: number, touchT: number }
+	local function driveTouch(side: number, y: number, fps: number, useEntry: boolean): TouchDrive
+		local root = ROOT
+		local p0 = root * Vector3.new(side / 2, 5, -18)
+		local target = root * Vector3.new(side, y, -1.4)
+		local traj = Trajectory.new(p0, (target - p0) + Vector3.new(0, G / 2, 0), T0, nil, G, 0)
+		local dt = 1 / fps
+		local base = PoseMath.anklePoints(STANCE, LEGS.hipHalfWidth, LEGS.thigh, LEGS.shin)
+		local st: ReceiveContact.FrameState = {}
+		local prev: ReceiveContact.BodyPrev? = nil
+		local out: TouchDrive = { gap = math.huge, tcErr = math.huge, lead = 0, touchT = math.huge }
+		local closeT = (ReceiveContact.predict(traj, T0, ReceiveContact.sweetSpot(root, P), P) :: any).tc
+		local lastTc: number? = nil
+		local lastF: ReceiveContact.FrameOut? = nil
+		local lastPose: PoseMath.Pose? = nil
+		for i = 0, math.floor(1.3 * fps) do
+			local t = T0 + i * dt
+			local entryT = if useEntry
+				then ReceiveContact.entryTime(traj, t, root, 1, P.Horizon, P.ScanStep)
+				else nil
+			local f = ReceiveContact.frame(st, traj, t, dt, root, R, P, entryT)
+			local pose = STANCE
+			if f then
+				local posed, info = ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, P, prev, dt)
+				prev = if info then { shift = info.shift, pose = info.pose } else nil
+				pose = posed
+			end
+			local a = Trajectory.positionAt(traj, t - dt)
+			local b = Trajectory.positionAt(traj, t)
+			local fr = if i > 0 then TouchMath.receiveSweepFraction(a, b, root, 1, 0) else nil
+			if fr then
+				-- the touch frame: the press fires now; the pose shown is this frame's
+				local touchT = t - dt + fr * dt
+				out.touchT = touchT
+				out.lead = closeT - touchT
+				out.tcErr = if lastTc then math.abs(lastTc - touchT) else math.huge
+				local ff = f or lastF
+				if ff then
+					local lr = ReceiveContact.leanReach(P)
+					local need = math.clamp(Vector3.new(ff.b.spine.X, 0, ff.b.spine.Z).Magnitude / lr, 0, 1)
+					local use = if f then pose else (lastPose or STANCE)
+					local leaned = ArmReach.lean("Receive", root, use, ff.target, RIG, P.MaxLean * need, ff.w)
+					local torso = ArmReach.torsoFrame(root, leaned, RIG)
+					local solved =
+						ArmReach.solvePlatform(torso, leaned, ff.target, RIG, SOFT, P.Proximal, P.Passes)
+					local posed = leaned
+					for _, s in ArmReach.Arms.Receive do
+						local q = solved[s]
+						posed = ArmReach.apply(posed, s, q[1], q[2], q[3], q[4], ff.w)
+					end
+					out.gap = (ArmReach.platformPoint(torso, posed, RIG, P.Proximal) - b).Magnitude
+				end
+				return out
+			end
+			if f then
+				lastTc, lastF, lastPose = f.tc, f, pose
+			end
+		end
+		return out
+	end
+
+	test(
+		"row 29 (T-202 part 2c): an armed press's box entry is the contact: the gap on the real touch frame",
+		function()
+			local lines = {}
+			local bad = {}
+			local better = 0
+			for _, fps in FPS do
+				local dt = 1 / fps
+				for _, ball in STUDIO_BALLS do
+					local name, side, y = ball[1] :: string, ball[2] :: number, ball[3] :: number
+					local on = driveTouch(side, y, fps, true)
+					local off = driveTouch(side, y, fps, false)
+					if on.touchT == math.huge then
+						table.insert(bad, `{name} @ {fps}: never touched the box`)
+						continue
+					end
+					-- the pose's contact is the touch (the last frame before it predicted it within a frame)
+					if on.tcErr > dt + 1e-6 then
+						table.insert(bad, `{name} @ {fps}: tc {on.tcErr} s off the touch`)
+					end
+					-- inside the sideways budget (|side| <= 2.5): never wider. The wide ball (3.8) is past it: at the entry it
+					-- sits ~0.7 higher than at the closest approach, where the High share trades sideways reach for height
+					-- (T-205), so the platform falls a little further short; printed, not gated (Q-146's lever, not timing).
+					if math.abs(side) <= 2.5 then
+						if on.gap > off.gap + 0.02 then
+							table.insert(
+								bad,
+								`{name} @ {fps}: the entry widens the touch-frame gap ({off.gap} -> {on.gap})`
+							)
+						end
+						if on.gap < off.gap - 0.1 then
+							better += 1
+						end
+					end
+					if fps == 60 then
+						table.insert(
+							lines,
+							string.format(
+								"| %s | %.3f | %.2f | %.2f | %.3f |",
+								name,
+								on.lead,
+								off.gap,
+								on.gap,
+								on.tcErr
+							)
+						)
+					end
+				end
+			end
+			print(
+				"[ReceiveContact] row 29 @ 60 (ball | closest - entry s | touch-frame gap closest -> entry | tc err s):\n"
+					.. table.concat(lines, "\n")
+			)
+			expect.truthy(#bad == 0, `{#bad} failed: ` .. table.concat(bad, "; "))
+			-- 9 in-budget balls x 3 frame rates: the entry closes the touch-frame gap by >= 0.1 on nearly all of them
+			expect.truthy(
+				better >= 24,
+				`the entry closes the touch-frame gap ({better} of 27 ball-fps pairs by >= 0.1)`
+			)
+		end
+	)
+
+	test(
+		"row 30 (T-202 part 2c): entryTime = the client's own box test; the own armed press is wired, bots / remote not",
+		function()
+			-- truth: 0.1 ms chords of the drawn path through TouchMath.receiveSweepFraction (no tolerance)
+			local function truth(traj: Trajectory.Trajectory, from: number, window: number): number?
+				local step = 1e-4
+				local prev = Trajectory.positionAt(traj, from)
+				if TouchMath.receiveSweepFraction(prev, prev, ROOT, 1, 0) then
+					return from
+				end
+				for i = 1, math.ceil(window / step) do
+					local t = from + i * step
+					local pos = Trajectory.positionAt(traj, t)
+					local fr = TouchMath.receiveSweepFraction(prev, pos, ROOT, 1, 0)
+					if fr then
+						return t - step + fr * step
+					end
+					prev = pos
+				end
+				return nil
+			end
+			local n = 0
+			for _, ball in STUDIO_BALLS do
+				local side, y = ball[2] :: number, ball[3] :: number
+				local p0 = ROOT * Vector3.new(side / 2, 5, -18)
+				local target = ROOT * Vector3.new(side, y, -1.4)
+				local traj = Trajectory.new(p0, (target - p0) + Vector3.new(0, G / 2, 0), T0, nil, G, 0)
+				for _, fps in FPS do
+					local now = T0 + 0.5 + 1 / fps -- a frame start half a second out
+					local want = truth(traj, now, P.Horizon) :: number
+					local got = ReceiveContact.entryTime(traj, now, ROOT, 1, P.Horizon, P.ScanStep)
+					expect.truthy(got ~= nil and want ~= nil, `{ball[1]} @ {fps}: an entry`)
+					expect.near(
+						got :: number,
+						want,
+						2e-3,
+						`{ball[1]} @ {fps}: the entry (within 2 ms of the 0.1 ms sweep)`
+					)
+					-- a window that ends before the entry (the arm runs out first): none
+					expect.equal(
+						ReceiveContact.entryTime(traj, now, ROOT, 1, want - now - 0.02, P.ScanStep),
+						nil,
+						`{ball[1]} @ {fps}: no entry after the arm's window`
+					)
+					-- the ball already in the box: now
+					expect.equal(
+						ReceiveContact.entryTime(traj, want + 0.005, ROOT, 1, P.Horizon, P.ScanStep),
+						want + 0.005
+					)
+					n += 1
+				end
+			end
+			expect.equal(n, 30, "10 balls x 3 frame rates")
+			-- bad input: nil, never an error
+			local traj = pathThrough(ReceiveContact.sweetSpot(ROOT, P), Vector3.new(-30, -5, 0))
+			expect.equal(ReceiveContact.entryTime(traj, 0 / 0, ROOT, 1, 1, P.ScanStep), nil, "NaN now")
+			expect.equal(ReceiveContact.entryTime(traj, T0, ROOT, 1, -1, P.ScanStep), nil, "negative window")
+			expect.truthy(
+				ReceiveContact.entryTime(traj, T0, ROOT, 1, 1, 0 / 0) ~= nil,
+				"NaN step falls back to 1 ms"
+			)
+			-- the wiring: the local player's armed receive only (bots / remote keep the closest approach until T-207)
+			local src = fs.readFile("src/client/Controllers/BodyAnimator.luau")
+			local function has(needle: string)
+				expect.truthy(string.find(src, needle, 1, true) ~= nil, `BodyAnimator has {needle}`)
+			end
+			has("local left = ActionController:GetArmedReceiveLeft()")
+			has("math.min(rcP.Horizon, armed.left)")
+			has("\t\t\t\t\trcP,\n\t\t\t\t\tentryT\n")
+			local gate = string.find(
+				src,
+				"if isLocal then\n\t\tlocal left = ActionController:GetArmedReceiveLeft()",
+				1,
+				true
+			)
+			expect.truthy(gate ~= nil, "the armed entry is read for the local player only")
+			local ac = fs.readFile("src/client/Controllers/ActionController.luau")
+			expect.truthy(
+				string.find(ac, "return math.max(r.expires - GameClock.localNow(), 0)", 1, true) ~= nil,
+				"GetArmedReceiveLeft = the arm's time left"
+			)
 		end
 	)
 end

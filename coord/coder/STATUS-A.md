@@ -7203,3 +7203,55 @@ The lunge / hips / zone body layer is built and wired; the budget is per axis. T
   items 1–2 above; then its Studio session.
 - **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (798 s; step 4 local; cache + affected 6 of 298 specs)`; test_all 734 passed +
   2499 cached + 5 unaffected + 2 pending = 3240. No code in this commit (captures + coord files).
+
+### T-202 part 2c (box entry, own armed press) — DONE (Coder A)
+The 6:17 PM correction's first half of part 2c: **our own buffered receive press fires at the box entry** (ActionController
+`stepBuffers`), so the receive-contact layer now aims its contact there instead of at the closest approach. Bots and remote
+players keep the closest approach until T-207 (C). The touch, hitbox, server and sim are unchanged.
+- **`ReceiveContact.entryTime(traj, now, root, mult, window, step)`** (pure): the first instant in [now, now + window] the drawn ball
+  (radius included, no tolerance: the client's own `receiveBoxFraction` test) touches the receive box, by
+  `TouchMath.receiveSweepFraction` over ScanStep chords with the time interpolated by the chord's fraction (as `stepBuffers` does);
+  `now` if already touching; nil past the window or on NaN / negative input.
+- **`ReceiveContact.frame(..., entryT?)`** passes it to `predict`, whose R-207 rule makes a given entry the contact.
+- **`ActionController:GetArmedReceiveLeft()`**: seconds the armed release still waits (`expires − localNow`), nil when none.
+- **BodyAnimator:** `stepCharacter` reads the arm **inside `if isLocal`** (AnimSource rule) and hands `{ left, mult }` to `armReach`,
+  which computes `entryT` with window = min(Horizon, the arm's time left), so a ball that would arrive after the arm runs out
+  (a whiff) keeps the closest approach. Replays / bots / remote: `armed` is nil, unchanged.
+- **Live-frame row (row 29, the re-shoot's item 2: measured at the real touch frame, not the predicted tc):** the 10 Studio balls with
+  a press armed before they arrive, frame by frame at 30 / 60 / 144; the touch fires on the first frame whose drawn move touches the
+  box; gap = platform point → ball centre on that frame (body + lean + platform solve). At 60 fps:
+
+  | ball | closest − entry (s) | touch-frame gap: closest → **entry** | tc − touch (s) |
+  |---|---|---|---|
+  | left-low | 0.016 | 1.16 → **0.58** | 0.000 |
+  | centre-low | 0.017 | 1.23 → **0.43** | 0.000 |
+  | right-low | 0.016 | 1.15 → **0.57** | 0.000 |
+  | left-waist | 0.017 | 1.64 → **1.01** | 0.000 |
+  | centre-waist | 0.019 | 1.73 → **0.84** | 0.000 |
+  | right-waist | 0.017 | 1.64 → **1.01** | 0.000 |
+  | left-high | 0.019 | 1.53 → **1.00** | 0.000 |
+  | centre-high | 0.020 | 1.67 → **0.51** | 0.000 |
+  | right-high | 0.019 | 1.53 → **1.01** | 0.000 |
+  | wide-right-waist (3.8) | 0.015 | 1.66 → 1.82 | 0.000 |
+
+  - The entry comes only ~1 frame before the closest approach on these balls, but the pose aimed at a point the ball never reached
+    by the touch frame, so the gap on the frame the touch fires drops 35–70 % on all 9 in-budget balls (the Studio grid's "high
+    and centre-waist farther with the layer on" is this timing).
+  - **Not fixed by timing: the wide 3.8 ball gets 0.16 worse** (0.37 at 30 fps). At its entry it is ~0.7 stud higher than at the
+    closest approach, where T-205's High share trades sideways reach for height, so the platform falls a little further short. It is
+    past the sideways budget anyway (Q-146's lever, not timing); row 29 prints it, doesn't gate it.
+- **Rows (`ReceiveContact.spec`):** 29 (the above at 30 / 60 / 144: tc within a frame of the touch, never wider on the 9 in-budget
+  balls (+0.02), ≥ 0.1 narrower on ≥ 24 of 27), 30 (`entryTime` within 2 ms of a 0.1 ms sweep on 30 ball-fps cases, none past the
+  arm's window, `now` when inside, nil on bad input; the wiring reads the arm for the local player only).
+- **Mutants: 2 of 2 killed** (header notes): m29 the chord's end instead of the fraction (rows 29, 30); m30 `frame` drops `entryT`
+  (row 29: tc 0.017–0.019 s off the touch on 17 ball-fps pairs).
+- **Hash:** client pose only (BodyAnimator / ActionController accessor / ReceiveContact, which the sim never reads).
+  `lune run tools/default_hash --record` → **a1ba1027 measured** (inputs f598d116da56, re-recorded after the rebase onto C's R-208), unchanged.
+- **Still owed in part 2c (next A items):** the contact key on time (item 6), the recoil re-time after the IK (item 8), the cheat
+  wiring (item 7), replay; then part 2c's Studio session (`sync_stamp --deep`; the same 10 balls with an armed press to confirm the
+  touch-frame gaps live). Bots / remote entry waits on T-207.
+- **Also:** `tests/AnimSource.spec`'s guarded-read inventory 6 → 8 (the two new local-only reads, both inside `if isLocal`); the
+  first check_all caught it.
+- **Studio:** none in this commit (its rows go in part 2c's session).
+- **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (355 s; step 4 local; cache + affected 67 of 298 specs)`; test_all 222
+  passed + 3023 cached + 1 unaffected + 2 pending = 3248; re-run after `default_hash --record`: PASS: all 7 checks (493 s, affected 68 of 298, after the rebase onto e563d53 + 0639076).

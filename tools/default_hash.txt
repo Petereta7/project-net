@@ -1,7 +1,7 @@
 # T-160 item 1 (O2): the recorded default hash (tests/DefaultHash). Written by `lune run tools/default_hash --record`;
 # update it in the commit that moves the default hash. check_all compares it with the sim cache's current answer.
 hash a1ba1027
-sha 9383b569
+sha 511651fe
 phases 1
 key f598d116da56aae0a27f5df31e427be70bb9b4a0a516a1cd54d53d7167b42527
 f rokit.toml a260ff1a527f7507d35789f040f93d87c1784fb56c3444d4b2ad504ccaa113ee
