@@ -17,6 +17,27 @@
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
+### R-220 — minor (review of T-208 part A step 2 / A-212 @ bf79cdca, 12:09 PM PST Dec 6 scheduled run; class F (frame rate) + the plan's input pose; Coder A, before the re-shoot with Rigid on) — the step-close widens row 62's 144 fps spread on the far shuffle balls, and the plan reads the live (possibly mid-blend) pose's stance
+- **File:line:** `tests/ReceiveContact.spec.luau` row 62 (≈ 5374–5485); `src/shared/ReceiveContact.luau` `stanceOf` / `footwork` (≈ 1180–1290); `src/client/Controllers/BodyAnimator.luau` ≈ 1569–1573 (the `stanceOf(pose, …)` argument) and ≈ 1588 / 1683 (`rcFeet` latch, `feet.base`).
+- **Problem 1 (class F).** CI's row 62 printout on bf79cdca (job of run 47694612385), gap without → with the footwork:
+
+  | ball | 30 fps | 60 fps | 144 fps | 144 − 60 (with) | 144 − 60 (without) |
+  |---|---|---|---|---|---|
+  | wide-right-waist 3.8 | 1.20 → 0.37 | 1.20 → 0.37 | 1.20 → 0.37 | 0.00 | 0.00 |
+  | wide-right-4.5 | 1.87 → 0.33 | 1.87 → 0.33 | 1.82 → **0.42** | +0.09 | −0.05 |
+  | wide-left-5.0 | 2.47 → 0.38 | 2.46 → 0.35 | 2.33 → **0.42** | +0.07 | −0.13 |
+  | wide-right-5.5 | 2.96 → 0.60 | 2.97 → 0.59 | 2.99 → **0.88** | **+0.29** | +0.02 |
+
+  The plan itself can't differ by rate here: every shuffle latches with lead ≥ ShuffleTime 0.6, so stepTime = min(0.15, (lead − 0.1) / 5) ≥ 0.1 and 0.75 · 1.5 / 0.1 = 11.25 ≤ HipSpeed 12 → always 2 pairs. So the extra 0.29 comes from downstream (`rigidReceive`'s per-frame `HipSpeed · dt`, `limitPair` / `stepLimit`, the lean) or from the readout's sampling (the frame nearest tc is ≤ 3.5 ms off at 144 but ≤ 8.3 ms at 60; a body still moving near tc reads differently). Non-shuffle balls already spread a little (left-high 0.57 / 0.64, right-high 0.57 / 0.69 at 60 / 144): same question, smaller.
+- **Problem 2 (plan input).** `stanceOf` reads `pose` on the frame the plan latches, and `feet.base` is latched from the pose of the first drawn frame. If the Receive hold is still blending in (from Idle, or out of Run / a landing), that pose's ankle gap is not the Stance's: a narrower one plans 3 pairs / 7 steps (row 63's tight stance; 0.071 s steps at lead 0.6, the "frantic" look you rejected), and the base then pins the feet at a mid-blend stance for the whole shuffle while the key wants the Stance. No row latches a plan mid-blend.
+- **Exact fix:**
+  1. **Find the cause (readout, row 62):** per fps and shuffle ball print the plan (pairs, stepTime, travel, lead at latch), and the gap at the two frames bracketing tc plus the gap linearly interpolated **at tc**, for both g0 and g1. If the interpolated gaps agree across rates within 0.05, the spread is sampling: switch row 62's measure to the interpolated-at-tc gap (both arms) and keep going. If they don't, find the per-frame limit that binds differently (likely `HipSpeed · dt` on the rigid hips, or `stepLimit`'s per-frame cap) and make it time-consistent (the limit applied as a rate over the frame's `dt`, accumulated, so 144 × (1/144) reaches the same place as 60 × (1/60) by tc).
+  2. **Assert:** for every shuffle ball, |g1(144) − g1(60)| ≤ 0.10 and |g1(30) − g1(60)| ≤ 0.10 (row 62, asserted, not readout). Non-shuffle balls: the same bound if the fix covers them; else print and say why in STATUS.
+  3. **Mid-blend latch:** new row 65 (row 64 is your item 2 tilt row, claimed 12:10): latch the plan on a frame where the Receive key is blended in at weight 0.3 and 0.6 from Idle (and from Run's exit if that path exists), d 3.5 / 5.5, lead 0.6 / 1.2, at 30 / 60 / 144. Assert row 61b's invariants (no skate ≤ 0.05, flat from hip ≤ StepFlat + 0.01, gap ≥ narrow, sink ≤ 0.06, travel ± 0.05) on every frame **after** the key reaches full weight, and pairs = NominalStance's pairs (2 for Travel 3.0). If it fails, plan from the Receive key's own stance (`stanceOf` of the hold's target pose, which at R15 is `NominalStance`) and let the base follow the key's ankles until the first step lifts (latch `feet.base` at the first step's t0, not the plan's first frame).
+  4. **Mutants:** latch `stanceOf` from a 0.3-blend pose without the fix → row 65 fails; the per-frame limit reverted (if 1 finds one) → row 62's new bound fails.
+- **Accepted in this review (no change owed):** the hips' 0.055 sink on the widest frames (A's flagged judgment call). Real technique keeps the hips low through a wide step-shuffle, and 2 pairs at 0.1 s beat 3 pairs at 0.071 s; row 61b's 0.06 bound stays. My A-212 item 3 arithmetic was wrong: 5 back steps at the HipSpeed floor take 0.47 s, not ≤ CatchUp 0.35; HipSpeed wins, as built.
+- **Status:** OPEN, **Coder A** (pure rows + at most a one-line wiring change; after the item 2 tilt you claimed at 12:10 is fine, before the re-shoot with Rigid on).
+
 ### R-219 — minor (from the R-215 report, 8:08 AM PST Dec 6 scheduled run; documentation: a sign convention the next wiring reads; Coder C, in the A-210 commit, before A wires any Waist roll in T-208 part A step 2 / T-213 part A) — PoseMath's header says a + Waist roll tilts the trunk to the character's right; the rotation and your FK say left
 - **Status:** OPEN, **Coder C** (rides the A-210 commit; comment + one row).
 - **Where:** `src/shared/PoseMath.luau` line 10: "Root / Waist / Neck yaw + = turn to the character's left, roll + = tilt to the character's right."
