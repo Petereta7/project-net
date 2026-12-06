@@ -22,6 +22,8 @@
 -- Synergy layers (§11): footPlant (rule 1, grounded feet level in pitch and roll; keepPitch = roll only); knees over toes (rule 2) is the Euler order in
 -- toCFrame (yaw, then roll, then pitch, so the knee bends in the foot's plane); lookAt (rule 5, head on the ball).
 
+local Tune = require("./Tune")
+
 local PoseMath = {}
 
 export type JointPose = {
@@ -240,10 +242,21 @@ function PoseMath.clampJoint(
 	local pitch, a = clampAxis(jp.pitch, pitchRange)
 	local yaw, b = clampAxis(jp.yaw, yawRange)
 	local roll, c = clampAxis(jp.roll, limit.roll)
-	if not (a or b or c) then
+	-- R-209 item 3: a joint's slide (offset) is bounded too: its length at Anim.JointOffsetMax (Tune), direction kept.
+	local offset = jp.offset
+	local d = false
+	if offset then
+		local maxLen = Tune.get("Anim.JointOffsetMax")
+		local len = offset.Magnitude
+		if len > maxLen then
+			offset = offset * (maxLen / len)
+			d = true
+		end
+	end
+	if not (a or b or c or d) then
 		return jp, false
 	end
-	return { pitch = pitch, yaw = yaw, roll = roll, offset = jp.offset }, true
+	return { pitch = pitch, yaw = yaw, roll = roll, offset = offset }, true
 end
 
 local NO_CLAMPS: { string } = table.freeze({})
@@ -1072,14 +1085,26 @@ end
 
 -- T-045: the same pose for the other side of the body (a left-reach dive from the right-reach sheet). Left* and Right*
 -- entries swap (limb roll / yaw are anatomical and already mirrored per side by toCFrame); the trunk joints' yaw and
--- roll (Root / Waist / Neck: + = left / right of the character) flip, and so does a Root offset's X.
+-- roll (Root / Waist / Neck: + = left / right of the character) flip, and so does every offset's X (R-209 item 2: limbs too).
 function PoseMath.mirror(pose: Pose): Pose
 	local out: Pose = {}
 	for name, jp in pose do
-		if string.sub(name, 1, 4) == "Left" then
-			out["Right" .. string.sub(name, 5)] = jp
-		elseif string.sub(name, 1, 5) == "Right" then
-			out["Left" .. string.sub(name, 6)] = jp
+		local other = if string.sub(name, 1, 4) == "Left"
+			then "Right" .. string.sub(name, 5)
+			elseif string.sub(name, 1, 5) == "Right" then "Left" .. string.sub(name, 6)
+			else nil
+		if other ~= nil then
+			-- R-209 item 2: a limb's offset is in torso axes (toCFrame adds it as is, no per-side sign), so the other
+			-- side's slide flips X ("in" on the right is -X, on the left +X). A joint without one is shared as it is.
+			local offset = jp.offset
+			out[other] = if offset and offset.X ~= 0
+				then {
+					pitch = jp.pitch,
+					yaw = jp.yaw,
+					roll = jp.roll,
+					offset = Vector3.new(-offset.X, offset.Y, offset.Z),
+				}
+				else jp
 		else
 			local offset = jp.offset
 			out[name] = {

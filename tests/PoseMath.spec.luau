@@ -3,6 +3,7 @@
 
 local Config = require("../src/shared/Config") :: any
 local PoseMath = require("../src/shared/PoseMath")
+local Tune = require("../src/shared/Tune")
 local RigFK = require("./RigFK")
 local expect = require("./expect")
 
@@ -439,6 +440,103 @@ return function(test)
 		local dl = dirOf(l, -Vector3.yAxis)
 		expect.vecNear(dl, Vector3.new(-dr.X, dr.Y, dr.Z), 1e-6)
 	end)
+
+	-- R-209 item 2: a limb's offset is in torso axes (toCFrame adds it with no per-side sign), so mirroring a slid
+	-- shoulder flips its X: RIG_SHOULDERS N2 (forward 0.35, in 0.13, up 0.08) on the left = the same slide on the right.
+	-- Mutant (limbs swapped without the flip): the X row and the FK row fail.
+	test(
+		"R-209 item 2 mirror: a limb offset's X flips, FK draws the mirror image, joints without one are shared",
+		function()
+			local ArmReach = require("../src/shared/ArmReach")
+			local rig = ArmReach.T062
+			local pose = {
+				LeftShoulder = { pitch = 60, roll = 20, yaw = 10, offset = Vector3.new(0.13, 0.08, -0.35) },
+				LeftElbow = { pitch = 15 },
+				RightShoulder = { pitch = 20, offset = Vector3.new(0, 0.05, 0) },
+			}
+			local m = PoseMath.mirror(pose)
+			expect.vecNear(
+				m.RightShoulder.offset :: Vector3,
+				Vector3.new(-0.13, 0.08, -0.35),
+				1e-12,
+				"left -> right flips X"
+			)
+			expect.near(m.RightShoulder.pitch :: number, 60, 1e-12)
+			expect.near(m.RightShoulder.roll :: number, 20, 1e-12)
+			expect.near(m.RightShoulder.yaw :: number, 10, 1e-12)
+			expect.equal(m.RightElbow, pose.LeftElbow, "no offset: the joint is shared as it is")
+			expect.equal(m.LeftShoulder, pose.RightShoulder, "an offset with X 0: shared too")
+			expect.equal(
+				pose.LeftShoulder.offset,
+				Vector3.new(0.13, 0.08, -0.35),
+				"the source pose is untouched"
+			)
+			expect.vecNear(
+				PoseMath.mirror(m).LeftShoulder.offset :: Vector3,
+				Vector3.new(0.13, 0.08, -0.35),
+				1e-12,
+				"twice = identity"
+			)
+			-- FK on the T062 rig: the mirrored right shoulder joint and hand are the left ones reflected across the torso's
+			-- centre plane (<= 0.01: the dump's elbows differ by 1e-4).
+			local function flip(v: Vector3): Vector3
+				return Vector3.new(-v.X, v.Y, v.Z)
+			end
+			local torso = CFrame.identity
+			local sl = ArmReach.shoulderPos("Left", torso, rig, pose)
+			local sr = ArmReach.shoulderPos("Right", torso, rig, m)
+			expect.vecNear(sr, flip(sl), 0.01, "shoulder joint")
+			expect.vecNear(
+				ArmReach.handPos("Right", torso, m, rig),
+				flip(ArmReach.handPos("Left", torso, pose, rig)),
+				0.01,
+				"hand"
+			)
+			-- and the slide really moved the joint (in = toward the centre line, forward = -Z)
+			expect.near(sr.X, 1 - 0.13, 1e-6)
+			expect.near(sr.Z, -0.35, 1e-6)
+		end
+	)
+
+	-- R-209 item 3: a non-Root joint's slide is bounded: clampJoint clamps the offset's length at
+	-- Anim.JointOffsetMax (Tune; direction kept) and reports it like an angle clamp; Root (hip height, the dive's drop)
+	-- has none. Mutants: no clamp (the 0.8 row), per-axis clamp (the direction row), Root clamped (the Root row), a
+	-- constant instead of the Tune read (the override row).
+	test(
+		"R-209 item 3 clampJoint: a joint offset's length stops at Config.Anim.JointOffsetMax, Root is free",
+		function()
+			local max = Config.Anim.JointOffsetMax
+			expect.near(max, 0.5, 1e-12, "the bound")
+			local long = { pitch = 30, offset = Vector3.new(0.6, 0.48, 0) } -- length 0.768
+			local c, hit = PoseMath.clampJoint("LeftShoulder", long)
+			expect.equal(hit, true)
+			expect.near((c.offset :: Vector3).Magnitude, max, 1e-9, "length at the bound")
+			expect.vecNear((c.offset :: Vector3).Unit, (long.offset :: Vector3).Unit, 1e-9, "direction kept")
+			expect.near(c.pitch :: number, 30, 1e-12, "angles untouched")
+			-- one axis past the bound alone is clamped along its own axis
+			local w = PoseMath.clampJoint("Waist", { offset = Vector3.new(0, 0, -0.9) })
+			expect.vecNear(w.offset :: Vector3, Vector3.new(0, 0, -max), 1e-9)
+			-- N2's slide (0.38) is inside: the joint comes back as itself
+			local n2 = { pitch = 10, offset = Vector3.new(-0.13, 0.08, -0.35) }
+			local same, hit2 = PoseMath.clampJoint("RightShoulder", n2)
+			expect.equal(hit2, false)
+			expect.equal(same, n2)
+			-- Root: the dive's hip drop and more stay as authored
+			local root = { offset = Vector3.new(0.3, -2.5, 0.4) }
+			local r, hit3 = PoseMath.clampJoint("Root", root)
+			expect.equal(hit3, false)
+			expect.equal(r, root)
+			-- clampPose lists the joint
+			local _, list = PoseMath.clampPose({ LeftShoulder = long, Root = root })
+			expect.equal(#list, 1)
+			expect.equal(list[1], "LeftShoulder")
+			-- the bound is read at use time through Tune (the live tuning menu)
+			Tune.withOverrides({ ["Anim.JointOffsetMax"] = 0.2 }, function()
+				local c2 = PoseMath.clampJoint("LeftShoulder", n2)
+				expect.near((c2.offset :: Vector3).Magnitude, 0.2, 1e-6, "Tune override")
+			end)
+		end
+	)
 
 	test(
 		"T-045 / T-106 diveKeys: §10.7c phase times, sorted, recovery fills the last RecoverTime",

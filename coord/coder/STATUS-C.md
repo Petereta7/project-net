@@ -1394,3 +1394,26 @@
   spike flight's shoulder yaw 140 → 159.8 shown.
 - **Not in this commit: R-209 items 2 + 3** (folded into T-214 by the 1:05 AM check-in, after my claim: `PoseMath.mirror` flips an offset's X; offsets clamp at a Config bound). They are my next commit, under this claim. **T-208 part C moved to A**: the receive-layer clipping above (28 of 72 balls) and `PoseGuard.check` are there for its solve. The rebase brought A's Q-153 (the same 12°/frame bar, seen live); mine is **Q-154**.
 - **Next (C):** R-209 items 2 + 3, then T-213 part C.
+
+### R-209 items 2 + 3 — FIXED: the mirror flips a limb offset's X; a joint's slide stops at `Anim.JointOffsetMax` (Coder C)
+- **Claim** 8209a641 (folded into T-214 by the 1:05 AM check-in; items 1 + 4 are A's, 2853351f). Client pose only, pure + rows, no Studio.
+- **Item 2, `PoseMath.mirror`** (`src/shared/PoseMath.luau`): a Left* / Right* joint's offset is in torso axes (`toCFrame` adds it with no
+  per-side sign, and the rig's shoulder C0s carry no rotation), so the swapped joint now gets `X` flipped: a left shoulder slid
+  "in" (+X) becomes the right one slid in (−X). A limb joint with no offset, or an offset with X 0, is still shared as it is (no
+  new table per frame for today's poses). Checked: verified as the review said, the old code swapped the table unchanged.
+- **Item 3, `PoseMath.clampJoint`:** a non-Root joint's offset length is clamped at **`Anim.JointOffsetMax` = 0.5 studs** (new Config key,
+  TuneList "Animation", read through `Tune.get` at use time), direction kept, and the joint is reported as clamped like an angle.
+  0.5 leaves room for RIG_SHOULDERS N2 (forward 0.35, in 0.13, up 0.08 = 0.38) and N4 (in 0.30). **Root stays unbounded** (hip
+  height and the dive's drop, −0.83 … −2.5). Today's only limb / Waist offsets are the breath shrug and Waist rise (≤ 0.08, or 0),
+  so **nothing drawn today changes**.
+- **Rows (`tests/PoseMath.spec.luau`, 2 new):** *mirror*: N2's slide on the left → (−0.13, 0.08, −0.35) on the right, angles kept,
+  the source untouched, twice = identity, joints without an X offset shared; **FK on T062**: the mirrored right shoulder joint
+  (`ArmReach.shoulderPos`, item 1's chain) and hand (`ArmReach.handPos`) are the left ones reflected (≤ 0.01), and the joint really
+  moved (X = 1 − 0.13, Z = −0.35). *Clamp*: a 0.768 offset → length 0.5, same direction, angles untouched, flagged; one axis past
+  the bound on the Waist; N2's 0.38 comes back as the same table, unflagged; Root's (0.3, −2.5, 0.4) untouched; `clampPose` lists
+  the joint; a `Tune.withOverrides` 0.2 is followed.
+- **Mutations (6 run, 6 killed):** mirror without the flip, mirror flipping Y too, no offset clamp, a per-axis clamp (direction
+  lost), the bound as a constant 0.5 instead of the Tune read, Root's offset clamped too (also fails the dive §8 row and T-139's copy row).
+- **Hash:** `default_hash --record` on this tree → **5afd20dc, unchanged** (inputs 7a7a2391e810; Config / TuneList moved the inputs, not the sims).
+- **Checks:** `[check_all] PASS: all 7 checks (848 s; step 4 local; cache + affected full)`, re-run after the hash record: `PASS: all 7 checks (96 s; cache + affected full)`; the push rebased over B 5abcea5e (Bot.Reflex 2) and A d5f84a53 (T-208 part C item 1): `default_hash --record` → 5afd20dc again (inputs 764e52e56105) and `check_all` on the merged tree: `PASS: all 7 checks (931 s; cache + affected full)`; `tests/run PoseMath` 52 passed, 1 pending.
+- **Studio:** none needed (nothing drawn changes). **Next (C):** T-213 part C.

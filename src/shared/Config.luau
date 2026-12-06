@@ -1679,6 +1679,10 @@ local Config = {
 		-- (same QuadOut ease-out); blend-outs and other bodies' holds keep BlendIn / BlendOut. PoseMath.holdBlend.
 		PlayerHoldBlendIn = 0.07, -- s
 		PlayerHolds = { Stance = true, SetReady = true, Block = true, JumpCharge = true },
+		-- R-209 item 3: the longest offset (studs) a joint other than Root may slide by (TUNE; PoseMath.clampJoint clamps the offset's
+		-- length, direction kept). Room for RIG_SHOULDERS N2 (forward 0.35, in 0.13, up 0.08 = 0.38) and N4 (in 0.30); today's
+		-- limb / Waist offsets are the breath shrug (<= 0.08). Root (hip height, the dive's drop) has no bound.
+		JointOffsetMax = 0.5,
 		-- T-187 item 5 (§3.2): our spike's swing jumps ahead when its touch is sent, so the hitting hand meets the ball this
 		-- long after the send: the thump, the camera kick and the hit-stop line up. HitStop.contactShift. Half a frame, not
 		-- the research's 1/60: the send lands mid-frame, the next step comes a little under 1/60 s later, and a full-frame
