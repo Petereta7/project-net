@@ -280,6 +280,21 @@
 -- Mutations (each seen failing, then reverted; hand-run 2026-12-06):
 --   (m54) no ease (tcEase returns raw): rows 54, 55 and 56 fail. (m55) E not capped by to - now: rows 54 (the cap
 --         case) and 56 (the late re-pick's contact weight) fail.
+-- R-218 + A-209 (Coder A, 2026-12-06): a switch is a jump in the tc's per-frame change (second difference); the drift
+-- branch re-caps dur; a switch that leaves both weights unchanged snaps.
+--  54 (added). a linear drift of 0.02 a frame: a switch only on frame 1 (first difference, no slope yet), read = raw by
+--      at + E; the same drift with a -0.03 step on frame 10: exactly one switch, the frame after it isn't one, read = raw
+--      by at + E; drift earlier mid-ease: at + dur <= to on every frame; A-209: both weights 0 (before the ramps) or 1
+--      (the plateau) -> snap, w changes -> ease.
+--  56 (added, A-209). the flat-ball armings: the contact frame at full weight; at -0.17 eased <= no ease (dw and dbw),
+--      a readout against 1.5 x; at -0.28 printed only (the arming lands inside the new tc's ikWeight ramp, so w changes
+--      and the snap can't fire; Q-160).
+--  58. a moving root, unarmed: the 3 flat balls + the 10 Studio balls, the root moving along the ball's horizontal line
+--      at 9.6 / 16 / 24.4 studs/s toward and away from T0 + 0.15, at 30 / 60 / 144: from 0.1 s after the move on every
+--      frame |w - w(raw tc)| <= 0.02 and |bw - bw(raw tc)| <= 0.02, the contact frame at full weight; printed per rate:
+--      switches per approach and the worst |dw|.
+--   (m61) the first-difference test back: row 58 fails. (m62) the drift branch without the dur re-cap: row 54 (cap)
+--         fails. (m63) no skip on the frame after a switch: row 54 ("not a switch") fails.
 
 local ArmReach = require("../src/shared/ArmReach")
 local BallSim = require("../src/shared/BallSim")
@@ -4491,6 +4506,7 @@ return function(test)
 			ReceiveContact.tcEase(d, 30.5, 30, p)
 			ReceiveContact.tcEase(d, 30.4, 30.01, p)
 			ReceiveContact.tcEase(d, 30.405, 30.02, p) -- drift (0.005 <= TcJump)
+			expect.near(d.to :: number, 30.405, 1e-12, "drift mid-ease moved the end")
 			expect.near(
 				ReceiveContact.tcEase(d, 30.405, 30.01 + 0.067, p),
 				30.405,
@@ -4505,6 +4521,92 @@ return function(test)
 			local o: ReceiveContact.TcEase = {}
 			ReceiveContact.tcEase(o, 10.5, 10, withEase(0))
 			expect.equal(ReceiveContact.tcEase(o, 10.4, 10.02, withEase(0)), 10.4, "TcEase 0: snap")
+
+			-- R-218 1: a linear drift of 0.02 per frame (above TcJump) is no switch after the first two frames, and the read
+			-- is the raw tc once the first frames' ease is done
+			local function drift(
+				stepAt: number?
+			): (number, { boolean }, { number }, { number }, ReceiveContact.TcEase)
+				local q: ReceiveContact.TcEase = {}
+				local sw, reads, raws = {}, {}, {}
+				local firstAt: number? = nil
+				for i = 0, 40 do
+					local now = 10 + i / 60
+					local raw = 10.5 + 0.02 * i - (if stepAt and i >= stepAt then 0.03 else 0)
+					local r = ReceiveContact.tcEase(q, raw, now, p, 1 / 60)
+					sw[i] = q.skip == true
+					reads[i], raws[i] = r, raw
+					if i == 1 then
+						firstAt = now
+					end
+				end
+				return firstAt :: number, sw, reads, raws, q
+			end
+			local at1, sw1, reads1, raws1 = drift(nil)
+			expect.truthy(sw1[1], "the first-difference test on frame 1 (no slope yet)")
+			for i = 2, 40 do
+				expect.truthy(not sw1[i], `drift frame {i}: not a switch`)
+				if 10 + i / 60 >= at1 + 0.067 then
+					expect.near(reads1[i], raws1[i], 1e-9, `drift frame {i}: read = raw`)
+				end
+			end
+			-- the same drift with a -0.03 step on frame 10: one switch, the frame after isn't one, read = raw by at + E
+			local _, sw2, reads2, raws2 = drift(10)
+			local count = 0
+			for i = 2, 40 do
+				count += if sw2[i] then 1 else 0
+			end
+			expect.equal(count, 1, "one switch after the first two frames")
+			expect.truthy(sw2[10], "the step on frame 10 is the switch")
+			expect.truthy(not sw2[11], "the frame after a switch is not a switch")
+			expect.truthy(
+				math.abs(reads2[10] - raws2[10]) > 0.005,
+				"the step eases (the weights change there)"
+			)
+			for i = 10, 40 do
+				if 10 + i / 60 >= 10 + 10 / 60 + 0.067 - 1e-9 then
+					expect.near(reads2[i], raws2[i], 1e-9, `step frame {i}: read = raw by at + E`)
+				end
+			end
+			-- R-218 2: drift earlier mid-ease keeps the cap: at + dur <= to on every frame
+			local k: ReceiveContact.TcEase = {}
+			local kRaw = { 11.2, 11.2, 11.0133 }
+			for i = 3, 12 do
+				kRaw[i + 1] = kRaw[i] - 0.005 -- 0.005 earlier a frame (a smooth drift)
+			end
+			local capped = 0
+			for i, raw in kRaw do
+				local now = 10.9 + (i - 1) / 60
+				local r = ReceiveContact.tcEase(k, raw, now, p, 1 / 60)
+				if k.dur ~= nil then
+					capped += 1
+					expect.truthy(
+						(k.at :: number) + (k.dur :: number) <= (k.to :: number) + 1e-9,
+						`frame {i}: at + dur {(k.at :: number) + (k.dur :: number)} <= to {k.to}`
+					)
+				end
+				if now >= raw - 1e-9 then
+					expect.near(r, raw, 1e-9, `frame {i}: the read is the tc at the tc`)
+				end
+			end
+			expect.truthy(k.skip == false and capped >= 3, `an ease ran over the drift ({capped} frames)`)
+			-- A-209: a switch that leaves both weights unchanged snaps; one that changes them eases
+			local s0: ReceiveContact.TcEase = {}
+			ReceiveContact.tcEase(s0, 20.5, 19.0, p, 1 / 60)
+			expect.equal(ReceiveContact.tcEase(s0, 20.4, 19.01, p, 1 / 60), 20.4, "before both ramps: snap")
+			expect.truthy(s0.skip == true and s0.from == nil, "a switch, no ease")
+			local s1: ReceiveContact.TcEase = {}
+			ReceiveContact.tcEase(s1, 20.5, 20.39, p, 1 / 60)
+			expect.equal(
+				ReceiveContact.tcEase(s1, 20.45, 20.40, p, 1 / 60),
+				20.45,
+				"on the full plateau: snap"
+			)
+			expect.truthy(s1.skip == true and s1.from == nil, "a switch, no ease (plateau)")
+			local s2: ReceiveContact.TcEase = {}
+			ReceiveContact.tcEase(s2, 20.5, 20.25, p, 1 / 60)
+			expect.near(ReceiveContact.tcEase(s2, 20.42, 20.26, p, 1 / 60), 20.5, 1e-9, "w changes: ease")
+			expect.truthy(s2.from ~= nil, "eases (w changes)")
 		end)
 
 		test(
@@ -4590,6 +4692,19 @@ return function(test)
 						for _, lead in { 0.17, 0.28 } do
 							local on = easeRun(P, traj, fps, entry - lead)
 							local off = easeRun(withEase(0), traj, fps, entry - lead)
+							expect.truthy(
+								on.gate > 0 and math.abs(on.wc - on.gate) <= 1e-9,
+								`{name} @ {fps} arm {lead}: contact w {on.wc} gate {on.gate}`
+							)
+							if lead == 0.17 then
+								-- A-209: a readout against 1.5 x; eased <= no ease is asserted. The 0.28 arming lands 0.02 s
+								-- inside the new tc's ikWeight ramp (IkLead 0.3), so w changes and A-209's snap can't fire:
+								-- printed only (Q-160)
+								expect.truthy(
+									on.dw <= off.dw + 1e-9 and on.dbw <= off.dbw + 1e-9,
+									`{name} @ {fps} arm 0.17: eased {on.dw} / {on.dbw} <= no ease {off.dw} / {off.dbw}`
+								)
+							end
 							table.insert(
 								lines,
 								string.format(
@@ -4711,7 +4826,7 @@ return function(test)
 			local function has(needle: string)
 				expect.truthy(string.find(rc, needle, 1, true) ~= nil, needle)
 			end
-			has("local tcRead = ReceiveContact.tcEase(ease :: TcEase, tc, t, p)")
+			has("local tcRead = ReceiveContact.tcEase(ease :: TcEase, tc, t, p, dt)")
 			has("local w = ReceiveContact.ikWeight(t, tcRead, dt, p) * gate")
 			has("local bw = ReceiveContact.bodyWeight(t, tcRead, dt, p) * gate")
 			has("state.ease = nil")
@@ -4727,5 +4842,86 @@ return function(test)
 			expect.truthy(string.find(list, '"Anim.ReceiveContact.TcEase"', 1, true) ~= nil, "TcEase listed")
 			expect.truthy(string.find(list, '"Anim.ReceiveContact.TcJump"', 1, true) ~= nil, "TcJump listed")
 		end)
+
+		test(
+			"row 58 (R-218): a moving root, unarmed: the weights follow the raw tc at 30 / 60 / 144 (one ease at most)",
+			function()
+				local sweet = ReceiveContact.sweetSpot(ROOT, P)
+				local balls: { { any } } = {
+					{ "flat-centre", pathThrough(sweet, Vector3.new(-20, -3, 0)) },
+					{ "flat-left", pathThrough(sweet + Vector3.new(0, -0.6, -1.5), Vector3.new(-20, -3, 2)) },
+					{ "flat-right", pathThrough(sweet + Vector3.new(0, 0.6, 1.5), Vector3.new(-20, -3, -2)) },
+				}
+				for _, ball in STUDIO_BALLS do
+					table.insert(balls, { ball[1], studioPath(ball[2] :: number, ball[3] :: number) })
+				end
+				local SPEEDS = { 9.6, 16, 24.4 } -- stance (WalkSpeed x BumpStanceSpeedMultiplier), walk, sprint
+				local MOVE = 0.15 -- s after T0 the root starts moving (mid-approach)
+				local lines = {}
+				for _, fps in FPS do
+					local dt = 1 / fps
+					local worstW, worstB, maxSw, contacts, runs = 0, 0, 0, 0, 0
+					for _, ball in balls do
+						local name, traj = ball[1] :: string, ball[2] :: Trajectory.Trajectory
+						local v = Trajectory.velocityAt(traj, T0)
+						local along = Vector3.new(v.X, 0, v.Z).Unit -- the ball's horizontal line
+						for _, speed in SPEEDS do
+							for _, sign in { 1, -1 } do -- 1: toward the ball (against its travel), -1: away
+								runs += 1
+								local vel = along * (-sign * speed)
+								local st: ReceiveContact.FrameState = {}
+								local sw = 0
+								for i = 0, math.floor(1.3 * fps) do
+									local t = T0 + i * dt
+									local root = ROOT + vel * math.max(t - (T0 + MOVE), 0)
+									local f = ReceiveContact.frame(st, traj, t, dt, root, R, P, nil)
+									if f then
+										local e = st.ease
+										if e and e.skip then
+											sw += 1
+										end
+										local gate = ReceiveContact.gate(f.miss, P)
+										local dw =
+											math.abs(f.w - ReceiveContact.ikWeight(t, f.tc, dt, P) * gate)
+										local dbw =
+											math.abs(f.bw - ReceiveContact.bodyWeight(t, f.tc, dt, P) * gate)
+										if t >= T0 + MOVE + 0.1 - 1e-9 then
+											worstW, worstB = math.max(worstW, dw), math.max(worstB, dbw)
+											if dw > 0.02 or dbw > 0.02 then
+												error(
+													`{name} @ {fps} speed {sign * speed} t {t - T0}: |dw| {dw}, |dbw| {dbw} (tc {f.tc}, read {f.tcRead})`
+												)
+											end
+										end
+										if t >= f.tc - 1e-9 then
+											contacts += 1
+											expect.truthy(
+												gate > 0 and math.abs(f.w - gate) <= 1e-9,
+												`{name} @ {fps} speed {sign * speed}: contact w {f.w} gate {gate}`
+											)
+											break
+										end
+									end
+								end
+								maxSw = math.max(maxSw, sw)
+							end
+						end
+					end
+					table.insert(
+						lines,
+						string.format(
+							"%3d fps: %d runs (%d reach the contact), switches per approach <= %d, worst |w - w(raw)| %.4f, |bw - bw(raw)| %.4f",
+							fps,
+							runs,
+							contacts,
+							maxSw,
+							worstW,
+							worstB
+						)
+					)
+				end
+				print("[R-218] row 58:\n" .. table.concat(lines, "\n"))
+			end
+		)
 	end
 end

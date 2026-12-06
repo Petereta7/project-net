@@ -52,12 +52,16 @@
 --   * ramp(t, start, full): 0 before `start`, smoothstep to 1 at `full`.
 --   * ikWeight(t, tc, frame, p): the platform IK's weight: 0 until tc - IkLead, full by tc - IkFull, held until
 --     tc + one frame, then out over IkRelease s.
---   * tcEase(e, raw, now, p) (T-202 part 2d, A-207): the tc the two envelope weights (ikWeight, bodyWeight) read. When the
+--   * tcEase(e, raw, now, p, frame?) (T-202 part 2d, A-207): the tc the two envelope weights (ikWeight, bodyWeight) read. When the
 --     raw tc moves by more than TcJump between frames (our press arming: closest approach -> the earlier box entry; an
 --     entry re-pick; either direction) the read goes from the current read to the new tc over E = min(TcEase, max(to -
 --     now, 0)) s (smoothstep, seconds only), so the read reaches the new tc no later than the new tc: the contact frame
---     stays at full weight (E = 0 -> snap). A switch during an ease starts the next one from the current read; small raw
---     drift (<= TcJump) during an ease moves its end. The target point, the zones and every other tc reader keep the raw
+--     stays at full weight (E = 0 -> snap). A switch during an ease starts the next one from the current read; drift
+--     during an ease moves its end and re-caps E (at + E <= the new tc). R-218: a switch is a jump in the tc's per-frame
+--     CHANGE (|step - the drift slope of the two frames before x dt| > TcJump; the plain step while there's no slope;
+--     not tested on the frame after a switch), so a smooth drift (our root moving along the ball's line) never re-eases,
+--     at any frame rate. A-209: a switch that leaves this frame's ikWeight and bodyWeight unchanged (both 0 before the
+--     ramp, both 1 on the plateau) snaps. The target point, the zones and every other tc reader keep the raw
 --     tc. Only our armed press switches tc (remote humans have no entry, bots' entry is there from the ball's start), so
 --     replay rigs read the raw tc.
 --   * leanDeg(t, tc, share, p): the spine lean (deg, <= MaxLean) from tc - LeanLead, by the spine's share of the reach.
@@ -553,8 +557,20 @@ function ReceiveContact.ikWeight(t: number, tc: number, frame: number, p: Params
 	return 1 - smooth((t - hold) / p.IkRelease)
 end
 
--- T-202 part 2d (A-207): the envelope's tc ease (see the header). Flat numbers so checkpoints copy it by value.
-export type TcEase = { last: number?, from: number?, to: number?, at: number?, dur: number? }
+-- T-202 part 2d (A-207): the envelope's tc ease (see the header). Flat values so checkpoints copy it by value.
+-- R-218: `prev` / `prevNow` (the raw tc two frames back) and `lastNow` give the drift slope; `skip` marks a switch frame
+-- (the next frame records without testing).
+export type TcEase = {
+	last: number?,
+	lastNow: number?,
+	prev: number?,
+	prevNow: number?,
+	skip: boolean?,
+	from: number?,
+	to: number?,
+	at: number?,
+	dur: number?,
+}
 
 local function easeRead(e: TcEase, now: number): number?
 	local from, to, at, dur = e.from, e.to, e.at, e.dur
@@ -567,24 +583,55 @@ local function easeRead(e: TcEase, now: number): number?
 	return from + (to - from) * smooth((now - at) / dur)
 end
 
--- The tc the envelope reads this frame for the raw tc `raw` at drawn time `now`; updates `e` in place.
-function ReceiveContact.tcEase(e: TcEase, raw: number, now: number, p: Params): number
+-- R-218: is this frame's raw tc a switch? A jump in the tc's per-frame change, not a big change: the step from `last`
+-- against the drift slope of the two frames before (a linear drift, our root moving along the ball's line, gives 0 at
+-- every frame rate). The first-difference test while there's no slope yet; no test on the frame after a switch.
+local function isSwitch(e: TcEase, raw: number, now: number, jump: number): boolean
+	local last, lastNow = e.last, e.lastNow
+	if last == nil or lastNow == nil or e.skip then
+		return false
+	end
+	local prev, prevNow = e.prev, e.prevNow
+	if prev == nil or prevNow == nil or not (lastNow - prevNow > 1e-9) then
+		return math.abs(raw - last) > jump
+	end
+	local expected = (last - prev) * (now - lastNow) / (lastNow - prevNow)
+	return math.abs((raw - last) - expected) > jump
+end
+
+-- The tc the envelope reads this frame for the raw tc `raw` at drawn time `now` (`frame` = this frame's dt, as the
+-- weights take it); updates `e` in place.
+function ReceiveContact.tcEase(e: TcEase, raw: number, now: number, p: Params, frame: number?): number
 	if not (finite(raw) and finite(now)) then
 		table.clear(e)
 		return raw
 	end
-	local last = e.last
 	local cur = easeRead(e, now)
-	if last ~= nil and math.abs(raw - last) > math.max(p.TcJump, 0) then
-		local dur = math.min(math.max(p.TcEase, 0), math.max(raw - now, 0))
-		local from = cur or last
-		e.from, e.to, e.at, e.dur = from, raw, now, dur
+	local switched = isSwitch(e, raw, now, math.max(p.TcJump, 0))
+	if switched then
+		local from = cur or e.last :: number
+		local fr = frame or 0
+		-- A-209: nothing to hide when the switch leaves this frame's two weights where they were: snap
+		local same = math.abs(
+			ReceiveContact.ikWeight(now, from, fr, p) - ReceiveContact.ikWeight(now, raw, fr, p)
+		) <= 1e-6 and math.abs(
+			ReceiveContact.bodyWeight(now, from, fr, p) - ReceiveContact.bodyWeight(now, raw, fr, p)
+		) <= 1e-6
+		if same then
+			e.from, e.to, e.at, e.dur = nil, nil, nil, nil
+		else
+			local dur = math.min(math.max(p.TcEase, 0), math.max(raw - now, 0))
+			e.from, e.to, e.at, e.dur = from, raw, now, dur
+		end
 	elseif cur ~= nil then
-		e.to = raw -- drift during an ease moves its end
+		-- drift during an ease moves its end, and the cap keeps it: the read reaches the tc no later than the tc (R-218)
+		e.to = raw
+		e.dur = math.min(e.dur :: number, math.max(raw - (e.at :: number), 0))
 	else
 		e.from, e.to, e.at, e.dur = nil, nil, nil, nil
 	end
-	e.last = raw
+	e.prev, e.prevNow = e.last, e.lastNow
+	e.last, e.lastNow, e.skip = raw, now, switched
 	return easeRead(e, now) or raw
 end
 
@@ -1335,7 +1382,7 @@ function ReceiveContact.frame(
 		ease = {}
 		state.ease = ease
 	end
-	local tcRead = ReceiveContact.tcEase(ease :: TcEase, tc, t, p)
+	local tcRead = ReceiveContact.tcEase(ease :: TcEase, tc, t, p, dt)
 	local w = ReceiveContact.ikWeight(t, tcRead, dt, p) * gate
 	local d = root:VectorToObjectSpace(sp.pos - sweet)
 	local b = ReceiveContact.budget(d, p)

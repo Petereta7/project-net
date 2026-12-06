@@ -8001,3 +8001,53 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
   pairs of tables; rewritten with typed helpers), then at the Timing os.clock lint (PRINT_ONLY entry added).
 - **Next (A):** T-208 part A step 2 (footwork / Travel into the caps, the Waist tilt, the A-206 shape / PoseGuard / 12° rows), then
   the re-shoot.
+
+### R-218 + A-209 — FIXED (Coder A)
+- **What:** `ReceiveContact.tcEase` (T-202 part 2d's envelope tc ease) now counts a switch only when the tc's **per-frame change**
+  jumps, so a smooth drift (our root moving along the ball's line) never re-eases, at any frame rate. Client pose only.
+  1. **Switch test (R-218 fix 1):** the state keeps `prev` / `prevNow` (the raw tc two frames back) and `lastNow`. A switch is
+     `|(raw − last) − (last − prev) · (now − lastNow) / (lastNow − prevNow)| > TcJump`. While there's no slope yet (`prev` nil, or
+     `lastNow − prevNow ≤ 1e-9`) it's the old first-difference test. On the frame after a switch there is no test (`skip`, set on
+     every switch frame, including snaps), so the step back to the drift slope isn't counted again.
+  2. **Drift branch keeps the cap (fix 2):** `e.to = raw; e.dur = min(e.dur, max(raw − e.at, 0))`.
+  3. **A-209 snap (fix 3):** at a switch, if `ikWeight` and `bodyWeight` at `now` are each within 1e-6 under the old read and under
+     the new raw tc, the switch snaps (from … dur cleared). `tcEase(e, raw, now, p, frame?)` takes the frame's dt for the two
+     weights; `frame` passes `dt`. The header documents both rules.
+- **Rows (`tests/ReceiveContact.spec.luau`):**
+  - **54 (added):** a linear drift of 0.02 a frame: a switch only on frame 1 (no slope yet), none on frames 2–40, and read = raw from
+    at + E. The same drift with a −0.03 step on frame 10: exactly one switch (frame 10), frame 11 is not one, read = raw by at + E.
+    Drift earlier mid-ease (0.005 a frame after a late switch): `at + dur ≤ to` on every eased frame (4 frames), and read = tc at the tc.
+    A-209: before both ramps → snap; on the full plateau → snap (both still count as a switch, `skip` set); w changes → ease.
+    `d.to` checked after the drift frame.
+  - **56 (added, A-209):** the flat-ball armings: the contact frame at full weight at −0.17 and −0.28. At −0.17, eased ≤ no ease on
+    both dw and dbw is asserted. **−0.28 is printed only: see Q-160.** The arming lands 0.02 s inside the new tc's IkLead ramp, so w
+    changes and the snap can't fire (dw eased 0.430 / 0.221 / 0.108 vs off 0.246 / 0.125 / 0.054 on flat-centre at 30 / 60 / 144).
+  - **58 (new, moving root, unarmed):** the 3 flat balls + the 10 Studio balls. The root moves along the ball's horizontal line at
+    9.6 / 16 / 24.4 studs/s, toward and away, from T0 + 0.15 (mid-approach), at 30 / 60 / 144 (78 runs per rate). From 0.1 s after
+    the move, on every frame: |w − w(raw tc)| ≤ 0.02 and |bw − bw(raw tc)| ≤ 0.02; the contact frame at full weight where it's
+    reached (13 / 15 / 15 runs per rate; moving away at 16–24.4 the ball never catches the sweet spot within 1.3 s).
+    Printed (new rule vs old rule, the old one measured with the row's asserts turned to prints in a scratch copy):
+    | fps | switches per approach (max) | worst \|w − w(raw)\| | worst \|bw − bw(raw)\| | old: switches / \|dw\| / \|dbw\| |
+    |---|---|---|---|---|
+    | 30 | 2 | 0.0000 | 0.0000 | 14 / 0.4835 / 0.1759 |
+    | 60 | 2 | 0.0000 | 0.0000 | 14 / 0.6692 / 0.2433 |
+    | 144 | 0 | 0.0000 | 0.0000 | 0 / 0 / 0 |
+    The 2 at 30 / 60 are the motion's onset (a real slope change) and the closest approach; neither moves the weights (snap, or an
+    ease from last to raw with no gap).
+  - 55 / 57 unchanged and passing (57's source row now reads `tcEase(ease :: TcEase, tc, t, p, dt)`).
+- **Mutants, all killed** (run on a scratch copy of the spec that registers only rows 54 / 56 / 58; deleted):
+  - (m61) the first-difference test back (`expected = 0`), with or without the skip: rows 54 and 58 fail
+    (row 58: flat-centre @ 30, 9.6 studs/s, |dw| 0.036, |dbw| 0.080 on the first failing frame).
+  - (m62) the drift branch without the `dur` re-cap: row 54 (cap case) fails.
+  - (m63) no skip on the frame after a switch: row 54 ("not a switch") fails.
+- **Q-160 (asked):** A-209 expected the flat −0.28 arming to snap and become the unarmed ramp; it can't under the both-weights rule.
+  I measured per-weight eases (identical numbers) and a 0.05 tolerance (helps flat-centre only). Proposed: keep the rule, −0.28 stays
+  a readout, and T-208 part A's 12° rows decide.
+- **Hash:** client pose only. check_all's `default hash: 5afd20dc -> 5afd20dc`, unchanged.
+- **Studio:** none (pure + offline).
+- **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (610 s; step 4 local; cache + affected 38 of 302 specs)`; test_all
+  PASS 442 passed + 2911 cached + 1 unaffected + 2 pending = 3356. The first run failed at stylua (formatting of row 58); fixed with stylua.
+  After the rebase over C's R-215 (HighReceive) and the Architect's 8:07 review: check_all again → `PASS: all 7 checks (644 s;
+  cache + affected 38 of 302 specs)`, test_all 484 passed + 2870 cached + 1 unaffected + 2 pending = 3357, hash 5afd20dc unchanged.
+  C took Q-159 at the same time, so this question is **Q-160**.
+- **Next (A):** T-208 part A step 2.

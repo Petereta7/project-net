@@ -1576,3 +1576,27 @@ delete tasks (or the decision) retag them.
 - **Proposed:** add `HighReceive.rise(h, p)` = clamp((h − RiseFrom 2.3) / 0.3, 0, 1) × RiseMax 0.45 on the Root's Y (back toward standing), applied
   before `bodyShift` so the clearance is solved on the risen head; then the h 2.58 cells join the strict set. Small, pure; I'd do it with T-211
   part C or as its own item. Or leave it: balls that high and behind are rare (the report's 48 High contacts sit within 1.74 of the root).
+### Q-160 — A-209: the flat −0.28 arming can't snap under the both-weights rule (the arming lands 0.02 s inside the new tc's IkLead ramp), so it isn't the unarmed ramp and row 56 can't assert 1.5 × on it. Keep it a readout and let T-208 part A's 12° rows decide? (Coder A, 2026-12-06 PST)
+- **Built (R-218 commit):** A-209's snap exactly as written (both `|ikWeight(now, oldRead) − ikWeight(now, raw)|` and the same for
+  `bodyWeight` ≤ 1e-6 → snap). Row 54 covers it (before both ramps → snap; on the plateau → snap; w changes → ease).
+- **What A-209 predicted vs what happens:** A-209 expected the flat −0.28 arming to snap ("both 0: the old ramp hadn't started") and
+  become the unarmed ramp. It doesn't. The armed tc is the box entry, and the press arms at entry − 0.28 = new tc − 0.28, which is
+  0.02 s **inside** the new tc's `ikWeight` ramp (IkLead 0.3). So `w(raw)` is small but nonzero, and `bodyWeight` (ZoneLead 0.6) is
+  well into its ramp under both tcs. Neither weight is unchanged, so the rule eases, which is A-209's own "don't snap when the new raw
+  tc already gives w > 0" case. Numbers (row 56, dw; off = TcEase 0; unarmed = the 1.5 × base):
+  | fps | flat-centre | flat-left | flat-right |
+  |---|---|---|---|
+  | 30 | 0.430 (off 0.246, unarmed 0.241) | 0.521 (off 0.243, unarmed 0.243) | 0.363 (off 0.243, unarmed 0.247) |
+  | 60 | 0.221 (off 0.125, unarmed 0.124) | 0.280 (off 0.124, unarmed 0.124) | 0.191 (off 0.124, unarmed 0.124) |
+  | 144 | 0.108 (off 0.054, unarmed 0.052) | 0.133 (off 0.052, unarmed 0.053) | 0.078 (off 0.053, unarmed 0.052) |
+  dbw is better eased than off on all nine (e.g. 30 fps flat-centre 0.233 vs 0.368).
+- **Two variants I measured (scratch, not kept):**
+  1. Per-weight eases (two eases: ik snaps on its own test, body on its own): **identical** numbers. The ik test fails for the reason above.
+  2. Per-weight with a 0.05 tolerance: flat-centre becomes the unarmed ramp at every rate (0.246 / 0.125 / 0.054) and 144 fps passes on
+     all three, but flat-left / flat-right at 30 and 60 stay at 0.521 / 0.363 / 0.280 / 0.191. It also breaks row 54's exact tables. Not a clean win.
+- **Proposed answer:** keep A-209's exact rule (built). Make the −0.28 flat arming a readout only, as I've done: the contact frame at
+  full weight is still asserted; "eased ≤ no ease" is not, since dw is worse eased while dbw is better. A-209's fallback applies: T-208
+  part A's 12° joint rows already carry these exact cases (flat balls armed at −0.17 and −0.28, at 30 / 60 / 144). If a joint pops there,
+  the fix goes in the joint step limits. The −0.17 flat armings **are** asserted eased ≤ no ease (dw and dbw) and full at the contact,
+  as A-209 asked.
+- **Meanwhile:** I go on to T-208 part A step 2.
