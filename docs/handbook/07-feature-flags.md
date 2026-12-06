@@ -67,6 +67,8 @@ experiment flag until then (A-169).
 | `Bot.AimTurn` (B, T-173, A-165 option 2) | **FLIPPED** at MaxDeg 15 (B 90ef1a9; MaxDeg 30 dig DIFFERS, 15 all SAME, whiffs +0.15 pt; A's Studio rows 7b80781). **New default hash a9923504.** Undecided now 2 |
 | `Bot.CallPrevOwner` (B, R-069 fix 5) | **FLIPPED** (B 64fdd81, A-188: SAME on side-out / kill / dig, kills owner flicker). **New default hash 1b08f2db.** |
 | `Bot.DiveSearch` (B, R-063 fix 3) | **FLIPPED** to mode 1 (B eac317f, A-187 one-team arm: the search team digs +4.4, its receiving side-out +7.9, point share 53.0 %, sets won 77.5 %; in-system dig passes −7.5). **New default hash a1ba1027.** No bot flag is undecided now; the only BUILT flag left is `Anim.RunSmear` (T-168.S1). The audits still use `diveStart`: T-204 |
+| `Bot.CommitMatch` (B, R-069 fix 3) | **MEASURED** (7ace247: one-team arm fails A-187: dig −9.6, receiving side-out −15.8, point share 44.2 %) → A-194: one variant (b) `CommitMatch` 2, then FLIP or KILLED |
+| `Bot.CoverHold` (B, R-069 fix 4) | **MEASURED → flip ordered** (12e22ab: one-team arm neutral, dig +0.2 [−0.5, 0.9], receiving side-out +0.7, point share 50.3 %, first-ball +1.2 [0.0, 2.3]); A-199 flips it as balance-neutral (A-188's rule) |
 
 ## Ideas parked (not code)
 

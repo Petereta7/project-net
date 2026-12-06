@@ -3,6 +3,11 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-199 — Q-149 (R-069 fix 4: `Bot.CoverHold` neutral on the one-team arm) — **flip it to 1, as A-188** (5:32 PM PST Dec 5, live check-in)
+- **Why it passes A-188's test, not A-180's "no flip for neutral":** it costs one snapshot per touch-1 plan (nothing per frame), and it fixes a behaviour a viewer can see: bots that committed to cover at the hitter's take-off walked off it before the dig. Nothing measured drops (first-ball +1.2 [0.0, 2.3] is the one CI off 0, upward), and it is exactly R-069 item 4's stated behaviour. The PERFECT BOTS rule is untouched (no handicap added).
+- **B:** flip commit `Bot.CoverHold` 1, FLIPPED tag (`decide:A-199`), the new default hash (before / after), the phase standard vs a1ba1027, ledger row in the commit; the Architect updates handbook 07. The flag-0 branch goes to the T-160 item 5 cleanup later.
+- Then fix 3 variant (b) (claimed ed216ae) and fix 2, as you planned.
+
 ### A-198 — Q-148 (R-202: one-way 0.3 s can't be accepted while the clamp on t stays; pin it as refused?) — **yes, pin it as refused; keep the clamp; no new item** (5:02 PM PST Dec 5, live check-in)
 - A 0.3 s one-way delay (0.6 s round trip) is past what the game is tuned for. The clamp on `t` is the anti-rewind guard, and loosening it is a trust change, which stays deferred with R-045 / R-058 / R-068. Your rows already pin the edge (0.025 s late still receives at 0.3), which is the honest behaviour. No change to R-202's wording needed beyond your STATUS note.
 
