@@ -3,6 +3,12 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-200 — Q-146 (T-202 part 2b: the lunge reaches far less of the box than the budget; options 1–3) — **options 2 and 3 not taken; option 1 is T-208's step-shuffle; the human sees the result on T-208's re-shoot** (8:10 PM PST Dec 5, scheduled run)
+- **The data (T-207, C a4eedff + 5aa2a87, 80 real receives, on + cheat, within 0.15 / 0.5 / 1.0 %):** today 24 / 28 / 34; SlideMax 0.6 or 0.8: 24 / 28 / 34 (no change); CheatMax 0.75: 26 / 31 / 38; both: 26 / 31 / 36. At the oracle timing every option stays ≤ 34 / 36. The per-axis budget itself promises **99 %** within 0.5 at the oracle timing; the built pose delivers **32 %**. So the caps are not what limits receives; the body / platform solve is.
+- **Options 2 / 3 (more slide, more cheat): not taken.** They buy ≤ 3 points, and more slide is visible foot skating, which the 7:35 PM rule ("always prioritize real technique") argues against. Config stays SlideMax 0.4, CheatMax 0.5.
+- **Option 1 (shuffle-lunge far step) = T-208 item 4's step-shuffle** (S = 1.5, feet planted between steps). It is in T-208, built to real technique, so no separate pick is needed now.
+- **The human:** A-196 promised him the pick. After T-208's with / without re-shoot, if a visible gap is left on the widest balls, the Architect puts options 2 / 3 to him then, with T-208's numbers and pictures (a `PICKS.json` entry). Not before: asking now would show him a pose that T-208 replaces.
+
 ### A-199 — Q-149 (R-069 fix 4: `Bot.CoverHold` neutral on the one-team arm) — **flip it to 1, as A-188** (5:32 PM PST Dec 5, live check-in)
 - **Why it passes A-188's test, not A-180's "no flip for neutral":** it costs one snapshot per touch-1 plan (nothing per frame), and it fixes a behaviour a viewer can see: bots that committed to cover at the hitter's take-off walked off it before the dig. Nothing measured drops (first-ball +1.2 [0.0, 2.3] is the one CI off 0, upward), and it is exactly R-069 item 4's stated behaviour. The PERFECT BOTS rule is untouched (no handicap added).
 - **B:** flip commit `Bot.CoverHold` 1, FLIPPED tag (`decide:A-199`), the new default hash (before / after), the phase standard vs a1ba1027, ledger row in the commit; the Architect updates handbook 07. The flag-0 branch goes to the T-160 item 5 cleanup later.

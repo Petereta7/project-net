@@ -20,6 +20,7 @@ These are the mistakes we have made more than once and the rule that now prevent
 | L11 | Architect | Work was accepted before CI finished (CI runs can lag up to 45 min) | Accept only on green CI for that commit or a later one that contains it | none (review) |
 | L13 | Coder A / Architect | Pose fits matched angle tables from a different camera than the reference, and the run came out stiff (R-191 passes 1–2) | Judge poses on **filled silhouettes** from three cameras (the reference's, the side, the gameplay camera), and follow the pose rules ([MOTION_POSE_DESIGN §5](../research/library/MOTION_POSE_DESIGN.md)) | none (review) |
 | L12 | Architect | Timing data was misread: coder commits are stamped PST, Architect commits UTC | Convert before measuring gaps or ages | none |
+| L14 | Coder lanes | Two lanes used the same `/tmp/rc.bak` (Git Bash `/tmp` is shared); C's restore read A's backup (T-207, caught by check_all) | Scratch files live in the lane's own worktree (`.cache/<task>-*`), never a shared `/tmp` | check_all ✓ |
 
 ## Retired
 (none yet)
