@@ -1824,3 +1824,40 @@
 - **Checks:** `[check_all] PASS: all 7 checks (295 s; step 4 local; cache + affected 32 of 307 specs)`; AutoPositions spec 12 / 12.
 - **Studio:** none of its own (T-228's row in A's batch covers it).
 - **Next (C):** A-210 + R-219 → T-211 part C → T-212 part C → T-188 part A views → the SHARED POOL.
+
+### A-210 + R-219 — DONE: `HighReceive.rise(h, p)` (the drawn rise for very high balls) + PoseMath's trunk roll sign comment and row (Coder C)
+- **A-210 (`src/shared/HighReceive.luau`, pure, not wired):** `rise(h, p) = clamp((h − RiseFrom) / RiseSpan, 0, 1) × RiseMax` studs on the
+  key's Root Y; 0 for h ≤ RiseFrom and for NaN. Config `Anim.HighReceive.RiseFrom` 2.3 / `RiseSpan` 0.3 / `RiseMax` 0.45, in TuneList
+  "Animation", read through `Tune.get` (`params`). Header: part A adds it to the Root offset with the shift (a position, faded by the same
+  time-based `weight`, no new blend), **before** `bodyShift`, and keeps the feet planted (`PoseMath.pinFeet` on the key's own ankles).
+- **The FK row's stand-in for the wiring (`tests/HighReceive.spec` solveBall):** key + sideTilt → rise on the Root → `pinFeet(feetPin(key,
+  FootPin.Reach 0.99))` + `footPlant` (feet stay on the key's ankles, soles level) → head → `bodyShift` / `rest` on the **risen** head → hand solve.
+  **Finding: the planted feet cap the rise.** `rise(2.58)` = 0.42 asked; `pinFeet` drops the Root back so no leg passes 0.99 × (thigh + shin),
+  so the drawn rise is **0.234**. Knees after the rise: **left −33.3°, right −16.3°** (the right leg at the FootPin reach, not locked;
+  crouched key −66 / −60). That is enough: both h 2.58 cells are now **strict**.
+  | cell | before (Q-159) | after: s / rise / miss / head |
+  |---|---|---|
+  | pass x 0 h 2.58 f −0.5 | miss 0.364 (edge) | 1.00 / 0.234 / **0.132** / 1.87 |
+  | pass x 0 h 2.58 f −1.0 | miss 0.356 (edge) | 1.47 / 0.234 / **0.129** / 1.85 |
+  Elbows 15–130, `PoseGuard.check` clean, feet down, CoM inside the soles (all required by row 5). If the human wants the full 0.45 standing
+  rise, FootPin.Reach (or a rise-only reach) is the lever; I kept the shared one (no leg ever locks).
+- **Rows:** new "A-210 rise" (0 at h −1 … 2.3 and NaN; 0.225 at 2.45, 0.42 at 2.58, 0.45 at 2.6 / 3.5 / inf; linear; Tune override);
+  row 5: the h 2.58 cells joined the strict set (edge now = x 2.5 only), the per-cell print adds rise and knees, and **every cell with h ≤ 2.3
+  is asserted bit-identical** (miss, head, spacing, shift, rest, both elbows, balance margin, `==`) to the same solve with `RiseMax` 0 (= R-215's
+  path) and `rise` == 0. FK summary unchanged: pass miss ≤ 0.132 (was ≤ 0.083 on the strict set; the new max is the h 2.58 cells), dig ≤ 0.001,
+  head ≥ 1.850.
+- **Mutants (hand-run, reverted; listed in the spec header):** (m15) rise applied after `bodyShift` (head computed on the un-risen key):
+  row 5 fails, pass h 2.58 f −1 head **1.810** < 1.84. (m16) `RiseMax` 0: rows "rise" + 5 fail (h 2.58 miss 0.364 / 0.356).
+- **R-219 (`src/shared/PoseMath.luau` line 10):** now "roll + = tilt to the character's left (the head moves to the root's −X: Rz on the trunk's
+  +Y; a hanging limb goes the other way, see sideSigns). Measured: tests/HighReceive.spec row sideTilt, tests/PoseMath.spec row \"trunk roll
+  sign\"." Grepped the file: no other "+ = … right" on Root / Waist / Neck roll (sideSigns' and the mirror note are right).
+  New row `tests/PoseMath.spec` "R-219 trunk roll sign" (T062 rest rig, head = the Neck joint's position in the root frame):
+  **Waist +10 → head X −0.278, left shoulder 0.347 below the right; Root +10 → head X −0.347.** No mutant (one fixed sign, per R-219).
+- **Hash:** client pose only (HighReceive / PoseMath comment; Config + TuneList entries no sim reads). `lune run tools/default_hash --record`:
+  **c266769b unchanged** (inputs 1b27720c6a78; the current default since T-226 on top of T-227).
+- **Checks:** first `check_all` stopped at stylua (formatting, fixed with stylua); then `[check_all] PASS: all 7 checks (791 s; step 4 local;
+  cache + affected full)`. HighReceive spec 8 / 8, PoseMath spec 53 / 53 (+1 pending, unchanged).
+  **Rebased onto B's T-223 / T-228 (a3a8397, ddf0e37; SetCall / BotBrain / BotTeam / BotService):** only conflict `tools/default_hash.txt`
+  (re-recorded at the stop: merged tree **c266769b**, inputs 156bfaa391cb); `check_all` re-run on the merged tree before the push (see the commit).
+- **Studio:** none (pure, not wired; T-213 part A wires `rise` with A's batch).
+- **Next (C):** T-211 part C → T-212 part C → T-188 part A views → the SHARED POOL → T-177.

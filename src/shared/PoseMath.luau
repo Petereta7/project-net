@@ -7,7 +7,9 @@
 --   pitch + = forward / up for shoulders, elbows, hips, wrists; knee - = bend; ankle + = toes up; Waist / Root - = lean
 --   forward; Neck + = look up.
 --   roll + = outward (abduction), yaw + = external rotation, both MIRRORED per side (toCFrame maps the sign per side).
---   Root / Waist / Neck yaw + = turn to the character's left, roll + = tilt to the character's right.
+--   Root / Waist / Neck yaw + = turn to the character's left; roll + = tilt to the character's left (the head moves to the
+--   root's -X: Rz on the trunk's +Y; a hanging limb goes the other way, see sideSigns). Measured: tests/HighReceive.spec
+--   row sideTilt, tests/PoseMath.spec row "trunk roll sign".
 -- Pose definitions in Config.Anim may use the pair names ("Shoulders", "Elbows", ...) for both sides; a side's own
 -- name ("LeftHip") overrides the pair value for that side (expand).
 --

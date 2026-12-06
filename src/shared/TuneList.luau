@@ -400,6 +400,9 @@ add("Animation", "Anim.HighReceive.SideMax", 0.05, 0, 1.5, "High receive: hips t
 add("Animation", "Anim.HighReceive.TiltMax", 1, 0, 40, "High receive: trunk tilt to a side ball (deg)") -- R-215
 add("Animation", "Anim.HighReceive.TiltFrom", 0.05, 0, 2.5, "High receive: trunk tilt from |x| (studs)") -- R-215
 add("Animation", "Anim.HighReceive.TiltFull", 0.05, 0, 3, "High receive: trunk tilt full at |x| (studs)") -- R-215
+add("Animation", "Anim.HighReceive.RiseFrom", 0.05, 1, 3.5, "High receive: rise from h (studs above root)") -- A-210
+add("Animation", "Anim.HighReceive.RiseSpan", 0.05, 0.05, 1, "High receive: rise full over (studs of h)") -- A-210
+add("Animation", "Anim.HighReceive.RiseMax", 0.05, 0, 1, "High receive: rise max (studs)") -- A-210
 add("Animation", "Anim.HighReceive.PassPush", 0.05, 0, 1, "High receive: pass push (studs)") -- T-213
 add("Animation", "Anim.HighReceive.DigPush", 0.05, 0, 1, "High receive: dig push (studs)") -- T-213
 add("Animation", "Anim.HighReceive.PushTime", 0.01, 0.02, 0.2, "High receive: push time (s)") -- T-213

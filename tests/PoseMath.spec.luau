@@ -1763,4 +1763,31 @@ return function(test)
 		local n1 = PoseMath.lerpPoseMemo(nanMemo, a, b, 0 / 0)
 		expect.truthy(PoseMath.lerpPoseMemo(nanMemo, a, b, 0 / 0) ~= n1, "NaN never hits")
 	end)
+	-- R-219: the trunk roll convention the header declares (line 10): + roll on Root / Waist / Neck tilts to the
+	-- character's LEFT (the head moves to the root's -X; the character faces -Z, its right is +X). One fixed sign, no mutant.
+	test(
+		"R-219 trunk roll sign: + Waist / Root roll tilts the trunk to the character's left (T062)",
+		function()
+			local rootCF = RigFK.rootCFrame()
+			local _, j0 = RigFK.fk({})
+			local head0 = rootCF:PointToObjectSpace(j0.Neck)
+			local _, jw = RigFK.fk({ Waist = { roll = 10 } })
+			local headW = rootCF:PointToObjectSpace(jw.Neck)
+			local lsW, rsW =
+				rootCF:PointToObjectSpace(jw.LeftShoulder), rootCF:PointToObjectSpace(jw.RightShoulder)
+			local _, jr = RigFK.fk({ Root = { roll = 10 } })
+			local headR = rootCF:PointToObjectSpace(jr.Neck)
+			print(
+				string.format(
+					"  [trunk roll sign] Waist +10: head dX %.3f, left - right shoulder Y %.3f | Root +10: head dX %.3f",
+					headW.X - head0.X,
+					lsW.Y - rsW.Y,
+					headR.X - head0.X
+				)
+			)
+			expect.truthy(headW.X - head0.X < -0.05, "Waist +10 moves the head to -X (the character's left)")
+			expect.truthy(lsW.Y < rsW.Y, "Waist +10 drops the left shoulder below the right")
+			expect.truthy(headR.X - head0.X < -0.05, "Root +10 moves the head to -X (the character's left)")
+		end
+	)
 end

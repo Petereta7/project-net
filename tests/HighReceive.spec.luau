@@ -15,12 +15,15 @@
 --      s + rest clears the head);
 --   4b. R-215 sideTilt: 0 for |x| <= TiltFrom (the centre column), linear to TiltMax at TiltFull, signed so the head
 --      moves toward the ball on T062;
+--   4c. A-210 rise: 0 for h <= RiseFrom 2.3 (and NaN), RiseMax at h >= 2.6, linear between; Tune reads at use time;
 --   5. FK on the T062 rig (tests/RigFK) over a high grid (x -1.0 / 0 / 0.5 / 1.0, f 0 / 0.5 / 1.0 / 1.5, three heights per
 --      variant) plus R-215's cells (pass behind the root at f -0.5 / -1.0, h 1.8 / 2.29 / 2.58; x +-1.5 / 2.0 / 2.5 at
---      f 1.0, pass h 1.43, dig h 1.0): the key + sideTilt on the Waist + bodyShift (hips toward the ball, back from the
---      head) + its rest as a whole-body move + ArmReach's hand solve on HighReceive's offsets -> each hand within 0.15 of
---      its target (edge cells x 2.5 and h 2.58 print the miss; Q-159), the ball centre >= HeadClear - 0.01 from the head centre, hand centres 1.6-1.8 apart (pass) / <= 1.25
---      (dig), elbows 15-130 deg, PoseGuard.check clean, both feet down and the CoM inside the soles;
+--      f 1.0, pass h 1.43, dig h 1.0): the key + sideTilt on the Waist + A-210's rise on the Root (feet kept on the key's
+--      ankles by pinFeet + footPlant) + bodyShift (hips toward the ball, back from the risen head) + its rest as a
+--      whole-body move + ArmReach's hand solve on HighReceive's offsets -> each hand within 0.15 of its target (edge cells
+--      x 2.5 print the miss; the h 2.58 cells are strict since A-210), the ball centre >= HeadClear - 0.01 from the head
+--      centre, hand centres 1.6-1.8 apart (pass) / <= 1.25 (dig), elbows 15-130 deg, PoseGuard.check clean, both feet
+--      down and the CoM inside the soles; every cell with h <= 2.3 is bit-identical to the solve with RiseMax 0 (R-215's);
 --   6. reads unlike the Set: the pass's hands sit lower than SetExtend's and closer than SetReady's, its trunk leans
 --      back where the Set's leans forward, and its push is shorter.
 -- Mutations (each seen failing, then reverted; hand-run 2026-12-06):
@@ -31,6 +34,7 @@
 --   R-215 (hand-run 2026-12-06): (m11) rest always 0: rows 4 + 5 (f -1 h 1.8 / 2.29: head 1.47 / 1.82).  (m12) tilt off:
 --   rows 4b + 5 (x +-2.0 miss 0.19 pass / 0.45 dig, x +-1.5 dig elbow 138).  (m13) TiltFrom 0: row 4b (the centre column
 --   tilts).  (m14) tilt away from the ball: rows 4b + 5.
+--   A-210 (hand-run 2026-12-06): (m15) rise applied after bodyShift: row 5 (head).  (m16) RiseMax 0: rows 4c + 5 (h 2.58 miss).
 
 local Config = require("../src/shared/Config") :: any
 local ArmReach = require("../src/shared/ArmReach")
@@ -45,6 +49,8 @@ local expect = require("./expect")
 type Pose = PoseMath.Pose
 
 local POSES = Config.Anim.Poses
+local FP = Config.Anim.FootPin
+local LEG = RigFK.leg()
 local REACH = Config.Anim.Reach
 local FPS = { 30, 60, 144 }
 
@@ -78,6 +84,8 @@ export type Solved = {
 	shift: number,
 	rest: number,
 	tilt: number,
+	rise: number, -- the Root's drawn rise after pinFeet (studs)
+	knees: { number }, -- knee pitch after the rise (deg; 0 = locked straight)
 }
 
 -- The FK row's solve for one ball at (x, h, f) in the root's frame (x right, h up, f ahead): the variant's key with
@@ -95,6 +103,13 @@ local function solveBall(
 	local waist = key.Waist or {}
 	key.Waist =
 		{ pitch = waist.pitch, yaw = waist.yaw, roll = (waist.roll or 0) + tilt, offset = waist.offset }
+	-- A-210: the rise on the Root's Y before bodyShift; the feet stay on the key's own ankles (pinFeet drops the Root
+	-- again before a leg passes FootPin.Reach), the soles levelled (footPlant). 0 rise = the key untouched.
+	local up = HighReceive.rise(h, p)
+	if up > 0 then
+		local pin = PoseMath.feetPin(key, FP.Reach, LEG.hipHalf, LEG.thigh, LEG.shin)
+		key = PoseMath.footPlant(PoseMath.pinFeet(shifted(key, Vector3.new(0, up, 0)), pin, 1))
+	end
 	local rootCF = RigFK.rootCFrame()
 	local ballRel = Vector3.new(x, h, -f)
 	local _, head0 = fk(key)
@@ -123,6 +138,10 @@ local function solveBall(
 		shift = shift,
 		rest = rest,
 		tilt = tilt,
+		rise = ((key.Root or {}).offset or Vector3.zero).Y - ((POSES[if variant == "pass"
+			then "OverheadPass"
+			else "OverheadDig"].Root or {}).offset or Vector3.zero).Y,
+		knees = { (key.LeftKnee or {}).pitch or 0, (key.RightKnee or {}).pitch or 0 },
 	}
 end
 
@@ -343,6 +362,27 @@ return function(test)
 		expect.truthy(HighReceive.sideTilt(0.5, q) < 0)
 	end)
 
+	test("A-210 rise: 0 to RiseFrom, linear to RiseMax over RiseSpan, NaN -> 0", function()
+		expect.equal(p.RiseFrom, 2.3)
+		expect.equal(p.RiseSpan, 0.3)
+		expect.equal(p.RiseMax, 0.45)
+		for _, h in { -1, 0, 1.0, 1.8, 2.29, 2.3 } do
+			expect.equal(HighReceive.rise(h, p), 0, `h {h}`)
+		end
+		expect.equal(HighReceive.rise(0 / 0, p), 0)
+		expect.near(HighReceive.rise(2.45, p), 0.225, 1e-9)
+		expect.near(HighReceive.rise(2.58, p), 0.42, 1e-9)
+		expect.near(HighReceive.rise(2.6, p), 0.45, 1e-9)
+		expect.near(HighReceive.rise(3.5, p), 0.45, 1e-9)
+		expect.equal(HighReceive.rise(math.huge, p), 0.45)
+		-- linear between
+		local a, b, c = HighReceive.rise(2.35, p), HighReceive.rise(2.4, p), HighReceive.rise(2.45, p)
+		expect.near(b - a, c - b, 1e-9)
+		-- Tune reads at use time
+		local q = Tune.withOverrides({ ["Anim.HighReceive.RiseMax"] = 0.3 }, HighReceive.params)
+		expect.near(HighReceive.rise(2.6, q), 0.3, 1e-9)
+	end)
+
 	test(
 		"T-213 FK: hands on the ball, never inside the head, the shape per variant, guards + balance (T062)",
 		function()
@@ -372,6 +412,7 @@ return function(test)
 				table.insert(cells, { variant = "pass", x = x, h = 1.43, f = 1.0, extra = true })
 				table.insert(cells, { variant = "dig", x = x, h = 1.0, f = 1.0, extra = true })
 			end
+			local q0 = Tune.withOverrides({ ["Anim.HighReceive.RiseMax"] = 0 }, HighReceive.params)
 			local lines = {}
 			local extras = {}
 			local fails = {}
@@ -379,10 +420,23 @@ return function(test)
 			for _, c in cells do
 				local r = solveBall(c.variant :: any, c.x, c.h, c.f, p)
 				local where = `{c.variant} x {c.x} h {c.h} f {c.f}`
-				-- edge cells print the miss and require only the head, the guards and balance: x 2.5 (the report's edge) and
-				-- h 2.58 behind the root (the report reached it with the hips at 1.8, standing; our crouched key's hands stop
-				-- ~0.36 short, a drawn rise of ~0.4 reaches it: Q-159)
-				local reach = math.abs(c.x) <= 2.0 + 1e-9 and c.h <= 2.5
+				-- edge cells print the miss and require only the head, the guards and balance: x 2.5 (the report's edge).
+				-- h 2.58 behind the root is strict since A-210 (the drawn rise; it missed by ~0.36 crouched, Q-159).
+				local reach = math.abs(c.x) <= 2.0 + 1e-9
+				if c.h <= p.RiseFrom then
+					-- the rise is 0 here: bit-identical to the solve without it (R-215's numbers)
+					local flat = solveBall(c.variant :: any, c.x, c.h, c.f, q0)
+					expect.equal(HighReceive.rise(c.h, p), 0)
+					expect.equal(r.miss, flat.miss, `{c.variant} x {c.x} h {c.h} f {c.f}: miss`)
+					expect.equal(r.headDist, flat.headDist, `{c.variant} x {c.x} h {c.h} f {c.f}: head`)
+					expect.equal(r.spacing, flat.spacing, `{c.variant} x {c.x} h {c.h} f {c.f}: spacing`)
+					expect.equal(r.shift, flat.shift)
+					expect.equal(r.rest, flat.rest)
+					expect.equal(r.elbows[1], flat.elbows[1])
+					expect.equal(r.elbows[2], flat.elbows[2])
+					expect.equal(r.margin, flat.margin)
+					expect.equal(r.rise, 0)
+				end
 				local st = stats[c.variant]
 				if st == nil then
 					st = { miss = 0, head = math.huge, minSp = math.huge, maxSp = 0 }
@@ -422,11 +476,14 @@ return function(test)
 					table.insert(
 						extras,
 						string.format(
-							"%s: s %.2f rest %.2f tilt %.0f miss %.3f head %.2f",
+							"%s: s %.2f rest %.2f tilt %.0f rise %.3f knees %.1f / %.1f miss %.3f head %.2f",
 							where,
 							r.shift,
 							r.rest,
 							r.tilt,
+							r.rise,
+							r.knees[1],
+							r.knees[2],
 							r.miss,
 							r.headDist
 						)

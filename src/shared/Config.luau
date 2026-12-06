@@ -1964,6 +1964,11 @@ local Config = {
 			TiltMax = 20,
 			TiltFrom = 1.0,
 			TiltFull = 1.5,
+			-- A-210 (Q-159): a very high ball draws the Root up toward standing (the legs extend into it):
+			-- clamp((h - RiseFrom) / RiseSpan, 0, 1) x RiseMax studs, before bodyShift (HighReceive.rise)
+			RiseFrom = 2.3,
+			RiseSpan = 0.3,
+			RiseMax = 0.45,
 			-- hand targets round the ball (ArmReach.targets offsets): pass hands 1.7 apart (the Set's are 2.0), dig touching
 			PassOffsets = { Side = 0.85, Down = 0.35, Back = 0.5 },
 			DigOffsets = { Side = 0.57, Down = 0.75, Back = 0.55 },

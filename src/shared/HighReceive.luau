@@ -33,6 +33,12 @@
 --       gets a negative roll. A separate value from bodyShift (a rotation, not a position): the wiring adds it to the key's Waist
 --       roll, so both shoulder pivots move together (the R-211 rule: tilt through the trunk, never one arm), and
 --       computes the head for bodyShift on the tilted key.
+--   HighReceive.rise(h, p)  studs the drawn Root rises (Y, back toward standing) for a very high ball (A-210, Q-159: a
+--       passer meets it by extending the legs, overhead-high/report.md reached h +2.58 standing): clamp((h - RiseFrom) /
+--       RiseSpan, 0, 1) x RiseMax; 0 for h <= RiseFrom and for a NaN h. Applied to the key BEFORE bodyShift, so the head
+--       bodyShift clears (and `rest`) is the risen head. Part A adds it to the Root offset with the shift (a position,
+--       faded by the same time-based `weight`, no new blend) and keeps the feet planted (PoseMath.pinFeet on the key's
+--       own ankles: FootPin.Reach drops the Root again before a knee locks).
 --   HighReceive.offsets(variant, p)  the ArmReach.targets offsets for the variant (nil for "platform").
 --
 -- Rows: tests/HighReceive.spec.luau.
@@ -59,6 +65,9 @@ export type Params = {
 	TiltMax: number,
 	TiltFrom: number,
 	TiltFull: number,
+	RiseFrom: number,
+	RiseSpan: number,
+	RiseMax: number,
 	PassOffsets: Offsets,
 	DigOffsets: Offsets,
 }
@@ -83,6 +92,9 @@ function HighReceive.params(): Params
 		TiltMax = Tune.get("Anim.HighReceive.TiltMax"),
 		TiltFrom = Tune.get("Anim.HighReceive.TiltFrom"),
 		TiltFull = Tune.get("Anim.HighReceive.TiltFull"),
+		RiseFrom = Tune.get("Anim.HighReceive.RiseFrom"),
+		RiseSpan = Tune.get("Anim.HighReceive.RiseSpan"),
+		RiseMax = Tune.get("Anim.HighReceive.RiseMax"),
 		PassOffsets = H.PassOffsets,
 		DigOffsets = H.DigOffsets,
 	}
@@ -174,6 +186,14 @@ function HighReceive.sideTilt(x: number, p: Params): number
 	local span = p.TiltFull - p.TiltFrom
 	local k = if span > 1e-9 then math.clamp((a - p.TiltFrom) / span, 0, 1) else 1
 	return (if x > 0 then -1 else 1) * p.TiltMax * k -- + Waist roll moves the head to -X (measured, RigFK)
+end
+
+function HighReceive.rise(h: number, p: Params): number
+	if h ~= h or h <= p.RiseFrom then -- NaN or below the band
+		return 0
+	end
+	local k = if p.RiseSpan > 1e-9 then math.min((h - p.RiseFrom) / p.RiseSpan, 1) else 1
+	return k * p.RiseMax
 end
 
 function HighReceive.offsets(variant: Variant, p: Params): Offsets?
