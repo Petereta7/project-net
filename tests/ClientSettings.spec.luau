@@ -7,6 +7,7 @@ local Actions = require("../src/shared/Actions")
 local Config = require("../src/shared/Config")
 local SettingsSchema = require("../src/shared/SettingsSchema")
 local SettingsStore = require("../src/shared/SettingsStore")
+local HUDMath = require("../src/shared/HUDMath")
 local Signal = require("../src/shared/Signal")
 local expect = require("./expect")
 
@@ -227,6 +228,54 @@ return function(test)
 				m += 1
 			end
 			expect.equal(m, n)
+		end
+	)
+
+	test(
+		"T-221: the hitbox button flips HitboxVisuals itself, the M menu row and the drawing read the same value",
+		function()
+			local cs = load()
+			local log = listen(cs)
+			local start = cs.get("HitboxVisuals")
+			expect.equal(start, Config.Debug.ShowHitboxes)
+			HUDMath.toggleHitboxes(cs)
+			expect.equal(cs.get("HitboxVisuals"), not start, "one press flips it")
+			expect.equal(
+				table.concat(log, ","),
+				"C HitboxVisuals,E HitboxVisuals",
+				"a player edit: Changed + Edited (saved)"
+			)
+			HUDMath.toggleHitboxes(cs)
+			expect.equal(cs.get("HitboxVisuals"), start, "a second press flips it back")
+			expect.equal(cs.export().HitboxVisuals, start, "SettingsSave carries it")
+			-- the same key everywhere: the M menu's Graphics row, the drawing's gate and the button's press handler
+			local menu = fs.readFile("src/client/Controllers/SettingsMenuController.luau")
+			expect.truthy(
+				string.find(menu, 'toggleRow(graphics, 5, "Hitbox visuals", "HitboxVisuals")', 1, true) ~= nil,
+				"the M menu row"
+			)
+			local viz = fs.readFile("src/client/Controllers/HitboxVisualizer.luau")
+			expect.truthy(
+				string.find(viz, 'ClientSettings.get("HitboxVisuals")', 1, true) ~= nil,
+				"the drawing's gate"
+			)
+			local button = fs.readFile("src/client/Controllers/HitboxButtonController.luau")
+			expect.truthy(
+				string.find(
+					button,
+					"button%.Activated:Connect%(function%(%)%s+HUDMath%.toggleHitboxes%(ClientSettings%)"
+				) ~= nil,
+				"the button's press"
+			)
+			expect.equal(
+				string.find(button, "ClientSettings.set(", 1, true),
+				nil,
+				"the button writes no setting of its own"
+			)
+			expect.truthy(
+				string.find(button, "ClientSettings.get(HUDMath.HITBOX_SETTING)", 1, true) ~= nil,
+				"its label reads the same key"
+			)
 		end
 	)
 end

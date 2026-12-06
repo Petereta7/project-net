@@ -1032,6 +1032,13 @@ local Config = {
 		SpectatorTop = 100, -- R-174, px: the spectator hint, below the practice line (PracticeTop + PracticeHeight + 4)
 		SpectatorWidth = 460, -- T-110, px
 		SpectatorHeight = 28, -- T-110, px
+		-- T-221: the bottom-left "Hitboxes: On / Off" button (HitboxButtonController; HUDMath.hitboxButtonRect). It flips the
+		-- same ClientSettings HitboxVisuals the M menu row does. px at UIScale 1 (the HUD ScreenGuis carry no UIScale).
+		HitboxButton = {
+			Width = 110, -- T-221, px
+			Height = 28, -- T-221, px (text size = height - 14)
+			Margin = 12, -- T-221, px from the screen's left and bottom edges (and above whatever it is lifted over)
+		},
 		ZoneReadyColour = { R = 255, G = 230, B = 120 }, -- T-027, "ZONE READY" text
 		-- T-187 item 7: failure / timing feedback in matches (TouchCallout + TouchCalloutController): one short line under
 		-- the screen centre (whiff EARLY / LATE 40 ms, a reject's reason, the timing grade), newest replaces the last.

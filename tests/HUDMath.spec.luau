@@ -157,4 +157,88 @@ return function(test)
 			)
 		end
 	)
+
+	test("T-221: bottomRects copy HUDController's bars at 1080p", function()
+		local r = HUDMath.bottomRects(1920, 1080, 1)
+		-- stamina: 320 x 14 centred, 24 px off the bottom; charge 200 x 10, 8 px above it; Zone 90 x 14 left of the
+		-- stamina bar by ZoneGap + LabelWidth; status 160 x 16, 2 px above the Zone bar, centred on it.
+		expect.equal(r.Stamina.x, 800)
+		expect.equal(r.Stamina.y, 1042)
+		expect.equal(r.Charge.x, 860)
+		expect.equal(r.Charge.y, 1080 - 24 - 14 - 8 - 10)
+		expect.equal(r.Zone.x + r.Zone.w, 960 - 160 - 16 - 40)
+		expect.equal(r.Zone.y, 1042)
+		expect.equal(r.ZoneLabel.x, r.Zone.x + 90 + 6)
+		expect.equal(r.ZoneStatus.y + r.ZoneStatus.h, r.Zone.y - 2)
+		expect.equal(r.ZoneStatus.x + 80, r.Zone.x + 45)
+		-- the Zone label ends at the stamina bar's left edge minus the gap (ZoneGap - 6 px)
+		expect.equal(r.Stamina.x - (r.ZoneLabel.x + r.ZoneLabel.w), 10)
+	end)
+
+	test(
+		"T-221: the hitbox button sits bottom-left and overlaps nothing at 1080p, 1366 x 768 and a phone",
+		function()
+			local b = Config.HUD.HitboxButton
+			expect.equal(b.Width, 110)
+			expect.equal(b.Height, 28)
+			expect.equal(b.Margin, 12)
+			-- The Owner button (OwnerMenuController BUTTON_POS 8, 8, 84 x 32) and the FPS label (8, 4, 80 x 20).
+			local owner = { x = 8, y = 8, w = 84, h = 32 }
+			local fps = { x = 8, y = 4, w = 80, h = 20 }
+			local cases = {
+				{ w = 1920, h = 1080, touch = false, x = 12, y = 1080 - 12 - 28 },
+				{ w = 1366, h = 768, touch = false, x = 12, y = 768 - 12 - 28 },
+				-- a landscape phone (GUI area below the top bar): lifted Margin above the small thumbstick (y 285).
+				{ w = 667, h = 375, touch = true, x = 12, y = 375 - 90 - 12 - 28 },
+				-- a tablet: the big thumbstick (y 558 .. 678) ends 50 px above the corner, so the button stays in it.
+				{ w = 1024, h = 768, touch = true, x = 12, y = 768 - 12 - 28 },
+				-- a narrow desktop window: the Zone status line (x 59 .. 219 at 800 wide) is under the corner.
+				{ w = 800, h = 600, touch = false, x = 12, y = 600 - 24 - 14 - 2 - 16 - 12 - 28 },
+			}
+			for _, c in cases do
+				local tag = `{c.w}x{c.h}{if c.touch then " touch" else ""}`
+				local r = HUDMath.hitboxButtonRect(c.w, c.h, 1, c.touch)
+				expect.equal(r.x, c.x, `{tag} x`)
+				expect.equal(r.y, c.y, `{tag} y`)
+				expect.equal(r.w, 110, `{tag} w`)
+				expect.equal(r.h, 28, `{tag} h`)
+				expect.truthy(
+					r.x >= 0 and r.x + r.w <= c.w and r.y >= 0 and r.y + r.h <= c.h,
+					`{tag} inside the screen`
+				)
+				for name, other in HUDMath.bottomRects(c.w, c.h, 1) :: { [string]: HUDMath.Rect } do
+					expect.equal(HUDMath.overlaps(r, other), false, `{tag} vs {name}`)
+				end
+				if c.touch then
+					expect.equal(
+						HUDMath.overlaps(r, HUDMath.thumbstickRect(c.w, c.h)),
+						false,
+						`{tag} vs the thumbstick`
+					)
+				end
+				expect.equal(HUDMath.overlaps(r, owner), false, `{tag} vs the Owner button`)
+				expect.equal(HUDMath.overlaps(r, fps), false, `{tag} vs the FPS label`)
+			end
+			-- scaled (a row can check a UIScale): everything scales from the corner
+			local s = HUDMath.hitboxButtonRect(1920, 1080, 1.5, false)
+			expect.equal(s.x, 18)
+			expect.equal(s.y, 1080 - 18 - 42)
+			expect.equal(s.w, 165)
+			-- the thumbstick model (PlayerModule TouchThumbstick)
+			local small = HUDMath.thumbstickRect(667, 375)
+			expect.equal(small.x, 25)
+			expect.equal(small.y, 285)
+			expect.equal(small.w, 70)
+			local big = HUDMath.thumbstickRect(1024, 768)
+			expect.equal(big.x, 60)
+			expect.equal(big.y, 558)
+			expect.equal(big.w, 120)
+		end
+	)
+
+	test("T-221: the button's text follows the setting", function()
+		expect.equal(HUDMath.hitboxButtonText(true), "Hitboxes: On")
+		expect.equal(HUDMath.hitboxButtonText(false), "Hitboxes: Off")
+		expect.equal(HUDMath.HITBOX_SETTING, "HitboxVisuals")
+	end)
 end

@@ -1660,3 +1660,36 @@
 - **Studio (owed, lane A batch or the human):** hold W + A, press Q: a diagonal dive (print the dive start dir); hold A, then D,
   Q: right; hold D, then A, Q: left; with the test lock on, the harness's `Move` direction wins over held keys.
   **Next (C):** T-221.
+
+### T-221 — DONE: a bottom-left "Hitboxes: On / Off" button flips the same HitboxVisuals setting as the M menu (Coder C)
+- **View (new `HitboxButtonController`):** a TextButton (`NetHitboxButton` ScreenGui, 110 × 28 px, dark 0.35 transparent, rounded,
+  GothamBold 14) reading "Hitboxes: On" / "Hitboxes: Off". `Activated` → `HUDMath.toggleHitboxes(ClientSettings)`, which flips
+  `HUDMath.HITBOX_SETTING` = `"HitboxVisuals"`, the **same** key the M → Graphics "Hitbox visuals" row and `HitboxVisualizer` read
+  (no new setting; a player edit, so `Edited` → SettingsSync saves it; a rejoin keeps it). The label follows `ClientSettings.Changed`,
+  so the menu row and the button always agree. Off only hides the drawing (HitboxVisualizer unparents `NetHitboxes`); hit tests are
+  TouchMath, untouched; the hitbox editor's focused box still draws as before (that path is HitboxVisualizer's, unchanged).
+  Hidden while a replay is open (`ReplayController:GetState() ~= "closed"`, checked per Heartbeat, written only on a change).
+  Shown to every player.
+- **Placement (pure `HUDMath.hitboxButtonRect(viewW, viewH, scale, touch)`, `Config.HUD.HitboxButton` Width 110 / Height 28 /
+  Margin 12):** the bottom-left corner, 12 px from the left and bottom; it moves straight up to 12 px above any HUD bar it would
+  overlap (new `HUDMath.bottomRects`: stamina / charge / Zone bars, their labels, the Zone status line, the same numbers as
+  `HUDController.build`) and, on a touch screen (`UserInputService.TouchEnabled`), above Roblox's thumbstick (`HUDMath.thumbstickRect`,
+  PlayerModule TouchThumbstick's 70 / 120 px rects). Re-placed on every GUI-area size change. The HUD ScreenGuis carry no UIScale,
+  so the view passes scale 1 (a row checks 1.5). **Final positions (top-left x, y of the 110 × 28 button, GUI area below the top
+  bar):** 1920 × 1080 → (12, 1040); 1366 × 768 → (12, 728); phone 667 × 375 touch → (12, 245), lifted over the thumbstick
+  (25 .. 95, 285 .. 355); tablet 1024 × 768 touch → (12, 728), under the big thumbstick (ends at 678); a narrow 800 × 600 window →
+  (12, 504), above the Zone status line. The Owner button (8, 8) and the FPS label are top-left: no overlap. The replay list's
+  progress bar (0, 10, 1, −30) is covered by hiding the button during a replay.
+- **Click vs game actions:** the button is a GuiButton, so its click arrives at `InputController` as a gameProcessed pointer press
+  and `InputGate.dropReason` returns "gui" (R-135): it never fires PrimaryHit or a serve toss. In shift lock the cursor is held in
+  the centre: free it (hold Left Alt, FreeMouse) or turn shift lock off to click. It takes no keys.
+- **Rows:** `HUDMath.spec` 3 (bottomRects = HUDController's numbers at 1080p; the button rect at 1080p / 1366 × 768 / phone touch /
+  tablet touch / 800 × 600, inside the screen, no overlap with any bottom bar, the thumbstick (touch), the Owner button or the FPS
+  label, scale 1.5, the thumbstick model; label text + key); `ClientSettings.spec` 1 (the real `ClientSettings` module: two presses
+  flip and restore `HitboxVisuals` with Changed + Edited, export carries it; the M menu row, the drawing's gate and the button's
+  `Activated` all name the same key; the button has no `ClientSettings.set(`); `GuiClickGate.spec` 1 (a button click is "gui" for
+  MouseButton1 and Touch; the held serve isn't tossed at 30 / 60 / 144; source: a TextButton, `Activated`, no raw InputBegan).
+- **Mutations (3 run, 3 killed):** `HITBOX_SETTING = "HitboxButton"` (the button writes a separate setting) → the ClientSettings
+  same-value row fails; the controller's press `ClientSettings.set("HitboxButton", true)` → the same row fails; the touch lift
+  dropped → the phone row fails.
+- **Hash:** client UI only (HUDMath, Config.HUD, a new client controller); the check_all gate's default hash line below.

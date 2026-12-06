@@ -157,4 +157,123 @@ function HUDMath.overlaps(a: Rect, b: Rect): boolean
 	return a.x < b.x + b.w and b.x < a.x + a.w and a.y < b.y + b.h and b.y < a.y + a.h
 end
 
+-- T-221: the HUD's bottom bars (HUDController.build, the same numbers) in screen px for a viewW x viewH GUI area. The bars
+-- are centred on the screen; each bar's value label sits 6 px right of it (LabelWidth wide, height + 6 tall); the Zone
+-- status line sits 2 px above the Zone bar, centred on it. Shown or not, all are counted (the Zone bar and its status
+-- come and go with the Zone points).
+export type BottomRects = {
+	Stamina: Rect,
+	StaminaLabel: Rect,
+	Charge: Rect,
+	ChargeLabel: Rect,
+	Zone: Rect,
+	ZoneLabel: Rect,
+	ZoneStatus: Rect,
+}
+
+local function labelOf(bar: Rect, scale: number): Rect
+	local hud = Config.HUD
+	local h = bar.h + 6 * scale
+	return { x = bar.x + bar.w + 6 * scale, y = bar.y + bar.h / 2 - h / 2, w = hud.LabelWidth * scale, h = h }
+end
+
+function HUDMath.bottomRects(viewW: number, viewH: number, scale: number): BottomRects
+	local hud = Config.HUD
+	local cx = viewW / 2
+	local staminaBottom = viewH - hud.BottomOffset * scale
+	local stamina = {
+		x = cx - hud.StaminaWidth * scale / 2,
+		y = staminaBottom - hud.StaminaHeight * scale,
+		w = hud.StaminaWidth * scale,
+		h = hud.StaminaHeight * scale,
+	}
+	local chargeBottom = staminaBottom - (hud.StaminaHeight + hud.ChargeGap) * scale
+	local charge = {
+		x = cx - hud.ChargeWidth * scale / 2,
+		y = chargeBottom - hud.ChargeHeight * scale,
+		w = hud.ChargeWidth * scale,
+		h = hud.ChargeHeight * scale,
+	}
+	local zoneRight = cx - (hud.StaminaWidth / 2 + hud.ZoneGap + hud.LabelWidth) * scale
+	local zone = {
+		x = zoneRight - hud.ZoneWidth * scale,
+		y = staminaBottom - hud.ZoneHeight * scale,
+		w = hud.ZoneWidth * scale,
+		h = hud.ZoneHeight * scale,
+	}
+	local status = {
+		x = zone.x + zone.w / 2 - hud.ZoneStatusWidth * scale / 2,
+		y = zone.y - 2 * scale - hud.ZoneStatusHeight * scale,
+		w = hud.ZoneStatusWidth * scale,
+		h = hud.ZoneStatusHeight * scale,
+	}
+	return {
+		Stamina = stamina,
+		StaminaLabel = labelOf(stamina, scale),
+		Charge = charge,
+		ChargeLabel = labelOf(charge, scale),
+		Zone = zone,
+		ZoneLabel = labelOf(zone, scale),
+		ZoneStatus = status,
+	}
+end
+
+-- T-221: where Roblox's touch thumbstick sits (PlayerModule TouchThumbstick: 70 px at (size / 2 - 10, -size - 20) from
+-- the bottom-left on a small screen (shorter side <= 500 px), else 120 px at (size / 2, -size * 1.75)). The default
+-- dynamic thumbstick starts where the thumb lands in the lower-left area; a GuiButton there takes its own touch (the
+-- thumbstick skips gameProcessed touches), so this rect is what the button keeps clear of.
+function HUDMath.thumbstickRect(viewW: number, viewH: number): Rect
+	local small = math.min(viewW, viewH) <= 500
+	local size = if small then 70 else 120
+	local x = if small then size / 2 - 10 else size / 2
+	local y = viewH + (if small then -size - 20 else -size * 1.75)
+	return { x = x, y = y, w = size, h = size }
+end
+
+-- T-221: the hitbox toggle button's rect: the bottom-left corner, Margin from the left and bottom edges. When it would
+-- overlap a HUD bar (a narrow window) or, on a touch screen, the thumbstick, it moves straight up to Margin above that
+-- rect, until nothing overlaps.
+function HUDMath.hitboxButtonRect(viewW: number, viewH: number, scale: number, touch: boolean): Rect
+	local b = Config.HUD.HitboxButton
+	local m = b.Margin * scale
+	local w = b.Width * scale
+	local h = b.Height * scale
+	local avoid: { Rect } = {}
+	for _, r in HUDMath.bottomRects(viewW, viewH, scale) :: { [string]: Rect } do
+		table.insert(avoid, r)
+	end
+	if touch then
+		table.insert(avoid, HUDMath.thumbstickRect(viewW, viewH))
+	end
+	local rect = { x = m, y = viewH - m - h, w = w, h = h }
+	for _ = 1, #avoid + 1 do
+		local moved = false
+		for _, r in avoid do
+			if HUDMath.overlaps(rect, r) then
+				rect.y = r.y - m - h
+				moved = true
+			end
+		end
+		if not moved then
+			break
+		end
+	end
+	return rect
+end
+
+-- T-221: the one setting the button flips: the M menu's "Hitbox visuals" row (SettingsMenuController toggleRow) reads
+-- the same key, so the two always agree and SettingsSync saves it.
+HUDMath.HITBOX_SETTING = "HitboxVisuals"
+
+export type SettingsLike = { get: (key: string) -> any, set: (key: string, value: any) -> () }
+
+-- T-221: one press of the button: flip HITBOX_SETTING in `settings` (ClientSettings: a player edit, so Edited saves it).
+function HUDMath.toggleHitboxes(settings: SettingsLike)
+	settings.set(HUDMath.HITBOX_SETTING, settings.get(HUDMath.HITBOX_SETTING) ~= true)
+end
+
+function HUDMath.hitboxButtonText(on: boolean): string
+	return if on then "Hitboxes: On" else "Hitboxes: Off"
+end
+
 return HUDMath

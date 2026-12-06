@@ -283,4 +283,44 @@ return function(test)
 			)
 		end
 	)
+
+	test(
+		"T-221: a click on the hitbox button is a GUI click: dropped before PrimaryHit at 30 / 60 / 144 fps",
+		function()
+			-- The button is a TextButton (a GuiButton), so its click reaches InputController as a gameProcessed MouseButton1
+			-- (or Touch) press: InputGate.dropReason says "gui" and the serve held under it is not tossed.
+			for _, t in { "MouseButton1", "Touch" } do
+				expect.equal(
+					InputGate.dropReason({
+						locked = false,
+						source = "real",
+						isPress = true,
+						gameProcessed = true,
+						typing = false,
+						pointer = true,
+						coreMenuOpen = false,
+					}),
+					"gui",
+					t
+				)
+			end
+			for _, fps in FPS do
+				Sim.setFps(fps)
+				local r = serveRun(gearClick(10))
+				expect.equal(#Sim.frames(r, "TossFloater"), 0, `{fps} fps: no toss from the button click`)
+			end
+			Sim.setFps(60)
+			local src = fs.readFile("src/client/Controllers/HitboxButtonController.luau")
+			expect.truthy(string.find(src, 'Instance.new("TextButton")', 1, true) ~= nil, "a GuiButton")
+			expect.truthy(
+				string.find(src, "button.Activated:Connect(", 1, true) ~= nil,
+				"pressed through Activated"
+			)
+			expect.equal(
+				string.find(src, "UserInputService.InputBegan", 1, true),
+				nil,
+				"no raw input listener of its own"
+			)
+		end
+	)
 end
