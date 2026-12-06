@@ -8199,3 +8199,40 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
   number, so this question is **Q-163**. `default_hash.txt` conflicted; re-measured on the merged tree: `default_hash --record` →
   **66d7af2e** (inputs 29dadc98dd58); `check_all` → `PASS: all 7 checks (853 s; step 4 local; cache + affected full)`, test_all 2703
   passed + 693 cached + 2 pending = 3398.
+
+### R-220 — FIXED: the body layer's hips rate-limit from the wanted shift (row 62 equal at every rate); a plan latched mid-blend reads the hold's stance and the feet base follows the blend (row 65) (Coder A)
+- **Item 1, the cause (row 62 readout).** Not sampling: the T0 grid puts a frame on tc, so the gap interpolated at tc = the nearest
+  frame's (row 62 now asserts it ≤ 0.02), and the plan was the same at every rate (2 pairs, step 0.150, travel 2.79 / ±3.00, lead
+  0.993–0.997 at the latch). Turning off the rigid hips' `HipSpeed · dt` or `stepLimit` changed nothing. The cause was the **body
+  layer's hip shift**: on wide-right-5.5 at the contact it was 0.81 at 60 fps and 0.36 at 144. `ReceiveContact.body` rate-limited the
+  shift from last frame's *final* shift, which already had the far leg's give-way (past LegFlat) taken off. Each frame the give-way
+  cut it again and the rate limit added only `HipSpeed · dt` back, so the two raced per frame and the hips settled lower at higher
+  rates. **Fix:** `BodyInfo.want` = the shift after the rate limit and before the give-way / high-ball cap / drop fit; `BodyPrev.want`
+  carries it and the next frame rate-limits from it (`prev.want or prev.shift`). The give-way is now taken fresh every frame. Every
+  `BodyPrev` builder passes `want` (BodyAnimator's `rcBodyLayer`, ReceiveCoverage, the spec rows).
+- **Item 2, asserted:** row 62, every ball (13) × all three pipelines (without / with the footwork / + the tilt): |g(144) − g(60)| and
+  |g(30) − g(60)| ≤ 0.10. Worst now **0.0023** (was 0.29 on wide-right-5.5 with the footwork; the high balls' 0.57 / 0.64 split is
+  gone too). Row 62 at 60 fps, unchanged where the shift wasn't racing: shuffle 0.37 / 0.33 / 0.38 / 0.61 (was 0.37 / 0.33 / 0.35 /
+  0.59); with the tilt 0.59 / 0.67 / 1.14 / 1.66; one-step and centre balls unchanged. 144 fps now prints the same table.
+- **Item 3, row 65 (new):** the plan latched at Idle → Stance hold weight 0.3 and 0.6 (the player's hold blends over
+  `PlayerHoldBlendIn` 0.07), d ±3.5 / ±5.5, lead 0.6 / 1.2, at 30 / 60 / 144. From full weight on it checks row 61b's invariants
+  (plant / skate ≤ 0.05, ≤ StepFlat + 0.01 from the hip, gap ≥ the hips' width, Root Y ≥ keys − 0.06, travel ± 0.05) and pairs =
+  NominalStance's. **On the old code it failed:** the base latched from the mid-blend frame kept the feet at the blend's narrow spots
+  for the whole shuffle, and at the end they were 0.40 off the pose they hand back to (a pop). **Fix (pure + wiring):**
+  `ReceiveContact.latchStance(pose, target, settled, legs, p)` plans from the hold's own target pose while the hold still blends (live
+  pose once settled). `ReceiveContact.feetBase(base, pose, settled, legs)` lets the base follow the live ankles while the hold blends
+  and latches it on the first settled frame. BodyAnimator keeps `st.holdK` (this frame's eased hold blend) and `st.holdTarget` (set
+  where the hold blends; both checkpointed) and uses them at the plan latch and the base latch. Row 65 now: pairs 2, plant / skate
+  0.0000, flat 1.000, gap ≥ 1.203, Root Y ≥ −0.455, travel err 0.0000 at every w0 / rate, plus source needles for the wiring.
+  Run's exit: no path since T-215 (Roblox's Animate run plays), so Idle is the only blend-from pose.
+- **Mutants, 3 / 3 killed (hand-run, reverted):** (m71) both R-220 item 3 fixes off → row 65 ("Left: on its plant", 0.40 at t 1.300);
+  (m72) the stance from the live mid-blend pose (base fix kept) → row 65 ("no folded hips", Root Y −0.518 at t 0.067); (m73) the
+  body layer rate-limits from `prev.shift` again → row 62 ("left-high g2: 144 vs 60 fps 0.33").
+- **Studio:** none (behind `Rigid`, flag 0; the re-shoot after the A-206 rows and Q-163).
+- **Hash:** client pose only (`ReceiveContact.body` / two new pure helpers, BodyAnimator; the sim doesn't run the body layer).
+  `lune run tools/default_hash` → **66d7af2e** (inputs 29dadc98dd58, cache hit re-run seed) = the current default; unchanged.
+  check_all's gate: `default hash: 66d7af2e -> 66d7af2e (sim inputs unchanged since 3a2f3458)`.
+- **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (450 s; step 4 local; cache + affected 55 of 305 specs)`, test_all
+  804 passed + 2592 cached + 1 unaffected + 2 pending = 3399.
+- **Next (A):** the A-206 shape / PoseGuard / 12° rows incl. A-209's flat-ball armings while Q-163 is open; then Q-163's answer; then
+  the re-shoot with Rigid on.

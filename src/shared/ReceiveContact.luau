@@ -914,13 +914,18 @@ end
 export type Legs = { hipHalfWidth: number, thigh: number, shin: number, reach: number }
 export type BodyInfo = {
 	shift: Vector3,
+	-- R-220: the hips' wanted shift after the HipSpeed rate limit and before the far leg's give-way / the high-ball
+	-- cap / the drop fit: the next frame rate-limits from this, so the give-way is taken fresh each frame (limiting
+	-- from the given-way shift let the per-frame give-way race the per-frame HipSpeed x dt growth: the hips settled
+	-- lower at 144 fps than at 60, 0.36 vs 0.81 on a 5.5-stud ball)
+	want: Vector3,
 	slide: number,
 	step: number,
 	near: string?,
 	feet: PoseMath.FeetPin,
 	pose: Pose,
 }
-export type BodyPrev = { shift: Vector3, pose: Pose } -- last frame's BodyInfo (shift, output pose)
+export type BodyPrev = { shift: Vector3, want: Vector3?, pose: Pose } -- last frame's BodyInfo (shift, R-220 want, output pose)
 
 local SIDE_X = { Left = -1, Right = 1 }
 local BODY_FIT = 0.01 -- studs: a leg this close to its planted point has landed
@@ -976,6 +981,7 @@ function ReceiveContact.body(
 		return out,
 			{
 				shift = Vector3.zero,
+				want = Vector3.zero,
 				slide = 0,
 				step = 0,
 				near = nil,
@@ -992,8 +998,10 @@ function ReceiveContact.body(
 	local want = b.lunge * p.LungeHip + b.hips
 	local shift = Vector3.new(want.X, math.clamp(want.Y, -math.max(p.DropMax, 0), 0), want.Z) * w
 	if prev and dt then
-		shift = ReceiveContact.rateLimit(prev.shift, shift, p.HipSpeed, dt) -- the hips move <= HipSpeed studs/s
+		-- the hips move <= HipSpeed studs/s; R-220: from last frame's wanted shift (nil want: an old caller, its shift)
+		shift = ReceiveContact.rateLimit(prev.want or prev.shift, shift, p.HipSpeed, dt)
 	end
+	local wanted = shift
 	local near: string? = if shift.X > 1e-4 then "Right" elseif shift.X < -1e-4 then "Left" else nil
 	local slideV = flat(b.slide) * w
 	local function hipAt(side: string, s: Vector3): Vector3
@@ -1171,7 +1179,16 @@ function ReceiveContact.body(
 		limitLeg(out, near, prev.pose)
 	end
 	out = PoseMath.footPlant(out)
-	return out, { shift = shift, slide = slid, step = step, near = near, feet = targets :: any, pose = out }
+	return out,
+		{
+			shift = shift,
+			want = wanted,
+			slide = slid,
+			step = step,
+			near = near,
+			feet = targets :: any,
+			pose = out,
+		}
 end
 
 -- T-208 part A step 1: the rigid platform's hip room (ArmReach.rigidReceive's caps, root axes: X right, Y up, Z back)
@@ -1387,6 +1404,37 @@ function ReceiveContact.backFrom(fw: Footwork, holdEnd: number): number
 	local last = fw.steps[#fw.steps]
 	local done = if last then last.t1 else 0
 	return math.max(if finite(holdEnd) then holdEnd else done, done)
+end
+
+-- R-220: the stance a step-close plan is latched from (BodyAnimator, on the plan's first frame). While the hold is still
+-- blending in (`settled` false: from Idle, or after a landing), the live pose's ankle gap is the blend's, not the hold's:
+-- plan from the hold's own target pose (`target`; at R15 the Stance = NominalStance), so a narrow mid-blend gap never
+-- plans extra pairs. Settled (or no target): the live pose, as before.
+function ReceiveContact.latchStance(
+	pose: Pose,
+	target: Pose?,
+	settled: boolean,
+	legs: Legs,
+	p: Params
+): Stance
+	return ReceiveContact.stanceOf(if settled or target == nil then pose else target, legs, p)
+end
+
+-- R-220: the ankle points the step-close plants from this frame, and the base to keep. While the hold is still
+-- blending in the base follows the live pose's ankles (the blend moves the feet anyway; a base latched mid-blend
+-- pinned them at the blend's narrow spots for the whole shuffle and popped them home at the end); the first settled
+-- frame latches it (the hold's ankles from then on: no skate while the shuffle's keys move the body).
+function ReceiveContact.feetBase(
+	base: PoseMath.FeetPin?,
+	pose: Pose,
+	settled: boolean,
+	legs: Legs
+): (PoseMath.FeetPin, PoseMath.FeetPin?)
+	if base ~= nil then
+		return base, base
+	end
+	local live = PoseMath.anklePoints(pose, legs.hipHalfWidth, legs.thigh, legs.shin)
+	return live, if settled then live else nil
 end
 
 -- T-208 part A step 2: the footwork drawn on `pose` (before the body layer): the hips move `at.hips` sideways (root X,

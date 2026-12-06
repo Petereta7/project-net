@@ -1539,7 +1539,7 @@ return function(test)
 								worstSpeed = math.max(worstSpeed, v)
 								expect.truthy(v <= P.HipSpeed + 1e-6, `{aim} @ {fps}: hips {v} studs/s`)
 							end
-							prevBody = { shift = ii.shift, pose = ii.pose }
+							prevBody = { shift = ii.shift, want = ii.want, pose = ii.pose }
 							pose = out :: PoseMath.Pose
 						else
 							if last and w <= 1e-4 then
@@ -1674,7 +1674,7 @@ return function(test)
 			local f = ReceiveContact.frame(st, traj, t, dt, root, R, P)
 			if f then
 				local pose, info = ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, P, prev, dt)
-				prev = if info then { shift = info.shift, pose = info.pose } else nil
+				prev = if info then { shift = info.shift, want = info.want, pose = info.pose } else nil
 				local delta = (((pose.Root :: any) or {}).offset or Vector3.zero) - s0
 				out.maxAbsX = math.max(out.maxAbsX, math.abs(delta.X))
 				local feet = PoseMath.anklePoints(pose, LEGS.hipHalfWidth, LEGS.thigh, LEGS.shin)
@@ -1940,7 +1940,7 @@ return function(test)
 			local pose = STANCE
 			if f then
 				local posed, info = ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, P, prev, dt)
-				prev = if info then { shift = info.shift, pose = info.pose } else nil
+				prev = if info then { shift = info.shift, want = info.want, pose = info.pose } else nil
 				pose = posed
 			end
 			local a = Trajectory.positionAt(traj, t - dt)
@@ -2320,7 +2320,7 @@ return function(test)
 			ask = nil
 			if f then
 				local pose, info = ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, P, prev, dt)
-				prev = if info then { shift = info.shift, pose = info.pose } else nil
+				prev = if info then { shift = info.shift, want = info.want, pose = info.pose } else nil
 				if ReceiveContact.asksNudge(f.w, t, f.tc, dt, P) then
 					local lr = ReceiveContact.leanReach(P)
 					local need = math.clamp(Vector3.new(f.b.spine.X, 0, f.b.spine.Z).Magnitude / lr, 0, 1)
@@ -3861,7 +3861,9 @@ return function(test)
 							if f then
 								local pose, info =
 									ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, P, prev, dt)
-								prev = if info then { shift = info.shift, pose = info.pose } else nil
+								prev = if info
+									then { shift = info.shift, want = info.want, pose = info.pose }
+									else nil
 								local need = math.clamp(
 									Vector3.new(f.b.spine.X, 0, f.b.spine.Z).Magnitude
 										/ ReceiveContact.leanReach(P),
@@ -4151,7 +4153,9 @@ return function(test)
 						if f then
 							local pose, info =
 								ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, P, prev, dt)
-							prev = if info then { shift = info.shift, pose = info.pose } else nil
+							prev = if info
+								then { shift = info.shift, want = info.want, pose = info.pose }
+								else nil
 							local need = math.clamp(
 								Vector3.new(f.b.spine.X, 0, f.b.spine.Z).Magnitude
 									/ ReceiveContact.leanReach(P),
@@ -4294,7 +4298,9 @@ return function(test)
 						if f then
 							local pose, info =
 								ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, P, prev, dt)
-							prev = if info then { shift = info.shift, pose = info.pose } else nil
+							prev = if info
+								then { shift = info.shift, want = info.want, pose = info.pose }
+								else nil
 							local caps = ReceiveContact.rigidCaps(if info then info.shift else nil, P)
 							local kept = ArmReach.rigidReceive(
 								ROOT,
@@ -5367,7 +5373,9 @@ return function(test)
 								lastRoll = roll
 								local layered, info =
 									ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, nil, P1, prev, dt)
-								prev = if info then { shift = info.shift, pose = info.pose } else nil
+								prev = if info
+									then { shift = info.shift, want = info.want, pose = info.pose }
+									else nil
 								local q =
 									ReceiveContact.applyTilt(layered, ReceiveContact.tilt(f.n, ROOT, P1), f.w)
 								local up = shoulderDiff(q) * -math.sign(side) -- + = the ball-side shoulder higher
@@ -5390,7 +5398,9 @@ return function(test)
 									prev0,
 									dt
 								)
-								prev0 = if i0 then { shift = i0.shift, pose = i0.pose } else nil
+								prev0 = if i0
+									then { shift = i0.shift, want = i0.want, pose = i0.pose }
+									else nil
 								if f and math.abs(t - f.tc) < 0.5 * dt + 1e-9 then
 									atC0 = shoulderDiff(l0) * -math.sign(side)
 								end
@@ -5566,6 +5576,174 @@ return function(test)
 			end
 		)
 
+		-- R-220 item 3: the plan latched on a frame where the Receive hold is still blending in from Idle (the player's hold
+		-- blends over Anim.PlayerHoldBlendIn). BodyAnimator plans from `stanceOf(pose)` and latches `feet.base` from the
+		-- same frame's ankles; the hold then reaches full weight under the shuffle. Once it has: row 61b's invariants, and
+		-- the plan is the full Stance's (pairs as NominalStance). Run's exit: no path since T-215 (Roblox's Animate run
+		-- plays, our run pose is off), so Idle is the only blend-from pose.
+		test(
+			"row 65 (R-220): a plan latched mid-blend (Idle -> Stance at 0.3 / 0.6) keeps row 61b's invariants once the "
+				.. "hold is in, and plans the Stance's pairs",
+			function()
+				local IDLE = PoseMath.expand(Config.Anim.Poses.Idle)
+				local blendIn = Config.Anim.PlayerHoldBlendIn
+				local function holdAt(w: number): PoseMath.Pose
+					return PoseMath.lerpPose(IDLE, STANCE, math.clamp(w, 0, 1))
+				end
+				local off0 = ((STANCE.Root or {}) :: PoseMath.JointPose).offset or Vector3.zero
+				local rootX0 = off0.X
+				local lowY = off0.Y
+				for _, k in Config.Anim.OneShots.Receive.Keys do
+					local kp = if k.pose == "@from" or k.pose == "@hold"
+						then STANCE
+						else PoseMath.expand(Config.Anim.Poses[k.pose])
+					local y = (((kp.Root or {}) :: PoseMath.JointPose).offset or Vector3.zero).Y
+					lowY = math.min(lowY, y)
+				end
+				local SINK = 0.06
+				local lines = {}
+				for _, w0 in { 0.3, 0.6 } do
+					for _, fps in FPS do
+						local dt = 1 / fps
+						local worstPlant, worstFlat, worstGap, worstY, worstTravel =
+							0, 0, math.huge, math.huge, 0
+						local pairsSeen = -1
+						for _, d in { -5.5, -3.5, 3.5, 5.5 } do
+							for _, lead in { P.ShuffleTime, 1.2 } do
+								local tag0 = `w0 {w0} {fps} fps d {d} lead {lead}`
+								-- the latch frame (BodyAnimator's order: stanceOf(pose) on the plan's frame, the base
+								-- from the first drawn frame's ankles)
+								local latched = holdAt(w0)
+								local fw = ReceiveContact.footwork(
+									d,
+									lead,
+									P1,
+									ReceiveContact.latchStance(latched, STANCE, false, LEGS, P1)
+								)
+								local nominal =
+									ReceiveContact.footwork(d, lead, P1, ReceiveContact.NominalStance)
+								expect.equal(fw.kind, "Shuffle", tag0)
+								expect.equal(fw.pairs, nominal.pairs, `{tag0}: the Stance's pairs`)
+								pairsSeen = fw.pairs
+								local planned = math.sign(d) * math.min(math.abs(d) - P1.NoStep, P1.Travel)
+								local lastLand = fw.steps[#fw.steps].t1
+								local backAt = ReceiveContact.backFrom(fw, lead + P1.IkRelease)
+								local bs = ReceiveContact.backStep(fw, P1)
+								local base: any = nil
+								local plant: { [string]: Vector3? } = {}
+								for i = 0, math.ceil((backAt + #fw.back * bs) * fps) + 1 do
+									local t = i * dt
+									local hw = w0
+										+ (1 - w0) * (if blendIn > 0 then t / ((1 - w0) * blendIn) else 1)
+									local pose = holdAt(hw)
+									local at = ReceiveContact.footworkAt(fw, t, backAt, bs)
+									local pin
+									pin, base = ReceiveContact.feetBase(base, pose, hw >= 1, LEGS)
+									local out, targets = ReceiveContact.footLayer(pose, at, LEGS, pin, P1)
+									if hw >= 1 then
+										local tag = `{tag0} t {string.format("%.3f", t)}`
+										local a = ankles(out)
+										local rootJ = (out.Root or {}) :: PoseMath.JointPose
+										local rootCF = PoseMath.toCFrame("Root", rootJ)
+										local off = rootJ.offset or Vector3.zero
+										worstY = math.min(worstY, off.Y)
+										for _, side in { "Left", "Right" } do
+											local ankle = a[side] :: Vector3
+											if at.lift[side] <= 0 then
+												local tgt = (targets :: any)[side] :: Vector3
+												local miss = (ankle - tgt).Magnitude
+												local first = plant[side] or ankle
+												plant[side] = first
+												local skate = (ankle - (first :: Vector3)).Magnitude
+												worstPlant = math.max(worstPlant, miss, skate)
+												expect.truthy(
+													miss <= 0.05,
+													`{tag} {side}: on its plant ({miss})`
+												)
+												expect.truthy(
+													skate <= 0.05,
+													`{tag} {side}: no skate ({skate})`
+												)
+												local hip = rootCF
+													* Vector3.new(
+														if side == "Left"
+															then -LEGS.hipHalfWidth
+															else LEGS.hipHalfWidth,
+														0,
+														0
+													)
+												local flatD =
+													Vector3.new(ankle.X - hip.X, 0, ankle.Z - hip.Z).Magnitude
+												worstFlat = math.max(worstFlat, flatD)
+												expect.truthy(
+													flatD <= P1.StepFlat + 0.01,
+													`{tag} {side}: <= StepFlat ({flatD})`
+												)
+											else
+												plant[side] = nil
+											end
+										end
+										local gap = (a.Right :: Vector3).X - (a.Left :: Vector3).X
+										worstGap = math.min(worstGap, gap)
+										expect.truthy(
+											gap >= 2 * LEGS.hipHalfWidth - 0.01,
+											`{tag}: the feet never cross ({gap})`
+										)
+										expect.truthy(
+											off.Y >= lowY - SINK,
+											`{tag}: no folded hips (Root Y {off.Y} vs {lowY})`
+										)
+										if t >= lastLand and t <= backAt then
+											local tr = math.abs(off.X - rootX0 - planned)
+											worstTravel = math.max(worstTravel, tr)
+											expect.truthy(
+												tr <= 0.05,
+												`{tag}: the hips travel as planned ({tr})`
+											)
+										end
+									end
+								end
+							end
+						end
+						table.insert(
+							lines,
+							string.format(
+								"w0 %.1f %d fps: pairs %d, plant / skate %.4f, flat %.3f, gap >= %.3f, Root Y >= %.3f, "
+									.. "travel err %.4f",
+								w0,
+								fps,
+								pairsSeen,
+								worstPlant,
+								worstFlat,
+								worstGap,
+								worstY,
+								worstTravel
+							)
+						)
+					end
+				end
+				-- the wiring: BodyAnimator plans from the hold's target while it blends, the base latches once settled
+				local ba = fs.readFile("src/client/Controllers/BodyAnimator.luau")
+				for _, needle in
+					{
+						"st.holdK, st.holdTarget = k, target.pose",
+						"then ReceiveContact.latchStance(",
+						"ReceiveContact.feetBase(feet.base, pose, st.holdK >= 1 - 1e-6, rigidLegs() :: any)",
+						"feet.base = keep",
+						'"holdK",',
+						'"holdTarget",',
+					}
+				do
+					expect.truthy(string.find(ba, needle, 1, true) ~= nil, `BodyAnimator has {needle}`)
+				end
+				expect.truthy(
+					string.find(ba, "ReceiveContact.stanceOf(pose, rigidLegs()", 1, true) == nil,
+					"no plan from the live pose's stanceOf"
+				)
+				print("[R-220] row 65:\n" .. table.concat(lines, "\n"))
+			end
+		)
+
 		-- the pipeline as BodyAnimator runs it with Rigid 1 (frame -> footLayer -> body (from the moved ankles) -> lean ->
 		-- rigidReceive): the contact gap with / without the footwork, the 10 Studio balls + three wider waist balls
 		test(
@@ -5588,7 +5766,7 @@ return function(test)
 					fps: number,
 					withFeet: boolean,
 					tilted: boolean?
-				): (number, string)
+				): (number, string, number?, string)
 					local dt = 1 / fps
 					local traj = ballTraj(ball[2] :: number, ball[3] :: number)
 					local st: ReceiveContact.FrameState = {}
@@ -5598,6 +5776,10 @@ return function(test)
 					local base0 = ankles(STANCE)
 					local feetT0: number? = nil
 					local best, gap, kind = math.huge, math.huge, "-"
+					-- R-220: the gap at the two frames bracketing tc and interpolated at tc; the plan at its latch
+					local prevT: number?, prevG: number? = nil, nil
+					local interp: number? = nil
+					local planStr = "-"
 					for i = 0, math.floor(1.1 * fps) do
 						local t = T0 + i * dt
 						local f = ReceiveContact.frame(st, traj, t, dt, ROOT, R, if withFeet then P1 else P)
@@ -5606,6 +5788,15 @@ return function(test)
 							local fw = f.fw
 							if fw then
 								kind = fw.kind
+								if planStr == "-" then
+									planStr = string.format(
+										"pairs %d step %.3f travel %.2f lead %.3f",
+										fw.pairs,
+										fw.stepTime,
+										fw.travel,
+										f.tc - (f.fwT0 :: number)
+									)
+								end
 							end
 							if fw and fw.kind == "Shuffle" then
 								feetT0 = feetT0 or f.fwT0
@@ -5623,7 +5814,9 @@ return function(test)
 								prev,
 								dt
 							)
-							prev = if info then { shift = info.shift, pose = info.pose } else nil
+							prev = if info
+								then { shift = info.shift, want = info.want, pose = info.pose }
+								else nil
 							local need = math.clamp(
 								Vector3.new(f.b.spine.X, 0, f.b.spine.Z).Magnitude
 									/ ReceiveContact.leanReach(P),
@@ -5669,24 +5862,42 @@ return function(test)
 								local a = solved[side]
 								posed = ArmReach.apply(posed, side, a[1], a[2], a[3], a[4], f.w)
 							end
+							local torso = ArmReach.torsoFrame(ROOT, posed, RIG)
+							local gNow = (ArmReach.platformPoint(torso, posed, RIG, P.Proximal) - f.target).Magnitude
 							if math.abs(t - f.tc) < best and f.w > 1e-3 then
 								best = math.abs(t - f.tc)
-								local torso = ArmReach.torsoFrame(ROOT, posed, RIG)
-								gap = (ArmReach.platformPoint(torso, posed, RIG, P.Proximal) - f.target).Magnitude
+								gap = gNow
 							end
+							if interp == nil and prevT and prevG and prevT <= f.tc and t >= f.tc then
+								local a = if t > prevT then (f.tc - prevT) / (t - prevT) else 0
+								interp = prevG + a * (gNow - prevG)
+							end
+							prevT, prevG = t, gNow
 						end
 					end
-					return gap, kind
+					return gap, kind, interp, planStr
 				end
 				local lines = {}
+				-- R-220: every ball's three gaps at each rate, for the cross-rate bound
+				local at: { [string]: { [number]: { number } } } = {}
+				local plans: { string } = {}
 				for _, fps in FPS do
 					local parts = {}
 					local within0, within1, within2 = 0, 0, 0
 					for _, ball in balls do
 						local g0 = run(ball, fps, false)
-						local g1, kind = run(ball, fps, true)
+						local g1, kind, i1, plan = run(ball, fps, true)
 						local g2 = run(ball, fps, true, true)
 						expect.truthy(g2 == g2 and g2 < math.huge, `{ball[1]} @ {fps}: tilted gap measured`)
+						-- R-220: the frame nearest tc vs the gap interpolated at tc (the T0 grid puts a frame on tc)
+						expect.truthy(i1 ~= nil, `{ball[1]} @ {fps}: a frame pair brackets tc`)
+						expect.near(g1, i1 :: number, 0.02, `{ball[1]} @ {fps}: nearest = interpolated at tc`)
+						local name = ball[1] :: string
+						at[name] = at[name] or {}
+						at[name][fps] = { g0, g1, g2 }
+						if kind == "Shuffle" then
+							table.insert(plans, string.format("%s %d fps: %s", name, fps, plan))
+						end
 						within0 += if g0 <= 0.15 then 1 else 0
 						within1 += if g1 <= 0.15 then 1 else 0
 						within2 += if g2 <= 0.15 then 1 else 0
@@ -5716,6 +5927,26 @@ return function(test)
 						)
 					)
 				end
+				-- R-220: the gaps are the same at every rate (the body layer's hips rate-limit from the wanted shift, not
+				-- the given-way one): |g(144) - g(60)| and |g(30) - g(60)| <= 0.10 on every ball, all three pipelines
+				local worst = 0
+				for name, byFps in at do
+					for k = 1, 3 do
+						for _, fps in { 30, 144 } do
+							local d = math.abs(byFps[fps][k] - byFps[60][k])
+							worst = math.max(worst, d)
+							expect.truthy(d <= 0.10, `{name} g{k - 1}: {fps} vs 60 fps {d}`)
+						end
+					end
+				end
+				print(
+					string.format(
+						"[R-220] row 62: worst cross-rate gap difference %.4f (bound 0.10); plans:",
+						worst
+					)
+						.. "\n"
+						.. table.concat(plans, "\n")
+				)
 				print(
 					"[T-208 A2] row 62 (gap without -> with the footwork -> + the tilt, item 2):\n"
 						.. table.concat(lines, "\n")

@@ -84,7 +84,7 @@ local function oracle(root: CFrame, traj: Trajectory.Trajectory, fps: number): (
 		local f = ReceiveContact.frame(st, traj, t, dt, root, R, P)
 		if f then
 			local pose, info = ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, P, prev, dt)
-			prev = if info then { shift = info.shift, pose = info.pose } else nil
+			prev = if info then { shift = info.shift, want = info.want, pose = info.pose } else nil
 			if math.abs(t - f.tc) < bestDt and f.w > 1e-3 then
 				bestDt = math.abs(t - f.tc)
 				local ball = Trajectory.positionAt(traj, t)

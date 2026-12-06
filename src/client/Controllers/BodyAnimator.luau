@@ -203,6 +203,8 @@ type CharState = {
 	holdMemo: PoseMath.LerpMemo, -- T-139 step 2 (c): the finished hold blend is reused, not rebuilt each frame
 	holdSwitch: number,
 	holdBlend: number,
+	holdK: number, -- R-220: this frame's hold blend (QuadOut eased, 1 = settled)
+	holdTarget: Pose?, -- R-220: the hold's own target pose (the step-close plans from it while the blend runs)
 	output: Layer,
 	oneShot: OneShot?,
 	additive: OneShot?,
@@ -517,6 +519,8 @@ local function newState(
 		holdFrom = NONE,
 		holdMemo = PoseMath.newLerpMemo(),
 		holdSwitch = 0,
+		holdK = 1,
+		holdTarget = nil,
 		holdBlend = 1,
 		output = NONE,
 		oneShot = nil,
@@ -1428,7 +1432,7 @@ local function rcBodyLayer(
 	-- T-208 part A step 2: while the step-shuffle is drawn, the layer plants from the feet it moved this frame
 	local out, info =
 		ReceiveContact.body(pose, body.b, body.zones, w, legs, feetBase or body.base, rcP, body.prev, dt)
-	body.prev = if info then { shift = info.shift, pose = info.pose } else nil
+	body.prev = if info then { shift = info.shift, want = info.want, pose = info.pose } else nil
 	if info == nil and not (w > 1e-4) then
 		st.rcBody = nil -- let go fully (the stepping leg has caught up)
 	end
@@ -1568,9 +1572,16 @@ local function armReach(
 					BALL_RADIUS,
 					rcP,
 					entryT,
-					-- A-212: the step-close is planned from this pose's stance (only read on the plan's first frame)
+					-- A-212: the step-close is planned from this pose's stance (only read on the plan's first frame);
+					-- R-220: the hold's own while it still blends in
 					if rcP.Rigid >= 0.5 and st.rc.fw == nil
-						then ReceiveContact.stanceOf(pose, rigidLegs() :: any, rcP)
+						then ReceiveContact.latchStance(
+							pose,
+							st.holdTarget,
+							st.holdK >= 1 - 1e-6,
+							rigidLegs() :: any,
+							rcP
+						)
 						else nil
 				)
 				if f then
@@ -1682,8 +1693,10 @@ local function armReach(
 		if backAt and tp >= backAt + #feet.fw.back * back then
 			st.rcFeet = nil -- home: the stance again
 		else
-			local base = feet.base or PoseMath.anklePoints(pose, HIP_HALF_WIDTH, st.thigh, st.shin)
-			feet.base = base
+			-- R-220: the base follows the live ankles while the hold still blends in, latched once it has settled
+			local base, keep =
+				ReceiveContact.feetBase(feet.base, pose, st.holdK >= 1 - 1e-6, rigidLegs() :: any)
+			feet.base = keep
 			local at = ReceiveContact.footworkAt(feet.fw, tp, backAt, back)
 			pose, feetBase = ReceiveContact.footLayer(pose, at, rigidLegs() :: any, base, rcP)
 			torso = nil
@@ -2113,6 +2126,7 @@ local function stepCharacter(
 	local holdBase = if string.sub(name, 1, 6) == "Force:" then string.sub(name, 7) else name
 	local k = PoseMath.ease("QuadOut", (now - st.holdSwitch) / math.max(st.holdBlend, 1e-3))
 	local hold = lerpLayer(st.holdFrom, target, k, st.holdMemo)
+	st.holdK, st.holdTarget = k, target.pose
 	if name == "SpikeCharge" then
 		-- T-078: pelvis + legs arrive by the switch blend (k) as before; the upper body winds up through the whole charge
 		local wind = PoseMath.spikeWindupWeight(
@@ -2669,6 +2683,8 @@ local CHECKPOINT_FIELDS = {
 	"hold",
 	"holdFrom",
 	"holdSwitch",
+	"holdK",
+	"holdTarget",
 	"holdBlend",
 	"output",
 	"oneShot",
