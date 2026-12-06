@@ -1012,3 +1012,62 @@
 - **Checks:** `[check_all] PASS: all 7 checks (381 s; step 4 local; cache + affected 22 of 296 specs)`; test_all 247 passed +
   2982 cached + 1 unaffected + 2 pending = 3232. Studio: none.
 - **Next (C):** STANDBY until a lane-C item is queued; T-177 after the human's key.
+
+### T-206 — DONE: real-contact coverage of the receive layer from match logs; **45 % within 0.5 stud with the cheat (under 90 %)** (Coder C)
+- **Baseline:** origin/main ff5834e + the claim 522ae7c; default hash a1ba1027; predicted: no play change (tools / tests only, no `src`).
+- **Built:** `tools/receive_coverage.luau` + the pure `tests/ReceiveCoverage.luau`. The logs carry the contact and time but not the
+  toucher's root (snaps are every 30 frames, positions only), so the tool **replays** each log (MatchRecord.record with the header's
+  options, every replayed line must equal the log's, as match_replay) and, at each accepted Receive / Dive touch line, reads the
+  toucher's `pos` + `facing` and the incoming path (MatchSim emits the touch before `setBall`). No MatchSim / bot-file edit.
+  Per contact, row 27's drive: the incoming path from its t0 at 60 fps, root held at the touch's root, frame → body → lean (MaxLean x
+  spine share) → solvePlatform; gap taken on the frame nearest the real touch. "off" = row 27's gapOff (platform only, Reach.Lean);
+  On = 0 in the live game would run the old ArmReach hands path, not measured. Miss = |gap − ball radius|. "cheat" = what
+  `ReceiveContact.cheat` (CheatMax 0.5, eased over CheatLead; not wired yet) leaves. Also: "on at tc" = the same drive, untouched,
+  measured at the layer's own predicted contact (row 27's frame), and lead = that contact − the touch. Zones: the ball at the touch in
+  the root's frame from the sweet spot; Outside = |side| > `reachTotal` (5.11).
+- **Data:** `lune run tools/match_record .cache/t206-logs 3 1 20 60 1 6` (6v6, seeds 1–3, 20 rallies each), then
+  `lune run tools/receive_coverage .cache/t206-logs` (2 min): **140 contacts** (60 serve receives, 59 dives on spikes, 12 receives off
+  blocks, 8 receives on spikes, 1 dive on a set); 0 malformed, 0 off the incoming path, 0 not reached for.
+- **Table** (miss in studs; shares within 0.15 / 0.5 / 1.0):
+
+| group | n | off ≤.15/.5/1 % · med / p95 / max | on | on + cheat | on at tc |
+|---|---|---|---|---|---|
+| **all** | 140 | 11/39/43 · 1.37 / 3.55 / 6.94 | 9/40/46 · 1.21 / 3.22 / 6.75 | **41/45/51** · 0.90 / 2.73 / 6.46 | 14/59/75 · 0.37 / 1.90 / 5.79 |
+| Receive/serve | 60 | 10/30/32 · 2.86 / 3.64 / 3.78 | 5/32/33 · 1.64 / 3.27 / 3.54 | 32/32/35 · 1.36 / 2.78 / 3.10 | 10/48/65 · 0.54 / 1.89 / 2.11 |
+| Dive/spike | 59 | 15/59/68 · 0.39 / 2.48 / 3.23 | 17/59/69 · 0.37 / 2.46 / 3.28 | 61/69/75 · 0.03 / 2.09 / 3.01 | 17/78/100 · 0.31 / 0.73 / 0.77 |
+| Receive/block | 12 | 0/0/0 · 1.83 / 3.39 / 3.39 | 0/8/17 · 1.50 / 2.46 / 2.46 | 8/17/33 · 1.20 / 2.07 / 2.07 | 25/50/50 · 0.86 / 1.88 / 1.88 |
+| Receive/spike | 8 | 0/0/0 · 3.20 / 6.94 / 6.94 | 0/0/0 · 2.35 / 6.75 / 6.75 | 0/0/12 · 1.95 / 6.46 / 6.46 | 0/0/0 · 2.03 / 5.79 / 5.79 |
+| Dive/set | 1 | 0.47 | 0.31 | 0.06 | 0.19 |
+| zone Low* (3) | 0 | – | – | – | – |
+| zone WaistLeft | 7 | 0/29/29 · 2.46 | 0/14/29 · 2.14 | 29/29/29 · 1.79 | 14/57/100 · 0.36 |
+| zone WaistCentre | 41 | 20/76/85 · 0.33 | 22/76/85 · 0.33 | 76/85/90 · 0.00 | 22/76/100 · 0.31 |
+| zone WaistRight | 10 | 10/20/30 · 1.35 | 10/30/40 · 1.14 | 30/40/60 · 0.72 | 10/80/90 · 0.31 |
+| zone HighLeft | 4 | 0/0/0 · 2.35 | 0/0/25 · 1.79 | 0/0/50 · 1.44 | 25/25/25 · 1.24 |
+| zone HighCentre | 16 | 19/50/50 · 0.73 | 19/50/56 · 0.61 | 50/56/62 · 0.24 | 31/100/100 · 0.19 |
+| zone HighRight | 28 | 11/39/43 · 1.83 | 0/46/46 · 1.28 | 46/46/50 · 0.90 | 7/57/61 · 0.27 |
+| zone Outside | 34 | 0/0/0 · 3.40 / 3.78 / 6.94 | 0/0/0 · 2.07 / 3.54 / 6.75 | 0/0/0 · 1.85 / 3.10 / 6.46 | 0/18/41 · 1.36 / 2.11 / 5.79 |
+
+- **Plainly: real-contact coverage within 0.5 stud is 45 % with the cheat (40 % without), far under 90 %.** For Q-146 (options 1–3):
+  - **a quarter of real contacts (34 / 140, mostly serve receives) are Outside the whole sideways budget** (|side| > 5.11): no cap
+    in the lunge / slide / cheat range closes those; median miss 1.85 even with the cheat.
+  - **timing is the other half:** the touch comes within ±43 ms of the layer's predicted contact (median lead 0.00 s), but at serve /
+    spike speeds 20–40 ms is 1–3 studs. Measured at the layer's own contact instead, the same bodies reach 59 % within 0.5 (75 %
+    within 1.0; dives on spikes 78 / 100 %). R-207's "a given box entry is the contact" is in `predict(…, entryT)`, but BodyAnimator
+    passes no entry for the own touch (`ReceiveContact.frame` has no entry argument), so the pose aims past where the touch fires.
+    This is a lane A wiring item, not a cap.
+  - the layer helps most on side / high balls (HighRight med 1.83 → 1.28, WaistRight 1.35 → 1.14) and barely on centre balls (WaistCentre 0.33 → 0.33, HighCentre 0.73 → 0.61; as row 27).
+  - the real distribution is **no Low balls at all**, 41 / 140 WaistCentre, a right-hand bias (38 right vs 11 left), and 48 High.
+- **Caveats:** bots' `facing` is their BotDriver facing, not a camera (a ShiftLock human faces the camera); the root is held at its
+  touch position for the whole approach (as row 27; the live root moves); dives are measured with the receive layer although the live
+  dive runs its own pose; the measured frame is the 60 fps frame nearest the touch (a fast ball moves up to ~0.7 stud in half a frame).
+- **Rows (`tests/ReceiveCoverage.spec.luau`, 4):** (1, slow) `measure` at row 27's contact = row 27's gapOn / gapOff ±0.01 on its 10
+  balls @ 60 and 3 of them @ 30 / 144 / a 40° root, against a verbatim copy of row 27's `drive` (no frozen numbers, so T-205's changes
+  don't break it), and at-tc miss = that miss; (2) malformed lines (undecodable, no / NaN / 2-element contact, string t, no who) →
+  counted reasons, rejected / Set / non-touch → skip, rootOf refuses NaN / vertical / zero facing; (3) the same root-local balls round
+  four facings → nine zone counts of 4 each, Outside past the budget; (4) touchTime on the path, p95 / median / band shares, report lines.
+  **Mutations (hand-run, reverted):** rootOf ignores the facing → rows 2 + 3 fail (zone counts); measure one frame early → row 1;
+  off-gap on the layer's pose → row 1; touchOf accepts a rejected touch → row 2.
+- **Hash:** no `src` change; a1ba1027.
+- **Checks:** `[check_all] PASS: all 7 checks (622 s; step 4 local; cache + affected 23 of 298 specs)`; test_all 322 passed + 2914 cached + 1 unaffected + 2 pending = 3239. Studio: none.
+- **Studio:** none (T-206 is off A's Studio path).
+- **Next (C):** STANDBY until a lane-C item is queued; T-177 after the human's key.
