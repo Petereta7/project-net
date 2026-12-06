@@ -90,6 +90,7 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
   that still crosses = let (play on). Ball hitting floor ends rally.
 
 ### 3.1b Ball feel model: one ball (rewritten Dec 2 2026 after the ball-physics research, T-155; was per-touch gravity, T-016)
+- **Measurement basis (human 9:35 AM PST Dec 6):** the Dec 6 timings (T-225 set, T-226 spike, T-227 receive) were taken off a **summoned ball** in SPIKED, not a live set or pass: "to be fair these are off "summoning the bal" in spiked rather than off a set which changes the power". They define our **base** full-power launches. If later two-player tests show the incoming ball changes the power, that becomes a separate incoming-ball factor on top; the base numbers and the physics (gravity, drag, time scale) stay.
 - **One ball.** Every touch uses the same gravity (`Ball.Gravity`) and air drag (`Ball.Drag`), both scaled by the global ball
   speed `Ball.TimeScale` (gravity × s², drag × s, speeds × s). The ball never falls faster or slower just because of **who**
   touched it.
