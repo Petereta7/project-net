@@ -2578,3 +2578,40 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **No Studio** (lane B). **Owed (lane A, then the human):** from our baseline, standing, a full receive looking level lands ≈ 2 behind their
   10-ft line, printed flight ≈ 2.4 s; looking straight down, our back middle; a tap goes much shorter and lower.
 - **Next (B):** T-228 (A-213) → T-223 → R-077 item 4 → T-204 → the SHARED POOL. Note for C (T-226, fitting on 66d7af2e): this commit moves the default hash; rebase onto it and re-pin.
+
+### T-223 — DONE (Coder B)
+Human (8:40 / 8:58 AM PST Dec 6): bots set a **human** hitter tight to the net, never over, at the top of his spike hitbox; the called
+Quick that went over. Bot hitters unchanged.
+- **D (item 1):** `Config.SetCall.HumanNetDistance` **1.2375** (TuneList "Set", range 1.2375–7). Row "T-223 D": a root flush against the
+  NetWall (`Court.netClear()` 0.6 = wall half-thickness 0.1 + root half-depth 0.5) facing the net puts `TouchMath.spikeHand` at the full
+  spike's height **0.4 over the plane** (HandForward 1), so D is the floor `Ball.Diameter / 2 + 0.3` = 1.2375 (not the ≈ 1.5–2 guessed).
+- **Height (8:58 b):** `BotBrain.humanHitY()` = fullHitY 18.79 + HitboxRadius 5 − (0.9375 + 0.3) = **22.55**. `tempoTarget` takes an
+  optional aim height; a plan capped under 22.55 counts as out of reach at that tempo (never set lower).
+- **Never over (item 3):** `BotBrain.setGoesOver(path, side)`: while the centre is at / above the net top, the near surface must not reach
+  the plane (checked at the two ends of that interval; X is monotonic; the spec cross-checks a 1/480 s dense sample on every cell).
+  `BotBrain.humanSet` tries D, D + 0.5, … up to the old depth (pins 7, Quick 4), then the next tempo (the call's `SetCall.order`, the
+  option's `tempoOrder`). Wired in `callSet` (a human caller; `Info.traj` carries the ball), `trackCall` (re-aims through humanSet, lateral
+  compared only), `chooseSet` (a human front-row hitter, either `Bot.SetByTempo`; the pipe keeps its old point) and the no-option fall-back
+  set to a human (High → Medium → Quick, else the legacy set).
+- **How often (grid: 3 tempos × 9 laterals × 4 passes × 2 sides = 216):** 54 at D (all from the tight pass at the net), 126 stepped out,
+  36 no depth at that tempo (Quick from 3-off / out-of-system: can't reach 22.55 → next tempo). Depth used: High 2.24 (perfect) / 2.74 (3 off)
+  / 5.24 (out of system); Medium 2.74 / 3.24 / 7.0; Quick 4.0 (perfect only). Captured match worlds, called: flag 0 588 calls, 474 as called,
+  58 fall-backs (all Quick → slower), 56 no set, 0 at D; flag 1 252 / 164 / 60 / 28. Uncalled: 14 (flag 0) / 6 (flag 1) sets to the human,
+  all humanSet's. → **Q-164** (D is almost never usable; antenna reading; capped plans; the marker).
+- **Antenna reading:** the literal "stay inside the antennas" until the ball falls below the tape dropped every pin set (it carries past
+  |Z| 29.56 on our own side, no fault), so the guard is the plane rule only, which keeps it off the antennas too (Q-164 (2)).
+- **(a) repro / cause:** with the T-223 branch off, **40 of 95** called Quicks on the captured worlds go over untouched. First: contact
+  (8.22, 14.02, −3.85), 2.2 studs off the setter target; the Quick passes the call point (X 4, Y 18.79) at 0.53 s falling 6.5 and still
+  moving **7.6 studs/s toward the net**, and reaches the net plane at 0.95 s above the tape. Cause: the tempo solve pins only the point at
+  the tempo's time; nothing checked the path after it, and a Quick from behind the point is a line drive that keeps going. With T-223: 0.
+- **Rows:** new `tests/HumanSet.spec` 12 rows (D; height; grid; called × flag 0 / 1; uncalled × flag 0 / 1; trackCall; bot hitters
+  identical with the branch on / off and to the captured plans; the repro). **Mutants (2 / 2 killed, in-row):** the human branch off →
+  called rows fail (height 588, traj 588) and uncalled (plan 14); the never-over check off → 156 grid cells go over. `SetCall.spec`'s
+  T-136 call / trackCall rows now run with the human branch off (they pin the bot-hitter contract; unchanged numbers).
+- **Not done:** the blue marker still draws at the tempo's old depth (Q-164 (4), proposed follow-up).
+- **Measure:** `default_hash` **a4e2d0ef unchanged** on T-227's tree (no human in the sim). `check_all` **PASS: all 7 checks** (3250 passed
+  + 174 cached + 2 pending = 3426). Rebased onto 9404834c / d82eb518 (C's T-226 spike fit, new hash c266769b): `default_hash --record`
+  on the merged tree → **c266769b** (unchanged by T-223); `check_all` **PASS: all 7 checks** (3272 passed + 174 cached + 2 pending = 3448).
+- **No Studio** (lane B). **Owed (lane A, then the human):** Bots 6, call Medium as the outside, run in and jump at the net: the ball inside
+  the red sphere at the peak; same uncalled; a Quick as the middle; no set crosses untouched in 10 tries each.
+- **Next (B):** T-228 (C claimed `spotRole` at d82eb518) → R-077 item 4 → T-204 → the SHARED POOL.

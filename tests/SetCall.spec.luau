@@ -153,6 +153,17 @@ end
 
 local LATERALS = { -30, -14, -6, 0, 6, 14, 30 }
 
+-- T-223: a human hitter's set is tight to the net (tests/HumanSet.spec). These rows pin T-136's call contract at the
+-- tempo's own depth (a bot hitter's set), so they run with the human branch off.
+local function asBotHitter(fn: () -> ())
+	BotBrain._humanSetOffForTests = true
+	local ok, err = pcall(fn)
+	BotBrain._humanSetOffForTests = false
+	if not ok then
+		error(err, 0)
+	end
+end
+
 return function(test)
 	-- T-226: rows replaying scenes / log cases / MatchSim counts found on the spike before T-226 (tests/SpikePre226)
 	test = require("./SpikePre226")(test, {
@@ -243,120 +254,133 @@ return function(test)
 		test(
 			`assign (Bot.SetByTempo {flag}): the bot setter sets the called tempo (or the first feasible fall-back) to the called spot within {SPOT_EPS} studs`,
 			function()
-				Tune.withOverrides({ ["Bot.SetByTempo"] = flag }, function()
-					local worlds = capture(flag)
-					expect.truthy(#worlds >= 3, `set worlds captured ({#worlds})`)
-					local rows, asCalled, fellBack, none, worst, owns = 0, 0, 0, 0, 0, 0
-					for _, c in worlds do
-						local caller = callerFor(c)
-						if caller == nil then
-							continue
-						end
-						local side = BotBrain.sideSign(c.team)
-						for _, tempo in SetCall.TEMPOS do
-							for _, z in LATERALS do
-								-- the caller anywhere along the net, standing near it or far back
-								for _, depth in { 6, 22 } do
-									local pos = Vector3.new(side * depth, BotBrain.STANDING_Y, z)
-									local w = called(c, caller.id, pos, tempo)
-									local tasks = BotBrain.assign(w, c.team, never)
-									local task = tasks[c.setter]
-									local mine = tasks[caller.id]
-									if mine and mine.kind == "set" then
-										-- the human caller moved next to the ball owns touch 2 itself (it is the role setter, or
-										-- the cheapest out-of-system bidder): the bots never take a human's ball, nobody sets for it
-										owns += 1
+				asBotHitter(function()
+					Tune.withOverrides({ ["Bot.SetByTempo"] = flag }, function()
+						local worlds = capture(flag)
+						expect.truthy(#worlds >= 3, `set worlds captured ({#worlds})`)
+						local rows, asCalled, fellBack, none, worst, owns = 0, 0, 0, 0, 0, 0
+						for _, c in worlds do
+							local caller = callerFor(c)
+							if caller == nil then
+								continue
+							end
+							local side = BotBrain.sideSign(c.team)
+							for _, tempo in SetCall.TEMPOS do
+								for _, z in LATERALS do
+									-- the caller anywhere along the net, standing near it or far back
+									for _, depth in { 6, 22 } do
+										local pos = Vector3.new(side * depth, BotBrain.STANDING_Y, z)
+										local w = called(c, caller.id, pos, tempo)
+										local tasks = BotBrain.assign(w, c.team, never)
+										local task = tasks[c.setter]
+										local mine = tasks[caller.id]
+										if mine and mine.kind == "set" then
+											-- the human caller moved next to the ball owns touch 2 itself (it is the role setter, or
+											-- the cheapest out-of-system bidder): the bots never take a human's ball, nobody sets for it
+											owns += 1
+											expect.truthy(
+												task == nil or task.kind ~= "set",
+												"one set owner: the caller, not the bot"
+											)
+											expect.truthy(
+												viewOf(c.w, c.setter).role ~= "setter"
+													or viewOf(w, caller.id).role == "setter",
+												"the caller owns the set only out of system or as the role setter"
+											)
+											continue
+										end
 										expect.truthy(
-											task == nil or task.kind ~= "set",
-											"one set owner: the caller, not the bot"
+											task ~= nil and task.kind == "set",
+											"the setter still sets"
 										)
+										local info = task.call
+										expect.truthy(info ~= nil, "the set task carries the call")
+										local i = info :: SetCall.Info
+										expect.equal(i.caller, caller.id, "caller")
+										expect.equal(i.called, tempo, "called tempo")
+										rows += 1
+										local target = SetCall.target(side, pos, tempo)
+										if task.setCharge == nil or i.note == SetCall.note(tempo, nil) then
+											none += 1
+											expect.equal(
+												i.note,
+												SetCall.note(tempo, nil),
+												"no set: the note says so"
+											)
+											-- no tempo reached the spot: none of the order could
+											for _, t in SetCall.order(tempo) do
+												expect.equal(
+													BotBrain.tempoTarget(i.contact, target, t, i.power),
+													nil,
+													`{tempo} -> no set but {t} reaches`
+												)
+											end
+											continue
+										end
+										local st = task.setTarget :: Vector3
 										expect.truthy(
-											viewOf(c.w, c.setter).role ~= "setter"
-												or viewOf(w, caller.id).role == "setter",
-											"the caller owns the set only out of system or as the role setter"
+											math.abs(st.X - target.X) < 1e-9
+												and math.abs(st.Z - target.Z) < 1e-9,
+											`{tempo} z {z}: target {st} vs {target}`
 										)
-										continue
-									end
-									expect.truthy(task ~= nil and task.kind == "set", "the setter still sets")
-									local info = task.call
-									expect.truthy(info ~= nil, "the set task carries the call")
-									local i = info :: SetCall.Info
-									expect.equal(i.caller, caller.id, "caller")
-									expect.equal(i.called, tempo, "called tempo")
-									rows += 1
-									local target = SetCall.target(side, pos, tempo)
-									if task.setCharge == nil or i.note == SetCall.note(tempo, nil) then
-										none += 1
-										expect.equal(
-											i.note,
-											SetCall.note(tempo, nil),
-											"no set: the note says so"
-										)
-										-- no tempo reached the spot: none of the order could
+										expect.equal(task.tempo, i.tempo, "the task's tempo is the used one")
+										-- the first feasible tempo of the order: every earlier one is out of reach
 										for _, t in SetCall.order(tempo) do
+											if t == i.tempo then
+												break
+											end
 											expect.equal(
 												BotBrain.tempoTarget(i.contact, target, t, i.power),
 												nil,
-												`{tempo} -> no set but {t} reaches`
+												`{tempo} fell back to {i.tempo} past a reachable {t}`
 											)
 										end
-										continue
-									end
-									local st = task.setTarget :: Vector3
-									expect.truthy(
-										math.abs(st.X - target.X) < 1e-9 and math.abs(st.Z - target.Z) < 1e-9,
-										`{tempo} z {z}: target {st} vs {target}`
-									)
-									expect.equal(task.tempo, i.tempo, "the task's tempo is the used one")
-									-- the first feasible tempo of the order: every earlier one is out of reach
-									for _, t in SetCall.order(tempo) do
-										if t == i.tempo then
-											break
+										if i.tempo == tempo then
+											asCalled += 1
+											expect.equal(i.note, nil, "no note as called")
+										else
+											fellBack += 1
+											expect.equal(
+												i.note,
+												`Called {tempo} → {i.tempo}`,
+												"fall-back note"
+											)
 										end
-										expect.equal(
-											BotBrain.tempoTarget(i.contact, target, t, i.power),
-											nil,
-											`{tempo} fell back to {i.tempo} past a reachable {t}`
+										local miss = missOf(w, task)
+										worst = math.max(worst, miss)
+										expect.truthy(
+											miss <= SPOT_EPS,
+											`{tempo} z {z} d {depth}: the set misses by {miss}`
 										)
-									end
-									if i.tempo == tempo then
-										asCalled += 1
-										expect.equal(i.note, nil, "no note as called")
-									else
-										fellBack += 1
-										expect.equal(i.note, `Called {tempo} → {i.tempo}`, "fall-back note")
-									end
-									local miss = missOf(w, task)
-									worst = math.max(worst, miss)
-									expect.truthy(
-										miss <= SPOT_EPS,
-										`{tempo} z {z} d {depth}: the set misses by {miss}`
-									)
-									-- the caller is the play's hitter: nobody else on the team has an attack this play
-									for id, t in tasks do
-										if t.kind == "attack" then
-											expect.equal(id, caller.id, "only the caller attacks")
+										-- the caller is the play's hitter: nobody else on the team has an attack this play
+										for id, t in tasks do
+											if t.kind == "attack" then
+												expect.equal(id, caller.id, "only the caller attacks")
+											end
 										end
 									end
 								end
 							end
 						end
-					end
-					print(
-						string.format(
-							"    flag %d: %d calls, %d as called, %d fall-backs, %d no set, worst miss %.4f studs; caller owns the set %d",
-							flag,
-							rows,
-							asCalled,
-							fellBack,
-							none,
-							worst,
-							owns
+						print(
+							string.format(
+								"    flag %d: %d calls, %d as called, %d fall-backs, %d no set, worst miss %.4f studs; caller owns the set %d",
+								flag,
+								rows,
+								asCalled,
+								fellBack,
+								none,
+								worst,
+								owns
+							)
 						)
-					)
-					expect.truthy(owns < rows, `the caller owns only a few ({owns} vs {rows} rows)`)
-					expect.truthy(asCalled >= rows / 2, `most calls are set as called ({asCalled} / {rows})`)
-					expect.truthy(fellBack >= 1, `some calls fall back ({fellBack})`)
+						expect.truthy(owns < rows, `the caller owns only a few ({owns} vs {rows} rows)`)
+						expect.truthy(
+							asCalled >= rows / 2,
+							`most calls are set as called ({asCalled} / {rows})`
+						)
+						expect.truthy(fellBack >= 1, `some calls fall back ({fellBack})`)
+					end)
 				end)
 			end
 		)
@@ -405,63 +429,71 @@ return function(test)
 	test(
 		"trackCall: the set follows the caller sideways until the touch; spot / facing / press stay",
 		function()
-			local worlds = capture(0)
-			local rows, kept = 0, 0
-			for _, c in worlds do
-				local caller = callerFor(c)
-				if caller == nil then
-					continue
-				end
-				local side = BotBrain.sideSign(c.team)
-				local start = Vector3.new(side * 8, BotBrain.STANDING_Y, 0)
-				local w = called(c, caller.id, start, "High")
-				local task = BotBrain.assign(w, c.team, never)[c.setter]
-				if task.setCharge == nil or (task.call :: SetCall.Info).tempo ~= "High" then
-					continue
-				end
-				local goal, facing, pressAt = task.goal, task.facing, task.pressAt
-				expect.truthy(
-					not BotBrain.trackCall(task, start + Vector3.new(-side * 9, 0, 0), side),
-					"depth only"
-				)
-				for _, dz in { 2, 5, -4, -9 } do
-					local pos = start + Vector3.new(0, 0, dz)
-					local before = task.aim
-					local moved = BotBrain.trackCall(task, pos, side)
-					local target = SetCall.target(side, pos, "High")
-					local st = task.setTarget :: Vector3
-					if moved then
-						rows += 1
-						expect.truthy(task.aim ~= before, "re-aimed")
-						expect.truthy(math.abs(st.Z - target.Z) < 1e-9, `tracks z {dz}: {st.Z} vs {target.Z}`)
-						local miss = missOf(w, task)
-						expect.truthy(miss <= SPOT_EPS, `tracked set misses by {miss}`)
-					else
-						kept += 1
-						expect.truthy(task.aim == before, "out of reach: the last aim stays")
-						expect.equal(
-							BotBrain.tempoTarget(
-								(task.call :: SetCall.Info).contact,
-								target,
-								"High",
-								(task.call :: SetCall.Info).power
-							),
-							nil,
-							"kept only when out of reach"
+			asBotHitter(function()
+				local worlds = capture(0)
+				local rows, kept = 0, 0
+				for _, c in worlds do
+					local caller = callerFor(c)
+					if caller == nil then
+						continue
+					end
+					local side = BotBrain.sideSign(c.team)
+					local start = Vector3.new(side * 8, BotBrain.STANDING_Y, 0)
+					local w = called(c, caller.id, start, "High")
+					local task = BotBrain.assign(w, c.team, never)[c.setter]
+					if task.setCharge == nil or (task.call :: SetCall.Info).tempo ~= "High" then
+						continue
+					end
+					local goal, facing, pressAt = task.goal, task.facing, task.pressAt
+					expect.truthy(
+						not BotBrain.trackCall(task, start + Vector3.new(-side * 9, 0, 0), side),
+						"depth only"
+					)
+					for _, dz in { 2, 5, -4, -9 } do
+						local pos = start + Vector3.new(0, 0, dz)
+						local before = task.aim
+						local moved = BotBrain.trackCall(task, pos, side)
+						local target = SetCall.target(side, pos, "High")
+						local st = task.setTarget :: Vector3
+						if moved then
+							rows += 1
+							expect.truthy(task.aim ~= before, "re-aimed")
+							expect.truthy(
+								math.abs(st.Z - target.Z) < 1e-9,
+								`tracks z {dz}: {st.Z} vs {target.Z}`
+							)
+							local miss = missOf(w, task)
+							expect.truthy(miss <= SPOT_EPS, `tracked set misses by {miss}`)
+						else
+							kept += 1
+							expect.truthy(task.aim == before, "out of reach: the last aim stays")
+							expect.equal(
+								BotBrain.tempoTarget(
+									(task.call :: SetCall.Info).contact,
+									target,
+									"High",
+									(task.call :: SetCall.Info).power
+								),
+								nil,
+								"kept only when out of reach"
+							)
+						end
+						expect.truthy(
+							task.goal == goal and task.facing == facing and task.pressAt == pressAt,
+							"stays"
 						)
 					end
+					-- a plain set (no call) is never re-aimed
+					local plain = table.clone(task)
+					plain.call = nil
 					expect.truthy(
-						task.goal == goal and task.facing == facing and task.pressAt == pressAt,
-						"stays"
+						not BotBrain.trackCall(plain, start + Vector3.new(0, 0, 7), side),
+						"no call"
 					)
 				end
-				-- a plain set (no call) is never re-aimed
-				local plain = table.clone(task)
-				plain.call = nil
-				expect.truthy(not BotBrain.trackCall(plain, start + Vector3.new(0, 0, 7), side), "no call")
-			end
-			print(string.format("    %d re-aims, %d kept (out of reach)", rows, kept))
-			expect.truthy(rows >= 6, `tracked rows ({rows})`)
+				print(string.format("    %d re-aims, %d kept (out of reach)", rows, kept))
+				expect.truthy(rows >= 6, `tracked rows ({rows})`)
+			end)
 		end
 	)
 

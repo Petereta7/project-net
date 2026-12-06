@@ -14,6 +14,7 @@
 local BotTeam = require("./BotTeam")
 local Config = require("./Config")
 local Court = require("./Court")
+local Trajectory = require("./Trajectory")
 
 local SetCall = {}
 
@@ -24,7 +25,9 @@ SetCall.TEMPOS = { "Quick", "Medium", "High" }
 export type Call = { caller: number, tempo: string }
 
 -- What the bot setter made of a call (the set task's `call`, BotBrain): the called and the used tempo, the note, and
--- the planned set contact / touch power the tracking re-aims from (BotBrain.trackCall).
+-- the planned set contact / touch power the tracking re-aims from (BotBrain.trackCall). T-223: `traj` = the ball the
+-- setter meets (the never-over check re-builds the set on it) when the caller is a human hitter (BotBrain.humanSet),
+-- nil for a bot caller.
 export type Info = {
 	caller: number,
 	called: string,
@@ -33,6 +36,7 @@ export type Info = {
 	contact: Vector3,
 	at: number,
 	power: number,
+	traj: Trajectory.Trajectory?,
 }
 
 function SetCall.valid(tempo: any): boolean

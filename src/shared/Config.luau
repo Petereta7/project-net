@@ -499,6 +499,12 @@ local Config = {
 		WheelMaxDrag = 140, -- T-136, px: the virtual cursor stops this far out (quick to come back to the centre)
 		MinInterval = 0.25, -- T-136, s: the server refuses a call this soon after the caller's last request ("rate")
 		MarkerHeight = 9, -- T-136, studs: the teammate marker floats this high above the floor at the called spot
+		-- T-223 (human 8:40 AM PST Dec 6): a set to a HUMAN hitter goes this far off the net (every tempo, called or chosen;
+		-- bot hitters keep Formations.*NetDistance). D = the spike hand's distance off the net plane with the root flush against
+		-- the NetWall facing the net (Court.netClear() 0.6 - Spike.HandForward 1 = -0.4: the hand is over the plane), floored at
+		-- Ball.Diameter / 2 + 0.3 (the ball clear of the plane): 1.2375. Row "T-223 D: the spike hand against the NetWall" (tests/
+		-- HumanSet.spec) recomputes it. The never-over guard (BotBrain.humanSet) steps it out by 0.5 up to the old depth.
+		HumanNetDistance = 1.2375,
 	},
 
 	-- T-135: the owner's Ball Physics editor (a tool, not gameplay): where the demo player stands and touches the ball in

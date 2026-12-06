@@ -101,6 +101,7 @@ add("Set", "Set.LiftFade", 1, 41, 90) -- T-225, degrees: the look where the lift
 add("Set", "Set.TempoQuick", 0.02, 0.15, 1.5) -- T-096 part 1b (bots + tests only)
 add("Set", "Set.TempoMedium", 0.02, 0.3, 2.5) -- T-096 part 1b
 add("Set", "Set.TempoHigh", 0.02, 0.5, 3) -- T-096 part 1b; 1.05 since A-108 (a)
+add("Set", "SetCall.HumanNetDistance", 0.05, 1.2375, 7, "Human hitter set: off the net") -- T-223 (floor = Ball.Diameter / 2 + 0.3)
 
 add("Spike", "Spike.MinSpeed", 3)
 add("Spike", "Spike.MaxSpeed", 5)

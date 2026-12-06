@@ -1667,3 +1667,22 @@ delete tasks (or the decision) retag them.
      the step, so the hips may sit over the feet's mean (`rigidCaps` side cap = HipShift + half the step's width for Step plans),
      re-measured in row 62 before the re-shoot (target: the one-step gaps back to ≤ the lean's 0.36–0.82).
   3. Until answered I keep the tilt as built (flag 0, no live change) and go on with the A-206 shape / PoseGuard / 12° rows.
+
+### Q-164 — T-223: four readings I made building the human hitter's set; confirm or correct (Coder B, 2026-12-06 PST)
+- **(1) D = 1.2375 is almost never usable from a normal pass.** The spike hand of a root flush against the NetWall is 0.4 *over* the plane
+  (BodyClear 0.6 − HandForward 1), so D is the floor `Ball.Diameter / 2 + 0.3`. But the set reaches the hitbox top (22.55) and then
+  falls 12 studs to the tape while still moving toward the net, so at D every in-system set goes over. The never-over guard steps it out:
+  on the `HumanSet.spec` grid the depth used is 2.24 (High, perfect) / 2.74 (Medium, perfect; High, 3 off) / 3.24 (Medium, 3 off) / up to
+  4.0 (Quick) / 5.24–7.0 (out of system). D itself is used only when the contact is right at the net (the "tight" pass, 54 / 54 cells).
+  On captured match worlds: 0 at D, all stepped. **Proposed:** keep it as built (the guard is what the human asked for: "not so much that
+  its over"); the result is still 3–5 studs closer than today's 7.
+- **(2) The antenna part of the guard.** Taken literally ("stay inside the antennas laterally" until the ball falls below the tape), it
+  dropped every pin set: a set to the pin line (|Z| 27.5) keeps travelling along the net past 29.56 on our own side before it comes down,
+  which is no fault. **Built:** the guard is "the ball's near surface never reaches the net plane while the centre is at / above the net
+  top"; that keeps it off the antennas too (they stand in the plane above the net top). **Proposed:** keep.
+- **(3) "Always at the top of my hitbox":** a tempo that can't reach 22.55 at a depth is treated as out of reach there (next depth /
+  tempo), never set lower. On the grid this turns Quick from a 3-off or out-of-system pass into "no Quick" (→ the called order's
+  fall-back, e.g. "Called Quick → Medium"). **Proposed:** keep.
+- **(4) The blue marker** (SetCallController, `SetCall.target`) still draws at the tempo's old depth (Quick 4, Medium / High 7); the set
+  now goes to the depth above. The client doesn't know the depth the setter picked. **Proposed:** a small follow-up (lane C or A): the
+  server sends the planned depth with the call state, the marker draws there. Not done in T-223 (the task doesn't ask for it).

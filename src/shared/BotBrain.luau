@@ -1350,12 +1350,19 @@ end
 -- (BotBrain.fullHitY), capped by the set's reach: when no set at `power` passes that high over the point at the
 -- tempo's time, the highest it can pass (bisected down to BotBrain.setHitY, the half-charge hand) less
 -- Ball.Diameter / 2. Never below setHitY: nil when even that is out of reach (the same options as at setHitY).
+-- T-223: `topY` = another aim height (a human hitter's: BotBrain.humanHitY); nil = the full spike's hand.
 BotBrain.TEMPO_BISECT = 24
-function BotBrain.tempoTarget(contact: Vector3, point: Vector3, tempo: string, power: number?): TempoPlan?
+function BotBrain.tempoTarget(
+	contact: Vector3,
+	point: Vector3,
+	tempo: string,
+	power: number?,
+	topY: number?
+): TempoPlan?
 	local function at(y: number): TempoPlan?
 		return BotBrain.tempoLaunch(contact, Vector3.new(point.X, y, point.Z), tempo, power)
 	end
-	local full = BotBrain.fullHitY()
+	local full = topY or BotBrain.fullHitY()
 	local plan = at(full)
 	if plan then
 		return plan
@@ -1611,10 +1618,31 @@ function BotBrain.callSet(
 		return nil, nil, nil, nil -- team-private: a call is only ever planned by the caller's own team
 	end
 	local target = SetCall.target(setter.side, caller.pos, c.tempo)
-	local tc, contact = BotBrain.setContact(w.traj, w.now, t, p, flat(target) - flat(p), jump)
+	-- T-223: a human caller's set goes tight to the net (BotBrain.humanSet: the first depth from humanNetDistance out to
+	-- the called tempo's depth that never goes over, per tempo of the order); the setter faces that first depth
+	local human = BotBrain.humanHitter(caller)
+	local face = if human
+		then Vector3.new(setter.side * BotBrain.humanNetDistance(), target.Y, target.Z)
+		else target
+	local tc, contact = BotBrain.setContact(w.traj, w.now, t, p, flat(face) - flat(p), jump)
 	local power = BotBrain.setPower(setter, tc)
+	local traj = if human then w.traj else nil
 	for _, tempo in SetCall.order(c.tempo) do
-		local plan = BotBrain.tempoTarget(contact, target, tempo, power)
+		local plan: TempoPlan?
+		if human then
+			plan = BotBrain.humanSet(
+				w.traj,
+				tc,
+				contact,
+				target.Z,
+				tempo,
+				power,
+				setter.side,
+				SetCall.depth(c.tempo)
+			)
+		else
+			plan = BotBrain.tempoTarget(contact, target, tempo, power)
+		end
 		if plan then
 			plan.at, plan.power = tc, power
 			local info: SetCall.Info = {
@@ -1625,8 +1653,10 @@ function BotBrain.callSet(
 				contact = contact,
 				at = tc,
 				power = power,
+				traj = traj,
 			}
-			return target, c.caller, plan, info
+			local spot = if human then Vector3.new(plan.target.X, target.Y, plan.target.Z) else target
+			return spot, c.caller, plan, info
 		end
 	end
 	return nil,
@@ -1640,6 +1670,7 @@ function BotBrain.callSet(
 			contact = contact,
 			at = tc,
 			power = power,
+			traj = traj,
 		}
 end
 
@@ -1661,10 +1692,25 @@ function BotBrain.trackCall(task: Task, callerPos: Vector3, side: number): boole
 	end
 	local target = SetCall.target(side, callerPos, info.called)
 	local old = task.setTarget
-	if old and math.abs(old.X - target.X) < 1e-6 and math.abs(old.Z - target.Z) < 1e-6 then
+	local traj = info.traj -- T-223: a human caller's set (its depth is humanSet's, so only the lateral is compared)
+	if old and (traj ~= nil or math.abs(old.X - target.X) < 1e-6) and math.abs(old.Z - target.Z) < 1e-6 then
 		return false
 	end
-	local plan = BotBrain.tempoTarget(info.contact, target, info.tempo, info.power)
+	local plan: TempoPlan?
+	if traj then
+		plan = BotBrain.humanSet(
+			traj,
+			info.at,
+			info.contact,
+			target.Z,
+			info.tempo,
+			info.power,
+			side,
+			SetCall.depth(info.called)
+		)
+	else
+		plan = BotBrain.tempoTarget(info.contact, target, info.tempo, info.power)
+	end
 	if plan == nil then
 		return false
 	end
@@ -1684,6 +1730,119 @@ function BotBrain.calledSet(traj: Trajectory.Trajectory, plan: TempoPlan): Traje
 		return nil
 	end
 	return TouchMath.buildSet(traj, at, plan.look, plan.look, false, plan.power or 1, plan.charge)
+end
+
+-- T-223 (human 8:40 AM PST Dec 6: "have the bots make it on the net not so much that its over but so that when i jump
+-- forward into the net to spike the ball isnt behind me"; 8:58: "the height of the ball should always be at the top of
+-- my hitbox"). A set to a HUMAN hitter (bot hitters are unchanged):
+--   * goes BotBrain.humanNetDistance() off the net (SetCall.HumanNetDistance: the spike hand of a root flush against
+--     the NetWall, floored so the ball is clear of the plane), for every tempo, called or chosen;
+--   * arrives at BotBrain.humanHitY(): the top of the spike sphere at a full-charge jump's hand, the ball centre
+--     (radius + 0.3) inside it;
+--   * never goes over: its untouched path (BotBrain.setGoesOver) must not reach the net plane above the tape before it
+--     falls below the tape, nor leave the antennas' line on the way; a depth that breaks that steps out by
+--     HUMAN_DEPTH_STEP up to the hitter's old depth (BotBrain.humanSet), then the caller's order / the option's next tempo.
+-- Mutation hooks (tests only): the human branch off (every hitter gets the bot set), the never-over check off.
+BotBrain._humanSetOffForTests = false
+BotBrain._neverOverOffForTests = false
+BotBrain.HUMAN_DEPTH_STEP = 0.5
+BotBrain.HUMAN_FALLBACK_TEMPOS = { "High", "Medium", "Quick" } -- the no-option fall-back's order (slowest first)
+
+-- The human hitter's set depth off the net (studs), never under the ball's clearance (Ball.Diameter / 2 + 0.3).
+function BotBrain.humanNetDistance(): number
+	return math.max(Tune.get("SetCall.HumanNetDistance"), Config.Ball.Diameter / 2 + 0.3)
+end
+
+-- The human hitter's set height: the top of the spike sphere (Spike.HitboxRadius, Zone multiplier 1) around the full
+-- spike's hand (BotBrain.fullHitY), less the ball radius + 0.3, so the ball centre is just inside the sphere's top.
+function BotBrain.humanHitY(): number
+	return BotBrain.fullHitY() + Tune.get("Spike.HitboxRadius") - (Config.Ball.Diameter / 2 + 0.3)
+end
+
+-- Whether a set's untouched path `path` (from its contact, X sign `side` = the setting team's court) goes over: while
+-- the ball centre is at or above the net top (from the contact, or from where it rises through the net top, to where it
+-- falls back through it), its near surface reaches the net plane (X * side <= radius). That also keeps it off the
+-- antennas (they stand in the plane above the net top); a pin set that carries past the antenna line on our own side
+-- and comes down there is no fault, so |Z| alone isn't tested (STATUS-B T-223: testing it dropped every pin set).
+-- A set's X is monotonic (drag acts along the velocity, the Set's spin straight down), so the ends of that interval
+-- decide (HumanSet.spec cross-checks a dense sample on its grid). A path that never reaches the net top can't go over.
+function BotBrain.setGoesOver(path: Trajectory.Trajectory, side: number): boolean
+	if BotBrain._neverOverOffForTests then
+		return false
+	end
+	local top = Court.netTopY()
+	local r = BallSim.radius()
+	local tDown = Trajectory.timeAtHeight(path, top)
+	if tDown == nil or tDown < path.t0 then
+		return false
+	end
+	local tUp = path.t0
+	if Trajectory.positionAt(path, tUp).Y < top then
+		local ta = Trajectory.apexTime(path)
+		if Trajectory.positionAt(path, ta).Y < top then
+			return false
+		end
+		local lo, hi = tUp, ta -- Y rises from below the top to above it on [t0, apex]
+		for _ = 1, 40 do
+			local mid = (lo + hi) / 2
+			if Trajectory.positionAt(path, mid).Y < top then
+				lo = mid
+			else
+				hi = mid
+			end
+		end
+		tUp = hi
+	end
+	return Trajectory.positionAt(path, tUp).X * side <= r or Trajectory.positionAt(path, tDown).X * side <= r
+end
+
+-- The set to a human hitter at lateral `z` on side `side`, tempo `tempo`, from the planned contact (`traj` = the ball
+-- the setter meets, `at` / `contact` / `power` its planned touch): the first depth of humanNetDistance(), + 0.5, ...,
+-- up to `oldDepth` (the bot hitter's depth, always tried last) whose tempo plan reaches humanHitY (no capped plan: the
+-- human's "always at the top of my hitbox") and doesn't go over (setGoesOver). Returns the plan (plan.at / .power
+-- filled) and its depth; nil = no depth works at this tempo.
+function BotBrain.humanSet(
+	traj: Trajectory.Trajectory,
+	at: number,
+	contact: Vector3,
+	z: number,
+	tempo: string,
+	power: number,
+	side: number,
+	oldDepth: number
+): (TempoPlan?, number?)
+	local d0 = BotBrain.humanNetDistance()
+	local depths: { number } = {}
+	local d = d0
+	while d < oldDepth - 1e-9 do
+		table.insert(depths, d)
+		d += BotBrain.HUMAN_DEPTH_STEP
+	end
+	table.insert(depths, math.max(oldDepth, d0))
+	local topY = BotBrain.humanHitY()
+	for _, depth in depths do
+		local plan = BotBrain.tempoTarget(
+			contact,
+			Vector3.new(side * depth, BotBrain.STANDING_Y, z),
+			tempo,
+			power,
+			topY
+		)
+		-- "always at the top of my hitbox": a plan capped under it is out of reach at this tempo (the next one is tried)
+		if plan and plan.target.Y >= topY - 1e-4 then
+			plan.at, plan.power = at, power
+			local path = BotBrain.calledSet(traj, plan)
+			if path and not BotBrain.setGoesOver(path, side) then
+				return plan, depth
+			end
+		end
+	end
+	return nil, nil
+end
+
+-- Whether the set to hitter `h` takes the human branch (T-223): a human, and the hook not off.
+function BotBrain.humanHitter(h: BotView): boolean
+	return h.human == true and not BotBrain._humanSetOffForTests
 end
 
 -- The setter-call rule: the called hitter's attack plan on the called set's planned path `setTraj` (set contact
@@ -4416,7 +4575,35 @@ local function chooseSet(
 			-- slide toward the setter, T-096 part 3 step 3), `slide` its studs
 			local candidates: { { left: number, plan: TempoPlan?, point: Vector3, slide: number, path: Trajectory.Trajectory? } } =
 				{}
-			if byTempo then
+			local tight = BotBrain.humanHitter(h) and opt ~= "pipe" -- (a local: no refinement of `opt` below)
+			if tight then
+				-- T-223: a human front-row hitter's set, whatever Bot.SetByTempo says: per tempo of the option, tight to
+				-- the net at the top of his hitbox and never over (BotBrain.humanSet; no pin slide, the pipe unchanged)
+				local face = Vector3.new(side * BotBrain.humanNetDistance(), pin.Y, pin.Z)
+				local tc, contact = BotBrain.setContact(w.traj, w.now, t, p, flat(face) - flat(p), jump)
+				local power = BotBrain.setPower(setter, tc)
+				if byTempo then
+					table.insert(raw, {
+						option = opt,
+						hitter = h.id,
+						point = pin,
+						contact = contact,
+						tc = tc,
+						power = power,
+					})
+				end
+				for _, tempo in BotTeam.tempoOrder(opt, passError) do
+					local plan =
+						BotBrain.humanSet(w.traj, tc, contact, pin.Z, tempo, power, side, math.abs(pin.X))
+					if plan then
+						local point = Vector3.new(plan.target.X, pin.Y, plan.target.Z)
+						table.insert(
+							candidates,
+							{ left = tc + plan.flight - w.now, plan = plan, point = point, slide = 0 }
+						)
+					end
+				end
+			elseif byTempo then
 				local tc, contact = BotBrain.setContact(w.traj, w.now, t, p, flat(pin) - flat(p), jump)
 				local power = BotBrain.setPower(setter, tc) -- R-148: planned at the power the server builds it at
 				table.insert(
@@ -5717,6 +5904,47 @@ local function assignTasks(w: World, team: string, stillpointReady: (number) -> 
 						if maxPlan then
 							maxPlan.at, maxPlan.power = tc, power
 							tempoPlan = maxPlan
+						end
+					end
+					-- T-223: the fall-back set to a human (the player nearest the net) is his tight, never-over set too: the
+					-- slowest tempo first (nobody was ready), else the legacy set as before
+					local fallView: BotView? = nil
+					for _, b in mine do
+						if b.id == fallHitter then
+							fallView = b
+						end
+					end
+					if
+						fallView
+						and BotBrain.humanHitter(fallView)
+						and not setter.human
+						and tempoPlan == nil
+					then
+						local tSet = if jumpSet then jumpSet.t else tS
+						local pSet = if jumpSet then jumpSet.p else pS
+						local jmp: SetJump? = if jumpSet
+							then { at = jumpSet.jumpAt, vy0 = jumpSet.vy0 }
+							else nil
+						local face = Vector3.new(side * BotBrain.humanNetDistance(), fallSpot.Y, fallSpot.Z)
+						local tc, contact =
+							BotBrain.setContact(w.traj, w.now, tSet, pSet, flat(face) - flat(pSet), jmp)
+						local power = BotBrain.setPower(setter, tc)
+						for _, tempo in BotBrain.HUMAN_FALLBACK_TEMPOS do
+							local hp = BotBrain.humanSet(
+								w.traj,
+								tc,
+								contact,
+								fallSpot.Z,
+								tempo,
+								power,
+								side,
+								math.abs(fallSpot.X)
+							)
+							if hp then
+								tempoPlan = hp
+								spot = Vector3.new(hp.target.X, fallSpot.Y, hp.target.Z)
+								break
+							end
 						end
 					end
 				end
