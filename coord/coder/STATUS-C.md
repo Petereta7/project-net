@@ -1124,3 +1124,85 @@
 - **Checks:** `[check_all] PASS: all 7 checks (614 s; step 4 local; cache + affected 46 of 298 specs)`; test_all 460 passed + 2789 cached + 1 unaffected + 2 pending = 3252.
 - **Studio:** none needed; a live look at a practice launch watched by a second client is optional (lane A).
 - **Next (C):** T-207.
+
+### T-207 — DONE: every real touch fires within a frame of the box entry (no "press inside"); timing buys the dives, not the receives; on receives the pose delivers 32 % within 0.5 where the budget promises 99 % (Coder C)
+- **Pick:** the CURRENT ORDER's C line (R-208 done e563d53) → **T-207**. Claim 0639076.
+- **Built (tools / tests only, no `src`):** `tests/ReceiveCoverage.luau` gains `entryOf` (MatchSim `detect`'s own swept test,
+  `TouchMath.bodySegment` + receive / dive sweep at tolerance 0, over the toucher's recorded sim frames, walking back while the ball is
+  inside at a frame's start), `classify(entry, t, tol)` (tol = 1 frame at 60 fps), `frameAt` (**`ReceiveContact.frame` copied verbatim**
+  but for an `entryT` handed to `predict`), `measure(..., opts)` (`entryT`, Params `p`, `align` = the frame grid laid so one frame falls
+  on the touch; no opts = T-206's drive, unchanged), `withParams` (a Params copy; Config never written), `report207`.
+  `tools/receive_coverage` keeps each bot's last 240 sim frames through `sim.onStep` / `onRallyStart` (prevPos / pos / facing / Zone
+  hitbox; freeze frames skipped), so each touch gets its entry; T-206's table still prints first (`t206` arg = only that).
+- **Data:** `lune run tools/match_record .cache/t207 3 1 20 60 1 6` (the same 6v6 seeds 1–3 × 20 rallies) → `lune run
+  tools/receive_coverage .cache/t207` (5 min): **140 contacts again** (60 serve receives, 12 off blocks, 8 on spikes, 59 dives on
+  spikes, 1 on a set); T-206's table reproduces (on + cheat **45 %** within 0.5; "on" moved a little with A's T-205 body:
+  median 1.38, was 1.21). 0 no_entry, 0 history-truncated.
+- **Item 1 — the touch moment:** **140 / 140 "at entry" (within 1 frame), 0 "press inside".** But **134 of them fire 5–15 ms after
+  the skin, inside the entry's own frame** (entry − t median −0.006 s, p5 −0.015, p95 −0.001; all 80 receives, 53 / 59 dives):
+  `detect` clamps the entry to `press.from`, and the bot's planned press lands a few ms after the ball crosses the skin. So a bot's
+  touch is **"the press, in the entry frame"**, ~6 ms after the box entry and ~0 from the layer's closest approach (lead median
+  +0.001, p5 −0.029, p95 +0.038 s).
+
+  | group | n | at entry | press inside | press later in the entry frame (> 1 ms) | lead tc − t med [p5 .. p95] | entry − t med [p5 .. p95] |
+  |---|---|---|---|---|---|---|
+  | all | 140 | 140 | 0 | 134 | +0.001 [−0.029 .. +0.038] | −0.006 [−0.015 .. −0.001] |
+  | receives | 80 | 80 | 0 | 80 | −0.002 [−0.031 .. +0.040] | −0.006 [−0.011 .. −0.005] |
+  | Dive/spike | 59 | 59 | 0 | 53 | +0.003 [−0.014 .. +0.026] | −0.008 [−0.016 .. −0.000] |
+
+- **Item 2 — what a timing source buys** (aligned grid; on + cheat within 0.15 / 0.5 / 1.0 %, median; every contact is class
+  "entry", so the per-class split is the same table):
+
+  | group | n | none (closest approach, today) | box entry | oracle (the real touch) |
+  |---|---|---|---|---|
+  | all | 140 | 41/45/52 · 0.91 | 58/61/62 · 0.05 | 60/61/62 · 0.00 |
+  | **receives** | 80 | 24/28/34 · 1.97 | 30/32/34 · 1.84 | 30/32/34 · 1.85 |
+  | Receive/serve | 60 | 32/32/35 · 2.04 | 32/35/35 · 1.89 | 32/35/35 · 1.90 |
+  | Receive/block | 12 | 0/25/50 · 1.02 | 42/42/50 · 1.01 | 42/42/50 · 1.01 |
+  | Receive/spike | 8 | 0/0/0 · 2.64 | 0/0/0 · 2.66 | 0/0/0 · 2.66 |
+  | **Dive/spike** | 59 | 63/68/76 · 0.00 | **95/100/100** · 0.00 | 100/100/100 · 0.00 |
+
+  The box entry gets within a hair of the oracle (it is ~6 ms early). Timing is **the whole problem on dives** and **almost none of it on
+  receives**.
+- **Item 3 — receives only, today (T-206's drive), on + cheat:** **21 / 80 = 26 % within 0.5** (19 / 60 serve, 2 / 12 off blocks,
+  0 / 8 on spikes): the Architect's 26 % is **confirmed**.
+- **Item 4 — Q-146's options** (tool-only Params; on + cheat, within 0.15/0.5/1.0 % · median; today = aligned "none" | oracle):
+
+  | option | receives today | receives oracle | all today | all oracle |
+  |---|---|---|---|---|
+  | today's Params | 24/28/34 · 1.97 | 30/32/34 · 1.85 | 41/45/52 · 0.91 | 60/61/62 · 0.00 |
+  | opt 1 (shuffle-lunge far step) | n/a (needs the pose) | | | |
+  | opt 2 SlideMax 0.6 | 24/28/34 · 1.97 | 30/32/35 · 1.83 | 41/45/52 · 0.91 | 60/61/63 · 0.00 |
+  | opt 2 SlideMax 0.8 | 24/28/34 · 1.97 | 30/32/35 · 1.83 | 41/45/52 · 0.87 | 59/61/63 · 0.00 |
+  | opt 3 CheatMax 0.75 | 26/31/38 · 1.62 | 34/34/36 · 1.72 | 44/48/56 · 0.71 | 62/62/64 · 0.00 |
+  | opt 2+3 (0.6 / 0.75) | 26/31/36 · 1.62 | 34/34/36 · 1.68 | 44/48/56 · 0.70 | 62/62/64 · 0.00 |
+  | opt 2+3 (0.8 / 0.75) | 26/31/36 · 1.62 | 34/34/36 · 1.68 | 44/48/56 · 0.68 | 61/62/64 · 0.00 |
+
+  No option moves receives past ~34 % within 0.5, at either timing.
+- **Why (extra row, item 4b):** at the oracle timing the per-axis **budget itself promises 99 % of receives within 0.5** (its leftover
+  past the cheat, median 0.00; Outside contacts median 0.10, 97 %), but the **measured pose gets 32 %** (median 1.85; Outside 0 %, median
+  2.33). Dives: 100 % promised, 100 % measured. **So on receives the caps are not the limit: the body / platform solve does not deliver
+  the reach the budget hands it** (mostly sideways: the serve receives sit at |side| 5.1–5.5). Raising SlideMax / CheatMax can't fix that;
+  it is lane A's pose (T-202 part 2c / the lunge), and the Studio high-ball / wide-ball gaps A measured are the same effect.
+- **Item 5 — Outside (|side| > reachTotal 5.11): 34** (30 serve receives, 2 off blocks, 2 on spikes): |side| 5.11–5.5: **33**, 5.5–6.0: 1,
+  > 6.0: 0; ball height above the root median +1.23 (0.85 .. 3.52; serve receives 0.85 .. 1.76). **33 / 34 are within the widest option's
+  5.76** on paper, so option 2 + 3 would reach them by the budget, but the pose doesn't deliver the existing budget there either (item 4b).
+- **For part 2c's wiring order (the Architect's call):** bots and remote players fire at the press inside the entry frame (≈ the entry +
+  6 ms ≈ the closest approach), not at a press long after the entry. Handing **the box entry** to the layer for bots gives dives 68 → 100 %
+  within 0.5 and costs nothing measurable on receives (28 → 32 %). Caveat in the copy: once `t` passes `entryT`, `predict` drops it and
+  the layer re-aims at the closest approach; on these contacts the touch is ≤ 1 frame after the entry so it doesn't show, but part 2c should
+  keep the given entry as the kept contact.
+- **Rows (`tests/ReceiveCoverage.spec`, rows 5–9):** (5) `frameAt` at entryT nil = `ReceiveContact.frame` on row 27's 10 balls at 60 fps,
+  every frame's fields ±1e-6 (**it fails if A changes `frame`'s behaviour; part 2c may add an entry argument to `frame`, then the tool should
+  call it and drop the copy**); (6) oracle: a touch 0.05 s before the closest approach → aligned frame on it, tc = t, lead 0, closer than
+  without the entry; (7) classifier on hand-built paths (body turned 40°): press 4 ms after the skin → entry ±2 ms, "entry"; 3 frames after
+  → walk back finds the same entry, "inside"; a frame before the box → no_entry; a body stepping in meets it sooner; (8) `withParams`:
+  overrides in the copy, Config's SlideMax / CheatMax / reachTotal unchanged before / after a measure, unknown key errors; (9) report207
+  has items 1–5 and option 1's n/a. **Mutations (3 of 3 killed):** `entryT` dropped in the copy → row 6; `TOL = 0` → row 7; the copy's
+  kept-contact test flipped → row 5.
+- **Hash:** tools / tests only, no `src`: a1ba1027.
+- **Checks:** first run `[check_all] FAIL at test_all`: only `Loader.spec` "modules run with the JIT" (a timing row: interpreter 29.5 ms vs
+  loader 20.9 ms, needs 2x, under machine load); passes alone twice; re-run `[check_all] PASS: all 7 checks (131 s; step 4 local; cache +
+  affected 24 of 298 specs)`; test_all 66 passed + 3188 cached + 1 unaffected + 2 pending = 3257.
+- **Studio:** none (tools / tests only).
+- **Next (C):** STANDBY; T-177 after the human's key.

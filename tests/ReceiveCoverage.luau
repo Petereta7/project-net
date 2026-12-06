@@ -20,11 +20,24 @@
 -- the on-miss at the touch's time; the cheat is specified (T-202 step 7) but not wired yet.
 -- Zones (`zoneOf`): the ball at the touch in the root's own frame from the sweet spot (d); "Outside" when |d.X| is past
 -- the whole sideways budget (ReceiveContact.reachTotal), else the strongest of zonesFor's nine weights.
+--
+-- T-207 (Coder C): which moment a real touch fires at, and what each contact-time source buys.
+--   * entryOf(traj, frames, kind, t, earliest): the toucher's box entry on the incoming path, by MatchSim `detect`'s own
+--     swept test (TouchMath.bodySegment + receive / dive sweep, tolerance 0) over the recorded body frames, walking back
+--     from the touch frame while the ball is already inside at a frame's start.
+--   * classify(entry, t, tol): "entry" (the touch is the box entry, |t - entry| <= tol, 1 frame at 60 fps in the tool)
+--     or "inside" (the press / dive started with the ball already in the box: t later than the entry by > tol).
+--   * frameAt(...): ReceiveContact.frame copied verbatim but for an `entryT` handed to `predict` (frame has no entry
+--     argument yet; lane A's file). `measure(..., opts)` drives the copy with opts.entryT, opts.p (Params overrides,
+--     never Config) and opts.align (the frame grid laid so one frame falls on the touch, so the timing sources compare
+--     without the grid's own half-frame).
+--   * withParams(over): a copy of Config.Anim.ReceiveContact with `over` applied (Q-146's options).
 local ArmReach = require("../src/shared/ArmReach")
 local Config = require("../src/shared/Config") :: any
 local MatchLog = require("../src/shared/MatchLog")
 local PoseMath = require("../src/shared/PoseMath")
 local ReceiveContact = require("../src/shared/ReceiveContact")
+local TouchMath = require("../src/shared/TouchMath")
 local Trajectory = require("../src/shared/Trajectory")
 
 local ReceiveCoverage = {}
@@ -160,6 +173,7 @@ export type Measure = {
 	tc: number?, -- the layer's predicted contact there
 	ball: Vector3, -- the ball centre at the measured frame
 	zone: string,
+	budgetMiss: number?, -- T-207: the budget's own leftover (ReceiveContact.budget's miss, past the cheat) at the frame
 }
 
 local function platformGap(
@@ -167,24 +181,25 @@ local function platformGap(
 	pose: PoseMath.Pose,
 	lean: number,
 	f: ReceiveContact.FrameOut,
-	ball: Vector3
+	ball: Vector3,
+	p: ReceiveContact.Params
 ): (number, Vector3)
 	local leaned = ArmReach.lean("Receive", root, pose, f.target, RIG, lean, f.w)
 	local torso = ArmReach.torsoFrame(root, leaned, RIG)
-	local solved = ArmReach.solvePlatform(torso, leaned, f.target, RIG, SOFT, P.Proximal, P.Passes)
+	local solved = ArmReach.solvePlatform(torso, leaned, f.target, RIG, SOFT, p.Proximal, p.Passes)
 	local posed = leaned
 	for _, s in ArmReach.Arms.Receive do
 		local a = solved[s]
 		posed = ArmReach.apply(posed, s, a[1], a[2], a[3], a[4], f.w)
 	end
-	local pp = ArmReach.platformPoint(torso, posed, RIG, P.Proximal)
+	local pp = ArmReach.platformPoint(torso, posed, RIG, p.Proximal)
 	return (pp - ball).Magnitude, pp
 end
 
 -- The forearm platform point of the plain Stance (no layer, no solve).
-local function stanceGap(root: CFrame, ball: Vector3): (number, Vector3)
+local function stanceGap(root: CFrame, ball: Vector3, p: ReceiveContact.Params): (number, Vector3)
 	local torso = ArmReach.torsoFrame(root, STANCE, RIG)
-	local pp = ArmReach.platformPoint(torso, STANCE, RIG, P.Proximal)
+	local pp = ArmReach.platformPoint(torso, STANCE, RIG, p.Proximal)
 	return (pp - ball).Magnitude, pp
 end
 
@@ -194,43 +209,155 @@ local function gapsOf(
 	root: CFrame,
 	f: ReceiveContact.FrameOut?,
 	pose: PoseMath.Pose,
-	ball: Vector3
+	ball: Vector3,
+	p: ReceiveContact.Params
 ): (number, number, Vector3, boolean)
 	if f and f.w > 1e-3 then
-		local lr = ReceiveContact.leanReach(P)
+		local lr = ReceiveContact.leanReach(p)
 		local need = if lr > 0
 			then math.clamp(Vector3.new(f.b.spine.X, 0, f.b.spine.Z).Magnitude / lr, 0, 1)
 			else 0
-		local gapOn, ppOn = platformGap(root, pose, P.MaxLean * need, f, ball)
-		local gapOff = platformGap(root, STANCE, Config.Anim.Reach.Lean, f, ball)
+		local gapOn, ppOn = platformGap(root, pose, p.MaxLean * need, f, ball, p)
+		local gapOff = platformGap(root, STANCE, Config.Anim.Reach.Lean, f, ball, p)
 		return gapOn, gapOff, ppOn, true
 	end
-	local g, pp = stanceGap(root, ball)
+	local g, pp = stanceGap(root, ball, p)
 	return g, g, pp, false
 end
 
+-- T-207: ReceiveContact.frame, copied verbatim (lane A's file; frame takes no entry yet) but for `entryT`, handed to
+-- `predict`. With entryT nil it is the module's frame (spec row 5). If frame gains an entry argument (T-202 part 2c),
+-- call it instead and drop this copy.
+function ReceiveCoverage.frameAt(
+	state: ReceiveContact.FrameState,
+	traj: Trajectory.Trajectory,
+	t: number,
+	dt: number,
+	root: CFrame,
+	radius: number,
+	p: ReceiveContact.Params,
+	entryT: number?
+): ReceiveContact.FrameOut?
+	local sweet = ReceiveContact.sweetSpot(root, p)
+	local c = ReceiveContact.predict(traj, t, sweet, p, entryT)
+	if c == nil then
+		state.spring, state.tc, state.pc, state.miss = nil, nil, nil, nil
+		state.zones, state.zFrom, state.zSince = nil, nil, nil
+		return nil
+	end
+	local tc, goal, miss = c.tc, c.pc, c.miss
+	if tc - t <= 1e-4 then -- the ball is at or past its closest approach
+		if state.tc == nil or state.pc == nil then
+			return nil -- first seen already leaving: never reached for
+		end
+		-- the kept contact, and its own miss (part 2b: not the receding ball's, which would gate the release away)
+		tc, goal, miss = state.tc :: number, state.pc :: Vector3, state.miss or miss
+	else
+		state.tc, state.pc, state.miss = tc, goal, miss
+	end
+	local sp = ReceiveContact.spring(state.spring, goal, dt, p)
+	state.spring = sp
+	local vIn = Trajectory.velocityAt(traj, tc)
+	local target, n = ReceiveContact.platform(
+		sp.pos,
+		vIn,
+		ReceiveContact.passDir(root, p),
+		radius,
+		sp.pos - root.Position,
+		vIn.Magnitude >= p.DigSpeed,
+		p
+	)
+	local gate = ReceiveContact.gate(miss, p)
+	local w = ReceiveContact.ikWeight(t, tc, dt, p) * gate
+	local d = root:VectorToObjectSpace(sp.pos - sweet)
+	local b = ReceiveContact.budget(d, p)
+	local goalZones = ReceiveContact.zonesFor(b, d, p)
+	if sp.repicked and state.zones then
+		state.zFrom, state.zSince = state.zones, 0
+	elseif state.zSince then
+		state.zSince = (state.zSince :: number) + math.max(dt, 0)
+	end
+	local zones = goalZones
+	if state.zFrom and state.zSince then
+		if (state.zSince :: number) >= p.Inertia then
+			state.zFrom, state.zSince = nil, nil
+		else
+			zones = ReceiveContact.zoneBlend(
+				state.zFrom :: ReceiveContact.Zones,
+				goalZones,
+				state.zSince :: number,
+				p
+			)
+		end
+	end
+	state.zones = zones
+	local bw = ReceiveContact.bodyWeight(t, tc, dt, p) * gate
+	return {
+		w = w,
+		target = target,
+		n = n,
+		tc = tc,
+		pc = sp.pos,
+		miss = miss,
+		bw = bw,
+		b = b,
+		zones = zones,
+	}
+end
+
+-- T-207: a copy of the receive layer's Params with `over` applied (tool-only; Config is never written).
+function ReceiveCoverage.withParams(over: { [string]: number }?): ReceiveContact.Params
+	local p = table.clone(P) :: any
+	if over then
+		for k, v in over do
+			assert(p[k] ~= nil, `withParams: unknown param {k}`)
+			p[k] = v
+		end
+	end
+	return p
+end
+
+-- T-207 measure options: `p` Params (default Config's), `entryT` the contact time handed to predict (nil = the closest
+-- approach, today), `align` lays the frame grid so one frame falls exactly on tAt. Any opts -> the frameAt copy.
+export type MeasureOpts = { p: ReceiveContact.Params?, entryT: number?, align: boolean? }
+
 -- Drive the layer on `traj` (root held) at `fps` from traj.t0 and measure on the frame nearest `tAt`; the drive goes
 -- on (no touch) to the layer's own predicted contact for `missAtTc` (row 27's frame: nearest tc with w > 1e-3).
-function ReceiveCoverage.measure(traj: Trajectory.Trajectory, root: CFrame, tAt: number, fps: number): Measure
+-- No opts = T-206's drive (the module's frame, the grid from traj.t0).
+function ReceiveCoverage.measure(
+	traj: Trajectory.Trajectory,
+	root: CFrame,
+	tAt: number,
+	fps: number,
+	opts: MeasureOpts?
+): Measure
 	local R = ReceiveCoverage.RADIUS
+	local p: ReceiveContact.Params = if opts and opts.p then opts.p else P
+	local entryT = if opts then opts.entryT else nil
 	local dt = 1 / fps
 	local base = PoseMath.anklePoints(STANCE, LEGS.hipHalfWidth, LEGS.thigh, LEGS.shin)
 	local st: ReceiveContact.FrameState = {}
 	local prev: ReceiveContact.BodyPrev? = nil
-	local frames = math.max(0, math.floor((tAt - traj.t0) / dt + 0.5))
+	local start = traj.t0
+	if opts and opts.align and tAt > traj.t0 then
+		start = tAt - math.floor((tAt - traj.t0) / dt + 1e-9) * dt
+	end
+	local frames = math.max(0, math.floor((tAt - start) / dt + 0.5))
 	local atF: ReceiveContact.FrameOut? = nil
 	local atPose: PoseMath.Pose = STANCE
-	local tLast = traj.t0
+	local tLast = start
 	local tcF: ReceiveContact.FrameOut? = nil
 	local tcPose: PoseMath.Pose = STANCE
 	local tcT, bestDt = 0, math.huge
 	local i = 0
 	while true do
-		local t = traj.t0 + i * dt
-		local f = ReceiveContact.frame(st, traj, t, dt, root, R, P)
+		local t = start + i * dt
+		local f = if opts
+			then ReceiveCoverage.frameAt(st, traj, t, dt, root, R, p, entryT)
+			else ReceiveContact.frame(st, traj, t, dt, root, R, p)
 		local pose = STANCE
 		if f then
-			local out, info = ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, P, prev, dt)
+			local out, info = ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, p, prev, dt)
 			prev = if info then { shift = info.shift, pose = info.pose } else nil
 			pose = out
 			if math.abs(t - f.tc) < bestDt and f.w > 1e-3 then
@@ -248,7 +375,7 @@ function ReceiveCoverage.measure(traj: Trajectory.Trajectory, root: CFrame, tAt:
 	end
 	local ball = Trajectory.positionAt(traj, tLast)
 	local f = atF
-	local gapOn, gapOff, ppOn, reached = gapsOf(root, f, atPose, ball)
+	local gapOn, gapOff, ppOn, reached = gapsOf(root, f, atPose, ball, p)
 	local tc = if f then f.tc else nil
 	local missOn = math.abs(gapOn - R)
 	-- the cheat moves the drawn ball toward resting on the platform: the error is (gap - R) along the platform -> ball
@@ -258,12 +385,12 @@ function ReceiveCoverage.measure(traj: Trajectory.Trajectory, root: CFrame, tAt:
 		local u = ball - ppOn
 		u = if u.Magnitude > 1e-9 then u.Unit else Vector3.yAxis
 		local err = u * (gapOn - R) -- ball - its resting point
-		local nudge = ReceiveContact.cheat(-err, tLast, tc or tAt, P)
+		local nudge = ReceiveContact.cheat(-err, tLast, tc or tAt, p)
 		missCheat = (err + nudge).Magnitude
 	end
 	local missAtTc = math.huge
 	if tcF then
-		local g = gapsOf(root, tcF, tcPose, Trajectory.positionAt(traj, tcT))
+		local g = gapsOf(root, tcF, tcPose, Trajectory.positionAt(traj, tcT), p)
 		missAtTc = math.abs(g - R)
 	end
 	return {
@@ -279,7 +406,101 @@ function ReceiveCoverage.measure(traj: Trajectory.Trajectory, root: CFrame, tAt:
 		tc = tc,
 		ball = ball,
 		zone = ReceiveCoverage.zoneOf(root, ball),
+		budgetMiss = if f then f.b.miss else nil,
 	}
+end
+
+-- T-207 item 1 -------------------------------------------------------------------------------------------------------
+
+-- One sim frame of a body: the frame's game times and the bot's samples (MatchSim's b.prevPos / b.pos / b.facing at the
+-- frame's end, the Zone hitbox multiplier).
+export type BodyFrame = {
+	gPrev: number,
+	g: number,
+	prevPos: Vector3,
+	pos: Vector3,
+	facing: Vector3,
+	mult: number,
+}
+
+local function rootAtFrame(f: BodyFrame, t: number): Vector3
+	local span = f.g - f.gPrev
+	if span <= 1e-12 then
+		return f.pos
+	end
+	return f.prevPos:Lerp(f.pos, math.clamp((t - f.gPrev) / span, 0, 1))
+end
+
+-- MatchSim detect's swept test for `kind` (tolerance 0) over the ball's move [a, b] in frame `f`: the fraction or nil.
+function ReceiveCoverage.sweep(
+	traj: Trajectory.Trajectory,
+	f: BodyFrame,
+	kind: string,
+	a: number,
+	b: number
+): number?
+	local root = CFrame.lookAt(f.pos, f.pos + f.facing)
+	local from, to = TouchMath.bodySegment(
+		Trajectory.positionAt(traj, a),
+		Trajectory.positionAt(traj, b),
+		rootAtFrame(f, a),
+		rootAtFrame(f, b),
+		f.pos
+	)
+	if kind == "Dive" then
+		return TouchMath.diveSweepFraction(from, to, root, f.mult, 0)
+	end
+	return TouchMath.receiveSweepFraction(from, to, root, f.mult, 0)
+end
+
+-- The box entry of a touch at `t` (see the header): `frames` oldest .. newest, the last = the touch's frame; `earliest`
+-- = the first time the bots could see the path (its t0, or a spike's visibleAt). Returns (entry, why): entry nil with
+-- "no_entry" when the touch frame's sweep misses (the touch isn't on the box), "history" when the ball was inside for
+-- the whole recorded history (entry = the oldest frame's start).
+function ReceiveCoverage.entryOf(
+	traj: Trajectory.Trajectory,
+	frames: { BodyFrame },
+	kind: string,
+	t: number,
+	earliest: number
+): (number?, string?)
+	local entry: number? = nil
+	for i = #frames, 1, -1 do
+		local f = frames[i]
+		local a = math.max(f.gPrev, earliest)
+		local b = f.g
+		if b <= a then
+			break -- the path starts after this frame (entry already found, or none)
+		end
+		local frac = ReceiveCoverage.sweep(traj, f, kind, a, b)
+		if frac == nil then
+			if entry == nil then
+				return nil, "no_entry"
+			end
+			break
+		end
+		entry = TouchMath.entryTime(a, b, frac)
+		if frac > 0 or a <= earliest then
+			return math.min(entry :: number, t), nil
+		end
+		if i == 1 then
+			return math.min(entry :: number, t), "history"
+		end
+	end
+	if entry == nil then
+		return nil, "no_entry"
+	end
+	return math.min(entry :: number, t), nil
+end
+
+ReceiveCoverage.TOL = 1 / 60 -- one frame at 60 fps
+
+-- "entry" when the touch is the box entry (t - entry <= tol), else "inside" (see the header).
+function ReceiveCoverage.classify(entry: number, t: number, tol: number): string
+	if t - entry <= tol + 1e-9 then
+		return "entry"
+	end
+	return "inside"
 end
 
 -- Report --------------------------------------------------------------------------------------------------------------
@@ -453,6 +674,336 @@ function ReceiveCoverage.report(rows: { Row }, notes: { [string]: number }?): { 
 		end
 		if #parts > 0 then
 			table.insert(lines, "notes: " .. table.concat(parts, ", "))
+		end
+	end
+	return lines
+end
+
+-- T-207 report ---------------------------------------------------------------------------------------------------------
+
+-- The ball in the root's own frame from the sweet spot (X right, Y up, Z back), as zoneOf reads it.
+function ReceiveCoverage.localOf(root: CFrame, ball: Vector3): Vector3
+	return root:VectorToObjectSpace(ball - ReceiveContact.sweetSpot(root, P))
+end
+
+-- Q-146's options (item 4), tool-only Params overrides; option 1 needs lane A's pose.
+ReceiveCoverage.OPTIONS = table.freeze({
+	{ name = "opt2 SlideMax 0.6", over = { SlideMax = 0.6 } },
+	{ name = "opt2 SlideMax 0.8", over = { SlideMax = 0.8 } },
+	{ name = "opt3 CheatMax 0.75", over = { CheatMax = 0.75 } },
+	{ name = "opt2+3 Slide 0.6 Cheat 0.75", over = { SlideMax = 0.6, CheatMax = 0.75 } },
+	{ name = "opt2+3 Slide 0.8 Cheat 0.75", over = { SlideMax = 0.8, CheatMax = 0.75 } },
+})
+ReceiveCoverage.SOURCES = table.freeze({ "none", "entry", "oracle" })
+ReceiveCoverage.SIDE_BINS = table.freeze({ 5.5, 6.0 }) -- Outside |side| bins: (reachTotal, 5.5], (5.5, 6.0], > 6.0
+
+export type Item = {
+	kind: string,
+	incoming: string,
+	class: string, -- "entry" | "inside"
+	t: number, -- the touch
+	entry: number, -- the box entry
+	today: Measure, -- T-206's drive (module frame, grid from t0)
+	src: { [string]: Measure }, -- aligned grid: none / entry / oracle
+	opts: { [string]: { today: Measure, oracle: Measure } },
+	d: Vector3, -- the ball at the touch, root-local from the sweet spot
+	height: number, -- the ball's height above the root at the touch
+}
+
+local function q(xs: { number }, p: number): string
+	local v = ReceiveCoverage.percentile(xs, p)
+	return if v then string.format("%+.3f", v) else "-"
+end
+
+local function med(xs: { number }): string
+	local v = ReceiveCoverage.median(xs)
+	return if v then string.format("%+.3f", v) else "-"
+end
+
+local function pickItems(items: { Item }, pred: (Item) -> boolean): { Item }
+	local out = {}
+	for _, it in items do
+		if pred(it) then
+			table.insert(out, it)
+		end
+	end
+	return out
+end
+
+local function misses(items: { Item }, get: (Item) -> Measure, cheat: boolean): { number }
+	local xs = {}
+	for _, it in items do
+		local m = get(it)
+		table.insert(xs, if cheat then m.missCheat else m.missOn)
+	end
+	return xs
+end
+
+local function fmtShort(s: Stat): string
+	local function n(x: number?): string
+		return if x then string.format("%.2f", x) else "-"
+	end
+	local shares = {}
+	for i in ReceiveCoverage.BANDS do
+		shares[i] = string.format("%3.0f", s.within[i] * 100)
+	end
+	return `{table.concat(shares, "/")} % med {n(s.median)} p95 {n(s.p95)}`
+end
+
+-- The groups items 1-2 report by: all, receives only, dives, then each kind / incoming; each split by class.
+local function groups(items: { Item }): { { label: string, sel: { Item } } }
+	local out = {}
+	table.insert(out, { label = "all", sel = items })
+	table.insert(out, {
+		label = "receives only",
+		sel = pickItems(items, function(it)
+			return it.kind == "Receive"
+		end),
+	})
+	local keys, seen = {}, {}
+	for _, it in items do
+		local k = `{it.kind}/{it.incoming}`
+		if not seen[k] then
+			seen[k] = true
+			table.insert(keys, k)
+		end
+	end
+	table.sort(keys)
+	for _, k in keys do
+		table.insert(out, {
+			label = k,
+			sel = pickItems(items, function(it)
+				return `{it.kind}/{it.incoming}` == k
+			end),
+		})
+	end
+	return out
+end
+
+function ReceiveCoverage.report207(items: { Item }, notes: { [string]: number }?): { string }
+	local lines = {}
+	local function add(s: string)
+		table.insert(lines, s)
+	end
+	local tolMs = math.floor(ReceiveCoverage.TOL * 1000 + 0.5)
+	add(
+		`T-207 item 1: touch moment (entry = the touch within {tolMs} ms of the box entry; inside = the press / dive began with the ball already in the box). lead = the layer's predicted contact (today, T-206's drive) - the touch; entry - t (s), median [p5 .. p95]`
+	)
+	for _, g in groups(items) do
+		local byClass = { entry = {}, inside = {} }
+		local late = 0 -- at entry, but the press began after the skin later in the same frame (the touch = the press)
+		for _, it in g.sel do
+			table.insert(byClass[it.class], it)
+			if it.class == "entry" and it.t - it.entry > 0.001 then
+				late += 1
+			end
+		end
+		local parts = {}
+		for _, cl in { "entry", "inside" } do
+			local sel = byClass[cl]
+			local lead, ent = {}, {}
+			for _, it in sel do
+				if it.today.lead then
+					table.insert(lead, it.today.lead :: number)
+				end
+				table.insert(ent, it.entry - it.t)
+			end
+			table.insert(
+				parts,
+				`{cl} {#sel} ({if #g.sel > 0 then string.format("%.0f", #sel / #g.sel * 100) else "0"} %): lead {med(
+					lead
+				)} [{q(lead, 0.05)} .. {q(lead, 0.95)}], entry-t {med(ent)} [{q(ent, 0.05)} .. {q(
+					ent,
+					0.95
+				)}]`
+			)
+		end
+		add(
+			string.format("  %-16s n %4d  ", g.label, #g.sel)
+				.. table.concat(parts, " | ")
+				.. ` | entry with t - entry > 1 ms (the press later in the entry's frame): {late}`
+		)
+	end
+	add(
+		"T-207 item 2: the layer's contact time = none (closest approach, today) / the box entry / the real touch (oracle); aligned grid (a frame on the touch); miss within 0.15/0.5/1.0, median, p95; on | on + cheat"
+	)
+	for _, g in groups(items) do
+		for _, cl in { "all", "entry", "inside" } do
+			local sel = if cl == "all"
+				then g.sel
+				else pickItems(g.sel, function(it)
+					return it.class == cl
+				end)
+			if #sel == 0 then
+				continue
+			end
+			local parts = {}
+			for _, src in ReceiveCoverage.SOURCES do
+				local function get(it: Item): Measure
+					return it.src[src]
+				end
+				table.insert(
+					parts,
+					`{src}: {fmtShort(ReceiveCoverage.stat(misses(sel, get, false)))} | {fmtShort(
+						ReceiveCoverage.stat(misses(sel, get, true))
+					)}`
+				)
+			end
+			add(string.format("  %-16s %-6s n %4d  ", g.label, cl, #sel) .. table.concat(parts, " || "))
+		end
+	end
+	local rec = pickItems(items, function(it)
+		return it.kind == "Receive"
+	end)
+	add(
+		"T-207 item 3: receives only (the 80-ish Receive contacts, dives apart), T-206's drive (today): on + cheat"
+	)
+	local function todayCheat(it: Item): Measure
+		return it.today
+	end
+	add(
+		string.format("  %-16s n %4d  ", "receives", #rec)
+			.. fmtShort(ReceiveCoverage.stat(misses(rec, todayCheat, true)))
+	)
+	for _, g in groups(rec) do
+		if g.label ~= "all" and g.label ~= "receives only" then
+			local s = ReceiveCoverage.stat(misses(g.sel, todayCheat, true))
+			local k = math.floor(s.within[2] * #g.sel + 0.5)
+			add(
+				string.format("  %-16s n %4d  ", g.label, #g.sel)
+					.. `{fmtShort(s)}  ({k} / {#g.sel} within 0.5)`
+			)
+		end
+	end
+	add(
+		"T-207 item 4: Q-146's options on the receives (and all), today's timing (aligned, none) | oracle; on + cheat"
+	)
+	add("  opt1 (shuffle-lunge far step): n/a (needs the pose)")
+	for _, set in { { "receives", rec }, { "all", items } } do
+		local label, sel = set[1] :: string, set[2] :: { Item }
+		local function base(src: string): string
+			local function get(it: Item): Measure
+				return it.src[src]
+			end
+			return fmtShort(ReceiveCoverage.stat(misses(sel, get, true)))
+		end
+		add(string.format("  %-8s %-28s ", label, "today's Params") .. `{base("none")} | {base("oracle")}`)
+		for _, o in ReceiveCoverage.OPTIONS do
+			local function getT(it: Item): Measure
+				return it.opts[o.name].today
+			end
+			local function getO(it: Item): Measure
+				return it.opts[o.name].oracle
+			end
+			add(
+				string.format("  %-8s %-28s ", label, o.name)
+					.. `{fmtShort(ReceiveCoverage.stat(misses(sel, getT, true)))} | {fmtShort(
+						ReceiveCoverage.stat(misses(sel, getO, true))
+					)}`
+			)
+		end
+	end
+	add(
+		"T-207 item 4b: budget vs pose at the oracle timing: the budget's own leftover past the cheat (ReceiveContact.budget miss, what the per-axis caps promise) vs the measured on + cheat miss; median, share within 0.5"
+	)
+	for _, set in
+		{
+			{ "receives", rec },
+			{ "dives", pickItems(items, function(it)
+				return it.kind == "Dive"
+			end) },
+			{
+				"Outside",
+				pickItems(items, function(it)
+					return it.today.zone == ReceiveCoverage.OUTSIDE
+				end),
+			},
+		}
+	do
+		local label, sel = set[1] :: string, set[2] :: { Item }
+		local promised, got = {}, {}
+		for _, it in sel do
+			local m = it.src.oracle
+			table.insert(promised, m.budgetMiss or math.huge)
+			table.insert(got, m.missCheat)
+		end
+		local sp, sg = ReceiveCoverage.stat(promised), ReceiveCoverage.stat(got)
+		add(
+			string.format(
+				"  %-10s n %4d  budget leftover med %.2f, %3.0f %% within 0.5 | measured med %.2f, %3.0f %% within 0.5",
+				label,
+				#sel,
+				sp.median or 0,
+				sp.within[2] * 100,
+				sg.median or 0,
+				sg.within[2] * 100
+			)
+		)
+	end
+	local total = ReceiveContact.reachTotal(P)
+	local most = total
+	for _, o in ReceiveCoverage.OPTIONS do
+		most = math.max(most, ReceiveContact.reachTotal(ReceiveCoverage.withParams(o.over)))
+	end
+	local out = pickItems(items, function(it)
+		return it.today.zone == ReceiveCoverage.OUTSIDE
+	end)
+	add(
+		string.format(
+			"T-207 item 5: Outside (|side| > reachTotal %.2f) %d; |side| bins (%.2f, %.2f] / (%.2f, %.2f] / > %.2f; height above the root med [min .. max]; within the widest option (%.2f)",
+			total,
+			#out,
+			total,
+			ReceiveCoverage.SIDE_BINS[1],
+			ReceiveCoverage.SIDE_BINS[1],
+			ReceiveCoverage.SIDE_BINS[2],
+			ReceiveCoverage.SIDE_BINS[2],
+			most
+		)
+	)
+	for _, g in groups(out) do
+		if g.label == "receives only" then
+			continue
+		end
+		local bins = { 0, 0, 0 }
+		local hs = {}
+		local reach = 0
+		for _, it in g.sel do
+			local s = math.abs(it.d.X)
+			local k = if s <= ReceiveCoverage.SIDE_BINS[1]
+				then 1
+				elseif s <= ReceiveCoverage.SIDE_BINS[2] then 2
+				else 3
+			bins[k] += 1
+			table.insert(hs, it.height)
+			if s <= most + 1e-9 then
+				reach += 1
+			end
+		end
+		add(
+			string.format(
+				"  %-16s n %4d  bins %d / %d / %d  height ",
+				g.label,
+				#g.sel,
+				bins[1],
+				bins[2],
+				bins[3]
+			)
+				.. `{med(hs)} [{q(hs, 0.0001)} .. {q(hs, 1)}]  within {string.format("%.2f", most)}: {reach}`
+		)
+	end
+	if notes then
+		local nk = {}
+		for k in notes do
+			table.insert(nk, k)
+		end
+		table.sort(nk)
+		local parts = {}
+		for _, k in nk do
+			table.insert(parts, `{k} {notes[k]}`)
+		end
+		if #parts > 0 then
+			add("notes: " .. table.concat(parts, ", "))
 		end
 	end
 	return lines

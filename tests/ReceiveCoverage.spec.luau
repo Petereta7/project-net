@@ -17,12 +17,30 @@
 --   (m2) measure on the frame before the nearest one (floor instead of round): row 1 fails.
 --   (m3) the "off" gap on the layer's pose (lastPose instead of STANCE): row 1 fails.
 --   (m4) touchOf accepts a rejected touch: row 2 fails.
+-- T-207 rows:
+--   5. frameAt (ReceiveContact.frame copied with an entryT for predict) = the module's frame at entryT nil: row 27's 10
+--      balls at 60 fps, every frame's w / target / n / tc / pc / miss / bw / budget / zones within 1e-6;
+--   6. the oracle timing: a touch 0.05 s before the closest approach, measured on the aligned grid with entryT = the
+--      touch, puts the layer's contact on the touch (tc = t, lead 0) and lands a frame on it; without the entry the
+--      contact stays at the closest approach;
+--   7. the touch-moment classifier on hand-built paths (a body turned 40 deg, sim frames of 1/60): the press 4 ms after
+--      the skin -> entryOf finds the brute-force entry (+-2 ms) and the class is "entry"; the press 3 frames after the
+--      skin -> the walk back finds the same entry and the class is "inside"; a touch whose frame misses the box ->
+--      no_entry; a moving body (prevPos -> pos) shifts the entry the way detect's bodySegment does;
+--   8. withParams: the overrides land in the copy, Config.Anim.ReceiveContact is unchanged before / after (and after a
+--      measure with the copy), reachTotal grows by exactly the overrides, an unknown key errors;
+--   9. report207: the item 1-5 lines and option 1's "n/a (needs the pose)".
+-- T-207 mutations (each seen failing, then reverted; hand-run 2026-12-05):
+--   (m5) frameAt drops `entryT` (predict(traj, t, sweet, p)): row 6 fails.
+--   (m6) ReceiveCoverage.TOL = 0: row 7 fails (the 4 ms press reads "inside").
+--   (m7) frameAt's kept-contact test `tc - t <= 1e-4` -> `< -1e-4`: row 5 fails.
 local ArmReach = require("../src/shared/ArmReach")
 local Config = require("../src/shared/Config") :: any
 local MatchLog = require("../src/shared/MatchLog")
 local PoseMath = require("../src/shared/PoseMath")
 local ReceiveContact = require("../src/shared/ReceiveContact")
 local ReceiveCoverage = require("./ReceiveCoverage")
+local TouchMath = require("../src/shared/TouchMath")
 local Trajectory = require("../src/shared/Trajectory")
 local expect = require("./expect")
 
@@ -259,5 +277,194 @@ return function(test)
 		expect.truthy(string.find(text, `zone {m.zone} `, 1, true) ~= nil, "its zone line")
 		expect.truthy(string.find(text, "zone Outside", 1, true) ~= nil, "the Outside line")
 		expect.truthy(string.find(text, "notes: malformed_contact 2", 1, true) ~= nil, "the notes")
+	end)
+
+	test("T-207 row 5: frameAt at entryT nil = ReceiveContact.frame (10 balls @ 60, every frame)", function()
+		local function same(a: any, b: any, path: string)
+			if typeof(a) == "Vector3" then
+				expect.truthy((a - b).Magnitude <= 1e-6, `{path}: {a} vs {b}`)
+			elseif type(a) == "number" then
+				expect.near(a, b, 1e-6, path)
+			elseif type(a) == "table" then
+				for k, v in a do
+					same(v, b[k], `{path}.{k}`)
+				end
+				for k in b do
+					expect.truthy(a[k] ~= nil, `{path}.{k} only in the module's`)
+				end
+			else
+				expect.equal(a, b, path)
+			end
+		end
+		local dt = 1 / 60
+		local frames = 0
+		for _, ball in STUDIO_BALLS do
+			local traj = studioPath(ROOT, ball[2] :: number, ball[3] :: number)
+			local sa: ReceiveContact.FrameState, sb: ReceiveContact.FrameState = {}, {}
+			for i = 0, 66 do
+				local t = T0 + i * dt
+				local fa = ReceiveCoverage.frameAt(sa, traj, t, dt, ROOT, R, P, nil)
+				local fb = ReceiveContact.frame(sb, traj, t, dt, ROOT, R, P)
+				expect.equal(fa == nil, fb == nil, `{ball[1]} frame {i}: both nil or both out`)
+				if fa and fb then
+					same(fa, fb, `{ball[1]} frame {i}`)
+					frames += 1
+				end
+			end
+		end
+		expect.truthy(frames > 100, `compared {frames} frames with a contact`)
+	end)
+
+	test("T-207 row 6: the oracle timing puts the layer's contact on the touch", function()
+		local traj = studioPath(ROOT, 0, 0.2)
+		local c =
+			ReceiveContact.predict(traj, T0, ReceiveContact.sweetSpot(ROOT, P), P) :: ReceiveContact.Contact
+		local tTouch = c.tc - 0.05
+		local m = ReceiveCoverage.measure(traj, ROOT, tTouch, 60, { align = true, entryT = tTouch })
+		expect.near(m.t, tTouch, 1e-9, "a frame falls on the touch")
+		expect.near(m.tc :: number, tTouch, 1e-9, "the contact is the touch")
+		expect.near(m.lead :: number, 0, 1e-9, "lead 0")
+		local none = ReceiveCoverage.measure(traj, ROOT, tTouch, 60, { align = true })
+		expect.near(none.t, tTouch, 1e-9, "the same frame")
+		expect.truthy(
+			math.abs((none.tc :: number) - c.tc) < 0.01,
+			`no entry: the closest approach ({none.tc} vs {c.tc})`
+		)
+		expect.truthy(m.missOn < none.missOn, `aiming at the touch is closer ({m.missOn} < {none.missOn})`)
+	end)
+
+	test(
+		"T-207 row 7: the touch-moment classifier (at entry / press inside / no entry / a moving body)",
+		function()
+			local root = ROOT * CFrame.Angles(0, math.rad(40), 0)
+			local traj = studioPath(root, 0.5, 0.2)
+			local pos, facing = root.Position, root.LookVector
+			-- brute force: the first time a 0.1 ms piece of the path touches the box
+			local e: number? = nil
+			local s = T0
+			while s < T0 + 1.2 do
+				local a, b = Trajectory.positionAt(traj, s), Trajectory.positionAt(traj, s + 1e-4)
+				if TouchMath.receiveSweepFraction(a, b, root, 1, 0) then
+					e = s
+					break
+				end
+				s += 1e-4
+			end
+			expect.truthy(e ~= nil, "the path meets the box")
+			local entryTrue = e :: number
+			local dt = 1 / 60
+			local function framesTo(t: number, move: Vector3?): { ReceiveCoverage.BodyFrame }
+				local out = {}
+				local k = 1
+				while T0 + (k - 1) * dt < t do
+					local p1 = if move then pos + move * (k - 1) * dt else pos
+					local p2 = if move then pos + move * k * dt else pos
+					table.insert(out, {
+						gPrev = T0 + (k - 1) * dt,
+						g = T0 + k * dt,
+						prevPos = p1,
+						pos = p2,
+						facing = facing,
+						mult = 1,
+					})
+					k += 1
+				end
+				return out
+			end
+			-- the press 4 ms after the skin
+			local tA = entryTrue + 0.004
+			local eA, whyA = ReceiveCoverage.entryOf(traj, framesTo(tA), "Receive", tA, T0)
+			expect.equal(whyA, nil, "found")
+			expect.near(eA :: number, entryTrue, 2e-3, "the entry")
+			expect.equal(
+				ReceiveCoverage.classify(eA :: number, tA, ReceiveCoverage.TOL),
+				"entry",
+				"4 ms: at entry"
+			)
+			-- the press 3 frames after the skin (the ball still in the box then)
+			local tB = entryTrue + 3 * dt
+			expect.truthy(
+				TouchMath.receiveSweepFraction(
+					Trajectory.positionAt(traj, tB - 1e-4),
+					Trajectory.positionAt(traj, tB),
+					root,
+					1,
+					0
+				) ~= nil,
+				"still inside at the press"
+			)
+			local eB, whyB = ReceiveCoverage.entryOf(traj, framesTo(tB), "Receive", tB, T0)
+			expect.equal(whyB, nil, "found by the walk back")
+			expect.near(eB :: number, entryTrue, 2e-3, "the same entry")
+			expect.equal(
+				ReceiveCoverage.classify(eB :: number, tB, ReceiveCoverage.TOL),
+				"inside",
+				"3 frames: inside"
+			)
+			-- a touch frame before the ball reaches the box: no entry
+			local tC = entryTrue - 3 * dt
+			local eC, whyC = ReceiveCoverage.entryOf(traj, framesTo(tC), "Receive", tC, T0)
+			expect.equal(eC, nil, "no entry")
+			expect.equal(whyC, "no_entry", "no_entry")
+			-- a body stepping toward the ball (1.5 studs/s along its facing) meets it sooner
+			local eD = ReceiveCoverage.entryOf(
+				traj,
+				framesTo(entryTrue + dt, facing * 1.5),
+				"Receive",
+				entryTrue + dt,
+				T0
+			)
+			expect.truthy(
+				eD ~= nil and (eD :: number) < entryTrue - 1e-3,
+				`a body moving in meets it sooner ({eD})`
+			)
+		end
+	)
+
+	test("T-207 row 8: withParams overrides a copy, never Config", function()
+		local cfg = Config.Anim.ReceiveContact
+		local slide0, cheat0, total0 = cfg.SlideMax, cfg.CheatMax, ReceiveContact.reachTotal(P)
+		local p = ReceiveCoverage.withParams({ SlideMax = slide0 + 0.4, CheatMax = cheat0 + 0.25 })
+		expect.equal(p.SlideMax, slide0 + 0.4, "the copy's SlideMax")
+		expect.equal(p.CheatMax, cheat0 + 0.25, "the copy's CheatMax")
+		expect.near(ReceiveContact.reachTotal(p), total0 + 0.65, 1e-9, "reachTotal grows by the overrides")
+		ReceiveCoverage.measure(studioPath(ROOT, 3.8, 0.2), ROOT, T0 + 1, 60, { align = true, p = p })
+		expect.equal(cfg.SlideMax, slide0, "Config SlideMax untouched")
+		expect.equal(cfg.CheatMax, cheat0, "Config CheatMax untouched")
+		expect.equal(ReceiveContact.reachTotal(P), total0, "Config's reachTotal untouched")
+		expect.equal(ReceiveCoverage.withParams(nil).SlideMax, slide0, "no overrides = Config's")
+		expect.truthy(not pcall(ReceiveCoverage.withParams, { Bogus = 1 }), "an unknown key errors")
+	end)
+
+	test("T-207 row 9: report207 has items 1-5", function()
+		local items: { ReceiveCoverage.Item } = {}
+		for i, ball in STUDIO_BALLS do
+			local traj = studioPath(ROOT, ball[2] :: number, ball[3] :: number)
+			local t = T0 + 1
+			local m = ReceiveCoverage.measure(traj, ROOT, t, 60)
+			local opts = {}
+			for _, o in ReceiveCoverage.OPTIONS do
+				opts[o.name] = { today = m, oracle = m }
+			end
+			table.insert(items, {
+				kind = if i % 2 == 0 then "Dive" else "Receive",
+				incoming = "serve",
+				class = if i % 3 == 0 then "inside" else "entry",
+				t = t,
+				entry = t - 0.004,
+				today = m,
+				src = { none = m, entry = m, oracle = m },
+				opts = opts,
+				d = ReceiveCoverage.localOf(ROOT, m.ball),
+				height = m.ball.Y - ROOT.Position.Y,
+			})
+		end
+		local text = table.concat(ReceiveCoverage.report207(items, { entry_no_entry = 1 }), "\n")
+		for k = 1, 5 do
+			expect.truthy(string.find(text, `T-207 item {k}:`, 1, true) ~= nil, `item {k}`)
+		end
+		expect.truthy(string.find(text, "n/a (needs the pose)", 1, true) ~= nil, "option 1")
+		expect.truthy(string.find(text, "receives only", 1, true) ~= nil, "receives only")
+		expect.truthy(string.find(text, "notes: entry_no_entry 1", 1, true) ~= nil, "notes")
 	end)
 end
