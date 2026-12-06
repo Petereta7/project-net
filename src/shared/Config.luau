@@ -2306,25 +2306,41 @@ local Config = {
 				Ankles = { pitch = 5 },
 			},
 			-- §10.3 overhead pass: under the ball (hold while F / R is armed), extend (0.12), follow-through (0.30).
+			-- T-210 (technique-audit/set_block.md §2 / §8, FK rows in tests/SetBlockKeys.spec): the window. The hands come
+			-- in front of the face, a ball's width apart, elbows wide (was S(170, 35, 20) E110: hands 3.80 apart, 0.68 below and
+			-- 0.52 behind the head centre, a "goalpost"). FK: 2.24 apart, 0.57 above and 0.72 ahead of the head centre, elbows
+			-- 125 deg. Legs shallower (knees 125 / 120 -> 138 / 135 deg, the measured high set); Root Y -0.35 -> -0.27 keeps
+			-- today's sole level (repo FK, not the report's -0.18 estimate).
 			SetReady = {
-				Root = { pitch = -5, offset = Vector3.new(0, -0.35, 0) },
+				Root = { pitch = -5, offset = Vector3.new(0, -0.27, 0) },
 				Neck = { pitch = 15 },
-				-- T-046: pitch 145 measured upper arm 129 (world, target 145); with roll r the arm can only reach 180 - r.
-				Shoulders = { pitch = 170, roll = 35, yaw = 20 },
-				Elbows = { pitch = 110 },
-				Wrists = { pitch = -30 },
-				LeftHip = { pitch = 35, roll = 15, yaw = 4 }, -- T-056: roll 10 -> 15, feet 1.6 apart (the set hold is also held in the air; was 1.26); yaw 8 -> 4 (toe-out)
-				RightHip = { pitch = 45, roll = 15, yaw = 4 },
-				LeftKnee = { pitch = -55 },
-				RightKnee = { pitch = -60 },
-				Ankles = { pitch = 15 },
+				Shoulders = { pitch = 130, roll = 20, yaw = -60 },
+				Elbows = { pitch = 55 },
+				Wrists = { pitch = 0, roll = 35 }, -- the slab tips back (pitch -30 tipped it 16 deg forward on these shoulders)
+				LeftHip = { pitch = 26, roll = 15, yaw = 4 }, -- T-056: roll 15 keeps the feet apart (1.73 with T-210's legs; >= 1.4)
+				RightHip = { pitch = 34, roll = 15, yaw = 4 },
+				LeftKnee = { pitch = -42 },
+				RightKnee = { pitch = -45 },
+				Ankles = { pitch = 12 },
+			},
+			-- T-210 (§4): the set hold in the air (part A picks it while airborne): SetReady's arms, the body straight, the
+			-- legs hanging bent back (heels behind the hips), not a seated crouch. Feet 1.62 apart (T-056's >= 1.4).
+			SetReadyAir = {
+				Neck = { pitch = 15 },
+				Shoulders = { pitch = 130, roll = 20, yaw = -60 },
+				Elbows = { pitch = 55 },
+				Wrists = { pitch = 0, roll = 35 },
+				Hips = { pitch = 0, roll = 11 },
+				Knees = { pitch = -35 },
+				Ankles = { pitch = -25 },
 			},
 			SetExtend = {
 				Neck = { pitch = 15 },
-				-- T-046: world target 165 with abduction 25 is out of reach (max 180 - roll = 155) -> roll 20, arm 160.
-				Shoulders = { pitch = 180, roll = 20, yaw = 20 },
-				Elbows = { pitch = 15 },
-				Wrists = { pitch = 20 },
+				-- T-210: the release keeps the window and goes forward (was S(180, 20, 20) E15: 4.13 apart, the arm line behind
+				-- vertical). FK: 2.39 apart, 0.19 above the head top, forearms 22 deg forward; open hands, no flick.
+				Shoulders = { pitch = 145, roll = 5, yaw = -50 },
+				Elbows = { pitch = 20 },
+				Wrists = { pitch = 0, roll = 15 },
 				LeftHip = { pitch = 10, roll = 12, yaw = 7 }, -- T-056: roll 10 -> 12, feet 1.7 apart in a jump set; yaw 8 -> 7 (toe-out)
 				RightHip = { pitch = 12, roll = 12, yaw = 7 },
 				LeftKnee = { pitch = -10 },
@@ -2334,9 +2350,11 @@ local Config = {
 			SetFollow = {
 				Root = { offset = Vector3.new(0, 0, -0.1) },
 				Neck = { pitch = 10 },
-				Shoulders = { pitch = 170, roll = 25, yaw = 20 },
+				-- T-210: arms extended toward the target, still a window (was S(170, 25, 20): 4.28 apart). FK: 2.28 apart,
+				-- forearms 33 deg forward.
+				Shoulders = { pitch = 145, roll = 0, yaw = -60 },
 				Elbows = { pitch = 5 },
-				Wrists = { pitch = 25 },
+				Wrists = { pitch = 0 },
 				Hips = { pitch = 5, roll = 11.5, yaw = 8 }, -- T-056: roll 10 -> 11.5, feet 1.7 apart
 				-- T-076: the knees keep SetExtend's -10 / -12 (were -5): a 5-degree re-straighten against the air knee flex
 				-- (Anim.Flight.HingeRate) stalled the knees for 2 frames in a jump set.
@@ -2350,8 +2368,10 @@ local Config = {
 				Root = { pitch = 5, offset = Vector3.new(0, 0, 0.15) },
 				Waist = { pitch = 10 },
 				Neck = { pitch = 25 },
-				Shoulders = { pitch = 165, roll = 17.5, yaw = 20 },
-				Elbows = { pitch = 30 },
+				-- T-210: hands over the back of the head, a window (was S(165, 17.5, 20) E30: 4.09 apart, in front of the
+				-- head centre). FK: 2.20 apart, 0.29 behind the head centre, elbows 155 deg.
+				Shoulders = { pitch = 170, roll = -5, yaw = -30 },
+				Elbows = { pitch = 25 },
 				Wrists = { pitch = 15 },
 				Hips = { pitch = 5, roll = 12, yaw = 7 }, -- T-056: roll 10 -> 12, feet 1.7 apart; yaw 8 -> 7 (toe-out)
 				Knees = { pitch = -10 },
@@ -2555,15 +2575,18 @@ local Config = {
 				Knees = { pitch = -20 },
 				Ankles = { pitch = -25 },
 			},
-			Block = { -- §10.6 peak / hold in the air
-				Root = { pitch = -3 },
+			-- §10.6 peak / hold in the air. T-210 (set_block.md §6.2): over, not up, and no hole. Roll 8 -> -10 closes the hands
+			-- (3.38 -> 2.37 apart, clear gap 2.38 -> 1.37 < the ball's 1.875); with T-186's pike (Root -9, Hips +12, Knees -12,
+			-- Wrists 20) the forearms go 20 -> 30 deg forward and the hands 0.68 -> 1.17 ahead of the root (T-183's roll 18 is dropped).
+			Block = {
+				Root = { pitch = -9 },
 				Waist = { pitch = -5 },
 				Neck = { pitch = 10 },
-				Shoulders = { pitch = 163, roll = 8, yaw = -10 }, -- T-046: 155 measured 146 world (target 155)
+				Shoulders = { pitch = 159, roll = -10, yaw = -10 }, -- Q-157: 155 (34 deg) puts the hands 0.08 past the block box's front face
 				Elbows = { pitch = 5 },
-				Wrists = { pitch = 15 },
-				Hips = { roll = 11 }, -- T-056: feet 1.7 apart at the peak (was 1.0)
-				Knees = { pitch = -5 },
+				Wrists = { pitch = 20 },
+				Hips = { pitch = 12, roll = 11 }, -- T-056: feet 1.7 apart at the peak (was 1.0)
+				Knees = { pitch = -12 },
 				Ankles = { pitch = -30 },
 			},
 			-- §10.6 block: ready at the net (grounded hold near the net), take-off variant, contact press (additive), landing
@@ -2572,7 +2595,9 @@ local Config = {
 				Root = { pitch = -8, offset = Vector3.new(0, -0.125, 0) }, -- T-181 §3.7: -5 -> -8 (COM 50 -> 61 %). R-023 fix 2: Y -0.25 -> -0.125, soles -0.123 -> 0.00 (they stood in the floor)
 				Waist = { pitch = -5 },
 				Neck = { pitch = 15 },
-				Shoulders = { pitch = 75, roll = 10 },
+				-- T-210: hands at face height, a ball's width apart, forearms up (was S(75, 10, 0): 3.26 apart). FK: 2.21 apart,
+				-- 0.13 above and 0.82 ahead of the head centre.
+				Shoulders = { pitch = 100, roll = -5, yaw = -20 },
 				Elbows = { pitch = 90 },
 				Wrists = { pitch = -30 },
 				Hips = { pitch = 35, roll = 8, yaw = 0 },

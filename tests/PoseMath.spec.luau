@@ -822,11 +822,15 @@ return function(test)
 		right: number,
 		speed: number,
 		frames: number,
-		opts: { noReach: boolean?, leg: { thigh: number, shin: number }? }?
+		opts: {
+			noReach: boolean?,
+			leg: { thigh: number, shin: number }?,
+			hold: PoseMath.Pose?,
+		}?
 	)
 		local o = opts or {}
 		local thigh, shin = if o.leg then o.leg.thigh else THIGH, if o.leg then o.leg.shin else SHIN
-		local hold = PoseMath.expand(Config.Anim.Poses[holdName])
+		local hold = o.hold or PoseMath.expand(Config.Anim.Poses[holdName])
 		local width = PoseMath.footSpacing(hold, 0.5, thigh, shin)
 		local reach = if o.noReach then nil else { hold = hold, thigh = thigh, shin = shin, weight = 1 }
 		local feet, phase, body = nil, 0, Vector3.zero
@@ -1431,10 +1435,20 @@ return function(test)
 	test(
 		"A-139 shuffle reach: a hold that stays in reach is unchanged; an early lift comes late in the stance",
 		function()
-			-- SetReady never goes past the reach: its feet are bit-for-bit the pre-A-139 ones in every direction
+			-- a hold that never goes past the reach: its feet are bit-for-bit the pre-A-139 ones in every direction. The
+			-- in-reach hold is the pre-T-210 SetReady's legs (knees -55 / -60). T-210's straighter set legs (-42 / -45) reach the
+			-- limit on sideways strides (a strike pulled in 0.016 stud, early lifts) like Stance / Ready: the late-lift row below.
+			local inReach = PoseMath.expand({
+				Root = { pitch = -5, offset = Vector3.new(0, -0.35, 0) },
+				LeftHip = { pitch = 35, roll = 15, yaw = 4 },
+				RightHip = { pitch = 45, roll = 15, yaw = 4 },
+				LeftKnee = { pitch = -55 },
+				RightKnee = { pitch = -60 },
+				Ankles = { pitch = 15 },
+			})
 			for _, dir in SHUFFLE_DIRS do
-				local a = runShuffle("SetReady", dir[1], dir[2], 9.6, 120)
-				local b = runShuffle("SetReady", dir[1], dir[2], 9.6, 120, { noReach = true })
+				local a = runShuffle("SetReady", dir[1], dir[2], 9.6, 120, { hold = inReach })
+				local b = runShuffle("SetReady", dir[1], dir[2], 9.6, 120, { noReach = true, hold = inReach })
 				for i = 1, #a do
 					for _, side in { "Left", "Right" } do
 						expect.equal(

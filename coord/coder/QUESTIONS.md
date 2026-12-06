@@ -1527,3 +1527,16 @@ delete tasks (or the decision) retag them.
      first frames fail 12°, the 0.067 s blend goes in then. (Its Stance → ReceiveContact key moves 22° of hip over 3 frames at 60 =
      ~7°/frame on the sheet alone.)
 - **Meanwhile:** R-212 is done (this commit). I go on to T-208 part A, and build item 1 as part 2d on your answer.
+
+### Q-157 — T-210: "arm line 35°" puts the drawn Block hands 0.08–0.12 past the block box's front face (HitboxBody row). Keep 30° (inside the box), or let the row allow the hands past the front by up to the hand's half-depth? (Coder C, 2026-12-06 PST)
+- **Measured (offline FK, T062, `tests/HitboxBody` "hands inside the block box at Block"; the box is 1.2 deep, centred 0.6 ahead of the root,
+  Tune `Block.Depth` / `Block.BoxForward`, untouched):** with the pike (Root −9, Hips +12, Knees −12, Wrists 20) and roll −10, Shoulders
+  pitch → forearm line / hands ahead of the root / the hands' margin to the box's front face:
+  153 → 36° / 1.32 / **−0.12**; 155 (the report's pick) → 34° / 1.28 / **−0.08**; 158 → 31° / 1.20 / −0.00; **159 → 30° / 1.17 / +0.02**;
+  163 (today) → 26° / 1.15 / +0.13. Up and sideways the hands sit 1.4 / 1.7 inside the box: only the front face binds.
+- **What I committed:** pitch **159** (30° forward, was 20°; hands 1.17 ahead, was 0.68; clear gap 1.37 < the ball's 1.875, was 2.38), so the
+  existing row holds and the visual never shows a hand where the box isn't. The task's 35° is one number away.
+- **Proposed:** keep 159 unless you want the 35°. If you do: pitch 155, and the HitboxBody Block row checks the hand centre inside the box
+  grown by the hand's half-depth (0.15) on the front face only, i.e. the hand's back face still in the box. The touch test inflates the box by
+  the ball radius anyway (`segmentHitsBox` + inflate), so a ball meeting the drawn palm still overlaps the box. Gameplay (box size, position)
+  never changes either way. The press (Shoulders −10 additive) goes further forward than the hold in both cases; HitboxBody checks the hold only.
