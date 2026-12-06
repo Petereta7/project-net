@@ -1847,6 +1847,21 @@ local Config = {
 			FarAbduct = 45, -- deg: a planted leg's hip stays >= its flat spread x cot(this) above its ankle (the drop gives way)
 			StepFlat = 1.0, -- studs: the near foot lands at most this far (flat) from its hip (§8 hip abduction 50 deg)
 			LegReach = 0.95, -- legs reach at most this x (thigh + shin) under the layer (a bent knee: no knee snap near straight)
+			-- T-208 items 3 + 4 TUNE (SIDE_RECEIVE.md §4.4 + the 8:15 PM addendum, human pick "Body goes to ball"): the feet by
+			-- the contact's sideways distance d from the sweet spot and the time to it. |d| <= NoStep: no step (platform tilt +
+			-- a small hip shift); <= OneStep, or less than ShuffleTime s to contact: one lateral step (the lunge); else a
+			-- step-shuffle (ball-side foot, far foot closes, ball-side again) that moves the drawn body min(|d| - NoStep, Travel)
+			-- studs off the root, each step ShuffleStep s (shorter when the time is short), the feet planted between steps and
+			-- still from StepStop s before contact; it steps back the same way after the hold. HipBack / HipUp: the hips' room
+			-- behind / above the stance for the rigid platform (ArmReach.hipsForRigidPlatform; down = DropMax, fore = ForeHips).
+			NoStep = 1.0,
+			OneStep = 3.0,
+			ShuffleTime = 0.6,
+			Travel = 3.0, -- human pick (8:15 PM Dec 5): the travel cap S is 3.0 (was 1.5)
+			ShuffleStep = 0.15,
+			StepStop = 0.1,
+			HipBack = 0.6,
+			HipUp = 0,
 			ZoneKeys = {
 				-- T-205 (human 4:15 PM Dec 5): the trunk stays square to the root's look (the camera with ShiftLock): no Waist
 				-- yaw, no near-hip turn-out; the side reach is the sideways lean (Waist roll, inside shoulder down), the wide

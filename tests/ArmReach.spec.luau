@@ -17,6 +17,9 @@
 --   (m9) T-208 item 1: solveRigidPlatform returning the per-hand solvePlatform: row 13 "hand spacing kept" fails
 --        (Stance (-6, -2, -2)). (m10) the shared step without the §8 range (step = best): row 13 "pitch in §8" fails
 --        (Stance (-6, 2, 2) Left). Both hand-run 2026-12-06, reverted.
+--   (m11) T-208 item 3: hipsForRigidPlatform without the per-axis cap: row 15 "shift inside the caps" fails.
+--   (m12) the hips taking point - target (sign flipped): the never-worse guard rejects every such step, so row 15 "the hips
+--        take the sideways reach" fails (Stance (-8, 0, 0): 0 vs -4). Both hand-run 2026-12-06, reverted.
 
 local fs = require("@lune/fs")
 
@@ -865,6 +868,130 @@ return function(test)
 					splitOld > 0.15,
 					`{c.name}: the per-hand solve splits the hands (the bug this replaces)`
 				)
+			end
+		end
+	)
+	test(
+		"T-208 item 3 row 15: the hips go where the rigid platform needs them (per-axis caps, the shoulders aim first, "
+			.. "never worse than the shoulders alone, the shape intact)",
+		function()
+			local P = Config.Anim.ReceiveContact
+			local PROX = P.Proximal :: number
+			local root = RigFK.rootCFrame("T062")
+			local free = { side = 100, back = 100, fore = 100, down = 100, up = 100 }
+			local game = {
+				side = P.Travel + P.HipShift,
+				back = P.HipBack,
+				fore = P.ForeHips,
+				down = P.DropMax,
+				up = P.HipUp,
+			}
+			local function spacing(torso: CFrame, p: PoseMath.Pose): number
+				return (ArmReach.handPos("Left", torso, p, RIG) - ArmReach.handPos("Right", torso, p, RIG)).Magnitude
+			end
+			for _, name in { "Stance", "ReceiveContact" } do
+				local p = pose(name)
+				local torso = ArmReach.torsoFrame(root, p, RIG)
+				local p0 = ArmReach.platformPoint(torso, p, RIG, PROX)
+				local spacing0 = spacing(torso, p)
+				local n, freeHit, gameHit, alone, worstFree = 0, 0, 0, 0, 0
+				for ix = -8, 8 do
+					for iy = -2, 2 do
+						for iz = -2, 2 do
+							local target = p0
+								+ root.RightVector * (ix * 0.5)
+								+ Vector3.yAxis * (iy * 0.5)
+								- root.LookVector * (iz * 0.5)
+							local tag = `{name} ({ix}, {iy}, {iz})`
+							n += 1
+							local _, m0 = ArmReach.solveRigidPlatform(torso, p, target, RIG, PROX)
+							if m0 <= 0.15 then
+								alone += 1
+							end
+							-- no cap binds: one translation lands the platform exactly
+							local _, _, mFree =
+								ArmReach.hipsForRigidPlatform(torso, p, target, RIG, PROX, root, free)
+							worstFree = math.max(worstFree, mFree)
+							if mFree <= 2e-3 then
+								freeHit += 1
+							end
+							-- the game's caps
+							local shift, _, miss, _, out =
+								ArmReach.hipsForRigidPlatform(torso, p, target, RIG, PROX, root, game)
+							if miss <= 0.15 then
+								gameHit += 1
+							end
+							expect.truthy(
+								math.abs(shift.X) <= game.side + 1e-5
+									and shift.Y >= -game.down - 1e-5
+									and shift.Y <= game.up + 1e-5
+									and shift.Z >= -game.fore - 1e-5
+									and shift.Z <= game.back + 1e-5,
+								`{tag}: shift inside the caps ({shift})`
+							)
+							expect.truthy(
+								miss <= m0 + 1e-5,
+								`{tag}: never worse than the shoulders alone ({miss} vs {m0})`
+							)
+							local moved = torso + root.Rotation * shift
+							local fk = (target - ArmReach.platformPoint(moved, out, RIG, PROX)).Magnitude
+							expect.near(fk, miss, 1e-4, `{tag}: the miss is the FK miss at the shifted torso`)
+							expect.near(spacing(moved, out), spacing0, 0.01, `{tag}: hand spacing kept`)
+							for _, side in { "Left", "Right" } do
+								local e0, e1 =
+									p[side .. "Elbow"] or {}, out[side .. "Elbow"] :: PoseMath.JointPose
+								expect.near(e1.pitch or 0, e0.pitch or 0, 1e-9, `{tag} {side}: elbow kept`)
+							end
+							-- the sideways reach is the hips' (the shoulder step turns about the shoulder line only)
+							if iy == 0 and iz == 0 then
+								expect.near(
+									shift.X,
+									ix * 0.5,
+									0.02,
+									`{tag}: the hips take the sideways reach`
+								)
+							end
+						end
+					end
+				end
+				print(
+					string.format(
+						"[T-208] %s: platform on target (<= 0.15) shoulders alone %d / %d, + hips (game caps) %d / %d; "
+							.. "free caps exact %d / %d (worst %.4f)",
+						name,
+						alone,
+						n,
+						gameHit,
+						n,
+						freeHit,
+						n,
+						worstFree
+					)
+				)
+				expect.equal(freeHit, n, `{name}: with no cap binding every target is met exactly`)
+				expect.truthy(gameHit > alone * 10, `{name}: the hips multiply the reach`)
+			end
+			-- the sweet spot itself: where do the hips go
+			for _, name in { "Stance", "ReceiveContact" } do
+				local p = pose(name)
+				local torso = ArmReach.torsoFrame(root, p, RIG)
+				local sweet = root * Vector3.new(0, P.Up, -P.Forward)
+				local shift, _, miss, step =
+					ArmReach.hipsForRigidPlatform(torso, p, sweet, RIG, PROX, root, game)
+				print(
+					string.format(
+						"[T-208] %s at the sweet spot: hips (%.3f, %.3f, %.3f), shoulder step %+.1f deg, miss %.3f",
+						name,
+						shift.X,
+						shift.Y,
+						shift.Z,
+						step,
+						miss
+					)
+				)
+				expect.truthy(miss <= 0.15, `{name}: the sweet spot is met`)
+				-- the addendum's "back, even at the sweet spot" (the target sits 0.67-1.05 from the shoulder)
+				expect.truthy(shift.Z > 0.3, `{name}: the hips go back at the sweet spot ({shift.Z})`)
 			end
 		end
 	)

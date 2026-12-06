@@ -210,6 +210,12 @@
 --   (m45) drawnPath reads the next frame's path (pathAt[k + 1]): row 44 fails (frame 1 shows the old ball), and ReplayView.spec's
 --         rewound-path ball row.
 --   (m46) drawnPath keeps the path after landing: row 44 fails, and ReplayView.spec's drawnPath row.
+--   (m47) T-208 item 4: every shuffle step starting at time 0 (the feet slide together, no planted foot): row 46 "one foot in
+--        the air at a time" fails (d 3.2, lead 0.6 @ 30 fps, t 0.033). Hand-run 2026-12-06, reverted.
+--   46. T-208 item 4 (part C, not wired): footwork(d, lead) picks none / one step / step-shuffle by distance and time;
+--       footworkAt at 30 / 60 / 144: the planted foot never moves, one foot in the air at a time, the ball-side foot never
+--       crosses behind, the hips (the feet's mean) end `travel` out (<= Travel) and move <= HipSpeed, the feet are still
+--       from lead - StepStop, and the step back ends at the stance.
 
 local ArmReach = require("../src/shared/ArmReach")
 local BallSim = require("../src/shared/BallSim")
@@ -3138,6 +3144,96 @@ return function(test)
 		end
 	)
 
+	test("row 46 (T-208 item 4): footwork by distance and time; the shuffle's planted feet", function()
+		-- the kinds
+		expect.equal(ReceiveContact.footwork(0.5, 1, P).kind, "None", "inside NoStep: no step")
+		expect.equal(ReceiveContact.footwork(0 / 0, 1, P).kind, "None", "NaN: no step")
+		expect.equal(ReceiveContact.footwork(2, 1, P).kind, "Step", "inside OneStep: the lunge")
+		expect.equal(
+			ReceiveContact.footwork(4, P.ShuffleTime - 0.01, P).kind,
+			"Step",
+			"no time: the lunge alone"
+		)
+		local fw = ReceiveContact.footwork(-6, 1, P)
+		expect.equal(fw.kind, "Shuffle", "wide with time: the shuffle")
+		expect.equal(fw.side, "Left", "ball side")
+		expect.near(fw.travel, -math.min(6 - P.NoStep, P.Travel), 1e-9, "travel capped at Travel")
+		expect.equal(fw.steps[1].foot, "Left", "ball-side foot first")
+		expect.equal(fw.steps[2].foot, "Right", "far foot closes")
+		expect.equal(fw.steps[3].foot, "Left", "ball-side again")
+		local cases = 0
+		for _, d in { 3.2, -3.2, 4.5, -4.5, 6, -8 } do
+			for _, lead in { P.ShuffleTime, 0.8, 1.2 } do
+				local f = ReceiveContact.footwork(d, lead, P)
+				expect.equal(f.kind, "Shuffle", `d {d} lead {lead}`)
+				expect.near(
+					f.travel,
+					math.sign(d) * math.min(math.abs(d) - P.NoStep, P.Travel),
+					1e-9,
+					"travel"
+				)
+				expect.truthy(math.abs(f.travel) <= P.Travel + 1e-9, "travel <= Travel")
+				local still = lead - P.StepStop
+				expect.truthy(
+					f.steps[#f.steps].t1 <= still + 1e-9,
+					`d {d} lead {lead}: feet still by lead - StepStop`
+				)
+				local backAt = lead + 0.3
+				local done = backAt + 3 * f.stepTime
+				local far = if f.side == "Left" then "Right" else "Left"
+				local sgn = math.sign(d)
+				for _, fps in FPS do
+					cases += 1
+					local dt = 1 / fps
+					local prev: ReceiveContact.FeetAt? = nil
+					local t = 0
+					while t <= done + 0.2 do
+						local a = ReceiveContact.footworkAt(f, t, backAt)
+						local tag = `d {d} lead {lead} @ {fps} t {string.format("%.3f", t)}`
+						expect.truthy(
+							a.lift.Left <= 0 or a.lift.Right <= 0,
+							`{tag}: one foot in the air at a time`
+						)
+						expect.truthy(
+							sgn * (a.feet[f.side :: string] - a.feet[far]) >= -1e-9,
+							`{tag}: the ball-side foot never crosses behind`
+						)
+						expect.near(
+							a.hips,
+							(a.feet.Left + a.feet.Right) / 2,
+							1e-9,
+							`{tag}: hips = the feet's mean`
+						)
+						if prev then
+							for _, foot in { "Left", "Right" } do
+								if prev.lift[foot] <= 0 and a.lift[foot] <= 0 then
+									expect.truthy(
+										math.abs(a.feet[foot] - prev.feet[foot]) <= 0.03,
+										`{tag} {foot}: the planted foot never skates`
+									)
+								end
+							end
+							expect.truthy(
+								math.abs(a.hips - prev.hips) <= P.HipSpeed * dt + 1e-6,
+								`{tag}: the hips move <= HipSpeed ({(a.hips - prev.hips) / dt})`
+							)
+						end
+						if t >= still and t <= backAt then
+							expect.truthy(a.planted, `{tag}: planted from lead - StepStop to the hold's end`)
+							expect.near(a.hips, f.travel, 1e-9, `{tag}: the body is travel out`)
+						end
+						if t >= done then
+							expect.near(a.feet.Left, 0, 1e-9, `{tag}: stepped back (Left)`)
+							expect.near(a.feet.Right, 0, 1e-9, `{tag}: stepped back (Right)`)
+						end
+						prev = a
+						t += dt
+					end
+				end
+			end
+		end
+		print(`[T-208] footwork: {cases} shuffle runs (6 distances x 3 leads x 30 / 60 / 144)`)
+	end)
 	test("row 45 (T-202 part 2c replay path): the wiring", function()
 		local ba = fs.readFile("src/client/Controllers/BodyAnimator.luau")
 		local rc = fs.readFile("src/client/Controllers/ReplayController.luau")

@@ -78,6 +78,11 @@
 --     dig bias, weighted by ikWeight. Once the drawn time passes that contact it is latched for the dive `key` (the
 --     shot): the outgoing path (which starts inside the box) is never re-aimed at, the weight releases over IkRelease and
 --     the dive is done (nil) until a new key. nil = no entry ahead (nothing latched).
+--   * footwork(d, lead, p) / footworkAt(fw, t, backAt?) (T-208 item 4, part C; not wired yet): the feet by the contact's
+--     sideways distance and the time to it: none (|d| <= NoStep), one lateral step (<= OneStep, or < ShuffleTime s left),
+--     else a step-shuffle (ball-side, far closes, ball-side) moving the drawn body min(|d| - NoStep, Travel) out, the feet
+--     planted between steps and still from StepStop s before contact, stepping back the same way after the hold.
+--     ArmReach.hipsForRigidPlatform (item 3) puts the hips where the rigid platform needs them inside per-axis caps.
 
 local BallSim = require("./BallSim")
 local PoseMath = require("./PoseMath")
@@ -150,6 +155,15 @@ export type Params = {
 	FarAbduct: number,
 	ZoneKeys: { [string]: any },
 	PrestartKeep: number, -- T-202 part 2c item 6: s around the timed contact within which the touch keeps a pre-started shot
+	-- T-208 items 3 + 4: the feet by distance and time (footwork / footworkAt) and the hips' room for the rigid platform
+	NoStep: number,
+	OneStep: number,
+	ShuffleTime: number,
+	Travel: number,
+	ShuffleStep: number,
+	StepStop: number,
+	HipBack: number,
+	HipUp: number,
 }
 
 export type Contact = { tc: number, pc: Vector3, miss: number }
@@ -993,6 +1007,78 @@ function ReceiveContact.body(
 	end
 	out = PoseMath.footPlant(out)
 	return out, { shift = shift, slide = slid, step = step, near = near, feet = targets :: any, pose = out }
+end
+
+-- T-208 item 4 (part C): the feet by distance and time. `d` = the contact's sideways distance from the sweet spot (root
+-- X, studs, signed), `lead` = s from now (the plan's time 0) to the contact. "None" (|d| <= NoStep): no step. "Step"
+-- (|d| <= OneStep, or lead < ShuffleTime: no time to move the body): the one lateral step ReceiveContact.body already
+-- makes; travel 0. "Shuffle": ball-side foot +a, far foot closes +a, ball-side foot +a again (a = travel / 1.5, so the
+-- hips, the feet's mean, end `travel` out), back to back from time 0, each `stepTime` = min(ShuffleStep, (lead -
+-- StepStop) / 3) long, so the feet are still from lead - StepStop. The ball-side foot never crosses behind the far one.
+export type FootStep = { foot: string, t0: number, t1: number, dx: number }
+export type Footwork = {
+	kind: string, -- "None" | "Step" | "Shuffle"
+	side: string?, -- the ball side ("Left" | "Right"), nil for None
+	travel: number, -- studs the drawn body ends off the root (signed, root X)
+	stride: number, -- studs a step moves its foot (unsigned)
+	stepTime: number,
+	steps: { FootStep },
+}
+function ReceiveContact.footwork(d: number, lead: number, p: Params): Footwork
+	local ad = if finite(d) then math.abs(d) else 0
+	if ad <= p.NoStep then
+		return { kind = "None", side = nil, travel = 0, stride = 0, stepTime = 0, steps = {} }
+	end
+	local sign = if d < 0 then -1 else 1
+	local side = if sign < 0 then "Left" else "Right"
+	local far = if sign < 0 then "Right" else "Left"
+	local window = (if finite(lead) then lead else 0) - math.max(p.StepStop, 0)
+	local travel = math.min(ad - p.NoStep, math.max(p.Travel, 0))
+	if ad <= p.OneStep or not (lead >= p.ShuffleTime) or travel <= 1e-6 or window <= 1e-6 then
+		return { kind = "Step", side = side, travel = 0, stride = 0, stepTime = 0, steps = {} }
+	end
+	local st = math.min(math.max(p.ShuffleStep, 1e-3), window / 3)
+	local a = travel / 1.5
+	local steps: { FootStep } = {}
+	for i, foot in { side, far, side } do
+		steps[i] = { foot = foot, t0 = (i - 1) * st, t1 = i * st, dx = sign * a }
+	end
+	return { kind = "Shuffle", side = side, travel = sign * travel, stride = a, stepTime = st, steps = steps }
+end
+
+export type FeetAt = {
+	feet: { [string]: number }, -- each foot's sideways move from its stance spot (root X, studs)
+	lift: { [string]: number }, -- 0..1 each foot's swing (sin over its step; 0 = planted)
+	hips: number, -- the hips' sideways move: the feet's mean
+	planted: boolean, -- both feet on the ground
+}
+-- The footwork at plan time `t`. `backAt` (optional) = the plan time the hold ends: from then the shuffle steps back the
+-- same way (ball-side foot in, far foot, ball-side foot in; stepTime each) and ends at the stance.
+function ReceiveContact.footworkAt(fw: Footwork, t: number, backAt: number?): FeetAt
+	local feet = { Left = 0, Right = 0 }
+	local lift = { Left = 0, Right = 0 }
+	local function run(s: FootStep, t0: number, t1: number, sign: number)
+		local u = if t1 > t0 then math.clamp((t - t0) / (t1 - t0), 0, 1) else (if t >= t1 then 1 else 0)
+		feet[s.foot] += sign * s.dx * smooth(u)
+		if u > 0 and u < 1 then
+			lift[s.foot] = math.max(lift[s.foot], math.sin(math.pi * u))
+		end
+	end
+	for _, s in fw.steps do
+		run(s, s.t0, s.t1, 1)
+	end
+	if backAt and finite(backAt) then
+		local st = fw.stepTime
+		for i, s in fw.steps do
+			run(s, backAt + (i - 1) * st, backAt + i * st, -1)
+		end
+	end
+	return {
+		feet = feet,
+		lift = lift,
+		hips = (feet.Left + feet.Right) / 2,
+		planted = lift.Left <= 0 and lift.Right <= 0,
+	}
 end
 
 -- T-202 part 2a: the pre-contact platform layer, one character, one frame (BodyAnimator's Receive reach).

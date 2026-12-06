@@ -7760,3 +7760,56 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
   2715 cached + 1 unaffected + 3 pending = 3308.
 - **Next (A):** T-208 item 3 (the hips / travel / footwork-by-time solve in ReceiveContact), then hips → rigid platform wired together in
   BodyAnimator; item 2's tilt flip; N2 offsets (they ride C's R-209 items 2 + 3 in PoseMath, which I don't touch).
+
+### T-208 part C items 3 + 4 — hips for the rigid platform + footwork by distance and time, IN CODE, not wired yet (Coder A)
+- **Item 3, `ArmReach.hipsForRigidPlatform(torsoCF, pose, target, rig, proximal, frame, caps)`:** the hips go where the
+  rigid platform needs them.
+  - Order: the shoulders aim first (`solveRigidPlatform`: the nearest point on the shape's circle). Then the hips take what
+    that point still misses, clamped per axis in the root's frame: |X| <= side, -down <= Y <= up, -fore <= Z <= back.
+    The clamp is the nearest allowed shift, because the box is axis-aligned in an orthonormal frame. Up to 4 rounds of the
+    two settle both, and no round can raise the miss (a guard keeps the last one on a float tie).
+  - With no cap binding, one round lands it exactly: a translation moves the whole circle.
+  - Returns the shift (root axes, ready to add to the Root offset), the angles, the FK miss, the step and the solved pose.
+    `solveRigidPlatform` now also returns its solved pose (a 4th value; the callers are unchanged).
+  - Game caps in the row: side = Travel + HipShift (4.0), back = new `HipBack` 0.6, fore = ForeHips 0.8, down = DropMax 0.7,
+    up = new `HipUp` 0. These are `[assumption]` until the wiring re-shoot.
+- **Item 4, `ReceiveContact.footwork(d, lead, p)` / `footworkAt(fw, t, backAt?)`:** the feet by distance and time.
+  - |d| <= NoStep 1.0: no step.
+  - |d| <= OneStep 3.0, or less than ShuffleTime 0.6 s to contact: one step, today's lunge from `body`.
+  - Otherwise a **step-shuffle**: ball-side foot +a, far foot closes +a, ball-side foot +a again. a = travel / 1.5, so the
+    hips (the feet's mean) end `travel` = min(|d| - NoStep, Travel 3.0) out (the human's S pick).
+  - Each step takes ShuffleStep 0.15 s, shorter when (lead - StepStop) / 3 is less, so the feet are still from
+    lead - StepStop (0.1 s). From `backAt` it steps back the same way and ends at the stance.
+  - The travel rule leaves <= NoStep for the hips / tilt: "get under the ball". **[assumption]**, my choice; the spec only
+    caps S.
+- **Not wired on purpose.** The next slice wires hips + rigid platform + footwork together in BodyAnimator / `body`, with
+  T-207's receives-only table before / after. The trunk keys' 12°/frame and the shoulder tilt flip (item 2) come with it.
+- **Row 15 (`tests/ArmReach.spec`), Stance and ReceiveContact, 425 targets each (side ±4, up ±1, depth ±1, 0.5 steps):**
+  - with no cap binding, every target is met (425 / 425, worst 0.0000);
+  - with the game caps: the shift stays inside the caps, the result is never worse than the shoulders alone, the miss = the
+    FK miss at the shifted torso, hand spacing and elbows are kept, and the sideways reach is all the hips' (±0.02);
+  - platform on target (<= 0.15): shoulders alone **3 / 425**, + hips **340 / 425** (Stance), **357 / 425** (ReceiveContact).
+  - At the sweet spot the hips go **back 0.6** (the HipBack cap) in both poses (miss 0.115 / 0.055), which confirms the
+    addendum's "back, even at the sweet spot". Stance needs a +65° shoulder step there (its arms aren't in platform
+    position); ReceiveContact needs +23.5°.
+- **Row 46 (`tests/ReceiveContact.spec`):**
+  - the kinds: none, the lunge, no time -> the lunge, NaN, the shuffle; ball-side foot first, far foot closes; Travel cap;
+  - 6 distances x 3 leads (0.6 / 0.8 / 1.2) x 30 / 60 / 144 = 54 runs, each through the step back. In every run: one foot
+    in the air at a time; the planted foot never skates (<= 0.03 between planted frames); the ball-side foot never crosses
+    behind; hips = the feet's mean, moving <= HipSpeed (12 studs/s); planted and `travel` out from lead - StepStop to the
+    hold's end; back at the stance after the step back.
+- **Mutants (each fails, reverted):**
+  - (m11) no per-axis cap: row 15 "shift inside the caps".
+  - (m12) hips take point - target: row 15 "the hips take the sideways reach" (0 vs -4; the never-worse guard rejects it).
+  - (m47) every shuffle step from t = 0: row 46 "one foot in the air at a time".
+- **Config / TuneList:** `NoStep`, `OneStep`, `ShuffleTime`, `Travel`, `ShuffleStep`, `StepStop`, `HipBack`, `HipUp`.
+  The four timings / the travel are in TuneList (standing rule 1).
+- **Hash:** client pose only (nothing reads the new keys yet). `lune run tools/default_hash --record` measured **5afd20dc** (inputs 6e9b3a3b330d; the Config / TuneList keys are client-only), recorded; check_all: `5afd20dc -> 5afd20dc`.
+- **Studio:** none (pure + rows).
+- **Checks:** `lune run tools/check_all` -> `PASS: all 7 checks (743 s; step 4 local; cache + affected full)`, 300 of 300 specs (the Config edit reaches > 60 %, so the full set ran).
+- **Next (A), per the 2:10 AM order:** T-202 part 2d (A-204 item 1: the pre-started Receive blends in over 0.067 s) + R-212
+  (the pre-started shot's exit), then T-208 part A (wiring: `body` takes the footwork, the hips solve feeds the rigid platform,
+  item 2's tilt through the Waist (R-211), A-206's shape rows, T-207's table before / after, the re-shoot). Q-155 is answered
+  by A-206 (pin the shape; flatness / symmetry row comes with part A).
+- **Rebase note:** the push rebased onto B 5abcea5e (Config) + C 87a88b46 (PoseMath), then onto B 10eb9df2 (R-210, BotDriver); `tools/default_hash.txt` conflicted
+  (both sides recorded 5afd20dc from different inputs). I re-measured on the merged tree and re-ran check_all before the push: `default_hash --record` -> **5afd20dc** (inputs 746f1bee19bd, then 5736239b1a5f after R-210); `check_all` -> `PASS: all 7 checks (626 s)`, then after R-210 `PASS: all 7 checks (674 s; step 4 local; cache + affected full)`.

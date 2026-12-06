@@ -677,14 +677,14 @@ end
 -- pitch ranges. A target off the circle (out of reach, or beside the chest) -> the shape stops short, intact: never one
 -- arm, never a flip (both arms always move by the same `d`). Sideways reach is the body's job (T-208 item 3: hips,
 -- travel, footwork), the shoulder tilt only aims. Returns the solved angles per side ({ pitch, roll, yaw, elbow }, the
--- format of solvePlatform), the platform point's miss (studs, by FK) and `d` (degrees).
+-- format of solvePlatform), the platform point's miss (studs, by FK), `d` (degrees) and (T-208 item 3) the solved pose.
 function ArmReach.solveRigidPlatform(
 	torsoCF: CFrame,
 	pose: Pose,
 	target: Vector3,
 	rig: ArmRig,
 	proximal: number
-): ({ [Side]: { number } }, number, number)
+): ({ [Side]: { number } }, number, number, Pose)
 	local p0 = ArmReach.platformPoint(torsoCF, pose, rig, proximal)
 	local axis = torsoCF.RightVector
 	local pivot = ArmReach.shoulderPos("Right", torsoCF, rig, pose)
@@ -724,7 +724,57 @@ function ArmReach.solveRigidPlatform(
 		out = ArmReach.apply(out, side, (s.pitch or 0) + step, s.roll or 0, s.yaw or 0, e.pitch or 0, 1)
 	end
 	local miss = (target - ArmReach.platformPoint(torsoCF, out, rig, proximal)).Magnitude
-	return solved, miss, step
+	return solved, miss, step, out
+end
+
+-- T-208 item 3 (part C): the hips go where the rigid platform needs them. `caps` bound the hips' shift in `frame`'s axes
+-- (the root's: X right, Y up, Z back): |X| <= side, -down <= Y <= up, -fore <= Z <= back. The shoulders aim first (the
+-- rigid solve's nearest point on its circle at the current shift), then the hips take what that point still misses,
+-- clamped to the caps (the clamp is the nearest allowed shift: the box is axis-aligned in an orthonormal frame); a few
+-- rounds of the two (each never raises the miss) settle both. With no cap binding, one round lands the platform exactly
+-- (a translation moves the whole circle). Returns the shift (in `frame`'s axes, studs; add it to the Root offset), the
+-- solved angles per side, the miss (studs, by FK at the shifted torso), the shared step (deg) and the solved pose.
+export type HipCaps = { side: number, back: number, fore: number, down: number, up: number }
+local HIP_ROUNDS = 4
+function ArmReach.hipsForRigidPlatform(
+	torsoCF: CFrame,
+	pose: Pose,
+	target: Vector3,
+	rig: ArmRig,
+	proximal: number,
+	frame: CFrame,
+	caps: HipCaps
+): (Vector3, { [Side]: { number } }, number, number, Pose)
+	local rot = frame.Rotation
+	local function cap(v: number, lo: number, hi: number): number
+		return math.clamp(v, -math.max(lo, 0), math.max(hi, 0))
+	end
+	local shift = Vector3.zero
+	local solved, miss, step, out = ArmReach.solveRigidPlatform(torsoCF, pose, target, rig, proximal)
+	for _ = 1, HIP_ROUNDS do
+		if miss < 1e-4 then
+			break
+		end
+		-- the shape's point at this step, unshifted: the hips want target - that point
+		local point = ArmReach.platformPoint(torsoCF, out, rig, proximal)
+		local want = rot:PointToObjectSpace(target - point)
+		local nextShift = Vector3.new(
+			cap(want.X, caps.side, caps.side),
+			cap(want.Y, caps.down, caps.up),
+			cap(want.Z, caps.fore, caps.back)
+		)
+		local moved = torsoCF + rot * nextShift
+		local s2, m2, d2, o2 = ArmReach.solveRigidPlatform(moved, pose, target, rig, proximal)
+		if m2 > miss then
+			break -- never worse (alternating nearest points can't raise it; a float tie keeps the last)
+		end
+		local gain = miss - m2
+		shift, solved, miss, step, out = nextShift, s2, m2, d2, o2
+		if gain < 1e-6 then
+			break
+		end
+	end
+	return shift, solved, miss, step, out
 end
 
 -- Test readout: the Levenberg-Marquardt steps the last ArmReach.solve took.
