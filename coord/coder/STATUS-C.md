@@ -1218,7 +1218,7 @@
 - **Checks after the follow-up:** `[check_all] PASS: all 7 checks (737 s; step 4 local; cache + affected 22 of 298 specs)`; test_all 225
   passed + 3030 cached + 1 unaffected + 2 pending = 3258.
 
-### STANDBY DebugGate mutation rows — DONE: 13-mutant sweep, `on()` had no row (7 survivors); 1 new row kills 4, 3 equivalent (Coder C)
+### STANDBY DebugGate mutation rows â€” DONE: 13-mutant sweep, `on()` had no row (7 survivors); 1 new row kills 4, 3 equivalent (Coder C)
 - **Pick:** lane C's queue is done (T-207 a4eedff + follow-up 5aa2a87 await review; R-193 part 2 fixed at a287fac, Studio row owed by
   A); T-177 waits on the human's key; B's open items are bot files. Handbook 04 standby "add a missing mutation row":
   `tests/DebugGate.spec` had no mutation notes, and DebugGate is the one rule for when the server's NetDebug bridges exist (trust,
@@ -1227,7 +1227,7 @@
   attribute read / return) vs its spec: **6 killed, 7 survived, every survivor in `on()`**: no row ran it, so `on()` returning
   `true` (every debug bridge on a live server) passed the spec. Driver: a throwaway script in `.cache/` (not committed).
 - **Row (`tests/DebugGate.spec.luau`, `mutation:` row, fast):** the module loaded with a fake `game` (RunService.IsStudio) and
-  `workspace` (GetAttribute) via `luau.load` + `environment` (Signal.spec's pattern); `on()` over Studio true / false × the
+  `workspace` (GetAttribute) via `luau.load` + `environment` (Signal.spec's pattern); `on()` over Studio true / false Ã— the
   attribute nil / true / "true" / 1 / false / 0 equals `studio or attr == true`, reads `NetEngineTest`, and a live server (not
   Studio, no attribute) gives false.
 - **After: 10 of 13 killed, 3 equivalent** (reasons in the spec's comment: the literal attribute name, `isStudio == true` vs
@@ -1235,5 +1235,30 @@
 - **Hash:** tests only, no src change; a1ba1027.
 - **Checks:** `[check_all] PASS: all 7 checks (429 s; step 4 local; cache + affected 22 of 298 specs)`; test_all 232 passed +
   3024 cached + 1 unaffected + 2 pending = 3259.
+- **Studio:** none.
+- **Next (C):** STANDBY until a lane-C item is queued; T-177 after the human's key.
+
+### STANDBY ClientSettings mutation rows â€” DONE: the spec never loaded `ClientSettings.luau`; 4 new rows kill 24 of 26 mutants, 2 equivalent (Coder C)
+- **Pick:** lane C's queue is still empty (T-207 + the DebugGate rows await review; T-177 waits on the human's key; B's open items
+  are bot files). Handbook 04 standby "add a missing mutation row": `tests/ClientSettings.spec` had no mutation notes. Claim 2952e52.
+- **Finding:** the spec's five rows only run `shared/SettingsStore` (+ one Actions row). Nothing loaded
+  `src/client/ClientSettings.luau`, so **every** mutant of it survived by construction: `set` firing `Edited` on every call (a save
+  per no-op), `applySaved` going through `set` (the server's load sent straight back as a save), `applySaved` without its type gate
+  (a wrong-typed saved value throws inside the load), `export` returning the defaults (every save writes defaults).
+- **Rows (`tests/ClientSettings.spec.luau`, 4 `mutation:` rows, fast):** the module loaded with a fake `game` / `require` via
+  `luau.load` + `environment` (DebugGate.spec's pattern; the three shared modules it requires are the real ones):
+  1. starts at `SettingsSchema.defaults()` (incl. Bindings), `get` reads the store, unknown key throws, two loads = two stores;
+  2. `set`: `Changed` then `Edited` once per real change with the stored value, nothing for the same value, a bad edit throws and
+     fires nothing;
+  3. `applySaved`: values applied with `Changed` only (no `Edited`); unknown keys and wrong types skipped without an error while
+     the rest of the table still applies;
+  4. a partial saved `Bindings` is stored merged over the defaults; `bindings()` fills every action even over a partial stored
+     table; `export` is every default key at its current value and nothing else.
+- **Sweep after: 24 of 26 killed, 2 equivalent** (reasons in the spec's comment: `applySaved` without `defaults[key] ~= nil`, since
+  no iterated value has type "nil"; the store built from a clone of `defaults`, since SettingsStore clones and never writes them).
+  Driver: a throwaway script in `.cache/mutcs/` (backup inside my worktree, not `/tmp`; not committed). No bug found in the module.
+- **Also:** the DebugGate entry above had cp1252 dashes / signs (invalid UTF-8) from my last append; re-encoded as UTF-8, text unchanged.
+- **Hash:** tests only, no src change; a1ba1027.
+- **Checks:** `[check_all] PASS: all 7 checks (317 s; step 4 local; cache + affected 21 of 298 specs)`; test_all 232 passed + 3028 cached + 1 unaffected + 2 pending = 3263.
 - **Studio:** none.
 - **Next (C):** STANDBY until a lane-C item is queued; T-177 after the human's key.
