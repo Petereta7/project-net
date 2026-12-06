@@ -693,3 +693,4 @@
 - **9:15 AM PST Dec 6 — your two set timings → T-225 (lane B):** fit: a set rises ≈ 28° above a level look, the lift fading to none by 45°; full power ≈ 91 studs/s level → ≈ 99 at 45° (was 63.5). Physics unchanged; bots aim through the same rule.
 - **DECIDED 9:18 AM PST Dec 6:** "yes any new information we find can overwrite old": newer measurements and picks replace older decisions on the same point (TASKS standing rule).
 - **9:22 AM PST Dec 6 — your timings were at max jump height → T-225 refit:** lift ≈ 22° (not 28), full power ≈ 86 level → ≈ 94 at 45°.
+- **9:28 AM PST Dec 6 — your receive timing → T-227 (lane B, with the set / stamina batch):** a full level receive from our baseline lands 2 behind their 10-ft line in 2.36 s: distance ≈ 83 (was 53), arc ≈ 39 studs high (was 16); the arc scales with power only. The spike fit (T-226) moved to coder C to keep both lanes busy.

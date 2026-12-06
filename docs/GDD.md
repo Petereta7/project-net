@@ -125,6 +125,7 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 - Tap = minimum jump. Mid-air: no double jump.
 
 ### 3.4 Receive (bump)
+- **Full power (human 9:27–9:28 AM PST Dec 6, T-227; his timing):** a full receive from our baseline (standing, camera level) lands 2 studs behind the opponent's 10-ft line in 2.36 s: `Receive.LongDistance` ≈ 83 (was 52.9), `Receive.ArcHeight` ≈ 39 (was 16). The arc scales with the power (charge × touch power) only, never with where you aim: "the position you are receivng to wont affect anything".
 - RMB on ground → bump stance. Hold LMB to charge receive (0→1 over `TUNE 0.35s`).
 - Release when the ball is inside the receive hitbox: a **thick slab at the centre of the body, tilted forward so it's closer to flat
   than upright** (human, from SPIKED; **front edge low, back edge high**, thin, barely larger than the character: `TUNE` 9.2 wide × 1.6 thick × 6 long — doubled by the human 2026-11-24, T-037; ≈30° from flat). Hitboxes are drawn on screen (debug).
