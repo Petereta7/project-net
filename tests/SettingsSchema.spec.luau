@@ -292,4 +292,154 @@ return function(test)
 		expect.equal(SettingsSchema.snap(89.6, fov), 90)
 		expect.equal(SettingsSchema.snap(5, { min = 0, max = 10 }), 5, "no step: clamp only")
 	end)
+	-- Mutation rows (STANDBY, Coder C, Dec 5): a 65-mutant sweep over src/shared/SettingsSchema.luau, run against this spec,
+	-- left 32 survivors. The 6 rows below kill 27 (each mutant survived before the rows and fails them now). The other 5 are
+	-- equivalent (no result differs):
+	-- * isInputName without `type(name) == "string"`: a non-string key reads nil from both sets (NaN included);
+	-- * sanitizeBindings' `break` -> `continue`: every name after the cap is past it too;
+	-- * sanitize without `type(key) ~= "string"`: a non-string key has no default, so the next test drops it;
+	-- * sanitize without `default == nil`: a present value is never of type "nil", so the type test drops it;
+	-- * rebind without `previous ~= name`: when previous == name, `other` holds name, so `table.find(list, previous)` is
+	--   truthy and the same branch (remove) runs;
+	test(
+		"mutation: the allowlist refuses Escape / W A S D / Slash / Super, keeps every other letter, digit and mouse button; every labelled action is one Controls row",
+		function()
+			for _, refused in
+				{ "Escape", "W", "A", "S", "D", "Slash", "LeftSuper", "RightSuper", "Unknown", "Menu", "" }
+			do
+				expect.equal(SettingsSchema.isInputName(refused), false, refused)
+			end
+			for _, letter in string.split("BCEFGHIJKLMNOPQRTUVXYZ", "") do
+				expect.truthy(SettingsSchema.isInputName(letter), letter)
+			end
+			for _, digit in { "Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine" } do
+				expect.truthy(SettingsSchema.isInputName(digit), digit)
+				expect.truthy(SettingsSchema.isInputName(`Keypad{digit}`), `Keypad{digit}`)
+			end
+			for _, mouse in { "MouseButton1", "MouseButton2", "MouseButton3" } do
+				expect.truthy(SettingsSchema.isInputName(mouse), mouse)
+				expect.truthy(SettingsSchema.isMouseName(mouse), mouse)
+			end
+			expect.equal(SettingsSchema.isMouseName("E"), false)
+			expect.equal(SettingsSchema.isMouseName("Space"), false)
+			local seen = {}
+			for _, action in SettingsSchema.ControlsRows do
+				expect.equal(seen[action], nil, `{action} listed once`)
+				seen[action] = true
+			end
+			for action in Actions.Labels do
+				expect.truthy(seen[action], `{action} has a Controls row`)
+			end
+		end
+	)
+
+	test(
+		"mutation: snap clamps without a step, ignores a step of 0, trims float noise and never rounds past max",
+		function()
+			expect.equal(SettingsSchema.snap(15, { min = 0, max = 10 }), 10)
+			expect.equal(SettingsSchema.snap(-3, { min = 0, max = 10 }), 0)
+			expect.equal(SettingsSchema.snap(1.5, { min = 0, max = 3, step = 0 }), 1.5, "step 0: clamp only")
+			local sens = (Config.Settings.Ranges :: any).MouseSensitivity
+			-- 0.2 + 2 * 0.05 is 0.30000000000000004 in doubles; the trim makes it 0.3
+			expect.equal(SettingsSchema.snap(0.31, sens), 0.3)
+			expect.equal(SettingsSchema.snap(1.16, sens), 1.15)
+			-- max isn't on the step grid: 1 rounds up to 3 * 0.4 = 1.2, then is clamped back to 1
+			expect.equal(SettingsSchema.snap(1, { min = 0, max = 1, step = 0.4 }), 1)
+		end
+	)
+
+	test(
+		"mutation: defaults reads the given schema; mergeBindings copies, and drops Move / unknown actions",
+		function()
+			local d = SettingsSchema.defaults({ defaults = { Volume = 5 }, ranges = {} })
+			expect.equal(d.Volume, 5)
+			expect.equal(d.ShiftLock, nil, "not the default schema")
+			expect.equal(d.Bindings.Jump[1], "Space")
+			local saved = { Jump = { "E" }, Move = { "Up" }, Bogus = { "K" } }
+			local merged = SettingsSchema.mergeBindings(saved :: any)
+			expect.equal(merged.Bogus, nil)
+			local defaultMove = SettingsSchema.defaultBindings().Move
+			expect.equal(
+				merged.Move and table.concat(merged.Move, ","),
+				defaultMove and table.concat(defaultMove, ",")
+			)
+			expect.truthy(merged.Jump ~= saved.Jump, "a copy")
+			merged.Jump[1] = "X"
+			expect.equal(saved.Jump[1], "E", "saved unchanged")
+		end
+	)
+
+	test(
+		"mutation: rebind leaves the input untouched, binds an action that had nothing, and never duplicates a name",
+		function()
+			local before = SettingsSchema.defaultBindings()
+			SettingsSchema.rebind(before, "Dive", "F")
+			expect.equal(
+				table.concat(before.SetForward, ","),
+				"F",
+				"the other action's list in the input is unchanged"
+			)
+			-- an action with no bindings yet takes the key; the old user is left with nothing to swap
+			local fresh, other = SettingsSchema.rebind({ Jump = { "Space" } }, "Dive", "Space")
+			expect.equal(other, "Jump")
+			expect.equal(table.concat(fresh.Dive, ","), "Space")
+			expect.equal(#fresh.Jump, 0)
+			-- the other action already holds our previous key: it drops the taken key instead of holding ours twice
+			local dup, other2 =
+				SettingsSchema.rebind({ Jump = { "Space" }, Dive = { "E", "Space" } }, "Jump", "E")
+			expect.equal(other2, "Dive")
+			expect.equal(table.concat(dup.Dive, ","), "Space")
+			expect.equal(table.concat(dup.Jump, ","), "E")
+		end
+	)
+
+	test(
+		"mutation: sanitize drops a non-table Bindings, duplicate names, -inf; a non-string encoding is refused; the size limit is inclusive",
+		function()
+			local clean = SettingsSchema.sanitize({ Bindings = "Space", ShiftLock = true }, encode) :: any
+			expect.equal(clean.Bindings, nil)
+			expect.equal(clean.ShiftLock, true)
+			local dup = SettingsSchema.sanitize({ Bindings = { Jump = { "E", "E", "G" } } }, encode) :: any
+			expect.equal(
+				table.concat(dup.Bindings.Jump, ","),
+				"E",
+				"the cap counts entries, the duplicate is dropped"
+			)
+			local schema: SettingsSchema.Schema = { defaults = { Sensitivity = 1 }, ranges = {} }
+			local neg = SettingsSchema.sanitize({ Sensitivity = -math.huge }, encode, schema) :: any
+			expect.equal(neg.Sensitivity, nil, "-inf dropped")
+			local _, why = SettingsSchema.sanitize({}, function(_: any): any
+				return 5
+			end)
+			expect.equal(why, "not encodable")
+			local limit = Config.Settings.MaxPayloadBytes
+			local atLimit, whyAt = SettingsSchema.sanitize({ ShiftLock = true }, function(_: any): string
+				return string.rep("x", limit)
+			end)
+			expect.equal(whyAt, nil)
+			expect.equal((atLimit :: any).ShiftLock, true)
+			local _, whyOver = SettingsSchema.sanitize({ ShiftLock = true }, function(_: any): string
+				return string.rep("x", limit + 1)
+			end)
+			expect.equal(whyOver, "too large")
+		end
+	)
+
+	test(
+		"mutation: an old CameraKick needs a numeric ScreenEffects default; without a range it loads as 100 / 0",
+		function()
+			local none: SettingsSchema.Schema = { defaults = { ShiftLock = true }, ranges = {} }
+			local a = SettingsSchema.sanitize({ CameraKick = true }, encode, none) :: any
+			expect.equal(count(a), 0, "no ScreenEffects setting -> nothing added")
+			local noRange: SettingsSchema.Schema = { defaults = { ScreenEffects = 50 }, ranges = {} }
+			expect.equal(
+				(SettingsSchema.sanitize({ CameraKick = true }, encode, noRange) :: any).ScreenEffects,
+				100
+			)
+			expect.equal(
+				(SettingsSchema.sanitize({ CameraKick = false }, encode, noRange) :: any).ScreenEffects,
+				0
+			)
+		end
+	)
 end

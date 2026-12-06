@@ -1071,3 +1071,32 @@
 - **Checks:** `[check_all] PASS: all 7 checks (622 s; step 4 local; cache + affected 23 of 298 specs)`; test_all 322 passed + 2914 cached + 1 unaffected + 2 pending = 3239. Studio: none.
 - **Studio:** none (T-206 is off A's Studio path).
 - **Next (C):** STANDBY until a lane-C item is queued; T-177 after the human's key.
+
+### STANDBY SettingsSchema mutation rows — DONE: 65-mutant sweep, 6 new rows kill 27 of 32 survivors, 5 equivalent (Coder C)
+- **Pick:** lane C's queue is done (T-206 a104af5 awaits review); T-177 waits on the human's key; B's open items are bot files (R-069
+  fix 3 (b) claimed by B, fix 2, R-077, T-204). Handbook 04 standby "add a missing mutation row": `tests/SettingsSchema.spec` had no
+  mutation notes, and SettingsSchema is the server's validation of every SettingsSave payload (trust / data, lane C; the companion of
+  the SettingsWriter rows). Claim eab5c78.
+- **Sweep:** 65 line-targeted mutants over `src/shared/SettingsSchema.luau` (allowlist / mouse / bindable tests, the key lists,
+  display, snap's two clamps / step guard / rounding / float trim, toBinding, defaults, mergeBindings, userOf, rebind's copy / nil guard
+  / swap conditions, sanitizeBindings' guards / cap / dedupe / empty drop, merge, joinMerge, sanitize's encode / size / key / type /
+  finite / clamp checks, the CameraKick legacy path, ControlsRows) vs its spec: **33 killed, 32 survived**. Driver: a throwaway script
+  outside the repo (string-replace per mutant, run the spec, restore).
+- **Rows (`tests/SettingsSchema.spec.luau`, 6 `mutation:` rows, fast):** (1) the allowlist refuses Escape / W A S D / Slash / Super /
+  Unknown, keeps the other 22 letters, both digit rows and the 3 mouse buttons, `isMouseName`, and every labelled action is exactly one
+  Controls row; (2) snap clamps without a step, a step of 0 clamps only, the trim gives 0.3 / 1.15 exactly (0.2 + 2 × 0.05 is
+  0.30000000000000004), an off-grid max is clamped back after rounding; (3) `defaults(schema)` reads the given schema, `mergeBindings`
+  copies the saved lists and drops Move / unknown actions; (4) `rebind` leaves the other action's input list untouched, binds an action
+  that had no list, and never leaves a name on two actions (the other action already holding our old key drops the taken one);
+  (5) sanitize drops a non-table Bindings, a duplicate name (the cap counts entries), −inf; a non-string encoding is "not encodable";
+  exactly MaxPayloadBytes passes, one byte more is "too large"; (6) an old CameraKick adds nothing without a numeric ScreenEffects
+  default, and loads as 100 / 0 when ScreenEffects has no range.
+- **After: 60 of 65 killed, 5 equivalent** (reasons in the spec's comment: isInputName's string test, the cap's `break` vs
+  `continue`, sanitize's `type(key)` and `default == nil` tests, rebind's `previous ~= name`).
+- **Noted, not changed (src comment):** snap's comment says "0.2 + 17 * 0.05 reads 1.05, not 1.0500000000000003", but that sum is
+  exactly 1.05 in doubles; 0.2 + 2 × 0.05 is the noisy one (row 2 pins it). Left for the module's next src change (the hash cache keys
+  on the src tree).
+- **Hash:** tests only, no src change; a1ba1027.
+- **Checks:** `[check_all] PASS: all 7 checks (558 s; step 4 local; cache + affected 21 of 298 specs)`; test_all 254 passed +
+  2988 cached + 1 unaffected + 2 pending = 3245. Studio: none.
+- **Next (C):** STANDBY until a lane-C item is queued; T-177 after the human's key.
