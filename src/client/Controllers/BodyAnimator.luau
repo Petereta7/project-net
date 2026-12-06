@@ -253,6 +253,9 @@ type CharState = {
 	rcBody: RcBody?, -- T-202 part 2b: the body layer's inputs (budget, zones, weight, the planted ankles it steps from)
 	rcHip: Vector3?, -- T-208 part A step 1: the rigid platform's hip shift last frame (root axes; the HipSpeed cap's start)
 	rcFeet: RcFeet?, -- T-208 part A step 2: the step-shuffle's feet (outlives the contact while stepping back)
+	rcCommit: number?, -- A-214 item 1: live time of the receive plan's first frame
+	rcLand: number?, -- A-214 item 1: live time every foot of the plan is down (ReceiveContact.tiltLand)
+	rcTiltOut: number, -- A-214 item 1: the tilt's ease-out phase (ReceiveContact.tiltOut; 1 = held)
 	diveRc: ReceiveContact.DiveState, -- T-202 part 2c item 10: the dive's forearm contact, latched once per dive shot
 	diveSolve: { [string]: { number } }, -- T-202 part 2c item 10: the reaching arm's last solve (warm start, step limit)
 	animator: Animator?, -- T-202 part 2a: the rig's Animator (EvaluationThrottled), found lazily
@@ -521,6 +524,7 @@ local function newState(
 		holdSwitch = 0,
 		holdK = 1,
 		holdTarget = nil,
+		rcTiltOut = 1,
 		holdBlend = 1,
 		output = NONE,
 		oneShot = nil,
@@ -1399,6 +1403,7 @@ local function clearRc(st: CharState, keepBody: boolean?)
 	table.clear(st.rc)
 	st.rcTarget, st.rcTc, st.rcN = nil, nil, nil
 	st.rcReal, st.rcNudge = nil, nil
+	st.rcCommit, st.rcLand, st.rcTiltOut = nil, nil, 1 -- A-214: no tilt is drawn without rcTarget
 	if not keepBody then
 		st.rcBody = nil
 		st.rcHip = nil
@@ -1432,7 +1437,9 @@ local function rcBodyLayer(
 	-- T-208 part A step 2: while the step-shuffle is drawn, the layer plants from the feet it moved this frame
 	local out, info =
 		ReceiveContact.body(pose, body.b, body.zones, w, legs, feetBase or body.base, rcP, body.prev, dt)
-	body.prev = if info then { shift = info.shift, want = info.want, pose = info.pose } else nil
+	body.prev = if info
+		then { shift = info.shift, want = info.want, pose = info.pose, step = info.step }
+		else nil
 	if info == nil and not (w > 1e-4) then
 		st.rcBody = nil -- let go fully (the stepping leg has caught up)
 	end
@@ -1601,6 +1608,21 @@ local function armReach(
 					end
 					st.reachMode, st.reachBall, st.rcTarget, st.rcTc = mode, f.pc, f.target, f.tc
 					st.rcN = f.n
+					if rcP.Rigid >= 0.5 then
+						-- A-214 item 1: the tilt eases in once every foot is down: the plan's commit, the shuffle's last
+						-- plant, the body layer's step (full at tcRead - IkFull); live time (the drawn clock's lead)
+						if st.rcCommit == nil or f.fwT0 == path.t then
+							st.rcCommit = now
+						end
+						local rf = st.rcFeet
+						local last = if rf then rf.fw.steps[#rf.fw.steps] else nil
+						st.rcLand = ReceiveContact.tiltLand(
+							st.rcCommit :: number,
+							if rf and last then rf.t0 + last.t1 else nil,
+							now + (f.tcRead - path.t),
+							rcP
+						)
+					end
 					st.rcReal = f.target + (f.real - f.pc)
 					local last = st.rcBody
 					local keep = last ~= nil
@@ -1684,7 +1706,12 @@ local function armReach(
 	end
 	if feet and rcP then
 		if feet.backAt == nil and not planLive then
-			local holdEnd = if hit then hit.at + rcP.IkRelease else now
+			-- A-214: never before the tilt has eased out (it falls over TiltIn x its phase from now): shoulders level
+			-- while a foot is in the air; the touch's IkRelease (0.2) already covers TiltIn (0.15)
+			local holdEnd = math.max(
+				if hit then hit.at + rcP.IkRelease else now,
+				now + math.max(rcP.TiltIn, 0) * st.rcTiltOut
+			)
 			feet.backAt = feet.t0 + ReceiveContact.backFrom(feet.fw, holdEnd - feet.t0)
 		end
 		local back = ReceiveContact.backStep(feet.fw, rcP)
@@ -1707,6 +1734,10 @@ local function armReach(
 		-- T-202 part 2b: the lunge / hips / zone trunk first
 		pose, torso = rcBodyLayer(st, pose, bodyW, dt, rcP, feetBase), nil
 	end
+	if rcP and rcP.Rigid >= 0.5 and not skip then
+		-- A-214 item 1: the tilt eases out over TiltIn once the contact is no longer ahead
+		st.rcTiltOut = ReceiveContact.tiltOut(st.rcTiltOut, planLive, dt, rcP)
+	end
 	local w, mode, ball = st.reachW, st.reachMode, st.reachBall
 	if w <= 1e-3 or mode == nil or ball == nil then
 		table.clear(st.reachSolve)
@@ -1724,11 +1755,34 @@ local function armReach(
 		leanDeg = rcP.MaxLean * need
 	end
 	-- T-208 item 2: with the rigid platform the trunk doesn't lean toward the ball (on our rig that drops the ball-side
-	-- shoulder and buys reach the feet and hips give); it tilts the platform's face toward the pass, ball-side shoulder up
+	-- shoulder and buys reach the feet and hips give); it tilts the platform's face toward the pass, ball-side shoulder up.
+	-- A-214 item 1: + TiltSide x the side share, the whole roll x s (level while a foot is in the air); item 2 lever 2:
+	-- the pelvis drops the near hip first (PelvisRoll; the Waist carries the shoulder line back)
+	local tiltS = if rcTarget
+			and rcP
+			and rcP.Rigid >= 0.5
+		then ReceiveContact.tiltShare(now, st.rcLand, st.rcTiltOut, rcP)
+		else 0
+	local tiltSd = if rcBody and rcP then ReceiveContact.tiltSide(rcBody.b, rcP) else 0
+	if rcTarget and rcP and rcP.Rigid >= 0.5 and rcP.PelvisRoll > 0 then
+		local pelvis = ReceiveContact.applyPelvis(
+			pose,
+			-rcP.PelvisRoll * tiltS * tiltSd * math.clamp(w, 0, 1),
+			rigidLegs() :: any,
+			rcP
+		)
+		if pelvis ~= pose then
+			pose, torso = pelvis, nil
+		end
+	end
 	local leaned = if rcTarget
 			and rcP
 			and rcP.Rigid >= 0.5
-		then ReceiveContact.applyTilt(pose, ReceiveContact.tilt(st.rcN, st.source:rootCFrame(), rcP), w)
+		then ReceiveContact.applyTilt(
+			pose,
+			ReceiveContact.tiltRoll(st.rcN, st.source:rootCFrame(), tiltSd, tiltS, rcP),
+			w
+		)
 		else ArmReach.lean(mode, st.source:rootCFrame(), pose, rcTarget or ball, rig, leanDeg, w)
 	if leaned ~= pose then
 		pose, torso = leaned, nil
@@ -1749,13 +1803,15 @@ local function armReach(
 		elseif rcP.Rigid >= 0.5 then
 			local bodyNow = st.rcBody
 			local bodyShift = if bodyNow and bodyNow.prev then bodyNow.prev.shift else nil
+			-- A-214 item 2: the hips may sit over the feet's mean (the body layer's step widens the side cap by half)
+			local bodyStep = if bodyNow and bodyNow.prev then bodyNow.prev.step else nil
 			local moved, s, info = ArmReach.rigidReceive(
 				st.source:rootCFrame(),
 				pose,
 				rcTarget,
 				rig,
 				rcP.Proximal,
-				ReceiveContact.rigidCaps(bodyShift, rcP),
+				ReceiveContact.rigidCaps(bodyShift, rcP, bodyStep),
 				rigidLegs(),
 				w,
 				st.rcHip or Vector3.zero,
@@ -2731,6 +2787,9 @@ local CHECKPOINT_FIELDS = {
 	"rcBody", -- T-202 part 2b: the body layer's inputs (base / shift set in place: copied)
 	"rcHip", -- T-208 part A step 1: a Vector3 (immutable)
 	"rcFeet", -- T-208 part A step 2: backAt / base set in place (copied); fw is never mutated
+	"rcCommit", -- A-214 item 1: numbers
+	"rcLand",
+	"rcTiltOut",
 	"diveRc", -- T-202 part 2c item 10: mutated in place by ReceiveContact.diveFrame (copied)
 	"diveSolve",
 	"runPhase",

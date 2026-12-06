@@ -1915,6 +1915,15 @@ local Config = {
 			-- replaces the side zone keys' Waist roll below (which drops the ball-side shoulder: + roll = left shoulder
 			-- down, by FK) and the reach lean (ArmReach.lean): the reach comes from the feet and hips, the tilt only aims.
 			TiltMax = 20, -- deg [assumption: no measured frontal-plane data, SIDE_RECEIVE.md §6]
+			-- A-214 item 1: the visible technique cue on top of the normal's term (which is ~1 deg on our build): the Waist
+			-- rolls the ball-side shoulder up by TiltSide x the side share (ReceiveContact.tiltRoll), all of it gated by s =
+			-- smoothstep of a phase that rises over TiltIn once both feet are planted (level while stepping) and falls
+			-- over TiltIn at the touch / a lifted foot. Total <= TiltMax. Rigid only.
+			TiltSide = 12, -- deg [assumption: no measured frontal-plane data, SIDE_RECEIVE.md §6; ~0.4 stud on the shoulder line]
+			TiltIn = 0.15, -- s [assumption: technique.md §2 item 5, T-208 item 6 "angle set by tc - 0.15"]
+			-- A-214 item 2 lever 2: the pelvis rolls the near hip down by PelvisRoll x s x the side share (the Waist carries
+			-- the shoulder line back, so item 1's tilt still shows; legs re-pinned). 0 = off (row 62's table: STATUS A-214).
+			PelvisRoll = 0, -- deg [I: OUT_OF_REACH.md / out-of-reach/report.md §5.1, up to 12]
 			ZoneKeys = {
 				-- T-205 (human 4:15 PM Dec 5): the trunk stays square to the root's look (the camera with ShiftLock): no Waist
 				-- yaw, no near-hip turn-out; the side reach is the sideways lean (Waist roll, inside shoulder down), the wide

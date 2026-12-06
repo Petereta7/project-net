@@ -338,6 +338,16 @@ add("Animation", "Anim.ReceiveContact.PassRise", 0.25, 0, 8, "Receive contact: n
 add("Animation", "Anim.ReceiveContact.Travel", 0.1, 0, 5, "Receive contact: shuffle travel cap (studs)") -- T-208
 add("Animation", "Anim.ReceiveContact.Rigid", 1, 0, 1, "Receive contact: rigid platform (1 = on)") -- T-208 part A
 add("Animation", "Anim.ReceiveContact.TiltMax", 1, 0, 40, "Receive contact: platform tilt max (deg)") -- T-208 item 2
+add("Animation", "Anim.ReceiveContact.TiltSide", 1, 0, 25, "Receive contact: ball-side-up tilt (deg)") -- A-214
+add("Animation", "Anim.ReceiveContact.TiltIn", 0.01, 0, 0.5, "Receive contact: tilt ease in / out (s)") -- A-214
+add(
+	"Animation",
+	"Anim.ReceiveContact.PelvisRoll",
+	1,
+	0,
+	20,
+	"Receive contact: pelvis roll, near hip down (deg)"
+) -- A-214
 add("Animation", "Anim.ReceiveContact.TcEase", 0.01, 0, 0.2, "Receive contact: tc switch ease (s)") -- T-202 2d
 add("Animation", "Anim.ReceiveContact.TcJump", 0.005, 0, 0.1, "Receive contact: tc switch threshold (s)") -- T-202 2d
 add(

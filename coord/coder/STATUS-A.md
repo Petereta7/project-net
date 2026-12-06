@@ -8236,3 +8236,45 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
   804 passed + 2592 cached + 1 unaffected + 2 pending = 3399.
 - **Next (A):** the A-206 shape / PoseGuard / 12° rows incl. A-209's flat-ball armings while Q-163 is open; then Q-163's answer; then
   the re-shoot with Rigid on.
+
+### A-214 — items 1 + 2 IN CODE behind Rigid 0: the visible ball-side-up tilt (TiltSide 12, level while a foot is in the air) and both reach levers measured; neither lever gets the one-step / shuffle balls back to their lean numbers → Q-165 (Coder A)
+- **Item 1 (the tilt):** pure `ReceiveContact.tiltRoll(n, rootCF, side, s, p)` = clamp(s × (the normal's term `tilt` + `TiltSide` × side),
+  ±TiltMax). `side` = `tiltSide(b)` = lunge.X / LungeReach (right +), and a right ball gets + roll (= right shoulder up by FK, row 64b).
+  `s` = `tiltShare(t, land, out)` = smoothstep over `TiltIn` from `land` × smooth(out). `land` = `tiltLand(commit, shuffle's last plant,
+  tc − IkFull)` is the time every foot of the plan is down (the body layer's near foot is lifted until its ramp is full at tc − IkFull).
+  It is exact in time: an integrated per-frame phase I tried first was frame-quantized at the landing (30 vs 60 fps gap 0.28) and was
+  dropped. `out` = `tiltOut` rises / falls dt / TiltIn while the contact is / isn't ahead, so the tilt eases out from the touch over
+  TiltIn. The normal's term is also × s, so the shoulders are level while stepping (deviation from the answer's formula, ≤ 1.6°;
+  m77 pins it). BodyAnimator: `rcCommit` / `rcLand` (set in the frame branch, live time via the drawn clock's lead) / `rcTiltOut`
+  (all checkpointed, cleared in `clearRc`). The shuffle's step back starts no earlier than now + TiltIn × out (the touch's IkRelease
+  0.2 already covers it; the no-touch path waits ≤ 0.15). Config + TuneList: `TiltSide` 12 (0…25), `TiltIn` 0.15 (0…0.5).
+- **Item 2 lever 1:** `rigidCaps(bodyShift, p, step)`: side cap + the body layer's step / 2 (`BodyPrev.step`; both plan kinds, since the
+  body layer steps on shuffle balls too). **Lever 2:** `applyPelvis(pose, roll, legs, p)` (Root roll near hip down, Waist carries it back,
+  legs re-pinned, soles planted) behind `PelvisRoll` (Config + TuneList 0…20), **built at 0**. FK on the Stance: Root −12 / Waist +12
+  moves the shoulder midpoint 0.07 toward the ball and the platform point 0.00, so it buys nothing.
+- **Row 62 (60 fps contact gap; the target was each ball's lean number + 0.10):** table in Q-165. Built path (TiltSide 12 + lever 1):
+  one-step balls 1.41–1.93 (lean 0.36–0.82), shuffle 0.68 / 0.86 / 1.28 / 1.79 (lean 0.37 / 0.33 / 0.38 / 0.61), centre balls unchanged.
+  The tilt itself costs 0.05–0.48: by FK a 12° Waist roll moves the platform point 0.17 toward the **lower** shoulder, so ball-side up
+  moves it away. Lever 1 gives 0.03–0.28. **No ball meets the target; per A-214 item 3 they are all reported as out-of-reach, and the
+  lean is not brought back.** Q-165 proposes a single step-close for the one-step balls (feet, not trunk).
+- **Row 62 cross-rate bound (R-220):** asserted on what BodyAnimator can run (g0, g1, TiltSide 0 + lever 1, TiltSide 12 + lever 1):
+  worst **0.0569**. The comparison-only pipelines (TiltSide 0 / 12 without lever 1, PelvisRoll 12) are printed: worst 0.157 (right-waist
+  TiltSide 12 without lever, 30 fps).
+- **Row 64b (new), 30 / 60 / 144:** at contact the ball-side shoulder is up **0.26–0.29 stud** on the ±2.5 balls and 0.14–0.29 on the
+  wide ones, ≥ **0.89** of the side term's command (bound 0.80). s at contact is 0.69–0.80 on every ball (the body step lands at
+  tc − 0.1, TiltIn 0.15: partial, as the answer allows), so no ball has s = 1 and the "≥ 0.25 at s 1" assert never triggers (printed).
+  Level while a planned foot is in the air before contact: |Δy| **0.0000** at every rate; roll step ≤ 4.13° / 2.12° / 0.89° a frame.
+  **Found (pre-existing, body layer):** a reach gate < 1 caps bw below 1 and the near foot hovers through contact (wide-right-5.5,
+  bw 0.896). Printed as "gate hover" (|Δy| up to 0.27 at 144 fps), not counted. Fix proposed in Q-165 (a live Rigid 0 change, so asked first).
+- **Other rows:** 64 / 53 source needles follow the new lines; 57's tcRead count kept (comment reworded).
+- **Mutants, 5 / 5 killed (hand-run, reverted):** m74 side sign flipped → 64b; m75 tiltLand without tc − IkFull → 64b; m76 rigidCaps
+  without step / 2 → 64b; m77 the normal's term not × s → 64b (a partial-share assert was added after the first try survived on s = 0);
+  m78 BodyAnimator without `bodyStep` → 64b (source).
+- **Studio:** none (behind Rigid 0; the re-shoot waits on Q-165).
+- **Process note:** my first Python edits wrote CRLF into five files and broke row 30's multi-line needle. Converted back to LF before
+  any commit.
+- **Hash:** default hash **c266769b unchanged** (main's, after T-226; measured on the rebased tree, inputs d2243d7ea4f9; also
+  a4e2d0ef unchanged before the rebase): the change is client pose only.
+- **Checks (rebased on 370a462a):** `lune run tools/check_all` → PASS: all 7 checks (768 s; step 4 local; cache + affected full);
+  test_all 3274 passed + 174 cached + 2 pending = 3450. Warnings: the default hash was unmeasured at check time (measured above); REVIEWS 31.4 KB.
+- **Note:** B's T-223 question took Q-164 while this was in flight, so mine is **Q-165**.

@@ -47,6 +47,10 @@
 --   * tilt(n, rootCF, p) / applyTilt(pose, roll, w) (T-208 item 2, Rigid only): the Waist roll that turns the rigid
 --     platform's face toward the pass (ball-side shoulder up, far one down, <= TiltMax, chest yaw 0); with Rigid on,
 --     zoneDelta leaves the zone keys' Waist roll out (it drops the ball-side shoulder).
+--   * tiltSide / tiltLand / tiltOut / tiltShare / tiltRoll (A-214 item 1): the visible tilt: s x (the normal's term +
+--     TiltSide x side), s = the smoothstep over TiltIn from the time every foot of the plan is down (level while
+--     stepping) x an ease-out phase that falls over TiltIn once the contact is no longer ahead. applyPelvis (item 2
+--     lever 2, PelvisRoll): the near hip down, the Waist carrying it back, legs re-pinned.
 --   * zoneWeights(side, height): the 3 x 3 zone blend (low / waist / high x left / centre / right) by tent weights; the
 --     nine weights sum to 1. `side` in [-1, 1] (= the lunge share's X / LungeReach, right +), `height` = the contact's
 --     height above the root (studs) against LowY / WaistY / HighY.
@@ -187,6 +191,9 @@ export type Params = {
 	CatchUp: number, -- T-208 part A step 2: s the step back after the hold may take at most (three steps)
 	Rigid: number, -- T-208 part A step 1: 1 = the receive layer's arms as one rigid platform (ArmReach.rigidReceive)
 	TiltMax: number, -- T-208 item 2: deg the Waist roll tilts the platform toward the pass at most (Rigid only)
+	TiltSide: number, -- A-214 item 1: deg of ball-side-up Waist roll at full side share (|side| 1), on top of the normal's
+	TiltIn: number, -- A-214 item 1: s the tilt eases in over once the feet are planted (and out over at the hold's end)
+	PelvisRoll: number, -- A-214 item 2 lever 2: deg the pelvis rolls the near hip down at full side share (0 = off)
 	TcEase: number, -- T-202 part 2d (A-207): s the envelope's tc read eases over after a switch (capped by the new tc)
 	TcJump: number, -- T-202 part 2d: s a frame's raw tc must move by to count as a switch (arming, an entry re-pick)
 }
@@ -899,6 +906,90 @@ function ReceiveContact.tilt(n: Vector3?, rootCF: CFrame, p: Params): number
 	return math.clamp(-math.deg(math.atan2(l.X, math.max(l.Y, 0))), -cap, cap)
 end
 
+-- A-214 item 1: the side share the visible tilt reads: the lunge share's X / LungeReach (as zonesFor), clamped to
+-- [-1, 1], right + (NaN / no LungeReach -> 0).
+function ReceiveContact.tiltSide(b: Budget, p: Params): number
+	local x = if p.LungeReach > 0 then b.lunge.X / p.LungeReach else 0
+	return if finite(x) then math.clamp(x, -1, 1) else 0
+end
+
+-- A-214 item 1 (technique.md §2 item 5: "the shoulders are level while moving and tilted at contact"): the time the
+-- receive plan's feet are all down, from which the tilt eases in. The later of the plan's commit (its first frame),
+-- the step-shuffle's last plant (`plant`, nil = no shuffle) and the body layer's own step landing: its near foot is
+-- lifted StepLift x sin(pi bw) until bw is full at tc - IkFull (bodyWeight; `tc` = the eased tc that weight reads). Exact in
+-- time (no frame quantization), so the tilt is the same at every frame rate. NaN parts are skipped.
+function ReceiveContact.tiltLand(commit: number, plant: number?, tc: number, p: Params): number
+	local land = if finite(commit) then commit else -math.huge
+	if plant and finite(plant) then
+		land = math.max(land, plant)
+	end
+	if finite(tc) then
+		land = math.max(land, tc - math.max(p.IkFull, 0))
+	end
+	return land
+end
+
+-- A-214 item 1: the ease-out phase one frame on: rises by dt / TiltIn while the contact is still ahead (`held`), falls
+-- by dt / TiltIn otherwise (the touch, the contact gone), so the tilt eases out over TiltIn and never snaps. NaN -> 0.
+function ReceiveContact.tiltOut(u: number, held: boolean, dt: number, p: Params): number
+	local cur = if finite(u) then math.clamp(u, 0, 1) else 0
+	local step = if p.TiltIn > 0 then math.max(if finite(dt) then dt else 0, 0) / p.TiltIn else 1
+	return math.clamp(cur + (if held then step else -step), 0, 1)
+end
+
+-- A-214 item 1: the tilt's share s at time `t`: the smoothstep over TiltIn from `land` (0 before: a foot is in the air,
+-- so the shoulders stay level) x the smoothstep of the ease-out phase `out`. If the contact comes first the tilt is
+-- partial at contact (honest; not sped up). nil / NaN land -> 0.
+function ReceiveContact.tiltShare(t: number, land: number?, out: number, p: Params): number
+	if land == nil or not finite(t) or land ~= land then
+		return 0
+	end
+	local inU = if p.TiltIn > 0 then (t - land) / p.TiltIn else (if t >= land then 1 else 0)
+	return smooth(if finite(inU) then inU else (if inU > 0 then 1 else 0))
+		* smooth(if finite(out) then out else 0)
+end
+
+-- A-214 item 1: the Waist roll (PoseMath deg; + = the left shoulder down) the rigid receive draws: s x (the normal's
+-- term (tilt, <= TiltMax) + TiltSide x side), clamped to +-TiltMax. A right ball (side > 0) needs the right shoulder up
+-- = + roll, so the side term carries + side. Gating the normal's term by s too keeps the shoulders level while a foot
+-- is in the air (the answer's "level while moving"; the term is <= 1.6 deg on the Studio balls).
+function ReceiveContact.tiltRoll(n: Vector3?, rootCF: CFrame, side: number, tiltS: number, p: Params): number
+	local s = if finite(tiltS) then math.clamp(tiltS, 0, 1) else 0
+	if not (s > 0) then
+		return 0
+	end
+	local sd = if finite(side) then math.clamp(side, -1, 1) else 0
+	local cap = math.max(p.TiltMax, 0)
+	return math.clamp(s * (ReceiveContact.tilt(n, rootCF, p) + math.max(p.TiltSide, 0) * sd), -cap, cap)
+end
+
+-- A-214 item 2 lever 2 ("the lean from the legs and pelvis, the tilt from the shoulder girdle"): the pelvis rolls the
+-- near hip down by `roll` deg (PoseMath Root roll; a right ball's right hip down = - roll: -PelvisRoll x s x side x w),
+-- the Waist takes the opposite roll so the shoulder line is where it was (item 1's tilt goes on top), and the legs are
+-- re-solved to the ankles they stood on (pinFeet at the legs' reach, soles planted). The trunk's base tips toward the
+-- ball. ~0 / NaN roll -> the pose itself.
+function ReceiveContact.applyPelvis(pose: Pose, roll: number, legs: Legs, p: Params): Pose
+	if not (finite(roll) and math.abs(roll) > 1e-9) then
+		return pose
+	end
+	local pins = PoseMath.anklePoints(pose, legs.hipHalfWidth, legs.thigh, legs.shin)
+	local rootJ: PoseMath.JointPose = pose.Root or {}
+	local waist: PoseMath.JointPose = pose.Waist or {}
+	local o = table.clone(pose)
+	o.Root = { pitch = rootJ.pitch, yaw = rootJ.yaw, roll = (rootJ.roll or 0) + roll, offset = rootJ.offset }
+	o.Waist = { pitch = waist.pitch, yaw = waist.yaw, roll = (waist.roll or 0) - roll, offset = waist.offset }
+	local len = (legs.thigh + legs.shin) * math.clamp(math.min(legs.reach, p.LegReach), 0.5, 1)
+	o = PoseMath.pinFeet(o, {
+		pin = pins,
+		Left = len,
+		Right = len,
+		hipHalfWidth = legs.hipHalfWidth,
+		thigh = legs.thigh,
+		shin = legs.shin,
+	}, 1)
+	return PoseMath.footPlant(o)
+end
+
 -- T-208 item 2: `pose` with the Waist rolled by `roll` x `w` degrees on top of its own roll (pose itself when ~0).
 function ReceiveContact.applyTilt(pose: Pose, roll: number, w: number): Pose
 	local r = roll * math.clamp(if w == w then w else 0, 0, 1)
@@ -925,7 +1016,8 @@ export type BodyInfo = {
 	feet: PoseMath.FeetPin,
 	pose: Pose,
 }
-export type BodyPrev = { shift: Vector3, want: Vector3?, pose: Pose } -- last frame's BodyInfo (shift, R-220 want, output pose)
+-- last frame's BodyInfo (shift, R-220 want, output pose; A-214: the near foot's step, for the hip cap)
+export type BodyPrev = { shift: Vector3, want: Vector3?, pose: Pose, step: number? }
 
 local SIDE_X = { Left = -1, Right = 1 }
 local BODY_FIT = 0.01 -- studs: a leg this close to its planted point has landed
@@ -1197,14 +1289,18 @@ end
 -- body's |X| comes off both ways). The step-shuffle's Travel (part A step 2) isn't in these caps: it moves the feet
 -- and the hips together before the body layer (footLayer), and the budget is what's left after it (frame).
 export type RigidCaps = { side: number, back: number, fore: number, down: number, up: number }
-function ReceiveContact.rigidCaps(bodyShift: Vector3?, p: Params): RigidCaps
+-- A-214 item 2 ("first, hips over the feet"): `step` = the body layer's near-foot step this frame (BodyInfo.step,
+-- sideways, studs; nil = none): the feet's mean moved half of it, so the hips may sit HipShift past that mean: the
+-- sideways cap grows by step / 2 (one-step and shuffle plans alike: the body layer steps on both).
+function ReceiveContact.rigidCaps(bodyShift: Vector3?, p: Params, step: number?): RigidCaps
 	local b = bodyShift or Vector3.zero
 	local function room(cap: number, used: number): number
 		local r = math.max(cap, 0) - math.max(used, 0)
 		return if r > 0 then r else 0 -- NaN -> 0
 	end
+	local half = if step and finite(step) then math.max(step, 0) / 2 else 0
 	return {
-		side = room(p.HipShift, math.abs(b.X)),
+		side = room(p.HipShift + half, math.abs(b.X)),
 		back = room(p.HipBack, b.Z),
 		fore = room(p.ForeHips, -b.Z),
 		down = room(p.DropMax, -b.Y),

@@ -1686,3 +1686,40 @@ delete tasks (or the decision) retag them.
 - **(4) The blue marker** (SetCallController, `SetCall.target`) still draws at the tempo's old depth (Quick 4, Medium / High 7); the set
   now goes to the depth above. The client doesn't know the depth the setter picked. **Proposed:** a small follow-up (lane C or A): the
   server sends the planned depth with the call state, the marker draws there. Not done in T-223 (the task doesn't ask for it).
+
+### Q-165 — A-214: on our rig neither lever gets the one-step / shuffle balls back to their lean numbers with the ball-side-up tilt on; the visible tilt itself costs reach (the shoulders roll away from the ball). Accept the out-of-reach gaps for the re-shoot, or give the one-step balls travel? (Coder A, 2026-12-06 PST)
+- **Built (behind Rigid 0):** item 1 as answered (`TiltSide` 12, `TiltIn` 0.15, s = 0 until every foot of the plan is down, eased in over
+  TiltIn, eased out over TiltIn from the touch); lever 1 (`rigidCaps` side cap + half the body layer's step); lever 2 (`PelvisRoll`, the
+  near hip down with the Waist carrying the shoulder line back, legs re-pinned) **built at 0**.
+- **Why the tilt costs reach (FK, Stance, T-062 rig):** a Waist roll of 12° moves the shoulder midpoint 0.28 stud and the platform point
+  0.17 stud toward the **lower** shoulder. Ball-side up therefore moves the platform away from the ball. The old keys' roll + lean went the
+  other way (ball-side down), which is where their ≈ 0.8 stud came from. Lever 2 can't buy it back: Root −12° with the Waist +12° moves
+  the shoulders 0.07 toward the ball and the platform point 0.00 (the Waist undoes what the pelvis did above the waist joint).
+- **Row 62, 60 fps contact gap** (lean = A-212's pipeline, the target is lean + 0.10; T = TiltSide; L = lever 1; P = PelvisRoll 12):
+
+  | ball | lean | T0 | T12 | T0+L | **T12+L (built)** | T12+L+P12 |
+  |---|---|---|---|---|---|---|
+  | left-low | 0.80 | 1.48 | 1.68 | 1.42 | **1.56** | 1.70 |
+  | right-low | 0.50 | 1.48 | 1.66 | 1.31 | **1.52** | 1.58 |
+  | left-waist | 0.82 | 1.60 | 1.83 | 1.57 | **1.76** | 1.84 |
+  | right-waist | 0.36 | 1.61 | 1.89 | 1.45 | **1.93** | 1.97 |
+  | left-high | 0.58 | 1.59 | 1.64 | 1.53 | **1.59** | 1.78 |
+  | right-high | 0.59 | 1.59 | 1.63 | 1.31 | **1.41** | 1.51 |
+  | wide-right-waist | 0.37 | 0.58 | 0.65 | 0.60 | **0.68** | 0.65 |
+  | wide-right-4.5 | 0.33 | 0.66 | 0.85 | 0.72 | **0.86** | 0.83 |
+  | wide-left-5.0 | 0.38 | 1.13 | 1.36 | 1.06 | **1.28** | 1.44 |
+  | wide-right-5.5 | 0.61 | 1.65 | 1.91 | 1.52 | **1.79** | 1.89 |
+
+  Centre balls are unchanged (0.06 / 0.23 / 0.67). Lever 1 gives 0.03–0.28 (the legs' reach and HipSpeed bind before HipShift + step / 2).
+  Under A-214 item 3 every one-step and shuffle ball is the out-of-reach case.
+- **Proposed answer:** (1) keep the build (TiltSide 12, lever 1, PelvisRoll 0) for the re-shoot and show the human the gaps with the
+  ≤ 0.5 draw-only cheat, TiltSide 0 / 12 side by side. (2) The reach the one-step balls lost is ≈ 1 stud sideways, which only the feet
+  can give without dropping the ball-side shoulder. Let the one-step balls (1.0–3.0) take a single step-close (one pair, travel up to
+  |d| − NoStep) when lead ≥ ShuffleTime, the way the shuffle balls do. Today `footwork` returns "Step" for |d| ≤ OneStep. That puts their
+  hips under the ball like the 3.8 ball (0.68). (3) Until answered, nothing changes live (Rigid 0). I'll go on with the A-206 shape /
+  PoseGuard / 12° rows.
+- **Also found (pre-existing, body layer, Rigid 0 too):** when the reach gate is < 1, `bw` = bodyWeight × gate never reaches 1, so
+  the body layer's near foot hovers at StepLift × sin(π bw) through contact (wide-right-5.5: bw 0.896, the foot 0.32 × StepLift up for
+  the last ≈ 0.1 s). The tilt is timed from the ramp (tc − IkFull), so on those frames the shoulders tilt while that foot hovers (row
+  64b prints it: up to 0.27 stud at 144 fps). Proposed: the lift reads the ungated ramp (`bodyWeight`), not `bw`, so the step lands
+  when the ramp is full whatever the gate. That's a live change to the Rigid 0 pose, so I'm asking before doing it.

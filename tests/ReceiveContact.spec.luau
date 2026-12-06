@@ -323,6 +323,15 @@
 --      |roll| <= TiltMax; the wiring (source). Row 62 also prints the tilted pipeline's gap (the Rigid 1 path now).
 --   (m69) the tilt's sign flipped: row 64 fails ("flat right -> -TiltMax"). (m70) Rigid keeps the keys' roll: row 64
 --         fails ("Rigid 1: no keys' roll"). Both hand-run 2026-12-06, reverted.
+--   64b. A-214 item 1: tiltRoll (s x (the normal's term + TiltSide x side), <= TiltMax, mirrored, NaN), tiltLand (the latest
+--      of the commit, the shuffle's last plant, tc - IkFull), tiltShare / tiltOut, applyPelvis (lever 2, built at 0: Root +
+--      Waist roll kept, feet planted), rigidCaps + step / 2 (lever 1); the 13 balls through frame -> footLayer -> body ->
+--      the tilt at 30 / 60 / 144: ball-side up >= 80 % of the side term's command at contact, level (<= 0.03) while a
+--      planned foot is in the air before contact, <= 12 deg a frame (the reach gate's hovering foot printed); the wiring.
+--      Row 62 prints TiltSide 0 / 12 x lever 1 / + lever 2 and asserts the cross-rate bound on what BodyAnimator runs.
+--   (m74) the side term's sign flipped: row 64b ("a right ball: + roll"). (m75) tiltLand without the body step: row 64b
+--         ("tc - IkFull"). (m76) rigidCaps without step / 2: row 64b ("lever 1"). (m77) the normal's term not x share: row
+--         64b ("the normal's term x share"). (m78) BodyAnimator without bodyStep: row 64b (source). Hand-run 2026-12-06.
 
 local ArmReach = require("../src/shared/ArmReach")
 local BallSim = require("../src/shared/BallSim")
@@ -4357,7 +4366,7 @@ return function(test)
 			end
 			has("if rcP.Rigid >= 0.5 then")
 			has("ArmReach.rigidReceive(")
-			has("ReceiveContact.rigidCaps(bodyShift, rcP)")
+			has("ReceiveContact.rigidCaps(bodyShift, rcP, bodyStep)")
 			has("if skip then 0 else hipSpeed * dt")
 			has("return letGoHips(pose)")
 			has("warnSkew(st, info.skew)")
@@ -4366,7 +4375,7 @@ return function(test)
 			-- the rigid solve runs after the body layer and the lean, before the step limit and the apply
 			local lean = string.find(
 				ba,
-				"then ReceiveContact.applyTilt(pose, ReceiveContact.tilt(st.rcN",
+				"ReceiveContact.tiltRoll(st.rcN, st.source:rootCFrame(), tiltSd, tiltS, rcP)",
 				1,
 				true
 			) :: number
@@ -5443,7 +5452,7 @@ return function(test)
 				local ba = fs.readFile("src/client/Controllers/BodyAnimator.luau")
 				for _, needle in
 					{
-						"ReceiveContact.applyTilt(pose, ReceiveContact.tilt(st.rcN, st.source:rootCFrame(), rcP), w)",
+						"ReceiveContact.tiltRoll(st.rcN, st.source:rootCFrame(), tiltSd, tiltS, rcP)",
 						"st.rcN = f.n",
 						'"rcN", --',
 					}
@@ -5455,6 +5464,335 @@ return function(test)
 					string.find(list, '"Anim.ReceiveContact.TiltMax"', 1, true) ~= nil,
 					"TiltMax listed"
 				)
+			end
+		)
+
+		-- A-214 item 1: the visible ball-side-up tilt (TiltSide x the side share, gated by the phase), frame by frame through
+		-- frame -> footLayer -> body -> the tilt at 30 / 60 / 144 on row 62's 13 balls
+		test(
+			"row 64b (A-214 item 1): TiltSide puts the ball-side shoulder up by >= 80 % of the command at contact, "
+				.. "level (<= 0.03) while a foot is in the air, <= 12 deg a frame, mirrored; phase / side / roll helpers",
+			function()
+				local function shoulderDiff(q: PoseMath.Pose): number
+					local t = ArmReach.torsoFrame(ROOT, q, RIG)
+					return ArmReach.shoulderPos("Left", t, RIG, q).Y
+						- ArmReach.shoulderPos("Right", t, RIG, q).Y
+				end
+				local function spacing(q: PoseMath.Pose): number
+					local t = ArmReach.torsoFrame(ROOT, q, RIG)
+					return (
+						ArmReach.shoulderPos("Left", t, RIG, q) - ArmReach.shoulderPos("Right", t, RIG, q)
+					).Magnitude
+				end
+				local Pt: ReceiveContact.Params = table.clone(P1)
+				expect.near(Config.Anim.ReceiveContact.TiltSide, 12, 1e-12, "TiltSide 12 (A-214)")
+				expect.near(Config.Anim.ReceiveContact.TiltIn, 0.15, 1e-12, "TiltIn 0.15 (A-214)")
+				-- the helpers
+				local nr = (ROOT.UpVector * 2 + ROOT.RightVector * 0.5 - ROOT.LookVector).Unit
+				local nl = (ROOT.UpVector * 2 - ROOT.RightVector * 0.5 - ROOT.LookVector).Unit
+				expect.near(
+					ReceiveContact.tiltRoll(nr, ROOT, 0.8, 1, Pt),
+					-ReceiveContact.tiltRoll(nl, ROOT, -0.8, 1, Pt),
+					1e-9,
+					"the roll mirrors left / right"
+				)
+				expect.near(
+					ReceiveContact.tiltRoll(ROOT.UpVector, ROOT, 1, 1, Pt),
+					Pt.TiltSide,
+					1e-9,
+					"a right ball (side +1): + roll (the right shoulder up, by FK)"
+				)
+				expect.near(
+					ReceiveContact.tiltRoll(ROOT.UpVector, ROOT, 3, 1, Pt),
+					Pt.TiltSide,
+					1e-9,
+					"side clamped to 1"
+				)
+				expect.near(
+					ReceiveContact.tiltRoll(-ROOT.RightVector, ROOT, 1, 1, Pt),
+					Pt.TiltMax,
+					1e-9,
+					"total <= TiltMax"
+				)
+				expect.equal(
+					ReceiveContact.tiltRoll(nr, ROOT, 1, 0, Pt),
+					0,
+					"share 0 -> level (the normal's term too)"
+				)
+				expect.near(
+					ReceiveContact.tiltRoll(nr, ROOT, 0, 0.5, Pt),
+					0.5 * ReceiveContact.tilt(nr, ROOT, Pt),
+					1e-9,
+					"the normal's term x share (level while stepping)"
+				)
+				expect.equal(ReceiveContact.tiltRoll(nr, ROOT, 0 / 0, 0 / 0, Pt), 0, "NaN -> 0")
+				expect.near(
+					ReceiveContact.tiltRoll(ROOT.UpVector, ROOT, 1, 0.5, Pt),
+					Pt.TiltSide * 0.5,
+					1e-9,
+					"roll x share"
+				)
+				-- the land: the latest of the commit, the shuffle's last plant, the body step (tc - IkFull)
+				expect.equal(
+					ReceiveContact.tiltLand(1, nil, 2, Pt),
+					2 - Pt.IkFull,
+					"the body step lands at tc - IkFull"
+				)
+				expect.equal(ReceiveContact.tiltLand(1, 2.5, 2, Pt), 2.5, "a later shuffle plant wins")
+				expect.equal(ReceiveContact.tiltLand(3, 2.5, 2, Pt), 3, "a late commit wins")
+				expect.equal(ReceiveContact.tiltLand(1, 0 / 0, 0 / 0, Pt), 1, "NaN parts skipped")
+				-- the share: 0 before the land (a foot in the air), smoothstep over TiltIn, x the ease-out
+				expect.equal(ReceiveContact.tiltShare(0.99, 1, 1, Pt), 0, "before the land: level")
+				expect.near(ReceiveContact.tiltShare(1 + Pt.TiltIn / 2, 1, 1, Pt), 0.5, 1e-9, "half-way: 0.5")
+				expect.near(ReceiveContact.tiltShare(5, 1, 1, Pt), 1, 1e-12, "settled: 1")
+				expect.near(ReceiveContact.tiltShare(5, 1, 0.5, Pt), 0.5, 1e-9, "x smooth(out)")
+				expect.equal(ReceiveContact.tiltShare(5, nil, 1, Pt), 0, "no land -> 0")
+				expect.equal(ReceiveContact.tiltShare(5, 0 / 0, 1, Pt), 0, "NaN land -> 0")
+				-- the ease-out phase
+				expect.near(ReceiveContact.tiltOut(0, true, 0.03, Pt), 0.2, 1e-9, "held: rises dt / TiltIn")
+				expect.near(
+					ReceiveContact.tiltOut(0.5, false, 0.03, Pt),
+					0.3,
+					1e-9,
+					"not held: falls dt / TiltIn"
+				)
+				expect.equal(ReceiveContact.tiltOut(1, true, 1, Pt), 1, "clamped")
+				expect.equal(ReceiveContact.tiltOut(0 / 0, true, 0 / 0, Pt), 0, "NaN -> 0")
+				-- lever 2 (PelvisRoll, built at 0): the near hip down, the Waist carries it back, the feet stay
+				local pv = ReceiveContact.applyPelvis(STANCE, -12, LEGS, Pt)
+				local a0, a1 = ankles(STANCE), ankles(pv)
+				local r0 = (((STANCE.Root or {}) :: any).roll or 0)
+					+ (((STANCE.Waist or {}) :: any).roll or 0)
+				local r1 = ((pv.Root :: any).roll or 0) + ((pv.Waist :: any).roll or 0)
+				expect.near(
+					r1,
+					r0,
+					1e-9,
+					"pelvis: Root + Waist roll unchanged (the shoulder line is item 1's)"
+				)
+				expect.near(
+					((pv.Root :: any).roll or 0) - (((STANCE.Root or {}) :: any).roll or 0),
+					-12,
+					1e-9,
+					"pelvis: Root roll -12"
+				)
+				expect.truthy(
+					(a1.Left - a0.Left).Magnitude <= 0.03 and (a1.Right - a0.Right).Magnitude <= 0.03,
+					"pelvis: the feet stay planted"
+				)
+				expect.truthy(
+					ReceiveContact.applyPelvis(STANCE, 0, LEGS, Pt) == STANCE,
+					"pelvis 0 -> the pose itself"
+				)
+				expect.near(
+					Config.Anim.ReceiveContact.PelvisRoll,
+					0,
+					1e-12,
+					"PelvisRoll built at 0 (A-214 item 2: it buys no reach)"
+				)
+				-- lever 1: the hips over the feet: the side cap grows by half the body layer's step
+				local shift = Vector3.new(0.3, 0, 0)
+				expect.near(
+					ReceiveContact.rigidCaps(shift, Pt, 0.8).side,
+					Pt.HipShift + 0.4 - 0.3,
+					1e-6,
+					"lever 1: side cap + step / 2"
+				)
+				expect.near(
+					ReceiveContact.rigidCaps(shift, Pt).side,
+					Pt.HipShift - 0.3,
+					1e-6,
+					"no step: as before"
+				)
+				expect.near(
+					ReceiveContact.rigidCaps(shift, Pt, 0 / 0).side,
+					Pt.HipShift - 0.3,
+					1e-6,
+					"NaN step: none"
+				)
+				expect.near(
+					ReceiveContact.rigidCaps(shift, Pt, 0.8).back,
+					ReceiveContact.rigidCaps(shift, Pt).back,
+					1e-12,
+					"lever 1: only the side cap"
+				)
+				local bud = ReceiveContact.budget(Vector3.new(-1.25, 0, 0), Pt)
+				expect.near(
+					ReceiveContact.tiltSide(bud, Pt),
+					-1.25 / Pt.LungeReach,
+					1e-9,
+					"side = lunge.X / LungeReach"
+				)
+				-- the balls
+				local balls = table.clone(STUDIO_BALLS)
+				table.insert(balls, { "wide-right-4.5", 4.5, 0.2 })
+				table.insert(balls, { "wide-left-5.0", -5.0, 0.2 })
+				table.insert(balls, { "wide-right-5.5", 5.5, 0.2 })
+				local base0 = ankles(STANCE)
+				local lines = {}
+				for _, fps in FPS do
+					local dt = 1 / fps
+					local worstStep, worstAir, worstRatio, worstFull = 0, 0, math.huge, math.huge
+					local worstHover, hovers = 0, 0
+					local parts = {}
+					for _, ball in balls do
+						local side0 = ball[2] :: number
+						local traj = ballTraj(side0, ball[3] :: number)
+						local st: ReceiveContact.FrameState = {}
+						local prev: ReceiveContact.BodyPrev? = nil
+						local commit: number? = nil
+						local feetT0: number? = nil
+						local lastRoll: number? = nil
+						local best, atC, cmdC, sC, sideC = math.huge, 0, 0, 0, 0
+						for i = 0, math.floor(1.1 * fps) do
+							local t = T0 + i * dt
+							local f = ReceiveContact.frame(st, traj, t, dt, ROOT, R, Pt)
+							if f then
+								local pose, base = STANCE, base0
+								local fw = f.fw
+								local at: ReceiveContact.FeetAt? = nil
+								if fw and fw.kind == "Shuffle" then
+									feetT0 = feetT0 or f.fwT0
+									at = ReceiveContact.footworkAt(fw, t - (feetT0 :: number))
+									pose, base = ReceiveContact.footLayer(pose, at :: any, LEGS, base0, Pt)
+								end
+								local layered, info =
+									ReceiveContact.body(pose, f.b, f.zones, f.bw, LEGS, base, Pt, prev, dt)
+								prev = if info
+									then { shift = info.shift, want = info.want, pose = info.pose }
+									else nil
+								-- a foot in the air, measured: a shuffle foot swinging, or the body layer's near foot (lifted
+								-- StepLift x sin(pi bw) while 0 < bw < 1)
+								-- a foot of the plan in the air, measured: a shuffle foot swinging, or the body layer's near foot
+								-- on its ramp (lifted StepLift x sin(pi bw) while the ungated body weight is < 1). A reach gate
+								-- < 1 caps bw below 1 and leaves the near foot hovering after the ramp (the body layer's own,
+								-- Rigid 0 too: STATUS A-214 / Q-165): printed as `hover`, not counted here
+								local ramp = ReceiveContact.bodyWeight(t, f.tcRead, dt, Pt)
+								local stepping = info ~= nil and info.near ~= nil and f.bw > 1e-4
+								local aired = (at ~= nil and not (at :: ReceiveContact.FeetAt).planted)
+									or (stepping and ramp < 1 - 1e-6)
+								local hover = stepping and not aired and f.bw < 1 - 1e-6
+								commit = commit or t
+								local last = if fw and fw.kind == "Shuffle" then fw.steps[#fw.steps] else nil
+								local land = ReceiveContact.tiltLand(
+									commit :: number,
+									if last then (feetT0 :: number) + last.t1 else nil,
+									f.tcRead,
+									Pt
+								)
+								local sm = ReceiveContact.tiltShare(t, land, 1, Pt)
+								local side = ReceiveContact.tiltSide(f.b, Pt)
+								local roll = ReceiveContact.tiltRoll(f.n, ROOT, side, sm, Pt)
+									* math.clamp(f.w, 0, 1)
+								expect.truthy(math.abs(roll) <= Pt.TiltMax + 1e-9, `{ball[1]}: <= TiltMax`)
+								if lastRoll then
+									worstStep = math.max(worstStep, math.abs(roll - lastRoll))
+								end
+								lastRoll = roll
+								local q = ReceiveContact.applyTilt(layered, roll, 1)
+								local d = shoulderDiff(q)
+								if aired and t <= f.tc then -- pre-contact (BodyAnimator eases the tilt out from the touch)
+									worstAir = math.max(worstAir, math.abs(d))
+								elseif hover and t <= f.tc then
+									worstHover = math.max(worstHover, math.abs(d))
+									hovers += 1
+								end
+								if math.abs(t - f.tc) < best then
+									best, atC, sC, sideC = math.abs(t - f.tc), d * -math.sign(side0), sm, side
+									-- the side term's command at contact (its angle x w), on this pose's shoulder line
+									cmdC = spacing(layered)
+										* math.sin(
+											math.rad(
+												math.abs(Pt.TiltSide * side * sm * math.clamp(f.w, 0, 1))
+											)
+										)
+								end
+							end
+						end
+						if math.abs(side0) >= 1 then
+							expect.truthy(
+								atC >= 0.8 * cmdC - 1e-9,
+								`{ball[1]} @ {fps}: ball-side up {atC} >= 80 % of {cmdC}`
+							)
+							if cmdC > 1e-6 then
+								worstRatio = math.min(worstRatio, atC / cmdC)
+							end
+							if math.abs(sideC) >= 0.9 and sC >= 1 - 1e-6 then
+								worstFull = math.min(worstFull, atC)
+								expect.truthy(
+									atC >= 0.25,
+									`{ball[1]} @ {fps}: s 1, |side| >= 0.9: >= 0.25 ({atC})`
+								)
+							end
+						end
+						if fps == 60 then
+							table.insert(
+								parts,
+								string.format(
+									"%s side %.2f s %.2f dy %.3f (cmd %.3f)",
+									ball[1],
+									sideC,
+									sC,
+									atC,
+									cmdC
+								)
+							)
+						end
+					end
+					expect.truthy(
+						worstStep <= 12,
+						`{fps} fps: the roll's step <= 12 deg a frame ({worstStep})`
+					)
+					expect.truthy(
+						worstAir <= 0.03,
+						`{fps} fps: level while a foot is in the air ({worstAir})`
+					)
+					table.insert(
+						lines,
+						string.format(
+							"%d fps: worst step %.2f deg, worst |dy| in the air %.4f, worst rise / command %.2f, worst full-s rise %s; gate hover (pre-contact) %d frames, worst |dy| %.3f",
+							fps,
+							worstStep,
+							worstAir,
+							worstRatio,
+							if worstFull < math.huge
+								then string.format("%.3f", worstFull)
+								else "- (no ball at s 1, |side| >= 0.9)",
+							hovers,
+							worstHover
+						)
+					)
+					if #parts > 0 then
+						table.insert(
+							lines,
+							"  60 fps at contact (dy + = ball-side up): " .. table.concat(parts, ", ")
+						)
+					end
+				end
+				print("[A-214] row 64b:\n" .. table.concat(lines, "\n"))
+				-- the wiring
+				local ba = fs.readFile("src/client/Controllers/BodyAnimator.luau")
+				for _, needle in
+					{
+						"ReceiveContact.tiltRoll(",
+						"ReceiveContact.tiltOut(st.rcTiltOut, planLive, dt, rcP)",
+						"ReceiveContact.tiltShare(now, st.rcLand, st.rcTiltOut, rcP)",
+						"now + (f.tcRead - path.t),",
+						"now + math.max(rcP.TiltIn, 0) * st.rcTiltOut",
+						'"rcLand",',
+						'"rcTiltOut",',
+						"ReceiveContact.rigidCaps(bodyShift, rcP, bodyStep)",
+					}
+				do
+					expect.truthy(string.find(ba, needle, 1, true) ~= nil, `BodyAnimator has {needle}`)
+				end
+				local list = fs.readFile("src/shared/TuneList.luau")
+				for _, k in { "TiltSide", "TiltIn", "PelvisRoll" } do
+					expect.truthy(
+						string.find(list, `"Anim.ReceiveContact.{k}"`, 1, true) ~= nil,
+						`{k} listed`
+					)
+				end
 			end
 		)
 
@@ -5761,13 +6099,20 @@ return function(test)
 				table.insert(balls, { "wide-right-5.5", 5.5, 0.2 })
 				-- tilted: T-208 item 2 as BodyAnimator runs it with Rigid 1 (the zone keys' roll out, the tilt in place of
 				-- the lean); withFeet alone keeps A-212's pipeline (the lean) so its numbers stay comparable
+				-- A-214: `opt` = the tilted pipeline as BodyAnimator runs it now: tiltRoll gated by the phase (side TiltSide;
+				-- 0 = the normal's term only) and `lever` = the hips over the feet (rigidCaps + the body layer's step / 2)
 				local function run(
 					ball: { any },
 					fps: number,
 					withFeet: boolean,
-					tilted: boolean?
+					tilted: boolean?,
+					opt: { side: number, lever: boolean, pelvis: number? }?
 				): (number, string, number?, string)
 					local dt = 1 / fps
+					local Pt: ReceiveContact.Params = table.clone(P1)
+					Pt.TiltSide = if opt then opt.side else 0
+					Pt.PelvisRoll = if opt then opt.pelvis or 0 else 0
+					local commit: number? = nil
 					local traj = ballTraj(ball[2] :: number, ball[3] :: number)
 					local st: ReceiveContact.FrameState = {}
 					local prev: ReceiveContact.BodyPrev? = nil
@@ -5823,13 +6168,33 @@ return function(test)
 								0,
 								1
 							)
-							local leaned = if tilted
-								then ReceiveContact.applyTilt(
+							local leaned: PoseMath.Pose
+							if tilted and opt then
+								-- A-214 item 1 as BodyAnimator: s from the time every foot is down (the commit, the shuffle's
+								-- last plant, the body layer's step at tcRead - IkFull); the contact is ahead (out 1)
+								commit = commit or t
+								local last = if fw and fw.kind == "Shuffle" then fw.steps[#fw.steps] else nil
+								local land = ReceiveContact.tiltLand(
+									commit :: number,
+									if last then (feetT0 :: number) + last.t1 else nil,
+									f.tcRead,
+									Pt
+								)
+								local sh = ReceiveContact.tiltShare(t, land, 1, Pt)
+								local sd = ReceiveContact.tiltSide(f.b, Pt)
+								local pv = ReceiveContact.applyPelvis(
 									layered,
-									ReceiveContact.tilt(f.n, ROOT, P1),
+									-Pt.PelvisRoll * sh * sd * math.clamp(f.w, 0, 1),
+									LEGS,
+									Pt
+								)
+								leaned = ReceiveContact.applyTilt(
+									pv,
+									ReceiveContact.tiltRoll(f.n, ROOT, sd, sh, Pt),
 									f.w
 								)
-								else ArmReach.lean(
+							else
+								leaned = ArmReach.lean(
 									"Receive",
 									ROOT,
 									layered,
@@ -5838,13 +6203,18 @@ return function(test)
 									P.MaxLean * need,
 									f.w
 								)
+							end
 							local body, solved, ri = ArmReach.rigidReceive(
 								ROOT,
 								leaned,
 								f.target,
 								RIG,
 								P.Proximal,
-								ReceiveContact.rigidCaps(if info then info.shift else nil, P),
+								ReceiveContact.rigidCaps(
+									if info then info.shift else nil,
+									P,
+									if opt and opt.lever and info then info.step else nil
+								),
 								legsR,
 								f.w,
 								hip,
@@ -5881,20 +6251,46 @@ return function(test)
 				-- R-220: every ball's three gaps at each rate, for the cross-rate bound
 				local at: { [string]: { [number]: { number } } } = {}
 				local plans: { string } = {}
+				local a214: { string } = {}
 				for _, fps in FPS do
 					local parts = {}
 					local within0, within1, within2 = 0, 0, 0
 					for _, ball in balls do
 						local g0 = run(ball, fps, false)
 						local g1, kind, i1, plan = run(ball, fps, true)
-						local g2 = run(ball, fps, true, true)
+						-- A-214: TiltSide 0 / 12 x lever 1 off / on, + lever 2 (PelvisRoll 12); v[4] (TiltSide 12 + lever 1,
+						-- PelvisRoll 0) is what BodyAnimator runs with Rigid 1 now
+						local v = {
+							run(ball, fps, true, true, { side = 0, lever = false }),
+							run(ball, fps, true, true, { side = 12, lever = false }),
+							run(ball, fps, true, true, { side = 0, lever = true }),
+							run(ball, fps, true, true, { side = 12, lever = true }),
+							run(ball, fps, true, true, { side = 12, lever = true, pelvis = 12 }),
+						}
+						local g2 = v[4]
 						expect.truthy(g2 == g2 and g2 < math.huge, `{ball[1]} @ {fps}: tilted gap measured`)
 						-- R-220: the frame nearest tc vs the gap interpolated at tc (the T0 grid puts a frame on tc)
 						expect.truthy(i1 ~= nil, `{ball[1]} @ {fps}: a frame pair brackets tc`)
 						expect.near(g1, i1 :: number, 0.02, `{ball[1]} @ {fps}: nearest = interpolated at tc`)
 						local name = ball[1] :: string
 						at[name] = at[name] or {}
-						at[name][fps] = { g0, g1, g2 }
+						at[name][fps] = { g0, g1, v[1], v[2], v[3], v[4], v[5] }
+						if fps == 60 then
+							table.insert(
+								a214,
+								string.format(
+									"%s %s lean %.2f | T0 %.2f T12 %.2f | T0+L %.2f T12+L %.2f | +P12 %.2f",
+									name,
+									kind,
+									g1,
+									v[1],
+									v[2],
+									v[3],
+									v[4],
+									v[5]
+								)
+							)
+						end
 						if kind == "Shuffle" then
 							table.insert(plans, string.format("%s %d fps: %s", name, fps, plan))
 						end
@@ -5928,17 +6324,31 @@ return function(test)
 					)
 				end
 				-- R-220: the gaps are the same at every rate (the body layer's hips rate-limit from the wanted shift, not
-				-- the given-way one): |g(144) - g(60)| and |g(30) - g(60)| <= 0.10 on every ball, all three pipelines
-				local worst = 0
+				-- the given-way one): |g(144) - g(60)| and |g(30) - g(60)| <= 0.10 on every ball, every pipeline (A-214: the
+				-- tilt's share is exact in time, tiltLand, so the tilted pipelines hold it too)
+				-- A-214: asserted on what BodyAnimator can run (g0 / g1, TiltSide 0 or 12 with lever 1 (always on with Rigid 1));
+				-- the comparison-only pipelines (TiltSide 0 / 12 without lever 1, PelvisRoll 12 (built at 0)) are printed
+				local runs = { [1] = true, [2] = true, [5] = true, [6] = true }
+				local worst, worstCmp = 0, 0
 				for name, byFps in at do
-					for k = 1, 3 do
+					for k = 1, 7 do
 						for _, fps in { 30, 144 } do
 							local d = math.abs(byFps[fps][k] - byFps[60][k])
-							worst = math.max(worst, d)
-							expect.truthy(d <= 0.10, `{name} g{k - 1}: {fps} vs 60 fps {d}`)
+							if runs[k] then
+								worst = math.max(worst, d)
+								expect.truthy(d <= 0.10, `{name} pipeline {k}: {fps} vs 60 fps {d}`)
+							else
+								worstCmp = math.max(worstCmp, d)
+							end
 						end
 					end
 				end
+				print(
+					string.format(
+						"[A-214] row 62: comparison-only pipelines, worst cross-rate difference %.4f",
+						worstCmp
+					)
+				)
 				print(
 					string.format(
 						"[R-220] row 62: worst cross-rate gap difference %.4f (bound 0.10); plans:",
@@ -5948,7 +6358,11 @@ return function(test)
 						.. table.concat(plans, "\n")
 				)
 				print(
-					"[T-208 A2] row 62 (gap without -> with the footwork -> + the tilt, item 2):\n"
+					"[A-214] row 62 (60 fps contact gap; T = TiltSide, L = lever 1 (hips over the feet), P = lever 2 (PelvisRoll)):\n"
+						.. table.concat(a214, "\n")
+				)
+				print(
+					"[T-208 A2] row 62 (gap without -> with the footwork -> the Rigid 1 path now, A-214):\n"
 						.. table.concat(lines, "\n")
 				)
 				-- the wiring
