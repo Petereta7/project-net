@@ -145,6 +145,38 @@ return function(test)
 	end)
 
 	test(
+		"A-194: a multi-mode TUNE switch flipped to mode 2 is a flag; 2 without the switch comment, 1.5 or -1 are not",
+		function()
+			local l = FlagLedger.parse(table.concat({
+				"\tBot = {",
+				"\t\t-- FLAG B made:R-1 decide:A-1 rule:A-1 state:FLIPPED",
+				"\t\tMode = 2, -- R-1 TUNE switch: 1 = one way; 2 = the other; 0 = the old hash",
+				"\t\t-- FLAG B made:R-2 decide:A-2 rule:none state:BUILT",
+				"\t\tCount = 2, -- how many",
+				"\t\t-- FLAG B made:R-3 decide:A-3 rule:none state:BUILT",
+				"\t\tHalf = 1.5, -- R-3 TUNE switch: half",
+				"\t\t-- FLAG B made:R-4 decide:A-4 rule:none state:BUILT",
+				"\t\tNeg = -1, -- R-4 TUNE switch: negative",
+				"\t},",
+			}, "\n"))
+			local all = table.concat(l.errors, " | ")
+			-- Mutation (A-194, seen): accepting any whole number (no comment test) takes Bot.Count as a flag.
+			expect.equal(#l.flags, 1, all)
+			expect.equal(l.flags[1].path, "Bot.Mode")
+			expect.equal(l.flags[1].value, 2)
+			expect.equal(#l.errors, 3, all)
+			expect.truthy(string.find(all, "Bot.Count = 2 is not a 0 / 1 switch", 1, true), all)
+			expect.truthy(string.find(all, "Bot.Half = 1.5 is not a 0 / 1 switch", 1, true), all)
+			expect.truthy(string.find(all, "Bot.Neg = -1 is not a 0 / 1 switch", 1, true), all)
+			-- FLIPPED at mode 2 is not a lie (FLIPPED = off the legacy 0); MEASURED at 2 still is.
+			-- Mutation (A-194, seen): the old `value ~= 1` FLIPPED test reports Bot.Mode.
+			expect.equal(table.concat(FlagLedger.inconsistencies(l), " | "), "")
+			l.flags[1].state = "MEASURED"
+			expect.equal(#FlagLedger.inconsistencies(l), 1)
+		end
+	)
+
+	test(
 		"T-160 A2: check_all warns above 4 undecided flags, on errors, untagged and state / default lies",
 		function()
 			local l = FlagLedger.parse(FIXTURE)

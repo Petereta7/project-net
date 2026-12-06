@@ -2405,3 +2405,50 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** on the final rebased tree (test_all 979 passed + 2371 cached + 2 pending = 3352, affected 102 of 302; only WARN: the Architect's TASKS header size). The `:: any` cast (a type-only fix for luau-lsp) and the rebase each changed sim inputs, so the hash was re-measured after each: 5afd20dc every time.
 - **No Studio** (server / sim map only; nothing owed to lane A).
 - **Next (B):** the CommitMatch 2 re-run + flip (A-201 / A-194) → R-077 item 4 → T-204 → the SHARED POOL.
+
+### A-194 / A-201 — `Bot.CommitMatch` FLIPPED to 2; new default hash **0cb276b9** (was 5afd20dc) (Coder B)
+- **Pick:** CURRENT ORDER B line (6:10 AM Dec 6): T-218 done (dbfd71f2, accepted) → **the CommitMatch 2 re-run + flip** (A-201 / A-194,
+  R-069's last fix). Claim 69c76ae0. No pending X-### for B; no open blocker / major review for lane B.
+- **Re-run (A-201: the same 960 sets, now on top of T-209 + T-218):** 60 × set × 4 phases, seeds 8500–8559, local, on 69c76ae0; half 1
+  teamparams `{"A": {"Bot.CommitMatch": 2}, "B": {}}`, half 2 swapped, same seeds; `lune run tools/team_split`.
+
+  | CommitMatch 2 team vs default | dig | receiving side-out | first-ball | kill | point share | sets | in-system dig passes | dig pass median | pre-dives / set | dig passes with no touch 2 |
+  |---|---|---|---|---|---|---|---|---|---|---|
+  | re-run (this) | 54.0 vs 52.8, **+1.3 [0.6, 2.0]** | 66.6 vs 63.7, **+2.9 [1.8, 4.0]** | +7.2 [6.0, 8.4] | +1.9 [1.3, 2.5] | **51.2 %** (+2.3 [1.5, 3.2]) | 62.1 % (298 / 480) | 30.0 vs 30.8, −0.8 [−1.7, 0.1] | 14.82 vs 14.84 | **4.79 vs 14.10** | 2 vs 0 |
+  | A-201's run (ed216ae) | +1.2 [0.6, 1.9] | +2.5 [1.5, 3.6] | +7.2 [6.0, 8.3] | +1.6 [1.0, 2.2] | 51.0 % (+2.0 [1.2, 2.8]) | 57.3 % (272 / 475) | −1.8 [−2.8, −0.8] | 14.82 vs 14.82 | 4.92 vs 14.09 | 0 vs 1 |
+
+  **0 invariant fails, 0 rejected touches, 0 failed workers** in all 8 phase runs (480 / 480 sets per half; A-201's 5 aborts are gone).
+  Every number sits inside A-201's CIs. One small move: in-system dig passes −1.8 → −0.8 (CI now spans 0). Dig passes with no touch 2 are
+  2 vs 0 (was 0 vs 1), out of ~19 000 per team.
+- **Decision (A-194's rule, declared before the first run):** the match team's dig rises, its receiving side-out and point share rise →
+  **FLIP to 2.** `Config.Bot.CommitMatch = 2`, tag `FLAG B made:R-069 decide:A-194 rule:A-187 state:FLIPPED`, the re-run's numbers in the
+  comment. TuneList row unchanged (0..2 step 1). Mode 1 and the flag-0 branch stay (MEASURED mode 1, legacy 0) for the T-160 item 5
+  cleanup.
+- **Hash, before / after:** before **5afd20dc**; `default_hash --record` → **0cb276b9** (on 69c76ae0, and again on the rebased tree
+  1ac12de6: 0cb276b9; tools/default_hash.txt in this commit).
+- **Phase standard (mirror, 60 × set × 4, seeds 8500–8559, `--metrics-only`, `--early-stop default`):** baseline = the 5afd20dc default
+  re-run on 69c76ae0 (`.cache/sweeps/cm2base`: 5afd20dc / 3e870cb2 / cb0dc2d7 / 3e91b3e0, the same four hashes as A-199's `a199on`);
+  flipped (`.cache/sweeps/cm2flip`). **Stopped at look 3 (30 sets):** side-out DIFFERS −5.9 (RCI [−11.3, −0.4]), kill DIFFERS −3.4
+  ([−6.5, −0.2]), dig DIFFERS +3.0 ([1.0, 5.0]); first-ball −7.6 [−9.5, −5.7]; pass quality −0.000 (spans 0); attacks +8.7 % (N4 WARN:
+  longer rallies). 0 invariant fails. This is the mirror effect A-187 / Q-138 described (both teams defend better, so every extra dig
+  is the other side's lost side-out and kill), the same shape as the DiveSearch flip (A-187: −6.8 / −8.4 / +8.1, attacks +17.9 %). A-194
+  decides on the one-team arm, as A-187 did. **Architect:** the default's balance moves (side-out 67.5 → ~62.7 over the first 30
+  sets); if that is too far for the GDD's side-out band, it is a tuning question, not this flag's.
+- **Flag ledger change (tests/FlagLedger, mine):** `Bot.CommitMatch` is the first multi-mode switch flipped to a mode above 1, and the
+  ledger only took 0 / 1 (`check_all` warned "malformed FLAG tag … = 2 is not a 0 / 1 switch"). Now a tagged value ≥ 2 is a switch only
+  when it is a whole number **and** the key's own comment says `TUNE switch` (`FlagLedger.switchValue`); FLIPPED means "off the legacy
+  0" (was "= 1"). New row (A-194): mode 2 with the comment → one flag; `Count = 2` with no switch comment, `1.5`, `-1` → errors; FLIPPED
+  at 2 no lie, MEASURED at 2 one lie. **Mutations 2 of 2 killed** (any whole number accepted → the new row; the old `~= 1` FLIPPED test
+  → the new row + the real-Config row). Ledger: FLIPPED 20 → 21, MEASURED 1 → 0; undecided **2 of 4** (BUILT: Anim.RunSmear, Anim.ReceiveContact.Rigid).
+- **Specs moved by the flip (default play changed); each keeps its old assertion with a `Bot.CommitMatch 0` override, as A-187 did:**
+  - `CommitMatch.spec`: the TuneList row reads default 2 (header comment too).
+  - `BlockAudit.spec` (seed 8519, 12 rallies): at 2 it audits 1 block (1 wipe, 0 reflects), so "both kinds seen" has no case; the
+    recordings run at CommitMatch 0.
+  - `MatchLog.spec` T-094 miss row (seed 8542): at 2 no ball comes down untouched in 12 rallies; `Bot.CommitMatch` 0 added to its tune
+    list, next to `Bot.DiveSearch` 0.
+- **Checks:** first `check_all --full` on the flip: stylua (the renamed row) + the ledger warning → fixed; second: test_all 3 fails (the
+  two specs above) → pinned. After the rebase onto 1ac12de6 (A 46f176e1 / e2310c2b, C e88f9e02 / 296f8dac / c859667e, Architect
+  T-219…T-226): `default_hash --record` → 0cb276b9 and `lune run tools/check_all --full` **PASS: all 7 checks** (full suite, 1002 s; test_all 3363 passed + 2 pending = the plain count; default hash 0cb276b9 → 0cb276b9; flags 41 tagged: BUILT 2, MEASURED 0, FLIPPED 21, KILLED 15, RELEASE 3).
+- **No Studio** (bot commit choice only). Owed (lane A, low priority, with the next Bots6 session): a look that at the hitter's take-off
+  the non-blockers run to the read cells, with fewer pre-dives than before.
+- **Next (B, 9:15 AM order line):** T-222 + T-225 (one commit) → T-226 → T-223 → R-077 item 4 → T-204 → the SHARED POOL.

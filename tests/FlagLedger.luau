@@ -102,6 +102,20 @@ function FlagLedger.looksLikeSwitch(line: string): boolean
 		or string.match(c, "%(discrete%): 1 = ") ~= nil
 end
 
+-- A tagged key's value: 0 / 1, or (A-194, the first multi-mode flip: `Bot.CommitMatch` 2) a whole number >= 2 on a key
+-- whose own comment names it a `TUNE switch` (a discrete mode switch, its modes listed there). Anything else (3 with no
+-- comment, a fraction, a negative) is not a switch.
+function FlagLedger.switchValue(line: string, value: string): boolean
+	if value == "0" or value == "1" then
+		return true
+	end
+	if not string.match(value, "^%d+$") then
+		return false
+	end
+	local comment = string.match(line, "^%s*[%a_][%w_]* = %d+,%s*%-%-(.*)$")
+	return comment ~= nil and string.find(comment, "TUNE switch", 1, true) ~= nil
+end
+
 -- Reads Config's text: the table path of each key from the brace nesting (one `Name = {` per line, `}` closes;
 -- one-line tables `{ ... }` open and close on their line), the tags above keys.
 function FlagLedger.parse(text: string): Ledger
@@ -156,7 +170,7 @@ function FlagLedger.parse(text: string): Ledger
 			pending = nil
 			if key == nil then
 				table.insert(ledger.errors, `line {pendingLine}: FLAG tag not followed by a key line`)
-			elseif value ~= "0" and value ~= "1" then
+			elseif not FlagLedger.switchValue(line, value) then
 				table.insert(ledger.errors, `line {n}: {path} = {value} is not a 0 / 1 switch`)
 			else
 				table.insert(ledger.flags, {
@@ -180,14 +194,15 @@ function FlagLedger.parse(text: string): Ledger
 	return ledger
 end
 
--- Value / state mismatches that make a tag a lie: BUILT / KILLED must sit at the legacy 0, FLIPPED at the new 1
+-- Value / state mismatches that make a tag a lie: BUILT / KILLED must sit at the legacy 0, FLIPPED off it (1, or the
+-- mode a multi-mode switch was flipped to, e.g. Bot.CommitMatch 2)
 -- (board-1-only switches that ship at 1 under a killed parent are tagged KILLED with value 1: allowed for KILLED).
 function FlagLedger.inconsistencies(l: Ledger): { string }
 	local out = {}
 	for _, f in l.flags do
 		if (f.state == "BUILT" or f.state == "MEASURED") and f.value ~= 0 then
 			table.insert(out, `{f.path} is {f.state} but its default is {f.value} (legacy = 0 until decided)`)
-		elseif f.state == "FLIPPED" and f.value ~= 1 then
+		elseif f.state == "FLIPPED" and f.value == 0 then
 			table.insert(out, `{f.path} is FLIPPED but its default is {f.value}`)
 		end
 	end

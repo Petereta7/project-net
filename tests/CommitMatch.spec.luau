@@ -10,7 +10,7 @@
 --   * live through commitDefence (pin attacks at both pins x 3 defender layouts): flag 1 never commits a member to a
 --     cell it can't make, never two members on one cell, covers at least the reachable mass flag 0 covers, and on at
 --     least one scene fills a cell flag 0 dropped; flag 0 keeps the nearest-owner partition (pinned scene);
---   * board 1 ignores the knob; the TuneList row (0 .. 1, default 0).
+--   * board 1 ignores the knob; the TuneList row (0 .. 2, default 2 since the A-194 flip).
 -- Mutations (run, reverted; 10 of 10 killed): the flag test dropped -> the live + flag-0 rows; the board test dropped ->
 -- the board-1 row; the reach gate dropped (every pair a candidate) -> the live row (a stranded defender's late cell);
 -- min-max reversed -> the order row; the total tie-break reversed -> the order row; mass reversed -> 5 rows; a member
@@ -451,18 +451,21 @@ return function(test)
 		end
 	)
 
-	test("R-069 fix 3 / A-194: Bot.CommitMatch TuneList row (0 .. 2 step 1, default 0)", function()
-		local row = nil
-		for _, e in TuneList.Entries do
-			if e.path == "Bot.CommitMatch" then
-				row = e
+	test(
+		"R-069 fix 3 / A-194: Bot.CommitMatch TuneList row (0 .. 2 step 1, default 2: A-194 flip)",
+		function()
+			local row = nil
+			for _, e in TuneList.Entries do
+				if e.path == "Bot.CommitMatch" then
+					row = e
+				end
 			end
+			expect.truthy(row ~= nil, "TuneList Bot.CommitMatch")
+			local r = row :: any
+			expect.equal(r.min, 0)
+			expect.equal(r.max, 2)
+			expect.equal(r.step, 1)
+			expect.equal(Config.Bot.CommitMatch, 2)
 		end
-		expect.truthy(row ~= nil, "TuneList Bot.CommitMatch")
-		local r = row :: any
-		expect.equal(r.min, 0)
-		expect.equal(r.max, 2)
-		expect.equal(r.step, 1)
-		expect.equal(Config.Bot.CommitMatch, 0)
-	end)
+	)
 end

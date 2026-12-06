@@ -25,6 +25,8 @@ local function record(audit: boolean): { string }
 		teamSize = 6,
 		seed = SEED,
 		blockAudit = audit,
+		-- A-194: the board-0 commit as before the Bot.CommitMatch 2 flip (at 2 this seed audits 1 block in 12, no reflect)
+		tune = { ["Bot.CommitMatch"] = 0 },
 	}, RALLIES, "spec")
 	expect.equal(rec.err, nil, "no invariant")
 	return rec.lines
