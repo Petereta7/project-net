@@ -93,7 +93,8 @@
 --     dig bias, weighted by ikWeight. Once the drawn time passes that contact it is latched for the dive `key` (the
 --     shot): the outgoing path (which starts inside the box) is never re-aimed at, the weight releases over IkRelease and
 --     the dive is done (nil) until a new key. nil = no entry ahead (nothing latched).
---   * footwork(d, lead, p) / footworkAt(fw, t, backAt?) (T-208 item 4, part C; not wired yet): the feet by the contact's
+--   * footwork(d, lead, p) / footworkAt(fw, t, backAt?, backStep?) (T-208 item 4, part C; wired by part A step 2 behind
+--     Rigid: frame latches the plan, footLayer draws it, BodyAnimator steps back): the feet by the contact's
 --     sideways distance and the time to it: none (|d| <= NoStep), one lateral step (<= OneStep, or < ShuffleTime s left),
 --     else a step-shuffle (ball-side, far closes, ball-side) moving the drawn body min(|d| - NoStep, Travel) out, the feet
 --     planted between steps and still from StepStop s before contact, stepping back the same way after the hold.
@@ -179,6 +180,7 @@ export type Params = {
 	StepStop: number,
 	HipBack: number,
 	HipUp: number,
+	CatchUp: number, -- T-208 part A step 2: s the step back after the hold may take at most (three steps)
 	Rigid: number, -- T-208 part A step 1: 1 = the receive layer's arms as one rigid platform (ArmReach.rigidReceive)
 	TcEase: number, -- T-202 part 2d (A-207): s the envelope's tc read eases over after a switch (capped by the new tc)
 	TcJump: number, -- T-202 part 2d: s a frame's raw tc must move by to count as a switch (arming, an entry re-pick)
@@ -1130,7 +1132,8 @@ end
 -- T-208 part A step 1: the rigid platform's hip room (ArmReach.rigidReceive's caps, root axes: X right, Y up, Z back)
 -- net of the body layer's own shift this frame (`bodyShift`, its BodyInfo.shift; nil = none), so the two together stay
 -- inside HipShift sideways, HipBack behind, ForeHips ahead, DropMax down and HipUp up. Sideways is symmetric (the
--- body's |X| comes off both ways). The step-shuffle's Travel joins with the footwork wiring.
+-- body's |X| comes off both ways). The step-shuffle's Travel (part A step 2) isn't in these caps: it moves the feet
+-- and the hips together before the body layer (footLayer), and the budget is what's left after it (frame).
 export type RigidCaps = { side: number, back: number, fore: number, down: number, up: number }
 function ReceiveContact.rigidCaps(bodyShift: Vector3?, p: Params): RigidCaps
 	local b = bodyShift or Vector3.zero
@@ -1191,8 +1194,8 @@ export type FeetAt = {
 	planted: boolean, -- both feet on the ground
 }
 -- The footwork at plan time `t`. `backAt` (optional) = the plan time the hold ends: from then the shuffle steps back the
--- same way (ball-side foot in, far foot, ball-side foot in; stepTime each) and ends at the stance.
-function ReceiveContact.footworkAt(fw: Footwork, t: number, backAt: number?): FeetAt
+-- same way (ball-side foot in, far foot, ball-side foot in; `backStep` each, default stepTime) and ends at the stance.
+function ReceiveContact.footworkAt(fw: Footwork, t: number, backAt: number?, backStep: number?): FeetAt
 	local feet = { Left = 0, Right = 0 }
 	local lift = { Left = 0, Right = 0 }
 	local function run(s: FootStep, t0: number, t1: number, sign: number)
@@ -1206,7 +1209,7 @@ function ReceiveContact.footworkAt(fw: Footwork, t: number, backAt: number?): Fe
 		run(s, s.t0, s.t1, 1)
 	end
 	if backAt and finite(backAt) then
-		local st = fw.stepTime
+		local st = if backStep and finite(backStep) and backStep > 0 then backStep else fw.stepTime
 		for i, s in fw.steps do
 			run(s, backAt + (i - 1) * st, backAt + i * st, -1)
 		end
@@ -1217,6 +1220,75 @@ function ReceiveContact.footworkAt(fw: Footwork, t: number, backAt: number?): Fe
 		hips = (feet.Left + feet.Right) / 2,
 		planted = lift.Left <= 0 and lift.Right <= 0,
 	}
+end
+
+-- T-208 part A step 2: the step back's step time: the shuffle's own, but the three steps fit in CatchUp s (the drawn
+-- body catches up with the root over <= CatchUp once the hold ends or the ball goes away), and never so short that the
+-- hips (half a stride a step, smoothstep peak 1.5 x the mean) pass HipSpeed: HipSpeed wins over CatchUp (Q-161).
+function ReceiveContact.backStep(fw: Footwork, p: Params): number
+	local cap = math.max(p.CatchUp, 1e-3) / 3
+	if p.HipSpeed > 0 and finite(fw.stride) then
+		cap = math.max(cap, 0.75 * fw.stride / p.HipSpeed)
+	end
+	local st = if finite(fw.stepTime) and fw.stepTime > 0 then fw.stepTime else cap
+	return math.min(st, cap)
+end
+
+-- T-208 part A step 2: the plan time the step back starts: the hold's end (`holdEnd`, plan time), never before the
+-- shuffle's last step lands (the feet run forward then back, one foot in the air at a time).
+function ReceiveContact.backFrom(fw: Footwork, holdEnd: number): number
+	local last = fw.steps[#fw.steps]
+	local done = if last then last.t1 else 0
+	return math.max(if finite(holdEnd) then holdEnd else done, done)
+end
+
+-- T-208 part A step 2: the footwork drawn on `pose` (before the body layer): the hips move `at.hips` sideways (root X,
+-- the feet's mean), each ankle goes to its stance point `base` + its sideways move, a swinging foot lifted StepLift x
+-- its swing, the legs re-solved (pinFeet) and the soles planted. Returns the pose and the ankle points it planted (the
+-- body layer's base this frame). An empty plan (both feet home) returns `pose` and `base` unchanged.
+function ReceiveContact.footLayer(
+	pose: Pose,
+	at: FeetAt,
+	legs: Legs,
+	base: PoseMath.FeetPin,
+	p: Params
+): (Pose, PoseMath.FeetPin)
+	local moved = false
+	for _, side in { "Left", "Right" } do
+		if math.abs(at.feet[side]) > 1e-6 or at.lift[side] > 1e-6 then
+			moved = true
+		end
+	end
+	if not moved then
+		return pose, base
+	end
+	local lift = math.max(p.StepLift, 0)
+	local targets = {} :: { [string]: Vector3 }
+	for _, side in { "Left", "Right" } do
+		local x, up = at.feet[side], at.lift[side]
+		targets[side] = (base :: any)[side]
+			+ Vector3.new(if finite(x) then x else 0, lift * (if finite(up) then up else 0), 0)
+	end
+	local rootJ: PoseMath.JointPose = pose.Root or {}
+	local hips = if finite(at.hips) then at.hips else 0
+	local len = (legs.thigh + legs.shin) * math.clamp(math.min(legs.reach, p.LegReach), 0.5, 1)
+	local o = table.clone(pose)
+	o.Root = {
+		pitch = rootJ.pitch,
+		yaw = rootJ.yaw,
+		roll = rootJ.roll,
+		offset = (rootJ.offset or Vector3.zero) + Vector3.new(hips, 0, 0),
+	}
+	-- pinFeet drops the Root as far as the wider-spread leg needs to reach its foot at `len`
+	o = PoseMath.pinFeet(o, {
+		pin = targets :: any,
+		Left = len,
+		Right = len,
+		hipHalfWidth = legs.hipHalfWidth,
+		thigh = legs.thigh,
+		shin = legs.shin,
+	}, 1)
+	return PoseMath.footPlant(o), targets :: any
 end
 
 -- T-202 part 2a: the pre-contact platform layer, one character, one frame (BodyAnimator's Receive reach).
@@ -1231,6 +1303,8 @@ export type FrameState = {
 	zFrom: Zones?,
 	zSince: number?,
 	ease: TcEase?, -- T-202 part 2d: the envelope's tc ease
+	fw: Footwork?, -- T-208 part A step 2: the footwork plan, latched on the contact's first frame (Rigid only)
+	fwT0: number?, -- its plan time 0 (the path's t on that frame)
 }
 export type FrameOut = {
 	w: number,
@@ -1244,6 +1318,8 @@ export type FrameOut = {
 	bw: number,
 	b: Budget,
 	zones: Zones,
+	fw: Footwork?, -- T-208 part A step 2: the latched footwork plan (nil unless Rigid)
+	fwT0: number?,
 }
 
 -- The nominal outgoing pass for the platform normal before the touch (the server's real path isn't known yet): up and
@@ -1351,6 +1427,7 @@ function ReceiveContact.frame(
 		state.spring, state.tc, state.pc, state.miss = nil, nil, nil, nil
 		state.zones, state.zFrom, state.zSince = nil, nil, nil
 		state.ease = nil
+		state.fw, state.fwT0 = nil, nil
 		return nil
 	end
 	local tc, goal, miss = c.tc, c.pc, c.miss
@@ -1385,7 +1462,15 @@ function ReceiveContact.frame(
 	local tcRead = ReceiveContact.tcEase(ease :: TcEase, tc, t, p, dt)
 	local w = ReceiveContact.ikWeight(t, tcRead, dt, p) * gate
 	local d = root:VectorToObjectSpace(sp.pos - sweet)
-	local b = ReceiveContact.budget(d, p)
+	-- T-208 part A step 2: with the rigid platform the feet travel to the ball (footwork, latched on the contact's first
+	-- frame: its distance and the time left then); the budget is what is left after the travel, so the lunge / hips /
+	-- lean only take the rest (<= NoStep after a shuffle). Not re-planned on a re-pick (the feet would pop).
+	if p.Rigid >= 0.5 and state.fw == nil then
+		state.fw, state.fwT0 = ReceiveContact.footwork(d.X, tc - t, p), t
+	end
+	local fw = state.fw
+	local travel = if fw and finite(fw.travel) then fw.travel else 0
+	local b = ReceiveContact.budget(d - Vector3.new(travel, 0, 0), p)
 	local goalZones = ReceiveContact.zonesFor(b, d, p)
 	if sp.repicked and state.zones then
 		state.zFrom, state.zSince = state.zones, 0
@@ -1414,6 +1499,8 @@ function ReceiveContact.frame(
 		bw = bw,
 		b = b,
 		zones = zones,
+		fw = fw,
+		fwT0 = state.fwT0,
 	}
 end
 

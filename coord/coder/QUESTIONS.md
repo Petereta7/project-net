@@ -1600,3 +1600,30 @@ delete tasks (or the decision) retag them.
   the fix goes in the joint step limits. The −0.17 flat armings **are** asserted eased ≤ no ease (dw and dbw) and full at the contact,
   as A-209 asked.
 - **Meanwhile:** I go on to T-208 part A step 2.
+### Q-161 — T-208 step-shuffle: on our rig three equal strides of travel / 1.5 can't land at Travel 3.0 (the Stance is already wide), so the planted feet miss by up to 1.36. Make the shuffle a real step-**close** (the far foot closes to a narrow width) and add step-close pairs when one doesn't reach? (Coder A, 2026-12-06 PST)
+- **Context:** T-208 part A step 2 slice 1 wires the part C footwork into the receive layer (behind `Rigid` 0). The plan (`ReceiveContact.footwork`)
+  is ball-side foot +a, far foot +a, ball-side foot +a, a = travel / 1.5, so a = 2.0 at the human's Travel 3.0.
+- **What the row found (row 61b, pending on this Q):** the Stance's ankles sit at X ±1.17, already 0.67 outside the hips (half-width 0.5).
+  After the first step the ball-side foot is 0.67 + a/2 = 1.67 flat from its hip, plus 0.53 fore / aft; the legs reach 1.74 (LegReach 0.95 x
+  (thigh + shin)). So `pinFeet` folds the hips down to the ankles (Root Y −1.84) and the planted feet still miss:
+  | travel (d) | stride a | worst planted miss | worst planted skate (30 / 60 / 144) |
+  |---|---|---|---|
+  | 2.5 (3.5) | 1.67 | 0.19 | — |
+  | 3.0 (4.5, 5.5) | 2.0 | **1.36** | 1.29 / 1.01 / 0.77 |
+  The body layer already keeps a stepping foot ≤ StepFlat 1.0 flat from its hip; the shuffle has to respect the same reach.
+- **Proposed answer:** a real step-close, so the width breathes instead of growing:
+  1. Ball-side foot out by `w1` (the feet reach `Wide` = 2 (hipHalfWidth + StepFlat · cos(fore/aft)) ≈ 2.7 apart); far foot **closes** to
+     `Narrow` ≈ 1.2 apart (≈ hip width; it moves Wide − Narrow ≈ 1.5); ball-side foot out back to the Stance width (≈ 1.15). One
+     step-close-step moves the hips ≈ (Wide − Narrow) ≈ 1.5 with every foot inside StepFlat.
+  2. Up to Travel 3.0: add step-close pairs (ball, far, ball, far, ball = 5 steps for 3.0), still from time 0, each ≤ ShuffleStep, the last
+     still StepStop before contact; when the time doesn't fit, travel only as many pairs as fit (the cheat shows the rest).
+  3. The step back mirrors it inside CatchUp (or HipSpeed: see below).
+  Keeps the human's S = 3.0 and "ball-side foot, far foot closes, ball-side again" (the first three steps are exactly that).
+- **Also (built, tell me if wrong):** the step back's step time is `min(stepTime, max(CatchUp / 3, 0.75 · stride / HipSpeed))`. At stride 2.0,
+  CatchUp 0.35 would move the hips 12.9 studs/s (> HipSpeed 12), so HipSpeed wins and the catch-up takes 0.375 s. With the close above
+  (strides ≤ 1.5) both fit.
+- **Readout to weigh it (row 62, Rigid pipeline, contact gap without → with the shuffle, 60 fps):** wide-right-waist 3.8: 1.20 → 0.94;
+  4.5: 1.87 → 0.80; −5.0: 2.46 → 1.01; 5.5: 2.97 → 1.42. These gains are **with** the folded hips above, so they aren't the real numbers.
+  I'll re-measure after the fix.
+- **Meanwhile:** `Rigid` stays 0, so nothing ships. Next I do step 2's other items (the Waist tilt, the A-206 shape / PoseGuard / 12° rows),
+  unless you answer first.

@@ -1874,11 +1874,13 @@ local Config = {
 			StepStop = 0.1,
 			HipBack = 0.6,
 			HipUp = 0,
+			CatchUp = 0.35, -- T-208 part A step 2 (the 8:15 PM addendum): the step back's three steps fit in this many s
 			-- T-208 part A step 1: the receive layer's arms as one rigid platform (ArmReach.rigidReceive: the hips take
 			-- what the joined shape can't reach inside HipShift / HipBack / ForeHips / DropMax / HipUp, net of the body
 			-- layer's own shift, at most HipSpeed studs/s; the ankles stay; one shared shoulder step aims it) instead of
 			-- solvePlatform's per-hand aims. 0 = today's per-hand solve. Flipped after the T-208 re-shoot (the human's
-			-- with / without). The step-shuffle travel (Travel) joins with the footwork wiring (step 2).
+			-- with / without). Part A step 2: with Rigid on, the footwork above drives the feet too (frame latches the plan,
+			-- the budget is what's left after the travel, ReceiveContact.footLayer draws it before the body layer).
 			-- FLAG A made:T-208 decide:T-208 rule:none state:BUILT
 			Rigid = 0, -- T-208 (discrete)
 			ZoneKeys = {

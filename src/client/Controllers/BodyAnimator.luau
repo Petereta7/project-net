@@ -180,6 +180,15 @@ type RcBody = {
 	prev: ReceiveContact.BodyPrev?, -- last frame's shift and output (the HipSpeed / stepping-leg caps)
 }
 
+-- T-208 part A step 2: the step-shuffle being drawn (Rigid): the plan (ReceiveContact.frame's), its time 0 in live time,
+-- the live time the step back starts (nil while the contact is still ahead) and the stance ankles it steps from
+type RcFeet = {
+	fw: ReceiveContact.Footwork,
+	t0: number,
+	backAt: number?,
+	base: PoseMath.FeetPin?,
+}
+
 type CharState = {
 	character: Model,
 	humanoid: Humanoid,
@@ -240,6 +249,7 @@ type CharState = {
 	rcNudge: { key: any, gap: Vector3, tc: number }?,
 	rcBody: RcBody?, -- T-202 part 2b: the body layer's inputs (budget, zones, weight, the planted ankles it steps from)
 	rcHip: Vector3?, -- T-208 part A step 1: the rigid platform's hip shift last frame (root axes; the HipSpeed cap's start)
+	rcFeet: RcFeet?, -- T-208 part A step 2: the step-shuffle's feet (outlives the contact while stepping back)
 	diveRc: ReceiveContact.DiveState, -- T-202 part 2c item 10: the dive's forearm contact, latched once per dive shot
 	diveSolve: { [string]: { number } }, -- T-202 part 2c item 10: the reaching arm's last solve (warm start, step limit)
 	animator: Animator?, -- T-202 part 2a: the rig's Animator (EvaluationThrottled), found lazily
@@ -1393,7 +1403,14 @@ end
 -- T-202 part 2b: the lunge / hips / zone body layer (ReceiveContact.body) on `pose` at weight `w` from the frame's budget;
 -- the ankles it plants from are the ones of the first layered frame (a later one-shot's pin keeps them). Before the
 -- spine lean and the platform solve, so the arms reach from the moved body.
-local function rcBodyLayer(st: CharState, pose: Pose, w: number, dt: number, rcP: ReceiveContact.Params): Pose
+local function rcBodyLayer(
+	st: CharState,
+	pose: Pose,
+	w: number,
+	dt: number,
+	rcP: ReceiveContact.Params,
+	feetBase: PoseMath.FeetPin?
+): Pose
 	local body = st.rcBody
 	if body == nil then
 		return pose
@@ -1404,10 +1421,12 @@ local function rcBodyLayer(st: CharState, pose: Pose, w: number, dt: number, rcP
 		shin = st.shin,
 		reach = Tune.get("Anim.FootPin.Reach"),
 	}
-	if body.base == nil then
+	if body.base == nil and feetBase == nil then
 		body.base = PoseMath.anklePoints(pose, HIP_HALF_WIDTH, st.thigh, st.shin)
 	end
-	local out, info = ReceiveContact.body(pose, body.b, body.zones, w, legs, body.base, rcP, body.prev, dt)
+	-- T-208 part A step 2: while the step-shuffle is drawn, the layer plants from the feet it moved this frame
+	local out, info =
+		ReceiveContact.body(pose, body.b, body.zones, w, legs, feetBase or body.base, rcP, body.prev, dt)
 	body.prev = if info then { shift = info.shift, pose = info.pose } else nil
 	if info == nil and not (w > 1e-4) then
 		st.rcBody = nil -- let go fully (the stepping leg has caught up)
@@ -1446,6 +1465,7 @@ local function armReach(
 		st.reachW, st.reachHit = 0, nil
 		table.clear(st.reachSolve)
 		clearRc(st)
+		st.rcFeet = nil
 		return pose
 	end
 	local lead, release = Tune.get("Anim.Reach.Lead"), Tune.get("Anim.Reach.Release")
@@ -1482,6 +1502,7 @@ local function armReach(
 	end
 	local want = 0
 	local bodyW = 0 -- T-202 part 2b: the body layer's weight this frame
+	local planLive = false -- T-208 part A step 2: the receive contact is still ahead this frame (the shuffle holds)
 	local hit = st.reachHit
 	if hit then
 		st.rcNudge = nil -- T-202 item 7: the touch came; the renderer releases what it drew
@@ -1521,6 +1542,7 @@ local function armReach(
 			if skip then
 				want = if st.rcTarget then st.reachW else 0
 				bodyW = if st.rcBody then (st.rcBody :: RcBody).bw else 0
+				planLive = st.rcTarget ~= nil
 			else
 				-- T-202 part 2c: an armed press's or a bot's box entry is the contact (item 12); remote humans: none
 				local window = if armed
@@ -1548,6 +1570,19 @@ local function armReach(
 				)
 				if f then
 					want = f.w
+					planLive = true
+					-- T-208 part A step 2: a step-shuffle plan starts drawing on its own first frame only (a plan met
+					-- later, after a jump or a let-go, would start mid-travel: a pop)
+					local fw = f.fw
+					if
+						fw
+						and fw.kind == "Shuffle"
+						and f.fwT0 == path.t
+						and st.rcFeet == nil
+						and not st.source:airborne()
+					then
+						st.rcFeet = { fw = fw, t0 = now, backAt = nil, base = nil }
+					end
 					st.reachMode, st.reachBall, st.rcTarget, st.rcTc = mode, f.pc, f.target, f.tc
 					st.rcReal = f.target + (f.real - f.pc)
 					local last = st.rcBody
@@ -1622,9 +1657,36 @@ local function armReach(
 			bodyW = lastBody.bw
 		end
 	end
+	-- T-208 part A step 2: the step-shuffle (Rigid) moves the feet and the hips (their mean) before the body layer, which
+	-- plants from the moved ankles; once the hold ends (the touch + IkRelease, or the contact gone) the feet step back,
+	-- the three steps inside CatchUp. In the air: dropped at once (as the body layer).
+	local feetBase: PoseMath.FeetPin? = nil
+	local feet = st.rcFeet
+	if feet and (rcP == nil or st.source:airborne()) then
+		st.rcFeet, feet = nil, nil
+	end
+	if feet and rcP then
+		if feet.backAt == nil and not planLive then
+			local holdEnd = if hit then hit.at + rcP.IkRelease else now
+			feet.backAt = feet.t0 + ReceiveContact.backFrom(feet.fw, holdEnd - feet.t0)
+		end
+		local back = ReceiveContact.backStep(feet.fw, rcP)
+		local tp = now - feet.t0
+		local backAt = if feet.backAt then feet.backAt - feet.t0 else nil
+		if backAt and tp >= backAt + #feet.fw.steps * back then
+			st.rcFeet = nil -- home: the stance again
+		else
+			local base = feet.base or PoseMath.anklePoints(pose, HIP_HALF_WIDTH, st.thigh, st.shin)
+			feet.base = base
+			local at = ReceiveContact.footworkAt(feet.fw, tp, backAt, back)
+			pose, feetBase = ReceiveContact.footLayer(pose, at, rigidLegs() :: any, base, rcP)
+			torso = nil
+		end
+	end
 	local held = st.rcBody
 	if rcP and held and (bodyW > 1e-4 or held.prev ~= nil) then
-		pose, torso = rcBodyLayer(st, pose, bodyW, dt, rcP), nil -- T-202 part 2b: the lunge / hips / zone trunk first
+		-- T-202 part 2b: the lunge / hips / zone trunk first
+		pose, torso = rcBodyLayer(st, pose, bodyW, dt, rcP, feetBase), nil
 	end
 	local w, mode, ball = st.reachW, st.reachMode, st.reachBall
 	if w <= 1e-3 or mode == nil or ball == nil then
@@ -2639,6 +2701,7 @@ local CHECKPOINT_FIELDS = {
 	"rcNudge",
 	"rcBody", -- T-202 part 2b: the body layer's inputs (base / shift set in place: copied)
 	"rcHip", -- T-208 part A step 1: a Vector3 (immutable)
+	"rcFeet", -- T-208 part A step 2: backAt / base set in place (copied); fw is never mutated
 	"diveRc", -- T-202 part 2c item 10: mutated in place by ReceiveContact.diveFrame (copied)
 	"diveSolve",
 	"runPhase",

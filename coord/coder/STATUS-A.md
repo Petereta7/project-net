@@ -8051,3 +8051,50 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
   cache + affected 38 of 302 specs)`, test_all 484 passed + 2870 cached + 1 unaffected + 2 pending = 3357, hash 5afd20dc unchanged.
   C took Q-159 at the same time, so this question is **Q-160**.
 - **Next (A):** T-208 part A step 2.
+
+### T-208 part A step 2 slice 1 — the step-shuffle wired behind `Rigid` (flag 0); the feet don't land at Travel 3.0 → Q-161 (Coder A)
+- **What it does (Rigid 1 only; Rigid stays 0):**
+  - `ReceiveContact.frame` latches `footwork(d.X, tc − t)` on the contact's first frame (`FrameState.fw` / `fwT0`, out on `FrameOut`), cleared
+    with the contact, not re-planned on a re-pick. The budget becomes `budget(d − travel)`, so the lunge / hips / lean only take what the
+    feet leave (≤ NoStep after a shuffle).
+  - New pure `ReceiveContact.footLayer(pose, at, legs, base, p)`: the Root moves `at.hips` sideways (the feet's mean), each ankle goes to its
+    stance point + its move, a swinging foot is lifted StepLift × swing, `pinFeet` + `footPlant`. Returns the planted points, which the
+    body layer uses as its base this frame (`rcBodyLayer(…, feetBase)`). Empty plan → the pose itself.
+  - `backFrom(fw, holdEnd)`: the step back starts at the hold's end (touch + IkRelease, or the frame the contact goes away), never before
+    the last forward step lands. `backStep(fw, p) = min(stepTime, max(CatchUp / 3, 0.75 · stride / HipSpeed))`: the three back steps fit
+    the new `CatchUp` 0.35 (Config + TuneList), unless the hips would pass HipSpeed, which wins (stride 2.0 → 0.375 s). `footworkAt` takes an
+    optional `backStep`.
+  - BodyAnimator: `st.rcFeet` (plan, live t0, backAt, stance ankles; checkpointed) starts only on the plan's own first frame
+    (`f.fwT0 == path.t`, grounded), runs before the body layer every frame (throttled frames too: it's time-based and cheap), steps back
+    after the hold, is dropped in the air / with the reach off. The rigid caps are unchanged: the travel moves feet and hips together
+    *before* the body layer, so it isn't hip room (comment in `rigidCaps`).
+- **Found: Travel 3.0 doesn't land on our rig → Q-161.** The Stance's ankles are already 0.67 outside the hips, so three equal strides of
+  travel / 1.5 (2.0) put a foot 1.67 flat from its hip (+0.53 fore / aft) vs the legs' 1.74. `pinFeet` folds the hips to the ankles and
+  planted feet miss by **1.36** (0.19 at travel 2.5), skate 1.29 / 1.01 / 0.77 at 30 / 60 / 144. Q-161 proposes a real step-close
+  (the far foot closes to ~hip width; step-close pairs up to Travel 3.0). That check is **row 61b, pending "T-208 part A step 2 (Q-161)"**.
+- **Rows** (`tests/ReceiveContact.spec`):
+  - 59: Rigid 1 latches the plan (= footwork(d, lead), same table every frame, cleared with the contact), budget = budget(d − travel) on
+    every layer; Rigid 0 → no plan, budget(d). Plans over 11 sides: None 3, Step 2, Shuffle 6.
+  - 60: backStep tables (CatchUp binds at stride 1.0; HipSpeed at 2.0; hips' peak ≤ HipSpeed); backFrom (mid-shuffle → last step; NaN);
+    back steps one foot in the air at a time, home at backAt + 3 · backStep.
+  - 61: footLayer frame by frame, 6 distances × 2 leads × 30 / 60 / 144 through the step back: Root X = the feet's mean (float32 1e-5),
+    hips 11.66 / 11.88 / 11.99 studs/s ≤ 12, home 0.0000. Landing / skate printed (Q-161).
+  - 62: the Rigid pipeline (frame → footLayer → body → lean → rigidReceive → limitPair) on the 10 Studio balls + 4.5 / −5.0 / 5.5 waist:
+    non-shuffle balls give the same gap, a shuffle never widens it. 60 fps gap without → with: 3.8: 1.20 → 0.94, 4.5: 1.87 → 0.80,
+    −5.0: 2.46 → 1.01, 5.5: 2.97 → 1.42 (within 0.15: 1 → 1 of 13). **These gains come with the folded hips, so they aren't real yet.**
+    Plus the wiring source checks.
+  - Row 26's source needles updated for the `feetBase` argument.
+- **Mutants, 3 / 3 killed:** (m64) budget on d → row 59; (m65) footLayer without the hips' shift → row 61; (m66) backStep without the
+  HipSpeed floor → rows 60 / 61.
+- **Hash:** client pose only. `lune run tools/default_hash --record` → **5afd20dc** (inputs f7422ed4d31b), recorded; check_all `5afd20dc -> 5afd20dc`.
+- **Studio:** none (flag 0; the re-shoot comes after Q-161 and the rest of step 2).
+- **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (320 s; step 4 local; cache + affected full)` (the earlier full run: 1128
+  passed + 2231 cached + 3 pending = 3362; my first attempt was stopped by the 10-minute background limit, not a failure).
+- **Rebase:** onto C e88f9e02 (R-217) + 296f8dac (T-219) + Architect commits to 31f4b610; `tools/default_hash.txt` conflicted (both sides
+  recorded 5afd20dc). Re-measured on the merged tree: `default_hash --record` -> **5afd20dc** (inputs fb9eca174d45); `check_all` -> `PASS: all 7
+  checks (601 s; step 4 local; cache + affected full)`, test_all 1704 passed + 1662 cached + 3 pending = 3369.
+- **Rebase 2:** onto B db34ee3f (A-194 flip, `Bot.CommitMatch` 2: new default hash **0cb276b9**) to 50a22e8c; `default_hash.txt` conflicted again.
+  Re-measured on the merged tree: `default_hash --record` -> **0cb276b9** (inputs 8c362275d51d) = B's new default, so this commit doesn't move
+  it; `check_all` -> `PASS: all 7 checks (821 s; step 4 local; cache + affected full)`, test_all 3193 passed + 174 cached + 3 pending = 3370.
+- **Next (A):** step 2's other items while Q-161 is open: item 2's tilt through the Waist (ball-side shoulder up; R-219's sign: + roll =
+  left), the A-206 shape / PoseGuard / 12° rows incl. A-209's flat-ball cases. Then Q-161's footwork once answered.
