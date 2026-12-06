@@ -47,6 +47,19 @@ function AutoPositions.spotOf(real: number): Spot
 	return spot
 end
 
+-- A-213: the role a player locked on a spot plays (his spot's column, as the team faces the net): left (1 / 4) =
+-- "outside", middle (2 / 5) = "middle", right (3 / 6) = "opposite" (BotTeam.LINEUP's role names, so BotTeam.attackOption
+-- reads it: a back-row outside is the pipe). Never "setter": the setter role moves to the bot his lock swapped out
+-- (BotTeam's hook, T-228). nil for no lock or anything that isn't a spot 1..6.
+AutoPositions.SPOT_ROLES = table.freeze({ "outside", "middle", "opposite" })
+
+function AutoPositions.spotRole(spot: unknown): string?
+	if not RoleRules.isSpot(spot) then
+		return nil
+	end
+	return AutoPositions.SPOT_ROLES[((spot :: number) - 1) % 3 + 1]
+end
+
 -- Court position of lineup slot `slot` (1..n) while slot `serverSlot` is in position 1 (BotTeam.courtPosition).
 function AutoPositions.position(slot: number, serverSlot: number, teamSize: number): number
 	return BotTeam.courtPosition(slot, serverSlot, teamSize)

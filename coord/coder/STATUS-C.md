@@ -1806,3 +1806,21 @@
 - **Studio (owed, lane A batch, then the human):** from our baseline, a full spike looking level lands ≈ 4 behind their baseline, flight
   ≈ 0.83 s; straight up ≈ 5.24 s.
 - **Next (C):** A-210 + R-219 → T-211 part C → T-212 part C → T-188 part A views → the SHARED POOL.
+
+### A-213 spotRole — DONE: `AutoPositions.spotRole(spot)`, the role a spot-locked player plays (his spot's column), for B's T-228 hook (Coder C)
+- **What:** `AutoPositions.spotRole(spot: unknown): string?` + `AutoPositions.SPOT_ROLES` {"outside", "middle", "opposite"}: picker
+  spots 1 / 4 (left as the team faces the net) = `"outside"`, 2 / 5 = `"middle"`, 3 / 6 = `"opposite"`; **never `"setter"`**; `nil`
+  for no lock or anything that isn't an integer 1..6 (`RoleRules.isSpot`), so B's hook can pass the `NetSpotLock` attribute straight in
+  and fall back to the slot's lineup role on nil. The names are `BotTeam.LINEUP`'s, so `BotTeam.attackOption(role, position)` reads it
+  as is: front row (spots 1–3) = that option; back row = `"pipe"` for an outside, none for middle / opposite (today's back-row rule).
+  Not wired: the `BotTeam.roleFor` / `attackOption` hook and the setter moving to the swapped-out Mate are **B's T-228** (lane rule).
+- **Rows (`tests/AutoPositions.spec`, new row "A-213: spotRole"):** the meaning from the spot table (in each row, the smallest `r` =
+  outside, middle = middle, largest = opposite, via `realOf` + `Config.Match.Spots`); the six literal answers; never setter; a lineup
+  role name; the setter's read (`attackOption`: front = the role, back = pipe / nil); every rotation the locked slot stands on the
+  spot's real position (6 × 6), so his role holds all six rotations; junk (nil, 0, 7, 2.5, NaN, "MB", "1", true, {}) → nil. In-row
+  mutants: columns reversed, roles by row, and **T-224's bug** (the swapped-in slot's `LINEUP` role, all 6 rotations) → all caught.
+  **Source mutants 4 / 4 killed** (column reversed, by row, "setter" in the table, the junk gate → `spot == nil`).
+- **Hash:** no sim code (the sim locks nobody); `default_hash` c266769b unchanged (check_all's measure).
+- **Checks:** `[check_all] PASS: all 7 checks (295 s; step 4 local; cache + affected 32 of 307 specs)`; AutoPositions spec 12 / 12.
+- **Studio:** none of its own (T-228's row in A's batch covers it).
+- **Next (C):** A-210 + R-219 → T-211 part C → T-212 part C → T-188 part A views → the SHARED POOL.

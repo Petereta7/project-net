@@ -10,7 +10,8 @@
 --     RoleRules.spotHolder refuses it); teams under 6 ignore it; stable; mutants (no swap -> two on one spot; lock
 --     ignored -> off its spot);
 --   * the owner's spotlock command: good / malformed payloads (RoleRules.parseCommand); source wiring (RoleService
---     owner-only path, spot_taken refusal, lock kept by UserId across a leave, BotService's roster through assign).
+--     owner-only path, spot_taken refusal, lock kept by UserId across a leave, BotService's roster through assign);
+--   * A-213: spotRole (a locked player's role = his spot's column, never setter; nil for junk) + 3 mutants.
 
 local fs = require("@lune/fs")
 
@@ -626,6 +627,80 @@ return function(test)
 		expect.truthy(table.find(NetNames.Names, "AutoPosition") ~= nil, "AutoPosition remote")
 		expect.truthy(not NetNames.isUnreliable("AutoPosition"), "reliable")
 	end)
+
+	test(
+		"A-213: spotRole — a locked player plays his spot's column (outside / middle / opposite), never setter + mutants",
+		function()
+			local S = Config.Match.Spots
+			-- the meaning, from the spot table: in each row (front 1 2 3, back 4 5 6) the spot with the smallest r (the team's
+			-- left as it faces the net) is "outside", the middle r "middle", the largest r "opposite"
+			local function means(roleOf: (number) -> string?): (boolean, string)
+				for _, row in { { 1, 2, 3 }, { 4, 5, 6 } } do
+					local byR = table.clone(row)
+					table.sort(byR, function(a, b)
+						return S[AutoPositions.realOf(a)].r < S[AutoPositions.realOf(b)].r
+					end)
+					for i, k in byR do
+						local want = ({ "outside", "middle", "opposite" })[i]
+						if roleOf(k) ~= want then
+							return false, `spot {k}: {roleOf(k)} vs {want}`
+						end
+					end
+				end
+				return true, ""
+			end
+			local ok, why = means(AutoPositions.spotRole)
+			expect.truthy(ok, `the roles read as the court: {why}`)
+			local want = { "outside", "middle", "opposite", "outside", "middle", "opposite" }
+			for k = 1, 6 do
+				local role = AutoPositions.spotRole(k) :: string
+				expect.equal(role, want[k], `spot {k}`)
+				expect.truthy(role ~= "setter", `spot {k}: never the setter`)
+				expect.truthy(table.find(BotTeam.LINEUP, role) ~= nil, `spot {k}: a lineup role name`)
+				-- the setter's read of it: front row = that attack option; back row = the pipe for an outside, none otherwise
+				local real = AutoPositions.realOf(k)
+				local option = BotTeam.attackOption(role, real)
+				if k <= 3 then
+					expect.truthy(BotTeam.isFront(real), `spot {k} is front row`)
+					expect.equal(option, role, `spot {k}: set as the {role}`)
+				else
+					expect.equal(option, if role == "outside" then "pipe" else nil, `spot {k}: back row`)
+				end
+			end
+			-- the role is the spot's in every rotation: the slot it swaps into stands on the same real position each time
+			for s = 1, 6 do
+				for k = 1, 6 do
+					local slot = AutoPositions.lockedSlot(k, 6, s) :: number
+					expect.equal(
+						AutoPositions.position(slot, s, 6),
+						AutoPositions.realOf(k),
+						`rotation {s} spot {k}`
+					)
+				end
+			end
+			-- no lock / junk -> nil (BotTeam then reads the slot's lineup role)
+			for _, junk in { nil, 0, 7, 2.5, 0 / 0, "MB", "1", true, {} } :: { any } do
+				expect.equal(AutoPositions.spotRole(junk), nil, `junk {tostring(junk)}`)
+			end
+			-- mutant 1: columns reversed (the team's right read as its left) -> the meaning row fails
+			local m1 = means(function(k)
+				return AutoPositions.SPOT_ROLES[3 - (k - 1) % 3]
+			end)
+			expect.truthy(not m1, "mutation (columns reversed) caught")
+			-- mutant 2: the lineup role of the slot he swaps into (T-224's bug: a lock on 1 played whatever that slot was)
+			for s = 1, 6 do
+				local m2 = means(function(k)
+					return BotTeam.LINEUP[AutoPositions.lockedSlot(k, 6, s) :: number]
+				end)
+				expect.truthy(not m2, `mutation (slot's lineup role, rotation {s}) caught`)
+			end
+			-- mutant 3: roles by row instead of column (1 2 3 / 4 5 6 read as outside / middle) -> caught
+			local m3 = means(function(k)
+				return AutoPositions.SPOT_ROLES[(k - 1) // 3 + 1]
+			end)
+			expect.truthy(not m3, "mutation (by row) caught")
+		end
+	)
 
 	test(
 		"T-132 slice 2: source wiring — the rally start places everyone, the client fades, no sim change",
