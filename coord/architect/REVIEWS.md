@@ -58,7 +58,7 @@
 - **Studio (A, batched):** the T-133 late-grace row at `IncomingReplicationLag 0.1`, plus one at 0.2 (restore 0 after).
 
 ### R-203 — minor (spot-check TouchService, class A time base; Coder C, small; Stillpoint is in scope, the Zone stays frozen as built) — the Stillpoint pick takes its Zone power and its stamina cost at arrival / unfreeze time, not at the press
-- **Status:** OPEN, **Coder C**, after R-202.
+- **Status:** **CLOSED** (5:20 PM PST Dec 5): C 327768d, CI green. The pick reads the Zone and the stamina cost at the rewound press `pressT` (not `gameT`, which is the arrival under `freezeShift`; C is right, the review's suggestion would have fixed nothing). Rows + 4 mutants; hash a1ba1027. Archive at the next scheduled run.
 - **Where:**
   - `TouchService:StillpointPower(player)` (~1640) calls `PlayerStateService:GetZoneMultipliers(player)` with no `t`, so it uses `now()` (PlayerStateService ~531). `TechniqueService` ~433 calls it in `startFreeze`, at arrival.
   - `TouchService:StillpointSpike` (~1599) calls `SpendForTouch(player, Config.Stamina.SpikeCost)` with no `zoneT`.
