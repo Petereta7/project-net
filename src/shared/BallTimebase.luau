@@ -202,6 +202,17 @@ function BallTimebase.adopt(lateness: number, limit: number, maxDelay: number): 
 	return math.max(0, math.min(BallTimebase.cap(lateness, maxDelay), limit))
 end
 
+-- R-208 (1): the delay a non-predicted path (bounce, tape, drop, launch, toss) starts with, `lateness` (now - its t0)
+-- after it began. While the old ball is still drawn in flight (`flying`) the delay stays (the new path waits behind the
+-- drawn one: R-072 follow-up). A resting ball has no continuity to keep: the new path starts on time (the delay drops to
+-- its lateness, never below 0), so the dead ball is never drawn at the new path's future landing point.
+function BallTimebase.startDelay(delay: number, lateness: number, flying: boolean): number
+	if flying then
+		return delay
+	end
+	return BallTimebase.cap(lateness, delay)
+end
+
 -- The delay for this frame, `dt` seconds after the last: above `limit` it drops to it; below min(target, limit) it
 -- grows by at most grow x dt. Never negative.
 function BallTimebase.step(delay: number, limit: number, target: number, grow: number, dt: number): number

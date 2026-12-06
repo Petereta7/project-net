@@ -4,6 +4,8 @@
 -- the ball (even closing faster than predicted), runs at <= 1 + CatchUp while it catches up, a spectator (or a ball
 -- going away from the player) turns exactly at the contact, and the delay grows back out of reach.
 
+local fs = require("@lune/fs")
+
 local BallTimebase = require("../src/shared/BallTimebase")
 local Config = require("../src/shared/Config") :: any
 local expect = require("./expect")
@@ -623,6 +625,100 @@ return function(test)
 			expect.equal(BallTimebase.step(0.05, 0.2, 0.1, 0.5, -1 / 60), 0.05)
 			-- a negative delay at or above min(target, limit) comes back as 0
 			expect.equal(BallTimebase.step(-0.1, 0.2, -0.2, GROW, 1 / 60), 0)
+		end
+	)
+
+	-- R-208 (1): a non-predicted path arriving while the drawn clock is behind (drawDelay > 0). The old ball still drawn
+	-- in flight -> the delay stays (the new path waits behind it); a resting ball -> the new path starts on time.
+	test(
+		"R-208 startDelay table: flying keeps the delay, resting starts on time, bad lateness -> 0",
+		function()
+			expect.near(BallTimebase.startDelay(0.20, 0.08, false), 0.08, 1e-12)
+			expect.near(BallTimebase.startDelay(0.20, 0.08, true), 0.20, 1e-12)
+			expect.near(BallTimebase.startDelay(0.05, 0.08, false), 0.05, 1e-12)
+			expect.equal(BallTimebase.startDelay(0.20, -0.01, false), 0)
+			expect.equal(BallTimebase.startDelay(0.20, 0 / 0, false), 0)
+			expect.equal(BallTimebase.startDelay(0.20, math.huge, false), 0)
+			expect.near(BallTimebase.startDelay(0, 0.08, true), 0, 1e-12)
+		end
+	)
+
+	-- BallRenderer's draw of a new launch (no requestTime) over a landed ball, mirrored: `before` is kept only while the
+	-- old ball flies; while the drawn clock is before the new t0 a kept, landed `before` reaches the dead-ball branch,
+	-- which builds the resting ball from the NEW track's landPos (the R-208 bug). `keepFlying` = the renderer's
+	-- `flying` condition (the mutation drops inFlight from it).
+	local function launchOverLanded(
+		delay0: number,
+		arriveLate: number,
+		keepFlying: (boolean, boolean) -> boolean,
+		fps: number
+	)
+		local t0 = 50
+		local p0, v0 = Vector3.new(0, 8, 0), Vector3.new(20, 25, 0)
+		local g = 60
+		local landTime = t0 + 2 * v0.Y / g -- lands back at y 8 (flat floor at the launch height)
+		local landPos = p0 + Vector3.new(v0.X * (landTime - t0), 0, 0)
+		local function pathAt(c: number): Vector3
+			local s = c - t0
+			return p0 + Vector3.new(v0.X * s, v0.Y * s - g / 2 * s * s, 0)
+		end
+		local arrive = t0 + arriveLate
+		local hasDrawn, inFlight = true, false -- the old ball has landed
+		local flying = keepFlying(hasDrawn, inFlight)
+		local delay = BallTimebase.startDelay(delay0, arrive - t0, flying)
+		local before = flying and arrive - delay < t0
+		local worst = math.huge
+		for i = 0, math.ceil(0.5 * fps) do
+			local now = arrive + i / fps
+			local clock = now - delay
+			local pos: Vector3
+			if before and clock < t0 then
+				pos = landPos -- the dead-ball branch on the new track
+			else
+				before = false
+				pos = pathAt(math.max(clock, t0))
+			end
+			if clock < landTime then
+				worst = math.min(worst, (pos - landPos).Magnitude)
+			end
+		end
+		return worst, delay
+	end
+	local function rendererFlying(hasDrawn: boolean, inFlight: boolean): boolean
+		return hasDrawn and inFlight
+	end
+
+	test(
+		"R-208 render row: a landed ball, drawDelay 0.2, a launch 0.1 s later is never drawn at its landing early",
+		function()
+			for _, fps in { 30, 60, 144 } do
+				local worst, delay = launchOverLanded(0.2, 0.1, rendererFlying, fps)
+				expect.near(delay, 0.1, 1e-12, `fps {fps}: the new path starts on time`)
+				expect.truthy(
+					worst > 1,
+					`fps {fps}: closest drawn point to the landing before the flight {worst}`
+				)
+			end
+			local src = fs.readFile("src/client/Controllers/BallRenderer.luau")
+			for _, line in
+				{
+					"local flying = wasDrawn ~= nil and inFlight",
+					"drawDelay = BallTimebase.startDelay(drawDelay, now - track.traj.t0, flying)",
+					"if flying and drawClock(now) < track.traj.t0 then",
+				}
+			do
+				expect.truthy(string.find(src, line, 1, true) ~= nil, `BallRenderer: {line}`)
+			end
+		end
+	)
+
+	test(
+		"mutation (R-208): inFlight dropped from the keep-before condition draws the dead ball at the new landing",
+		function()
+			local worst = launchOverLanded(0.2, 0.1, function(hasDrawn: boolean, _inFlight: boolean): boolean
+				return hasDrawn
+			end, 60)
+			expect.truthy(worst < 1e-9, `the mutant draws the landing ({worst})`)
 		end
 	)
 end

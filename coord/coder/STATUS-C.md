@@ -1100,3 +1100,27 @@
 - **Checks:** `[check_all] PASS: all 7 checks (558 s; step 4 local; cache + affected 21 of 298 specs)`; test_all 254 passed +
   2988 cached + 1 unaffected + 2 pending = 3245. Studio: none.
 - **Next (C):** STANDBY until a lane-C item is queued; T-177 after the human's key.
+
+### R-208 — DONE: landed `before` starts the new path on time; a second freeze in a hold's tail restarts the hold (Coder C)
+- **Pick:** the CURRENT ORDER's C line: SettingsSchema rows done (5789489) → **R-208** → T-207. Claim 9383b56.
+- **(1) Landed `before`** (`BallRenderer.onTrajectory`, the non-predicted branch): new pure `BallTimebase.startDelay(delay, lateness,
+  flying)` = `flying and delay or cap(lateness, delay)`. The renderer keeps `track.before` only when `flying` (= something was drawn
+  **and** `inFlight`) and the drawn clock is before t0; a resting ball sets `drawDelay = startDelay(...)`, so the new path starts on time
+  and the dead-ball branch never builds the resting ball from the new track's `landPos`. The net-bounce-sooner-than-drawDelay case
+  (R-072 follow-up) is unchanged (the old ball is in flight then).
+- **(2) Second freeze** (`onFreezeChanged(true)`): new pure `FreezePredict.isNewFreeze(hasHold, unfrozeAt)` = `hasHold and unfrozeAt ~= nil`.
+  True → reset `holdSawFrozen`, `holdAt`, `holdEndSeen`, `holdUnfrozeAt` and `holdCancels = GameClock.cancelCount()` (`holdEnded` was
+  already reset there), keeping `freezeHold.pos`, so unfreeze #2 waits for #2's end path or its own `PredictionTimeout`.
+- **Rows:** `tests/BallTimebase.spec` — the review's `startDelay` table (0.20/0.08/false → 0.08, true → 0.20, 0.05/0.08 → 0.05, −0.01 → 0,
+  NaN → 0, +inf → 0); a render row (the renderer has no offline harness, so a mirror of its keep-before / dead-ball source): a landed
+  ball, drawDelay 0.2, a launch 0.1 s later at 30 / 60 / 144 fps → delay 0.1, the drawn ball is never within 1 stud of the new landing
+  before its flight gets there, plus source rows for the three renderer lines; mutation `inFlight` dropped → drawn at the landing (0
+  studs). `tests/FreezePredict.spec` — `isNewFreeze` table (false,nil / true,nil / true,12.3 / false,12.3); a sequence row (freeze #1
+  real 0–1, unfreeze, freeze #2 at 1.5–2.5, #2's end path at 2.9, drawDelay 0, at 30 / 60 / 144 fps): the hold releases within a frame
+  of 2.9, and with no end path at 2.5 + PredictionTimeout (≤ 2 frames); a source row for the renderer call; mutation no reset → released
+  before 2.6. Real-module mutations: `isNewFreeze` → false and `startDelay` ignoring `flying` each fail their spec.
+- **Hash:** a1ba1027 → a1ba1027 measured (`default_hash --check`: play identical; the record was keyed on an older Config, so
+  `default_hash --record` refreshed `tools/default_hash.txt`, a cache hit). Client draw only: the real ball, server and sim untouched.
+- **Checks:** `[check_all] PASS: all 7 checks (614 s; step 4 local; cache + affected 46 of 298 specs)`; test_all 460 passed + 2789 cached + 1 unaffected + 2 pending = 3252.
+- **Studio:** none needed; a live look at a practice launch watched by a second client is optional (lane A).
+- **Next (C):** T-207.

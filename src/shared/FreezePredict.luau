@@ -188,6 +188,14 @@ function FreezePredict.awaitsEnd(
 	return sinceUnfreeze < timeout -- NaN -> false: released
 end
 
+-- R-208 (2): the freeze attribute turned on while a hold exists. A hold that has already seen an unfreeze
+-- (`unfrozeAt` ~= nil: it is in its tail, waiting for the end path or drawing behind) meets a new freeze (another
+-- Stillpoint): its freeze fields must restart, or unfreeze #2 measures the end-path wait from unfreeze #1 and releases at
+-- once. A hold that hasn't unfrozen yet is the same freeze (Net.Freeze came before the attribute).
+function FreezePredict.isNewFreeze(hasHold: boolean, unfrozeAt: number?): boolean
+	return hasHold and unfrozeAt ~= nil
+end
+
 -- R-038 Pass (Studio, lag 0.1): a refused press's predicted freeze is cancelled (Changed(false) after the gray), and no
 -- end path ever comes for it: the server never froze. Without this the hold took the cancel for an unfreeze and
 -- awaitsEnd kept the drawn ball standing at the press point for the whole PredictionTimeout (1 s), then blended it

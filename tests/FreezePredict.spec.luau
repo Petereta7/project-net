@@ -560,4 +560,111 @@ return function(test)
 			expect.truthy(responds >= 4, `respond calls ({responds})`)
 		end
 	)
+
+	-- R-208 (2): a second freeze inside the first hold's tail (after unfreeze #1, while the hold still waits for #1's end
+	-- path). BallRenderer's hold fields mirrored frame by frame: onFreezeChanged(true) resets them when isNewFreeze.
+	test("R-208 isNewFreeze table", function()
+		expect.equal(FreezePredict.isNewFreeze(false, nil), false)
+		expect.equal(
+			FreezePredict.isNewFreeze(true, nil),
+			false,
+			"the same freeze: Net.Freeze before the attribute"
+		)
+		expect.equal(FreezePredict.isNewFreeze(true, 12.3), true)
+		expect.equal(FreezePredict.isNewFreeze(false, 12.3), false, "no hold: startHold starts a fresh one")
+	end)
+
+	-- Freeze #1 real 0..1 (game held at 10), freeze #2 real 1.5..2.5 (held at 10.5), drawDelay 0; #1's end path never
+	-- comes, #2's arrives at real `endAt` (nil = never). Returns the real time the hold released (nil = never in 5 s).
+	local function twoFreezes(fps: number, endAt: number?, reset: boolean): number?
+		local function frozenAt(r: number): boolean
+			return (r >= 0 and r < 1) or (r >= 1.5 and r < 2.5)
+		end
+		local function gameAt(r: number): number
+			if r < 1 then
+				return 10
+			elseif r < 1.5 then
+				return 10 + (r - 1)
+			elseif r < 2.5 then
+				return 10.5
+			end
+			return 10.5 + (r - 2.5)
+		end
+		local hold, sawFrozen, ended, endSeen = false, false, false, false
+		local at: number? = nil
+		local unfrozeAt: number? = nil
+		local wasFrozen = false
+		local n = math.ceil(5 * fps)
+		for i = 0, n do
+			local r = i / fps
+			local frozen = frozenAt(r)
+			if frozen and not wasFrozen then -- GameClock.Changed(true) -> onFreezeChanged(true)
+				ended = false
+				if reset and FreezePredict.isNewFreeze(hold, unfrozeAt) then
+					sawFrozen, at, endSeen, unfrozeAt = false, nil, false, nil
+				end
+				if not hold then
+					hold, sawFrozen, ended, at, endSeen, unfrozeAt = true, false, false, nil, false, nil
+				end
+			end
+			wasFrozen = frozen
+			if endAt and r >= endAt and hold and FreezePredict.isEndPath(10.5, at) then
+				endSeen = true -- #2's end path starts at its frozen instant
+			end
+			if hold then -- updateHold
+				sawFrozen = sawFrozen or frozen
+				if frozen then
+					at = gameAt(r)
+				end
+				local since = 0
+				if sawFrozen and not frozen then
+					local u = unfrozeAt or r
+					unfrozeAt = u
+					since = r - u
+				end
+				local shown = FreezePredict.holdShown(frozen, sawFrozen, ended, gameAt(r), at)
+					or FreezePredict.awaitsEnd(frozen, sawFrozen, endSeen, since, TIMEOUT)
+				if not shown and (sawFrozen or ended) then
+					hold = false
+					if r >= 1.5 then
+						return r
+					end
+				end
+			end
+		end
+		return nil
+	end
+
+	test(
+		"R-208 sequence: unfreeze #2 waits for #2's end path (or its own timeout) at 30 / 60 / 144 fps",
+		function()
+			for _, fps in { 30, 60, 144 } do
+				local released = twoFreezes(fps, 2.9, true) :: number
+				expect.truthy(
+					released >= 2.9 and released <= 2.9 + 1 / fps + 1e-9,
+					`fps {fps}: released {released}`
+				)
+				local timedOut = twoFreezes(fps, nil, true) :: number
+				expect.truthy(
+					timedOut >= 2.5 + TIMEOUT and timedOut <= 2.5 + TIMEOUT + 2 / fps + 1e-9,
+					`fps {fps}: own timeout {timedOut}`
+				)
+			end
+			local br = fs.readFile("src/client/Controllers/BallRenderer.luau")
+			expect.truthy(
+				string.find(
+					br,
+					"if FreezePredict.isNewFreeze(freezeHold ~= nil, holdUnfrozeAt) then",
+					1,
+					true
+				) ~= nil,
+				"BallRenderer: onFreezeChanged(true) asks isNewFreeze"
+			)
+		end
+	)
+
+	test("mutation (R-208): no reset releases the hold at unfreeze #2 without #2's end path", function()
+		local released = twoFreezes(60, 2.9, false) :: number
+		expect.truthy(released < 2.6, `released {released}`)
+	end)
 end

@@ -567,7 +567,12 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 		blend = nil
 		-- Nothing predicted (bounces, tape, drops, launches, tosses): switch at once. R-072 follow-up: a path that starts
 		-- after the drawn clock (a net bounce broadcast arriving sooner than drawDelay) waits behind the drawn one.
-		if wasDrawn and drawClock(GameClock.now()) < track.traj.t0 then
+		-- R-208 (1): only while the old ball is drawn in flight; after it landed the new path starts on time (a resting
+		-- `before` would draw the dead ball at the new path's landing point).
+		local flying = wasDrawn ~= nil and inFlight
+		local now = GameClock.now()
+		drawDelay = BallTimebase.startDelay(drawDelay, now - track.traj.t0, flying)
+		if flying and drawClock(now) < track.traj.t0 then
 			track.before = wasDrawn
 		end
 		drawn = track
@@ -727,6 +732,12 @@ end
 local function onFreezeChanged(frozen: boolean)
 	if frozen then
 		holdEnded = false
+		if FreezePredict.isNewFreeze(freezeHold ~= nil, holdUnfrozeAt) then
+			-- R-208 (2): a new freeze in the last hold's tail: restart its freeze fields, keep the held point (no jump)
+			holdSawFrozen, holdAt = false, nil
+			holdEndSeen, holdUnfrozeAt = false, nil
+			holdCancels = GameClock.cancelCount()
+		end
 		startHold()
 		return
 	end
