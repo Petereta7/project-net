@@ -2326,6 +2326,171 @@ return function(test)
 		end
 	)
 
+	-- T-209 (Q-150 / A-201; seeds 8504 / 8505 / 8506 / 8524 / 8547 at Bot.CommitMatch 2): a running block jump carried into
+	-- the net wall. The body is stopped at Court.netClear() (BotDriver.airRoot, T-128), but the pick check's root flew the
+	-- raw carry (up to ~0.9 stud across the net plane) and the map kept moving the root at its stored velocity. Here a
+	-- blocker takes off 0.5 stud behind the wall at 20 studs/s toward the net, glides + leans to one side, and is pinned
+	-- at the wall with its arc still pushing when the freeze comes. A fast ball is flown past each of the block box's six
+	-- faces at the exact offset where the map's verdict flips (bisection to 1e-9 stud); on both sides of that edge the
+	-- map's colour and the flown path pass Checks.pick with no block safety.
+	local function wallGlideRun(gap: number, glide: boolean): ({ string }, { [string]: number })
+		local fails = {}
+		local sim = MatchSim.new({ fps = 60, teamSize = 1, seed = 1 })
+		local hitter, b = sim.bots[1], sim.bots[2]
+		local g0 = 2
+		local clear = BotDriver.NET_MARGIN
+		local facing = BotBrain.netFacing(b.side)
+		local vy0 = BotBrain.launchVy(1, true)
+		local air: BotDriver.Air = {
+			t0 = g0 - 0.08,
+			start = Vector3.new(b.side * (clear + gap), STAND, 2),
+			hvel = Vector3.new(-b.side * 20, 0, 0),
+			vy0 = vy0,
+			landAt = BotBrain.airTime(vy0),
+			block = true,
+			spike = false,
+			hold = Tune.get("Bot.AirInputDelay"),
+			accel = Tune.get("Bot.AirAccel"),
+		}
+		if glide then
+			BotDriver.steerAir(air, g0 - 0.02, 1, facing)
+		end
+		local flight = 0.25
+		assert(air.landAt > 0.08 + flight, "the blocker is in the air for the whole pick flight")
+		local root0 = BotDriver.airRoot(air, g0 - air.t0)
+		local rawOff, rawVel = BotDriver.airCarry(air, g0 - air.t0)
+		local facts = {
+			rootX = root0.X * b.side, -- at the wall
+			rawX = (air.start.X + rawOff.X) * b.side, -- the raw carry: across the net plane
+			velX = -rawVel.X * b.side, -- still pushing toward the net
+			lean = BotDriver.airLean(air, g0 - air.t0),
+		}
+		b.pos, b.prevPos, b.facing = root0, root0, facing
+		b.air, b.dive, b.press, b.blockHeld, b.passive = air :: any, nil, nil, true, true
+		sim.game = g0
+		local defs, recs = MatchSim.mapDefenders(sim, hitter, g0)
+		assert(#defs == 1 and defs[1].block and defs[1].motion, "the map sees one moving blocker")
+		local prepared = StillpointMath.prepare(defs)
+		-- the block box where the body really is 0.1 s into the flight
+		local tHit = g0 + 0.1
+		local rootHit = BotDriver.airRoot(air, tHit - air.t0)
+		local shape = TouchMath.hitShape(
+			"Block",
+			CFrame.lookAt(rootHit, rootHit + facing),
+			1,
+			BotDriver.airLean(air, tHit - air.t0)
+		)
+		local cf = shape.cframe
+		local v = Vector3.new(b.side * 120, -20, 15)
+		local function path(offset: Vector3): Trajectory.Trajectory
+			return Trajectory.new(cf.Position - v * (tHit - g0) + offset, v, g0, nil, 0.0001, 0)
+		end
+		local function verdict(offset: Vector3): string?
+			return StillpointMath.pathCoveredByPrepared(
+				path(offset),
+				prepared,
+				Config.Techniques.Stillpoint.PathSegments,
+				flight
+			)
+		end
+		if verdict(Vector3.zero) ~= "block" then
+			return { `the map misses a ball through the real box centre (verdict {verdict(Vector3.zero)})` },
+				facts
+		end
+		local axes = {
+			{ "+right", cf.RightVector },
+			{ "-right", -cf.RightVector },
+			{ "+up", cf.UpVector },
+			{ "-up", -cf.UpVector },
+			{ "+look", cf.LookVector },
+			{ "-look", -cf.LookVector },
+		}
+		for _, ax in axes do
+			local name, n = ax[1] :: string, ax[2] :: Vector3
+			local lo, hi = 0, 1
+			while verdict(n * hi) ~= nil do
+				lo, hi = hi, hi * 2
+				assert(hi <= 128, `{name}: clear within 128 studs`)
+			end
+			while hi - lo > 1e-9 do
+				local mid = (lo + hi) / 2
+				if verdict(n * mid) then
+					lo = mid
+				else
+					hi = mid
+				end
+			end
+			for _, s in { lo, hi } do
+				local traj = path(n * s)
+				local kind = verdict(n * s)
+				local ball =
+					{ traj = traj, plan = {}, kind = "Spike", issuedAt = g0, version = 1, serve = false }
+				local landPos = Trajectory.positionAt(traj, g0 + flight)
+				local pick: any = {
+					hitter = hitter.id,
+					cell = Vector3.new(landPos.X, 0, landPos.Z),
+					blue = kind ~= nil,
+					reason = kind,
+					version = 1,
+					defenders = recs,
+					touched = nil,
+					nearest = nil,
+					landed = false,
+					done = false,
+				}
+				local t = g0
+				while t < g0 + flight - 1e-12 do
+					local bt = math.min(t + DT, g0 + flight)
+					MatchSim.pickContacts(sim, pick, ball :: any, t, bt, t)
+					t = bt
+				end
+				local why = MatchSim.Checks.pick(
+					pick,
+					if pick.touched then nil else landPos,
+					if pick.touched then "touch" else "In",
+					0
+				)
+				if why then
+					table.insert(fails, `{name} {if s == lo then "blue" else "red"} side (offset {s}): {why}`)
+				end
+			end
+		end
+		return fails, facts
+	end
+
+	test(
+		"T-209: a gliding blocker pinned at the net wall: at each block box face the map and the pick check agree",
+		function()
+			local fails, facts = wallGlideRun(0.5, true)
+			-- the scene is the bug's: at the wall, the raw carry across the net plane, the arc still pushing, mid-glide
+			expect.near(
+				facts.rootX,
+				BotDriver.NET_MARGIN,
+				1e-6,
+				"the body is pinned at the wall at the freeze"
+			)
+			expect.truthy(facts.rawX < -0.1, `the raw carry is across the net plane ({facts.rawX})`)
+			expect.truthy(facts.velX > 5, `the arc still pushes toward the net ({facts.velX} studs/s)`)
+			expect.equal(facts.lean, 1, "mid-glide: the lean is held")
+			expect.equal(#fails, 0, table.concat(fails, "; "))
+		end
+	)
+
+	-- Q-152 (found by T-209's probe, not fixed there: BotDriver.glideView is a lane B file): the same scene 2 studs
+	-- behind the wall with the run released at take-off and no glide. The arc brakes from its release (hold / accel), but
+	-- glideView hands the map a steer only for a glided arc, so the map keeps the stored velocity: all six faces disagree
+	-- (blue picks miss by <= 0.1, red picks touch). Pending until glideView carries the release.
+	test(
+		"Q-152: a released, never-glided block arc braking at the freeze: the map and the pick check agree",
+		function()
+			local fails, facts = wallGlideRun(2, false)
+			expect.truthy(facts.rootX > BotDriver.NET_MARGIN + 0.5, "clear of the wall")
+			expect.truthy(facts.velX > 5, "still braking at the freeze")
+			expect.equal(#fails, 0, table.concat(fails, "; "))
+		end,
+		{ pending = "T-209 follow-up (Q-152): glideView carries a released arc's braking" }
+	)
+
 	-- R-155 (C's Q-071 run, seed 8522 crn=1, pre-R-153 tree): a blue (receive) cell whose flown path missed the receive
 	-- box by < 2e-5 stud. The map's finest pieces decide by the plain chord; the pick check flies 0.25-stud chords; the
 	-- two agree only up to StillpointMath.EDGE_TOLERANCE at a box surface. Here a receiver's root is moved along each of

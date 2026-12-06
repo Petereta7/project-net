@@ -1,9 +1,9 @@
 # T-160 item 1 (O2): the recorded default hash (tests/DefaultHash). Written by `lune run tools/default_hash --record`;
 # update it in the commit that moves the default hash. check_all compares it with the sim cache's current answer.
 hash 5afd20dc
-sha 4c9c7ba2
+sha b6accd2c
 phases 1
-key 08a49ad65176c523014c72836a1a52190834868bff48ab531c3a21bc6e7d74af
+key 804c5724f0430f1e31a8031339d6bd1b8708e2d58dea0f42c2d0ca6845946349
 f rokit.toml a260ff1a527f7507d35789f040f93d87c1784fb56c3444d4b2ad504ccaa113ee
 f src/shared/AttackProbe.luau 9364f74f43f47f121fb21bd76898a30ebe073f59865915c943f78f765caf9a95
 f src/shared/AttackValue.luau 01dd865229ee26dff8ab5c43cd7b602ef394600f0fa9ba90805f7602317983da
@@ -30,7 +30,7 @@ f src/shared/SetCall.luau 70573f91c5c85e6bb59debd98120c08217a0301d3b5845d0d44041
 f src/shared/SideSwap.luau 2943ffb441df2c27d77851b109cf711d72dc48917724edab93b13c79c3ab0024
 f src/shared/Signal.luau 511cc78d6cebfd7bff97718ef1ec17ba5b2057ed7929b2ac26e399f38297bb48
 f src/shared/Stamina.luau 2a6bd19ad6dbb672e69f197cd53be0bb3776ec49d5dac479502d114b3433c4fc
-f src/shared/StillpointMath.luau b8b10ead974a4c886af2e4cc171b52397098e72b04bc3a6d8b55e52320918259
+f src/shared/StillpointMath.luau fb4698f91096f945ae141aa2acb464cd2f344fd4c16086c0287a31bd576f003a
 f src/shared/TeamIntent.luau 934fa4c9b0573157f3d7dfd28957e7a8007ccd4035e5de92fc74ec4f25cfda8c
 f src/shared/TechniqueMath.luau d86ed4ac60d00fa54eb8d173d73c5a07000d08ba28d6a96914c800a25de15922
 f src/shared/TouchMath.luau 53ced3b18cbc56f16e4596e55e004e5f18e79e50d67381828941c1d1e0b5dc31
@@ -43,5 +43,5 @@ f tests/BotParams.luau 010c18b4f8eb829837b8c80fe6d8780e16b5343949f7c5bd8d843f967
 f tests/Loader.luau 12a0112e0418e4117c6e1527c30add36d9102e1d6ceee9ad71aa704eab391fb4
 f tests/MatchMetrics.luau f24ba812281748b2c06c8456669c65153f06b5e8a9c4d892f385610922fb8a78
 f tests/MatchRecord.luau aba9dd874f8c90979d646992bb8c79e3dc9b10f745639dc8e9e33eda964db399
-f tests/MatchSim.luau d7a72dee7933437582ee68dffbe4d505018f97463ec3196fd36826c8fcd03f32
+f tests/MatchSim.luau f03c6becc490b07f4df983cff605509df97dcbaf617331f32f9744ec4aa931c5
 f tools/match_record.luau 79650e234ee4a2df3f5fc8e2f84e5429565cc90930b617136626b8efa9ca33c8

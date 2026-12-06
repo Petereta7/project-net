@@ -801,8 +801,11 @@ local function exactRoot(sim: Sim, b: Bot, t: number, gPrev: number): Vector3
 	local air = b.air
 	if air then
 		local tau = math.clamp(t - air.t0, 0, air.landAt)
-		local off = BotDriver.airCarry(air, tau)
-		return Vector3.new(air.start.X + off.X, STAND + BotBrain.rise(air.vy0, tau), air.start.Z + off.Z)
+		-- T-209: the driver's arc (BotDriver.airRoot: the net wall stops it, T-128), not the raw carry: a running block
+		-- jump pinned at the wall read up to ~0.9 stud across the net plane here, so the pick check swept a block box
+		-- the body never had (seeds 8504 / 8524 at Bot.CommitMatch 2).
+		local root = BotDriver.airRoot(air, tau)
+		return Vector3.new(root.X, STAND + BotBrain.rise(air.vy0, tau), root.Z)
 	end
 	return rootAt(sim, b, t, gPrev)
 end

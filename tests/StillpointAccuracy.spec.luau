@@ -5,6 +5,7 @@
 
 local BotBrain = require("../src/shared/BotBrain")
 local Config = require("../src/shared/Config")
+local Court = require("../src/shared/Court")
 local JumpMath = require("../src/shared/JumpMath")
 local StillpointMath = require("../src/shared/StillpointMath")
 local TouchMath = require("../src/shared/TouchMath")
@@ -523,6 +524,195 @@ return function(test)
 		local prepared = StillpointMath.prepare({ r })
 		expect.equal(StillpointMath.offsetAt(prepared[1], 0.3), Vector3.zero, "no offset")
 	end)
+
+	-- T-209: the net wall (T-128, Court.netClear) stops a moving root on its own side: a blocker carried toward the net by
+	-- a running jump and a diver lunging at it stay at the wall on the map, as the body does (BotDriver.airRoot).
+	test(
+		"T-209: the map never moves a root through the net wall (offsetAt: velocity, steer, lunge; both sides)",
+		function()
+			local clear = Court.netClear()
+			local accel = Tune.get("Bot.AirAccel")
+			for _, side in { 1, -1 } do
+				local function mover(
+					x: number,
+					vel: Vector3,
+					steer: { JumpMath.Steer }?
+				): StillpointMath.DefenderBoxes
+					local pos = Vector3.new(side * x, STANDING_Y + 4, 2)
+					local d: StillpointMath.Defender = {
+						root = CFrame.lookAt(pos, pos - Vector3.xAxis * side),
+						block = true,
+						receive = false,
+						hitboxMult = 1,
+						motion = {
+							vel = vel,
+							g = G,
+							w = W,
+							c = CUT,
+							floorY = STANDING_Y,
+							steer = steer,
+							accel = if steer then accel else nil,
+						},
+					}
+					return StillpointMath.prepare({ d })[1]
+				end
+				local toNet = -side
+				-- 0.3 behind the wall at 10 studs/s toward the net, 3 along it: free for 0.03 s, then pinned
+				local run = mover(clear + 0.3, Vector3.new(toNet * 10, 0, 3))
+				local early, late = StillpointMath.offsetAt(run, 0.01), StillpointMath.offsetAt(run, 0.1)
+				expect.near(early.X * toNet, 0.1, 1e-5, `side {side}: before the wall the root moves freely`)
+				expect.near((run.pos.X + late.X) * side, clear, 1e-5, `side {side}: pinned at the wall`)
+				expect.near(late.Z, 0.3, 1e-5, `side {side}: the move along the net is kept`)
+				local free =
+					JumpMath.rootAt(run.pos, Vector3.new(toNet * 10, 0, 3), 0.1, G, W, CUT, STANDING_Y)
+				expect.near(late.Y, free.Y - run.pos.Y, 1e-6, `side {side}: the rise / fall is kept`)
+				-- moving away from the net, or along it only: the old offsets exactly (no wall for a root with no X speed)
+				local away = mover(clear + 0.3, Vector3.new(-toNet * 10, 0, 3))
+				expect.near(
+					StillpointMath.offsetAt(away, 0.1).X * -toNet,
+					1,
+					1e-5,
+					`side {side}: away is free`
+				)
+				local along = mover(clear, Vector3.new(0, 20, 5))
+				expect.equal(along.wall, nil, `side {side}: no X speed, no wall`)
+				expect.near(StillpointMath.offsetAt(along, 0.1).Z, 0.5, 1e-5, `side {side}: along the net`)
+				-- a physics root a hair inside the clear is not pushed back out (its own X is the limit), and goes no nearer
+				local inside = mover(clear - 0.05, Vector3.new(toNet * 10, 0, 0))
+				expect.near(
+					StillpointMath.offsetAt(inside, 0).Magnitude,
+					0,
+					1e-9,
+					`side {side}: not pushed at dt 0`
+				)
+				expect.near(StillpointMath.offsetAt(inside, 0.1).X, 0, 1e-6, `side {side}: no nearer`)
+				-- a glide (steer along the net) whose stored velocity still pushes at the wall: X pinned, Z as JumpMath.steer
+				local seg = { { at = 0, target = Vector3.new(0, 0, 16) } }
+				local glide = mover(clear, Vector3.new(toNet * 12, 0, 0), seg)
+				local g1 = StillpointMath.offsetAt(glide, 0.1)
+				expect.near(g1.X, 0, 1e-6, `side {side}: a pinned glider stays at the wall`)
+				expect.near(
+					g1.Z,
+					JumpMath.steer(Vector3.new(toNet * 12, 0, 0), 0.1, seg, accel).Z,
+					1e-6,
+					`side {side}: glide Z`
+				)
+				expect.truthy(g1.Z > 0.05, `side {side}: the glide moves along the net`)
+				-- a steer toward the net from rest (a payload may carry any target): the wall holds against the target's speed
+				local push = mover(
+					clear + 0.1,
+					Vector3.new(0, 5, 0),
+					{ { at = 0, target = Vector3.new(toNet * 16, 0, 0) } }
+				)
+				expect.near(
+					(push.pos.X + StillpointMath.offsetAt(push, 0.3).X) * side,
+					clear,
+					1e-5,
+					`side {side}: steered in`
+				)
+				-- a diver lunging at the net from 1 stud behind the wall: its box starts and stays behind the wall
+				local function diver(from: number, dir: Vector3): StillpointMath.DefenderBoxes
+					local start = Vector3.new(side * (clear + 1), STANDING_Y, 0)
+					local d: StillpointMath.Defender = {
+						root = CFrame.lookAt(start, start + dir),
+						block = false,
+						receive = false,
+						hitboxMult = 1,
+						dive = { from = from, dir = dir, start = start },
+					}
+					return StillpointMath.prepare({ d })[1]
+				end
+				expect.truthy(Tune.get("Dive.Distance") > 2, "the lunge is longer than the gap")
+				local lunge = diver(0, Vector3.xAxis * toNet)
+				local endRoot = lunge.pos + StillpointMath.offsetAt(lunge, Tune.get("Dive.Duration"))
+				expect.near(endRoot.X * side, clear, 1e-5, `side {side}: the lunge ends at the wall`)
+				local under = diver(-Tune.get("Dive.Duration"), Vector3.xAxis * toNet) -- already past the wall at the freeze
+				expect.near(
+					under.pos.X * side,
+					clear,
+					1e-5,
+					`side {side}: a lunge under way is drawn at the wall`
+				)
+				local sideways = diver(0, Vector3.zAxis)
+				expect.equal(sideways.wall, nil, `side {side}: a lunge along the net has no wall`)
+				expect.near(
+					StillpointMath.offsetAt(sideways, Tune.get("Dive.Duration")).Z,
+					Tune.get("Dive.Distance"),
+					1e-5,
+					`side {side}: the whole lunge along the net`
+				)
+			end
+		end
+	)
+
+	-- T-209: a blocker sprinting into the wall during the pick flight (the stop is a velocity kink inside a coarse
+	-- piece): the whole map against a 240-chord reference whose body is the wall-stopped root.
+	test(
+		"T-209: a blocker running into the net wall mid-flight: map = the wall-stopped body (0 differ, block safety 0)",
+		exactMap(function()
+			local clear = Court.netClear()
+			local total, anyBlue = 0, 0
+			for _, gap in { 0.4, 1.5, 3 } do
+				local pos = Vector3.new(clear + gap, STANDING_Y + 3, 0)
+				local vel = Vector3.new(-24.4, 25, 6)
+				local d: StillpointMath.Defender = {
+					root = facingMinusX(pos),
+					block = true,
+					receive = false,
+					hitboxMult = 1,
+					motion = { vel = vel, g = G, w = W, c = CUT, floorY = STANDING_Y },
+				}
+				local function body(dt: number): Vector3
+					local r = JumpMath.rootAt(pos, vel, dt, G, W, CUT, STANDING_Y)
+					return Vector3.new(math.max(r.X, clear), r.Y, r.Z) - pos
+				end
+				local spheres = bounds(d)
+				for _, sp in spheres do
+					sp.r += 12 -- the box moves up to ~8 studs over the flight
+				end
+				local contact = Vector3.new(-3, 13, 0)
+				local map =
+					StillpointMath.coverage(contact, SIDE_A, 1, { d }, Config.Techniques.Stillpoint.CellSize)
+				local differ, blue = 0, 0
+				for _, c in map do
+					local tr, fl = c.traj :: Trajectory.Trajectory, c.flight :: number
+					local hit = false
+					local prev = Trajectory.positionAt(tr, tr.t0)
+					for i = 1, REF_CHORDS do
+						local ta, tb = fl * (i - 1) / REF_CHORDS, fl * i / REF_CHORDS
+						local nextPos = Trajectory.positionAt(tr, tr.t0 + tb)
+						local from, to = prev - body(ta), nextPos - body(tb)
+						if
+							chordNear(from, to, spheres)
+							and TouchMath.blockSweepFraction(from, to, d.root, 1, 0)
+						then
+							hit = true
+							break
+						end
+						prev = nextPos
+					end
+					if hit ~= c.covered then
+						differ += 1
+					end
+					blue += if c.covered then 1 else 0
+				end
+				print(
+					string.format(
+						"    wall-stopped blocker, gap %.1f: %d cells, %d blue, %d differ",
+						gap,
+						#map,
+						blue,
+						differ
+					)
+				)
+				total += differ
+				anyBlue += blue
+			end
+			expect.equal(total, 0, "map vs the wall-stopped body")
+			expect.truthy(anyBlue > 0, "the blocker covers cells")
+		end),
+		{ slow = true }
+	)
 
 	test("pick: the server spikes to the centre of the cell the point falls in", function()
 		local rows: { { target: unknown, centre: Vector3?, reason: string? } } = {

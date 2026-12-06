@@ -144,9 +144,53 @@ export type DefenderBoxes = {
 	pos: Vector3, -- frozen root position
 	motion: Motion?,
 	dive: DiveView?, -- T-092: the boxes are the dive box at `pos` (the lunge root at 0), moved by the lunge, window-clipped
+	wall: Wall?, -- T-209: the net wall this root can run into after the unfreeze (nil = it has no speed toward / along X)
 }
 
--- T-092: the lunge root of a diver `dt` seconds after the unfreeze.
+-- T-209: the net wall (T-128, Court.netClear) stops a moving root on its own side, in the air and in a lunge, exactly as
+-- BotDriver.airRoot / the driver's lunge root and a player's body are stopped. `side` = the root's side (+1 / -1),
+-- `limit` = the closest its X comes to the net plane (netClear, or where it already is when a physics root sits a hair
+-- inside that), `speed` = a bound on its X speed (studs/s; the chord test's allowance for the stop, a velocity kink).
+export type Wall = { side: number, limit: number, speed: number }
+
+local function wallOf(x: number, speed: number): Wall?
+	if x == 0 or speed <= 0 then
+		return nil
+	end
+	local side = if x > 0 then 1 else -1
+	return { side = side, limit = math.min(Court.netClear(), x * side), speed = speed }
+end
+
+-- T-209: `p` kept behind the wall (unchanged with no wall).
+local function behindWall(w: Wall?, p: Vector3): Vector3
+	if w and p.X * w.side < w.limit then
+		return Vector3.new(w.side * w.limit, p.Y, p.Z)
+	end
+	return p
+end
+
+-- T-209: the wall of a defender: a diver's from its lunge (peak speed 2 x Distance / Duration along `dir`), an airborne
+-- mover's from its stored velocity and its steer targets.
+local function wallFor(d: Defender): Wall?
+	local dive = d.dive
+	if dive then
+		local peak = 2 * Tune.get("Dive.Distance") / Tune.get("Dive.Duration")
+		return wallOf(dive.start.X, peak * math.abs(dive.dir.X))
+	end
+	local m = d.motion
+	if not m then
+		return nil
+	end
+	local speed = math.abs(m.vel.X)
+	if m.steer then
+		for _, s in m.steer do
+			speed = math.max(speed, math.abs(s.target.X))
+		end
+	end
+	return wallOf(d.root.Position.X, speed)
+end
+
+-- T-092: the lunge root of a diver `dt` seconds after the unfreeze (no net wall: see behindWall).
 local function diveRoot(v: DiveView, dt: number): Vector3
 	return DiveMath.predictedRoot(v.start, v.dir, dt - v.from)
 end
@@ -167,9 +211,10 @@ function StillpointMath.prepare(defenders: { Defender }, blockSafety: number?): 
 		local boxes = {}
 		local dive = d.dive
 		local pos = d.root.Position
+		local wall = wallFor(d)
 		if dive then
 			-- T-092: a diver has only its dive box (no block, no receive), built at its lunge root at the unfreeze
-			pos = diveRoot(dive, 0)
+			pos = behindWall(wall, diveRoot(dive, 0))
 			local shape = TouchMath.hitShape("Dive", CFrame.lookAt(pos, pos + dive.dir), d.hitboxMult)
 			table.insert(boxes, { kind = "dive", shape = shape, cframe = shape.cframe, size = shape.size })
 		elseif d.block then
@@ -208,6 +253,7 @@ function StillpointMath.prepare(defenders: { Defender }, blockSafety: number?): 
 			pos = pos,
 			motion = if dive then nil else d.motion,
 			dive = dive,
+			wall = wall,
 		})
 	end
 	return out
@@ -231,8 +277,8 @@ local function segmentDistance2(
 	return ex * ex + ey * ey + ez * ez
 end
 
--- R-042: how far a prepared defender's root has moved `dt` seconds after the unfreeze (zero when it doesn't move).
-function StillpointMath.offsetAt(d: DefenderBoxes, dt: number): Vector3
+-- How far a prepared defender's root would have moved `dt` seconds after the unfreeze with no net wall in its way.
+local function freeOffset(d: DefenderBoxes, dt: number): Vector3
 	local dive = d.dive
 	if dive then
 		return diveRoot(dive, dt) - d.pos -- T-092: the lunge (flat; 0 before the dive starts, Distance after its end)
@@ -246,6 +292,18 @@ function StillpointMath.offsetAt(d: DefenderBoxes, dt: number): Vector3
 	if steer and m.accel then
 		local flat = JumpMath.steer(m.vel, dt, steer, m.accel)
 		return Vector3.new(flat.X, off.Y, flat.Z)
+	end
+	return off
+end
+
+-- R-042: how far a prepared defender's root has moved `dt` seconds after the unfreeze (zero when it doesn't move).
+-- T-209: never through the net wall: a blocker carried toward the net by a running jump, or a diver lunging at it,
+-- stops at Court.netClear() as the real body does (BotDriver.airRoot, the lunge's wall cut).
+function StillpointMath.offsetAt(d: DefenderBoxes, dt: number): Vector3
+	local off = freeOffset(d, dt)
+	local w = d.wall
+	if w and (d.pos.X + off.X) * w.side < w.limit then
+		return Vector3.new(w.side * w.limit - d.pos.X, off.Y, off.Z)
 	end
 	return off
 end
@@ -412,6 +470,12 @@ function StillpointMath.pathCoveredByPrepared(
 				/ Tune.get("Dive.Duration") ^ 2 -- T-092: the lunge's braking
 			else 0
 		local sag = (accel + own) * dt * dt / 8 + SAG_SLACK
+		-- T-209: a root that can reach the net wall inside this piece stops there (and may leave it again): up to two
+		-- velocity kinks of at most wall.speed, each bending the path up to speed x dt / 4 off its chord.
+		local wall = d.wall
+		if wall and (d.pos.X + freeOffset(d, ta).X) * wall.side - wall.limit <= wall.speed * dt then
+			sag += wall.speed * dt / 2
+		end
 		if curved then
 			local mx, my, mz = sample((ta + tb) / 2)
 			local dx, dy, dz = mx - (ax + bx) / 2, my - (ay + by) / 2, mz - (az + bz) / 2

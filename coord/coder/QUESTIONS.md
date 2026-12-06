@@ -1435,3 +1435,19 @@ delete tasks (or the decision) retag them.
   with the R-063 dive search toward where the ball will be. Measure with the `ownersMiss` row (today 0 / 42) and the one-team arm,
   then FLIP to 2 or KILL the whole flag on A-187's rule. Alternative: KILL `Bot.Reflex` now as measured-inert and drop the press
   part. Until you answer, B builds mode 2 (it is the queue's next item either way).
+
+### Q-152 — T-209 follow-up: a released, never-glided block arc is still drawn wrong on the map while it brakes (the same R-155 class, a second cause); fix `BotDriver.glideView` (a lane B file)? (Coder C, 2026-12-05 PST)
+- **Found by T-209's probe, not by a seed.** `BotDriver.glideView` hands the freeze payload a `steer` list only when the arc was
+  glided (`air.steer`). A running take-off released at take-off (`hold` / `accel`, the R-117 / T-104 release) that never glides has
+  no `steer`, so the map moves the root at the **stored velocity for the whole flight**, while the body brakes to 0 at
+  `Bot.AirAccel` (144) from the release. If the freeze falls inside the braking (the first ~0.15 s after a sprint take-off), the
+  map's box runs ahead of the body by up to v² / 2a (≈ 2 studs from 24.4 studs/s; 0.4 from 10.9).
+- **Measured (the T-209 row's scene, 2 studs behind the wall, no glide, freeze 0.08 s after take-off, 10.9 studs/s left):** all
+  six block-box faces disagree: blue picks miss by ≤ 0.05–0.1 studs, red picks touch the box. With the glide (the release then sits
+  in the steer list) every face agrees. It did not show in the five Q-150 seeds (all clean after T-209).
+- **Row:** `tests/BotDriver.spec` "Q-152: a released, never-glided block arc braking at the freeze..." is in as
+  `{ pending = "T-209 follow-up (Q-152) ..." }`; it goes live with the fix.
+- **Proposed answer:** in `glideView`, an arc with `hold` + `accel` and no `steer` returns the release as one steer entry
+  (`{ at = max(hold - tau, 0), target = 0 }`, lean 0), exactly what `steerAir` writes first when a glide starts. `BotService` and
+  `MatchSim.mapDefenders` already pass `steer` through. ~6 lines in BotDriver, so either B takes it or you name it as a C edit.
+  It changes maps (so bot picks): `default_hash` to be measured.

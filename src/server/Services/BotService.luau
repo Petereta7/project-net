@@ -2925,8 +2925,11 @@ function BotService:GetFreezeDefenders(): { [string]: Types.FreezeDefender }
 			-- At the freeze instant, not the last Heartbeat step (b.pos is up to a frame old; a bot rising at 30 studs/s
 			-- would sit ~0.5 stud low on the map). Studio R-048 Pass: 5/5 red edge cells were blocked before this.
 			local tau = math.min(g - air.t0, air.landAt)
-			local off, hv = BotDriver.airCarry(air, tau)
-			pos = Vector3.new(air.start.X + off.X, STAND + BotBrain.rise(air.vy0, tau), air.start.Z + off.Z)
+			local _, hv = BotDriver.airCarry(air, tau)
+			-- T-209: the arc as the body flies it (BotDriver.airRoot: stopped by the net wall, T-128), not the raw
+			-- carry: a running block jump pinned at the wall was drawn up to ~0.9 stud across the net plane.
+			local root = BotDriver.airRoot(air, tau)
+			pos = Vector3.new(root.X, STAND + BotBrain.rise(air.vy0, tau), root.Z)
 			local vy = JumpMath.vyAfter(air.vy0, tau, BotBrain.G, BotBrain.window(), BotBrain.cut())
 			vel = hv + Vector3.new(0, vy, 0)
 		end

@@ -1262,3 +1262,70 @@
 - **Checks:** `[check_all] PASS: all 7 checks (317 s; step 4 local; cache + affected 21 of 298 specs)`; test_all 232 passed + 3028 cached + 1 unaffected + 2 pending = 3263.
 - **Studio:** none.
 - **Next (C):** STANDBY until a lane-C item is queued; T-177 after the human's key.
+
+### T-209 — DONE (Coder C)
+- **Cause, in one line:** the net wall. A running block jump carried into the net is stopped at `Court.netClear()` (0.6;
+  `BotDriver.airRoot`, T-128), but **the check's root flew the raw carry** (`MatchSim.exactRoot`: `air.start + airCarry`), so
+  `pickContacts` swept a block box the body never had, and **the map kept moving the root at its stored velocity** through the wall.
+  Not a time-base offset, not a different glide model, not the safety.
+- **Diagnosis (seed 8504, the failing pick, the root per check chord, map vs check):** bot 3 (block held, lean −1, in the air):
+  the body's X is pinned at −0.600 for the whole flight; the check's root ran X **+0.261 → +0.345** (0.86 stud across the net
+  plane, constant 0.857 off the map); the map's root drifted −0.597 → −0.512 (≤ 0.09 past the wall). Y and Z were identical on
+  both sides. So the check was wrong by 0.86 and the map by up to 0.09. Mode 2 only makes this state more common (more defenders
+  running at the net at the hitter's take-off); 8524 (the red pick) is the same displaced box from the other side.
+- **All five seeds reproduce before and run clean after** (`match_record <dir> 1 <seed> set 60 1 6 0 [phase=] teamparams=<file>`;
+  note `teamparams=` takes a **file**, not inline JSON as the task's command has it):
+
+  | seed | arm / phase | before (fe0e7c5) | after |
+  |---|---|---|---|
+  | 8504 | onA p0 | blue (block) pick, miss ≤ 0.25, rally 19 | clean, 43 rallies, set A |
+  | 8506 | onA p1 (`phase=0.004167`) | blue (block), miss ≤ 0.25, rally 34 | clean, 45 rallies |
+  | 8505 | onA p3 (`phase=0.012500`) | blue (block), miss ≤ 0.25, rally 39 | clean, 46 rallies |
+  | 8524 | onA p3 | red pick touched a block box, rally 38 | clean, 48 rallies |
+  | 8547 | onB p1 | blue (block), miss ≤ 0.1, rally 39 | clean, 54 rallies |
+
+- **Fix: one geometry = the wall-stopped root, in the three places that read an arc for a pick. No tolerance changed.**
+  1. `tests/MatchSim.luau` `exactRoot`: X / Z from `BotDriver.airRoot` (the driver's own arc). This is the big one (0.86).
+  2. `src/shared/StillpointMath.luau`: `prepare` gives each moving defender a `wall` (its side, the limit = `netClear` or its
+     own |X| when a physics root already sits a hair inside, and a bound on its X speed); `offsetAt` never moves a root past it,
+     for an airborne mover (velocity, steer) and for a diver's lunge (the driver's lunge root and a player's lunge are wall-cut
+     too). A root with no X speed has no wall and takes the old code path bit for bit. The chord refinement adds the stop's
+     velocity kink to its sag bound when the root can reach the wall inside a piece.
+  3. `src/server/Services/BotService.luau` `GetFreezeDefenders`: a bot's payload `pos` X / Z from `BotDriver.airRoot` (it sent
+     the raw carry too, so a live client's map drew a pinned bot blocker up to ~0.9 stud across the net plane).
+- **Hash:** `lune run tools/default_hash` on this tree → **a1ba1027, unchanged** (inputs b69d00f3e9f7). `src` changed, the
+  default 6v6 logs did not. After B's CoverHold flip landed during my checks: **5afd20dc, B's value, unchanged by T-209** (see Checks).
+- **Rows:**
+  - `tests/BotDriver.spec` **"T-209: a gliding blocker pinned at the net wall..."**: a blocker takes off 0.5 stud behind the wall
+    at 20 studs/s toward the net (release + a glide to one side through `steerAir`), frozen 0.08 s later: pinned at the wall, raw
+    carry 0.21 across the plane, the arc still pushing ≈ 11 studs/s, lean held. A fast ball is flown past each of the block
+    box's six faces at the offset where the map's verdict flips (bisection to 1e-9); both sides of every edge pass `Checks.pick`
+    at safety 0.
+  - `tests/StillpointAccuracy.spec` **"T-209: the map never moves a root through the net wall"** (fast, both sides): free
+    before the wall, pinned after, Y / Z kept; away from / along the net unchanged; a root inside the clear is not pushed out; a
+    pinned glider keeps its Z glide; a steer toward the net from rest; a lunge at the wall ends at it, a lunge under way is drawn
+    at it, a lunge along the net is whole.
+  - `tests/StillpointAccuracy.spec` **"T-209: a blocker running into the net wall mid-flight"** (slow): the whole map vs a
+    240-chord reference whose body is the wall-stopped root, 24.4 studs/s into the wall from 0.4 / 1.5 / 3 studs: 0 of 2803
+    cells differ at each.
+- **Mutations (scratch worktrees under `.cache/t209/`, removed): 9 of 10 killed.** The pre-fix check (`exactRoot` raw carry) →
+  the gliding-blocker row fails. The pre-fix map (`offsetAt` without the wall) → that row, the fast row and the slow row fail
+  (162 of 2803 cells differ at gap 0.4). Limit without the root's own X, the diver's box not behind the wall, no wall for a
+  diver, steer speed ignored, side fixed at +1, wall for a root with no X speed, the pinned offset dropping Y / Z → each fails.
+  **Survivor:** the sag bound's kink term (`sag += wall.speed * dt / 2`). Removing it changed no cell over 12 gaps (0.2–4.5) ×
+  2803 cells; the existing slack covers the stop at sprint speed there. I kept it as a conservative bound (it can only make more
+  pieces refine, never change the finest chord's verdict); say if you'd rather it went.
+- **Not done as asked: seeds 8504 / 8524 are not rows.** They take 30 s and 85 s to reach the pick, and a seed row goes vacuous
+  on the next default flip (B's CoverHold flip is claimed now): the rally no longer reaches the scene and the row passes for
+  nothing. The hand-built row is the same scene and fails on the pre-fix geometry; the table above is the seeds' record.
+- **Second cause found, not fixed (Q-152):** a released, **never-glided** block arc carries no steer in the payload, so the map
+  keeps its speed while the body brakes: all six faces disagree by ≤ 0.1 in the probe. The fix is ~6 lines in
+  `BotDriver.glideView` (lane B's file). A pending row is in (`BotDriver.spec`, "Q-152: ..."). **For B's re-run:** I expect 0
+  invariant fails from the wall; a fail from this second cause is possible in principle (0 in the five seeds).
+- **Known bound, no change:** when a root reaches the wall *during* one of the check's 0.25-stud chords, the check's own
+  linearisation is off by up to (X speed × chord time / 4) ≈ 0.004–0.01 stud, above the 0.001 edge band. It needs the ball at a
+  box surface within that distance at that instant; not seen, noted so a future 1-in-10⁵ fail has a name.
+- **Checks:** `[check_all] PASS: all 7 checks (1993 s; step 4 local; cache + affected 137 of 298 specs)`; test_all 1406 passed + 1859 cached + 1 unaffected + 3 pending = 3269 (the third pending row is Q-152's; slow because A and B were running too). `default_hash --record` → a1ba1027, `tools/default_hash.txt` refreshed in this commit; check_all again after the record: PASS. **After the rebase** (it brought A's T-202 part 2c item 6: BodyAnimator, ReceiveContact, Config, and a conflict in `tools/default_hash.txt`): `default_hash --record` on the merged tree → **a1ba1027** (inputs e44082f286c0), check_all on the merged tree PASS (1443 passed + 1824 cached + 1 unaffected + 3 pending = 3271). **A second rebase** brought A's items 7 / 8 (BallRenderer, ReceiveRecoil, ReceiveContact, Config; the record conflicted again): `default_hash --record` → **a1ba1027** (inputs 9e0a465dc8e7), check_all once more PASS (3277). **A third rebase** brought B's `Bot.CoverHold` flip (default now **5afd20dc**) and A's item 12: `default_hash --record` on that tree → **5afd20dc** (inputs c84177631bb9), B's new default exactly, so T-209 moves neither default; check_all PASS (3281). **A fourth rebase** brought B's R-069 fix 2 (BotBrain / BotDriver / BotService / MatchSim, flag 0) and the Architect's 12:00 AM note that my claim had lapsed (renewed by the claim line 6000cdc before B claimed); my follow-up question became **Q-152** (B had taken Q-151): `default_hash --record` → **5afd20dc** (inputs 4ffcd48968f0), check_all PASS (1427 passed + 1862 cached + 1 unaffected + 3 pending = 3293). **A fifth rebase** brought only A's T-215 (`Anim.RunCycle` 0 in Config + RunWire.spec, a client animation default) and the record conflict: the record was rebuilt on the merged tree during the rebase (`default_hash --record`, value in `tools/default_hash.txt`), and I pushed **without a sixth check_all** so the push could land at all (each check takes 20–30 min while A and B commit about that often); CI's full suite is the check for that last merge.
+- **Studio:** none run. **Owed (lane A, low):** Bots6, a bot's running block at the net with the owner's Stillpoint map up: the
+  drawn block cells sit behind the net tape, not across it (item 3 has no offline row: BotService needs `game`).
+- **Next (C):** T-214, then T-210 part C.
