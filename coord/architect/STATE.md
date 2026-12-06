@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 9e8ad59f (scheduled 6:10 AM Dec 6: T-208 part A step 1 IN CODE → R-216 (A, minor); `Bot.Reflex` KILLED accepted; ActionController spot-check clean) — earlier: 20bc92e2 (5:05 AM Dec 6), f8b1f96c (4:15 AM Dec 6), 73a7258d (3:05 AM Dec 6) — older chain in `archive/STATE-notes-dec4-to-dec5.md` (end).
+- **Last reviewed commit:** f707d37 (live 7:00 AM Dec 6: T-210 part C in code; order lines trimmed to current only) — earlier: 9e8ad59f (scheduled 6:10 AM Dec 6: T-208 part A step 1 IN CODE → R-216 (A, minor); `Bot.Reflex` KILLED accepted; ActionController spot-check clean) — earlier: 20bc92e2 (5:05 AM Dec 6), f8b1f96c (4:15 AM Dec 6), 73a7258d (3:05 AM Dec 6) — older chain in `archive/STATE-notes-dec4-to-dec5.md` (end).
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-219
@@ -11,6 +11,7 @@
 
 
 ## Standing reminders (keep this file ≤ 15 KB: archive older notes to `archive/STATE-notes-*.md`)
+- **Order lines hold the CURRENT order only.** When updating a lane's line, replace it; move the old line to the log archive (the scheduled runs were appending "(x AM line:)" history and the header hit 30 KB).
 - **Human back 6:40 AM PST Dec 6** (asleep 11:50 PM – 6:40 AM). Live check-ins resume.
 - **Human (9:20 PM Dec 5): maximum uptime.** Every check-in: project each lane's remaining hours; if one will be dry within ~2 h while another has > 4 h, move or split work (pure → C / B; Studio + BodyAnimator wiring stay A) and say so. Keep the SHARED POOL in TASKS stocked with ready pure items.
 - **Human (8:40 + 9:00 PM Dec 5): joint limits are a suggestion.** Every animation may pass §8 for impact / game feel (T-214 widens the clamp; impact pass in every animation task); never wrong-way elbows / knees, limbs through the body, backwards arms, or > 12° a frame.
