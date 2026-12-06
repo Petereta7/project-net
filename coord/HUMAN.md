@@ -699,3 +699,4 @@
 - **9:33 AM PST Dec 6 — straight-up spike (5.24 s, full jump) → T-226:** the spike is close to the plain ball (much less drag and no extra pull) at ≈ 195–205 studs/s; fitted to both your spike timings.
 - **11:46 AM PST Dec 6 — LANDED (B 7812585):** stamina +15 %, your set box, and the set lift fitted to your timings (rise 21.6° fading by 45°, full power 86 level / 95 at 45°+). Studio check in A's batch.
 - **12:33 PM PST Dec 6 — LANDED (C d855ab0):** the court-spot lock: owner window → People → click a spot (1 2 3 at the net, 4 5 6 back; 6 serves). The bots treating you as your spot's role (never the setter) follows in T-228 (B).
+- **1:31 PM PST Dec 6 — LANDED (B 96e85e5):** your receive timings: level full receive 83.3 studs, straight down 18.3, ~40 studs high, both timings within 0.05 s. Bots' first-ball side-out fell 11.5 points (passes are higher and slower now).
