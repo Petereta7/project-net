@@ -113,7 +113,7 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 ### 3.2 Movement & stamina
 - Walk `TUNE 16`, sprint `TUNE 24.4` studs/s (SPIKED: baseline to baseline in 5 s sprinting, human 2026-11-25, T-065). Bump stance speed multiplier `TUNE 0.6`.
 - Stamina 0–100. Costs `TUNE`: sprint **12.3/s** (SPIKED video: 100 → 0 in 8.16 s, T-069), jump 8 (+charge), spike 10, block 6, dive 15, set 4, receive 3.
-- Regen **`TUNE 7.015/s` after `TUNE 0.3 s`** without spending (human 8:34 AM PST Dec 6, T-222: 15 % faster than the SPIKED-video 6.1/s, so empty → full in ≈ 14.3 s, was 16.4, T-069); holding V `TUNE 34.5/s` (was 30, same +15 %), but player is rooted.
+- Regen **`TUNE 7.015/s` (in, B 7812585) after `TUNE 0.3 s`** without spending (human 8:34 AM PST Dec 6, T-222: 15 % faster than the SPIKED-video 6.1/s, so empty → full in ≈ 14.3 s, was 16.4, T-069); holding V `TUNE 34.5/s` (was 30, same +15 %), but player is rooted.
 - At 0 stamina: can't sprint/jump-charge/dive; actions still allowed at reduced power `TUNE 0.7x`.
 
 ### 3.3 Charged jump
@@ -151,8 +151,8 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
   - **Power = the charge.** Hold the set key to charge, 0→1 over `TUNE 0.35 s`. The launch speed is lerp(`Set.MinSpeed`, `Set.MaxSpeed`,
     charge) × the power multipliers. **Full power and lift (human 9:00–9:13 AM PST Dec 6, T-225; his timings):** from our baseline, a full set with the
     camera level lands 2 studs behind the opponent's 10-ft line in 1.37 s, and at a 45° look lands on their back middle in 2.07 s, ball
-    physics unchanged. So a set **rises a little above the look**: launch pitch = look + `Set.Lift` (≈ 22°) fading to 0 by a 45° look;
-    full power ≈ 86 studs/s level → ≈ 94 at 45° and above (was 63.5). Both timings were jump sets at the max jump height (human 9:22 AM). This corrects the Nov 28 "no hard coded angles" for the lift only:
+    physics unchanged. So a set **rises a little above the look**: launch pitch = look + `Set.Lift` (21.55°, fitted) fading to 0 by a 45° look;
+    full power 86.24 studs/s level → 94.94 at 45° and above (was 63.5; B 7812585, `tools/set_fit`). Both timings were jump sets at the max jump height (human 9:22 AM). This corrects the Nov 28 "no hard coded angles" for the lift only:
     the look still sets the direction and the charge the power. The tap (`MinSpeed`) unchanged. A release before the ball is in the box arms the set for the same buffer the receive uses.
   - **Sets are named by tempo, not by distance or speed (human 8:20 PM).** A tempo is *timing*: how long from the set to the hitter's
     contact. A quick is a quick wherever the hitter is, and a medium is a medium. A "ground quick" is just a quick set from the ground; a
