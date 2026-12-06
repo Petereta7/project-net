@@ -17,6 +17,9 @@
 -- claim; the entry time = the segment end; touch-2 of a team of one not over the net; the press or the dive claim
 -- dropped; the reaction gate at t0; the flag check dropped; charging / a due take-off / the server counted free; ties
 -- to the later id; the human claim ignored; no horizon; the touch-rule skip dropped.
+-- R-210 (the game's yield vs a reflex on the same frame): the human claim is tested at the entry point (the ball point
+-- the bot would play), not b.pos; a body whose yieldedBall is the live trajectory is not free; a new ball clears it.
+-- Mutations (run, reverted): claimed(team, b.pos, g); the yieldedBall check dropped.
 
 local BotBrain = require("../src/shared/BotBrain")
 local BotDriver = require("../src/shared/BotDriver")
@@ -465,6 +468,85 @@ return function(test)
 			expect.truthy(press.untilT >= AT, "the press is live when the ball reaches the box")
 		end
 	)
+
+	test("R-210: the human claim is tested at the entry point, not the bot's position", function()
+		local traj, root = ballAndRoot(AT)
+		local untilT = math.min(G + Tune.get("Bot.ReflexHorizon"), 10)
+		local _, p = BotBrain.reflexEntry(traj, root, FACING, G, untilT, DT, 1)
+		assert(p, "the control: the ball enters the box")
+		expect.truthy((p - root).Magnitude > 1, "the entry point is away from the root")
+		-- a recording hook that claims nothing: it sees the entry point
+		local seen: { Vector3 } = {}
+		local f = fake(traj, nil, function(team: string, at: Vector3, _g: number): boolean
+			expect.equal(team, "B")
+			table.insert(seen, at)
+			return false
+		end)
+		f.bodies.B[7] = body(root, 1)
+		local n = on(1, function()
+			return BotDriver.reflex(f.adapter, G)
+		end)
+		expect.equal(n, 1)
+		expect.equal(#seen, 1)
+		expect.vecNear(seen[1], p :: Vector3, 1e-9)
+		-- a human holding the stance within 0.5 of the entry point claims it; the same
+		-- human test at the bot's root would not
+		local function near(at: Vector3, q: Vector3): boolean
+			return (Vector3.new(at.X - q.X, 0, at.Z - q.Z)).Magnitude <= 0.5
+		end
+		local c = fake(traj, nil, function(_team: string, at: Vector3, _g: number): boolean
+			return near(at, p :: Vector3)
+		end)
+		local mine = body(root, 1)
+		c.bodies.B[7] = mine
+		expect.equal(
+			on(1, function()
+				return BotDriver.reflex(c.adapter, G)
+			end),
+			0,
+			"a claim at the ball point: no reflex"
+		)
+		expect.equal((mine.task :: BotBrain.Task).kind, "base")
+		local d = fake(traj, nil, function(_team: string, at: Vector3, _g: number): boolean
+			return near(at, root)
+		end)
+		d.bodies.B[7] = body(root, 1)
+		expect.equal(
+			on(1, function()
+				return BotDriver.reflex(d.adapter, G)
+			end),
+			1,
+			"a claim only at the bot's root: the ball point is free"
+		)
+	end)
+
+	test("R-210: a bot that yielded the live ball is no candidate; a new ball clears it", function()
+		local traj, root = ballAndRoot(AT)
+		local f = fake(traj)
+		local b = body(root, 1)
+		b.yieldedBall = traj
+		f.bodies.B[7] = b
+		expect.equal(
+			on(1, function()
+				return BotDriver.reflex(f.adapter, G)
+			end),
+			0,
+			"yielded on this ball: no reflex"
+		)
+		expect.equal((b.task :: BotBrain.Task).kind, "base")
+		-- a new ball (a new table, the same path): the stamp no longer matches
+		local again = Trajectory.new(traj.p0, traj.v0, traj.t0)
+		local nf = fake(again)
+		nf.bodies.B[7] = b
+		expect.equal(
+			on(1, function()
+				return BotDriver.reflex(nf.adapter, G)
+			end),
+			1,
+			"a new ball: the yielded bot may reflex"
+		)
+		expect.equal((b.task :: BotBrain.Task).reflex, true)
+	end)
 
 	test("R-069 fix 2: TuneList rows (Bot.Reflex 0 .. 2, default 0; Bot.ReflexHorizon)", function()
 		local found: { [string]: any } = {}

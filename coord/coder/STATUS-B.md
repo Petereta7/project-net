@@ -2282,3 +2282,29 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Next (B), per the 1:05 AM order:** R-210 (claim test at the entry point; a yielded bot is out) → A-202's runtime trigger (driver:
   owner miss → backup / nearest free dives; human owner never; rows at 30 / 60 / 144) → the mode 2 decision arm (0 invariant fails) →
   T-218 → the CommitMatch 2 re-run + flip → R-077 item 4 → T-204.
+
+### R-210 — FIXED: the reflex human-claim test is at the entry point; a bot that yielded the live ball is no reflex candidate (Coder B)
+- **Pick:** CURRENT ORDER B line (1:05 AM Dec 6), first item: R-210 (minor, before any `Bot.Reflex` flip and before mode 2's game rows).
+  Claim 4cbc1ba1. No pending X-### for B; no open blocker / major review for lane B.
+- **Code:**
+  - `BotDriver.reflexTeam`: `claimed(team, p, g)` with the **entry point** `p` (the ball point this bot would play), not `b.pos`
+    (fix item 1). `ReflexAdapter.claimed`'s parameter is now `at`, commented as that point.
+  - `BotDriver.Body.yieldedBall: Trajectory?` (new, optional); `reflexFree(b, traj)` refuses a body whose `yieldedBall` is the live
+    trajectory table (fix item 2: the field read directly, no extra adapter hook). A new ball is a new table, so it clears itself.
+  - `BotService`: the same field on its Body type; `yieldToHuman` stamps `b.yieldedBall = BallService:GetLiveTrajectory()` (the same
+    table identity `blockReaim` / the plan versions already use); `reflexAdapter.claimed` keeps A-047's test (human of the team in
+    the bump stance within `Bot.HumanClaimRadius` of the point, `humanReadout`), now against `at`.
+  - Item 3 (mode 2 / A-202): the runtime backup trigger isn't built yet; it will pick its diver through the same `reflexFree` and the
+    same `claimed(team, entry point, g)`, so both rules carry over. Noted for that commit.
+- **Rows (`tests/Reflex.spec`, +2):** (a) a recording `claimed` hook receives the entry point (= `BotBrain.reflexEntry`'s point, > 1
+  stud from the root), a claim within 0.5 of the entry point stops the reflex, a claim only at the bot's root does not; (b) a body
+  with `yieldedBall` = the live trajectory → no reflex; the same body on a new ball (a new table, the same path) → reflex. (c) the
+  existing "claimed → not" rows unchanged. **Mutations 2 of 2 killed:** `claimed(team, b.pos, g)` (row a); the `yieldedBall` check
+  dropped (row b).
+- **Flag 0 / sim:** MatchSim's reflex adapter has `claimed = nil` and nothing in the sim sets `yieldedBall`, so the sim path is the
+  same at every `Bot.Reflex` mode by construction; the flag-1 "0 reflexes / 12 sets" result stands (not re-run). `default_hash --record` → **5afd20dc** unchanged (inputs b957217e5bb0 on 4cbc1ba1; again after the rebase onto 87a88b46 (C: R-209 2 + 3, Config), inputs 6e98b71fc849; tools/default_hash.txt in this commit).
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (affected 113 of 300 specs; test_all 1397 passed + 1913 cached + 3 pending = 3313), and again on the rebased tree: **PASS: all 7 checks** (only WARN: the Architect's TASKS header size).
+- **No Studio** (server-side bot gate, flag 0). Owed (lane A, low priority, only with mode 2 in the game): a Bots6 row with a human in
+  the bump stance on a bot's planned ball, `yieldToHuman` > 0 and 0 `reflexes` on that ball.
+- **Next (B):** A-202's runtime trigger (mode 2: owner miss → backup / nearest `reflexFree` body dives; human owner never) → the mode 2
+  decision arm (on top of T-209, 0 invariant fails) → T-218 → the CommitMatch 2 re-run + flip → R-077 item 4 → T-204.

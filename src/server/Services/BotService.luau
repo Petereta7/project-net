@@ -220,6 +220,7 @@ type Body = {
 	debugVel: { v: Vector3, untilT: number }?,
 	debugJump: { at: number, charge: number, block: boolean, running: boolean }?,
 	aimBase: Vector3?, -- BotDriver.Body (T-173)
+	yieldedBall: Traj?, -- BotDriver.Body (R-210): the live trajectory this bot left to a human (yieldToHuman)
 	debugAimAt: Vector3?, -- BotDebug "aimat": every spike aims at this floor point (Studio Pass, forced aim)
 	rootMemo: BotRootWrite.Memo, -- T-139 suspect 5: the pos / facing of this root's last CFrame write (writeRoot)
 }
@@ -1834,7 +1835,8 @@ local function blockReaim()
 end
 
 -- R-069 fix 2: the game's side of BotDriver.reflex (Bot.Reflex 1: a free bot presses for an uncalled ball through its
--- box). A human of the team holding the bump stance within Bot.HumanClaimRadius of the bot is a claim (A-047's rule).
+-- box). A human of the team holding the bump stance within Bot.HumanClaimRadius of the ball point the bot would play
+-- (its box entry, R-210) is a claim (A-047's rule); a bot that yielded this ball (yieldToHuman) is no candidate.
 local reflexAdapter: BotDriver.ReflexAdapter = {
 	ball = function(): (Traj?, string?, number?)
 		local traj, landAt = BallService:GetLiveTrajectory()
@@ -1866,7 +1868,7 @@ local reflexAdapter: BotDriver.ReflexAdapter = {
 	step = function(): number
 		return state.frameDt
 	end,
-	claimed = function(team: string, pos: Vector3, g: number): boolean
+	claimed = function(team: string, at: Vector3, g: number): boolean
 		if team ~= humanTeam then
 			return false
 		end
@@ -1875,7 +1877,7 @@ local reflexAdapter: BotDriver.ReflexAdapter = {
 			local root = rootOf(h)
 			if e.slot ~= 0 and root and PlayerStateService:IsInBumpStance(h) then
 				local p = humanReadout(h, root, g)
-				local dx, dz = pos.X - p.X, pos.Z - p.Z
+				local dx, dz = at.X - p.X, at.Z - p.Z
 				if dx * dx + dz * dz <= Config.Bot.HumanClaimRadius ^ 2 then
 					return true
 				end
@@ -1919,6 +1921,8 @@ local function yieldToHuman()
 				if dx * dx + dz * dz <= Config.Bot.HumanClaimRadius ^ 2 then
 					b.task = { kind = "base", goal = b.pos, goalAt = now(), facing = b.facing }
 					b.press, b.stance, b.chargeFrom = nil, false, nil
+					-- R-210: no reflex press (or mode 2 dive) on the ball it just left (the table's identity)
+					b.yieldedBall = BallService:GetLiveTrajectory()
 					bump("yieldToHuman")
 					local dropped = BotLatency.dropWhere(b.out, isTouch)
 					if dropped > 0 then

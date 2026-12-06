@@ -292,6 +292,9 @@ export type Body = {
 	-- a turned ground / rest write). The next air step on another task gives that task's facing; the first step with no
 	-- task (rally over, passive) restores this one. Never set at flag 0.
 	aimBase: Vector3?,
+	-- R-210: the live trajectory this body left to a human (the game's yieldToHuman stamps the table); while that ball is
+	-- live the body is no reflex candidate for it (A-047). A new ball is a new table, so it clears itself. nil = none.
+	yieldedBall: Trajectory.Trajectory?,
 }
 
 export type Takeoff = { charge: number, running: boolean, block: boolean, spike: boolean, vy0: number }
@@ -1548,16 +1551,18 @@ export type ReflexAdapter = {
 	level: (team: string) -> number, -- `team`'s difficulty (its reaction)
 	mult: (id: number, g: number) -> number, -- the body's Zone hitbox multiplier at g
 	step: () -> number, -- the path step the entry is searched with (the driver's frame)
-	-- the game: a claim the bodies don't show (a human of `team` holding the bump stance near `pos`); nil = none
-	claimed: ((team: string, pos: Vector3, g: number) -> boolean)?,
+	-- the game: a claim the bodies don't show (a human of `team` holding the bump stance near `at`, the ball point this
+	-- bot would play: its box entry, R-210); nil = none
+	claimed: ((team: string, at: Vector3, g: number) -> boolean)?,
 	reflexed: (id: number, task: Task, entry: number) -> (), -- after the body took its reflex task
 	scope: Scope?, -- T-108 part 3a: each team's reflex (its Tune reads on) runs inside it (nil = as is)
 }
 
 -- A body that may take a reflex: on the ground, not passive, not diving / charging / pressing, and its task neither
--- claims a ball nor has an action still due (a take-off, a dive, a press, a serve).
-local function reflexFree(b: Body): boolean
-	if b.passive or b.air or b.dive or b.chargeFrom or b.press then
+-- claims a ball nor has an action still due (a take-off, a dive, a press, a serve), and it didn't leave this ball to a
+-- human (R-210: b.yieldedBall is the live trajectory).
+local function reflexFree(b: Body, traj: Trajectory.Trajectory): boolean
+	if b.passive or b.air or b.dive or b.chargeFrom or b.press or b.yieldedBall == traj then
 		return false
 	end
 	local t = b.task
@@ -1600,7 +1605,7 @@ local function reflexTeam(a: ReflexAdapter, g: number, team: string): boolean
 	local bestId: number?, bestT: number, bestP: Vector3?, bestNo: number = nil, math.huge, nil, 0
 	for _, id in ids do
 		local b = mine[id]
-		if not reflexFree(b) then
+		if not reflexFree(b, traj) then
 			continue
 		end
 		local no = BotBrain.reflexTouchNo(rally, team, id, kind, one)
@@ -1608,7 +1613,8 @@ local function reflexTeam(a: ReflexAdapter, g: number, team: string): boolean
 			continue
 		end
 		local t, p = BotBrain.reflexEntry(traj, b.pos, b.facing, g, untilT, a.step(), a.mult(id, g))
-		if t and p and t < bestT and not (claimed and claimed(team, b.pos, g)) then
+		-- R-210: the human's claim is tested at the ball point this bot would play, not where the bot stands
+		if t and p and t < bestT and not (claimed and claimed(team, p, g)) then
 			bestId, bestT, bestP, bestNo = id, t, p, no
 		end
 	end
