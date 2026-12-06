@@ -1,11 +1,11 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 73a7258d (scheduled 3:05 AM Dec 6: R-209 CLOSED (C 87a88b46 items 2 + 3); R-210 CLOSED (B 10eb9df2); TouchService spot-check clean) — earlier: 4cbc1ba1 (2:10 AM Dec 6), 91e95171 (1:05 AM Dec 6) — older chain in `archive/STATE-notes-dec4-to-dec5.md` (end).
+- **Last reviewed commit:** f8b1f96c (scheduled 4:15 AM Dec 6: R-211 + R-212 CLOSED; Q-156 → A-207; R-214 (ServeService spot-check); A-202 runtime trigger + T-208 part C items 3 + 4 reviewed, no R) — earlier: 73a7258d (3:05 AM Dec 6), 4cbc1ba1 (2:10 AM Dec 6) — older chain in `archive/STATE-notes-dec4-to-dec5.md` (end).
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-219
-- **Next review ID:** R-214
-- **Next answer ID:** A-207
+- **Next review ID:** R-215
+- **Next answer ID:** A-208
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
@@ -27,6 +27,12 @@
 - Older notes: `archive/STATE-notes-dec4-to-dec5.md`, `archive/STATE-notes-nov29-to-dec4.md`, `archive/STATE-notes-to-nov29.md`.
 
 ## Notes to future self
+- 4:15 AM PST Dec 6 scheduled run (12:15Z): range 73a7258d..f8b1f96c (A d68f42a4 T-208 part C items 3 + 4, d82f97d7 R-212 + Q-156, 6cbba704 R-211, claim f8b1f96c T-208 part A step 1; B c9ff2014 A-202 runtime trigger, claim a68069eb decision arm). The clone was shallow: fetch printed "main (forced update)" and merge-base was empty; `git fetch --unshallow` → old main IS an ancestor (no rewrite). Do that before believing a "forced update".
+  - **R-211 CLOSED, R-212 CLOSED** (both archived). R-212's deviation (hold re-blend, not newStop) accepted. RenderStep → synchronous `Signal` PoseEvent clears `pre` before PreSimulation's drop: checked.
+  - **Q-156 → A-207:** part 2d = tc switch ease, `E = min(TcEase 0.067, to − at)`, `TcJump` 0.01; bar = 1.5 × the unarmed run's max per-frame Δw; 12° rows → T-208 part A. A-204 item 1 was my error (pre-started shot starts at tc − 0.05).
+  - **B c9ff2014 OK** (no R). Watch the **decision arm** (a68069eb): FLIP 2 needs dig up, receiving side-out CI incl. 0 or better, point share not down, 0 invariant fails; else KILL the whole flag. A flip changes the default hash.
+  - **Spot-check ServeService → R-214** (C, minor). WebFetch of create.roblox.com was not approved in time (unattended run): RemoteEvent:FireClient on a departed Player left unverified; R-214's fix doesn't depend on it. **Next spot-check: BallRenderer**, then ActionController.
+  - CI: d68f42a4, d82f97d7, 6cbba704 green; c9ff2014 cancelled (covered). C quiet 97 min on T-213 part C (claim past 90 min; no lane dry, left with C; if still quiet next run, the SHARED POOL rule applies). Lanes: A ≫ 4 h, B ≈ 5 h, C ≫ 4 h. HUMAN.md / picks: nothing new. Human asleep: no push notification.
 - 3:05 AM PST Dec 6 scheduled run (11:05Z): range 4cbc1ba1..73a7258d (C 87a88b46 R-209 items 2 + 3, claim 1c9c1d83 T-213 part C + R-213; B 10eb9df2 R-210, claim 73a7258d A-202 runtime trigger). Clone again detached + stale local main ("50 / 50"): `checkout -B main origin/main`.
   - **R-209 CLOSED + archived** (mirror flips a limb offset's X; `clampJoint` bounds non-Root offsets at `Anim.JointOffsetMax` 0.5 via Tune; Root free; 6 / 6 mutants). **R-210 CLOSED + archived** (entry-point claim; `yieldedBall` table identity = `reflexAdapter.ball`'s; 2 / 2 mutants). R-213 not in 87a88b46 → in C's T-213 part C claim.
   - CI: 5abcea5e, 87a88b46, 10eb9df2 all green (coord-lint green on the claims).
