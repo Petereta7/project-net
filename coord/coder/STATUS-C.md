@@ -1329,3 +1329,68 @@
 - **Studio:** none run. **Owed (lane A, low):** Bots6, a bot's running block at the net with the owner's Stillpoint map up: the
   drawn block cells sit behind the net tape, not across it (item 3 has no offline row: BotService needs `game`).
 - **Next (C):** T-214, then T-210 part C.
+
+### T-214 — DONE: joint limits are a suggestion: the clamp is a wide style range, hard guards on the FK output, a pose report (Coder C)
+- **Claim** 91e95171. Client pose only. **Hash:** `default_hash --check` → `5afd20dc -> 5afd20dc (sim inputs unchanged)`: no
+  file in the sim's closure changed.
+- **The clamp (`src/shared/PoseMath.luau`):** `PoseMath.Limits` = **`PoseMath.StyleLimits`**, the Architect's `[I]` range:
+  shoulders pitch −120 … 220, roll −90 … 200, yaw −130 … 160; hips pitch −60 … 160, roll −60 … 80, yaw ±90; Waist pitch −130 … 70,
+  roll / yaw ±80; Neck ±90; wrists pitch ±110 (**roll, not listed: −70 … 80**, the clinical + 40 like the rest); ankles pitch
+  −90 … 60 (**roll, not listed: ±70**). Hinges one-way, no hyperextension: elbows 0 … 160, **knees −145 … 0 (deviation: not
+  the `[I]` −155: a knee folded past −145 crosses the heels in the dial-1.5 spike tuck, legOverlap 0.012 at −150 and 0.078 at
+  −155, `SpikeFit.spec`'s leg-overlap row; the hips' 148.6° at that dial is fine)**; twist on a hinge still 0.
+  The old table stays as **`PoseMath.ClinicalLimits`**; **`PoseMath.pastClinical(pose, cocking, kickHip)`** lists the axes past
+  it as "style" (info). Every reader of `Limits` gets the wide range: `clampJoint` / `clampPose`, `fromCFrame`'s branch pick (so
+  `slerpJoint`), `lookAt`'s Neck (now up to 90), `legIK`.
+  - **cocking / kickHip fold in** (spike yaw 140 < 160, kick hip −55 > −60). The cocking range now keeps the **higher** max
+    (it used to set it to 140, which would have cut the style 160). Both stay as arguments; their rows are now regressions run
+    on the clinical table (`DiveAnim.spec` A-068 ×3 via a `clinical()` helper, plus style lines: the kick needs no exception).
+  - `RunCycle`'s run-only hip floor reads the clinical −30 (`ClinicalLimits`), so its maths is the same; the style clamp already
+    holds the run's −45.
+  - **`ArmReach`'s solver bounds stay clinical** (deviation, see "Found"). Its pose is drawn through the style clamp unchanged.
+- **The guards (`src/shared/PoseGuard.luau`, pure, on part CFrames):** `hinges` (elbow / knee bend sign in the parent's
+  frame, 1° slack; twist > 2°), `penetration` (a limb part's centre line inside the UpperTorso / LowerTorso / Head box: arms
+  ≤ 0.15, legs ≤ 0.35; the thigh not against the LowerTorso it pivots on), `armBackwards` (arm hanging > 0.3 below horizontal,
+  elbow ≥ 30°, the fold direction's backward share > 0.5), `check` (all three), `jointStep` / `maxStep` (shortest-arc degrees),
+  `addedPop(style, clinical)` (Q-154). **Margins today:** worst arm 0.081 (ServeToss upper arm by the head), worst leg 0.291
+  (the human's SPIKED tuck, SpikeTuckHold: the knees into the chest box; the leg tolerance is set over it).
+  - **Deviation from the spec text:** "arm backwards" has **no "hand behind the shoulder plane" condition**: an arm reaching
+    forward-down whose forearm folds back toward the body reads just as broken (row), and dropping it changes no game frame.
+- **The report (`lune run tools/pose_report [fps] [--all-style]`):** every Config pose (mirrored too), every non-additive
+  one-shot, both dives and the five §9 flights (`tests/PoseGuardFrames`), FK on T062: `GUARD` lines fail (exit 1), `FAST` and
+  `STYLE` lines are info, plus per-segment worst depth / step. Today at 60 fps: **PASS, 0 guard failures; 280 FAST frames
+  (Q-154); 9 STYLE lines**: DiveKickPeak / DiveSlide hips −52.5 / −36 (the kick, past the clinical −30), the Spike / Feint
+  start's shoulder yaw 115, the spike / feint flights' cocked shoulder yaw 159.8 (was cut at 140) and pitch −79, the jump set's
+  shoulder pitch 180.1. **The widening changes almost nothing that is drawn today:** comparing every frame under both clamps,
+  only those values move (the poses were authored inside §8); the impact pass that uses the new room rides in each animation
+  task, as the spec says.
+- **Rows (`tests/PoseGuard.spec.luau`, 8; two slow):** the clamp table (style + clinical, every joint axis, hinges, an over-range
+  value still clamped and listed); `pastClinical` (sorted, cocking / kick widen, an unlisted axis counts from 0); each guard
+  fails on a deliberately wrong pose (elbow −40, knee +40, elbow twisted, arm through the chest, hand in the head, thigh through
+  the chest, arm turned round) and the right-looking neighbours pass (dip arms back, arm back past §8, overhead with the elbow
+  folded, arm across the chest raised, knee to the chest); **three poses inside the style range that the guards, not the clamp,
+  stop** (shoulder yaw 160 / −130 with the elbow at 90, the arm across at shoulder height); `boxDistance`; step maths; **every
+  game frame passes the guards** (986 at 60 fps); **[slow] the receive layer** (frame → body → lean → solvePlatform via
+  `tests/ReceiveCoverage.measure`, which now also returns the drawn pose) on 9 × 8 balls at 30 / 60 / 144: the same guard lines
+  under both clamps; **[slow] no pop added** at 30 / 60 / 144. Re-pinned: `PoseMath.spec` (the §8 row → the style values, lookAt
+  65 / clamped 90, the T-139 ref copy and the cache row: cocking keeps the higher max), `DiveAnim.spec` A-068 ×3 (above),
+  `RunCycle.spec` row 11 (the run's own hip floor knob: run on the clinical table as a regression, plus style lines: −50 and
+  roll 70 pass unaided).
+- **Mutations (12 run, 11 killed + 1 equivalent; plus the knee floor at −155 → `SpikeFit` dial-1.5 row fails):** style table = clinical, the elbow's style max at 150, the hinge sign
+  flipped, the twist test off, the leg tolerance on the arms, arms not tested against the head, the hang test inverted,
+  `addedPop` without the margin, the cocking max not kept, `pastClinical` without the cocking widening, **ArmReach's solver on
+  the style bounds** (receive-layer row) → each fails a row. **Equivalent:** the thigh tested against the LowerTorso too (its own
+  root sits 0.16–0.20 inside that box at every hip angle, under the 0.35 leg tolerance; kept so the margin means something).
+- **Found (for T-208 part C, my next solve task; for the human through lane A's captures):** the **receive layer already folds
+  the arms into the body on 28 of 72 grid balls at 60 fps** (31 at 30, 25 at 144), before T-214 too: centre balls put the
+  forearms / upper arms 0.15–0.46 into the chest box, high side balls put the far forearm into the head. With the solver on the
+  style bounds it got worse (49 of 72, and arms reading backwards on side balls at ±1–2 studs), so **ArmReach keeps the clinical
+  bounds** until T-208 part C rebuilds the platform solve with these guards in it. The grid is in the slow row's print.
+- **Q-154** (asked, continuing): the 12°-a-frame guard vs the 280 authored fast frames; proposed: fail only the pops the style
+  range adds (built), each animation task reports and smooths its own.
+- **Checks:** `[check_all] PASS: all 7 checks (536 s; cache + affected 71 of 300 specs)`; test_all 693 passed + 2531 cached + 3 pending, 0 failed. `tools/pose_report` PASS (0 guard failures). An earlier full `tests/run` over the clamp change alone (stopped at JumpSet, before the bot sims) failed only the A-068 rows re-pinned above.
+- **Studio:** none run. **Owed (lane A):** the spec's with / without captures per move come with each move's impact pass (the
+  widening alone changes only the values listed under the report); no capture is owed for T-214 itself unless you want the
+  spike flight's shoulder yaw 140 → 159.8 shown.
+- **Not in this commit: R-209 items 2 + 3** (folded into T-214 by the 1:05 AM check-in, after my claim: `PoseMath.mirror` flips an offset's X; offsets clamp at a Config bound). They are my next commit, under this claim. **T-208 part C moved to A**: the receive-layer clipping above (28 of 72 balls) and `PoseGuard.check` are there for its solve. The rebase brought A's Q-153 (the same 12°/frame bar, seen live); mine is **Q-154**.
+- **Next (C):** R-209 items 2 + 3, then T-213 part C.

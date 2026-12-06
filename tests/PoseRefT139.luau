@@ -37,7 +37,8 @@ function Ref.clampJoint(
 	end
 	local yawRange = limit.yaw
 	if cocking and yawRange and (name == "LeftShoulder" or name == "RightShoulder") then
-		yawRange = r(yawRange.min, PoseMath.COCKING_SHOULDER_YAW_MAX)
+		-- T-214 (not pre-step-2): the clamp is the style range (yaw max 160), and cocking keeps the higher of the two
+		yawRange = r(yawRange.min, math.max(yawRange.max, PoseMath.COCKING_SHOULDER_YAW_MAX))
 	end
 	local pitchRange = limit.pitch
 	if kickHip ~= nil and name == kickHip and pitchRange then

@@ -22,6 +22,14 @@ local function reports(): { [boolean]: DiveSample.Report }
 	}
 end
 
+-- T-214: run `f` with the clinical §8 table as the clamp (the old exceptions' regression rows), then restore the style range
+local function clinical(f: () -> ())
+	PoseMath.Limits = PoseMath.ClinicalLimits
+	local ok, err = pcall(f)
+	PoseMath.Limits = PoseMath.StyleLimits
+	assert(ok, err)
+end
+
 return function(test)
 	test("T-066 sampleSpline: passes through every key, C1 at the keys, holds the ends", function()
 		local keys: { PoseMath.Key } = {
@@ -277,16 +285,25 @@ return function(test)
 			expect.equal(at(total, false), nil)
 			local deep = { pitch = -70 }
 			local ext = PoseMath.DIVE_KICK_HIP_EXT_MAX
-			expect.equal(PoseMath.clampJoint("RightHip", deep, nil, "RightHip").pitch, ext)
-			expect.equal(PoseMath.clampJoint("RightHip", { pitch = -50 }, nil, "RightHip").pitch, -50)
-			expect.equal(PoseMath.clampJoint("LeftHip", deep, nil, "RightHip").pitch, -30) -- the step hip keeps §8
-			expect.equal(PoseMath.clampJoint("RightHip", deep).pitch, -30) -- no exception without the flag
-			expect.equal(PoseMath.clampJoint("RightKnee", { pitch = -170 }, nil, "RightKnee").pitch, -145) -- hips only
-			expect.equal(PoseMath.clampJoint("RightHip", { pitch = 150 }, nil, "RightHip").pitch, 130) -- flexion unchanged
-			local pose, clamped = PoseMath.clampPose({ RightHip = deep, LeftHip = deep }, false, "LeftHip")
-			expect.equal((pose.LeftHip :: any).pitch, ext)
-			expect.equal((pose.RightHip :: any).pitch, -30)
-			expect.equal(table.concat(clamped, ","), "LeftHip,RightHip")
+			-- T-214: the exception folds into the style range (hip floor -60 <= -55); its rows stay as a regression on the
+			-- clinical table, where the exception still does the work
+			clinical(function()
+				expect.equal(PoseMath.clampJoint("RightHip", deep, nil, "RightHip").pitch, ext)
+				expect.equal(PoseMath.clampJoint("RightHip", { pitch = -50 }, nil, "RightHip").pitch, -50)
+				expect.equal(PoseMath.clampJoint("LeftHip", deep, nil, "RightHip").pitch, -30) -- the step hip keeps §8
+				expect.equal(PoseMath.clampJoint("RightHip", deep).pitch, -30) -- no exception without the flag
+				expect.equal(PoseMath.clampJoint("RightKnee", { pitch = -170 }, nil, "RightKnee").pitch, -145) -- hips only
+				expect.equal(PoseMath.clampJoint("RightHip", { pitch = 150 }, nil, "RightHip").pitch, 130) -- flexion unchanged
+				local pose, clamped =
+					PoseMath.clampPose({ RightHip = deep, LeftHip = deep }, false, "LeftHip")
+				expect.equal((pose.LeftHip :: any).pitch, ext)
+				expect.equal((pose.RightHip :: any).pitch, -30)
+				expect.equal(table.concat(clamped, ","), "LeftHip,RightHip")
+			end)
+			-- the style range: both hips reach -60 with or without the exception (the lower floor wins)
+			expect.equal(PoseMath.clampJoint("RightHip", deep, nil, "RightHip").pitch, -60)
+			expect.equal(PoseMath.clampJoint("RightHip", deep).pitch, -60)
+			expect.equal(PoseMath.clampJoint("RightHip", { pitch = ext }).pitch, ext)
 		end
 	)
 
@@ -299,8 +316,16 @@ return function(test)
 					0,
 					`KickPeak with the exception (mirror {mirror})`
 				)
+				-- T-214: a regression on the clinical table (the style range holds the kick unaided, below)
 				DiveSample.kickException = false
-				local ok, m = pcall(missesAt, mirror, "DiveKickPeak")
+				local ok, m = pcall(function()
+					local out
+					clinical(function()
+						out = missesAt(mirror, "DiveKickPeak")
+					end)
+					return out
+				end)
+				local okStyle, mStyle = pcall(missesAt, mirror, "DiveKickPeak")
 				DiveSample.kickException = true
 				expect.truthy(ok, tostring(m))
 				local text = table.concat(m :: { string }, ", ")
@@ -308,6 +333,8 @@ return function(test)
 					string.find(text, "kickHip", 1, true) ~= nil,
 					`no kickHip miss without it: {text}`
 				)
+				expect.truthy(okStyle, tostring(mStyle))
+				expect.equal(#(mStyle :: { string }), 0, `style range, no exception (mirror {mirror})`)
 			end
 		end
 	)
@@ -373,7 +400,8 @@ return function(test)
 		function()
 			-- if the spline's kick hip were past §8's -30 on a frame outside the window, the plain clamp would cut it there
 			-- and the leg would snap on the frame the window opens or closes
-			local hipMin = (PoseMath.Limits.RightHip.pitch :: any).min
+			-- T-214: the clinical floor (-30), where the exception matters; the style floor (-60) holds the whole kick
+			local hipMin = (PoseMath.ClinicalLimits.RightHip.pitch :: any).min
 			for _, mirror in { false, true } do
 				local tl = DiveSample.timeline(mirror)
 				local hip = if mirror then "LeftHip" else "RightHip"

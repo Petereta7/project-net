@@ -173,6 +173,7 @@ export type Measure = {
 	ball: Vector3, -- the ball centre at the measured frame
 	zone: string,
 	budgetMiss: number?, -- T-207: the budget's own leftover (ReceiveContact.budget's miss, past the cheat) at the frame
+	posed: PoseMath.Pose, -- T-214: the drawn pose at the measured frame (body layer + lean + platform solve; the Stance if not reached)
 }
 
 local function platformGap(
@@ -182,7 +183,7 @@ local function platformGap(
 	f: ReceiveContact.FrameOut,
 	ball: Vector3,
 	p: ReceiveContact.Params
-): (number, Vector3)
+): (number, Vector3, PoseMath.Pose)
 	local leaned = ArmReach.lean("Receive", root, pose, f.target, RIG, lean, f.w)
 	local torso = ArmReach.torsoFrame(root, leaned, RIG)
 	local solved = ArmReach.solvePlatform(torso, leaned, f.target, RIG, SOFT, p.Proximal, p.Passes)
@@ -192,7 +193,7 @@ local function platformGap(
 		posed = ArmReach.apply(posed, s, a[1], a[2], a[3], a[4], f.w)
 	end
 	local pp = ArmReach.platformPoint(torso, posed, RIG, p.Proximal)
-	return (pp - ball).Magnitude, pp
+	return (pp - ball).Magnitude, pp, posed
 end
 
 -- The forearm platform point of the plain Stance (no layer, no solve).
@@ -210,18 +211,18 @@ local function gapsOf(
 	pose: PoseMath.Pose,
 	ball: Vector3,
 	p: ReceiveContact.Params
-): (number, number, Vector3, boolean)
+): (number, number, Vector3, boolean, PoseMath.Pose)
 	if f and f.w > 1e-3 then
 		local lr = ReceiveContact.leanReach(p)
 		local need = if lr > 0
 			then math.clamp(Vector3.new(f.b.spine.X, 0, f.b.spine.Z).Magnitude / lr, 0, 1)
 			else 0
-		local gapOn, ppOn = platformGap(root, pose, p.MaxLean * need, f, ball, p)
+		local gapOn, ppOn, posed = platformGap(root, pose, p.MaxLean * need, f, ball, p)
 		local gapOff = platformGap(root, STANCE, Config.Anim.Reach.Lean, f, ball, p)
-		return gapOn, gapOff, ppOn, true
+		return gapOn, gapOff, ppOn, true, posed
 	end
 	local g, pp = stanceGap(root, ball, p)
-	return g, g, pp, false
+	return g, g, pp, false, STANCE
 end
 
 -- T-207: a copy of the receive layer's Params with `over` applied (tool-only; Config is never written).
@@ -292,7 +293,7 @@ function ReceiveCoverage.measure(
 	end
 	local ball = Trajectory.positionAt(traj, tLast)
 	local f = atF
-	local gapOn, gapOff, ppOn, reached = gapsOf(root, f, atPose, ball, p)
+	local gapOn, gapOff, ppOn, reached, posed = gapsOf(root, f, atPose, ball, p)
 	local tc = if f then f.tc else nil
 	local missOn = math.abs(gapOn - R)
 	-- the cheat moves the drawn ball toward resting on the platform: the error is (gap - R) along the platform -> ball
@@ -324,6 +325,7 @@ function ReceiveCoverage.measure(
 		ball = ball,
 		zone = ReceiveCoverage.zoneOf(root, ball),
 		budgetMiss = if f then f.b.miss else nil,
+		posed = posed,
 	}
 end
 

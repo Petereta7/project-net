@@ -9,8 +9,8 @@
 -- on it); tests/ArmReach.spec checks these attachments against tests/RigFK's T062 dump.
 --
 -- The solve: shoulder pitch / roll / yaw (twist) and elbow pitch (the wrist is kept) that put the hand part's
--- centre on the target, by Levenberg-Marquardt from the pose's own angles, every step inside the §8 ranges
--- (PoseMath.Limits), like PoseMath.legIK. A target past Soft x the straight-arm length (or past the pose's own hand, when
+-- centre on the target, by Levenberg-Marquardt from the pose's own angles, every step inside the clinical §8 ranges
+-- (PoseMath.ClinicalLimits, T-214), like PoseMath.legIK. A target past Soft x the straight-arm length (or past the pose's own hand, when
 -- the sheet arm is already straighter) is pulled in to it first, so the IK never locks an elbow the sheet didn't, and the
 -- elbow never bends backwards (§8 elbow 0..150); a target the arm can't reach ends on the nearest point it can (the
 -- research's "clamp the reach and let it visibly miss").
@@ -151,8 +151,12 @@ function ArmReach.armLength(side: Side, rig: ArmRig, wrist: JointPose?): number
 	return (handOf(side, CFrame.identity, EMPTY, EMPTY, wrist or EMPTY, rig) - s.a0).Magnitude
 end
 
+-- T-214: the solver's bounds stay on the clinical §8 table (PoseMath.ClinicalLimits), not the style range the clamp now
+-- allows: with the style bounds the platform solve folds the arms through the chest / head and backwards on more balls
+-- (tests/PoseGuard.spec receive-layer row: 49 of 72 grid balls fail a guard at 60 fps vs 28 on these bounds). The wider
+-- range comes to the solve with T-208 part C (the rigid platform solve), guarded there.
 local function range(name: string, axis: string): Range
-	return ((PoseMath.Limits :: any)[name] :: any)[axis] :: Range
+	return ((PoseMath.ClinicalLimits :: any)[name] :: any)[axis] :: Range
 end
 
 -- Solves (A x = b) for the variables marked free (A symmetric n x n, Gaussian elimination with partial pivoting);

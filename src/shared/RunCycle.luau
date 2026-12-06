@@ -362,7 +362,9 @@ end
 -- `kickHip` pass through to PoseMath.clampPose (a hip with the dive's kick exception keeps whichever floor is lower).
 -- Returns the pose and the joints clamped, like clampPose.
 RunCycle.HIP_EXTEND_FLOOR = -45
-local HIP_SECTION8_MIN = (PoseMath.Limits.LeftHip.pitch :: PoseMath.Range).min :: number -- -30
+-- T-214: the clinical §8 floor (-30); the clamp itself is the style range now (hip -60), so this only shapes the run's
+-- own floor, which the wide clamp already contains.
+local HIP_SECTION8_MIN = (PoseMath.ClinicalLimits.LeftHip.pitch :: PoseMath.Range).min :: number -- -30
 
 function RunCycle.clampRun(
 	pose: PoseMath.Pose,

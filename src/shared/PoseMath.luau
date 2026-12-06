@@ -11,8 +11,11 @@
 -- Pose definitions in Config.Anim may use the pair names ("Shoulders", "Elbows", ...) for both sides; a side's own
 -- name ("LeftHip") overrides the pair value for that side (expand).
 --
--- Joint limits (§8): clampJoint / clampPose clamp every axis to the range-of-motion table; hinge joints (elbows,
--- knees) and axes the table does not list are clamped to 0 (they don't move that way). Root has no clamp.
+-- Joint limits (§8, T-214): clampJoint / clampPose clamp every axis to the wide STYLE range (PoseMath.Limits =
+-- PoseMath.StyleLimits, roughly the clinical table + 40-60°: the human's 9:00 PM PST Dec 5 rule, limits are a suggestion
+-- where they add impact); hinge joints (elbows, knees) bend one way only and axes the table does not list are clamped to 0
+-- (they don't move that way). Root has no clamp. The old clinical table stays as PoseMath.ClinicalLimits: a value past it
+-- is "style" (PoseMath.pastClinical, info in the pose report); only PoseGuard's geometric guards fail a pose.
 -- Kinetic chain (§9): sampleKeys evaluates each joint on its own clock (t - delay of the joint, or the jointTime warp
 -- when the one-shot gives the joint an end time), so one-shots run proximal -> distal (pushes) or distal -> proximal
 -- (landings) and land on the §9 windows.
@@ -80,6 +83,7 @@ for pair, sides in PoseMath.Pairs :: { [string]: { string } } do
 end
 
 -- §8 game clamps (clinical ROM + 10°), anatomical convention, per joint kind. Missing axis = no motion (0).
+-- T-214: since the style range below is the clamp, this table only marks values as "style" (PoseMath.pastClinical).
 local function r(min: number, max: number): Range
 	return table.freeze({ min = min, max = max })
 end
@@ -91,27 +95,53 @@ local KNEE: Limit = table.freeze({ pitch = r(-145, 0) })
 -- T-046 pass 2: roll +-30 (inversion / eversion, clinically ~35 / ~20) so footPlant can keep an abducted leg's foot level;
 -- §8 lists the ankle pitch only, and an axis without a range clamps to 0.
 local ANKLE: Limit = table.freeze({ pitch = r(-60, 30), roll = r(-30, 30) })
-local limits: { [string]: Limit } = {
+local function perJoint(t: { [string]: Limit }): { [string]: Limit }
+	local out: { [string]: Limit } = {
+		Waist = t.Waist,
+		Neck = t.Neck,
+	}
+	for _, kind in { "Shoulder", "Elbow", "Wrist", "Hip", "Knee", "Ankle" } do
+		out["Left" .. kind] = t[kind]
+		out["Right" .. kind] = t[kind]
+	end
+	return table.freeze(out)
+end
+PoseMath.ClinicalLimits = perJoint({
 	Waist = table.freeze({ pitch = r(-100, 40), roll = r(-40, 40), yaw = r(-40, 40) }),
 	Neck = table.freeze({ pitch = r(-55, 55), yaw = r(-90, 90), roll = r(-55, 55) }),
-	LeftShoulder = SHOULDER,
-	RightShoulder = SHOULDER,
-	LeftElbow = ELBOW,
-	RightElbow = ELBOW,
-	LeftWrist = WRIST,
-	RightWrist = WRIST,
-	LeftHip = HIP,
-	RightHip = HIP,
-	LeftKnee = KNEE,
-	RightKnee = KNEE,
-	LeftAnkle = ANKLE,
-	RightAnkle = ANKLE,
-}
-PoseMath.Limits = table.freeze(limits)
--- §8 exception: spike / serve cocking may rotate the shoulder externally up to this (yaw).
+	Shoulder = SHOULDER,
+	Elbow = ELBOW,
+	Wrist = WRIST,
+	Hip = HIP,
+	Knee = KNEE,
+	Ankle = ANKLE,
+})
+-- T-214 (human 9:00 PM PST Dec 5: "yea the joint limit is mainly a suggestion but for more impact / better game feel go
+-- ahead and bypass it, apply this to all animations"): the STYLE range, the clamp for every pose, blend and layer. The
+-- Architect's starting range [I] (clinical + ~50°): shoulders pitch -120 .. 220, roll -90 .. 200, yaw -130 .. 160; hips
+-- pitch -60 .. 160, roll -60 .. 80, yaw +-90; Waist pitch -130 .. 70, roll / yaw +-80; Neck +-90; wrists +-110 (pitch;
+-- the wrist roll, not listed, gets the same +40 as the rest: -70 .. 80); ankles pitch -90 .. 60 (roll, not listed,
+-- +-70). Hinges stay one-way and never hyperextend: elbows 0 .. 160, knees -145 .. 0 (the clinical floor, not the
+-- Architect's -155: a knee folded past -145 crosses the heels in the dial-1.5 spike tuck, 0.012 at -150 and 0.078 at -155,
+-- tests/SpikeFit's leg-overlap row). The weird looks the limits were
+-- there to prevent are PoseGuard's geometric checks (hinge sign, limb through the body, arm backwards, <= 12° a frame).
+PoseMath.StyleLimits = perJoint({
+	Waist = table.freeze({ pitch = r(-130, 70), roll = r(-80, 80), yaw = r(-80, 80) }),
+	Neck = table.freeze({ pitch = r(-90, 90), yaw = r(-90, 90), roll = r(-90, 90) }),
+	Shoulder = table.freeze({ pitch = r(-120, 220), roll = r(-90, 200), yaw = r(-130, 160) }),
+	Elbow = table.freeze({ pitch = r(0, 160) }),
+	Wrist = table.freeze({ pitch = r(-110, 110), roll = r(-70, 80) }),
+	Hip = table.freeze({ pitch = r(-60, 160), roll = r(-60, 80), yaw = r(-90, 90) }),
+	Knee = table.freeze({ pitch = r(-145, 0) }),
+	Ankle = table.freeze({ pitch = r(-90, 60), roll = r(-70, 70) }),
+})
+-- The active clamp (every reader: clampJoint, fromCFrame's branch pick, lookAt's Neck, ArmReach's solver bounds).
+PoseMath.Limits = PoseMath.StyleLimits
+-- §8 exception: spike / serve cocking may rotate the shoulder externally up to this (yaw). T-214: inside the style
+-- range (160), so it only matters to a caller passing the clinical table; the clamp keeps whichever max is higher.
 PoseMath.COCKING_SHOULDER_YAW_MAX = 140
 -- A-068 §8 exception: the dive's kick leg may extend the hip down to this (pitch), only from KickRise to the recovery
--- start (PoseMath.diveKickHip), so the scorpion kick can reach the §10.7c clip. Every other hip keeps -30.
+-- start (PoseMath.diveKickHip), so the scorpion kick can reach the §10.7c clip. T-214: inside the style range (-60).
 PoseMath.DIVE_KICK_HIP_EXT_MAX = -55
 
 -- T-139 step 2: per-frame helpers read these instead of building `{}` / `{ "Left", "Right" }` / `side .. "Hip"` per call.
@@ -167,8 +197,9 @@ local cockingRanges: { [Range]: Range } = {}
 local kickRanges: { [Range]: Range } = {}
 local function cockingYaw(yawRange: Range): Range
 	local cached = cockingRanges[yawRange]
-	if cached == nil or cached.max ~= PoseMath.COCKING_SHOULDER_YAW_MAX then
-		cached = r(yawRange.min, PoseMath.COCKING_SHOULDER_YAW_MAX)
+	local max = math.max(yawRange.max, PoseMath.COCKING_SHOULDER_YAW_MAX)
+	if cached == nil or cached.max ~= max then
+		cached = r(yawRange.min, max)
 		cockingRanges[yawRange] = cached
 	end
 	return cached
@@ -238,6 +269,46 @@ function PoseMath.clampPose(pose: Pose, cocking: boolean?, kickHip: string?): (P
 	end
 	table.sort(clamped)
 	return out, clamped
+end
+
+export type StyleEntry = { joint: string, axis: string, value: number, min: number, max: number }
+
+-- T-214: the joint axes of `pose` past the clinical §8 table (PoseMath.ClinicalLimits): "style", info only in the pose
+-- report (a pose past it is allowed; PoseGuard's checks are what fail). `cocking` / `kickHip` widen the clinical box as
+-- the old exceptions did, so the spike's cocked shoulder and the dive's kick hip are not listed. Sorted by joint, then
+-- axis. `min` / `max` = the clinical range the value is past (0 / 0 for an axis the table does not list).
+function PoseMath.pastClinical(pose: Pose, cocking: boolean?, kickHip: string?): { StyleEntry }
+	local out: { StyleEntry } = {}
+	for name, jp in pose do
+		local limit = PoseMath.ClinicalLimits[name]
+		if limit then
+			for _, axis in { "pitch", "roll", "yaw" } do
+				local v = (jp :: any)[axis] :: number?
+				if v ~= nil then
+					local range = (limit :: any)[axis] :: Range?
+					local lo, hi = 0, 0
+					if range then
+						lo, hi = range.min, range.max
+					end
+					if axis == "yaw" and cocking and (name == "LeftShoulder" or name == "RightShoulder") then
+						hi = math.max(hi, PoseMath.COCKING_SHOULDER_YAW_MAX)
+					elseif axis == "pitch" and kickHip ~= nil and name == kickHip then
+						lo = math.min(lo, PoseMath.DIVE_KICK_HIP_EXT_MAX)
+					end
+					if v < lo - 1e-9 or v > hi + 1e-9 then
+						table.insert(out, { joint = name, axis = axis, value = v, min = lo, max = hi })
+					end
+				end
+			end
+		end
+	end
+	table.sort(out, function(a, b)
+		if a.joint ~= b.joint then
+			return a.joint < b.joint
+		end
+		return a.axis < b.axis
+	end)
+	return out
 end
 
 local function lerpNumber(a: number?, b: number?, t: number): number?
@@ -933,7 +1004,7 @@ local function violation(name: string, pitch: number, roll: number, yaw: number,
 		if range then
 			lo, hi = range.min, range.max
 			if isShoulderYaw and cocking then
-				hi = PoseMath.COCKING_SHOULDER_YAW_MAX
+				hi = math.max(hi, PoseMath.COCKING_SHOULDER_YAW_MAX)
 			end
 		end
 		if x < lo then

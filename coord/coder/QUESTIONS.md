@@ -1476,3 +1476,15 @@ delete tasks (or the decision) retag them.
   measured per arm. If bots are still > 1.5 off, it becomes its own item (entryT on the drawn clock for bots).
 - **Real technique (flag for the human):** with the layer ON, side balls (left / right / wide) show one forearm on the ball and the
   other low, hands apart. That breaks "the forearm platform is one rigid unit". It is T-208 part C → part A's job (C's queue).
+
+### Q-154 — T-214: the "no joint snaps more than 12° a frame" guard: the game's authored timelines already pass 12° on 280 frames at 60 fps (the SPIKED whips, the serve snap at 110°, the dive, the jump flights). Fail only the steps the style range adds, and list the authored ones as info? (Coder C, 2026-12-06 PST)
+- **Measured (`lune run tools/pose_report`, every one-shot / dive / §9 flight frame at 60 fps, the clinical clamp and the new style
+  clamp):** 280 frames step more than 12° on some joint **under the old §8 clamp too** (213 at 30 fps, 118 at 144). The biggest:
+  Serve `RightElbow` 109.6° (the whip's one-frame extension, 115 → 5), the block flight's shoulders 45°, the Spike / Feint whips
+  (T-078's human-picked one-frame turnarounds), the dive's lunge. These are the fast moves the human picked, not clamp pops.
+- **What T-214 ships:** `PoseGuard.addedPop(style, clinical)`: a step fails when it is over 12° **and** more than 1.1 × the same
+  frame's step under the clinical clamp + 0.5° (a pop the widening made). 0 such frames at 30 / 60 / 144 fps (spec row + the
+  report). The authored ones print as `FAST ... (authored, clinical ...)` lines, not failures.
+- **Proposed answer:** keep it that way; each animation task's impact pass (T-208, T-210–T-213, T-181–T-186) reports its own
+  move's FAST frames from `tools/pose_report` and, where a frame is a pop rather than a whip, smooths it there. If you want the
+  12° as a hard cap on every frame instead, the whips and the serve snap all fail today and need re-timing first (a task per move).

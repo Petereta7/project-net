@@ -78,27 +78,45 @@ return function(test)
 		expect.near(s.LeftKnee.pitch :: number, -22.5, 1e-9)
 	end)
 
-	test("§8 clamps: knee +10 -> 0, elbow -5 -> 0, shoulder pitch 200 -> 180", function()
-		local knee, hitK = PoseMath.clampJoint("LeftKnee", { pitch = 10 })
-		expect.equal(knee.pitch, 0)
-		expect.truthy(hitK, "knee clamped")
-		local elbow = PoseMath.clampJoint("RightElbow", { pitch = -5 })
-		expect.equal(elbow.pitch, 0)
-		local shoulder = PoseMath.clampJoint("RightShoulder", { pitch = 200 })
-		expect.equal(shoulder.pitch, 180)
-		local ok, hit = PoseMath.clampJoint("LeftKnee", { pitch = -60 })
-		expect.equal(ok.pitch, -60)
-		expect.truthy(not hit, "in range not clamped")
-		-- hinge: no twist; Root: no clamp
-		expect.equal(PoseMath.clampJoint("LeftKnee", { pitch = -30, yaw = 12 }).yaw, 0)
-		expect.equal(PoseMath.clampJoint("Root", { pitch = -88 }).pitch, -88)
-		-- cocking exception: shoulder external rotation up to 140 only when asked
-		expect.equal(PoseMath.clampJoint("RightShoulder", { yaw = 120 }).yaw, 100)
-		expect.equal(PoseMath.clampJoint("RightShoulder", { yaw = 120 }, true).yaw, 120)
-		local _, list =
-			PoseMath.clampPose({ LeftKnee = { pitch = 5 }, Neck = { pitch = 70 }, Waist = { pitch = -10 } })
-		expect.equal(table.concat(list, ","), "LeftKnee,Neck")
-	end)
+	-- T-214: the clamp is the style range (PoseMath.StyleLimits); the hinges stay one-way (knee +10 -> 0, elbow -5 -> 0)
+	-- and never hyperextend past it (knee -170 -> -145, elbow 175 -> 160); shoulder pitch 200 passes, 250 -> 220.
+	test(
+		"§8 / T-214 clamps: knee +10 -> 0, elbow -5 -> 0, shoulder pitch 250 -> 220 (style range)",
+		function()
+			local knee, hitK = PoseMath.clampJoint("LeftKnee", { pitch = 10 })
+			expect.equal(knee.pitch, 0)
+			expect.truthy(hitK, "knee clamped")
+			local elbow = PoseMath.clampJoint("RightElbow", { pitch = -5 })
+			expect.equal(elbow.pitch, 0)
+			expect.equal(PoseMath.clampJoint("LeftKnee", { pitch = -170 }).pitch, -145)
+			expect.equal(PoseMath.clampJoint("RightElbow", { pitch = 175 }).pitch, 160)
+			local past, hitPast = PoseMath.clampJoint("RightShoulder", { pitch = 200 })
+			expect.equal(past.pitch, 200)
+			expect.truthy(not hitPast, "past the clinical 180, inside the style 220: not clamped")
+			local shoulder = PoseMath.clampJoint("RightShoulder", { pitch = 250 })
+			expect.equal(shoulder.pitch, 220)
+			local ok, hit = PoseMath.clampJoint("LeftKnee", { pitch = -60 })
+			expect.equal(ok.pitch, -60)
+			expect.truthy(not hit, "in range not clamped")
+			-- hinge: no twist; Root: no clamp
+			expect.equal(PoseMath.clampJoint("LeftKnee", { pitch = -30, yaw = 12 }).yaw, 0)
+			expect.equal(PoseMath.clampJoint("Root", { pitch = -88 }).pitch, -88)
+			-- cocking exception (T-214: folded into the style range): yaw 120 passes either way, 170 -> 160 either way
+			expect.equal(PoseMath.clampJoint("RightShoulder", { yaw = 120 }).yaw, 120)
+			expect.equal(PoseMath.clampJoint("RightShoulder", { yaw = 120 }, true).yaw, 120)
+			expect.equal(PoseMath.clampJoint("RightShoulder", { yaw = 170 }).yaw, 160)
+			expect.equal(PoseMath.clampJoint("RightShoulder", { yaw = 170 }, true).yaw, 160)
+			-- the dive's kick hip (A-068, -55) is inside the style hip floor (-60) too
+			expect.equal(PoseMath.clampJoint("RightHip", { pitch = -55 }).pitch, -55)
+			expect.equal(PoseMath.clampJoint("RightHip", { pitch = -70 }, false, "RightHip").pitch, -60)
+			local _, list = PoseMath.clampPose({
+				LeftKnee = { pitch = 5 },
+				Neck = { pitch = 100 },
+				Waist = { pitch = -10 },
+			})
+			expect.equal(table.concat(list, ","), "LeftKnee,Neck")
+		end
+	)
 
 	test("§9 stagger: a delayed elbow trails the trunk", function()
 		local keys = {
@@ -368,7 +386,14 @@ return function(test)
 			expect.near(p, 0, 1e-6)
 			expect.near(y, 0, 1e-6)
 			p = PoseMath.lookAt(Vector3.new(0, 10, -10), -20, 0, 15, 0, 1)
-			expect.near(p, 55, 1e-6, "45 + 20 trunk lean -> clamped 55")
+			expect.near(
+				p,
+				65,
+				1e-6,
+				"45 + 20 trunk lean -> 65 (T-214: past the clinical 55, inside the style 90)"
+			)
+			p = PoseMath.lookAt(Vector3.new(0, 30, -10), -20, 0, 15, 0, 1)
+			expect.near(p, 90, 1e-6, "71.6 + 20 trunk lean -> clamped to the style 90")
 			p = PoseMath.lookAt(Vector3.new(0, 10, -10), 0, 0, 15, 0, 0.5)
 			expect.near(p, 30, 1e-6, "half way from 15 to 45")
 			local _, yaw = PoseMath.lookAt(Vector3.new(-10, 0, -10), 0, 0, 0, 0, 1)
@@ -1565,17 +1590,18 @@ return function(test)
 			local bent = { pitch = 10 }
 			local c, hit = PoseMath.clampJoint("LeftKnee", bent)
 			expect.truthy(c ~= bent and hit and c.pitch == 0, "clamped knee")
-			-- the cached exception ranges follow the constants
-			local cocked = { yaw = 130 }
-			expect.equal(PoseMath.clampJoint("RightShoulder", cocked, true), cocked)
+			-- the cached exception ranges follow the constants (T-214: the style yaw max is 160, so the row raises the
+			-- constant past it to see the cache move, then back)
+			local cocked = { yaw = 170 }
+			expect.equal(PoseMath.clampJoint("RightShoulder", cocked, true).yaw, 160)
 			local saved = PoseMath.COCKING_SHOULDER_YAW_MAX
-			PoseMath.COCKING_SHOULDER_YAW_MAX = 120
+			PoseMath.COCKING_SHOULDER_YAW_MAX = 180
 			local ok, err = pcall(function()
-				expect.equal(PoseMath.clampJoint("RightShoulder", cocked, true).yaw, 120)
+				expect.equal(PoseMath.clampJoint("RightShoulder", cocked, true), cocked)
 			end)
 			PoseMath.COCKING_SHOULDER_YAW_MAX = saved
 			assert(ok, err)
-			expect.equal(PoseMath.clampJoint("RightShoulder", cocked, true), cocked)
+			expect.equal(PoseMath.clampJoint("RightShoulder", cocked, true).yaw, 160)
 		end
 	)
 
