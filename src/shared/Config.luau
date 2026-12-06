@@ -1911,6 +1911,11 @@ local Config = {
 			HeadClear = 1.85, -- the report's contact band is 1.55-1.9 from the head centre; 1.55 folds the elbows past 130 (FK row)
 			ClearMax = 1.5,
 			SideMax = 0.75, -- studs the hips slide toward a side ball (report §6.2 "hips <= 0.75 ... get behind it")
+			-- R-215 (report (c) "Sideways, two hands overhead"): the trunk tilts toward a side ball through the Waist roll,
+			-- 0 while |x| <= TiltFrom, linear to TiltMax deg at |x| >= TiltFull (HighReceive.sideTilt)
+			TiltMax = 20,
+			TiltFrom = 1.0,
+			TiltFull = 1.5,
 			-- hand targets round the ball (ArmReach.targets offsets): pass hands 1.7 apart (the Set's are 2.0), dig touching
 			PassOffsets = { Side = 0.85, Down = 0.35, Back = 0.5 },
 			DigOffsets = { Side = 0.57, Down = 0.75, Back = 0.55 },

@@ -1566,3 +1566,13 @@ delete tasks (or the decision) retag them.
   the earlier-re-pick cases as the contact's own urgency and mark the flat rows readout-only. Your call; T-208 part A's 12° rows will
   show which matters on the joints.
 - **Meanwhile:** I go on to T-208 part A.
+
+### Q-159 — R-215: the two pass cells at h +2.58 behind the root (f −0.5 / −1.0) miss by 0.36 with our crouched OverheadPass key; the report reached them standing ("hips 1.8"). Add a drawn rise for very high balls, or leave h > 2.5 as the edge? (Coder C, 2026-12-06 PST)
+- **Measured (offline FK, T062, `tests/HighReceive.spec` row 5):** with s + rest applied, the ball is HeadClear (1.85) from the head in every cell,
+  but the hands stop short at h 2.58: miss **0.364** (f −0.5, s 1.00) / **0.356** (f −1.0, s 1.40). h 1.8 / 2.29 reach (≤ 0.083). The key's Root
+  offset −0.6 (the T-213 crouch) caps the highest hand. Lifting the drawn Root by 0.2 / 0.3 / 0.4 / 0.6 gives misses 0.16 / 0.06 / 0.00 / 0.00, but
+  the head rises with it, so the clearance must be re-solved after the rise (at 0.4, unsolved, the head ends 1.56–1.74 from the ball).
+- **What I committed:** h > 2.5 is an edge cell like x 2.5 (miss printed; head, guards and balance still required). No new body move.
+- **Proposed:** add `HighReceive.rise(h, p)` = clamp((h − RiseFrom 2.3) / 0.3, 0, 1) × RiseMax 0.45 on the Root's Y (back toward standing), applied
+  before `bodyShift` so the clearance is solved on the risen head; then the h 2.58 cells join the strict set. Small, pure; I'd do it with T-211
+  part C or as its own item. Or leave it: balls that high and behind are rare (the report's 48 High contacts sit within 1.74 of the root).

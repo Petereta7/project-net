@@ -11,10 +11,15 @@
 --   3. the switch's pose rate: Stance <-> each Overhead key through weight(w) moves no joint more than 720 deg/s (12 deg a
 --      60-fps frame, T-214's guard) at 30 / 60 / 144;
 --   4. backShift / sideShift / bodyShift: the base (0 at f 1, 0.3 at f 0.5, 0.6 at f 0, 1.4 at f -1), head clearance (moves back until the ball
---      is HeadClear from the head, the head left in front of a ball far behind it, the ClearMax cap);
+--      is HeadClear from the head, the head left in front of a ball far behind it, the ClearMax cap with R-215's `rest`:
+--      s + rest clears the head);
+--   4b. R-215 sideTilt: 0 for |x| <= TiltFrom (the centre column), linear to TiltMax at TiltFull, signed so the head
+--      moves toward the ball on T062;
 --   5. FK on the T062 rig (tests/RigFK) over a high grid (x -1.0 / 0 / 0.5 / 1.0, f 0 / 0.5 / 1.0 / 1.5, three heights per
---      variant): the key + bodyShift (hips toward the ball, back from the head) + ArmReach's hand solve on HighReceive's offsets -> each hand within 0.15 of its
---      target, the ball centre >= HeadClear - 0.01 from the head centre, hand centres 1.6-1.8 apart (pass) / <= 1.25
+--      variant) plus R-215's cells (pass behind the root at f -0.5 / -1.0, h 1.8 / 2.29 / 2.58; x +-1.5 / 2.0 / 2.5 at
+--      f 1.0, pass h 1.43, dig h 1.0): the key + sideTilt on the Waist + bodyShift (hips toward the ball, back from the
+--      head) + its rest as a whole-body move + ArmReach's hand solve on HighReceive's offsets -> each hand within 0.15 of
+--      its target (edge cells x 2.5 and h 2.58 print the miss; Q-159), the ball centre >= HeadClear - 0.01 from the head centre, hand centres 1.6-1.8 apart (pass) / <= 1.25
 --      (dig), elbows 15-130 deg, PoseGuard.check clean, both feet down and the CoM inside the soles;
 --   6. reads unlike the Set: the pass's hands sit lower than SetExtend's and closer than SetReady's, its trunk leans
 --      back where the Set's leans forward, and its push is shorter.
@@ -23,6 +28,9 @@
 --   (m4) head clearance off: rows 4 + 5.  (m5) a switch at any tau: row 2.  (m6) the Set's offsets for the pass: rows 1 + 5.
 --   (m7) no sideways hips: rows 4 + 5.  (m8) a new blend restarts mid-blend: row 2.  (m9) always "platform": rows 1-3.
 --   (m10) Blend 0.15: rows 2 + 3 (an 83-98 deg step x 1.5 / 0.15 passes 720 deg/s).
+--   R-215 (hand-run 2026-12-06): (m11) rest always 0: rows 4 + 5 (f -1 h 1.8 / 2.29: head 1.47 / 1.82).  (m12) tilt off:
+--   rows 4b + 5 (x +-2.0 miss 0.19 pass / 0.45 dig, x +-1.5 dig elbow 138).  (m13) TiltFrom 0: row 4b (the centre column
+--   tilts).  (m14) tilt away from the ball: rows 4b + 5.
 
 local Config = require("../src/shared/Config") :: any
 local ArmReach = require("../src/shared/ArmReach")
@@ -68,10 +76,13 @@ export type Solved = {
 	guards: { string },
 	margin: number?,
 	shift: number,
+	rest: number,
+	tilt: number,
 }
 
--- The FK row's solve for one ball at (x, h, f) in the root's frame (x right, h up, f ahead): the variant's key, the back
--- shift for that ball, then ArmReach's per-arm hand solve onto HighReceive's offsets (BodyAnimator's Set path).
+-- The FK row's solve for one ball at (x, h, f) in the root's frame (x right, h up, f ahead): the variant's key with
+-- sideTilt on the Waist roll (R-215), the body shift for that ball with backShift's `rest` applied as a whole-body move
+-- (the footwork's stand-in), then ArmReach's per-arm hand solve onto HighReceive's offsets (BodyAnimator's Set path).
 local function solveBall(
 	variant: HighReceive.Variant,
 	x: number,
@@ -79,13 +90,17 @@ local function solveBall(
 	f: number,
 	p: HighReceive.Params
 ): Solved
-	local key = pose(if variant == "pass" then "OverheadPass" else "OverheadDig")
+	local key = table.clone(pose(if variant == "pass" then "OverheadPass" else "OverheadDig"))
+	local tilt = HighReceive.sideTilt(x, p)
+	local waist = key.Waist or {}
+	key.Waist =
+		{ pitch = waist.pitch, yaw = waist.yaw, roll = (waist.roll or 0) + tilt, offset = waist.offset }
 	local rootCF = RigFK.rootCFrame()
 	local ballRel = Vector3.new(x, h, -f)
 	local _, head0 = fk(key)
-	local shiftV = HighReceive.bodyShift(ballRel, rootCF:PointToObjectSpace(head0), p)
+	local shiftV, rest = HighReceive.bodyShift(ballRel, rootCF:PointToObjectSpace(head0), p)
 	local shift = shiftV.Z
-	local body = shifted(key, shiftV)
+	local body = shifted(key, shiftV + Vector3.new(0, 0, rest))
 	local torso = ArmReach.torsoFrame(rootCF, body, ArmReach.T062)
 	local ball = rootCF:PointToWorldSpace(ballRel)
 	local targets = ArmReach.targets("Set", ball, torso, HighReceive.offsets(variant, p) :: any)
@@ -106,6 +121,8 @@ local function solveBall(
 		guards = PoseGuard.check(rig),
 		margin = frame.margin,
 		shift = shift,
+		rest = rest,
+		tilt = tilt,
 	}
 end
 
@@ -284,77 +301,163 @@ return function(test)
 			1e-6
 		)
 		expect.near(bs.Y, 0, 1e-9)
-		-- inside the head: capped at ClearMax
-		expect.near(HighReceive.backShift(1, Vector3.new(0, 3, 0.5), head, p), 1.5, 1e-9)
+		-- inside the head (R-215): s capped at ClearMax, the rest handed to the footwork; s + rest clears the head
+		local inside = Vector3.new(0, 3, 0.5)
+		local sc, rest = HighReceive.backShift(1, inside, head, p)
+		expect.near(sc, p.ClearMax, 1e-9)
+		expect.near(rest, 0.5 + p.HeadClear - p.ClearMax, 1e-9)
+		expect.truthy(rest > 0)
+		expect.truthy((inside - (head + Vector3.new(0, 0, sc + rest))).Magnitude >= p.HeadClear - 1e-6)
+		-- uncapped cases carry no rest
+		expect.equal(select(2, HighReceive.backShift(1, b, head, p)), 0)
+		expect.equal(select(2, HighReceive.backShift(-1, ball, far, p)), 0)
+		local _, bodyRest = HighReceive.bodyShift(inside, head, p)
+		expect.near(bodyRest, rest, 1e-9)
+	end)
+
+	test("R-215 sideTilt: none to TiltFrom, linear to TiltMax at TiltFull, toward the ball", function()
+		expect.equal(p.TiltMax, 20)
+		expect.equal(p.TiltFrom, 1.0)
+		expect.equal(p.TiltFull, 1.5)
+		-- the centre column carries no tilt
+		for _, x in { 0, 0.3, -0.5, 0.75, -1.0, 1.0 } do
+			expect.equal(HighReceive.sideTilt(x, p), 0, `x {x}`)
+		end
+		expect.near(HighReceive.sideTilt(1.25, p), -10, 1e-9)
+		expect.near(HighReceive.sideTilt(-1.25, p), 10, 1e-9)
+		expect.near(HighReceive.sideTilt(1.5, p), -20, 1e-9)
+		expect.near(HighReceive.sideTilt(2.5, p), -20, 1e-9)
+		expect.near(HighReceive.sideTilt(-2.5, p), 20, 1e-9)
+		-- the tilt moves the head toward the ball's side (+ Waist roll moves the head to -X on T062)
+		local key = pose("OverheadPass")
+		local _, head0 = fk(key)
+		local tilted = table.clone(key)
+		local w = key.Waist or {}
+		tilted.Waist = { pitch = w.pitch, yaw = w.yaw, roll = (w.roll or 0) + HighReceive.sideTilt(2, p) }
+		local _, head1 = fk(tilted)
+		local rootCF = RigFK.rootCFrame()
+		local dx = rootCF:PointToObjectSpace(head1).X - rootCF:PointToObjectSpace(head0).X
+		expect.truthy(dx > 0.3, `head toward +X by {dx}`)
+		-- Tune reads at use time
+		local q = Tune.withOverrides({ ["Anim.HighReceive.TiltFrom"] = 0 }, HighReceive.params)
+		expect.truthy(HighReceive.sideTilt(0.5, q) < 0)
 	end)
 
 	test(
 		"T-213 FK: hands on the ball, never inside the head, the shape per variant, guards + balance (T062)",
 		function()
+			-- cells: the T-213 grid, plus R-215's behind-the-root cells (pass only, the report's heights; the report has no
+			-- joined-hands entry behind the root) and side cells at f 1.0 (pass h 1.43, dig h 1.0)
+			type Cell = { variant: string, x: number, h: number, f: number, extra: boolean }
+			local cells: { Cell } = {}
 			local grids = {
 				pass = { heights = { 1.0, 1.4, 1.8 } },
 				dig = { heights = { 0.6, 1.0, 1.4 } },
 			}
-			local lines = {}
-			local fails = {}
 			for _, variant in { "pass", "dig" } do
-				local worstMiss, worstHead, minSp, maxSp = 0, math.huge, math.huge, 0
 				for _, h in grids[variant].heights do
 					for _, f in { 0, 0.5, 1.0, 1.5 } do
 						for _, x in { -1.0, 0, 0.5, 1.0 } do
-							local r = solveBall(variant :: any, x, h, f, p)
-							local where = `{variant} x {x} h {h} f {f}`
-							worstMiss = math.max(worstMiss, r.miss)
-							worstHead = math.min(worstHead, r.headDist)
-							minSp, maxSp = math.min(minSp, r.spacing), math.max(maxSp, r.spacing)
-							local bad = {}
-							if r.miss > 0.15 then
-								table.insert(bad, string.format("miss %.3f", r.miss))
-							end
-							if r.headDist < p.HeadClear - 0.01 then
-								table.insert(bad, string.format("head %.3f", r.headDist))
-							end
-							if variant == "pass" and (r.spacing < 1.6 or r.spacing > 1.8) then
-								table.insert(bad, string.format("spacing %.3f", r.spacing))
-							elseif variant == "dig" and r.spacing > 1.25 then
-								table.insert(bad, string.format("spacing %.3f", r.spacing))
-							end
-							for _, e in r.elbows do
-								if e < 15 or e > 130 then
-									table.insert(bad, string.format("elbow %.1f", e))
-								end
-							end
-							if #r.guards > 0 then
-								table.insert(bad, "guards " .. table.concat(r.guards, "; "))
-							end
-							if r.margin == nil or (r.margin :: number) < -0.05 then
-								table.insert(bad, `balance {r.margin}`)
-							end
-							if #bad > 0 then
-								table.insert(
-									fails,
-									`{where} (shift {string.format("%.2f", r.shift)}): {table.concat(
-										bad,
-										", "
-									)}`
-								)
-							end
+							table.insert(cells, { variant = variant, x = x, h = h, f = f, extra = false })
 						end
 					end
 				end
+			end
+			for _, f in { -0.5, -1.0 } do
+				for _, h in { 1.8, 2.29, 2.58 } do
+					table.insert(cells, { variant = "pass", x = 0, h = h, f = f, extra = true })
+				end
+			end
+			for _, x in { -2.5, -2.0, -1.5, 1.5, 2.0, 2.5 } do
+				table.insert(cells, { variant = "pass", x = x, h = 1.43, f = 1.0, extra = true })
+				table.insert(cells, { variant = "dig", x = x, h = 1.0, f = 1.0, extra = true })
+			end
+			local lines = {}
+			local extras = {}
+			local fails = {}
+			local stats = {}
+			for _, c in cells do
+				local r = solveBall(c.variant :: any, c.x, c.h, c.f, p)
+				local where = `{c.variant} x {c.x} h {c.h} f {c.f}`
+				-- edge cells print the miss and require only the head, the guards and balance: x 2.5 (the report's edge) and
+				-- h 2.58 behind the root (the report reached it with the hips at 1.8, standing; our crouched key's hands stop
+				-- ~0.36 short, a drawn rise of ~0.4 reaches it: Q-159)
+				local reach = math.abs(c.x) <= 2.0 + 1e-9 and c.h <= 2.5
+				local st = stats[c.variant]
+				if st == nil then
+					st = { miss = 0, head = math.huge, minSp = math.huge, maxSp = 0 }
+					stats[c.variant] = st
+				end
+				if reach then
+					st.miss = math.max(st.miss, r.miss)
+					st.minSp, st.maxSp = math.min(st.minSp, r.spacing), math.max(st.maxSp, r.spacing)
+				end
+				st.head = math.min(st.head, r.headDist)
+				local bad = {}
+				if reach and r.miss > 0.15 then
+					table.insert(bad, string.format("miss %.3f", r.miss))
+				end
+				if r.headDist < p.HeadClear - 0.01 then
+					table.insert(bad, string.format("head %.3f", r.headDist))
+				end
+				if reach and c.variant == "pass" and (r.spacing < 1.6 or r.spacing > 1.8) then
+					table.insert(bad, string.format("spacing %.3f", r.spacing))
+				elseif reach and c.variant == "dig" and r.spacing > 1.25 then
+					table.insert(bad, string.format("spacing %.3f", r.spacing))
+				end
+				if reach then
+					for _, e in r.elbows do
+						if e < 15 or e > 130 then
+							table.insert(bad, string.format("elbow %.1f", e))
+						end
+					end
+				end
+				if #r.guards > 0 then
+					table.insert(bad, "guards " .. table.concat(r.guards, "; "))
+				end
+				if r.margin == nil or (r.margin :: number) < -0.05 then
+					table.insert(bad, `balance {r.margin}`)
+				end
+				if c.extra then
+					table.insert(
+						extras,
+						string.format(
+							"%s: s %.2f rest %.2f tilt %.0f miss %.3f head %.2f",
+							where,
+							r.shift,
+							r.rest,
+							r.tilt,
+							r.miss,
+							r.headDist
+						)
+					)
+				end
+				if #bad > 0 then
+					table.insert(
+						fails,
+						`{where} (shift {string.format("%.2f", r.shift)} rest {string.format("%.2f", r.rest)}): {table.concat(
+							bad,
+							", "
+						)}`
+					)
+				end
+			end
+			for _, variant in { "pass", "dig" } do
+				local st = stats[variant]
 				table.insert(
 					lines,
 					string.format(
 						"%s: miss <= %.3f, ball >= %.3f from the head, hands %.2f-%.2f apart",
 						variant,
-						worstMiss,
-						worstHead,
-						minSp,
-						maxSp
+						st.miss,
+						st.head,
+						st.minSp,
+						st.maxSp
 					)
 				)
 			end
 			print("  [HighReceive FK] " .. table.concat(lines, " | "))
+			print("  [HighReceive FK R-215 cells]\n    " .. table.concat(extras, "\n    "))
 			expect.equal(#fails, 0, "\n    " .. table.concat(fails, "\n    "))
 		end
 	)

@@ -20,10 +20,19 @@
 --   HighReceive.backShift(f, ball, head, p)  studs the drawn body steps back (along the root's +Z) for a hands variant:
 --       the base BackMax x (1 - f) for 0 <= f <= 1 (f = ball centre ahead of the root), growing to BackBehind for a ball
 --       behind the root (f = -1), and more until the ball centre is HeadClear from the head centre (`ball`, `head` in the
---       root's frame, forward = -Z), capped at ClearMax.
+--       root's frame, forward = -Z), capped at ClearMax. Second value `rest` = the step the cap left out
+--       (max(0, needed - ClearMax), R-215): part A hands it to T-208's footwork (ReceiveContact.footwork's travel, added
+--       to the travel it already computes), so the body drawn with s + rest keeps the ball HeadClear from the head.
 --   HighReceive.sideShift(x, p)  studs the drawn hips move sideways toward a ball `x` studs to the side ("get behind
 --       the ball", report §6.2: hips <= SideMax): x clamped to +-SideMax; T-208's footwork / travel takes the rest.
---   HighReceive.bodyShift(ball, head, p)  both together as one root-frame offset (X sideways, Z back).
+--   HighReceive.bodyShift(ball, head, p)  both together as one root-frame offset (X sideways, Z back), plus backShift's
+--       `rest` as a second value (studs back, for the footwork).
+--   HighReceive.sideTilt(x, p)  the Waist roll (degrees) that tilts the trunk toward a ball `x` studs to the side
+--       (report (c), R-215): 0 while |x| <= TiltFrom, then linear to TiltMax at |x| >= TiltFull. Sign measured on the
+--       T062 rig (tests/HighReceive.spec row "sideTilt"): + Waist roll moves the head to the root's -X, so a ball at +x
+--       gets a negative roll. A separate value from bodyShift (a rotation, not a position): the wiring adds it to the key's Waist
+--       roll, so both shoulder pivots move together (the R-211 rule: tilt through the trunk, never one arm), and
+--       computes the head for bodyShift on the tilted key.
 --   HighReceive.offsets(variant, p)  the ArmReach.targets offsets for the variant (nil for "platform").
 --
 -- Rows: tests/HighReceive.spec.luau.
@@ -47,6 +56,9 @@ export type Params = {
 	HeadClear: number,
 	ClearMax: number,
 	SideMax: number,
+	TiltMax: number,
+	TiltFrom: number,
+	TiltFull: number,
 	PassOffsets: Offsets,
 	DigOffsets: Offsets,
 }
@@ -68,6 +80,9 @@ function HighReceive.params(): Params
 		HeadClear = Tune.get("Anim.HighReceive.HeadClear"),
 		ClearMax = Tune.get("Anim.HighReceive.ClearMax"),
 		SideMax = Tune.get("Anim.HighReceive.SideMax"),
+		TiltMax = Tune.get("Anim.HighReceive.TiltMax"),
+		TiltFrom = Tune.get("Anim.HighReceive.TiltFrom"),
+		TiltFull = Tune.get("Anim.HighReceive.TiltFull"),
 		PassOffsets = H.PassOffsets,
 		DigOffsets = H.DigOffsets,
 	}
@@ -117,7 +132,7 @@ function HighReceive.weight(w: number): number
 	return x * x * (3 - 2 * x)
 end
 
-function HighReceive.backShift(f: number, ball: Vector3, head: Vector3, p: Params): number
+function HighReceive.backShift(f: number, ball: Vector3, head: Vector3, p: Params): (number, number)
 	local base
 	if f >= 0 then
 		base = p.BackMax * math.clamp(1 - f, 0, 1)
@@ -136,7 +151,7 @@ function HighReceive.backShift(f: number, ball: Vector3, head: Vector3, p: Param
 			s = d.Z + need
 		end
 	end
-	return math.min(s, p.ClearMax)
+	return math.min(s, p.ClearMax), math.max(0, s - p.ClearMax)
 end
 
 function HighReceive.sideShift(x: number, p: Params): number
@@ -145,10 +160,20 @@ end
 
 -- The drawn body's whole shift in the root's frame (X sideways toward the ball, Z back): sideShift first, then
 -- backShift against the head where the sideways shift has put it. `head` = the head centre for the key, unshifted.
-function HighReceive.bodyShift(ball: Vector3, head: Vector3, p: Params): Vector3
+function HighReceive.bodyShift(ball: Vector3, head: Vector3, p: Params): (Vector3, number)
 	local sx = HighReceive.sideShift(ball.X, p)
-	local back = HighReceive.backShift(-ball.Z, ball, head + Vector3.new(sx, 0, 0), p)
-	return Vector3.new(sx, 0, back)
+	local back, rest = HighReceive.backShift(-ball.Z, ball, head + Vector3.new(sx, 0, 0), p)
+	return Vector3.new(sx, 0, back), rest
+end
+
+function HighReceive.sideTilt(x: number, p: Params): number
+	local a = math.abs(x)
+	if a <= p.TiltFrom then
+		return 0
+	end
+	local span = p.TiltFull - p.TiltFrom
+	local k = if span > 1e-9 then math.clamp((a - p.TiltFrom) / span, 0, 1) else 1
+	return (if x > 0 then -1 else 1) * p.TiltMax * k -- + Waist roll moves the head to -X (measured, RigFK)
 end
 
 function HighReceive.offsets(variant: Variant, p: Params): Offsets?

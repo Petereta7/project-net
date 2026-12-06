@@ -1541,3 +1541,43 @@
 - **Studio:** none run. **Owed (lane A, part A):** the wiring (SetReadyAir while airborne, `SetContact` + the pre-contact drive, the split block
   press, shot keys 0.06 / 0.20) and the captures: set and block with / without from the game camera and from across the net.
   **Next (C):** R-215 (minor, T-213 FK rows), then T-211 part C.
+
+### R-215 — FIXED: high receive's backShift hands the capped step to the footwork, and a side ball tilts the trunk (Coder C)
+- **What (pure, not wired; T-213 part A wires it):**
+  1. `HighReceive.backShift` returns `s` (capped at `ClearMax`, as before) **and `rest` = max(0, needed − ClearMax)**; `bodyShift` returns `rest`
+     as a second value. The module header says part A adds `rest` to `ReceiveContact.footwork`'s travel. No new Config key.
+  2. New **`HighReceive.sideTilt(x, p)`**: Waist roll 0 while |x| ≤ `TiltFrom` 1.0, linear to `TiltMax` 20° at |x| ≥ `TiltFull` 1.5. New Config
+     `Anim.HighReceive.TiltMax / TiltFrom / TiltFull` + TuneList "Animation", read through `Tune.get`. A rotation, kept apart from `bodyShift`.
+     **The sign:** on T062, a **+ Waist roll moves the head to the root's −X**, so a ball at +x gets a **negative** roll (measured in the new
+     row). PoseMath's header says "roll + = tilt to the character's right"; that comment reads the other way from the FK. I didn't touch PoseMath.
+- **Rows (`tests/HighReceive.spec`, 7):**
+  - row 4: the capped case now checks s = 1.5, rest = 0.5 + HeadClear − 1.5 = 0.85 > 0, and (s + rest) clears the head by ≥ HeadClear; the uncapped
+    cases carry rest 0; `bodyShift`'s rest matches.
+  - new row 4b `sideTilt`: 0 on the centre column (x 0 … ±1.0), ∓10 at ±1.25, ∓20 at ±1.5 / ±2.5, the head moves toward the ball by > 0.3, Tune override.
+  - row 5 (FK): the key gets the tilt on the Waist before the head and the hand solve; `s + rest` applied as a whole-body move. New cells:
+    | cell | s | rest | tilt | miss | ball from head |
+    |---|---|---|---|---|---|
+    | pass x 0 h 1.8 f −0.5 | 1.47 | 0.00 | 0 | 0.001 | 1.85 |
+    | pass x 0 h 2.29 f −0.5 | 1.04 | 0.00 | 0 | 0.083 | 1.85 |
+    | pass x 0 h 2.58 f −0.5 | 1.00 | 0.00 | 0 | **0.364** (edge, Q-159) | 2.06 |
+    | pass x 0 h 1.8 f −1.0 | 1.50 | **0.47** | 0 | 0.001 | 1.85 |
+    | pass x 0 h 2.29 f −1.0 | 1.50 | **0.04** | 0 | 0.083 | 1.85 |
+    | pass x 0 h 2.58 f −1.0 | 1.40 | 0.00 | 0 | **0.356** (edge, Q-159) | 2.01 |
+    | pass x ±1.5 h 1.43 f 1 | 0.11 | 0 | ∓20 | 0.001 | 1.85 |
+    | pass x ±2.0 h 1.43 f 1 | 0.03 | 0 | ∓20 | 0.001 | 1.85 |
+    | pass x ±2.5 h 1.43 f 1 | 0.00 | 0 | ∓20 | 0.163 (edge, printed) | 2.03 |
+    | dig x ±1.5 h 1.0 f 1 | 0.23 | 0 | ∓20 | 0.000 | 1.85 |
+    | dig x ±2.0 h 1.0 f 1 | 0.16 | 0 | ∓20 | 0.000 | 1.85 |
+    | dig x ±2.5 h 1.0 f 1 | 0.00 | 0 | ∓20 | 0.375 (edge, printed) | 1.92 |
+    Every cell: ball ≥ HeadClear − 0.01 from the head, `PoseGuard.check` clean, CoM margin ≥ −0.05. Reached cells (|x| ≤ 2.0, h ≤ 2.5) also keep
+    miss ≤ 0.15, the spacing (pass 1.70–1.72, dig 1.14) and elbows 15–130.
+  - **Not as the review asked:** the two h 2.58 cells behind the root don't reach (0.36): the report reached them standing ("hips 1.8"), our key
+    crouches 0.6. A drawn rise of 0.4 reaches them but needs the clearance re-solved. They're edge cells now (head / guards / balance only);
+    **Q-159** proposes `HighReceive.rise`.
+- **Mutations (4 run, 4 killed):** (m11) rest always 0 → rows 4 + 5 (f −1 h 1.8 / 2.29: head 1.47 / 1.82); (m12) tilt off → rows 4b + 5 (x ±2.0
+  miss 0.19 pass / 0.45 dig, x ±1.5 dig elbow 138); (m13) `TiltFrom` 0 → row 4b (the centre column tilts); (m14) tilt away from the ball → rows 4b + 5.
+- **Hash:** `default_hash --record` → **5afd20dc, unchanged** (inputs 09c32173dd97). Client pose only; HighReceive isn't wired yet.
+- **Checks:** `[check_all] PASS: all 7 checks (985 s; step 4 local; cache + affected full)` (Config change: full suite: 3171 passed + 174 cached, 0 failed); after the pull over A c95c7011 (T-202 part 2d, Config + ReceiveContact), hash re-recorded 5afd20dc and `[check_all] PASS: all 7 checks (643 s; step 4 local; cache + affected full)`.
+- **Studio:** none (pure). **Owed (lane A, T-213 part A):** add `rest` to the footwork travel; put `sideTilt` on the Waist roll and compute the
+  head for `bodyShift` on the tilted key.
+  **Next (C):** T-211 part C.
