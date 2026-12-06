@@ -674,3 +674,4 @@
 - DECIDED (8:15 PM PST Dec 5): moving backward or sideways shows **"the low shuffle but make sure the speed is the same"** (T-212); the sprint stays for forward travel.
 - DECIDED (8:40 PM PST Dec 5): joint limits are a style guard: "you can bypass joint limits to make it look better"; never wrong-way elbows / knees, limbs through the body or arms that read as backwards (T-214).
 - DECIDED (9:00 PM PST Dec 5): "the joint limit is mainly a suggestion but for more impact / better game feel go ahead and bypass it, apply this to all animations" (T-214 + an impact pass in every animation task).
+- DECIDED (9:20 PM PST Dec 5): "always optimize workload between agents … auto distrubute other tasks in queue to them to ensure maximum uptime on all agents" (rule + shared pool in TASKS; queue rebalanced).

@@ -18,7 +18,7 @@
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
 ### R-209 — minor ×3 (found by the rig-shoulders research, 8:15 PM PST Dec 5; Coder A, small, before T-208's shoulder offsets) — shoulder / limb offsets are handled inconsistently, so a pose that moves the shoulder joint would solve and draw differently
-- **Status:** OPEN, **Coder A**, first, before T-208's N2 / N3 shoulder offsets (pure + rows, no Studio).
+- **Status:** OPEN, **Coder C** (moved from A at the 9:20 PM rebalance), after T-214, before T-208 part C (pure + rows, no Studio).
 - **Where (verify each before fixing; found by reading, not run):**
   1. `ArmReach.shoulderPos` ignores a pose's shoulder offset while the hand solve includes it (`ArmReach.luau` ~109–111 vs ~250).
   2. `PoseMath.mirror` does not flip a limb offset's X, so a mirrored Right key would move its shoulder the same way as the Left.
