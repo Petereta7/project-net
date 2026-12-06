@@ -668,6 +668,18 @@ function ArmReach.solvePlatform(
 	return solved, miss
 end
 
+-- R-211: how far the two shoulder pivots sit off one torso-X line (studs): |(pL - pR) across torsoCF.RightVector|. The
+-- rigid platform's shared pitch step turns each arm about its own pivot, which carries the joined shape whole only
+-- while this is ~0 (the rest rig, mirror-symmetric shoulder offsets in Y and Z). The trunk (Waist roll) moves both
+-- pivots together and keeps it 0; an asymmetric shoulder offset (one up / forward more than the other) does not.
+ArmReach.SkewWarn = 0.01 -- R-211: studs; above it the rigid step visibly bends the joined shape (BodyAnimator warns once)
+function ArmReach.pivotSkew(torsoCF: CFrame, pose: Pose, rig: ArmRig): number
+	local delta = ArmReach.shoulderPos("Left", torsoCF, rig, pose)
+		- ArmReach.shoulderPos("Right", torsoCF, rig, pose)
+	local axis = torsoCF.RightVector
+	return (delta - axis * delta:Dot(axis)).Magnitude
+end
+
 -- T-208 item 1 (part C): the rigid platform. The two arms turn as one joined shape: one shoulder-pitch step `d`, shared
 -- by both arms. Pitch is the outermost rotation of PoseMath's joint order (Rx * Rz * Ry), about the torso's X axis, and
 -- both shoulder joints lie on one torso-X line (a0 = (+-1, 0.563, 0); symmetric pose offsets keep them there), so the
@@ -677,17 +689,20 @@ end
 -- pitch ranges. A target off the circle (out of reach, or beside the chest) -> the shape stops short, intact: never one
 -- arm, never a flip (both arms always move by the same `d`). Sideways reach is the body's job (T-208 item 3: hips,
 -- travel, footwork), the shoulder tilt only aims. Returns the solved angles per side ({ pitch, roll, yaw, elbow }, the
--- format of solvePlatform), the platform point's miss (studs, by FK), `d` (degrees) and (T-208 item 3) the solved pose.
+-- format of solvePlatform), the platform point's miss (studs, by FK), `d` (degrees), (T-208 item 3) the solved pose and
+-- (R-211) the pivots' skew (ArmReach.pivotSkew): the rigid step is exact only while it is ~0; each arm turns about its
+-- own pivot, so a skew s bends the hand difference by 2 sin(d / 2) s off the carried shape.
 function ArmReach.solveRigidPlatform(
 	torsoCF: CFrame,
 	pose: Pose,
 	target: Vector3,
 	rig: ArmRig,
 	proximal: number
-): ({ [Side]: { number } }, number, number, Pose)
+): ({ [Side]: { number } }, number, number, Pose, number)
 	local p0 = ArmReach.platformPoint(torsoCF, pose, rig, proximal)
 	local axis = torsoCF.RightVector
 	local pivot = ArmReach.shoulderPos("Right", torsoCF, rig, pose)
+	local skew = ArmReach.pivotSkew(torsoCF, pose, rig)
 	local a, b = p0 - pivot, target - pivot
 	local ap, bp = a - axis * a:Dot(axis), b - axis * b:Dot(axis)
 	local best = 0
@@ -724,7 +739,7 @@ function ArmReach.solveRigidPlatform(
 		out = ArmReach.apply(out, side, (s.pitch or 0) + step, s.roll or 0, s.yaw or 0, e.pitch or 0, 1)
 	end
 	local miss = (target - ArmReach.platformPoint(torsoCF, out, rig, proximal)).Magnitude
-	return solved, miss, step, out
+	return solved, miss, step, out, skew
 end
 
 -- T-208 item 3 (part C): the hips go where the rigid platform needs them. `caps` bound the hips' shift in `frame`'s axes

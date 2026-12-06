@@ -20,6 +20,8 @@
 --   (m11) T-208 item 3: hipsForRigidPlatform without the per-axis cap: row 15 "shift inside the caps" fails.
 --   (m12) the hips taking point - target (sign flipped): the never-worse guard rejects every such step, so row 15 "the hips
 --        take the sideways reach" fails (Stance (-8, 0, 0): 0 vs -4). Both hand-run 2026-12-06, reverted.
+--   (m13) R-211: solveRigidPlatform reporting no skew (0, the guard gone): row 13b "solveRigidPlatform reports the skew"
+--        fails. (m14) pivotSkew as |pL - pR| (the along-X part kept): row 13b "pivotSkew" fails (~2.0 vs 0.2).
 
 local fs = require("@lune/fs")
 
@@ -868,6 +870,109 @@ return function(test)
 					splitOld > 0.15,
 					`{c.name}: the per-hand solve splits the hands (the bug this replaces)`
 				)
+			end
+		end
+	)
+	test(
+		"R-211 row 13b: the rigid step is exact only while both shoulder pivots sit on one torso-X line: pivotSkew reports "
+			.. "it, and an asymmetric shoulder offset bends the hand difference by 2 sin(step / 2) x skew",
+		function()
+			local PROX = Config.Anim.ReceiveContact.Proximal :: number
+			local function withOffsets(left: Vector3, right: Vector3): PoseMath.Pose
+				local p = pose("Stance")
+				for side, off in { Left = left, Right = right } do
+					local j = table.clone(p[side .. "Shoulder"] or {})
+					j.offset = off
+					p[side .. "Shoulder"] = j
+				end
+				return p
+			end
+			local function handDiff(torso: CFrame, p: PoseMath.Pose): Vector3
+				return ArmReach.handPos("Left", torso, p, RIG) - ArmReach.handPos("Right", torso, p, RIG)
+			end
+			local zoneLeft = pose("Stance")
+			zoneLeft.Waist =
+				{ pitch = (zoneLeft.Waist or {}).pitch, roll = 30, yaw = (zoneLeft.Waist or {}).yaw }
+			local cases: { { name: string, pose: PoseMath.Pose, skew: number } } = {
+				-- the documented limit: one shoulder up 0.1, the other down 0.1 (N3's "shoulder-line tilt by offsets")
+				{
+					name = "Y +0.1 / -0.1",
+					pose = withOffsets(Vector3.new(0, 0.1, 0), Vector3.new(0, -0.1, 0)),
+					skew = 0.2,
+				},
+				{
+					name = "Z -0.1 / +0.1",
+					pose = withOffsets(Vector3.new(0, 0, -0.1), Vector3.new(0, 0, 0.1)),
+					skew = 0.2,
+				},
+				-- the safe ones: the rest rig, N2's mirror-symmetric protraction / shrug, the trunk's roll
+				{ name = "Stance", pose = pose("Stance"), skew = 0 },
+				{ name = "ReceiveContact", pose = pose("ReceiveContact"), skew = 0 },
+				{
+					name = "N2 offsets",
+					pose = withOffsets(Vector3.new(0.13, 0.08, -0.35), Vector3.new(-0.13, 0.08, -0.35)),
+					skew = 0,
+				},
+				{ name = "WaistLeft roll 30", pose = zoneLeft, skew = 0 },
+			}
+			for _, c in cases do
+				local p = c.pose
+				local torso = ArmReach.torsoFrame(RigFK.rootCFrame("T062"), p, RIG)
+				local skew = ArmReach.pivotSkew(torso, p, RIG)
+				expect.near(skew, c.skew, 1e-3, `{c.name}: pivotSkew`)
+				expect.truthy(
+					(skew <= ArmReach.SkewWarn) == (c.skew == 0),
+					`{c.name}: SkewWarn splits safe / bent`
+				)
+				local p0 = ArmReach.platformPoint(torso, p, RIG, PROX)
+				local d0 = handDiff(torso, p)
+				local axis = torso.RightVector
+				local worstErr, worstDrift, worstStep = 0, 0, 0
+				for iy = -4, 4 do
+					for iz = -4, 4 do
+						local target = p0 + Vector3.yAxis * (iy * 0.5) - torso.LookVector * (iz * 0.5)
+						local _, _, d, out, reported =
+							ArmReach.solveRigidPlatform(torso, p, target, RIG, PROX)
+						expect.near(
+							reported,
+							skew,
+							1e-9,
+							`{c.name} ({iy}, {iz}): solveRigidPlatform reports the skew`
+						)
+						-- what a rigid carry would give vs what the per-pivot turn gives
+						local carried = CFrame.fromAxisAngle(axis, math.rad(d)) * d0
+						local drift = (handDiff(torso, out) - carried).Magnitude
+						local want = 2 * math.abs(math.sin(math.rad(d) / 2)) * skew
+						expect.near(
+							drift,
+							want,
+							1e-3,
+							`{c.name} ({iy}, {iz}) step {d}: drift = 2 sin(step / 2) skew`
+						)
+						worstErr = math.max(worstErr, math.abs(drift - want))
+						if drift > worstDrift then
+							worstDrift, worstStep = drift, d
+						end
+					end
+				end
+				print(
+					string.format(
+						"[R-211] %-18s skew %.4f: worst hand-difference drift %.3f at step %.1f deg (|drift - 2 sin(step/2) skew| <= %.1e)",
+						c.name,
+						skew,
+						worstDrift,
+						worstStep,
+						worstErr
+					)
+				)
+				if c.skew > 0 then
+					expect.truthy(
+						math.abs(worstStep) >= 40 and worstDrift >= 0.13,
+						`{c.name}: the bent case is seen at a real step ({worstDrift} at {worstStep})`
+					)
+				else
+					expect.truthy(worstDrift <= 1e-3, `{c.name}: no drift ({worstDrift})`)
+				end
 			end
 		end
 	)

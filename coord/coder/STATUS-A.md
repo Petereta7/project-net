@@ -7852,3 +7852,32 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
 - **Studio:** none. The editor was available, but R-212 is pure + offline, and part 2d waits on Q-156.
 - **Checks:** `lune run tools/check_all` -> `PASS: all 7 checks (399 s; step 4 local; cache + affected 55 of 300 specs)`; 3320 tests. Two earlier runs failed and were fixed: stylua formatting, then `AnimSource.spec`'s lint (8 ActionController reads in BodyAnimator). The exit added a ninth `GetArmedReceiveLeft` read, so BodyAnimator now reads the arm **once per frame** (`ownArmedLeft`) for both the exit and the box entry. Row 30's wiring needles follow.
 - **Next (A):** T-208 part A (per the 2:10 AM order), and part 2d as Q-156 is answered.
+
+### R-211 — FIXED (Coder A)
+- **The guard (fix item 2), pure:**
+  - New `ArmReach.pivotSkew(torsoCF, pose, rig)` = |(pL − pR) across torso X| from `shoulderPos` (the R-209 pivots, pose offsets
+    included). `ArmReach.SkewWarn = 0.01` (studs, a diagnostic tolerance, not gameplay).
+  - `solveRigidPlatform` returns it as a **5th** value. The R said 4th, but part C item 3 already took the 4th for the solved pose;
+    callers that take four values are unchanged. The hips solve moves the torso by translation only, so the skew is the same before
+    and after `hipsForRigidPlatform`.
+  - The warn-once in BodyAnimator (behind `isStudio`) goes in with T-208 part A's wiring, where the rigid solve is first called.
+    Today nothing in BodyAnimator calls `solveRigidPlatform` (it is still not wired), so there is nothing to warn on yet.
+- **Fix item 1 (the tilt through the trunk) is a rule for the wiring:** T-208 item 2's ball-side-up tilt goes through the Waist roll
+  (the torso frame), not asymmetric shoulder offsets. Row 13b pins why: Waist roll 30 has skew 0, an up / down shoulder offset does not.
+- **Row 13b (`tests/ArmReach.spec`):**
+  - Six poses: shoulder offsets Y +0.1 / −0.1 and Z −0.1 / +0.1 (skew **0.2000** each), and Stance, ReceiveContact, N2's symmetric
+    offsets and WaistLeft roll 30 (skew **0.0000**). Each pose gets 81 targets (9 × 9 up / fore-aft).
+  - On every target, `solveRigidPlatform` reports the same skew. The hand difference against a rigid carry, |(hL − hR)' − R(d)·(hL − hR)|,
+    equals 2·sin(d/2)·skew to ≤ 1e-6 (worst 7.9e-7).
+  - The bent cases are seen at real steps: worst drift **0.358 at 127°** (the R's numbers check out: 0.14 at 40°, 0.27 at 85°).
+    The safe poses have drift 0.000 at steps up to 87°.
+  - `SkewWarn` separates the two groups.
+- **Row 24 (`tests/ReceiveContact.spec`):** every layered frame of the 243-point receive grid, before and after the spine lean, has
+  skew ≤ `SkewWarn`. The worst value is printed.
+- **Mutants (each fails, reverted):** (m13) `solveRigidPlatform` returns 0 for the skew (the guard gone) → row 13b fails. (m14)
+  `pivotSkew` as |pL − pR| (the along-X part kept) → row 13b "pivotSkew" fails.
+- **Hash:** client pose only (`ArmReach` is not read by the server or the sim).
+- **Studio:** none (pure + rows).
+- **Checks:** `lune run tools/check_all` -> `PASS: all 7 checks (298 s; step 4 local; cache + affected 36 of 300 specs)`; default hash `5afd20dc -> 5afd20dc`.
+- **Next (A):** T-208 part A wiring (hips → rigid platform in `armReach`, the warn-once on `skew > SkewWarn`, item 2's tilt through the
+  Waist, footwork into `body`, the shape / PoseGuard / A-204 item 2 rows, the re-shoot). Part 2d waits on Q-156.

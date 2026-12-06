@@ -1302,6 +1302,7 @@ return function(test)
 			local vIn = Vector3.new(-30, -12, 0)
 			local armsOnly, withBody, withCheat, worse = 0, 0, 0, 0
 			local sumArms, sumBody = 0, 0
+			local worstSkew = 0
 			for _, pt in pts do
 				local d = ROOT:VectorToObjectSpace(pt - sweet)
 				local function gapFor(pose: PoseMath.Pose, lean: number): number
@@ -1338,6 +1339,14 @@ return function(test)
 				) :: PoseMath.Pose
 				local lr = ReceiveContact.leanReach(P)
 				local need = math.clamp(Vector3.new(b.spine.X, 0, b.spine.Z).Magnitude / lr, 0, 1)
+				-- R-211: the layer moves both shoulder pivots together (trunk, not one shoulder): the rigid platform's
+				-- shared step stays exact on every layered frame
+				local leanedL = ArmReach.lean("Receive", ROOT, layered, pt, RIG, P.MaxLean * need, 1)
+				for _, q in { layered, leanedL } do
+					local skew = ArmReach.pivotSkew(ArmReach.torsoFrame(ROOT, q, RIG), q, RIG)
+					worstSkew = math.max(worstSkew, skew)
+					expect.truthy(skew <= ArmReach.SkewWarn, `row 24 {d}: pivot skew {skew} <= SkewWarn`)
+				end
 				local g1 = gapFor(layered, P.MaxLean * need)
 				sumArms += g0
 				sumBody += g1
@@ -1374,6 +1383,12 @@ return function(test)
 			)
 			expect.truthy(sumBody < sumArms * 0.7, "the mean gap shrinks by >= 30 %")
 			expect.truthy(worse <= #pts * 0.02, `the body layer seldom moves the platform away ({worse})`)
+			print(
+				string.format(
+					"[ReceiveContact] row 24 (R-211): worst shoulder-pivot skew on the layered frames %.2g",
+					worstSkew
+				)
+			)
 		end
 	)
 
