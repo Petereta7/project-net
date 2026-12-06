@@ -310,6 +310,54 @@ return function(test)
 		end
 	end)
 
+	test("drawnPath (T-202 part 2c): the path ballAt draws from, nil where it doesn't", function()
+		local traj = serve(100)
+		local land = BallSim.plan(traj)
+		local buf = record(150, { [1] = traj, [140] = false }, { noBall = { [30] = true } })
+		local t = ReplayTrack.read(buf)
+		local cache = ReplayView.ballCache(t)
+		local flying, landed = 0, 0
+		for k = 1, 150 do
+			local g = t.frames[k].gameT
+			local path = ReplayView.drawnPath(cache, k, g)
+			local pos = ReplayView.ballAt(cache, k, k, 0, g)
+			if k == 1 or k == 30 or k > 140 then
+				expect.equal(path, nil, `frame {k}: hidden / old ball / cleared`)
+			elseif g >= land.landTime then
+				expect.equal(path, nil, `frame {k}: landed`)
+				landed += 1
+			else
+				expect.truthy(path ~= nil, `frame {k}: flying`)
+				expect.vecNear(
+					Trajectory.positionAt(path :: Trajectory.Trajectory, g),
+					pos :: Vector3,
+					1e-9,
+					`frame {k}`
+				)
+				flying += 1
+			end
+		end
+		expect.truthy(flying > 30 and landed > 5, `both cases seen ({flying} flying, {landed} landed)`)
+		-- a path into the net: nil from the net time on (ballAt draws the check track there)
+		local net =
+			Trajectory.new(Vector3.new(-10, 5, 0), Vector3.new(30, 5, 0), 100, nil, Config.Ball.Gravity, 0)
+		local netT = BallSim.plan(net).netTime :: number
+		local c2 = ReplayView.ballCache(ReplayTrack.read((record(60, { [1] = net }))))
+		local before, after = 0, 0
+		for k = 2, 60 do
+			local g = c2.track.frames[k].gameT
+			local path = ReplayView.drawnPath(c2, k, g)
+			if g >= netT then
+				expect.equal(path, nil, `net frame {k}`)
+				after += 1
+			else
+				expect.truthy(path ~= nil, `net frame {k}: before the net`)
+				before += 1
+			end
+		end
+		expect.truthy(before > 0 and after > 0, `both sides of the net time ({before} / {after})`)
+	end)
+
 	test("ball during a freeze: gameT flat → the ball holds", function()
 		local buf = record(90, { [1] = serve(100) }, { freeze = { 20, 50 } })
 		local t = ReplayTrack.read(buf)

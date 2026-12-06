@@ -56,7 +56,8 @@
 --      point is within 0.15 of the target at weight 1, and no arm angle moved more than FrameCap in a frame;
 --  20. the wiring (source): BodyAnimator runs the receive layer from the drawn path at the drawn ball's server time
 --      (GetBallTimes), skips it on EvaluationThrottled, solves the platform before applying the arms, keeps the target
---      through the touch, the replay passes no path, and Anim.ReceiveContact.On is listed in TuneList.
+--      through the touch, the replay passes its recorded path (part 2c; was "no path"), and Anim.ReceiveContact.On is
+--      listed in TuneList.
 -- Mutations (each seen failing, then reverted; hand-run 2026-12-05):
 --   (m9) solvePlatform aims the hands at the target (no platform offset): rows 18 and 19 fail.
 --   (m10) limitAngles uncapped: row 16 fails.
@@ -149,7 +150,7 @@
 --      nothing; a landed ball draws nothing; a cleared / NaN ask; asksNudge and firstAsk tables.
 --  35. the wiring (source): BallRenderer never reads the ball part's position (hit tests, offsets, the freeze hold and
 --      GetBallPosition read pathPos; only the part's CFrame carries the nudge); BodyAnimator asks once a frame with the
---      earliest contact; replays pass no path.
+--      earliest contact; a replay passes its recorded path (part 2c) but never asks the live BallRenderer.
 -- Mutations (each seen failing, then reverted; hand-run 2026-12-05):
 --   (m33) no cheat (nudgeStep adds no cheat): rows 33 (24 of 30 ball-fps pairs; the centre balls' gaps are under
 --         0.1) and 34 fail.
@@ -194,13 +195,32 @@
 --   (m40) diveFrame without the latch (re-predicts after tc): rows 41 and 42 fail.
 --   (m41) platformPoint ignores `sides` (both arms' midpoint): rows 40 and 42 fail.
 --   (m42) diveFrame aims at the receive box's entry: rows 41 and 42 fail.
+-- T-202 part 2c, the replay path (Coder A, 2026-12-06): replay rigs get the layer from the recorded path
+--  44. a recorded round (ReplayTrack at 60 fps, the path fired after frame 1's sample), stepped as replayFrame does
+--      (ReplayView.drawnPath at the frame's gameT, frame at that gameT): frame 1 has no path (the old ball); from frame 2
+--      every frame equals the live layer on the same path at the same time (w, tc, target, zones' weight), the touch
+--      frame has full weight with the target on the ball's surface; after landing no path, no layer. A checkpoint
+--      (AnimCheckpoint.capture of `rc`) taken mid-approach and restored replays the rest exactly (seek = play).
+--  45. the wiring (source): replayFrame hands stepCharacter `{ traj = pathAt(k), t = f.gameT }`; a replay rig never
+--      takes the EvaluationThrottled skip (source kind "live" only), so a restored checkpoint equals play;
+--      ReplayController passes ReplayView.drawnPath at the frame's gameT.
+-- Mutations (each seen failing, then reverted; hand-run 2026-12-06):
+--   (m43) replayFrame passes no path: row 45 fails (and row 20).
+--   (m44) throttled() without the replay exception: row 45 fails.
+--   (m45) drawnPath reads the next frame's path (pathAt[k + 1]): row 44 fails (frame 1 shows the old ball), and ReplayView.spec's
+--         rewound-path ball row.
+--   (m46) drawnPath keeps the path after landing: row 44 fails, and ReplayView.spec's drawnPath row.
 
 local ArmReach = require("../src/shared/ArmReach")
 local BallSim = require("../src/shared/BallSim")
 local Config = require("../src/shared/Config") :: any
 local PoseMath = require("../src/shared/PoseMath")
 local fs = require("@lune/fs")
+local AnimCheckpoint = require("../src/shared/AnimCheckpoint")
+local BallSim = require("../src/shared/BallSim")
 local ReceiveContact = require("../src/shared/ReceiveContact")
+local ReplayTrack = require("../src/shared/ReplayTrack")
+local ReplayView = require("../src/shared/ReplayView")
 local TouchMath = require("../src/shared/TouchMath")
 local Trajectory = require("../src/shared/Trajectory")
 local expect = require("./expect")
@@ -1001,7 +1021,10 @@ return function(test)
 		has("ArmReach.solvePlatform(t, pose, rcTarget", "the platform solve")
 		has("ReceiveContact.limitAngles(prev[side], solved[side], cap)", "the step limit")
 		has("hit.w0 * ReceiveContact.ikWeight(now, hit.at, dt, rcP)", "held through the touch + one frame")
-		has("stepCharacter(rig.st, false, f.gameT, dt, ball, ballVel)", "the replay passes no path")
+		has(
+			"stepCharacter(rig.st, false, f.gameT, dt, ball, ballVel, path)",
+			"the replay passes its recorded path"
+		)
 		local s1 = string.find(src, "ArmReach.solvePlatform(t, pose, rcTarget", 1, true) :: number
 		local s2 =
 			string.find(src, "pose = ArmReach.apply(pose, side, a[1], a[2], a[3], a[4], w)", 1, true) :: number
@@ -2438,12 +2461,18 @@ return function(test)
 		has(br, "nudge = ReceiveContact.newNudge() -- T-202 item 7: no ball, no nudge")
 		local _, sets = string.gsub(br, "pathPos = ", "")
 		expect.equal(sets, 3, "pathPos is set at its declaration, in render and in RedrawNow only")
-		-- one ask a frame, the earliest contact; a touch ends the body's ask; replays pass no path (no ask)
+		-- one ask a frame, the earliest contact; a touch ends the body's ask; replays ask nothing (no SetContactNudge)
 		has(ba, "ask = ReceiveContact.firstAsk(ask, states[character].rcNudge)")
 		has(ba, "BallRenderer:SetContactNudge(ask)")
 		has(ba, "st.rcNudge = nil -- T-202 item 7: the touch came")
 		has(ba, "ReceiveContact.asksNudge(w, path.t, tc, dt, rcP)")
-		has(ba, "stepCharacter(rig.st, false, f.gameT, dt, ball, ballVel)")
+		has(ba, "stepCharacter(rig.st, false, f.gameT, dt, ball, ballVel, path)")
+		local rf = string.find(ba, "local function replayFrame", 1, true) :: number
+		local rb = string.find(ba, "function BodyAnimator:ReplayBegin", 1, true) :: number
+		expect.truthy(
+			string.find(string.sub(ba, rf, rb), "SetContactNudge", 1, true) == nil,
+			"a replay never asks the live ball"
+		)
 	end)
 
 	-- T-202 part 2c item 12 (8:10 PM PST Dec 5, from T-207): a bot's touch lands at its box entry, so its layer aims there
@@ -2983,5 +3012,146 @@ return function(test)
 		local a = string.find(src, "pose = armReach(st, pose, holdBase", 1, true)
 		local b = string.find(src, "pose = diveReach(st, pose", 1, true)
 		expect.truthy(a ~= nil and b ~= nil and (a :: number) < (b :: number), "diveReach after armReach")
+	end)
+	-- T-202 part 2c, the replay path: replay rigs run the layer on the recorded path at the frame's gameT.
+	test(
+		"row 44 (T-202 part 2c replay path): a replay's layer = the live layer on the recorded path",
+		function()
+			local fps = 60
+			local dt = 1 / fps
+			local sweet = ReceiveContact.sweetSpot(ROOT, P)
+			for _, ball in BALLS do
+				-- through the sweet spot `lead` s after T0, starting on our side of the net (no break before the touch)
+				local lead = math.min(0.35, 15 / math.abs(ball.v.X))
+				local at = sweet + Vector3.new(0, 0.6, 0.5)
+				local v0 = ball.v + Vector3.new(0, G * lead, 0)
+				local traj = Trajectory.new(
+					at - v0 * lead + Vector3.new(0, 0.5 * G * lead * lead, 0),
+					v0,
+					T0,
+					nil,
+					G,
+					0
+				)
+				local land = BallSim.plan(traj)
+				local brk = land.netTime or land.tapeTime or land.faultTime
+				local stopT = math.min(land.landTime, brk or math.huge)
+				expect.truthy(
+					stopT > T0 + lead + 2 / fps,
+					`{ball.name}: the path flies past the touch ({stopT - T0})`
+				)
+				local n = math.ceil((stopT - T0) * fps) + 20
+				local w = ReplayTrack.writer({
+					roundId = 1,
+					mode = "Bots",
+					scoreBefore = { A = 0, B = 0 },
+					actors = { { key = "p1", name = "Human", team = "A", isBot = false, rigTemplate = "p1" } },
+				})
+				local gs: { number } = {}
+				for k = 1, n do
+					local g = T0 + (k - 1) * dt
+					gs[k] = g
+					local pos = if k == 1
+						then Vector3.new(5, 8, 0) -- the old ball (the touch's path is fired after this sample)
+						elseif g >= land.landTime then land.landPos
+						else Trajectory.positionAt(traj, g) -- the check track (exact enough; past a break it is unused here)
+					w:frame(50 + (k - 1) * dt, g, { [1] = { cf = ROOT } }, pos)
+					if k == 1 then
+						w:event({ kind = "trajectory", data = ReplayTrack.encodeData(traj) })
+					end
+				end
+				local track = ReplayTrack.read(
+					w:finish({ scoreAfter = { A = 1, B = 0 }, winner = "A", ending = "kill" })
+				)
+				local cache = ReplayView.ballCache(track)
+				expect.equal(
+					ReplayView.drawnPath(cache, 1, gs[1]),
+					nil,
+					`{ball.name}: frame 1 shows the old ball`
+				)
+				-- replay-stepped vs live on the same path at the same times
+				local function run(st: ReceiveContact.FrameState, from: number, out: { [number]: any })
+					for k = from, n do
+						local path = ReplayView.drawnPath(cache, k, gs[k])
+						local f = if path then ReceiveContact.frame(st, path, gs[k], dt, ROOT, R, P) else nil
+						out[k] = if f then { w = f.w, tc = f.tc, target = f.target, bw = f.bw } else false
+					end
+				end
+				local rep: ReceiveContact.FrameState = {}
+				local live: ReceiveContact.FrameState = {}
+				local outRep: { [number]: any } = {}
+				run(rep, 2, outRep)
+				local truth = ReceiveContact.predict(traj, T0, sweet, P) :: ReceiveContact.Contact
+				local touchK = math.ceil((truth.tc - T0) * fps - 1e-9) + 1
+				local fullAtTouch = false
+				for k = 2, n do
+					local g = gs[k]
+					local lf = if g < stopT then ReceiveContact.frame(live, traj, g, dt, ROOT, R, P) else nil
+					local o = outRep[k]
+					if lf == nil then
+						expect.equal(o, false, `{ball.name} frame {k}: no layer where live has none`)
+					else
+						expect.truthy(o ~= false, `{ball.name} frame {k}: the replay has the layer`)
+						expect.near(o.w, lf.w, 1e-3, `{ball.name} frame {k}: w`)
+						expect.near(o.tc, lf.tc, 1e-3, `{ball.name} frame {k}: tc`)
+						expect.near(o.bw, lf.bw, 1e-3, `{ball.name} frame {k}: body weight`)
+						expect.vecNear(o.target, lf.target, 0.01, `{ball.name} frame {k}: target`)
+						if k == touchK then
+							fullAtTouch = o.w > 1 - 1e-6
+						end
+					end
+					if g >= stopT then
+						expect.equal(
+							ReplayView.drawnPath(cache, k, g),
+							nil,
+							`{ball.name} frame {k}: landed / broke: no path`
+						)
+					end
+				end
+				expect.truthy(fullAtTouch, `{ball.name}: full weight on the touch frame {touchK}`)
+				-- seek = play: a checkpoint of rc mid-approach, restored, replays the rest exactly
+				local j = touchK - 10
+				local again: ReceiveContact.FrameState = {}
+				local outA: { [number]: any } = {}
+				for k = 2, j do
+					local path = ReplayView.drawnPath(cache, k, gs[k])
+					if path then
+						ReceiveContact.frame(again, path, gs[k], dt, ROOT, R, P)
+					end
+				end
+				local snap = AnimCheckpoint.capture({ rc = again }, { "rc" })
+				again.tc, again.pc, again.spring = nil, nil, nil -- the live state moves on / is reset by a seek
+				local holder: { [string]: any } = {}
+				AnimCheckpoint.apply(holder, snap, { "rc" })
+				run(holder.rc, j + 1, outA)
+				for k = j + 1, n do
+					local a, b = outA[k], outRep[k]
+					if a == false or b == false then
+						expect.equal(a, b, `{ball.name} frame {k}: restored = played (layer on / off)`)
+					else
+						expect.equal(a.w, b.w, `{ball.name} frame {k}: restored w = played`)
+						expect.equal(a.tc, b.tc, `{ball.name} frame {k}: restored tc = played`)
+						expect.equal(a.target, b.target, `{ball.name} frame {k}: restored target = played`)
+					end
+				end
+			end
+		end
+	)
+
+	test("row 45 (T-202 part 2c replay path): the wiring", function()
+		local ba = fs.readFile("src/client/Controllers/BodyAnimator.luau")
+		local rc = fs.readFile("src/client/Controllers/ReplayController.luau")
+		local function has(src: string, needle: string)
+			expect.truthy(string.find(src, needle, 1, true) ~= nil, `has {needle}`)
+		end
+		has(ba, "local traj = if r.pathAt then r.pathAt(k) else nil")
+		has(ba, "local path: DrawnPath? = if traj then { traj = traj, t = f.gameT } else nil")
+		has(ba, "stepCharacter(rig.st, false, f.gameT, dt, ball, ballVel, path)")
+		has(ba, "pathAt = pathAt,")
+		local th = string.find(ba, "local function throttled(st: CharState): boolean", 1, true) :: number
+		local kind = string.find(ba, 'if st.source.kind ~= "live" then\n\t\t', th, true)
+		local ev = string.find(ba, "a.EvaluationThrottled", th, true) :: number
+		expect.truthy(kind ~= nil and (kind :: number) < ev, "a replay rig never takes the throttle skip")
+		has(rc, "ReplayView.drawnPath(cache, k, frame.gameT)")
 	end)
 end

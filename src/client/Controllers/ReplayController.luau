@@ -59,6 +59,7 @@ local ReplayClock = require(ReplicatedStorage.Shared.ReplayClock)
 local ReplayStore = require(ReplicatedStorage.Shared.ReplayStore)
 local ReplayTrack = require(ReplicatedStorage.Shared.ReplayTrack)
 local ReplayView = require(ReplicatedStorage.Shared.ReplayView)
+local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Types = require(ReplicatedStorage.Shared.Types)
 local BallRenderer = require(script.Parent.BallRenderer)
 local BodyAnimator = require(script.Parent.BodyAnimator)
@@ -767,6 +768,10 @@ local function startPlayback(t: ReplayTrack.Track, complete: boolean)
 	BodyAnimator:ReplayBegin(AnimSource.index(t), models, function(k: number): Vector3?
 		local frame = t.frames[k]
 		return if cache and frame then ReplayView.ballAt(cache, k, k, 0, frame.gameT) else nil
+	end, function(k: number): Trajectory.Trajectory?
+		-- T-202 part 2c: the rigs' forearms meet the replay ball on its recorded path, as live
+		local frame = t.frames[k]
+		return if cache and frame then ReplayView.drawnPath(cache, k, frame.gameT) else nil
 	end)
 	local b = makePart("ReplayBall", f)
 	b.Shape = Enum.PartType.Ball

@@ -14,6 +14,8 @@
 --     payload; one fired after frame k's sample takes effect on frame k + 1), held at its landing point. Where that path's own plan hits the net / an antenna before the next
 --     broadcast arrives (the server re-broadcasts at those moments), or where no path is known, it falls back to the
 --     recorded check track (lerped). No ball in the check track at k0 → nil (hidden), like the live ball.
+--   * `drawnPath(cache, k, gameT)` = that path's Trajectory where ballAt draws from it (T-202 part 2c: the replay rigs'
+--     receive-contact layer), nil elsewhere.
 --   * Timeline: `markers(track)` → { {x = 0..1 along real time, kind = "touch" | "freeze" | "point"} }.
 --   * `frameLabel(k, n, realT)`; `scoreAt(track, k)` (the recorded score shown in the HUD); `scoreTimeline(track)` +
 --     `scoreFrom(timeline, before, k)` = the same score with the events decoded once per track (T-139 suspect 11).
@@ -291,23 +293,42 @@ local function checkBall(track: ReplayTrack.Track, k0: number, k1: number, alpha
 	return if b then a:Lerp(b, alpha) else a
 end
 
+-- The recorded path the ball is drawn on at frame k0 and gameT: ballAt's own branch (the ball shown, a path known,
+-- before its net / tape / antenna break and before its landing), else nil (hidden, the check track, or held landed).
+local function flyingPath(cache: BallCache, k0: number, gameT: number): Path?
+	if cache.track:ball(k0) == nil then
+		return nil
+	end
+	local path = cache.pathAt[k0]
+	if not path or (path.breakTime and gameT >= (path.breakTime :: number)) or gameT >= path.landTime then
+		return nil
+	end
+	return path
+end
+
 -- The replay ball at the clock's view (k0, k1, alpha, gameT); nil = no ball shown.
 function ReplayView.ballAt(cache: BallCache, k0: number, k1: number, alpha: number, gameT: number): Vector3?
 	local track = cache.track
 	if track:ball(k0) == nil then
 		return nil
 	end
+	local flying = flyingPath(cache, k0, gameT)
+	if flying then
+		return Trajectory.positionAt(flying.traj, gameT)
+	end
 	local path = cache.pathAt[k0]
-	if not path then
-		return checkBall(track, k0, k1, alpha)
+	if path and not (path.breakTime and gameT >= (path.breakTime :: number)) then
+		return path.landPos -- landed: held at its landing point
 	end
-	if path.breakTime and gameT >= (path.breakTime :: number) then
-		return checkBall(track, k0, k1, alpha) -- the server re-broadcasts at the net / tape / antenna
-	end
-	if gameT >= path.landTime then
-		return path.landPos
-	end
-	return Trajectory.positionAt(path.traj, gameT)
+	return checkBall(track, k0, k1, alpha) -- no path, or the server re-broadcasts at the net / tape / antenna
+end
+
+-- T-202 part 2c (replay path): the trajectory the replay ball on frame k is drawn along at gameT, for the animator's
+-- receive-contact layer (BodyAnimator's DrawnPath = { traj, t = gameT }, as live). nil wherever ballAt does not draw
+-- from a recorded path (hidden, no path, past the net / tape / antenna break, landed): no contact is predicted there.
+function ReplayView.drawnPath(cache: BallCache, k: number, gameT: number): Trajectory.Trajectory?
+	local path = flyingPath(cache, k, gameT)
+	return if path then path.traj else nil
 end
 
 -- Timeline ----------------------------------------------------------------------------------------------------------

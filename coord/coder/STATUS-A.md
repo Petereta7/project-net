@@ -7550,3 +7550,58 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
     safe interpreter 23.11 ms, needs ≥ 2×). This happened under full parallel load. Alone the spec passes 10 / 10.
     It's tooling flakiness, not this change.
   - Re-run: `PASS: all 7 checks (191 s; cache + affected full)`, 56 passed + 3232 cached + 2 pending = 3290.
+
+### T-202 part 2c replay path (replay rigs get the receive-contact layer on the recorded path) — DONE (Coder A)
+- **What:** replays used to pass no drawn path, so replay rigs kept T-161's hand reach while live bodies put the forearm
+  platform on the ball. Now each replay frame hands `stepCharacter` the recorded path the replay ball is drawn along, at
+  the frame's gameT. Every replay rig runs the layer as a remote human does:
+  - receive: closest approach, with no armed / bot box entry (`st.bot` is nil in a replay, as before);
+  - dive: the dive box's entry, mult 1;
+  - zone body and recoil: as live.
+  Nothing changes for live play.
+- **Pure (`ReplayView`):**
+  - new `drawnPath(cache, k, gameT)` returns the trajectory **only where `ballAt` draws from it**: the ball is shown, a path
+    is known, it is before that path's net / tape / antenna break and before its landing;
+  - nil on the frame a touch's path is fired (frame k still shows the old ball; the new path starts at k + 1), on a hidden
+    or cleared ball, on the check-track fallback and on a landed ball;
+  - `ballAt` now shares that branch (`flyingPath`). Its results are unchanged: the existing ballAt rows all pass.
+- **Wiring:**
+  - `BodyAnimator:ReplayBegin(index, models, ballAt, pathAt?)` stores `pathAt`;
+  - `replayFrame` builds `{ traj = pathAt(k), t = f.gameT }` and passes it to `stepCharacter`;
+  - `ReplayController` passes `ReplayView.drawnPath(cache, k, frame.gameT)`.
+  - **`throttled()` is false for a replay rig** (`st.source.kind ~= "live"`). Replay rigs are stepped per recorded frame,
+    during the warm-up and seeks too. A skip that depends on the render-time `EvaluationThrottled` would make a restored
+    checkpoint differ from continuous play.
+  - A replay never calls `SetContactNudge`, so the live ball's cheat is untouched. The replay ball itself gets no draw-only
+    cheat; that wasn't asked. If the Studio strip shows a gap, it's a small follow-up in ReplayController.
+- **Rows:**
+  - `ReceiveContact.spec` row 44, on a recorded 60 fps round (straight / lob / spike, path fired after frame 1's sample,
+    stepped as replayFrame does):
+    - frame 1 has no path (the old ball);
+    - from frame 2, every frame equals the live layer on the same path at the same time (w, tc, body weight within 1e-3;
+      target within 0.01);
+    - full weight on the touch frame;
+    - no path after landing / a break;
+    - an `rc` checkpoint (`AnimCheckpoint.capture` / `apply`) taken 10 frames before the touch replays the rest
+      **exactly**.
+  - Row 45 (source): the replayFrame path, `pathAt` stored, the replay exception placed before `EvaluationThrottled`,
+    ReplayController's `drawnPath` call.
+  - `ReplayView.spec` new row: `drawnPath` = ballAt's path on flying frames (positions equal to 1e-9); nil on frame 1,
+    hidden, cleared and landed frames; nil from a net path's net time on.
+  - Rows 20 and 35's needles: "the replay passes no path" becomes "passes its recorded path", plus a check that
+    replayFrame never asks the live ball.
+- **Mutants: 4 of 4 killed** (`--select`, each restored and re-run green):
+  - m43, replayFrame passes nil: rows 20, 35, 45;
+  - m44, throttled without the replay exception: row 45;
+  - m45, `pathAt[k + 1]`: row 44 + ReplayView's rewound-path ball row;
+  - m46, drawnPath keeps the path after landing / a break: row 44 + the drawnPath row.
+- **Hash:** client pose + a replay-view helper. `lune run tools/default_hash --check` →
+  `5afd20dc -> 5afd20dc (sim inputs unchanged since 4c9c7ba2)`. Not re-recorded, since the inputs didn't change.
+- **Studio:** none in this commit. Part 2c's session adds a **replay strip**: replay a rally with a receive and a dive,
+  frames −2 … +3 around each touch, forearm-to-ball gap; then seek back across the touch and check that the pose matches
+  play.
+- **Part 2c code is complete** (items 6, 7, 8, 10, 12 and the replay). Still owed: part 2c's Studio session.
+  **Next (A):** T-208 part A waits on C's T-208 part C (C's queue: T-209 → T-214 → R-209 → T-208 part C). Until then,
+  A's next item is part 2c's Studio session, which needs the human's Studio open with MCP.
+- **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (544 s; step 4 local; cache + affected 55 of 299 specs)`.
+  test_all: 543 passed + 2747 cached + 1 unaffected + 2 pending = 3293.

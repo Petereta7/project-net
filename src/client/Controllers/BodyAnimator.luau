@@ -256,7 +256,8 @@ type CharState = {
 }
 -- T-161: a contact one-shot started at `at` with the reach weight at `w0`; `pos` = the drawn ball on the first frame after.
 type ReachHit = { at: number, mode: ArmReach.Mode, w0: number, pos: Vector3? }
--- T-202 part 2a: the drawn ball's path and the time on it the ball is drawn at this frame (live only; nil in a replay)
+-- T-202 part 2a: the drawn ball's path and the time on it the ball is drawn at this frame (a replay: the recorded path
+-- the replay ball is drawn along, at the frame's gameT; part 2c replay path)
 type DrawnPath = { traj: Trajectory.Trajectory, t: number }
 -- T-202 part 2c: whose box entry the receive layer aims at (ReceiveContact.entryWindow): our armed release (the seconds
 -- it still waits) or a bot (item 12: its touch lands at the entry, T-207), with that body's hitbox multiplier
@@ -1307,6 +1308,11 @@ end
 -- T-202 item 12: the Animator skipped evaluating this rig this frame (a far / throttled character): the receive layer
 -- keeps last frame's prediction and solve instead of fighting a stale pose.
 local function throttled(st: CharState): boolean
+	if st.source.kind ~= "live" then
+		-- T-202 part 2c (replay path): a replay rig is stepped per recorded frame (warm-up and seeks too), never per
+		-- render frame, so a render-time skip would make a restored checkpoint differ from continuous play
+		return false
+	end
 	local a = st.animator
 	if a == nil or a.Parent == nil then
 		local h = st.character:FindFirstChildOfClass("Humanoid")
@@ -1402,7 +1408,8 @@ local function armReach(
 		return pose
 	end
 	local lead, release = Tune.get("Anim.Reach.Lead"), Tune.get("Anim.Reach.Release")
-	-- T-202 part 2a: the forearm platform drives the Receive reach (live paths only; a replay keeps T-161's reach)
+	-- T-202 part 2a: the forearm platform drives the Receive reach on the drawn path (live, and a replay's recorded path:
+	-- part 2c; with no path, T-161's reach)
 	local rcP = rcParams(now)
 	local skip = rcP ~= nil and throttled(st)
 	local rig = ArmReach.T062
@@ -1626,8 +1633,8 @@ end
 -- T-202 part 2c item 10: dive contacts. In the Dive hold the reaching arm (ReceiveContact.diveSide: the pancake's right
 -- hand, the left on a mirrored dive) puts its forearm point on the ball at the dive box's entry (ReceiveContact.diveFrame:
 -- the dive's touch fires there for own, bots and remote alike), by the receive layer's one-arm platform solve, each angle
--- moved at most stepLimit a frame; latched per dive shot at the touch, released over IkRelease. Live paths only (a replay
--- passes none); a throttled frame reuses the last solve. `mult` = the diver's dive-box hitbox multiplier.
+-- moved at most stepLimit a frame; latched per dive shot at the touch, released over IkRelease. On the drawn path (live, or
+-- a replay's recorded path); a throttled frame reuses the last solve. `mult` = the diver's dive-box hitbox multiplier.
 local function diveReach(
 	st: CharState,
 	pose: Pose,
@@ -2540,6 +2547,7 @@ type Replay = {
 	index: AnimSource.Index,
 	rigs: { [number]: ReplayRig },
 	ballAt: (k: number) -> Vector3?,
+	pathAt: ((k: number) -> Trajectory.Trajectory?)?, -- T-202 part 2c: the path the replay ball is drawn along on frame k
 	driver: AnimCheckpoint.Driver<ReplaySnap>,
 }
 local replay: Replay? = nil
@@ -2647,19 +2655,25 @@ local function replayFrame(r: Replay, k: number)
 	local ball = r.ballAt(k)
 	local before = if prev then r.ballAt(k - 1) else nil
 	local ballVel = if ball and before then (ball - before) / dt else nil -- T-161
+	-- T-202 part 2c (replay path): the receive-contact layer on the recorded path, every rig as a remote human (no
+	-- armed / bot box entry: closest approach; dives at the dive box's entry, mult 1)
+	local traj = if r.pathAt then r.pathAt(k) else nil
+	local path: DrawnPath? = if traj then { traj = traj, t = f.gameT } else nil
 	for i, rig in r.rigs do
 		if track:sample(i, k) then
-			stepCharacter(rig.st, false, f.gameT, dt, ball, ballVel)
+			stepCharacter(rig.st, false, f.gameT, dt, ball, ballVel, path)
 		end
 	end
 end
 
 -- Starts animating replay rigs: `models[i]` = the rig of actor i of the indexed track (R15 rigs only; others keep their
--- template pose), `ballAt(k)` = the replay ball on frame k (head look-at), nil when hidden.
+-- template pose), `ballAt(k)` = the replay ball on frame k (head look-at), nil when hidden; `pathAt(k)` (T-202 part 2c)
+-- = the recorded path that ball is drawn along on frame k (ReplayView.drawnPath), nil = none (no receive-contact layer).
 function BodyAnimator:ReplayBegin(
 	index: AnimSource.Index,
 	models: { [number]: Model },
-	ballAt: (k: number) -> Vector3?
+	ballAt: (k: number) -> Vector3?,
+	pathAt: ((k: number) -> Trajectory.Trajectory?)?
 )
 	local rigs: { [number]: ReplayRig } = {}
 	for i, model in models do
@@ -2699,6 +2713,7 @@ function BodyAnimator:ReplayBegin(
 		index = index,
 		rigs = rigs,
 		ballAt = ballAt,
+		pathAt = pathAt,
 		driver = AnimCheckpoint.driver(hooks, Config.Replay.AnimCheckpointEvery),
 	}
 	replay = r
