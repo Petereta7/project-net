@@ -13,7 +13,9 @@
 -- camera looks straight up/down). Distance = lerp(Set.ShortDistance, Set.LongDistance, 1 - |pitch| / 90) x power, to a
 -- target Set.TargetAboveNet above the net top (a hittable point, not the floor), reached in exactly Set.TravelTime
 -- with the Set ball feel (the legacy set: bots, requests without a charge). T-096 part 1b: with a set charge the ball
--- leaves along the full camera look (R mirrors the horizontal part) at lerp(Set.MinSpeed, Set.MaxSpeed, charge) x power.
+-- leaves along the full camera look (R mirrors the horizontal part) at lerp(Set.MinSpeed, Set.MaxSpeed, charge) x power;
+-- T-225: lifted up to Set.Lift (fading out by a Set.LiftFade look) at a full speed from Set.MaxSpeedLevel (level) to
+-- Set.MaxSpeed (TouchMath.setLaunchPitch / setFullSpeed).
 -- Set hitbox (R-007): yaw-only box from the waist to just above the head (TouchMath.setBox).
 --
 -- Receive hitbox (T-021, R-006): an oriented box, a thin slab at the body centre, front edge low (TouchMath.receiveBox). The
@@ -191,32 +193,111 @@ function TouchMath.parseSetCharge(value: unknown): (boolean, number?)
 	return true, math.clamp(x, 0, 1)
 end
 
--- T-096 part 1b (GDD 3.5, human 8:12 PM): launch speed of a charged set before power: lerp(Set.MinSpeed, Set.MaxSpeed,
--- charge), charge clamped 0..1. A tap (charge 0) = MinSpeed, never a minimum charge.
-function TouchMath.setSpeed(charge: number): number
+-- T-225 (human 9:13 / 9:17 / 9:27 AM PST Dec 6, GDD 3.5): a set doesn't leave exactly along the look; it rises a little.
+-- launch pitch = look pitch + Set.Lift x fade, fade = clamp(1 - look / Set.LiftFade, 0, 1) for a look >= 0 and 1 below
+-- it, and the full-power speed = lerp(Set.MaxSpeedLevel, Set.MaxSpeed, 1 - fade). A level look launches Lift up at
+-- MaxSpeedLevel; a look at or above LiftFade launches along the look at MaxSpeed (straight up stays straight up). The
+-- lift is capped below LiftFade (liftParams) so the pitch map stays strictly increasing (setLookPitch inverts it).
+local function liftParams(): (number, number)
+	local f = math.max(Tune.get("Set.LiftFade"), 1e-3)
+	return math.clamp(Tune.get("Set.Lift"), 0, f * 0.95), f
+end
+
+-- T-225: the lift's fade (1 = full lift, 0 = none) for a look `lookPitch` degrees above level.
+function TouchMath.setLiftFade(lookPitch: number): number
+	if not (lookPitch > 0) then
+		return 1
+	end
+	local _, f = liftParams()
+	return math.clamp(1 - lookPitch / f, 0, 1)
+end
+
+-- T-225: the launch pitch (degrees) of a set whose look is `lookPitch` degrees above level.
+function TouchMath.setLaunchPitch(lookPitch: number): number
+	local lift = liftParams()
+	return lookPitch + lift * TouchMath.setLiftFade(lookPitch)
+end
+
+-- T-225: the inverse of setLaunchPitch: the look pitch that launches at `launchPitch` degrees; nil below the map's
+-- range (-90 + Lift: steeper down than any look can send it) or above 90.
+function TouchMath.setLookPitch(launchPitch: number): number?
+	if launchPitch ~= launchPitch or launchPitch > 90 + 1e-9 then
+		return nil
+	end
+	local lift, f = liftParams()
+	local look
+	if launchPitch >= f then
+		look = launchPitch
+	elseif launchPitch >= lift then
+		look = (launchPitch - lift) * f / (f - lift)
+	else
+		look = launchPitch - lift
+	end
+	if look < -90 - 1e-9 then
+		return nil
+	end
+	return math.clamp(look, -90, 90)
+end
+
+-- T-225: the full-power (charge 1) set speed before power and TimeScale for a look `lookPitch` degrees above level
+-- (nil = a look at or above LiftFade: Set.MaxSpeed).
+function TouchMath.setFullSpeed(lookPitch: number?): number
+	local fade = if lookPitch == nil then 0 else TouchMath.setLiftFade(lookPitch)
+	local level, steep = Tune.get("Set.MaxSpeedLevel"), Tune.get("Set.MaxSpeed")
+	return steep + (level - steep) * fade
+end
+
+-- T-096 part 1b (GDD 3.5, human 8:12 PM): launch speed of a charged set before power: lerp(Set.MinSpeed, the full
+-- speed, charge), charge clamped 0..1. A tap (charge 0) = MinSpeed, never a minimum charge. T-225: the full speed
+-- depends on the look's pitch (setFullSpeed; nil = Set.MaxSpeed).
+function TouchMath.setSpeed(charge: number, lookPitch: number?): number
 	local c = math.clamp(charge, 0, 1)
-	local lo, hi = Tune.get("Set.MinSpeed"), Tune.get("Set.MaxSpeed")
+	local lo, hi = Tune.get("Set.MinSpeed"), TouchMath.setFullSpeed(lookPitch)
 	return lo + (hi - lo) * c
 end
 
--- T-096 part 1b: the unit launch direction of a charged set: the full camera look, pitch included. R (back) mirrors the
--- horizontal part and keeps the elevation. A zero / non-finite look falls back to the horizontal `look` (facing).
--- No clamping, no binning, no snapping: any look is used as it is.
-function TouchMath.setLaunchDirection(aim: Vector3, look: Vector3, back: boolean): Vector3
+-- The unit look a charged set reads: `aim` (the camera look, pitch included), or the horizontal `look` (facing) when
+-- `aim` is zero / non-finite.
+local function setLookUnit(aim: Vector3, look: Vector3): Vector3
 	local m = aim.Magnitude
-	local u = if m > 1e-9
+	return if m > 1e-9
 			and m == m
 			and m ~= math.huge
 		then aim / m
 		else (TouchMath.flatUnit(look) or Vector3.xAxis)
-	return if back then Vector3.new(-u.X, u.Y, -u.Z) else u
+end
+
+-- T-096 part 1b: the unit launch direction of a charged set: the camera look's yaw, R (back) mirroring the horizontal
+-- part. T-225: pitched up by the lift (setLaunchPitch). A zero / non-finite look falls back to the horizontal `look`
+-- (facing). No clamping, no binning, no snapping.
+function TouchMath.setLaunchDirection(aim: Vector3, look: Vector3, back: boolean): Vector3
+	local u = setLookUnit(aim, look)
+	local phi = math.rad(TouchMath.setLaunchPitch(TouchMath.pitchDegrees(u)))
+	local h = TouchMath.flatUnit(u) or TouchMath.flatUnit(look) or Vector3.xAxis
+	if back then
+		h = -h
+	end
+	return h * math.cos(phi) + Vector3.yAxis * math.sin(phi)
+end
+
+-- T-225: the unit look (F, no mirror) whose set launches along the unit `dir` (setLookPitch on its pitch, the yaw
+-- kept); nil when no look launches that steeply down.
+function TouchMath.setLookFor(dir: Vector3): Vector3?
+	local look = TouchMath.setLookPitch(TouchMath.pitchDegrees(dir))
+	if look == nil then
+		return nil
+	end
+	local h = TouchMath.flatUnit(dir) or Vector3.xAxis
+	local r = math.rad(look)
+	return h * math.cos(r) + Vector3.yAxis * math.sin(r)
 end
 
 -- T-096 part 1b (tempo = timing, human 8:20 PM): the look + charge that send a Set ball from `contact` through `target`
 -- exactly `flightTime` s later (Set feel gravity + drag), as a player would input them (F, power `power`, default 1).
--- Returns nil when that needs more than Set.MaxSpeed x power (that tempo can't reach that spot), or less than
--- Set.MinSpeed x power (even a tap is faster). For the bots (T-096 part 3) and the tests; a player's set is never
--- snapped to a tempo.
+-- Returns nil when that needs more than the full speed at that look x power (that tempo can't reach that spot), or
+-- less than Set.MinSpeed x power (even a tap is faster). T-225: the look is the inverse of the lift (setLookFor), so
+-- buildSet with it launches the solved path, and the bound is that look's full speed. For the bots (T-096 part 3) and
+-- the tests; a player's set is never snapped to a tempo.
 function TouchMath.setLaunchFor(
 	contact: Vector3,
 	target: Vector3,
@@ -230,20 +311,29 @@ function TouchMath.setLaunchFor(
 	local g, k = BallSim.feelFor("Set")
 	local v0 = BallSim.solveLaunch(contact, target, flightTime, g, k)
 	local magnitude = v0.Magnitude
+	if magnitude ~= magnitude or magnitude < 1e-9 then
+		return nil, nil
+	end
+	local look = TouchMath.setLookFor(v0 / magnitude)
+	if look == nil then
+		return nil, nil
+	end
 	local speed = magnitude / p
-	local lo, hi = BallSim.ballSpeed(Tune.get("Set.MinSpeed")), BallSim.ballSpeed(Tune.get("Set.MaxSpeed")) -- T-140
-	if speed ~= speed or speed > hi + 1e-9 or speed < lo - 1e-9 or magnitude < 1e-9 then
+	local lo = BallSim.ballSpeed(Tune.get("Set.MinSpeed"))
+	local hi = BallSim.ballSpeed(TouchMath.setFullSpeed(TouchMath.pitchDegrees(look))) -- T-140 / T-225
+	if speed > hi + 1e-9 or speed < lo - 1e-9 then
 		return nil, nil
 	end
 	local charge = if hi > lo then math.clamp((speed - lo) / (hi - lo), 0, 1) else 0
-	return v0 / magnitude, charge
+	return look, charge
 end
 
 -- T-140 hook for the bot planner (lane B): the charge whose set launches at `speed` real studs/s before power (the
--- inverse of buildSet's ballSpeed(setSpeed(charge))), clamped 0..1. At TimeScale 1 it is (speed - MinSpeed) / (MaxSpeed
--- - MinSpeed) as before.
-function TouchMath.setChargeFor(speed: number): number
-	local lo, hi = BallSim.ballSpeed(Tune.get("Set.MinSpeed")), BallSim.ballSpeed(Tune.get("Set.MaxSpeed"))
+-- inverse of buildSet's ballSpeed(setSpeed(charge))), clamped 0..1. T-225: `lookPitch` = the look's pitch in degrees
+-- (its full speed; nil = Set.MaxSpeed).
+function TouchMath.setChargeFor(speed: number, lookPitch: number?): number
+	local lo = BallSim.ballSpeed(Tune.get("Set.MinSpeed"))
+	local hi = BallSim.ballSpeed(TouchMath.setFullSpeed(lookPitch))
 	return if hi > lo then math.clamp((speed - lo) / (hi - lo), 0, 1) else 1
 end
 
@@ -258,7 +348,8 @@ end
 -- `aim` = camera LookVector, `back` = R, `power` = touch power multiplier.
 -- `charge` nil = the legacy set (pitch picks the distance, target Set.TargetAboveNet above the net top in exactly
 -- Set.TravelTime; the bots until T-096 part 3, and requests without `setCharge`). T-096 part 1b (GDD 3.5): `charge`
--- 0..1 = the player's set: v0 = setLaunchDirection(aim, look, back) x setSpeed(charge) x power. Nothing else: no
+-- 0..1 = the player's set: v0 = setLaunchDirection(aim, look, back) x setSpeed(charge, look pitch) x power (T-225: the
+-- lift and the pitch's full speed). Nothing else: no
 -- target, no apex table, no tempo; the Set ball physics decides where it goes and how long it takes.
 function TouchMath.buildSet(
 	old: Trajectory.Trajectory,
@@ -279,7 +370,10 @@ function TouchMath.buildSet(
 		return Trajectory.new(contact, v0, t, nil, g, k)
 	end
 	local v0 = TouchMath.setLaunchDirection(aim, look, back)
-		* (BallSim.ballSpeed(TouchMath.setSpeed(charge)) * power) -- T-140
+		* (
+			BallSim.ballSpeed(TouchMath.setSpeed(charge, TouchMath.pitchDegrees(setLookUnit(aim, look))))
+			* power
+		) -- T-140 / T-225
 	return Trajectory.new(contact, v0, t, nil, g, k)
 end
 

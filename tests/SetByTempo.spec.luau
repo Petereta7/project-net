@@ -66,6 +66,15 @@ return function(test)
 		"MatchSim, Bot.SetByTempo 1: tempo sets are sent charged and pass their target at the tempo's time at their real power",
 		"R-148 MatchSim, Bot.SetByTempo 1, tired team A (stamina 0, no regen) vs a fast Zone team B: every tempo set passes its target at its real power",
 	})
+	-- T-225: the reach-geometry rows keep the T-155 set (Lift 0, 63.5): their out-of-reach / slide / Max cases
+	test = require("./SetT155")(test, {
+		"tempoLaunch: out of reach -> nil (never a shorter set); a far spot is a faster set, not a shorter one",
+		"A-108 (a) at MaxSpeed 63.5 (T-155 one ball; was 56): from the setter target the opposite pin is reachable at every tempo of its order; the outside at Medium and High, never Quick",
+		"A-116 step 2 tempo reach table at MaxSpeed 63.5 (T-155; was 56): from the setter target, the full-spike hand at every option x tempo the set reaches; the outside pin at Medium and High capped",
+		"T-096 part 3 step 3 pinSlideTarget (A-108 (b) / A-109): a pin the tempo can't reach at the full hand slides toward the setter in 0.5 steps to the first point that does (<= Bot.PinSlideMax); middle / pipe never slide",
+		"T-096 part 3 step 3 maxSet (A-109 capped fall-back): the least-speed flight in [TempoQuick, TempoHigh] on a 0.01 grid; never faster than MaxSpeed x power; through the point when it can, charge 1 and short when it can't",
+		"R-148 MatchSim, Bot.SetByTempo 1, tired team A (stamina 0, no regen) vs a fast Zone team B: every tempo set passes its target at its real power",
+	})
 	test(
 		"tempoOrder: middle quick then medium; pins medium then high, only high after a bad pass; pipe medium",
 		function()
@@ -183,14 +192,14 @@ return function(test)
 				expect.truthy(high ~= nil, `side {side} outside High: reachable at power 1 with no slide`)
 				if high then
 					onTarget(high, outTarget, "outside High")
-					local speed = TouchMath.setSpeed(high.charge)
+					local speed = TouchMath.setSpeed(high.charge, TouchMath.pitchDegrees(high.look)) -- T-225: the look's full speed
 					print(
 						string.format(
-							"    [fit] side %d outside at High %.2f s: %.2f of MaxSpeed %.1f",
+							"    [fit] side %d outside at High %.2f s: %.2f of full speed %.1f",
 							side,
 							high.flight,
 							speed,
-							Config.Set.MaxSpeed
+							TouchMath.setFullSpeed(TouchMath.pitchDegrees(high.look))
 						)
 					)
 					expect.truthy(
@@ -336,10 +345,10 @@ return function(test)
 						local plan = BotBrain.tempoTarget(contact, point, tempo)
 						local line = if plan
 							then string.format(
-								"hand %.2f, %.2f of MaxSpeed %.1f",
+								"hand %.2f, %.2f of full speed %.1f",
 								plan.target.Y,
-								TouchMath.setSpeed(plan.charge),
-								Config.Set.MaxSpeed
+								TouchMath.setSpeed(plan.charge, TouchMath.pitchDegrees(plan.look)),
+								TouchMath.setFullSpeed(TouchMath.pitchDegrees(plan.look))
 							)
 							else "out of reach"
 						if side == 1 then
@@ -579,12 +588,14 @@ return function(test)
 								end
 							end
 							local set = setWith(contact, plan, power)
+							-- T-225: the bound is the plan look's full speed (Tune: SetT155 pins this row)
+							local full = TouchMath.setFullSpeed(TouchMath.pitchDegrees(plan.look))
 							expect.truthy(
-								set.v0.Magnitude <= Config.Set.MaxSpeed * power + 1e-4,
+								set.v0.Magnitude <= full * power + 1e-4,
 								`{what}: speed {set.v0.Magnitude}`
 							)
 							local at = Trajectory.positionAt(set, T0 + 0.5 + plan.flight)
-							if need <= Config.Set.MaxSpeed * power then
+							if need <= full * power then
 								through += 1
 								local miss = (at - target).Magnitude
 								expect.truthy(miss < POS_EPS, `{what}: reachable Max set misses by {miss}`)
@@ -729,8 +740,8 @@ return function(test)
 								-- same look, the charge scaled so charge speed x power is the same launch speed
 								expect.truthy((plan.look - full.look).Magnitude < 1e-4, "same look")
 								expect.near(
-									TouchMath.setSpeed(plan.charge) * power,
-									TouchMath.setSpeed(full.charge),
+									TouchMath.setSpeed(plan.charge, TouchMath.pitchDegrees(plan.look)) * power,
+									TouchMath.setSpeed(full.charge, TouchMath.pitchDegrees(full.look)),
 									1e-3,
 									"same launch speed"
 								)
@@ -822,7 +833,12 @@ return function(test)
 						end
 						local v0 = vec(e.v0)
 						-- sent charged: the speed is setSpeed(charge) x power, power <= 1
-						local ratio = v0.Magnitude / TouchMath.setSpeed(c.setCharge)
+						-- T-225: the full speed of the look that launched it (the lift inverted from the launch)
+						local ratio = v0.Magnitude
+							/ TouchMath.setSpeed(
+								c.setCharge,
+								TouchMath.setLookPitch(TouchMath.pitchDegrees(v0))
+							)
 						expect.truthy(
 							ratio <= Config.Zone.PowerMultiplier + 1e-4 and ratio > 0.3,
 							`charged speed ratio {ratio}`
@@ -918,7 +934,12 @@ return function(test)
 					if c and c.tempo then
 						tempoSets += 1
 						local v0 = vec(e.v0)
-						local ratio = v0.Magnitude / TouchMath.setSpeed(c.setCharge)
+						-- T-225: the full speed of the look that launched it (the lift inverted from the launch)
+						local ratio = v0.Magnitude
+							/ TouchMath.setSpeed(
+								c.setCharge,
+								TouchMath.setLookPitch(TouchMath.pitchDegrees(v0))
+							)
 						if ratio > 1.001 then
 							strong += 1
 						end

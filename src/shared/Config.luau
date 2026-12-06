@@ -173,9 +173,9 @@ local Config = {
 		DiveCost = 15, -- GDD 3.2
 		SetCost = 4, -- GDD 3.2
 		ReceiveCost = 3, -- GDD 3.2
-		RegenPerSecond = 6.1, -- T-069 human: SPIKED video, sprint drains 100 in 8.16 s / refills in 16.4 s after ~0.3 s (was 10); GDD 3.2
+		RegenPerSecond = 7.015, -- T-222 human 8:34 AM Dec 6: +15 %, was 6.1 / 30 (empty -> full in ~14.3 s after the delay, was 16.4). T-069 human: SPIKED video, sprint drains 100 in 8.16 s / refills in 16.4 s after ~0.3 s (was 10); GDD 3.2
 		RegenDelay = 0.3, -- T-069 human: SPIKED video, sprint drains 100 in 8.16 s / refills in 16.4 s after ~0.3 s (was 1); GDD 3.2, seconds without spending before regen starts
-		RechargePerSecond = 30, -- GDD 3.2, while holding Recharge (rooted)
+		RechargePerSecond = 34.5, -- T-222 human 8:34 AM Dec 6: +15 %, was 6.1 / 30. GDD 3.2, while holding Recharge (rooted)
 		ExhaustedPowerMultiplier = 0.7, -- GDD 3.2, power of actions at 0 stamina
 	},
 
@@ -225,15 +225,15 @@ local Config = {
 		-- R-007 set hitbox: yaw-only box covering the character from the waist (root part height) to just above the
 		-- head. See TouchMath.setBox.
 		BoxForward = 0, -- R-007 TUNE, studs, box centre = root part + horizontal facing x this ...
-		BoxUp = 1.6, -- R-007 TUNE, studs, ... + up x this (half the height: the bottom sits at the waist)
+		BoxUp = 2.3, -- T-225 human 8:55 AM Dec 6 (hitbox editor), was 1.6. R-007 TUNE, studs, ... + up x this (half the height: the bottom sits at the waist)
 		BoxSide = 0, -- T-111 TUNE, studs, ... + the horizontal facing's right x this
 		BoxSize = { -- R-007 TUNE, studs, before the Zone hitbox multiplier
 			Width = 4.6, -- sideways (box local X)
-			Height = 3.2, -- vertical (box local Y)
-			Depth = 3, -- along the facing (box local Z)
+			Height = 4.9, -- T-225 human 8:55 AM Dec 6 (hitbox editor), was 3.2; vertical (box local Y)
+			Depth = 4.4, -- T-225 human 8:55 AM Dec 6 (hitbox editor), was 3; along the facing (box local Z)
 		},
 		Shape = 0, -- T-111 part 1b TUNE (discrete): hit shape, 0 = Box (the BoxSize box), 1 = Sphere (Radius around the box centre; TouchMath.hitShape)
-		Radius = 2.3, -- T-111 part 1b TUNE, studs before the Zone multiplier: the Sphere's radius (used only when Shape = 1; default = half the box's largest side)
+		Radius = 2.45, -- T-225: half the new Height 4.9 (was 2.3). T-111 part 1b TUNE, studs before the Zone multiplier: the Sphere's radius (used only when Shape = 1; default = half the box's largest side)
 		BufferTime = 0.5, -- T-179 human (was 0.1, T-021): F / R pressed before the ball is in the set hitbox stays armed this long (the receive window)
 		TravelTime = 1.1, -- GDD 3.5, seconds; T-096: only the legacy set (a request without `setCharge`: bots, old clients)
 		ShortDistance = 12.2, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 9); T-040 human: court 1.5x (was 6); T-018 TUNE, studs, set distance with the camera pitched fully up or down
@@ -243,7 +243,14 @@ local Config = {
 		-- the horizontal part) at lerp(MinSpeed, MaxSpeed, charge) x power (TouchMath.buildSet). No apex / pitch tables.
 		ChargeTime = 0.35, -- T-096 TUNE, s: hold F / R this long for a full set charge (0 -> 1)
 		MinSpeed = 33.4, -- T-155 TUNE (was 20, T-096 part 1b), studs/s at charge 0 (a tap): straight up rises 6.6 studs = 1.3 x CharacterHeight above contact and is back at the hands in 0.96 s at TimeScale 0.85 (the tap-set clip; one-ball feel g 80, drag 0.2; tools/ball_fit)
-		MaxSpeed = 63.5, -- T-155 TUNE (was 56: human 2:05 PM Nov 30, Q-066 (c) 51 -> 56), studs/s at charge 1: on the one-ball feel (g 80, drag 0.2) a 45° look still lands ~43.7 studs away at the contact height (43.6 at 56 on the old Set feel) and the outside pin is reachable at High (62.4 of 63.5)
+		MaxSpeed = 94.936, -- T-225 fit (tools/set_fit), was 63.5: the full speed for a look at / above LiftFade. T-155 TUNE (was 56: human 2:05 PM Nov 30, Q-066 (c) 51 -> 56), studs/s at charge 1: on the one-ball feel (g 80, drag 0.2) a 45° look still lands ~43.7 studs away at the contact height (43.6 at 56 on the old Set feel) and the outside pin is reachable at High (62.4 of 63.5)
+		-- T-225 (human 9:13 / 9:17 / 9:27 AM Dec 6, GDD 3.5): the set rises a little above the look: launch pitch = look
+		-- + Lift x fade, fade = clamp(1 - look / LiftFade, 0, 1) (1 below level); full speed = lerp(MaxSpeedLevel, MaxSpeed,
+		-- 1 - fade). Fitted by tools/set_fit to his timed full jump sets from our baseline (contact = the full standing
+		-- jump's root apex + BoxUp) and his standing straight-up set.
+		Lift = 21.5459, -- T-225 fit, degrees: (A) a level look lands 2 behind their 10-ft line in 1.37 s (exact)
+		LiftFade = 45, -- T-225 human ("a full power 45 degree set ... back middle"), degrees: no lift at / above this look
+		MaxSpeedLevel = 86.2445, -- T-225 fit, studs/s at charge 1 for a level look: (A) exact
 		-- T-096 part 1b (tempo = timing, human 8:20 PM): set release -> planned attack contact. Only the bots
 		-- (TouchMath.setLaunchFor, part 3) and the tests use these; a player's set is never snapped to a tempo.
 		TempoQuick = 0.45, -- T-096 TUNE, s

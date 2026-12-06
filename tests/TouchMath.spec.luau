@@ -299,9 +299,16 @@ return function(test)
 		local _, size = TouchMath.receiveBox(root, 1.15)
 		expect.vecNear(size, Vector3.new(9.2, 1.6, 6) * 1.15, 1e-9, "receive size x 1.15")
 		local sbox, ssize = TouchMath.setBox(root, 1)
-		expect.vecNear(sbox.Position, Vector3.new(-10, 4.6, 0), 1e-9, "set centre")
+		-- T-225: the set box from Config (the human's editor values since 8:55 AM Dec 6; was 4.6 / 3.2 / 3, up 1.6)
+		local S = Config.Set
+		expect.vecNear(sbox.Position, Vector3.new(-10, 3 + S.BoxUp, 0), 1e-6, "set centre")
 		expect.vecNear(sbox.LookVector, Vector3.xAxis, 1e-9, "set box looks along the facing")
-		expect.vecNear(ssize, Vector3.new(4.6, 3.2, 3), 1e-9, "set size (Width, Height, Depth)")
+		expect.vecNear(
+			ssize,
+			Vector3.new(S.BoxSize.Width, S.BoxSize.Height, S.BoxSize.Depth),
+			1e-6,
+			"set size (Width, Height, Depth)"
+		)
 	end)
 	test("T-037: receive box x2: tilted AABB Y extent 4.386, depth 5.996", function()
 		local root = CFrame.new(Vector3.new(0, 3, 0), Vector3.new(1, 3, 0))
@@ -407,9 +414,18 @@ return function(test)
 		"R-007: set box crossed between two frames (90 studs/s) -> entry-time clientTime hits on the server",
 		function()
 			local root = CFrame.new(Vector3.new(0, 3, 0), Vector3.new(1, 3, 0))
-			-- 90 studs/s: the 3.2-tall box is crossed between frames (frame 1 y 7 above the top 6.2, frame 2 y 0.97), and the
-			-- fire-time window (y 0.97 +- 1.5) stays below the waist (3.0).
-			local traj = fallingBall(7, 90)
+			-- T-225: the scene from Config's box (was 3.2 tall at 90 studs/s from y 7): frame 1 is 0.8 above the grown top,
+			-- and the ball is fast enough that frame 2 and its fire-time window (+- Net.HitSweepTime) are below the waist.
+			local S, g = Config.Set, TouchMath.touchGrowth()
+			local top = 3 + S.BoxUp + S.BoxSize.Height / 2
+			local waist = 3 + S.BoxUp - S.BoxSize.Height / 2
+			local y1 = top + g + 0.8
+			local speed = 1.25 * (y1 - waist + g) / (FRAME - Config.Net.HitSweepTime)
+			expect.truthy(
+				y1 - speed * (FRAME - Config.Net.HitSweepTime) < waist - g,
+				"fire window below the waist"
+			)
+			local traj = fallingBall(y1, speed)
 			local t1, t2 = 0, FRAME
 			local a, b = Trajectory.positionAt(traj, t1), Trajectory.positionAt(traj, t2)
 			expect.equal(TouchMath.setSweepHit(a, a, root, 1, 0), false, "frame 1: above the box")
@@ -419,7 +435,7 @@ return function(test)
 			local entry = TouchMath.entryTime(t1, t2, fraction :: number)
 			expect.near(
 				Trajectory.positionAt(traj, entry).Y,
-				6.2 + TouchMath.touchGrowth(),
+				top + TouchMath.touchGrowth(),
 				1e-3,
 				"entered at the top face (+ the T-141 growth 0.1875)"
 			)
@@ -881,19 +897,30 @@ return function(test)
 		local function inSet(p: Vector3, mult: number?, tol: number?): boolean
 			return TouchMath.setSweepHit(p, p, root, mult or 1, tol or 0)
 		end
-		expect.truthy(inSet(Vector3.new(0, 5.5, 0)), "(0,5.5,0) head height: in")
-		-- T-141 / A-140: every face + TouchMath.touchGrowth() 0.1875 (waist 2.8125, half-width 2.4875, half-depth 1.6875,
-		-- top 6.3875)
-		expect.near(TouchMath.touchGrowth(), 0.1875, 1e-12, "growth")
-		expect.truthy(inSet(Vector3.new(0, 2.9, 0)), "(0,2.9,0) above the grown waist 2.8125: in")
-		expect.equal(inSet(Vector3.new(0, 2.7, 0)), false, "(0,2.7,0) below the waist: out")
-		expect.equal(inSet(Vector3.new(0, 4, 2.6)), false, "(0,4,2.6) beyond the 2.4875 half-width: out")
-		expect.truthy(inSet(Vector3.new(1.6, 4, 0)), "(1.6,4,0) in")
-		expect.equal(inSet(Vector3.new(1.8, 4, 0)), false, "(1.8,4,0) out")
-		expect.truthy(inSet(Vector3.new(0, 6.3, 0)), "just below the top (6.3875): in")
-		expect.equal(inSet(Vector3.new(0, 6.45, 0)), false, "above the top: out")
-		expect.truthy(inSet(Vector3.new(0, 4, 2.75), 1.15), "Zone x1.15: half-width 2.645 + 0.1875")
-		expect.truthy(inSet(Vector3.new(1.8, 4, 0), 1, Config.Net.HitTolerance), "server tolerance: in")
+		-- T-225: the edges from Config's box (was literal 3.2 tall, 4.6 wide, 3 deep, up 1.6). T-141 / A-140: every face
+		-- + TouchMath.touchGrowth() 0.1875.
+		local S, g = Config.Set, TouchMath.touchGrowth()
+		expect.near(g, 0.1875, 1e-12, "growth")
+		local cy = 3 + S.BoxUp
+		local waist, top = cy - S.BoxSize.Height / 2 - g, cy + S.BoxSize.Height / 2 + g
+		local halfW, halfD = S.BoxSize.Width / 2 + g, S.BoxSize.Depth / 2 + g
+		expect.truthy(waist < 3 and waist > 2, `the bottom stays at the waist ({waist})`)
+		expect.truthy(inSet(Vector3.new(0, cy, 0)), "the centre: in")
+		expect.truthy(inSet(Vector3.new(0, waist + 0.0875, 0)), "just above the grown waist: in")
+		expect.equal(inSet(Vector3.new(0, waist - 0.1125, 0)), false, "below the waist: out")
+		expect.equal(inSet(Vector3.new(0, cy, halfW + 0.1125)), false, "beyond the half-width: out")
+		expect.truthy(inSet(Vector3.new(halfD - 0.0875, cy, 0)), "inside the half-depth: in")
+		expect.equal(inSet(Vector3.new(halfD + 0.1125, cy, 0)), false, "beyond the half-depth: out")
+		expect.truthy(inSet(Vector3.new(0, top - 0.0875, 0)), "just below the top: in")
+		expect.equal(inSet(Vector3.new(0, top + 0.0625, 0)), false, "above the top: out")
+		expect.truthy(
+			inSet(Vector3.new(0, cy, S.BoxSize.Width / 2 * 1.15 + g - 0.03), 1.15),
+			"Zone x1.15: the wider half-width"
+		)
+		expect.truthy(
+			inSet(Vector3.new(halfD + 0.1125, cy, 0), 1, Config.Net.HitTolerance),
+			"server tolerance: in"
+		)
 	end)
 
 	test("R-007: set box follows yaw only and is swept", function()
@@ -901,20 +928,24 @@ return function(test)
 		local root = CFrame.new(Vector3.new(0, 3, 0), Vector3.new(0, 4, 1))
 		local box = TouchMath.setBox(root, 1)
 		expect.vecNear(box.LookVector, Vector3.zAxis, 1e-6, "look horizontal")
-		local p22 = Vector3.new(2.2, 4, 0)
-		expect.truthy(TouchMath.setSweepHit(p22, p22, root, 1, 0), "x 2.2: in")
-		local p18 = Vector3.new(0, 4, 1.8)
+		-- T-225: from Config's box (was x 2.2 in, z 1.8 out at half-depth 1.5)
+		local S, g = Config.Set, TouchMath.touchGrowth()
+		local cy = 3 + S.BoxUp
+		local pw = Vector3.new(S.BoxSize.Width / 2 - 0.1, cy, 0)
+		expect.truthy(TouchMath.setSweepHit(pw, pw, root, 1, 0), "x inside the half-width: in")
+		local pd = Vector3.new(0, cy, S.BoxSize.Depth / 2 + g + 0.1125)
 		expect.equal(
-			TouchMath.setSweepHit(p18, p18, root, 1, 0),
+			TouchMath.setSweepHit(pd, pd, root, 1, 0),
 			false,
-			"z 1.8: out (half-depth 1.5 + 0.1875)"
+			"z beyond the half-depth + growth: out"
 		)
 		-- A fast ball crossing the box between two frames is caught; one passing below the waist is not.
 		local fx = CFrame.new(Vector3.new(0, 3, 0), Vector3.new(1, 3, 0))
-		local frac = TouchMath.setSweepFraction(Vector3.new(-5, 4, 0), Vector3.new(5, 4, 0), fx, 1, 0)
-		local g = TouchMath.touchGrowth()
-		expect.near(frac :: number, (-1.5 - g + 5) / 10, 1e-6, "first contact at x = -1.5 - growth")
-		local low = TouchMath.setSweepHit(Vector3.new(-5, 2.5, 0), Vector3.new(5, 2.5, 0), fx, 1, 0)
+		local frac = TouchMath.setSweepFraction(Vector3.new(-5, cy, 0), Vector3.new(5, cy, 0), fx, 1, 0)
+		local halfD = S.BoxSize.Depth / 2
+		expect.near(frac :: number, (-halfD - g + 5) / 10, 1e-6, "first contact at x = -half-depth - growth")
+		local below = cy - S.BoxSize.Height / 2 - g - 0.3
+		local low = TouchMath.setSweepHit(Vector3.new(-5, below, 0), Vector3.new(5, below, 0), fx, 1, 0)
 		expect.equal(low, false, "below the waist: miss")
 	end)
 	-- T-019 -----------------------------------------------------------------------------------------------------

@@ -287,7 +287,7 @@ return function(test)
 		Tune.withOverrides({ ["Set.BoxSide"] = 1 }, function()
 			expect.vecNear(
 				(TouchMath.setBox(ROOTS[1], 1)).Position,
-				ROOTS[1].Position + Vector3.new(0, 1.6, 1),
+				ROOTS[1].Position + Vector3.new(0, Config.Set.BoxUp, 1), -- T-225: Config (was 1.6)
 				1e-6,
 				"+Z"
 			)

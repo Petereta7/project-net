@@ -92,7 +92,10 @@ add("Set", "Set.TargetAboveNet", 0.2)
 add("Set", "Set.BufferTime", 0.005)
 add("Set", "Set.ChargeTime", 0.02) -- T-096
 add("Set", "Set.MinSpeed", 0.5, 2, 60) -- T-096 part 1b
-add("Set", "Set.MaxSpeed", 1, 10, 120) -- T-096 part 1b
+add("Set", "Set.MaxSpeed", 1, 10, 130) -- T-096 part 1b; T-225 (the look >= LiftFade full speed)
+add("Set", "Set.MaxSpeedLevel", 1, 10, 130) -- T-225: the level look's full speed
+add("Set", "Set.Lift", 0.5, 0, 40) -- T-225, degrees above a level look
+add("Set", "Set.LiftFade", 1, 41, 90) -- T-225, degrees: the look where the lift is gone
 add("Set", "Set.TempoQuick", 0.02, 0.15, 1.5) -- T-096 part 1b (bots + tests only)
 add("Set", "Set.TempoMedium", 0.02, 0.3, 2.5) -- T-096 part 1b
 add("Set", "Set.TempoHigh", 0.02, 0.5, 3) -- T-096 part 1b; 1.05 since A-108 (a)
@@ -238,7 +241,7 @@ add("Movement", "Movement.SprintSpeed", 1)
 
 -- T-038: the remaining gameplay timings.
 add("Stamina", "Stamina.RegenDelay", 0.05)
-add("Stamina", "Stamina.RegenPerSecond", 0.5) -- T-069: default 6.1 (step ~ default / 20)
+add("Stamina", "Stamina.RegenPerSecond", 0.5) -- T-069 / T-222: default 7.015 (step ~ default / 14)
 add("Stamina", "Stamina.RechargePerSecond", 1)
 add("Stamina", "Stamina.SprintCostPerSecond", 0.5) -- T-069: default 12.3
 
@@ -721,6 +724,7 @@ TuneList.Pairs = table.freeze({
 	{ low = "Receive.ShortDistance", high = "Receive.LongDistance" },
 	{ low = "Set.ShortDistance", high = "Set.LongDistance" },
 	{ low = "Set.MinSpeed", high = "Set.MaxSpeed" }, -- T-096 part 1b
+	{ low = "Set.MinSpeed", high = "Set.MaxSpeedLevel" }, -- T-225
 	{ low = "Jump.MinHeight", high = "Jump.MaxHeight" },
 	{ low = "Jump.RunMinHeight", high = "Jump.RunMaxHeight" }, -- T-061
 	{ low = "Serve.ShortDepth", high = "Serve.LongDepth" }, -- T-048

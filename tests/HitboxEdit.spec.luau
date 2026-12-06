@@ -465,11 +465,18 @@ return function(test)
 			end
 			-- a Box with a non-grid largest side snaps the radius onto the step grid
 			local odd = HitboxEdit.read("Set").values
-			odd["Set.BoxSize.Width"] = 3.35
+			-- (T-225: the largest side is the Height since the human's 4.9; was the Width)
+			odd["Set.BoxSize.Height"] = 5.35
 			local c = HitboxEdit.shapeSwitch("Set", true, odd)
 			expect.equal(c[1].path, "Set.Radius")
-			expect.near(c[1].value % HitboxEdit.STEP, 0, 1e-9, "on the grid")
-			expect.equal(math.abs(c[1].value - 3.35 / 2) <= HitboxEdit.STEP / 2 + 1e-9, true, "nearest step")
+			local m = c[1].value % HitboxEdit.STEP
+			expect.near(
+				math.min(m, HitboxEdit.STEP - m),
+				0,
+				1e-9,
+				"on the grid (either side of a step: float mod)"
+			)
+			expect.equal(math.abs(c[1].value - 5.35 / 2) <= HitboxEdit.STEP / 2 + 1e-9, true, "nearest step")
 			Tune.resetAll()
 		end
 	)

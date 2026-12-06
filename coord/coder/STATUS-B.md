@@ -2452,3 +2452,69 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **No Studio** (bot commit choice only). Owed (lane A, low priority, with the next Bots6 session): a look that at the hitter's take-off
   the non-blockers run to the read cells, with fewer pre-dives than before.
 - **Next (B, 9:15 AM order line):** T-222 + T-225 (one commit) → T-226 → T-223 → R-077 item 4 → T-204 → the SHARED POOL.
+
+### T-222 + T-225 — human tuning: stamina +15 %, the new set box, the set lift fitted to his timed sets; new default hash **66d7af2e** (was 0cb276b9) (Coder B)
+- **Pick:** CURRENT ORDER B line (9:21 AM Dec 6): the CommitMatch 2 flip is done (db34ee3f) → **T-222 + T-225** (one human-tuning commit).
+  Claim 50a22e8c. No pending X-### for B; no open blocker / major review for lane B.
+- **T-222 (human 8:34 AM):** `Stamina.RegenPerSecond` 6.1 → **7.015**, `RechargePerSecond` 30 → **34.5** (× 1.15; comments "human 8:34
+  AM Dec 6: +15 %, was 6.1 / 30"); `RegenDelay` 0.3 unchanged; empty → full idle 16.69 → **14.56 s** (0.3 + 14.26). TuneList steps don't
+  key off the default (comment updated). New `tests/StaminaRate.spec` (3 rows): the numbers = 6.1 / 30 × 1.15 and `tunedConfig` reads
+  them; client `Stamina.predict` = server `Stamina.tick` (60 fps) to 1e-6 after 5 s idle and 2.5 s of V-hold (5 s of V-hold from 0
+  clamps at Max, so 2.5 s), at the default and at tuned values. **Mutation:** a server path on a literal 6.1 / 30 → off by > 1 (caught).
+  `Stamina.spec`'s two literal rows now read Config (16.4 / 1.15; 50 + RechargePerSecond = 84.5).
+- **T-225 item 1 (the box, human 8:55 AM editor values):** `Set.BoxSize.Depth` 3 → **4.4**, `Height` 3.2 → **4.9**, `BoxUp` 1.6 → **2.3**
+  (Width / Forward / Side unchanged). `Set.Radius` (the Sphere's, used only at Shape 1; "default = half the box's largest side",
+  HitShape row) 2.3 → **2.45**. The R-007 / T-022 box rows in `TouchMath.spec` and `Hitboxes.spec` now derive every edge from Config
+  (no literals); `HitboxEdit`'s non-grid-side row uses the Height (now the largest side).
+- **T-225 item 2 = the 9:13 / 9:17 / 9:27 AM fit (supersedes the 99 studs/s estimate):** new pure model in `TouchMath`:
+  `setLiftFade` / `setLaunchPitch` / `setLookPitch` (its inverse) / `setFullSpeed`; `setSpeed(charge, lookPitch?)`;
+  `setLaunchDirection` lifts the look (yaw kept, R mirrors the horizontal part); `buildSet` uses both. New Config / TuneList "Set":
+  `Set.Lift` **21.5459°**, `Set.LiftFade` **45**, `Set.MaxSpeedLevel` **86.2445**, `Set.MaxSpeed` 63.5 → **94.936** (MinSpeed 33.4, the tap,
+  unchanged). Contacts (stated): jump set = the full standing jump's root apex 3 + 13.000 + BoxUp 2.3 = **18.3**; standing set 3 + 2.3 =
+  **5.3**; landing = ball centre at floorContactY 0.938; halfLength 61. Fit (`tools/set_fit`, `tests/SetFit`):
+  - (A) level look, jump set: launch through x = 61 / 3 + 2 = 22.33 past the net in 1.37 s → **exactly** Lift 21.5459° / 86.2445 studs/s
+    (Architect's port: ≈ 22° / 86).
+  - (B) 45° look, jump set, and (C) straight up, standing: `MaxSpeed` least squares on (B)'s distance / 0.5 stud and (C)'s time / 0.05 s
+    → **94.936**. Readouts at Config: (B) lands x **42.62** (back middle 42.70, −0.08) in **2.172 s** (his 2.07, +0.10, inside the 0.15);
+    (C) **2.663 s** (his 2.61, +0.053, inside 0.06), x / z unchanged.
+  - Bots: `setLaunchFor` returns `setLookFor(launch)` (the inverted look) and bounds the speed by that look's full speed;
+    `setChargeFor(speed, lookPitch?)`; `BotBrain.maxSet` inverts its look the same way. `BallPhysicsEdit`'s Set "Power" slider scales
+    `Set.MaxSpeed`, `Set.MaxSpeedLevel` and `Set.MinSpeed` together (set power as a whole). TuneList max for both full speeds 130
+    (the editor's RK4 row holds 0.05 stud up to ~1.37 ×; 160 gave 0.062).
+  - New `tests/SetLift.spec` (9 rows): box = his values via `setBox`; fit = Config; (A) within 0.5 stud / 0.02 s; (B) 0.5 stud / 0.15 s;
+    (C) 2.61 ± 0.06 s, vertical at any yaw and with R; the map increasing on −90..90 (0.5° grid), continuous at 0 and 45 (pitch and full
+    speed), 90 → 90, `setLookPitch` inverts it to 1e-9, nil past its range; R mirror of the lifted launch; **setLaunchFor round trip**
+    (360 launches, 2 contacts × pitch −15..80 × 3 yaws × 3 flights): built direction = planned to 5.7e-7, misses ≤ 4.5e-5; the bound =
+    the look's full speed (±1 % either side). **Mutants (3 / 3 killed, in-row):** `Lift` 0 → (A) misses; no inverse in setLaunchFor
+    (the solved direction as the look) → the round trip is off by > 0.5; `MaxSpeed` 63.5 → (B) misses.
+  - "The built set = the planned launch for every bot set in a record": the default bots send the **legacy** set (`Bot.SetByTempo` 0), which
+    the lift doesn't touch; the tempo-set path is checked by `SetByTempo.spec`'s MatchSim rows (flag 1, every tempo set passes its planned
+    target at its time within 0.05) on the live T-225 set, plus the round-trip row above.
+- **Specs whose scenes were built on the old set:** new helper `tests/SetT155.luau` (like `BallTime1`) runs named rows on the pre-T-225
+  set (Lift 0, both full speeds 63.5, box 1.6 / 3.2 / 3), with its own stale-name row. Pinned: `SetByTempo` (out of reach → nil, A-108 (a),
+  the A-116 reach table, pinSlideTarget, maxSet, the R-148 tired-team MatchSim: at ≈ 86–95 studs/s every scene is in reach), the
+  flag-0 rows of `SetCall` (no call fell back: 0) and `JumpSet` (tight passes at the setter's spot jump set **8 / 12** on the new box, row
+  asks ≥ 9; the flag-1 row stays live at 10 / 12), `TeamDefence` R-074 (the taller box presses before that pass lands). `SetCall` /
+  `JumpSet` capture caches are keyed by the live set now (a pinned row's captures leaked into the next row). `MatchLog` T-094 recording
+  (seed 8542): + the old box in its tune list (none untouched in 12 on the new box), as A-187 / A-194 did. `Crn` isolation: seed 41 → **42**
+  (41 left 5 same-server rallies of 12; 42: 9, shared-rng mutation 8 of 9 differ). Rows updated to the model: `SetTempo` (setSpeed / the
+  launch read through `setLaunchDirection` + the look's full speed; the 45° long set now ≈ 91.6 studs back at contact height, along the
+  look at `MaxSpeed`), `SetByTempo` speed reads with the look's pitch, `OneBall` (MaxSpeed 94.936), `HitShape` (Radius 2.45).
+- **Measure:** `default_hash --record` → **66d7af2e** (was 0cb276b9; tools/default_hash.txt in this commit). The box changes every bot
+  standing / jump set contact and the stamina rates every bot's regen, so it moves; the lift / speeds don't touch the default bots
+  (legacy set). Set fall-backs: the default (SetByTempo 0) has none to count; SetCall flag 1 on the new set: 4 of 252 calls fall back,
+  0 no set.
+- **Phase standard (60 × set × 4, seeds 8500–8559, `--metrics-only`, `--early-stop default`; report only, a human pick):** baseline = the
+  0cb276b9 tree (50a22e8c, a worktree; `.cache/sweeps/t225base`: 0cb276b9 / cd5326e2 / b37c96ca / 4a7887aa) vs this tree
+  (`.cache/sweeps/t225new`: **66d7af2e** / 8a954011 / add8ddb0 / d293678d). Ran the distance (look 6): side-out 62.2 → 63.9, **+1.6**
+  [0.0, 3.3] (no verdict at ±1.5); kill 35.4 → 36.8, **+1.4** (DIFFERS at look 4, RCI [0.0, 2.8]); dig 54.9 → 53.7, **−1.2** (DIFFERS at
+  look 3); first-ball side-out +3.3 [1.8, 4.8]; pass quality 0.833 → 0.809 (−0.024: the metric is the set contact vs the setter target,
+  and the taller box takes the ball higher / earlier); attacks −3.7 % (N4 fine). 0 invariant fails, 0 rejected touches, 0 failed workers.
+- **Checks:** rebased onto 3627af9a (A 78af92c8, C be8c6746 / 8e312540, Architect) before committing: `default_hash --record` on the merged
+  tree → **66d7af2e** again (inputs 6f45dd02c0fd); `lune run tools/check_all` **PASS: all 7 checks** (test_all 3229 passed + 164 cached +
+  3 pending = 3396, every slow shard run). Earlier on the pre-rebase tree: `tests/run --fast` and `--slow` (the Crn / MatchLog rows above
+  were found there).
+- **No Studio** here (lane B). **Owed (lane A, then the human):** from the baseline, a full set at a 45° look lands on their back middle
+  (≈ 2.17 s); a level full jump set lands ≈ 2 behind their 10-ft line in ≈ 1.37 s; the drawn set box matches the editor's 4.6 × 4.9 × 4.4,
+  up 2.3; stamina empty → full ≈ 14.6 s idle.
+- **Next (B):** T-227 (the receive fit) → T-223 → R-077 item 4 → T-204 → the SHARED POOL.

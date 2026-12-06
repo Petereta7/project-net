@@ -67,6 +67,10 @@ local function shadowOf(v: BotTeam.VisibleAttack, x: number): (number, number)
 end
 
 return function(test)
+	-- T-225: the R-074 backup scene was built on the set box before T-225 (a taller box presses earlier, before the pass lands)
+	test = require("./SetT155")(test, {
+		"R-074: an off-target pass gets a backup with no attack option (no press: the ball has landed by the visible-touch time); on target none",
+	})
 	test = require("./BallTime1")(test, {
 		"pre-dive: only when the run is too late and the dive's hit window covers the predicted arrival",
 		"R-074: behind a human owner the backup is no setter / attacker; a steep serve is past its box by the visible-touch time: cover",

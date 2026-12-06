@@ -126,9 +126,15 @@ end
 -- Worlds captured from one 6v6 match (seed 8402, difficulty 1) at Bot.SetByTempo `flag` and Bot.JumpSet 0: every assign call whose
 -- tasks hold a bot's set (touch 2), the world deep-copied before the plan.
 type Captured = { team: string, w: BotBrain.World, tasks: { [number]: Task }, setter: number }
-local cache: { [number]: { Captured } } = {}
+-- T-225: keyed by the flag and the live set (a SetT155 row captures on the set before T-225, the others on today's)
+local cache: { [string]: { Captured } } = {}
+local function cacheKey(flag: number): string
+	return `{flag}|{Tune.get("Set.MaxSpeed")}|{Tune.get("Set.MaxSpeedLevel")}|{Tune.get("Set.Lift")}|{Tune.get(
+		"Set.BoxUp"
+	)}|{Tune.get("Set.BoxSize.Height")}|{Tune.get("Set.BoxSize.Depth")}`
+end
 local function capture(flag: number): { Captured }
-	local hit = cache[flag]
+	local hit = cache[cacheKey(flag)]
 	if hit then
 		return hit
 	end
@@ -154,7 +160,7 @@ local function capture(flag: number): { Captured }
 	if not ok then
 		error(err, 0)
 	end
-	cache[flag] = out
+	cache[cacheKey(flag)] = out
 	return out
 end
 
@@ -252,6 +258,10 @@ local function adapter(log: Log): BotDriver.Adapter
 end
 
 return function(test)
+	-- T-225: the flag-0 row keeps the set before T-225 (box + speeds; its captured scenes were built on it)
+	test = require("./SetT155")(test, {
+		"assign (Bot.SetByTempo 0): JumpSet 0 = the captured plan; a tight pass is jump set",
+	})
 	test("jumpSetPick: the candidate choice table", function()
 		local dummy = {} :: any
 		local stand: BotBrain.SetPick = { t = 1.0, y = 4.6, drift = 4, value = 0.2, passOff = 4 }

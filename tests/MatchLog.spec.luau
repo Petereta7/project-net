@@ -55,12 +55,16 @@ local function match6(): MatchRecord.Recording
 				-- A-155: and Bot.ChargedPeak 0 (the narrowed charged block moves this seed's rallies: no untouched ball in 12)
 				-- A-187: and Bot.DiveSearch 0 (the search digs this seed's untouched balls: none in 12)
 				-- A-194: and Bot.CommitMatch 0 (the matched commit digs them too: none in 12 at 2)
+				-- T-225: and the set box before T-225 (the human's taller box moves this seed's rallies: none in 12)
 				tune = {
 					["Bot.HumanLimits"] = 1,
 					["Ball.TimeScale"] = 1,
 					["Bot.ChargedPeak"] = 0,
 					["Bot.DiveSearch"] = 0,
 					["Bot.CommitMatch"] = 0,
+					["Set.BoxUp"] = 1.6,
+					["Set.BoxSize.Height"] = 3.2,
+					["Set.BoxSize.Depth"] = 3,
 				},
 			},
 			12,

@@ -30,27 +30,32 @@ return function(test)
 		expect.near(s.value, c.Max - 50 + c.RegenPerSecond * 0.5, 1e-9)
 	end)
 
-	test("T-069 SPIKED timings: sprint drains 100 in 8.16 s, refills in 16.4 s after ~0.3 s", function()
-		local c = Config.Stamina
-		expect.near(c.Max / c.SprintCostPerSecond, 8.16, 0.05, "full -> empty sprinting")
-		expect.near(c.Max / c.RegenPerSecond, 16.4, 0.1, "empty -> full regen")
-		expect.near(c.RegenDelay, 0.3, 1e-9, "regen delay")
-		-- sim: empty at t = 0, stand still; full at RegenDelay + 16.4 s (dt 1/60)
-		local s = Stamina.new(0)
-		Stamina.spend(s, c.Max, 0)
-		local t, dt = 0, 1 / 60
-		while s.value < c.Max and t < 30 do
-			t += dt
-			Stamina.tick(s, dt, t, false)
+	test(
+		"T-069 SPIKED timings: sprint drains 100 in 8.16 s, refills in 16.4 s / 1.15 (T-222) after ~0.3 s",
+		function()
+			local c = Config.Stamina
+			expect.near(c.Max / c.SprintCostPerSecond, 8.16, 0.05, "full -> empty sprinting")
+			-- T-222 (human 8:34 AM Dec 6): regen +15 % on T-069's 16.4 s
+			expect.near(c.Max / c.RegenPerSecond, 16.4 / 1.15, 0.1, "empty -> full regen")
+			expect.near(c.RegenDelay, 0.3, 1e-9, "regen delay")
+			-- sim: empty at t = 0, stand still; full at RegenDelay + 16.4 s (dt 1/60)
+			local s = Stamina.new(0)
+			Stamina.spend(s, c.Max, 0)
+			local t, dt = 0, 1 / 60
+			while s.value < c.Max and t < 30 do
+				t += dt
+				Stamina.tick(s, dt, t, false)
+			end
+			expect.near(t, c.RegenDelay + c.Max / c.RegenPerSecond, 2 * dt, "full again")
 		end
-		expect.near(t, c.RegenDelay + c.Max / c.RegenPerSecond, 2 * dt, "full again")
-	end)
+	)
 
-	test("recharging from 50 for 1 s -> 80, ignoring the delay", function()
+	test("recharging from 50 for 1 s -> 50 + RechargePerSecond (84.5, T-222), ignoring the delay", function()
 		local s = Stamina.new(0)
 		Stamina.spend(s, 50, 0)
 		Stamina.tick(s, 1, 1, true)
-		expect.near(s.value, 80, 1e-9)
+		expect.near(s.value, 50 + Config.Stamina.RechargePerSecond, 1e-9)
+		expect.near(s.value, 84.5, 1e-9, "T-222: 30 x 1.15")
 	end)
 
 	test("spend 20 with 15 left fails and changes nothing", function()

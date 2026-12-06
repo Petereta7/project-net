@@ -130,7 +130,7 @@ local SPECS: { [Mode]: { SliderSpec } } = {
 			key = "Power",
 			label = "Power",
 			hint = "How hard the set pushes the ball (Set only)",
-			paths = { "Set.MaxSpeed", "Set.MinSpeed" },
+			paths = { "Set.MaxSpeed", "Set.MaxSpeedLevel", "Set.MinSpeed" }, -- T-225: the set power as a whole
 		},
 		AIR_DRAG,
 	},

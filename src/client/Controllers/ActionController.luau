@@ -593,7 +593,7 @@ local function fireSet(root: BasePart, back: boolean, charge: number, clientTime
 		clientTime = clientTime,
 		setBack = back,
 		root = root.CFrame,
-		setCharge = charge, -- T-096 part 2: camera look x lerp(Set.MinSpeed, Set.MaxSpeed, charge)
+		setCharge = charge, -- T-096 part 2: camera look x lerp(Set.MinSpeed, full speed, charge) (T-225: lifted, TouchMath.setLaunchDirection)
 	}
 	sendTouch(payload)
 	disarmOnOwnTouch(payload.kind, payload.clientTime) -- R-098 / R-100

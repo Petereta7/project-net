@@ -1427,8 +1427,9 @@ end
 -- T-096 part 3 step 3 (A-109's capped fall-back, Bot.SetByTempo 1): when no (hitter, tempo) option is reachable and
 -- ready, the best set a player could make toward `point`: the flight time in [Set.TempoQuick, Set.TempoHigh]
 -- (BotBrain.MAX_SET_GRID steps) whose launch through the hitting height over the point (setHitY) needs the least
--- speed, that launch's look, and the charge for its speed at `power` (charge 1 when it needs more than Set.MaxSpeed:
--- the ball falls short of the point, as a player's would). Tempo "Max"; never faster than Set.MaxSpeed x power.
+-- speed, that launch's look (T-225: the lift inverted), and the charge for its speed at `power` (charge 1 when it
+-- needs more than that look's full speed: the ball falls short of the point, as a player's would). Tempo "Max";
+-- never faster than the full speed x power.
 BotBrain.MAX_SET_GRID = 0.01
 function BotBrain.maxSet(contact: Vector3, point: Vector3, power: number?): TempoPlan?
 	local p = power or 1
@@ -1455,8 +1456,10 @@ function BotBrain.maxSet(contact: Vector3, point: Vector3, power: number?): Temp
 		return nil
 	end
 	local v = bestV :: Vector3
-	local charge = TouchMath.setChargeFor(v.Magnitude / p) -- T-140: against the ball-time set speeds
-	return { tempo = "Max", look = v.Unit, charge = charge, flight = bestF, target = target }
+	-- T-225: the look whose lifted set launches along v (the solved path; its full speed bounds the charge)
+	local look = TouchMath.setLookFor(v.Unit) or v.Unit
+	local charge = TouchMath.setChargeFor(v.Magnitude / p, TouchMath.pitchDegrees(look)) -- T-140: ball-time set speeds
+	return { tempo = "Max", look = look, charge = charge, flight = bestF, target = target }
 end
 
 -- R-148: the touch power the server will build `setter`'s Set at, contact at game time `tc`: the client's guess

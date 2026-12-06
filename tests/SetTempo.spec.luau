@@ -3,7 +3,10 @@
 -- mirrors the horizontal part, keeps the elevation) at lerp(Set.MinSpeed, Set.MaxSpeed, charge) x power. No apex /
 -- pitch tables, no tempo categories, no snapping. Tempo = timing (human 8:20 PM): TouchMath.setLaunchFor solves the
 -- look + charge that reach a spot at a flight time (bots, part 3). Sets in every body state, diving included (8:24 PM).
--- Real Config (T-155 one ball): Set feel g = Ball.Gravity 80, drag Ball.Drag 0.2; MinSpeed 33.4, MaxSpeed 63.5 (was 20 / 56 on g 65.6, drag 0.12).
+-- Real Config (T-155 one ball): Set feel g = Ball.Gravity 80, drag Ball.Drag 0.2; MinSpeed 33.4 (was 20 / 56 on g 65.6, drag 0.12).
+-- T-225 (human 9:13 AM Dec 6): the launch is the look lifted by Set.Lift (fading out by Set.LiftFade) at a full speed from
+-- Set.MaxSpeedLevel (level) to Set.MaxSpeed (>= LiftFade); the rows here read those through Config / TouchMath, the fit
+-- itself is tests/SetLift.spec.
 
 local BallSim = require("../src/shared/BallSim")
 local Config = require("../src/shared/Config")
@@ -67,11 +70,19 @@ return function(test)
 		"live tuning: MinSpeed / MaxSpeed are read at use time",
 	})
 	test("setSpeed: lerp(MinSpeed, MaxSpeed, charge), a tap = MinSpeed, clamped, monotone", function()
+		local lo, hi, level = Config.Set.MinSpeed, Config.Set.MaxSpeed, Config.Set.MaxSpeedLevel
 		expect.near(TouchMath.setSpeed(0), 33.4, 1e-12, "tap (T-155 MinSpeed 33.4)")
-		expect.near(TouchMath.setSpeed(0.5), 48.45, 1e-12, "half")
-		expect.near(TouchMath.setSpeed(1), 63.5, 1e-12, "full (T-155 MaxSpeed 63.5)")
+		expect.near(TouchMath.setSpeed(0.5), (lo + hi) / 2, 1e-12, "half")
+		expect.near(
+			TouchMath.setSpeed(1),
+			hi,
+			1e-12,
+			"full (T-225: no pitch = a look >= LiftFade = MaxSpeed)"
+		)
+		expect.near(TouchMath.setSpeed(1, 0), level, 1e-12, "full, level look (T-225 MaxSpeedLevel)")
+		expect.near(TouchMath.setSpeed(0, 0), 33.4, 1e-12, "tap, level look: MinSpeed")
 		expect.near(TouchMath.setSpeed(-2), 33.4, 1e-12, "clamped low")
-		expect.near(TouchMath.setSpeed(7), 63.5, 1e-12, "clamped high")
+		expect.near(TouchMath.setSpeed(7), hi, 1e-12, "clamped high")
 		local last = -math.huge
 		for i = 0, 20 do
 			local s = TouchMath.setSpeed(i / 20)
@@ -90,7 +101,9 @@ return function(test)
 				for _, charge in { 0, 0.3, 1 } do
 					for _, power in { 1, 0.7 } do
 						local traj = setFrom(CONTACT, look, charge, false, power)
-						local want = look.Unit * (TouchMath.setSpeed(charge) * power)
+						-- T-225: the lifted launch direction at the look pitch's full speed
+						local want = TouchMath.setLaunchDirection(look, Vector3.xAxis, false)
+							* (TouchMath.setSpeed(charge, TouchMath.pitchDegrees(look)) * power)
 						expect.vecNear(traj.v0, want, 1e-5, `{name} charge {charge} power {power}`)
 						expect.vecNear(traj.p0, CONTACT, 1e-5, `{name}: contact`)
 					end
@@ -102,7 +115,14 @@ return function(test)
 			expect.equal(TouchMath.setFlightTime(down), nil)
 			-- a zero look falls back to the facing (horizontal)
 			local zero = setFrom(CONTACT, Vector3.zero, 1)
-			expect.vecNear(zero.v0, Vector3.xAxis * 63.5, 1e-5, "zero look -> facing")
+			-- T-225: a level look: lifted by Set.Lift at MaxSpeedLevel
+			local lift = math.rad(Config.Set.Lift)
+			expect.vecNear(
+				zero.v0,
+				Vector3.new(math.cos(lift), math.sin(lift), 0) * Config.Set.MaxSpeedLevel,
+				1e-4,
+				"zero look -> facing"
+			)
 		end
 	)
 
@@ -141,7 +161,7 @@ return function(test)
 	)
 
 	test(
-		"the long set (T-155): full charge at a 45° up-and-out look comes back to the contact height ~43.7 studs out (MaxSpeed 63.5)",
+		"the long set (T-225, was T-155's 43.7 studs): full charge at a 45° look leaves along the look at Set.MaxSpeed and comes back to the contact height ~ 91.6 studs out",
 		function()
 			local _, dist, flight = measure(setFrom(CONTACT, aimAt(45, 0), 1))
 			print(
@@ -151,8 +171,17 @@ return function(test)
 					flight
 				)
 			)
-			-- human 2:05 PM Nov 30 (Q-066 (c)): "full sets now travel ~44 studs"; T-155 keeps that on the one-ball feel
-			expect.near(dist, 43.7, 0.5, "45° full charge ~ 43.7 studs")
+			-- T-225 (human 9:00 AM Dec 6: "a full power 45 degree set should land directly back middle from baseline";
+			-- was Q-066 (c)'s ~44 studs): no lift at 45, the full speed is Set.MaxSpeed (tests/SetLift.spec fits it)
+			local traj = setFrom(CONTACT, aimAt(45, 0), 1)
+			expect.vecNear(traj.v0.Unit, aimAt(45, 0), 1e-6, "45°: along the look (no lift)")
+			expect.near(
+				traj.v0.Magnitude,
+				BallSim.ballSpeed(Config.Set.MaxSpeed),
+				1e-4,
+				"45°: Set.MaxSpeed (ball time)"
+			)
+			expect.near(dist, 91.6, 0.5, "45° full charge ~ 91.6 studs back at the contact height")
 			-- teeth: MaxSpeed 56 on the one-ball feel (g 80, drag 0.2) comes back down at 34.6, well short
 			Tune.withOverrides({ ["Set.MaxSpeed"] = 56 }, function()
 				local _, old = measure(setFrom(CONTACT, aimAt(45, 0), 1))
