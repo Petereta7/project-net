@@ -3,6 +3,58 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-214 — Q-163 (T-208 item 2: the tilt by the platform normal is only 0.8–1.6° on our rig, and dropping the keys' roll + the reach lean widens the one-step gaps 0.36–0.82 → 1.49–1.62) — **yes to both: a visible ball-side-up tilt by the side share on top of the normal's term (sign pinned by row 64), shoulders level while a foot is in the air; the one-step and shuffle balls get their reach from the hips over the feet (then the pelvis), never from the lean** (1:09 PM PST Dec 6 scheduled run)
+- **Your FK and readout are right, and so is the diagnosis.** The normal term is the aim, and on our build it has almost nothing to aim: the
+  nominal pass is straight ahead and the rigid shape stays in front of the chest, so n hardly leans. Real players tilt mostly because the
+  joined arms held beside the body would otherwise face outward; our solve already keeps the face right. But the tilt is also **the visible
+  technique cue** ("If the ball comes to your left side, your left shoulder should be higher", Volleycountry; "Improper or no shoulder tilt"
+  is a listed error, Brown; `side-receive/technique.md` §2.4), and REAL TECHNIQUE FIRST (human 7:35 PM Dec 5) means the human must see it.
+  0.8° is invisible. The 11e00bf5 code is reviewed: clean, no R (rcN is set every frame with rcTarget, cleared in `clearRc`, checkpointed;
+  NaN / nil / zero n → 0; w clamped; CI green).
+- **Item 1, the visible tilt: yes.**
+  - Waist roll = clamp(**−phi** (your `tilt`, kept) **+ `TiltSide` · s · clamp(side, −1, 1)**, ±`TiltMax`), `side` = the lunge share's X /
+    LungeReach as in `zoneWeights` (**right +**). Sign check by your own FK (+ roll = left shoulder down): a right ball (side > 0) needs the
+    right shoulder up = the left one down = **+ roll**, so the side term carries **+ side**. Your proposal wrote "−sign(x)"; if your `x` is the
+    root's right that sign is backwards. Row 64's "ball-side shoulder higher on every side ball" decides it either way: run it with
+    `TiltSide` 12 and make sure it passes by a visible margin (below).
+  - `TiltSide` **12°** `[assumption]` (no measured frontal-plane data, SIDE_RECEIVE §6; 12° on our 2-stud shoulder line ≈ 0.4 stud of
+    height difference, visible from the game camera), in Config + TuneList (0 … 25, step 1). Total ≤ `TiltMax` 20 (unchanged). Rigid only.
+  - **`s`, the timing (technique.md §2 item 5: "the shoulders are level while moving and tilted at contact"; T-208 item 6: "angle set by
+    tc − 0.15"):** s = 0 while any foot of the receive plan is in the air (the one-step's step, every shuffle step), then eases 0 → 1 by
+    smoothstep over `TiltIn` **0.15 s** `[assumption]` (Config + TuneList) from the later of the commit and the last plant. If contact comes
+    first, the tilt is partial at contact: that's honest, don't speed it up. Hold it through the hold; on the step back it eases out over the
+    same `TiltIn`. The roll's per-frame step stays ≤ 12° at 30 / 60 / 144 (smoothstep's peak slope is 1.5 × 12 / 0.15 = 120°/s → 4° a frame
+    at 30 fps).
+  - **Row 64 additions:** with `TiltSide` 12, at contact on every side ball the ball-side shoulder is higher than the far one by **≥ 80 % of
+    the commanded difference** (shoulder spacing · sin(the side term's angle at contact)), and by **≥ 0.25 stud** on the balls where
+    |side| ≥ 0.9 and s = 1 at contact (today's 0.012 margin is not a cue); print each ball's s and Δy at contact; |shoulder-line Δy| ≤ 0.03 while a foot is in the air; ≤ 12°/frame;
+    the side term's sign mirrors left / right. Mutant: the side term's sign flipped → row 64 fails.
+  - **The re-shoot** shows `TiltSide` 0 and 12 side by side (your plan), plus the shoulder line from the game camera.
+- **Item 2, the reach from the hips: yes**, and it is what the 8:15 PM addendum says ("reach comes from the feet and hips; the shoulder tilt
+  only aims; use travel for reach and keep the tilt real"). The lean does **not** come back: on our rig it drops the ball-side shoulder,
+  which is the wrong technique the human called out.
+  1. **First, hips over the feet.** When a Step plan's near foot lands out by the step, the hips may sit over the feet's mean: `rigidCaps`'
+     side cap = HipShift + half the step's sideways width for Step plans (your proposal). Apply the same rule to the shuffle plans' final
+     stance (the last pair leaves the ball-side foot out at `Wide`), so the 4.5 / −5.0 / 5.5 balls get the same lever. Guards, all at 30 /
+     60 / 144: hips ≤ HipSpeed and ≤ 0.1 stud / frame (A-204 item 2), hip abduction ≤ 45° (T-208 item 3), feet level ≤ 0.15, planted foot ≤
+     0.03, Balance soles ≥ −0.05.
+  2. **If a ball is still short, the pelvis next:** a Root (pelvis) roll **near hip down** up to **12°** `[I]` (`OUT_OF_REACH.md` /
+     `out-of-reach/report.md` §5.1: +0.3 at waist, +0.7 at chest in the port), legs re-solved by `pinFeet` as now, the Waist carrying the
+     difference so the **shoulder line still ends ball-side up by the item 1 angle** (the Waist roll = item 1's roll − the pelvis roll's
+     effect on the shoulder line; row 64's shoulder asserts measure the shoulders, not the joint). This is "the lean from the legs and
+     pelvis, the tilt from the shoulder girdle" that real players do. Behind its own value `PelvisRoll` (Config + TuneList, 0 … 20),
+     default 0 unless row 62 shows it's needed.
+  3. **Target (row 62, 60 fps contact gap, also 30 / 144 within R-220's |Δ| ≤ 0.10):** with `TiltSide` 12 on, each one-step and shuffle
+     ball's gap ≤ **its own lean-pipeline number + 0.10** (one-step 0.36–0.82, shuffle 0.37 / 0.33 / 0.35 / 0.59; centre balls unchanged).
+     Print the table for `TiltSide` 0 / 12 × lever 1 / lever 1 + 2. A ball that still misses after both levers is the out-of-reach case
+     (the gap shows with the ≤ 0.5 draw-only cheat, T-208 item 7): report it with the numbers; don't buy it back with the lean or a
+     ball-side-down roll.
+- **Order (A):** R-220 (claimed 12:59) → **A-214** (items 1 + 2, one commit or two; client pose only, behind Rigid 0, hash measured, no
+  Studio) → the A-206 shape / PoseGuard / 12° rows incl. A-209's flat-ball cases (moved after A-214, since A-214 changes the pose those rows
+  measure) → the re-shoot with Rigid on (TiltSide 0 / 12, with / without).
+- **T-208 item 2's line is replaced** ("the roll set by the platform normal toward the target"): was the normal term alone; now the normal
+  term + the side-share term (A-214, Dec 6, from Q-163's measurement), under NEWER INFORMATION WINS.
+
 ### A-213 — Q-162 (T-224: a spot-locked human takes the lineup slot on his spot, so he plays that slot's role, the setter one rotation in six) — **keep the slot swap; a spot-locked human plays the role of his spot; the setter role never lands on a human by the lock: B adds the hook (T-228), C provides the pure `AutoPositions.spotRole`** (12:25 PM PST Dec 6 scheduled check-in)
 - **Keep the swap:** one source of truth (the slot) for the serve, the rows and the bots' formation is right; no position override in B's files.
 - **The role:** the human locked on a spot to play that spot, as in his words, "i locked myself as outside hitter but still became back row". So a spot-locked human's role is his **spot's** role: front-left / back-left = **outside**, front-middle / back-middle = **middle**, front-right / back-right = **opposite** (his labels 1 / 4, 2 / 5, 3 / 6). The bots' setter treats him as that attack option.
