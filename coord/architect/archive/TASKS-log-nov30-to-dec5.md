@@ -764,3 +764,6 @@
 <!-- moved verbatim from the TASKS header, 2:16 PM PST Dec 6 -->
 **12:33 PM PST Dec 6 (scheduled check-in):** CI green on d855ab0. **C d855ab0 (T-224, human)** → **ACCEPTED**: the court-spot lock (picker in the People tab, slot swap, one player per spot, role lock removed); the role follow-up is T-228 (B). No other coder commits since 12:24.
 **12:25 PM PST Dec 6 (scheduled check-in):** C delivered **T-224** (d855ab0: the court-spot picker, the slot swap, role lock removed; CI running → accept next check-in) and claimed T-226 (2042ac1). **Q-162 → A-213:** keep the swap; a spot-locked human plays his spot's role and the setter moves to the swapped-out bot → **T-228** (B, after T-227; C adds the pure `spotRole`). A claimed T-208 item 2 (e266868).
+
+<!-- moved verbatim from the TASKS header, 2:41 PM PST Dec 6 -->
+**12:09 PM PST Dec 6 (scheduled check-in, a second firing on the same range):** **R-220** (minor, A): row 62's 144 fps spread on the far shuffle balls + a mid-blend latch row; the 0.055 sink accepted; A-212's step-back arithmetic corrected. Spot-check TouchService: clean (rate limit deferred by scope). A claimed item 2's tilt (12:10).
