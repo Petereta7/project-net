@@ -1862,6 +1862,13 @@ local Config = {
 			StepStop = 0.1,
 			HipBack = 0.6,
 			HipUp = 0,
+			-- T-208 part A step 1: the receive layer's arms as one rigid platform (ArmReach.rigidReceive: the hips take
+			-- what the joined shape can't reach inside HipShift / HipBack / ForeHips / DropMax / HipUp, net of the body
+			-- layer's own shift, at most HipSpeed studs/s; the ankles stay; one shared shoulder step aims it) instead of
+			-- solvePlatform's per-hand aims. 0 = today's per-hand solve. Flipped after the T-208 re-shoot (the human's
+			-- with / without). The step-shuffle travel (Travel) joins with the footwork wiring (step 2).
+			-- FLAG A made:T-208 decide:T-208 rule:none state:BUILT
+			Rigid = 0, -- T-208 (discrete)
 			ZoneKeys = {
 				-- T-205 (human 4:15 PM Dec 5): the trunk stays square to the root's look (the camera with ShiftLock): no Waist
 				-- yaw, no near-hip turn-out; the side reach is the sideways lean (Waist roll, inside shoulder down), the wide

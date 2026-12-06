@@ -7881,3 +7881,39 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
 - **Checks:** `lune run tools/check_all` -> `PASS: all 7 checks (298 s; step 4 local; cache + affected 36 of 300 specs)`; default hash `5afd20dc -> 5afd20dc`.
 - **Next (A):** T-208 part A wiring (hips → rigid platform in `armReach`, the warn-once on `skew > SkewWarn`, item 2's tilt through the
   Waist, footwork into `body`, the shape / PoseGuard / A-204 item 2 rows, the re-shoot). Part 2d waits on Q-156.
+
+### T-208 part A step 1 — DONE: the rigid platform in the receive layer behind `Anim.ReceiveContact.Rigid` (BUILT, default 0) (Coder A)
+- **What it does (Rigid 1):** in `armReach`'s Receive branch, after the body layer and the lean, `ArmReach.rigidReceive` replaces
+  `solvePlatform`'s per-hand aims:
+  1. the hips take what the joined shape can't reach (`hipsForRigidPlatform`) inside `ReceiveContact.rigidCaps`: HipShift
+     sideways, HipBack behind, ForeHips ahead, DropMax down, HipUp up, **net of the body layer's own shift this frame**, scaled by
+     the IK weight, moved at most HipSpeed x dt from last frame's shift (`st.rcHip`, checkpointed; a throttled frame holds it);
+  2. the legs re-solve so both ankles stay where the body layer put them (`ArmReach.hipsShifted` = feetPin / pinFeet / footPlant);
+  3. one shared shoulder step aims the shape from the final torso (`solveRigidPlatform`); then today's `limitAngles` + apply at w.
+  - **Planted feet limit the hips (found on the way):** a sideways shift the legs can't stand under makes pinFeet drop the Root
+    (0.52 at 0.8 studs, 0.97 at 1.0, past DropMax), which lowers the platform, or lets legIK move an ankle (0.58). So the
+    helper keeps the fraction k of the shift (golden-section, 8 rounds) with the least final miss, refusing any k whose total drop
+    passes caps.down or whose ankles move > 0.03. 0.8 sideways: kept 0.62, miss 0.288 (the whole shift: 0.391).
+  - **Let-go:** any frame without the rigid solve (hold change, no contact ahead, T-161 path, flag turned off mid-reach) eases
+    `rcHip` back to zero at HipSpeed over planted feet: no hip pop.
+  - **R-211's warn-once** is in (`warnSkew`, behind `isStudio`, once per character, weak-keyed).
+  - The step-shuffle travel (Travel 3.0) is **not** in the caps yet: it needs the footwork wiring (step 2), since planted feet give
+    the hips only ~0.4 sideways.
+- **Rows** (`tests/ReceiveContact.spec` 50–53, `tests/ArmReach.spec` row 16):
+  - row 51, the 243-point grid at full weight: within 0.15, per-hand **21 (9 %)** vs rigid **15 (6 %)**; rigid + the 0.5 cheat
+    45 (19 %); mean gap 2.04 → 2.09. Shape: spacing drift **0.0000**, elbow drift **0.0000°** (per-hand splits the arms to get
+    its 21); ankles ≤ 0.030; rigid hip shift ≤ 1.04; skew ≤ SkewWarn everywhere.
+  - row 52, the 10 Studio balls frame by frame: hips 8.06 / 7.69 / 7.12 studs/s at 30 / 60 / 144 (cap 12); ankles ≤ 0.0298.
+    Worst joint step per 1/60 s: rigid 12.8 / 16.7 / 30.9 vs **per-hand 16.7 / 18.8 / 28.8 on the same frames**. Both are worst on
+    the body layer's legs / shoulders (left-low LeftKnee at 144): the 12° row (A-204 item 2) is still open for part A, and this
+    step neither causes nor fixes it. Not asserted here; printed.
+  - Coverage reading: with the feet planted, rigid ≈ per-hand on reach and keeps the hands together. The reach the human asked
+    for ("body goes to ball") comes from the footwork / travel wiring next, which is why the flag stays 0 until then + the re-shoot.
+- **Mutants, 3 of 3 killed:** (m51) rigidCaps ignoring the body's shift → row 50. (m52) no planted-foot guard → rows 51 / 52
+  (ankles 0.66 / 0.60). (m53) no maxMove limit → ArmReach row 16.
+- **Hash:** client pose only (Config / TuneList gain a client-only knob). `lune run tools/default_hash` measured **5afd20dc** (inputs 619a32bf4f4c), recorded; check_all: `5afd20dc -> 5afd20dc`.
+- **Studio:** none (flag 0; the re-shoot comes with the footwork step).
+- **Checks:** `lune run tools/check_all` -> `PASS: all 7 checks (428 s; step 4 local; cache + affected full)`; 3331 tests. Earlier runs failed and were fixed: stylua drift after the spec edit, then CoordFiles' STATUS heading lint.
+- **Next (A):** T-208 part A step 2: the footwork wiring (`footwork` / `footworkAt` → the body layer's feet, Travel into the
+  caps, step back after the hold, catch-up ≤ 0.35 s), item 2's tilt through the Waist (ball-side up), then the A-206 shape /
+  PoseGuard / A-204 item 2 rows and the re-shoot. Part 2d waits on Q-156.

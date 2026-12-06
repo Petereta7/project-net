@@ -792,6 +792,121 @@ function ArmReach.hipsForRigidPlatform(
 	return shift, solved, miss, step, out
 end
 
+-- T-208 part A step 1: the receive layer's rigid platform (BodyAnimator's Receive branch under
+-- Anim.ReceiveContact.Rigid; replaces solvePlatform's per-hand aims). From `pose` (the body layer and the lean already
+-- on it): the hips take what the joined shape can't reach (hipsForRigidPlatform inside `caps`, scaled by `w`, moved at
+-- most `maxMove` studs from `prevShift`); the legs re-solve so both ankles stay where `pose` had them
+-- (PoseMath.feetPin / pinFeet: a Root drop the legs need is taken); then the one shared shoulder step aims the shape
+-- from the final torso (solveRigidPlatform). The arms are not applied: the caller step-limits `solved` and applies it
+-- at `w` (only the shoulder pitch differs from `pose`, by the same step on both arms, so the shape stays whole at every
+-- weight). Returns the body pose (hips + legs moved), `solved` ({ pitch, roll, yaw, elbow } per side) and the info:
+-- `shift` (root axes, studs, added to the Root offset; the feed-back for `prevShift`), `miss` (the platform point's
+-- miss at full weight, by FK), `step` (deg) and `skew` (R-211: the pivots' offset across torso X).
+local RIGID_FOOT = 0.03 -- studs: a planted ankle moved further than this by the hip shift = the shift is refused
+local RIGID_SEARCH = 8 -- golden-section rounds for the hip shift's kept fraction (0.618^8: k to ~0.02)
+export type RigidLegs = { hipHalfWidth: number, thigh: number, shin: number, reach: number }
+export type RigidInfo = { shift: Vector3, miss: number, step: number, skew: number }
+-- `pose` with the hips moved by `shift` (root axes, studs, added to the Root offset) over planted feet: both ankles stay
+-- where `pose` has them (PoseMath.feetPin at legs.reach / pinFeet; a Root drop the legs need is taken), then footPlant.
+-- A ~zero shift returns `pose` itself. Also the rigid layer's let-go (BodyAnimator eases the last shift back to zero).
+function ArmReach.hipsShifted(pose: Pose, shift: Vector3, legs: RigidLegs): Pose
+	if not (shift.Magnitude > 1e-6) then
+		return pose
+	end
+	local feet = PoseMath.feetPin(pose, legs.reach, legs.hipHalfWidth, legs.thigh, legs.shin)
+	local rootJ: JointPose = pose.Root or EMPTY
+	local moved = table.clone(pose)
+	moved.Root = {
+		pitch = rootJ.pitch,
+		roll = rootJ.roll,
+		yaw = rootJ.yaw,
+		offset = (rootJ.offset or Vector3.zero) + shift,
+	}
+	return PoseMath.footPlant(PoseMath.pinFeet(moved, feet, 1))
+end
+function ArmReach.rigidReceive(
+	rootCF: CFrame,
+	pose: Pose,
+	target: Vector3,
+	rig: ArmRig,
+	proximal: number,
+	caps: HipCaps,
+	legs: RigidLegs,
+	w: number,
+	prevShift: Vector3?,
+	maxMove: number?
+): (Pose, { [Side]: { number } }, RigidInfo)
+	w = math.clamp(if w == w then w else 0, 0, 1)
+	local torso0 = ArmReach.torsoFrame(rootCF, pose, rig)
+	local want = ArmReach.hipsForRigidPlatform(torso0, pose, target, rig, proximal, rootCF, caps)
+	-- planted feet: a hip shift the legs can't stand under drops the Root (pinFeet), which lowers the platform; the
+	-- shift kept is the fraction k of `want` with the least miss once that drop is counted, its total drop (the shift's
+	-- own + the legs') inside caps.down (golden-section on k; the miss along k is one dip in practice, and k = 1 / 0
+	-- are tried first)
+	local y0 = ((pose.Root or EMPTY).offset or Vector3.zero).Y
+	local feet0 = PoseMath.anklePoints(pose, legs.hipHalfWidth, legs.thigh, legs.shin)
+	local function missAt(k: number): number
+		local sh = want * k
+		local b = ArmReach.hipsShifted(pose, sh, legs)
+		local down = y0 - ((b.Root or EMPTY).offset or Vector3.zero).Y
+		if down > math.max(caps.down, 0) + 1e-4 and k > 0 then
+			return math.huge
+		end
+		if k > 0 then
+			-- a shift the legs can't land both ankles under (legIK's limits) would move a planted foot: not allowed
+			local feet = PoseMath.anklePoints(b, legs.hipHalfWidth, legs.thigh, legs.shin)
+			for _, side in BOTH do
+				if ((feet :: any)[side] - (feet0 :: any)[side]).Magnitude > RIGID_FOOT then
+					return math.huge
+				end
+			end
+		end
+		local _, m =
+			ArmReach.solveRigidPlatform(ArmReach.torsoFrame(rootCF, b, rig), b, target, rig, proximal)
+		return m
+	end
+	local k = 1
+	if want.Magnitude > 1e-6 then
+		local m1, m0 = missAt(1), missAt(0)
+		if m1 > 1e-3 then
+			local lo, hi = 0, 1
+			local g = (math.sqrt(5) - 1) / 2
+			local a, b = hi - g * (hi - lo), lo + g * (hi - lo)
+			local ma, mb = missAt(a), missAt(b)
+			for _ = 1, RIGID_SEARCH do
+				if ma <= mb then
+					hi, b, mb = b, a, ma
+					a = hi - g * (hi - lo)
+					ma = missAt(a)
+				else
+					lo, a, ma = a, b, mb
+					b = lo + g * (hi - lo)
+					mb = missAt(b)
+				end
+			end
+			local best, mBest = 1, m1
+			for _, c in { { 0, m0 }, { a, ma }, { b, mb } } do
+				if c[2] < mBest - 1e-6 then
+					best, mBest = c[1], c[2]
+				end
+			end
+			k = best
+		end
+	end
+	local shift = want * (k * w)
+	if prevShift and maxMove then
+		local move = shift - prevShift
+		local cap = math.max(maxMove, 0)
+		if move.Magnitude > cap then
+			shift = prevShift + (if cap > 0 then move.Unit * cap else Vector3.zero)
+		end
+	end
+	local body = ArmReach.hipsShifted(pose, shift, legs)
+	local torso1 = ArmReach.torsoFrame(rootCF, body, rig)
+	local solved, miss, step, _, skew = ArmReach.solveRigidPlatform(torso1, body, target, rig, proximal)
+	return body, solved, { shift = shift, miss = miss, step = step, skew = skew }
+end
+
 -- Test readout: the Levenberg-Marquardt steps the last ArmReach.solve took.
 function ArmReach._iterationsForTests(): number
 	return lastIterations

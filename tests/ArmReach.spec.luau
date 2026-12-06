@@ -1126,4 +1126,89 @@ return function(test)
 			expect.truthy(dl < -0.1 and dr > 0.1, "WaistLeft lowers the left (ball-side) shoulder")
 		end
 	)
+	test(
+		"T-208 part A row 16: rigidReceive = hips (capped, rate-limited, scaled by w) over planted feet, then the shared step",
+		function()
+			local P = Config.Anim.ReceiveContact :: any
+			local PROX = P.Proximal :: number
+			local root = RigFK.rootCFrame("T062")
+			local legs = {
+				hipHalfWidth = 0.5,
+				thigh = 0.863,
+				shin = 0.9725,
+				reach = Config.Anim.FootPin.Reach :: number,
+			}
+			local caps =
+				{ side = P.HipShift, back = P.HipBack, fore = P.ForeHips, down = P.DropMax, up = P.HipUp }
+			local p = pose("Stance")
+			local torso = ArmReach.torsoFrame(root, p, RIG)
+			local p0 = ArmReach.platformPoint(torso, p, RIG, PROX)
+			local function ankles(q: PoseMath.Pose): any
+				return PoseMath.anklePoints(q, legs.hipHalfWidth, legs.thigh, legs.shin)
+			end
+			-- a zero shift returns the pose itself
+			expect.equal(ArmReach.hipsShifted(p, Vector3.zero, legs), p, "zero shift: the pose itself")
+			-- a target 0.3 to the right: the hips take it (full weight), the feet stay
+			local target = p0 + root.RightVector * 0.3
+			local body, solved, info = ArmReach.rigidReceive(root, p, target, RIG, PROX, caps, legs, 1)
+			expect.near(info.shift.X, 0.3, 0.02, "the hips take the sideways reach")
+			expect.truthy(info.miss <= 0.02, `the platform lands ({info.miss})`)
+			local a0, a1 = ankles(p), ankles(body)
+			for _, side in { "Left", "Right" } do
+				expect.truthy((a1[side] - a0[side]).Magnitude <= 0.03, `{side} ankle stays`)
+			end
+			expect.near(
+				solved.Left[1] - solved.Right[1],
+				((p.LeftShoulder or {}).pitch or 0) - ((p.RightShoulder or {}).pitch or 0),
+				1e-9,
+				"one shared step"
+			)
+			-- 0.8 over planted feet: the full shift would drop the Root (the legs can't stand under it) and lower the
+			-- platform; the kept fraction misses less than the whole shift would, and the total drop stays in caps.down
+			local wide = p0 + root.RightVector * 0.8
+			local wBody, _, wInfo = ArmReach.rigidReceive(root, p, wide, RIG, PROX, caps, legs, 1)
+			local whole = ArmReach.hipsShifted(
+				p,
+				ArmReach.hipsForRigidPlatform(torso, p, wide, RIG, PROX, root, caps),
+				legs
+			)
+			local _, mWhole =
+				ArmReach.solveRigidPlatform(ArmReach.torsoFrame(root, whole, RIG), whole, wide, RIG, PROX)
+			print(
+				string.format(
+					"[T-208 part A] 0.8 sideways over planted feet: kept shift %.2f, miss %.3f (whole shift: miss %.3f)",
+					wInfo.shift.X,
+					wInfo.miss,
+					mWhole
+				)
+			)
+			expect.truthy(wInfo.miss < mWhole - 0.05, "the kept fraction misses less than the whole shift")
+			local drop = ((p.Root or {}).offset or Vector3.zero).Y
+				- ((wBody.Root or {}).offset or Vector3.zero).Y
+			expect.truthy(drop <= caps.down + 1e-4, `total drop {drop} inside caps.down`)
+			-- weight scales the hips
+			local _, _, half = ArmReach.rigidReceive(root, p, target, RIG, PROX, caps, legs, 0.5)
+			expect.near(half.shift.X, info.shift.X * 0.5, 1e-6, "w 0.5: half the shift")
+			-- the rate limit: from zero at most maxMove
+			local _, _, lim =
+				ArmReach.rigidReceive(root, p, target, RIG, PROX, caps, legs, 1, Vector3.zero, 0.2)
+			expect.near(lim.shift.Magnitude, 0.2, 1e-6, "maxMove 0.2 from zero")
+			local _, _, held =
+				ArmReach.rigidReceive(root, p, target, RIG, PROX, caps, legs, 1, Vector3.new(0.3, 0, 0), 0)
+			expect.near(
+				(held.shift - Vector3.new(0.3, 0, 0)).Magnitude,
+				0,
+				1e-9,
+				"maxMove 0 (a throttled frame) holds"
+			)
+			-- the caps bind
+			local far = p0 + root.RightVector * 3
+			local _, _, capped = ArmReach.rigidReceive(root, p, far, RIG, PROX, caps, legs, 1)
+			expect.truthy(math.abs(capped.shift.X) <= caps.side + 1e-5, "side cap")
+			expect.truthy(capped.miss > 1.5, "past the cap the shape stops short (the gap shows)")
+			-- NaN weight: nothing moves
+			local _, _, nan = ArmReach.rigidReceive(root, p, target, RIG, PROX, caps, legs, 0 / 0)
+			expect.near(nan.shift.Magnitude, 0, 1e-9, "NaN weight: no shift")
+		end
+	)
 end

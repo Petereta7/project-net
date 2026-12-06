@@ -239,6 +239,7 @@ type CharState = {
 	rcReal: Vector3?,
 	rcNudge: { key: any, gap: Vector3, tc: number }?,
 	rcBody: RcBody?, -- T-202 part 2b: the body layer's inputs (budget, zones, weight, the planted ankles it steps from)
+	rcHip: Vector3?, -- T-208 part A step 1: the rigid platform's hip shift last frame (root axes; the HipSpeed cap's start)
 	diveRc: ReceiveContact.DiveState, -- T-202 part 2c item 10: the dive's forearm contact, latched once per dive shot
 	diveSolve: { [string]: { number } }, -- T-202 part 2c item 10: the reaching arm's last solve (warm start, step limit)
 	animator: Animator?, -- T-202 part 2a: the rig's Animator (EvaluationThrottled), found lazily
@@ -1385,6 +1386,7 @@ local function clearRc(st: CharState, keepBody: boolean?)
 	st.rcReal, st.rcNudge = nil, nil
 	if not keepBody then
 		st.rcBody = nil
+		st.rcHip = nil
 	end
 end
 
@@ -1413,6 +1415,22 @@ local function rcBodyLayer(st: CharState, pose: Pose, w: number, dt: number, rcP
 	return out
 end
 
+-- R-211: the rigid platform's shoulder pivots off one torso-X line (ArmReach.pivotSkew > SkewWarn) bend the joined shape;
+-- warned once per character in Studio (a diagnostic, never in a live server's output)
+local skewWarned: { [Model]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+local function warnSkew(st: CharState, skew: number)
+	if isStudio and skew > ArmReach.SkewWarn and not skewWarned[st.character] then
+		skewWarned[st.character] = true
+		warn(
+			string.format(
+				"[BodyAnimator] R-211: %s's shoulder pivots sit %.3f studs off one torso-X line: the rigid platform bends",
+				st.character.Name,
+				skew
+			)
+		)
+	end
+end
+
 local function armReach(
 	st: CharState,
 	pose: Pose,
@@ -1436,6 +1454,26 @@ local function armReach(
 	local rcP = rcParams(now)
 	local skip = rcP ~= nil and throttled(st)
 	local rig = ArmReach.T062
+	-- T-208 part A step 1: the rigid platform (Anim.ReceiveContact.Rigid) moves the hips over planted feet; a frame
+	-- without its solve eases the last shift back to zero at HipSpeed (a hold change, the contact gone: no hip pop)
+	local hipSpeed: number = if rcP then rcP.HipSpeed else ANIM.ReceiveContact.HipSpeed
+	local function rigidLegs(): ArmReach.RigidLegs
+		return {
+			hipHalfWidth = HIP_HALF_WIDTH,
+			thigh = st.thigh,
+			shin = st.shin,
+			reach = Tune.get("Anim.FootPin.Reach"),
+		}
+	end
+	local function letGoHips(p: Pose): Pose
+		local last = st.rcHip
+		if last == nil then
+			return p
+		end
+		local s = if skip then last else ReceiveContact.rateLimit(last, Vector3.zero, hipSpeed, dt)
+		st.rcHip = if s.Magnitude > 1e-6 then s else nil
+		return ArmReach.hipsShifted(p, s, rigidLegs())
+	end
 	local torso: CFrame? = nil
 	local function torsoCF(): CFrame
 		local t = torso or ArmReach.torsoFrame(st.source:rootCFrame(), pose, rig)
@@ -1591,7 +1629,7 @@ local function armReach(
 	local w, mode, ball = st.reachW, st.reachMode, st.reachBall
 	if w <= 1e-3 or mode == nil or ball == nil then
 		table.clear(st.reachSolve)
-		return pose
+		return letGoHips(pose)
 	end
 	-- A-172 part 2: the body tips toward the ball first (Anim.Reach.Lean degrees x w; 0 = off), then the arms solve on it
 	local rcTarget = if rcP and mode == "Receive" then st.rcTarget else nil
@@ -1612,14 +1650,42 @@ local function armReach(
 	if rcTarget and rcP then
 		-- T-202 part 2a: both forearms onto the platform target (ArmReach.solvePlatform), each angle moved at most
 		-- ReceiveContact.stepLimit a frame (6 deg at 60 fps, 12 in the last 0.1 s before tc); a throttled frame reuses
-		-- last frame's solve
+		-- last frame's solve. T-208 part A step 1 (Rigid): the hips take what the joined shape can't reach (inside the
+		-- caps net of the body layer's own shift, <= HipSpeed), the ankles stay, one shared shoulder step aims it.
 		local prev = st.reachSolve
 		local solved: { [string]: { number } }
+		local rigidSolved: { [string]: { number } }? = nil
+		if rcP.Rigid >= 0.5 then
+			local bodyNow = st.rcBody
+			local bodyShift = if bodyNow and bodyNow.prev then bodyNow.prev.shift else nil
+			local moved, s, info = ArmReach.rigidReceive(
+				st.source:rootCFrame(),
+				pose,
+				rcTarget,
+				rig,
+				rcP.Proximal,
+				ReceiveContact.rigidCaps(bodyShift, rcP),
+				rigidLegs(),
+				w,
+				st.rcHip or Vector3.zero,
+				if skip then 0 else hipSpeed * dt
+			)
+			st.rcHip = if info.shift.Magnitude > 1e-6 then info.shift else nil
+			warnSkew(st, info.skew)
+			if moved ~= pose then
+				pose, torso = moved, nil
+				t = torsoCF()
+			end
+			rigidSolved = s
+		elseif st.rcHip then
+			pose, torso = letGoHips(pose), nil -- the flag turned off mid-reach (Tune)
+			t = torsoCF()
+		end
 		if skip and prev.Left and prev.Right then
 			solved = prev
 		else
-			solved =
-				ArmReach.solvePlatform(t, pose, rcTarget, rig, REACH.Soft, rcP.Proximal, rcP.Passes, prev)
+			solved = rigidSolved
+				or ArmReach.solvePlatform(t, pose, rcTarget, rig, REACH.Soft, rcP.Proximal, rcP.Passes, prev)
 			local cap = ReceiveContact.stepLimit(dt, if path then path.t else now, st.rcTc or math.huge, rcP)
 			for _, side in ArmReach.Arms.Receive do
 				solved[side] = ReceiveContact.limitAngles(prev[side], solved[side], cap)
@@ -1649,6 +1715,10 @@ local function armReach(
 				else nil
 		end
 		return pose
+	end
+	if st.rcHip then
+		pose, torso = letGoHips(pose), nil -- T-208 part A step 1: the rigid hips let go under T-161's reach
+		t = torsoCF()
 	end
 	local targets = ArmReach.targets(mode, ball, t, (REACH.Offsets :: any)[mode])
 	for _, side in ArmReach.Arms[mode] do
@@ -2559,6 +2629,7 @@ local CHECKPOINT_FIELDS = {
 	"rcReal", -- T-202 item 7
 	"rcNudge",
 	"rcBody", -- T-202 part 2b: the body layer's inputs (base / shift set in place: copied)
+	"rcHip", -- T-208 part A step 1: a Vector3 (immutable)
 	"diveRc", -- T-202 part 2c item 10: mutated in place by ReceiveContact.diveFrame (copied)
 	"diveSolve",
 	"runPhase",

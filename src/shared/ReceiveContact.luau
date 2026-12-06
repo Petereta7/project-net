@@ -167,6 +167,7 @@ export type Params = {
 	StepStop: number,
 	HipBack: number,
 	HipUp: number,
+	Rigid: number, -- T-208 part A step 1: 1 = the receive layer's arms as one rigid platform (ArmReach.rigidReceive)
 }
 
 export type Contact = { tc: number, pc: Vector3, miss: number }
@@ -1032,6 +1033,26 @@ function ReceiveContact.body(
 	end
 	out = PoseMath.footPlant(out)
 	return out, { shift = shift, slide = slid, step = step, near = near, feet = targets :: any, pose = out }
+end
+
+-- T-208 part A step 1: the rigid platform's hip room (ArmReach.rigidReceive's caps, root axes: X right, Y up, Z back)
+-- net of the body layer's own shift this frame (`bodyShift`, its BodyInfo.shift; nil = none), so the two together stay
+-- inside HipShift sideways, HipBack behind, ForeHips ahead, DropMax down and HipUp up. Sideways is symmetric (the
+-- body's |X| comes off both ways). The step-shuffle's Travel joins with the footwork wiring.
+export type RigidCaps = { side: number, back: number, fore: number, down: number, up: number }
+function ReceiveContact.rigidCaps(bodyShift: Vector3?, p: Params): RigidCaps
+	local b = bodyShift or Vector3.zero
+	local function room(cap: number, used: number): number
+		local r = math.max(cap, 0) - math.max(used, 0)
+		return if r > 0 then r else 0 -- NaN -> 0
+	end
+	return {
+		side = room(p.HipShift, math.abs(b.X)),
+		back = room(p.HipBack, b.Z),
+		fore = room(p.ForeHips, -b.Z),
+		down = room(p.DropMax, -b.Y),
+		up = room(p.HipUp, b.Y),
+	}
 end
 
 -- T-208 item 4 (part C): the feet by distance and time. `d` = the contact's sideways distance from the sweet spot (root

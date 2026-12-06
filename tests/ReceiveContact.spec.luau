@@ -231,10 +231,22 @@
 --   (m48) prestartState never drops on the timeout (the `now > preTc + PrestartKeep` test removed): row 47 fails.
 --   (m49) dropPrestart's call removed from stepCharacter: row 49 fails.
 --   (m50) the drop ends the shot with no hold re-blend (holdFrom / holdSwitch kept): row 49 fails ("from what is shown").
+-- T-208 part A step 1 (Coder A, 2026-12-06): the rigid platform in the receive layer (Anim.ReceiveContact.Rigid, BUILT 0)
+--  50. rigidCaps: HipShift / HipBack / ForeHips / DropMax / HipUp net of the body layer's shift; used up -> 0; NaN -> 0.
+--  51. row 24's 243 grid points at full weight (body layer + lean), per-hand vs rigidReceive: platform coverage printed;
+--      the hand spacing and the elbows carried whole, both ankles planted (<= 0.03), the rigid shift inside the caps, skew.
+--  52. the 10 Studio balls frame by frame at 30 / 60 / 144 (frame -> body -> lean -> rigidReceive at HipSpeed x dt ->
+--      limitAngles -> apply at f.w): hips <= HipSpeed, ankles planted; the worst joint step per 1/60 s printed with the
+--      per-hand pipeline's on the same frames (the 12 deg row is T-208 part A's, A-204 item 2: not asserted here).
+--  53. the wiring (source): the flag, rigidCaps from the body's shift, the throttled hold, the let-go, warn-once.
+-- Mutations (each seen failing, then reverted; hand-run 2026-12-06):
+--   (m51) rigidCaps ignoring the body's shift: row 50 fails. (m52) rigidReceive without the planted-foot guard in its
+--         kept-fraction search: rows 51 and 52 fail (ankles 0.66 / 0.60). (m53) no maxMove limit: ArmReach row 16 fails.
 
 local ArmReach = require("../src/shared/ArmReach")
 local BallSim = require("../src/shared/BallSim")
 local Config = require("../src/shared/Config") :: any
+local PoseGuard = require("../src/shared/PoseGuard")
 local PoseMath = require("../src/shared/PoseMath")
 local fs = require("@lune/fs")
 local AnimCheckpoint = require("../src/shared/AnimCheckpoint")
@@ -3528,4 +3540,369 @@ return function(test)
 			expect.truthy(call < sample, "the exit runs before the shot is sampled")
 		end
 	)
+
+	-- T-208 part A step 1 (Coder A): the rigid platform in the receive layer (ArmReach.rigidReceive, Anim.ReceiveContact.Rigid)
+	do
+		local function spacing(torso: CFrame, q: PoseMath.Pose): number
+			return (ArmReach.handPos("Left", torso, q, RIG) - ArmReach.handPos("Right", torso, q, RIG)).Magnitude
+		end
+		local function ankles(q: PoseMath.Pose): any
+			return PoseMath.anklePoints(q, LEGS.hipHalfWidth, LEGS.thigh, LEGS.shin)
+		end
+		local function applyAll(q: PoseMath.Pose, solved: { [string]: { number } }, w: number): PoseMath.Pose
+			local out = q
+			for _, side in ArmReach.Arms.Receive do
+				local a = solved[side]
+				out = ArmReach.apply(out, side, a[1], a[2], a[3], a[4], w)
+			end
+			return out
+		end
+
+		test("row 50 (T-208 part A): rigidCaps = the hip room net of the body layer's own shift", function()
+			local c0 = ReceiveContact.rigidCaps(nil, P)
+			expect.near(c0.side, P.HipShift, 1e-9, "no body shift: side = HipShift")
+			expect.near(c0.back, P.HipBack, 1e-9, "back = HipBack")
+			expect.near(c0.fore, P.ForeHips, 1e-9, "fore = ForeHips")
+			expect.near(c0.down, P.DropMax, 1e-9, "down = DropMax")
+			expect.near(c0.up, math.max(P.HipUp, 0), 1e-9, "up = HipUp")
+			local c1 = ReceiveContact.rigidCaps(Vector3.new(-0.4, -0.3, 0.2), P)
+			expect.near(c1.side, P.HipShift - 0.4, 1e-6, "the body's |X| comes off the side room")
+			expect.near(c1.back, P.HipBack - 0.2, 1e-6, "the body's back shift comes off the back room")
+			expect.near(c1.fore, P.ForeHips, 1e-6, "a back shift leaves the fore room")
+			expect.near(c1.down, P.DropMax - 0.3, 1e-6, "the body's drop comes off the down room")
+			local c2 = ReceiveContact.rigidCaps(Vector3.new(5, -5, -5), P)
+			expect.truthy(c2.side == 0 and c2.down == 0 and c2.fore == 0, "used up: 0, never negative")
+			local c3 = ReceiveContact.rigidCaps(Vector3.new(0 / 0, 0, 0), P)
+			expect.truthy(c3.side == 0, "NaN: no room")
+		end)
+
+		test(
+			"row 51 (T-208 part A): row 24's grid at full weight, per-hand vs rigid: the shape whole, the feet planted, "
+				.. "the hips inside the caps",
+			function()
+				local box, size = TouchMath.receiveBox(ROOT, 1)
+				local sweet = ReceiveContact.sweetSpot(ROOT, P)
+				local h = size / 2 + Vector3.new(R, R, R)
+				local vIn = Vector3.new(-30, -12, 0)
+				local n, perHand, rigid, rigidCheat, sumHand, sumRigid = 0, 0, 0, 0, 0, 0
+				local worstSpacing, worstElbow, worstFoot, worstShift = 0, 0, 0, 0
+				local legsR = {
+					hipHalfWidth = LEGS.hipHalfWidth,
+					thigh = LEGS.thigh,
+					shin = LEGS.shin,
+					reach = LEGS.reach,
+				}
+				for i = 0, 8 do
+					for j = 0, 2 do
+						for k = 0, 8 do
+							local pt = box
+								* Vector3.new((-1 + i / 4) * h.X, (-1 + j) * h.Y, (-1 + k / 4) * h.Z)
+							local d = ROOT:VectorToObjectSpace(pt - sweet)
+							local b = ReceiveContact.budget(d, P)
+							local layered, info = ReceiveContact.body(
+								STANCE,
+								b,
+								ReceiveContact.zonesFor(b, d, P),
+								1,
+								LEGS,
+								nil,
+								P
+							)
+							local need = math.clamp(
+								Vector3.new(b.spine.X, 0, b.spine.Z).Magnitude / ReceiveContact.leanReach(P),
+								0,
+								1
+							)
+							local leaned =
+								ArmReach.lean("Receive", ROOT, layered, pt, RIG, P.MaxLean * need, 1)
+							local target = ReceiveContact.platform(
+								pt,
+								vIn,
+								ReceiveContact.passDir(ROOT, P),
+								R,
+								pt - ROOT.Position,
+								false,
+								P
+							)
+							local tag = `({i}, {j}, {k})`
+							n += 1
+							-- per-hand (today)
+							local torsoA = ArmReach.torsoFrame(ROOT, leaned, RIG)
+							local solvedA = ArmReach.solvePlatform(
+								torsoA,
+								leaned,
+								target,
+								RIG,
+								SOFT,
+								P.Proximal,
+								P.Passes
+							)
+							local gA = (ArmReach.platformPoint(
+								torsoA,
+								applyAll(leaned, solvedA, 1),
+								RIG,
+								P.Proximal
+							) - target).Magnitude
+							-- rigid
+							local bodyShift = if info then info.shift else nil
+							local caps = ReceiveContact.rigidCaps(bodyShift, P)
+							local body, solvedB, ri =
+								ArmReach.rigidReceive(ROOT, leaned, target, RIG, P.Proximal, caps, legsR, 1)
+							local posed = applyAll(body, solvedB, 1)
+							local torsoB = ArmReach.torsoFrame(ROOT, posed, RIG)
+							local gB = (ArmReach.platformPoint(torsoB, posed, RIG, P.Proximal) - target).Magnitude
+							expect.near(gB, ri.miss, 1e-3, `{tag}: the reported miss is the FK miss`)
+							sumHand += gA
+							sumRigid += gB
+							perHand += if gA <= 0.15 then 1 else 0
+							rigid += if gB <= 0.15 then 1 else 0
+							rigidCheat += if gB <= 0.15 + P.CheatMax then 1 else 0
+							-- the shape: spacing and elbows as the layered pose has them (the joined arms carried whole)
+							local ds = math.abs(
+								spacing(torsoB, posed)
+									- spacing(ArmReach.torsoFrame(ROOT, leaned, RIG), leaned)
+							)
+							worstSpacing = math.max(worstSpacing, ds)
+							for _, side in { "Left", "Right" } do
+								local e0 = (leaned[side .. "Elbow"] or {}) :: PoseMath.JointPose
+								local e1 = (posed[side .. "Elbow"] or {}) :: PoseMath.JointPose
+								worstElbow = math.max(worstElbow, math.abs((e1.pitch or 0) - (e0.pitch or 0)))
+							end
+							-- the feet stay where the body layer put them
+							local a0, a1 = ankles(leaned), ankles(body)
+							for _, side in { "Left", "Right" } do
+								worstFoot = math.max(worstFoot, (a1[side] - a0[side]).Magnitude)
+							end
+							-- the hips inside the caps (the rigid shift alone; pinFeet's drop may add down)
+							local sh = ri.shift
+							expect.truthy(
+								math.abs(sh.X) <= caps.side + 1e-5
+									and sh.Z <= caps.back + 1e-5
+									and -sh.Z <= caps.fore + 1e-5
+									and -sh.Y <= caps.down + 1e-5
+									and sh.Y <= caps.up + 1e-5,
+								`{tag}: shift {sh} inside the caps`
+							)
+							worstShift = math.max(worstShift, sh.Magnitude)
+							expect.truthy(ri.skew <= ArmReach.SkewWarn, `{tag}: skew {ri.skew}`)
+						end
+					end
+				end
+				print(
+					string.format(
+						"[T-208 part A] row 51: %d box points (full weight, after the body layer + lean): platform within 0.15 "
+							.. "per-hand %d (%.0f %%), rigid %d (%.0f %%), rigid + the 0.5 cheat %d (%.0f %%); mean gap %.2f "
+							.. "-> %.2f; worst: spacing %.4f, elbow %.4f deg, ankle %.4f, rigid hip shift %.2f",
+						n,
+						perHand,
+						100 * perHand / n,
+						rigid,
+						100 * rigid / n,
+						rigidCheat,
+						100 * rigidCheat / n,
+						sumHand / n,
+						sumRigid / n,
+						worstSpacing,
+						worstElbow,
+						worstFoot,
+						worstShift
+					)
+				)
+				expect.truthy(worstSpacing <= 0.01, `the hand spacing is carried whole ({worstSpacing})`)
+				expect.truthy(worstElbow <= 1e-6, `the elbows are carried whole ({worstElbow})`)
+				expect.truthy(worstFoot <= 0.03, `the feet stay planted ({worstFoot})`)
+			end
+		)
+
+		-- the 10 Studio balls driven frame by frame as BodyAnimator does with Rigid 1 (frame -> body -> lean ->
+		-- rigidReceive (prev shift, HipSpeed x dt) -> limitAngles by stepLimit -> apply at f.w)
+		test(
+			"row 52 (T-208 part A): frame-driven at 30 / 60 / 144: hips <= HipSpeed, ankles planted, the joints' step a frame",
+			function()
+				local legsR = {
+					hipHalfWidth = LEGS.hipHalfWidth,
+					thigh = LEGS.thigh,
+					shin = LEGS.shin,
+					reach = LEGS.reach,
+				}
+				local base = ankles(STANCE)
+				local JOINTS = {
+					"Root",
+					"Waist",
+					"LeftShoulder",
+					"RightShoulder",
+					"LeftElbow",
+					"RightElbow",
+					"LeftHip",
+					"RightHip",
+					"LeftKnee",
+					"RightKnee",
+				}
+				local lines = {}
+				for _, fps in FPS do
+					local dt = 1 / fps
+					local worstRate, worstFoot, worstJoint, worstJointName, worstGap = 0, 0, 0, "", 0
+					local worstA, worstAName = 0, "" -- the same pipeline with today's per-hand solve (the baseline)
+					for _, ball in STUDIO_BALLS do
+						local side, y = ball[2] :: number, ball[3] :: number
+						local p0 = ROOT * Vector3.new(side / 2, 5, -18)
+						local aim = ROOT * Vector3.new(side, y, -1.4)
+						local traj = Trajectory.new(p0, (aim - p0) + Vector3.new(0, G / 2, 0), T0, nil, G, 0)
+						local st: ReceiveContact.FrameState = {}
+						local prev: ReceiveContact.BodyPrev? = nil
+						local hip: Vector3 = Vector3.zero
+						local solvedPrev: { [string]: { number } } = {}
+						local lastPose: PoseMath.Pose? = nil
+						local lastA: PoseMath.Pose? = nil
+						local solvedPrevA: { [string]: { number } } = {}
+						local bestDt = math.huge
+						for i = 0, math.floor(1.1 * fps) do
+							local t = T0 + i * dt
+							local f = ReceiveContact.frame(st, traj, t, dt, ROOT, R, P)
+							if f then
+								local pose, info =
+									ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, P, prev, dt)
+								prev = if info then { shift = info.shift, pose = info.pose } else nil
+								local need = math.clamp(
+									Vector3.new(f.b.spine.X, 0, f.b.spine.Z).Magnitude
+										/ ReceiveContact.leanReach(P),
+									0,
+									1
+								)
+								local leaned =
+									ArmReach.lean("Receive", ROOT, pose, f.target, RIG, P.MaxLean * need, f.w)
+								local body, solved, ri = ArmReach.rigidReceive(
+									ROOT,
+									leaned,
+									f.target,
+									RIG,
+									P.Proximal,
+									ReceiveContact.rigidCaps(if info then info.shift else nil, P),
+									legsR,
+									f.w,
+									hip,
+									P.HipSpeed * dt
+								)
+								worstRate = math.max(worstRate, (ri.shift - hip).Magnitude / dt)
+								hip = ri.shift
+								local cap = ReceiveContact.stepLimit(dt, t, f.tc, P)
+								for _, s in ArmReach.Arms.Receive do
+									solved[s] = ReceiveContact.limitAngles(solvedPrev[s], solved[s], cap)
+								end
+								solvedPrev = solved
+								local posed = applyAll(body, solved, f.w)
+								local a0, a1 = ankles(leaned), ankles(body)
+								for _, s in { "Left", "Right" } do
+									worstFoot = math.max(worstFoot, (a1[s] - a0[s]).Magnitude)
+								end
+								if lastPose then
+									-- the whole layer's step (body + lean + rigid hips + arms), per 1/60 s
+									for _, j in JOINTS do
+										local step = PoseGuard.jointStep(j, (lastPose :: any)[j], posed[j])
+											/ (dt * 60)
+										if step > worstJoint then
+											worstJoint, worstJointName = step, `{ball[1]} {j}`
+										end
+									end
+								end
+								lastPose = posed
+								-- baseline: per-hand solvePlatform on the same layered + leaned pose
+								local torsoA = ArmReach.torsoFrame(ROOT, leaned, RIG)
+								local solvedA = ArmReach.solvePlatform(
+									torsoA,
+									leaned,
+									f.target,
+									RIG,
+									SOFT,
+									P.Proximal,
+									P.Passes,
+									solvedPrevA
+								)
+								for _, s in ArmReach.Arms.Receive do
+									solvedA[s] = ReceiveContact.limitAngles(solvedPrevA[s], solvedA[s], cap)
+								end
+								solvedPrevA = solvedA
+								local posedA = applyAll(leaned, solvedA, f.w)
+								if lastA then
+									for _, j in JOINTS do
+										local step = PoseGuard.jointStep(j, (lastA :: any)[j], posedA[j])
+											/ (dt * 60)
+										if step > worstA then
+											worstA, worstAName = step, `{ball[1]} {j}`
+										end
+									end
+								end
+								lastA = posedA
+								if math.abs(t - f.tc) < bestDt and f.w > 1e-3 then
+									bestDt = math.abs(t - f.tc)
+									local torso = ArmReach.torsoFrame(ROOT, posed, RIG)
+									worstGap = math.max(
+										worstGap,
+										(ArmReach.platformPoint(torso, posed, RIG, P.Proximal) - f.target).Magnitude
+									)
+								end
+							end
+						end
+					end
+					table.insert(
+						lines,
+						string.format(
+							"%d fps: hips %.2f studs/s (cap %d), ankles %.4f, worst joint %.1f deg / (1/60 s) (%s; per-hand %.1f, %s), worst contact gap %.2f",
+							fps,
+							worstRate,
+							P.HipSpeed,
+							worstFoot,
+							worstJoint,
+							worstJointName,
+							worstA,
+							worstAName,
+							worstGap
+						)
+					)
+					expect.truthy(worstRate <= P.HipSpeed + 1e-3, `{fps} fps: hips {worstRate} <= HipSpeed`)
+					expect.truthy(worstFoot <= 0.03, `{fps} fps: ankles planted ({worstFoot})`)
+				end
+				print("[T-208 part A] row 52: " .. table.concat(lines, "; "))
+			end
+		)
+
+		test("row 53 (T-208 part A): the wiring (source): flag, caps, let-go, warn-once", function()
+			local ba = fs.readFile("src/client/Controllers/BodyAnimator.luau")
+			local function has(needle: string)
+				expect.truthy(string.find(ba, needle, 1, true) ~= nil, `BodyAnimator has {needle}`)
+			end
+			has("if rcP.Rigid >= 0.5 then")
+			has("ArmReach.rigidReceive(")
+			has("ReceiveContact.rigidCaps(bodyShift, rcP)")
+			has("if skip then 0 else hipSpeed * dt")
+			has("return letGoHips(pose)")
+			has("warnSkew(st, info.skew)")
+			has("st.rcHip = nil")
+			has('"rcHip", -- T-208 part A step 1')
+			-- the rigid solve runs after the body layer and the lean, before the step limit and the apply
+			local lean = string.find(ba, "local leaned = ArmReach.lean(mode", 1, true) :: number
+			local rigidAt = string.find(ba, "ArmReach.rigidReceive(", 1, true) :: number
+			local limit = string.find(
+				ba,
+				"solved[side] = ReceiveContact.limitAngles(prev[side], solved[side], cap)",
+				1,
+				true
+			) :: number
+			expect.truthy(
+				lean < rigidAt and rigidAt < limit,
+				"lean, then the rigid solve, then the step limit"
+			)
+			-- the warning is Studio-only
+			local fnAt = string.find(ba, "local function warnSkew(", 1, true) :: number
+			local fnEnd = string.find(ba, "\nend\n", fnAt, true) :: number
+			expect.truthy(
+				string.find(string.sub(ba, fnAt, fnEnd), "if isStudio and skew > ArmReach.SkewWarn", 1, true)
+					~= nil,
+				"warn-once behind isStudio"
+			)
+			expect.equal(Config.Anim.ReceiveContact.Rigid, 0, "BUILT: default off until the re-shoot")
+			local list = fs.readFile("src/shared/TuneList.luau")
+			expect.truthy(string.find(list, '"Anim.ReceiveContact.Rigid"', 1, true) ~= nil, "Rigid listed")
+		end)
+	end
 end

@@ -330,6 +330,7 @@ add("Animation", "Anim.ReceiveContact.BodyRelease", 0.01, 0.05, 0.8, "Receive co
 add("Animation", "Anim.ReceiveContact.StepReach", 0.05, 0, 2, "Receive contact: step-in / sit-back (studs)") -- R-205
 add("Animation", "Anim.ReceiveContact.PassRise", 0.25, 0, 8, "Receive contact: nominal pass rise (up : 1)") -- T-202
 add("Animation", "Anim.ReceiveContact.Travel", 0.1, 0, 5, "Receive contact: shuffle travel cap (studs)") -- T-208
+add("Animation", "Anim.ReceiveContact.Rigid", 1, 0, 1, "Receive contact: rigid platform (1 = on)") -- T-208 part A
 add(
 	"Animation",
 	"Anim.ReceiveContact.ShuffleTime",
