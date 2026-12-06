@@ -13,7 +13,9 @@
 --   set        sets it won (the point event's `set`) / sets finished
 --   digIn      its dig passes (PassDist "dig") within PassDist.IN_SYSTEM studs / its dig passes with a touch 2
 --   serveIn    the same for its serve passes
--- plus `pass`: its PassDist splits (serve / dig distances, for medians).
+-- plus `pass`: its PassDist splits (serve / dig distances, for medians), and `preDives`: its bots' pre-dives actually
+-- started (A-194: `decision` events with action "dive" and params.predive; a bot's team is its header `teams` entry, so a
+-- swap doesn't move it: the params go with the bots).
 local BotParams = require("./BotParams")
 local MatchRecord = require("./MatchRecord")
 local PassDist = require("./PassDist")
@@ -23,14 +25,14 @@ local TeamSplit = {}
 TeamSplit.KEYS = table.freeze({ "sideOut", "firstBall", "dig", "kill", "point", "set", "digIn", "serveIn" })
 
 export type Ratio = { w: number, n: number }
-export type Tally = { m: { [string]: Ratio }, pass: { [string]: PassDist.Split } }
+export type Tally = { m: { [string]: Ratio }, pass: { [string]: PassDist.Split }, preDives: number }
 
 function TeamSplit.newTally(): Tally
 	local m: { [string]: Ratio } = {}
 	for _, k in TeamSplit.KEYS do
 		m[k] = { w = 0, n = 0 }
 	end
-	return { m = m, pass = PassDist.collect({}) }
+	return { m = m, pass = PassDist.collect({}), preDives = 0 }
 end
 
 -- The label of team `letter` under a header's teamParams (nil = no crossed run: the letter).
@@ -53,6 +55,7 @@ function TeamSplit.merge(into: Tally, more: Tally)
 		t.n += r.n
 	end
 	PassDist.merge(into.pass, more.pass)
+	into.preDives += more.preDives
 end
 
 local function inSystem(t: Tally)
@@ -85,6 +88,16 @@ function TeamSplit.collect(events: { any }): { [string]: Tally }
 	end
 	of("A")
 	of("B")
+	-- A-194: bot id -> its label, fixed at the header
+	local botLabel: { [number]: string } = {}
+	local teams = if type(head) == "table" then head.teams else nil
+	if type(teams) == "table" then
+		for _, letter in { "A", "B" } do
+			for _, b in (if type(teams[letter]) == "table" then teams[letter] else {}) :: { any } do
+				botLabel[b.id] = label[letter]
+			end
+		end
+	end
 	local function other(letter: string): string
 		return if letter == "A" then "B" else "A"
 	end
@@ -106,7 +119,16 @@ function TeamSplit.collect(events: { any }): { [string]: Tally }
 			continue
 		end
 		table.insert(segment, e)
-		if ev == "rally" then
+		if ev == "decision" then
+			local params = e.params
+			local l = botLabel[e.bot]
+			if e.action == "dive" and type(params) == "table" and params.predive == true and l then
+				local t = out[l]
+				if t then
+					t.preDives += 1
+				end
+			end
+		elseif ev == "rally" then
 			serving = e.serving
 			touches = {}
 		elseif ev == "touch" and e.accepted then

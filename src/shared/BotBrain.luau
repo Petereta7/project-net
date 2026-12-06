@@ -6624,7 +6624,13 @@ function BotBrain.commitDefence(
 	-- R-069 fix 3 (board 0, Bot.CommitMatch 1): the cells go to the members by BotBrain.matchCells (most read mass
 	-- covered, then the earliest latest arrival), a pair only where the member makes the cell (a run by its receive
 	-- time - 0.1, or a pre-dive); an unreachable cell stays unfilled. 0 = each cell's nearest member, if still free.
-	local matched = not board and Tune.get("Bot.CommitMatch") >= 0.5
+	-- A-194 variant (b), Bot.CommitMatch 2: the match sees run pairs only (no pre-dive inside it), then each cell it left
+	-- unfilled (read order) goes through the flag-0 rule unchanged: its nearest member takes it if still free, and runs
+	-- or pre-dives exactly as at flag 0.
+	local mode = Tune.get("Bot.CommitMatch")
+	local matched = not board and mode >= 0.5
+	local runOnly = matched and mode >= 1.5
+	local leftover: { [number]: boolean } = {}
 	local dives: { [number]: { [BotTeam.LaneOdd]: Task } } = {}
 	if matched then
 		local cells: { BotTeam.LaneOdd } = {}
@@ -6645,7 +6651,7 @@ function BotBrain.commitDefence(
 			local goal = Vector3.new(at.p.X, BotBrain.STANDING_Y, at.p.Z)
 			for j, b in members do
 				local runs = reachW(w, b, goal, at.t - 0.1)
-				local dive = if runs or b.human then nil else BotBrain.preDive(w, b, o)
+				local dive = if runs or b.human or runOnly then nil else BotBrain.preDive(w, b, o)
 				if dive then
 					dives[b.id] = dives[b.id] or {}
 					dives[b.id][o] = dive
@@ -6655,8 +6661,29 @@ function BotBrain.commitDefence(
 				end
 			end
 		end
+		local filled: { [number]: boolean } = {}
 		for j, i in BotBrain.matchCells(mass, cost, #members) do
 			chosen[members[j].id] = cells[i]
+			filled[i] = true
+		end
+		if runOnly then
+			for i, o in cells do
+				if not filled[i] then
+					local pR = points[o].p
+					local owner: BotView? = nil
+					local ownerT = math.huge
+					for _, b in members do
+						local a = arrival(w, b, pR)
+						if a < ownerT then
+							owner, ownerT = b, a
+						end
+					end
+					if owner and not chosen[owner.id] then
+						chosen[owner.id] = o
+						leftover[owner.id] = true
+					end
+				end
+			end
 		end
 	end
 	for _, o in (if board or matched then {} else odds) :: { BotTeam.LaneOdd } do
@@ -6704,8 +6731,9 @@ function BotBrain.commitDefence(
 		elseif o then
 			local at = points[o]
 			local goal = Vector3.new(at.p.X, BotBrain.STANDING_Y, at.p.Z)
-			local dive = if matched
-				then (dives[b.id] or {})[o]
+			local dive = if leftover[b.id]
+				then BotBrain.preDive(w, b, o)
+				elseif matched then (dives[b.id] or {})[o]
 				elseif ownerOnly and not owns(b, o) then nil
 				else BotBrain.preDive(w, b, o)
 			if dive then

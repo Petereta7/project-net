@@ -836,8 +836,12 @@ local Config = {
 		-- R-069 fix 3 one-team arm (A-187's rule; teamparams match team vs default, side-swapped, 60 x set x 4): dig -9.6
 		-- [-10.3, -8.9], its receiving side-out -15.8 [-16.9, -14.7], point share 44.2 %, sets 5.8 %; 868 of its dig passes get
 		-- no touch 2 (default 1). Fails the rule: stays 0.
+		-- A-194 mode 2 (same arm): dig +1.2 [0.6, 1.9], receiving side-out +2.5 [1.5, 3.6], point share 51.0 % (+2.0 [1.2, 2.8]),
+		-- sets 57.3 %; pre-dives 4.9 / set (default 14.1); dig passes with no touch 2 0 (default 1). Meets the rule, but 5 of 960
+		-- sets aborted on Stillpoint pick invariants (4 blue block picks missing the block box by 0.1-0.25, 1 red pick touching
+		-- it; 0 in the last three arms on these seeds): not flipped until Q-150 is answered.
 		-- FLAG B made:R-069 decide:R-069 rule:A-187 state:MEASURED
-		CommitMatch = 0, -- R-069 fix 3 TUNE switch (board 0 only, Bot.IntentBoard 0): 1 = at the hitter's take-off commitDefence matches the read cells (p >= CommitMinP) to the non-blockers with BotBrain.matchCells: a pair only where the member makes the cell (a run by its receive time - 0.1, or a pre-dive), the most read mass covered, then the earliest latest arrival; a cell nobody makes stays unfilled and its nearest member is free for the next cell; 0 = each cell's nearest member takes it if still free, reachable or not (a cell whose nearest member is taken is dropped: the old hash)
+		CommitMatch = 0, -- R-069 fix 3 TUNE switch (board 0 only, Bot.IntentBoard 0): 1 = at the hitter's take-off commitDefence matches the read cells (p >= CommitMinP) to the non-blockers with BotBrain.matchCells: a pair only where the member makes the cell (a run by its receive time - 0.1, or a pre-dive), the most read mass covered, then the earliest latest arrival; a cell nobody makes stays unfilled and its nearest member is free for the next cell; 2 (A-194 variant (b)) = the same match over run pairs only (no pre-dive inside it), then each cell it left unfilled (read order) goes to its nearest member if still free, which runs or pre-dives as at 0; 0 = each cell's nearest member takes it if still free, reachable or not (a cell whose nearest member is taken is dropped: the old hash)
 		-- R-069 fix 4 one-team arm (A-187's rule; teamparams hold team vs default, side-swapped, 60 x set x 4): dig +0.2
 		-- [-0.5, 0.9], its receiving side-out +0.7 [-0.5, 1.8], first-ball +1.2 [0.0, 2.3], point share 50.3 %, sets 52.7 %:
 		-- neutral (no clear dig rise); stays 0 until decided (Q-149).

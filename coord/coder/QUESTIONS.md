@@ -1400,3 +1400,20 @@ delete tasks (or the decision) retag them.
 - **Proposed answer:** flip to 1 as balance-neutral, as A-188 did for `Bot.CallPrevOwner`: it is the review's stated behaviour (cover
   stays committed until the dig; transition after it), and nothing measured gets worse. The alternative: leave it MEASURED and fold the
   flag into T-160's cleanup later. Meanwhile B goes on to fix 2 (reflex press + A-062).
+
+### Q-150 — R-069 fix 3 variant (b): `Bot.CommitMatch` 2 meets A-187's rule, but 5 of 960 arm sets aborted on Stillpoint pick invariants (0 in the last three arms on the same seeds). Flip with those fails owed to the map owner, or hold? (Coder B, 2026-12-05 PST)
+- **Measured:** STATUS-B "R-069 fix 3 variant (b)". Match team vs default: dig +1.2 [0.6, 1.9], receiving side-out +2.5 [1.5, 3.6],
+  point share 51.0 % (+2.0 [1.2, 2.8]), sets 57.3 %; pre-dives 4.9 / set vs 14.1; dig passes with no touch 2 0 vs 1. The rule is met.
+- **The fails** (each aborts its match, so 475 of 480 sets per half): four `blue (block) pick … touched no defender box (nearest box
+  miss <= 0.1 / 0.25 studs)` (onA p0 8504, p1 8506, p3 8505; onB p1 8547) and one `red pick … touched a defender's block box` (onA p3
+  8524). Logs: `.cache/sweeps/r069f3bon{A,B}/p<k>/w<j>/match-<seed>-60.jsonl` (B's PC). Seed 8504 reproduces with `match_record … 1 8504
+  set 60 1 6 0 teamparams={"A":{"Bot.CommitMatch":2},"B":{}}` and is clean at mode 1.
+- **My reading (seed 8504, not a fix):** the real ball **was** blocked (A's bot 3, a running block jump in its glide, touched 0.1 s
+  after the unfreeze), so the outcome is the one blue predicts; the checker's pick flight missed that moving block box by 0.25 studs,
+  past the R-155 safety + edge allowance. Mode 2 changes which A defenders run where before the hitter's take-off, so its rallies
+  reach this block state more often; nothing in the defence code touches the map, the blocker or the check. The R-155 class
+  (map vs MatchSim block box) belongs to the Stillpoint map / MatchSim check owner, not lane B.
+- **Proposed answer:** don't flip yet. A short task for the map owner (A or C): diagnose seeds 8504 / 8524 at mode 2 (map block box vs
+  the checker's for a blocker mid-glide) and fix the map or the check. Then B flips mode 2 per A-194 (phase standard vs a1ba1027 with 0
+  invariant fails, new hash, ledger). If you'd rather KILL on "no further variants", say so; the numbers argue for keeping it.
+  Meanwhile B goes on to fix 2 (reflex press + A-062).

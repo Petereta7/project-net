@@ -132,6 +132,15 @@ for _, label in labels do
 	for _, line in PassDist.report(total[label].pass) do
 		print(`  {line}`)
 	end
+	local sets = total[label].m.set.n
+	print(
+		string.format(
+			"  pre-dives %d  per set %.2f  (%d sets)",
+			total[label].preDives,
+			if sets > 0 then total[label].preDives / sets else 0,
+			sets
+		)
+	)
 end
 if #labels == 2 then
 	local a, b = unitsOf(labels[1]), unitsOf(labels[2])

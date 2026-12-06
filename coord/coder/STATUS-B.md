@@ -2119,3 +2119,44 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   2badb10675fd; tools/default_hash.txt in this commit) and check_all again **PASS: all 7 checks** (test_all 3042 passed + 184 cached + 2 pending = 3228). Q-145 was taken by C while I
   worked, and Q-148 by C, so my question is **Q-149**. No Studio (bot task choice only, flag off).
 - **Next (B):** fix 2 (reflex press + A-062 backup dive), its own flag; then R-077 item 4, T-204.
+
+### R-069 fix 3 variant (b) — IN CODE behind `Bot.CommitMatch` 2; one-team arm MEETS A-187's rule, but 5 of 960 sets abort on Stillpoint pick invariants: not flipped, Q-150 (Coder B)
+- **Pick:** CURRENT ORDER B line, first item: A-194 variant (b) (fix 4 was already done at 12e22ab). Claim ed216ae. No pending X-###.
+- **Code (`src/shared/BotBrain.luau` commitDefence, board 0 only):** `Bot.CommitMatch` 2 = the same `matchCells` over **run pairs only**
+  (`reachW` by the cell's receive time − 0.1; `preDive` isn't asked inside the match). Then every read cell the match left unfilled
+  (read order, p ≥ CommitMinP) goes through the flag-0 rule unchanged: its nearest member by `arrival` takes it if still free, and runs
+  or pre-dives exactly as at flag 0 (`preDive`). Matched members run. Mode 1 and flag 0 run their old code; board 1 ignores the knob.
+  Config comment + `TuneList` 0..2 step 1 (default 0).
+- **Rows (`tests/CommitMatch.spec.luau`, +1 row, TuneList row now 0..2):** over the 10 live scenes (2 pins × 5 layouts) at modes 0 / 1 / 2:
+  mode 2 runs a member to a cell flag 0 dropped (≥ 1 scene); mode 1 pre-dives a member onto a cell and mode 2 does not (≥ 1); every mode-2
+  pre-dive is its cell's nearest member, and every other claimer is the nearest or makes the cell by a run; no two members on one cell; ≥ 1
+  leftover pre-dive; pinned (opposite pin, layout 3): the top cell (p 0.43, nearest bot 14, nobody runs there) stays unfilled because the
+  match ran 14 elsewhere (A-194's "if still free"). **Mutations 6 of 6 killed** (run in a scratch worktree so the sweep's `src` stayed
+  untouched; listed in the spec header).
+- **Note (the pinned row, as A-194 specifies):** a heavy cell only reachable by a pre-dive is dropped when its nearest member was
+  matched to a run elsewhere. Flag 0 would have pre-dived it. The arm says the trade pays, but it is the variant's one coverage loss.
+- **Tool:** `tests/TeamSplit` + `tools/team_split` count **pre-dives** per team (`decision` dive with `params.predive`; a bot's team
+  is its header `teams` entry, so a swap doesn't move it) and print pre-dives / set. `TeamSplit.spec` +1 row; 3 of 3 mutants killed.
+- **Flag 0:** `default_hash --record` on this tree → **a1ba1027** (inputs ed1c9b17343d; tools/default_hash.txt in this commit).
+- **One-team arm (A-194 / A-187's rule):** 60 × set × 4 phases, seeds 8500–8559; teamparams A `{"Bot.CommitMatch": 2}` / B `{}`, then
+  swapped, same seeds; `tools/team_split`.
+
+  | match team vs default | dig | receiving side-out | first-ball | kill | point share | sets | in-system dig passes | dig pass median | pre-dives / set | dig passes with no touch 2 |
+  |---|---|---|---|---|---|---|---|---|---|---|
+  | CommitMatch 2 | 53.8 vs 52.6, **+1.2 [0.6, 1.9]** | 66.8 vs 64.3, **+2.5 [1.5, 3.6]** | +7.2 [6.0, 8.3] | +1.6 [1.0, 2.2] | **51.0 %** (+2.0 [1.2, 2.8]) | 57.3 % (272 / 475) | 30.6 vs 32.3, −1.8 [−2.8, −0.8] | 14.82 vs 14.82 | **4.92 vs 14.09** | 0 vs 1 |
+
+  **The rule is met on all three counts** (dig rises, receiving side-out and point share rise). Mode 1's failure mode is gone: the
+  match team pre-dives a third as often as the default team, and no dig pass is left without a touch 2.
+- **But 5 invariant fails** (each aborts its match: 475 / 480 sets per half): four `blue (block) pick … touched no defender box` (miss
+  0.1–0.25 studs) and one `red pick … touched a defender's block box`, all Stillpoint picks; the last three arms on these seeds had 0.
+  Seed 8504 reproduces at mode 2 and is clean at mode 1. In 8504 the real ball **was** blocked (A's bot 3 in a running block jump's
+  glide), so the outcome is the one blue predicts; the checker's pick flight missed the moving block box by 0.25 studs, past R-155's
+  allowance. That is the R-155 class (map vs MatchSim block box), outside lane B. **Not flipped:** a flip would carry these aborts
+  into the default sweeps and CI. **Q-150** proposes a short task for the map owner, then the flip per A-194; or KILLED if the
+  Architect holds to "no further variants".
+- **Ledger:** undecided flags unchanged at 3 of 4 (Anim.RunSmear, Bot.CommitMatch, Bot.CoverHold); state stays MEASURED.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (full: test_all 3051 passed + 184 cached + 2 pending = 3237). The rebase brought in A / C code (T-202 part 2c,
+  R-208, T-205, Config), so after it: `default_hash --record` → **a1ba1027** (inputs 5553e90b95c2) and check_all again **PASS: all 7
+  checks** (3075 passed + 184 cached + 2 pending = 3261). No Studio (bot
+  commit choice only, flag off).
+- **Next (B):** fix 2 (reflex press + A-062 backup dive), its own flag; then R-077 item 4, T-204.

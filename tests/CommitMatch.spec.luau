@@ -16,6 +16,14 @@
 -- min-max reversed -> the order row; the total tie-break reversed -> the order row; mass reversed -> 5 rows; a member
 -- not marked used -> 5 rows; the cached pre-dive unused -> the live row; the "stay unfilled" branch dropped -> 4 rows;
 -- the mass bound off (a pure speed-up) -> the perf row.
+-- A-194 variant (b), Bot.CommitMatch 2: the match over run pairs only, then each unfilled cell (read order) goes to its
+-- nearest member if still free, which runs or pre-dives as at flag 0. Rows (live, the same 10 scenes): mode 2 runs a
+-- member to a cell flag 0 dropped; mode 1 pre-dives a member onto a cell and mode 2 does not; a mode-2 pre-dive is
+-- always its cell's nearest member, and a non-owner always makes its cell by a run; a matched member is never
+-- reassigned to a leftover cell (pinned: opposite pin, layout 3, the top cell stays unfilled); TuneList 0 .. 2.
+-- Mutations (run in a scratch worktree, reverted; 6 of 6 killed): a pre-dive allowed inside the match; the leftover pass
+-- skipped; a leftover owner never pre-dives; the leftover ignores "still free"; mode 1 acts as 2 (also the flag-1 row);
+-- mode 2 acts as 1.
 
 local BallSim = require("../src/shared/BallSim")
 local BotBrain = require("../src/shared/BotBrain")
@@ -166,6 +174,23 @@ local function mass(cl: { [number]: { number } }, reachableOnly: Commit?): numbe
 		end
 	end
 	return m
+end
+
+-- is member `id` its claimed cell's nearest member by BotBrain arrival (the flag-0 owner; a tie counts)
+local function nearestOf(w: BotBrain.World, id: number, cell: { number }): boolean
+	local p = Vector3.new(cell[5], STAND, cell[6])
+	local mine, best = math.huge, math.huge
+	for _, b in w.bots do
+		if b.team == "B" and b.id >= 14 then
+			local t =
+				BotBrain.motion.travel(Vector3.new(b.pos.X - p.X, 0, b.pos.Z - p.Z).Magnitude, b.stamina)
+			best = math.min(best, t)
+			if b.id == id then
+				mine = t
+			end
+		end
+	end
+	return mine <= best + 1e-9
 end
 
 return function(test)
@@ -342,7 +367,91 @@ return function(test)
 		end
 	end)
 
-	test("R-069 fix 3: Bot.CommitMatch TuneList row (0 .. 1 step 1, default 0)", function()
+	test(
+		"A-194: CommitMatch 2: runs fill cells flag 0 dropped; no match pre-dives; a pre-dive only by the cell's nearest",
+		function()
+			local runGain, mode1Only, leftDives = 0, 0, 0
+			for _, option in { "opposite", "outside" } do
+				for li, back in LAYOUTS do
+					local c: { [number]: Commit } = {}
+					for mode = 0, 2 do
+						c[mode] = Tune.withOverrides(
+							{ ["Bot.IntentBoard"] = 0, ["Bot.CommitMatch"] = mode },
+							function()
+								return commit(option, back)
+							end
+						)
+					end
+					local function key(cell: { number }): number
+						return cell[1] * 1000 + cell[2]
+					end
+					local flag0: { [number]: boolean } = {}
+					for _, cell in claims(c[0]) do
+						flag0[key(cell)] = true
+					end
+					local seen: { [number]: number } = {}
+					for id, cell in claims(c[2]) do
+						local t = c[2].tasks[id] :: BotBrain.Task
+						local tag = `{option} layout {li} bot {id}`
+						expect.equal(seen[key(cell)], nil, `{tag}: two members on one cell`)
+						seen[key(cell)] = id
+						local nearest = nearestOf(c[2].w, id, cell)
+						if t.kind == "predive" then
+							-- only the leftover pass pre-dives, and only the cell's flag-0 owner
+							expect.truthy(nearest, `{tag}: pre-dives onto a cell it isn't nearest to`)
+							leftDives += 1
+						else
+							expect.truthy(
+								nearest or runsTo(c[2].w, id, t),
+								`{tag}: a non-owner committed to a cell it can't run to`
+							)
+							if not flag0[key(cell)] and runsTo(c[2].w, id, t) then
+								runGain += 1
+							end
+						end
+					end
+					-- a member mode 1 pre-dives onto a cell that mode 2 doesn't
+					local cl2 = claims(c[2])
+					for id, cell in claims(c[1]) do
+						local t1 = c[1].tasks[id] :: BotBrain.Task
+						local t2 = c[2].tasks[id]
+						local same = cl2[id] ~= nil and key(cl2[id]) == key(cell)
+						if t1.kind == "predive" and not (same and t2 and t2.kind == "predive") then
+							mode1Only += 1
+						end
+					end
+				end
+			end
+			-- pinned (opposite pin, layout 3): the most likely cell nobody runs to has bot 14 as its nearest member, but the
+			-- match ran 14 elsewhere, so A-194's leftover rule (nearest member, if still free) leaves that cell unfilled
+			local p3 = Tune.withOverrides({ ["Bot.IntentBoard"] = 0, ["Bot.CommitMatch"] = 2 }, function()
+				return commit("opposite", LAYOUTS[3])
+			end)
+			local top: { number }? = nil
+			for _, cell in p3.audit.cells do
+				if top == nil or cell[3] > (top :: { number })[3] then
+					top = cell
+				end
+			end
+			assert(top)
+			local t14 = p3.tasks[14]
+			expect.truthy(
+				t14 ~= nil and t14.kind ~= "predive" and runsTo(p3.w, 14, t14),
+				"bot 14 keeps its matched run"
+			)
+			for id, cell in claims(p3) do
+				expect.truthy(cell ~= top, `bot {id} took the top cell: a matched member was reassigned`)
+			end
+			expect.truthy(runGain >= 1, "no scene where mode 2 runs a member to a cell flag 0 dropped")
+			expect.truthy(
+				mode1Only >= 1,
+				"no scene where mode 1 pre-dives a member onto a cell and mode 2 does not"
+			)
+			expect.truthy(leftDives >= 1, "no leftover cell pre-dived by its owner (the flag-0 rule)")
+		end
+	)
+
+	test("R-069 fix 3 / A-194: Bot.CommitMatch TuneList row (0 .. 2 step 1, default 0)", function()
 		local row = nil
 		for _, e in TuneList.Entries do
 			if e.path == "Bot.CommitMatch" then
@@ -352,7 +461,7 @@ return function(test)
 		expect.truthy(row ~= nil, "TuneList Bot.CommitMatch")
 		local r = row :: any
 		expect.equal(r.min, 0)
-		expect.equal(r.max, 1)
+		expect.equal(r.max, 2)
 		expect.equal(r.step, 1)
 		expect.equal(Config.Bot.CommitMatch, 0)
 	end)

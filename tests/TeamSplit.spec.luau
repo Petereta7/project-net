@@ -211,6 +211,35 @@ return function(test)
 		end
 	)
 
+	test(
+		"A-194: pre-dives per team: a started pre-dive dive, by the bot's header team, through a swap",
+		function()
+			local function dive(bot: number, predive: boolean?): any
+				return { ev = "decision", bot = bot, action = "dive", params = { predive = predive } }
+			end
+			local ev = match()
+			ev[1].teams = { A = { { id = 1 }, { id = 2 } }, B = { { id = 101 } } }
+			table.insert(ev, dive(1, true))
+			table.insert(ev, dive(2, true))
+			table.insert(ev, dive(101, true))
+			table.insert(ev, dive(101, nil)) -- a plain dive
+			table.insert(
+				ev,
+				{ ev = "decision", bot = 1, action = "predive", params = { defence = "predive" } }
+			) -- planned only
+			table.insert(ev, { ev = "swap" })
+			table.insert(ev, dive(1, true)) -- bot 1 plays as B now: still the search team's
+			table.insert(ev, dive(999, true)) -- not in the header: nobody's
+			local s = TeamSplit.collect(ev)
+			expect.equal(s[ON].preDives, 3, "the search team's bots 1, 2, then 1 after the swap")
+			expect.equal(s.default.preDives, 1, "bot 101's pre-dive; its plain dive doesn't count")
+			local t = TeamSplit.newTally()
+			TeamSplit.merge(t, s[ON])
+			TeamSplit.merge(t, s.default)
+			expect.equal(t.preDives, 4, "merge adds pre-dives")
+		end
+	)
+
 	test("A-187: merge adds ratios and pass splits", function()
 		local t = TeamSplit.newTally()
 		local s = TeamSplit.collect(match())
@@ -227,3 +256,5 @@ end
 -- credited to the attacker; side-out credited to the server; a serving-team Block counted as playing the ball; first ball
 -- = any side-out; {} labelled by encode (not "default"); in system strictly below IN_SYSTEM; set winner reversed; dig read
 -- from .kill; merge drops w; PassDist's noSecond not filtered by team; PassDist's distances not filtered by team.
+-- A-194 pre-dive count (run once, reverted): the predive test dropped (every dive) -> the pre-dive row; the label read
+-- from the letter at the event (moves at a swap) -> the pre-dive row; merge drops preDives -> the pre-dive row.
