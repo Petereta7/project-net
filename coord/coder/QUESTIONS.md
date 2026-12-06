@@ -1488,3 +1488,12 @@ delete tasks (or the decision) retag them.
 - **Proposed answer:** keep it that way; each animation task's impact pass (T-208, T-210–T-213, T-181–T-186) reports its own
   move's FAST frames from `tools/pose_report` and, where a frame is a pop rather than a whip, smooths it there. If you want the
   12° as a hard cap on every frame instead, the whips and the serve snap all fail today and need re-timing first (a task per move).
+### Q-155 — T-208 item 1: "forearms parallel within 10°" can't hold with the hands joined on our rig (measured V 60–67°). Pin "the sheet's V, unchanged" instead? (Coder A, 2026-12-06 PST)
+- **Measured (row 13, `tests/ArmReach.spec`, T062 rig):** the angle between the two forearms (elbow → wrist) is **66.8°** in Stance
+  (hands 1.135 apart) and **60.0°** in ReceiveContact (1.234 apart). The shoulders are 2.0 apart and the arms converge to joined
+  hands, so the forearms form a V; `out-of-reach/report.md` §5.1 says the same (98° V at hands 0.12 apart).
+- **Proposed:** T-208's shape rows pin, on every frame: hand spacing within 0.15 of the sheet's (the rig-shoulders §391 wording),
+  elbows unchanged from the sheet (≤ 20° bend), and the forearms' V **unchanged from the sheet's own** (≤ 0.5° today; the rigid
+  solve carries it whole), instead of an absolute 10°. The V itself is narrowed by the shoulder protraction (N2) offsets in the
+  next slice, and I report the V there.
+- Continuing on the proposed reading.

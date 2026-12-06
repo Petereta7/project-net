@@ -668,6 +668,65 @@ function ArmReach.solvePlatform(
 	return solved, miss
 end
 
+-- T-208 item 1 (part C): the rigid platform. The two arms turn as one joined shape: one shoulder-pitch step `d`, shared
+-- by both arms. Pitch is the outermost rotation of PoseMath's joint order (Rx * Rz * Ry), about the torso's X axis, and
+-- both shoulder joints lie on one torso-X line (a0 = (+-1, 0.563, 0); symmetric pose offsets keep them there), so the
+-- step turns the whole pair about the shoulder line: the hand spacing, the elbows, the forearms' V, the roll / yaw and
+-- the wrists are carried whole. The platform point moves on a circle about that line; the solve takes the point of it
+-- nearest `target` (closed form: the angle between the two in the plane across the axis), inside both shoulders' §8
+-- pitch ranges. A target off the circle (out of reach, or beside the chest) -> the shape stops short, intact: never one
+-- arm, never a flip (both arms always move by the same `d`). Sideways reach is the body's job (T-208 item 3: hips,
+-- travel, footwork), the shoulder tilt only aims. Returns the solved angles per side ({ pitch, roll, yaw, elbow }, the
+-- format of solvePlatform), the platform point's miss (studs, by FK) and `d` (degrees).
+function ArmReach.solveRigidPlatform(
+	torsoCF: CFrame,
+	pose: Pose,
+	target: Vector3,
+	rig: ArmRig,
+	proximal: number
+): ({ [Side]: { number } }, number, number)
+	local p0 = ArmReach.platformPoint(torsoCF, pose, rig, proximal)
+	local axis = torsoCF.RightVector
+	local pivot = ArmReach.shoulderPos("Right", torsoCF, rig, pose)
+	local a, b = p0 - pivot, target - pivot
+	local ap, bp = a - axis * a:Dot(axis), b - axis * b:Dot(axis)
+	local best = 0
+	if ap.Magnitude > 1e-6 and bp.Magnitude > 1e-6 then
+		best = math.deg(math.atan2(axis:Dot(ap:Cross(bp)), ap:Dot(bp)))
+	end
+	-- the shared step's range: both shoulders stay inside §8 pitch (a sheet already past it keeps that much room)
+	local pR = range("RightShoulder", "pitch")
+	local lo, hi = -math.huge, math.huge
+	for _, side in BOTH do
+		local p = (pose[SHOULDER[side]] or EMPTY).pitch or 0
+		lo = math.max(lo, math.min(pR.min - p, 0))
+		hi = math.min(hi, math.max(pR.max - p, 0))
+	end
+	local function missAt(d: number): number
+		return (target - (pivot + CFrame.fromAxisAngle(axis, math.rad(d)) * a)).Magnitude
+	end
+	-- the distance to the target falls monotonically along the circle toward `best` (either way round), so the nearest
+	-- allowed step is `best` itself (or a turn of it) when the range holds it, else the nearer end
+	local d: number? = nil
+	for _, c in { best, best - 360, best + 360 } do
+		if c >= lo and c <= hi then
+			d = c
+			break
+		end
+	end
+	local step = d or (if missAt(lo) <= missAt(hi) then lo else hi)
+	local solved: { [Side]: { number } } = {}
+	local out = pose
+	for _, side in BOTH do
+		local s: JointPose = pose[SHOULDER[side]] or EMPTY
+		local e: JointPose = pose[ELBOW[side]] or EMPTY
+		solved[side] = { (s.pitch or 0) + step, s.roll or 0, s.yaw or 0, e.pitch or 0 }
+		out = ArmReach.apply(out, side, (s.pitch or 0) + step, s.roll or 0, s.yaw or 0, e.pitch or 0, 1)
+	end
+	local miss = (target - ArmReach.platformPoint(torsoCF, out, rig, proximal)).Magnitude
+	return solved, miss, step
+end
+
 -- Test readout: the Levenberg-Marquardt steps the last ArmReach.solve took.
 function ArmReach._iterationsForTests(): number
 	return lastIterations

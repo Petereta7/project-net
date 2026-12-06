@@ -14,6 +14,9 @@
 --   (m7) R-209 item 1: ArmReach.shoulderPos ignoring the pose's shoulder offset (the old `torsoCF * a0`): row 12's
 --        "shoulderPos = FK upper arm pivot" fails. (m8) ArmReach.solve's reach origin without the pose: row 12's "aim on the
 --        offset shoulder's reach sphere" fails (1.72 vs 1.68). Both hand-run 2026-12-06, reverted.
+--   (m9) T-208 item 1: solveRigidPlatform returning the per-hand solvePlatform: row 13 "hand spacing kept" fails
+--        (Stance (-6, -2, -2)). (m10) the shared step without the §8 range (step = best): row 13 "pitch in §8" fails
+--        (Stance (-6, 2, 2) Left). Both hand-run 2026-12-06, reverted.
 
 local fs = require("@lune/fs")
 
@@ -681,6 +684,214 @@ return function(test)
 					`{name}: sphere on the moved shoulder`
 				)
 			end
+		end
+	)
+	test(
+		"T-208 item 1 row 13: the rigid platform (one shared shoulder-pitch step): the joined shape is carried whole, the "
+			.. "point is the nearest on its circle, never a split arm",
+		function()
+			local P = Config.Anim.ReceiveContact
+			local PROX = P.Proximal :: number
+			local function forearm(side: ArmReach.Side, torso: CFrame, p: PoseMath.Pose): Vector3
+				local e, w = ArmReach.jointPos(side, torso, p, RIG)
+				return (w - e).Unit
+			end
+			local function shape(torso: CFrame, p: PoseMath.Pose): (number, number)
+				local spacing = (ArmReach.handPos("Left", torso, p, RIG) - ArmReach.handPos(
+					"Right",
+					torso,
+					p,
+					RIG
+				)).Magnitude
+				local v = math.deg(
+					math.acos(math.clamp(forearm("Left", torso, p):Dot(forearm("Right", torso, p)), -1, 1))
+				)
+				return spacing, v
+			end
+			local zoneLeft = pose("Stance")
+			zoneLeft.Waist =
+				{ pitch = (zoneLeft.Waist or {}).pitch, roll = 30, yaw = (zoneLeft.Waist or {}).yaw }
+			local offset = pose("Stance")
+			for _, side in { "Left", "Right" } do
+				local j = table.clone(offset[side .. "Shoulder"] or {})
+				j.offset = Vector3.new(if side == "Right" then -0.13 else 0.13, 0.08, -0.35) -- RIG_SHOULDERS N2: forward, in, up
+				offset[side .. "Shoulder"] = j
+			end
+			local cases: { { name: string, pose: PoseMath.Pose } } = {
+				{ name = "Stance", pose = pose("Stance") },
+				{ name = "ReceiveContact", pose = pose("ReceiveContact") },
+				{ name = "Stance+WaistLeft roll 30", pose = zoneLeft },
+				{ name = "Stance+N2 offsets", pose = offset },
+			}
+			local lim = PoseMath.ClinicalLimits.RightShoulder.pitch
+			for _, c in cases do
+				local p = c.pose
+				local torso = ArmReach.torsoFrame(RigFK.rootCFrame("T062"), p, RIG)
+				local p0 = ArmReach.platformPoint(torso, p, RIG, PROX)
+				local spacing0, v0 = shape(torso, p)
+				local n, onTarget, worstSpacing, worstV, splitOld, reach = 0, 0, 0, 0, 0, 0
+				for ix = -6, 6 do
+					for iy = -2, 2 do
+						for iz = -2, 2 do
+							local target = p0
+								+ torso.RightVector * (ix * 0.5)
+								+ Vector3.yAxis * (iy * 0.5)
+								- torso.LookVector * (iz * 0.5)
+							local solved, miss, d = ArmReach.solveRigidPlatform(torso, p, target, RIG, PROX)
+							local out = p
+							for _, side in { "Left", "Right" } :: { ArmReach.Side } do
+								local q = solved[side]
+								out = ArmReach.apply(out, side, q[1], q[2], q[3], q[4], 1)
+							end
+							local tag = `{c.name} ({ix}, {iy}, {iz})`
+							-- the shape is carried whole: hand spacing, forearms' V, elbows, roll / yaw
+							local spacing, v = shape(torso, out)
+							worstSpacing = math.max(worstSpacing, math.abs(spacing - spacing0))
+							worstV = math.max(worstV, math.abs(v - v0))
+							expect.truthy(math.abs(spacing - spacing0) <= 0.01, `{tag}: hand spacing kept`)
+							expect.truthy(math.abs(v - v0) <= 0.5, `{tag}: forearms' V kept ({v} vs {v0})`)
+							for _, side in { "Left", "Right" } do
+								local s0, s1 =
+									p[side .. "Shoulder"] or {}, out[side .. "Shoulder"] :: PoseMath.JointPose
+								local e0, e1 =
+									p[side .. "Elbow"] or {}, out[side .. "Elbow"] :: PoseMath.JointPose
+								expect.near(e1.pitch or 0, e0.pitch or 0, 1e-9, `{tag} {side}: elbow kept`)
+								expect.near(s1.roll or 0, s0.roll or 0, 1e-9, `{tag} {side}: roll kept`)
+								expect.near(s1.yaw or 0, s0.yaw or 0, 1e-9, `{tag} {side}: yaw kept`)
+								-- one branch: both arms by the same step, inside §8; never on its three limits at once
+								expect.near(
+									(s1.pitch or 0) - (s0.pitch or 0),
+									d,
+									1e-9,
+									`{tag} {side}: the shared step`
+								)
+								expect.truthy(
+									s1.pitch :: number >= lim.min - 1e-9
+										and s1.pitch :: number <= lim.max + 1e-9,
+									`{tag} {side}: pitch in §8`
+								)
+								local onLimits = 0
+								for axis, r in PoseMath.ClinicalLimits[side .. "Shoulder"] :: any do
+									local x = (s1 :: any)[axis] or 0
+									if math.abs(x - r.min) < 1e-6 or math.abs(x - r.max) < 1e-6 then
+										onLimits += 1
+									end
+								end
+								expect.truthy(onLimits < 3, `{tag} {side}: not on its three §8 limits`)
+							end
+							-- the nearest point of its circle: a 0.5-degree scan of the allowed steps never beats it
+							local bestScan = math.huge
+							for k = -500, 500 do
+								local dd = k * 0.5
+								local ok = true
+								for _, side in { "Left", "Right" } do
+									local pp = ((p[side .. "Shoulder"] or {}) :: any).pitch or 0
+									if pp + dd < lim.min or pp + dd > lim.max then
+										ok = false
+									end
+								end
+								if ok then
+									local q = p
+									for _, side in { "Left", "Right" } :: { ArmReach.Side } do
+										local s0 = (p[side .. "Shoulder"] or {}) :: any
+										local e0 = (p[side .. "Elbow"] or {}) :: any
+										q = ArmReach.apply(
+											q,
+											side,
+											(s0.pitch or 0) + dd,
+											s0.roll or 0,
+											s0.yaw or 0,
+											e0.pitch or 0,
+											1
+										)
+									end
+									bestScan = math.min(
+										bestScan,
+										(target - ArmReach.platformPoint(torso, q, RIG, PROX)).Magnitude
+									)
+								end
+							end
+							expect.truthy(
+								miss <= bestScan + 1e-3,
+								`{tag}: nearest on the circle ({miss} vs scan {bestScan})`
+							)
+							expect.truthy(
+								miss <= (target - p0).Magnitude + 1e-5,
+								`{tag}: never farther than the sheet ({miss} vs {(target - p0).Magnitude}, step {d})`
+							)
+							if miss <= 0.15 then
+								onTarget += 1
+								reach = math.max(reach, math.abs(ix * 0.5))
+							end
+							-- the per-hand solve it replaces splits the hands on the same target
+							local old =
+								ArmReach.solvePlatform(torso, p, target, RIG, SOFT, PROX, P.Passes :: number)
+							local oq = p
+							for _, side in { "Left", "Right" } :: { ArmReach.Side } do
+								local q = old[side]
+								oq = ArmReach.apply(oq, side, q[1], q[2], q[3], q[4], 1)
+							end
+							local os = shape(torso, oq)
+							splitOld = math.max(splitOld, math.abs(os - spacing0))
+							n += 1
+						end
+					end
+				end
+				-- a target ON the circle (the sheet point turned by a known allowed step) is met, and the step recovered
+				for _, known in { -25, -10, 15, 40 } do
+					local axis = torso.RightVector
+					local pivot = ArmReach.shoulderPos("Right", torso, RIG, p)
+					local target = pivot + CFrame.fromAxisAngle(axis, math.rad(known)) * (p0 - pivot)
+					local _, miss, d = ArmReach.solveRigidPlatform(torso, p, target, RIG, PROX)
+					expect.truthy(miss <= 1e-3, `{c.name}: on-circle target {known} met ({miss})`)
+					expect.near(d, known, 0.01, `{c.name}: step {known} recovered`)
+				end
+				print(
+					string.format(
+						"[T-208] %-26s spacing %.3f, forearms' V %.1f deg: %d targets, worst spacing change %.4f, V change %.3f; "
+							.. "on target (<= 0.15) %d, widest on-target side %.1f; per-hand solve's worst spacing change %.3f",
+						c.name,
+						spacing0,
+						v0,
+						n,
+						worstSpacing,
+						worstV,
+						onTarget,
+						reach,
+						splitOld
+					)
+				)
+				expect.truthy(
+					splitOld > 0.15,
+					`{c.name}: the per-hand solve splits the hands (the bug this replaces)`
+				)
+			end
+		end
+	)
+	test(
+		"T-208 item 2 (first step) row 14: the sign of today's WaistLeft roll +30: which shoulder it lowers",
+		function()
+			local base = pose("Stance")
+			local zone = Config.Anim.ReceiveContact.ZoneKeys.WaistLeft.Waist.roll :: number
+			local tilted = pose("Stance")
+			tilted.Waist = { pitch = (base.Waist or {}).pitch, roll = zone, yaw = (base.Waist or {}).yaw }
+			local root = RigFK.rootCFrame("T062")
+			local t0, t1 = ArmReach.torsoFrame(root, base, RIG), ArmReach.torsoFrame(root, tilted, RIG)
+			local dl = ArmReach.shoulderPos("Left", t1, RIG, tilted).Y
+				- ArmReach.shoulderPos("Left", t0, RIG, base).Y
+			local dr = ArmReach.shoulderPos("Right", t1, RIG, tilted).Y
+				- ArmReach.shoulderPos("Right", t0, RIG, base).Y
+			print(
+				string.format(
+					"[T-208] WaistLeft roll %+d: left shoulder %+.3f, right shoulder %+.3f (Y)",
+					zone,
+					dl,
+					dr
+				)
+			)
+			-- found: it LOWERS the ball-side (left) shoulder - the lean toward the ball, not the real tilt (out-of-reach
+			-- report §5.1). T-208 item 2 flips it to "ball-side up" with the hips taking the reach (item 3).
+			expect.truthy(dl < -0.1 and dr > 0.1, "WaistLeft lowers the left (ball-side) shoulder")
 		end
 	)
 end
