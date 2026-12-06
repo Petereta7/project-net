@@ -13,6 +13,10 @@
 --   (m6) BodyAnimator's sprint lean without RunCycle.sprintLeanWeight: row 6 fails.
 --   (m7, T-168.S1) BodyAnimator's final clamp back to PoseMath.clampPose only: row 7 fails.
 --   (m8, T-168.S1) runHip = 1 in the Run hold, else 0 (no blend-out share): row 7 fails (the source row).
+-- T-215 (human 11:45 PM PST Dec 5, "turn off our run animation"): the default is 0 again, Roblox's Animate run plays;
+-- the code stays. Row 8 pins it; rows 1-7 keep the flag-1 path (they pass the flag in, as BodyAnimator does).
+--   (m9, T-215) Config.Anim.RunCycle back to 1: row 8 fails ("default 0").
+--   (m10, T-215) holdTarget's last return as the Run hold whatever runParams is: row 8 fails (the None source row).
 
 local fs = require("@lune/fs")
 local Config = require("../src/shared/Config")
@@ -20,6 +24,8 @@ local LocomotionMath = require("../src/shared/LocomotionMath")
 local PoseMath = require("../src/shared/PoseMath")
 local RigFK = require("./RigFK")
 local RunCycle = require("../src/shared/RunCycle")
+local Tune = require("../src/shared/Tune")
+local TuneList = require("../src/shared/TuneList")
 local expect = require("./expect")
 
 local SPRINT = Config.Movement.SprintSpeed :: number
@@ -60,13 +66,9 @@ end
 
 return function(test)
 	test(
-		"T-168.2 row 1: the gate - flag, grounded, Animate's Run speed (9.6 x height scale), default flag 1 (run-on-2)",
+		"T-168.2 row 1: the gate - flag, grounded, Animate's Run speed (9.6 x height scale); flag 1 = the run-on-2 path",
 		function()
-			expect.equal(
-				Config.Anim.RunCycle,
-				1,
-				"default: our run cycle (human pick run-on-2, 9:05 AM PST Dec 5)"
-			)
+			-- T-215: the default is 0 now (row 9); this row keeps the flag-1 path (passed in, as BodyAnimator does)
 			expect.near(RUN_FROM, 9.6, 1e-9, "Animate's Run state starts at 9.6 studs/s")
 			for _, speed in { 0, 0.4, 0.5, 5, 8, 9.5, 9.7, WALK, 20, SPRINT, 30 } do
 				expect.equal(RunCycle.active(false, speed, false, 1), false, `flag 0 at {speed}`)
@@ -278,6 +280,50 @@ return function(test)
 				)
 				prev = drawn
 			end
+		end
+	)
+
+	test(
+		"T-215 row 8: the default is Roblox's Animate run - flag 0, no Run hold, no smear, the hold writes no legs",
+		function()
+			expect.equal(Config.Anim.RunCycle, 0, "default 0 (T-215: our run off, code kept)")
+			expect.equal(Tune.get("Anim.RunCycle"), 0, "Tune reads the default")
+			local listed = false
+			for _, e in TuneList.Entries do
+				if e.path == "Anim.RunCycle" then
+					listed = true
+					expect.equal(e.min, 0, "TuneList min")
+					expect.equal(e.max, 1, "TuneList max: the owner can still turn it on")
+				end
+			end
+			expect.truthy(listed, "Anim.RunCycle is in TuneList")
+			expect.equal(Config.Anim.RunSmear, 0, "the smear stays off")
+			-- BodyAnimator's gate at the default: closed at every speed, so runParams is nil and runAmp settles to 0
+			for _, speed in { 0, 5, 9.7, WALK, 20, SPRINT, 30 } do
+				expect.equal(
+					RunCycle.active(Tune.get("Anim.RunCycle") >= 0.5, speed, false, 1),
+					false,
+					`default gate closed at {speed}`
+				)
+			end
+			-- with runParams nil, holdTarget ends on None: weight 0, an empty pose, so Animate's run drives the legs
+			local src = fs.readFile(BODY_ANIMATOR)
+			local tail = slice(src, "local runP = st.runParams", 'return "None", NONE, false')
+			expect.truthy(
+				string.find(tail, "if runP then", 1, true) ~= nil,
+				"the Run hold only behind runParams"
+			)
+			expect.truthy(
+				string.find(
+					src,
+					"local NONE: Layer = table.freeze({ pose = table.freeze({}) :: Pose, w = 0 })",
+					1,
+					true
+				) ~= nil,
+				"None writes nothing (w 0, no joints)"
+			)
+			-- the sprint lean comes back whole and the run's hip floor is off (runAmp 0)
+			expect.near(RunCycle.sprintLeanWeight(0.8, 0), 0.8, 1e-12, "full sprint lean")
 		end
 	)
 end

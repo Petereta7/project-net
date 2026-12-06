@@ -1987,8 +1987,11 @@ local Config = {
 		-- bots) while grounded at an Animate "Run" speed (LocomotionMath); the §10.8 sprint lean gives way to its own lean.
 		-- T-180: on (human pick `run-on-2`, 9:05 AM PST Dec 5, after part 5's lowered front arm): the sim never reads it, so
 		-- the default hash is unchanged.
-		-- FLAG A made:T-168.2 decide:T-180 rule:none state:FLIPPED
-		RunCycle = 1, -- T-168.2 TUNE (discrete): 1 = our run cycle, 0 = Roblox's Animate run
+		-- T-215 (human 11:45 PM PST Dec 5: "turn off our run animation this shit sucks we will come up with our own
+		-- later"): off again, Roblox's Animate run plays. The code (RunCycle, the Run keys, the smear) stays for his new
+		-- run; client pose only, the sim never reads it, so the default hash is unchanged.
+		-- FLAG A made:T-168.2 decide:T-215 rule:none state:KILLED
+		RunCycle = 0, -- T-168.2 TUNE (discrete): 1 = our run cycle, 0 = Roblox's Animate run
 		Run = {
 			-- FLAG A made:T-168 decide:T-168 rule:none state:RELEASE
 			Stepped = 1, -- T-168 TUNE (discrete): 1 = hold + snap like the clip, 0 = smooth blend

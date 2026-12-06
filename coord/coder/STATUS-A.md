@@ -7517,3 +7517,36 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
   - second: `PASS: all 7 checks (455 s; step 4 local; cache + affected 53 of 298 specs)`; test_all 482 passed +
     2796 cached + 1 unaffected + 2 pending = 3281.
   - ReceiveContact.spec alone: 43 passed.
+
+### T-215 (turn our run animation off: `Anim.RunCycle` 1 → 0) — DONE (Coder A)
+- **What:** `Config.Anim.RunCycle` = **0**. Roblox's Animate run plays again. The FLAG line is now `decide:T-215 state:KILLED`,
+  and the comment quotes the human (11:45 PM PST Dec 5). **No code was deleted:** `RunCycle.luau`, the Run keys, the
+  smear and the BodyAnimator wiring are unchanged, so the owner can still turn it on from TuneList (0..1).
+  `Anim.RunSmear` stays 0.
+- **Rows (`tests/RunWire.spec`):**
+  - row 1 no longer pins the default to 1. It keeps the flag-1 path: the gate gets the flag passed in, as BodyAnimator
+    does.
+  - new **row 8**:
+    - Config, Tune and TuneList (0..1) give 0;
+    - RunSmear is 0;
+    - the gate stays closed at every speed with the default Tune value;
+    - source row: holdTarget's Run hold sits only behind `runParams`, and the fallback `NONE` is `w = 0` with an empty
+      pose, so Animate drives the legs;
+    - the sprint lean is back to full weight.
+  - Nothing else needed a change. `RunCycle.spec`, `FloorGuard.spec`, `RunSmear.spec`, `ClipCamera` and `RigFK` call
+    RunCycle directly with `defaults()` / `params()` and never read the flag. `ClaimCheck` only names the file.
+- **Mutants: 2 of 2 killed** (each restored afterwards):
+  - m9: Config back to 1 → row 8 fails;
+  - m10: holdTarget plays the Run hold whatever `runParams` is → row 8 fails.
+- **Hash:** client pose only. `lune run tools/default_hash --record` → **5afd20dc measured** (inputs 5e3f18c505d7,
+  unchanged); `tools/default_hash.txt` re-recorded.
+- **Studio:** none. It's a flag flip, and the Animate run is Roblox's own. Nothing is owed.
+- **Queue note:** per T-215, T-212's run items stay paused.
+- **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (744 s; step 4 local; cache + affected full)`.
+  test_all: 3096 passed + 184 cached + 2 pending = 3282.
+- **After the rebase onto B's 93e18b5** (`Bot.Reflex` 0 in Config): `tools/default_hash.txt` conflicted. I took B's copy
+  and re-recorded: **5afd20dc** (inputs 08a49ad65176).
+  - The first check_all after the rebase **FAILED** on one timing row: `Loader.spec` "JIT off?" (loader 20.76 ms vs
+    safe interpreter 23.11 ms, needs ≥ 2×). This happened under full parallel load. Alone the spec passes 10 / 10.
+    It's tooling flakiness, not this change.
+  - Re-run: `PASS: all 7 checks (191 s; cache + affected full)`, 56 passed + 3232 cached + 2 pending = 3290.
