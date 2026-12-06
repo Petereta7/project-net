@@ -7716,3 +7716,47 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
   test_all 508 passed + 2786 cached + 1 unaffected + 3 pending = 3298.
 - **Next (A):** T-208 part C + part A end to end (ArmReach's rigid platform solve + ReceiveContact's hips / travel / footwork). I won't edit
   PoseMath while C's T-214 claim is open.
+
+### T-208 part C item 1 — rigid platform solve, IN CODE @ 55935796, not wired yet (Coder A)
+- **Process slip (mine):** this entry should have been in the code commit. A shell chain stopped early, so 55935796 went out without
+  it and without the claim line. The commit message says "Q-154", but C took that ID first; the question is **Q-155**. This commit
+  has the report only.
+- **What it does:** new `ArmReach.solveRigidPlatform(torsoCF, pose, target, rig, proximal) -> (solved, miss, step)`. Both arms move as
+  one joined shape by **one shared shoulder-pitch step**.
+  - Why that works: pitch is the outermost rotation in PoseMath's order (Rx · Rz · Ry), about the torso's X axis, and both shoulder
+    joints sit on one torso-X line. So the step turns the whole pair about the shoulder line, and the hand spacing, elbows, the
+    forearms' V, roll, yaw and wrists all move with it unchanged.
+  - The solve: the platform point moves on a circle about that line. The solve finds the step to the circle's point nearest the target
+    in closed form, kept inside both shoulders' §8 pitch range (`ClinicalLimits`, as the rest of the solver after T-214); when the best
+    step is out of range it takes the nearer end.
+  - A target off the circle stops the shape short, intact. It never reaches with one arm and never flips. The output format is
+    `solvePlatform`'s, so wiring it in is a swap.
+- **Not wired on purpose:** alone, it puts the platform on target (≤ 0.15) for only **1–4 of 325** grid targets, all at side 0. Its
+  sideways reach is about 0, so all sideways reach must come from the body ("reach comes from the feet and hips; the shoulder tilt only
+  aims"). Swapping it in now would undo the lunge's reach until item 3's hips / travel solve lands. The next slice brings both in
+  together, with T-207's receives-only table before / after.
+- **Row 13 (`tests/ArmReach.spec`):** Stance, ReceiveContact, Stance + WaistLeft roll 30, and Stance + the N2 offsets (forward 0.35,
+  in 0.13, up 0.08). Each runs 325 targets (side ±3, up ±1, depth ±1, in 0.5 steps). Checks:
+  - hand spacing kept ≤ 0.01 (worst 0.0000); forearms' V kept ≤ 0.5° (worst 0.000);
+  - elbow, roll and yaw unchanged; both pitches moved by the same step and inside §8;
+  - no arm sits on all three of its limits;
+  - the point found is the nearest on the circle: a 0.5° scan over the allowed steps never beats it (≤ 1e-3);
+  - never farther than the sheet;
+  - a target placed on the circle (−25 / −10 / 15 / 40°) is met (≤ 1e-3) and the step comes back.
+  - Today's per-hand `solvePlatform` on the same targets splits the hands by **1.51–1.61 studs** (worst). That is the split in the part 2c
+    captures; the row asserts the old solve splits more than 0.15.
+- **Row 14 (item 2's first step, the roll sign):** `ZoneKeys.WaistLeft` roll +30 moves the left (ball-side) shoulder **−0.579** and the
+  right one +0.269 (Y). It **lowers the ball-side shoulder**: that is the lean, not the real tilt, which agrees with out-of-reach §5.1.
+  Item 2 flips it.
+- **Mutants (both fail row 13, reverted):**
+  - (m9) returns the per-hand `solvePlatform` → "hand spacing kept" fails;
+  - (m10) the step without the §8 range → "pitch in §8" fails.
+- **Q-155:** "forearms parallel within 10°" can't hold with joined hands (the V is 66.8° in Stance, 60.0° in ReceiveContact). Proposed:
+  pin the sheet's V unchanged, hand spacing within 0.15, and elbows unchanged. I'm going ahead on that reading.
+- **Hash:** client pose only, nothing calls it yet. `5afd20dc -> 5afd20dc`.
+- **Studio:** none (pure + rows).
+- **Checks:** before the rebase, `PASS: all 7 checks (513 s; affected 34 of 299)`. After rebasing onto C's T-214, row 13's limit checks
+  read `ClinicalLimits`, and the re-run gave `PASS: all 7 checks (363 s; cache + affected 36 of 300 specs)`; test_all 589 passed +
+  2715 cached + 1 unaffected + 3 pending = 3308.
+- **Next (A):** T-208 item 3 (the hips / travel / footwork-by-time solve in ReceiveContact), then hips → rigid platform wired together in
+  BodyAnimator; item 2's tilt flip; N2 offsets (they ride C's R-209 items 2 + 3 in PoseMath, which I don't touch).
