@@ -1764,3 +1764,22 @@ delete tasks (or the decision) retag them.
   step limits; (b) is that, and (a) is what makes (b) enough. A HipSpeed cap alone measured 0.2 / frame by design, which is over A-204's 0.1.
 - **Not in this commit:** T-206's 140 real contacts in rows 67 / 68 (`ReceiveCoverage`'s recorded touches need a driver adapter); next with the fix.
 - **Until answered:** nothing live changes (Rigid 0). I'll take the re-shoot prep / T-202's 2-client strip next if Q-165 / Q-166 are still open.
+
+### Q-167 — R-077 item 4 reads only on the KILLED board path, and the lane pre-dive's search reads the spike before it is hit; drop item 4, and a flag for the pre-dive? (Coder B, 2026-12-06 PST)
+- **(1) R-077 item 4 has no live reader.** It asks `readSpots` to give `BotTeam.visible` the window's contacts and average the lane odds
+  over them. On today's default (board 0) `readSpots` never calls `laneOdds`: it calls `BotTeam.readDefence(visible, members)`, the
+  fixed line / cross / deep / tip / mid geometry from one contact. `laneOdds` on the set read runs only under `Bot.IntentBoard` 1
+  (KILLED, A-159). The other readers already use the window or don't need it: the block (`blockPlanWindow(pa.window)`, `blockLanes`'
+  tc − spread / tc / tc + spread) and the take-off commit (`commitDefence`: `predictContact` on the hitter already in the air, contact
+  visible). Built as written, item 4 would be code under a dead flag (T-160 cleans those up), and its entropy row would test that code
+  only. **Proposed:** close item 4 as obsolete (no change). If you want the window on the live set read, the board-0 equivalent is
+  `readDefence`'s spots taken over the window's contacts (each role's spot averaged, uniform weights). That changes play, so it would be
+  a new flag with an arm. I'd only do it if a sweep shows the d = 0 read is too sharp.
+- **(2) Found while doing T-204 (play is not changed by T-204).** At the take-off, `BotBrain.preDive` (Bot.DiveSearch ≥ 1) runs
+  `diveSearch(w, b, o.traj, tEnd)` on a lane path whose `t0` is the read's contact, still in the future. `diveOptions` samples the ball
+  from `w.now`, so its first samples are that spike extrapolated *backward* before the hit. On an upward-launched lane (slow or deep,
+  e.g. speedPower 0.5 to the corner (59.5, −29)) the first backward sample is below the floor (−0.27). The scan `break`s there, so the
+  search returns **no dive at all** for that lane, from any bot. T-204 adds `diveOptions(…, ballFrom)` (sample only from `traj.t0`) and the
+  audits use it. Play still calls it without `ballFrom` (bit-identical, hash unchanged). How often this hits real reads, from the T-204
+  probe, is in STATUS-B. **Proposed:** a small lane-B item: `preDive` passes `ballFrom = o.traj.t0`, behind a flag `Bot.PreDiveFromContact`
+  (TuneList 0 / 1), with a one-team arm (A-187 rule: flip if dig doesn't drop).

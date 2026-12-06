@@ -9,7 +9,7 @@
 --   * the cells re-derive the read's own coverage (BotBrain.defenceCoverage: a member's spot within BotTeam.reach() of a
 --     cell's receive point and its reach gate bit set, or a human) to 1e-3 on every audited read; a cell whose rounded
 --     (0.01) receive point is within 0.02 stud of the reach edge may count either way (the recount brackets it);
---   * pure scene (the dive half of the reach gate; the 6-rally match has no dive-only cell since T-129's 21-stud dive):
+--   * pure scene (the dive half of the reach gate (T-204: the dive search at the default, sampled from the lane's contact); the 6-rally match has no dive-only cell since T-129's 21-stud dive):
 --     one bot placed around the top lane's receive point, auditReadCells' mask bit = defenceCoverage's gate (the bot's
 --     spot on that receive point) for every lane, and at least one lane only a dive reaches (no run by the ball's time).
 
@@ -117,68 +117,81 @@ local function groundAt(o: BotTeam.LaneOdd): (number, Vector3)
 end
 
 return function(test)
-	test(
-		"pure scene: the audit's mask bit = defenceCoverage's reach gate, dive-only lanes included",
-		function()
-			local visible = BotTeam.visible({
-				side = -1,
-				hitter = Vector3.new(-3, STAND, 8),
-				facing = Vector3.xAxis,
-				contact = Vector3.new(-7, 16, 8),
-				contactAt = CONTACT_AT,
-				speedPower = 1,
-				blockers = {},
-			})
-			local probe = defender(30, Vector3.new(24, STAND, 0))
-			local odds = BotTeam.laneOdds(visible, visible.blockers, {
-				{ pos = probe.pos, speed = Config.Movement.SprintSpeed, delay = BotBrain.reaction(1) },
-			})
-			expect.truthy(#odds >= 4, `lanes {#odds}`)
-			local _, top = groundAt(odds[1])
-			local diveOnly, runReach, compared = 0, 0, 0
-			for _, d in { 3, 6, 9, 12, 15, 18, 21, 24 } do
-				for _, dir in { Vector3.xAxis, -Vector3.xAxis, Vector3.zAxis, -Vector3.zAxis } do
-					local b = defender(30, top + dir * d)
-					local w = sceneWorld({ b })
-					local audit: { [string]: any } = {}
-					BotBrain.auditReadCells(w, audit, visible, { b }, odds, {}, {})
-					local byKey: { [string]: { number } } = {}
-					for _, c in audit.cells do
-						byKey[`{c[1]},{c[2]}`] = c
-					end
-					for _, o in odds do
-						local tR, ground = groundAt(o)
-						local c = byKey[`{math.floor(o.cell.X * 100 + 0.5) / 100},{math.floor(
-							o.cell.Z * 100 + 0.5
-						) / 100}`]
-						expect.truthy(c ~= nil, "every lane has an audit cell")
-						local gate = BotBrain.defenceCoverage(w, { b }, { o }, { [30] = ground }) > 0
-						local run = BotBrain.motion.reaches(
-							b.pos,
-							ground,
-							b.stamina,
-							BotBrain.reaction(1),
-							w.now,
-							tR - 0.1
-						)
-						expect.equal(
-							c[7] % 2 == 1,
-							gate,
-							`bot {d} studs off along {dir}: mask bit vs the coverage gate`
-						)
-						compared += 1
-						if gate and not run then
-							diveOnly += 1
-						elseif run then
-							runReach += 1
-						end
+	-- T-204: the audit's dive half is the search now (seconds per placement), so the full scene is a slow row; the fast
+	-- row keeps one distance as the file's smoke check (mask bit = gate only).
+	local function pureScene(distances: { number }): (number, number, number)
+		local visible = BotTeam.visible({
+			side = -1,
+			hitter = Vector3.new(-3, STAND, 8),
+			facing = Vector3.xAxis,
+			contact = Vector3.new(-7, 16, 8),
+			contactAt = CONTACT_AT,
+			speedPower = 1,
+			blockers = {},
+		})
+		local probe = defender(30, Vector3.new(24, STAND, 0))
+		local odds = BotTeam.laneOdds(visible, visible.blockers, {
+			{ pos = probe.pos, speed = Config.Movement.SprintSpeed, delay = BotBrain.reaction(1) },
+		})
+		expect.truthy(#odds >= 4, `lanes {#odds}`)
+		local _, top = groundAt(odds[1])
+		local diveOnly, runReach, compared = 0, 0, 0
+		for _, d in distances do
+			for _, dir in { Vector3.xAxis, -Vector3.xAxis, Vector3.zAxis, -Vector3.zAxis } do
+				local b = defender(30, top + dir * d)
+				local w = sceneWorld({ b })
+				local audit: { [string]: any } = {}
+				BotBrain.auditReadCells(w, audit, visible, { b }, odds, {}, {})
+				local byKey: { [string]: { number } } = {}
+				for _, c in audit.cells do
+					byKey[`{c[1]},{c[2]}`] = c
+				end
+				for _, o in odds do
+					local tR, ground = groundAt(o)
+					local c = byKey[`{math.floor(o.cell.X * 100 + 0.5) / 100},{math.floor(
+						o.cell.Z * 100 + 0.5
+					) / 100}`]
+					expect.truthy(c ~= nil, "every lane has an audit cell")
+					local gate = BotBrain.defenceCoverage(w, { b }, { o }, { [30] = ground }) > 0
+					local run = BotBrain.motion.reaches(
+						b.pos,
+						ground,
+						b.stamina,
+						BotBrain.reaction(1),
+						w.now,
+						tR - 0.1
+					)
+					expect.equal(
+						c[7] % 2 == 1,
+						gate,
+						`bot {d} studs off along {dir}: mask bit vs the coverage gate`
+					)
+					compared += 1
+					if gate and not run then
+						diveOnly += 1
+					elseif run then
+						runReach += 1
 					end
 				end
 			end
+		end
+		return compared, runReach, diveOnly
+	end
+
+	test(
+		"pure scene: the audit's mask bit = defenceCoverage's reach gate, dive-only lanes included",
+		function()
+			local compared, runReach, diveOnly = pureScene({ 3, 6, 9, 12, 15, 18, 21, 24 })
 			expect.truthy(runReach > 0, `lanes a run reaches {runReach} of {compared}`)
 			expect.truthy(diveOnly > 0, `lanes only a dive reaches {diveOnly} of {compared}`)
-		end
+		end,
+		{ slow = true }
 	)
+
+	test("pure scene, smoke (one distance): the audit's mask bit = defenceCoverage's reach gate", function()
+		local compared = pureScene({ 12 })
+		expect.truthy(compared > 0, `lanes compared {compared}`)
+	end)
 
 	for _, board in { 1, 0 } do
 		test(`board {board}: recording only (seamAudit on = off once the audit fields are out)`, function()
@@ -193,7 +206,7 @@ return function(test)
 			expect.truthy(n >= 4, `audited reads {n}`)
 			expect.equal(#audited(r.off), 0, "no audit fields without seamAudit")
 			expect.truthy(string.find(r.on[1], '"seamAudit":true', 1, true) ~= nil, "header says so")
-		end)
+		end, { slow = true })
 
 		test(`board {board}: the cells are the read (shadow mass, sum 1, top cell, claims, masks)`, function()
 			for _, e in audited(runs(board).on) do
@@ -223,7 +236,7 @@ return function(test)
 					expect.truthy(m[6] >= 0 and m[6] <= #e.cells, "claim index")
 				end
 			end
-		end)
+		end, { slow = true })
 
 		test(`board {board}: the cells re-derive the read's coverage (defenceCoverage's rule)`, function()
 			local radius = BotTeam.reach()
@@ -258,6 +271,6 @@ return function(test)
 				end
 			end
 			expect.truthy(n >= 4, `reads with coverage {n}`)
-		end)
+		end, { slow = true })
 	end
 end

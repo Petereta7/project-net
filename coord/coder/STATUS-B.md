@@ -2641,3 +2641,44 @@ A spot-locked human plays his spot's role; when the lock's swap puts him in the 
   set as the outside on every rotation you're front row, the pipe when back row, and never asked to set. On the rotation you stand in
   the setter's slot, the Mate swapped out sets (console: `Mate6 plays setter (was middle; spot lock)`).
 - **Next (B):** R-077 item 4 → T-204 → the SHARED POOL.
+
+### T-204 — DONE (Coder B)
+The reach audits (`auditReadCells` / `defenceCoverage`, recording only) ask the dive search at the default. **R-077 item 4 → Q-167 (1)**
+(its lane-odds reader exists only on the KILLED board path; proposed: close as obsolete). Picked T-204 meanwhile (no code dependency).
+- **What the note's "deep starts" really were.** On today's Config (court halfLength 61, so court + 8 = 69) no cell was found that
+  `diveStart` reaches and the search refuses. The A-187 gap was a **sampling bug**. At the take-off the lane path starts at the read's
+  contact (`traj.t0` > `now`), but `diveOptions` samples from `now`, so its first samples are the spike extrapolated *backward* before the
+  hit. On an upward-launched lane (slow / deep) the first one is under the floor, and the scan `break`s with no dive for any bot.
+  Scan (5 contacts × speedPower 0.3 / 0.5 / 0.7 × all read lanes × 15 bots on X 3..62): `diveStart` 1903, search from `now` 1894
+  (**182 `diveStart` cells refused**), search from the contact 2089 (**0 refused**). IntentDefence's scene (speedPower 1, its 4
+  defenders, 5 contacts): 699 / 797 / 797, 0 refused either way.
+- **Built:** `BotBrain.auditDiveReach(w, b, traj, untilT)`: `diveSearchMode() >= 1` → `diveOptions(…, ballFrom = traj.t0, anyOnly = true)`
+  has an option; mode 0 → `diveStart`. `diveOptions` gets two optional params: `ballFrom` (skip ball samples before it) and `anyOnly`
+  (return at the first valid option: the same yes / no as `bestDive ~= nil`). Play's callers pass neither (bit-identical; a row).
+  Only the two audits use the helper. **The KILLED board path** (`blockBoard` / `intentDefence` gates) still asks `diveStart`: the helper
+  doesn't serve it.
+- **Play bug found, not changed (Q-167 (2)):** `preDive` runs `diveSearch` on the same lane paths from `now`, so in play a slow / deep
+  lane gets no pre-dive from anyone. Proposed: a flag `Bot.PreDiveFromContact` + one-team arm (lane B).
+- **Recorded-log before / after** (seed 8503, 6v6, 10 rallies, seamAudit; the same 1592 lines; 23 audited reads, 1124 cells): reach
+  bits **2748 → 3192** (+444 gained, 0 lost, 399 cells changed); mean `defenceCoverage` **0.1148 → 0.1148**. Coverage also needs the
+  member's spot within `BotTeam.reach()` of the cell, where a run already covers it. The gained bits are dive-only cells the old sampling
+  missed, plus cells only the search (not `diveStart`) reaches.
+- **Rows (`tests/AuditDiveReach.spec`, 4):** (1) the default gate = the full search from the contact on 144 cases, mode 2 = mode 1, ≥ 1
+  cell only the search reaches (mode 0 differs) + **mutant** (mode check inverted, `BotBrain._auditDiveInvertForTests`) fails; (2) the
+  corner lane (speedPower 0.5 → (59.5, −29)): the first sample from `now` is under the floor (−0.27); from `now` 0 / 3 bots have a dive,
+  from the contact 3 / 3, the gate 3 / 3, `diveStart` 3 / 3; (3) `defenceCoverage` 1 and `auditReadCells`' mask bit 1 at the default on a
+  lane only the search reaches, 0 / 0 at DiveSearch 0, and the mutant fails; (4) `ballFrom` / `anyOnly` nil = the old options (same
+  presence / press / start per slot). The task's "deep cell the search refuses" row has no live scene (the scan above), so row 2 takes
+  its place.
+- **Test time:** the search costs far more than `diveStart` on unreachable cells. The seamAudit recordings went 4 s → 15–19 s and
+  SeamAudit's pure-scene row 0.2 s → 25 s. So SeamAudit's pure scene and board rows are now `slow` (CI's parallel tier). A new fast smoke
+  row (one distance, mask bit = gate) keeps the file in the fast tier. `tests/ShardTimes` was not refreshed (generated, dated Nov 30; the
+  new slow rows cost the median). `tools/match_record seamaudit=1` / `line_defence` recordings get slower the same way. Plain recordings
+  only run `defenceCoverage`, which asks the dive half only for a spot within reach that a run doesn't make.
+- **Measure:** `default_hash` **c266769b unchanged** (recorded). `check_all` **PASS: all 7 checks** (1229 passed + 2227 cached
+  + 1 unaffected + 2 pending = 3459; 130 of 310 specs affected). WARN: REVIEWS 31.4 KB > 30 KB (Architect's file).
+  Rebased twice: onto 2d0f8767 (A 4d8199c A-214) and f4b9c1d6 (C 99e7ba6 A-210 + R-219, A fa2e238). A took Q-165 and Q-166 in between,
+  so this question is **Q-167**. Results on the final merged tree: `check_all` **PASS: all 7 checks** (1243 passed + 2220 cached + 5 pending = 3468);
+  `default_hash --record` → **c266769b** (unchanged).
+- **No Studio** (audits only; nothing owed).
+- **Next (B):** Q-167's answers (R-077 item 4; the pre-dive flag) → the SHARED POOL (T-229 part 1 if unclaimed).

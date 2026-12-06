@@ -2037,7 +2037,9 @@ function BotBrain.diveOptions(
 	b: BotView,
 	traj: Trajectory.Trajectory,
 	untilT: number,
-	from: number? -- R-069 fix 2 (A-062): the earliest dive start (the backup's decision time); nil = now
+	from: number?, -- R-069 fix 2 (A-062): the earliest dive start (the backup's decision time); nil = now
+	ballFrom: number?, -- T-204: sample the ball only after this time (a lane path's contact, traj.t0); nil = the old grid
+	anyOnly: boolean? -- T-204: return at the first valid option (the audits ask only "is there a dive"); nil = the full search
 ): { [number]: DiveOption }
 	local earliest = math.max(w.now, from or w.now)
 	local best: { [number]: DiveOption } = {}
@@ -2069,6 +2071,9 @@ function BotBrain.diveOptions(
 		t += BotBrain.DIVE_STEP
 		if t >= untilT then
 			break
+		end
+		if ballFrom and t < ballFrom then
+			continue -- T-204: before the path's contact the ball isn't on it (the backward extrapolation can dip below the floor)
 		end
 		local p = Trajectory.positionAt(traj, t)
 		if p.Y < floorY then
@@ -2134,6 +2139,9 @@ function BotBrain.diveOptions(
 									into = u,
 									cost = cost,
 								}
+								if anyOnly then
+									return best
+								end
 							end
 						end
 					end
@@ -2194,6 +2202,21 @@ end
 function BotBrain.diveSearchMode(): number
 	local v = Tune.get("Bot.DiveSearch")
 	return if v >= 1.5 then 2 elseif v >= 0.5 then 1 else 0
+end
+
+-- T-204: the reach audits' dive half (auditReadCells / defenceCoverage; nothing in play reads it): can `b` dive the
+-- ball on `traj` before `untilT`? With the search on (diveSearchMode() >= 1) a cell counts only if the search finds a
+-- dive (BotBrain.diveOptions, the pure half of diveSearch: no press-noise rng draw; stopped at the first valid option,
+-- the same yes / no); mode 0 keeps diveTask's one geometry (diveStart). The search samples the ball only from the lane
+-- path's contact (traj.t0) on: from `now` (the take-off) it would read the spike extrapolated back before the hit, and
+-- a backward point under the floor ends its scan with no dive at all (Q-167 (2): play's preDive still samples from now).
+-- The KILLED board path's gates (blockBoard / intentDefence) still ask diveStart directly: this helper doesn't serve them.
+BotBrain._auditDiveInvertForTests = false -- T-204 mutant (tests only): the mode check inverted
+function BotBrain.auditDiveReach(w: World, b: BotView, traj: Trajectory.Trajectory, untilT: number): boolean
+	if (BotBrain.diveSearchMode() >= 1) ~= BotBrain._auditDiveInvertForTests then
+		return next(BotBrain.diveOptions(w, b, traj, untilT, nil, traj.t0, true)) ~= nil
+	end
+	return diveStart(w, b, traj, untilT) ~= nil
 end
 
 local interceptFor: (
@@ -7198,7 +7221,8 @@ end
 -- spike that has a path (laneOdds' own buildSpikeTo call), each { X, Z, p (its odds mass; 0 = not in the read),
 -- shadowed (1 = BotTeam.pathBlocked dropped it), receive X, receive Z, reach mask }. The receive point is where its path
 -- comes down through standing height + 0.2 (intentDefence's); bit k - 1 of the mask = members[k] passes the reach gate
--- there (a bot: reachW by the ball's time - 0.1 or diveStart; a human: within BotTeam.reach() of where it stands).
+-- there (a bot: reachW by the ball's time - 0.1 or BotBrain.auditDiveReach (T-204: the dive search at DiveSearch >= 1,
+-- diveStart at 0); a human: within BotTeam.reach() of where it stands).
 -- `audit.members` = each member { id, X, Z (where it stands), spot X, spot Z (`spots`), claimed cell (index into
 -- audit.cells; 0 = none), 1 = human }.
 function BotBrain.auditReadCells(
@@ -7235,7 +7259,12 @@ function BotBrain.auditReadCells(
 			for k, b in members do
 				local ok = if b.human
 					then flatDist(b.pos, pR) <= radius
-					else reachW(w, b, ground, tR - 0.1) or diveStart(w, b, traj, traj.t0 + flight) ~= nil
+					else reachW(w, b, ground, tR - 0.1) or BotBrain.auditDiveReach(
+						w,
+						b,
+						traj,
+						traj.t0 + flight
+					)
 				if ok then
 					mask += 2 ^ (k - 1)
 				end
@@ -7273,7 +7302,8 @@ end
 -- T-097 part 2: the defence's coverage of a lane read (the acceptance metric, one rule for every arm). A member covers
 -- a cell when the cell's receive point (its spike path through standing height + 0.2) is within BotTeam.reach() of the
 -- member's spot (`spots[id]`: a bot's committed goal or where it stands) AND, for a bot, the reach gate holds: it runs
--- to that receive point by the ball's time there - 0.1 (reachW) or a dive on the cell's path makes it (diveStart; no rng).
+-- to that receive point by the ball's time there - 0.1 (reachW) or a dive on the cell's path makes it
+-- (BotBrain.auditDiveReach, T-204: the dive search at DiveSearch >= 1, diveStart at 0; no rng).
 -- A human covers what is within reach of its spot (visible state). Returns (coverage, overlap): the share of the read's
 -- odds mass covered by at least one member, and the share of the covered mass covered by two or more.
 function BotBrain.defenceCoverage(
@@ -7297,7 +7327,7 @@ function BotBrain.defenceCoverage(
 				and (
 					b.human
 					or reachW(w, b, ground, tR - 0.1)
-					or diveStart(w, b, o.traj, o.traj.t0 + o.flight) ~= nil
+					or BotBrain.auditDiveReach(w, b, o.traj, o.traj.t0 + o.flight)
 				)
 			then
 				n += 1
