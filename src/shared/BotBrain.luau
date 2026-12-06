@@ -309,6 +309,8 @@ export type Task = {
 	-- R-192 (Bot.PlannedHitter): a bot set task's planned hitter (the set plan's choice at the pass). The touch-3 plan
 	-- on that set reads it from the setter's task (w.prev). nil = none / flag 0.
 	setFor: number?,
+	-- R-069 fix 2: a reflex receive (BotBrain.reflexTask; Bot.Reflex 1), for the logs. nil = a planned task.
+	reflex: boolean?,
 }
 
 -- A-054: a hitter's committed aim: the target cell (nil = no open cell -> spikeAim's `aim`), the yaw error drawn with
@@ -5143,6 +5145,143 @@ function BotBrain.holdCover(
 	end
 	table.sort(held)
 	return held
+end
+
+-- R-069 fix 2 (Bot.Reflex 1): the reflex press -------------------------------------------------------------------
+-- A ball nobody on the team has called (BotTeam.call gave no owner, or the plan is old) can still fly through a free
+-- bot's receive box. Each frame, a free bot whose box the live ball enters within Bot.ReflexHorizon presses for it,
+-- standing where it is (BotDriver.reflex): the human's "they don't even try". It never takes a teammate's ball: any
+-- teammate with a ball task (REFLEX_CLAIMS), a live press or a dive is a posted claim, and the game adds a human's.
+
+-- The task kinds that claim the live ball for the team (a teammate holding one = no reflex on this team).
+BotBrain.REFLEX_CLAIMS = {
+	receive = true,
+	free = true,
+	dive = true,
+	predive = true,
+	set = true,
+	attack = true,
+	backup = true,
+} :: { [string]: boolean }
+
+function BotBrain.reflexOn(): boolean
+	return Tune.get("Bot.Reflex") >= 0.5
+end
+
+-- Whether a body's task claims the live ball (REFLEX_CLAIMS kind).
+function BotBrain.reflexClaims(task: Task?): boolean
+	return task ~= nil and BotBrain.REFLEX_CLAIMS[task.kind] == true
+end
+
+-- Whether bot `id` of `team` may play the live ball (touch `kind`, by the rally state `rally`) by the rules, and if so
+-- the team's touch number it would be (1..3). A serve toss is nobody's; the serving team never plays its own live
+-- serve; on a ball we already hold, the last toucher never plays it again (unless it was a block or 1v1) and a 4th
+-- touch is never taken.
+function BotBrain.reflexTouchNo(
+	rally: {
+		possession: string?,
+		touches: number,
+		lastToucher: number?,
+		lastWasBlock: boolean,
+		servingTeam: string?,
+		serveLive: boolean,
+	},
+	team: string,
+	id: number,
+	kind: string?,
+	oneVsOne: boolean
+): number?
+	if kind == nil or kind == "Toss" or kind == "JumpToss" then
+		return nil
+	end
+	if rally.serveLive and rally.servingTeam == team then
+		return nil
+	end
+	if rally.possession ~= team then
+		return 1
+	end
+	if not oneVsOne and rally.lastToucher == id and not rally.lastWasBlock then
+		return nil
+	end
+	local n = rally.touches + 1
+	return if n <= Config.Rules.MaxTouches then n else nil
+end
+
+-- The first time in [from, untilT] (and the ball point then) the ball on `traj` enters the receive box of a root
+-- standing at `pos` facing `facing` (TouchMath.receiveSweepFraction, client tolerance 0, Zone `mult`), stepping the
+-- path in `step` s pieces. nil = it doesn't.
+function BotBrain.reflexEntry(
+	traj: Trajectory.Trajectory,
+	pos: Vector3,
+	facing: Vector3,
+	from: number,
+	untilT: number,
+	step: number,
+	mult: number
+): (number?, Vector3?)
+	if untilT <= from or step <= 0 then
+		return nil, nil
+	end
+	local f = TouchMath.flatUnit(facing) or Vector3.xAxis
+	local root = CFrame.lookAt(pos, pos + f)
+	local a = from
+	local pa = Trajectory.positionAt(traj, a)
+	while a < untilT do
+		local b = math.min(a + step, untilT)
+		local pb = Trajectory.positionAt(traj, b)
+		local frac = TouchMath.receiveSweepFraction(pa, pb, root, mult, 0)
+		if frac then
+			local t = TouchMath.entryTime(a, b, frac)
+			return t, Trajectory.positionAt(traj, t)
+		end
+		a, pa = b, pb
+	end
+	return nil, nil
+end
+
+-- Where a reflex receive passes to: touch 1 toward the setter, touch 2 high in front of our net (the plan's attack
+-- spot, side x 4, at the middle), touch 3 (and 2 with a team of one) deep over the net into the other court.
+function BotBrain.reflexTarget(side: number, touchNo: number, teamSize: number): Vector3
+	if touchNo >= 3 or (touchNo == 2 and teamSize == 1) then
+		return Vector3.new(-side * 30, BotBrain.STANDING_Y, 0)
+	end
+	if touchNo == 1 then
+		return if teamSize == 6 then BotTeam.setterTarget(side) else BotBrain.setterSpot(side)
+	end
+	return Vector3.new(side * 4, BotBrain.STANDING_Y, 0)
+end
+
+-- The reflex's task: stand at `pos` (no turn: the box that measured the entry stays where it is), the bump stance
+-- from now, the press at the entry - 0.05 (not before now), the pass to `target` with the plan's pitch / charge rule
+-- (no aim noise: a reflex uses no RNG). `reflex` marks it for the logs.
+function BotBrain.reflexTask(
+	pos: Vector3,
+	facing: Vector3,
+	g: number,
+	entry: number,
+	p: Vector3,
+	target: Vector3
+): Task
+	local f = TouchMath.flatUnit(facing) or Vector3.xAxis
+	local dir = TouchMath.flatUnit(flat(target) - flat(p)) or f
+	local pitch, charge = pitchFor(
+		flatDist(target, p),
+		Tune.get("Receive.ShortDistance"),
+		Tune.get("Receive.LongDistance"),
+		Tune.get("Receive.DistanceAtZeroCharge")
+	)
+	return {
+		kind = "receive",
+		goal = Vector3.new(pos.X, BotBrain.STANDING_Y, pos.Z),
+		goalAt = g,
+		facing = f,
+		pressKind = "Receive",
+		pressAt = math.max(g, entry - 0.05),
+		aim = BotBrain.pitched(dir, math.clamp(pitch, 0, 90)),
+		charge = charge,
+		stanceFrom = g,
+		reflex = true,
+	}
 end
 
 -- A bot's receive intercept for the team plan, cost = arrival (reaction + travel + the empty-sprint penalty).

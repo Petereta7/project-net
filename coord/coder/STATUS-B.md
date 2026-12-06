@@ -2193,3 +2193,46 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   low priority, with the next Bots6 session): a look that committed cover stays put until the dig touch.
 - **Next (B):** R-069 fix 2 (reflex press + A-062 backup dive), its own flag; the CommitMatch 2 flip after C's T-209; then R-077
   item 4, T-204, the SHARED POOL.
+
+### R-069 fix 2 (part 1: the reflex press) — BUILT behind `Bot.Reflex` 0; default hash **5afd20dc** unchanged; measured inert in bot play → Q-151 (Coder B)
+- **Pick:** CURRENT ORDER B line, next after the A-199 flip: R-069 fix 2 (reflex press + A-062). Claim 209a8580. No pending X-###; no
+  open blocker / major review for lane B besides R-069 itself. This commit is the **reflex press**; A-062's backup dive is next
+  (Q-151 proposes it as mode 2 of the same flag).
+- **Code:**
+  - `BotBrain` (pure): `REFLEX_CLAIMS` (receive / free / dive / predive / set / attack / backup), `reflexOn`, `reflexClaims`,
+    `reflexTouchNo` (the touch rules: no toss, never our own live serve, no double touch unless after a block or 1v1, no 4th touch),
+    `reflexEntry` (first entry of the live path into a standing root's receive box, `TouchMath.receiveSweepFraction`, tolerance 0,
+    stepped by the frame), `reflexTarget` (touch 1 → setter, 2 → our attack spot, 3 → deep over the net), `reflexTask` (stand still,
+    no turn, stance from now, press at entry − 0.05 but not before now, no RNG). `Task.reflex` marks it.
+  - `BotDriver.reflex` (Step 7, per team inside its T-108 scope): a team with a posted claim (a ball task, a live press or a dive;
+    the game's `claimed` hook adds a human in the bump stance within Bot.HumanClaimRadius, A-047's rule) does nothing; past the team's
+    reaction (`BotBrain.reaction(level)` after the ball's t0), the free body (ground, not passive / charging / pressing, no take-off,
+    dive, press or serve still due) with the earliest entry within `Bot.ReflexHorizon` (ties: lower id) takes `reflexTask`. Its task
+    is then the team's claim: one reflex per team per ball. Nothing at flag 0.
+  - Wired in `tests/MatchSim` (after blockReaim, before the bodies step; `reflexes` counter + a `decision` `reflex` event) and in
+    `BotService` (after yieldToHuman, before the bodies step; the same counter / RecorderService event).
+  - `Config.Bot.Reflex = 0` (tag `FLAG B made:R-069 decide:R-069 rule:A-187 state:BUILT`), `Config.Bot.ReflexHorizon = 0.6` (> the
+    0.45 stance lead); TuneList rows (0..1 step 1; 0.2..1.2 step 0.05), so both are BotParams for a one-team arm.
+- **Rows:** new `tests/Reflex.spec` 8 rows: the touch rules; the entry (inside / past the window, a missed box, a Zone box no later);
+  the task (stance now, press clamp, aim, targets); **an uncalled ball through a box → pressed, a claimed one (receive / dive / backup /
+  attack task, a press, a dive) → not**; flag 0 / inside the reaction (also at difficulty 0) / passive / charging / a due take-off /
+  the server / the human claim / a 4th touch / past the horizon → not; the earlier box wins, ties by id; the body then takes the
+  stance on the first frame, stands still and presses at its pressAt with the press live at the entry (`BotDriver.stepBody`);
+  TuneList rows. **Mutations 21 of 21 killed** (listed in the spec; the reaction-gate mutant survived at first because the max-level
+  reaction is 0, so the row now also runs at difficulty 0).
+- **Flag 0:** `default_hash` → **5afd20dc** (inputs 3bee3572247f), and again after stylua's reformat → **5afd20dc** (inputs
+  f0a84183deac; `--record`, tools/default_hash.txt in this commit).
+- **Flag 1, measured:** mirror sweep 12 × set (seeds 8500–8511, `--params {"Bot.Reflex": 1}`): **0 reflexes**, 0 invariant fails,
+  side-out 72.1 %, dig 51.1 %. Instrumented seeds 8500 / 8501 (debug counters in BotDriver / match_record, reverted before the
+  checks): per set ~69 k team-frame calls; the claim gate is open on ~22 k of them, but no uncalled ball enters a standing free box.
+  Uncalled balls landing **in** on that team's side: 2 (8500) and 3 (8501) per set, nearest free bot 3–10+ studs from the landing,
+  most with ≥ 0.6 s left. When a ball comes at a bot, the planner has already called it. So the one-team arm wasn't run: with 0
+  reflexes the two halves are bit-identical to the default. The arm comes with A-062 (mode 2), where it can move numbers.
+- **Cost at 1:** ~76 k entry searches per set (≤ 36 box sweeps each); one set ran in ~112 s, about the default's time. Nothing at 0.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (full: 299 of 299 specs; the WARN was the unmeasured hash after the
+  reformat, then recorded above); after the record, check_all again **PASS: all 7 checks** (default hash 5afd20dc -> 5afd20dc).
+- **No Studio** (bot decision only, flag off). Owed (lane A, low priority, only if the flag is ever flipped): a Bots6 look at a reflex
+  press (`[NET]` reflexes counter > 0, 0 rejected touches).
+- **Next (B):** A-062 as `Bot.Reflex` 2 (Q-151): the backup / nearest free member dives (R-063 dive search) once the owner's touch is
+  visibly missed (owner contact + 2 × VirtualLatency + 1 frame); `ownersMiss` row (today 0 / 42); one-team arm; then FLIP or KILL.
+  Then the CommitMatch 2 flip after C's T-209, R-077 item 4, T-204, the SHARED POOL.

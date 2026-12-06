@@ -1527,6 +1527,120 @@ function BotDriver.blockReaim(a: ReaimAdapter, st: ReaimState, g: number): numbe
 	end)
 end
 
+-- Step 7: the reflex press (R-069 fix 2, Bot.Reflex 1). One per driver (the hooks close over the driver's state).
+export type ReflexRally = {
+	possession: string?,
+	touches: number,
+	lastToucher: number?,
+	lastWasBlock: boolean,
+	servingTeam: string?,
+	serveLive: boolean,
+}
+
+export type ReflexAdapter = {
+	-- the live ball: its trajectory, touch kind and planned landing time; nil = no ball in play
+	ball: () -> (Trajectory.Trajectory?, string?, number?),
+	rally: () -> ReflexRally, -- the rally's touch state now (Rules.RallyState)
+	teams: () -> { string },
+	team: (team: string) -> { [number]: Body }, -- the driver's bodies on `team` by id
+	teamSize: (team: string) -> number,
+	oneVsOne: () -> boolean,
+	level: (team: string) -> number, -- `team`'s difficulty (its reaction)
+	mult: (id: number, g: number) -> number, -- the body's Zone hitbox multiplier at g
+	step: () -> number, -- the path step the entry is searched with (the driver's frame)
+	-- the game: a claim the bodies don't show (a human of `team` holding the bump stance near `pos`); nil = none
+	claimed: ((team: string, pos: Vector3, g: number) -> boolean)?,
+	reflexed: (id: number, task: Task, entry: number) -> (), -- after the body took its reflex task
+	scope: Scope?, -- T-108 part 3a: each team's reflex (its Tune reads on) runs inside it (nil = as is)
+}
+
+-- A body that may take a reflex: on the ground, not passive, not diving / charging / pressing, and its task neither
+-- claims a ball nor has an action still due (a take-off, a dive, a press, a serve).
+local function reflexFree(b: Body): boolean
+	if b.passive or b.air or b.dive or b.chargeFrom or b.press then
+		return false
+	end
+	local t = b.task
+	if t == nil then
+		return true
+	end
+	return not BotBrain.reflexClaims(t)
+		and t.kind ~= "serve"
+		and t.jumpAt == nil
+		and t.diveAt == nil
+		and t.pressAt == nil
+end
+
+local function reflexTeam(a: ReflexAdapter, g: number, team: string): boolean
+	if not BotBrain.reflexOn() then
+		return false
+	end
+	local traj, kind, landAt = a.ball()
+	if traj == nil then
+		return false
+	end
+	local mine = a.team(team)
+	local ids: { number } = {}
+	for id, b in mine do
+		-- a teammate's posted claim: a ball task, a live press or a dive
+		if b.press or b.dive or BotBrain.reflexClaims(b.task) then
+			return false
+		end
+		table.insert(ids, id)
+	end
+	-- the team reacts to the new ball before it moves for it (the planner's reaction)
+	if g < traj.t0 + BotBrain.reaction(a.level(team)) then
+		return false
+	end
+	table.sort(ids)
+	local rally = a.rally()
+	local size, one = a.teamSize(team), a.oneVsOne()
+	local untilT = math.min(g + Tune.get("Bot.ReflexHorizon"), landAt or math.huge)
+	local claimed = a.claimed
+	local bestId: number?, bestT: number, bestP: Vector3?, bestNo: number = nil, math.huge, nil, 0
+	for _, id in ids do
+		local b = mine[id]
+		if not reflexFree(b) then
+			continue
+		end
+		local no = BotBrain.reflexTouchNo(rally, team, id, kind, one)
+		if no == nil then
+			continue
+		end
+		local t, p = BotBrain.reflexEntry(traj, b.pos, b.facing, g, untilT, a.step(), a.mult(id, g))
+		if t and p and t < bestT and not (claimed and claimed(team, b.pos, g)) then
+			bestId, bestT, bestP, bestNo = id, t, p, no
+		end
+	end
+	if bestId == nil or bestP == nil then
+		return false
+	end
+	local b = mine[bestId]
+	local task =
+		BotBrain.reflexTask(b.pos, b.facing, g, bestT, bestP, BotBrain.reflexTarget(b.side, bestNo, size))
+	b.stance = false
+	b.task = task
+	a.reflexed(bestId, task, bestT)
+	return true
+end
+
+-- Each frame, before the bodies step: on each team (in adapter.teams order, inside its scope) with no posted claim on
+-- the live ball, the free body (reflexFree) whose receive box the ball enters first within Bot.ReflexHorizon (the
+-- team's reaction after the ball was sent; a legal touch, BotBrain.reflexTouchNo; ties: the lower id) takes
+-- BotBrain.reflexTask: it stops, takes the stance and presses at the entry. Its task is then the team's claim, so
+-- one body per team per ball. Nothing at Bot.Reflex 0. Returns how many bodies took one.
+function BotDriver.reflex(a: ReflexAdapter, g: number): number
+	local n = 0
+	for _, team in a.teams() do
+		if inScope(a.scope, team, function()
+			return reflexTeam(a, g, team)
+		end) then
+			n += 1
+		end
+	end
+	return n
+end
+
 -- T-090 part 9 (A-056, class F): the game's frame span for the aim commit's contact window: the real step g - gPrev,
 -- clamped to [1/240, 1/30] (a hitch can't stretch the window past two 60 Hz frames); `last` when the step is empty.
 function BotDriver.frameDt(gPrev: number, g: number, last: number): number

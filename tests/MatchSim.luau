@@ -2575,6 +2575,73 @@ local function blockReaim(sim: Sim)
 	BotDriver.blockReaim(reaimAdapterOf(sim), st, sim.game)
 end
 
+-- R-069 fix 2: the sim's side of BotDriver.reflex (Bot.Reflex 1: a free bot presses for an uncalled ball through its box).
+local reflexAdapters: { [Sim]: BotDriver.ReflexAdapter } = setmetatable({} :: any, { __mode = "k" })
+
+local function reflexAdapterOf(sim: Sim): BotDriver.ReflexAdapter
+	local cached = reflexAdapters[sim]
+	if cached then
+		return cached
+	end
+	local a: BotDriver.ReflexAdapter = {
+		ball = function(): (Trajectory.Trajectory?, string?, number?)
+			local ball = sim.ball
+			if not ball or sim.pick then
+				return nil, nil, nil
+			end
+			return ball.traj, ball.kind, ball.plan.landTime
+		end,
+		rally = function(): BotDriver.ReflexRally
+			return sim.rally :: any
+		end,
+		teams = function(): { string }
+			return { "A", "B" }
+		end,
+		team = function(team: string): { [number]: BotDriver.Body }
+			local out: { [number]: BotDriver.Body } = {}
+			for _, b in sim.bots do
+				if b.team == team then
+					out[b.id] = b
+				end
+			end
+			return out
+		end,
+		teamSize = function(_team: string): number
+			return sim.opts.teamSize
+		end,
+		oneVsOne = function(): boolean
+			return oneVsOne(sim)
+		end,
+		level = function(_team: string): number
+			return level(sim)
+		end,
+		mult = function(id: number, g: number): number
+			return zoneMult(sim.byId[id], g).hitbox
+		end,
+		step = function(): number
+			return sim.dt
+		end,
+		claimed = nil,
+		reflexed = function(id: number, task: Task, entry: number)
+			bump(sim, "reflexes")
+			emit(sim, "decision", {
+				bot = id,
+				action = "reflex",
+				params = { entry = entry, pressAt = task.pressAt, at = sim.byId[id].pos },
+			})
+		end,
+		scope = scopeOf(sim),
+	}
+	reflexAdapters[sim] = a
+	return a
+end
+
+MatchSim.reflexAdapter = reflexAdapterOf -- tests/Reflex.spec: the driver rows
+
+local function reflex(sim: Sim)
+	BotDriver.reflex(reflexAdapterOf(sim), sim.game)
+end
+
 local function toss(sim: Sim, b: Bot, task: Task)
 	local root = rootCF(b.pos, b.facing)
 	local g, k = BallSim.feelFor("Toss")
@@ -3200,6 +3267,7 @@ local function frameBody(sim: Sim)
 		replan(sim)
 		commitCheck(sim)
 		blockReaim(sim)
+		reflex(sim) -- R-069 fix 2 (Bot.Reflex 1; nothing at 0)
 		trackAudit(sim)
 		for _, b in sim.bots do
 			stepBot(sim, b, gPrev, sim.game)

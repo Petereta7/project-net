@@ -1833,6 +1833,70 @@ local function blockReaim()
 	BotDriver.blockReaim(reaimAdapter, state.reaimState, now())
 end
 
+-- R-069 fix 2: the game's side of BotDriver.reflex (Bot.Reflex 1: a free bot presses for an uncalled ball through its
+-- box). A human of the team holding the bump stance within Bot.HumanClaimRadius of the bot is a claim (A-047's rule).
+local reflexAdapter: BotDriver.ReflexAdapter = {
+	ball = function(): (Traj?, string?, number?)
+		local traj, landAt = BallService:GetLiveTrajectory()
+		if not traj then
+			return nil, nil, nil
+		end
+		local kind = BallService:GetLiveTouch()
+		return traj, kind, landAt
+	end,
+	rally = function(): BotDriver.ReflexRally
+		return rally :: any
+	end,
+	teams = function(): { string }
+		return { oppTeam(), humanTeam }
+	end,
+	team = teamBodies,
+	teamSize = function(_team: string): number
+		return teamSize
+	end,
+	oneVsOne = function(): boolean
+		return teamSize == 1
+	end,
+	level = levelOf,
+	mult = function(id: number, _g: number): number
+		local b = byId(id)
+		local zone = if b then PlayerStateService:GetZoneMultipliers(b.bot) else nil
+		return if zone then zone.hitbox else 1
+	end,
+	step = function(): number
+		return state.frameDt
+	end,
+	claimed = function(team: string, pos: Vector3, g: number): boolean
+		if team ~= humanTeam then
+			return false
+		end
+		for _, e in humans do
+			local h = e.player
+			local root = rootOf(h)
+			if e.slot ~= 0 and root and PlayerStateService:IsInBumpStance(h) then
+				local p = humanReadout(h, root, g)
+				local dx, dz = pos.X - p.X, pos.Z - p.Z
+				if dx * dx + dz * dz <= Config.Bot.HumanClaimRadius ^ 2 then
+					return true
+				end
+			end
+		end
+		return false
+	end,
+	reflexed = function(id: number, task: BotBrain.Task, entry: number)
+		bump("reflexes")
+		RecorderService:Emit("decision", {
+			bot = id,
+			action = "reflex",
+			params = { entry = entry, pressAt = task.pressAt },
+		})
+	end,
+}
+
+local function reflex()
+	BotDriver.reflex(reflexAdapter, now())
+end
+
 local function isTouch(m: Msg): boolean
 	return m.kind == "touch"
 end
@@ -2645,6 +2709,7 @@ local function step()
 	commitCheck()
 	blockReaim()
 	yieldToHuman()
+	reflex() -- R-069 fix 2 (Bot.Reflex 1; nothing at 0)
 	trackAudit(g)
 	for _, b in bodies do
 		stepBody(b, gPrev, g)

@@ -1417,3 +1417,21 @@ delete tasks (or the decision) retag them.
   the checker's for a blocker mid-glide) and fix the map or the check. Then B flips mode 2 per A-194 (phase standard vs a1ba1027 with 0
   invariant fails, new hash, ledger). If you'd rather KILL on "no further variants", say so; the numbers argue for keeping it.
   Meanwhile B goes on to fix 2 (reflex press + A-062).
+
+### Q-151 — R-069 fix 2: the reflex press (`Bot.Reflex` 1) never fires in bot-vs-bot play: 0 reflexes in 12 sets. Keep it BUILT and do A-062's backup dive next under the same flag (mode 2), or KILL the press part? (Coder B, 2026-12-05 PST)
+- **Built (flag 0, hash 5afd20dc unchanged):** STATUS-B "R-069 fix 2". Each frame, on a team with no posted claim (no ball task,
+  press or dive; in the game also no human in the bump stance within Bot.HumanClaimRadius), the free bot whose standing receive box
+  the ball enters first within Bot.ReflexHorizon 0.6 s (after the team's reaction, by the touch rules) stops, takes the stance and
+  presses Receive for it. The review's rows pass (uncalled ball through a box → pressed; claimed → not), 21 of 21 mutants killed.
+- **Measured:** mirror sweep, seeds 8500–8511 × set, flag 1: **0 reflexes**, 0 invariant fails. Instrumented seeds 8500 / 8501
+  (debug counters, reverted): the gate opens on ~22 k team-frames per set, but uncalled balls landing **in** on that team's side are
+  only ~2–3 per set (spikes and one receive), the nearest free bot is 3–10+ studs from the landing and most have ≥ 0.6 s left. No
+  uncalled ball crosses a standing free bot's box: when a ball comes at a bot, the planner has already called it (owner / sticky
+  intercept / dive search), so a press-only reflex has nothing to catch. The human's "they don't even try" cases are now the
+  planner's (R-063's dive search FLIPPED, fix 5 FLIPPED).
+- **Proposed answer:** keep the press as BUILT (it is the review's safety net, costs nothing at 0, and covers balls the game's
+  planner never sees, e.g. a plan made stale by a human touch with no replan), and build **A-062 as mode 2** of the same flag: when
+  the owner's touch hasn't happened by its contact + 2 × VirtualLatency + 1 frame, the backup (else the nearest free member) dives
+  with the R-063 dive search toward where the ball will be. Measure with the `ownersMiss` row (today 0 / 42) and the one-team arm,
+  then FLIP to 2 or KILL the whole flag on A-187's rule. Alternative: KILL `Bot.Reflex` now as measured-inert and drop the press
+  part. Until you answer, B builds mode 2 (it is the queue's next item either way).
