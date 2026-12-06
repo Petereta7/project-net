@@ -1417,3 +1417,59 @@
 - **Hash:** `default_hash --record` on this tree → **5afd20dc, unchanged** (inputs 7a7a2391e810; Config / TuneList moved the inputs, not the sims).
 - **Checks:** `[check_all] PASS: all 7 checks (848 s; step 4 local; cache + affected full)`, re-run after the hash record: `PASS: all 7 checks (96 s; cache + affected full)`; the push rebased over B 5abcea5e (Bot.Reflex 2) and A d5f84a53 (T-208 part C item 1): `default_hash --record` → 5afd20dc again (inputs 764e52e56105) and `check_all` on the merged tree: `PASS: all 7 checks (931 s; cache + affected full)`; `tests/run PoseMath` 52 passed, 1 pending.
 - **Studio:** none needed (nothing drawn changes). **Next (C):** T-213 part C.
+
+### T-213 part C + R-213 — DONE: the high-receive selector, the overhead pass / dig keys and their FK rows (pure, not wired) (Coder C)
+- **Claim** 1c9c1d83. Took part C under the 2:10 AM C order line ("R-209 items 2 + 3 (+ R-213) → **T-213 part C** → T-210 part C …"); the T-213
+  section still carries the 1:05 AM note "part C moves back to lane A". To keep out of A's way, everything is in a **new** module plus Config keys:
+  no edit to ArmReach, ReceiveContact or BodyAnimator. If A had already started a part C of its own, mine is the pure half to wire or drop.
+- **`src/shared/HighReceive.luau` (new, pure; `OVERHEAD_HIGH.md` design, report §6.1–6.3):**
+  - `select(h, v, prev, p)` → `"platform" | "pass" | "dig"`: hands from `HandsY` 1.0 (soft) / `HardHandsY` 0.6 (incoming ≥ `ReceiveContact.DigSpeed`
+    70); a hands pick holds until `h` < threshold − `Hysteresis` 0.1; soft / hard read from the speed alone.
+  - `canSwitch(tau, p)` / `step(state, h, v, tau, dt, p)` / `weight(w)`: the first frame takes the pick at full weight (the layer's ZoneLead envelope
+    already fades the layer in); a later pick blends over `Blend` s, starts only while `tc − now ≥ Blend + LastWindow`, so a blend always ends before
+    the last 0.1 s; no new blend while one runs. Time-based (30 / 60 / 144 switch within one frame).
+  - `backShift(f, ball, head, p)`: the drawn body steps back `BackMax 0.6 × (1 − f)` (0.3 at f 0.5, 0.6 at f 0, up to `BackBehind` 1.4 at f −1),
+    then more until the ball centre is `HeadClear` from the head centre (the head left in front of a ball far behind it), cap `ClearMax` 1.5.
+    `sideShift(x, p)` = the hips toward a side ball, ±`SideMax` 0.75 (report §6.2 "hips ≤ 0.75 … get behind it"; T-208's footwork beyond).
+    `bodyShift(ball, head, p)` = both as one root-frame offset. `offsets(variant, p)` = the hand targets for `ArmReach.targets`.
+- **Config:** `Anim.HighReceive` (HandsY, HardHandsY, Hysteresis, Blend, BackMax, BackBehind, HeadClear, ClearMax, SideMax, PassOffsets
+  0.85 / 0.35 / 0.5, DigOffsets 0.57 / 0.75 / 0.55, PassPush 0.35, DigPush 0.25, PushTime 0.06); every number in TuneList "Animation", read through
+  `Tune.get` at use time. **Poses:** `OverheadPass` (Root / Waist +4 = trunk 8° back, hips 1.4, Neck 30; Shoulders (100, 30, −30), Elbows 95,
+  Wrists −30), `OverheadPassPush` (hips back to 1.6, Shoulders (140, 20, −20), Elbows 15, Wrists 10), `OverheadDig` (Shoulders (80, 0, −40),
+  Elbows 110, Wrists −30), `OverheadDigEnd` (trunk 16° back, hips 1.7, Elbows 75, wrists held). Thighs keep the Stance's world angle.
+- **Two numbers differ from the report, both forced by the rows (flag for the Architect):**
+  1. **`HeadClear` 1.85, not 1.55.** At 1.55 the ball sits level with the lowered head only ~0.85 from the shoulder, so the hand solve folds the
+     elbows to 131–150° (pass 134–140, dig up to the 150 limit) and the joined dig on side balls runs its forearm 0.37–0.47 into the chest.
+     1.85 is inside the report's own contact band (1.55–1.9 from the head centre) and gives elbows ≤ 130 on every cell. The task's "≥ 1.55" holds.
+  2. **`Blend` 0.22, not 0.15 (Inertia).** Stance → OverheadDig is a 98° step (elbows 12 → 110); through smoothstep (peak slope 1.5) a 0.15 s
+     blend is 980°/s, past T-214's 12° a frame (720°/s). 0.22 s → 668°/s. So the switch window is `tc − now ≥ 0.32`.
+  - Also added the sideways hips (`SideMax`): without them the joined dig at x ±1 crosses the chest (guard fails) and misses by 0.18–0.48.
+- **Rows (`tests/HighReceive.spec.luau`, 6):** (1) select edges ± hysteresis, soft / hard, a wobble inside the band never flips, Tune override;
+  (2) the switch at −3 … +3 frames around tau = Blend + LastWindow at 30 / 60 / 144: on the first qualifying frame when that frame is at or above
+  the edge, full by tc − LastWindow (one-frame tol), never later; 30 vs 144 within one 30-fps frame; no re-blend mid-blend; (3) Stance ↔ each
+  overhead key through `weight` ≤ 720°/s at 30 / 60 / 144; (4) backShift base / clearance / far-behind / cap, sideShift both sides, bodyShift;
+  (5) **FK on T062** over x −1 / 0 / 0.5 / 1 × f 0 / 0.5 / 1 / 1.5 × three heights per variant (pass 1.0 / 1.4 / 1.8, dig 0.6 / 1.0 / 1.4), key +
+  bodyShift + ArmReach's per-arm solve on the variant's offsets (BodyAnimator's Set path): **hands ≤ 0.115 (pass) / 0.001 (dig) from their
+  targets** (row ≤ 0.15), **ball ≥ 1.85 from the head centre**, hand centres 1.70–1.72 apart (pass; row 1.6–1.8) / 1.14 (dig; row ≤ 1.25), elbows
+  15–130, `PoseGuard.check` clean, both feet down with the CoM inside the soles (≥ −0.05); (6) reads unlike the Set: the push's hands below
+  SetExtend's by > 0.3, closer than SetReady's, trunk back vs the Set's forward, a push < 0.5.
+  - **Not done here:** the task's "on T-207's 140 real High contacts" (needs the wired layer's contact frames; the grid above stands in until
+    part A) and the report's shoulder-roll floor 15 (that is a solve option inside ArmReach, A's module; the pass's start key has roll 30).
+- **Mutations (10 run, 10 killed):** no hysteresis; hard balls take the soft pose; the hard-ball switch ignored; head clearance off; a switch at
+  any tau; the Set's offsets for the pass; no sideways hips; a blend restarting mid-blend; always "platform"; Blend 0.15.
+- **R-213:** `PoseMath.Limits`' comment no longer lists ArmReach's solver; it says the solver stays on ClinicalLimits until T-208 (see
+  ArmReach.range). (Folded here: I missed it in 87a88b46.)
+- **Other specs:** PoseMath 52 passed / 1 pending, LegSpread 5, PoseGuard 8, Balance 27, TuneList 5 (the new keys ride the every-pose loops);
+  `tools/pose_report` PASS (0 guard failures; the four new keys pen 0.000, mirrored too).
+- **For part A (wiring):** call `HighReceive.step` per frame with `h = pc.Y − root.Y`, `v = |vIn|`, `tau = tc − now` from `ReceiveContact.frame`;
+  blend the Stance-based zone pose toward `OverheadPass` / `OverheadDig` by `weight(state.w)` (and from the old pick by `1 − weight`); put
+  `bodyShift(ballInRootFrame, headInRootFrame, p)` on the Root offset (sideways X, back Z) and route the arms through `ArmReach.targets(..., offsets)` +
+  `ArmReach.solve` per side like the Set; the push / dig-end keys run tc → tc + PushTime. Below the switch nothing changes ("platform").
+- **Hash:** `default_hash --record` on this tree → **5afd20dc, unchanged** (inputs 3790930a2cb4; Config / TuneList moved the inputs, not the sims).
+- **Checks:** first `check_all` failed at analyze (the `State` literals typed as `string`; annotated `Variant`), then `[check_all] PASS: all 7 checks
+  (623 s; step 4 local; cache + affected full)`. The push rebased over A d68f42a4 (T-208 part C items 3 + 4) and B 10eb9df2
+  (R-210): `default_hash --record` → 5afd20dc again (inputs e1e463739838), then `check_all` on the merged tree:
+  `[check_all] PASS: all 7 checks (755 s; step 4 local; cache + affected full)`. A second rebase brought A 6cbba704 (R-211) and B c9ff2014 (A-202
+  runtime trigger): `default_hash --record` → 5afd20dc (inputs 736b49d023cd), `[check_all] PASS: all 7 checks (1062 s; step 4 local; cache + affected full)`.
+- **Studio:** none run. **Owed (lane A, part A):** the T-213 Studio grid (soft / hard × centre / side, with / without, side + game camera, beside a
+  real Set) once wired. **Next (C):** T-210 part C.

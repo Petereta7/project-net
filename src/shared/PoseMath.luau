@@ -137,7 +137,8 @@ PoseMath.StyleLimits = perJoint({
 	Knee = table.freeze({ pitch = r(-145, 0) }),
 	Ankle = table.freeze({ pitch = r(-90, 60), roll = r(-70, 70) }),
 })
--- The active clamp (every reader: clampJoint, fromCFrame's branch pick, lookAt's Neck, ArmReach's solver bounds).
+-- The active clamp (every reader: clampJoint, fromCFrame's branch pick, lookAt's Neck). ArmReach's solver stays on
+-- ClinicalLimits until T-208 (see ArmReach.range).
 PoseMath.Limits = PoseMath.StyleLimits
 -- §8 exception: spike / serve cocking may rotate the shoulder externally up to this (yaw). T-214: inside the style
 -- range (160), so it only matters to a caller passing the clinical table; the clamp keeps whichever max is higher.

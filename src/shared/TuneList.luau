@@ -367,6 +367,18 @@ add("Animation", "Anim.Breath.RootBob", 0.01, 0, 0.15, "Breath bob")
 add("Animation", "Anim.Breath.ShoulderComp", 0.5, -20, 20, "Breath shoulder comp")
 add("Animation", "Anim.Breath.ElbowComp", 0.5, -20, 20, "Breath elbow comp")
 add("Animation", "Anim.JointOffsetMax", 0.05, 0, 1, "Joint offset max (studs)") -- R-209 item 3
+add("Animation", "Anim.HighReceive.HandsY", 0.05, 0, 2, "High receive: hands from (studs above root)") -- T-213
+add("Animation", "Anim.HighReceive.HardHandsY", 0.05, 0, 2, "High receive: hard ball hands from (studs)") -- T-213
+add("Animation", "Anim.HighReceive.Hysteresis", 0.01, 0, 0.3, "High receive: switch hysteresis (studs)") -- T-213
+add("Animation", "Anim.HighReceive.Blend", 0.01, 0.1, 0.4, "High receive: switch blend (s)") -- T-213
+add("Animation", "Anim.HighReceive.BackMax", 0.05, 0, 1, "High receive: step back max (studs)") -- T-213
+add("Animation", "Anim.HighReceive.BackBehind", 0.05, 0, 2, "High receive: step back, ball behind (studs)") -- T-213
+add("Animation", "Anim.HighReceive.HeadClear", 0.05, 1, 2.5, "High receive: ball from head centre (studs)") -- T-213
+add("Animation", "Anim.HighReceive.ClearMax", 0.05, 0, 2.5, "High receive: step back cap (studs)") -- T-213
+add("Animation", "Anim.HighReceive.SideMax", 0.05, 0, 1.5, "High receive: hips toward a side ball (studs)") -- T-213
+add("Animation", "Anim.HighReceive.PassPush", 0.05, 0, 1, "High receive: pass push (studs)") -- T-213
+add("Animation", "Anim.HighReceive.DigPush", 0.05, 0, 1, "High receive: dig push (studs)") -- T-213
+add("Animation", "Anim.HighReceive.PushTime", 0.01, 0.02, 0.2, "High receive: push time (s)") -- T-213
 add("Animation", "Anim.OwnBlockDedupe", 0.05, 0, 1, "Own resolved-block dedupe (s)") -- R-061
 add("Animation", "Anim.OwnSpikeDedupe", 0.05, 0, 2, "Own resolved-spike dedupe (s)") -- R-062
 add("Animation", "Anim.BotVelocitySmooth", 0.01, 0.01, 0.5, "Bot velocity smoothing (s)") -- T-088

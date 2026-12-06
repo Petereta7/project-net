@@ -1877,6 +1877,31 @@ local Config = {
 				HighCentre = { Root = { pitch = 8 }, Waist = { pitch = 6 } },
 			},
 		},
+		-- T-213 part C (human pick "Hands overhead", 8:15 PM PST Dec 5; OVERHEAD_HIGH.md, overhead-high/report.md §6) TUNE:
+		-- high receives use the hands (shared/HighReceive, pure; wired by T-213 part A). h = ball centre above the root at
+		-- the touch: hands from HandsY (soft) / HardHandsY (incoming >= ReceiveContact.DigSpeed), left again only below the
+		-- threshold - Hysteresis. Soft -> overhead pass (hands apart), hard -> overhead dig (hands joined in a cup). A
+		-- switch blends over Blend s and starts only while tc - now >= Blend + ReceiveContact.LastWindow, so it is never
+		-- half-way at contact. The drawn body steps back (BackMax x (1 - f), f = ball ahead of the root; up to BackBehind
+		-- for a ball behind the root) and further until the ball centre is HeadClear from the head centre (cap
+		-- ClearMax). Client presentation only: the real ball, box and touch time never change (hash unchanged).
+		HighReceive = {
+			HandsY = 1.0,
+			HardHandsY = 0.6,
+			Hysteresis = 0.1,
+			Blend = 0.22, -- s: Stance -> OverheadDig is a 98 deg step (elbows); x 1.5 (smoothstep peak) / 0.22 = 668 deg/s < 720 (12 deg a 60-fps frame)
+			BackMax = 0.6,
+			BackBehind = 1.4,
+			HeadClear = 1.85, -- the report's contact band is 1.55-1.9 from the head centre; 1.55 folds the elbows past 130 (FK row)
+			ClearMax = 1.5,
+			SideMax = 0.75, -- studs the hips slide toward a side ball (report §6.2 "hips <= 0.75 ... get behind it")
+			-- hand targets round the ball (ArmReach.targets offsets): pass hands 1.7 apart (the Set's are 2.0), dig touching
+			PassOffsets = { Side = 0.85, Down = 0.35, Back = 0.5 },
+			DigOffsets = { Side = 0.57, Down = 0.75, Back = 0.55 },
+			PassPush = 0.35, -- studs the hands extend along the pass's launch direction over PushTime
+			DigPush = 0.25, -- studs the dig's arms straighten up
+			PushTime = 0.06,
+		},
 		-- T-181 part 3 (MOTION_WEIGHT_BALANCE §3.3) TUNE: a grounded one-shot with PinFeet (Receive, Set, BackSet, Serve) started
 		-- from a planted hold keeps each ankle where it was at the shot's start (PoseMath.feetPin / pinFeet, legIK per leg), so the
 		-- keys' Root offsets shift the weight over still feet instead of sliding both along; the pin eases out over the last
@@ -2208,6 +2233,66 @@ local Config = {
 				LeftKnee = { pitch = -21 },
 				RightKnee = { pitch = -18 },
 				Ankles = { pitch = -15 },
+			},
+			-- T-213 part C (overhead-high/report.md §6.3): high receives with the hands, zone keys over the Stance. The trunk
+			-- leans back (Root + Waist 8 deg back in total vs the Stance's 32 forward), the hips drop to 1.4, eyes up (Neck 30).
+			-- Arms are the start keys before T-213 part A's hand solve (HighReceive.offsets): the pass has the hands apart above
+			-- the forehead with the elbows out, the dig a firm cup in front of the face. Thighs keep the Stance's world angle
+			-- (hip pitch - 18 for the Root's +18) plus the knee bend for the lower hips. Values: tests/HighReceive.spec FK rows.
+			OverheadPass = {
+				Root = { pitch = 4, offset = Vector3.new(0, -0.6, 0) },
+				Waist = { pitch = 4 },
+				Neck = { pitch = 30 },
+				Shoulders = { pitch = 100, roll = 30, yaw = -30 },
+				Elbows = { pitch = 95 },
+				Wrists = { pitch = -30 },
+				LeftHip = { pitch = 54, roll = 24, yaw = -5 },
+				RightHip = { pitch = 42, roll = 24, yaw = -3 },
+				LeftKnee = { pitch = -66 },
+				RightKnee = { pitch = -60 },
+				Ankles = { pitch = 5 },
+			},
+			-- the push (tc -> tc + PushTime): the legs rise to hips 1.6, the arms extend to elbows ~15 along the launch
+			OverheadPassPush = {
+				Root = { pitch = 4, offset = Vector3.new(0, -0.4, 0) },
+				Waist = { pitch = 4 },
+				Neck = { pitch = 30 },
+				Shoulders = { pitch = 140, roll = 20, yaw = -20 },
+				Elbows = { pitch = 15 },
+				Wrists = { pitch = 10 },
+				LeftHip = { pitch = 44, roll = 24, yaw = -5 },
+				RightHip = { pitch = 32, roll = 24, yaw = -3 },
+				LeftKnee = { pitch = -48 },
+				RightKnee = { pitch = -42 },
+				Ankles = { pitch = 5 },
+			},
+			OverheadDig = {
+				Root = { pitch = 4, offset = Vector3.new(0, -0.6, 0) },
+				Waist = { pitch = 4 },
+				Neck = { pitch = 30 },
+				Shoulders = { pitch = 80, roll = 0, yaw = -40 },
+				Elbows = { pitch = 110 },
+				Wrists = { pitch = -30 },
+				LeftHip = { pitch = 54, roll = 24, yaw = -5 },
+				RightHip = { pitch = 42, roll = 24, yaw = -3 },
+				LeftKnee = { pitch = -66 },
+				RightKnee = { pitch = -60 },
+				Ankles = { pitch = 5 },
+			},
+			-- the dig after the touch: the legs push up (hips 1.7), the trunk rocks back to 16 deg, the arms straighten
+			-- up, wrists held (no wrist motion)
+			OverheadDigEnd = {
+				Root = { pitch = 8, offset = Vector3.new(0, -0.3, 0) },
+				Waist = { pitch = 8 },
+				Neck = { pitch = 30 },
+				Shoulders = { pitch = 95, roll = 0, yaw = -40 },
+				Elbows = { pitch = 75 },
+				Wrists = { pitch = -30 },
+				LeftHip = { pitch = 40, roll = 24, yaw = -5 },
+				RightHip = { pitch = 28, roll = 24, yaw = -3 },
+				LeftKnee = { pitch = -38 },
+				RightKnee = { pitch = -32 },
+				Ankles = { pitch = 5 },
 			},
 			-- §10.3 overhead pass: under the ball (hold while F / R is armed), extend (0.12), follow-through (0.30).
 			SetReady = {
