@@ -991,3 +991,24 @@
 - **Hash:** no src change; a1ba1027.
 - **Checks:** `[check_all] PASS: all 7 checks (61 s; step 4 local; cache + affected 6 of 296 specs)`; test_all 134 passed + 3086 cached = 3227. Studio: none.
 - **Next (C):** STANDBY until a lane-C item is queued; T-177 after the human's key.
+
+### STANDBY SettingsWriter mutation rows — DONE: 63-mutant sweep, 5 new rows kill 9 of 16 survivors, 7 equivalent (Coder C)
+- **Pick:** lane C's order (R-199 → T-203 part 2 → R-202 → R-203) is done and archive pass 4 landed (d620e60); T-177 waits on the
+  human's key; B's items are bot files. Handbook 04 standby "add a missing mutation row": `tests/SettingsWriter.spec` had no mutation
+  notes, and SettingsWriter is the R-113 / R-136 server persistence writer (trust / data, lane C). Claim 951d496.
+- **Sweep:** 63 line-targeted mutants over `src/shared/SettingsWriter.luau` (settle's 4 conjuncts; write's flags, counter, clone,
+  failure bookkeeping, loop test, end-of-write branch, give-up edge; schedule's guard, wait, flags; the timer's 3 conjuncts; slot / find /
+  rejoin / changed / leave / close / inFlight / tracked / closing) vs its only spec (SettingsService is the only other requirer):
+  **47 killed, 16 survived**. Driver: a throwaway script outside the repo (string-replace per mutant, run the spec, restore).
+- **Rows (`tests/SettingsWriter.spec.luau`, 5 `mutation:` rows, fast):** (1) save gets a copy, an in-place change later doesn't reach
+  it; (2) a present player's failed writes don't use up the LeftWriteRetries they get after leaving; (3) one pending timer for 5
+  changes inside the interval, and no second write on the key when the old timer fires during a leave write after a rejoin;
+  (4) find returns the user's own slot among two pending left slots; (5) close skips clean slots, `closing()` flips, a change during
+  close is written at once, and one made during that write waits for it and is then written.
+- **After: 56 of 63 killed, 7 equivalent** (reasons in the spec's comment: settle without `scheduled` / `dirty`, the end-of-write
+  `not isClosing`, the give-up's `left`, schedule's `math.max(0, ..)`, rejoin's `known`, changed()'s `return` during close; no write
+  differs in any of them).
+- **Hash:** tests only, no src change; a1ba1027.
+- **Checks:** `[check_all] PASS: all 7 checks (381 s; step 4 local; cache + affected 22 of 296 specs)`; test_all 247 passed +
+  2982 cached + 1 unaffected + 2 pending = 3232. Studio: none.
+- **Next (C):** STANDBY until a lane-C item is queued; T-177 after the human's key.

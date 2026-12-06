@@ -334,4 +334,124 @@ return function(test)
 			expect.equal(h.writer.find(23), nil)
 		end
 	)
+
+	-- Mutation rows (STANDBY, Coder C, Dec 5): a 63-mutant sweep over src/shared/SettingsWriter.luau, run against this spec
+	-- (its only requirer besides SettingsService), left 16 survivors. The 5 rows below kill 9 (each mutant survived before
+	-- the rows and fails them now). The other 7 are equivalent (no write differs):
+	-- * settle without `not slot.scheduled`: a left slot that is clean and not writing but still has a timer pending; its
+	--   newest copy is already stored, so dropping it early only changes tracked() (no caller in src) and a find() that
+	--   would hand back a slot whose data equals the store's;
+	-- * settle without `not slot.dirty`: a left slot is dirty, not writing and not scheduled only after a write failed
+	--   during close (spawn runs at once, task.spawn), when no player can rejoin this server;
+	-- * the end-of-write `not isClosing`: during close the scheduled retry's timer finds isClosing and writes nothing; the
+	--   only other change is a left slot whose failed close write was its last retry: it warns "gave up" and goes clean;
+	-- * the give-up's `slot.left`: failures only grow while left and rejoin resets them, so a present slot has 0;
+	-- * schedule without math.max(0, ..): a negative task.delay runs on the next step, the same as 0;
+	-- * rejoin's `known[slot] = true`: find() only returns slots already in `known`;
+	-- * changed() during close without its `return`: the spawned write has started (writing), so schedule() returns; with
+	--   a save that returns at once (session-only mode) the extra timer finds a clean slot.
+	test(
+		"mutation: save gets a copy; changing slot.data in place later doesn't touch the copy in flight",
+		function()
+			local h = harness()
+			local s = h.writer.slot(30)
+			h.change(s, "A", 1)
+			local call = h.open()
+			assert(call, "write A in flight")
+			expect.truthy(call.data ~= s.data, "a copy, not the live table")
+			s.data.A = 99
+			expect.equal(call.data.A, 1)
+			h.finish(true)
+			expect.equal(h.stored[30].A, 1)
+		end
+	)
+
+	test(
+		"mutation: a present player's failed writes don't use up the retries they get after leaving",
+		function()
+			local h = harness()
+			local s = h.writer.slot(31)
+			local R = Config.Settings.LeftWriteRetries
+			h.change(s, "A", 1)
+			for _ = 1, R + 1 do
+				h.finish(false, "503")
+				h.advance(W)
+			end
+			h.finish(false, "503") -- R + 2 failures while present: retried every interval, never counted
+			expect.equal(s.failures, 0)
+			local base = #h.calls
+			h.writer.leave(s)
+			for _ = 1, 1 + R do
+				h.finish(false, "503")
+				h.advance(W)
+			end
+			h.advance(10 * W)
+			expect.equal(#h.calls - base, 1 + R, "the leave write + R retries after leaving")
+			expect.equal(s.dirty, false)
+			expect.equal(h.writer.tracked(), 0)
+		end
+	)
+
+	test("mutation: one timer per slot and one writer per key, even across a leave + rejoin", function()
+		local h = harness()
+		local s = h.writer.slot(32)
+		h.change(s, "A", 1)
+		h.finish(true)
+		for i = 1, 5 do
+			h.change(s, "B", i) -- inside the interval: one timer takes the latest copy
+		end
+		expect.equal(#h.timers, 1, "one pending timer, not one per change")
+		h.writer.leave(s) -- writes B now; the timer is still pending
+		expect.equal(#h.calls, 2)
+		h.writer.rejoin(s)
+		h.change(s, "C", 3) -- during B's write; already scheduled
+		h.advance(W) -- the old timer fires while B is still in flight
+		expect.equal(#h.calls, 2, "no second write on the key while B is in flight")
+		h.finish(true) -- B lands; C is scheduled
+		h.advance(W)
+		expect.equal(#h.calls, 3)
+		h.finish(true)
+		expect.equal(h.stored[32].B, 5)
+		expect.equal(h.stored[32].C, 3)
+		expect.equal(h.writer.inFlight(), 0)
+	end)
+
+	test("mutation: find returns the user's own left slot when two left slots are pending", function()
+		local h = harness()
+		local a = h.writer.slot(33)
+		local b = h.writer.slot(34)
+		h.change(a, "A", 1)
+		h.change(b, "B", 1)
+		h.writer.leave(a)
+		h.writer.leave(b)
+		expect.truthy(h.writer.find(33) == a)
+		expect.truthy(h.writer.find(34) == b)
+		expect.equal(h.writer.find(35), nil)
+	end)
+
+	test(
+		"mutation: close skips clean slots; a change during close is written now, or after the write in flight",
+		function()
+			local h = harness()
+			local idle = h.writer.slot(36)
+			local done = h.writer.slot(37)
+			h.change(done, "A", 1)
+			h.finish(true)
+			expect.equal(h.writer.closing(), false)
+			h.writer.close()
+			expect.equal(h.writer.closing(), true)
+			expect.equal(#h.calls, 1, "close writes no clean slot")
+			h.change(done, "B", 2) -- during close: written at once, no interval
+			expect.equal(#h.calls, 2)
+			h.change(done, "C", 3) -- during that write: no second writer
+			expect.equal(#h.calls, 2)
+			h.finish(true) -- B lands; closing -> C right away
+			expect.equal(#h.calls, 3)
+			h.finish(true)
+			expect.equal(h.stored[37].C, 3)
+			expect.equal(h.stored[36], nil)
+			expect.equal(idle.dirty, false)
+			expect.equal(h.writer.inFlight(), 0)
+		end
+	)
 end
