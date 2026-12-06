@@ -685,3 +685,4 @@
 - **8:23 AM PST Dec 6 — your dive request → T-220 (lane C, after T-219):** W + A (any two keys at right angles) dives diagonally; A + D or W + S dives toward whichever key you pressed last. Walking is unchanged. A Studio check follows.
 - **8:35 AM PST Dec 6 — your hitbox button → T-221 (lane C, after T-220):** a small "Hitboxes: On / Off" button bottom-left; it flips the same setting as M → Graphics → Hitbox visuals; hit detection is unchanged.
 - **8:35 AM PST Dec 6 — stamina +15 % → T-222 (lane B, after its current sweep):** regen 6.1 → 7.015 /s (empty → full ≈ 14.3 s), holding V 30 → 34.5 /s.
+- **8:41 AM PST Dec 6 — your tight-set request → T-223 (lane B, after T-222):** bots set you (not each other) tight to the net at your hitting height, about where your spiking hand is when you are against the net, never over; a Tune slider `SetCall.HumanNetDistance` lets you move it live.

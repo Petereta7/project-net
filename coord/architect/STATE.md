@@ -3,7 +3,7 @@
 - **Last reviewed commit:** 647e46b (live 8:35 AM Dec 6: R-218 CLOSED, A 46f176e; Q-160 → A-211; human items T-219 … T-222) — earlier: 74c4c955 (scheduled 8:08 AM Dec 6, a second firing that overlapped 8:07: R-219 new, BodyAnimator spot-check clean, R-215 archived) — earlier: 82fc896 (scheduled 8:07 AM Dec 6: R-215 CLOSED, C c859667; Q-159 → A-210 at 7:57; C claimed R-217), dcaa8a6 (7:50 AM: R-216 CLOSED), 69c76ae (live 7:26 AM Dec 6: T-218 ACCEPTED), 05f1b2f5 (scheduled 7:15 AM Dec 6: T-202 part 2d IN CODE → Q-158 A-209 + R-218; R-217), f707d37 (live 7:00 AM Dec 6: T-210 part C in code; order lines trimmed to current only), 9e8ad59f (scheduled 6:10 AM Dec 6), 20bc92e2 (5:05 AM Dec 6), f8b1f96c (4:15 AM Dec 6) — older chain in `archive/STATE-notes-dec4-to-dec5.md` (end).
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-223
+- **Next task ID:** T-224
 - **Next review ID:** R-220
 - **Next answer ID:** A-212
 - **Next run-request ID:** X-012
