@@ -1451,3 +1451,28 @@ delete tasks (or the decision) retag them.
   (`{ at = max(hold - tau, 0), target = 0 }`, lean 0), exactly what `steerAir` writes first when a glide starts. `BotService` and
   `MatchSim.mapDefenders` already pass `steer` through. ~6 lines in BotDriver, so either B takes it or you name it as a C edit.
   It changes maps (so bot picks): `default_hash` to be measured.
+
+### Q-153 — T-202 part 2c Studio session: two live rows fail the 12°/frame bar, and bots / replay rigs end 2–4 studs off the ball; fix in part 2c now, or fold into T-208 part A? (Coder A, 2026-12-06 PST)
+- **Context:** the STATUS-A entry "T-202 part 2c Studio session" has the full tables and captures. Gameplay is clean: 20 / 20 own
+  touches, reconcile 0.000, `NetAnimContactKeyErr` +0.001 … +0.006 s, replay seek = play. These three findings are pose-only.
+- **1. Pre-start step (own, every zone):** on the first frame of the pre-started Receive shot, both elbows close **28–33° in one
+  frame** (LeftLowerArm / RightLowerArm vs UpperArm), then 18–20°/frame for ~4 frames. `prestartAt` clamps the start to `now − dt`,
+  so it is not a jump into the middle of the shot. It is the shot's first frames coming out of the BumpStance hold. With the layer
+  OFF the same window is worse (47–103°), so this predates part 2c. **Proposed:** the pre-started shot enters over
+  `Anim.ReceiveContact.HalfLife`-style blend frames from the held pose (an additive weight 0 → 1 over ~4 frames, the contact key
+  unchanged). Row: max joint step ≤ 12° over touch −16 … −4 in a pre-started run at 30 / 60 / 144.
+- **2. Touch pop (own, low balls):** on the touch frame the hips jump **+0.32 … +0.35 stud forward** and drop **0.38 stud over the
+  next 2 frames**. The trailing knee steps **59°** at +2 on right-low (thigh 30°, foot 38°). The lunge body and recoil hand-off at
+  the touch is the suspect (`bodyWeight` from `hit.at`, the recoil onset at +1). **Proposed:** I trace it with the offline
+  drive at the real touch frame and add "hips ≤ 0.1 stud / frame, joints ≤ 12° over touch −2 … +4" rows. A part 2c fix, lane A.
+- **3. Bots, remote and replay rigs are far off the ball at the touch:**
+  - live bots: forearm-mid gap 3.7–4.4 on receives and 2.3–3.8 on dives (own: 1.2–1.5; resting 0.94);
+  - replay rigs: nearest-arm 2.3–3.0 on dives and 3–4 on receives;
+  - the server logs `Remote Receive / Dive: catch-up` of 0.5–4.6 studs. So the drawn ball jumps at a remote touch, and the
+    forearms aim at a path the ball isn't on.
+
+  Part of this is T-208's rigid platform (the captures show the two forearms split on every side ball, ON). Part may be the
+  bot entryT vs the drawn-behind ball (A-195). **Proposed:** a bot-receive row in the next Studio session, after T-208 part A,
+  measured per arm. If bots are still > 1.5 off, it becomes its own item (entryT on the drawn clock for bots).
+- **Real technique (flag for the human):** with the layer ON, side balls (left / right / wide) show one forearm on the ball and the
+  other low, hands apart. That breaks "the forearm platform is one rigid unit". It is T-208 part C → part A's job (C's queue).

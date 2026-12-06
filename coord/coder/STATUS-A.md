@@ -7605,3 +7605,70 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
   A's next item is part 2c's Studio session, which needs the human's Studio open with MCP.
 - **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (544 s; step 4 local; cache + affected 55 of 299 specs)`.
   test_all: 543 passed + 2747 cached + 1 unaffected + 2 pending = 3293.
+
+### T-202 part 2c Studio session (own 9 zones + wide, ON / OFF pair, NetAnimContactKeyErr, bots, replay strip) (Coder A)
+- **Session:** one Play Solo on test spike (PlaceId 88471203703459), code = 002e2715 (claim commit after it). Rojo serving
+  (`rojo_watchdog: ok`). Stamp synced. Deep check (Studio's own script dump compared with the `--deep` manifest): **187 / 187
+  match**, plus the known `FxMath` twin (copy 11710 B, stale; awaiting the human's delete).
+  - **Input lock ON** for the whole session, **OFF** at the end (read back false). ShiftLock off for the session, back to true.
+    Practice Off. Character placed client-side at (−10, 3, 0) facing +X. It was driven only by `InputInject`:
+    - BumpStance held;
+    - PrimaryHit pressed at 14 studs from the aim and released at 8 studs, so the receive **buffers before the box entry** (the
+      part 2c path). A first try released inside the box, which fired the touch at once with no arm. That run is excluded.
+  - Balls: `BallDebugLaunch` Serve from root + (side/2, 5, 18 fwd), solved through `Trajectory` to pass root + (side, y, 1.4 fwd)
+    at 1.0 s. Side −2.5 / 0 / +2.5 / 3.8, y −1.2 / 0.2 / 1.8. The root look logged (1, 0, 0) at all 20 launches.
+  - `Anim.ReceiveContact.On` 1, then 0, via server `TuneDebug`, held until after each touch. **Reset to 1**, read back 1.
+  - Then `BotDebug mode Bots6` with me spectating, ~85 s of bot play (3 rallies). Then `ReplayDebug` on stored round 3.
+    `BotDebug mode Off` at the end.
+  - Nothing edited or saved in Studio. Temporary anchored copies for the pictures were made client-side in Play and destroyed.
+    Console: no game-code errors in the visible tail (the place's own `rbxassetid://203785492` ×3 at start, as before).
+- **Own receives, every touch:** 20 / 20 `Receive by Peter3ta`, `Receive buffered: ball entered 0.17–0.28 s after release`,
+  reconcile **0.000** studs, root offset 0.00. Box-entry contact y: 3.70 (low aims), 3.99 (waist), 4.33 (high).
+- **Contact key on time (item 6): `NetAnimContactKeyErr` +0.001 … +0.006 s on all 10 ON runs** (≤ 1 frame). OFF runs write
+  none, as designed.
+- **Strips at the touch frame (client draw, Last + 5).** gap = ball centre → mid of the two LowerArm parts (0.94 = resting);
+  step = the largest joint step per frame (parent → child rotation) over touch −16 … +6:
+
+  | zone | gap ON −2 … +3 | gap OFF −2 … +3 | min ON / OFF | worst step ON | worst step OFF |
+  |---|---|---|---|---|---|
+  | left-low | 2.36 1.79 **1.26** 1.67 2.47 3.42 | 2.47 2.08 1.77 1.90 2.51 3.36 | **1.26** / 1.77 | 31° elbow @−10 | 64° @−6 |
+  | centre-low | 2.65 2.04 **1.44** 1.69 2.56 3.55 | 1.68 1.20 0.73 1.59 2.22 3.21 | 1.44 / **0.73** | 31° elbow @−9 | 62° @+1 |
+  | right-low | 2.36 1.84 **1.31** 1.49 2.48 3.34 | 2.45 2.05 1.76 1.99 2.56 3.48 | **1.31** / 1.76 | **59° knee @+2** | 47° @−8 |
+  | left-waist | 2.36 1.75 **1.18** 1.53 2.51 3.37 | 2.00 1.62 1.67 1.85 2.87 3.54 | **1.18** / 1.62 | 28° @−12 | 103° @−7 |
+  | centre-waist | 2.45 1.89 **1.33** 1.73 2.77 3.70 | 1.62 1.09 0.97 1.82 2.34 3.26 | 1.33 / **0.97** | 33° elbow @−12 | 60° @0 |
+  | right-waist | 2.56 1.86 **1.33** 1.48 2.38 3.56 | 2.39 1.98 1.67 1.90 2.41 3.41 | **1.33** / 1.67 | 29° @−12 | 59° @−7 |
+  | left-high | 2.56 2.01 1.46 **1.29** 2.21 3.27 | 2.11 1.78 1.71 2.32 3.28 4.13 | **1.29** / 1.71 | 19° @−10 | 54° @−7 |
+  | centre-high | 2.77 2.04 1.50 1.50 2.43 3.18 | 1.31 0.98 1.32 2.37 3.34 4.00 | 1.50 / **0.98** | 17° @−10 | 68° @0 |
+  | right-high | 2.65 1.98 1.42 **1.21** 2.15 3.20 | 2.16 1.80 1.66 2.22 3.21 4.09 | **1.21** / 1.66 | 21° @−10 | 56° @−9 |
+  | wide-right-waist | 2.77 2.12 **1.49** 1.96 2.80 4.26 | 3.29 3.02 2.82 2.98 3.28 4.11 | **1.49** / 2.82 | 32° @−12 | 59° @−7 |
+
+  - **Better with the layer:** every side and wide ball (1.2–1.5 vs 1.6–2.8), and all high balls except centre-high. Each gap's
+    minimum is now at the touch frame (0) or +1, where the 4:45 PM session had the forearms still converging.
+  - **Worse:** the three centre balls (1.33–1.50 vs 0.73–0.98), where OFF was already close.
+  - **Joint steps:** ON is about half of OFF everywhere, but **fails the 12° bar**: 28–33° on the elbows on the pre-start frame
+    (−12 … −9), then 18–20°/frame. At the touch the hips jump +0.32 … +0.35 stud forward and drop 0.38 over 2 frames, and
+    right-low's trailing knee steps 59°. Details and proposed fixes: **Q-153** items 1–2.
+- **Bots (remote view, live, 17 contacts matched to the server's contact points):**
+  - forearm-mid gap at the touch: 3.7–4.4 on receives and 2.3–3.8 on dives (the mid overstates one-arm dives);
+  - the server logs `Remote Receive / Dive catch-up` of 0.5–4.6 studs. **Q-153 item 3.**
+- **Replay strip (round 3, 1736 frames, bots-only):**
+  - every touch frame measured, mid / nearest arm: dives 2.3–3.0, receives 3–4 (as live bots);
+  - **seek = play:** for touches at k 796 / 966 / 1308 / 1545, frames k−1 … k+2, after seeking from frame 50 vs played on from
+    k−12, the **max joint difference is 0.0006** (studs, or under 0.06°). ✅ The replay gets no ball cheat (as stated in the code
+    commit).
+- **Pictures for the human (before / after on the same balls), `coord/coder/captures/t202-2c-*.jpg`.** Anchored copies at the
+  contact frame: **blue = layer ON, grey = OFF, red = forearms, yellow = the drawn ball**.
+  - Front views from the ball's side: `left-low`, `centre-low`, `right-low`, `left-waist`, `centre-high`, `wide-right-waist`.
+  - Side views: `centre-waist`, `left-low`.
+  - **What they show:**
+    - centre-low ON: a joined V platform under the ball (good);
+    - every side ball ON: a real lunge, but **the two forearms split** (one on the ball, the other low, hands apart). That
+      breaks the real-technique rule; it is T-208's rigid platform;
+    - centre-high ON: forearms crossed at the chest, under a head-height ball (T-213's overhead switch).
+  - **Architect:** please pass these to the human with the note that T-208 / T-213 address the split and the high ball.
+- **Code / hash:** no code change (Studio only). Default hash untouched.
+- **Owed after this session:**
+  - Q-153 items 1–2 (a part 2c follow-up, lane A, if the Architect agrees);
+  - a 2-client remote-human strip (this session used bots as the remote view);
+  - the T-198 part 2b / T-201 ring / T-188 part C rows (the combined session in A's order).
+- **Checks:** captures + coord files only (no `src` / `tests` change). `lune run tools/check_all` → `PASS: all 7 checks (252 s; step 4 local; cache + affected 6 of 299 specs)`; test_all 56 passed + 3233 cached + 5 unaffected + 3 pending = 3297. (The first run was cut by my shell's 10-min background limit, not a failure.)
