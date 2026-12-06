@@ -242,6 +242,7 @@ type CharState = {
 	reachSolve: { [string]: { number } }, -- T-161: last frame's solved arm angles per side (the solve's warm start)
 	rc: ReceiveContact.FrameState, -- T-202 part 2a: the receive-contact prediction (spring, last tc / pc)
 	rcTarget: Vector3?, -- T-202 part 2a: where the forearm platform point goes (nil = T-161's hands-on-the-ball reach)
+	rcN: Vector3?, -- T-208 item 2: the platform normal with rcTarget (ReceiveContact.tilt reads it under Rigid)
 	rcTc: number?, -- T-202 part 2a: the predicted contact time (drawn-path time) the step limit keys on
 	-- T-202 item 7: the platform target for the ball's real centre at the contact (rcTarget follows the smoothed one), and
 	-- what this body asks of the drawn ball: the platform's gap to it on path `key`, contact at `tc` (drawn clock)
@@ -1392,7 +1393,7 @@ end
 
 local function clearRc(st: CharState, keepBody: boolean?)
 	table.clear(st.rc)
-	st.rcTarget, st.rcTc = nil, nil
+	st.rcTarget, st.rcTc, st.rcN = nil, nil, nil
 	st.rcReal, st.rcNudge = nil, nil
 	if not keepBody then
 		st.rcBody = nil
@@ -1588,6 +1589,7 @@ local function armReach(
 						st.rcFeet = { fw = fw, t0 = now, backAt = nil, base = nil }
 					end
 					st.reachMode, st.reachBall, st.rcTarget, st.rcTc = mode, f.pc, f.target, f.tc
+					st.rcN = f.n
 					st.rcReal = f.target + (f.real - f.pc)
 					local last = st.rcBody
 					local keep = last ~= nil
@@ -1708,7 +1710,13 @@ local function armReach(
 		local need = if lr > 0 then math.clamp(Vector3.new(spine.X, 0, spine.Z).Magnitude / lr, 0, 1) else 0
 		leanDeg = rcP.MaxLean * need
 	end
-	local leaned = ArmReach.lean(mode, st.source:rootCFrame(), pose, rcTarget or ball, rig, leanDeg, w)
+	-- T-208 item 2: with the rigid platform the trunk doesn't lean toward the ball (on our rig that drops the ball-side
+	-- shoulder and buys reach the feet and hips give); it tilts the platform's face toward the pass, ball-side shoulder up
+	local leaned = if rcTarget
+			and rcP
+			and rcP.Rigid >= 0.5
+		then ReceiveContact.applyTilt(pose, ReceiveContact.tilt(st.rcN, st.source:rootCFrame(), rcP), w)
+		else ArmReach.lean(mode, st.source:rootCFrame(), pose, rcTarget or ball, rig, leanDeg, w)
 	if leaned ~= pose then
 		pose, torso = leaned, nil
 	end
@@ -2700,6 +2708,7 @@ local CHECKPOINT_FIELDS = {
 	"reachSolve",
 	"rc", -- T-202 part 2a: the receive-contact prediction state (mutated in place by ReceiveContact.frame: copied)
 	"rcTarget",
+	"rcN", -- T-208 item 2: a Vector3 (immutable)
 	"rcTc",
 	"rcReal", -- T-202 item 7
 	"rcNudge",

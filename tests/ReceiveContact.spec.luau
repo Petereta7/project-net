@@ -316,6 +316,13 @@
 --   (m67, A-212) the far foot closes to 0 width (steps `wide`): rows 46 / 61b "the feet never cross" (gap 0.70), 60, 61
 --         fail. (m68) the old equal strides (travel / 1.5 x 3): row 61b (hips folded to -0.51 at d 5.5), 46, 60, 61 fail.
 --         Both hand-run 2026-12-06, reverted.
+--  64. (T-208 item 2) the tilt: + Waist roll drops the left shoulder (FK); Rigid 1's zoneDelta has no Waist roll (pitch
+--      kept), Rigid 0 keeps the keys' roll; tilt clamps at +-TiltMax, nil / NaN / straight up -> 0, phi = atan2(x, y),
+--      mirrored; applyTilt w 0 / NaN -> the pose itself, yaw kept; the 13 balls through frame + body (Rigid 1) + the tilt
+--      at 30 / 60 / 144: the ball-side shoulder higher on every side ball from w >= 0.5, the roll's step <= 12 deg a frame,
+--      |roll| <= TiltMax; the wiring (source). Row 62 also prints the tilted pipeline's gap (the Rigid 1 path now).
+--   (m69) the tilt's sign flipped: row 64 fails ("flat right -> -TiltMax"). (m70) Rigid keeps the keys' roll: row 64
+--         fails ("Rigid 1: no keys' roll"). Both hand-run 2026-12-06, reverted.
 
 local ArmReach = require("../src/shared/ArmReach")
 local BallSim = require("../src/shared/BallSim")
@@ -1580,9 +1587,8 @@ return function(test)
 			return i :: number
 		end
 		local body = at("pose, torso = rcBodyLayer(st, pose, bodyW, dt, rcP, feetBase), nil")
-		local lean = at(
-			"local leaned = ArmReach.lean(mode, st.source:rootCFrame(), pose, rcTarget or ball, rig, leanDeg, w)"
-		)
+		local lean =
+			at("else ArmReach.lean(mode, st.source:rootCFrame(), pose, rcTarget or ball, rig, leanDeg, w)")
 		local solve = at("ArmReach.solvePlatform(t, pose, rcTarget")
 		expect.truthy(body < lean and lean < solve, "body layer, then the lean, then the platform solve")
 		at(
@@ -4352,7 +4358,12 @@ return function(test)
 			has("st.rcHip = nil")
 			has('"rcHip", -- T-208 part A step 1')
 			-- the rigid solve runs after the body layer and the lean, before the step limit and the apply
-			local lean = string.find(ba, "local leaned = ArmReach.lean(mode", 1, true) :: number
+			local lean = string.find(
+				ba,
+				"then ReceiveContact.applyTilt(pose, ReceiveContact.tilt(st.rcN",
+				1,
+				true
+			) :: number
 			local rigidAt = string.find(ba, "ArmReach.rigidReceive(", 1, true) :: number
 			local limit = string.find(
 				ba,
@@ -5250,6 +5261,193 @@ return function(test)
 			end
 		)
 
+		-- T-208 item 2 ("tilt, no twist"): with Rigid on the trunk tilts the platform toward the pass, ball-side shoulder up
+		test(
+			"row 64 (T-208 item 2): the tilt puts the ball-side shoulder up on every side ball (FK), yaw 0, <= TiltMax, "
+				.. "<= 12 deg a frame; Rigid strips the zone keys' roll; clamps / nil / NaN",
+			function()
+				local function shoulderDiff(
+					q: PoseMath.Pose
+				): number -- left shoulder Y - right shoulder Y (FK)
+					local t = ArmReach.torsoFrame(ROOT, q, RIG)
+					return ArmReach.shoulderPos("Left", t, RIG, q).Y
+						- ArmReach.shoulderPos("Right", t, RIG, q).Y
+				end
+				-- the sign by FK: + Waist roll drops the left shoulder (the zone keys' roll 30 on a left ball = ball-side down)
+				expect.truthy(
+					shoulderDiff(ReceiveContact.applyTilt(STANCE, 10, 1)) < shoulderDiff(STANCE) - 0.1,
+					"+ roll drops the left shoulder"
+				)
+				-- zoneDelta: Rigid 1 has no Waist roll in any zone, pitch kept; Rigid 0 keeps the keys' roll
+				local zl = ReceiveContact.zoneWeights(-1, P.WaistY, P)
+				local d0 = ReceiveContact.zoneDelta(zl, P)
+				local d1 = ReceiveContact.zoneDelta(zl, P1)
+				expect.truthy(((d0.Waist or {}) :: any).roll > 1, "Rigid 0: the keys' roll (ball-side down)")
+				expect.truthy(((d1.Waist or {}) :: any).roll == nil, "Rigid 1: no keys' roll")
+				local zlow = ReceiveContact.zoneWeights(-1, P.LowY, P)
+				expect.near(
+					((ReceiveContact.zoneDelta(zlow, P1).Waist or {}) :: any).pitch,
+					((ReceiveContact.zoneDelta(zlow, P).Waist or {}) :: any).pitch,
+					1e-12,
+					"Rigid 1 keeps the keys' Waist pitch"
+				)
+				-- the helper: clamps, nil, NaN, mirror, yaw untouched, w 0
+				local cap = P1.TiltMax
+				expect.near(
+					ReceiveContact.tilt(ROOT.RightVector, ROOT, P1),
+					-cap,
+					1e-9,
+					"flat right -> -TiltMax"
+				)
+				expect.near(
+					ReceiveContact.tilt(-ROOT.RightVector, ROOT, P1),
+					cap,
+					1e-9,
+					"flat left -> +TiltMax"
+				)
+				expect.equal(ReceiveContact.tilt(nil, ROOT, P1), 0, "nil n")
+				expect.equal(ReceiveContact.tilt(Vector3.new(0 / 0, 1, 0), ROOT, P1), 0, "NaN n")
+				expect.equal(ReceiveContact.tilt(ROOT.UpVector, ROOT, P1), 0, "straight up -> 0")
+				local nr = (ROOT.UpVector * 2 + ROOT.RightVector * 0.5 - ROOT.LookVector).Unit
+				local nl = (ROOT.UpVector * 2 - ROOT.RightVector * 0.5 - ROOT.LookVector).Unit
+				expect.near(
+					ReceiveContact.tilt(nr, ROOT, P1),
+					-math.deg(math.atan2(0.5, 2)),
+					1e-6,
+					"phi = atan2(x, y)"
+				)
+				expect.near(
+					ReceiveContact.tilt(nl, ROOT, P1),
+					-ReceiveContact.tilt(nr, ROOT, P1),
+					1e-9,
+					"mirror"
+				)
+				expect.truthy(ReceiveContact.applyTilt(STANCE, 15, 0) == STANCE, "w 0 -> the pose itself")
+				expect.truthy(
+					ReceiveContact.applyTilt(STANCE, 15, 0 / 0) == STANCE,
+					"NaN w -> the pose itself"
+				)
+				local tq = ReceiveContact.applyTilt(STANCE, 15, 0.5)
+				expect.near(
+					(tq.Waist :: any).roll,
+					(((STANCE.Waist or {}) :: any).roll or 0) + 7.5,
+					1e-9,
+					"roll x w on top"
+				)
+				expect.equal((tq.Waist :: any).yaw, ((STANCE.Waist or {}) :: any).yaw, "chest yaw unchanged")
+				-- the balls, frame by frame through frame + body (P1) + the tilt: ball-side shoulder up from w >= 0.5
+				-- (the platform's face toward the pass), the roll's step <= 12 deg a frame, |roll| <= TiltMax
+				local balls = table.clone(STUDIO_BALLS)
+				table.insert(balls, { "wide-right-4.5", 4.5, 0.2 })
+				table.insert(balls, { "wide-left-5.0", -5.0, 0.2 })
+				table.insert(balls, { "wide-right-5.5", 5.5, 0.2 })
+				local lines = {}
+				for _, fps in FPS do
+					local dt = 1 / fps
+					local worstStep, worstSign, parts = 0, math.huge, {}
+					for _, ball in balls do
+						local side = ball[2] :: number
+						local traj = ballTraj(side, ball[3] :: number)
+						local st: ReceiveContact.FrameState = {}
+						local st0: ReceiveContact.FrameState = {}
+						local prev: ReceiveContact.BodyPrev? = nil
+						local prev0: ReceiveContact.BodyPrev? = nil
+						local lastRoll: number? = nil
+						local atC, atC0, rollC, best = 0, 0, 0, math.huge
+						for i = 0, math.floor(1.1 * fps) do
+							local t = T0 + i * dt
+							local f = ReceiveContact.frame(st, traj, t, dt, ROOT, R, P1)
+							local f0 = ReceiveContact.frame(st0, traj, t, dt, ROOT, R, P)
+							if f then
+								local roll = ReceiveContact.tilt(f.n, ROOT, P1) * math.clamp(f.w, 0, 1)
+								expect.truthy(math.abs(roll) <= P1.TiltMax + 1e-9, `{ball[1]}: <= TiltMax`)
+								if lastRoll then
+									worstStep = math.max(worstStep, math.abs(roll - lastRoll))
+								end
+								lastRoll = roll
+								local layered, info =
+									ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, nil, P1, prev, dt)
+								prev = if info then { shift = info.shift, pose = info.pose } else nil
+								local q =
+									ReceiveContact.applyTilt(layered, ReceiveContact.tilt(f.n, ROOT, P1), f.w)
+								local up = shoulderDiff(q) * -math.sign(side) -- + = the ball-side shoulder higher
+								if math.abs(side) >= 1 and f.w >= 0.5 then
+									worstSign = math.min(worstSign, up)
+								end
+								if math.abs(t - f.tc) < best then
+									best, atC, rollC = math.abs(t - f.tc), up, roll
+								end
+							end
+							if f0 then
+								local l0, i0 = ReceiveContact.body(
+									STANCE,
+									f0.b,
+									f0.zones,
+									f0.bw,
+									LEGS,
+									nil,
+									P,
+									prev0,
+									dt
+								)
+								prev0 = if i0 then { shift = i0.shift, pose = i0.pose } else nil
+								if f and math.abs(t - f.tc) < 0.5 * dt + 1e-9 then
+									atC0 = shoulderDiff(l0) * -math.sign(side)
+								end
+							end
+						end
+						if fps == 60 then
+							table.insert(
+								parts,
+								string.format("%s roll %.1f up %.2f (keys %.2f)", ball[1], rollC, atC, atC0)
+							)
+						end
+					end
+					expect.truthy(
+						worstStep <= 12,
+						`{fps} fps: the tilt's step <= 12 deg a frame ({worstStep})`
+					)
+					expect.truthy(
+						worstSign > 0,
+						`{fps} fps: the ball-side shoulder up on every side ball ({worstSign})`
+					)
+					table.insert(
+						lines,
+						string.format(
+							"%d fps: worst step %.2f deg, worst ball-side rise %.3f",
+							fps,
+							worstStep,
+							worstSign
+						)
+					)
+					if #parts > 0 then
+						table.insert(
+							lines,
+							"  60 fps at contact (+ = ball-side up; keys = Rigid 0's zone roll): "
+								.. table.concat(parts, ", ")
+						)
+					end
+				end
+				print("[T-208 item 2] row 64:\n" .. table.concat(lines, "\n"))
+				-- the wiring
+				local ba = fs.readFile("src/client/Controllers/BodyAnimator.luau")
+				for _, needle in
+					{
+						"ReceiveContact.applyTilt(pose, ReceiveContact.tilt(st.rcN, st.source:rootCFrame(), rcP), w)",
+						"st.rcN = f.n",
+						'"rcN", --',
+					}
+				do
+					expect.truthy(string.find(ba, needle, 1, true) ~= nil, `BodyAnimator has {needle}`)
+				end
+				local list = fs.readFile("src/shared/TuneList.luau")
+				expect.truthy(
+					string.find(list, '"Anim.ReceiveContact.TiltMax"', 1, true) ~= nil,
+					"TiltMax listed"
+				)
+			end
+		)
+
 		-- A-212 (was pending Q-161): the step-close lands every foot where planned on our rig, frame by frame at 30 / 60 /
 		-- 144, through the forward shuffle, the hold and the step back
 		test(
@@ -5383,7 +5581,14 @@ return function(test)
 				table.insert(balls, { "wide-right-4.5", 4.5, 0.2 })
 				table.insert(balls, { "wide-left-5.0", -5.0, 0.2 })
 				table.insert(balls, { "wide-right-5.5", 5.5, 0.2 })
-				local function run(ball: { any }, fps: number, withFeet: boolean): (number, string)
+				-- tilted: T-208 item 2 as BodyAnimator runs it with Rigid 1 (the zone keys' roll out, the tilt in place of
+				-- the lean); withFeet alone keeps A-212's pipeline (the lean) so its numbers stay comparable
+				local function run(
+					ball: { any },
+					fps: number,
+					withFeet: boolean,
+					tilted: boolean?
+				): (number, string)
 					local dt = 1 / fps
 					local traj = ballTraj(ball[2] :: number, ball[3] :: number)
 					local st: ReceiveContact.FrameState = {}
@@ -5407,8 +5612,17 @@ return function(test)
 								local at = ReceiveContact.footworkAt(fw, t - (feetT0 :: number))
 								pose, base = ReceiveContact.footLayer(pose, at, LEGS, base0, P1)
 							end
-							local layered, info =
-								ReceiveContact.body(pose, f.b, f.zones, f.bw, LEGS, base, P, prev, dt)
+							local layered, info = ReceiveContact.body(
+								pose,
+								f.b,
+								f.zones,
+								f.bw,
+								LEGS,
+								base,
+								if tilted then P1 else P,
+								prev,
+								dt
+							)
 							prev = if info then { shift = info.shift, pose = info.pose } else nil
 							local need = math.clamp(
 								Vector3.new(f.b.spine.X, 0, f.b.spine.Z).Magnitude
@@ -5416,8 +5630,21 @@ return function(test)
 								0,
 								1
 							)
-							local leaned =
-								ArmReach.lean("Receive", ROOT, layered, f.target, RIG, P.MaxLean * need, f.w)
+							local leaned = if tilted
+								then ReceiveContact.applyTilt(
+									layered,
+									ReceiveContact.tilt(f.n, ROOT, P1),
+									f.w
+								)
+								else ArmReach.lean(
+									"Receive",
+									ROOT,
+									layered,
+									f.target,
+									RIG,
+									P.MaxLean * need,
+									f.w
+								)
 							local body, solved, ri = ArmReach.rigidReceive(
 								ROOT,
 								leaned,
@@ -5454,12 +5681,15 @@ return function(test)
 				local lines = {}
 				for _, fps in FPS do
 					local parts = {}
-					local within0, within1 = 0, 0
+					local within0, within1, within2 = 0, 0, 0
 					for _, ball in balls do
 						local g0 = run(ball, fps, false)
 						local g1, kind = run(ball, fps, true)
+						local g2 = run(ball, fps, true, true)
+						expect.truthy(g2 == g2 and g2 < math.huge, `{ball[1]} @ {fps}: tilted gap measured`)
 						within0 += if g0 <= 0.15 then 1 else 0
 						within1 += if g1 <= 0.15 then 1 else 0
+						within2 += if g2 <= 0.15 then 1 else 0
 						if kind == "Shuffle" then
 							expect.truthy(
 								g1 <= g0 + 1e-3,
@@ -5468,21 +5698,28 @@ return function(test)
 						else
 							expect.near(g1, g0, 1e-6, `{ball[1]} @ {fps}: no shuffle, the same gap`)
 						end
-						table.insert(parts, string.format("%s %s %.2f->%.2f", ball[1], kind, g0, g1))
+						table.insert(
+							parts,
+							string.format("%s %s %.2f->%.2f->%.2f", ball[1], kind, g0, g1, g2)
+						)
 					end
 					table.insert(
 						lines,
 						string.format(
-							"%d fps: within 0.15 %d -> %d of %d; %s",
+							"%d fps: within 0.15 %d -> %d -> %d of %d; %s",
 							fps,
 							within0,
 							within1,
+							within2,
 							#balls,
 							table.concat(parts, ", ")
 						)
 					)
 				end
-				print("[T-208 A2] row 62 (gap without -> with the footwork):\n" .. table.concat(lines, "\n"))
+				print(
+					"[T-208 A2] row 62 (gap without -> with the footwork -> + the tilt, item 2):\n"
+						.. table.concat(lines, "\n")
+				)
 				-- the wiring
 				local ba = fs.readFile("src/client/Controllers/BodyAnimator.luau")
 				local function has(needle: string, msg: string)

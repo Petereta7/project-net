@@ -44,6 +44,9 @@
 --     ball, low folds, high sits up) + the hips shifted by LungeHip x the zone share + the hip share (down only, <=
 --     DropMax), the near foot stepping out StepOut x the shift, the far foot planted (sliding <= SlideMax only past the
 --     LegFlat spread, then the shift gives way), legs re-solved by PoseMath.pinFeet, soles by footPlant.
+--   * tilt(n, rootCF, p) / applyTilt(pose, roll, w) (T-208 item 2, Rigid only): the Waist roll that turns the rigid
+--     platform's face toward the pass (ball-side shoulder up, far one down, <= TiltMax, chest yaw 0); with Rigid on,
+--     zoneDelta leaves the zone keys' Waist roll out (it drops the ball-side shoulder).
 --   * zoneWeights(side, height): the 3 x 3 zone blend (low / waist / high x left / centre / right) by tent weights; the
 --     nine weights sum to 1. `side` in [-1, 1] (= the lunge share's X / LungeReach, right +), `height` = the contact's
 --     height above the root (studs) against LowY / WaistY / HighY.
@@ -183,6 +186,7 @@ export type Params = {
 	HipUp: number,
 	CatchUp: number, -- T-208 part A step 2: s the step back after the hold may take at most (three steps)
 	Rigid: number, -- T-208 part A step 1: 1 = the receive layer's arms as one rigid platform (ArmReach.rigidReceive)
+	TiltMax: number, -- T-208 item 2: deg the Waist roll tilts the platform toward the pass at most (Rigid only)
 	TcEase: number, -- T-202 part 2d (A-207): s the envelope's tc read eases over after a switch (capped by the new tc)
 	TcJump: number, -- T-202 part 2d: s a frame's raw tc must move by to count as a switch (arming, an entry re-pick)
 }
@@ -864,6 +868,46 @@ function ReceiveContact.zoneDelta(zones: Zones, p: Params): Pose
 			end
 		end
 	end
+	local waist = out.Waist
+	if p.Rigid >= 0.5 and waist and waist.roll then
+		-- T-208 item 2: the keys' roll drops the ball-side shoulder; with the rigid platform ReceiveContact.tilt sets it
+		local o = table.clone(out)
+		o.Waist = { pitch = waist.pitch, yaw = waist.yaw, offset = waist.offset }
+		return o
+	end
+	return out
+end
+
+-- T-208 item 2 ("tilt, no twist", SIDE_RECEIVE.md §1 item 4): the Waist roll (PoseMath degrees; + = the left shoulder
+-- down, by FK) that turns the rigid platform's face toward the pass: the platform normal `n` leans sideways by phi in
+-- the root's frontal plane (phi = atan2(n.X, max(n.Y, 0)) in root axes, + = toward the root's right); a roll of -phi
+-- carries the joined arms' face by the same phi, so the shoulder on the side n leans away from goes up. For a ball on
+-- the left passed back toward the middle n leans right: the ball-side (left) shoulder up, the far one down. Clamped to
+-- +-TiltMax; nil / zero / NaN n -> 0. The chest's yaw stays 0 (no twist).
+function ReceiveContact.tilt(n: Vector3?, rootCF: CFrame, p: Params): number
+	if n == nil or not (n.Magnitude > 1e-6) then
+		return 0
+	end
+	local l = rootCF:VectorToObjectSpace(n)
+	if not (finite(l.X) and finite(l.Y)) then
+		return 0
+	end
+	if math.abs(l.X) < 1e-9 then
+		return 0
+	end
+	local cap = math.max(p.TiltMax, 0)
+	return math.clamp(-math.deg(math.atan2(l.X, math.max(l.Y, 0))), -cap, cap)
+end
+
+-- T-208 item 2: `pose` with the Waist rolled by `roll` x `w` degrees on top of its own roll (pose itself when ~0).
+function ReceiveContact.applyTilt(pose: Pose, roll: number, w: number): Pose
+	local r = roll * math.clamp(if w == w then w else 0, 0, 1)
+	if not (math.abs(r) > 1e-9) then
+		return pose
+	end
+	local waist: PoseMath.JointPose = pose.Waist or {}
+	local out = table.clone(pose)
+	out.Waist = { pitch = waist.pitch, roll = (waist.roll or 0) + r, yaw = waist.yaw, offset = waist.offset }
 	return out
 end
 

@@ -8154,3 +8154,48 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
   again. Re-measured on the merged tree: `default_hash --record` → **66d7af2e** (inputs 1905150d9c3b) = B's new default, so this commit
   doesn't move it; `check_all` → `PASS: all 7 checks (735 s; step 4 local; cache + affected full)`, test_all 3231 passed + 164 cached +
   2 pending = 3397.
+
+### T-208 part A step 2 — item 2: the Waist tilt, ball-side shoulder up (Rigid only); Q-163 on its size and reach cost (Coder A)
+- **The sign, by FK first (T-208 item 2 "verify the sign of today's Waist roll 30"):** + Waist roll drops the **left** shoulder (rest
+  rig: L.Y 0.763 → 0.569, R.Y 0.763 → 0.916 at +10; also R-219's "+ roll = left"). So the zone keys' LeftZone roll +30 (Right mirrored)
+  **drops the ball-side shoulder**: the wrong way for real technique. With Rigid 0 nothing changes (the keys and the lean stay).
+- **What it does (Rigid 1 only; Rigid stays 0):**
+  - New pure `ReceiveContact.tilt(n, rootCF, p)`: the Waist roll = −phi, phi = the platform normal's sideways lean in the root's
+    frontal plane (atan2(n.X, max(n.Y, 0)), + = toward the root's right), clamped ±`TiltMax`; nil / NaN / zero n → 0. A left ball passed
+    back to the middle leans n right → negative roll → the ball-side (left) shoulder up, the far one down. Chest yaw untouched.
+  - `ReceiveContact.applyTilt(pose, roll, w)`: Waist roll += roll × w (w clamped, NaN → 0; the pose itself when ~0).
+  - `zoneDelta`: with Rigid on, the keys' Waist roll is left out (their pitch stays: low folds, high sits up).
+  - BodyAnimator: `st.rcN` = `frame`'s normal (with rcTarget; cleared in `clearRc`; in the replay checkpoint list), and in the Receive
+    reach with Rigid on, `applyTilt(pose, tilt(st.rcN, root, rcP), w)` **replaces** `ArmReach.lean` (the addendum: the trunk lean toward
+    the ball drops the ball-side shoulder and buys reach the feet and hips give; "keep the tilt real").
+  - Config `Anim.ReceiveContact.TiltMax` 20 `[assumption]` (no measured frontal-plane data, SIDE_RECEIVE §6) + TuneList.
+- **Rows** (`tests/ReceiveContact.spec`):
+  - **64 (new):** the FK sign; zoneDelta Rigid 1 has no Waist roll, pitch kept, Rigid 0 keeps it; tilt ±TiltMax on a flat sideways n,
+    0 on nil / NaN / straight up, phi = atan2(x, y), mirror; applyTilt w 0 / NaN → the pose itself, roll × w on top, yaw kept; the 13
+    balls (row 62's) through frame + body (Rigid 1) + the tilt at 30 / 60 / 144: **ball-side shoulder higher on every side ball from
+    w ≥ 0.5** (worst +0.012 stud), the roll's step ≤ 12° a frame (worst 0.39 / 0.20 / 0.08°), |roll| ≤ TiltMax; the wiring (source).
+  - **62:** a third pipeline, the tilted one (what BodyAnimator runs with Rigid 1 now); A-212's two kept as they were (asserts unchanged).
+  - 26 / 53: the source needles follow the lean's new line.
+- **Readout, and why Q-163:**
+  - The tilt by the formula is small: at contact (60 fps) **±0.8°** on the ±2.5 balls, **1.2–1.6°** on the wide ones (the ball-side
+    shoulder 0.02–0.05 up; the keys' roll had it 0.72–0.84 **down**). The nominal pass is straight ahead and the rigid shape stays in
+    front of the chest, so the normal hardly leans.
+  - Row 62, contact gap (60 fps) lean + keys' roll → tilt: one-step balls **0.36–0.82 → 1.49–1.62**; shuffle balls 0.37 / 0.33 / 0.35
+    / 0.59 → **0.59 / 0.67 / 1.14 / 1.65**; centre balls unchanged; within 0.15: 1 → 1 of 13 (30 / 144 fps alike, 144 up to 2.05 on
+    the high ones). The keys' roll + the lean were buying ≈ 0.8 stud sideways; one-step balls have no travel to replace it.
+  - **Q-163** proposes a visible side-share tilt (`TiltSide` 12°) and the one-step balls' reach from the hips (the step's half-width
+    into `rigidCaps`' side cap), re-measured in row 62 before the re-shoot. The tilt stays as built until answered (flag 0).
+- **Mutants, 2 / 2 killed (hand-run, reverted):** (m69) the tilt's sign flipped → row 64 ("flat right → −TiltMax": got +20); (m70)
+  Rigid keeps the keys' roll → row 64 ("Rigid 1: no keys' roll").
+- **Studio:** none (flag 0; the re-shoot after step 2's rows and Q-163).
+- **Hash:** client pose only (Config / TuneList touched, sim inputs unchanged in behaviour). `lune run tools/default_hash --record` →
+  **66d7af2e** (inputs 6bfe4a6cedfa) = the current default; unchanged.
+- **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (146 s; step 4 local; cache + affected full)`, test_all 159 passed +
+  3237 cached + 2 pending = 3398 (the first full run, 3247 passed + 149 cached, refused to write its pass because the hash run rewrote
+  `tools/default_hash.txt` mid-run; re-run clean).
+- **Next (A):** R-220 (row 62's 144 fps spread on the far shuffle balls; the plan reading a mid-blend stance), then the A-206 shape /
+  PoseGuard / 12° rows incl. A-209's flat-ball armings while Q-163 is open; then Q-163's answer; then the re-shoot with Rigid on.
+- **Rebase:** onto C d855ab06 (T-224) + Architect commits to b6cd626d. QUESTIONS.md conflicted: C's Q-162 (answered A-213) took the
+  number, so this question is **Q-163**. `default_hash.txt` conflicted; re-measured on the merged tree: `default_hash --record` →
+  **66d7af2e** (inputs 29dadc98dd58); `check_all` → `PASS: all 7 checks (853 s; step 4 local; cache + affected full)`, test_all 2703
+  passed + 693 cached + 2 pending = 3398.

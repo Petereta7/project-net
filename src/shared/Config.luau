@@ -1898,10 +1898,18 @@ local Config = {
 			-- the budget is what's left after the travel, ReceiveContact.footLayer draws it before the body layer).
 			-- FLAG A made:T-208 decide:T-208 rule:none state:BUILT
 			Rigid = 0, -- T-208 (discrete)
+			-- T-208 item 2 (part A step 2; SIDE_RECEIVE.md §1 item 4, "tilt, no twist"): with Rigid on, the trunk tilts
+			-- through the Waist roll so the platform's face turns toward the pass: the ball-side shoulder up, the far one
+			-- down, by the platform normal's sideways lean (ReceiveContact.tilt), at most TiltMax deg, chest yaw 0. It
+			-- replaces the side zone keys' Waist roll below (which drops the ball-side shoulder: + roll = left shoulder
+			-- down, by FK) and the reach lean (ArmReach.lean): the reach comes from the feet and hips, the tilt only aims.
+			TiltMax = 20, -- deg [assumption: no measured frontal-plane data, SIDE_RECEIVE.md §6]
 			ZoneKeys = {
 				-- T-205 (human 4:15 PM Dec 5): the trunk stays square to the root's look (the camera with ShiftLock): no Waist
 				-- yaw, no near-hip turn-out; the side reach is the sideways lean (Waist roll, inside shoulder down), the wide
 				-- stance and the arms. The near foot steps straight out sideways (ReceiveContact.body).
+				-- T-208 item 2: + Waist roll drops the LEFT shoulder (FK), so these drop the ball-side shoulder; with
+				-- Rigid on, zoneDelta leaves their Waist roll out and ReceiveContact.tilt sets it (ball-side up).
 				LowLeft = {
 					Root = { pitch = -6 },
 					Waist = { pitch = -8, roll = 30 },

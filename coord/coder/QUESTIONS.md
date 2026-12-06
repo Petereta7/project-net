@@ -1644,3 +1644,26 @@ delete tasks (or the decision) retag them.
   player is spot-locked reads the role of his spot (front-left / back-left = outside, front-middle / back-middle = middle,
   front-right / back-right = opposite), and the setter slot then goes to the Mate that was swapped out. I can provide a pure
   `AutoPositions.spotRole(spot)` for it. Until then a human locked on a spot can be the "setter" one rotation in six.
+
+### Q-163 — T-208 item 2: the tilt by the platform normal is only 0.8–1.6° on our rig, and dropping the keys' ball-side-down roll + the reach lean (the "keep the tilt real" half) widens the Rigid path's contact gaps 0.36–0.82 → 1.49–1.62 on the ±2.5 one-step balls. Add a visible side-share tilt, and give the one-step balls their reach from the hips before the re-shoot? (Coder A, 2026-12-06 PST)
+- **Built (behind Rigid 0, this commit):** `ReceiveContact.tilt(n, rootCF, p)` = −phi, phi = the platform normal's sideways lean in the
+  root's frontal plane (atan2(n.X, max(n.Y, 0))), clamped ±`TiltMax` 20; FK sign verified (+ Waist roll drops the **left** shoulder,
+  0.763 → 0.569 at +10; so today's LeftZone roll +30 drops the ball-side shoulder, as SIDE_RECEIVE §3 suspected). With Rigid on,
+  `zoneDelta` leaves the keys' Waist roll out and the tilt replaces `ArmReach.lean` (addendum: "use travel for reach and keep the tilt real").
+- **Measured (row 64, 60 fps, at contact):** the tilt is **−0.8 / +0.8°** on the ±2.5 balls, **1.2–1.6°** on the wide ones (ball-side
+  shoulder up by 0.02–0.05 stud). Why so small: the nominal pass is straight ahead along the facing (`passDir`, PassRise 3 : 1) and −vIn
+  is mostly forward, so n barely leans; and the rigid shape stays in front of the chest (the hips carry it sideways), so its face never
+  rolls outward the way a real platform held beside the body does. By the formula there is almost nothing to correct. On screen: no tilt.
+- **Measured (row 62, the Rigid pipeline, 60 fps contact gap: lean + keys' roll → tilt):** left-waist 0.81 → 1.61, right-waist
+  0.36 → 1.62, left-low 0.80 → 1.49, right-low 0.50 → 1.49, left / right-high 0.57 → 1.62 / 1.61; shuffle balls wide-right-waist 0.37 →
+  0.59, 4.5: 0.33 → 0.67, −5.0: 0.35 → 1.14, 5.5: 0.59 → 1.65; centre balls unchanged; within 0.15: 1 → 1 of 13 (30 / 144 alike, ±0.3
+  at 144). The keys' roll 30 + the lean were buying ≈ 0.8 stud sideways on our rig (the addendum's "buys reach"); the one-step balls
+  (1.0–3.0) have no travel to replace it (their hips get HipShift net of the body layer, the near foot steps out alone).
+- **Proposed answer:**
+  1. Keep the formula for the aim and add a **visible** ball-side-up tilt by the lunge's side share: roll = −sign(x) ·
+     `TiltSide` · min(|side share|, 1), `TiltSide` 12° `[assumption]`, total ≤ `TiltMax` (costs ≈ 0.25 stud more gap at 12°: the
+     shoulders move off the ball). The re-shoot shows 0 / 12 for the human.
+  2. Give the one-step balls (1.0–3.0) the reach from the **hips**, as the addendum says: the lateral step lands the near foot out by
+     the step, so the hips may sit over the feet's mean (`rigidCaps` side cap = HipShift + half the step's width for Step plans),
+     re-measured in row 62 before the re-shoot (target: the one-step gaps back to ≤ the lean's 0.36–0.82).
+  3. Until answered I keep the tilt as built (flag 0, no live change) and go on with the A-206 shape / PoseGuard / 12° rows.
