@@ -696,3 +696,4 @@
 - **9:28 AM PST Dec 6 — your receive timing → T-227 (lane B, with the set / stamina batch):** a full level receive from our baseline lands 2 behind their 10-ft line in 2.36 s: distance ≈ 83 (was 53), arc ≈ 39 studs high (was 16); the arc scales with power only. The spike fit (T-226) moved to coder C to keep both lanes busy.
 - **9:33 AM PST Dec 6 — straight-down receive timing → T-227:** fits the same receive rule (height by power, distance by look): straight-down distance ≈ 18.3 (was 16.3).
 - **9:37 AM PST Dec 6 — straight-up set timing (2.61 s) → T-225:** matches the set rule within 0.05 s; full power at 45° and up ≈ 93 studs/s.
+- **9:48 AM PST Dec 6 — straight-up spike (5.24 s, full jump) → T-226:** the spike is close to the plain ball (much less drag and no extra pull) at ≈ 195–205 studs/s; fitted to both your spike timings.
