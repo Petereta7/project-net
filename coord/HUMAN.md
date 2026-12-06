@@ -686,3 +686,6 @@
 - **8:35 AM PST Dec 6 — your hitbox button → T-221 (lane C, after T-220):** a small "Hitboxes: On / Off" button bottom-left; it flips the same setting as M → Graphics → Hitbox visuals; hit detection is unchanged.
 - **8:35 AM PST Dec 6 — stamina +15 % → T-222 (lane B, after its current sweep):** regen 6.1 → 7.015 /s (empty → full ≈ 14.3 s), holding V 30 → 34.5 /s.
 - **8:41 AM PST Dec 6 — your tight-set request → T-223 (lane B, after T-222):** bots set you (not each other) tight to the net at your hitting height, about where your spiking hand is when you are against the net, never over; a Tune slider `SetCall.HumanNetDistance` lets you move it live.
+- **8:58 AM PST Dec 6 — your court-spot lock → T-224 (lane C, after T-221):** the owner window's People tab gets a clickable court like your drawing (1 2 3 at the net, 4 5 6 back); a locked player lines up on that spot every rally and the bots rotate around him. Your 6 (back-right) is the serving spot.
+- **8:58 AM PST Dec 6 — set box + stronger set → T-225 (lane B, with the stamina change):** Set box Depth 4.4 / Height 4.9 / Up 2.3 (your values); a full set at 45° from our baseline lands on their back middle (≈ 99 studs/s, was 63.5); taps unchanged.
+- **8:58 AM PST Dec 6 — called-Quick over the net + ball at the top of your hitbox → added to T-223 (lane B).**

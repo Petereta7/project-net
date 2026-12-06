@@ -147,7 +147,8 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
   - **Direction = the camera's look direction, pitch included.** The ball leaves along it: look up, the ball goes up; look down, it goes
     down. F sets along the look. R (back set) mirrors the horizontal part and keeps the same elevation.
   - **Power = the charge.** Hold the set key to charge, 0→1 over `TUNE 0.35 s`. The launch speed is lerp(`Set.MinSpeed`, `Set.MaxSpeed`,
-    charge) × the power multipliers. A release before the ball is in the box arms the set for the same buffer the receive uses.
+    charge) × the power multipliers. **Full power (human 9:00 AM PST Dec 6, T-225):** a charge-1 set from our baseline aimed 45° up lands on the
+    opponent's back middle (spot 6), with the ball physics unchanged: `Set.MaxSpeed` ≈ 99 (was 63.5); the tap (`MinSpeed`) unchanged. A release before the ball is in the box arms the set for the same buffer the receive uses.
   - **Sets are named by tempo, not by distance or speed (human 8:20 PM).** A tempo is *timing*: how long from the set to the hitter's
     contact. A quick is a quick wherever the hitter is, and a medium is a medium. A "ground quick" is just a quick set from the ground; a
     jump set can be any tempo. If the hitter is farther away and the call is medium, the setter doesn't set it short: it keeps the medium
