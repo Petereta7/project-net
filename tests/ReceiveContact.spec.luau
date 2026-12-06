@@ -99,12 +99,22 @@
 --      at 30 / 60 / 144 (frame -> body -> lean -> solvePlatform): centre balls move the hips <= 0.02 sideways and keep
 --      both feet planted (<= 0.03); left mirrors right (root X sum <= 0.05, A-197) and both go toward the ball; at the
 --      predicted contact the layer never widens the platform -> ball gap (<= platform only + 0.02, the solve's noise); a root turned 40 deg
---      (face-camera) with its balls in its own frame moves the same (<= 1e-3) with the same gap (<= 0.01); balls aimed
+--      (face-camera) with its balls in its own frame moves the same (<= 0.01, T-205) with the same gap (<= 0.01); balls aimed
 --      off the un-turned root (the Studio harness's framing) read as a side ball (|root X| >= 0.3); a ball at the sweet
---      spot's depth and height WaistY / +0.8 / +1.6 doesn't move the hips (A-197).
+--      spot's depth and height WaistY / +0.8 / +1.6 doesn't move the hips (A-197). The high balls' hips go toward the
+--      ball by >= 0.25 (low / waist 0.5): the High share trades sideways shift for height (T-205).
+--  28. (T-205) the square receive body on the 10 Studio balls at 30 / 60 / 144: the chest within 10 deg of the root's
+--      look, the shoulders -> platform point within 90 deg of the chest's forward, the feet never more staggered than
+--      the Stance (+0.15) and a side lunge stands square (ankle depth difference <= 0.15); contacts really in the High
+--      zone (7 sides x 2 heights) don't drop the hips (>= -0.02), keep the chest square and never fold further forward
+--      than the Stance (A-197 "up, not down"). Prints the per-zone table.
 -- Mutations (each seen failing, then reverted; hand-run 2026-12-05):
 --   (m23) frame's budget in world axes (d = sp.pos - sweet, no VectorToObjectSpace): rows 25 and 27 fail.
 --   (m24) a centre ball counts as a right one (near = Right when shift.X >= 0): row 27 fails (a foot lifts 0.35).
+--   (m25, T-205) WaistLeft's Waist yaw 12 back: row 28 fails (chest 12 deg off the look).
+--   (m26) the near foot steps at its own depth (not the far foot's): row 28 fails (a side lunge staggered 0.20-0.21).
+--   (m27) no High-zone cap (`if false`): rows 27 and 28 fail (high-zone hips drop, arms past 90 deg).
+--   (m28) the LegFlat spread from the real ankle depth (not the mean): rows 24 and 27 fail (high mirror -0.78 / +0.73).
 
 local ArmReach = require("../src/shared/ArmReach")
 local Config = require("../src/shared/Config") :: any
@@ -1370,6 +1380,11 @@ return function(test)
 		gapOn: number, -- platform point -> ball centre at the predicted contact, body layer on
 		gapOff: number, -- the same with the platform only (Anim.Reach.Lean, no body layer)
 		delta: Vector3, -- the whole Root offset move at the predicted contact
+		trunkYaw: number, -- T-205: deg, the chest's flat forward vs the root's look at the predicted contact (+ = toward +X)
+		chestArms: number, -- T-205: deg, flat angle between the chest's forward and shoulders' mid -> platform point
+		ankleDZ: number, -- T-205: |left - right| ankle depth along the root's look at the predicted contact
+		worstDZ: number, -- T-205: the largest |left - right| ankle depth over the run, minus the Stance's own
+		hipsY: number, -- the Root offset's vertical move at the predicted contact
 	}
 	local function drive(side: number, y: number, fps: number, yaw: number, worldAim: boolean): Drive
 		local root = ROOT * CFrame.Angles(0, math.rad(yaw), 0)
@@ -1385,7 +1400,7 @@ return function(test)
 			lean: number,
 			f: ReceiveContact.FrameOut,
 			ball: Vector3
-		): number
+		): (number, number, number)
 			local leaned = ArmReach.lean("Receive", root, pose, f.target, RIG, lean, f.w)
 			local torso = ArmReach.torsoFrame(root, leaned, RIG)
 			local solved = ArmReach.solvePlatform(torso, leaned, f.target, RIG, SOFT, P.Proximal, P.Passes)
@@ -1394,7 +1409,15 @@ return function(test)
 				local a = solved[s]
 				posed = ArmReach.apply(posed, s, a[1], a[2], a[3], a[4], f.w)
 			end
-			return (ArmReach.platformPoint(torso, posed, RIG, P.Proximal) - ball).Magnitude
+			local plat = ArmReach.platformPoint(torso, posed, RIG, P.Proximal)
+			local chest = Vector3.new(torso.LookVector.X, 0, torso.LookVector.Z)
+			local look = Vector3.new(root.LookVector.X, 0, root.LookVector.Z)
+			local yawDeg = math.deg(math.atan2(chest:Cross(look).Y, chest:Dot(look)))
+			local mid = (ArmReach.shoulderPos("Left", torso, RIG) + ArmReach.shoulderPos("Right", torso, RIG))
+				/ 2
+			local toArms = plat - mid
+			local arms = angle(chest, Vector3.new(toArms.X, 0, toArms.Z))
+			return (plat - ball).Magnitude, yawDeg, arms
 		end
 		local st: ReceiveContact.FrameState = {}
 		local prev: ReceiveContact.BodyPrev? = nil
@@ -1405,7 +1428,13 @@ return function(test)
 			gapOn = math.huge,
 			gapOff = math.huge,
 			delta = Vector3.zero,
+			trunkYaw = 0,
+			chestArms = 0,
+			ankleDZ = 0,
+			worstDZ = 0,
+			hipsY = 0,
 		}
+		local dz0 = math.abs((base :: any).Left.Z - (base :: any).Right.Z)
 		local bestDt = math.huge
 		for i = 0, math.floor(1.1 * fps) do
 			local t = T0 + i * dt
@@ -1419,6 +1448,8 @@ return function(test)
 				for _, s in { "Left", "Right" } do
 					out.feetMove = math.max(out.feetMove, ((feet :: any)[s] - (base :: any)[s]).Magnitude)
 				end
+				local dz = math.abs((feet :: any).Left.Z - (feet :: any).Right.Z)
+				out.worstDZ = math.max(out.worstDZ, dz - dz0) -- never more staggered than the Stance
 				-- the frame nearest the predicted contact: the layer's design point
 				if math.abs(t - f.tc) < bestDt and f.w > 1e-3 then
 					bestDt = math.abs(t - f.tc)
@@ -1426,8 +1457,10 @@ return function(test)
 					local lr = ReceiveContact.leanReach(P)
 					local need = math.clamp(Vector3.new(f.b.spine.X, 0, f.b.spine.Z).Magnitude / lr, 0, 1)
 					out.rootX, out.delta = delta.X, delta
-					out.gapOn = gap(pose, P.MaxLean * need, f, ball)
+					out.gapOn, out.trunkYaw, out.chestArms = gap(pose, P.MaxLean * need, f, ball)
 					out.gapOff = gap(STANCE, Config.Anim.Reach.Lean, f, ball)
+					out.ankleDZ = dz
+					out.hipsY = delta.Y
 				end
 			end
 		end
@@ -1471,7 +1504,9 @@ return function(test)
 					-- a root turned 40 deg (face-camera) with its balls in its own frame: the same body, the same gap
 					local turned = drive(side, y, fps, 40, false)
 					expect.truthy(
-						(turned.delta - d.delta).Magnitude <= 1e-3,
+						-- <= 0.01 stud (the gap's own bound below): the 40-deg run differs by float noise only, which the
+						-- drop / step bisections (6 halvings) can turn into a few thousandths (T-205: 0.004 at 144 fps)
+						(turned.delta - d.delta).Magnitude <= 0.01,
 						`{name} @ {fps}: the turned root moves the same ({turned.delta} vs {d.delta})`
 					)
 					expect.near(
@@ -1493,9 +1528,11 @@ return function(test)
 						math.abs(l.rootX + r.rootX) <= 0.05, -- A-197: |L| = |R| +- 0.05
 						`{h} @ {fps}: left mirrors right ({l.rootX} vs {r.rootX})`
 					)
+					-- A-197 / T-205: the High share trades sideways hip shift for height (the arms take the rest)
+					local bar = if h == "high" then 0.25 else 0.5
 					expect.truthy(
-						l.rootX < -0.5 and r.rootX > 0.5,
-						`{h} @ {fps}: the hips go toward the ball`
+						l.rootX < -bar and r.rootX > bar,
+						`{h} @ {fps}: the hips go toward the ball ({l.rootX} / {r.rootX}, bar {bar})`
 					)
 				end
 			end
@@ -1523,6 +1560,110 @@ return function(test)
 					`{dh}: a ball at the sweet-spot depth moves the hips ({moved})`
 				)
 			end
+		end
+	)
+
+	-- T-205 (human 4:15 PM Dec 5): the chest keeps facing the root's look (the camera with ShiftLock), the arms aim, the
+	-- legs move; a square deep lean (both ankles at one depth along the look), not a staggered step. A-197: high balls
+	-- go up, not down.
+	test(
+		"row 28 (T-205): square receive body: chest on the root's look, arms never opposite, feet at one depth, high balls no drop",
+		function()
+			local lines = {}
+			local bad = {}
+			local function check(ok: boolean, msg: string)
+				if not ok then
+					table.insert(bad, msg)
+				end
+			end
+			for _, fps in FPS do
+				for _, ball in STUDIO_BALLS do
+					local name, side, y = ball[1] :: string, ball[2] :: number, ball[3] :: number
+					local d = drive(side, y, fps, 0, false)
+					check(
+						math.abs(d.trunkYaw) <= 10,
+						`{name} @ {fps}: the chest faces the root's look ({d.trunkYaw} deg)`
+					)
+					check(
+						d.chestArms <= 90,
+						`{name} @ {fps}: the arms point the chest's way ({d.chestArms} deg)`
+					)
+					check(
+						d.worstDZ <= 0.15,
+						`{name} @ {fps}: the feet stay at one depth (worst {d.worstDZ} past the Stance's)`
+					)
+					if side ~= 0 then
+						check(d.ankleDZ <= 0.15, `{name} @ {fps}: a side lunge stands square ({d.ankleDZ})`)
+					end
+					if fps == 60 then
+						table.insert(
+							lines,
+							string.format(
+								"| %s | %+.1f | %.0f | %.2f | %.2f -> %.2f | %+.2f / %+.2f |",
+								name,
+								d.trunkYaw,
+								d.chestArms,
+								d.ankleDZ,
+								d.gapOff,
+								d.gapOn,
+								d.rootX,
+								d.hipsY
+							)
+						)
+					end
+				end
+			end
+			print(
+				"[ReceiveContact] row 28 @ 60 (ball | trunk yaw | chest-arms | ankle dZ | gap off -> on | hips X / Y):\n"
+					.. table.concat(lines, "\n")
+			)
+			-- A-197: contacts really in the High zone (the Studio "high" balls meet the sweet spot's height at tc: High
+			-- weight 0.16) go up, not down: no hip drop at any side, the trunk not folded forward, the chest square
+			local hiLines = {}
+			-- the trunk's fold: how far its up axis tips toward the root's look (the Stance's own forward lean is the bar)
+			local function fold(pose: PoseMath.Pose): number
+				return ArmReach.torsoFrame(ROOT, pose, RIG).UpVector:Dot(ROOT.LookVector)
+			end
+			local stanceFold = fold(STANCE)
+			for _, x in { -2.5, -1.5, -0.75, 0, 0.75, 1.5, 2.5 } do
+				for _, up in { 0, 0.5 } do
+					local dh = Vector3.new(x, P.HighY - P.Up + up, 0)
+					local bh = ReceiveContact.budget(dh, P)
+					local zh = ReceiveContact.zonesFor(bh, dh, P)
+					local hw = (zh.HighLeft or 0) + (zh.HighCentre or 0) + (zh.HighRight or 0)
+					check(hw >= 0.99, `{dh}: in the High zone ({hw})`)
+					local outH = ReceiveContact.body(STANCE, bh, zh, 1, LEGS, nil, P)
+					local moved = ((outH.Root :: any).offset or Vector3.zero)
+						- ((STANCE.Root :: any).offset or Vector3.zero)
+					check(moved.Y >= -0.02, `{dh}: a high ball doesn't drop the hips ({moved.Y})`)
+					local torso = ArmReach.torsoFrame(ROOT, outH, RIG)
+					local look = ROOT.LookVector
+					local yawDeg = math.deg(
+						math.atan2(
+							Vector3.new(torso.LookVector.X, 0, torso.LookVector.Z):Cross(look).Y,
+							Vector3.new(torso.LookVector.X, 0, torso.LookVector.Z):Dot(look)
+						)
+					)
+					check(math.abs(yawDeg) <= 10, `{dh}: the chest stays square ({yawDeg})`)
+					-- upright or slightly back: never folded further forward than the Stance
+					local f = fold(outH)
+					check(
+						f <= stanceFold + 1e-3,
+						`{dh}: the trunk isn't folded forward ({f} vs the Stance's {stanceFold})`
+					)
+					if up == 0 then
+						table.insert(
+							hiLines,
+							string.format("x %+.2f: hips %+.2f / %+.2f, fold %.2f", x, moved.X, moved.Y, f)
+						)
+					end
+				end
+			end
+			print(
+				string.format("[ReceiveContact] row 28 high zone (Stance fold %.2f): ", stanceFold)
+					.. table.concat(hiLines, "; ")
+			)
+			expect.truthy(#bad == 0, `{#bad} failed: ` .. table.concat(bad, "; "))
 		end
 	)
 end

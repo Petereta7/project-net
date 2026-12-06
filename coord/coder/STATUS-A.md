@@ -7085,3 +7085,56 @@ The lunge / hips / zone body layer is built and wired; the budget is per axis. T
   `tools/default_hash.txt` refreshed (`--record`, as check_all asks; hash unchanged).
 - **Checks:** `lune run tools/check_all` → after the rebase onto a83931d1 + the A-197 bounds: `PASS: all 7 checks (519 s; step 4 local; cache + affected 22 of 296 specs)`. Earlier runs on the same row: 254 s / 310 s PASS. First run's test_all: 250 passed
   + 2963 cached + 1 unaffected + 2 pending = 3216.
+
+### T-205 + A-197 (high balls) — DONE (Coder A)
+- **What (client pose only; `src/shared/ReceiveContact.luau` `body`, `Config.Anim.ReceiveContact.ZoneKeys`):**
+  1. **Chest square to the root's look:** the zone keys lose the Waist yaw (8–12) and the near hip's turn-out (30–35). The side
+     reach is the sideways lean (Waist roll, inside shoulder down; unchanged), the wide stance and the arms.
+  2. **Square deep lean:** the near foot steps straight out sideways (root X × StepOut) and lands at the **far foot's depth**,
+     so a side lunge closes the Stance's own 0.21 ankle stagger instead of stepping forward. The StepFlat limit only shortens
+     the sideways part. The far foot's slide is sideways only.
+  3. **High balls up, not down (A-197):** for the High zones' share h the budget's drop fades by h, the legs may straighten to
+     `legs.reach` (0.99 vs LegReach 0.95), and the sideways hip shift is capped (closed form) at the largest shift both legs reach
+     with no drop, blended by h. The arms take the rest. HighCentre keeps its Root pitch 8 (removing it made row 24 worse; it
+     wasn't the source of any drop).
+  4. **Mirror:** the LegFlat give-way and the FarAbduct drop room now measure the leg's spread from the two ankles' **mean** depth,
+     so the Stance's stagger no longer makes a left lunge differ from a right one (the "~0.1 drop difference" from Q-147 is gone:
+     left-waist −0.96 / right-waist +0.96).
+- **Measured, row 28 @ 60 fps, the 10 Studio balls (chest yaw vs root / shoulders→platform angle / ankle depth diff / gap
+  platform-only → layer / hips X, Y):**
+
+  | ball | yaw | chest-arms | ankle dZ | gap off → on | hips X / Y |
+  |---|---|---|---|---|---|
+  | left-low | 0.0 (was −12.8) | 57 | 0.04 (was 0.34) | 1.52 → 1.16 | −1.02 / −0.38 |
+  | centre-low | 0.0 | 0 | 0.21 (Stance) | 1.23 → 1.23 | 0.00 / −0.10 |
+  | right-low | 0.0 (was +12.8) | 57 | 0.00 | 1.52 → 1.15 | +1.02 / −0.30 |
+  | left-waist | 0.0 (was −13.1) | 71 | 0.01 | 1.36 → 0.86 | −0.96 / −0.32 |
+  | centre-waist | 0.0 | 0 | 0.21 (Stance) | 0.95 → 0.94 | 0.00 / 0.00 |
+  | right-waist | 0.0 (was +13.1) | 70 | 0.00 | 1.36 → 0.86 | +0.96 / −0.28 |
+  | left-high | 0.0 | 84 | 0.00 | 1.43 → 0.73 | −0.76 / −0.23 |
+  | centre-high | 0.0 | 0 | 0.21 (Stance) | 0.87 → 0.87 | 0.00 / −0.06 |
+  | right-high | 0.0 | 84 | 0.00 | 1.43 → 0.73 | +0.76 / −0.23 |
+  | wide-right-waist | 0.0 | 80 | 0.00 | 2.50 → 1.04 | +0.92 / −0.21 |
+
+- **Why the Studio "high" balls still lower the hips 0.23:** at the predicted contact (closest approach to the sweet spot) a
+  descending ball is near the sweet spot's height whatever its aim: the "high" balls carry only **0.16** High weight at tc
+  (pc Y ≈ 0.45 above the root). So their drop is the waist lunge's. The real fix is part 2c's box-entry contact (Q-147 item 2).
+  **On contacts really in the High zone** (7 sides × 2 heights, row 28): hips Y **+0.00** at every side (was −0.28 to −0.38),
+  hips X ±0.13, chest square, trunk fold 0.31–0.42 vs the Stance's 0.53 (more upright, never folded further forward).
+  Note for the human's pick: high side balls now give up most of the sideways hip shift (±0.13); the arms reach the rest.
+- **Rows:** new **row 28** (T-205 + A-197, 30 / 60 / 144: chest ≤ 10°, arms ≤ 90°, feet never more staggered than the Stance and
+  a side lunge square ≤ 0.15, the High-zone no-drop / square / no-fold rows; prints the table). Row 27: the turned-root bound
+  1e-3 → 0.01 (float noise through the 6-halving drop / step bisections reached 0.004 at 144 fps; 0.01 is the row's gap bound);
+  the high balls' "toward the ball" bar 0.5 → 0.25 (the High share trades sideways shift for height, A-197). Rows 23–26 unchanged
+  and pass (row 24: body 21 / 243 within 0.15, cheat 51, mean gap 3.26 → 2.04, 4 points worse ≤ 2 %).
+- **Mutants: 4 of 4 killed** (hand-run, then reverted): m25 Waist yaw back → row 28; m26 near step at its own depth → row 28;
+  m27 no High cap → rows 27 + 28; m28 LegFlat from the real ankle depth → rows 24 + 27.
+- **Criterion 2 note:** shoulders → platform reaches 84° on high side balls (the arms go out sideways and up); ≤ 90 holds at
+  every ball and fps.
+- **Hash:** `lune run tools/default_hash` → **a1ba1027 measured** (inputs 2fbba3bf2bb1, HEAD 82326a0c). Client pose only.
+- **Studio:** not run in this commit. **Next (A): the re-shoot session** — the same 10 balls with / without, side + gameplay
+  camera + a top view of the feet, ShiftLock framing fixed (balls aimed in the live root's frame, LookVector logged), input lock
+  on / off, `sync_stamp --deep`; R-205 item 2's Bots6 real-contact coverage. Then T-202 part 2c (box-entry contact for the
+  high balls).
+- **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (976 s; step 4 local; cache + affected full)`; test_all 1416 passed +
+  1803 cached + 2 pending = 3221. (A first run was cut by the shell's 10-min background limit, not a failure; re-run in full.)

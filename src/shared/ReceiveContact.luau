@@ -599,17 +599,22 @@ function ReceiveContact.body(
 		return cf * Vector3.new(SIDE_X[side] * hw, 0, 0)
 	end
 	-- the far foot (both when the shift is straight fore / aft) stays planted unless its leg would spread past LegFlat
+	local midZ = (((feet0 :: any).Left :: Vector3).Z + ((feet0 :: any).Right :: Vector3).Z) / 2
 	local targets = {} :: { [string]: Vector3 }
 	local slid = 0
 	for _, side in { "Left", "Right" } do
 		if side ~= near then
 			local target = (feet0 :: any)[side] + slideV
-			local toHip = flat(hipAt(side, shift) - target)
+			-- T-205: the spread is measured from the ankles' mean depth: the Stance's 0.21 fore / aft stagger doesn't
+			-- count, so a left ball and its mirror give way alike
+			local d = hipAt(side, shift) - target
+			local toHip = Vector3.new(d.X, 0, d.Z + target.Z - midZ)
 			local excess = toHip.Magnitude - math.max(p.LegFlat, 0)
 			if excess > 0 then
 				local u = toHip.Unit
 				local move = math.min(excess, math.max(p.SlideMax - slideV.Magnitude, 0))
-				target += u * move
+				-- T-205: the slide stays sideways (both feet keep one depth along the look)
+				target += Vector3.new(if toHip.X >= 0 then move else -move, 0, 0)
 				-- past the slide the hips give way (pulled back toward the far foot)
 				shift -= u * (excess - move)
 			end
@@ -617,21 +622,68 @@ function ReceiveContact.body(
 			slid = math.max(slid, flat(target - (feet0 :: any)[side]).Magnitude)
 		end
 	end
+	-- A-197 / T-205: high balls go up, not down. For the High zones' share h the budget's drop fades by h, the legs may
+	-- straighten to legs.reach, and the sideways shift gives way to the largest one both legs reach with no drop (closed
+	-- form below), blended by h: the arms take the rest of a high side ball.
+	local high = math.clamp((zones.HighLeft or 0) + (zones.HighCentre or 0) + (zones.HighRight or 0), 0, 1)
+	local reachK = math.min(legs.reach, p.LegReach)
+	reachK += (math.max(legs.reach, reachK) - reachK) * high
+	local len = (thigh + shin) * math.clamp(reachK, 0.5, 1)
+	if high > 1e-4 then
+		shift = Vector3.new(shift.X, shift.Y * (1 - high), shift.Z)
+		-- along the shift (u), with r = the flat-sideways room a leg has at the hip's height and the Stance's depth: the far leg's
+		-- hip moves |s| away from its foot (|s| + ax - hx <= r); the near foot steps StepOut x |s| out under a hip that
+		-- moved |s| (ax - hx + (StepOut - 1)|s| <= r). Each bound is taken at the worse foot's height and depth (and
+		-- both feet's X), so a left ball and its mirror give way alike (the Stance staggers its ankles 0.21)
+		local dy, dz, ax, hx = 0, 0, 0, math.huge
+		for _, side in { "Left", "Right" } do
+			local foot = (feet0 :: any)[side] :: Vector3
+			local hip = hipAt(side, Vector3.zero)
+			dy = math.max(dy, math.abs(hip.Y - foot.Y))
+			dz = math.max(dz, math.abs(hip.Z - foot.Z))
+			ax = math.max(ax, math.abs(foot.X))
+			hx = math.min(hx, math.abs(hip.X))
+		end
+		local r2 = len * len - dy * dy - dz * dz
+		local capX = 0
+		if r2 > 0 then
+			local r = math.sqrt(r2)
+			capX = r + hx - ax
+			local out = math.max(p.StepOut, 0) - 1
+			if out > 1e-6 then
+				capX = math.min(capX, (r - (ax - hx)) / out)
+			end
+			capX = math.max(capX, 0)
+		end
+		local x = math.sign(shift.X) * math.min(math.abs(shift.X), capX)
+		shift = Vector3.new(shift.X + (x - shift.X) * high, shift.Y, shift.Z)
+	end
 	local nearFrom: Vector3? = nil
 	local nearFull: Vector3? = nil
 	if near then
 		local from = (feet0 :: any)[near] :: Vector3
-		local target = from + flat(shift) * math.max(p.StepOut, 0)
-		-- the step never spreads the near leg past StepFlat (it lands inside the hip's abduction range)
-		local fromHip = flat(target - hipAt(near, shift))
-		local over = fromHip.Magnitude - math.max(p.StepFlat, 0)
-		if over > 0 then
-			target -= fromHip.Unit * over
+		-- T-205: the near foot steps straight out sideways (root X), never forward or back past the planted foot: it lands
+		-- at the far foot's depth along the look (a square, wide stance; the Stance's own stagger closes as it steps)
+		local farSide = if near == "Left" then "Right" else "Left"
+		local farZ = ((targets :: any)[farSide] :: Vector3).Z
+		local target = Vector3.new(from.X + shift.X * math.max(p.StepOut, 0), from.Y, farZ)
+		-- the step never spreads the near leg past StepFlat (it lands inside the hip's abduction range): only the step's
+		-- sideways part gives way
+		local hip = hipAt(near, shift)
+		local dz = target.Z - hip.Z
+		local room = math.sqrt(math.max(p.StepFlat * p.StepFlat - dz * dz, 0))
+		local dx = target.X - hip.X
+		if math.abs(dx) > room then
+			local x = hip.X + math.sign(dx) * room
+			-- never past the foot's own start inward (the step only ever goes out)
+			if (x - from.X) * (target.X - from.X) < 0 then
+				x = from.X
+			end
+			target = Vector3.new(x, target.Y, target.Z)
 		end
 		nearFrom, nearFull = from, target
 	end
 	local lift = Vector3.yAxis * (math.max(p.StepLift, 0) * math.sin(math.pi * w))
-	local len = (thigh + shin) * math.clamp(math.min(legs.reach, p.LegReach), 0.5, 1)
 	local function solve(drop: number, k: number): (Pose, number, number)
 		if near then
 			targets[near] = (nearFrom :: Vector3):Lerp(nearFull :: Vector3, k) + lift
@@ -674,7 +726,7 @@ function ReceiveContact.body(
 		if side ~= near then
 			local hip = hipAt(side, Vector3.new(shift.X, 0, shift.Z))
 			local t = (targets :: any)[side] :: Vector3
-			local room = (hip.Y - t.Y) - flat(t - hip).Magnitude * cot
+			local room = (hip.Y - t.Y) - Vector3.new(t.X - hip.X, 0, midZ - hip.Z).Magnitude * cot -- T-205: mean depth
 			drop = math.max(drop, -math.max(room, 0))
 		end
 	end

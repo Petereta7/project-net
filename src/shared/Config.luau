@@ -1812,11 +1812,11 @@ local Config = {
 			ArmVert = 0.5,
 			VertCheat = 0.3,
 			-- T-202 part 2b TUNE (the body layer, ReceiveContact.body): the Root (hips) moves by LungeHip x the zone share +
-			-- the hip share, down only, at most DropMax; the near foot steps out StepOut x the hips' flat shift (lifted StepLift
+			-- the hip share, down only, at most DropMax; the near foot steps straight out sideways StepOut x the hips' sideways shift (T-205) (lifted StepLift
 			-- mid-step); the far foot stays planted unless the far leg would spread wider than LegFlat (hip to ankle, flat),
 			-- then it slides (at most SlideMax with the budget's slide) and past that the shift gives way. The zone keys add
-			-- the trunk: side zones roll the inside shoulder down (Waist roll; the Root stays level so legIK keeps both feet) and
-			-- yaw toward the ball, low folds
+			-- the trunk: side zones roll the inside shoulder down (Waist roll; the Root stays level so legIK keeps both feet; T-205:
+			-- no yaw, the chest stays on the root's look), low folds
 			-- forward, high sits up. Authored for Left / Centre; Right = PoseMath.mirror(Left). After the touch the layer lets
 			-- go over BodyRelease s. Client pose only: the hitbox and the hash don't move.
 			LungeHip = 0.6,
@@ -1829,15 +1829,15 @@ local Config = {
 			StepFlat = 1.0, -- studs: the near foot lands at most this far (flat) from its hip (§8 hip abduction 50 deg)
 			LegReach = 0.95, -- legs reach at most this x (thigh + shin) under the layer (a bent knee: no knee snap near straight)
 			ZoneKeys = {
-				-- the yaw stays under the roll: on a trunk pitched forward, Waist yaw lifts the inside shoulder (measured)
-				-- the near hip turns out (yaw +, toe toward the ball) so the stepping knee bends over the foot, not forward
+				-- T-205 (human 4:15 PM Dec 5): the trunk stays square to the root's look (the camera with ShiftLock): no Waist
+				-- yaw, no near-hip turn-out; the side reach is the sideways lean (Waist roll, inside shoulder down), the wide
+				-- stance and the arms. The near foot steps straight out sideways (ReceiveContact.body).
 				LowLeft = {
 					Root = { pitch = -6 },
-					Waist = { pitch = -8, roll = 30, yaw = 8 },
-					LeftHip = { yaw = 35 },
+					Waist = { pitch = -8, roll = 30 },
 				},
-				WaistLeft = { Waist = { roll = 30, yaw = 12 }, LeftHip = { yaw = 35 } },
-				HighLeft = { Waist = { pitch = 6, roll = 18, yaw = 12 }, LeftHip = { yaw = 30 } },
+				WaistLeft = { Waist = { roll = 30 } },
+				HighLeft = { Waist = { pitch = 6, roll = 18 } },
 				LowCentre = { Root = { pitch = -8 }, Waist = { pitch = -8 } },
 				WaistCentre = {},
 				HighCentre = { Root = { pitch = 8 }, Waist = { pitch = 6 } },
