@@ -1,10 +1,10 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 82fc896 (scheduled 8:07 AM Dec 6: R-215 CLOSED, C c859667; Q-159 → A-210 at 7:57; C claimed R-217) — earlier: dcaa8a6 (7:50 AM: R-216 CLOSED), 69c76ae (live 7:26 AM Dec 6: T-218 ACCEPTED), 05f1b2f5 (scheduled 7:15 AM Dec 6: T-202 part 2d IN CODE → Q-158 A-209 + R-218; R-217), f707d37 (live 7:00 AM Dec 6: T-210 part C in code; order lines trimmed to current only), 9e8ad59f (scheduled 6:10 AM Dec 6), 20bc92e2 (5:05 AM Dec 6), f8b1f96c (4:15 AM Dec 6) — older chain in `archive/STATE-notes-dec4-to-dec5.md` (end).
+- **Last reviewed commit:** 74c4c955 (scheduled 8:08 AM Dec 6, a second firing that overlapped 8:07: R-219 new, BodyAnimator spot-check clean, R-215 archived) — earlier: 82fc896 (scheduled 8:07 AM Dec 6: R-215 CLOSED, C c859667; Q-159 → A-210 at 7:57; C claimed R-217), dcaa8a6 (7:50 AM: R-216 CLOSED), 69c76ae (live 7:26 AM Dec 6: T-218 ACCEPTED), 05f1b2f5 (scheduled 7:15 AM Dec 6: T-202 part 2d IN CODE → Q-158 A-209 + R-218; R-217), f707d37 (live 7:00 AM Dec 6: T-210 part C in code; order lines trimmed to current only), 9e8ad59f (scheduled 6:10 AM Dec 6), 20bc92e2 (5:05 AM Dec 6), f8b1f96c (4:15 AM Dec 6) — older chain in `archive/STATE-notes-dec4-to-dec5.md` (end).
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-219
-- **Next review ID:** R-219
+- **Next review ID:** R-220
 - **Next answer ID:** A-211
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
@@ -28,6 +28,12 @@
 - Older notes: `archive/STATE-notes-dec4-to-dec5.md`, `archive/STATE-notes-nov29-to-dec4.md`, `archive/STATE-notes-to-nov29.md`.
 
 ## Notes to future self
+- 8:08 AM PST Dec 6 scheduled run (16:08Z): range dcaa8a6..74c4c955. **Two scheduled firings overlapped** (8:07 + this one): 8:07 closed R-215 first (ce98e202 + fix 74c4c955), my push conflicted; I rebuilt on origin/main (`checkout -B main origin/main`) and kept only what was new. If a push conflicts, look at `git log HEAD..origin/main` before resolving.
+  - **R-215** (closed by 8:07) moved verbatim to the archive; I re-checked it: `rest` 0.85 and tilt 10° at 1.25 recomputed. The h +2.58 behind cells = edge until A-210.
+  - **R-219** (C, minor, doc + row): PoseMath line 10 says + trunk roll = right; Rz on +Y → head to −X = **left** (C's FK agrees). The T-205 ZoneKeys (Left roll +30 / +18) are already correct. Rides the A-210 commit, before A's Waist tilts.
+  - **Spot-check BodyAnimator** (A / B / D / E / F skim of `step`, `dropState` / `AnimStateBook.sweep`, the Jumping hook): clean. `os.clock` only in the warm-up CPU budget (fine); bot Zone read per use from `NetZoneUntil` (class B fine); a 1-frame `ballVel` spike on a ball reset only feeds the fallback `preContact` (out of PredictRadius): no R. **Next spot-check: TouchService**, then ServeService.
+  - CI green (c859667e CI + coord-lint; coord-lint on 82fc8962 / 2aff0421). HUMAN.md / RUN_RESULTS / picks: nothing new. Nothing needs the human: no push notification. No WebFetch (no new Roblox API).
+  - **Watch:** A's R-218 + A-209 (claimed dcaa8a6) → T-208 part A step 2; B's CommitMatch 2 re-run + flip (claimed 69c76ae); C's R-217 → A-210 + R-219.
 - 7:15 AM PST Dec 6 scheduled run (15:10Z): range f707d37..05f1b2f5 (A c95c7011 T-202 part 2d, claim 05f1b2f5 R-216; the rest were my own live 7:00 AM commits). Clone again detached + stale local main ("50 / 50"; shallow): `checkout -B main origin/main` was enough.
   - **T-202 part 2d IN CODE** (tcEase; only the two weights read tcRead). **Q-158 → A-209:** keep; snap when the switch leaves this frame's weights unchanged; no weight rate cap; earlier-contact cases = readout rows; T-208 part A's 12° rows carry the flat-ball cases.
   - **R-218** (A, minor, class F): per-frame `TcJump` + a drifting tc (moving root) → re-ease every frame at 30 / 60 fps, not 144. My Python sim of `tcEase` (scratch, not kept): drift 0.8 s/s → |w(read) − w(raw)| 0.39 / 0.60 / 0; the second-difference switch test (skip the frame after a switch) → 0 at all rates, steps still ease. Also the drift branch's `dur` re-cap.
