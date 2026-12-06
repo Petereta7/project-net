@@ -125,7 +125,7 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 - Tap = minimum jump. Mid-air: no double jump.
 
 ### 3.4 Receive (bump)
-- **Full power (human 9:27–9:28 AM PST Dec 6, T-227; his timing):** a full receive from our baseline (standing, camera level) lands 2 studs behind the opponent's 10-ft line in 2.36 s: `Receive.LongDistance` ≈ 83 (was 52.9), `Receive.ArcHeight` ≈ 39–40 (was 16). Looking straight down (9:33 AM) it lands on our own back middle in 2.45 s: `Receive.ShortDistance` ≈ 18.3 (was 16.3); one apex fits both timings within 0.05 s. The arc scales with the power (charge × touch power) only, never with where you aim: "the position you are receivng to wont affect anything".
+- **Full power (human 9:27–9:21 AM PST Dec 6, T-227; his timing):** a full receive from our baseline (standing, camera level) lands 2 studs behind the opponent's 10-ft line in 2.36 s: `Receive.LongDistance` ≈ 83 (was 52.9), `Receive.ArcHeight` ≈ 39–40 (was 16). Looking straight down (9:24 AM) it lands on our own back middle in 2.45 s: `Receive.ShortDistance` ≈ 18.3 (was 16.3); one apex fits both timings within 0.05 s. The arc scales with the power (charge × touch power) only, never with where you aim: "the position you are receivng to wont affect anything".
 - RMB on ground → bump stance. Hold LMB to charge receive (0→1 over `TUNE 0.35s`).
 - Release when the ball is inside the receive hitbox: a **thick slab at the centre of the body, tilted forward so it's closer to flat
   than upright** (human, from SPIKED; **front edge low, back edge high**, thin, barely larger than the character: `TUNE` 9.2 wide × 1.6 thick × 6 long — doubled by the human 2026-11-24, T-037; ≈30° from flat). Hitboxes are drawn on screen (debug).
@@ -148,7 +148,7 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
   - **Direction = the camera's look direction, pitch included.** The ball leaves along it: look up, the ball goes up; look down, it goes
     down. F sets along the look. R (back set) mirrors the horizontal part and keeps the same elevation.
   - **Power = the charge.** Hold the set key to charge, 0→1 over `TUNE 0.35 s`. The launch speed is lerp(`Set.MinSpeed`, `Set.MaxSpeed`,
-    charge) × the power multipliers. **Full power and lift (human 9:00–9:15 AM PST Dec 6, T-225; his timings):** from our baseline, a full set with the
+    charge) × the power multipliers. **Full power and lift (human 9:00–9:13 AM PST Dec 6, T-225; his timings):** from our baseline, a full set with the
     camera level lands 2 studs behind the opponent's 10-ft line in 1.37 s, and at a 45° look lands on their back middle in 2.07 s, ball
     physics unchanged. So a set **rises a little above the look**: launch pitch = look + `Set.Lift` (≈ 22°) fading to 0 by a 45° look;
     full power ≈ 86 studs/s level → ≈ 94 at 45° and above (was 63.5). Both timings were jump sets at the max jump height (human 9:22 AM). This corrects the Nov 28 "no hard coded angles" for the lift only:
@@ -175,7 +175,7 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 - The Lightning Tempo technique makes the next set faster than the lowest normal quick.
 
 ### 3.6 Spike
-- **Full power (human 9:02 AM PST Dec 6, T-226):** a level (camera pitch 0) charge-1 spike from a jump at our baseline reaches the floor 4 studs behind the opponent's baseline 0.83 s after contact (his measurement). Straight up from a full jump, the ball is back on the floor 5.24 s later (9:48 AM). Fitted with `BallFeel.Spike.Drag`, `BallFeel.Spike.Spin` and `Spike.MaxSpeed` (≈ 0.25–0.4, ≈ −0.05, ≈ 195–205; was 0.65 / 0.45 / 140): close to the plain ball, just much faster.
+- **Full power (human 9:02 AM PST Dec 6, T-226):** a level (camera pitch 0) charge-1 spike from a jump at our baseline reaches the floor 4 studs behind the opponent's baseline 0.83 s after contact (his measurement). Straight up from a full jump, the ball is back on the floor 5.24 s later (9:33 AM). Fitted with `BallFeel.Spike.Drag`, `BallFeel.Spike.Spin` and `Spike.MaxSpeed` (≈ 0.25–0.4, ≈ −0.05, ≈ 195–205; was 0.65 / 0.45 / 140): close to the plain ball, just much faster.
 - Mid-air only. Hold LMB to charge power (0→1 over `TUNE 0.4s`). **LMB may already be held before take-off (human 2026-11-25, T-052): the charge
   starts at the exact take-off moment, never earlier** (frame-perfect jump-into-spike); must release while ball in spike hitbox
   (`TUNE` sphere r=5 around raised hand). Releasing outside hitbox = whiff (charge lost).
