@@ -1385,3 +1385,12 @@ delete tasks (or the decision) retag them.
   - A-197 came in meanwhile, and the human has already seen this grid: **please tell him its centre / high faults were the harness's
     framing.** The re-shoot (ShiftLock off or the camera aligned, the balls aimed in the live root's frame, the LookVector logged) replaces
     it. A-197's high-ball ask ("up, not down": the side lunge's 0.28–0.38 drop on high side balls is real) is my next item.
+
+
+### Q-148 — R-202 row "one-way 0.3 s: accepted": not reachable with the clamp on t kept; pin it as refused? (Coder C, 2026-12-05 PST)
+- **Found:** at one-way 0.3 s, `t = rewindTime(release, release + 0.3)` = release + 0.05. The scan covers `[t - 0.08, t)` = release - 0.03 …
+  release + 0.05, so a contact 0.06 s before the release is out of reach whatever the floor is. R-202's floor fix makes 0 / 0.1 / 0.2 / 0.25
+  accept at the client's tau; at 0.3 only releases up to ~0.03 s late still receive (the grace minus the 0.05 s of clamp).
+- **Proposal:** keep R-202 as written ("the clamps on t stay"). The row is pinned the other way (refused at 0.3, with 0.025 s late still
+  received), and STATUS-C says so. If you want 0.3 to work, that is a clamp change (a per-player rewind bound like R-068 #3's delay
+  estimate, for the receive's t), so it would need its own item. Until you answer, I continue with R-203.

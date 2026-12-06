@@ -1,9 +1,9 @@
 # T-160 item 1 (O2): the recorded default hash (tests/DefaultHash). Written by `lune run tools/default_hash --record`;
 # update it in the commit that moves the default hash. check_all compares it with the sim cache's current answer.
 hash a1ba1027
-sha 90934d28
+sha 6696a5aa
 phases 1
-key fc6088477f3ccd728a1d46c07b9b2db8ad4c654f704cd8c3e2758d100a3121be
+key c6b165a053c53266d0d6b02586d93c3009a0adbc68386c9525c19ced2b6406ba
 f rokit.toml a260ff1a527f7507d35789f040f93d87c1784fb56c3444d4b2ad504ccaa113ee
 f src/shared/AttackProbe.luau 9364f74f43f47f121fb21bd76898a30ebe073f59865915c943f78f765caf9a95
 f src/shared/AttackValue.luau 01dd865229ee26dff8ab5c43cd7b602ef394600f0fa9ba90805f7602317983da
@@ -33,7 +33,7 @@ f src/shared/Stamina.luau 2a6bd19ad6dbb672e69f197cd53be0bb3776ec49d5dac479502d11
 f src/shared/StillpointMath.luau b8b10ead974a4c886af2e4cc171b52397098e72b04bc3a6d8b55e52320918259
 f src/shared/TeamIntent.luau 934fa4c9b0573157f3d7dfd28957e7a8007ccd4035e5de92fc74ec4f25cfda8c
 f src/shared/TechniqueMath.luau d86ed4ac60d00fa54eb8d173d73c5a07000d08ba28d6a96914c800a25de15922
-f src/shared/TouchMath.luau 424572c13f70cdf6aecd99bf43e2b2584959186888923f971a9bb9db258a92f7
+f src/shared/TouchMath.luau 53ced3b18cbc56f16e4596e55e004e5f18e79e50d67381828941c1d1e0b5dc31
 f src/shared/Trajectory.luau 13115e108a81c1642651123ec275308a8a6a2e56e61a8546154a6b123c88f390
 f src/shared/Tune.luau 2fa1667e99f5f7f9e6c47a99696e6c1fb34fb183e1b199913c6d660ad25a9873
 f src/shared/TuneList.luau d21b759482bee7c468a78f94ddd37d6f4fbb79f1936a69735cb3235b94a9804c

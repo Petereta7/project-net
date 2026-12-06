@@ -1702,3 +1702,18 @@
 - **check_all:** PASS, all 7 checks (288 s; affected 47 of 296 specs). The first run failed only on stylua formatting. `default_hash --record` refreshed (a1ba1027, cache hit).
 - **Owed (lane A, Studio):** a lag-0.1 look at a bot teammate's receive ~20 studs away (the forearms meet the drawn ball), with the T-203 ring strip.
 - **Next (C):** R-202 (late-receive floor), then R-203.
+
+### R-202 — DONE @ (this commit) (Coder C)
+- **Fix:** the late receive's scan floor is now one shared pure helper, `TouchMath.lateReceiveFloor(traj, t, historyOldest?)` = max(traj.t0, t − Net.MaxRewind), plus, on the server only, `oldest history sample + HitSweepTime` (the sweep's first end never reads a clamped root; a history too short → no contact → `out_of_range`, never an extrapolated root). `TouchService.receive` passes its clamped `t` and `historyOldest(player)` (new local: `history[player][1].time`); was `now() − MaxRewind`. The client's `lateReceivePredictAt` calls the same helper at the release (same value as before). The comment at the scan says the clamps on t stay and only the floor moved. The deepest scan is MaxRewind + LateGrace + HitSweepTime = 0.35 s < HistorySeconds 1 (a row). No new Config.
+- **"Late" in the rows** = after the last tolerant contact (the latest τ whose server sweep touches the box + HitTolerance), not after the exact box exit: with the sweep and tolerance, a release 0.09 s after the box exit is still a normal receive on A's trial path (R-171 row 3), so the grace (0.08 s) is measured from that last contact.
+- **Rows (`LateReceivePredict.spec`, 14 pass; 5 new):**
+  - 0.06 s late at one-way 0 / 0.1 / 0.2 / 0.25 s: t = the release, server τ = the client's `lateReceivePredictAt` τ exactly (the last tolerant contact, on the grid).
+  - 0.09 s late: refused at 0 / 0.1 / 0.2 / 0.25 / 0.3, and the client predicts no contact.
+  - **One-way 0.3 s: refused, not accepted as R-202 asked.** `t` is clamped to release + 0.05, so the scan covers only release − 0.03 … + 0.05 whatever the floor is. 0.025 s late still receives at 0.3. It is the clamp on t (kept) that limits it, not the floor → **Q-148** (proposal: keep it; moving the clamp needs its own item).
+  - Mutation, in the rows: the old floor `now − MaxRewind` refuses the 0.2 and 0.25 rows (0 / 0.1 still accept).
+  - `lateReceiveFloor` unit rows: t0 / t − MaxRewind / history newer → oldest + h / deep history and history older than t0 → no effect. A history that starts at the contact → refused; the mutation without the history term → accepted.
+  - Wiring: the server calls `TouchMath.lateReceiveFloor(traj, t, historyOldest(player))`, the old `now()` floor is gone, and the client calls it at `releaseT`. `PlayerAssist.spec`'s T-133 wiring pin is updated to the new call.
+- **check_all:** PASS, all 7 checks (827 s; full: 296 of 296 specs; 943 passed + 2279 cached, 0 failed). The first try was stopped at the 10-min background limit and re-run.
+- **Hash:** `default_hash --record`: **a1ba1027, unchanged** (measured, 60 x set full run, inputs c6b165a053c5; the sim never runs TouchService's late scan, and the client floor value is identical).
+- **Owed (lane A, Studio, batched):** the T-133 late-grace row at `IncomingReplicationLag` 0.1 and 0.2 (restore 0).
+- **Next (C):** R-203 (Stillpoint Zone at the press).

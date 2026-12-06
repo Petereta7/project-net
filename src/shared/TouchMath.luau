@@ -1745,7 +1745,7 @@ end
 
 -- T-133 (server): the latest time tau in [max(t - grace, floor), t) on a Net.LateGraceStep grid (plus the floor itself)
 -- where `hits(tau)` (the server sweep at tau against the box) is true, or nil. `t` itself is the normal test the caller
--- already ran; `floor` = the trajectory's t0 and now - MaxRewind (never older than the path or the history).
+-- already ran; `floor` = TouchMath.lateReceiveFloor (never older than the path or the history).
 function TouchMath.lateContactTime(
 	t: number,
 	floor: number,
@@ -1796,6 +1796,20 @@ function TouchMath.lateReceiveHits(
 	return TouchMath.receiveSweepHit(a, b, root, hitboxMult, Config.Net.HitTolerance)
 end
 
+-- R-202: the late receive's scan floor for a request at `t` (the server's clamped rewind time; the client's release),
+-- the same expression on both sides: never before the path's t0, never more than Net.MaxRewind behind `t` itself (the
+-- grace is the server's own number, so the scan may reach LateGrace past a clamped t: MaxRewind + LateGrace = 0.33 s
+-- deep at most, inside Net.HistorySeconds), and, on the server, never where the sweep's first end would read a root
+-- older than `historyOldest` (the oldest history sample: no clamped or extrapolated root; that scan just finds nothing
+-- -> out_of_range). nil = no history bound (the client).
+function TouchMath.lateReceiveFloor(traj: Trajectory.Trajectory, t: number, historyOldest: number?): number
+	local floor = math.max(traj.t0, t - Config.Net.MaxRewind)
+	if historyOldest and historyOldest > traj.t0 then
+		floor = math.max(floor, historyOldest + Config.Net.HitSweepTime)
+	end
+	return floor
+end
+
 -- R-169 (A-125): the late receive's contact time for a request at `t`: lateContactTime on lateReceiveHits (the same
 -- grid, box, tolerance and floor rule on both sides), or nil.
 function TouchMath.lateReceiveContact(
@@ -1814,7 +1828,7 @@ end
 
 -- R-169 (A-125), client: where a late receive's prediction starts. The send decision is unchanged (lateReceiveFire on
 -- `lastInsideT`); only the prediction point moves to the contact the server will find: lateReceiveContact on the drawn
--- path `traj` at `releaseT`, floor max(traj.t0, releaseT - Net.MaxRewind), the player's grace, the root at the release.
+-- path `traj` at `releaseT`, floor lateReceiveFloor (R-202: the server's expression), the player's grace, the root at the release.
 -- Returns (time, found): found = false when the drawn path gives no tolerant contact (drawn and server paths disagree),
 -- then the time is `lastInsideT` (the box exit, the old prediction point).
 -- R-171 step 2: the server first runs its ordinary check at the request time (TouchService.receive: the sweep at t
@@ -1832,7 +1846,7 @@ function TouchMath.lateReceivePredictAt(
 	local tau = TouchMath.lateReceiveContact(
 		traj,
 		releaseT,
-		math.max(traj.t0, releaseT - Config.Net.MaxRewind),
+		TouchMath.lateReceiveFloor(traj, releaseT),
 		TouchMath.receiveLateGrace(false),
 		root,
 		hitboxMult

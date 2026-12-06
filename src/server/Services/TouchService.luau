@@ -571,6 +571,13 @@ end
 -- TouchMath.lateReceiveHits (shared with the client's prediction point): each end shifted by the history root's motion
 -- from that end to t, so the box of the root resolved at t tests where the ball was relative to the body at tau.
 -- nil = no history (the world segment).
+-- R-202: the time of a player's oldest history sample (nil: no history). The late receive scan never goes where its
+-- sweep would read a root older than this (serverSampleAt would clamp to it, not interpolate).
+local function historyOldest(player: Actor): number?
+	local buffer = history[player]
+	return if buffer and #buffer > 0 then buffer[1].time else nil
+end
+
 local function rootsBack(
 	player: Actor,
 	traj: Trajectory.Trajectory,
@@ -637,13 +644,15 @@ local function receive(player: Actor, request: Request, t: number): string
 		not TouchMath.receiveSweepHit(ballBefore, ballAfter, rootCFrame, hitboxMult, Config.Net.HitTolerance)
 	then
 		-- T-133: a player's release up to Receive.LateGrace after the ball left the box still receives (bots: 0, no
-		-- scan). Contact = the latest grid time in [t - grace, t) whose sweep touches the box; never before the path's
-		-- t0 or now - MaxRewind (the clamps on t stay: the grace is the server's number, not the client's).
+		-- scan). Contact = the latest grid time in [t - grace, t) whose sweep touches the box. R-202: the floor is
+		-- TouchMath.lateReceiveFloor(traj, t, oldest history sample), the client's expression: the clamps on t stay,
+		-- only the scan floor is t - MaxRewind (was now - MaxRewind, which shrank the grace by the one-way delay and
+		-- emptied it past 0.17 s); no root older than the history is ever read (out_of_range instead).
 		-- R-169 (A-125): the client predicts from the same TouchMath.lateReceiveContact on its drawn path.
 		local late = TouchMath.lateReceiveContact(
 			traj,
 			t,
-			math.max(traj.t0, now() - Config.Net.MaxRewind),
+			TouchMath.lateReceiveFloor(traj, t, historyOldest(player)),
 			TouchMath.receiveLateGrace(Actors.isBot(player)),
 			rootCFrame,
 			hitboxMult,

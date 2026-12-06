@@ -439,4 +439,207 @@ return function(test)
 			expect.truthy(string.find(touch, "requestTime", 1, true) ~= nil, "server echoes requestTime")
 		end
 	)
+
+	-- R-202: the server's late scan floor = lateReceiveFloor(traj, t, oldest history) (t - MaxRewind, the client's
+	-- expression), not now - MaxRewind. "Late" is measured from the last tolerant contact (the latest tau whose server
+	-- sweep touches the box + Net.HitTolerance): a release that far after it is what the grace (0.08 s) is about.
+	local function lastTolerantHit(traj: Trajectory.Trajectory): number
+		local exit = exactExit(traj)
+		local t = exit - 0.02
+		assert(TouchMath.lateReceiveHits(traj, t, ROOT, 1, standing), "hits before the exit")
+		while TouchMath.lateReceiveHits(traj, t, ROOT, 1, standing) do
+			t += 1e-3
+		end
+		local lo, hi = t - 1e-3, t
+		for _ = 1, 60 do
+			local mid = (lo + hi) / 2
+			if TouchMath.lateReceiveHits(traj, mid, ROOT, 1, standing) then
+				lo = mid
+			else
+				hi = mid
+			end
+		end
+		return lo
+	end
+	-- TouchService.receive at a release `releaseT` arriving `delay` s later (one way): t = rewindTime, the ordinary
+	-- check at t, then the late scan from `floorOf(traj, t, now)`.
+	local function serverAtDelay(
+		traj: Trajectory.Trajectory,
+		releaseT: number,
+		delay: number,
+		floorOf: (Trajectory.Trajectory, number, number) -> number,
+		historyOldest: number?
+	): (number?, number)
+		local now = releaseT + delay
+		local t = TouchMath.rewindTime(releaseT, now)
+		if TouchMath.lateReceiveHits(traj, t, ROOT, 1, standing) then
+			return t, t
+		end
+		local floor = floorOf(traj, t, now)
+		if historyOldest then
+			floor = math.max(floor, TouchMath.lateReceiveFloor(traj, t, historyOldest))
+		end
+		return TouchMath.lateReceiveContact(
+			traj,
+			t,
+			floor,
+			TouchMath.receiveLateGrace(false),
+			ROOT,
+			1,
+			standing
+		),
+			t
+	end
+	local function newFloor(traj: Trajectory.Trajectory, t: number, _now: number): number
+		return TouchMath.lateReceiveFloor(traj, t)
+	end
+	local function oldFloor(traj: Trajectory.Trajectory, _t: number, now: number): number
+		return math.max(traj.t0, now - Config.Net.MaxRewind)
+	end
+
+	test(
+		"R-202 rows 1-2: a release 0.06 s late is accepted at one-way 0 / 0.1 / 0.2 / 0.25 s at the client's tau; 0.09 never",
+		function()
+			Tune.resetAll()
+			local traj = trial()
+			local last = lastTolerantHit(traj)
+			local exit = exactExit(traj)
+			local releaseT = last + 0.06
+			local lastInside = lastInsideAt(traj, 60, 0, releaseT) or exit
+			local clientTau, found = TouchMath.lateReceivePredictAt(traj, lastInside, releaseT, ROOT, 1)
+			expect.truthy(found, "the client predicts a late contact")
+			expect.truthy(
+				clientTau <= last and clientTau > last - Config.Net.LateGraceStep - 1e-9,
+				`client tau {clientTau - last} at the last tolerant contact`
+			)
+			for _, delay in { 0, 0.1, 0.2, 0.25 } do
+				local tau, t = serverAtDelay(traj, releaseT, delay, newFloor)
+				expect.equal(t, releaseT, `{delay}: t is the release (inside MaxRewind)`)
+				expect.equal(tau, clientTau, `{delay}: server tau = the client's`)
+			end
+			-- 0.09 s after the last tolerant contact: past the 0.08 s grace at every delay
+			for _, delay in { 0, 0.1, 0.2, 0.25, 0.3 } do
+				expect.equal(
+					serverAtDelay(traj, last + 0.09, delay, newFloor),
+					nil,
+					`0.09 late, delay {delay}: refused`
+				)
+			end
+			local clientLate, foundLate =
+				TouchMath.lateReceivePredictAt(traj, lastInside, last + 0.09, ROOT, 1)
+			expect.equal(foundLate, false, `0.09 late: the client predicts no contact either ({clientLate})`)
+		end
+	)
+
+	test(
+		"R-202 row 3: one-way 0.3 s clamps t 0.05 past the release, so a 0.06 s late receive stays out of reach",
+		function()
+			Tune.resetAll()
+			local traj = trial()
+			local last = lastTolerantHit(traj)
+			local releaseT = last + 0.06
+			local tau, t = serverAtDelay(traj, releaseT, 0.3, newFloor)
+			expect.near(t - releaseT, 0.05, 1e-9, "t clamped at now - MaxRewind")
+			-- the scan reaches t - LateGrace = release - 0.03 only: the clamp on t (kept, R-202) is the limit, not the floor
+			expect.equal(tau, nil, "refused: needs the t clamp itself to move")
+			-- up to 0.08 - 0.05 = 0.03 s late still receives at 0.3
+			local near = serverAtDelay(traj, last + 0.025, 0.3, newFloor)
+			expect.truthy(near ~= nil, "0.025 s late at one-way 0.3: received")
+		end
+	)
+
+	test("R-202 row 4 (mutation): the old floor now - MaxRewind refuses the 0.2 / 0.25 rows", function()
+		Tune.resetAll()
+		local traj = trial()
+		local last = lastTolerantHit(traj)
+		local releaseT = last + 0.06
+		expect.truthy(serverAtDelay(traj, releaseT, 0, oldFloor) ~= nil, "old floor: 0 still fine")
+		expect.truthy(serverAtDelay(traj, releaseT, 0.1, oldFloor) ~= nil, "old floor: 0.1 still fine")
+		expect.equal(serverAtDelay(traj, releaseT, 0.2, oldFloor), nil, "old floor: 0.2 refused (the bug)")
+		expect.equal(serverAtDelay(traj, releaseT, 0.25, oldFloor), nil, "old floor: 0.25 refused (the bug)")
+	end)
+
+	test(
+		"R-202 row 5: lateReceiveFloor - t0, t - MaxRewind, the oldest history sample (+ HitSweepTime)",
+		function()
+			Tune.resetAll()
+			local traj = trial()
+			local h = Config.Net.HitSweepTime
+			expect.equal(TouchMath.lateReceiveFloor(traj, T0 + 0.1), T0, "young path: t0")
+			expect.near(
+				TouchMath.lateReceiveFloor(traj, T0 + 1),
+				T0 + 1 - Config.Net.MaxRewind,
+				1e-9,
+				"t - MaxRewind"
+			)
+			expect.near(
+				TouchMath.lateReceiveFloor(traj, T0 + 1, T0 + 0.9),
+				T0 + 0.9 + h,
+				1e-9,
+				"history newer: oldest + h"
+			)
+			expect.near(
+				TouchMath.lateReceiveFloor(traj, T0 + 1, T0 + 0.5),
+				T0 + 1 - Config.Net.MaxRewind,
+				1e-9,
+				"history deep enough: no effect"
+			)
+			expect.equal(
+				TouchMath.lateReceiveFloor(traj, T0 + 0.1, T0 - 5),
+				T0,
+				"history older than the path: no effect"
+			)
+			expect.equal(
+				TouchMath.lateReceiveFloor(traj, T0 + 0.05, T0),
+				T0,
+				"history from t0: the sweep is clamped there"
+			)
+			-- the deepest scan stays inside the root history
+			expect.truthy(
+				Config.Net.MaxRewind + Config.Receive.LateGrace + h < Config.Net.HistorySeconds,
+				"MaxRewind + LateGrace + sweep inside Net.HistorySeconds"
+			)
+			-- a history that starts after the contact: out_of_range, never a clamped root (mutation: no history term -> found)
+			local last = lastTolerantHit(traj)
+			local releaseT = last + 0.06
+			expect.equal(
+				serverAtDelay(traj, releaseT, 0, newFloor, last),
+				nil,
+				"history starts at the contact: refused"
+			)
+			expect.truthy(
+				serverAtDelay(traj, releaseT, 0, newFloor) ~= nil,
+				"mutation (no history term): accepted"
+			)
+			expect.truthy(
+				serverAtDelay(traj, releaseT, 0, newFloor, last - 0.2) ~= nil,
+				"deep history: accepted"
+			)
+		end
+	)
+
+	test(
+		"R-202 row 6: wiring - server floor is lateReceiveFloor at t with its oldest sample, client the same",
+		function()
+			local function strip(src: string): string
+				return (string.gsub(src, "%-%-[^\n]*", ""))
+			end
+			local touch = strip(fs.readFile("src/server/Services/TouchService.luau"))
+			expect.truthy(
+				string.find(touch, "TouchMath.lateReceiveFloor(traj, t, historyOldest(player)),", 1, true)
+					~= nil,
+				"server scan floor"
+			)
+			expect.equal(
+				string.find(touch, "math.max(traj.t0, now() - Config.Net.MaxRewind)", 1, true),
+				nil,
+				"mutation: the old now() floor is gone"
+			)
+			local math_ = strip(fs.readFile("src/shared/TouchMath.luau"))
+			expect.truthy(
+				string.find(math_, "TouchMath.lateReceiveFloor(traj, releaseT),", 1, true) ~= nil,
+				"client prediction floor"
+			)
+		end
+	)
 end

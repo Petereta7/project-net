@@ -425,8 +425,9 @@ return function(test)
 				"dive window keyed on Actors.isBot"
 			)
 			expect.truthy(
-				string.find(touch, "math.max(traj.t0, now() - Config.Net.MaxRewind)", 1, true) ~= nil,
-				"scan floor = path t0 and the rewind clamp"
+				string.find(touch, "TouchMath.lateReceiveFloor(traj, t, historyOldest(player))", 1, true)
+					~= nil,
+				"scan floor = path t0, t - MaxRewind and the history (R-202)"
 			)
 			expect.truthy(
 				string.find(touch, "TouchMath.buildReceive(traj, contactT,", 1, true) ~= nil,
