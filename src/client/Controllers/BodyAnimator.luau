@@ -93,6 +93,7 @@ local RunSmear = require(ReplicatedStorage.Shared.RunSmear)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
+local Zone = require(ReplicatedStorage.Shared.Zone)
 local ActionController = require(script.Parent.ActionController)
 local BallRenderer = require(script.Parent.BallRenderer)
 local BotLocomotion = require(script.Parent.BotLocomotion)
@@ -249,13 +250,15 @@ type CharState = {
 	smearArmed: boolean, -- R-189: the Run hold has crossed a step since it was entered (a run start is no switch)
 	smearView: RunSmearView.View?, -- T-168.3: live characters' pooled Beams, built on the first smear frame
 	pressAck: { kind: string, at: number }?, -- T-187 item 4: the local player's last committed press (micro-pose)
+	bot: number?, -- T-202 part 2c item 12: a practice bot's receive hitbox multiplier (nil = not a bot), set each frame
 }
 -- T-161: a contact one-shot started at `at` with the reach weight at `w0`; `pos` = the drawn ball on the first frame after.
 type ReachHit = { at: number, mode: ArmReach.Mode, w0: number, pos: Vector3? }
 -- T-202 part 2a: the drawn ball's path and the time on it the ball is drawn at this frame (live only; nil in a replay)
 type DrawnPath = { traj: Trajectory.Trajectory, t: number }
--- T-202 part 2c: the local player's armed receive release: the seconds it still waits and the hitbox multiplier
-type ArmedEntry = { left: number, mult: number }
+-- T-202 part 2c: whose box entry the receive layer aims at (ReceiveContact.entryWindow): our armed release (the seconds
+-- it still waits) or a bot (item 12: its touch lands at the entry, T-207), with that body's hitbox multiplier
+type ArmedEntry = { who: ReceiveContact.EntryWho, left: number?, mult: number }
 
 local NONE: Layer = table.freeze({ pose = table.freeze({}) :: Pose, w = 0 })
 
@@ -1447,14 +1450,17 @@ local function armReach(
 				want = if st.rcTarget then st.reachW else 0
 				bodyW = if st.rcBody then (st.rcBody :: RcBody).bw else 0
 			else
-				-- T-202 part 2c: an armed press's box entry is the contact (own press only; bots / remote: T-207)
-				local entryT = if armed
+				-- T-202 part 2c: an armed press's or a bot's box entry is the contact (item 12); remote humans: none
+				local window = if armed
+					then ReceiveContact.entryWindow(armed.who, armed.left, rcP.Horizon)
+					else nil
+				local entryT = if armed and window
 					then ReceiveContact.entryTime(
 						path.traj,
 						path.t,
 						st.source:rootCFrame(),
 						armed.mult,
-						math.min(rcP.Horizon, armed.left),
+						window,
 						rcP.ScanStep
 					)
 					else nil
@@ -1485,7 +1491,7 @@ local function armReach(
 					-- T-202 part 2c item 6: our armed receive's shot starts so its contact key lands on the contact (the
 					-- touch keeps it: keepReceive); live time = now + the drawn clock's lead
 					local shot = st.oneShot
-					if entryT and not (shot and shot.name == "Receive") then
+					if entryT and armed and armed.who == "own" and not (shot and shot.name == "Receive") then
 						local tcLive = now + (f.tc - path.t)
 						local start = ReceiveContact.prestartAt(tcLive, now, receiveKeyT(), dt)
 						if start then
@@ -1972,7 +1978,10 @@ local function stepCharacter(
 	local armed: ArmedEntry? = nil
 	if isLocal then
 		local left = ActionController:GetArmedReceiveLeft()
-		armed = if left then { left = left, mult = ActionController:GetHitboxMult() } else nil
+		armed = if left then { who = "own", left = left, mult = ActionController:GetHitboxMult() } else nil
+	elseif st.bot then
+		-- T-202 part 2c item 12: a bot touches at its box entry (T-207), with its Zone hitbox (the step loop reads it)
+		armed = { who = "bot", mult = st.bot }
 	end
 	pose = armReach(st, pose, holdBase, now, dt, ballPos, ballVel, path, armed) -- T-161 (off at Anim.ArmReach 0); T-202 path
 	if recoilArms then
@@ -2267,6 +2276,12 @@ local function step(frameDt: number)
 			end
 		end
 	end
+	-- T-202 part 2c item 12: a bot's receive hitbox multiplier from its replicated NetZoneUntil (game time)
+	local function botHitboxMult(character: Model): number
+		local z = character:GetAttribute("NetZoneUntil")
+		local zoned = type(z) == "number" and Zone.activeAt(z, GameClock.now())
+		return if zoned then Config.Zone.HitboxMultiplier else 1
+	end
 	local function animated(character: Model, st: CharState): boolean
 		if isBot[character] then
 			return st.root.Parent ~= nil
@@ -2281,6 +2296,7 @@ local function step(frameDt: number)
 	-- T-202 item 7: one body may ask the drawn ball for its platform gap: the earliest contact (ReceiveContact.firstAsk)
 	local ask: { key: any, gap: Vector3, tc: number }? = nil
 	for _, character in live do
+		states[character].bot = if isBot[character] then botHitboxMult(character) else nil -- T-202 part 2c item 12
 		stepCharacter(states[character], character == localCharacter, now, dt, ballPos, ballVel, path)
 		ask = ReceiveContact.firstAsk(ask, states[character].rcNudge)
 	end
@@ -2419,6 +2435,7 @@ local CHECKPOINT_FIELDS = {
 	"smearSide",
 	"smearArmed",
 	"pressAck", -- T-187 item 4: replaced whole, never mutated (live only; nil in a replay)
+	"bot", -- T-202 part 2c item 12: a number, set by the live step loop (nil in a replay)
 }
 -- AnimCheckpoint:fields-end
 

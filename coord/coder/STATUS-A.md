@@ -7404,3 +7404,56 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
 - **Studio:** none in this commit (part 2c's session).
 - **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (667 s; step 4 local; cache + affected 55 of 298 specs)`;
   test_all 556 passed + 2714 cached + 1 unaffected + 2 pending = 3273. ReceiveRecoil.spec alone: 18 passed.
+
+### T-202 part 2c item 12 (bots' box entry) — DONE (Coder A)
+- **What:** a bot's receive touch lands at its box entry (T-207: 140 / 140 within one frame), so its receive layer now
+  aims at that entry the way our own armed press does (6:17 PM / 8:10 PM order). Remote humans keep the closest approach
+  + the ≤ 0.5 cheat (a live click can't be predicted).
+- **Do:**
+  - New pure `ReceiveContact.entryWindow(who, armedLeft, horizon)`: `"own"` = min(Horizon, the arm's time left), nil
+    while unarmed; `"bot"` = Horizon; `"remote"` = nil. `entryTime` takes an optional `kind` (`"Receive"` default |
+    `"Dive"` → `TouchMath.diveSweepFraction`).
+  - BodyAnimator: the live step loop sets `st.bot` (a new CharState field, in CHECKPOINT_FIELDS; nil in a replay) for
+    the rigs in `Workspace.NetBots` (the marker the client already reads; not `GetPlayerFromCharacter`) to the bot's
+    hitbox multiplier: `Config.Zone.HitboxMultiplier` while its replicated `NetZoneUntil` is active at `GameClock.now()`
+    (`Zone.activeAt`), else 1. The attribute is read inside the live block (AnimSource's rule). `ArmedEntry` =
+    `{ who, left?, mult }`; the window comes from `entryWindow`. **The item 6 pre-start stays the own press's** (`armed.who == "own"`):
+    the spec didn't ask for bots' shots to pre-start, and a bot whose box the ball crosses without a touch would swing.
+    Say if bots should pre-start too (their touch broadcast would then need `keepPrestart`).
+  - **Dives:** the layer runs only in the Receive hold today (item 10 not wired), so nothing passes `"Dive"` yet; the kind
+    is there with its row for item 10.
+  - **Kept contact:** inside the box `entryTime` returns `now`, so `frame` keeps the last tc it predicted (the entry) and
+    never re-aims at a later closest approach (row 37).
+- **Rows (`ReceiveContact.spec` 36–39; 30 and 32's needles follow the new lines):**
+  - 36: the 10 Studio balls at 30 / 60 / 144: bot tc = the touch within a frame; bot frames = own-press frames exactly;
+    remote frames = today's exactly; bot gap never wider (+0.02) and ≥ 0.1 narrower on ≥ 24 of 27; `entryWindow` table.
+    At 60 fps (touch-frame gap today → bot): left-low 1.16 → 0.58, centre-low 1.23 → 0.43, left-waist 1.64 → 1.01,
+    centre-waist 1.73 → 0.84, centre-high 1.67 → 0.51, right-high 1.53 → 1.01; wide-right 1.66 → 1.82 (past the budget,
+    printed, not gated, as row 29); tc error 0.015–0.020 s → 0.000.
+  - 37: slow balls driven as a bot through two frames inside the box: tc stays the entry; a remote frame on the same
+    ball aims at the later closest approach.
+  - 38: `"Dive"` = the dive box's entry vs a 0.1 ms sweep (2 ms); differs from the receive box's; default = Receive.
+  - 39 (source): bots marked in the loop, bot ArmedEntry with the Zone hitbox, window from `entryWindow`, pre-start own
+    only, only own / bot build an entry.
+- **Mutants: 3 of 3 killed** (`--select` rows 36–38, lane path `.cache/laneA/`, tree diffed after restore): m37 remote
+  gets the Horizon → row 36; m38 Dive uses the receive sweep → row 38; m39 bots get nil → rows 36, 37.
+- **`tools/receive_coverage`** on fresh logs (`match_record .cache/laneA/t206 3 1 20 60 1 6`: 140 contacts, 80 receives,
+  60 dives), T-207 item 2, aligned grid, on + cheat within 0.15 / 0.5 / 1.0 (the `entry` column = the bots' entry):
+  - all: none 41 / 45 / 52 % → **entry 58 / 61 / 62 %** (oracle 60 / 61 / 62);
+  - receives: none 24 / 28 / 34 % → **entry 30 / 32 / 34 %** (oracle 30 / 32 / 34); Receive/serve 32 / 32 / 35 →
+    32 / 35 / 35, Receive/block 0 / 25 / 50 → 42 / 42 / 50, Receive/spike 0 / 0 / 0 both;
+  - dives (Dive/spike n 59): none 63 / 68 / 76 % → **entry 95 / 100 / 100 %** (the dive box's entry; the live layer
+    doesn't draw dives until item 10).
+  - Timing is solved (entry ≈ oracle); what's left on receives is the pose (T-207 item 4b: budget leftover 99 % within
+    0.5, measured 32 %), i.e. T-208's job.
+- **Hash:** client pose only; `lune run tools/default_hash --record` → **a1ba1027 measured** (inputs ba0201b4f89e).
+- **Still owed in part 2c:** item 10 (dive contacts), replay; then part 2c's Studio session (adds a Bots6 strip of a bot
+  receive at the touch −2 … +3 frames, entry vs closest approach).
+- **Studio:** none in this commit (part 2c's session).
+- **Checks:** first `lune run tools/check_all` FAILED at analyze (the `if kind` union of the two sweep functions isn't
+  callable: annotated). Second FAILED at test_all: AnimCheckpoint's lint (the new `bot` field in no checkpoint list) and
+  AnimSource's rule (`:GetAttribute(` outside the live blocks). Fixed: the NetZoneUntil read moved into the live step
+  loop (`botHitboxMult`), `st.bot` = the multiplier, listed in CHECKPOINT_FIELDS. Third: `PASS: all 7 checks (265 s;
+  step 4 local; cache + affected 54 of 298 specs)`; fast 470 passed + 2730 cached + 2 pending, 0 failed.
+  ReceiveContact.spec alone (before the lint fix): 39 passed; the mutants ran on that tree (the fix moved only the
+  attribute read, the rows' source needles follow it).

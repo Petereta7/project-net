@@ -17,7 +17,11 @@
 --     touches the receive box of a root at `root` (TouchMath.receiveSweepFraction over `step`-s chords, the time
 --     interpolated by the chord's fraction as stepBuffers does), or nil. BodyAnimator hands it to `frame` as `entryT` for
 --     our own armed receive (window = min(Horizon, the arm's time left)): that press fires at the entry, not the closest
---     approach. Bots and remote players keep the closest approach until T-207 (6:17 PM PST Dec 5 correction).
+--     approach. `kind` "Dive" tests the dive box (TouchMath.diveSweepFraction) instead; default "Receive".
+--   * entryWindow(who, armedLeft, horizon) (T-202 part 2c item 12): how far ahead to look for a character's box entry, or
+--     nil for none. "own" = our armed press (min(horizon, the arm's time left); nil while unarmed); "bot" = horizon (T-207:
+--     every bot touch lands within one frame of its box entry); "remote" = nil (a live click can't be predicted: the
+--     closest approach + the cheat stay).
 --   * prestartAt(tc, now, keyT, dt) / keepPrestart(preTc, now, p) (T-202 part 2c item 6, the contact key on time): our
 --     armed receive's Receive one-shot starts before the touch, so its contact key (keyT live s into the shot) lands at
 --     the predicted contact tc (the box entry), not keyT after the touch. prestartAt gives the shot's start on the first
@@ -188,6 +192,9 @@ function ReceiveContact.sweetSpot(root: CFrame, p: Params): Vector3
 	return root.Position + facing * p.Forward + Vector3.yAxis * p.Up
 end
 
+export type EntryKind = "Receive" | "Dive"
+export type EntryWho = "own" | "bot" | "remote"
+
 -- T-202 part 2c: the drawn ball's first touch of the receive box in [now, now + window] (see the header), or nil.
 function ReceiveContact.entryTime(
 	traj: Trajectory.Trajectory,
@@ -195,14 +202,18 @@ function ReceiveContact.entryTime(
 	root: CFrame,
 	mult: number,
 	window: number,
-	step: number
+	step: number,
+	kind: EntryKind?
 ): number?
 	if not (finite(now) and finite(window) and window >= 0) then
 		return nil
 	end
 	step = math.max(if finite(step) then step else 0, 1e-3)
+	local sweep: (Vector3, Vector3, CFrame, number, number) -> number? = if kind == "Dive"
+		then TouchMath.diveSweepFraction
+		else TouchMath.receiveSweepFraction
 	local prev = Trajectory.positionAt(traj, now)
-	if TouchMath.receiveSweepFraction(prev, prev, root, mult, 0) ~= nil then
+	if sweep(prev, prev, root, mult, 0) ~= nil then
 		return now -- already touching: the armed press fires this frame
 	end
 	local n = math.max(1, math.ceil(window / step))
@@ -210,13 +221,29 @@ function ReceiveContact.entryTime(
 	for i = 1, n do
 		local b = math.min(now + i * step, now + window)
 		local pos = Trajectory.positionAt(traj, b)
-		local fr = TouchMath.receiveSweepFraction(prev, pos, root, mult, 0)
+		local fr = sweep(prev, pos, root, mult, 0)
 		if fr then
 			return a + (b - a) * fr
 		end
 		prev, a = pos, b
 	end
 	return nil
+end
+
+-- T-202 part 2c item 12: the entry window for a character (see the header).
+function ReceiveContact.entryWindow(who: EntryWho, armedLeft: number?, horizon: number): number?
+	if not (finite(horizon) and horizon >= 0) then
+		return nil
+	end
+	if who == "own" then
+		if armedLeft == nil or not finite(armedLeft) or armedLeft < 0 then
+			return nil
+		end
+		return math.min(horizon, armedLeft)
+	elseif who == "bot" then
+		return horizon
+	end
+	return nil -- remote humans (and anything else): no entry
 end
 
 -- T-202 part 2c item 6: the pre-started Receive shot's start (live time), or nil (see the header).

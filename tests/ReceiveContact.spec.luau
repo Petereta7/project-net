@@ -157,6 +157,21 @@
 --   (m34b) settle without the limit or the fade (decay only): row 34 fails.
 --   (m35) nudgeStep ignores the path's identity (a stale ask stays live): row 34 fails.
 --   (m36) BallRenderer keeps the nudged position as pathPos (`pathPos = shown`): row 35 fails.
+-- T-202 part 2c item 12, the bots' box entry (Coder A):
+--  36. the 10 Studio balls frame by frame at 30 / 60 / 144 as a bot (entryWindow "bot" = the Horizon), our own armed press,
+--      today (no entry) and a remote human (entryWindow "remote" = nil): the bot's tc is the touch within a frame and
+--      its frames equal the own press's; the remote human's equal today's exactly; the bot never widens the touch-frame
+--      gap on the 9 in-budget balls (+0.02) and closes it by >= 0.1 on >= 24 of 27; entryWindow tables.
+--  37. the kept contact: slow balls driven frame by frame as a bot through two frames inside the box: entryTime is `now`
+--      there and tc stays the entry (within a frame), while a remote human's frame aims at the later closest approach.
+--  38. entryTime's "Dive" kind vs a 0.1 ms dive-box sweep (within 2 ms); the dive box's entry differs from the receive
+--      box's on >= 3 ball-fps pairs; the default kind is "Receive".
+--  39. the wiring (source): the step loop marks bots, a bot builds its ArmedEntry with the replicated Zone hitbox, the
+--      window comes from entryWindow, the item 6 pre-start stays the own press's, and only own / bot build an entry.
+-- Mutations (each seen failing, then reverted; hand-run 2026-12-05, `--select` rows 36-38):
+--   (m37) entryWindow gives a remote human the Horizon: row 36 fails.
+--   (m38) entryTime's Dive kind uses the receive sweep: row 38 fails.
+--   (m39) entryWindow gives a bot nil (bots keep the closest approach): rows 36 and 37 fail.
 
 local ArmReach = require("../src/shared/ArmReach")
 local Config = require("../src/shared/Config") :: any
@@ -1715,7 +1730,14 @@ return function(test)
 	-- test); the gap is measured on that frame (the live grid's contact frame), with entryT from entryTime vs the
 	-- closest approach.
 	type TouchDrive = { gap: number, tcErr: number, lead: number, touchT: number }
-	local function driveTouch(side: number, y: number, fps: number, useEntry: boolean): TouchDrive
+	-- `who` (item 12): the entry window by ReceiveContact.entryWindow (own = armed for the whole drive); nil = useEntry
+	local function driveTouch(
+		side: number,
+		y: number,
+		fps: number,
+		useEntry: boolean,
+		who: ReceiveContact.EntryWho?
+	): TouchDrive
 		local root = ROOT
 		local p0 = root * Vector3.new(side / 2, 5, -18)
 		local target = root * Vector3.new(side, y, -1.4)
@@ -1731,8 +1753,12 @@ return function(test)
 		local lastPose: PoseMath.Pose? = nil
 		for i = 0, math.floor(1.3 * fps) do
 			local t = T0 + i * dt
-			local entryT = if useEntry
-				then ReceiveContact.entryTime(traj, t, root, 1, P.Horizon, P.ScanStep)
+			local window = if who
+				then ReceiveContact.entryWindow(who, P.Horizon, P.Horizon)
+				elseif useEntry then P.Horizon
+				else nil
+			local entryT = if window
+				then ReceiveContact.entryTime(traj, t, root, 1, window, P.ScanStep)
 				else nil
 			local f = ReceiveContact.frame(st, traj, t, dt, root, R, P, entryT)
 			local pose = STANCE
@@ -1838,7 +1864,7 @@ return function(test)
 	)
 
 	test(
-		"row 30 (T-202 part 2c): entryTime = the client's own box test; the own armed press is wired, bots / remote not",
+		"row 30 (T-202 part 2c): entryTime = the client's own box test; the own armed press is wired (bots: row 36)",
 		function()
 			-- truth: 0.1 ms chords of the drawn path through TouchMath.receiveSweepFraction (no tolerance)
 			local function truth(traj: Trajectory.Trajectory, from: number, window: number): number?
@@ -1898,13 +1924,13 @@ return function(test)
 				ReceiveContact.entryTime(traj, T0, ROOT, 1, 1, 0 / 0) ~= nil,
 				"NaN step falls back to 1 ms"
 			)
-			-- the wiring: the local player's armed receive only (bots / remote keep the closest approach until T-207)
+			-- the wiring: the local player's armed receive (bots since item 12, row 36; remote humans none)
 			local src = fs.readFile("src/client/Controllers/BodyAnimator.luau")
 			local function has(needle: string)
 				expect.truthy(string.find(src, needle, 1, true) ~= nil, `BodyAnimator has {needle}`)
 			end
 			has("local left = ActionController:GetArmedReceiveLeft()")
-			has("math.min(rcP.Horizon, armed.left)")
+			has("ReceiveContact.entryWindow(armed.who, armed.left, rcP.Horizon)") -- item 12: own = min(Horizon, left)
 			has("\t\t\t\t\trcP,\n\t\t\t\t\tentryT\n")
 			local gate = string.find(
 				src,
@@ -2042,7 +2068,7 @@ return function(test)
 		local function has(needle: string)
 			expect.truthy(string.find(src, needle, 1, true) ~= nil, `BodyAnimator has {needle}`)
 		end
-		has('if entryT and not (shot and shot.name == "Receive") then') -- the own armed press only (entryT)
+		has('if entryT and armed and armed.who == "own" and not (shot and shot.name == "Receive") then') -- own press only
 		has("ReceiveContact.prestartAt(tcLive, now, receiveKeyT(), dt)")
 		has('startOneShot(st, "Receive", now - start, nil, nil, tcLive)')
 		has('if not (name == "Receive" and keepReceive(st, frames)) then') -- the touch keeps the shot
@@ -2396,4 +2422,239 @@ return function(test)
 		has(ba, "ReceiveContact.asksNudge(w, path.t, tc, dt, rcP)")
 		has(ba, "stepCharacter(rig.st, false, f.gameT, dt, ball, ballVel)")
 	end)
+
+	-- T-202 part 2c item 12 (8:10 PM PST Dec 5, from T-207): a bot's touch lands at its box entry, so its layer aims there
+	-- as our own armed press does; a remote human's click can't be predicted (no entry).
+	test(
+		"row 36 (T-202 part 2c item 12): a bot's contact is its box entry; a remote human's frames are today's",
+		function()
+			local bad = {}
+			local lines = {}
+			local better = 0
+			for _, fps in FPS do
+				local dt = 1 / fps
+				for _, ball in STUDIO_BALLS do
+					local name, side, y = ball[1] :: string, ball[2] :: number, ball[3] :: number
+					local bot = driveTouch(side, y, fps, false, "bot")
+					local own = driveTouch(side, y, fps, true)
+					local off = driveTouch(side, y, fps, false)
+					local remote = driveTouch(side, y, fps, false, "remote")
+					if bot.touchT == math.huge then
+						table.insert(bad, `{name} @ {fps}: never touched the box`)
+						continue
+					end
+					-- the bot's contact = the entry (the last frame before the touch predicted it within a frame)
+					if bot.tcErr > dt + 1e-6 then
+						table.insert(bad, `{name} @ {fps}: bot tc {bot.tcErr} s off the touch`)
+					end
+					-- a bot over the whole Horizon = our own armed press over the whole Horizon, frame for frame
+					if bot.gap ~= own.gap or bot.tcErr ~= own.tcErr then
+						table.insert(
+							bad,
+							`{name} @ {fps}: bot {bot.gap} / {bot.tcErr} vs own {own.gap} / {own.tcErr}`
+						)
+					end
+					-- the remote human: no entry, so today's closest approach exactly
+					if remote.gap ~= off.gap or remote.tcErr ~= off.tcErr or remote.touchT ~= off.touchT then
+						table.insert(
+							bad,
+							`{name} @ {fps}: remote {remote.gap} / {remote.tcErr} vs today {off.gap} / {off.tcErr}`
+						)
+					end
+					if math.abs(side) <= 2.5 then
+						if bot.gap > off.gap + 0.02 then
+							table.insert(
+								bad,
+								`{name} @ {fps}: the bot's entry widens the gap ({off.gap} -> {bot.gap})`
+							)
+						end
+						if bot.gap < off.gap - 0.1 then
+							better += 1
+						end
+					end
+					if fps == 60 then
+						table.insert(
+							lines,
+							string.format(
+								"| %s | %.2f | %.2f | %.3f | %.3f |",
+								name,
+								off.gap,
+								bot.gap,
+								off.tcErr,
+								bot.tcErr
+							)
+						)
+					end
+				end
+			end
+			print(
+				"[ReceiveContact] row 36 @ 60 (ball | touch-frame gap remote / today -> bot | tc err today -> bot s):\n"
+					.. table.concat(lines, "\n")
+			)
+			expect.truthy(#bad == 0, `{#bad} failed: ` .. table.concat(bad, "; "))
+			expect.truthy(
+				better >= 24,
+				`the bot's entry closes the gap ({better} of 27 ball-fps pairs by >= 0.1)`
+			)
+			-- the windows
+			expect.equal(ReceiveContact.entryWindow("bot", nil, P.Horizon), P.Horizon, "bot: the Horizon")
+			expect.equal(
+				ReceiveContact.entryWindow("bot", 0.01, P.Horizon),
+				P.Horizon,
+				"bot: no arm to run out"
+			)
+			expect.equal(
+				ReceiveContact.entryWindow("remote", 0.3, P.Horizon),
+				nil,
+				"remote: none, armed or not"
+			)
+			expect.equal(ReceiveContact.entryWindow("remote", nil, P.Horizon), nil, "remote: none")
+			expect.equal(ReceiveContact.entryWindow("own", nil, P.Horizon), nil, "own unarmed: none")
+			expect.equal(ReceiveContact.entryWindow("own", 0.2, 1), 0.2, "own: the arm's time left")
+			expect.equal(ReceiveContact.entryWindow("own", 5, 1), 1, "own: capped at the Horizon")
+			expect.equal(ReceiveContact.entryWindow("own", 0 / 0, 1), nil, "own NaN left")
+			expect.equal(ReceiveContact.entryWindow("own", -0.1, 1), nil, "own expired")
+			expect.equal(ReceiveContact.entryWindow("bot", nil, 0 / 0), nil, "NaN horizon")
+		end
+	)
+
+	test(
+		"row 37 (T-202 part 2c item 12): the kept contact: a ball already in the box stays the contact",
+		function()
+			-- slow flat balls (the root faces +X): they meet the box's front skin well before their closest approach to the
+			-- sweet spot, so a frame two frames inside the box has a later closest approach to re-aim at
+			local sweet = ReceiveContact.sweetSpot(ROOT, P)
+			local n = 0
+			for _, sideZ in { -1.5, 0, 1.5 } do
+				for _, v in { Vector3.new(-8, 0, 0), Vector3.new(-12, -2, 0.5) } do
+					local traj = pathThrough(sweet + Vector3.new(0, 0, sideZ), v)
+					local closeT = 0
+					for _, fps in FPS do
+						local dt = 1 / fps
+						local entry = ReceiveContact.entryTime(traj, T0, ROOT, 1, 2, P.ScanStep)
+						expect.truthy(entry ~= nil, `{sideZ} / {v} @ {fps}: an entry`)
+						local e = entry :: number
+						closeT = (ReceiveContact.predict(traj, e, sweet, P) :: any).tc :: number
+						expect.truthy(
+							closeT > e + 4 * dt,
+							`{sideZ} / {v} @ {fps}: the closest approach comes later`
+						)
+						-- drive the same state frame by frame from 0.5 s before the entry to two frames inside the box
+						local bot: ReceiveContact.FrameState, remote: ReceiveContact.FrameState = {}, {}
+						local first = math.floor((e - 0.5 - T0) / dt)
+						local inside = 0
+						for i = first, math.ceil((e - T0) / dt) + 2 do
+							local now = T0 + i * dt
+							if now < T0 then
+								continue
+							end
+							local window = ReceiveContact.entryWindow("bot", nil, P.Horizon) :: number
+							local entryT = ReceiveContact.entryTime(traj, now, ROOT, 1, window, P.ScanStep)
+							local f = ReceiveContact.frame(bot, traj, now, dt, ROOT, R, P, entryT)
+							local g = ReceiveContact.frame(remote, traj, now, dt, ROOT, R, P, nil)
+							if now >= e then
+								inside += 1
+								expect.equal(
+									entryT,
+									now,
+									`{sideZ} / {v} @ {fps}: inside the box the entry is now`
+								)
+								expect.truthy(f ~= nil, `{sideZ} / {v} @ {fps}: the bot keeps a contact`)
+								local tc = (f :: any).tc :: number
+								expect.truthy(
+									tc >= e - dt - 1e-9 and tc <= e + 1e-9,
+									`{sideZ} / {v} @ {fps}: tc {tc - e} s from the entry (kept, not re-aimed)`
+								)
+								-- a remote human (no entry) still aims at the later closest approach on the same frame
+								expect.truthy(
+									g ~= nil and math.abs((g :: any).tc - closeT) < 0.01,
+									`{sideZ} / {v} @ {fps}: today aims at the closest approach`
+								)
+							end
+						end
+						expect.truthy(inside >= 2, `{sideZ} / {v} @ {fps}: {inside} frames inside the box`)
+						n += 1
+					end
+				end
+			end
+			expect.equal(n, 18, "3 sides x 2 balls x 3 frame rates")
+		end
+	)
+
+	test(
+		"row 38 (T-202 part 2c item 12): a dive ball: entryTime's Dive kind is the dive box's entry",
+		function()
+			local function truth(traj: Trajectory.Trajectory, from: number, window: number): number?
+				local step = 1e-4
+				local prev = Trajectory.positionAt(traj, from)
+				if TouchMath.diveSweepFraction(prev, prev, ROOT, 1, 0) then
+					return from
+				end
+				for i = 1, math.ceil(window / step) do
+					local t = from + i * step
+					local pos = Trajectory.positionAt(traj, t)
+					local fr = TouchMath.diveSweepFraction(prev, pos, ROOT, 1, 0)
+					if fr then
+						return t - step + fr * step
+					end
+					prev = pos
+				end
+				return nil
+			end
+			local n, differs = 0, 0
+			for _, ball in STUDIO_BALLS do
+				local side, y = ball[2] :: number, ball[3] :: number
+				local p0 = ROOT * Vector3.new(side / 2, 5, -18)
+				local target = ROOT * Vector3.new(side, y, -1.4)
+				local traj = Trajectory.new(p0, (target - p0) + Vector3.new(0, G / 2, 0), T0, nil, G, 0)
+				for _, fps in FPS do
+					local now = T0 + 0.5 + 1 / fps
+					local want = truth(traj, now, P.Horizon)
+					local got = ReceiveContact.entryTime(traj, now, ROOT, 1, P.Horizon, P.ScanStep, "Dive")
+					if want == nil then
+						expect.equal(got, nil, `{ball[1]} @ {fps}: no dive entry`)
+						continue
+					end
+					expect.truthy(got ~= nil, `{ball[1]} @ {fps}: a dive entry`)
+					expect.near(got :: number, want, 2e-3, `{ball[1]} @ {fps}: the dive box's entry (2 ms)`)
+					local rcv = ReceiveContact.entryTime(traj, now, ROOT, 1, P.Horizon, P.ScanStep)
+					if rcv == nil or math.abs(rcv - (got :: number)) > 5e-3 then
+						differs += 1
+					end
+					n += 1
+				end
+			end
+			expect.truthy(n >= 15, `{n} ball-fps pairs reach the dive box`)
+			expect.truthy(
+				differs >= 3,
+				`the dive box is not the receive box ({differs} pairs differ by > 5 ms)`
+			)
+			-- the default is the receive box (no change to the own-press call)
+			local traj = pathThrough(ReceiveContact.sweetSpot(ROOT, P), Vector3.new(-30, -5, 0))
+			expect.equal(
+				ReceiveContact.entryTime(traj, T0, ROOT, 1, 1, P.ScanStep),
+				ReceiveContact.entryTime(traj, T0, ROOT, 1, 1, P.ScanStep, "Receive")
+			)
+		end
+	)
+
+	test(
+		"row 39 (T-202 part 2c item 12): the wiring: bots get their entry, remote humans none, the pre-start own only",
+		function()
+			local src = fs.readFile("src/client/Controllers/BodyAnimator.luau")
+			local function has(needle: string)
+				expect.truthy(string.find(src, needle, 1, true) ~= nil, `BodyAnimator has {needle}`)
+			end
+			has("states[character].bot = if isBot[character] then botHitboxMult(character) else nil")
+			has("\telseif st.bot then\n")
+			has('armed = { who = "bot", mult = st.bot }')
+			has('local zoned = type(z) == "number" and Zone.activeAt(z, GameClock.now())')
+			has("return if zoned then Config.Zone.HitboxMultiplier else 1")
+			has("ReceiveContact.entryWindow(armed.who, armed.left, rcP.Horizon)")
+			has('if entryT and armed and armed.who == "own" and not (shot and shot.name == "Receive") then')
+			-- a remote human (neither local nor a bot) gets no ArmedEntry: the only two builders are own and bot
+			local _, builders = string.gsub(src, "	armed = ", "")
+			expect.equal(builders, 2, "armed is built for the local player and bots only")
+		end
+	)
 end
