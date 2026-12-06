@@ -1893,6 +1893,31 @@ local reflexAdapter: BotDriver.ReflexAdapter = {
 			params = { entry = entry, pressAt = task.pressAt },
 		})
 	end,
+	-- A-202 (Bot.Reflex 2): the runtime dive, the R-063 search from where the body stands, decided now
+	rescueDive = function(team: string, id: number, g: number): (BotBrain.Task?, Vector3?)
+		local traj = BallService:GetLiveTrajectory()
+		if not traj then
+			return nil, nil
+		end
+		local kind, toucher = BallService:GetLiveTouch()
+		local w = world(traj :: Traj, kind :: string, toucher, team)
+		w.now = g
+		for _, v in w.bots do
+			if v.id == id then
+				local task, o = BotBrain.backupDive(w, v, traj :: Traj, g)
+				return task, if o then o.ball else nil
+			end
+		end
+		return nil, nil
+	end,
+	rescued = function(id: number, task: BotBrain.Task, ownerId: number)
+		bump("reflexDives")
+		RecorderService:Emit("decision", {
+			bot = id,
+			action = "reflexDive",
+			params = { owner = ownerId, diveAt = task.diveAt },
+		})
+	end,
 }
 
 local function reflex()

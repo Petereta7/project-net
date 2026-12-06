@@ -407,6 +407,23 @@ return function(test)
 				Tune.set("Bot.Reflex", case[1])
 				expect.equal(BotBrain.reflexMode(), case[2], `mode at {case[1]}`)
 				expect.equal(BotBrain.reflexOn(), case[2] >= 1, `the press at {case[1]}`)
+				-- A-202: only a cover-only backup at mode 2, and never behind a human owner (A-047)
+				expect.equal(
+					BotBrain.backupDives(nil, false),
+					case[2] == 2,
+					`cover-only backup dives at {case[1]}`
+				)
+				expect.equal(
+					BotBrain.backupDives(nil, true),
+					false,
+					`behind a human owner: never ({case[1]})`
+				)
+				expect.equal(
+					BotBrain.backupDives("Receive", false),
+					false,
+					`a backup with a press: no dive ({case[1]})`
+				)
+				expect.equal(BotBrain.backupDives("Set", false), false)
 			end
 			Tune.set("Bot.Reflex", was)
 		end

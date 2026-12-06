@@ -20,6 +20,10 @@
 -- R-210 (the game's yield vs a reflex on the same frame): the human claim is tested at the entry point (the ball point
 -- the bot would play), not b.pos; a body whose yieldedBall is the live trajectory is not free; a new ball clears it.
 -- Mutations (run, reverted): claimed(team, b.pos, g); the yieldedBall check dropped.
+-- A-202 (Bot.Reflex 2, the runtime trigger): when the team's bot owner of the live ball hasn't touched it (no new
+-- ball) by its planned contact + 2 x VirtualLatency + one frame and the ball hasn't landed, the backup, else the free
+-- body nearest the ball, takes the dive adapter.rescueDive gives (one per team per ball; a planned backup dive / press
+-- is that team's play; a human claim at the dive's ball point, a yielded bot, a human owner -> nothing).
 
 local BotBrain = require("../src/shared/BotBrain")
 local BotDriver = require("../src/shared/BotDriver")
@@ -547,6 +551,331 @@ return function(test)
 		)
 		expect.equal((b.task :: BotBrain.Task).reflex, true)
 	end)
+
+	-- A-202: a fake with the runtime hooks: every dive asked for is granted (a "backup" task diving 0.05 s later along
+	-- the facing; the ball point = the ball at that time), and each rescue is recorded.
+	local function rescueFake(
+		traj: Trajectory.Trajectory,
+		dt: number,
+		claimed: ((string, Vector3, number) -> boolean)?
+	)
+		local f = fake(traj, nil, claimed)
+		local rescues: { { id: number, owner: number, g: number } } = {}
+		local asked: { number } = {}
+		f.adapter.step = function()
+			return dt
+		end
+		f.adapter.rescueDive = function(_team: string, id: number, g: number): (BotBrain.Task?, Vector3?)
+			table.insert(asked, id)
+			local b = f.bodies.B[id] or f.bodies.A[id]
+			local task: BotBrain.Task = {
+				kind = "backup",
+				goal = b.pos,
+				goalAt = g,
+				facing = b.facing,
+				diveAt = g + 0.05,
+				diveDir = b.facing,
+			}
+			return task, Trajectory.positionAt(traj, g + 0.05)
+		end
+		f.adapter.rescued = function(id: number, _task: BotBrain.Task, owner: number)
+			table.insert(rescues, { id = id, owner = owner, g = (f :: any).g })
+		end
+		return f, rescues, asked
+	end
+
+	-- step the driver's reflex frames from `from` to `to` at `dt` (the fake records g for the rescue rows)
+	local function run(f: any, from: number, to: number, dt: number, mode: number?)
+		local n = math.floor((to - from) / dt + 1e-9)
+		for i = 0, n do
+			local g = from + i * dt
+			f.g = g
+			on(mode or 2, function()
+				return BotDriver.reflex(f.adapter, g)
+			end)
+		end
+	end
+
+	local OWNER_AT = Vector3.new(14, STAND, 0)
+	local function owner(contact: number): BotDriver.Body
+		local o = body(OWNER_AT, 1)
+		o.task = {
+			kind = "receive",
+			goal = OWNER_AT,
+			goalAt = contact,
+			facing = FACING,
+			pressKind = "Receive",
+			pressAt = contact,
+		} :: any
+		return o
+	end
+
+	test(
+		"A-202: ownerContact / rescueAt: the owner's planned contact on this ball, + 2 x VirtualLatency + a frame",
+		function()
+			local b = owner(2)
+			expect.equal(BotDriver.ownerContact(b, 0), 2, "a pending receive press")
+			expect.equal(BotDriver.ownerContact(b, 2), nil, "a contact not after the ball was sent: stale")
+			b.task = { kind = "free", goal = OWNER_AT, goalAt = 0, facing = FACING } :: any
+			b.press = { kind = "Receive", from = 1.5, untilT = 1.7 }
+			expect.equal(BotDriver.ownerContact(b, 0), 1.5, "a live press: its start")
+			b.press = nil
+			expect.equal(BotDriver.ownerContact(b, 0), nil, "the press spent and gone: unknown")
+			b.task = { kind = "dive", goal = OWNER_AT, goalAt = 0, facing = FACING, diveAt = 1 } :: any
+			expect.near(
+				BotDriver.ownerContact(b, 0) :: number,
+				1 + Tune.get("Dive.Duration"),
+				1e-12,
+				"a dive: its end"
+			)
+			b.task = { kind = "dive", goal = OWNER_AT, goalAt = 0, facing = FACING } :: any
+			b.dive = { at = 1.2, dir = FACING, start = OWNER_AT, used = false }
+			expect.near(
+				BotDriver.ownerContact(b, 0) :: number,
+				1.2 + Tune.get("Dive.Duration"),
+				1e-12,
+				"a dive under way"
+			)
+			b.dive = nil
+			b.task = { kind = "backup", goal = OWNER_AT, goalAt = 0, facing = FACING, pressAt = 1 } :: any
+			expect.equal(BotDriver.ownerContact(b, 0), nil, "a backup never owns")
+			expect.near(
+				BotDriver.rescueAt(1, 1 / 60),
+				1 + 2 * BotLimits.get("VirtualLatency") + 1 / 60,
+				1e-12,
+				"A-062's time"
+			)
+		end
+	)
+
+	test(
+		"A-202: owner missed -> the backup dives at contact + 2 x VirtualLatency + one frame (30 / 60 / 144)",
+		function()
+			local traj = ballAndRoot(AT)
+			local C = G + 0.2
+			local firsts: { [number]: number } = {}
+			for _, fps in { 30, 60, 144 } do
+				local dt = 1 / fps
+				local f, rescues = rescueFake(traj, dt)
+				f.bodies.B[3] = owner(C)
+				local bk = body(Vector3.new(16, STAND, 4), 1)
+				bk.task = { kind = "backup", goal = bk.pos, goalAt = 0, facing = FACING } :: any -- cover only, no press
+				f.bodies.B[5] = bk
+				f.bodies.B[6] = body(Vector3.new(15, STAND, 1), 1) -- free and nearer the ball: the backup still goes first
+				-- the owner's press is spent on the frame it starts (the driver clears pressAt); the watch keeps it
+				local spent = false
+				local n = math.floor(1.5 / dt)
+				for i = 0, n do
+					local g = G + i * dt
+					if g >= C and not spent then
+						spent = true
+						(f.bodies.B[3].task :: any).pressAt = nil
+					end
+					(f :: any).g = g
+					on(2, function()
+						return BotDriver.reflex(f.adapter, g)
+					end)
+				end
+				expect.equal(#rescues, 1, `{fps} fps: one dive per team per ball`)
+				expect.equal(rescues[1].id, 5, `{fps} fps: the backup`)
+				expect.equal(rescues[1].owner, 3)
+				local due = BotDriver.rescueAt(C, dt)
+				expect.truthy(
+					rescues[1].g >= due - 1e-9 and rescues[1].g < due + dt - 1e-9,
+					`{fps} fps: on the first frame at / after the trigger ({rescues[1].g - due})`
+				)
+				local task = bk.task :: BotBrain.Task
+				expect.equal(task.reflex, true, "marked for the logs")
+				expect.truthy(task.diveAt ~= nil, "a dive")
+				firsts[fps] = rescues[1].g
+			end
+			local nominal = BotDriver.rescueAt(C, 0)
+			for fps, g in firsts do
+				expect.truthy(
+					g - nominal <= 2 / fps + 1e-9,
+					`{fps}: within one frame of the trigger ({g - nominal})`
+				)
+			end
+			expect.truthy(
+				math.abs(firsts[30] - firsts[144]) <= 1 / 30 + 1e-9,
+				"30 vs 144: at most one frame apart"
+			)
+		end
+	)
+
+	test("A-202: owner touched in time / landed / mode 0 or 1 -> no dive", function()
+		local traj = ballAndRoot(AT)
+		local C = G + 0.2
+		local due = BotDriver.rescueAt(C, DT)
+		-- the owner touches at C: the live ball is a new one from then (a new table starting at C)
+		local f, rescues = rescueFake(traj, DT)
+		f.bodies.B[3] = owner(C)
+		f.bodies.B[6] = body(Vector3.new(15, STAND, 1), 1)
+		local live = traj
+		f.adapter.ball = function()
+			return live, "Spike", 10
+		end
+		for i = 0, math.floor(1 / DT) do
+			local g = G + i * DT
+			if g >= C and live == traj then
+				live = Trajectory.new(Trajectory.positionAt(traj, C), Vector3.new(-5, 20, 0), C)
+			end
+			(f :: any).g = g
+			on(2, function()
+				return BotDriver.reflex(f.adapter, g)
+			end)
+		end
+		expect.equal(#rescues, 0, "the owner's touch made a new ball: nothing to cover")
+		-- landed before the trigger
+		local l, lr = rescueFake(traj, DT)
+		l.bodies.B[3] = owner(C)
+		l.bodies.B[6] = body(Vector3.new(15, STAND, 1), 1)
+		l.adapter.ball = function()
+			return traj, "Spike", due - 0.01
+		end
+		run(l, G, G + 1, DT)
+		expect.equal(#lr, 0, "the ball landed first")
+		for _, mode in { 0, 1 } do
+			local m, mr = rescueFake(traj, DT)
+			m.bodies.B[3] = owner(C)
+			m.bodies.B[6] = body(Vector3.new(15, STAND, 1), 1)
+			run(m, G, G + 1, DT, mode)
+			expect.equal(#mr, 0, `mode {mode}: no runtime dive`)
+		end
+		-- a 4th touch (B already used three): no legal play, no dive
+		local t4, t4r = rescueFake(traj, DT)
+		t4.adapter.rally = function()
+			return rally({ possession = "B", touches = 3, lastToucher = 2 })
+		end
+		t4.bodies.B[3] = owner(C)
+		t4.bodies.B[6] = body(Vector3.new(15, STAND, 1), 1)
+		run(t4, G, G + 1, DT)
+		expect.equal(#t4r, 0, "a 4th touch: no runtime dive")
+		-- no rescueDive hook: no runtime trigger
+		local h, hr = rescueFake(traj, DT)
+		h.adapter.rescueDive = nil
+		h.bodies.B[3] = owner(C)
+		h.bodies.B[6] = body(Vector3.new(15, STAND, 1), 1)
+		run(h, G, G + 1, DT)
+		expect.equal(#hr, 0)
+	end)
+
+	test(
+		"A-202: no backup -> the free body nearest the ball; a planned backup dive is the team's diver",
+		function()
+			local traj = ballAndRoot(AT)
+			local C = G + 0.2
+			local f, rescues, asked = rescueFake(traj, DT)
+			f.bodies.B[3] = owner(C)
+			local ball = Trajectory.positionAt(traj, BotDriver.rescueAt(C, DT))
+			f.bodies.B[2] = body(Vector3.new(ball.X + 9, STAND, ball.Z), 1)
+			f.bodies.B[8] = body(Vector3.new(ball.X + 2, STAND, ball.Z), 1)
+			f.bodies.B[9] = body(Vector3.new(ball.X + 4, STAND, ball.Z), 1)
+			local busy = body(Vector3.new(ball.X + 1, STAND, ball.Z), 1) -- nearest, but charging
+			busy.chargeFrom = 0
+			f.bodies.B[4] = busy
+			run(f, G, G + 1, DT)
+			expect.equal(#rescues, 1)
+			expect.equal(rescues[1].id, 8, "the nearest free body")
+			expect.equal(asked[1], 8, "asked first")
+			-- a dive the hook can't give -> the next one
+			local n, nr = rescueFake(traj, DT)
+			n.bodies.B[3] = owner(C)
+			n.bodies.B[8] = body(Vector3.new(ball.X + 2, STAND, ball.Z), 1)
+			n.bodies.B[9] = body(Vector3.new(ball.X + 4, STAND, ball.Z), 1)
+			local give = n.adapter.rescueDive :: any
+			n.adapter.rescueDive = function(team: string, id: number, g: number)
+				if id == 8 then
+					return nil, nil
+				end
+				return give(team, id, g)
+			end
+			run(n, G, G + 1, DT)
+			expect.equal(#nr, 1)
+			expect.equal(nr[1].id, 9, "no dive for 8: the next nearest")
+			-- the planned backup dive (A-202 addendum): exactly one diver, the planned one
+			for _, planned in { "dive", "press", "diving" } do
+				local p, pr, pa = rescueFake(traj, DT)
+				p.bodies.B[3] = owner(C)
+				local bk = body(Vector3.new(ball.X + 3, STAND, ball.Z), 1)
+				if planned == "dive" then
+					bk.task =
+						{ kind = "backup", goal = bk.pos, goalAt = 0, facing = FACING, diveAt = 50 } :: any
+				elseif planned == "press" then
+					bk.task =
+						{ kind = "backup", goal = bk.pos, goalAt = 0, facing = FACING, pressAt = 50 } :: any
+				else
+					bk.task = { kind = "backup", goal = bk.pos, goalAt = 0, facing = FACING } :: any
+					bk.dive = { at = G + 0.1, dir = FACING, start = bk.pos, used = false }
+				end
+				p.bodies.B[5] = bk
+				p.bodies.B[8] = body(Vector3.new(ball.X + 2, STAND, ball.Z), 1)
+				run(p, G, G + 1, DT)
+				expect.equal(#pr, 0, `a planned backup {planned}: no second diver`)
+				expect.equal(#pa, 0, `{planned}: nobody asked`)
+			end
+		end
+	)
+
+	test(
+		"A-202: a human owner, a human claim at the dive's ball point, a yielded bot -> not chosen",
+		function()
+			local traj = ballAndRoot(AT)
+			local C = G + 0.2
+			-- a human owner: no bot holds an owner task (the human's bots left it: base), so nothing is watched
+			local h, hr = rescueFake(traj, DT)
+			h.bodies.B[6] = body(Vector3.new(15, STAND, 1), 1)
+			local bk = body(Vector3.new(16, STAND, 4), 1)
+			bk.task = { kind = "backup", goal = bk.pos, goalAt = 0, facing = FACING } :: any
+			h.bodies.B[5] = bk
+			run(h, G, G + 1.5, DT)
+			expect.equal(#hr, 0, "a human's ball: no runtime dive")
+			-- the owner yields to a human mid-ball (yieldToHuman makes it base): the watch drops
+			local y, yr = rescueFake(traj, DT)
+			y.bodies.B[3] = owner(C)
+			-- off the ball's path (no reflex press of its own, which would make it the new owner)
+			y.bodies.B[6] = body(Vector3.new(40, STAND, -20), 1)
+			run(y, G, C - 0.05, DT)
+			y.bodies.B[3].task = { kind = "base", goal = OWNER_AT, goalAt = 0, facing = FACING } :: any
+			y.bodies.B[3].yieldedBall = traj -- as yieldToHuman stamps it
+			run(y, C - 0.05 + DT, G + 1.5, DT)
+			expect.equal(#yr, 0, "the owner left the ball to a human: nothing to cover")
+			-- a human claim at the dive's ball point
+			local calls: { Vector3 } = {}
+			local c, cr = rescueFake(traj, DT, function(_team, at, _g)
+				table.insert(calls, at)
+				return true
+			end)
+			c.bodies.B[3] = owner(C)
+			c.bodies.B[6] = body(Vector3.new(15, STAND, 1), 1)
+			run(c, G, G + 1.5, DT)
+			expect.equal(#cr, 0, "a human claims the dive's ball: no dive")
+			expect.equal(#calls, 1, "asked once: the trigger runs once per team per ball")
+			local due = BotDriver.rescueAt(C, DT)
+			local found = false
+			for _, at in calls do
+				if
+					(at - Trajectory.positionAt(traj, math.ceil((due - G) / DT - 1e-9) * DT + G + 0.05)).Magnitude
+					< 1e-6
+				then
+					found = true
+				end
+			end
+			expect.truthy(found, "tested at the dive's ball point (the hook's), not the body")
+			-- a yielded bot is out; the other free body goes
+			local d, dr = rescueFake(traj, DT)
+			d.bodies.B[3] = owner(C)
+			local ball = Trajectory.positionAt(traj, due)
+			local yb = body(Vector3.new(ball.X + 1, STAND, ball.Z), 1)
+			yb.yieldedBall = traj
+			yb.task = { kind = "backup", goal = yb.pos, goalAt = 0, facing = FACING } :: any -- the backup, yielded
+			d.bodies.B[4] = yb
+			d.bodies.B[9] = body(Vector3.new(ball.X + 5, STAND, ball.Z), 1)
+			run(d, G, G + 1.5, DT)
+			expect.equal(#dr, 1)
+			expect.equal(dr[1].id, 9, "the yielded bot is not chosen")
+		end
+	)
 
 	test("R-069 fix 2: TuneList rows (Bot.Reflex 0 .. 2, default 0; Bot.ReflexHorizon)", function()
 		local found: { [string]: any } = {}

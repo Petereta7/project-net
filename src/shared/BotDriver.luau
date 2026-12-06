@@ -1556,6 +1556,11 @@ export type ReflexAdapter = {
 	claimed: ((team: string, at: Vector3, g: number) -> boolean)?,
 	reflexed: (id: number, task: Task, entry: number) -> (), -- after the body took its reflex task
 	scope: Scope?, -- T-108 part 3a: each team's reflex (its Tune reads on) runs inside it (nil = as is)
+	-- A-202 (Bot.Reflex 2, the runtime trigger): the dive body `id` of `team` would start now (g) toward the live ball:
+	-- the R-063 dive search from where it stands (BotBrain.backupDive with the decision at g), and the ball point it
+	-- plays (for the human-claim test). nil hook = no runtime trigger (mode 2's plan-time half only).
+	rescueDive: ((team: string, id: number, g: number) -> (Task?, Vector3?))?,
+	rescued: ((id: number, task: Task, ownerId: number) -> ())?, -- after the body took its runtime dive
 }
 
 -- A body that may take a reflex: on the ground, not passive, not diving / charging / pressing, and its task neither
@@ -1630,11 +1635,188 @@ local function reflexTeam(a: ReflexAdapter, g: number, team: string): boolean
 	return true
 end
 
+-- A-202 (Bot.Reflex 2): the runtime trigger. Per adapter and team, the watch on the live ball's bot owner: the body
+-- whose receive / free / dive task (BotDriver.ownerContact) plays this ball, and its planned contact time. Kept after
+-- the task's pressAt / diveAt is spent (the driver clears them when the action starts). `done` = this ball's trigger
+-- has run (one per team per ball).
+export type RescueWatch = { traj: Trajectory.Trajectory, id: number, contact: number, done: boolean }
+local rescueWatches: { [ReflexAdapter]: { [string]: RescueWatch? } } =
+	setmetatable({} :: any, { __mode = "k" })
+
+-- The owner's planned contact on the live ball (`t0` = its start): a receive / free task's press (pending, or the live
+-- press's start), a dive task's start + Dive.Duration (the last instant its box can meet the ball; pending or under
+-- way). nil = the body holds no owner task with a contact still known, or the contact is before the ball was sent (a
+-- stale plan: the owner's own touch made this ball).
+function BotDriver.ownerContact(b: Body, t0: number): number?
+	local task = b.task
+	if task == nil or b.passive then
+		return nil
+	end
+	local c: number? = nil
+	if task.kind == "receive" or task.kind == "free" then
+		c = task.pressAt or (if b.press then b.press.from else nil)
+	elseif task.kind == "dive" then
+		local at = task.diveAt or (if b.dive then b.dive.at else nil)
+		c = if at then at + Tune.get("Dive.Duration") else nil
+	end
+	if c == nil or c <= t0 then
+		return nil
+	end
+	return c
+end
+
+-- A-202's trigger instant: the owner's contact + 2 x VirtualLatency + one frame (`frame`, the driver's frameDt): the
+-- earliest its touch could be visible to a teammate.
+function BotDriver.rescueAt(contact: number, frame: number): number
+	return contact + 2 * BotLimits.get("VirtualLatency") + frame
+end
+
+-- A body that may take the runtime dive: on the ground, not passive / diving / charging / pressing, not the ball it
+-- left to a human (R-210), and either free (reflexFree) or the team's backup with nothing still due.
+local function rescueFree(b: Body, traj: Trajectory.Trajectory): boolean
+	if reflexFree(b, traj) then
+		return true
+	end
+	if b.passive or b.air or b.dive or b.chargeFrom or b.press or b.yieldedBall == traj then
+		return false
+	end
+	local t = b.task
+	return t ~= nil and t.kind == "backup" and t.jumpAt == nil and t.diveAt == nil and t.pressAt == nil
+end
+
+-- Whether a teammate other than the owner is already the team's play on this ball: a planned backup dive or press
+-- still due (A-202 addendum: the planned diver IS the team's mode-2 diver), a live press, or a dive started on it.
+local function teamPlays(mine: { [number]: Body }, ids: { number }, ownerId: number, t0: number): boolean
+	for _, id in ids do
+		local b = mine[id]
+		if id ~= ownerId then
+			local t = b.task
+			if b.press or (b.dive and b.dive.at > t0) then
+				return true
+			end
+			if t and t.kind == "backup" and (t.diveAt ~= nil or t.pressAt ~= nil) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function rescueTeam(a: ReflexAdapter, g: number, team: string): boolean
+	local dive = a.rescueDive
+	if dive == nil or BotBrain.reflexMode() < 2 then
+		return false
+	end
+	local traj, kind, landAt = a.ball()
+	local watches = rescueWatches[a]
+	if watches == nil then
+		watches = {}
+		rescueWatches[a] = watches
+	end
+	if traj == nil then
+		watches[team] = nil
+		return false
+	end
+	local w: RescueWatch? = watches[team]
+	if w and w.traj ~= traj then
+		w = nil -- a new ball (any touch, the owner's too): a new watch
+	end
+	local mine = a.team(team)
+	local ids: { number } = {}
+	for id in mine do
+		table.insert(ids, id)
+	end
+	table.sort(ids)
+	-- the owner now (the lowest id holding an owner task with a known contact on this ball)
+	local ownerId: number?, contact: number? = nil, nil
+	for _, id in ids do
+		local c = BotDriver.ownerContact(mine[id], traj.t0)
+		if c then
+			ownerId, contact = id, c
+			break
+		end
+	end
+	if ownerId and contact then
+		if w == nil or w.id ~= ownerId then
+			w = { traj = traj, id = ownerId, contact = contact, done = false }
+		else
+			w.contact = contact
+		end
+	elseif w then
+		-- the owner's task no longer plays the ball (a replan, or it left the ball to a human): nothing to cover
+		local ob = mine[w.id]
+		local k = if ob and ob.task then ob.task.kind else nil
+		if k ~= "receive" and k ~= "free" and k ~= "dive" then
+			w = nil
+		end
+	end
+	watches[team] = w
+	if w == nil or w.done or g < BotDriver.rescueAt(w.contact, a.step()) then
+		return false
+	end
+	if landAt and g >= landAt then
+		return false
+	end
+	w.done = true -- the trigger runs once per team per ball
+	if teamPlays(mine, ids, w.id, traj.t0) then
+		return false
+	end
+	local rally = a.rally()
+	local one = a.oneVsOne()
+	local ball = Trajectory.positionAt(traj, g)
+	-- the backup first (by id), then the free bodies nearest the ball now (ties: the lower id)
+	local backups: { number } = {}
+	local free: { number } = {}
+	local dist: { [number]: number } = {}
+	for _, id in ids do
+		local b = mine[id]
+		if id ~= w.id and rescueFree(b, traj) then
+			if b.task and b.task.kind == "backup" then
+				table.insert(backups, id)
+			else
+				local d = Vector3.new(b.pos.X - ball.X, 0, b.pos.Z - ball.Z).Magnitude
+				dist[id] = d
+				table.insert(free, id)
+			end
+		end
+	end
+	table.sort(free, function(x, y)
+		return dist[x] < dist[y] or (dist[x] == dist[y] and x < y)
+	end)
+	for _, id in free do
+		table.insert(backups, id)
+	end
+	local claimed = a.claimed
+	for _, id in backups do
+		if BotBrain.reflexTouchNo(rally, team, id, kind, one) == nil then
+			continue
+		end
+		local task, p = dive(team, id, g)
+		-- R-210: a human's claim is tested at the ball point this bot would play
+		if task and not (claimed and p and claimed(team, p, g)) then
+			local b = mine[id]
+			task.reflex = true
+			b.stance = false
+			b.task = task
+			if a.rescued then
+				a.rescued(id, task, w.id)
+			end
+			return true
+		end
+	end
+	return false
+end
+
 -- Each frame, before the bodies step: on each team (in adapter.teams order, inside its scope) with no posted claim on
 -- the live ball, the free body (reflexFree) whose receive box the ball enters first within Bot.ReflexHorizon (the
 -- team's reaction after the ball was sent; a legal touch, BotBrain.reflexTouchNo; ties: the lower id) takes
 -- BotBrain.reflexTask: it stops, takes the stance and presses at the entry. Its task is then the team's claim, so
 -- one body per team per ball. Nothing at Bot.Reflex 0. Returns how many bodies took one.
+-- Bot.Reflex 2 adds A-202's runtime trigger on each team after its reflex (rescueTeam): when the team's bot owner of the
+-- live ball (BotDriver.ownerContact) has not touched it by BotDriver.rescueAt (a touch makes a new ball) and the ball
+-- hasn't landed, the team's backup, else the free body nearest the ball, dives (adapter.rescueDive). Not when a
+-- teammate already plays it (a planned backup dive / press, a live press, a dive on this ball). A human owner is never
+-- covered (only bodies own; a human's ball leaves no bot owner task). Rescues are reported through adapter.rescued.
 function BotDriver.reflex(a: ReflexAdapter, g: number): number
 	local n = 0
 	for _, team in a.teams() do
@@ -1643,6 +1825,9 @@ function BotDriver.reflex(a: ReflexAdapter, g: number): number
 		end) then
 			n += 1
 		end
+		inScope(a.scope, team, function()
+			return rescueTeam(a, g, team)
+		end)
 	end
 	return n
 end

@@ -4840,6 +4840,12 @@ function BotBrain.backupWorth(slack: number, offTarget: number?, ownerHuman: boo
 		or (offTarget ~= nil and offTarget > Tune.get("Bot.BackupOffTarget"))
 end
 
+-- R-069 fix 2 / A-062 (Bot.Reflex 2): whether a backup placed with press kind `kind` (nil = cover only, or no spot)
+-- tries the backup dive. Never behind a human owner (A-202 / A-047: the human's ball is his).
+function BotBrain.backupDives(kind: string?, ownerHuman: boolean): boolean
+	return kind == nil and BotBrain.reflexMode() >= 2 and not ownerHuman
+end
+
 function BotBrain.backupDecideAt(ownerPress: number): number
 	return ownerPress + 2 * BotLimits.get("VirtualLatency") + 1 / 60
 end
@@ -4966,6 +4972,8 @@ function backup(
 	end)
 	local decideAt = BotBrain.backupDecideAt(own.pressAt or t)
 	local ball = Trajectory.positionAt(w.traj, decideAt)
+	local ownerView = byId[ownerId]
+	local ownerHuman = ownerView ~= nil and ownerView.human == true
 	for _, bid in order do
 		local b = byId[bid.id]
 		local spot, kind = BotBrain.backupPlace(
@@ -4983,7 +4991,8 @@ function backup(
 		-- R-069 fix 2 / A-062 (Bot.Reflex 2): a backup with no press (cover only, or no reachable spot) dives instead
 		-- when a searched dive from its decision time on plays the ball (BotBrain.backupDive). Its dive starts no
 		-- earlier than decideAt, so a touch it has seen replans the team first: it dives only on a visibly missed ball.
-		local bdive = if kind == nil and BotBrain.reflexMode() >= 2
+		-- A-202: never behind a human owner (BotBrain.backupDives)
+		local bdive = if BotBrain.backupDives(kind, ownerHuman)
 			then BotBrain.backupDive(w, b, w.traj, decideAt)
 			else nil
 		if bdive then
@@ -5190,11 +5199,17 @@ end
 -- be (R-063's dive search, BotBrain.diveOptions from `decideAt` = BotBrain.backupDecideAt(owner's press): no dive
 -- starts before the owner's touch could be seen). A "backup" task (never the ball's owner: BotBrain.ownsBall) that
 -- runs to the dive's start by the press and dives (diveTask's shape, the difficulty's frame noise on the press).
--- nil = no searched dive plays the ball from then.
-function BotBrain.backupDive(w: World, b: BotView, traj: Trajectory.Trajectory, decideAt: number): Task?
+-- nil = no searched dive plays the ball from then. Also the option it came from (A-202's runtime trigger tests a human's
+-- claim at its ball point).
+function BotBrain.backupDive(
+	w: World,
+	b: BotView,
+	traj: Trajectory.Trajectory,
+	decideAt: number
+): (Task?, DiveOption?)
 	local o = BotBrain.bestDive(BotBrain.diveOptions(w, b, traj, math.huge, decideAt))
 	if not o then
-		return nil
+		return nil, nil
 	end
 	return {
 		kind = "backup",
@@ -5203,7 +5218,8 @@ function BotBrain.backupDive(w: World, b: BotView, traj: Trajectory.Trajectory, 
 		facing = o.dir,
 		diveAt = math.max(o.diveAt + noise(w), decideAt), -- the noise never moves it before the decision
 		diveDir = o.dir,
-	}
+	},
+		o
 end
 
 -- Whether a body's task claims the live ball (REFLEX_CLAIMS kind).

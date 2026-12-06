@@ -549,8 +549,10 @@ return function(test)
 	test(
 		"R-069 fix 2 / A-062: ownersMiss with Bot.Reflex 2: the backup dives for the visibly missed ball and saves more than at 0",
 		function()
-			-- seed 8502, 20 rallies (measured: backup saves 1 at Bot.Reflex 0, 3 at 2; seeds 8500-8509: 15 -> 28). A
-			-- backup with no press dives (BotBrain.backupDive), never before the owner's touch could be seen.
+			-- seed 8502, 20 rallies (measured: backup saves 1 at Bot.Reflex 0, 3 at 2; seeds 8500-8509: 15 -> 28, then
+			-- 15 -> 86 with A-202's runtime trigger: 59 runtime dives). A backup with no press dives (BotBrain.backupDive),
+			-- and a missed owner's ball is dived for by the backup / nearest free body (BotDriver.reflex's rescue), never
+			-- before the owner's touch could be seen.
 			local saves: { [number]: number } = {}
 			local dives = 0
 			for _, mode in { 0, 2 } do

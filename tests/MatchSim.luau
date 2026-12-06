@@ -2633,6 +2633,38 @@ local function reflexAdapterOf(sim: Sim): BotDriver.ReflexAdapter
 				params = { entry = entry, pressAt = task.pressAt, at = sim.byId[id].pos },
 			})
 		end,
+		-- A-202 (Bot.Reflex 2): the runtime dive, the R-063 search from where the body stands, decided now
+		rescueDive = function(team: string, id: number, g: number): (Task?, Vector3?)
+			local ball = sim.ball :: Ball
+			local w: BotBrain.World = {
+				now = g,
+				dt = sim.dt,
+				traj = ball.traj,
+				plan = ball.plan,
+				kind = ball.kind,
+				toucher = ball.toucher,
+				rally = sim.rally :: any,
+				bots = view(sim),
+				oneVsOne = oneVsOne(sim),
+				rng = rngOf(sim, "plan", team),
+				difficulty = level(sim),
+			}
+			for _, v in w.bots do
+				if v.id == id then
+					local task, o = BotBrain.backupDive(w, v, ball.traj, g)
+					return task, if o then o.ball else nil
+				end
+			end
+			return nil, nil
+		end,
+		rescued = function(id: number, task: Task, ownerId: number)
+			bump(sim, "reflexDives")
+			emit(sim, "decision", {
+				bot = id,
+				action = "reflexDive",
+				params = { owner = ownerId, diveAt = task.diveAt, at = sim.byId[id].pos },
+			})
+		end,
 		scope = scopeOf(sim),
 	}
 	reflexAdapters[sim] = a

@@ -2308,3 +2308,52 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   the bump stance on a bot's planned ball, `yieldToHuman` > 0 and 0 `reflexes` on that ball.
 - **Next (B):** A-202's runtime trigger (mode 2: owner miss → backup / nearest `reflexFree` body dives; human owner never) → the mode 2
   decision arm (on top of T-209, 0 invariant fails) → T-218 → the CommitMatch 2 re-run + flip → R-077 item 4 → T-204.
+
+### A-202 runtime trigger — BUILT inside `Bot.Reflex` 2 (owner miss → backup / nearest free body dives); default hash **5afd20dc** unchanged; ownersMiss saves 15 → 86; decision arm next (Coder B)
+- **Pick:** CURRENT ORDER B line (2:10 AM Dec 6): R-210 done (10eb9df2) → **A-202's runtime trigger**. Claim 73a7258d. No pending X-### for B;
+  no open blocker / major review for lane B besides R-069 itself (this is its fix 2 part 2).
+- **Code (`src/shared/BotDriver.luau`, inside `BotDriver.reflex`, after each team's reflex press, in the team's scope):**
+  - `BotDriver.ownerContact(b, t0)`: the bot owner's planned contact on the live ball: a receive / free task's press (pending, or the
+    live press's start), a dive task's start + `Dive.Duration` (pending or under way); nil when it is not after the ball's `t0` (stale:
+    the owner's own touch made this ball). `BotDriver.rescueAt(contact, frame)` = contact + 2 × VirtualLatency + frame (the driver's
+    frameDt, `adapter.step()`: class F).
+  - A per-adapter, per-team **watch** (weak table keyed by the adapter: no API change for callers that don't opt in) keeps the owner's
+    id and contact after the driver clears `pressAt` / `diveAt`; a new ball (any touch, the owner's too) resets it; the owner's task
+    leaving receive / free / dive (a replan, or `yieldToHuman`'s base) drops it; `done` = the trigger ran (once per team per ball).
+  - At `g >= rescueAt` with the ball not landed: nothing when a teammate already plays it (**A-202 addendum:** a planned `backup` dive or
+    press still due, a live press, a dive started on this ball: exactly one diver, the planned one). Else the candidates: the team's
+    `backup` task holder(s) first (by id), then the `reflexFree` bodies by flat distance to the ball now (ties: lower id); never the
+    owner, never a yielded body (R-210 rule 2, for backups too), only a legal touch (`reflexTouchNo`). The first for which the new
+    adapter hook `rescueDive(team, id, g)` gives a dive whose ball point no human claims (`claimed(team, point, g)`, R-210 rule 1) takes
+    it (`task.reflex = true`), reported through `rescued(id, task, ownerId)`.
+  - **A human owner is never covered:** only driver bodies (bots) can be the watched owner; a human's ball leaves no bot owner task.
+    And the plan-time half had a gap: `backup()` behind a **human** owner could take `backupDive` at mode 2. Now gated by the pure
+    `BotBrain.backupDives(kind, ownerHuman)` (cover-only backup, mode 2, owner not human).
+  - `BotBrain.backupDive` also returns its `DiveOption` (the ball point for the claim test).
+  - Wiring: `tests/MatchSim` (`rescueDive` = `backupDive` on a world at g with the plan stream; `reflexDives` counter + `reflexDive`
+    decision event) and `BotService` (same via `world(...)` at `now()`; `reflexDives` counter + RecorderService event).
+  - Config `Bot.Reflex` comment: mode 2 now names both halves.
+- **Rows:** `Reflex.spec` +5: ownerContact / rescueAt (pending press, live press, spent press, dive pending / under way, stale, backup
+  never owns); **owner missed → the backup dives on the first frame at / after the trigger at 30 / 60 / 144** (one per ball; the backup
+  before a nearer free body; within one frame of the nominal time; 30 vs 144 ≤ 1/30 apart); owner touched in time (a new ball) /
+  landed first / mode 0 / mode 1 / no hook / a 4th touch → nothing; no backup → the nearest free body (a charging nearer one skipped;
+  no dive for it → the next); a planned backup dive / press / dive under way → nobody asked; a human owner → nothing; the owner yields
+  mid-ball → the watch drops; a human claim at the dive's ball point → no dive, asked once; a yielded backup → the next body.
+  `DiveSearch.spec`: `backupDives` per mode (never behind a human owner; never with a press). `MatchLog.spec` ownersMiss comment updated.
+  **Mutations 17 of 17 killed** (run, reverted): rescueAt without the frame; no landed check; `done` never set; teamPlays dropped;
+  backups not first; the stale-contact check; the new-ball reset; the owner-left drop; the yielded check for backups; the claim test;
+  the touch rule; mode ≥ 1; a dive's contact = its start; the live press not read; the nearest sort reversed; a started dive not a
+  claim; `backupDives` without the human check.
+- **ownersMiss** (owners never press), seeds 8500–8509 × 20 rallies, 60 fps: backup saves **15 (mode 0) → 86 (mode 2)** (was 28 with
+  the plan-time half only); 67 backup-task Dive touches, 59 runtime dives; **0 rejected, 0 invariant fails**.
+- **Flag 0:** `default_hash --record` → **5afd20dc** unchanged (inputs e78261ab6383, then fd29d50b26ab on the final tree after a type
+  annotation and making `teamPlays` walk the sorted ids (no new keyed loop for the DeterminismLint allowance); tools/default_hash.txt in this commit).
+- **Checks:** first `check_all` caught an analyze type error (the watch map's value type) and DeterminismLint (BotDriver 14 keyed loops vs
+  13 allowed); both fixed in code, not in the allowance. **After the rebase onto d1c90d38** (A d68f42a4: T-208 part C items 3 + 4, Config):
+  `default_hash --record` → **5afd20dc** (inputs a88756d37689) and `check_all` **PASS: all 7 checks** again (3150 passed + 169 cached + 3 pending = 3322). Final `lune run tools/check_all` **PASS: all 7 checks** (test_all 948 passed +
+  2369 cached + 3 pending = 3320; default hash 5afd20dc -> 5afd20dc; only WARN: the Architect's TASKS header size).
+- **Not done here:** the mode-2 **decision arm** (A-187 one-team arm, teamparams A `{"Bot.Reflex": 2}` vs `{}` + swap, seeds 8500–8559,
+  on top of T-209, 0 invariant fails; FLIP 2 or KILL per A-202). It is the next item in my order; it measures both halves together.
+- **No Studio** (server-side bot decision, flag 0). Owed (lane A, low priority, only if mode 2 is flipped): a Bots6 look at a runtime
+  dive (`[NET]` reflexDives > 0, 0 rejected touches) and R-210's row with a human in the stance (no runtime dive on his ball).
+- **Next (B):** mode 2's decision arm → T-218 → the CommitMatch 2 re-run + flip → R-077 item 4 → T-204 → the SHARED POOL.
