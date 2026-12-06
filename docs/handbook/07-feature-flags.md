@@ -69,6 +69,8 @@ experiment flag until then (A-169).
 | `Bot.DiveSearch` (B, R-063 fix 3) | **FLIPPED** to mode 1 (B eac317f, A-187 one-team arm: the search team digs +4.4, its receiving side-out +7.9, point share 53.0 %, sets won 77.5 %; in-system dig passes −7.5). **New default hash a1ba1027.** No bot flag is undecided now; the only BUILT flag left is `Anim.RunSmear` (T-168.S1). The audits still use `diveStart`: T-204 |
 | `Bot.CommitMatch` (B, R-069 fix 3) | **MEASURED** (7ace247: one-team arm fails A-187: dig −9.6, receiving side-out −15.8, point share 44.2 %) → A-194: one variant (b) `CommitMatch` 2, then FLIP or KILLED |
 | `Bot.CoverHold` (B, R-069 fix 4) | **FLIPPED** (B 021282d, A-199: one-team arm neutral, a visible behaviour fix; phase standard vs a1ba1027 SAME on side-out / kill / dig). **New default hash 5afd20dc** (was a1ba1027). |
+| `Bot.Reflex` (B, R-069 fix 2 + A-062) | **KILLED (kept)** (B 9e8ad59f, A-202's declared rule: mode 2's one-team arm dig +0.2 [−0.4, 0.8] doesn't rise; receiving side-out −0.0 [−1.0, 1.0], point share 50.0 %, 0 invariant fails; mode 1 alone was inert). Hash 5afd20dc unchanged. Dead branches → T-160 item 5 cleanup |
+| `Anim.ReceiveContact.Rigid` (A, T-208 part A) | **BUILT**, 0 (A 9fb30348): the rigid receive platform; decided by the human's with / without on T-208's re-shoot. Client pose only. **Undecided now 3 of 4** (`Bot.CommitMatch`, `Anim.RunSmear`, this) |
 
 ## Ideas parked (not code)
 

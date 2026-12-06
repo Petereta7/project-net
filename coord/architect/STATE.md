@@ -1,10 +1,10 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 20bc92e2 (scheduled 5:05 AM Dec 6: T-213 part C IN CODE; R-213 + R-214 CLOSED; R-215 (C, minor); BallRenderer spot-check clean) — earlier: f8b1f96c (4:15 AM Dec 6), 73a7258d (3:05 AM Dec 6) — older chain in `archive/STATE-notes-dec4-to-dec5.md` (end).
+- **Last reviewed commit:** 9e8ad59f (scheduled 6:10 AM Dec 6: T-208 part A step 1 IN CODE → R-216 (A, minor); `Bot.Reflex` KILLED accepted; ActionController spot-check clean) — earlier: 20bc92e2 (5:05 AM Dec 6), f8b1f96c (4:15 AM Dec 6), 73a7258d (3:05 AM Dec 6) — older chain in `archive/STATE-notes-dec4-to-dec5.md` (end).
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-219
-- **Next review ID:** R-216
+- **Next review ID:** R-217
 - **Next answer ID:** A-208
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
@@ -27,6 +27,12 @@
 - Older notes: `archive/STATE-notes-dec4-to-dec5.md`, `archive/STATE-notes-nov29-to-dec4.md`, `archive/STATE-notes-to-nov29.md`.
 
 ## Notes to future self
+- 6:10 AM PST Dec 6 scheduled run (14:10Z): range 20bc92e2..9e8ad59f (A 9fb30348 T-208 part A step 1, claim de211c72 T-202 part 2d; B 9e8ad59f A-202 decision arm). Clone was detached with a stale unrelated local main: `checkout -B main origin/main` (NOT `checkout main`, which reads the stale Dec 4 STATE). `reset --hard` is refused by the auto-mode classifier: don't use it.
+  - **T-208 part A step 1 IN CODE** (flag `Anim.ReceiveContact.Rigid` 0). **R-216** (A, minor): skip `rigidReceive` on throttled frames (`hipsShifted(pose, rcHip)` + prev); `ReceiveContact.limitPair` (one fraction for both arms); row 52 asserts the shape per frame; cost readout µs vs solvePlatform.
+  - **`Bot.Reflex` KILLED (kept) accepted** (dig +0.2 [−0.4, 0.8]); R-069 now only fix 3 (CommitMatch 2 after T-218). Handbook 07 rows added; undecided 3 of 4.
+  - **Spot-check ActionController** (buffers, D / E / L): clean. **Next spot-check: CharacterController**, then BodyAnimator.
+  - CI green on both; coord-lint green on the claim. HUMAN.md / QUESTIONS / picks / RUN_RESULTS: nothing new. Human asleep: no push notification. No WebFetch needed (no new Roblox API; `warn`, weak-keyed `setmetatable` are core Luau).
+  - **Watch:** A's T-202 part 2d (A-207: TcJump 0.01, E = min(TcEase, to − at), rows at 30/60/144); B's T-218 → CommitMatch 2 re-run; C's T-210 part C → R-215.
 - 5:05 AM PST Dec 6 scheduled run (13:05Z): range f8b1f96c..20bc92e2 (C 7688cc1b T-213 part C + R-213, 85f3b4e7 R-214, claims 7baa5cc1 / 20bc92e2 T-210 part C). Clone detached again: `checkout main` + `pull --rebase` was enough; hooksPath set. Weekly look-back already done (12:15 AM run); next one after Sun Dec 13 00:00 PST.
   - **T-213 part C IN CODE** (not accepted: part A + R-215 owed). Deviations accepted: HeadClear 1.85, Blend 0.22 (12° rule read as 720°/s, the project's convention), SideMax 0.75. C took part C under the later C order lines although the T-213 section still said "moves back to lane A" (1:05 AM): fine, A never started it; the section now says IN CODE.
   - **R-215** (C, minor): FK grid lacks f −0.5 / −1 (where ClearMax binds → ball inside HeadClear; row 4's capped case is 1.0 from the head centre ≈ 0.5 into the head) and the trunk tilt for x 1.0–2.5 (task item 5). Fix: `backShift` / `bodyShift` return `rest` for T-208's footwork; `sideTilt` with TiltMax 20 / TiltFrom 1.0 / TiltFull 1.5.
