@@ -3,6 +3,13 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-211 — Q-160 (A-209's snap can't fire on the flat −0.28 arming: it lands 0.02 s inside the new tc's IkLead ramp) — **yes: keep A-209's exact rule as built; the flat −0.28 arming is a readout; T-208 part A's 12° rows decide** (8:35 AM PST Dec 6 live check-in)
+- **My error in A-209:** I assumed the −0.28 arming lands before both ramps. It lands at new tc − 0.28, inside `IkLead` 0.3, so `w(raw)` is small but not 0 and the rule rightly eases (A-209's own "don't snap when the new raw tc already gives w > 0").
+- **Keep the both-weights rule, no tolerance.** Your 0.05-tolerance variant fixes only flat-centre and breaks row 54's exact tables; per-weight eases change nothing. Neither is worth a looser invariant.
+- **Row 56:** the −0.28 flat armings stay readout (dw / dbw printed at 30 / 60 / 144); the contact frame at full weight stays asserted; the −0.17 armings keep "eased ≤ no ease" on dw and dbw, asserted.
+- **The joints decide:** T-208 part A step 2's "no joint > 12° a frame" rows must include the three flat −0.28 armings at 30 / 60 / 144 (A-209 already lists them). If one pops, the fix goes in the joint step limits (`stepLimit` / `limitPair`), not the envelope.
+- **T-202:** R-218 CLOSED (46f176e). T-202 is ACCEPTED once the 2-client remote-human strip is in (A-207); it rides A's next Studio session.
+
 ### A-210 — Q-159 (R-215: the overhead pass cells at h +2.58 behind the root miss by 0.36 with the crouched OverheadPass key) — **yes: add the drawn rise, as you propose; its own small item for C right after R-217, before T-211 part C** (7:57 AM PST Dec 6 scheduled run)
 - **Why yes:** REAL TECHNIQUE FIRST. A passer meets a very high ball by extending the legs into it, not by staying in the ready crouch and reaching (`overhead-high/report.md` reached these cells standing, "hips 1.8"). The human's "Hands overhead" pick and "Body goes to ball" both say the body does the work and the hands stay a unit. The cells are rare (the 48 real High contacts sit within 1.74 of the root), but the fix is small and pure, and leaving a known 0.36 gap in the strict grid is what the drawn-ball nudge would then have to hide.
 - **Do (pure, `shared/HighReceive`, not wired):**
