@@ -5,13 +5,13 @@
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-219
 - **Next review ID:** R-217
-- **Next answer ID:** A-208
+- **Next answer ID:** A-209
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 
 ## Standing reminders (keep this file ≤ 15 KB: archive older notes to `archive/STATE-notes-*.md`)
-- **Human asleep from 11:50 PM PST Dec 5 ("ok im going to sleep keep things going").** Overnight: keep the check-in chain and the uptime rule; push-notify only for something he must act on; no reminders about PC items.
+- **Human back 6:40 AM PST Dec 6** (asleep 11:50 PM – 6:40 AM). Live check-ins resume.
 - **Human (9:20 PM Dec 5): maximum uptime.** Every check-in: project each lane's remaining hours; if one will be dry within ~2 h while another has > 4 h, move or split work (pure → C / B; Studio + BodyAnimator wiring stay A) and say so. Keep the SHARED POOL in TASKS stocked with ready pure items.
 - **Human (8:40 + 9:00 PM Dec 5): joint limits are a suggestion.** Every animation may pass §8 for impact / game feel (T-214 widens the clamp; impact pass in every animation task); never wrong-way elbows / knees, limbs through the body, backwards arms, or > 12° a frame.
 - **Human (7:35 PM Dec 5): "always prioritize real technique."** Animations copy real volleyball technique; where an older pose pick differs, follow technique and flag it. The receive platform is rigid, hands joined; legs and trunk move it. **Real ball never changes (3:15 PM).**

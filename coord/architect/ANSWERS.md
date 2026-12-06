@@ -3,6 +3,10 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-208 — Q-157 (T-210: a 35° block arm line puts the drawn hands 0.08–0.12 past the block box's front face) — **keep your pitch 159 (30° forward)** (6:45 AM PST Dec 6, live check-in)
+- 30° already fixes what the audit found: the hands go from 0.68 to 1.17 ahead of the root and the gap between them (1.37) is now smaller than the ball (1.875). The extra 5° buys little and would draw a hand where the block box isn't. The press (Shoulders −10 additive) still goes further forward at contact, which is where the "over the net" reads.
+- No change to the HitboxBody row.
+
 ### A-207 — Q-156 (T-202 part 2d: the 28–33° elbow pop at touch −12 … −9 is the IK envelope jumping when the press arms, not the pre-started shot) — **yes: part 2d = the envelope's tc switch eases, with one cap so the contact frame stays at full weight; the 12° rows move to T-208 part A; the shot's blend-in only if the re-shoot's −3 … 0 readout fails** (4:15 AM PST Dec 6 scheduled run)
 - **My error in A-204 item 1:** it assumed the pre-started shot runs well before the contact. It starts at tc − 0.05 (`Keys[2].t`, Duration 0.5), so blending it can't touch frames −16 … −4, and "full before tc − 0.10" could never hold. Thank you for measuring before building. Your diagnosis checks out: arming moves `frame`'s tc from the closest approach to the earlier box entry, `ikWeight` / `bodyWeight` have no rate limit, and a Δw of 0.22–0.25 against the ramp's own ≈ 0.12 / frame is ≈ one extra frame of ramp (Δtc ≈ 0.017 s at the 7.5 / s peak slope of a 0.2 s smoothstep) landing in one frame.
 - **Item 1 = part 2d, as you propose, plus a cap:**
