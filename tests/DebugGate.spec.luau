@@ -2,11 +2,39 @@
 -- T-114 part 2: src/server/DebugGate, the one rule for when the NetDebug bridges exist (Studio, or an engine-test task).
 
 local fs = require("@lune/fs")
+local luau = require("@lune/luau")
 local DebugGate = require("../src/server/DebugGate")
 local expect = require("./expect")
 
 local function strip(src: string): string
 	return (string.gsub(src, "%-%-[^\n]*", ""))
+end
+
+-- DebugGate.luau loaded with a fake `game` / `workspace`, so a row can run `on()` itself (Lune has no engine globals).
+-- `asked` collects the attribute names `on()` reads.
+local function gateWith(studio: boolean, attrs: { [string]: unknown }, asked: { string }): typeof(DebugGate)
+	local runService = {
+		IsStudio = function(_self)
+			return studio
+		end,
+	}
+	local env = {
+		game = {
+			GetService = function(_self, name: string)
+				assert(name == "RunService", `unexpected service {name}`)
+				return runService
+			end,
+		},
+		workspace = {
+			GetAttribute = function(_self, name: string)
+				table.insert(asked, name)
+				return attrs[name]
+			end,
+		},
+	}
+	local chunk =
+		luau.load(fs.readFile("src/server/DebugGate.luau"), { debugName = "DebugGateEnv", environment = env })
+	return chunk()
 end
 
 return function(test)
@@ -65,6 +93,34 @@ return function(test)
 				string.find(rec, "RecordMatches == true and DebugGate.on()", 1, true),
 				"recorder gate"
 			)
+		end
+	)
+
+	-- Mutation rows (STANDBY, Coder C, Dec 5): a 13-mutant sweep over src/server/DebugGate.luau, run against this spec,
+	-- left 7 survivors, all in `on()` (no row ran it: `return true` there would open every NetDebug bridge on a live
+	-- server). The row below kills 4 (on() always true, IsStudio() replaced by true / negated, the attribute read replaced
+	-- by true). The other 3 are equivalent (no result differs):
+	-- * on() reading the literal "NetEngineTest" instead of ENGINE_ATTRIBUTE: the same name (row 1 pins it);
+	-- * allowed's `isStudio == true` -> `isStudio`: isStudio is a boolean (IsStudio() returns one);
+	-- * on() passing (attribute == true, IsStudio()) swapped: allowed is an `or` of the two `== true` tests.
+	test(
+		"mutation: on() is Studio or the engine attribute exactly true, read from the live engine",
+		function()
+			local values: { unknown } = { true, "true", 1, false, 0 }
+			for _, studio in { true, false } do
+				for i = 0, #values do
+					local attr = values[i] -- i = 0: attribute not set (nil)
+					local asked = {}
+					local gate = gateWith(studio, { NetEngineTest = attr, NetEngineTest2 = true }, asked)
+					local want = studio or attr == true
+					expect.equal(gate.on(), want, `studio {studio}, attribute {tostring(attr)}`)
+					if not studio then
+						expect.equal(asked[1], "NetEngineTest", "reads the engine attribute")
+					end
+				end
+			end
+			-- a live server (not Studio, no attribute) never has the bridges
+			expect.equal(gateWith(false, {}, {}).on(), false)
 		end
 	)
 end

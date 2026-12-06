@@ -1217,3 +1217,23 @@
   restore of yours read my copy. I use `.cache/t207-*` names inside my own worktree from now on.
 - **Checks after the follow-up:** `[check_all] PASS: all 7 checks (737 s; step 4 local; cache + affected 22 of 298 specs)`; test_all 225
   passed + 3030 cached + 1 unaffected + 2 pending = 3258.
+
+### STANDBY DebugGate mutation rows — DONE: 13-mutant sweep, `on()` had no row (7 survivors); 1 new row kills 4, 3 equivalent (Coder C)
+- **Pick:** lane C's queue is done (T-207 a4eedff + follow-up 5aa2a87 await review; R-193 part 2 fixed at a287fac, Studio row owed by
+  A); T-177 waits on the human's key; B's open items are bot files. Handbook 04 standby "add a missing mutation row":
+  `tests/DebugGate.spec` had no mutation notes, and DebugGate is the one rule for when the server's NetDebug bridges exist (trust,
+  lane C). Claim c8bee61.
+- **Sweep:** 13 mutants over `src/server/DebugGate.luau` (allowed's two tests, `or`, the attribute name, and `on()`'s IsStudio /
+  attribute read / return) vs its spec: **6 killed, 7 survived, every survivor in `on()`**: no row ran it, so `on()` returning
+  `true` (every debug bridge on a live server) passed the spec. Driver: a throwaway script in `.cache/` (not committed).
+- **Row (`tests/DebugGate.spec.luau`, `mutation:` row, fast):** the module loaded with a fake `game` (RunService.IsStudio) and
+  `workspace` (GetAttribute) via `luau.load` + `environment` (Signal.spec's pattern); `on()` over Studio true / false × the
+  attribute nil / true / "true" / 1 / false / 0 equals `studio or attr == true`, reads `NetEngineTest`, and a live server (not
+  Studio, no attribute) gives false.
+- **After: 10 of 13 killed, 3 equivalent** (reasons in the spec's comment: the literal attribute name, `isStudio == true` vs
+  `isStudio` on a boolean, `on()` passing the two tests swapped into an `or`).
+- **Hash:** tests only, no src change; a1ba1027.
+- **Checks:** `[check_all] PASS: all 7 checks (429 s; step 4 local; cache + affected 22 of 298 specs)`; test_all 232 passed +
+  3024 cached + 1 unaffected + 2 pending = 3259.
+- **Studio:** none.
+- **Next (C):** STANDBY until a lane-C item is queued; T-177 after the human's key.
