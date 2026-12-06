@@ -70,7 +70,16 @@
 --     released: settle(offset, along, since, limit) = decay x a fade over the second half of `limit`, `limit` = the
 --     smaller of Ball.ReconcileTime and the time to the path's next bounce / net hit / landing, so the ball is back on
 --     its real path before then. Never above CheatMax.
+--   * diveSide(mirror) / diveFrame(state, key, traj, t, dt, root, mult, radius, p) (T-202 part 2c item 10, dive contacts):
+--     the dive's reaching arm (the pancake's right hand, the left when the dive is mirrored) puts its forearm point on
+--     the ball at the dive box's entry, the moment the dive's touch fires for everyone (ActionController fireDive / the
+--     bots / a remote client: automatic, no click): entryTime(kind "Dive") over the Horizon, the platform on the ball
+--     along n = normalize(-vIn + vOut) with vOut = TouchMath.diveVelocity's pop (blockerSide(root): fireDive's) and the
+--     dig bias, weighted by ikWeight. Once the drawn time passes that contact it is latched for the dive `key` (the
+--     shot): the outgoing path (which starts inside the box) is never re-aimed at, the weight releases over IkRelease and
+--     the dive is done (nil) until a new key. nil = no entry ahead (nothing latched).
 
+local BallSim = require("./BallSim")
 local PoseMath = require("./PoseMath")
 local TouchMath = require("./TouchMath")
 local Trajectory = require("./Trajectory")
@@ -1130,6 +1139,56 @@ function ReceiveContact.frame(
 		b = b,
 		zones = zones,
 	}
+end
+
+-- T-202 part 2c item 10: the dive's reaching arm and its forearm contact (see the header).
+export type DiveState = { key: any?, tc: number?, target: Vector3?, n: Vector3?, done: boolean? }
+export type DiveOut = { w: number, target: Vector3, n: Vector3, tc: number, latched: boolean }
+
+function ReceiveContact.diveSide(mirror: boolean): string
+	return if mirror then "Left" else "Right"
+end
+
+function ReceiveContact.diveFrame(
+	state: DiveState,
+	key: any,
+	traj: Trajectory.Trajectory,
+	t: number,
+	dt: number,
+	root: CFrame,
+	mult: number,
+	radius: number,
+	p: Params
+): DiveOut?
+	if state.key ~= key then
+		table.clear(state)
+		state.key = key
+	end
+	if state.done or not finite(t) then
+		return nil
+	end
+	local tc, target, n = state.tc, state.target, state.n
+	if tc and target and n and t > tc + 1e-4 then
+		-- the contact is behind: latched (the touch's new path starts inside the box; never re-aim at it)
+		local w = ReceiveContact.ikWeight(t, tc, dt, p)
+		if not (w > 0) then
+			state.done = true
+			return nil
+		end
+		return { w = w, target = target, n = n, tc = tc, latched = true }
+	end
+	local e = ReceiveContact.entryTime(traj, t, root, mult, p.Horizon, p.ScanStep, "Dive")
+	if e == nil then
+		state.tc, state.target, state.n = nil, nil, nil
+		return nil
+	end
+	local ball = Trajectory.positionAt(traj, e)
+	local vIn = Trajectory.velocityAt(traj, e)
+	local g, k = BallSim.feelFor("Dive")
+	local vOut = TouchMath.diveVelocity(ball, TouchMath.blockerSide(root), g, k)
+	local at, normal = ReceiveContact.platform(ball, vIn, vOut, radius, ball - root.Position, true, p)
+	state.tc, state.target, state.n = e, at, normal
+	return { w = ReceiveContact.ikWeight(t, e, dt, p), target = at, n = normal, tc = e, latched = false }
 end
 
 return ReceiveContact

@@ -593,8 +593,19 @@ function ArmReach.jointPos(side: Side, torsoCF: CFrame, pose: Pose, rig: ArmRig)
 end
 
 -- T-202 part 2a: the pose's forearm platform point (ReceiveContact.forearmPoint: `proximal` studs up each forearm from
--- the wrist, midway between the arms).
-function ArmReach.platformPoint(torsoCF: CFrame, pose: Pose, rig: ArmRig, proximal: number): Vector3
+-- the wrist, midway between the arms). T-202 part 2c item 10: `sides` = one arm ({ "Right" } / { "Left" }, the dive's
+-- reaching arm) gives that forearm's own point; default both.
+function ArmReach.platformPoint(
+	torsoCF: CFrame,
+	pose: Pose,
+	rig: ArmRig,
+	proximal: number,
+	sides: { Side }?
+): Vector3
+	if sides and #sides == 1 then
+		local e, w = ArmReach.jointPos(sides[1], torsoCF, pose, rig)
+		return ReceiveContact.forearmPoint(w, w, e, e, proximal)
+	end
 	local le, lw = ArmReach.jointPos("Left", torsoCF, pose, rig)
 	local re, rw = ArmReach.jointPos("Right", torsoCF, pose, rig)
 	return ReceiveContact.forearmPoint(lw, rw, le, re, proximal)
@@ -603,7 +614,9 @@ end
 -- T-202 part 2a: both arms solved so the forearm platform point (not the hands) lands on `target`. Each hand aims at
 -- the target plus its own offset from the platform point (the arms keep their spacing and their straight elbows);
 -- each further pass moves both hand targets by what the platform point still misses. Returns the solved angles per
--- side ({ pitch, roll, yaw, elbow }) and the platform point's miss (studs) after the last pass.
+-- side ({ pitch, roll, yaw, elbow }) and the platform point's miss (studs) after the last pass. T-202 part 2c item 10:
+-- `sides` = the arms that solve (default both); one arm ({ "Right" }: the dive's reach) puts its own forearm point on
+-- the target and leaves the other arm alone (no entry for it in the result).
 function ArmReach.solvePlatform(
 	torsoCF: CFrame,
 	pose: Pose,
@@ -612,11 +625,13 @@ function ArmReach.solvePlatform(
 	soft: number,
 	proximal: number,
 	passes: number,
-	start: { [Side]: { number } }?
+	start: { [Side]: { number } }?,
+	sides: { Side }?
 ): ({ [Side]: { number } }, number)
-	local fp = ArmReach.platformPoint(torsoCF, pose, rig, proximal)
+	local arms = sides or BOTH
+	local fp = ArmReach.platformPoint(torsoCF, pose, rig, proximal, arms)
 	local aim: { [Side]: Vector3 } = {}
-	for _, side in BOTH do
+	for _, side in arms do
 		aim[side] = ArmReach.handPos(side, torsoCF, pose, rig) + (target - fp)
 	end
 	local solved: { [Side]: { number } } = {}
@@ -624,17 +639,17 @@ function ArmReach.solvePlatform(
 	local miss = (target - fp).Magnitude
 	for _ = 1, math.max(1, math.floor(passes)) do
 		local out = pose
-		for _, side in BOTH do
+		for _, side in arms do
 			local a, b, y, e = ArmReach.solve(side, torsoCF, pose, aim[side], rig, soft, warm and warm[side])
 			solved[side] = { a, b, y, e }
 			out = ArmReach.apply(out, side, a, b, y, e, 1)
 		end
-		local gap = target - ArmReach.platformPoint(torsoCF, out, rig, proximal)
+		local gap = target - ArmReach.platformPoint(torsoCF, out, rig, proximal, arms)
 		miss = gap.Magnitude
 		if miss < 0.01 then
 			break
 		end
-		for _, side in BOTH do
+		for _, side in arms do
 			aim[side] += gap
 		end
 		warm = solved

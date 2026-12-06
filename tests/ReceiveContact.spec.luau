@@ -172,8 +172,31 @@
 --   (m37) entryWindow gives a remote human the Horizon: row 36 fails.
 --   (m38) entryTime's Dive kind uses the receive sweep: row 38 fails.
 --   (m39) entryWindow gives a bot nil (bots keep the closest approach): rows 36 and 37 fail.
+-- T-202 part 2c item 10, dive contacts (Coder A):
+--  40. one arm: diveSide (right, left when mirrored); platformPoint with one side = that forearm's own point (Proximal
+--      up from its wrist), not the midpoint of both; solvePlatform with { side } on the DiveContact pose lands that
+--      forearm point on reachable targets (a 6-pass miss <= 0.05) within 0.15 with the wired Passes, returns no angles
+--      for the other arm, and the hand itself sits off the target (the forearm lands, not the hand).
+--  41. diveFrame on balls falling into the dive box at 30 / 60 / 144: before the touch tc = the dive box's entry (a
+--      0.1 ms sweep, within 2 ms) and the target sits on the ball's surface there along n (radius), n tipped toward
+--      TouchMath.diveVelocity's pop; weight full on the touch frame; then the ball swaps to TouchMath.buildDive's
+--      outgoing path (which starts inside the box): tc and the target stay latched, the weight is 0 by tc + frame +
+--      IkRelease and the dive is done (nil) on every later frame; a new key predicts again; a ball that misses the box
+--      gives nil.
+--  42. frame-driven at 30 / 60 / 144 as BodyAnimator does (diveFrame -> one-arm solvePlatform warm-started ->
+--      limitAngles by stepLimit -> apply at w) on the DiveContact pose: on the touch frame the reaching forearm point
+--      is within 0.15 of the target on every ball whose target the arm reaches, no angle moved more than FrameCap a
+--      frame, the other arm never moves; a mirrored dive reaches with the left arm.
+--  43. the wiring (source): the Dive hold runs diveReach after armReach with the diver's hitbox (own / bot Zone / 1),
+--      keyed on the dive shot, the side from diveSide, the one-arm solve step-limited, throttled frames reuse the
+--      solve, leaving the hold clears it, and the state is in the checkpoint list.
+-- Mutations (each seen failing, then reverted; hand-run 2026-12-05, `--select` rows 40-42):
+--   (m40) diveFrame without the latch (re-predicts after tc): rows 41 and 42 fail.
+--   (m41) platformPoint ignores `sides` (both arms' midpoint): rows 40 and 42 fail.
+--   (m42) diveFrame aims at the receive box's entry: rows 41 and 42 fail.
 
 local ArmReach = require("../src/shared/ArmReach")
+local BallSim = require("../src/shared/BallSim")
 local Config = require("../src/shared/Config") :: any
 local PoseMath = require("../src/shared/PoseMath")
 local fs = require("@lune/fs")
@@ -2657,4 +2680,308 @@ return function(test)
 			expect.equal(builders, 2, "armed is built for the local player and bots only")
 		end
 	)
+	-- T-202 part 2c item 10: dive contacts
+	local DIVE = PoseMath.expand(Config.Anim.Poses.DiveContact)
+	local DTORSO = ArmReach.torsoFrame(ROOT, DIVE, ArmReach.T062)
+	local function diveTruth(traj: Trajectory.Trajectory, from: number, window: number): number?
+		local step = 1e-4
+		local prev = Trajectory.positionAt(traj, from)
+		if TouchMath.diveSweepFraction(prev, prev, ROOT, 1, 0) then
+			return from
+		end
+		for i = 1, math.ceil(window / step) do
+			local t = from + i * step
+			local pos = Trajectory.positionAt(traj, t)
+			local fr = TouchMath.diveSweepFraction(prev, pos, ROOT, 1, 0)
+			if fr then
+				return t - step + fr * step
+			end
+			prev = pos
+		end
+		return nil
+	end
+	-- balls dropping into the dive box (centre ROOT + facing x BoxForward - up x BoxDown) from across the net
+	local boxCF = TouchMath.diveBox(ROOT, 1)
+	local DIVE_BALLS: { { any } } = {}
+	for _, z in { -1.2, 0, 1.2 } do
+		for _, v in { Vector3.new(-15, -20, 0), Vector3.new(-30, -12, 2), Vector3.new(-6, -28, -1) } do
+			table.insert(DIVE_BALLS, { boxCF.Position + Vector3.new(0, 0.3, z), v })
+		end
+	end
+
+	test(
+		"row 40 (T-202 part 2c item 10): one arm: the dive's reaching forearm lands, not the midpoint or the hand",
+		function()
+			expect.equal(ReceiveContact.diveSide(false), "Right")
+			expect.equal(ReceiveContact.diveSide(true), "Left")
+			local rig = ArmReach.T062
+			for _, side in { "Left", "Right" } do
+				local e, w = ArmReach.jointPos(side, DTORSO, DIVE, rig)
+				local want = w + (e - w).Unit * P.Proximal
+				expect.vecNear(
+					ArmReach.platformPoint(DTORSO, DIVE, rig, P.Proximal, { side }),
+					want,
+					1e-6,
+					side
+				)
+			end
+			expect.truthy(
+				(ArmReach.platformPoint(DTORSO, DIVE, rig, P.Proximal, { "Right" }) - ArmReach.platformPoint(
+					DTORSO,
+					DIVE,
+					rig,
+					P.Proximal
+				)).Magnitude > 0.3,
+				"one arm is not the two arms' midpoint"
+			)
+			local home = ArmReach.platformPoint(DTORSO, DIVE, rig, P.Proximal, { "Right" })
+			local n, covered, handOff = 0, 0, 0
+			for i = -3, 3 do
+				for j = -3, 3 do
+					for k = -2, 2 do
+						local target = home + Vector3.new(i * 0.3, j * 0.3, k * 0.3)
+						n += 1
+						local _, best = ArmReach.solvePlatform(
+							DTORSO,
+							DIVE,
+							target,
+							rig,
+							SOFT,
+							P.Proximal,
+							6,
+							nil,
+							{ "Right" }
+						)
+						if best <= 0.05 then
+							covered += 1
+							local solved = ArmReach.solvePlatform(
+								DTORSO,
+								DIVE,
+								target,
+								rig,
+								SOFT,
+								P.Proximal,
+								P.Passes,
+								nil,
+								{ "Right" }
+							)
+							expect.equal(solved.Left, nil, "the other arm is not solved")
+							local a = solved.Right
+							local pose = ArmReach.apply(DIVE, "Right", a[1], a[2], a[3], a[4], 1)
+							local fp = ArmReach.platformPoint(DTORSO, pose, rig, P.Proximal, { "Right" })
+							expect.truthy(
+								(fp - target).Magnitude <= 0.15,
+								`forearm {(fp - target).Magnitude} from {target}`
+							)
+							handOff += (ArmReach.handPos("Right", DTORSO, pose, rig) - target).Magnitude
+						end
+					end
+				end
+			end
+			print(
+				`[ReceiveContact] row 40: the dive's right forearm reaches {covered} of {n} points round its own`
+			)
+			expect.truthy(covered >= 60, `a real patch ({covered})`)
+			expect.truthy(handOff / covered >= 0.2, `the hand sits off the target (mean {handOff / covered})`)
+		end
+	)
+
+	test(
+		"row 41 (T-202 part 2c item 10): diveFrame: the dive box's entry, latched at the touch, released, done",
+		function()
+			local n = 0
+			for bi, ball in DIVE_BALLS do
+				local traj = pathThrough(ball[1], ball[2])
+				for _, fps in FPS do
+					local dt = 1 / fps
+					local state: ReceiveContact.DiveState = {}
+					local key = {}
+					local entry = diveTruth(traj, T0, 1.2) :: number
+					expect.truthy(entry ~= nil, `ball {bi}: enters the dive box`)
+					local t = T0 + 0.3
+					local cur = traj
+					local touched: number? = nil
+					local latchedTarget: Vector3? = nil
+					local sawFull, doneAt = false, nil :: number?
+					for _ = 1, math.ceil(1.5 * fps) do
+						t += dt
+						if touched == nil and t >= entry then
+							touched = t
+							-- the touch: the ball leaves on the dive's pop (starts inside the box)
+							cur = TouchMath.buildDive(traj, entry, TouchMath.blockerSide(ROOT))
+						end
+						local f = ReceiveContact.diveFrame(state, key, cur, t, dt, ROOT, 1, R, P)
+						if touched == nil then
+							if t >= entry - P.Horizon + dt then
+								expect.truthy(f ~= nil, `ball {bi} @ {fps}: an entry ahead`)
+							end
+							if f then
+								local want = diveTruth(traj, t, P.Horizon)
+								expect.near(
+									f.tc,
+									want :: number,
+									2e-3,
+									`ball {bi} @ {fps}: tc = the dive box's entry`
+								)
+								local c = Trajectory.positionAt(traj, f.tc)
+								expect.near(
+									(c - f.target).Magnitude,
+									R,
+									1e-6,
+									"the target on the ball's surface"
+								)
+								expect.vecNear(f.target, c - f.n * R, 1e-6, "along -n")
+								local g, k = BallSim.feelFor("Dive")
+								local vOut = TouchMath.diveVelocity(c, TouchMath.blockerSide(ROOT), g, k)
+								expect.truthy(f.n:Dot(vOut.Unit) > 0.3, `ball {bi}: n leans toward the pop`)
+								latchedTarget = f.target
+							end
+						elseif f then
+							expect.truthy(f.latched, `ball {bi} @ {fps}: latched after the touch`)
+							expect.near(f.tc, entry, 2e-3, "tc stays the entry")
+							expect.vecNear(f.target, latchedTarget :: Vector3, 0.05, "the target stays")
+							if t - (touched :: number) < dt * 0.5 then
+								expect.near(f.w, 1, 1e-6, "full on the touch frame")
+							end
+							sawFull = sawFull or f.w >= 1 - 1e-6
+						else
+							doneAt = doneAt or t
+						end
+						if doneAt then
+							expect.equal(f, nil, `ball {bi} @ {fps}: done for this dive`)
+						end
+					end
+					expect.truthy(sawFull, `ball {bi} @ {fps}: full weight at the touch`)
+					expect.truthy(
+						doneAt ~= nil and (doneAt :: number) <= entry + 2 * dt + P.IkRelease + 1e-6,
+						`ball {bi} @ {fps}: released by tc + frame + IkRelease`
+					)
+					-- a new dive (key) predicts again on a fresh ball
+					local again = ReceiveContact.diveFrame(state, {}, traj, T0 + 0.3, dt, ROOT, 1, R, P)
+					local want = diveTruth(traj, T0 + 0.3, P.Horizon)
+					expect.equal(again ~= nil, want ~= nil, "a new key predicts again")
+					n += 1
+				end
+			end
+			expect.equal(n, #DIVE_BALLS * 3)
+			-- a ball passing well wide of the box: nil
+			local wide = pathThrough(boxCF.Position + Vector3.new(0, 0, 8), Vector3.new(-15, -20, 0))
+			expect.equal(
+				ReceiveContact.diveFrame({}, {}, wide, T0 + 0.4, 1 / 60, ROOT, 1, R, P),
+				nil,
+				"no entry: nil"
+			)
+		end
+	)
+
+	test(
+		"row 42 (T-202 part 2c item 10): frame-driven at 30 / 60 / 144: the reaching forearm on the ball at the touch",
+		function()
+			local rig = ArmReach.T062
+			local landed, total = 0, 0
+			for _, mirror in { false, true } do
+				local side = ReceiveContact.diveSide(mirror)
+				local other = if side == "Right" then "Left" else "Right"
+				local pose0 = if mirror then PoseMath.mirror(DIVE) else DIVE
+				local torso = ArmReach.torsoFrame(ROOT, pose0, rig)
+				for bi, ball in DIVE_BALLS do
+					local traj = pathThrough(ball[1], ball[2])
+					local entry = diveTruth(traj, T0, 1.2) :: number
+					for _, fps in FPS do
+						local dt = 1 / fps
+						local state: ReceiveContact.DiveState = {}
+						local prev: { number }? = nil
+						local t = T0 + 0.3
+						local key = {}
+						local touchedChecked = false
+						for _ = 1, math.ceil(1.0 * fps) do
+							t += dt
+							local f = ReceiveContact.diveFrame(state, key, traj, t, dt, ROOT, 1, R, P)
+							if f == nil or not (f.w > 1e-3) then
+								prev = nil
+								continue
+							end
+							local solved = ArmReach.solvePlatform(
+								torso,
+								pose0,
+								f.target,
+								rig,
+								SOFT,
+								P.Proximal,
+								P.Passes,
+								if prev then { [side] = prev } else nil,
+								{ side }
+							)
+							local cap = ReceiveContact.stepLimit(dt, t, f.tc, P)
+							local a = ReceiveContact.limitAngles(prev, solved[side], cap)
+							if prev then
+								for i = 1, 4 do
+									expect.truthy(
+										math.abs(a[i] - prev[i]) <= P.FrameCap + 1e-6,
+										`angle {i} moved {math.abs(a[i] - prev[i])}`
+									)
+								end
+							end
+							prev = a
+							local pose = ArmReach.apply(pose0, side, a[1], a[2], a[3], a[4], f.w)
+							expect.equal(
+								pose[other .. "Shoulder"],
+								pose0[other .. "Shoulder"],
+								"the other arm stays"
+							)
+							if not touchedChecked and t >= entry then
+								touchedChecked = true
+								total += 1
+								local _, best = ArmReach.solvePlatform(
+									torso,
+									pose0,
+									f.target,
+									rig,
+									SOFT,
+									P.Proximal,
+									6,
+									nil,
+									{ side }
+								)
+								local fp = ArmReach.platformPoint(torso, pose, rig, P.Proximal, { side })
+								local gap = (fp - f.target).Magnitude
+								if best <= 0.05 then
+									expect.truthy(
+										gap <= 0.15,
+										`{side} ball {bi} @ {fps}: forearm {gap} from the target`
+									)
+									landed += 1
+								end
+							end
+						end
+					end
+				end
+			end
+			print(
+				`[ReceiveContact] row 42: the reaching forearm meets {landed} of {total} dive touches (the rest out of the arm's reach)`
+			)
+			expect.truthy(total == #DIVE_BALLS * 3 * 2, `every ball touched ({total})`)
+			expect.truthy(landed >= 6, `the arm reaches a real share ({landed})`)
+		end
+	)
+
+	test("row 43 (T-202 part 2c item 10): the wiring: the Dive hold's forearm reach", function()
+		local src = fs.readFile("src/client/Controllers/BodyAnimator.luau")
+		local function has(needle: string)
+			expect.truthy(string.find(src, needle, 1, true) ~= nil, `BodyAnimator has {needle}`)
+		end
+		has("local diveMult = if isLocal then ownMult else st.bot or 1")
+		has("pose = diveReach(st, pose, now, dt, path, diveMult)")
+		has("local side = ReceiveContact.diveSide(shot.mirror == true)")
+		has("ReceiveContact.diveFrame(\n\t\t\tst.diveRc,\n\t\t\tshot,")
+		has(
+			"a = ReceiveContact.limitAngles(prev, solved[side], ReceiveContact.stepLimit(dt, path.t, out.tc, rcP))"
+		)
+		has("if skip and prev then\n\t\ta = prev")
+		has('\t"diveRc", -- T-202 part 2c item 10')
+		has('\t"diveSolve",\n')
+		local a = string.find(src, "pose = armReach(st, pose, holdBase", 1, true)
+		local b = string.find(src, "pose = diveReach(st, pose", 1, true)
+		expect.truthy(a ~= nil and b ~= nil and (a :: number) < (b :: number), "diveReach after armReach")
+	end)
 end

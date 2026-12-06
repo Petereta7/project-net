@@ -238,6 +238,8 @@ type CharState = {
 	rcReal: Vector3?,
 	rcNudge: { key: any, gap: Vector3, tc: number }?,
 	rcBody: RcBody?, -- T-202 part 2b: the body layer's inputs (budget, zones, weight, the planted ankles it steps from)
+	diveRc: ReceiveContact.DiveState, -- T-202 part 2c item 10: the dive's forearm contact, latched once per dive shot
+	diveSolve: { [string]: { number } }, -- T-202 part 2c item 10: the reaching arm's last solve (warm start, step limit)
 	animator: Animator?, -- T-202 part 2a: the rig's Animator (EvaluationThrottled), found lazily
 	runPhase: number, -- T-168.2: run cycle phase 0..2 (step A, step B), 0 on entering the Run hold
 	runParams: RunCycle.Params?, -- T-168.2: this frame's run cycle parameters while RunCycle.active, else nil
@@ -534,6 +536,8 @@ local function newState(
 		reachW = 0,
 		reachSolve = {},
 		rc = {},
+		diveRc = {},
+		diveSolve = {},
 		runPhase = 0,
 		runParams = nil,
 		runAmp = 0,
@@ -1619,6 +1623,85 @@ local function armReach(
 	return pose
 end
 
+-- T-202 part 2c item 10: dive contacts. In the Dive hold the reaching arm (ReceiveContact.diveSide: the pancake's right
+-- hand, the left on a mirrored dive) puts its forearm point on the ball at the dive box's entry (ReceiveContact.diveFrame:
+-- the dive's touch fires there for own, bots and remote alike), by the receive layer's one-arm platform solve, each angle
+-- moved at most stepLimit a frame; latched per dive shot at the touch, released over IkRelease. Live paths only (a replay
+-- passes none); a throttled frame reuses the last solve. `mult` = the diver's dive-box hitbox multiplier.
+local function diveReach(
+	st: CharState,
+	pose: Pose,
+	now: number,
+	dt: number,
+	path: DrawnPath?,
+	mult: number
+): Pose
+	local rcP = rcParams(now)
+	local shot = st.diveShot
+	if not (rcP and path and shot and Tune.get("Anim.ArmReach") >= 0.5) then
+		table.clear(st.diveRc)
+		table.clear(st.diveSolve)
+		return pose
+	end
+	local skip = throttled(st)
+	local side = ReceiveContact.diveSide(shot.mirror == true)
+	local prev = st.diveSolve[side]
+	local out: ReceiveContact.DiveOut? = nil
+	if skip then
+		local d = st.diveRc
+		out = if prev
+				and d.target
+				and d.n
+				and d.tc
+			then {
+				w = ReceiveContact.ikWeight(path.t, d.tc, dt, rcP),
+				target = d.target,
+				n = d.n,
+				tc = d.tc,
+				latched = true,
+			}
+			else nil
+	else
+		out = ReceiveContact.diveFrame(
+			st.diveRc,
+			shot,
+			path.traj,
+			path.t,
+			dt,
+			st.source:rootCFrame(),
+			mult,
+			BALL_RADIUS,
+			rcP
+		)
+	end
+	if out == nil or not (out.w > 1e-3) then
+		table.clear(st.diveSolve)
+		return pose
+	end
+	local rig = ArmReach.T062
+	local arms = { side }
+	local a: { number }
+	if skip and prev then
+		a = prev
+	else
+		local t = ArmReach.torsoFrame(st.source:rootCFrame(), pose, rig)
+		local solved = ArmReach.solvePlatform(
+			t,
+			pose,
+			out.target,
+			rig,
+			REACH.Soft,
+			rcP.Proximal,
+			rcP.Passes,
+			if prev then { [side] = prev } else nil,
+			arms
+		)
+		a = ReceiveContact.limitAngles(prev, solved[side], ReceiveContact.stepLimit(dt, path.t, out.tc, rcP))
+	end
+	st.diveSolve[side] = a
+	return ArmReach.apply(pose, side, a[1], a[2], a[3], a[4], out.w)
+end
+
 -- T-067: during a Stillpoint freeze every character keeps its last written pose (no pose time advances; FreezeController
 -- also pauses the Animator's tracks underneath).
 local function holdJoints(st: CharState)
@@ -1976,14 +2059,24 @@ local function stepCharacter(
 		else PoseMath.clampPose(pose, cocking, kickHip)
 	-- T-202 part 2c: our own armed receive fires at the box entry (ActionController stepBuffers), so the pose aims there
 	local armed: ArmedEntry? = nil
+	-- our hitbox multiplier (the receive press and, item 10, the dive box), read once
+	local ownMult = if isLocal then ActionController:GetHitboxMult() else 1
 	if isLocal then
 		local left = ActionController:GetArmedReceiveLeft()
-		armed = if left then { who = "own", left = left, mult = ActionController:GetHitboxMult() } else nil
+		armed = if left then { who = "own", left = left, mult = ownMult } else nil
 	elseif st.bot then
 		-- T-202 part 2c item 12: a bot touches at its box entry (T-207), with its Zone hitbox (the step loop reads it)
 		armed = { who = "bot", mult = st.bot }
 	end
 	pose = armReach(st, pose, holdBase, now, dt, ballPos, ballVel, path, armed) -- T-161 (off at Anim.ArmReach 0); T-202 path
+	if name == "Dive" then
+		-- T-202 part 2c item 10: the dive's forearm meets the ball at the dive box's entry (own hitbox / a bot's Zone / 1)
+		local diveMult = if isLocal then ownMult else st.bot or 1
+		pose = diveReach(st, pose, now, dt, path, diveMult)
+	elseif st.diveRc.key ~= nil then
+		table.clear(st.diveRc)
+		table.clear(st.diveSolve)
+	end
 	if recoilArms then
 		-- T-202 part 2c item 8: the recoil's arms on top of the solved platform (the IK can't mask them); 0 until the touch
 		-- + one frame, so the arms never leave the ball before contact
@@ -2426,6 +2519,8 @@ local CHECKPOINT_FIELDS = {
 	"rcReal", -- T-202 item 7
 	"rcNudge",
 	"rcBody", -- T-202 part 2b: the body layer's inputs (base / shift set in place: copied)
+	"diveRc", -- T-202 part 2c item 10: mutated in place by ReceiveContact.diveFrame (copied)
+	"diveSolve",
 	"runPhase",
 	"runParams",
 	"runAmp",

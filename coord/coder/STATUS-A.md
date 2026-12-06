@@ -7457,3 +7457,63 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
   step 4 local; cache + affected 54 of 298 specs)`; fast 470 passed + 2730 cached + 2 pending, 0 failed.
   ReceiveContact.spec alone (before the lint fix): 39 passed; the mutants ran on that tree (the fix moved only the
   attribute read, the rows' source needles follow it).
+
+### T-202 part 2c item 10 (dive contacts) — DONE (Coder A)
+- **What:** in the Dive hold the reaching arm (the pancake's right hand; the left on a mirrored dive) now puts its
+  **forearm** point on the ball where the dive's touch fires: the dive box's entry. The touch is automatic at the entry
+  for everyone (ActionController `fireDive`, bots, a remote client's own fireDive), so own, bots **and remote humans**
+  all aim at the entry. This differs from item 12's receive rule (no entry for remote humans: there a click decides).
+  Hitbox mult: own `GetHitboxMult`, bot = its Zone multiplier (`st.bot`), remote 1.
+- **Pure:**
+  - `ReceiveContact.diveSide(mirror)`;
+  - `ReceiveContact.diveFrame(state, key, traj, t, dt, root, mult, radius, p)`:
+    - `entryTime(kind "Dive")` over the Horizon;
+    - the platform on the ball along `n = normalize(-vIn + vOut)`, with `vOut` = `TouchMath.diveVelocity`'s pop
+      (`blockerSide(root)`, as fireDive does) and the dig bias;
+    - weight from `ikWeight`;
+    - **latched per dive key** once the drawn time passes the contact. The touch's outgoing path starts inside the box,
+      so without the latch the arm would re-aim at "now" every frame. It then releases over IkRelease and stays done
+      (nil) until a new dive.
+  - `ArmReach.platformPoint` / `solvePlatform` take an optional `sides` list: one arm = that forearm's own point. The
+    default (both arms) is unchanged.
+- **Wiring (BodyAnimator):**
+  - `diveReach` runs after `armReach` in the Dive hold, keyed on `st.diveShot`;
+  - the one-arm solve is warm-started and `limitAngles` by `stepLimit`; a throttled frame reuses the last solve;
+  - leaving the hold clears it; a replay (no path) does nothing;
+  - `diveRc` / `diveSolve` are in CHECKPOINT_FIELDS;
+  - our hitbox multiplier is read once (`ownMult`) for the receive press and the dive (AnimSource's read count).
+- **Rows (`ReceiveContact.spec` 40–43):**
+  - 40: the one-arm point is the forearm's own point (not the midpoint); the right forearm reaches 78 of 245 points
+    round its own within 0.15; no Left angles come back; the hand sits off the target (the forearm lands, not the hand).
+  - 41: 9 balls into the dive box at 30 / 60 / 144:
+    - tc = a 0.1 ms dive-box sweep within 2 ms;
+    - the target is on the ball's surface along −n, and n leans toward the pop;
+    - full weight on the touch frame;
+    - after the swap to `buildDive`'s outgoing path, tc and the target stay latched, the weight releases by
+      tc + 2 frames + IkRelease, then nil every frame after;
+    - a new key predicts again; a wide ball gives nil.
+  - 42: driven frame by frame as BodyAnimator does, right and mirrored left:
+    - no angle moves more than FrameCap a frame, and the other arm never moves;
+    - on the touch frame the forearm point is within 0.15 wherever the arm can reach the target;
+    - **only 6 of 54 touches are within one arm's reach** from a static root with the DiveContact pose. The dive's
+      floor-hugging box sits mostly beyond the arm. The row doesn't model the lunge's travel or the dive HipHeight drop.
+      The Studio strip will show how much the live dive closes, and the draw-only cheat isn't extended to dives (not
+      asked). If the strip shows the arm short, the dive's body pose needs work (T-186 territory), not the IK. Floor
+      pinned at ≥ 6.
+  - 43 (source): the wiring needles + diveReach runs after armReach.
+- **Mutants: 3 of 3 killed** (`--select` rows 40–42, tree diffed after restore):
+  - m40 no latch → rows 41, 42;
+  - m41 platformPoint ignores `sides` → rows 40, 42;
+  - m42 the receive box's entry → rows 41, 42.
+- **Hash:** client pose only; `lune run tools/default_hash --record` → **5afd20dc measured** (inputs f937e62980ec).
+- **Still owed in part 2c:** the replay, then part 2c's Studio session. That session adds a dive strip: own + a Bots6
+  bot dive, touch −2 … +3 frames, forearm-to-ball gap.
+- **Note for the Architect:** item 12's commit (a78d591) quoted hash a1ba1027 from before its rebase onto B's CoverHold
+  flip. It was client-only, and this commit measures 5afd20dc on top of it.
+- **Studio:** none in this commit (part 2c's session).
+- **Checks:**
+  - first `lune run tools/check_all` FAILED at test_all: AnimSource's read count (a second `GetHitboxMult`). Fixed by
+    reading it once.
+  - second: `PASS: all 7 checks (455 s; step 4 local; cache + affected 53 of 298 specs)`; test_all 482 passed +
+    2796 cached + 1 unaffected + 2 pending = 3281.
+  - ReceiveContact.spec alone: 43 passed.
