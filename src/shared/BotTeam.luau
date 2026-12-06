@@ -32,6 +32,60 @@ function BotTeam.roleFor(slot: number, teamSize: number): string
 	return if slot == 1 then "setter" elseif slot == 2 or slot == 5 then "hitter" else "def"
 end
 
+-- T-228 (A-213): one holder of a lineup slot. `lockRole` = AutoPositions.spotRole of a human playing the slot his
+-- spot lock put him in (nil: unlocked, a bot, or a lock that didn't take, e.g. a second lock on a held spot).
+export type SlotHolder = { slot: number, human: boolean, lockRole: string? }
+
+-- T-228 (A-213): the roles of a team's lineup slots 1..teamSize (slot -> role). Every slot plays roleFor's role,
+-- except a spot-locked human, who plays his spot's role (lockRole). When that puts him in the setter's slot, the
+-- setter role goes to the bot that took his old slot: the lock follows the rotation (a side-out moves him up one slot),
+-- so his old slot is the one before his (slot - 1, wrapping); a human there passes it on to the next bot back. Exactly
+-- one setter: a bot, unless an unlocked human holds the setter's slot (as before). No bot at all: no setter. Teams
+-- under 6 have no spot lock (AutoPositions.lockedSlot): roleFor as before. Slots no holder names keep roleFor.
+-- `opts.moveSetter = false` keeps the setter role on the locked human's slot (the mutation row only).
+function BotTeam.teamRoles(
+	teamSize: number,
+	holders: { SlotHolder },
+	opts: { moveSetter: boolean? }?
+): { [number]: string }
+	local moveSetter = not (opts and opts.moveSetter == false)
+	local out: { [number]: string } = {}
+	for slot = 1, teamSize do
+		out[slot] = BotTeam.roleFor(slot, teamSize)
+	end
+	if teamSize ~= 6 then
+		return out
+	end
+	local human: { [number]: boolean } = {}
+	for _, h in holders do
+		if h.human and h.slot >= 1 and h.slot <= teamSize then
+			human[h.slot] = true
+		end
+	end
+	local moveFrom: number? = nil
+	for _, h in holders do
+		if h.human and h.lockRole and h.slot >= 1 and h.slot <= teamSize then
+			if out[h.slot] == "setter" then
+				if not moveSetter then
+					continue
+				end
+				moveFrom = h.slot
+			end
+			out[h.slot] = h.lockRole
+		end
+	end
+	if moveFrom then
+		for k = 1, teamSize - 1 do
+			local slot = (moveFrom - 1 - k) % teamSize + 1
+			if not human[slot] then
+				out[slot] = "setter"
+				break
+			end
+		end
+	end
+	return out
+end
+
 -- Court position (1..n) of lineup `slot` while lineup slot `serverSlot` is in position 1 (serving / last served).
 function BotTeam.courtPosition(slot: number, serverSlot: number, teamSize: number): number
 	return (slot - serverSlot) % teamSize + 1

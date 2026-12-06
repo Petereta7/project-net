@@ -2615,3 +2615,29 @@ Quick that went over. Bot hitters unchanged.
 - **No Studio** (lane B). **Owed (lane A, then the human):** Bots 6, call Medium as the outside, run in and jump at the net: the ball inside
   the red sphere at the peak; same uncalled; a Quick as the middle; no set crosses untouched in 10 tries each.
 - **Next (B):** T-228 (C claimed `spotRole` at d82eb518) → R-077 item 4 → T-204 → the SHARED POOL.
+
+### T-228 — DONE (Coder B)
+A spot-locked human plays his spot's role; when the lock's swap puts him in the setter's slot, the Mate in his old slot sets (A-213).
+- **Pure:** `BotTeam.teamRoles(teamSize, holders, opts?)` (slot -> role): every slot keeps `roleFor`, except a human whose `lockRole`
+  (`AutoPositions.spotRole`) is set, who plays it. If that slot is the setter's, the setter role moves to his old slot. The lock follows
+  the rotation, so after a side-out his old slot is the one before his (slot − 1, wrapping). That is exactly the slot the swap refills
+  with a Mate. If a human holds that slot, the role goes to the next bot back. Exactly one setter: a bot, unless an unlocked human holds
+  the setter's own slot (as before). An all-human team has no setter. Teams under 6 return `roleFor` unchanged. `opts.moveSetter = false`
+  exists only for the mutant.
+- **Wired:** `BotService.applyLockRoles()` runs at the end of `reconcileRoster` (spawn + every rally start, after the swap and any
+  side-out). A human gets his lock's role only while he stands in the slot `AutoPositions.lockedSlot` gives him this rotation, so a second
+  lock on a held spot plays unlocked. The result sets the humans' Mates' `b.role` and the human's `HumanEntry.role`, which `humanViewOf`
+  reads (otherwise the slot's lineup role, as before). Each change prints a `[NET] Bots: … plays <role> (spot lock)` line.
+- **Rows (`tests/SpotLockRoles.spec`, 5):** (1) 6 spots × 6 rotations through the real `AutoPositions.assign` with side-outs in order:
+  he plays his spot's role every rotation, stands on his spot, there is one bot setter, and on the one rotation in six when he takes
+  slot 1 the setter is his old slot (6). The other bots keep their lineup roles. (2) A second, unlocked human: still one setter; with him
+  in slot 6 the setter goes to slot 5; an all-human team has no setter. (3) No lock, every team size 1..6, a lock that didn't take, and
+  teams under 6 → lineup roles exactly. (4) Worlds captured from a 6v6 match (seed 8402, as HumanSet): with the hitter human and the
+  roles from his lock, the setter offers him 24 times in 20 worlds, every time as his lock's option. In 16 of those it differs from his
+  lineup role's option; 0 are wrong. (5) **Mutant** (setter not moved) → the one-setter row fails on 6 / 6 spots.
+- **Measure:** `default_hash` **c266769b unchanged** (60 × set; the sim locks nobody; recorded). `check_all` **PASS: all 7 checks** (1513 passed + 1938 cached + 1 unaffected + 2 pending =
+  3454).
+- **No Studio** (lane B). **Owed (lane A, then the human):** lock yourself on 1 (front-left), Bots 6, play six rotations. You should be
+  set as the outside on every rotation you're front row, the pipe when back row, and never asked to set. On the rotation you stand in
+  the setter's slot, the Mate swapped out sets (console: `Mate6 plays setter (was middle; spot lock)`).
+- **Next (B):** R-077 item 4 → T-204 → the SHARED POOL.

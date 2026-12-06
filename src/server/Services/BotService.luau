@@ -275,7 +275,7 @@ BotService.CallSet = Signal.new() :: Signal.Signal<string, SetCall.Info>
 local mode: PracticeMath.Opponents = "Off"
 -- R-056: the humans on team A, in join order (slot 0 = joined, takes a slot at the next rally start), and the player
 -- who chose the mode (spectate: plays no slot; the mode ends when it leaves with no human left).
-type HumanEntry = { player: Player, slot: number }
+type HumanEntry = { player: Player, slot: number, role: string? } -- role: T-228 (nil = the slot's lineup role)
 local humans: { HumanEntry } = {}
 state.owner = nil
 state.folder = nil
@@ -511,7 +511,7 @@ local function humanViewOf(e: HumanEntry): BotBrain.BotView?
 		airborne = airborne,
 		busy = airborne or diving,
 		stamina = PlayerStateService:GetStamina(h) or 0,
-		role = BotTeam.roleFor(roleSlot(e.slot), n),
+		role = e.role or BotTeam.roleFor(roleSlot(e.slot), n), -- T-228: a spot-locked human plays his spot's role
 		slot = e.slot,
 		position = BotTeam.courtPosition(e.slot, serverIdx[humanTeam], n),
 		human = true, -- R-074: a backup is always worth it behind a human; a human is never a backup
@@ -703,6 +703,42 @@ local function removeBody(i: number)
 	table.remove(bodies, i)
 end
 
+-- T-228 (A-213): the humans' team's roles after the roster step (BotTeam.teamRoles): a human standing in the slot his
+-- spot lock gives him this rotation plays his spot's role (AutoPositions.spotRole); when that slot is the setter's, the
+-- Mate that took his old slot sets. Nobody locked = every slot's lineup role, as before (the sim locks nobody).
+local function applyLockRoles()
+	local server = serverIdx[humanTeam]
+	local holders: { BotTeam.SlotHolder } = {}
+	for _, b in bodies do
+		if b.team == humanTeam then
+			table.insert(holders, { slot = b.slot, human = false })
+		end
+	end
+	local lockRoles: { [HumanEntry]: string? } = {}
+	for _, e in humans do
+		local lock = RoleService:LockOf(e.player.UserId)
+		local held = lock ~= nil
+			and server ~= nil
+			and AutoPositions.lockedSlot(lock, teamSize, server) == e.slot
+		lockRoles[e] = if held then AutoPositions.spotRole(lock) else nil
+		table.insert(holders, { slot = e.slot, human = true, lockRole = lockRoles[e] })
+	end
+	local roles = BotTeam.teamRoles(teamSize, holders)
+	for _, b in bodies do
+		if b.team == humanTeam and roles[b.slot] and roles[b.slot] ~= b.role then
+			print(`[NET] Bots: {b.bot.Name} plays {roles[b.slot]} (was {b.role}; spot lock)`)
+			b.role = roles[b.slot]
+		end
+	end
+	for _, e in humans do
+		local role = if lockRoles[e] then roles[e.slot] else nil
+		if role ~= e.role and role then
+			print(`[NET] Bots: {e.player.Name} plays {role} (spot lock)`)
+		end
+		e.role = role
+	end
+end
+
 -- R-056: apply joins and leaves (at a rally start / spawn): every human without a slot takes
 -- PracticeMath.nextHumanSlot, a mate standing in a human's slot leaves, every free slot 1..N gets a mate. Returns
 -- whether the roster changed.
@@ -757,6 +793,7 @@ local function reconcileRoster(): boolean
 			print(`[NET] Bots: Mate{slot} fills free slot {slot}`)
 		end
 	end
+	applyLockRoles()
 	return changed
 end
 
