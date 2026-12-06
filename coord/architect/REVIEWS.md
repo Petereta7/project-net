@@ -7,7 +7,7 @@
 > **Owed Studio rows from archived reviews (lane A, batched Play Solo; updated 7:10 AM PST Dec 1):** **R-172 step 2**'s stats row once B lands it
 > (0 untrusted / implausible / fallbacks per sprint dive at lag 0 and 0.1), **R-168**'s foot-fault row at lag 0 / 0.1 (floater + jump serve from
 > inside; no `rejected foot_fault` cancel line), **T-138**'s Bots6 rally (BotService loads, 0 errors — 2 minutes), R-174's capture once fixed,
-> R-038's dig row (claimed by A d83ed87), T-122's 1080p / small-window captures (MCP can't resize; offline layout rows cover sizes), and the
+> R-038's dig row (claimed by A d83ed87), **R-202**'s T-133 late-grace row at `IncomingReplicationLag` 0.1 and 0.2 (C 397d999; archived 6:17 PM Dec 5), R-199's optional lag-0.3 serve-toss look, T-122's 1080p / small-window captures (MCP can't resize; offline layout rows cover sizes), and the
 > **2-client rows** (T-128 dive / run through a second player and the net; T-132 fade only on the moved player's screen + the R-163 bumped human;
 > R-038; R-173 remote re-dive; T-122 another account is not owner) — MCP runs Play Solo only, so the 2-client rows go to the human or a
 > Clients-and-Servers session. **Passed and struck:** (A, 3f4cef4) T-129 21-stud dive + net row at 60 / 30 fps (worst bounce 0.137);
@@ -16,6 +16,29 @@
 > (A, 4942ced) R-170; (A, a61fb37) R-154; (A, 6129e55) R-165 step 4; (A, e04a9a6) R-140, R-032, T-133 late-grace row; (A, 3f25b35) R-167;
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
+
+### R-208 — minor ×2 (spot-check BallRenderer, class D exit paths + class K order; Coder C, the drawn ball; 6:17 PM PST Dec 5 scheduled run) — a landed ball kept as `before` is drawn resting at the NEXT path's landing point; a second freeze inside the first hold's tail reuses the first hold's state
+- **Status:** OPEN, **Coder C** (BallRenderer's draw paths are C's networking / draw work: T-203 item 2, R-204). Client draw only: the real ball, the server and the sim are untouched, so the hash stays a1ba1027 (measure it: the 3:15 PM rule).
+- **(1) Landed `before` → the dead ball uses the new track's landing.**
+  - **Where:** `src/client/Controllers/BallRenderer.luau` ~570–572 (a non-predicted path that starts after the drawn clock keeps the old track as `track.before`), `drawAt` ~356–365 (draws `before` while `clock < track.traj.t0`), and the dead-ball branch ~894–904, which builds `DeadBall.new(track.plan.landPos, …)` from the **new** track (`deadFor ~= track` at ~819 already threw the old dead ball away).
+  - **Trigger:** the drawn clock is behind real time (`drawDelay > 0`, left over from a remote / bot touch; it regrows toward `delayTarget` while the ball is far, ~831–844) and the old ball has **landed**, then a fresh launch arrives with no `requestTime` and no `hide()` in between. Seen: a practice launch (`PracticeService` ~176 `BallService:SetTrajectory` with no Clear) watched by another player who is not in practice (`practice` forces `drawDelay = 0` only for the drill's owner, ~832).
+  - **What that player sees:** for up to `drawDelay` (≤ `RemoteDrawDelayMax`) the resting ball and its shadow jump to the new ball's **future landing spot**, then jump to the launcher. Cosmetic, short, between balls; but it is the drawn ball off every real position, which the 3:15 PM rule forbids.
+  - **Fix:** keep `before` only while the old ball is still drawn in flight (a net-bounce broadcast arriving sooner than `drawDelay`, which is what the R-072 follow-up wanted). A ball that is resting has no continuity to keep, so start the new path on time instead:
+    ```lua
+    if wasDrawn and inFlight and drawClock(GameClock.now()) < track.traj.t0 then
+        track.before = wasDrawn
+    elseif not inFlight then
+        drawDelay = BallTimebase.cap(GameClock.now() - track.traj.t0, drawDelay) -- the new path starts now: no future landing drawn
+    end
+    ```
+    Put the choice in a pure helper, e.g. `BallTimebase.startDelay(delay, lateness, flying)` = `flying and delay or cap(lateness, delay)`.
+  - **Rows:** `(delay, lateness, flying)`: (0.20, 0.08, false) → 0.08; (0.20, 0.08, true) → 0.20; (0.05, 0.08, false) → 0.05; (0.20, −0.01, false) → 0; (0.20, NaN, false) → 0. A render row if the harness can drive BallRenderer offline (else a pure row on the dead-ball source): a landed ball, `drawDelay` 0.2, a new launch 0.1 s later → the drawn position is never the new path's landing point before the new path's own flight. Mutation: `inFlight` dropped from the condition fails it.
+- **(2) Second freeze inside the first hold's tail.**
+  - **Where:** `startHold` ~647–653 resets the hold's fields only when `freezeHold == nil`; `onFreezeChanged(true)` ~727–731 calls it. A hold can outlive its unfreeze: `FreezePredict.awaitsEnd` waits up to `PredictionTimeout` (1 s) after the unfreeze for the end path, and `holdShown` keeps it while `drawClock < holdAt` when drawing behind.
+  - **Trigger:** a second Stillpoint freeze (another player or a bot) starts in that window. `holdUnfrozeAt`, `holdEndSeen`, `holdCancels` and `holdSawFrozen` are freeze #1's. After unfreeze #2, `since = real − holdUnfrozeAt(#1)` is already past 1 s, so `awaitsEnd` is false and the hold releases **without waiting for #2's end path**: the slice-5 artefact (the ball drawn forward along the live path, then pulled back onto the drop / pick).
+  - **Fix:** in `onFreezeChanged(true)`, when a hold exists and has already seen an unfreeze (`holdUnfrozeAt ~= nil`), it is a new freeze: reset `holdSawFrozen`, `holdEnded`, `holdEndSeen`, `holdUnfrozeAt`, `holdAt` and set `holdCancels = GameClock.cancelCount()`, keeping `freezeHold.pos` so nothing jumps. Decide it in a pure `FreezePredict.isNewFreeze(hasHold, unfrozeAt)`.
+  - **Rows:** `isNewFreeze`: (false, nil) → false; (true, nil) → false (the same freeze: `Net.Freeze` arrived before the attribute); (true, 12.3) → true. A FreezePredict sequence row: freeze #1 → unfreeze → freeze #2 0.5 s later → unfreeze #2 → the hold waits for #2's end path (or its own 1 s timeout). Mutation: no reset fails it.
+- **Checked clean (same spot-check, classes A / B / C / E / F / G / J / K / L):** every `GameClock.now()` is a receipt or per-frame read, or the action's own time (`startAt`, `traj.t0`, `startAt or clientTime`); `holdEnded` is only read before the freeze attribute shows (then `GameClock.isFrozen()` decides); Predict / PredictFaultDrop / PredictToss exit on the answer, a rejection matched by `clientTime`, or the 1 s timeout, and a rejection restores `authoritative` or hides; `os.clock` only for latency / the timeout / logs; no float32 times; two predictions back to back and two payloads in one frame converge. Not verified (no R): a malformed TouchRequest returns "ignored" with no TouchRejected (`TouchService` ~1485): the client's 1 s timeout covers it.
 
 ### R-205 — minor (T-202 part 1 review, 12:10 PM PST Dec 5 live check-in; the design's own numbers; Coder A, in T-202 part 2) — the reach budget is one horizontal scalar, so it drops the arms' share and the fore / aft poses the research table split by axis; 51 % of a uniform grid isn't the coverage that matters
 - **Status:** OPEN, **Coder A**, in T-202 part 2 (before the Studio pair). Part 1 itself is accepted as IN CODE.
@@ -30,54 +53,6 @@
   3. If real contacts still miss at zero-miss coverage < 90 %, stop and put the options in QUESTIONS for the human (longer lunge 3.0, slide 0.6, cheat 0.75, or Option B as a measured flag), with the numbers each buys. Don't raise the caps on your own: the human picked "lean to make up the distance".
 - **Confirmed:** your reading of "clamped so the ball stays on our side" is the intended one (the platform never sits past the ball; the normal never points back at the body). Not the net plane.
 - **Architect's own correction:** `RECEIVE_CONTACT.md` §4.1 said option A "reaches the whole shell except the far corners". That came from the per-axis table, not a measured coverage. A's 51 % is the first measurement; §4.1 now says so.
-
-### R-204 — minor (T-189 part C review, 11:35 AM PST Dec 5 live check-in; class K one source + A time base; Coder C, small) — two `incomingSpeed` functions, and the own receive's sound reads a different time than its pose
-- **Status:** **CLOSED** (12:58 PM PST Dec 5): C 61b4f04. `FeedbackMath.incomingSpeed` deleted; remote via `ReceiveRecoil.incomingSpeed(before, payload.t0)`; own touch: `BallRenderer:Predict` reads it on the pre-swap drawn path at `startAt or clientTime` (the recoil's path and time) and passes it to `Predicted`, which reads no clock. Row 15: a late receive crossing 90 between contact and now gives one number for recoil, push and pitch; 8 of 8 mutants killed; CI green. Archive at the next scheduled run.
-- **What:** R-201 asked for **one** incoming speed for the pose, the hold and the sound. A landed `ReceiveRecoil.incomingSpeed` at 6d77c35 (10:43). T-189 part C (7bc52b8, 11:31) added a second one, `FeedbackMath.incomingSpeed` (its STATUS calls A's "planned"; it had landed), and calls it differently:
-  - **Own receive** (`ContactFeedback:Predicted` ~340): `incomingSpeed(ballPath, GameClock.now())`. The pose and C's own hold use ActionController's `incomingSpeed(old, at)` (~573), where `at = predictAt or clientTime`. For a late receive, `at` is the contact tau, earlier than now, so the two numbers differ. Near a tier edge (50 / 90) the sound can say "firm" while the body recoils "hard", and the camera's dig push (`ownCamera`) takes the sound's number, not the pose's.
-  - **Remote:** `incomingSpeed(before, payload.t0)` on ContactFeedback's own `ballPath` copy vs BodyAnimator's `lastTraj`. Same time, normally the same path; two copies to keep in step.
-  - The two functions also validate differently (FeedbackMath returns nil without numeric `gravity` / `drag`; ReceiveRecoil has a fallback argument).
-- **Fix:**
-  1. Delete `FeedbackMath.incomingSpeed`; ContactFeedback calls `ReceiveRecoil.incomingSpeed`. Move its row's cases (clamp to t0, horizon) into `ReceiveRecoil.spec` if any aren't there.
-  2. Own touch: evaluate at the prediction's contact. Either `BallRenderer:Predict` passes `startAt` through to `ContactFeedback:Predicted` (incoming at `startAt or clientTime`), or ActionController hands the same `incoming` it fires on `PoseEvent`. Your pick; say which.
-- **Rows:** a late receive whose contact tau is 0.05 s before now, on a path whose speed crosses 90 between the two times: the sound tier, the camera push degrees and the recoil weight all read the same number. A source row: no `FeedbackMath.incomingSpeed`. Mutation: `GameClock.now()` back in `Predicted` fails.
-- **Hash:** client only, unchanged.
-
-### R-202 — minor (spot-check TouchService, class A time base + G latency; Coder C, networking) — a late receive's grace window is floored at the arrival time, so high-ping players lose the grace their client predicted
-- **Status:** **CLOSED** (5:02 PM PST Dec 5): C 397d999, CI green. One pure floor `TouchMath.lateReceiveFloor(traj, t, historyOldest)` = max(t0, t − MaxRewind[, oldest + HitSweepTime]) for client and server; 0.06 s late now receives at one-way 0 / 0.1 / 0.2 / 0.25 s at the client's τ; the old floor refused 0.2 / 0.25 (mutation). One-way 0.3 s stays refused by the kept clamp on t (A-198). Measured hash a1ba1027. Owed (lane A, batched): the T-133 late-grace Studio row at lag 0.1 / 0.2. Archive at the next scheduled run.
-- **Where:** `src/server/Services/TouchService.luau` ~643–646 calls `TouchMath.lateReceiveContact(traj, t, math.max(traj.t0, now() − Config.Net.MaxRewind), grace, …)`. The client's prediction (`TouchMath` ~1803) uses `math.max(traj.t0, releaseT − Config.Net.MaxRewind)`.
-- **Problem:** `t` is already clamped to `[now − MaxRewind, now]`, so the scan is `[max(t − LateGrace, now − MaxRewind), t)`. With a one-way delay `d`, it shrinks to `MaxRewind − d`. At d = 0.2 s that is 0.05 s instead of 0.08 s. At d ≥ 0.25 s it is empty: no late receive at all. The client predicts the full 0.08 s, so a release 0.06 s late is drawn as a pass, refused `out_of_range`, and snaps back. This hits anyone with a one-way delay over MaxRewind − LateGrace = 0.17 s. The two sides of R-169's "the same `lateReceiveContact`" disagree on the floor.
-- **Fix (Architect decision, no new Config):**
-  - The grace is the server's own number, so the scan may go back `LateGrace` past the clamped `t`: the server floor becomes `math.max(traj.t0, t − Config.Net.MaxRewind)`, the same expression as the client's.
-  - The deepest rewind is then MaxRewind + LateGrace = 0.33 s, inside the 1 s root history. `rootsBack` must return nil (→ `out_of_range`) rather than extrapolate if a sample is missing.
-  - Update the comment at ~640 ("the clamps on t stay": they do; only the scan floor moves).
-- **Rows (TouchMath / TouchService spec):**
-  - Release 0.06 s after the ball left the box, one-way delay 0 / 0.1 / 0.2 / 0.3 s (t clamped at 0.25): the server accepts all four, at the same contact τ as the client's `lateReceiveContact`.
-  - 0.09 s late is refused at every delay.
-  - Mutation: putting `now() − MaxRewind` back fails the 0.2 / 0.3 rows.
-- **Studio (A, batched):** the T-133 late-grace row at `IncomingReplicationLag 0.1`, plus one at 0.2 (restore 0 after).
-
-### R-203 — minor (spot-check TouchService, class A time base; Coder C, small; Stillpoint is in scope, the Zone stays frozen as built) — the Stillpoint pick takes its Zone power and its stamina cost at arrival / unfreeze time, not at the press
-- **Status:** **CLOSED** (5:20 PM PST Dec 5): C 327768d, CI green. The pick reads the Zone and the stamina cost at the rewound press `pressT` (not `gameT`, which is the arrival under `freezeShift`; C is right, the review's suggestion would have fixed nothing). Rows + 4 mutants; hash a1ba1027. Archive at the next scheduled run.
-- **Where:**
-  - `TouchService:StillpointPower(player)` (~1640) calls `PlayerStateService:GetZoneMultipliers(player)` with no `t`, so it uses `now()` (PlayerStateService ~531). `TechniqueService` ~433 calls it in `startFreeze`, at arrival.
-  - `TouchService:StillpointSpike` (~1599) calls `SpendForTouch(player, Config.Stamina.SpikeCost)` with no `zoneT`.
-  - A normal `spike()` passes `t` to both (~1148). R-037 made that the rule.
-- **Problem:** the Zone ends 0.1 s after the press and the request arrives 0.15 s later, so the pick gets power 1.0 and a non-Zone cost. A plain spike pressed at the same instant gets the Zone power. Small, but it is exactly R-037's class.
-- **Fix:**
-  - `function TouchService:StillpointPower(player: Actor, t: number): number` → `GetZoneMultipliers(player, t)`; TechniqueService passes `gameT` (the rewound press / contact time it already has).
-  - In `StillpointSpike`, `SpendForTouch(player, Config.Stamina.SpikeCost, t)`.
-  - No Zone code changes: only the time argument, which already exists.
-- **Rows:** a Zone ending between the press and the arrival → the pick's power = Zone power and the cost = the Zone cost; ending before the press → 1.0. Mutation: dropping `t` fails the first row. The sim's default hash should be unchanged (bots have no Zone, and the sim doesn't rewind); report it.
-
-### R-199 — minor (spot-check BodyAnimator, class C prediction exits + class G latency; Coder C, the player's own mechanics) — two fixed client windows are shorter than a high-ping round trip
-- **Status:** **CLOSED** (3:42 PM PST Dec 5): C d2f7f38, CI green. Toss grace = `max(0.3, rtt + 0.15)` via pure `PoseMath.tossRefuseGrace` (`GetNetworkPing` read as one-way, ×2: the safe side, since the doc page gives no units); `OwnBlockDedupe` 0.15 → 0.5. Rows at RTT 0.5 × 30 / 60 / 144, mutations red. Optional lag-0.3 serve look (lane A batch). Archive at the next scheduled run.
-- **(a) Serve toss timeout:** BodyAnimator ~1417–1431 → `PoseMath.tossRefusedExit` (~2345–2356) cuts the toss pose back to ServeHold if `NetServeHold` is still true `Anim.ServeTossRefuseGrace = 0.3` s after the release (Config ~2727). At an RTT above about 0.4 s (floater: release 0.1 + 0.3; jump toss: 0.08 + 0.3), an **accepted** toss is cut: the arm snaps back while the player's ball is in the air, then the hold drops when the attribute clears. R-035 already sends an explicit `TossRefused`, so this timeout only has to cover a **lost** message.
-- **(b) Own block dedupe:** BodyAnimator ~1712–1724 with `PoseMath.ownResolvedBlockPress` (~2021–2034). `Anim.OwnBlockDedupe = 0.15` s (Config 1591). When the server resolves our block itself (the R-061 race), its broadcast arrives one one-way latency after our local press. Past about 0.15 s (RTT above roughly 300 ms), BlockPress plays twice.
-- **Fix:**
-  - (a) `grace = math.max(Anim.ServeTossRefuseGrace, rtt + Anim.ServeTossRefuseMargin)`, with a new Config `ServeTossRefuseMargin = 0.15`. `rtt` comes from the client's existing ping estimate (`NetClock` / GameClock if there is one; otherwise `Players.LocalPlayer:GetNetworkPing()`). **Fact-check that API on create.roblox.com before using it.** This run couldn't fetch the page. Use it the way the docs define it, one-way or round trip, and name which in a comment. Put the max in `PoseMath.tossRefuseGrace(base, margin, rtt)`.
-  - (b) Raise `OwnBlockDedupe` to 0.5 s. Two real block contacts by the same player within 0.5 s aren't possible, and `OwnSpikeDedupe` is already 1 s for the same reason.
-  - **Rows:** `ServeTossRefuse.spec`: an accepted toss at RTT 0.5 s isn't cut; a lost message (no attribute change, no TossRefused) still exits within `grace + 1 frame`; the 0.3 s floor holds at RTT 0. A `BlockPress` row: the server echo arriving 0.3 s after our press doesn't restart the press. Update the rows that pin 0.3 / 0.15. Client only; the hash is unchanged.
 
 ### R-193 — minor (spot-check CharacterController, class D exit paths: character reset / death; Coder C, player's own mechanics) — a reset mid-dive leaves the lunge's LinearVelocity driving the dead root
 - **Status:** **REOPENED, part 2 (11:55 PM PST Dec 4, A-181).** Part 1, the client lunge stop at 97526b7, passes A's Studio row. Part 2, **Coder C**: the server-side stop on `Humanoid.Died`, because the server copy keeps lunge speed after the ownership hand-off (A 7b80781, Q-132).
