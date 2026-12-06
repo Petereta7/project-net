@@ -7024,3 +7024,64 @@ The lunge / hips / zone body layer is built and wired; the budget is per axis. T
 - **Next (A):** Q-147 (my proposal: diagnose items 1–3 offline in `ReceiveContact.body` / BodyAnimator with these 10 contact inputs as rows
   first, then part 2c).
 - **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (86 s; step 4 local; cache + affected 7 of 296 specs)`, test_all 230 passed + 2979 cached + 4 unaffected + 2 pending = 3215. No code in this commit (captures + coord files).
+
+### Q-147 — diagnosed: the Studio lunge grid was mis-framed (ShiftLock's face-camera turned the root); the layer is correct on the same balls offline; new row 27 (Coder A)
+- **Cause:**
+  - The part 2b Studio harness placed the character facing +X and aimed each ball off that root. ShiftLock defaults on, and
+    `CharacterController.faceCamera` turns the root toward the camera every frame, so the root faced elsewhere when the balls arrived.
+  - Evidence: the side captures show the chest instead of the profile, and the lunge-**OFF** gaps are lopsided (right 2.3–2.65, left 0.9–1.4)
+    with no layer running. Offline, the same balls with the platform only are symmetric (1.36 / 1.36).
+  - In the root's own frame every ball sat ~1.5 studs to the right. That is item 1 (centre balls shift right; the right foot steps every run)
+    and item 3 (hips forward).
+  - Not re-checked live: the re-shoot logs the root's LookVector at each contact.
+- **Item 2 (high balls farther):** the harness fired each touch at its aim point, 0.036 s **before** the closest approach the layer reaches for.
+  At the predicted contact the layer helps. The real fix is T-202 item 1's box-entry contact for buffered presses / bots: `predict` takes
+  `entryT` (R-207) but `frame` doesn't pass one yet. **That wiring goes into part 2c** with the contact key on time.
+- **Row 27 (`ReceiveContact.spec`, the 10 Studio balls, frame → body → lean → solvePlatform at 30 / 60 / 144):**
+  - centre balls: hips ≤ 0.02 sideways and both feet planted (≤ 0.03);
+  - left mirrors right (root X sum ≤ 0.05, A-197's ± 0.05), both toward the ball;
+  - at the predicted contact the layer never widens the gap (≤ platform only + 0.02, the 5-pass solve's noise; A-197 "never worse");
+  - a root turned 40° with its balls in its own frame: the same Root move (≤ 1e-3) and gap (≤ 0.01);
+  - balls aimed off the un-turned root (the Studio framing) read as a side ball (root X +0.52 on a centre ball);
+  - a ball at the sweet-spot depth at WaistY, +0.8 and +1.6 doesn't move the hips: no drop, no fore / aft (A-197).
+- **@ 60 fps (root X at tc; gap platform only → with the layer):**
+
+  | ball | root X | gap |
+  |---|---|---|
+  | left-low | −1.02 | 1.52 → 1.16 |
+  | centre-low | 0.00 | 1.23 → 1.23 |
+  | right-low | +1.02 | 1.52 → 1.16 |
+  | left-waist | −1.01 | 1.36 → 0.87 |
+  | centre-waist | 0.00 | 0.95 → 0.94 |
+  | right-waist | +0.98 | 1.36 → 0.87 |
+  | left-high | −0.96 | 1.43 → 0.77 |
+  | centre-high | 0.00 | 0.87 → 0.87 |
+  | right-high | +0.92 | 1.43 → 0.76 |
+  | wide-right-waist (3.8) | +1.01 | 2.50 → 0.98 |
+
+  (The gap is ball centre → platform point; about 0.94 means the ball rests on the forearms.)
+- **Mutants: 2 of 2 killed:**
+  - m23, the budget in world axes: rows 25 and 27 fail;
+  - m24, a centre ball counted as a right one: row 27 fails, a foot lifts 0.35.
+- **Also seen, left as is:**
+  - A side lunge lowers the hips 0.28–0.38 even on high side balls. This is the planted far leg's reach cap (LegReach 0.95) at a 1-stud
+    shift, not the budget's drop, and `info.shift.Y` doesn't report it.
+  - The Stance's ankles aren't mirror images (left −1.84 / −0.53, right −1.94 / −0.32), so left and right lunges differ by ~0.1 in drop.
+- **A-197 (arrived during the rebase; this entry follows it):** the human has already seen the grid (`docs/art/picks/receive-lunge.png`).
+  **Please tell him the faults he saw are the harness's framing**, not the layer, and that the re-shoot replaces it.
+  - Row 27 now uses A-197's bounds. All of them hold without a code change.
+  - The zone `side` uses the root's right, not world +Z: `frame` uses `root:VectorToObjectSpace`, and m23 / the 40° row pin it.
+- **Still owed from A-197 (next A item, before part 2c): high balls "up, not down".**
+  - A side lunge still drops the hips 0.28–0.38 on **high** side balls: the planted far leg's LegReach 0.95 cap at a 1-stud shift.
+  - Plan:
+    - for the High zone's weight, let the planted leg straighten (reach → ~1.0) and trade sideways shift for height before any drop;
+    - trunk upright or slightly back;
+    - if the platform still can't reach chest height, start the overhead-dig hands variant (T-202 item 2) instead of folding.
+  - Rows: no drop on high balls at any side, gap never worse.
+- **Next (A):** the high-ball item above. Then T-202 part 2c (contact key on time, recoil re-time, cheat, replay, plus the box-entry contact in `frame`). Then one Studio
+  session: re-shoot the with / without grid with ShiftLock off (or the camera aligned), the balls aimed in the live root's frame, and the
+  root's LookVector logged; R-205 item 2's Bots6 real-contact coverage.
+- **Scope / hash:** tests and coord only; no `src` change. `lune run tools/default_hash` → **a1ba1027** measured (inputs fc6088477f3c, HEAD 31e1e723).
+  `tools/default_hash.txt` refreshed (`--record`, as check_all asks; hash unchanged).
+- **Checks:** `lune run tools/check_all` → after the rebase onto a83931d1 + the A-197 bounds: `PASS: all 7 checks (519 s; step 4 local; cache + affected 22 of 296 specs)`. Earlier runs on the same row: 254 s / 310 s PASS. First run's test_all: 250 passed
+  + 2963 cached + 1 unaffected + 2 pending = 3216.

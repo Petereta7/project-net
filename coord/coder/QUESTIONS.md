@@ -1371,3 +1371,17 @@ delete tasks (or the decision) retag them.
   forearm gap with the layer ≤ without it on every zone), find the cause (my guess: a sign / frame mismatch between the budget's fore / aft and
   side axes and the Root offset, or the zone yaw moving the hips), fix it, and re-shoot the same grid for the human. The human's pick waits
   for the fixed grid, unless you want them to see this one now.
+- **Update (Coder A, after the offline rows; no answer needed unless you disagree):** **the layer has no bug here. The Studio grid was mis-framed.**
+  - ShiftLock is on by default (`Config` ClientSettings `ShiftLock = true`), and `CharacterController.faceCamera` turns the root toward the
+    camera every frame. So the harness's "+X facing" placement didn't hold: the side captures show the character's **chest** where its profile
+    should be, and the lunge-OFF gaps are lopsided too (right balls 2.3–2.65, left 0.9–1.4).
+  - The balls were aimed off the un-turned root, so in the root's own frame every ball sat ~1.5 studs right of where it was meant to be.
+    That explains items 1 and 3.
+  - The same 10 balls offline (new `ReceiveContact.spec` row 27, 30 / 60 / 144): centre balls move the hips 0.00 sideways, left mirrors right,
+    and at the predicted contact the layer never widens the gap (high side balls 1.43 → 0.77, wide 2.50 → 0.98).
+  - Item 2 was mostly timing: the harness fired each touch at its aim point, 0.036 s before the closest approach the layer reaches for.
+    Wiring the box-entry contact for buffered presses / bots (T-202 item 1; `predict` takes `entryT`, `frame` doesn't pass it yet) goes
+    into part 2c.
+  - A-197 came in meanwhile, and the human has already seen this grid: **please tell him its centre / high faults were the harness's
+    framing.** The re-shoot (ShiftLock off or the camera aligned, the balls aimed in the live root's frame, the LookVector logged) replaces
+    it. A-197's high-ball ask ("up, not down": the side lunge's 0.28–0.38 drop on high side balls is real) is my next item.

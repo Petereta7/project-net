@@ -94,6 +94,17 @@
 --   (m20) no hip speed cap: row 22 fails.
 --   (m21) no stepping-leg step limit: row 25 fails.
 --   (m22) after the closest approach the gate reads the receding ball's miss (not the kept contact's): row 25 fails.
+-- Q-147 (Coder A): the part 2b Studio session's balls offline:
+--  27. the 10 Studio balls (left / centre / right x low / waist / high + a wide right ball at 3.8), driven frame by frame
+--      at 30 / 60 / 144 (frame -> body -> lean -> solvePlatform): centre balls move the hips <= 0.02 sideways and keep
+--      both feet planted (<= 0.03); left mirrors right (root X sum <= 0.05, A-197) and both go toward the ball; at the
+--      predicted contact the layer never widens the platform -> ball gap (<= platform only + 0.02, the solve's noise); a root turned 40 deg
+--      (face-camera) with its balls in its own frame moves the same (<= 1e-3) with the same gap (<= 0.01); balls aimed
+--      off the un-turned root (the Studio harness's framing) read as a side ball (|root X| >= 0.3); a ball at the sweet
+--      spot's depth and height WaistY / +0.8 / +1.6 doesn't move the hips (A-197).
+-- Mutations (each seen failing, then reverted; hand-run 2026-12-05):
+--   (m23) frame's budget in world axes (d = sp.pos - sweet, no VectorToObjectSpace): rows 25 and 27 fail.
+--   (m24) a centre ball counts as a right one (near = Right when shift.X >= 0): row 27 fails (a foot lifts 0.35).
 
 local ArmReach = require("../src/shared/ArmReach")
 local Config = require("../src/shared/Config") :: any
@@ -1347,4 +1358,171 @@ return function(test)
 			expect.truthy(string.find(list, `"Anim.ReceiveContact.{k}"`, 1, true) ~= nil, `{k} listed`)
 		end
 	end)
+
+	-- Q-147: the T-202 part 2b Studio balls, offline. Each is launched 18 ahead / 5 up of the root and passes
+	-- root + (side, y, 1.4 ahead) 1 s later (g = Ball.Gravity, no drag), driven frame by frame as BodyAnimator does
+	-- (frame -> body -> lean -> solvePlatform -> apply). `yaw` turns the root (face-camera); `worldAim` places the balls
+	-- off the un-turned root, as the Studio harness did while ShiftLock's face-camera had turned the character.
+	type Drive = {
+		rootX: number, -- the Root offset's sideways move from the Stance's (root-local) at the predicted contact
+		maxAbsX: number, -- the largest |sideways move| over the run
+		feetMove: number, -- the largest ankle move from the Stance's over the run (both feet)
+		gapOn: number, -- platform point -> ball centre at the predicted contact, body layer on
+		gapOff: number, -- the same with the platform only (Anim.Reach.Lean, no body layer)
+		delta: Vector3, -- the whole Root offset move at the predicted contact
+	}
+	local function drive(side: number, y: number, fps: number, yaw: number, worldAim: boolean): Drive
+		local root = ROOT * CFrame.Angles(0, math.rad(yaw), 0)
+		local aimRoot = if worldAim then ROOT else root
+		local p0 = aimRoot * Vector3.new(side / 2, 5, -18)
+		local target = aimRoot * Vector3.new(side, y, -1.4)
+		local traj = Trajectory.new(p0, (target - p0) + Vector3.new(0, G / 2, 0), T0, nil, G, 0)
+		local dt = 1 / fps
+		local base = PoseMath.anklePoints(STANCE, LEGS.hipHalfWidth, LEGS.thigh, LEGS.shin)
+		local s0 = (STANCE.Root :: any).offset or Vector3.zero
+		local function gap(
+			pose: PoseMath.Pose,
+			lean: number,
+			f: ReceiveContact.FrameOut,
+			ball: Vector3
+		): number
+			local leaned = ArmReach.lean("Receive", root, pose, f.target, RIG, lean, f.w)
+			local torso = ArmReach.torsoFrame(root, leaned, RIG)
+			local solved = ArmReach.solvePlatform(torso, leaned, f.target, RIG, SOFT, P.Proximal, P.Passes)
+			local posed = leaned
+			for _, s in ArmReach.Arms.Receive do
+				local a = solved[s]
+				posed = ArmReach.apply(posed, s, a[1], a[2], a[3], a[4], f.w)
+			end
+			return (ArmReach.platformPoint(torso, posed, RIG, P.Proximal) - ball).Magnitude
+		end
+		local st: ReceiveContact.FrameState = {}
+		local prev: ReceiveContact.BodyPrev? = nil
+		local out: Drive = {
+			rootX = 0,
+			maxAbsX = 0,
+			feetMove = 0,
+			gapOn = math.huge,
+			gapOff = math.huge,
+			delta = Vector3.zero,
+		}
+		local bestDt = math.huge
+		for i = 0, math.floor(1.1 * fps) do
+			local t = T0 + i * dt
+			local f = ReceiveContact.frame(st, traj, t, dt, root, R, P)
+			if f then
+				local pose, info = ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, P, prev, dt)
+				prev = if info then { shift = info.shift, pose = info.pose } else nil
+				local delta = (((pose.Root :: any) or {}).offset or Vector3.zero) - s0
+				out.maxAbsX = math.max(out.maxAbsX, math.abs(delta.X))
+				local feet = PoseMath.anklePoints(pose, LEGS.hipHalfWidth, LEGS.thigh, LEGS.shin)
+				for _, s in { "Left", "Right" } do
+					out.feetMove = math.max(out.feetMove, ((feet :: any)[s] - (base :: any)[s]).Magnitude)
+				end
+				-- the frame nearest the predicted contact: the layer's design point
+				if math.abs(t - f.tc) < bestDt and f.w > 1e-3 then
+					bestDt = math.abs(t - f.tc)
+					local ball = Trajectory.positionAt(traj, t)
+					local lr = ReceiveContact.leanReach(P)
+					local need = math.clamp(Vector3.new(f.b.spine.X, 0, f.b.spine.Z).Magnitude / lr, 0, 1)
+					out.rootX, out.delta = delta.X, delta
+					out.gapOn = gap(pose, P.MaxLean * need, f, ball)
+					out.gapOff = gap(STANCE, Config.Anim.Reach.Lean, f, ball)
+				end
+			end
+		end
+		return out
+	end
+	local STUDIO_BALLS = {
+		{ "left-low", -2.5, -1.2 },
+		{ "centre-low", 0, -1.2 },
+		{ "right-low", 2.5, -1.2 },
+		{ "left-waist", -2.5, 0.2 },
+		{ "centre-waist", 0, 0.2 },
+		{ "right-waist", 2.5, 0.2 },
+		{ "left-high", -2.5, 1.8 },
+		{ "centre-high", 0, 1.8 },
+		{ "right-high", 2.5, 1.8 },
+		{ "wide-right-waist", 3.8, 0.2 },
+	}
+
+	test(
+		"row 27 (Q-147): the Studio balls: centre balls stay centred, left mirrors right, the layer never widens the gap, the root's own frame",
+		function()
+			local lines = {}
+			for _, fps in FPS do
+				local got: { [string]: Drive } = {}
+				for _, ball in STUDIO_BALLS do
+					local name, side, y = ball[1] :: string, ball[2] :: number, ball[3] :: number
+					local d = drive(side, y, fps, 0, false)
+					got[name] = d
+					expect.truthy(d.gapOn < math.huge, `{name} @ {fps}: reached for`)
+					if side == 0 then
+						expect.truthy(d.maxAbsX <= 0.02, `{name} @ {fps}: no sideways hip move ({d.maxAbsX})`)
+						expect.truthy(
+							d.feetMove <= 0.03,
+							`{name} @ {fps}: both feet stay planted ({d.feetMove})`
+						)
+					end
+					expect.truthy(
+						d.gapOn <= d.gapOff + 0.02, -- A-197: never worse (0.02 = the 5-pass solve's noise)
+						`{name} @ {fps}: the layer doesn't widen the gap ({d.gapOn} vs {d.gapOff})`
+					)
+					-- a root turned 40 deg (face-camera) with its balls in its own frame: the same body, the same gap
+					local turned = drive(side, y, fps, 40, false)
+					expect.truthy(
+						(turned.delta - d.delta).Magnitude <= 1e-3,
+						`{name} @ {fps}: the turned root moves the same ({turned.delta} vs {d.delta})`
+					)
+					expect.near(
+						turned.gapOn,
+						d.gapOn,
+						0.01,
+						`{name} @ {fps}: the turned root's gap (the 5-pass solve is iterative)`
+					)
+					if fps == 60 then
+						table.insert(
+							lines,
+							string.format("%s %+.2f / %.2f -> %.2f", name, d.rootX, d.gapOff, d.gapOn)
+						)
+					end
+				end
+				for _, h in { "low", "waist", "high" } do
+					local l, r = got["left-" .. h], got["right-" .. h]
+					expect.truthy(
+						math.abs(l.rootX + r.rootX) <= 0.05, -- A-197: |L| = |R| +- 0.05
+						`{h} @ {fps}: left mirrors right ({l.rootX} vs {r.rootX})`
+					)
+					expect.truthy(
+						l.rootX < -0.5 and r.rootX > 0.5,
+						`{h} @ {fps}: the hips go toward the ball`
+					)
+				end
+			end
+			-- the Studio session's framing: balls aimed off the un-turned root while the character faced 40 deg away
+			local skew = drive(0, 0.2, 60, 40, true)
+			expect.truthy(
+				math.abs(skew.rootX) >= 0.3,
+				`a world-aimed centre ball at a turned root reads as a side ball ({skew.rootX})`
+			)
+			print(
+				"[ReceiveContact] row 27 @ 60 (root X at tc / gap off -> on): "
+					.. table.concat(lines, "; ")
+					.. string.format("; world-aimed centre at a 40-deg-turned root: root X %+.2f", skew.rootX)
+			)
+			-- A-197: a ball at the sweet spot's depth and height >= WaistY: no drop, no fore / aft shift (no move at all)
+			for _, up in { 0, 0.8, 1.6 } do
+				local dh = Vector3.new(0, P.WaistY - P.Up + up, 0)
+				local bh = ReceiveContact.budget(dh, P)
+				local outH =
+					ReceiveContact.body(STANCE, bh, ReceiveContact.zonesFor(bh, dh, P), 1, LEGS, nil, P)
+				local moved = ((outH.Root :: any).offset or Vector3.zero)
+					- ((STANCE.Root :: any).offset or Vector3.zero)
+				expect.truthy(
+					moved.Magnitude <= 1e-6,
+					`{dh}: a ball at the sweet-spot depth moves the hips ({moved})`
+				)
+			end
+		end
+	)
 end
