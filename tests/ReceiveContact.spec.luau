@@ -243,6 +243,25 @@
 --   (m51) rigidCaps ignoring the body's shift: row 50 fails. (m52) rigidReceive without the planted-foot guard in its
 --         kept-fraction search: rows 51 and 52 fail (ankles 0.66 / 0.60). (m53) no maxMove limit: ArmReach row 16 fails.
 
+-- T-202 part 2d (Coder A, 2026-12-06; A-207): the envelope's tc switch eases (ReceiveContact.tcEase, TcEase / TcJump)
+--  54. tcEase tables: the first frame and drift <= TcJump read the raw tc; a jump eases from the old read to the new tc
+--      over min(TcEase, to - now) (smoothstep, seconds), so the read is the new tc by the new tc; a jump with to <= now
+--      snaps; a switch mid-ease starts from the current read (no jump); drift mid-ease moves the end; NaN clears.
+--  55. the four Q-156 balls at 30 / 60 / 144, the press armed at entry - 0.17 / - 0.28: every frame's |dw| and |dbw| up to
+--      the contact <= 1.5 x the largest step of the unarmed run on the same ball at that rate (measured); with TcEase 0
+--      the 0.17 arming breaks that bar (the row can see the pop).
+--  56. the contact frame (first frame at or past tc) at full weight (w = the gate) for a press armed at entry - 0.03 and
+--      entry - one frame, and for an entry re-pick later by a 1.5-stud root step back 0.03 s before the new entry. On
+--      three flat balls (20 studs/s; the Q-156 balls fall at ~43 studs/s and a step barely moves their entry) a root step
+--      (the smallest of 1.0 / 1.5 / 2.0 studs each way that moves the entry >= 0.05 s) mid-approach: back (later) keeps the 1.5 x bar; forward (earlier)
+--      is only asserted eased <= no ease (w has less time left to climb the ramp: Q-158); full weight at every contact.
+--      Printed: each step and a flat-ball arming (tc 0.09 s earlier) with / without the ease.
+--  57. replay / remote (no entryT): w and bw frame for frame identical with TcEase 0.067 and 0 on the 10 Studio balls at
+--      30 / 60 / 144; the wiring: frame's two weights read tcRead, nothing else does; Config + TuneList keys.
+-- Mutations (each seen failing, then reverted; hand-run 2026-12-06):
+--   (m54) no ease (tcEase returns raw): rows 54, 55 and 56 fail. (m55) E not capped by to - now: rows 54 (the cap
+--         case) and 56 (the late re-pick's contact weight) fail.
+
 local ArmReach = require("../src/shared/ArmReach")
 local BallSim = require("../src/shared/BallSim")
 local Config = require("../src/shared/Config") :: any
@@ -3903,6 +3922,368 @@ return function(test)
 			expect.equal(Config.Anim.ReceiveContact.Rigid, 0, "BUILT: default off until the re-shoot")
 			local list = fs.readFile("src/shared/TuneList.luau")
 			expect.truthy(string.find(list, '"Anim.ReceiveContact.Rigid"', 1, true) ~= nil, "Rigid listed")
+		end)
+	end
+
+	-- T-202 part 2d (A-207): the envelope's tc switch eases
+	do
+		local Q156 = {
+			{ "left-low", -2.5, -1.2 },
+			{ "centre-waist", 0, 0.2 },
+			{ "right-high", 2.5, 1.8 },
+			{
+				"wide-right-waist",
+				3.8,
+				0.2,
+			},
+		}
+		local function studioPath(side: number, y: number): Trajectory.Trajectory
+			local p0 = ROOT * Vector3.new(side / 2, 5, -18)
+			local target = ROOT * Vector3.new(side, y, -1.4)
+			return Trajectory.new(p0, (target - p0) + Vector3.new(0, G / 2, 0), T0, nil, G, 0)
+		end
+		type EaseRun = {
+			dw: number,
+			dbw: number,
+			wc: number,
+			gate: number,
+			tc: number,
+			n: number,
+			w: { number },
+			bw: { number },
+		}
+		-- frames from T0 to the contact (the first frame at or past the frame's tc); armed from `armAt` (box entry);
+		-- the root steps to `root2` at `stepAt`; `untilEnd` runs the whole path (replay)
+		local function easeRun(
+			p: ReceiveContact.Params,
+			traj: Trajectory.Trajectory,
+			fps: number,
+			armAt: number?,
+			root2: CFrame?,
+			stepAt: number?,
+			untilEnd: boolean?
+		): EaseRun
+			local dt = 1 / fps
+			local st: ReceiveContact.FrameState = {}
+			local out: EaseRun =
+				{ dw = 0, dbw = 0, wc = -1, gate = -1, tc = math.huge, n = 0, w = {}, bw = {} }
+			local pw: number?, pbw: number? = nil, nil
+			for i = 0, math.floor(1.3 * fps) do
+				local t = T0 + i * dt
+				local root = if root2 and stepAt and t >= stepAt then root2 else ROOT
+				local entryT = if armAt and t >= armAt
+					then ReceiveContact.entryTime(traj, t, root, 1, p.Horizon, p.ScanStep)
+					else nil
+				local f = ReceiveContact.frame(st, traj, t, dt, root, R, p, entryT)
+				table.insert(out.w, if f then f.w else -1)
+				table.insert(out.bw, if f then f.bw else -1)
+				if f then
+					out.n += 1
+					if pw and pbw then
+						out.dw = math.max(out.dw, math.abs(f.w - pw))
+						out.dbw = math.max(out.dbw, math.abs(f.bw - pbw))
+					end
+					pw, pbw = f.w, f.bw
+					if not untilEnd and t >= f.tc - 1e-9 then
+						out.wc, out.gate, out.tc = f.w, ReceiveContact.gate(f.miss, p), f.tc
+						break
+					end
+				end
+			end
+			return out
+		end
+		local function withEase(e: number): ReceiveContact.Params
+			local q = table.clone(P) :: any
+			q.TcEase = e
+			return q
+		end
+
+		test("row 54 (T-202 part 2d): tcEase tables", function()
+			local p = withEase(0.067)
+			local e: ReceiveContact.TcEase = {}
+			expect.equal(ReceiveContact.tcEase(e, 10.5, 10, p), 10.5, "first frame: raw")
+			expect.equal(ReceiveContact.tcEase(e, 10.505, 10.01, p), 10.505, "drift <= TcJump: raw")
+			-- arming: the raw tc jumps 0.08 earlier with 0.3 s to go -> eases over TcEase
+			local now = 10.02
+			expect.near(
+				ReceiveContact.tcEase(e, 10.425, now, p),
+				10.505,
+				1e-9,
+				"the switch frame reads the old tc"
+			)
+			local mid = ReceiveContact.tcEase(e, 10.425, now + 0.067 / 2, p)
+			expect.near(mid, 10.465, 1e-9, "half way (smoothstep 0.5)")
+			expect.near(
+				ReceiveContact.tcEase(e, 10.425, now + 0.067, p),
+				10.425,
+				1e-9,
+				"the new tc after TcEase"
+			)
+			expect.near(ReceiveContact.tcEase(e, 10.425, now + 0.1, p), 10.425, 1e-9, "done: raw")
+			-- the cap: a late switch (0.03 s to go) reaches the new tc by the new tc
+			local c: ReceiveContact.TcEase = {}
+			ReceiveContact.tcEase(c, 11.1, 10.9, p)
+			ReceiveContact.tcEase(c, 11.0, 10.97, p) -- 0.03 s before the new tc
+			expect.truthy(
+				c.dur ~= nil and math.abs((c.dur :: number) - 0.03) < 1e-9,
+				`E = to - now ({c.dur})`
+			)
+			expect.near(
+				ReceiveContact.tcEase(c, 11.0, 11.0, p),
+				11.0,
+				1e-9,
+				"the read is the new tc at the new tc"
+			)
+			-- to <= now: snap
+			local z: ReceiveContact.TcEase = {}
+			ReceiveContact.tcEase(z, 11.1, 10.9, p)
+			expect.equal(ReceiveContact.tcEase(z, 10.95, 10.95, p), 10.95, "to <= now: snap")
+			-- a switch mid-ease starts from the current read; drift mid-ease moves the end
+			local m: ReceiveContact.TcEase = {}
+			ReceiveContact.tcEase(m, 20.5, 20, p)
+			ReceiveContact.tcEase(m, 20.4, 20.01, p)
+			local before = ReceiveContact.tcEase(m, 20.4, 20.03, p)
+			local onSwitch = ReceiveContact.tcEase(m, 20.6, 20.03, p) -- a re-pick on the same instant
+			expect.near(onSwitch, before, 1e-9, "the next ease starts from the current read")
+			local d: ReceiveContact.TcEase = {}
+			ReceiveContact.tcEase(d, 30.5, 30, p)
+			ReceiveContact.tcEase(d, 30.4, 30.01, p)
+			ReceiveContact.tcEase(d, 30.405, 30.02, p) -- drift (0.005 <= TcJump)
+			expect.near(
+				ReceiveContact.tcEase(d, 30.405, 30.01 + 0.067, p),
+				30.405,
+				1e-9,
+				"drift moved the end"
+			)
+			-- bad input clears
+			local n: ReceiveContact.TcEase = { last = 1, from = 1, to = 2, at = 0, dur = 1 }
+			local nan = ReceiveContact.tcEase(n, 0 / 0, 0.5, p)
+			expect.truthy(nan ~= nan and n.last == nil and n.from == nil, "NaN clears")
+			-- TcEase 0: every switch snaps
+			local o: ReceiveContact.TcEase = {}
+			ReceiveContact.tcEase(o, 10.5, 10, withEase(0))
+			expect.equal(ReceiveContact.tcEase(o, 10.4, 10.02, withEase(0)), 10.4, "TcEase 0: snap")
+		end)
+
+		test(
+			"row 55 (T-202 part 2d): arming at entry - 0.17 / - 0.28 keeps dw, dbw <= 1.5 x the unarmed step",
+			function()
+				local lines = {}
+				local offBreaks = false
+				for _, fps in FPS do
+					for _, ball in Q156 do
+						local name, side, y = ball[1] :: string, ball[2] :: number, ball[3] :: number
+						local traj = studioPath(side, y)
+						local entry = ReceiveContact.entryTime(traj, T0, ROOT, 1, 2, P.ScanStep) :: number
+						local u = easeRun(P, traj, fps)
+						local line = string.format("%3d %-17s unarmed %.3f / %.3f", fps, name, u.dw, u.dbw)
+						for _, lead in { 0.17, 0.28 } do
+							local a = easeRun(P, traj, fps, entry - lead)
+							expect.truthy(
+								a.dw <= 1.5 * u.dw + 1e-9,
+								`{name} @ {fps} lead {lead}: dw {a.dw} vs {u.dw}`
+							)
+							expect.truthy(
+								a.dbw <= 1.5 * u.dbw + 1e-9,
+								`{name} @ {fps} lead {lead}: dbw {a.dbw} vs {u.dbw}`
+							)
+							local off = easeRun(withEase(0), traj, fps, entry - lead)
+							if lead == 0.17 and off.dw > 1.5 * u.dw then
+								offBreaks = true
+							end
+							line ..= string.format(
+								" | %.2f: %.3f / %.3f (off %.3f / %.3f)",
+								lead,
+								a.dw,
+								a.dbw,
+								off.dw,
+								off.dbw
+							)
+						end
+						table.insert(lines, line)
+					end
+				end
+				print(
+					"[row 55] fps ball | unarmed max dw / dbw | lead: armed dw / dbw (TcEase 0)\n"
+						.. table.concat(lines, "\n")
+				)
+				expect.truthy(
+					offBreaks,
+					"with TcEase 0 the 0.17 arming breaks the bar (the row sees the pop)"
+				)
+			end
+		)
+
+		test(
+			"row 56 (T-202 part 2d): the contact frame at full weight; an entry re-pick by a root step",
+			function()
+				local lines = {}
+				-- flat balls for the re-pick (the Q-156 balls fall at ~43 studs/s, so a root step moves their entry ~0.016 s)
+				local sweet = ReceiveContact.sweetSpot(ROOT, P)
+				local FLAT = {
+					{ "flat-centre", pathThrough(sweet, Vector3.new(-20, -3, 0)) },
+					{ "flat-left", pathThrough(sweet + Vector3.new(0, -0.6, -1.5), Vector3.new(-20, -3, 2)) },
+					{ "flat-right", pathThrough(sweet + Vector3.new(0, 0.6, 1.5), Vector3.new(-20, -3, -2)) },
+				}
+				for _, fps in FPS do
+					local dt = 1 / fps
+					for _, ball in Q156 do
+						local name, side, y = ball[1] :: string, ball[2] :: number, ball[3] :: number
+						local traj = studioPath(side, y)
+						local entry = ReceiveContact.entryTime(traj, T0, ROOT, 1, 2, P.ScanStep) :: number
+						for _, lead in { 0.03, dt } do
+							local a = easeRun(P, traj, fps, entry - lead)
+							expect.truthy(
+								a.gate > 0 and math.abs(a.wc - a.gate) <= 1e-9,
+								`{name} @ {fps} late arm {lead}: w {a.wc} gate {a.gate}`
+							)
+						end
+					end
+					for _, ball in FLAT do
+						local name, traj = ball[1] :: string, ball[2] :: Trajectory.Trajectory
+						local entry = ReceiveContact.entryTime(traj, T0, ROOT, 1, 2, P.ScanStep) :: number
+						local u = easeRun(P, traj, fps)
+						-- readout (Q-158, not asserted): arming on a flat ball moves tc further than the Q-156 balls do
+						local close = (ReceiveContact.predict(traj, T0, sweet, P) :: any).tc
+						for _, lead in { 0.17, 0.28 } do
+							local on = easeRun(P, traj, fps, entry - lead)
+							local off = easeRun(withEase(0), traj, fps, entry - lead)
+							table.insert(
+								lines,
+								string.format(
+									"%3d %-11s arm %.2f (tc %+.3f s): dw %.3f (off %.3f, unarmed %.3f), dbw %.3f (off %.3f, unarmed %.3f)",
+									fps,
+									name,
+									lead,
+									entry - close,
+									on.dw,
+									off.dw,
+									u.dw,
+									on.dbw,
+									off.dbw,
+									u.dbw
+								)
+							)
+						end
+						-- per direction, the smallest step (1.0 / 1.5 / 2.0 studs) that moves this ball's entry >= 0.05 s
+						local steps = {}
+						for _, sign in { 1, -1 } do
+							for _, mag in { 1.0, 1.5, 2.0 } do
+								local e2 = ReceiveContact.entryTime(
+									traj,
+									T0,
+									ROOT * CFrame.new(0, 0, sign * mag),
+									1,
+									2,
+									P.ScanStep
+								)
+								if e2 and math.abs(e2 - entry) >= 0.05 then
+									table.insert(steps, sign * mag)
+									break
+								end
+							end
+						end
+						expect.equal(#steps, 2, `{name}: a step each way moves the entry >= 0.05 s`)
+						for _, back in steps do
+							-- a step back moves the entry later (A-207's 1.5 x bar); a step forward earlier: w has less time left to climb
+							-- the ramp, which no ease ending by the new tc can spread to 1.5 x (Q-158): eased <= no ease, printed
+							local strict = back > 0
+							local root2 = ROOT * CFrame.new(0, 0, back) -- +Z = a step back from the ball
+							local entry2 =
+								ReceiveContact.entryTime(traj, T0, root2, 1, 2, P.ScanStep) :: number
+							expect.truthy(
+								math.abs(entry2 - entry) >= 0.05,
+								`{name}: the step moves the entry >= 0.05 s ({entry2 - entry})`
+							)
+							-- mid-approach: armed from the start (only the re-pick switches tc), the step at the earlier entry - 0.15
+							local stepAt = math.min(entry, entry2) - 0.15
+							local a = easeRun(P, traj, fps, T0, root2, stepAt)
+							expect.truthy(
+								not strict or a.dw <= 1.5 * u.dw + 1e-9,
+								`{name} @ {fps} step {back}: dw {a.dw} vs {u.dw}`
+							)
+							expect.truthy(
+								not strict or a.dbw <= 1.5 * u.dbw + 1e-9,
+								`{name} @ {fps} step {back}: dbw {a.dbw} vs {u.dbw}`
+							)
+							expect.truthy(
+								a.gate > 0 and math.abs(a.wc - a.gate) <= 1e-9,
+								`{name} @ {fps} step {back}: contact w {a.wc}`
+							)
+							local off = easeRun(withEase(0), traj, fps, T0, root2, stepAt)
+							expect.truthy(
+								strict or a.dw <= off.dw + 1e-9,
+								`{name} @ {fps} step {back}: eased {a.dw} <= no ease {off.dw}`
+							)
+							table.insert(
+								lines,
+								string.format(
+									"%3d %-11s step %+.1f: entry %+.3f s, dw %.3f (off %.3f, unarmed %.3f), dbw %.3f (off %.3f, unarmed %.3f)",
+									fps,
+									name,
+									back,
+									entry2 - entry,
+									a.dw,
+									off.dw,
+									u.dw,
+									a.dbw,
+									off.dbw,
+									u.dbw
+								)
+							)
+							if back > 0 then
+								-- a late re-pick later: the step 0.03 s before the new entry; the contact frame at full weight
+								local late = easeRun(P, traj, fps, T0, root2, entry2 - 0.03)
+								expect.truthy(
+									late.gate > 0 and math.abs(late.wc - late.gate) <= 1e-9,
+									`{name} @ {fps} late re-pick: w {late.wc} gate {late.gate}`
+								)
+							end
+						end
+					end
+				end
+				print(
+					"[row 56] fps ball step: entry shift, dw, dbw"
+						.. string.char(10)
+						.. table.concat(lines, string.char(10))
+				)
+			end
+		)
+
+		test("row 57 (T-202 part 2d): replay / remote frames unchanged; the wiring", function()
+			for _, fps in FPS do
+				for _, ball in STUDIO_BALLS do
+					local name, side, y = ball[1] :: string, ball[2] :: number, ball[3] :: number
+					local traj = studioPath(side, y)
+					local on = easeRun(P, traj, fps, nil, nil, nil, true)
+					local off = easeRun(withEase(0), traj, fps, nil, nil, nil, true)
+					expect.truthy(on.n > 0, `{name} @ {fps}: reached for`)
+					for i, w in on.w do
+						if w ~= off.w[i] or on.bw[i] ~= off.bw[i] then
+							error(`{name} @ {fps} frame {i}: {w} / {on.bw[i]} vs {off.w[i]} / {off.bw[i]}`)
+						end
+					end
+				end
+			end
+			local rc = fs.readFile("src/shared/ReceiveContact.luau")
+			local function has(needle: string)
+				expect.truthy(string.find(rc, needle, 1, true) ~= nil, needle)
+			end
+			has("local tcRead = ReceiveContact.tcEase(ease :: TcEase, tc, t, p)")
+			has("local w = ReceiveContact.ikWeight(t, tcRead, dt, p) * gate")
+			has("local bw = ReceiveContact.bodyWeight(t, tcRead, dt, p) * gate")
+			has("state.ease = nil")
+			local _, count = string.gsub(rc, "tcRead", "")
+			expect.equal(
+				count,
+				6,
+				"tcRead read only by the two weights (+ its definition, the type and the out field)"
+			)
+			expect.equal(P.TcEase, 0.067, "TcEase (A-204's number)")
+			expect.equal(P.TcJump, 0.01, "TcJump")
+			local list = fs.readFile("src/shared/TuneList.luau")
+			expect.truthy(string.find(list, '"Anim.ReceiveContact.TcEase"', 1, true) ~= nil, "TcEase listed")
+			expect.truthy(string.find(list, '"Anim.ReceiveContact.TcJump"', 1, true) ~= nil, "TcJump listed")
 		end)
 	end
 end

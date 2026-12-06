@@ -7917,3 +7917,40 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
 - **Next (A):** T-208 part A step 2: the footwork wiring (`footwork` / `footworkAt` → the body layer's feet, Travel into the
   caps, step back after the hold, catch-up ≤ 0.35 s), item 2's tilt through the Waist (ball-side up), then the A-206 shape /
   PoseGuard / A-204 item 2 rows and the re-shoot. Part 2d waits on Q-156.
+
+### T-202 part 2d (A-207) — DONE: the envelope's tc switch eases; Q-158 on the cases it can't meet (Coder A)
+- **What:** new pure `ReceiveContact.tcEase(e, raw, now, p)`. When the frame's raw tc moves by more than `TcJump` (0.01 s) between
+  frames (our press arming: closest approach → the earlier box entry; an entry re-pick, either direction), the tc the envelope reads
+  goes from the current read to the new tc over `E = min(TcEase, max(to − now, 0))` s (smoothstep, seconds only). The read reaches
+  the new tc no later than the new tc, so the contact frame stays at full weight; `E = 0` snaps. A switch mid-ease starts from the
+  current read; drift ≤ TcJump mid-ease moves the end; NaN clears.
+- `ReceiveContact.frame`: only `ikWeight` and `bodyWeight` read `tcRead` (new `FrameOut.tcRead`); the target, spring, zones, cheat,
+  prestart and the rest keep the raw tc. State: `FrameState.ease`, flat numbers, cleared with the rest when no contact is ahead
+  (checkpoints deep-copy `rc`). BodyAnimator unchanged.
+- **Config:** `Anim.ReceiveContact.TcEase` 0.067, `TcJump` 0.01, both in TuneList "Animation".
+- **Rows (`tests/ReceiveContact.spec`):**
+  - 54: tcEase tables (first frame, drift, the 0.067 ease mid / end, the `to − now` cap at 0.03 s, snap, a switch mid-ease starts
+    from the current read, drift moves the end, NaN, TcEase 0).
+  - 55: the four Q-156 balls armed at entry −0.17 / −0.28 at 30 / 60 / 144. Every frame's |dw| and |dbw| ≤ 1.5 × the unarmed run's
+    largest step on the same ball and rate. Measured dw: 30 fps 0.241–0.315 vs unarmed 0.241–0.244; 60 fps 0.125–0.157 vs 0.124;
+    144 fps 0.055–0.063 vs 0.052. With TcEase 0 the −0.17 arming gives 0.33–0.36 / 0.22–0.25 / 0.16–0.18 (the row asserts it breaks
+    the bar).
+  - 56: the contact frame at full weight (w = gate) for arms at entry −0.03 and −1 frame and for a re-pick later 0.03 s before
+    the new entry. On three flat balls (20 studs/s) a root step that moves the entry ≥ 0.05 s mid-approach: **later** re-picks keep
+    the 1.5 × bar (dw = the unarmed step at all rates; no ease: 0.30–0.48 at 60). **Earlier** re-picks are asserted only "eased ≤ no
+    ease" (60 fps: 0.21–0.36 vs 0.50–0.76; unarmed 0.124) → **Q-158**. Printed: the flat-ball arming, where the −0.28 arming eased
+    is worse than no ease (60 fps 0.19–0.28 vs 0.124) → Q-158.
+  - 57: replay / remote (no entryT): w and bw identical frame for frame with TcEase 0.067 and 0 on the 10 Studio balls at
+    30 / 60 / 144; source: the two weights read tcRead and nothing else does; Config / TuneList keys.
+- **Mutants, 2 of 2 killed:** (m54) no ease → rows 54, 55, 56. (m55) E not capped by `to − now` → rows 54, 56.
+- **Deviation / question:** A-207's "entry re-pick of ≥ 0.05 s mid-approach → same bar" holds for re-picks that move the contact
+  **later** only. An earlier contact leaves w less time to climb, and the cap forbids spreading it past the contact. I tried an
+  ease lengthened by the jump (k·|Δtc|, k 1.5–3): worst ratio 2.16 ×, not kept. **Q-158** proposes options.
+- **Hash:** client pose only. `lune run tools/default_hash --record` measured **5afd20dc** on the tree rebased onto C's f707d372
+  (inputs 66abc8796711; Config / TuneList keys only), unchanged; recorded in tools/default_hash.txt.
+- **Studio:** none (pure + offline).
+- **Checks:** after the rebase onto C's T-210 part C, `lune run tools/check_all` → `PASS: all 7 checks (923 s; cache + affected
+  full)`; 3351 tests (3174 run + 174 cached + 3 pending). Earlier runs failed at stylua (my edit script wrote CRLF); fixed. The rebase
+  hit C's Q-157 (T-210), so my question is **Q-158**.
+- **Next (A):** the rest of T-208 part A (12° rows over touch −16 … −4, A-204 item 2 rows, PoseGuard 0 fails, A-206 shape rows),
+  then T-213 part A.

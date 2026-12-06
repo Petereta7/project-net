@@ -1810,6 +1810,11 @@ local Config = {
 			-- T-202 part 2c item 6 TUNE: our armed receive's shot starts so its contact key lands at the predicted contact; the
 			-- touch keeps that shot when it fires within PrestartKeep s of the contact it was timed to (else it restarts it)
 			PrestartKeep = 0.1,
+			-- T-202 part 2d (A-207) TUNE: when the raw contact time moves by more than TcJump s between frames (our press arming:
+			-- closest approach -> the earlier box entry; an entry re-pick), the IK / body envelopes read a tc eased to the new
+			-- one over min(TcEase, new tc - now) s, so arming doesn't pop the weights and the contact frame stays at full weight
+			TcEase = 0.067,
+			TcJump = 0.01,
 			-- T-202 part 2a: the platform layer drives ArmReach's Receive mode: the forearm point (not the hands) is solved onto
 			-- the ball's surface along the platform normal, weighted by the IK envelope and the reach gate (1 within the whole
 			-- budget, 0 by PredictRadius). 0 = T-161's hands-on-the-ball reach (the "before" of the human's pair).

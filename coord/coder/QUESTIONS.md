@@ -1540,3 +1540,29 @@ delete tasks (or the decision) retag them.
   grown by the hand's half-depth (0.15) on the front face only, i.e. the hand's back face still in the box. The touch test inflates the box by
   the ball radius anyway (`segmentHitsBox` + inflate), so a ball meeting the drawn palm still overlaps the box. Gameplay (box size, position)
   never changes either way. The press (Shoulders −10 additive) goes further forward than the hold in both cases; HitboxBody checks the hold only.
+
+### Q-158 — T-202 part 2d: the fixed 0.067 s tc ease meets A-207's bar on the Q-156 balls and on later re-picks, but not on earlier re-picks or a flat-ball arming. Keep it, or ease by the weight instead? (Coder A, 2026-12-06 PST)
+- **Built as A-207 says** (`ReceiveContact.tcEase`, `E = min(TcEase 0.067, max(to − at, 0))`, `TcJump` 0.01; only `ikWeight` / `bodyWeight`
+  read it). Passing rows: the four Q-156 balls armed at −0.17 / −0.28, dw ≤ 1.0–1.3 × the unarmed step at 30 / 60 / 144 (TcEase 0: up
+  to 3.5 ×); the contact frame at full weight for every late arm and re-pick; replay frames identical.
+- **Why the Q-156 balls pass:** they fall at ≈ 43 studs/s, so arming moves tc by only 0.015–0.019 s. On **flat balls** (20 studs/s,
+  row 56's readout) arming moves tc 0.04–0.14 s earlier, and a 1–1.5 stud root step moves the entry 0.06–0.10 s:
+
+  | case (60 fps) | dw eased | dw TcEase 0 | unarmed | bar 1.5 × |
+  |---|---|---|---|---|
+  | re-pick later (step back, +0.06 / +0.076 s) | 0.124–0.125 | 0.30–0.43 | 0.124 | ✅ |
+  | re-pick earlier (step forward, −0.06 … −0.10 s) | 0.21–0.36 | 0.50–0.76 | 0.124 | ❌ (1.7–2.9 ×) |
+  | flat arming at −0.17 (tc −0.04 … −0.14) | 0.19–0.42 | 0.42–0.76 | 0.124 | ❌ (1.5–3.4 ×) |
+  | flat arming at −0.28 | 0.19–0.28 | 0.124 | 0.124 | ❌, and **worse than no ease** |
+
+  The last row: arming at −0.28 lands *before* the old ramp starts, so the raw jump is invisible; the ease then crowds the ramp into
+  fewer frames. Same at 30 / 144 (row 56 prints all three rates).
+- **Why no tc ease can pass the earlier cases:** an earlier contact leaves w less time to climb 0 → 1, and the cap (read = new tc by
+  the new tc) forbids spreading it past the contact. I tried an ease that lengthens with the jump (`E ≥ k·|Δtc|`, k 1.5–3; not kept):
+  the worst ratio only falls to 2.16 × because the `to − at` cap binds.
+- **Proposed:** keep part 2d as built (it halves every pop and never touches the contact frame) **plus** a per-frame cap on the two
+  weights *rising* (`w ≤ wPrev + 1.5 × the envelope's peak slope × dt`, with the cap lifted for the last frame so the contact stays full),
+  and drop the ease when the old ramp hadn't started (`w` was 0 under the old read) so the −0.28 flat case can't get worse. Or accept
+  the earlier-re-pick cases as the contact's own urgency and mark the flat rows readout-only. Your call; T-208 part A's 12° rows will
+  show which matters on the joints.
+- **Meanwhile:** I go on to T-208 part A.

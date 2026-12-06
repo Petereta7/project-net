@@ -52,6 +52,14 @@
 --   * ramp(t, start, full): 0 before `start`, smoothstep to 1 at `full`.
 --   * ikWeight(t, tc, frame, p): the platform IK's weight: 0 until tc - IkLead, full by tc - IkFull, held until
 --     tc + one frame, then out over IkRelease s.
+--   * tcEase(e, raw, now, p) (T-202 part 2d, A-207): the tc the two envelope weights (ikWeight, bodyWeight) read. When the
+--     raw tc moves by more than TcJump between frames (our press arming: closest approach -> the earlier box entry; an
+--     entry re-pick; either direction) the read goes from the current read to the new tc over E = min(TcEase, max(to -
+--     now, 0)) s (smoothstep, seconds only), so the read reaches the new tc no later than the new tc: the contact frame
+--     stays at full weight (E = 0 -> snap). A switch during an ease starts the next one from the current read; small raw
+--     drift (<= TcJump) during an ease moves its end. The target point, the zones and every other tc reader keep the raw
+--     tc. Only our armed press switches tc (remote humans have no entry, bots' entry is there from the ball's start), so
+--     replay rigs read the raw tc.
 --   * leanDeg(t, tc, share, p): the spine lean (deg, <= MaxLean) from tc - LeanLead, by the spine's share of the reach.
 --   * stepLimit(dt, t, tc, p): the most a joint may turn this frame (deg): Rate x dt (LastRate in the last LastWindow s
 --     before tc), never above FrameCap.
@@ -168,6 +176,8 @@ export type Params = {
 	HipBack: number,
 	HipUp: number,
 	Rigid: number, -- T-208 part A step 1: 1 = the receive layer's arms as one rigid platform (ArmReach.rigidReceive)
+	TcEase: number, -- T-202 part 2d (A-207): s the envelope's tc read eases over after a switch (capped by the new tc)
+	TcJump: number, -- T-202 part 2d: s a frame's raw tc must move by to count as a switch (arming, an entry re-pick)
 }
 
 export type Contact = { tc: number, pc: Vector3, miss: number }
@@ -541,6 +551,41 @@ function ReceiveContact.ikWeight(t: number, tc: number, frame: number, p: Params
 		return 0
 	end
 	return 1 - smooth((t - hold) / p.IkRelease)
+end
+
+-- T-202 part 2d (A-207): the envelope's tc ease (see the header). Flat numbers so checkpoints copy it by value.
+export type TcEase = { last: number?, from: number?, to: number?, at: number?, dur: number? }
+
+local function easeRead(e: TcEase, now: number): number?
+	local from, to, at, dur = e.from, e.to, e.at, e.dur
+	if from == nil or to == nil or at == nil or dur == nil then
+		return nil
+	end
+	if not (dur > 0) or now - at >= dur then
+		return nil -- done: the raw tc
+	end
+	return from + (to - from) * smooth((now - at) / dur)
+end
+
+-- The tc the envelope reads this frame for the raw tc `raw` at drawn time `now`; updates `e` in place.
+function ReceiveContact.tcEase(e: TcEase, raw: number, now: number, p: Params): number
+	if not (finite(raw) and finite(now)) then
+		table.clear(e)
+		return raw
+	end
+	local last = e.last
+	local cur = easeRead(e, now)
+	if last ~= nil and math.abs(raw - last) > math.max(p.TcJump, 0) then
+		local dur = math.min(math.max(p.TcEase, 0), math.max(raw - now, 0))
+		local from = cur or last
+		e.from, e.to, e.at, e.dur = from, raw, now, dur
+	elseif cur ~= nil then
+		e.to = raw -- drift during an ease moves its end
+	else
+		e.from, e.to, e.at, e.dur = nil, nil, nil, nil
+	end
+	e.last = raw
+	return easeRead(e, now) or raw
 end
 
 function ReceiveContact.leanDeg(t: number, tc: number, spineShare: number, p: Params): number
@@ -1138,12 +1183,14 @@ export type FrameState = {
 	zones: Zones?,
 	zFrom: Zones?,
 	zSince: number?,
+	ease: TcEase?, -- T-202 part 2d: the envelope's tc ease
 }
 export type FrameOut = {
 	w: number,
 	target: Vector3,
 	n: Vector3,
 	tc: number,
+	tcRead: number, -- T-202 part 2d: the tc the two weights read (= tc unless easing after a switch)
 	pc: Vector3,
 	real: Vector3, -- T-202 item 7: the ball's centre at tc on the path (pc is the smoothed one)
 	miss: number,
@@ -1215,6 +1262,7 @@ function ReceiveContact.frame(
 	if c == nil then
 		state.spring, state.tc, state.pc, state.miss = nil, nil, nil, nil
 		state.zones, state.zFrom, state.zSince = nil, nil, nil
+		state.ease = nil
 		return nil
 	end
 	local tc, goal, miss = c.tc, c.pc, c.miss
@@ -1240,7 +1288,14 @@ function ReceiveContact.frame(
 		p
 	)
 	local gate = ReceiveContact.gate(miss, p)
-	local w = ReceiveContact.ikWeight(t, tc, dt, p) * gate
+	-- T-202 part 2d (A-207): the two weights read the eased tc; everything else the raw one
+	local ease = state.ease
+	if ease == nil then
+		ease = {}
+		state.ease = ease
+	end
+	local tcRead = ReceiveContact.tcEase(ease :: TcEase, tc, t, p)
+	local w = ReceiveContact.ikWeight(t, tcRead, dt, p) * gate
 	local d = root:VectorToObjectSpace(sp.pos - sweet)
 	local b = ReceiveContact.budget(d, p)
 	local goalZones = ReceiveContact.zonesFor(b, d, p)
@@ -1258,12 +1313,13 @@ function ReceiveContact.frame(
 		end
 	end
 	state.zones = zones
-	local bw = ReceiveContact.bodyWeight(t, tc, dt, p) * gate
+	local bw = ReceiveContact.bodyWeight(t, tcRead, dt, p) * gate
 	return {
 		w = w,
 		target = target,
 		n = n,
 		tc = tc,
+		tcRead = tcRead,
 		pc = sp.pos,
 		real = goal,
 		miss = miss,
