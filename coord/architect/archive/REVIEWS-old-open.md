@@ -5,7 +5,7 @@
 > **T-195 verdicts (B 3029372, Architect 3:40 AM PST Dec 5):** R-073 CLOSED (moved to REVIEWS-closed.md). The rest stay here as the full text of the items REVIEWS.md lists as still owed or deferred.
 
 ### R-077 — minor (R-075 @ 5eb4d71, Coder B) — the visible-state read is late on hurried (tap-jump) hitters, and the readers don't use the window yet
-- **Status:** OPEN — **Coder B, with T-100** (read quality is T-100's job; no churn before the T-099 part 1 baseline). Item 3 goes with
+- **Status:** **Item 4 CLOSED obsolete 3:42 PM PST Dec 6** (A-218: `laneOdds` on the set read runs only on the KILLED board path; no live reader). Earlier items as recorded. Was: OPEN — **Coder B, with T-100** (read quality is T-100's job; no churn before the T-099 part 1 baseline). Item 3 goes with
   T-104 part 1.
 - **What I measured (9:05 AM, a lune probe on 5eb4d71, not committed):** I wrapped `BotBrain.readContact` and, for each read, also ran the old
   oracle `planAttack(o, …, running = false)` on the same bot at the same moment: the contact that bot would really plan. 4 seeds

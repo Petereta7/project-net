@@ -773,3 +773,6 @@
 
 <!-- moved verbatim from the TASKS header, 3:17 PM PST Dec 6 -->
 **1:31 PM PST Dec 6 (live check-in):** reviewed a386792..53b4d63. CI green on 96e85e5. **B 96e85e5 (T-227, human)** → **ACCEPTED**: the receive fitted to his two timings (LongDistance 83.33, ShortDistance 18.3, ArcHeight 40.60; ± 0.045 s); **new default hash a4e2d0ef**; the bots' first-ball side-out −11.5 / side-out −5.1 / dig +4.9 (higher, slower passes: report only, his pick). B claimed T-223 (53b4d63). C on T-226 (since 12:24); A on R-220 + A-214.
+
+<!-- moved verbatim from the TASKS header, 3:42 PM PST Dec 6 -->
+**1:48 PM PST Dec 6 (scheduled check-in):** reviewed 53b4d63..05e98ca. CI green on 41ab578. **A 41ab578 (R-220)** → **CLOSED**: frame-rate spread fixed (worst 0.0023 between 30 / 60 / 144) and a mid-blend plan latch fixed (row 65); hash unchanged. A claimed A-214 (05e98ca). B on T-223; C on T-226 (STATUS-C last 12:23, a fit + sim sweep: normal).
