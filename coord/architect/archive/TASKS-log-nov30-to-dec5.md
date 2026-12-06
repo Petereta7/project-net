@@ -760,3 +760,7 @@
 
 <!-- moved verbatim from the TASKS header, 1:48 PM PST Dec 6 -->
 **12:08 PM PST Dec 6 (scheduled check-in):** reviewed 803bc08..bf79cdc. CI green on bf79cdc. **A bf79cdc (T-208 step 2 = A-212)** → IN CODE behind Rigid 0: the real step-close; wide-ball contact gaps 0.33–0.59 at 60 fps (were 0.94–1.42), feet planted, never crossing; hash 66d7af2e unchanged. B on T-227 (claimed 11:35); C on T-224 (claimed 10:48, no commit since).
+
+<!-- moved verbatim from the TASKS header, 2:16 PM PST Dec 6 -->
+**12:33 PM PST Dec 6 (scheduled check-in):** CI green on d855ab0. **C d855ab0 (T-224, human)** → **ACCEPTED**: the court-spot lock (picker in the People tab, slot swap, one player per spot, role lock removed); the role follow-up is T-228 (B). No other coder commits since 12:24.
+**12:25 PM PST Dec 6 (scheduled check-in):** C delivered **T-224** (d855ab0: the court-spot picker, the slot swap, role lock removed; CI running → accept next check-in) and claimed T-226 (2042ac1). **Q-162 → A-213:** keep the swap; a spot-locked human plays his spot's role and the setter moves to the swapped-out bot → **T-228** (B, after T-227; C adds the pure `spotRole`). A claimed T-208 item 2 (e266868).

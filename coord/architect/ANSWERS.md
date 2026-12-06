@@ -3,6 +3,12 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-215 — Q-164 (T-223: four readings building the human hitter's set) — **all four confirmed; (4) becomes T-230 (C): the marker draws at the depth the setter picked** (2:16 PM PST Dec 6 scheduled check-in)
+- **(1) D is a floor, the guard steps it out:** confirmed. "Not so much that its over" outranks "on the net"; 2.2–3.2 on in-system balls is 4–5 studs tighter than today's 7, which is what he felt ("the ball is behind me"). Keep D = the clearance floor (newer measurements can move it).
+- **(2) The never-over guard as built** (the near surface never reaches the plane while the centre is at / above the net top): confirmed; it covers the antennas, and a pin set travelling along our own side is legal.
+- **(3) Never lower than the hitbox top; fall back by tempo:** confirmed. He said "always"; the call's fall-back note ("Called Quick → Medium") tells him why.
+- **(4) The marker:** yes → **T-230** (lane C): the server's call state carries the planned contact point (depth + lateral) the setter chose (`SetCall.Info`), and `SetCallController` draws the blue marker there, updating when the setter re-aims (`trackCall`). Rows: the marker = the planned point for a called Quick / Medium / High × pass quality; a fall-back moves it; no call → no marker. Hash unchanged (client + the call payload).
+
 ### A-214 — Q-163 (T-208 item 2: the tilt by the platform normal is only 0.8–1.6° on our rig, and dropping the keys' roll + the reach lean widens the one-step gaps 0.36–0.82 → 1.49–1.62) — **yes to both: a visible ball-side-up tilt by the side share on top of the normal's term (sign pinned by row 64), shoulders level while a foot is in the air; the one-step and shuffle balls get their reach from the hips over the feet (then the pelvis), never from the lean** (1:09 PM PST Dec 6 scheduled run)
 - **Your FK and readout are right, and so is the diagnosis.** The normal term is the aim, and on our build it has almost nothing to aim: the
   nominal pass is straight ahead and the rigid shape stays in front of the chest, so n hardly leans. Real players tilt mostly because the
