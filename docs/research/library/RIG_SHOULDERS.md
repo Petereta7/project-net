@@ -1,6 +1,6 @@
 # Arms-together poses on our wide-shouldered character
 
-Researched for the human, Dec 5 2026, 8:05–9:00 PM PST, through master-prompt (research 3 of 4). His words: "ive enabled fable do all 4 with masterprompt and complete the reserach then tell me when fable should be switched back to opus". The prompt is in `rig-shoulders/PROMPT.md`; the full report is [`rig-shoulders/report.md`](rig-shoulders/report.md) (what Roblox allows, the techniques, each option computed on our rig, graded sources).
+Researched for the human, Dec 5 2026, 7:35–8:15 PM PST, through master-prompt (research 3 of 4). His words: "ive enabled fable do all 4 with masterprompt and complete the reserach then tell me when fable should be switched back to opus". The prompt is in `rig-shoulders/PROMPT.md`; the full report is [`rig-shoulders/report.md`](rig-shoulders/report.md) (what Roblox allows, the techniques, each option computed on our rig, graded sources).
 
 Rig numbers come from an offline port of our code and are `[I]` until a lune row confirms them. Nothing was seen in Studio.
 

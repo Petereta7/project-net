@@ -1,7 +1,7 @@
-# The prompt master-prompt produced (human, 8:05 PM PST Dec 5 2026) — research 1 of 4
+# The prompt master-prompt produced (human, 7:35 PM PST Dec 5 2026) — research 1 of 4
 
 The human's words, verbatim: "ive enabled fable do all 4 with masterprompt and complete the reserach then tell me when fable should be switched back to opus"
-The item he approved (my 7:55 PM list, #1): "A real-technique audit of every other animation."
+The item he approved (my 7:30 PM list, #1): "A real-technique audit of every other animation."
 
 ---
 
