@@ -96,8 +96,9 @@
 --   * footwork(d, lead, p) / footworkAt(fw, t, backAt?, backStep?) (T-208 item 4, part C; wired by part A step 2 behind
 --     Rigid: frame latches the plan, footLayer draws it, BodyAnimator steps back): the feet by the contact's
 --     sideways distance and the time to it: none (|d| <= NoStep), one lateral step (<= OneStep, or < ShuffleTime s left),
---     else a step-shuffle (ball-side, far closes, ball-side) moving the drawn body min(|d| - NoStep, Travel) out, the feet
---     planted between steps and still from StepStop s before contact, stepping back the same way after the hold.
+--     else a step-shuffle moving the drawn body min(|d| - NoStep, Travel) out: step-close pairs (A-212: ball-side foot
+--     out to `wide`, far foot closes, never narrower than the hips; stanceOf / NominalStance), the feet planted between
+--     steps and still from StepStop s before contact, stepping back mirrored (far foot leads home) after the hold.
 --     ArmReach.hipsForRigidPlatform (item 3) puts the hips where the rigid platform needs them inside per-axis caps.
 
 local BallSim = require("./BallSim")
@@ -1153,22 +1154,78 @@ end
 -- T-208 item 4 (part C): the feet by distance and time. `d` = the contact's sideways distance from the sweet spot (root
 -- X, studs, signed), `lead` = s from now (the plan's time 0) to the contact. "None" (|d| <= NoStep): no step. "Step"
 -- (|d| <= OneStep, or lead < ShuffleTime: no time to move the body): the one lateral step ReceiveContact.body already
--- makes; travel 0. "Shuffle": ball-side foot +a, far foot closes +a, ball-side foot +a again (a = travel / 1.5, so the
--- hips, the feet's mean, end `travel` out), back to back from time 0, each `stepTime` = min(ShuffleStep, (lead -
--- StepStop) / 3) long, so the feet are still from lead - StepStop. The ball-side foot never crosses behind the far one.
+-- makes; travel 0. "Shuffle" (A-212, a real step-close, SIDE_RECEIVE.md §1 item 5): the ball-side foot steps out to
+-- `wide`, the far foot closes to `wide - g` (never narrower than the hips: the feet never cross or touch), the ball-side
+-- foot out again ...: `pairs` step-close pairs of g = travel / pairs each, the last ball-side step back to the stance
+-- width, so the hips (the feet's mean) end `travel` out and every planted foot stays <= StepFlat flat from its hip.
+-- Back to back from time 0, each `stepTime` = min(ShuffleStep, (lead - StepStop) / steps) long, so the feet are still
+-- from lead - StepStop; when the time doesn't fit the pairs at HipSpeed, fewer pairs (and less travel: the budget
+-- keeps the rest). The step back (`back`) mirrors it: the far foot leads home, the ball-side foot closes.
 export type FootStep = { foot: string, t0: number, t1: number, dx: number }
 export type Footwork = {
 	kind: string, -- "None" | "Step" | "Shuffle"
 	side: string?, -- the ball side ("Left" | "Right"), nil for None
 	travel: number, -- studs the drawn body ends off the root (signed, root X)
-	stride: number, -- studs a step moves its foot (unsigned)
+	stride: number, -- studs the longest step moves its foot (unsigned)
 	stepTime: number,
 	steps: { FootStep },
+	back: { FootStep }, -- A-212: the step back (t0 / t1 relative to its start at stepTime each; footworkAt re-times them)
+	pairs: number, -- A-212: step-close pairs (0 unless Shuffle)
+	wide: number, -- A-212: the feet's sideways gap after a ball-side step out (studs; 0 unless Shuffle)
+	close: number, -- A-212: the gap after the far foot closes (>= the hips' width)
 }
-function ReceiveContact.footwork(d: number, lead: number, p: Params): Footwork
+-- A-212: the stance the step-close is planned from: the ankles' sideways gap (`width`), the hips' (`narrow`, the
+-- closest the feet come) and the widest gap that keeps each planted foot <= StepFlat flat from its hip (`wide`).
+export type Stance = { width: number, narrow: number, wide: number }
+
+-- A-212: the stance of `pose` (its ankle points on `legs`): the hips move with the feet's mean, so a gap change of
+-- `g` moves each foot g / 2 further from its hip; the wide gap is where the first foot reaches StepFlat (flat, with
+-- its fore / aft offset from the hip kept: feet level in depth through the shuffle). At the R15 Stance a foot at
+-- StepFlat is just past the legs' LegReach at the stance's hip height: footLayer's pinFeet sinks the hips <= 0.055 on
+-- the widest frames (row 61b bounds it at 0.06; capping `wide` by the reach instead costs a third pair: STATUS A-212).
+function ReceiveContact.stanceOf(pose: Pose, legs: Legs, p: Params): Stance
+	local hh = math.max(legs.hipHalfWidth, 0)
+	local a = PoseMath.anklePoints(pose, hh, legs.thigh, legs.shin)
+	local rootCF = PoseMath.toCFrame("Root", pose.Root or {})
+	local width = (a.Right :: Vector3).X - (a.Left :: Vector3).X
+	local room = math.huge
+	for _, side in { "Left", "Right" } do
+		local hip = rootCF * Vector3.new(if side == "Left" then -hh else hh, 0, 0)
+		local ankle = (a :: any)[side] :: Vector3
+		local out = if side == "Left" then hip.X - ankle.X else ankle.X - hip.X -- outward from the hip
+		local dz = ankle.Z - hip.Z
+		room = math.min(room, math.sqrt(math.max(p.StepFlat * p.StepFlat - dz * dz, 0)) - out)
+	end
+	local narrow = 2 * hh
+	if not finite(width) then
+		width = narrow
+	end
+	return { width = width, narrow = narrow, wide = math.max(width + 2 * math.max(room, 0), width) }
+end
+
+-- A-212: the R15 receive Stance (Config.Anim.Poses.Stance on the T-062 legs: thigh 0.863, shin 0.9725, hips +-0.5),
+-- measured by stanceOf; frame plans from it when the caller doesn't hand the pose's own (a row keeps them equal).
+ReceiveContact.NominalStance = table.freeze({ width = 2.349, narrow = 1.0, wide = 2.703 }) :: Stance
+
+local function noSteps(kind: string, side: string?): Footwork
+	return {
+		kind = kind,
+		side = side,
+		travel = 0,
+		stride = 0,
+		stepTime = 0,
+		steps = {},
+		back = {},
+		pairs = 0,
+		wide = 0,
+		close = 0,
+	}
+end
+
+function ReceiveContact.footwork(d: number, lead: number, p: Params, stance: Stance?): Footwork
 	local ad = if finite(d) then math.abs(d) else 0
 	if ad <= p.NoStep then
-		return { kind = "None", side = nil, travel = 0, stride = 0, stepTime = 0, steps = {} }
+		return noSteps("None", nil)
 	end
 	local sign = if d < 0 then -1 else 1
 	local side = if sign < 0 then "Left" else "Right"
@@ -1176,15 +1233,61 @@ function ReceiveContact.footwork(d: number, lead: number, p: Params): Footwork
 	local window = (if finite(lead) then lead else 0) - math.max(p.StepStop, 0)
 	local travel = math.min(ad - p.NoStep, math.max(p.Travel, 0))
 	if ad <= p.OneStep or not (lead >= p.ShuffleTime) or travel <= 1e-6 or window <= 1e-6 then
-		return { kind = "Step", side = side, travel = 0, stride = 0, stepTime = 0, steps = {} }
+		return noSteps("Step", side)
 	end
-	local st = math.min(math.max(p.ShuffleStep, 1e-3), window / 3)
-	local a = travel / 1.5
-	local steps: { FootStep } = {}
-	for i, foot in { side, far, side } do
-		steps[i] = { foot = foot, t0 = (i - 1) * st, t1 = i * st, dx = sign * a }
+	local s = stance or ReceiveContact.NominalStance
+	local width = if finite(s.width) then s.width else 0
+	local narrow = if finite(s.narrow) then math.min(s.narrow, width) else width
+	local wideMax = if finite(s.wide) then math.max(s.wide, width) else width
+	local room = wideMax - narrow -- the most one step-close pair moves the hips
+	if room <= 1e-6 then
+		return noSteps("Step", side)
 	end
-	return { kind = "Shuffle", side = side, travel = sign * travel, stride = a, stepTime = st, steps = steps }
+	-- the pairs the travel needs; fewer when the time doesn't fit them at HipSpeed (the hips move half a step,
+	-- smoothstep peak 1.5 x the mean: 0.75 x step / stepTime)
+	local function plan(k: number): (number, number, number, number)
+		local g = math.min(travel, k * room) / k
+		local st = math.min(math.max(p.ShuffleStep, 1e-3), window / (2 * k + 1))
+		local wide = math.max(math.min(wideMax, width + g / 2), narrow + g)
+		local big = math.max(g, wide - width, width - (wide - g))
+		return g, st, wide, big
+	end
+	local k = math.max(math.ceil(travel / room - 1e-9), 1)
+	local g, st, wide, big = plan(k)
+	while k > 1 and p.HipSpeed > 0 and 0.75 * big / st > p.HipSpeed + 1e-9 do
+		k -= 1
+		g, st, wide, big = plan(k)
+	end
+	if k == 1 and p.HipSpeed > 0 and 0.75 * big / st > p.HipSpeed + 1e-9 then
+		-- even one pair is too fast: a shorter pair (the cheat / budget shows the rest)
+		g = math.min(g, p.HipSpeed * st / 0.75)
+		wide = math.max(math.min(wideMax, width + g / 2), narrow + g)
+		big = math.max(g, wide - width, width - (wide - g))
+	end
+	local close = wide - g
+	-- one direction: `first` foot out to `wide`, `trail` closes, ..., the first foot's last step back to the stance width
+	local function sequence(first: string, trail: string, dir: number): { FootStep }
+		local out: { FootStep } = {}
+		local n = 2 * k + 1
+		for i = 1, n do
+			local foot = if i % 2 == 1 then first else trail
+			local dx = if i == 1 then wide - width elseif i == n then width - close else g
+			out[i] = { foot = foot, t0 = (i - 1) * st, t1 = i * st, dx = dir * dx }
+		end
+		return out
+	end
+	return {
+		kind = "Shuffle",
+		side = side,
+		travel = sign * k * g,
+		stride = big,
+		stepTime = st,
+		steps = sequence(side, far, sign),
+		back = sequence(far, side, -sign),
+		pairs = k,
+		wide = wide,
+		close = close,
+	}
 end
 
 export type FeetAt = {
@@ -1193,25 +1296,25 @@ export type FeetAt = {
 	hips: number, -- the hips' sideways move: the feet's mean
 	planted: boolean, -- both feet on the ground
 }
--- The footwork at plan time `t`. `backAt` (optional) = the plan time the hold ends: from then the shuffle steps back the
--- same way (ball-side foot in, far foot, ball-side foot in; `backStep` each, default stepTime) and ends at the stance.
+-- The footwork at plan time `t`. `backAt` (optional) = the plan time the hold ends: from then the plan's `back` steps
+-- run (the far foot leads home, the ball-side foot closes; `backStep` each, default stepTime) and end at the stance.
 function ReceiveContact.footworkAt(fw: Footwork, t: number, backAt: number?, backStep: number?): FeetAt
 	local feet = { Left = 0, Right = 0 }
 	local lift = { Left = 0, Right = 0 }
-	local function run(s: FootStep, t0: number, t1: number, sign: number)
+	local function run(s: FootStep, t0: number, t1: number)
 		local u = if t1 > t0 then math.clamp((t - t0) / (t1 - t0), 0, 1) else (if t >= t1 then 1 else 0)
-		feet[s.foot] += sign * s.dx * smooth(u)
+		feet[s.foot] += s.dx * smooth(u)
 		if u > 0 and u < 1 then
 			lift[s.foot] = math.max(lift[s.foot], math.sin(math.pi * u))
 		end
 	end
 	for _, s in fw.steps do
-		run(s, s.t0, s.t1, 1)
+		run(s, s.t0, s.t1)
 	end
 	if backAt and finite(backAt) then
 		local st = if backStep and finite(backStep) and backStep > 0 then backStep else fw.stepTime
-		for i, s in fw.steps do
-			run(s, backAt + (i - 1) * st, backAt + i * st, -1)
+		for i, s in fw.back do
+			run(s, backAt + (i - 1) * st, backAt + i * st)
 		end
 	end
 	return {
@@ -1222,11 +1325,11 @@ function ReceiveContact.footworkAt(fw: Footwork, t: number, backAt: number?, bac
 	}
 end
 
--- T-208 part A step 2: the step back's step time: the shuffle's own, but the three steps fit in CatchUp s (the drawn
+-- T-208 part A step 2: the step back's step time: the shuffle's own, but the back steps fit in CatchUp s (the drawn
 -- body catches up with the root over <= CatchUp once the hold ends or the ball goes away), and never so short that the
--- hips (half a stride a step, smoothstep peak 1.5 x the mean) pass HipSpeed: HipSpeed wins over CatchUp (Q-161).
+-- hips (half the longest step, smoothstep peak 1.5 x the mean) pass HipSpeed: HipSpeed wins over CatchUp (Q-161, A-212).
 function ReceiveContact.backStep(fw: Footwork, p: Params): number
-	local cap = math.max(p.CatchUp, 1e-3) / 3
+	local cap = math.max(p.CatchUp, 1e-3) / math.max(#fw.back, 1)
 	if p.HipSpeed > 0 and finite(fw.stride) then
 		cap = math.max(cap, 0.75 * fw.stride / p.HipSpeed)
 	end
@@ -1419,7 +1522,8 @@ function ReceiveContact.frame(
 	root: CFrame,
 	radius: number,
 	p: Params,
-	entryT: number?
+	entryT: number?,
+	stance: Stance? -- A-212: the pose's stance the footwork is planned from (nil: NominalStance)
 ): FrameOut?
 	local sweet = ReceiveContact.sweetSpot(root, p)
 	local c = ReceiveContact.predict(traj, t, sweet, p, entryT)
@@ -1466,7 +1570,7 @@ function ReceiveContact.frame(
 	-- frame: its distance and the time left then); the budget is what is left after the travel, so the lunge / hips /
 	-- lean only take the rest (<= NoStep after a shuffle). Not re-planned on a re-pick (the feet would pop).
 	if p.Rigid >= 0.5 and state.fw == nil then
-		state.fw, state.fwT0 = ReceiveContact.footwork(d.X, tc - t, p), t
+		state.fw, state.fwT0 = ReceiveContact.footwork(d.X, tc - t, p, stance), t
 	end
 	local fw = state.fw
 	local travel = if fw and finite(fw.travel) then fw.travel else 0

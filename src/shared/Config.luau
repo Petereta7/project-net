@@ -1876,9 +1876,10 @@ local Config = {
 			-- T-208 items 3 + 4 TUNE (SIDE_RECEIVE.md §4.4 + the 8:15 PM addendum, human pick "Body goes to ball"): the feet by
 			-- the contact's sideways distance d from the sweet spot and the time to it. |d| <= NoStep: no step (platform tilt +
 			-- a small hip shift); <= OneStep, or less than ShuffleTime s to contact: one lateral step (the lunge); else a
-			-- step-shuffle (ball-side foot, far foot closes, ball-side again) that moves the drawn body min(|d| - NoStep, Travel)
-			-- studs off the root, each step ShuffleStep s (shorter when the time is short), the feet planted between steps and
-			-- still from StepStop s before contact; it steps back the same way after the hold. HipBack / HipUp: the hips' room
+			-- step-shuffle that moves the drawn body min(|d| - NoStep, Travel) studs off the root: step-close pairs (A-212: the
+			-- ball-side foot out until a foot is StepFlat from its hip, the far foot closes, never narrower than the hips),
+			-- each step ShuffleStep s (shorter when the time is short), the feet planted between steps and still from StepStop
+			-- s before contact; it steps back mirrored (the far foot leads home) after the hold. HipBack / HipUp: the hips' room
 			-- behind / above the stance for the rigid platform (ArmReach.hipsForRigidPlatform; down = DropMax, fore = ForeHips).
 			NoStep = 1.0,
 			OneStep = 3.0,
@@ -1888,7 +1889,7 @@ local Config = {
 			StepStop = 0.1,
 			HipBack = 0.6,
 			HipUp = 0,
-			CatchUp = 0.35, -- T-208 part A step 2 (the 8:15 PM addendum): the step back's three steps fit in this many s
+			CatchUp = 0.35, -- T-208 part A step 2 (the 8:15 PM addendum): the step back's steps fit in this many s (HipSpeed wins)
 			-- T-208 part A step 1: the receive layer's arms as one rigid platform (ArmReach.rigidReceive: the hips take
 			-- what the joined shape can't reach inside HipShift / HipBack / ForeHips / DropMax / HipUp, net of the body
 			-- layer's own shift, at most HipSpeed studs/s; the ankles stay; one shared shoulder step aims it) instead of

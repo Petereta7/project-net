@@ -1566,7 +1566,11 @@ local function armReach(
 					st.source:rootCFrame(),
 					BALL_RADIUS,
 					rcP,
-					entryT
+					entryT,
+					-- A-212: the step-close is planned from this pose's stance (only read on the plan's first frame)
+					if rcP.Rigid >= 0.5 and st.rc.fw == nil
+						then ReceiveContact.stanceOf(pose, rigidLegs() :: any, rcP)
+						else nil
 				)
 				if f then
 					want = f.w
@@ -1659,7 +1663,7 @@ local function armReach(
 	end
 	-- T-208 part A step 2: the step-shuffle (Rigid) moves the feet and the hips (their mean) before the body layer, which
 	-- plants from the moved ankles; once the hold ends (the touch + IkRelease, or the contact gone) the feet step back,
-	-- the three steps inside CatchUp. In the air: dropped at once (as the body layer).
+	-- the back steps inside CatchUp (HipSpeed wins). In the air: dropped at once (as the body layer).
 	local feetBase: PoseMath.FeetPin? = nil
 	local feet = st.rcFeet
 	if feet and (rcP == nil or st.source:airborne()) then
@@ -1673,7 +1677,7 @@ local function armReach(
 		local back = ReceiveContact.backStep(feet.fw, rcP)
 		local tp = now - feet.t0
 		local backAt = if feet.backAt then feet.backAt - feet.t0 else nil
-		if backAt and tp >= backAt + #feet.fw.steps * back then
+		if backAt and tp >= backAt + #feet.fw.back * back then
 			st.rcFeet = nil -- home: the stance again
 		else
 			local base = feet.base or PoseMath.anklePoints(pose, HIP_HALF_WIDTH, st.thigh, st.shin)

@@ -213,8 +213,8 @@
 --   (m47) T-208 item 4: every shuffle step starting at time 0 (the feet slide together, no planted foot): row 46 "one foot in
 --        the air at a time" fails (d 3.2, lead 0.6 @ 30 fps, t 0.033). Hand-run 2026-12-06, reverted.
 --   46. T-208 item 4 (part C, not wired): footwork(d, lead) picks none / one step / step-shuffle by distance and time;
---       footworkAt at 30 / 60 / 144: the planted foot never moves, one foot in the air at a time, the ball-side foot never
---       crosses behind, the hips (the feet's mean) end `travel` out (<= Travel) and move <= HipSpeed, the feet are still
+--       footworkAt at 30 / 60 / 144: the planted foot never moves, one foot in the air at a time, the feet's gap stays
+--       within [narrow, wide] of NominalStance (A-212: never cross), the hips (the feet's mean) end `travel` out (<= Travel) and move <= HipSpeed, the feet are still
 --       from lead - StepStop, and the step back ends at the stance.
 -- R-212 (Coder A, 2026-12-06): the pre-started Receive shot's exit when its touch never comes
 --  47. prestartState at -3 ... +3 frames around preTc + PrestartKeep at 30 / 60 / 144: keep up to the bound, drop on the
@@ -298,15 +298,24 @@
 -- T-208 part A step 2 slice 1 (Coder A, 2026-12-06): the step-shuffle wired behind Rigid.
 --  59. frame with Rigid 1 latches footwork(d.X, tc - t) on the contact's first frame (the same table after), the budget is
 --      budget(d - travel); Rigid 0 plans nothing and budgets d; the plan clears with the contact.
---  60. backStep = min(stepTime, max(CatchUp / 3, 0.75 stride / HipSpeed)); backFrom waits for the shuffle's last step.
+--  60. backStep = min(stepTime, max(CatchUp / #back, 0.75 stride / HipSpeed)) (A-212: HipSpeed wins at Travel 3.0, CatchUp
+--      with a quick HipSpeed); too little time at HipSpeed -> fewer pairs, less travel; the far foot leads home; backFrom
+--      waits for the shuffle's last step.
 --  61. footLayer frame by frame at 30 / 60 / 144 over the forward shuffle, the hold and the step back: the Root's X is the
 --      feet's mean, <= HipSpeed, home (feet + hips) after the step back. The landing / skate are printed (61b).
---  61b (pending, Q-161). every planted foot lands within 0.03 and never skates: the Stance is too wide for three equal
---      strides of travel / 1.5 (the feet miss by up to 1.36).
+--  61b (A-212, was pending Q-161). The step-close from stanceOf(Stance), 7 distances x leads 0.6 / 0.8 / 1.2 x 30 / 60 /
+--      144 through the step back: every planted foot on its plant and unmoved (<= 0.05), <= StepFlat flat from its hip,
+--      the hips sink <= 0.06 below the Receive keys' lowest Root Y (no fold), the ankles' gap >= the hips' width, the
+--      hips = the planned travel (+-0.05) from the last plant to the hold's end, the last plant >= StepStop before.
+--  63. (A-212) stanceOf(Stance) = NominalStance (0.005); narrow = the hips' width; no room -> wide = the stance; a tight
+--      stance plans more pairs and stays inside its room.
 --  62. the pipeline (frame -> footLayer -> body -> lean -> rigidReceive) on the 10 Studio balls + 4.5 / -5.0 / 5.5 waist:
 --      a shuffle never widens the contact gap, the other balls are unchanged; the BodyAnimator wiring (source).
 --   (m64) the budget on d (no travel): row 59 fails. (m65) footLayer without the hips' shift: row 61 fails. (m66)
 --         backStep without the HipSpeed floor: rows 60 / 61 fail.
+--   (m67, A-212) the far foot closes to 0 width (steps `wide`): rows 46 / 61b "the feet never cross" (gap 0.70), 60, 61
+--         fail. (m68) the old equal strides (travel / 1.5 x 3): row 61b (hips folded to -0.51 at d 5.5), 46, 60, 61 fail.
+--         Both hand-run 2026-12-06, reverted.
 
 local ArmReach = require("../src/shared/ArmReach")
 local BallSim = require("../src/shared/BallSim")
@@ -2093,7 +2102,7 @@ return function(test)
 			-- R-212: read once per frame (the pre-start's exit shares it)
 			has("local ownArmedLeft = if isLocal then ActionController:GetArmedReceiveLeft() else nil")
 			has("ReceiveContact.entryWindow(armed.who, armed.left, rcP.Horizon)") -- item 12: own = min(Horizon, left)
-			has("\t\t\t\t\trcP,\n\t\t\t\t\tentryT\n")
+			has("\t\t\t\t\trcP,\n\t\t\t\t\tentryT,\n") -- A-212: then the stance
 			local gate = string.find(src, "if isLocal then\n\t\tlocal left = ownArmedLeft", 1, true)
 			expect.truthy(gate ~= nil, "the armed entry is read for the local player only")
 			local ac = fs.readFile("src/client/Controllers/ActionController.luau")
@@ -3284,9 +3293,8 @@ return function(test)
 					`d {d} lead {lead}: feet still by lead - StepStop`
 				)
 				local backAt = lead + 0.3
-				local done = backAt + 3 * f.stepTime
-				local far = if f.side == "Left" then "Right" else "Left"
-				local sgn = math.sign(d)
+				local done = backAt + #f.back * f.stepTime
+				local S = ReceiveContact.NominalStance
 				for _, fps in FPS do
 					cases += 1
 					local dt = 1 / fps
@@ -3299,9 +3307,11 @@ return function(test)
 							a.lift.Left <= 0 or a.lift.Right <= 0,
 							`{tag}: one foot in the air at a time`
 						)
+						-- A-212: the feet's gap breathes (wide -> close -> stance) but never under the hips' width
+						local gap = S.width + a.feet.Right - a.feet.Left
 						expect.truthy(
-							sgn * (a.feet[f.side :: string] - a.feet[far]) >= -1e-9,
-							`{tag}: the ball-side foot never crosses behind`
+							gap >= S.narrow - 1e-9 and gap <= S.wide + 1e-9,
+							`{tag}: the feet never cross (gap {gap})`
 						)
 						expect.near(
 							a.hips,
@@ -5021,25 +5031,45 @@ return function(test)
 		)
 
 		test(
-			"row 60 (T-208 part A step 2): backStep fits CatchUp unless HipSpeed needs longer; backFrom waits for the last step",
+			"row 60 (T-208 part A step 2, A-212): backStep fits CatchUp unless HipSpeed needs longer; backFrom waits for the last step",
 			function()
-				-- a short shuffle (stride 1.0): CatchUp binds
-				local short = ReceiveContact.footwork(3.5, 1.2, P)
-				expect.equal(short.kind, "Shuffle", "a short shuffle")
-				local bs0 = ReceiveContact.backStep(short, P)
-				expect.truthy(3 * bs0 <= P.CatchUp + 1e-9, `the three back steps fit CatchUp ({3 * bs0})`)
-				expect.near(bs0, math.min(short.stepTime, P.CatchUp / 3), 1e-12, "min(stepTime, CatchUp / 3)")
-				-- the full Travel (stride 2.0): HipSpeed binds (Q-161)
-				local fw = ReceiveContact.footwork(4.5, 1.2, P)
-				expect.equal(fw.kind, "Shuffle", "a shuffle")
-				local bs = ReceiveContact.backStep(fw, P)
-				expect.near(
-					bs,
-					math.min(fw.stepTime, math.max(P.CatchUp / 3, 0.75 * fw.stride / P.HipSpeed)),
-					1e-12,
-					"min(stepTime, max(CatchUp / 3, 0.75 stride / HipSpeed))"
+				-- A-212: every shuffle's back steps = min(stepTime, max(CatchUp / #back, 0.75 stride / HipSpeed))
+				for _, d in { 3.5, -4.0, 4.5, -5.5 } do
+					local f = ReceiveContact.footwork(d, 1.2, P)
+					expect.equal(f.kind, "Shuffle", `{d}: a shuffle`)
+					expect.equal(#f.back, #f.steps, `{d}: the step back mirrors the steps`)
+					local bs = ReceiveContact.backStep(f, P)
+					expect.near(
+						bs,
+						math.min(f.stepTime, math.max(P.CatchUp / #f.back, 0.75 * f.stride / P.HipSpeed)),
+						1e-12,
+						`{d}: min(stepTime, max(CatchUp / #back, 0.75 stride / HipSpeed))`
+					)
+					expect.truthy(
+						0.75 * f.stride / bs <= P.HipSpeed + 1e-9,
+						`{d}: the hips' peak <= HipSpeed`
+					)
+				end
+				-- a quick hips' cap (HipSpeed 30): CatchUp binds
+				local fast = table.clone(P)
+				fast.HipSpeed = 30
+				local short = ReceiveContact.footwork(3.5, 1.2, fast)
+				local bs0 = ReceiveContact.backStep(short, fast)
+				expect.truthy(
+					#short.back * bs0 <= fast.CatchUp + 1e-9,
+					`the back steps fit CatchUp ({#short.back * bs0})`
 				)
-				expect.truthy(0.75 * fw.stride / bs <= P.HipSpeed + 1e-9, "the hips' peak <= HipSpeed")
+				expect.near(
+					bs0,
+					math.min(short.stepTime, fast.CatchUp / #short.back),
+					1e-12,
+					"CatchUp / #back"
+				)
+				-- the full Travel (two pairs of 1.5): HipSpeed binds over CatchUp (A-212 item 3)
+				local fw = ReceiveContact.footwork(4.5, 1.2, P)
+				expect.equal(fw.pairs, 2, "Travel 3.0 = two step-close pairs")
+				local bs = ReceiveContact.backStep(fw, P)
+				expect.near(bs, 0.75 * fw.stride / P.HipSpeed, 1e-12, "HipSpeed wins")
 				local q = table.clone(P)
 				q.CatchUp = 1.0
 				expect.near(
@@ -5048,7 +5078,23 @@ return function(test)
 					1e-12,
 					"a roomy CatchUp keeps the shuffle's step"
 				)
-				local last = fw.steps[3].t1
+				-- A-212 item 2: no time for the pairs at HipSpeed -> fewer pairs, less travel (the budget keeps the rest)
+				local slow = table.clone(P)
+				slow.HipSpeed = 8
+				local cut = ReceiveContact.footwork(4.5, P.ShuffleTime, slow)
+				expect.equal(cut.pairs, 1, "one pair fits")
+				expect.truthy(math.abs(cut.travel) < 3 - 0.1, `less travel ({cut.travel})`)
+				expect.truthy(
+					0.75 * cut.stride / cut.stepTime <= slow.HipSpeed + 1e-9,
+					"the pair fits HipSpeed"
+				)
+				expect.near(
+					cut.travel,
+					cut.steps[1].dx + cut.steps[3].dx,
+					1e-9,
+					"the ball-side foot ends travel out"
+				)
+				local last = fw.steps[#fw.steps].t1
 				expect.near(
 					ReceiveContact.backFrom(fw, 0.1),
 					last,
@@ -5062,20 +5108,21 @@ return function(test)
 					"a later hold end stands"
 				)
 				expect.near(ReceiveContact.backFrom(fw, 0 / 0), last, 1e-12, "NaN -> the last step")
-				-- the back steps with the capped time: one foot in the air at a time, home at backAt + 3 bs
+				-- the back steps with the capped time: one foot in the air at a time, home at backAt + #back bs
 				local backAt = last + 0.2
+				expect.equal(fw.back[1].foot, "Left", "the far foot leads home")
 				for i = 0, 200 do
-					local t = backAt + i * (3 * bs) / 200
+					local t = backAt + i * (#fw.back * bs) / 200
 					local a = ReceiveContact.footworkAt(fw, t, backAt, bs)
 					expect.truthy(
 						not (a.lift.Left > 0 and a.lift.Right > 0),
 						`back t {t}: one foot in the air`
 					)
 				end
-				local home = ReceiveContact.footworkAt(fw, backAt + 3 * bs, backAt, bs)
+				local home = ReceiveContact.footworkAt(fw, backAt + #fw.back * bs, backAt, bs)
 				expect.truthy(
 					math.abs(home.feet.Left) <= 1e-9 and math.abs(home.feet.Right) <= 1e-9,
-					"home at backAt + 3 x backStep"
+					"home at backAt + #back x backStep"
 				)
 			end
 		)
@@ -5103,7 +5150,7 @@ return function(test)
 							local lastA: any = nil
 							local lastPlanted: { [string]: boolean } = {}
 							local lastX: number? = nil
-							local n = math.ceil((backAt + 3 * bs) * fps) + 1
+							local n = math.ceil((backAt + #fw.back * bs) * fps) + 1
 							for i = 0, n do
 								local t = i * dt
 								local at = ReceiveContact.footworkAt(fw, t, backAt, bs)
@@ -5146,7 +5193,7 @@ return function(test)
 					table.insert(
 						lines,
 						string.format(
-							"%d fps: ankles vs plan %.4f, planted skate %.4f (both Q-161), hips %.2f studs/s, home %.4f",
+							"%d fps: ankles vs plan %.4f, planted skate %.4f (row 61b), hips %.2f studs/s, home %.4f",
 							fps,
 							worstLand,
 							worstSkate,
@@ -5154,7 +5201,7 @@ return function(test)
 							worstHome
 						)
 					)
-					-- the landing and the skate are row 61b, pending Q-161: printed here
+					-- the landing and the skate are asserted in row 61b (A-212): printed here
 					expect.truthy(worstRate <= P.HipSpeed + 1e-6, `{fps} fps: hips <= HipSpeed ({worstRate})`)
 					expect.truthy(worstHome <= 1e-4, `{fps} fps: home after the step back ({worstHome})`)
 				end
@@ -5162,44 +5209,163 @@ return function(test)
 			end
 		)
 
-		-- Q-161: the Stance's ankles sit 0.67 outside the hips, so three equal strides of travel / 1.5 (2.0 at Travel 3.0)
-		-- spread each foot ~1.7 flat from its hip, past the legs' reach: pinFeet folds the hips to the ankles and the
-		-- planted feet miss by up to 1.36 (0.19 already at travel 2.5). Live once the plan's strides fit the legs.
+		-- A-212: the step-close plan from the Stance: stanceOf measures it, NominalStance (frame's default) equals it
 		test(
-			"row 61b (Q-161): every shuffle foot lands where planned, no skate (<= 0.03) at 30 / 60 / 144",
+			"row 63 (A-212): stanceOf(Stance) = NominalStance; wide / narrow from StepFlat and the hips",
+			function()
+				local s = ReceiveContact.stanceOf(STANCE, LEGS, P)
+				local n = ReceiveContact.NominalStance
+				for _, k in { "width", "narrow", "wide" } do
+					expect.near((s :: any)[k], (n :: any)[k], 0.005, `{k}: measured {(s :: any)[k]}`)
+				end
+				expect.near(s.narrow, 2 * LEGS.hipHalfWidth, 1e-12, "narrow = the hips' width")
+				expect.truthy(s.wide > s.width and s.width > s.narrow, "narrow < stance < wide")
+				local q = table.clone(P)
+				q.StepFlat = 0.5 -- a foot already past StepFlat: no room, the stance is the widest
+				expect.near(
+					ReceiveContact.stanceOf(STANCE, LEGS, q).wide,
+					s.width,
+					1e-12,
+					"no room -> wide = stance"
+				)
+				-- the plan from a given stance: pairs by (wide - narrow), the close never under narrow
+				local tight = { width = 1.6, narrow = 1.0, wide = 2.0 }
+				local f = ReceiveContact.footwork(4.5, 1.2, P, tight)
+				expect.equal(f.pairs, 3, "room 1.0: three pairs for 3.0")
+				expect.truthy(
+					f.close >= tight.narrow - 1e-9 and f.wide <= tight.wide + 1e-9,
+					"inside the stance's room"
+				)
+				print(
+					string.format(
+						"[A-212] row 63: Stance width %.4f, narrow %.4f, wide %.4f; Travel 3.0 -> %d pairs, wide %.3f close %.3f",
+						s.width,
+						s.narrow,
+						s.wide,
+						ReceiveContact.footwork(4.5, 1.2, P).pairs,
+						ReceiveContact.footwork(4.5, 1.2, P).wide,
+						ReceiveContact.footwork(4.5, 1.2, P).close
+					)
+				)
+			end
+		)
+
+		-- A-212 (was pending Q-161): the step-close lands every foot where planned on our rig, frame by frame at 30 / 60 /
+		-- 144, through the forward shuffle, the hold and the step back
+		test(
+			"row 61b (A-212): every planted foot stays on its plant (<= 0.05), <= StepFlat from its hip, no folded hips, "
+				.. "the feet never cross, the hips travel as planned, the last plant >= StepStop before contact",
 			function()
 				local base = ankles(STANCE)
+				local off0 = ((STANCE.Root or {}) :: PoseMath.JointPose).offset or Vector3.zero
+				local rootX0, rootY0 = off0.X, off0.Y
+				-- the receive keys' own Root Y range (the Stance and the Receive shot's keys)
+				local lowY = rootY0
+				for _, k in Config.Anim.OneShots.Receive.Keys do
+					local kp = if k.pose == "@from" or k.pose == "@hold"
+						then STANCE
+						else PoseMath.expand(Config.Anim.Poses[k.pose])
+					local y = (((kp.Root or {}) :: PoseMath.JointPose).offset or Vector3.zero).Y
+					lowY = math.min(lowY, y)
+				end
+				-- a foot at StepFlat is just past LegReach at the Stance's hip height: pinFeet may sink the hips a little
+				-- on the widest frames (0.055 measured; bound 0.06); Q-161's fold was 1.44
+				local SINK = 0.06
+				local lines = {}
 				for _, fps in FPS do
-					for _, d in { -5.5, -4.5, -3.5, 3.5, 4.5, 5.5 } do
-						local fw = ReceiveContact.footwork(d, 1.2, P)
-						local last: any = nil
-						for i = 0, math.ceil(1.2 * fps) do
-							local at = ReceiveContact.footworkAt(fw, i / fps)
-							local out, planted = ReceiveContact.footLayer(STANCE, at, LEGS, base, P)
-							local a = ankles(out)
-							for _, side in { "Left", "Right" } do
-								if at.lift[side] <= 0 then
-									local miss = ((a[side] :: Vector3) - ((planted :: any)[side] :: Vector3)).Magnitude
-									expect.truthy(
-										miss <= 0.03,
-										`{fps} fps {d} t {i / fps} {side}: lands ({miss})`
-									)
-									if last and last.planted[side] then
-										local sk = ((a[side] :: Vector3) - last.a[side]).Magnitude
+					local dt = 1 / fps
+					local worstPlant, worstFlat, worstY, worstGap, worstTravel = 0, 0, math.huge, math.huge, 0
+					for _, d in { -5.5, -4.5, -3.5, 3.2, 3.5, 4.5, 5.5 } do
+						for _, lead in { P.ShuffleTime, 0.8, 1.2 } do
+							local fw =
+								ReceiveContact.footwork(d, lead, P, ReceiveContact.stanceOf(STANCE, LEGS, P))
+							local tag0 = `{fps} fps d {d} lead {lead}`
+							expect.equal(fw.kind, "Shuffle", tag0)
+							local planned = math.sign(d) * math.min(math.abs(d) - P.NoStep, P.Travel)
+							local lastLand = fw.steps[#fw.steps].t1
+							expect.truthy(
+								lastLand <= lead - P.StepStop + 1e-9,
+								`{tag0}: last plant >= StepStop before`
+							)
+							local backAt = ReceiveContact.backFrom(fw, lead + P.IkRelease)
+							local bs = ReceiveContact.backStep(fw, P)
+							local plant: { [string]: Vector3? } = {}
+							for i = 0, math.ceil((backAt + #fw.back * bs) * fps) + 1 do
+								local t = i * dt
+								local tag = `{tag0} t {string.format("%.3f", t)}`
+								local at = ReceiveContact.footworkAt(fw, t, backAt, bs)
+								local out, targets = ReceiveContact.footLayer(STANCE, at, LEGS, base, P)
+								local a = ankles(out)
+								local rootJ = (out.Root or {}) :: PoseMath.JointPose
+								local rootCF = PoseMath.toCFrame("Root", rootJ)
+								local off = rootJ.offset or Vector3.zero
+								worstY = math.min(worstY, off.Y)
+								for _, side in { "Left", "Right" } do
+									local ankle = a[side] :: Vector3
+									if at.lift[side] <= 0 then
+										local tgt = (targets :: any)[side] :: Vector3
+										local miss = (ankle - tgt).Magnitude
+										local first = plant[side] or ankle
+										plant[side] = first
+										local skate = (ankle - (first :: Vector3)).Magnitude
+										worstPlant = math.max(worstPlant, miss, skate)
+										expect.truthy(miss <= 0.05, `{tag} {side}: on its plant ({miss})`)
+										expect.truthy(skate <= 0.05, `{tag} {side}: no skate ({skate})`)
+										local hip = rootCF
+											* Vector3.new(
+												if side == "Left"
+													then -LEGS.hipHalfWidth
+													else LEGS.hipHalfWidth,
+												0,
+												0
+											)
+										local flat =
+											Vector3.new(ankle.X - hip.X, 0, ankle.Z - hip.Z).Magnitude
+										worstFlat = math.max(worstFlat, flat)
 										expect.truthy(
-											sk <= 0.03,
-											`{fps} fps {d} t {i / fps} {side}: no skate ({sk})`
+											flat <= P.StepFlat + 0.01,
+											`{tag} {side}: <= StepFlat ({flat})`
 										)
+									else
+										plant[side] = nil
 									end
 								end
+								local gap = (a.Right :: Vector3).X - (a.Left :: Vector3).X
+								worstGap = math.min(worstGap, gap)
+								expect.truthy(
+									gap >= 2 * LEGS.hipHalfWidth - 0.01,
+									`{tag}: the feet never cross ({gap})`
+								)
+								expect.truthy(
+									off.Y >= lowY - SINK,
+									`{tag}: no folded hips (Root Y {off.Y} vs {lowY})`
+								)
+								if t >= lastLand and t <= backAt then
+									local tr = math.abs(off.X - rootX0 - planned)
+									worstTravel = math.max(worstTravel, tr)
+									expect.truthy(tr <= 0.05, `{tag}: the hips travel as planned ({tr})`)
+								end
 							end
-							last =
-								{ a = a, planted = { Left = at.lift.Left <= 0, Right = at.lift.Right <= 0 } }
 						end
 					end
+					table.insert(
+						lines,
+						string.format(
+							"%d fps: plant / skate %.4f, flat from hip %.3f (StepFlat %.2f), Root Y >= %.3f (keys %.3f), "
+								.. "gap >= %.3f, travel err %.4f",
+							fps,
+							worstPlant,
+							worstFlat,
+							P.StepFlat,
+							worstY,
+							lowY,
+							worstGap,
+							worstTravel
+						)
+					)
 				end
-			end,
-			{ pending = "T-208 part A step 2 (Q-161)" }
+				print("[A-212] row 61b:\n" .. table.concat(lines, "\n"))
+			end
 		)
 
 		-- the pipeline as BodyAnimator runs it with Rigid 1 (frame -> footLayer -> body (from the moved ankles) -> lean ->

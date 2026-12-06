@@ -8098,3 +8098,59 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
   it; `check_all` -> `PASS: all 7 checks (821 s; step 4 local; cache + affected full)`, test_all 3193 passed + 174 cached + 3 pending = 3370.
 - **Next (A):** step 2's other items while Q-161 is open: item 2's tilt through the Waist (ball-side shoulder up; R-219's sign: + roll =
   left), the A-206 shape / PoseGuard / 12° rows incl. A-209's flat-ball cases. Then Q-161's footwork once answered.
+
+### T-208 part A step 2 — A-212: the step-shuffle is a real step-close; row 61b live (Coder A)
+- **What it does (Rigid 1 only; Rigid stays 0):**
+  - New pure `ReceiveContact.stanceOf(pose, legs, p)`: the ankles' gap (`width`), the hips' width (`narrow`, 2 x hipHalfWidth: the
+    closest the feet come) and `wide`, the widest gap that keeps each planted foot <= StepFlat flat from its hip (the hips move with
+    the feet's mean, so a gap change g moves each foot g / 2 off its hip; each foot's fore / aft offset kept: feet level in depth).
+    R15 Stance: width **2.349**, narrow **1.000**, wide **2.703**. `ReceiveContact.NominalStance` holds those (row 63 keeps them equal).
+  - `footwork(d, lead, p, stance?)`: A-212's step-close. Pairs k = ceil(travel / (wide - narrow)), g = travel / k; the ball-side foot
+    steps out to `wide` (= min(wide, width + g/2), at least narrow + g), the far foot closes by g (gap `close` = wide - g >= narrow),
+    the ball-side foot out by g ..., its last step back to the stance width: hips end `travel` out. 2k + 1 steps from time 0, each
+    min(ShuffleStep, (lead - StepStop) / (2k + 1)). **Travel 3.0 = 2 pairs of 1.5 (ball, far, ball, far, ball), wide 2.699, close
+    1.199.** If the steps don't fit HipSpeed (0.75 x longest step / stepTime), fewer pairs (and less travel: the budget keeps the
+    rest); one pair too fast -> a shorter pair. New fields `back`, `pairs`, `wide`, `close`; `stride` = the longest step.
+  - The step back mirrors it (`back`): the far foot leads home, the ball-side foot closes. `footworkAt` runs `back` at backStep each;
+    `backStep = min(stepTime, max(CatchUp / #back, 0.75 stride / HipSpeed))`. At Travel 3.0 HipSpeed wins: 5 x 0.094 = 0.47 s
+    (> CatchUp 0.35; A-212 item 3's floor). Q-161's "both fit with strides <= 1.5" was wrong for 5 steps: 0.47 s, not 0.35.
+  - `frame(..., entryT, stance?)` plans from the given stance (nil: NominalStance). BodyAnimator hands it
+    `ReceiveContact.stanceOf(pose, rigidLegs(), rcP)` only while Rigid and no plan is latched; its home test reads `#feet.fw.back`.
+- **Judgment call, flagged:** a foot at StepFlat 1.0 is just past LegReach at the Stance's hip height, so `pinFeet` sinks the hips
+  **0.055** on the widest frames (Q-161's fold was 1.44). Capping `wide` by the leg reach too (no sink at all) gives wide 2.493 →
+  **3 pairs / 7 steps** for Travel 3.0 (0.071 s steps at lead 0.6; 14 steps/s reads frantic). I kept StepFlat-only (A-212's 2 pairs)
+  and row 61b bounds the sink at **0.06** below the Receive keys' lowest Root Y (-0.40). If you want zero sink, it's one line in
+  `stanceOf` (min(StepFlat, sqrt(len² - dy²))) and the rows hold.
+- **Rows** (`tests/ReceiveContact.spec`):
+  - **61b live (was pending Q-161)**: stanceOf(Stance), d -5.5 / -4.5 / -3.5 / 3.2 / 3.5 / 4.5 / 5.5 x lead 0.6 / 0.8 / 1.2 x 30 / 60 /
+    144 through the step back. 30 / 60 / 144 alike: plant + skate **0.0000** (<= 0.05), flat from hip **1.000** (<= StepFlat + 0.01),
+    Root Y >= **-0.455** (keys -0.400; bound 0.06), ankles' gap >= **1.203** (>= hips 1.0), travel error **0.0000** (+-0.05), last plant
+    <= lead - StepStop.
+  - 63 (new): stanceOf = NominalStance (0.005); narrow = hips; no room (StepFlat 0.5) -> wide = width; a tight stance (1.6 / 1.0 / 2.0)
+    plans 3 pairs inside its room.
+  - 46: "the ball-side foot never crosses behind" was on the moves (a close moves the far foot past the ball-side foot's move by
+    design); now the gap NominalStance.width + R - L stays in [narrow, wide]. Done time = #back x stepTime.
+  - 60: rewritten: the backStep formula over 4 shuffles; HipSpeed 30 -> CatchUp binds (#back x bs <= CatchUp); Travel 3.0 = 2 pairs,
+    HipSpeed wins; HipSpeed 8 at lead 0.6 -> 1 pair, travel 1.6; the far foot leads home; home at backAt + #back x bs.
+  - 61: unchanged asserts (hips = feet's mean, <= HipSpeed 11.27 / 11.87 / 11.97, home 0.0000); landing / skate now 0.0000.
+  - 30: the source needle follows `entryT,` (the new stance argument).
+  - **62 re-measured** (the Rigid pipeline, contact gap without -> with the step-close; the numbers for the re-shoot): 60 fps
+    wide-right-waist 3.8: 1.20 -> **0.37**; 4.5: 1.87 -> **0.33**; -5.0: 2.46 -> **0.35**; 5.5: 2.97 -> **0.59** (30 fps 0.37 / 0.33 / 0.38 /
+    0.60; 144 fps 0.37 / 0.42 / 0.42 / 0.88). Non-shuffle balls unchanged; within 0.15: 1 -> 1 of 13 (the rest of the gap is step 2's
+    other items: the Waist tilt, the A-206 shape).
+- **Mutants, 2 / 2 killed (hand-run, reverted):** (m67) the far foot closes to 0 width → rows 46 / 61b "the feet never cross" (gap 0.70),
+  60, 61; (m68) the old equal strides travel / 1.5 x 3 → row 61b (hips folded to -0.51), 46, 60, 61.
+- **Hash:** client pose only (Config comments only). `lune run tools/default_hash --record` → **0cb276b9** (inputs 9061da927777) =
+  the current default; unchanged.
+- **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (1311 s; step 4 local; cache + affected full)`, test_all 3225 passed +
+  149 cached + 2 pending = 3376 (the first run stopped at selene: a shadowed `lead` in `footwork`'s `sequence`, renamed `first`).
+- **Studio:** none (flag 0; the re-shoot comes after step 2's other items).
+- **Next (A):** step 2's other items: item 2's tilt through the Waist (ball-side shoulder up; R-219: + roll = left), the A-206 shape /
+  PoseGuard / 12° rows incl. A-209's flat-ball armings; then the re-shoot with Rigid on.
+- **Rebase:** onto C 8e312540 (T-221) + Architect commits to 3627af9a; `tools/default_hash.txt` conflicted (both 0cb276b9). Re-measured
+  on the merged tree: `default_hash --record` → **0cb276b9** (inputs 83d1ba0f527e); `check_all` → `PASS: all 7 checks (602 s; step 4
+  local; cache + affected full)`, test_all 3215 passed + 164 cached + 2 pending = 3381.
+- **Rebase 2:** onto B 78125859 (T-222 + T-225 human tuning: new default hash **66d7af2e**) + 803bc087; `default_hash.txt` conflicted
+  again. Re-measured on the merged tree: `default_hash --record` → **66d7af2e** (inputs 1905150d9c3b) = B's new default, so this commit
+  doesn't move it; `check_all` → `PASS: all 7 checks (735 s; step 4 local; cache + affected full)`, test_all 3231 passed + 164 cached +
+  2 pending = 3397.
