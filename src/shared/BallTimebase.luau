@@ -24,9 +24,111 @@
 --   * within `near` (every hitbox reach, checked in BallTimebase.spec) the limit is 0, so every ball the local player
 --     can touch is drawn on the real clock: local hit tests and the entry times they send are exactly as before. If the
 --     player closes faster than `closeSpeed` (a dive), the delay drops faster (a jump of at most the delay), never late;
+--   * T-203 part 2 (A-195 (a) + addendum): `near` may be a function of s, the per-frame own reach at the ball's speed
+--     there (`BallTimebase.near`): MaxReach (every local hit test's inflated extent, from Config / Tune) + the ball
+--     radius + one 30 fps frame of the ball (|v| / 30 + gravity) + one 30 fps frame of us (SprintSpeed / 30), capped at
+--     Ball.RemoteDrawNear (18: never larger than before, so nothing exact before is delayed now). A slower ball gets a
+--     smaller near, so a remote receiver ~19+ studs from us sees the ball meet its forearms. Class F: the 1/30 frame is
+--     the assumption (as before, the 18 cap included it); below ~22 fps a 150 studs/s ball can step past the margin
+--     in one frame, as it could before;
 --   * the local player's own predicted touch resets the delay to 0 (it is drawn where the player hit it, at once).
 
 local BallTimebase = {}
+
+-- `near` for ahead / behindFree: a fixed distance, or the distance at s seconds from now (s < 0: behind now).
+export type Near = number | (s: number) -> number
+
+local function nearAt(near: Near, s: number): number
+	if type(near) == "number" then
+		return near
+	end
+	return (near :: (s: number) -> number)(s)
+end
+
+-- T-203 part 2: a dotted-path reader over a Config-shaped table ("Receive.BoxSize.Width" -> number); a missing or
+-- non-number value reads 0.
+function BallTimebase.configReader(cfg: any): (path: string) -> number
+	return function(path: string): number
+		local v = cfg
+		for key in string.gmatch(path, "[^%.]+") do
+			if type(v) ~= "table" then
+				return 0
+			end
+			v = v[key]
+		end
+		return if type(v) == "number" then v else 0
+	end
+end
+
+-- T-203 part 2 (A-195 addendum 2): the largest distance from the local root at which any local hit test can take the
+-- ball's centre: per kind, |offsets| summed (forward + up / down + side, as BallTimebase.spec always computed it) +
+-- the shape's half-diagonal (Box) or radius (Sphere, Shape >= 0.5) x Zone.HitboxMultiplier x
+-- Techniques.WideGuardHitboxMultiplier, + TouchMath.touchGrowth ((Ball.Diameter - Ball.TouchRefDiameter) / 2, >= 0).
+-- `get` reads a Config / Tune path. Net.HitTolerance is the server's allowance, not a client test: not in it.
+function BallTimebase.maxReach(get: (path: string) -> number): number
+	local mult = get("Zone.HitboxMultiplier") * get("Techniques.WideGuardHitboxMultiplier")
+	local function half(kind: string, a: string, b: string, c: string): number
+		local x, y, z = get(`{kind}.{a}`), get(`{kind}.{b}`), get(`{kind}.{c}`)
+		return 0.5 * math.sqrt(x * x + y * y + z * z) * mult
+	end
+	local function offsets(kind: string, upKey: string): number
+		return math.abs(get(`{kind}.BoxForward`))
+			+ math.abs(get(`{kind}.{upKey}`))
+			+ math.abs(get(`{kind}.BoxSide`))
+	end
+	local function extent(kind: string, offset: number, box: number, radiusKey: string): number
+		return offset + (if get(`{kind}.Shape`) >= 0.5 then get(`{kind}.{radiusKey}`) * mult else box)
+	end
+	local best = math.max(
+		extent(
+			"Receive",
+			offsets("Receive", "BoxUp"),
+			half("Receive", "BoxSize.Width", "BoxSize.Thickness", "BoxSize.Length"),
+			"Radius"
+		),
+		extent(
+			"Set",
+			offsets("Set", "BoxUp"),
+			half("Set", "BoxSize.Width", "BoxSize.Height", "BoxSize.Depth"),
+			"Radius"
+		),
+		extent("Block", offsets("Block", "BoxUp"), half("Block", "Width", "Height", "Depth"), "Radius"),
+		extent(
+			"Dive",
+			offsets("Dive", "BoxDown"),
+			half("Dive", "BoxSize.Width", "BoxSize.Height", "BoxSize.Length"),
+			"Radius"
+		),
+		extent(
+			"Spike",
+			math.abs(get("Spike.HandUp"))
+				+ math.abs(get("Spike.HandForward"))
+				+ math.abs(get("Spike.HandSide")),
+			half("Spike", "BoxSize.Width", "BoxSize.Height", "BoxSize.Depth"),
+			"HitboxRadius"
+		)
+	)
+	return best + math.max(0, (get("Ball.Diameter") - get("Ball.TouchRefDiameter")) / 2)
+end
+
+export type NearParams = {
+	reach: number, -- BallTimebase.maxReach
+	radius: number, -- the ball's radius (Ball.Diameter / 2)
+	gravity: number, -- studs/s^2
+	close: number, -- our top speed (Movement.SprintSpeed)
+	frame: number, -- the frame the margin covers (1 / 30 s)
+	cap: number, -- Ball.RemoteDrawNear: never larger than this
+}
+
+-- T-203 part 2 (A-195 (a) + addendum 1): the per-frame own reach for a ball moving at `speed` studs/s: reach + radius
+-- + speed x frame + gravity x frame^2 / 2 + close x frame, capped at `cap`. A non-finite / negative speed -> cap.
+function BallTimebase.near(speed: number, p: NearParams): number
+	if speed ~= speed or speed == math.huge or speed < 0 then
+		return p.cap
+	end
+	local f = p.frame
+	return math.min(p.cap, p.reach + p.radius + speed * f + 0.5 * p.gravity * f * f + p.close * f)
+end
 
 -- The cap of a remote touch adopted `lateness` seconds after its contact (clamped to 0..maxDelay; non-finite -> 0).
 function BallTimebase.cap(lateness: number, maxDelay: number): number
@@ -42,7 +144,7 @@ end
 function BallTimebase.ahead(
 	posAt: (s: number) -> Vector3,
 	root: Vector3?,
-	near: number,
+	near: Near,
 	closeSpeed: number,
 	horizon: number,
 	step: number
@@ -52,7 +154,7 @@ function BallTimebase.ahead(
 	end
 	local s = 0
 	while s <= horizon + 1e-9 do
-		local gap = (posAt(s) - root).Magnitude - near
+		local gap = (posAt(s) - root).Magnitude - nearAt(near, s)
 		if gap ~= gap or gap <= closeSpeed * s then
 			return s
 		end
@@ -67,7 +169,7 @@ end
 function BallTimebase.behindFree(
 	posAt: (s: number) -> Vector3,
 	root: Vector3?,
-	near: number,
+	near: Near,
 	maxBack: number,
 	step: number
 ): number
@@ -78,7 +180,7 @@ function BallTimebase.behindFree(
 	local x = step
 	while true do
 		local at = math.min(x, maxBack)
-		local gap = (posAt(-at) - root).Magnitude - near
+		local gap = (posAt(-at) - root).Magnitude - nearAt(near, -at)
 		if gap ~= gap or gap <= 0 then
 			return ok
 		end

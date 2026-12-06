@@ -14,9 +14,21 @@ local GROW = B.RemoteDrawSlowDown
 local CLOSE = Config.Movement.SprintSpeed
 local HORIZON = MAX / RATE
 local STEP = 1 / 60
+type Near = BallTimebase.Near
+-- T-203 part 2: the per-speed near BallRenderer uses (MaxReach from Config)
+local REACH = BallTimebase.maxReach(BallTimebase.configReader(Config))
+local RADIUS = B.Diameter / 2
+local G = B.Gravity
+local GROWTH = math.max(0, (B.Diameter - B.TouchRefDiameter) / 2)
+local NEAR_PARAMS: BallTimebase.NearParams =
+	{ reach = REACH, radius = RADIUS, gravity = G, close = CLOSE, frame = 1 / 30, cap = NEAR }
+local function nearFor(speed: number): number
+	return BallTimebase.near(speed, NEAR_PARAMS)
+end
 
 -- What BallRenderer does: a straight-line path from `start` at `velocity` (contact at t = 0), a local root moving at
--- `rootVel` from `rootStart` (nil = no character), adopted `lateness` after the contact, drawn at `fps`.
+-- `rootVel` from `rootStart` (nil = no character), adopted `lateness` after the contact, drawn at `fps`. T-203 part 2:
+-- `near` defaults to BallRenderer's per-speed near (|velocity|); each row carries it.
 local function fly(
 	start: Vector3,
 	velocity: Vector3,
@@ -24,8 +36,11 @@ local function fly(
 	rootVel: Vector3,
 	lateness: number,
 	fps: number,
-	startDelay: number?
+	startDelay: number?,
+	nearOverride: Near?
 )
+	local nearV = nearFor(velocity.Magnitude)
+	local near: Near = nearOverride or nearV
 	local function path(t: number): Vector3
 		return start + velocity * t
 	end
@@ -37,8 +52,8 @@ local function fly(
 		local function posAt(s: number): Vector3
 			return path(math.max(t + s, 0))
 		end
-		local ahead = BallTimebase.ahead(posAt, rootAt(t), NEAR, CLOSE, HORIZON, STEP)
-		return BallTimebase.limit(ahead, RATE, BallTimebase.behindFree(posAt, rootAt(t), NEAR, maxBack, STEP))
+		local ahead = BallTimebase.ahead(posAt, rootAt(t), near, CLOSE, HORIZON, STEP)
+		return BallTimebase.limit(ahead, RATE, BallTimebase.behindFree(posAt, rootAt(t), near, maxBack, STEP))
 	end
 	-- startDelay: no adoption, the ball was already drawn that far behind (regrowth rows)
 	local target = BallTimebase.cap(lateness, MAX)
@@ -51,6 +66,9 @@ local function fly(
 			delay = delay,
 			realDist = math.huge,
 			drawnDist = math.huge,
+			realNext = math.huge,
+			drawnNext = math.huge,
+			near = nearV,
 		},
 	}
 	local t = lateness
@@ -58,6 +76,7 @@ local function fly(
 		t += 1 / fps
 		delay = BallTimebase.step(delay, limitAt(t, delay + GROW / fps), target, GROW, 1 / fps)
 		local root = rootAt(t)
+		local rootNext = rootAt(t + 1 / fps)
 		local clock = t - delay
 		table.insert(rows, {
 			t = t,
@@ -65,6 +84,9 @@ local function fly(
 			delay = delay,
 			realDist = if root then (path(t) - root).Magnitude else math.huge,
 			drawnDist = if root then (path(clock) - root).Magnitude else math.huge,
+			realNext = if rootNext then (path(t) - rootNext).Magnitude else math.huge,
+			drawnNext = if rootNext then (path(clock) - rootNext).Magnitude else math.huge,
+			near = nearV,
 		})
 	end
 	return rows
@@ -209,7 +231,7 @@ return function(test)
 						`dist {c.dist} speed {c.speed} lateness {c.lateness} root {c.rootSpeed} fps {fps}`
 					local maxRate = 0
 					for i, r in rows do
-						if r.realDist <= NEAR or r.drawnDist <= NEAR then
+						if r.realDist <= r.near or r.drawnDist <= r.near then
 							expect.equal(r.delay, 0, `{label}: delayed {r.delay} at {r.drawnDist} studs`)
 						end
 						if i > 1 then
@@ -283,7 +305,7 @@ return function(test)
 							`fps {fps} dir {dir}: clock rate {rate} at frame {i} (a snap)`
 						)
 					end
-					if r.drawnDist <= NEAR or r.realDist <= NEAR then
+					if r.drawnDist <= r.near or r.realDist <= r.near then
 						expect.equal(r.delay, 0, `fps {fps} dir {dir}: delayed in reach`)
 					end
 				end
@@ -291,28 +313,253 @@ return function(test)
 		end
 	end)
 
-	test("near covers every hitbox reach (+ one 30 fps frame of a 150 studs/s ball)", function()
-		local mult = Config.Zone.HitboxMultiplier * Config.Techniques.WideGuardHitboxMultiplier
-		local function boxReach(offset: number, a: number, b: number, c: number): number
-			return offset + 0.5 * math.sqrt(a * a + b * b + c * c) * mult
+	-- T-203 part 2 (A-195 (a) + addendum): near per speed. MaxReach from Config, checked against the kinds by hand.
+	test(
+		"near per speed covers every hitbox reach + one frame of the ball and of us at 30 / 60 / 144 fps",
+		function()
+			local mult = Config.Zone.HitboxMultiplier * Config.Techniques.WideGuardHitboxMultiplier
+			local function boxReach(offset: number, a: number, b: number, c: number): number
+				return offset + 0.5 * math.sqrt(a * a + b * b + c * c) * mult
+			end
+			local R, S, Bl, D, Sp = Config.Receive, Config.Set, Config.Block, Config.Dive, Config.Spike
+			local reaches = {
+				receive = boxReach(
+					R.BoxForward + R.BoxUp,
+					R.BoxSize.Width,
+					R.BoxSize.Thickness,
+					R.BoxSize.Length
+				),
+				set = boxReach(S.BoxForward + S.BoxUp, S.BoxSize.Width, S.BoxSize.Height, S.BoxSize.Depth),
+				block = boxReach(Bl.BoxForward + Bl.BoxUp, Bl.Width, Bl.Height, Bl.Depth),
+				dive = boxReach(
+					D.BoxForward + D.BoxDown,
+					D.BoxSize.Width,
+					D.BoxSize.Height,
+					D.BoxSize.Length
+				),
+				spike = Sp.HandUp + Sp.HandForward + Sp.HitboxRadius * mult,
+			}
+			for name, reach in reaches do
+				expect.truthy(
+					REACH >= reach + GROWTH - 1e-9,
+					`{name} reach {reach} + growth > MaxReach {REACH}`
+				)
+			end
+			-- the spike sphere is the largest today: 3 + 1 + 5 x 1.38 + growth
+			expect.near(REACH, reaches.spike + GROWTH, 1e-9, "MaxReach = the spike sphere + growth")
+			expect.truthy(GROWTH > 0, "growth on")
+			for _, v in { 20, 60, 150 } do -- a slow lob, a receive, a spike
+				local n = nearFor(v)
+				expect.truthy(n <= NEAR, `near({v}) {n} > RemoteDrawNear {NEAR}`)
+				for _, fps in { 30, 60, 144 } do
+					local need = REACH + RADIUS + v / fps + 0.5 * G / (fps * fps) + CLOSE / fps
+					expect.truthy(
+						n >= math.min(NEAR, need) - 1e-9,
+						`speed {v} fps {fps}: near {n} < reach + one frame {need}`
+					)
+				end
+				print(`[BallTimebase] near({v} studs/s) = {string.format("%.2f", n)} (cap {NEAR})`)
+			end
+			-- capped at RemoteDrawNear: never larger than before
+			expect.equal(nearFor(400), NEAR)
+			-- a NaN / inf / negative speed -> the cap (as before)
+			expect.equal(nearFor(0 / 0), NEAR)
+			expect.equal(nearFor(math.huge), NEAR)
+			expect.equal(nearFor(-1), NEAR)
+			-- a tuned hitbox widens it (Tune / Config read, not a literal)
+			local wide = table.clone(Config.Spike)
+			wide.HitboxRadius = Config.Spike.HitboxRadius + 1
+			local cfg = table.clone(Config)
+			cfg.Spike = wide
+			expect.near(
+				BallTimebase.maxReach(BallTimebase.configReader(cfg)),
+				REACH + mult,
+				1e-9,
+				"spike radius +1"
+			)
+			local box = table.clone(Config.Receive)
+			box.Shape = 1
+			box.Radius = 20
+			cfg = table.clone(Config)
+			cfg.Receive = box
+			expect.near(
+				BallTimebase.maxReach(BallTimebase.configReader(cfg)),
+				math.abs(R.BoxForward) + math.abs(R.BoxUp) + math.abs(R.BoxSide) + 20 * mult + GROWTH,
+				1e-9,
+				"a Sphere receive reads its Radius"
+			)
+			expect.equal(BallTimebase.configReader(Config)("Ball.Nope.Deeper"), 0)
 		end
-		local R, S, Bl, D, Sp = Config.Receive, Config.Set, Config.Block, Config.Dive, Config.Spike
-		local reaches = {
-			receive = boxReach(
-				R.BoxForward + R.BoxUp,
-				R.BoxSize.Width,
-				R.BoxSize.Thickness,
-				R.BoxSize.Length
-			),
-			set = boxReach(S.BoxForward + S.BoxUp, S.BoxSize.Width, S.BoxSize.Height, S.BoxSize.Depth),
-			block = boxReach(Bl.BoxForward + Bl.BoxUp, Bl.Width, Bl.Height, Bl.Depth),
-			dive = boxReach(D.BoxForward + D.BoxDown, D.BoxSize.Width, D.BoxSize.Height, D.BoxSize.Length),
-			spike = Sp.HandUp + Sp.HandForward + Sp.HitboxRadius * mult,
-		}
-		for name, reach in reaches do
-			expect.truthy(reach + 150 / 30 <= NEAR, `{name} reach {reach} + 5 > RemoteDrawNear {NEAR}`)
+	)
+
+	-- A remote receive `dist` studs from a standing us, the incoming ball at `speed` carried `lateness` behind (the
+	-- attacker's touch), adopted `lateness` after the receive contact. Returns how far past the receiver's platform
+	-- (along the incoming direction) the drawn ball went before the receive was adopted, and the delay the receive (up
+	-- and back, away from us) is adopted with (= lateness: it turns at the drawn contact).
+	local function remoteReceive(
+		dist: number,
+		speed: number,
+		lateness: number,
+		fps: number,
+		near: Near?
+	): (number, number)
+		local contact = Vector3.new(0, 4, 0)
+		local inDir = Vector3.new(-1, 0, 0)
+		local function incoming(t: number): Vector3
+			return contact + inDir * speed * t
+		end
+		local root = Vector3.new(0, 4, -dist)
+		local nearOf: Near = near or function(_s: number)
+			return nearFor(speed)
+		end
+		local function limitOn(path: (t: number) -> Vector3, t: number, maxBack: number, lo: number): number
+			local function posAt(s: number): Vector3
+				return path(math.max(t + s, lo))
+			end
+			local ahead = BallTimebase.ahead(posAt, root, nearOf, CLOSE, HORIZON, STEP)
+			return BallTimebase.limit(
+				ahead,
+				RATE,
+				BallTimebase.behindFree(posAt, root, nearOf, maxBack, STEP)
+			)
+		end
+		local target = BallTimebase.cap(lateness, MAX)
+		local delay = target -- carried from the attack
+		local past = 0
+		-- frames up to and including t = lateness (the touch may arrive just after any frame: the worst phase)
+		for k = math.ceil(1.1 * fps), 0, -1 do
+			local t = lateness - k / fps
+			delay =
+				BallTimebase.step(delay, limitOn(incoming, t, delay + GROW / fps, -10), target, GROW, 1 / fps)
+			past = math.max(past, (incoming(t - delay) - contact):Dot(inDir))
+		end
+		local function passOut(t: number): Vector3
+			return contact + Vector3.new(25, 35, 0) * t
+		end
+		return past, BallTimebase.adopt(lateness, limitOn(passOut, lateness, target, 0), MAX)
+	end
+
+	test(
+		"T-203: a remote receive 20 / 25 studs from a standing us at lag 0.1 draws <= 0.5 past the platform",
+		function()
+			for _, dist in { 20, 25 } do
+				for _, fps in { 30, 60, 144 } do
+					local past, adopted = remoteReceive(dist, 60, 0.1, fps)
+					expect.truthy(past <= 0.5, `dist {dist} fps {fps}: drawn {past} studs past the platform`)
+					expect.near(
+						adopted,
+						0.1,
+						1e-12,
+						`dist {dist} fps {fps}: the receive turns at the drawn contact`
+					)
+				end
+			end
+			-- the 20-stud row's margin: near(60) + CLOSE x lateness / CatchUp vs 20
+			print(
+				`[BallTimebase] T-203 20-stud margin: {string.format(
+					"%.2f",
+					20 - (nearFor(60) + CLOSE * 0.1 / RATE)
+				)} studs`
+			)
+			-- 15 studs: inside near(60) + the catch-up distance; the fly-through stays (A-195 (c)), never worse than before
+			for _, fps in { 30, 60, 144 } do
+				local now, before = remoteReceive(15, 60, 0.1, fps), remoteReceive(15, 60, 0.1, fps, NEAR)
+				expect.truthy(now <= before + 1e-9, `15 studs fps {fps}: {now} > fixed-18 {before}`)
+				expect.truthy(now > 0.5, `15 studs fps {fps}: {now} (expected the fly-through to stay)`)
+				print(
+					`[BallTimebase] T-203 15 studs fps {fps}: past {string.format("%.2f", now)} (fixed 18: {string.format(
+						"%.2f",
+						before
+					)})`
+				)
+			end
+		end
+	)
+
+	test("mutation: the fixed 18 back fails the 20-stud row", function()
+		for _, fps in { 30, 60, 144 } do
+			expect.truthy(
+				remoteReceive(20, 60, 0.1, fps, NEAR) > 0.5,
+				`fps {fps}: fixed 18 passed the 20-stud row`
+			)
 		end
 	end)
+
+	-- Frames drawn off the real path while the swept hit test could take the ball: the segment this frame -> next
+	-- ends within MaxReach + radius of next frame's root.
+	local function offPathInReach(rows: { any }, fps: number, speed: number): number
+		local n = 0
+		local hit = REACH + RADIUS + speed / fps
+		for _, r in rows do
+			if r.delay > 0 and math.min(r.realNext, r.drawnNext) <= hit then
+				n += 1
+			end
+		end
+		return n
+	end
+
+	test(
+		"T-203: in our reach the delay is 0 (sprinting at the ball), and the drawn clock never jumps",
+		function()
+			for _, speed in { 20, 60, 150 } do
+				for _, fps in { 30, 60, 144 } do
+					for dist = 30, 80, 3.7 do
+						local rows = fly(
+							Vector3.new(dist, 4, 0),
+							Vector3.new(-speed, 0, 0),
+							Vector3.new(0, 4, 0),
+							Vector3.new(CLOSE, 0, 0),
+							0.1,
+							fps
+						)
+						local label = `speed {speed} fps {fps} dist {dist}`
+						expect.equal(
+							offPathInReach(rows, fps, speed),
+							0,
+							`{label}: off the real path in reach`
+						)
+						for i, r in rows do
+							if i > 1 then
+								local prev = rows[i - 1]
+								local rate = (r.clock - prev.clock) / (r.t - prev.t)
+								local bound = 1 + RATE * (1 + STEP * fps) + 1e-6
+								expect.truthy(
+									rate <= bound,
+									`{label}: clock rate {rate} > {bound} at frame {i}`
+								)
+							end
+						end
+					end
+				end
+			end
+		end
+	)
+
+	test(
+		"mutation: dropping our own frame (SprintSpeed / 30) from near puts a frame off the path in reach",
+		function()
+			local found = 0
+			for _, speed in { 20, 60, 150 } do
+				local mutant = function(_s: number)
+					return nearFor(speed) - CLOSE / 30
+				end
+				for dist = 30, 80, 0.37 do
+					local rows = fly(
+						Vector3.new(dist, 4, 0),
+						Vector3.new(-speed, 0, 0),
+						Vector3.new(0, 4, 0),
+						Vector3.new(CLOSE, 0, 0),
+						0.1,
+						30,
+						nil,
+						mutant
+					)
+					found += offPathInReach(rows, 30, speed)
+				end
+			end
+			expect.truthy(found > 0, "no frame off the path without our own frame's margin")
+		end
+	)
 
 	-- Mutation sweep (STANDBY, Coder C, Dec 5): 49 hand-written mutants of src/shared/BallTimebase.luau run against
 	-- BallTimebase / FreezeRemoteBall / ServeTossPredict (every spec that reaches it); 31 killed before, 45 with the
@@ -347,6 +594,16 @@ return function(test)
 			expect.equal(BallTimebase.behindFree(line(0, 40), Vector3.zero, 2, 0.5, 0.25), 0.5)
 			-- 30 studs out at 40: back 0.25 / 0.5 free (20 / 10 studs), 0.75 in reach -> 0.5
 			expect.equal(BallTimebase.behindFree(line(30, 40), Vector3.zero, 2, 1, 0.25), 0.5)
+			-- T-203 part 2: a near function is asked at the sample's own s (behind now: negative)
+			local byS = function(x: number): number
+				return if x < 0 then 2 else 100
+			end
+			expect.equal(BallTimebase.behindFree(line(30, 40), Vector3.zero, byS, 1, 0.25), 0.5)
+			expect.equal(BallTimebase.ahead(line(30, 0), Vector3.zero, byS, 0, 1, 0.25), 0)
+			local late = function(x: number): number
+				return if x >= 0.5 then 100 else 2
+			end
+			expect.equal(BallTimebase.ahead(line(30, 0), Vector3.zero, late, 0, 1, 0.25), 0.5)
 			-- negative maxBack -> 0, with or without a root
 			expect.equal(BallTimebase.behindFree(line(100, 0), Vector3.zero, 2, -0.1, 0.25), 0)
 			expect.equal(BallTimebase.behindFree(line(100, 0), nil, 2, -0.1, 0.25), 0)

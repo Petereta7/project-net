@@ -1682,3 +1682,23 @@
 - **Mutations (in the rows):** fixed 0.3 grace → the RTT 0.5 accepted toss is cut at every fps (red); the old 0.15 dedupe → a double BlockPress (red); `trip + margin` → `trip` is red on the 0.65 row.
 - **Hash:** client animation only (Anim.* keys are not read by the sim / server); a1ba1027 unchanged by reasoning. check_all WARNs that Config / TouchMath / TuneList changed since the recorded 6977dac7, as in T-197 (T-203 part 1 measured a1ba1027).
 - **Studio:** none needed for the rows; a lag-0.3 serve look is owed (lane A, optional batch row).
+
+### T-203 part 2 — DONE (Coder C)
+- **A-195 (a) + addendum, built:** `BallTimebase.ahead` / `behindFree` take `near` as a number or a function of s (asked at each sample's own s, behind now = negative). New pure `BallTimebase.near(speed, p)` = min(`Ball.RemoteDrawNear` 18, MaxReach + ball radius + |v| / 30 + g / (2 · 30²) + SprintSpeed / 30); NaN / inf / negative speed → 18. New `BallTimebase.maxReach(get)`: per kind (Receive / Set / Block / Dive / Spike) |offsets| summed (as the old spec row did, + BoxSide / HandSide) + the Box half-diagonal or the Sphere radius (read by `Shape`) × Zone × WideGuard, + `touchGrowth`; `Net.HitTolerance` stays out. `BallRenderer.limitFor` reads it through Tune (TuneList paths) / Config (the rest), and asks near at the path's own speed there (`Trajectory.velocityAt`, the path's own g). The (b) catch-up path is not added (A-195 (b) no).
+- **Numbers:** MaxReach 12.09 (the spike sphere 10.9 + growth 0.19). near(20) 13.55, near(60) **14.88**, near(150) 17.88 (cap 18). Class F note in the module header: the 1/30 frame is the assumption, as before.
+- **Rows (`BallTimebase.spec`, 16 pass):**
+  - "near per speed": MaxReach ≥ every kind's reach + growth (= the spike sphere today); near(20 / 60 / 150) ≥ reach + radius + one frame of the ball and of us at 30 / 60 / 144 fps, ≤ 18; near(400) = 18; NaN / inf / −1 → 18; a Spike radius +1 and a Sphere receive move MaxReach (Config read, not a literal).
+  - "remote receive 20 / 25 studs from a standing us at lag 0.1": the incoming ball (60 studs/s) carried 0.1 behind from the attack, worst touch-arrival phase, 30 / 60 / 144 fps: **0 studs past the platform**, and the receive is adopted at delay 0.1 (it turns at the drawn contact). **20-stud margin printed: 0.24 stud** (near(60) + 24.4 × 0.2 = 19.76).
+  - 15 studs: the fly-through stays (A-195 (c)), never worse than the fixed 18: past 4.60 / 4.75 / 4.88 (fixed 18: 6.00) at 30 / 60 / 144.
+  - "in our reach the delay is 0 (sprinting at the ball)": balls at 20 / 60 / 150, us at SprintSpeed, start 30–80 studs, 30 / 60 / 144: no frame drawn off the real path while the swept segment could reach the next frame's root, and the drawn clock never runs faster than 1 + CatchUp (+ one sample step).
+  - The existing attack / just-out-of-reach rows now check "delay 0" against the per-speed near.
+  - Per-s near unit rows (ahead / behindFree ask near at the sample's own s).
+- **Mutations:** in the rows: the fixed 18 back → the 20-stud row fails at 30 / 60 / 144; near without SprintSpeed / 30 → frames off the path in reach at 30 fps. Hand-run on the source (all killed): no `close × frame`, no cap, no growth, offsets dropped, `speed < 0` guard, `nearAt(near, at)` / `nearAt(near, 0)`.
+- **Measured (A-195, `match_record` 6v6, 20 rallies; distance from each receive / dig contact to every same-team root, snaps interpolated):**
+  - seed 1 (55 touches, 275 pairs): < 14 **13.5 %**, 14–19 **11.6 %**, 19–23 **8.0 %**, > 23 **66.9 %**.
+  - seeds 1–3 (140 touches, 700 pairs): 12.1 % / 11.7 % / 7.6 % / 68.6 %.
+  - The 14–19 band is ~12 %, under A-195's 30 % bar, so no new question. (a) adds the 19–23 band (~8 % of teammate views) to the fixed set (> 23 before).
+- **Hash:** BallTimebase is read only by the client's BallRenderer (draw clock); the sim / server never call it. a1ba1027 unchanged by reasoning.
+- **check_all:** PASS, all 7 checks (288 s; affected 47 of 296 specs). The first run failed only on stylua formatting. `default_hash --record` refreshed (a1ba1027, cache hit).
+- **Owed (lane A, Studio):** a lag-0.1 look at a bot teammate's receive ~20 studs away (the forearms meet the drawn ball), with the T-203 ring strip.
+- **Next (C):** R-202 (late-receive floor), then R-203.

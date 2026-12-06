@@ -59,8 +59,9 @@
 
 -- R-072 follow-up (A-064): the drawn ball runs on clock = now - drawDelay (BallTimebase). Another actor's touch sets
 -- drawDelay to its lateness (arrival - contact, capped at Ball.RemoteDrawDelayMax), so the ball turns at the drawn
--- contact; it is at most Ball.RemoteDrawCatchUp x the time before the path could be within Ball.RemoteDrawNear of the
--- local root (every touchable ball is on the real clock); out of reach it grows back toward the last lateness by at
+-- contact; it is at most Ball.RemoteDrawCatchUp x the time before the path could be within `near` of the local root
+-- (every touchable ball is on the real clock; T-203 part 2: near = BallTimebase.near at the ball's speed there, the
+-- own reach + one 30 fps frame, capped at Ball.RemoteDrawNear); out of reach it grows back toward the last lateness by at
 -- most Ball.RemoteDrawSlowDown s/s (the next remote toucher sees the turn at its hands). The local player's prediction
 -- and hide() reset it to 0. Hit tests report the drawn clock (GetBallTimes), which is `now` wherever they can hit. A
 -- path that starts after the drawn clock (a server net bounce / tape / drop broadcast arriving sooner than the delay)
@@ -366,24 +367,49 @@ end
 -- R-072 follow-up: the most the draw delay may be now (BallTimebase.limit): `traj` on the real clock from server time
 -- `now` (clamped to t0 .. landTime) must not come into the local player's reach sooner than the delay can be removed,
 -- and no drawn position up to `maxBack` s behind now may be in reach. math.huge-free: no character -> maxBack.
-local AVAILABLE_STEP = 1 / 60 -- s between path samples (a 150 studs/s ball moves 2.5: inside RemoteDrawNear's margin)
+local AVAILABLE_STEP = 1 / 60 -- s between path samples (a 150 studs/s ball moves 2.5: inside near's one-30-fps-frame margin)
+-- T-203 part 2 (A-195 addendum 2): MaxReach is read through Tune (a tuned hitbox widens it at once); paths not in
+-- TuneList (Zone / WideGuard multipliers, Ball.Diameter) read Config.
+local readConfig = BallTimebase.configReader(Config)
+local function readTuned(path: string): number
+	return if Tune.isListed(path) then Tune.get(path) else readConfig(path)
+end
+local function nearParams(gravity: number): BallTimebase.NearParams
+	local B = Config.Ball
+	return {
+		reach = BallTimebase.maxReach(readTuned),
+		radius = B.Diameter / 2,
+		gravity = gravity, -- the path's own g
+		close = Config.Movement.SprintSpeed,
+		frame = 1 / 30,
+		cap = B.RemoteDrawNear,
+	}
+end
 local function limitFor(traj: Trajectory, landTime: number, now: number, maxBack: number): number
 	local character = Players.LocalPlayer.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	local rootPos = if root and root:IsA("BasePart") then root.Position else nil
 	local B = Config.Ball
+	local function timeAt(s: number): number
+		return math.clamp(now + s, traj.t0, math.max(landTime, traj.t0))
+	end
 	local function posAt(s: number): Vector3
-		return Trajectory.positionAt(traj, math.clamp(now + s, traj.t0, math.max(landTime, traj.t0)))
+		return Trajectory.positionAt(traj, timeAt(s))
+	end
+	-- T-203 part 2 (A-195 (a)): our own reach at the ball's speed there (one 30 fps frame of margin), <= RemoteDrawNear
+	local params = nearParams(traj.gravity)
+	local function nearAt(s: number): number
+		return BallTimebase.near(Trajectory.velocityAt(traj, timeAt(s)).Magnitude, params)
 	end
 	local ahead = BallTimebase.ahead(
 		posAt,
 		rootPos,
-		B.RemoteDrawNear,
+		nearAt,
 		Config.Movement.SprintSpeed,
 		B.RemoteDrawDelayMax / B.RemoteDrawCatchUp,
 		AVAILABLE_STEP
 	)
-	local behind = BallTimebase.behindFree(posAt, rootPos, B.RemoteDrawNear, maxBack, AVAILABLE_STEP)
+	local behind = BallTimebase.behindFree(posAt, rootPos, nearAt, maxBack, AVAILABLE_STEP)
 	return BallTimebase.limit(ahead, B.RemoteDrawCatchUp, behind)
 end
 
