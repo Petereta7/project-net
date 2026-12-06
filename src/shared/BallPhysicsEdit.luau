@@ -256,7 +256,11 @@ function BallPhysicsEdit.changes(
 	local first: { Change } = {}
 	local rest: { Change } = {}
 	for _, path in s.paths do
-		local c = { path = path, value = tonumber(string.format("%.4f", default(path) * v)) :: number }
+		-- T-227: the 4-decimal rounding can step just past the entry's range (83.333 x 0.25 = 20.83325 -> 20.8332 < min
+		-- 20.83325), which Tune refuses; keep the stored value inside it
+		local e = entryOf[path]
+		local r = tonumber(string.format("%.4f", default(path) * v)) :: number
+		local c = { path = path, value = if e then math.clamp(r, e.min, e.max) else r }
 		local role = pairRole[path]
 		if (up and role == "high") or (not up and role == "low") then
 			table.insert(first, c)

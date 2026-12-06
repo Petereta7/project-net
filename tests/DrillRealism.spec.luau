@@ -82,6 +82,12 @@ local function passCache(fp: string, verdict: string?): { [string]: any }
 end
 
 return function(test)
+	-- T-227: scenes built on the pre-T-227 pass (ArcHeight 16, 52.9 / 16.3); the taller fitted pass changes the play
+	-- (set options, timing, seeds), not the logic these rows check (tests/ReceivePre227)
+	test = require("./ReceivePre227")(test, {
+		"a class drill whose class is shut plays on and scores (classDenied, not void)",
+		"realism mechanics at a small size: same classifier both ways, verdict table, cache key",
+	})
 	test = require("./BallTime1")(test, {
 		"a class drill whose class is shut plays on and scores (classDenied, not void)",
 		"realism mechanics at a small size: same classifier both ways, verdict table, cache key",

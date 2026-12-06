@@ -58,6 +58,11 @@ local function vec(v: any): Vector3
 end
 
 return function(test)
+	-- T-227: scenes built on the pre-T-227 pass (ArcHeight 16, 52.9 / 16.3); the taller fitted pass changes the play
+	-- (set options, timing, seeds), not the logic these rows check (tests/ReceivePre227)
+	test = require("./ReceivePre227")(test, {
+		"R-148 MatchSim, Bot.SetByTempo 1, tired team A (stamina 0, no regen) vs a fast Zone team B: every tempo set passes its target at its real power",
+	})
 	test = require("./BallTime1")(test, {
 		"tempoLaunch round trip: the player's set with the solved look + charge passes the target at the tempo",
 		"A-108 (a) at MaxSpeed 63.5 (T-155 one ball; was 56): from the setter target the opposite pin is reachable at every tempo of its order; the outside at Medium and High, never Quick",

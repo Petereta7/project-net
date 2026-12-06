@@ -56,6 +56,7 @@ local function match6(): MatchRecord.Recording
 				-- A-187: and Bot.DiveSearch 0 (the search digs this seed's untouched balls: none in 12)
 				-- A-194: and Bot.CommitMatch 0 (the matched commit digs them too: none in 12 at 2)
 				-- T-225: and the set box before T-225 (the human's taller box moves this seed's rallies: none in 12)
+				-- T-227: and the receive before T-227 (the fitted 40.6-stud pass gives every bot more time: none in 12)
 				tune = {
 					["Bot.HumanLimits"] = 1,
 					["Ball.TimeScale"] = 1,
@@ -65,6 +66,9 @@ local function match6(): MatchRecord.Recording
 					["Set.BoxUp"] = 1.6,
 					["Set.BoxSize.Height"] = 3.2,
 					["Set.BoxSize.Depth"] = 3,
+					["Receive.ArcHeight"] = 16,
+					["Receive.LongDistance"] = 52.9,
+					["Receive.ShortDistance"] = 16.3,
 				},
 			},
 			12,
@@ -108,6 +112,12 @@ local function recordR070(noSticky: boolean): MatchRecord.Recording
 end
 
 return function(test)
+	-- T-227: scenes built on the pre-T-227 pass (ArcHeight 16, 52.9 / 16.3); the taller fitted pass changes the play
+	-- (set options, timing, seeds), not the logic these rows check (tests/ReceivePre227)
+	test = require("./ReceivePre227")(test, {
+		"R-070 contrast (T-129 / A-127): the same scene with the sticky intercept off drops the ball (else the row above is empty)",
+		"R-070 regression (seed 8556 frame 720 on the one ball (R-184); seed 8534 frame 1488 at Dive 14 + TimeScale 1 (T-140 / T-141); seed 8524 frame 1879 before T-141, seed 8523 frame 2014 before T-127, seed 8507 frame 2497 before R-153, seed 8506 frame 2429 before R-066 step 3, frame 2929 before R-075, seed 8512 frame 2435 before R-074): bot 5's covering pre-dive survives the spike's replan",
+	})
 	test("encode: sorted keys, Vector3 as [x,y,z], shortest exact numbers, escapes, NaN as null", function()
 		expect.equal(MatchLog.encode({ b = 1, a = "x", c = true }), '{"a":"x","b":1,"c":true}')
 		expect.equal(MatchLog.encode(Vector3.new(1, -2, 0.5)), "[1,-2,0.5]")

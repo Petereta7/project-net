@@ -2518,3 +2518,63 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   (≈ 2.17 s); a level full jump set lands ≈ 2 behind their 10-ft line in ≈ 1.37 s; the drawn set box matches the editor's 4.6 × 4.9 × 4.4,
   up 2.3; stamina empty → full ≈ 14.6 s idle.
 - **Next (B):** T-227 (the receive fit) → T-223 → R-077 item 4 → T-204 → the SHARED POOL.
+
+### T-227 — the full receive fitted to the human's two timed receives; new default hash **a4e2d0ef** (was 66d7af2e) (Coder B)
+- **Pick:** CURRENT ORDER B line: T-222 + T-225 done (7812585) → **T-227**. Claim 803bc087. No pending X-### for B; no open blocker / major
+  review for lane B.
+- **Fit (`tests/ReceiveFit`, `tools/receive_fit`; model unchanged: apex by charge × power only, distance by pitch):** contact = a standing
+  pass at the receive box centre, `STANDING_Y` 3 + `Receive.BoxUp` 0 = **y 3** on our baseline (x −61); landing = ball centre at
+  floorContactY 0.938; halfLength 61, TimeScale 0.85, Receive drag 0.2 (Ball.Drag), spin 0.
+  - `Receive.LongDistance` 52.9 → **83.333** (level → x = 61 / 3 + 2 = 22.333 past the net: 4 / 3 × halfLength + 2, exact by solveLaunch);
+  - `Receive.ShortDistance` 16.3 → **18.3** (straight down → our back middle, x = −0.7 × 61 = −42.7: 0.3 × halfLength);
+  - `Receive.ArcHeight` 16 → **40.598** (Architect's port ≈ 39): the drag is linear, so the flight time doesn't depend on the pitch; one
+    apex for the mean of 2.36 / 2.45 = **2.405 s**. Readouts at Config: (L) lands x 22.333 (+0.000) in **2.405 s** (his 2.36, +0.045);
+    (D) lands x −42.700 (+0.000) in **2.405 s** (his 2.45, −0.045). Both inside ± 0.06. `DistanceAtZeroCharge` 0.4, `ArcAtZeroCharge` 0.4,
+    `MinApex` 2 unchanged.
+  - TuneList `Receive.ArcHeight` gets an explicit range **4 … 70** (the default × 0.25 / × 3 would be 10.1 … 122: it drops the editor's low
+    passes, and the editor's drawn line holds 0.05 stud of the RK4 flight only to 70; 80 gives 0.054).
+- **Report for the human** (`lune run tools/receive_fit`, before = `Receive.LongDistance=52.9 Receive.ShortDistance=16.3 Receive.ArcHeight=16`):
+  a pass from our back middle to the setter's spot (36.9 studs) at the bots' pitch rule:
+
+  | | before | after |
+  |---|---|---|
+  | full (charge 1) | pitch 39.3°, 1.537 s, apex 16.0 | pitch 64.2°, **2.405 s**, apex **40.6** |
+  | half charge, same look | 25.8 studs, 1.302 s, apex 11.2 | 25.8 studs, 2.022 s, apex 28.4 |
+  | tap (charge 0) | 14.8 studs, 1.014 s, apex 6.4 | 14.8 studs, 1.548 s, apex 16.2 |
+
+  A dig (a receive on an attacked ball) uses the same builder, so it gets the same arc. **The dive is unchanged** (its own pop,
+  `TouchMath.buildDive` + `BallFeel.Dive`). Bots' pass → set: the default bots send the legacy set (`Bot.SetByTempo` 0), which has no
+  fall-back to count. Pass quality (set contact vs the setter target) 0.809 → 0.805.
+- **Rows:** new `tests/ReceiveFit.spec` (6): fit = Config (distances to 1e-3, the apex for 2.405 s); (L) 22.33 ± 0.5 at 2.36 ± 0.06 s;
+  (D) back middle ± 0.5 at 2.45 ± 0.06 s; apex = ArcHeight × lerp(0.4, 1, charge) × power over 4 charges × 2 powers (and a tap is under half
+  the full apex); the pitch moves the distance only (7 pitches, apex and time equal); the bots' receive aiming reads Tune (2 + 2 reads, no
+  literal). **Mutants (in-row, 3 / 3 killed):** ArcHeight 16 → (L)'s time (1.54 s); LongDistance 52.9 → (L)'s distance; ShortDistance
+  16.3 → (D)'s distance.
+- **Editor fix found by the fit:** `BallPhysicsEdit.changes` rounds `default × v` to 4 decimals, which can step just past the TuneList range
+  (83.333 × 0.25 = 20.83325 → 20.8332 < min) and Tune refused the layer (the "out of reach" row errored). The rounded value is now clamped
+  into the entry's range.
+- **Specs on the old pass:** new `tests/ReceivePre227.luau` (like `SetT155`: named rows on 52.9 / 16.3 / 16, with its own stale-name row).
+  Pinned: `TouchMath`'s 10 receive-model rows (the model math with the T-063 numbers in their names); scene rows whose play the taller pass
+  changes (the setter jump-sets a middle instead of the opposite, so the drill's forced pin attack never comes): `Drills` (2), `DrillRealism`
+  (2), `BlockGlide` (1), `BotDriver` (2; its `takeoffSnap` / `planSnap` caches are now keyed by the live receive), `JumpSet` (2),
+  `MatchFormat` 2v2 seed 4, `MatchLog` R-070 regression + contrast, `SetterCall` flag-1 MatchSim, `SetByTempo` R-148 (already on
+  SetT155; on the new pass team B's Medium set at power 1.15 missed its target by 0.243, flag 1 only, the default bots don't use it:
+  **flagged for the Architect**, not fixed here). `MatchLog` T-094 recording: + the old receive in its tune list (none untouched in 12 on
+  the new pass). Rows updated to Config: `BallPhysicsEditorModel` T-153 (Tap / Full apex and text), `BallPhysicsEdit` Export
+  (`Receive.ArcHeight = 30.45 -- was 40.6`), `BallPhysicsDrag` peak targets (apex 16 / 22 / 30 / 42 / 55: the Arc slider starts at
+  0.25 × 40.6) and its net-jump case on a low arc (ArcHeight 16: the fitted arc clears the net at every Power).
+- **Measure:** `default_hash --record` → **a4e2d0ef** (was 66d7af2e). Every bot pass and dig flies the new arc, so it moves.
+- **Phase standard (60 × set × 4, seeds 8500–8559, `--metrics-only --early-stop default`, vs `.cache/sweeps/t225new` = 66d7af2e; report
+  only, a human pick):** **STOPPED at look 3** (30 sets), all three DIFFER: side-out 63.9 → 58.8, **−5.1** [−8.4, −1.9]; kill 36.9 → 33.5,
+  **−3.4**; dig 53.5 → 58.4, **+4.9**; first-ball side-out 41.1 → 29.7, **−11.5** [−12.9, −10.0]; pass quality −0.004; attacks +10.6 %
+  (N4: longer rallies, same rally count). **0 invariant fails, 0 rejected touches, 0 failed workers.** Reading: the pass now takes 2.4 s
+  instead of 1.5 s, so the serving team has ≈ 0.9 s more to set its block and defence before the first attack: fewer first-ball kills,
+  more digs, longer rallies. That follows from his measurement (SPIKED's pass is that slow); whether the bots should adapt is for him.
+- **Checks:** pre-rebase `lune run tools/check_all --full`: stylua / selene / compile_gate / analyze / skill_sync / rojo ok; test_all
+  3411 of 3412 passed with the last row (MatchLog T-094) failing → fixed (its tune list), MatchLog re-run 16 / 16. Rebased onto 92474d5c (C d855ab0 T-224, A bf79cdc T-208 step 2, Architect): `default_hash --record` on the
+  merged tree → **a4e2d0ef** again (inputs b0c0cf513dd1); `lune run tools/check_all` **PASS: all 7 checks** (test_all 3237 passed + 175 cached,
+  every slow shard run, 2 pending). Rebased again onto 11e00bf5 (A's T-208 step 2 item 2: client pose + Config / TuneList keys):
+  hash **a4e2d0ef** again (inputs e0215da9b480); `check_all` **PASS: all 7 checks** (3238 passed + 174 cached + 2 pending = 3414).
+- **No Studio** (lane B). **Owed (lane A, then the human):** from our baseline, standing, a full receive looking level lands ≈ 2 behind their
+  10-ft line, printed flight ≈ 2.4 s; looking straight down, our back middle; a tap goes much shorter and lower.
+- **Next (B):** T-228 (A-213) → T-223 → R-077 item 4 → T-204 → the SHARED POOL. Note for C (T-226, fitting on 66d7af2e): this commit moves the default hash; rebase onto it and re-pin.

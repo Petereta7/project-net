@@ -171,6 +171,11 @@ end
 local OPTIONS = { "outside", "opposite", "middle", "pipe" }
 
 return function(test)
+	-- T-227: scenes built on the pre-T-227 pass (ArcHeight 16, 52.9 / 16.3); the taller fitted pass changes the play
+	-- (set options, timing, seeds), not the logic these rows check (tests/ReceivePre227)
+	test = require("./ReceivePre227")(test, {
+		"MatchSim (flag 1, 30 / 60 / 144 fps): every on-call tempo spike was planned before its Set touch",
+	})
 	test = require("./BallTime1")(test, {
 		"calledSet: the server's own set from the planned contact; it passes the point at the tempo",
 		"calledPlan: planned before the touch; a Quick / Medium approach starts before the set contact, a full-spike target gets a full jump; contact at the tempo's time, no earlier than the real-set replan's",

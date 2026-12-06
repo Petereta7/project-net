@@ -377,8 +377,13 @@ return function(test)
 			local contact = BallPhysicsEdit.contact("Receive")
 			local pitch = C.DefaultPitch.Receive
 			local lines = BallPhysicsEditorModel.chargeLines("Receive", 0, pitch)
-			expect.near(lines.tap.apex, 16 * 0.4, 1e-3, "Tap (Power bar 0) peaks 0.4 x ArcHeight")
-			expect.near(lines.full.apex, 16, 1e-3, "Full peaks ArcHeight")
+			expect.near(
+				lines.tap.apex,
+				Config.Receive.ArcHeight * 0.4,
+				1e-3,
+				"Tap (Power bar 0) peaks 0.4 x ArcHeight"
+			)
+			expect.near(lines.full.apex, Config.Receive.ArcHeight, 1e-3, "Full peaks ArcHeight")
 			for charge, want in { [0] = lines.tap.apex, [1] = lines.full.apex } do
 				local f = BallPhysicsEdit.flight(BallPhysicsEdit.demoShot("Receive", 0, pitch, charge))
 				expect.near(
@@ -389,8 +394,10 @@ return function(test)
 				)
 			end
 			local text = BallPhysicsEditorModel.chargeText(lines)
-			expect.truthy(string.find(text, "Tap: up 6.4 studs", 1, true) ~= nil, text)
-			expect.truthy(string.find(text, "Full: up 16.0 studs", 1, true) ~= nil, text)
+			local tapWant = string.format("Tap: up %.1f studs", Config.Receive.ArcHeight * 0.4)
+			local fullWant = string.format("Full: up %.1f studs", Config.Receive.ArcHeight)
+			expect.truthy(string.find(text, tapWant, 1, true) ~= nil, `{tapWant} in {text}`)
+			expect.truthy(string.find(text, fullWant, 1, true) ~= nil, `{fullWant} in {text}`)
 		end
 	)
 

@@ -54,7 +54,9 @@ local LANDINGS: { [string]: { { number } } } = {
 
 -- (landing along the aim, apex height) per mode.
 local PEAKS: { [string]: { { number } } } = {
-	Receive = { { 30, 10 }, { 30, 14 }, { 34, 19 }, { 40, 24 }, { 26, 30 } },
+	-- T-227: the Arc slider runs 0.25 x .. 70 / 40.598 of the fitted ArcHeight, so the apexes sit above contact 3 + 10.15
+	-- (were 10 / 14 / 19 / 24 / 30 on ArcHeight 16)
+	Receive = { { 30, 16 }, { 30, 22 }, { 34, 30 }, { 40, 42 }, { 26, 55 } },
 	Set = { { 40, 15 }, { 40, 20 }, { 30, 25 }, { 45, 30 }, { 50, 35 } },
 	Spike = { { 40, 21 }, { 40, 24 }, { 45, 28 }, { 50, 32 }, { 40, 36 } },
 }
@@ -208,14 +210,21 @@ return function(test)
 				expect.near(math.abs(side.shot.yaw), C.YawRange, 1e-9, `{mode} yaw clamped`)
 			end
 			-- a pass dropped just past the net: the sign change is the net's jump, not the target -> out of reach
-			local rc = BallPhysicsEdit.contact("Receive")
-			local net =
-				BallPhysicsEdit.solveLanding("Receive", shotOf("Receive"), Vector3.new(rc.X + 48, 0, rc.Z))
-			expect.equal(net.reached, false, "Receive just past the net: reached")
-			expect.truthy(
-				flatGap(net.flight.landPos, Vector3.new(rc.X + 48, 0, rc.Z)) > C.SolveTolerance,
-				"really missed"
-			)
+			-- T-227: on a low arc (ArcHeight 16, the pre-T-227 pass): the fitted 40.6-stud arc clears the net at every Power,
+			-- so there is no net jump to find there
+			Tune.withOverrides({ ["Receive.ArcHeight"] = 16 }, function()
+				local rc = BallPhysicsEdit.contact("Receive")
+				local net = BallPhysicsEdit.solveLanding(
+					"Receive",
+					shotOf("Receive"),
+					Vector3.new(rc.X + 48, 0, rc.Z)
+				)
+				expect.equal(net.reached, false, "Receive just past the net: reached")
+				expect.truthy(
+					flatGap(net.flight.landPos, Vector3.new(rc.X + 48, 0, rc.Z)) > C.SolveTolerance,
+					"really missed"
+				)
+			end)
 		end
 	)
 

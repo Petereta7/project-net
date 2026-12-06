@@ -41,6 +41,19 @@ return function(test)
 		"T-019: feint target follows the yaw, goes straight across when aimed away",
 		"T-153: charge 1, power 1 = the pre-T-153 receive bit for bit (apex ArcHeight, same launch, same path)",
 	})
+	-- T-227: these rows run on the pre-T-227 receive (52.9 / 16.3 / 16; tests/ReceivePre227); ReceiveFit.spec checks the new one
+	test = require("./ReceivePre227")(test, {
+		"receive, level camera, full charge: apex 19, lands at x 52.9 (floor contact y, T-141) (T-063; was 39)",
+		"receive, pitch +-90: short pass lands at x 16.3 (T-063; was 12)",
+		"receive, pitch 45: halfway distance (34.6) (T-063; was 25.5)",
+		"receive, error 10 deg: landing direction rotated 10 deg, same distance",
+		"receive: power scales the distance and (T-153) the apex",
+		"receive with Receive ball feel (drag): apex 19, lands at x 52.9 / 16.3 / rotated 10 deg (T-063)",
+		"T-032 / T-155: ArcHeight 16 under the one-ball drag: launch vy 52.752, apex 19, flight 1.307 s, lands x 52.9 (T-063)",
+		"T-033 / T-153: buildReceive distance scales with charge (Receive drag), apex = contact + 16 x lerp(0.4, 1, charge) x power",
+		"T-153: receiveApex = ArcHeight 16 x lerp(ArcAtZeroCharge 0.4, 1, clamp(charge)) x power, >= MinApex 2",
+		"T-153: client prediction = server path at a light charge (one builder, same charge + power)",
+	})
 	test(
 		"receive, level camera, full charge: apex 19, lands at x 52.9 (floor contact y, T-141) (T-063; was 39)",
 		function()

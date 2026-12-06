@@ -399,7 +399,7 @@ return function(test)
 				text,
 				"-- Ball (all touches) | Ball.Drag = 0.4 -- was 0.2 | Ball.TimeScale = 1.02 -- was 0.85"
 					.. " | -- Spike | Spike.MaxSpeed = 168 -- was 140 | Spike.MinSpeed = 72 -- was 60"
-					.. " | -- Receive | Receive.ArcHeight = 12 -- was 16",
+					.. " | -- Receive | Receive.ArcHeight = 30.45 -- was 40.6", -- T-227: ArcHeight 40.598 x 0.75 (the export shows 4 significant digits)
 				"global first, once (T-155: the Set's Curve is the global Ball.Drag); then Spike, Receive"
 			)
 			local count = 0

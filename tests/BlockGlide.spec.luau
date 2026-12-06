@@ -209,6 +209,11 @@ local function reaimRig(snap: Snap, bodies: { [number]: Body }, glides: { string
 end
 
 return function(test)
+	-- T-227: scenes built on the pre-T-227 pass (ArcHeight 16, 52.9 / 16.3); the taller fitted pass changes the play
+	-- (set options, timing, seeds), not the logic these rows check (tests/ReceivePre227)
+	test = require("./ReceivePre227")(test, {
+		"blockReaim (BlockGlide 1): the side changes only after the read's delay; a covering mate keeps it square",
+	})
 	test("steer: a release = carry; speed bounded; linear at accel toward the target", function()
 		local accel = Tune.get("Bot.AirAccel")
 		local v = Vector3.new(0, 0, 24.4)

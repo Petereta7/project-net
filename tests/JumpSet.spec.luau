@@ -258,6 +258,12 @@ local function adapter(log: Log): BotDriver.Adapter
 end
 
 return function(test)
+	-- T-227: scenes built on the pre-T-227 pass (ArcHeight 16, 52.9 / 16.3); the taller fitted pass changes the play
+	-- (set options, timing, seeds), not the logic these rows check (tests/ReceivePre227)
+	test = require("./ReceivePre227")(test, {
+		"assign (Bot.SetByTempo 0): JumpSet 0 = the captured plan; a tight pass is jump set",
+		"assign (Bot.SetByTempo 1): JumpSet 0 = the captured plan; a tight pass is jump set",
+	})
 	-- T-225: the flag-0 row keeps the set before T-225 (box + speeds; its captured scenes were built on it)
 	test = require("./SetT155")(test, {
 		"assign (Bot.SetByTempo 0): JumpSet 0 = the captured plan; a tight pass is jump set",

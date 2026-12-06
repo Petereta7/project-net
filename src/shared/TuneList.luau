@@ -77,7 +77,7 @@ end
 
 add("Receive", "Receive.LongDistance", 1)
 add("Receive", "Receive.ShortDistance", 0.5)
-add("Receive", "Receive.ArcHeight", 0.5)
+add("Receive", "Receive.ArcHeight", 0.5, 4, 70) -- T-227: explicit (the default x 0.25 / x 3 of 40.598 would drop the low passes the editor draws; the editor's line holds 0.05 stud of the RK4 flight to 70: 80 gives 0.054, x 3 = 122 gives 0.08)
 add("Receive", "Receive.DistanceAtZeroCharge", 0.05, 0, 1) -- T-033
 add("Receive", "Receive.ArcAtZeroCharge", 0.05, 0, 1) -- T-153
 add("Receive", "Receive.ChargeTime", 0.02)

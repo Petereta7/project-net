@@ -376,10 +376,17 @@ end
 -- T-098 step 3: the first frame of a real 6v6 rally (seed 8500, difficulty 1) where the defence sees an attacker in the
 -- air under the set and BotBrain.attackTakeoff reads it. Cached: the world's views are copies, the trajectory immutable.
 type Snap = { w: BotBrain.World, team: string, hitter: BotBrain.BotView, toucher: number? }
-local snapCache: Snap? = nil
+-- T-227: keyed by the live receive (a ReceivePre227 row and a live row see different rallies)
+local function receiveKey(): string
+	return `{Tune.get("Receive.ArcHeight")}/{Tune.get("Receive.LongDistance")}/{Tune.get(
+		"Receive.ShortDistance"
+	)}`
+end
+local snapCache: { [string]: Snap } = {}
 local function takeoffSnap(): Snap
-	if snapCache then
-		return snapCache
+	local cachedSnap = snapCache[receiveKey()]
+	if cachedSnap then
+		return cachedSnap
 	end
 	local sim = MatchSim.new({ fps = 60, teamSize = 6, seed = 8500, difficulty = 1 })
 	local got: Snap? = nil
@@ -422,7 +429,7 @@ local function takeoffSnap(): Snap
 		error(err, 0)
 	end
 	assert(got, "no take-off under a set in 6 rallies")
-	snapCache = got
+	snapCache[receiveKey()] = got
 	return got
 end
 
@@ -637,7 +644,7 @@ end
 type PlanSnap = { w: BotBrain.World, team: string }
 local planCache: { [string]: PlanSnap } = {}
 local function planSnap(kind: string): PlanSnap
-	local cached = planCache[kind]
+	local cached = planCache[kind .. "@" .. receiveKey()]
 	if cached then
 		return cached
 	end
@@ -659,7 +666,7 @@ local function planSnap(kind: string): PlanSnap
 		end
 	end
 	assert(got, `no {kind} in 6 rallies`)
-	planCache[kind] = got
+	planCache[kind .. "@" .. receiveKey()] = got
 	return got
 end
 
@@ -674,6 +681,12 @@ local function firstFate(fates: { string }, id: number): string?
 end
 
 return function(test)
+	-- T-227: scenes built on the pre-T-227 pass (ArcHeight 16, 52.9 / 16.3); the taller fitted pass changes the play
+	-- (set options, timing, seeds), not the logic these rows check (tests/ReceivePre227)
+	test = require("./ReceivePre227")(test, {
+		"commitCheck = commitDefence on the same world with our block view; press / stance cleared",
+		"replan: R-147 item 2: a charging body keeps its jump task unless the new task also takes off; the charge carries",
+	})
 	test(
 		"parity trace: MatchSim's adapter and a BotService-shaped adapter give identical frames (6 scripts)",
 		function()

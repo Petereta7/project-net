@@ -196,9 +196,9 @@ local Config = {
 	Receive = {
 		ChargeTime = 0.35, -- GDD 3.4, seconds for charge 0 -> 1
 		MaxAngularErrorDegrees = 22, -- GDD 3.4 / T-016 (was 35), error at charge 0 (scaled by 1 - charge)
-		ShortDistance = 16.3, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 12); T-040 human: court 1.5x (was 8); GDD 3.4 / T-015, studs, pass distance with the camera pitched fully up or down
-		LongDistance = 52.9, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 39); T-040 human: court 1.5x (was 26); GDD 3.4 / T-015, studs, pass distance with a level camera
-		ArcHeight = 16, -- GDD 3.4 / T-032 human feel note: +33 % (was 12); studs, apex above the contact point
+		ShortDistance = 18.3, -- T-227 human (9:33 AM Dec 6): full power looking straight down from our baseline lands on our back middle (0.3 x halfLength = 18.3; tools/receive_fit) (was 16.3); T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 12); T-040 human: court 1.5x (was 8); GDD 3.4 / T-015, studs, pass distance with the camera pitched fully up or down
+		LongDistance = 83.333, -- T-227 human (9:21 AM Dec 6): full power, level, from our baseline lands 2 behind their 10-ft line (4 / 3 x halfLength + 2 = 83.333; tools/receive_fit) (was 52.9); T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 39); T-040 human: court 1.5x (was 26); GDD 3.4 / T-015, studs, pass distance with a level camera
+		ArcHeight = 40.598, -- T-227 human: one apex for both timed full receives (level 2.36 s, straight down 2.45 s; fitted to the mean 2.405 s from a standing contact y 3; tools/receive_fit) (was 16); GDD 3.4 / T-032 human feel note: +33 % (was 12); studs, apex above the contact point
 		DistanceAtZeroCharge = 0.4, -- GDD 3.4 / T-033 TUNE, fraction of the pass distance at charge 0 (1 at full charge)
 		ArcAtZeroCharge = 0.4, -- T-153 human ("power dictates distance and height") TUNE: fraction of ArcHeight at charge 0 (1 at full charge); apex above the contact = ArcHeight x lerp(this, 1, charge) x touch power
 		MinApex = 2, -- T-153, studs: the receive apex never goes below this above the contact (a 0-charge / exhausted pass still clears the passer's head)
