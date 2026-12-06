@@ -79,6 +79,28 @@ function Stamina.tick(s: State, dt: number, now: number, recharging: boolean)
 	s.value = math.min(c.Max, s.value + gain)
 end
 
+-- R-217: one server tick of a player's stamina (PlayerStateService.step): a sprint and the service drain spend per
+-- second x `mult` (the Zone cost) unless Recharge is on; otherwise regen / Recharge. Returns the sprint flag after the
+-- tick: forced off at 0 stamina (the client re-presses Sprint to resume).
+function Stamina.stepServer(
+	s: State,
+	sprinting: boolean,
+	recharging: boolean,
+	drainPerSecond: number,
+	sprintCost: number,
+	mult: number,
+	dt: number,
+	now: number
+): boolean
+	local perSecond = drainPerSecond + (if sprinting then sprintCost else 0)
+	if perSecond > 0 and not recharging then
+		Stamina.drain(s, perSecond * mult, dt, now)
+		return sprinting and s.value > 0
+	end
+	Stamina.tick(s, dt, now, recharging)
+	return sprinting
+end
+
 -- Power multiplier for actions: reduced when exhausted (value exactly 0).
 function Stamina.powerMultiplier(s: State): number
 	return if s.value <= 0 then s.config.ExhaustedPowerMultiplier else 1

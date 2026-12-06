@@ -50,6 +50,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
+local InputLogic = require(ReplicatedStorage.Shared.InputLogic)
 local Net = require(ReplicatedStorage.Shared.Net)
 local ReceiveSeed = require(ReplicatedStorage.Shared.ReceiveSeed)
 local PoseMath = require(ReplicatedStorage.Shared.PoseMath)
@@ -153,7 +154,22 @@ local function stopDeadBody(character: Model)
 	end
 end
 
-local function watchCharacter(state: PlayerState, character: Model)
+-- R-217: a dead body keeps no ActionState flag for the respawn (sprint drain, Recharge, stance, block, a pending jump
+-- charge). The next PlayerState send carries sprinting = false; NetBlocking follows `blocking`.
+local function dropOnDeath(player: Actor, state: PlayerState)
+	if InputLogic.dropOnDeath(state) then
+		Actors.setAttribute(player, "NetBlocking", false)
+	end
+end
+
+-- R-217: the character this Actor runs is dead (Health <= 0) until it respawns. A message from it acts on nothing.
+local function isDead(player: Actor): boolean
+	local character = Actors.character(player)
+	local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
+	return humanoid ~= nil and humanoid.Health <= 0
+end
+
+local function watchCharacter(player: Actor, state: PlayerState, character: Model)
 	if state.stateConn then
 		state.stateConn:Disconnect()
 		state.stateConn = nil
@@ -170,6 +186,7 @@ local function watchCharacter(state: PlayerState, character: Model)
 		end)
 		state.diedConn = humanoid.Died:Once(function()
 			stopDeadBody(character)
+			dropOnDeath(player, state)
 		end)
 	end
 end
@@ -205,10 +222,10 @@ local function add(player: Actor)
 	local real = Actors.asPlayer(player)
 	if real then
 		state.characterConn = real.CharacterAdded:Connect(function(character)
-			watchCharacter(state, character)
+			watchCharacter(player, state, character)
 		end)
 		if real.Character then
-			task.spawn(watchCharacter, state, real.Character)
+			task.spawn(watchCharacter, player, state, real.Character)
 		end
 	end -- T-082: a bot has no Humanoid state to watch; BotService reports its take-off / landing (OnBotAirborne)
 end
@@ -304,7 +321,8 @@ local function onActionState(player: Actor, payload: unknown)
 	end
 	-- T-118: a spectator acts on nothing. Any action it asks for is refused (`spectator`) and the state goes idle.
 	local acting = sprinting or recharging or bumpStance or blocking or jumpCharge ~= nil or diveAt ~= nil
-	if acting and RoleService:Refuse(Actors.asPlayer(player), "ActionState") then
+	-- R-217: a message sent by (or arriving after the death of) a dead character acts on nothing either
+	if acting and (isDead(player) or RoleService:Refuse(Actors.asPlayer(player), "ActionState")) then
 		sprinting, recharging, bumpStance, blocking, jumpCharge, diveAt, diveDir =
 			false, false, false, false, nil, nil, nil
 	end
@@ -409,18 +427,17 @@ local function step(dt: number)
 				character:SetAttribute("NetZoneUntil", zoneUntil)
 			end
 		end
-		local perSecond = state.drainPerSecond
-		if state.sprinting then
-			perSecond += sprintCost
-		end
-		if perSecond > 0 and not state.recharging then
-			Stamina.drain(state.stamina, perSecond * costMultiplier(state, t), dt, t)
-			if state.stamina.value <= 0 then
-				state.sprinting = false -- server-forced; the client re-presses Sprint to resume
-			end
-		else
-			Stamina.tick(state.stamina, dt, t, state.recharging)
-		end
+		-- R-217: pure Stamina.stepServer; a sprint is forced off at 0 (the client re-presses Sprint to resume)
+		state.sprinting = Stamina.stepServer(
+			state.stamina,
+			state.sprinting,
+			state.recharging,
+			state.drainPerSecond,
+			sprintCost,
+			costMultiplier(state, t),
+			dt,
+			t
+		)
 	end
 	sendAccumulator += dt
 	if sendAccumulator >= 1 / SEND_HZ then

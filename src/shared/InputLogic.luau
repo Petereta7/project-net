@@ -671,6 +671,30 @@ function InputLogic.flagsStale(
 	return blockHeld ~= sentBlocking or stance ~= sentStance
 end
 
+-- R-217: the local humanoid died (reset, fall out of the world) and this death isn't handled yet: drop everything the
+-- character runs (DropAll) and send the all-false ActionState once. `handled` is reset per character (onCharacter).
+function InputLogic.deathDrop(health: number, handled: boolean): boolean
+	return health <= 0 and not handled
+end
+
+-- R-217: the ActionState flags a dead body keeps on the server until it respawns (PlayerStateService's Died handler
+-- and a message arriving from a dead character). Clears them in place; returns whether `blocking` was on (the
+-- caller mirrors it to the NetBlocking attribute).
+export type DeathFlags = {
+	sprinting: boolean,
+	recharging: boolean,
+	bumpStance: boolean,
+	blocking: boolean,
+	pendingJumpCharge: number?,
+}
+
+function InputLogic.dropOnDeath(state: DeathFlags): boolean
+	local wasBlocking = state.blocking
+	state.sprinting, state.recharging, state.bumpStance, state.blocking = false, false, false, false
+	state.pendingJumpCharge = nil
+	return wasBlocking
+end
+
 -- T-024 / T-072 (f): Dive pressed: "now" (on the floor, not in our take-off), "queue" (air: dives on touchdown within
 -- Dive.LandBuffer) or "none" (already diving).
 function InputLogic.diveDecision(

@@ -1581,3 +1581,28 @@
 - **Studio:** none (pure). **Owed (lane A, T-213 part A):** add `rest` to the footwork travel; put `sideTilt` on the Waist roll and compute the
   head for `bodyShift` on the tilted key.
   **Next (C):** T-211 part C.
+
+### R-217 — FIXED: a dead body keeps no ActionState flag for the respawn (Coder C)
+- **Server (`PlayerStateService`):** the `Died` handler runs `stopDeadBody` then a local `dropOnDeath(player, state)` → pure
+  `InputLogic.dropOnDeath(state)` (sprinting / recharging / bumpStance / blocking false, `pendingJumpCharge` nil; returns whether blocking was on,
+  and the service then clears `NetBlocking`). `watchCharacter` now takes the player. **One addition beyond the review (say if unwanted):**
+  `onActionState` treats a message from a dead character (`isDead`: the Actor's character Humanoid Health <= 0) like a spectator's (acts on
+  nothing). Without it, a message in flight at the death, or a `flushFlags` send on a block press while dead (`send` reads `IsBlockHeld`),
+  sets the flags again for the respawn. The per-tick stamina step is now the pure `Stamina.stepServer` (same branch: drain x Zone unless
+  Recharge, sprint forced off at 0, else tick), so the death row runs the service's own step.
+- **Client (`CharacterController`):** R-193's branch generalised: `InputLogic.deathDrop(h.Health, deathHandled)` (= health <= 0 and not
+  handled) → `deathHandled = true`, `DropAll()`, `send(false, false, false, nil)` once; `onCharacter` resets `deathHandled`. `releaseJump`
+  returns early on `h.Health <= 0` (charging false, no send). `DiveMath.dropOnDeath` removed (DropAll covers the dive); its Dive.spec rows
+  moved to the new helper's rows.
+- **Rows (`tests/DeathDrop.spec.luau`, new; the service needs Roblox, so the service row drives its pure pieces as `step` does):**
+  deathDrop (100,f) f / (0.01,f) f / (0,f) t / (−5,f) t / (0,t) f / (100,t) f; dropOnDeath clears all + reports block; stepServer = the old
+  branch (drain, x mult, forced off at 0, Recharge, SetDraining, idle = tick); **death row:** sprint 2 s, Died, 5 s at 60 Hz → stamina =
+  Stamina.tick from the death, flags false (no clear: drains > 50 more); source rows for both files with 4 + 4 built-in mutants.
+- **Mutations (4 run, 4 killed):** `health < 0`; no `and not handled`; dropOnDeath keeping `sprinting` (2 rows); stepServer not forcing
+  the sprint off at 0.
+- **Hash:** `default_hash --record` → **5afd20dc, unchanged** (inputs 7544c5d34574).
+- **Checks:** `[check_all] PASS: all 7 checks (438 s; step 4 local; cache + affected 156 of 303 specs)`. (A first run was cut by my shell's
+  10-min limit, not by a failure.)
+- **Studio (owed, lane A batch):** Play Solo, sprint, `Humanoid.Health = 0` via the debug bridge: server stamina on the PlayerState payloads
+  doesn't fall during the respawn; after respawn the first ActionState sends the held flags again.
+  **Next (C):** T-211 part C.

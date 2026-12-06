@@ -159,12 +159,6 @@ function DiveMath.lungeRootPlausible(
 	return DiveMath.lungeRootOffset(claimed, start, dir, elapsed) <= maxDistance
 end
 
--- R-193: a dive running when the humanoid's Health is at or below 0 (reset, fall out of the world) must be dropped
--- that frame, else the lunge's LinearVelocity keeps driving the dead root for the whole respawn time.
-function DiveMath.dropOnDeath(health: number, diving: boolean): boolean
-	return diving and health <= 0
-end
-
 -- R-193 part 2 (A-181): on Humanoid.Died the server owns the dead assembly, which still carries the lunge's flat speed.
 -- Keep only the vertical part so the body falls instead of flying on; a non-finite Y (NaN / inf) becomes 0.
 function DiveMath.deathVelocity(v: Vector3): Vector3

@@ -89,6 +89,7 @@ local sprintLocked = false
 local sentSprinting = false
 local sentRecharging = false
 local sentStance = false
+local deathHandled = false -- R-217: this character's death was handled (InputLogic.deathDrop); reset in onCharacter
 local sentBlocking = false
 local sentPose = "None"
 local sentPoseCharge = 0
@@ -201,7 +202,7 @@ end
 
 local function releaseJump()
 	local h = humanoid
-	if not charging or not h then
+	if not charging or not h or h.Health <= 0 then -- R-217: no jump from a dead humanoid
 		charging = false
 		return
 	end
@@ -561,10 +562,14 @@ end
 
 local function update(frameDt: number?)
 	local h = humanoid
-	-- R-193: a death mid-dive (reset, fall) ends the lunge + dive here; stepDive never runs again for a dead humanoid.
-	-- Runs once: diving() is false after DropAll.
-	if h and DiveMath.dropOnDeath(h.Health, diving()) then
+	-- R-193 / R-217: a death (reset, fall) drops everything the character runs (the lunge + dive, a jump charge, a queued
+	-- air dive, the float) once, and sends the all-false ActionState once, so the server's flags and our sent* match
+	-- (no sprint drain, Recharge, stance or block for the dead body). After respawn the first update sends the held
+	-- flags again (they differ from the all-false sent*).
+	if h and InputLogic.deathDrop(h.Health, deathHandled) then
+		deathHandled = true
 		CharacterController:DropAll()
+		send(false, false, false, nil)
 	end
 	if not h or h.Health <= 0 or GameClock.isFrozen() then
 		return -- T-067: nothing moves during a Stillpoint freeze (FreezeController anchors the root)
@@ -684,6 +689,7 @@ end
 
 local function onCharacter(character: Model)
 	humanoid = nil
+	deathHandled = false -- R-217
 	charging = false
 	jumpPending = false
 	jumpReleasedAt = nil
