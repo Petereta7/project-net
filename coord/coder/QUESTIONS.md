@@ -1723,3 +1723,44 @@ delete tasks (or the decision) retag them.
   the last ≈ 0.1 s). The tilt is timed from the ramp (tc − IkFull), so on those frames the shoulders tilt while that foot hovers (row
   64b prints it: up to 0.27 stud at 144 fps). Proposed: the lift reads the ungated ramp (`bodyWeight`), not `bw`, so the step lands
   when the ramp is full whatever the gate. That's a live change to the Rigid 0 pose, so I'm asking before doing it.
+
+### Q-166 — T-208 part A acceptance rows: the shape rows pass on the rigid path, but three targets fail: the elbows carry the hold's 12° (bar 10), PoseGuard on the high balls (hands into the lower torso 0.16–0.20), and the touch pops come from the rigid hips' search (46–53° hips, 0.43–0.60 stud a frame). Fix them as proposed? (Coder A, 2026-12-06 PST)
+- **The rows (new `tests/ReceiveRigidRows.spec.luau` on `tests/RigidDrive`, an offline drive of BodyAnimator's Rigid 1 receive branch frame by
+  frame: frame → step-close → body → tilt → rigidReceive → limitPair; the touch at the box entry with the IkRelease / BodyRelease hand-off;
+  the hold is the soles-planted Stance stepCharacter hands to armReach). Rigid 0 (lean + per-hand solve) is printed next to it on the same balls.**
+- **Row 66, A-206 rows 1 / 3 / 4: PASS** on every w ≥ 0.5 frame of the 13 balls at 30 / 60 / 144: spacing drift **0.0000** (per-hand 1.93),
+  V carried **0.000°**, symmetric **0.01°** (per-hand 56°), coplanar **0.00°** (per-hand 28°). The per-hand solve fails rows 1 + 4 and a 5° pitch
+  on one arm fails row 4, both checked inside the row. **Reading of row 4 (please confirm):** a 5° one-arm pitch moves each forearm only
+  2.1° out of the platform plane (axis from the elbows' midpoint to the wrists' midpoint, and the torso's right). The 5° coplanar bar can't
+  see that, so the row 4 check that catches it is "the two signed elevations agree within 3°" (−2.1 vs +2.1 = 4.2).
+- **Item 1, row 2 (elbows ≥ 170° from tc − 0.15): fails at 12.0° bend on every ball.** The rigid solve carries the hold's elbows (Stance
+  `Elbows` 12, T-198). A-206 assumed the ReceiveContact sheet's 0 (that key only arrives with the shot at tc − 0.05).
+  **Proposed:** in `rigidReceive`, set both elbows (one shared value, so the shape stays joined) toward `ElbowSet` 0 over tc − 0.6 … tc − 0.15
+  (item 6: "angle set by tc − 0.15"), rate ≤ stepLimit. The spacing / V then follow the straighter arms, so row 1's reference becomes the
+  straightened sheet. Or: accept 12° as the platform's elbow (it is T-198's "straight arms on the platform" pick) and move row 2's bar to
+  ≥ 168°.
+- **Item 2, row 67 (PoseGuard 0 failures): Rigid 1 is far better than Rigid 0 but not 0.** At 60 fps: 13 balls 2 / 13 (11 frames) vs
+  Rigid 0's 7 / 13 (63); the T-214 72-ball grid **13 / 72 (56 / 4086 frames)** vs 39 / 72 (410). Every Rigid 1 fail is a high ball (y ≥ 1.8,
+  w 0.47–0.73, t ≈ 0.85, mid-ramp). It is a hand or forearm into the LowerTorso / UpperTorso at 0.16–0.20 (tol 0.15). The joined platform
+  swings up through the chest while the hips haven't moved yet. These balls are T-213's (overhead, h > +0.6 … +1.0 per the addendum).
+  **Proposed:** the rigid shared step's range also excludes the steps that put a forearm inside the torso box (PoseGuard.penetration on the
+  arm parts in `solveRigidPlatform`'s range search). The platform stops short over the chest instead of passing through it. Or: leave
+  y ≥ 1.8 out of row 67b until T-213 hands them to the overhead pose.
+- **Item 3, row 68 (≤ 12° a frame; hips ≤ 0.1 stud a frame over touch −2 … +4): fails.** Worst at 30 / 60 / 144, Rigid 1 vs Rigid 0:
+  - touch −2 … +4: **53.0 / 45.7 / 26.7°** (right-waist RightHip at the touch frame) vs 26.7 / 26.8 / 11.0. Hips **0.60 / 0.43 / 0.22 stud
+    a frame** (right-waist k0) vs 0.05.
+  - armed touch −16 … −4: **51.0 / 39.1 / 18.6°** (flat-left armed −0.17, LeftHip) vs Rigid 0's 76.6 / 54.1 / 27.5 (the elbow pop A-207
+    named, reproduced).
+  - Most other balls sit at 10–17° and 0.11–0.24 stud (k4, the let-go; k −1, the armed high balls).
+
+  **Cause (measured on right-waist @ 60):** the layered Root doesn't move. The rigid hip shift jumps (0.35, 0, 0.32) → (0.25, 0, 0.15) →
+  (0.26, 0, −0.05) → (0.29, 0, 0.13): ±0.2 in Z a frame, which is HipSpeed 12 × dt, so the cap is the only limit. `rigidReceive`'s
+  kept fraction k is a golden-section search whose miss has walls (`math.huge` past the planted-ankle / drop limits), so a small input change
+  at the touch (tiltOut starts falling) flips the chosen k. Then `hipsShifted`'s leg re-pin moves the Root Y by up to 0.38 in that frame,
+  and no rate limit sees it (the cap is on the shift, not the legs' drop).
+  **Proposed (all in the rigid branch, Rigid stays 0 until the rows pass):** (a) carry k from frame to frame: |Δk| ≤ HipSpeed·dt / |want|,
+  so the hips can't jump between solutions; (b) rate-limit the final Root offset (shift + the legs' drop) by a `HipStep` 0.1 stud a frame at
+  60 fps, i.e. 6 studs/s in seconds (class F), replacing HipSpeed 12 for the rigid hips; (c) re-run 68b. A-209 says the fix goes in the
+  step limits; (b) is that, and (a) is what makes (b) enough. A HipSpeed cap alone measured 0.2 / frame by design, which is over A-204's 0.1.
+- **Not in this commit:** T-206's 140 real contacts in rows 67 / 68 (`ReceiveCoverage`'s recorded touches need a driver adapter); next with the fix.
+- **Until answered:** nothing live changes (Rigid 0). I'll take the re-shoot prep / T-202's 2-client strip next if Q-165 / Q-166 are still open.

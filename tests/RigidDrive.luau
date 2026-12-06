@@ -1,0 +1,331 @@
+--!strict
+-- T-208 part A acceptance rows (Coder A, 2026-12-06): the receive layer with the rigid platform (Anim.ReceiveContact.Rigid
+-- 1), driven frame by frame offline in BodyAnimator's order (armReach's Receive branch, live path, no throttle):
+--   the hit (the touch: hold the weight to the touch + one frame, let go over IkRelease / BodyRelease) or
+--   ReceiveContact.frame (an armed press's box entry = the contact) -> the step-shuffle plan's first frame, the commit and
+--   the tilt's land -> the reach weight (stepWeight, Reach.Release) -> the body layer's release -> footLayer (the step-close,
+--   the step back after the hold) -> ReceiveContact.body (the lunge / hips / zone trunk) -> tiltOut -> applyTilt
+--   (tiltRoll x tiltShare; PelvisRoll 0) -> ArmReach.rigidReceive (hips <= HipSpeed inside rigidCaps + step / 2) ->
+--   limitPair (stepLimit) -> apply at w; a frame with no weight lets the rigid hips go at HipSpeed.
+-- No one-shot is sampled (the Receive shot is a separate layer): this is the procedural layer's own motion, what the
+-- 12° / shape / PoseGuard rows hold to (A-205: every procedural layer is held to 12° on every frame).
+-- `touch` fires the touch on the first frame whose drawn move crosses the receive box (TouchMath, the client's own test,
+-- as row 31); without it the ball passes and the layer lets go when no contact is ahead.
+
+local ArmReach = require("../src/shared/ArmReach")
+local Config = require("../src/shared/Config") :: any
+local PoseMath = require("../src/shared/PoseMath")
+local ReceiveContact = require("../src/shared/ReceiveContact")
+local TouchMath = require("../src/shared/TouchMath")
+local Trajectory = require("../src/shared/Trajectory")
+
+type Pose = PoseMath.Pose
+
+local RigidDrive = {}
+
+RigidDrive.STANCE = PoseMath.expand(Config.Anim.Poses.Stance)
+-- the grounded hold as armReach gets it: stepCharacter plants the soles first (PoseMath.footPlant)
+RigidDrive.HOLD = PoseMath.footPlant(RigidDrive.STANCE)
+RigidDrive.RIG = ArmReach.T062
+RigidDrive.LEGS = { hipHalfWidth = 0.5, thigh = 0.863, shin = 0.9725, reach = Config.Anim.FootPin.Reach }
+RigidDrive.ROOT = CFrame.lookAt(Vector3.new(-20, 3, 0), Vector3.new(-10, 3, 0)) -- side A, facing the net (+X)
+RigidDrive.T0 = 1000
+local R = Config.Ball.Diameter / 2
+local G = Config.Ball.Gravity
+
+-- The rigid params as BodyAnimator reads them with the flag on.
+function RigidDrive.params(over: { [string]: number }?): ReceiveContact.Params
+	local p = table.clone(Config.Anim.ReceiveContact) :: any
+	p.Rigid = 1
+	for k, v in over or {} do
+		p[k] = v
+	end
+	return p
+end
+
+-- The Studio balls' path (row 27): launched 18 ahead, through root + (side, y, 1.4 ahead) 1 s later.
+function RigidDrive.studioPath(side: number, y: number, root: CFrame?): Trajectory.Trajectory
+	local r = root or RigidDrive.ROOT
+	local p0 = r * Vector3.new(side / 2, 5, -18)
+	local aim = r * Vector3.new(side, y, -1.4)
+	return Trajectory.new(p0, (aim - p0) + Vector3.new(0, G / 2, 0), RigidDrive.T0, nil, G, 0)
+end
+
+-- A path through `at` at T0 + 0.6 with velocity `v` there (row 56's flat balls).
+function RigidDrive.pathThrough(at: Vector3, v: Vector3): Trajectory.Trajectory
+	local dt = 0.6
+	local v0 = v + Vector3.new(0, G * dt, 0)
+	local p0 = at - v0 * dt + Vector3.new(0, 0.5 * G * dt * dt, 0)
+	return Trajectory.new(p0, v0, RigidDrive.T0, nil, G, 0)
+end
+
+export type Frame = {
+	i: number, -- frame index from T0
+	t: number,
+	w: number, -- the reach weight the arms apply at
+	bw: number, -- the body layer's weight
+	tc: number?, -- the contact the layer aims at (raw)
+	touch: number?, -- the touch time, once it fired
+	pose: Pose, -- the layer's output (what BodyAnimator writes, before the §8 clamp)
+	hip: Vector3, -- the rigid hips' shift (root frame)
+	solved: { [string]: { number } }?, -- the arms' angles this frame (nil: no platform)
+	layered: Pose, -- feet + body layer + tilt (before the rigid solve)
+	planned: boolean, -- a contact was ahead this frame (frame returned one)
+}
+
+export type Opts = {
+	p: ReceiveContact.Params?,
+	armAt: number?, -- our press armed from this time (its box entry is the contact)
+	root2: CFrame?, -- the root after a step at `stepAt` (an entry re-pick)
+	stepAt: number?,
+	touch: boolean?, -- fire the touch at the box entry (default true)
+	tail: number?, -- seconds to keep running after the touch / the ball passing (default 0.5)
+	span: number?, -- seconds from T0 the run may last (default 1.6)
+	pose: Pose?, -- the hold pose (default the Stance with its soles planted, as stepCharacter hands it to armReach)
+	perHand: boolean?, -- Rigid 0 (today's live path): no footwork, the spine lean, per-hand solvePlatform + limitAngles
+}
+
+-- One run of the layer on `traj` at `fps`. Returns every frame from T0 (frames with no layer at all still listed, w 0).
+function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): { Frame }
+	local o: Opts = opts or {}
+	local p = o.p or RigidDrive.params(if o.perHand then { Rigid = 0 } else nil)
+	local dt = 1 / fps
+	local legs = RigidDrive.LEGS
+	local rig = RigidDrive.RIG
+	local hold = o.pose or RigidDrive.HOLD
+	local release = Config.Anim.Reach.Release
+	local fireTouch = o.touch ~= false
+	local frames: { Frame } = {}
+	-- BodyAnimator's per-character receive state (the names it uses)
+	local st: ReceiveContact.FrameState = {}
+	local rcBody: any = nil
+	local rcFeet: any = nil
+	local rcCommit: number?, rcLand: number? = nil, nil
+	local rcTiltOut = 1
+	local rcHip: Vector3? = nil
+	local rcTarget: Vector3?, rcTc: number?, rcN: Vector3? = nil, nil, nil
+	local reachW = 0
+	local reachSolve: { [string]: { number } } = {}
+	local hit: { at: number, w0: number }? = nil
+	local touchT: number? = nil
+	local endAt: number? = nil
+	local function clearRc(keepBody: boolean?)
+		table.clear(st :: any)
+		rcTarget, rcTc, rcN = nil, nil, nil
+		rcCommit, rcLand, rcTiltOut = nil, nil, 1
+		if not keepBody then
+			rcBody, rcHip = nil, nil
+		end
+	end
+	local span = o.span or 1.6
+	for i = 0, math.floor(span * fps) do
+		local t = RigidDrive.T0 + i * dt
+		local root = if o.root2 and o.stepAt and t >= o.stepAt then o.root2 else RigidDrive.ROOT
+		local pose = hold
+		-- the touch: the first frame whose drawn move crosses the receive box (it arrives before this frame's layer)
+		if fireTouch and touchT == nil and i > 0 then
+			local a = Trajectory.positionAt(traj, t - dt)
+			local b = Trajectory.positionAt(traj, t)
+			if TouchMath.receiveSweepFraction(a, b, root, 1, 0) then
+				touchT = t
+				hit = { at = t, w0 = reachW }
+				endAt = t + (o.tail or 0.5)
+			end
+		end
+		local want, bodyW, planLive, planned = 0, 0, false, false
+		local tcRaw: number? = nil
+		if hit then
+			local h = hit :: { at: number, w0: number }
+			local since = t - h.at
+			local life = dt + math.max(p.IkRelease, p.BodyRelease)
+			if since >= life or rcTarget == nil then
+				hit = nil
+				clearRc()
+			else
+				want = h.w0 * ReceiveContact.ikWeight(t, h.at, dt, p)
+				if rcBody then
+					bodyW = rcBody.bw * ReceiveContact.bodyWeight(t, h.at, dt, p)
+				end
+			end
+		end
+		if not hit and touchT == nil then
+			local entryT = if o.armAt and t >= o.armAt
+				then ReceiveContact.entryTime(traj, t, root, 1, p.Horizon, p.ScanStep)
+				else nil
+			local f = ReceiveContact.frame(st, traj, t, dt, root, R, p, entryT, nil)
+			if f then
+				planned = true
+				tcRaw = f.tc
+				want = f.w
+				planLive = true
+				local fw = f.fw
+				if fw and fw.kind == "Shuffle" and f.fwT0 == t and rcFeet == nil then
+					rcFeet = { fw = fw, t0 = t, backAt = nil, base = nil }
+				end
+				rcTarget, rcTc, rcN = f.target, f.tc, f.n
+				if rcCommit == nil or f.fwT0 == t then
+					rcCommit = t
+				end
+				local last = if rcFeet then rcFeet.fw.steps[#rcFeet.fw.steps] else nil
+				rcLand = ReceiveContact.tiltLand(
+					rcCommit :: number,
+					if rcFeet and last then rcFeet.t0 + last.t1 else nil,
+					f.tcRead,
+					p
+				)
+				rcBody = {
+					b = f.b,
+					zones = f.zones,
+					bw = f.bw,
+					base = if rcBody then rcBody.base else nil,
+					prev = if rcBody then rcBody.prev else nil,
+				}
+				bodyW = f.bw
+			elseif endAt == nil and rcTc and t > (rcTc :: number) then
+				endAt = t + (o.tail or 0.5) -- passed untouched
+			end
+		elseif not hit then
+			-- after the touch's hold: no contact ahead (the ball is going away): the layer lets go
+			clearRc(true)
+		end
+		reachW = if hit then want else ArmReach.stepWeight(reachW, want, dt, release)
+		if rcBody and bodyW <= 1e-4 and not hit then
+			rcBody.bw = ReceiveContact.releaseStep(rcBody.bw, dt, p)
+			bodyW = rcBody.bw
+		end
+		-- the step-shuffle's feet, then the body layer from the moved ankles
+		local feetBase: any = nil
+		if rcFeet then
+			local feet = rcFeet
+			if feet.backAt == nil and not planLive then
+				local holdEnd = math.max(
+					if hit then (hit :: any).at + p.IkRelease else t,
+					t + math.max(p.TiltIn, 0) * rcTiltOut
+				)
+				feet.backAt = feet.t0 + ReceiveContact.backFrom(feet.fw, holdEnd - feet.t0)
+			end
+			local back = ReceiveContact.backStep(feet.fw, p)
+			local tp = t - feet.t0
+			local backAt = if feet.backAt then feet.backAt - feet.t0 else nil
+			if backAt and tp >= backAt + #feet.fw.back * back then
+				rcFeet = nil
+			else
+				local base, keep = ReceiveContact.feetBase(feet.base, pose, true, legs)
+				feet.base = keep
+				local at = ReceiveContact.footworkAt(feet.fw, tp, backAt, back)
+				pose, feetBase = ReceiveContact.footLayer(pose, at, legs, base, p)
+			end
+		end
+		if rcBody and (bodyW > 1e-4 or rcBody.prev ~= nil) then
+			if rcBody.base == nil and feetBase == nil then
+				rcBody.base = PoseMath.anklePoints(pose, legs.hipHalfWidth, legs.thigh, legs.shin)
+			end
+			local out, info = ReceiveContact.body(
+				pose,
+				rcBody.b,
+				rcBody.zones,
+				bodyW,
+				legs,
+				feetBase or rcBody.base,
+				p,
+				rcBody.prev,
+				dt
+			)
+			rcBody.prev = if info
+				then { shift = info.shift, want = info.want, pose = info.pose, step = info.step }
+				else nil
+			pose = out
+			if info == nil and not (bodyW > 1e-4) then
+				rcBody = nil
+			end
+		end
+		rcTiltOut = ReceiveContact.tiltOut(rcTiltOut, planLive, dt, p)
+		local w = reachW
+		local layered = pose
+		local solvedOut: { [string]: { number } }? = nil
+		if w <= 1e-3 or rcTarget == nil then
+			table.clear(reachSolve)
+			if rcHip then
+				local s = ReceiveContact.rateLimit(rcHip :: Vector3, Vector3.zero, p.HipSpeed, dt)
+				rcHip = if s.Magnitude > 1e-6 then s else nil
+				pose = ArmReach.hipsShifted(pose, s, legs)
+			end
+		elseif o.perHand then
+			-- Rigid 0: the spine leans by its budget share, both hands aim (solvePlatform), each angle stepLimit-ed
+			local need = 0
+			if rcBody then
+				local lr = ReceiveContact.leanReach(p)
+				local spine = rcBody.b.spine
+				need = if lr > 0 then math.clamp(Vector3.new(spine.X, 0, spine.Z).Magnitude / lr, 0, 1) else 0
+			end
+			pose = ArmReach.lean("Receive", root, pose, rcTarget :: Vector3, rig, p.MaxLean * need, w)
+			layered = pose
+			local torso = ArmReach.torsoFrame(root, pose, rig)
+			local solved = ArmReach.solvePlatform(
+				torso,
+				pose,
+				rcTarget :: Vector3,
+				rig,
+				Config.Anim.Reach.Soft,
+				p.Proximal,
+				p.Passes,
+				reachSolve
+			)
+			local cap = ReceiveContact.stepLimit(dt, t, rcTc or math.huge, p)
+			for _, side in ArmReach.Arms.Receive do
+				local a = ReceiveContact.limitAngles(reachSolve[side], solved[side], cap)
+				reachSolve[side] = a
+				pose = ArmReach.apply(pose, side, a[1], a[2], a[3], a[4], w)
+			end
+			solvedOut = table.clone(reachSolve)
+		else
+			local tiltS = ReceiveContact.tiltShare(t, rcLand, rcTiltOut, p)
+			local tiltSd = if rcBody then ReceiveContact.tiltSide(rcBody.b, p) else 0
+			pose = ReceiveContact.applyTilt(pose, ReceiveContact.tiltRoll(rcN, root, tiltSd, tiltS, p), w)
+			layered = pose
+			local bodyShift = if rcBody and rcBody.prev then rcBody.prev.shift else nil
+			local bodyStep = if rcBody and rcBody.prev then rcBody.prev.step else nil
+			local moved, s, info = ArmReach.rigidReceive(
+				root,
+				pose,
+				rcTarget :: Vector3,
+				rig,
+				p.Proximal,
+				ReceiveContact.rigidCaps(bodyShift, p, bodyStep),
+				legs,
+				w,
+				rcHip or Vector3.zero,
+				p.HipSpeed * dt
+			)
+			rcHip = if info.shift.Magnitude > 1e-6 then info.shift else nil
+			pose = moved
+			local cap = ReceiveContact.stepLimit(dt, t, rcTc or math.huge, p)
+			local solved = ReceiveContact.limitPair(reachSolve, s, cap)
+			for _, side in ArmReach.Arms.Receive do
+				local a = solved[side]
+				reachSolve[side] = a
+				pose = ArmReach.apply(pose, side, a[1], a[2], a[3], a[4], w)
+			end
+			solvedOut = solved
+		end
+		table.insert(frames, {
+			i = i,
+			t = t,
+			w = if rcTarget then w else 0,
+			bw = bodyW,
+			tc = tcRaw or rcTc,
+			touch = touchT,
+			pose = pose,
+			hip = rcHip or Vector3.zero,
+			solved = solvedOut,
+			layered = layered,
+			planned = planned,
+		})
+		if endAt and t >= (endAt :: number) and rcHip == nil and rcBody == nil and rcFeet == nil then
+			break
+		end
+	end
+	return frames
+end
+
+return RigidDrive

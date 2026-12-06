@@ -8278,3 +8278,35 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
 - **Checks (rebased on 370a462a):** `lune run tools/check_all` → PASS: all 7 checks (768 s; step 4 local; cache + affected full);
   test_all 3274 passed + 174 cached + 2 pending = 3450. Warnings: the default hash was unmeasured at check time (measured above); REVIEWS 31.4 KB.
 - **Note:** B's T-223 question took Q-164 while this was in flight, so mine is **Q-165**.
+
+### T-208 part A — the acceptance rows (A-206 shape, PoseGuard, 12° / hips incl. A-209's flat balls) measured on the rigid path; shape rows PASS, three targets fail → Q-166 (Coder A)
+- **New:** `tests/RigidDrive.luau`, an offline drive of BodyAnimator's Rigid 1 receive branch frame by frame. It takes the hit hand-off
+  (IkRelease / BodyRelease), frame with the armed entry, the step-close plan + step back, the body layer and its release, tiltOut / tiltShare /
+  tiltRoll, rigidReceive at HipSpeed·dt, limitPair and the let-go. `perHand` = today's Rigid 0 (lean + solvePlatform + limitAngles). The hold
+  is `footPlant(Stance)`, as stepCharacter hands it to armReach: the raw Stance gave a 21° ankle step when the layer switched on, which is a
+  harness artefact, not a live pop.
+- **New spec `tests/ReceiveRigidRows.spec.luau`:**
+  - **Row 66 (fast), A-206 rows 1 / 3 / 4: PASS** at 30 / 60 / 144, every w ≥ 0.5 frame of the 13 balls (125 / 232 / 548 frames): spacing
+    drift 0.0000 (per-hand 1.93), V carried 0.000°, symmetric 0.01° (per-hand 56–58°), coplanar 0.00° (per-hand 28–29°). Mutants inside
+    the row: the per-hand solve fails rows 1 + 4; a 5° pitch on one arm fails row 4 (reading in Q-166).
+  - **Row 66b** (elbows ≥ 170° from tc − 0.15): **pending Q-166 item 1**. Measured 12.0° bend (the hold's Stance elbows; A-206 assumed 0).
+  - **Row 67 (slow, readout):** PoseGuard on every layer frame. Rigid 1 vs Rigid 0 at 60 fps: 13 balls 2 / 13 (11 / 737 frames) vs 7 / 13
+    (63); T-214's grid **13 / 72 (56 / 4086)** vs 39 / 72 (410). Every Rigid 1 fail is a y ≥ 1.8 ball mid-ramp, hand / forearm into the
+    torso 0.16–0.20. **Row 67b** (0 failures): **pending Q-166 item 2**.
+  - **Row 68 (slow, readout):** 36 cases: 13 balls unarmed + armed early; flat balls armed −0.17 / −0.28 + the earlier re-pick, per
+    A-209. Worst at 30 / 60 / 144:
+    - touch −2 … +4: Rigid 1 **53.0 / 45.7 / 26.7°**, hips **0.60 / 0.43 / 0.22** stud a frame (right-waist at the touch); Rigid 0
+      26.7 / 26.8 / 11.0°.
+    - armed touch −16 … −4: Rigid 1 **51.0 / 39.1 / 18.6°** vs Rigid 0 **76.6 / 54.1 / 27.5°** (A-207's elbow pop, reproduced offline as
+      asked).
+    - Cause: the rigid hips' kept-fraction search flips between solutions (±0.2 Z a frame = HipSpeed × dt), and the legs' re-pin drop
+      (Root Y up to 0.38 a frame) has no rate limit.
+    - **Row 68b** (≤ 12°, hips ≤ 0.1): **pending Q-166 item 3**, with a proposed fix (k carried frame to frame + a 6 studs/s Root-offset limit).
+- **Not covered yet:** T-206's 140 real contacts in rows 67 / 68 (needs an adapter from ReceiveCoverage's touches); with the Q-166 fix.
+- **No src change:** tests only, so the hash is unchanged by construction (no gameplay or client file touched). Studio: none (Rigid 0).
+- **Checks:** `lune run tools/check_all` → PASS: all 7 checks (285 s; affected 22 of 310 specs). Test totals: fast 223 passed + 3149 cached
+  + 5 pending; slow 3 / 6 / 8 passed. The new spec alone: 3 passed, 3 pending, 216 s. Warnings: the default hash is unmeasured. That is the
+  check_all marker from the Config / TuneList change in A-214, which measured c266769b unchanged; this commit touches no `src/` file.
+  Also REVIEWS 31.4 KB.
+- **Next (A):** Q-166's fix once answered (the rigid hips' k carry + the Root-offset rate, the elbow set, the chest guard), then the
+  re-shoot; meanwhile T-202's 2-client remote-human strip (Studio).
