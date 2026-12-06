@@ -18,8 +18,8 @@
 --   (m3) the "off" gap on the layer's pose (lastPose instead of STANCE): row 1 fails.
 --   (m4) touchOf accepts a rejected touch: row 2 fails.
 -- T-207 rows:
---   5. frameAt (ReceiveContact.frame copied with an entryT for predict) = the module's frame at entryT nil: row 27's 10
---      balls at 60 fps, every frame's w / target / n / tc / pc / miss / bw / budget / zones within 1e-6;
+--   5. (retired: the verbatim frame copy's equality row; T-202 part 2c gave ReceiveContact.frame its entryT, so the
+--      tool calls the module and the copy is gone)
 --   6. the oracle timing: a touch 0.05 s before the closest approach, measured on the aligned grid with entryT = the
 --      touch, puts the layer's contact on the touch (tc = t, lead 0) and lands a frame on it; without the entry the
 --      contact stays at the closest approach;
@@ -31,9 +31,8 @@
 --      measure with the copy), reachTotal grows by exactly the overrides, an unknown key errors;
 --   9. report207: the item 1-5 lines and option 1's "n/a (needs the pose)".
 -- T-207 mutations (each seen failing, then reverted; hand-run 2026-12-05):
---   (m5) frameAt drops `entryT` (predict(traj, t, sweet, p)): row 6 fails.
+--   (m5) measure drops `entryT` (frame(st, traj, t, dt, root, R, p)): row 6 fails.
 --   (m6) ReceiveCoverage.TOL = 0: row 7 fails (the 4 ms press reads "inside").
---   (m7) frameAt's kept-contact test `tc - t <= 1e-4` -> `< -1e-4`: row 5 fails.
 local ArmReach = require("../src/shared/ArmReach")
 local Config = require("../src/shared/Config") :: any
 local MatchLog = require("../src/shared/MatchLog")
@@ -277,42 +276,6 @@ return function(test)
 		expect.truthy(string.find(text, `zone {m.zone} `, 1, true) ~= nil, "its zone line")
 		expect.truthy(string.find(text, "zone Outside", 1, true) ~= nil, "the Outside line")
 		expect.truthy(string.find(text, "notes: malformed_contact 2", 1, true) ~= nil, "the notes")
-	end)
-
-	test("T-207 row 5: frameAt at entryT nil = ReceiveContact.frame (10 balls @ 60, every frame)", function()
-		local function same(a: any, b: any, path: string)
-			if typeof(a) == "Vector3" then
-				expect.truthy((a - b).Magnitude <= 1e-6, `{path}: {a} vs {b}`)
-			elseif type(a) == "number" then
-				expect.near(a, b, 1e-6, path)
-			elseif type(a) == "table" then
-				for k, v in a do
-					same(v, b[k], `{path}.{k}`)
-				end
-				for k in b do
-					expect.truthy(a[k] ~= nil, `{path}.{k} only in the module's`)
-				end
-			else
-				expect.equal(a, b, path)
-			end
-		end
-		local dt = 1 / 60
-		local frames = 0
-		for _, ball in STUDIO_BALLS do
-			local traj = studioPath(ROOT, ball[2] :: number, ball[3] :: number)
-			local sa: ReceiveContact.FrameState, sb: ReceiveContact.FrameState = {}, {}
-			for i = 0, 66 do
-				local t = T0 + i * dt
-				local fa = ReceiveCoverage.frameAt(sa, traj, t, dt, ROOT, R, P, nil)
-				local fb = ReceiveContact.frame(sb, traj, t, dt, ROOT, R, P)
-				expect.equal(fa == nil, fb == nil, `{ball[1]} frame {i}: both nil or both out`)
-				if fa and fb then
-					same(fa, fb, `{ball[1]} frame {i}`)
-					frames += 1
-				end
-			end
-		end
-		expect.truthy(frames > 100, `compared {frames} frames with a contact`)
 	end)
 
 	test("T-207 row 6: the oracle timing puts the layer's contact on the touch", function()

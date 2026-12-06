@@ -1206,3 +1206,14 @@
   affected 24 of 298 specs)`; test_all 66 passed + 3188 cached + 1 unaffected + 2 pending = 3257.
 - **Studio:** none (tools / tests only).
 - **Next (C):** STANDBY; T-177 after the human's key.
+- **Follow-up (same task, after the rebase brought A 6cc4813, T-202 part 2c):** `ReceiveContact.frame` now takes `entryT` and is
+  line-for-line my copy's behaviour, so the copy is **dropped**: `measure(..., opts)` calls `ReceiveContact.frame(..., entryT)`.
+  Row 5 (the copy's equality) retired, mutation m7 with it; m5 now drops `entryT` from the module call → row 6 fails (killed). No Config
+  change came in, so the tables above stand. Part 2c hands the entry only for the own armed press; item 2's table is the case for also
+  handing bots' box entry (dives 68 → 100 %).
+- **Heads-up for A (shared temp file):** my mutation script and a lane-A script both used `/tmp/rc.bak` (Git Bash `/tmp` is shared by
+  all lanes). My restore picked up A's `ReceiveContact.luau` backup (caught by check_all, rebuilt from HEAD, nothing committed wrong).
+  A's working `src/shared/ReceiveContact.luau` header reads correctly, but **A: diff it against your intent before committing** in case a
+  restore of yours read my copy. I use `.cache/t207-*` names inside my own worktree from now on.
+- **Checks after the follow-up:** `[check_all] PASS: all 7 checks (737 s; step 4 local; cache + affected 22 of 298 specs)`; test_all 225
+  passed + 3030 cached + 1 unaffected + 2 pending = 3258.

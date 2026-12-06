@@ -27,10 +27,9 @@
 --     from the touch frame while the ball is already inside at a frame's start.
 --   * classify(entry, t, tol): "entry" (the touch is the box entry, |t - entry| <= tol, 1 frame at 60 fps in the tool)
 --     or "inside" (the press / dive started with the ball already in the box: t later than the entry by > tol).
---   * frameAt(...): ReceiveContact.frame copied verbatim but for an `entryT` handed to `predict` (frame has no entry
---     argument yet; lane A's file). `measure(..., opts)` drives the copy with opts.entryT, opts.p (Params overrides,
---     never Config) and opts.align (the frame grid laid so one frame falls on the touch, so the timing sources compare
---     without the grid's own half-frame).
+--   * `measure(..., opts)` drives ReceiveContact.frame with opts.entryT (its entry argument since T-202 part 2c; the
+--     first T-207 build carried a verbatim copy until then), opts.p (Params overrides, never Config) and opts.align (the
+--     frame grid laid so one frame falls on the touch, so the timing sources compare without the grid's own half-frame).
 --   * withParams(over): a copy of Config.Anim.ReceiveContact with `over` applied (Q-146's options).
 local ArmReach = require("../src/shared/ArmReach")
 local Config = require("../src/shared/Config") :: any
@@ -225,86 +224,6 @@ local function gapsOf(
 	return g, g, pp, false
 end
 
--- T-207: ReceiveContact.frame, copied verbatim (lane A's file; frame takes no entry yet) but for `entryT`, handed to
--- `predict`. With entryT nil it is the module's frame (spec row 5). If frame gains an entry argument (T-202 part 2c),
--- call it instead and drop this copy.
-function ReceiveCoverage.frameAt(
-	state: ReceiveContact.FrameState,
-	traj: Trajectory.Trajectory,
-	t: number,
-	dt: number,
-	root: CFrame,
-	radius: number,
-	p: ReceiveContact.Params,
-	entryT: number?
-): ReceiveContact.FrameOut?
-	local sweet = ReceiveContact.sweetSpot(root, p)
-	local c = ReceiveContact.predict(traj, t, sweet, p, entryT)
-	if c == nil then
-		state.spring, state.tc, state.pc, state.miss = nil, nil, nil, nil
-		state.zones, state.zFrom, state.zSince = nil, nil, nil
-		return nil
-	end
-	local tc, goal, miss = c.tc, c.pc, c.miss
-	if tc - t <= 1e-4 then -- the ball is at or past its closest approach
-		if state.tc == nil or state.pc == nil then
-			return nil -- first seen already leaving: never reached for
-		end
-		-- the kept contact, and its own miss (part 2b: not the receding ball's, which would gate the release away)
-		tc, goal, miss = state.tc :: number, state.pc :: Vector3, state.miss or miss
-	else
-		state.tc, state.pc, state.miss = tc, goal, miss
-	end
-	local sp = ReceiveContact.spring(state.spring, goal, dt, p)
-	state.spring = sp
-	local vIn = Trajectory.velocityAt(traj, tc)
-	local target, n = ReceiveContact.platform(
-		sp.pos,
-		vIn,
-		ReceiveContact.passDir(root, p),
-		radius,
-		sp.pos - root.Position,
-		vIn.Magnitude >= p.DigSpeed,
-		p
-	)
-	local gate = ReceiveContact.gate(miss, p)
-	local w = ReceiveContact.ikWeight(t, tc, dt, p) * gate
-	local d = root:VectorToObjectSpace(sp.pos - sweet)
-	local b = ReceiveContact.budget(d, p)
-	local goalZones = ReceiveContact.zonesFor(b, d, p)
-	if sp.repicked and state.zones then
-		state.zFrom, state.zSince = state.zones, 0
-	elseif state.zSince then
-		state.zSince = (state.zSince :: number) + math.max(dt, 0)
-	end
-	local zones = goalZones
-	if state.zFrom and state.zSince then
-		if (state.zSince :: number) >= p.Inertia then
-			state.zFrom, state.zSince = nil, nil
-		else
-			zones = ReceiveContact.zoneBlend(
-				state.zFrom :: ReceiveContact.Zones,
-				goalZones,
-				state.zSince :: number,
-				p
-			)
-		end
-	end
-	state.zones = zones
-	local bw = ReceiveContact.bodyWeight(t, tc, dt, p) * gate
-	return {
-		w = w,
-		target = target,
-		n = n,
-		tc = tc,
-		pc = sp.pos,
-		miss = miss,
-		bw = bw,
-		b = b,
-		zones = zones,
-	}
-end
-
 -- T-207: a copy of the receive layer's Params with `over` applied (tool-only; Config is never written).
 function ReceiveCoverage.withParams(over: { [string]: number }?): ReceiveContact.Params
 	local p = table.clone(P) :: any
@@ -318,7 +237,7 @@ function ReceiveCoverage.withParams(over: { [string]: number }?): ReceiveContact
 end
 
 -- T-207 measure options: `p` Params (default Config's), `entryT` the contact time handed to predict (nil = the closest
--- approach, today), `align` lays the frame grid so one frame falls exactly on tAt. Any opts -> the frameAt copy.
+-- approach, today), `align` lays the frame grid so one frame falls exactly on tAt.
 export type MeasureOpts = { p: ReceiveContact.Params?, entryT: number?, align: boolean? }
 
 -- Drive the layer on `traj` (root held) at `fps` from traj.t0 and measure on the frame nearest `tAt`; the drive goes
@@ -352,9 +271,7 @@ function ReceiveCoverage.measure(
 	local i = 0
 	while true do
 		local t = start + i * dt
-		local f = if opts
-			then ReceiveCoverage.frameAt(st, traj, t, dt, root, R, p, entryT)
-			else ReceiveContact.frame(st, traj, t, dt, root, R, p)
+		local f = ReceiveContact.frame(st, traj, t, dt, root, R, p, entryT)
 		local pose = STANCE
 		if f then
 			local out, info = ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, p, prev, dt)
