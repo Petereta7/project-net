@@ -1,6 +1,6 @@
 {
   "_about": "Open decisions for the human (Architect-owned). The net-picks mod shows status 'open' picks; an answer is appended to coord/HUMAN.md as a DECIDED line tagged [pick:<id>]. The Architect then sets status 'answered' with the answer.",
-  "updated": "2026-12-05T17:05Z",
+  "updated": "2026-12-06T22:10Z",
   "picks": [
     {
       "id": "gamefeel-priority",
@@ -322,6 +322,19 @@
       "image": "docs/art/picks/run-pass5-arm.png",
       "imageCaption": "Top: pass 4 (arm at face height). Bottom: pass 5 (arm lowered, head visible). Side camera at hip height, like your clip.",
       "answer": "Turn it on"
+    },
+    {
+      "id": "spike-fit-defence",
+      "question": "The spike now flies like your timings (0.83 s level, 5.24 s straight up). The bots dig far fewer spikes. What next?",
+      "why": "Coder C fitted the spike to your measurement: 40 % faster (max 140 -> 194 studs/s) and almost no extra drop. In 20 bot-vs-bot sets the bots now dig 34 % of spikes (was 54 %), spikes kill 60 % (was 37 %), and rallies are shorter (6 touches, was 10). The bots aren't handicapped; they just can't read a ball this fast yet. Option 1 keeps your numbers and queues work on the bots' defence (earlier read of the hitter, deeper start spots, earlier dives), with no new limits on them.",
+      "options": [
+        "Keep the spike; make the bots' defence handle it",
+        "Keep everything as it is",
+        "Slow the spike a little"
+      ],
+      "recommended": "Keep the spike; make the bots' defence handle it",
+      "status": "open",
+      "asked": "2026-12-06"
     }
   ]
 }

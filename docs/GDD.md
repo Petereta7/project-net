@@ -98,7 +98,7 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
   power**, lerp(MinSpeed, MaxSpeed, charge) × the stamina / zone multipliers. Less power always means **lower and shorter**,
   for every touch kind.
 - **Spin (dive):** spikes, jump serves, blocks and feints add a constant extra downward pull while their path lasts
-  (`BallFeel.<kind>.Spin`, a fraction of Ball.Gravity). This is topspin. Sets, receives and digs have Spin 0: they hang only
+  (`BallFeel.<kind>.Spin`, a fraction of Ball.Gravity). This is topspin. Exception: the fitted Spike Spin is slightly negative (−0.04, T-226: the human's timings), so a spike falls with ≈ the plain ball's gravity; topspin there shows as speed, not drop. Sets, receives and digs have Spin 0: they hang only
   because they are slow. Spike and Serve may keep their own drag override.
 - **Reference (SPIKED tap-set clip, `docs/research/clips/`):** the lightest set rises ≈ 1.3 body heights above contact and
   returns to contact height in ≈ 0.95 s. This sets `Ball.TimeScale` ≈ 0.85 and `Set.MinSpeed`.
@@ -176,11 +176,11 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 - The Lightning Tempo technique makes the next set faster than the lowest normal quick.
 
 ### 3.6 Spike
-- **Full power (human 9:02 AM PST Dec 6, T-226):** a level (camera pitch 0) charge-1 spike from a jump at our baseline reaches the floor 4 studs behind the opponent's baseline 0.83 s after contact (his measurement). Straight up from a full jump, the ball is back on the floor 5.24 s later (9:33 AM). Fitted with `BallFeel.Spike.Drag`, `BallFeel.Spike.Spin` and `Spike.MaxSpeed` (≈ 0.25–0.4, ≈ −0.05, ≈ 195–205; was 0.65 / 0.45 / 140): close to the plain ball, just much faster.
+- **Full power (human 9:02 AM PST Dec 6, T-226):** a level (camera pitch 0) charge-1 spike from a jump at our baseline reaches the floor 4 studs behind the opponent's baseline 0.83 s after contact (his measurement). Straight up from a full jump, the ball is back on the floor 5.24 s later (9:33 AM). Fitted (T-226, C 9404834, contact = the full jump's apex hand, y 19.0; `tests/SpikeBallFit`) with `BallFeel.Spike.Drag` **0.2398**, `BallFeel.Spike.Spin` **−0.0409** and `Spike.MaxSpeed` **194.13** (was 0.65 / 0.45 / 140, replaced 2:10 PM PST Dec 6): close to the plain ball (gravity × 0.959), just much faster. A jump serve looking level now lands ≈ 3 out; it needs a look a little below level.
 - Mid-air only. Hold LMB to charge power (0→1 over `TUNE 0.4s`). **LMB may already be held before take-off (human 2026-11-25, T-052): the charge
   starts at the exact take-off moment, never earlier** (frame-perfect jump-into-spike); must release while ball in spike hitbox
   (`TUNE` sphere r=5 around raised hand). Releasing outside hitbox = whiff (charge lost).
-- Direction = camera aim ray (full 3D: pitch steers how steep). Speed lerp(`TUNE 60`, `TUNE 140`) studs/s.
+- Direction = camera aim ray (full 3D: pitch steers how steep). Speed lerp(`TUNE 60`, `TUNE 194.13`) studs/s (max was 140, replaced by the T-226 fit).
 - **Wipe (tool):** if the spike ray is aimed at the **top edge of an opposing blocker's hands**
   (blocker hitbox top band `TUNE 1 stud`), the ball deflects off the block and out of bounds → point to attacker.
 - **Feint:** pressing RMB while charging converts to a feint: speed `TUNE 22` studs/s, aimed so the apex clears
