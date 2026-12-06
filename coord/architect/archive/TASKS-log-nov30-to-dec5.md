@@ -767,3 +767,6 @@
 
 <!-- moved verbatim from the TASKS header, 2:41 PM PST Dec 6 -->
 **12:09 PM PST Dec 6 (scheduled check-in, a second firing on the same range):** **R-220** (minor, A): row 62's 144 fps spread on the far shuffle balls + a mid-blend latch row; the 0.055 sink accepted; A-212's step-back arithmetic corrected. Spot-check TouchService: clean (rate limit deferred by scope). A claimed item 2's tilt (12:10).
+
+<!-- moved verbatim from the TASKS header, 2:59 PM PST Dec 6 -->
+**1:09 PM PST Dec 6 (scheduled check-in):** reviewed 2042ac1..a3867923. CI green on 11e00bf5. **A 11e00bf5 (T-208 item 2, the Waist tilt)** → IN CODE behind Rigid 0: the FK sign (+ roll = left shoulder down, so the old keys dropped the ball-side shoulder), pure `tilt` / `applyTilt`, the keys' roll and the lean dropped under Rigid; clean, no R. **Q-163 → A-214:** the normal's tilt is 0.8–1.6° (invisible) and the lost lean widened the one-step gaps to ~1.5: add a visible side-share tilt (`TiltSide` 12, level shoulders while stepping) and take the reach from the hips over the feet, then the pelvis; never the lean. A claimed R-220 (12:59). Spot-check ServeService: clean. Live report still 403 (the read-only key, HUMAN.md F2; known).
