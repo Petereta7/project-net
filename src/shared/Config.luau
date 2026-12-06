@@ -850,7 +850,11 @@ local Config = {
 		-- kill SAME +0.6 [-0.8, 1.9], dig SAME -0.2 [-1.9, 1.4]; first-ball +1.0 [-0.2, 2.1]; 0 invariant fails; hash 5afd20dc.
 		-- FLAG B made:R-069 decide:A-199 rule:A-187 state:FLIPPED
 		CoverHold = 1, -- R-069 fix 4 TUNE switch: 1 = at a ball landing on our side for touch 1 (the dig plan), a 6v6 member the plan leaves on its transition spot whose task before the plan was a take-off commit run (defence "commit" / "tip") keeps that run (BotBrain.holdCover); transition comes with the touch-2 plan after the dig; a pre-dive is never held; 0 = every non-owner / non-backup goes to its transition spot at the dig plan (the old hash)
-		-- FLAG B made:R-069 decide:R-069 rule:A-187 state:MEASURED
+		-- A-202 decision arm (mode 2 = press + plan-time backup dive + runtime owner-miss trigger; teamparams Reflex-2 team vs
+		-- default, side-swapped, seeds 8500-8559, 60 x set x 4, on a68069eb): dig +0.2 [-0.4, 0.8], receiving side-out -0.0
+		-- [-1.0, 1.0], first-ball -0.0 [-1.2, 1.2], kill +0.1 [-0.5, 0.8], point share 50.0 % (-0.0 [-0.8, 0.8]), sets 50.0 %;
+		-- 0 invariant fails, 0 rejected touches; ~8 runtime dives / set. Dig doesn't rise: KILLED per A-202 (whole flag).
+		-- FLAG B made:R-069 decide:A-202 rule:A-202 state:KILLED
 		Reflex = 0, -- R-069 fix 2 TUNE switch: 2 = 1 + A-062's backup dive, planned and at runtime (A-202): a backup with no press dives by R-063's dive search, starting no earlier than its decision time (owner press + 2 x VirtualLatency + 1 frame; BotBrain.backupDive; never behind a human owner), and when the team's bot owner hasn't touched the live ball by its planned contact + 2 x VirtualLatency + one frame (BotDriver.rescueAt), the backup, else the free body nearest the ball, dives from where it stands (one per team per ball; a planned backup dive / press is that play); 1 = the reflex press (BotDriver.reflex): each frame, when no teammate holds a ball task (BotBrain.REFLEX_CLAIMS), a live press or a dive (nor, in the game, a human in bump stance within Bot.HumanClaimRadius), a free bot on the ground whose receive box the live ball enters within Bot.ReflexHorizon (from its reaction after the ball was sent) stops, takes the bump stance and presses Receive for it (the earliest entry on the team, then the lower id); 0 = only planned presses (the old hash)
 		ReflexHorizon = 0.6, -- R-069 fix 2 TUNE, s: how far ahead a free bot looks for the ball entering its receive box (> STANCE_LEAD 0.45, so the stance is on before the touch)
 		-- FLAG B made:T-104 decide:T-104 rule:none state:FLIPPED

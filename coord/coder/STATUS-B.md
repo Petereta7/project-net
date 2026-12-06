@@ -2357,3 +2357,28 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **No Studio** (server-side bot decision, flag 0). Owed (lane A, low priority, only if mode 2 is flipped): a Bots6 look at a runtime
   dive (`[NET]` reflexDives > 0, 0 rejected touches) and R-210's row with a human in the stance (no runtime dive on his ball).
 - **Next (B):** mode 2's decision arm → T-218 → the CommitMatch 2 re-run + flip → R-077 item 4 → T-204 → the SHARED POOL.
+
+### A-202 decision arm — `Bot.Reflex` KILLED (whole flag, per A-202): mode 2's one-team arm is neutral; default hash **5afd20dc** unchanged (Coder B)
+- **Pick:** CURRENT ORDER B line (3:05 AM Dec 6): A-202's runtime trigger done (c9ff2014) → **mode 2's decision arm** (on top of T-209,
+  0 invariant fails). Claim a68069eb. No pending X-### for B; no open blocker / major review for lane B.
+- **Arm (A-187 / A-202 rule, declared in A-202):** 60 × set × 4 phases, seeds 8500–8559, local, on a68069eb (T-209 in, runtime trigger in);
+  half 1 teamparams `{"A": {"Bot.Reflex": 2}, "B": {}}`, half 2 the same with A ↔ B, same seeds; `lune run tools/team_split half1 half2`.
+
+  | Reflex 2 team vs default | dig | receiving side-out | first-ball | kill | point share | sets | in-system dig passes | dig pass median | pre-dives / set |
+  |---|---|---|---|---|---|---|---|---|---|
+  | Reflex 2 | 52.2 vs 52.1, +0.2 [−0.4, 0.8] | 67.6 vs 67.6, −0.0 [−1.0, 1.0] | −0.0 [−1.2, 1.2] | +0.1 [−0.5, 0.8] | 50.0 % (−0.0 [−0.8, 0.8]) | 50.0 % (240 / 480) | 30.5 vs 31.2, −0.6 [−1.7, 0.4] | 14.85 vs 14.84 | 13.30 vs 12.53 |
+
+  **0 invariant fails, 0 rejected touches** in all 8 phase runs (T-209's class gone: the plan-time arm on 70a9c108 had 3). The runtime
+  trigger fires: 7760 `reflexDive` decisions in the 960 sets (~8 / set, all on the Reflex-2 team), but they don't move the dig (why
+  not was not traced: the dives may land on balls the owner's late touch or the cover would save anyway; in-system dig passes −0.6,
+  CI spans 0).
+- **Decision (A-202's rule):** FLIP needs the arm team's dig to rise; +0.2 [−0.4, 0.8] does not. → **KILL the whole flag** (mode 1 alone
+  was measured inert, so it is never flipped on its own). `Config.Bot.Reflex` stays **0**; the arm's numbers in the comment; tag
+  `FLAG B made:R-069 decide:A-202 rule:A-202 state:KILLED`. The press / backup dive / runtime trigger code stays (KILLED, not deleted;
+  the delete belongs to a T-160 item 5 cleanup). Ledger: undecided flags 3 → 2 of 4 (Anim.RunSmear, Bot.CommitMatch).
+- **Flag 0:** `default_hash --record` → **5afd20dc** unchanged (inputs 7e97f2a7cb7f; tools/default_hash.txt in this commit). Comment
+  and tag only; no code path changed.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (test_all 3154 passed + 169 cached + 3 pending = 3326; only WARN: the Architect's TASKS header size). After the rebase onto de211c72 (A 9fb30348: T-208 part A step 1; C 85f3b4e7: R-214): `default_hash --record` → **5afd20dc** (inputs 8782ddf5f6e0) and `check_all` **PASS: all 7 checks** again (3151 passed + 188 cached + 3 pending = 3342).
+- **No Studio** (flag stays 0). The owed lane-A rows for mode 2 (A-202 runtime trigger entry, R-210's row) are **dropped**: they were
+  only owed if mode 2 was flipped.
+- **Next (B):** T-218 → the CommitMatch 2 re-run + flip (A-201 / A-194) → R-077 item 4 → T-204 → the SHARED POOL.
