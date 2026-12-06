@@ -7672,3 +7672,47 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
   - a 2-client remote-human strip (this session used bots as the remote view);
   - the T-198 part 2b / T-201 ring / T-188 part C rows (the combined session in A's order).
 - **Checks:** captures + coord files only (no `src` / `tests` change). `lune run tools/check_all` → `PASS: all 7 checks (252 s; step 4 local; cache + affected 6 of 299 specs)`; test_all 56 passed + 3233 cached + 5 unaffected + 3 pending = 3297. (The first run was cut by my shell's 10-min background limit, not a failure.)
+
+### R-209 items 1 + 4 — FIXED (Coder A)
+- **Item 1 (the shoulder offset):** `ArmReach.shoulderPos(side, torsoCF, rig, pose?)` now moves the joint by the pose's shoulder
+  offset. It walks the same chain as the hand solve (`torso * a0 * the joint's Transform`, whose translation is the offset). With no pose,
+  or a pose with no offset, it returns `torso * a0` as before.
+  - Every caller in `src` passes the pose: `ArmReach.solve`'s reach origin (the Soft clamp and the sheet-reach floor),
+    `reachSpheres`' centres, `lean`'s shoulder midpoint (the test pose) and BodyAnimator's A-172 centre.
+  - No pose in Config has a shoulder offset today, so nothing drawn changes until T-208 adds one. This fix makes that safe.
+- **Row 12 (`tests/ArmReach.spec`)** runs on Stance, ReceiveContact and SetReady with offsets of ±0.15 / −0.1 / −0.12 on both
+  shoulders. Checks:
+  - `shoulderPos` = RigFK's upper-arm pivot (≤ 0.01);
+  - the offset moves the joint by more than 0.1;
+  - with no offset, the result with and without the pose is identical;
+  - an out-of-reach target's aim sits on the reach sphere around the **moved** shoulder (±0.01);
+  - the solved hand (ArmReach's chain) = the FK hand of the solved pose (≤ 0.01) and reaches the aim (< 0.05);
+  - the reach spheres centre on the moved shoulder.
+- **Mutants (both fail the row, reverted):**
+  - (m7) `shoulderPos` ignores the offset → "shoulderPos = FK upper arm pivot" fails (got (−1, 3.144, −0.819) vs (−1.15, 2.996, −0.868));
+  - (m8) only `solve`'s origin drops the pose → "aim on the offset shoulder's reach sphere" fails (1.725 vs 1.678).
+- **Item 4 (note only: what reading the arms per character would take).** Today `ArmReach.T062` (one blocky-avatar dump) is the arm rig
+  for every character, at `BodyAnimator` lines 1415 and 1690. The legs are read per character (`legLength` / `runLegOf` in the
+  `NetAvatarReady` handler). T-062 normalizes the body **scales**, but package bodies still move the attachments (shoulder width,
+  arm lengths, hand centre), so on a non-blocky avatar the solved forearm point is off by however much its attachments differ.
+  It would take:
+  1. A pure `ArmReach.rigOf(read)`, where `read(part, attachment) -> Vector3?`. It builds an `ArmRig` from the 5 attachment pairs and takes
+     T062's value for any pair that is missing. The pairs: Root (HumanoidRootPart / LowerTorso `RootRigAttachment`); Waist
+     (LowerTorso / UpperTorso `WaistRigAttachment`); per side, Shoulder (UpperTorso / UpperArm `<Side>ShoulderRigAttachment`),
+     Elbow (UpperArm / LowerArm `<Side>ElbowRigAttachment`) and Wrist (LowerArm / Hand `<Side>WristRigAttachment`).
+     Normalized avatars use AnimationConstraints, but the attachments are the same objects, so the read is the same.
+  2. BodyAnimator stores `st.armRig = ArmReach.rigOf(...)` next to `st.thigh` / `st.shin` (spawn + `NetAvatarReady`) and uses it instead of
+     `ArmReach.T062` at the two sites. Bot rigs and replay rigs are read the same way (replays from the cloned rig).
+  3. Rows: a reader returning T062's numbers gives `T062` exactly; a missing attachment falls back to T062's pair; a wider shoulder
+     moves `shoulderPos` and the solved hand matches FK on that rig. Studio row: on one non-blocky avatar, the FK hand from the read rig
+     = the live hand part (≤ 0.01), and the forearm point lands on the ball.
+  4. Config lengths tuned on T062 (`Proximal`, `Reach.Offsets`, the receive budget's arm share) are absolute studs. They would stay
+     as they are (the scales are normalized), but a long-armed package would reach a little farther than the budget assumes.
+  - Size: about one iteration (helper + rows + 3 wiring lines + one Studio look). **Not done:** the human's 8:15 PM pick for
+    avatars was "leave", so I'm only reporting it. Queue it if you want it.
+- **Hash:** client pose only. `lune run tools/default_hash --check` → `5afd20dc -> 5afd20dc (sim inputs unchanged since b6accd2c)`.
+- **Studio:** none needed (pure + rows).
+- **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (499 s; step 4 local; cache + affected 52 of 299 specs)`;
+  test_all 508 passed + 2786 cached + 1 unaffected + 3 pending = 3298.
+- **Next (A):** T-208 part C + part A end to end (ArmReach's rigid platform solve + ReceiveContact's hips / travel / footwork). I won't edit
+  PoseMath while C's T-214 claim is open.

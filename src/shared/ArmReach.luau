@@ -105,8 +105,15 @@ function ArmReach.torsoFrame(rootCF: CFrame, pose: Pose, rig: ArmRig): CFrame
 		* CFrame.new(-rig.waist.a1)
 end
 
--- The shoulder joint's world position.
-function ArmReach.shoulderPos(side: Side, torsoCF: CFrame, rig: ArmRig): Vector3
+-- The shoulder joint's world position. R-209 item 1: with `pose`, the pose's shoulder offset moves the joint, by the
+-- same chain handOf / jointPos walk (torso * a0 * the joint's Transform, whose translation is the offset), so the reach
+-- origin, the reach spheres and the lean's shoulder midpoint agree with the FK the hand solve uses. Without `pose`, the
+-- rest joint (a0) - only for callers with no pose at hand (none in src).
+function ArmReach.shoulderPos(side: Side, torsoCF: CFrame, rig: ArmRig, pose: Pose?): Vector3
+	local offset = pose and (pose[SHOULDER[side]] or EMPTY).offset
+	if offset then
+		return (torsoCF * CFrame.new(rig.shoulder[side].a0) * CFrame.new(offset)).Position
+	end
 	return torsoCF * rig.shoulder[side].a0
 end
 
@@ -217,7 +224,7 @@ function ArmReach.solve(
 	local sName, eName = SHOULDER[side], ELBOW[side]
 	local shoulder: JointPose = pose[sName] or EMPTY
 	local wrist: JointPose = pose[WRIST[side]] or EMPTY
-	local origin = ArmReach.shoulderPos(side, torsoCF, rig)
+	local origin = ArmReach.shoulderPos(side, torsoCF, rig, pose)
 	-- never closer in than the sheet pose already reaches (the Receive platform's arms are straight by design)
 	local sheetReach = (handOf(side, torsoCF, shoulder, pose[eName] or EMPTY, wrist, rig) - origin).Magnitude
 	local maxReach = math.max(ArmReach.armLength(side, rig, wrist) * soft, sheetReach)
@@ -404,7 +411,7 @@ function ArmReach.reachSpheres(
 	local out: { Sphere } = {}
 	for _, side in ArmReach.Arms[mode] do
 		local r = ArmReach.armLength(side, rig, pose[WRIST[side]]) * soft + ballRadius + slack
-		table.insert(out, { center = ArmReach.shoulderPos(side, torsoCF, rig), radius = r })
+		table.insert(out, { center = ArmReach.shoulderPos(side, torsoCF, rig, pose), radius = r })
 	end
 	return out
 end
@@ -501,7 +508,7 @@ function ArmReach.lean(
 		local t = ArmReach.torsoFrame(rootCF, test, rig)
 		local c = Vector3.zero
 		for _, side in arms do
-			c += ArmReach.shoulderPos(side, t, rig)
+			c += ArmReach.shoulderPos(side, t, rig, test)
 		end
 		return (ball - c / #arms).Magnitude
 	end

@@ -11,6 +11,9 @@
 --   (m4) BodyAnimator's reach layer without the Tune.get("Anim.ArmReach") gate: row 8 fails (source row).
 --   (m5) A-172: touchWeight's preContact swapped for the closest-pass predict alone (the T-161 rule): row 9 fails.
 --   (m6) A-172: ArmReach.lean stepping up the gradient (+ instead of -): row 11 "the shoulders come toward the ball" fails.
+--   (m7) R-209 item 1: ArmReach.shoulderPos ignoring the pose's shoulder offset (the old `torsoCF * a0`): row 12's
+--        "shoulderPos = FK upper arm pivot" fails. (m8) ArmReach.solve's reach origin without the pose: row 12's "aim on the
+--        offset shoulder's reach sphere" fails (1.72 vs 1.68). Both hand-run 2026-12-06, reverted.
 
 local fs = require("@lune/fs")
 
@@ -615,6 +618,68 @@ return function(test)
 				}
 			do
 				expect.truthy(string.find(src, needle, 1, true) ~= nil, `BodyAnimator uses {needle}`)
+			end
+		end
+	)
+	test(
+		"R-209 item 1 row 12: a pose with a shoulder offset: shoulderPos, the reach clamp and the solved hand agree with FK",
+		function()
+			local OFF = { Left = Vector3.new(-0.15, -0.1, -0.12), Right = Vector3.new(0.15, -0.1, -0.12) }
+			for _, name in { "Stance", "ReceiveContact", "SetReady" } do
+				local base = pose(name)
+				local p = table.clone(base)
+				for _, side in { "Left", "Right" } do
+					local j = table.clone(p[side .. "Shoulder"] or {})
+					j.offset = (OFF :: any)[side]
+					p[side .. "Shoulder"] = j
+				end
+				local torso = ArmReach.torsoFrame(RigFK.rootCFrame("T062"), p, RIG)
+				local rig = RigFK.fk(p, false, "T062")
+				for _, side in { "Left", "Right" } :: { ArmReach.Side } do
+					-- the upper arm's own pivot (its child-side attachment) in the FK = the moved shoulder joint
+					local pivot = rig[side .. "UpperArm"].cf * RIG.shoulder[side].a1
+					local at = ArmReach.shoulderPos(side, torso, RIG, p)
+					expect.vecNear(at, pivot, 0.01, `{name} {side}: shoulderPos = FK upper arm pivot`)
+					expect.truthy(
+						(at - ArmReach.shoulderPos(side, torso, RIG)).Magnitude > 0.1,
+						`{name} {side}: the offset moves the joint`
+					)
+					-- no offset: with or without the pose is the same point (no behaviour change for today's poses)
+					local plainTorso = ArmReach.torsoFrame(RigFK.rootCFrame("T062"), base, RIG)
+					expect.vecNear(
+						ArmReach.shoulderPos(side, plainTorso, RIG, base),
+						ArmReach.shoulderPos(side, plainTorso, RIG),
+						1e-9,
+						`{name} {side}: no offset -> a0`
+					)
+					-- an out-of-reach target: the aim sits on the reach sphere around the MOVED shoulder, and the solved hand
+					-- (ArmReach's chain) = the FK hand of the solved pose
+					local maxReach = math.max(
+						ArmReach.armLength(side, RIG, p[side .. "Wrist"]) * SOFT,
+						(ArmReach.handPos(side, torso, p, RIG) - at).Magnitude
+					)
+					local target = at + Vector3.new(if side == "Right" then 1 else -1, 0.5, -2).Unit * 6
+					local a, b, y, e, aimed = ArmReach.solve(side, torso, p, target, RIG, SOFT)
+					expect.near(
+						(aimed - at).Magnitude,
+						maxReach,
+						0.01,
+						`{name} {side}: aim on the offset shoulder's reach sphere`
+					)
+					local solvedPose = withArm(p, side, a, b, y, e)
+					local hand = ArmReach.handPos(side, torso, solvedPose, RIG)
+					local fkHand = RigFK.fk(solvedPose, false, "T062")[side .. "Hand"].cf.Position
+					expect.vecNear(hand, fkHand, 0.01, `{name} {side}: solved hand = FK hand`)
+					expect.truthy((hand - aimed).Magnitude < 0.05, `{name} {side}: the hand reaches the aim`)
+				end
+				-- the reach spheres centre on the moved shoulders
+				local spheres = ArmReach.reachSpheres("Receive", torso, p, RIG, SOFT, 1, 0)
+				expect.vecNear(
+					spheres[1].center,
+					ArmReach.shoulderPos("Left", torso, RIG, p),
+					1e-9,
+					`{name}: sphere on the moved shoulder`
+				)
 			end
 		end
 	)

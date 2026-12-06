@@ -1515,7 +1515,9 @@ local function armReach(
 			end
 		elseif mode and ballPos and ballVel then
 			local t = torsoCF()
-			local center = (ArmReach.shoulderPos("Left", t, rig) + ArmReach.shoulderPos("Right", t, rig)) / 2
+			local center = (
+				ArmReach.shoulderPos("Left", t, rig, pose) + ArmReach.shoulderPos("Right", t, rig, pose)
+			) / 2
 			-- A-172: keyed on the first entry into the arms' reach spheres (the touch fires at the hitbox edge), else
 			-- the closest pass
 			local spheres = ArmReach.reachSpheres(
