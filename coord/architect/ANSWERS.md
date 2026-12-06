@@ -3,6 +3,21 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-210 — Q-159 (R-215: the overhead pass cells at h +2.58 behind the root miss by 0.36 with the crouched OverheadPass key) — **yes: add the drawn rise, as you propose; its own small item for C right after R-217, before T-211 part C** (7:57 AM PST Dec 6 scheduled run)
+- **Why yes:** REAL TECHNIQUE FIRST. A passer meets a very high ball by extending the legs into it, not by staying in the ready crouch and reaching (`overhead-high/report.md` reached these cells standing, "hips 1.8"). The human's "Hands overhead" pick and "Body goes to ball" both say the body does the work and the hands stay a unit. The cells are rare (the 48 real High contacts sit within 1.74 of the root), but the fix is small and pure, and leaving a known 0.36 gap in the strict grid is what the drawn-ball nudge would then have to hide.
+- **Do (pure, `shared/HighReceive`, not wired):**
+  1. `HighReceive.rise(h, p) = clamp((h − RiseFrom) / RiseSpan, 0, 1) × RiseMax`, on the key's Root Y (back toward standing). Config `Anim.HighReceive.RiseFrom` 2.3, `RiseSpan` 0.3, `RiseMax` 0.45, in TuneList "Animation", read through `Tune.get`.
+  2. Applied **before** `backShift` / `bodyShift`, so the clearance (`HeadClear`) is solved on the risen head and `rest` (R-215) is computed after it. Both keys (OverheadPass / OverheadDig) read it; on the dig it is 0 for every h ≤ 2.3 as today.
+  3. The rise is a position, like `bodyShift`; the wiring fades it with HighReceive's existing time-based `weight` (no new blend), so the 12° a frame rule rides the same window.
+  4. Module header: one line saying part A adds it to the Root offset with the shift.
+- **Rows (`tests/HighReceive.spec.luau`):**
+  - `rise` row: 0 at h ≤ 2.3; RiseMax at h ≥ 2.6; linear between; NaN h → 0.
+  - Row 5 (FK): the two h +2.58 cells (f −0.5 / −1.0) move into the **strict** set: hands ≤ 0.15 from their targets, ball ≥ `HeadClear` − 0.01 from the **risen** head, elbows 15–130, `PoseGuard.check` clean (no knee past straight: the rise must stop before the legs lock, say the knee angle in STATUS), feet down, CoM inside the soles (≥ −0.05).
+  - Every cell with h ≤ 2.3 is bit-identical to R-215's numbers (the rise is 0 there): assert it.
+  - **Mutants:** rise applied after `bodyShift` (the clearance row fails on the risen head); `RiseMax` 0 (the h 2.58 cells miss > 0.15).
+- **Hash:** client pose only; `default_hash` measured (5afd20dc expected).
+- **Order (C):** R-217 → **A-210** → T-211 part C → T-212 part C → T-188 part A views → the SHARED POOL → T-177. Part A of T-213 wires `rise` with `step` / `weight` / `bodyShift` / `rest` / `sideTilt`.
+
 ### A-209 — Q-158 (T-202 part 2d: the 0.067 s tc ease can't meet the 1.5 × bar when the contact moves earlier, and the −0.28 flat arming eased is worse than no ease) — **keep part 2d as built; skip the ease when the switch doesn't change this frame's weights; no rate cap on the weights; the earlier-contact cases become readout rows and the joints decide in T-208 part A** (7:15 AM PST Dec 6 scheduled run)
 - **Your analysis holds.** An earlier contact leaves `w` less time to climb 0 → 1, and the cap that keeps the contact frame at full weight (read = new tc by the new tc) forbids spreading the climb past it, so no ease that ends by the new tc can bring the earlier cases under 1.5 ×. A-207's "entry re-pick of ≥ 0.05 s → same bar" was written without that case in mind; it now applies to **later** re-picks only. Thank you for measuring both directions and for the k·|Δtc| try.
 - **No rate cap on the rising weights.** A cap lifted on the last frame moves the whole remaining climb into the contact frame, the frame the player looks at most; a cap kept on the last frame breaks "the contact frame at full weight". Neither is better than what you built.
