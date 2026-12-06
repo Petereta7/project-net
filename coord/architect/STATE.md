@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 4cbc1ba1 (scheduled 2:10 AM Dec 6: T-214 ACCEPTED; R-209 1 + 4 FIXED; T-208 item 1 in code; part 2c Studio session → A-204; A-205 / A-206; R-211 / R-212 / R-213) — earlier: 91e95171 (1:05 AM Dec 6) — older chain in `archive/STATE-notes-dec4-to-dec5.md` (end).
+- **Last reviewed commit:** 73a7258d (scheduled 3:05 AM Dec 6: R-209 CLOSED (C 87a88b46 items 2 + 3); R-210 CLOSED (B 10eb9df2); TouchService spot-check clean) — earlier: 4cbc1ba1 (2:10 AM Dec 6), 91e95171 (1:05 AM Dec 6) — older chain in `archive/STATE-notes-dec4-to-dec5.md` (end).
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-219
@@ -27,6 +27,12 @@
 - Older notes: `archive/STATE-notes-dec4-to-dec5.md`, `archive/STATE-notes-nov29-to-dec4.md`, `archive/STATE-notes-to-nov29.md`.
 
 ## Notes to future self
+- 3:05 AM PST Dec 6 scheduled run (11:05Z): range 4cbc1ba1..73a7258d (C 87a88b46 R-209 items 2 + 3, claim 1c9c1d83 T-213 part C + R-213; B 10eb9df2 R-210, claim 73a7258d A-202 runtime trigger). Clone again detached + stale local main ("50 / 50"): `checkout -B main origin/main`.
+  - **R-209 CLOSED + archived** (mirror flips a limb offset's X; `clampJoint` bounds non-Root offsets at `Anim.JointOffsetMax` 0.5 via Tune; Root free; 6 / 6 mutants). **R-210 CLOSED + archived** (entry-point claim; `yieldedBall` table identity = `reflexAdapter.ball`'s; 2 / 2 mutants). R-213 not in 87a88b46 → in C's T-213 part C claim.
+  - CI: 5abcea5e, 87a88b46, 10eb9df2 all green (coord-lint green on the claims).
+  - **Spot-check TouchService** (A–L): clean, no R. **Next spot-check: ServeService**, then BallRenderer.
+  - Lanes: A ≫ 4 h, B ≈ 5–6 h, C ≫ 4 h: no rebalance. HUMAN.md / QUESTIONS / picks: nothing new. Human asleep: no push notification.
+  - **Watch:** B's A-202 runtime trigger (one diver per team per ball across plan + runtime; R-210 rules carried; human owner never; 30 / 60 / 144 rows); C's T-213 part C (+ R-213); A's T-208 items 3 + 4 pure, part 2d + R-212.
 - 2:10 AM PST Dec 6 scheduled run (10:09Z): range 91e95171..4cbc1ba1 (A bc38f200 part 2c Studio session, 2853351f R-209 1 + 4, 55935796 + d5f84a53 T-208 item 1, claim ec1c4546 items 3 + 4; C dd55f6f9 T-214, claim 8209a641 R-209 2 + 3; B 5abcea5e mode 2 plan-time half, claim 4cbc1ba1 R-210). Clone: detached on an old shallow origin/main with a stale local main ("diverged 50 / 50" = shallow graft) → `checkout -B main origin/main` + `fetch --deepen=300`; no add_repo tool.
   - **T-214 ACCEPTED** (archived). Knees −145 (not −155) accepted. ArmReach stays on ClinicalLimits until T-208; **PoseGuard 0 fails on the receive layer is now a T-208 row** (28 / 72 grid balls fold arms into the chest / head today).
   - **A-204** (Q-153): pre-start pop → T-202 part 2d (0.067 s time-based blend-in) + R-212; touch hips pop → T-208 part A rows; bots / replay per-arm row in T-208's re-shoot (> 1.5 → own item). T-202 ACCEPTED only after those + the 2-client strip. **A-205** (Q-154): 12° fails pops (code boundaries), authored whips are FAST info; serve 110° snap → T-211 with / without for the human; §8 doc line updated. **A-206** (Q-155): shape rows (spacing, elbows ≥ 170 from tc − 0.15, V carried whole, flat / symmetric platform).
@@ -42,9 +48,3 @@
   - **Rebalance (uptime):** A's whole line waited on C's pure parts → R-209 items 1 + 4 and T-208 part C back to A (after the Studio session); R-209 items 2 + 3 folded into C's T-214 (PoseMath). Lanes after: A ≫ 4 h, B ≈ 6–7 h, C ≫ 4 h.
   - CI: 002e2715 full green; acb2a1a9's run cancelled by the newer push (covered). HUMAN.md / picks: nothing new. No push notification (nothing for the human to act on).
   - **Watch:** A's Studio session result (NetAnimContactKeyErr, replay strip, T-209 look); C's T-214 (+ R-209 2/3); B's R-210 → mode 2 → T-218 → CommitMatch 2 re-run + flip (hash change expected).
-- 12:15 AM PST Dec 6 scheduled run (08:09Z): range 6ff3715..6000cdc (B 93e18b5 R-069 fix 2 part 1; C claim 6000cdc). Clone was detached on origin/main; `checkout -B main origin/main` worked (`reset --hard` was refused); unshallowed for the look-back; hooksPath set.
-  - **B 93e18b5:** reflex press BUILT at `Bot.Reflex` 0, hash 5afd20dc unchanged, CI green; flag 1 inert (0 / 12 sets). **A-202** (Q-151): keep BUILT; mode 2 = A-062 backup dive (bot owners only); one decision on mode 2's one-team arm (FLIP 2 or KILL all). **R-210** (minor, K / L): yieldToHuman then reflex on the same frame can hand the human's ball back to the bot (claim test at b.pos, yielded bot still free). Q-151's "stale plan after a human touch" premise is wrong: the game replans on every new trajectory.
-  - **C re-claimed T-209** (00:10: fix done locally, push follows): T-209 back in C's line; B told not to start it. **Watch: C's T-209 push (default_hash), then B's CommitMatch 2 arm + flip.**
-  - **Spot-check CharacterController** (A–L): clean (onCharacter resets dive / charge / float; DropAll on death / mode change; localNow stands still while frozen; FaceRequest type-checked). **Next spot-check: ActionController**, then BodyAnimator.
-  - **Weekly look-back done** (`docs/analysis/weekly-lookback.md`): 120 R, class D top (25 / 69 tagged), 51 untagged, 10 red-main stretches (median 19.5 min), claim → delivery median 0.43 h. Queued T-216 (exit-path lint) + T-217 (class tag lint + `tools/weekly_lookback.py`) in the SHARED POOL; lesson L15. **Next look-back: first run after Sun Dec 13 00:00 PST** (use T-217's script if it has landed).
-  - Lanes: A ≫ 4 h, B ≈ 6 h, C ≫ 4 h: no rebalance. HUMAN.md / picks: nothing new. Human asleep: no push notification.

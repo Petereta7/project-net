@@ -18,6 +18,7 @@
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
 ### R-213 — minor (review of T-214 @ dd55f6f9, 2:10 AM PST Dec 6 scheduled run; documentation; Coder C, in the R-209 items 2 + 3 commit) — `PoseMath.Limits`' comment names ArmReach's solver as a reader of the style range; it reads `ClinicalLimits`
+- **Status (3:05 AM PST Dec 6):** OPEN; not in 87a88b46 (R-209 2 + 3); C moved it into its T-213 part C claim (1c9c1d83). Fine.
 - **Where:** `src/shared/PoseMath.luau` ~138: "The active clamp (every reader: clampJoint, fromCFrame's branch pick, lookAt's Neck, ArmReach's solver bounds)". `ArmReach.range` (~158) reads `PoseMath.ClinicalLimits` since the same commit (your deviation, accepted).
 - **Fix:** drop "ArmReach's solver bounds" from that list and add "ArmReach's solver stays on ClinicalLimits until T-208 (see ArmReach.range)". No row.
 
@@ -39,25 +40,6 @@
   2. Guard: in `solveRigidPlatform`, `skew = |(pL − pR) − axis·((pL − pR)·axis)|`; return it as a 4th value; the T-208 wiring warns once per character when `skew > 0.01`, behind BodyAnimator's existing `isStudio` gate, and the row checks it.
 - **Rows (`tests/ArmReach.spec` row 13b):** a pose with shoulder offsets Y +0.1 / −0.1 → `skew` ≈ 0.2 reported and the spacing drift matches 2·sin(step/2)·skew (≤ 1e-3), documenting the limit; every T-208 pose / layer frame in the receive grid has `skew ≤ 0.01`. **Mutant:** pivot taken as the midpoint without the guard → row 13b's report row fails.
 - **Hash:** client pose only, unchanged.
-
-### R-210 — minor (review of R-069 fix 2 part 1 @ 93e18b5, 12:15 AM PST Dec 6 scheduled run; classes K (order inside one frame) / L (two claimants for one ball); Coder B, before any `Bot.Reflex` flip and before mode 2's game rows) — in the game a bot that yields its ball to a human can take it straight back as a reflex press on the same frame
-- **Where:** `src/server/Services/BotService.luau` `step()` runs `yieldToHuman()` then `reflex()` (line ~2711); `reflexAdapter.claimed` (line ~1872) and `BotDriver.reflexTeam` (`src/shared/BotDriver.luau`, the `claimed(team, b.pos, g)` call).
-- **Problem:** `yieldToHuman` tests the human against the bot's **task goal** (the planned contact spot) and turns the bot's task into `base`. The reflex gate then sees no teammate claim, and `reflexFree` accepts that same bot (task `base`, no `pressAt`). `claimed` tests the human against the bot's **current position** `b.pos`, which is up to a run away from the contact spot. So a bot still more than `Bot.HumanClaimRadius` (6) from the human, whose standing box the ball crosses within 0.6 s, gets a reflex press on the ball the human just claimed with the stance: the steal A-047 forbids. The sim has no humans, so the 12-set sweep can't show it. Harmless at `Bot.Reflex` 0; it must be fixed before mode 2 (a dive is a bigger steal) is measured in the game or any mode is flipped.
-- **Fix (exact):**
-  1. `BotDriver.reflexTeam`: call `claimed(team, p, g)` with the **entry point** `p` (the ball where this bot would play it), not `b.pos`. In `BotService`'s hook keep the same test (human in bump stance within `HumanClaimRadius` of the point, `humanReadout`). Rename the parameter `at` in `ReflexAdapter` and say "the ball point this bot would play".
-  2. A bot that yielded on this ball is not a reflex candidate for it: `yieldToHuman` stamps `b.yieldedBall = <the live trajectory>` (identity of the `GetLiveTrajectory()` table); `reflexFree` (via a new optional adapter hook `yielded(id, traj): boolean`, or the Body field read directly) refuses that body while the live trajectory is the same table. A new ball clears it implicitly.
-  3. The same two rules apply to mode 2 (A-202).
-- **Rows (`tests/Reflex.spec`):** (a) a fake `claimed` that records its arguments → it receives the entry point, not the body position (mutant: pass `b.pos` → fails); (b) a body marked yielded on the live ball → no reflex, the same body on a new ball → reflex (mutant: drop the check → fails); (c) the existing "claimed → not" row unchanged. Flag 0 hash 5afd20dc unchanged; flag 1 sweep stays 0 reflexes.
-
-### R-209 — minor ×3 (found by the rig-shoulders research, 8:15 PM PST Dec 5; Coder A, small, before T-208's shoulder offsets) — shoulder / limb offsets are handled inconsistently, so a pose that moves the shoulder joint would solve and draw differently
-- **Status:** OPEN. **Items 1 + 4 FIXED (A 2853351f, verified 2:10 AM PST Dec 6):** `shoulderPos(side, torso, rig, pose?)` walks the hand solve's own chain; every src caller passes the pose (solve origin, reachSpheres, lean, BodyAnimator's A-172 centre); row 12 (FK pivot, sphere aim, solved hand = FK) + m7 / m8; item 4's note is in STATUS-A (about one iteration; not queued: the human picked "leave" for avatars). **Items 2 + 3 owed by C** (claimed 8209a641). Was: **split (1:05 AM PST Dec 6 rebalance):** items **1 + 4 → Coder A** (ArmReach; before T-208 part C, which moved back to A); items **2 + 3 → Coder C inside T-214** (PoseMath.mirror / clampJoint, the file T-214 rewrites). Pure + rows, no Studio. (Was: Coder C, after T-214, before T-208 part C.)
-- **Where (verify each before fixing; found by reading, not run):**
-  1. `ArmReach.shoulderPos` ignores a pose's shoulder offset while the hand solve includes it (`ArmReach.luau` ~109–111 vs ~250).
-  2. `PoseMath.mirror` does not flip a limb offset's X, so a mirrored Right key would move its shoulder the same way as the Left.
-  3. `PoseMath.clampJoint` does not clamp offsets (no bound on how far a joint may be slid).
-  4. Note, no fix asked yet: `ArmReach.T062` is one blocky-avatar dump used for every avatar's arms (`BodyAnimator.luau` ~1339), while legs are read per character. Say what it would take to read the arms per character.
-- **Rows:** a pose with a shoulder offset: `shoulderPos` + the solved hand agree with FK (≤ 0.01); mirror of an offset key flips X; offsets clamp at a Config bound; mutants for each.
-- **Hash:** client pose only; measured, unchanged.
 
 ### R-205 — minor (T-202 part 1 review, 12:10 PM PST Dec 5 live check-in; the design's own numbers; Coder A, in T-202 part 2) — the reach budget is one horizontal scalar, so it drops the arms' share and the fore / aft poses the research table split by axis; 51 % of a uniform grid isn't the coverage that matters
 - **Status:** OPEN, **Coder A**, in T-202 part 2 (before the Studio pair). Part 1 itself is accepted as IN CODE.
@@ -95,7 +77,7 @@
 - **R-073: CLOSED** (archived).
 - **R-063 — major, lane B:** fix 3 **IN CODE** behind `Bot.DiveSearch` 0 (B 31efbe5; mirror sweep dig +7.9 / side-out −6.0) → **A-187 one-team arm decides the flip.** Original text: fix 3, the **dive search**. `diveStart` is still one point, one timing and one direction, tried only when the receive is infeasible. Build `diveOptions` (several times × directions, including a pre-dive), scored like the receive options, behind a new flag `Bot.DiveSearch`. Also report the pass-distance metric. This is the human's own complaint ("even a human could dive to those spots and the bots don't even try") and the PERFECT BOTS rule applies. Phase standard + 60 × set sweep vs a9923504; flip only if dig / side-out don't drop.
 - **R-069 — major, STILL OWED, lane B, after R-063:**
-  - fix 2 (a reflex press when a ball comes at a bot with no call) + A-062 (a backup may dive): **part 1 (the press) BUILT behind `Bot.Reflex` 0** (B 93e18b5, CI green; hash 5afd20dc unchanged; flag 1 measured inert, 0 reflexes / 12 sets) → **R-210** (yield vs reflex in the game) + **A-202** (keep it BUILT; A-062 = mode 2 next);
+  - fix 2 (a reflex press when a ball comes at a bot with no call) + A-062 (a backup may dive): **part 1 (the press) BUILT behind `Bot.Reflex` 0** (B 93e18b5, CI green; hash 5afd20dc unchanged; flag 1 measured inert, 0 reflexes / 12 sets) → **R-210 CLOSED** (B 10eb9df2: yield vs reflex in the game) + **A-202** (keep it BUILT; A-062 = mode 2 next);
   - fix 3 **on the board-0 path** (`Bot.IntentBoard` is KILLED, so don't revive it): a cell whose nearest bot is taken goes to the next-nearest free bot, not dropped (BotBrain:6314);
   - fix 4 (cover holds through the dig: `setPhase("transition")` must not reset everyone);
   - fix 5 (`prevOwner` in both `BotTeam.call` sites).
