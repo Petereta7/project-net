@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 
+- **Reminder (human 9:18 AM Dec 6): newer information overwrites old** (a new measurement / pick / finding replaces the older decision on the same point; note "was …, replaced").
 ## Standing reminders (keep this file ≤ 15 KB: archive older notes to `archive/STATE-notes-*.md`)
 - **Order lines hold the CURRENT order only.** When updating a lane's line, replace it; move the old line to the log archive (the scheduled runs were appending "(x AM line:)" history and the header hit 30 KB).
 - **Human back 6:40 AM PST Dec 6** (asleep 11:50 PM – 6:40 AM). Live check-ins resume.

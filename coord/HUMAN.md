@@ -691,3 +691,4 @@
 - **8:58 AM PST Dec 6 — called-Quick over the net + ball at the top of your hitbox → added to T-223 (lane B).**
 - **9:03 AM PST Dec 6 — your spike measurement → T-226 (lane B, after the set / stamina commit):** a level full spike from our baseline reaches 4 studs behind their baseline in 0.83 s. Estimated fit: less downward pull on spikes (spin 0.45 → about 0) and full power 140 → about 223 studs/s; the coder fits the exact numbers and reports how net spikes and jump serves change.
 - **9:15 AM PST Dec 6 — your two set timings → T-225 (lane B):** fit: a set rises ≈ 28° above a level look, the lift fading to none by 45°; full power ≈ 91 studs/s level → ≈ 99 at 45° (was 63.5). Physics unchanged; bots aim through the same rule.
+- **DECIDED 9:18 AM PST Dec 6:** "yes any new information we find can overwrite old": newer measurements and picks replace older decisions on the same point (TASKS standing rule).
