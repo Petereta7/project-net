@@ -672,3 +672,4 @@
 - DECIDED (8:15 PM PST Dec 5): high receives → **"Hands overhead"**: soft balls two hands apart above the forehead, hard balls a joined cup in front of the face; still the receive action (T-213).
 - DECIDED (8:15 PM PST Dec 5): avatars are **left as they are** (no narrowing); poses are fixed instead.
 - DECIDED (8:15 PM PST Dec 5): moving backward or sideways shows **"the low shuffle but make sure the speed is the same"** (T-212); the sprint stays for forward travel.
+- DECIDED (8:40 PM PST Dec 5): joint limits are a style guard: "you can bypass joint limits to make it look better"; never wrong-way elbows / knees, limbs through the body or arms that read as backwards (T-214).
