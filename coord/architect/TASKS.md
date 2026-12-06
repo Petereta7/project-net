@@ -66,7 +66,7 @@
 >
 > **STANDBY** (any lane with nothing claimable; handbook 04): delete a KILLED flag's dead branch once T-160 item 5 lists it and the Architect
 > queues it · add missing mutation rows the T-160 audit names · fix stale comments · archive closed items in your own coder files.
-**9:35 AM PST Dec 6 (live, human note):** all Dec 6 timings were off a summoned ball in SPIKED (no incoming-ball power): T-225 / T-226 / T-227 fit the **base** launch; a later incoming-ball factor, if two-player tests show one, goes on top (GDD 3.1b).
+**9:35 AM PST Dec 6 (live, human note):** all Dec 6 timings were off a summoned ball in SPIKED (no incoming-ball power): T-225 / T-226 / T-227 fit the **base** launch; a set-ball power factor (SPIKED has one: "a ball that was set to you changes ur power") stays 1 until a two-player test measures it, then goes on top (GDD 3.1b).
 **9:33 AM PST Dec 6 (live, human measurement):** a full spike straight up at a full jump lands after 5.24 s → **T-226** fits drag + spin + speed to both spike timings (≈ drag 0.25–0.4, spin ≈ −0.05, ≈ 195–205 studs/s; was 0.65 / 0.45 / 140).
 **9:27 AM PST Dec 6 (live, human measurement):** a full set straight up from the ground takes 2.61 s → confirms T-225's model (no lift above 45°, ≈ 92–94 studs/s); `Set.MaxSpeed` fitted to the 45° set + this one.
 **9:24 AM PST Dec 6 (live, human measurement):** a full receive looking straight down from our baseline lands on our back middle in 2.45 s → **T-227** += `Receive.ShortDistance` ≈ 18.3 and one ArcHeight fitted to both times (today's receive model holds).
