@@ -732,3 +732,8 @@
 
 <!-- moved verbatim from the TASKS header, 10:15 AM PST Dec 6 (header size) -->
 
+<!-- moved verbatim from the TASKS header, 10:33 AM PST Dec 6 (header size) -->
+**9:03 AM PST Dec 6 (live, human answer):** the spike: a level full spike from our baseline reaches 4 studs **behind** their baseline in **0.83 s** (his measurement) → **T-226** (B, after T-222 + T-225): fit `BallFeel.Spike.Spin` (≈ 0.45 → 0–0.05) and `Spike.MaxSpeed` (≈ 140 → 223) with the drag kept.
+**9:07 AM PST Dec 6 (scheduled check-in):** reviewed 1cb268f..a463f09. CI green on 296f8da. **C 296f8da (T-219, human)** → **ACCEPTED**: the camera ray passes through every character (bots, dummies, players) via the Characters collision group; 2 rows, 2 / 2 mutants; hash unchanged; Studio check in A's batch. C claimed T-220 (a463f09). No rebalance (B ≈ 6 h with the human tuning items, C ≈ 5 h, A ≫ 4 h).
+**9:07 AM PST Dec 6 (live, human measurement):** a level full set from our baseline reaches 2 behind their 10-ft line in 1.37 s → needs ≈ 28° of built-in lift at ≈ 91 studs/s, which conflicts with "45° lands back middle"; **T-225 item 2 on hold** pending a timed 45° set from the human; T-222 + the set box go ahead.
+**9:13 AM PST Dec 6 (live, human measurement):** a timed 45° full set (2.07 s, back middle) → with the level one (1.37 s, 2 behind the 10-ft line) the fit is a set lift ≈ 28° fading to 0 by a 45° look and full power ≈ 91 → 99 studs/s; **T-225 item 2 released** with that model (bots invert it in `setLaunchFor`).
