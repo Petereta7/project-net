@@ -2479,7 +2479,8 @@ return function(test)
 	-- Q-152 (found by T-209's probe, not fixed there: BotDriver.glideView is a lane B file): the same scene 2 studs
 	-- behind the wall with the run released at take-off and no glide. The arc brakes from its release (hold / accel), but
 	-- glideView hands the map a steer only for a glided arc, so the map keeps the stored velocity: all six faces disagree
-	-- (blue picks miss by <= 0.1, red picks touch). Pending until glideView carries the release.
+	-- (blue picks miss by <= 0.1, red picks touch). T-218 (A-203): glideView reads the release as its steer list.
+	-- Mutation (T-218): glideView's old `if not air.steer then return 0, nil end` -> this row fails (six faces).
 	test(
 		"Q-152: a released, never-glided block arc braking at the freeze: the map and the pick check agree",
 		function()
@@ -2487,9 +2488,58 @@ return function(test)
 			expect.truthy(facts.rootX > BotDriver.NET_MARGIN + 0.5, "clear of the wall")
 			expect.truthy(facts.velX > 5, "still braking at the freeze")
 			expect.equal(#fails, 0, table.concat(fails, "; "))
-		end,
-		{ pending = "T-209 follow-up (Q-152): glideView carries a released arc's braking" }
+		end
 	)
+
+	-- T-218 (A-203): the release alone goes through glideView's one loop: a freeze before it gives the entry still to
+	-- come (at = hold - tau), one after it the target in force (at = 0); lean 0 (no glide); an arc with no release keeps
+	-- (0, nil) (the plain motion); and the list the map brakes by is the one airCarry brakes by (Bot.AirAccel).
+	test("T-218: glideView reads a released, never-glided arc as its release; no release -> nil", function()
+		local accel = Tune.get("Bot.AirAccel")
+		local air = {
+			t0 = 10,
+			start = Vector3.new(6, 3, 0),
+			hvel = Vector3.new(-20, 0, 4),
+			vy0 = 20,
+			landAt = 0.8,
+			block = true,
+			spike = false,
+			hold = 0.05,
+			accel = accel,
+		} :: any
+		local lean, steer = BotDriver.glideView(air, 10.02)
+		expect.equal(lean, 0, "no glide: upright")
+		expect.truthy(steer ~= nil and #steer == 1, "before the release: one entry")
+		local s = (steer :: any)[1]
+		expect.near(s.at, 0.03, 1e-9, "at = hold - tau")
+		expect.equal(s.target, Vector3.zero)
+		local lean2, steer2 = BotDriver.glideView(air, 10.2)
+		expect.equal(lean2, 0)
+		expect.truthy(steer2 ~= nil and #steer2 == 1, "after the release: one entry")
+		expect.equal((steer2 :: any)[1].at, 0)
+		expect.equal((steer2 :: any)[1].target, Vector3.zero)
+		expect.equal(air.steer, nil, "glideView doesn't write the arc")
+		-- The map's motion from the freeze equals the driver's carry from the same tau, before and after the release.
+		for _, tc in { 10.02, 10.2 } do
+			local tau = tc - air.t0
+			local off0, v0 = BotDriver.airCarry(air, tau)
+			local _, st = BotDriver.glideView(air, tc)
+			for _, dt in { 0.01, 0.1, 0.3 } do
+				local off1 = BotDriver.airCarry(air, tau + dt)
+				local mapOff = JumpMath.steer(v0, dt, st :: any, accel)
+				expect.truthy(
+					((off1 - off0) - mapOff).Magnitude < 1e-6,
+					`tc {tc} dt {dt}: map {mapOff} vs carry {off1 - off0}`
+				)
+			end
+		end
+		local plain = table.clone(air)
+		plain.hold = nil
+		plain.accel = nil
+		local lean3, steer3 = BotDriver.glideView(plain, 10.2)
+		expect.equal(lean3, 0)
+		expect.equal(steer3, nil, "no release: the plain motion")
+	end)
 
 	-- R-155 (C's Q-071 run, seed 8522 crn=1, pre-R-153 tree): a blue (receive) cell whose flown path missed the receive
 	-- box by < 2e-5 stud. The map's finest pieces decide by the plain chord; the pick check flies 0.25-stud chords; the

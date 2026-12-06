@@ -2382,3 +2382,26 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **No Studio** (flag stays 0). The owed lane-A rows for mode 2 (A-202 runtime trigger entry, R-210's row) are **dropped**: they were
   only owed if mode 2 was flipped.
 - **Next (B):** T-218 → the CommitMatch 2 re-run + flip (A-201 / A-194) → R-077 item 4 → T-204 → the SHARED POOL.
+
+### T-218 — DONE (Coder B)
+- **What (A-203, one code path):** `BotDriver.glideView` (src/shared/BotDriver.luau ~134–158) now takes
+  `air.steer or (if air.hold and air.accel then { { at = air.hold, target = Vector3.zero } } else nil)` and runs it through the
+  existing loop: a freeze before the release gives `{ at = hold − tau, target = 0 }`, one after it `{ at = 0, target = 0 }`; lean stays
+  `airLean` (0 with no glide; it reads `air.steer`, which glideView never writes). No release (`hold` nil) → `0, nil` (the plain motion).
+- **Checked (line numbers on this tree):** the arc's `accel` is `Tune "Bot.AirAccel"` (BotDriver ~393, set with `hold`), and
+  `airCarry` (~92–101) brakes a steer-less arc by `JumpMath.carry(hvel, tau, hold, accel)`; the client's payload reader gives any steer
+  list `accel = Tune "Bot.AirAccel"` (StillpointMath ~664–681: `parseSteer`, then `accel = if steer then Bot.AirAccel`), so the map
+  brakes at the same constant. `BotService:GetFreezeDefenders` (~2953 / payload ~2980) and the pick-check copy (~2269 / ~2286),
+  `MatchSim.mapDefenders` (~1875 / ~1886) and its check copy (~2131 / ~2147) already pass `steer` through; no change there. A landed
+  arc's steer is ignored by the reader (`if airborne`, StillpointMath ~666).
+- **Rows (tests/BotDriver.spec):** C's pending "Q-152: a released, never-glided block arc braking at the freeze…" is **live** and passes
+  (all six faces agree, map vs check); new "T-218: glideView reads a released, never-glided arc…": before the release (at = 0.03 =
+  hold − tau), after it (at = 0), lean 0, `air.steer` untouched, the map's `JumpMath.steer(v, dt, list, Bot.AirAccel)` = the driver's
+  `airCarry` difference within 1e-6 at dt 0.01 / 0.1 / 0.3 from both freezes, and no release → nil. Glided arcs: the existing T-104 /
+  BlockGlide rows unchanged (pass). **Mutation:** the old `if not air.steer then return 0, nil end` → both rows fail (1 / 1 killed).
+- **Measure:** `default_hash --record` → **5afd20dc unchanged** (inputs 1e1ed5b20c41 on the final tree, rebased onto 05f1b2f5 incl. C fa4174f2 / T-210 part C and A c95c7011 / T-202 part 2d; tools/default_hash.txt in this commit): the
+  default's hash seeds have no pick frozen inside a released, never-glided arc's braking (C's probe found 0 in the five Q-150 seeds
+  too). The CommitMatch 2 960-set arm (A-201 / A-194) runs on top of this next and is where the change can show.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** on the final rebased tree (test_all 979 passed + 2371 cached + 2 pending = 3352, affected 102 of 302; only WARN: the Architect's TASKS header size). The `:: any` cast (a type-only fix for luau-lsp) and the rebase each changed sim inputs, so the hash was re-measured after each: 5afd20dc every time.
+- **No Studio** (server / sim map only; nothing owed to lane A).
+- **Next (B):** the CommitMatch 2 re-run + flip (A-201 / A-194) → R-077 item 4 → T-204 → the SHARED POOL.

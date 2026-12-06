@@ -130,9 +130,13 @@ end
 -- T-104 part 2: a block arc's glide as a freeze payload carries it (Types.FreezeDefender lean / steer) at game time
 -- `t`: the lean held at t, and the steer targets still to come relative to t (seconds after t; the target in force at
 -- t first, at 0), so the map moves the root exactly as the arc does (no new read after the contact: the steer is
--- fixed by then). (0, nil) with no glide.
+-- fixed by then). (0, nil) with no glide and no release.
+-- T-218 (A-203): a released arc that never glided (hold + accel, no steer) is read as the list steerAir would start
+-- with, its release alone ({ at = hold, target = 0 }), through the same loop: the map brakes it at Bot.AirAccel as
+-- airCarry does (JumpMath.carry's release = JumpMath.steer's single zero target from hold).
 function BotDriver.glideView(air: Air, t: number): (number, { { at: number, target: Vector3 } }?)
-	local steer = air.steer
+	local steer: { { at: number, target: Vector3 } }? = air.steer :: any
+		or (if air.hold and air.accel then { { at = air.hold, target = Vector3.zero } } else nil)
 	if not steer then
 		return 0, nil
 	end
