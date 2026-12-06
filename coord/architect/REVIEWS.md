@@ -17,6 +17,15 @@
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
+### R-210 — minor (review of R-069 fix 2 part 1 @ 93e18b5, 12:15 AM PST Dec 6 scheduled run; classes K (order inside one frame) / L (two claimants for one ball); Coder B, before any `Bot.Reflex` flip and before mode 2's game rows) — in the game a bot that yields its ball to a human can take it straight back as a reflex press on the same frame
+- **Where:** `src/server/Services/BotService.luau` `step()` runs `yieldToHuman()` then `reflex()` (line ~2711); `reflexAdapter.claimed` (line ~1872) and `BotDriver.reflexTeam` (`src/shared/BotDriver.luau`, the `claimed(team, b.pos, g)` call).
+- **Problem:** `yieldToHuman` tests the human against the bot's **task goal** (the planned contact spot) and turns the bot's task into `base`. The reflex gate then sees no teammate claim, and `reflexFree` accepts that same bot (task `base`, no `pressAt`). `claimed` tests the human against the bot's **current position** `b.pos`, which is up to a run away from the contact spot. So a bot still more than `Bot.HumanClaimRadius` (6) from the human, whose standing box the ball crosses within 0.6 s, gets a reflex press on the ball the human just claimed with the stance: the steal A-047 forbids. The sim has no humans, so the 12-set sweep can't show it. Harmless at `Bot.Reflex` 0; it must be fixed before mode 2 (a dive is a bigger steal) is measured in the game or any mode is flipped.
+- **Fix (exact):**
+  1. `BotDriver.reflexTeam`: call `claimed(team, p, g)` with the **entry point** `p` (the ball where this bot would play it), not `b.pos`. In `BotService`'s hook keep the same test (human in bump stance within `HumanClaimRadius` of the point, `humanReadout`). Rename the parameter `at` in `ReflexAdapter` and say "the ball point this bot would play".
+  2. A bot that yielded on this ball is not a reflex candidate for it: `yieldToHuman` stamps `b.yieldedBall = <the live trajectory>` (identity of the `GetLiveTrajectory()` table); `reflexFree` (via a new optional adapter hook `yielded(id, traj): boolean`, or the Body field read directly) refuses that body while the live trajectory is the same table. A new ball clears it implicitly.
+  3. The same two rules apply to mode 2 (A-202).
+- **Rows (`tests/Reflex.spec`):** (a) a fake `claimed` that records its arguments → it receives the entry point, not the body position (mutant: pass `b.pos` → fails); (b) a body marked yielded on the live ball → no reflex, the same body on a new ball → reflex (mutant: drop the check → fails); (c) the existing "claimed → not" row unchanged. Flag 0 hash 5afd20dc unchanged; flag 1 sweep stays 0 reflexes.
+
 ### R-209 — minor ×3 (found by the rig-shoulders research, 8:15 PM PST Dec 5; Coder A, small, before T-208's shoulder offsets) — shoulder / limb offsets are handled inconsistently, so a pose that moves the shoulder joint would solve and draw differently
 - **Status:** OPEN, **Coder C** (moved from A at the 9:20 PM rebalance), after T-214, before T-208 part C (pure + rows, no Studio).
 - **Where (verify each before fixing; found by reading, not run):**
@@ -63,7 +72,7 @@
 - **R-073: CLOSED** (archived).
 - **R-063 — major, lane B:** fix 3 **IN CODE** behind `Bot.DiveSearch` 0 (B 31efbe5; mirror sweep dig +7.9 / side-out −6.0) → **A-187 one-team arm decides the flip.** Original text: fix 3, the **dive search**. `diveStart` is still one point, one timing and one direction, tried only when the receive is infeasible. Build `diveOptions` (several times × directions, including a pre-dive), scored like the receive options, behind a new flag `Bot.DiveSearch`. Also report the pass-distance metric. This is the human's own complaint ("even a human could dive to those spots and the bots don't even try") and the PERFECT BOTS rule applies. Phase standard + 60 × set sweep vs a9923504; flip only if dig / side-out don't drop.
 - **R-069 — major, STILL OWED, lane B, after R-063:**
-  - fix 2 (a reflex press when a ball comes at a bot with no call) + A-062 (a backup may dive);
+  - fix 2 (a reflex press when a ball comes at a bot with no call) + A-062 (a backup may dive): **part 1 (the press) BUILT behind `Bot.Reflex` 0** (B 93e18b5, CI green; hash 5afd20dc unchanged; flag 1 measured inert, 0 reflexes / 12 sets) → **R-210** (yield vs reflex in the game) + **A-202** (keep it BUILT; A-062 = mode 2 next);
   - fix 3 **on the board-0 path** (`Bot.IntentBoard` is KILLED, so don't revive it): a cell whose nearest bot is taken goes to the next-nearest free bot, not dropped (BotBrain:6314);
   - fix 4 (cover holds through the dig: `setPhase("transition")` must not reset everyone);
   - fix 5 (`prevOwner` in both `BotTeam.call` sites).

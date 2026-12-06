@@ -1,3 +1,49 @@
 # Weekly look-back (Architect; newest block on top; procedure in docs/handbook/09-architect-review.md, "Learning loop")
 
-(First block due on the first run after Sunday Dec 6 00:00 PST.)
+## Week of Sun Nov 29 – Sat Dec 5, 2026 (written 12:15 AM PST Dec 6, scheduled Architect run)
+
+Window: 2026-11-29 00:00 PST → 2026-12-06 00:00 PST. Counts come from a throw-away script over the repo (git log, the R headers in
+`coord/architect/REVIEWS.md` + `archive/*.md`, STATE's ID counters at both ends) and the GitHub Actions runs on `main`. **T-217** turns
+the script into `tools/weekly_lookback.py` so next week's numbers are one command.
+
+**Volume:** 1 817 commits · 120 reviews (R-090 … R-209) · 101 tasks (T-115 … T-215) · 125 answers (A-077 … A-201) · 441 CI runs on main.
+
+**1. R-### by bug class and by lane**
+- Severity: 22 major, 77 minor, 1 nit, 7 blockers (R-156 live game; R-158, R-160, R-177, R-178, R-185, R-188 red main), 13 closed headers with no severity left.
+- Class (RUN.md A–L, 69 of 120 tagged): **D exit paths 25**, F frame rate 13, C prediction / feedback 12, K replication order 12,
+  A time base 7, B mirrored timed state 5, G latency 3, E clock 2, H multiplayer 2, I untrusted input 1, J 0, L 0 (some R carry two).
+  **51 untagged**: mostly "sim ≠ game / one model" (bot planner vs body vs game), test-infra and red-main lint items.
+- Lane (first lane the section names; approximate): A 37, C 38, B 28, unattributed 17.
+- Reading: exit paths are the repeat offender even with lesson L6's rows; the untagged half hides the "one model" class (planner ≠ body ≠ game), which drove most of B's majors.
+
+**2. Red main** (CI workflow on `main`: a failure until the next success): **10 stretches, median 19.5 min, max 45 min, total ≈ 3.3 h.**
+| failing head | cause | to green |
+|---|---|---|
+| 5b78ee4 (C, T-123 slice 0c) | sweep cache keying (R-158) | 20 min |
+| 95b5e18 (T-128) | a SetterCall row lost its natural case after another lane's rebase | 4 min |
+| 161ffe6 (C, T-130) | STATUS-C heading failed the CoordFiles lint (R-160) | 27 min |
+| 5f03d10 (A, T-139) | not bit-identical: PoseBench.spec (R-177) | 23 min |
+| 2f6bef7 (A, R-177 addendum) | STATUS heading lint again (R-178) | 20 min |
+| 7a6e596 (B, T-139 suspect 5) | a row pinned the old write pattern | 6 min |
+| d81efdb (B, A-151) | new rows failed on the one-ball default (R-185) | 13 min |
+| a0f7dd6 (A, A-157) | SpikeFit tap touchdown row | 45 min |
+| 92cb57d (B, A-164 step 3) | FLAG tag on the value line (R-188 → L3, FlagLedger spec) | 19 min |
+| 450d06f (C, T-174 part 1) | iter_report rows | 18 min |
+- No red main since Dec 5 10:53 AM. The STATUS-heading lint pair (R-160, R-178) has not recurred since Dec 1.
+
+**3. Rework:** 15 of the 32 tasks named in an R header got two or more R (upper bound: some pairs came from one review run).
+Most: T-118 (4), T-120 (4), T-202 (3). The bot / one-model tasks dominate.
+
+**4. Task time** (a lane's claim commit → its first delivery commit for that ID; both stamps from the Coder's own commits, L12):
+97 pairs, **median 0.43 h** (p25 0.26, p75 0.82, max 3.7). By lane: A 0.40 h (45), B 1.02 h (19, long sweeps), C 0.34 h (33).
+
+**5. Tokens per unit** (STATUS-C's T-174 part 1 table, 7 days to Dec 5 02:22 PST; the next table is due ~Dec 12):
+A 669.6 Mtok over 118 WORKED (5.67 / unit; IDLE 76 Mtok = 11 %), B 364.5 (5.06), C 303.8 (5.06); cache reads ≈ 97 %; ≈ $893 API-equivalent.
+The idle gate (T-174 part 2) landed after that window; next week's table shows whether IDLE cost fell.
+
+**Checks queued (L0):**
+- **T-216** — class D exit-path lint: per-character state in a client controller is reset on respawn or says `-- persists:` (SHARED POOL 8).
+- **T-217** — new R headers must name their class (coord_lint) + `tools/weekly_lookback.py` (SHARED POOL 9).
+- Lessons: **L15** added (untagged reviews); L6's check column will name T-216 when it lands.
+
+
