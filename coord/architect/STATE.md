@@ -1,11 +1,11 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** f707d37 (live 7:00 AM Dec 6: T-210 part C in code; order lines trimmed to current only) — earlier: 9e8ad59f (scheduled 6:10 AM Dec 6: T-208 part A step 1 IN CODE → R-216 (A, minor); `Bot.Reflex` KILLED accepted; ActionController spot-check clean) — earlier: 20bc92e2 (5:05 AM Dec 6), f8b1f96c (4:15 AM Dec 6), 73a7258d (3:05 AM Dec 6) — older chain in `archive/STATE-notes-dec4-to-dec5.md` (end).
+- **Last reviewed commit:** 05f1b2f5 (scheduled 7:15 AM Dec 6: T-202 part 2d IN CODE → Q-158 A-209 + R-218 (A, minor, class F); CharacterController spot-check → R-217 (C, minor, class D)) — earlier: f707d37 (live 7:00 AM Dec 6: T-210 part C in code; order lines trimmed to current only), 9e8ad59f (scheduled 6:10 AM Dec 6), 20bc92e2 (5:05 AM Dec 6), f8b1f96c (4:15 AM Dec 6) — older chain in `archive/STATE-notes-dec4-to-dec5.md` (end).
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-219
-- **Next review ID:** R-217
-- **Next answer ID:** A-209
+- **Next review ID:** R-219
+- **Next answer ID:** A-210
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
@@ -28,6 +28,12 @@
 - Older notes: `archive/STATE-notes-dec4-to-dec5.md`, `archive/STATE-notes-nov29-to-dec4.md`, `archive/STATE-notes-to-nov29.md`.
 
 ## Notes to future self
+- 7:15 AM PST Dec 6 scheduled run (15:10Z): range f707d37..05f1b2f5 (A c95c7011 T-202 part 2d, claim 05f1b2f5 R-216; the rest were my own live 7:00 AM commits). Clone again detached + stale local main ("50 / 50"; shallow): `checkout -B main origin/main` was enough.
+  - **T-202 part 2d IN CODE** (tcEase; only the two weights read tcRead). **Q-158 → A-209:** keep; snap when the switch leaves this frame's weights unchanged; no weight rate cap; earlier-contact cases = readout rows; T-208 part A's 12° rows carry the flat-ball cases.
+  - **R-218** (A, minor, class F): per-frame `TcJump` + a drifting tc (moving root) → re-ease every frame at 30 / 60 fps, not 144. My Python sim of `tcEase` (scratch, not kept): drift 0.8 s/s → |w(read) − w(raw)| 0.39 / 0.60 / 0; the second-difference switch test (skip the frame after a switch) → 0 at all rates, steps still ease. Also the drift branch's `dur` re-cap.
+  - **Spot-check CharacterController → R-217** (C, minor, class D): Died leaves sprint / block / stance / Recharge on the server for the 5 s respawn (sprint drain ≈ 61); jump charge through death. **Next spot-check: BodyAnimator**, then TouchService.
+  - CI green (c95c7011 CI + coord-lint). HUMAN.md / RUN_RESULTS / picks: nothing new. Human is back (6:40 AM) but nothing needs him: no push notification. No WebFetch (no new Roblox API; `Players.RespawnTime` default 5 s is standard).
+  - **Watch:** A's R-216 (claimed) → R-218 + A-209 → T-208 part A step 2; B's T-218 (claimed 06:13); C's R-215 (claimed 06:24) → R-217.
 - 6:10 AM PST Dec 6 scheduled run (14:10Z): range 20bc92e2..9e8ad59f (A 9fb30348 T-208 part A step 1, claim de211c72 T-202 part 2d; B 9e8ad59f A-202 decision arm). Clone was detached with a stale unrelated local main: `checkout -B main origin/main` (NOT `checkout main`, which reads the stale Dec 4 STATE). `reset --hard` is refused by the auto-mode classifier: don't use it.
   - **T-208 part A step 1 IN CODE** (flag `Anim.ReceiveContact.Rigid` 0). **R-216** (A, minor): skip `rigidReceive` on throttled frames (`hipsShifted(pose, rcHip)` + prev); `ReceiveContact.limitPair` (one fraction for both arms); row 52 asserts the shape per frame; cost readout µs vs solvePlatform.
   - **`Bot.Reflex` KILLED (kept) accepted** (dig +0.2 [−0.4, 0.8]); R-069 now only fix 3 (CommitMatch 2 after T-218). Handbook 07 rows added; undecided 3 of 4.
@@ -47,16 +53,3 @@
   - **B c9ff2014 OK** (no R). Watch the **decision arm** (a68069eb): FLIP 2 needs dig up, receiving side-out CI incl. 0 or better, point share not down, 0 invariant fails; else KILL the whole flag. A flip changes the default hash.
   - **Spot-check ServeService → R-214** (C, minor). WebFetch of create.roblox.com was not approved in time (unattended run): RemoteEvent:FireClient on a departed Player left unverified; R-214's fix doesn't depend on it. **Next spot-check: BallRenderer**, then ActionController.
   - CI: d68f42a4, d82f97d7, 6cbba704 green; c9ff2014 cancelled (covered). C quiet 97 min on T-213 part C (claim past 90 min; no lane dry, left with C; if still quiet next run, the SHARED POOL rule applies). Lanes: A ≫ 4 h, B ≈ 5 h, C ≫ 4 h. HUMAN.md / picks: nothing new. Human asleep: no push notification.
-- 3:05 AM PST Dec 6 scheduled run (11:05Z): range 4cbc1ba1..73a7258d (C 87a88b46 R-209 items 2 + 3, claim 1c9c1d83 T-213 part C + R-213; B 10eb9df2 R-210, claim 73a7258d A-202 runtime trigger). Clone again detached + stale local main ("50 / 50"): `checkout -B main origin/main`.
-  - **R-209 CLOSED + archived** (mirror flips a limb offset's X; `clampJoint` bounds non-Root offsets at `Anim.JointOffsetMax` 0.5 via Tune; Root free; 6 / 6 mutants). **R-210 CLOSED + archived** (entry-point claim; `yieldedBall` table identity = `reflexAdapter.ball`'s; 2 / 2 mutants). R-213 not in 87a88b46 → in C's T-213 part C claim.
-  - CI: 5abcea5e, 87a88b46, 10eb9df2 all green (coord-lint green on the claims).
-  - **Spot-check TouchService** (A–L): clean, no R. **Next spot-check: ServeService**, then BallRenderer.
-  - Lanes: A ≫ 4 h, B ≈ 5–6 h, C ≫ 4 h: no rebalance. HUMAN.md / QUESTIONS / picks: nothing new. Human asleep: no push notification.
-  - **Watch:** B's A-202 runtime trigger (one diver per team per ball across plan + runtime; R-210 rules carried; human owner never; 30 / 60 / 144 rows); C's T-213 part C (+ R-213); A's T-208 items 3 + 4 pure, part 2d + R-212.
-- 2:10 AM PST Dec 6 scheduled run (10:09Z): range 91e95171..4cbc1ba1 (A bc38f200 part 2c Studio session, 2853351f R-209 1 + 4, 55935796 + d5f84a53 T-208 item 1, claim ec1c4546 items 3 + 4; C dd55f6f9 T-214, claim 8209a641 R-209 2 + 3; B 5abcea5e mode 2 plan-time half, claim 4cbc1ba1 R-210). Clone: detached on an old shallow origin/main with a stale local main ("diverged 50 / 50" = shallow graft) → `checkout -B main origin/main` + `fetch --deepen=300`; no add_repo tool.
-  - **T-214 ACCEPTED** (archived). Knees −145 (not −155) accepted. ArmReach stays on ClinicalLimits until T-208; **PoseGuard 0 fails on the receive layer is now a T-208 row** (28 / 72 grid balls fold arms into the chest / head today).
-  - **A-204** (Q-153): pre-start pop → T-202 part 2d (0.067 s time-based blend-in) + R-212; touch hips pop → T-208 part A rows; bots / replay per-arm row in T-208's re-shoot (> 1.5 → own item). T-202 ACCEPTED only after those + the 2-client strip. **A-205** (Q-154): 12° fails pops (code boundaries), authored whips are FAST info; serve 110° snap → T-211 with / without for the human; §8 doc line updated. **A-206** (Q-155): shape rows (spacing, elbows ≥ 170 from tc − 0.15, V carried whole, flat / symmetric platform).
-  - **R-211** (A): rigid step needs both pivots on torso X → item 2 tilt through the Waist + skew guard. **R-212** (A): pre-started Receive has no exit if the touch never comes (BodyAnimator spot-check, classes C / D; os.clock there is only the replay warm-up CPU budget, OK). **R-213** (C): stale comment.
-  - **B 5abcea5e OK**; A-202 addendum: keep the plan-time half in mode 2; one mode-2 diver per team per ball across plan + runtime.
-  - CI: dd55f6f9 green; **5abcea5e CI was in progress: check it next run.** Lanes A ≫ 4 h, B ≈ 6 h, C ≫ 4 h: no rebalance. Captures line appended to HUMAN.md (no push: human asleep, nothing for him to act on).
-  - **Next spot-check: TouchService**, then ServeService. **Watch:** A's T-208 items 3 + 4 pure, part 2d + R-212; C's R-209 2 + 3 (+ R-213); B's R-210 → runtime trigger.
