@@ -1241,6 +1241,47 @@ function ReceiveContact.limitAngles(prev: { number }?, next: { number }, cap: nu
 	return out
 end
 
+-- R-216: the joined platform's step limit. Both arms move ONE fraction k of their step (k = min(1, cap / |delta|) over
+-- every angle of both arms), so a joined target stays joined while the cap binds, and a split `prev` (a per-hand frame
+-- before the rigid one) closes toward the target steadily. Either arm without a `prev`: `solved` unchanged. A NaN
+-- delta: no move (k = 0).
+function ReceiveContact.limitPair(
+	prev: { [string]: { number } },
+	solved: { [string]: { number } },
+	cap: number
+): { [string]: { number } }
+	local l0, r0 = prev.Left, prev.Right
+	local l1, r1 = solved.Left, solved.Right
+	if l0 == nil or r0 == nil or l1 == nil or r1 == nil then
+		return solved
+	end
+	local k = if cap == cap then 1 else 0 -- a NaN cap: no move
+	local function bound(a: { number }, b: { number })
+		for i, v in b do
+			local d = math.abs(v - (a[i] or v))
+			if d ~= d then
+				k = 0
+			elseif d > 1e-9 then
+				k = math.min(k, cap / d)
+			end
+		end
+	end
+	bound(l0, l1)
+	bound(r0, r1)
+	if not (k >= 0) then
+		k = 0
+	end
+	local function step(a: { number }, b: { number }): { number }
+		local arm = table.create(#b)
+		for i, v in b do
+			local p0 = a[i]
+			arm[i] = if p0 == nil then v elseif k <= 0 then p0 else p0 + k * (v - p0)
+		end
+		return arm
+	end
+	return { Left = step(l0, l1), Right = step(r0, r1) }
+end
+
 -- One frame of the pre-contact layer on the drawn path `traj` at its time `t` (the drawn ball's server time): predict,
 -- spring pc, place the platform on the smoothed ball along the platform normal, weight it by the IK envelope x the
 -- reach gate. Once the closest approach is behind (the scan's best is its first sample), the last contact time and

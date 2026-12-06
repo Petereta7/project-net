@@ -13,6 +13,7 @@ local PRINT_ONLY: { [string]: string } = {
 	-- not print-only, but no absolute budget either: a ratio of two loops timed interleaved on the same machine
 	["Loader.spec.luau"] = "T-124 JIT row: loader vs interpreter ratio (interleaved, min of 3), load cancels out",
 	["Replay.spec.luau"] = "T-086 sampler + encode cost, printed",
+	["ReceiveContact.spec.luau"] = "R-216 cost readout: rigidReceive vs solvePlatform per call over row 51's grid, printed",
 	["StillpointAccuracy.spec.luau"] = "R-050 scan / reference-map times, printed",
 	["StillpointMap.spec.luau"] = "coverage time, printed",
 }

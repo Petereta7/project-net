@@ -1655,7 +1655,11 @@ local function armReach(
 		local prev = st.reachSolve
 		local solved: { [string]: { number } }
 		local rigidSolved: { [string]: { number } }? = nil
-		if rcP.Rigid >= 0.5 then
+		if rcP.Rigid >= 0.5 and skip and prev.Left and prev.Right then
+			-- R-216: a throttled frame keeps last frame's hips and arms; no rigid search to throw away
+			pose, torso = ArmReach.hipsShifted(pose, st.rcHip or Vector3.zero, rigidLegs()), nil
+			t = torsoCF()
+		elseif rcP.Rigid >= 0.5 then
 			local bodyNow = st.rcBody
 			local bodyShift = if bodyNow and bodyNow.prev then bodyNow.prev.shift else nil
 			local moved, s, info = ArmReach.rigidReceive(
@@ -1687,8 +1691,13 @@ local function armReach(
 			solved = rigidSolved
 				or ArmReach.solvePlatform(t, pose, rcTarget, rig, REACH.Soft, rcP.Proximal, rcP.Passes, prev)
 			local cap = ReceiveContact.stepLimit(dt, if path then path.t else now, st.rcTc or math.huge, rcP)
-			for _, side in ArmReach.Arms.Receive do
-				solved[side] = ReceiveContact.limitAngles(prev[side], solved[side], cap)
+			if rigidSolved then
+				-- R-216: one step fraction for both arms, so the joined platform never splits under the cap
+				solved = ReceiveContact.limitPair(prev, rigidSolved, cap)
+			else
+				for _, side in ArmReach.Arms.Receive do
+					solved[side] = ReceiveContact.limitAngles(prev[side], solved[side], cap)
+				end
 			end
 		end
 		for _, side in ArmReach.Arms.Receive do

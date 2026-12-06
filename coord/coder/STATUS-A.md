@@ -7954,3 +7954,50 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
   hit C's Q-157 (T-210), so my question is **Q-158**.
 - **Next (A):** the rest of T-208 part A (12° rows over touch −16 … −4, A-204 item 2 rows, PoseGuard 0 fails, A-206 shape rows),
   then T-213 part A.
+
+### R-216 — FIXED (Coder A)
+- **Fix 1 (throttled frames):** BodyAnimator `armReach`'s rigid branch now checks first for
+  `rcP.Rigid >= 0.5 and skip and prev.Left and prev.Right`. When that holds, the frame uses
+  `ArmReach.hipsShifted(pose, st.rcHip or Vector3.zero, rigidLegs())` with rcHip unchanged and `solved = prev`. It makes no
+  `rigidReceive` call and no `warnSkew`. The non-skip path is as built. Row 52d shows the shortcut changes no frame: on 668 frames of
+  the 10 Studio balls, `hipsShifted(pose, hip)` equals `rigidReceive(…, hip, maxMove 0)`'s body on Root / hips / knees / ankles
+  (worst 0.00e+00).
+- **Fix 2 (joined step limit):** new pure `ReceiveContact.limitPair(prev, solved, cap)`. It computes one fraction
+  `k = min(1, cap / |Δ|)` over the 8 angles and moves both arms by it. Either arm without a `prev` returns `solved`; a NaN delta or
+  NaN cap gives no move. The rigid branch uses it in place of the per-side `limitAngles` loop; the per-hand path keeps
+  `limitAngles`.
+- **Rows (`tests/ReceiveContact.spec`):**
+  - 52 (added): on every w ≥ 0.5 frame at 30 / 60 / 144, hand spacing drift vs the stance ≤ 0.01 and |L − R elbow| ≤ 1e-6. Measured
+    spacing drift 0.0000 at all three rates (0.0000 vs the layer) and elbows 0.
+  - 52b: limitPair tables (a)–(e). **(c) deviation from the review's wording:** the review asks that "the spacing moves toward the
+    joined value every frame and never past it". Hand spacing is not linear in the 8 angles, so that is false even for one fixed
+    fraction. On the case where per-hand and joined differ by 193° in one angle, the spacing rises on 26 of 66 frames at cap 3. The
+    row asserts what limitPair guarantees instead: every angle of both arms closes by the same fraction each frame and never passes
+    its target, and the spacing is exactly joined at the end. The other two cases (89.5° / 51.5°) never rise. All three spacing paths
+    are printed.
+  - 52c (new, the mid-reach `Rigid` 0 → 1 switch): one per-hand frame, then rigid with the per-hand solve as a split prev, 10 balls
+    at 30 / 60 / 144. Every rigid frame steps by one fraction (spread ≤ 3e-13) and never passes its target. The shape is joined on
+    every w ≥ 0.5 frame (worst 2.0e-06). The solved arms' drift at the switch is 1.29–1.34; it rejoins (≤ 0.01) within 9 / 19 / 45
+    frames at 30 / 60 / 144, about 0.3 s. A switch at w ≥ 0.5 itself can't be joined on that frame because the step limit forbids
+    the snap; at 30 fps it was still 0.88 apart at the contact. That is Tune-only and is why the row switches earlier.
+  - 52d: the skip-frame body row above.
+  - 53 (added, source): the skip branch comes before the rigid search, holds the hipsShifted line, and has no rigidReceive /
+    warnSkew; the rigid solve's step limit is `limitPair(prev, rigidSolved, cap)`.
+- **Cost readout (row 51, Lune, 243 points, cold start, two runs):** `solvePlatform` 14.2–14.5 ms per call, `rigidReceive`
+  4.1–4.4 ms per call (**0.3 ×**, under the 4 × bar). Note: both are cold starts with no warm `start` table, interpreted. Live
+  per-hand frames are warm-started from `prev`, so the in-game ratio may be closer to 1; a MicroProfiler read belongs in the re-shoot
+  session. tests/Timing.spec's PRINT_ONLY lists ReceiveContact.spec for the os.clock lint.
+- **Mutants, 4 of 4 killed:**
+  - (m54) limitPair with k per arm → 52b (b) fails.
+  - (m55) BodyAnimator's per-side limitAngles back in the rigid branch → 53 fails.
+  - (m56) skip shortcut removed → 53 fails.
+  - (m57) per-side limitAngles in 52c's pipeline → 52c fails (fraction spread).
+  - Not caught: the same per-side swap in **row 52's pipeline alone** leaves row 52 green. On the 10 balls the cap never binds
+    unevenly once w ≥ 0.5; 52c catches it (the review's fallback).
+- **Hash:** client pose only. check_all's `default hash: 5afd20dc -> 5afd20dc`, unchanged.
+- **Studio:** none (pure + offline; flag still 0).
+- **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (538 s; step 4 local; cache + affected 55 of 302 specs)`; test_all
+  PASS 209 passed + 3141 cached + 1 unaffected + 3 pending = 3354. The first two runs failed: at analyze (limitPair's loop over
+  pairs of tables; rewritten with typed helpers), then at the Timing os.clock lint (PRINT_ONLY entry added).
+- **Next (A):** T-208 part A step 2 (footwork / Travel into the caps, the Waist tilt, the A-206 shape / PoseGuard / 12° rows), then
+  the re-shoot.
