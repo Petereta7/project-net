@@ -161,7 +161,7 @@ before/after timeline in STATUS.
 
 ## 8. Joint limits (range of motion) — never pose past these
 
-> **Rule change (human, 8:40 PM PST Dec 5 2026):** "the joint limit was for realism but you can bypass joint limits to make it look better, it was mainly so that we didnt make weird animations like the arms being backwards". The table below is now the **default** clamp, not a wall. A pose may pass it where that looks better, through a listed style entry with a with / without capture for the human (T-214). What never bends: elbows and knees one way only, no limb through the torso or head, no arm that reads as backwards. The "a value outside the clamp is a bug" rule below applies to **unlisted** values only.
+> **Rule change (human, 8:40 PM + 9:00 PM PST Dec 5 2026):** "the joint limit was for realism but you can bypass joint limits to make it look better, it was mainly so that we didnt make weird animations like the arms being backwards"; then "yea the joint limit is mainly a suggestion but for more impact / better game feel go ahead and bypass it, apply this to all animations". The table below is a **suggestion**, not a clamp: every animation may pass it for impact or looks (T-214's wide style range). What never bends: elbows and knees one way only, no limb through the torso or head, no arm that reads as backwards, no joint snapping more than 12° a frame. The "a value outside the clamp is a bug" rule below no longer applies; only a guard break is a bug.
 
 Source: Physiopedia, *Range of Motion Normative Values* (AAOS clinical reference values; spine = VA limits). Game limit = clinical value
 **+10° margin** (characters are stylised), applied as a clamp in PoseMath to every joint of every pose and blend. R15 mapping uses §0's
