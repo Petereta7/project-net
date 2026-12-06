@@ -2236,3 +2236,49 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
 - **Next (B):** A-062 as `Bot.Reflex` 2 (Q-151): the backup / nearest free member dives (R-063 dive search) once the owner's touch is
   visibly missed (owner contact + 2 × VirtualLatency + 1 frame); `ownersMiss` row (today 0 / 42); one-team arm; then FLIP or KILL.
   Then the CommitMatch 2 flip after C's T-209, R-077 item 4, T-204, the SHARED POOL.
+
+### R-069 fix 2 part 2 (A-062, plan-time half) — backup dive BUILT inside `Bot.Reflex` 2; default hash **5afd20dc** unchanged; one-team arm NEUTRAL; A-202's runtime trigger + R-210 still owed (Coder B)
+- **Pick:** my own claim (R-069 fix 2 + A-062, 22:53 Dec 5); the next step named in Q-151. **A-202 and R-210 landed while the arm ran**
+  (I read them only at the push). What is here is **not yet A-202's mode 2**: A-202 asks for a *runtime* trigger in the driver (owner
+  untouched at contact + 2 × VirtualLatency + 1 frame → the backup, else the nearest `reflexFree` body, dives from where it stands; no
+  human owner; R-210's rules). This commit is the **plan-time** half: the planned backup already exists and decides at the same instant
+  (`BotBrain.backupDecideAt`), so at mode 2 a backup with no press dives at or after that instant. I've kept it inside mode 2 because the
+  driver trigger can reuse it for the "backup" branch. If you'd rather mode 2 be only the runtime trigger, I'll remove it in that commit.
+- **Code (`src/shared/BotBrain.luau`, flag 0 = the old code paths):**
+  - `diveOptions(w, b, traj, untilT, from?)`: an optional earliest dive start (`nil` = now, identical to before: same samples, same
+    `diveAt > now` test).
+  - `BotBrain.reflexMode()` 0 / 1 / 2 (`reflexOn` = mode ≥ 1 unchanged).
+  - `BotBrain.backupDive(w, b, traj, decideAt)`: the R-063 dive search with `from = decideAt` (to the floor), as a `"backup"` task (never
+    `ownsBall`, so sticky / prevOwner / holdCover skip it): run to the start by the press, face and dive along the search's direction,
+    the difficulty's press noise clamped at `decideAt`. A seen owner touch replans the team before the dive, so it only fires on a
+    visible miss.
+  - `backup()`: at mode 2, a backup whose placement found **no press** (cover only) takes `backupDive` instead when one exists.
+  - `Config.Bot.Reflex` comment (mode 2), tag `state:MEASURED`; TuneList `Bot.Reflex` 0..2.
+- **Rows:** `DiveSearch.spec` +2 (the `from` param: nil = now gives the same options, every dive after `from` and its box holds the
+  ball, nothing after the landing; `backupDive`: kind `backup` / not the owner, press ≥ `decideAt` (also with difficulty-0 noise),
+  = the search's dive, goal on the standing height, an early decision still searches to the floor, none after the landing; modes 0/1/2;
+  A-062's decide time). `MatchLog.spec` +1 slow (ownersMiss seed 8502, 20 rallies: backup saves 1 at mode 0 → 3 at 2, a backup Dive
+  touch, 0 rejected, 0 invariant fails). `Reflex.spec` TuneList row → 0..2. **Mutations 7 of 8 killed** (scratch worktree; listed in
+  the DiveSearch header); `diveAt >= earliest` is equivalent.
+- **ownersMiss** (owners never press), seeds 8500–8509 × 20 rallies: backup saves **15 → 28**, backups 15 → 28 (4 on sets), 0 rejected,
+  0 invariant fails. (A-062's old "0 / 42" was already 15 at mode 0 on today's tree.)
+- **One-team arm (A-187 / A-202 rule)**, 60 × set × 4 phases, seeds 8500–8559, teamparams A `{"Bot.Reflex": 2}` / B `{}` then swapped
+  (on 70a9c108, **before T-209**):
+
+  | Reflex 2 team vs default | dig | receiving side-out | first-ball | kill | point share | sets | in-system dig passes |
+  |---|---|---|---|---|---|---|---|
+  | Reflex 2 | 52.5 vs 52.3, +0.3 [−0.4, 0.9] | 67.0 vs 66.6, +0.4 [−0.6, 1.4] | +0.3 [−0.8, 1.4] | +0.3 [−0.3, 0.9] | 50.2 % (+0.4 [−0.4, 1.1]) | 51.6 % (246 / 477) | 30.9 vs 30.6 |
+
+  **Neutral**: every CI spans 0. Backup-task touches in the 960 sets: 1006 Receive, **14 Dive**: the plan-time dive is rare in real play
+  (the planner's own dive search already calls most of these balls). **3 invariant aborts** (8534 p1, 8512 p2 in half A; 8524 p2 in
+  half B), all Stillpoint picks (`blue (block) pick … no defender box`, `red pick … block box`, `red pick … dive box`): the T-209 class,
+  and this run predates C's 002e2715. **Not flipped, not KILLED:** A-202's rule (dig rises, 0 fails) isn't met, but its mode 2 isn't
+  complete yet. The decision arm runs once the runtime trigger is in, on top of T-209.
+- **Flag 0:** `default_hash --record` → **5afd20dc** (on 70a9c108, inputs d9709a8fe13f; again after the rebase onto 8209a641, inputs
+  f7fa20d7cc86; tools/default_hash.txt in this commit).
+- **Checks:** a `check_all` during the arm failed only `Loader.spec`'s JIT timing row (loader 14.8 ms vs 24.6 under the 10-worker
+  sweep load; it passes alone). Final `lune run tools/check_all` on the rebased tree: **PASS: all 7 checks** (test_all 3125 passed + 181 cached + 3 pending = 3309).
+- **No Studio** (bot plan only, flag 0).
+- **Next (B), per the 1:05 AM order:** R-210 (claim test at the entry point; a yielded bot is out) → A-202's runtime trigger (driver:
+  owner miss → backup / nearest free dives; human owner never; rows at 30 / 60 / 144) → the mode 2 decision arm (0 invariant fails) →
+  T-218 → the CommitMatch 2 re-run + flip → R-077 item 4 → T-204.

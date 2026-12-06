@@ -466,7 +466,7 @@ return function(test)
 		end
 	)
 
-	test("R-069 fix 2: TuneList rows (Bot.Reflex 0 .. 1, default 0; Bot.ReflexHorizon)", function()
+	test("R-069 fix 2: TuneList rows (Bot.Reflex 0 .. 2, default 0; Bot.ReflexHorizon)", function()
 		local found: { [string]: any } = {}
 		for _, e in TuneList.Entries do
 			if e.path == "Bot.Reflex" or e.path == "Bot.ReflexHorizon" then
@@ -476,7 +476,7 @@ return function(test)
 		local r = found["Bot.Reflex"]
 		expect.truthy(r ~= nil, "TuneList Bot.Reflex")
 		expect.equal(r.min, 0)
-		expect.equal(r.max, 1)
+		expect.equal(r.max, 2)
 		expect.equal(r.step, 1)
 		expect.equal(Config.Bot.Reflex, 0)
 		local h = found["Bot.ReflexHorizon"]

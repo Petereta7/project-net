@@ -1874,8 +1874,10 @@ function BotBrain.diveOptions(
 	w: World,
 	b: BotView,
 	traj: Trajectory.Trajectory,
-	untilT: number
+	untilT: number,
+	from: number? -- R-069 fix 2 (A-062): the earliest dive start (the backup's decision time); nil = now
 ): { [number]: DiveOption }
+	local earliest = math.max(w.now, from or w.now)
 	local best: { [number]: DiveOption } = {}
 	local margin = BotBrain.WINDOW_MARGIN
 	local sphere = Tune.get("Dive.Shape") >= 0.5
@@ -1900,7 +1902,7 @@ function BotBrain.diveOptions(
 		dirs[k + 1] = Vector3.new(math.cos(a), 0, math.sin(a))
 	end
 	local q = flat(b.pos)
-	local t = w.now
+	local t = earliest
 	for _ = 1, 1200 do
 		t += BotBrain.DIVE_STEP
 		if t >= untilT then
@@ -1948,7 +1950,7 @@ function BotBrain.diveOptions(
 						local at = start + d * lunge
 						local diveAt = t - u
 						if
-							diveAt > w.now
+							diveAt > earliest
 							and math.abs(start.X) <= hl
 							and math.abs(start.Z) <= hw
 							and start.X * b.side >= clear
@@ -4978,6 +4980,16 @@ function backup(
 				return reachW(w, b, q, decideAt - 0.1)
 			end
 		)
+		-- R-069 fix 2 / A-062 (Bot.Reflex 2): a backup with no press (cover only, or no reachable spot) dives instead
+		-- when a searched dive from its decision time on plays the ball (BotBrain.backupDive). Its dive starts no
+		-- earlier than decideAt, so a touch it has seen replans the team first: it dives only on a visibly missed ball.
+		local bdive = if kind == nil and BotBrain.reflexMode() >= 2
+			then BotBrain.backupDive(w, b, w.traj, decideAt)
+			else nil
+		if bdive then
+			tasks[b.id] = bdive
+			return
+		end
 		if spot then
 			local task = receiveTask(w, b, decideAt, spot, target, "backup")
 			task.pressAt = decideAt
@@ -5166,6 +5178,32 @@ BotBrain.REFLEX_CLAIMS = {
 
 function BotBrain.reflexOn(): boolean
 	return Tune.get("Bot.Reflex") >= 0.5
+end
+
+-- Bot.Reflex's mode: 0 = off; 1 = the reflex press; 2 = 1 + A-062's backup dive (BotBrain.backupDive in `backup`).
+function BotBrain.reflexMode(): number
+	local v = Tune.get("Bot.Reflex")
+	return if v >= 1.5 then 2 elseif v >= 0.5 then 1 else 0
+end
+
+-- A-062 (Bot.Reflex 2): the backup's late play on a visibly missed owner touch is a dive toward where the ball will
+-- be (R-063's dive search, BotBrain.diveOptions from `decideAt` = BotBrain.backupDecideAt(owner's press): no dive
+-- starts before the owner's touch could be seen). A "backup" task (never the ball's owner: BotBrain.ownsBall) that
+-- runs to the dive's start by the press and dives (diveTask's shape, the difficulty's frame noise on the press).
+-- nil = no searched dive plays the ball from then.
+function BotBrain.backupDive(w: World, b: BotView, traj: Trajectory.Trajectory, decideAt: number): Task?
+	local o = BotBrain.bestDive(BotBrain.diveOptions(w, b, traj, math.huge, decideAt))
+	if not o then
+		return nil
+	end
+	return {
+		kind = "backup",
+		goal = Vector3.new(o.start.X, BotBrain.STANDING_Y, o.start.Z),
+		goalAt = o.diveAt,
+		facing = o.dir,
+		diveAt = math.max(o.diveAt + noise(w), decideAt), -- the noise never moves it before the decision
+		diveDir = o.dir,
+	}
 end
 
 -- Whether a body's task claims the live ball (REFLEX_CLAIMS kind).

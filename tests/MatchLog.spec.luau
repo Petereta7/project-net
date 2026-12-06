@@ -545,4 +545,39 @@ return function(test)
 		end,
 		{ slow = true }
 	)
+
+	test(
+		"R-069 fix 2 / A-062: ownersMiss with Bot.Reflex 2: the backup dives for the visibly missed ball and saves more than at 0",
+		function()
+			-- seed 8502, 20 rallies (measured: backup saves 1 at Bot.Reflex 0, 3 at 2; seeds 8500-8509: 15 -> 28). A
+			-- backup with no press dives (BotBrain.backupDive), never before the owner's touch could be seen.
+			local saves: { [number]: number } = {}
+			local dives = 0
+			for _, mode in { 0, 2 } do
+				local rec = MatchRecord.record({
+					fps = 60,
+					teamSize = 6,
+					seed = 8502,
+					difficulty = 1,
+					ownersMiss = true,
+					tune = { ["Ball.TimeScale"] = 1, ["Bot.Reflex"] = mode },
+				}, 20, "t")
+				local logs = {}
+				for _, line in rec.lines do
+					local e = MatchLog.decode(line)
+					table.insert(logs, e)
+					if mode == 2 and e.ev == "touch" and e.task == "backup" and e.kind == "Dive" then
+						dives += 1
+					end
+				end
+				local c = MatchRecord.summarise({ logs }).counts
+				saves[mode] = c.backupSaves or 0
+				expect.equal(c.rejected or 0, 0, `no refused touch at {mode}`)
+				expect.equal(c.invariantFails or 0, 0, `no invariant fail at {mode}`)
+			end
+			expect.truthy(saves[2] > saves[0], `backup saves {saves[2]} at 2 vs {saves[0]} at 0`)
+			expect.truthy(dives > 0, "a backup's save is a dive")
+		end,
+		{ slow = true }
+	)
 end

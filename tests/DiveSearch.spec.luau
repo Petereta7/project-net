@@ -17,6 +17,11 @@
 -- the direction + never-make rows; the start not moved toward the bot -> the no-run row; no NET_CLEAR test -> never-make;
 -- the box's sideways / along clamps dropped -> 3 rows each; no band top -> 3 rows; no reachW -> the dive-table row.
 -- Equivalent (noted): the box width read as its length (the plan's margin leaves out the ball radius, so 2.25 still holds).
+-- R-069 fix 2 / A-062 (Bot.Reflex 2, BotBrain.backupDive; diveOptions' `from`): mutations run in a scratch worktree, 7 of 8
+-- killed: `from` ignored (dives from now); the noise not clamped at the decision; kind "dive" (it would own the ball);
+-- the goal off the standing height; mode 2 at >= 0.5; the search cut at decideAt + 0.05 (the early-decision row); the
+-- backup dive never wired (MatchLog.spec's ownersMiss row). Equivalent: `diveAt >= earliest` (a start exactly on the
+-- decision instant needs t - u == from on the 1/120 x 1/60 grid, which the float sums never hit).
 
 local BallSim = require("../src/shared/BallSim")
 local BotBrain = require("../src/shared/BotBrain")
@@ -300,6 +305,110 @@ return function(test)
 			expect.near(bid, o.diveAt - NOW + Config.Bot.DivePenalty, 1e-12, "the old dive bid")
 			-- a dive from where the bot stands: its arrival is only the reaction, the bid is the wait to the press
 			expect.truthy(bid > o.cost + 0.05, `bid {bid} above the arrival cost {o.cost}`)
+		end
+	)
+
+	test(
+		"R-069 fix 2 / A-062: diveOptions' earliest start (from): nil = now (the same options); every dive starts after it",
+		function()
+			local b = bot(Vector3.new(20, 0, 0))
+			local traj = drop(17, 3, 9)
+			local w = world(traj, b)
+			local a = BotBrain.diveOptions(w, b, traj, UNTIL)
+			local c = BotBrain.diveOptions(w, b, traj, UNTIL, NOW)
+			expect.truthy(count(a) > 0, "dives")
+			expect.equal(count(c), count(a), "from = now: the same slots")
+			for slot, o in a do
+				local o2 = c[slot]
+				expect.truthy(
+					o2 ~= nil and o2.diveAt == o.diveAt and o2.start == o.start,
+					`slot {slot} the same`
+				)
+			end
+			local first = (BotBrain.bestDive(a) :: BotBrain.DiveOption).diveAt
+			local from = first + 0.01 -- the band window is short (~0.02 s of starts on this drop)
+			local late = BotBrain.diveOptions(w, b, traj, UNTIL, from)
+			expect.truthy(count(late) > 0, "later dives still play it")
+			for _, o in late do
+				expect.truthy(o.diveAt > from, `dive at {o.diveAt} after from {from}`)
+				expect.truthy(holds(traj, o), "its box holds the ball")
+			end
+			-- past the ball's last diveable moment: none
+			expect.equal(
+				count(BotBrain.diveOptions(w, b, traj, UNTIL, NOW + 2.9)),
+				0,
+				"nothing after the landing"
+			)
+		end
+	)
+
+	test(
+		'R-069 fix 2 / A-062: backupDive (Bot.Reflex 2): a "backup" dive (not the owner) starting at or after the decision time; modes',
+		function()
+			local b = bot(Vector3.new(20, 0, 0))
+			local traj = drop(17, 3, 9)
+			local w = world(traj, b)
+			expect.near(
+				BotBrain.backupDecideAt(NOW + 0.3),
+				NOW + 0.3 + 2 * BotLimits.get("VirtualLatency") + 1 / 60,
+				1e-12,
+				"A-062's time: the owner's press + 2 x VirtualLatency + 1 frame"
+			)
+			-- a decision just after the earliest dive: only a later start (a shorter lunge) is left
+			local first = (BotBrain.bestDive(BotBrain.diveOptions(w, b, traj, UNTIL)) :: BotBrain.DiveOption).diveAt
+			local decideAt = first + 0.01
+			local task = BotBrain.backupDive(w, b, traj, decideAt) :: BotBrain.Task
+			expect.truthy(task ~= nil, "a dive")
+			expect.equal(task.kind, "backup")
+			expect.truthy(not BotBrain.ownsBall(task), "never the ball's owner (sticky / prevOwner skip it)")
+			local o =
+				BotBrain.bestDive(BotBrain.diveOptions(w, b, traj, math.huge, decideAt)) :: BotBrain.DiveOption
+			expect.truthy(
+				(task.diveAt :: number) >= decideAt,
+				"no dive before the owner's touch could be seen"
+			)
+			expect.near(
+				task.diveAt :: number,
+				o.diveAt,
+				1e-9,
+				"the searched dive's press (difficulty 1: no noise)"
+			)
+			expect.equal(task.goalAt, o.diveAt)
+			expect.truthy(
+				task.diveDir == o.dir and task.facing == o.dir,
+				"faces and dives along the search's direction"
+			)
+			expect.near(task.goal.X, o.start.X, 1e-9)
+			expect.near(task.goal.Z, o.start.Z, 1e-9)
+			expect.equal(task.goal.Y, STAND)
+			expect.truthy(holds(traj, o), "its box holds the ball")
+			-- noise at difficulty 0 never moves the press before the decision
+			local w0 = world(traj, b)
+			w0.difficulty = 0
+			for _ = 1, 40 do
+				local t0 = BotBrain.backupDive(w0, b, traj, o.diveAt) :: BotBrain.Task
+				if t0 then
+					expect.truthy((t0.diveAt :: number) >= o.diveAt, "noise clamped at the decision")
+				end
+			end
+			expect.truthy(
+				BotBrain.backupDive(w, b, traj, NOW + 2.9) == nil,
+				"decided after the landing: no dive"
+			)
+			-- decided long before the ball is low: the search still runs to the floor (the dive ~0.3 s after the decision)
+			local early = BotBrain.backupDive(w, b, traj, NOW + 0.05) :: BotBrain.Task
+			expect.truthy(early ~= nil, "an early decision still finds the dive")
+			expect.truthy(
+				(early.diveAt :: number) > NOW + 0.3,
+				`its dive waits for the ball ({early.diveAt :: number - NOW})`
+			)
+			local was = Tune.get("Bot.Reflex")
+			for _, case in { { 0, 0 }, { 1, 1 }, { 2, 2 } } do
+				Tune.set("Bot.Reflex", case[1])
+				expect.equal(BotBrain.reflexMode(), case[2], `mode at {case[1]}`)
+				expect.equal(BotBrain.reflexOn(), case[2] >= 1, `the press at {case[1]}`)
+			end
+			Tune.set("Bot.Reflex", was)
 		end
 	)
 end
