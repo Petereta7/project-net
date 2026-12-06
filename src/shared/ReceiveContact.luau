@@ -58,6 +58,14 @@
 --     at or after tc. decay(offset, along, since, p): `since` s after the touch the sideways part is gone by SideTime s and
 --     the along-path part is x AlongDecay per 60-fps frame (AlongDecay ^ (since x 60)). Seconds, not frames (R-206: the
 --     same look at 30 / 60 / 144 fps).
+--   * the drawn ball's nudge (T-202 item 7, draw-only; BallRenderer adds it to the ball part and to nothing else):
+--     newNudge() / nudgeSource(n, key, gap, tc) (the receiving body's platform gap and contact time for the drawn path
+--     `key`; nil clears it) / nudgeStep(n, key, t, frame, localNow, flying, along, untilEvent, limit, p): the offset on
+--     this drawn frame. While the source is for the path being drawn and t <= tc + one frame: cheat(gap, t, tc). The
+--     frame that stops (the touch swapped the path, the ball passed, the source went away) the last drawn offset is
+--     released: settle(offset, along, since, limit) = decay x a fade over the second half of `limit`, `limit` = the
+--     smaller of Ball.ReconcileTime and the time to the path's next bounce / net hit / landing, so the ball is back on
+--     its real path before then. Never above CheatMax.
 
 local PoseMath = require("./PoseMath")
 local TouchMath = require("./TouchMath")
@@ -99,6 +107,7 @@ export type Params = {
 	DigBias: number, -- deg the normal tips up on a dig
 	CheatMax: number, -- studs the drawn ball may be nudged
 	CheatLead: number, -- s before tc the cheat eases in over (R-206)
+	NudgeWeight: number, -- T-202 item 7: the reach weight from which a body asks the drawn ball for its gap
 	SideTime: number, -- s after the touch the sideways cheat is gone in (R-206)
 	AlongDecay: number, -- per 60-fps frame: the along-path cheat's decay after the touch (applied as ^ (s x 60))
 	On: number, -- T-202 part 2a: 1 = the platform layer drives the Receive reach (0 = T-161's hands on the ball)
@@ -131,6 +140,16 @@ export type Params = {
 }
 
 export type Contact = { tc: number, pc: Vector3, miss: number }
+-- T-202 item 7: the drawn ball's draw-only nudge (see the header). `key` = the drawn path's identity (its Trajectory).
+export type NudgeRelease = { at: number, offset: Vector3, along: Vector3, limit: number }
+export type Nudge = {
+	key: any?, -- the source: the path the gap was measured on
+	gap: Vector3?,
+	tc: number?,
+	live: boolean, -- the source drove the last drawn frame
+	last: Vector3, -- the offset on the last drawn frame
+	rel: NudgeRelease?,
+}
 export type Spring = { pos: Vector3, vel: Vector3, goal: Vector3?, repicked: boolean }
 export type Budget = {
 	lunge: Vector3,
@@ -525,6 +544,106 @@ function ReceiveContact.decay(offset: Vector3, along: Vector3, since: number, p:
 	return a * (p.AlongDecay ^ (sec * 60)) + s * sk
 end
 
+-- T-202 item 7: a released nudge `since` s later: decay, faded to nothing over the second half of `limit` s (exactly
+-- zero from `limit` on: the drawn ball is back on its real path).
+function ReceiveContact.settle(
+	offset: Vector3,
+	along: Vector3,
+	since: number,
+	limit: number,
+	p: Params
+): Vector3
+	if not (limit > 0) or not (since < limit) then
+		return Vector3.zero
+	end
+	local fade = math.clamp((limit - since) / (limit / 2), 0, 1)
+	return ReceiveContact.decay(offset, along, since, p) * fade
+end
+
+-- T-202 item 7: a body asks the drawn ball for its platform gap only while it is really reaching (reach weight
+-- >= NudgeWeight) and the contact is near: from one frame before the cheat's ease-in to one frame after the contact.
+function ReceiveContact.asksNudge(w: number, t: number, tc: number, frame: number, p: Params): boolean
+	local f = math.max(frame, 0)
+	return w >= p.NudgeWeight and t >= tc - p.CheatLead - f and t <= tc + f
+end
+
+-- T-202 item 7: of two bodies' asks, the one whose contact comes first (the ball reaches it first); `a` on a tie.
+export type Ask = { key: any, gap: Vector3, tc: number }
+function ReceiveContact.firstAsk(a: Ask?, b: Ask?): Ask?
+	if a == nil or b == nil then
+		return a or b
+	end
+	return if b.tc < a.tc then b else a
+end
+
+function ReceiveContact.newNudge(): Nudge
+	return { key = nil, gap = nil, tc = nil, live = false, last = Vector3.zero, rel = nil }
+end
+
+-- The receiving body's platform gap (platform point -> where the ball must be drawn at the contact, minus where it
+-- really is then) and the contact's time on the drawn clock, for the drawn path `key`. nil / a non-finite value clears it.
+function ReceiveContact.nudgeSource(n: Nudge, key: any?, gap: Vector3?, tc: number?)
+	if key == nil or gap == nil or tc == nil or not finite(tc) or not finite(gap.X + gap.Y + gap.Z) then
+		n.key, n.gap, n.tc = nil, nil, nil
+		return
+	end
+	n.key, n.gap, n.tc = key, gap, tc
+end
+
+-- The nudge on this drawn frame (see the header). `key` = the path drawn now, `t` its drawn clock, `frame` the drawn
+-- frame's length, `localNow` the real local clock (the release runs on it: the drawn clock may jump at our own touch),
+-- `flying` = the ball is drawn in flight, `along` = the drawn path's velocity now, `untilEvent` = s until its next
+-- bounce / net hit / landing, `limit` = Ball.ReconcileTime. May be called again in the same frame (a redraw).
+function ReceiveContact.nudgeStep(
+	n: Nudge,
+	key: any?,
+	t: number,
+	frame: number,
+	localNow: number,
+	flying: boolean,
+	along: Vector3,
+	untilEvent: number,
+	limit: number,
+	p: Params
+): Vector3
+	local gap, tc = n.gap, n.tc
+	local live = flying
+		and key ~= nil
+		and n.key == key
+		and gap ~= nil
+		and tc ~= nil
+		and finite(t)
+		and t <= tc + math.max(frame, 0)
+	if n.live and not live and n.last.Magnitude > 1e-6 then
+		-- the touch swapped the path / the ball passed / the body let go: release what was drawn
+		n.rel = {
+			at = localNow,
+			offset = n.last,
+			along = along,
+			limit = math.min(limit, math.max(untilEvent, 0)),
+		}
+	end
+	n.live = live
+	local out = Vector3.zero
+	local rel = n.rel
+	if rel then
+		local since = localNow - rel.at
+		if not flying or not (since < rel.limit) or not (since >= 0) then
+			n.rel = nil
+		else
+			out = ReceiveContact.settle(rel.offset, rel.along, since, rel.limit, p)
+		end
+	end
+	if live and gap and tc then
+		out += ReceiveContact.cheat(gap, t, tc, p)
+	end
+	if out.Magnitude > p.CheatMax then
+		out = out.Unit * p.CheatMax
+	end
+	n.last = out
+	return out
+end
+
 -- T-202 part 2b: the body layer's weight: 0 until tc - ZoneLead, full by tc - IkFull, held to tc + one frame, then out
 -- over BodyRelease s.
 function ReceiveContact.bodyWeight(t: number, tc: number, frame: number, p: Params): number
@@ -858,6 +977,7 @@ export type FrameOut = {
 	n: Vector3,
 	tc: number,
 	pc: Vector3,
+	real: Vector3, -- T-202 item 7: the ball's centre at tc on the path (pc is the smoothed one)
 	miss: number,
 	bw: number,
 	b: Budget,
@@ -977,6 +1097,7 @@ function ReceiveContact.frame(
 		n = n,
 		tc = tc,
 		pc = sp.pos,
+		real = goal,
 		miss = miss,
 		bw = bw,
 		b = b,

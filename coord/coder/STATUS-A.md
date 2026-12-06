@@ -7298,3 +7298,70 @@ touch at the same moment; only the body arrives earlier. Bots and remote players
   + 2 pending = 3267.
 - **Noted:** C's heads-up on the shared `/tmp/rc.bak` (lesson L14): my mutation runs used that path this iteration too;
   my clone's ReceiveContact.luau was diffed after the restore (only this change's 33 lines). Next time a lane-unique path.
+
+### T-202 part 2c item 7 (the draw-only ball cheat, wired) — DONE (Coder A)
+Item 7: **near a receive the ball part is drawn up to CheatMax (0.5 stud) off its path, onto the receiving body's
+forearms, and is back on the path within 0.1 s of the touch.** Only the part moves. The ball's path, the hit tests, the
+touch time and what is sent are the same with the nudge on or off (3:15 PM rule).
+- **Pure (`ReceiveContact`):**
+  - `nudgeSource(n, key, gap, tc)` / `nudgeStep(n, key, t, frame, localNow, flying, along, untilEvent, limit, p)`: while
+    the ask is for the path being drawn and t ≤ tc + one frame, the offset is `cheat(gap, t, tc)` (R-206's ease-in). The
+    frame that ends (the touch swapped the path, the ball passed, the body let go) the last drawn offset is released.
+  - `settle(offset, along, since, limit)`: R-206's `decay`, faded to nothing over the second half of `limit`, exactly
+    zero from `limit` on. `limit` = min(`Ball.ReconcileTime` 0.1, the time to the path's next bounce / net hit / landing).
+  - `asksNudge(w, t, tc, frame)` (a body asks only at reach weight ≥ new `Config.Anim.ReceiveContact.NudgeWeight` 0.5,
+    from one frame before the ease-in to one frame after the contact) and `firstAsk(a, b)` (the earliest contact wins).
+  - `frame` also returns `real`, the ball's centre at tc on the path (`pc` is the smoothed one).
+- **BodyAnimator:** after the platform solve, a reaching body stores its ask: gap = the solved platform point − the
+  platform target of the ball's real contact point, with the path and tc. `step` hands the earliest ask to
+  `BallRenderer:SetContactNudge` once a frame. A touch (`reachHit`) ends the ask; a throttled frame keeps the last one.
+  Own, remote and bot bodies all ask (item 11). Replays pass no path, so they ask nothing.
+- **BallRenderer:** new `pathPos` = where the path draws the ball. The part's CFrame = `pathPos` + the nudge. Every
+  former read of `ball.Position` (the swept hit test's previous position, `GetBallPosition`, the remote catch-up offset,
+  the resolved-block reveal start, the freeze hold) now reads `pathPos`. `RedrawNow` (our own fire in the same frame)
+  keeps the nudge through the path swap. `hide()` resets it. Shadow follows the drawn part; SpikeFx's trail input and
+  the landing marker are unchanged. `GetContactNudge()` is the readout for part 2c's Studio session.
+- **Rows (`ReceiveContact.spec`, 33–35), at 60 fps on the 10 Studio balls with an armed press:**
+
+  | ball | the body's gap at the contact | nudge on the touch frame | left |
+  |---|---|---|---|
+  | left-low | 0.37 | 0.37 | 0.00 |
+  | centre-low | 0.01 | 0.01 | 0.00 |
+  | right-low | 0.38 | 0.38 | 0.00 |
+  | left-waist | 0.54 | 0.50 | 0.04 |
+  | centre-waist | 0.02 | 0.02 | 0.00 |
+  | right-waist | 0.54 | 0.50 | 0.04 |
+  | left-high | 0.66 | 0.50 | 0.16 |
+  | centre-high | 0.17 | 0.17 | 0.00 |
+  | right-high | 0.66 | 0.50 | 0.17 |
+  | wide-right-waist (3.8) | 1.56 | 0.50 | 1.06 |
+
+  - Row 33 (30 / 60 / 144, the renderer's frame order: drawn with last frame's ask, then the touch swaps the path and
+    redraws): nothing off the path before the ease-in; the touch frame closes what CheatMax covers (≤ 0.1 left of it);
+    the nudge survives the path swap in its own frame; never above CheatMax; never grows after the touch; sideways part
+    0 by SideTime; **exactly 0 from ReconcileTime on** (the 3:15 PM rule's row: back on the real path, same landing).
+  - Row 34: a bounce 0.03 s after the touch → on the path by then; a pass-by is held to tc + one frame, then released
+    and zero within ReconcileTime; an ask for another path draws nothing; a landed ball draws nothing; NaN / nil asks;
+    `settle`, `asksNudge`, `firstAsk` tables.
+  - Row 35 (source): BallRenderer never reads `ball.Position`; `pathPos` is set only in render and RedrawNow.
+- **These gaps are measured against the ball at tc.** On the drawn touch frame the ball is up to one frame past tc, so
+  the on-screen gap also has that frame's travel in it (row 29's numbers). The cheat doesn't remove that part.
+- **Mutants: 5 of 5 killed.** m33 no cheat (rows 33, 34); m34 no fade before the limit (row 34; it **survived the first
+  run**, so row 34 got the "no snap at the limit" checks); m34b no limit at all (row 34); m35 a stale ask stays live
+  (row 34); m36 `pathPos = shown` (row 35).
+- **Hash:** client drawing only. `lune run tools/default_hash --record` → see Checks.
+- **Not done / notes:**
+  - `NudgeWeight` is not in TuneList (a weight, not a timing). `CheatMax` is read through Tune as before.
+  - The receive ring (T-201) and the hitbox visualizer read `GetBallPosition`, so they stay on the path while the part
+    is up to 0.5 off it for ~0.15 s. Say if the ring should follow the drawn part.
+  - A body that reaches and doesn't touch (a whiff, a teammate takes it) still pulls the drawn ball ≤ 0.5 toward its
+    forearms for ≤ 0.05 s, then releases. Bots get exact timing with item 12 (their box entry).
+  - Still owed in part 2c: item 8 (recoil re-time after the IK), item 12 (bots' entry), item 10 (dive contacts), replay.
+    Then part 2c's Studio session (adds a `GetContactNudge` look at the touch frame, lag 0 and 0.1).
+- **Studio:** none in this commit (part 2c's session).
+- **Checks:** `lune run tools/default_hash --record` → **a1ba1027 measured** (inputs ba0201b4f89e), unchanged.
+  First `lune run tools/check_all` FAILED at test_all: `RunSmear.spec` row 7 pins the text `stepCharacter(states[character]`
+  in BodyAnimator's loop, which I had reshaped. Restored that call form (one line, same behaviour; the hash was measured
+  before that one-line edit and not re-measured). Second run: `PASS: all 7 checks (344 s; step 4 local; cache +
+  affected full)`; fast 456 passed + 2737 cached + 2 pending, 0 failed. ReceiveContact.spec alone: 35 passed.
+- **Mutation runs** used a lane-unique scratch path (`.cache/laneA/`, lesson L14); the tree was diffed after the restore.

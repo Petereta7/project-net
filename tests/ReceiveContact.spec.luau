@@ -137,6 +137,26 @@
 -- Mutations (each seen failing, then reverted; hand-run 2026-12-05):
 --   (m31) no pre-start (prestartAt returns nil: the touch starts the shot, key +0.05): row 31 fails on all 30 ball-fps pairs.
 --   (m32) keepPrestart ignores PrestartKeep (any pre-started shot is kept): row 32 fails.
+-- T-202 part 2c item 7, the draw-only ball cheat wired (Coder A):
+--  33. the 10 Studio balls with a receive armed before they arrive, frame by frame at 30 / 60 / 144 in the renderer's
+--      order (the ball is drawn with the ask the body published on the frame before; then the touch swaps the path and
+--      redraws in the same frame): nothing drawn off the path before tc - CheatLead - one frame; on the touch frame the
+--      nudge closes the body's gap (<= 0.1 left of what CheatMax covers) and is still there after the path swap; never
+--      above CheatMax; after the touch it never grows, its sideways part is gone by SideTime, and it is exactly zero
+--      from Ball.ReconcileTime on (the ball is on its real path: same landing point). Prints gap / nudge per ball at 60.
+--  34. the nudge's other exits: a path whose next bounce is 0.03 s away is back on it by then; a ball that passes
+--      untouched is released after tc + one frame and is zero within ReconcileTime; an ask for another path draws
+--      nothing; a landed ball draws nothing; a cleared / NaN ask; asksNudge and firstAsk tables.
+--  35. the wiring (source): BallRenderer never reads the ball part's position (hit tests, offsets, the freeze hold and
+--      GetBallPosition read pathPos; only the part's CFrame carries the nudge); BodyAnimator asks once a frame with the
+--      earliest contact; replays pass no path.
+-- Mutations (each seen failing, then reverted; hand-run 2026-12-05):
+--   (m33) no cheat (nudgeStep adds no cheat): rows 33 (24 of 30 ball-fps pairs; the centre balls' gaps are under
+--         0.1) and 34 fail.
+--   (m34) settle without the fade (decay, then a snap to zero at the limit): row 34 fails.
+--   (m34b) settle without the limit or the fade (decay only): row 34 fails.
+--   (m35) nudgeStep ignores the path's identity (a stale ask stays live): row 34 fails.
+--   (m36) BallRenderer keeps the nudged position as pathPos (`pathPos = shown`): row 35 fails.
 
 local ArmReach = require("../src/shared/ArmReach")
 local Config = require("../src/shared/Config") :: any
@@ -2029,5 +2049,351 @@ return function(test)
 		has("local reachMode = if pre then nil else ArmReach.modeForShot(name)") -- no reach hit at the pre-start
 		has("if not ownSpike and not pre then") -- no hold at the pre-start
 		has('st.reachHit = { at = now, mode = "Receive", w0 = st.reachW, pos = nil }') -- the touch arms the reach
+	end)
+
+	-- T-202 part 2c item 7: the renderer's frame order around an armed receive of a Studio ball. Frame i: the ball is
+	-- drawn at t_i with the ask the body published on frame i - 1 (BodyAnimator runs after the draw); if the drawn move
+	-- touched the box the touch fires, the path is swapped and the ball redrawn in the same frame (RedrawNow); then the
+	-- body publishes for the next frame. After the touch the frames go on along the outgoing path.
+	local RECONCILE: number = Config.Ball.ReconcileTime
+	type NudgeDrive = {
+		touched: boolean,
+		gap: Vector3, -- the body's ask on the touch frame
+		before: Vector3, -- the nudge drawn on the touch frame (old path)
+		after: Vector3, -- and after the path swap + redraw in that frame
+		early: number, -- the largest nudge drawn before tc - CheatLead - one frame
+		peak: number, -- the largest nudge drawn at all
+		grew: number, -- the largest growth of the nudge from one frame to the next after the touch
+		sideAt: number, -- the sideways part at the first frame >= SideTime after the touch
+		lateMax: number, -- the largest nudge from ReconcileTime after the touch on
+	}
+	local function driveNudge(side: number, y: number, fps: number): NudgeDrive
+		local root = ROOT
+		local p0 = root * Vector3.new(side / 2, 5, -18)
+		local target = root * Vector3.new(side, y, -1.4)
+		local traj = Trajectory.new(p0, (target - p0) + Vector3.new(0, G / 2, 0), T0, nil, G, 0)
+		local dt = 1 / fps
+		local base = PoseMath.anklePoints(STANCE, LEGS.hipHalfWidth, LEGS.thigh, LEGS.shin)
+		local st: ReceiveContact.FrameState = {}
+		local prev: ReceiveContact.BodyPrev? = nil
+		local n = ReceiveContact.newNudge()
+		local out: NudgeDrive = {
+			touched = false,
+			gap = Vector3.zero,
+			before = Vector3.zero,
+			after = Vector3.zero,
+			early = 0,
+			peak = 0,
+			grew = 0,
+			sideAt = math.huge,
+			lateMax = 0,
+		}
+		local ask: ReceiveContact.Ask? = nil
+		local touchAt: number? = nil
+		for i = 0, math.floor(1.3 * fps) do
+			local t = T0 + i * dt
+			-- the draw (BallRenderer.render)
+			if ask then
+				ReceiveContact.nudgeSource(n, ask.key, ask.gap, ask.tc)
+			else
+				ReceiveContact.nudgeSource(n, nil, nil, nil)
+			end
+			local vel = Trajectory.velocityAt(traj, t)
+			local drawn = ReceiveContact.nudgeStep(n, traj, t, dt, t, true, vel, 10, RECONCILE, P)
+			out.peak = math.max(out.peak, drawn.Magnitude)
+			local tcNow = st.tc
+			if tcNow == nil or t < tcNow - P.CheatLead - dt - 1e-9 then
+				out.early = math.max(out.early, drawn.Magnitude)
+			end
+			-- the touch (ActionController's buffer, bound after the draw)
+			local a = Trajectory.positionAt(traj, t - dt)
+			local b = Trajectory.positionAt(traj, t)
+			local fr = if i > 0 then TouchMath.receiveSweepFraction(a, b, root, 1, 0) else nil
+			if fr then
+				touchAt = t
+				out.touched = true
+				out.gap = if ask then ask.gap else Vector3.zero
+				out.before = drawn
+				break
+			end
+			-- the body (BodyAnimator, after the draw): frame -> body -> lean -> platform solve -> the ask
+			local entryT = ReceiveContact.entryTime(traj, t, root, 1, P.Horizon, P.ScanStep)
+			local f = ReceiveContact.frame(st, traj, t, dt, root, R, P, entryT)
+			ask = nil
+			if f then
+				local pose, info = ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, P, prev, dt)
+				prev = if info then { shift = info.shift, pose = info.pose } else nil
+				if ReceiveContact.asksNudge(f.w, t, f.tc, dt, P) then
+					local lr = ReceiveContact.leanReach(P)
+					local need = math.clamp(Vector3.new(f.b.spine.X, 0, f.b.spine.Z).Magnitude / lr, 0, 1)
+					local leaned = ArmReach.lean("Receive", root, pose, f.target, RIG, P.MaxLean * need, f.w)
+					local torso = ArmReach.torsoFrame(root, leaned, RIG)
+					local solved =
+						ArmReach.solvePlatform(torso, leaned, f.target, RIG, SOFT, P.Proximal, P.Passes)
+					local posed = leaned
+					for _, s in ArmReach.Arms.Receive do
+						local q = solved[s]
+						posed = ArmReach.apply(posed, s, q[1], q[2], q[3], q[4], f.w)
+					end
+					local real = f.target + (f.real - f.pc)
+					ask = {
+						key = traj,
+						gap = ArmReach.platformPoint(torso, posed, RIG, P.Proximal) - real,
+						tc = f.tc,
+					}
+				end
+			end
+		end
+		local at = touchAt
+		if at == nil then
+			return out
+		end
+		-- the touch swapped the path; the same frame's redraw, then the outgoing frames (the body asks nothing: reachHit)
+		local outPath = Trajectory.new(
+			Trajectory.positionAt(traj, at),
+			ReceiveContact.passDir(root, P) * 10 + Vector3.new(0, 25, 0),
+			at,
+			nil,
+			G,
+			0
+		)
+		ReceiveContact.nudgeSource(n, nil, nil, nil)
+		local last = ReceiveContact.nudgeStep(n, outPath, at, 0, at, true, outPath.v0, 10, RECONCILE, P)
+		out.after = last
+		local sideSeen = false
+		for k = 1, math.ceil(0.4 * fps) do
+			local t = at + k * dt
+			local vel = Trajectory.velocityAt(outPath, t)
+			local d = ReceiveContact.nudgeStep(n, outPath, t, dt, t, true, vel, 10, RECONCILE, P)
+			out.peak = math.max(out.peak, d.Magnitude)
+			out.grew = math.max(out.grew, d.Magnitude - last.Magnitude)
+			last = d
+			local since = t - at
+			if not sideSeen and since >= P.SideTime - 1e-9 then
+				sideSeen = true
+				local u = outPath.v0.Unit
+				out.sideAt = (d - u * d:Dot(u)).Magnitude
+			end
+			if since >= RECONCILE - 1e-9 then
+				out.lateMax = math.max(out.lateMax, d.Magnitude)
+			end
+		end
+		return out
+	end
+
+	test(
+		"row 33 (T-202 item 7): the drawn ball's nudge around an armed receive, in the renderer's frame order",
+		function()
+			local lines = {}
+			local bad = {}
+			for _, fps in FPS do
+				for _, ball in STUDIO_BALLS do
+					local name, side, y = ball[1] :: string, ball[2] :: number, ball[3] :: number
+					local d = driveNudge(side, y, fps)
+					local function check(ok: boolean, msg: string)
+						if not ok then
+							table.insert(bad, `{name} @ {fps}: {msg}`)
+						end
+					end
+					check(d.touched, "never touched the box")
+					check(d.gap.Magnitude > 1e-3, "the body asked nothing on the touch frame")
+					check(d.early <= 1e-6, `drawn off the path before the ease-in ({d.early})`)
+					check(d.peak <= P.CheatMax + 1e-6, `above CheatMax ({d.peak})`)
+					-- the touch frame: what CheatMax covers of the gap is closed (the rest is the budget's miss)
+					local left = (d.gap - d.before).Magnitude
+					local uncovered = math.max(d.gap.Magnitude - P.CheatMax, 0)
+					check(left <= uncovered + 0.1, `the touch frame leaves {left} of {d.gap.Magnitude}`)
+					check(
+						(d.after - d.before).Magnitude <= 1e-6,
+						"the path swap dropped the nudge in its own frame"
+					)
+					check(d.grew <= 1e-6, `the nudge grew after the touch ({d.grew})`)
+					check(d.sideAt <= 1e-6, `sideways part {d.sideAt} at SideTime`)
+					check(d.lateMax == 0, `not back on the path at ReconcileTime ({d.lateMax})`)
+					if fps == 60 then
+						table.insert(
+							lines,
+							string.format(
+								"| %s | %.2f | %.2f | %.2f |",
+								name,
+								d.gap.Magnitude,
+								d.before.Magnitude,
+								left
+							)
+						)
+					end
+				end
+			end
+			print(
+				"[ReceiveContact] row 33 @ 60 (ball | the body's gap at the contact | nudge drawn on the touch frame | left):\n"
+					.. table.concat(lines, "\n")
+			)
+			expect.truthy(#bad == 0, `{#bad} failed: ` .. table.concat(bad, "; "))
+		end
+	)
+
+	test(
+		"row 34 (T-202 item 7): the nudge's exits: a near bounce, a pass-by, a stale ask, a landed ball",
+		function()
+			local along = Vector3.new(12, 6, 0)
+			local gap = Vector3.new(0.2, 0.25, 0.1)
+			local keyA, keyB = { "a" }, { "b" }
+			for _, fps in FPS do
+				local dt = 1 / fps
+				local tc = T0 + 0.5
+				-- the first frame at or after tc (never exactly on it)
+				local i0 = math.ceil((tc - T0) * fps + 1e-6)
+				local function runTo(n: ReceiveContact.Nudge, key: any): Vector3
+					local d = Vector3.zero
+					for i = i0 - 6, i0 do
+						local t = T0 + i * dt
+						d = ReceiveContact.nudgeStep(n, key, t, dt, t, true, along, 10, RECONCILE, P)
+					end
+					return d
+				end
+				-- (a) the touch 0.03 s before the new path's bounce: zero from there on, never growing
+				local n = ReceiveContact.newNudge()
+				ReceiveContact.nudgeSource(n, keyA, gap, tc)
+				local full = runTo(n, keyA)
+				expect.vecNear(full, gap, 1e-6, `{fps}: the gap is closed on the first frame at or after tc`)
+				local at = T0 + i0 * dt
+				local d0 = ReceiveContact.nudgeStep(n, keyB, at, 0, at, true, along, 0.03, RECONCILE, P)
+				expect.vecNear(d0, gap, 1e-6, `{fps}: intact on the touch frame`)
+				local last = d0.Magnitude
+				for k = 1, math.ceil(0.2 * fps) do
+					local t = at + k * dt
+					local d =
+						ReceiveContact.nudgeStep(n, keyB, t, dt, t, true, along, 0.03 - k * dt, RECONCILE, P)
+					expect.truthy(d.Magnitude <= last + 1e-9, `{fps}: never grows before a bounce`)
+					last = d.Magnitude
+					if k * dt >= 0.03 - 1e-9 then
+						expect.truthy(
+							d.Magnitude == 0,
+							`{fps}: on the path at the bounce (+{k} frames: {d.Magnitude})`
+						)
+					end
+				end
+				-- (b) a pass-by: no touch, the same path: held to tc + one frame, then released; zero within ReconcileTime
+				n = ReceiveContact.newNudge()
+				ReceiveContact.nudgeSource(n, keyA, gap, tc)
+				runTo(n, keyA)
+				local releasedAt: number? = nil
+				for k = 1, math.ceil(0.3 * fps) do
+					local t = at + k * dt
+					local d = ReceiveContact.nudgeStep(n, keyA, t, dt, t, true, along, 10, RECONCILE, P)
+					if t <= tc + dt then
+						expect.vecNear(d, gap, 1e-6, `{fps}: held to tc + one frame`)
+					else
+						releasedAt = releasedAt or t
+						if t - (releasedAt :: number) >= RECONCILE - 1e-9 then
+							expect.truthy(d.Magnitude == 0, `{fps}: a passed ball is back on its path`)
+						end
+					end
+				end
+				expect.truthy(releasedAt ~= nil, `{fps}: a pass-by is released`)
+				-- (c) an ask for another path draws nothing, ever
+				n = ReceiveContact.newNudge()
+				ReceiveContact.nudgeSource(n, keyA, gap, tc)
+				expect.truthy(runTo(n, keyB).Magnitude == 0, `{fps}: a stale ask draws nothing`)
+				-- (d) a landed ball draws nothing and drops a running release
+				n = ReceiveContact.newNudge()
+				ReceiveContact.nudgeSource(n, keyA, gap, tc)
+				runTo(n, keyA)
+				local landed =
+					ReceiveContact.nudgeStep(n, keyA, at + dt, dt, at + dt, false, along, 0, RECONCILE, P)
+				expect.truthy(landed.Magnitude == 0, `{fps}: a landed ball draws nothing`)
+				expect.truthy(n.rel == nil, `{fps}: no release left on a landed ball`)
+				-- (e) a gap past CheatMax is capped through the whole run
+				n = ReceiveContact.newNudge()
+				ReceiveContact.nudgeSource(n, keyA, Vector3.new(1.5, 0.4, 0.8), tc)
+				expect.truthy(runTo(n, keyA).Magnitude <= P.CheatMax + 1e-6, `{fps}: capped`)
+			end
+			-- a cleared / bad ask
+			local n = ReceiveContact.newNudge()
+			ReceiveContact.nudgeSource(n, keyA, gap, T0)
+			expect.truthy(n.key == keyA, "an ask is kept")
+			ReceiveContact.nudgeSource(n, keyA, gap, 0 / 0)
+			expect.truthy(n.key == nil, "a NaN contact time clears it")
+			ReceiveContact.nudgeSource(n, keyA, Vector3.new(0 / 0, 0, 0), T0)
+			expect.truthy(n.key == nil, "a NaN gap clears it")
+			ReceiveContact.nudgeSource(n, keyA, gap, T0)
+			ReceiveContact.nudgeSource(n, nil, nil, nil)
+			expect.truthy(n.key == nil, "nil clears it")
+			-- settle: decay's own law over the first half of the limit, zero from the limit on
+			local off = Vector3.new(0.1, 0.3, 0.2)
+			expect.vecNear(
+				ReceiveContact.settle(off, along, RECONCILE / 4, RECONCILE, P),
+				ReceiveContact.decay(off, along, RECONCILE / 4, P),
+				1e-9,
+				"settle = decay in the first half"
+			)
+			expect.truthy(
+				ReceiveContact.settle(off, along, RECONCILE, RECONCILE, P).Magnitude == 0,
+				"zero at the limit"
+			)
+			expect.truthy(ReceiveContact.settle(off, along, 0, 0, P).Magnitude == 0, "no time left: zero")
+			-- no snap at the limit: the fade has taken it to (almost) nothing just before
+			local nearEnd = ReceiveContact.settle(off, along, RECONCILE * 0.99, RECONCILE, P)
+			expect.truthy(
+				nearEnd.Magnitude <= 0.02 * off.Magnitude,
+				`fades out before the limit ({nearEnd.Magnitude})`
+			)
+			local mid = ReceiveContact.settle(off, along, RECONCILE * 0.75, RECONCILE, P)
+			expect.vecNear(
+				mid,
+				ReceiveContact.decay(off, along, RECONCILE * 0.75, P) * 0.5,
+				1e-9,
+				"half faded at 3/4"
+			)
+			-- asksNudge: a reaching body near its contact only
+			local dt = 1 / 60
+			local tc = T0 + 1
+			expect.truthy(ReceiveContact.asksNudge(1, tc - P.CheatLead, tc, dt, P), "at the ease-in")
+			expect.truthy(ReceiveContact.asksNudge(P.NudgeWeight, tc, tc, dt, P), "at the weight's edge")
+			expect.truthy(not ReceiveContact.asksNudge(P.NudgeWeight - 0.01, tc, tc, dt, P), "not reaching")
+			expect.truthy(not ReceiveContact.asksNudge(1, tc - P.CheatLead - 2 * dt, tc, dt, P), "too early")
+			expect.truthy(not ReceiveContact.asksNudge(1, tc + 2 * dt, tc, dt, P), "past the contact")
+			-- firstAsk: the earliest contact
+			local a1 = { key = keyA, gap = gap, tc = 5 }
+			local a2 = { key = keyA, gap = gap, tc = 4 }
+			expect.truthy(ReceiveContact.firstAsk(nil, nil) == nil, "nobody asks")
+			expect.truthy(
+				ReceiveContact.firstAsk(a1, nil) == a1 and ReceiveContact.firstAsk(nil, a1) == a1,
+				"one asks"
+			)
+			expect.truthy(
+				ReceiveContact.firstAsk(a1, a2) == a2 and ReceiveContact.firstAsk(a2, a1) == a2,
+				"the earliest"
+			)
+		end
+	)
+
+	test("row 35 (T-202 item 7): the wiring: the nudge is on the ball part only", function()
+		local br = fs.readFile("src/client/Controllers/BallRenderer.luau")
+		local ba = fs.readFile("src/client/Controllers/BodyAnimator.luau")
+		local function has(src: string, needle: string)
+			expect.truthy(string.find(src, needle, 1, true) ~= nil, `has {needle}`)
+		end
+		-- nothing reads the part's position back: the path's position is the one every test and offset uses
+		expect.truthy(
+			string.find(br, "ball.Position", 1, true) == nil,
+			"BallRenderer never reads ball.Position"
+		)
+		has(br, "pathPos = pos\n\tlocal shown = pos + contactNudge(track, clock, stepDt, flying)")
+		has(br, "ball.CFrame = CFrame.new(shown) * rotation")
+		has(br, "previousPos = if inFlight and ball.Parent ~= nil then pathPos else nil")
+		has(br, "return pathPos -- T-202 item 7")
+		has(br, "Reconcile.offsetFrom(pathPos, (drawAt(track, drawClock(now))))")
+		has(br, "freezeHold = FreezePredict.hold(pathPos)")
+		has(br, "pathPos = pos\n\tlocal shown = pos + contactNudge(track, now, 0, true)") -- RedrawNow
+		has(br, "nudge = ReceiveContact.newNudge() -- T-202 item 7: no ball, no nudge")
+		local _, sets = string.gsub(br, "pathPos = ", "")
+		expect.equal(sets, 3, "pathPos is set at its declaration, in render and in RedrawNow only")
+		-- one ask a frame, the earliest contact; a touch ends the body's ask; replays pass no path (no ask)
+		has(ba, "ask = ReceiveContact.firstAsk(ask, states[character].rcNudge)")
+		has(ba, "BallRenderer:SetContactNudge(ask)")
+		has(ba, "st.rcNudge = nil -- T-202 item 7: the touch came")
+		has(ba, "ReceiveContact.asksNudge(w, path.t, tc, dt, rcP)")
+		has(ba, "stepCharacter(rig.st, false, f.gameT, dt, ball, ballVel)")
 	end)
 end

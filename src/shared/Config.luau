@@ -1791,6 +1791,8 @@ local Config = {
 			CheatLead = 0.05, -- R-206 TUNE: s the cheat eases in over before tc (= 3 frames at 60 fps)
 			SideTime = 0.05, -- R-206 TUNE: s after the touch the sideways cheat is gone in (= 3 frames at 60 fps)
 			AlongDecay = 0.85, -- per 60-fps frame (decay applies AlongDecay ^ (s x 60))
+			-- T-202 item 7: a body asks the drawn ball for its platform gap (the draw-only cheat) from this reach weight up
+			NudgeWeight = 0.5,
 			-- T-202 part 2c item 6 TUNE: our armed receive's shot starts so its contact key lands at the predicted contact; the
 			-- touch keeps that shot when it fires within PrestartKeep s of the contact it was timed to (else it restarts it)
 			PrestartKeep = 0.1,

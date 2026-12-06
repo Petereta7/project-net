@@ -67,6 +67,14 @@
 -- path that starts after the drawn clock (a server net bounce / tape / drop broadcast arriving sooner than the delay)
 -- keeps drawing the path before it (`before`) until the drawn clock reaches its t0.
 
+-- T-202 item 7 (the 3:15 PM Dec 5 rule: only where the ball is drawn): near a receive the ball PART is drawn up to
+-- Anim.ReceiveContact.CheatMax (0.5 stud) off its path, onto the receiving body's forearms (BodyAnimator asks through
+-- SetContactNudge: the platform's gap and the contact time for the drawn path), eased in over CheatLead before the
+-- contact and released after the touch (ReceiveContact.nudgeStep: sideways gone in SideTime, exactly zero by
+-- Ball.ReconcileTime or the path's next bounce / net hit / landing, whichever is sooner). `pathPos` is where the path
+-- draws the ball, without the nudge: every hit test, catch-up offset, freeze hold and getter reads pathPos, never the
+-- part, so the touch, its timing and what is sent are the same with the nudge on or off.
+
 -- T-043: the drawn path's local net / tape hits and the dead ball's floor bounces play ContactFeedback thumps; Predict
 -- plays the hitter's own touch at once. R-146: a net / tape hit or a dead ball's landing that repeats the last one
 -- played (FeedbackMath.playOnce: within Feedback.SameEventTime s and SameEventDistance studs) stays silent, so the
@@ -89,6 +97,7 @@ local FeedbackMath = require(ReplicatedStorage.Shared.FeedbackMath)
 local FreezePredict = require(ReplicatedStorage.Shared.FreezePredict)
 local HeldBalls = require(ReplicatedStorage.Shared.HeldBalls)
 local Net = require(ReplicatedStorage.Shared.Net)
+local ReceiveContact = require(ReplicatedStorage.Shared.ReceiveContact)
 local ReceiveRecoil = require(ReplicatedStorage.Shared.ReceiveRecoil)
 local Reconcile = require(ReplicatedStorage.Shared.Reconcile)
 local SelfToss = require(ReplicatedStorage.Shared.SelfToss)
@@ -163,6 +172,9 @@ local pending: Pending? = nil
 local predictSerial = 0 -- T-187 item 6: +1 each time a local prediction replaces the drawn path (BallRenderer:PredictSerial)
 local blend: Blend? = nil
 local inFlight = false
+-- T-202 item 7: where the path draws the ball this frame (no contact nudge); the part = pathPos + the nudge.
+local pathPos = Vector3.zero
+local nudge = ReceiveContact.newNudge()
 -- T-021: where the ball was drawn on the previous frame while in flight (nil if it wasn't), for swept hit tests.
 local previousPos: Vector3? = nil
 -- R-006: server times the current and previous drawn positions were computed for (the drawn clock: now - drawDelay).
@@ -435,6 +447,7 @@ local function hide()
 	drawDelay = 0
 	inFlight = false
 	previousPos = nil
+	nudge = ReceiveContact.newNudge() -- T-202 item 7: no ball, no nudge
 	ball.Parent = nil
 	marker.Parent = nil
 	shadow.Transparency = 1
@@ -511,7 +524,7 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 	local spike = if payload.kind == "Block" and payload.serverResolved == true
 		then BlockReveal.spikeFromPayload(payload.spike)
 		else nil
-	local drawnPos = if spike and inFlight and drawn and ball.Parent ~= nil then ball.Position else nil
+	local drawnPos = if spike and inFlight and drawn and ball.Parent ~= nil then pathPos else nil
 	authoritative = track
 	if freezeHold and FreezePredict.isEndPath(payload.t0, holdAt) then
 		holdEndSeen = true -- R-038 slice 5: the freeze's end path arrived; the hold may release
@@ -546,7 +559,7 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 				limitFor(track.traj, track.plan.landTime, now, delayTarget),
 				B.RemoteDrawDelayMax
 			)
-			local offset = Reconcile.offsetFrom(ball.Position, (drawAt(track, drawClock(now))))
+			local offset = Reconcile.offsetFrom(pathPos, (drawAt(track, drawClock(now))))
 			print(
 				string.format(
 					"[NET] Remote %s%s: catch-up %.2f studs, %.3f s after the contact, drawn %.3f s behind",
@@ -651,7 +664,7 @@ end
 
 local function startHold(): FreezePredict.Hold?
 	if not freezeHold and drawn and ball.Parent ~= nil then
-		freezeHold = FreezePredict.hold(ball.Position)
+		freezeHold = FreezePredict.hold(pathPos)
 		holdSawFrozen, holdEnded, holdAt = false, false, nil
 		holdEndSeen, holdUnfrozeAt = false, nil
 		holdCancels = GameClock.cancelCount()
@@ -810,6 +823,47 @@ local function placeMarks(track: Track, pos: Vector3)
 	end
 end
 
+-- T-202 item 7: the contact nudge for the ball drawn on `track` at drawn clock `clock` (ReceiveContact.nudgeStep). The
+-- release must be over before the path's next bounce / net hit / landing: the time to it, in real seconds at the drawn
+-- clock's fastest rate. Zero (and no work) while no body asks and nothing is being released.
+local function contactNudge(track: Track, clock: number, frame: number, flying: boolean): Vector3
+	if nudge.key == nil and not nudge.live and nudge.rel == nil then
+		return Vector3.zero
+	end
+	local plan = track.plan
+	local t = math.max(clock, track.traj.t0)
+	local nextEvent = plan.landTime
+	local netTime, tapeTime, faultTime = plan.netTime, plan.tapeTime, plan.faultTime
+	if netTime and netTime > t then
+		nextEvent = math.min(nextEvent, netTime)
+	end
+	if tapeTime and tapeTime > t then
+		nextEvent = math.min(nextEvent, tapeTime)
+	end
+	if faultTime and faultTime > t then
+		nextEvent = math.min(nextEvent, faultTime)
+	end
+	local R = Config.Anim.ReceiveContact
+	local p: any = {
+		CheatMax = readTuned("Anim.ReceiveContact.CheatMax"),
+		CheatLead = R.CheatLead,
+		SideTime = R.SideTime,
+		AlongDecay = R.AlongDecay,
+	}
+	return ReceiveContact.nudgeStep(
+		nudge,
+		track.traj,
+		clock,
+		frame,
+		GameClock.localNow(),
+		flying,
+		Trajectory.velocityAt(track.traj, t),
+		(nextEvent - t) / (1 + Config.Ball.RemoteDrawCatchUp),
+		Config.Ball.ReconcileTime,
+		p
+	)
+end
+
 local function render()
 	checkPractice()
 	renderHeldBalls()
@@ -921,7 +975,7 @@ local function render()
 			ContactFeedback:Bounce(d.pos, d.lastImpactSpeed) -- T-043 (several in one frame -> the latest)
 		end
 	end
-	previousPos = if inFlight and ball.Parent ~= nil then ball.Position else nil
+	previousPos = if inFlight and ball.Parent ~= nil then pathPos else nil
 	previousTime = if previousPos then drawTime else nil
 	local character = Players.LocalPlayer.Character
 	local rootPart = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -936,9 +990,12 @@ local function render()
 	if held then
 		pos = held
 	end
-	ball.CFrame = CFrame.new(pos) * rotation
+	-- T-202 item 7: the part alone carries the contact nudge; pathPos (hit tests, offsets, getters) stays on the path
+	pathPos = pos
+	local shown = pos + contactNudge(track, clock, stepDt, flying)
+	ball.CFrame = CFrame.new(shown) * rotation
 
-	placeMarks(track, pos)
+	placeMarks(track, shown)
 	SpikeFx:BallFrame(ball, track, track.kind, pos) -- T-194 part 2: the speed-gated spike trail
 end
 
@@ -963,10 +1020,12 @@ function BallRenderer:RedrawNow()
 	if not flying then
 		return
 	end
-	ball.CFrame = CFrame.new(pos)
+	pathPos = pos
+	local shown = pos + contactNudge(track, now, 0, true) -- T-202 item 7: our touch releases the nudge from this frame
+	ball.CFrame = CFrame.new(shown)
 	drawTime = now
 	inFlight = true
-	placeMarks(track, pos)
+	placeMarks(track, shown)
 end
 
 -- T-015: where the ball is drawn this frame while it is in flight (nil when hidden or landed). Used by
@@ -975,7 +1034,22 @@ function BallRenderer:GetBallPosition(): Vector3?
 	if not inFlight or ball.Parent == nil then
 		return nil
 	end
-	return ball.Position
+	return pathPos -- T-202 item 7: the path's position, never the nudged part
+end
+
+-- T-202 item 7: the receiving body's ask (BodyAnimator, once a frame): the gap between its forearm platform and the
+-- ball at the contact on path `key`, contact at `tc` on the drawn clock. nil = nobody asks. Draw-only (see the header).
+function BallRenderer:SetContactNudge(ask: ReceiveContact.Ask?)
+	if ask then
+		ReceiveContact.nudgeSource(nudge, ask.key, ask.gap, ask.tc)
+	else
+		ReceiveContact.nudgeSource(nudge, nil, nil, nil)
+	end
+end
+
+-- T-202 item 7 (Studio rows): how far the ball part is drawn off its path this frame.
+function BallRenderer:GetContactNudge(): Vector3
+	return nudge.last
 end
 
 -- T-021: where the ball was drawn on the frame before GetBallPosition's (nil if it was not in flight then). The

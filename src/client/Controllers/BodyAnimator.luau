@@ -224,6 +224,10 @@ type CharState = {
 	rc: ReceiveContact.FrameState, -- T-202 part 2a: the receive-contact prediction (spring, last tc / pc)
 	rcTarget: Vector3?, -- T-202 part 2a: where the forearm platform point goes (nil = T-161's hands-on-the-ball reach)
 	rcTc: number?, -- T-202 part 2a: the predicted contact time (drawn-path time) the step limit keys on
+	-- T-202 item 7: the platform target for the ball's real centre at the contact (rcTarget follows the smoothed one), and
+	-- what this body asks of the drawn ball: the platform's gap to it on path `key`, contact at `tc` (drawn clock)
+	rcReal: Vector3?,
+	rcNudge: { key: any, gap: Vector3, tc: number }?,
 	rcBody: RcBody?, -- T-202 part 2b: the body layer's inputs (budget, zones, weight, the planted ankles it steps from)
 	animator: Animator?, -- T-202 part 2a: the rig's Animator (EvaluationThrottled), found lazily
 	runPhase: number, -- T-168.2: run cycle phase 0..2 (step A, step B), 0 on entering the Run hold
@@ -1330,6 +1334,7 @@ end
 local function clearRc(st: CharState, keepBody: boolean?)
 	table.clear(st.rc)
 	st.rcTarget, st.rcTc = nil, nil
+	st.rcReal, st.rcNudge = nil, nil
 	if not keepBody then
 		st.rcBody = nil
 	end
@@ -1392,6 +1397,7 @@ local function armReach(
 	local bodyW = 0 -- T-202 part 2b: the body layer's weight this frame
 	local hit = st.reachHit
 	if hit then
+		st.rcNudge = nil -- T-202 item 7: the touch came; the renderer releases what it drew
 		if hit.pos == nil then
 			hit.pos = ballPos or st.reachBall
 		end
@@ -1453,6 +1459,7 @@ local function armReach(
 				if f then
 					want = f.w
 					st.reachMode, st.reachBall, st.rcTarget, st.rcTc = mode, f.pc, f.target, f.tc
+					st.rcReal = f.target + (f.real - f.pc)
 					local last = st.rcBody
 					local keep = last ~= nil
 					st.rcBody = {
@@ -1473,6 +1480,8 @@ local function armReach(
 							startOneShot(st, "Receive", now - start, nil, nil, tcLive)
 						end
 					end
+				else
+					st.rcNudge = nil -- no contact ahead
 				end
 			end
 		elseif mode and ballPos and ballVel then
@@ -1562,6 +1571,24 @@ local function armReach(
 			local a = solved[side]
 			st.reachSolve[side] = a
 			pose = ArmReach.apply(pose, side, a[1], a[2], a[3], a[4], w)
+		end
+		-- T-202 item 7: what the lunge + hips + spine + arms leave is asked of the drawn ball (BallRenderer, draw-only,
+		-- <= CheatMax): the solved platform point against the platform target of the ball's real contact point. Only
+		-- from a body that is really reaching, near the contact (the cheat eases in over CheatLead); a throttled frame
+		-- keeps the last ask.
+		local real, tc = st.rcReal, st.rcTc
+		if not skip then
+			st.rcNudge = if not hit
+					and path
+					and real
+					and tc
+					and ReceiveContact.asksNudge(w, path.t, tc, dt, rcP)
+				then {
+					key = path.traj,
+					gap = ArmReach.platformPoint(t, pose, rig, rcP.Proximal) - real,
+					tc = tc,
+				}
+				else nil
 		end
 		return pose
 	end
@@ -2232,9 +2259,13 @@ local function step(frameDt: number)
 	for _, st in states do
 		st.smearKind = "none"
 	end
+	-- T-202 item 7: one body may ask the drawn ball for its platform gap: the earliest contact (ReceiveContact.firstAsk)
+	local ask: { key: any, gap: Vector3, tc: number }? = nil
 	for _, character in live do
 		stepCharacter(states[character], character == localCharacter, now, dt, ballPos, ballVel, path)
+		ask = ReceiveContact.firstAsk(ask, states[character].rcNudge)
 	end
+	BallRenderer:SetContactNudge(ask)
 end
 
 -- T-168.3: draws every live character's run smear after the simulation step (PreRender), so the strokes sit on the
@@ -2357,6 +2388,8 @@ local CHECKPOINT_FIELDS = {
 	"rc", -- T-202 part 2a: the receive-contact prediction state (mutated in place by ReceiveContact.frame: copied)
 	"rcTarget",
 	"rcTc",
+	"rcReal", -- T-202 item 7
+	"rcNudge",
 	"rcBody", -- T-202 part 2b: the body layer's inputs (base / shift set in place: copied)
 	"runPhase",
 	"runParams",
