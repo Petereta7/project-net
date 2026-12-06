@@ -149,6 +149,12 @@ local function unowned(label: string)
 end
 
 return function(test)
+	-- T-226: rows replaying scenes / log cases / MatchSim counts found on the spike before T-226 (tests/SpikePre226)
+	test = require("./SpikePre226")(test, {
+		"R-110: the log cases are played by a committed defender's dive (it re-commits on the real spike)",
+		"R-110: Bot.AttackCoverWindow 0 (the old hash) = the log cases go unowned, as in the logs (T-141: the sharp crosses are received)",
+		"R-110 mutation: without the window dive the log cases go unowned again (T-141: the sharp crosses are received)",
+	})
 	test = require("./BallTime1")(test, {
 		"R-110: Bot.AttackCoverWindow 0 (the old hash) = the log cases go unowned, as in the logs (T-141: the sharp crosses are received)",
 		"R-110 mutation: without the window dive the log cases go unowned again (T-141: the sharp crosses are received)",

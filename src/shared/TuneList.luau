@@ -69,7 +69,9 @@ add("Arc (BallFeel)", "Ball.Drag", 0.01, 0, 2, "Ball air drag") -- T-155: the on
 -- T-155 (GDD 3.1b one ball): per-touch Spin (extra downward pull, a fraction of Ball.Gravity; 0 = none) for every
 -- kind; a per-touch Drag override only where Config has one (Spike, Serve).
 for _, kind in { "Serve", "Receive", "Set", "Spike", "Feint", "Block", "Dive" } do
-	add("Arc (BallFeel)", `BallFeel.{kind}.Spin`, 0.05, 0, 2, `{kind}.Spin (dive)`)
+	-- T-226: the Spike's fitted Spin is slightly negative (gravity x (1 + Spin) stays > 0 down to -0.5)
+	local spinMin = if kind == "Spike" then -0.5 else 0
+	add("Arc (BallFeel)", `BallFeel.{kind}.Spin`, 0.05, spinMin, 2, `{kind}.Spin (dive)`)
 	if hasDragOverride(kind) then
 		add("Arc (BallFeel)", `BallFeel.{kind}.Drag`, 0.01, 0, 2)
 	end

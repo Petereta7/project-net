@@ -150,7 +150,12 @@ local Config = {
 		Serve = { Spin = 0.05, Drag = 0.20 },
 		Receive = { Spin = 0 }, -- was GravityScale 0.95, Drag 0.22
 		Set = { Spin = 0 }, -- was GravityScale 0.82, Drag 0.12
-		Spike = { Spin = 0.45, Drag = 0.65 },
+		-- T-226 (human 9:02 / 9:22 / 9:33 AM PST Dec 6): fitted (tests/SpikeBallFit, tools/spike_ball_fit) with
+		-- Spike.MaxSpeed to his two timed full spikes from a full jump's apex hand (y 19.0) on our baseline: level -> 4
+		-- studs behind their baseline (126 studs) in 0.83 s; straight up -> back on the floor in 5.24 s. The Spin is a
+		-- little NEGATIVE (gravity x 0.959: slightly lighter than the plain ball) and allowed (TuneList Spike.Spin >= -0.5);
+		-- with Spin held at 0 the 5.24 s timing misses by 0.29 s. Was Spin 0.45, Drag 0.65.
+		Spike = { Spin = -0.0409, Drag = 0.2398 },
 		Feint = { Spin = 0.15 }, -- drag was 0.30
 		Block = { Spin = 0.35 }, -- drag was 0.35
 		Dive = { Spin = 0 }, -- was GravityScale 0.90, Drag 0.20
@@ -273,7 +278,7 @@ local Config = {
 		BufferTime = 0.5, -- T-179 human (was 0.1, T-021): LMB released before the ball is in the spike hitbox stays armed this long (the receive window)
 		TakeoffGrace = 0.15, -- T-052, s: a charge started at take-off (LMB held from the ground) isn't cancelled by the floor this early
 		MinSpeed = 60, -- GDD 3.6, studs/s at charge 0
-		MaxSpeed = 140, -- GDD 3.6, studs/s at charge 1
+		MaxSpeed = 194.13, -- T-226 human fit (with BallFeel.Spike; tests/SpikeBallFit), studs/s at charge 1 (was 140, GDD 3.6)
 		WipeBandHeight = 1, -- GDD 3.6, top band of blocker hitbox, studs
 	},
 

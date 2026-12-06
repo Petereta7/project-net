@@ -35,6 +35,10 @@ local function strip(src: string): string
 end
 
 return function(test)
+	-- T-226: rows replaying scenes / log cases / MatchSim counts found on the spike before T-226 (tests/SpikePre226)
+	test = require("./SpikePre226")(test, {
+		"T-139 p2 match_record perf=1: a perf line per PerfSeconds of game time; replay passes; perf off = no line",
+	})
 	test(
 		"T-139 p2 server stats: n / p50 / p99 / max over a minute, rounded to 0.01 ms, then a fresh minute",
 		function()

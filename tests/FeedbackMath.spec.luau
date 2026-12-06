@@ -10,6 +10,9 @@ local expect = require("./expect")
 
 local ME = 111
 local OTHER = 222
+-- T-226: the spike power ends read from Config (Spike.MaxSpeed 140 -> 194.13)
+local LO, HI = Config.Spike.MinSpeed, Config.Spike.MaxSpeed
+local MID = (LO + HI) / 2
 
 return function(test)
 	test("volume and pitch per kind (spec table), x master", function()
@@ -545,11 +548,11 @@ return function(test)
 	--   (c7) blockOutcome without the facing check (any downward ball = stuff): the "down, back over the blocker" row fails.
 	--   (c8) the receive hold without the incoming weight (w = 1): the incoming 40 row holds.
 	test("T-188 part C: spike hold = floor((2 + 3p) x g), cap 6; early = late", function()
-		-- speed -> p: 60 -> 0, 100 -> 0.5, 140 -> 1 (Spike.MinSpeed .. MaxSpeed)
+		-- speed -> p: MinSpeed -> 0, the middle -> 0.5, MaxSpeed -> 1 (T-226: 60 / 127.065 / 194.13; was 60 / 100 / 140)
 		local rows = {
-			{ 60, { perfect = 3, good = 2, late = 1 } },
-			{ 100, { perfect = 5, good = 3, late = 2 } },
-			{ 140, { perfect = 6, good = 5, late = 3 } },
+			{ LO, { perfect = 3, good = 2, late = 1 } },
+			{ MID, { perfect = 5, good = 3, late = 2 } },
+			{ HI, { perfect = 6, good = 5, late = 3 } },
 		}
 		for _, r in rows do
 			for grade, want in r[2] :: { [string]: number } do
@@ -567,28 +570,27 @@ return function(test)
 		end
 		expect.near(FeedbackMath.spikePower(0 / 0), 0, 1e-9, "NaN speed -> p 0")
 		expect.near(FeedbackMath.spikePower(500), 1, 1e-9, "clamped at 1")
-		local own = FeedbackMath.impactTier("Spike", 140, "perfect", true, 0) :: FeedbackMath.ImpactTier
+		local own = FeedbackMath.impactTier("Spike", HI, "perfect", true, 0) :: FeedbackMath.ImpactTier
 		expect.equal(own.holdFrames, 6, "impactTier carries the hold")
 	end)
 
 	test(
 		"T-188 part C: the viewer's factor (own 1, teammate x0.75, remote / spectator x0.5, rounded down)",
 		function()
-			expect.equal(FeedbackMath.holdFrames("Spike", "perfect", 140, "own"), 6, "own 6")
+			expect.equal(FeedbackMath.holdFrames("Spike", "perfect", HI, "own"), 6, "own 6")
 			expect.equal(
-				FeedbackMath.holdFrames("Spike", "perfect", 140, "teammate"),
+				FeedbackMath.holdFrames("Spike", "perfect", HI, "teammate"),
 				4,
 				"teammate floor(4.5)"
 			)
-			expect.equal(FeedbackMath.holdFrames("Spike", "perfect", 140, "remote"), 3, "remote 3")
+			expect.equal(FeedbackMath.holdFrames("Spike", "perfect", HI, "remote"), 3, "remote 3")
 			expect.equal(
-				FeedbackMath.holdFrames("Spike", "perfect", 140, "spectator"),
+				FeedbackMath.holdFrames("Spike", "perfect", HI, "spectator"),
 				3,
 				"spectator = remote"
 			)
-			local mate =
-				FeedbackMath.impactTier("Spike", 140, nil, false, 10, true) :: FeedbackMath.ImpactTier
-			local other = FeedbackMath.impactTier("Spike", 140, nil, false, 10) :: FeedbackMath.ImpactTier
+			local mate = FeedbackMath.impactTier("Spike", HI, nil, false, 10, true) :: FeedbackMath.ImpactTier
+			local other = FeedbackMath.impactTier("Spike", HI, nil, false, 10) :: FeedbackMath.ImpactTier
 			expect.equal(mate.holdFrames, 4, "impactTier teammate (perfect by speed)")
 			expect.equal(other.holdFrames, 3, "impactTier remote")
 			for _, kind in { "Spike", "Set", "Receive", "Dig", "Dive", "Serve", "Block" } do

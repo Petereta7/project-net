@@ -254,7 +254,11 @@ return function(test)
 			expect.equal(g, Config.Ball.Gravity * (1 + Config.BallFeel.Default.Spin), "default gravity")
 			expect.equal(k, Config.Ball.Drag, "default drag")
 			local spikeG = BallSim.feelFor("Spike")
-			expect.truthy(spikeG > Config.Ball.Gravity, "spikes dive harder (Spin)")
+			-- T-226: the spike's Spin is fitted to his timings (-0.0409): within 5 % of the ball's own gravity
+			expect.truthy(
+				math.abs(spikeG - Config.Ball.Gravity) < 0.05 * Config.Ball.Gravity,
+				"spikes fly at about the ball's gravity (fitted Spin)"
+			)
 			expect.equal(
 				BallSim.feelFor("Set"),
 				Config.Ball.Gravity,

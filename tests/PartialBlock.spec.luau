@@ -150,6 +150,11 @@ local function plan(lanes: { BotBrain.BlockLane }, crossAt: number): BotBrain.Bl
 end
 
 return function(test)
+	-- T-226: rows replaying scenes / log cases / MatchSim counts found on the spike before T-226 (tests/SpikePre226)
+	test = require("./SpikePre226")(test, {
+		"bestBlockOption: plan / peak / late by arrival, nil after the crossing; late still takes lanes",
+		"A-155: the narrowed cpeak: quick read and no block worth MinBlockValue without it",
+	})
 	local traj = pinSet()
 
 	test("blockLanes: equal shares summing to 1, all over the net; spread 0 = one contact", function()

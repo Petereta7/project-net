@@ -64,6 +64,10 @@ local CONTACT = Vector3.new(-14, 6.5, 3)
 local LOOK = Vector3.new(1, 0, 0.2).Unit
 
 return function(test)
+	-- T-226: rows replaying scenes / log cases / MatchSim counts found on the spike before T-226 (tests/SpikePre226)
+	test = require("./SpikePre226")(test, {
+		"T-140 mutation: speed-only scaling (launch x s, gravity / drag left at s 1) lands short, and samePath's bound catches it",
+	})
 	test(
 		"T-140 / T-155: Ball.TimeScale default 0.85 (was 0.7), listed live (TuneList range around 1), owner set / reset round-trips",
 		function()

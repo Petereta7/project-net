@@ -76,6 +76,10 @@ local function coverageOf(defs: { StillpointMath.Defender }): { StillpointMath.C
 end
 
 return function(test)
+	-- T-226: rows replaying scenes / log cases / MatchSim counts found on the spike before T-226 (tests/SpikePre226)
+	test = require("./SpikePre226")(test, {
+		"T-092: a diver mid-lunge covers exactly the cells its moving dive box meets in its hit window",
+	})
 	test(
 		"T-092: a diver mid-lunge covers exactly the cells its moving dive box meets in its hit window",
 		function()

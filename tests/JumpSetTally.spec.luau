@@ -34,6 +34,10 @@ local function same(a: any, b: any, what: string)
 end
 
 return function(test)
+	-- T-226: rows replaying scenes / log cases / MatchSim counts found on the spike before T-226 (tests/SpikePre226)
+	test = require("./SpikePre226")(test, {
+		"MatchSim: the tally agrees with the match (JumpSet 1 and 0)",
+	})
 	test("JumpSetTally: one count per pass, replans overwrite, the open pass counts, the line", function()
 		local t = JumpSetTally.new()
 		local k1, k2, k3 = {}, {}, {}

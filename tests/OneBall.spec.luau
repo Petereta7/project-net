@@ -47,6 +47,10 @@ local function tapOk(rise: number, back: number): boolean
 end
 
 return function(test)
+	-- T-226: the pre-T-155 feel row pins the spike before T-226 (Spin 0.45 / Drag 0.65)
+	test = require("./SpikePre226")(test, {
+		"Spike / Serve paths at TimeScale 1 bit-identical to the pre-T-155 feel; Block / Feint gravity too",
+	})
 	test(
 		"T-155 calibration: Ball.TimeScale 0.85, Ball.Drag 0.2, Set.MinSpeed 33.4, Set.MaxSpeed 94.936 (T-225 fit; was 63.5)",
 		function()
@@ -143,7 +147,7 @@ return function(test)
 					expect.near(k, 0.31 * s, 1e-12, `{kind} follows Ball.Drag live`)
 				end
 				local _, kSpike = BallSim.feelFor("Spike")
-				expect.near(kSpike, 0.65 * s, 1e-12, "the Spike keeps its override")
+				expect.near(kSpike, Config.BallFeel.Spike.Drag * s, 1e-12, "the Spike keeps its override")
 			end)
 			-- mutation: a Spin on the Receive -> Set and Receive gravity differ
 			Tune.withOverrides({ ["BallFeel.Receive.Spin"] = 0.05 }, function()
@@ -156,7 +160,7 @@ return function(test)
 	)
 
 	test(
-		"TuneList: every touch kind has Spin (dive) 0..2; a Drag override only on Spike / Serve (+ Toss); no GravityScale",
+		"TuneList: every touch kind has Spin (dive) 0..2 (Spike -0.5..2, T-226); a Drag override only on Spike / Serve (+ Toss); no GravityScale",
 		function()
 			local listed: { [string]: TuneList.Entry } = {}
 			for _, e in TuneList.Entries do
@@ -170,7 +174,7 @@ return function(test)
 				local e = listed[`BallFeel.{kind}.Spin`]
 				expect.truthy(e ~= nil, `{kind}.Spin listed`)
 				if e then
-					expect.equal(e.min, 0)
+					expect.equal(e.min, if kind == "Spike" then -0.5 else 0) -- T-226: the fitted Spike Spin is -0.04
 					expect.equal(e.max, 2)
 					expect.truthy(string.find(e.label, "Spin (dive)", 1, true) ~= nil, e.label)
 				end
@@ -234,7 +238,7 @@ return function(test)
 	)
 
 	test(
-		"the editor: the Ball section shows ONE gravity + drag; Spike's Drop is Spin (dive); Set / Receive have no Drop",
+		"the editor: the Ball section shows ONE gravity + drag + the signed Spike Spin; no mode has a Drop (T-226)",
 		function()
 			local text = BallPhysicsEditorModel.ballText("Spike", 1)
 			local g, k = BallSim.feelFor("Set")
@@ -242,13 +246,12 @@ return function(test)
 			expect.equal(count, 1, text)
 			expect.truthy(string.find(text, string.format("Gravity %.1f studs/s²", g), 1, true) ~= nil, text)
 			expect.truthy(string.find(text, string.format("air drag %.3f /s", k), 1, true) ~= nil, text)
-			expect.truthy(string.find(text, "Spike +45 % spin <", 1, true) ~= nil, text)
+			local spikeSpin =
+				string.format("Spike %+d %% spin <", math.round(Config.BallFeel.Spike.Spin * 100))
+			expect.truthy(string.find(text, spikeSpin, 1, true) ~= nil, text)
 			expect.truthy(string.find(text, "Set +", 1, true) == nil, text)
-			local spin = BallPhysicsEdit.slider("Spike", "Drop")
-			expect.truthy(
-				spin ~= nil and spin.paths[1] == "BallFeel.Spike.Spin" and spin.label == "Spin (dive)",
-				"Spike Spin"
-			)
+			-- T-226: the Spike's Drop (its Spin, fitted to -0.04) is gone: a slider scales its default
+			expect.equal(BallPhysicsEdit.slider("Spike", "Drop"), nil, "Spike: no Drop")
 			for _, mode in { "Set", "Receive" } do
 				expect.equal(BallPhysicsEdit.slider(mode :: any, "Drop"), nil, `{mode}: no Drop`)
 				local drag = BallPhysicsEdit.slider(mode :: any, "Curve")

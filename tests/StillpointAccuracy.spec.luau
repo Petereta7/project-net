@@ -159,6 +159,10 @@ local function oneSided(
 end
 
 return function(test)
+	-- T-226: rows replaying scenes / log cases / MatchSim counts found on the spike before T-226 (tests/SpikePre226)
+	test = require("./SpikePre226")(test, {
+		"a blocker frozen rising (vy +40, at the dummy height) covers where it will be, not where it froze",
+	})
 	-- R-155: the map's finest pieces decide by the plain chord. Their sag bound (the map's own, accel x dt^2 / 8 with the
 	-- drag speed bound) stays under half the edge tolerance for every spike the map draws (full power, the far corners,
 	-- the highest contacts), so the band MatchSim's pick check allows covers the map's chord error with room to spare.

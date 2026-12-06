@@ -104,7 +104,8 @@ return function(test)
 			local text = M.spinText(mode)
 			expect.truthy(spinLineOk(mode, text), `{mode}: {text}`)
 		end
-		expect.truthy(string.find(M.spinText("Spike"), "Spin +45 %", 1, true) ~= nil, M.spinText("Spike"))
+		local spikeSpin = string.format("Spin %+d %%", math.round(Config.BallFeel.Spike.Spin * 100)) -- T-226: -4 %
+		expect.truthy(string.find(M.spinText("Spike"), spikeSpin, 1, true) ~= nil, M.spinText("Spike"))
 		expect.truthy(string.find(M.spinText("Set"), "Spin none", 1, true) ~= nil, M.spinText("Set"))
 		-- a Spin Tune change shows on the line
 		local bumped = Tune.withOverrides({ ["BallFeel.Set.Spin"] = 0.2 }, function()
@@ -191,11 +192,21 @@ return function(test)
 				)
 			end
 			expect.truthy(
-				string.find(text, "Spike +45 % spin", 1, true) ~= nil,
+				string.find(
+					text,
+					string.format("Spike %+d %% spin", math.round(Config.BallFeel.Spike.Spin * 100)),
+					1,
+					true
+				) ~= nil,
 				"the spike's dive shows as Spin"
 			)
 			expect.truthy(
-				string.find(M.ballText("Spike", 1), "Spike +45 % spin <", 1, true) ~= nil,
+				string.find(
+					M.ballText("Spike", 1),
+					string.format("Spike %+d %% spin <", math.round(Config.BallFeel.Spike.Spin * 100)),
+					1,
+					true
+				) ~= nil,
 				"mode marked"
 			)
 		end

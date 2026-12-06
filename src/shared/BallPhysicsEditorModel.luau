@@ -810,7 +810,7 @@ end
 
 -- "The ball (every touch)" (T-155, GDD 3.1b one ball): the global speed, then the ONE gravity and air drag every touch
 -- flies with (Ball.Gravity x TimeScale^2, Ball.Drag x TimeScale: BallSim.feelFor of a Spin-0 touch), then each mode's
--- extra Spin pull where it has one ("Spike +45 % spin"). `mode` is marked with "<".
+-- Spin pull where it has one ("Set +20 % spin"; T-226: signed, the fitted Spike is "Spike -4 % spin"). `mode` is marked with "<".
 function BallPhysicsEditorModel.ballText(mode: Mode, speedMultiplier: number): string
 	local g, k = BallSim.feelFor("Set")
 	local spins: { string } = {}
@@ -819,7 +819,7 @@ function BallPhysicsEditorModel.ballText(mode: Mode, speedMultiplier: number): s
 		if spin ~= 0 then
 			table.insert(
 				spins,
-				string.format("%s +%d %% spin%s", m, math.round(spin * 100), if m == mode then " <" else "")
+				string.format("%s %+d %% spin%s", m, math.round(spin * 100), if m == mode then " <" else "")
 			)
 		end
 	end

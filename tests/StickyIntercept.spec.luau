@@ -126,6 +126,14 @@ local function owners(tasks: { [number]: BotBrain.Task }): { number }
 end
 
 return function(test0)
+	-- T-226: rows replaying scenes / log cases / MatchSim counts found on the spike before T-226 (tests/SpikePre226)
+	test0 = require("./SpikePre226")(test0, {
+		"seed 8512 frame 2435 case: the spike comes down on side A and the exact intercept is out of reach",
+		"A-187: the dive search owns the seed 8512 ball with no previous task (the old path's 'no owner')",
+		"sticky: the covering pre-dive is kept, retimed to the real path, when the call finds no owner",
+		"not sticky: an intercept that doesn't cover the new path, a dive already pressed, a non-playing task",
+		"hand-off: when the call has an owner, the old intercept is not kept",
+	})
 	test0 = require("./BallTime1")(test0, {
 		"seed 8512 frame 2435 case: the spike comes down on side A and the exact intercept is out of reach",
 		"sticky: the covering pre-dive is kept, retimed to the real path, when the call finds no owner",

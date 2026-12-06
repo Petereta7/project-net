@@ -105,6 +105,8 @@ return function(test)
 				or (string.sub(path, 1, 15) == "Feedback.Tiers." and endsWith(path, "Semitones"))
 				-- T-189 part C: the crowd duck is a gain in dB (a cut is negative)
 				or path == "Audio.Duck.Db"
+				-- T-226: the Spike's fitted Spin is a little negative (gravity x 0.959; TuneList floor -0.5)
+				or path == "BallFeel.Spike.Spin"
 				-- T-083: formation spots are signed side-relative coordinates (r < 0 = the team's left)
 				or string.sub(path, 1, 15) == "Bot.Formations."
 				-- T-132: the auto-position spots' r is signed the same way (fractions of the half width)

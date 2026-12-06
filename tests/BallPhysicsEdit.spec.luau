@@ -165,8 +165,9 @@ return function(test)
 				keys[mode] = table.concat(ks, ",")
 			end
 			-- T-150: the one global ball speed first in every mode, then the touch's own Power
-			-- T-155 (one ball): Set / Receive have no Drop; their Curve is the global Ball.Drag; Spike's Drop is its Spin
-			expect.equal(keys.Spike, "BallSpeed,Power,Drop,Curve")
+			-- T-155 (one ball): Set / Receive have no Drop; their Curve is the global Ball.Drag. T-226: Spike's Drop
+			-- (its Spin, now fitted to -0.04) is gone too: the Spin is in Advanced
+			expect.equal(keys.Spike, "BallSpeed,Power,Curve")
 			expect.equal(keys.Set, "BallSpeed,Power,Curve")
 			expect.equal(keys.Receive, "BallSpeed,Power,Arc,Curve")
 			for _, mode in MODES do
@@ -196,9 +197,9 @@ return function(test)
 			expect.equal(#BallPhysicsEdit.changes("Spike", "Power", 0 / 0), 0, "NaN -> no change")
 			expect.equal(#BallPhysicsEdit.changes("Spike", "Power", math.huge), 0, "inf -> no change")
 			-- clamped to the slider range
-			local s = BallPhysicsEdit.slider("Spike", "Drop") :: BallPhysicsEdit.Slider
-			local ch = BallPhysicsEdit.changes("Spike", "Drop", 100)
-			expect.near(ch[1].value, Config.BallFeel.Spike.Spin * s.max, 1e-4, "clamped high")
+			local s = BallPhysicsEdit.slider("Spike", "Curve") :: BallPhysicsEdit.Slider
+			local ch = BallPhysicsEdit.changes("Spike", "Curve", 100)
+			expect.near(ch[1].value, Config.BallFeel.Spike.Drag * s.max, 1e-4, "clamped high")
 		end
 	)
 
@@ -286,9 +287,10 @@ return function(test)
 					end
 				end
 			end
-			-- Mutation: Drop (the Spike Spin, T-155) x 2, but the "line" drawn with the default feel -> caught.
+			-- Mutation: Curve (the Spike drag; T-226: was Drop, the Spin) x 2, but the "line" drawn with the default
+			-- feel -> caught.
 			Tune.resetAll()
-			apply(BallPhysicsEdit.changes("Spike", "Drop", 2))
+			apply(BallPhysicsEdit.changes("Spike", "Curve", 2))
 			local gDefault = Config.Ball.Gravity * (1 + Config.BallFeel.Spike.Spin)
 			local stale = pathError("Spike", 0, -12, { gDefault, Config.BallFeel.Spike.Drag })
 			expect.truthy(stale > 0.05, `stale feel caught ({stale})`)
@@ -376,7 +378,7 @@ return function(test)
 			local text = table.concat(lines, " | ")
 			expect.equal(
 				text,
-				"-- Spike | Spike.MaxSpeed = 168 -- was 140 | Spike.MinSpeed = 72 -- was 60"
+				"-- Spike | Spike.MaxSpeed = 233 -- was 194.1 | Spike.MinSpeed = 72 -- was 60" -- T-226 (was 168 / 140)
 					.. " | -- Ball shadow (all touches) | Ball.ShadowScaleHigh = 7 -- was 6",
 				"the shadow once, last, under its own comment"
 			)
@@ -398,7 +400,7 @@ return function(test)
 			expect.equal(
 				text,
 				"-- Ball (all touches) | Ball.Drag = 0.4 -- was 0.2 | Ball.TimeScale = 1.02 -- was 0.85"
-					.. " | -- Spike | Spike.MaxSpeed = 168 -- was 140 | Spike.MinSpeed = 72 -- was 60"
+					.. " | -- Spike | Spike.MaxSpeed = 233 -- was 194.1 | Spike.MinSpeed = 72 -- was 60" -- T-226
 					.. " | -- Receive | Receive.ArcHeight = 30.45 -- was 40.6", -- T-227: ArcHeight 40.598 x 0.75 (the export shows 4 significant digits)
 				"global first, once (T-155: the Set's Curve is the global Ball.Drag); then Spike, Receive"
 			)
@@ -415,8 +417,8 @@ return function(test)
 			expect.truthy(plan.ok, table.concat(plan.errors, "; "))
 			expect.equal(plan.changed, 5, "every value applied")
 			expect.truthy(
-				string.find(plan.source, "MaxSpeed = 168,", 1, true) ~= nil,
-				"Spike.MaxSpeed 140 x 1.2"
+				string.find(plan.source, "MaxSpeed = 233,", 1, true) ~= nil,
+				"Spike.MaxSpeed 194.13 x 1.2 (the export's %.4g; T-226, was 140 -> 168)"
 			)
 			expect.truthy(
 				string.find(plan.source, "TimeScale = 1.02,", 1, true) ~= nil,

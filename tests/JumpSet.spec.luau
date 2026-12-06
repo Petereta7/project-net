@@ -264,6 +264,11 @@ return function(test)
 		"assign (Bot.SetByTempo 0): JumpSet 0 = the captured plan; a tight pass is jump set",
 		"assign (Bot.SetByTempo 1): JumpSet 0 = the captured plan; a tight pass is jump set",
 	})
+	-- T-226: rows replaying scenes / log cases / MatchSim counts found on the spike before T-226 (tests/SpikePre226)
+	test = require("./SpikePre226")(test, {
+		"assign (Bot.SetByTempo 1): JumpSet 0 = the captured plan; a tight pass is jump set",
+		"MatchSim: a flag-1 match jump sets from higher contacts, no invariant failure",
+	})
 	-- T-225: the flag-0 row keeps the set before T-225 (box + speeds; its captured scenes were built on it)
 	test = require("./SetT155")(test, {
 		"assign (Bot.SetByTempo 0): JumpSet 0 = the captured plan; a tight pass is jump set",

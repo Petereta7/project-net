@@ -111,12 +111,8 @@ local SPECS: { [Mode]: { SliderSpec } } = {
 			hint = "How hard the spike hits the ball (Spike only)",
 			paths = { "Spike.MaxSpeed", "Spike.MinSpeed" },
 		},
-		{
-			key = "Drop",
-			label = "Spin (dive)",
-			hint = "Topspin: how much faster than the ball's gravity a spike dives (Spike only)",
-			paths = { "BallFeel.Spike.Spin" },
-		},
+		-- T-226: no Drop (Spin) slider any more: the fitted Spike Spin is -0.04 (≈ none, a little lighter than the
+		-- ball), and a slider scales its default; BallFeel.Spike.Spin stays in Advanced (its TuneList row), like Set's.
 		{
 			key = "Curve",
 			label = "Curve (spike air drag)",

@@ -36,7 +36,7 @@ return function(test)
 		"set F, camera yaw +X pitch 0: passes (28.6, 14.4, 0) at t0 + 1.1 (T-063; was 19)",
 		"set R, same camera: passes (-44.6, 14.4, 0) (T-063; was -35)",
 		"set pitch 60 -> distance 20.333; power scales; facing fallback (T-063; was 15)",
-		"T-019: spike charge 1, aim (1,-0.3,0), power 1 -> |v0| 140 along aim",
+		"T-019: spike charge 1, aim (1,-0.3,0), power 1 -> |v0| MaxSpeed along aim",
 		"T-019: spike speed lerps 60..140, scales with power, charge from hold time",
 		"T-019: feint target follows the yaw, goes straight across when aimed away",
 		"T-153: charge 1, power 1 = the pre-T-153 receive bit for bit (apex ArcHeight, same launch, same path)",
@@ -972,14 +972,14 @@ return function(test)
 		return Trajectory.new(start, v0, T0, nil, g, k)
 	end
 
-	test("T-019: spike charge 1, aim (1,-0.3,0), power 1 -> |v0| 140 along aim", function()
+	test("T-019: spike charge 1, aim (1,-0.3,0), power 1 -> |v0| MaxSpeed along aim", function()
 		local aim = Vector3.new(1, -0.3, 0).Unit
 		local old = spikeOld()
 		local t = T0 + 0.5
 		local traj = TouchMath.buildSpike(old, t, aim, 1, 1)
 		expect.vecNear(traj.p0, SPIKE_CONTACT, 1e-5, "contact")
 		expect.near(traj.t0, t, 1e-12, "t0 = t")
-		expect.near(traj.v0.Magnitude, 140, 1e-4, "speed")
+		expect.near(traj.v0.Magnitude, Config.Spike.MaxSpeed, 1e-4, "speed") -- T-226: 194.13 (was 140)
 		expect.vecNear(traj.v0.Unit, aim, 1e-6, "along aim")
 		local g, k = BallSim.feelFor("Spike")
 		expect.near(traj.gravity, g, 1e-12, "spike gravity")
@@ -987,10 +987,16 @@ return function(test)
 	end)
 
 	test("T-019: spike speed lerps 60..140, scales with power, charge from hold time", function()
-		expect.near(TouchMath.spikeSpeed(0), 60, 1e-12, "charge 0")
-		expect.near(TouchMath.spikeSpeed(0.5), 100, 1e-12, "charge 0.5")
-		expect.near(TouchMath.spikeSpeed(2), 140, 1e-12, "charge clamped")
-		expect.near(TouchMath.spikeVelocity(Vector3.xAxis * 5, 1, 0.7).Magnitude, 98, 1e-9, "power 0.7")
+		local lo, hi = Config.Spike.MinSpeed, Config.Spike.MaxSpeed -- T-226: 60..194.13 (was 60..140)
+		expect.near(TouchMath.spikeSpeed(0), lo, 1e-12, "charge 0")
+		expect.near(TouchMath.spikeSpeed(0.5), (lo + hi) / 2, 1e-12, "charge 0.5")
+		expect.near(TouchMath.spikeSpeed(2), hi, 1e-12, "charge clamped")
+		expect.near(
+			TouchMath.spikeVelocity(Vector3.xAxis * 5, 1, 0.7).Magnitude,
+			hi * 0.7,
+			1e-4,
+			"power 0.7 (Vector3 is float32)"
+		)
 		expect.near(TouchMath.spikeCharge(0.2), 0.5, 1e-12, "0.2 s of 0.4")
 		expect.near(TouchMath.spikeCharge(1), 1, 1e-12, "capped")
 	end)

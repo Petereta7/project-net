@@ -1747,3 +1747,62 @@
   bf79cdca: `[check_all] PASS: all 7 checks (934 s; step 4 local; cache + affected full)`. The first run caught a stylua layout and a
   luau-lsp `number?` into the locks table (cast; nil clears it).
   **Next (C):** T-226 once B's T-222 + T-225 commit lands; else A-210 + R-219.
+
+### T-226 — the spike ball fitted to the human's two timed full spikes: Drag 0.65 → 0.2398, Spin 0.45 → −0.0409, MaxSpeed 140 → 194.13; new default hash **c266769b** after the rebase onto T-227 (85e25981 alone; was 66d7af2e) (Coder C)
+- **Contact (stated):** a full-charge standing jump's **apex hand**: `BotBrain.STANDING_Y` 3 + `Spike.HandUp` 3 + the apex rise 13.0 = **y 19.0**
+  (human 9:22: "taken at max jump height"; `fullHitY`, the hand 0.4 s up, is 18.79), x = −`Court.halfLength` (−61), landing = ball centre
+  at `BallSim.floorContactY`. Linear drag keeps vertical apart from horizontal, so: for a drag, the level fall time (0.83 s) fixes the
+  Spin, the distance (126 studs → x 65) fixes the speed, and the straight-up time (5.24 s) picks the drag: one root, exact.
+- **The fit (`tests/SpikeBallFit`, `lune run tools/spike_ball_fit`):** `BallFeel.Spike.Drag` **0.2398**, `BallFeel.Spike.Spin` **−0.0409**
+  (gravity × 0.959, a little lighter than the plain ball), `Spike.MaxSpeed` **194.13**; `MinSpeed` 60 unchanged. Matches the Architect's
+  port at contact 19 (drag ≈ 0.25, spin ≈ −0.04, speed ≈ 195). **Spin clamped at 0:** drag 0.4244, MaxSpeed 206.67, straight up **4.949 s**
+  (misses 5.24 by 0.29 > 0.08), so the exact negative Spin is used (allowed: TuneList `BallFeel.Spike.Spin` floor 0 → **−0.5** for the Spike
+  only; other kinds keep 0). **Close to the plain ball:** at `Ball.Drag` 0.2 the level-fitted Spin is −0.050 and straight up reads 5.32 s
+  (vs 5.24): the fitted spike is almost the plain ball, 0.04 more drag.
+- **Before → after (charge 1, power 1, live `buildSpike` / `buildSpikeTo`, contact y 19):**
+  (a) level from our baseline: lands x 7.98 (8 past the net, in) in 0.699 s → **x 65.00 (4 behind their baseline) in 0.830 s**, floor speed
+  94 → 146 studs/s; straight up: 2.57 s → **5.24 s**, x / z unchanged.
+  (b) front row at the net (x −1.5), `buildSpikeTo` full power: to their 10-ft line 0.242 s / 116 studs/s at the floor → **0.172 s / 165**;
+  to the deep corner (60, 29.5) 0.689 s / 95 → **0.440 s / 157**.
+  (c) jump serve from 1 behind our baseline: level look lands x 6.98 (in) in 0.70 s → **x 64.0 (3 out) in 0.83 s**; a 5° look up 17.0 in
+  0.83 s → **103 (far out) in 1.12 s**: a jump serve now needs a look a little below level to land in. Feint and block untouched
+  (their own BallFeel).
+- **Rows (`tests/SpikeBallFit.spec`, 5):** the fit = Config (drag / spin ± 5e-4, speed ± 0.01; MinSpeed 60); (1) 126 ± 0.5 studs, 4 ± 0.5
+  behind their baseline, at 0.83 ± 0.01 s, straight; (2) 5.24 ± 0.05 s, x / z unchanged; the Spin-0 fit misses (2) by > 0.08 s, TuneList
+  takes the Spin and gravity stays > 0 at its floor; `buildSpikeTo` still refuses **too_far** (a 5 % spike to the deep corner) and **net**
+  (a contact under the tape), and builds a front-row spike to the 10-ft line. In-row mutants: Spin 0.45 → (1)'s time; MaxSpeed 140 → (1)'s
+  distance; Drag 0.65 → (2).
+- **Mutations in Config (3 run, 3 killed):** Spin back to 0.45 → 4 rows fail incl. (1) and (2); Drag 0.65 → 3 fail; MaxSpeed 140 → 3 fail.
+- **Other rows moved with the constants:** literals → Config in `TouchMath` (spike speed lerp / |v0|), `Tune` (defaults, export
+  "was 194.1": the export prints %.4g), `TuneList` (MaxSpeed range = default × 0.25 / × 3; Spike Spin −0.5), `FeedbackMath` (hold-frame
+  rows at Min / mid / Max speed), `SimSweep` (the out-of-range case is now MaxSpeed 50 < MinSpeed 60), `Config.spec` (Spike Spin may be
+  negative), `TrajectoryDrag` (the spike flies within 5 % of the ball's gravity, was "dives harder"), `OneBall` (Spike drag override from
+  Config; Spin floors), `BallPhysicsReadout` / `BallPhysicsEditorModel` (the spin text is signed: "Spike −4 % spin"; it printed "+-4").
+- **Ball Physics editor:** the Spike's **Drop (Spin) slider is removed**: the editor's sliders scale their Config default and assert it
+  is > 0, so a −0.04 default can't have one (and a ×-slider on ≈ 0 does nothing). The Spin stays in Advanced (its TuneList row), as Set /
+  Receive have no Drop. `BallPhysicsEdit` rows that used Spike Drop use Spike Curve (the spike drag) now.
+- **Pinned rows (`tests/SpikePre226`, like B's `SetT155`):** 26 rows replay scenes found on the old spike (seed / frame cases, log
+  cases, block / dive / Stillpoint cells, MatchSim counts, the pre-T-155 bit-identity) and run with Spin 0.45 / Drag 0.65 / MaxSpeed 140:
+  StickyIntercept 5, SpikeCover 3, MatchLog 2 (R-070), PartialBlock 2, BlockAudit 2, JumpSet 2, JumpSetTally 1, SetCall 1 (flag 1),
+  PerfMinute 1, ThreatRead 1, TeamDefence 1, Stillpoint Accuracy / Dive / Map 1 each, TimeScale 1 (the speed-only mutant), OneBall 1.
+  On the new spike those scenes are different balls (e.g. the seed 8512 spike lands 12 studs further), so the logic they check would go
+  unchecked; re-finding them on the new spike is follow-up work if the Architect wants it.
+- **Measure:** `default_hash --record` → **85e25981** (was 66d7af2e; inputs 55e43e9577bb; `tools/default_hash.txt` in this commit).
+  **Phase standard (60 × set × 4, seeds 8500–8559, `--metrics-only --early-stop default`, report only, a human pick)** vs the 66d7af2e tree
+  (B's `t225new` run, copied to `.cache/sweeps/t226base`): **stopped at look 2 (20 sets)**, every declared metric DIFFERS:
+  **kill 36.8 → 59.5 % (+22.6, CI [21.5, 23.8])**, **dig 53.7 → 33.7 % (−20.0, [−21.1, −18.8])**, **side-out 63.8 → 77.8 % (+14.0,
+  [11.0, 17.0])**, first-ball side-out +26.4, pass quality −0.009; attacks −36 % (N4 WARN: shorter rallies, 6.0 vs 9.7 touches, 7.1 vs
+  10.7 s); serve ace 0.0 % / error 0.0 % both (unchanged); attack error 0.1 %; Stillpoint point 92.5 → 88.5 %; **0 invariant fails** in
+  all 4 phases. The 40 % faster spike with ~half the drop beats the bots' defence much more often: a human pick whether to retune the
+  defence (reaction / dive reach) or the spike.
+- **Not changed (flag):** `Feedback ... Speed` tiers (Spike Top 115 / Mid 90, "Spike 60..140; trail gate 0.7 × 140" comment) now sit
+  low in the 60..194 range: most full spikes read "top" to remote viewers. VFX / feedback polish is out of scope (ROADMAP); left as is.
+- **Checks:** a full `tests/run` on the new Config found 67 failing rows (all fixed or pinned above); the first `check_all` caught two pins
+  named with the runner's " [slow]" tag (stripped); then `[check_all] PASS: all 7 checks (375 s; step 4 local; cache + affected full)`,
+  default hash 85e25981 -> 85e25981 (on 2042ac16). **Rebased onto B's T-227 (96e85e56, the receive fit, hash a4e2d0ef):** conflicts in
+  `JumpSet` / `MatchLog` (B's `ReceivePre227` wrapper next to my `SpikePre226` one: both kept, so those rows run on the old pass AND
+  the old spike), `BallPhysicsEdit` (export row: my Spike line + B's Receive line) and `default_hash.txt` (re-recorded). The merged
+  tree measures **c266769b** (inputs 96c73d8f6c91; both fits), recorded; `check_all` on it: `[check_all] PASS: all 7 checks (710 s; step 4 local; cache + affected full)`.
+- **Studio (owed, lane A batch, then the human):** from our baseline, a full spike looking level lands ≈ 4 behind their baseline, flight
+  ≈ 0.83 s; straight up ≈ 5.24 s.
+- **Next (C):** A-210 + R-219 → T-211 part C → T-212 part C → T-188 part A views → the SHARED POOL.

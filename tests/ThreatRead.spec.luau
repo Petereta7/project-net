@@ -108,6 +108,10 @@ local function allUp(names: { string }, chargedPeak: number?)
 end
 
 return function(test)
+	-- T-226: rows replaying scenes / log cases / MatchSim counts found on the spike before T-226 (tests/SpikePre226)
+	test = require("./SpikePre226")(test, {
+		"R-184: mid0.3 Medium on the one ball: the read crossing is out of reach, no block on the read",
+	})
 	-- R-184: every row runs on the one ball (T-155); R-186: at the live default.
 	test("T-148: every early attack meets a block in the air at its contact (60 fps)", function()
 		allUp(without(EARLY, OWED_DEFAULT))

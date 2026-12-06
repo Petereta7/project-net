@@ -51,6 +51,11 @@ local function vec(v: any): Vector3
 end
 
 return function(test)
+	-- T-226: rows replaying scenes / log cases / MatchSim counts found on the spike before T-226 (tests/SpikePre226)
+	test = require("./SpikePre226")(test, {
+		"recording only (blockAudit on = off once the audit lines are out; one after every Block)",
+		"each audit line is the server's touch (wipe band, launch, inside the inflated box, a real arc)",
+	})
 	test(
 		"recording only (blockAudit on = off once the audit lines are out; one after every Block)",
 		function()

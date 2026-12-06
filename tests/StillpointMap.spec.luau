@@ -22,6 +22,10 @@ end
 local STANDING_Y = 3
 
 return function(test)
+	-- T-226: rows replaying scenes / log cases / MatchSim counts found on the spike before T-226 (tests/SpikePre226)
+	test = require("./SpikePre226")(test, {
+		"coverage: behind the blocker blue, at a receiver's feet blue, empty corner red, out not drawn",
+	})
 	test = require("./BallTime1")(test, {
 		"buildSpikeTo lands on 3 targets at full spike speed (1e-2)",
 		"buildSpikeTo: power scales the speed; t0 is kept",

@@ -909,7 +909,7 @@ return function(test)
 					{ ["Spike.MinSpeed"] = "100" },
 					{ ["Spike.MinSpeed"] = 0 / 0 },
 					{ ["Spike.MinSpeed"] = math.huge },
-					{ ["Spike.MinSpeed"] = 150 }, -- above MaxSpeed's default 140
+					{ ["Spike.MaxSpeed"] = 50 }, -- below MinSpeed's default 60 (T-226: was MinSpeed 150 over MaxSpeed 140)
 					{ ["Spike.MinSpeed"] = 120, ["Spike.MaxSpeed"] = 110 },
 				} :: { any }
 			do

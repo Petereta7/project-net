@@ -42,19 +42,19 @@ return function(test)
 	end)
 
 	test(
-		"spec ranges: BallFeel Spin 0-2 (T-155; was GravityScale 0.3-3) / Drag 0-2, MaxSpeed step 5",
+		"spec ranges: BallFeel Spin 0-2 (T-155; was GravityScale 0.3-3; Spike -0.5-2, T-226) / Drag 0-2, MaxSpeed step 5",
 		function()
 			for _, e in TuneList.Entries do
 				if string.match(e.path, "Spin$") then
-					expect.equal(e.min, 0)
+					expect.equal(e.min, if e.path == "BallFeel.Spike.Spin" then -0.5 else 0)
 					expect.equal(e.max, 2)
 				elseif string.match(e.path, "^BallFeel%..*Drag$") then
 					expect.equal(e.min, 0)
 					expect.equal(e.max, 2)
 				elseif e.path == "Spike.MaxSpeed" then
 					expect.equal(e.step, 5)
-					expect.equal(e.min, 35)
-					expect.equal(e.max, 420)
+					expect.equal(e.min, Config.Spike.MaxSpeed * 0.25) -- T-226: 48.53 .. 582.39 (was 35 .. 420)
+					expect.equal(e.max, Config.Spike.MaxSpeed * 3)
 				end
 			end
 		end

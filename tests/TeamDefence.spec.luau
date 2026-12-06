@@ -67,6 +67,10 @@ local function shadowOf(v: BotTeam.VisibleAttack, x: number): (number, number)
 end
 
 return function(test)
+	-- T-226: rows replaying scenes / log cases / MatchSim counts found on the spike before T-226 (tests/SpikePre226)
+	test = require("./SpikePre226")(test, {
+		"block window: one spike = blockPlan; a window centres the box on its crossing band",
+	})
 	-- T-225: the R-074 backup scene was built on the set box before T-225 (a taller box presses earlier, before the pass lands)
 	test = require("./SetT155")(test, {
 		"R-074: an off-target pass gets a backup with no attack option (no press: the ball has landed by the visible-touch time); on target none",
