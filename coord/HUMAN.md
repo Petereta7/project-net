@@ -679,3 +679,4 @@
 - DECIDED (10:00 PM PST Dec 5): slow running → **"More upright when slow"** (the sprint lean grows with speed; speed unchanged).
 - DECIDED (10:00 PM PST Dec 5): long sideways moves → **crossover run "Yes, for long moves"** (short moves keep the low shuffle).
 - DECIDED (10:00 PM PST Dec 5): bots stepping closer before receiving → **"no this doesnt matter for bots and it could affect their godliness"**.
+- DECIDED (11:45 PM PST Dec 5): "turn off our run animation this shit sucks we will come up with our own later" → `Anim.RunCycle` 0 (Roblox's run) until his new design (T-215); our run code is kept.

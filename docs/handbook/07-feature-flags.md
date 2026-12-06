@@ -36,7 +36,7 @@ experiment flag until then (A-169).
 | Flag | State |
 |---|---|
 | `Anim.ArmReach` | **FLIPPED** (6a0156a, the human's pick `arm-reach`: on, lean 10) |
-| `Anim.RunCycle` | **FLIPPED** (A e0f94d2, human pick `run-on-2`, 9:19 AM Dec 5; T-180 pass 5 keys; client pose only, hash 1b08f2db unchanged) |
+| `Anim.RunCycle` | **to be KILLED (T-215, human 11:45 PM Dec 5: "turn off our run animation … we will come up with our own later")**: 0 = Roblox's Animate run; our run code is kept for his redesign. Was FLIPPED (A e0f94d2, `run-on-2`). Client pose only, hash unchanged |
 | `Bot.TakeoffJumpRead` | BUILT, 0, decided by the A-164 step 4 phase standard (A-161, A-165) |
 | `Bot.BlockWipeAware` | BUILT, 0, decided by the A-164 step 4 phase standard |
 | `Bot.DirectionRead` | BUILT, 0, decided by the A-164 step 4 phase standard (A-165; kill rose +5.7 / +12.4 in e8dfcb0's read_cause) |
