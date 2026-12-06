@@ -56,6 +56,10 @@
 -- InputController:IsInputLocked(). InputInject still works. Unlock restores everything; the lock is module state, so
 -- a new Play always starts unlocked.
 --
+-- T-220 dive keys: the real presses of Actions.MoveBindings (W / A / S / D) are timed (os.clock) past the same press
+-- gates; MoveKeysHeld() hands CharacterController the held ones for DiveMath.keyDirection. A key-up always clears its
+-- time; releaseAll (focus loss, Esc menu, input lock) and CharacterAdded clear all four.
+--
 -- T-109 part 2 block lean: the A / D keys (and the Left / Right arrows, PlayerModule's other strafe keys) are also tracked
 -- as "side" holds, no new binding: InputController:IsSideHeld("A" | "D"). ActionController leans the block toward the
 -- held side (TouchMath.blockLeanTrack). Movement itself stays with PlayerModule (the glide = the normal air control).
@@ -159,6 +163,13 @@ local function noteDrop(action: string, reason: string?, coreMenuOpen: boolean?)
 	end
 end
 local sideHeld: { [string]: { [Actions.Binding]: true } } = { A = {}, D = {} }
+-- T-220: the move keys (Actions.MoveBindings, not literals) -> their direction name, and the os.clock time each held one
+-- was pressed (real input only; the dive reads the order through MoveKeysHeld).
+local MOVE_KEYS: { [Enum.KeyCode]: string } = {}
+for name, key in Actions.MoveBindings :: { [string]: Enum.KeyCode } do
+	MOVE_KEYS[key] = name
+end
+local movePressedAt: { [string]: number } = {}
 
 local function bind(action: Action, binding: Actions.Binding)
 	local map: { [any]: { Action } } = if typeof(binding) == "EnumItem"
@@ -273,6 +284,7 @@ local function releaseAll(realOnly: boolean?)
 			end
 		end
 	end
+	table.clear(movePressedAt) -- T-220: focus loss, the Esc menu, the input lock
 end
 
 -- T-107: the character's movement controls are enabled only while no owner blocks them. Two layers:
@@ -506,6 +518,18 @@ function InputController:IsSideHeld(side: "A" | "D"): boolean
 	return next(sideHeld[side]) ~= nil
 end
 
+-- T-220: the held move keys' press times (os.clock; nil = up), a copy. Real presses only (chat typing, gameProcessed and
+-- the other press gates drop them); cleared by a release, a focus loss / the Esc menu / the input lock (releaseAll)
+-- and a new character.
+function InputController:MoveKeysHeld(): { Forward: number?, Backward: number?, Left: number?, Right: number? }
+	return {
+		Forward = movePressedAt.Forward,
+		Backward = movePressedAt.Backward,
+		Left = movePressedAt.Left,
+		Right = movePressedAt.Right,
+	}
+end
+
 function InputController:IsMenuOpen(): boolean
 	return menuOpen
 end
@@ -634,6 +658,12 @@ function InputController:Start()
 		if side then
 			sideHeld[side][input.KeyCode] = true -- T-109 part 2
 		end
+		local move = if input.UserInputType == Enum.UserInputType.Keyboard
+			then MOVE_KEYS[input.KeyCode]
+			else nil
+		if move then
+			movePressedAt[move] = os.clock() -- T-220
+		end
 		local binding, actions = inputOf(input)
 		if binding and actions then
 			for _, action: Action in actions :: { Action } do
@@ -642,6 +672,12 @@ function InputController:Start()
 		end
 	end)
 	UserInputService.InputEnded:Connect(function(input: InputObject, gameProcessed: boolean)
+		local move = if input.UserInputType == Enum.UserInputType.Keyboard
+			then MOVE_KEYS[input.KeyCode]
+			else nil
+		if move then
+			movePressedAt[move] = nil -- T-220: any key-up clears, whatever the gates say
+		end
 		if not InputGate.passes(inputLocked, "real", false, gameProcessed, false) then
 			return -- T-107: real holds were released at the lock
 		end
@@ -668,6 +704,7 @@ function InputController:Start()
 	local player = Players.LocalPlayer
 	if player then
 		player.CharacterAdded:Connect(function()
+			table.clear(movePressedAt) -- T-220: a respawn starts with no held move keys
 			if next(controlsBlockedBy) ~= nil then
 				task.defer(applyControls)
 			end

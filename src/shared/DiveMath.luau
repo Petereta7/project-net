@@ -174,6 +174,46 @@ function DiveMath.direction(moveDir: Vector3, look: Vector3): Vector3
 	return TouchMath.flatUnit(moveDir) or TouchMath.flatUnit(look) or Vector3.xAxis
 end
 
+-- T-220 (human 8:22 AM Dec 6): the held move keys' press times (nil = up; any one clock, only the order matters).
+export type MoveKeysHeld = { Forward: number?, Backward: number?, Left: number?, Right: number? }
+
+-- One axis: +1 / -1 / 0 from its two opposite keys' press times. One held -> that key; both held -> the later press
+-- wins; equal times (or a NaN) -> 0.
+local function axisOf(plus: number?, minus: number?): number
+	if plus and minus then
+		if plus > minus then
+			return 1
+		elseif minus > plus then
+			return -1
+		end
+		return 0
+	end
+	return if plus then 1 elseif minus then -1 else 0
+end
+
+-- T-220: the dive direction from the held move keys, relative to the flat camera look `look`: Forward / Backward along
+-- it, Right / Left along its flat right (look x up). Two keys on different axes -> the diagonal (W + A = exactly 45°
+-- between forward and left); two opposite keys -> the newer press. Unit length. Nothing held, both axes cancelled, or a
+-- look with no finite flat part -> nil (DiveMath.direction then takes MoveDirection, then the facing).
+function DiveMath.keyDirection(held: MoveKeysHeld, look: Vector3): Vector3?
+	local fwd = axisOf(held.Forward, held.Backward)
+	local right = axisOf(held.Right, held.Left)
+	if fwd == 0 and right == 0 then
+		return nil
+	end
+	local f = TouchMath.flatUnit(look)
+	if not f or f.X ~= f.X or f.Z ~= f.Z then
+		return nil
+	end
+	local r = f:Cross(Vector3.yAxis)
+	local sum = f * fwd + r * right
+	local out = TouchMath.flatUnit(sum)
+	if not out or out.X ~= out.X or out.Z ~= out.Z then
+		return nil
+	end
+	return out
+end
+
 -- R-040: is a Net.ActionRejected payload (untrusted shape) the refusal of the local dive that started at `diveAt`
 -- (the server echoes the claimed diveAt the client sent)? Malformed, another kind, or a stale dive -> false.
 function DiveMath.isRefusalOf(payload: unknown, diveAt: number?): boolean

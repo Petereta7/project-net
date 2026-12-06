@@ -13,6 +13,12 @@ type Allow = { file: string, call: string, max: number, reason: string }
 
 local ALLOW: { Allow } = {
 	{
+		file = "client/Controllers/InputController.luau",
+		call = "os.clock(",
+		max = 1,
+		reason = "T-220 the move keys' press order (only the order matters; a real key press, not game time)",
+	},
+	{
 		file = "client/Controllers/PerfProbeController.luau",
 		call = "os.clock(",
 		max = 2,

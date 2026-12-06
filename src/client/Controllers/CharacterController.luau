@@ -22,7 +22,10 @@
 --   * Dive (T-024, GDD 3.8): Q on the ground (or up to Dive.LandBuffer before landing: it dives on touchdown), not
 --     recharging, not already diving, and the predicted stamina (R-040: the last payload stepped from its game time by
 --     Stamina.predict) covers DiveMath.cost (else nothing happens, log
---     "[NET] Dive blocked ..."). Direction = MoveDirection, else facing (DiveMath.direction); the character turns to it
+--     "[NET] Dive blocked ..."). Direction (T-220) = the held move keys (DiveMath.keyDirection on the camera's flat look:
+--     W + A dives exactly diagonal, A + D the newer press; ignored under the test input lock), else MoveDirection, else
+--     facing (DiveMath.direction). Only the dive: walking with A + D held still stands still (Roblox's control module
+--     sums the keys). A dive queued in the air reads the keys at its real start. The character turns to it
 --     (AutoRotate off). A LinearVelocity (plane X/Z, world, no force limit) on the root drives the lunge at
 --     DiveMath.lungeStepSpeed for Dive.Duration (R-190: each frame's average speed, so Dive.Distance in total at any frame
 --     rate, ease-out), then the horizontal velocity is zeroed
@@ -394,7 +397,13 @@ local function tryDive(h: Humanoid)
 	charging = false
 	jumpPending = InputController:IsDown("Jump") -- T-072 (e): a held Space charges when the dive ends
 	floatArmed = false -- T-036: no float during a dive
-	diveDir = DiveMath.direction(h.MoveDirection, root.CFrame.LookVector)
+	-- T-220: the held move keys first (two axes -> the diagonal, two opposite keys -> the newer press), relative to the
+	-- camera's flat look; then MoveDirection (gamepad, the autopilot, the harness's Humanoid:Move); then the facing. The
+	-- test input lock (T-107) ignores the keys so the harness's Move direction decides.
+	local keyDir = if InputController:IsInputLocked()
+		then nil
+		else DiveMath.keyDirection(InputController:MoveKeysHeld(), CameraController:GetLook())
+	diveDir = DiveMath.direction(keyDir or h.MoveDirection, root.CFrame.LookVector)
 	diveStartClock = GameClock.localNow()
 	diveLungeEnded = false
 	diveSavedHipHeight = h.HipHeight

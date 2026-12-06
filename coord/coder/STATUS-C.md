@@ -1629,3 +1629,34 @@
 - **Studio (owed, lane A batch or the human):** Bots 6, default zoom, walk so a bot crosses between you and the camera: the camera doesn't
   move in; a wall or the stands still pull it in.
   **Next (C):** T-220.
+
+### T-220 — DONE: a dive with two direction keys goes diagonal; two opposite keys, the newer press wins (Coder C)
+- **Pure (`DiveMath.keyDirection(held, look)`, new `MoveKeysHeld` type):** per axis, one key held = that key; both opposite keys
+  held = the later press time wins; equal times = that axis drops out. Forward / back along the flat `look`, right / left along
+  `look x up` (forward -Z gives right +X). The sum is normalised, so W + A is exactly 45° and unit length. Nothing held, both axes
+  cancelled, or a look with no finite flat part (NaN, straight down) gives nil.
+- **Press times (`InputController`):** `MOVE_KEYS` is built from `Actions.MoveBindings` (no literals). A real press past the
+  same gates as the T-109 side keys (lock, chat typing (`ChatFocus`), gameProcessed GUI clicks, the Esc menu, menus, the freeze)
+  stores `os.clock()`. Any key-up clears that key's time, whatever the gates say. `releaseAll` (window focus loss, the Esc menu, the
+  input lock) and `CharacterAdded` clear all four. `InputController:MoveKeysHeld()` returns a copy. Header paragraph added.
+- **Dive (`CharacterController.tryDive`):** `keyDir = if InputController:IsInputLocked() then nil else
+  DiveMath.keyDirection(InputController:MoveKeysHeld(), CameraController:GetLook())`, then
+  `DiveMath.direction(keyDir or h.MoveDirection, root.CFrame.LookVector)`. So the keys come first, then MoveDirection (gamepad,
+  autopilot, the harness's `Humanoid:Move`), then the facing. `tryDive` runs at the real dive start, so a dive queued in the air
+  (`diveQueuedUntil`) reads the keys on touchdown. The header now says only the dive changes: walking with A + D held still stands
+  still (Roblox's control module sums the keys). The server already takes any valid `diveDir` (`DiveMath.validDirection`).
+- **Rows (`tests/Dive.spec.luau`, 5):** W + A unit 45° (and W alone); A then D = right, D then A = left, W, A then S = back-left
+  unit; equal A = D drops the axis (with W = forward, alone = nil), none = nil, D released = left; look turned 90° (and pitched)
+  rotates the result, NaN / straight-down look = nil, and `direction` then falls through to MoveDirection; source row (keyDir
+  first, the lock check guards `keyDirection`, MoveBindings table, press timed, release clears, 2 clear-all sites).
+  Vector3 is float32 in Lune, so the tolerances are 1e-6.
+- **Mutations (3 run, 3 killed):** older press wins → the opposite-keys row fails; no normalise → the 45° / unit row (and 2 more)
+  fail; lock check dropped → the source row fails.
+- **Hash:** player input only; `default_hash --record` → **5afd20dc, unchanged** on my base (inputs d4b33b5ea5af; DiveMath is a sim input, so it was measured). The rebase brought B's A-194 flip (db34ee3f, new default 0cb276b9); re-recorded on the merged tree at the conflict stop → **0cb276b9** (inputs b6c4f9b01ae0), so T-220 moves nothing. A's T-208 slice 1 (78af92c8) landed at the push; re-recorded at that conflict stop too → **0cb276b9** (inputs 2e84746e9fb5).
+- **Lint rows met on the way:** `ClockLint` ALLOW entry for `InputController` `os.clock(` (max 1, reason: the move keys' press
+  order, not game time); the Dive.spec source row matches the press line with a pattern so the spec doesn't read `os.clock`
+  (Timing lint). The first `check_all` also caught a luau-lsp type error on the `MoveBindings` loop (cast added).
+- **Checks:** `[check_all] PASS: all 7 checks (220 s; step 4 local; cache + affected 151 of 303 specs)`; again on the tree merged with B's flip: `PASS: all 7 checks (776 s; affected 151 of 303)`. A's T-208 slice 1 (client pose, no file in common) came in at the push: that last merge was pushed on CI's full suite, not a third local run.
+- **Studio (owed, lane A batch or the human):** hold W + A, press Q: a diagonal dive (print the dive start dir); hold A, then D,
+  Q: right; hold D, then A, Q: left; with the test lock on, the harness's `Move` direction wins over held keys.
+  **Next (C):** T-221.

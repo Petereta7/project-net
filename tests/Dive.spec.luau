@@ -10,6 +10,7 @@ local TouchMath = require("../src/shared/TouchMath")
 local Trajectory = require("../src/shared/Trajectory")
 local Tune = require("../src/shared/Tune")
 local expect = require("./expect")
+local fs = require("@lune/fs")
 
 local T0 = 500
 
@@ -299,4 +300,100 @@ return function(test)
 		Tune.resetAll()
 		expect.truthy(not DiveMath.inHitWindow(T0 + 0.6, T0), "default 0.35 + 0.2 = 0.55")
 	end)
+
+	-- T-220 (human 8:22 AM Dec 6): a dive with two direction keys goes diagonal; two opposite keys -> the newest press.
+	local LOOK = Vector3.new(0, 0, -1) -- forward -Z, so right = +X, left = -X
+	local function near3(v: Vector3?, want: Vector3, what: string)
+		expect.truthy(v ~= nil, `{what}: a direction`)
+		local got = v :: Vector3
+		expect.near(got.X, want.X, 1e-6, `{what} X`)
+		expect.near(got.Y, want.Y, 1e-6, `{what} Y`)
+		expect.near(got.Z, want.Z, 1e-6, `{what} Z`)
+	end
+	local H = math.sqrt(0.5)
+
+	test("T-220 keyDirection: W + A is exactly 45 degrees between forward and left, unit length", function()
+		local d = DiveMath.keyDirection({ Forward = 1, Left = 2 }, LOOK)
+		near3(d, Vector3.new(-H, 0, -H), "W + A")
+		expect.near((d :: Vector3).Magnitude, 1, 1e-6, "unit (Vector3 is float32)")
+		near3(DiveMath.keyDirection({ Forward = 1 }, LOOK), Vector3.new(0, 0, -1), "W alone")
+	end)
+
+	test("T-220 keyDirection: opposite keys, the later press wins", function()
+		near3(DiveMath.keyDirection({ Left = 1, Right = 2 }, LOOK), Vector3.new(1, 0, 0), "A then D -> right")
+		near3(DiveMath.keyDirection({ Right = 1, Left = 2 }, LOOK), Vector3.new(-1, 0, 0), "D then A -> left")
+		near3(
+			DiveMath.keyDirection({ Forward = 1, Backward = 3, Left = 2 }, LOOK),
+			Vector3.new(-H, 0, H),
+			"W, A, then S -> back-left"
+		)
+	end)
+
+	test(
+		"T-220 keyDirection: equal times drop the axis; none is nil; a released key leaves the other",
+		function()
+			near3(
+				DiveMath.keyDirection({ Left = 2, Right = 2, Forward = 1 }, LOOK),
+				Vector3.new(0, 0, -1),
+				"A = D -> W only"
+			)
+			expect.equal(DiveMath.keyDirection({ Left = 2, Right = 2 }, LOOK), nil, "A = D alone -> nil")
+			expect.equal(DiveMath.keyDirection({}, LOOK), nil, "none held")
+			-- D released (its time cleared) after A then D: A alone.
+			near3(
+				DiveMath.keyDirection({ Left = 1, Right = nil }, LOOK),
+				Vector3.new(-1, 0, 0),
+				"D released -> left"
+			)
+		end
+	)
+
+	test("T-220 keyDirection: rotates with the camera look; a NaN or vertical look is nil", function()
+		local look = Vector3.new(1, -0.4, 0) -- camera turned 90 degrees (and pitched): forward +X, right +Z
+		near3(DiveMath.keyDirection({ Forward = 1 }, look), Vector3.new(1, 0, 0), "W on +X")
+		near3(DiveMath.keyDirection({ Right = 1 }, look), Vector3.new(0, 0, 1), "D on +Z")
+		near3(DiveMath.keyDirection({ Forward = 1, Left = 2 }, look), Vector3.new(H, 0, -H), "W + A rotated")
+		local nan = 0 / 0
+		expect.equal(DiveMath.keyDirection({ Forward = 1 }, Vector3.new(nan, 0, nan)), nil, "NaN look")
+		expect.equal(DiveMath.keyDirection({ Forward = 1 }, Vector3.new(0, -1, 0)), nil, "straight down")
+		-- nil then falls through DiveMath.direction to MoveDirection / the facing.
+		near3(DiveMath.direction(Vector3.new(0, 0, 1), LOOK), Vector3.new(0, 0, 1), "fallback MoveDirection")
+	end)
+
+	test(
+		"T-220 source: the dive takes keyDirection first, behind the input lock; InputController times MoveBindings",
+		function()
+			local cc = fs.readFile("src/client/Controllers/CharacterController.luau")
+			expect.truthy(
+				string.find(
+					cc,
+					"DiveMath.direction(keyDir or h.MoveDirection, root.CFrame.LookVector)",
+					1,
+					true
+				) ~= nil,
+				"direction takes keyDir first"
+			)
+			expect.truthy(
+				string.find(
+					cc,
+					"if InputController:IsInputLocked%(%)%s+then nil%s+else DiveMath.keyDirection%(InputController:MoveKeysHeld%(%), CameraController:GetLook%(%)%)"
+				) ~= nil,
+				"the lock check guards keyDirection"
+			)
+			local ic = fs.readFile("src/client/Controllers/InputController.luau")
+			expect.truthy(
+				string.find(
+					ic,
+					"for name, key in Actions.MoveBindings :: { [string]: Enum.KeyCode } do",
+					1,
+					true
+				) ~= nil,
+				"MoveBindings table"
+			)
+			expect.truthy(string.find(ic, "movePressedAt%[move%] = os%.clock%(%)") ~= nil, "press timed")
+			expect.truthy(string.find(ic, "movePressedAt[move] = nil", 1, true) ~= nil, "release clears")
+			local _, clears = string.gsub(ic, "table.clear%(movePressedAt%)", "")
+			expect.equal(clears, 2, "releaseAll + CharacterAdded clear all four")
+		end
+	)
 end
