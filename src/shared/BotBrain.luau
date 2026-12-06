@@ -5116,6 +5116,35 @@ function BotBrain.prevOwnerOf(prev: { [number]: Task }?, bids: { BotTeam.Bid }, 
 	return if best then best.id else nil
 end
 
+-- R-069 fix 4 (Bot.CoverHold 1): committed cover holds through the dig. `phase` = the transition tasks this plan's
+-- setPhase gave; a member whose task is still that one (no owner / backup / sticky task since) and whose task before
+-- this plan (`prev`) was a take-off commit run (a "base" task with defence "commit" or "tip", commitDefence) keeps the
+-- run. A pre-dive is never held (it is the replan's / T-099's). Returns the ids held, sorted. Flag 0 / no prev = none.
+function BotBrain.holdCover(
+	prev: { [number]: Task }?,
+	tasks: { [number]: Task },
+	phase: { [number]: Task }
+): { number }
+	local held: { number } = {}
+	if prev == nil or Tune.get("Bot.CoverHold") < 0.5 then
+		return held
+	end
+	for id, t in phase do
+		local old = prev[id]
+		if
+			tasks[id] == t
+			and old ~= nil
+			and old.kind == "base"
+			and (old.defence == "commit" or old.defence == "tip")
+		then
+			tasks[id] = old
+			table.insert(held, id)
+		end
+	end
+	table.sort(held)
+	return held
+end
+
 -- A bot's receive intercept for the team plan, cost = arrival (reaction + travel + the empty-sprint penalty).
 -- Bot.ReceiveIntercept 1 = the box-aware earliest sample (BotBrain.receiveIntercept); 0 = the old exact point: the
 -- root under the ball's descent (tR, pR) through standing height + 0.2.
@@ -5266,6 +5295,15 @@ local function assignTasks(w: World, team: string, stillpointReady: (number) -> 
 		return tasks
 	end
 	setPhase("transition")
+	-- R-069 fix 4: the dig plan's transition spots; holdCover gives a committed member its run back (touch 1 only: the
+	-- touch-2 plan after the dig moves everyone to transition)
+	local phaseTasks = if six and touchNo == 1 then table.clone(tasks) else nil
+	local function done(): { [number]: Task }
+		if phaseTasks then
+			BotBrain.holdCover(w.prev, tasks, phaseTasks)
+		end
+		return tasks
+	end
 	local candidates: { BotView } = {}
 	for _, b in mine do
 		local double = rally.possession == team and rally.lastToucher == b.id and not rally.lastWasBlock
@@ -5274,7 +5312,7 @@ local function assignTasks(w: World, team: string, stillpointReady: (number) -> 
 		end
 	end
 	if #candidates == 0 then
-		return tasks
+		return done()
 	end
 	local yR = BotBrain.STANDING_Y + 0.2
 	local tR, pR = descendingAt(traj, yR, w.now, untilT, side)
@@ -5697,7 +5735,7 @@ local function assignTasks(w: World, team: string, stillpointReady: (number) -> 
 			end
 		end
 	end
-	return tasks
+	return done()
 end
 
 -- R-176: one plan's tasks. Every attack scan inside it shares the ball positions it samples on w.traj (scanBall), so

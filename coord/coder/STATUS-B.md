@@ -2084,3 +2084,38 @@ Why flag 1 (`Bot.SetByTempo` 1) loses 4.8 kill points: **the Medium tempo**, mos
   (bot commit choice only, and the flag is off).
 - **Next (B):** fix 4 (keep committed cover through the dig) and fix 2 (reflex press), one flag each, unless the Architect wants (b)
   first. Then R-077 item 4 and T-204.
+
+### R-069 fix 4 — IN CODE behind `Bot.CoverHold` 0 (committed cover holds through the dig); one-team arm NEUTRAL: stays 0, Q-149 (Coder B)
+- **Pick:** CURRENT ORDER (3:15 AM Dec 5) B line: R-069 fixes 2–4; fix 3 is in (Q-144 open), fix 4 next. Claim 45355934. No pending X-###.
+- **Problem (R-069 item 4):** at a spike's arrival, B's dig plan (`assignTasks`, touch 1) ran `setPhase("transition")`, so every bot but
+  the owner and the backup left the cell it committed to at the hitter's take-off (commitDefence's runs) before the dig.
+- **Code (`src/shared/BotBrain.luau`):** pure `BotBrain.holdCover(prev, tasks, phase)`: a member whose task is still this plan's
+  transition task (no owner / backup / sticky task) and whose task before the plan was a commit run (kind "base", defence "commit" or
+  "tip") keeps that run (the same task object). Pre-dives are never held (the replan / T-099 own them). `assignTasks` snapshots the
+  transition tasks at touch 1 in 6v6 and calls it at both of the receive path's returns (`done()`). The touch-2 plan after the dig
+  moves everyone to transition as before.
+- **`Bot.CoverHold`** (Config `FLAG B made:R-069 decide:R-069 rule:A-187 state:MEASURED`, TuneList 0..1 step 1, default 0).
+- **Rows (`tests/CoverHold.spec.luau`, 3):** pure holdCover (commit + tip held; an owner's receive, a pre-dive, a read spot, a plain
+  base, a receive tagged commit and a member with no prev not held; flag 0 / nil prev = none); **live** (take-off commitDefence on 2 pins
+  × 3 layouts, the spike to read cell 1 / 2, then B's dig plan: 4 scenes with a commit run, 2 with a hold): flag 0 keeps no run; at
+  flag 1 every held member was on a transition base at flag 0, and every other member's kind / role / goal is the same at both flags
+  (owner, backup, blockers); the touch-2 plan after the dig (a normal pass and a low pass that never reaches the set box, i.e. the
+  receive path's end) holds nothing; the TuneList row. **Mutations 8 of 8 killed** (in the spec header; the `six` gate is equivalent:
+  commit runs only exist in 6v6).
+- **Flag 0:** `default_hash` on this tree → **a1ba1027** (inputs a137927c5919), the recorded default; play unchanged.
+- **One-team arm (A-187's rule):** 60 × set × 4 phases, seeds 8500–8559; teamparams A `{"Bot.CoverHold": 1}` / B `{}`, then swapped,
+  same seeds; `tools/team_split`; 0 invariant fails in 8 of 8 phase runs.
+
+  | hold team vs default | dig | receiving side-out | first-ball | kill | point share | sets | in-system dig passes | dig pass median | dig passes with no touch 2 |
+  |---|---|---|---|---|---|---|---|---|---|
+  | CoverHold 1 | 52.6 vs 52.4, +0.2 [−0.5, 0.9] | 67.5 vs 66.9, +0.7 [−0.5, 1.8] | +1.2 [0.0, 2.3] | +0.5 [−0.2, 1.2] | 50.3 % (+0.5 [−0.4, 1.4]) | 52.7 % (253 / 480) | 31.1 vs 30.8, +0.3 | 14.84 vs 14.84 | 0 vs 0 |
+
+  **Neutral:** nothing drops, but the dig rise isn't shown (CI spans 0), so A-187's rule isn't clearly met. Not flipped; **Q-149**
+  proposes a balance-neutral flip (as A-188). The hold applies only to members on a commit run at the dig plan, and that is a small
+  share of plans (2 of 4 live scenes), which fits a small effect.
+- **Ledger:** undecided flags 2 → **3 of 4** (Anim.RunSmear, Bot.CommitMatch, Bot.CoverHold).
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** before the rebase (test_all 3028 passed + 180 cached + 2 pending =
+  3210). The rebases brought in A / C code (T-203 part 2, R-202, TouchMath …), so after it: `default_hash --record` → **a1ba1027** (inputs
+  2badb10675fd; tools/default_hash.txt in this commit) and check_all again **PASS: all 7 checks** (test_all 3042 passed + 184 cached + 2 pending = 3228). Q-145 was taken by C while I
+  worked, and Q-148 by C, so my question is **Q-149**. No Studio (bot task choice only, flag off).
+- **Next (B):** fix 2 (reflex press + A-062 backup dive), its own flag; then R-077 item 4, T-204.

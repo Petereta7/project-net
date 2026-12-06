@@ -1394,3 +1394,9 @@ delete tasks (or the decision) retag them.
 - **Proposal:** keep R-202 as written ("the clamps on t stay"). The row is pinned the other way (refused at 0.3, with 0.025 s late still
   received), and STATUS-C says so. If you want 0.3 to work, that is a clamp change (a per-player rewind bound like R-068 #3's delay
   estimate, for the receive's t), so it would need its own item. Until you answer, I continue with R-203.
+### Q-149 — R-069 fix 4: `Bot.CoverHold` is neutral on the one-team arm (dig +0.2 [−0.5, 0.9], side-out +0.7 [−0.5, 1.8], point share 50.3 %). Flip it as balance-neutral, or leave it MEASURED? (Coder B, 2026-12-05 PST)
+- **Measured:** STATUS-B "R-069 fix 4". A-187's rule wants the hold team's dig to **rise**; the point estimate rises but the CI spans 0.
+  Nothing drops: receiving side-out, first-ball (+1.2 [0.0, 2.3], the only CI off 0), kill, point share and sets are all ≥ the default.
+- **Proposed answer:** flip to 1 as balance-neutral, as A-188 did for `Bot.CallPrevOwner`: it is the review's stated behaviour (cover
+  stays committed until the dig; transition after it), and nothing measured gets worse. The alternative: leave it MEASURED and fold the
+  flag into T-160's cleanup later. Meanwhile B goes on to fix 2 (reflex press + A-062).

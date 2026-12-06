@@ -578,6 +578,7 @@ add("Bots", "Bot.ReceiveFrontWait", 0.01, 0, 0.3, "Bot receive: front-sample wai
 add("Bots", "Bot.DiveSearch", 1, 0, 2, "Bot dive search (0 off, 1 = no-receive dives, 2 = + vs receive)") -- R-063 fix 3
 add("Bots", "Bot.CallPrevOwner", 1, 0, 1, "Bot ball call keeps the previous owner (0 off, 1 on)") -- R-069 fix 5
 add("Bots", "Bot.CommitMatch", 1, 0, 1, "Bot take-off commit matches cells to defenders (0 off, 1 on)") -- R-069 fix 3
+add("Bots", "Bot.CoverHold", 1, 0, 1, "Bot committed cover holds through the dig (0 off, 1 on)") -- R-069 fix 4
 add("Bots", "Bot.ReadRun", 1, 0, 1, "Bot reads running hitters (0 off)") -- T-104 part 1
 add("Bots", "Bot.ReadRunGate", 1, 0, 1, "Bot read uses the hitter's run / stand gate (0 off)") -- R-093
 add("Bots", "Bot.RunKindVisible", 1, 0, 1, "Bot run / stand picked on the visible canonical grid (0 off)") -- R-109
