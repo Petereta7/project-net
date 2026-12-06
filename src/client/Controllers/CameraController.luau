@@ -22,14 +22,19 @@
 --   * T-042 settings: MouseSensitivity / InvertY scale the mouse rates (CameraMath.settingsRates); FieldOfView is set
 --     on the camera; StartZoom is the distance on start, and changing it in the menu moves the camera there at once.
 --   * Mouse wheel zooms multiplicatively (CameraMath.zoom: ZoomFactor per notch, >= MinZoomStep, MinZoom..MaxZoom).
---   * Position = CameraMath.desiredPosition, pulled in front of obstacles by a ray from the focus (player characters
---     and the hitbox visuals excluded; the ball / landing marker are CanQuery = false).
+--   * Position = CameraMath.desiredPosition, pulled in front of obstacles by a ray from the focus (every character via
+--     the ray's collision group, T-219; player characters and the hitbox visuals also excluded; the ball / landing
+--     marker are CanQuery = false).
 --   * Config.Camera.LockMouse = false leaves Roblox's default camera in charge (pre-T-028 behaviour, no crosshair);
 --     GetLook / GetYaw / GetAim then report that camera's look.
 --   * Character facing (Config.Camera.FaceCamera, shift lock on) is CharacterController's job; it reads GetLook.
 --
 -- Debug bridge (Studio only): ReplicatedStorage.NetDebugClient.CameraLook BindableEvent (yaw, pitch) in degrees sets
 -- the angles, because MCP can't produce GetMouseDelta reliably. NetDebugClient.AimProbe BindableFunction returns GetAim().
+--
+-- T-219: the obstacle ray takes CollisionGroups.CAMERA_RAY (the "Characters" group), so it passes through bots, practice
+-- dummies and other players like a body does (the human: bots acted as walls and made the camera jump); the player /
+-- NetHitboxes exclusion list stays (a character not yet tagged in its first frame).
 --
 -- T-136: CameraController:HoldTurn(owner, true) stops the mouse turning the camera while the C call wheel is open.
 --
@@ -66,6 +71,7 @@ local CameraMath = require(ReplicatedStorage.Shared.CameraMath)
 local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local Config = require(ReplicatedStorage.Shared.Config)
 local InputGate = require(ReplicatedStorage.Shared.InputGate)
+local CollisionGroups = require(ReplicatedStorage.Shared.CollisionGroups)
 local OwnerMenuModel = require(ReplicatedStorage.Shared.OwnerMenuModel)
 local InputController = require(script.Parent.InputController)
 local ReplayCam = require(ReplicatedStorage.Shared.ReplayCam)
@@ -109,6 +115,7 @@ local crosshair: Frame
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Exclude
 rayParams.IgnoreWater = true
+rayParams.CollisionGroup = CollisionGroups.CAMERA_RAY -- T-219: bots / dummies / players are not walls
 
 local function rgb(c: { R: number, G: number, B: number }): Color3
 	return Color3.fromRGB(c.R, c.G, c.B)

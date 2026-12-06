@@ -1606,3 +1606,26 @@
 - **Studio (owed, lane A batch):** Play Solo, sprint, `Humanoid.Health = 0` via the debug bridge: server stamina on the PlayerState payloads
   doesn't fall during the respawn; after respawn the first ActionState sends the held flags again.
   **Next (C):** T-211 part C.
+
+### T-219 — DONE: the camera ray passes through bots, dummies and players (Coder C)
+- **Fix:** new `CollisionGroups.CAMERA_RAY` (= `CHARACTERS`, with a comment; not a group of its own) and
+  `rayParams.CollisionGroup = CollisionGroups.CAMERA_RAY` in `CameraController` (line ~112). So the obstacle ray ignores every part in
+  "Characters" / "CharacterRoots" / "NetWall", like a character body, and still stops at Default (floor, court, stands). The player /
+  `NetHitboxes` exclusion list is still there. T-219 lines added to the module header, and the "Position =" bullet updated.
+- **Other camera / occlusion paths checked (item 2):** `ReplayCam` (the T-117 test free camera, the T-118 spectator camera and the T-087
+  replay camera all use it) has no raycast or occlusion and flies freely. The Stillpoint map camera (T-068 `mapView` / `mapReturn`) is a
+  tween between two CFrames, also with no ray, and the map-return ease ends on the aim camera, which uses the fixed ray.
+  In `src/client`, the only other `Workspace:Raycast` is `ActionController`'s serve-toss floor probe (not a camera; it already excludes
+  `NetBots`). **`LockMouse = false` (not the default):** Roblox's PlayerModule Popper takes over there. It ignores collision groups and
+  counts any CanCollide part that isn't transparent as an occluder, so it **still treats bots / dummies as walls** in that mode. Left as is.
+- **Rows (`tests/NetWall.spec.luau`, next to the T-128 group table):** "T-219: the camera ray takes the character group": `CAMERA_RAY` =
+  Characters, collides with Characters / CharacterRoots / NetWall false, Default true. "T-219: CameraController's obstacle ray uses
+  CAMERA_RAY": the source sets it, the `Workspace:Raycast(focus, desired - focus, rayParams)` call reads it, and there is exactly one
+  `RaycastParams.new(`.
+- **Mutations (2 run, 2 killed):** the `rayParams.CollisionGroup` line dropped → the source row fails; `CAMERA_RAY = "Default"` → the pair
+  row fails.
+- **Hash:** check_all gate `default hash: 5afd20dc -> 5afd20dc (sim inputs unchanged since 82fc8962)` (client camera only; no record needed).
+- **Checks:** `[check_all] PASS: all 7 checks (427 s; step 4 local; cache + affected 37 of 303 specs)`.
+- **Studio (owed, lane A batch or the human):** Bots 6, default zoom, walk so a bot crosses between you and the camera: the camera doesn't
+  move in; a wall or the stands still pull it in.
+  **Next (C):** T-220.

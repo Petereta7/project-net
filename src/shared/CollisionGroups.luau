@@ -20,6 +20,11 @@ CollisionGroups.CHARACTERS = "Characters"
 CollisionGroups.CHARACTER_ROOTS = "CharacterRoots"
 CollisionGroups.NET_WALL = "NetWall"
 CollisionGroups.DEFAULT = "Default"
+-- T-219: the group the aim camera's obstacle ray takes (RaycastParams.CollisionGroup). Equal to CHARACTERS, so the ray
+-- passes through every part in "Characters", "CharacterRoots" and "NetWall" exactly like a character body does
+-- (players, bots, practice dummies, any future character, with no list to keep), and still stops at Default: the
+-- floor, the court, the stands. Not a registered group of its own.
+CollisionGroups.CAMERA_RAY = CollisionGroups.CHARACTERS
 
 -- Every group this module registers (Default always exists).
 CollisionGroups.GROUPS =

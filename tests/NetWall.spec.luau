@@ -219,6 +219,57 @@ return function(test)
 		end
 	)
 
+	test(
+		"T-219: the camera ray takes the character group: through every character and the net wall, stops at Default",
+		function()
+			local K = CollisionGroups.CAMERA_RAY
+			expect.equal(
+				K,
+				CollisionGroups.CHARACTERS,
+				"the ray is a character body (a group already registered)"
+			)
+			expect.equal(
+				CollisionGroups.collides(K, CollisionGroups.CHARACTERS),
+				false,
+				"bots / dummies / players"
+			)
+			expect.equal(CollisionGroups.collides(K, CollisionGroups.CHARACTER_ROOTS), false, "their roots")
+			expect.equal(
+				CollisionGroups.collides(K, CollisionGroups.NET_WALL),
+				false,
+				"the invisible net wall"
+			)
+			expect.equal(
+				CollisionGroups.collides(K, CollisionGroups.DEFAULT),
+				true,
+				"floor / court / stands still pull the camera in"
+			)
+			-- mutation (T-219): CAMERA_RAY = "Default" would hit every character again
+			expect.equal(
+				CollisionGroups.collides(CollisionGroups.DEFAULT, CollisionGroups.CHARACTERS),
+				true,
+				"mutation: a Default ray sees the bots"
+			)
+		end
+	)
+
+	test("T-219: CameraController's obstacle ray uses CollisionGroups.CAMERA_RAY", function()
+		local cam = src("client/Controllers/CameraController.luau")
+		expect.truthy(
+			string.find(cam, "rayParams.CollisionGroup = CollisionGroups.CAMERA_RAY", 1, true) ~= nil,
+			"rayParams.CollisionGroup set to CAMERA_RAY"
+		)
+		expect.truthy(
+			string.find(cam, "Workspace:Raycast(focus, desired - focus, rayParams)", 1, true) ~= nil,
+			"the obstacle ray reads those params"
+		)
+		local params = 0
+		for _ in string.gmatch(cam, "RaycastParams%.new%(") do
+			params += 1
+		end
+		expect.equal(params, 1, "one ray params object (no second ray without the group)")
+	end)
+
 	test("T-128: ensure registers the three groups once and sets every pair (idempotent)", function()
 		local registered: { [string]: boolean } = {}
 		local registers, sets = 0, {}
