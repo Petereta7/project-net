@@ -13,6 +13,10 @@
 --   (m5) BodyAnimator.playTouch without setRecoil (remote receives never recoil): row 8 fails.
 --   (m6) Anim.ReceiveRecoil.Peak 0.03: rows 2 and 6 fail (the recoil's own step over 12 deg a frame at 60 fps).
 --   (m7) no recovery (`return 1` after the peak): rows 2 and 6 fail.
+--   T-202 part 2c item 8 (hand-run 2026-12-05, each seen failing, then reverted; 3 of 3 killed):
+--   (m8) the recoil before the IK (BodyAnimator: apply without "body", no arms after armReach): rows 8 and 18 fail.
+--   (m9) onset = the contact key always (`ReceiveRecoil.onset` returns contactT): row 17 fails (a late touch pops).
+--   (m10) the arms' delta carries the trunk too ("arms" keeps Waist): row 16 fails.
 --   Equivalent: dropping envelope's `s <= 0` guard (smoothstep's clamp already gives 0 before contact).
 
 local fs = require("@lune/fs")
@@ -307,7 +311,7 @@ return function(test)
 			expect.truthy(
 				string.find(
 					flat,
-					"ReceiveRecoil.apply(pose,rp,recoilW,t,ReceiveRecoil.contactT(keys),PoseMath.addRaw,pin)",
+					'ReceiveRecoil.apply(pose,rp,recoilW,t,onsetT,PoseMath.addRaw,pin,"body")',
 					1,
 					true
 				) ~= nil,
@@ -678,6 +682,152 @@ return function(test)
 			)
 			expect.truthy(string.find(fm, "incomingSpeed", 1, true) == nil, "no FeedbackMath.incomingSpeed")
 			expect.truthy(string.find(cf, "FeedbackMath.incomingSpeed", 1, true) == nil, "no caller of it")
+		end
+	)
+
+	-- T-202 part 2c item 8 rows
+	local function poseGap(a: PoseMath.Pose, b: PoseMath.Pose): number
+		local worst = 0
+		local seen: { [string]: boolean } = {}
+		for _, pair in { { a, b }, { b, a } } do
+			for j, x in pair[1] do
+				if not seen[j] then
+					seen[j] = true
+					local y: any = (pair[2] :: any)[j] or {}
+					local xa: any = x
+					worst = math.max(worst, axisStep(xa, y))
+					local ox: Vector3 = xa.offset or Vector3.zero
+					local oy: Vector3 = y.offset or Vector3.zero
+					worst = math.max(worst, (ox - oy).Magnitude)
+				end
+			end
+		end
+		return worst
+	end
+	local ARMS = { LeftShoulder = true, RightShoulder = true, LeftElbow = true, RightElbow = true }
+
+	test(
+		"row 16 (T-202 item 8): the body + the arms parts add up to today's recoil (pin included); arms = shoulders / elbows only",
+		function()
+			local p = RigBalance.recoilParams()
+			for _, k in { 0.3, 1 } do
+				local all = ReceiveRecoil.delta(p, k) :: any
+				local body = ReceiveRecoil.delta(p, k, nil, "body") :: any
+				local arms = ReceiveRecoil.delta(p, k, nil, "arms") :: any
+				for j in all do
+					expect.truthy((body[j] ~= nil) ~= (arms[j] ~= nil), `{j} in exactly one part`)
+					expect.equal(arms[j] ~= nil, ARMS[j] == true, `{j} is an arm joint iff in the arms part`)
+				end
+				for j in body do
+					expect.truthy(all[j] ~= nil, `body {j} in the whole`)
+				end
+				for j in arms do
+					expect.truthy(all[j] ~= nil, `arms {j} in the whole`)
+				end
+			end
+			expect.equal(ReceiveRecoil.delta(p, 0, nil, "arms"), nil, "k 0: no arms")
+			-- with the shot's pin, apply(body) + arms == apply(all) on every frame of a full spike at 30 / 60 / 144
+			local leg = RigFK.leg()
+			local feet = PoseMath.feetPin(FROM, Config.Anim.FootPin.Reach, leg.hipHalf, leg.thigh, leg.shin)
+			for _, fps in { 30, 60, 144 } do
+				for f = 0, math.floor(DUR * fps) do
+					local t = f / fps
+					local base = at(t, 0)
+					local pw = PoseMath.pinWeight(SHOT.Keys, t, SHOT.Easing)
+					local function pin(q: PoseMath.Pose): PoseMath.Pose
+						return PoseMath.pinFeet(q, feet, pw)
+					end
+					local whole = ReceiveRecoil.apply(base, p, 1, t, CONTACT, PoseMath.addRaw, pin)
+					local split = ReceiveRecoil.apply(base, p, 1, t, CONTACT, PoseMath.addRaw, pin, "body")
+					local arms = ReceiveRecoil.arms(p, 1, t, CONTACT)
+					if arms then
+						split = PoseMath.addRaw(split, arms)
+					end
+					local gap = poseGap(whole, split)
+					expect.truthy(gap <= 1e-6, `{fps} fps t {t}: body + arms vs whole {gap}`)
+				end
+			end
+		end
+	)
+
+	test(
+		"row 17 (T-202 item 8): onset at the touch + one frame; a late touch on a pre-started shot starts from 0 (no pop)",
+		function()
+			expect.equal(ReceiveRecoil.onset(0.05, nil), 0.05, "no touch time: the contact key")
+			expect.equal(ReceiveRecoil.onset(0.05, 0.02), 0.05, "touch before the key: the key")
+			expect.equal(ReceiveRecoil.onset(0.05, 0.12), 0.12, "touch after the key: the touch's frame")
+			expect.equal(ReceiveRecoil.onset(0.05, 0 / 0), 0.05, "NaN: the key")
+			local p = RigBalance.recoilParams()
+			for _, fps in { 30, 60, 144 } do
+				local dt = 1 / fps
+				-- the touch's drawn frame from one frame before the key to three after (a pre-started shot whose
+				-- predicted contact was early), and a touch-started shot (frame 0, the key at 0.05)
+				for _, touchT in { CONTACT - dt, CONTACT, CONTACT + dt, CONTACT + 3 * dt, 0 } do
+					local on = ReceiveRecoil.onset(CONTACT, touchT)
+					expect.equal(
+						ReceiveRecoil.arms(p, 1, touchT, on),
+						nil,
+						`{fps} fps touch {touchT}: nothing on the touch's frame`
+					)
+					local first: number? = nil
+					local prev = 0
+					local worst = 0
+					for f = 1, math.floor(RR.Recover * fps) + 2 do
+						local d = ReceiveRecoil.arms(p, 1, touchT + f * dt, on)
+						local sh = if d then -(d :: any).LeftShoulder.pitch :: number else 0
+						if first == nil and sh > 0 then
+							first = touchT + f * dt
+						end
+						worst = math.max(worst, math.abs(sh - prev))
+						prev = sh
+					end
+					expect.truthy(first ~= nil, `{fps} fps touch {touchT}: it recoils`)
+					expect.truthy(
+						(first :: number) >= touchT + dt - 1e-9,
+						`{fps} fps touch {touchT}: first arm move {first} not before the touch + one frame`
+					)
+					if touchT >= CONTACT - 1e-9 then
+						expect.near(
+							first :: number,
+							math.max(touchT, CONTACT) + dt,
+							1e-9,
+							`{fps} fps touch {touchT}: on the next frame`
+						)
+					end
+					-- the rate-scaled 12-deg-a-frame-at-60 guard (no pop from a late touch)
+					local bar = 12 * 60 / fps
+					expect.truthy(worst <= bar, `{fps} fps touch {touchT}: shoulder step {worst} > {bar}`)
+				end
+			end
+		end
+	)
+
+	test(
+		"row 18 (T-202 item 8): BodyAnimator samples the body part in the shot and adds the arms after armReach",
+		function()
+			local src = fs.readFile("src/client/Controllers/BodyAnimator.luau")
+			local flat = string.gsub(src, "%s", "")
+			local function at_(needle: string): number
+				local i = string.find(flat, needle, 1, true)
+				expect.truthy(i ~= nil, `BodyAnimator has {needle}`)
+				return i :: number
+			end
+			at_("onsetT=shot.recoilOnorReceiveRecoil.onset(onsetT,t)")
+			at_("shot.recoilOn=onsetT")
+			at_("recoilArms=ReceiveRecoil.arms(rp,recoilW,t,onsetT)")
+			at_("ReceiveRecoil.slide(rp,recoilW,t,onsetT,")
+			expect.truthy(
+				string.find(flat, "ReceiveRecoil.contactT(keys),PoseMath.addRaw", 1, true) == nil,
+				"no whole recoil in the shot sample"
+			)
+			local ik = at_("pose=armReach(st,pose,holdBase,now,dt,ballPos,ballVel,path,armed)")
+			local add = at_("pose=PoseMath.addRaw(pose,recoilArms)")
+			expect.truthy(ik < add, "the arms go on after the IK")
+			at_("recoilArms=sampled.recoilArms")
+			-- setRecoil never runs before the touch (own: the PoseEvent; remote / bot: the touch broadcast), so the onset
+			-- is the touch's frame
+			local _, sets = string.gsub(src, "recoilOn = ", "")
+			expect.equal(sets, 1, "recoilOn is only set in the sample")
 		end
 	)
 end

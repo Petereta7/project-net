@@ -17,6 +17,10 @@
 --     pin; the pin caps the rise by dropping the Root to the legs' reach, which would swallow a dip added before it, so
 --     the dip goes in after it and the pin re-solves the legs to the same ankles: the knees bend by the dip. Weight 0
 --     returns exactly pin(pose) (or `pose`): today's pose.
+--   * T-202 part 2c item 8 (recoil after the IK): `delta` / `apply` take a part ("body" | "arms"). The body part goes in
+--     with the shot as above; BodyAnimator adds the arms (`arms`) on top of the platform IK's solved pose, so the IK
+--     never masks them. `onset(contactT, touchT)` starts the envelope at the first frame drawn after the touch when that
+--     is past the contact key (a pre-started shot): the arms leave the ball from the touch + one frame, never before.
 --   * incomingSpeed(traj, t, fallback?) (R-201): the incoming speed is the server's own number, |velocityAt(old path,
 --     contact)| on the path the client draws, not a frame difference of the drawn ball (half a frame stale, inflated by any
 --     reconcile snap, nil across a freeze). One source for the pose and the touch sound (T-198 part 2 / T-189 part C).
@@ -86,24 +90,48 @@ function ReceiveRecoil.envelope(t: number, contactT: number, peak: number, recov
 	return 1 - smooth((s - pk) / (recover - pk))
 end
 
--- The recoil pose (expanded joint names) at amount `k` (0 .. 1); nil when k <= 0. `dip` false: no Root dip.
-function ReceiveRecoil.delta(p: Params, k: number, dip: boolean?): { [string]: any }?
+-- T-202 part 2c item 8: which joints a delta carries. "body" = the Root, the trunk and the knees (they go in with the shot,
+-- around the foot pin, before the platform IK); "arms" = the shoulders and the elbows (added on top of the solved pose,
+-- after the IK, so the IK can't mask them); nil = all of it (no IK: the two parts add up to exactly this).
+export type Part = "body" | "arms"
+
+-- The recoil pose (expanded joint names) at amount `k` (0 .. 1); nil when k <= 0. `dip` false: no Root dip. `part`
+-- picks the body or the arms (above); nil = both.
+function ReceiveRecoil.delta(p: Params, k: number, dip: boolean?, part: Part?): { [string]: any }?
 	if not (k > 0) then
 		return nil
 	end
-	local shoulder = { pitch = -p.Shoulders * k }
-	local elbow = { pitch = p.Elbows * k }
-	local knee = { pitch = -p.Knees * k }
-	return {
-		Root = { offset = Vector3.new(0, if dip == false then 0 else -p.RootDown * k, p.RootBack * k) },
-		Waist = { pitch = p.Trunk * k },
-		LeftShoulder = shoulder,
-		RightShoulder = shoulder,
-		LeftElbow = elbow,
-		RightElbow = elbow,
-		LeftKnee = knee,
-		RightKnee = knee,
-	}
+	local out: { [string]: any } = {}
+	if part ~= "arms" then
+		local knee = { pitch = -p.Knees * k }
+		out.Root = { offset = Vector3.new(0, if dip == false then 0 else -p.RootDown * k, p.RootBack * k) }
+		out.Waist = { pitch = p.Trunk * k }
+		out.LeftKnee = knee
+		out.RightKnee = knee
+	end
+	if part ~= "body" then
+		local shoulder = { pitch = -p.Shoulders * k }
+		local elbow = { pitch = p.Elbows * k }
+		out.LeftShoulder = shoulder
+		out.RightShoulder = shoulder
+		out.LeftElbow = elbow
+		out.RightElbow = elbow
+	end
+	return out
+end
+
+-- T-202 part 2c item 8: the recoil's onset on the shot clock: the contact key, or the first frame drawn after the touch
+-- (`touchT` = the shot time of the frame that draws the touch) when that is later. The envelope is 0 at the onset, so
+-- the recoil first shows on the frame after the touch (tc + 1 frame), and a pre-started shot whose clock passed its
+-- contact key before the touch came starts from 0 instead of popping in mid-rise. nil / NaN touchT = the contact key.
+function ReceiveRecoil.onset(contactT: number, touchT: number?): number
+	return if touchT ~= nil and touchT == touchT and touchT > contactT then touchT else contactT
+end
+
+-- T-202 part 2c item 8: the arms' share of the recoil at weight `w`, shot time `t`, onset `onsetT` (ReceiveRecoil.onset):
+-- the delta BodyAnimator adds on top of the platform IK's solved pose; nil when there is none this frame.
+function ReceiveRecoil.arms(p: Params, w: number, t: number, onsetT: number): { [string]: any }?
+	return ReceiveRecoil.delta(p, ReceiveRecoil.amount(p, w, t, onsetT), true, "arms")
 end
 
 -- The contact key's time: the first key after the shot's start (Receive: ReceiveContact). 0 for a one-key shot.
@@ -121,6 +149,7 @@ end
 
 -- `pose` with the recoil at weight `w`, shot time `t` (see the header). `add` is PoseMath.addRaw (passed in: PoseMath
 -- requires Config, and this module stays dependency-free for its rows); `pin` (optional) is the shot's foot pin.
+-- `part` "body" leaves the arms out (BodyAnimator adds them after the IK, ReceiveRecoil.arms); nil = all of it.
 function ReceiveRecoil.apply<P>(
 	pose: P,
 	p: Params,
@@ -128,10 +157,11 @@ function ReceiveRecoil.apply<P>(
 	t: number,
 	contactT: number,
 	add: (P, any) -> P,
-	pin: ((P) -> P)?
+	pin: ((P) -> P)?,
+	part: Part?
 ): P
 	local k = ReceiveRecoil.amount(p, w, t, contactT)
-	local d = ReceiveRecoil.delta(p, k, pin == nil)
+	local d = ReceiveRecoil.delta(p, k, pin == nil, part)
 	if not d then
 		return if pin then pin(pose) else pose
 	end

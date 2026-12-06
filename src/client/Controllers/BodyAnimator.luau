@@ -123,7 +123,14 @@ type Pose = PoseMath.Pose
 -- Transform is pre-multiplied by it (the whole-body block lean, leanRootPre), after every other layer.
 -- A-154: `legW` (optional) = the weight of Root and the legs when it differs from the upper body's `w`
 -- (PoseMath.jointWeight); nil = every joint at `w`.
-type Layer = { pose: Pose, w: number, legW: number?, add: Pose?, rootPre: CFrame? }
+type Layer = {
+	pose: Pose,
+	w: number,
+	legW: number?,
+	add: Pose?,
+	rootPre: CFrame?,
+	recoilArms: Pose?, -- T-202 part 2c item 8: the Receive recoil's arms, added after the platform IK (stepCharacter)
+}
 type OneShotDef = {
 	Duration: number,
 	Easing: string?,
@@ -159,6 +166,7 @@ type OneShot = {
 	scaledKeys: { [string]: Pose }?, -- T-181 part 2: key name -> this play's pose (the landing scaled by its impact)
 	pin: PoseMath.FeetReach?, -- T-181 part 3: the ankles at the shot's start (PinFeet from a planted hold), nil = no pin
 	recoilW: number?, -- T-198: the Receive recoil's weight (ReceiveRecoil.weight of the incoming ball speed), nil = none
+	recoilOn: number?, -- T-202 part 2c item 8: the recoil's onset on the shot clock (ReceiveRecoil.onset), set on the touch's frame
 	pre: number?, -- T-202 part 2c item 6: pre-started for our armed receive's contact at this live time (nil = started on a touch)
 }
 -- T-202 part 2b: the receive body layer's inputs, kept between frames (held through the touch while it lets go).
@@ -1063,15 +1071,16 @@ function sampleOneShot(shot: OneShot, hold: Layer, now: number): Layer?
 	local pinned = shot.pin
 	local recoilW = shot.recoilW
 	local rp = if recoilW and recoilW > 0 then recoilParams() else nil
+	-- T-202 part 2c item 8: the recoil starts at the contact key or on the frame that draws the touch, whichever is later
+	-- (the first sample after setRecoil is that frame), so it first shows at the touch + one frame
+	local onsetT = ReceiveRecoil.contactT(keys)
+	if recoilW then
+		onsetT = shot.recoilOn or ReceiveRecoil.onset(onsetT, t)
+		shot.recoilOn = onsetT
+	end
 	if pinned and rp and recoilW then
 		-- T-198 part 2: SlideBack > 0 slides the Root and the pinned feet back together on a full spike
-		local slide = ReceiveRecoil.slide(
-			rp,
-			recoilW,
-			t,
-			ReceiveRecoil.contactT(keys),
-			PoseMath.pinWeight(keys, t, def.Easing)
-		)
+		local slide = ReceiveRecoil.slide(rp, recoilW, t, onsetT, PoseMath.pinWeight(keys, t, def.Easing))
 		if slide > 0 then
 			pinned = ReceiveRecoil.slidFeet(pinned, slide)
 			pose = PoseMath.addRaw(pose, ReceiveRecoil.slideRoot(slide))
@@ -1082,13 +1091,16 @@ function sampleOneShot(shot: OneShot, hold: Layer, now: number): Layer?
 			return PoseMath.pinFeet(p, pinned, PoseMath.pinWeight(keys, t, def.Easing)) -- T-181 part 3
 		end
 		else nil
+	local recoilArms: Pose? = nil
 	if rp and recoilW then
-		-- T-198: the hard-ball recoil around the pin (planted feet stay; the knees take the Root's dip)
-		pose = ReceiveRecoil.apply(pose, rp, recoilW, t, ReceiveRecoil.contactT(keys), PoseMath.addRaw, pin)
+		-- T-198: the hard-ball recoil around the pin (planted feet stay; the knees take the Root's dip). T-202 part 2c
+		-- item 8: only its body here; the arms go on top of the platform IK's solved pose (stepCharacter, after armReach)
+		pose = ReceiveRecoil.apply(pose, rp, recoilW, t, onsetT, PoseMath.addRaw, pin, "body")
+		recoilArms = ReceiveRecoil.arms(rp, recoilW, t, onsetT)
 	elseif pin then
 		pose = pin(pose)
 	end
-	return { pose = pose, w = w, legW = legW }
+	return { pose = pose, w = w, legW = legW, recoilArms = recoilArms }
 end
 
 -- T-109 part 2: the whole-body block lean on the Root joint (TouchMath.blockLeanRootPre: a roll about the facing axis,
@@ -1842,6 +1854,7 @@ local function stepCharacter(
 	st.hold = hold
 
 	local out = hold
+	local recoilArms: Pose? = nil
 	local footPlant = not airborne
 		and (GROUNDED_HOLDS[name] == true or GROUNDED_HOLDS[string.sub(name, 7)] == true)
 	local footLevel = false -- T-046 pass 2: a grounded one-shot that keeps its sheet ankle pitch still levels the roll
@@ -1866,6 +1879,7 @@ local function stepCharacter(
 				}
 			end
 			out = sampled
+			recoilArms = sampled.recoilArms -- T-202 part 2c item 8: added after the IK, below
 			footPlant = not airborne and shot.def.FootPlant == true
 			footLevel = not airborne and shot.def.FootPlant == false
 			cocking = cocking or shot.def.Cocking == true
@@ -1961,6 +1975,11 @@ local function stepCharacter(
 		armed = if left then { left = left, mult = ActionController:GetHitboxMult() } else nil
 	end
 	pose = armReach(st, pose, holdBase, now, dt, ballPos, ballVel, path, armed) -- T-161 (off at Anim.ArmReach 0); T-202 path
+	if recoilArms then
+		-- T-202 part 2c item 8: the recoil's arms on top of the solved platform (the IK can't mask them); 0 until the touch
+		-- + one frame, so the arms never leave the ball before contact
+		pose = PoseMath.addRaw(pose, recoilArms)
+	end
 
 	-- §11 rule 5: head on the ball.
 	local neck: PoseMath.JointPose = pose.Neck or EMPTY

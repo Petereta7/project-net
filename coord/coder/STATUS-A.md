@@ -7365,3 +7365,42 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
   before that one-line edit and not re-measured). Second run: `PASS: all 7 checks (344 s; step 4 local; cache +
   affected full)`; fast 456 passed + 2737 cached + 2 pending, 0 failed. ReceiveContact.spec alone: 35 passed.
 - **Mutation runs** used a lane-unique scratch path (`.cache/laneA/`, lesson L14); the tree was diffed after the restore.
+
+### T-202 part 2c item 8 (the recoil after the IK, onset at the touch + one frame) — DONE (Coder A)
+- **What was wrong:** the T-198 Receive recoil went in with the shot sample, before `armReach`. While the platform IK
+  held the forearms on the ball (full to the touch + one frame, then IkRelease), it overwrote the recoil's shoulders and
+  elbows, so the arm part only showed as the IK let go. And on a pre-started shot (item 6) the envelope ran from the
+  contact key on the shot clock: if the real touch came a few frames after the predicted contact, the recoil popped in
+  mid-rise on the touch frame (3 frames late at 60 fps: ~30° of shoulder in one frame).
+- **Do (as accepted at 9:12 PM: Peak 0.07 kept, no +50 ms peak):**
+  - `ReceiveRecoil.delta` / `apply` take a part: `"body"` (Root back / dip, trunk, knees) and `"arms"` (shoulders,
+    elbows); nil = all (unchanged callers, RigBalance). New `ReceiveRecoil.arms(p, w, t, onsetT)`.
+  - New `ReceiveRecoil.onset(contactT, touchT)` = the later of the contact key and the touch's drawn frame (nil / NaN →
+    the key). BodyAnimator's sample sets `shot.recoilOn` once, on the first sample after `setRecoil` (setRecoil only runs
+    at the touch: own PoseEvent, remote / bot broadcast), so the envelope is 0 on the touch's frame and first moves on
+    the next one. A touch-started shot (bots, remote: touch at shot time ~0, key at 0.05) keeps the key: no change for
+    them. The slide (SlideBack) uses the same onset.
+  - BodyAnimator: the shot sample applies the **body** part around the pin, as before; the **arms** part rides on the
+    sampled layer (`recoilArms`) and is added with `PoseMath.addRaw` **right after `armReach`**, on top of the solved
+    platform. The arms never leave the ball before contact (0 until the touch + one frame). A shot masked to the
+    hold's upper body (`UpperBodyYieldsTo`) drops the arms with it.
+  - **Choice to flag:** the trunk / Root / knees stay under the IK (they move the torso the IK solves from, so while
+    the IK still has weight after the touch it keeps the forearms near the contact point as the trunk rocks back; the
+    arms' own swing back and up is on top). Say if the trunk should go after the IK too (needs a second pin after
+    armReach).
+- **Rows (`ReceiveRecoil.spec` 16–18; 1–15 unchanged, row 8's needle follows the new call):**
+  - 16: body and arms partition the whole delta (arms = exactly the four arm joints); with the shot's pin,
+    apply(body) + arms = apply(whole) on every frame of a full spike at 30 / 60 / 144 (≤ 1e-6): without the IK the pose
+    is exactly today's.
+  - 17: onset table; at 30 / 60 / 144, touches from one frame before the key to three after, and a touch-started shot:
+    nothing on the touch's frame, the first arm move on the next frame, shoulder step ≤ 12° × 60 / fps (no pop).
+  - 18 (source): body part + onset in the sample, the arms added after `armReach`, `recoilOn` set only there.
+- **Mutants: 3 of 3 killed** (lane path `.cache/laneA/`, tree diffed after restore): m8 the recoil before the IK
+  (whole apply, no arms after) → rows 8, 18; m9 onset always the key → row 17; m10 the arms' delta carries the trunk →
+  row 16.
+- **Hash:** client pose only; `lune run tools/default_hash --record` → **a1ba1027 measured** (inputs ba0201b4f89e).
+- **Still owed in part 2c:** item 12 (bots' entry), item 10 (dive contacts), replay; then part 2c's Studio session
+  (recoil strip at the touch −2 … +6 frames on a full spike, own pre-started and remote).
+- **Studio:** none in this commit (part 2c's session).
+- **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (667 s; step 4 local; cache + affected 55 of 298 specs)`;
+  test_all 556 passed + 2714 cached + 1 unaffected + 2 pending = 3273. ReceiveRecoil.spec alone: 18 passed.
