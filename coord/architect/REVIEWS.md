@@ -27,7 +27,7 @@
 - **Rows (`tests/Reflex.spec`):** (a) a fake `claimed` that records its arguments → it receives the entry point, not the body position (mutant: pass `b.pos` → fails); (b) a body marked yielded on the live ball → no reflex, the same body on a new ball → reflex (mutant: drop the check → fails); (c) the existing "claimed → not" row unchanged. Flag 0 hash 5afd20dc unchanged; flag 1 sweep stays 0 reflexes.
 
 ### R-209 — minor ×3 (found by the rig-shoulders research, 8:15 PM PST Dec 5; Coder A, small, before T-208's shoulder offsets) — shoulder / limb offsets are handled inconsistently, so a pose that moves the shoulder joint would solve and draw differently
-- **Status:** OPEN, **Coder C** (moved from A at the 9:20 PM rebalance), after T-214, before T-208 part C (pure + rows, no Studio).
+- **Status:** OPEN, **split (1:05 AM PST Dec 6 rebalance):** items **1 + 4 → Coder A** (ArmReach; before T-208 part C, which moved back to A); items **2 + 3 → Coder C inside T-214** (PoseMath.mirror / clampJoint, the file T-214 rewrites). Pure + rows, no Studio. (Was: Coder C, after T-214, before T-208 part C.)
 - **Where (verify each before fixing; found by reading, not run):**
   1. `ArmReach.shoulderPos` ignores a pose's shoulder offset while the hand solve includes it (`ArmReach.luau` ~109–111 vs ~250).
   2. `PoseMath.mirror` does not flip a limb offset's X, so a mirrored Right key would move its shoulder the same way as the Left.

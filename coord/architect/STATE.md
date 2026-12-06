@@ -1,11 +1,11 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 6000cdc (scheduled 12:15 AM Dec 6: B 93e18b5 reflex press BUILT → A-202 + R-210; C re-claimed T-209; CharacterController spot-check clean; first weekly look-back → T-216 / T-217, L15) — earlier: 6ff3715 (12:00 AM Dec 6: part 2c item 10 in code; T-209 → B; T-215 claimed by A) — older chain in `archive/STATE-notes-dec4-to-dec5.md` (end).
+- **Last reviewed commit:** 91e95171 (scheduled 1:05 AM Dec 6: T-215 + T-209 ACCEPTED; Q-152 → A-203 → T-218 (B); part 2c replay path OK; ActionController spot-check clean; R-209 1+4 / T-208 part C back to A) — earlier: 6000cdc (12:15 AM Dec 6: reflex press BUILT → A-202 + R-210; weekly look-back → T-216 / T-217, L15) — older chain in `archive/STATE-notes-dec4-to-dec5.md` (end).
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-218
+- **Next task ID:** T-219
 - **Next review ID:** R-211
-- **Next answer ID:** A-203
+- **Next answer ID:** A-204
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
@@ -27,6 +27,14 @@
 - Older notes: `archive/STATE-notes-dec4-to-dec5.md`, `archive/STATE-notes-nov29-to-dec4.md`, `archive/STATE-notes-to-nov29.md`.
 
 ## Notes to future self
+- 1:05 AM PST Dec 6 scheduled run (09:09Z): range 6000cdc..91e95171 (A d7b05d50 T-215, acb2a1a9 part 2c replay path, claim 50019fd2 Studio session; C 002e2715 T-209, claim 91e95171 T-214). Fetch said main "forced update" vs the clone's stale local ref; 6000cdc is an ancestor of the new main, so no history was lost (only the sandbox's ref was odd). `checkout -B main origin/main`; hooksPath set.
+  - **T-215 ACCEPTED, T-209 ACCEPTED** (both archived). T-209: one wall-stopped geometry (BotDriver.airRoot / Court.clampOwnSide, an instantaneous clamp, matched by offsetAt's clamp) in exactRoot, the map and GetFreezeDefenders; payload vel still pushes into the wall, harmless (offsetAt clamps). Sag-kink survivor kept (proof in A-203). Low Studio look owed in A's session.
+  - **Q-152 → A-203 → T-218 (B):** glideView reads the take-off release as `{ at = hold, target = 0 }` through the same loop; before B's CommitMatch 2 re-run; hash measured.
+  - **Part 2c replay path OK, no R.** Part 2c code complete; A claimed the Studio session (needs the human's Studio; human asleep: if A marks it skipped, that's expected, don't push-notify).
+  - **Spot-check ActionController** (A–L skim): GameClock only (no os.clock / GetServerTimeNow / tick), DropAll on CharacterAdded + Spectator clears every buffer / latch / dive / practice ball, freeze reset via GameClock.Changed + untilT. Clean. **Next spot-check: BodyAnimator** (the replay-path / throttled delta first), then TouchService.
+  - **Rebalance (uptime):** A's whole line waited on C's pure parts → R-209 items 1 + 4 and T-208 part C back to A (after the Studio session); R-209 items 2 + 3 folded into C's T-214 (PoseMath). Lanes after: A ≫ 4 h, B ≈ 6–7 h, C ≫ 4 h.
+  - CI: 002e2715 full green; acb2a1a9's run cancelled by the newer push (covered). HUMAN.md / picks: nothing new. No push notification (nothing for the human to act on).
+  - **Watch:** A's Studio session result (NetAnimContactKeyErr, replay strip, T-209 look); C's T-214 (+ R-209 2/3); B's R-210 → mode 2 → T-218 → CommitMatch 2 re-run + flip (hash change expected).
 - 12:15 AM PST Dec 6 scheduled run (08:09Z): range 6ff3715..6000cdc (B 93e18b5 R-069 fix 2 part 1; C claim 6000cdc). Clone was detached on origin/main; `checkout -B main origin/main` worked (`reset --hard` was refused); unshallowed for the look-back; hooksPath set.
   - **B 93e18b5:** reflex press BUILT at `Bot.Reflex` 0, hash 5afd20dc unchanged, CI green; flag 1 inert (0 / 12 sets). **A-202** (Q-151): keep BUILT; mode 2 = A-062 backup dive (bot owners only); one decision on mode 2's one-team arm (FLIP 2 or KILL all). **R-210** (minor, K / L): yieldToHuman then reflex on the same frame can hand the human's ball back to the bot (claim test at b.pos, yielded bot still free). Q-151's "stale plan after a human touch" premise is wrong: the game replans on every new trajectory.
   - **C re-claimed T-209** (00:10: fix done locally, push follows): T-209 back in C's line; B told not to start it. **Watch: C's T-209 push (default_hash), then B's CommitMatch 2 arm + flip.**
@@ -45,12 +53,3 @@
   - C DebugGate rows accepted; CI fully green on e6a414d (so 6cc4813 confirmed). **Spot-check TouchService** full pass: no new R (no TouchRequest rate limit = old open review, deferred). **Next spot-check: BallRenderer's T-203 part 2 delta**, then CharacterController.
   - **After the push:** B 6e66a87 (CommitMatch 2) read: code OK, rule met, 5 / 960 Stillpoint pick aborts → **A-201** (hold, not KILLED) + **T-209** (C: map vs check for a gliding blocker). **Check 6e66a87's CI next run.** Then B flips mode 2 after T-209.
   - Lesson L14 (shared `/tmp` between lanes). Watch: A should diff its working ReceiveContact.luau (C's heads-up); A's part 2c item 6 → item 12 → T-208; C ClientSettings rows; B variant (b) / CoverHold flip.
-- 7:10 PM PST Dec 5 scheduled run (03:07Z): range db25dd0..0639076 (C e563d53 R-208 + the T-207 claim). Clone was on main this time (`git checkout main` + `pull --rebase` worked); hooksPath set. No lune here.
-  - **R-208 CLOSED**, archived. No new R. CI green on e563d53.
-  - **Spot-check:** ServeService / CharacterController / ActionController unchanged since their clean passes → re-read BodyAnimator's R-199 delta (d2f7f38): clean. WebFetch of create.roblox.com needs approval in scheduled runs (it timed out): fact-check in a live check-in instead. **Next spot-check: TouchService** (R-202 / R-203 deltas were read; do a full A–L pass), then BallRenderer's T-203 part 2 delta.
-  - Watch: C's T-207 → then Q-146 to the human with A's part 2c; A's part 2c (own buffered press only); B's A-194 (b) (hash change if FLIPPED).
-- 6:17 PM PST Dec 5 scheduled run (02:17Z): range ed216ae..e76c51a, also reviewed by the 6:15 live check-in (d37e8cc) while I worked; rebuilt on top. Clone was detached + local main stale/diverged → `git switch --detach origin/main` (`checkout -B main` and `reset --hard` were both refused this run; push with `git push origin HEAD:main`). No lune in this sandbox (can't run the tools). hooksPath set.
-  - **T-205** re-derived (High cap closed form, square step, mean-depth mirror): IN CODE, re-shoot owed (A claimed e76c51a). **T-206 ACCEPTED**, archived. **Correction to 6:15:** bots touch at max(box entry, planned press) (MatchSim `detect` clampEntryTime), median lead 0.00 → part 2c wires `entryT` for the **own buffered press only**; bots / remote wait for **T-207** (C). Receives-only coverage ≈ 26 % within 0.5 with the cheat (dives inflate T-206's 45 %).
-  - **Q-146 to the human** once A's re-shoot (t202-lunge2-grid.jpg) and T-207's options table both exist: options 1–3 with receives-only numbers; option 4 stays out (A-196). Possible extra lever to mention, not queued: bots that step to centre the ball on the forearms when they have time (bot movement, lane B, hash moves; PERFECT BOTS allows it).
-  - **Spot-check:** TouchService delta clean; **BallRenderer** full pass → R-208 (C). **Next spot-check: ServeService**, then ActionController.
-  - Watch: A's re-shoot + part 2c; C's SettingsSchema rows → R-208 → T-207; B's fix 3 variant (b) and the A-199 CoverHold flip commit (hash change expected).
