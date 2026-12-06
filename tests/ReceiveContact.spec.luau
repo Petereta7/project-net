@@ -216,6 +216,21 @@
 --       footworkAt at 30 / 60 / 144: the planted foot never moves, one foot in the air at a time, the ball-side foot never
 --       crosses behind, the hips (the feet's mean) end `travel` out (<= Travel) and move <= HipSpeed, the feet are still
 --       from lead - StepStop, and the step back ends at the stance.
+-- R-212 (Coder A, 2026-12-06): the pre-started Receive shot's exit when its touch never comes
+--  47. prestartState at -3 ... +3 frames around preTc + PrestartKeep at 30 / 60 / 144: keep up to the bound, drop on the
+--      first frame past it (the switch time differs by at most one frame across the rates); disarmed -> drop on that
+--      frame; a new trajectory -> drop; nil / NaN -> drop; keepPrestart and prestartState agree on the late edge.
+--  48. the offline drive: each Studio ball armed early at 30 / 60 / 144, pre-started as row 31; a teammate re-hits it
+--      (the drawn trajectory is replaced) 0.02 s before tcLive -> the shot drops on that frame, and the step back into
+--      the Stance hold (BodyAnimator's R-139 exit: holdFrom = the shown pose, QuadOut over Anim.BlendIn) moves no joint
+--      more than 12 deg per 1/60 s. A re-hit 0.2 s before tcLive comes before any pre-start (the key is 0.05 s in):
+--      nothing to drop.
+--  49. the wiring (source): the pre-start stamps preTraj = path.traj; dropPrestart runs before the shot is sampled, reads
+--      our own arm and the drawn path, and ends the shot into the hold (no hit-stop).
+-- Mutations (each seen failing, then reverted; hand-run 2026-12-06):
+--   (m48) prestartState never drops on the timeout (the `now > preTc + PrestartKeep` test removed): row 47 fails.
+--   (m49) dropPrestart's call removed from stepCharacter: row 49 fails.
+--   (m50) the drop ends the shot with no hold re-blend (holdFrom / holdSwitch kept): row 49 fails ("from what is shown").
 
 local ArmReach = require("../src/shared/ArmReach")
 local BallSim = require("../src/shared/BallSim")
@@ -1981,15 +1996,11 @@ return function(test)
 			local function has(needle: string)
 				expect.truthy(string.find(src, needle, 1, true) ~= nil, `BodyAnimator has {needle}`)
 			end
-			has("local left = ActionController:GetArmedReceiveLeft()")
+			-- R-212: read once per frame (the pre-start's exit shares it)
+			has("local ownArmedLeft = if isLocal then ActionController:GetArmedReceiveLeft() else nil")
 			has("ReceiveContact.entryWindow(armed.who, armed.left, rcP.Horizon)") -- item 12: own = min(Horizon, left)
 			has("\t\t\t\t\trcP,\n\t\t\t\t\tentryT\n")
-			local gate = string.find(
-				src,
-				"if isLocal then\n\t\tlocal left = ActionController:GetArmedReceiveLeft()",
-				1,
-				true
-			)
+			local gate = string.find(src, "if isLocal then\n\t\tlocal left = ownArmedLeft", 1, true)
 			expect.truthy(gate ~= nil, "the armed entry is read for the local player only")
 			local ac = fs.readFile("src/client/Controllers/ActionController.luau")
 			expect.truthy(
@@ -3250,4 +3261,256 @@ return function(test)
 		expect.truthy(kind ~= nil and (kind :: number) < ev, "a replay rig never takes the throttle skip")
 		has(rc, "ReplayView.drawnPath(cache, k, frame.gameT)")
 	end)
+
+	-- R-212: the pre-started shot's exit
+	test(
+		"row 47 (R-212): prestartState around the keep bound at 30 / 60 / 144; disarmed / new path / bad input",
+		function()
+			local bad = {}
+			local switchAt: { number } = {}
+			for _, fps in FPS do
+				local dt = 1 / fps
+				local preTc = T0 + 0.5 + dt * 0.37 -- off the frame grid
+				local bound = preTc + P.PrestartKeep
+				local first = math.floor((bound - T0) / dt) -- the last frame at or before the bound
+				local dropped: number? = nil
+				for k = first - 3, first + 3 do
+					local now = T0 + k * dt
+					local s = ReceiveContact.prestartState(preTc, now, P, true, true)
+					local want = if now > bound then "drop" else "keep"
+					if s ~= want then
+						table.insert(bad, `{fps} fps frame {k - first}: {s}, want {want}`)
+					end
+					-- the touch's keep and the exit agree on the late edge: a shot is dropped only once no touch keeps it
+					if s == "drop" and ReceiveContact.keepPrestart(preTc, now, P) then
+						table.insert(bad, `{fps} fps frame {k - first}: dropped while a touch would keep it`)
+					end
+					if s == "drop" and dropped == nil then
+						dropped = now
+					end
+					-- disarmed / a new path drop on that very frame, before the bound too
+					if ReceiveContact.prestartState(preTc, now, P, false, true) ~= "drop" then
+						table.insert(bad, `{fps} fps frame {k - first}: disarmed kept`)
+					end
+					if ReceiveContact.prestartState(preTc, now, P, true, false) ~= "drop" then
+						table.insert(bad, `{fps} fps frame {k - first}: a new path kept`)
+					end
+				end
+				if dropped == nil then
+					table.insert(bad, `{fps} fps: never dropped`)
+				else
+					local late = (dropped :: number) - bound
+					if not (late > 0 and late <= dt + 1e-9) then
+						table.insert(bad, `{fps} fps: dropped {late} s after the bound (want (0, {dt}])`)
+					end
+					table.insert(switchAt, dropped :: number)
+				end
+			end
+			expect.truthy(#bad == 0, `{#bad} failed: ` .. table.concat(bad, "; "))
+			-- class F: the switch time in seconds differs by at most one (30 fps) frame across the rates
+			local lo, hi = math.huge, -math.huge
+			for _, at in switchAt do
+				lo, hi = math.min(lo, at), math.max(hi, at)
+			end
+			expect.truthy(hi - lo <= 1 / 30 + 1e-9, `switch times spread {hi - lo} s`)
+			expect.equal(ReceiveContact.prestartState(nil, T0, P, true, true), "drop", "nil preTc")
+			expect.equal(ReceiveContact.prestartState(0 / 0, T0, P, true, true), "drop", "NaN preTc")
+			expect.equal(ReceiveContact.prestartState(T0, 0 / 0, P, true, true), "drop", "NaN now")
+			expect.equal(
+				ReceiveContact.prestartState(T0, T0, P, true, true),
+				"keep",
+				"on the contact, armed, same path"
+			)
+		end
+	)
+
+	-- the Receive shot (Config keys) sampled from the Stance hold, as BodyAnimator's sampleOneShot does for a shot that
+	-- starts on the hold (@from = @hold = Stance); live seconds `ts` into the shot (the default duration: rate 1)
+	local RECEIVE_DEF = Config.Anim.OneShots.Receive
+	local STANCE = PoseMath.expand(Config.Anim.Poses.Stance)
+	local function receiveAt(ts: number): PoseMath.Pose
+		local keys: { PoseMath.Key } = {}
+		for i, k in RECEIVE_DEF.Keys do
+			local pose = if k.pose == "@from" or k.pose == "@hold"
+				then STANCE
+				else PoseMath.expand(Config.Anim.Poses[k.pose])
+			keys[i] = { t = k.t, pose = pose, easing = k.Easing }
+		end
+		return PoseMath.sampleKeys(
+			keys,
+			ts,
+			RECEIVE_DEF.Delays,
+			RECEIVE_DEF.Easing,
+			RECEIVE_DEF.Ends,
+			RECEIVE_DEF.Slerp,
+			nil,
+			nil
+		)
+	end
+	-- the largest joint rotation between two poses (degrees)
+	local function maxStep(a: PoseMath.Pose, b: PoseMath.Pose): (number, string)
+		local worst, at = 0, "-"
+		local names: { [string]: boolean } = {}
+		for n in a do
+			names[n] = true
+		end
+		for n in b do
+			names[n] = true
+		end
+		local empty: any = {}
+		for n in names do
+			local ca = PoseMath.toCFrame(n, (a :: any)[n] or empty)
+			local cb = PoseMath.toCFrame(n, (b :: any)[n] or empty)
+			local _, ang = (ca:Inverse() * cb):ToAxisAngle()
+			local deg = math.deg(math.abs(ang))
+			if deg > worst then
+				worst, at = deg, n
+			end
+		end
+		return worst, at
+	end
+
+	test(
+		"row 48 (R-212): a teammate's re-hit before the contact drops the pre-started shot into the hold",
+		function()
+			local bad = {}
+			local lines = {}
+			local blendIn = Config.Anim.BlendIn
+			for _, fps in FPS do
+				local dt = 1 / fps
+				for _, ball in STUDIO_BALLS do
+					local name, side, y = ball[1] :: string, ball[2] :: number, ball[3] :: number
+					local p0 = ROOT * Vector3.new(side / 2, 5, -18)
+					local target = ROOT * Vector3.new(side, y, -1.4)
+					local traj = Trajectory.new(p0, (target - p0) + Vector3.new(0, G / 2, 0), T0, nil, G, 0)
+					for _, lead in { 0.02, 0.2 } do
+						local st: ReceiveContact.FrameState = {}
+						local start: number?, pre: number?, preTraj: Trajectory.Trajectory? = nil, nil, nil
+						local rehit: Trajectory.Trajectory? = nil
+						local dropAt: number? = nil
+						local dropFrom: PoseMath.Pose = STANCE -- the hold's re-blend start (holdFrom)
+						local shown: PoseMath.Pose = STANCE -- what the rig shows (BodyAnimator's st.output)
+						local worst, worstAt = 0, "-"
+						local done = false
+						for i = 0, math.floor(1.3 * fps) do
+							local t = T0 + i * dt
+							-- the teammate's touch: the drawn path is replaced from the first frame at or past tcLive - lead
+							if pre and rehit == nil and t >= (pre :: number) - lead then
+								rehit = Trajectory.new(
+									Trajectory.positionAt(traj, t),
+									Vector3.new(0, 30, 0),
+									t,
+									nil,
+									G,
+									0
+								)
+							end
+							local path = rehit or traj
+							-- the exit runs before the shot is sampled (stepCharacter)
+							if start and not dropAt then
+								local s = ReceiveContact.prestartState(pre, t, P, true, path == preTraj)
+								if s == "drop" then
+									dropAt, dropFrom = t, shown
+								end
+							end
+							local pose: PoseMath.Pose
+							if dropAt then
+								-- R-139's exit: the hold re-blends from what was shown (holdFrom = output), QuadOut over BlendIn
+								local k = PoseMath.ease("QuadOut", (t - (dropAt :: number)) / blendIn)
+								pose = PoseMath.lerpPose(dropFrom, STANCE, k)
+							elseif start then
+								pose = receiveAt(t - (start :: number))
+							else
+								pose = STANCE
+							end
+							if dropAt then
+								-- the step from the frame before, in degrees per 1/60 s
+								local step, at = maxStep(shown, pose)
+								local per60 = step / (dt * 60)
+								if per60 > worst then
+									worst, worstAt = per60, at
+								end
+								if t - (dropAt :: number) >= blendIn then
+									done = true
+									break
+								end
+							end
+							shown = pose
+							if not start and not rehit then
+								local entryT =
+									ReceiveContact.entryTime(traj, t, ROOT, 1, P.Horizon, P.ScanStep)
+								local f = ReceiveContact.frame(st, traj, t, dt, ROOT, R, P, entryT)
+								if f and entryT then
+									local s0 = ReceiveContact.prestartAt(f.tc, t, KEY_T, dt)
+									if s0 then
+										start, pre, preTraj = s0, f.tc, traj
+									end
+								end
+							end
+						end
+						if lead == 0.02 then
+							if not start then
+								table.insert(bad, `{name} @ {fps}: no pre-start`)
+							elseif not dropAt then
+								table.insert(bad, `{name} @ {fps}: the re-hit didn't drop the shot`)
+							elseif (dropAt :: number) - ((pre :: number) - lead) > dt + 1e-9 then
+								table.insert(
+									bad,
+									`{name} @ {fps}: dropped {(dropAt :: number) - (pre :: number)} s after tcLive`
+								)
+							elseif not done then
+								table.insert(bad, `{name} @ {fps}: the blend back didn't finish`)
+							elseif worst > 12 + 1e-6 then
+								table.insert(
+									bad,
+									`{name} @ {fps}: {worst} deg per 1/60 s on {worstAt} after the drop`
+								)
+							end
+							if fps == 60 then
+								table.insert(lines, string.format("%s %.1f", name, worst))
+							end
+						elseif start and dropAt and (dropAt :: number) < (start :: number) then
+							table.insert(bad, `{name} @ {fps}: dropped before any pre-start`)
+						end
+					end
+				end
+			end
+			print(
+				"[ReceiveContact] row 48 @ 60 (worst joint step after the drop, deg / frame): "
+					.. table.concat(lines, "; ")
+			)
+			expect.truthy(#bad == 0, `{#bad} failed: ` .. table.concat(bad, "; "))
+		end
+	)
+
+	test(
+		"row 49 (R-212): the wiring: the pre-start's trajectory stamp and the exit before the shot is sampled",
+		function()
+			local ba = fs.readFile("src/client/Controllers/BodyAnimator.luau")
+			local function has(needle: string)
+				expect.truthy(string.find(ba, needle, 1, true) ~= nil, `BodyAnimator has {needle}`)
+			end
+			has("started.preTraj = path.traj -- R-212")
+			has("ReceiveContact.prestartState(shot.pre, now, rcP, armed, sameTraj)")
+			has("local sameTraj = path ~= nil and shot.preTraj ~= nil and path.traj == shot.preTraj")
+			has("dropPrestart(st, now, ownArmedLeft ~= nil, path)")
+			has("local ownArmedLeft = if isLocal then ActionController:GetArmedReceiveLeft() else nil")
+			-- the exit re-blends the hold from what is shown, with no hit-stop
+			local fnAt = string.find(ba, "local function dropPrestart(", 1, true) :: number
+			local fnEnd = string.find(ba, "\nend\n", fnAt, true) :: number
+			local body = string.sub(ba, fnAt, fnEnd)
+			expect.truthy(string.find(body, "st.oneShot = nil", 1, true) ~= nil, "the shot ends")
+			expect.truthy(string.find(body, "st.holdFrom = st.output", 1, true) ~= nil, "from what is shown")
+			expect.truthy(
+				string.find(body, "st.holdSwitch = now", 1, true) ~= nil,
+				"the hold re-blends from now"
+			)
+			expect.truthy(string.find(body, "newStop", 1, true) == nil, "no hit-stop on a drop")
+			-- the call comes before the one-shot is sampled in stepCharacter
+			local call = string.find(ba, "dropPrestart(st, now, ownArmedLeft", 1, true) :: number
+			local sample =
+				string.find(ba, "local sampled = sampleOneShot(shot, holdOut, now)", 1, true) :: number
+			expect.truthy(call < sample, "the exit runs before the shot is sampled")
+		end
+	)
 end

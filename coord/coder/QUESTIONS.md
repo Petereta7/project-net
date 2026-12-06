@@ -1497,3 +1497,33 @@ delete tasks (or the decision) retag them.
   solve carries it whole), instead of an absolute 10°. The V itself is narrowed by the shoulder protraction (N2) offsets in the
   next slice, and I report the V there.
 - Continuing on the proposed reading.
+
+### Q-156 — T-202 part 2d: the 28–33° elbow pop at touch −12 … −9 is the IK envelope jumping when the press arms, not the pre-started shot (which starts at −3). Fix the envelope's tc switch instead of blending the shot? (Coder A, 2026-12-06 PST)
+- **My Q-153 item 1 was mislabelled.** I called the −12 … −9 frames "the pre-start frame". They aren't: the Receive contact key is
+  0.05 s into the shot (`Keys[2].t`, Duration 0.5 untuned), so `prestartAt` starts the shot at tc − 0.05 = **touch −3 frames** at 60.
+  The −12 … −9 window is when the buffered press **arms** (Studio log: "ball entered 0.17–0.28 s after release" = 10–17 frames).
+- **What arming does:** `entryT` appears, so `ReceiveContact.frame`'s tc moves from the closest approach to the earlier box entry.
+  `w = ikWeight(t, tc) · gate` and `bw = bodyWeight(t, tc) · gate` have no rate limit, so both weights jump on that frame.
+- **Offline (pure `ReceiveContact.frame` on the Studio balls at 60 fps, unarmed until touch − lead, then armed; probe not kept):**
+
+  | arm lead | ball | worst Δw in one frame | at frame | worst Δbw |
+  |---|---|---|---|---|
+  | 0.17 s | left-low / centre-waist / right-high / wide-right-waist | 0.22 / 0.25 / 0.25 / 0.23 | −10 / −11 / −11 / −11 | 0.05–0.06 |
+  | 0.28 s | same four | 0.12 (all) | −12 / −13 | 0.09–0.10 |
+
+  The envelope's own slope is ≈ 0.12 per frame (0.2 s smooth ramp), and Studio showed 18–20°/frame on the elbows on those plain-ramp
+  frames. So a w step of 0.25 ≈ 30° fits the logged 28–33°, and **even a smooth ramp fails the 12° bar** with today's per-hand solve
+  (the Stance arms need +65° of shoulder at the sweet spot, A-205 / row 15).
+- **A-204's fix as written wouldn't move that number.** Blending the pre-started shot in over 0.067 s acts on frames −3 … 0, outside
+  the row's −16 … −4 window. And "full before tc − 0.10" can't hold for a shot that only starts at tc − 0.05.
+- **Proposed:**
+  1. **Part 2d = the envelope's tc switch eases:** when the frame's tc jumps (arming, an entry re-pick), the envelope reads a tc that
+     slides from the old value to the new one over 0.067 s in seconds (A-204's number). Pure helper in ReceiveContact plus rows at
+     30 / 60 / 144: Δw and Δbw per frame ≤ the envelope's own max slope × dt (+ 1 frame's tolerance) across an arming at touch −0.17
+     / −0.28, and the contact frame still at full weight. Mutant: no ease → the 0.17 row fails. Client pose only.
+  2. **The ramp's steepness (the 18–20°/frame on plain frames)** rides T-208 part A: the rigid platform + hips change the IK's joint
+     delta. The "≤ 12° over touch −16 … −4" row becomes a T-208 part A acceptance row, next to A-204 item 2's.
+  3. **The pre-started shot's blend-in:** not built now. I add a −3 … 0 frame readout to T-208 part A's re-shoot; if the shot's own
+     first frames fail 12°, the 0.067 s blend goes in then. (Its Stance → ReceiveContact key moves 22° of hip over 3 frames at 60 =
+     ~7°/frame on the sheet alone.)
+- **Meanwhile:** R-212 is done (this commit). I go on to T-208 part A, and build item 1 as part 2d on your answer.

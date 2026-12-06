@@ -28,7 +28,10 @@
 --     frame it is due (tc - keyT <= now), never more than one frame back (a press armed inside the last keyT s joins the
 --     ramp one frame in, its key a little late, still earlier than the touch start); nil before then, once tc has
 --     passed, or on bad input. The touch keeps the running shot when it fires within PrestartKeep s of the tc the shot
---     was timed to (keepPrestart); a touch further off restarts it as before. A whiff plays the swing out.
+--     was timed to (keepPrestart); a touch further off restarts it as before.
+--   * prestartState(preTc, now, p, armed, sameTraj) (R-212, the pre-start's exit): "drop" a pre-started shot whose touch
+--     can no longer come (past preTc + PrestartKeep, the press disarmed, or the live trajectory replaced), else "keep".
+--     BodyAnimator ends a dropped shot into the current hold (no swing at air).
 --   * spring(state, goal, dt, p): `pc` smoothed by a critically damped spring (half-life HalfLife, speed capped at
 --     MaxSpeed); a goal that jumps more than Repick studs from the last goal flags a zone re-pick (`repicked`), which
 --     zoneBlend inertializes over Inertia s.
@@ -292,6 +295,28 @@ end
 -- T-202 part 2c item 6: the touch at `now` keeps a shot pre-started for the contact at `preTc`.
 function ReceiveContact.keepPrestart(preTc: number?, now: number, p: Params): boolean
 	return preTc ~= nil and finite(preTc) and finite(now) and math.abs(now - preTc) <= p.PrestartKeep
+end
+
+export type PrestartState = "keep" | "drop"
+
+-- R-212: a shot pre-started for the contact at `preTc` while its touch hasn't come. "drop" once the touch can no longer
+-- keep it (now > preTc + PrestartKeep, the same bound keepPrestart accepts), when the press is no longer armed (buffer
+-- expired, stance left, a reject), when the live trajectory is no longer the one it was timed on (`sameTraj` false: a
+-- teammate / the net cord changed the path), or on bad input; else "keep".
+function ReceiveContact.prestartState(
+	preTc: number?,
+	now: number,
+	p: Params,
+	armed: boolean,
+	sameTraj: boolean
+): PrestartState
+	if not (preTc ~= nil and finite(preTc) and finite(now) and finite(p.PrestartKeep)) then
+		return "drop"
+	end
+	if now > preTc + p.PrestartKeep or not armed or not sameTraj then
+		return "drop"
+	end
+	return "keep"
 end
 
 -- The predicted contact (see the header).

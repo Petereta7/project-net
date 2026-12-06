@@ -7813,3 +7813,42 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
   by A-206 (pin the shape; flatness / symmetry row comes with part A).
 - **Rebase note:** the push rebased onto B 5abcea5e (Config) + C 87a88b46 (PoseMath), then onto B 10eb9df2 (R-210, BotDriver); `tools/default_hash.txt` conflicted
   (both sides recorded 5afd20dc from different inputs). I re-measured on the merged tree and re-ran check_all before the push: `default_hash --record` -> **5afd20dc** (inputs 746f1bee19bd, then 5736239b1a5f after R-210); `check_all` -> `PASS: all 7 checks (626 s)`, then after R-210 `PASS: all 7 checks (674 s; step 4 local; cache + affected full)`.
+
+### R-212 — FIXED (Coder A); T-202 part 2d — BLOCKED on Q-156 (Coder A)
+- **R-212 (the pre-started Receive's exit):**
+  - New pure `ReceiveContact.prestartState(preTc, now, p, armed, sameTraj)` → `"keep" | "drop"`. It drops when now > preTc +
+    PrestartKeep (the same bound `keepPrestart` accepts, so a shot is never dropped while a touch would still keep it), when the
+    press is no longer armed, when the drawn trajectory isn't the one the shot was timed on, or on nil / NaN.
+  - BodyAnimator: the pre-start stamps `shot.preTraj = path.traj` (BallRenderer's track table, stable per trajectory).
+    `dropPrestart` runs in `stepCharacter` **before the one-shot is sampled**. It reads our own arm, once per frame,
+    (`ActionController:GetArmedReceiveLeft()`; only our press pre-starts) and the drawn path. On "drop" it ends the shot into the
+    current hold. The touch's `keepReceive` runs earlier in the frame (PoseEvent fires from RenderStep, before PreSimulation),
+    so a real touch clears `pre` before the exit can see the new outgoing path. A touch after a drop starts a fresh shot (the
+    `keepReceive` false branch, unchanged).
+  - **Deviation from the R's fix, step 2:** R-212 said to end the shot with `newStop` + ground. A hit-stop *holds* the shot at
+    its contact key, which is a frozen swing, not a blend back. I used R-139's refused-toss exit instead: `oneShot = nil`,
+    `holdFrom = output`, `holdSwitch = now`, over `Anim.BlendIn`. It blends from what is on screen into the current hold. Studio
+    readout `NetAnimPrestartDropAt`.
+  - **Rows (`tests/ReceiveContact.spec`):**
+    - 47: the helper at −3 … +3 frames around preTc + PrestartKeep at 30 / 60 / 144. It drops on the first frame past the
+      bound (≤ 1 frame late) and the switch spreads ≤ 1/30 s across the rates. Disarmed or a new path drop on that frame; nil
+      and NaN drop; it never drops while `keepPrestart` keeps.
+    - 48: the offline drive. Each of the 10 Studio balls is pre-started as in row 31 at 30 / 60 / 144, then re-hit by a
+      teammate 0.02 s before tcLive (the trajectory is replaced). The shot drops on that frame, and the blend back into
+      Stance moves no joint more than 12° per 1/60 s. Worst at 60: **2.0–3.0°/frame**.
+    - The R's "0.2 s before tcLive" case comes **before** any pre-start (the key is 0.05 s in), so there is nothing to drop.
+      The row checks that too.
+    - 49: the wiring (source): the stamp, the call before `sampleOneShot`, the hold re-blend, and no hit-stop on a drop.
+  - **Mutants, 3 of 3 killed:** (m48) no timeout drop → row 47. (m49) the call removed → row 49. (m50) no hold re-blend →
+    row 49.
+- **T-202 part 2d (A-204 item 1): not built. Q-156.**
+  - The 28–33° elbow steps at touch −12 … −9 that I labelled "the pre-start frame" in Q-153 are the **press arming**: tc moves
+    to the box entry, and `ikWeight` / `bodyWeight` jump.
+  - Offline, Δw is 0.22–0.25 in one frame at −10 / −11 (arm lead 0.17 s), against the envelope's own 0.12 per frame.
+  - The pre-started shot only starts at −3, so blending it can't move that row.
+  - **Proposed in Q-156:** ease the envelope's tc switch over 0.067 s as part 2d. The plain ramp's steepness goes into T-208
+    part A with the 12° row. The shot's own −3 … 0 frames get a readout in T-208 part A's re-shoot.
+- **Hash:** client pose only. `lune run tools/default_hash` measured **5afd20dc** (inputs 5736239b1a5f, unchanged); check_all: `5afd20dc -> 5afd20dc`.
+- **Studio:** none. The editor was available, but R-212 is pure + offline, and part 2d waits on Q-156.
+- **Checks:** `lune run tools/check_all` -> `PASS: all 7 checks (399 s; step 4 local; cache + affected 55 of 300 specs)`; 3320 tests. Two earlier runs failed and were fixed: stylua formatting, then `AnimSource.spec`'s lint (8 ActionController reads in BodyAnimator). The exit added a ninth `GetArmedReceiveLeft` read, so BodyAnimator now reads the arm **once per frame** (`ownArmedLeft`) for both the exit and the box entry. Row 30's wiring needles follow.
+- **Next (A):** T-208 part A (per the 2:10 AM order), and part 2d as Q-156 is answered.

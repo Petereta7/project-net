@@ -169,6 +169,7 @@ type OneShot = {
 	recoilW: number?, -- T-198: the Receive recoil's weight (ReceiveRecoil.weight of the incoming ball speed), nil = none
 	recoilOn: number?, -- T-202 part 2c item 8: the recoil's onset on the shot clock (ReceiveRecoil.onset), set on the touch's frame
 	pre: number?, -- T-202 part 2c item 6: pre-started for our armed receive's contact at this live time (nil = started on a touch)
+	preTraj: Trajectory.Trajectory?, -- R-212: the drawn trajectory the pre-start was timed on (a new one drops the shot)
 }
 -- T-202 part 2b: the receive body layer's inputs, kept between frames (held through the touch while it lets go).
 type RcBody = {
@@ -1332,6 +1333,28 @@ local function receiveKeyT(): number
 	)
 end
 
+-- R-212: a pre-started Receive whose touch can no longer come (ReceiveContact.prestartState "drop": past the keep, the
+-- press disarmed, or the drawn trajectory replaced) ends into the current hold the way R-139's refused toss does: from
+-- what is on screen over Anim.BlendIn, so the player never swings at air. A touch after the drop starts a fresh shot.
+local function dropPrestart(st: CharState, now: number, armed: boolean, path: DrawnPath?)
+	local shot = st.oneShot
+	if not (shot and shot.pre) then
+		return
+	end
+	local rcP = rcParams(now)
+	local sameTraj = path ~= nil and shot.preTraj ~= nil and path.traj == shot.preTraj
+	if rcP and ReceiveContact.prestartState(shot.pre, now, rcP, armed, sameTraj) == "keep" then
+		return
+	end
+	st.oneShot = nil
+	st.holdFrom = st.output
+	st.holdSwitch = now
+	st.holdBlend = Tune.get("Anim.BlendIn")
+	if isStudio then
+		st.character:SetAttribute("NetAnimPrestartDropAt", now) -- R-212 Studio readout only
+	end
+end
+
 -- T-202 part 2c item 6: our receive's touch on a shot pre-started for it (ReceiveContact.keepPrestart). The shot keeps
 -- its clock (its contact key is already on the contact); the touch arms the hold at the contact key (or at the shot's
 -- clock when the touch comes after it: never backwards) and the platform's hold-and-release from now. False = no such
@@ -1507,6 +1530,10 @@ local function armReach(
 						local start = ReceiveContact.prestartAt(tcLive, now, receiveKeyT(), dt)
 						if start then
 							startOneShot(st, "Receive", now - start, nil, nil, tcLive)
+							local started = st.oneShot
+							if started and started.pre then
+								started.preTraj = path.traj -- R-212
+							end
 						end
 					end
 				else
@@ -1893,6 +1920,10 @@ local function stepCharacter(
 	else
 		st.smearKind, st.smearSide, st.smearArmed = "none", nil, false
 	end
+	-- T-202 part 2c: our own armed receive's time left, read once per frame (R-212's exit here, the box entry below)
+	local ownArmedLeft = if isLocal then ActionController:GetArmedReceiveLeft() else nil
+	-- R-212: only our own armed press pre-starts (armReach), so only our arm is read
+	dropPrestart(st, now, ownArmedLeft ~= nil, path)
 	local tossShot = st.oneShot
 	if isLocal and tossShot and (tossShot.name == "ServeToss" or tossShot.name == "JumpServeToss") then
 		-- R-139: a refused toss (the ball still on the palm one round trip past the release) ends the toss pose and
@@ -2071,7 +2102,7 @@ local function stepCharacter(
 	-- our hitbox multiplier (the receive press and, item 10, the dive box), read once
 	local ownMult = if isLocal then ActionController:GetHitboxMult() else 1
 	if isLocal then
-		local left = ActionController:GetArmedReceiveLeft()
+		local left = ownArmedLeft
 		armed = if left then { who = "own", left = left, mult = ownMult } else nil
 	elseif st.bot then
 		-- T-202 part 2c item 12: a bot touches at its box entry (T-207), with its Zone hitbox (the step loop reads it)
