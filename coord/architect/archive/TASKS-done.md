@@ -3499,3 +3499,84 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   4. check_all PASS; the measured hash in STATUS (expected unchanged).
 - **Effects on the queue:** T-212's sprint-related items (the direction-aware hold vs the sprint, "more upright when slow", the crossover run) **pause** until the human's new run; T-212's other items (Ready stance, split step, landings, take-off) go on. The impact pass doesn't touch the run. T-180's run work stays in the code, unused.
 
+### T-214 — Joint limits are a suggestion: every animation may pass them for impact and game feel; only weird poses are forbidden; an impact pass on every move's extremes (human 8:40 PM + 9:00 PM PST Dec 5, via master-prompt)   [clamp + guards + rows lane C, after T-209; impact keys per move in each animation task]
+- **Status:** **ACCEPTED 2:10 AM PST Dec 6** (scheduled run; C dd55f6f9, CI green): `PoseMath.Limits` = `StyleLimits` (the [I] range; knees −145 not −155, measured: the dial-1.5 tuck crosses the heels past −145; wrist / ankle roll +40), `ClinicalLimits` kept + `pastClinical` (style = info); `PoseGuard` (hinges, penetration arm 0.15 / leg 0.35, arm backwards, steps, `addedPop`) on FK output; `tools/pose_report` PASS (0 guard fails, 280 authored FAST frames, 9 STYLE lines); cocking / kick folded in, their rows kept on the clinical table; 11 / 12 mutants killed + 1 equivalent; hash 5afd20dc unchanged. **Q-154 → A-205** (the 12°/frame bar fails pops, not authored whips). ArmReach keeps the clinical solver bounds (the style bounds fold arms into the body on 49 / 72 grid balls vs 28): T-208 owns that (0 guard fails is now a T-208 row). R-209 items 2 + 3 follow under C's own claim (8209a641), tracked in R-209. Nothing else owed here: the impact pass + captures ride each animation task. Was: **CLAIMED by C** (91e95171, 00:54 AM Dec 6; T-209 ACCEPTED). **Also do R-209 items 2 + 3 here** (1:05 AM rebalance: `PoseMath.mirror` flips a limb offset's X; `PoseMath.clampJoint` bounds offsets at a Config value; rows + mutants per R-209). Was: OPEN, **lane C, right after T-209**: the clamp change, the hard guards, the report, rows (PoseMath + Config; check CLAIMS-A before touching PoseMath). **The impact pass itself rides in each animation task** (T-208, T-210–T-213, T-181–T-186): every one now has "push the extremes past §8 where it adds impact" in its Do list (see the 9:00 PM entry). Client pose only; hash unchanged.
+- **The prompt (9:00 PM, shown to the human unabridged; it replaces the 8:40 PM version below):**
+
+```
+Goal: let every animation pass the §8 joint limits wherever that adds impact or game feel, not only where it looks more real, and push the key poses further. The one thing that stays forbidden is the weird look the limits were there to prevent. Why: the human wants more impact; he set the limits only to avoid poses like "the arms being backwards".
+
+The human's words (9:00 PM PST Dec 5, verbatim): "yea the joint limit is mainly a suggestion but for more impact / better game feel go ahead and bypass it, apply this to all animations". Earlier (8:40 PM): "you can bypass joint limits to make it look better, it was mainly so that we didnt make weird animations like the arms being backwards".
+
+Context (observed):
+- T-214 (queued for C) planned a wider style range used only through listed per-pose entries. This replaces that: the wider range is the default for every animation.
+- `docs/research/library/MOTION_POSE_DESIGN.md` §2 already argues for exaggeration ("expressiveness over accuracy", Guilty Gear Xrd; held extremes; Roblox animators "breaking" limbs on blocky rigs).
+- The animation tasks this reaches: T-208, T-210, T-211, T-212, T-213 (queued) and the older T-181–T-186 passes; T-169's anime holds and smears.
+
+Scope:
+- In: the clamp itself; the hard guards; an impact pass on the key poses of every move; the pose report; the human's captures.
+- Out: gameplay values, timings, the real ball, the root (the 3:15 PM rule); his earlier hand-picked looks keep their values unless the pass shows him a stronger version first.
+
+Done when:
+1. The §8 clamp is replaced by a wide style range for every joint and every animation, shoulders, hips and trunk included, at roughly clinical +40–60° [assumption].
+2. The hard guards still hold on every pose, blend and layer:
+   - elbows and knees bend one way only;
+   - no limb passes through the torso or head;
+   - no arm reads as backwards;
+   - no joint snaps more than 12° a frame (pops are a weird look too).
+3. An impact pass on the extremes of each move: anticipation, contact and follow-through. That means a bigger wind-up, a further reach at contact and a deeper landing, with numbers per key in each task.
+4. The pose report lists values past §8 as "style" (info); only guard breaks fail.
+5. With / without captures from the gameplay camera for each move, batched per Studio session, for the human.
+
+Assumptions (delete any that are wrong):
+- Applies to remote players and bots too (same poses).
+- His specific earlier picks (the SPIKED tuck, the slow-sink landing, the sprint lean) count as already exaggerated; the pass may offer stronger versions, side by side.
+```
+- **Architect's notes for C:**
+  - Starting style range `[I]` (clinical table + ~50°, never past the guards): shoulders pitch −120 … +220, roll −90 … +200, yaw −130 … +160; hips pitch −60 … +160, roll −60 … +80, yaw ±90; Waist pitch −130 … +70, roll ±80, yaw ±80; Neck ±90; wrists ±110; ankles −90 … +60. **Hinges stay one-way**: elbows 0 … +160, knees −155 … 0 (no hyperextension, ever).
+  - Guards on FK output, not angles: hinge sign; segment-vs-torso / head capsules (distance ≥ 0); "arm backwards" = the forearm behind the shoulder plane with the elbow pointing forward / up; the per-frame step ≤ 12° on every joint in every blend.
+  - `cocking` / `kickHip` exceptions fold into the wide range; keep their rows as regressions.
+  - Re-run every pose / one-shot / Balance spec: some rows pin clamped values and will move; re-pin to the unclamped value only where the guard rows pass.
+
+> **The 8:40 PM version (superseded by 9:00 PM; kept for the record):**
+>
+> - **Status:** OPEN, **lane C, right after T-209** (small: PoseMath + Config + rows; check CLAIMS-A before touching PoseMath). Client pose only; hash unchanged.
+> - **The prompt (shown to the human unabridged):**
+>
+> ```
+> Goal: turn the §8 joint limits from a hard rule into a style guard. A pose may go past a clinical joint limit where that makes the animation look better; what stays forbidden is the weird look the limits were there to prevent. Why: the human set the limits for realism, and they now block real-looking poses (hands that actually join, a deep lean, the far arm on side balls).
+>
+> The human's words (8:40 PM PST Dec 5, verbatim): "the joint limit was for realism but you can bypass joint limits to make it look better, it was mainly so that we didnt make weird animations like the arms being backwards"
+>
+> Context (observed):
+> - `docs/ANIMATION_RESEARCH.md` §8: "never pose past these"; "a pose value outside the clamp is a bug". `PoseMath.clampJoint` / `clampPose` clamp every joint of every pose and blend to the table (clinical range + 10°), with two exceptions today (shoulder cocking, the dive's kick hip).
+> - Where the limits bind right now (research of Dec 5, offline port numbers):
+>   - shoulder adduction −40: joined hands sit on it, so T-208 took "hands touching, not clasped";
+>   - hip abduction 50: it caps the side lunge;
+>   - Waist roll ±40: the lean;
+>   - shoulder roll −40 / yaw −80: the far arm on side balls.
+>
+> Scope:
+> - In: the rule text; a second, wider range per joint for style; a short list of hard guards that never bend; the report that tells the two apart; the tasks that may now use the wider range (T-208, T-210, T-211, T-212, T-213).
+> - Out: any gameplay value; the real ball; removing the clamp altogether.
+>
+> Done when:
+> 1. Hard guards still hold on every pose and blend [assumption: this list is mine; the human can change it]:
+>    - elbows and knees bend one way only, with no hyperextension;
+>    - no hand, forearm or foot passes through the torso or head;
+>    - the forearm never points behind the shoulder line with the palm turned out (the "arms backwards" look);
+>    - head and feet never turn past 90°.
+> 2. Soft limits: a pose may exceed the §8 table up to a wider style range, only through an entry in one listed table (joint, pose or layer, how far, why), and the pose report lists it as "style", not as a bug.
+> 3. Every new style entry ships with a with / without capture for the human; he judges by eye.
+> 4. Rows: each hard guard fails on a deliberately wrong pose; an unlisted over-limit value is still clamped and reported; a listed one passes through; blends between a listed and an unlisted pose stay continuous (no pop over 12° a frame).
+>
+> Assumptions (delete any that are wrong):
+> - "Bypass" means case by case where it looks better, not switching the limits off everywhere.
+> - The first uses: hands truly joined on the platform, a wider lunge (hip abduction up to about 65°), a deeper lean (Waist roll up to about 55°), and the far arm crossing the chest further on side balls.
+> ```
+> - **Architect's notes:**
+>   - Mechanism, your design to settle: keep `PoseMath.Limits` as the default clamp; add `PoseMath.StyleLimits` (the wider range per joint axis, Config-backed, TuneList) and one table of entries (`Anim.StyleOver`: pose or layer name → joints allowed to use the wider range, with the reason). `clampJoint` takes the entry as it takes `cocking` / `kickHip` today, which become two rows of the same table.
+>   - Starting wider ranges `[I]`: shoulder roll inward −40 → −60; hip abduction 50 → 65; Waist roll ±40 → ±55; shoulder yaw internal −80 → −95. Everything else stays until a task asks.
+>   - The hard guards need geometry, not angles: add pure checks on FK output (hinge sign; segment-vs-torso / head capsule distance ≥ 0; the "arm backwards" test as stated) and run them in the pose report (T-046's) over every pose, one-shot key and the receive layer's sampled grid.
+>   - `docs/ANIMATION_RESEARCH.md` §8 now carries the rule change (the Architect edited it).
+> - **Then the users:** T-208 may join the hands properly (clasp ≈ 0.6 apart instead of 1.0–1.1 touching) and use the wider lunge and lean; T-210 / T-213 may use the wider shoulder range for the set window, block hands and the overhead cup. Each use is an entry + a capture for the human.

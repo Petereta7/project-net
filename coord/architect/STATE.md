@@ -1,11 +1,11 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 91e95171 (scheduled 1:05 AM Dec 6: T-215 + T-209 ACCEPTED; Q-152 → A-203 → T-218 (B); part 2c replay path OK; ActionController spot-check clean; R-209 1+4 / T-208 part C back to A) — earlier: 6000cdc (12:15 AM Dec 6: reflex press BUILT → A-202 + R-210; weekly look-back → T-216 / T-217, L15) — older chain in `archive/STATE-notes-dec4-to-dec5.md` (end).
+- **Last reviewed commit:** 4cbc1ba1 (scheduled 2:10 AM Dec 6: T-214 ACCEPTED; R-209 1 + 4 FIXED; T-208 item 1 in code; part 2c Studio session → A-204; A-205 / A-206; R-211 / R-212 / R-213) — earlier: 91e95171 (1:05 AM Dec 6) — older chain in `archive/STATE-notes-dec4-to-dec5.md` (end).
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-219
-- **Next review ID:** R-211
-- **Next answer ID:** A-204
+- **Next review ID:** R-214
+- **Next answer ID:** A-207
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
@@ -27,6 +27,13 @@
 - Older notes: `archive/STATE-notes-dec4-to-dec5.md`, `archive/STATE-notes-nov29-to-dec4.md`, `archive/STATE-notes-to-nov29.md`.
 
 ## Notes to future self
+- 2:10 AM PST Dec 6 scheduled run (10:09Z): range 91e95171..4cbc1ba1 (A bc38f200 part 2c Studio session, 2853351f R-209 1 + 4, 55935796 + d5f84a53 T-208 item 1, claim ec1c4546 items 3 + 4; C dd55f6f9 T-214, claim 8209a641 R-209 2 + 3; B 5abcea5e mode 2 plan-time half, claim 4cbc1ba1 R-210). Clone: detached on an old shallow origin/main with a stale local main ("diverged 50 / 50" = shallow graft) → `checkout -B main origin/main` + `fetch --deepen=300`; no add_repo tool.
+  - **T-214 ACCEPTED** (archived). Knees −145 (not −155) accepted. ArmReach stays on ClinicalLimits until T-208; **PoseGuard 0 fails on the receive layer is now a T-208 row** (28 / 72 grid balls fold arms into the chest / head today).
+  - **A-204** (Q-153): pre-start pop → T-202 part 2d (0.067 s time-based blend-in) + R-212; touch hips pop → T-208 part A rows; bots / replay per-arm row in T-208's re-shoot (> 1.5 → own item). T-202 ACCEPTED only after those + the 2-client strip. **A-205** (Q-154): 12° fails pops (code boundaries), authored whips are FAST info; serve 110° snap → T-211 with / without for the human; §8 doc line updated. **A-206** (Q-155): shape rows (spacing, elbows ≥ 170 from tc − 0.15, V carried whole, flat / symmetric platform).
+  - **R-211** (A): rigid step needs both pivots on torso X → item 2 tilt through the Waist + skew guard. **R-212** (A): pre-started Receive has no exit if the touch never comes (BodyAnimator spot-check, classes C / D; os.clock there is only the replay warm-up CPU budget, OK). **R-213** (C): stale comment.
+  - **B 5abcea5e OK**; A-202 addendum: keep the plan-time half in mode 2; one mode-2 diver per team per ball across plan + runtime.
+  - CI: dd55f6f9 green; **5abcea5e CI was in progress: check it next run.** Lanes A ≫ 4 h, B ≈ 6 h, C ≫ 4 h: no rebalance. Captures line appended to HUMAN.md (no push: human asleep, nothing for him to act on).
+  - **Next spot-check: TouchService**, then ServeService. **Watch:** A's T-208 items 3 + 4 pure, part 2d + R-212; C's R-209 2 + 3 (+ R-213); B's R-210 → runtime trigger.
 - 1:05 AM PST Dec 6 scheduled run (09:09Z): range 6000cdc..91e95171 (A d7b05d50 T-215, acb2a1a9 part 2c replay path, claim 50019fd2 Studio session; C 002e2715 T-209, claim 91e95171 T-214). Fetch said main "forced update" vs the clone's stale local ref; 6000cdc is an ancestor of the new main, so no history was lost (only the sandbox's ref was odd). `checkout -B main origin/main`; hooksPath set.
   - **T-215 ACCEPTED, T-209 ACCEPTED** (both archived). T-209: one wall-stopped geometry (BotDriver.airRoot / Court.clampOwnSide, an instantaneous clamp, matched by offsetAt's clamp) in exactRoot, the map and GetFreezeDefenders; payload vel still pushes into the wall, harmless (offsetAt clamps). Sag-kink survivor kept (proof in A-203). Low Studio look owed in A's session.
   - **Q-152 → A-203 → T-218 (B):** glideView reads the take-off release as `{ at = hold, target = 0 }` through the same loop; before B's CommitMatch 2 re-run; hash measured.
@@ -41,15 +48,3 @@
   - **Spot-check CharacterController** (A–L): clean (onCharacter resets dive / charge / float; DropAll on death / mode change; localNow stands still while frozen; FaceRequest type-checked). **Next spot-check: ActionController**, then BodyAnimator.
   - **Weekly look-back done** (`docs/analysis/weekly-lookback.md`): 120 R, class D top (25 / 69 tagged), 51 untagged, 10 red-main stretches (median 19.5 min), claim → delivery median 0.43 h. Queued T-216 (exit-path lint) + T-217 (class tag lint + `tools/weekly_lookback.py`) in the SHARED POOL; lesson L15. **Next look-back: first run after Sun Dec 13 00:00 PST** (use T-217's script if it has landed).
   - Lanes: A ≫ 4 h, B ≈ 6 h, C ≫ 4 h: no rebalance. HUMAN.md / picks: nothing new. Human asleep: no push notification.
-- 9:10 PM PST Dec 5 scheduled run (05:08Z): range dc8fa0e..bc5013b (A 1529c76 item 6 + claim bc5013b item 7; C e604ba7 ClientSettings rows + claim fe0e7c5 T-209; the 8:13–8:25 live architect commits in between). Clone detached + local main diverged again → `checkout -B main origin/main`; no add_repo tool; hooksPath set.
-  - **Item 6 OK, no R** (prestartAt / keepPrestart; input-timing audit clean; keyT = HitStop.contactAt for Receive). Watch its Studio `NetAnimContactKeyErr` in part 2c's session. **C ClientSettings rows accepted.** No questions, no new human notes, no R.
-  - CI: e604ba7 full green (covers B 6e66a87, cancelled); **1529c76 slow-tests (3) was still running: check it next run.**
-  - **Spot-check:** BallRenderer T-203 part 2 delta (nearParams / limitFor): clean (class E GameClock only; class F 1/30 frame assumption documented; maxReach recomputed per call is cheap). **Next spot-check: CharacterController**, then ActionController.
-  - Lanes: A ≈ 22 h, C ≈ 22 h, B ≈ 5 h + pool: no rebalance. Watch: A item 7 (cheat wiring: draw-only, hit tests un-nudged), C T-209, B A-199 CoverHold flip (hash change expected).
-- 8:15 PM PST Dec 5 live (on Fable 5.2 at the human's switch): four research rounds done (TECHNIQUE_AUDIT, OUT_OF_REACH, RIG_SHOULDERS, OVERHEAD_HIGH; three agents could not Write, their reports were saved from the hand-back text). Human picks: body goes to ball (travel 3.0), hands overhead on high balls, avatars left, low shuffle at the same speed. T-208 addendum, T-210 (set / block: C keys, A wiring), T-211 (spike + serves), T-212 (movement: C pure, A wiring), T-213 (high receives with hands), R-209. All research rig numbers are offline-port `[I]`: the first row of each task confirms them. Told the human: switch the Architect back to Opus now for check-ins; keep Fable for A through T-208 / T-213.
-- 8:10 PM PST Dec 5 scheduled run (04:07Z): range 5cacf88..2952e52 (C only). Clone was detached + local main diverged (shallow graft) → `checkout -B main origin/main` worked; hooksPath set.
-  - **T-207 ACCEPTED** (archived): every real touch at the entry; entry timing buys dives, not receives; the pose (32 %) not the caps (budget 99 %) limits receives. **A-200:** Q-146 options 2 / 3 not taken; option 1 = T-208 shuffle; **put options 2 / 3 to the human only after T-208's re-shoot, if a gap is left** (A-196 promised him the pick).
-  - **T-202 part 2c item 12** (A): bots get `entryT` (dive box for dives), remote humans don't; kept-contact row.
-  - C DebugGate rows accepted; CI fully green on e6a414d (so 6cc4813 confirmed). **Spot-check TouchService** full pass: no new R (no TouchRequest rate limit = old open review, deferred). **Next spot-check: BallRenderer's T-203 part 2 delta**, then CharacterController.
-  - **After the push:** B 6e66a87 (CommitMatch 2) read: code OK, rule met, 5 / 960 Stillpoint pick aborts → **A-201** (hold, not KILLED) + **T-209** (C: map vs check for a gliding blocker). **Check 6e66a87's CI next run.** Then B flips mode 2 after T-209.
-  - Lesson L14 (shared `/tmp` between lanes). Watch: A should diff its working ReceiveContact.luau (C's heads-up); A's part 2c item 6 → item 12 → T-208; C ClientSettings rows; B variant (b) / CoverHold flip.
