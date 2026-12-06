@@ -17,6 +17,16 @@
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
+### R-209 — minor ×3 (found by the rig-shoulders research, 8:15 PM PST Dec 5; Coder A, small, before T-208's shoulder offsets) — shoulder / limb offsets are handled inconsistently, so a pose that moves the shoulder joint would solve and draw differently
+- **Status:** OPEN, **Coder A**, first, before T-208's N2 / N3 shoulder offsets (pure + rows, no Studio).
+- **Where (verify each before fixing; found by reading, not run):**
+  1. `ArmReach.shoulderPos` ignores a pose's shoulder offset while the hand solve includes it (`ArmReach.luau` ~109–111 vs ~250).
+  2. `PoseMath.mirror` does not flip a limb offset's X, so a mirrored Right key would move its shoulder the same way as the Left.
+  3. `PoseMath.clampJoint` does not clamp offsets (no bound on how far a joint may be slid).
+  4. Note, no fix asked yet: `ArmReach.T062` is one blocky-avatar dump used for every avatar's arms (`BodyAnimator.luau` ~1339), while legs are read per character. Say what it would take to read the arms per character.
+- **Rows:** a pose with a shoulder offset: `shoulderPos` + the solved hand agree with FK (≤ 0.01); mirror of an offset key flips X; offsets clamp at a Config bound; mutants for each.
+- **Hash:** client pose only; measured, unchanged.
+
 ### R-205 — minor (T-202 part 1 review, 12:10 PM PST Dec 5 live check-in; the design's own numbers; Coder A, in T-202 part 2) — the reach budget is one horizontal scalar, so it drops the arms' share and the fore / aft poses the research table split by axis; 51 % of a uniform grid isn't the coverage that matters
 - **Status:** OPEN, **Coder A**, in T-202 part 2 (before the Studio pair). Part 1 itself is accepted as IN CODE.
 - **What:** `ReceiveContact.budget(d)` takes the flat distance from the sweet spot and fills lunge 2.5 → hips 1.0 → lean 0.41 → slide 0.4 → cheat 0.5 = 4.81, in any direction. The research table (`receive-contact/animation_techniques.md` §4, "Numbers for our hitbox") budgets **per axis**:

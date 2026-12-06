@@ -37,7 +37,7 @@ The rules allow it: on a team's first hit, consecutive contacts in one action ar
 
 A second thing to see in pictures: a hands-up receive can read as a set. It stays the receive action with the same real ball path, box and timing.
 
-## Design (T-212, lane A, after T-208)
+## Design (T-213, lane A, after T-208)
 
 `h` = ball centre above the root at the touch.
 - Forearms when `h` ≤ +0.6; hands when `h` ≥ +1.0 (soft) or ≥ +0.6 (incoming ≥ 70 studs/s); a 0.1 hysteresis so it never flickers.

@@ -668,3 +668,7 @@
 - **DECIDED (human, in the Architect chat, 2026-12-05 18:40Z):** receive contact → the player **leans / lunges to make up the distance** (cosmetic route; no gameplay change); **feet may slide** on the widest balls (≤ 0.4 stud); **PERFECT and the receive ring re-centre on the forearms**. Tasks: T-202 (A), T-203 (C).
 - DECIDED (3:15 PM PST Dec 5): the ball's real movement never changes (path, speed, landing, hitbox, timing, server); only where it is drawn may change: the ≤ 0.5-stud nudge onto the forearms at contact and the slight behind-real-time draw near teammates. **"Keep both."**
 - (Coder A, 2026-12-05) Receive lunge with / without screenshots: `coord/coder/captures/t202-lunge-grid.jpg` (one row per zone: side ON | side OFF | game ON | game OFF). Side balls look right; high / centre balls are worse with the lunge on (Q-147), so a fixed grid will follow.
+- DECIDED (8:15 PM PST Dec 5): wide receives → **"Body goes to ball"**: hands stay together and the drawn body steps up to 3 studs to the ball, then back (T-208).
+- DECIDED (8:15 PM PST Dec 5): high receives → **"Hands overhead"**: soft balls two hands apart above the forehead, hard balls a joined cup in front of the face; still the receive action (T-213).
+- DECIDED (8:15 PM PST Dec 5): avatars are **left as they are** (no narrowing); poses are fixed instead.
+- DECIDED (8:15 PM PST Dec 5): moving backward or sideways shows **"the low shuffle but make sure the speed is the same"** (T-212); the sprint stays for forward travel.

@@ -27,7 +27,7 @@ What the width does cost:
 
 ## Recommendation
 
-1. **N7 first** (it is the same fix as audit faults 2 and 3: T-209).
+1. **N7 first** (it is the same fix as audit faults 2 and 3: T-210).
 2. **N2 + N1 + N3 inside T-208** (the rigid platform solve).
 3. Leave avatars alone. If the build still looks too wide afterwards, try R1 at 0.85 in Studio before re-fitting anything.
 

@@ -47,9 +47,9 @@ Real technique differs from these picks. They stay as he chose unless he says ot
 
 ## Tasks
 
-- **T-209** (lane A): the set makes a window; the block closes the hole and goes over; contact poses on time for both.
-- **T-210** (lane A): spike approach steps, contact reach and elbow; serve and feint keys.
-- **T-211** (lane A; pure parts lane C): direction-aware movement, the Ready stance, split-step timing, landings and take-off.
+- **T-210** (lane A): the set makes a window; the block closes the hole and goes over; contact poses on time for both.
+- **T-211** (lane A): spike approach steps, contact reach and elbow; serve and feint keys.
+- **T-212** (lane A; pure parts lane C): direction-aware movement, the Ready stance, split-step timing, landings and take-off.
 - T-181 / T-184 / T-185 / T-186 keep their other items, with the corrections above.
 
 ## Gaps
