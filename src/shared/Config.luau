@@ -143,8 +143,9 @@ local Config = {
 
 	-- GDD 3.1b one ball (T-155; was per-touch GravityScale / Drag, T-016): every touch flies with Ball.Gravity and
 	-- Ball.Drag. Spin (TUNE) = extra downward pull while that path lasts, a fraction of Ball.Gravity (topspin; 0 = none):
-	-- gravity = Ball.Gravity x (1 + Spin) (BallSim.feelFor). Spike 0.45 / Serve 0.05 / Block 0.35 / Feint 0.15 = the old
-	-- GravityScale - 1. Drag (1/s) here is an optional override of Ball.Drag, kept only on Spike and Serve (and the Toss).
+	-- gravity = Ball.Gravity x (1 + Spin) (BallSim.feelFor). Serve 0.05 / Block 0.35 / Feint 0.15 = the old GravityScale
+	-- - 1; the Spike's Spin -0.0409 / Drag 0.2398 are fitted (T-226, below). Drag (1/s) here is an optional override of
+	-- Ball.Drag, kept only on Spike and Serve (and the Toss).
 	BallFeel = {
 		Default = { Spin = 0 },
 		Serve = { Spin = 0.05, Drag = 0.20 },
@@ -1356,8 +1357,11 @@ local Config = {
 			-- Spike / Serve / Set / Feint, its INCOMING speed for Receive / Dive (a dig is graded by what it stopped).
 			-- Block has no speed tier (stuff / soft is public from the ball's direction: the caller passes it).
 			Speed = {
-				Spike = { Top = 115, Mid = 90 }, -- T-188 (Spike 60..140; the trail gate is ~0.7 x 140 = 98)
-				Serve = { Top = 95, Mid = 75 }, -- T-188, a jump serve (a floater is passed as "float")
+				-- T-226 rescale (R-221), same charge share; was 115 / 90: real speeds (x Ball.TimeScale 0.85), so Top =
+				-- (60 + 0.941 x (194.13 - 60)) x 0.85 (charge 0.941) and Mid = charge 0.574 (a full spike is 165.0 real)
+				Spike = { Top = 158.3, Mid = 116.4 },
+				-- T-188; only a FLOATER reaches the Serve rows (TouchService serve -> "Serve"; a jump serve is a "Spike")
+				Serve = { Top = 95, Mid = 75 },
 				Set = { Top = 55, Mid = 45 }, -- T-188 (Set 33.4..63.5)
 				Receive = { Top = 90, Mid = 50 }, -- T-188, incoming (the T-189 thump's SoftSpeed / HardSpeed)
 				Dive = { Top = 90, Mid = 90 }, -- T-188, incoming: >= 90 = hard, else soft (two rows)

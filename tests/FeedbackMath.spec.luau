@@ -13,6 +13,7 @@ local OTHER = 222
 -- T-226: the spike power ends read from Config (Spike.MaxSpeed 140 -> 194.13)
 local LO, HI = Config.Spike.MinSpeed, Config.Spike.MaxSpeed
 local MID = (LO + HI) / 2
+local SPIKE_TIER = Config.Feedback.Impact.Speed.Spike
 
 return function(test)
 	test("volume and pitch per kind (spec table), x master", function()
@@ -352,14 +353,48 @@ return function(test)
 			end
 		end
 		local s = own("Spike", "good")
-		local near = FeedbackMath.impactTier("Spike", 100, nil, false, 1) :: FeedbackMath.ImpactTier
-		local mate = FeedbackMath.impactTier("Spike", 100, nil, false, 1, true) :: FeedbackMath.ImpactTier
+		local good = (SPIKE_TIER.Top + SPIKE_TIER.Mid) / 2 -- R-221: inside the public "good" band
+		local near = FeedbackMath.impactTier("Spike", good, nil, false, 1) :: FeedbackMath.ImpactTier
+		local mate = FeedbackMath.impactTier("Spike", good, nil, false, 1, true) :: FeedbackMath.ImpactTier
 		expect.near(near.size, s.size * 0.6, 1e-9, "other x0.6 size")
 		expect.near(near.alpha, 0.6, 1e-9, "other x0.6 alpha")
 		expect.near(mate.size, s.size * 0.8, 1e-9, "teammate x0.8 size")
 		expect.equal(near.sparks, 2, "5 sparks -> 2 (half, rounded down)")
 		expect.equal(mate.sparks, 2, "a teammate's sparks are halved too")
 	end)
+
+	test(
+		"R-221: the public spike tiers keep T-188's charge shares on the T-226 spike (real speed, from Config)",
+		function()
+			-- a full-power spike's REAL outgoing speed at `charge` (the remote path's |vOut|: TouchMath.spikeVelocity)
+			local function real(charge: number): number
+				return BallSim.ballSpeed(TouchMath.spikeSpeed(charge))
+			end
+			local function remote(charge: number): string
+				local t =
+					FeedbackMath.impactTier("Spike", real(charge), nil, false, 10) :: FeedbackMath.ImpactTier
+				return t.tier
+			end
+			-- T-188 put Top at charge 0.941 (115 on the 60..140 spike) and Mid at 0.574 (90)
+			local cases = {
+				{ 1, "perfect" },
+				{ 0.95, "perfect" },
+				{ 0.93, "good" },
+				{ 0.58, "good" },
+				{ 0.56, "late" },
+				{ 0, "late" },
+			}
+			for _, c in cases do
+				expect.equal(remote(c[1]), c[2], `remote spike at charge {c[1]} ({real(c[1])} studs/s)`)
+			end
+			-- the Config values sit on those shares (0.05 = the 1-decimal rounding)
+			local s = Config.Ball.TimeScale
+			for name, old in { Top = 115, Mid = 90 } do
+				local c = (old / s - 60) / (140 - 60)
+				expect.near((SPIKE_TIER :: any)[name], real(c), 0.05, `Spike {name} = the charge share {c}`)
+			end
+		end
+	)
 
 	test("T-188: R4 cull past 90 studs (remote only) and the 24 px floor, capped at the own size", function()
 		local at90 = FeedbackMath.impactTier("Spike", 128, nil, false, 90) :: FeedbackMath.ImpactTier
@@ -391,10 +426,10 @@ return function(test)
 			end
 			-- the public speed gates (>= Top / >= Mid)
 			local cases = {
-				{ "Spike", 115, "perfect" },
-				{ "Spike", 114.9, "good" },
-				{ "Spike", 90, "good" },
-				{ "Spike", 89.9, "late" },
+				{ "Spike", SPIKE_TIER.Top, "perfect" },
+				{ "Spike", SPIKE_TIER.Top - 0.1, "good" },
+				{ "Spike", SPIKE_TIER.Mid, "good" },
+				{ "Spike", SPIKE_TIER.Mid - 0.1, "late" },
 				{ "Set", 55, "perfect" },
 				{ "Receive", 49.9, "late" },
 				{ "Dive", 90, "hard" },
@@ -404,7 +439,7 @@ return function(test)
 				expect.equal(own(c[1], nil, c[2]).tier, c[3], `{c[1]} at {c[2]}`)
 			end
 			expect.equal(
-				own("Spike", "bogus", 128).tier,
+				own("Spike", "bogus", SPIKE_TIER.Top + 10).tier,
 				"perfect",
 				"an unknown grade falls back to the speed"
 			)

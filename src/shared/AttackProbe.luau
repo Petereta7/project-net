@@ -22,7 +22,7 @@ local Tune = require("./Tune")
 
 local AttackProbe = {}
 
-AttackProbe.STEP = 1 / 2400 -- seconds between flight samples (140 studs/s -> 0.06 stud)
+AttackProbe.STEP = 1 / 2400 -- seconds between flight samples (a full spike, 165 studs/s real since T-226 -> 0.069 stud)
 AttackProbe.HORIZON = 0.6 -- seconds after contact at most
 
 export type Air = {

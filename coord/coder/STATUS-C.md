@@ -1861,3 +1861,30 @@
   (re-recorded at the stop: merged tree **c266769b**, inputs 156bfaa391cb); `check_all` re-run on the merged tree before the push (see the commit).
 - **Studio:** none (pure, not wired; T-213 part A wires `rise` with A's batch).
 - **Next (C):** T-211 part C → T-212 part C → T-188 part A views → the SHARED POOL → T-177.
+
+### R-221 — FIXED: the public Spike impact-speed tiers rescaled to the T-226 spike by charge share; four stale comments (Coder C)
+- **Tiers (`src/shared/Config.luau` `Feedback.Impact.Speed.Spike`):** **Top 115 → 158.3, Mid 90 → 116.4** (real speeds, × `Ball.TimeScale`
+  0.85, like the remote path's |vOut|): c = (old / 0.85 − 60) / 80 → Top charge 0.941, Mid 0.574; new = (60 + c × 134.13) × 0.85 = 158.304 /
+  116.388 (the Architect's numbers). A full spike is 165.0 real. Comment: "T-226 rescale (R-221), same charge share; was 115 / 90".
+- **Serve left at 95 / 75, as R-221 says for this case:** `impactTier("Serve", …)` receives only the **floater**. `"Serve"` is the payload
+  kind of `TouchService`'s floater hit (`TouchMath.buildServe` → `SetTrajectory(newTraj, "Serve", …)`). A jump serve is a `"Spike"` payload
+  (`payload.serve` true), so it already reads the rescaled Spike rows. The Serve comment now says that; the old one said "a jump serve".
+  Note: a remote viewer's floater has no grade (R5), so it reads the Serve speed rows rather than the "float" row.
+- **Comments:** Config BallFeel header (the Spike's Spin −0.0409 / Drag 0.2398 are fitted, T-226; the "Spike 0.45 = old GravityScale − 1"
+  is gone); the stale "trail gate ~0.7 × 140 = 98" on the Spike tier line removed (no such gate: `Trail.MinSpeed` is 25); `BallPhysicsEdit`
+  (the Spike keeps its fitted Spin / Drag with no slider, Advanced rows only); `AttackProbe.STEP` (a full spike is 165 studs/s real → 0.069 stud).
+- **Rows (`tests/FeedbackMath.spec`):** new "R-221: the public spike tiers keep T-188's charge shares": a remote full-power spike at real
+  `BallSim.ballSpeed(TouchMath.spikeSpeed(c))`: charge 1 / 0.95 perfect, 0.93 / 0.58 good, 0.56 / 0 late; and Config Top / Mid each within
+  0.05 of the old charge share's speed. The R-221 row's own "charge 0.94 → top" can't hold: the old Top sat at 0.941, so 0.94 was "good" before
+  T-226 too; the rows sit at 0.95 / 0.93 and 0.58 / 0.56 around the two shares. The R5 gate rows now read `SPIKE_TIER.Top` / `.Mid` from Config
+  (no literals), the "bogus grade" row uses Top + 10, and the R4 remote-size row uses the middle of the good band (it used 100, which was
+  "good" on the old tiers and is "late" now).
+- **Mutants (hand-run, reverted):** old pair Top 115 / Mid 90 → the R-221 row fails (charge 0.93 reads perfect); Top 115 only → 3 rows
+  fail; Mid 90 only → the R-221 row fails (charge 0.56 reads good). 3 / 3 killed.
+- **A's one-liner (not my file):** BodyAnimator ≈ 3094's own-spike hold speed in Config units is still owed with A's next BodyAnimator commit.
+- **Hash:** feedback only (no sim reads `Feedback.Impact`). `lune run tools/default_hash --record`: **c266769b unchanged** (inputs
+  63830c299179).
+- **Checks:** first `check_all` stopped at stylua (the new row's wrapping; fixed with stylua); then `[check_all] PASS: all 7 checks (855 s;
+  step 4 local; cache + affected full)`. FeedbackMath spec 31 / 31.
+- **Studio:** none (a remote viewer's spike burst tier; A's batch can eyeball a 0.6-charge spike reading "good").
+- **Next (C):** T-230 → T-211 part C → T-212 part C → T-188 part A views → the SHARED POOL (T-229 first) → T-177.

@@ -90,10 +90,10 @@ local BALL_SPEED: SliderSpec = {
 	global = true,
 }
 
--- T-155 (GDD 3.1b one ball): every touch flies with the one Ball.Gravity and Ball.Drag. The Spike keeps its own pull
--- ("Spin (dive)", BallFeel.Spike.Spin: extra gravity while the spike flies) and its drag override; Set and Receive have
--- no per-touch gravity any more (their Drop slider is gone) and their Curve is the ONE air drag (global, like the ball
--- speed: it moves every touch without an override).
+-- T-155 (GDD 3.1b one ball): every touch flies with the one Ball.Gravity and Ball.Drag. The Spike keeps its own fitted
+-- Spin / Drag override (T-226: Spin -0.0409, Drag 0.2398), with no slider of its own (Advanced rows only); Set and
+-- Receive have no per-touch gravity any more (their Drop slider is gone) and their Curve is the ONE air drag (global,
+-- like the ball speed: it moves every touch without an override).
 local AIR_DRAG: SliderSpec = {
 	key = "Curve",
 	label = "Air drag (every touch)",
