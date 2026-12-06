@@ -2,10 +2,13 @@
 -- T-067 Stillpoint part 1: FreezeClock (real -> game time across freezes), the ball's trajectory pausing through a
 -- freeze, and the activation validation table (TechniqueMath).
 
+local fs = require("@lune/fs")
+
 local Config = require("../src/shared/Config")
 local FreezeClock = require("../src/shared/FreezeClock")
 local TechniqueMath = require("../src/shared/TechniqueMath")
 local Trajectory = require("../src/shared/Trajectory")
+local Zone = require("../src/shared/Zone")
 local expect = require("./expect")
 
 local function near(a: number, b: number, eps: number?, msg: string?)
@@ -223,5 +226,80 @@ return function(test)
 			expect.equal(e.drop, row[5], label .. " drop")
 			expect.equal(e.spikeLost, row[6], label .. " spikeLost")
 		end
+	end)
+
+	-- R-203: the pick's Zone power and stamina cost read the Zone at the rewound press (pressT), as spike() does
+	-- (R-037), not at the freeze instant gameT. With TechniqueMath.freezeShift the freeze holds the game instant the
+	-- request arrived (gameT = gR), d = gR - pressT later than the press, so a Zone ending in between differs.
+	test("R-203: Zone at the press, not at the arrival (power and stamina cost)", function()
+		local cfg = Config.Zone :: any
+		local function at(zoneEnd: number, latency: number): (Zone.Multipliers, Zone.Multipliers)
+			local pressT = 10
+			local gR = pressT + latency -- game time when the request arrives (the freeze instant)
+			local d = TechniqueMath.freezeShift(pressT, gR, 100, 2, Config.Net.MaxRewind)
+			local gameT = pressT + d
+			local z = Zone.new(cfg)
+			z.activeUntil = zoneEnd
+			return Zone.multipliers(z, pressT), Zone.multipliers(z, gameT)
+		end
+		-- The Zone ends 0.1 s after the press; the request arrives 0.15 s after the press.
+		local press, arrival = at(10.1, 0.15)
+		expect.equal(
+			press.power,
+			cfg.PowerMultiplier,
+			"ending between press and arrival: Zone power at the press"
+		)
+		expect.equal(press.staminaCost, cfg.StaminaCostMultiplier, "ending between: Zone cost at the press")
+		expect.equal(arrival.power, 1, "the arrival (gameT) would have lost it: why pressT, not gameT")
+		expect.equal(arrival.staminaCost, 1, "the arrival would bill the non-Zone cost")
+		-- Ending before the press: no Zone either way.
+		local before = at(9.95, 0.15)
+		expect.equal(before.power, 1, "ending before the press: power 1.0")
+		expect.equal(before.staminaCost, 1, "ending before the press: full cost")
+		-- Still on at the arrival: Zone both ways.
+		local still = at(11, 0.15)
+		expect.equal(still.power, cfg.PowerMultiplier, "still on: Zone power")
+	end)
+
+	-- R-203 source rows: the server passes the press time on every Zone read of the pick. Mutation (any `t` / `pressT`
+	-- dropped, or gameT passed instead) fails here.
+	test("R-203: StillpointPower / StillpointSpike read the Zone at the rewound press (source)", function()
+		local touch = fs.readFile("src/server/Services/TouchService.luau")
+		local tech = fs.readFile("src/server/Services/TechniqueService.luau")
+		local function has(src: string, needle: string, what: string)
+			expect.truthy(string.find(src, needle, 1, true) ~= nil, `{what}: missing {needle}`)
+		end
+		-- Each function's own body (the same calls with `t` appear in spike() / receive(), so a file-wide find
+		-- would miss a dropped argument here).
+		local function body(src: string, header: string): string
+			local i = string.find(src, header, 1, true)
+			expect.truthy(i ~= nil, `missing {header}`)
+			local j = string.find(src, "\nend", i :: number, true)
+			return string.sub(src, i :: number, j or #src)
+		end
+		local power = body(touch, "function TouchService:StillpointPower(")
+		has(
+			power,
+			"function TouchService:StillpointPower(player: Actor, t: number): number",
+			"StillpointPower signature"
+		)
+		has(power, "PlayerStateService:GetZoneMultipliers(player, t)", "StillpointPower Zone at t")
+		local pick = body(touch, "function TouchService:StillpointSpike(")
+		expect.truthy(string.find(pick, "%spressT: number%s") ~= nil, "StillpointSpike takes pressT")
+		has(
+			pick,
+			"PlayerStateService:SpendForTouch(player, Config.Stamina.SpikeCost, pressT)",
+			"pick cost at pressT"
+		)
+		has(
+			tech,
+			"power = TouchService:StillpointPower(player, pressT)",
+			"startFreeze reads the power at pressT"
+		)
+		has(tech, "pressT = pressT,", "FreezeState keeps pressT")
+		expect.truthy(
+			string.find(tech, "state%.power,%s+state%.pressT%s*%)") ~= nil,
+			"pick passes state.pressT"
+		)
 	end)
 end

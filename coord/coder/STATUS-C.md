@@ -1717,3 +1717,16 @@
 - **Hash:** `default_hash --record`: **a1ba1027, unchanged** (measured, 60 x set full run, inputs c6b165a053c5; the sim never runs TouchService's late scan, and the client floor value is identical).
 - **Owed (lane A, Studio, batched):** the T-133 late-grace row at `IncomingReplicationLag` 0.1 and 0.2 (restore 0).
 - **Next (C):** R-203 (Stillpoint Zone at the press).
+
+### R-203 — DONE @ (this commit) (Coder C)
+- **Fix:** the Stillpoint pick reads the Zone at the **rewound press** (`pressT`, from `CheckSpikeContact`), R-037's rule:
+  - `TouchService:StillpointPower(player, t)` → `GetZoneMultipliers(player, t)`; `startFreeze` passes `pressT`.
+  - `TouchService:StillpointSpike(..., power, pressT)` → `SpendForTouch(player, SpikeCost, pressT)`; `FreezeState` keeps `pressT`, and `endFreeze` passes `state.pressT`.
+  - **Not `gameT`, as R-203 suggested:** `gameT` is the freeze instant, and `freezeShift` holds the game instant the request **arrived** (the ball is re-timed by d = arrival − press instead of the clock rewinding). Passing `gameT` would read the Zone at arrival, the same as today's `now()`, so it would fix nothing. `pressT` is the rewound press time, clamped to `[now − MaxRewind, now]`, which is what `spike()`'s `t` is. The trajectory still starts at `gameT`; only the Zone reads moved. No Zone code changes, no new Config.
+- **Rows (`Stillpoint.spec`, 2 new, 20 pass):**
+  - With `freezeShift`'s gameT: Zone ends 0.1 s after the press and the request arrives 0.15 s after → power = Zone power and cost = the Zone cost at `pressT`; at `gameT` both are 1 (why not `gameT`). Ends before the press → 1.0 / full cost. Still on → Zone.
+  - Source rows, scoped to each function's own body (the same calls with `t` exist in `spike()` / `receive()`). Mutants, all killed: `t` dropped in StillpointPower, `pressT` dropped from the pick's SpendForTouch, `gameT` passed to StillpointPower, `state.gameT` passed instead of `state.pressT`.
+- **check_all:** PASS, all 7 checks (517 s; affected 56 of 296 specs; 625 passed + 2599 cached, 0 failed). The first run failed only on stylua formatting.
+- **Hash:** a1ba1027 -> a1ba1027, unchanged (check_all's default_hash --check: the sim inputs are unchanged and the sim doesn't run TechniqueService or TouchService).
+- **Studio:** none owed (server time argument only; R-203 asked for none).
+- **Next (C):** STANDBY (Q-148 open), then T-177 after the human's key.

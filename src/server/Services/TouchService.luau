@@ -1593,19 +1593,22 @@ end
 -- `t` (the freeze instant; called right after the unfreeze). Power = 1 x the Zone power (stamina is spent as for a
 -- spike, but the pick is always full power), AddTouch, TouchMath.buildSpikeTo, logged like a spike, broadcast as a
 -- Spike by the hitter. Returns the trajectory, or (nil, reason) when buildSpikeTo has no path.
+-- R-203: the stamina cost reads the Zone at `pressT`, the rewound press (R-037's rule, as spike() does with its t);
+-- `t` is the freeze instant, already one arrival later, so a Zone ending in between would bill the non-Zone cost.
 function TouchService:StillpointSpike(
 	player: Actor,
 	contact: Vector3,
 	t: number,
 	target: Vector3,
 	side: number,
-	power: number
+	power: number,
+	pressT: number
 ): (Trajectory.Trajectory?, string?)
 	local newTraj, why = TouchMath.buildSpikeTo(contact, target, power, side, t)
 	if not newTraj then
 		return nil, why
 	end
-	PlayerStateService:SpendForTouch(player, Config.Stamina.SpikeCost)
+	PlayerStateService:SpendForTouch(player, Config.Stamina.SpikeCost, pressT)
 	PlayerStateService:AddTouch(player)
 	local landTime, landPos = Trajectory.landing(newTraj, BallSim.floorContactY())
 	print(
@@ -1646,9 +1649,10 @@ function TouchService:LateBlockCount(): number
 	return lateBlocks
 end
 
--- T-068: the power a Stillpoint pick by this player would use now (1 x Zone power).
-function TouchService:StillpointPower(player: Actor): number
-	local zone = PlayerStateService:GetZoneMultipliers(player)
+-- T-068: the power a Stillpoint pick by this player uses (1 x Zone power). R-203: the Zone is read at `t`, the rewound
+-- press time (R-037's rule, as spike() does), not at the request's arrival.
+function TouchService:StillpointPower(player: Actor, t: number): number
+	local zone = PlayerStateService:GetZoneMultipliers(player, t)
 	return if zone then zone.power else 1
 end
 

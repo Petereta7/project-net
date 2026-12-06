@@ -100,6 +100,7 @@ type FreezeState = {
 	hitter: Actor,
 	contactPos: Vector3,
 	gameT: number, -- the game instant the world holds
+	pressT: number, -- R-203: the rewound press time (the pick's Zone power and stamina cost read the Zone here)
 	untilT: number, -- real server time
 	side: number, -- T-068: X sign of the hitter's court
 	power: number, -- T-068: the pick's spike power
@@ -348,7 +349,8 @@ local function endFreeze(reason: string, target: Vector3?)
 			state.gameT,
 			target,
 			state.side,
-			state.power
+			state.power,
+			state.pressT
 		) ~= nil
 		BotService:MarkStillpointPick(false)
 	end
@@ -428,9 +430,10 @@ local function startFreeze(player: Actor, pressT: number, anchor: CFrame?, ancho
 		hitter = player,
 		contactPos = contactPos,
 		gameT = gameT,
+		pressT = pressT,
 		untilT = untilT,
 		side = side,
-		power = TouchService:StillpointPower(player),
+		power = TouchService:StillpointPower(player, pressT), -- R-203: the Zone at the press, not at gameT (arrival)
 		traj = traj,
 		held = holdRoots(),
 		bots = BotService:BodySnapshot(),
