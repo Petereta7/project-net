@@ -188,8 +188,8 @@ function ServeService:Fault(player: Actor, reason: string, x: number, at: number
 	end
 end
 
--- R-064 Pass: players whose toss is waiting for the ground check (TouchMath.serveTossGroundRetry).
-local groundWaiting: { [Actor]: boolean } = {}
+-- R-064 Pass: a toss waiting for the ground check (TouchMath.serveTossGroundRetry) is ServeHold's `waiting` flag
+-- (R-214: remove() clears it when the actor leaves, so the re-check never runs for a departed actor).
 
 -- `waitStart`: set on a re-check (the time of the first, failed ground check). Server-only: never reachable from the
 -- remote (R-091), so the remote and HandleToss go through 2-argument calls.
@@ -213,7 +213,7 @@ local function onToss(player: Actor, payload: unknown, waitStart: number?)
 			Net.TouchRejected():FireClient(asPlayer, answer)
 		end
 	end
-	if waitStart == nil and groundWaiting[player] then
+	if waitStart == nil and ServeHold.isWaiting(state, player) then
 		refuse("toss_waiting")
 		return -- a toss is already waiting for the ground check
 	end
@@ -245,9 +245,11 @@ local function onToss(player: Actor, payload: unknown, waitStart: number?)
 	if not root then
 		local started = waitStart or t
 		if TouchMath.serveTossGroundRetry(started, t, Tune.get("Serve.TossLandBuffer")) then
-			groundWaiting[player] = true
+			ServeHold.wait(state, player)
 			RunService.Heartbeat:Once(function()
-				groundWaiting[player] = nil
+				if not ServeHold.resume(state, player) then
+					return -- R-214: the actor left during the wait
+				end
 				onToss(player, payload, started)
 			end)
 			return

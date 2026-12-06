@@ -4,6 +4,10 @@
 -- (Bots mode change / rally start). remove() is an actor leaving (a Player's PlayerRemoving, a bot's
 -- Actors.BotRemoving): its hold, its toss rate-limit stamp and the live toss if it was theirs.
 -- Every function returns the actors whose hold it ended, so the caller can turn their NetServeHold attribute off.
+-- R-214: `waiting` is a toss waiting one Heartbeat for the ground re-check (R-064). wait() sets it, resume() consumes it
+-- once, remove() (the actor left) clears it so the re-check never runs for a departed actor. clearAll() (mode change)
+-- keeps it: the player is still here, so the re-check runs and refuses `toss_not_holding`, the answer his predicted
+-- toss needs.
 
 local ServeHold = {}
 
@@ -13,10 +17,11 @@ export type State<K> = {
 	holding: { [K]: boolean },
 	lastToss: { [K]: number },
 	live: Live<K>?,
+	waiting: { [K]: boolean },
 }
 
 function ServeHold.new<K>(): State<K>
-	return { holding = {}, lastToss = {}, live = nil }
+	return { holding = {}, lastToss = {}, live = nil, waiting = {} }
 end
 
 -- Every holder, in no particular order.
@@ -66,11 +71,31 @@ end
 function ServeHold.remove<K>(s: State<K>, a: K): boolean
 	local held = ServeHold.take(s, a)
 	s.lastToss[a] = nil
+	s.waiting[a] = nil
 	local l = s.live
 	if l and l.player == a then
 		s.live = nil
 	end
 	return held
+end
+
+-- R-214: `a`'s toss waits for the ground re-check.
+function ServeHold.wait<K>(s: State<K>, a: K)
+	s.waiting[a] = true
+end
+
+-- R-214: true if `a` has a toss waiting (a second toss meanwhile is refused `toss_waiting`).
+function ServeHold.isWaiting<K>(s: State<K>, a: K): boolean
+	return s.waiting[a] == true
+end
+
+-- R-214: the re-check's Heartbeat. true once if a wait is pending (and clears it); false if none, or `a` left.
+function ServeHold.resume<K>(s: State<K>, a: K): boolean
+	if s.waiting[a] then
+		s.waiting[a] = nil
+		return true
+	end
+	return false
 end
 
 return ServeHold

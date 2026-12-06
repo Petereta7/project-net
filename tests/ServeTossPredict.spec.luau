@@ -217,7 +217,17 @@ return function(test)
 			end
 		end
 		expect.equal(refusals, #REASONS, "one refuse per reason")
-		expect.equal(returns, #REASONS + 2, "no silent return besides the type check and the ground wait")
+		-- R-214: the third silent return is the re-check for an actor who left during the wait (no one to answer)
+		expect.equal(
+			returns,
+			#REASONS + 3,
+			"no silent return besides the type check, the ground wait and the departed actor's re-check"
+		)
+		expect.truthy(
+			string.find(body :: string, "if not ServeHold%.resume%(state, player%) then%s+return %-%- R%-214")
+				~= nil,
+			"onToss: the re-check is cancelled when the actor left"
+		)
 		has(s, "TouchMath.tossStart(clientTime, t, Config.Net.MaxRewind)", "ServeService")
 		has(s, "TouchMath.buildToss(based, standY, kind :: string, t0)", "ServeService")
 		has(s, "local requestTime = if asPlayer then clientTime else nil", "ServeService")

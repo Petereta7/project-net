@@ -113,4 +113,61 @@ return function(test)
 			expect.equal(s.lastToss.B, 4)
 		end
 	)
+
+	-- R-214: the toss's ground re-check (onToss -> wait; the next Heartbeat -> resume before re-entering onToss).
+	test("R-214: wait -> resume true once, then false", function()
+		local s = ServeHold.new() :: ServeHold.State<string>
+		expect.equal(ServeHold.resume(s, "A"), false)
+		ServeHold.wait(s, "A")
+		expect.equal(ServeHold.resume(s, "A"), true)
+		expect.equal(ServeHold.resume(s, "A"), false)
+	end)
+
+	test(
+		"R-214 mutation: wait -> remove (the actor left) -> resume false (no re-check for a departed actor)",
+		function()
+			local s = ServeHold.new() :: ServeHold.State<string>
+			ServeHold.give(s, "A")
+			ServeHold.wait(s, "A")
+			ServeHold.wait(s, "B")
+			ServeHold.remove(s, "A")
+			expect.equal(ServeHold.isWaiting(s, "A"), false)
+			expect.equal(ServeHold.resume(s, "A"), false)
+			expect.equal(ServeHold.resume(s, "B"), true) -- someone else's wait is kept
+		end
+	)
+
+	test(
+		"R-214: wait -> clearAll (mode change) -> resume true; the re-check finds no hold (toss_not_holding)",
+		function()
+			local s = ServeHold.new() :: ServeHold.State<string>
+			ServeHold.give(s, "human")
+			ServeHold.wait(s, "human")
+			ServeHold.clearAll(s)
+			expect.equal(ServeHold.resume(s, "human"), true)
+			expect.equal(s.holding.human, nil) -- onToss's `not state.holding[player]` -> refuse("toss_not_holding")
+		end
+	)
+
+	test(
+		"R-214: a second toss while waiting reads the same flag (toss_waiting); after resume it doesn't",
+		function()
+			local s = ServeHold.new() :: ServeHold.State<string>
+			ServeHold.give(s, "A")
+			expect.equal(ServeHold.isWaiting(s, "A"), false)
+			ServeHold.wait(s, "A")
+			expect.equal(ServeHold.isWaiting(s, "A"), true) -- onToss: waitStart == nil and isWaiting -> refuse("toss_waiting")
+			expect.equal(ServeHold.isWaiting(s, "B"), false)
+			ServeHold.resume(s, "A")
+			expect.equal(ServeHold.isWaiting(s, "A"), false)
+		end
+	)
+
+	test("R-214 mutation: give / take don't drop a pending wait (the re-check still runs)", function()
+		local s = ServeHold.new() :: ServeHold.State<string>
+		ServeHold.wait(s, "A")
+		ServeHold.give(s, "B")
+		ServeHold.take(s, "A")
+		expect.equal(ServeHold.isWaiting(s, "A"), true)
+	end)
 end

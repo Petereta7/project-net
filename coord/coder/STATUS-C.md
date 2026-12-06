@@ -1473,3 +1473,24 @@
   runtime trigger): `default_hash --record` → 5afd20dc (inputs 736b49d023cd), `[check_all] PASS: all 7 checks (1062 s; step 4 local; cache + affected full)`.
 - **Studio:** none run. **Owed (lane A, part A):** the T-213 Studio grid (soft / hard × centre / side, with / without, side + game camera, beside a
   real Set) once wired. **Next (C):** T-210 part C.
+
+### R-214 — FIXED: the toss's ground re-check is cancelled when the actor leaves (Coder C)
+- **Pure (`src/shared/ServeHold.luau`):** the pending re-check flag moved into the holder state: `State.waiting`, `ServeHold.wait(s, a)`,
+  `ServeHold.isWaiting(s, a)`, `ServeHold.resume(s, a): boolean` (true once if a wait is pending, and clears it). `remove` (the actor left:
+  PlayerRemoving / Actors.BotRemoving) clears it; `clearAll` (mode change / rally reset) and `give` / `take` keep it, so a player who is still
+  here gets the re-check, which refuses `toss_not_holding` (class C: the answer his predicted toss needs).
+- **ServeService `onToss`:** the module-level `groundWaiting` table is gone. A failed ground check inside the retry window does
+  `ServeHold.wait(state, player)`; the Heartbeat callback returns early unless `ServeHold.resume(state, player)`; the `waitStart == nil` guard
+  (`toss_waiting`) reads `ServeHold.isWaiting`. The leave handlers already call `ServeHold.remove`, so no handler change.
+- **Rows (`tests/ServeHold.spec.luau`, +5, 15 passed):** wait → resume true once, then false; wait → remove → resume false (another actor's
+  wait kept); wait → clearAll → resume true with no hold left (the re-check's `toss_not_holding`); a second toss while waiting reads the same
+  flag (`toss_waiting`), not after resume; give / take keep a pending wait.
+  `tests/ServeTossPredict.spec` source row: onToss's silent returns go from 2 to 3 (type check, ground wait, **the departed actor's
+  re-check**: no one to answer), and it requires `if not ServeHold.resume(state, player) then return -- R-214` (dropping the guard fails it).
+- **Mutations (7 run, 7 killed):** `remove` leaves the flag (the review's mutant); `clearAll` clears it; `resume` doesn't clear; `resume`
+  always true; `isWaiting` always false; `wait` a no-op; `give` clears it.
+- **Hash:** `default_hash --record` → **5afd20dc, unchanged** (inputs 736b49d023cd, a cache hit: MatchSim doesn't run ServeService / ServeHold).
+- **Checks:** first `check_all` failed at test_all (ServeTossPredict's silent-return count, 10 vs 9: the new return; row updated as
+  above), then `[check_all] PASS: all 7 checks (495 s; step 4 local; cache + affected 40 of 301 specs)`.
+- **Studio:** none run. No Studio row owed: a leave inside the one-Heartbeat wait can't be staged reliably; the pure rows cover the exit.
+  **Next (C):** T-210 part C.
