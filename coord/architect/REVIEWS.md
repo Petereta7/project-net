@@ -18,6 +18,7 @@
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
 ### R-220 — minor (review of T-208 part A step 2 / A-212 @ bf79cdca, 12:09 PM PST Dec 6 scheduled run; class F (frame rate) + the plan's input pose; Coder A, before the re-shoot with Rigid on) — the step-close widens row 62's 144 fps spread on the far shuffle balls, and the plan reads the live (possibly mid-blend) pose's stance
+- **Status:** **CLOSED 1:48 PM PST Dec 6** (A 41ab578; CI green): the 144 fps spread was the body layer's hip shift rate-limited from last frame's given-way shift; `BodyInfo` / `BodyPrev.want` (the shift after the rate limit, before the give-way) is what the next frame limits from; row 62 now asserts |g(144) − g(60)|, |g(30) − g(60)| ≤ 0.10 on 13 balls × 3 pipelines (worst 0.0023, was 0.29); problem 2: pure `latchStance` + `feetBase` (a plan latched mid-blend no longer pins the feet at the blend's narrow spots; row 65); m71–m73 killed; hash unchanged.
 - **File:line:** `tests/ReceiveContact.spec.luau` row 62 (≈ 5374–5485); `src/shared/ReceiveContact.luau` `stanceOf` / `footwork` (≈ 1180–1290); `src/client/Controllers/BodyAnimator.luau` ≈ 1569–1573 (the `stanceOf(pose, …)` argument) and ≈ 1588 / 1683 (`rcFeet` latch, `feet.base`).
 - **Problem 1 (class F).** CI's row 62 printout on bf79cdca (job of run 47694612385), gap without → with the footwork:
 

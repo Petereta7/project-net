@@ -757,3 +757,6 @@
 
 <!-- moved verbatim from the TASKS header, 1:31 PM PST Dec 6 -->
 **11:46 AM PST Dec 6 (scheduled check-in):** reviewed 43fc919..803bc08. CI green on 7812585 (all six jobs). **B 7812585 (T-222 + T-225, human tuning)** → **ACCEPTED**: stamina × 1.15; the set box; the set lift fitted to his timings (Lift 21.55°, level 86.24, 45°+ 94.94; residuals 0.08 stud / 0.10 s / 0.05 s); bots invert the look; **new default hash 66d7af2e**; phase standard report-only side-out +1.6, kill +1.4, dig −1.2, 0 invariant fails. B claimed T-227 (803bc08). C's T-226 is unblocked. A on A-212 (since 10:33), C on T-224 (since 10:48).
+
+<!-- moved verbatim from the TASKS header, 1:48 PM PST Dec 6 -->
+**12:08 PM PST Dec 6 (scheduled check-in):** reviewed 803bc08..bf79cdc. CI green on bf79cdc. **A bf79cdc (T-208 step 2 = A-212)** → IN CODE behind Rigid 0: the real step-close; wide-ball contact gaps 0.33–0.59 at 60 fps (were 0.94–1.42), feet planted, never crossing; hash 66d7af2e unchanged. B on T-227 (claimed 11:35); C on T-224 (claimed 10:48, no commit since).
