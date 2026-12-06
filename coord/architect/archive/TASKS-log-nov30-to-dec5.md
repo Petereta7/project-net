@@ -666,3 +666,7 @@
 > **Dec 5 entries moved 11:45 PM (TASKS header ≤ 20 KB), bottom-up:**
 
 **10:40 PM PST Dec 5 (live check-in):** reviewed bc5013b..f584690. CI green on c2ae4fb and b956ee7. **A c2ae4fb (part 2c item 7, the draw-only ball nudge)** → IN CODE: only the ball part moves (≤ 0.5 onto the forearms), every hit test / readout reads the path (`pathPos`), the nudge fades to exactly 0 by ReconcileTime or before the next bounce: the 3:15 PM rule's back-on-path row (33–35), 5 of 5 mutants. **A b956ee7 (item 8)** → IN CODE: the recoil's arms go on after the platform IK, onset at the touch + one frame (no 30° pop on a late touch), body part unchanged; A's flag (trunk stays under the IK) accepted as built. A claimed item 12 (bots' box entry, f584690). C: still on T-209 (claimed 8:25). B: nothing new.
+
+> **Dec 5 entries moved 12:00 AM Dec 6 (TASKS header ≤ 20 KB), bottom-up:**
+
+
