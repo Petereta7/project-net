@@ -7255,3 +7255,46 @@ players keep the closest approach until T-207 (C). The touch, hitbox, server and
 - **Studio:** none in this commit (its rows go in part 2c's session).
 - **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (355 s; step 4 local; cache + affected 67 of 298 specs)`; test_all 222
   passed + 3023 cached + 1 unaffected + 2 pending = 3248; re-run after `default_hash --record`: PASS: all 7 checks (493 s, affected 68 of 298, after the rebase onto e563d53 + 0639076).
+
+### T-202 part 2c item 6 (contact key on time, own armed press) — DONE (Coder A)
+Item 6: **our own armed receive's Receive one-shot now starts before the touch, so its contact key lands at the
+predicted contact** (the box entry from part 2c's first half), not 0.05 s after the touch. The press still fires the
+touch at the same moment; only the body arrives earlier. Bots and remote players keep the touch start until T-207.
+- **Pure (`ReceiveContact`):**
+  - `prestartAt(tc, now, keyT, dt)`: the shot's start on the first frame it is due (tc − keyT ≤ now), never more than one
+    frame back (a press armed inside the last keyT s joins the ramp one frame in: its key a little late, still earlier
+    than today); nil before then, once tc has passed, or on NaN / negative input.
+  - `keepPrestart(preTc, now, p)`: the touch keeps a pre-started shot when it fires within `PrestartKeep` (new
+    `Config.Anim.ReceiveContact.PrestartKeep` 0.1 s, not in TuneList) of the contact it was timed to.
+- **BodyAnimator:**
+  - `armReach`: when `entryT` exists (our armed press only, as before) and no Receive shot runs, the layer's `tc`
+    (drawn clock → live: `now + (f.tc − path.t)`) goes to `prestartAt` with `receiveKeyT()` (the contact key 0.05 at the
+    tuned duration); `startOneShot(..., pre)` starts it with **no hold and no reach hit** (`OneShot.pre`).
+  - PoseEvent "Receive" (the touch): `keepReceive` keeps the running shot's clock, arms the hold at the contact key (or
+    at the shot clock if the touch comes after it; never backwards) and the platform's hold-and-release from the touch
+    (`reachHit.at = now`, so the IK still holds to the touch + one frame). Anything else restarts as before. The recoil
+    (`setRecoil`) lands on the kept shot. A whiff (no touch) plays the swing out.
+  - Studio readout `NetAnimContactKeyErr` (contact key − touch, live s) for part 2c's session.
+- **Rows (`ReceiveContact.spec`):** 31 (the 10 Studio balls armed early, frame by frame at 30 / 60 / 144: pre-started
+  before the touch frame, contact key within one frame of the touch, shot clock never negative on a drawn frame, the
+  touch keeps the shot; at 60 every ball prints key − touch = 0.000 s, was +0.05), 32 (prestartAt / keepPrestart tables
+  at 30 / 60 / 144 + the wiring).
+- **Mutants: 2 of 2 killed:** m31 no pre-start (touch start, key +0.05): rows 31, 32 fail; m32 keepPrestart ignores
+  PrestartKeep: row 32 fails.
+- **Not in this commit (next A items in part 2c):** item 8 (recoil re-time **and** added after the IK: today it is in
+  the shot sample, before `armReach`, so the IK masks its arm part until the release; the spec's peak "+50 ms" with
+  Shoulders 30 would step ~15–22° a frame at 60 fps, over the 12° row; I'll keep Peak 0.07 from an onset at the
+  touch + one frame unless told otherwise), item 7 (cheat wiring), item 10 (dive contacts), replay. Then part 2c's
+  Studio session (adds the `NetAnimContactKeyErr` look).
+- **Hash:** client pose only (the sim never reads ReceiveContact / BodyAnimator); `lune run tools/default_hash --record` →
+  **a1ba1027 measured** (inputs 26d8c18018ab), unchanged.
+- **Also:** `tests/HitStop.spec` row 8's source needle follows the guard (`if not ownSpike and not pre then`); the first
+  check_all caught it.
+- **Studio:** none in this commit (part 2c's session).
+- **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (435 s; step 4 local; cache + affected full)`; test_all 224
+  passed + 3030 cached + 2 pending = 3256. ReceiveContact.spec alone: 32 passed.
+  Re-run after the rebase onto 3ff1a1a (B's CommitMatch 2, C's T-207 / STANDBY rows, the Architect's T-208..T-212):
+  `default_hash --record` a1ba1027 again; `PASS: all 7 checks (1965 s; cache + affected full)`, 3081 passed + 184 cached
+  + 2 pending = 3267.
+- **Noted:** C's heads-up on the shared `/tmp/rc.bak` (lesson L14): my mutation runs used that path this iteration too;
+  my clone's ReceiveContact.luau was diffed after the restore (only this change's 33 lines). Next time a lane-unique path.

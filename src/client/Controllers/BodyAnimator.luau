@@ -159,6 +159,7 @@ type OneShot = {
 	scaledKeys: { [string]: Pose }?, -- T-181 part 2: key name -> this play's pose (the landing scaled by its impact)
 	pin: PoseMath.FeetReach?, -- T-181 part 3: the ankles at the shot's start (PinFeet from a planted hold), nil = no pin
 	recoilW: number?, -- T-198: the Receive recoil's weight (ReceiveRecoil.weight of the incoming ball speed), nil = none
+	pre: number?, -- T-202 part 2c item 6: pre-started for our armed receive's contact at this live time (nil = started on a touch)
 }
 -- T-202 part 2b: the receive body layer's inputs, kept between frames (held through the touch while it lets go).
 type RcBody = {
@@ -664,7 +665,16 @@ end
 -- T-162 `ownSpike`: the local player's swing, played at the release; its hit-stop is armed only when the touch is really
 -- sent (ActionController.SpikeContact), so a buffered swing that whiffs never holds.
 -- T-188 part C `frames`: the touch's hold (newStop), nil = the T-162 default.
-local function startOneShot(st: CharState, name: string, offset: number?, ownSpike: boolean?, frames: number?)
+-- T-202 part 2c item 6 `pre`: our armed receive's shot started before its touch, timed to the contact at this live time;
+-- the touch arms its hold and reach (keepReceive), so neither is armed here.
+local function startOneShot(
+	st: CharState,
+	name: string,
+	offset: number?,
+	ownSpike: boolean?,
+	frames: number?,
+	pre: number?
+)
 	local def = (ANIM.OneShots :: any)[name] :: OneShotDef?
 	if not def then
 		return
@@ -689,7 +699,8 @@ local function startOneShot(st: CharState, name: string, offset: number?, ownSpi
 			st.shin
 		)
 	end
-	if not ownSpike then
+	shot.pre = pre
+	if not ownSpike and not pre then
 		-- T-162 / T-188 part C: a receive / set held from the floor isn't cut by "touchdown" (the T-162 shots keep the rule)
 		local ground = frames ~= nil and not HitStop.holdsOn(name) and not st.source:airborne()
 		shot.stop = newStop(shot, nil, frames, ground)
@@ -703,7 +714,7 @@ local function startOneShot(st: CharState, name: string, offset: number?, ownSpi
 	elseif name == "Spike" or name == "Feint" then
 		st.lastSpikeAt = shot.start -- R-062
 	end
-	local reachMode = ArmReach.modeForShot(name)
+	local reachMode = if pre then nil else ArmReach.modeForShot(name)
 	if reachMode then
 		-- T-161: the touch: the arms hold the ball's point, then let go over Anim.Reach.Release (armReach)
 		st.reachHit = { at = shot.start, mode = reachMode, w0 = st.reachW, pos = nil }
@@ -1282,6 +1293,40 @@ local function throttled(st: CharState): boolean
 	return a ~= nil and a.EvaluationThrottled
 end
 
+-- T-202 part 2c item 6: live seconds from the Receive one-shot's start to its contact key (the tuned duration).
+local function receiveKeyT(): number
+	local def = ANIM.OneShots.Receive
+	return PoseMath.shotOffset(
+		ReceiveRecoil.contactT(def.Keys),
+		def.Duration,
+		Tune.get("Anim.OneShots.Receive.Duration")
+	)
+end
+
+-- T-202 part 2c item 6: our receive's touch on a shot pre-started for it (ReceiveContact.keepPrestart). The shot keeps
+-- its clock (its contact key is already on the contact); the touch arms the hold at the contact key (or at the shot's
+-- clock when the touch comes after it: never backwards) and the platform's hold-and-release from now. False = no such
+-- shot: the caller starts one as before.
+local function keepReceive(st: CharState, frames: number?): boolean
+	local shot = st.oneShot
+	local now = st.source:now()
+	local rcP = rcParams(now)
+	if not (shot and shot.name == "Receive" and rcP and ReceiveContact.keepPrestart(shot.pre, now, rcP)) then
+		return false
+	end
+	shot.pre = nil -- the touch came: from here it is an ordinary started shot
+	local k = clockRate(shot)
+	local key = HitStop.contactAt(shot.def, fastSpeeds(shot.def))
+	local ground = frames ~= nil and not HitStop.holdsOn(shot.name) and not st.source:airborne()
+	shot.stop = newStop(shot, math.max(key, (now - shot.start) * k), frames, ground)
+	st.reachHit = { at = now, mode = "Receive", w0 = st.reachW, pos = nil }
+	if isStudio then
+		-- T-202 part 2c Studio row: the contact key's live time minus the touch (0 = on time; today's touch start: +0.05)
+		st.character:SetAttribute("NetAnimContactKeyErr", shot.start + key / math.max(k, 1e-6) - now)
+	end
+	return true
+end
+
 local function clearRc(st: CharState, keepBody: boolean?)
 	table.clear(st.rc)
 	st.rcTarget, st.rcTc = nil, nil
@@ -1418,6 +1463,16 @@ local function armReach(
 						prev = if keep and last then last.prev else nil,
 					}
 					bodyW = f.bw
+					-- T-202 part 2c item 6: our armed receive's shot starts so its contact key lands on the contact (the
+					-- touch keeps it: keepReceive); live time = now + the drawn clock's lead
+					local shot = st.oneShot
+					if entryT and not (shot and shot.name == "Receive") then
+						local tcLive = now + (f.tc - path.t)
+						local start = ReceiveContact.prestartAt(tcLive, now, receiveKeyT(), dt)
+						if start then
+							startOneShot(st, "Receive", now - start, nil, nil, tcLive)
+						end
+					end
 				end
 			end
 		elseif mode and ballPos and ballVel then
@@ -2598,7 +2653,10 @@ function BodyAnimator:Start()
 				)
 				frames = if tier then tier.holdFrames else nil
 			end
-			startOneShot(st, name, nil, name == "Spike", frames) -- T-162: our swing holds only once its touch is sent
+			-- T-202 part 2c item 6: our armed receive's pre-started shot keeps its clock; anything else starts here
+			if not (name == "Receive" and keepReceive(st, frames)) then
+				startOneShot(st, name, nil, name == "Spike", frames) -- T-162: our swing holds only once its touch is sent
+			end
 			if name == "Receive" then
 				setRecoil(st, ownIncoming) -- R-201
 			end

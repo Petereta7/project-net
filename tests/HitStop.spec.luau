@@ -311,7 +311,7 @@ return function(test)
 		local after = string.sub(src, holdsAt, holdsAt + 80)
 		expect.truthy(string.find(after, "holdJoints(st)", 1, true) ~= nil, "holds the written joints")
 		-- the stop goes on Spike / BlockPress at their start, but our own swing waits for its touch
-		at("if not ownSpike then")
+		at("if not ownSpike and not pre then") -- T-202 part 2c item 6: a pre-started receive arms its hold at the touch
 		at('startOneShot(st, name, nil, name == "Spike", frames)') -- T-188 part C: + the own press's hold
 		at("ActionController.SpikeContact:Connect(")
 		at('Tune.get("Anim.HitStopFrames")')

@@ -18,6 +18,13 @@
 --     interpolated by the chord's fraction as stepBuffers does), or nil. BodyAnimator hands it to `frame` as `entryT` for
 --     our own armed receive (window = min(Horizon, the arm's time left)): that press fires at the entry, not the closest
 --     approach. Bots and remote players keep the closest approach until T-207 (6:17 PM PST Dec 5 correction).
+--   * prestartAt(tc, now, keyT, dt) / keepPrestart(preTc, now, p) (T-202 part 2c item 6, the contact key on time): our
+--     armed receive's Receive one-shot starts before the touch, so its contact key (keyT live s into the shot) lands at
+--     the predicted contact tc (the box entry), not keyT after the touch. prestartAt gives the shot's start on the first
+--     frame it is due (tc - keyT <= now), never more than one frame back (a press armed inside the last keyT s joins the
+--     ramp one frame in, its key a little late, still earlier than the touch start); nil before then, once tc has
+--     passed, or on bad input. The touch keeps the running shot when it fires within PrestartKeep s of the tc the shot
+--     was timed to (keepPrestart); a touch further off restarts it as before. A whiff plays the swing out.
 --   * spring(state, goal, dt, p): `pc` smoothed by a critically damped spring (half-life HalfLife, speed capped at
 --     MaxSpeed); a goal that jumps more than Repick studs from the last goal flags a zone re-pick (`repicked`), which
 --     zoneBlend inertializes over Inertia s.
@@ -120,6 +127,7 @@ export type Params = {
 	StepFlat: number,
 	FarAbduct: number,
 	ZoneKeys: { [string]: any },
+	PrestartKeep: number, -- T-202 part 2c item 6: s around the timed contact within which the touch keeps a pre-started shot
 }
 
 export type Contact = { tc: number, pc: Vector3, miss: number }
@@ -190,6 +198,31 @@ function ReceiveContact.entryTime(
 		prev, a = pos, b
 	end
 	return nil
+end
+
+-- T-202 part 2c item 6: the pre-started Receive shot's start (live time), or nil (see the header).
+function ReceiveContact.prestartAt(tc: number?, now: number, keyT: number, dt: number): number?
+	if
+		tc == nil
+		or not (finite(tc) and finite(now) and finite(keyT) and finite(dt))
+		or keyT < 0
+		or dt < 0
+	then
+		return nil
+	end
+	if tc < now then
+		return nil -- the contact has passed: the touch starts the shot (today's path)
+	end
+	local start = tc - keyT
+	if start > now then
+		return nil -- not due yet
+	end
+	return math.max(start, now - dt)
+end
+
+-- T-202 part 2c item 6: the touch at `now` keeps a shot pre-started for the contact at `preTc`.
+function ReceiveContact.keepPrestart(preTc: number?, now: number, p: Params): boolean
+	return preTc ~= nil and finite(preTc) and finite(now) and math.abs(now - preTc) <= p.PrestartKeep
 end
 
 -- The predicted contact (see the header).

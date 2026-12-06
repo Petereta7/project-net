@@ -126,6 +126,17 @@
 -- Mutations (each seen failing, then reverted; hand-run 2026-12-05):
 --   (m29) entryTime returns the chord's end (no fraction): rows 29 and 30 fail.
 --   (m30) frame drops entryT (predict without it): row 29 fails (tc 0.017-0.019 s off the touch on 17 ball-fps pairs).
+-- T-202 part 2c item 6, the contact key on time (Coder A):
+--  31. the 10 Studio balls with a receive armed before they arrive, frame by frame at 30 / 60 / 144: the Receive shot is
+--      pre-started (prestartAt on the layer's tc) before the touch frame; its contact key lands within one frame of the
+--      touch (today's touch start puts it 0.05 s after); the shot clock is never negative on a drawn frame; the touch
+--      keeps the shot (keepPrestart). Prints the key - touch per ball at 60.
+--  32. prestartAt / keepPrestart tables (nil tc / NaN / a passed contact / not yet due / due / a late arm one frame in at
+--      30 / 60 / 144; keep inside / outside PrestartKeep, nil) and the wiring: the own armed press only, the touch keeps the
+--      shot (no restart), the pre-start arms no hold and no reach hit (the touch does, from the touch).
+-- Mutations (each seen failing, then reverted; hand-run 2026-12-05):
+--   (m31) no pre-start (prestartAt returns nil: the touch starts the shot, key +0.05): row 31 fails on all 30 ball-fps pairs.
+--   (m32) keepPrestart ignores PrestartKeep (any pre-started shot is kept): row 32 fails.
 
 local ArmReach = require("../src/shared/ArmReach")
 local Config = require("../src/shared/Config") :: any
@@ -1889,4 +1900,134 @@ return function(test)
 			)
 		end
 	)
+
+	-- T-202 part 2c item 6: the contact key on time for our armed receive
+	local KEY_T = PoseMath.shotOffset(
+		Config.Anim.OneShots.Receive.Keys[2].t,
+		Config.Anim.OneShots.Receive.Duration,
+		Config.Anim.OneShots.Receive.Duration
+	)
+
+	test(
+		"row 31 (T-202 part 2c item 6): the pre-started Receive shot's contact key lands on the touch frame",
+		function()
+			local bad = {}
+			local lines = {}
+			local n = 0
+			for _, fps in FPS do
+				local dt = 1 / fps
+				for _, ball in STUDIO_BALLS do
+					local name, side, y = ball[1] :: string, ball[2] :: number, ball[3] :: number
+					local p0 = ROOT * Vector3.new(side / 2, 5, -18)
+					local target = ROOT * Vector3.new(side, y, -1.4)
+					local traj = Trajectory.new(p0, (target - p0) + Vector3.new(0, G / 2, 0), T0, nil, G, 0)
+					local st: ReceiveContact.FrameState = {}
+					local start: number? = nil
+					local pre: number? = nil
+					local touched = false
+					for i = 0, math.floor(1.3 * fps) do
+						local t = T0 + i * dt
+						-- the touch: the first frame whose drawn move touches the box (the client's own test)
+						local a = Trajectory.positionAt(traj, t - dt)
+						local b = Trajectory.positionAt(traj, t)
+						local fr = if i > 0 then TouchMath.receiveSweepFraction(a, b, ROOT, 1, 0) else nil
+						if fr then
+							touched = true
+							local touchT = t - dt + fr * dt
+							if not start then
+								table.insert(bad, `{name} @ {fps}: no pre-start before the touch`)
+								break
+							end
+							local err = (start :: number) + KEY_T - touchT
+							if math.abs(err) > dt + 1e-6 then
+								table.insert(bad, `{name} @ {fps}: the contact key {err} s off the touch`)
+							end
+							if not ReceiveContact.keepPrestart(pre, t, P) then
+								table.insert(bad, `{name} @ {fps}: the touch doesn't keep the shot`)
+							end
+							if fps == 60 then
+								table.insert(lines, string.format("%s %+.3f", name, err))
+							end
+							n += 1
+							break
+						end
+						-- a pre-started shot is first drawn on the next frame: its clock is never negative there
+						if start and t - (start :: number) < -1e-9 then
+							table.insert(
+								bad,
+								`{name} @ {fps}: shot clock {t - (start :: number)} on a drawn frame`
+							)
+						end
+						local entryT = ReceiveContact.entryTime(traj, t, ROOT, 1, P.Horizon, P.ScanStep)
+						local f = ReceiveContact.frame(st, traj, t, dt, ROOT, R, P, entryT)
+						if f and entryT and not start then
+							local s0 = ReceiveContact.prestartAt(f.tc, t, KEY_T, dt)
+							if s0 then
+								start, pre = s0, f.tc
+							end
+						end
+					end
+					if not touched then
+						table.insert(bad, `{name} @ {fps}: never touched the box`)
+					end
+				end
+			end
+			print("[ReceiveContact] row 31 @ 60 (contact key - touch, s): " .. table.concat(lines, "; "))
+			expect.truthy(#bad == 0, `{#bad} failed: ` .. table.concat(bad, "; "))
+			expect.equal(n, 30, "10 balls x 3 frame rates")
+		end
+	)
+
+	test("row 32 (T-202 part 2c item 6): prestartAt / keepPrestart tables and the wiring", function()
+		local now = T0
+		for _, fps in FPS do
+			local dt = 1 / fps
+			expect.equal(ReceiveContact.prestartAt(nil, now, KEY_T, dt), nil, "no contact")
+			expect.equal(ReceiveContact.prestartAt(0 / 0, now, KEY_T, dt), nil, "NaN tc")
+			expect.equal(ReceiveContact.prestartAt(now + 0.04, 0 / 0, KEY_T, dt), nil, "NaN now")
+			expect.equal(ReceiveContact.prestartAt(now + 0.04, now, -1, dt), nil, "negative key")
+			expect.equal(
+				ReceiveContact.prestartAt(now - 0.001, now, KEY_T, dt),
+				nil,
+				"the contact has passed"
+			)
+			expect.equal(ReceiveContact.prestartAt(now + KEY_T + 0.001, now, KEY_T, dt), nil, "not due yet")
+			expect.near(
+				ReceiveContact.prestartAt(now + KEY_T, now, KEY_T, dt) :: number,
+				now,
+				1e-9,
+				"due now"
+			)
+			-- due a part of a frame ago (the frame grid): the exact start, the key on the contact
+			local tc = now + KEY_T - 0.4 * dt
+			expect.near(ReceiveContact.prestartAt(tc, now, KEY_T, dt) :: number, tc - KEY_T, 1e-9, "exact")
+			-- a late arm (contact 1 ms out): the ramp joins one frame in, never further
+			expect.near(
+				ReceiveContact.prestartAt(now + 0.001, now, KEY_T, dt) :: number,
+				now - dt,
+				1e-9,
+				"late"
+			)
+		end
+		expect.truthy(ReceiveContact.keepPrestart(now, now + P.PrestartKeep - 1e-6, P), "inside the keep")
+		expect.truthy(
+			ReceiveContact.keepPrestart(now, now - P.PrestartKeep + 1e-6, P),
+			"early inside the keep"
+		)
+		expect.truthy(not ReceiveContact.keepPrestart(now, now + P.PrestartKeep + 1e-3, P), "past the keep")
+		expect.truthy(not ReceiveContact.keepPrestart(nil, now, P), "not pre-started")
+		expect.truthy(not ReceiveContact.keepPrestart(0 / 0, now, P), "NaN")
+		-- the wiring
+		local src = fs.readFile("src/client/Controllers/BodyAnimator.luau")
+		local function has(needle: string)
+			expect.truthy(string.find(src, needle, 1, true) ~= nil, `BodyAnimator has {needle}`)
+		end
+		has('if entryT and not (shot and shot.name == "Receive") then') -- the own armed press only (entryT)
+		has("ReceiveContact.prestartAt(tcLive, now, receiveKeyT(), dt)")
+		has('startOneShot(st, "Receive", now - start, nil, nil, tcLive)')
+		has('if not (name == "Receive" and keepReceive(st, frames)) then') -- the touch keeps the shot
+		has("local reachMode = if pre then nil else ArmReach.modeForShot(name)") -- no reach hit at the pre-start
+		has("if not ownSpike and not pre then") -- no hold at the pre-start
+		has('st.reachHit = { at = now, mode = "Receive", w0 = st.reachW, pos = nil }') -- the touch arms the reach
+	end)
 end
