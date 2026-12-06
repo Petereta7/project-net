@@ -595,3 +595,15 @@
 **3:42 PM PST Dec 5 (live check-in):** reviewed 21fa7b5..2d97234. CI green on d2f7f38 (contains 7bbe67c).
 - **A 7bbe67c (T-202 part 2b + R-205)** → IN CODE: the lunge / hips / zone body layer (side lunge with the inside shoulder down 15–35°, the near foot steps out, far foot planted with ≤ 0.4 slide, low fold, high sit-up), the budget per axis, wired before the lean and the platform solve. **Measured: the platform lands within 0.15 on 10 % of the box (arms alone 1 %), 21 % with the 0.5 cheat; mean gap 3.26 → 1.95.** The legs' 50° abduction caps the lunge, not the budget. **A-196** answers Q-146: screenshots as built first, then the human picks options 1–3; Option B is out under the 3:15 rule. The 3:15 rule applies from A's next commit (measured hash + back-on-path row). A is in Studio now for the human's pair (claimed 2d97234).
 - **C d2f7f38 → R-199 CLOSED.** C next: T-203 part 2 (A-195).
+
+> **Dec 5, 1:35 PM entry (moved 4:45 PM; superseded by the 4:45 re-shoot order):**
+
+**1:35 PM PST Dec 5 (live, human): "Take screenshots of the new receive with the lunge" → "With and without the lunge, queue it next."** The lunge is T-202 part 2b, not built yet. **Coder A, next, ahead of R-207 / R-206 / part 2c:**
+1. **Part 2b:** the 3 × 3 zone keys (side lunges with the inside shoulder dropped, low collapse, high shrug), hips ≤ 1.0 with legIK re-pin + the ≤ 0.4 slide, the budget lean, Balance rows; the budget per axis per R-205 (its coverage report can follow with the screenshots). check_all PASS, commit.
+2. **Right after, one short Studio session for the human** (don't batch it with the other owed rows): `sync_stamp --deep` first, the input lock on (rule 8), park VFX rows if Play resolves the stale `FxMath`.
+   - Served-ball drill or Bots6: receives **left / centre / right × low / waist / high**, plus one wide ball that needs the foot slide.
+   - Each on the contact frame from the **side** and the **gameplay camera**, **with the lunge** (`Anim.ReceiveContact.On` 1) and **without** (On 0, the same ball). Mark the ball and the forearm point if you can.
+   - Files: `coord/coder/captures/t202-lunge-*.jpg` and a with / without grid `docs/art/picks/receive-lunge.png`; STATUS names each zone. Note on the grid that the ball nudge (cheat) and the on-time contact key come in part 2c.
+   - If Studio isn't reachable, say so in STATUS and carry on; the Architect tells the human.
+3. Then R-207 → R-206 → part 2c.
+- **11:35 and 10:55 AM entries** moved to the log archive verbatim (header ≤ 20 KB).
