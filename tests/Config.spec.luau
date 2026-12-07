@@ -107,6 +107,8 @@ return function(test)
 				or path == "Audio.Duck.Db"
 				-- T-226: the Spike's fitted Spin is a little negative (gravity x 0.959; TuneList floor -0.5)
 				or path == "BallFeel.Spike.Spin"
+				-- T-182: the stop lean's knee bend is a signed knee angle (knee - = bend)
+				or path == "Anim.AccelLean.StopKnees"
 				-- T-083: formation spots are signed side-relative coordinates (r < 0 = the team's left)
 				or string.sub(path, 1, 15) == "Bot.Formations."
 				-- T-132: the auto-position spots' r is signed the same way (fractions of the half width)

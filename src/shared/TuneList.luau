@@ -518,6 +518,17 @@ add("Animation", "Anim.Smear.FootTo", 1, 0, 180, "Run smear foot arc to (deg beh
 add("Animation", "Anim.Smear.StreakSpan", 1, 5, 90, "Run smear streak span (deg)") -- T-168.3
 add("Animation", "Anim.Smear.WidthHead", 0.01, 0.01, 1, "Run smear width head (studs)") -- T-168.3
 add("Animation", "Anim.Smear.WidthTail", 0.01, 0, 1, "Run smear width tail (studs)") -- T-168.3
+add("Animation", "Anim.AccelLean.PerAccel", 0.01, 0, 0.36, "Accel lean per accel (deg per stud/s2)") -- T-182
+add("Animation", "Anim.AccelLean.Max", 1, 0, 36, "Accel lean max (deg, 0 = off)") -- T-182
+add("Animation", "Anim.AccelLean.Bank", 0.01, 0, 0.24, "Accel lean bank (deg per stud/s2)") -- T-182
+add("Animation", "Anim.AccelLean.Freq", 0.1, 0.75, 9, "Accel lean filter freq (Hz)") -- T-182
+add("Animation", "Anim.AccelLean.Damp", 0.05, 0.1, 0.95, "Accel lean filter damping") -- T-182
+add("Animation", "Anim.AccelLean.StopKnees", 1, -30, 0, "Accel lean stop knees (deg)") -- T-182
+add("Animation", "Anim.AccelLean.Drag", 0.01, 0, 0.18, "Accel drag shoulders (deg per stud/s2)") -- T-182
+add("Animation", "Anim.AccelLean.DragMax", 1, 0, 45, "Accel drag max (deg)") -- T-182
+add("Animation", "Anim.AccelLean.HeadHold", 0.05, 0, 1, "Accel lean head hold (share)") -- T-182
+add("Animation", "Anim.AccelLean.MaxDt", 0.01, 0.0625, 0.75, "Accel lean max frame (s)") -- T-182
+add("Animation", "Anim.AccelLean.SnapSpeed", 1, 20, 240, "Accel lean snap speed (studs/s)") -- T-182
 add("Animation", "Anim.Fx.Spike.BurstScale", 0.05, 0.5, 2, "Spike VFX size") -- T-194
 add("Animation", "Anim.Fx.Spike.Life", 0.01, 0.1, 0.32, "Spike VFX fade (s)") -- T-194
 add("Animation", "Anim.Fx.Spike.ChargeScale.Min", 0.05, 0.3, 1.5, "Spike VFX size at charge 0") -- T-196

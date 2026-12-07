@@ -3007,3 +3007,38 @@ The reach audits (`auditReadCells` / `defenceCoverage`, recording only) ask the 
 - **Part 2 complete:** every `ReceivePre227` / `SetT155` pin has a live twin, a "no live scene" line, or passes as is (slices 1–3).
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (181 s; test_all 326 passed + 3252 cached + 2 pending = 3580; 26 of 313 specs affected). Default hash **c266769b → c266769b**. Rebased onto 17a7b4c6 (A's re-shoot, no code) before the run, then onto dbf952e5 (C's T-212 part C, client pose keys) before the push (re-run below); one QUESTIONS.md conflict (two Q-169s), resolved by renumbering mine (now Q-171 after C's Q-170 too).
 - **No Studio** (tests only).
+
+### T-182 part C — DONE: the acceleration lean and drag, pure (`shared/AccelLean` + Config `Anim.AccelLean` + TuneList + 9 rows) (Coder B)
+- **Claim:** 5dce3218 (SHARED POOL item 1; B's T-229 part 2 was done at 828af10f, so the pool's top unclaimed item).
+- **`src/shared/AccelLean.luau` (new, pure):** a second-order filter `x'' = w^2 (u - x) - 2 Damp w x'` (w = 2π Freq) on the root's
+  ground acceleration in world XZ, `u = (v - vPrev) / dt` held over the frame. **Stepped with the exact constant-input solution**
+  (`filterStep`), so the same velocity history gives the same lean at any frame rate (L5). Read in the root's frame each frame:
+  - Root pitch `-clamp(PerAccel · fwd, ±Max)` (Root − = forward: a start leans forward, a stop back);
+  - Root roll `-clamp(Bank · side, ±Max)` (centripetal acceleration points into the turn; roll + = left, so a right turn rolls −);
+  - both knees `StopKnees · clamp(backLean / Max, 0, 1)` (−10 at a full stop lean; a start only on its overshoot's back lean, in proportion);
+  - drag: shoulders `-clamp(Drag · fwd, ±DragMax)`, wrists twice (clamp 2 · DragMax);
+  - Neck `-HeadHold ·` the added Root pitch / roll (head keeps its world orientation; FK row: ≤ 1° at a 12° / 4.8° combined lean).
+  - `toPose(out)` gives a delta pose for `PoseMath.add` (zero joints left out). `Max = 0` = off (zero pose; the filter keeps running so
+    switching on mid-run doesn't jump). No new flag (ledger at cap, per the task).
+  - **L6 exits:** `new()` / `reset()`; the first frame after a reset adds nothing; `dt <= 0`, NaN, `dt > MaxDt` (0.25 s: hitch / freeze /
+    respawn) or a one-frame velocity change > `SnapSpeed` (80 studs/s: teleport / velocity write) restart the filter at rest.
+- **Config `Anim.AccelLean`:** the research numbers PerAccel 0.12, Max 12, Bank 0.08, Freq 3 (Hz), Damp 0.5, StopKnees −10; plus the
+  values the spec left open: **Drag 0.06** deg per stud/s² with **DragMax 15** (shoulders trail 12.7–15° on a sprint start that takes
+  0–0.1 s, 8.5° on a slow 0.2 s ramp), **HeadHold 1**, MaxDt 0.25, SnapSpeed 80. All 11 in TuneList (Animation group). Part A / the human
+  can tune Drag by eye.
+- **Measured (sprint 24.4 studs/s, 0.05 s ramp, 30 / 60 / 144 fps):** peak lean 12° (clamped), 0.13–0.17 s at ≥ 8°, one overshoot
+  (4.2–4.9°), < 1° from 0.33–0.35 s after the change; a stop is the mirror (back lean, knees −10). A 12-stud-radius sprint turn rolls
+  −/+3.97° (Bank · v²/r) with < 1° pitch (the filter lags a rotating acceleration by ~0.11 rad).
+- **`tests/AccelLean.spec.luau` (9 rows):** (1) L5 ramp agrees at 30 / 60 / 144 to float rounding (1e-4), a one-frame step within 12 % /
+  one frame; (2) start / stop strip numbers above at every rate; (3) turns, steady run, spin on the spot; (4) head steady (FK); (5) Max 0;
+  (6) every exit; (7) Config / TuneList; (8) toPose + PoseMath.add; (9) only `src/client` may require it (visual only). **7 / 7 mutants
+  killed** (Euler step, pitch sign, roll sign, no snap restart, neck sign, no Max-0 return, knees on any lean).
+- **Part A owes (lane A):** BodyAnimator wiring for players + bots (ground velocity from the root, `step` per rendered frame, reset on
+  CharacterAdded / death / teleport / practice change / freeze), the Studio 60 fps side strip (sprint start + hard stop: ≥ 8° for
+  ~0.15 s, one overshoot, settled in 0.4 s, hands trail ≥ 10°) and the impact pass. Nothing reads AccelLean yet, so no pose changes today.
+- **Also:** `tests/Config.spec` "every number is non-negative" lists `Anim.AccelLean.StopKnees` as a signed knee angle (the first run
+  caught it).
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (164 s; test_all 242 passed + 3354 cached + 2 pending = 3598; full
+  selection since Config moved). `lune run tools/default_hash`: **c266769b** (inputs b14afd7cb015, 60 × set ran): **hash unchanged**
+  (nothing in the sim reads `Anim.AccelLean`).
+- **No Studio** (pure; Studio strip owed lane A with part A).

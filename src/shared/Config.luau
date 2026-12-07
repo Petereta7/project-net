@@ -2208,6 +2208,23 @@ local Config = {
 				FrontArmIn = 3,
 			},
 		},
+		-- T-182 acceleration lean and drag (shared/AccelLean; MOTION_WEIGHT_BALANCE §3 items 4-5): a second-order filter on
+		-- the root's ground acceleration adds Root pitch (forward on a start, back on a stop) and roll into turns, knees on
+		-- a stop, the arms' drag (shoulders, wrists x 2) and a Neck that takes the lean back so the head stays steady.
+		-- Visual only (no gameplay / hash effect). No flag (the ledger is at its cap): Max = 0 turns it off. Wiring: part A.
+		AccelLean = {
+			PerAccel = 0.12, -- T-182 TUNE, deg of Root pitch per stud/s^2 of forward acceleration
+			Max = 12, -- T-182 TUNE, deg: the lean / bank clamp; 0 = the layer is off
+			Bank = 0.08, -- T-182 TUNE, deg of Root roll per stud/s^2 of sideways (into the turn) acceleration
+			Freq = 3, -- T-182 TUNE, Hz: the filter's natural frequency
+			Damp = 0.5, -- T-182 TUNE: the filter's damping ratio (< 1: one overshoot, settled within 0.4 s)
+			StopKnees = -10, -- T-182 TUNE, deg added to both knees at a full stop lean (knee - = bend)
+			Drag = 0.06, -- T-182 TUNE, deg of shoulder pitch per stud/s^2 (the arms trail a start); wrists twice that
+			DragMax = 15, -- T-182 TUNE, deg: the shoulders' drag clamp (wrists 2 x)
+			HeadHold = 1, -- T-182 TUNE, 0..1: the share of the added Root pitch / roll the Neck takes back
+			MaxDt = 0.25, -- T-182, s: a longer frame (hitch, freeze, respawn) restarts the filter at rest
+			SnapSpeed = 80, -- T-182, studs/s: a bigger one-frame velocity change (teleport, velocity write) restarts it
+		},
 		-- T-168.3 run smear (shared/RunSmear; RUN_CYCLE_CLIP.md "Smear VFX"): while the run cycle plays (the Run hold),
 		-- white brush strokes drawn as curved Beams, pooled per character (built once, no per-frame Instance): on each
 		-- step switch arcs around the hips / legs + one behind each foot, for Show s; StreakLead s before it, one arc
