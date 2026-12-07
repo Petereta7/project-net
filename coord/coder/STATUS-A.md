@@ -9112,3 +9112,50 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
   `[check_all] PASS: all 7 checks (102 s; step 4 local; cache + affected 6 of 327 specs)`; `test_all: PASS 303 passed + 3421 cached +
   5 unaffected + 2 pending = the plain count (3731)`. (WARN: the TASKS header is 21.9 KB > 20 KB, Architect's file.)
 - **Next (A):** the block's post-touch elbow fold (above), then Q-185 (a) if accepted, then T-211 part A per the order line.
+
+### T-210 part A: the block's post-touch elbow fold (Coder A)
+- **Cause (the last session's finding):** on a block touch, `armReach` set the post-touch hold point `reachHit.pos` from the **drawn
+  ball's centre** on the touch's first frame (`ballPos or st.reachBall`). After a block touch the drawn ball is re-drawn about 1.4
+  studs from the shoulders. The Block-mode solve then pulled both hands onto it, which folded the elbows 35-60 deg in 1-2 frames,
+  and the AtTouch hit-stop held that folded pose.
+- **Fix:** new pure `ArmReach.hitPoint(mode, lastMode, lastBall, lastW, ballPos)`. A **Block** touch keeps last frame's Block reach
+  point (the point the hands were already pressing toward: `st.reachBall` while `st.reachMode == "Block"` and `st.reachW > 1e-3`), so the
+  hold and the let-go continue the touch frame's pose. Every other touch, or a block with no live Block reach, behaves as before (the drawn
+  ball, else the last reach point). BodyAnimator: `hit.pos = ArmReach.hitPoint(hit.mode, st.reachMode, st.reachBall, st.reachW, ballPos)`.
+- **Rows (`tests/BlockDrive.spec`):**
+  - **Row 7 (new):** `hitPoint`'s 5 cases. Then a block touch replayed through ArmReach the way `armReach` drives it: the Block
+    hold, a spike at ~50 studs/s through 1.2 above the shoulders, the prediction's reach and `stepWeight` before the touch,
+    `postWeight` after. The touch fires the frame after the ball enters a reach sphere. The drawn ball on the touch's first frame
+    is either on its path or re-drawn 3.0 / 2.0 / 1.4 studs from the shoulders' midpoint on the same line (Studio measured 1.4).
+    Results at 30 / 60 / 144 fps:
+    - every arm joint from k to k+12: **354 / 364 / 375 deg/s** peak, <= 720;
+    - the hit-stop's held frame (k+1) vs the touch frame: **0.013 / 0.013 / 0.077 deg**, bar <= 1 deg.
+  - **Row 6:** a source needle for the `hitPoint` wiring.
+- **Mutants 3 / 3 killed (reverted):**
+  - m1, `hitPoint` always returns the drawn ball (the old behaviour): row 7 fails. The held frame jumps **18.5-27.9 deg**.
+  - m2, BodyAnimator back to `ballPos or st.reachBall`: row 6 fails.
+  - m3, the `lastW` gate never passes: row 7 fails.
+- **Studio re-check (one run, Play Solo, test spike, code = this commit's tree):**
+  - Sync: `tools/sync_stamp --deep` wrote stamp `f45d81b0...-20261207T204511Z`. In Edit, ArmReach / BodyAnimator / SyncStamp match
+    (length + FNV-1a). The 2 FxMath copies are still there (HUMAN.md item).
+  - Setup: **input lock ON**, then OFF at the end (read back false). ShiftLock (`DevEnableMouseLock`) was already false, left unchanged.
+    Practice Off. Anim.BlockDrive / ArmReach = 1 / 1.
+  - Run: the character stood at (-1.6, 3, 0) facing the net; Jump was held 0.35 s, then RMB held from +0.47 s. The server launched a
+    Spike-feel ball at lift-off (root Y 5.58) from (9, 18, 0.2) to (-0.4, 15.0, 0.05) in 0.30 s. Server outcome: `Block` wipe-off,
+    contact (2.24, 16.31, 0.09), reconcile 0.000.
+  - Recorded at RenderStep Last + 5 (Motor6D `Transform` angles; k = the frame the shot turns BlockRecoil): **right elbow
+    27.4 / 24.4 / 24.4 / 24.4 at k / k+1 / k+2 / k+3**, then it extends to 10.5 by k+9. The left elbow stays at 8.8-10.7. **No fold**
+    (last session: 8.2 -> 48.2 -> 53.6-58.2), and the hit-stop holds the pressed pose.
+  - **New finding (next):** on the hit-stop's release frame (k+4), the right shoulder jumps **156.3 -> 179.3 deg (23 deg, 1322 deg/s)**,
+    then 542-849 deg/s for k+5..k+7. The hit-stop freezes the drawn pose while the layers underneath (the hold blend, the press, the
+    reach weight) keep moving, so the release catches up in one frame. This is likely part of the 2067-2337 deg/s peaks in last
+    session's table. Proposed fix: after an AtTouch hold, ease from the held pose to the live one over 0.05-0.1 s at <= 720 deg/s.
+    Not built in this commit. Caveat on this run: the touch came 6 frames after the apex (root Y 13.27, descending), not at the apex.
+  - No capture this run. Console: the known `SpikeFx:624` stale FxMath twin error (HUMAN.md), the asset `203785492` x3, the RootReport
+    fallback after the teleport, and my own MCP call's ShiftLock capability error (a client write; the server write worked). No new
+    game-code errors.
+- **Hash:** client pose only. `check_all` compares the recorded default hash and passed: **3935439d unchanged**.
+- **Checks:** `[check_all] PASS: all 7 checks (1184 s; step 4 local; cache + affected 64 of 327 specs)`;
+  `test_all: PASS 811 passed + 2918 cached + 1 unaffected + 2 pending = the plain count (3732)`. (WARN: the TASKS header is 22.1 KB,
+  the Architect's file.)
+- **Next (A):** the hit-stop release catch-up (above), then Q-185 (a) if accepted, then T-211 part A per the order line.

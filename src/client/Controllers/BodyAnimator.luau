@@ -1675,7 +1675,8 @@ local function armReach(
 	if hit then
 		st.rcNudge = nil -- T-202 item 7: the touch came; the renderer releases what it drew
 		if hit.pos == nil then
-			hit.pos = ballPos or st.reachBall
+			-- T-210 part A: a block keeps its pressed reach point (ArmReach.hitPoint), else the drawn ball
+			hit.pos = ArmReach.hitPoint(hit.mode, st.reachMode, st.reachBall, st.reachW, ballPos)
 		end
 		local since = now - hit.at
 		-- T-202: a receive touch with a platform target holds it at full weight to the touch + one frame, then lets go

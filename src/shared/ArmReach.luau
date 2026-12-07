@@ -101,6 +101,24 @@ function ArmReach.modeForShot(shot: string): Mode?
 	return SHOT_MODE[shot]
 end
 
+-- T-210 part A (Studio, 784bba17): the point a touch's arms hold through the post-touch let-go. A block touch keeps the
+-- pre-contact point its hands were already pressing toward (`lastMode` / `lastBall` / `lastW`: last frame's Block reach),
+-- so the hold continues the touch frame's pose; the drawn ball's centre a frame later sits ~1.4 studs from the shoulders
+-- and folded the elbows 35-60 deg in one or two frames (frozen by the AtTouch hit-stop). Every other touch, or a block with
+-- no live Block reach: the drawn ball (T-161), else the last reach point.
+function ArmReach.hitPoint(
+	mode: Mode,
+	lastMode: Mode?,
+	lastBall: Vector3?,
+	lastW: number,
+	ballPos: Vector3?
+): Vector3?
+	if mode == "Block" and lastMode == "Block" and lastBall ~= nil and lastW > 1e-3 then
+		return lastBall
+	end
+	return ballPos or lastBall
+end
+
 -- The UpperTorso's world CFrame for `pose` on a root at `rootCF` (Root, then Waist).
 function ArmReach.torsoFrame(rootCF: CFrame, pose: Pose, rig: ArmRig): CFrame
 	local lower = rootCF

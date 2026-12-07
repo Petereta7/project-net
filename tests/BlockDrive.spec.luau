@@ -20,6 +20,7 @@
 -- Mutations (each seen failing, then reverted; hand-run 2026-12-07): see STATUS-A's T-210 part A slice 2 entry.
 
 local ArmReach = require("../src/shared/ArmReach")
+local BallSim = require("../src/shared/BallSim")
 local BlockMotion = require("../src/shared/BlockMotion")
 local Config = require("../src/shared/Config") :: any
 local Court = require("../src/shared/Court")
@@ -324,6 +325,156 @@ return function(test)
 		expect.equal(BlockMotion.contactShot(true), "BlockSoft", "soft")
 	end)
 
+	-- T-210 part A row 7 (Studio 784bba17: the elbows folded 35-60 deg in one or two frames after every block touch): a
+	-- block touch replayed through ArmReach as BodyAnimator.armReach drives it (Block hold, a spike-speed ball, the
+	-- prediction's reach before the touch, the touch's post-weight after), the drawn ball's centre on the first frame after
+	-- the touch on its path / re-drawn 3.0 / 2.0 / 1.4 studs from the shoulders' midpoint (Studio: 1.4). Every arm joint
+	-- <= 720 deg/s from the touch frame k to k + 12 at 30 / 60 / 144, and the frame after the touch (the AtTouch hit-stop's
+	-- held frame) within 1 deg of the touch frame's pose.
+	test(
+		"T-210 part A row 7: the block's arms hold the pressed point through the touch (no elbow fold)",
+		function()
+			local pA, pB = Vector3.new(1, 2, 3), Vector3.new(4, 5, 6)
+			expect.equal(
+				ArmReach.hitPoint("Block", "Block", pA, 0.5, pB),
+				pA,
+				"a block keeps its reach point"
+			)
+			expect.equal(ArmReach.hitPoint("Block", "Block", pA, 0, pB), pB, "no live reach: the drawn ball")
+			expect.equal(
+				ArmReach.hitPoint("Block", "Set", pA, 1, pB),
+				pB,
+				"another mode's reach: the drawn ball"
+			)
+			expect.equal(ArmReach.hitPoint("Set", "Set", pA, 1, pB), pB, "a set: the drawn ball (T-161)")
+			expect.equal(
+				ArmReach.hitPoint("Spike", "Spike", pA, 1, nil),
+				pA,
+				"no drawn ball: the reach point"
+			)
+			local rig = ArmReach.T062
+			local reach = ANIM.Reach
+			local radius = Config.Ball.Diameter / 2
+			local g = (BallSim.feelFor(nil))
+			local rootCF = RigFK.rootCFrame()
+			local pose = BLOCK
+			local t = ArmReach.torsoFrame(rootCF, pose, rig)
+			local mid = (
+				ArmReach.shoulderPos("Left", t, rig, pose) + ArmReach.shoulderPos("Right", t, rig, pose)
+			) / 2
+			local spheres = ArmReach.reachSpheres("Block", t, pose, rig, reach.Soft, radius, reach.Slack)
+			-- a spike from 9 ahead and 4 up through 1.2 above the shoulders' midpoint at ~50 studs/s
+			local aim = mid + Vector3.new(0, 1.2, 0)
+			local p0 = mid + t.LookVector * 9 + Vector3.new(0, 4, 0)
+			local T = (aim - p0).Magnitude / 50
+			local v0 = (aim - p0) / T + Vector3.new(0, 0.5 * g * T, 0)
+			local function ballAt(s: number): Vector3
+				return p0 + v0 * s - Vector3.new(0, 0.5 * g * s * s, 0)
+			end
+			local function armStep(a: Pose, b: Pose): number
+				local worst = 0
+				for _, j in { "RightShoulder", "LeftShoulder", "RightElbow", "LeftElbow" } do
+					local d = PoseGuard.maxStep({ [j] = a[j] } :: any, { [j] = b[j] } :: any)
+					worst = math.max(worst, d)
+				end
+				return worst
+			end
+			for _, fps in FPS_SET do
+				local dt = 1 / fps
+				for _, touchD in { 0, 3.0, 2.0, 1.4 } do
+					local w, lastMode, lastBall = 0, nil :: ArmReach.Mode?, nil :: Vector3?
+					local solve: { [string]: { number } } = {}
+					local frames: { Pose } = {}
+					local k: number? = nil
+					local hitPos: Vector3? = nil
+					local w0 = 0
+					local entered = false
+					local i = 0
+					while i < fps * 2 do
+						local s = i * dt
+						local ball = ballAt(s)
+						local vel = v0 - Vector3.new(0, g * s, 0)
+						local target: Vector3? = nil
+						if k == nil then
+							-- the touch fires on the frame after the ball enters a reach sphere (the hitbox edge); the drawn
+							-- ball on the touch's first frame: on its path (touchD 0), or re-drawn touchD from the shoulders'
+							-- midpoint on the same line (the echo's contact point: Studio 1.4)
+							local inside = (ball - spheres[1].center).Magnitude <= spheres[1].radius
+								or (ball - spheres[2].center).Magnitude <= spheres[2].radius
+							if inside and lastBall and entered then
+								k = #frames -- the touch frame: the last drawn before the touch's first frame
+								w0 = w
+								local drawn = if touchD == 0 then ball else mid + (ball - mid).Unit * touchD
+								hitPos = ArmReach.hitPoint("Block", lastMode, lastBall, w, drawn)
+							else
+								entered = entered or inside
+								local tau, at = ArmReach.preContact(
+									ball,
+									vel,
+									g,
+									spheres,
+									mid,
+									reach.PredictRadius,
+									reach.Lead,
+									reach.PredictSteps
+								)
+								local want = if tau and at then ArmReach.preWeight(tau, reach.Lead) else 0
+								if tau and at then
+									lastMode, lastBall = "Block", at
+								end
+								w = ArmReach.stepWeight(w, want, dt, reach.Release)
+								target = lastBall
+							end
+						end
+						if k then
+							local since = (#frames - k) * dt
+							w = ArmReach.postWeight(w0, since, reach.Release)
+							target = hitPos
+						end
+						local out = pose
+						if target and w > 1e-3 then
+							local targets = ArmReach.targets("Block", target, t, (reach.Offsets :: any).Block)
+							for _, side in ArmReach.Arms.Block do
+								local a, b, y, e =
+									ArmReach.solve(side, t, pose, targets[side], rig, reach.Soft, solve[side])
+								solve[side] = { a, b, y, e }
+								out = ArmReach.apply(out, side, a, b, y, e, w)
+							end
+						end
+						table.insert(frames, out)
+						if k and #frames >= k + 13 then
+							break
+						end
+						i += 1
+					end
+					expect.truthy(k ~= nil, `{fps} fps d {touchD}: the ball reaches the touch`)
+					local kk = k :: number
+					local worst, at = 0, 0
+					for f = kk + 1, kk + 12 do
+						local r = armStep(frames[f], frames[f + 1]) * fps
+						if r > worst then
+							worst, at = r, f - kk
+						end
+					end
+					local hold = armStep(frames[kk], frames[kk + 1])
+					print(
+						`[BlockDrive row 7] {fps} fps touch d {touchD}: w0 {fmt(w0)} arm peak {fmt(worst)} deg/s at k+{at}, k -> k+1 {fmt(
+							hold
+						)} deg`
+					)
+					expect.truthy(
+						worst <= RATE_BAR + 1e-6,
+						`{fps} fps d {touchD}: arms {fmt(worst)} deg/s <= 720`
+					)
+					expect.truthy(
+						hold <= 1, -- the hit-stop holds the pressed pose (fixed: <= 0.08; the drawn-ball target: 18-28)
+						`{fps} fps d {touchD}: the held frame {fmt(hold)} deg from the touch frame`
+					)
+				end
+			end
+		end
+	)
+
 	test(
 		"T-210 part A row 6: the wiring (blockHold, the prediction, the touches, checkpoint, Tune)",
 		function()
@@ -343,6 +494,10 @@ return function(test)
 			has("local wristY = st.source:rootCFrame().Position.Y + BLOCK_WRIST_UP", "live wrist = root + FK")
 			has('elseif mode == "Block" then\n\t\t\t-- T-210 part A', "the Block mode's prediction")
 			has("st.blockTc = if setTau then now + setTau else nil", "blockTc")
+			has(
+				"hit.pos = ArmReach.hitPoint(hit.mode, st.reachMode, st.reachBall, st.reachW, ballPos)",
+				"row 7: the touch holds the pressed point"
+			)
 			has("pose = PoseMath.add(pose, POSES.BlockPress, st.blockPress * st.blockOver)", "press x over")
 			has('blockTouchShot(ownState, outcome == "soft")', "own resolved block")
 			has(
