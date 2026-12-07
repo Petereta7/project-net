@@ -2898,3 +2898,38 @@ The reach audits (`auditReadCells` / `defenceCoverage`, recording only) ask the 
   46fe7f50cb3c) and `check_all` **PASS: all 7 checks** again (739 s; 1496 passed + 2037 cached + 0 unaffected + 3 pending = 3536).
 - **No Studio:** the play is unchanged in 960 sets, so no Studio row is owed.
 - **Next (B):** the SHARED POOL. T-229 part 2 (receive / set pins) is the top unclaimed item if no lane has taken it.
+
+### T-229 part 2 — IN PROGRESS, slice 1 of 3: BlockGlide + TeamDefence R-074 + TouchMath ×10 live twins, MatchLog R-070 no live scene (Coder B)
+- **Claim:** 45e37098 (part 2 = the `ReceivePre227` rows + the `SetT155` rows still pinned). Same method as part 1: the pinned row's body
+  is a function of its scene; the pinned row keeps the old scene under its pin; the twin `<old name> (live ball)` runs the same
+  assertions on today's Config. The scans were temporary rows, removed before this commit; their results are in the spec comments.
+- **First, which pins still hold** (both helpers made no-ops for one run, reverted): **31 pinned rows** (24 `ReceivePre227` + 9 `SetT155`;
+  JumpSet's "assign (Bot.SetByTempo 0)" is under both). **28 fail** on today's Config. **3 pass as is:** BotDriver "commitCheck =
+  commitDefence…", JumpSet "assign (Bot.SetByTempo 0)…" (both pins), SetterCall "MatchSim (flag 1, 30 / 60 / 144 fps)…".
+
+| row | pinned scene | live scene (scan) | mutant (pinned / live) |
+|---|---|---|---|
+| BlockGlide "blockReaim (BlockGlide 1)…" | seed 8500's first take-off under a set (Bot.ReceiveIntercept 0) | **seed 8502**, same finder | `BotBrain.reaimDelay` → 0 for the driver (the row keeps the real delay): caught / caught |
+| TeamDefence "R-074: an off-target pass gets a backup…" | pass (−30, 6, 4) → (−30, −8) in 0.9 s, SetT155 box | **same landing, 1.5 s** | `BotBrain.backupMeets` always met (the R-063 fix 1 bug): caught / caught |
+| TouchMath ×10 receive rows (level / ±90 / 45 / error 10° / power / drag / T-032 / T-033 / receiveApex / client prediction) | 52.9 / 16.3 / 16 (vy 52.752, flight 1.307 at TimeScale 1) | **83.333 / 18.3 / 40.598** (vy 73.183, flight **2.405 s** at 0.85 = the mean of the human's 2.36 / 2.45) | crossed numbers (each row on the other receive): 20 / 20 caught; `receiveApex` ignoring power: the 4 apex-by-power twins caught |
+| MatchLog R-070 regression + contrast | seed 8556 etc. | **no live scene** | — |
+
+- **BlockGlide scan:** seeds 8500–8560 on today's receive. The row passes on 14 (8502, 8504, 8517–8519, 8527, 8528, 8531, 8537, 8540,
+  8542, 8550, 8551, 8553). The other 47 fail "it glides": the crossing comes inside the read's delay window, so nothing glides (8500 is
+  one of them now). The mutant fails the row on every passing seed. The snapshot cache is keyed by seed + receive now.
+- **R-074 scan:** landing x −44..−16 × z −24..8 (step 2) × flight 0.6..1.6 s (step 0.1) = 2805 passes. 523 keep the property with
+  the mutant caught, **all at 1.4–1.6 s**: a 0.6–1.3 s pass reaches today's taller set box before the visible-touch time, so the "landed
+  by decideAt" property can't show. The old landing at 1.5 s is interior (all 8 landing neighbours and 1.4 / 1.6 s kept).
+- **TouchMath:** a `pair(name, fn(P))` helper registers each row twice (pinned numbers / live numbers, written out, not read back from
+  Config). The live receiveApex row floors the charge-0 apex at power 0.1 (0.25 × 40.598 × 0.4 = 4.06 is over MinApex 2). The pinned
+  rows listed in BallTime1 still run at TimeScale 1; the twins at today's 0.85 (so g 57.8 / k 0.17 in the T-032 twin).
+- **MatchLog R-070:** part 1's scan (slice 3c) already ran with **no pin at all**, today's spike and today's receive together, seeds
+  8500–8999: no `dropped` miss. So no live scene for part 2 either; a comment says so. Both pins stay.
+- **Files:** `tests/BlockGlide.spec.luau`, `tests/TeamDefence.spec.luau`, `tests/TouchMath.spec.luau`, `tests/MatchLog.spec.luau`
+  (comment). No `src` change.
+- **Checks:** `check_all` **PASS: all 7 checks** (363 passed + 3187 cached + 1 unaffected + 3 pending = 3554; 24 of 313 specs
+  affected). Default hash **c266769b → c266769b**.
+- **Left in part 2 (claim stays open):** slice 2 = SetT155: SetByTempo ×6 (tempoLaunch, A-108 (a), A-116 reach table, pinSlideTarget,
+  maxSet, R-148 MatchSim), SetCall assign 0, JumpSet assign 1. Slice 3 = ReceivePre227 scenes: BotDriver replan R-147, DrillRealism ×2,
+  Drills ×2, MatchFormat 2v2 seed, SetByTempo R-148 (both pins). The 3 rows that pass as is need no twin.
+- **No Studio** (tests only).

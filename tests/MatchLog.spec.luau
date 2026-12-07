@@ -114,6 +114,8 @@ end
 return function(test)
 	-- T-227: scenes built on the pre-T-227 pass (ArcHeight 16, 52.9 / 16.3); the taller fitted pass changes the play
 	-- (set options, timing, seeds), not the logic these rows check (tests/ReceivePre227)
+	-- T-229 part 2: no live scene on today's receive either: the part 1 scan below ran with no pin at all (today's spike
+	-- and today's receive together), seeds 8500-8999, and found no `dropped` miss; both pins stay
 	test = require("./ReceivePre227")(test, {
 		"R-070 contrast (T-129 / A-127): the same scene with the sticky intercept off drops the ball (else the row above is empty)",
 		"R-070 regression (seed 8556 frame 720 on the one ball (R-184); seed 8534 frame 1488 at Dive 14 + TimeScale 1 (T-140 / T-141); seed 8524 frame 1879 before T-141, seed 8523 frame 2014 before T-127, seed 8507 frame 2497 before R-153, seed 8506 frame 2429 before R-066 step 3, frame 2929 before R-075, seed 8512 frame 2435 before R-074): bot 5's covering pre-dive survives the spike's replan",

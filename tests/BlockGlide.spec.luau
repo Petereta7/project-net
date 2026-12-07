@@ -134,14 +134,17 @@ local function driftRun(side: number, drift: number, steer: boolean): (number, n
 end
 
 type Snap = { w: BotBrain.World, team: string, side: number }
-local snapCache: Snap? = nil
+-- T-229: keyed by seed + the receive in force (a ReceivePre227 row and its live twin see different rallies)
+local snapCache: { [string]: Snap } = {}
 
 -- A real 6v6 moment from MatchSim (as BlockReaim.spec): an attacker in the air under a live set.
-local function takeoffSnap(): Snap
-	if snapCache then
-		return snapCache
+local function takeoffSnap(seed: number): Snap
+	local key = `{seed}:{Tune.get("Receive.ArcHeight")}:{Tune.get("Receive.LongDistance")}`
+	local hit = snapCache[key]
+	if hit then
+		return hit
 	end
-	local sim = MatchSim.new({ fps = 60, teamSize = 6, seed = 8500, difficulty = 1 })
+	local sim = MatchSim.new({ fps = 60, teamSize = 6, seed = seed, difficulty = 1 })
 	local got: Snap? = nil
 	sim.onFrame = function(s: any)
 		local ball = s.ball
@@ -177,10 +180,19 @@ local function takeoffSnap(): Snap
 	if not ok then
 		error(err, 0)
 	end
-	assert(got, "no take-off under a set in 8 rallies")
-	snapCache = got
+	assert(got, `no take-off under a set in 8 rallies (seed {seed})`)
+	snapCache[key] = got
 	return got
 end
+
+-- T-229: the take-off scenes. PINNED_SEED is seed 8500's first take-off on the pre-T-227 receive (the pinned row);
+-- LIVE_SEED is found on today's receive by the same finder (first take-off under a set, Bot.ReceiveIntercept 0). Scan
+-- seeds 8500-8560: the row passes on 14 (8502, 8504, 8517-8519, 8527, 8528, 8531, 8537, 8540, 8542, 8550, 8551, 8553);
+-- the other 47 fail "it glides" (the crossing comes inside the read's delay window, so nothing glides; 8500 is one of
+-- them on today's receive). The no-delay mutant fails the row on every passing seed.
+local PINNED_SEED = 8500
+local LIVE_SEED = 8502
+local REAL_REAIM_DELAY = BotBrain.reaimDelay
 
 local function reaimRig(snap: Snap, bodies: { [number]: Body }, glides: { string }): BotDriver.ReaimAdapter
 	local attacking = if snap.team == "A" then "B" else "A"
@@ -208,11 +220,95 @@ local function reaimRig(snap: Snap, bodies: { [number]: Body }, glides: { string
 	}
 end
 
+-- The blockReaim row on one take-off scene (T-229: the pinned seed under ReceivePre227, a live seed on today's receive).
+local function reaimRow(snap: Snap)
+	local g0 = snap.w.now
+	local bp = BotBrain.blockReread(snap.w, snap.team, function(_id: number): number
+		return g0
+	end)
+	assert(bp, "a read")
+	withTunes({
+		["Bot.BlockGlide"] = 1,
+		["Bot.BlockReaimEvery"] = 0,
+		["Bot.GlideNoise"] = 0,
+		-- T-116: the delay row runs at the old reaction + latency (the default is 0 + 0)
+		["Bot.Reaction"] = 0.12,
+		["Bot.VirtualLatency"] = 0.06,
+	}, function()
+		-- one blocker 4 studs off the read's crossing, its box would peak there
+		local side = snap.side
+		-- each arc peaks at the read's crossing at the read's charge
+		local vy0 = BotBrain.launchVy(bp.charge, false)
+		local t0 = bp.crossAt - BotBrain.apexTime(vy0)
+		local function lone(z: number): Air
+			return blockAir(side, z, t0, bp.charge)
+		end
+		local far = body(side, lone(bp.cross.Z + 4))
+		local log: { string } = {}
+		local a = reaimRig(snap, { [7] = far }, log)
+		local st = BotDriver.newReaimState()
+		BotDriver.blockReaim(a, st, g0)
+		expect.equal(
+			BotDriver.airLean(far.air :: Air, g0 - (far.air :: Air).t0),
+			0,
+			"nothing before the delay"
+		)
+		local delay = REAL_REAIM_DELAY(1)
+		local g = g0
+		local changedAt: number? = nil
+		while g < g0 + delay + 0.1 and g < bp.crossAt do
+			g += 1 / 60
+			BotDriver.blockReaim(a, st, g)
+			if not changedAt and #log > 0 and string.match(log[#log], "^7 ") then
+				changedAt = g
+			end
+		end
+		expect.truthy(changedAt ~= nil, "it glides")
+		expect.truthy((changedAt :: number) >= g0 + delay - 1e-9, "not before reaimDelay")
+		local held = (far.air :: Air).steer :: { BotDriver.AirSteer }
+		-- R-184 (T-155 one ball, off tests/OldBall): the first glide is toward the crossing; on the faster ball the
+		-- crossing comes 0.44 s after the read, so inside this window the blocker also re-squares (side 0) once
+		-- its box is over it (seed 8500: -1 from tau 0.21, 0 from 0.31); it never steers away
+		expect.truthy(held[1].target.Z < 0, "toward the crossing (-Z)")
+		for i, e in held do
+			expect.truthy(e.target.Z <= 0, `steer {i}: never away from the crossing ({e.target.Z})`)
+		end
+
+		-- two blockers: one under the crossing, one 4 studs off; the off one stays square
+		local under = body(side, lone(bp.cross.Z))
+		local beside = body(side, lone(bp.cross.Z + 4))
+		local log2: { string } = {}
+		local a2 = reaimRig(snap, { [1] = under, [2] = beside }, log2)
+		local st2 = BotDriver.newReaimState()
+		g = g0
+		while g < g0 + delay + 0.1 and g < bp.crossAt do
+			BotDriver.blockReaim(a2, st2, g)
+			g += 1 / 60
+		end
+		for _, line in log2 do
+			expect.truthy(not (string.match(line, "^2 [-]?1$")), `the beside blocker stays square ({line})`)
+		end
+	end)
+	-- off (the default): no read, no steer
+	local off = body(snap.side, blockAir(snap.side, bp.cross.Z + 4, g0))
+	local log3: { string } = {}
+	withTunes({ ["Bot.BlockGlide"] = 0, ["Bot.BlockReaimEvery"] = 0 }, function()
+		local a3 = reaimRig(snap, { [3] = off }, log3)
+		local st3 = BotDriver.newReaimState()
+		for i = 0, 30 do
+			BotDriver.blockReaim(a3, st3, g0 + i / 60)
+		end
+	end)
+	expect.equal(#log3, 0, "BlockGlide 0: no world read, no glide")
+	expect.equal((off.air :: Air).steer, nil, "no steer")
+end
+
 return function(test)
 	-- T-227: scenes built on the pre-T-227 pass (ArcHeight 16, 52.9 / 16.3); the taller fitted pass changes the play
 	-- (set options, timing, seeds), not the logic these rows check (tests/ReceivePre227)
 	test = require("./ReceivePre227")(test, {
 		"blockReaim (BlockGlide 1): the side changes only after the read's delay; a covering mate keeps it square",
+		"T-229 mutation: blockReaim with no read delay fails the blockReaim row (pinned)",
 	})
 	test("steer: a release = carry; speed bounded; linear at accel toward the target", function()
 		local accel = Tune.get("Bot.AirAccel")
@@ -358,94 +454,26 @@ return function(test)
 		expect.truthy(m0 >= Tune.get("Bot.GlideKeep"), "no drift: square")
 	end)
 
-	test(
-		"blockReaim (BlockGlide 1): the side changes only after the read's delay; a covering mate keeps it square",
-		function()
-			local snap = takeoffSnap()
-			local g0 = snap.w.now
-			local bp = BotBrain.blockReread(snap.w, snap.team, function(_id: number): number
-				return g0
-			end)
-			assert(bp, "a read")
-			withTunes({
-				["Bot.BlockGlide"] = 1,
-				["Bot.BlockReaimEvery"] = 0,
-				["Bot.GlideNoise"] = 0,
-				-- T-116: the delay row runs at the old reaction + latency (the default is 0 + 0)
-				["Bot.Reaction"] = 0.12,
-				["Bot.VirtualLatency"] = 0.06,
-			}, function()
-				-- one blocker 4 studs off the read's crossing, its box would peak there
-				local side = snap.side
-				-- each arc peaks at the read's crossing at the read's charge
-				local vy0 = BotBrain.launchVy(bp.charge, false)
-				local t0 = bp.crossAt - BotBrain.apexTime(vy0)
-				local function lone(z: number): Air
-					return blockAir(side, z, t0, bp.charge)
-				end
-				local far = body(side, lone(bp.cross.Z + 4))
-				local log: { string } = {}
-				local a = reaimRig(snap, { [7] = far }, log)
-				local st = BotDriver.newReaimState()
-				BotDriver.blockReaim(a, st, g0)
-				expect.equal(
-					BotDriver.airLean(far.air :: Air, g0 - (far.air :: Air).t0),
-					0,
-					"nothing before the delay"
-				)
-				local delay = BotBrain.reaimDelay(1)
-				local g = g0
-				local changedAt: number? = nil
-				while g < g0 + delay + 0.1 and g < bp.crossAt do
-					g += 1 / 60
-					BotDriver.blockReaim(a, st, g)
-					if not changedAt and #log > 0 and string.match(log[#log], "^7 ") then
-						changedAt = g
-					end
-				end
-				expect.truthy(changedAt ~= nil, "it glides")
-				expect.truthy((changedAt :: number) >= g0 + delay - 1e-9, "not before reaimDelay")
-				local held = (far.air :: Air).steer :: { BotDriver.AirSteer }
-				-- R-184 (T-155 one ball, off tests/OldBall): the first glide is toward the crossing; on the faster ball the
-				-- crossing comes 0.44 s after the read, so inside this window the blocker also re-squares (side 0) once
-				-- its box is over it (seed 8500: -1 from tau 0.21, 0 from 0.31); it never steers away
-				expect.truthy(held[1].target.Z < 0, "toward the crossing (-Z)")
-				for i, e in held do
-					expect.truthy(e.target.Z <= 0, `steer {i}: never away from the crossing ({e.target.Z})`)
-				end
-
-				-- two blockers: one under the crossing, one 4 studs off; the off one stays square
-				local under = body(side, lone(bp.cross.Z))
-				local beside = body(side, lone(bp.cross.Z + 4))
-				local log2: { string } = {}
-				local a2 = reaimRig(snap, { [1] = under, [2] = beside }, log2)
-				local st2 = BotDriver.newReaimState()
-				g = g0
-				while g < g0 + delay + 0.1 and g < bp.crossAt do
-					BotDriver.blockReaim(a2, st2, g)
-					g += 1 / 60
-				end
-				for _, line in log2 do
-					expect.truthy(
-						not (string.match(line, "^2 [-]?1$")),
-						`the beside blocker stays square ({line})`
-					)
-				end
-			end)
-			-- off (the default): no read, no steer
-			local off = body(snap.side, blockAir(snap.side, bp.cross.Z + 4, g0))
-			local log3: { string } = {}
-			withTunes({ ["Bot.BlockGlide"] = 0, ["Bot.BlockReaimEvery"] = 0 }, function()
-				local a3 = reaimRig(snap, { [3] = off }, log3)
-				local st3 = BotDriver.newReaimState()
-				for i = 0, 30 do
-					BotDriver.blockReaim(a3, st3, g0 + i / 60)
-				end
-			end)
-			expect.equal(#log3, 0, "BlockGlide 0: no world read, no glide")
-			expect.equal((off.air :: Air).steer, nil, "no steer")
-		end
-	)
+	local REAIM_ROW =
+		"blockReaim (BlockGlide 1): the side changes only after the read's delay; a covering mate keeps it square"
+	test(REAIM_ROW, function()
+		reaimRow(takeoffSnap(PINNED_SEED))
+	end)
+	test(`{REAIM_ROW} (live ball)`, function()
+		reaimRow(takeoffSnap(LIVE_SEED))
+	end)
+	-- T-229 mutant: the driver re-aims with no read delay (BotBrain.reaimDelay -> 0; the row keeps the real delay)
+	for _, which in { "pinned", "live ball" } do
+		test(`T-229 mutation: blockReaim with no read delay fails the blockReaim row ({which})`, function()
+			local was = BotBrain.reaimDelay
+			BotBrain.reaimDelay = function(_d: number): number
+				return 0
+			end
+			local ok = pcall(reaimRow, takeoffSnap(if which == "pinned" then PINNED_SEED else LIVE_SEED))
+			BotBrain.reaimDelay = was
+			expect.truthy(not ok, "the no-delay mutant is caught")
+		end)
+	end
 
 	test(
 		"the Stillpoint map moves a gliding bot blocker exactly as its arc (lean + steer in the payload)",

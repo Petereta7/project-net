@@ -17,6 +17,13 @@ local expect = require("./expect")
 
 -- T-116: rows whose scenarios were built for the old human-like limits run with them on file (Bot.HumanLimits 1;
 -- perfect bots have more time, so these hand-made situations no longer arise at the defaults).
+-- T-229: the R-074 off-target pass on today's set box (the pinned row keeps (-30, -8) in 0.9 s under SetT155). Scan:
+-- landing x -44..-16 x z -24..8 (step 2) x flight 0.6..1.6 s (step 0.1), 2805 passes, kept where the row passes and the
+-- backupMeets-always-met mutant fails it: 523, every one at flight 1.4-1.6 s (a 0.6-1.3 s pass now reaches the taller
+-- box before the visible-touch time, so the backup presses into a live ball and the "landed" property can't show). The
+-- old landing at 1.5 s is interior (all 8 landing neighbours and 1.4 / 1.6 s kept).
+local R074_LIVE = { x = -30, z = -8, flight = 1.5 }
+
 local function humanLimits(fn: () -> ()): () -> ()
 	return function()
 		Tune.withOverrides({ ["Bot.HumanLimits"] = 1 }, fn)
@@ -75,11 +82,13 @@ return function(test)
 	-- T-225: the R-074 backup scene was built on the set box before T-225 (a taller box presses earlier, before the pass lands)
 	test = require("./SetT155")(test, {
 		"R-074: an off-target pass gets a backup with no attack option (no press: the ball has landed by the visible-touch time); on target none",
+		"T-229 mutation: backupMeets always met fails the R-074 off-target row (pinned)",
 	})
 	test = require("./BallTime1")(test, {
 		"pre-dive: only when the run is too late and the dive's hit window covers the predicted arrival",
 		"R-074: behind a human owner the backup is no setter / attacker; a steep serve is past its box by the visible-touch time: cover",
 		"R-074: an off-target pass gets a backup with no attack option (no press: the ball has landed by the visible-touch time); on target none",
+		"T-229 mutation: backupMeets always met fails the R-074 off-target row (pinned)",
 		"block window: one spike = blockPlan; a window centres the box on its crossing band",
 		"T-229 mutation: a block window planned on its last spike fails the block-window row",
 		"block window: hitter contacts half a step off the read stay well inside the box (< -0.3 studs)",
@@ -583,10 +592,11 @@ return function(test)
 		end)
 	)
 
-	test(
-		"R-074: an off-target pass gets a backup with no attack option (no press: the ball has landed by the visible-touch time); on target none",
-		humanLimits(function()
-			-- touch 2: our pass from (-30, 6, 4) comes down at (-30, 4.6, -8), out of system: the outside (5) sets.
+	-- T-229: the row is a function of its pass (landing x / z, flight); the pinned row keeps the pre-T-225 scene under
+	-- SetT155, the twin runs the same assertions on a pass found on today's set box (scan below).
+	local function r074Row(landX: number, landZ: number, flight: number)
+		do
+			-- touch 2: our pass from (-30, 6, 4) comes down at (landX, 4.6, landZ), out of system: the outside (5) sets.
 			local rally = {
 				possession = "A",
 				touches = 1,
@@ -597,8 +607,8 @@ return function(test)
 			}
 			local w = backupWorld(
 				Vector3.new(-30, 6, 4),
-				Vector3.new(-30, STAND + Config.Set.BoxUp, -8),
-				0.9,
+				Vector3.new(landX, STAND + Config.Set.BoxUp, landZ),
+				flight,
 				rally
 			)
 			local tasks = BotBrain.assign(w, "A", none)
@@ -630,8 +640,39 @@ return function(test)
 			local tasks2 = BotBrain.assign(backupWorld(Vector3.new(-30, 6, 4), onT, 1.8, rally), "A", none)
 			expect.equal(byKind(tasks2, "set"), 1, "the setter sets")
 			expect.equal(byKind(tasks2, "backup"), nil, "an on-target set by a safe setter")
+		end
+	end
+	local R074_ROW =
+		"R-074: an off-target pass gets a backup with no attack option (no press: the ball has landed by the visible-touch time); on target none"
+	test(
+		R074_ROW,
+		humanLimits(function()
+			r074Row(-30, -8, 0.9)
 		end)
 	)
+	test(
+		`{R074_ROW} (live ball)`,
+		humanLimits(function()
+			r074Row(R074_LIVE.x, R074_LIVE.z, R074_LIVE.flight)
+		end)
+	)
+	-- T-229 mutant: backupMeets always "met" (the R-063 fix 1 bug: a press into a ball that has landed)
+	for _, which in { "pinned", "live ball" } do
+		test(
+			`T-229 mutation: backupMeets always met fails the R-074 off-target row ({which})`,
+			humanLimits(function()
+				local was = BotBrain.backupMeets
+				BotBrain.backupMeets = function(...: any): boolean
+					return true
+				end
+				local ok = if which == "pinned"
+					then pcall(r074Row, -30, -8, 0.9)
+					else pcall(r074Row, R074_LIVE.x, R074_LIVE.z, R074_LIVE.flight)
+				BotBrain.backupMeets = was
+				expect.truthy(not ok, "the always-met mutant is caught")
+			end)
+		)
+	end
 
 	test(
 		"R-074 backupMeets: a box beside the path meets it; one far off, or after the ball lands, doesn't",
