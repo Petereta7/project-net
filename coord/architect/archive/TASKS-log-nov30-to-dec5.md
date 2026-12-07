@@ -826,3 +826,6 @@
 
 <!-- moved verbatim from the TASKS header, 12:05 AM PST Dec 7 -->
 **8:30 PM PST Dec 6 (live check-in):** **A dc09eda: the T-208 re-shoot** (live Studio, 39 / 39 touches; pictures sent to the human with the TiltSide / flip pick). **Q-169 → A-220** (ease the post-touch let-go; A-216 items 2 + 3 still owed) + **T-232** (bots on the drawn clock, lane A). A-219 (693de51): its re-run CI shard pending. B 83d2b83 (T-229 part 2 slice 2). C silent since 6:02 (T-212 part C).
+
+<!-- moved verbatim from the TASKS header, 1:13 AM PST Dec 7 -->
+**8:48 PM PST Dec 6 (scheduled check-in):** A-219 CI green (re-run shard). C back: **T-212 part C** delivered (f462761: Ready / split step / landings / take-off keys; its own CI cancelled by the next push, 828af10 covers it, running). **Q-170 → A-221** (keep the 720°/s guard on the take-off). B: T-229 part 2 slice 3 (828af10); **Q-171 → A-222 → T-233** (no first-ball pin attacks on today's Config: a regression, B first). Human picks open: `spike-fit-defence`, the receive TiltSide.
