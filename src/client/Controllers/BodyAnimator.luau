@@ -646,6 +646,22 @@ local function getState(character: Model): CharState?
 	return st
 end
 
+-- R-034: seconds of air left to the predicted touchdown (back at the take-off height, the float included; T-241 the
+-- jump kind's own cut). A-239's touchdown ankle flatten reads the same prediction.
+local function airLeft(st: CharState): number
+	local g = Workspace.Gravity
+	local cut = if st.takeoffRun
+		then Tune.get("Jump.RunFloatGravityCut")
+		else Tune.get("Jump.FloatGravityCut") -- T-241
+	return JumpMath.timeToLand(
+		st.source:rootCFrame().Position.Y - st.takeoffY,
+		st.source:velocity().Y,
+		g,
+		JumpMath.windowFromTime(Tune.get("Jump.FloatTime"), g, cut),
+		cut
+	)
+end
+
 -- R-034: squeeze the shot's post-contact keys so its unfold key lands Anim.SpikeLandMargin before the predicted touchdown
 -- (back at the take-off height, the float included). Key times are in the def's seconds, so tLand is converted.
 local function fitToAir(st: CharState, shot: OneShot, fit: { Contact: string, Unfold: string })
@@ -661,17 +677,7 @@ local function fitToAir(st: CharState, shot: OneShot, fit: { Contact: string, Un
 	if not contactT or not unfoldT or unfoldT <= contactT then
 		return
 	end
-	local g = Workspace.Gravity
-	local cut = if st.takeoffRun
-		then Tune.get("Jump.RunFloatGravityCut")
-		else Tune.get("Jump.FloatGravityCut") -- T-241
-	local tLand = JumpMath.timeToLand(
-		st.source:rootCFrame().Position.Y - st.takeoffY,
-		st.source:velocity().Y,
-		g,
-		JumpMath.windowFromTime(Tune.get("Jump.FloatTime"), g, cut),
-		cut
-	)
+	local tLand = airLeft(st)
 	local toDef = def.Duration / math.max(Tune.get(`Anim.OneShots.{shot.name}.Duration`), 1e-3)
 	local keys, dial = PoseMath.fitKeysToAir(
 		def.Keys,
@@ -2567,6 +2573,11 @@ local function stepCharacter(
 		pose = PoseMath.footPlant(pose)
 	elseif footLevel then
 		pose = PoseMath.footPlant(pose, true)
+	end
+	if inFlight then
+		-- A-239 (Q-186): the ankles level out over the last Anim.ToeClearTime before the predicted touchdown, so pointed
+		-- toes (FlightFall, a spike's unfold) never reach through the floor; the Landing shot then starts from level feet.
+		pose = PoseMath.toeClear(pose, PoseMath.toeClearWeight(airLeft(st), Tune.get("Anim.ToeClearTime")))
 	end
 	-- A-068: the dive's kick leg gets the §8 hip-extension exception from KickRise to the recovery start.
 	local kickHip: string? = nil

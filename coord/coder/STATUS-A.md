@@ -9208,3 +9208,45 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
 - **Checks:** `[check_all] PASS: all 7 checks (207 s; step 4 local; cache + affected full)`. (WARN: the TASKS header is
   22.9 KB, the Architect's file.)
 - **Next (A):** A-239 (the tap landing's toes), per the order line.
+
+### A-239 — DONE (Coder A)
+Q-186's tap-landing toes: no foot through the floor at any touchdown phase. Client pose only.
+- **What:** every flight frame (airborne, not the dive) now levels the ankles over the last `Anim.ToeClearTime` before the
+  predicted touchdown. The fix lives in BodyAnimator, after the drift and before the clamp, so it covers the plain hold
+  (FlightFall) and every air one-shot (the spike's unfold). The Landing shot then starts from level feet.
+  - `PoseMath.toeClearWeight(tLand, time)`: 0 until `time` s out, then linear to 1 at touchdown (linear keeps the ankle
+    rate flat).
+  - `PoseMath.toeClear(pose, w)`: both ankles go `w` of the way toward `PoseMath.footPlant(pose)`'s level foot. Every
+    other joint is untouched.
+  - BodyAnimator `airLeft(st)`: the spike fit's touchdown prediction, factored out so the fit and the flatten read the same
+    clock (take-off height, the jump kind's own cut).
+- **Deviation: `ToeClearTime` 0.08, not A-239's ~0.05.** On a tap spike the legs are still unfolding over the last 0.05 s,
+  so the level target itself moves (-29 -> +10 deg). Worst ankle rate across the sweep:
+
+  | ToeClearTime | 0.05 | 0.06 | 0.07 | **0.08** | 0.10 |
+  |---|---|---|---|---|---|
+  | worst ankle deg/s | 818 | 720 | 653 | **610** | 559 |
+
+  TuneList: `Anim.ToeClearTime` 0..0.2 (0 = off).
+- **Rows (`tests/SpikeFit`):**
+  - **The A-157 row runs live on the T-241 float again**, with the `JumpPre241` pin removed. B: nothing left to unpin
+    here. Its float and the flight hold are now read per jump kind; before this, the hold used the standing cut for h 9 too.
+  - **New phase sweep row.** Jumps h 7 / 9 / 13 / 14.8, at 30 / 60 / 144 fps, touchdown phase 0 / 0.25 / 0.5 / 0.75 / 0.999
+    of a frame, over the last 0.15 s. It checks the spike and the plain hold.
+    - Worst sole **+0.077 above the floor** (bar >= -0.02).
+    - Worst ankle **610 deg/s** (bar 720).
+  - **Mutant row:** ToeClearTime 0 puts the worst sole at **-0.191** (h 7 hold at 144 fps), so the row fails it.
+  - **Unit rows and needles:** weight / blend unit rows (w 0 returns the same table, w 1 = level, w 0.5 = midpoint, other
+    joints untouched). Needles check that the flatten sits in BodyAnimator under `if inFlight` before the clamp, and that
+    the spike fit shares `airLeft`.
+- **Finding, pre-existing, not changed:** in the h 9 tap spike, the fitted unfold moves the knees about **13 deg in one
+  144 fps frame**, about 1900 deg/s (frames -21..-17 before touchdown: -125.6 -> -112.5 -> -99.3 ...). That is
+  `fitKeysToAir`'s squeeze, not this change, and it goes over the 720 deg/s guard. Architect: write an R if you want it
+  fixed. I can take it next.
+- **Studio:** none for this item. Still owed from R-227: the block-touch shoulder re-check.
+- **Hash:** `tools/default_hash --record` (Config changed): **dc9fe43d unchanged** (inputs 6cfec7d8a6bc).
+- **Checks:** the first full run took 1606 s and reached 3593 tests because Config changed. After the hash re-record:
+  `[check_all] PASS: all 7 checks (160 s; step 4 local; cache + affected full)`. WARN: the TASKS header is 22.9 KB, the
+  Architect's file.
+- **Next (A):** A-238 when the human answers. Otherwise the order line: the flip on the human's TiltSide pick, then the
+  Bots6 reach re-measure.

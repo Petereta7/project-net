@@ -1813,6 +1813,12 @@ local Config = {
 		SpikeLandMargin = 0.04,
 		-- ... but never faster than this fraction of the authored timing (shorter air: the scrunch dial fades to 0 instead).
 		SpikeFitMinScale = 0.45,
+		-- A-239 (Q-186) TUNE: over the last ToeClearTime s before the predicted touchdown every flight frame's ankles turn
+		-- linearly to the level-foot pitch (PoseMath.toeClear), so the pointed toes never reach through the floor (FlightFall's
+		-- toes hang ~0.25 below the standing sole; level feet land 0.08-0.09 above it). 0.08, not A-239's ~0.05: a tap spike's
+		-- legs are still unfolding then, so the level target itself moves (-29 -> +10 deg) and 0.05 turned the ankle 818 deg/s
+		-- (0.06: 720, 0.07: 653, 0.08: 610; tests/SpikeFit A-239 sweep, worst of 30 / 60 / 144 fps).
+		ToeClearTime = 0.08,
 		-- T-077 human TUNE: hitting-arm travel x1/speed, start times unchanged; 1 = the T-076 timing (Spike.FastJoints).
 		-- T-078 human: SPIKED whip, 1.5 -> 2.5, and the arm's delays scale too (OneShots.Spike.FastJointsScaleDelays).
 		SpikeArmSpeed = 2.5,

@@ -390,6 +390,30 @@ function PoseMath.lerpPoseMemo(memo: LerpMemo, a: Pose, b: Pose, t: number): Pos
 	return out
 end
 
+-- A-239 (Q-186): the touchdown ankle flatten's weight, `tLand` s of air left: 0 until `time` s before touchdown, then
+-- linear to 1 at touchdown (linear keeps the ankles' rate constant: their swing / `time`). `time` <= 0 = off until landed.
+function PoseMath.toeClearWeight(tLand: number, time: number): number
+	if time <= 0 then
+		return if tLand <= 0 then 1 else 0
+	end
+	return math.clamp(1 - tLand / time, 0, 1)
+end
+
+-- A-239: both ankles turned `w` of the way from the pose's own toward the level foot (PoseMath.footPlant of the same
+-- pose), so a pointed foot flattens as the floor comes up; every other joint unchanged. w <= 0 returns `pose` itself.
+function PoseMath.toeClear(pose: Pose, w: number): Pose
+	if w <= 0 then
+		return pose
+	end
+	local level = PoseMath.footPlant(pose)
+	local out: Pose = table.clone(pose)
+	for _, side in SIDES do
+		local ankle = SIDE_ANKLE[side]
+		out[ankle] = PoseMath.lerpJoint(pose[ankle], level[ankle], math.min(w, 1))
+	end
+	return out
+end
+
 -- Layer `pose` over `base` with `weight` 0..1: joints `pose` names move toward it, every other joint keeps `base`.
 function PoseMath.blend(base: Pose, pose: Pose, weight: number): Pose
 	local out: Pose = table.clone(base)

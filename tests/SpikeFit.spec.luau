@@ -12,6 +12,7 @@ local TuneList = require("../src/shared/TuneList")
 local RigBalance = require("./RigBalance")
 local RigFK = require("./RigFK")
 local expect = require("./expect")
+local fs = require("@lune/fs")
 
 local POSES: { [string]: PoseMath.Pose } = {}
 for name, def in Config.Anim.Poses do
@@ -80,12 +81,9 @@ local function pitch(pose: PoseMath.Pose, name: string): number
 end
 
 return function(test)
-	-- T-241: the standing tap's last 60 fps frame now falls 0.2 ms before touchdown (root 0.009 up), where the unfolded
-	-- landing pose's toes reach 0.254 below the floor (0.25 below the standing sole: they land first). A pose finding
-	-- for lane A (Q in coord/coder/QUESTIONS.md); the row keeps checking the T-235 jump's frames until then.
-	test = require("./JumpPre241")(test, {
-		"A-157 tuck on (dial 1), live flight hold: a tap spike unfolds to knees >= 150 before touchdown - 0.05, lands within 5 deg of the hold, feet never below the floor",
-	})
+	-- T-241 pinned the A-157 row to the T-235 jump (the standing tap's last 60 fps frame fell 0.2 ms before touchdown,
+	-- where the unfolded landing pose's toes reached 0.254 below the floor). A-239 (Q-186): BodyAnimator levels the ankles
+	-- over the last Anim.ToeClearTime before touchdown (PoseMath.toeClear), so the row runs live on the T-241 float again.
 	test("timeToLand: the R-034 rows (g 196.2, w 24.0345, c 0.5, ±0.002)", function()
 		for _, r in
 			{
@@ -236,15 +234,25 @@ return function(test)
 		HingeRate = FLIGHT_TUNE.HingeRate,
 		HingeMax = FLIGHT_TUNE.HingeMax,
 	}
-	local function liveHold(t: number): PoseMath.Pose
-		return PoseMath.flightPose(FLIGHT, JumpMath.vyAfter(0, t, G, W, CUT), FLIGHT_TUNE.FullVy)
+	-- the flight hold `t` s after an apex press at `h` (A-239: on that jump kind's own float; it read the standing one)
+	local function holdFor(h: number): (number) -> PoseMath.Pose
+		local w, c = floatOf(h)
+		return function(t: number): PoseMath.Pose
+			return PoseMath.flightPose(FLIGHT, JumpMath.vyAfter(0, t, G, w, c), FLIGHT_TUNE.FullVy)
+		end
 	end
-	-- One drawn frame `t` s after the press: (the spike over `holdAt(t)`) + drift, and the hold + drift alone.
+	-- One drawn frame `t` s after the press: (the spike over `holdAt(t)`) + drift, and the hold + drift alone; then, as
+	-- BodyAnimator does on every flight frame, the A-239 touchdown ankle flatten (PoseMath.toeClear, `tLand - t` s left).
 	local function liveFrame(h: number, tLand: number, t: number, holdAt: (number) -> PoseMath.Pose)
-		local drift = PoseMath.flightDrift(JumpMath.airTime(h, G, W, CUT) / 2 + t, 0, 1, 1, DRIFT)
+		local w, c = floatOf(h)
+		local drift = PoseMath.flightDrift(JumpMath.airTime(h, G, w, c) / 2 + t, 0, 1, 1, DRIFT)
 		local hold = holdAt(t)
-		return PoseMath.addRaw(sample(tLand, Config.Anim.SpikeScrunch, t, hold), drift),
-			PoseMath.addRaw(liveHold(t), drift)
+		local toe = PoseMath.toeClearWeight(tLand - t, Tune.get("Anim.ToeClearTime"))
+		return PoseMath.toeClear(
+			PoseMath.addRaw(sample(tLand, Config.Anim.SpikeScrunch, t, hold), drift),
+			toe
+		),
+			PoseMath.toeClear(PoseMath.addRaw(holdFor(h)(t), drift), toe)
 	end
 	local function knees(pose: PoseMath.Pose): ({ [string]: number }, PoseMetrics.Rig)
 		local rig, joints = RigFK.fk(pose, true, "T062")
@@ -263,7 +271,7 @@ return function(test)
 				local best = { Left = 0, Right = 0 }
 				for f = 0, math.floor(tLand * FPS) do
 					local t = f / FPS
-					local pose = liveFrame(h, tLand, t, liveHold)
+					local pose = liveFrame(h, tLand, t, holdFor(h))
 					local k, rig = knees(pose)
 					if t <= tLand - UNFOLD_BY + 1e-9 then
 						for s, v in k do
@@ -271,8 +279,7 @@ return function(test)
 						end
 					end
 					-- 3. the root is h + riseAfter(0, t) above its standing height; FK stands the rig with its feet on Y 0
-					-- T-235: 0.02 (was 1e-6). The whole-jump float lands slower, so on the tap's last frame before touchdown
-					-- (6 ms out, root 0.234 up) the unfolded toes reach 0.017 below the floor: they land first.
+					-- (A-239's bar: >= floor - 0.02; T-235 had found the unfolded toes 0.017 below on its last frame)
 					local floor = -(h + JumpMath.riseAfter(0, t, G, w, c))
 					local sole = RigBalance.soleY(rig)
 					expect.truthy(
@@ -284,7 +291,7 @@ return function(test)
 					expect.truthy(v >= KNEE_OPEN, `h {h} {s}: most open knee {v} by touchdown - {UNFOLD_BY}`)
 				end
 				-- 2. at touchdown the knees are the hold's own (both with the drift on)
-				local pose, holdPose = liveFrame(h, tLand, tLand, liveHold)
+				local pose, holdPose = liveFrame(h, tLand, tLand, holdFor(h))
 				local k, kh = knees(pose), knees(holdPose)
 				for _, s in { "Left", "Right" } do
 					expect.truthy(
@@ -302,7 +309,7 @@ return function(test)
 			for _, h in { 7, 9 } do
 				local w, c = floatOf(h)
 				local tLand = JumpMath.timeToLand(h, 0, G, w, c)
-				local live = knees((liveFrame(h, tLand, tLand, liveHold)))
+				local live = knees((liveFrame(h, tLand, tLand, holdFor(h))))
 				local apex = knees((liveFrame(h, tLand, tLand, function()
 					return POSES.Airborne
 				end)))
@@ -315,4 +322,135 @@ return function(test)
 			end
 		end
 	)
+
+	-- A-239 (Q-186): no toe through the floor at any touchdown phase. The tap (7 standing, 9 running) and the full jumps
+	-- (13 / 14.8), the spike's frames and the plain flight hold's, at 30 / 60 / 144 fps with the last frame before
+	-- touchdown 0 / 0.25 / 0.5 / 0.75 / 0.999 of a frame out: every sole >= floor - 0.02, and the ankles (pitch / roll,
+	-- the flatten's own turn) <= 720 deg/s frame to frame over the last 0.15 s. Returns the worst sole margin and rate.
+	local TOE_FLOOR, ANKLE_RATE = 0.02, 720
+	local function touchdownSweep(): (number, number, string, string)
+		local worstSole, worstRate, at, rateAt = math.huge, 0, "", ""
+		for _, h in { 7, 9, 13, 14.8 } do
+			local w, c = floatOf(h)
+			local tLand = JumpMath.timeToLand(h, 0, G, w, c)
+			for _, fps in { 30, 60, 144 } do
+				for _, phase in { 0, 0.25, 0.5, 0.75, 0.999 } do
+					local prev: { PoseMath.Pose }? = nil
+					local k = math.ceil(0.15 * fps)
+					while k >= 0 do
+						local t = tLand - (phase + k) / fps
+						k -= 1
+						if t >= 0 then
+							local spike, plain = liveFrame(h, tLand, t, holdFor(h))
+							local floor = -(h + JumpMath.riseAfter(0, t, G, w, c))
+							local now = { spike, plain }
+							for i, pose in now do
+								local tag = `h {h} {fps} fps phase {phase} t {string.format("%.4f", t)} {if i
+										== 1
+									then "spike"
+									else "hold"}`
+								local m = RigBalance.soleY((RigFK.fk(pose, true, "T062"))) - floor
+								if m < worstSole then
+									worstSole, at = m, tag
+								end
+								if prev then
+									for _, a in { "LeftAnkle", "RightAnkle" } do
+										local p0, p1 = (prev[i] :: any)[a] or {}, (pose :: any)[a] or {}
+										for _, ax in { "pitch", "roll" } do
+											local r = math.abs((p1[ax] or 0) - (p0[ax] or 0)) * fps
+											if r > worstRate then
+												worstRate, rateAt = r, `{tag} {a} {ax}`
+											end
+										end
+									end
+								end
+							end
+							prev = now
+						end
+					end
+				end
+			end
+		end
+		return worstSole, worstRate, at, rateAt
+	end
+
+	test(
+		"A-239: touchdown phase sweep (7 / 9 / 13 / 14.8, 30 / 60 / 144 fps, phase 0..1 frame): soles >= floor - 0.02, ankles <= 720 deg/s",
+		function()
+			expect.equal(Tune.get("Anim.ToeClearTime"), 0.08)
+			local sole, rate, at, rateAt = touchdownSweep()
+			print(
+				`[SpikeFit A-239] worst sole {string.format("%.3f", sole)} above the floor ({at}), ankles {string.format(
+					"%.0f",
+					rate
+				)} deg/s ({rateAt})`
+			)
+			expect.truthy(sole >= -TOE_FLOOR, `sole {sole} below the floor at {at}`)
+			expect.truthy(rate <= ANKLE_RATE, `ankles {rate} deg/s`)
+		end
+	)
+
+	test("A-239 mutation: no flatten (ToeClearTime 0) puts the toes through the floor", function()
+		local sole, rate, at, rateAt = Tune.withOverrides({ ["Anim.ToeClearTime"] = 0 } :: any, function()
+			return touchdownSweep()
+		end)
+		print(
+			`[SpikeFit A-239 mutant] no flatten: worst sole {string.format("%.3f", sole)} ({at}), ankles {string.format(
+				"%.0f",
+				rate
+			)} deg/s ({rateAt})`
+		)
+		expect.truthy(sole < -0.1, `no flatten: worst sole {sole}`)
+	end)
+
+	test("A-239: toeClearWeight / toeClear rows + the BodyAnimator wiring", function()
+		for _, r in
+			{
+				{ 1, 0.05, 0 },
+				{ 0.05, 0.05, 0 },
+				{ 0.025, 0.05, 0.5 },
+				{ 0, 0.05, 1 },
+				{ -0.1, 0.05, 1 },
+				{ 0.01, 0, 0 },
+				{ 0, 0, 1 },
+			}
+		do
+			expect.near(PoseMath.toeClearWeight(r[1], r[2]), r[3], 1e-9, `({r[1]}, {r[2]})`)
+		end
+		local fall = POSES.FlightFall
+		expect.truthy(PoseMath.toeClear(fall, 0) == fall, "w 0 = the pose itself")
+		local level, full = PoseMath.footPlant(fall), PoseMath.toeClear(fall, 1)
+		local half = PoseMath.toeClear(fall, 0.5)
+		for _, a in { "LeftAnkle", "RightAnkle" } do
+			expect.near(full[a].pitch or 0, level[a].pitch or 0, 1e-9, a .. " w 1 = level")
+			expect.near(
+				half[a].pitch or 0,
+				((fall[a].pitch or 0) + (level[a].pitch or 0)) / 2,
+				1e-9,
+				a .. " w 0.5"
+			)
+		end
+		for name, jp in fall do
+			if name ~= "LeftAnkle" and name ~= "RightAnkle" then
+				expect.truthy(half[name] == jp, name .. " untouched")
+			end
+		end
+		local src = fs.readFile("src/client/Controllers/BodyAnimator.luau")
+		local flat = string.find(
+			src,
+			'pose = PoseMath.toeClear(pose, PoseMath.toeClearWeight(airLeft(st), Tune.get("Anim.ToeClearTime")))',
+			1,
+			true
+		)
+		local gate = string.find(src, "\tif inFlight then\n\t\t-- A-239", 1, true)
+		local clamp = string.find(src, "else PoseMath.clampPose(pose, cocking, kickHip)", 1, true)
+		expect.truthy(
+			flat and gate and clamp and gate < flat and flat < clamp,
+			"flight frames flatten before the clamp"
+		)
+		expect.truthy(
+			string.find(src, "local tLand = airLeft(st)", 1, true) ~= nil,
+			"the spike fit shares airLeft"
+		)
+	end)
 end
