@@ -53,7 +53,12 @@
 --      (the Root offset, net of the step-close's own step back: footLayer walks the hips home with the feet at
 --      HipSpeed by its spec; printed) <= HipStep x dt a frame and the legs <= LegRate x dt, asserted on Rigid 0 (live);
 --      Rigid 1 printed, its hips under a third of the old snap's (its residuals: R-223 item 4, A-224 (2), gated). The old let-go (the mutant: the
---      body's shift and the rigid Root drop back in one frame, the weight dropped under the echo) fails it.
+--      body's shift and the rigid Root drop back in one frame, the weight dropped under the echo) fails it. R-225 item 2:
+--      the step back's own travel a frame (subtracted from the hips) <= HipSpeed x dt, asserted on both paths; the mutant
+--      (`snapStepBack`: the step back lands in one frame, Rigid 1's step-close) fails it.
+-- 72b. R-225 item 1: row 72 at every input timing: release -3 / -1 / 0 / +1 / +3 x echo +1 / +3 / lag 0.1 (60 fps frames
+--      counted in seconds), one test per fps x path, the same bars (Rigid 0 asserted, Rigid 1 printed) from the later of
+--      the release / the touch; the step back's bar on both.
 -- 70a. the fixture's move: the logged contact, carried by ROOT * root:Inverse(), sits on the stored path at its time;
 --      every Receive enters the box at its logged touch; the facing dropped (translation only) moves contacts off.
 
@@ -390,8 +395,15 @@ local function letGoHips(
 	fps: number,
 	label: string,
 	from: number
-): { hip: number, hipName: string, feet: number, feetName: string }
-	local out = { hip = 0, hipName = "-", feet = 0, feetName = "-" }
+): {
+	hip: number,
+	hipName: string,
+	feet: number,
+	feetName: string,
+	held: number,
+	heldName: string,
+}
+	local out = { hip = 0, hipName = "-", feet = 0, feetName = "-", held = 0, heldName = "-" }
 	local touch: number? = nil
 	for _, f in frames do
 		touch = touch or f.touch
@@ -403,7 +415,13 @@ local function letGoHips(
 			if k >= from then
 				local feet = rootOffset(f.afterFeet) - rootOffset(last.afterFeet)
 				local h = (rootOffset(f.pose) - rootOffset(last.pose) - feet).Magnitude
-				if h > out.hip then
+				if f.held then
+					-- R-225: an echo before (or on) the release frame still finds the platform: the hit holds the body
+					-- (driven, the approach's HipSpeed) until the hold's end, where the let-go starts
+					if h > out.held then
+						out.held, out.heldName = h, `{label} k{k}`
+					end
+				elseif h > out.hip then
 					out.hip, out.hipName = h, `{label} k{k}`
 				end
 				if feet.Magnitude > out.feet then
@@ -1221,6 +1239,7 @@ return function(test)
 				local dt = 1 / fps
 				local hipBar = P.HipStep * dt + 1e-4
 				local legBar = ReceiveContact.legBar(dt, P) + 1e-3
+				local feetBar = P.HipSpeed * dt + 1e-4
 				local release, echo = math.ceil(fps / 60), math.floor(3 * fps / 60 + 0.5)
 				for _, rigid in { 0, 1 } do
 					local hip, hipName, leg, legName, n, fall = 0, "-", 0, "-", 0, 0
@@ -1262,6 +1281,11 @@ return function(test)
 						if rigid == 0 and sp.leg > legBar then
 							table.insert(fails, `Rigid {rigid} @ {fps}: legs {sp.leg} ({sp.legName})`)
 						end
+						-- R-225 item 2: the step back's own travel (subtracted from the hips above) has its own bar: footLayer
+						-- walks the hips home at HipSpeed by its spec (Rigid 0 has no step-close: 0 there)
+						if wd.feet > feetBar then
+							table.insert(fails, `Rigid {rigid} @ {fps}: step back {wd.feet} ({wd.feetName})`)
+						end
 						o.snapLetGo = true
 						local mf = RigidDrive.run(c[2], fps, o)
 						mHip = math.max(mHip, letGoHips(mf, fps, c[1], release).hip)
@@ -1300,11 +1324,165 @@ return function(test)
 					)
 				end
 			end
+			-- R-225 item 2 mutant: a step back that lands in one frame (Rigid 1: the only path with a step-close) fails the
+			-- step back's bar
+			local mFeet, mName = 0, "-"
+			for _, fps in { 60 } do
+				for _, c in cases() do
+					local o = table.clone(c[3]) :: any
+					o.release, o.echo, o.span = math.ceil(fps / 60), math.floor(3 * fps / 60 + 0.5), 2.2
+					o.snapStepBack = true
+					local wd = letGoHips(RigidDrive.run(c[2], fps, o), fps, c[1], o.release)
+					if wd.feet / (P.HipSpeed / fps) > mFeet then
+						mFeet, mName = wd.feet / (P.HipSpeed / fps), `{wd.feetName} @ {fps}`
+					end
+				end
+			end
+			table.insert(
+				lines,
+				string.format(
+					"[snap step back mutant: the step back's travel %.2f x HipSpeed x dt (%s)]",
+					mFeet,
+					mName
+				)
+			)
 			print("[A-220] row 72 (the live let-go):" .. NL .. table.concat(lines, NL))
+			expect.truthy(mFeet > 1 + 1e-3, `the snap step back passes the step back's bar ({mFeet})`)
 			expect.truthy(#fails == 0, table.concat(fails, NL))
 		end,
 		{ slow = true }
 	)
+
+	-- R-225 item 1: the let-go's input timing (TASKS standing rule 3): the press release and the touch echo at every offset
+	-- A-220 named, counted in seconds (60 fps frames x 1/60, rounded to the fps's own frames; a non-zero offset never rounds
+	-- to 0, so -1 at 30 fps is one 30 fps frame). Release -3 / -1 (let go before the touch: BodyRelease with no hit, then
+	-- the echo with no rcTarget, `not bodyHeld`), 0, +1, +3; echo +1, +3 and IncomingReplicationLag 0.1 (0.1 s after the
+	-- touch). (release +3, echo +1) is the echo before the release (the rcHit hold, then clearRc(true) + bw 0 at its end).
+	-- Hips from the later of the release / the touch, legs from the touch, the step back's travel on every frame. An echo on
+	-- or before the release frame still finds the platform: its hold frames (RigidDrive `held`) are driven by the hit, so
+	-- they keep the approach's HipSpeed (asserted on Rigid 0) and the HipStep let-go counts from the hold's end. One test
+	-- per fps x path (each runs 15 offset pairs x the 36 cases; CI's slow shards balance them).
+	local function offsetFrames(r60: number, fps: number): number
+		if r60 == 0 then
+			return 0
+		end
+		local n = math.max(1, math.floor(math.abs(r60) * fps / 60 + 0.5))
+		return if r60 < 0 then -n else n
+	end
+	for _, fps in FPS do
+		for _, rigid in { 0, 1 } do
+			test(
+				`row 72b (R-225): the let-go at every release (-3 .. +3) x echo (+1, +3, lag 0.1), {fps} fps Rigid {rigid}: `
+					.. (
+						if rigid == 0
+							then "hips <= HipStep, legs <= 720 deg/s, step back <= HipSpeed"
+							else "printed; step back <= HipSpeed"
+					),
+				function()
+					local P = Config.Anim.ReceiveContact
+					local dt = 1 / fps
+					local hipBar = P.HipStep * dt + 1e-4
+					local legBar = ReceiveContact.legBar(dt, P) + 1e-3
+					local feetBar = P.HipSpeed * dt + 1e-4
+					local heldBar = P.HipSpeed * dt + 1e-4 -- the hit's hold: driven (the approach's cap, rows 68b / 68d)
+					local lines, fails = {}, {}
+					local echoes = {
+						{ "+1", offsetFrames(1, fps) },
+						{ "+3", offsetFrames(3, fps) },
+						{ "lag 0.1", math.floor(0.1 * fps + 0.5) },
+					}
+					for _, r60 in { -3, -1, 0, 1, 3 } do
+						for _, e in echoes do
+							local release, echo = offsetFrames(r60, fps), e[2] :: number
+							local from = math.max(release, 0)
+							local hip, hipName, leg, legName, feet, feetName, n = 0, "-", 0, "-", 0, "-", 0
+							local held, heldName = 0, "-"
+							for _, c in cases() do
+								local o = table.clone(c[3]) :: any
+								o.perHand = rigid == 0
+								o.release, o.echo, o.span = release, echo, 2.2
+								local fr = RigidDrive.run(c[2], fps, o)
+								local touched = false
+								for _, f in fr do
+									touched = touched or f.touch ~= nil
+								end
+								local tag = `{c[1]} r{release} e{echo}`
+								if not touched then
+									table.insert(fails, `{tag}: no touch`)
+									continue
+								end
+								if fr[#fr].t >= T0 + 2.2 - 2 * dt then
+									table.insert(fails, `{tag}: the let-go never ends`)
+								end
+								local wd = letGoHips(fr, fps, c[1], from)
+								local sp = split(fr, fps, 0, math.huge, c[1])
+								n += 1
+								if wd.hip > hip then
+									hip, hipName = wd.hip, wd.hipName
+								end
+								if wd.feet > feet then
+									feet, feetName = wd.feet, wd.feetName
+								end
+								if wd.held > held then
+									held, heldName = wd.held, wd.heldName
+								end
+								if sp.leg > leg then
+									leg, legName = sp.leg, sp.legName
+								end
+								if rigid == 0 and wd.hip > hipBar then
+									table.insert(fails, `{tag}: hips {wd.hip} ({wd.hipName})`)
+								end
+								if rigid == 0 and wd.held > heldBar then
+									table.insert(fails, `{tag}: held hips {wd.held} ({wd.heldName})`)
+								end
+								if rigid == 0 and sp.leg > legBar then
+									table.insert(fails, `{tag}: legs {sp.leg} ({sp.legName})`)
+								end
+								if wd.feet > feetBar then
+									table.insert(fails, `{tag}: step back {wd.feet} ({wd.feetName})`)
+								end
+							end
+							table.insert(
+								lines,
+								string.format(
+									"release %+d (%+d at 60) echo %s (%+d), %d cases: hips %.3f (%s), legs %.2f (%s), step back %.3f (%s); held by the hit %.3f (%s)",
+									release,
+									r60,
+									e[1] :: string,
+									echo,
+									n,
+									hip,
+									hipName,
+									leg,
+									legName,
+									feet,
+									feetName,
+									held,
+									heldName
+								)
+							)
+						end
+					end
+					print(
+						string.format(
+							"[R-225] row 72b, %d fps Rigid %d (bars: hips %.3f, legs %.1f%s; step back %.3f; held %.3f):",
+							fps,
+							rigid,
+							hipBar,
+							legBar,
+							if rigid == 0 then "" else ", printed",
+							feetBar,
+							heldBar
+						)
+							.. NL
+							.. table.concat(lines, NL)
+					)
+					expect.truthy(#fails == 0, table.concat(fails, NL))
+				end,
+				{ slow = true }
+			)
+		end
+	end
 
 	test(
 		"row 68d (A-219, Rigid 0 included): the legs <= 720 deg/s over touch -16 .. +4 on the live path",

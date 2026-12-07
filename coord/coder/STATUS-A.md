@@ -8643,3 +8643,42 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 7 checks (810 s; step 4 local; cache + affected 59 of 316 specs)`;
   `test_all: PASS 424 passed + 3177 cached + 1 unaffected + 2 pending = the plain count (3604)`.
 - **Next (A):** A-216 items 2 + 3 (one-step step-close; near foot on the ungated ramp), then the order line.
+
+### R-225 — the let-go at every input timing (row 72b: 15 release × echo pairs × 36 cases × 30 / 60 / 144, Rigid 0 green), the step back's own bar + its mutant, `at(0)` solved once (Coder A)
+- **Item 1, row 72b (new, 6 slow tests: one per fps × path, so CI's shards balance them; 45–240 s each).** Release −3 / −1 / 0 / +1 / +3
+  × echo +1 / +3 / lag 0.1, the 60 fps offsets counted in seconds and rounded to each fps's own frames. A non-zero offset never rounds to
+  0, so −1 at 30 fps is one 30 fps frame. Release frames: 30 fps −2 / −1 / 0 / +1 / +2; 60 fps −3 / −1 / 0 / +1 / +3; 144 fps −7 / −2 / 0 /
+  +2 / +7. Echo frames: 30 fps +1 / +2 / +3; 60 fps +1 / +3 / +6; 144 fps +2 / +7 / +14. (release +3, echo +1) is the "echo before
+  the release" order. Hips from the later of the release / the touch, legs from the touch.
+  - **`RigidDrive`:** `release` may now be negative. The touch frame is found first by the loop's own sweep (it depends on the ball and the
+    root, not the press), so the press lets go before the touch. That runs the BodyRelease path with no hit, and then the echo arrives
+    with no `rcTarget` (`not bodyHeld`). Nil / non-negative `release` takes the old path (row 72 is unchanged).
+  - **Rigid 0 (live), all 15 pairs:** hips **0.200 / 0.100 / 0.042** = HipStep · dt, legs **24.00 / 12.00 / 5.00** = LegRate · dt, at
+    30 / 60 / 144. **Asserted.**
+  - **One frame needed a decision; please check it.** The first run failed one frame at 60 fps: release +1 and echo +1 on the same frame
+    gave 0.1017 vs the 0.1001 bar (flat-left arm −0.17, k1). That echo arrives before the release's `clearRc`, so it still finds the
+    platform: the `rcHit` hold **drives** the body (A-220's third path). That frame is the approach continuing under the hit, not the
+    let-go. So `RigidDrive` frames now carry `held` (= `bodyHeld`). Held frames are judged against the driven cap, HipSpeed · dt
+    (asserted on Rigid 0: worst **0.200 / 0.102 / 0.042**; only that one k1 frame is over HipStep). The HipStep bar starts at the hold's
+    end, where `clearRc(true)` + `bw = 0` starts the let-go. Over it: 0.200 / 0.100 / 0.042. This applies only when echo ≤ release
+    (+1/+1, +3/+1, +3/+3 and their 30 / 144 equivalents). If you want HipStep on the hold frames as well, that is a change to the hold, not
+    to the row: tell me and I'll cap it.
+  - **Rigid 1 (printed, off live; first run, held frames still counted in the hips):** hips worst **0.687 / 0.357 / 0.218**, legs
+    **34.43 / 19.51 / 9.36**. The worst cases are the held pairs (echo ≤ release) on wide-right-5.5 / flat-left. Row 72's own pair is
+    0.328 / 0.133 / 0.112. Both are the rigid hips' re-pin, i.e. R-223 item 4 (A-224 (2), gated).
+- **Item 2, the step back's own travel:** `letGoHips`' `feet` (footLayer's step back, which the hips are judged net of) is now asserted
+  ≤ HipSpeed · dt + 1e-4 on **both** paths, in row 72 and 72b. Rigid 0 has no step-close, so its travel is 0 and the assert can only bite
+  on Rigid 1: **0.383 / 0.198 / 0.083** (bar 0.400 / 0.200 / 0.083) across all 15 pairs.
+  - **Mutant** `snapStepBack` (`RigidDrive`: the step back lands in one frame, backStep 1e-4) at 60 fps Rigid 1: **15.00 × HipSpeed ·
+    dt** (wide-right-4.5 k11). Row 72 asserts it fails.
+- **Item 3, `ReceiveContact.body`'s capped branch:** `local o0, i0 = at(0)` is solved once and shared by the progress bisection's
+  `fits` test and the Root-only pass. `at` is pure, so the output is bit-identical (68c / 68d / 72 numbers unchanged).
+  - **68c re-print:** layer solves **≤ 18 a frame (was 19)**. body + rigidReceive (Rigid 1): **3.90 / 3.85 / 3.94 ms mean**, 14.8 / 15.4 /
+    19.0 ms worst (Lune, this PC, with another lune running in parallel).
+  - The Rigid 0 cost readout is still R-223 item 3's Studio row, owed in the next batched session.
+- **Hash / Studio:** tests plus a pure refactor, client pose only. This diff touches no sim input. check_all warns that the default hash is
+  unmeasured because `Config.luau` moved since 9a2a0f06, in B 0ed020a1 and C 070171f5 (both report c266769b unchanged); I did not
+  re-measure it here. No Studio.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 7 checks (1311 s; step 4 local; cache + affected 40 of 317 specs)`;
+  `test_all: PASS 494 passed + 3116 cached + 1 unaffected + 2 pending = the plain count (3613)`.
+- **Next (A):** A-216 items 2 + 3 (one-step step-close; near foot on the ungated ramp), per the order line.

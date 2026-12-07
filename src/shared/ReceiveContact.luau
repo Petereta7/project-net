@@ -1593,7 +1593,9 @@ function ReceiveContact.body(
 			local function at(f: number): (Pose, BodyInfo)
 				return layer(w0 + (w - w0) * f, s0:Lerp(shift, f))
 			end
-			if fits((at(0))) then
+			-- R-225 item 3: at(0) solved once, shared by both bisections (at is pure: the output is identical)
+			local o0, i0 = at(0)
+			if fits(o0) then
 				local lo, hi = 0, 1
 				-- R-223 item 3: the last fitting midpoint's layer is kept (no second solve at lo)
 				local keptOut: Pose?, keptInfo: BodyInfo? = nil, nil
@@ -1614,7 +1616,6 @@ function ReceiveContact.body(
 				-- A-220: no progress fits the legs (they lag by capLegs below): the Root alone keeps its cap (R-223 item
 				-- 2: the own-move cap too)
 				local rootFits = rootOk
-				local o0, i0 = at(0)
 				if rootFits(o0) then
 					local lo, hi = 0, 1
 					local keptOut, keptInfo = o0, i0

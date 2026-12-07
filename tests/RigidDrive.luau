@@ -123,6 +123,7 @@ export type Frame = {
 	afterFeet: Pose, -- A-219: the hold with the step-close drawn (footLayer), before the body layer
 	afterBody: Pose, -- R-223 item 2: the pose out of the body layer (afterFeet when it didn't run), before the arms / hips
 	planned: boolean, -- a contact was ahead this frame (frame returned one)
+	held: boolean, -- R-225: a touch with a platform holds the body layer this frame (driven by the hit, not letting go)
 	-- R-223: the root this frame (the re-pick moves it), the feet the plan holds planted this frame (not lifted by the
 	-- step-close, not the body layer's stepping near foot), this frame's leg-rate fallbacks / `layer` solves (the
 	-- counters' deltas) and the body layer + rigidReceive's Lune time (ms)
@@ -163,10 +164,12 @@ export type Opts = {
 	noBodyRate: boolean?, -- A-219 mutant: the body layer gets no last weight (its leg-rate bisection off, an old caller)
 	-- A-220 (the live hand-off, Q-169): the press is let go `release` frames after the touch frame (no plan from then:
 	-- BodyAnimator's hold change, clearRc keeping the body) and the touch arrives `echo` frames after it (one RTT; with
-	-- the press gone it holds no platform). nil: both at the touch frame (the offline rows' touch).
+	-- the press gone it holds no platform). nil: both at the touch frame (the offline rows' touch). R-225: `release` may
+	-- be negative (the press let go before the touch frame: the touch frame is found first by the same sweep).
 	release: number?,
 	echo: number?,
 	snapLetGo: boolean?, -- A-220 mutant: the old let-go (the body's shift and the rigid Root drop back in one frame)
+	snapStepBack: boolean?, -- R-225 item 2 mutant: the step-close's step back lands in one frame (Rigid 1's footLayer)
 }
 
 -- One run of the layer on `traj` at `fps`. Returns every frame from T0 (frames with no layer at all still listed, w 0).
@@ -206,6 +209,21 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 		end
 	end
 	local span = o.span or 1.6
+	-- R-225: a press let go before the touch needs the touch frame up front (the same sweep the loop runs; it depends on
+	-- the ball and the root only, not on the press)
+	local releaseI: number? = nil
+	if fireTouch and o.release and o.release < 0 then
+		for i = 1, math.floor(span * fps) do
+			local t = RigidDrive.T0 + i * dt
+			local root = if o.root2 and o.stepAt and t >= o.stepAt then o.root2 else RigidDrive.ROOT
+			local a = Trajectory.positionAt(traj, t - dt)
+			local b = Trajectory.positionAt(traj, t)
+			if TouchMath.receiveSweepFraction(a, b, root, 1, 0) then
+				releaseI = i + o.release
+				break
+			end
+		end
+	end
 	for i = 0, math.floor(span * fps) do
 		local t = RigidDrive.T0 + i * dt
 		local root = if o.root2 and o.stepAt and t >= o.stepAt then o.root2 else RigidDrive.ROOT
@@ -222,7 +240,9 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 		if touchI and i == touchI + (o.echo or 0) then
 			hit = { at = t, w0 = reachW } -- the touch (BodyAnimator: keepReceive / startOneShot's reachHit)
 		end
-		local released = touchI ~= nil and i >= (touchI :: number) + (o.release or 0)
+		local released = if releaseI
+			then i >= releaseI
+			else touchI ~= nil and i >= (touchI :: number) + (o.release or 0)
 		local want, bodyW, planLive, planned = 0, 0, false, false
 		local bodyHeld = false -- A-220: a receive touch with a platform holds the body layer; else it releases
 		local tcRaw: number? = nil
@@ -314,7 +334,7 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 				)
 				feet.backAt = feet.t0 + ReceiveContact.backFrom(feet.fw, holdEnd - feet.t0)
 			end
-			local back = ReceiveContact.backStep(feet.fw, p)
+			local back = if o.snapStepBack then 1e-4 else ReceiveContact.backStep(feet.fw, p)
 			local tp = t - feet.t0
 			local backAt = if feet.backAt then feet.backAt - feet.t0 else nil
 			if backAt and tp >= backAt + #feet.fw.back * back then
@@ -514,6 +534,7 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 			solved = solvedOut,
 			layered = layered,
 			afterFeet = afterFeet,
+			held = bodyHeld,
 			afterBody = afterBody,
 			planned = planned,
 			root = root,
