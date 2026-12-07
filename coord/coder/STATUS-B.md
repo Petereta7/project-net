@@ -2682,3 +2682,43 @@ The reach audits (`auditReadCells` / `defenceCoverage`, recording only) ask the 
   `default_hash --record` → **c266769b** (unchanged).
 - **No Studio** (audits only; nothing owed).
 - **Next (B):** Q-167's answers (R-077 item 4; the pre-dive flag) → the SHARED POOL (T-229 part 1 if unclaimed).
+
+### T-229 part 1 — IN PROGRESS, slice 1 of 3: PartialBlock (2) + StickyIntercept (5) live twins (Coder B)
+- **Claim:** e03a1b58 (part 1 = the 26 `SpikePre226` rows). Q-167 is still open, so R-077 item 4 waits and B took the pool's top item.
+- **First, which pins still hold on the live ball:** with `SpikePre226` turned into a no-op for one run, **24 of the 26 pinned rows fail**
+  on today's spike. The 2 that pass are MatchSim count rows: JumpSet "MatchSim: a flag-1 match jump sets…" and JumpSetTally "MatchSim:
+  the tally agrees…". Every scene row needs a newly found scene.
+- **Method:** each pinned row's body is now a function of its scene's free parameters. The pinned row calls it with the old scene (still
+  under `SpikePre226`). The twin `<old name> (live ball)` calls it with a scene found by a scan on today's Config. Both assert the same
+  things. Mutants run on both scenes. The scans were temporary rows, removed before the commit; the results are in the spec comments.
+
+| row | pinned scene | live scene (scan) | mutant (pinned / live) |
+|---|---|---|---|
+| PartialBlock "bestBlockOption: plan / peak / late…" | pin set, read contact h 14, plan charge 0.5 | **h 16**, charge 0.5. Scan h 9..19 × charge 0.2..1.0: passes at every h ≥ 14.5, every charge; fails at every h ≤ 14 | `chargedPeak` ignores the arrival (test-side patch): caught / caught |
+| PartialBlock "A-155: the narrowed cpeak…" | same | **h 16**, charge 0.5 (same band) | its own in-body mutant (`_ungatedCpeakForTests`) now runs on both scenes |
+| StickyIntercept "seed 8512 frame 2435 case…" | logged spike v0, pre-dive read 0.292 | **S1:** `buildSpikeTo` from the same contact, power **0.9** → (**−33, 23**), pre-dive read **0.20** | `taskCovers` → false: caught / caught |
+| StickyIntercept "A-187: the dive search owns…" | same | S1 | `diveOptions` → {}: caught / caught |
+| StickyIntercept "sticky: the covering pre-dive is kept…" | same | S1 | `_noStickyForTests`: caught / caught |
+| StickyIntercept "not sticky: …" | same | S1 | `taskCovers` → true: caught / caught |
+| StickyIntercept "hand-off: …" | same | **S2:** power **0.8** → (**−40, 23**) | `prevOwnerOf` → nil: caught / caught |
+
+- **StickyIntercept scan** (landing x −42..−26 × z 8..26, step 1; power 1 / 0.9 … 0.5; pre-dive read 0.02..0.40):
+  - The case, search, sticky and not-sticky rows pass together at 230 cells at power 1 / 0.8. One is full power to (−34, 19), next to
+    the logged landing.
+  - At full power the ball reaches the dive height before any full lunge could start. So `retimeDive`'s timing refuses the far
+    pre-dive, and the not-sticky row no longer checks the coverage gate (its mutant survived on the first pick).
+  - Requiring every row's mutant to fail as well leaves 169 cells, power 0.9..0.6. S1 is an interior cell (all 8 neighbours qualify).
+  - **The hand-off needs its own scene.** On today's spike, whenever bot 2 makes the ball at the perfect limits (the hand-off's A-188
+    part), someone also makes it at the human limits (the case row's "no owner"). That holds at all 1862 cells of a 0.5-stud scan
+    around bot 2. So S2 is a separate scene, and the pre-dive still covers the real path there (checked in the scan).
+- **Files:** `tests/PartialBlock.spec.luau`: `pinRead` / `plan` take an optional height / charge; `bestOptionRow` / `cpeakRow`; 2 twins + 2
+  mutation rows, the pinned one added to the pin list. `tests/StickyIntercept.spec.luau`: `Scene`, `pinnedScene` / `liveScene`; `predive`
+  takes the read time; 5 row functions registered from one table; 5 twins + 2 mutation rows (pinned / live). No `src` change.
+- **Checks:** `check_all` **PASS: all 7 checks** (342 passed + 3131 cached + 1 unaffected + 5 pending = 3479; 22 of 311 specs affected).
+  WARN: REVIEWS 31.6 KB > 30 KB (Architect's file). Hash: tests only, `src` untouched, so **c266769b** is unchanged.
+- **Left in part 1 (claim stays open):**
+  - **Slice 2:** SpikeCover 3 and BlockAudit 2 (block priority). These are MatchSim log cases / recordings, re-found the same way: the
+    case's placement and contact, `buildSpikeTo` scanned around the old landing.
+  - **Slice 3:** Stillpoint ×3, TeamDefence, ThreatRead, then MatchLog 2, OneBall, PerfMinute, SetCall, TimeScale, and JumpSet 1.
+  - The two MatchSim count rows that still pass (JumpSet, JumpSetTally) get their live counts re-recorded.
+- **No Studio** (tests only).

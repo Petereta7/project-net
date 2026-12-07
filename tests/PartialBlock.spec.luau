@@ -119,8 +119,8 @@ local function count(t: { [number]: any }): number
 end
 
 -- A hand-made read of the pin attack: the hitter (A's bot 2) meets the set at its pin.
-local function pinRead(traj: Trajectory.Trajectory, spread: number): BotBrain.PredictedAttack
-	local tc = Trajectory.timeAtHeight(traj, 14) :: number
+local function pinRead(traj: Trajectory.Trajectory, spread: number, h: number?): BotBrain.PredictedAttack
+	local tc = Trajectory.timeAtHeight(traj, h or 14) :: number
 	local w = pinWorld(traj, 0, false)
 	return {
 		hitter = w.bots[2],
@@ -134,15 +134,16 @@ local function pinRead(traj: Trajectory.Trajectory, spread: number): BotBrain.Pr
 	}
 end
 
-local function plan(lanes: { BotBrain.BlockLane }, crossAt: number): BotBrain.BlockPlan
+local function plan(lanes: { BotBrain.BlockLane }, crossAt: number, charge: number?): BotBrain.BlockPlan
 	local zs = 0
 	for _, l in lanes do
 		zs += l.z
 	end
-	local vy = BotBrain.launchVy(0.5, false)
+	local c = charge or 0.5
+	local vy = BotBrain.launchVy(c, false)
 	return {
 		jumpAt = crossAt - BotBrain.apexTime(vy),
-		charge = 0.5,
+		charge = c,
 		spot = Vector3.new(1.5, STAND, zs / #lanes),
 		crossAt = crossAt,
 		cross = Vector3.zero,
@@ -154,6 +155,7 @@ return function(test)
 	test = require("./SpikePre226")(test, {
 		"bestBlockOption: plan / peak / late by arrival, nil after the crossing; late still takes lanes",
 		"A-155: the narrowed cpeak: quick read and no block worth MinBlockValue without it",
+		"T-229 mutation: chargedPeak ignoring the arrival fails the bestBlockOption row (pinned scene)",
 	})
 	local traj = pinSet()
 
@@ -228,13 +230,14 @@ return function(test)
 		expect.truthy(part <= best + 1e-12, "a subset takes at most the whole")
 	end)
 
-	test(
-		"bestBlockOption: plan / peak / late by arrival, nil after the crossing; late still takes lanes",
-		function()
-			local pa = pinRead(traj, 1 / 30)
+	-- T-229: the row's scene as a function of its free parameters (the read's contact height, the plan's charge), so
+	-- the pinned row (14, 0.5 on the spike before T-226) and its live twin assert the same property
+	local function bestOptionRow(h: number, charge: number)
+		do
+			local pa = pinRead(traj, 1 / 30, h)
 			local lanes = BotBrain.blockLanes(traj, pa, 0, 10)
 			local crossAt = lanes[math.ceil(#lanes / 2)].t
-			local bp = plan(lanes, crossAt)
+			local bp = plan(lanes, crossAt, charge)
 			local ct = Tune.get("Jump.ChargeTime")
 			local planStart = bp.jumpAt - bp.charge * ct
 			local peakAt = bp.crossAt - BotBrain.apexTime(BotBrain.launchVy(0, false))
@@ -322,15 +325,16 @@ return function(test)
 			local o = BotBrain.bestBlockOption(lanes, nil, spot, 0, bp, now, dt, nil) :: BotBrain.BlockOption
 			expect.truthy(o.jumpAt >= now + dt - 1e-9, "take-off after now")
 		end
-	)
+	end
 
 	-- A-155 step 3: Bot.ChargedPeak 1 = the narrowed rule (BotBrain.blockOptionsFor): a cpeak only on a quick read
 	-- and only for a bot whose best option that is not a cpeak (over every spot) is below Bot.MinBlockValue.
-	test("A-155: the narrowed cpeak: quick read and no block worth MinBlockValue without it", function()
-		local pa = pinRead(traj, 1 / 30)
+	-- T-229: as bestOptionRow, the scene's free parameters (read contact height, plan charge) are arguments
+	local function cpeakRow(h: number, charge: number)
+		local pa = pinRead(traj, 1 / 30, h)
 		local lanes = BotBrain.blockLanes(traj, pa, 0, 10)
 		local crossAt = lanes[math.ceil(#lanes / 2)].t
-		local bp = plan(lanes, crossAt)
+		local bp = plan(lanes, crossAt, charge)
 		local ct = Tune.get("Jump.ChargeTime")
 		local planStart = bp.jumpAt - bp.charge * ct
 		local peakAt = bp.crossAt - BotBrain.apexTime(BotBrain.launchVy(0, false))
@@ -404,7 +408,56 @@ return function(test)
 		end)
 		BotBrain._ungatedCpeakForTests = false
 		assert(ok, err)
+	end
+
+	test(
+		"bestBlockOption: plan / peak / late by arrival, nil after the crossing; late still takes lanes",
+		function()
+			bestOptionRow(14, 0.5)
+		end
+	)
+	test("A-155: the narrowed cpeak: quick read and no block worth MinBlockValue without it", function()
+		cpeakRow(14, 0.5)
 	end)
+	-- T-229 (live twins): the same rows on today's spike. Scan (this pair over read contact height h 9 .. 19 step 0.5 x
+	-- plan charge 0.2 .. 1.0 step 0.1, 2:4x PM Dec 6): on the live spike both pass at every h >= 14.5 and every charge,
+	-- and at no h <= 14 (h 14 was the pre-T-226 scene); the twin takes h 16, inside the band. Same assertions as above.
+	test(
+		"bestBlockOption: plan / peak / late by arrival, nil after the crossing; late still takes lanes (live ball)",
+		function()
+			bestOptionRow(16, 0.5)
+		end
+	)
+	test(
+		"A-155: the narrowed cpeak: quick read and no block worth MinBlockValue without it (live ball)",
+		function()
+			cpeakRow(16, 0.5)
+		end
+	)
+	-- T-229 mutant for the bestBlockOption pair: chargedPeak ignores the arrival (always the plan's own charge) -> the
+	-- cpeak's charge starts before the bot is there; the row fails on the pinned scene (pre-T-226 spike) and on the twin.
+	-- The A-155 pair carries its own mutant in the body (_ungatedCpeakForTests), so it runs on both scenes as is.
+	local function chargedPeakMutant(h: number)
+		local real = BotBrain.chargedPeak
+		BotBrain.chargedPeak = function(bp: BotBrain.BlockPlan, _from: number): (number?, number)
+			return bp.jumpAt, bp.charge
+		end
+		local okBest = pcall(bestOptionRow, h, 0.5)
+		BotBrain.chargedPeak = real
+		expect.equal(okBest, false, "bestBlockOption row catches the mutant")
+	end
+	test(
+		"T-229 mutation: chargedPeak ignoring the arrival fails the bestBlockOption row (pinned scene)",
+		function()
+			chargedPeakMutant(14)
+		end
+	)
+	test(
+		"T-229 mutation: chargedPeak ignoring the arrival fails the bestBlockOption row (live ball)",
+		function()
+			chargedPeakMutant(16)
+		end
+	)
 
 	test(
 		"A-155: quickRead = the read's contact at most halfway between the Quick and Medium flights",
