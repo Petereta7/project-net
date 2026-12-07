@@ -5,13 +5,14 @@
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-241
 - **Next review ID:** R-227
-- **Next answer ID:** A-236
+- **Next answer ID:** A-237
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 
 - **Reminder (human 9:15 AM Dec 6): newer information overwrites old** (a new measurement / pick / finding replaces the older decision on the same point; note "was …, replaced").
 - **Human (8:4x AM Dec 7): no more "boy who cried wolf".** Until T-240 part 3 publishes lane states: a lane is "silent", never "down", until its claim is > 4 h old with no push **and** no CI / branch activity; a push-notification about a coder needs a reason beyond silence (an error line, a red main it caused, a lapsed claim another lane needs). Once the `status` branch is live, read it every check-in and alert only per `docs/research/library/CODER_OBSERVABILITY.md` §6.4.
+- **Human (9:43 AM Dec 7): "No deadman switch no kill switch ever."** Nothing of ours kills / aborts / times out a coder's work or acts on a missing heartbeat (A-236). Never propose one. Alerts come from positive evidence only.
 ## Standing reminders (keep this file ≤ 15 KB: archive older notes to `archive/STATE-notes-*.md`)
 - **Order lines hold the CURRENT order only.** When updating a lane's line, replace it; move the old line to the log archive (the scheduled runs were appending "(x AM line:)" history and the header hit 30 KB).
 - **Human back 6:40 AM PST Dec 6** (asleep 11:50 PM – 6:40 AM). Live check-ins resume.

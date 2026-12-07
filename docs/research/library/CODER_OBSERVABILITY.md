@@ -11,6 +11,13 @@ just been working really hard on a very long task and situations like these. Whe
 boy who cried wolf we should be able to know at all the time that the [coder] is doing whether it's working or not it's not
 working. We should know why it's not working without me having to physically look at the terminal"
 
+> **HUMAN RULE, 9:43 AM PST Dec 7 (binding, replaces the parts of §6 / §7 below that kill or watch for silence): "No deadman
+> switch no kill switch ever."** Nothing of ours kills, aborts or times out a coder's claude call or anything it runs (no
+> stuck-call kill, no kill-before-restart, no `taskkill` on a lane move, no `MCP_TOOL_TIMEOUT`); timeouts we set only lengthen
+> Claude Code's own cut-offs. No external ping service, and nothing acts or alerts automatically on a missing heartbeat: a stale
+> status is shown as "last updated HH:MM", information only. STALLED is a reported state with its evidence, never an action.
+> Restarting a loop whose process is already gone is allowed. Decision record: `coord/architect/ANSWERS.md` A-236.
+
 ---
 
 ## 0. Bottom line
