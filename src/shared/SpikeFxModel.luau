@@ -361,7 +361,8 @@ end
 -- T-188 part A: our own body's flash on our graded echo (in time: `layers.sparkle`) of a row with FlashFrames: one pooled
 -- Highlight, white, FillTransparency = 1 - (1 - FlashFill) x FlashLimit.intensity for `frames` rendered frames. The
 -- perfect spike adds the 1-frame high-contrast rim (outline) on the first frame (GAMEFEEL_CASE_STUDIES rec. 11),
--- never on a normal hit and off under Reduce flashing. nil = no flash. The FlashGate ask is the view's.
+-- never on a normal hit and off under Reduce flashing. nil = no flash. The FlashGate ask is the view's, once per touch
+-- (R-224, wantsFlash).
 export type OwnFlash = { fill: number, outline: number, frames: number, rimFrames: number }
 function SpikeFxModel.ownFlash(
 	stage: string,
@@ -382,9 +383,37 @@ function SpikeFxModel.ownFlash(
 	}
 end
 
+-- R-224: does this touch light a flash at all (a white core in its plan, or our own body's flash)? A core and a body
+-- flash on the same frame are one flash to the eye: the view asks FlashGate once per touch when this is true and both
+-- use that answer (never a second ask, which MinGap would refuse).
+function SpikeFxModel.wantsFlash(view: TouchView?, f: OwnFlash?): boolean
+	if f ~= nil then
+		return true
+	end
+	if view then
+		for _, e in view.plan do
+			if e.layer.Flash then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- R-224: the own flash's start time. The echo's handler may run after this frame's RenderStepped (nothing places the
+-- remote receive before it), so the view marks the flash pending and the first RenderStepped after it stamps `now`:
+-- `elapsed` counts from the frame that draws it. Pending -> `now`; else the stamp kept (`at`, nil = idle).
+function SpikeFxModel.flashStart(pending: boolean, at: number?, now: number): number?
+	if pending then
+		return now
+	end
+	return at
+end
+
 -- T-188 part A: is a flash of `frames` frames (at 60 fps, like every hold) still shown `elapsed` s after it started? Time,
--- not a frame count, so it lasts the same at any fps; half a frame of slack so 60 fps shows exactly `frames` frames
--- (the start frame is always drawn: the view enables it before the frame renders).
+-- not a frame count, so it lasts the same at any fps; half a frame of slack so 60 fps shows exactly `frames` frames.
+-- `elapsed` counts from the first RenderStepped after the flash was asked for (R-224, flashStart), so elapsed 0 is a
+-- drawn frame.
 function SpikeFxModel.flashShown(elapsed: number, frames: number): boolean
 	return elapsed == elapsed and frames > 0 and elapsed < (frames - 0.5) / 60
 end

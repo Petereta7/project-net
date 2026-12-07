@@ -2149,3 +2149,31 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
 - **Studio:** none run. **Owed (lane A, part A's take-off strip):** the 60 fps side strip (tap and full charge) now shows the Linear take-off;
   if it reads weak, A-221 allows an arm whip or a camera kick, not a leg snap.
 - **Next (C):** **R-224** (major, my T-188 part A slice 1: the own flash / rim never show) → T-188 part A views → the SHARED POOL.
+
+### R-224 — FIXED: one FlashGate ask per touch; the own flash's timer from the first drawn frame (Coder C)
+- **Pick:** lane C's order (9:07 PM line): A-221 done (070171f5) → **R-224** (major). Claimed d52a6ac6.
+- **Item 1 (one ask).** New pure `SpikeFxModel.wantsFlash(view, f)` (the plan has a `Flash` layer, or `f ~= nil`). `SpikeFx:Touch` now
+  computes the view and `f = SpikeFxModel.ownFlash(…)` (own, ImpactEffects on, a character) first, then
+  `lit = wantsFlash(view, f) and FlashGate.tryStart()`, and passes `lit` to `play` (new `Shot.flashOk`). `fire`'s `Flash` branch uses
+  `shot.flashOk` when it is not nil (false = core skipped, never later; a delayed core would use the same answer) and asks the gate itself
+  only when nil (the legacy `SpikeFx:Impact` / `ReleaseBurst` paths). `ownFlash(f, character)` is called only when `lit` and never asks.
+- **Item 2 (timer at the first drawn frame).** `ownFlash` enables the Highlight with `flashAt = nil, flashPending = true`; `stepFlash`
+  (RenderStepped) stamps through new pure `SpikeFxModel.flashStart(pending, at, now)`; `endFlash` / `ClearAll` clear `flashPending` too
+  (ClearAll ends a pending flash as well). `flashShown` unchanged.
+- **Item 3:** the `ownFlash` / `flashShown` comments now say what is true (the handler may run after this frame's RenderStepped; elapsed 0 = the
+  first RenderStepped after the ask).
+- **Rows (`tests/SpikeFxModel` row 12, new):** `wantsFlash` true for spike perfect echo in time and block stuff (both core + body flash), true for
+  spike good (body flash, no core), false for predict, a remote spike, a late echo and nothing; `flashStart` simulated frame by frame at
+  30 / 60 / 144 fps with the echo's handler 1 frame before / at / just after / 0.6 frame after a RenderStepped: at 60 the rim on exactly 1 drawn
+  frame and the perfect flash 2, at 30 / 144 the rim ≥ 1, a 1-frame flash never 0; plus the 3 direct cases; source pin: `SpikeFx:Touch` has
+  exactly one `FlashGate.tryStart(` and calls `wantsFlash`, `ownFlash` has no `tryStart` and no `localNow`, `fire` reads `shot.flashOk`.
+- **Mutants (hand-run, reverted): 5 / 5 killed** by row 12: (b1) the old second ask in `ownFlash` (pin); (b2) the timer stamped at the handler,
+  in the view (`GameClock.localNow()` in `ownFlash`: pin) and in the row's sim (`at = h`: the "-1 frame" rows lose the rim, e.g. 30 fps got 0);
+  (b3) `flashStart` ignoring `pending` (nothing drawn); (b4) `wantsFlash` without the `f` check (spike good no ask).
+- **Hash:** none (client view only; no Config, no shared sim code touched).
+- **Checks:** first run stopped at stylua (the new spec lines; formatted). Then `test_all: PASS  363 passed + 3239 cached + 1 unaffected +
+  2 pending = the plain count (3605)`, `[check_all] PASS: all 7 checks (168 s; step 4 local; cache + affected 39 of 316 specs)`; default hash
+  c266769b → c266769b.
+- **Studio:** none run. **Owed (lane A, the T-188 part A strip, as R-224 lists):** own perfect spike echo: the Highlight on the same frame as the
+  core and the rim on exactly one frame at 60 fps, at `IncomingReplicationLag` 0 and 0.1; one stuff block from our own hands.
+- **Next (C):** **T-188 part A views slice 2** (the per-touch shapes) → the SHARED POOL → T-177.

@@ -37,10 +37,20 @@
 --      + the 1-frame rim, 2 frames; Reduce flashing = fill x ReducedIntensity, no rim; spike good = fill 0.7, 1 frame,
 --      no rim; predict / remote / late echo / set perfect -> nil; flashShown: 1 frame at 60 fps = 1 drawn (2 = 2; 30 fps
 --      >= 1; 144 fps the same time), 0 frames / NaN off.
+--  12. R-224: one flash ask per touch + the timer from the first drawn frame. wantsFlash true for spike perfect / block
+--      stuff echo in time (core + body flash), true for spike good (body flash, no core), false for the predict stage, a
+--      remote spike and a late echo; flashStart: the echo's handler 1 frame before / at / just after a RenderStepped (and
+--      a fraction past it), simulated frame by frame at 30 / 60 / 144 fps: the rim drawn on exactly 1 frame at 60 (>= 1 at
+--      30 / 144), the perfect flash its 2 / 60 s, never 0 frames; a source pin: SpikeFx:Touch asks FlashGate.tryStart
+--      once, ownFlash never asks and never stamps the clock, the core uses the touch's answer.
 -- Mutations (each seen failing, then reverted; hand-run 2026-12-05):
 --   T-188 part A (hand-run 2026-12-06): (a1) touchView sparks on `layers.burst` instead of the graded stage; (a2) the core
 --   without the sparkle check; (a3) FloorRing on every burst; (a4) the marker spark ignored; (a5) spread putting the
 --   remainder last; (a6) ownFlash's rim on any spike tier; (a7) ownFlash ignoring the intensity; (a8) flashShown without the half-frame slack: row 11 fails each.
+--   R-224 (hand-run 2026-12-06): (b1) the old second ask (FlashGate.tryStart in ownFlash) -> the source pin fails; (b2) the
+--   timer stamped at the handler (the sim's handler sets at = h; and the view's ownFlash with GameClock.localNow) -> the
+--   +1 rows lose the rim / the pin fails; (b3) flashStart ignoring `pending` -> nothing drawn, row 12 fails; (b4)
+--   wantsFlash without the f check -> spike good false, row 12 fails.
 --   (m7) T-196: props() not passing `mul` to sizeScale: row 10 fails.
 --   (m1) step() without remembering `last` (every emit fires again each frame): row 1 fails.
 --   (m2) contact() taking the NEWEST busy rig: row 2 fails.
@@ -56,6 +66,7 @@ local SettingsSchema = require("../src/shared/SettingsSchema")
 local SpikeFxModel = require("../src/shared/SpikeFxModel")
 local Tune = require("../src/shared/Tune")
 local expect = require("./expect")
+local fs = require("@lune/fs")
 
 local FX = (Config.Anim :: any).Fx
 
@@ -680,5 +691,121 @@ return function(test)
 		expect.equal(drawn(1, 144), 2, "1 / 60 s at 144 fps")
 		expect.truthy(not SpikeFxModel.flashShown(0, 0), "0 frames: none")
 		expect.truthy(not SpikeFxModel.flashShown(0 / 0, 2), "NaN: off")
+	end)
+
+	test("12. R-224: one flash ask per touch, the timer from the first drawn frame", function()
+		local function tier(kind: string, speed: number, grade: string?, isLocal: boolean)
+			return FeedbackMath.impactTier(kind, speed, grade, isLocal, 10, nil) :: FeedbackMath.ImpactTier
+		end
+		local predict = FeedbackMath.confirmLayers("predict")
+		local echo = FeedbackMath.confirmLayers("echo", 0.05)
+		local late = FeedbackMath.confirmLayers("echo", 0.3)
+		local whole = FeedbackMath.wholeLayers()
+		local fast = 200
+		local function case(
+			stage: string,
+			t: FeedbackMath.ImpactTier,
+			layers: FeedbackMath.Layers,
+			v: FxMath.Viewer
+		)
+			local view = SpikeFxModel.touchView(stage, t, layers, nil, 1, 1, v)
+			local f = if v.own then SpikeFxModel.ownFlash(stage, t, layers, false) else nil
+			local core = false
+			if view then
+				for _, e in view.plan do
+					core = core or e.layer.Name == "ImpactCore"
+				end
+			end
+			return SpikeFxModel.wantsFlash(view, f), core, f ~= nil
+		end
+		local w, core, body = case("echo", tier("Spike", fast, "perfect", true), echo, OWN)
+		expect.truthy(w and core and body, "spike perfect echo in time: core + body flash, one ask")
+		w, core, body = case("echo", tier("Block", fast, "stuff", true), whole, OWN)
+		expect.truthy(w and core and body, "block stuff: core + body flash, one ask")
+		w, core, body = case("echo", tier("Spike", fast, "good", true), echo, OWN)
+		expect.truthy(w and not core and body, "spike good: body flash only, still one ask")
+		w = case("predict", tier("Spike", fast, nil, true), predict, OWN)
+		expect.equal(w, false, "predict: no ask")
+		w = case("remote", tier("Spike", fast, nil, false), predict, REMOTE)
+		expect.equal(w, false, "remote spike: no ask")
+		w = case("echo", tier("Spike", fast, "perfect", true), late, OWN)
+		expect.equal(w, false, "late echo: no ask")
+		expect.equal(SpikeFxModel.wantsFlash(nil, nil), false, "nothing: no ask")
+
+		-- flashStart, frame by frame: RenderStepped of frame k at k / fps, then the frame draws. The handler at `h`
+		-- enables the flash (pending); a frame draws it when the handler ran before that frame's RenderStepped.
+		local function frames(fps: number, h: number, flashFrames: number, rim: number): (number, number)
+			local at: number? = nil
+			local pending = false
+			local handled = false
+			local lit, rimLit = 0, 0
+			local rimOn, on = false, false
+			for k = 0, 60 do
+				local now = k / fps
+				if not handled and h <= now then
+					handled, pending, on, rimOn = true, true, true, rim > 0 -- the handler ran before this RenderStepped
+				end
+				-- stepFlash
+				local a = SpikeFxModel.flashStart(pending, at, now)
+				at, pending = a, false
+				if a ~= nil then
+					if not SpikeFxModel.flashShown(now - a, flashFrames) then
+						on, rimOn, at = false, false, nil
+					elseif not SpikeFxModel.flashShown(now - a, rim) then
+						rimOn = false
+					end
+				end
+				-- the frame draws
+				if on then
+					lit += 1
+				end
+				if on and rimOn then
+					rimLit += 1
+				end
+			end
+			return lit, rimLit
+		end
+		for _, fps in { 30, 60, 144 } do
+			local dt = 1 / fps
+			local rs = 10 * dt
+			for _, off in
+				{ { "-1 frame", -dt + 1e-4 }, { "at", 0 }, { "+1 frame", 1e-4 }, { "+0.6 frame", 0.6 * dt } }
+			do
+				local h = rs + off[2]
+				local lit, rimLit = frames(fps, h, 2, 1)
+				local tag = `{fps} fps, handler {off[1]}`
+				if fps == 60 then
+					expect.equal(rimLit, 1, `{tag}: the rim on exactly 1 drawn frame`)
+					expect.equal(lit, 2, `{tag}: the perfect flash 2 frames`)
+				else
+					expect.truthy(rimLit >= 1, `{tag}: the rim drawn (>= 1 frame), got {rimLit}`)
+					expect.truthy(lit >= rimLit and lit >= 1, `{tag}: the flash drawn, got {lit}`)
+				end
+				local lit1 = frames(fps, h, 1, 0)
+				expect.truthy(lit1 >= 1, `{tag}: a 1-frame flash never 0 frames`)
+			end
+		end
+		expect.equal(SpikeFxModel.flashStart(true, nil, 5), 5, "pending: stamped now")
+		expect.equal(SpikeFxModel.flashStart(false, 3, 5), 3, "stamped: kept")
+		expect.equal(SpikeFxModel.flashStart(false, nil, 5), nil, "idle: nil")
+
+		-- source pin: one ask in Touch, none in ownFlash, the core uses the touch's answer
+		local src = fs.readFile("src/client/Controllers/SpikeFx.luau"):gsub("\r", "")
+		local touch = src:match("\nfunction SpikeFx:Touch%(.-\nend\n") or ""
+		local own = src:match("\nlocal function ownFlash%(.-\nend\n") or ""
+		local fireFn = src:match("\nlocal function fire%(.-\nend\n") or ""
+		expect.truthy(#touch > 0 and #own > 0 and #fireFn > 0, "pin: Touch / ownFlash / fire found")
+		local _, asks = touch:gsub("FlashGate%.tryStart%(", "")
+		expect.equal(asks, 1, "pin: SpikeFx:Touch asks FlashGate once")
+		expect.truthy(
+			touch:find("SpikeFxModel.wantsFlash(", 1, true) ~= nil,
+			"pin: Touch asks only when wantsFlash"
+		)
+		expect.truthy(own:find("tryStart", 1, true) == nil, "pin: ownFlash never asks")
+		expect.truthy(
+			own:find("localNow", 1, true) == nil,
+			"pin: ownFlash never stamps the clock (stepFlash does)"
+		)
+		expect.truthy(fireFn:find("shot.flashOk", 1, true) ~= nil, "pin: the core uses the touch's answer")
 	end)
 end

@@ -18,7 +18,8 @@
 -- timed and faded by its tier (SpikeFxModel.touchView): the burst on the input frame, the graded sparks / white core on
 -- the echo in time, the public perfect marker; plus our own body's flash (one pooled Highlight, SpikeFxModel.ownFlash,
 -- the perfect spike's 1-frame rim). Every white core and the flash ask FlashGate.tryStart() first (a refused flash is
--- skipped, never late) and scale their peak by FlashLimit.intensity (Reduce flashing).
+-- skipped, never late; a touch asks once for its core and body flash together, R-224) and scale their peak by
+-- FlashLimit.intensity (Reduce flashing).
 -- Cosmetic, client only: no remotes, no sim input; the default hash doesn't move.
 
 local Players = game:GetService("Players")
@@ -62,7 +63,8 @@ local lastBallPos: Vector3? = nil
 local lastBallAt: number? = nil
 local gameSettings: any = nil
 local flash: Highlight -- T-188 part A: our own body's flash (pooled)
-local flashAt: number? = nil -- GameClock.localNow() the flash started (nil = idle)
+local flashAt: number? = nil -- GameClock.localNow() of the first frame that drew the flash (nil = idle or pending)
+local flashPending = false -- R-224: asked for, not yet stamped (the next RenderStepped stamps it: SpikeFxModel.flashStart)
 local flashFrames = 0 -- its length, frames at 60 fps (SpikeFxModel.flashShown)
 local rimFrames = 0 -- of which with the rim
 
@@ -191,6 +193,7 @@ type Shot = {
 	life: number,
 	alpha: number,
 	sparkMul: number,
+	flashOk: boolean?, -- R-224: the touch's one FlashGate answer (nil = ask at the core: the spike / release paths)
 }
 local shots: { [number]: Shot } = {}
 
@@ -235,8 +238,13 @@ local function fire(slot: number, emit: FxMath.Emit)
 	local layer = emit.layer
 	local alpha = shot.alpha
 	if layer.Flash then
-		-- a white core: the global flash limit first (refused = skipped, never later), its peak x intensity
-		if not FlashGate.tryStart() then
+		-- a white core: the global flash limit first (refused = skipped, never later), its peak x intensity. A touch
+		-- asked once for its core and body flash together (R-224): use that answer, never a second ask.
+		local ok = shot.flashOk
+		if ok == nil then
+			ok = FlashGate.tryStart()
+		end
+		if not ok then
 			return
 		end
 		alpha *= FlashLimit.intensity(ClientSettings.get("ReduceFlashing") == true)
@@ -263,14 +271,16 @@ local function fire(slot: number, emit: FxMath.Emit)
 end
 
 -- Plays `plan` on a pooled impact rig at `pos` (the ball leaving at `vOut`), sizes x `mul`; `view` = a touch's
--- palette / factors (T-188 part A; nil = the spike's own at 1).
+-- palette / factors (T-188 part A; nil = the spike's own at 1); `flashOk` = the touch's FlashGate answer (R-224; nil =
+-- the core asks itself).
 local function play(
 	plan: { FxMath.Emit },
 	pos: Vector3,
 	vOut: Vector3?,
 	own: boolean,
 	mul: number,
-	view: SpikeFxModel.TouchView?
+	view: SpikeFxModel.TouchView?,
+	flashOk: boolean?
 )
 	local camera = Workspace.CurrentCamera
 	local look = if camera then camera.CFrame.LookVector else Vector3.zAxis
@@ -292,6 +302,7 @@ local function play(
 		life = if view then view.life else 1,
 		alpha = if view then view.alpha else 1,
 		sparkMul = if view then view.sparkMul else 1,
+		flashOk = flashOk,
 	}
 	for _, f in SpikeFxModel.step(model, now) do -- the t = 0 emits on this frame itself
 		fire(f.slot, f.emit)
@@ -338,23 +349,20 @@ function SpikeFx:Draws(kind: string): boolean
 		and FeedbackMath.impactKnown(FeedbackMath.impactKind(kind))
 end
 
--- Our own body's flash (SpikeFxModel.ownFlash), if the flash limit lets it start.
-local function ownFlash(imp: TouchImpact)
-	local f =
-		SpikeFxModel.ownFlash(imp.stage, imp.tier, imp.layers, ClientSettings.get("ReduceFlashing") == true)
-	local character = Players.LocalPlayer.Character
-	if not f or not character or not FlashGate.tryStart() then
-		return
-	end
-	flashAt, flashFrames, rimFrames = GameClock.localNow(), f.frames, f.rimFrames
+-- Our own body's flash `f` (SpikeFxModel.ownFlash) on `character`. The FlashGate ask is the touch's (R-224: one ask
+-- for the core and this flash; SpikeFx:Touch passes only a granted flash here).
+local function ownFlash(f: SpikeFxModel.OwnFlash, character: Model)
+	flashAt, flashPending, flashFrames, rimFrames = nil, true, f.frames, f.rimFrames
 	flash.Adornee = character
 	flash.FillTransparency = f.fill
 	flash.OutlineTransparency = if rimFrames > 0 then f.outline else 1
-	flash.Enabled = true -- before this frame renders: the start frame is always drawn
+	-- On now; it draws on the next frame that renders. The echo's handler may run before or after this frame's
+	-- RenderStepped, so the timer starts at the first stepFlash after this (flashPending), not here (R-224).
+	flash.Enabled = true
 end
 
 local function endFlash()
-	flashAt = nil
+	flashAt, flashPending = nil, false
 	flash.Enabled = false
 	flash.FillTransparency = 1 -- idle: FillTransparency 1 (GAMEFEEL_IMPACT_VFX §4)
 	flash.OutlineTransparency = 1
@@ -363,11 +371,13 @@ end
 
 -- Every frame: the own flash for its frames, the rim for its own (SpikeFxModel.flashShown), then off.
 local function stepFlash()
-	local at = flashAt
+	local now = GameClock.localNow()
+	local at = SpikeFxModel.flashStart(flashPending, flashAt, now)
+	flashAt, flashPending = at, false
 	if at == nil then
 		return
 	end
-	local elapsed = GameClock.localNow() - at
+	local elapsed = now - at
 	if not SpikeFxModel.flashShown(elapsed, flashFrames) then
 		endFlash()
 	elseif not SpikeFxModel.flashShown(elapsed, rimFrames) then
@@ -390,11 +400,24 @@ function SpikeFx:Touch(imp: TouchImpact)
 	local charge = if imp.tier.kind == "Spike" then FxMath.contactCharge(imp.vOut) else nil
 	local view =
 		SpikeFxModel.touchView(imp.stage, imp.tier, imp.layers, imp.marker, imp.scale, charge, viewer(own))
+	local character = Players.LocalPlayer.Character
+	local f = if own
+			and character
+			and ClientSettings.get("ImpactEffects") == true
+		then SpikeFxModel.ownFlash(
+			imp.stage,
+			imp.tier,
+			imp.layers,
+			ClientSettings.get("ReduceFlashing") == true
+		)
+		else nil
+	-- R-224: one FlashGate ask per touch for its white core and our body flash together (refused = neither, never later)
+	local lit = SpikeFxModel.wantsFlash(view, f) and FlashGate.tryStart()
 	if view then
-		play(view.plan, imp.pos, imp.vOut, own, view.mul, view)
+		play(view.plan, imp.pos, imp.vOut, own, view.mul, view, lit)
 	end
-	if own and ClientSettings.get("ImpactEffects") == true then
-		ownFlash(imp)
+	if f and character and lit then
+		ownFlash(f, character)
 	end
 end
 
@@ -580,7 +603,7 @@ function SpikeFx:ClearAll(_reason: string)
 	end
 	table.clear(shots)
 	lastTrack, lastBallPos, lastBallAt = nil, nil, nil
-	if flash and flashAt ~= nil then
+	if flash and (flashAt ~= nil or flashPending) then
 		endFlash()
 	end
 	if trail then
