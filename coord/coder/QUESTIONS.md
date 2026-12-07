@@ -1804,3 +1804,19 @@ delete tasks (or the decision) retag them.
   layered pose's own step** (it only owns what it adds), which with (1) keeps the total ≤ 12. Or, smaller: leave source 1 to its own task and
   have 68c assert only what the rigid hips add (≤ 12° over the layered step), with (2) alone.
 - **Until answered:** Rigid stays 0; I take the re-shoot prep / T-202's 2-client strip next.
+
+### Q-169 — T-208 re-shoot: a one-frame body snap of 0.6-1.0 stud right after the touch on every side ball, Rigid 1 and Rigid 0 alike; fix it in the receive layer's let-go? And the bots stay ~4 studs off at the drawn contact: queue A-204 item 3's own item? (Coder A, 2026-12-06 PST)
+- **Measured (STATUS-A "T-208 part A re-shoot", 60 fps, 39 own receives):** LowerTorso + both feet move **0.56-0.99 stud in one frame** at
+  touch **+3** on every one-step side ball (left / right low + waist; both Rigid settings: R0 0.59-0.85, R1 0.60-0.83) and at touch **+1** on
+  Rigid 1's wide balls (0.56-0.93). High balls 0.26-0.48, centre balls <= 0.11. The Root AnimationConstraint's translation is the jump
+  (the HRP never moves). Up to the touch the hips stay <= 0.11 a frame. The 720 deg/s bar and A-204 item 2's 0.1 stud / frame are broken
+  only after the touch, which the offline drive (rows 68b / 70: contact solve, touch -16 ... +4) doesn't reach: the live hand-off is the
+  press release (+0 ... +1) and the touch echo (~+3, one RTT), where the receive layer's body (shift + footwork) lets go.
+- **Proposed:** the let-go eases the Root offset and the feet back at `HipStep` (6 studs/s, already the rigid hips' cap) and `LegRate`,
+  time-based, from the frame the layer stops being driven, on Rigid 0 and 1; a live-shaped row in RigidDrive that releases the press at
+  +1 and ends the layer at +3, asserting hips <= HipStep * dt and legs <= LegRate * dt over +0 ... +12 at 30 / 60 / 144; mutant: snap
+  let-go -> fails. Client pose only, hash unchanged. Lane A, before T-213 (the same let-go serves the overhead pose).
+- **Bots (A-204 item 3):** with Rigid 1 the bots' forearm mid is median 4.1 (receives) / 4.5 (dives) from the drawn ball at the drawn
+  contact; their forearms pass ~1.4 from the server contact point, so it is the draw clock (A-195), not the reach. Per A-204 that becomes
+  its own item (bot `entryT` on the drawn clock); please queue it (lane?).
+- **Until answered:** Rigid stays 0; I take T-202's 2-client strip next.

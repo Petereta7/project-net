@@ -8436,3 +8436,88 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
 - **After the rebases onto 0d9b933d (C's d3dff1aa keys + Config) and 953ee631 (B's T-229 part 2 slice 1, TuneList):** default hash
   re-measured **c266769b** each time (now inputs 74f93ad49800, record refreshed); `check_all` re-run → `PASS: all 7 checks (1049 s)`,
   `test_all: PASS 3381 passed + 174 cached + 0 unaffected + 2 pending = the plain count (3557)`.
+
+### T-208 part A re-shoot (Rigid 1 TiltSide 12 / Rigid 1 TiltSide 0 / Rigid 0; 13 balls; side + front + game + top; bots per arm) (Coder A)
+- **Session:** one Play Solo on test spike (PlaceId 88471203703459), code = d798140f (claim commit; code = 693de515). Rojo serving. Deep
+  sync check (Edit, every script under the three roots, length + FNV-1a vs `tools/sync_stamp --deep`'s manifest): **190 / 190 match**, plus
+  the known stale `FxMath` twin (11710 B, awaiting the human's delete).
+  - Practice Off (PracticeDebug). **Input lock ON** (read back true) for the whole session, **OFF** at the end (read back false; console
+    `Input lock OFF (T-107)`). **ShiftLock OFF** via `SettingsDebug("set","ShiftLock",false)`, **back to true** at the end (read back true).
+    Hitbox visuals off for the pictures only, back on after.
+  - Character placed client-side at (-10, 3, 0) facing +X, driven only by `InputInject`: BumpStance held; PrimaryHit pressed when the drawn
+    ball was < 6 studs from its aim, released at <= 0.6 stud or the closest frame (the lunge2 harness).
+  - Balls: `BallDebugLaunch` Serve feel from root + (side/2, 5, 18 fwd), v0 solved through `Trajectory` (g 60.7, drag 0.17) to pass root +
+    (side, y, 1.4 fwd) at 1.0 s, **the aim read from the live root at every launch**. The 10 Studio balls (side -2.5 / 0 / +2.5 x y -1.2 /
+    0.2 / 1.8, wide-right 3.8 waist) + **wide-right-4.5, wide-left-5.0, wide-right-5.5** (waist). Each ball three times back to back:
+    `Anim.ReceiveContact.Rigid` / `TiltSide` set by the server `TuneDebug` 0.6 s before the launch (client read back the same value).
+    Root look (1.000, 0, 0.000 ... 0.024) at every launch; the root drifted 0.25 stud forward over the 39 runs (aims follow it), never
+    moved during a run (0.00 launch -> contact).
+  - **39 / 39 touches** `Receive by Peter3ta`, reconcile 0.000. Afterwards **Rigid reset to 0, TiltSide 12**, read back on server and client.
+  - Recording: every BasePart CFrame + every AnimationConstraint Transform + the drawn ball at RenderStep Last + 5. **Touch frame k** = the
+    last frame before the drawn ball's velocity turns away from the player. Gap = ball centre -> mid of the two LowerArm parts (0.94 = resting
+    on the forearms). Pictures: an anchored recoloured copy of the rig at frame k (**blue = Rigid 1 TiltSide 12, green = Rigid 1 TiltSide 0,
+    grey = Rigid 0 = today**, red = forearms + hands, yellow = the drawn ball, red dot = forearm mid), side (7.5 studs, ball side), front
+    (from the ball's incoming side: the shoulder line), the emulated game camera (12 back, focus +2, 1.5 right, 10 deg down) and top of the
+    feet (upper body ghosted, cyan = root axes); two `video_capture`s cut offline by an on-screen binary index (156 / 156 tiles).
+  - Nothing edited or saved in Studio. Console: no game-code errors (the place's `rbxassetid://203785492` x3 and the RootReport fallback,
+    as before).
+- **Files (`coord/coder/captures/`):** `t208-reshoot-<ball>.jpg` (13; rows = blue / green / grey, columns = side | front | game | top) and
+  **`t208-reshoot-grid.jpg`** (13 rows; columns = front blue | green | grey, top blue | green | grey). **Architect: please SendUserFile the
+  grid + `t208-reshoot-right-waist.jpg` and `-wide-right-5.5.jpg` to the human** (`docs/**` is yours if it goes to picks).
+- **Live numbers at the touch frame (60 fps; gap min over k-2 ... k+3; hips = LowerTorso moved since the run's first frame in the root
+  frame, + = right; shY = ball-side UpperArm minus far one, + = ball side up; hands = hand-to-hand distance):**
+
+  | ball | gap T12 | gap T0 | gap R0 | hips X T12 / R0 | shY T12 / T0 / R0 | hands T12 / R0 | elbows T12 / R0 |
+  |---|---|---|---|---|---|---|---|
+  | left-low | 1.48 | 1.13 | **0.30** | -1.16 / -1.06 | +0.35 / +0.03 / -1.28 | 1.29 / 1.36 | 180,180 / 62,113 |
+  | centre-low | 0.27 | **0.18** | 0.40 | 0.00 / 0.00 | 0 / 0 / 0 | 1.29 / 1.30 | 180,180 / 87,87 |
+  | right-low | 1.41 | 0.92 | **0.28** | +1.27 / +1.06 | +0.37 / +0.03 / -1.36 | 1.58 / 1.26 | 180,180 / 127,63 |
+  | left-waist | 1.98 | 1.61 | **1.39** | -1.17 / -0.99 | +0.22 / +0.02 / -1.44 | 1.24 / 1.53 | 180,180 / 55,103 |
+  | centre-waist | **1.39** | 1.46 | 1.61 | 0.00 / 0.00 | 0 / 0 / 0 | 1.34 / 1.21 | 180,180 / 70,70 |
+  | right-waist | 1.56 | **1.12** | 1.36 | +1.24 / +0.99 | +0.31 / +0.02 / -1.53 | 1.55 / 1.58 | 180,180 / 109,53 |
+  | left-high | 2.93 | 2.92 | **1.47** | -1.16 / -0.75 | +0.22 / +0.02 / -1.15 | 1.23 / 2.33 | 180,180 / 139,108 |
+  | centre-high | 1.99 | **1.95** | **1.95** | 0.00 / 0.00 | 0 / 0 / -0.03 | 1.37 / 1.28 | 180,180 / 30,30 |
+  | right-high | 2.97 | 2.92 | **1.51** | +1.28 / +0.76 | +0.23 / +0.02 / -1.32 | 1.49 / 2.32 | 180,180 / 108,134 |
+  | wide-right-3.8 | **0.73** | 0.80 | **0.73** | +3.64 / +0.94 | +0.15 / +0.04 / -1.14 | 1.24 / 2.07 | 180,180 / 133,172 |
+  | wide-right-4.5 | 0.73 | **0.67** | 1.29 | +4.13 / +0.90 | +0.22 / +0.04 / -1.12 | 1.39 / 2.04 | 180,180 / 137,172 |
+  | wide-left-5.0 | 0.82 | **0.61** | 1.77 | -4.18 / -0.88 | +0.30 / +0.05 / -1.11 | 1.47 / 2.02 | 180,180 / 172,142 |
+  | wide-right-5.5 | 1.38 | **1.01** | 2.34 | +4.19 / +0.83 | +0.33 / +0.05 / -1.14 | 1.23 / 2.42 | 179,179 / 141,172 |
+
+  - **What Rigid 1 fixes, live:** the platform is one joined unit on every ball (elbows 179-180 both, hands 1.23-1.58, today's per-hand
+    path splits them 53-172 and 2.0-2.4 apart on the wide / high balls); the shoulder line is **ball-side up** on every side ball
+    (+0.15 ... +0.37 with TiltSide 12; today's is ball-side **down** 1.1-1.5, the "grabbing" look); the step-close travels the body
+    3.6-4.2 sideways on the wide balls (today 0.8-0.9), so **the wide balls land 0.6-1.0 from the forearm mid where today's miss by
+    1.3-2.3** (only 3.8 ties).
+  - **Where Rigid 1 is worse, live:** (a) **the one-step side balls at low / waist height** (left / right-low 1.41-1.48 vs today's 0.28-0.30;
+    left-waist 1.98 vs 1.39; right-waist 1.56 vs 1.36): today's one arm reaches the ball, the joined platform with the hips 1.2 over stops
+    short (the out-of-reach case T-208 item 7 keeps). (b) **the high balls** (2.9 vs 1.5): T-213's overhead pose, as A-217 said.
+  - **TiltSide 12 vs 0:** 12 costs 0.35-0.5 stud on the one-step side balls (1.48 vs 1.13, 1.41 vs 0.92, 1.98 vs 1.61, 1.56 vs 1.12) and
+    0.1-0.4 on the wide ones; it reads as a clear ball-side-up shoulder line in the front views (+0.2-0.37 vs +0.02-0.05). A-216 measured
+    0.17 offline; live it is about twice that. The pick (tilt look vs reach) is the human's; the pictures show both.
+  - Offline row 62's contact gaps (0.37 / 0.33 / 0.35 / 0.59) are a different measure (platform miss, 0 = on the platform); live
+    forearm-mid gaps above have 0.94 as "resting", so the wide balls are within ~0.2 of resting except wide-right-5.5 (+0.44).
+- **Joint steps live (60 fps; worst over touch -16 ... +4):** Rigid 1: legs 11.6-13.6, non-leg 5.6-12.0 (bar 12 a frame at 60 fps:
+  legs 13.0-13.6 on most side balls, up to ~1.5 over 720 * dt at the session's 59-61 fps; the worst frames are +1 ... +4, the
+  post-touch snap below).
+  Rigid 0: **Waist 19.7-23.6 at +1** on every side ball, shoulders 18-22.5 at -11 ... +1 (today's path).
+  **A-207 item 3 readout (frames -3 ... 0 of the pre-started shot):** Rigid 1 2.7-12.0, **every ball <= 12.0** (high balls 7.7-12.0,
+  wide 3.2-12.0); Rigid 0 2.6-17.0 (centre-high 17.0, left-high 13.8). So the 0.067 s blend-in item is **not needed for Rigid 1**; Rigid 0's
+  high balls exceed it (T-213 replaces that pose).
+- **New, live only: a one-frame body snap after the touch (Q-169).** LowerTorso and both feet jump **0.56-0.99 stud in one frame** at
+  touch +1 (Rigid 1 wide balls) or +3 (every one-step side ball, Rigid 1 and Rigid 0 alike; 0.26-0.48 on the high balls). The Root
+  AnimationConstraint's translation carries it (Root T step = the jump), the HumanoidRootPart doesn't move. Before the touch the hips stay
+  <= 0.11 a frame on every run. The offline drive (rows 68b / 70) doesn't see it: it is the hand-off when the press is released / the
+  receive layer lets go live, not inside the contact solve. Numbers and a proposal in Q-169.
+- **Bots / remote view (A-204 item 3), Rigid 1, 2 x ~100 s of Bots6 spectating, 20 bot Receive / Dive touches matched to their
+  `BallTrajectory` payload (contact p0):** at the drawn contact (the drawn ball's closest frame to p0, still 0.4-3.6 from it: the
+  behind-real-time draw) the forearm mid is **median 4.1 (Receive, n 11) / 4.5 (Dive, n 9) studs** from the drawn ball, nearest forearm 3.9 /
+  4.4; the bots' forearms **do** pass within median 1.4 / 1.8 of p0 itself somewhere in the window, and the root is 1.0 median from p0 flat
+  (up to 5.1: the box edge). Server lines: `Remote Receive: catch-up 1.6-3.6 studs`. **Still > 1.5 off -> per A-204 item 3 its own item**
+  (bot `entryT` on the drawn clock, A-195). Replay strip not re-measured this session (replays draw the recorded poses; Rigid 1 is not
+  on in a live match yet, so a replay would show Rigid 0).
+- **Not done:** the MicroProfiler read of `rigidReceive` (Studio's MicroProfiler isn't reachable through MCP; the offline cost readout of
+  row 53 stands).
+- **Code / hash:** no code change (Studio + captures + coord files). `lune run tools/default_hash` -> **c266769b** (inputs 74f93ad49800,
+  HEAD d798140f), unchanged.
+- **Checks:** captures + coord files only. `lune run tools/check_all` -> `PASS: all 7 checks (34 s; step 4 local; cache + affected 6 of 313 specs)`; test_all 221 passed + 3329 cached + 5 unaffected + 2 pending = 3557.
+- **Next (A):** T-202's 2-client remote-human strip; then T-213 part A. Rigid stays 0 until the Architect / human decide on the re-shoot.
