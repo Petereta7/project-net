@@ -9013,3 +9013,44 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
   slice, as above. The live question that session answers: does ArmReach's sphere entry land on the set touch? If it does, the drive
   is full on the touch frame. A-172's Slack was fitted for the arms' reach the same way.
 - **Next (A):** T-210 part A slice 2 (the block), then the Studio session for the set + the block.
+
+### T-210 part A slice 2 — the block's press before the touch, recoil and hold after (Coder A)
+- **What (client pose only; T-186 part C's `BlockMotion` wired; C's STATUS-C wiring notes followed):**
+  - **`blockHold`** (BodyAnimator) runs on the Block hold's **target**, before the hold-switch blend, so the switch blends into it:
+    - the arms go from BlockTakeoff's bent way-point to the hold by `overWeight` of the live wrist height (root Y +
+      new pure `BlockMotion.wristAboveRoot(POSES.Block, ArmReach.T062)` = 2.191, ArmReach's FK; never the drawn wrists), drawn
+      by `stepOver` at `BlockOver.Rate`, from 0 when the hold starts;
+    - `+ BlockPress x (press x over)`: `press` = new pure `BlockMotion.stepPress(drawn, pressWeight(blockTc - now, Lead, touched))`,
+      up ≤ ContactSnap.MaxRate · dt / Lead (a touch before the predicted contact never pops it full), down over Reach.Release (a
+      prediction that went away). `blockTc` comes from armReach's Block-mode prediction (read next frame, as SetDrive).
+  - **`blockTouchShot`**: all three block touches (our PoseEvent, our server-resolved block (R-061), others' broadcast) play
+    `BlockMotion.contactShot(soft)` over the held press while the hold is Block (`blockTouched` keeps the press full); otherwise
+    today's BlockPress. Our own press doesn't know the outcome yet → BlockRecoil; the broadcasts use `FeedbackMath.blockOutcome`.
+    R-061's dedupe stamp covers the new shots.
+  - **Hit-stop on the touch frame:** `HitStop.stopAt` (new): `Anim.HitStop.AtTouch` shots (BlockRecoil, BlockSoft) hold at shot
+    clock 0, where the additive is still zero, so the held frame is the pressed block meeting the ball; `newStop` uses it.
+    `HitStop.Shots` + BlockRecoil (our own press's default hold, as BlockPress had); BlockSoft holds only by the touch's frames.
+  - ArmReach `SHOT_MODE`: BlockRecoil / BlockSoft hold the Block reach. TuneList: their Durations + `Anim.BlockDrive` (0 / 1).
+  - Checkpoint fields `blockOver`, `blockPress`, `blockTc`, `blockTouched`.
+  - **Not in this slice (T-186 part A):** `readyHold` at the net, the lean's star, the charged hand-over via the way-point (C's
+    deviation 3). `tests/FlightSim` still models BlockDrive 0 (the BlockPress one-shot) for AngleSpikes / AngleTimelines.
+- **Rows (new `tests/BlockDrive.spec`, 6):**
+  1. live wrist (root 3.000 + 2.191) = RigFK's standing Block wrist **5.191 / 5.191**.
+  2. stepPress: the ramp exactly when seen ≥ Lead early; a touch's jump ≤ MaxRate·dt/Lead a frame, no overshoot; release
+     linear in Release·fps frames; lead / release 0.
+  3. tap / full / running-full jumps × 30 / 60 / 144 × {on time, touch 0.04 s early, soft}: press **1.000** and over 1.000 on the
+     touch (early ≥ 0.5), held at 1 after it; hold + press + BlockRecoil / BlockSoft additive **≤ 690.8 deg/s** (the over key's own
+     Rate 17; the press adds nothing over it), PoseGuard 0 failures; a prediction first seen 0.05 s out ramps capped.
+  4. stopAt 0 for BlockRecoil / BlockSoft, BlockPress 0.06, Spike unchanged; a 0-stop writes the touch frame then holds; both
+     shots zero at t 0.
+  5. modeForShot / contactShot. 6. source needles (order, gate, wrist, prediction, three touches, dedupe, stopAt, checkpoint, Tune).
+- **Mutants 6 / 6 killed** (`.cache/t210mut.py`, reverted): m1 no rise cap → rows 2, 3; m2 `touched` ignored → row 3; m3 stopAt =
+  the key → row 4; m4 wrist FK without the trunk → row 1 (my first m4, one hand only, was equivalent: the hold is symmetric);
+  m5 live wrist without the FK → row 6; m6 remote touch back to BlockPress → row 6.
+- **Checks:** first `check_all` failed at analyze (a dropped `nil` argument in the own-resolved `startOneShot`; fixed).
+  `lune run tools/default_hash --record` → **3935439d unchanged** (inputs 1c2ef32bf046; Config / TuneList are sim inputs, so
+  measured). Then `test_all: PASS  3580 passed + 149 cached + 0 unaffected + 2 pending = the plain count (3731)`,
+  **`[check_all] PASS: all 7 checks (1813 s; step 4 local; cache + affected full)`**.
+- **Studio:** not run this slice. **Next (A): the T-210 Studio session** (set + block, with / without `Anim.SetDrive` /
+  `Anim.BlockDrive`, gameplay camera + across the net; the set's sphere entry vs the touch; the block's press on the touch frame,
+  arms over the tape and back), batched with the owed rows in the A order line.

@@ -478,6 +478,7 @@ add("Animation", "Anim.Flight.Blend", 0.01, 0.01, 0.5, "Flight drift blend (s)")
 add("Animation", "Anim.IdleBreath.ArmLag", 0.01, 0, 0.5, "Idle breath arm lag (cycles)")
 add("Animation", "Anim.ArmReach", 1, 0, 1, "Hands reach the ball (1 = on)") -- T-161
 add("Animation", "Anim.SetDrive", 1, 0, 1, "Set pre-contact drive (1 = on)") -- T-210 part A
+add("Animation", "Anim.BlockDrive", 1, 0, 1, "Block press before the touch (1 = on)") -- T-210 part A
 add("Animation", "Anim.Reach.Lead", 0.01, 0.02, 0.3, "Hand reach lead (s)") -- T-161
 add("Animation", "Anim.Reach.Release", 0.01, 0.02, 0.5, "Hand reach release (s)") -- T-161
 add("Animation", "Anim.Reach.Slack", 0.1, 0, 4, "Hand reach sphere slack (studs)") -- A-172
@@ -609,6 +610,8 @@ for _, name in
 		"BlockTakeoff",
 		"BlockLanding",
 		"BlockPress",
+		"BlockRecoil", -- T-210 part A
+		"BlockSoft", -- T-210 part A
 		"ServeToss", -- T-070
 		"Serve",
 		"JumpServeToss",

@@ -2140,7 +2140,11 @@ local Config = {
 		HitStopFrames = 3, -- T-162 TUNE (human feel; research 2-4), frames at HitStop.FrameRate
 		HitStop = {
 			FrameRate = 60, -- T-162, the frame rate HitStopFrames counts at (the hold is in seconds, any fps)
-			Shots = { Spike = true, BlockPress = true }, -- T-162, the one-shots that hold (Feint: a soft tip, no)
+			-- T-162, the one-shots that hold (Feint: a soft tip, no); T-210 part A: BlockRecoil, the touch over the held press
+			Shots = { Spike = true, BlockPress = true, BlockRecoil = true },
+			-- T-210 part A: these hold on the touch frame itself (shot clock 0: the pressed block as it meets the ball), not
+			-- on their keys[2] (the give / the slab tipping back come after the hold)
+			AtTouch = { BlockRecoil = true, BlockSoft = true },
 		},
 		-- T-161 hands meet the ball (shared/ArmReach): for the last Reach.Lead s before a predicted contact (the drawn ball's
 		-- closest pass within Reach.PredictRadius of the shoulders, while a SetReady / Stance / Block / SpikeCharge hold waits
@@ -2152,6 +2156,12 @@ local Config = {
 		-- T-210 part A: the set's pre-contact drive (shared/SetDrive, Poses.SetContact; on ArmReach's predicted contact, so
 		-- off with ArmReach 0 too). 0 = the set starts from the full SetReady crouch on the touch (the with / without captures).
 		SetDrive = 1, -- T-210 TUNE (discrete)
+		-- T-210 part A: the block's drawn body (shared/BlockMotion, T-186 part C's helpers): the Block hold's arms go from
+		-- BlockTakeoff's bent way-point to the hold by the hold's wrist height above the tape (BlockOver), the BlockPress
+		-- layer comes in over the last Reach.Lead s before ArmReach's predicted block contact and stays after the touch,
+		-- and the touch plays BlockRecoil (a stuff) / BlockSoft over it, its hit-stop on the touch frame (HitStop.AtTouch).
+		-- 0 = today's Block hold + the BlockPress one-shot on the touch (the with / without captures).
+		BlockDrive = 1, -- T-210 TUNE (discrete)
 		Reach = {
 			Lead = 0.1, -- T-161 TUNE, s before the predicted contact the reach starts (research: 80-120 ms)
 			Release = 0.15, -- T-161 TUNE, s after the touch (or after the ball passes untouched) the arms let go

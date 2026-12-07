@@ -89,6 +89,8 @@ local SHOT_MODE: { [string]: Mode } = {
 	Spike = "Spike",
 	Feint = "Spike",
 	BlockPress = "Block",
+	BlockRecoil = "Block", -- T-210 part A: the touch over the held press
+	BlockSoft = "Block",
 }
 
 function ArmReach.modeForHold(hold: string): Mode?

@@ -16,7 +16,14 @@
 --   contactShot(soft) -> "BlockSoft" | "BlockRecoil", the additive one-shot played on the touch over the held press.
 --   leanReach(reach, lean, k) -> the A / D lean's star for `lean` (-1 / 0 / 1, TouchMath's side), from the right-lean
 --       Poses.BlockLeanReach (mirrored for the other side), x k.
+--   T-210 part A (the wiring's pure parts):
+--   wristAboveRoot(block, rig) -> the Block hold's mean hand height above the HumanoidRootPart (ArmReach's FK), so the
+--       live wrist height overWeight reads is the root's Y + this (never the drawn wrists: they depend on the weight).
+--   stepPress(drawn, want, dt, lead, maxRate, release) -> the drawn press: up toward pressWeight's `want` by at most
+--       maxRate x dt / lead (the press's own ramp x ContactSnap's MaxRate, so a touch before the predicted contact
+--       never pops it full in one frame), down over `release` s (a prediction that went away).
 
+local ArmReach = require("./ArmReach")
 local PoseMath = require("./PoseMath")
 
 type Pose = PoseMath.Pose
@@ -118,6 +125,34 @@ function BlockMotion.pressWeight(toContact: number?, lead: number, touched: bool
 		return if toContact <= 0 then 1 else 0
 	end
 	return math.clamp(1 - toContact / lead, 0, 1)
+end
+
+-- T-210 part A: the Block hold's mean hand height above the root (root at the origin, upright), by ArmReach's FK.
+function BlockMotion.wristAboveRoot(block: Pose, rig: ArmReach.ArmRig): number
+	local torso = ArmReach.torsoFrame(CFrame.identity, block, rig)
+	local l = ArmReach.handPos("Left", torso, block, rig)
+	local r = ArmReach.handPos("Right", torso, block, rig)
+	return (l.Y + r.Y) / 2
+end
+
+-- T-210 part A: the drawn press this frame, from last frame's `drawn` toward `want` (pressWeight): up by at most
+-- maxRate x dt / lead, down by at most dt / release (release <= 0 = at once).
+function BlockMotion.stepPress(
+	drawn: number,
+	want: number,
+	dt: number,
+	lead: number,
+	maxRate: number,
+	release: number
+): number
+	local t = math.clamp(want, 0, 1)
+	local d = math.max(dt, 0)
+	if t >= drawn then
+		local up = if lead > 0 then math.max(maxRate, 0) * d / lead else 1
+		return math.clamp(math.min(t, drawn + up), 0, 1)
+	end
+	local down = if release > 0 then d / release else 1
+	return math.clamp(math.max(t, drawn - down), 0, 1)
 end
 
 -- The additive one-shot on the block touch, over the held press: the ball's give (BlockRecoil), or the soft block's slab

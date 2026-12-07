@@ -56,6 +56,15 @@ function HitStop.contactAt(def: any, speeds: { [string]: number }?): number
 	return latest
 end
 
+-- T-210 part A: the shot clock one-shot `name` holds at: 0 for an Anim.HitStop.AtTouch shot (the touch frame), else
+-- contactAt(def, speeds).
+function HitStop.stopAt(name: string, def: any, speeds: { [string]: number }?): number
+	if (Config.Anim.HitStop.AtTouch :: any)[name] == true then
+		return 0
+	end
+	return HitStop.contactAt(def, speeds)
+end
+
 -- A stop at shot clock `at` for `frames` frames; nil when frames <= 0 (hit-stop off). `ground` (T-188 part C): a shot
 -- played from the floor, whose hold no touchdown cuts.
 function HitStop.new(at: number, frames: number, ground: boolean?): Stop?

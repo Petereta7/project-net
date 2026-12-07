@@ -73,6 +73,7 @@ local AnimSource = require(ReplicatedStorage.Shared.AnimSource)
 local ArmReach = require(ReplicatedStorage.Shared.ArmReach)
 local Avatar = require(ReplicatedStorage.Shared.Avatar)
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
+local BlockMotion = require(ReplicatedStorage.Shared.BlockMotion)
 local BlockReveal = require(ReplicatedStorage.Shared.BlockReveal)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Court = require(ReplicatedStorage.Shared.Court)
@@ -267,6 +268,10 @@ type CharState = {
 	rcTiltOut: number, -- A-214 item 1: the tilt's ease-out phase (ReceiveContact.tiltOut; 1 = held)
 	rcHigh: HighReceive.Live?, -- T-213 part A: the hands layer over a high receive (HighReceive.frame; replaced whole)
 	setDrive: SetDrive.State?, -- T-210 part A: the set's pre-contact drive (SetDrive.observe; replaced whole)
+	blockOver: number, -- T-210 part A: the Block hold's drawn "over" weight (BlockMotion.stepOver; 0 off the Block hold)
+	blockPress: number, -- T-210 part A: the drawn BlockPress layer weight (BlockMotion.stepPress; x blockOver)
+	blockTc: number?, -- T-210 part A: live time of ArmReach's predicted block contact (nil = none)
+	blockTouched: boolean, -- T-210 part A: the block touch came in this Block hold (the press stays)
 	diveRc: ReceiveContact.DiveState, -- T-202 part 2c item 10: the dive's forearm contact, latched once per dive shot
 	diveSolve: { [string]: { number } }, -- T-202 part 2c item 10: the reaching arm's last solve (warm start, step limit)
 	animator: Animator?, -- T-202 part 2a: the rig's Animator (EvaluationThrottled), found lazily
@@ -579,6 +584,9 @@ local function newState(
 		runScale = runScaleOf(humanoid),
 		smearKind = "none",
 		smearArmed = false,
+		blockOver = 0,
+		blockPress = 0,
+		blockTouched = false,
 	}
 end
 
@@ -707,7 +715,7 @@ local function newStop(shot: OneShot, at: number?, frames: number?, ground: bool
 		return nil
 	end
 	return HitStop.new(
-		at or HitStop.contactAt(shot.def, fastSpeeds(shot.def)),
+		at or HitStop.stopAt(shot.name, shot.def, fastSpeeds(shot.def)), -- T-210 part A: AtTouch shots hold at 0
 		frames or Tune.get("Anim.HitStopFrames"),
 		ground
 	)
@@ -764,8 +772,8 @@ local function startOneShot(
 	if name == "Set" or name == "BackSet" then
 		st.setDrive = nil -- T-210 part A: the touch; the shot plays from the driven pose (its "@from")
 	end
-	if name == "BlockPress" then
-		st.lastBlockPressAt = shot.start -- R-061
+	if name == "BlockPress" or name == "BlockRecoil" or name == "BlockSoft" then
+		st.lastBlockPressAt = shot.start -- R-061 (T-210 part A: the touch's shot over the held press too)
 	elseif name == "Spike" or name == "Feint" then
 		st.lastSpikeAt = shot.start -- R-062
 	end
@@ -1344,6 +1352,55 @@ local function setDriveLayer(st: CharState, hold: Layer, name: string, airborne:
 	return { pose = pose, w = hold.w, legW = hold.legW }
 end
 
+-- T-210 part A (shared/BlockMotion, T-186 part C): the Block hold's drawn body. The arms go from BlockTakeoff's bent
+-- way-point to the hold by the hold's own wrist height above the tape (the root's height + its FK, Anim.BlockOver, the
+-- drawn weight rate-limited, from 0 when the hold starts), so they go over only above the tape and come back on the way
+-- down; the BlockPress layer comes in over the last Reach.Lead s before armReach's predicted block contact and stays
+-- after the touch (x the over weight, so it withdraws with the arms). Applied to the hold's target, so the hold switch
+-- blends into it. Anim.BlockDrive 0 (or any other hold): today's Block hold, and the state resets.
+local BLOCK_WRIST_UP = BlockMotion.wristAboveRoot(POSES.Block, ArmReach.T062)
+local function blockHold(st: CharState, name: string, target: Layer, now: number, dt: number): Layer
+	if name ~= "Block" or not (Tune.get("Anim.BlockDrive") >= 0.5) then
+		st.blockOver, st.blockPress, st.blockTc, st.blockTouched = 0, 0, nil, false
+		return target
+	end
+	local p: BlockMotion.OverParams = {
+		Lo = Tune.get("Anim.BlockOver.Lo"),
+		Hi = Tune.get("Anim.BlockOver.Hi"),
+		Rate = Tune.get("Anim.BlockOver.Rate"),
+	}
+	local wristY = st.source:rootCFrame().Position.Y + BLOCK_WRIST_UP
+	st.blockOver = BlockMotion.stepOver(
+		st.blockOver,
+		BlockMotion.overWeight(wristY, Court.netTopY(), p),
+		dt,
+		p.Rate or 0
+	)
+	local lead = Tune.get("Anim.Reach.Lead")
+	local tc = st.blockTc
+	st.blockPress = BlockMotion.stepPress(
+		st.blockPress,
+		BlockMotion.pressWeight(if tc then tc - now else nil, lead, st.blockTouched),
+		dt,
+		lead,
+		Tune.get("Anim.ContactSnap.MaxRate"),
+		Tune.get("Anim.Reach.Release")
+	)
+	local pose = BlockMotion.holdPose(POSES.BlockTakeoff, target.pose, st.blockOver)
+	pose = PoseMath.add(pose, POSES.BlockPress, st.blockPress * st.blockOver)
+	return { pose = pose, w = target.w, legW = target.legW }
+end
+
+-- T-210 part A: the one-shot a block touch plays on `st`: over the drawn press (BlockDrive, the Block hold) the
+-- touch's BlockRecoil / BlockSoft (BlockMotion.contactShot) and the press stays; otherwise today's BlockPress.
+local function blockTouchShot(st: CharState, soft: boolean): string
+	if st.holdName == "Block" and Tune.get("Anim.BlockDrive") >= 0.5 then
+		st.blockTouched = true
+		return BlockMotion.contactShot(soft)
+	end
+	return "BlockPress"
+end
+
 -- T-161 (shared/ArmReach): the hands meet the drawn ball. While a hold waits for a contact (SetReady / Stance / Block /
 -- SpikeCharge), the drawn ball's first predicted entry into the reaching arms' reach spheres (A-172: the touch fires at the
 -- hitbox edge), else its closest pass within Anim.Reach.PredictRadius of the shoulders, over the next Anim.Reach.Lead s
@@ -1550,6 +1607,7 @@ local function armReach(
 	if not (Tune.get("Anim.ArmReach") >= 0.5) then
 		st.reachW, st.reachHit = 0, nil
 		st.setDrive = nil -- T-210 part A: no prediction, no set drive
+		st.blockTc = nil -- T-210 part A: no predicted block contact (the press waits for the touch)
 		table.clear(st.reachSolve)
 		clearRc(st)
 		st.rcFeet = nil
@@ -1787,6 +1845,9 @@ local function armReach(
 		if mode == "Set" then
 			-- T-210 part A: the set's pre-contact drive starts on this prediction (setDriveLayer draws it next frame on)
 			st.setDrive = SetDrive.observe(st.setDrive, setTau, now, setDriveParams())
+		elseif mode == "Block" then
+			-- T-210 part A: the block press comes in on this prediction (blockHold reads it next frame on)
+			st.blockTc = if setTau then now + setTau else nil
 		end
 	end
 	st.reachW = if hit then want else ArmReach.stepWeight(st.reachW, want, dt, release)
@@ -2378,6 +2439,7 @@ local function stepCharacter(
 	if name == "Block" then
 		st.edge.blockedInAir = true
 	end
+	target = blockHold(st, name, target, now, dt) -- T-210 part A
 	local holdBase = if string.sub(name, 1, 6) == "Force:" then string.sub(name, 7) else name
 	local k = PoseMath.ease("QuadOut", (now - st.holdSwitch) / math.max(st.holdBlend, 1e-3))
 	local hold = lerpLayer(st.holdFrom, target, k, st.holdMemo)
@@ -2738,7 +2800,7 @@ local function playTouch(
 		then
 			startOneShot(
 				ownState,
-				"BlockPress",
+				blockTouchShot(ownState, outcome == "soft"), -- T-210 part A
 				nil,
 				nil,
 				(FeedbackMath.blockHolds(outcome, "own", "remote"))
@@ -2777,7 +2839,7 @@ local function playTouch(
 	elseif kind == "Block" then
 		local blockerFrames =
 			FeedbackMath.blockHolds(outcome, viewerFor(toucher, own, st, ownState), "remote")
-		startOneShot(st, "BlockPress", nil, nil, blockerFrames)
+		startOneShot(st, blockTouchShot(st, outcome == "soft"), nil, nil, blockerFrames) -- T-210 part A
 	elseif kind == "Set" then
 		local flat = Vector3.new(payload.v0.X, 0, payload.v0.Z)
 		local back = flat:Dot(st.source:rootCFrame().LookVector) < 0
@@ -3012,6 +3074,10 @@ local CHECKPOINT_FIELDS = {
 	"rcTiltOut",
 	"rcHigh", -- T-213 part A: replaced whole each frame (never mutated)
 	"setDrive", -- T-210 part A: replaced whole on every change (never mutated)
+	"blockOver", -- T-210 part A
+	"blockPress",
+	"blockTc",
+	"blockTouched",
 	"diveRc", -- T-202 part 2c item 10: mutated in place by ReceiveContact.diveFrame (copied)
 	"diveSolve",
 	"runPhase",
@@ -3317,6 +3383,10 @@ function BodyAnimator:Start()
 					0
 				)
 				frames = if tier then tier.holdFrames else nil
+			end
+			if name == "BlockPress" then
+				-- T-210 part A: our block touch over the held press (the outcome is the server's: a stuff's give here)
+				name = blockTouchShot(st, false)
 			end
 			-- T-202 part 2c item 6: our armed receive's pre-started shot keeps its clock; anything else starts here
 			if not (name == "Receive" and keepReceive(st, frames)) then
