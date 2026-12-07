@@ -176,6 +176,7 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
     given direction and power produce under the Set ball physics (gravity / drag). The flight time follows from the physics.
 - Set is the precise, low-randomness touch.
 - The Lightning Tempo technique makes the next set faster than the lowest normal quick.
+- **Quick (human 2:12 AM PST Dec 7, T-236):** every Quick is a **full-power** set (charge 1 at the setter's touch power), aimed through the hitter's point by the flattest look; when charge 1 can't reach it within the tight-set / never-over rules, the highest charge that can. The Quick's flight time is an output (≈ 0.13–0.30 s), no longer `Set.TempoQuick` (was: a fixed 0.45 s flight at whatever charge it needed, replaced).
 
 ### 3.6 Spike
 - **Charge time (human 2:05 AM PST Dec 7, measured, T-234):** full charge in **0.57 s** (spike, set and receive alike; was 0.4).
