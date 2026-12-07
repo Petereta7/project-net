@@ -19,7 +19,11 @@ local KNOWN: { [string]: { worst: number, why: string } } = {
 		worst = -0.315, -- T-181 part 3 (foot pin): was -0.430
 		why = "FootPlant false: heels up on the sheet ankle pitch, the body stays behind the toes",
 	},
-	Dive = { worst = -0.051, why = "the stand-up's last toe-off frames before the planted Ready" },
+	Dive = {
+		worst = -0.094, -- T-212 part C: was -0.051; the stand-up rises into the lower Ready (Root Y -0.26, knees -50), one
+		-- toe-off frame at 1.100 s with the soles 0.17 up
+		why = "the stand-up's last toe-off frames before the planted Ready",
+	},
 }
 
 local function fmt(r: RigBalance.Row): string
@@ -199,7 +203,7 @@ return function(test)
 		"Balance: the landing settle starts at the reverse chain's end; the impact before it is exempt",
 		function()
 			local land = RigBalance.chainEnd("Landing")
-			expect.near(land, 0.13, 1e-9) -- Root / Hips / Waist Ends
+			expect.near(land, 0.19, 1e-9) -- Root / Hips / Waist Ends (T-212 part C: 0.13 -> 0.19, the low point at ~0.2 s)
 			local w = windowOf("Landing")
 			expect.equal(w.from, land)
 			expect.near(w.to, Config.Anim.OneShots.Landing.Keys[#Config.Anim.OneShots.Landing.Keys].t, 1e-9)

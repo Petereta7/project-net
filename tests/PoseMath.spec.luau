@@ -281,9 +281,10 @@ return function(test)
 					)
 				end
 				expect.near(def.Duration, last, 1e-9, `{name} Duration`)
+				-- RootOffset: the Root's offset on its own clock (R-021, PoseMath.sampleKeys; T-212 part C's take-offs)
 				for joint in def.Delays or {} do
 					expect.truthy(
-						PoseMath.isJoint(joint) or PoseMath.Pairs[joint] ~= nil,
+						PoseMath.isJoint(joint) or PoseMath.Pairs[joint] ~= nil or joint == "RootOffset",
 						`{name} delay {joint}`
 					)
 				end
@@ -1390,10 +1391,14 @@ return function(test)
 			-- no reach argument at all (the pre-A-139 feet)
 			local none = worstDiag({ { "Stance", 0.7071, 0.7071, true }, { "Ready", 0.7071, 0.7071, true } })
 			expect.truthy(none > 0.15, `no reach: diagonal slide {none}`)
-			-- each half alone: the early lift fixes Ready diag / Stance back, the strike pull-in Stance diag and forward (R-023
-			-- fix 2 / Q-137: with the soles refit, Stance reaches its diagonal strike and its forward run slides 0.19 instead)
+			-- each half alone: the early lift fixes Stance's back diagonal (and Ready's diagonal before T-212 part C: the
+			-- lower Ready reaches it without the lift, 0.04), the strike pull-in Stance diag and forward (R-023 fix 2 / Q-137:
+			-- with the soles refit, Stance reaches its diagonal strike and its forward run slides 0.19 instead)
 			for _, m in
-				{ { "SHUFFLE_REACH", "Ready", 0.7071, 0.7071 }, { "SHUFFLE_STRIKE_REACH", "Stance", 1, 0 } }
+				{
+					{ "SHUFFLE_REACH", "Stance", -0.7071, -0.7071 },
+					{ "SHUFFLE_STRIKE_REACH", "Stance", 1, 0 },
+				}
 			do
 				local saved = (PoseMath :: any)[m[1]];
 				(PoseMath :: any)[m[1]] = 100

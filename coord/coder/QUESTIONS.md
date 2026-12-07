@@ -1820,3 +1820,16 @@ delete tasks (or the decision) retag them.
   contact; their forearms pass ~1.4 from the server contact point, so it is the draw clock (A-195), not the reach. Per A-204 that becomes
   its own item (bot `entryT` on the drawn clock); please queue it (lane?).
 - **Until answered:** Rigid stays 0; I take T-202's 2-client strip next.
+
+### Q-170 — T-212 part C: "take-off legs straight by 0.04–0.06 s" vs T-214's ≤ 12° a frame. Keep the spec's timing (a 62° hip step on the first frame)? (Coder C, 2026-12-06 PST)
+- **Built as the task says:** `OneShots.Takeoff` / `BlockTakeoff` (and `ApproachTakeoff`, its clone) Delays knees 0.01 / ankles 0.02, Ends
+  hips / Root 0.04, knees 0.05, ankles 0.06 (stance_movement.md §7). The legs are within 5° of the key at **0.05 s** (row 5 of
+  `tests/StanceMoveKeys`, 30 / 60 / 144).
+- **The cost:** from the full dip (hip ~90°) the shot's QuadOut puts 66 % of the 0.04 s hip segment in the first 60 fps frame: the largest leg
+  step is **61.7° a frame** (LeftHip, frame 1; BlockTakeoff 27.8°). Before T-212 it was **28.6°** (also over 12, listed by PoseGuard as an
+  authored fast frame, Q-154 info; no PoseGuard / AngleSpikes row fails either way). The audit's own note: "a 90° knee in 3 frames is 30° a
+  frame"; the launch can't move (gameplay), so "straight at toe-off" and "≤ 12° a frame" can't both hold: 85° of hip at 12° is 7 frames.
+- **Measured options (60 fps, full dip):** (a) as built: 61.7°, straight at 0.05 s; (b) the same Ends with the first key `Easing = "Linear"`:
+  **39.1°**, straight at 0.067 s; (c) Linear with Ends 0.06 / 0.08 / 0.10: **26.1°**, straight at 0.10 s (≈ the old look, a bit sooner).
+- **Proposed:** keep (a), the spec, and have part A's Studio strip show (a) next to (b) to the human (the snap may read as power at jump
+  speed); one Config edit either way. Until answered: (a) stays.

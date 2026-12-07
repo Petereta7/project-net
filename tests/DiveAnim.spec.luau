@@ -240,9 +240,24 @@ return function(test)
 		"R-021 / T-106: nothing below -0.05 the whole dive; the reach hand within 0.15 of the floor from Contact on",
 		function()
 			for mirror, rep in reports() do
+				-- T-212 part C: before the Lunge key the body is still lifting out of the hold it started from, so the
+				-- bar there is that hold's own lowest point when it is below -0.05 (the lower Ready's forward shin puts the
+				-- 1-stud-deep T062 shin box's back corner at -0.125, as Stance's at -0.13 and SetReady's at -0.18), with
+				-- 0.01 of slack: the lift adds no depth. The same for the last segment, the stand-up into the planted Ready
+				-- (its own lowest point). Between the two, -0.05 as before.
+				local liftBar = math.min(-0.05, rep.fromLow) - 0.01
 				expect.truthy(
-					rep.minAll >= -0.05,
-					`lowest {rep.minAllPart} {rep.minAll} at {rep.minAllAt} (mirror {mirror})`
+					rep.minLift >= liftBar,
+					`lift-out lowest {rep.minLiftPart} {rep.minLift} at {rep.minLiftAt} < {liftBar} (start hold {rep.fromLow}, mirror {mirror})`
+				)
+				local settleBar = math.min(-0.05, rep.toLow) - 0.01
+				expect.truthy(
+					rep.minSettle >= settleBar,
+					`stand-up lowest {rep.minSettlePart} {rep.minSettle} at {rep.minSettleAt} < {settleBar} (end hold {rep.toLow}, mirror {mirror})`
+				)
+				expect.truthy(
+					rep.minAfter >= -0.05,
+					`lowest {rep.minAfterPart} {rep.minAfter} at {rep.minAfterAt} (mirror {mirror})`
 				)
 				expect.truthy(
 					rep.maxReachHand <= 0.15,
@@ -251,6 +266,22 @@ return function(test)
 			end
 		end
 	)
+
+	test("T-212 part C mutation: a lift-out that sinks below its start hold fails the floor row", function()
+		-- the Lunge key 0.3 lower drags the first frames down past the start hold's own -0.125
+		local lunge = PoseMath.expand(Config.Anim.Poses.DiveLunge)
+		local sunk = table.clone(lunge)
+		sunk.Root = table.clone(lunge.Root or {})
+		sunk.Root.offset = ((lunge.Root or {}).offset or Vector3.zero) + Vector3.new(0, -0.3, 0)
+		DiveSample.overrides.DiveLunge = sunk
+		local ok, rep = pcall(DiveSample.report, DiveSample.timeline(false))
+		DiveSample.overrides.DiveLunge = nil
+		assert(ok, rep)
+		local liftBar = math.min(-0.05, rep.fromLow) - 0.01
+		expect.truthy(rep.minLift < liftBar, `sunk lift-out {rep.minLift} vs bar {liftBar}`)
+		-- and the start hold's own depth is the one the row allows (the lower Ready, not a deeper start)
+		expect.truthy(rep.fromLow > -0.15, `start hold {rep.fromLow}`)
+	end)
 
 	test(
 		"T-066 back arched in the slide (Waist + = extension), chin up from the lunge to the recovery",

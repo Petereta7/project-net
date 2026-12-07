@@ -1,0 +1,619 @@
+--!strict
+-- T-212 part C: stance, split step, landings and take-off by real technique (docs/research/library/technique-audit/
+-- stance_movement.md §1, §3, §7, §8; faults 2, 3, 4, 5). FK on the T062 rig (tests/RigFK, root at the origin facing -Z,
+-- feet on Y 0), the pose as BodyAnimator writes it (PoseMath.footPlant). Client pose only: no movement speed, jump,
+-- timing or root change (row 6 pins it). Items 1 / 2 of the task (the direction-aware Move hold, the shuffle cadence)
+-- are paused by T-215 and not here. Rows:
+--   1. Ready (item 3): lower (knee ~130 deg, head down), soles on the floor, weight on the balls of the feet, hands at
+--      waist height above the knees and <= 3.0 apart (elbows in); PoseGuard clean;
+--   2. the split step's cue (item 4, SplitStepCue): the other side's Spike / Serve contact, on the floor in Ready /
+--      Stance, once per contact; junk payloads say no; the attack side from v0 (a net contact a hair past the plane);
+--      rule 3: the contact at -3 .. +3 frames around a touchdown and a Run -> Ready change fires exactly from frame 0,
+--      and the additive is off zero on the next frame at 30 / 60 / 144;
+--   3. the split step's keys (item 4): a small unweighting (soles lift <= 0.10), a drop that lands wider than the hold
+--      and adds no sink (each sole >= the hold's - 0.02) over Ready and Stance; 0.20 s (up 0.07, down 0.13); every joint
+--      <= 12 deg a frame at 30 / 60 / 144;
+--   4. landings (item 5): feet at shoulder width (1.8 .. 1.95) at the key at every LandScale, soles within 0.05, the
+--      fall already >= 1.8 wide; the low point at 0.19 +- 0.02 s at 30 / 60 / 144 and the rise >= 0.2 s after it;
+--   5. take-off (item 5): hips / Root / knees / ankles within 5 deg and the hip height within 0.05 of the key by 0.06 s (Takeoff, ApproachTakeoff,
+--      BlockTakeoff) while the arms are still rising; the largest leg step a frame is printed (info: authored, Q-154);
+--   6. source: the movement speeds and jump heights pinned, and Config.Anim's poses / one-shots read only by pose code;
+--   7. mutation rows: the pre-T-212 values fail rows 1, 3, 4 and 5; a cue on our own side / any hold fails row 2.
+-- Mutations by hand (each seen failing, then reverted): see the STATUS-C entry for T-212 part C.
+
+local fs = require("@lune/fs")
+local Config = require("../src/shared/Config") :: any
+local PoseGuard = require("../src/shared/PoseGuard")
+local PoseMath = require("../src/shared/PoseMath")
+local SplitStepCue = require("../src/shared/SplitStepCue")
+local RigBalance = require("./RigBalance")
+local RigFK = require("./RigFK")
+local expect = require("./expect")
+
+type Pose = PoseMath.Pose
+
+local POSES = Config.Anim.Poses
+local SHOTS = Config.Anim.OneShots
+local FPS = { 30, 60, 144 }
+local LEG = RigFK.leg()
+
+local function fmt(x: number): string
+	return string.format("%.3f", x)
+end
+
+local function with(base: any, over: { [string]: any }): any
+	local t = table.clone(base)
+	for k, v in over do
+		t[k] = v
+	end
+	return t
+end
+
+local function E(def: any): Pose
+	return PoseMath.expand(def)
+end
+
+-- The pre-T-212 values (the mutation rows).
+local OLD = {
+	Ready = with(POSES.Ready, {
+		Root = { pitch = -8, offset = Vector3.new(0, -0.15, -0.05) },
+		Shoulders = { pitch = 45, roll = 10, yaw = 10 },
+		Elbows = { pitch = 60 },
+		Hips = { pitch = 30, roll = 24, yaw = 3 },
+		Knees = { pitch = -40 },
+	}),
+	SplitUp = { Root = { offset = Vector3.new(0, 0.15, 0) }, Knees = { pitch = 15 } },
+	SplitDown = { Root = { offset = Vector3.new(0, -0.1, 0) }, Knees = { pitch = -10 } },
+	SplitStep = with(SHOTS.SplitStep, {
+		Duration = 0.12,
+		Keys = {
+			{ t = 0, pose = "@zero" },
+			{ t = 0.04, pose = "SplitUp" },
+			{ t = 0.08, pose = "SplitDown" },
+			{ t = 0.12, pose = "@zero" },
+		},
+	}),
+	Landing = with(POSES.Landing, { Hips = { pitch = 70, roll = 17 } }),
+	FlightFall = with(POSES.FlightFall, { Hips = { pitch = 22, roll = 11 } }),
+	LandingShot = with(SHOTS.Landing, {
+		Duration = 0.35,
+		Keys = {
+			{ t = 0, pose = "@from" },
+			{ t = 0.08, pose = "Landing" },
+			{ t = 0.35, pose = "@hold", Easing = "QuadInOut" },
+		},
+		Ends = { Knees = 0.11, Hips = 0.13, Root = 0.13, Waist = 0.13 },
+	}),
+	TakeoffShot = with(SHOTS.Takeoff, {
+		Delays = { Knees = 0.03, Ankles = 0.06 },
+		Ends = { Knees = 0.13, Ankles = 0.15, Shoulders = 0.15, Elbows = 0.15 },
+	}),
+}
+
+-- A one-shot sampled like BodyAnimator.sampleOneShot at full weight (@zero = the additive's empty pose; `poses` overrides
+-- a key's pose by name).
+local function sampleShot(def: any, from: Pose, hold: Pose, t: number, poses: { [string]: any }?): Pose
+	local keys: { PoseMath.Key } = {}
+	for i, k in def.Keys do
+		local pose: Pose = if k.pose == "@from"
+			then from
+			elseif k.pose == "@hold" then hold
+			elseif k.pose == "@zero" then {}
+			else E((poses and poses[k.pose]) or POSES[k.pose])
+		keys[i] = { t = k.t, pose = pose, easing = k.Easing }
+	end
+	return PoseMath.sampleKeys(keys, t, def.Delays, def.Easing, def.Ends, def.Slerp)
+end
+
+local function jointAngle(name: string, a: Pose, b: Pose): number
+	local ca = PoseMath.toCFrame(name, a[name] or {})
+	local _, angle = ca:ToObjectSpace(PoseMath.toCFrame(name, b[name] or {})):ToAxisAngle()
+	return math.deg(math.abs(angle))
+end
+
+type Body = {
+	soleL: number,
+	soleR: number,
+	feet: number, -- foot centres apart, floor plane
+	handY: number,
+	handsApart: number,
+	kneeY: number,
+	kneeAngle: number, -- included, left leg (180 = straight)
+	head: number,
+	com: number,
+	guards: { string },
+}
+
+local function body(pose: Pose): Body
+	local rig, j = RigFK.fk(PoseMath.footPlant(pose), nil, RigBalance.RIG)
+	local lf, rf = rig.LeftFoot, rig.RightFoot
+	local lh, rh = rig.LeftHand.cf.Position, rig.RightHand.cf.Position
+	local a, b = (j.LeftHip - j.LeftKnee).Unit, (j.LeftAnkle - j.LeftKnee).Unit
+	local d = lf.cf.Position - rf.cf.Position
+	return {
+		soleL = lf.cf.Position.Y - lf.size.Y / 2,
+		soleR = rf.cf.Position.Y - rf.size.Y / 2,
+		feet = Vector3.new(d.X, 0, d.Z).Magnitude,
+		handY = (lh.Y + rh.Y) / 2,
+		handsApart = (lh - rh).Magnitude,
+		kneeY = (j.LeftKnee.Y + j.RightKnee.Y) / 2,
+		kneeAngle = math.deg(math.acos(math.clamp(a:Dot(b), -1, 1))),
+		head = rig.Head.cf.Position.Y,
+		com = RigBalance.comPercent(rig),
+		guards = PoseGuard.check(rig),
+	}
+end
+
+-- Row 1 bars.
+local IDLE_HEAD = body(E(POSES.Idle)).head
+local function readyFails(def: any): { string }
+	local b = body(E(def))
+	local out = {}
+	local function bar(ok: boolean, msg: string)
+		if not ok then
+			table.insert(out, msg)
+		end
+	end
+	bar(
+		b.soleL >= -0.02 and b.soleL <= 0.03 and b.soleR >= -0.02 and b.soleR <= 0.03,
+		`soles {fmt(b.soleL)} / {fmt(b.soleR)} (-0.02 .. 0.03)`
+	)
+	bar(b.kneeAngle >= 125 and b.kneeAngle <= 135, `knee {fmt(b.kneeAngle)} deg (125 .. 135)`)
+	bar(IDLE_HEAD - b.head >= 0.3, `head {fmt(IDLE_HEAD - b.head)} below Idle (>= 0.3)`)
+	bar(b.com >= 76, `COM {fmt(b.com)} % heel-to-toe (>= 76)`)
+	bar(b.handY >= 2.2 and b.handY <= 2.5, `hands Y {fmt(b.handY)} (2.2 .. 2.5: waist height)`)
+	bar(b.handY >= b.kneeY + 0.8, `hands {fmt(b.handY - b.kneeY)} above the knees (>= 0.8)`)
+	bar(b.handsApart <= 3.0, `hands {fmt(b.handsApart)} apart (<= 3.0: elbows in)`)
+	bar(#b.guards == 0, table.concat(b.guards, "; "))
+	return out
+end
+
+-- Row 3: the split step over `holdDef`, its keys and shot from `poses` / `shot` (default Config's).
+local function splitFails(holdDef: any, poses: { [string]: any }?, shot: any?): { string }
+	local def = shot or SHOTS.SplitStep
+	local base = E(holdDef)
+	local b0 = body(base)
+	local up = body(PoseMath.addRaw(base, sampleShot(def, {}, {}, def.Keys[2].t, poses)))
+	local down = body(PoseMath.addRaw(base, sampleShot(def, {}, {}, def.Keys[3].t, poses)))
+	local out = {}
+	local function bar(ok: boolean, msg: string)
+		if not ok then
+			table.insert(out, msg)
+		end
+	end
+	local lift = math.max(up.soleL - b0.soleL, up.soleR - b0.soleR)
+	bar(lift > 0 and lift <= 0.10, `hop lifts the soles {fmt(lift)} (0 .. 0.10)`)
+	bar(down.feet > b0.feet + 0.05, `drop lands {fmt(down.feet)} wide on a base of {fmt(b0.feet)} (wider)`)
+	bar(
+		down.soleL >= math.min(b0.soleL, 0) - 0.02 and down.soleR >= math.min(b0.soleR, 0) - 0.02,
+		`drop soles {fmt(down.soleL)} / {fmt(down.soleR)} on a base of {fmt(b0.soleL)} / {fmt(b0.soleR)} (no added sink)`
+	)
+	bar(down.kneeAngle < b0.kneeAngle, `drop loads the knees ({fmt(down.kneeAngle)} vs {fmt(b0.kneeAngle)})`)
+	return out
+end
+
+return function(test: any)
+	do
+		test(
+			"1. Ready: lower, soles down, weight forward, hands at the waist above the knees, <= 3.0 apart",
+			function()
+				local fails = readyFails(POSES.Ready)
+				expect.equal(#fails, 0, table.concat(fails, "; "))
+				local b = body(E(POSES.Ready))
+				print(
+					`  [T-212 Ready] knee {fmt(b.kneeAngle)} soles {fmt(b.soleL)} / {fmt(b.soleR)} head {fmt(
+						b.head
+					)} (Idle {fmt(IDLE_HEAD)}) COM {fmt(b.com)} % feet {fmt(b.feet)} hands Y {fmt(
+						b.handY
+					)} apart {fmt(b.handsApart)}`
+				)
+			end
+		)
+
+		test(
+			"2. cue: the other side's Spike / Serve, on the floor in Ready / Stance, once per contact",
+			function()
+				local function fire(
+					kind: any,
+					side: any,
+					mine: any,
+					hold: any,
+					air: boolean,
+					last: number?
+				): boolean
+					return SplitStepCue.shouldFire(
+						{ kind = kind, contactSide = side, t0 = 10 },
+						mine,
+						hold,
+						air,
+						last
+					)
+				end
+				for _, kind in { "Spike", "Serve" } do
+					for _, hold in { "Ready", "Stance" } do
+						expect.equal(fire(kind, "B", "A", hold, false), true, `{kind} from B, A in {hold}`)
+						expect.equal(fire(kind, "A", "B", hold, false), true, `{kind} from A, B in {hold}`)
+						expect.equal(fire(kind, "A", "A", hold, false), false, `own side's {kind}`)
+						expect.equal(fire(kind, "B", "A", hold, true), false, `{kind} while airborne`)
+						expect.equal(
+							fire(kind, "B", "A", hold, false, 10),
+							false,
+							`{kind} already fired for t0 10`
+						)
+						expect.equal(
+							fire(kind, "B", "A", hold, false, 9.5),
+							true,
+							`{kind}, the last one was t0 9.5`
+						)
+					end
+				end
+				for _, kind in
+					{ "Receive", "Set", "Block", "Feint", "Dive", "Toss", "JumpToss", "Bounce", "", 5 }
+				do
+					expect.equal(fire(kind, "B", "A", "Ready", false), false, `kind {kind}`)
+				end
+				for _, hold in
+					{ "Run", "Move", "JumpCharge", "Dive", "BlockReady", "SetReady", "Idle", "None", "", nil }
+				do
+					expect.equal(fire("Spike", "B", "A", hold, false), false, `hold {hold}`)
+				end
+				expect.equal(fire("Spike", nil, "A", "Ready", false), false, "no contact side")
+				expect.equal(fire("Spike", "B", nil, "Ready", false), false, "no side of ours")
+				expect.equal(
+					SplitStepCue.shouldFire(
+						{ kind = "Spike", contactSide = "B", t0 = 0 / 0 },
+						"A",
+						"Ready",
+						false,
+						nil
+					),
+					false,
+					"NaN t0"
+				)
+				expect.equal(
+					SplitStepCue.shouldFire({ kind = "Spike", contactSide = "B" }, "A", "Ready", false, nil),
+					false,
+					"no t0"
+				)
+				-- the attack side from v0 (court side A is X < 0): a spike from A contacted 0.2 past the net plane, heading +X
+				expect.equal(SplitStepCue.attackSide(Vector3.new(0.2, 9, 0), Vector3.new(60, -30, 0)), "A")
+				expect.equal(SplitStepCue.attackSide(Vector3.new(-0.2, 9, 0), Vector3.new(-60, -30, 0)), "B")
+				expect.equal(SplitStepCue.attackSide(Vector3.new(-20, 3, 0), nil), "A")
+				expect.equal(SplitStepCue.attackSide(Vector3.new(20, 3, 0), Vector3.new(0, 30, 0)), "B")
+				-- the payload form; junk reads as no
+				local spikeFromA =
+					{ kind = "Spike", p0 = Vector3.new(0.2, 9, 0), v0 = Vector3.new(60, -30, 0), t0 = 3 }
+				expect.equal(
+					SplitStepCue.fromPayload(spikeFromA, Vector3.new(12, 3, 0), "Stance", false, nil),
+					true
+				)
+				expect.equal(
+					SplitStepCue.fromPayload(spikeFromA, Vector3.new(-12, 3, 0), "Stance", false, nil),
+					false
+				)
+				local jumpServe = {
+					kind = "Spike",
+					serve = true,
+					p0 = Vector3.new(28, 11, 4),
+					v0 = Vector3.new(-80, -5, 0),
+					t0 = 4,
+				}
+				expect.equal(
+					SplitStepCue.fromPayload(jumpServe, Vector3.new(-12, 3, 0), "Ready", false, nil),
+					true
+				)
+				local junk: { any } = {
+					nil,
+					5,
+					"x",
+					{},
+					{ kind = "Spike", p0 = "x", t0 = 3 },
+					{ kind = 7, p0 = Vector3.new(5, 3, 0), t0 = 3 },
+					{ kind = "Spike", p0 = Vector3.new(5, 3, 0), t0 = "3" },
+					{ kind = "Spike", p0 = Vector3.new(5, 3, 0), v0 = "fast", t0 = 3 },
+				}
+				for i = 1, 8 do
+					local ok, res =
+						pcall(SplitStepCue.fromPayload, junk[i], Vector3.new(-12, 3, 0), "Ready", false, nil)
+					expect.truthy(ok, `junk {i} errors: {res}`)
+					-- a junk v0 falls back to p0 (X 5 = side B), which is still a valid attack from B: only row 8 may fire
+					expect.equal(res, i == 8, `junk {i}`)
+				end
+				expect.equal(SplitStepCue.fromPayload(spikeFromA, nil, "Ready", false, nil), false, "no root")
+			end
+		)
+
+		test(
+			"2. rule 3: a contact -3 .. +3 frames around a touchdown / Run -> Ready fires from frame 0, the pose starts next frame",
+			function()
+				for _, fps in FPS do
+					-- the state change happens at frame 0: airborne -> on the floor (in Stance), and Run -> Ready
+					local changes = {
+						touchdown = function(f: number): (string, boolean)
+							return "Stance", f < 0
+						end,
+						stop = function(f: number): (string, boolean)
+							return if f < 0 then "Run" else "Ready", false
+						end,
+					}
+					for name, at in changes do
+						for k = -3, 3 do
+							local hold, air = at(k)
+							local fired = SplitStepCue.shouldFire(
+								{ kind = "Spike", contactSide = "B", t0 = 1 },
+								"A",
+								hold,
+								air,
+								nil
+							)
+							expect.equal(fired, k >= 0, `{fps} fps {name}: contact at frame {k}`)
+							-- a second copy of the same contact one frame later does nothing once it fired
+							if fired then
+								local hold2, air2 = at(k + 1)
+								expect.equal(
+									SplitStepCue.shouldFire(
+										{ kind = "Spike", contactSide = "B", t0 = 1 },
+										"A",
+										hold2,
+										air2,
+										1
+									),
+									false,
+									`{fps} fps {name}: the same contact again at frame {k + 1}`
+								)
+							end
+						end
+					end
+					-- the additive is off zero on the first frame after the cue
+					local first = sampleShot(SHOTS.SplitStep, {}, {}, 1 / fps)
+					local y = (((first.Root or {}) :: any).offset or Vector3.zero).Y
+					expect.truthy(y > 0, `{fps} fps: SplitStep Root Y {y} on its first frame`)
+				end
+			end
+		)
+
+		test(
+			"3. split step keys: small hop, wider no-sink drop over Ready and Stance; 0.20 s; <= 12 deg a frame",
+			function()
+				for _, hold in { "Ready", "Stance" } do
+					local fails = splitFails(POSES[hold])
+					expect.equal(#fails, 0, `{hold}: {table.concat(fails, "; ")}`)
+					local base = E(POSES[hold])
+					local b0 = body(base)
+					local down = body(PoseMath.addRaw(base, sampleShot(SHOTS.SplitStep, {}, {}, 0.13)))
+					print(
+						`  [T-212 split over {hold}] feet {fmt(b0.feet)} -> {fmt(down.feet)}, soles {fmt(
+							b0.soleL
+						)} / {fmt(b0.soleR)} -> {fmt(down.soleL)} / {fmt(down.soleR)}`
+					)
+				end
+				local def = SHOTS.SplitStep
+				expect.near(def.Duration, 0.2, 1e-9)
+				expect.near(def.Keys[2].t, 0.07, 1e-9)
+				expect.near(def.Keys[3].t, 0.13, 1e-9)
+				expect.near(def.Keys[#def.Keys].t, def.Duration, 1e-9)
+				for _, hold in { "Ready", "Stance" } do
+					local base = E(POSES[hold])
+					for _, fps in FPS do
+						local prev = PoseMath.addRaw(base, sampleShot(def, {}, {}, 0))
+						local worst, at = 0, ""
+						for f = 1, math.ceil(def.Duration * fps) do
+							local pose = PoseMath.addRaw(
+								base,
+								sampleShot(def, {}, {}, math.min(f / fps, def.Duration))
+							)
+							local step, joint = PoseGuard.maxStep(prev, pose)
+							if step > worst then
+								worst, at = step, `{joint} frame {f}`
+							end
+							prev = pose
+						end
+						expect.truthy(
+							worst <= PoseGuard.STEP_MAX,
+							`{hold} at {fps} fps: {fmt(worst)} deg ({at})`
+						)
+					end
+				end
+			end
+		)
+
+		-- Row 4: the landing key's feet / soles at a LandScale (as BodyAnimator: PoseMath.landingKey).
+		local function landKey(def: any, s: number): Body
+			return body(PoseMath.landingKey(E(def), s, LEG.thigh, LEG.shin))
+		end
+		local SCALES = { Config.Anim.LandScale.Min, 1, Config.Anim.LandScale.Max }
+		-- the low point: the frame where the Root is lowest, from FlightFall into Ready
+		local function lowPoint(def: any, fps: number): number
+			local from, hold = E(POSES.FlightFall), E(POSES.Ready)
+			local low, at = math.huge, 0
+			for f = 0, math.floor(def.Duration * fps + 1e-9) do
+				local t = f / fps
+				local p = sampleShot(def, from, hold, t)
+				local y = (((p.Root or {}) :: any).offset or Vector3.zero).Y
+				if y < low - 1e-9 then
+					low, at = y, t
+				end
+			end
+			return at
+		end
+
+		test(
+			"4. landings: shoulder-width feet at every LandScale, soles on the floor; low point ~0.19 s, the rise >= 0.2 s",
+			function()
+				for _, name in { "Landing", "BlockLanding" } do
+					for _, s in SCALES do
+						local b = landKey(POSES[name], s)
+						expect.truthy(
+							b.feet >= 1.8 and b.feet <= 1.95,
+							`{name} x{s}: feet {fmt(b.feet)} (1.8 .. 1.95)`
+						)
+						expect.truthy(
+							math.min(b.soleL, b.soleR) >= -0.05 and math.max(b.soleL, b.soleR) <= 0.05,
+							`{name} x{s}: soles {fmt(b.soleL)} / {fmt(b.soleR)}`
+						)
+						expect.equal(#b.guards, 0, `{name} x{s}: {table.concat(b.guards, "; ")}`)
+					end
+					local def = SHOTS[name]
+					for _, fps in FPS do
+						local at = lowPoint(def, fps)
+						expect.truthy(
+							math.abs(at - 0.19) <= 0.02,
+							`{name} at {fps} fps: low point {fmt(at)} s (0.19 +- 0.02)`
+						)
+						expect.truthy(
+							def.Duration - at >= 0.2,
+							`{name} at {fps} fps: rise {fmt(def.Duration - at)} s (>= 0.2)`
+						)
+					end
+				end
+				local fall = body(E(POSES.FlightFall))
+				expect.truthy(
+					fall.feet >= 1.8,
+					`FlightFall feet {fmt(fall.feet)} (>= 1.8: no narrowing into the landing)`
+				)
+				print(
+					`  [T-212 landing] Landing x1 feet {fmt(landKey(POSES.Landing, 1).feet)}, FlightFall {fmt(
+						fall.feet
+					)}, low point {fmt(lowPoint(SHOTS.Landing, 60))} s at 60 fps`
+				)
+			end
+		)
+
+		-- Row 5: the legs' worst distance from the take-off key by 0.06 s (the first frame at or after it), and the arms'.
+		local LEGS = { "Root", "LeftHip", "RightHip", "LeftKnee", "RightKnee", "LeftAnkle", "RightAnkle" }
+		local function takeoffAt(
+			def: any,
+			keyName: string,
+			from: Pose,
+			fps: number
+		): (number, string, number, number)
+			local key = E(POSES[keyName])
+			local t = math.ceil(0.06 * fps - 1e-9) / fps
+			local p = sampleShot(def, from, E(POSES.Airborne), t)
+			local worst, at = 0, ""
+			for _, j in LEGS do
+				local a = jointAngle(j, p, key)
+				if a > worst then
+					worst, at = a, j
+				end
+			end
+			local function offsetOf(q: Pose): Vector3
+				return ((q.Root or {}) :: any).offset or Vector3.zero
+			end
+			return worst, at, jointAngle("RightShoulder", p, key), (offsetOf(p) - offsetOf(key)).Magnitude
+		end
+		local TAKEOFFS = {
+			{ shot = "Takeoff", key = "Takeoff", from = "Dip" },
+			{ shot = "ApproachTakeoff", key = "ApproachTakeoff", from = "Dip" },
+			{ shot = "BlockTakeoff", key = "BlockTakeoff", from = "BlockReady" },
+		}
+
+		test(
+			"5. take-off: the legs and hip height at the key by 0.06 s, the arms still rising (30 / 60 / 144)",
+			function()
+				for _, c in TAKEOFFS do
+					local from = if c.from == "Dip"
+						then PoseMath.dipPose(E(POSES.Dip), 1)
+						else E(POSES[c.from])
+					for _, fps in FPS do
+						local legs, joint, arm, height = takeoffAt(SHOTS[c.shot], c.key, from, fps)
+						expect.truthy(
+							legs <= 5,
+							`{c.shot} at {fps} fps: {joint} {fmt(legs)} deg from the key at 0.06 s`
+						)
+						expect.truthy(
+							height <= 0.05,
+							`{c.shot} at {fps} fps: hip height {fmt(height)} from the key at 0.06 s`
+						)
+						expect.truthy(
+							arm >= 10,
+							`{c.shot} at {fps} fps: the arm {fmt(arm)} deg from the key (still rising)`
+						)
+					end
+					-- info: the largest leg step a 60 fps frame (an authored fast frame, listed by PoseGuard as Q-154 info)
+					local prev = sampleShot(SHOTS[c.shot], from, E(POSES.Airborne), 0)
+					local worst, at = 0, ""
+					for f = 1, 12 do
+						local p = sampleShot(SHOTS[c.shot], from, E(POSES.Airborne), f / 60)
+						for _, j in LEGS do
+							local a = jointAngle(j, prev, p)
+							if a > worst then
+								worst, at = a, `{j} frame {f}`
+							end
+						end
+						prev = p
+					end
+					print(
+						`  [T-212 {c.shot}] legs straight by 0.06 s; largest leg step {fmt(worst)} deg / frame at 60 fps ({at})`
+					)
+				end
+			end
+		)
+
+		test(
+			"6. source: movement speeds and jump heights unchanged; Config.Anim poses / one-shots read only by pose code",
+			function()
+				local M, J = Config.Movement, Config.Jump
+				expect.equal(M.WalkSpeed, 16)
+				expect.equal(M.SprintSpeed, 24.4)
+				expect.equal(M.BumpStanceSpeedMultiplier, 0.6)
+				expect.equal(J.ChargeTime, 0.5)
+				expect.equal(J.MinHeight, 7)
+				expect.near(J.MaxHeight, 13, 1e-9)
+				expect.equal(J.RunMinHeight, 9)
+				expect.equal(J.RunMaxHeight, 14.8)
+				expect.equal(J.FloatTime, 0.49)
+				-- every src file that names the pose / one-shot tables is client pose, editor or tuning code
+				local allowed = {
+					["src/client/Controllers/BodyAnimator.luau"] = true,
+					["src/shared/Config.luau"] = true,
+					["src/shared/HitboxEditorModel.luau"] = true,
+					["src/shared/PoseMath.luau"] = true,
+					["src/shared/ReceiveContact.luau"] = true,
+					["src/shared/SplitStepCue.luau"] = true,
+					["src/shared/TuneList.luau"] = true,
+				}
+				local readers = {}
+				local function scan(dir: string)
+					for _, name in fs.readDir(dir) do
+						local path = `{dir}/{name}`
+						if fs.isDir(path) then
+							scan(path)
+						elseif string.match(name, "%.luau$") then
+							local src = fs.readFile(path)
+							if
+								string.find(src, "Anim.Poses", 1, true)
+								or string.find(src, "OneShots", 1, true)
+							then
+								table.insert(readers, path)
+							end
+						end
+					end
+				end
+				scan("src")
+				expect.truthy(#readers >= 3, `only {#readers} readers found`)
+				for _, path in readers do
+					expect.truthy(allowed[path] == true, `{path} reads Config.Anim's poses / one-shots`)
+				end
+			end
+		)
+
+		test("7. mutation: the pre-T-212 values fail rows 1, 3, 4 and 5", function()
+			-- row 1: the old Ready floats and holds the hands high and wide
+			expect.truthy(#readyFails(OLD.Ready) >= 3, "old Ready should fail soles / knee / hands")
+			-- row 3: the old split step sinks and lands narrower over Stance; its hop is too big over Ready
+			local oldSplit = { SplitUp = OLD.SplitUp, SplitDown = OLD.SplitDown }
+			expect.truthy(#splitFails(POSES.Stance, oldSplit, OLD.SplitStep) >= 2, "old split over Stance")
+			expect.truthy(#splitFails(POSES.Ready, oldSplit, OLD.SplitStep) >= 1, "old split over Ready")
+			-- row 4: the old roll 17 lands 1.62 wide; the old timing reaches the low point at 0.13
+			expect.truthy(landKey(OLD.Landing, 1).feet < 1.8, "old Landing width")
+			expect.truthy(body(E(OLD.FlightFall)).feet < 1.8, "old FlightFall width")
+			expect.truthy(math.abs(lowPoint(OLD.LandingShot, 60) - 0.19) > 0.02, "old landing low point")
+			-- row 5: the old leg timing is still bending at 0.06 s
+			local legs, _, _, height =
+				takeoffAt(OLD.TakeoffShot, "Takeoff", PoseMath.dipPose(E(POSES.Dip), 1), 60)
+			expect.truthy(height > 0.05, `old Takeoff hip height {fmt(height)} from the key at 0.06 s`)
+			expect.truthy(legs > 5, `old Takeoff legs {fmt(legs)} deg from the key at 0.06 s`)
+		end)
+	end
+end

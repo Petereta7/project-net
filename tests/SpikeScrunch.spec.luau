@@ -72,9 +72,10 @@ return function(test)
 				expect.truthy(e ~= nil and e.from == "SpikeAction" and e.tune == "Anim.SpikeScrunch", name)
 			end
 			expect.equal(SPIKE.Duration, 0.6)
-			-- the landing one-shot is untouched (it still starts on Landed and replaces the spike from its output)
-			expect.equal(SHOTS.Landing.Duration, 0.35)
-			expect.equal(SHOTS.Landing.Keys[2].t, 0.08)
+			-- the landing one-shot is untouched by the spike (it still starts on Landed and replaces the spike from its
+			-- output); T-212 part C re-timed it: key 0.08 -> 0.12, Duration 0.35 -> 0.41 (the low point at ~0.2 s)
+			expect.equal(SHOTS.Landing.Duration, 0.41)
+			expect.equal(SHOTS.Landing.Keys[2].t, 0.12)
 			-- the feint keeps its own soft follow-through
 			for _, k in SHOTS.Feint.Keys do
 				expect.truthy(k.pose ~= "SpikeScrunch" and k.pose ~= "SpikeTuckHold", "feint has no scrunch")

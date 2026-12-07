@@ -2286,15 +2286,19 @@ local Config = {
 
 		Poses = {
 			-- §10.1 ready / defensive stance (ball in play, standing).
+			-- T-212 part C (technique-audit/stance_movement.md §1, fault 2): lower and arms in. Root Y -0.15 -> -0.26, Hips
+			-- (30, 24) -> (34, 25), Knees -40 -> -50; Shoulders (45, 10, 10) -> (30, 5, -10), Elbows 60 -> 50 ("arms held at waist",
+			-- "elbows in"). FK (T062, footPlant): knee 140 -> 130 deg, soles +0.07 -> +0.01, head 4.33 -> 4.22, COM 76 -> 80 %,
+			-- feet 2.19 -> 2.13; hands Y 2.88 -> 2.33 (above the knees at 1.07), 3.63 -> 2.97 apart, 1.54 ahead.
 			Ready = {
-				Root = { pitch = -8, offset = Vector3.new(0, -0.15, -0.05) },
+				Root = { pitch = -8, offset = Vector3.new(0, -0.26, -0.05) },
 				Waist = { pitch = -12 },
 				Neck = { pitch = 15 },
-				Shoulders = { pitch = 45, roll = 10, yaw = 10 },
-				Elbows = { pitch = 60 },
+				Shoulders = { pitch = 30, roll = 5, yaw = -10 },
+				Elbows = { pitch = 50 },
 				Wrists = { pitch = 10 },
-				Hips = { pitch = 30, roll = 24, yaw = 3 }, -- T-046 pass 4 (R-017): yaw 12 -> 3, the roll turns the foot out ~9 (toe-out sheet 12). Pass 2: sheet roll 14 put the foot centres 1.6 apart (shoulder joints 2.0); "slightly wider than shoulders"
-				Knees = { pitch = -40 },
+				Hips = { pitch = 34, roll = 25, yaw = 3 }, -- T-046 pass 4 (R-017): yaw 12 -> 3, the roll turns the foot out ~9 (toe-out sheet 12). Pass 2: sheet roll 14 put the foot centres 1.6 apart (shoulder joints 2.0); "slightly wider than shoulders"
+				Knees = { pitch = -50 },
 				Ankles = { pitch = 18 },
 			},
 			-- §10.2 forearm pass: stance (hold), contact (0.12), end of follow-through (0.30).
@@ -2536,7 +2540,7 @@ local Config = {
 				Neck = { pitch = 5 },
 				Shoulders = { pitch = 60, roll = 25 },
 				Elbows = { pitch = 30 },
-				Hips = { pitch = 22, roll = 11 },
+				Hips = { pitch = 22, roll = 17 }, -- T-212 part C (stance_movement §8.1): roll 11 -> 17, feet 1.60 -> 1.92 at touchdown
 				Knees = { pitch = -36 },
 				Ankles = { pitch = -12 },
 			},
@@ -2546,18 +2550,23 @@ local Config = {
 				Neck = { pitch = 10 },
 				Shoulders = { pitch = 45 },
 				Elbows = { pitch = 30 },
-				Hips = { pitch = 70, roll = 17 }, -- T-056: roll 12 -> 12.5 (feet 1.61, was 1.59); T-075: 13 on the T062 leg (1.586 -> 1.6+); T-181 §3.1: pitch 55 -> 70, roll 13 -> 17 (the deeper thigh pulled the feet in to 1.48; 17 gives 1.62)
+				Hips = { pitch = 70, roll = 24 }, -- T-056: roll 12 -> 12.5 (feet 1.61, was 1.59); T-075: 13 on the T062 leg (1.586 -> 1.6+); T-181 §3.1: pitch 55 -> 70, roll 13 -> 17 (the deeper thigh pulled the feet in to 1.48; 17 gives 1.62). T-212 part C (stance_movement §8.1, the human's 10:00 PM Dec 5 pick c): roll 17 -> 24, shoulder width (feet 1.86, soles -0.01)
 				Knees = { pitch = -75 }, -- T-181 §3.1: -55 -> -75, the legs fold as far as Root -0.5 drops (soles -0.22 -> -0.04)
 				Ankles = { pitch = 20 },
 			},
-			-- §10.1 split step (additive, entering bump stance): hop up, then drop below the stance.
+			-- §10.1 split step (additive): a small unweighting, then a wider, loaded drop. T-212 part C (stance_movement §3):
+			-- the hop +0.15 / knees +15 -> +0.08 / +8 (sources disagree on a hop; every one accepts a small one that is down by
+			-- contact); the drop -0.1 / -10 -> -0.12 / -8 + Hips (6, roll 8), so it lands wider than the base and adds no sink
+			-- (FK over Ready: feet 2.13 -> 2.36, soles 0.00; over Stance: 2.29 -> 2.56, soles -0.04 / -0.12 on a base of
+			-- -0.03 / -0.12; it was 2.21 and -0.12 / -0.20).
 			SplitUp = {
-				Root = { offset = Vector3.new(0, 0.15, 0) },
-				Knees = { pitch = 15 },
+				Root = { offset = Vector3.new(0, 0.08, 0) },
+				Knees = { pitch = 8 },
 			},
 			SplitDown = {
-				Root = { offset = Vector3.new(0, -0.1, 0) },
-				Knees = { pitch = -10 },
+				Root = { offset = Vector3.new(0, -0.12, 0) },
+				Hips = { pitch = 6, roll = 8 },
+				Knees = { pitch = -8 },
 			},
 			-- Part-2 poses (T-045 refines them with phases and chains; here they replace the old placeholders).
 			SpikeCocked = { -- §10.5 cocked, blended in x charge from Airborne
@@ -2751,7 +2760,7 @@ local Config = {
 				Neck = { pitch = 10 },
 				Shoulders = { pitch = 75 }, -- T-046: 60 measured 30 world (target 60, tucked in front)
 				Elbows = { pitch = 80 }, -- T-046: 100 measured included 80 (target 100)
-				Hips = { pitch = 70, roll = 17 }, -- T-056: as Landing (T-181: 70 / roll 17)
+				Hips = { pitch = 70, roll = 24 }, -- T-056: as Landing (T-181: 70 / roll 17; T-212 part C: roll 24)
 				Knees = { pitch = -75 }, -- T-181: as Landing
 				Ankles = { pitch = 20 },
 			},
@@ -3113,25 +3122,39 @@ local Config = {
 					{ t = 0.15, pose = "Takeoff" },
 					{ t = 0.35, pose = "@hold" },
 				},
-				Delays = { Knees = 0.03, Ankles = 0.06 }, -- hips (and arms) 0, knees 0.03, ankles last
-				-- T-046: §10.4 hips 0-0.10, knees 0.03-0.13, ankles 0.06-0.15, arms 0-0.15
-				Ends = { Knees = 0.13, Ankles = 0.15, Shoulders = 0.15, Elbows = 0.15 },
+				-- T-212 part C (stance_movement §7: knee 174 / hip 172 deg at toe-off; the launch is instant, so the drawn legs
+				-- catch up fast): hips / hip height 0-0.04, knees 0.01-0.05, ankles 0.02-0.06 (were hips 0-0.10, knees 0.03-0.13,
+				-- ankles 0.06-0.15); the arms keep 0-0.15 (still rising as the feet leave).
+				-- The Root's offset (hip height) rides the legs' clock (RootOffset, R-021); its rotation keeps the shot's 0.10, so
+				-- the approach take-off holds its pelvis turn (Root yaw -20) as long as before (tests/SpikeTwist).
+				Delays = { Knees = 0.01, Ankles = 0.02, RootOffset = 0 }, -- hips (and arms) 0, knees 0.01, ankles last
+				Ends = {
+					Hips = 0.04,
+					RootOffset = 0.04,
+					Knees = 0.05,
+					Ankles = 0.06,
+					Shoulders = 0.15,
+					Elbows = 0.15,
+				},
 				-- R-019: a spike charge / block running during the take-off owns Waist, Neck and the arms at once (the shot
 				-- keeps Root and the legs).
 				UpperBodyYieldsTo = { SpikeCharge = true, Block = true },
 			},
+			-- T-212 part C (stance_movement §8.2: contact to peak knee flexion 197 +- 33 ms on two legs): the key 0.08 -> 0.12,
+			-- knees end 0.11 -> 0.16, hips / Root / Waist 0.13 -> 0.19 (the low point), Duration 0.35 -> 0.41 so the rise keeps
+			-- its 0.22 s. Same in BlockLanding. A spike's landing plays this shot too until T-184 builds the slow sink.
 			Landing = {
-				Duration = 0.35,
+				Duration = 0.41,
 				Easing = "QuadOut",
 				FootPlant = true,
 				Keys = {
 					{ t = 0, pose = "@from" },
-					{ t = 0.08, pose = "Landing" },
-					{ t = 0.35, pose = "@hold", Easing = "QuadInOut" }, -- T-181 part 2: the rise out of the crouch takes effort
+					{ t = 0.12, pose = "Landing" },
+					{ t = 0.41, pose = "@hold", Easing = "QuadInOut" }, -- T-181 part 2: the rise out of the crouch takes effort
 				},
 				Delays = { Knees = 0.03, Hips = 0.05, Root = 0.05, Waist = 0.05 }, -- reverse chain: ankles first
-				-- T-046 pass 2: same first segment (key 0.08 + delay), the tail squeezed so nothing is cut off at 0.35
-				Ends = { Knees = 0.11, Hips = 0.13, Root = 0.13, Waist = 0.13 },
+				-- T-046 pass 2: the tail squeezed so nothing is cut off at the @hold key
+				Ends = { Knees = 0.16, Hips = 0.19, Root = 0.19, Waist = 0.19 },
 			},
 			BlockTakeoff = { -- §10.6 take-off from the block ready: arms swing up close to the body
 				Duration = 0.35,
@@ -3143,21 +3166,28 @@ local Config = {
 					{ t = 0.15, pose = "BlockTakeoff" },
 					{ t = 0.35, pose = "@hold" },
 				},
-				Delays = { Knees = 0.03, Ankles = 0.06 },
-				Ends = { Knees = 0.13, Ankles = 0.15, Shoulders = 0.15, Elbows = 0.15 }, -- T-046: as Takeoff
+				Delays = { Knees = 0.01, Ankles = 0.02, RootOffset = 0 },
+				Ends = {
+					Hips = 0.04,
+					RootOffset = 0.04,
+					Knees = 0.05,
+					Ankles = 0.06,
+					Shoulders = 0.15,
+					Elbows = 0.15,
+				}, -- T-046: as Takeoff (T-212 part C)
 				UpperBodyYieldsTo = { SpikeCharge = true, Block = true }, -- R-019: as Takeoff
 			},
 			BlockLanding = { -- §10.6 landing after a block: arms tucked in front
-				Duration = 0.35,
+				Duration = 0.41,
 				Easing = "QuadOut",
 				FootPlant = true,
 				Keys = {
 					{ t = 0, pose = "@from" },
-					{ t = 0.08, pose = "BlockLanding" },
-					{ t = 0.35, pose = "@hold", Easing = "QuadInOut" }, -- T-181 part 2: the rise out of the crouch takes effort
+					{ t = 0.12, pose = "BlockLanding" },
+					{ t = 0.41, pose = "@hold", Easing = "QuadInOut" }, -- T-181 part 2: the rise out of the crouch takes effort
 				},
 				Delays = { Knees = 0.03, Hips = 0.05, Root = 0.05, Waist = 0.05 },
-				Ends = { Knees = 0.11, Hips = 0.13, Root = 0.13, Waist = 0.13 }, -- T-046 pass 2: as Landing
+				Ends = { Knees = 0.16, Hips = 0.19, Root = 0.19, Waist = 0.19 }, -- T-046 pass 2: as Landing (T-212 part C)
 			},
 			BlockPress = { -- §10.6 contact press, additive on top of the block hold (0.06 s and back)
 				Duration = 0.16,
@@ -3169,15 +3199,18 @@ local Config = {
 					{ t = 0.16, pose = "@zero" },
 				},
 			},
-			SplitStep = { -- additive on top of the stance
-				Duration = 0.12,
+			-- T-212 part C (stance_movement §3): additive on Ready / Stance, fired on the opponent's spike or serve contact
+			-- (SplitStepCue; BodyAnimator wiring is part A). 0.12 -> 0.20 s (tennis returners: ~0.14 s in the air, landing
+			-- 0.10-0.20 s after the server's impact): up 0.04 -> 0.07, down 0.08 -> 0.13.
+			SplitStep = {
+				Duration = 0.2,
 				Easing = "QuadInOut",
 				Additive = true,
 				Keys = {
 					{ t = 0, pose = "@zero" },
-					{ t = 0.04, pose = "SplitUp" },
-					{ t = 0.08, pose = "SplitDown" },
-					{ t = 0.12, pose = "@zero" },
+					{ t = 0.07, pose = "SplitUp" },
+					{ t = 0.13, pose = "SplitDown" },
+					{ t = 0.2, pose = "@zero" },
 				},
 			},
 			Spike = {

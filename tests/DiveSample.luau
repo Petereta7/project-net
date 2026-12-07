@@ -170,6 +170,20 @@ export type Report = {
 	minAll: number, -- T-106: lowest point of any part, whole dive (nothing through the floor)
 	minAllAt: number,
 	minAllPart: string,
+	-- T-212 part C: the same split in three. `fromLow` / `toLow` = the start / end hold's own lowest point (first / last
+	-- frame); `minLift` = the lowest before the Lunge key (the lift out of the start hold); `minSettle` = the lowest in
+	-- the last segment (from the DivePush key into the planted Ready); `minAfter` = the lowest between the two.
+	fromLow: number,
+	toLow: number,
+	minLift: number,
+	minLiftAt: number,
+	minLiftPart: string,
+	minSettle: number,
+	minSettleAt: number,
+	minSettlePart: string,
+	minAfter: number,
+	minAfterAt: number,
+	minAfterPart: string,
 	minLegAll: number,
 	firstTouch: { [string]: number }, -- part group -> first time within FLOOR_TOUCH of the floor
 }
@@ -222,6 +236,17 @@ function DiveSample.report(tl: Timeline): Report
 		minAll = math.huge,
 		minAllAt = 0,
 		minAllPart = "",
+		fromLow = math.huge,
+		toLow = math.huge,
+		minLift = math.huge,
+		minLiftAt = 0,
+		minLiftPart = "",
+		minSettle = math.huge,
+		minSettleAt = 0,
+		minSettlePart = "",
+		minAfter = math.huge,
+		minAfterAt = 0,
+		minAfterPart = "",
 		minLegAll = math.huge,
 		firstTouch = {},
 	}
@@ -273,6 +298,23 @@ function DiveSample.report(tl: Timeline): Report
 			local y = DiveSample.lowest(rig[name])
 			if y < rep.minAll then
 				rep.minAll, rep.minAllAt, rep.minAllPart = y, t, name
+			end
+			if i == 0 then
+				rep.fromLow = math.min(rep.fromLow, y)
+			end
+			if i == n then
+				rep.toLow = math.min(rep.toLow, y)
+			end
+			if t < ph.Lunge - 1e-9 then
+				if y < rep.minLift then
+					rep.minLift, rep.minLiftAt, rep.minLiftPart = y, t, name
+				end
+			elseif t > slideTo + ph.Push + 1e-9 then
+				if y < rep.minSettle then
+					rep.minSettle, rep.minSettleAt, rep.minSettlePart = y, t, name
+				end
+			elseif y < rep.minAfter then
+				rep.minAfter, rep.minAfterAt, rep.minAfterPart = y, t, name
 			end
 		end
 		local legLow = math.huge

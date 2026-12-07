@@ -2005,3 +2005,71 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
   sole down in Studio?), the cock and contact from the game camera, the feint; ANSWERS' serve one-frame 110° elbow snap next to a 2-frame
   version for the human.
 - **Next (C):** T-212 part C → T-188 part A views → the SHARED POOL (T-229 first) → T-177.
+
+### T-212 part C — DONE: Ready lower with the arms in, the split step on the opponent's contact (pure cue + wider no-sink keys), landings at shoulder width with the low point at ~0.2 s, take-off legs straight by 0.05 s (Coder C)
+- **Claim** ed6ded87, under the 5:10 PM C order line ("T-211 part C → **T-212 part C** → T-188 part A views …"). **Items 3–5 only:** items 1
+  (the direction-aware Move hold) and 2 (shuffle cadence) and the "more upright when slow" scaling are paused by T-215 (the run is off).
+- **Keys (`Config.Anim`, technique-audit/stance_movement.md; FK on T062 by the repo's RigFK with footPlant; the audit's numbers reproduced
+  first: Ready soles +0.07 / feet 2.19 / hands 2.88 high 3.63 apart, Stance + SplitDown soles −0.12 / −0.20, Landing 1.62 / −0.03):**
+
+  | item | key | change | FK before → after |
+  |---|---|---|---|
+  | 3 (§1) | `Poses.Ready` | Root Y −0.15 → **−0.26**, Hips (30, 24) → **(34, 25)**, Knees −40 → **−50**; Shoulders (45, 10, 10) → **(30, 5, −10)**, Elbows 60 → **50** | knee 140 → **130°**, soles +0.07 → **+0.01**, head 4.33 → **4.22** (Idle 4.56), COM 76 → **80 %**, feet 2.19 → 2.13; hands Y 2.88 → **2.33** (knees at 1.07), **3.63 → 2.97 apart**, 1.54 ahead |
+  | 4 (§3) | `Poses.SplitUp` / `SplitDown` | hop +0.15 / knees +15 → **+0.08 / +8**; drop −0.1 / −10 → **−0.12 / −8 + Hips (6, roll 8)** | over Ready: feet 2.13 → **2.36**, soles 0.00; over Stance: 2.29 → **2.56** (was 2.21: narrower), soles −0.04 / −0.12 on a base of −0.03 / −0.12 (was −0.12 / −0.20) |
+  | 4 (§3) | `OneShots.SplitStep` | 0.12 → **0.20 s**: up 0.04 → **0.07**, down 0.08 → **0.13** | every joint ≤ 12° a frame at 30 / 60 / 144 over Ready and Stance |
+  | 4 | new `src/shared/SplitStepCue.luau` | the cue, pure: `isOpponentAttack` (Spike — the jump serve's hit too — or Serve, from the other half), `shouldFire` (on the floor in Ready / Stance, once per contact by t0), `attackSide(p0, v0)` (from v0's X: a net contact a hair past the plane names the right team; p0 if v0.X is 0), `fromPayload` (a BallTrajectory payload; junk → no) | — |
+  | 5 (§8.1) | `Poses.Landing` / `BlockLanding` Hips roll 17 → **24**; `FlightFall` 11 → **17** | feet 1.62 → **1.86** at the key (1.80–1.95 at LandScale 0.4 / 1 / 1.3), soles −0.01; the fall 1.60 → 1.92 (no narrowing into the touchdown). The human's 10:00 PM pick (c) |
+  | 5 (§8.2) | `OneShots.Landing` / `BlockLanding` | key 0.08 → **0.12**, Ends knees 0.11 → **0.16**, hips / Root / Waist 0.13 → **0.19**, Duration 0.35 → **0.41** (the rise keeps 0.22 s) | low point (Root lowest) at **0.200 s** at 60 fps (0.13 before); 0.19 ± 0.02 at 30 / 60 / 144 |
+  | 5 (§7) | `OneShots.Takeoff` / `BlockTakeoff` (+ `ApproachTakeoff`, its clone) | Delays knees 0.03 → **0.01**, ankles 0.06 → **0.02**; Ends **hips 0.04** and the **hip height 0.04** (`RootOffset`, R-021's channel; the Root's rotation keeps 0.10 — with `Root` 0.04 the approach take-off unwound its −20° pelvis turn early, −17.2° at 0.12 s, `tests/SpikeTwist`), knees 0.13 → **0.05**, ankles 0.15 → **0.06**; arms keep 0.15 | legs within 5° and the hip height within 0.05 of the key at **0.05 s** (0.133 before); the arms still rising. Largest leg step 28.6 → **61.7° a frame** at 60 fps (LeftHip frame 1) → **Q-170** |
+
+  **Not done (outside items 3–5 or code):** the press cue's removal and the "drop only" on our own press, and the opponent-contact wiring
+  (BodyAnimator: part A); the toe-first 0.04 s plant weight (§8.1, code); Takeoff ankles −35 → −45 (§7, P4, not in the task's list); the
+  Stance legs (§2, T-115); the impact pass pushes nothing further here (the split step's hop is the sources' small one on purpose; the
+  landing's depth and the spike's slow sink are the human's picks). **A spike's landing plays the same `Landing` shot** until T-184 builds the
+  slow sink, so it now reaches its low point at 0.19 s (was 0.13): toward the pick, not past it.
+- **Rows:** new `tests/StanceMoveKeys.spec.luau` (8): (1) Ready: knee 125–135°, soles −0.02…+0.03, head ≥ 0.3 under Idle, COM ≥ 76 %, hands
+  2.2–2.5 high, ≥ 0.8 over the knees, ≤ 3.0 apart, PoseGuard clean; (2) the cue: Spike / Serve × Ready / Stance × both sides, own side,
+  airborne, dedupe by t0, 10 other kinds, 10 other holds (Run, Move, JumpCharge, Dive, BlockReady, SetReady, Idle …), NaN / missing t0,
+  `attackSide` past the plane both ways + p0 fallback, `fromPayload` (rally spike, jump serve, 8 junk payloads, no root); (2b) rule 3: the
+  contact at −3 … +3 frames around a touchdown and a Run → Ready change fires exactly from frame 0, a second copy the next frame doesn't, and
+  the additive is off zero on its first frame, at 30 / 60 / 144; (3) split keys over Ready and Stance: hop 0 … 0.10, the drop wider than the
+  hold, no added sink (≥ hold − 0.02), knees loaded; 0.20 / 0.07 / 0.13; ≤ 12° a frame at 30 / 60 / 144; (4) landings: feet 1.8–1.95 and
+  soles ±0.05 at every LandScale, PoseGuard clean, FlightFall ≥ 1.8, low point 0.19 ± 0.02 s and rise ≥ 0.2 s at 30 / 60 / 144; (5) take-off:
+  legs (Root, hips, knees, ankles) within 5° and the hip height within 0.05 of the key at the first frame ≥ 0.06 s for Takeoff / ApproachTakeoff / BlockTakeoff at 30 / 60 /
+  144, the arm ≥ 10° short (still rising), the largest leg step printed; (6) **source row:** Movement Walk 16 / Sprint 24.4 / bump × 0.6, Jump
+  charge 0.5 / heights 7 / 13 / 9 / 14.8 / float 0.49 pinned, and every `src` file naming `Anim.Poses` / `OneShots` is pose / editor / tune
+  code (BodyAnimator, PoseMath, ReceiveContact, HitboxEditorModel, TuneList, Config, SplitStepCue); (7) mutation: the pre-T-212 Ready, split
+  keys / shot, landing width / timing, FlightFall and take-off timing each fail their row.
+  **Changed rows (please review — bars restated, each with its reason):**
+  - `tests/DiveAnim` "nothing below −0.05 the whole dive": the dive starts and ends in the planted Ready, and the lower Ready's forward shin
+    puts the **1-stud-deep T062 shin box's back corner at −0.125** on its own (Stance's is −0.13 and SetReady's −0.18 today; the shin box
+    sits 0.05 below the ankle and is as deep as the foot). Now three windows: before the Lunge key ≥ min(−0.05, the start hold's own lowest)
+    − 0.01 (the lift adds no depth), the last segment (DivePush → Ready) the same against the end hold, and **−0.05 everywhere between, as
+    before**. `DiveSample.report` gives `fromLow` / `toLow` / `minLift` / `minSettle` / `minAfter`. New mutation row: the Lunge key 0.3 lower
+    fails the lift window. Measured: lift −0.127 (start −0.125), between −0.044 (the reach hand at 0.233 s, as before), stand-up −0.125 (= the end hold). Info, not mine: a dive from **Stance**
+    dips to −0.163 in its lift (start −0.130); the row only samples a Ready start.
+  - `tests/Balance` KNOWN `Dive` −0.051 → **−0.094**: one toe-off frame at 1.100 s of the stand-up into the lower Ready (soles 0.17 up).
+  - `tests/Balance` landing-settle row: the chain end 0.13 → **0.19** (Config's Ends).
+  - `tests/PoseMath` "every one-shot key names a pose … delays name joints": also accepts `RootOffset` (sampleKeys' own channel, R-021; BodyAnimator passes Delays / Ends straight through).
+  - `tests/SpikeScrunch` "the landing one-shot is untouched": Landing Duration / key 0.35 / 0.08 → **0.41 / 0.12** (Config's, this task).
+  - `tests/PoseMath` A-139 mutation "SHUFFLE_REACH off → a diagonal slides": the witness moves from Ready's diagonal (the lower Ready reaches
+    it without the early lift: 0.04) to **Stance's back diagonal** (0.37 with it off; ≤ 0.15 with it on, as the main row checks).
+  **Re-run, green:** Balance (27), HitboxBody (7), DiveAnim (15), Flight (7), AngleSpikes (9), PoseGuard (8: "no pop added" at 30 / 60 / 144),
+  TakeoffContact (10), PoseMath (53), SpikeTwist (11), SpikeScrunch (6), LegSpread, FloorGuard, PoseBench, PoseStepper; then the full suite.
+- **Mutants (hand-run, reverted from `.cache/t212c-config.new` / `t212c-cue.new`): 20 / 20 killed** by `tests/StanceMoveKeys`: Ready Root Y
+  −0.15; Ready's old shoulders; SplitDown without the hips; SplitUp +0.15; SplitDown key 0.08; Landing roll 17; Landing Ends 0.13;
+  FlightFall roll 11; Takeoff knees end 0.13; Takeoff hips end 0.10; Takeoff hip height back on the 0.10 clock; BlockTakeoff knees end 0.13; the cue without the side check, firing
+  airborne, without the dedupe, with `attackSide`'s sign swapped, with Feint in the kinds, with Run in the holds.
+- **Hash:** `default_hash --record` → **c266769b, unchanged** (inputs ecb7546e2c4b after the last Config edit; Config is in the sim closure, so measured).
+- **Checks:** full run (Config change: every spec): the first two runs failed and were fixed in this commit: (1) `tests/SpikeScrunch`
+  pinned the old Landing timing, and `tests/SpikeTwist` caught `Ends.Root 0.04` unwinding the approach take-off's pelvis turn early (→ the
+  `RootOffset` channel); (2) `tests/PoseMath`'s delays-name row didn't know `RootOffset` (→ accepted). Then `test_all: PASS  311 passed + 3229
+  cached + 0 unaffected + 3 pending = the plain count (3543)`, `[check_all] PASS: all 7 checks (169 s; step 4 local; cache + affected
+  full)`; after `default_hash --record`: `test_all: PASS  174 passed + 3366 cached + 0 unaffected + 3 pending = the plain count (3543)`,
+  `[check_all] PASS: all 7 checks (107 s)`. **After the rebase** over B 414b0e2e (T-231) / 953ee631 (T-229 part 2 slice 1) (Config / BotBrain / TuneList; `tools/default_hash.txt` conflict resolved by re-recording on the merged tree: **c266769b**, inputs 30720a1e17ba): `test_all: PASS  1203 passed + 2357 cached + 0 unaffected + 3 pending = the plain count (3563)`, `[check_all] PASS: all 7 checks (483 s)`. Again over A 693de515 (A-219: Config / BodyAnimator / ReceiveContact), the hash file re-recorded on that tree: **c266769b** (inputs b8288c71cfe1): `test_all: PASS  3390 passed + 174 cached + 0 unaffected + 2 pending = the plain count (3566)`, `[check_all] PASS: all 7 checks (949 s)`.
+- **Studio:** none run. **Owed (lane A, part A):** BodyAnimator: fire `SplitStep` from `SplitStepCue.fromPayload` on each BallTrajectory
+  (keep `lastT0` per character, the character's own root and hold), drop the Stance-entry `startOneShot(st, "SplitStep")` (or keep it as a
+  drop-only shot: a SplitDrop key set is one Config line if wanted); the Studio rows: Ready from the gameplay camera at −15 / −30, a
+  split-step side strip at 60 fps timed against an opponent's spike, the hop / block / spike landing strip plus a rear view for width, a
+  take-off side strip at 60 fps (tap and full charge) for Q-170's (a) vs (b).
+- **Next (C):** T-188 part A views → the SHARED POOL (T-229 first) → T-177.
