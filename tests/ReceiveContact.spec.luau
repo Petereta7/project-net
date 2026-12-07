@@ -85,8 +85,8 @@
 --  24. realised reach on 243 box points (ball centre at the touch; body layer + budget lean + the platform solve vs
 --      arms only): more of the box within 0.15, the mean gap down >= 30 %, almost never further (printed);
 --  25. frame by frame at 30 / 60 / 144 (3 passing balls, as BodyAnimator: release over BodyRelease when the prediction
---      ends, the layer runs on until the stepping leg caught up): hips <= HipSpeed, Root / Waist / hips / knees <=
---      FrameCap a frame, released to nothing inside the run;
+--      ends, the layer runs on until the stepping leg caught up): hips <= HipSpeed, Root / Waist <= FrameCap a frame,
+--      A-219: every leg joint's whole turn <= LegRate 720 deg/s (24 / 12 / 5 a frame), released to nothing inside the run;
 --  26. the wiring (source): body layer -> lean (by the budget's spine share) -> platform solve; the touch holds and
 --      releases it over BodyRelease; the new knobs are listed in TuneList.
 -- Mutations (each seen failing, then reverted; hand-run 2026-12-05):
@@ -1495,11 +1495,12 @@ return function(test)
 	)
 
 	test(
-		"row 25: the body layer frame by frame at 30 / 60 / 144: hips <= HipSpeed, joints <= FrameCap a frame",
+		"row 25: the body layer frame by frame at 30 / 60 / 144: hips <= HipSpeed, Root / Waist <= FrameCap, legs <= 720 deg/s",
 		function()
 			local sweet = ReceiveContact.sweetSpot(ROOT, P)
-			local JOINTS = { "Root", "Waist", "LeftHip", "RightHip", "LeftKnee", "RightKnee" }
-			local worstJoint, worstSpeed = 0, 0
+			-- A-219: the planted hold, as BodyAnimator hands the layer (stepCharacter plants the soles first)
+			local HOLD25 = PoseMath.footPlant(STANCE)
+			local worstJoint, worstSpeed, worstLeg = 0, 0, 0
 			for _, fps in FPS do
 				local dt = 1 / fps
 				for _, aim in
@@ -1522,14 +1523,14 @@ return function(test)
 							last.bw = ReceiveContact.releaseStep(last.bw, dt, P)
 						end
 						local w = if last then last.bw else 0
-						local pose = STANCE
+						local pose = HOLD25
 						local out: PoseMath.Pose? = nil
 						local info: ReceiveContact.BodyInfo? = nil
 						if last and (w > 1e-4 or prevBody ~= nil) then
 							base = base
-								or PoseMath.anklePoints(STANCE, LEGS.hipHalfWidth, LEGS.thigh, LEGS.shin)
+								or PoseMath.anklePoints(HOLD25, LEGS.hipHalfWidth, LEGS.thigh, LEGS.shin)
 							out, info = ReceiveContact.body(
-								STANCE,
+								HOLD25,
 								last.b,
 								last.zones,
 								w,
@@ -1546,9 +1547,9 @@ return function(test)
 								local v = (ii.shift - (prevBody :: ReceiveContact.BodyPrev).shift).Magnitude
 									/ dt
 								worstSpeed = math.max(worstSpeed, v)
-								expect.truthy(v <= P.HipSpeed + 1e-6, `{aim} @ {fps}: hips {v} studs/s`)
+								expect.truthy(v <= P.HipSpeed + 1e-4, `{aim} @ {fps}: hips {v} studs/s`)
 							end
-							prevBody = { shift = ii.shift, want = ii.want, pose = ii.pose }
+							prevBody = { shift = ii.shift, want = ii.want, pose = ii.pose, w = ii.w }
 							pose = out :: PoseMath.Pose
 						else
 							if last and w <= 1e-4 then
@@ -1558,7 +1559,17 @@ return function(test)
 							prevBody = nil
 						end
 						if prevPose then
-							for _, j in JOINTS do
+							-- A-219: the legs' bar is in seconds (LegRate 720 deg/s: 24 at 30, 12 at 60, 5 at 144), each
+							-- joint's whole turn; the Root / Waist keep FrameCap per axis
+							local legBar = ReceiveContact.legBar(dt, P) + 1e-6
+							for _, j in
+								{ "LeftHip", "RightHip", "LeftKnee", "RightKnee", "LeftAnkle", "RightAnkle" }
+							do
+								local dd = PoseGuard.jointStep(j, (prevPose :: any)[j], (pose :: any)[j])
+								worstLeg = math.max(worstLeg, dd * fps / 60)
+								expect.truthy(dd <= legBar, `{aim} @ {fps}: {j} turned {dd} deg in a frame`)
+							end
+							for _, j in { "Root", "Waist" } do
 								local a, c = (prevPose :: any)[j] or {}, (pose :: any)[j] or {}
 								for _, ax in { "pitch", "yaw", "roll" } do
 									local dd = math.abs((c[ax] or 0) - (a[ax] or 0))
@@ -1580,9 +1591,10 @@ return function(test)
 			end
 			print(
 				string.format(
-					"[ReceiveContact] row 25: worst hip speed %.1f studs/s, worst joint step %.1f deg a frame (30 / 60 / 144)",
+					"[ReceiveContact] row 25: worst hip speed %.1f studs/s, worst Root / Waist step %.1f deg a frame, worst leg %.1f deg a 60-fps frame (30 / 60 / 144)",
 					worstSpeed,
-					worstJoint
+					worstJoint,
+					worstLeg
 				)
 			)
 		end
@@ -1683,7 +1695,9 @@ return function(test)
 			local f = ReceiveContact.frame(st, traj, t, dt, root, R, P)
 			if f then
 				local pose, info = ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, P, prev, dt)
-				prev = if info then { shift = info.shift, want = info.want, pose = info.pose } else nil
+				prev = if info
+					then { shift = info.shift, want = info.want, pose = info.pose, w = info.w }
+					else nil
 				local delta = (((pose.Root :: any) or {}).offset or Vector3.zero) - s0
 				out.maxAbsX = math.max(out.maxAbsX, math.abs(delta.X))
 				local feet = PoseMath.anklePoints(pose, LEGS.hipHalfWidth, LEGS.thigh, LEGS.shin)
@@ -1949,7 +1963,9 @@ return function(test)
 			local pose = STANCE
 			if f then
 				local posed, info = ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, P, prev, dt)
-				prev = if info then { shift = info.shift, want = info.want, pose = info.pose } else nil
+				prev = if info
+					then { shift = info.shift, want = info.want, pose = info.pose, w = info.w }
+					else nil
 				pose = posed
 			end
 			local a = Trajectory.positionAt(traj, t - dt)
@@ -2329,7 +2345,9 @@ return function(test)
 			ask = nil
 			if f then
 				local pose, info = ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, P, prev, dt)
-				prev = if info then { shift = info.shift, want = info.want, pose = info.pose } else nil
+				prev = if info
+					then { shift = info.shift, want = info.want, pose = info.pose, w = info.w }
+					else nil
 				if ReceiveContact.asksNudge(f.w, t, f.tc, dt, P) then
 					local lr = ReceiveContact.leanReach(P)
 					local need = math.clamp(Vector3.new(f.b.spine.X, 0, f.b.spine.Z).Magnitude / lr, 0, 1)
@@ -3871,7 +3889,7 @@ return function(test)
 								local pose, info =
 									ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, P, prev, dt)
 								prev = if info
-									then { shift = info.shift, want = info.want, pose = info.pose }
+									then { shift = info.shift, want = info.want, pose = info.pose, w = info.w }
 									else nil
 								local need = math.clamp(
 									Vector3.new(f.b.spine.X, 0, f.b.spine.Z).Magnitude
@@ -4163,7 +4181,7 @@ return function(test)
 							local pose, info =
 								ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, P, prev, dt)
 							prev = if info
-								then { shift = info.shift, want = info.want, pose = info.pose }
+								then { shift = info.shift, want = info.want, pose = info.pose, w = info.w }
 								else nil
 							local need = math.clamp(
 								Vector3.new(f.b.spine.X, 0, f.b.spine.Z).Magnitude
@@ -4308,7 +4326,7 @@ return function(test)
 							local pose, info =
 								ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, P, prev, dt)
 							prev = if info
-								then { shift = info.shift, want = info.want, pose = info.pose }
+								then { shift = info.shift, want = info.want, pose = info.pose, w = info.w }
 								else nil
 							local caps = ReceiveContact.rigidCaps(if info then info.shift else nil, P)
 							local kept = ArmReach.rigidReceive(
@@ -4368,7 +4386,17 @@ return function(test)
 			has("ArmReach.rigidReceive(")
 			has("ReceiveContact.rigidCaps(bodyShift, rcP, bodyStep)")
 			has("if skip then 0 else hipStep * dt") -- A-217 item 3 (b): the final Root offset <= HipStep a second
-			has("{ k = st.rcK, kMove = hipSpeed * dt, root = st.rcRoot }") -- A-217 item 3 (a): k carried
+			has("k = st.rcK,") -- A-217 item 3 (a): k carried
+			has("kMove = hipSpeed * dt,")
+			has("root = st.rcRoot,")
+			-- A-219 (2): the rigid hips hold the legs to max(legBar, the layered pose's own step)
+			has("legs = st.rcLegs,")
+			has("layered = st.rcLayered,")
+			has("legBar = ReceiveContact.legBar(dt, rcP),")
+			has("st.rcLayered = pose")
+			has("st.rcLegs = pose -- A-219 (2)")
+			has('"rcLegs", -- A-219 (2)')
+			has("st.rcLegs, st.rcLayered = nil, nil")
 			has("ReceiveContact.rateLimit(last, Vector3.zero, hipStep, dt)") -- A-217: the let-go at HipStep
 			has("ReceiveContact.capArms(pose, st.rcApplied or preArms, math.min(cap, PoseGuard.STEP_MAX))") -- A-217 item 3 (c)
 			has("ReceiveContact.elbowHold(pose),") -- A-217 item 1
@@ -5389,7 +5417,7 @@ return function(test)
 								local layered, info =
 									ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, nil, P1, prev, dt)
 								prev = if info
-									then { shift = info.shift, want = info.want, pose = info.pose }
+									then { shift = info.shift, want = info.want, pose = info.pose, w = info.w }
 									else nil
 								local q =
 									ReceiveContact.applyTilt(layered, ReceiveContact.tilt(f.n, ROOT, P1), f.w)
@@ -5665,7 +5693,7 @@ return function(test)
 								local layered, info =
 									ReceiveContact.body(pose, f.b, f.zones, f.bw, LEGS, base, Pt, prev, dt)
 								prev = if info
-									then { shift = info.shift, want = info.want, pose = info.pose }
+									then { shift = info.shift, want = info.want, pose = info.pose, w = info.w }
 									else nil
 								-- a foot in the air, measured: a shuffle foot swinging, or the body layer's near foot (lifted
 								-- StepLift x sin(pi bw) while 0 < bw < 1)
@@ -6167,7 +6195,7 @@ return function(test)
 								dt
 							)
 							prev = if info
-								then { shift = info.shift, want = info.want, pose = info.pose }
+								then { shift = info.shift, want = info.want, pose = info.pose, w = info.w }
 								else nil
 							local need = math.clamp(
 								Vector3.new(f.b.spine.X, 0, f.b.spine.Z).Magnitude

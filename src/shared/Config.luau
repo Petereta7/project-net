@@ -1955,6 +1955,11 @@ local Config = {
 			-- A-217 item 3 (b): the rigid hips' final Root offset (the shift + the legs' re-pin drop) moves at most HipStep
 			-- studs/s (0.1 stud a 60 fps frame, class F), replacing HipSpeed for the rigid hips and their let-go.
 			HipStep = 6,
+			-- A-219 (the human's guard, T-214: never a joint snapping more than 12 deg a frame, in seconds, class F): no leg
+			-- joint (hip, knee, ankle; its whole turn) of the receive body layer or the rigid hips turns faster than LegRate
+			-- deg/s (12 a 60-fps frame, 24 at 30, 5 at 144). ReceiveContact.body holds its weight / hip shift back by
+			-- bisection, ArmReach.rigidReceive its Root move; the stepping leg's own cap reads it too (was FrameCap a frame).
+			LegRate = 720,
 			ZoneKeys = {
 				-- T-205 (human 4:15 PM Dec 5): the trunk stays square to the root's look (the camera with ShiftLock): no Waist
 				-- yaw, no near-hip turn-out; the side reach is the sideways lean (Waist roll, inside shoulder down), the wide

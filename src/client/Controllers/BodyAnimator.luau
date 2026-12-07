@@ -256,6 +256,8 @@ type CharState = {
 	rcK: number?, -- A-217 item 3 (a): the rigid hips' kept fraction last frame (carried, |dk| <= HipSpeed dt / |want|)
 	rcRoot: Vector3?, -- A-217 item 3 (b): the rigid layer's final Root offset last frame (moves <= HipStep a second)
 	rcApplied: { [string]: { number } }?, -- A-217 item 3 (c): the arms' applied angles last frame (ReceiveContact.capArms)
+	rcLegs: Pose?, -- A-219 (2): the rigid receive layer's drawn pose last frame (the legs' step is held from it)
+	rcLayered: Pose?, -- A-219 (2): its layered pose (before the rigid hips) last frame: the legs' own step
 	rcFeet: RcFeet?, -- T-208 part A step 2: the step-shuffle's feet (outlives the contact while stepping back)
 	rcCommit: number?, -- A-214 item 1: live time of the receive plan's first frame
 	rcLand: number?, -- A-214 item 1: live time every foot of the plan is down (ReceiveContact.tiltLand)
@@ -1412,6 +1414,7 @@ local function clearRc(st: CharState, keepBody: boolean?)
 		st.rcBody = nil
 		st.rcHip = nil
 		st.rcK, st.rcRoot, st.rcApplied = nil, nil, nil
+		st.rcLegs, st.rcLayered = nil, nil
 	end
 end
 
@@ -1443,7 +1446,7 @@ local function rcBodyLayer(
 	local out, info =
 		ReceiveContact.body(pose, body.b, body.zones, w, legs, feetBase or body.base, rcP, body.prev, dt)
 	body.prev = if info
-		then { shift = info.shift, want = info.want, pose = info.pose, step = info.step }
+		then { shift = info.shift, want = info.want, pose = info.pose, step = info.step, w = info.w }
 		else nil
 	if info == nil and not (w > 1e-4) then
 		st.rcBody = nil -- let go fully (the stepping leg has caught up)
@@ -1511,6 +1514,7 @@ local function armReach(
 		local s = if skip then last else ReceiveContact.rateLimit(last, Vector3.zero, hipStep, dt)
 		st.rcHip = if s.Magnitude > 1e-6 then s else nil
 		st.rcK, st.rcRoot, st.rcApplied = nil, nil, nil
+		st.rcLegs, st.rcLayered = nil, nil
 		return ArmReach.hipsShifted(p, s, rigidLegs())
 	end
 	local torso: CFrame? = nil
@@ -1838,8 +1842,17 @@ local function armReach(
 				w,
 				st.rcHip or Vector3.zero,
 				if skip then 0 else hipStep * dt,
-				{ k = st.rcK, kMove = hipSpeed * dt, root = st.rcRoot }
+				{
+					k = st.rcK,
+					kMove = hipSpeed * dt,
+					root = st.rcRoot,
+					-- A-219 (2): the rigid hips own only what they add to the legs' step (<= LegRate a second in total)
+					legs = st.rcLegs,
+					layered = st.rcLayered,
+					legBar = ReceiveContact.legBar(dt, rcP),
+				}
 			)
+			st.rcLayered = pose
 			st.rcHip = if info.shift.Magnitude > 1e-6 then info.shift else nil
 			st.rcK, st.rcRoot = info.k, info.root
 			warnSkew(st, info.skew)
@@ -1883,6 +1896,7 @@ local function armReach(
 					ReceiveContact.capArms(pose, st.rcApplied or preArms, math.min(cap, PoseGuard.STEP_MAX))
 			end
 			st.rcApplied = ReceiveContact.armAngles(pose) -- (the arms only: the torso frame t is unchanged)
+			st.rcLegs = pose -- A-219 (2): the legs drawn this frame
 		end
 		-- T-202 item 7: what the lunge + hips + spine + arms leave is asked of the drawn ball (BallRenderer, draw-only,
 		-- <= CheatMax): the solved platform point against the platform target of the ball's real contact point. Only
@@ -2594,8 +2608,9 @@ local function playTouch(
 		-- T-188 part C: the toucher's hold by power (a spike's outgoing speed) / incoming weight (a receive: the digger
 		-- only, the spiker gets nothing from the dig), x the viewer. A feint keeps T-162's no-hold (a soft tip).
 		local viewer = viewerFor(toucher, own, st, ownState)
+		-- R-222 item 4: a jump serve (a Spike payload with serve) holds the jump-serve rows (3 / 2 / 2), not the spike's
 		local frames = if kind == "Spike"
-			then touchHold(kind, payload.v0.Magnitude, viewer)
+			then touchHold(FeedbackMath.impactKind(kind, payload.serve), payload.v0.Magnitude, viewer)
 			elseif kind == "Receive" then touchHold(kind, incoming or 0, viewer)
 			else nil
 		startOneShot(st, kind, nil, nil, frames)
@@ -2607,7 +2622,11 @@ local function playTouch(
 	elseif kind == "Set" then
 		local flat = Vector3.new(payload.v0.X, 0, payload.v0.Z)
 		local back = flat:Dot(st.source:rootCFrame().LookVector) < 0
-		local frames = touchHold(kind, payload.v0.Magnitude, viewerFor(toucher, own, st, ownState))
+		local frames = touchHold(
+			FeedbackMath.impactKind(kind, payload.serve),
+			payload.v0.Magnitude,
+			viewerFor(toucher, own, st, ownState)
+		)
 		startOneShot(st, if back then "BackSet" else "Set", nil, nil, frames)
 	end
 end
@@ -2744,6 +2763,7 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 		toucher = payload.toucher,
 		requestTime = payload.requestTime,
 		serverResolved = payload.serverResolved,
+		serve = payload.serve,
 		v0 = payload.v0,
 		spike = payload.spike,
 	}
@@ -2825,6 +2845,8 @@ local CHECKPOINT_FIELDS = {
 	"rcK", -- A-217 item 3: a number, a Vector3 and a table replaced (never mutated) each frame
 	"rcRoot",
 	"rcApplied",
+	"rcLegs", -- A-219 (2): poses replaced (never mutated) each frame
+	"rcLayered",
 	"rcFeet", -- T-208 part A step 2: backAt / base set in place (copied); fw is never mutated
 	"rcCommit", -- A-214 item 1: numbers
 	"rcLand",
@@ -3189,10 +3211,9 @@ function BodyAnimator:Start()
 		if report.kind == "Spike" then
 			local shot = st.oneShot
 			if shot and shot.name == "Spike" and shot.stop then
-				local speed = (
-					Config.Spike.MinSpeed
-					+ (Config.Spike.MaxSpeed - Config.Spike.MinSpeed) * report.charge
-				) * report.power
+				-- R-221: the real launch speed (Tune + Ball.TimeScale), as TouchMath.spikeVelocity sends it: the tiers are
+				-- real speeds
+				local speed = BallSim.ballSpeed(TouchMath.spikeSpeed(report.charge)) * report.power
 				local tier = FeedbackMath.impactTier("Spike", speed, report.grade, true, 0)
 				if tier then
 					shot.stop = HitStop.resize(shot.stop, tier.holdFrames)

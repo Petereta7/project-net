@@ -373,6 +373,14 @@ add(
 	24,
 	"Receive contact: rigid hips' Root move cap (studs/s)"
 ) -- A-217
+add(
+	"Animation",
+	"Anim.ReceiveContact.LegRate",
+	30,
+	120,
+	1440,
+	"Receive contact: leg joints' turn cap (deg/s)"
+) -- A-219
 add("Animation", "Anim.ReceiveContact.TcEase", 0.01, 0, 0.2, "Receive contact: tc switch ease (s)") -- T-202 2d
 add("Animation", "Anim.ReceiveContact.TcJump", 0.005, 0, 0.1, "Receive contact: tc switch threshold (s)") -- T-202 2d
 add(

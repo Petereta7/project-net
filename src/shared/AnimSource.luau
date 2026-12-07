@@ -74,6 +74,7 @@ export type TouchPayload = {
 	spike: any, -- untrusted: BlockReveal.spikeFromPayload checks it
 	t0: number?, -- R-201: the new path's start = the server's contact time (game time)
 	incoming: number?, -- R-201 (replay index only): |velocityAt| of the previous recorded path at t0, studs/s
+	serve: boolean?, -- R-222 item 4: a serve's path (T-048): a Spike with serve true is a jump serve (FeedbackMath.impactKind)
 }
 
 type AttrChange = { k: number, value: any }
@@ -150,6 +151,7 @@ function AnimSource.touchPayload(data: string?): TouchPayload?
 			toucher = num(t.toucher),
 			requestTime = num(t.requestTime),
 			serverResolved = if t.serverResolved == true then true else nil,
+			serve = if t.serve == true then true else nil,
 			v0 = v0,
 			spike = spikeOf(t.spike),
 			t0 = num(t.t0),

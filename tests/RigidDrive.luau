@@ -120,6 +120,7 @@ export type Frame = {
 	miss: number?, -- the rigid platform point's miss at full weight (studs, by FK; nil: no rigid solve)
 	solved: { [string]: { number } }?, -- the arms' angles this frame (nil: no platform)
 	layered: Pose, -- feet + body layer + tilt (before the rigid solve)
+	afterFeet: Pose, -- A-219: the hold with the step-close drawn (footLayer), before the body layer
 	planned: boolean, -- a contact was ahead this frame (frame returned one)
 }
 
@@ -139,6 +140,8 @@ export type Opts = {
 	noCarry: boolean?,
 	hipSpeedCap: boolean?,
 	noAppliedCap: boolean?,
+	noLegCap: boolean?, -- A-219 mutant: the rigid hips don't hold the legs (only the Root cap)
+	noBodyRate: boolean?, -- A-219 mutant: the body layer gets no last weight (its leg-rate bisection off, an old caller)
 }
 
 -- One run of the layer on `traj` at `fps`. Returns every frame from T0 (frames with no layer at all still listed, w 0).
@@ -161,6 +164,7 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 	local rcHip: Vector3? = nil
 	local rcApplied: { [string]: { number } }? = nil -- A-217: last frame's applied arm angles (capArms)
 	local rcK: number?, rcRoot: Vector3? = nil, nil -- A-217 item 3: the rigid hips' carried k and final Root offset
+	local rcLegs: Pose?, rcLayered: Pose? = nil, nil -- A-219 (2): last frame's drawn pose and layered pose
 	local rcTarget: Vector3?, rcTc: number?, rcN: Vector3? = nil, nil, nil
 	local reachW = 0
 	local reachSolve: { [string]: { number } } = {}
@@ -274,6 +278,7 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 				pose, feetBase = ReceiveContact.footLayer(pose, at, legs, base, p)
 			end
 		end
+		local afterFeet = pose
 		if rcBody and (bodyW > 1e-4 or rcBody.prev ~= nil) then
 			if rcBody.base == nil and feetBase == nil then
 				rcBody.base = PoseMath.anklePoints(pose, legs.hipHalfWidth, legs.thigh, legs.shin)
@@ -290,7 +295,13 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 				dt
 			)
 			rcBody.prev = if info
-				then { shift = info.shift, want = info.want, pose = info.pose, step = info.step }
+				then {
+					shift = info.shift,
+					want = info.want,
+					pose = info.pose,
+					step = info.step,
+					w = if o.noBodyRate then nil else info.w,
+				}
 				else nil
 			pose = out
 			if info == nil and not (bodyW > 1e-4) then
@@ -364,7 +375,16 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 				w,
 				rcHip or Vector3.zero,
 				(if o.hipSpeedCap then p.HipSpeed else p.HipStep) * dt,
-				if o.noCarry then nil else { k = rcK, kMove = p.HipSpeed * dt, root = rcRoot }
+				if o.noCarry
+					then nil
+					else {
+						k = rcK,
+						kMove = p.HipSpeed * dt,
+						root = rcRoot,
+						legs = if o.noLegCap then nil else rcLegs,
+						layered = rcLayered,
+						legBar = ReceiveContact.legBar(dt, p),
+					}
 			)
 			rcHip = if info.shift.Magnitude > 1e-6 then info.shift else nil
 			rcK, rcRoot = info.k, info.root
@@ -384,6 +404,7 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 			rcApplied = ReceiveContact.armAngles(pose)
 			solvedOut = solved
 		end
+		rcLegs, rcLayered = pose, layered
 		table.insert(frames, {
 			i = i,
 			t = t,
@@ -396,6 +417,7 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 			miss = missOut,
 			solved = solvedOut,
 			layered = layered,
+			afterFeet = afterFeet,
 			planned = planned,
 		})
 		if endAt and t >= (endAt :: number) and rcHip == nil and rcBody == nil and rcFeet == nil then

@@ -1,6 +1,7 @@
 --!strict
 -- T-043: contact feedback rules (volume / pitch per kind, bounce volume curve, puff sizes, echo dedupe).
 
+local fs = require("@lune/fs")
 local BallSim = require("../src/shared/BallSim")
 local Config = require("../src/shared/Config")
 local DeadBall = require("../src/shared/DeadBall")
@@ -886,4 +887,31 @@ return function(test)
 	end)
 
 	-- (R-204: the T-189 C incomingSpeed row moved to ReceiveRecoil.spec row 14: one incoming speed, ReceiveRecoil's.)
+
+	test("R-222 item 4 / R-221 (A): BodyAnimator's holds read impactKind and the real spike speed", function()
+		local ba = fs.readFile("src/client/Controllers/BodyAnimator.luau")
+		local function has(needle: string)
+			expect.truthy(string.find(ba, needle, 1, true) ~= nil, `BodyAnimator has {needle}`)
+		end
+		-- both payload callers of touchHold (the remote spike / jump serve, the set) pass impactKind
+		has("then touchHold(FeedbackMath.impactKind(kind, payload.serve), payload.v0.Magnitude, viewer)")
+		has(
+			"local frames = touchHold(\n\t\t\tFeedbackMath.impactKind(kind, payload.serve),\n\t\t\tpayload.v0.Magnitude,"
+		)
+		expect.truthy(
+			string.find(ba, "touchHold(kind, payload", 1, true) == nil,
+			"no payload caller without impactKind"
+		)
+		has("serve = payload.serve,") -- the live touch payload carries the flag
+		-- the own spike's hold speed: the real launch (Tune + TimeScale), as TouchMath.spikeVelocity
+		has("local speed = BallSim.ballSpeed(TouchMath.spikeSpeed(report.charge)) * report.power")
+		expect.truthy(string.find(ba, "Config.Spike.MinSpeed", 1, true) == nil, "no Config-unit spike speed")
+		-- what it buys: a remote jump serve at a full-power charge-0.5 spike's speed holds the Serve rows, not the Spike's
+		local v = BallSim.ballSpeed(TouchMath.spikeSpeed(0.5))
+		local js = FeedbackMath.impactTier(FeedbackMath.impactKind("Spike", true), v, nil, false, 0, false)
+		local sp = FeedbackMath.impactTier("Spike", v, nil, false, 0, false)
+		expect.truthy(js ~= nil and sp ~= nil, "both tiers")
+		expect.equal((js :: any).kind, "Serve", "a jump serve reads the Serve rows")
+		expect.equal((sp :: any).kind, "Spike", "a spike reads the Spike rows")
+	end)
 end

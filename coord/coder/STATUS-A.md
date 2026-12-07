@@ -8384,3 +8384,55 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
 - **Still owed by A:** R-222 item 4 + the R-221 one-liner (next BodyAnimator commit); Q-168's answer for the legs; then the re-shoot.
 - **Next (A):** R-222 item 4 + the R-221 one-liner (BodyAnimator `touchHold` via `impactKind`, the spike-hold speed), unless Q-168 is
   answered first.
+
+### A-219 (+ R-222 item 4, the R-221 one-liner) — the legs <= 720°/s at the source and on the rigid hips, Rigid 0 included; row 68c live, row 68d new (Coder A)
+- **Where the leg steps came from (diagnosed frame by frame, 36 cases):** the step-close alone (`footLayer`) was already within the bar
+  (10.8 / 17.6 / 4.6° at 60 / 30 / 144). The layered pose's 15–22° came from `ReceiveContact.body`: on the armed / re-picked flat balls the
+  hips run forward at HipSpeed over planted feet (ankle / hip 15–22° a frame), plus its let-go (hips / knees capped per axis, the ankle
+  snapped by footPlant) and its first frame (the legs re-pinned at LegReach from the plain hold, 7.7° at 144). Then the rigid hips' Root
+  move on a near-straight knee.
+- **(1) At the source, time-based:** new `Config.Anim.ReceiveContact.LegRate` 720 deg/s (TuneList; class F: 24 / 12 / 5 a frame at
+  30 / 60 / 144). Pure `ReceiveContact.legBar(dt, p)` (LegRate · dt; FrameCap without dt / LegRate: old callers unchanged),
+  `legStep(a, b)` (the worst leg joint's whole turn, PoseGuard.jointStep), `capLegs(pose, prev, cap)` (a leg over the cap lags toward its
+  angles, one fraction per leg by bisection). `ReceiveContact.body`: the solve is `layer(w, shift)`; when a frame's legs pass legBar from
+  last frame's drawn legs it is drawn at the largest fraction f of the way from last frame's (w, wanted shift) to this frame's (bisection,
+  both feet on their planted points at every f: nothing skates); `BodyInfo.w` / `BodyPrev.w` carry the drawn weight. When no f > 0 fits
+  (f = 0 already over, or a step in the layer such as the near foot starting out) it takes the whole step and `capLegs` holds the legs
+  (holding f at 0 stalled the layer at 144: right-low's hip shift was lost, row 62 caught it). The first frame (no prev) starts from the
+  plain pose at weight 0. The let-go caps every leg joint (ankles too) and ends once the plain pose is within legBar. The stepping leg's
+  own cap reads legBar (was FrameCap a frame at every fps). This changes the Rigid 0 pose (allowed by A-219; client pose only).
+- **(2) The rigid hips own only what they add:** `ArmReach.RigidCarry` gains `legs` (last frame's drawn pose), `layered` (last frame's
+  layered pose) and `legBar`; the Root-offset bisection also keeps legStep(legs, body) <= max(legBar, the layered pose's own step). When
+  the anchor (last frame's Root) is itself over, the Root cap alone picks the shift and `capLegs` holds the legs (Root and torso
+  unchanged, so the platform solve is the same). BodyAnimator carries `st.rcLegs` / `st.rcLayered` (checkpointed, cleared with rcK);
+  tests/RigidDrive mirrors it (+ mutant opts `noLegCap`, `noBodyRate`; frames carry `afterFeet`).
+- **Row 68c live** (36 cases, touch −16 … +4; drawn / layered / step-close alone):
+
+  | fps | bar | legs | layered | step-close alone | mutant: body bisection off | mutant: rigid legs' hold off |
+  |---|---|---|---|---|---|---|
+  | 30 | 24 | 24.00 | 23.97 | 17.56 | 37.6 | 54.3 |
+  | 60 | 12 | 12.00 | 12.00 | 10.80 | 21.1 | 28.1 |
+  | 144 | 5 | 5.00 | 5.00 | 4.57 | 9.2 | 12.1 |
+
+  (was 33.5 / 23.9 / 17.0). **Row 68d (new, Rigid 0):** legs 23.97 / 12.00 / 5.00 (mutant body bisection off 43.1 / 22.0 / 11.9).
+  **Row 70 (147 real contacts) now asserts the legs:** 24.00 / 12.00 / 5.00; elbows / PoseGuard 0 / hips / non-leg unchanged.
+  Row 68b unchanged (hips 0.200 / 0.100 / 0.042, non-leg 12.00 / 12.00 / 5.00).
+- **Reach (the platform miss at the touch, 60 fps, with vs without the leg rate, all 35 cases printed by 68c):** identical except
+  flat-left armed −0.17 0.494 → 0.531, right-waist / wide-left-5.0 +0.001. Row 62's cross-rate worst 0.0201 (bound 0.10).
+- **Rows changed:** row 25 (body layer): legs now asserted on every leg joint's whole turn at legBar (time-based; the ankles are new),
+  Root / Waist keep FrameCap; it feeds the planted hold as BodyAnimator does (the raw Stance's unplanted soles never let go). Row 53
+  needles for the carry. New row 71 (fast, pure): legBar / legStep / capLegs / the body layer's 0.5 → 1 weight jump held to 12 at 60 with
+  the far foot planted (mutant: no prev.w → 16.8) / the rigid hips' legs (carried: <= 5; mutant none: past).
+- **R-222 item 4 + the R-221 one-liner (BodyAnimator):** `AnimSource.TouchPayload.serve` (live payload + replay index); `touchHold`'s two
+  payload callers (remote spike / jump serve, set) pass `FeedbackMath.impactKind(kind, payload.serve)`, so a remote jump serve holds the
+  Serve rows; the own spike's hold speed is `BallSim.ballSpeed(TouchMath.spikeSpeed(charge)) * power` (real units, Tune + TimeScale; was
+  Config units). Row in FeedbackMath.spec (source + a charge-0.5 jump serve reads "Serve", a spike "Spike").
+- **Hash:** default hash **c266769b unchanged** (measured, `tools/default_hash --record`, inputs d24571b514b6); client pose only.
+- **Studio:** none (Rigid stays 0; the Rigid 0 pose change is client pose only; the re-shoot is next).
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 7 checks (666 s; step 4 local; cache + affected full)`; `test_all: PASS
+  431 passed + 3092 cached + 0 unaffected + 2 pending = the plain count (3525)` (312 of 312 specs: Config changed). A first full run failed
+  rows 27 / 28 / 33 / 62 at 144 fps (the zero-progress stall above): fixed, re-run green.
+- **Next (A):** the re-shoot (Rigid on; TiltSide 0 / 12; with / without; SendUserFile to the human) → T-202's 2-client strip.
+- **After the rebases onto 0d9b933d (C's d3dff1aa keys + Config) and 953ee631 (B's T-229 part 2 slice 1, TuneList):** default hash
+  re-measured **c266769b** each time (now inputs 74f93ad49800, record refreshed); `check_all` re-run → `PASS: all 7 checks (1049 s)`,
+  `test_all: PASS 3381 passed + 174 cached + 0 unaffected + 2 pending = the plain count (3557)`.

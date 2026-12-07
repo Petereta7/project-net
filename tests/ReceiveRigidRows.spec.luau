@@ -23,11 +23,20 @@
 -- 68b. A-217 item 3: hips <= 0.1 stud a 60 fps frame (HipStep 6 studs/s) over touch -2 ... +4, and every joint but the
 --      legs (Root, Waist, Neck, shoulders, elbows, wrists) <= 12° a frame over touch -16 ... +4, at 30 / 60 / 144; the
 --      old HipSpeed cap and the applied arms uncapped (the mutants) fail it.
--- 68c. the legs (hips, knees, ankles) <= 12° a frame there: pending Q-168.
+-- 68c. A-219: the legs (hips, knees, ankles; each joint's whole turn) <= 720°/s (12° a 60 fps frame, 24 at 30, 5 at 144)
+--      over touch -16 ... +4, all 36 cases at 30 / 60 / 144, on the drawn pose, on the layered pose (the body layer's
+--      own step: ReceiveContact.body's progress bisection) and on the step-close alone (footLayer, before the body).
+--      Mutants: the body layer with no last weight (its bisection off) and the rigid hips without the legs' hold
+--      (ArmReach.rigidReceive's carry.legs) each fail. Each ball's platform miss at the touch printed against both
+--      mutants together (what the leg rate costs the reach; the cheat <= 0.5 shows the rest).
+-- 68d. A-219 "Rigid 0 included": the same bar on the live path (Rigid 0: the body layer + the lean + per-hand solve).
 --  70. A-217 / T-208 part A ("incl. T-206's real contacts"): rows 66b, 67b and 68b's bars on every real receive / dive
 --      contact of tests/data/ReceiveContacts.json (tools/receive_contacts from match_record 6v6 seeds 1-5 x 20 rallies;
 --      the path in ROOT's frame, the toucher's root fixed at its touch as T-206 measures) at 30 / 60 / 144; each
---      Receive's box touch within a frame of the logged one; the legs printed (Q-168).
+--      Receive's box touch within a frame of the logged one; A-219: the legs <= 720°/s too.
+--  71. A-219 (pure, fast): legBar (720 deg/s by dt; FrameCap without dt), legStep, capLegs (a leg over the cap lags to
+--      it, one under it untouched), the body layer's leg rate (a 0.5 -> 1 weight jump turns the legs <= 12 at 60 fps,
+--      the far foot planted; no last weight: past 12) and the rigid hips' legs (carried legs: <= legBar; none: past).
 -- 70a. the fixture's move: the logged contact, carried by ROOT * root:Inverse(), sits on the stored path at its time;
 --      every Receive enters the box at its logged touch; the facing dropped (translation only) moves contacts off.
 
@@ -349,6 +358,96 @@ return function(test)
 			print(
 				string.format("[T-208 A] row 66 (sheet spacing %.3f, V %.1f deg):\n", sheet.spacing, sheet.v)
 					.. table.concat(lines, "\n")
+			)
+		end
+	)
+
+	test(
+		"row 71 (A-219): legBar / legStep / capLegs / the body layer's leg rate / the rigid hips' legs (pure)",
+		function()
+			local P = RigidDrive.params()
+			-- legBar: LegRate x dt (720 deg/s); no dt or no LegRate: FrameCap a frame (an old caller)
+			expect.near(ReceiveContact.legBar(1 / 60, P), 12, 1e-9)
+			expect.near(ReceiveContact.legBar(1 / 30, P), 24, 1e-9)
+			expect.near(ReceiveContact.legBar(1 / 144, P), 5, 1e-9)
+			expect.equal(ReceiveContact.legBar(nil, P), P.FrameCap)
+			local noRate = table.clone(P) :: any
+			noRate.LegRate = nil
+			expect.equal(ReceiveContact.legBar(1 / 144, noRate), P.FrameCap)
+			-- legStep: the worst leg joint's whole turn; the arms don't count
+			local stance = RigidDrive.STANCE
+			expect.near(ReceiveContact.legStep(stance, stance), 0, 1e-4)
+			local knee = table.clone(stance)
+			local lk: PoseMath.JointPose = stance.LeftKnee or {}
+			knee.LeftKnee = { pitch = (lk.pitch or 0) - 30, roll = lk.roll, yaw = lk.yaw }
+			expect.near(ReceiveContact.legStep(stance, knee), 30, 1e-3)
+			expect.near(
+				ReceiveContact.legStep(stance, ArmReach.apply(stance, "Left", -60, 0, 0, 0, 1)),
+				0,
+				1e-4
+			)
+			-- capLegs: the left leg (30 deg) lags to the cap, the right (5 deg) is untouched; nil prev = as is
+			local rh: PoseMath.JointPose = stance.RightHip or {}
+			knee.RightHip = { pitch = (rh.pitch or 0) + 5, roll = rh.roll, yaw = rh.yaw }
+			local capped = ReceiveContact.capLegs(knee, stance, 12)
+			local lStep = PoseGuard.jointStep("LeftKnee", stance.LeftKnee, capped.LeftKnee)
+			expect.truthy(lStep <= 12 + 1e-6 and lStep >= 11.9, `the left knee to the cap ({lStep})`)
+			expect.near(PoseGuard.jointStep("RightHip", stance.RightHip, capped.RightHip), 5, 1e-3)
+			expect.equal(ReceiveContact.capLegs(knee, nil, 12), knee)
+			-- the body layer: a weight jump 0.5 -> 1 in one 60 fps frame on a left-waist ball. With last frame's weight the
+			-- legs turn <= 12 and the weight drawn is part of the way; both ankles stay on their planted points (no skate).
+			-- An old caller (no prev.w: the mutant) turns them past it.
+			local legs = RigidDrive.LEGS
+			local d = Vector3.new(-2.5, 0, 0)
+			local b = ReceiveContact.budget(d, P)
+			local zones = ReceiveContact.zonesFor(b, d, P)
+			local base = PoseMath.anklePoints(RigidDrive.HOLD, legs.hipHalfWidth, legs.thigh, legs.shin)
+			local p0, i0 = ReceiveContact.body(RigidDrive.HOLD, b, zones, 0.5, legs, base, P)
+			local i0b = i0 :: ReceiveContact.BodyInfo
+			expect.near(i0b.w, 0.5, 1e-9)
+			local prev = { shift = i0b.shift, want = i0b.want, pose = p0, step = i0b.step, w = i0b.w }
+			local p1, i1 = ReceiveContact.body(RigidDrive.HOLD, b, zones, 1, legs, base, P, prev, 1 / 60)
+			local i1b = i1 :: ReceiveContact.BodyInfo
+			local st = ReceiveContact.legStep(p0, p1)
+			expect.truthy(st <= 12 + 1e-6, `the legs' step {st} <= 12`)
+			expect.truthy(i1b.w > 0.5 and i1b.w < 1, `the weight drawn part of the way ({i1b.w})`)
+			local got = PoseMath.anklePoints(p1, legs.hipHalfWidth, legs.thigh, legs.shin)
+			local farSide = if i1b.near == "Left" then "Right" else "Left"
+			local far = ((got :: any)[farSide] - (i1b.feet :: any)[farSide]).Magnitude
+			expect.truthy(far <= 0.02, `the far foot stays planted ({far})`)
+			local old = { shift = i0b.shift, want = i0b.want, pose = p0, step = i0b.step }
+			local p2 = ReceiveContact.body(RigidDrive.HOLD, b, zones, 1, legs, base, P, old, 1 / 60)
+			expect.truthy(ReceiveContact.legStep(p0, p2) > 12, "mutant: no last weight -> the legs pass 12")
+			-- the rigid hips: a far-left low target pulls the hips; with last frame's legs carried (legBar 5) every leg joint
+			-- stays within 5 of them; without the carry (the mutant) they move further
+			local target = ROOT * Vector3.new(-4.5, -0.8, -2.2)
+			local caps = ReceiveContact.rigidCaps(nil, P, nil)
+			local function rigid(carry: ArmReach.RigidCarry): PoseMath.Pose
+				return (
+					ArmReach.rigidReceive(
+						ROOT,
+						RigidDrive.HOLD,
+						target,
+						RIG,
+						0.25,
+						caps,
+						legs,
+						1,
+						Vector3.zero,
+						1,
+						carry
+					)
+				)
+			end
+			local held = rigid({ legs = RigidDrive.HOLD, layered = RigidDrive.HOLD, legBar = 5 })
+			expect.truthy(
+				ReceiveContact.legStep(RigidDrive.HOLD, held) <= 5 + 1e-3,
+				"the rigid hips hold the legs to 5"
+			)
+			local free = rigid({})
+			expect.truthy(
+				ReceiveContact.legStep(RigidDrive.HOLD, free) > 5,
+				"mutant: no legs carried -> past 5"
 			)
 		end
 	)
@@ -770,24 +869,143 @@ return function(test)
 	)
 
 	test(
-		"row 68c (T-208 part A): the legs (hips, knees, ankles) <= 12 deg a frame over touch -16 .. +4",
+		"row 68c (T-208 part A, A-219): the legs (hips, knees, ankles) <= 720 deg/s over touch -16 .. +4",
 		function()
+			local lines = {}
+			local reach = {}
 			for _, fps in FPS do
+				local bar = ReceiveContact.legBar(1 / fps, Config.Anim.ReceiveContact) + 1e-3
+				local k16, k4 = math.ceil(16 * fps / 60), math.ceil(4 * fps / 60)
+				local worst, worstName, layW, layName, feetW, feetName = 0, "-", 0, "-", 0, "-"
+				local mBody, mRigid = 0, 0
 				for _, c in cases() do
-					local sp = split(
-						RigidDrive.run(c[2], fps, c[3]),
-						fps,
-						-math.ceil(16 * fps / 60),
-						math.ceil(4 * fps / 60),
-						c[1]
-					)
-					expect.truthy(sp.leg <= 12 + 1e-3, `{c[1]} @ {fps}: {sp.leg} ({sp.legName})`)
+					local frames = RigidDrive.run(c[2], fps, c[3])
+					local sp = split(frames, fps, -k16, k4, c[1])
+					expect.truthy(sp.leg <= bar, `{c[1]} @ {fps}: {sp.leg} ({sp.legName})`)
+					if sp.leg > worst then
+						worst, worstName = sp.leg, sp.legName
+					end
+					-- the layered pose (feet + body + tilt) and the step-close alone, frame to frame
+					local touch: number? = nil
+					for _, f in frames do
+						touch = touch or f.touch
+					end
+					for i = 2, #frames do
+						local f, last = frames[i], frames[i - 1]
+						local k = if touch then math.floor((f.t - touch) * fps + 0.5) else nil
+						if k and k >= -k16 and k <= k4 then
+							local l = ReceiveContact.legStep(last.layered, f.layered)
+							local ft = ReceiveContact.legStep(last.afterFeet, f.afterFeet)
+							expect.truthy(l <= bar, `{c[1]} @ {fps} k{k}: layered legs {l}`)
+							expect.truthy(ft <= bar, `{c[1]} @ {fps} k{k}: the step-close's legs {ft}`)
+							if l > layW then
+								layW, layName = l, `{c[1]} k{k}`
+							end
+							if ft > feetW then
+								feetW, feetName = ft, `{c[1]} k{k}`
+							end
+						end
+					end
+					local o1 = table.clone(c[3]) :: any
+					o1.noBodyRate = true
+					mBody = math.max(mBody, split(RigidDrive.run(c[2], fps, o1), fps, -k16, k4, c[1]).leg)
+					local o2 = table.clone(c[3]) :: any
+					o2.noLegCap = true
+					mRigid = math.max(mRigid, split(RigidDrive.run(c[2], fps, o2), fps, -k16, k4, c[1]).leg)
+					if fps == 60 then
+						-- the reach at the touch: the rigid platform point's miss (full weight, FK), with / without the leg rate
+						local o3 = table.clone(c[3]) :: any
+						o3.noBodyRate, o3.noLegCap = true, true
+						local function missAt(fr: { RigidDrive.Frame }): number?
+							for _, f in fr do
+								if f.touch and f.t >= f.touch - 1e-9 then
+									return f.miss
+								end
+							end
+							return nil
+						end
+						local a, b = missAt(frames), missAt(RigidDrive.run(c[2], fps, o3))
+						table.insert(
+							reach,
+							string.format(
+								"  %-26s miss %s (without the leg rate %s)",
+								c[1],
+								if a then string.format("%.3f", a) else "-",
+								if b then string.format("%.3f", b) else "-"
+							)
+						)
+					end
 				end
+				expect.truthy(mBody > bar, `{fps} fps: the body layer's bisection off fails ({mBody})`)
+				expect.truthy(
+					mRigid > bar,
+					`{fps} fps: the rigid hips without the legs' hold fail ({mRigid})`
+				)
+				table.insert(
+					lines,
+					string.format(
+						"%3d fps (bar %.1f): legs %.2f (%s); layered %.2f (%s); step-close alone %.2f (%s) [mutants: body bisection off %.1f, rigid legs' hold off %.1f]",
+						fps,
+						bar,
+						worst,
+						worstName,
+						layW,
+						layName,
+						feetW,
+						feetName,
+						mBody,
+						mRigid
+					)
+				)
 			end
+			print(
+				"[A-219] row 68c (touch -16..+4; 36 cases):"
+					.. NL
+					.. table.concat(lines, NL)
+					.. NL
+					.. "  the platform miss at the touch, 60 fps:"
+					.. NL
+					.. table.concat(reach, NL)
+			)
 		end,
-		{
-			pending = "T-208 part A, Q-168 (the layered footwork / body layer's own leg steps up to 22 deg, and the rigid hips' Root move adds up to 19 deg on a near-straight knee)",
-		}
+		{ slow = true }
+	)
+
+	test(
+		"row 68d (A-219, Rigid 0 included): the legs <= 720 deg/s over touch -16 .. +4 on the live path",
+		function()
+			local lines = {}
+			for _, fps in FPS do
+				local bar = ReceiveContact.legBar(1 / fps, Config.Anim.ReceiveContact) + 1e-3
+				local k16, k4 = math.ceil(16 * fps / 60), math.ceil(4 * fps / 60)
+				local worst, worstName, mBody = 0, "-", 0
+				for _, c in cases() do
+					local o = table.clone(c[3]) :: any
+					o.perHand = true
+					local sp = split(RigidDrive.run(c[2], fps, o), fps, -k16, k4, c[1])
+					expect.truthy(sp.leg <= bar, `Rigid 0 {c[1]} @ {fps}: {sp.leg} ({sp.legName})`)
+					if sp.leg > worst then
+						worst, worstName = sp.leg, sp.legName
+					end
+					o.noBodyRate = true
+					mBody = math.max(mBody, split(RigidDrive.run(c[2], fps, o), fps, -k16, k4, c[1]).leg)
+				end
+				expect.truthy(mBody > bar, `Rigid 0 @ {fps}: the body layer's bisection off fails ({mBody})`)
+				table.insert(
+					lines,
+					string.format(
+						"%3d fps (bar %.1f): legs %.2f (%s) [body bisection off %.1f]",
+						fps,
+						bar,
+						worst,
+						worstName,
+						mBody
+					)
+				)
+			end
+			print("[A-219] row 68d (Rigid 0):" .. NL .. table.concat(lines, NL))
+		end,
+		{ slow = true }
 	)
 
 	test(
@@ -897,6 +1115,10 @@ return function(test)
 					local sp = split(frames, fps, -k16, k4, c.label)
 					expect.truthy(h.hip <= hipBar, `{c.label} @ {fps}: hips {h.hip} ({h.hipName})`)
 					expect.truthy(sp.rest <= 12 + 1e-3, `{c.label} @ {fps}: {sp.rest} ({sp.restName})`)
+					expect.truthy(
+						sp.leg <= 720 / fps + 1e-3,
+						`{c.label} @ {fps}: legs {sp.leg} ({sp.legName})`
+					)
 					if h.hip > hip then
 						hip, hipName = h.hip, h.hipName
 					end
@@ -910,7 +1132,7 @@ return function(test)
 				table.insert(
 					lines,
 					string.format(
-						"%3d fps: Receive touch within %.3f s of the log (Dive: the receive box up to %.3f s before); elbows %.2f deg over %d frames; PoseGuard 0 / %d frames; hips %.3f (bar %.3f; %s); non-leg %.2f (%s); legs %.1f (%s, Q-168)",
+						"%3d fps: Receive touch within %.3f s of the log (Dive: the receive box up to %.3f s before); elbows %.2f deg over %d frames; PoseGuard 0 / %d frames; hips %.3f (bar %.3f; %s); non-leg %.2f (%s); legs %.2f (%s; bar 720 deg/s)",
 						fps,
 						lead,
 						-dive,
