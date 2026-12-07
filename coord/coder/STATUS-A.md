@@ -9159,3 +9159,52 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
   `test_all: PASS 811 passed + 2918 cached + 1 unaffected + 2 pending = the plain count (3732)`. (WARN: the TASKS header is 22.1 KB,
   the Architect's file.)
 - **Next (A):** the hit-stop release catch-up (above), then Q-185 (a) if accepted, then T-211 part A per the order line.
+
+### R-227 — FIXED (Coder A)
+- **Cause:** an AtTouch hit-stop (BlockRecoil / BlockSoft, held on the touch frame) froze the drawn joints while the layers
+  under it kept moving (the reach's let-go on real time, the press / over, the root). The first frame after the hold wrote the
+  live pose in one step (Studio 4d6d5e2: right shoulder 23 deg = 1322 deg/s).
+- **Fix (client pose only):**
+  - `HitStop.limitJoint(from, live, maxRad)`: the live transform's rotation turned at most `maxRad` from last frame's drawn
+    transform (slerp), live position kept. Returns whether it was capped.
+  - `HitStop.releaseStep(dt)` = `Anim.HitStop.ReleaseRate` (new, **720 deg/s**) x dt. `HitStop.atTouch(name)` reads
+    `Anim.HitStop.AtTouch`.
+  - `JointWriter.writeJoints` takes `layer.cap` (radians a frame against `st.written`, on both write paths, floor guard
+    included) and returns true while a joint is held back.
+  - BodyAnimator: `hitStopHolds` also returns whether an AtTouch shot (main or additive) is the one holding, which sets
+    `st.stopEase`. Every write after that carries `cap = HitStop.releaseStep(dt)` until a frame holds nothing back, then
+    `stopEase` clears. The 3-frame hold on the touch is unchanged. `stopEase` is in the checkpoint fields.
+- **Other AtTouch shots:** `Anim.HitStop.AtTouch` lists only BlockRecoil and BlockSoft, and row 8 covers both. Spike and
+  BlockPress hold on their keys (`contactAt`). The warp restarts their clock from the held key, so they get no cap. A capped
+  spike follow-through would slow the fast arm. If Studio shows a release snap on the spike too, that needs its own decision.
+- **Rows:**
+  - **`tests/BlockDrive` row 8 (new):**
+    - limitJoint / releaseStep / atTouch unit cases.
+    - Row 7's block touch replay (now the shared `reachReplay`; row 7 unchanged), drawn through JointWriter with fake joints
+      the way BodyAnimator draws it: the touch frame written, held for `HitStopFrames`, BlockRecoil / BlockSoft on the warped
+      clock over the reach's let-go, then the capped catch-up.
+    - Results, touch d 0 / 1.4, release +0..+6 (instant catch-up in brackets):
+
+      | Shot | 30 fps | 60 fps | 144 fps |
+      |---|---|---|---|
+      | BlockRecoil | 355 (355) | 398 (398) | **720.002 (1429)**, eased 4 frames |
+      | BlockSoft | 500 (500) | 500 (500) | **720.001 (1460)**, eased 5 frames |
+
+    - Every joint from k to the end is <= 720 (+0.01 slerp float noise). The drawn body ends back on the live pose:
+      **0.000 deg**.
+    - The built-in mutant (`HitStop._instantReleaseForTests`, the old one-frame catch-up) gives 1460 deg/s, so the row
+      fails it.
+    - Caveat: offline, only 144 fps goes over 720 without the cap. At 30 / 60 the replay's arms move about 360 deg/s, so 2-3
+      held frames add up to under 12 deg. The Studio snap (23 deg at 60) also had the press / over / root under it, which this
+      replay leaves out.
+  - Row 6: 4 needles (arm, capped write, clear, checkpoint). `tests/HitStop` row 8's needle now follows the new
+    `local held, heldAtTouch = hitStopHolds(...)`. Row 7's isolation list allows `JointWriter` (BodyAnimator's writer; no
+    sim / server file uses it).
+- **Mutants (reverted):** m1 instant catch-up: row 8 fails (1429 / 1460 deg/s). m2 JointWriter ignores `layer.cap`: row 8
+  fails.
+- **Studio:** not re-run this iteration. **Owed:** a one-run block-touch re-check (shoulder rate on k+3..k+7 <= 720 at 60) in
+  the next batched session.
+- **Hash:** `tools/default_hash --record` (Config changed): **dc9fe43d unchanged** (inputs 6f1a654bc64c).
+- **Checks:** `[check_all] PASS: all 7 checks (207 s; step 4 local; cache + affected full)`. (WARN: the TASKS header is
+  22.9 KB, the Architect's file.)
+- **Next (A):** A-239 (the tap landing's toes), per the order line.

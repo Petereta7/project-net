@@ -264,6 +264,7 @@ return function(test)
 				or path == "src/shared/Config.luau"
 				or path == "src/shared/TuneList.luau"
 				or path == "src/client/Controllers/BodyAnimator.luau"
+				or path == "src/shared/JointWriter.luau" -- R-227: BodyAnimator's joint writer (the release cap)
 			expect.truthy(ok, `only the animator uses HitStop ({path})`)
 		end
 		local kickUsers: { string } = {}
@@ -303,12 +304,12 @@ return function(test)
 		-- the hold is decided after the take-off / landing edges, before any pose work, and keeps the joints
 		local fn = at("local function stepCharacter(")
 		local edges = string.find(src, "PoseMath.jumpEdgeStep(", fn, true) :: number
-		local holds = string.find(src, "if hitStopHolds(st, now, airborne) then", fn, true)
+		local holds = string.find(src, "local held, heldAtTouch = hitStopHolds(st, now, airborne)", fn, true) -- R-227
 		expect.truthy(holds ~= nil, "stepCharacter calls hitStopHolds")
 		local holdsAt = holds :: number
 		local netPose = string.find(src, 'local netPose, charge = "None", 0', fn, true) :: number
 		expect.truthy(edges < holdsAt and holdsAt < netPose, "edges -> hit-stop -> pose")
-		local after = string.sub(src, holdsAt, holdsAt + 80)
+		local after = string.sub(src, holdsAt, holdsAt + 120)
 		expect.truthy(string.find(after, "holdJoints(st)", 1, true) ~= nil, "holds the written joints")
 		-- the stop goes on Spike / BlockPress at their start, but our own swing waits for its touch
 		at("if not ownSpike and not pre then") -- T-202 part 2c item 6: a pre-started receive arms its hold at the touch

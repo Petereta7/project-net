@@ -273,6 +273,7 @@ type CharState = {
 	blockPress: number, -- T-210 part A: the drawn BlockPress layer weight (BlockMotion.stepPress; x blockOver)
 	blockTc: number?, -- T-210 part A: live time of ArmReach's predicted block contact (nil = none)
 	blockTouched: boolean, -- T-210 part A: the block touch came in this Block hold (the press stays)
+	stopEase: boolean?, -- R-227: an AtTouch hit-stop held; every joint catches up <= Anim.HitStop.ReleaseRate until done
 	diveRc: ReceiveContact.DiveState, -- T-202 part 2c item 10: the dive's forearm contact, latched once per dive shot
 	diveSolve: { [string]: { number } }, -- T-202 part 2c item 10: the reaching arm's last solve (warm start, step limit)
 	animator: Animator?, -- T-202 part 2a: the rig's Animator (EvaluationThrottled), found lazily
@@ -1181,8 +1182,9 @@ end
 
 -- T-159 item 1: the writer itself lives in JointWriter (shared, runs in Lune on both joint classes).
 -- R-024 Studio trace: when `trace` is given, each joint's PoseMath.transformBase mode is stored in it.
-local function writeJoints(st: CharState, layer: JointWriter.Layer, trace: { [string]: string }?)
-	JointWriter.writeJoints(st, layer, WRITE_EPSILON, trace)
+-- R-227: true when layer.cap held a joint back this frame.
+local function writeJoints(st: CharState, layer: JointWriter.Layer, trace: { [string]: string }?): boolean
+	return JointWriter.writeJoints(st, layer, WRITE_EPSILON, trace)
 end
 
 -- T-053 / R-020: the shuffle-step leg layer on a grounded hold (§10.1 / §10.2), phase advanced by the distance moved,
@@ -2240,21 +2242,24 @@ local function holdJoints(st: CharState)
 end
 
 -- T-162: this frame's hit-stop decision for the shot and the additive shot (both stepped: each records its own write /
--- cut). True = keep last frame's joints.
-local function hitStopHolds(st: CharState, now: number, airborne: boolean): boolean
-	local held = false
+-- cut). True = keep last frame's joints; R-227: the second value = an AtTouch shot is the one holding (its release eases).
+local function hitStopHolds(st: CharState, now: number, airborne: boolean): (boolean, boolean)
+	local held, atTouch = false, false
 	local shot, add = st.oneShot, st.additive
 	if shot and shot.stop then
 		local action = HitStop.frame(shot.stop, now - shot.start, clockRate(shot), airborne)
 		held = action == "hold"
+		atTouch = held and HitStop.atTouch(shot.name)
 		if action == "write" and isStudio and shot.name == "Spike" then
 			st.character:SetAttribute("NetAnimSpikeHoldAt", now) -- T-187 Studio row: the hand's contact frame
 		end
 	end
 	if add and add.stop then
-		held = HitStop.frame(add.stop, now - add.start, clockRate(add), airborne) == "hold" or held
+		local addHeld = HitStop.frame(add.stop, now - add.start, clockRate(add), airborne) == "hold"
+		atTouch = atTouch or (addHeld and HitStop.atTouch(add.name))
+		held = addHeld or held
 	end
-	return held
+	return held, atTouch
 end
 
 local function stepCharacter(
@@ -2332,8 +2337,10 @@ local function stepCharacter(
 
 	-- T-162 hit-stop: from the frame after the contact pose was written until the hold ends, the body keeps that pose
 	-- (the take-off / landing edges above still run: a touchdown or a new one-shot ends the hold at once).
-	if hitStopHolds(st, now, airborne) then
+	local held, heldAtTouch = hitStopHolds(st, now, airborne)
+	if held then
 		holdJoints(st)
+		st.stopEase = heldAtTouch or st.stopEase -- R-227: the release frame eases from this held pose
 		return
 	end
 
@@ -2687,7 +2694,7 @@ local function stepCharacter(
 			st.source:getAttribute("NetPose"),
 			airborne
 		)
-	writeJoints(st, {
+	local easing = writeJoints(st, {
 		pose = pose,
 		w = out.w,
 		legW = out.legW,
@@ -2696,7 +2703,12 @@ local function stepCharacter(
 		-- R-191: no drawn sole under the floor while the run is on screen (its blend in / out included)
 		floor = st.floorChain,
 		floorW = FloorGuard.weight(name == "Run", airborne, st.runAmp),
+		-- R-227: after an AtTouch hit-stop every joint catches up at <= Anim.HitStop.ReleaseRate, until none is held back
+		cap = if st.stopEase then HitStop.releaseStep(dt) else nil,
 	}, trace)
+	if not easing then
+		st.stopEase = nil
+	end
 	if trace then
 		local parts = {}
 		for _, joint in LEG_JOINTS do
@@ -3058,6 +3070,7 @@ local CHECKPOINT_FIELDS = {
 	"takeoffRun", -- T-241
 	"airVy", -- T-181 part 2: a number, copied by value
 	"lastBlockPressAt",
+	"stopEase", -- R-227: a boolean, copied by value
 	"lastSpikeAt",
 	"reachW",
 	"reachMode",

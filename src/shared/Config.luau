@@ -2149,6 +2149,10 @@ local Config = {
 			-- T-210 part A: these hold on the touch frame itself (shot clock 0: the pressed block as it meets the ball), not
 			-- on their keys[2] (the give / the slab tipping back come after the hold)
 			AtTouch = { BlockRecoil = true, BlockSoft = true },
+			-- R-227: after an AtTouch hold the drawn body catches up to the live pose (the press, the reach weight and the
+			-- root moved on under the hold) at most this fast, every joint (HitStop.limitJoint; the human's 12 deg a 60-fps
+			-- frame, A-229), instead of in one frame (Studio 4d6d5e2: the shoulder stepped 23 deg = 1322 deg/s)
+			ReleaseRate = 720, -- R-227, deg/s
 		},
 		-- T-161 hands meet the ball (shared/ArmReach): for the last Reach.Lead s before a predicted contact (the drawn ball's
 		-- closest pass within Reach.PredictRadius of the shoulders, while a SetReady / Stance / Block / SpikeCharge hold waits

@@ -65,6 +65,36 @@ function HitStop.stopAt(name: string, def: any, speeds: { [string]: number }?): 
 	return HitStop.contactAt(def, speeds)
 end
 
+-- R-227: true when one-shot `name` holds on the touch frame (Anim.HitStop.AtTouch): its release eases (limitJoint).
+function HitStop.atTouch(name: string): boolean
+	return (Config.Anim.HitStop.AtTouch :: any)[name] == true
+end
+
+-- R-227: the most a joint may turn this frame (radians) while the body catches up after an AtTouch hold
+-- (Anim.HitStop.ReleaseRate deg/s x dt: the same rate at any frame rate).
+function HitStop.releaseStep(dt: number): number
+	return math.rad(Config.Anim.HitStop.ReleaseRate :: number) * math.max(dt, 0)
+end
+
+local instantRelease = false -- test-only mutation (_instantReleaseForTests): the catch-up in one frame (the old snap)
+
+-- R-227: one joint's drawn transform on a catch-up frame: `live`'s rotation turned at most `maxRad` from `from` (last
+-- frame's drawn transform: the held pose on the release frame), `live`'s position kept. Returns it and whether it was
+-- capped (false = the joint has caught up).
+function HitStop.limitJoint(from: CFrame, live: CFrame, maxRad: number): (CFrame, boolean)
+	local _, angle = from:ToObjectSpace(live):ToAxisAngle()
+	if instantRelease or angle <= maxRad then
+		return live, false
+	end
+	return CFrame.new(live.Position) * from.Rotation:Lerp(live.Rotation, maxRad / angle), true
+end
+
+function HitStop._instantReleaseForTests(on: boolean): boolean
+	local was = instantRelease
+	instantRelease = on
+	return was
+end
+
 -- A stop at shot clock `at` for `frames` frames; nil when frames <= 0 (hit-stop off). `ground` (T-188 part C): a shot
 -- played from the floor, whose hold no touchdown cuts.
 function HitStop.new(at: number, frames: number, ground: boolean?): Stop?
