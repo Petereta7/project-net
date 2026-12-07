@@ -402,7 +402,9 @@ function ContactFeedback:Predicted(
 	ContactFeedback:Touch(kind, pos, vOut, true, incoming, nil, stuff, serve)
 	ownCamera(kind, vOut, incoming, stuff, nil)
 	if not muted then
-		publish("predict", kind, pos, vOut, nil, "own", FeedbackMath.confirmLayers("predict"))
+		-- R-222: a jump serve shows the jump-serve rows (FeedbackMath.impactKind), not the spike's
+		local impact = FeedbackMath.impactKind(kind, serve)
+		publish("predict", impact, pos, vOut, nil, "own", FeedbackMath.confirmLayers("predict"))
 	end
 end
 
@@ -509,6 +511,8 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 		local mine = payload.toucher == Players.LocalPlayer.UserId
 		local incoming = ReceiveRecoil.incomingSpeed(before, payload.t0)
 		local stuff = stuffed(payload.kind, payload.toucher, payload.p0, payload.v0)
+		local serve =
+			RallyAudio.isServeTouch(payload.kind, payload.serve, if before then before.kind else nil)
 		ContactFeedback:Touch(
 			payload.kind,
 			payload.p0,
@@ -517,7 +521,7 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 			incoming,
 			if mine then payload.grade else nil,
 			stuff,
-			RallyAudio.isServeTouch(payload.kind, payload.serve, if before then before.kind else nil)
+			serve
 		)
 		if mine then
 			-- an own touch with no prediction (a server-resolved block, a practice launch) moves our camera on its echo
@@ -535,7 +539,7 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 			-- an own touch with no prediction (a practice launch, a server-resolved block) plays whole on its echo
 			publish(
 				if own then "echo" else "remote",
-				payload.kind,
+				FeedbackMath.impactKind(payload.kind, serve), -- R-222
 				payload.p0,
 				payload.v0,
 				if own then payload.grade else nil,
@@ -556,7 +560,10 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 		mashed[requestTime] = nil
 		publish(
 			"echo",
-			payload.kind,
+			FeedbackMath.impactKind(
+				payload.kind,
+				RallyAudio.isServeTouch(payload.kind, payload.serve, if before then before.kind else nil)
+			), -- R-222
 			payload.p0,
 			payload.v0,
 			grade,

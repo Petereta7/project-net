@@ -1367,9 +1367,12 @@ local Config = {
 				-- T-226 rescale (R-221), same charge share; was 115 / 90: real speeds (x Ball.TimeScale 0.85), so Top =
 				-- (60 + 0.941 x (194.13 - 60)) x 0.85 (charge 0.941) and Mid = charge 0.574 (a full spike is 165.0 real)
 				Spike = { Top = 158.3, Mid = 116.4 },
-				-- T-188; only a FLOATER reaches the Serve rows (TouchService serve -> "Serve"; a jump serve is a "Spike")
-				Serve = { Top = 95, Mid = 75 },
-				Set = { Top = 55, Mid = 45 }, -- T-188 (Set 33.4..63.5)
+				-- jump serve (a Spike payload with serve = true, FeedbackMath.impactKind; the floater is always the float
+				-- row); R-222 rescale to the T-226 spike, same charge share 0.647 / 0.353; was 95 / 75
+				Serve = { Top = 124.8, Mid = 91.2 },
+				-- R-222: real speed (x TimeScale); T-188's charge shares 0.72 / 0.39 on the T-225 level set
+				-- ((33.4 + c x (86.2445 - 33.4)) x 0.85); was 55 / 45 (Config units: Top was unreachable)
+				Set = { Top = 60.6, Mid = 45.7 },
 				Receive = { Top = 90, Mid = 50 }, -- T-188, incoming (the T-189 thump's SoftSpeed / HardSpeed)
 				Dive = { Top = 90, Mid = 90 }, -- T-188, incoming: >= 90 = hard, else soft (two rows)
 			},

@@ -197,11 +197,13 @@ end
 --     local t = FeedbackMath.impactTier("Spike", 128, "perfect", true, 0)   -- own perfect spike: size 4, 8 sparks, white
 --     local r = FeedbackMath.impactTier("Spike", 128, nil, false, 30)       -- a remote viewer: speed tier, x0.6, no white
 --
--- - `kind`: the touch kind (Spike / Feint / Block / Serve / Set / Receive / Dig / Dive); unknown kinds -> nil.
+-- - `kind`: the touch kind (Spike / Feint / Block / Serve / JumpServe / Set / Receive / Dig / Dive; pass
+--   FeedbackMath.impactKind(kind, serve) so a jump serve reads JumpServe); unknown kinds -> nil. Serve = the floater:
+--   always the float row (GAMEFEEL_IMPACT_VFX §3: no grade); JumpServe = a jump serve: the Serve perfect / good / late rows.
 -- - `speed`: the public ball speed, studs/s (outgoing for Spike / Serve / Set / Feint, incoming for Receive / Dig / Dive).
 -- - `grade`: the toucher's T-165 timing grade ("perfect" / "good" / "early" / "late"; early counts as late), read only
---   when `isLocal` (R5: a remote viewer never sees the grade, its tier comes from the speed). Two public qualifiers are
---   read for every viewer: Block "stuff" / "soft" (no qualifier = soft) and Serve "float" (a floater).
+--   when `isLocal` (R5: a remote viewer never sees the grade, its tier comes from the speed). One public qualifier is
+--   read for every viewer: Block "stuff" / "soft" (no qualifier = soft).
 -- - `isLocal`: the local player made the touch (flash, white core and full size are its own); `dist`: camera to the
 --   contact, studs (R4 cull / minimum size, remote only); `teammate`: a remote toucher on our team (x Teammate).
 export type ImpactTier = {
@@ -233,6 +235,7 @@ local IMPACT_ROWS = {
 	Feint = "Set",
 	Block = "Block",
 	Serve = "Serve",
+	JumpServe = "Serve", -- R-222: the jump serve's graded rows (GRADED keys on the rows name)
 	Set = "Set",
 	Receive = "Receive",
 	Dig = "Receive",
@@ -243,12 +246,22 @@ local IMPACT_PALETTE = {
 	Feint = "Spike",
 	Block = "Block",
 	Serve = "Serve",
+	JumpServe = "Serve",
 	Set = "Set",
 	Receive = "Receive",
 	Dig = "Receive",
 	Dive = "Receive",
 }
 local GRADED = { Spike = true, Serve = true, Set = true, Receive = true }
+
+-- R-222: the impact kind of a touch: a jump serve (a "Spike" payload with serve = true, TouchMath.tossTouchReason:
+-- a JumpToss is hit only by a Spike / Feint) is "JumpServe"; every other touch keeps its kind (a "Serve" is the floater).
+function FeedbackMath.impactKind(kind: string, serve: boolean?): string
+	if kind == "Spike" and serve == true then
+		return "JumpServe"
+	end
+	return kind
+end
 
 -- The row name for a speed in a kind's row table (Top / Mid / bottom).
 local function speedTier(rows: string, speed: number): string
@@ -281,8 +294,8 @@ function FeedbackMath.impactTier(
 	local tier: string
 	if rowsName == "Block" then
 		tier = if grade == "stuff" then "stuff" else "soft"
-	elseif rowsName == "Serve" and grade == "float" then
-		tier = "float"
+	elseif kind == "Serve" then
+		tier = "float" -- R-222: the floater has no grade; every viewer sees the float row
 	elseif
 		isLocal
 		and GRADED[rowsName]
@@ -427,7 +440,7 @@ local function baseHold(kind: string, tier: string, speed: number): number
 		return math.min(math.floor(Tune.get("Feedback.Impact.Hold.Receive") * w * (g or 1) + 1e-9), cap)
 	elseif kind == "Block" then
 		return Tune.get("Feedback.Impact.Hold.Block.soft.Blocker")
-	elseif kind == "Serve" then
+	elseif kind == "Serve" or kind == "JumpServe" then
 		local row = ((imp.Rows :: any).Serve :: any)[tier]
 		return if row then math.min(row.HoldFrames, cap) else 0
 	end

@@ -14,6 +14,8 @@ local OTHER = 222
 local LO, HI = Config.Spike.MinSpeed, Config.Spike.MaxSpeed
 local MID = (LO + HI) / 2
 local SPIKE_TIER = Config.Feedback.Impact.Speed.Spike
+local SERVE_TIER = Config.Feedback.Impact.Speed.Serve -- R-222: the jump serve's
+local SET_TIER = Config.Feedback.Impact.Speed.Set
 
 return function(test)
 	test("volume and pitch per kind (spec table), x master", function()
@@ -245,7 +247,7 @@ return function(test)
 	-- speed gate > vs >=, sparks rounded up).
 	local LADDERS = {
 		{ "Spike", { "perfect", "good", "late" } },
-		{ "Serve", { "perfect", "good", "late" } },
+		{ "JumpServe", { "perfect", "good", "late" } },
 		{ "Set", { "perfect", "good", "late" } },
 		{ "Receive", { "perfect", "good", "late" } },
 	}
@@ -276,7 +278,7 @@ return function(test)
 		expect.equal(hard.tier, "hard", "dive 95 = hard")
 		expect.equal(light.tier, "soft", "dive 40 = soft")
 		expect.truthy(hard.size > light.size and hard.holdFrames > light.holdFrames, "hard dive > soft dive")
-		local late, float = own("Serve", "late"), own("Serve", "float")
+		local late, float = own("JumpServe", "late"), own("Serve", "late")
 		expect.truthy(
 			late.size > float.size and late.holdFrames > float.holdFrames,
 			"a jump serve's late row > a floater"
@@ -287,7 +289,7 @@ return function(test)
 		local tops = {
 			own("Spike", "perfect"),
 			own("Block", "stuff"),
-			own("Serve", "perfect"),
+			own("JumpServe", "perfect"),
 			own("Set", "perfect"),
 			own("Receive", "perfect"),
 		}
@@ -312,14 +314,16 @@ return function(test)
 		for kind, rows in Config.Feedback.Impact.Rows :: any do
 			for tier in rows do
 				local grade = tier
-				local t = FeedbackMath.impactTier(kind, 0, grade, true, 0) :: FeedbackMath.ImpactTier
-				if kind ~= "Block" and tier ~= "float" and kind ~= "Dive" then
+				-- R-222: the Serve table's graded rows are the jump serve's; a "Serve" touch is the floater
+				local k = if kind == "Serve" and tier ~= "float" then "JumpServe" else kind
+				local t = FeedbackMath.impactTier(k, 0, grade, true, 0) :: FeedbackMath.ImpactTier
+				if kind ~= "Block" and kind ~= "Dive" then
 					expect.equal(t.tier, tier, `{kind} {tier} reached`)
 				end
 				local white = (kind == "Spike" and t.tier == "perfect")
 					or (kind == "Block" and t.tier == "stuff")
 				expect.equal(t.white, white, `{kind} {t.tier} white`)
-				local r = FeedbackMath.impactTier(kind, 0, grade, false, 10) :: FeedbackMath.ImpactTier
+				local r = FeedbackMath.impactTier(k, 0, grade, false, 10) :: FeedbackMath.ImpactTier
 				expect.equal(r.white, false, `{kind} {tier} remote never white`)
 				expect.equal(r.flashFrames, 0, `{kind} {tier} remote never flashes`)
 				expect.equal(r.flashFill, 1, `{kind} {tier} remote fill clear`)
@@ -330,7 +334,7 @@ return function(test)
 	end)
 
 	test("T-188: remote <= local on every column, teammate x0.8, other x0.6, half the sparks", function()
-		local kinds = { "Spike", "Feint", "Block", "Serve", "Set", "Receive", "Dig", "Dive" }
+		local kinds = { "Spike", "Feint", "Block", "Serve", "JumpServe", "Set", "Receive", "Dig", "Dive" }
 		local speeds = { 0, 40, 50, 60, 89.9, 90, 95, 115, 140 }
 		local dists = { 0, 5, 20, 45, 80, 90 }
 		for _, kind in kinds do
@@ -396,6 +400,85 @@ return function(test)
 		end
 	)
 
+	test("R-222: impactKind maps a jump serve to JumpServe; every other touch keeps its kind", function()
+		expect.equal(FeedbackMath.impactKind("Spike", true), "JumpServe", "Spike + serve -> JumpServe")
+		expect.equal(FeedbackMath.impactKind("Spike", nil), "Spike", "Spike + nil -> Spike")
+		expect.equal(FeedbackMath.impactKind("Spike", false), "Spike", "Spike + false -> Spike")
+		expect.equal(FeedbackMath.impactKind("Serve", true), "Serve", "the floater stays Serve")
+		expect.equal(FeedbackMath.impactKind("Serve", nil), "Serve", "Serve -> Serve")
+		expect.equal(FeedbackMath.impactKind("Set", nil), "Set", "Set -> Set")
+		expect.equal(FeedbackMath.impactKind("Feint", true), "Feint", "a feint on the toss keeps Feint")
+	end)
+
+	test(
+		"R-222: the floater is always the float row; a jump serve reads the Serve rows by grade / speed",
+		function()
+			local floatRow = (Config.Feedback.Impact.Rows :: any).Serve.float
+			for _, g in { "perfect", "good", "late", "early" } do
+				local t = own("Serve", g, 140)
+				expect.equal(t.tier, "float", `own floater grade {g} -> float`)
+				expect.near(t.size, floatRow.Size, 1e-9, `own floater {g}: the 1.5-stud ring`)
+			end
+			for _, v in { 0, 60, 200 } do
+				local r = FeedbackMath.impactTier("Serve", v, nil, false, 10) :: FeedbackMath.ImpactTier
+				expect.equal(r.tier, "float", `remote floater at {v} -> float`)
+			end
+			-- a jump serve: a full-power spike on the toss, REAL outgoing speed (the remote path's |vOut|)
+			local function real(charge: number): number
+				return BallSim.ballSpeed(TouchMath.spikeSpeed(charge))
+			end
+			for _, c in { { 0.66, "perfect" }, { 0.64, "good" }, { 0.36, "good" }, { 0.34, "late" } } do
+				local r = FeedbackMath.impactTier(
+					FeedbackMath.impactKind("Spike", true),
+					real(c[1]),
+					nil,
+					false,
+					10
+				) :: FeedbackMath.ImpactTier
+				expect.equal(r.kind, "Serve", `jump serve at charge {c[1]}: the Serve rows`)
+				expect.equal(r.tier, c[2], `remote jump serve at charge {c[1]} ({real(c[1])} studs/s)`)
+			end
+			local good = own("JumpServe", "good", 0)
+			expect.equal(good.tier, "good", "own jump serve graded good")
+			expect.near(
+				good.size,
+				(Config.Feedback.Impact.Rows :: any).Serve.good.Size,
+				1e-9,
+				"the Serve good row"
+			)
+			expect.near(good.size, 2.5, 1e-9, "Size 2.5")
+			expect.equal(good.white, false, "no white core on a jump serve")
+			-- the remote jump serve's hold is the Serve row's (3 / 2 / 2 own), not the spike's power hold
+			expect.equal(
+				FeedbackMath.holdFrames("JumpServe", "perfect", 0, "own"),
+				3,
+				"jump serve perfect hold 3"
+			)
+			expect.equal(FeedbackMath.holdFrames("JumpServe", "late", 0, "own"), 2, "jump serve late hold 2")
+			-- the Config values sit on the shares (0.05 = the 1-decimal rounding)
+			local s = Config.Ball.TimeScale
+			for name, old in { Top = 95, Mid = 75 } do
+				local c = (old / s - 60) / (140 - 60)
+				expect.near((SERVE_TIER :: any)[name], real(c), 0.05, `Serve {name} = the charge share {c}`)
+			end
+		end
+	)
+
+	test("R-222: the public set tiers sit on T-188's charge shares in real speed (the level set)", function()
+		local function real(charge: number): number
+			return BallSim.ballSpeed(TouchMath.setSpeed(charge, 0))
+		end
+		for _, c in { { 0.73, "perfect" }, { 0.70, "good" }, { 0.40, "good" }, { 0.37, "late" } } do
+			local r = FeedbackMath.impactTier("Set", real(c[1]), nil, false, 10) :: FeedbackMath.ImpactTier
+			expect.equal(r.tier, c[2], `remote set at charge {c[1]} ({real(c[1])} studs/s)`)
+		end
+		-- T-188 put Top / Mid at Config-unit shares 0.7176 / 0.3854 of the old 33.4..63.5 set
+		for name, old in { Top = 55, Mid = 45 } do
+			local c = (old - 33.4) / (63.5 - 33.4)
+			expect.near((SET_TIER :: any)[name], real(c), 0.05, `Set {name} = the charge share {c}`)
+		end
+	end)
+
 	test("T-188: R4 cull past 90 studs (remote only) and the 24 px floor, capped at the own size", function()
 		local at90 = FeedbackMath.impactTier("Spike", 128, nil, false, 90) :: FeedbackMath.ImpactTier
 		local past = FeedbackMath.impactTier("Spike", 128, nil, false, 90.01) :: FeedbackMath.ImpactTier
@@ -430,7 +513,12 @@ return function(test)
 				{ "Spike", SPIKE_TIER.Top - 0.1, "good" },
 				{ "Spike", SPIKE_TIER.Mid, "good" },
 				{ "Spike", SPIKE_TIER.Mid - 0.1, "late" },
-				{ "Set", 55, "perfect" },
+				{ "Set", SET_TIER.Top, "perfect" },
+				{ "Set", SET_TIER.Top - 0.1, "good" },
+				{ "Set", SET_TIER.Mid, "good" },
+				{ "Set", SET_TIER.Mid - 0.1, "late" },
+				{ "JumpServe", SERVE_TIER.Top, "perfect" },
+				{ "JumpServe", SERVE_TIER.Mid - 0.1, "late" },
 				{ "Receive", 49.9, "late" },
 				{ "Dive", 90, "hard" },
 				{ "Dive", 89.9, "soft" },
@@ -449,11 +537,15 @@ return function(test)
 				"soft",
 				"Block: no qualifier = soft, whatever the speed"
 			)
-			expect.equal(own("Serve", "float", 140).tier, "float", "a floater stays a floater")
 			expect.equal(
-				(FeedbackMath.impactTier("Serve", 140, "float", false, 10) :: FeedbackMath.ImpactTier).tier,
+				own("Serve", "perfect", 140).tier,
 				"float",
-				"float is public"
+				"R-222: an own floater is float, grade ignored"
+			)
+			expect.equal(
+				(FeedbackMath.impactTier("Serve", 200, nil, false, 10) :: FeedbackMath.ImpactTier).tier,
+				"float",
+				"R-222: a remote floater at 200 is float (public)"
 			)
 			expect.equal(FeedbackMath.impactTier("Toss", 50, nil, true, 0), nil, "not a touch -> nil")
 		end
@@ -467,6 +559,7 @@ return function(test)
 				{ "Feint", "Set", "Spike" },
 				{ "Block", "Block", "Block" },
 				{ "Serve", "Serve", "Serve" },
+				{ "JumpServe", "Serve", "Serve" },
 				{ "Set", "Set", "Set" },
 				{ "Receive", "Receive", "Receive" },
 				{ "Dig", "Receive", "Receive" },
@@ -628,7 +721,7 @@ return function(test)
 			local other = FeedbackMath.impactTier("Spike", HI, nil, false, 10) :: FeedbackMath.ImpactTier
 			expect.equal(mate.holdFrames, 4, "impactTier teammate (perfect by speed)")
 			expect.equal(other.holdFrames, 3, "impactTier remote")
-			for _, kind in { "Spike", "Set", "Receive", "Dig", "Dive", "Serve", "Block" } do
+			for _, kind in { "Spike", "Set", "Receive", "Dig", "Dive", "Serve", "JumpServe", "Block" } do
 				for _, v in { 0, 50, 70, 90, 115, 140 } do
 					for _, g in { "perfect", "good", "late" } do
 						local o = FeedbackMath.holdFrames(kind, g, v, "own")

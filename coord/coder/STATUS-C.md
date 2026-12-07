@@ -1922,3 +1922,33 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
   label only. Rule (5): one run at IncomingReplicationLag 0.1 (the disc lags the re-aim by ≤ 0.1 s + lag) and a second client on the team
   sees the same disc.
 - **Next (C):** T-211 part C → T-212 part C → T-188 part A views → the SHARED POOL (T-229 first) → T-177.
+
+### R-222 — FIXED: the floater always shows the float row, a jump serve the jump-serve rows (`FeedbackMath.impactKind`), Serve / Set tiers in real speed (Coder C)
+- **`FeedbackMath.impactKind(kind, serve)`** (pure): `"Spike"` + `serve == true` → `"JumpServe"`, else `kind`. `IMPACT_ROWS.JumpServe =
+  "Serve"` (graded through the rows name), `IMPACT_PALETTE.JumpServe = "Serve"`, `baseHold` gives JumpServe the Serve rows' HoldFrames
+  (3 / 2 / 2), as for Serve.
+- **Floater:** in `impactTier`, `kind == "Serve"` → `tier = "float"` for every viewer, grade ignored (§3); the dead `grade == "float"` test
+  is gone; header comment updated (kind gains JumpServe; Serve = the floater; only Block's qualifier stays public).
+- **ContactFeedback:** all three `publish` callers pass `FeedbackMath.impactKind(...)`: predict uses the `serve` it already computes;
+  echo / remote use `RallyAudio.isServeTouch(payload.kind, payload.serve, before.kind)` (now one local, shared with `:Touch`); the
+  own-echo branch computes the same. The sound path (`:Touch`, SfxMath) is unchanged. The fired `Impact.kind` is the impact kind
+  (no listener reads it in `src`; `publicMarker` gives a JumpServe no marker, like Spike).
+- **Config:** `Speed.Serve` 95 / 75 → **124.8 / 91.2** (the jump serve, charge shares 0.647 / 0.353 of the T-226 spike in real speed);
+  `Speed.Set` 55 / 45 → **60.6 / 45.7** (T-188's Config-unit shares 0.7176 / 0.3854 on the T-225 level set, × TimeScale). Comments say why
+  and the old values.
+- **Rows (`tests/FeedbackMath.spec`, 3 new, 7 updated):** impactKind (Spike + true / nil / false, Serve, Set, Feint + true); floater own
+  perfect / good / late / early → float (1.5-stud ring), remote at 0 / 60 / 200 → float; remote jump serve at the real full-power spike
+  speed for charge 0.66 / 0.64 / 0.36 / 0.34 → perfect / good / good / late on the Serve rows; own jump serve "good" → Size 2.5, no white;
+  JumpServe holds 3 (perfect) / 2 (late); Serve Top / Mid within 0.05 of the share speeds; remote set at `setSpeed(c, 0)` real for
+  c 0.73 / 0.70 / 0.40 / 0.37 → perfect / good / good / late, Set Top / Mid within 0.05 of the shares. Updated: the ladders and top-tier
+  ordering use JumpServe; the white / flash sweep maps the Serve table's graded rows to JumpServe; remote ≤ local and the hold-order sweep
+  include JumpServe; the R5 gate rows read Config (Set Top / Top − 0.1 / Mid / Mid − 0.1, JumpServe Top / Mid − 0.1; no 55 / 45 literals);
+  the kind → rows / palette table gains JumpServe.
+- **Mutants (hand-run, reverted; backups in `.cache/r222-*`):** impactKind returns `kind` → 2 rows fail; the floater keeps its grade
+  (`kind == "Serve" and grade == "float"`) → 3 rows fail; Set Top back to 55 → the set-share row fails (c 0.70 reads perfect). 3 / 3 killed.
+- **Hash:** none (feedback only, not in the sim; `default_hash` not run, per the review).
+- **Checks:** CHECKS_LINE
+- **Owed (A):** R-222 item 4: BodyAnimator `touchHold`'s two payload callers pass `FeedbackMath.impactKind(kind, payload.serve)` (the
+  helper is in place; a remote jump serve then holds 3 / 2 / 2, not the spike's power hold). Studio eyeball (optional, A's batch): one
+  floater (1.5-stud ring) and one jump serve (3-stud star, no white core).
+- **Next (C):** T-211 part C → T-212 part C → T-188 part A views → the SHARED POOL (T-229 first) → T-177.
