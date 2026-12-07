@@ -2408,3 +2408,57 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
   nil; the reach row shows it solves at 0.25 under the top. If part B's highest-charge bisection needs the exact edge, bisect charge on
   non-nil (the answer is then within that margin of the edge).
 - **Next (C):** T-239 (bots' `None` pose at a receive).
+
+### A-232 + A-230 re-check — DONE (Coder C)
+- **A-232 (Q-180: a human setter gets the disc back).**
+  - **Server.** `{ active }` now carries two flags:
+    - `human`: the team's setter for that ball is a human. `BotService:SetterIsHuman(team)` is a new read-only query; it touches no
+      planner call. It builds pure `SetCallRules.setterHuman(seats)`: a bot holding the `set` task decides (false). With no set task,
+      the designated `setter` role decides (a human's spot-lock / lineup role, or a bot's role). Nobody in that role → false.
+    - `open`: `SetCallRules.replanNow` on the caller's context, the ball's side included. `contextOf` is now shared with `onRequest`.
+  - **Re-sends.** The Heartbeat check re-sends the call when either flag changes (`SetCallRules.flagsDue` vs the last-sent flags, cleared
+    with the point). It runs every frame while a call exists: one `CallContext` + one seat scan.
+  - **Client.** `parseActive` reads `human` / `open` (junk or missing → false). `SetCall.marker`: no `point` + `human` + `open` → the
+    disc at `SetCall.target` (as before T-230). Otherwise the label only, as T-237 built it. A planned `point` always wins.
+- **Rows (`tests/SetCallMarker`, new A-232 test).** Payload → `parseActive` → `marker`:
+  - human setter × 3 in-window contexts (our pass at 0 / 1 touches, their ball on our side): disc at `SetCall.target`;
+  - human setter × 4 out-of-window contexts (after our set, our serve, their ball on their side, dead ball): label only;
+  - bot setter: label only in both;
+  - a point wins in both;
+  - `setterHuman`: task holder over role, role, none;
+  - junk flags → false;
+  - `flagsDue`: first / same / each flag moved;
+  - source pins: the flags are sent, `open = replanNow`, a flag change re-sends, the BotService query.
+  - **Mutant** `_markerHumanIgnoredForTests`: 3 of 3 in-window human cells lose the disc (caught).
+  - `tests/SetCallRules` T-136 order pin: now follows `contextOf(player)` before the window, and checks that `contextOf` reads
+    `BotService:CallContext`.
+- **A-230 (the guard is a rate, 720°/s).** `tests/BlockPass` bars went from 12° a frame to `720 / fps` a frame, and the rows print °/s.
+  - **BlockSoft:** the audit's **0.05** in-key is back (Linear, Duration 0.20 = the audit's 0.05 in / 0.15 out; was 0.08 / 0.23). 25° in
+    0.05 s Linear = **500°/s** at 30 / 60 / 144. It stays Linear because the shot's QuadInOut would peak at 928°/s (mutant row).
+  - **BlockOver.Rate 6 → 17 /s.** Unlimited, the arms move **3432°/s**, so a limit has to stay. The arm speed is ~40.6 × Rate:
+    | Rate | arm speed |
+    |---|---|
+    | 12 | 488°/s |
+    | 16 | 650°/s |
+    | **17** | **691°/s** (worst over tap / full / running full × 30 / 60 / 144) |
+    | 18 | 725°/s (fails) |
+
+    17 is the fastest whole rate that holds 720°/s. The old 6 = 240°/s was set for 8° a 30 fps frame. TuneList's max for `BlockOver.Rate`
+    went from 9 to 17 (the guard). Row 3 still holds full over at the apex and arms on the way back by touchdown.
+  - **Mutation row:** unlimited 3432°/s, Rate 18 731°/s and the eased soft in-key 928°/s all fail the 720°/s bar.
+  - **Not changed:** BlockRecoil (≤ 112°/s), BlockPress (≤ 377°/s) and the press layer were never moved for the 30 fps bar.
+- **Hash:** unchanged by this commit (measured): `default_hash --record` → c266769b on its own base (inputs 459eb42ac8f5). Re-recorded at the rebase stop onto ec16a16 (B T-238, BotBrain): c266769b (inputs 7fe3603c3b60). Again onto 88db0fd (A A-229 / T-232: Config, ArmReach, ReceiveContact, BallTimebase): c266769b (inputs 5291800a6b1a). Then onto 5a7ab26 (B T-235, the jump hang; main's default moved c266769b → e24ba845): **e24ba845 = main's, unchanged by this commit** (inputs 99a788766289). BlockPass on the new jump: worst arm 691°/s (h 7 / 13 / 14.8 × 30 / 60 / 144: 683–691), Rate 18 still 731.
+- **Checks:** `test_all: PASS  159 passed + 3489 cached + 0 unaffected + 2 pending = the plain count (3650)`, `[check_all] PASS: all 7 checks (213 s; step 4 local; cache + affected full)` (after the hash record); the run before it
+  `test_all: PASS  231 passed + 3417 cached + 0 unaffected + 2 pending = the plain count (3650)`. Two earlier runs failed:
+  - selene `if_same_then_else` on the re-send branch (merged into one `or`);
+  - the T-136 order pin (now follows `contextOf`).
+- **After the rebase onto ec16a16:** `test_all: PASS  3475 passed + 174 cached + 0 unaffected + 2 pending = the plain count (3651)`,
+  `[check_all] PASS: all 7 checks (1888 s; step 4 local; cache + affected full)`.
+- **After the rebase onto 88db0fd:** `test_all: PASS  3491 passed + 164 cached + 0 unaffected + 2 pending = the plain count (3657)`, `[check_all] PASS: all 7 checks (1514 s; step 4 local;
+  cache + affected full)`.
+- **After the rebase onto 5a7ab26 (T-235):** `test_all: PASS  3505 passed + 164 cached + 0 unaffected + 2 pending = the plain count (3671)`, `[check_all] PASS: all 7 checks (2707 s; step 4
+  local; cache + affected full)`.
+- **Studio:** none (lane C). Owed lane A, at a convenient batch:
+  - a human setter's teammate sees the disc at the called spot while our pass is up, and the label only after the set;
+  - a soft block's tip-back reads at 0.05 s.
+- **Next (C):** T-239 (bots' `None` pose at a receive).

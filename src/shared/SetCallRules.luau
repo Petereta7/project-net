@@ -27,6 +27,9 @@
 --     point, the call kept); pointDue decides when the server re-sends the setter's re-aimed point (a note change goes at
 --     once; a point that moved more than Config.SetCall.MarkerResendDist at most every MarkerResendInterval, the last one
 --     always sent by the next due check).
+--   * A-232 (Q-180): the active call also carries `human` (the team's setter for that ball is a human: setterHuman)
+--     and `open` (replanNow on the caller's context now); a waiting call with a human setter draws the disc at
+--     SetCall.target while `open` (SetCall.marker). The server re-sends when either flag changes (flagsDue).
 
 local Config = require("./Config")
 
@@ -254,6 +257,8 @@ export type Active = {
 	side: number,
 	note: string?,
 	point: Vector3?,
+	human: boolean, -- A-232: the team's setter for that ball is a human (junk -> false)
+	open: boolean, -- A-232: the call can change the live ball's plan now (replanNow; junk -> false)
 }
 
 local function finite(x: unknown): boolean
@@ -299,7 +304,36 @@ function SetCallRules.parseActive(a: unknown): Active?
 		side = side,
 		note = if type(t.note) == "string" then t.note else nil,
 		point = SetCallRules.parsePoint(t.point),
+		human = t.human == true,
+		open = t.open == true,
 	}
+end
+
+-- A-232: one teammate as the server sees it for "who sets this ball": `setting` = a bot holding the set task on the
+-- live ball; `role` = the lineup / spot-lock role ("setter" = the designated setter).
+export type SetterSeat = { human: boolean, role: string?, setting: boolean }
+
+-- A-232: is the team's setter for that ball a human? The one holding the set task decides; with no set task yet the
+-- designated setter role does; nobody in it -> false.
+function SetCallRules.setterHuman(seats: { SetterSeat }): boolean
+	for _, s in seats do
+		if s.setting then
+			return s.human
+		end
+	end
+	for _, s in seats do
+		if s.role == "setter" then
+			return s.human
+		end
+	end
+	return false
+end
+
+-- A-232: whether the server re-sends the active call because its `human` / `open` flags changed since the last send
+-- (`sent` nil = never sent with flags).
+export type Flags = { human: boolean, open: boolean }
+function SetCallRules.flagsDue(now: Flags, sent: Flags?): boolean
+	return sent == nil or sent.human ~= now.human or sent.open ~= now.open
 end
 
 -- Whether the server sends the team's planned point again: `point` = the setter's latest, `sent` / `sentAt` = the

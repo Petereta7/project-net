@@ -344,9 +344,12 @@ return function(test)
 		expect.truthy(at("rateLimited") < at("SetCallRules.window"), "rate before window")
 		expect.truthy(at("if not tempo") < at("SetCallRules.window"), "malformed refused before the window")
 		expect.truthy(at("SetCallRules.window") < at("SetCallRules.place"), "window before place")
+		-- A-232: onRequest reads the context through contextOf (BotService:CallContext + the ball's side)
+		expect.truthy(at("contextOf(player)") < at("SetCallRules.window"), "context from the server's state")
+		local ctxBody = string.match(src, "local function contextOf(.-)\nend\n") :: string
 		expect.truthy(
-			at("BotService:CallContext") < at("SetCallRules.window"),
-			"context from the server's state"
+			ctxBody and string.find(ctxBody, "BotService:CallContext(player)", 1, true),
+			"contextOf reads BotService:CallContext"
 		)
 		expect.truthy(at("BotService:SetCall") < math.huge, "the bots get the call")
 		-- the team comes from the server, never the payload

@@ -24,6 +24,10 @@
 --           the disc under it, SetCall.marker). A note change sends at once; a re-aim (BotService fires CallSet after
 --           BotBrain.trackCall) sends when SetCallRules.pointDue says so, and a Heartbeat check sends the last re-aim
 --           the throttle held back.
+--   A-232 (Q-180): the active call also carries `human` (BotService:SetterIsHuman: the team's setter for that ball is
+--           a human) and `open` (SetCallRules.replanNow on the caller's context, the ball's side included); a waiting
+--           call with a human setter shows the disc at SetCall.target while open (SetCall.marker). The Heartbeat check
+--           re-sends the call when either flag changes (SetCallRules.flagsDue).
 -- Team-private: every S -> C message goes only to players whose BotService:TeamOfPlayer is that team.
 
 local Players = game:GetService("Players")
@@ -51,11 +55,14 @@ local lastRequest: { [Player]: number } = {}
 local points: { [string]: Vector3? } = {}
 local sentPoints: { [string]: Vector3? } = {}
 local sentAt: { [string]: number } = {}
+-- A-232: the `human` / `open` flags last sent per team
+local sentFlags: { [string]: SetCallRules.Flags } = {}
 
 local function forgetPoint(team: string)
 	points[team] = nil
 	sentPoints[team] = nil
 	sentAt[team] = nil
+	sentFlags[team] = nil
 end
 
 local function toTeam(team: string, payload: Payload)
@@ -72,11 +79,32 @@ local function nameOf(userId: number): string
 	return if p then p.Name else tostring(userId)
 end
 
+-- A-232: the call's flags now: the team's setter is a human, and the call can change the live ball's plan (the
+-- caller's context with the ball's side; a caller with no context -> closed).
+local function contextOf(player: Player): SetCallRules.Context?
+	local ctx = BotService:CallContext(player)
+	if ctx then
+		local ball = BallService:GetPosition()
+		ctx.ballSide = if ball then (if ball.X < 0 then -1 else 1) else nil
+	end
+	return ctx
+end
+
+local function flagsOf(team: string, caller: number): SetCallRules.Flags
+	local p = Players:GetPlayerByUserId(caller)
+	local ctx = if p then contextOf(p) else nil
+	return {
+		human = BotService:SetterIsHuman(team),
+		open = ctx ~= nil and ctx.team == team and SetCallRules.replanNow(ctx),
+	}
+end
+
 local function sendActive(team: string)
 	local call = state[team]
 	if not call then
 		return
 	end
+	local flags = flagsOf(team, call.caller)
 	toTeam(team, {
 		active = {
 			caller = call.caller,
@@ -85,8 +113,11 @@ local function sendActive(team: string)
 			side = sides[team] or -1,
 			note = notes[team],
 			point = points[team],
+			human = flags.human,
+			open = flags.open,
 		},
 	})
+	sentFlags[team] = flags
 	sentPoints[team] = points[team]
 	sentAt[team] = GameClock.realNow()
 end
@@ -118,11 +149,7 @@ local function onRequest(player: Player, payload: unknown)
 		refuse(player, "malformed")
 		return
 	end
-	local ctx = BotService:CallContext(player)
-	if ctx then
-		local ball = BallService:GetPosition()
-		ctx.ballSide = if ball then (if ball.X < 0 then -1 else 1) else nil
-	end
+	local ctx = contextOf(player)
 	local ok, reason = SetCallRules.window(ctx)
 	if not ok or not ctx then
 		refuse(player, reason or "no_team")
@@ -194,8 +221,12 @@ local function flushPoints()
 	end
 	followSwap()
 	local real = GameClock.realNow()
-	for team in state do
-		if SetCallRules.pointDue(points[team], sentPoints[team], sentAt[team], real) then
+	for team, call in state do
+		-- A-232: also when the setter / window flags changed since the last send
+		if
+			SetCallRules.pointDue(points[team], sentPoints[team], sentAt[team], real)
+			or SetCallRules.flagsDue(flagsOf(team, call.caller), sentFlags[team])
+		then
 			sendActive(team)
 		end
 	end
@@ -203,11 +234,17 @@ end
 
 -- Studio / test view of the state (SetCall Studio rows).
 function SetCallService:Snapshot(): {
-	[string]: { caller: number, tempo: string, note: string?, point: Vector3? },
+	[string]: { caller: number, tempo: string, note: string?, point: Vector3?, flags: SetCallRules.Flags? },
 }
 	local out = {}
 	for team, call in state do
-		out[team] = { caller = call.caller, tempo = call.tempo, note = notes[team], point = points[team] }
+		out[team] = {
+			caller = call.caller,
+			tempo = call.tempo,
+			note = notes[team],
+			point = points[team],
+			flags = sentFlags[team],
+		}
 	end
 	return out
 end

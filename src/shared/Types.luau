@@ -308,7 +308,18 @@ export type SetCallRequestPayload = {
 -- `note` = the bot setter's fall-back ("Called Quick → Medium").
 export type SetCallPayload = {
 	-- T-230: `point` = the bot setter's planned contact point (SetCall.Info.point), nil before it plans / on "no set"
-	active: { caller: number, name: string, tempo: string, side: number, note: string?, point: Vector3? }?,
+	-- A-232: `human` = the team's setter for that ball is a human, `open` = SetCallRules.replanNow now (the disc at
+	-- SetCall.target while both, when there is no `point`)
+	active: {
+		caller: number,
+		name: string,
+		tempo: string,
+		side: number,
+		note: string?,
+		point: Vector3?,
+		human: boolean?,
+		open: boolean?,
+	}?,
 	cleared: string?,
 	refused: string?,
 }

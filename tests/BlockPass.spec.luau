@@ -7,15 +7,15 @@
 --   2. the height key: overWeight is a smoothstep (0 / 1 at Lo / Hi, flat ends, monotone), stepOver moves <= Rate x dt,
 --      holdPose blends only the arms (the pike stays), 0 = the way-point's arms, 1 = the Block hold;
 --   3. whole block jumps (tap / full / running full, tests/FlightSim's float jump) at 30 / 60 / 144: the arms reach the
---      full hold by the apex, every arm joint <= 12 deg a frame (T-214), the arms stay over while the wrists are above
---      the tape + Hi and are on the way back (hands lower than at the apex) by touchdown. §2's "lower at f+20" Pass is
+--      full hold by the apex, every arm joint <= 720 deg/s (T-214; A-230: 12 deg a 60 fps frame, so 720 / fps a frame),
+--      the arms stay over while the wrists are above the tape + Hi and are on the way back (hands lower than at the apex) by touchdown. §2's "lower at f+20" Pass is
 --      replaced by set_block.md §6.2 row 8 (hold until they fall to the tape): a full jump is still above it at f+20;
 --   4. the bent way-point (BlockTakeoff): hands ~2.4 apart (audit 2.26), elbows bent, and the hands never closer than 0.8 ahead of
 --      the root through the take-off shot from BlockReady into the hold (set_block.md §6.2 row 3);
 --   5. the press before the touch: pressWeight at -3 .. +3 frames around the lead start and the contact (30 / 60 / 144),
---      held once touched; the pressed hands >= 0.3 further ahead and the arm line >= 10 deg further over; <= 12 deg a frame;
+--      held once touched; the pressed hands >= 0.3 further ahead and the arm line >= 10 deg further over; <= 720 deg/s;
 --   6. on the touch: BlockRecoil = -0.25 x BlockPress exactly, BlockSoft tips the slab back, both shots start and end at
---      zero and step <= 12 deg a frame at 30 / 60 / 144 at any frame phase; contactShot picks them;
+--      zero and move <= 720 deg/s at 30 / 60 / 144 at any frame phase; contactShot picks them;
 --   7. the lean's star: the leading hand moves further toward the lean, mirrored for the other side, {} upright;
 --   8. every changed key passes T-214's PoseGuard.
 -- Mutations (each seen failing, then reverted; hand-run 2026-12-07): see the STATUS-C entry for T-186 part C slice 1.
@@ -37,7 +37,10 @@ local ANIM = Config.Anim
 local POSES = ANIM.Poses
 local SHOTS = ANIM.OneShots
 local FPS_SET = { 30, 60, 144 }
-local STEP_BAR = 12 -- T-214, deg a frame
+local RATE_BAR = 720 -- T-214 / A-229 / A-230: the 12-deg guard as a rate, 12 deg a 60 fps frame = 720 deg/s at every fps
+local function stepBar(fps: number): number
+	return RATE_BAR / fps
+end
 
 local function fmt(x: number): string
 	return string.format("%.3f", x)
@@ -274,7 +277,7 @@ return function(test)
 	)
 
 	test(
-		"T-186 row 3: block jumps: full hold by the apex, arms <= 12 deg a frame, over above the tape, back by touchdown",
+		"T-186 row 3: block jumps: full hold by the apex, arms <= 720 deg/s (A-230), over above the tape, back by touchdown",
 		function()
 			local j = Config.Jump
 			for _, h in { j.MinHeight, j.MaxHeight, j.RunMaxHeight } do
@@ -293,7 +296,11 @@ return function(test)
 							worst, at = s, name
 						end
 					end
-					expect.truthy(worst <= STEP_BAR, `h {h} {fps} fps: arm step {fmt(worst)} ({at}) <= 12`)
+					print(`    h {h} {fps} fps: arm {fmt(worst * fps)} deg/s ({at})`)
+					expect.truthy(
+						worst <= stepBar(fps),
+						`h {h} {fps} fps: arm {fmt(worst * fps)} deg/s ({at}) <= 720`
+					)
 					-- set_block.md §6.2 row 8: over while the wrists are above the tape + Hi, withdrawn as they pass it
 					local lift, top = wristStanding(), Court.netTopY()
 					for i = ai, #frames do
@@ -387,7 +394,7 @@ return function(test)
 					worst = math.max(worst, (PoseGuard.maxStep(prev, cur)))
 					prev = cur
 				end
-				expect.truthy(worst <= STEP_BAR, `{fps} fps: press step {fmt(worst)}`)
+				expect.truthy(worst <= stepBar(fps), `{fps} fps: press {fmt(worst * fps)} deg/s <= 720`)
 			end
 			expect.equal(BlockMotion.pressWeight(nil, lead, false), 0, "no prediction")
 			expect.equal(BlockMotion.pressWeight(0 / 0, lead, false), 0, "NaN prediction")
@@ -400,7 +407,7 @@ return function(test)
 	)
 
 	test(
-		"T-186 row 6: the touch's recoil / soft shots: exact recoil, slab back, <= 12 deg a frame",
+		"T-186 row 6: the touch's recoil / soft shots: exact recoil, slab back, <= 720 deg/s (A-230)",
 		function()
 			local press, recoil = expand("BlockPress"), expand("BlockRecoil")
 			for name, jp in press do
@@ -423,7 +430,8 @@ return function(test)
 				)
 				for _, fps in FPS_SET do
 					local s = shotSteps(def, fps)
-					expect.truthy(s <= STEP_BAR, `{shot} {fps} fps: step {fmt(s)} <= 12`)
+					print(`    {shot} {fps} fps: {fmt(s * fps)} deg/s`)
+					expect.truthy(s <= stepBar(fps), `{shot} {fps} fps: {fmt(s * fps)} deg/s <= 720`)
 				end
 			end
 			expect.equal(BlockMotion.contactShot(false), "BlockRecoil")
@@ -502,15 +510,38 @@ return function(test)
 	test("T-186 mutation rows: the old values / unlimited key fail rows 1, 3, 4", function()
 		-- row 1: T-186's 0.6 on T-210's BlockReady leaves the hands under the shoulders
 		expect.truthy(handsAboveShoulders(readyAt(0.6)) < 0, "floor 0.6")
-		-- row 3: the unlimited height key steps the arms > 12 deg a frame
+		-- row 3: the unlimited height key moves the arms faster than 720 deg/s (A-230: the guard as a rate)
 		local p = table.clone(over()) :: any
 		p.Rate = 0
-		local frames = blockFlight(Config.Jump.MaxHeight, 30, p)
-		local worst = 0
-		for i = 2, #frames do
-			worst = math.max(worst, (PoseGuard.maxStep(frames[i - 1].pose, frames[i].pose)))
+		local fastest = 0
+		for _, fps in FPS_SET do
+			local frames = blockFlight(Config.Jump.MaxHeight, fps, p)
+			for i = 2, #frames do
+				fastest = math.max(fastest, (PoseGuard.maxStep(frames[i - 1].pose, frames[i].pose)) * fps)
+			end
 		end
-		expect.truthy(worst > STEP_BAR, `unlimited over: {fmt(worst)}`)
+		print(`    unlimited over: {fmt(fastest)} deg/s`)
+		expect.truthy(fastest > RATE_BAR, `unlimited over: {fmt(fastest)} deg/s > 720`)
+		-- A-230: one step past the rate (18 / s) breaks 720 deg/s; the soft in-key eased (QuadInOut) breaks it too
+		p.Rate = 18
+		local past = 0
+		for _, fps in FPS_SET do
+			local frames = blockFlight(Config.Jump.MaxHeight, fps, p)
+			for i = 2, #frames do
+				past = math.max(past, (PoseGuard.maxStep(frames[i - 1].pose, frames[i].pose)) * fps)
+			end
+		end
+		print(`    over at 18 / s: {fmt(past)} deg/s`)
+		expect.truthy(past > RATE_BAR, `rate 18: {fmt(past)} deg/s > 720`)
+		local soft = table.clone(SHOTS.BlockSoft) :: any
+		soft.Keys = table.clone(soft.Keys)
+		soft.Keys[2] = { t = soft.Keys[2].t, pose = soft.Keys[2].pose }
+		local eased = 0
+		for _, fps in FPS_SET do
+			eased = math.max(eased, shotSteps(soft, fps) * fps)
+		end
+		print(`    BlockSoft eased in-key: {fmt(eased)} deg/s`)
+		expect.truthy(eased > RATE_BAR, `eased soft in-key: {fmt(eased)} deg/s > 720`)
 		-- row 4: the old straight take-off arms go up and back
 		local old = PoseMath.expand({
 			Waist = { pitch = 5 },

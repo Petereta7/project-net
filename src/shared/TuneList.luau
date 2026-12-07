@@ -543,7 +543,7 @@ add("Animation", "Anim.AccelLean.SnapSpeed", 1, 20, 240, "Accel lean snap speed 
 add("Animation", "Anim.BlockReadyArmFloor", 0.05, 0, 1, "Block ready arms floor at the net") -- T-186
 add("Animation", "Anim.BlockOver.Lo", 0.05, -1, 2, "Block arms over: start (studs above tape)") -- T-186
 add("Animation", "Anim.BlockOver.Hi", 0.05, 0, 3, "Block arms over: full (studs above tape)") -- T-186
-add("Animation", "Anim.BlockOver.Rate", 0.5, 1, 9, "Block arms over: max rate (1/s)") -- T-186
+add("Animation", "Anim.BlockOver.Rate", 0.5, 1, 17, "Block arms over: max rate (1/s)") -- T-186; A-230: 17 = the 720 deg/s guard
 add("Animation", "Anim.Fx.Spike.BurstScale", 0.05, 0.5, 2, "Spike VFX size") -- T-194
 add("Animation", "Anim.Fx.Spike.Life", 0.01, 0.1, 0.32, "Spike VFX fade (s)") -- T-194
 add("Animation", "Anim.Fx.Spike.ChargeScale.Min", 0.05, 0.3, 1.5, "Spike VFX size at charge 0") -- T-196

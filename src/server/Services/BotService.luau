@@ -2964,6 +2964,36 @@ function BotService:CallContext(player: Player): SetCallRules.Context?
 	}
 end
 
+-- A-232 (lane C, read-only): is `team`'s setter for the ball a human? A bot holding the set task decides (false); with
+-- none, the designated setter role (a human's spot-lock / lineup role, a bot's role) does (SetCallRules.setterHuman).
+function BotService:SetterIsHuman(team: string): boolean
+	if mode == "Off" or mode == "Dummies" then
+		return false
+	end
+	local seats: { SetCallRules.SetterSeat } = {}
+	for _, b in bodies do
+		if b.team == team then
+			local task = b.task
+			table.insert(
+				seats,
+				{ human = false, role = b.role, setting = task ~= nil and task.kind == "set" }
+			)
+		end
+	end
+	if team == humanTeam then
+		local n = math.max(teamSize, 1)
+		for _, e in humans do
+			if e.slot ~= 0 then
+				table.insert(
+					seats,
+					{ human = true, role = e.role or BotTeam.roleFor(roleSlot(e.slot), n), setting = false }
+				)
+			end
+		end
+	end
+	return SetCallRules.setterHuman(seats)
+end
+
 -- T-136 part 1: the rally's possession and its team-touch count now (SetCallRules.afterTouch, after each touch).
 function BotService:Possession(): (string?, number)
 	return rally.possession, rally.touches

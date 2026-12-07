@@ -2061,11 +2061,12 @@ local Config = {
 		-- top) from Lo to Hi studs, between BlockTakeoff's bent way-point and the full Block hold (BlockMotion.overWeight);
 		-- it withdraws the arms on the way down by itself (set_block.md "Reach: when", in place of a vy-only BlockFall). Rate:
 		-- the drawn weight moves at most Rate / s (BlockMotion.stepOver): the root crosses the 0.8-stud band in ~2 frames
-		-- at take-off speed and the arms travel 40 deg, so an unlimited key steps ~20 deg a frame (T-214's bar is 12; 6 / s =
-		-- 240 deg/s, 8 deg a 30 fps frame). Floor 0.7, not T-186's 0.6: on T-210's BlockReady arms (S(100, -5, -20)) 0.6
+		-- at take-off speed and the arms travel 40 deg, so an unlimited key moves them ~3400 deg/s. A-230: the guard is a
+		-- rate, 720 deg/s (12 deg a 60 fps frame): 17 / s = ~690 deg/s, the fastest whole rate under it at 30 / 60 / 144
+		-- (18 = 725; was 6 = 240 deg/s for 8 deg a 30 fps frame). Floor 0.7, not T-186's 0.6: on T-210's BlockReady arms (S(100, -5, -20)) 0.6
 		-- leaves the hands 0.26 below the shoulders over a still arm; 0.7 = 0.11 above (tests/BlockPass row 1).
 		BlockReadyArmFloor = 0.7,
-		BlockOver = { Lo = 0.3, Hi = 1.1, Rate = 6 },
+		BlockOver = { Lo = 0.3, Hi = 1.1, Rate = 17 },
 		ApproachSpeed = 12, -- §10.4, studs/s: moving at least this fast when the jump charge starts = approach variant
 		HeelPlantTime = 0.06, -- §10.4, s the approach's last-step heel plant (ankles +25) lasts at the start of the dip
 		HeelPlantAnkle = 25, -- §10.4, degrees of ankle dorsiflexion during the heel plant
@@ -3398,16 +3399,17 @@ local Config = {
 					{ t = 0.12, pose = "@zero", Easing = "QuadInOut" },
 				},
 			},
-			-- T-186 part C (set_block.md §6.2 row 6): played instead of the recoil on a soft block. The audit's 0.05 in is
-			-- 0.08 Linear here: 25 deg of wrist in 0.05 s steps 16.7 deg a 30 fps frame (T-214's 12); 0.08 = 10.4.
+			-- T-186 part C (set_block.md §6.2 row 6): played instead of the recoil on a soft block, the audit's 0.05 in /
+			-- 0.15 out. A-230: the guard is a rate (720 deg/s): 25 deg of wrist in 0.05 s Linear = 500 deg/s, so the audit's
+			-- 0.05 is back (was 0.08 for 12 deg a 30 fps frame). The in-key stays Linear: QuadInOut's peak is ~1000 deg/s.
 			BlockSoft = {
-				Duration = 0.23,
+				Duration = 0.2,
 				Easing = "QuadInOut",
 				Additive = true,
 				Keys = {
 					{ t = 0, pose = "@zero" },
-					{ t = 0.08, pose = "BlockSoft", Easing = "Linear" },
-					{ t = 0.23, pose = "@zero" },
+					{ t = 0.05, pose = "BlockSoft", Easing = "Linear" },
+					{ t = 0.2, pose = "@zero" },
 				},
 			},
 			-- T-212 part C (stance_movement §3): additive on Ready / Stance, fired on the opponent's spike or serve contact

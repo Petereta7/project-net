@@ -576,4 +576,196 @@ return function(test)
 		expect.equal(noNote.note, nil, "a junk note")
 		expect.equal(SetCallRules.parsePoint(nil), nil, "no point")
 	end)
+
+	test(
+		"A-232: a human setter keeps the disc at SetCall.target while the call can change the live ball",
+		function()
+			local side = -1
+			local callerPos = Vector3.new(side * 8, BotBrain.STANDING_Y, 6)
+			local function ctx(over: { [string]: any }): SetCallRules.Context
+				local c = {
+					team = "A",
+					side = side,
+					front = true,
+					live = true,
+					possession = "A",
+					touches = 1,
+					servingTeam = "B",
+					serveLive = false,
+					ballSide = side,
+				} :: { [string]: any }
+				for k, v in over do
+					c[k] = v
+				end
+				return (c :: any) :: SetCallRules.Context
+			end
+			-- the window as the server computes `open` (SetCallRules.replanNow on the caller's context)
+			local inWindow = {
+				{ name = "our pass, 0 touches", c = ctx({ touches = 0 }) },
+				{ name = "our pass, 1 touch", c = ctx({ touches = 1 }) },
+				{
+					name = "their ball on our side",
+					c = ctx({ possession = "B", touches = 3, ballSide = side }),
+				},
+			}
+			local outWindow = {
+				{ name = "after our set", c = ctx({ touches = 2 }) },
+				{ name = "our serve", c = ctx({ touches = 0, servingTeam = "A", serveLive = true }) },
+				{
+					name = "their ball on their side",
+					c = ctx({ possession = "B", touches = 1, ballSide = -side }),
+				},
+				{ name = "dead ball", c = ctx({ live = false, possession = nil, touches = 0 }) },
+			}
+			-- who sets: the set task's holder decides, else the designated setter role, else false
+			local botSetter = {
+				{ human = true, role = "outside", setting = false },
+				{ human = false, role = "setter", setting = false },
+			}
+			local humanSetter = {
+				{ human = true, role = "setter", setting = false },
+				{ human = false, role = "outside", setting = false },
+			}
+			expect.equal(SetCallRules.setterHuman(botSetter), false, "bot in the setter role")
+			expect.equal(SetCallRules.setterHuman(humanSetter), true, "human in the setter role")
+			expect.equal(
+				SetCallRules.setterHuman({
+					{ human = true, role = "setter", setting = false },
+					{ human = false, role = "outside", setting = true },
+				}),
+				false,
+				"a bot holding the set task wins over the human's role"
+			)
+			expect.equal(
+				SetCallRules.setterHuman({ { human = false, role = "outside", setting = false } }),
+				false,
+				"no setter role -> false"
+			)
+			expect.equal(SetCallRules.setterHuman({}), false, "nobody -> false")
+			local function drawn(seats: { SetCallRules.SetterSeat }, c: SetCallRules.Context, point: Vector3?)
+				local payload = {
+					caller = CALLER,
+					name = "H",
+					tempo = "Medium",
+					side = side,
+					point = point,
+					human = SetCallRules.setterHuman(seats),
+					open = SetCallRules.replanNow(c),
+				}
+				local a = SetCallRules.parseActive(payload) :: SetCallRules.Active
+				return SetCall.marker(a, callerPos)
+			end
+			local t = SetCall.target(side, callerPos, "Medium")
+			local atTarget = Vector3.new(t.X, Court.FLOOR_Y, t.Z)
+			local counts = { humanIn = 0, humanOut = 0, botIn = 0, botOut = 0 }
+			local mutantMisses = 0
+			for _, row in inWindow do
+				local disc, labelAt = drawn(humanSetter, row.c, nil)
+				expect.truthy(disc ~= nil, `human setter, {row.name}: disc`)
+				expect.vecNear(
+					disc :: Vector3,
+					atTarget,
+					1e-9,
+					`human setter, {row.name}: disc at SetCall.target`
+				)
+				expect.vecNear(labelAt :: Vector3, atTarget, 1e-9, `human setter, {row.name}: label over it`)
+				counts.humanIn += 1
+				local bd, bl = drawn(botSetter, row.c, nil)
+				expect.equal(bd, nil, `bot setter, {row.name}: no disc before it plans`)
+				expect.vecNear(bl :: Vector3, atTarget, 1e-9, `bot setter, {row.name}: label`)
+				counts.botIn += 1
+				SetCall._markerHumanIgnoredForTests = true
+				local md = drawn(humanSetter, row.c, nil)
+				SetCall._markerHumanIgnoredForTests = false
+				if md == nil then
+					mutantMisses += 1
+				end
+			end
+			for _, row in outWindow do
+				expect.equal(SetCallRules.replanNow(row.c), false, `{row.name} is out of the window`)
+				local disc, labelAt = drawn(humanSetter, row.c, nil)
+				expect.equal(disc, nil, `human setter, {row.name}: label only`)
+				expect.vecNear(
+					labelAt :: Vector3,
+					atTarget,
+					1e-9,
+					`human setter, {row.name}: label at the spot`
+				)
+				counts.humanOut += 1
+				local bd = drawn(botSetter, row.c, nil)
+				expect.equal(bd, nil, `bot setter, {row.name}: label only`)
+				counts.botOut += 1
+			end
+			-- a planned point always wins (the bot setter's T-230 path), in or out of the window
+			local planned = Vector3.new(side * 1.3, 12, 4)
+			for _, row in { inWindow[1], outWindow[1] } do
+				for _, seats in { botSetter, humanSetter } do
+					local d = drawn(seats, row.c, planned)
+					expect.vecNear(
+						d :: Vector3,
+						Vector3.new(planned.X, Court.FLOOR_Y, planned.Z),
+						1e-9,
+						"point wins"
+					)
+				end
+			end
+			print(
+				`    human in {counts.humanIn} disc / out {counts.humanOut} label; bot in {counts.botIn} / out {counts.botOut} label`
+			)
+			print(
+				`    mutant (human ignored): {mutantMisses} of {#inWindow} in-window human cells lose the disc`
+			)
+			expect.equal(mutantMisses, #inWindow, "mutation (human ignored) caught on every in-window cell")
+			-- junk flags read false (label only); the flags' re-send rule
+			local base = { caller = CALLER, name = "H", tempo = "Quick", side = side }
+			for _, junk in { 1, "true", {}, false } :: { any } do
+				local p = table.clone(base) :: { [string]: any }
+				p.human, p.open = junk, junk
+				local a = SetCallRules.parseActive(p) :: SetCallRules.Active
+				expect.truthy(
+					a ~= nil and a.human == false and a.open == false,
+					`junk flag {tostring(junk)} -> false`
+				)
+				expect.equal((SetCall.marker(a, callerPos)), nil, `junk flag {tostring(junk)} -> no disc`)
+			end
+			local a0 = SetCallRules.parseActive(base) :: SetCallRules.Active
+			expect.truthy(a0.human == false and a0.open == false, "missing flags -> false")
+			expect.truthy(SetCallRules.flagsDue({ human = true, open = true }, nil), "first send due")
+			expect.truthy(
+				not SetCallRules.flagsDue({ human = true, open = true }, { human = true, open = true }),
+				"same"
+			)
+			expect.truthy(
+				SetCallRules.flagsDue({ human = true, open = false }, { human = true, open = true }),
+				"open moved"
+			)
+			expect.truthy(
+				SetCallRules.flagsDue({ human = false, open = true }, { human = true, open = true }),
+				"human moved"
+			)
+			-- the server sends both flags and re-sends on a change; BotService answers who sets
+			local svc = fs.readFile("src/server/Services/SetCallService.luau")
+			expect.truthy(string.find(svc, "human = flags.human,", 1, true), "active carries human")
+			expect.truthy(string.find(svc, "open = flags.open,", 1, true), "active carries open")
+			expect.truthy(string.find(svc, "SetCallRules.replanNow(ctx)", 1, true), "open = replanNow")
+			expect.truthy(
+				string.find(
+					svc,
+					"SetCallRules.flagsDue(flagsOf(team, call.caller), sentFlags[team])",
+					1,
+					true
+				),
+				"a flag change re-sends"
+			)
+			local bots = fs.readFile("src/server/Services/BotService.luau")
+			expect.truthy(
+				string.find(bots, "function BotService:SetterIsHuman(team: string): boolean", 1, true),
+				"query"
+			)
+			expect.truthy(
+				string.find(bots, 'setting = task ~= nil and task.kind == "set"', 1, true),
+				"set task holder"
+			)
+		end
+	)
 end

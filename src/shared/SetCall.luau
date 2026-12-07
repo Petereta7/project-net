@@ -89,12 +89,23 @@ end
 -- `callerPos` (nil = not seen). Returns (disc, label): the floor point the blue disc is drawn at (nil = no disc) and the
 -- point the label floats over.
 --   * the setter planned a point -> the disc under it (the server re-sends it when the setter re-aims);
---   * T-237: no point (the call waits for our next set: the setter hasn't planned it yet, a human sets, or "Called
+--   * T-237: no point (the call waits for our next set: the setter hasn't planned it yet, a human sets (A-232 below), or "Called
 --     Quick → no set") -> no disc, the label only, over SetCall.target at the caller's lateral: on the caller's own
 --     court (`side`), never theirs, wherever the ball is.
--- Mutation hook (tests only): the disc at SetCall.target always (the pre-T-230 marker).
+--   * A-232 (Q-180): no point, but the team's setter is a human (`human`) and the call can still change the live ball
+--     (`open`, SetCallRules.replanNow on the server) -> the disc at SetCall.target, as before T-230: a human setter
+--     never plans a point, and the disc is what tells him where to set. Out of that window the label only.
+-- Mutation hooks (tests only): the disc at SetCall.target always (the pre-T-230 marker); `human` ignored.
 SetCall._markerAtTargetForTests = false
-export type Marker = { side: number, tempo: string, note: string?, point: Vector3? }
+SetCall._markerHumanIgnoredForTests = false
+export type Marker = {
+	side: number,
+	tempo: string,
+	note: string?,
+	point: Vector3?,
+	human: boolean?,
+	open: boolean?,
+}
 function SetCall.marker(a: Marker, callerPos: Vector3?): (Vector3?, Vector3?)
 	local p = a.point
 	if p and not SetCall._markerAtTargetForTests then
@@ -107,6 +118,9 @@ function SetCall.marker(a: Marker, callerPos: Vector3?): (Vector3?, Vector3?)
 	local t = SetCall.target(a.side, callerPos, a.tempo)
 	local at = Vector3.new(t.X, Court.FLOOR_Y, t.Z)
 	if SetCall._markerAtTargetForTests then
+		return at, at
+	end
+	if a.human == true and a.open == true and not SetCall._markerHumanIgnoredForTests then
 		return at, at
 	end
 	return nil, at
