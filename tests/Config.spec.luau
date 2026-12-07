@@ -37,6 +37,7 @@ local function isPoseData(path: string): boolean
 		or (string.sub(path, 1, 14) == "Anim.OneShots." and not endsWith(path, ".Duration"))
 		or string.sub(path, 1, 16) == "Anim.ServeCarry." -- T-070: a signed position in the root's space
 		or string.sub(path, 1, 20) == "Anim.PressAck.Poses." -- T-187 item 4: signed joint deltas (sheet convention)
+		or string.sub(path, 1, 23) == "Anim.ApproachStep.Lift." -- T-211 part A: the step-close's signed leg lift
 		-- T-194: the VFX recipe (layer names / enums / signed ZOffset + wind-up EmitAt) and the texture ids ("" = not
 		-- uploaded); FxMath.spec row 1 checks them
 		or string.sub(path, 1, 15) == "Anim.Fx.Layers."

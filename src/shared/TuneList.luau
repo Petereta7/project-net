@@ -416,6 +416,9 @@ add(
 ) -- T-208
 add("Animation", "Anim.ReceiveContact.CatchUp", 0.01, 0.1, 1.0, "Receive contact: step back time (s)") -- T-208 part A
 add("Animation", "Anim.HeelPlantTime", 0.01)
+add("Animation", "Anim.ApproachStep.On", 1, 0, 1, "Approach charge: step-close (1 = on)") -- T-211 part A
+add("Animation", "Anim.ApproachStep.PlantTime", 0.01, 0, 0.3, "Approach charge: left foot down at (s)") -- T-211 part A
+add("Animation", "Anim.ApproachStep.HeelRelease", 0.01, 0, 0.2, "Approach charge: heel plant release (s)") -- T-211 part A
 add("Animation", "Anim.ServeTossRefuseGrace", 0.05, 0.1, 1, "Refused toss: grace (s)") -- R-139
 add("Animation", "Anim.ServeTossRefuseMargin", 0.05, 0, 1, "Refused toss: margin over the round trip (s)") -- R-199
 add("Animation", "Anim.LookRate", 0.5)

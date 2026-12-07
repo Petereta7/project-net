@@ -9250,3 +9250,63 @@ Q-186's tap-landing toes: no foot through the floor at any touchdown phase. Clie
   Architect's file.
 - **Next (A):** A-238 when the human answers. Otherwise the order line: the flip on the human's TiltSide pick, then the
   Bots6 reach re-measure.
+
+### T-211 part A slice 1 — the approach charge is a timed step-close; JumpCharge shuffles; the approach flag reads forward speed (Coder A)
+attack_serve.md S1 (a) (b) (c). Client pose only: the charge time, jump, root speed and ball are unchanged.
+- **Pick:** A's order line (2:35 PM). A-239 is done. A-238 and the flip both wait on the human. The Bots6 re-measure comes
+  after the flip. The T-202 strip needs the human at the PC. T-213 / T-210 part A are done. So T-211 part A is next.
+  Claim 98543785.
+- **S1 c, the flag:** new `PoseMath.approachFlag(velocity, look, ApproachSpeed)` uses the ground velocity along the
+  facing, not the speed alone. Both BodyAnimator sites use it (the JumpCharge hold switch, and R-016's landed-first
+  Jumping). A sprint backward or sideways, or a 45° walk (11.3 along the facing), is no longer an approach.
+- **S1 b, the step-close:** on an approach charge, `Anim.ApproachStep.Lift` is added onto Dip x depth + Approach at weight
+  `PoseMath.approachStepWeight(t, PlantTime)`: 1 at the charge start (the run's left swing leg still in the air), linear to
+  0 at **PlantTime 0.12** (the audit's t 0.12), then S3's plant pose unchanged. After the plant the pose is the plant hold;
+  the charge length stays the player's. `On` 0 gives back the frozen dip.
+  - **Deviation: Lift is LeftHip +60 / LeftKnee −95, not the audit's +35 / −70.** The audit fitted its numbers on the
+    pre-part-C Approach (LeftHip 25, no LeftKnee). On today's plant (C d3dff1aa: LeftHip 0, LeftKnee +28) +35 / −70 lifts
+    the left sole only **0.27**. +60 / −95 gives the audit's own in-air leg back (hip 85 / knee −90 at dip 0.25): left sole
+    **+0.59**, 0.89 ahead. The knee comes down at 792°/s against the dip's −135°/s on the same knee = **657°/s net**.
+    Linear, not eased (an eased ramp peaks at 1.5x).
+- **S1 a, the shuffle:** `JumpCharge` is in `SHUFFLE_HOLDS`. New `PoseMath.shuffleHoldOn` keeps the shuffle **off on an
+  approach charge**, because the step-close owns those legs. A slow, backward or sideways charge now re-steps its planted
+  feet instead of skating in a frozen dip. Interpretation: the audit's (a) and (b) would fight on the same legs at sprint
+  speed, so (a) covers only the non-approach charge.
+- **Fixed along the way (pre-existing, found by the new row):** the §10.4 heel plant (both ankles +25 for 0.06 s)
+  released in **one frame**: about 31° (**4530°/s at 144**, 1888 at 60). With the step-close on:
+  - only the right ankle heel-plants (the left foot is in the air and keeps footPlant's level foot);
+  - the right ankle eases back to level over **`Anim.ApproachStep.HeelRelease` 0.05 s**, at 631°/s
+    (`PoseMath.approachHeelPlant` / `heelPlantWeight`).
+- **Finding, pre-existing, not changed:** during the heel plant the right heel corner sits **−0.41 below the floor**
+  (toes-up ankle, root not raised), for 0.06 s plus the 0.05 s release. That is S4's per-foot heel window, which the audit
+  leaves out of part C and part A. Architect: say if you want it in slice 2. The fix would raise the root by the heel drop
+  or use a smaller heel angle.
+- **TuneList:** `Anim.ApproachStep.On` / `.PlantTime` / `.HeelRelease`.
+- **Rows (new `tests/ApproachStep.spec`, 4 rows):**
+  1. Flag table: 11 velocities plus 2 facing rows. Mutant: the speed-only flag gets 4 rows wrong.
+  2. Weight unit row.
+  3. Timeline at 30 / 60 / 144 over a full 0.5 s charge (FK, T062):
+     - left sole **0.59** at t 0;
+     - right sole on the floor outside the heel window;
+     - left sole in S3's band and 0.8–1.2 ahead from 0.12 on;
+     - every joint ≤ 720°/s, ankles included (worst LeftKnee **656.67°/s** at all three rates; ankles 631–632°/s);
+     - PoseGuard clean.
+
+     Mutants: no lift (sole −0.39), PlantTime 0.05 (**1765°/s**), HeelRelease 0 (ankles **4530°/s**).
+  4. `shuffleHoldOn` table, including the pre-T-211 table as a mutant; a backpedal at 16 studs/s in the full dip: planted
+     drift **0.0000** over 42 planted frames, PoseGuard clean.
+- **Other test edits:**
+  - `Config.spec` treats `Anim.ApproachStep.Lift.` as signed pose data.
+  - `SHUFFLE_HOLDS` is written one key per line, so RunWire's `local SHUFFLE_HOLDS = {` needle still matches.
+- **Studio: not run this slice.** Slice 2 (lane A, next) does T-211 part A's captures:
+  - with / without of every serve pose;
+  - the moving approach plant from the side at depth 0.25 / 0.5 / 1, now with the step-close;
+  - the cock and contact from the game camera;
+  - the feint;
+  - A-205's one-frame serve elbow next to a 2-frame version.
+- **Hash:** `tools/default_hash --record`: **dc9fe43d unchanged** on my tree (inputs e7e114e30c91). The pre-push rebase took B's
+  T-242 (b6d0e63, hash -> 1cb2ec23): I took upstream's file and re-recorded on the merged tree: **1cb2ec23 = B's** (inputs
+  a6bc39090f9c), so this change doesn't move it. check_all re-run on the merged tree: PASS (1355 s).
+- **Checks:** `[check_all] PASS: all 7 checks (629 s; cache + affected full)`, 698 run + 3048 cached of 3748. WARN: the
+  TASKS header is 23.0 KB (the Architect's file).
+- **Next (A):** T-211 part A slice 2 (the Studio captures), unless the human answers A-238 or the TiltSide pick first.

@@ -2101,6 +2101,23 @@ local Config = {
 		ApproachSpeed = 12, -- §10.4, studs/s: moving at least this fast when the jump charge starts = approach variant
 		HeelPlantTime = 0.06, -- §10.4, s the approach's last-step heel plant (ankles +25) lasts at the start of the dip
 		HeelPlantAnkle = 25, -- §10.4, degrees of ankle dorsiflexion during the heel plant
+		-- T-211 part A (attack_serve.md S1 b / c) TUNE: the approach charge is a timed step-close. The run's last right step
+		-- is down at the charge start; the left leg is still in the air (Lift added onto the dip + Approach) and comes down
+		-- linearly over PlantTime s onto Approach's plant (S3: 0.95-1.05 ahead). Linear, not eased: the knee's 70 deg over
+		-- 0.12 s is 583 deg/s, under the 720 deg/s guard at 30 / 60 / 144 (an eased bump peaks 1.5x = 875). The charge
+		-- length stays the player's: after PlantTime the pose is the plant hold. On = 0: the frozen dip (before T-211).
+		ApproachStep = {
+			On = 1,
+			PlantTime = 0.12, -- s, [F19] / Colvin plant set-up 0.09-0.10 + the planting step's swing
+			-- s, the right ankle's heel plant (+HeelPlantAnkle for HeelPlantTime) eases to the level foot over this, so the
+			-- toes come down at <= 720 deg/s (the ~31 deg turn / 0.05 = ~620; it snapped in one frame before T-211)
+			HeelRelease = 0.05,
+			-- added at weight 1 at the charge start. The audit's +35 / -70 was fitted on the pre-part-C Approach (LeftHip 25,
+			-- no LeftKnee); on today's plant (LeftHip 0, LeftKnee +28) it lifts the sole 0.27. +60 / -95 gives the audit's
+			-- own in-air leg back (hip 85, knee -90 at dip 0.25): left sole +0.59, 0.89 ahead. Knee 95 / 0.12 s = 792 deg/s
+			-- against the dip's -135 deg/s on the same knee = 657 net (tests/ApproachStep row 3).
+			Lift = { LeftHip = { pitch = 60 }, LeftKnee = { pitch = -95 } },
+		},
 		DipMinScale = 0.25, -- §10.4, the jump dip at charge 0 is this fraction of the full dip ("from a 25 % crouch")
 		LookWeight = 0.6, -- §11 rule 5, 0..1 how far the head turns from the pose's neck toward the ball
 		LookRate = 10, -- T-044, 1/s exponential approach of the head look (higher = snappier)

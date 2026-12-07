@@ -1558,6 +1558,70 @@ function PoseMath.shufflePhase(phase: number, speed: number, dt: number, cycleLe
 	return (phase + speed * dt / math.max(cycleLength, 1e-3)) % 1
 end
 
+-- T-211 part A (attack_serve.md S1 c): a jump charge is the approach (step-close + plant) only when the ground velocity
+-- along the facing is at least `minSpeed`; moving backward or sideways at sprint speed is not an approach (the old
+-- flag read the speed alone).
+function PoseMath.approachFlag(velocity: Vector3, look: Vector3, minSpeed: number): boolean
+	local flat = Vector3.new(look.X, 0, look.Z)
+	if flat.Magnitude < 1e-6 then
+		return false
+	end
+	local u = flat.Unit
+	return velocity.X * u.X + velocity.Z * u.Z >= minSpeed
+end
+
+-- T-211 part A (S1 b): the step-close's left-leg lift weight `t` s into an approach charge: 1 at the charge start (the
+-- left foot still swinging from the run), linear to 0 at `plantTime` (planted), 0 after. plantTime <= 0: 0 (off).
+function PoseMath.approachStepWeight(t: number, plantTime: number): number
+	if plantTime <= 0 then
+		return 0
+	end
+	return math.clamp(1 - t / plantTime, 0, 1)
+end
+
+-- §10.4's last-step heel plant on an approach charge's first HeelPlantTime s: both ankles toes-up by `ankle` (before
+-- T-211), or with the step-close on (`stepClose`) only the right one, the foot that just landed: the left is still in the
+-- air and keeps footPlant's level foot (the run's swing leg, attack_serve.md S1 b / S4). With the step-close the right
+-- ankle turns from `ankle` to footPlant's level foot by `w` (PoseMath.heelPlantWeight): before T-211 it snapped ~31 deg
+-- in one frame at HeelPlantTime (4530 deg/s at 144 fps).
+function PoseMath.approachHeelPlant(pose: Pose, ankle: number, stepClose: boolean, w: number?): Pose
+	if not stepClose then
+		local out = table.clone(pose)
+		out.RightAnkle = { pitch = ankle }
+		out.LeftAnkle = { pitch = ankle }
+		return out
+	end
+	local out = PoseMath.footPlant(pose)
+	local level: JointPose = out.RightAnkle or {}
+	local k = math.clamp(w or 1, 0, 1)
+	out.RightAnkle = {
+		pitch = (level.pitch or 0) + (ankle - (level.pitch or 0)) * k,
+		roll = if level.roll then level.roll * (1 - k) else nil,
+	}
+	return out
+end
+
+-- T-211 part A: the heel plant's weight `t` s into an approach charge: 1 for `hold` s, then linear to 0 over `release` s.
+function PoseMath.heelPlantWeight(t: number, hold: number, release: number): number
+	if t < hold then
+		return 1
+	end
+	if release <= 0 then
+		return 0
+	end
+	return math.clamp(1 - (t - hold) / release, 0, 1)
+end
+
+-- T-211 part A (S1 a): does a grounded hold's shuffle-step layer run? `holds` = BodyAnimator's SHUFFLE_HOLDS. The
+-- JumpCharge hold shuffles (planted feet lock and re-step instead of skating) except on an approach charge, whose legs
+-- belong to the timed step-close.
+function PoseMath.shuffleHoldOn(holds: { [string]: boolean }, holdBase: string, approach: boolean): boolean
+	if holdBase == "JumpCharge" and approach then
+		return false
+	end
+	return holds[holdBase] == true
+end
+
 -- T-053: the shuffle layer's weight 0..1 from the ground speed (0 standing, 1 at `fadeSpeed` and above).
 function PoseMath.shuffleWeight(speed: number, fadeSpeed: number): number
 	return math.clamp(speed / math.max(fadeSpeed, 1e-3), 0, 1)

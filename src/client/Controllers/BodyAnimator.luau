@@ -13,7 +13,7 @@
 --      per-joint lags (Anim.DiveLags), mirrored when the ball is left of the dive line, lifted
 --      by the Humanoid's dive HipHeight drop) > Recharge (T-055: + PoseMath.breathPose huffing, head down - no look-at) > Block > SpikeCharge (Airborne -> SpikeCocked x charge, T-058: pelvis + legs at full, PoseMath.spikeChargePose) > SetReady >
 --      Stance (+ StanceCharge x charge) > JumpCharge (Dip x DipMinScale..1, + Approach when the charge started at
---      Anim.ApproachSpeed) > ServeHold (T-070: grounded with NetServeHold, ball on the left palm) > Airborne (any
+--      Anim.ApproachSpeed along the facing, T-211: + the step-close's left-leg lift over Anim.ApproachStep.PlantTime) > ServeHold (T-070: grounded with NetServeHold, ball on the left palm) > Airborne (any
 --      airborne) > Ready (ball in play, standing; fades out by Anim.ReadyMaxSpeed;
 --      BlockReady instead within Block.MaxNetDistance of the net) > Idle (T-059: grounded below Anim.IdleMaxSpeed,
 --      the neutral pose, feet planted, so our breathing replaces Roblox's idle) > Run (T-168.2, Anim.RunCycle 1: the
@@ -348,7 +348,19 @@ for name, def in (ANIM.PressAck.Poses :: any) :: { [string]: Pose } do
 	PRESS_ACK_POSES[name] = PoseMath.expand(def)
 end
 -- T-053: grounded holds whose legs shuffle-step while the character moves.
-local SHUFFLE_HOLDS = { Ready = true, BlockReady = true, Stance = true, SetReady = true, ServeHold = true }
+-- T-211 part A (attack_serve.md S1 a): JumpCharge too, so a charge that is not an approach (slow, backward, sideways)
+-- re-steps its planted feet instead of skating in a frozen dip; an approach charge's legs belong to the step-close
+-- (PoseMath.shuffleHoldOn).
+local SHUFFLE_HOLDS = {
+	Ready = true,
+	BlockReady = true,
+	Stance = true,
+	SetReady = true,
+	ServeHold = true,
+	JumpCharge = true, -- T-211 part A
+}
+-- T-211 part A (S1 b): the step-close's left-leg lift (Anim.ApproachStep.Lift), expanded once.
+local APPROACH_LIFT: Pose = PoseMath.expand((ANIM.ApproachStep :: any).Lift)
 
 local BodyAnimator = {}
 
@@ -1022,6 +1034,16 @@ local function holdTarget(
 		local pose = PoseMath.dipPose(POSES.Dip, depth) -- T-056: the hip spread stays at every depth
 		if st.approach then
 			pose = PoseMath.addRaw(pose, POSES.Approach)
+			-- T-211 part A (S1 b): the timed step-close: the left foot comes down onto the plant over PlantTime
+			local lift = if Tune.get("Anim.ApproachStep.On") >= 0.5
+				then PoseMath.approachStepWeight(
+					now - st.chargeStart,
+					Tune.get("Anim.ApproachStep.PlantTime")
+				)
+				else 0
+			if lift > 0 then
+				pose = PoseMath.addRaw(pose, PoseMath.scale(APPROACH_LIFT, lift))
+			end
 		end
 		return "JumpCharge", { pose = pose, w = 1 }, false
 	elseif not airborne and st.source:getAttribute(SERVE_HOLD_ATTRIBUTE) == true then
@@ -1214,7 +1236,7 @@ local function shuffleLegs(
 		KneeLift = Tune.get("Anim.Shuffle.KneeLift"),
 		RootBob = Tune.get("Anim.Shuffle.RootBob"),
 	}
-	local target = if not airborne and SHUFFLE_HOLDS[holdBase]
+	local target = if not airborne and PoseMath.shuffleHoldOn(SHUFFLE_HOLDS, holdBase, st.approach)
 		then PoseMath.shuffleWeight(speed, Tune.get("Anim.Shuffle.FadeSpeed"))
 		else 0
 	st.shuffleW = if airborne or not GROUNDED_HOLDS[holdBase]
@@ -2372,7 +2394,9 @@ local function stepCharacter(
 		holdTarget(st, netPose, charge, airborne, ballPos, speed, now, isLocal, velocity.Y)
 	if name ~= st.holdName then
 		if name == "JumpCharge" then
-			st.approach = speed >= ANIM.ApproachSpeed
+			-- T-211 part A (S1 c): forward along the facing, not the speed alone
+			st.approach =
+				PoseMath.approachFlag(velocity, st.source:rootCFrame().LookVector, ANIM.ApproachSpeed)
 			st.chargeStart = now
 			-- the dip's first frame already uses the approach flag
 			name, target, cocking =
@@ -2564,11 +2588,21 @@ local function stepCharacter(
 		)
 		pose = PoseMath.addRaw(pose, drift :: Pose)
 	end
-	if name == "JumpCharge" and st.approach and now - st.chargeStart < Tune.get("Anim.HeelPlantTime") then
-		pose = table.clone(pose) -- §10.4 last-step heel plant
-		for _, ankle in { "LeftAnkle", "RightAnkle" } do
-			pose[ankle] = { pitch = ANIM.HeelPlantAnkle }
-		end
+	local stepClose = Tune.get("Anim.ApproachStep.On") >= 0.5
+	local heelRelease = if stepClose then Tune.get("Anim.ApproachStep.HeelRelease") else 0
+	if
+		name == "JumpCharge"
+		and st.approach
+		and now - st.chargeStart < Tune.get("Anim.HeelPlantTime") + heelRelease
+	then
+		-- §10.4 last-step heel plant; T-211 part A: the right foot only while the step-close's left foot is in the air,
+		-- eased back to the level foot over HeelRelease
+		pose = PoseMath.approachHeelPlant(
+			pose,
+			ANIM.HeelPlantAnkle,
+			stepClose,
+			PoseMath.heelPlantWeight(now - st.chargeStart, Tune.get("Anim.HeelPlantTime"), heelRelease)
+		)
 	elseif footPlant then
 		pose = PoseMath.footPlant(pose)
 	elseif footLevel then
@@ -3548,8 +3582,11 @@ function BodyAnimator:Start()
 				PoseMath.jumpEdgeEvent(st.edge, st.source:airborne(), st.source:now())
 			if landedFirst then
 				-- R-016: not the last jump's approach flag; the animator never saw this charge's JumpCharge hold
-				local v = st.root.AssemblyLinearVelocity
-				st.approach = Vector3.new(v.X, 0, v.Z).Magnitude >= ANIM.ApproachSpeed
+				st.approach = PoseMath.approachFlag( -- T-211 part A (S1 c)
+					st.root.AssemblyLinearVelocity,
+					st.root.CFrame.LookVector,
+					ANIM.ApproachSpeed
+				)
 			end
 			if takeoff then
 				startTakeoff(st)
