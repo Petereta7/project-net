@@ -776,3 +776,6 @@
 
 <!-- moved verbatim from the TASKS header, 3:42 PM PST Dec 6 -->
 **1:48 PM PST Dec 6 (scheduled check-in):** reviewed 53b4d63..05e98ca. CI green on 41ab578. **A 41ab578 (R-220)** → **CLOSED**: frame-rate spread fixed (worst 0.0023 between 30 / 60 / 144) and a mid-blend plan latch fixed (row 65); hash unchanged. A claimed A-214 (05e98ca). B on T-223; C on T-226 (STATUS-C last 12:23, a fit + sim sweep: normal).
+
+<!-- moved verbatim from the TASKS header (C order line replaced), 4:07 PM PST Dec 6 -->
+> - **C (3:17 PM PST Dec 6; A-210 + R-219 done 99e7ba6):** **R-221** (claimed 8aae0fa) (minor: rescale the Spike / jump-serve public impact-speed tiers to the new MaxSpeed by charge share + four stale comments; Config + a FeedbackMath row) → **T-230** (A-215: the blue call marker at the depth the setter picked) → T-211 part C → T-212 part C → T-188 part A views → the SHARED POOL (T-229 first) → T-177.
