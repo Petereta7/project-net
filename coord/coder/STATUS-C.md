@@ -1888,3 +1888,37 @@
   step 4 local; cache + affected full)`. FeedbackMath spec 31 / 31.
 - **Studio:** none (a remote viewer's spike burst tier; A's batch can eyeball a 0.6-charge spike reading "good").
 - **Next (C):** T-230 → T-211 part C → T-212 part C → T-188 part A views → the SHARED POOL (T-229 first) → T-177.
+
+### T-230 — DONE (Coder C)
+The blue call marker draws where the set will actually go (A-215 item 4 / Q-164).
+- **Payload:** `SetCall.Info.point` = the set plan's target (`plan.target`: X = the depth the setter picked, T-223's tight depth for a
+  human; Z = the lateral; Y = the arrival height), set in `BotBrain.callSet` and moved by `BotBrain.trackCall` on a re-aim (the two lines
+  the task names; nothing else in BotBrain). `BotService.trackCalls` fires `CallSet` when `trackCall` returns true (a re-aim).
+  `SetCallService` sends `active.point`: a note change goes at once; a re-aim when `SetCallRules.pointDue` says so (moved > 0.05 studs and
+  ≥ 0.1 s since the last send, `Config.SetCall.MarkerResendDist / MarkerResendInterval`, network cadence, no TuneList entry like
+  `MinInterval`); a Heartbeat flush (`PerfProbe.wrap`) sends the last re-aim the throttle held back. `Snapshot` shows the point.
+- **Client:** `SetCallRules.parseActive` (replaces the inline check; a junk point drops only the point) → `SetCall.marker(a, callerPos)`:
+  a planned point → the disc under it; no plan yet and no note (the bot setter hasn't planned this ball, or a human sets) → `SetCall.target`
+  as before T-230; **"Called X → no set" → no disc, the label only** (the setter makes its own choice, so a disc there would be the old bug).
+  The debug bridge's `state.marker` gains `disc` (false on label-only).
+- **Rows (`tests/SetCallMarker.spec`, 6):** the chain callSet → payload → parseActive → marker on 180 cells (called Quick / Medium / High ×
+  perfect / 3 off / out of system × 5 laterals × caller near / far × both sides): every planned disc = the planned point (± 0.05) and the
+  pressed set (`TouchMath.buildSet` from the planned touch) comes down within 0.5 of it at the tempo's time; 144 planned (116 as called,
+  28 fell back; 110 tighter than the old marker by > 0.5), 36 no set (label only). Per pass × tempo: perfect / 3 off 18 disc / 2 no set
+  each (the 2 = lateral −30 on side −1, the far pin behind the setter at its real touch power); out of system: called Quick 0 / 20 (no tempo
+  reaches at the quick's depth), Medium / High 18 / 2. Fall-back row (12 cells: disc at the fall-back's point, note + label, the called
+  tempo had no plan); no set / no call / pre-plan / caller unseen row; trackCall row (24 re-aims: `info.point` = the new target, disc
+  follows the lateral); `pointDue` rows + the service loop at 30 / 60 / 144 fps (≤ 7 sends over 0.5 s of per-frame re-aims, the last
+  always out); junk payload rows (13 junk actives → nil, 7 junk points → dropped, junk name / note).
+- **Mutants:** in-spec: the marker at `SetCall.target` (hook) → 146 disc violations, row fails. Hand-run, reverted: callSet without
+  `point` → 2 rows fail; trackCall without the point update → 1; `pointDue` without the interval → 1; `parsePoint` without the finite
+  check → 1. 5 / 5 killed.
+- **Guards updated:** FrameWrites' drawMarker row reads `part.Transparency = want` (0.35 / 1); the new Heartbeat goes through PerfProbe.
+- **Hash:** `lune run tools/default_hash --record`: **c266769b unchanged** (inputs d77d77060f6f).
+- **Checks:** first run stopped at analyze (two type fixes), second at test_all (the two guard rows above); then `[check_all] PASS: all 7
+  checks (200 s; step 4 local; cache + affected full)`.
+- **Studio (owed, lane A):** call a Medium (Bots 6, from the front row): the blue disc sits at the set's depth (≈ 2–4 studs off the net, not
+  7) and the ball comes down through it; walk sideways: the disc follows within ~0.1 s; a far-pin call from out of system shows the
+  label only. Rule (5): one run at IncomingReplicationLag 0.1 (the disc lags the re-aim by ≤ 0.1 s + lag) and a second client on the team
+  sees the same disc.
+- **Next (C):** T-211 part C → T-212 part C → T-188 part A views → the SHARED POOL (T-229 first) → T-177.

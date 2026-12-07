@@ -15,15 +15,21 @@
 --           (SetCall(team, nil)) and the team ({ cleared = reason }).
 --   BotService.CallSet: the bot setter's result; a fall-back note ("Called Quick → Medium") is re-sent to the team as
 --           the active call with `note`.
+--   T-230: the active call carries `point`, the setter's planned contact point (SetCall.Info.point; the teammates draw
+--           the disc under it, SetCall.marker). A note change sends at once; a re-aim (BotService fires CallSet after
+--           BotBrain.trackCall) sends when SetCallRules.pointDue says so, and a Heartbeat check sends the last re-aim
+--           the throttle held back.
 -- Team-private: every S -> C message goes only to players whose BotService:TeamOfPlayer is that team.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local BallService = require(script.Parent.BallService)
 local BotService = require(script.Parent.BotService)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Net = require(ReplicatedStorage.Shared.Net)
+local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local PracticeService = require(script.Parent.PracticeService)
 local SetCallRules = require(ReplicatedStorage.Shared.SetCallRules)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -36,6 +42,16 @@ local state: SetCallRules.State = SetCallRules.newState()
 local sides: { [string]: number } = {} -- the court side each team's call was made on (the marker's SetCall.target)
 local notes: { [string]: string } = {} -- the bot setter's fall-back note for the team's current call
 local lastRequest: { [Player]: number } = {}
+-- T-230: the setter's latest planned point per team, the last one sent and when (real time)
+local points: { [string]: Vector3? } = {}
+local sentPoints: { [string]: Vector3? } = {}
+local sentAt: { [string]: number } = {}
+
+local function forgetPoint(team: string)
+	points[team] = nil
+	sentPoints[team] = nil
+	sentAt[team] = nil
+end
 
 local function toTeam(team: string, payload: Payload)
 	local remote = Net.SetCall()
@@ -63,14 +79,18 @@ local function sendActive(team: string)
 			tempo = call.tempo,
 			side = sides[team] or -1,
 			note = notes[team],
+			point = points[team],
 		},
 	})
+	sentPoints[team] = points[team]
+	sentAt[team] = GameClock.realNow()
 end
 
 local function applyCleared(list: { SetCallRules.Cleared })
 	for _, c in list do
 		sides[c.team] = nil
 		notes[c.team] = nil
+		forgetPoint(c.team)
 		BotService:SetCall(c.team, nil)
 		toTeam(c.team, { cleared = c.reason })
 	end
@@ -106,6 +126,7 @@ local function onRequest(player: Player, payload: unknown)
 	SetCallRules.place(state, ctx.team, player.UserId, tempo, GameClock.now(), ctx.possession)
 	sides[ctx.team] = ctx.side
 	notes[ctx.team] = nil
+	forgetPoint(ctx.team)
 	BotService:SetCall(ctx.team, { caller = player.UserId, tempo = tempo })
 	print(`[NET] SetCall: {player.Name} calls {tempo} (team {ctx.team})`)
 	sendActive(ctx.team)
@@ -131,17 +152,33 @@ local function onCallSet(team: string, info: any)
 		return
 	end
 	local note = info.note
+	local point = SetCallRules.parsePoint(info.point)
+	points[team] = point
 	if notes[team] ~= note then
 		notes[team] = note
+		sendActive(team)
+	elseif SetCallRules.pointDue(point, sentPoints[team], sentAt[team], GameClock.realNow()) then
 		sendActive(team)
 	end
 end
 
+-- T-230: the re-aim the throttle held back goes out once its interval has passed.
+local function flushPoints()
+	local real = GameClock.realNow()
+	for team in state do
+		if SetCallRules.pointDue(points[team], sentPoints[team], sentAt[team], real) then
+			sendActive(team)
+		end
+	end
+end
+
 -- Studio / test view of the state (SetCall Studio rows).
-function SetCallService:Snapshot(): { [string]: { caller: number, tempo: string, note: string? } }
+function SetCallService:Snapshot(): {
+	[string]: { caller: number, tempo: string, note: string?, point: Vector3? },
+}
 	local out = {}
 	for team, call in state do
-		out[team] = { caller = call.caller, tempo = call.tempo, note = notes[team] }
+		out[team] = { caller = call.caller, tempo = call.tempo, note = notes[team], point = points[team] }
 	end
 	return out
 end
@@ -160,6 +197,7 @@ function SetCallService:Start()
 		applyCleared(SetCallRules.clearAll(state, "mode"))
 	end)
 	BotService.CallSet:Connect(onCallSet)
+	RunService.Heartbeat:Connect(PerfProbe.wrap("SetCallService.flushPoints", flushPoints))
 	Players.PlayerRemoving:Connect(function(player: Player)
 		lastRequest[player] = nil
 		applyCleared(SetCallRules.clearCaller(state, player.UserId, "left"))

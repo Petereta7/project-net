@@ -102,7 +102,7 @@ local MARKER_WRITES = {
 	{ "part.Transparency = 1", "if part.Transparency ~= 1 then" },
 	{ "bb.Enabled = false", "if bb and bb.Enabled then" },
 	{ "part.CFrame = cf", "if cf ~= markerCf then" },
-	{ "part.Transparency = 0.35", "if math.abs(part.Transparency - 0.35) > 1e-4 then" },
+	{ "part.Transparency = want", "if math.abs(part.Transparency - want) > 1e-4 then" }, -- T-230: 0.35, or 1 on "no set"
 	{ "text.Text = label", "if text.Text ~= label then" },
 	{ "bb.Enabled = true", "if bb and not bb.Enabled then" },
 }

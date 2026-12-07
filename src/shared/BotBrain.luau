@@ -1654,6 +1654,7 @@ function BotBrain.callSet(
 				at = tc,
 				power = power,
 				traj = traj,
+				point = plan.target, -- T-230: the marker's point (the depth / lateral / height the set goes to)
 			}
 			local spot = if human then Vector3.new(plan.target.X, target.Y, plan.target.Z) else target
 			return spot, c.caller, plan, info
@@ -1717,6 +1718,7 @@ function BotBrain.trackCall(task: Task, callerPos: Vector3, side: number): boole
 	task.aim = plan.look
 	task.setCharge = plan.charge
 	task.setTarget = plan.target
+	info.point = plan.target -- T-230: the marker follows the re-aim (BotService re-sends the call)
 	return true
 end
 

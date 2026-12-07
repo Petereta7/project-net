@@ -307,7 +307,8 @@ export type SetCallRequestPayload = {
 -- refusal (`refused` = a SetCallRules.REASON_TEXT key). `side` = the team's court side (X sign) for SetCall.target;
 -- `note` = the bot setter's fall-back ("Called Quick → Medium").
 export type SetCallPayload = {
-	active: { caller: number, name: string, tempo: string, side: number, note: string? }?,
+	-- T-230: `point` = the bot setter's planned contact point (SetCall.Info.point), nil before it plans / on "no set"
+	active: { caller: number, name: string, tempo: string, side: number, note: string?, point: Vector3? }?,
 	cleared: string?,
 	refused: string?,
 }

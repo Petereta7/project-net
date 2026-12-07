@@ -18,6 +18,10 @@
 --     clears at the set touch (our touches reach 2), when the ball goes over after we had it (possession moves away
 --     from us after we touched it: a first-touch over-pass, an attack), at a dead ball (clearAll) and when the
 --     caller leaves the match (clearCaller).
+--   * T-230 (A-215 item 4): parseActive(a) reads the server's { active } on the client (junk -> nil; a junk `point` -> no
+--     point, the call kept); pointDue decides when the server re-sends the setter's re-aimed point (a note change goes at
+--     once; a point that moved more than Config.SetCall.MarkerResendDist at most every MarkerResendInterval, the last one
+--     always sent by the next due check).
 
 local Config = require("./Config")
 
@@ -205,6 +209,77 @@ function SetCallRules.clearCaller(state: State, caller: number, reason: string):
 		state[c.team] = nil
 	end
 	return out
+end
+
+-- Marker payload (T-230) ----------------------------------------------------------------------------------------------
+
+-- What the client keeps of an { active } message (SetCall.marker reads side / tempo / note / point).
+export type Active = {
+	caller: number,
+	name: string,
+	tempo: string,
+	side: number,
+	note: string?,
+	point: Vector3?,
+}
+
+local function finite(x: unknown): boolean
+	return type(x) == "number" and x == x and x > -math.huge and x < math.huge
+end
+
+-- A planned point from the server, or nil: a Vector3 with finite parts within MarkerPointLimit studs of the court
+-- centre on each axis.
+function SetCallRules.parsePoint(v: unknown): Vector3?
+	if typeof(v) ~= "Vector3" then
+		return nil
+	end
+	local p = v :: Vector3
+	local m = C.MarkerPointLimit
+	if not (finite(p.X) and finite(p.Y) and finite(p.Z)) then
+		return nil
+	end
+	if math.abs(p.X) > m or math.abs(p.Y) > m or math.abs(p.Z) > m then
+		return nil
+	end
+	return p
+end
+
+-- The client's view of an { active } table, or nil when it isn't one (a valid tempo, a finite caller id, a side of
+-- -1 / 1). A missing / junk name reads "?", a junk note is dropped, a junk point is dropped (SetCall.marker then draws
+-- the pre-plan spot).
+function SetCallRules.parseActive(a: unknown): Active?
+	if type(a) ~= "table" then
+		return nil
+	end
+	local t = a :: { [any]: any }
+	local tempo, caller, side = t.tempo, t.caller, t.side
+	if not (tempo == "Quick" or tempo == "Medium" or tempo == "High") then
+		return nil
+	end
+	if not finite(caller) or (side ~= -1 and side ~= 1) then
+		return nil
+	end
+	return {
+		caller = caller,
+		name = if type(t.name) == "string" then t.name else "?",
+		tempo = tempo :: string,
+		side = side,
+		note = if type(t.note) == "string" then t.note else nil,
+		point = SetCallRules.parsePoint(t.point),
+	}
+end
+
+-- Whether the server sends the team's planned point again: `point` = the setter's latest, `sent` / `sentAt` = the
+-- last one sent and when (real time), `now` = real time. A point that appeared or went away is due at once; a moved
+-- one when it moved more than MarkerResendDist and MarkerResendInterval has passed since the last send.
+function SetCallRules.pointDue(point: Vector3?, sent: Vector3?, sentAt: number?, now: number): boolean
+	if point == nil or sent == nil then
+		return point ~= sent
+	end
+	if (point - sent).Magnitude <= C.MarkerResendDist then
+		return false
+	end
+	return sentAt == nil or now - sentAt >= C.MarkerResendInterval
 end
 
 -- The marker label a teammate sees ("Name: Quick", with the bot setter's fall-back note when there is one).

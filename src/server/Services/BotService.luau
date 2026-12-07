@@ -1739,8 +1739,9 @@ local function trackCalls()
 			for _, e in humans do
 				if e.player.UserId == info.caller then
 					local v = humanViewOf(e)
-					if v then
-						BotBrain.trackCall(task, v.pos, b.side)
+					-- T-230: a re-aim moved the planned point: the marker follows (SetCallService throttles the sends)
+					if v and BotBrain.trackCall(task, v.pos, b.side) then
+						BotService.CallSet:Fire(b.team :: string, info)
 					end
 				end
 			end

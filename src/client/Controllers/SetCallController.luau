@@ -7,10 +7,11 @@
 --     SetCallRules.wheelPick: a third sends Net.SetCall { tempo }; the dead zone sends nothing. A forced release (a menu
 --     opened, the test input lock, a freeze) closes the wheel without a call. While the wheel is open the camera
 --     doesn't turn (CameraController:HoldTurn).
---   * The server answers the caller's team only: { active } -> a marker at SetCall.target(side, the caller's root,
---     tempo) on the net line, re-placed every frame so it tracks the caller sideways, with the label "Name: Quick" (or
---     the bot setter's "Called Quick → Medium"); { cleared } hides it; { refused } (to the caller) -> a toast
---     (SetCallRules.REASON_TEXT).
+--   * The server answers the caller's team only: { active } (SetCallRules.parseActive) -> a marker at SetCall.marker:
+--     T-230, the floor under the bot setter's planned point (the depth it picked, re-sent when it re-aims); before the
+--     setter has planned (or with a human setter) SetCall.target at the caller's root, re-placed every frame so it
+--     tracks him sideways; on "Called X → no set" the label only. The label reads "Name: Quick" (or the bot setter's
+--     "Called Quick → Medium"); { cleared } hides it; { refused } (to the caller) -> a toast (SetCallRules.REASON_TEXT).
 --
 -- Debug bridge (Studio only): ReplicatedStorage.NetDebugClient.SetCallDebug BindableFunction (command, a, b):
 --   "open" opens the wheel, "move" (dx, dy) moves the virtual cursor, "release" releases (returns the tempo sent or
@@ -58,8 +59,7 @@ local isOpen = false
 local cx, cy = 0, 0 -- the virtual cursor, pixels from the wheel centre (+y down)
 local lit: string? = nil
 
-type Active = { caller: number, name: string, tempo: string, side: number, note: string? }
-local active: Active? = nil
+local active: SetCallRules.Active? = nil
 local markerPart: Part? = nil
 local markerLabel: TextLabel? = nil
 local MARKER_ROLL = CFrame.Angles(0, 0, math.rad(90))
@@ -234,9 +234,13 @@ local function drawMarker()
 	end
 	local a = active
 	local root = if a then callerRoot(a.caller) else nil
+	local disc, labelAt = nil, nil
+	if a then
+		disc, labelAt = SetCall.marker(a, if root then root.Position else nil)
+	end
 	local bb = part:FindFirstChildOfClass("BillboardGui")
 	-- T-139 suspect 10: this runs every frame while a call is active; write a property only when it changes
-	if not a or not root then
+	if not a or not labelAt then
 		if part.Transparency ~= 1 then
 			part.Transparency = 1
 		end
@@ -245,15 +249,16 @@ local function drawMarker()
 		end
 		return
 	end
-	local t = SetCall.target(a.side, root.Position, a.tempo)
-	-- the disc lies flat on the floor (a cylinder's axis is its X: roll it up)
-	local cf = CFrame.new(t.X, Court.FLOOR_Y + 0.15, t.Z) * MARKER_ROLL
+	-- the disc lies flat on the floor (a cylinder's axis is its X: roll it up); with no disc ("no set") the part stays
+	-- at the label's spot, invisible, carrying the label
+	local cf = CFrame.new(labelAt.X, Court.FLOOR_Y + 0.15, labelAt.Z) * MARKER_ROLL
 	if cf ~= markerCf then -- the last value written (the part stores float32, so it would never compare equal)
 		part.CFrame = cf
 		markerCf = cf
 	end
-	if math.abs(part.Transparency - 0.35) > 1e-4 then
-		part.Transparency = 0.35
+	local want = if disc then 0.35 else 1
+	if math.abs(part.Transparency - want) > 1e-4 then
+		part.Transparency = want
 	end
 	local label = SetCallRules.label(a.name, a.tempo, a.note)
 	if text.Text ~= label then
@@ -273,13 +278,8 @@ local function onPayload(payload: unknown)
 		Toast.show(SetCallRules.REASON_TEXT[p.refused] or "Call refused")
 		return
 	end
-	local a = p.active
-	if
-		type(a) == "table"
-		and SetCall.valid(a.tempo)
-		and type(a.caller) == "number"
-		and type(a.side) == "number"
-	then
+	local a = SetCallRules.parseActive(p.active)
+	if a then
 		active = a
 	elseif p.cleared ~= nil then
 		active = nil
@@ -310,8 +310,14 @@ local function bridge()
 		elseif command == "state" then
 			local part = markerPart
 			local marker = nil
-			if active and part and part.Transparency < 1 then
-				marker = { text = markerLabel and markerLabel.Text, pos = part.Position }
+			local bb = part and part:FindFirstChildOfClass("BillboardGui")
+			if active and part and bb and bb.Enabled then
+				-- T-230: disc = false when only the label shows ("no set")
+				marker = {
+					text = markerLabel and markerLabel.Text,
+					pos = part.Position,
+					disc = part.Transparency < 1,
+				}
 			end
 			return { open = isOpen, x = cx, y = cy, lit = lit, marker = marker }
 		end

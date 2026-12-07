@@ -500,6 +500,13 @@ local Config = {
 		WheelMaxDrag = 140, -- T-136, px: the virtual cursor stops this far out (quick to come back to the centre)
 		MinInterval = 0.25, -- T-136, s: the server refuses a call this soon after the caller's last request ("rate")
 		MarkerHeight = 9, -- T-136, studs: the teammate marker floats this high above the floor at the called spot
+		-- T-230: the bot setter's planned point (the marker) is re-sent on a re-aim when it moved more than MarkerResendDist
+		-- studs, at most every MarkerResendInterval s (real time; the last one always goes out); a point further than
+		-- MarkerPointLimit studs from the court centre on any axis is junk (the client drops it). Network cadence, not
+		-- gameplay (no TuneList entry, like MinInterval).
+		MarkerResendDist = 0.05,
+		MarkerResendInterval = 0.1,
+		MarkerPointLimit = 500,
 		-- T-223 (human 8:40 AM PST Dec 6): a set to a HUMAN hitter goes this far off the net (every tempo, called or chosen;
 		-- bot hitters keep Formations.*NetDistance). D = the spike hand's distance off the net plane with the root flush against
 		-- the NetWall facing the net (Court.netClear() 0.6 - Spike.HandForward 1 = -0.4: the hand is over the plane), floored at
