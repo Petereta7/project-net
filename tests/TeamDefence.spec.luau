@@ -70,6 +70,7 @@ return function(test)
 	-- T-226: rows replaying scenes / log cases / MatchSim counts found on the spike before T-226 (tests/SpikePre226)
 	test = require("./SpikePre226")(test, {
 		"block window: one spike = blockPlan; a window centres the box on its crossing band",
+		"T-229 mutation: a block window planned on its last spike fails the block-window row",
 	})
 	-- T-225: the R-074 backup scene was built on the set box before T-225 (a taller box presses earlier, before the pass lands)
 	test = require("./SetT155")(test, {
@@ -80,6 +81,7 @@ return function(test)
 		"R-074: behind a human owner the backup is no setter / attacker; a steep serve is past its box by the visible-touch time: cover",
 		"R-074: an off-target pass gets a backup with no attack option (no press: the ball has landed by the visible-touch time); on target none",
 		"block window: one spike = blockPlan; a window centres the box on its crossing band",
+		"T-229 mutation: a block window planned on its last spike fails the block-window row",
 		"block window: hitter contacts half a step off the read stay well inside the box (< -0.3 studs)",
 	})
 	test(
@@ -731,7 +733,9 @@ return function(test)
 		return best
 	end
 
-	test("block window: one spike = blockPlan; a window centres the box on its crossing band", function()
+	-- The block-window row as a function of its set scene: the set from `from` coming down at `to`, read at height `y`
+	-- (T-229: the pinned row keeps the T-127 scene on the pre-T-226 spike).
+	local function blockWindowRow(from: Vector3, to: Vector3, y: number)
 		local single =
 			TouchMath.buildSpikeTo(Vector3.new(-3, 17.5, 0), Vector3.new(30, 0, 5), 1, -1, 10) :: any
 		local a = BotBrain.blockPlan(single, 1) :: BotBrain.BlockPlan
@@ -744,7 +748,7 @@ return function(test)
 		-- T-127: the set comes down at X -4 and is read at 17.5 high (was X -2, 16.5): under the 6.8-tall block box
 		-- (was 3) the old contact (5.3 studs off the net) gave read crossings spanning only 5.96 studs; from 7.1 off the
 		-- net at 17.5 they span 7.15, so the band is still taller than the box and centring on it is the point.
-		local set, tc = windowSet(Vector3.new(-16, 10, 10), Vector3.new(-4, STAND, -2), 17.5)
+		local set, tc = windowSet(from, to, y)
 		local window = BotBrain.blockWindow(set, tc, 0.9, -1, 0, 10)
 		local depths = #Config.Bot.BlockReadDepths
 		local contacts = 2 * math.floor(Config.Bot.BlockWindow / Config.Bot.BlockWindowStep + 1e-6) + 1
@@ -767,7 +771,49 @@ return function(test)
 		-- Contacts outside (now, untilT) are left out.
 		local late = BotBrain.blockWindow(set, tc, 0.9, -1, tc - 0.01, 10)
 		expect.truthy(#late < #window and #late > 0, `{#late} of {#window} after now`)
+	end
+	test("block window: one spike = blockPlan; a window centres the box on its crossing band", function()
+		blockWindowRow(Vector3.new(-16, 10, 10), Vector3.new(-4, STAND, -2), 17.5)
 	end)
+	-- T-229 live twin. Scan (set from (-16, 10, 10) down at (x, STAND, z), x -2 .. -10, z -6 .. 2, read y 15 .. 21, then
+	-- 0.25-stud steps around the hits; 4:4x PM Dec 6): the T-226 spike crosses the net lower and flatter, so from the
+	-- T-127 scene (x -4, y 17.5) the four read depths span only 5.24 studs, under the 6.8 box; at every read y <= 19.5 the
+	-- band is shorter than the box (2.5 .. 6.8). It is taller only for reads near the set's apex: y 20 .. 20.5 at x -5.75
+	-- .. -6.5 (6.80 .. 6.9 studs; the twin 6.89), every z (the band's height doesn't depend on z); above 20.6 the set never gets that
+	-- high. That read is inside the spike sphere (BotBrain.humanHitY 22.55). The twin takes x -6, z -2, y 20.25, interior.
+	local LIVE_WINDOW = { from = Vector3.new(-16, 10, 10), to = Vector3.new(-6, STAND, -2), y = 20.25 }
+	test(
+		"block window: one spike = blockPlan; a window centres the box on its crossing band (live ball)",
+		function()
+			blockWindowRow(LIVE_WINDOW.from, LIVE_WINDOW.to, LIVE_WINDOW.y)
+		end
+	)
+	-- T-229 mutant: blockPlanWindow plans on the window's last spike only (no centring) -> the crossing time / height /
+	-- spot are one end of the band, not its middle; fails the pinned row and the twin.
+	local function lastSpikeMutant(from: Vector3, to: Vector3, y: number)
+		local real = BotBrain.blockPlanWindow
+		BotBrain.blockPlanWindow = function(
+			window: { Trajectory.Trajectory },
+			side: number
+		): BotBrain.BlockPlan?
+			if #window == 0 then
+				return nil
+			end
+			return real({ window[#window] }, side)
+		end :: any
+		local ok = pcall(blockWindowRow, from, to, y)
+		BotBrain.blockPlanWindow = real
+		expect.equal(ok, false, "the block-window row fails without the centring")
+	end
+	test("T-229 mutation: a block window planned on its last spike fails the block-window row", function()
+		lastSpikeMutant(Vector3.new(-16, 10, 10), Vector3.new(-4, STAND, -2), 17.5)
+	end)
+	test(
+		"T-229 mutation: a block window planned on its last spike fails the block-window row (live ball)",
+		function()
+			lastSpikeMutant(LIVE_WINDOW.from, LIVE_WINDOW.to, LIVE_WINDOW.y)
+		end
+	)
 
 	test(
 		"block window: hitter contacts half a step off the read stay well inside the box (< -0.3 studs)",

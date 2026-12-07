@@ -162,6 +162,7 @@ return function(test)
 	-- T-226: rows replaying scenes / log cases / MatchSim counts found on the spike before T-226 (tests/SpikePre226)
 	test = require("./SpikePre226")(test, {
 		"a blocker frozen rising (vy +40, at the dummy height) covers where it will be, not where it froze",
+		"T-229 mutation: a map without the blocker's motion fails the rising-blocker row",
 	})
 	-- R-155: the map's finest pieces decide by the plain chord. Their sag bound (the map's own, accel x dt^2 / 8 with the
 	-- drag speed bound) stays under half the edge tolerance for every spike the map draws (full power, the far corners,
@@ -364,7 +365,7 @@ return function(test)
 
 	-- One rising-blocker map: every cell the motion changes is checked against the moving reference, and the whole moving
 	-- map against it. Returns (cells blue only behind the future box, cells blue only behind the frozen box).
-	local function risingBlocker(label: string): (number, number)
+	local function risingBlocker(label: string, contact: Vector3): (number, number)
 		local pos = Vector3.new(
 			Config.Techniques.Stillpoint.DummyBlockerX,
 			Config.Techniques.Stillpoint.DummyBlockerRootY,
@@ -379,7 +380,6 @@ return function(test)
 			hitboxMult = 1,
 			motion = { vel = Vector3.new(0, 40, 0), g = G, w = W, c = CUT, floorY = STANDING_Y },
 		}
-		local contact = Vector3.new(-8, 15, 0)
 		local size = Config.Techniques.Stillpoint.CellSize
 		local still = StillpointMath.coverage(contact, SIDE_A, 1, { frozen }, size)
 		local moved = StillpointMath.coverage(contact, SIDE_A, 1, { moving }, size)
@@ -413,11 +413,12 @@ return function(test)
 		return onlyFuture, onlyFrozen
 	end
 
-	test(
-		"a blocker frozen rising (vy +40, at the dummy height) covers where it will be, not where it froze",
-		exactMap(function()
+	-- The rising-blocker row as a function of the hitter's contact (T-229: the pinned row keeps (-8, 15, 0) on the
+	-- pre-T-226 spike).
+	local function risingRow(contact: Vector3)
+		do
 			-- The real box: the rise adds cells (blue only behind where it will be).
-			local future = risingBlocker("real box")
+			local future = risingBlocker("real box", contact)
 			expect.truthy(future > 0, "real box: cells behind the future box are blue")
 			-- T-127: the real box is 6.8 tall, and the ~4-stud rise before this spike reaches it never leaves a net-clearing
 			-- path, so no cell can be blue only behind the frozen box (0 here; a probe over contacts (-8 .. -1.5, 15 .. 18)
@@ -426,10 +427,60 @@ return function(test)
 			local shortFuture, shortFrozen = Tune.withOverrides(
 				{ ["Block.Height"] = 3, ["Block.BoxUp"] = 3.2 },
 				risingBlocker,
-				"short box"
+				"short box",
+				contact
 			)
 			expect.truthy(shortFuture > 0, "short box: cells behind the future box are blue")
 			expect.truthy(shortFrozen > 0, "short box: cells behind the frozen box only are red")
+		end
+	end
+	test(
+		"a blocker frozen rising (vy +40, at the dummy height) covers where it will be, not where it froze",
+		exactMap(function()
+			risingRow(Vector3.new(-8, 15, 0))
+		end),
+		{ slow = true }
+	)
+	-- T-229 live twin. Scan (contact x -12 .. -1.5 x y 12 .. 19, z 0, the moving vs frozen maps' differing cells counted;
+	-- 4:5x PM Dec 6): on the T-226 spike the short box's frozen region is never vacated from a contact closer than 9 studs
+	-- to the net (0 cells blue only behind the frozen box at x -8 .. -1.5, any y: the ball arrives before the box has
+	-- risen past it), and from (-8, 15) no path even meets the short box's future. From 9 .. 12 studs off the net and y >=
+	-- 16 .. 17 all three counts are > 0. The twin takes (-10.5, 17.5, 0) (real box 1138 future; short box 653 future /
+	-- 21 frozen), interior on all sides.
+	local LIVE_RISING = Vector3.new(-10.5, 17.5, 0)
+	test(
+		"a blocker frozen rising (vy +40, at the dummy height) covers where it will be, not where it froze (live ball)",
+		exactMap(function()
+			risingRow(LIVE_RISING)
+		end),
+		{ slow = true }
+	)
+	-- T-229 mutant: a map that drops the rising blocker's motion (StillpointMath.prepare freezes every body) -> the moving
+	-- map is the frozen one: no cell blue only behind the future box; fails the pinned row and the twin.
+	local function frozenMutant(contact: Vector3)
+		local real = StillpointMath.prepare
+		StillpointMath.prepare = function(defenders, blockSafety)
+			local out = real(defenders, blockSafety)
+			for _, d in out do
+				d.motion = nil
+			end
+			return out
+		end
+		local ok = pcall(risingRow, contact)
+		StillpointMath.prepare = real
+		expect.equal(ok, false, "the rising-blocker row fails on a frozen map")
+	end
+	test(
+		"T-229 mutation: a map without the blocker's motion fails the rising-blocker row",
+		exactMap(function()
+			frozenMutant(Vector3.new(-8, 15, 0))
+		end),
+		{ slow = true }
+	)
+	test(
+		"T-229 mutation: a map without the blocker's motion fails the rising-blocker row (live ball)",
+		exactMap(function()
+			frozenMutant(LIVE_RISING)
 		end),
 		{ slow = true }
 	)

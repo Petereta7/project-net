@@ -79,14 +79,16 @@ return function(test)
 	-- T-226: rows replaying scenes / log cases / MatchSim counts found on the spike before T-226 (tests/SpikePre226)
 	test = require("./SpikePre226")(test, {
 		"T-092: a diver mid-lunge covers exactly the cells its moving dive box meets in its hit window",
+		"T-229 mutation: a map holding the diver's box at its start fails the mid-lunge row",
 	})
-	test(
-		"T-092: a diver mid-lunge covers exactly the cells its moving dive box meets in its hit window",
-		function()
+	-- The mid-lunge row as a function of the diver's start on the floor (x, z; T-229: the pinned row keeps (12, -4) on the
+	-- pre-T-226 spike).
+	local function midLungeRow(x: number, z: number)
+		do
 			-- R-152: the lowered player dive root (2.2) too, at one lunge phase
 			local lowY = DiveMath.diveRootY(STAND_Y, 2)
 			for _, case in { { STAND_Y, -0.1 }, { STAND_Y, -0.25 }, { STAND_Y, 0 }, { lowY, -0.1 } } do
-				local start = Vector3.new(12, case[1], -4)
+				local start = Vector3.new(x, case[1], z)
 				local from = case[2]
 				local d = diver(start, from)
 				local cells = coverageOf({ d })
@@ -116,6 +118,48 @@ return function(test)
 				expect.truthy(red > 0, `from {from}: some red cells`)
 				expect.equal(mismatch, 0, `from {from}: map = brute force`)
 			end
+		end
+	end
+	test(
+		"T-092: a diver mid-lunge covers exactly the cells its moving dive box meets in its hit window",
+		function()
+			midLungeRow(12, -4)
+		end,
+		{ slow = true }
+	)
+	-- T-229 live twin. Scan (start x 12 .. 44 step 4 x z -12 / -4 / 4, the four lunge cases' dive / red cells counted;
+	-- 4:5x PM Dec 6): on the T-226 spike the lowered diver at (12, -4) is under every path (0 dive cells, the ball is
+	-- still high 15 studs past the net); every start from x 16 to x 40, at each z, has dive and red cells in all four
+	-- cases (x 44 z 4 loses the -0.25 lunge). The twin takes (20, -4), interior; the brute force runs on it as above.
+	test(
+		"T-092: a diver mid-lunge covers exactly the cells its moving dive box meets in its hit window (live ball)",
+		function()
+			midLungeRow(20, -4)
+		end,
+		{ slow = true }
+	)
+	-- T-229 mutant: the map holds a diver's box where the dive starts (StillpointMath.offsetAt 0 for a diver: no lunge)
+	-- -> the box the map tests is not the moving box the brute force sweeps; fails the pinned row and the twin. (Ignoring
+	-- the hit window instead changes nothing here: every spike reaches side B well inside the window.)
+	local function noLungeMutant(x: number, z: number)
+		local real = StillpointMath.offsetAt
+		StillpointMath.offsetAt = function(d, dt)
+			if d.dive then
+				return Vector3.zero
+			end
+			return real(d, dt)
+		end
+		local ok = pcall(midLungeRow, x, z)
+		StillpointMath.offsetAt = real
+		expect.equal(ok, false, "the mid-lunge row fails with the box held at the dive's start")
+	end
+	test("T-229 mutation: a map holding the diver's box at its start fails the mid-lunge row", function()
+		noLungeMutant(12, -4)
+	end, { slow = true })
+	test(
+		"T-229 mutation: a map holding the diver's box at its start fails the mid-lunge row (live ball)",
+		function()
+			noLungeMutant(20, -4)
 		end,
 		{ slow = true }
 	)

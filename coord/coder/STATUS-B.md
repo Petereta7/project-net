@@ -2753,3 +2753,52 @@ The reach audits (`auditReadCells` / `defenceCoverage`, recording only) ask the 
 - **Checks:** `check_all` **PASS: all 7 checks** (324 passed + 3156 cached + 0 unaffected + 5 pending = 3485; 24 of 311 specs
   affected). WARN: REVIEWS 38.1 KB > 30 KB (Architect's file). Default hash c266769b -> c266769b.
 - **No Studio** (tests only).
+
+### T-229 part 1 — IN PROGRESS, slice 3a of 3: Stillpoint ×3 + TeamDefence + ThreatRead live twins (Coder B)
+- **Claim:** e03a1b58, still open (slice 3b next). Same method as slices 1–2: the pinned row's body is a function of its scene; the
+  pinned row keeps the old scene under `SpikePre226`; the twin `<old name> (live ball)` runs the same assertions on today's Config.
+  All five pinned rows **fail** on the live ball (checked by emptying the SpikePre226 overrides, reverted), so each needed a re-found
+  scene. Scan specs / scan rows were temporary and are removed; results are in the spec comments.
+
+| row | pinned scene | live scene (scan) | mutant (pinned / live) |
+|---|---|---|---|
+| StillpointMap "coverage: behind the blocker blue, at a receiver's feet blue, empty corner red, out not drawn" | contact (−3, 13, 0) | contact **(−3, 15, 0)** (2225 blue / 1008 red). At (−3, 13) the blocker covers every drawn cell (2653 / 0) | `StillpointMath.prepare` drops block boxes: caught / caught |
+| StillpointAccuracy "a blocker frozen rising (vy +40 …) covers where it will be, not where it froze" | contact (−8, 15, 0) | contact **(−10.5, 17.5, 0)** (real box 1138 future; short box 653 future / 21 frozen) | `prepare` drops the motion (frozen map): caught / caught |
+| StillpointDive "T-092: a diver mid-lunge covers exactly the cells its moving dive box meets …" | diver start (12, −4) | start **(20, −4)** (dive cells 111–115 standing, 80 lowered; 0 mismatches vs brute force) | `offsetAt` 0 for a diver (no lunge): 57 / 200 mismatches, caught / caught |
+| TeamDefence "block window: one spike = blockPlan; a window centres the box on its crossing band" | set to (−4, STAND, −2), read y 17.5 | set to **(−6, STAND, −2), read y 20.25** (band 6.89 > the 6.8 box) | `blockPlanWindow` plans on the last spike only (no centring): fails at `crossAt`, caught / caught |
+| ThreatRead "R-184: mid0.3 Medium on the one ball: the read crossing is out of reach, no block on the read" | scene mid0.3Medium | scene **mid0.5Quick** | `Bot.MinBlockValue` 0 (the gate off): the read takes 2, caught / caught |
+
+- **Scans and findings:**
+  - **StillpointMap:** contact x −6 .. −1.5 × y 12 .. 18. The whole row passes at y 15 for every x, and at y 14 .. 16 around x −3.
+    The twin is interior on all sides.
+  - **StillpointAccuracy:** contact x −12 .. −1.5 × y 12 .. 19. On the live spike the short box's frozen region is **never vacated
+    from a contact closer than 9 studs to the net**. At x −8 .. −1.5 there are 0 cells blue only behind the frozen box at any y: the
+    ball arrives before the box has risen past it. From 9 .. 12 studs off the net and y ≥ 16 .. 17, all three counts are > 0. The
+    twin is a back-row-distance contact, interior on all sides.
+  - **StillpointDive:** start x 12 .. 44 × z −12 / −4 / 4. At x 12 the lowered diver is under every path (0 dive cells). Every
+    start from x 16 to x 40 at each z works (x 44 z 4 loses the −0.25 lunge). The twin is interior. Ignoring the hit window
+    (`diveWindow` open forever) was tried first and **is not a mutant here**: every spike reaches side B well inside the window, so
+    it changed nothing. The no-lunge mutant replaced it.
+  - **TeamDefence:** set landing x −2 .. −10 × z −6 .. 2 × read y 15 .. 21, then 0.25-stud steps around the hits. The live spike
+    crosses lower and flatter, so **at every read y ≤ 19.5 the four read depths span 2.5 .. 6.8 studs, under the 6.8 box** (the
+    T-127 scene: 5.24). The box then covers the whole band, so the centring only matters for reads near the set's apex: y 20 .. 20.5
+    at x −5.75 .. −6.5 (any z). Above y 20.6 the set never gets that high. That read is inside the spike sphere
+    (`BotBrain.humanHitY` 22.55). The twin is interior, but the band clears the box by only 0.09 stud.
+  - **ThreatRead:** every ThreatScenes scene, plus the middle taking the Quick at 0.4 / 0.45 / 0.55 / 0.6 of its flight (added
+    for the scan only). On the live spike mid0.3 Medium's read crossing is reachable (the read takes 1). **mid0.5 Quick is the
+    only scene** where nobody is taken on the read and the re-time stands (gap > 10), and it is narrow: at 0.45 the read takes 1;
+    at 0.55 a box gets within 9.47 of the crossing.
+  - Architect's call: the TeamDefence and ThreatRead twins guard their logic, but each sits on a thin band of today's ball. If the
+    band closes under a later ball change, they will need a re-find, not a fix.
+- **Files:** `tests/StillpointMap.spec.luau` (`coverageRow`, twin + 2 mutation rows), `tests/StillpointAccuracy.spec.luau`
+  (`risingBlocker` takes the contact, `risingRow`, twin + 2 mutation rows), `tests/StillpointDive.spec.luau` (`midLungeRow`, twin
+  + 2 mutation rows), `tests/TeamDefence.spec.luau` (`blockWindowRow`, twin + 2 mutation rows), `tests/ThreatRead.spec.luau`
+  (`outOfReachRow`, twin + 2 mutation rows). Each pinned mutation row is added to its spec's SpikePre226 list (and to BallTime1 for
+  TeamDefence, like its pinned row). No `src` change.
+- **Cost:** the StillpointDive twin and its 2 mutants are slow-tier rows (≈ 2 min for the twin; each mutant stops at its first
+  case, ≈ 50 s). The StillpointAccuracy twin + mutants are ≈ 25 s each, also slow tier.
+- **Checks:** `check_all` **PASS: all 7 checks** (399 passed + 3095 cached + 1 unaffected + 5 pending = 3500; 25 of 311 specs
+  affected). WARN: REVIEWS 38.1 KB > 30 KB (Architect's file). Default hash c266769b -> c266769b.
+- **Left in part 1 (slice 3b):** MatchLog 2, OneBall, PerfMinute, SetCall, TimeScale, JumpSet 1. Re-record the live counts for the
+  JumpSet / JumpSetTally MatchSim rows.
+- **No Studio** (tests only).

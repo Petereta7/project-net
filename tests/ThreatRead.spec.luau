@@ -111,6 +111,7 @@ return function(test)
 	-- T-226: rows replaying scenes / log cases / MatchSim counts found on the spike before T-226 (tests/SpikePre226)
 	test = require("./SpikePre226")(test, {
 		"R-184: mid0.3 Medium on the one ball: the read crossing is out of reach, no block on the read",
+		"T-229 mutation: Bot.MinBlockValue 0 fails the out-of-reach row",
 	})
 	-- R-184: every row runs on the one ball (T-155); R-186: at the live default.
 	test("T-148: every early attack meets a block in the air at its contact (60 fps)", function()
@@ -261,9 +262,9 @@ return function(test)
 		end
 	end)
 
-	test(
-		"R-184: mid0.3 Medium on the one ball: the read crossing is out of reach, no block on the read",
-		function()
+	-- The out-of-reach row as a function of its scene (T-229: the pinned row keeps mid0.3Medium on the pre-T-226 spike).
+	local function outOfReachRow(name: string)
+		do
 			local took = 0
 			local orig = BotBrain.takeoffBlock
 			BotBrain.takeoffBlock = function(w: BotBrain.World, team: string, pa: BotBrain.PredictedAttack)
@@ -273,14 +274,42 @@ return function(test)
 				end
 				return t
 			end
-			local ok, r = pcall(run, "mid0.3Medium", 60, 1)
+			local ok, r = pcall(run, name, 60, 1)
 			BotBrain.takeoffBlock = orig
 			assert(ok, r)
 			assert(r.contact ~= nil, "the scripted hitter spiked")
 			expect.equal(took, 0, "the block on the read takes nobody")
 			assert(readGap(r) > 10, `only the set-destination blocker's re-time: gap {readGap(r)}`)
 		end
+	end
+	test(
+		"R-184: mid0.3 Medium on the one ball: the read crossing is out of reach, no block on the read",
+		function()
+			outOfReachRow("mid0.3Medium")
+		end
 	)
+	-- T-229 live twin. Scan (every ThreatScenes scene, plus the middle taking the Quick at 0.4 / 0.45 / 0.55 / 0.6 of its
+	-- flight added for the scan only; 4:5x PM Dec 6): on the T-226 spike mid0.3 Medium's read crossing is reachable (the
+	-- block on the read takes 1). The only scene where nobody is taken on the read and the re-time stands (gap > 10) is
+	-- mid0.5 Quick, and it is a narrow one: at 0.45 the read takes 1, at 0.55 a box gets within 9.47 of the crossing.
+	test(
+		"R-184: mid0.3 Medium on the one ball: the read crossing is out of reach, no block on the read (live ball)",
+		function()
+			outOfReachRow("mid0.5Quick")
+		end
+	)
+	-- T-229 mutant: the MinBlockValue gate off (Bot.MinBlockValue 0: any block on the read is worth taking) -> the block on
+	-- the read takes 2 bots on both scenes.
+	local function noGateMutant(name: string)
+		local ok = pcall(Tune.withOverrides, { ["Bot.MinBlockValue"] = 0 }, outOfReachRow, name)
+		expect.equal(ok, false, "the out-of-reach row fails with the MinBlockValue gate off")
+	end
+	test("T-229 mutation: Bot.MinBlockValue 0 fails the out-of-reach row", function()
+		noGateMutant("mid0.3Medium")
+	end)
+	test("T-229 mutation: Bot.MinBlockValue 0 fails the out-of-reach row (live ball)", function()
+		noGateMutant("mid0.5Quick")
+	end)
 
 	test("A-147 mutation: re-time only (any block task counts) leaves no box on the read crossing", function()
 		BotDriver._retimeOnlyForTests = true

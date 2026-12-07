@@ -25,6 +25,7 @@ return function(test)
 	-- T-226: rows replaying scenes / log cases / MatchSim counts found on the spike before T-226 (tests/SpikePre226)
 	test = require("./SpikePre226")(test, {
 		"coverage: behind the blocker blue, at a receiver's feet blue, empty corner red, out not drawn",
+		"T-229 mutation: a map without block boxes fails the coverage row",
 	})
 	test = require("./BallTime1")(test, {
 		"buildSpikeTo lands on 3 targets at full spike speed (1e-2)",
@@ -116,9 +117,10 @@ return function(test)
 		)
 	end)
 
-	test(
-		"coverage: behind the blocker blue, at a receiver's feet blue, empty corner red, out not drawn",
-		function()
+	-- The coverage row as a function of the hitter's contact (T-229: the pinned row keeps CONTACT on the pre-T-226 spike;
+	-- the corner path starts 10 studs to the side of the contact).
+	local function coverageRow(contact: Vector3)
+		do
 			local blocker = Vector3.new(
 				Config.Techniques.Stillpoint.DummyBlockerX,
 				Config.Techniques.Stillpoint.DummyBlockerRootY,
@@ -131,7 +133,7 @@ return function(test)
 			}
 			local function cellAt(x: number, z: number): StillpointMath.Cell?
 				local target = Vector3.new(x, 0, z)
-				local traj = TouchMath.buildSpikeTo(CONTACT, target, 1, SIDE_A)
+				local traj = TouchMath.buildSpikeTo(contact, target, 1, SIDE_A)
 				if not traj then
 					return nil
 				end
@@ -146,7 +148,7 @@ return function(test)
 			expect.truthy(feet.covered, "at the receiver's feet -> covered")
 			-- (that path also clips the blocker's hands near the net; the receiver alone covers it too)
 			local feetTraj =
-				TouchMath.buildSpikeTo(CONTACT, Vector3.new(34.5, 0, 12), 1, SIDE_A) :: Trajectory.Trajectory
+				TouchMath.buildSpikeTo(contact, Vector3.new(34.5, 0, 12), 1, SIDE_A) :: Trajectory.Trajectory
 			expect.equal(
 				StillpointMath.pathCoveredBy(
 					feetTraj,
@@ -159,7 +161,7 @@ return function(test)
 			-- Most paths from a contact straight in front of the blocker clip its hands; from a contact 10 studs to the side
 			-- the far corner is open.
 			local cornerTraj = TouchMath.buildSpikeTo(
-				Vector3.new(-3, 13, 10),
+				contact + Vector3.new(0, 0, 10),
 				Vector3.new(58.5, 0, -28),
 				1,
 				SIDE_A
@@ -172,7 +174,7 @@ return function(test)
 			)
 			-- The full map: no out-of-bounds cell drawn, and both colours present.
 			local start = os.clock()
-			local map = StillpointMath.coverage(CONTACT, SIDE_A, 1, defenders, 1)
+			local map = StillpointMath.coverage(contact, SIDE_A, 1, defenders, 1)
 			local ms = (os.clock() - start) * 1000
 			print(string.format("    coverage: %d cells drawn in %.1f ms (Lune)", #map, ms))
 			local blue, red = 0, 0
@@ -187,7 +189,50 @@ return function(test)
 			expect.truthy(blue > 0 and red > 0, `both colours ({blue} blue / {red} red)`)
 			expect.truthy(#map < #StillpointMath.cellCentres(SIDE_A, 1), "the net shadow isn't drawn")
 		end
+	end
+	test(
+		"coverage: behind the blocker blue, at a receiver's feet blue, empty corner red, out not drawn",
+		function()
+			coverageRow(CONTACT)
+		end
 	)
+	-- T-229 live twin. Scan (contact x -6 .. -1.5 step 1.5 x y 12 .. 18 step 1, z 0, 4:5x PM Dec 6): on the T-226 spike
+	-- the blocker in front of CONTACT (y 13) covers every drawn cell (2653 blue / 0 red); the whole row passes at y 15 for
+	-- every x and at y 14 .. 16 around x -3 (red 28 .. 2034). The twin takes (-3, 15, 0), interior on all sides.
+	local LIVE_CONTACT = Vector3.new(-3, 15, 0)
+	test(
+		"coverage: behind the blocker blue, at a receiver's feet blue, empty corner red, out not drawn (live ball)",
+		function()
+			coverageRow(LIVE_CONTACT)
+		end
+	)
+	-- T-229 mutant: a map that drops every block box (StillpointMath.prepare without the "block" kind) -> the cell behind
+	-- the blocker is no longer "block"; fails the pinned row and the twin.
+	local function noBlockMutant(contact: Vector3)
+		local real = StillpointMath.prepare
+		StillpointMath.prepare = function(defenders, blockSafety)
+			local out = real(defenders, blockSafety)
+			for _, d in out do
+				local kept = {}
+				for _, b in d.boxes do
+					if b.kind ~= "block" then
+						table.insert(kept, b)
+					end
+				end
+				d.boxes = kept
+			end
+			return out
+		end
+		local ok = pcall(coverageRow, contact)
+		StillpointMath.prepare = real
+		expect.equal(ok, false, "the coverage row fails without block boxes")
+	end
+	test("T-229 mutation: a map without block boxes fails the coverage row", function()
+		noBlockMutant(CONTACT)
+	end)
+	test("T-229 mutation: a map without block boxes fails the coverage row (live ball)", function()
+		noBlockMutant(LIVE_CONTACT)
+	end)
 
 	test("coverage: an inactive blocker's block box doesn't count", function()
 		local blocker = Vector3.new(
