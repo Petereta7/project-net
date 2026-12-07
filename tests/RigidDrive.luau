@@ -131,7 +131,14 @@ export type Frame = {
 	-- layered frame, else the step-close's / the hold's own ankles (the let-go's plain pose); a planted foot's drawn
 	-- move minus its plan's move is its skate (the designed far-foot slide and give-way move the plan, not the skate)
 	plan: { [string]: Vector3 },
-	stats: { layers: number, noProgress: number, letGo: number, anchor: number, guard: number },
+	stats: {
+		layers: number,
+		noProgress: number,
+		letGo: number,
+		anchor: number,
+		guard: number,
+		rigidLetGo: number,
+	},
 	ms: number,
 }
 
@@ -153,6 +160,12 @@ export type Opts = {
 	noAppliedCap: boolean?,
 	noLegCap: boolean?, -- A-219 mutant: the rigid hips don't hold the legs (only the Root cap)
 	noBodyRate: boolean?, -- A-219 mutant: the body layer gets no last weight (its leg-rate bisection off, an old caller)
+	-- A-220 (the live hand-off, Q-169): the press is let go `release` frames after the touch frame (no plan from then:
+	-- BodyAnimator's hold change, clearRc keeping the body) and the touch arrives `echo` frames after it (one RTT; with
+	-- the press gone it holds no platform). nil: both at the touch frame (the offline rows' touch).
+	release: number?,
+	echo: number?,
+	snapLetGo: boolean?, -- A-220 mutant: the old let-go (the body's shift and the rigid Root drop back in one frame)
 }
 
 -- One run of the layer on `traj` at `fps`. Returns every frame from T0 (frames with no layer at all still listed, w 0).
@@ -181,6 +194,7 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 	local reachSolve: { [string]: { number } } = {}
 	local hit: { at: number, w0: number }? = nil
 	local touchT: number? = nil
+	local touchI: number? = nil -- A-220: the touch frame (the echo / release count from it)
 	local endAt: number? = nil
 	local function clearRc(keepBody: boolean?)
 		table.clear(st :: any)
@@ -200,28 +214,46 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 			local a = Trajectory.positionAt(traj, t - dt)
 			local b = Trajectory.positionAt(traj, t)
 			if TouchMath.receiveSweepFraction(a, b, root, 1, 0) then
-				touchT = t
-				hit = { at = t, w0 = reachW }
+				touchT, touchI = t, i
 				endAt = t + (o.tail or 0.5)
 			end
 		end
+		if touchI and i == touchI + (o.echo or 0) then
+			hit = { at = t, w0 = reachW } -- the touch (BodyAnimator: keepReceive / startOneShot's reachHit)
+		end
+		local released = touchI ~= nil and i >= (touchI :: number) + (o.release or 0)
 		local want, bodyW, planLive, planned = 0, 0, false, false
+		local bodyHeld = false -- A-220: a receive touch with a platform holds the body layer; else it releases
 		local tcRaw: number? = nil
 		if hit then
 			local h = hit :: { at: number, w0: number }
 			local since = t - h.at
-			local life = dt + math.max(p.IkRelease, p.BodyRelease)
-			if since >= life or rcTarget == nil then
+			local rcHit = rcTarget ~= nil
+			bodyHeld = rcHit
+			local life = if rcHit then dt + math.max(p.IkRelease, p.BodyRelease) else release
+			if since >= life then
 				hit = nil
-				clearRc()
-			else
+				bodyHeld = false
+				if rcHit then
+					if o.snapLetGo then
+						clearRc()
+					else
+						clearRc(true)
+						if rcBody then
+							rcBody.bw = 0
+						end
+					end
+				end
+			elseif rcHit then
 				want = h.w0 * ReceiveContact.ikWeight(t, h.at, dt, p)
 				if rcBody then
 					bodyW = rcBody.bw * ReceiveContact.bodyWeight(t, h.at, dt, p)
 				end
+			else
+				want = ArmReach.postWeight(h.w0, since, release) -- the echo after the press is gone: T-161's hold
 			end
 		end
-		if not hit and touchT == nil then
+		if not hit and not released then
 			local entryT = if o.armAt and t >= o.armAt
 				then ReceiveContact.entryTime(traj, t, root, 1, p.Horizon, p.ScanStep)
 				else nil
@@ -258,11 +290,11 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 				endAt = t + (o.tail or 0.5) -- passed untouched
 			end
 		elseif not hit then
-			-- after the touch's hold: no contact ahead (the ball is going away): the layer lets go
+			-- after the touch's hold or the press let go: no contact ahead: the layer lets go
 			clearRc(true)
 		end
 		reachW = if hit then want else ArmReach.stepWeight(reachW, want, dt, release)
-		if rcBody and bodyW <= 1e-4 and not hit then
+		if rcBody and bodyW <= 1e-4 and not (if o.snapLetGo then hit ~= nil else bodyHeld) then
 			rcBody.bw = ReceiveContact.releaseStep(rcBody.bw, dt, p)
 			bodyW = rcBody.bw
 		end
@@ -305,6 +337,17 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 				rcBody.base = PoseMath.anklePoints(pose, legs.hipHalfWidth, legs.thigh, legs.shin)
 			end
 			local c0 = os.clock()
+			local bprev = rcBody.prev
+			if o.snapLetGo and bprev and not (bodyW > 1e-4) then
+				-- the mutant: the let-go forgets the shift (the old legs-only let-go: the Root drops back at once)
+				bprev = {
+					shift = Vector3.zero,
+					want = Vector3.zero,
+					pose = bprev.pose,
+					step = bprev.step,
+					w = bprev.w,
+				}
+			end
 			local out, info = ReceiveContact.body(
 				pose,
 				rcBody.b,
@@ -313,7 +356,7 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 				legs,
 				feetBase or rcBody.base,
 				p,
-				rcBody.prev,
+				bprev,
 				dt
 			)
 			ms += (os.clock() - c0) * 1000
@@ -344,11 +387,28 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 		local missOut: number? = nil
 		if w <= 1e-3 or rcTarget == nil then
 			table.clear(reachSolve)
-			rcK, rcRoot, rcApplied = nil, nil, nil
-			if rcHip then
+			rcK, rcApplied = nil, nil
+			if rcHip and o.snapLetGo then
+				rcRoot = nil
 				local s = ReceiveContact.rateLimit(rcHip :: Vector3, Vector3.zero, p.HipStep, dt)
 				rcHip = if s.Magnitude > 1e-6 then s else nil
 				pose = ArmReach.hipsShifted(pose, s, legs)
+			elseif rcHip then
+				-- A-220: BodyAnimator's letGoHips (ArmReach.rigidLetGo, carried)
+				local c1 = os.clock()
+				local out, s, r = ArmReach.rigidLetGo(pose, rcHip :: Vector3, legs, p.HipStep * dt, {
+					root = rcRoot,
+					legs = rcLegs,
+					layered = rcLayered,
+					legBar = ReceiveContact.legBar(dt, p),
+				})
+				ms += (os.clock() - c1) * 1000
+				local home = not (s.Magnitude > 1e-6)
+				rcHip = if home then nil else s
+				rcRoot = if home then nil else r
+				pose = out
+			else
+				rcRoot = nil
 			end
 		elseif o.perHand then
 			-- Rigid 0: the spine leans by its budget share, both hands aim (solvePlatform), each angle stepLimit-ed
@@ -460,6 +520,7 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 				letGo = b1.letGo - b0.letGo,
 				anchor = r1.anchor - r0.anchor,
 				guard = r1.guard - r0.guard,
+				rigidLetGo = r1.letGo - r0.letGo,
 			},
 			ms = ms,
 		})

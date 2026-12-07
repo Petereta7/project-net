@@ -1511,11 +1511,23 @@ local function armReach(
 		if last == nil then
 			return p
 		end
-		local s = if skip then last else ReceiveContact.rateLimit(last, Vector3.zero, hipStep, dt)
-		st.rcHip = if s.Magnitude > 1e-6 then s else nil
-		st.rcK, st.rcRoot, st.rcApplied = nil, nil, nil
-		st.rcLegs, st.rcLayered = nil, nil
-		return ArmReach.hipsShifted(p, s, rigidLegs())
+		st.rcK, st.rcApplied = nil, nil
+		if skip then
+			return ArmReach.hipsShifted(p, last, rigidLegs()) -- R-216: a throttled frame keeps last frame's hips
+		end
+		-- A-220: the final Root offset (the shift + the legs' re-pin drop) eases back at HipStep from last frame's, the
+		-- legs <= LegRate (ArmReach.rigidLetGo, the rigid hips' own caps), carried frame to frame until the shift is home
+		local out, s, root = ArmReach.rigidLetGo(p, last, rigidLegs(), hipStep * dt, {
+			root = st.rcRoot,
+			legs = st.rcLegs,
+			layered = st.rcLayered,
+			legBar = ReceiveContact.legBar(dt, rcP or ANIM.ReceiveContact),
+		})
+		local home = not (s.Magnitude > 1e-6)
+		st.rcHip = if home then nil else s
+		st.rcRoot = if home then nil else root
+		st.rcLegs, st.rcLayered = if home then nil else out, if home then nil else p
+		return out
 	end
 	local torso: CFrame? = nil
 	local function torsoCF(): CFrame
@@ -1526,6 +1538,7 @@ local function armReach(
 	local want = 0
 	local bodyW = 0 -- T-202 part 2b: the body layer's weight this frame
 	local planLive = false -- T-208 part A step 2: the receive contact is still ahead this frame (the shuffle holds)
+	local bodyHeld = false -- A-220: a receive touch holds the body layer (its weight from the touch); else it releases
 	local hit = st.reachHit
 	if hit then
 		st.rcNudge = nil -- T-202 item 7: the touch came; the renderer releases what it drew
@@ -1536,11 +1549,18 @@ local function armReach(
 		-- T-202: a receive touch with a platform target holds it at full weight to the touch + one frame, then lets go
 		-- over IkRelease (ReceiveContact.ikWeight); the target stays where the ball met the forearms
 		local rcHit = rcP ~= nil and hit.mode == "Receive" and st.rcTarget ~= nil
+		bodyHeld = rcHit
 		local life = if rcHit and rcP then dt + math.max(rcP.IkRelease, rcP.BodyRelease) else release
 		if since >= life or hit.pos == nil then
 			st.reachHit, hit = nil, nil
 			if rcHit then
-				clearRc(st)
+				-- A-220: the body layer and the rigid hips let go on from where they are (HipStep / LegRate), not at once
+				clearRc(st, true)
+				local held = st.rcBody
+				if held then
+					held.bw = 0
+				end
+				bodyHeld = false
 			end
 		else
 			want = if rcHit and rcP
@@ -1697,9 +1717,10 @@ local function armReach(
 	end
 	st.reachW = if hit then want else ArmReach.stepWeight(st.reachW, want, dt, release)
 	local lastBody = st.rcBody
-	if lastBody and bodyW <= 1e-4 and not hit then
+	if lastBody and bodyW <= 1e-4 and not bodyHeld then
 		-- T-202 part 2b: no contact ahead any more (a ball that passed, a hold change): the lunge lets go over
-		-- BodyRelease instead of snapping; never in the air (the layer plants the feet)
+		-- BodyRelease instead of snapping; never in the air (the layer plants the feet). A-220: also under a touch that
+		-- holds no platform (the echo after the press was let go: the weight would drop to 0 in one frame)
 		if rcP == nil or st.source:airborne() then
 			st.rcBody = nil -- in the air the layer (planted feet) lets go at once
 		else

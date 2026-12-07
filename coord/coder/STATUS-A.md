@@ -8553,3 +8553,47 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 7 checks (693 s; step 4 local; cache + affected 39 of 313 specs)`;
   `test_all: PASS 478 passed + 3097 cached + 1 unaffected + 2 pending = the plain count (3578)`.
 - **Next (A):** T-202's 2-client remote-human strip (R-223 item 2 waits on Q-172).
+
+### T-208 let-go (A-220) — the receive layer lets go at HipStep / LegRate: the live one-frame snap is gone on Rigid 0; row 72 (live-shaped, release +1 / echo +3) green with its snap mutant (Coder A)
+- **Cause (Q-169's 0.6–1.0 stud snap):** (1) `ReceiveContact.body` at weight 0 returned the plain pose: the hips' shift (the Root
+  offset) dropped to zero in one frame (only the legs were capped); (2) BodyAnimator released the body's weight only with no hit, so the
+  touch echo arriving after the press release (it holds no platform: `rcTarget` already cleared) put the weight at 0 at once; (3) the
+  touch's hold end called `clearRc(st)` and dropped the body and the rigid hips outright; (4) the rigid let-go eased only the shift and
+  dropped the carried Root, so the legs' re-pin drop jumped.
+- **Fix (client pose only):**
+  - `ReceiveContact.body`: a let-go whose shift (or weight) is still on eases it back at **HipStep** (time-based) through the layer at
+    weight 0 (feet planted, a stepped foot comes home with the hips); while the weight falls, the A-219 progress bisection also holds the
+    **drawn Root ≤ HipStep · dt**; when no progress fits the legs (the known no-progress case), the Root alone is bisected and capLegs
+    holds the legs.
+  - `ArmReach.rigidLetGo` (new) + `capRoot` (rigidReceive's Root / legs cap, extracted, unchanged): from the **anchor** toward none by
+    the largest fraction within HipStep and the legs' bar, carried (`rcRoot`, `rcLegs`, `rcLayered`) until home. `anchorShift`: with a
+    carried Root the anchor is the shift whose drawn Root (the legs' drop included, 4 fixed-point rounds) *is* last frame's; before, the
+    anchor added this frame's drop on top and sank (−1.07 → −1.94 in 2 frames at 30 fps on a flat ball). Without a carried Root: as before
+    (ArmReach row 16 / ReceiveContact row 52d bit-identical).
+  - BodyAnimator: `letGoHips` → `rigidLetGo`; the body releases unless a platform touch holds it (`bodyHeld`); the hold's end keeps
+    the body (bw 0) and the rigid hips to let go. RigidDrive mirrors all of it, plus `release` / `echo` (the live hand-off) and the
+    `snapLetGo` mutant (the old code paths).
+- **Row 72** (36 cases incl. armed / flat / re-pick, release +1 frame, echo +3 frames at 60, in time at 30 / 144; hips from the release,
+  net of the step-close's planned step back; legs from the touch):
+
+  | fps | Rigid 0 hips (bar) | Rigid 0 legs (bar) | Rigid 1 hips | Rigid 1 legs | snap mutant hips (R0 / R1) |
+  |---|---|---|---|---|---|
+  | 30 | 0.200 (0.200) | 24.00 (24) | 0.328 | 31.6 | 1.556 / 1.647 |
+  | 60 | 0.100 (0.100) | 12.00 (12) | 0.133 | 19.5 | 1.556 / 1.616 |
+  | 144 | 0.042 (0.042) | 5.00 (5) | 0.112 | 9.1 | 1.562 / 1.589 |
+
+  **Asserted on Rigid 0 (live)**; Rigid 1 asserted under a third of the snap, printed otherwise. **Rigid 1 residuals** (off live):
+  the release frame on wide / flat-right balls (a leg at its reach: the anchor can't hold last frame's Root) and the step-close's step
+  back (its own knees 31.6° at 30 fps, its travel 0.383 / frame at HipSpeed by spec): that is the `hipsShifted` re-pin of **R-223 item 4
+  (A-224 (2), gated)**; not built further here.
+- **Other rows:** ReceiveRigidRows 13 / 13 (66, 66b, 67, 67b, 68, 68b, 68c, 68d, 69, 70, 70a, 71, 72), ArmReach 18 / 18, ReceiveContact
+  70 / 70 (row 53's needles: `rigidLetGo`, `not bodyHeld`, the hold end keeping the body). R-223 readouts moved: 68d skate unchanged
+  (0.000 / 0.000 / 0.116); **layer solves ≤ 19 a frame (was 10)** from the let-go's Root bisection; Rigid 0 Lune mean 0.22–0.28 ms
+  (was 0.18–0.20); row 70 (Rigid 1) skate 0.510 / 0.114 / 0.249 (was 0.304 / 0.102 / 0.425): the 30 fps worst is one serve receive
+  (bot 5) under the anchor; item 4's re-pin.
+- **Hash / Studio:** client pose only; default hash **c266769b unchanged** (record refreshed: inputs b14afd7cb015, others' Config / TuneList moved, play identical). No Studio (the live re-measure rides the one-step re-shoot after
+  A-216 items 2 + 3).
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 7 checks (928 s; step 4 local; cache + affected 61 of 315 specs)`;
+  `test_all: PASS 698 passed + 2900 cached + 1 unaffected + 2 pending = the plain count (3601)`.
+- **Next (A):** R-223 item 2 per A-224 (1) (Rigid 0: the first layer frame from the plain ankles + the clamped re-plant), then A-216
+  items 2 + 3.

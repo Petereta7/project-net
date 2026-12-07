@@ -4397,7 +4397,13 @@ return function(test)
 			has("st.rcLegs = pose -- A-219 (2)")
 			has('"rcLegs", -- A-219 (2)')
 			has("st.rcLegs, st.rcLayered = nil, nil")
-			has("ReceiveContact.rateLimit(last, Vector3.zero, hipStep, dt)") -- A-217: the let-go at HipStep
+			has("ArmReach.rigidLetGo(p, last, rigidLegs(), hipStep * dt, {") -- A-220: the let-go's Root at HipStep, carried
+			-- A-220: a touch that holds no platform (the echo after the press was let go) doesn't stop the body's release,
+			-- and the touch's hold ends into the let-go (the body kept at weight 0), not a dropped body
+			has("if lastBody and bodyW <= 1e-4 and not bodyHeld then")
+			has(
+				"clearRc(st, true)\n\t\t\t\tlocal held = st.rcBody\n\t\t\t\tif held then\n\t\t\t\t\theld.bw = 0"
+			)
 			has("ReceiveContact.capArms(pose, st.rcApplied or preArms, math.min(cap, PoseGuard.STEP_MAX))") -- A-217 item 3 (c)
 			has("ReceiveContact.elbowHold(pose),") -- A-217 item 1
 			has('"rcK", -- A-217')

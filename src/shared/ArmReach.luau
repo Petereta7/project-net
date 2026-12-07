@@ -69,8 +69,9 @@ local BOTH: { Side } = table.freeze({ "Left", "Right" }) :: any
 local RIGHT_ONLY: { Side } = table.freeze({ "Right" }) :: any
 local lastIterations = 0 -- test readout (_iterationsForTests): the steps the last solve took
 -- R-223 test readout (_rigidStatsForTests): running counts of rigidReceive's leg-rate fallbacks (anchor: the anchor
--- itself over the legs' cap, the Root cap alone picks the shift; guard: the last capLegs fired)
-local rigidStats = { anchor = 0, guard = 0 }
+-- itself over the legs' cap, the Root cap alone picks the shift; guard: the last capLegs fired; letGo: A-220's
+-- rigidLetGo took the plain eased shift)
+local rigidStats = { anchor = 0, guard = 0, letGo = 0 }
 
 -- Which arms reach in each mode (the spike's hitting hand is the right one: Poses.SpikeCocked).
 ArmReach.Arms =
@@ -932,6 +933,111 @@ function ArmReach.hipsShifted(pose: Pose, shift: Vector3, legs: RigidLegs): Pose
 	}
 	return PoseMath.footPlant(PoseMath.pinFeet(moved, feet, 1))
 end
+local function rootY(p: Pose): Vector3
+	return (p.Root or EMPTY).offset or Vector3.zero
+end
+local ANCHOR_ROUNDS = 4 -- A-220: fixed-point rounds for the shift that keeps last frame's Root (anchorShift)
+-- A-220: the shift whose drawn Root (the shift + the legs' re-pin drop, hipsShifted) is last frame's `prevRoot` as near
+-- as a few fixed-point rounds get it (the drop changes slowly with the shift): the shift alone would add this frame's
+-- drop on top of the one already in `prevRoot`, and the anchor would sink frame after frame.
+local function anchorShift(pose: Pose, prevRoot: Vector3, legs: RigidLegs): (Vector3, Pose)
+	local base = rootY(pose)
+	local sh = prevRoot - base
+	local b = ArmReach.hipsShifted(pose, sh, legs)
+	for _ = 1, ANCHOR_ROUNDS do
+		local err = prevRoot - rootY(b)
+		if err.Magnitude <= 1e-4 then
+			break
+		end
+		local next = sh + err
+		local nb = ArmReach.hipsShifted(pose, next, legs)
+		if (prevRoot - rootY(nb)).Magnitude >= err.Magnitude then
+			break -- no better (a leg at its reach): keep the last
+		end
+		sh, b = next, nb
+	end
+	return sh, b
+end
+-- A-217 item 3 (b) / A-219 (2): `body` (= `pose` with the hips moved by `shift`) with its final Root offset moved <= maxMove
+-- from last frame's (c.root, else the layered pose + prevShift) and its legs <= max(legBar, the layered pose's own step)
+-- from c.legs; returns the shift kept and its pose. Shared by rigidReceive and its let-go (rigidLetGo).
+local function capRoot(
+	pose: Pose,
+	shift: Vector3,
+	body: Pose,
+	legs: RigidLegs,
+	prevShift: Vector3,
+	maxMove: number,
+	c: RigidCarry
+): (Vector3, Pose)
+	-- A-217 item 3 (b): the final Root offset (the layered pose's + the shift + the legs' re-pin drop) moves <= maxMove
+	-- from last frame's; the shift is taken back toward the one that cancels the layered pose's own move (bisection on
+	-- the fraction kept) until it does. With no carried Root: from the layered pose + prevShift.
+	local cap = math.max(maxMove, 0)
+	local prevRoot = c.root or (rootY(pose) + prevShift)
+	-- A-219 (2): and the legs' step from last frame's drawn legs <= max(legBar, the layered pose's own step)
+	local legsPrev, legBar = c.legs, c.legBar
+	local legCap = math.huge
+	if legsPrev and legBar and legBar == legBar then
+		local own = if c.layered then ReceiveContact.legStep(c.layered, pose) else 0
+		legCap = math.max(legBar, own) + 1e-6
+	end
+	local withLegs = legCap < math.huge
+	local function over(b: Pose): number
+		local o = (rootY(b) - prevRoot).Magnitude - cap
+		if withLegs then
+			o = math.max(o, ReceiveContact.legStep(legsPrev :: Pose, b) - legCap)
+		end
+		return o
+	end
+	if over(body) > 1e-9 then
+		-- the anchor: the shift that keeps last frame's Root (A-220: with a carried Root the legs' re-pin drop is
+		-- counted, anchorShift; without one, prevShift itself)
+		local hold, b0
+		if c.root then
+			hold, b0 = anchorShift(pose, prevRoot, legs)
+		else
+			hold = prevRoot - rootY(pose)
+			b0 = ArmReach.hipsShifted(pose, hold, legs)
+		end
+		local function at(f: number): (Vector3, Pose)
+			if f <= 0 then
+				return hold, b0
+			end
+			local sh = hold + (shift - hold) * f
+			return sh, ArmReach.hipsShifted(pose, sh, legs)
+		end
+		local s0 = hold
+		if withLegs and over(b0) > 1e-9 then
+			-- the anchor itself turns a leg past the cap (the layered legs and the kept Root disagree): the Root cap
+			-- alone picks the shift, and capLegs below holds the legs
+			withLegs = false
+			rigidStats.anchor += 1
+		end
+		if over(b0) <= 1e-9 then
+			local lo, hi = 0, 1
+			for _ = 1, RIGID_SEARCH + 2 do
+				local m = (lo + hi) / 2
+				local _, bm = at(m)
+				if over(bm) <= 1e-9 then
+					lo = m
+				else
+					hi = m
+				end
+			end
+			shift, body = at(lo)
+		else
+			shift, body = s0, b0
+		end
+	end
+	if legCap < math.huge and ReceiveContact.legStep(legsPrev :: Pose, body) > legCap then
+		-- A-219 (2), the last guard: each leg lags toward its re-pinned angles (one fraction per leg; the Root and the
+		-- torso stay, so the platform solve below is unchanged)
+		body = ReceiveContact.capLegs(body, legsPrev, legCap - 1e-6)
+		rigidStats.guard += 1
+	end
+	return shift, body
+end
 function ArmReach.rigidReceive(
 	rootCF: CFrame,
 	pose: Pose,
@@ -1015,76 +1121,97 @@ function ArmReach.rigidReceive(
 	else
 		k = prevK or 1
 	end
-	local function rootY(p: Pose): Vector3
-		return (p.Root or EMPTY).offset or Vector3.zero
-	end
 	local shift = want * (k * w)
 	local body = ArmReach.hipsShifted(pose, shift, legs)
 	if prevShift and maxMove then
-		-- A-217 item 3 (b): the final Root offset (the layered pose's + the shift + the legs' re-pin drop) moves <= maxMove
-		-- from last frame's; the shift is taken back toward the one that cancels the layered pose's own move (bisection on
-		-- the fraction kept) until it does. With no carried Root: from the layered pose + prevShift.
-		local cap = math.max(maxMove, 0)
-		local prevRoot = c.root or (rootY(pose) + prevShift)
-		-- A-219 (2): and the legs' step from last frame's drawn legs <= max(legBar, the layered pose's own step)
-		local legsPrev, legBar = c.legs, c.legBar
-		local legCap = math.huge
-		if legsPrev and legBar and legBar == legBar then
-			local own = if c.layered then ReceiveContact.legStep(c.layered, pose) else 0
-			legCap = math.max(legBar, own) + 1e-6
-		end
-		local withLegs = legCap < math.huge
-		local function over(b: Pose): number
-			local o = (rootY(b) - prevRoot).Magnitude - cap
-			if withLegs then
-				o = math.max(o, ReceiveContact.legStep(legsPrev :: Pose, b) - legCap)
-			end
-			return o
-		end
-		if over(body) > 1e-9 then
-			-- the anchor: the shift that keeps last frame's Root (as far as the shift can: the legs' drop may add)
-			local hold = prevRoot - rootY(pose)
-			local function at(f: number): (Vector3, Pose)
-				local sh = hold + (shift - hold) * f
-				return sh, ArmReach.hipsShifted(pose, sh, legs)
-			end
-			local s0, b0 = at(0)
-			if withLegs and over(b0) > 1e-9 then
-				-- the anchor itself turns a leg past the cap (the layered legs and the kept Root disagree): the Root cap
-				-- alone picks the shift, and capLegs below holds the legs
-				withLegs = false
-				rigidStats.anchor += 1
-			end
-			if over(b0) <= 1e-9 then
-				local lo, hi = 0, 1
-				for _ = 1, RIGID_SEARCH + 2 do
-					local m = (lo + hi) / 2
-					local _, bm = at(m)
-					if over(bm) <= 1e-9 then
-						lo = m
-					else
-						hi = m
-					end
-				end
-				shift, body = at(lo)
-			else
-				shift, body = s0, b0
-			end
-		end
-		if legCap < math.huge and ReceiveContact.legStep(legsPrev :: Pose, body) > legCap then
-			-- A-219 (2), the last guard: each leg lags toward its re-pinned angles (one fraction per leg; the Root and the
-			-- torso stay, so the platform solve below is unchanged)
-			body = ReceiveContact.capLegs(body, legsPrev, legCap - 1e-6)
-			rigidStats.guard += 1
-		end
+		shift, body = capRoot(pose, shift, body, legs, prevShift, maxMove, c)
 	end
 	local torso1 = ArmReach.torsoFrame(rootCF, body, rig)
 	local solved, miss, step, _, skew = ArmReach.solveRigidPlatform(torso1, body, target, rig, proximal, true)
 	return body, solved, { shift = shift, miss = miss, step = step, skew = skew, k = k, root = rootY(body) }
 end
 
+-- A-220: the rigid hips' let-go (a frame with no rigid solve: the weight gone, the contact cleared, a hold change): the
+-- shift goes from the anchor (anchorShift: the one whose drawn Root is last frame's, carry.root; nil: the pose +
+-- prevShift) toward none by the largest fraction this frame (bisection) that keeps the final Root offset (the shift +
+-- the legs' re-pin drop) within maxMove of last frame's (never worse than the anchor's own miss) and
+-- the legs within max(legBar, the layered pose's own step) of carry.legs, as rigidReceive's caps (when keeping the shift
+-- itself already turns a leg past it, the Root alone; capLegs then holds the legs). No fraction fits: the anchor eased
+-- by maxMove instead (counted: letGo). Returns the pose, the shift kept and the final Root offset.
+function ArmReach.rigidLetGo(
+	pose: Pose,
+	prevShift: Vector3,
+	legs: RigidLegs,
+	maxMove: number,
+	carry: RigidCarry?
+): (Pose, Vector3, Vector3)
+	local cap = if maxMove == maxMove then math.max(maxMove, 0) else 0
+	local c: RigidCarry = carry or {} :: RigidCarry
+	local prevRoot = c.root or (rootY(pose) + prevShift)
+	local legsPrev, legBar = c.legs, c.legBar
+	local legCap = math.huge
+	if legsPrev and legBar and legBar == legBar then
+		local own = if c.layered then ReceiveContact.legStep(c.layered, pose) else 0
+		legCap = math.max(legBar, own) + 1e-6
+	end
+	local withLegs = legCap < math.huge
+	local function over(b: Pose): number
+		local o = (rootY(b) - prevRoot).Magnitude - cap
+		if withLegs then
+			o = math.max(o, ReceiveContact.legStep(legsPrev :: Pose, b) - legCap)
+		end
+		return o
+	end
+	local shift, body = Vector3.zero, pose
+	if over(body) > 1e-9 then
+		-- from the anchor (the shift that keeps last frame's Root, the drop counted) toward none
+		local s0, b0
+		if c.root then
+			s0, b0 = anchorShift(pose, prevRoot, legs)
+		else
+			s0 = prevShift
+			b0 = ArmReach.hipsShifted(pose, s0, legs)
+		end
+		local function at(f: number): (Vector3, Pose)
+			if f <= 0 then
+				return s0, b0
+			end
+			local sh = s0 * (1 - f)
+			return sh, ArmReach.hipsShifted(pose, sh, legs)
+		end
+		if withLegs and over(b0) > 1e-9 then
+			withLegs = false
+			rigidStats.anchor += 1
+		end
+		-- the anchor's own miss (a leg at its reach) is not this frame's move: never worse than it
+		local slack = math.max(over(b0), 0)
+		local lo, hi = 0, 1
+		local keptS, keptB = s0, b0
+		for _ = 1, RIGID_SEARCH + 2 do
+			local m = (lo + hi) / 2
+			local sm, bm = at(m)
+			if over(bm) <= slack + 1e-9 then
+				lo, keptS, keptB = m, sm, bm
+			else
+				hi = m
+			end
+		end
+		shift, body = keptS, keptB
+		if not (lo > 0) then
+			shift = ReceiveContact.rateLimit(s0, Vector3.zero, cap, 1)
+			body = ArmReach.hipsShifted(pose, shift, legs)
+			rigidStats.letGo += 1
+		end
+	end
+	if legCap < math.huge and ReceiveContact.legStep(legsPrev :: Pose, body) > legCap then
+		body = ReceiveContact.capLegs(body, legsPrev, legCap - 1e-6)
+		rigidStats.guard += 1
+	end
+	return body, shift, rootY(body)
+end
+
 -- R-223 test readout: the running counts of rigidReceive's leg-rate fallbacks (monotonic; diff around a call).
-function ArmReach._rigidStatsForTests(): { anchor: number, guard: number }
+function ArmReach._rigidStatsForTests(): { anchor: number, guard: number, letGo: number }
 	return table.clone(rigidStats)
 end
 

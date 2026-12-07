@@ -1088,6 +1088,9 @@ function ReceiveContact.legBar(dt: number?, p: Params): number
 	return math.max(p.FrameCap, 0)
 end
 local LEG_SEARCH = 8 -- A-219: bisection rounds for the body layer's kept progress (1 / 256)
+local function rootOffsetOf(q: Pose): Vector3
+	return ((q.Root or {}) :: PoseMath.JointPose).offset or Vector3.zero
+end
 -- R-223 test readout (_bodyStatsForTests): running counts of the body layer's `layer` solves and of the frames each
 -- leg-rate fallback fired (noProgress: no fraction of the progress fit, the whole step with capLegs; letGo: the
 -- let-go's capLegs). Monotonic; callers diff them around a call.
@@ -1163,7 +1166,8 @@ local BODY_FIT = 0.01 -- studs: a leg this close to its planted point has landed
 -- when this frame's weight and hip shift would, the layer is drawn at the largest fraction of the way from last
 -- frame's (prev.w, prev.want) to them that keeps it (bisection; both feet stay on their planted points at every
 -- fraction, so nothing skates); the rest comes on the next frames. w <= 0 returns `pose` itself, or, after a layered
--- frame, `pose` with a leg still catching up step-limited (call it on until it returns nil info).
+-- frame, the hips eased back at HipStep (A-220) and then `pose` with a leg still catching up step-limited (call it on
+-- until it returns nil info).
 function ReceiveContact.body(
 	pose: Pose,
 	b: Budget,
@@ -1196,7 +1200,23 @@ function ReceiveContact.body(
 		end
 		return moved
 	end
-	if not (w > 1e-4) then
+	-- A-220: a let-go whose hips are still shifted (or whose layer is still partly drawn) eases them back at HipStep
+	-- studs/s (time-based) from last frame's wanted shift and weight through the layer at weight 0 (the feet stay
+	-- planted, a stepped foot comes home with the hips), the legs <= legBar and the Root <= HipStep by the bisection
+	-- below; the plain let-go (legs only) takes over once the shift is home and the weight 0.
+	local held = if prev then prev.want or prev.shift else nil
+	local easing = not (w > 1e-4)
+		and prev ~= nil
+		and held ~= nil
+		and (held.Magnitude > 1e-6 or (prev.w ~= nil and finite(prev.w) and prev.w > 1e-4))
+		and dt ~= nil
+		and finite(dt)
+		and dt > 0
+		and finite(p.HipStep)
+		and p.HipStep > 0
+	if easing then
+		w = 0
+	elseif not (w > 1e-4) then
 		-- let go: done once neither leg is still catching up with the plain pose (a stepping leg is step-limited)
 		if prev == nil then
 			return pose, nil
@@ -1430,8 +1450,14 @@ function ReceiveContact.body(
 	end
 	local shift = goal * w
 	if prev and dt then
-		-- the hips move <= HipSpeed studs/s; R-220: from last frame's wanted shift (nil want: an old caller, its shift)
-		shift = ReceiveContact.rateLimit(prev.want or prev.shift, shift, p.HipSpeed, dt)
+		-- the hips move <= HipSpeed studs/s (A-220: HipStep while letting go); R-220: from last frame's wanted shift (nil
+		-- want: an old caller, its shift)
+		shift = ReceiveContact.rateLimit(
+			prev.want or prev.shift,
+			shift,
+			if easing then p.HipStep else p.HipSpeed,
+			dt
+		)
 	end
 	local out, info = layer(w, shift)
 	-- A-219: the layer's first frame (no prev, a frame time known) starts from the plain pose at weight 0, so entering
@@ -1446,26 +1472,59 @@ function ReceiveContact.body(
 		-- this frame's that keeps every leg joint within legBar of last frame's drawn legs (f = 0: last frame's layer
 		-- on this frame's input pose).
 		local bar = ReceiveContact.legBar(dt, p) + 1e-6
-		if ReceiveContact.legStep(last.pose, out) > bar then
-			local w0 = math.clamp(last.w or 0, 0, 1)
+		local w0 = math.clamp(last.w or 0, 0, 1)
+		-- A-220: while the layer lets go (its weight falling, or the eased shift above) the drawn Root offset moves <=
+		-- HipStep studs/s too (the shift's give-way / caps can hold it and then release it all at once)
+		local rootCap = if (easing or w < w0 - 1e-9)
+				and finite(p.HipStep)
+				and p.HipStep >= 0
+			then p.HipStep * dt + 1e-6
+			else math.huge
+		local lastRoot = rootOffsetOf(last.pose)
+		local function fits(q: Pose): boolean
+			return ReceiveContact.legStep(last.pose, q) <= bar
+				and (rootOffsetOf(q) - lastRoot).Magnitude <= rootCap
+		end
+		if not fits(out) then
 			local s0 = last.want or last.shift
 			local function at(f: number): (Pose, BodyInfo)
 				return layer(w0 + (w - w0) * f, s0:Lerp(shift, f))
 			end
-			if ReceiveContact.legStep(last.pose, (at(0))) <= bar then
+			if fits((at(0))) then
 				local lo, hi = 0, 1
 				-- R-223 item 3: the last fitting midpoint's layer is kept (no second solve at lo)
 				local keptOut: Pose?, keptInfo: BodyInfo? = nil, nil
 				for _ = 1, LEG_SEARCH do
 					local m = (lo + hi) / 2
 					local mo, mi = at(m)
-					if ReceiveContact.legStep(last.pose, mo) <= bar then
+					if fits(mo) then
 						lo, keptOut, keptInfo = m, mo, mi
 					else
 						hi = m
 					end
 				end
 				if lo > 0 and keptOut and keptInfo then
+					out, info = keptOut, keptInfo
+				end
+			end
+			if rootCap < math.huge and (rootOffsetOf(out) - lastRoot).Magnitude > rootCap then
+				-- A-220: no progress fits the legs (they lag by capLegs below): the Root alone keeps its cap
+				local function rootFits(q: Pose): boolean
+					return (rootOffsetOf(q) - lastRoot).Magnitude <= rootCap
+				end
+				local o0, i0 = at(0)
+				if rootFits(o0) then
+					local lo, hi = 0, 1
+					local keptOut, keptInfo = o0, i0
+					for _ = 1, LEG_SEARCH do
+						local m = (lo + hi) / 2
+						local mo, mi = at(m)
+						if rootFits(mo) then
+							lo, keptOut, keptInfo = m, mo, mi
+						else
+							hi = m
+						end
+					end
 					out, info = keptOut, keptInfo
 				end
 			end

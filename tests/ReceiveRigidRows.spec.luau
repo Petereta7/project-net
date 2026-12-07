@@ -42,6 +42,14 @@
 --      leg-rate fallback fired (body no-progress / let-go, rigid anchor-over / last guard), the most `layer` solves in
 --      one frame and the Lune ms of the body layer + rigidReceive. Printed, not asserted yet: the bar (<= 0.05) fails
 --      on Rigid 1 (the rigid hips' re-pin) and item 2's re-plant breaks HipSpeed at 144 fps (Q-172).
+--  72. A-220 (Q-169's live snap): the live hand-off: the press let go one 60 fps frame after the touch frame (BodyAnimator's
+--      hold change: no plan, the body kept) and the touch arriving three frames after it (one RTT; it holds no platform),
+--      both in time at 30 / 60 / 144, all 36 cases, Rigid 0 and Rigid 1: the legs from the touch frame and the hips
+--      from the release (before it the approach's HipSpeed holds; rows 68b / 68d) to the end of the let-go: the hips
+--      (the Root offset, net of the step-close's own step back: footLayer walks the hips home with the feet at
+--      HipSpeed by its spec; printed) <= HipStep x dt a frame and the legs <= LegRate x dt, asserted on Rigid 0 (live);
+--      Rigid 1 printed, its hips under a third of the old snap's (its residuals: R-223 item 4, A-224 (2), gated). The old let-go (the mutant: the
+--      body's shift and the rigid Root drop back in one frame, the weight dropped under the echo) fails it.
 -- 70a. the fixture's move: the logged contact, carried by ROOT * root:Inverse(), sits on the stored path at its time;
 --      every Receive enters the box at its logged touch; the facing dropped (translation only) moves contacts off.
 
@@ -345,6 +353,39 @@ local function merge(a: Window, b: Window): Window
 		hipName = if b.hip > a.hip then b.hipName else a.hipName,
 		frames = a.frames + b.frames,
 	}
+end
+
+-- A-220 (row 72): from frame `from` after the touch (the press release: the layer stops being driven) on, the receive
+-- layer's Root move a frame net of the step-close's own (footLayer:
+-- the step back after the hold walks the hips home with the feet, at HipSpeed by its spec), and that travel itself.
+local function letGoHips(
+	frames: { RigidDrive.Frame },
+	fps: number,
+	label: string,
+	from: number
+): { hip: number, hipName: string, feet: number, feetName: string }
+	local out = { hip = 0, hipName = "-", feet = 0, feetName = "-" }
+	local touch: number? = nil
+	for _, f in frames do
+		touch = touch or f.touch
+	end
+	for i = 2, #frames do
+		local f, last = frames[i], frames[i - 1]
+		if touch then
+			local k = math.floor((f.t - touch) * fps + 0.5)
+			if k >= from then
+				local feet = rootOffset(f.afterFeet) - rootOffset(last.afterFeet)
+				local h = (rootOffset(f.pose) - rootOffset(last.pose) - feet).Magnitude
+				if h > out.hip then
+					out.hip, out.hipName = h, `{label} k{k}`
+				end
+				if feet.Magnitude > out.feet then
+					out.feet, out.feetName = feet.Magnitude, `{label} k{k}`
+				end
+			end
+		end
+	end
+	return out
 end
 
 -- The 12° / hip cases (row 68): { label, traj, opts } per ball, both paths.
@@ -1095,6 +1136,100 @@ return function(test)
 					.. NL
 					.. table.concat(reach, NL)
 			)
+		end,
+		{ slow = true }
+	)
+
+	test(
+		"row 72 (A-220): the live let-go (press released at +1, the touch echo at +3): hips <= HipStep, legs <= 720 deg/s",
+		function()
+			local P = Config.Anim.ReceiveContact
+			local lines, fails = {}, {}
+			for _, fps in FPS do
+				local dt = 1 / fps
+				local hipBar = P.HipStep * dt + 1e-4
+				local legBar = ReceiveContact.legBar(dt, P) + 1e-3
+				local release, echo = math.ceil(fps / 60), math.floor(3 * fps / 60 + 0.5)
+				for _, rigid in { 0, 1 } do
+					local hip, hipName, leg, legName, n, fall = 0, "-", 0, "-", 0, 0
+					local feet, feetName = 0, "-"
+					local mHip, mLeg = 0, 0
+					for _, c in cases() do
+						local o = table.clone(c[3]) :: any
+						o.perHand = rigid == 0
+						o.release, o.echo, o.span = release, echo, 2.2
+						local fr = RigidDrive.run(c[2], fps, o)
+						local touched = false
+						for _, f in fr do
+							touched = touched or f.touch ~= nil
+							fall += f.stats.rigidLetGo
+						end
+						expect.truthy(touched, `{c[1]} @ {fps}: no touch`)
+						local last = fr[#fr]
+						expect.truthy(
+							last.t < T0 + 2.2 - 2 * dt,
+							`Rigid {rigid} {c[1]} @ {fps}: the let-go never ends`
+						)
+						local wd = letGoHips(fr, fps, c[1], release)
+						local sp = split(fr, fps, 0, math.huge, c[1])
+						n += 1
+						if wd.hip > hip then
+							hip, hipName = wd.hip, wd.hipName
+						end
+						if wd.feet > feet then
+							feet, feetName = wd.feet, wd.feetName
+						end
+						if sp.leg > leg then
+							leg, legName = sp.leg, sp.legName
+						end
+						-- Rigid 1 (off live): printed; its residuals (the step back's legs, a leg at its reach under the
+						-- anchor) are R-223 item 4 (A-224 (2), gated)
+						if rigid == 0 and wd.hip > hipBar then
+							table.insert(fails, `Rigid {rigid} @ {fps}: hips {wd.hip} ({wd.hipName})`)
+						end
+						if rigid == 0 and sp.leg > legBar then
+							table.insert(fails, `Rigid {rigid} @ {fps}: legs {sp.leg} ({sp.legName})`)
+						end
+						o.snapLetGo = true
+						local mf = RigidDrive.run(c[2], fps, o)
+						mHip = math.max(mHip, letGoHips(mf, fps, c[1], release).hip)
+						mLeg = math.max(mLeg, split(mf, fps, 0, math.huge, c[1]).leg)
+					end
+					expect.truthy(
+						mHip > hipBar,
+						`Rigid {rigid} @ {fps}: the snap let-go fails the hips ({mHip})`
+					)
+					expect.truthy(
+						hip < mHip / 3,
+						`Rigid {rigid} @ {fps}: the let-go beats the snap ({hip} vs {mHip})`
+					)
+					table.insert(
+						lines,
+						string.format(
+							"%3d fps Rigid %d (release +%d, echo +%d; %d cases): hips %.3f (bar %.3f; %s), legs %.2f (bar %.1f; %s), rigidLetGo fallbacks %d; the step back's own travel %.3f a frame (HipSpeed x dt %.3f; %s) [snap let-go: hips %.3f, legs %.1f]",
+							fps,
+							rigid,
+							release,
+							echo,
+							n,
+							hip,
+							hipBar,
+							hipName,
+							leg,
+							legBar,
+							legName,
+							fall,
+							feet,
+							P.HipSpeed * dt,
+							feetName,
+							mHip,
+							mLeg
+						)
+					)
+				end
+			end
+			print("[A-220] row 72 (the live let-go):" .. NL .. table.concat(lines, NL))
+			expect.truthy(#fails == 0, table.concat(fails, NL))
 		end,
 		{ slow = true }
 	)
