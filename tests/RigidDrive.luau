@@ -516,7 +516,11 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 				pose = ArmReach.apply(pose, side, a[1], a[2], a[3], a[4], w)
 			end
 			if not o.noAppliedCap then
-				pose = ReceiveContact.capArms(pose, rcApplied or preArms, math.min(cap, PoseGuard.STEP_MAX))
+				pose = ReceiveContact.capArms(
+					pose,
+					rcApplied or preArms,
+					math.min(cap, PoseGuard.STEP_MAX * 60 * dt)
+				)
 			end
 			rcApplied = ReceiveContact.armAngles(pose)
 			solvedOut = solved

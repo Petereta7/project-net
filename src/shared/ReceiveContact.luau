@@ -73,7 +73,9 @@
 --     replay rigs read the raw tc.
 --   * leanDeg(t, tc, share, p): the spine lean (deg, <= MaxLean) from tc - LeanLead, by the spine's share of the reach.
 --   * stepLimit(dt, t, tc, p): the most a joint may turn this frame (deg): Rate x dt (LastRate in the last LastWindow s
---     before tc), never above FrameCap.
+--     before tc), never above frameBar(dt) (A-229: FrameCap read as a rate, 12 deg a 60-fps frame = 720 deg/s, so a
+--     30 fps receive turns as fast per second as a 60 fps one; with LastRate <= 720 the min is just the rate).
+--   * frameBar(dt, p): FrameCap x 60 x dt (deg this frame; 12 at 60 fps, 24 at 30, 5 at 144).
 --   * platform(ball, vIn, vOut, radius, toBall, dig, p): the forearm target on the ball's surface along the platform
 --     normal n = normalize(normalize(-vIn) + normalize(vOut)) (tipped up DigBias deg on a dig), and n. The platform stays
 --     on the body's side of the ball: a normal pointing back at the body (along -toBall) is flattened.
@@ -144,7 +146,7 @@ export type Params = {
 	Rate: number, -- deg/s a joint may turn (6 deg a 60-fps frame)
 	LastRate: number, -- deg/s in the last LastWindow s before tc (12 a 60-fps frame)
 	LastWindow: number, -- s
-	FrameCap: number, -- deg: never more in one frame, any fps
+	FrameCap: number, -- deg a 60-fps frame (A-229: a rate, FrameCap x 60 deg/s = 720), any fps
 	Proximal: number, -- studs up the forearm from the wrist: the platform point
 	DigSpeed: number, -- studs/s: an incoming ball at or above this is a dig
 	DigBias: number, -- deg the normal tips up on a dig
@@ -234,6 +236,7 @@ ReceiveContact.SIDES = table.freeze({ "Left", "Centre", "Right" })
 local GOLDEN = (math.sqrt(5) - 1) / 2
 local LN2 = math.log(2)
 
+local frameCapPerFrame = false -- A-229 mutant (tests only; _mutateForTests "frameCapPerFrame")
 local function finite(x: number): boolean
 	return x == x and x ~= math.huge and x ~= -math.huge
 end
@@ -662,9 +665,16 @@ function ReceiveContact.leanDeg(t: number, tc: number, spineShare: number, p: Pa
 	return p.MaxLean * need * ReceiveContact.ramp(t, tc - p.LeanLead, tc - p.IkFull)
 end
 
+function ReceiveContact.frameBar(dt: number, p: Params): number
+	if frameCapPerFrame then
+		return p.FrameCap -- A-229 mutant: the old per-drawn-frame cap (360 deg/s at 30 fps)
+	end
+	return p.FrameCap * 60 * math.max(dt, 0)
+end
+
 function ReceiveContact.stepLimit(dt: number, t: number, tc: number, p: Params): number
 	local late = t >= tc - p.LastWindow and t <= tc
-	return math.min((if late then p.LastRate else p.Rate) * math.max(dt, 0), p.FrameCap)
+	return math.min((if late then p.LastRate else p.Rate) * math.max(dt, 0), ReceiveContact.frameBar(dt, p))
 end
 
 -- The platform target and normal (see the header). `toBall` = horizontal direction from the body to the ball.
@@ -1113,11 +1123,13 @@ end
 -- R-223 item 2 mutants (tests only; both false in play): `depthJump` = the near foot's old target (the far foot's
 -- depth at once), `replantFree` = the fallbacks' re-plant without its hip-room clamp.
 -- A-216 item 3: `liftOnBw` = the body layer's step lift on the gated weight (the hovering near foot).
-local mutants = { depthJump = false, replantFree = false, liftOnBw = false }
+-- A-229: `frameCapPerFrame` = frameBar back to FrameCap a drawn frame (stepLimit's old cap).
+local mutants = { depthJump = false, replantFree = false, liftOnBw = false, frameCapPerFrame = false }
 function ReceiveContact._mutateForTests(name: string, on: boolean)
 	assert((mutants :: any)[name] ~= nil, `no mutant {name}`)
 	local m: any = mutants
 	m[name] = on
+	frameCapPerFrame = mutants.frameCapPerFrame
 end
 
 -- R-223 item 2 (A-224 (1b)): the leg-rate fallbacks' guard. After capLegs lagged the legs under this frame's Root, the

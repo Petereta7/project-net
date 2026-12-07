@@ -21,7 +21,7 @@
 --   8. platform IK weight: 0 until tc - IkLead, full at tc - IkFull and held through tc + one frame (30 / 60 / 144),
 --      0 by tc + frame + IkRelease, rising then falling;
 --   9. spine lean: <= MaxLean, 0 before tc - LeanLead, by the spine's share;
---  10. step limit: <= FrameCap a frame at 30 / 60 / 144; 6 at 60 fps, 12 in the last LastWindow;
+--  10. step limit: <= FrameCap x 60 x dt (A-229: 720 deg/s) at 30 / 60 / 144; 6 at 60 fps, 12 in the last LastWindow (24 at 30);
 --  11. platform: n bisects -vIn and vOut; within 20 deg of the outgoing path for every receive turn <= 40 deg; a dig tips
 --      it up by DigBias; the target sits on the ball's surface; the platform never sits past the ball from the body;
 --  12. forearmPoint: Proximal up each forearm from the wrist, midway between the arms (not the hands);
@@ -342,8 +342,8 @@
 --      at |d| 2.75 lead 0.6), hand-run 2026-12-07, reverted.
 --   62 (A-228, OneStepClose 1 on the one-step balls, the built path = TiltSide 12 + lever 1): the low / waist balls
 --      within their lean gap + 0.10 (right-waist: <= 0.80, A-228); the high balls never wider than OneStepClose 0's
---      built gap; 144 vs 60 fps <= 0.10 on every ball, 30 vs 60 fps on the low / waist balls (the high balls' 30 fps
---      gap is printed: Q-177, FrameCap). Row 62's "never widens the lean pipeline's gap" stays on OneStepClose 0's
+--      built gap; 144 vs 60 and 30 vs 60 fps <= 0.10 on every ball (A-229: FrameCap as 720 deg/s; the high balls' 30 fps
+--      was printed under Q-177). Row 62's "never widens the lean pipeline's gap" stays on OneStepClose 0's
 --      plans (with 1 it would hold on the low / waist balls only, A-228).
 
 local ArmReach = require("../src/shared/ArmReach")
@@ -734,12 +734,43 @@ return function(test)
 		for _, fps in FPS do
 			local dt = 1 / fps
 			for _, t in { tc - 0.5, tc - 0.05, tc } do
-				expect.truthy(ReceiveContact.stepLimit(dt, t, tc, P) <= 12 + 1e-9, `@{fps}: <= 12 a frame`)
+				-- A-229: FrameCap is a rate (12 a 60-fps frame = 720 deg/s): <= 720 x dt at every fps
+				expect.truthy(
+					ReceiveContact.stepLimit(dt, t, tc, P) <= 720 * dt + 1e-9,
+					`@{fps}: <= 720 deg/s`
+				)
 			end
+			expect.near(ReceiveContact.frameBar(dt, P), 720 * dt, 1e-9, `frameBar @{fps}`)
 		end
 		expect.near(ReceiveContact.stepLimit(1 / 60, tc - 0.3, tc, P), 6, 1e-9, "6 a 60-fps frame")
 		expect.near(ReceiveContact.stepLimit(1 / 60, tc - 0.05, tc, P), 12, 1e-9, "12 in the last 0.1 s")
-		expect.equal(P.FrameCap, 12, "the row's 12 deg a frame")
+		-- A-229: 24 at 30 fps in the last 0.1 s (was 12: FrameCap a drawn frame = 360 deg/s there), 5 at 144
+		expect.near(
+			ReceiveContact.stepLimit(1 / 30, tc - 0.05, tc, P),
+			24,
+			1e-9,
+			"24 a 30-fps frame in the last 0.1 s"
+		)
+		expect.near(
+			ReceiveContact.stepLimit(1 / 144, tc - 0.05, tc, P),
+			5,
+			1e-9,
+			"5 a 144-fps frame in the last 0.1 s"
+		)
+		-- a LastRate over 720 is held to the rate; the old per-frame cap (the mutant) gives 12 at 30 fps
+		local fast = table.clone(P) :: any
+		fast.LastRate = 1440
+		expect.near(
+			ReceiveContact.stepLimit(1 / 30, tc - 0.05, tc, fast),
+			24,
+			1e-9,
+			"FrameCap x 60 x dt holds a faster LastRate"
+		)
+		ReceiveContact._mutateForTests("frameCapPerFrame", true)
+		local old = ReceiveContact.stepLimit(1 / 30, tc - 0.05, tc, P)
+		ReceiveContact._mutateForTests("frameCapPerFrame", false)
+		expect.near(old, 12, 1e-9, "the mutant: 12 a 30-fps frame")
+		expect.equal(P.FrameCap, 12, "the row's 12 deg a 60-fps frame")
 	end)
 
 	test("row 11: the platform normal and target", function()
@@ -1121,8 +1152,9 @@ return function(test)
 								if prev[side] then
 									for j = 1, 4 do
 										expect.truthy(
-											math.abs(lim[j] - prev[side][j]) <= P.FrameCap + 1e-9,
-											"<= FrameCap a frame"
+											math.abs(lim[j] - prev[side][j])
+												<= ReceiveContact.frameBar(dt, P) + 1e-9,
+											"<= FrameCap x 60 x dt (A-229: 720 deg/s)"
 										)
 									end
 								end
@@ -3116,7 +3148,7 @@ return function(test)
 							if prev then
 								for i = 1, 4 do
 									expect.truthy(
-										math.abs(a[i] - prev[i]) <= P.FrameCap + 1e-6,
+										math.abs(a[i] - prev[i]) <= ReceiveContact.frameBar(dt, P) + 1e-6,
 										`angle {i} moved {math.abs(a[i] - prev[i])}`
 									)
 								end
@@ -4597,7 +4629,8 @@ return function(test)
 			has(
 				"clearRc(st, true)\n\t\t\t\tlocal held = st.rcBody\n\t\t\t\tif held then\n\t\t\t\t\theld.bw = 0"
 			)
-			has("ReceiveContact.capArms(pose, st.rcApplied or preArms, math.min(cap, PoseGuard.STEP_MAX))") -- A-217 item 3 (c)
+			has("local armCap = math.min(cap, PoseGuard.STEP_MAX * 60 * dt)") -- A-217 item 3 (c), A-229 (a rate)
+			has("ReceiveContact.capArms(pose, st.rcApplied or preArms, armCap)")
 			has("ReceiveContact.elbowHold(pose),") -- A-217 item 1
 			has('"rcK", -- A-217')
 			has("st.rcK, st.rcRoot, st.rcApplied = nil, nil, nil")
@@ -6741,8 +6774,8 @@ return function(test)
 				-- A-216 item 2 (Q-176): OneStepClose 1 on the one-step balls, printed next to today's built path (OneStepClose 0;
 				-- A-216's target: each ball's lean number (Q-165) + 0.10). A-228's bars: the lean + 0.10 target on the low /
 				-- waist balls only (right-waist accepted <= 0.80: the old lean reached it by the side lunge the step-close replaces);
-				-- a high ball is never wider than OneStepClose 0's built gap; the cross-rate bound on every ball, except the high
-				-- balls' 30 fps (stepLimit's FrameCap holds the arms at 12 deg a frame = 360 deg/s there: printed, Q-177)
+				-- a high ball is never wider than OneStepClose 0's built gap; the cross-rate bound on every ball (A-229: FrameCap
+				-- is 720 deg/s at every fps, so the high balls' 30 fps arms reach the platform as at 60; was printed, Q-177)
 				local osc = {}
 				P1.OneStepClose = 1
 				for _, ball in balls do
@@ -6783,11 +6816,8 @@ return function(test)
 						end
 						for _, fps in { 30, 144 } do
 							local d = math.abs(built[fps] - built[60])
-							if high and fps == 30 then
-								table.insert(row, string.format("30 vs 60 %.3f (Q-177)", d))
-							else
-								expect.truthy(d <= 0.10, `{name} OneStepClose 1: {fps} vs 60 fps {d}`)
-							end
+							table.insert(row, string.format("%d vs 60 %.3f", fps, d))
+							expect.truthy(d <= 0.10, `{name} OneStepClose 1: {fps} vs 60 fps {d}`)
 						end
 						table.insert(osc, `  {ball[1]}: ` .. table.concat(row, " | "))
 					end

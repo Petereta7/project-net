@@ -1876,7 +1876,7 @@ local Config = {
 			Rate = 360, -- 6 deg a 60-fps frame
 			LastRate = 720, -- 12 deg a 60-fps frame
 			LastWindow = 0.1,
-			FrameCap = 12,
+			FrameCap = 12, -- deg a 60-fps frame = 720 deg/s (A-229: a rate, the same at every fps)
 			Proximal = 0.25,
 			DigSpeed = 70,
 			DigBias = 7,

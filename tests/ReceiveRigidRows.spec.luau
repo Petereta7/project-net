@@ -21,7 +21,8 @@
 --      at -0.17 / -0.28 and the earlier re-pick (a root step forward) on each, 30 / 60 / 144: printed per case, with the
 --      legs split into what the layered pose (footwork + body layer) steps on its own and what the rigid hips add.
 -- 68b. A-217 item 3: hips <= 0.1 stud a 60 fps frame (HipStep 6 studs/s) over touch -2 ... +4, and every joint but the
---      legs (Root, Waist, Neck, shoulders, elbows, wrists) <= 12° a frame over touch -16 ... +4, at 30 / 60 / 144; the
+--      legs (Root, Waist, Neck, shoulders, elbows, wrists) <= 720°/s (A-229; was 12° a drawn frame) over touch -16 ... +4,
+--      at 30 / 60 / 144; the
 --      old HipSpeed cap and the applied arms uncapped (the mutants) fail it.
 -- 68c. A-219: the legs (hips, knees, ankles; each joint's whole turn) <= 720°/s (12° a 60 fps frame, 24 at 30, 5 at 144)
 --      over touch -16 ... +4, all 36 cases at 30 / 60 / 144, on the drawn pose, on the layered pose (the body layer's
@@ -59,6 +60,16 @@
 -- 72b. R-225 item 1: row 72 at every input timing: release -3 / -1 / 0 / +1 / +3 x echo +1 / +3 / lag 0.1 (60 fps frames
 --      counted in seconds), one test per fps x path, the same bars (Rigid 0 asserted, Rigid 1 printed) from the later of
 --      the release / the touch; the step back's bar on both.
+-- 73. A-229 (Q-177 (2)): FrameCap is a rate (12° a 60 fps frame = 720°/s): the two high Studio balls (the arms swing the
+--      platform up over the last ~0.1 s, the cap binds) on the built path (Rigid 1, OneStepClose 1, TiltSide 12) at
+--      30 / 60 / 144: every arm angle's mean °/s over the frames inside [tc - LastWindow, tc] within 5 % of 60 fps
+--      (floor 5°/s), and every arm angle <= 720°/s a frame over [tc - 0.6, tc]. Rigid 0 (live, per hand: the weight's
+--      ramp is applied after limitAngles, no applied cap) printed. Mutant: the per-frame cap (frameBar = FrameCap)
+--      halves the 30 fps rate (360°/s) and fails it.
+-- 73b. A-229 (Q-177 (3)): the rigid hips' k cap is on the applied shift (|dk| <= kMove / (|want| x max(w, 1e-3))): the
+--      scaled left-high case (NoStep 1.169 = A-228's travel x (1 - the High share 0.158), 1.464 -> 1.295, the only
+--      thing the scaling changed) at 30 / 60 / 144: the hip shift and the platform miss at the touch each within 0.10 of
+--      each other. Mutant: the old cap (kMove / |want|) slides k into the low basin (hips 0.09 vs 0.53) and fails it.
 -- 70a. the fixture's move: the logged contact, carried by ROOT * root:Inverse(), sits on the stored path at its time;
 --      every Receive enters the box at its logged touch; the facing dropped (translation only) moves contacts off.
 
@@ -755,7 +766,7 @@ return function(test)
 		local rootPen =
 			ArmReach.armPenetration(ArmReach.torsoFrame(RigFK.rootCFrame(), outFree, RIG), outFree, RIG)
 		expect.near(rootPen, fkPen, 0.02)
-		-- the carried k: |dk| <= kMove / |want|; the info carries k and the final Root
+		-- the carried k: |dk| <= kMove / (|want| x max(w, 1e-3)) (A-229; w 1 here); the info carries k and the final Root
 		local legs = RigidDrive.LEGS
 		local caps = ReceiveContact.rigidCaps(nil, P, nil)
 		local target = ROOT * Vector3.new(2.5, 0.2, -1.4)
@@ -1043,7 +1054,7 @@ return function(test)
 	)
 
 	test(
-		"row 68b (T-208 part A, A-217 item 3): hips <= 0.1 stud a 60 fps frame, every joint but the legs <= 12 deg a frame",
+		"row 68b (T-208 part A, A-217 item 3): hips <= 0.1 stud a 60 fps frame, every joint but the legs <= 720 deg/s",
 		function()
 			local lines = {}
 			local all = cases()
@@ -1057,7 +1068,8 @@ return function(test)
 					local h = window(frames, fps, -k2, k4, c[1])
 					expect.truthy(h.hip <= hipBar, `{c[1]} @ {fps}: hips {h.hip} ({h.hipName})`)
 					local sp = split(frames, fps, -k16, k4, c[1])
-					expect.truthy(sp.rest <= 12 + 1e-3, `{c[1]} @ {fps}: {sp.rest} ({sp.restName})`)
+					-- A-229: the guard as a rate, 720 deg/s (12 a 60 fps frame, 24 at 30, 5 at 144)
+					expect.truthy(sp.rest <= 720 / fps + 1e-3, `{c[1]} @ {fps}: {sp.rest} ({sp.restName})`)
 					if h.hip > worstHip then
 						worstHip, hipName = h.hip, h.hipName
 					end
@@ -1082,8 +1094,8 @@ return function(test)
 					mArm = math.max(mArm, split(RigidDrive.run(c[2], fps, o2), fps, -k16, k4, c[1]).rest)
 				end
 				expect.truthy(mHip > hipBar, `{fps} fps: the HipSpeed cap fails the hips ({mHip})`)
-				if fps <= 60 then -- at 144 fps the uncapped arms stay under 12 a frame (printed)
-					expect.truthy(mArm > 12 + 1e-3, `{fps} fps: the uncapped arms fail ({mArm})`)
+				if fps <= 60 then -- at 144 fps printed (A-229: the bar there is 5 a frame)
+					expect.truthy(mArm > 720 / fps + 1e-3, `{fps} fps: the uncapped arms fail ({mArm})`)
 				end
 				table.insert(
 					lines,
@@ -1657,7 +1669,7 @@ return function(test)
 					local h = window(frames, fps, -k2, k4, c.label)
 					local sp = split(frames, fps, -k16, k4, c.label)
 					expect.truthy(h.hip <= hipBar, `{c.label} @ {fps}: hips {h.hip} ({h.hipName})`)
-					expect.truthy(sp.rest <= 12 + 1e-3, `{c.label} @ {fps}: {sp.rest} ({sp.restName})`)
+					expect.truthy(sp.rest <= 720 / fps + 1e-3, `{c.label} @ {fps}: {sp.rest} ({sp.restName})`) -- A-229
 					expect.truthy(
 						sp.leg <= 720 / fps + 1e-3,
 						`{c.label} @ {fps}: legs {sp.leg} ({sp.legName})`
@@ -1694,6 +1706,164 @@ return function(test)
 				table.insert(lines, "  R-223 " .. skateLine(fps, sk))
 			end
 			print(`[A-217] row 70 ({#contacts} real contacts):` .. NL .. table.concat(lines, NL))
+		end,
+		{ slow = true }
+	)
+	-- A-229 row 73: the arms' mean deg/s per angle over the frames inside [tc - LastWindow, tc] and the worst per-frame
+	-- deg/s over [tc - 0.6, tc]
+	local function armRates(frames: { RigidDrive.Frame }, fps: number): ({ number }, number, number)
+		local tc: number? = nil
+		for _, f in frames do
+			if f.touch and f.tc then
+				tc = f.tc
+				break
+			end
+		end
+		assert(tc, "a touch with a planned contact")
+		local sum, n, peak = { 0, 0, 0, 0, 0, 0, 0, 0 }, 0, 0
+		for i = 2, #frames do
+			local f = frames[i]
+			local a, b = ReceiveContact.armAngles(frames[i - 1].pose), ReceiveContact.armAngles(f.pose)
+			local inLast = f.t - 1 / fps >= tc - P68.LastWindow - 1e-9 and f.t <= tc + 1e-9
+			local q = 0
+			for _, side in { "Left", "Right" } do
+				for j = 1, 4 do
+					q += 1
+					local r = math.abs(b[side][j] - a[side][j]) * fps
+					if inLast then
+						sum[q] += r
+					end
+					if f.t <= tc + 1e-9 and f.t >= tc - 0.6 then
+						peak = math.max(peak, r)
+					end
+				end
+			end
+			if inLast then
+				n += 1
+			end
+		end
+		for q = 1, 8 do
+			sum[q] /= math.max(n, 1)
+		end
+		return sum, peak, n
+	end
+	local HIGH = { { "left-high", -2.5, 1.8 }, { "right-high", 2.5, 1.8 } }
+	local function row73(mutant: boolean): ({ string }, { string })
+		ReceiveContact._mutateForTests("frameCapPerFrame", mutant)
+		local fails, lines = {}, {}
+		for _, perHand in { false, true } do
+			for _, ball in HIGH do
+				local by: { [number]: { number } } = {}
+				local parts = {}
+				for _, fps in FPS do
+					local p = RigidDrive.params(
+						if perHand then { Rigid = 0 } else { OneStepClose = 1, TiltSide = 12 }
+					)
+					local frames = RigidDrive.run(
+						RigidDrive.studioPath(ball[2] :: number, ball[3] :: number),
+						fps,
+						{ p = p, perHand = perHand }
+					)
+					local rates, peak, n = armRates(frames, fps)
+					by[fps] = rates
+					local shown = {}
+					for q = 1, 8 do
+						shown[q] = string.format("%.0f", rates[q])
+					end
+					table.insert(
+						parts,
+						string.format(
+							"%d fps (%d frames) %s peak %.0f",
+							fps,
+							n,
+							table.concat(shown, "/"),
+							peak
+						)
+					)
+					if not perHand and peak > 720 + 1e-6 then
+						table.insert(fails, `{ball[1]} @ {fps}: an arm angle at {peak} deg/s > 720`)
+					end
+				end
+				for _, fps in { 30, 144 } do
+					for q = 1, 8 do
+						local d = math.abs(by[fps][q] - by[60][q])
+						if not perHand and d > 0.05 * math.max(by[60][q], 5) + 1e-6 then
+							table.insert(
+								fails,
+								`{ball[1]} angle {q}: {by[fps][q]} @ {fps} vs {by[60][q]} @ 60 deg/s`
+							)
+						end
+					end
+				end
+				table.insert(
+					lines,
+					`  {if perHand then "Rigid 0 (printed)" else "Rigid 1"} {ball[1]}: `
+						.. table.concat(parts, " | ")
+				)
+			end
+		end
+		ReceiveContact._mutateForTests("frameCapPerFrame", false)
+		return fails, lines
+	end
+
+	test(
+		"row 73 (A-229): FrameCap as 720 deg/s: the high balls' arms turn at the same deg/s at 30 / 60 / 144",
+		function()
+			local fails, lines = row73(false)
+			print(
+				"[A-229] row 73 (arm angles' mean deg/s in the last LastWindow, sh pitch/roll/yaw/elbow L then R):"
+					.. NL
+					.. table.concat(lines, NL)
+			)
+			expect.equal(#fails, 0, table.concat(fails, "; "))
+			local mFails = row73(true)
+			expect.truthy(#mFails > 0, "the per-frame cap (360 deg/s at 30 fps) fails the row")
+			print(`[A-229] row 73 mutant (per-frame FrameCap): {#mFails} failures, first: {mFails[1]}`)
+		end,
+		{ slow = true }
+	)
+
+	local function row73b(mutant: boolean): ({ string }, string)
+		ArmReach._mutateForTests("kCapOnK", mutant)
+		local hips, misses, parts = {}, {}, {}
+		for _, fps in FPS do
+			local p = RigidDrive.params({ OneStepClose = 1, TiltSide = 12, NoStep = 1.169 })
+			local frames = RigidDrive.run(RigidDrive.studioPath(-2.5, 1.8), fps, { p = p })
+			local hip, miss: number? = nil, nil
+			for _, f in frames do
+				if f.touch and f.t >= f.touch then
+					hip, miss = f.hip.Magnitude, f.miss
+					break
+				end
+			end
+			assert(hip and miss, "the touch frame has a rigid solve")
+			hips[fps], misses[fps] = hip, miss
+			table.insert(parts, string.format("%d fps hips %.3f miss %.3f", fps, hip, miss))
+		end
+		ArmReach._mutateForTests("kCapOnK", false)
+		local fails = {}
+		for _, a in FPS do
+			for _, b in FPS do
+				if math.abs(hips[a] - hips[b]) > 0.10 then
+					table.insert(fails, `hips {a} vs {b} fps: {hips[a]} / {hips[b]}`)
+				end
+				if math.abs(misses[a] - misses[b]) > 0.10 then
+					table.insert(fails, `miss {a} vs {b} fps: {misses[a]} / {misses[b]}`)
+				end
+			end
+		end
+		return fails, table.concat(parts, " | ")
+	end
+
+	test(
+		"row 73b (A-229): the k cap on the applied shift: the scaled left-high ball's hips and miss agree at 30 / 60 / 144",
+		function()
+			local fails, line = row73b(false)
+			print(`[A-229] row 73b (left-high, NoStep 1.169 = the scaled travel): {line}`)
+			expect.equal(#fails, 0, table.concat(fails, "; "))
+			local mFails, mLine = row73b(true)
+			print(`[A-229] row 73b mutant (k cap by |want| only): {mLine}`)
+			expect.truthy(#mFails > 0, "the old k cap fails the row")
 		end,
 		{ slow = true }
 	)

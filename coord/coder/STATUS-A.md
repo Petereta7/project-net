@@ -8771,3 +8771,74 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
 - **Code / hash:** none committed (coord files only); `default_hash` c266769b unchanged by construction.
 - **Checks:** coord files only; `lune run tools/check_all` -> `PASS: all 7 checks (500 s; step 4 local; cache + affected 6 of 319 specs)` (its default-hash WARN is the Config / TuneList edits since 54cc635a, not this commit).
 - **Next (A):** T-232 waits on Q-179; next in A's order (3:12 AM line): **A-229** (FrameCap as 720°/s + the Rigid 1 k cap), then the flip.
+
+### A-229 — FrameCap as 720°/s (stepLimit + the Rigid applied-arm cap) and the Rigid 1 `k` cap on the applied shift (Coder A)
+- **(1) The travel scaling:** never committed (Q-177), nothing to drop.
+- **(2) FrameCap as a rate (client pose only):**
+  - New `ReceiveContact.frameBar(dt, p)` = `FrameCap · 60 · dt`. `stepLimit` = min(rate · dt, frameBar). With LastRate 720 / Rate 360 the min
+    is just the rate (said in the header comment). frameBar only bites if LastRate is tuned past 720 (row 10 pins it).
+  - Config's FrameCap comment now reads "12 deg a 60-fps frame = 720 deg/s".
+  - **Also changed (needed for the 30 fps fix on the built path):** Rigid's applied-arm cap (A-217 item 3 (c), BodyAnimator +
+    RigidDrive) was `min(cap, PoseGuard.STEP_MAX)`, a second 12°-a-drawn-frame cap. It is now `min(cap, STEP_MAX · 60 · dt)`; the
+    source-needle row is updated. Without it, Rigid 1 at 30 fps stays at 360°/s.
+  - No dt clamp was added: a hitch frame (dt 0.1) may now turn 72°. Before, FrameCap held it to 12. A-229 specified none; flag it if
+    you want a cap.
+  - **Row 62 asserts R-220 on every ball again** (the Q-177 tag is gone). Built gap at 30 / 60 / 144, 30-vs-60 difference:
+
+    | ball | built gap (30 / 60 / 144) | 30 vs 60 | before (Q-177) |
+    |---|---|---|---|
+    | left-high | 0.85 / 0.85 / 0.85 | 0.004 | 0.97 / 0.85 / 0.85, 0.118 |
+    | right-high | 0.88 / 0.88 / 0.87 | 0.001 | 1.02 / 0.89 / 0.87, 0.135 |
+
+    Low / waist balls unchanged (0.61 / 0.55 / 0.74 / 0.70, 30 vs 60 ≤ 0.001). R-220's worst cross-rate difference over the pipelines
+    is 0.0196.
+  - **New row 73** (ReceiveRigidRows, slow): left-high + right-high on the built path (Rigid 1, OneStepClose 1, TiltSide 12) at
+    30 / 60 / 144.
+    - Bars: each arm angle's mean °/s over the frames inside [tc − LastWindow, tc] is within 5 % of 60 fps (floor 5°/s); every arm
+      angle ≤ 720°/s a frame over [tc − 0.6, tc].
+    - Measured: shoulder pitch **720 / 720 / 720**, elbows 54 / 52 / 52 (right-high 52 / 51 / 51), peak 720 at every rate.
+    - Rigid 0 is printed, not asserted. Its per-hand path applies the weight ramp after `limitAngles` and has no applied cap, so its
+      peak is 785–952°/s at every rate, the same with or without this change.
+    - Mutant `frameCapPerFrame` (frameBar = FrameCap): 30 fps falls to 360°/s, 8 failures.
+  - **Row 10:** stepLimit ≤ 720 · dt at every fps; 24 a 30 fps frame and 5 a 144 fps frame in the last 0.1 s; a LastRate of 1440 is held
+    to 720 · dt; the mutant gives 12 at 30 fps. Rows 19 and 42 (frame-driven, step-limited) now check against `frameBar(dt)` in place of `FrameCap` a frame.
+  - **Rows 68b and 70 had to change: the bar is now 720°/s, not 12° a frame.** "Every joint but the legs ≤ 12° a frame" failed at 30 fps
+    once the cap became a rate (24.00, LeftShoulder), as A-229 expects. New bar `720 / fps` (24 / 12 / 5), the reading A-229 gives for
+    the guard. The uncapped-arms mutant is checked against the same bar. Measured:
+
+    | row | 30 fps | 60 fps | 144 fps |
+    |---|---|---|---|
+    | 68b non-leg (uncapped mutant) | 24.00 (43.9) | 12.00 (24.1) | 5.00 (7.1) |
+    | 70 non-leg (real contacts) | 24.00 | 12.00 | 5.00 |
+
+    Hips (0.200 / 0.100 / 0.042) and legs are unchanged.
+  - **Re-run, all pass at 30 / 60 / 144:** 46b, 59, 61, 62, 64b (tilt step 4.13 / 2.12°), 64c (foot height 0.0000), 66 / 66b (elbows ≤ 4.74°),
+    67 / 67b (Rigid 1: 0 PoseGuard frames), 68, 68c, 68d, 69, 71, 71b, 72, 72b, 70a, 70. No before run was diffed for these: the only
+    numbers that moved and that I saw are 68b / 70's 30 fps non-leg step (12 → 24) and row 62's high balls.
+- **(3) The `k` cap on the applied shift (Rigid 1 only):**
+  - `ArmReach.rigidReceive` caps |dk| at `kMove / (|want| · max(w, 1e-3))`. The applied shift is want · k · w, so this bounds what is
+    drawn, not k itself.
+  - Mutant `ArmReach._mutateForTests("kCapOnK")` restores the old cap. Row 69's pure carry row (w 1) is unchanged.
+  - **New row 73b:** the scaled left-high case. `NoStep` 1.169 reproduces A-228's travel × (1 − High share 0.158), 1.464 → 1.295. NoStep
+    is read only by `footwork`, so that is the only thing the scaling changed. Bar: the hip shift and the miss at the touch within
+    0.10 across 30 / 60 / 144.
+
+    | | hips (30 / 60 / 144) | miss (30 / 60 / 144) |
+    |---|---|---|
+    | fixed | 0.534 / 0.534 / 0.535 | 0.889 / 0.880 / 0.878 |
+    | mutant (old cap) | 0.534 / **0.092** / 0.534 | 0.889 / **1.086** / 0.880 |
+
+    In RigidDrive the old cap's basin slide shows at 60 fps; Q-177's row-62 trace had it at 144. Same mechanism.
+  - Rows 66b / 67b / 68b re-run on Rigid 1: pass (above).
+- **Hash:** `lune run tools/default_hash` measured **c266769b** (inputs 76234ca1b1ff): unchanged (client pose only; the sim never reads stepLimit / rigidReceive).
+- **Studio:** none this iteration. The 30 fps high-ball strip (A-229) goes in A's next batched Studio session.
+- **Checks:** `lune run tools/check_all` -> `PASS: all 7 checks (730 s; step 4 local; cache + affected full)`, `test_all: PASS 582 passed + 3060 cached + 2 pending = 3644`.
+  - The first run failed at stylua: RigidDrive's capArms line needed wrapping.
+  - The second failed at row 53: stylua had wrapped BodyAnimator's capArms call across lines, so the one-line source needle missed it.
+    The cap is now a local, `armCap`, so the call fits on one line; row 53 has two needles.
+  - `tools/default_hash.txt` re-recorded: same hash c266769b, new input key (Config's comment), as check_all asked.
+  - The rebases brought in B's T-234 / T-238 and C's T-237 / T-236 part C (code); `default_hash.txt` conflicted with their record. I took theirs,
+    then re-recorded and re-ran on the rebased tree: hash **c266769b** (inputs 4346e91152b0); `check_all` -> `PASS: all 7 checks
+    (2505 s; cache + affected full)`, `test_all: PASS 3476 passed + 174 cached + 2 pending = 3652`.
+- **Next (A):** T-232 re-scoped by A-231 to the echo-jump fix (BallRenderer); then the flip (`Rigid` + `OneStepClose` with the human's TiltSide pick, still
+  open), then T-202's 2-client strip (needs the human).

@@ -72,6 +72,7 @@ local lastIterations = 0 -- test readout (_iterationsForTests): the steps the la
 -- itself over the legs' cap, the Root cap alone picks the shift; guard: the last capLegs fired; letGo: A-220's
 -- rigidLetGo took the plain eased shift)
 local rigidStats = { anchor = 0, guard = 0, letGo = 0 }
+local kCapOnK = false -- A-229 mutant (_mutateForTests)
 
 -- Which arms reach in each mode (the spike's hitting hand is the right one: Poses.SpikeCocked).
 ArmReach.Arms =
@@ -902,7 +903,7 @@ local RIGID_SEARCH = 8 -- golden-section rounds for the hip shift's kept fractio
 export type RigidLegs = { hipHalfWidth: number, thigh: number, shin: number, reach: number }
 export type RigidInfo = { shift: Vector3, miss: number, step: number, skew: number, k: number, root: Vector3 }
 -- A-217 item 3: last frame's rigid state the next frame carries: `k` (the kept fraction of the wanted shift; it moves at
--- most kMove / |want| a frame) and `root` (last frame's final Root offset: the layered pose's + the shift + the legs'
+-- most kMove / (|want| x max(w, 1e-3)) a frame, A-229: the applied shift want x k x w moves <= kMove) and `root` (last frame's final Root offset: the layered pose's + the shift + the legs'
 -- re-pin drop; this frame's moves at most maxMove from it). A-219: `legs` (last frame's drawn pose), `layered` (last
 -- frame's layered pose, before the rigid hips) and `legBar` (deg this frame, ReceiveContact.legBar): the rigid hips own
 -- only what they add to the legs, so the same bisection keeps every leg joint's step from `legs` within
@@ -1080,13 +1081,16 @@ function ArmReach.rigidReceive(
 			ArmReach.solveRigidPlatform(ArmReach.torsoFrame(rootCF, b, rig), b, target, rig, proximal)
 		return m
 	end
-	-- A-217 item 3 (a): k is carried frame to frame, |dk| <= kMove / |want| (the search runs inside that window), so a
-	-- small input change can't flip the hips between two solutions of the walled miss
+	-- A-217 item 3 (a): k is carried frame to frame, |dk| <= kMove / (|want| x max(w, 1e-3)) (the search runs inside that
+	-- window), so a small input change can't flip the hips between two solutions of the walled miss. A-229 (Q-177 (3)):
+	-- the cap is on the applied shift (want x k x w), not on k: by |want| alone, on the first low-w frames k could slide
+	-- between basins in a few frames and then climb only kMove / |want| a frame once w reached 1 (144 fps, left-high)
 	local kLo, kHi = 0, 1
 	local c: RigidCarry = carry or {} :: RigidCarry
 	local prevK, kMove = c.k, c.kMove
 	if prevK and kMove and prevK == prevK and want.Magnitude > 1e-6 then
-		local dk = math.max(kMove, 0) / want.Magnitude
+		local per = if kCapOnK then want.Magnitude else want.Magnitude * math.max(w, 1e-3)
+		local dk = math.max(kMove, 0) / per
 		kLo, kHi = math.clamp(prevK - dk, 0, 1), math.clamp(prevK + dk, 0, 1)
 	end
 	local k = kHi
@@ -1210,6 +1214,11 @@ function ArmReach.rigidLetGo(
 	return body, shift, rootY(body)
 end
 
+-- A-229 mutant (tests only; false in play): `kCapOnK` = the old k cap, |dk| <= kMove / |want| (w not in it).
+function ArmReach._mutateForTests(name: string, on: boolean)
+	assert(name == "kCapOnK", `no mutant {name}`)
+	kCapOnK = on
+end
 -- R-223 test readout: the running counts of rigidReceive's leg-rate fallbacks (monotonic; diff around a call).
 function ArmReach._rigidStatsForTests(): { anchor: number, guard: number, letGo: number }
 	return table.clone(rigidStats)

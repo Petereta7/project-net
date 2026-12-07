@@ -1928,12 +1928,13 @@ local function armReach(
 		end
 		if rcP.Rigid >= 0.5 then
 			-- A-217 item 3 (c): the applied arms (the weight's ramp and the layered pose included) move <= min(stepLimit,
-			-- STEP_MAX) a frame, one fraction for both arms; a throttled frame repeats last frame's pose
+			-- STEP_MAX as a rate) a frame (A-229: 12 deg a 60-fps frame = 720 deg/s at every fps), one fraction for both
+			-- arms; a throttled frame repeats last frame's pose
 			if not skip then
 				local cap =
 					ReceiveContact.stepLimit(dt, if path then path.t else now, st.rcTc or math.huge, rcP)
-				pose =
-					ReceiveContact.capArms(pose, st.rcApplied or preArms, math.min(cap, PoseGuard.STEP_MAX))
+				local armCap = math.min(cap, PoseGuard.STEP_MAX * 60 * dt)
+				pose = ReceiveContact.capArms(pose, st.rcApplied or preArms, armCap)
 			end
 			st.rcApplied = ReceiveContact.armAngles(pose) -- (the arms only: the torso frame t is unchanged)
 			st.rcLegs = pose -- A-219 (2): the legs drawn this frame
