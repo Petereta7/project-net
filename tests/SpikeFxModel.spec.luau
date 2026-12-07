@@ -43,6 +43,17 @@
 --      a fraction past it), simulated frame by frame at 30 / 60 / 144 fps: the rim drawn on exactly 1 frame at 60 (>= 1 at
 --      30 / 144), the perfect flash its 2 / 60 s, never 0 frames; a source pin: SpikeFx:Touch asks FlashGate.tryStart
 --      once, ownFlash never asks and never stamps the clock, the core uses the touch's answer.
+--  13. T-188 part A slice 2: the per-touch shapes + the heavy trail. shapes: Star rows (spike / serve perfect + good) fan
+--      the sparks as an even star at StarDeg (every ray exactly StarDeg off v_out, even azimuths), other rows keep the
+--      cone; receive rows squash the burst sideways (Flat); block rows squash it into a band and spread the sparks in
+--      the net plane (every ray's X = 0); a stuff (and only a stuff) adds the net-plane shock ring, BandScale x the
+--      spike ring locally (x Remote for others), BandLife s; fan: the recipe's 5 sparks keep 5 directions on the
+--      8-emitter rig (spread 1 1 1 1 1, the same dirs as before), the perfect spike 8, clamped 1..rig, NaN -> 1;
+--      sparkFan = the largest row's Sparks; the budget over every kind x grade x speed x stage x viewer: <= 12
+--      particles, <= 8 sparks, <= 2 rings a touch; trailLook: charge < Power / nil / NaN = the plain trail, no
+--      crackle; >= Power (exactly 0.85 included) = width x 1.5, life x 1.33 (<= 0.3 s, R7), crackle; a full spike's
+--      launch speed is heavy, a charge-0.5 one is not; source pins (the rig fans sparkFan, fire resets the squash /
+--      orientation / rotation on every emit, BallFrame reads trailLook from the path's v0, clearTrail clears the crackle).
 -- Mutations (each seen failing, then reverted; hand-run 2026-12-05):
 --   T-188 part A (hand-run 2026-12-06): (a1) touchView sparks on `layers.burst` instead of the graded stage; (a2) the core
 --   without the sparkle check; (a3) FloorRing on every burst; (a4) the marker spark ignored; (a5) spread putting the
@@ -51,6 +62,9 @@
 --   timer stamped at the handler (the sim's handler sets at = h; and the view's ownFlash with GameClock.localNow) -> the
 --   +1 rows lose the rim / the pin fails; (b3) flashStart ignoring `pending` -> nothing drawn, row 12 fails; (b4)
 --   wantsFlash without the f check -> spike good false, row 12 fails.
+--   T-188 part A slice 2 (hand-run 2026-12-07): (c1) shapes ignoring Star; (c2) the ring kept on every Band row (soft
+--   too); (c3) trailLook `>` Power; (c4) fan = the rig's emitters (not the count); (c5) the stuff ring without BandLife;
+--   (c6) fire setting the squash only when a shape has one (a pooled rig keeps the last touch's): row 13 fails each.
 --   (m7) T-196: props() not passing `mul` to sizeScale: row 10 fails.
 --   (m1) step() without remembering `last` (every emit fires again each frame): row 1 fails.
 --   (m2) contact() taking the NEWEST busy rig: row 2 fails.
@@ -474,7 +488,7 @@ return function(test)
 			n.ImpactBurst == 1 and n.ImpactCore == 1 and n.Sparks == 6,
 			"stuff: burst + core + 6 sparks"
 		)
-		expect.equal(n.ShockRing, nil, "stuff: Band row, no ring")
+		expect.equal(n.ShockRing, 1, "stuff: the net-plane shock ring (slice 2)")
 		expect.equal(n.FloorRing, nil, "stuff: no floor ring")
 
 		-- remote spike
@@ -807,5 +821,250 @@ return function(test)
 			"pin: ownFlash never stamps the clock (stepFlash does)"
 		)
 		expect.truthy(fireFn:find("shot.flashOk", 1, true) ~= nil, "pin: the core uses the touch's answer")
+	end)
+	test("13. T-188 part A slice 2: per-touch shapes, the spark fan, the budget, the heavy trail", function()
+		local SH = (Config.Feedback.Impact :: any).Shapes
+		local rows = Config.Feedback.Impact.Rows :: any
+		local function tier(kind: string, speed: number, grade: string?, isLocal: boolean)
+			return FeedbackMath.impactTier(kind, speed, grade, isLocal, 10, nil) :: FeedbackMath.ImpactTier
+		end
+		local echo = FeedbackMath.confirmLayers("echo", 0.05)
+		local predict = FeedbackMath.confirmLayers("predict")
+		local whole = FeedbackMath.wholeLayers()
+		local fast = 200
+
+		-- star rows
+		for _, c in
+			{
+				{ "Spike", "perfect" },
+				{ "Spike", "good" },
+				{ "JumpServe", "perfect" },
+				{ "JumpServe", "good" },
+			}
+		do
+			local t = tier(c[1], fast, c[2], true)
+			local sh = SpikeFxModel.shapes(t, 1).Sparks
+			expect.truthy(sh ~= nil and sh.spread ~= nil, `{c[1]} {c[2]}: star sparks`)
+			local spread = (sh :: any).spread
+			expect.equal(spread[1], SH.StarDeg, `{c[1]} {c[2]}: star min`)
+			expect.equal(spread[2], SH.StarDeg, `{c[1]} {c[2]}: star max`)
+			expect.truthy(not (sh :: any).net, `{c[1]} {c[2]}: along v_out`)
+		end
+		for _, c in { { "Spike", "late" }, { "Set", "perfect" }, { "Receive", "perfect" }, { "Dive", nil } } do
+			local t = tier(c[1], fast, c[2], true)
+			expect.equal(SpikeFxModel.shapes(t, 1).Sparks, nil, `{c[1]} {c[2]}: the recipe's cone`)
+		end
+		local v = Vector3.new(0.3, 0.8, -0.5).Unit
+		local dirs = FxMath.sparkDirs(v, 8, SH.StarDeg, SH.StarDeg)
+		for i, d in dirs do
+			local ang = math.deg(math.acos(math.clamp(d:Dot(v), -1, 1)))
+			expect.near(ang, SH.StarDeg, 1e-3, `star ray {i}: StarDeg off v_out`)
+			local nextD = dirs[i % 8 + 1]
+			local a = (d - v * d:Dot(v)).Unit
+			local b = (nextD - v * nextD:Dot(v)).Unit
+			expect.near(
+				math.deg(math.acos(math.clamp(a:Dot(b), -1, 1))),
+				45,
+				1e-3,
+				`star ray {i}: 45 deg to the next`
+			)
+		end
+
+		-- flat (receive) and band (block)
+		for _, g in { "perfect", "good", "late" } do
+			local sh = SpikeFxModel.shapes(tier("Receive", 50, g, true), 1)
+			expect.truthy(
+				sh.ImpactBurst ~= nil and (sh.ImpactBurst :: any).squash == SH.FlatSquash,
+				`receive {g}: flat burst`
+			)
+			expect.truthy(SH.FlatSquash < 0, "flat: wider than tall")
+			expect.equal(sh.ShockRing, nil, `receive {g}: the recipe's ring`)
+		end
+		local stuff = tier("Block", fast, "stuff", true)
+		local sh = SpikeFxModel.shapes(stuff, 1)
+		expect.equal((sh.ImpactBurst :: any).squash, SH.BandSquash, "stuff: band burst")
+		expect.truthy(SH.BandSquash < 0, "band: wider than tall")
+		expect.truthy(
+			(sh.Sparks :: any).net
+				and (sh.Sparks :: any).spread[1] == 90
+				and (sh.Sparks :: any).spread[2] == 90,
+			"stuff: radial sparks in the net plane"
+		)
+		local ring = sh.ShockRing :: SpikeFxModel.Shape
+		expect.truthy(ring ~= nil and ring.net == true, "stuff: the ring in the net plane")
+		expect.near(ring.mul :: number, SH.BandScale, 1e-9, "stuff (own, scale 1): 1.5x the spike ring")
+		expect.near(ring.life :: number, SH.BandLife, 1e-9, "stuff ring: BandLife")
+		local rstuff = tier("Block", fast, "stuff", false)
+		local rring = SpikeFxModel.shapes(rstuff, 1.1).ShockRing :: SpikeFxModel.Shape
+		expect.near(
+			rring.mul :: number,
+			SH.BandScale * 1.1 * rstuff.size / rows.Block.stuff.Size,
+			1e-9,
+			"remote stuff ring: x the tier size, x scale"
+		)
+		expect.truthy((rring.mul :: number) < (ring.mul :: number) * 1.1, "remote stuff ring smaller")
+		local soft = tier("Block", fast, "soft", true)
+		local ssh = SpikeFxModel.shapes(soft, 1)
+		expect.equal(ssh.ShockRing, nil, "soft: no shockwave (stuff only)")
+		expect.equal((ssh.ImpactBurst :: any).squash, SH.BandSquash, "soft: band burst")
+		local sv =
+			SpikeFxModel.touchView("remote", soft, predict, nil, 1, nil, REMOTE) :: SpikeFxModel.TouchView
+		for _, e in sv.plan do
+			expect.truthy(e.layer.Name ~= "ShockRing", "soft: the ring not in the plan")
+		end
+		local stv = SpikeFxModel.touchView("echo", stuff, whole, nil, 1, nil, OWN) :: SpikeFxModel.TouchView
+		expect.truthy(stv.shapes.ShockRing ~= nil, "stuff view carries the ring shape")
+		for i, d in FxMath.sparkDirs(Vector3.xAxis, 6, 90, 90) do
+			expect.near(d.X, 0, 1e-9, `band ray {i}: in the net plane`)
+		end
+		local plain = SpikeFxModel.touchView(
+			"predict",
+			tier("Spike", fast, nil, true),
+			predict,
+			nil,
+			1,
+			1,
+			OWN
+		) :: SpikeFxModel.TouchView
+		expect.equal(plain.shapes.ShockRing, nil, "spike: the recipe's ring")
+
+		-- the fan
+		local sparksLayer = FxMath.layer("Spike", "Sparks") :: FxMath.Layer
+		local maxRow = 0
+		for _, rs in rows do
+			for _, row in rs do
+				maxRow = math.max(maxRow, row.Sparks or 0)
+			end
+		end
+		local rig = SpikeFxModel.sparkFan(sparksLayer)
+		expect.equal(rig, math.max(sparksLayer.Count, maxRow), "sparkFan = the largest row's sparks")
+		expect.equal(rig, 8, "sparkFan 8 today")
+		expect.equal(
+			SpikeFxModel.fan(sparksLayer.Count, rig),
+			sparksLayer.Count,
+			"the recipe's sparks keep their count of directions"
+		)
+		for i, c in SpikeFxModel.spread(sparksLayer.Count, SpikeFxModel.fan(sparksLayer.Count, rig)) do
+			expect.equal(c, 1, `recipe spark dir {i}: 1 each, as before`)
+		end
+		local d1 = FxMath.sparkDirs(
+			v,
+			SpikeFxModel.fan(sparksLayer.Count, rig),
+			sparksLayer.SpreadDeg[1],
+			sparksLayer.SpreadDeg[2]
+		)
+		local d0 = FxMath.sparkDirs(v, sparksLayer.Count, sparksLayer.SpreadDeg[1], sparksLayer.SpreadDeg[2])
+		for i = 1, #d0 do
+			expect.near((d1[i] - d0[i]).Magnitude, 0, 1e-12, `recipe spark dir {i} unchanged`)
+		end
+		expect.equal(SpikeFxModel.fan(8, rig), 8, "perfect: 8 rays")
+		expect.equal(SpikeFxModel.fan(1, rig), 1, "marker: 1")
+		expect.equal(SpikeFxModel.fan(0, rig), 1, "0 -> 1")
+		expect.equal(SpikeFxModel.fan(12, rig), rig, "clamped to the rig")
+		expect.equal(SpikeFxModel.fan(0 / 0, rig), 1, "NaN -> 1")
+
+		-- the budget: every kind x grade x speed x stage x viewer
+		local stages = {
+			{ "predict", predict, OWN, true },
+			{ "echo", echo, OWN, true },
+			{ "echo", whole, OWN, true },
+			{ "remote", predict, REMOTE, false },
+		}
+		local checked = 0
+		for _, kind in { "Spike", "JumpServe", "Serve", "Block", "Set", "Feint", "Receive", "Dig", "Dive" } do
+			for _, g in { "perfect", "good", "late", "stuff", "soft", "float", "hard" } do
+				for _, speed in { 0, 60, 100, 200 } do
+					for _, st in stages do
+						local t =
+							FeedbackMath.impactTier(kind, speed, if st[4] then g else nil, st[4], 10, nil)
+						local view = t
+							and SpikeFxModel.touchView(
+								st[1],
+								t,
+								st[2],
+								Config.Feedback.Impact.MarkerScale,
+								1,
+								1,
+								st[3]
+							)
+						if view then
+							local total, spk, rings = 0, 0, 0
+							for _, e in view.plan do
+								total += e.count
+								if e.layer.Name == "Sparks" then
+									spk += e.count
+								elseif e.layer.Name == "ShockRing" or e.layer.Name == "FloorRing" then
+									rings += e.count
+								end
+							end
+							local tag = `{kind} {g} {speed} {st[1]}`
+							expect.truthy(total <= 12, `{tag}: {total} <= 12 particles`)
+							expect.truthy(spk <= 8, `{tag}: {spk} <= 8 sparks`)
+							expect.truthy(rings <= 2, `{tag}: {rings} <= 2 rings`)
+							checked += 1
+						end
+					end
+				end
+			end
+		end
+		expect.truthy(checked > 50, `budget cases {checked}`)
+
+		-- the heavy trail
+		local plainLook = SpikeFxModel.trailLook(nil)
+		expect.truthy(not plainLook.heavy and plainLook.crackle == 0, "nil: plain, no crackle")
+		expect.near(plainLook.width, FX.Trail.Width, 1e-9, "plain width")
+		expect.near(plainLook.life, FX.Trail.Life, 1e-9, "plain life")
+		local power = FX.Trail.Heavy.Power
+		expect.truthy(not SpikeFxModel.trailLook(power - 1e-3).heavy, "just under Power: plain")
+		expect.truthy(not SpikeFxModel.trailLook(0 / 0).heavy, "NaN: plain")
+		for _, c in { power, 1 } do
+			local h = SpikeFxModel.trailLook(c)
+			expect.truthy(h.heavy, `charge {c}: heavy`)
+			expect.near(h.width, FX.Trail.Width * FX.Trail.Heavy.Width, 1e-9, `charge {c}: width`)
+			expect.near(h.life, FX.Trail.Life * FX.Trail.Heavy.Life, 1e-9, `charge {c}: life`)
+			expect.truthy(h.life <= 0.3, `charge {c}: life <= 0.3 s (R7)`)
+			expect.truthy(h.width > plainLook.width, `charge {c}: heavier`)
+			expect.equal(h.crackle, FX.Trail.Heavy.CrackleRate, `charge {c}: crackle`)
+		end
+		expect.equal(power, 0.85, "p >= 0.85 (case study)")
+		local BallSim = require("../src/shared/BallSim")
+		local full = Vector3.new(0, -0.3, 1).Unit * Tune.get("Spike.MaxSpeed") * BallSim.timeScale()
+		expect.truthy(
+			SpikeFxModel.trailLook(FxMath.contactCharge(full)).heavy,
+			"a full spike's launch: heavy"
+		)
+		local mid = Tune.get("Spike.MinSpeed")
+			+ 0.5 * (Tune.get("Spike.MaxSpeed") - Tune.get("Spike.MinSpeed"))
+		local half = Vector3.new(0, -0.3, 1).Unit * mid * BallSim.timeScale()
+		expect.truthy(
+			not SpikeFxModel.trailLook(FxMath.contactCharge(half)).heavy,
+			"a charge-0.5 spike: plain"
+		)
+
+		-- source pins (the view)
+		local src = fs.readFile("src/client/Controllers/SpikeFx.luau"):gsub("\r", "")
+		local makeRig = src:match("\nlocal function makeRig%(.-\nend\n") or ""
+		local fireFn = src:match("\nlocal function fire%(.-\nend\n") or ""
+		local ballFrame = src:match("\nfunction SpikeFx:BallFrame%(.-\nend\n") or ""
+		local clear = src:match("\nlocal function clearTrail%(.-\nend\n") or ""
+		expect.truthy(#makeRig > 0 and #fireFn > 0 and #ballFrame > 0 and #clear > 0, "pin: functions found")
+		expect.truthy(
+			makeRig:find("SpikeFxModel.sparkFan(layer)", 1, true) ~= nil,
+			"pin: the rig fans sparkFan"
+		)
+		expect.truthy(fireFn:find("SpikeFxModel.fan(", 1, true) ~= nil, "pin: fire uses fan")
+		for _, prop in { "e.Squash = ", "e.Orientation = ", "e.Rotation = " } do
+			local at = fireFn:find(prop, 1, true)
+			expect.truthy(at ~= nil, `pin: fire sets {prop}every emit`)
+			local before = fireFn:sub(1, at or 1)
+			local _, ifs = before:gsub("\n%s*if ", "")
+			local _, ends = before:gsub("\n%s*end\n", "")
+			expect.equal(ifs - ends, 0, `pin: {prop}is not inside an if (pooled rigs)`)
+		end
+		expect.truthy(
+			ballFrame:find("SpikeFxModel.trailLook(", 1, true) ~= nil and ballFrame:find("v0", 1, true) ~= nil,
+			"pin: BallFrame reads trailLook from the path's v0"
+		)
+		expect.truthy(clear:find("crackle:Clear()", 1, true) ~= nil, "pin: clearTrail clears the crackle")
 	end)
 end

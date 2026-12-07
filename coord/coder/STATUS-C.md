@@ -2177,3 +2177,51 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
 - **Studio:** none run. **Owed (lane A, the T-188 part A strip, as R-224 lists):** own perfect spike echo: the Highlight on the same frame as the
   core and the rim on exactly one frame at 60 fps, at `IncomingReplicationLag` 0 and 0.1; one stuff block from our own hands.
 - **Next (C):** **T-188 part A views slice 2** (the per-touch shapes) → the SHARED POOL → T-177.
+
+### T-188 part A views (slice 2) — DONE: the per-touch shapes (star sparks, sideways receive burst, block band + the stuff's net-plane shock ring) and the heavier trail + crackle at p >= 0.85, on the uploaded pass-2 layers (Coder C)
+- **Pick:** lane C's order (11:43 PM line): R-224 done (c3a8857d) → **T-188 part A slice 2** (claimed 4cb8690c). No open blocker / major review for C; no unanswered RUN_REQUESTS.
+- **No new texture, no new recipe layer, no new particle:** `recipe.json` is Architect-owned and `tests/FxMath` row 1 pins Config's layers to
+  it, so every shape is geometry / emitter properties on the layers already uploaded. A-223's per-touch cap (<= 12) holds on every row.
+- **The shapes (pure `SpikeFxModel.shapes(tier, scale)` → `TouchView.shapes`, numbers in new `Config.Feedback.Impact.Shapes`):**
+  - **Star** (spike / jump serve perfect + good): the sparks fan as an even star, one ray per spark, every ray exactly `StarDeg` 70° off v_out
+    (`FxMath.sparkDirs(dir, n, 70, 70)`: equal polar angle, even azimuths), instead of the shuffled 55–85° cone. The impact rigs now make
+    `SpikeFxModel.sparkFan(layer)` = 8 spark emitters (the largest row's Sparks; was the recipe's 5), and an emit uses
+    `SpikeFxModel.fan(count, rig)` directions: the recipe's 5 sparks keep exactly their old 5 directions (row-checked), the perfect spike 8.
+  - **Flat** (receive / dig, every tier): the burst drawn upright (`FacingCameraWorldUp`, Rotation 0) and squashed sideways
+    (`ParticleEmitter.Squash` `FlatSquash` −1: wider than tall), the "puff spreading sideways off the forearms"; the ring stays the recipe's
+    (perpendicular to v_out = on the platform).
+  - **Band** (block): the burst squashed into a band (`BandSquash` −1.5), the sparks radial **in the net plane** (direction = world X, the net's
+    normal; 90° off it); a **stuff only** adds the ShockRing flat in the net plane at the hands, `BandScale` 1.5 × the spike perfect ring
+    (× the rally scale; another viewer's × its smaller tier size), `BandLife` 0.15 s. Soft keeps the band, no ring.
+  - `fire` sets Squash / Orientation / Rotation on **every** emit (the rigs are pooled: a receive's squash must not stay on the next spike).
+- **Heavier trail + crackle (pure `SpikeFxModel.trailLook(charge)`, `Config.Anim.Fx.Trail.Heavy`, TuneList):** on each new drawn path
+  `SpikeFx:BallFrame` reads the charge from the path's launch velocity (`FxMath.contactCharge(track.traj.v0)`: public ball speed, after
+  contact, R5; the server's echo re-reads its own v0); charge >= `Power` 0.85 → width × 1.5 (0.9 → 1.35 studs), life × 1.33 (0.15 → 0.2 s,
+  R7 <= 0.3) and the crackle: one pooled ParticleEmitter on the ball (the spark streak, the Sparks layer's spike colours: white → pink →
+  violet, never yellow), 30 /s × 0.1 s ≈ 3 alive, only while the trail is on; `clearTrail` clears it (hide / new path / reset / replay).
+- **Budget (row-checked over every kind × grade × speed × stage × viewer):** <= 12 particles, <= 8 sparks, <= 2 rings a touch. Own perfect
+  spike 3 (predict) + 9 (echo) = 12 as before; block stuff burst + core + ring + 6 sparks = 9.
+- **Rows (`tests/SpikeFxModel`):** row 11's stuff line now expects the ring; **new row 13**: Star rows' spread = StarDeg both ends, the star
+  rays exactly StarDeg off v_out and 45° apart (8), non-star rows keep the cone; receive flat squash < 0; block band squash, net-plane sparks
+  (every ray X = 0), the stuff ring (net, 1.5 × locally, BandLife, smaller for a remote viewer), soft without it (shape and plan); fan / sparkFan
+  (recipe dirs unchanged, clamps, NaN); the budget sweep; trailLook (nil / NaN / just under plain, exactly 0.85 and 1 heavy, life <= 0.3, a full
+  spike's launch heavy, a charge-0.5 one plain); source pins (the rig fans sparkFan, fire uses fan and sets Squash / Orientation / Rotation
+  outside any `if`, BallFrame reads trailLook from v0, clearTrail clears the crackle).
+- **Mutants (hand-run, `.cache/t188s2_mut.py`, reverted): 6 / 6 killed** by row 13: (c1) Star ignored; (c2) the ring on every Band row (soft
+  too); (c3) trailLook `>` Power; (c4) fan = the rig's emitters; (c5) the stuff ring without BandLife; (c6) Squash set only when a shape has one.
+- **Picks for the Architect / human (judged in A's strips; one Config line each):** the star reads as the sparks forming an even 8- / 5-point
+  star (no new glint sprite: the budget is full on the perfect spike); "~1.5× the spike puff" read as 1.5 × the spike perfect ShockRing;
+  the Flat / Band squash values (−1 / −1.5) are guesses until seen; the sideways burst is screen-horizontal (upright on screen), which is the
+  forearms' line from the usual behind / front cameras, not from a side camera.
+- **Hash:** `default_hash --record` → **c266769b, unchanged** (inputs a7db0bc690cc; Config / TuneList are in the sim closure, so measured).
+  Client view + pure shared helpers outside the sim.
+- **Checks:** the first full run failed and was fixed in this commit: `tests/Config` "every number is non-negative" (the Squash values are signed:
+  `Feedback.Impact.Shapes.*Squash` added to its signed list) and `tests/StillpointFxModel` row 10's source pin on the old `mul` line (now
+  pins the two branches). Then `test_all: PASS  235 passed + 3371 cached + 0 unaffected + 2 pending = the plain count (3608)`,
+  `[check_all] PASS: all 7 checks (221 s; step 4 local; cache + affected full)`; after `default_hash --record`: `test_all: PASS  175 passed +
+  3431 cached + 0 unaffected + 2 pending = the plain count (3608)`, `[check_all] PASS: all 7 checks (91 s)`.
+- **Studio:** none run. **Owed (lane A, with the T-188 part A strips):** 30 fps strips of an own perfect / good spike echo (the 8- / 5-ray star),
+  a receive from behind and from the side (the sideways burst), a stuff block and a soft block from behind the blocker and from across the
+  net (the band, the net-plane ring, the radial sparks), and a full-charge spike vs a charge-0.6 spike (the heavy trail + crackle vs the plain
+  one); the ball never covered (the 1.5× ring sits at the hands in the net plane).
+- **Next (C):** the SHARED POOL (oldest unclaimed) → T-177.

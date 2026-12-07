@@ -545,6 +545,10 @@ add("Animation", "Anim.Fx.Trail.Width", 0.05, 0.1, 1.8, "Spike trail width (stud
 add("Animation", "Anim.Fx.Trail.Life", 0.01, 0.03, 0.4, "Spike trail life (s)") -- T-194
 add("Animation", "Anim.Fx.Trail.Window", 0.05, 0.1, 1.5, "Spike trail window (s)") -- T-194
 add("Animation", "Anim.Fx.Trail.MinSpeed", 1, 5, 75, "Spike trail min speed (studs/s)") -- T-194
+add("Animation", "Anim.Fx.Trail.Heavy.Power", 0.01, 0.5, 1.01, "Heavy spike trail from charge") -- T-188 part A slice 2
+add("Animation", "Anim.Fx.Trail.Heavy.Width", 0.05, 1, 3, "Heavy spike trail width x") -- T-188 part A slice 2
+add("Animation", "Anim.Fx.Trail.Heavy.Life", 0.05, 1, 2, "Heavy spike trail life x") -- T-188 part A slice 2
+add("Animation", "Anim.Fx.Trail.Heavy.CrackleRate", 1, 0, 60, "Heavy spike crackle (/s)") -- T-188 part A slice 2
 for _, which in { "Start", "End" } do
 	for _, field in
 		{

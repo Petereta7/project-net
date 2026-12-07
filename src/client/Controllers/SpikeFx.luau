@@ -20,6 +20,10 @@
 -- the perfect spike's 1-frame rim). Every white core and the flash ask FlashGate.tryStart() first (a refused flash is
 -- skipped, never late; a touch asks once for its core and body flash together, R-224) and scale their peak by
 -- FlashLimit.intensity (Reduce flashing).
+-- T-188 part A slice 2: the per-touch shapes on the same layers (SpikeFxModel.shapes: the star sparks, the sideways
+-- receive burst, the block's band + the stuff's net-plane shock ring; the Sparks rigs fan one direction per spark,
+-- SpikeFxModel.sparkFan), and the heavier trail + crackle after a spike at charge >= Trail.Heavy.Power
+-- (SpikeFxModel.trailLook, from the drawn path's launch velocity: public, after contact).
 -- Cosmetic, client only: no remotes, no sim input; the default hash doesn't move.
 
 local Players = game:GetService("Players")
@@ -36,7 +40,6 @@ local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local PoseMath = require(ReplicatedStorage.Shared.PoseMath)
 local SpikeFxModel = require(ReplicatedStorage.Shared.SpikeFxModel)
-local Tune = require(ReplicatedStorage.Shared.Tune)
 local ClientSettings = require(script.Parent.Parent.ClientSettings)
 local FlashGate = require(script.Parent.Parent.FlashGate)
 
@@ -61,6 +64,9 @@ local trailBall: BasePart? = nil
 local lastTrack: any = nil
 local lastBallPos: Vector3? = nil
 local lastBallAt: number? = nil
+local crackle: ParticleEmitter -- T-188 part A slice 2: the heavy trail's crackle (pooled, on the drawn ball)
+local crackleAt: Attachment
+local trailLook: SpikeFxModel.TrailLook = SpikeFxModel.trailLook(nil) -- the drawn path's trail look
 local gameSettings: any = nil
 local flash: Highlight -- T-188 part A: our own body's flash (pooled)
 local flashAt: number? = nil -- GameClock.localNow() of the first frame that drew the flash (nil = idle or pending)
@@ -127,7 +133,7 @@ local function makeRig(name: string, layers: { Layer }): Rig
 		local emitters: { ParticleEmitter } = {}
 		if layer.SpreadDeg then
 			-- a hollow cone: one emitter per fanned child attachment (SpreadAngle has no minimum)
-			for i = 1, layer.Count do
+			for i = 1, SpikeFxModel.sparkFan(layer) do -- slice 2: one direction per spark (the star)
 				local child = Instance.new("Attachment")
 				child.Name = `{layer.Name}{i}`
 				child.Parent = Workspace.Terrain
@@ -194,24 +200,28 @@ type Shot = {
 	alpha: number,
 	sparkMul: number,
 	flashOk: boolean?, -- R-224: the touch's one FlashGate answer (nil = ask at the core: the spike / release paths)
+	shapes: { [string]: SpikeFxModel.Shape }, -- slice 2: the touch's shapes by layer (empty = the recipe's own)
 }
 local shots: { [number]: Shot } = {}
 
-local function place(em: Emitter, shot: Shot)
+-- `fan` = the spark directions this emit uses (SpikeFxModel.fan); `shape` = the touch's shape for the layer.
+local function place(em: Emitter, shot: Shot, fan: number, shape: SpikeFxModel.Shape?)
 	local layer = em.layer
 	local floorY = Court.FLOOR_Y
 	local pos = FxMath.anchorPos(layer, shot.pos, shot.vOut, floorY)
-	local dir = if layer.Along == "Up"
-		then Vector3.yAxis
+	local dir = if shape and shape.net
+		then Vector3.xAxis -- slice 2: the net's normal (the net plane is X = 0)
+		elseif layer.Along == "Up" then Vector3.yAxis
 		else (if shot.vOut and shot.vOut.Magnitude > 1e-6 then shot.vOut.Unit else Vector3.yAxis)
 	local up = if math.abs(dir.Y) > 0.99 then Vector3.xAxis else Vector3.yAxis
 	em.attachment.WorldCFrame = CFrame.lookAt(pos, pos + dir, up)
-	if layer.SpreadDeg then
-		local dirs = FxMath.sparkDirs(dir, #em.emitters, layer.SpreadDeg[1], layer.SpreadDeg[2])
-		for i, e in em.emitters do
+	local spread = if shape and shape.spread then shape.spread else layer.SpreadDeg
+	if spread then
+		local dirs = FxMath.sparkDirs(dir, fan, spread[1], spread[2])
+		for i = 1, math.min(fan, #em.emitters) do
 			local d = dirs[i]
 			local u = if math.abs(d.Y) > 0.99 then Vector3.xAxis else Vector3.yAxis
-			local child = e.Parent :: Attachment
+			local child = em.emitters[i].Parent :: Attachment
 			child.WorldCFrame = CFrame.lookAt(pos, pos + d, u)
 		end
 	end
@@ -249,23 +259,42 @@ local function fire(slot: number, emit: FxMath.Emit)
 		end
 		alpha *= FlashLimit.intensity(ClientSettings.get("ReduceFlashing") == true)
 	end
-	place(em, shot)
-	local mul = if layer.Name == "Sparks" then shot.mul * shot.sparkMul else shot.mul
+	local shape = shot.shapes[layer.Name]
+	local fan = SpikeFxModel.fan(emit.count, #em.emitters)
+	place(em, shot, fan, shape)
+	local mul = if shape and shape.mul
+		then shape.mul
+		elseif layer.Name == "Sparks" then shot.mul * shot.sparkMul
+		else shot.mul
 	local p =
 		SpikeFxModel.props(layer, { own = shot.own, dist = shot.dist, aligned = shot.aligned, mul = mul })
-	local counts = SpikeFxModel.spread(emit.count, #em.emitters)
+	local counts = SpikeFxModel.spread(emit.count, fan)
 	local colour = paletteSeq(layer, shot.palette, shot.white)
+	-- slice 2: a squashed (flat / band) burst is drawn upright; every emit sets these (the rigs are pooled)
+	local squash = if shape and shape.squash then shape.squash else 0
+	local orientation = if squash ~= 0
+		then Enum.ParticleOrientation.FacingCameraWorldUp
+		else (Enum.ParticleOrientation :: any)[layer.Orientation]
+	local rotation = if squash ~= 0
+		then NumberRange.new(0)
+		else NumberRange.new(layer.Rotation[1], layer.Rotation[2])
 	for i, e in em.emitters do
 		apply(e, p)
 		if alpha < 1 then
 			e.Transparency = numberSeq(SpikeFxModel.fade(p.transparency, alpha))
 		end
-		if shot.life ~= 1 then
+		if shape and shape.life then
+			e.Lifetime = NumberRange.new(shape.life)
+		elseif shot.life ~= 1 then
 			e.Lifetime = NumberRange.new(p.lifetime * shot.life)
 		end
 		e.Color = colour
-		if counts[i] > 0 then
-			e:Emit(counts[i])
+		e.Squash = NumberSequence.new(squash)
+		e.Orientation = orientation
+		e.Rotation = rotation
+		local c = counts[i] or 0
+		if c > 0 then
+			e:Emit(c)
 		end
 	end
 end
@@ -303,6 +332,7 @@ local function play(
 		alpha = if view then view.alpha else 1,
 		sparkMul = if view then view.sparkMul else 1,
 		flashOk = flashOk,
+		shapes = if view then view.shapes else {},
 	}
 	for _, f in SpikeFxModel.step(model, now) do -- the t = 0 emits on this frame itself
 		fire(f.slot, f.emit)
@@ -557,6 +587,17 @@ end
 local function clearTrail()
 	trail.Enabled = false
 	trail:Clear()
+	crackle.Enabled = false
+	crackle:Clear()
+end
+
+-- The trail's width / life / crackle rate from its look (slice 2: heavy after a charge >= Heavy.Power spike).
+local function writeTrail(look: SpikeFxModel.TrailLook)
+	local half = look.width / 2
+	trailTop.Position = Vector3.new(0, half, 0)
+	trailBottom.Position = Vector3.new(0, -half, 0)
+	trail.Lifetime = look.life
+	crackle.Rate = look.crackle
 end
 
 -- BallRenderer, every drawn frame: the drawn ball, its path's identity + kind, and where it is drawn.
@@ -569,12 +610,20 @@ function SpikeFx:BallFrame(ball: BasePart, track: any, kind: string?, pos: Vecto
 		trailBall = ball
 		trailTop.Parent = ball
 		trailBottom.Parent = ball
+		crackleAt.Parent = ball
 	end
+	local relook = false
 	if track ~= lastTrack then
 		lastTrack = track
 		if SpikeFxModel.path(model, kind == "Spike", now) then
 			clearTrail()
 		end
+		-- slice 2: the look from this path's launch velocity (a spike's echo re-reads the server's)
+		local traj = if kind == "Spike" and type(track) == "table" then track.traj else nil
+		local v0 = if type(traj) == "table" then traj.v0 else nil
+		local look = SpikeFxModel.trailLook(if typeof(v0) == "Vector3" then FxMath.contactCharge(v0) else nil)
+		relook = look.heavy ~= trailLook.heavy
+		trailLook = look
 	end
 	local speed = 0
 	local lp, la = lastBallPos, lastBallAt
@@ -583,13 +632,11 @@ function SpikeFx:BallFrame(ball: BasePart, track: any, kind: string?, pos: Vecto
 	end
 	lastBallPos, lastBallAt = pos, now
 	local on = ClientSettings.get("ImpactEffects") == true and SpikeFxModel.trailOn(model, now, speed)
-	if on and not trail.Enabled then
-		local half = Tune.get("Anim.Fx.Trail.Width") / 2
-		trailTop.Position = Vector3.new(0, half, 0)
-		trailBottom.Position = Vector3.new(0, -half, 0)
-		trail.Lifetime = Tune.get("Anim.Fx.Trail.Life")
+	if on and (not trail.Enabled or relook) then
+		writeTrail(trailLook)
 	end
 	trail.Enabled = on
+	crackle.Enabled = on and trailLook.crackle > 0
 end
 
 -- Practice reset, death, rally end, the replay opening: every rig, every wind-up and the trail go now (L6).
@@ -603,6 +650,7 @@ function SpikeFx:ClearAll(_reason: string)
 	end
 	table.clear(shots)
 	lastTrack, lastBallPos, lastBallAt = nil, nil, nil
+	trailLook = SpikeFxModel.trailLook(nil)
 	if flash and (flashAt ~= nil or flashPending) then
 		endFlash()
 	end
@@ -648,6 +696,26 @@ function SpikeFx:Init()
 	trail.Color = ColorSequence.new(colours)
 	trail.Transparency = NumberSequence.new(transparency)
 	trail.Parent = folder
+
+	-- slice 2: the heavy trail's crackle: the spark streak, in the spike's colours (never yellow), off the drawn ball
+	local heavy = FX.Trail.Heavy
+	local sparks = FxMath.layer("Spike", "Sparks") :: Layer
+	crackleAt = Instance.new("Attachment")
+	crackleAt.Name = "NetTrailCrackle"
+	crackle = Instance.new("ParticleEmitter")
+	crackle.Name = "NetSpikeCrackle"
+	crackle.Texture = texture(sparks)
+	crackle.Enabled = false
+	crackle.Rate = 0
+	crackle.Color = colorSeq(sparks.Color)
+	crackle.Transparency = numberSeq(sparks.Transparency)
+	crackle.Size = NumberSequence.new(heavy.CrackleSize, 0)
+	crackle.LightEmission = sparks.LightEmission
+	crackle.Lifetime = NumberRange.new(heavy.CrackleLife)
+	crackle.Speed = NumberRange.new(heavy.CrackleSpeed)
+	crackle.SpreadAngle = Vector2.new(180, 180)
+	crackle.Orientation = Enum.ParticleOrientation.VelocityParallel
+	crackle.Parent = crackleAt
 
 	flash = Instance.new("Highlight") -- T-188 part A: our own body's flash; idle = disabled, FillTransparency 1
 	flash.Name = "NetOwnFlash"

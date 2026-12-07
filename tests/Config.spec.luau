@@ -113,6 +113,13 @@ return function(test)
 				or string.sub(path, 1, 15) == "Bot.Formations."
 				-- T-132: the auto-position spots' r is signed the same way (fractions of the half width)
 				or string.sub(path, 1, 12) == "Match.Spots."
+				-- T-188 part A slice 2: ParticleEmitter.Squash is signed (< 0 = wider than tall)
+				or (string.sub(path, 1, 23) == "Feedback.Impact.Shapes." and string.find(
+					path,
+					"Squash",
+					1,
+					true
+				) ~= nil)
 				-- T-135: the Ball Physics editor's demo contacts are court coordinates and its pitches signed angles
 				or (
 					string.sub(path, 1, 18) == "BallPhysicsEditor."

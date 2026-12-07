@@ -265,6 +265,16 @@ end
 -- `mul` = tier.size / the spike perfect row's Size x `scale` (the rally's size, T-199) x the spike's chargeScale
 -- (T-196, Spike rows only); `life` / `alpha` the same against the spike perfect row. nil = nothing to draw (culled,
 -- ImpactEffects off, an echo whose sparkle came too late, a row with no graded layer).
+-- Slice 2: `shapes` = the per-touch shapes by layer name (Config.Feedback.Impact.Shapes): the star / band sparks, the
+-- flat / band burst, the stuff's net-plane shock ring. A layer without an entry plays the recipe's own shape.
+export type Shape = {
+	net: boolean?, -- emit along the net's normal (world X) instead of v_out: the ring / sparks lie in the net plane
+	spread: { number }?, -- Sparks: { min, max } degrees off the direction instead of the layer's SpreadDeg
+	squash: number?, -- ParticleEmitter.Squash (< 0 = wider than tall), drawn upright (FacingCameraWorldUp, Rotation 0)
+	mul: number?, -- this layer's size multiplier instead of the touch's `mul`
+	life: number?, -- this layer's lifetime, s, instead of its own x the touch's `life`
+}
+
 export type TouchView = {
 	plan: { FxMath.Emit },
 	mul: number,
@@ -273,7 +283,31 @@ export type TouchView = {
 	alpha: number,
 	palette: string,
 	white: boolean,
+	shapes: { [string]: Shape },
 }
+
+-- T-188 part A slice 2: the shapes a tier's row flags (Star / Flat / Band; a stuff adds the net-plane ring). `s` = the
+-- rally scale. Pure; touchView puts them on the view.
+function SpikeFxModel.shapes(tier: FeedbackMath.ImpactTier, s: number): { [string]: Shape }
+	local cfg = (Config.Feedback.Impact :: any).Shapes
+	local out: { [string]: Shape } = {}
+	if tier.star then
+		out.Sparks = { spread = { cfg.StarDeg, cfg.StarDeg } }
+	end
+	if tier.flat then
+		out.ImpactBurst = { squash = cfg.FlatSquash }
+	end
+	if tier.band then
+		out.ImpactBurst = { squash = cfg.BandSquash }
+		out.Sparks = { net = true, spread = { 90, 90 } }
+		if tier.tier == "stuff" then
+			local stuff = (Config.Feedback.Impact.Rows :: any).Block.stuff
+			out.ShockRing =
+				{ net = true, mul = cfg.BandScale * s * tier.size / stuff.Size, life = cfg.BandLife }
+		end
+	end
+	return out
+end
 
 function SpikeFxModel.touchView(
 	stage: string,
@@ -298,7 +332,7 @@ function SpikeFxModel.touchView(
 		if name == "ImpactCore" then
 			keep = tier.white and layers.sparkle
 		elseif name == "ShockRing" then
-			keep = burst and tier.ring
+			keep = burst and (tier.ring or (tier.band and tier.tier == "stuff")) -- slice 2: the stuff's net-plane ring
 		elseif name == "FloorRing" then
 			keep = burst and (tier.kind == "Spike" or tier.dust)
 		elseif name == "Sparks" then
@@ -333,7 +367,45 @@ function SpikeFxModel.touchView(
 		alpha = math.clamp(tier.alpha, 0, 1),
 		palette = tier.palette,
 		white = tier.white,
+		shapes = SpikeFxModel.shapes(tier, s),
 	}
+end
+
+-- T-188 part A slice 2: the spark emitters a rig makes for `layer` (one per fanned direction): the recipe's Count or the
+-- largest Sparks of any impact row, whichever is more (8: the perfect spike's star has one ray per spark).
+function SpikeFxModel.sparkFan(layer: FxMath.Layer): number
+	local n = layer.Count
+	for _, rows in Config.Feedback.Impact.Rows :: any do
+		for _, row in rows do
+			n = math.max(n, row.Sparks or 0)
+		end
+	end
+	return n
+end
+
+-- T-188 part A slice 2: how many of a rig's `emitters` fanned directions an emit of `count` sparks uses: one per spark,
+-- at least 1, at most the rig's. The recipe's 5 sparks keep their 5 directions on an 8-emitter rig.
+function SpikeFxModel.fan(count: number, emitters: number): number
+	local c = if count == count then math.floor(count) else 0
+	return math.clamp(c, 1, math.max(emitters, 1))
+end
+
+-- T-188 part A slice 2: the spike trail's look from the spike's contact charge (FxMath.contactCharge of the drawn path's
+-- launch velocity: public, after contact). charge >= Trail.Heavy.Power -> heavy: width / life x Heavy, and the
+-- crackle at CrackleRate /s; else the plain trail and no crackle. nil / NaN = plain.
+export type TrailLook = { heavy: boolean, width: number, life: number, crackle: number }
+function SpikeFxModel.trailLook(charge: number?): TrailLook
+	local heavy = charge ~= nil and charge == charge and charge >= Tune.get("Anim.Fx.Trail.Heavy.Power")
+	local width, life = Tune.get("Anim.Fx.Trail.Width"), Tune.get("Anim.Fx.Trail.Life")
+	if heavy then
+		return {
+			heavy = true,
+			width = width * Tune.get("Anim.Fx.Trail.Heavy.Width"),
+			life = life * Tune.get("Anim.Fx.Trail.Heavy.Life"),
+			crackle = Tune.get("Anim.Fx.Trail.Heavy.CrackleRate"),
+		}
+	end
+	return { heavy = false, width = width, life = life, crackle = 0 }
 end
 
 -- T-188 part A: `count` particles over `n` fanned emitters, the first ones one more (8 over 5 -> 2 2 2 1 1).

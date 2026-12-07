@@ -1475,6 +1475,19 @@ local Config = {
 			-- and the grade text stays private. After contact only, so it reveals nothing early.
 			Marker = { Receive = true, Dig = true, Dive = true, Set = true }, -- T-188 part C ("a PERFECT dig or set")
 			MarkerScale = 0.6, -- T-188 part C, x the toucher's own size (= Remote)
+			-- T-188 part A slice 2 (GAMEFEEL_IMPACT_VFX §3, case-study §3-4): the per-touch shapes, drawn with the pass-2
+			-- layers already uploaded (no new texture, no new particle: the per-touch cap <= 12 holds, A-223). Star rows: the
+			-- sparks fan as an even star at StarDeg off v_out (one ray each, equal angles). Flat rows (receive): the burst
+			-- drawn upright and squashed sideways (ParticleEmitter.Squash FlatSquash < 0 = wider than tall) off the forearms.
+			-- Band rows (block): the burst squashed into a band (BandSquash), the sparks radial in the net plane; a stuff
+			-- adds the shock ring flat in the net plane at the hands, BandScale x the spike perfect ring, BandLife s.
+			Shapes = {
+				StarDeg = 70, -- T-188 part A slice 2, degrees off v_out (the sparks' cone is 55-85)
+				FlatSquash = -1, -- T-188 part A slice 2 (ParticleEmitter.Squash, -3..3)
+				BandSquash = -1.5, -- T-188 part A slice 2
+				BandScale = 1.5, -- T-188 part A slice 2 ("~1.5x the spike puff"), x the rally scale, remote x Remote
+				BandLife = 0.15, -- T-188 part A slice 2, s ("0.15 s, stuff only")
+			},
 		},
 	},
 
@@ -3493,6 +3506,18 @@ local Config = {
 				LightEmission = 0.5, -- T-194
 				-- T-194: pink -> violet -> clear ({ t, r, g, b, transparency })
 				Color = { { 0, 255, 95, 200, 0.2 }, { 0.5, 155, 77, 255, 0.55 }, { 1, 155, 77, 255, 1 } },
+				-- T-188 part A slice 2 (case-study §3-4 "power after contact"): a spike whose launch speed shows charge >=
+				-- Power (FxMath.contactCharge: public, after contact, R5) draws a heavier trail (Width / Life x these) plus a
+				-- crackle: spark streaks off the ball at CrackleRate /s while the trail is on (spike colours, never yellow).
+				Heavy = {
+					Power = 0.85, -- T-188 part A slice 2 TUNE ("p >= 0.85")
+					Width = 1.5, -- T-188 part A slice 2 TUNE, x Trail.Width
+					Life = 1.33, -- T-188 part A slice 2 TUNE, x Trail.Life (0.15 -> 0.2 s, R7 <= 0.3)
+					CrackleRate = 30, -- T-188 part A slice 2 TUNE, /s (x CrackleLife 0.1 = ~3 alive)
+					CrackleLife = 0.1, -- T-188 part A slice 2, s
+					CrackleSize = 0.5, -- T-188 part A slice 2, studs (-> 0)
+					CrackleSpeed = 8, -- T-188 part A slice 2, studs/s off the ball, any direction
+				},
 			},
 			-- T-194 layers (recipe.json, in its order). Fields: Texture (a Textures key), Flipbook ("Grid4x4" | "None"),
 			-- Orientation (ParticleOrientation name), Anchor ("Hand" | "Contact" | "Floor" (below the contact) | "Torso" |
