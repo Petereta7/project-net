@@ -613,6 +613,7 @@ return function(test: any)
 				local allowed = {
 					["src/client/Controllers/BodyAnimator.luau"] = true,
 					["src/shared/Config.luau"] = true,
+					["src/shared/HighReceive.luau"] = true, -- T-213 part A: the overhead keys (client pose only)
 					["src/shared/HitboxEditorModel.luau"] = true,
 					["src/shared/PoseMath.luau"] = true,
 					["src/shared/ReceiveContact.luau"] = true,

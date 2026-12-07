@@ -78,6 +78,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Court = require(ReplicatedStorage.Shared.Court)
 local FeedbackMath = require(ReplicatedStorage.Shared.FeedbackMath)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
+local HighReceive = require(ReplicatedStorage.Shared.HighReceive)
 local HitStop = require(ReplicatedStorage.Shared.HitStop)
 local PressAck = require(ReplicatedStorage.Shared.PressAck)
 local ReceiveContact = require(ReplicatedStorage.Shared.ReceiveContact)
@@ -263,6 +264,7 @@ type CharState = {
 	rcCommit: number?, -- A-214 item 1: live time of the receive plan's first frame
 	rcLand: number?, -- A-214 item 1: live time every foot of the plan is down (ReceiveContact.tiltLand)
 	rcTiltOut: number, -- A-214 item 1: the tilt's ease-out phase (ReceiveContact.tiltOut; 1 = held)
+	rcHigh: HighReceive.Live?, -- T-213 part A: the hands layer over a high receive (HighReceive.frame; replaced whole)
 	diveRc: ReceiveContact.DiveState, -- T-202 part 2c item 10: the dive's forearm contact, latched once per dive shot
 	diveSolve: { [string]: { number } }, -- T-202 part 2c item 10: the reaching arm's last solve (warm start, step limit)
 	animator: Animator?, -- T-202 part 2a: the rig's Animator (EvaluationThrottled), found lazily
@@ -1972,6 +1974,59 @@ local function armReach(
 	return pose
 end
 
+-- T-213 part A: a high receive's hands (HighReceive.frame) over the receive layer's output: the overhead pass (soft) /
+-- the joined-cup overhead dig (hard) for a contact ball HandsY / HardHandsY above the root, weighted by the receive
+-- layer's weight x the hands share, the blend <= 720 deg/s and HipStep, the push after our touch, the body's move drawn
+-- as a step (HighReceive.stepFeet). Returns the hands' drawn weight (the recoil's arms and the forearm nudge give way to it). Client pose only.
+local function highReach(st: CharState, pose: Pose, now: number, dt: number, path: DrawnPath?): (Pose, number)
+	if not (Tune.get("Anim.HighReceive.On") >= 0.5 and Tune.get("Anim.ArmReach") >= 0.5) then
+		st.rcHigh = nil
+		return pose, 0
+	end
+	local rcP = rcParams(now)
+	local live = st.rcHigh
+	local ball = st.reachBall
+	local active = rcP ~= nil and st.reachMode == "Receive" and st.rcTarget ~= nil and ball ~= nil
+	if not active and live == nil then
+		return pose, 0
+	end
+	if live and live.drawn and rcP and throttled(st) then
+		return live.drawn :: Pose, live.k -- T-202 item 12: a throttled rig keeps last frame's
+	end
+	local hit = st.reachHit
+	local since = if active and hit and hit.mode == "Receive" then now - hit.at else nil
+	local v: number?, tau: number? = nil, nil
+	local tc = st.rcTc
+	if active and since == nil and path and tc then
+		v = Trajectory.velocityAt(path.traj, tc).Magnitude
+		tau = tc - path.t -- the drawn clock (A-195)
+	end
+	local out, nxt, k = HighReceive.frame(live, {
+		pose = pose,
+		rootCF = st.source:rootCFrame(),
+		dt = dt,
+		w = st.reachW,
+		ball = if active then ball else nil,
+		v = v,
+		tau = tau,
+		since = since,
+		legs = {
+			hipHalfWidth = HIP_HALF_WIDTH,
+			thigh = st.thigh,
+			shin = st.shin,
+			reach = Tune.get("Anim.FootPin.Reach"),
+		},
+		grounded = not st.source:airborne(),
+		rig = ArmReach.T062,
+		soft = REACH.Soft,
+	}, HighReceive.params())
+	st.rcHigh = nxt
+	if k > 1e-3 then
+		st.rcNudge = nil -- the drawn ball is not pulled onto forearms the hands replaced
+	end
+	return out, k
+end
+
 -- T-202 part 2c item 10: dive contacts. In the Dive hold the reaching arm (ReceiveContact.diveSide: the pancake's right
 -- hand, the left on a mirrored dive) puts its forearm point on the ball at the dive box's entry (ReceiveContact.diveFrame:
 -- the dive's touch fires there for own, bots and remote alike), by the receive layer's one-arm platform solve, each angle
@@ -2429,6 +2484,8 @@ local function stepCharacter(
 		armed = { who = "bot", mult = st.bot }
 	end
 	pose = armReach(st, pose, holdBase, now, dt, ballPos, ballVel, path, armed) -- T-161 (off at Anim.ArmReach 0); T-202 path
+	local highK
+	pose, highK = highReach(st, pose, now, dt, path) -- T-213 part A
 	if name == "Dive" then
 		-- T-202 part 2c item 10: the dive's forearm meets the ball at the dive box's entry (own hitbox / a bot's Zone / 1)
 		local diveMult = if isLocal then ownMult else st.bot or 1
@@ -2440,7 +2497,8 @@ local function stepCharacter(
 	if recoilArms then
 		-- T-202 part 2c item 8: the recoil's arms on top of the solved platform (the IK can't mask them); 0 until the touch
 		-- + one frame, so the arms never leave the ball before contact
-		pose = PoseMath.addRaw(pose, recoilArms)
+		-- T-213 part A: the hands' share takes the forearm recoil out
+		pose = PoseMath.addRaw(pose, if highK > 0 then PoseMath.scale(recoilArms, 1 - highK) else recoilArms)
 	end
 
 	-- §11 rule 5: head on the ball.
@@ -2898,6 +2956,7 @@ local CHECKPOINT_FIELDS = {
 	"rcCommit", -- A-214 item 1: numbers
 	"rcLand",
 	"rcTiltOut",
+	"rcHigh", -- T-213 part A: replaced whole each frame (never mutated)
 	"diveRc", -- T-202 part 2c item 10: mutated in place by ReceiveContact.diveFrame (copied)
 	"diveSolve",
 	"runPhase",

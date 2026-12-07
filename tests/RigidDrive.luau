@@ -114,6 +114,7 @@ export type Frame = {
 	w: number, -- the reach weight the arms apply at
 	bw: number, -- the body layer's weight
 	tc: number?, -- the contact the layer aims at (raw)
+	pc: Vector3?, -- T-213 part A: the contact's ball centre (ReceiveContact.frame's pc; kept through the hold, nil with no platform)
 	touch: number?, -- the touch time, once it fired
 	pose: Pose, -- the layer's output (what BodyAnimator writes, before the §8 clamp)
 	hip: Vector3, -- the rigid hips' shift (root frame)
@@ -194,6 +195,7 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 	local rcK: number?, rcRoot: Vector3? = nil, nil -- A-217 item 3: the rigid hips' carried k and final Root offset
 	local rcLegs: Pose?, rcLayered: Pose? = nil, nil -- A-219 (2): last frame's drawn pose and layered pose
 	local rcTarget: Vector3?, rcTc: number?, rcN: Vector3? = nil, nil, nil
+	local rcPc: Vector3? = nil -- T-213 part A
 	local reachW = 0
 	local reachSolve: { [string]: { number } } = {}
 	local hit: { at: number, w0: number }? = nil
@@ -202,7 +204,7 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 	local endAt: number? = nil
 	local function clearRc(keepBody: boolean?)
 		table.clear(st :: any)
-		rcTarget, rcTc, rcN = nil, nil, nil
+		rcTarget, rcTc, rcN, rcPc = nil, nil, nil, nil
 		rcCommit, rcLand, rcTiltOut = nil, nil, 1
 		if not keepBody then
 			rcBody, rcHip, rcK, rcRoot = nil, nil, nil, nil
@@ -288,7 +290,7 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 				if fw and fw.kind == "Shuffle" and f.fwT0 == t and rcFeet == nil then
 					rcFeet = { fw = fw, t0 = t, backAt = nil, base = nil }
 				end
-				rcTarget, rcTc, rcN = f.target, f.tc, f.n
+				rcTarget, rcTc, rcN, rcPc = f.target, f.tc, f.n, f.pc
 				if rcCommit == nil or f.fwT0 == t then
 					rcCommit = t
 				end
@@ -533,6 +535,7 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 			w = if rcTarget then w else 0,
 			bw = bodyW,
 			tc = tcRaw or rcTc,
+			pc = if rcTarget then rcPc else nil,
 			touch = touchT,
 			pose = pose,
 			hip = rcHip or Vector3.zero,

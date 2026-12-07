@@ -821,7 +821,12 @@ return function(test)
 				"no whole recoil in the shot sample"
 			)
 			local ik = at_("pose=armReach(st,pose,holdBase,now,dt,ballPos,ballVel,path,armed)")
-			local add = at_("pose=PoseMath.addRaw(pose,recoilArms)")
+			-- T-213 part A: the hands' share (highReach) takes the recoil's arms out by (1 - k)
+			local add = at_(
+				"pose=PoseMath.addRaw(pose,ifhighK>0thenPoseMath.scale(recoilArms,1-highK)elserecoilArms)"
+			)
+			local high = at_("pose,highK=highReach(st,pose,now,dt,path)")
+			expect.truthy(ik < high and high < add, "the hands layer after the IK, the recoil after both")
 			expect.truthy(ik < add, "the arms go on after the IK")
 			at_("recoilArms=sampled.recoilArms")
 			-- setRecoil never runs before the touch (own: the PoseEvent; remote / bot: the touch broadcast), so the onset

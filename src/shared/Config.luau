@@ -2021,6 +2021,9 @@ local Config = {
 		-- for a ball behind the root) and further until the ball centre is HeadClear from the head centre (cap
 		-- ClearMax). Client presentation only: the real ball, box and touch time never change (hash unchanged).
 		HighReceive = {
+			-- T-213 part A: 1 = BodyAnimator draws the hands layer (HighReceive.frame) over the receive layer; 0 = off (the
+			-- forearm platform on every ball, the with / without capture)
+			On = 1,
 			HandsY = 1.0,
 			HardHandsY = 0.6,
 			Hysteresis = 0.1,
@@ -2046,6 +2049,17 @@ local Config = {
 			PassPush = 0.35, -- studs the hands extend along the pass's launch direction over PushTime
 			DigPush = 0.25, -- studs the dig's arms straighten up
 			PushTime = 0.06,
+			-- T-213 part A: the body's move (bodyShift + rest) is drawn as a step, on the blend weight k: the lead foot (the ball's
+			-- side) over k 0..StepSplit, the trail foot over k (1 - StepSplit)..1, lifted StepLift studs x sin, scaled by its
+			-- travel / StepFull (HighReceive.stepFeet)
+			-- T-213 part A: the hands only for a contact within ReachSide studs sideways of the root (R-215's reached cells, |x| <=
+			-- 2.0); further out (T-206's "Outside" receives, |x| ~5) the forearm platform keeps it: its lunge reaches further
+			ReachSide = 2.0,
+			FootSpeed = 10, -- T-213 part A: studs/s a stepping foot's peak (a drop step; the hips' HipStep is 6)
+			LetGo = 0.4, -- T-213 part A: s at least for the hands' weight 1 -> 0 (the step back: ~0.24 s a foot)
+			StepSplit = 0.5, -- one foot at a time (an overlap lifts both: a hop)
+			StepLift = 0.2,
+			StepFull = 0.4,
 		},
 		-- T-181 part 3 (MOTION_WEIGHT_BALANCE §3.3) TUNE: a grounded one-shot with PinFeet (Receive, Set, BackSet, Serve) started
 		-- from a planted hold keeps each ankle where it was at the shot's start (PoseMath.feetPin / pinFeet, legIK per leg), so the

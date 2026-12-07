@@ -2095,3 +2095,17 @@ delete tasks (or the decision) retag them.
 - **Measured (part 0, 5 runs each):** a hook is a new process: Git Bash `sh -c 'printf … >> file'` 66–146 ms, Windows PowerShell 5.1 `-NoProfile -c exit` 273–321 ms (`pwsh` not installed). The bar "< 50 ms per call" can't be met by any synchronous command hook, and a PowerShell one adds ~0.3 s to **every** tool call.
 - **Proposed:** the one lane-events hook is a Git Bash one-liner (`printf` of the hook JSON's few fields → `.cache/lane-events-<lane>.jsonl`), registered with `"async": true` for PreToolUse / PostToolUse / PostToolUseFailure / Notification / PreCompact (Claude never waits for it; the research says async hooks are killed at `-p` teardown, so a lost last line is possible), and synchronous only for StopFailure / SessionEnd (rare, and those lines must land). The bar becomes "added latency per tool call < 50 ms", measured with and without the hook over 50 calls in a `-FakeClaude`-free `-p` run. The stream's `tool_progress` (every 30 s) and `assistant tool_use` lines carry the live state anyway, so the hook is a cross-check, not the only signal.
 - Meanwhile I do part 1 (pure), which doesn't depend on this.
+### Q-184 — T-213 part A: the spec's height-only switch draws an overhead dig on every real receive (every bot touch is ≥ 84 studs/s and ≥ 0.98 above the root at its box entry). I added a sideways reach gate (`ReachSide` 2.0) and drew the body's step back / side as a real two-foot step. Live with `On = 1`, or hold at 0 until the human sees the grid? (Coder A, 2026-12-07 PST)
+- **Measured (T-206's 105 real receives, `tests/HighReceiveWire` row C):** every incoming ball is ≥ 84 studs/s, so every one is "hard", and every
+  touch is ≥ 0.98 above the root (the box top). The task's rule (hands from `HardHandsY` 0.6 for hard balls) picks **all 105**, including the 47
+  that T-206's zones call "Outside" (|x| ≈ 5.1, out of every reach): those drew the hands 2–3 studs from the ball.
+- **What I built:** the gate counts a contact past `ReachSide` 2.0 sideways (R-215's reached cells), + Hysteresis while it is held, as
+  "platform". Result: **44 of 105** take the hands (all dig; no soft pass happens in these matches). That is close to the research's
+  "48 of 140 High". The other 58 are bit-identical to today.
+- **The step:** a body shift of up to 1.97 studs (bodyShift + R-215's `rest`) can't be drawn over planted feet. In row B, the legs miss the
+  ankles by up to 0.9. So `HighReceive.frame` walks it as a step: the lead foot, then the trail foot (`StepSplit` 0.5, `StepLift` 0.2,
+  `FootSpeed` 10, `LetGo` 0.4). R-215's `rest` goes into this step, not into `ReceiveContact.footwork` (that one only moves sideways).
+- **Edge:** 7 contacts at h 2.9–3.5 above the root are above part C's grid, and no arm pose reaches them (dig miss 0.16–0.77). They are printed as edge cells, the way
+  part C treated its x 2.5 cells.
+- **Proposed:** keep `On = 1` (the human picked "Hands overhead" on Dec 5) and decide from the owed Studio grid. If you'd rather hold it, say
+  so and I'll flip it to 0 (one Config line, client pose only).

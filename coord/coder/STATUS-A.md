@@ -8890,3 +8890,56 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
   - Play stopped; nothing saved in Studio.
 - **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (697 s; step 4 local; cache + affected 48 of 321 specs)`.
 - **Next (A):** the flip (`Rigid` + `OneStepClose` with the human's TiltSide pick), then the Bots6 reach re-measure (A-231 (a)).
+
+### T-213 part A — high receives draw the hands: wiring HighReceive into BodyAnimator, the body's shift as a two-foot step, rows on the 105 real receives (Coder A)
+- **Claim** 88db0fd8. A's order: T-232 is done. The flip is waiting on the human's TiltSide pick. The reach re-measure comes after the flip. T-202's strip needs the human, so I took T-213 part A.
+- **Pure (`src/shared/HighReceive.luau`, part A section):**
+  - `headCentre`: the Head centre on the T062 Neck. Row A: = RigFK, 0.00.
+  - `handsPose`: exactly part C's FK solve, as a function. Key (lerped to OverheadPassPush / OverheadDigEnd by `push`) → sideTilt → rise → bodyShift + `rest` as a whole-body move → the hands onto `offsets`. The push lerps the solved arms to the push key.
+  - `stepFeet`: lead foot, then trail foot, eased, with a lift scaled by the travel.
+  - `frame`: the per-frame layer.
+    - The pick is stepped on the contact height. It freezes at the touch.
+    - **Reach gate:** |x| > `ReachSide` counts as platform (Q-184).
+    - Target weight = the receive layer's weight × the hands share.
+    - `k` is rate-limited by: the joints' difference (the legs ×1.5 / StepSplit), the Root's distance (HipStep), the feet's travel (`FootSpeed`), and the let-go (≥ `LetGo` 0.4 s).
+    - Grounded, the feet take the step. A foot that has landed is latched until it is home.
+    - **Final cap** from last frame's drawn pose: ≤ max(720 °/s, the input's own step), Root ≤ max(HipStep, the input's move). It first bisects `k`, so the feet stay on their step; it falls back to a pose lerp + re-pin only when the previous k itself is too far (the push keys: 80° in 0.06 s).
+    - With no hands drawn it returns the input pose itself.
+- **Wiring (`BodyAnimator.highReach`, after `armReach`):**
+  - Inputs: the receive contact's pc, the layer weight, tau / v on the drawn clock, time since our touch, grounded.
+  - It clears the forearm nudge while the hands are drawn, and the recoil's arms are scaled by (1 − k).
+  - A throttled rig keeps last frame's pose. `rcHigh` is in the checkpoint list.
+- **Config / TuneList (`Anim.HighReceive`):** `On` 1, `ReachSide` 2.0, `LetGo` 0.4, `FootSpeed` 10, `StepSplit` 0.5, `StepLift` 0.2, `StepFull` 0.4. `Params` + `PushTime`, `HipStep`.
+- **Rows (`tests/HighReceiveWire.spec`, 4; RigidDrive frames now carry `pc`):**
+  - **A** headCentre = RigFK (0.00).
+  - **B** part C's grid with the body moved whole: pass 58 cells miss ≤ 0.121, dig 52 cells ≤ 0.001, the ball ≥ 1.850 from the head, elbows 15–130, guards clean; step ≤ 1.97.
+  - **B2** stepFeet ends / order / lift.
+  - **C** the live path (Rigid 0) on T-206's 105 real receives at 30 / 60 / 144:
+    | fps | hands at full weight at the touch (all dig) | picked, not full | platform, bit-identical | miss | head |
+    |---|---|---|---|---|---|
+    | 30 | 45 | 2 | 58 / 58 | ≤ 0.024 | ≥ 1.850 |
+    | 60 | 44 | 3 | 58 / 58 | ≤ 0.024 | ≥ 1.850 |
+    | 144 | 42 | 5 | 58 / 58 | ≤ 0.001 | ≥ 1.850 |
+    - Rate excess ≤ −0.50° (every frame within max(720 °/s, the input's step) + 0.5). Root excess ≤ 0.
+    - Planted-foot slide 0.0000. Ankles off the step 0.0000.
+    - The picks are the same set at every fps (0 differ).
+    - 7 edge contacts (h 2.9–3.5) miss 0.16–0.77 (printed, no arm reaches them).
+    - The partial contacts (k 0.73–0.98) are serve / block bots with a short lead; the step isn't done by the touch.
+  - **Mutants:** `noCap` rate +22.96 caught; `noStep` slide 0.33 caught; `noLatch` slide 0.31 caught.
+  - **Not mutants:**
+    - The k-rate formula alone (the cap holds C3 without it; I tried it, not caught).
+    - A pose-lerp cap instead of the k bisection (feet off 0.004, under the bar).
+- **Found while building (Q-184):**
+  - The task's height-only switch would draw the dig on all 105 receives.
+  - The planted-feet version of the shift can't reach: row B's first build had ankles up to 0.94 off and misses to 1.03, so the shift became the step.
+  - `rest` goes into this step, not into `ReceiveContact.footwork`.
+  - I kept `On` 1 and asked.
+- **Hash:** `lune run tools/default_hash` → **c266769b unchanged** before the rebase (measured, 6m55s); **e24ba845** = B's T-235 hash after it (see Checks).
+- **Studio:** not run this iteration (the check runs took the session). **Owed (A, next batched session):** the T-213 grid (soft / hard × centre / side, with / without via `Anim.HighReceive.On`, side + game camera, beside a real Set) + a Bots6 console check for BodyAnimator errors.
+- **Checks:**
+  - The first `check_all` failed at analyze: 3 type errors in HighReceive (Config keys into `expand`, the cloned key, a nil compare). Fixed.
+  - The second failed 2 source rows: `ReceiveRecoil` row 18's needle (the recoil line now scales by 1 − highK; the row also asserts IK → highReach → recoil order) and `StanceMoveKeys` row 6's pose-reader list (+ HighReceive, client pose code). Updated.
+  - Then `[check_all] PASS: all 7 checks (191 s; step 4 local; cache + affected full)` (full suite, result cache; HighReceiveWire 4 / 4 run locally, 263 s).
+  - **Rebased over B 8d6f777 (T-235, hash c266769b → e24ba845):** `tools/default_hash.txt` conflict → took upstream, `default_hash --record` on the merged tree → **e24ba845** (inputs 7d3ad4532092; mine moves nothing), then `[check_all] PASS: all 7 checks (1451 s; step 4 local; cache + affected full)`.
+  - **Second rebase over C 3bea49b..ba5f349f (T-239 BotPose, A-232 + A-230, T-240 part 0):** C had already taken **Q-182** (answered as A-234), so my question is **Q-184** (QUESTIONS: both kept). `default_hash.txt` → upstream, re-recorded **e24ba845** (unchanged), then `[check_all] PASS: all 7 checks (1500 s; step 4 local; cache + affected full)`.
+- **Next (A):** the Studio grid in the next session; then the flip (on the human's TiltSide pick) → the reach re-measure.
