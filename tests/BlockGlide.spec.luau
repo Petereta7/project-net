@@ -139,9 +139,14 @@ local snapCache: { [string]: Snap } = {}
 
 -- A real 6v6 moment from MatchSim (as BlockReaim.spec): an attacker in the air under a live set.
 local function takeoffSnap(seed: number): Snap
+	-- T-234 re-pin pass: and the charge times, the jump float and the set (the live twin's scene moved with them)
 	local key = `{seed}:{Tune.get("Receive.ArcHeight")}:{Tune.get("Receive.ArcHeightSteep")}:{Tune.get(
 		"Receive.LongDistance"
-	)}`
+	)}:{Tune.get("Spike.ChargeTime")}:{Tune.get("Set.ChargeTime")}:{Tune.get("Receive.ChargeTime")}:{Tune.get(
+		"Jump.FloatTime"
+	)}:{Tune.get("Jump.FloatGravityCut")}:{Tune.get("Jump.RunFloatGravityCut")}:{Tune.get("Set.MaxSpeed")}:{Tune.get(
+		"Set.MaxSpeedMid"
+	)}:{Tune.get("Set.LiftMid")}`
 	local hit = snapCache[key]
 	if hit then
 		return hit
@@ -192,8 +197,11 @@ end
 -- seeds 8500-8560: the row passes on 14 (8502, 8504, 8517-8519, 8527, 8528, 8531, 8537, 8540, 8542, 8550, 8551, 8553);
 -- the other 47 fail "it glides" (the crossing comes inside the read's delay window, so nothing glides; 8500 is one of
 -- them on today's receive). The no-delay mutant fails the row on every passing seed.
+-- T-234 re-pin pass (today's Config: charge 0.57, the T-241 jump, the T-242 set / receive; hash 1cb2ec23): 8502 fails
+-- "it glides". Re-scan 8500-8560 with the same finder: the row passes on 8506, 8529, 8531, 8539, 8541, 8552 (the no-delay
+-- mutant fails it on all six); twin = 8506.
 local PINNED_SEED = 8500
-local LIVE_SEED = 8502
+local LIVE_SEED = 8506
 local REAL_REAIM_DELAY = BotBrain.reaimDelay
 
 local function reaimRig(snap: Snap, bodies: { [number]: Body }, glides: { string }): BotDriver.ReaimAdapter
@@ -311,10 +319,6 @@ return function(test)
 	test = require("./ReceivePre227")(test, {
 		"blockReaim (BlockGlide 1): the side changes only after the read's delay; a covering mate keeps it square",
 		"T-229 mutation: blockReaim with no read delay fails the blockReaim row (pinned)",
-	})
-	-- T-241: scenes found on the T-235 jump (one shared float); live twins with T-234's re-pin pass after T-242 (tests/JumpPre241)
-	test = require("./JumpPre241")(test, {
-		"blockReaim (BlockGlide 1): the side changes only after the read's delay; a covering mate keeps it square (live ball)",
 	})
 	test("steer: a release = carry; speed bounded; linear at accel toward the target", function()
 		local accel = Tune.get("Bot.AirAccel")

@@ -24,9 +24,12 @@ local RALLIES = 12
 -- default, 5 seeds audit >= 3 blocks with both kinds (8500 3 = 1 wipe + 2 reflects, 8513 3 = 2 + 1, 8518 3 = 2 + 1,
 -- 8527 3 = 1 + 2, 8528 3 = 1 + 2); the most any seed audits is 3 (the pinned 8519 audits 2 = 1 + 1 now). Twin = 8518
 -- with no tune (it also gives 3 = 2 + 1 at CommitMatch 0).
+-- T-234 re-pin pass (today's Config: charge 0.57, the T-241 jump, the T-242 set / receive; hash 1cb2ec23): 8518 audits 2
+-- (too few for "recording only"). Re-scan seeds 8500-8559 x 12 rallies: 40 of 60 audit >= 3 blocks with both kinds;
+-- the most are 8538 (9 = 4 wipes + 5 reflects), 8536 (8 = 3 + 5), then 7 on 8501, 8514, 8519, 8531, 8552. Twin = 8538.
 type Scene = { key: string, seed: number, tune: { [string]: any }? }
 local PINNED: Scene = { key = "pinned", seed = 8519, tune = { ["Bot.CommitMatch"] = 0 } }
-local LIVE: Scene = { key = "live", seed = 8518, tune = nil }
+local LIVE: Scene = { key = "live", seed = 8538, tune = nil }
 
 local function record(scene: Scene, audit: boolean): { string }
 	local rec = MatchRecord.record({
@@ -45,7 +48,11 @@ local cache: { [string]: { on: { string }, off: { string } } } = {}
 local function runs(scene: Scene): { on: { string }, off: { string } }
 	local key = `{scene.key}|{Tune.get("Spike.ChargeTime")}|{Tune.get("Set.ChargeTime")}|{Tune.get(
 		"Receive.ChargeTime"
-	)}|{Tune.get("Set.MaxSpeed")}|{Tune.get("Set.MaxSpeedMid")}|{Tune.get("Receive.ArcHeight")}`
+	)}|{Tune.get("Set.MaxSpeed")}|{Tune.get("Set.MaxSpeedMid")}|{Tune.get("Set.LiftMid")}|{Tune.get(
+		"Receive.ArcHeight"
+	)}|{Tune.get("Receive.ArcHeightSteep")}|{Tune.get("Jump.FloatTime")}|{Tune.get("Jump.FloatGravityCut")}|{Tune.get(
+		"Jump.RunFloatGravityCut"
+	)}`
 	local c = cache[key]
 	if not c then
 		c = { on = record(scene, true), off = record(scene, false) }
@@ -63,10 +70,6 @@ local function vec(v: any): Vector3
 end
 
 return function(test)
-	-- T-234: scenes found on the charge times before T-234 (0.4 / 0.35 s); live twins on 0.57 s owed (tests/ChargePre234)
-	test = require("./ChargePre234")(test, {
-		"each audit line is the server's touch (wipe band, launch, inside the inflated box, a real arc) (live ball)",
-	})
 	-- T-226: rows replaying scenes / log cases / MatchSim counts found on the spike before T-226 (tests/SpikePre226)
 	test = require("./SpikePre226")(test, {
 		"recording only (blockAudit on = off once the audit lines are out; one after every Block)",
@@ -76,10 +79,6 @@ return function(test)
 	test = require("./JumpPre235")(test, {
 		"recording only (blockAudit on = off once the audit lines are out; one after every Block)",
 		"each audit line is the server's touch (wipe band, launch, inside the inflated box, a real arc)",
-	})
-	-- T-242: scenes found on the ball before T-242 (one set speed above level, one receive apex); live twins with T-234's re-pin pass (tests/SetPre242)
-	test = require("./SetPre242")(test, {
-		"recording only (blockAudit on = off once the audit lines are out; one after every Block) (live ball)",
 	})
 	local function recordingOnly(scene: Scene)
 		local r = runs(scene)
@@ -172,9 +171,10 @@ return function(test)
 			r[2](PINNED)
 		end)
 	end
-	-- T-229 live twins (seed 8518 at today's default). Mutants (tests/MatchSim emitBlockAudit, by hand, Dec 6): the audit
+	-- T-229 live twins (seed 8518 at today's default; T-234 re-pin pass: seed 8538). Mutants (tests/MatchSim emitBlockAudit, by hand, Dec 6): the audit
 	-- line only for wipes (reflects skipped) fails "recording only" on both scenes (audits < blocks); the line's wipe
-	-- inverted fails "the server's touch" on both scenes (wipe = an incoming Spike in the top band).
+	-- inverted fails "the server's touch" on both scenes (wipe = an incoming Spike in the top band). Both re-checked by hand on
+	-- 8538 (T-234 re-pin pass, Dec 7): the wipes-only line fails "recording only", the inverted wipe fails "the server's touch".
 	for _, r in ROWS do
 		test(`{r[1]} (live ball)`, function()
 			r[2](LIVE)

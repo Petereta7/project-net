@@ -378,10 +378,6 @@ local function assignRow(flag: number, seed: number)
 end
 
 return function(test)
-	-- T-234: scenes found on the charge times before T-234 (0.4 / 0.35 s); live twins on 0.57 s owed (tests/ChargePre234)
-	test = require("./ChargePre234")(test, {
-		"assign (Bot.SetByTempo 1): JumpSet 0 = the captured plan; a tight pass is jump set (live ball)",
-	})
 	-- T-227: scenes built on the pre-T-227 pass (ArcHeight 16, 52.9 / 16.3); the taller fitted pass changes the play
 	-- (set options, timing, seeds), not the logic these rows check (tests/ReceivePre227)
 	test = require("./ReceivePre227")(test, {
@@ -396,10 +392,6 @@ return function(test)
 	-- T-241: scenes found on the T-235 jump (one shared float); live twins with T-234's re-pin pass after T-242 (tests/JumpPre241)
 	test = require("./JumpPre241")(test, {
 		"assign (Bot.SetByTempo 1): JumpSet 0 = the captured plan; a tight pass is jump set",
-	})
-	-- T-242: scenes found on the ball before T-242 (one set speed above level, one receive apex); live twins with T-234's re-pin pass (tests/SetPre242)
-	test = require("./SetPre242")(test, {
-		"assign (Bot.SetByTempo 1): JumpSet 0 = the captured plan; a tight pass is jump set (live ball)",
 	})
 	-- T-225: the flag-0 row keeps the set before T-225 (box + speeds; its captured scenes were built on it)
 	test = require("./SetT155")(test, {
@@ -557,7 +549,9 @@ return function(test)
 		)
 	end
 	-- T-229 live twin of the flag-1 row: it passes on the T-226 spike as is (seed 8402, 12 rallies: 17 worlds, tight pass
-	-- 12 jump / 17 sets, setter at its spot 12 / 12, 12 tempo sets, worst miss 0.0000).
+	-- 12 jump / 17 sets, setter at its spot 12 / 12, 12 tempo sets, worst miss 0.0000). T-234 re-pin pass (today's Config:
+	-- charge 0.57, the T-241 jump, the T-242 set / receive; hash 1cb2ec23): passes as is on 8402 (20 worlds, tight pass 12 jump
+	-- / 18 sets, setter at its spot 12 / 12, 12 tempo sets, worst miss 0.0000); its ChargePre234 / SetPre242 pins are gone.
 	test(
 		"assign (Bot.SetByTempo 1): JumpSet 0 = the captured plan; a tight pass is jump set (live ball)",
 		function()

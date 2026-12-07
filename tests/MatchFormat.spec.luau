@@ -81,7 +81,6 @@ end
 return function(test)
 	-- T-234: scenes found on the charge times before T-234 (0.4 / 0.35 s); live twins on 0.57 s owed (tests/ChargePre234)
 	test = require("./ChargePre234")(test, {
-		"a 2v2 match (seed 4, 30 fps; T-129: seed 2 ends 2-0 with the 21-stud dive): 2-1, sets to 25 / 25 / 15 win by 2, two swaps, replay identical (live ball)",
 		"a 2v2 match (seed 4, 30 fps; T-129: seed 2 ends 2-0 with the 21-stud dive): 2-1, sets to 25 / 25 / 15 win by 2, two swaps, replay identical",
 	})
 	-- T-227: scenes built on the pre-T-227 pass (ArcHeight 16, 52.9 / 16.3); the taller fitted pass changes the play
@@ -92,10 +91,6 @@ return function(test)
 	-- T-235: and on the jump float before T-235 (tests/JumpPre235)
 	test = require("./JumpPre235")(test, {
 		"a 2v2 match (seed 4, 30 fps; T-129: seed 2 ends 2-0 with the 21-stud dive): 2-1, sets to 25 / 25 / 15 win by 2, two swaps, replay identical",
-	})
-	-- T-241: scenes found on the T-235 jump (one shared float); live twins with T-234's re-pin pass after T-242 (tests/JumpPre241)
-	test = require("./JumpPre241")(test, {
-		"a 2v2 match (seed 4, 30 fps; T-129: seed 2 ends 2-0 with the 21-stud dive): 2-1, sets to 25 / 25 / 15 win by 2, two swaps, replay identical (live ball)",
 	})
 	test(
 		"swapSides: every bot changes side, rotation / params / sets go with the team, set's first server, break",
@@ -216,7 +211,9 @@ return function(test)
 	-- 2, 3, 10, 11, 16 (5 of 24), 0 invariants. Seed 2 (the row's T-129 seed) plays 1-2 now. Mutant (STATUS-B): the swap that
 	-- doesn't move the bots (this spec's mutation row) fails this twin too.
 	-- T-235 (whole-jump float): seed 2 ends 0-2. Re-scan seeds 1-24: a deciding set on 1, 3, 5, 6, 7, 9, 15, 16, 20, 21, 23
-	-- (11 of 24), 0 invariants: the twin plays seed 3.
+	-- (11 of 24), 0 invariants: the twin plays seed 3. T-234 re-pin pass (today's Config: charge 0.57, the T-241 jump, the
+	-- T-242 set / receive; hash 1cb2ec23): seed 3 plays 1-2 and passes as is (re-scan 1-24: a deciding set on 2, 3, 4, 6, 7, 10-13, 16-18, 21, 22, 14 of 24,
+	-- 0 invariants); its ChargePre234 / JumpPre241 pins are gone.
 	test(
 		"a 2v2 match (seed 4, 30 fps; T-129: seed 2 ends 2-0 with the 21-stud dive): 2-1, sets to 25 / 25 / 15 win by 2, two swaps, replay identical (live ball)",
 		twoVTwoRow(3),

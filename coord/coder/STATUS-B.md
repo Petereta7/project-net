@@ -3526,3 +3526,30 @@ receive the ball arcs lower with less power"). Every target is now **solved**. N
   **1cb2ec23** (inputs 7535fa386d72); `check_all` **PASS: all 7 checks** (1575 s).
 - **Next (B):** T-234's single re-pin pass (ChargePre234 16 + JumpPre235 13 + JumpPre241 7 + SetPre242 5 rows → live twins), then
   T-236 part B.
+
+### T-234 re-pin pass, slice 1 — DONE: the seven T-229 live twins that T-234 / T-241 / T-242 had pinned again run on today's Config (Coder B)
+The single re-pin pass after T-242 (CURRENT ORDER, B: "the live twins for ChargePre234 / JumpPre235 + T-241/242's pins, one pass").
+Tests only: `default_hash` **1cb2ec23 unchanged**. No Studio. First, every pinned row was run with all four Pre helpers emptied (today's
+Config; scratch, not committed). 26 distinct rows: 9 pass live as they are, 17 fail. **Slice 1** = the rows that are T-229 "(live ball)"
+twins: a pin on a twin means no row checks that logic on today's ball. Each one now has no Pre pin and its finder re-run on today's Config.
+| Row (spec) | Pins removed | Old live scene → today | Scan (today's Config) | Mutant on the twin |
+|---|---|---|---|---|
+| BlockAudit "recording only" (live ball) | SetPre242 | 8518 audits 2 (< 3) → **8538** | 8500–8559 × 12 rallies: 40 of 60 have ≥ 3 audits with both kinds; most: 8538 9 (4 wipes + 5 reflects), 8536 8, 7 on 8501 / 8514 / 8519 / 8531 / 8552 | wipes-only audit line (MatchSim `emitBlockAudit`, by hand): fails |
+| BlockAudit "each audit line is the server's touch" (live ball) | ChargePre234 | 8518 → **8538** (same scene as above) | same scan | inverted `wipe` (by hand): fails |
+| BlockGlide blockReaim (live ball) | JumpPre241 | 8502 fails "it glides" → **8506** | 8500–8560, same finder: passes on 8506, 8529, 8531, 8539, 8541, 8552 | no read delay (row "T-229 mutation … (live ball)"): fails on all six |
+| JumpSet assign flag 1 (live ball) | ChargePre234, SetPre242 | 8402 **passes as is** (20 worlds, tight pass 12 jump / 18 sets, setter at its spot 12 / 12, 12 tempo sets, miss 0.0000) | — | `jumpSetPick` always standing (existing row; until now it ran against a pinned twin): fails |
+| MatchFormat 2v2 (live ball) | ChargePre234, JumpPre241 | seed 3 **passes as is** (1-2) | seeds 1–24: a deciding set on 14 of 24 (2, 3, 4, 6, 7, 10–13, 16–18, 21, 22), 0 invariants | swap that doesn't move the bots, on seed 3 (by hand): fails, 50 servers on the wrong team |
+| SetCall assign flag 1 (live ball) | ChargePre234, SetPre242 | 8403 has 0 fall-backs → **8411** | 8400–8429: 8400, 8401, 8402, 8411, 8414, 8420, 8425 pass (the rest have 0 fall-backs); 8411: 252 calls, 248 as called, 4 fall-backs, miss 0.0001 | `SetCall.order` without fall-backs (existing row, now on 8411): fails |
+| SetByTempo R-148 MatchSim (live ball) | ChargePre234, JumpPre241, SetPre242 | 8490 logs 0 Zone tempo sets → **8492** | 8480–8519 (row passes, power-1 mutant fails): 8484, 8492, 8495, 8498, 8509, 8510 (the other 34 log 0 Zone tempo sets); 8492: 15 tempo sets, 1 in the Zone, 10 tired | sets planned at power 1 (existing row, now on 8492): fails |
+- The scan lists and the new seeds are in each row's comment. The capture caches of BlockAudit and BlockGlide are now also keyed by the
+  charge times, the jump float and the set / receive keys, so a pinned row and its twin never share a recording.
+- **Done in this slice too:** the 5 pinned originals of these twins (BlockAudit ×2, JumpSet, MatchFormat, SetCall) keep their old pins by
+  design (T-229); their twins above now run live. **Left for the next slices (14 rows, pins unchanged):** live already, need only a twin + mutant: MatchLog R-074 / R-065 (ChargePre234),
+  TakeoffContact A-153(b) flag 1 (ChargePre234 + JumpPre241), VisibleStateGuard Q-054 (JumpPre235). Need a re-found scene: ThreatRead ×4
+  (R-184 mid0.3 Medium, R-184 / A-155 default, the A-155 mutation, the ChargedPeak 0 contrast; tests/ThreatScenes seed 14800) and
+  QuickCommit A-151 trade-off (the same scenes), RunAttack ×3 (A-077 item 1, R-093, R-184 item 1), SetPredictsHitter A-178 (SetPre242:
+  69.2 % vs the 70 % bar). MatchLog R-070 regression / contrast: T-229 found no live scene (seeds 8500–8999); I will re-run that scan on
+  today's Config.
+- **Checks:** the six specs (`--select`, 98 rows) **PASS** (290 s). `lune run tools/check_all` **PASS: all 7 checks** (274 s; cache + affected 27 of 327 specs). Hash 1cb2ec23 unchanged (tests only).
+- **Next (B):** slice 2 (the three live-as-is twins + the ThreatScenes rows), then slice 3 (RunAttack, SetPredictsHitter, the MatchLog
+  re-scan), then T-236 part B.

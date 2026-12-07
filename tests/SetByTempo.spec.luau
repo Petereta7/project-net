@@ -92,18 +92,6 @@ local function shortSetMutants(test: any, what: string, body: (boolean) -> ())
 end
 
 return function(test)
-	-- T-234: scenes found on the charge times before T-234 (0.4 / 0.35 s); live twins on 0.57 s owed (tests/ChargePre234)
-	test = require("./ChargePre234")(test, {
-		"R-148 MatchSim, Bot.SetByTempo 1, tired team A (stamina 0, no regen) vs a fast Zone team B: every tempo set passes its target at its real power (live ball)",
-	})
-	-- T-241: scenes found on the T-235 jump (one shared float); live twins with T-234's re-pin pass after T-242 (tests/JumpPre241)
-	test = require("./JumpPre241")(test, {
-		"R-148 MatchSim, Bot.SetByTempo 1, tired team A (stamina 0, no regen) vs a fast Zone team B: every tempo set passes its target at its real power (live ball)",
-	})
-	-- T-242: scenes found on the ball before T-242 (one set speed above level, one receive apex); live twins with T-234's re-pin pass (tests/SetPre242)
-	test = require("./SetPre242")(test, {
-		"R-148 MatchSim, Bot.SetByTempo 1, tired team A (stamina 0, no regen) vs a fast Zone team B: every tempo set passes its target at its real power (live ball)",
-	})
 	-- T-227: scenes built on the pre-T-227 pass (ArcHeight 16, 52.9 / 16.3); the taller fitted pass changes the play
 	-- (set options, timing, seeds), not the logic these rows check (tests/ReceivePre227)
 	test = require("./ReceivePre227")(test, {
@@ -1086,7 +1074,10 @@ return function(test)
 	-- passes its target at its real power, with Zone sets and tired team-A tempo sets in the log) and not the Max counts.
 	-- 8499: 17 tempo sets, 3 in the Zone. T-235 (whole-jump float): 8499 logs 0 Zone tempo sets. Re-scan 8490-8509 (row
 	-- passes and the power-1 mutant fails): 8490, 8495, 8498, 8500, 8503, 8505; 8490: 11 tempo sets, 1 in the Zone, 8 tired.
-	local R148_LIVE_SEED = 8490
+	-- T-234 re-pin pass (today's Config: charge 0.57, the T-241 jump, the T-242 set / receive; hash 1cb2ec23): 8490 logs 0
+	-- Zone tempo sets. Re-scan 8480-8519 (row passes and the power-1 mutant fails): 8484, 8492, 8495, 8498, 8509, 8510 (the
+	-- other 34: 0 Zone tempo sets); 8492: 15 tempo sets, 1 in the Zone, 10 tired.
+	local R148_LIVE_SEED = 8492
 	local function r148Row(seed: number, live: boolean)
 		do
 			-- Team A's setters are always exhausted (power 0.7) unless they start a set with SetCost left; team B's Zone fills in
