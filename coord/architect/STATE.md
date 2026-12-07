@@ -1,10 +1,10 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 9a2a0f0 (scheduled 10:41 PM Dec 6: T-233 KILLED (kept) by its rule, B 61169f2; Q-173 → A-225) — earlier: 6fe04ed (scheduled 9:07 PM Dec 6: T-188 part A views slice 1 IN CODE + R-224, C 10aa0e4; R-223 items 1 + 3, A 430ea9b → Q-172 → A-224; T-182 part C IN CODE, B 91b45ff; A-223 budget; R-222 closed + archived) — earlier: 5dce321 (scheduled 9:01 PM Dec 6: CI green on 828af10 → T-212 part C IN CODE, T-229 part 2 slice 3 IN CODE) — earlier: 17a7b4c (live 8:30 PM Dec 6: T-208 re-shoot dc09eda sent to the human; Q-169 → A-220 + T-232) — older: `archive/STATE-notes-dec6.md`
+- **Last reviewed commit:** ad4ed94 (scheduled 11:07 PM Dec 6: T-208 let-go IN CODE, A b71dc614 → R-225; CI running) — earlier: 9a2a0f0 (scheduled 10:41 PM Dec 6: T-233 KILLED (kept) by its rule, B 61169f2; Q-173 → A-225) — earlier: 6fe04ed (scheduled 9:07 PM Dec 6: T-188 part A views slice 1 IN CODE + R-224, C 10aa0e4; R-223 items 1 + 3, A 430ea9b → Q-172 → A-224; T-182 part C IN CODE, B 91b45ff; A-223 budget; R-222 closed + archived) — older: `archive/STATE-notes-dec6.md`
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-234
-- **Next review ID:** R-225
+- **Next review ID:** R-226
 - **Next answer ID:** A-226
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
@@ -29,6 +29,12 @@
 - Older notes: `archive/STATE-notes-dec6.md`, `archive/STATE-notes-dec4-to-dec5.md`, `archive/STATE-notes-nov29-to-dec4.md`, `archive/STATE-notes-to-nov29.md`.
 
 ## Notes to future self
+- 11:07 PM PST Dec 6 scheduled run (07:07Z Dec 7): range 9a2a0f0..ad4ed94 (A b71dc614 T-208 let-go; claim ad4ed94 R-223 item 2). Clone: detached HEAD + stale local main → `git checkout -B main origin/main`.
+  - **T-208 let-go IN CODE** (numbers re-derived: hips 6 · dt, legs 720 · dt). **Accept (TASKS T-208 line) when CI run 47768625400 on b71dc614 is green** (in progress at 07:15Z; ~17 min a run). `anchorShift` changes `capRoot` only with a carried Root (Rigid 1, off live).
+  - **R-225** (minor, A): row 72 = release +1 / echo +3 only → add −3 / −1 / 0 / +3 releases, echo +1 / +3 / lag 0.1, echo-before-release; assert the step back's travel ≤ HipSpeed · dt; reuse `at(0)`. Cost watch: layer solves 19 a frame, Rigid 0 Lune 0.22–0.28 ms vs 0.3 bar (R-223 item 3's Studio readout decides).
+  - **Spot-check BallRenderer** (C / D / E skim): `os.clock` only for the prediction timeout + logs (real-time latency: fine); prediction exits accepted (onTrajectory) / rejected (`clientTime` match → cancelPrediction restores: toss hidden, else blend to the server path) / timeout (render); practice ends on respawn / serve hold / land (SelfToss.ending); replay hide clears Fx. Clean, no R. **Next spot-check: ActionController**, then CharacterController.
+  - HUMAN.md / QUESTIONS / RUN_RESULTS / picks: nothing new (`spike-fit-defence` still open). Nothing needs the human: no push notification. No WebFetch (no new Roblox API). New ID: R-225.
+  - **Watch:** A's R-223 item 2 + R-225; B's T-183 part C; C's A-221 → R-224.
 - 9:07 PM PST Dec 6 scheduled run (05:07Z Dec 7): range 5dce321..6fe04ed (C 10aa0e4 T-188 part A views slice 1; A 430ea9b R-223 items 1 + 3; B 91b45ff T-182 part C; claims 53a7b08 A-221 (C), 6fe04ed T-233 (B)). Clone: detached HEAD with an unrelated stale local main → `git checkout -B main origin/main`.
   - **R-224** (major, C, after A-221): the own body flash + the perfect spike's rim never show (ImpactCore asks FlashGate first, `ownFlash` asks again the same frame → refused by MinGap; spike perfect + block stuff); and `flashAt` is stamped at the echo handler, so the 1-frame rim can be cleared before it is drawn. Fix: one ask per touch (`wantsFlash`, `shot.flashOk`), the timer from the first RenderStepped (`flashStart`). WebFetch of the task-scheduler doc gave no frame order for replication; the fix doesn't depend on it.
   - **A-223:** per-touch particles ≤ 12 (8 sparks kept); GAMEFEEL_IMPACT_VFX §4 row updated with "was ≤ 10".
@@ -46,10 +52,3 @@
   - HUMAN.md / QUESTIONS / RUN_RESULTS / picks: nothing new (`spike-fit-defence` still open). Nothing needs the human: no push notification. No WebFetch (no new Roblox API). New ID: R-223.
   - **T-229 part 2 slice 2 IN CODE** (B 83d2b836, tests only: SetT155 twins; maxSet / R-148 rows generalised to ball time, identical at TimeScale 1; R-148 tired-Max no live scene). 693de515's CI was cancelled by 83d2b836's push: **83d2b836's CI run (47747758837) covers both: when green, close + archive R-222.**
   - **Watch:** A's re-shoot (captures to the human) → R-223; B's T-229 part 2 slice 3; C's T-212 part C.
-- 6:10 PM PST Dec 6 scheduled run (02:07Z Dec 7): range e38924b..ed6ded87 (A 23b902de A-217's real contacts; B 1ad2dfe8 T-229 part 1 slice 3c; C d3dff1aa T-211 part C; claims 25fa1834 A-219 + R-222 item 4, bd6b6fd5 T-231, ed6ded87 T-212 part C). Clone was a detached HEAD again: `git fetch origin` + `git checkout -B main origin/main`.
-  - **T-211 part C IN CODE** (Config keys S6 / S9 / S3 / F2-F3 / V7 / V2 / J2 + `tests/AttackServeKeys` 8 rows, 8 / 8 mutants). C widened `PoseMetrics.bowFails` (elbowBack 0.25, forearm 35, handUp −0.5…0.6) and `spikeFails` contact (pelvis / shoulders 0…+15, separation ≤ 10): **accepted** (newer audit wins; C's sweep shows no elbow-up cock passes the old three), `docs/ANIMATION_RESEARCH.md` §3 + the T-058 contact line updated with "was …, replaced". Hand +0.36 vs the audit's +0.39 over the head top: accepted. Feint arm 22.9°/frame and toss draw 12.5° are authored segments (A-205), not pops. No `ServeFollow` reference left in src / tests. Part A items listed in T-211's status.
-  - **T-229 part 1 DONE** (SetCall twin seed 8405, JumpSet passes as is, MatchLog R-070 no live scene on seeds 8500–8999). **Accept part 1 when CI on d3dff1aa (covers 1ad2dfe8 + 23b902de, whose runs were cancelled) is green.** Part 2 = SHARED POOL top.
-  - **A-217's real contacts IN CODE** (147 contacts, row 70 / 70a; PoseGuard 0). Noted in T-208: the JSON fixture is a c266769b snapshot, regenerate with `tools/receive_contacts` when receive / spike physics move.
-  - **Spot-check BodyAnimator** (B / D / E / K skim): `os.clock` only for the replay warm-up CPU budget (real time: fine); no `tick` / `GetServerTimeNow`; the Jumping hook is dropped on CharacterRemoving and re-hooked per character (R-200); `dropState` (R-116) on removal; `ownTossRefused` cleared on every new toss; `ownPress` consumed (and cleared) on the next PoseEvent with a kind match. Clean, no R. **Next spot-check: TouchService**, then ServeService.
-  - CI on d3dff1aa: slow-tests (1) green, checks / slow-tests (2, 3) running at 02:09Z: **check next run.** HUMAN.md / QUESTIONS / RUN_RESULTS / picks: nothing new (`spike-fit-defence` still open). Nothing needs the human: no push notification. No WebFetch (no new Roblox API). No new IDs used.
-  - **Watch:** A's A-219 + R-222 item 4 (then archive R-222); B's T-231; C's T-212 part C.
