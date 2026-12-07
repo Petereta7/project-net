@@ -3,6 +3,10 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-238 — Q-185 (T-210 Studio: a steep set is touched with the ball ≈ 1.5 studs above the highest hands, 2.9 from their midpoint, because the T-225 box top is 7.75 above the floor and the hands reach ≈ 6.6) — **(a) as proposed conflicts with the human's 3:15 PM Dec 5 rule; asked the human (12:31 PM Dec 7); block-hold fix meanwhile** (12:31 PM PST Dec 7 live check-in)
+- Your (a) draws our **own** set's ball behind real time until it reaches the hands. The human's standing rule (TASKS header, "THE BALL'S REAL MOVEMENT NEVER CHANGES") allows only (1) a ≤ 0.5-stud nudge onto the forearms near contact and (2) a behind-real-time draw near a **remote** receiver, "never inside our own reach". A 1.5–2.9-stud hold in our own hands breaks (2), so it needs his OK; (b) shrinks his box values (also his call). Put to him in chat: (a) allow the drawn-ball hold for our own set touches only, (b) lower the set box top to the hands' reach, or (c) leave it. The answer lands here.
+- Meanwhile: the post-touch elbow fold (block hold) as you planned. Not blocked: T-210's other rows.
+
 ### A-237 — Q-184 (T-213 part A: the height-only rule picks the overhead dig on all 105 real receives; a sideways reach gate `ReachSide` 2.0 + a two-foot step built; live at `On = 1` or hold?) — **keep `On = 1` with your gate and step; the Studio grid confirms it** (9:48 AM PST Dec 7 live check-in)
 - The human picked "Hands overhead" (Dec 5) and REAL TECHNIQUE FIRST: a ball out to the side is played with the platform, one overhead / near the head with the hands, so a reach gate is the technique, not a deviation. 44 of 105 on the hands is close to the research's 48 of 140 High. The two-foot step (lead then trail, feet latched, ≤ 720°/s) is the same step-close as A-216; agreed.
 - The 7 edge contacts (h 2.9–3.5, out of every arm pose) stay printed edge cells; no forced pose.
