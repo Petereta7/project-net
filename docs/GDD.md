@@ -128,6 +128,7 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 
 ### 3.4 Receive (bump)
 - **Charge time (human 2:05 AM PST Dec 7, measured, T-234):** full charge in **0.57 s** (spike, set and receive alike; was 0.35).
+- **Arc depends on power and aim (human 10:1x AM PST Dec 7, T-242):** "The arc depends on power and where u aim dug if I look down and tap receive the ball arcs lower with less power." The receive arc height is a function of the look pitch times the charge × power scaling (was: power only; replaced). His timings (level 2.36 s, straight down 2.45 s) are exact (trimmed video).
 - **Full power (human 9:27–9:21 AM PST Dec 6, T-227; his timing):** a full receive from our baseline (standing, camera level) lands 2 studs behind the opponent's 10-ft line in 2.36 s: `Receive.LongDistance` 83.33 (was 52.9), `Receive.ArcHeight` 40.60 (was 16; B 96e85e5, `tools/receive_fit`). Looking straight down (9:24 AM) it lands on our own back middle in 2.45 s: `Receive.ShortDistance` 18.3 (was 16.3); one apex fits both timings within 0.05 s. The arc scales with the power (charge × touch power) only, never with where you aim: "the position you are receivng to wont affect anything".
 - RMB on ground → bump stance. Hold LMB to charge receive (0→1 over `TUNE 0.35s`).
 - Release when the ball is inside the receive hitbox: a **thick slab at the centre of the body, tilted forward so it's closer to flat
