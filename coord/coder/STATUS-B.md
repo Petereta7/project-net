@@ -3217,3 +3217,33 @@ The reach audits (`auditReadCells` / `defenceCoverage`, recording only) ask the 
 - **Studio owed (lane A, part A):** ContactSnap wiring with T-210 part A's pre-contact drive; ANIM_BALL_CONTROL §6 captures 3 (SetReady),
   4 (Set strip at 30 fps: SetExtend by frame 2, no yaw flip) and 5 (Serve: the off arm, the punch, the ServeStop hold), with / without.
 - **Next (B):** the SHARED POOL (top unclaimed item: T-186 part C), unless the human answers `spike-fit-defence` with option 1.
+
+### R-226 — FIXED (BlockLanding legs <= 720 deg/s at every LandScale: the first key Linear; row 6 covers the block; FlightFall comment) (Coder B)
+- **Fix item 1, measured first** (per-joint worst rate in deg/s, from the block jump's last airborne frame (FlightSim "block (standing
+  full, at the net)", vy -64.6 -> its own scale 0.88) into the LandScale-scaled BlockLanding key, hold Stance, 30 / 60 / 144 fps):
+
+  | scale | QuadOut (before): hips / knees / ankles | Linear (after): hips / knees / ankles |
+  |---|---|---|
+  | Min 0.40 | 355 / 233 / **632** (ok) | 218 / 124 / 279 |
+  | 0.88 | **722** / 714 / **787** | 384 / 381 / 347 |
+  | Max 1.30 | **1013** / **998** / **923** | 539 / 532 / 475 |
+
+  (worst over the three fps; 60 and 144 agree within ~5 %, 30 fps lower as a 2-frame average.) The 12.59 deg at 60 fps = the ankle's 754.
+- **Fix item 2:** more than one leg joint over (hips, knees and ankles at Max) -> `OneShots.BlockLanding.Keys[2]` gets
+  **`Easing = "Linear"`** (as A-221 did on the take-off). Delays / Ends unchanged, so the low point (hips / Root / Waist End) stays
+  **0.19 s** and Duration **0.41**; no Ends entry needed (Linear's worst is 539 deg/s at Max, 75 % of the bar). Bar not widened.
+- **Fix item 3:** `tests/AttackPass.spec.luau` row 6 no longer skips the block: BlockLanding at LandScale **Min / its own / Max x 30 / 60 /
+  144**, every leg joint <= 720 deg/s; the block landing's Root low point in **0.17-0.21 s**, monotone fall, Duration 0.41 (`sinkOf` takes a
+  from-pose). Soles / Balance: the existing Balance rows on the BlockLanding key ("T-181: Landing / BlockLanding keys put both soles within
+  0.05", the smooth-legs and CoM rows) re-run green; the key pose is unchanged, only its timing. **Mutants:** the mutation row asserts the old
+  QuadOut first segment exceeds the bar at 0.88 and Max (60 fps); hand-run, reverting the Config line fails row 6 with `block -> BlockLanding
+  (scale 0.88) 60 fps: leg step 12.59 (<= 12.00)` (reverted).
+- **Fix item 4:** FlightFall's comment: `-- T-184: Hips 22 -> 18 (spec 15: the feint's landing hip stepped 12.03 deg at 60 fps, over T-214)`;
+  the T-184 comment block above it no longer says "Hips 22 -> 15" (Knees -22, Ankles -20, Shoulders roll 35 kept).
+- **Also changed:** `tests/Balance.spec.luau` "T-181 part 2: the landing's recovery eases QuadInOut ... the drop keeps the shot's QuadOut"
+  pinned BlockLanding's drop key Easing to nil; it now expects `Linear` for BlockLanding (Landing still nil), as R-226 prescribes.
+- **Hash:** `lune run tools/default_hash`: **c266769b** (inputs 6114aed547b8, a fresh 60 x set run): **unchanged** (client pose only).
+  **Studio:** none (A's T-212 part A landing strip shows it).
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (168 s, cache + affected full: 241 passed + 3388 cached + 2 pending =
+  3631). The first run failed on the Balance pin above (fixed); a background-time-limit kill of an earlier run is not a failure.
+- **Next (B):** the SHARED POOL (top unclaimed item), unless the human answers `spike-fit-defence` with option 1.

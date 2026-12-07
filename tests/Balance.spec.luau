@@ -385,12 +385,15 @@ return function(test)
 	end)
 
 	test(
-		"T-181 part 2: the landing's recovery eases QuadInOut (key Easing), the drop keeps the shot's QuadOut",
+		"T-181 part 2: the landing's recovery eases QuadInOut (key Easing), the drop keeps the shot's QuadOut (BlockLanding: Linear, R-226)",
 		function()
+			-- R-226: BlockLanding's drop is Linear (QuadOut's first segment stepped the legs over 720 deg/s from the Block hold;
+			-- tests/AttackPass row 6)
+			local drop = { Landing = nil :: string?, BlockLanding = "Linear" :: string? }
 			for _, name in { "Landing", "BlockLanding" } do
 				local keys = Config.Anim.OneShots[name].Keys
 				expect.equal(keys[#keys].Easing, "QuadInOut", `{name} recovery key`)
-				expect.equal(keys[2].Easing, nil, `{name} drop key`)
+				expect.equal(keys[2].Easing, drop[name], `{name} drop key`)
 			end
 			-- the sampler honours a key's easing over its own
 			local a, b = { Root = { pitch = 0 } }, { Root = { pitch = 10 } }

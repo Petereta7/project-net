@@ -16,7 +16,8 @@
 --   5. the jump-serve toss: a crouch at the 0.08 release (soles on the floor, the Root below ServeHold), then a rise into
 --      JumpTossUp; every leg joint <= 12 deg a 60 fps frame through the toss (T-214), the release key unchanged;
 --   6. the slow-sink spike landing (the human's pick `spike-landing`): PoseMath.landingShotFor's table, the low point
---      ~0.4 s, the sink monotone, legs <= 720 deg/s at 30 / 60 / 144, Landing itself unchanged;
+--      ~0.4 s, the sink monotone, legs <= 720 deg/s at 30 / 60 / 144, Landing itself unchanged; R-226: the block's
+--      landing (Block hold -> BlockLanding) at LandScale Min / its own / Max, legs <= 720 deg/s, low point 0.19 +- 0.02;
 --   7. every changed key passes T-214's PoseGuard.
 -- Deviation (STATUS-B): T-184's "every bow check at weight 0.9" was measured on the pre-T-211 cock (roll 125). On T-211's
 -- cock (roll 140) the strict elbowBack >= 0.25 holds only from ~0.97 of the way (the cocked key itself is 0.28), and an arm
@@ -276,8 +277,8 @@ end
 
 -- Row 6: the Root's height through the SpikeLanding shot (FlightFall in, Stance out), sampled at 240 Hz: the low point's
 -- time and whether it only falls before it.
-local function sinkOf(def: any): (number, boolean)
-	local from, hold = expand("FlightFall"), expand("Stance")
+local function sinkOf(def: any, fromName: string?): (number, boolean)
+	local from, hold = expand(fromName or "FlightFall"), expand("Stance")
 	local lowT, lowY, monotone, prev = 0, math.huge, true, math.huge
 	for i = 0, math.floor(def.Duration * 240) do
 		local t = i / 240
@@ -515,28 +516,34 @@ return function(test)
 			local leg = RigFK.leg()
 			local hold = expand("Stance")
 			for _, scn in FlightSim.scenarios() do
-				-- the block's landing (Block hold -> BlockLanding) is untouched by T-184 and steps 12.59 deg at 60 fps on
-				-- today's keys (reported in STATUS-B, pre-existing); every other jump lands through FlightFall
-				if scn.takeoff == "BlockTakeoff" then
-					continue
-				end
 				local frames = FlightSim.run(scn)
 				local last = frames[#frames]
 				local spiked = scn.events[2] ~= nil and scn.events[2].shot == "Spike"
 				local base = if scn.takeoff == "BlockTakeoff" then "BlockLanding" else "Landing"
 				local shot = PoseMath.landingShotFor(base, spiked) :: string
 				local scale = PoseMath.landScale(last.vy, spiked, ANIM.LandScale)
-				local scaled = { [base] = PoseMath.landingKey(expand(base), scale, leg.thigh, leg.shin) }
-				for _, fps in FPS_SET do
-					local worst, bound = legStep(SHOTS[shot], last.pose, hold, fps, scaled)
-					expect.truthy(
-						worst <= bound,
-						`{scn.name} -> {shot} (scale {fmt(scale)}) {fps} fps: leg step {fmt(worst)} (<= {fmt(
-							bound
-						)})`
-					)
+				-- R-226: the block's landing (Block hold -> BlockLanding) also at LandScale Min and Max
+				local scales = if base == "BlockLanding"
+					then { ANIM.LandScale.Min, scale, ANIM.LandScale.Max }
+					else { scale }
+				for _, sc in scales do
+					local scaled = { [base] = PoseMath.landingKey(expand(base), sc, leg.thigh, leg.shin) }
+					for _, fps in FPS_SET do
+						local worst, bound = legStep(SHOTS[shot], last.pose, hold, fps, scaled)
+						expect.truthy(
+							worst <= bound,
+							`{scn.name} -> {shot} (scale {fmt(sc)}) {fps} fps: leg step {fmt(worst)} (<= {fmt(
+								bound
+							)})`
+						)
+					end
 				end
 			end
+			-- R-226 / T-212 item 5: the block's landing is low at ~0.2 s (a non-spike landing), Duration kept
+			local blockLowT, blockMonotone = sinkOf(SHOTS.BlockLanding, "Block")
+			expect.truthy(blockLowT >= 0.17 and blockLowT <= 0.21, `block landing low {fmt(blockLowT)} s`)
+			expect.truthy(blockMonotone, "the block landing's Root only falls before the low point")
+			expect.equal(SHOTS.BlockLanding.Duration, 0.41)
 		end
 	)
 
@@ -607,5 +614,26 @@ return function(test)
 		)
 		local lowT = sinkOf(quick)
 		expect.truthy(lowT < 0.38, `quick landing low {fmt(lowT)}`)
+		-- R-226: BlockLanding's pre-fix QuadOut first segment steps a leg joint over 720 deg/s (scale 0.88 and Max)
+		local quadKeys = table.clone(SHOTS.BlockLanding.Keys)
+		quadKeys[2] = { t = quadKeys[2].t, pose = quadKeys[2].pose }
+		local quadOut = withShot(SHOTS.BlockLanding, { Keys = quadKeys })
+		local blockLast: any
+		for _, scn in FlightSim.scenarios() do
+			if scn.takeoff == "BlockTakeoff" then
+				local frames = FlightSim.run(scn)
+				blockLast = frames[#frames]
+			end
+		end
+		local mleg = RigFK.leg()
+		for _, sc in { 0.88, ANIM.LandScale.Max } do
+			local scaled =
+				{ BlockLanding = PoseMath.landingKey(expand("BlockLanding"), sc, mleg.thigh, mleg.shin) }
+			local worst, bound = legStep(quadOut, blockLast.pose, expand("Stance"), 60, scaled)
+			expect.truthy(
+				worst > bound,
+				`QuadOut block landing at {fmt(sc)}: {fmt(worst)} should exceed {fmt(bound)}`
+			)
+		end
 	end)
 end

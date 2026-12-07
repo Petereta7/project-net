@@ -2619,8 +2619,9 @@ local Config = {
 			FlightFall = { -- falling: legs reach down, knees start to bend, arms forward / out for balance, trunk upright, chin level
 				Neck = { pitch = 5 },
 				-- T-184 (ANIM_ATTACK §3 Airborne / FlightFall): the legs reach down for the floor (knees 144 -> 158 deg in the
-				-- key; real touchdown 160-167) so the landing's absorb reads against them; Hips 22 -> 15, Knees -36 -> -22,
-				-- Ankles -12 -> -20, Shoulders roll 25 -> 35 (the balance splay reads from behind).
+				-- key; real touchdown 160-167) so the landing's absorb reads against them; Knees -36 -> -22, Ankles -12 -> -20,
+				-- Shoulders roll 25 -> 35 (the balance splay reads from behind).
+				-- T-184: Hips 22 -> 18 (spec 15: the feint's landing hip stepped 12.03 deg at 60 fps, over T-214)
 				Shoulders = { pitch = 60, roll = 35 },
 				Elbows = { pitch = 30 },
 				Hips = { pitch = 18, roll = 17 }, -- T-212 part C (stance_movement §8.1): roll 11 -> 17, feet 1.60 -> 1.92 at touchdown
@@ -3323,7 +3324,10 @@ local Config = {
 				FootPlant = true,
 				Keys = {
 					{ t = 0, pose = "@from" },
-					{ t = 0.12, pose = "BlockLanding" },
+					-- R-226: Linear, legs <= 720 deg/s from the Block hold (legs straight, toes pointed) at every LandScale:
+					-- QuadOut's first segment starts at twice the mean rate (ankles 787 deg/s at scale 0.88, hips / knees
+					-- ~1000 at Max 1.3); Linear's worst is 539 at 1.3. The low point (hips / Root / Waist Ends) stays 0.19.
+					{ t = 0.12, pose = "BlockLanding", Easing = "Linear" },
 					{ t = 0.41, pose = "@hold", Easing = "QuadInOut" }, -- T-181 part 2: the rise out of the crouch takes effort
 				},
 				Delays = { Knees = 0.03, Hips = 0.05, Root = 0.05, Waist = 0.05 },
