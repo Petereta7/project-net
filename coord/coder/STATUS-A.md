@@ -9054,3 +9054,61 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
 - **Studio:** not run this slice. **Next (A): the T-210 Studio session** (set + block, with / without `Anim.SetDrive` /
   `Anim.BlockDrive`, gameplay camera + across the net; the set's sphere entry vs the touch; the block's press on the touch frame,
   arms over the tape and back), batched with the owed rows in the A order line.
+
+### T-210 part A Studio session: the set and the block with / without the drive, gameplay camera + across the net (Coder A)
+- **Session:** one Play Solo on test spike (PlaceId 88471203703459), code = 784bba17 (slice 2). Rojo serving; `tools/sync_stamp --deep`
+  wrote stamp `784bba17...-20261207T201013Z`; checked in Edit: SyncStamp + the 11 scripts slices 1 / 2 touch (ArmReach, BlockMotion,
+  Config, ContactSnap, HitStop, PoseMath, ReceiveContact, SetDrive, TuneList, BodyAnimator) **11 / 11 match** (length + FNV-1a).
+  Practice Off. **Input lock ON** for the whole session, **OFF** at the end (read back false); **ShiftLock OFF**, **back to true** (read back).
+  Driven only by `InputInject`; balls by `BallDebugLaunch`; flags by the server `TuneDebug`. At the end `Anim.SetDrive` / `BlockDrive` /
+  `ArmReach` = **1 / 1 / 1** on server and client. Nothing edited or saved in Studio.
+  - Recording at RenderStep Last + 5: every BasePart CFrame, the Knee / Shoulder / Elbow `Transform` angles, the drawn ball. **Touch
+    frame k** = the last frame before the drawn ball turns (set: vertical velocity up; block: X velocity flips). Pictures: anchored
+    copies of the rig at frame k (**blue = drive 1, grey = drive 0**, red = hands + forearms, yellow = the drawn ball at k).
+- **Set** (standing at (-6, 3, 0) facing the net; a Receive-feel ball from (-14, 5, -6) through root + (0.3, 3.6, 0); F held from +0.5 s,
+  released at +1.23 s, so it is armed and fires on box entry; `Set buffered ... entered 0.21 / 0.23 s after release`, reconcile 0.000):
+
+  | | knees R / L at k | k-6 / k-3 / k-1 | knee peak rate ±20 frames | hands mid -> ball | hands above head |
+  |---|---|---|---|---|---|
+  | SetDrive 1 | **18.1 / 16.2** | 51.8 / 37.6 / 25.5 | **415 deg/s** | 2.87 | 1.13 |
+  | SetDrive 0 | 52.2 / 49.7 | 51.6 / 52.0 / 52.1 | **1102 deg/s** (the knees jump 52 -> 23 at k+2) | 2.97 | 1.13 |
+
+  The drive does what slice 1 built: the legs are extended **on** the touch frame (the hold's 52 deg goes to SetContact's 16-18 over the
+  last ~0.1 s, linear), with no post-touch knee pop. Captures: `t210-set-game.jpg` (behind the setter), `t210-set-across.jpg`.
+  - **Observation (not this task's code; for the Architect):** in both runs the ball is touched at the **top of the set box** (y 8.1,
+    root 3.0), **2.9 studs from the hands' midpoint**, while the arms are already at full reach (shoulders 166-168, elbows 13-15). The
+    set box since T-225 (Height 4.9, BoxUp 2.3: top 7.75 above the floor + the ball's radius) lets an armed set fire ~1.5 stud above
+    the highest hands, so the hands never meet a ball that comes in steep. Visible in both captures. Options I see: a set touch's drawn
+    contact further down the path (a pre-start like the receive's) or the box top lowered to the hands' reach; that's a design call
+    (the human set the box): **Q-185**, proposed (a).
+- **Block** (at (-1.6, 3, 0) facing the net; Jump held 0.35 s, RMB from +0.47 s; a Spike-feel ball launched by the server at the seen
+  lift-off from (9, 18, 0.2) at (-0.4, 15.0, 0.05) in 0.30 s; touches near the apex (root y 13.96-14.10 of 14.12); 4 server `Block`s,
+  reconcile 0.000):
+
+  | | hands mid at k (X, Y) | hands ahead of the shoulder | elbow k / k+1 / k+2 | hit-stop held frames | arm peak rate ±20 frames |
+  |---|---|---|---|---|---|
+  | BlockDrive 1 (two runs) | (+0.13, 15.92) / (+0.08, 15.88): **over the tape** | 0.77 / 0.74 | 8.2 / **48.2** / 53.6-58.2 | k+2 ... k+4 | 2067-2337 deg/s |
+  | BlockDrive 0 | (+0.16, 15.92) | 0.84 | 8.8 / **67.7** / 58.4 | k+5 ... k+7 (BlockPress' contact key, late) | 3268 deg/s |
+  | BlockDrive 1, **ArmReach 0** | (-0.62, 16.23): not over | 0.50 | 7.8 / 7.9 / 8.1 | k+2 ... k+4 | 1383 deg/s (the take-off arms) |
+
+  - The press and the over work: the hands are past the net plane and 0.74-0.77 ahead of the shoulders on the touch frame, arms straight.
+  - **Defect found (the "hold after"): the elbows fold 35-60 deg in one or two frames right after every block touch**, and with
+    BlockDrive 1 the new touch-frame hit-stop (`AtTouch`) freezes that folded pose for 3 frames instead of the pressed one. It is not the
+    recoil (BlockRecoil is 1-3 deg a joint; `NetAnimLastShot` shows one BlockRecoil, no double start) and it is **pre-existing** (worse at
+    BlockDrive 0: 59 deg in one frame). **With `Anim.ArmReach` 0 it is gone** (elbow 7.8 -> 8.1), so it is ArmReach's post-touch hold:
+    `reachHit.pos` takes the drawn ball's centre on the first frame after the touch, and the Block-mode solve pulls the hands onto a
+    point ~1.4 from the shoulder, which folds the elbows. Offline rows never saw it: tests/BlockDrive drives the hold + press + shot, not
+    ArmReach's post-touch target. **Next (A): fix it in BodyAnimator / ArmReach (Block mode keeps the pressed hands' point through the
+    hold and the let-go), a row on a replayed block touch (every arm joint <= 720 deg/s over k-4 ... k+12 at 30 / 60 / 144, the
+    hit-stop frame = the touch frame's pose), then a one-run Studio re-check.**
+  - Captures: `t210-block-game.jpg` (behind the blocker), `t210-block-across.jpg` (the hitter's view; frame k: arms straight, hands over).
+- **Console:** no new game-code errors from this slice. **Every spike-feel ball threw** `SpikeFx:624: attempt to call a nil value`
+  (`BallFrame` -> `FxMath.contactCharge`): Studio's `require(Shared.FxMath)` resolves to the **stale 11,710-byte twin** (no
+  `contactCharge`, added by C e5fac9a0) ahead of the synced 13,794-byte one (checked in Play: both present, `FindFirstChild` returns the
+  stale one). The HUMAN.md line from Dec 5 covers the fix (delete the 11,710-byte one). Since e5fac9a0 the twin doesn't only run old
+  VFX code: it throws on every spike frame in Studio. Live servers have no twin. Plus the known `rbxassetid://203785492` x3 and the
+  RootReport fallback after the teleports.
+- **Hash:** none (no code change). **Checks:** `lune run tools/check_all` (below).
+  `[check_all] PASS: all 7 checks (102 s; step 4 local; cache + affected 6 of 327 specs)`; `test_all: PASS 303 passed + 3421 cached +
+  5 unaffected + 2 pending = the plain count (3731)`. (WARN: the TASKS header is 21.9 KB > 20 KB, Architect's file.)
+- **Next (A):** the block's post-touch elbow fold (above), then Q-185 (a) if accepted, then T-211 part A per the order line.

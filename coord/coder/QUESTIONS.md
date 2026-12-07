@@ -2109,3 +2109,16 @@ delete tasks (or the decision) retag them.
   part C treated its x 2.5 cells.
 - **Proposed:** keep `On = 1` (the human picked "Hands overhead" on Dec 5) and decide from the owed Studio grid. If you'd rather hold it, say
   so and I'll flip it to 0 (one Config line, client pose only).
+
+### Q-185 — T-210 Studio (Coder A, 12:20 PM PST Dec 7): a steep set is touched ~1.5 stud above the highest hands (the T-225 box top)
+- **Seen:** `coord/coder/STATUS-A.md`, "T-210 part A Studio session". An armed set fires when the drawn ball enters the set box. Since T-225
+  (Height 4.9, BoxUp 2.3) the box top is 7.75 above the floor for a standing player (root 3.0), and the ball's centre enters at y ≈ 8.1.
+  The hands at full reach (shoulders 166-168°, elbows 13-15°) sit at ≈ 6.6, so the touch frame shows the ball **2.9 studs from the hands'
+  midpoint**, with SetDrive 1 and 0 alike (`t210-set-game.jpg`, `t210-set-across.jpg`). The pose can't close that gap. It's the touch's
+  timing and place.
+- **Options:** (a) client draw only: the set's drawn contact waits on the path until the ball is at the hands (a pre-start like the
+  receive's T-202 part 2c, with the reconcile unchanged; the server touch stays at box entry); (b) the box top lowered to the hands' reach
+  (gameplay: the human's T-225 box shrinks, so it's his call); (c) leave it.
+- **Proposed:** (a). It keeps the human's box and fixes the look. It goes to lane A after the block-hold fix (T-210's "hold after"), with
+  rows: the hands' midpoint within 1.0 of the drawn ball on the touch frame for steep / flat / jump sets at 30 / 60 / 144, and reconcile
+  0.000. Until you answer I'm doing the block-hold fix.
