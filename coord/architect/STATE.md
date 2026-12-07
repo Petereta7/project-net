@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** ad4ed94 (scheduled 11:07 PM Dec 6: T-208 let-go IN CODE, A b71dc614 → R-225; CI running) — earlier: 9a2a0f0 (scheduled 10:41 PM Dec 6: T-233 KILLED (kept) by its rule, B 61169f2; Q-173 → A-225) — earlier: 6fe04ed (scheduled 9:07 PM Dec 6: T-188 part A views slice 1 IN CODE + R-224, C 10aa0e4; R-223 items 1 + 3, A 430ea9b → Q-172 → A-224; T-182 part C IN CODE, B 91b45ff; A-223 budget; R-222 closed + archived) — older: `archive/STATE-notes-dec6.md`
+- **Last reviewed commit:** b8e386a (live 11:43 PM Dec 6: A-221 IN CODE, C back; T-183 part C IN CODE; let-go CI confirmed) — earlier: ad4ed94 (scheduled 11:07 PM Dec 6: T-208 let-go IN CODE, A b71dc614 → R-225; CI running) — earlier: 9a2a0f0 (scheduled 10:41 PM Dec 6: T-233 KILLED (kept) by its rule, B 61169f2; Q-173 → A-225) — earlier: 6fe04ed (scheduled 9:07 PM Dec 6: T-188 part A views slice 1 IN CODE + R-224, C 10aa0e4; R-223 items 1 + 3, A 430ea9b → Q-172 → A-224; T-182 part C IN CODE, B 91b45ff; A-223 budget; R-222 closed + archived) — older: `archive/STATE-notes-dec6.md`
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-234
