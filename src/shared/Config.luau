@@ -1798,6 +1798,10 @@ local Config = {
 		-- holding: SpikeWindupFirst of the way to SpikeCocked by SpikeCockBlend, then linearly to all of it at SpikeWindupTime
 		-- (s after the charge started; PoseMath.spikeWindup). Animation only: the charge power and timing are unchanged.
 		SpikeWindupFirst = 0.65,
+		-- T-184 (ANIM_ATTACK §3 SpikeCocked) TUNE: the hitting arm's own SpikeWindupFirst (PoseMath.SpikeHittingArm): 0.9 of the
+		-- way to the cock by SpikeCockBlend (0.13 s), so the bow shows on a quick spike; the trunk and neck keep the 0.65 -> 1
+		-- build over SpikeWindupTime (the human's T-078 ask). = SpikeWindupFirst gives the T-078 pose. Animation only.
+		SpikeWindupFirstArm = 0.9,
 		SpikeWindupTime = 0.5,
 		LandMinAir = 0.2, -- T-044, s airborne before a touchdown plays the landing absorb (no dip on small steps)
 		-- T-181 part 2 (MOTION_WEIGHT_BALANCE §3.2) TUNE: the Landing / BlockLanding key scaled by the impact (PoseMath.landScale):
@@ -2545,11 +2549,14 @@ local Config = {
 			Takeoff = {
 				Waist = { pitch = 5 },
 				Neck = { pitch = 25 },
-				Shoulders = { pitch = 148, roll = 10 }, -- T-046: 160 measured 162 in the world (§6 target ~150)
+				-- T-046: 160 measured 162 in the world (§6 target ~150), so 148 / roll 10. T-184 (ANIM_ATTACK §3 Takeoff, the
+				-- impact pass; attack_serve S5 "keep the V modest"): 160 / roll 20, a V from behind (hands 1.77 -> 2.02 out each,
+				-- 0.58 over the head centre), was an "I"; ApproachTakeoff inherits it.
+				Shoulders = { pitch = 160, roll = 20 },
 				Elbows = { pitch = 10 },
 				Hips = { pitch = 5, roll = 9 }, -- T-056: feet 1.55 apart (was 1.0, the legs snapped together at take-off)
 				Knees = { pitch = -5 },
-				Ankles = { pitch = -35 },
+				Ankles = { pitch = -45 }, -- T-184: -35 -> -45, the line extends through the toes (§8 -60)
 			},
 			Airborne = {
 				Neck = { pitch = 15 },
@@ -2573,17 +2580,20 @@ local Config = {
 			},
 			FlightFall = { -- falling: legs reach down, knees start to bend, arms forward / out for balance, trunk upright, chin level
 				Neck = { pitch = 5 },
-				Shoulders = { pitch = 60, roll = 25 },
+				-- T-184 (ANIM_ATTACK §3 Airborne / FlightFall): the legs reach down for the floor (knees 144 -> 158 deg in the
+				-- key; real touchdown 160-167) so the landing's absorb reads against them; Hips 22 -> 15, Knees -36 -> -22,
+				-- Ankles -12 -> -20, Shoulders roll 25 -> 35 (the balance splay reads from behind).
+				Shoulders = { pitch = 60, roll = 35 },
 				Elbows = { pitch = 30 },
-				Hips = { pitch = 22, roll = 17 }, -- T-212 part C (stance_movement §8.1): roll 11 -> 17, feet 1.60 -> 1.92 at touchdown
-				Knees = { pitch = -36 },
-				Ankles = { pitch = -12 },
+				Hips = { pitch = 18, roll = 17 }, -- T-212 part C (stance_movement §8.1): roll 11 -> 17, feet 1.60 -> 1.92 at touchdown
+				Knees = { pitch = -22 },
+				Ankles = { pitch = -20 },
 			},
 			Landing = { -- T-046: Waist -20 measured trunk 30 (A-028 fit item, target 15); shoulders keep the arms at 30 world
 				Root = { pitch = -10, offset = Vector3.new(0, -0.5, 0) },
 				Waist = { pitch = -5 },
 				Neck = { pitch = 10 },
-				Shoulders = { pitch = 45 },
+				Shoulders = { pitch = 45, roll = 20 }, -- T-184 (ANIM_ATTACK §3 Landing): roll 20, the balance arms read from behind
 				Elbows = { pitch = 30 },
 				Hips = { pitch = 70, roll = 24 }, -- T-056: roll 12 -> 12.5 (feet 1.61, was 1.59); T-075: 13 on the T062 leg (1.586 -> 1.6+); T-181 §3.1: pitch 55 -> 70, roll 13 -> 17 (the deeper thigh pulled the feet in to 1.48; 17 gives 1.62). T-212 part C (stance_movement §8.1, the human's 10:00 PM Dec 5 pick c): roll 17 -> 24, shoulder width (feet 1.86, soles -0.01)
 				Knees = { pitch = -75 }, -- T-181 §3.1: -55 -> -75, the legs fold as far as Root -0.5 drops (soles -0.22 -> -0.04)
@@ -2654,8 +2664,11 @@ local Config = {
 				RightShoulder = { pitch = 155, roll = 35, yaw = -20 },
 				RightElbow = { pitch = 10 },
 				RightWrist = { pitch = 40 },
-				LeftShoulder = { pitch = 15 }, -- T-076: pulled down to the side (was 30 / elbow 60)
-				LeftElbow = { pitch = 45 },
+				-- T-076: pulled down to the side (was 30 / elbow 60). T-184 with attack_serve S10's correction (fold, not
+				-- T-184's roll 25 out): the off arm pulls in and the hand lowers to the front of the chest ([VC-X], [MAT2]):
+				-- was 15 / elbow 45 (hand beside the hip, hidden from the side).
+				LeftShoulder = { pitch = 25, roll = 5, yaw = -40 },
+				LeftElbow = { pitch = 95 },
 				-- T-076: legs swung down straight under the body, toes pointed (T-058 was L 20 / -25, R 45 / -40). T-056:
 				-- roll 12 / yaw -9 keep the feet apart.
 				LeftHip = { pitch = 5, roll = 12, yaw = -9 },
@@ -2693,7 +2706,7 @@ local Config = {
 				Root = { pitch = 5, yaw = 15 },
 				Waist = { pitch = -45, yaw = 10 },
 				Neck = { pitch = 25 },
-				RightShoulder = { pitch = 20, roll = -20 },
+				RightShoulder = { pitch = 28, roll = -20 }, -- T-184 (ANIM_ATTACK §3): 20 -> 28, the arm keeps settling (rule 4)
 				RightElbow = { pitch = 60 },
 				RightWrist = { pitch = 30 },
 				LeftShoulder = { pitch = 40 },
@@ -3072,8 +3085,12 @@ local Config = {
 				LeftKnee = { pitch = -22 },
 				RightKnee = { pitch = -8 },
 			},
-			JumpTossRelease = { -- jump-serve toss release: both hands under the ball at the toss start
-				Root = { offset = Vector3.new(0, -0.06, 0) },
+			-- jump-serve toss release: both hands under the ball at the toss start. T-184 (ANIM_ATTACK §3 jump serve, attack_serve
+			-- J2 (c) "crouch then rise"): a small antic, Root -0.06 -> -0.14, knees L -12 -> -40 / R -6 -> -22 (the left hip
+			-- is flexed 18, so it folds more for level soles: -0.02 / +0.01); JumpTossUp rises 0.06 out of it. The knee step
+			-- from ServeHold stays <= 12 deg a 60 fps frame. The 0.08 release key (remote sync) is unchanged.
+			JumpTossRelease = {
+				Root = { offset = Vector3.new(0, -0.14, 0) },
 				Waist = { pitch = -3 },
 				Neck = { pitch = 20 },
 				Shoulders = { pitch = 35, roll = -40, yaw = -40 },
@@ -3081,15 +3098,15 @@ local Config = {
 				Wrists = { pitch = 80 },
 				LeftHip = { pitch = 18, roll = 8 },
 				RightHip = { pitch = -8, roll = 8 },
-				LeftKnee = { pitch = -12 },
-				RightKnee = { pitch = -6 },
+				LeftKnee = { pitch = -40 },
+				RightKnee = { pitch = -22 },
 			},
 			-- jump-serve toss follow-through. T-211 part C (attack_serve.md J2, [GMS] "step, toss"): the toss ends on the
 			-- first step of the run, the right foot ahead (0.88), the weight onto it; the right arm follows the ball up (150),
 			-- the left drops. Was both arms 150 / roll 5, elbows 10, left foot ahead (a standing two-hand chest push).
 			JumpTossUp = {
 				Root = { offset = Vector3.new(0, -0.08, -0.15) },
-				Waist = { pitch = 3 },
+				Waist = { pitch = 8 }, -- T-184: 3 -> 8, the trunk follows the ball up out of the crouch
 				Neck = { pitch = 30 },
 				RightShoulder = { pitch = 150, roll = 5 },
 				RightElbow = { pitch = 10 },
@@ -3153,14 +3170,17 @@ local Config = {
 				Ends = { Shoulders = 0.12, Elbows = 0.12, Wrists = 0.12 }, -- T-046: as Set
 			},
 			Takeoff = {
-				Duration = 0.35,
+				-- T-184 (ANIM_ATTACK §2, "hold to 0.18 s (2 drawings)"): that was a hold from the 0.10 arrival; A-221's Ends
+				-- moved the whole stretch's arrival to 0.15, so the hold key goes 0.15 -> 0.22 (>= 2 frames at 30 fps at any
+				-- frame phase) and Duration 0.35 -> 0.40 keeps the release to the flight hold at 0.18 s (was 0.20).
+				Duration = 0.4,
 				Easing = "QuadOut",
 				FootPlant = false,
 				Keys = {
 					{ t = 0, pose = "@from" },
 					{ t = 0.1, pose = "Takeoff", Easing = "Linear" }, -- A-221: legs <= 720 deg/s (T-214's 12 deg a frame)
-					{ t = 0.15, pose = "Takeoff" },
-					{ t = 0.35, pose = "@hold" },
+					{ t = 0.22, pose = "Takeoff" },
+					{ t = 0.4, pose = "@hold" },
 				},
 				-- T-212 part C (stance_movement §7: knee 174 / hip 172 deg at toe-off; the launch is instant, so the drawn legs
 				-- catch up fast), held to T-214's guard by A-221 (legs <= 720 deg/s = 12 deg a 60 fps frame): the first segment
@@ -3184,7 +3204,7 @@ local Config = {
 			},
 			-- T-212 part C (stance_movement §8.2: contact to peak knee flexion 197 +- 33 ms on two legs): the key 0.08 -> 0.12,
 			-- knees end 0.11 -> 0.16, hips / Root / Waist 0.13 -> 0.19 (the low point), Duration 0.35 -> 0.41 so the rise keeps
-			-- its 0.22 s. Same in BlockLanding. A spike's landing plays this shot too until T-184 builds the slow sink.
+			-- its 0.22 s. Same in BlockLanding. A spike's landing plays SpikeLanding below once part A wires PoseMath.landingShotFor.
 			Landing = {
 				Duration = 0.41,
 				Easing = "QuadOut",
@@ -3197,6 +3217,22 @@ local Config = {
 				Delays = { Knees = 0.03, Hips = 0.05, Root = 0.05, Waist = 0.05 }, -- reverse chain: ankles first
 				-- T-046 pass 2: the tail squeezed so nothing is cut off at the @hold key
 				Ends = { Knees = 0.16, Hips = 0.19, Root = 0.19, Waist = 0.19 },
+			},
+			-- T-184 + the human's pick `spike-landing` "Slow sink (SPIKED-like)" (T-192): the landing after a jump that spiked
+			-- (PoseMath.landingShotFor) sinks into the same Landing key (LandScale-scaled, SpikeMul) linearly over ~0.4 s
+			-- (SPIKED ~12 frames at 30 fps; the real low point is ~0.1 s), the same reverse chain (ankles 0.40, knees 0.43,
+			-- hips / Root / Waist 0.45), then rises out with Landing's QuadInOut over 0.27 s. Client pose only.
+			SpikeLanding = {
+				Duration = 0.72,
+				Easing = "QuadOut",
+				FootPlant = true,
+				Keys = {
+					{ t = 0, pose = "@from" },
+					{ t = 0.4, pose = "Landing", Easing = "Linear" },
+					{ t = 0.72, pose = "@hold", Easing = "QuadInOut" },
+				},
+				Delays = { Knees = 0.03, Hips = 0.05, Root = 0.05, Waist = 0.05 },
+				Ends = { Knees = 0.43, Hips = 0.45, Root = 0.45, Waist = 0.45 },
 			},
 			BlockTakeoff = { -- §10.6 take-off from the block ready: arms swing up close to the body
 				Duration = 0.35,

@@ -299,6 +299,7 @@ add("Animation", "Anim.SpikeLandMargin", 0.01, 0, 0.2, "Spike fit: margin before
 add("Animation", "Anim.SpikeFitMinScale", 0.05, 0.1, 1, "Spike fit: min time scale") -- R-034
 add("Animation", "Anim.SpikeArmSpeed", 0.1, 1, 3.5, "Spike arm speed") -- T-077, T-078 max 3.5
 add("Animation", "Anim.SpikeWindupFirst", 0.05, 0, 1, "Spike wind-up at cock blend") -- T-078
+add("Animation", "Anim.SpikeWindupFirstArm", 0.05, 0, 1, "Spike arm wind-up at cock blend") -- T-184
 add("Animation", "Anim.SpikeWindupTime", 0.01, 0.15, 1.5, "Spike wind-up full (s)") -- T-078
 add("Animation", "Anim.LandMinAir", 0.01)
 add("Animation", "Anim.LandScale.RefVy", 1, 20, 150, "Landing scale: ref impact (studs/s)") -- T-181

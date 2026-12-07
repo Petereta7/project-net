@@ -16,16 +16,18 @@ for name, def in ANIM.Poses do
 end
 local SLERP = ANIM.OneShots.Spike.Slerp
 local BLEND, FIRST, FULL = ANIM.SpikeCockBlend, ANIM.SpikeWindupFirst, ANIM.SpikeWindupTime
+local ARM = ANIM.SpikeWindupFirstArm -- T-184: the hitting arm's own first (PoseMath.SpikeHittingArm)
 local FPS = 60
 
 local function w(age: number, first: number?): number
 	return PoseMath.spikeWindupWeight(age, BLEND, first or FIRST, FULL)
 end
 
--- The hold pose `age` s into the charge, from `from`, as BodyAnimator composes it (k = the switch's QuadOut).
+-- The hold pose `age` s into the charge, from `from`, as BodyAnimator composes it (k = the switch's QuadOut; T-184: the
+-- hitting arm on its own weight, w(age, ARM); `first` overrides both, the T-078 single-weight pose).
 local function hold(from: PoseMath.Pose, age: number, first: number?): PoseMath.Pose
 	local k = PoseMath.ease("QuadOut", age / BLEND)
-	return PoseMath.spikeWindupPose(from, POSES.SpikeCocked, k, w(age, first), SLERP)
+	return PoseMath.spikeWindupPose(from, POSES.SpikeCocked, k, w(age, first), SLERP, w(age, first or ARM))
 end
 
 -- Rotation (degrees) between two samples of one joint.
@@ -166,7 +168,7 @@ return function(test)
 	)
 
 	test(
-		"65 % of the way at 0.13, then every upper-body joint keeps moving to 0.5 (no drift needed); mutation: the old blend holds",
+		"65 % of the way at 0.13 (the hitting arm 90 %, T-184), then every upper-body joint keeps moving to 0.5 (no drift needed); mutation: the old blend holds",
 		function()
 			local moved: { [string]: number } = {}
 			for name in POSES.SpikeCocked do
@@ -180,9 +182,10 @@ return function(test)
 			expect.truthy(next(moved) ~= nil, "some upper-body joints travel")
 			local at = hold(FROM, BLEND)
 			for name, d in moved do
-				-- 65 % of its travel (Euler lerp -> exactly; the slerped shoulder along its arc)
+				-- 65 % of its travel (Euler lerp -> exactly; the slerped shoulder along its arc); T-184: the hitting arm 90 %
 				local frac = turned(name, FROM[name], at[name]) / d
-				expect.near(frac, FIRST, 0.02, `{name} at 0.13`)
+				local want = if PoseMath.SpikeHittingArm[name] then ARM else FIRST
+				expect.near(frac, want, 0.02, `{name} at 0.13`)
 			end
 			local function stillFrames(first: number?): (number, string?)
 				local worst, who = 0, nil

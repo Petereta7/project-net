@@ -2269,11 +2269,17 @@ local function stepCharacter(
 			Tune.get("Anim.SpikeWindupFirst"),
 			Tune.get("Anim.SpikeWindupTime")
 		)
+		local arm = PoseMath.spikeWindupWeight( -- T-184: the hitting arm leads (the bow by SpikeCockBlend)
+			now - st.holdSwitch,
+			st.holdBlend,
+			Tune.get("Anim.SpikeWindupFirstArm"),
+			Tune.get("Anim.SpikeWindupTime")
+		)
 		local from = if math.max(st.holdFrom.w, st.holdFrom.legW or 0) <= 0
 			then target.pose
 			else st.holdFrom.pose
 		hold = {
-			pose = PoseMath.spikeWindupPose(from, target.pose, k, wind, SPIKE_SLERP),
+			pose = PoseMath.spikeWindupPose(from, target.pose, k, wind, SPIKE_SLERP, arm),
 			w = hold.w,
 			legW = hold.legW,
 		}

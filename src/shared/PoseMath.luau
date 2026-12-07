@@ -2005,19 +2005,34 @@ function PoseMath.spikeWindupWeight(age: number, blend: number, first: number, f
 	return a * age + b * age * age
 end
 
+-- T-184 (ANIM_ATTACK §3 SpikeCocked): the hitting arm's joints, which wind up on their own weight (Anim.SpikeWindupFirstArm)
+-- so the bow shows by the cock's SpikeCockBlend while the trunk and neck keep building over SpikeWindupTime.
+local spikeHittingArm: { [string]: boolean } = {
+	RightShoulder = true,
+	RightElbow = true,
+	RightWrist = true,
+}
+PoseMath.SpikeHittingArm = table.freeze(spikeHittingArm)
+
 -- T-078: the SpikeCharge hold's pose: the pelvis and legs (SpikeLowerBody) blend from `from` to `cocked` by `lower`
 -- (the hold switch's QuadOut over SpikeCockBlend, as before), every other joint by `upper` (spikeWindupWeight);
--- joints in `slerp` along the shortest arc (R-018: the hitting shoulder).
+-- joints in `slerp` along the shortest arc (R-018: the hitting shoulder). T-184: `arm` (optional; nil = `upper`, the
+-- T-078 pose) is the hitting arm's (SpikeHittingArm) own weight, spikeWindupWeight with Anim.SpikeWindupFirstArm.
 function PoseMath.spikeWindupPose(
 	from: Pose,
 	cocked: Pose,
 	lower: number,
 	upper: number,
-	slerp: { [string]: boolean }?
+	slerp: { [string]: boolean }?,
+	arm: number?
 ): Pose
 	local out: Pose = {}
+	local armK = if arm == nil then upper else arm
 	local function one(name: string, a: JointPose?, b: JointPose?)
-		local k = if PoseMath.SpikeLowerBody[name] then lower else upper
+		local k = if PoseMath.SpikeLowerBody[name]
+			then lower
+			elseif PoseMath.SpikeHittingArm[name] then armK
+			else upper
 		out[name] = if slerp and slerp[name]
 			then PoseMath.slerpJoint(name, a, b, k, true)
 			else PoseMath.lerpJoint(a, b, k)
@@ -2220,6 +2235,17 @@ function PoseMath.landingShot(
 		return if blockedInAir then "BlockLanding" else "Landing", false
 	end
 	return nil, false
+end
+
+-- T-184 (the human's pick `spike-landing`, T-192): the one-shot a landing edge plays, given landingShot's answer and
+-- whether this jump spiked (BodyAnimator: lastSpikeAt >= the edge's airSince, as LandScale reads it). A plain Landing
+-- after a spike becomes the slow-sink SpikeLanding; BlockLanding (a block in this jump wins: the arms are tucked) and nil
+-- pass through. Part A wires it at the landing edge; the LandScale key then goes in as scaledKeys.Landing.
+function PoseMath.landingShotFor(shot: string?, spiked: boolean): string?
+	if shot == "Landing" and spiked then
+		return "SpikeLanding"
+	end
+	return shot
 end
 
 -- R-031: the animator's take-off / landing edge state, one per character. BodyAnimator and tests/AnimEdgeSim drive it

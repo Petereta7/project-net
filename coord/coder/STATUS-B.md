@@ -3125,3 +3125,53 @@ The reach audits (`auditReadCells` / `defenceCoverage`, recording only) ask the 
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (108 s; affected 31 of 317 specs; test_all 129 passed + 3474 cached + 2 pending = 3605). The first run hit my tool's 10-min background limit and was re-run. **Hash:** no `src/` change, so c266769b is unchanged.
 - **No Studio** (tests / tools only).
 - **Next (B):** the SHARED POOL (top unclaimed item).
+
+### T-184 part C — DONE (attack pass keys with the attack_serve audit's corrections: wind-up arm lead, take-off V + held stretch, legs reach down, folded off arm, jump-toss crouch / rise, slow-sink spike landing shot) (Coder B)
+- **Claim:** 54cc635a. Pick: B order line (12:05 AM Dec 7): the SHARED POOL's top unclaimed item (T-229 / T-182 / T-183 part C done → T-184 part C).
+  `spike-fit-defence` is still `open` in PICKS.json, so that work doesn't go first.
+- **Scope after T-211 part C (newer audit wins, TASKS "Corrections to T-184"):** the cock (roll 140 / Waist −4), contact (Waist roll +20,
+  Root −8), the feint (0.10 key, Cocking, Slerp, Duration 0.35, wrist Ends) are already in from C d3dff1aa; T-184's cock roll 125 / Waist −12,
+  contact Waist +15 / Root −12, off-arm roll 25, feint elbow 25, the jump serve → ServePunch swap and JumpTossUp Shoulders 165 / 15 are
+  **not** applied (the audit corrects them). Hit-stop lerp is only in ANIM_ATTACK's table, not T-184's Do list: not done.
+- **Changes (client pose only):**
+  - **`Anim.SpikeWindupFirstArm` 0.9** (Config + TuneList): pure `PoseMath.SpikeHittingArm` (right shoulder / elbow / wrist) and
+    `spikeWindupPose(..., arm?)` (nil = the T-078 pose, bit for bit). Small code in BodyAnimator's SpikeCharge hold (one more
+    `spikeWindupWeight` call, passed as `arm`) and the FlightSim mirror; the trunk / neck keep the 0.65 → 1 build.
+  - **Takeoff** Shoulders 148 / roll 10 → **160 / 20** (hands 1.77 → 2.02 out each from behind, 0.58 over the head centre), Ankles −35 →
+    **−45**; ApproachTakeoff inherits. **Hold key 0.15 → 0.22, Duration 0.35 → 0.40** (deviation from the spec's 0.18: A-221's Ends moved
+    the whole stretch's arrival from 0.10 to 0.15, so 0.18 held it 0.03 s, 1 frame at 30 fps; 0.22 gives ≥ 2 frames at every frame phase
+    and the release keeps ~0.18 s, every joint ≤ 12°/frame at 30 / 60 / 144).
+  - **FlightFall** Knees −36 → **−22**, Hips 22 → **18** (spec 15: at 15 the feint's landing hip stepped 12.03° at 60 fps, over T-214's
+    12), Ankles −12 → **−20**, Shoulders roll 25 → **35** (T-212's hip roll 17 kept). Knees on the last airborne frame of a full plain jump
+    (FlightSim, drift included) ≥ 150° (key 158°).
+  - **SpikeAction off arm (S10 fold):** LeftShoulder 15 → (25, roll 5, yaw −40), LeftElbow 45 → 95: hand in front of the chest
+    (torso frame x −0.87, 1.18 ahead), was beside the hip.
+  - **SpikeTuckHold** RightShoulder pitch 20 → 28. **Landing** Shoulders roll 0 → 20 (hands 0.5 → 0.98 clear from behind).
+  - **Jump-serve toss crouch then rise (J2 (c)):** JumpTossRelease Root Y −0.06 → −0.14, knees L −12 → −40 / R −6 → −22 (the left hip
+    is flexed 18, so it folds more; soles −0.02 / +0.01 after footPlant); JumpTossUp Waist 3 → 8 and rises 0.06 out of the crouch (its T-211
+    step pose kept). Ankles −15 not applied: FootPlant levels the feet. Release key 0.08 unchanged; legs ≤ 12°/frame from ServeHold.
+  - **Slow-sink spike landing (the human's pick `spike-landing`, T-192 "into T-184"):** new `OneShots.SpikeLanding` (FootPlant, the same
+    Landing key Linear to the low: ankles 0.40, knees 0.43, hips / Root / Waist 0.45, then QuadInOut up by 0.72) + pure
+    `PoseMath.landingShotFor(shot, spiked)` (Landing after a spike → SpikeLanding; BlockLanding / nil pass). **Not wired** (part A):
+    BodyAnimator's landing edge calls it and sets `scaledKeys.Landing` (the key name, not the shot's); Studio check that the longer
+    landing doesn't fight an instant run (ANIM_ATTACK §3 "unverified").
+- **Deviation, early bow:** T-184's "every bow check at weight 0.9" was measured on the pre-T-211 cock. On T-211's cock (elbowBack 0.28 at
+  full) the arm at 0.9 by 0.13 s passes every check except the "back" depths: elbowBack 0.15–0.22 (strict ≥ 0.25 only from ~0.97, which
+  then leaves the arm still for 0.13–0.5 s, rule 4); from the apex hang (Airborne) the forearm / hand read ≤ 0.1 forward (−0.07 hand).
+  T-078's 0.65 had the hand 0.3–0.8 in front. Every strict check passes at 0.5 s. The row asserts elbowBack ≥ 0.12, forearm / hand ≥ −0.1.
+- **Rows (`tests/AttackPass.spec.luau`, new, 11):** Config / TuneList / hitting-arm set; row 1 early bow at 0.13 (+0 / +1 frame, 30 / 60 /
+  144) from Airborne / FlightRise / FlightFall / Takeoff + full bow at 0.5; arm ≥ 5°/s 0.13–0.5 + nil arm = T-078 exactly; row 2 V, ≥ 2
+  frames at any phase, release steps; row 3 touchdown knees; row 4 off arm / tuck hold / landing arms; row 5 toss soles, crouch, rise, leg
+  steps; row 6 landingShotFor table; row 6 sink low 0.38–0.47 s, falling only, every joint ≥ 98 % only from 0.38 s, legs ≤ 720°/s from each
+  FlightSim jump's last frame into its LandScale key at 30 / 60 / 144, Landing's 0.12 unchanged; row 7 PoseGuard on every changed key and
+  the 0.13 wind-up; mutation row (pre-T-184 values fail rows 1–6). `tests/SpikeWindup` hold mirror passes the arm weight (0.9 at 0.13 for
+  the arm joints).
+  **Mutants (hand-run, each reverted): 11 / 11 killed:** arm first 0.65, take-off 148 / 10, hold key 0.18, FlightFall knees −36, old off
+  arm, landingShotFor passthrough, standing toss release, spike landing key 0.12, tuck hold 20, landing roll 0, arm weight ignored.
+- **Found, pre-existing (not T-184's):** the block jump's landing (Block hold → BlockLanding, LandScale 0.88) steps a leg joint **12.59° at
+  60 fps**, over T-214's 12 (keys untouched here; row 6 skips the block scenario and says so). For the Architect / T-212 owner.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (1288 s; full: 3467 passed + 149 cached + 2 pending = 3618).
+  `lune run tools/default_hash`: **c266769b** (inputs 8a17eeacc9cf, a fresh 60 x set run): **hash unchanged** (poses are client only).
+- **Studio owed (lane A, part A):** SpikeLanding wiring + strip; handbook 08 captures and the §2 30 fps release → touchdown strip with /
+  without; feint contact FK rows are T-211's (AttackServeKeys row 4).
+- **Next (B):** the SHARED POOL (top unclaimed item), unless the human answers `spike-fit-defence` with option 1.

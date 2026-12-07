@@ -204,7 +204,13 @@ function FlightSim.run(scn: Scenario): { Frame }
 					ANIM.SpikeWindupFirst,
 					ANIM.SpikeWindupTime
 				),
-				ANIM.OneShots.Spike.Slerp
+				ANIM.OneShots.Spike.Slerp,
+				PoseMath.spikeWindupWeight( -- T-184: the hitting arm's own wind-up (BodyAnimator's SpikeCharge hold)
+					t - holdSwitch,
+					holdBlend,
+					ANIM.SpikeWindupFirstArm,
+					ANIM.SpikeWindupTime
+				)
 			)
 			else PoseMath.lerpPose(holdFrom, target, k)
 		local out = hold
