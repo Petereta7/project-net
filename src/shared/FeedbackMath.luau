@@ -263,6 +263,12 @@ function FeedbackMath.impactKind(kind: string, serve: boolean?): string
 	return kind
 end
 
+-- T-188 part A: does this touch kind have impact rows (FeedbackMath.impactTier is not nil for it)? The views draw
+-- every such touch from ContactFeedback.Impact; any other kind (a toss) keeps the puff.
+function FeedbackMath.impactKnown(kind: string): boolean
+	return IMPACT_ROWS[kind] ~= nil
+end
+
 -- The row name for a speed in a kind's row table (Top / Mid / bottom).
 local function speedTier(rows: string, speed: number): string
 	local s = (Config.Feedback.Impact.Speed :: any)[rows]
@@ -538,6 +544,12 @@ function FeedbackMath.confirmLayers(stage: "predict" | "echo", echoDelay: number
 		callout = true,
 		sparkle = d <= Tune.get("Feedback.Impact.EchoLate"),
 	}
+end
+
+-- T-188 part A: an own touch with no prediction (a practice launch, a server-resolved block) plays whole on its echo:
+-- the input frame's burst and the graded layers at once (the echo is its first frame, so the sparkle is in time).
+function FeedbackMath.wholeLayers(): Layers
+	return { thump = true, burst = true, grade = true, callout = true, sparkle = true }
 end
 
 -- T-188 part C: the public perfect marker. After a PERFECT touch of an Impact.Marker kind (a dig or a set), the toucher's

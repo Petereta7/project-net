@@ -824,6 +824,25 @@ return function(test)
 	end)
 
 	test(
+		"T-188 part A: impactKnown (the kinds the Impact view draws) and wholeLayers (an unpredicted own touch)",
+		function()
+			for _, k in { "Spike", "Feint", "Block", "Serve", "JumpServe", "Set", "Receive", "Dig", "Dive" } do
+				expect.truthy(FeedbackMath.impactKnown(k), `{k} has rows`)
+				expect.truthy(FeedbackMath.impactTier(k, 50, nil, true, 0) ~= nil, `{k}: impactTier agrees`)
+			end
+			for _, k in { "Toss", "JumpToss", "", "spike" } do
+				expect.truthy(not FeedbackMath.impactKnown(k), `{k}: no rows (the puff)`)
+				expect.equal(FeedbackMath.impactTier(k, 50, nil, true, 0), nil, `{k}: impactTier agrees`)
+			end
+			local w = FeedbackMath.wholeLayers()
+			expect.truthy(
+				w.thump and w.burst and w.grade and w.callout and w.sparkle,
+				"whole: every layer at once"
+			)
+		end
+	)
+
+	test(
 		"T-188 part C: two-layer confirmation: neutral on predict, graded on echo, no sparkle past 150 ms",
 		function()
 			local p = FeedbackMath.confirmLayers("predict")

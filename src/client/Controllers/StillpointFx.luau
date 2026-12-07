@@ -21,6 +21,7 @@ local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Court = require(ReplicatedStorage.Shared.Court)
+local FlashLimit = require(ReplicatedStorage.Shared.FlashLimit)
 local FxMath = require(ReplicatedStorage.Shared.FxMath)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -29,6 +30,7 @@ local SpikeFx = require(script.Parent.SpikeFx)
 local StillpointFxModel = require(ReplicatedStorage.Shared.StillpointFxModel)
 local Types = require(ReplicatedStorage.Shared.Types)
 local ClientSettings = require(script.Parent.Parent.ClientSettings)
+local FlashGate = require(script.Parent.Parent.FlashGate)
 
 local FX = Config.Anim.Fx :: any
 local TORSO = { "UpperTorso", "Torso", "HumanoidRootPart" }
@@ -117,7 +119,8 @@ end
 local function play(what: string, pos: Vector3, own: boolean)
 	for _, layer in StillpointFxModel.layers(what, viewer(own)) do
 		local em = emitters[layer.Name]
-		if em then
+		-- T-188 part A: the ice core flash asks the global flash limit first (refused = skipped, never later)
+		if em and (not layer.Flash or FlashGate.tryStart()) then
 			local at = FxMath.anchorPos(layer, pos, nil, Court.FLOOR_Y)
 			local up = layer.Along == "Up"
 			em.attachment.WorldCFrame = if up
@@ -126,7 +129,14 @@ local function play(what: string, pos: Vector3, own: boolean)
 			local p = SpikeFxModel.props(layer, { own = own, aligned = false })
 			local e = em.emitter
 			e.Size = numberSeq(p.size)
-			e.Transparency = numberSeq(p.transparency)
+			e.Transparency = numberSeq(
+				if layer.Flash
+					then SpikeFxModel.fade(
+						p.transparency,
+						FlashLimit.intensity(ClientSettings.get("ReduceFlashing") == true)
+					)
+					else p.transparency
+			)
 			e.ZOffset = p.zOffset
 			e.Lifetime = NumberRange.new(layer.Lifetime)
 			e:Emit(layer.Count)

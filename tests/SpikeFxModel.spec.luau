@@ -26,7 +26,21 @@
 --  10. T-196: the Stillpoint release burst on a pooled impact rig: burst + ring on the leave frame, each once at 30 / 60
 --      / 144 fps, <= MaxAlive alive, the rig freed when they die, gone with clearAll; props x mul: the impact's
 --      charge scale / the release's 0.6 multiply the sizes for every viewer, the wind-up's own / remote sizes unchanged.
+--  11. T-188 part A: touchView (one ContactFeedback.Impact on the pooled rigs): own predict = the burst only (burst +
+--      ring + the spike's floor ring; no sparks, no core); own echo in time = the graded layer only (spike perfect: core +
+--      8 sparks; set perfect: 4 sparks, no core), late echo = nothing; whole (no prediction) block stuff = burst + core +
+--      6 sparks, no ring (Band row); remote spike = burst / ring / floor ring + RemoteSparks, never the core; remote set
+--      with the public marker = one spark at x MarkerScale; a dive = the floor ring (Dust), a receive none; culled /
+--      ImpactEffects off -> nil; Flash off -> no core; low quality -> LowQuality layers only; sizes = tier size / 4 x the
+--      rally scale (x chargeScale on spike rows only), life / alpha / palette from the tier (a jump serve = "Serve");
+--      spread (8 over 5 = 2 2 2 1 1, sum kept); fade (alpha x opacity); ownFlash: spike perfect echo in time = fill 0.5
+--      + the 1-frame rim, 2 frames; Reduce flashing = fill x ReducedIntensity, no rim; spike good = fill 0.7, 1 frame,
+--      no rim; predict / remote / late echo / set perfect -> nil; flashShown: 1 frame at 60 fps = 1 drawn (2 = 2; 30 fps
+--      >= 1; 144 fps the same time), 0 frames / NaN off.
 -- Mutations (each seen failing, then reverted; hand-run 2026-12-05):
+--   T-188 part A (hand-run 2026-12-06): (a1) touchView sparks on `layers.burst` instead of the graded stage; (a2) the core
+--   without the sparkle check; (a3) FloorRing on every burst; (a4) the marker spark ignored; (a5) spread putting the
+--   remainder last; (a6) ownFlash's rim on any spike tier; (a7) ownFlash ignoring the intensity; (a8) flashShown without the half-frame slack: row 11 fails each.
 --   (m7) T-196: props() not passing `mul` to sizeScale: row 10 fails.
 --   (m1) step() without remembering `last` (every emit fires again each frame): row 1 fails.
 --   (m2) contact() taking the NEWEST busy rig: row 2 fails.
@@ -36,6 +50,7 @@
 --   (m6) clearAll() not giving the wind-up rigs back to the pool: row 6 fails.
 
 local Config = require("../src/shared/Config")
+local FeedbackMath = require("../src/shared/FeedbackMath")
 local FxMath = require("../src/shared/FxMath")
 local SettingsSchema = require("../src/shared/SettingsSchema")
 local SpikeFxModel = require("../src/shared/SpikeFxModel")
@@ -376,5 +391,294 @@ return function(test)
 		local lines = FxMath.layer("Spike", "ChargeLines") :: FxMath.Layer
 		local remote = SpikeFxModel.props(lines, { own = false, charge = 1, aligned = false })
 		expect.near(remote.size[1][2], lines.Size[1][2] * 2.1, 1e-9, "the remote wind-up stays x2.1")
+	end)
+
+	test("11. T-188 part A: touchView / spread / fade / ownFlash", function()
+		local function tier(
+			kind: string,
+			speed: number,
+			grade: string?,
+			isLocal: boolean,
+			teammate: boolean?,
+			dist: number?
+		)
+			return FeedbackMath.impactTier(
+					kind,
+					speed,
+					grade,
+					isLocal,
+					dist or 10,
+					teammate
+				) :: FeedbackMath.ImpactTier
+		end
+		local function names(view: SpikeFxModel.TouchView?): { [string]: number }
+			local out: { [string]: number } = {}
+			if view then
+				for _, e in view.plan do
+					out[e.layer.Name] = e.count
+				end
+			end
+			return out
+		end
+		local predict = FeedbackMath.confirmLayers("predict")
+		local echo = FeedbackMath.confirmLayers("echo", 0.05)
+		local late = FeedbackMath.confirmLayers("echo", 0.3)
+		local whole = FeedbackMath.wholeLayers()
+		local fast = 200
+
+		-- own predict: the burst only
+		local p = SpikeFxModel.touchView("predict", tier("Spike", fast, nil, true), predict, nil, 1, 1, OWN)
+		local n = names(p)
+		expect.truthy(
+			n.ImpactBurst ~= nil and n.ShockRing ~= nil and n.FloorRing ~= nil,
+			"predict: burst + rings"
+		)
+		expect.equal(n.Sparks, nil, "predict: no sparks (the graded layer is the echo's)")
+		expect.equal(n.ImpactCore, nil, "predict: no white core")
+
+		-- own echo in time: the graded layer only
+		local e = SpikeFxModel.touchView("echo", tier("Spike", fast, "perfect", true), echo, nil, 1, 1, OWN)
+		n = names(e)
+		expect.equal(n.Sparks, 8, "spike perfect: 8 sparks")
+		expect.equal(n.ImpactCore, 1, "spike perfect: the white core")
+		expect.equal(n.ImpactBurst, nil, "echo: no second burst")
+		local sp =
+			names(SpikeFxModel.touchView("echo", tier("Set", 50, "perfect", true), echo, nil, 1, nil, OWN))
+		expect.equal(sp.Sparks, 4, "set perfect: 4 sparkles")
+		expect.equal(sp.ImpactCore, nil, "set perfect: no white")
+		expect.equal(
+			SpikeFxModel.touchView("echo", tier("Spike", fast, "perfect", true), late, nil, 1, 1, OWN),
+			nil,
+			"a late echo draws nothing (no late sparkle)"
+		)
+		expect.equal(
+			SpikeFxModel.touchView("echo", tier("Receive", 50, "perfect", true), echo, nil, 1, nil, OWN),
+			nil,
+			"receive perfect: no graded layer to draw"
+		)
+
+		-- whole: block stuff
+		n = names(SpikeFxModel.touchView("echo", tier("Block", fast, "stuff", true), whole, nil, 1, nil, OWN))
+		expect.truthy(
+			n.ImpactBurst == 1 and n.ImpactCore == 1 and n.Sparks == 6,
+			"stuff: burst + core + 6 sparks"
+		)
+		expect.equal(n.ShockRing, nil, "stuff: Band row, no ring")
+		expect.equal(n.FloorRing, nil, "stuff: no floor ring")
+
+		-- remote spike
+		local r =
+			SpikeFxModel.touchView("remote", tier("Spike", fast, nil, false), predict, nil, 1, 1, REMOTE)
+		n = names(r)
+		expect.truthy(
+			n.ImpactBurst == 1 and n.ShockRing == 1 and n.FloorRing == 1,
+			"remote spike: burst + rings"
+		)
+		expect.equal(n.Sparks, math.floor(8 * Config.Feedback.Impact.RemoteSparks), "remote: x RemoteSparks")
+		expect.equal(n.ImpactCore, nil, "remote: never the core")
+
+		-- the public marker on a remote receive (no sparks of its own)
+		local m = SpikeFxModel.touchView(
+			"remote",
+			tier("Receive", 50, nil, false, true),
+			predict,
+			Config.Feedback.Impact.MarkerScale,
+			1,
+			nil,
+			REMOTE
+		) :: SpikeFxModel.TouchView
+		expect.equal(names(m).Sparks, 1, "marker: one spark")
+		expect.equal(m.sparkMul, Config.Feedback.Impact.MarkerScale, "marker: x MarkerScale")
+		local noMarker = SpikeFxModel.touchView(
+			"remote",
+			tier("Receive", 50, nil, false, true),
+			predict,
+			nil,
+			1,
+			nil,
+			REMOTE
+		)
+		expect.equal(names(noMarker).Sparks, nil, "no marker: no spark")
+		expect.equal((noMarker :: SpikeFxModel.TouchView).sparkMul, 1, "no marker: x1")
+
+		-- dive / receive floor ring
+		expect.equal(
+			names(SpikeFxModel.touchView("predict", tier("Dive", fast, nil, true), predict, nil, 1, nil, OWN)).FloorRing,
+			1,
+			"dive: the dust floor ring"
+		)
+		expect.equal(
+			names(
+				SpikeFxModel.touchView("predict", tier("Receive", fast, nil, true), predict, nil, 1, nil, OWN)
+			).FloorRing,
+			nil,
+			"receive: no floor ring"
+		)
+
+		-- gates
+		expect.equal(
+			SpikeFxModel.touchView(
+				"remote",
+				tier("Spike", fast, nil, false, false, 1e6),
+				predict,
+				nil,
+				1,
+				1,
+				REMOTE
+			),
+			nil,
+			"culled -> nil"
+		)
+		local off: FxMath.Viewer = { own = true, impact = false, flash = true, quality = 10 }
+		expect.equal(
+			SpikeFxModel.touchView("predict", tier("Spike", fast, nil, true), predict, nil, 1, 1, off),
+			nil,
+			"ImpactEffects off -> nil"
+		)
+		local noFlash: FxMath.Viewer = { own = true, impact = true, flash = false, quality = 10 }
+		n = names(
+			SpikeFxModel.touchView("echo", tier("Spike", fast, "perfect", true), echo, nil, 1, 1, noFlash)
+		)
+		expect.equal(n.ImpactCore, nil, "Flash off: no core")
+		expect.equal(n.Sparks, 8, "Flash off: the sparks stay")
+		local low: FxMath.Viewer = { own = true, impact = true, flash = true, quality = 1 }
+		for _, em in
+			(
+				SpikeFxModel.touchView(
+					"predict",
+					tier("Spike", fast, nil, true),
+					predict,
+					nil,
+					1,
+					1,
+					low
+				) :: SpikeFxModel.TouchView
+			).plan
+		do
+			expect.truthy(em.layer.LowQuality == true, `low quality: {em.layer.Name} is a LowQuality layer`)
+		end
+
+		-- sizes / life / alpha / palette
+		local rows = Config.Feedback.Impact.Rows :: any
+		local rl = SpikeFxModel.touchView(
+			"predict",
+			tier("Receive", 0, "late", true),
+			predict,
+			nil,
+			1.15,
+			1,
+			OWN
+		) :: SpikeFxModel.TouchView
+		expect.near(
+			rl.mul,
+			rows.Receive.late.Size / rows.Spike.perfect.Size * 1.15,
+			1e-9,
+			"receive: size / 4 x scale, no charge"
+		)
+		expect.near(rl.life, rows.Receive.late.Life / rows.Spike.perfect.Life, 1e-9, "receive life")
+		expect.equal(rl.palette, "Receive", "receive palette")
+		local sl =
+			SpikeFxModel.touchView("predict", tier("Spike", 0, "late", true), predict, nil, 1, 0, OWN) :: SpikeFxModel.TouchView
+		expect.near(
+			sl.mul,
+			rows.Spike.late.Size / rows.Spike.perfect.Size * FxMath.chargeScale(0),
+			1e-9,
+			"spike x chargeScale"
+		)
+		expect.near(sl.alpha, rows.Spike.late.Alpha, 1e-9, "spike late alpha 0.5")
+		local js = SpikeFxModel.touchView(
+			"predict",
+			tier(FeedbackMath.impactKind("Spike", true), fast, nil, true),
+			predict,
+			nil,
+			1,
+			1,
+			OWN
+		) :: SpikeFxModel.TouchView
+		expect.equal(js.palette, "Serve", "a jump serve reads the serve palette")
+		expect.near(
+			js.mul,
+			rows.Serve.perfect.Size / rows.Spike.perfect.Size,
+			1e-9,
+			"jump serve: no spike charge scale"
+		)
+
+		-- spread / fade
+		local s8 = SpikeFxModel.spread(8, 5)
+		expect.equal(table.concat(s8 :: any, " "), "2 2 2 1 1", "8 over 5")
+		expect.equal(table.concat(SpikeFxModel.spread(1, 5) :: any, " "), "1 0 0 0 0", "1 over 5")
+		expect.equal(
+			table.concat(SpikeFxModel.spread(5, 5) :: any, " "),
+			"1 1 1 1 1",
+			"5 over 5 (the old spike)"
+		)
+		expect.equal(table.concat(SpikeFxModel.spread(0 / 0, 2) :: any, " "), "0 0", "NaN -> none")
+		local f = SpikeFxModel.fade({ { 0, 0 }, { 0.5, 0.4, 9 }, { 1, 1 } }, 0.5)
+		expect.near(f[1][2], 0.5, 1e-9, "opaque -> half")
+		expect.near(f[2][2], 0.7, 1e-9, "0.4 -> 0.7")
+		expect.equal(f[2][3], 9, "extra fields kept")
+		expect.near(f[3][2], 1, 1e-9, "clear stays clear")
+
+		-- ownFlash
+		local of =
+			SpikeFxModel.ownFlash("echo", tier("Spike", fast, "perfect", true), echo, false) :: SpikeFxModel.OwnFlash
+		expect.near(of.fill, rows.Spike.perfect.FlashFill, 1e-9, "perfect fill")
+		expect.equal(of.outline, 0, "perfect: the rim")
+		expect.equal(of.frames, 2, "2 frames")
+		expect.equal(of.rimFrames, 1, "the rim 1 frame")
+		local red =
+			SpikeFxModel.ownFlash("echo", tier("Spike", fast, "perfect", true), echo, true) :: SpikeFxModel.OwnFlash
+		expect.near(
+			red.fill,
+			1 - (1 - rows.Spike.perfect.FlashFill) * Config.FlashLimit.ReducedIntensity,
+			1e-9,
+			"reduced fill"
+		)
+		expect.equal(red.rimFrames, 0, "Reduce flashing: no rim")
+		expect.equal(red.outline, 1, "Reduce flashing: no outline")
+		local good =
+			SpikeFxModel.ownFlash("echo", tier("Spike", fast, "good", true), echo, false) :: SpikeFxModel.OwnFlash
+		expect.near(good.fill, rows.Spike.good.FlashFill, 1e-9, "good fill")
+		expect.equal(good.frames, 1, "good 1 frame")
+		expect.equal(good.rimFrames, 0, "never the rim on a normal hit")
+		local stuff =
+			SpikeFxModel.ownFlash("echo", tier("Block", fast, "stuff", true), whole, false) :: SpikeFxModel.OwnFlash
+		expect.equal(stuff.rimFrames, 0, "stuff: flash, no rim")
+		expect.equal(
+			SpikeFxModel.ownFlash("predict", tier("Spike", fast, "perfect", true), predict, false),
+			nil,
+			"predict: none"
+		)
+		expect.equal(
+			SpikeFxModel.ownFlash("echo", tier("Spike", fast, "perfect", true), late, false),
+			nil,
+			"late echo: none"
+		)
+		expect.equal(
+			SpikeFxModel.ownFlash("remote", tier("Spike", fast, nil, false), predict, false),
+			nil,
+			"remote: none"
+		)
+		expect.equal(
+			SpikeFxModel.ownFlash("echo", tier("Set", 50, "perfect", true), echo, false),
+			nil,
+			"set: no flash row"
+		)
+
+		-- flashShown: frames at 60 fps, by time; frames drawn at 30 / 60 / 144 fps (the start frame at elapsed 0)
+		local function drawn(frames: number, fps: number): number
+			local k = 0
+			while SpikeFxModel.flashShown(k / fps, frames) do
+				k += 1
+			end
+			return k
+		end
+		expect.equal(drawn(1, 60), 1, "the rim: 1 frame at 60 fps")
+		expect.equal(drawn(2, 60), 2, "2 frames at 60 fps")
+		expect.equal(drawn(1, 30), 1, "1 frame at 30 fps (never 0)")
+		expect.equal(drawn(2, 30), 1, "2 / 60 s at 30 fps")
+		expect.equal(drawn(1, 144), 2, "1 / 60 s at 144 fps")
+		expect.truthy(not SpikeFxModel.flashShown(0, 0), "0 frames: none")
+		expect.truthy(not SpikeFxModel.flashShown(0 / 0, 2), "NaN: off")
 	end)
 end

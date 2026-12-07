@@ -2073,3 +2073,48 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
   split-step side strip at 60 fps timed against an opponent's spike, the hop / block / spike landing strip plus a rear view for width, a
   take-off side strip at 60 fps (tap and full charge) for Q-170's (a) vs (b).
 - **Next (C):** T-188 part A views → the SHARED POOL (T-229 first) → T-177.
+
+### T-188 part A views (slice 1) — DONE: every touch draws through `ContactFeedback.Impact` on the pooled pass-2 rigs in its own palette, the graded layer on the echo, the public marker, our own body's flash + the perfect spike's 1-frame rim, every flash through FlashGate (Coder C)
+- **Pick:** lane C's order (6:10 PM line): T-212 part C done (f462761c) → **T-188 part A views** (claimed dbf952e5). No open blocker / major review for C; no unanswered RUN_REQUESTS.
+- **The listener (`ContactFeedback:Start` → `SpikeFx:Touch`):** `ContactFeedback.Impact` had no listener (R-222 note). SpikeFx can't require
+  ContactFeedback (it is required by it), so ContactFeedback connects the signal and SpikeFx types the payload (`SpikeFx.TouchImpact`).
+  Rows come from `tier.kind`, the colours from `tier.palette` (a jump serve: `impactKind` → `JumpServe` → Serve rows / Serve palette; the
+  wind-up ends on an own `Spike` or `JumpServe`).
+- **What draws what (pure: `SpikeFxModel.touchView(stage, tier, layers, marker, scale, charge, viewer)`):**
+  - the **burst** (`layers.burst`: the input frame, a remote touch, an unpredicted own touch): ImpactBurst always, ShockRing on Ring rows,
+    FloorRing on the spike's rows and the Dust rows (dive);
+  - the **graded layer** (`layers.sparkle`: our echo in time; a remote touch's speed tier): Sparks × `tier.sparks` spread over the 5 fanned
+    emitters (`SpikeFxModel.spread`, 8 → 2 2 2 1 1), the white ImpactCore on White rows (own only, Flash setting);
+  - the **public perfect marker** (`marker`): one spark × MarkerScale when the touch has no sparks of its own;
+  - sizes `tier.size / 4` (the spike perfect row) × the rally scale (T-199) × `chargeScale` on Spike rows only (T-196 kept); lifetime ×
+    `tier.life / 0.25`; opacity × `tier.alpha` (`SpikeFxModel.fade`); the ColorSequence recoloured per (layer, palette, white)
+    (`FeedbackMath.impactColors`, cached). nil = nothing (culled, ImpactEffects off, a late echo, a row with no graded layer).
+- **Puff vs view (`touchNow`):** a live touch that is published right after (`Predicted`, `onTrajectory`) skips the puff once
+  `SpikeFx:Draws(kind)` (pass 2 active + ImpactEffects on + `FeedbackMath.impactKnown`); a practice touch (`ContactFeedback:Touch`, not
+  published), the replay (muted) and tosses keep the old path (puff / `SpikeFx:Impact`). An own touch with no prediction now publishes
+  `FeedbackMath.wholeLayers()` (burst + graded at once) instead of `confirmLayers("echo", 0)`, whose `burst = false` would have drawn no burst.
+- **Own flash (`SpikeFxModel.ownFlash` + `flashShown`):** our graded echo in time on a FlashFrames row: one pooled Highlight (made in Init,
+  idle disabled with FillTransparency 1), white, FillTransparency `1 − (1 − FlashFill) × FlashLimit.intensity`, for FlashFrames at 60 fps by
+  time (`flashShown`: 1 → 1 frame at 60, ≥ 1 at 30, the same time at 144); the **1-frame rim** (outline 0) only on the perfect spike, never
+  under Reduce flashing. Cleared by `ClearAll`.
+- **FlashGate:** SpikeFx's ImpactCore and StillpointFx's ice core ask `FlashGate.tryStart()` before they emit (refused = skipped, never late)
+  and scale their opacity by `FlashLimit.intensity`; the own flash asks it too.
+- **Dormant until A's upload:** everything above sits behind `SpikeFx:Active()` (`FxMath.texturesReady("Spike")`), like pass 2 today, so the
+  live game keeps the puff until the sheets are uploaded and A's strips pass.
+- **Not in this slice (next C slice, or A if it needs Studio):** the per-touch **shapes** the rows flag but no layer has yet (Star glint,
+  sideways receive puff on `Flat`, the net-plane stuff shockwave on `Band`), the heavier trail + crackle at p ≥ 0.85.
+  **Budget note:** an own perfect spike is now 3 particles on the input frame + 9 on the echo (core + 8 sparks), 12 in all against
+  §4's "≤ 10 per touch" (the Config row asks 8 sparks; the old plan was 9 with 5). ≤ Spike.MaxAlive 15. For the Architect: trim the sparks
+  or count the core / floor ring outside the 10?
+- **Rows:** `tests/SpikeFxModel` row 11 (touchView per stage / kind / gate / size / palette, spread, fade, ownFlash, flashShown at 30 / 60 / 144);
+  `tests/FeedbackMath` "T-188 part A: impactKnown … wholeLayers" (impactKnown agrees with impactTier on 9 kinds + 4 non-kinds).
+- **Mutants (hand-run, `.cache/t188a-mut.py`, reverted): 8 / 8 killed** by row 11: sparks on the burst stage; the core without the sparkle
+  check; FloorRing on every burst; the marker ignored; spread's remainder last; the rim on any spike tier; ownFlash without the intensity;
+  flashShown without the half-frame slack.
+- **Hash:** check_all's `default hash: c266769b -> c266769b (sim inputs unchanged)`; client view + two pure shared helpers outside the sim.
+- **Checks:** the first runs failed and were fixed in this commit: selene (a shadowed `colours` → `paletteCache`), analyze (`TouchImpact.stage` typed as the Impact union), then `tests/ClockLint` (the flash's `os.clock` → `GameClock.localNow`), `tests/ReceiveRecoil` row 15 and `tests/StillpointFxModel` row 10 (source pins on the old call text: now `touchLive(kind,pos,vOut,true,incoming,nil,stuff,serve,true)` and `mul = mul` with the sparks' `sparkMul`; same properties). Then `test_all: PASS  345 passed + 3241 cached + 1 unaffected + 2 pending = the plain count (3589)`, `[check_all] PASS: all 7 checks (209 s; step 4 local; cache + affected 46 of 314 specs)`.
+- **Studio:** none run. **Owed (lane A, with the T-194 upload / T-188 part A strips):** 30 fps strips of each kind's burst local + remote
+  (colours per the palette table, sizes by tier), an own perfect spike's echo (sparks + core + the 1-frame rim) and a late echo (none), the
+  marker from a teammate's perfect dig, Reduce flashing on (no rim, half fill), and the ball never covered.
+- **Next (C):** the SHARED POOL (T-229 part 2 if B leaves any; else T-182 part C) → T-177; T-188 part A slice 2 (shapes) if the Architect
+  wants it in C.

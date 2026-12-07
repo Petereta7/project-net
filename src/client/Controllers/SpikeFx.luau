@@ -13,6 +13,12 @@
 -- Gates: ClientSettings ImpactEffects (off = nothing) and FlashEffects (off = no white cores), SavedQualityLevel
 -- (<= LowQuality: core + burst only, no wind-up). Until every spike texture is uploaded (FxMath.texturesReady), Active()
 -- is false: ContactFeedback keeps today's puff and nothing here plays.
+-- T-188 part A: every touch with impact rows (ContactFeedback.Impact -> Touch) plays on the same pooled rigs in its own
+-- palette (the pass-2 sheets are luminance-only: FeedbackMath.impactColors recolours each layer's ColorSequence), sized,
+-- timed and faded by its tier (SpikeFxModel.touchView): the burst on the input frame, the graded sparks / white core on
+-- the echo in time, the public perfect marker; plus our own body's flash (one pooled Highlight, SpikeFxModel.ownFlash,
+-- the perfect spike's 1-frame rim). Every white core and the flash ask FlashGate.tryStart() first (a refused flash is
+-- skipped, never late) and scale their peak by FlashLimit.intensity (Reduce flashing).
 -- Cosmetic, client only: no remotes, no sim input; the default hash doesn't move.
 
 local Players = game:GetService("Players")
@@ -22,6 +28,8 @@ local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Court = require(ReplicatedStorage.Shared.Court)
+local FeedbackMath = require(ReplicatedStorage.Shared.FeedbackMath)
+local FlashLimit = require(ReplicatedStorage.Shared.FlashLimit)
 local FxMath = require(ReplicatedStorage.Shared.FxMath)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
@@ -29,6 +37,7 @@ local PoseMath = require(ReplicatedStorage.Shared.PoseMath)
 local SpikeFxModel = require(ReplicatedStorage.Shared.SpikeFxModel)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local ClientSettings = require(script.Parent.Parent.ClientSettings)
+local FlashGate = require(script.Parent.Parent.FlashGate)
 
 local FX = Config.Anim.Fx :: any
 local HAND = "RightHand" -- the spike's hitting hand (the cocked arm of POSES.SpikeCocked)
@@ -52,6 +61,10 @@ local lastTrack: any = nil
 local lastBallPos: Vector3? = nil
 local lastBallAt: number? = nil
 local gameSettings: any = nil
+local flash: Highlight -- T-188 part A: our own body's flash (pooled)
+local flashAt: number? = nil -- GameClock.localNow() the flash started (nil = idle)
+local flashFrames = 0 -- its length, frames at 60 fps (SpikeFxModel.flashShown)
+local rimFrames = 0 -- of which with the rim
 
 local function numberSeq(keys: { FxMath.Key }): NumberSequence
 	local points = {}
@@ -163,8 +176,22 @@ function SpikeFx:Active(): boolean
 	return FxMath.texturesReady("Spike")
 end
 
--- The impact's per-contact data, kept for the delayed emits of its rig.
-type Shot = { pos: Vector3, vOut: Vector3?, own: boolean, dist: number, aligned: boolean, mul: number }
+-- The impact's per-contact data, kept for the delayed emits of its rig. T-188 part A: a touch's palette / white core,
+-- lifetime / opacity factors and the sparks' extra size (SpikeFxModel.touchView); the spike's own paths use the spike
+-- palette at 1.
+type Shot = {
+	pos: Vector3,
+	vOut: Vector3?,
+	own: boolean,
+	dist: number,
+	aligned: boolean,
+	mul: number,
+	palette: string,
+	white: boolean,
+	life: number,
+	alpha: number,
+	sparkMul: number,
+}
 local shots: { [number]: Shot } = {}
 
 local function place(em: Emitter, shot: Shot)
@@ -187,25 +214,64 @@ local function place(em: Emitter, shot: Shot)
 	end
 end
 
+-- T-188 part A: a layer's Color keys in a palette, cached per (layer, palette, white).
+local paletteCache: { [string]: ColorSequence } = {}
+local function paletteSeq(layer: Layer, palette: string, white: boolean): ColorSequence
+	local k = `{layer.Name}|{palette}|{white}`
+	local c = paletteCache[k]
+	if not c then
+		c = colorSeq(FeedbackMath.impactColors(layer.Color, palette, white))
+		paletteCache[k] = c
+	end
+	return c
+end
+
 local function fire(slot: number, emit: FxMath.Emit)
 	local shot = shots[slot]
 	local em = impactRigs[slot][emit.layer.Name]
 	if not shot or not em then
 		return
 	end
+	local layer = emit.layer
+	local alpha = shot.alpha
+	if layer.Flash then
+		-- a white core: the global flash limit first (refused = skipped, never later), its peak x intensity
+		if not FlashGate.tryStart() then
+			return
+		end
+		alpha *= FlashLimit.intensity(ClientSettings.get("ReduceFlashing") == true)
+	end
 	place(em, shot)
-	local p = SpikeFxModel.props(
-		emit.layer,
-		{ own = shot.own, dist = shot.dist, aligned = shot.aligned, mul = shot.mul }
-	)
-	for _, e in em.emitters do
+	local mul = if layer.Name == "Sparks" then shot.mul * shot.sparkMul else shot.mul
+	local p =
+		SpikeFxModel.props(layer, { own = shot.own, dist = shot.dist, aligned = shot.aligned, mul = mul })
+	local counts = SpikeFxModel.spread(emit.count, #em.emitters)
+	local colour = paletteSeq(layer, shot.palette, shot.white)
+	for i, e in em.emitters do
 		apply(e, p)
-		e:Emit(if #em.emitters > 1 then 1 else emit.count)
+		if alpha < 1 then
+			e.Transparency = numberSeq(SpikeFxModel.fade(p.transparency, alpha))
+		end
+		if shot.life ~= 1 then
+			e.Lifetime = NumberRange.new(p.lifetime * shot.life)
+		end
+		e.Color = colour
+		if counts[i] > 0 then
+			e:Emit(counts[i])
+		end
 	end
 end
 
--- Plays `plan` on a pooled impact rig at `pos` (the ball leaving at `vOut`), sizes x `mul`.
-local function play(plan: { FxMath.Emit }, pos: Vector3, vOut: Vector3?, own: boolean, mul: number)
+-- Plays `plan` on a pooled impact rig at `pos` (the ball leaving at `vOut`), sizes x `mul`; `view` = a touch's
+-- palette / factors (T-188 part A; nil = the spike's own at 1).
+local function play(
+	plan: { FxMath.Emit },
+	pos: Vector3,
+	vOut: Vector3?,
+	own: boolean,
+	mul: number,
+	view: SpikeFxModel.TouchView?
+)
 	local camera = Workspace.CurrentCamera
 	local look = if camera then camera.CFrame.LookVector else Vector3.zAxis
 	local dist = if camera then (camera.CFrame.Position - pos).Magnitude else 0
@@ -214,8 +280,19 @@ local function play(plan: { FxMath.Emit }, pos: Vector3, vOut: Vector3?, own: bo
 	if stolen then
 		clearRig(impactRigs[slot])
 	end
-	shots[slot] =
-		{ pos = pos, vOut = vOut, own = own, dist = dist, aligned = FxMath.isAligned(look, vOut), mul = mul }
+	shots[slot] = {
+		pos = pos,
+		vOut = vOut,
+		own = own,
+		dist = dist,
+		aligned = FxMath.isAligned(look, vOut),
+		mul = mul,
+		palette = if view then view.palette else "Spike",
+		white = if view then view.white else true,
+		life = if view then view.life else 1,
+		alpha = if view then view.alpha else 1,
+		sparkMul = if view then view.sparkMul else 1,
+	}
 	for _, f in SpikeFxModel.step(model, now) do -- the t = 0 emits on this frame itself
 		fire(f.slot, f.emit)
 	end
@@ -238,6 +315,87 @@ function SpikeFx:Impact(pos: Vector3, vOut: Vector3?, own: boolean): boolean
 		play(plan, pos, vOut, own, FxMath.chargeScale(FxMath.contactCharge(vOut))) -- T-196
 	end
 	return true
+end
+
+-- T-188 part A: one touch from ContactFeedback.Impact (the same fields; typed here: ContactFeedback requires this
+-- module). Draws(kind) tells ContactFeedback to skip the puff for it.
+export type TouchImpact = {
+	stage: "predict" | "echo" | "remote",
+	kind: string,
+	pos: Vector3,
+	vOut: Vector3?,
+	tier: FeedbackMath.ImpactTier,
+	layers: FeedbackMath.Layers,
+	marker: number?,
+	scale: number,
+}
+
+-- Does the live Impact view draw a touch of this kind (instead of ContactFeedback's puff)? Once the pass-2 sheets are
+-- uploaded, with ImpactEffects on, every kind with impact rows; a toss, or ImpactEffects off, keeps the puff path.
+function SpikeFx:Draws(kind: string): boolean
+	return SpikeFx:Active()
+		and ClientSettings.get("ImpactEffects") == true
+		and FeedbackMath.impactKnown(FeedbackMath.impactKind(kind))
+end
+
+-- Our own body's flash (SpikeFxModel.ownFlash), if the flash limit lets it start.
+local function ownFlash(imp: TouchImpact)
+	local f =
+		SpikeFxModel.ownFlash(imp.stage, imp.tier, imp.layers, ClientSettings.get("ReduceFlashing") == true)
+	local character = Players.LocalPlayer.Character
+	if not f or not character or not FlashGate.tryStart() then
+		return
+	end
+	flashAt, flashFrames, rimFrames = GameClock.localNow(), f.frames, f.rimFrames
+	flash.Adornee = character
+	flash.FillTransparency = f.fill
+	flash.OutlineTransparency = if rimFrames > 0 then f.outline else 1
+	flash.Enabled = true -- before this frame renders: the start frame is always drawn
+end
+
+local function endFlash()
+	flashAt = nil
+	flash.Enabled = false
+	flash.FillTransparency = 1 -- idle: FillTransparency 1 (GAMEFEEL_IMPACT_VFX §4)
+	flash.OutlineTransparency = 1
+	flash.Adornee = nil
+end
+
+-- Every frame: the own flash for its frames, the rim for its own (SpikeFxModel.flashShown), then off.
+local function stepFlash()
+	local at = flashAt
+	if at == nil then
+		return
+	end
+	local elapsed = GameClock.localNow() - at
+	if not SpikeFxModel.flashShown(elapsed, flashFrames) then
+		endFlash()
+	elseif not SpikeFxModel.flashShown(elapsed, rimFrames) then
+		flash.OutlineTransparency = 1
+	end
+end
+
+-- T-188 part A: a touch's view (SpikeFxModel.touchView) on a pooled rig, and our own body's flash on its echo.
+function SpikeFx:Touch(imp: TouchImpact)
+	if not SpikeFx:Active() then
+		return
+	end
+	local own = imp.stage ~= "remote"
+	if own and (imp.kind == "Spike" or imp.kind == "JumpServe") then
+		local character = Players.LocalPlayer.Character
+		if character then
+			SpikeFx:EndWindup(character) -- the wind-up is cleared at the contact, not when the pose replicates
+		end
+	end
+	local charge = if imp.tier.kind == "Spike" then FxMath.contactCharge(imp.vOut) else nil
+	local view =
+		SpikeFxModel.touchView(imp.stage, imp.tier, imp.layers, imp.marker, imp.scale, charge, viewer(own))
+	if view then
+		play(view.plan, imp.pos, imp.vOut, own, view.mul, view)
+	end
+	if own and ClientSettings.get("ImpactEffects") == true then
+		ownFlash(imp)
+	end
 end
 
 -- T-196: the Stillpoint release burst: the ball at `pos` leaves the freeze at `vOut` toward the picked cell.
@@ -365,6 +523,7 @@ local function render()
 	if not SpikeFx:Active() then
 		return
 	end
+	stepFlash()
 	local now = GameClock.localNow()
 	windups(now)
 	for _, f in SpikeFxModel.step(model, now) do
@@ -421,6 +580,9 @@ function SpikeFx:ClearAll(_reason: string)
 	end
 	table.clear(shots)
 	lastTrack, lastBallPos, lastBallAt = nil, nil, nil
+	if flash and flashAt ~= nil then
+		endFlash()
+	end
 	if trail then
 		clearTrail()
 	end
@@ -463,6 +625,16 @@ function SpikeFx:Init()
 	trail.Color = ColorSequence.new(colours)
 	trail.Transparency = NumberSequence.new(transparency)
 	trail.Parent = folder
+
+	flash = Instance.new("Highlight") -- T-188 part A: our own body's flash; idle = disabled, FillTransparency 1
+	flash.Name = "NetOwnFlash"
+	flash.Enabled = false
+	flash.FillColor = Color3.new(1, 1, 1)
+	flash.OutlineColor = Color3.new(1, 1, 1)
+	flash.FillTransparency = 1
+	flash.OutlineTransparency = 1
+	flash.DepthMode = Enum.HighlightDepthMode.Occluded
+	flash.Parent = folder
 
 	local ok, settingsService = pcall(function()
 		return UserSettings():GetService("UserGameSettings")

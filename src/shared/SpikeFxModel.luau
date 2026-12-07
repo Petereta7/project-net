@@ -15,6 +15,8 @@
 -- Cosmetic, client only: nothing here feeds the sim, so the default hash doesn't move.
 
 local Config = require("./Config")
+local FeedbackMath = require("./FeedbackMath")
+local FlashLimit = require("./FlashLimit")
 local FxMath = require("./FxMath")
 local Tune = require("./Tune")
 
@@ -251,6 +253,140 @@ function SpikeFxModel.props(
 		zOffset = FxMath.zOffset(layer, v.aligned),
 		lifetime = FxMath.lifetime(layer),
 	}
+end
+
+-- T-188 part A: one touch's view (ContactFeedback.Impact) on the pooled spike rigs: the uploaded pass-2 sheets in the
+-- touch's own palette (FeedbackMath.impactColors), sized / timed / faded by its tier (FeedbackMath.impactTier).
+--   * the burst (input frame: `layers.burst`): ImpactBurst always, ShockRing on Ring rows, FloorRing on the spike's
+--     rows and the Dust rows (the dive);
+--   * the graded layer (the echo in time: `layers.sparkle`; a remote touch's speed tier: stage "remote"): Sparks x
+--     tier.sparks (0 = none), and the white ImpactCore on White rows (own only; the Flash gate is the view's);
+--   * the public perfect marker (`marker`, teammates / spectators): one spark at x marker when no sparks play.
+-- `mul` = tier.size / the spike perfect row's Size x `scale` (the rally's size, T-199) x the spike's chargeScale
+-- (T-196, Spike rows only); `life` / `alpha` the same against the spike perfect row. nil = nothing to draw (culled,
+-- ImpactEffects off, an echo whose sparkle came too late, a row with no graded layer).
+export type TouchView = {
+	plan: { FxMath.Emit },
+	mul: number,
+	sparkMul: number,
+	life: number,
+	alpha: number,
+	palette: string,
+	white: boolean,
+}
+
+function SpikeFxModel.touchView(
+	stage: string,
+	tier: FeedbackMath.ImpactTier,
+	layers: FeedbackMath.Layers,
+	marker: number?,
+	scale: number?,
+	charge: number?,
+	v: FxMath.Viewer
+): TouchView?
+	if not tier.visible then
+		return nil
+	end
+	local burst = layers.burst
+	local graded = layers.sparkle or stage == "remote"
+	local plan: { FxMath.Emit } = {}
+	local sparkMul = 1
+	for _, e in FxMath.plan("Spike", v) do
+		local name = e.layer.Name
+		local count = e.count
+		local keep
+		if name == "ImpactCore" then
+			keep = tier.white and layers.sparkle
+		elseif name == "ShockRing" then
+			keep = burst and tier.ring
+		elseif name == "FloorRing" then
+			keep = burst and (tier.kind == "Spike" or tier.dust)
+		elseif name == "Sparks" then
+			if graded and tier.sparks > 0 then
+				keep, count = true, tier.sparks
+			elseif marker ~= nil and marker == marker and marker > 0 then
+				keep, count, sparkMul = true, 1, marker
+			else
+				keep = false
+			end
+		else
+			keep = burst -- ImpactBurst (and any later burst layer)
+		end
+		if keep then
+			table.insert(plan, { layer = e.layer, at = e.at, count = count })
+		end
+	end
+	if #plan == 0 then
+		return nil
+	end
+	local ref = (Config.Feedback.Impact.Rows :: any).Spike.perfect
+	local s = if scale ~= nil and scale == scale then math.max(scale, 0) else 1
+	local mul = tier.size / ref.Size * s
+	if tier.kind == "Spike" then
+		mul *= FxMath.chargeScale(charge)
+	end
+	return {
+		plan = plan,
+		mul = mul,
+		sparkMul = sparkMul,
+		life = tier.life / ref.Life,
+		alpha = math.clamp(tier.alpha, 0, 1),
+		palette = tier.palette,
+		white = tier.white,
+	}
+end
+
+-- T-188 part A: `count` particles over `n` fanned emitters, the first ones one more (8 over 5 -> 2 2 2 1 1).
+function SpikeFxModel.spread(count: number, n: number): { number }
+	local out = {}
+	local c = if count == count then math.max(math.floor(count), 0) else 0
+	for i = 1, math.max(n, 0) do
+		out[i] = c // n + (if i <= c % n then 1 else 0)
+	end
+	return out
+end
+
+-- T-188 part A: transparency keys at `alpha` x their opacity (1 - t scaled; extra fields kept). New tables.
+function SpikeFxModel.fade(keys: { FxMath.Key }, alpha: number): { FxMath.Key }
+	local a = if alpha == alpha then math.clamp(alpha, 0, 1) else 1
+	local out = {}
+	for i, k in keys do
+		local copy = table.clone(k)
+		copy[2] = 1 - (1 - k[2]) * a
+		out[i] = copy
+	end
+	return out
+end
+
+-- T-188 part A: our own body's flash on our graded echo (in time: `layers.sparkle`) of a row with FlashFrames: one pooled
+-- Highlight, white, FillTransparency = 1 - (1 - FlashFill) x FlashLimit.intensity for `frames` rendered frames. The
+-- perfect spike adds the 1-frame high-contrast rim (outline) on the first frame (GAMEFEEL_CASE_STUDIES rec. 11),
+-- never on a normal hit and off under Reduce flashing. nil = no flash. The FlashGate ask is the view's.
+export type OwnFlash = { fill: number, outline: number, frames: number, rimFrames: number }
+function SpikeFxModel.ownFlash(
+	stage: string,
+	tier: FeedbackMath.ImpactTier,
+	layers: FeedbackMath.Layers,
+	reduced: boolean?
+): OwnFlash?
+	if stage ~= "echo" or not layers.sparkle or tier.flashFrames <= 0 then
+		return nil
+	end
+	local k = FlashLimit.intensity(reduced)
+	local rim = tier.kind == "Spike" and tier.tier == "perfect" and not reduced
+	return {
+		fill = 1 - (1 - tier.flashFill) * k,
+		outline = if rim then 0 else 1,
+		frames = tier.flashFrames,
+		rimFrames = if rim then 1 else 0,
+	}
+end
+
+-- T-188 part A: is a flash of `frames` frames (at 60 fps, like every hold) still shown `elapsed` s after it started? Time,
+-- not a frame count, so it lasts the same at any fps; half a frame of slack so 60 fps shows exactly `frames` frames
+-- (the start frame is always drawn: the view enables it before the frame renders).
+function SpikeFxModel.flashShown(elapsed: number, frames: number): boolean
+	return elapsed == elapsed and frames > 0 and elapsed < (frames - 0.5) / 60
 end
 
 return SpikeFxModel

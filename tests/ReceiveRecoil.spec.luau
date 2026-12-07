@@ -668,7 +668,7 @@ return function(test)
 			expect.truthy(
 				string.find(
 					flat,
-					"ContactFeedback:Touch(kind,pos,vOut,true,incoming,nil,stuff,serve)",
+					"touchLive(kind,pos,vOut,true,incoming,nil,stuff,serve,true)", -- T-188 part A: the published live path
 					1,
 					true
 				)

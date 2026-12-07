@@ -295,6 +295,8 @@ end
 -- T-194 part 2: a spike plays SpikeFx's layered impact instead of the puff once its textures are uploaded (own = the
 -- local player's spike: the hitter's screen); before that, and for every other kind, the puff as before.
 -- T-189 part C: `incoming` / `grade` / `stuff` tier the sound (nil for the replay).
+-- T-188 part A: `viewed` = a live touch the caller publishes on ContactFeedback.Impact right after: once SpikeFx draws
+-- its kind (SpikeFx:Draws), the Impact view is its only effect (no puff, no second spike impact).
 local function touchNow(
 	kind: Types.TouchKind,
 	pos: Vector3,
@@ -303,9 +305,13 @@ local function touchNow(
 	incoming: number?,
 	grade: string?,
 	stuff: boolean?,
-	scale: number?
+	scale: number?,
+	viewed: boolean?
 )
 	touchSoundNow(kind, pos, powerOf(kind, vOut), incoming, grade, stuff == true, own == true, scale or 1)
+	if viewed == true and not muted and SpikeFx:Draws(kind) then
+		return
+	end
 	if kind == "Spike" and SpikeFx:Impact(pos, vOut, own == true) then
 		return
 	end
@@ -346,6 +352,27 @@ end
 -- `own` = the local player's touch (T-194: the spike's own-screen layers).
 -- T-189 part C: `incoming` (studs/s), `grade` and `stuff` tier the sound when the caller knows them.
 -- T-199: `serve` = the serve's own contact (RallyAudio.isServeTouch): the rally starts at 0 instead of counting it.
+-- T-188 part A: `viewed` (internal) = the caller publishes the touch on Impact next (touchNow).
+local function touchLive(
+	kind: Types.TouchKind,
+	pos: Vector3,
+	vOut: Vector3?,
+	own: boolean?,
+	incoming: number?,
+	grade: string?,
+	stuff: boolean?,
+	serve: boolean?,
+	viewed: boolean
+)
+	if muted then
+		return
+	end
+	rallyTouch(vOut, serve == true)
+	touchNow(kind, pos, vOut, own, incoming, grade, stuff, rallyScale, viewed)
+	lastTouchKind, lastTouchPower, bouncedSince = kind, powerOf(kind, vOut), false
+end
+
+-- (A practice touch: nothing is published, so the puff / spike impact path plays as before.)
 function ContactFeedback:Touch(
 	kind: Types.TouchKind,
 	pos: Vector3,
@@ -356,12 +383,7 @@ function ContactFeedback:Touch(
 	stuff: boolean?,
 	serve: boolean?
 )
-	if muted then
-		return
-	end
-	rallyTouch(vOut, serve == true)
-	touchNow(kind, pos, vOut, own, incoming, grade, stuff, rallyScale)
-	lastTouchKind, lastTouchPower, bouncedSince = kind, powerOf(kind, vOut), false
+	touchLive(kind, pos, vOut, own, incoming, grade, stuff, serve, false)
 end
 
 -- T-189 part C: our own touch moves our camera (shake, FOV punch, push kick; CameraController:Impact). Not in replay.
@@ -399,7 +421,7 @@ function ContactFeedback:Predicted(
 	local stuff = stuffed(kind, Players.LocalPlayer.UserId, pos, vOut)
 	-- T-199: our own jump serve has no serve flag yet: the ball on a toss path makes it the serve
 	local serve = RallyAudio.isServeTouch(kind, nil, if ballPath then ballPath.kind else nil)
-	ContactFeedback:Touch(kind, pos, vOut, true, incoming, nil, stuff, serve)
+	touchLive(kind, pos, vOut, true, incoming, nil, stuff, serve, true)
 	ownCamera(kind, vOut, incoming, stuff, nil)
 	if not muted then
 		-- R-222: a jump serve shows the jump-serve rows (FeedbackMath.impactKind), not the spike's
@@ -513,7 +535,7 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 		local stuff = stuffed(payload.kind, payload.toucher, payload.p0, payload.v0)
 		local serve =
 			RallyAudio.isServeTouch(payload.kind, payload.serve, if before then before.kind else nil)
-		ContactFeedback:Touch(
+		touchLive(
 			payload.kind,
 			payload.p0,
 			payload.v0,
@@ -521,7 +543,8 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 			incoming,
 			if mine then payload.grade else nil,
 			stuff,
-			serve
+			serve,
+			true
 		)
 		if mine then
 			-- an own touch with no prediction (a server-resolved block, a practice launch) moves our camera on its echo
@@ -544,7 +567,7 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 				payload.v0,
 				if own then payload.grade else nil,
 				viewer,
-				if own then FeedbackMath.confirmLayers("echo", 0) else FeedbackMath.confirmLayers("predict"),
+				if own then FeedbackMath.wholeLayers() else FeedbackMath.confirmLayers("predict"), -- T-188 part A
 				payload.perfect
 			)
 		end
@@ -660,6 +683,10 @@ end
 
 function ContactFeedback:Start()
 	Net.BallTrajectory().OnClientEvent:Connect(onTrajectory)
+	-- T-188 part A: the views draw every published touch (SpikeFx: palette rows, graded layer, marker, own flash)
+	ContactFeedback.Impact:Connect(function(imp: Impact)
+		SpikeFx:Touch(imp)
+	end)
 	RunService.RenderStepped:Connect(PerfProbe.wrap("ContactFeedback.render", render))
 end
 

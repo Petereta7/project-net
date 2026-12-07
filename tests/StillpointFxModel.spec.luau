@@ -378,6 +378,11 @@ return function(test)
 			string.find(impact, "FxMath.chargeScale(FxMath.contactCharge(vOut))", 1, true) ~= nil,
 			"the impact x chargeScale for every viewer"
 		)
-		expect.truthy(string.find(spike, "mul = shot.mul", 1, true) ~= nil, "the multiplier reaches props")
+		-- T-188 part A: the shot's mul (x the marker's sparkMul on Sparks) goes to props as `mul = mul`
+		expect.truthy(
+			string.find(spike, "then shot.mul * shot.sparkMul else shot.mul", 1, true) ~= nil
+				and string.find(spike, "aligned = shot.aligned, mul = mul }", 1, true) ~= nil,
+			"the multiplier reaches props"
+		)
 	end)
 end
