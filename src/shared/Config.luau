@@ -2051,6 +2051,18 @@ local Config = {
 		-- bend), and the Root drops for the rest (receive / set contact ~0.17-0.19 stud lower than the keys). Client pose only.
 		FootPin = { Reach = 0.99 },
 		ReadyMaxSpeed = 8, -- T-044, studs/s: the ready stance fades out linearly between 0 and this ground speed
+		-- T-186 part C (ANIM_DEFENSE_ATHLETIC §2; set_block.md §6.2 rows 1 / 4 / 8; client pose only, BlockMotion, wiring part A):
+		-- BlockReadyArmFloor: inside Block.MaxNetDistance the BlockReady arms keep at least this weight at any ground speed,
+		-- so a blocker sliding along the net keeps the "will block" hands up (BlockMotion.readyHold). 0 = off (T-044).
+		-- BlockOver: the arms go "over" only above the tape: weight = smoothstep of (the Block hold's wrist height - the net
+		-- top) from Lo to Hi studs, between BlockTakeoff's bent way-point and the full Block hold (BlockMotion.overWeight);
+		-- it withdraws the arms on the way down by itself (set_block.md "Reach: when", in place of a vy-only BlockFall). Rate:
+		-- the drawn weight moves at most Rate / s (BlockMotion.stepOver): the root crosses the 0.8-stud band in ~2 frames
+		-- at take-off speed and the arms travel 40 deg, so an unlimited key steps ~20 deg a frame (T-214's bar is 12; 6 / s =
+		-- 240 deg/s, 8 deg a 30 fps frame). Floor 0.7, not T-186's 0.6: on T-210's BlockReady arms (S(100, -5, -20)) 0.6
+		-- leaves the hands 0.26 below the shoulders over a still arm; 0.7 = 0.11 above (tests/BlockPass row 1).
+		BlockReadyArmFloor = 0.7,
+		BlockOver = { Lo = 0.3, Hi = 1.1, Rate = 6 },
 		ApproachSpeed = 12, -- §10.4, studs/s: moving at least this fast when the jump charge starts = approach variant
 		HeelPlantTime = 0.06, -- §10.4, s the approach's last-step heel plant (ankles +25) lasts at the start of the dip
 		HeelPlantAnkle = 25, -- §10.4, degrees of ankle dorsiflexion during the heel plant
@@ -2831,18 +2843,45 @@ local Config = {
 				Knees = { pitch = -40 },
 				Ankles = { pitch = 15 },
 			},
+			-- T-186 part C (set_block.md §6.2 row 3, the bent way-point): the arms go up and over on one path close to the body
+			-- (was S(150, 5, 0) E10 Waist 5: the hands went up and back to 0.40 ahead of the root, then forward). FK: hands 2.42
+			-- apart (audit 2.26), elbows 135 deg, 0.80 ahead of the root (tests/BlockPass row 4); BlockMotion.overWeight
+			-- blends from here to the Block hold.
 			BlockTakeoff = {
-				Waist = { pitch = 5 },
+				Waist = { pitch = 0 },
 				Neck = { pitch = 25 },
-				Shoulders = { pitch = 150, roll = 5 },
-				Elbows = { pitch = 10 },
+				-- roll -2 / yaw -20, not the audit's -8 / -15: a charged block hands the upper body to the Block hold at RMB
+				-- (UpperBodyYieldsTo, blended from the previous hold), and roll <= -5 turns that hand-over into a 60 fps
+				-- out-and-back on the shoulder roll (tests/AngleSpikes); yaw -20 keeps the hands ~2.4 apart.
+				Shoulders = { pitch = 120, roll = -2, yaw = -20 },
+				Elbows = { pitch = 45 },
 				Hips = { pitch = 5, roll = 9 }, -- T-056: as Takeoff
 				Knees = { pitch = -5 },
 				Ankles = { pitch = -35 },
 			},
-			BlockPress = { -- added on contact: shoulders +155 -> +145, wrists +15 -> +25
-				Shoulders = { pitch = -10 },
-				Wrists = { pitch = 10 },
+			-- T-186 part C (set_block.md §6.2 row 5, T-210 item 3): the press, the core with it (was Shoulders -10 / Wrists +10).
+			-- Part A layers it before the touch (BlockMotion.pressWeight over Anim.Reach.Lead) and keeps it after; until then the
+			-- BlockPress one-shot plays it on the touch as before. FK: arm line 47 deg forward, hands 1.56 ahead of the root.
+			BlockPress = {
+				Waist = { pitch = -4 },
+				Shoulders = { pitch = -12 },
+				Wrists = { pitch = 12 },
+			},
+			BlockRecoil = { -- T-186 part C: the ball's push on the pressed hands = -0.25 x BlockPress (a row pins it)
+				Waist = { pitch = 1 },
+				Shoulders = { pitch = 3 },
+				Wrists = { pitch = -3 },
+			},
+			BlockSoft = { -- T-186 part C (set_block.md §6.2 row 6): a soft block's slab tips back under the ball (line ~27 deg)
+				Shoulders = { pitch = 8 },
+				Wrists = { pitch = -25 },
+			},
+			-- T-186 part C (ANIM_DEFENSE_ATHLETIC §2 "Lean"): the A / D lean's star, for a lean to the body's right (+X);
+			-- BlockMotion.leanReach mirrors it. The leading arm opens 10, the trailing leg 10. The whole-body 25 deg roll (the
+			-- hitbox, GDD 3.7) is unchanged.
+			BlockLeanReach = {
+				RightShoulder = { roll = 10 },
+				LeftHip = { roll = 10 },
 			},
 			BlockLanding = {
 				Root = { pitch = -10, offset = Vector3.new(0, -0.5, 0) },
@@ -3315,6 +3354,7 @@ local Config = {
 					Ankles = 0.1,
 					Shoulders = 0.15,
 					Elbows = 0.15,
+					Root = 0.15, -- T-186 part C: the trunk straightens with the arms (by 0.1 it pulled the hands to 0.75 ahead)
 				}, -- T-046: as Takeoff (T-212 part C)
 				UpperBodyYieldsTo = { SpikeCharge = true, Block = true }, -- R-019: as Takeoff
 			},
@@ -3341,6 +3381,30 @@ local Config = {
 					{ t = 0, pose = "@zero" },
 					{ t = 0.06, pose = "BlockPress" },
 					{ t = 0.16, pose = "@zero" },
+				},
+			},
+			-- T-186 part C (set_block.md §6.2 row 5 (b)): on the touch, over the held press (part A), the hands give by
+			-- -0.25 x the press at 0.05 and are pressed again by 0.12 (BlockMotion.contactShot picks it or BlockSoft).
+			BlockRecoil = {
+				Duration = 0.12,
+				Easing = "QuadOut",
+				Additive = true,
+				Keys = {
+					{ t = 0, pose = "@zero" },
+					{ t = 0.05, pose = "BlockRecoil" },
+					{ t = 0.12, pose = "@zero", Easing = "QuadInOut" },
+				},
+			},
+			-- T-186 part C (set_block.md §6.2 row 6): played instead of the recoil on a soft block. The audit's 0.05 in is
+			-- 0.08 Linear here: 25 deg of wrist in 0.05 s steps 16.7 deg a 30 fps frame (T-214's 12); 0.08 = 10.4.
+			BlockSoft = {
+				Duration = 0.23,
+				Easing = "QuadInOut",
+				Additive = true,
+				Keys = {
+					{ t = 0, pose = "@zero" },
+					{ t = 0.08, pose = "BlockSoft", Easing = "Linear" },
+					{ t = 0.23, pose = "@zero" },
 				},
 			},
 			-- T-212 part C (stance_movement §3): additive on Ready / Stance, fired on the opponent's spike or serve contact

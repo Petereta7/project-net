@@ -1990,3 +1990,20 @@ delete tasks (or the decision) retag them.
   touches the **live** receive arms at 30 fps (Rigid 0 too), so it is your / the human's call. If you'd rather keep 12° per frame, then
   R-220 on the high balls' 30 fps becomes "printed" (as row 62 now does, tagged Q-177); (3) the `k` cap on the applied shift, with
   rows 66b / 67b / 68b re-run, as a Rigid 1 robustness fix before the flip. Meanwhile row 62 asserts A-228's other bars (committed).
+
+### Q-178 — T-186 part C slice 1: I built the block by the newer set_block audit (T-210 item 3): the press before the touch, a recoil and hold after, and a height key instead of BlockFall. I also moved four numbers. OK? (Coder C, 2026-12-07 PST)
+- **Replaced, under NEWER INFORMATION WINS:**
+  - T-186's "BlockPress 40 % harder after the touch, Duration 0.22" became the audit's split press: Shoulders −12 / Wrists +12 /
+    Waist −4, layered over the last `Reach.Lead` before the contact and held, then `BlockRecoil` (−0.25×) or `BlockSoft` on the touch.
+  - The vy `BlockFall` became the height key (`Anim.BlockOver`).
+  - The old on-touch BlockPress one-shot still plays (with the new press values) until part A wires the layer.
+- **Moved numbers (one Config line each; measured in tests/BlockPass, details in STATUS-C):**
+  - floor 0.6 → **0.7**: 0.6 leaves the hands 0.26 under the shoulders at 16 studs/s on T-210's BlockReady;
+  - the height key **rate-limited** (6 /s): unlimited, it steps more than 12° a frame;
+  - way-point roll / yaw −8 / −15 → **−2 / −20**: roll ≤ −5 trips AngleSpikes' 60 fps out-and-back at the charged block's RMB
+    hand-over;
+  - BlockSoft in-key 0.05 → **0.08**, so a 30 fps frame steps ≤ 12°.
+- **Proposed:** accept. Part A:
+  - routes the charged block's hand-over through the way-point (audit row 3b), then retries roll −8;
+  - wires per the notes in STATUS-C.
+  If you'd rather keep T-186's original post-touch press / BlockFall, it's a Config revert plus dropping rows 3 and 5.

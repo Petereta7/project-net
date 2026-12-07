@@ -2225,3 +2225,95 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
   net (the band, the net-plane ring, the radial sparks), and a full-charge spike vs a charge-0.6 spike (the heavy trail + crackle vs the plain
   one); the ball never covered (the 1.5× ring sits at the hands in the net plane).
 - **Next (C):** the SHARED POOL (oldest unclaimed) → T-177.
+
+### T-186 part C slice 1 — DONE @ (this commit) (Coder C)
+- **Scope (claim 1aeda5c):** §2 block, pure keys + helpers + rows. No BodyAnimator wiring (part A), no Studio. Client pose only: the hitbox,
+  the ball, the touch time, the 25° lean and the jump are untouched. Slices 2+ (dive §3, sprint §5, recharge §6) stay in the pool.
+- **Newer information wins (T-210 item 3 + technique-audit/set_block.md §6.2 / §11, both after T-186):** T-186's own block rows were
+  already partly done or replaced: the `Block` pike (Root −9, Hips +12, Knees −12, Wrists 20) landed in T-210 part C, and T-210 replaced
+  T-186's `BlockReady` (85, roll 14). The audit, adopted by T-210 item 3, also replaces "the press 40 % harder after the touch, 0.22 s" with
+  "the press before the touch, a recoil and a hold after", and the vy-only `BlockFall` with a height key. I built those versions; Q-178 asks
+  the Architect to confirm (proposed: yes).
+- **New pure module `src/shared/BlockMotion`:**
+  - `readyHold(ballLive, speed, atNet, maxSpeed, floor)`: off the net this is T-044 exactly. At the net, BlockReady keeps
+    `Anim.BlockReadyArmFloor` at any speed, so it replaces the run while sliding along the net. Floor 0 = T-044.
+  - `overWeight(wristY, netTop, {Lo, Hi})`: a smoothstep of the Block hold's wrist height above the tape.
+  - `stepOver(drawn, target, dt, Rate)`: moves the drawn weight at most Rate · dt a frame.
+  - `holdPose(waypoint, block, over)`: blends only the six arm joints, so the pike stays.
+  - `pressWeight(toContact, lead, touched)`: linear over the last `lead` s, full at contact, held once touched.
+  - `contactShot(soft)`: picks `BlockRecoil` or `BlockSoft`.
+  - `leanReach(reach, lean, k)`: the lean's star, mirrored for lean −1, {} when upright.
+- **Config / TuneList:**
+  - `Anim.BlockReadyArmFloor` **0.7**.
+  - `Anim.BlockOver { Lo 0.3, Hi 1.1, Rate 6 }`.
+  - `BlockTakeoff` = the bent way-point: S(120, **−2, −20**) E45, Waist 0, plus Ends Root 0.15.
+  - `BlockPress` = Shoulders −12 / Wrists +12 / Waist −4. It still plays as today's on-touch one-shot until part A.
+  - New poses `BlockRecoil` (−0.25 × press), `BlockSoft` (S +8, W −25) and `BlockLeanReach` (RightShoulder roll 10, LeftHip roll 10).
+  - New additive one-shots `BlockRecoil` (0 / 0.05 / 0.12) and `BlockSoft` (0 / **0.08** Linear / 0.23).
+  - 4 TuneList keys.
+- **Deviations (numbers measured by tests/BlockPass; each is one Config line):**
+  1. **Floor 0.7, not 0.6.** On T-210's BlockReady arms, 0.6 leaves the hands 0.26 below the shoulders over a still arm at 16 studs/s.
+     0.7 puts them 0.11 above, which meets §2's Pass. The crossing is about 0.67.
+  2. **The height key is rate-limited (Rate 6 /s).** The root crosses the 0.8-stud band in about 2 frames at take-off speed, and the
+     arms travel 40° between the way-point and the hold. Unlimited, that steps more than 12° a frame (the mutation row measures it on a
+     full jump at 30 fps). Rate 6 = 240°/s, 8° a 30 fps frame. The full hold still lands before the apex on tap, full and running full jumps.
+  3. **Way-point roll −2 / yaw −20, not the audit's −8 / −15.** A charged block hands the upper body to the Block hold at RMB
+     (`UpperBodyYieldsTo`, blended from the previous hold, not from the drawn pose). With roll ≤ −5 that hand-over becomes a 60 fps
+     out-and-back on the shoulder roll in `tests/AngleSpikes`, the "block (standing full, at the net)" flight (−4 passes at the edge).
+     Result: hands 2.42 apart (audit 2.26), elbows 135°, 0.80 ahead of the root.
+     The real fix is part A's "route the charged blend through the way-point" (audit §6.2 row 3b).
+  4. **`Ends.Root` 0.15 on BlockTakeoff.** With the trunk upright by the 0.1 key and the arms still rising, the hands came to 0.75 ahead of
+     the root at 0.1 s. The audit's "never closer than 0.8" now holds at 30 / 60 / 144.
+  5. **BlockSoft's in-key 0.08 Linear, not 0.05.** 25° of wrist in 0.05 s steps 16.7° a 30 fps frame; at 0.08 it's 10.4.
+  6. **§2's "arms lower at f+20 than at the apex" is replaced** by audit row 8 ("hold until they fall to the tape"). A full jump is
+     still above the tape at f+20. Row 3 instead checks:
+     - the arms stay over (weight 1) on every frame where the wrists are ≥ tape + Hi;
+     - by touchdown they are on the way back: hands 0.39 / 0.20 / 0.14–0.18 lower than at the apex, weight 0 / 0.40 / 0.47–0.57 on
+       tap / full / running full.
+- **Rows (`tests/BlockPass`, 9):**
+  1. readyHold table (off net, at net at 0–24.4 studs/s, floor 0, no live ball) + FK hands ≥ shoulders at 16 studs/s.
+  2. The smoothstep (ends, flat slopes, monotone, Hi ≤ Lo step), stepOver, holdPose (arms only, 0 = way-point arms, 1 = Block).
+  3. Tap / full / running-full block jumps at 30 / 60 / 144: over ≥ 0.999 at the apex, arm joints ≤ 12° a frame, over above the
+     tape, back by touchdown.
+  4. Way-point FK (gap, elbow, ≥ 0.8 ahead) through the take-off shot from BlockReady and the hold blend at 30 / 60 / 144.
+  5. pressWeight at −3 … +3 frames around the lead start and the contact at 30 / 60 / 144, touched holds, nil / NaN; the press
+     layer ≤ 12° a frame; pressed hands +0.44 further ahead (≥ 0.3) and arm line +15° (≥ 10).
+  6. BlockRecoil = −0.25 × press exactly; BlockRecoil / BlockSoft / BlockPress additive, start and end at zero, ≤ 12° a frame at
+     30 / 60 / 144 over 4 frame phases; soft slab ≥ 5° back; the recoil line sits between unpressed and pressed.
+  7. The lean's star: TouchMath lean +1 rolls the head to +X; the leading hand moves ≥ 0.2 further out, the trailing hand stays,
+     mirrored, k scales, PoseGuard clean.
+  8. PoseGuard on every changed key and blend.
+  9. Mutation row: floor 0.6, the unlimited key and the old take-off arms each fail.
+- **Mutants (hand-run, `.cache/t186/mut.py`, reverted): 10 / 10 killed.**
+  - (m1) the floor ignored → row 1
+  - (m2) a linear over → row 2
+  - (m3) holdPose blends every joint → rows 2 and 3
+  - (m4) `touched` ignored → row 5
+  - (m5) no rate limit → rows 2 and 3
+  - (m6) no mirror → row 7
+  - (m7) recoil sign flipped → row 6
+  - (m8) BlockSoft key 0.05 → row 6
+  - (m9) no `Ends.Root` → row 4
+  - (m10) floor 0.6 → row 1
+- **Other specs re-run:** StanceMoveKeys, LegSpread, AttackPass, Flight, HitStop (contactAt(BlockPress) still 0.06), PoseMath, AngleSpikes,
+  Config, TuneList, ArmReach, every Block* spec, AnimEdges and PoseGuard all pass.
+- **Part A wiring notes (BodyAnimator; not done here):**
+  - **Ready hold:** replace the `ballLive and speed < ReadyMaxSpeed` branch with `readyHold`. At the net, BlockReady now plays above
+    8 studs/s too, with `legW` 1 and the shuffle as today. Above the shuffle's speeds the legs are T-053's, so check the feet in the strip.
+  - **Block hold:** `holdPose(POSES.BlockTakeoff, POSES.Block, drawnOver)`, with `drawnOver = stepOver(drawnOver, overWeight(wristY, netTop,
+    BlockOver), dt, Rate)`. Reset `drawnOver` to 0 when the Block hold starts. Feed `wristY` from the root's height + the Block hold's
+    standing wrist height (row 2's FK constant ≈ 5.19), not the drawn wrists: the drawn ones depend on the weight.
+  - **Press:** `PoseMath.add(hold, BlockPress, pressWeight(toContact, Reach.Lead, touched) × drawnOver)`, using ArmReach's predicted contact.
+    On the touch, play `contactShot(soft)` instead of today's BlockPress one-shot. Move HitStop's Block hold onto the touch frame
+    (`HitStop.Shots` / `contactAt` for BlockRecoil = 0).
+  - **Lean:** add `leanReach(POSES.BlockLeanReach, lean)` while the lean is held.
+- **Hash:** `default_hash --record` → **c266769b, unchanged** (inputs bac01570eba5; measured).
+- **Checks:** `test_all: PASS  3458 passed + 174 cached + 0 unaffected + 2 pending = the plain count (3634)`, `[check_all] PASS: all 7 checks (2166 s; step 4 local; cache + affected full)` (on 1aeda5c). After the rebase onto 861e37e (B T-185 part C, A A-216 items 2 + 3): `test_all: PASS  3466 passed + 174 cached + 0 unaffected + 2 pending = the plain count (3642)`, `[check_all] PASS: all 7 checks (1589 s; step 4 local; cache + affected full)`; default_hash re-recorded at the rebase stop: c266769b (inputs 93677416fb96). Then rebased onto 15db789 (B R-226, Config BlockLanding): `default_hash --record` c266769b (inputs 6a32634a5e58), `test_all: PASS  3466 passed + 174 cached + 0 unaffected + 2 pending = the plain count (3642)`, `[check_all] PASS: all 7 checks (1571 s; step 4 local; cache + affected full)`. Last rebase onto dc1e6dd brought only coord files + A's tests/ReceiveContact.spec (tests only, no overlap): pushed on CI's full suite.
+- **Studio:** none run. **Owed (lane A, with T-186 part A):**
+  - a side 60 fps strip from take-off to landing, at 0.6 and 2 studs from the net, tap and full charge: the bent way-point, the arms
+    over by height, pressed on the touch frame, back over the tape on the way down;
+  - from across the net at 8 and 30 studs;
+  - BlockReady sliding along the net at 16 studs/s;
+  - the A / D lean's star from behind;
+  - a soft block vs a stuff.
+- **Next (C):** T-186 part C slice 2 (dive §3) if the Architect keeps it in the pool → T-177.
