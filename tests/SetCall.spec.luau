@@ -294,6 +294,7 @@ return function(test)
 	-- T-225: the flag-0 row keeps the set before T-225 (box + speeds; its captured scenes were built on it)
 	test = require("./SetT155")(test, {
 		"assign (Bot.SetByTempo 0): the bot setter sets the called tempo (or the first feasible fall-back) to the called spot within 0.5 studs",
+		"T-229 mutation: SetCall.order without fall-backs fails the flag-0 assign row (pinned)",
 	})
 	test(
 		"SetCall.target: the net-line point at the caller's lateral, clamped, the tempo's depth, never deep",
@@ -390,6 +391,33 @@ return function(test)
 		end,
 		{ slow = true }
 	)
+	-- T-229 part 2 live twin of the flag-0 row (pinned to the set before T-225 by SetT155; on today's set seed 8402 brings
+	-- 168 calls, all as called). Seeds 8400-8419 at flag 0 on today's Config: 8401 (4 fall-backs of 294), 8403 (2 of 336),
+	-- 8411 (2 of 252) and 8412 (2 of 174) pass; the other 16 have 0 fall-backs. Seed 8401: 294 calls, 290 as called,
+	-- 4 fall-backs, 0 no set, worst miss 0.0001.
+	test(
+		`assign (Bot.SetByTempo 0): the bot setter sets the called tempo (or the first feasible fall-back) to the called spot within {SPOT_EPS} studs (live ball)`,
+		function()
+			assignRow(0, 8401)
+		end,
+		{ slow = true }
+	)
+	-- T-229 part 2 mutant: the same no-fall-back SetCall.order on the flag-0 row, pinned scene and live twin.
+	for _, which in { "pinned", "live ball" } do
+		test(
+			`T-229 mutation: SetCall.order without fall-backs fails the flag-0 assign row ({which})`,
+			function()
+				local order = SetCall.order
+				SetCall.order = function(tempo: string): { string }
+					return { tempo }
+				end
+				local ok = pcall(assignRow, 0, if which == "live ball" then 8401 else 8402)
+				SetCall.order = order
+				expect.equal(ok, false, "the flag-0 assign row fails with no fall-back tempo")
+			end,
+			{ slow = true }
+		)
+	end
 	-- T-229 mutant: SetCall.order without fall-backs (only the called tempo) -> no call falls back, the twin fails.
 	test(
 		"T-229 mutation: SetCall.order without fall-backs fails the flag-1 assign row (live ball)",

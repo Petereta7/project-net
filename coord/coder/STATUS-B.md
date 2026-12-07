@@ -2933,3 +2933,46 @@ The reach audits (`auditReadCells` / `defenceCoverage`, recording only) ask the 
   maxSet, R-148 MatchSim), SetCall assign 0, JumpSet assign 1. Slice 3 = ReceivePre227 scenes: BotDriver replan R-147, DrillRealism ×2,
   Drills ×2, MatchFormat 2v2 seed, SetByTempo R-148 (both pins). The 3 rows that pass as is need no twin.
 - **No Studio** (tests only).
+
+### T-229 part 2 — IN PROGRESS, slice 2 of 3: the SetT155 twins (SetByTempo ×6, SetCall assign flag 0) (Coder B)
+- **Scope:** every `SetT155` pin that fails on today's Config. (Slice 1's "JumpSet assign 1" was a slip: JumpSet's SetT155 pin is
+  "assign (Bot.SetByTempo 0)", and it passes as is, so no twin.) Same method: the pinned row is a function of its scene and keeps
+  its pin; `<old name> (live ball)` runs the same assertions on today's Config (no SetT155, no BallTime1, no ReceivePre227). Each
+  mutant runs once on the pinned scene (under the pinned row's own pins) and once on the live one. Scans were temporary rows,
+  removed before this commit; their results are in the spec comments.
+- **Why the reach rows needed a new scene:** today's set (T-225, ≈ 86–95 studs/s) reaches every pin from the setter target at
+  power 1, the outside at Quick too. The out-of-reach / capped / slide situations now come from an **exhausted setter**
+  (`Stamina.ExhaustedPowerMultiplier` 0.7) on a low contact. Scan: setter target X / Z, contact y 3.0..7.0 step 0.1, power 0.7.
+  The reach-table pattern and the slide pattern hold at y 3.0–5.3 and at no y from 5.4 up; A-108 (a) holds at every y. **y 4.0**
+  is interior (in the standing set box's lower half).
+
+| row | pinned scene | live scene (scan) | mutant (pinned / live) |
+|---|---|---|---|
+| tempoLaunch out of reach → nil | far spot z 56 (60 studs) | **z 72**: from (6, 6.5, −4), Quick nil from z 30, Medium from 54, High from 67 | setLaunchFor sets short at charge 1 instead of nil: caught / caught |
+| A-108 (a) | y 6.5, power 1, teeth: MaxSpeed 56 / 1.3 s | **y 4.0, power 0.7**; teeth: power 1 reaches the outside at Quick | short set: caught / caught |
+| A-116 reach table | y 6.5, power 1 | **y 4.0, power 0.7**: outside Medium / High capped at 16.46 / 16.37 (full 18.79), opposite and outside Quick nil | short set: caught / caught |
+| pinSlideTarget | sweep y {6.5, 12} × power {1, 0.85}; the case at y 6.5 / power 1 | sweep adds y 4.0 and power 0.7; **the case at y 4.0 / power 0.7** (outside Medium slides 2.0, High 3.0, to the full hand) | pins never slide: caught / caught |
+| maxSet | dz {0, ±6}, power {1, 0.7}: 30 through / 18 short | **dz {0, ±6, ±12}**: 78 through / 2 short (scan dz −30..30 step 2: no short for \|dz\| ≤ 6; outside short from \|dz\| 8, opposite from 16) | maxSet charged for power 1: caught / caught |
+| R-148 MatchSim (tired A vs Zone B) | seed 8403: 21 tempo sets, 2 Zone, 10 tired Max | **seed 8499**: 17 tempo sets, 3 Zone, 9 tired team-A tempo sets; **tired Max: no live scene** (below) | setPower → 1 (R-148's bug): caught / caught |
+| SetCall assign (SetByTempo 0) | seed 8402: 168 calls, 12 fall-backs | **seed 8401**: 294 calls, 290 as called, 4 fall-backs, worst miss 0.0001 (8400–8419: 8401 / 8403 / 8411 / 8412 pass, the other 16 have 0 fall-backs) | SetCall.order without fall-backs: caught / caught |
+
+- **Two rows were TimeScale-1 rows** (also pinned by BallTime1), so their checks had to be generalised before a twin could run at
+  0.85. Both are identical at TimeScale 1, so the pinned rows are unchanged:
+  - maxSet's flight grid is now in ball time (bounds and step / TimeScale, as `maxSet` itself does), and the bound is
+    `setFullSpeed × TimeScale`. The first failing twin row ("reachable Max set misses by 6.03") was this unit mismatch, **not a
+    planner bug**: `need` and `v0` are ball-time speeds, and 0.7 × 94.94 × 0.85 = 56.49 = the set's real v0, so those cases really
+    are short at full charge.
+  - R-148's speed ratio divides by TimeScale, so it reads the touch power. Without it a Zone set read 1.15 × 0.85 = 0.9775 and
+    "Zone sets happen" was 0 on every seed.
+- **R-148 tired-Max half: no live scene.** Seeds 8400–8519 (12 rallies each, today's Config): Zone tempo sets on 67 seeds, tired
+  team-A tempo sets on all of them, a tired Max set on **none**. An exhausted setter at 0.7 × today's full set always has a
+  reachable tempo from the contacts a match gives it. So the twin asserts the R-148 property itself: every tempo set passes its
+  target at its real power, Zone and tired tempo sets are both present, no legacy set. It does not assert the Max / named-option
+  counts. The capped fall-back is still checked on the live set by the maxSet twin's dz ±12 shorts. The pinned row keeps every count.
+- **Files:** `tests/SetByTempo.spec.luau`, `tests/SetCall.spec.luau`. No `src` change.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (205 s; test_all 387 passed + 3188 cached + 1 unaffected + 2
+  pending = 3578; 22 of 313 specs affected). Default hash **c266769b → c266769b**. Rebased onto d798140f (A's A-219, BodyAnimator
+  only) before the run.
+- **Left in part 2 (the claim stays open):** slice 3 = the ReceivePre227 scenes: BotDriver replan R-147, DrillRealism ×2, Drills ×2,
+  MatchFormat 2v2 seed, SetByTempo R-148 MatchSim (its ReceivePre227 pin is covered by this slice's twin, which runs with no pin).
+- **No Studio** (tests only).

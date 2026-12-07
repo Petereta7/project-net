@@ -57,11 +57,46 @@ local function vec(v: any): Vector3
 	return Vector3.new(v[1], v[2], v[3])
 end
 
+-- T-229 part 2: live twins of the SetT155 reach rows. Today's set (T-225, ≈ 86-95 studs/s) reaches every pin from the
+-- setter target at power 1 (the outside at Quick too), so the out-of-reach / capped / slide situations come from an
+-- exhausted setter (Stamina.ExhaustedPowerMultiplier 0.7) on a low set contact. Scan (setter target X / Z, contact y
+-- 3.0..7.0 step 0.1, power 0.7): the A-116 reach table's pattern (opposite Quick and outside Quick out of reach, the
+-- outside at Medium / High capped between setHitY and the full hand - 1, the rest at the full hand) and the pin slide's
+-- (outside Medium / High slide to the full hand; PinSlideMax 0 keeps the capped plan) hold at y 3.0..5.3, none above
+-- 5.4; A-108 (a)'s at every y. 4.0 is interior (the standing set box's lower half: centre 3 + BoxUp 2.3, height 4.9).
+local OUT_OF_REACH_LIVE_Z = 72
+local LIVE_SET_Y = 4.0
+local function livePower(): number
+	return Config.Stamina.ExhaustedPowerMultiplier
+end
+
+-- T-229 mutant: the set planner "sets it short" (setLaunchFor gives the look straight at the target at charge 1 where
+-- the real one says out of reach, the bug "never a shorter set" guards). `body(live)` runs a row on its pinned or live
+-- scene; the mutant rows expect it to fail. Names: `T-229 mutation: a short set instead of nil fails <what> (<which>)`.
+local function shortSetMutants(test: any, what: string, body: (boolean) -> ())
+	for _, which in { "pinned", "live ball" } do
+		test(`T-229 mutation: a short set instead of nil fails {what} ({which})`, function()
+			local was = TouchMath.setLaunchFor;
+			(TouchMath :: any).setLaunchFor = function(contact: Vector3, target: Vector3, ...: any)
+				local look, charge = was(contact, target, ...)
+				if look then
+					return look, charge
+				end
+				return (target - contact).Unit, 1
+			end
+			local ok = pcall(body, which == "live ball");
+			(TouchMath :: any).setLaunchFor = was
+			expect.truthy(not ok, "the short-set mutant is caught")
+		end)
+	end
+end
+
 return function(test)
 	-- T-227: scenes built on the pre-T-227 pass (ArcHeight 16, 52.9 / 16.3); the taller fitted pass changes the play
 	-- (set options, timing, seeds), not the logic these rows check (tests/ReceivePre227)
 	test = require("./ReceivePre227")(test, {
 		"R-148 MatchSim, Bot.SetByTempo 1, tired team A (stamina 0, no regen) vs a fast Zone team B: every tempo set passes its target at its real power",
+		"T-229 mutation: sets planned at power 1 fail the R-148 MatchSim row (pinned)",
 	})
 	test = require("./BallTime1")(test, {
 		"tempoLaunch round trip: the player's set with the solved look + charge passes the target at the tempo",
@@ -70,6 +105,9 @@ return function(test)
 		"R-148 tempoLaunch at the real power: an exhausted setter's plan round-trips at 0.7; reachable at 1 not at 0.7 -> nil",
 		"MatchSim, Bot.SetByTempo 1: tempo sets are sent charged and pass their target at the tempo's time at their real power",
 		"R-148 MatchSim, Bot.SetByTempo 1, tired team A (stamina 0, no regen) vs a fast Zone team B: every tempo set passes its target at its real power",
+		"T-229 mutation: sets planned at power 1 fail the R-148 MatchSim row (pinned)",
+		"T-229 mutation: a short set instead of nil fails the A-108 (a) row (pinned)",
+		"T-229 mutation: maxSet planned at power 1 fails the maxSet row (pinned)",
 	})
 	-- T-225: the reach-geometry rows keep the T-155 set (Lift 0, 63.5): their out-of-reach / slide / Max cases
 	test = require("./SetT155")(test, {
@@ -79,6 +117,12 @@ return function(test)
 		"T-096 part 3 step 3 pinSlideTarget (A-108 (b) / A-109): a pin the tempo can't reach at the full hand slides toward the setter in 0.5 steps to the first point that does (<= Bot.PinSlideMax); middle / pipe never slide",
 		"T-096 part 3 step 3 maxSet (A-109 capped fall-back): the least-speed flight in [TempoQuick, TempoHigh] on a 0.01 grid; never faster than MaxSpeed x power; through the point when it can, charge 1 and short when it can't",
 		"R-148 MatchSim, Bot.SetByTempo 1, tired team A (stamina 0, no regen) vs a fast Zone team B: every tempo set passes its target at its real power",
+		"T-229 mutation: sets planned at power 1 fail the R-148 MatchSim row (pinned)",
+		"T-229 mutation: a short set instead of nil fails the A-108 (a) row (pinned)",
+		"T-229 mutation: maxSet planned at power 1 fails the maxSet row (pinned)",
+		"T-229 mutation: a short set instead of nil fails the out-of-reach row (pinned)",
+		"T-229 mutation: a short set instead of nil fails the A-116 reach table row (pinned)",
+		"T-229 mutation: pins never slide fails the pinSlideTarget row (pinned)",
 	})
 	test(
 		"tempoOrder: middle quick then medium; pins medium then high, only high after a bad pass; pipe medium",
@@ -141,14 +185,16 @@ return function(test)
 		end
 	)
 
-	test(
-		"tempoLaunch: out of reach -> nil (never a shorter set); a far spot is a faster set, not a shorter one",
-		function()
+	-- T-229: the row is a function of the far spot's z; pinned 56 (60 studs: out of reach of the T-155 set), live
+	-- OUT_OF_REACH_LIVE_Z (scan on today's set from (6, 6.5, -4) along z at setHitY, 1-stud steps: Quick nil from z 30,
+	-- Medium from 54, High from 67; 72 is 5 studs past the last tempo's reach)
+	local function outOfReachRow(farZ: number)
+		do
 			local contact = Vector3.new(6, 6.5, -4)
 			local hitY = BotBrain.setHitY()
-			-- 60 studs away: no tempo reaches it with Set.MaxSpeed
+			-- far away: no tempo reaches it with Set.MaxSpeed
 			for _, tempo in { "Quick", "Medium", "High" } do
-				expect.equal(BotBrain.tempoLaunch(contact, Vector3.new(6, hitY, 56), tempo), nil, tempo)
+				expect.equal(BotBrain.tempoLaunch(contact, Vector3.new(6, hitY, farZ), tempo), nil, tempo)
 			end
 			local near =
 				BotBrain.tempoLaunch(contact, Vector3.new(6, hitY, 0), "Medium") :: BotBrain.TempoPlan
@@ -159,11 +205,24 @@ return function(test)
 			expect.truthy(far.look.Y < near.look.Y, "and flatter")
 			expect.near(far.flight, near.flight, 1e-12)
 		end
-	)
+	end
+	local OUT_OF_REACH_ROW =
+		"tempoLaunch: out of reach -> nil (never a shorter set); a far spot is a faster set, not a shorter one"
+	test(OUT_OF_REACH_ROW, function()
+		outOfReachRow(56)
+	end)
+	test(`{OUT_OF_REACH_ROW} (live ball)`, function()
+		outOfReachRow(OUT_OF_REACH_LIVE_Z)
+	end)
+	shortSetMutants(test, "the out-of-reach row", function(live: boolean)
+		outOfReachRow(if live then OUT_OF_REACH_LIVE_Z else 56)
+	end)
 
-	test(
-		"A-108 (a) at MaxSpeed 63.5 (T-155 one ball; was 56): from the setter target the opposite pin is reachable at every tempo of its order; the outside at Medium and High, never Quick",
-		function()
+	-- T-229: the row is a function of its scene (contact y, the setter's power); the pinned row keeps the T-155 set's
+	-- scene (y 6.5, power 1) and its teeth (the old 56 / 1.3 s); the twin runs an exhausted setter on today's set
+	-- (LIVE_SET_Y, livePower(): the scan above), where its teeth are "power 1 reaches the outside at Quick".
+	local function a108Row(cy: number, power: number, pinned: boolean)
+		do
 			local hitY = BotBrain.setHitY()
 			expect.truthy(
 				Tune.get("Set.TempoMedium") < Tune.get("Set.TempoHigh"),
@@ -171,21 +230,21 @@ return function(test)
 			)
 			for _, side in { 1, -1 } do
 				local s = BotTeam.setterTarget(side)
-				local contact = Vector3.new(s.X, 6.5, s.Z)
+				local contact = Vector3.new(s.X, cy, s.Z)
 				local function target(opt: string): Vector3
 					local p = BotTeam.attackPoint(side, opt, s.Z)
 					return Vector3.new(p.X, hitY, p.Z)
 				end
 				local oppTarget, outTarget = target("opposite"), target("outside")
 				local function onTarget(plan: BotBrain.TempoPlan, at: Vector3, what: string)
-					local pos = Trajectory.positionAt(setWith(contact, plan), T0 + 0.5 + plan.flight)
+					local pos = Trajectory.positionAt(setWith(contact, plan, power), T0 + 0.5 + plan.flight)
 					expect.truthy((pos - at).Magnitude < POS_EPS, `side {side} {what}: on target`)
 				end
 				-- every tempo the opposite may use, after a good pass and after a bad one (High only)
 				for _, passError in { 0, math.huge } do
 					for _, tempo in BotTeam.tempoOrder("opposite", passError) do
-						local plan = BotBrain.tempoLaunch(contact, oppTarget, tempo)
-						expect.truthy(plan ~= nil, `side {side} opposite {tempo}: reachable at power 1`)
+						local plan = BotBrain.tempoLaunch(contact, oppTarget, tempo, power)
+						expect.truthy(plan ~= nil, `side {side} opposite {tempo}: reachable at power {power}`)
 						if plan then
 							onTarget(plan, oppTarget, `opposite {tempo}`)
 						end
@@ -193,54 +252,84 @@ return function(test)
 				end
 				-- the outside pin (31.5 studs): High reaches it with no slide; Medium too since T-155 (63.5 reaches 62.4 at
 				-- High, and any MaxSpeed that does also reaches Medium at the set hand); Quick never
-				local high = BotBrain.tempoLaunch(contact, outTarget, "High")
-				expect.truthy(high ~= nil, `side {side} outside High: reachable at power 1 with no slide`)
+				local high = BotBrain.tempoLaunch(contact, outTarget, "High", power)
+				expect.truthy(
+					high ~= nil,
+					`side {side} outside High: reachable at power {power} with no slide`
+				)
 				if high then
 					onTarget(high, outTarget, "outside High")
 					local speed = TouchMath.setSpeed(high.charge, TouchMath.pitchDegrees(high.look)) -- T-225: the look's full speed
 					print(
 						string.format(
-							"    [fit] side %d outside at High %.2f s: %.2f of full speed %.1f",
+							"    [fit] side %d y %.1f power %.2f outside at High %.2f s: %.2f of full speed %.1f",
 							side,
+							cy,
+							power,
 							high.flight,
 							speed,
 							TouchMath.setFullSpeed(TouchMath.pitchDegrees(high.look))
 						)
 					)
-					expect.truthy(
-						speed > 56,
-						"more than the old MaxSpeed: 63.5 is what makes it reachable on one ball"
-					)
+					if pinned then
+						expect.truthy(
+							speed > 56,
+							"more than the old MaxSpeed: 63.5 is what makes it reachable on one ball"
+						)
+					end
 				end
 				expect.equal(
-					BotBrain.tempoLaunch(contact, outTarget, "Quick"),
+					BotBrain.tempoLaunch(contact, outTarget, "Quick", power),
 					nil,
 					`side {side} outside Quick`
 				)
-				local medium = BotBrain.tempoLaunch(contact, outTarget, "Medium")
-				expect.truthy(medium ~= nil, `side {side} outside Medium: reachable at power 1 (T-155)`)
+				local medium = BotBrain.tempoLaunch(contact, outTarget, "Medium", power)
+				expect.truthy(medium ~= nil, `side {side} outside Medium: reachable at power {power} (T-155)`)
 				if medium then
 					onTarget(medium, outTarget, "outside Medium")
 				end
-				-- teeth: the old 1.3 s high still can't reach the outside at 56 (why A-108 (a) stays)
-				expect.equal(
-					TouchMath.setLaunchFor(contact, outTarget, 1.3),
-					nil,
-					`side {side}: 1.3 s can't reach the outside`
-				)
-				-- teeth: at the old MaxSpeed 56 on the one-ball feel no tempo reaches the outside
-				Tune.withOverrides({ ["Set.MaxSpeed"] = 56 }, function()
-					for _, tempo in { "Quick", "Medium", "High" } do
-						expect.equal(
-							BotBrain.tempoLaunch(contact, outTarget, tempo),
-							nil,
-							`side {side} MaxSpeed 56 outside {tempo}`
-						)
-					end
-				end)
+				if pinned then
+					-- teeth: the old 1.3 s high still can't reach the outside at 56 (why A-108 (a) stays)
+					expect.equal(
+						TouchMath.setLaunchFor(contact, outTarget, 1.3),
+						nil,
+						`side {side}: 1.3 s can't reach the outside`
+					)
+					-- teeth: at the old MaxSpeed 56 on the one-ball feel no tempo reaches the outside
+					Tune.withOverrides({ ["Set.MaxSpeed"] = 56 }, function()
+						for _, tempo in { "Quick", "Medium", "High" } do
+							expect.equal(
+								BotBrain.tempoLaunch(contact, outTarget, tempo),
+								nil,
+								`side {side} MaxSpeed 56 outside {tempo}`
+							)
+						end
+					end)
+				else
+					-- teeth (live): the exhaustion is what puts the outside Quick out of reach; a fresh setter reaches it
+					expect.truthy(
+						BotBrain.tempoLaunch(contact, outTarget, "Quick", 1) ~= nil,
+						`side {side}: power 1 reaches the outside at Quick on today's set`
+					)
+				end
 			end
 		end
-	)
+	end
+	local A108_ROW =
+		"A-108 (a) at MaxSpeed 63.5 (T-155 one ball; was 56): from the setter target the opposite pin is reachable at every tempo of its order; the outside at Medium and High, never Quick"
+	test(A108_ROW, function()
+		a108Row(6.5, 1, true)
+	end)
+	test(`{A108_ROW} (live ball)`, function()
+		a108Row(LIVE_SET_Y, livePower(), false)
+	end)
+	shortSetMutants(test, "the A-108 (a) row", function(live: boolean)
+		if live then
+			a108Row(LIVE_SET_Y, livePower(), false)
+		else
+			a108Row(6.5, 1, true)
+		end
+	end)
 
 	test(
 		"A-116 step 2: fullHitY is the full spike's hand from Config (18.79 today), above setHitY",
@@ -337,17 +426,18 @@ return function(test)
 		end
 	)
 
-	test(
-		"A-116 step 2 tempo reach table at MaxSpeed 63.5 (T-155; was 56): from the setter target, the full-spike hand at every option x tempo the set reaches; the outside pin at Medium and High capped",
-		function()
+	-- T-229: a function of its scene (contact y, power); pinned y 6.5 at power 1 on the T-155 set, live LIVE_SET_Y at
+	-- livePower() on today's (the scan at the top of this file)
+	local function reachTableRow(cy: number, power: number)
+		do
 			local fullY = BotBrain.fullHitY()
 			for _, side in { 1, -1 } do
 				local s = BotTeam.setterTarget(side)
-				local contact = Vector3.new(s.X, 6.5, s.Z)
+				local contact = Vector3.new(s.X, cy, s.Z)
 				for _, opt in { "middle", "opposite", "pipe", "outside" } do
 					local point = BotTeam.attackPoint(side, opt, s.Z)
 					for _, tempo in { "Quick", "Medium", "High" } do
-						local plan = BotBrain.tempoTarget(contact, point, tempo)
+						local plan = BotBrain.tempoTarget(contact, point, tempo, power)
 						local line = if plan
 							then string.format(
 								"hand %.2f, %.2f of full speed %.1f",
@@ -391,11 +481,25 @@ return function(test)
 				end
 			end
 		end
-	)
+	end
+	local REACH_TABLE_ROW =
+		"A-116 step 2 tempo reach table at MaxSpeed 63.5 (T-155; was 56): from the setter target, the full-spike hand at every option x tempo the set reaches; the outside pin at Medium and High capped"
+	test(REACH_TABLE_ROW, function()
+		reachTableRow(6.5, 1)
+	end)
+	test(`{REACH_TABLE_ROW} (live ball)`, function()
+		reachTableRow(LIVE_SET_Y, livePower())
+	end)
+	shortSetMutants(test, "the A-116 reach table row", function(live: boolean)
+		reachTableRow(if live then LIVE_SET_Y else 6.5, if live then livePower() else 1)
+	end)
 
-	test(
-		"T-096 part 3 step 3 pinSlideTarget (A-108 (b) / A-109): a pin the tempo can't reach at the full hand slides toward the setter in 0.5 steps to the first point that does (<= Bot.PinSlideMax); middle / pipe never slide",
-		function()
+	-- T-229: a function of its scene: the contact heights / powers of the slide sweep, and the setter-target case
+	-- (y endY at endPower) where the outside slides at Medium and High. Pinned: { 6.5, 12 } x { 1, 0.85 }, the case at
+	-- y 6.5 power 1 on the T-155 set; live: LIVE_SET_Y joins the heights and livePower() the powers, the case at
+	-- LIVE_SET_Y / livePower() on today's set (the scan at the top of this file).
+	local function pinSlideRow(cys: { number }, powers: { number }, endY: number, endPower: number)
+		do
 			local fullY = BotBrain.fullHitY()
 			local step = BotBrain.PIN_SLIDE_STEP
 			expect.equal(Config.Bot.PinSlideMax, 8)
@@ -403,13 +507,13 @@ return function(test)
 			for _, side in { 1, -1 } do
 				local s = BotTeam.setterTarget(side)
 				for _, dz in { 0, -3, 3 } do
-					for _, cy in { 6.5, 12 } do
+					for _, cy in cys do
 						local contact = Vector3.new(s.X, cy, s.Z + dz)
 						for _, opt in { "middle", "opposite", "pipe", "outside" } do
 							local pin = BotTeam.attackPoint(side, opt, contact.Z)
 							local toward = if contact.Z >= pin.Z then 1 else -1
 							for _, tempo in { "Quick", "Medium", "High" } do
-								for _, power in { 1, 0.85 } do
+								for _, power in powers do
 									local what = `side {side} dz {dz} y {cy} {opt} {tempo} power {power}`
 									local base = BotBrain.tempoTarget(contact, pin, tempo, power)
 									local plan, slide =
@@ -495,13 +599,13 @@ return function(test)
 					end
 				end
 			end
-			-- from the setter target at power 1 the outside pin slides at Medium and High to the full hand
+			-- from the setter target (y endY) at endPower the outside pin slides at Medium and High to the full hand
 			for _, side in { 1, -1 } do
 				local s = BotTeam.setterTarget(side)
-				local contact = Vector3.new(s.X, 6.5, s.Z)
+				local contact = Vector3.new(s.X, endY, s.Z)
 				local pin = BotTeam.attackPoint(side, "outside", s.Z)
 				for _, tempo in { "Medium", "High" } do
-					local plan, slide = BotBrain.pinSlideTarget(contact, pin, tempo, 1, "outside")
+					local plan, slide = BotBrain.pinSlideTarget(contact, pin, tempo, endPower, "outside")
 					expect.truthy(plan ~= nil and slide > 0, `side {side} outside {tempo} slides`)
 					expect.near(
 						(plan :: BotBrain.TempoPlan).target.Y,
@@ -512,8 +616,10 @@ return function(test)
 					if side == 1 then
 						print(
 							string.format(
-								"    [fit] outside %-6s from the setter target: slide %.1f studs, full hand",
+								"    [fit] outside %-6s from the setter target (y %.1f, power %.2f): slide %.1f studs, full hand",
 								tempo,
+								endY,
+								endPower,
 								slide
 							)
 						)
@@ -521,16 +627,16 @@ return function(test)
 				end
 				-- PinSlideMax 0 = no slide (the capped High and, since T-155, the capped Medium)
 				Tune.withOverrides({ ["Bot.PinSlideMax"] = 0 }, function()
-					local high, sh = BotBrain.pinSlideTarget(contact, pin, "High", 1, "outside")
-					local base = BotBrain.tempoTarget(contact, pin, "High", 1)
+					local high, sh = BotBrain.pinSlideTarget(contact, pin, "High", endPower, "outside")
+					local base = BotBrain.tempoTarget(contact, pin, "High", endPower)
 					expect.equal(sh, 0)
 					expect.near(
 						(high :: BotBrain.TempoPlan).target.Y,
 						(base :: BotBrain.TempoPlan).target.Y,
 						1e-9
 					)
-					local med, sm = BotBrain.pinSlideTarget(contact, pin, "Medium", 1, "outside")
-					local baseMed = BotBrain.tempoTarget(contact, pin, "Medium", 1)
+					local med, sm = BotBrain.pinSlideTarget(contact, pin, "Medium", endPower, "outside")
+					local baseMed = BotBrain.tempoTarget(contact, pin, "Medium", endPower)
 					expect.equal(sm, 0)
 					expect.truthy(
 						med ~= nil and baseMed ~= nil,
@@ -546,20 +652,61 @@ return function(test)
 			print(`    {slides} slid pin plans`)
 			expect.truthy(slides > 0, "slides happen")
 		end
-	)
+	end
+	local PIN_SLIDE_ROW =
+		"T-096 part 3 step 3 pinSlideTarget (A-108 (b) / A-109): a pin the tempo can't reach at the full hand slides toward the setter in 0.5 steps to the first point that does (<= Bot.PinSlideMax); middle / pipe never slide"
+	local function pinSlideScene(live: boolean)
+		if live then
+			pinSlideRow({ LIVE_SET_Y, 6.5, 12 }, { 1, 0.85, livePower() }, LIVE_SET_Y, livePower())
+		else
+			pinSlideRow({ 6.5, 12 }, { 1, 0.85 }, 6.5, 1)
+		end
+	end
+	test(PIN_SLIDE_ROW, function()
+		pinSlideScene(false)
+	end)
+	test(`{PIN_SLIDE_ROW} (live ball)`, function()
+		pinSlideScene(true)
+	end)
+	-- T-229 mutant: pins never slide (A-108 (b) not built: the pin's own capped plan, slide 0)
+	for _, which in { "pinned", "live ball" } do
+		test(`T-229 mutation: pins never slide fails the pinSlideTarget row ({which})`, function()
+			local was = BotBrain.pinSlideTarget
+			BotBrain.pinSlideTarget = function(
+				contact: Vector3,
+				point: Vector3,
+				tempo: string,
+				power: number?,
+				_option: string
+			)
+				return BotBrain.tempoTarget(contact, point, tempo, power), 0
+			end
+			local ok = pcall(pinSlideScene, which == "live ball")
+			BotBrain.pinSlideTarget = was
+			expect.truthy(not ok, "the never-slide mutant is caught")
+		end)
+	end
 
-	test(
-		"T-096 part 3 step 3 maxSet (A-109 capped fall-back): the least-speed flight in [TempoQuick, TempoHigh] on a 0.01 grid; never faster than MaxSpeed x power; through the point when it can, charge 1 and short when it can't",
-		function()
+	-- T-229: a function of the setter's z offsets from the setter target (powers 1 and 0.7 both). Pinned { 0, -6, 6 } on
+	-- the T-155 set; on today's set every one of those is "through" at 0.7, so the live scene adds the setter 12 studs
+	-- off the setter target (MAX_SET_LIVE_DZ). Scan (contact y 6.5, dz -30..30 step 2, power 0.7, both sides, ball-time
+	-- speeds): no short for |dz| <= 6; from |dz| 8 the outside set away from the setter falls short (57.1 needed vs 56.5),
+	-- the opposite from 16; at 12 the outside needs 59.5 vs 56.5 (10 and 14 short too): a tired setter pulled off the
+	-- net's middle setting the far pin falls short at full charge.
+	local function maxSetRow(dzs: { number })
+		do
 			local g, k = BallSim.feelFor("Set")
-			local lo, hi = Config.Set.TempoQuick, Config.Set.TempoHigh
+			-- T-229: the flight grid in ball time (maxSet's own: bounds and step / TimeScale; 1 under the pinned row's BallTime1)
+			local ts = BallSim.timeScale()
+			local lo, hi = Config.Set.TempoQuick / ts, Config.Set.TempoHigh / ts
+			local gridStep = BotBrain.MAX_SET_GRID / ts
 			local short, through = 0, 0
 			local function flatLen(v: Vector3): number
 				return Vector3.new(v.X, 0, v.Z).Magnitude
 			end
 			for _, side in { 1, -1 } do
 				local s = BotTeam.setterTarget(side)
-				for _, dz in { 0, -6, 6 } do
+				for _, dz in dzs do
 					local contact = Vector3.new(s.X, 6.5, s.Z + dz)
 					for _, opt in { "middle", "opposite", "pipe", "outside" } do
 						local point = BotTeam.attackPoint(side, opt, contact.Z)
@@ -582,7 +729,7 @@ return function(test)
 							-- the least speed on the grid: no neighbour needs less
 							local target = plan.target
 							local need = BallSim.solveLaunch(contact, target, plan.flight, g, k).Magnitude
-							for _, df in { -BotBrain.MAX_SET_GRID, BotBrain.MAX_SET_GRID } do
+							for _, df in { -gridStep, gridStep } do
 								local f = plan.flight + df
 								if f >= lo - 1e-9 and f <= hi + 1e-9 then
 									local m = BallSim.solveLaunch(contact, target, f, g, k).Magnitude
@@ -593,8 +740,8 @@ return function(test)
 								end
 							end
 							local set = setWith(contact, plan, power)
-							-- T-225: the bound is the plan look's full speed (Tune: SetT155 pins this row)
-							local full = TouchMath.setFullSpeed(TouchMath.pitchDegrees(plan.look))
+							-- T-225: the bound is the plan look's full speed (Tune: SetT155 pins this row); T-229: in ball time
+							local full = TouchMath.setFullSpeed(TouchMath.pitchDegrees(plan.look)) * ts
 							expect.truthy(
 								set.v0.Magnitude <= full * power + 1e-4,
 								`{what}: speed {set.v0.Magnitude}`
@@ -619,7 +766,28 @@ return function(test)
 			print(`    Max sets: {through} through the point, {short} short at full charge`)
 			expect.truthy(through > 0 and short > 0, "both kinds")
 		end
-	)
+	end
+	local MAX_SET_ROW =
+		"T-096 part 3 step 3 maxSet (A-109 capped fall-back): the least-speed flight in [TempoQuick, TempoHigh] on a 0.01 grid; never faster than MaxSpeed x power; through the point when it can, charge 1 and short when it can't"
+	local MAX_SET_LIVE_DZ = { 0, -6, 6, -12, 12 }
+	test(MAX_SET_ROW, function()
+		maxSetRow({ 0, -6, 6 })
+	end)
+	test(`{MAX_SET_ROW} (live ball)`, function()
+		maxSetRow(MAX_SET_LIVE_DZ)
+	end)
+	-- T-229 mutant: maxSet charges for power 1 whatever the setter's power (R-148's bug on the capped fall-back)
+	for _, which in { "pinned", "live ball" } do
+		test(`T-229 mutation: maxSet planned at power 1 fails the maxSet row ({which})`, function()
+			local was = BotBrain.maxSet
+			BotBrain.maxSet = function(contact: Vector3, point: Vector3, _power: number?): BotBrain.TempoPlan?
+				return was(contact, point, 1)
+			end
+			local ok = pcall(maxSetRow, if which == "live ball" then MAX_SET_LIVE_DZ else { 0, -6, 6 })
+			BotBrain.maxSet = was
+			expect.truthy(not ok, "the power-1 mutant is caught")
+		end)
+	end
 
 	test(
 		"A-116 step 2 setMeetTime: a set whose apex is below the hitting height is met at its own peak (apex - radius), not a made-up t + 1",
@@ -893,9 +1061,16 @@ return function(test)
 		{ slow = true }
 	)
 
-	test(
-		"R-148 MatchSim, Bot.SetByTempo 1, tired team A (stamina 0, no regen) vs a fast Zone team B: every tempo set passes its target at its real power",
-		function()
+	-- T-229: a function of the seed; pinned 8403 on the T-155 set (+ the pre-T-227 pass, TimeScale 1), live R148_LIVE_SEED
+	-- on today's Config. Scan (seeds 8400-8519, 12 rallies each, today's Config): Zone tempo sets on 67 seeds, tired team-A
+	-- tempo sets on every one, but **no tired Max set on any** (no live scene for that half: an exhausted setter's 0.7 x
+	-- today's ≈ 86-95 full set reaches some tempo from every contact the match gives it; the capped fall-back is checked
+	-- on the live set by the maxSet row's twin, MAX_SET_LIVE_DZ). So the twin asserts the R-148 property (every tempo set
+	-- passes its target at its real power, with Zone sets and tired team-A tempo sets in the log) and not the Max counts.
+	-- 8499: 17 tempo sets, 3 in the Zone.
+	local R148_LIVE_SEED = 8499
+	local function r148Row(seed: number, live: boolean)
+		do
 			-- Team A's setters are always exhausted (power 0.7) unless they start a set with SetCost left; team B's Zone fills in
 			-- two touches (power 1.15). Planned at 1 (R-148's bug), the Zone sets go long and the tired ones short.
 			local function mutate(sim: any)
@@ -916,7 +1091,7 @@ return function(test)
 			local rec
 			Tune.withOverrides({ ["Bot.SetByTempo"] = 1 }, function()
 				rec = MatchRecord.record(
-					{ fps = 60, teamSize = 6, seed = 8403, difficulty = 1 },
+					{ fps = 60, teamSize = 6, seed = seed, difficulty = 1 },
 					12,
 					"t",
 					mutate
@@ -925,7 +1100,7 @@ return function(test)
 			expect.equal(rec.err, nil)
 			local g, k = BallSim.feelFor("Set")
 			local pending: any = nil
-			local tempoSets, strong, tiredLegacy, tiredMax = 0, 0, 0, 0
+			local tempoSets, strong, tiredLegacy, tiredMax, tiredTempo = 0, 0, 0, 0, 0
 			local optionMax = 0 -- A-109: Max sets chooseSet made for its best-valued option (the setplan names it)
 			local lastPlan: { [string]: any } = {}
 			for _, e in events(rec.lines) do
@@ -940,13 +1115,18 @@ return function(test)
 						tempoSets += 1
 						local v0 = vec(e.v0)
 						-- T-225: the full speed of the look that launched it (the lift inverted from the launch)
+						-- T-229: in ball time (x TimeScale: 1 under the pinned row's BallTime1), so the ratio is the touch power
 						local ratio = v0.Magnitude
-							/ TouchMath.setSpeed(
-								c.setCharge,
-								TouchMath.setLookPitch(TouchMath.pitchDegrees(v0))
+							/ (
+								TouchMath.setSpeed(
+									c.setCharge,
+									TouchMath.setLookPitch(TouchMath.pitchDegrees(v0))
+								) * BallSim.timeScale()
 							)
 						if ratio > 1.001 then
 							strong += 1
+						elseif c.team == "A" and c.tempo ~= "Max" and ratio < 0.999 then
+							tiredTempo += 1 -- T-229: an exhausted team-A setter's tempo set (planned at its real power)
 						end
 						local traj = Trajectory.new(vec(e.contact), v0, 0, nil, g, k)
 						local flight = c.setFlight :: number
@@ -954,7 +1134,8 @@ return function(test)
 						if c.tempo == "Max" then
 							-- A-109: never faster than the player's set at that power
 							expect.truthy(
-								v0.Magnitude <= Config.Set.MaxSpeed * ratio + 1e-6 and c.setCharge <= 1,
+								v0.Magnitude <= Config.Set.MaxSpeed * BallSim.timeScale() * ratio + 1e-6
+									and c.setCharge <= 1,
 								`team {c.team} Max set speed {v0.Magnitude}`
 							)
 							if c.team == "A" then
@@ -995,13 +1176,20 @@ return function(test)
 				end
 			end
 			expect.truthy(strong >= 1, `Zone tempo sets happen ({strong})`)
+			expect.equal(tiredLegacy, 0, "no tired team-A legacy set with the flag on")
+			if live then
+				expect.truthy(tiredTempo >= 1, `tired team-A tempo sets happen ({tiredTempo})`)
+				print(
+					`    tempo sets {tempoSets}, {strong} in the Zone, {tiredTempo} tired team-A tempo sets, {tiredMax} tired Max sets, {tiredLegacy} legacy`
+				)
+				return
+			end
 			-- T-096 part 3 step 3 (A-109): a tired setter with no reachable tempo makes the capped "Max" set, not the
 			-- uncapped legacy one
 			expect.truthy(
 				tiredMax >= 1,
 				`a tired setter with no reachable tempo makes a Max set ({tiredMax})`
 			)
-			expect.equal(tiredLegacy, 0, "no tired team-A legacy set with the flag on")
 			expect.truthy(
 				optionMax >= 1,
 				`chooseSet's Max fall-back for its best-valued option ({optionMax})`
@@ -1009,9 +1197,29 @@ return function(test)
 			print(
 				`    tempo sets {tempoSets}, {strong} in the Zone, {tiredMax} tired team-A Max sets with no reachable tempo ({optionMax} for a named option), {tiredLegacy} legacy`
 			)
-		end,
-		{ slow = true }
-	)
+		end
+	end
+	local R148_ROW =
+		"R-148 MatchSim, Bot.SetByTempo 1, tired team A (stamina 0, no regen) vs a fast Zone team B: every tempo set passes its target at its real power"
+	test(R148_ROW, function()
+		r148Row(8403, false)
+	end, { slow = true })
+	test(`{R148_ROW} (live ball)`, function()
+		r148Row(R148_LIVE_SEED, true)
+	end, { slow = true })
+	-- T-229 mutant: R-148's bug, every set planned at power 1 (BotBrain.setPower ignores stamina and Zone)
+	for _, which in { "pinned", "live ball" } do
+		test(`T-229 mutation: sets planned at power 1 fail the R-148 MatchSim row ({which})`, function()
+			local was = BotBrain.setPower
+			BotBrain.setPower = function(_setter: BotBrain.BotView, _tc: number): number
+				return 1
+			end
+			local live = which == "live ball"
+			local ok = pcall(r148Row, if live then R148_LIVE_SEED else 8403, live)
+			BotBrain.setPower = was
+			expect.truthy(not ok, "the power-1 mutant is caught")
+		end, { slow = true })
+	end
 
 	test("MatchSim, Bot.SetByTempo 0 (default): no set carries a tempo or a charge", function()
 		expect.equal(Tune.get("Bot.SetByTempo"), 0)
