@@ -1619,7 +1619,8 @@ function BotBrain.callSet(
 	end
 	local target = SetCall.target(setter.side, caller.pos, c.tempo)
 	-- T-223: a human caller's set goes tight to the net (BotBrain.humanSet: the first depth from humanNetDistance out to
-	-- the called tempo's depth that never goes over, per tempo of the order); the setter faces that first depth
+	-- the called tempo's depth clear of the net plane until his point (T-238), per tempo of the order); the setter
+	-- faces that first depth
 	local human = BotBrain.humanHitter(caller)
 	local face = if human
 		then Vector3.new(setter.side * BotBrain.humanNetDistance(), target.Y, target.Z)
@@ -1741,12 +1742,15 @@ end
 --     the NetWall, floored so the ball is clear of the plane), for every tempo, called or chosen;
 --   * arrives at BotBrain.humanHitY(): the top of the spike sphere at a full-charge jump's hand, the ball centre
 --     (radius + 0.3) inside it;
---   * never goes over: its untouched path (BotBrain.setGoesOver) must not reach the net plane above the tape before it
---     falls below the tape, nor leave the antennas' line on the way; a depth that breaks that steps out by
---     HUMAN_DEPTH_STEP up to the hitter's old depth (BotBrain.humanSet), then the caller's order / the option's next tempo.
--- Mutation hooks (tests only): the human branch off (every hitter gets the bot set), the never-over check off.
+--   * reaches that point before it can go over (T-238, human 2:18 AM PST Dec 7: "its fine if the set goes over like a
+--     quick set as long as it gets to my position if it goes over and is missed by me thats a hitter error this should
+--     apply to other sets aswell"; was: never over for the whole flight, replaced): its untouched path
+--     (BotBrain.setOverBeforePoint) must not touch the net plane from the set contact to the planned point's time; after
+--     that, crossing is the hitter's miss. A depth that breaks it steps out by HUMAN_DEPTH_STEP up to the hitter's old
+--     depth (BotBrain.humanSet: the guard's fall-back), then the caller's order / the option's next tempo.
+-- Mutation hooks (tests only): the human branch off (every hitter gets the bot set), the before-the-point guard off (T-238).
 BotBrain._humanSetOffForTests = false
-BotBrain._neverOverOffForTests = false
+BotBrain._overBeforePointOffForTests = false
 BotBrain.HUMAN_DEPTH_STEP = 0.5
 BotBrain.HUMAN_FALLBACK_TEMPOS = { "High", "Medium", "Quick" } -- the no-option fall-back's order (slowest first)
 
@@ -1761,47 +1765,34 @@ function BotBrain.humanHitY(): number
 	return BotBrain.fullHitY() + Tune.get("Spike.HitboxRadius") - (Config.Ball.Diameter / 2 + 0.3)
 end
 
--- Whether a set's untouched path `path` (from its contact, X sign `side` = the setting team's court) goes over: while
--- the ball centre is at or above the net top (from the contact, or from where it rises through the net top, to where it
--- falls back through it), its near surface reaches the net plane (X * side <= radius). That also keeps it off the
--- antennas (they stand in the plane above the net top); a pin set that carries past the antenna line on our own side
--- and comes down there is no fault, so |Z| alone isn't tested (STATUS-B T-223: testing it dropped every pin set).
--- A set's X is monotonic (drag acts along the velocity, the Set's spin straight down), so the ends of that interval
--- decide (HumanSet.spec cross-checks a dense sample on its grid). A path that never reaches the net top can't go over.
-function BotBrain.setGoesOver(path: Trajectory.Trajectory, side: number): boolean
-	if BotBrain._neverOverOffForTests then
+-- T-238: whether a set's untouched path `path` (from its contact, X sign `side` = the setting team's court) touches the
+-- net plane before the hitter's point: at any time from the contact to `tPoint` (the planned contact, plan.at +
+-- plan.flight) its near surface reaches the plane (X * side <= radius). Height is not tested: below the tape the plane
+-- is the net itself, above it a touch is over. After `tPoint` the path may cross (a missed set is the hitter's error).
+-- A set's X is monotonic today (drag along the velocity, the Set's spin straight down), so with the point on our side
+-- this holds by construction; the check samples the whole interval (both ends + every PLANE_STEP) anyway, a cheap guard
+-- against a future feel change (HumanSet.spec cross-checks a 1/480 s sample).
+BotBrain.PLANE_STEP = 1 / 120
+function BotBrain.setOverBeforePoint(path: Trajectory.Trajectory, side: number, tPoint: number): boolean
+	if BotBrain._overBeforePointOffForTests then
 		return false
 	end
-	local top = Court.netTopY()
 	local r = BallSim.radius()
-	local tDown = Trajectory.timeAtHeight(path, top)
-	if tDown == nil or tDown < path.t0 then
-		return false
-	end
-	local tUp = path.t0
-	if Trajectory.positionAt(path, tUp).Y < top then
-		local ta = Trajectory.apexTime(path)
-		if Trajectory.positionAt(path, ta).Y < top then
-			return false
+	local t0 = path.t0
+	local n = math.max(1, math.ceil((tPoint - t0) / BotBrain.PLANE_STEP))
+	for i = 0, n do
+		local t = t0 + (tPoint - t0) * i / n
+		if Trajectory.positionAt(path, t).X * side <= r then
+			return true
 		end
-		local lo, hi = tUp, ta -- Y rises from below the top to above it on [t0, apex]
-		for _ = 1, 40 do
-			local mid = (lo + hi) / 2
-			if Trajectory.positionAt(path, mid).Y < top then
-				lo = mid
-			else
-				hi = mid
-			end
-		end
-		tUp = hi
 	end
-	return Trajectory.positionAt(path, tUp).X * side <= r or Trajectory.positionAt(path, tDown).X * side <= r
+	return false
 end
 
 -- The set to a human hitter at lateral `z` on side `side`, tempo `tempo`, from the planned contact (`traj` = the ball
 -- the setter meets, `at` / `contact` / `power` its planned touch): the first depth of humanNetDistance(), + 0.5, ...,
 -- up to `oldDepth` (the bot hitter's depth, always tried last) whose tempo plan reaches humanHitY (no capped plan: the
--- human's "always at the top of my hitbox") and doesn't go over (setGoesOver). Returns the plan (plan.at / .power
+-- human's "always at the top of my hitbox") and doesn't touch the net plane before it (setOverBeforePoint). Returns the plan (plan.at / .power
 -- filled) and its depth; nil = no depth works at this tempo.
 function BotBrain.humanSet(
 	traj: Trajectory.Trajectory,
@@ -1834,7 +1825,7 @@ function BotBrain.humanSet(
 		if plan and plan.target.Y >= topY - 1e-4 then
 			plan.at, plan.power = at, power
 			local path = BotBrain.calledSet(traj, plan)
-			if path and not BotBrain.setGoesOver(path, side) then
+			if path and not BotBrain.setOverBeforePoint(path, side, at + plan.flight) then
 				return plan, depth
 			end
 		end
@@ -4631,7 +4622,8 @@ local function chooseSet(
 			local tight = BotBrain.humanHitter(h) and opt ~= "pipe" -- (a local: no refinement of `opt` below)
 			if tight then
 				-- T-223: a human front-row hitter's set, whatever Bot.SetByTempo says: per tempo of the option, tight to
-				-- the net at the top of his hitbox and never over (BotBrain.humanSet; no pin slide, the pipe unchanged)
+				-- the net at the top of his hitbox and not over before his point (BotBrain.humanSet, T-238; no pin slide,
+				-- the pipe unchanged)
 				local face = Vector3.new(side * BotBrain.humanNetDistance(), pin.Y, pin.Z)
 				local tc, contact = BotBrain.setContact(w.traj, w.now, t, p, flat(face) - flat(p), jump)
 				local power = BotBrain.setPower(setter, tc)
@@ -5978,7 +5970,8 @@ local function assignTasks(w: World, team: string, stillpointReady: (number) -> 
 							tempoPlan = maxPlan
 						end
 					end
-					-- T-223: the fall-back set to a human (the player nearest the net) is his tight, never-over set too: the
+					-- T-223: the fall-back set to a human (the player nearest the net) is his tight set (not over before his
+					-- point, T-238) too: the
 					-- slowest tempo first (nobody was ready), else the legacy set as before
 					local fallView: BotView? = nil
 					for _, b in mine do

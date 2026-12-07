@@ -511,7 +511,7 @@ local Config = {
 		-- bot hitters keep Formations.*NetDistance). D = the spike hand's distance off the net plane with the root flush against
 		-- the NetWall facing the net (Court.netClear() 0.6 - Spike.HandForward 1 = -0.4: the hand is over the plane), floored at
 		-- Ball.Diameter / 2 + 0.3 (the ball clear of the plane): 1.2375. Row "T-223 D: the spike hand against the NetWall" (tests/
-		-- HumanSet.spec) recomputes it. The never-over guard (BotBrain.humanSet) steps it out by 0.5 up to the old depth.
+		-- HumanSet.spec) recomputes it. The before-the-point guard (T-238, BotBrain.humanSet) steps it out by 0.5 up to the old depth.
 		HumanNetDistance = 1.2375,
 	},
 

@@ -3267,3 +3267,37 @@ The reach audits (`auditReadCells` / `defenceCoverage`, recording only) ask the 
   `tools/default_hash.txt` stays upstream's (6ed1dfe3); check_all's only WARN is TouchMath (this commit's new function), not re-measured.
 - **Studio owed (lane A):** none from this commit (same math, same tune).
 - **Next (B):** T-238 (doesn't read `Spike.ChargeTime`), then back to T-234 on Q-181's answer.
+
+### T-238 — DONE: a set to a human hitter only has to reach his point; crossing after it is his miss (Coder B)
+- **Rule (BotBrain):** `setGoesOver` (whole flight) → **`BotBrain.setOverBeforePoint(path, side, tPoint)`**: refused only if the near
+  surface touches the net plane (X · side ≤ radius, any height) between the set contact and `tPoint = plan.at + plan.flight`. It samples
+  both ends + every `PLANE_STEP` 1/120 s (X is monotonic today, so this holds by construction; the sampling is the guard against a future
+  feel change). `humanSet` passes the point's time; the step-out loop stays as the guard's fall-back. Hook renamed
+  `_neverOverOffForTests` → `_overBeforePointOffForTests`. Comments in BotBrain / SetCall / Config updated (human's 2:18 AM words quoted).
+- **Measured (tests/HumanSet, before → after):**
+
+  | | before (T-223) | after (T-238) |
+  |---|---|---|
+  | grid (216 cells) at D / stepped / none | 54 / 126 / 36 | **210 / 0 / 6** |
+  | called scenes (168 calls, flag 0 and 1): as called / fall-backs ("Called Quick → …") | 112 / 56 | **168 / 0** |
+  | called: at D / stepped | 0 / 168 | **168 / 0** |
+  | uncalled sets to a human: at D / stepped | 0 / 4 | **4 / 0** |
+  | sets that cross the net after the point (now accepted) | (refused) | grid 156, called 168 |
+
+  The **6 grid cells left with no plan** are Quicks to the far pin (|z| 27.5, 34–44 studs from a "3 off" / out-of-system contact): no
+  Quick tempo plan reaches that point at all (`tempoTarget` nil). That is reach, not the guard; they fall to the next tempo as before.
+  Every reachable cell now uses `humanNetDistance` (1.2375).
+- **Rows (tests/HumanSet.spec):** grid / called / uncalled / trackCall / repro now check "not over before the point" with a 1/480 s dense
+  sample (`denseBefore`); new **"T-238 accepted"**: a set crossing after the point is used at D (156 cells), `stepped == 0`; **mutant:
+  the old whole-flight rule** (setOverBeforePoint replaced) gives 54 at D, 126 stepped, 0 crossing accepted, so the row dies. New
+  **"T-238 guard"**: constructed paths straight at the net on both sides, tPoint 0..1 s: refused exactly past the touch time, the
+  sample = the dense sample, a touch at the contact refused; **mutant: guard hook off** accepts it (dies).
+- **T-236 consequence noted for part B:** going over after the point no longer caps a Quick's charge; only reach or the before-the-point
+  guard does.
+- **Hash:** `lune run tools/default_hash`: **c266769b** (inputs 56c23b231b83, a fresh 60 × set run): **unchanged** (no human hitter in
+  bots-only matches).
+- **Studio owed (lane A, next batched session):** a called Medium and High from his spot: tight to the net, no step-out.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (99 s; 175 passed + 3473 cached + 2 pending = 3650). An earlier full
+  run passed every test (1301 passed + 2347 cached) but wrote no pass because I recorded the hash during it; this re-run is the clean
+  pass. `tools/default_hash.txt` re-recorded (c266769b, inputs 56c23b231b83).
+- **Next (B):** T-234 still waits on Q-181; T-236 part B (C's `setLookAtCharge` landed e2485df7).

@@ -28,7 +28,8 @@ export type Call = { caller: number, tempo: string }
 
 -- What the bot setter made of a call (the set task's `call`, BotBrain): the called and the used tempo, the note, and
 -- the planned set contact / touch power the tracking re-aims from (BotBrain.trackCall). T-223: `traj` = the ball the
--- setter meets (the never-over check re-builds the set on it) when the caller is a human hitter (BotBrain.humanSet),
+-- setter meets (the before-the-point guard, T-238, re-builds the set on it) when the caller is a human hitter
+-- (BotBrain.humanSet),
 -- nil for a bot caller. T-230: `point` = the planned contact point (the set plan's target: X off the net, Y the arrival
 -- height, Z the lateral) the marker is drawn under; nil when no tempo reached the spot. BotBrain.trackCall moves it.
 export type Info = {

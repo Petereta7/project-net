@@ -6,8 +6,10 @@
 --   * D = SetCall.HumanNetDistance: the spike hand of a root flush against the NetWall facing the net, floored at
 --     Ball.Diameter / 2 + 0.3; the set goes there for every tempo, called or chosen;
 --   * it arrives at BotBrain.humanHitY (the top of the spike sphere at the full jump's hand, less radius + 0.3);
---   * it never goes over (BotBrain.setGoesOver): a depth that would steps out by 0.5 to the old depth, then the next
---     tempo; how often each happens is printed on the grid;
+--   * it doesn't touch the net plane before his point (BotBrain.setOverBeforePoint, T-238, human 2:18 AM PST Dec 7:
+--     "its fine if the set goes over like a quick set as long as it gets to my position"; was: never over for the whole
+--     flight, replaced): a depth that would steps out by 0.5 to the old depth, then the next tempo; crossing after the
+--     point is allowed (the hitter's miss); how often each happens is printed on the grid;
 --   * bot hitters are unchanged (field-by-field plans on captured worlds; default_hash unchanged).
 -- The grid: Quick / Medium / High x laterals (both pins, the middle, the caller clamp at the pin line) x pass quality
 -- (perfect at the setter target, 3 studs off, out of system, and a tight pass onto the net), on both sides; then the
@@ -27,14 +29,32 @@ local MatchRecord = require("./MatchRecord")
 local expect = require("./expect")
 
 local HEIGHT_EPS = 0.05 -- T-223 row: "every human-hitter cell arrives at that height +- 0.05"
-local SAMPLE = 1 / 480 -- the dense cross-check of setGoesOver's end-point rule
+local SAMPLE = 1 / 480 -- the dense cross-check of setOverBeforePoint's PLANE_STEP sample
 
 local function clearance(): number
 	return Config.Ball.Diameter / 2 + 0.3
 end
 
--- Dense sample of a set's untouched path from its contact until it falls back through the net top: the first sample
--- that is over (centre at / above the net top with the near surface at the plane), or nil.
+-- T-238: dense sample of a set's untouched path from its contact to the point's time `tPoint`: the first sample whose
+-- near surface touches the net plane (X * side <= radius, any height), as seconds after the contact, or nil.
+local function denseBefore(path: Trajectory.Trajectory, side: number, tPoint: number): number?
+	local r = BallSim.radius()
+	local t = path.t0
+	while true do
+		local tt = math.min(t, tPoint)
+		if Trajectory.positionAt(path, tt).X * side <= r then
+			return tt - path.t0
+		end
+		if tt >= tPoint then
+			return nil
+		end
+		t += SAMPLE
+	end
+end
+
+-- The old T-223 whole-flight rule (replaced by T-238), kept as the reference the "crosses after the point" counts and
+-- the old-rule mutant use: dense sample of the path from its contact until it falls back through the net top, the
+-- first sample that is over (centre at / above the net top with the near surface at the plane), or nil.
 local function denseOver(path: Trajectory.Trajectory, side: number): number?
 	local top = Court.netTopY()
 	local tDown = Trajectory.timeAtHeight(path, top)
@@ -92,7 +112,7 @@ type Cell = {
 -- Every grid cell's humanSet at the called tempo's depth (SetCall.depth), plus the summary counts.
 local function grid(): ({ Cell }, { [string]: number })
 	local cells: { Cell } = {}
-	local n = { cells = 0, atD = 0, stepped = 0, none = 0, capped = 0 }
+	local n = { cells = 0, atD = 0, stepped = 0, none = 0, capped = 0, crossesAfter = 0 }
 	for _, side in { -1, 1 } do
 		for _, c in contacts(side) do
 			for _, tempo in TEMPOS do
@@ -113,6 +133,9 @@ local function grid(): ({ Cell }, { [string]: number })
 					if plan and plan.target.Y < BotBrain.humanHitY() - 1e-6 then
 						n.capped += 1
 					end
+					if path and denseOver(path, side) then
+						n.crossesAfter += 1 -- untouched, it goes over after his point (accepted, T-238)
+					end
 					table.insert(cells, {
 						side = side,
 						pass = c.name,
@@ -130,7 +153,8 @@ local function grid(): ({ Cell }, { [string]: number })
 end
 
 -- Violations of the rows over the grid (0 = every row holds): the set's depth is humanSet's first depth that isn't
--- over (D first), it arrives at humanHitY at the tempo's time, and its path is never over (dense).
+-- over before its point (D first), it arrives at humanHitY at the tempo's time, and its path doesn't touch the net plane
+-- before that time (dense).
 local function violations(cells: { Cell }): { [string]: number }
 	local v = { depth = 0, height = 0, over = 0, point = 0 }
 	local D = Tune.get("SetCall.HumanNetDistance")
@@ -155,7 +179,7 @@ local function violations(cells: { Cell }): { [string]: number }
 					at.at, at.power = path.t0, 1
 					local p2 =
 						BotBrain.calledSet(passAt(Trajectory.positionAt(path, path.t0)), at) :: Trajectory.Trajectory
-					if denseOver(p2, c.side) == nil then
+					if denseBefore(p2, c.side, p2.t0 + at.flight) == nil then
 						v.depth += 1
 						break
 					end
@@ -170,7 +194,7 @@ local function violations(cells: { Cell }): { [string]: number }
 		if math.abs(q.X - plan.target.X) > 0.05 or math.abs(q.Z - c.z) > 0.05 then
 			v.point += 1
 		end
-		if denseOver(path, c.side) then
+		if denseBefore(path, c.side, path.t0 + plan.flight) then
 			v.over += 1
 		end
 	end
@@ -267,8 +291,17 @@ local LATERALS = { -30, -14, -6, 0, 6, 14, 30 }
 -- near it or far back, each tempo. Returns the violations (0 = the rows hold) and the counts.
 local function calledRows(flag: number): ({ [string]: number }, { [string]: number })
 	local v = { traj = 0, depth = 0, height = 0, over = 0, point = 0 }
-	local n =
-		{ calls = 0, asCalled = 0, fellBack = 0, none = 0, atD = 0, stepped = 0, owns = 0, quickFell = 0 }
+	local n = {
+		calls = 0,
+		asCalled = 0,
+		fellBack = 0,
+		none = 0,
+		atD = 0,
+		stepped = 0,
+		owns = 0,
+		quickFell = 0,
+		crossesAfter = 0,
+	}
 	Tune.withOverrides({ ["Bot.SetByTempo"] = flag }, function()
 		for _, c in capture(flag) do
 			local caller = teammate(c)
@@ -319,7 +352,8 @@ local function calledRows(flag: number): ({ [string]: number }, { [string]: numb
 							n.stepped += 1
 						end
 						local path = pressedSet(w, task)
-						local q = Trajectory.positionAt(path, info.at + TouchMath.setTempoTime(info.tempo))
+						local tPoint = info.at + TouchMath.setTempoTime(info.tempo)
+						local q = Trajectory.positionAt(path, tPoint)
 						if math.abs(q.Y - BotBrain.humanHitY()) > HEIGHT_EPS then
 							v.height += 1
 						end
@@ -327,8 +361,11 @@ local function calledRows(flag: number): ({ [string]: number }, { [string]: numb
 						if math.abs(q.X - st.X) > 0.05 or math.abs(q.Z - math.clamp(z, -m, m)) > 0.05 then
 							v.point += 1
 						end
-						if denseOver(path, side) then
+						if denseBefore(path, side, tPoint) then
 							v.over += 1
+						end
+						if denseOver(path, side) then
+							n.crossesAfter += 1
 						end
 					end
 				end
@@ -361,7 +398,8 @@ local function show(v: { [string]: number }): string
 end
 
 -- The uncalled rows: each front-row non-setter teammate made human in turn (no call), the setter's own choice. Every set
--- the plan gives a human (the set audit's hitter) is one of humanSet's plans (spied), at the hitbox top, never over.
+-- the plan gives a human (the set audit's hitter) is one of humanSet's plans (spied), at the hitbox top, not over before
+-- the point (T-238).
 local function uncalledRows(flag: number): ({ [string]: number }, { [string]: number })
 	local v = { plan = 0, height = 0, over = 0, depth = 0 }
 	local n = { worlds = 0, toHuman = 0, atD = 0, stepped = 0 }
@@ -424,11 +462,12 @@ local function uncalledRows(flag: number): ({ [string]: number }, { [string]: nu
 						v.depth += 1
 					end
 					local path = BotBrain.calledSet(match.traj, plan) :: Trajectory.Trajectory
-					local q = Trajectory.positionAt(path, (plan.at :: number) + plan.flight)
+					local tPoint = (plan.at :: number) + plan.flight
+					local q = Trajectory.positionAt(path, tPoint)
 					if math.abs(q.Y - BotBrain.humanHitY()) > HEIGHT_EPS then
 						v.height += 1
 					end
-					if denseOver(path, side) then
+					if denseBefore(path, side, tPoint) then
 						v.over += 1
 					end
 				end
@@ -535,7 +574,7 @@ return function(test)
 	end)
 
 	test(
-		"T-223 grid: tight to the net, at the hitbox top, never over (3 tempos x 9 laterals x 4 passes x 2 sides)",
+		"T-223 / T-238 grid: tight to the net, at the hitbox top, not over before the point (3 tempos x 9 laterals x 4 passes x 2 sides)",
 		function()
 			local cells, n = grid()
 			local v = violations(cells)
@@ -582,14 +621,14 @@ return function(test)
 			expect.equal(v.depth, 0, "the first depth that isn't over (D first)")
 			expect.equal(v.height, 0, `arrives at humanHitY +- {HEIGHT_EPS}`)
 			expect.equal(v.point, 0, "passes the planned point at the tempo's time")
-			expect.equal(v.over, 0, "never over (dense sample)")
+			expect.equal(v.over, 0, "not over before the point (dense sample)")
 			expect.truthy(n.atD > 0, "D is used where the path allows it (the tight pass)")
 		end
 	)
 
 	for _, flag in { 0, 1 } do
 		test(
-			`T-223 called (Bot.SetByTempo {flag}): a human caller's set is tight, at the hitbox top, never over`,
+			`T-223 / T-238 called (Bot.SetByTempo {flag}): a human caller's set is tight, at the hitbox top, not over before the point`,
 			function()
 				local v, n = calledRows(flag)
 				print(`    flag {flag}: {show(n)}`)
@@ -623,14 +662,115 @@ return function(test)
 		end)
 	end, { slow = true })
 
-	test("T-223 mutation: the never-over check off -> crossing cells on the grid", function()
-		withHook("_neverOverOffForTests", function()
-			local cells = grid()
-			local v = violations(cells)
-			print(`    never-over off: {show(v)}`)
-			expect.truthy(v.over > 0, "a cell at D goes over without the check")
-		end)
-	end)
+	-- T-238: the old whole-flight rule as a mutant (setOverBeforePoint replaced by "the untouched path ever goes over").
+	local function withOldRule(fn: () -> ())
+		local b = BotBrain :: any
+		local real = b.setOverBeforePoint
+		b.setOverBeforePoint = function(path: Trajectory.Trajectory, side: number, _tPoint: number): boolean
+			return denseOver(path, side) ~= nil
+		end
+		local ok, err = pcall(fn)
+		b.setOverBeforePoint = real
+		if not ok then
+			error(err, 0)
+		end
+	end
+
+	test(
+		"T-238 accepted: a set that crosses the net after his point is used at D (the old whole-flight rule dies)",
+		function()
+			local cells, n = grid()
+			local atDCrossing = 0
+			for _, c in cells do
+				if
+					c.plan
+					and math.abs((c.depth :: number) - BotBrain.humanNetDistance()) < 1e-9
+					and denseOver(c.path :: any, c.side)
+				then
+					atDCrossing += 1
+				end
+			end
+			print(
+				string.format(
+					"    T-238: %d of %d cells at D, %d stepped, %d none; %d cross after the point (%d of them at D)",
+					n.atD,
+					n.cells,
+					n.stepped,
+					n.none,
+					n.crossesAfter,
+					atDCrossing
+				)
+			)
+			expect.truthy(atDCrossing > 0, "a set crossing after the point is accepted at D")
+			-- every reachable cell at D: the 6 left without a plan are Quicks to the far pin (34-44 studs, no Quick plan
+			-- reaches; STATUS-B T-238), not the guard
+			expect.equal(n.stepped, 0, "no step-out: D whenever the tempo reaches it")
+			local oldAtD, oldCrossing = 0, 0
+			withOldRule(function()
+				local old, on = grid()
+				oldAtD = on.atD
+				for _, c in old do
+					if
+						c.plan
+						and math.abs((c.depth :: number) - BotBrain.humanNetDistance()) < 1e-9
+						and denseOver(c.path :: any, c.side)
+					then
+						oldCrossing += 1
+					end
+				end
+				print(
+					string.format(
+						"    old rule (mutant): %d at D, %d stepped, %d none",
+						on.atD,
+						on.stepped,
+						on.none
+					)
+				)
+			end)
+			expect.equal(oldCrossing, 0, "the old rule never accepts a crossing set")
+			expect.truthy(oldAtD < n.atD, `the old rule uses D less ({oldAtD} vs {n.atD})`)
+		end
+	)
+
+	test(
+		"T-238 guard: a path touching the plane before the point is refused, after it accepted (dense = sampled)",
+		function()
+			for _, side in { -1, 1 } do
+				-- straight at the net from 6 studs out at 20 studs/s: the near surface reaches the plane at (6 - r) / 20 s
+				local path = Trajectory.new(Vector3.new(side * 6, 12, 0), Vector3.new(-side * 20, 4, 0), 0)
+				local touch = (6 - BallSim.radius()) / 20
+				local checked = 0
+				for i = 0, 100 do
+					local tPoint = i / 100
+					local got = BotBrain.setOverBeforePoint(path, side, tPoint)
+					local dense = denseBefore(path, side, tPoint) ~= nil
+					if math.abs(tPoint - touch) > 0.01 then
+						expect.equal(got, dense, `side {side} tPoint {tPoint}: sampled = dense`)
+						expect.equal(
+							got,
+							tPoint > touch,
+							`side {side} tPoint {tPoint}: refused only past the touch`
+						)
+						checked += 1
+					end
+				end
+				expect.truthy(checked >= 95, `rows ({checked})`)
+				-- the touch at the contact itself (a pass onto the plane) is refused even for a point a frame later
+				local onPlane = Trajectory.new(
+					Vector3.new(side * BallSim.radius(), 12, 0),
+					Vector3.new(side * 10, 4, 0),
+					0
+				)
+				expect.truthy(BotBrain.setOverBeforePoint(onPlane, side, 1 / 60), "touching at the contact")
+				withHook("_overBeforePointOffForTests", function()
+					expect.truthy(
+						not BotBrain.setOverBeforePoint(path, side, 0.5),
+						"mutant: the guard off accepts it"
+					)
+				end)
+			end
+		end
+	)
 
 	test(
 		"T-223 bot hitters: no human on the team -> the plan is identical with the branch on and off",
@@ -710,11 +850,11 @@ return function(test)
 		end
 		expect.truthy(over > 0, "the repro: some called Quick goes over without T-223")
 		local v = calledRows(0)
-		expect.equal(v.over, 0, "with T-223 no called set goes over")
+		expect.equal(v.over, 0, "with T-223 / T-238 no called set goes over before his point")
 	end, { slow = true })
 
 	test(
-		"T-223 trackCall: a human caller's set follows him sideways, still tight, at the hitbox top, never over",
+		"T-223 trackCall: a human caller's set follows him sideways, still tight, at the hitbox top, not over before the point",
 		function()
 			local rows, kept = 0, 0
 			for _, c in capture(0) do
@@ -747,7 +887,11 @@ return function(test)
 						local path = pressedSet(w, task)
 						local q = Trajectory.positionAt(path, info.at + TouchMath.setTempoTime(info.tempo))
 						expect.near(q.Y, BotBrain.humanHitY(), HEIGHT_EPS, "at the hitbox top")
-						expect.equal(denseOver(path, side), nil, "never over")
+						expect.equal(
+							denseBefore(path, side, info.at + TouchMath.setTempoTime(info.tempo)),
+							nil,
+							"not over before his point"
+						)
 					else
 						kept += 1
 						expect.truthy(task.aim == before, "kept: the last aim stays")
