@@ -62,6 +62,52 @@ function RigidDrive.pathThrough(at: Vector3, v: Vector3): Trajectory.Trajectory
 	return Trajectory.new(p0, v0, RigidDrive.T0, nil, G, 0)
 end
 
+export type Contact = {
+	label: string,
+	kind: string, -- "Receive" | "Dive"
+	traj: Trajectory.Trajectory, -- in RigidDrive's frame (ROOT), times from T0
+	touch: number, -- the logged touch's time (absolute, T0-based)
+	span: number, -- seconds from T0 the run lasts (to the touch + the fixture's tail)
+	contactT: number, -- when the path passes the logged contact (absolute, T0-based)
+	worldRoot: CFrame, -- the toucher's root in the match (position + flat facing)
+	worldContact: Vector3, -- the logged contact in the match
+}
+
+-- A-217: T-206's real receive / dive contacts (tools/receive_contacts: 6v6 seeds 1-5 x 20 rallies, every accepted
+-- Receive / Dive touch), each the incoming path in ROOT's frame, as RigidDrive.run takes it.
+RigidDrive.CONTACTS = "tests/data/ReceiveContacts.json"
+function RigidDrive.contacts(readFile: (string) -> string, decode: (string) -> any): { Contact }
+	local doc = decode(readFile(RigidDrive.CONTACTS))
+	local function v(a: { number }): Vector3
+		return Vector3.new(a[1], a[2], a[3])
+	end
+	local out: { Contact } = {}
+	for _, c in doc.contacts do
+		local curves = {}
+		for _, k in c.curves do
+			table.insert(curves, { amplitude = v(k.a), frequency = k.f, phase = k.ph })
+		end
+		table.insert(out, {
+			label = c.label,
+			kind = c.kind,
+			traj = Trajectory.new(
+				v(c.p0),
+				v(c.v0),
+				RigidDrive.T0 + c.t0,
+				if #curves > 0 then curves else nil,
+				c.gravity,
+				c.drag
+			),
+			touch = RigidDrive.T0 + c.touch,
+			span = c.span,
+			contactT = RigidDrive.T0 + c.contactT,
+			worldRoot = CFrame.lookAt(v(c.world.root), v(c.world.root) + v(c.world.look)),
+			worldContact = v(c.world.contact),
+		})
+	end
+	return out
+end
+
 export type Frame = {
 	i: number, -- frame index from T0
 	t: number,

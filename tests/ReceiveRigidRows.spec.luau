@@ -24,7 +24,15 @@
 --      legs (Root, Waist, Neck, shoulders, elbows, wrists) <= 12° a frame over touch -16 ... +4, at 30 / 60 / 144; the
 --      old HipSpeed cap and the applied arms uncapped (the mutants) fail it.
 -- 68c. the legs (hips, knees, ankles) <= 12° a frame there: pending Q-168.
+--  70. A-217 / T-208 part A ("incl. T-206's real contacts"): rows 66b, 67b and 68b's bars on every real receive / dive
+--      contact of tests/data/ReceiveContacts.json (tools/receive_contacts from match_record 6v6 seeds 1-5 x 20 rallies;
+--      the path in ROOT's frame, the toucher's root fixed at its touch as T-206 measures) at 30 / 60 / 144; each
+--      Receive's box touch within a frame of the logged one; the legs printed (Q-168).
+-- 70a. the fixture's move: the logged contact, carried by ROOT * root:Inverse(), sits on the stored path at its time;
+--      every Receive enters the box at its logged touch; the facing dropped (translation only) moves contacts off.
 
+local fs = require("@lune/fs")
+local serde = require("@lune/serde")
 local ArmReach = require("../src/shared/ArmReach")
 local Config = require("../src/shared/Config") :: any
 local PoseGuard = require("../src/shared/PoseGuard")
@@ -32,9 +40,11 @@ local PoseMath = require("../src/shared/PoseMath")
 local ReceiveContact = require("../src/shared/ReceiveContact")
 local RigFK = require("./RigFK")
 local RigidDrive = require("./RigidDrive")
+local TouchMath = require("../src/shared/TouchMath")
 local Trajectory = require("../src/shared/Trajectory")
 local expect = require("./expect")
 
+local NL = string.char(10)
 local ROOT, RIG, T0 = RigidDrive.ROOT, RigidDrive.RIG, RigidDrive.T0
 local FPS = { 30, 60, 144 }
 local BALLS = {
@@ -778,5 +788,147 @@ return function(test)
 		{
 			pending = "T-208 part A, Q-168 (the layered footwork / body layer's own leg steps up to 22 deg, and the rigid hips' Root move adds up to 19 deg on a near-straight knee)",
 		}
+	)
+
+	test(
+		"row 70a (A-217): the real-contact fixture is in RigidDrive's frame (box entry at the logged touch)",
+		function()
+			local contacts = RigidDrive.contacts(fs.readFile, function(t: string): any
+				return serde.decode("json", t)
+			end)
+			expect.truthy(#contacts >= 140, `contacts ({#contacts})`)
+			-- the first 60 fps frame whose move crosses the receive box (RigidDrive's touch test) on `traj` about `root`
+			local function entry(traj: Trajectory.Trajectory, span: number, root: CFrame): number?
+				for i = 1, math.floor(span * 60) do
+					local t = T0 + i / 60
+					local a, b = Trajectory.positionAt(traj, t - 1 / 60), Trajectory.positionAt(traj, t)
+					if TouchMath.receiveSweepFraction(a, b, root, 1, 0) then
+						return t
+					end
+				end
+				return nil
+			end
+			-- the move: ROOT * root:Inverse() carries the logged contact onto the stored path at contactT; the mutant drops the
+			-- root's facing (translation only) and misses
+			local receives, hit, worst, mutantOff = 0, 0, 0, 0
+			for _, c in contacts do
+				local at = Trajectory.positionAt(c.traj, c.contactT)
+				local off = (ROOT * c.worldRoot:Inverse() * c.worldContact - at).Magnitude
+				expect.truthy(off <= 0.05, `{c.label}: the moved contact is {off} off the path`)
+				worst = math.max(worst, off)
+				local flat = ROOT * CFrame.new(c.worldRoot.Position):Inverse()
+				mutantOff += if (flat * c.worldContact - at).Magnitude > 0.5 then 1 else 0
+				if c.kind == "Receive" then
+					receives += 1
+					local t = entry(c.traj, c.span, ROOT)
+					if t and math.abs(t - c.touch) <= 2 / 60 + 1e-6 then
+						hit += 1
+					end
+				end
+			end
+			expect.equal(
+				hit,
+				receives,
+				`every Receive enters the box at its logged touch ({hit} / {receives})`
+			)
+			-- a toucher facing +X already (as ROOT) can't tell; the other side's (facing -X) and every turned root can
+			expect.truthy(
+				mutantOff >= #contacts / 3,
+				`the facing dropped moves contacts off their path ({mutantOff})`
+			)
+			print(
+				string.format(
+					"[A-217] row 70a: %d / %d receives at the logged touch; moved contacts <= %.4f off; facing dropped: %d / %d contacts > 0.5 off",
+					hit,
+					receives,
+					worst,
+					mutantOff,
+					#contacts
+				)
+			)
+		end
+	)
+
+	test(
+		"row 70 (T-208 part A, A-217): rows 66b / 67b / 68b on T-206's real contacts (tests/data/ReceiveContacts.json)",
+		function()
+			local contacts = RigidDrive.contacts(fs.readFile, function(t: string): any
+				return serde.decode("json", t)
+			end)
+			expect.truthy(#contacts >= 140, `contacts ({#contacts})`)
+			local lines = {}
+			for _, fps in FPS do
+				local hipBar = 0.1 * 60 / fps + 1e-6
+				local k16, k4, k2 = math.ceil(16 * fps / 60), math.ceil(4 * fps / 60), math.ceil(2 * fps / 60)
+				local elbow, elbowN, guardN, lead, dive = 0, 0, 0, 0, 0
+				local hip, hipName, rest, restName, leg, legName = 0, "-", 0, "-", 0, "-"
+				for _, c in contacts do
+					local frames = RigidDrive.run(c.traj, fps, { span = c.span })
+					local touch: number? = nil
+					for _, f in frames do
+						touch = touch or f.touch
+						local tc = f.touch or f.tc
+						if f.w >= 0.5 and tc and f.t >= tc - 0.15 - 1e-9 and f.t <= tc + 1e-9 then
+							local e = shapeOf(f.pose).elbow
+							expect.truthy(e <= 10, `{c.label} @ {fps}: elbow bend {e} <= 10`)
+							elbow = math.max(elbow, e)
+							elbowN += 1
+						end
+						if f.w > 1e-3 or f.bw > 1e-4 then
+							guardN += 1
+							local g = PoseGuard.check(RigFK.fk(f.pose) :: any)
+							expect.equal(#g, 0, `{c.label} @ {fps} t {f.t - T0}: {table.concat(g, "; ")}`)
+						end
+					end
+					-- the fixture's frame: the client's own box test fires within a frame of the logged touch (a path
+					-- moved into the wrong frame misses the box or fires elsewhere)
+					expect.truthy(touch ~= nil, `{c.label} @ {fps}: touches the box`)
+					local d = (touch :: number) - c.touch
+					if c.kind == "Receive" then
+						expect.truthy(
+							math.abs(d) <= 1 / fps + 1 / 60 + 1e-6,
+							`{c.label} @ {fps}: touch {touch} vs logged {c.touch}`
+						)
+						lead = math.max(lead, math.abs(d))
+					else -- a dive touches by the dive box, after the receive box (the root is the dive's at the touch)
+						dive = math.min(dive, d)
+					end
+					local h = window(frames, fps, -k2, k4, c.label)
+					local sp = split(frames, fps, -k16, k4, c.label)
+					expect.truthy(h.hip <= hipBar, `{c.label} @ {fps}: hips {h.hip} ({h.hipName})`)
+					expect.truthy(sp.rest <= 12 + 1e-3, `{c.label} @ {fps}: {sp.rest} ({sp.restName})`)
+					if h.hip > hip then
+						hip, hipName = h.hip, h.hipName
+					end
+					if sp.rest > rest then
+						rest, restName = sp.rest, sp.restName
+					end
+					if sp.leg > leg then
+						leg, legName = sp.leg, sp.legName
+					end
+				end
+				table.insert(
+					lines,
+					string.format(
+						"%3d fps: Receive touch within %.3f s of the log (Dive: the receive box up to %.3f s before); elbows %.2f deg over %d frames; PoseGuard 0 / %d frames; hips %.3f (bar %.3f; %s); non-leg %.2f (%s); legs %.1f (%s, Q-168)",
+						fps,
+						lead,
+						-dive,
+						elbow,
+						elbowN,
+						guardN,
+						hip,
+						hipBar,
+						hipName,
+						rest,
+						restName,
+						leg,
+						legName
+					)
+				)
+			end
+			print(`[A-217] row 70 ({#contacts} real contacts):` .. NL .. table.concat(lines, NL))
+		end,
+		{ slow = true }
 	)
 end

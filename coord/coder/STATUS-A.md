@@ -8350,3 +8350,37 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
 - **Studio:** none (behind Rigid 0).
 - **Checks:** `lune run tools/check_all` → PASS: all 7 checks (465 s; cache + affected full); test_all 362 passed + 3105 cached + 3 pending = 3470. Warning: REVIEWS 31.6 KB.
 - **Next (A):** Q-168's answer for the legs; meanwhile the re-shoot prep (incl. T-206's contacts) / T-202's 2-client strip.
+
+### A-217 / T-208 part A — T-206's real contacts in rows 66b / 67b / 68b: all green on 147 contacts at 30 / 60 / 144 (rows 70 / 70a); legs still Q-168 (Coder A)
+- **What was owed:** A-217's "rows 66b / 67b / 68b green incl. T-206's 140 contacts" (my last entry: no match logs on this machine).
+- **Fixture:** new `tools/receive_contacts` replays `match_record` logs as `tools/receive_coverage` does (every replayed line must equal
+  the log's) and keeps each accepted Receive / Dive touch: the toucher's root (`ReceiveCoverage.rootOf`) and the incoming path, moved
+  into RigidDrive's frame (`ROOT * root:Inverse()`: an upright yaw + shift, so gravity, drag and the lateral curves carry over) with
+  times from the run's start (max(visible, touch − 1.0)), plus the span (touch + 0.6), the touch / contact times and the world root /
+  contact. Output `tests/data/ReceiveContacts.json` (77 KB). Logs: T-206's measure (6v6, seeds 1–3 × 20 rallies) gives **89**
+  contacts on today's sim (T-226 / T-227 changed it since C's 140), so seeds **1–5** × 20 rallies: **147 contacts (105 Receive, 42
+  Dive)**, 0 skipped (`lune run tools/match_record .cache/a217rc 3 1 20 60 1 6`, then `2 4 …`). `RigidDrive.contacts(readFile,
+  decode)` loads it.
+- **Row 70 (slow, asserts):** every contact at 30 / 60 / 144 through `RigidDrive.run` (the rigid path, as rows 66b–68b), with the root
+  fixed at the touch as T-206 measures:
+
+  | fps | elbows tc−0.15…tc (bar 10°) | PoseGuard (bar 0) | hips / frame (bar) | non-leg joints (bar 12°) | legs (Q-168, printed) |
+  |---|---|---|---|---|---|
+  | 30 | 8.10° / 758 frames | 0 / 3835 frames | 0.200 (0.200) | 12.00 | 31.5 (LeftHip k−3) |
+  | 60 | 7.45° / 1396 | 0 / 7344 | 0.100 (0.100) | 12.00 | 20.6 (RightKnee k−7) |
+  | 144 | 7.41° / 3182 | 0 / 17521 | 0.042 (0.042) | 5.00 | 17.0 (Dive LeftHip k−28) |
+
+  Each Receive's box touch (RigidDrive's own test) fires within 0.019 / 0.008 / 0.010 s of the logged touch (bar 1 frame + 1/60);
+  a dive's receive box fires up to 0.065 s before its dive-box touch (printed, as expected: the dive box is the later one).
+- **Row 70a (fast):** the logged contact carried by the move sits on the stored path at its time (≤ 0.0000 off, bar 0.05); 105 / 105
+  receives enter the box at the logged touch; mutant (the root's facing dropped, translation only): 137 / 147 contacts > 0.5 off
+  (bar ≥ ⅓; the 10 left are touchers already facing +X like ROOT). A first mutant (the path yawed 90° about ROOT) was too weak
+  (53 / 105 still touched: a serve still crosses the box from the side) and was replaced.
+- **Legs:** the same picture as Q-168 on real contacts; nothing new to ask. Row 68c stays pending.
+- **Hash:** c266769b unchanged (tests / tools only; check_all: "sim inputs unchanged since 927f2bb7").
+- **Studio:** none (behind Rigid 0).
+- **Checks:** `lune run tools/check_all` → **PASS: all 7 checks** (485 s; affected 23 of 312 specs); test_all PASS 265 passed + 3244
+  cached + 1 unaffected + 3 pending = 3513.
+- **Still owed by A:** R-222 item 4 + the R-221 one-liner (next BodyAnimator commit); Q-168's answer for the legs; then the re-shoot.
+- **Next (A):** R-222 item 4 + the R-221 one-liner (BodyAnimator `touchHold` via `impactKind`, the spike-hold speed), unless Q-168 is
+  answered first.
