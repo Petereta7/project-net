@@ -2834,3 +2834,29 @@ The reach audits (`auditReadCells` / `defenceCoverage`, recording only) ask the 
 - **Left in part 1 (slice 3c):** SetCall assign flag 1 (live: "some calls fall back (0)"), JumpSet assign flag 1, MatchLog R-070
   regression + contrast (seed / frame re-search on the live ball).
 - **No Studio** (tests only).
+
+### T-229 part 1 — DONE, slice 3c of 3: SetCall + JumpSet assign live twins, MatchLog R-070 no live scene; part 1 complete (Coder B)
+- **Claim:** e03a1b58 (released by this entry). With this slice, every one of the 26 `SpikePre226` rows has a live twin or a
+  "no live scene" line (slices 1–3c).
+
+| row | pinned scene | live scene (scan) | mutant (live) |
+|---|---|---|---|
+| SetCall "assign (Bot.SetByTempo 1): … within 0.5 studs" | seed 8402, 4 rallies: 252 calls, 4 fall-backs (live: 168 calls, **0** fall-backs → fails "some calls fall back") | seeds 8400–8415: 8403 (1 of 297), **8405** (2 of 210), 8415 (2 of 174) pass, the rest 0 fall-backs. Twin **seed 8405**: 210 calls, 208 as called, 2 fall-backs, worst miss 0.0001 | `SetCall.order` = only the called tempo: caught (0 fall-backs, 2 no set) |
+| JumpSet "assign (Bot.SetByTempo 1): JumpSet 0 = the captured plan; a tight pass is jump set" | seed 8402, 12 rallies | **passes as is** on seed 8402: 17 worlds, tight pass 12 jump / 17, setter at its spot 12 / 12, 12 tempo sets, worst miss 0.0000. (Slice 3b listed it as failing live; measured now it passes. Seeds 8400–8410: all pass but 8404) | `BotBrain.jumpSetPick` → always standing: caught (0 jump / 17) |
+| MatchLog "R-070 regression …" + "R-070 contrast …" | seed 8556 frame 720 (spike 102, bot 3's pre-dive kept) | **no live scene**: the row's finder (recordR070's tune, sticky off, 7 rallies, a `dropped` miss; then sticky on: no drop, pre-dive kept) on today's spike + receive, **seeds 8500–8999: no `dropped` miss at all** | — |
+
+- **R-070 scan detail:** miss tally with sticky off, seeds 8500–8559. Old balls (both pins): unreachable 112, not_assigned 137,
+  **dropped 3**, committed_elsewhere 1, wrong_press 2. Live: unreachable 122, not_assigned 118, **dropped 0**, wrong_press 2. The
+  same scanner on the old balls finds 8556 (drop frame 741, bot 3; spike frame 717 by 102; pre-dive kept with sticky on), so the
+  scan works. On the live ball no covering pre-dive is there for a replan to drop. The pins keep guarding the sticky intercept.
+  Written as a comment by the rows' pin list in `tests/MatchLog.spec.luau`.
+- **Cache fix (both specs):** the captured-world cache in `SetCall.spec` / `JumpSet.spec` was keyed by flag + live set only. A twin
+  could have reused the pinned row's pre-T-226 worlds. It is now keyed by the seed and the live spike too (`Spike.MaxSpeed`,
+  `BallFeel.Spike.Spin` / `Drag`).
+- **Files:** `tests/SetCall.spec.luau` (`assignRow(flag, seed)`, twin + mutation row), `tests/JumpSet.spec.luau`
+  (`assignRow(flag, seed)`, twin + mutation row), `tests/MatchLog.spec.luau` (no-live-scene comment). Scan specs were temporary
+  and are removed. No `src` change. The twins and mutants are slow tier (SetCall pair ≈ 7 s each, JumpSet pair ≈ 9 s each).
+- **Checks:** `check_all` **PASS: all 7 checks** (287 passed + 3233 cached + 1 unaffected + 3 pending = 3524; 23 of 312 specs
+  affected). Default hash c266769b -> c266769b (sim inputs unchanged).
+- **Next:** T-231 (lane B).
+- **No Studio** (tests only).

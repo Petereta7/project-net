@@ -119,6 +119,13 @@ return function(test)
 		"R-070 regression (seed 8556 frame 720 on the one ball (R-184); seed 8534 frame 1488 at Dive 14 + TimeScale 1 (T-140 / T-141); seed 8524 frame 1879 before T-141, seed 8523 frame 2014 before T-127, seed 8507 frame 2497 before R-153, seed 8506 frame 2429 before R-066 step 3, frame 2929 before R-075, seed 8512 frame 2435 before R-074): bot 5's covering pre-dive survives the spike's replan",
 	})
 	-- T-226: rows replaying scenes / log cases / MatchSim counts found on the spike before T-226 (tests/SpikePre226)
+	-- T-229: no live scene for the two R-070 rows. Their finder (recordR070's tune, sticky intercept off, 7 rallies, a
+	-- `not_assigned` / `dropped` miss, then sticky on: no drop and the bot's pre-dive kept after the spike) re-run on
+	-- today's spike + receive (no pins), seeds 8500-8999: no seed has a `dropped` miss at all. Miss tally with sticky
+	-- off, seeds 8500-8559: old balls unreachable 112, not_assigned 137, dropped 3, committed_elsewhere 1, wrong_press 2;
+	-- live unreachable 122, not_assigned 118, dropped 0, wrong_press 2. The same finder on the old balls finds 8556
+	-- (frame 741, bot 3, spike 717 by 102: pre-dive kept), so the scan works; the live ball gives no covering pre-dive
+	-- for a replan to drop. The pins keep guarding the sticky intercept.
 	test = require("./SpikePre226")(test, {
 		"R-070 regression (seed 8556 frame 720 on the one ball (R-184); seed 8534 frame 1488 at Dive 14 + TimeScale 1 (T-140 / T-141); seed 8524 frame 1879 before T-141, seed 8523 frame 2014 before T-127, seed 8507 frame 2497 before R-153, seed 8506 frame 2429 before R-066 step 3, frame 2929 before R-075, seed 8512 frame 2435 before R-074): bot 5's covering pre-dive survives the spike's replan",
 		"R-070 contrast (T-129 / A-127): the same scene with the sticky intercept off drops the ball (else the row above is empty)",

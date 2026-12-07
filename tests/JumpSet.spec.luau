@@ -126,15 +126,19 @@ end
 -- Worlds captured from one 6v6 match (seed 8402, difficulty 1) at Bot.SetByTempo `flag` and Bot.JumpSet 0: every assign call whose
 -- tasks hold a bot's set (touch 2), the world deep-copied before the plan.
 type Captured = { team: string, w: BotBrain.World, tasks: { [number]: Task }, setter: number }
--- T-225: keyed by the flag and the live set (a SetT155 row captures on the set before T-225, the others on today's)
+-- T-225: keyed by the flag and the live set (a SetT155 row captures on the set before T-225, the others on today's);
+-- T-229: and by the seed and the live spike (a SpikePre226 row captures on the spike before T-226, its twin on today's)
 local cache: { [string]: { Captured } } = {}
-local function cacheKey(flag: number): string
-	return `{flag}|{Tune.get("Set.MaxSpeed")}|{Tune.get("Set.MaxSpeedLevel")}|{Tune.get("Set.Lift")}|{Tune.get(
+local function cacheKey(flag: number, seed: number): string
+	return `{flag}|{seed}|{Tune.get("Set.MaxSpeed")}|{Tune.get("Set.MaxSpeedLevel")}|{Tune.get("Set.Lift")}|{Tune.get(
 		"Set.BoxUp"
-	)}|{Tune.get("Set.BoxSize.Height")}|{Tune.get("Set.BoxSize.Depth")}`
+	)}|{Tune.get("Set.BoxSize.Height")}|{Tune.get("Set.BoxSize.Depth")}|{Tune.get("Spike.MaxSpeed")}|{Tune.get(
+		"BallFeel.Spike.Spin"
+	)}|{Tune.get("BallFeel.Spike.Drag")}`
 end
-local function capture(flag: number): { Captured }
-	local hit = cache[cacheKey(flag)]
+local function capture(flag: number, seed: number?): { Captured }
+	local sd = seed or 8402
+	local hit = cache[cacheKey(flag, sd)]
 	if hit then
 		return hit
 	end
@@ -153,14 +157,14 @@ local function capture(flag: number): { Captured }
 	local ok, err = pcall(function()
 		-- JumpSet pinned to 0: the captured plans are the standing-set baseline (default 1 since 11:22 PM Nov 30)
 		Tune.withOverrides({ ["Bot.SetByTempo"] = flag, ["Bot.JumpSet"] = 0 }, function()
-			MatchRecord.record({ fps = 60, teamSize = 6, seed = 8402, difficulty = 1 }, 12, "t")
+			MatchRecord.record({ fps = 60, teamSize = 6, seed = sd, difficulty = 1 }, 12, "t")
 		end)
 	end)
 	BotBrain.assign = assign
 	if not ok then
 		error(err, 0)
 	end
-	cache[cacheKey(flag)] = out
+	cache[cacheKey(flag, sd)] = out
 	return out
 end
 
@@ -255,6 +259,115 @@ local function adapter(log: Log): BotDriver.Adapter
 		pressExpired = function() end,
 		finish = function() end,
 	}
+end
+
+-- T-129: the assign row on the set worlds captured from one 6v6 match at `seed` (12 rallies, JumpSet 0). T-229: the pinned
+-- row runs seed 8402 on the spike before T-226; its live-ball twin runs a seed found on today's Config (see the twin).
+local function assignRow(flag: number, seed: number)
+	local caps = capture(flag, seed)
+	expect.truthy(#caps >= 10, `captured set worlds {#caps}`)
+	local jumped, tight, worst, standJumps, tempos = 0, 0, 0, 0, 0
+	-- T-129: the claim is about a setter waiting at its spot. With the 21-stud dive the 12 captured rallies run
+	-- longer, so most captured passes are dive pops and transition balls with the setter out of place
+	-- (jumpSetCandidates turns those down on "move", as before); count the waiting setter's passes on their own.
+	local waitJumped, waiting = 0, 0
+	for i, c in caps do
+		-- flag 0: the plan is the captured one
+		Tune.withOverrides({ ["Bot.SetByTempo"] = flag, ["Bot.JumpSet"] = 0 }, function()
+			sameTasks(BotBrain.assign(deepCopy(c.w), c.team, never), c.tasks, `{i} JumpSet 0`)
+		end)
+		local setter = viewOf(c.w, c.setter)
+		jumpOn(function()
+			-- the captured (good) pass
+			local tk = BotBrain.assign(deepCopy(c.w), c.team, never)
+			if tk[c.setter] and tk[c.setter].jumpSet then
+				standJumps += 1
+			end
+			-- the same pass 3.5 studs tighter
+			local wt = reshaped(c, 3.5, 1)
+			local tasks = BotBrain.assign(deepCopy(wt), c.team, never)
+			local t = tasks[c.setter]
+			if t and t.kind == "set" then
+				tight += 1
+				local wv = viewOf(wt, c.setter)
+				local atSpot = flatDist(wv.pos, BotTeam.setterTarget(wv.side)) <= 2
+				if atSpot then
+					waiting += 1
+					if t.jumpSet then
+						waitJumped += 1
+					end
+				end
+				if t.jumpSet then
+					jumped += 1
+					local ch = t.jumpCharge :: number
+					expect.truthy(ch == 0 or ch == 0.5 or ch == 1, `charge {ch}`)
+					expect.truthy(t.running == false, "standing jump")
+					local vy0 = BotBrain.launchVy(ch, false)
+					local jumpAt = t.jumpAt :: number
+					expect.near(
+						t.pressAt :: number,
+						jumpAt + BotBrain.apexTime(vy0),
+						1e-9,
+						"press at the apex"
+					)
+					expect.near(t.goal.Y, BotBrain.STANDING_Y, 1e-9, "a standing spot")
+					local ball = Trajectory.positionAt(wt.traj, (t.pressAt :: number) + 0.03)
+					expect.near(t.goal.X, ball.X, 1e-4, "under the ball")
+					expect.near(t.goal.Z, ball.Z, 1e-4, "under the ball")
+					expect.truthy(
+						t.goalAt <= jumpAt - ch * Tune.get("Jump.ChargeTime") - 0.05 + 1e-9,
+						"on the spot before the charge"
+					)
+					local miss = jumpSetMiss(wt, setter, t)
+					if miss then
+						tempos += 1
+						worst = math.max(worst, miss)
+						expect.truthy(miss <= SPOT_EPS, `{i}: tempo set from the jump misses {miss}`)
+					end
+					-- the other limits: each one stands
+					local function stands(w: BotBrain.World, what: string)
+						local u = BotBrain.assign(w, c.team, never)[c.setter]
+						expect.truthy(u == nil or not u.jumpSet, `{i}: {what} stands`)
+					end
+					local tired = deepCopy(wt)
+					viewOf(tired, c.setter).stamina = Tune.get("Bot.JumpSetReserve")
+						+ BotBrain.jumpSetCost(0)
+						- 1
+					stands(tired, "tired")
+					local far = deepCopy(wt)
+					local v = viewOf(far, c.setter)
+					v.pos = v.pos + Vector3.new(0, 0, if v.pos.Z > 0 then -14 else 14)
+					stands(far, "far")
+					local human = deepCopy(wt)
+					viewOf(human, c.setter).human = true
+					stands(human, "human")
+					stands(reshaped(c, 3.5, 0.3), "low")
+				end
+			end
+		end, flag)
+	end
+	print(
+		string.format(
+			"  [JumpSet] SetByTempo %d: %d worlds, good pass jump sets %d; tight pass %d jump / %d sets (setter at its spot: %d / %d); worst tempo miss %.4f (%d tempo sets)",
+			flag,
+			#caps,
+			standJumps,
+			jumped,
+			tight,
+			waitJumped,
+			waiting,
+			worst,
+			tempos
+		)
+	)
+	expect.truthy(jumped > 0, `tight passes jump set: {jumped} of {tight}`)
+	expect.truthy(
+		waiting >= 8 and waitJumped >= math.ceil(waiting * 0.75),
+		`tight passes to a setter at its spot jump set: {waitJumped} of {waiting}`
+	)
+	if flag == 1 then
+		expect.truthy(tempos > 0, "tempo sets from a jump checked")
+	end
 end
 
 return function(test)
@@ -420,116 +533,33 @@ return function(test)
 		test(
 			`assign (Bot.SetByTempo {flag}): JumpSet 0 = the captured plan; a tight pass is jump set`,
 			function()
-				local caps = capture(flag)
-				expect.truthy(#caps >= 10, `captured set worlds {#caps}`)
-				local jumped, tight, worst, standJumps, tempos = 0, 0, 0, 0, 0
-				-- T-129: the claim is about a setter waiting at its spot. With the 21-stud dive the 12 captured rallies run
-				-- longer, so most captured passes are dive pops and transition balls with the setter out of place
-				-- (jumpSetCandidates turns those down on "move", as before); count the waiting setter's passes on their own.
-				local waitJumped, waiting = 0, 0
-				for i, c in caps do
-					-- flag 0: the plan is the captured one
-					Tune.withOverrides({ ["Bot.SetByTempo"] = flag, ["Bot.JumpSet"] = 0 }, function()
-						sameTasks(BotBrain.assign(deepCopy(c.w), c.team, never), c.tasks, `{i} JumpSet 0`)
-					end)
-					local setter = viewOf(c.w, c.setter)
-					jumpOn(function()
-						-- the captured (good) pass
-						local tk = BotBrain.assign(deepCopy(c.w), c.team, never)
-						if tk[c.setter] and tk[c.setter].jumpSet then
-							standJumps += 1
-						end
-						-- the same pass 3.5 studs tighter
-						local wt = reshaped(c, 3.5, 1)
-						local tasks = BotBrain.assign(deepCopy(wt), c.team, never)
-						local t = tasks[c.setter]
-						if t and t.kind == "set" then
-							tight += 1
-							local wv = viewOf(wt, c.setter)
-							local atSpot = flatDist(wv.pos, BotTeam.setterTarget(wv.side)) <= 2
-							if atSpot then
-								waiting += 1
-								if t.jumpSet then
-									waitJumped += 1
-								end
-							end
-							if t.jumpSet then
-								jumped += 1
-								local ch = t.jumpCharge :: number
-								expect.truthy(ch == 0 or ch == 0.5 or ch == 1, `charge {ch}`)
-								expect.truthy(t.running == false, "standing jump")
-								local vy0 = BotBrain.launchVy(ch, false)
-								local jumpAt = t.jumpAt :: number
-								expect.near(
-									t.pressAt :: number,
-									jumpAt + BotBrain.apexTime(vy0),
-									1e-9,
-									"press at the apex"
-								)
-								expect.near(t.goal.Y, BotBrain.STANDING_Y, 1e-9, "a standing spot")
-								local ball = Trajectory.positionAt(wt.traj, (t.pressAt :: number) + 0.03)
-								expect.near(t.goal.X, ball.X, 1e-4, "under the ball")
-								expect.near(t.goal.Z, ball.Z, 1e-4, "under the ball")
-								expect.truthy(
-									t.goalAt <= jumpAt - ch * Tune.get("Jump.ChargeTime") - 0.05 + 1e-9,
-									"on the spot before the charge"
-								)
-								local miss = jumpSetMiss(wt, setter, t)
-								if miss then
-									tempos += 1
-									worst = math.max(worst, miss)
-									expect.truthy(
-										miss <= SPOT_EPS,
-										`{i}: tempo set from the jump misses {miss}`
-									)
-								end
-								-- the other limits: each one stands
-								local function stands(w: BotBrain.World, what: string)
-									local u = BotBrain.assign(w, c.team, never)[c.setter]
-									expect.truthy(u == nil or not u.jumpSet, `{i}: {what} stands`)
-								end
-								local tired = deepCopy(wt)
-								viewOf(tired, c.setter).stamina = Tune.get("Bot.JumpSetReserve")
-									+ BotBrain.jumpSetCost(0)
-									- 1
-								stands(tired, "tired")
-								local far = deepCopy(wt)
-								local v = viewOf(far, c.setter)
-								v.pos = v.pos + Vector3.new(0, 0, if v.pos.Z > 0 then -14 else 14)
-								stands(far, "far")
-								local human = deepCopy(wt)
-								viewOf(human, c.setter).human = true
-								stands(human, "human")
-								stands(reshaped(c, 3.5, 0.3), "low")
-							end
-						end
-					end, flag)
-				end
-				print(
-					string.format(
-						"  [JumpSet] SetByTempo %d: %d worlds, good pass jump sets %d; tight pass %d jump / %d sets (setter at its spot: %d / %d); worst tempo miss %.4f (%d tempo sets)",
-						flag,
-						#caps,
-						standJumps,
-						jumped,
-						tight,
-						waitJumped,
-						waiting,
-						worst,
-						tempos
-					)
-				)
-				expect.truthy(jumped > 0, `tight passes jump set: {jumped} of {tight}`)
-				expect.truthy(
-					waiting >= 8 and waitJumped >= math.ceil(waiting * 0.75),
-					`tight passes to a setter at its spot jump set: {waitJumped} of {waiting}`
-				)
-				if flag == 1 then
-					expect.truthy(tempos > 0, "tempo sets from a jump checked")
-				end
+				assignRow(flag, 8402)
 			end
 		)
 	end
+	-- T-229 live twin of the flag-1 row: it passes on the T-226 spike as is (seed 8402, 12 rallies: 17 worlds, tight pass
+	-- 12 jump / 17 sets, setter at its spot 12 / 12, 12 tempo sets, worst miss 0.0000).
+	test(
+		"assign (Bot.SetByTempo 1): JumpSet 0 = the captured plan; a tight pass is jump set (live ball)",
+		function()
+			assignRow(1, 8402)
+		end,
+		{ slow = true }
+	)
+	-- T-229 mutant: BotBrain.jumpSetPick always picks the standing set -> no tight pass is jump set, the twin fails.
+	test("T-229 mutation: jumpSetPick always standing fails the flag-1 assign row (live ball)", function()
+		local pick = BotBrain.jumpSetPick
+		BotBrain.jumpSetPick = function(
+			stand: BotBrain.SetPick,
+			_jumps: { BotBrain.SetPick },
+			_why: any
+		): BotBrain.SetPick
+			return stand
+		end :: any
+		local ok = pcall(assignRow, 1, 8402)
+		BotBrain.jumpSetPick = pick
+		expect.equal(ok, false, "the flag-1 assign row fails with no jump set picked")
+	end, { slow = true })
 
 	test(
 		"BotDriver: the jump set's contact is at the apex +- one frame (30 / 60 / 144 fps), standing take-off",
