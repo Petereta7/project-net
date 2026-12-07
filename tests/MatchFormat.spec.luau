@@ -79,6 +79,11 @@ local function wrongServers(lines: { string }): (number, number)
 end
 
 return function(test)
+	-- T-234: scenes found on the charge times before T-234 (0.4 / 0.35 s); live twins on 0.57 s owed (tests/ChargePre234)
+	test = require("./ChargePre234")(test, {
+		"a 2v2 match (seed 4, 30 fps; T-129: seed 2 ends 2-0 with the 21-stud dive): 2-1, sets to 25 / 25 / 15 win by 2, two swaps, replay identical (live ball)",
+		"a 2v2 match (seed 4, 30 fps; T-129: seed 2 ends 2-0 with the 21-stud dive): 2-1, sets to 25 / 25 / 15 win by 2, two swaps, replay identical",
+	})
 	-- T-227: scenes built on the pre-T-227 pass (ArcHeight 16, 52.9 / 16.3); the taller fitted pass changes the play
 	-- (set options, timing, seeds), not the logic these rows check (tests/ReceivePre227)
 	test = require("./ReceivePre227")(test, {

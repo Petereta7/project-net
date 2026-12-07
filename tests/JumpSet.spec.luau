@@ -128,13 +128,16 @@ end
 type Captured = { team: string, w: BotBrain.World, tasks: { [number]: Task }, setter: number }
 -- T-225: keyed by the flag and the live set (a SetT155 row captures on the set before T-225, the others on today's);
 -- T-229: and by the seed and the live spike (a SpikePre226 row captures on the spike before T-226, its twin on today's)
+-- T-234: and by the jump float and the charge times (a ChargePre234 row captures on 0.4 / 0.35 s)
 local cache: { [string]: { Captured } } = {}
 local function cacheKey(flag: number, seed: number): string
 	return `{flag}|{seed}|{Tune.get("Set.MaxSpeed")}|{Tune.get("Set.MaxSpeedLevel")}|{Tune.get("Set.Lift")}|{Tune.get(
 		"Set.BoxUp"
 	)}|{Tune.get("Set.BoxSize.Height")}|{Tune.get("Set.BoxSize.Depth")}|{Tune.get("Spike.MaxSpeed")}|{Tune.get(
 		"BallFeel.Spike.Spin"
-	)}|{Tune.get("BallFeel.Spike.Drag")}`
+	)}|{Tune.get("BallFeel.Spike.Drag")}|{Tune.get("Jump.FloatTime")}|{Tune.get("Jump.FloatGravityCut")}|{Tune.get(
+		"Spike.ChargeTime"
+	)}|{Tune.get("Set.ChargeTime")}|{Tune.get("Receive.ChargeTime")}`
 end
 local function capture(flag: number, seed: number?): { Captured }
 	local sd = seed or 8402
@@ -373,6 +376,10 @@ local function assignRow(flag: number, seed: number)
 end
 
 return function(test)
+	-- T-234: scenes found on the charge times before T-234 (0.4 / 0.35 s); live twins on 0.57 s owed (tests/ChargePre234)
+	test = require("./ChargePre234")(test, {
+		"assign (Bot.SetByTempo 1): JumpSet 0 = the captured plan; a tight pass is jump set (live ball)",
+	})
 	-- T-227: scenes built on the pre-T-227 pass (ArcHeight 16, 52.9 / 16.3); the taller fitted pass changes the play
 	-- (set options, timing, seeds), not the logic these rows check (tests/ReceivePre227)
 	test = require("./ReceivePre227")(test, {

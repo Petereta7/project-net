@@ -63,13 +63,16 @@ end
 type Captured = { team: string, w: BotBrain.World, tasks: { [number]: BotBrain.Task }, setter: number }
 -- T-225: keyed by the flag and the live set (a SetT155 row captures on the set before T-225, the others on today's);
 -- T-229: and by the seed and the live spike (a SpikePre226 row captures on the spike before T-226, its twin on today's)
+-- T-234: and by the charge times (a ChargePre234 row captures on 0.4 / 0.35 s, the others on 0.57 s)
 local cache: { [string]: { Captured } } = {}
 local function cacheKey(flag: number, seed: number): string
 	return `{flag}|{seed}|{Tune.get("Set.MaxSpeed")}|{Tune.get("Set.MaxSpeedLevel")}|{Tune.get("Set.Lift")}|{Tune.get(
 		"Set.BoxUp"
 	)}|{Tune.get("Set.BoxSize.Height")}|{Tune.get("Set.BoxSize.Depth")}|{Tune.get("Spike.MaxSpeed")}|{Tune.get(
 		"BallFeel.Spike.Spin"
-	)}|{Tune.get("BallFeel.Spike.Drag")}|{Tune.get("Jump.FloatTime")}|{Tune.get("Jump.FloatGravityCut")}`
+	)}|{Tune.get("BallFeel.Spike.Drag")}|{Tune.get("Jump.FloatTime")}|{Tune.get("Jump.FloatGravityCut")}|{Tune.get(
+		"Spike.ChargeTime"
+	)}|{Tune.get("Set.ChargeTime")}|{Tune.get("Receive.ChargeTime")}`
 end
 local function capture(flag: number, seed: number?): { Captured }
 	local sd = seed or 8402
@@ -287,6 +290,10 @@ local function assignRow(flag: number, seed: number)
 end
 
 return function(test)
+	-- T-234: scenes found on the charge times before T-234 (0.4 / 0.35 s); live twins on 0.57 s owed (tests/ChargePre234)
+	test = require("./ChargePre234")(test, {
+		"assign (Bot.SetByTempo 1): the bot setter sets the called tempo (or the first feasible fall-back) to the called spot within 0.5 studs (live ball)",
+	})
 	-- T-226: rows replaying scenes / log cases / MatchSim counts found on the spike before T-226 (tests/SpikePre226)
 	test = require("./SpikePre226")(test, {
 		"assign (Bot.SetByTempo 1): the bot setter sets the called tempo (or the first feasible fall-back) to the called spot within 0.5 studs",

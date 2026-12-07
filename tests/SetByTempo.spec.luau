@@ -92,6 +92,10 @@ local function shortSetMutants(test: any, what: string, body: (boolean) -> ())
 end
 
 return function(test)
+	-- T-234: scenes found on the charge times before T-234 (0.4 / 0.35 s); live twins on 0.57 s owed (tests/ChargePre234)
+	test = require("./ChargePre234")(test, {
+		"R-148 MatchSim, Bot.SetByTempo 1, tired team A (stamina 0, no regen) vs a fast Zone team B: every tempo set passes its target at its real power (live ball)",
+	})
 	-- T-227: scenes built on the pre-T-227 pass (ArcHeight 16, 52.9 / 16.3); the taller fitted pass changes the play
 	-- (set options, timing, seeds), not the logic these rows check (tests/ReceivePre227)
 	test = require("./ReceivePre227")(test, {
@@ -332,12 +336,12 @@ return function(test)
 	end)
 
 	test(
-		"A-116 step 2: fullHitY is the full spike's hand from Config (18.41 today), above setHitY",
+		"A-116 step 2: fullHitY is the full spike's hand from Config (18.81 today), above setHitY",
 		function()
 			local full = BotBrain.fullHitY()
 			-- A-116's hand-solved number (g 196.2, FloatTime 0.49, cut 0.5, Spike.ChargeTime 0.4) was 18.79; T-235 (FloatTime
-			-- 1.085, cut 0.487: the standing full jump rises slower, so 0.4 s after take-off the hand is lower) 18.41
-			expect.near(full, 18.41, 0.01, "full-spike hand")
+			-- 1.085, cut 0.487) 18.41; T-234 (Spike.ChargeTime 0.57 s: the hand past the standing apex, in the float) 18.81
+			expect.near(full, 18.81, 0.01, "full-spike hand")
 			expect.truthy(full > BotBrain.setHitY() + 3, "well above the half-charge hand")
 			expect.near(
 				full,

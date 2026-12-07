@@ -545,7 +545,7 @@ BotBrain._noStickyForTests = false
 -- (attackAt rejects nil and a short tau alike). The bisection's answer stays within ta / 2^30 above the root (rise
 -- increases on [0, ta]), so when the rise at minTau - 1e-6 already reaches `need` (or that time is past the apex) its
 -- answer is below minTau: one rise instead of the 30 bisection steps.
-local function contactTau(
+local function risingContactTau(
 	vy0: number,
 	ta: number,
 	apexRise: number,
@@ -564,17 +564,94 @@ local function contactTau(
 	return risingTimeWith(vy0, ta, apexRise, need, w, c)
 end
 
+-- T-234 / A-233 (Bot.DescentSpike): a full-charge contact after the apex, in the float, for a jump that lands `land` s
+-- after take-off. From `from` = max(minTau, ta) the hand only falls: when it is still at or above `need` there, the
+-- falling-branch time whose rise is `need` (bisection on [from, land]); when it is already below `need` but within
+-- APEX_REACH of it, `from` itself (the ball just above the hand, the apex step's band). nil = the hand is more than
+-- APEX_REACH below the ball by then, the jump lands first, or the ball is at / under the standing hand (need <= 0).
+local function descentTau(
+	vy0: number,
+	ta: number,
+	land: number,
+	need: number,
+	w: number,
+	c: number,
+	minTau: number
+): number?
+	local from = math.max(minTau, ta)
+	if need <= 0 or from >= land then
+		return nil
+	end
+	local g = BotBrain.G
+	local hand = JumpMath.riseAfter(vy0, from, g, w, c)
+	if hand < need then
+		return if need - hand <= BotBrain.APEX_REACH then from else nil
+	end
+	local lo, hi = from, land
+	for _ = 1, 30 do
+		local m = (lo + hi) / 2
+		if JumpMath.riseAfter(vy0, m, g, w, c) > need then
+			lo = m
+		else
+			hi = m
+		end
+	end
+	return lo
+end
+
+-- Mutation hook (tests only): descentTau never answers (the pre-T-234 contacts with Bot.DescentSpike 1).
+BotBrain._noDescentForTests = false
+
+-- planAttack's contact time: the rising branch / apex (risingContactTau); with `descent` (a full-charge scan with
+-- Bot.DescentSpike, T-234) a contact that comes before `minTau` there is looked for after the apex (descentTau).
+local function contactTau(
+	vy0: number,
+	ta: number,
+	apexRise: number,
+	need: number,
+	w: number,
+	c: number,
+	minTau: number,
+	land: number?
+): number?
+	local tau = risingContactTau(vy0, ta, apexRise, need, w, c, minTau)
+	if land == nil or (tau and tau >= minTau) or BotBrain._noDescentForTests then
+		return tau
+	end
+	return descentTau(vy0, ta, land, need, w, c, minTau)
+end
+
+-- T-234 / A-233: whether full-charge attack scans may meet the ball after the apex (Bot.DescentSpike).
+function BotBrain.descentSpikeOn(): boolean
+	return Tune.get("Bot.DescentSpike") >= 0.5
+end
+
 -- R-176: the numbers attackAt reads per charge that don't depend on the contact (launch speed, apex time and rise, the
 -- float window / cut, the Tune reads), read once per scan instead of once per grid step and charge. Built from the
 -- same calls, so attackAt's answers are unchanged.
-type AttackJump = { charge: number, vy0: number, ta: number, apexRise: number }
-type AttackCtx = { jumps: { AttackJump }, w: number, c: number, sprint: number, chargeTime: number }
-local function attackCtx(running: boolean): AttackCtx
+-- T-234: `descent` = this scan may meet the ball after the apex (a full-charge scan with Bot.DescentSpike); each
+-- jump's `land` (its air time) bounds that search.
+type AttackJump = { charge: number, vy0: number, ta: number, apexRise: number, land: number }
+type AttackCtx = {
+	jumps: { AttackJump },
+	w: number,
+	c: number,
+	sprint: number,
+	chargeTime: number,
+	descent: boolean,
+}
+local function attackCtx(running: boolean, descent: boolean?): AttackCtx
 	local jumps: { AttackJump } = {}
 	for i, charge in CHARGES do
 		local vy0 = BotBrain.launchVy(charge, running)
 		local ta = BotBrain.apexTime(vy0)
-		jumps[i] = { charge = charge, vy0 = vy0, ta = ta, apexRise = BotBrain.rise(vy0, ta) }
+		jumps[i] = {
+			charge = charge,
+			vy0 = vy0,
+			ta = ta,
+			apexRise = BotBrain.rise(vy0, ta),
+			land = BotBrain.airTime(vy0),
+		}
 	end
 	return {
 		jumps = jumps,
@@ -582,6 +659,7 @@ local function attackCtx(running: boolean): AttackCtx
 		c = BotBrain.cut(),
 		sprint = Tune.get("Movement.SprintSpeed"),
 		chargeTime = Tune.get("Jump.ChargeTime"),
+		descent = descent == true,
 	}
 end
 
@@ -589,8 +667,15 @@ end
 -- only once its spike has the full charge (Spike.ChargeTime after take-off); without it the running apex's rising
 -- branch can meet the set ~0.23 s up, at ~0.58 charge. planAttack's shortest air time to the contact. (T-171.1: the
 -- always-on Bot.RunFullSpike probe was KILLED and deleted.)
+-- T-234 / A-233: with Bot.DescentSpike a standing full-charge scan exists too (the wait for the full charge).
 local function attackMinTau(running: boolean, serve: boolean, fullSpike: boolean?): number
-	return if running and not serve and fullSpike then math.max(0.12, Tune.get("Spike.ChargeTime")) else 0.12
+	local full = fullSpike and not serve and (running or BotBrain.descentSpikeOn())
+	return if full then math.max(0.12, Tune.get("Spike.ChargeTime")) else 0.12
+end
+
+-- T-234: whether a scan meets the ball after the apex: a full-charge attack scan with Bot.DescentSpike.
+local function scanDescent(serve: boolean, fullSpike: boolean?): boolean
+	return fullSpike == true and not serve and BotBrain.descentSpikeOn()
 end
 
 -- planAttack's pick at one contact time `tc` with the ball at `ball`: the first charge (0, 0.5, 1) whose jump meets it
@@ -627,7 +712,16 @@ local function attackAt(
 	if rootOk and math.abs(root.Z) <= Court.halfWidth() + BotBrain.ATTACK_SIDE_SLACK then
 		for _, jump in ctx.jumps do
 			local charge = jump.charge
-			local tau = contactTau(jump.vy0, jump.ta, jump.apexRise, need, ctx.w, ctx.c, minTau)
+			local tau = contactTau(
+				jump.vy0,
+				jump.ta,
+				jump.apexRise,
+				need,
+				ctx.w,
+				ctx.c,
+				minTau,
+				if ctx.descent then jump.land else nil
+			)
 			if tau and tau >= minTau then
 				-- T-104: a running attack (not the jump serve) lets go of the input at take-off: the measured carry
 				local release = running and not serve
@@ -748,7 +842,7 @@ local function scanAttack(
 	local step = BotBrain.ATTACK_STEP
 	local tc = now + BotLimits.reaction() + 0.2 + (phase or 0)
 	local minTau = attackMinTau(running, serve, fullSpike)
-	local ctx = attackCtx(running)
+	local ctx = attackCtx(running, scanDescent(serve, fullSpike))
 	while tc < untilT - BotBrain.SCAN_TAIL do
 		local plan = attackAt(b, scanBall(traj, tc), tc, now, facing, running, serve, margin, minTau, ctx)
 		if plan then
@@ -852,6 +946,33 @@ type Scan = (
 	number?,
 	boolean?
 ) -> AttackPlan?
+-- T-234 / A-233 (Bot.DescentSpike): a chosen plan that is not a full spike waits for the full charge (the same kind's
+-- full-charge scan, which may meet the ball after the apex) when that contact is at most Bot.RunTie lower: the
+-- runBeatsStand height gate. Returns (the plan, whether it is a full-charge plan). Flag 0: the plan as chosen.
+local function waitForFull(
+	scan: Scan,
+	b: BotView,
+	traj: Trajectory.Trajectory,
+	now: number,
+	untilT: number,
+	facing: Vector3,
+	phase: number?,
+	pick: AttackPlan?
+): (AttackPlan?, boolean)
+	if pick == nil or not BotBrain.descentSpikeOn() or BotBrain.attackQuality(pick) >= 1 then
+		return pick, false
+	end
+	local full = scan(b, traj, now, untilT, facing, pick.running, false, nil, phase, true)
+	if
+		full
+		and Trajectory.positionAt(traj, full.tc).Y
+			>= Trajectory.positionAt(traj, pick.tc).Y - Tune.get("Bot.RunTie")
+	then
+		return full, true
+	end
+	return pick, false
+end
+
 local function chooseAttack(
 	scan: Scan,
 	b: BotView,
@@ -863,16 +984,16 @@ local function chooseAttack(
 ): (AttackPlan?, boolean)
 	local stand = scan(b, traj, now, untilT, facing, false, false, nil, phase)
 	if Tune.get("Bot.RunAttack") < 0.5 then
-		return stand, false
+		return waitForFull(scan, b, traj, now, untilT, facing, phase, stand)
 	end
 	local run = scan(b, traj, now, untilT, facing, true, false, nil, phase)
 	if run == nil then
-		return stand, false
+		return waitForFull(scan, b, traj, now, untilT, facing, phase, stand)
 	elseif stand == nil then
-		return run, false
+		return waitForFull(scan, b, traj, now, untilT, facing, phase, run)
 	end
 	if BotBrain.runBeatsStand(traj, run, stand) then
-		return run, false
+		return waitForFull(scan, b, traj, now, untilT, facing, phase, run)
 	end
 	if Tune.get("Bot.RunRetryFull") >= 0.5 and BotBrain.attackQuality(run) < 1 then
 		local full = scan(b, traj, now, untilT, facing, true, false, nil, phase, true)
@@ -880,7 +1001,7 @@ local function chooseAttack(
 			return full, true
 		end
 	end
-	return stand, false
+	return waitForFull(scan, b, traj, now, untilT, facing, phase, stand)
 end
 
 -- R-109: the hitter's run / stand choice as the defence can see it: chooseAttack on the canonical tc grid (offset 0)
@@ -3069,8 +3190,12 @@ local function readPick(
 ): (number?, Vector3?, number?, string?)
 	local tRun, pRun, tStand, pStand = r.tRun, r.pRun, r.tStand, r.pStand
 	if visible and (tRun or tStand) then
-		local seen, _, canon = BotBrain.attackKind(o, traj, now, untilT, facing)
-		if seen == "run" and tRun and pRun then
+		local seen, full, canon = BotBrain.attackKind(o, traj, now, untilT, facing)
+		if full and canon and BotBrain.descentSpikeOn() then
+			-- T-234 (Bot.DescentSpike): the hitter waits for its full charge (visible inputs only): the read's own
+			-- contact (an apex model) would come before it, so the canonical plan's contact is read
+			return canon.tc, Trajectory.positionAt(traj, canon.tc), BotBrain.attackQuality(canon), seen
+		elseif seen == "run" and tRun and pRun then
 			return tRun, pRun, r.powRun, "run"
 		elseif seen == "stand" and tStand and pStand then
 			return tStand, pStand, r.powStand, "stand"
@@ -4511,8 +4636,8 @@ function BotBrain.setHitY(): number
 end
 
 -- A-116 step 2: the full spike's hand: a full-charge standing jump's hand when a full spike charge (Spike.ChargeTime)
--- has been held since take-off (18.8 studs at today's Config). The set-by-tempo target (Bot.SetByTempo 1), capped by
--- the set's reach (BotBrain.tempoTarget).
+-- has been held since take-off (T-234: 0.57 s, past the standing apex; HumanSet.spec prints the height). The
+-- set-by-tempo target (Bot.SetByTempo 1), capped by the set's reach (BotBrain.tempoTarget).
 function BotBrain.fullHitY(): number
 	return BotBrain.STANDING_Y
 		+ Tune.get("Spike.HandUp")

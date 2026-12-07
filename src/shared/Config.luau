@@ -203,7 +203,7 @@ local Config = {
 	},
 
 	Receive = {
-		ChargeTime = 0.35, -- GDD 3.4, seconds for charge 0 -> 1
+		ChargeTime = 0.57, -- T-234 human 2:05 AM Dec 7 (measured): full receive charge in 0.57 s (was 0.35); GDD 3.4, seconds for charge 0 -> 1
 		MaxAngularErrorDegrees = 22, -- GDD 3.4 / T-016 (was 35), error at charge 0 (scaled by 1 - charge)
 		ShortDistance = 18.3, -- T-227 human (9:33 AM Dec 6): full power looking straight down from our baseline lands on our back middle (0.3 x halfLength = 18.3; tools/receive_fit) (was 16.3); T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 12); T-040 human: court 1.5x (was 8); GDD 3.4 / T-015, studs, pass distance with the camera pitched fully up or down
 		LongDistance = 83.333, -- T-227 human (9:21 AM Dec 6): full power, level, from our baseline lands 2 behind their 10-ft line (4 / 3 x halfLength + 2 = 83.333; tools/receive_fit) (was 52.9); T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 39); T-040 human: court 1.5x (was 26); GDD 3.4 / T-015, studs, pass distance with a level camera
@@ -250,7 +250,7 @@ local Config = {
 		TargetAboveNet = 4, -- T-018 TUNE, studs, the set target is this far above the net top (a hittable point)
 		-- T-096 part 1b (GDD 3.5, human 8:12 PM): a Set request with `setCharge` leaves along the full camera look (R mirrors
 		-- the horizontal part) at lerp(MinSpeed, MaxSpeed, charge) x power (TouchMath.buildSet). No apex / pitch tables.
-		ChargeTime = 0.35, -- T-096 TUNE, s: hold F / R this long for a full set charge (0 -> 1)
+		ChargeTime = 0.57, -- T-234 human 2:05 AM Dec 7 (measured, was 0.35); T-096: s, hold F / R this long for a full set charge (0 -> 1)
 		MinSpeed = 33.4, -- T-155 TUNE (was 20, T-096 part 1b), studs/s at charge 0 (a tap): straight up rises 6.6 studs = 1.3 x CharacterHeight above contact and is back at the hands in 0.96 s at TimeScale 0.85 (the tap-set clip; one-ball feel g 80, drag 0.2; tools/ball_fit)
 		MaxSpeed = 94.936, -- T-225 fit (tools/set_fit), was 63.5: the full speed for a look at / above LiftFade. T-155 TUNE (was 56: human 2:05 PM Nov 30, Q-066 (c) 51 -> 56), studs/s at charge 1: on the one-ball feel (g 80, drag 0.2) a 45° look still lands ~43.7 studs away at the contact height (43.6 at 56 on the old Set feel) and the outside pin is reachable at High (62.4 of 63.5)
 		-- T-225 (human 9:13 / 9:17 / 9:27 AM Dec 6, GDD 3.5): the set rises a little above the look: launch pitch = look
@@ -268,7 +268,7 @@ local Config = {
 	},
 
 	Spike = {
-		ChargeTime = 0.4, -- GDD 3.6, seconds for charge 0 -> 1
+		ChargeTime = 0.57, -- T-234 human 2:05 AM Dec 7 (measured): full spike charge in 0.57 s (was 0.4); GDD 3.6, seconds for charge 0 -> 1
 		HitboxRadius = 5, -- GDD 3.6, sphere around raised hand
 		HandUp = 3, -- T-019 TUNE, studs, hitbox centre = root part + up x this ...
 		HandForward = 1, -- T-019 TUNE, studs, ... + horizontal facing x this (the raised hitting hand)
@@ -850,6 +850,8 @@ local Config = {
 		RunSpeedTie = 0.05, -- A-077 item 1 TUNE (0..0.6; 0.6 > the widest gap 1 - MinSpeed / MaxSpeed = 0.57, so the gate never binds = the T-104 part 1 choice): the running plan wins only when its spike quality (spike speed at contact / Spike.MaxSpeed, charge held from take-off) is at most this below the standing one's (and Bot.RunTie holds)
 		-- FLAG B made:A-077 decide:A-077 rule:A-077 state:FLIPPED
 		RunRetryFull = 1, -- A-077 item 1 TUNE (default 1, measured: 60 x set b91d744b vs 956c1ba0 at 0, side-out 60.2 vs 60.1, running 10.1 vs 9.5 %): 1 = a running plan that loses on spike quality is searched again with a full spike charge (its later contact) before standing wins
+		-- FLAG B made:T-234 decide:A-233 rule:A-108 state:BUILT
+		DescentSpike = 0, -- T-234 / A-233 TUNE switch: 1 = a full-charge attack scan (the RunRetryFull retry, and a standing one) may meet the ball after its jump's apex, in the float (BotBrain.contactTau: the falling-branch time >= Spike.ChargeTime, or that time when the hand is within APEX_REACH below the ball), and a hitter whose plan is not a full spike waits for the full charge when that contact is at most Bot.RunTie lower (the human's spike: charge from take-off, full after 0.57 s, past every apex); 0 = contacts on the rising branch or at the apex only (before T-234)
 		-- R-063 fix 1: receive by the box, not the root. The planner samples the ball's path through the receive box's height
 		-- band and plans the nearest root that puts the ball in the box (BotBrain.receiveRoot / receiveIntercept).
 		-- FLAG B made:R-063 decide:A-085 rule:A-085 state:FLIPPED

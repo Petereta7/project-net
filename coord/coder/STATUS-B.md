@@ -3357,3 +3357,61 @@ Human (2:10 AM PST Dec 7): "a non moving full power jump keeps me in the air for
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (1504 s; full: 321 of 321 specs reached; 3498 passed + 164 cached +
   2 pending = 3664). `tools/default_hash.txt` re-recorded (e24ba845, inputs 74fe1d1dd25a).
 - **Next (B):** T-234 + `Bot.DescentSpike` (A-233), its 17 scene rows re-pinned on this jump, then T-236 part B.
+
+### T-234 + `Bot.DescentSpike` — DONE: charge 0.57 s for spike / set / receive; bots may spike in the float (flag BUILT at 0 by A-108's rule) (Coder B)
+Human (2:05 AM PST Dec 7): "it takes 0.57 seconds to charge spike set and receive to full". A-233: bots may meet the ball after the apex.
+- **Charge (Config):** `Spike.ChargeTime` 0.4, `Set.ChargeTime` 0.35, `Receive.ChargeTime` 0.35 → **0.57** (comment "T-234 human 2:05 AM
+  Dec 7 (measured)"). `Jump.ChargeTime` 0.5 and the toss 0.8 unchanged. Every reader goes through Tune (`TouchMath.spikeCharge` /
+  `setCharge` / `receiveCharge` (4468e75), the bots' charge leads, `fullHitY`); `src` has no literal and no direct `Config.*.ChargeTime`
+  read (grep: comments only).
+- **On today's jump (T-235), every apex comes before 0.57 s:** standing tap / half / full 0.373 / 0.446 / **0.508**, running 0.423 /
+  0.486 / **0.542** s; at 0.57 s the full jumps' hands are 0.192 (standing) / 0.039 (running) below the apex; landings 0.746–1.085 s.
+- **`fullHitY` (A-233 (2)): 18.41 → 18.81** (the hand 0.57 s after a full standing take-off, now in the float just past the apex);
+  `humanHitY` 22.17 → **22.57** (T-223's set height for a human hitter follows it).
+- **`Bot.DescentSpike` (A-233 (1); Config + TuneList 0 / 1, `FLAG B made:T-234 decide:A-233 rule:A-108 state:BUILT`)**, BotBrain:
+  - `contactTau` = the old rising / apex time (`risingContactTau`, unchanged) and, on a **full-charge scan with the flag**, when that
+    comes before `minTau`: pure `descentTau`: from max(minTau, apex) the hand only falls, so the falling-branch time whose rise is the
+    ball's need (bisection to the landing), or that start time itself when the hand is at most `APEX_REACH` below the ball; nil when
+    lower than that, after landing, or need <= 0. `attackCtx` carries each jump's `land` + `descent`; `attackMinTau` gives a
+    **standing** full-charge scan too with the flag.
+  - `waitForFull` in `chooseAttack`: a chosen plan that is not a full spike becomes the same kind's full-charge plan when that contact
+    is at most `Bot.RunTie` lower (the runBeatsStand height gate); the `RunRetryFull` retry uses the descent scan as is.
+  - Reader (`readPick`, R-109): with the flag, a hitter `attackKind` says waits (full) is read at the canonical plan's contact (visible
+    inputs only), not the read's apex model (earlier than the real contact).
+  - Hook `BotBrain._noDescentForTests` (the mutant).
+- **What the flag does on the RunAttack grid (378 sets, `tests/DescentSpike.spec`):** 743 full-charge plans, all after the apex, each a
+  full spike with the hand within 0..APEX_REACH below the ball before landing (flag 0 / mutant: 0). **But the wait rarely binds:** a
+  full-charge contact is later on a falling set, median **2.3 studs** lower (p10 0.8, p90 4.4; 0.10 s later) than the chosen plan's, vs
+  `Bot.RunTie` 0.25, so **7 of 378** plans wait; the `RunRetryFull` retry has 36 candidates and rescues **0** (2.1–5.5 studs under
+  the standing contact). Bots' spike quality at contact (chosen plans): p10 0.70 / median **0.90** / p90 0.97 of MaxSpeed.
+- **Measure (60 × set × 4 phases, seeds 8500–8559, `--metrics-only`):**
+  - **T-234 charge, flag 0** (`.cache/sweeps/t234c0`, new default) vs T-235's e24ba845 (`t235new`, 30 sets: not paired, the base
+    stopped at look 3): side-out **91.2 → 65.1**, first-ball side-out **87.4 → 45.8**, dig **13.9 → 44.1**, kill **74.5 → 42.9**,
+    pass quality 0.791 → 0.810. 0 invariant fails, 0 rejected touches. Reading: every bot spike is 0.70–0.97 of MaxSpeed instead of
+    full, so the defence digs three times as often; the attack loses most of what T-226 / T-235 gave it.
+  - **Flag 1 vs flag 0** (`t234d1`, `--early-stop default`, paired, ran all 6 looks): side-out **−1.0** (95 % CI [−2.0, 0.1]; no verdict
+    at ±1.5), kill +0.8 [0.1, 1.5] (SAME within ±2 at look 4), dig −0.5 (SAME at look 4), first-ball −0.1, pass 0.000; 0 invariant
+    fails. **A-108's rule (flip only if side-out does not fall): the estimate falls, so `Bot.DescentSpike` stays BUILT at 0.**
+    The flag is small because the RunTie gate lets few plans wait (above); a wider gate for the wait (its own Tune) is the lever if
+    the Architect / human wants bots at full power in the float. Proposal, not built.
+- **Hash:** `default_hash --record` → **3935439d** (was e24ba845; inputs 2162b83740a2). Flag 1 p0 would be d0006ca2.
+- **Rows:** `tests/TouchMath.spec` "T-234: spike, set and receive are full after 0.57 s held, half at 0.285 s" (each reads its tune; one
+  60 fps frame short not full; the old hold not full; Jump / toss unchanged; **mutation: any one back to its old value fails**);
+  `tests/HumanSet.spec` "T-234: fullHitY / humanHitY follow Spike.ChargeTime 0.57 s" (prints 18.8081, 22.5706); literal pins
+  SetByTempo 18.81, SetTempo half 0.285, SetInput's 144 fps hold past the 0.57 s charge, TouchMath T-052 0.285.
+  **New `tests/DescentSpike.spec` (7 rows):** flag BUILT 0 / TuneList 0..1 step 1; every apex before 0.57 s (prints the table above);
+  flag 1 full-charge plans after the apex (full, hand band, before landing); RunRetryFull: 0 plans at flag 0 / mutant, 365 after the
+  apex at 1, each candidate decided by the height gate alone; the wait (7 wait, 371 kept, mutant 0); flag 0 = the pre-T-234 choice
+  rebuilt from planAttack on all 378 sets; the reader reads 7 waiting hitters at their contact.
+- **Re-pinned once (A-233 (3)): new `tests/ChargePre234`** (composable, like JumpPre235): Spike 0.4 / Set 0.35 / Receive 0.35 for the
+  **16 rows** whose scenes / seeds were found on the old charge: BlockAudit (live), QuickCommit A-151 trade-off, RunAttack ×2 (A-077
+  rescue, R-184 item 1), TakeoffContact A-153(b) flag 1, ThreatRead ×3 (R-184 mid0.3, A-155 mutation, R-184 contrast), MatchLog ×3
+  (R-070 regression + contrast, R-074 / R-065 ownersMiss), SetByTempo R-148 (live), MatchFormat 2v2 ×2, JumpSet assign (live), SetCall
+  assign (live). Test caches keyed by the charge times (+ the float for JumpSet): SetCall, JumpSet, BlockAudit (BlockAudit's live row
+  read a 0.57 s recording through the old key). **Live twins on 0.57 s are owed** for these 16 plus JumpPre235's 13 (one T-229-style
+  pass; I'd queue it as one item).
+- **Studio owed (lane A):** hold LMB from take-off on a full running jump: the charge bar fills at 0.57 s, after the apex; F / R set and
+  the bump bar full at 0.57 s.
+- **Checks:** `lune run tools/check_all --full` **PASS: all 7 checks** (1712 s; 3687 passed + 2 pending = the plain count); after the rebases onto C's 077ffb0 (T-239 / A-230 Config, T-240) and 188f4ca (A's T-213 part A HighReceive keys): `default_hash --record` again **3935439d** (inputs 07922f058603), `check_all` **PASS: all 7 checks** (1698 s); default hash
+  3935439d → 3935439d.
+- **Next (B):** T-236 part B (every Quick at full power; C's solver is in).

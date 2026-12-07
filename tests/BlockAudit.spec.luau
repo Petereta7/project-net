@@ -12,6 +12,7 @@
 local Config = require("../src/shared/Config")
 local MatchLog = require("../src/shared/MatchLog")
 local MatchRecord = require("./MatchRecord")
+local Tune = require("../src/shared/Tune")
 local expect = require("./expect")
 
 local RALLIES = 12
@@ -40,11 +41,15 @@ local function record(scene: Scene, audit: boolean): { string }
 end
 
 local cache: { [string]: { on: { string }, off: { string } } } = {}
+-- T-234: keyed by the charge times too (a ChargePre234 row records on 0.4 / 0.35 s, the others on 0.57 s)
 local function runs(scene: Scene): { on: { string }, off: { string } }
-	local c = cache[scene.key]
+	local key = `{scene.key}|{Tune.get("Spike.ChargeTime")}|{Tune.get("Set.ChargeTime")}|{Tune.get(
+		"Receive.ChargeTime"
+	)}`
+	local c = cache[key]
 	if not c then
 		c = { on = record(scene, true), off = record(scene, false) }
-		cache[scene.key] = c
+		cache[key] = c
 	end
 	return c :: any
 end
@@ -58,6 +63,10 @@ local function vec(v: any): Vector3
 end
 
 return function(test)
+	-- T-234: scenes found on the charge times before T-234 (0.4 / 0.35 s); live twins on 0.57 s owed (tests/ChargePre234)
+	test = require("./ChargePre234")(test, {
+		"each audit line is the server's touch (wipe band, launch, inside the inflated box, a real arc) (live ball)",
+	})
 	-- T-226: rows replaying scenes / log cases / MatchSim counts found on the spike before T-226 (tests/SpikePre226)
 	test = require("./SpikePre226")(test, {
 		"recording only (blockAudit on = off once the audit lines are out; one after every Block)",

@@ -92,6 +92,11 @@ local function apexOf(charge: number, running: boolean): number
 end
 
 return function(test)
+	-- T-234: scenes found on the charge times before T-234 (0.4 / 0.35 s); live twins on 0.57 s owed (tests/ChargePre234)
+	test = require("./ChargePre234")(test, {
+		"A-077 item 1: default choice never takes a weaker spike; RunRetryFull rescues runs with a full spike",
+		"R-184 item 1: a run kind the offset grid steps over keeps running (the canonical plan)",
+	})
 	-- T-235: constructed scenes placed on the jump float before T-235 (the hitter x where all six lose the gate; the run contacts between two grid points) (tests/JumpPre235)
 	test = require("./JumpPre235")(test, {
 		"R-093: a running plan that loses the hitter's spike-quality gate is read standing",

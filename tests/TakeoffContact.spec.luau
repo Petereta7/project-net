@@ -144,6 +144,10 @@ return function(rawTest)
 	local test = require("./JumpPre235")(flagTest :: any, {
 		"A-153(b): every scene's take-off read lands on the real contact (quick included)",
 	})
+	-- T-234: scenes found on the charge times before T-234 (0.4 / 0.35 s); live twins on 0.57 s owed (tests/ChargePre234)
+	test = require("./ChargePre234")(test, {
+		"A-153(b) flag 1: the middle's Quick meets a box on the read crossing (touch owed to A-151b)",
+	})
 
 	rawTest("A-153(b): flag 0 (the default) keeps the flat pass even with the seen jump", function()
 		local h = hitter(BotBrain.launchVy(1, true))

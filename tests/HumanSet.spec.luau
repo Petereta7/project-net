@@ -556,6 +556,34 @@ return function(test)
 		end
 	)
 
+	-- T-234: the full spike's hand is where a full-charge standing jump's hand is once a full spike charge has been held
+	-- since take-off: 0.57 s (the human's measured charge), so the human hitter's set height follows Spike.ChargeTime.
+	test("T-234: fullHitY / humanHitY follow Spike.ChargeTime 0.57 s", function()
+		local function handAt(t: number): number
+			return BotBrain.STANDING_Y
+				+ Tune.get("Spike.HandUp")
+				+ BotBrain.rise(BotBrain.launchVy(1, false), t)
+		end
+		expect.near(BotBrain.fullHitY(), handAt(0.57), 1e-9, "the hand 0.57 s after a full standing take-off")
+		expect.near(
+			BotBrain.humanHitY(),
+			handAt(0.57) + Tune.get("Spike.HitboxRadius") - clearance(),
+			1e-9,
+			"humanHitY"
+		)
+		print(
+			string.format(
+				"    fullHitY %.4f (at the old 0.4 s: %.4f), humanHitY %.4f",
+				BotBrain.fullHitY(),
+				handAt(0.4),
+				BotBrain.humanHitY()
+			)
+		)
+		Tune.withOverrides({ ["Spike.ChargeTime"] = 0.4 }, function()
+			expect.near(BotBrain.fullHitY(), handAt(0.4), 1e-9, "reads Spike.ChargeTime live")
+		end)
+	end)
+
 	test("T-223 height: the top of the spike sphere at the full jump's hand, the ball inside it", function()
 		local top = BotBrain.humanHitY()
 		local r = Tune.get("Spike.HitboxRadius")
