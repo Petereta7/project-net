@@ -8,9 +8,10 @@
 --     opened, the test input lock, a freeze) closes the wheel without a call. While the wheel is open the camera
 --     doesn't turn (CameraController:HoldTurn).
 --   * The server answers the caller's team only: { active } (SetCallRules.parseActive) -> a marker at SetCall.marker:
---     T-230, the floor under the bot setter's planned point (the depth it picked, re-sent when it re-aims); before the
---     setter has planned (or with a human setter) SetCall.target at the caller's root, re-placed every frame so it
---     tracks him sideways; on "Called X → no set" the label only. The label reads "Name: Quick" (or the bot setter's
+--     T-230, the disc on the floor under the bot setter's planned point (the depth it picked, re-sent when it
+--     re-aims); T-237: while the call waits (no setter plan yet, a human setter, "Called X → no set") the label only,
+--     over SetCall.target on our own court at the caller's lateral, re-placed every frame so it tracks him sideways.
+--     The call can be made at any moment of a match (no client-side window). The label reads "Name: Quick" (or the bot setter's
 --     "Called Quick → Medium"); { cleared } hides it; { refused } (to the caller) -> a toast (SetCallRules.REASON_TEXT).
 --
 -- Debug bridge (Studio only): ReplicatedStorage.NetDebugClient.SetCallDebug BindableFunction (command, a, b):

@@ -1036,7 +1036,8 @@ local function swapSides()
 	serverIdx = SideSwap.exchange(serverIdx)
 	state.recSets = SideSwap.exchange(state.recSets)
 	state.planState.key = nil
-	-- T-136 part 2's calls are keyed by side label: a call never outlives its rally, so none crosses a swap
+	-- T-136 part 2's calls are keyed by side label: drop them here; T-237: a call can wait across rallies, so
+	-- SetCallService (followSwap) hands the human team's call back under its new label
 	table.clear(state.calls)
 	table.clear(state.callDirty)
 	ReplayService:SetHumanTeam(humanTeam)
@@ -2921,7 +2922,10 @@ end
 -- T-136 part 2: the server's call state (part 1, lane A) hands the bots `team`'s active call here: `call` = the caller's
 -- UserId + tempo (SetCall.valid), nil = the call cleared (set touch, dead ball, side-out: part 1's rules). The bot
 -- setter on that team uses it for its next set (BotBrain.callSet); a change re-plans that team on the live ball.
-function BotService:SetCall(team: string, call: SetCall.Call?)
+-- T-237: a call can come at any moment and wait for the team's next set; `replanLive` false (SetCallRules.replanNow: the
+-- call can't change the live ball's plan) only stores it for the next plan, so a call during their possession doesn't
+-- re-plan our defence. nil / true = re-plan as before.
+function BotService:SetCall(team: string, call: SetCall.Call?, replanLive: boolean?)
 	if call and not SetCall.valid(call.tempo) then
 		return
 	end
@@ -2930,7 +2934,9 @@ function BotService:SetCall(team: string, call: SetCall.Call?)
 		return
 	end
 	(state.calls :: { [string]: SetCall.Call? })[team] = call
-	state.callDirty[team] = true
+	if replanLive ~= false then
+		state.callDirty[team] = true
+	end
 end
 
 -- T-136 part 1: what SetCallService's call window reads about `player` (SetCallRules.Context without the ball's side):

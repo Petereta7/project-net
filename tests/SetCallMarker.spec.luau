@@ -323,7 +323,7 @@ return function(test)
 	end)
 
 	test(
-		"T-230: no set -> the label only; no call -> no info, no marker; before the setter plans -> SetCall.target",
+		"T-230 / T-237: no set or a waiting call -> the label only, on our court; no call -> no info, no marker",
 		function()
 			local side = -1
 			local callerPos = Vector3.new(side * 8, BotBrain.STANDING_Y, 6)
@@ -339,18 +339,38 @@ return function(test)
 				1e-9,
 				"the label at the called spot"
 			)
-			-- before the bot setter plans (or a human sets): the pre-T-230 marker, tracking the caller
+			-- T-237: before the bot setter plans (the call waits, or a human sets): the label only, over SetCall.target,
+			-- tracking the caller sideways
 			local pre: SetCall.Marker = { side = side, tempo = "Medium", note = nil, point = nil }
-			local d2 = SetCall.marker(pre, callerPos) :: Vector3
+			local d2, l2 = SetCall.marker(pre, callerPos)
+			expect.equal(d2, nil, "waiting call: no disc")
 			local t2 = SetCall.target(side, callerPos, "Medium")
 			expect.vecNear(
-				d2,
+				l2 :: Vector3,
 				Vector3.new(t2.X, Court.FLOOR_Y, t2.Z),
 				1e-9,
-				"pre-plan disc at SetCall.target"
+				"waiting label at SetCall.target"
 			)
-			local d3 = SetCall.marker(pre, callerPos + Vector3.new(0, 0, 3)) :: Vector3
-			expect.near(d3.Z - d2.Z, 3, 1e-9, "tracks the caller sideways")
+			local _, l3 = SetCall.marker(pre, callerPos + Vector3.new(0, 0, 3))
+			expect.near((l3 :: Vector3).Z - (l2 :: Vector3).Z, 3, 1e-9, "tracks the caller sideways")
+			-- the waiting label is on the caller's own court, never theirs, wherever the caller stands
+			for _, sd in { -1, 1 } do
+				for _, tempo in SetCall.TEMPOS do
+					for _, x in { -20, -6, -0.5, 0.5, 6, 20 } do
+						for _, z in { -30, 0, 14 } do
+							local m: SetCall.Marker = { side = sd, tempo = tempo, note = nil, point = nil }
+							local d, l = SetCall.marker(m, Vector3.new(x, BotBrain.STANDING_Y, z))
+							expect.equal(d, nil, "no disc while waiting")
+							expect.truthy((l :: Vector3).X * sd > 0, `label on side {sd} ({tempo}, x {x})`)
+						end
+					end
+				end
+			end
+			-- mutation: the pre-T-237 disc at SetCall.target while waiting is caught
+			SetCall._markerAtTargetForTests = true
+			local dm = SetCall.marker(pre, callerPos)
+			SetCall._markerAtTargetForTests = false
+			expect.truthy(dm ~= nil, "mutation (pre-plan disc) caught")
 			local d4, l4 = SetCall.marker(pre, nil)
 			expect.equal(d4, nil, "caller not seen -> no disc")
 			expect.equal(l4, nil, "caller not seen -> no label")

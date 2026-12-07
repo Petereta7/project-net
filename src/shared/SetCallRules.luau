@@ -8,16 +8,21 @@
 --     wheel's rim still counts as the third it points at ("drag toward a third").
 --   * wheelMove(offset, delta): the virtual cursor (mouse deltas, so it works with the mouse locked at the centre),
 --     clamped to Config.SetCall.WheelMaxDrag so coming back to the centre is quick.
---   * window(ctx): may this player call now? (ok) or (false, reason). In order: "no_team" (not in a bots match),
---     "no_rally" (no live rally ball), "back_row" (6 v 6 only: a back-row player is not a hitter), "set_made" (our
---     team has already made its second touch), "our_serve" (our own serve in flight), "not_our_ball" (the other team
---     has the ball and it is on their side). Allowed: our possession before the set (the pass made), or the other
---     team's ball on our side (incoming: calling before the pass is normal).
+--   * window(ctx): may this player call now? (ok) or (false, reason). T-237 (human 2:13 AM PST Dec 7: "when i use C to
+--     call a set it can be from any point in the game not just when the ball is on my side"): a call is accepted at any
+--     moment of a match (rally live or dead, either serve, their possession, after our set) and waits for our team's
+--     next set. Refused only: "no_team" (not in a bots match), "back_row" (6 v 6 only: a back-row player is not a
+--     hitter). (The remote's own refusals: "malformed", "rate".)
+--   * replanNow(ctx): does a new call change the plan on the ball in the air now? (the pre-T-237 window: our
+--     possession before the set and not our serve, or their ball on our side). Only then BotService re-plans the
+--     caller's team on the live ball; a call made at any other moment reaches the bots for their next plan.
 --   * parse(payload): the remote's payload { tempo = "Quick" | "Medium" | "High" } -> tempo, nil when malformed.
---   * The call state, one call per team (the latest wins): place / afterTouch / clearAll / clearCaller. A call
---     clears at the set touch (our touches reach 2), when the ball goes over after we had it (possession moves away
---     from us after we touched it: a first-touch over-pass, an attack), at a dead ball (clearAll) and when the
---     caller leaves the match (clearCaller).
+--   * The call state, one call per team (the latest wins): place / afterTouch / deadBall / moveTeam / clearAll /
+--     clearCaller. T-237: a call is used by the touch that takes OUR team's count from below 2 to 2 (the set; a call
+--     made after our set waits for the next possession, so the test is the transition, not touches >= 2); a newer
+--     call replaces it; the caller leaving / losing the team clears it (clearCaller); the match stopping clears all
+--     (clearAll "mode"). A dead ball and the ball going over no longer clear it: a call kept across a dead ball
+--     applies to the next rally; a side swap (sets) moves it to the team's new label (moveTeam).
 --   * T-230 (A-215 item 4): parseActive(a) reads the server's { active } on the client (junk -> nil; a junk `point` -> no
 --     point, the call kept); pointDue decides when the server re-sends the setter's re-aimed point (a note change goes at
 --     once; a point that moved more than Config.SetCall.MarkerResendDist at most every MarkerResendInterval, the last one
@@ -32,11 +37,7 @@ local C = Config.SetCall
 -- The refusal reasons the server sends back (and the toast text the caller sees).
 SetCallRules.REASON_TEXT = table.freeze({
 	no_team = "Call: not in a match",
-	no_rally = "Call: no rally live",
 	back_row = "Call: back row can't call a set",
-	set_made = "Call: the set is already made",
-	our_serve = "Call: our serve is in the air",
-	not_our_ball = "Call: the ball is on their side",
 	malformed = "Call: bad request",
 	rate = "Call: too fast",
 } :: { [string]: string })
@@ -82,37 +83,33 @@ export type Context = {
 	team: string,
 	side: number, -- the caller's court side (X sign: -1 / 1)
 	front: boolean, -- a front-row hitter (always true below 6 v 6)
-	live: boolean, -- a rally ball is in play (served, not dead)
+	live: boolean, -- a rally ball is in play (served, not dead); replanNow only
 	possession: string?, -- Rules.RallyState.possession
 	touches: number, -- Rules.RallyState.touches
 	servingTeam: string,
 	serveLive: boolean,
-	ballSide: number?, -- the X sign of the ball now (nil = no ball)
+	ballSide: number?, -- the X sign of the ball now (nil = no ball); replanNow only
 }
 
 function SetCallRules.window(ctx: Context?): (boolean, string?)
 	if ctx == nil then
 		return false, "no_team"
 	end
-	if not ctx.live then
-		return false, "no_rally"
-	end
 	if not ctx.front then
 		return false, "back_row"
 	end
-	if ctx.possession == ctx.team then
-		if ctx.serveLive and ctx.servingTeam == ctx.team then
-			return false, "our_serve"
-		end
-		if ctx.touches >= 2 then
-			return false, "set_made"
-		end
-		return true, nil
-	end
-	if ctx.ballSide ~= ctx.side then
-		return false, "not_our_ball"
-	end
 	return true, nil
+end
+
+-- True when an accepted call can change the plan on the ball in the air now (the pre-T-237 window).
+function SetCallRules.replanNow(ctx: Context): boolean
+	if not ctx.live then
+		return false
+	end
+	if ctx.possession == ctx.team then
+		return not (ctx.serveLive and ctx.servingTeam == ctx.team) and ctx.touches < 2
+	end
+	return ctx.ballSide == ctx.side
 end
 
 -- Payload ----------------------------------------------------------------------------------------------------------
@@ -140,7 +137,9 @@ export type TeamCall = {
 	caller: number,
 	tempo: string,
 	at: number,
-	had: boolean, -- our team has had the ball since the call (a later loss of possession clears it)
+	-- T-237: our team's touch count last seen in our possession (-1 = not our possession / a new rally). The set is the
+	-- touch that brings it to 2 from below, so a call made after our set (seen 2) waits for the next possession.
+	seen: number,
 }
 export type State = { [string]: TeamCall }
 export type Cleared = { team: string, caller: number, reason: string }
@@ -149,30 +148,40 @@ function SetCallRules.newState(): State
 	return {}
 end
 
--- Place `team`'s call (the latest call wins; one per team). `possession` = the rally's possession now.
+-- Mutation hooks (tests only): the pre-T-237 clear test (touches >= 2, no transition) / the dead-ball clear back.
+SetCallRules._clearAtAnyCountForTests = false
+SetCallRules._clearAtDeadForTests = false
+
+-- Place `team`'s call (the latest call wins; one per team). `possession` / `touches` = the rally's state now.
 function SetCallRules.place(
 	state: State,
 	team: string,
 	caller: number,
 	tempo: string,
 	at: number,
-	possession: string?
+	possession: string?,
+	touches: number
 )
-	state[team] = { caller = caller, tempo = tempo, at = at, had = possession == team }
+	state[team] =
+		{ caller = caller, tempo = tempo, at = at, seen = if possession == team then touches else -1 }
 end
 
--- After a touch was applied to the rally (`possession` / `touches` = Rules.RallyState after it): the calls it ends.
+-- After a touch was applied to the rally (`possession` / `touches` = Rules.RallyState after it): the calls it uses
+-- (reason "set": our team's count reached 2 on this touch). Every other call waits.
 function SetCallRules.afterTouch(state: State, possession: string?, touches: number): { Cleared }
 	local out: { Cleared } = {}
 	for team, call in state do
 		if possession == team then
-			if touches >= 2 then
+			local isSet = if SetCallRules._clearAtAnyCountForTests
+				then touches >= 2
+				else touches == 2 and call.seen < 2
+			if isSet then
 				table.insert(out, { team = team, caller = call.caller, reason = "set" })
 			else
-				call.had = true
+				call.seen = touches
 			end
-		elseif call.had then
-			table.insert(out, { team = team, caller = call.caller, reason = "over" })
+		else
+			call.seen = -1
 		end
 	end
 	for _, c in out do
@@ -184,7 +193,31 @@ function SetCallRules.afterTouch(state: State, possession: string?, touches: num
 	return out
 end
 
--- Clear every call (`reason`: "dead" for a dead ball / side-out, "mode" when the match stops).
+-- A dead ball (the rally over): every call waits for its team's next set (T-237); the next rally starts its count
+-- fresh. Returns the calls cleared (none; the old dead-ball clear only under its mutation hook).
+function SetCallRules.deadBall(state: State): { Cleared }
+	if SetCallRules._clearAtDeadForTests then
+		return SetCallRules.clearAll(state, "dead")
+	end
+	for _, call in state do
+		call.seen = -1
+	end
+	return {}
+end
+
+-- A side swap relabelled `from`'s team as `to`: its call moves with it (a call already on `to` is replaced: the
+-- teams' labels traded places). True when a call moved.
+function SetCallRules.moveTeam(state: State, from: string, to: string): boolean
+	local call = state[from]
+	if call == nil or from == to then
+		return false
+	end
+	state[from] = nil
+	state[to] = call
+	return true
+end
+
+-- Clear every call (`reason`: "mode" when the match stops).
 function SetCallRules.clearAll(state: State, reason: string): { Cleared }
 	local out: { Cleared } = {}
 	for team, call in state do

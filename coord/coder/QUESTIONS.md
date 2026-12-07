@@ -2043,3 +2043,13 @@ delete tasks (or the decision) retag them.
     a lane-B look at why a receiving bot is out of stance (or the client treats a bot's live receive task as the hold).
   - T-232 as written ("plan `entryT` on the drawn clock") would change nothing: it already is.
 - **Until answered:** T-232 BLOCKED on this (STATUS-A); I take the next lane A item.
+
+### Q-180 — T-237: while a call waits, I show the label only and no disc. That includes a human setter, who now never gets a disc. OK? (Coder C, 2026-12-07 PST)
+- **What T-237 says:** "while the call waits (no setter plan yet), the label shows the call with no disc ...; the disc appears when our setter
+  plans the set (the existing `point` path)."
+- **Built:** `SetCall.marker` with no `point` returns no disc and puts the label over `SetCall.target`. That spot is on the caller's own court at
+  his lateral, and it tracks him. This used to be T-230's disc at `SetCall.target` before the bot setter planned. A human setter never sends a
+  `point`, so with a human setting, his teammates see the label only, never a disc.
+- **Proposed:** keep it. The label still sits at the called spot. If you want the old disc back for a human setter, the server could work out whether the setter
+  is human. It could send a `human = true` flag, and the marker would draw the disc at `SetCall.target` for that case. That is a few lines plus
+  a row.

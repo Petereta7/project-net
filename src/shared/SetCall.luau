@@ -88,9 +88,9 @@ end
 -- `callerPos` (nil = not seen). Returns (disc, label): the floor point the blue disc is drawn at (nil = no disc) and the
 -- point the label floats over.
 --   * the setter planned a point -> the disc under it (the server re-sends it when the setter re-aims);
---   * no plan yet and no note (the bot setter hasn't planned this ball yet, or a human sets) -> SetCall.target at the
---     caller's lateral, as before T-230;
---   * no point with a note ("Called Quick → no set": the setter makes its own choice) -> no disc, the label only.
+--   * T-237: no point (the call waits for our next set: the setter hasn't planned it yet, a human sets, or "Called
+--     Quick → no set") -> no disc, the label only, over SetCall.target at the caller's lateral: on the caller's own
+--     court (`side`), never theirs, wherever the ball is.
 -- Mutation hook (tests only): the disc at SetCall.target always (the pre-T-230 marker).
 SetCall._markerAtTargetForTests = false
 export type Marker = { side: number, tempo: string, note: string?, point: Vector3? }
@@ -105,10 +105,10 @@ function SetCall.marker(a: Marker, callerPos: Vector3?): (Vector3?, Vector3?)
 	end
 	local t = SetCall.target(a.side, callerPos, a.tempo)
 	local at = Vector3.new(t.X, Court.FLOOR_Y, t.Z)
-	if a.note ~= nil and not SetCall._markerAtTargetForTests then
-		return nil, at
+	if SetCall._markerAtTargetForTests then
+		return at, at
 	end
-	return at, at
+	return nil, at
 end
 
 return SetCall

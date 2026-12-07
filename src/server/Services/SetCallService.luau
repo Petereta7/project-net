@@ -9,10 +9,15 @@
 --           BotService:SetCall(team, { caller, tempo }) (part 2: a bot setter sets it), and to the caller's team only
 --           as { active = { caller, name, tempo, side } } (teammates draw the marker at SetCall.target, tracking the
 --           caller sideways until the call clears).
---   Clears: after every touch (deferred, so BotService's rally has applied it) SetCallRules.afterTouch (the set touch,
---           or the ball gone over after we had it); a dead ball (BallService.Landed) and a practice mode change clear
---           every call; a caller who leaves the game or loses his team clears his. Each clear tells the bots
---           (SetCall(team, nil)) and the team ({ cleared = reason }).
+--   T-237: the window accepts a call at any moment of a match (only no_team / back_row refuse); the call waits for our
+--           team's next set. The bots re-plan the live ball on it only when SetCallRules.replanNow says it can change
+--           that plan (BotService:SetCall's `replanLive`); otherwise they read it at their next plan.
+--   Clears: after every touch (deferred, so BotService's rally has applied it) SetCallRules.afterTouch (the touch that
+--           brings our count to 2: the set); a practice mode change clears every call; a caller who leaves the game
+--           or loses his team clears his. Each clear tells the bots (SetCall(team, nil)) and the team
+--           ({ cleared = reason }). A dead ball (BallService.Landed) clears nothing (SetCallRules.deadBall: the call
+--           applies to the next rally). A set-break side swap relabels the human team: followSwap moves the call
+--           to the new label (SetCallRules.moveTeam), with the new court side, re-sent to the bots and the team.
 --   BotService.CallSet: the bot setter's result; a fall-back note ("Called Quick → Medium") is re-sent to the team as
 --           the active call with `note`.
 --   T-230: the active call carries `point`, the setter's planned contact point (SetCall.Info.point; the teammates draw
@@ -123,11 +128,11 @@ local function onRequest(player: Player, payload: unknown)
 		refuse(player, reason or "no_team")
 		return
 	end
-	SetCallRules.place(state, ctx.team, player.UserId, tempo, GameClock.now(), ctx.possession)
+	SetCallRules.place(state, ctx.team, player.UserId, tempo, GameClock.now(), ctx.possession, ctx.touches)
 	sides[ctx.team] = ctx.side
 	notes[ctx.team] = nil
 	forgetPoint(ctx.team)
-	BotService:SetCall(ctx.team, { caller = player.UserId, tempo = tempo })
+	BotService:SetCall(ctx.team, { caller = player.UserId, tempo = tempo }, SetCallRules.replanNow(ctx))
 	print(`[NET] SetCall: {player.Name} calls {tempo} (team {ctx.team})`)
 	sendActive(ctx.team)
 end
@@ -162,8 +167,32 @@ local function onCallSet(team: string, info: any)
 	end
 end
 
+-- T-237: a call outlives its rally, so it can meet a set-break side swap (BotService relabels the human team and drops
+-- the bots' calls): the call moves to the caller's new team label with the new court side and goes to the bots and the
+-- team again. A caller with no team now is left to onTouch's "left" check (and ModeChanged's clear).
+local function followSwap()
+	for team, call in table.clone(state) do
+		local p = Players:GetPlayerByUserId(call.caller)
+		local now = if p then BotService:TeamOfPlayer(p) else nil
+		local ctx = if p and now and now ~= team then BotService:CallContext(p) else nil
+		if ctx and SetCallRules.moveTeam(state, team, ctx.team) then
+			sides[team], notes[team] = nil, nil
+			forgetPoint(team)
+			notes[ctx.team] = nil
+			forgetPoint(ctx.team)
+			sides[ctx.team] = ctx.side
+			BotService:SetCall(ctx.team, { caller = call.caller, tempo = call.tempo }, false)
+			sendActive(ctx.team)
+		end
+	end
+end
+
 -- T-230: the re-aim the throttle held back goes out once its interval has passed.
 local function flushPoints()
+	if next(state) == nil then
+		return
+	end
+	followSwap()
 	local real = GameClock.realNow()
 	for team in state do
 		if SetCallRules.pointDue(points[team], sentPoints[team], sentAt[team], real) then
@@ -191,7 +220,7 @@ function SetCallService:Start()
 		onTouch()
 	end)
 	BallService.Landed.Event:Connect(function()
-		applyCleared(SetCallRules.clearAll(state, "dead"))
+		applyCleared(SetCallRules.deadBall(state)) -- T-237: nothing clears; the calls wait for the next rally
 	end)
 	PracticeService.ModeChanged:Connect(function(_m: string)
 		applyCleared(SetCallRules.clearAll(state, "mode"))

@@ -2,16 +2,18 @@
 -- T-136 part 1: the C call wheel's rules (SetCallRules) and the wiring around them.
 --   * wheel sector maths: every 5 degrees at three radii -> the third (top-left Quick, top-right Medium, bottom High),
 --     the boundaries, the dead zone, a release past the rim; the virtual cursor clamp;
---   * the call window: each state -> allowed / the refusal reason, in order; the set touch at -3..+3 frames at
---     30 / 60 / 144 fps (before: allowed; from the touch frame: set_made);
+--   * the call window (T-237: any moment of a match): every phase -> accepted; refused only no_team / back_row; the
+--     pre-T-237 window kept as replanNow (when the bots re-plan the live ball on a new call); a call at -3..+3 frames
+--     around our set touch at 30 / 60 / 144 fps is accepted and used by the right set;
 --   * server validation: parse (type / malformed), the rate limit, and the service's order (rate, parse, window,
 --     then place) with every S -> C message team-private;
---   * the call state: the latest call wins, clears at the set touch / the ball gone over / dead ball / the caller
---     leaving; an incoming-ball call survives the other team's touches;
+--   * the call state: the latest call wins; used exactly by the touch that brings our count to 2; survives a dead
+--     ball, their touches and our attack crossing; a call after our set waits for the next possession's set; the
+--     caller leaving / the mode clears; a side swap moves it (moveTeam);
 --   * the marker target: SetCall.target at the caller's lateral, clamped, never deep, tracking him along the net;
 --   * the binding: CallSet = C, a Controls row, bindable, C bound to nothing else; the remote is reliable.
--- Mutations: a swapped wheel (top-left Medium), a window without set_made and a call state without the `had` rule are
--- caught (checked here on copies).
+-- Mutations: a swapped wheel (top-left Medium), the pre-T-237 window, the pre-T-237 clear test (touches >= 2) and the
+-- dead-ball clear back are caught (copies / the module's test hooks).
 
 local fs = require("@lune/fs")
 
@@ -85,35 +87,62 @@ local function ctx(over: { [string]: any }?): SetCallRules.Context
 	return c
 end
 
-local function windowRowsHold(window: WindowFn): boolean
-	local noBall = ctx({ possession = "B" })
+-- T-237: every phase of a match, each with what replanNow says (the pre-T-237 window: may the call change the live
+-- ball's plan). The caller is team A on side -1.
+local function phases(): { { name: string, c: SetCallRules.Context, replan: boolean } }
+	local noBall = ctx({ live = false, possession = nil, touches = 0 })
 	noBall.ballSide = nil
-	local rows: { { any } } = {
-		{ ctx(), true, nil }, -- our pass made, the set not yet
-		{ ctx({ touches = 0 }), true, nil }, -- our own block touch, ball ours
-		{ ctx({ possession = "B", touches = 3, ballSide = -1 }), true, nil }, -- their attack on our side: incoming
+	return {
+		{ name = "dead ball, no ball", c = noBall, replan = false },
 		{
-			ctx({ possession = "B", touches = 0, serveLive = true, servingTeam = "B", ballSide = -1 }),
-			true,
-			nil,
-		}, -- their serve, our side
-		{ ctx({ touches = 2 }), false, "set_made" },
-		{ ctx({ touches = 3 }), false, "set_made" },
-		{ ctx({ possession = "B", touches = 1, ballSide = 1 }), false, "not_our_ball" },
-		{ noBall, false, "not_our_ball" }, -- no ball at all
-		{
-			ctx({ possession = "A", touches = 0, servingTeam = "A", serveLive = true, ballSide = -1 }),
-			false,
-			"our_serve",
+			name = "dead ball, ball on our side",
+			c = ctx({ live = false, possession = nil, touches = 0 }),
+			replan = false,
 		},
-		{ ctx({ live = false, possession = nil, touches = 0 }), false, "no_rally" },
-		{ ctx({ front = false }), false, "back_row" },
-		{ ctx({ front = false, live = false }), false, "no_rally" }, -- order: no_rally before back_row
-		{ ctx({ front = false, touches = 2 }), false, "back_row" }, -- order: back_row before set_made
+		{
+			name = "our serve in flight",
+			c = ctx({ possession = "A", touches = 0, servingTeam = "A", serveLive = true, ballSide = 1 }),
+			replan = false,
+		},
+		{
+			name = "their serve, their side",
+			c = ctx({ possession = "B", touches = 0, servingTeam = "B", serveLive = true, ballSide = 1 }),
+			replan = false,
+		},
+		{
+			name = "their serve in flight, our side",
+			c = ctx({ possession = "B", touches = 0, servingTeam = "B", serveLive = true, ballSide = -1 }),
+			replan = true,
+		},
+		{
+			name = "their possession, their side",
+			c = ctx({ possession = "B", touches = 2, ballSide = 1 }),
+			replan = false,
+		},
+		{
+			name = "their possession, our side",
+			c = ctx({ possession = "B", touches = 3, ballSide = -1 }),
+			replan = true,
+		},
+		{ name = "our 1st touch", c = ctx(), replan = true },
+		{ name = "our own block touch", c = ctx({ touches = 0 }), replan = true },
+		{ name = "after our set", c = ctx({ touches = 2 }), replan = false },
+		{ name = "after our attack (3 touches)", c = ctx({ touches = 3, ballSide = 1 }), replan = false },
+		{ name = "our attack crossed", c = ctx({ touches = 3, ballSide = 1 }), replan = false },
 	}
-	for _, row in rows do
-		local ok, reason = window(row[1])
-		if ok ~= row[2] or reason ~= row[3] then
+end
+
+local function windowRowsHold(window: WindowFn): boolean
+	for _, row in phases() do
+		local ok, reason = window(row.c)
+		if ok ~= true or reason ~= nil then
+			return false
+		end
+		-- a back-row player is refused in every phase (6 v 6)
+		local back = table.clone(row.c)
+		back.front = false
+		local ok2, reason2 = window(back)
+		if ok2 ~= false or reason2 ~= "back_row" then
 			return false
 		end
 	end
@@ -121,18 +150,71 @@ local function windowRowsHold(window: WindowFn): boolean
 	return ok == false and reason == "no_team"
 end
 
--- One incoming-ball call that must survive the other team's touches, then clear at our set.
-local function stateRowsHold(afterTouch: typeof(SetCallRules.afterTouch)): boolean
-	local s = SetCallRules.newState()
-	SetCallRules.place(s, "A", 7, "High", 0, "B") -- called while their attack comes over
-	if #afterTouch(s, "B", 3) ~= 0 or s.A == nil then -- a late re-read of their touch: still on
-		return false
+-- The call-state scenes (T-237). Returns the first failing scene's name, nil when all hold.
+local function stateRowsFail(): string?
+	local R = SetCallRules
+	-- 1. called during their possession: survives their touches and a dead ball, used by our next set only
+	local s = R.newState()
+	R.place(s, "A", 7, "High", 0, "B", 1)
+	if #R.afterTouch(s, "B", 2) ~= 0 or #R.afterTouch(s, "B", 3) ~= 0 then
+		return "their touches"
 	end
-	if #afterTouch(s, "A", 1) ~= 0 then -- our pass
-		return false
+	if #R.deadBall(s) ~= 0 or s.A == nil then
+		return "survives the dead ball"
 	end
-	local c = afterTouch(s, "A", 2) -- our set
-	return #c == 1 and c[1].reason == "set" and s.A == nil
+	if #R.afterTouch(s, "A", 0) ~= 0 then -- the next rally: our serve
+		return "our serve"
+	end
+	if #R.afterTouch(s, "B", 1) ~= 0 or #R.afterTouch(s, "A", 1) ~= 0 then -- their pass over, our dig
+		return "next rally's first touches"
+	end
+	local c = R.afterTouch(s, "A", 2)
+	if not (#c == 1 and c[1].reason == "set" and c[1].caller == 7 and s.A == nil) then
+		return "used at our next set"
+	end
+	-- 2. called after our set: survives our attack crossing, used by the NEXT possession's set
+	s = R.newState()
+	R.place(s, "A", 8, "Quick", 0, "A", 2)
+	if #R.afterTouch(s, "A", 2) ~= 0 then -- the set's own (deferred) re-read after the call
+		return "the set it was called after"
+	end
+	if #R.afterTouch(s, "A", 3) ~= 0 or s.A == nil then
+		return "survives our attack"
+	end
+	if #R.afterTouch(s, "B", 1) ~= 0 or #R.afterTouch(s, "B", 2) ~= 0 or #R.afterTouch(s, "B", 3) ~= 0 then
+		return "survives the crossing + their touches"
+	end
+	if #R.afterTouch(s, "A", 1) ~= 0 then
+		return "our next pass"
+	end
+	c = R.afterTouch(s, "A", 2)
+	if not (#c == 1 and c[1].reason == "set" and s.A == nil) then
+		return "used at the next possession's set"
+	end
+	-- 3. called after our set, the rally ends (our kill): the next rally's set uses it
+	s = R.newState()
+	R.place(s, "A", 9, "Medium", 0, "A", 2)
+	R.afterTouch(s, "A", 3)
+	R.deadBall(s)
+	if s.A == nil then
+		return "a waiting call survives the dead ball"
+	end
+	R.afterTouch(s, "B", 0) -- their serve
+	R.afterTouch(s, "A", 1)
+	c = R.afterTouch(s, "A", 2)
+	if not (#c == 1 and c[1].caller == 9) then
+		return "next rally's set after a dead ball"
+	end
+	-- 4. a block touch keeps our count: a block at 0 then the pass, the set at 2
+	s = R.newState()
+	R.place(s, "A", 5, "High", 0, "B", 3)
+	R.afterTouch(s, "A", 0) -- our block touch (not counted)
+	R.afterTouch(s, "A", 1)
+	c = R.afterTouch(s, "A", 2)
+	if not (#c == 1 and c[1].reason == "set") then
+		return "block, pass, set"
+	end
+	return nil
 end
 
 return function(test)
@@ -162,21 +244,26 @@ return function(test)
 		)
 	end)
 
-	test("T-136: the call window: each state -> allowed / reason, in order", function()
-		expect.truthy(windowRowsHold(SetCallRules.window), "window rows")
-		-- mutation: a window without the set_made refusal is caught
-		local mutant: WindowFn = function(c: SetCallRules.Context?): (boolean, string?)
-			if c and c.possession == c.team and c.touches >= 2 then
-				local copy = table.clone(c)
-				copy.touches = 1
-				return SetCallRules.window(copy)
+	test(
+		"T-237: the call window: every phase accepted, only no_team / back_row refuse; replanNow = the old window",
+		function()
+			expect.truthy(windowRowsHold(SetCallRules.window), "window rows")
+			for _, row in phases() do
+				expect.equal(SetCallRules.replanNow(row.c), row.replan, `replanNow: {row.name}`)
 			end
-			return SetCallRules.window(c)
+			-- mutation: the pre-T-237 window (accept only where the live ball's plan can change) is caught
+			local mutant: WindowFn = function(c: SetCallRules.Context?): (boolean, string?)
+				local ok, reason = SetCallRules.window(c)
+				if ok and c and not SetCallRules.replanNow(c) then
+					return false, "not_our_ball"
+				end
+				return ok, reason
+			end
+			expect.equal(windowRowsHold(mutant), false, "mutation (the old window) caught")
 		end
-		expect.equal(windowRowsHold(mutant), false, "mutation (no set_made) caught")
-	end)
+	)
 
-	test("T-136: a call at -3..+3 frames around our set touch at 30 / 60 / 144 fps", function()
+	test("T-237: a call at -3..+3 frames around our set touch at 30 / 60 / 144 fps", function()
 		for _, fps in { 30, 60, 144 } do
 			local dt = 1 / fps
 			local touchAt = 2.0
@@ -184,18 +271,21 @@ return function(test)
 				local t = touchAt + off * dt
 				-- the rally state the server holds at t: the set touch is applied on its frame
 				local touches = if t >= touchAt - 1e-9 then 2 else 1
-				local ok, reason = SetCallRules.window(ctx({ touches = touches }))
+				local ok = SetCallRules.window(ctx({ touches = touches }))
+				expect.truthy(ok, `{fps} fps frame {off}: accepted`)
+				local s = SetCallRules.newState()
+				SetCallRules.place(s, "A", 1, "Quick", t, "A", touches)
+				local c = SetCallRules.afterTouch(s, "A", 2) -- the set touch's (deferred) read
 				if off < 0 then
-					expect.truthy(ok, `{fps} fps frame {off}: allowed before the set`)
-					-- and that call clears on the touch frame
-					local s = SetCallRules.newState()
-					SetCallRules.place(s, "A", 1, "Quick", t, "A")
-					local c = SetCallRules.afterTouch(s, "A", 2)
-					expect.equal(#c, 1, `{fps} fps frame {off}: cleared at the set`)
+					expect.equal(#c, 1, `{fps} fps frame {off}: used by this set`)
 					expect.equal(c[1].reason, "set", "reason")
 				else
-					expect.equal(ok, false, `{fps} fps frame {off}: refused from the touch frame`)
-					expect.equal(reason, "set_made", "reason")
+					expect.equal(#c, 0, `{fps} fps frame {off}: after the set -> waits`)
+					SetCallRules.afterTouch(s, "A", 3)
+					SetCallRules.afterTouch(s, "B", 1)
+					SetCallRules.afterTouch(s, "A", 1)
+					local d = SetCallRules.afterTouch(s, "A", 2)
+					expect.equal(#d, 1, `{fps} fps frame {off}: used by the next possession's set`)
 				end
 			end
 		end
@@ -230,16 +320,16 @@ return function(test)
 		for _, r in
 			{
 				"no_team",
-				"no_rally",
 				"back_row",
-				"set_made",
-				"our_serve",
-				"not_our_ball",
 				"malformed",
 				"rate",
 			}
 		do
 			expect.truthy(SetCallRules.REASON_TEXT[r], `text for {r}`)
+		end
+		-- T-237: the removed refusals' toasts are gone
+		for _, r in { "no_rally", "set_made", "our_serve", "not_our_ball" } do
+			expect.equal(SetCallRules.REASON_TEXT[r], nil, `no text for {r}`)
 		end
 	end)
 
@@ -273,46 +363,76 @@ return function(test)
 		do
 			expect.truthy(string.find(src, hook, 1, true), hook)
 		end
+		-- T-237: a dead ball clears nothing; the bots re-plan only when replanNow; a swap moves the call
+		expect.equal(string.find(src, 'clearAll(state, "dead")', 1, true), nil, "no dead-ball clear")
+		expect.truthy(string.find(src, "SetCallRules.deadBall(state)", 1, true), "Landed -> deadBall")
+		expect.truthy(
+			string.find(body, "SetCallRules.replanNow(ctx)", 1, true),
+			"replan only when it can change the plan"
+		)
+		expect.truthy(string.find(src, "SetCallRules.moveTeam(", 1, true), "followSwap moves the call")
+		local flush = string.match(src, "local function flushPoints(.-)\nend\n") :: string
+		expect.truthy(
+			flush and string.find(flush, "followSwap()", 1, true),
+			"followSwap runs every Heartbeat"
+		)
+		local bot = fs.readFile("src/server/Services/BotService.luau")
+		local setCall = string.match(bot, "function BotService:SetCall(.-)\nend\n") :: string
+		expect.truthy(
+			setCall and string.find(setCall, "if replanLive ~= false then", 1, true),
+			"BotService:SetCall marks the re-plan only unless replanLive == false"
+		)
 	end)
 
 	test(
-		"T-136: call state: latest wins, clears at set / over / dead / caller left; incoming survives",
+		"T-237: call state: latest wins, used at our next set (the transition), survives dead / crossing, caller left",
 		function()
-			expect.truthy(stateRowsHold(SetCallRules.afterTouch), "state rows")
-			-- mutation: clearing on any possession but ours (no `had` rule) is caught
-			local mutant = function(
-				s: SetCallRules.State,
-				possession: string?,
-				touches: number
-			): { SetCallRules.Cleared }
-				for _, call in s do
-					call.had = true
-				end
-				return SetCallRules.afterTouch(s, possession, touches)
-			end
-			expect.equal(stateRowsHold(mutant), false, "mutation (no had rule) caught")
+			expect.equal(stateRowsFail(), nil, "state scenes")
+			-- mutation: the pre-T-237 clear test (touches >= 2) is caught (a call after our set dies at our attack)
+			SetCallRules._clearAtAnyCountForTests = true
+			local m1 = stateRowsFail()
+			SetCallRules._clearAtAnyCountForTests = false
+			expect.truthy(m1 ~= nil, "mutation (touches >= 2) caught")
+			print(`    >= 2 mutant fails at: {m1}`)
+			-- mutation: the dead-ball clear back is caught
+			SetCallRules._clearAtDeadForTests = true
+			local m2 = stateRowsFail()
+			SetCallRules._clearAtDeadForTests = false
+			expect.truthy(m2 ~= nil, "mutation (dead clear) caught")
+			print(`    dead-clear mutant fails at: {m2}`)
 
 			local s = SetCallRules.newState()
-			SetCallRules.place(s, "A", 1, "Quick", 0, "A")
-			SetCallRules.place(s, "A", 2, "High", 0.5, "A") -- a second front-row hitter: the latest wins
+			SetCallRules.place(s, "A", 1, "Quick", 0, "A", 1)
+			SetCallRules.place(s, "A", 2, "High", 0.5, "A", 1) -- a second front-row hitter: the latest wins
 			expect.equal(s.A.caller, 2, "latest caller")
 			expect.equal(s.A.tempo, "High", "latest tempo")
-			SetCallRules.place(s, "B", 9, "Medium", 0.6, "A")
+			SetCallRules.place(s, "B", 9, "Medium", 0.6, "A", 1)
 			expect.equal(s.A.caller, 2, "one call per team")
-			-- the ball goes over after we had it: A's call clears, B's (incoming) stays and becomes theirs
-			local c = SetCallRules.afterTouch(s, "B", 1)
-			expect.equal(#c, 1, "one cleared")
-			expect.equal(c[1].team, "A", "A's")
-			expect.equal(c[1].reason, "over", "over")
-			expect.truthy(s.B and s.B.had, "B's call kept, B has the ball")
-			-- dead ball clears everything
-			SetCallRules.place(s, "A", 3, "Quick", 1, "B")
-			local d = SetCallRules.clearAll(s, "dead")
+			-- the ball goes over: no call clears (A's waits for A's next set, B's is used at B's)
+			expect.equal(#SetCallRules.afterTouch(s, "B", 1), 0, "nothing cleared on the crossing")
+			local b = SetCallRules.afterTouch(s, "B", 2)
+			expect.truthy(#b == 1 and b[1].team == "B" and s.A ~= nil, "B's set uses B's call only")
+			-- the match stops: everything clears ("mode")
+			SetCallRules.place(s, "B", 3, "Quick", 1, "B", 3)
+			local d = SetCallRules.clearAll(s, "mode")
 			expect.equal(#d, 2, "both cleared")
 			expect.equal(d[1].team, "A", "sorted")
 			expect.equal(next(s), nil, "empty")
+			-- a side swap moves the call to the new label (and only a real move counts)
+			SetCallRules.place(s, "A", 4, "Medium", 2, "A", 3)
+			expect.equal(SetCallRules.moveTeam(s, "A", "A"), false, "same label")
+			expect.equal(SetCallRules.moveTeam(s, "B", "A"), false, "no call on B")
+			expect.equal(SetCallRules.moveTeam(s, "A", "B"), true, "moved")
+			expect.truthy(s.A == nil and s.B and s.B.caller == 4 and s.B.tempo == "Medium", "on B now")
+			SetCallRules.deadBall(s)
+			SetCallRules.afterTouch(s, "B", 1)
+			expect.equal(
+				#SetCallRules.afterTouch(s, "B", 2),
+				1,
+				"the moved call is used at its team's next set"
+			)
 			-- the caller leaves
-			SetCallRules.place(s, "A", 4, "Medium", 2, "A")
+			SetCallRules.place(s, "A", 4, "Medium", 2, "A", 1)
 			expect.equal(#SetCallRules.clearCaller(s, 5, "left"), 0, "someone else leaving")
 			local l = SetCallRules.clearCaller(s, 4, "left")
 			expect.equal(#l, 1, "caller left")

@@ -2317,3 +2317,58 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
   - the A / D lean's star from behind;
   - a soft block vs a stuff.
 - **Next (C):** T-186 part C slice 2 (dive §3) if the Architect keeps it in the pool → T-177.
+
+### T-237 — DONE @ (this commit): the C call works at any moment of a match and waits for our team's next set (Coder C)
+- **Window (`SetCallRules.window`):** a call is accepted in every phase: dead ball, our serve, their serve, their possession on either side,
+  our first touch, after our set, after our attack crosses. The only refusals left are `no_team` and `back_row` (6 v 6), plus the remote's own
+  `malformed` / `rate`. The removed reasons' toasts (`no_rally`, `set_made`, `our_serve`, `not_our_ball`) are gone from `REASON_TEXT`. The
+  client never pre-checked the window, so it needed no gating change.
+- **When a call ends (`afterTouch`):** a call is used by the touch that takes **our** count from below 2 to exactly 2. A per-call `seen`
+  count replaced the old `had` flag: our count last seen in our possession, or −1 when not ours. So a call made after our set (`seen` 2) is
+  not used by that set's own deferred re-read or by our attack (3); it waits for the next possession's set. Other ends: a newer call;
+  `clearCaller` (caller leaves / loses the team); `clearAll "mode"`. A dead ball and the ball going over no longer clear a call.
+  `SetCallRules.deadBall` clears nothing; it only resets `seen`, so the next rally counts from scratch.
+- **Side swap (new, not in the task):** a call can now outlive a set. Between sets BotService's `swapSides` relabels the human team and
+  drops the bots' calls. `SetCallService.followSwap` (Heartbeat, only while a call exists) moves the call to the new label
+  (`SetCallRules.moveTeam`), takes the new court side from `CallContext`, and sends it again to the bots and the team. Without this, the
+  marker would sit on the wrong court until the next touch cleared it as "left".
+- **Bots:** BotBrain is unchanged; the bot setter still reads `w.call` only when it plans touch 2. `BotService:SetCall(team, call,
+  replanLive?)` takes a new optional flag. SetCallService passes `SetCallRules.replanNow(ctx)`, which is the pre-T-237 window. So a call
+  re-plans the caller's team on the live ball only where it did before. A call made during their possession, a dead ball or after our set
+  is stored for the next plan and doesn't re-plan our defence mid-read. A dead ball has no plan key, so nothing would re-plan anyway.
+  Swap comment updated in `swapSides`.
+- **Marker:** `SetCall.marker` with no `point` gives **no disc**, only the label, over `SetCall.target`. That spot is on the caller's own
+  court at his lateral and tracks him. The disc appears on the setter's planned `point`, as in T-230. A human setter never sends a point, so
+  his teammates see the label only: **Q-180** (proposed: keep it).
+- **Rows:**
+  - tests/SetCallRules: 12 phases × front / back row → accepted / `back_row`, `no_team` on nil.
+  - `replanNow` per phase.
+  - −3…+3 frames around our set at 30 / 60 / 144. Before the touch, the call is used by this set. From the touch frame on, it waits and is
+    used by the next possession's set.
+  - Four call-state scenes:
+    - called in their possession → survives their touches and a dead ball → used at our next rally's set;
+    - called after our set → survives the set's re-read, our attack and the crossing → used by the next possession's set;
+    - waiting across our kill → next rally;
+    - block (count 0) → pass → set.
+  - latest wins; the crossing clears nothing; one team's set uses only its own call; `clearAll "mode"`; `moveTeam` (same label, no call,
+    moved + used at its team's set); caller left.
+  - Removed reasons have no toast.
+  - Source pins: no dead clear, Landed → `deadBall`, `replanNow` in `onRequest`, `followSwap` in the Heartbeat, `replanLive` gate in
+    BotService.
+  - tests/SetCallMarker: a waiting call → no disc, label at `SetCall.target`, tracks sideways; the label is on the caller's side for
+    sides ±1 × 3 tempos × x −20…20 × 3 z.
+- **Mutants (all caught):**
+  - `touches >= 2` clear (`_clearAtAnyCountForTests`) → fails at "the set it was called after" (and our attack);
+  - dead clear back (`_clearAtDeadForTests`) → fails at "survives the dead ball";
+  - the old window → the window rows fail;
+  - pre-plan disc (`_markerAtTargetForTests`) → caught.
+- **Hash:** see below.
+- **Checks:** `test_all: PASS  549 passed + 3090 cached + 1 unaffected + 2 pending = the plain count (3642)`, `[check_all] PASS: all 7 checks
+  (369 s; step 4 local; cache + affected 149 of 320 specs)`.
+- **Studio:** none run (lane C). **Owed (lane A, next batched session):**
+  - a call during their possession, then the bot sets the called tempo on our next possession;
+  - a call at a dead ball that is used next rally;
+  - 2 clients: the teammate sees the label (no disc) while the call waits and the disc once the setter plans, never on their court;
+  - one run at `IncomingReplicationLag 0.1`;
+  - a call across a set-break side swap: the label follows to the new court.
+- **Next (C):** T-236 part C (`TouchMath.setLookAtCharge`).
